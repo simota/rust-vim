@@ -3,16 +3,16 @@
 ## 現在
 
 M1の実装とローカル通過条件を完了し、M2の入力キュー・コマンド解析を実装・検証した。M0の実装とローカル代替検証も完了。開始時点には設計文書3件のみで、コードとコミットはなかった。
-直近はM2の非同期クリップボードのエンジン境界を実装・全CIで検証した。Linuxバックエンドは未実装。M2全体の通過条件は未達。
+直近はM2のLinux X11クリップボードを実装し、隔離環境のRust/ネイティブ差分/ptyを含む全CIでローカルとDockerの両方を検証した。M2全体の通過条件は未達。
 
 ## 作業の範囲と検証計画
 
-全体はM0〜M5とリリース検証。今回はM2の非同期クリップボードのエンジン境界を実装する。coding-planで既存request ID/待機キュー/ワーカーへのEffectを選び、coding-implementで先行テストから実装する。T1、質問なし、新規Cargo依存なし。Linuxバックエンドは次の実装単位で、クリップボードのチェック2項目はエンジン境界だけで閉じない。読み取り専用値、undo/repeat/Visual等はDEFERRED。
-予測: clipboard統合テストはClipboard/Event/Effect API未定義でexit 101、実装後成功。読み取り完了前に後続のTyped/Macro/Mapped入力を消費せず、Resize等は処理する。正しいrequestだけを実行し、失敗後は古いキャッシュを貼らず後続入力を再開する。書き込みは成功した編集/ヤンク後に型付き値をEffectで返し、外部失敗でもバッファの編集を戻さない。古い通知と新しいファイル読み込みの干渉を検証する。影響crateと全workspaceのテスト/fmt/clippy/既存全差分を通す。
+全体はM0〜M5とリリース検証。今回はM2のLinux X11クリップボードを実装し、既存の非同期エンジン境界へ接続する。coding-implement、T1、質問なし。既存のワーカー/mpscを使い、所有者は永続する専用ワーカー、要求は直列。通常UTF-8とVimの型付きターゲット、INCR、大きい値、所有権喪失、失敗/タイムアウトを検証する。既存のx11rb 0.13.2のローカルソースをAPIの一次資料とし、実行ファイルだけへ固定依存を追加する。読み取り専用値、undo/repeat/Visual等はDEFERRED。
+予測: Xvfb上のclipboardバックエンドテストはAPI未定義でexit 101、実装後成功。PRIMARY/CLIPBOARDを独立に保ち、自己所有時は幅を維持、外部のVim形式は実測の幅と行末規則へ変換する。1 MiBの相互転送、所有権喪失、応答しない所有者を検証し、補助Vimとの差分と全CIを通す。バックエンドを実行して確認するまでチェック2項目は閉じない。
 
 ## 次の作業
 
-M2のLinuxクリップボードバックエンドを実装・検証し、読み取り専用値の導出を進める。その後undoツリー、ドットリピート、マクロ、Visual等へ進む。Visualからのテキストオブジェクト選択拡張と、カウント付きInsertの実行も残件。手書き200件以上・固定シード生成10,000件以上の編集差分一致は、必要なM2機能を含めて通すまでM2の通過条件を閉じない。人の確認待ちは従来のCI3項目と夜間性能実行で、追加なし。
+M2の読み取り専用レジスタの値の導出を進める。その後undoツリー、ドットリピート、マクロ、Visual等へ進む。Visualからのテキストオブジェクト選択拡張と、カウント付きInsertの実行も残件。手書き200件以上・固定シード生成10,000件以上の編集差分一致は、必要なM2機能を含めて通すまでM2の通過条件を閉じない。人の確認待ちは従来のCI3項目と夜間性能実行で、追加なし。
 
 ## 環境
 
@@ -358,3 +358,17 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - この反証前の2回目のCIも191 Rustテスト/ptyまで成功して差分を実行中だったが、実装変更のため特定PIDを終了（exit 143）。2回の途中実行を全CI成功として数えない。新しいコードで3回目のsh scripts/ci.shを/tmp/rust-vim-clipboard-ci-verified.logへ実行し、上記のとおりexit 0で完了した。nativeの所有権と失敗規則の診断を終えてコードを固定し、既存コーパスを減らさず通す。
 - 変更10ファイル（Rust7、文書3）を全て検証した。Rustはrv-engine/src/{clipboard,input,lib,loading,register}.rs、rv-engine/tests/clipboard.rs、rust-vim/src/main.rsの7件を影響crate/全workspaceテストでexecuted。文書はdesign.md/decisions.md/progress.mdの3件を実測・未完了範囲・出典・コードと突き合わせinspected（実行対象でない仕様/記録）とし、git diff --checkも成功した。UNVERIFIED残件0。register.rsの旧TODOは非同期境界の実装で外し、Linuxバックエンドをmain.rsのDEFERREDへ移した。input.rsのrepeat/カウント付きInsertと合わせてTODO計2件が残件と一致する。新規Cargo依存・engineへのI/O・Buffer変更経路は追加していない。
 - クリップボードのチェック2項目はバックエンド未完了のため未チェックのまま。人の確認待ちは従来のCI3項目と夜間性能実行の4項目で追加なし。次は補助Vim/Xvfb/18件の観測を使い、Linuxの永続選択所有・型付き転送・大きなデータ・喪失/失敗/タイムアウトを実装・差分検証する。その後、読み取り専用レジスタへ進む。直近M1の正式性能（起動最大2.744832 ms、100 MB読み込み最大218.678406 ms、入力最大p99 0.564538 ms）は今回の新APIや最終リリースの性能を証明せず、最新cloneで改めて計測する。
+
+## 2026-11-06 M2 Linux X11クリップボード
+
+- 直前は6e3e386で非同期クリップボードのエンジン境界を実装・検証したためprogress。今回は実行ファイルへClipboardServiceを接続し、未実装の応答を外した。永続する専用ワーカーで選択を所有し、PRIMARY/CLIPBOARDの要求順序を保つ。最初の要求まで接続せず、待機中にengineを止めない。型付き形式・通常UTF-8・自己所有の幅保持・外部幅推定・INCR・所有権喪失・失敗/タイムアウトを実装した。
+- 先行XvfbテストはAPI未定義でexit 101。最初の実装のビルドではatom_managerの末尾カンマ、ConnectAddressのモジュールとRequestConnectionのimport、X11ErrorのDisplayを誤っており、キャッシュ済みソースと診断を読んで修正した。基本4テストは成功し、独立した選択・自己所有の矩形幅・外部の型/推定幅・約1 MiBのINCR転送・喪失通知のIDを確認した。
+- 境界テストの初回はプロパティ原子の定数名/型を誤ってコンパイル失敗。任意のプロパティに使えるSTRING原子をu32として渡すよう修正し、実行するとBOMを失うことと、読み手が終了すると所有権全体を失う2件がexit 101で失敗した。BOMを保持する変換とBadWindowの局所的な取消へ修正した。その後、cp932がfor_labelで認識されず失敗したため、既存のファイルI/Oと同じSHIFT_JISへの対応を追加した。最終の7テストは成功。無応答所有者のタイムアウトと、その後の要求再開も含む。期待値や比較項目は弱めていない。
+- clippyは同じUTF-8形式を返す分岐の重複とDropの入れ子を指摘し、条件を統合して成功。allowによる抑制なし。manifest/lockはx11rb 0.13.2（新規3パッケージ）と既存unicode-widthの直接依存だけを追加し、engineへI/Oや依存を入れない。
+- scripts/differential-clipboard.pyとclipboard-driverを追加し、固定ソースの補助Vimとの172件が全一致（exit 0）。各ケースは本文/カーソル/38レジスタ/26マークの全状態と、PRIMARY/CLIPBOARDのUTF8_STRING/_VIMENC_TEXT公開バイト列を比べる。型・改行・日本語/結合文字/Tab・CP932・BOM・位置/カウント・ヤンク/削除/自己貼り付け・1 MiBを含む。通常の編集コーパスとハーネスは変更していない。
+- 実行ファイルのptyでは6件の読み取りと、読取中の:wqによる保存・元ファイル形式・端末復元が成功（exit 0）。UTF-8/Linewise/Charwiseの改行/Blockwise/CP932/1 MiBを含む。mainの旧「未実装応答」テストは、実際のワーカー入力へ値と順序を保って配送するテストへ置き換えた。バックエンドの実エラーは隔離した無効displayで引き続き検証する。
+- DockerfileへX11ヘッダー/Xvfb/xclipを追加し、同じ固定ソースを--with-xでビルド。docker build -t rust-vim-ci .はexit 0、Vim 8.2.3995の+clipboard/+X11/+xterm_clipboardを確認した。ローカルの全CIはRV_CLIPBOARD_VIM=/tmp/rust-vim-clipboard-reference/source/vim-8.2.3995/src/vimを指定して/tmp/rust-vim-x11-ci.logへ、Dockerの同じCIも/tmp/rust-vim-x11-docker-ci.logへ実行し、両方exit 0で完了した。
+- 全CIの中間結果はホスト/Dockerとも199 Rustテスト成功（ignore 0）。Dockerログを単純合計すると200件になるが、direct_saveの既存テストがroot時に同じ1件を非特権UIDで子プロセス再実行するためで、親の件数は同じ。ログのスイート別比較とソースで確認し、X11のcodec/tests/x11.rsのSHA-256がホストとイメージで一致することも照合した。両方の全CI終了を確認して下記へ最終結果を記録した。
+- 最終のローカル/Dockerの `sh scripts/ci.sh` は両方exit 0。lockedビルド・fmt・全target/feature clippy・親199 Rustテスト（ignore 0、Dockerではさらに既存の非特権子テスト1件）・通常pty・通常差分2,671件・マークfixture78件・事前レジスタfixture36件・Blockwise/追記fixture853件・指定差異2件・新規クリップボード全状態/公開形式172件・新規pty6件・マークTransaction差分63件・Python4テストが全て成功した。Clipboardの読み書き2項目をチェックし、読み取りの仮印を外した。新規Rustテスト7件、既存mainテスト1件は実装された配送経路の検証へ更新した。
+- 変更18ファイルを検証した。Rust7件（lib/main、clipboard、clipboard/{codec,x11,tests}、examples/clipboard-driver）は両環境のビルド・テスト・差分/ptyでexecuted。Python2件は新しい全状態差分172件とpty6件でexecuted。scripts/ci.sh、Dockerfile、manifest/Cargo.lockの4件はlockedビルドと両CI/Docker buildでexecuted。文書5件（design/decisions/progress/implementation-checklist/third-party）はコード・実測・未チェック残件・出典/ライセンスとの整合をinspected（実行対象のない仕様/記録）とし、git diff --checkでも確認した。mainのDEFERREDを外し、残るinput.rsのrepeat/カウント付きInsertのTODO 1件と残件が一致。UNVERIFIED残件0。engine/coreのコード、Bufferの変更経路、既存コーパスは変更していない。
+- goal全体はPARTIAL。次は読み取り専用レジスタ、その後undo/ドット/マクロ/Visual、M2の固定シード生成10,000件と通過条件を進める。M3〜M5と最新cloneのリリース検証は未達。人の確認待ちは従来の許可された4項目だけで追加なし。性能は今回再計測していない。直近M1の起動最大2.744832 ms・100 MB読み込み最大218.678406 ms・入力最大p99 0.564538 msは今回の新機能と最終リリースの性能を証明せず、最新cloneで改めて測る。

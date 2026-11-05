@@ -104,6 +104,7 @@ pub enum Effect {
 | 端末制御 | `crossterm` | 0.29.0 |
 | 文字幅・書記素境界 | `unicode-width`, `unicode-segmentation` | 0.2.3, 1.13.3 |
 | 文字コード変換 | `encoding_rs` | 0.8.44 |
+| Linux X11クリップボード | `x11rb` | 0.13.2（採用版、ローカルソースでAPI確認） |
 | アリーナ | `slotmap` | 1.1.1 |
 | 構文解析 | `tree-sitter` | 0.27.1 |
 | LSPの型 | `lsp-types` | 0.97.0 |
@@ -275,7 +276,7 @@ pub struct MotionResult {
 
 非同期の境界では、`Clipboard::Clipboard` と `Clipboard::Primary` を `+` と `*` へ対応させます。`Effect::ReadClipboard { request, clipboard }` の結果は `Event::ClipboardRead { request, result }` で型付きRegisterとして受け取り、その後に保留したp/Pを実行します。明示した+/*への貼り付けだけが読み取りを要求し、無名がクリップボードを指す場合はキャッシュを使います。`Event::ClipboardLost { request, clipboard }` は最後の格納IDと一致する場合だけその値を消し、古い喪失通知では新しい値を消しません。読み取り待ちの間はキーだけをキューへ残し、ResizeやI/O完了は処理します。要求IDの違う通知は無視し、新しいファイルを開く場合は古い読み取りを取消します。失敗した場合はそのキャッシュを消して古い値を貼らず、後続キーを再開します。
 
-編集/ヤンクでクリップボードへ格納すると、`Effect::SetClipboard { request, clipboard, value }` を操作順に返します。完了は `Event::ClipboardWritten` で受け、失敗してもバッファの編集を取り消しません。`set_register` はI/Oを行わない事前設定APIで、クリップボードの値もローカルに保持するだけです。Linuxの選択所有・転送バックエンドは別の実装単位で接続します。現段階の実行ファイルは未実装の失敗をワーカーから通知し、クリップボード全体の完了は主張しません。
+編集/ヤンクでクリップボードへ格納すると、`Effect::SetClipboard { request, clipboard, value }` を操作順に返します。完了は `Event::ClipboardWritten` で受け、失敗してもバッファの編集を取り消しません。`set_register` はI/Oを行わない事前設定APIで、クリップボードの値もローカルに保持するだけです。LinuxのX11選択所有・転送は実行ファイル側のClipboardServiceが専用ワーカーで処理し、要求を順序どおりに実行します。最初の操作まで接続せず、自己所有の間は型と矩形幅を保持します。外部へはUTF8_STRING/STRING/TEXTとVimの_VIMENC_TEXT/_VIM_TEXTを公開し、型付き形式を優先して読みます。大きな値はINCRで分割し、読取タイムアウトは3秒です。要求ごとのウィンドウを終了時に破棄して古い通知を隔離し、読み手の終了ではその転送だけを取消します。X11が利用できない場合はエラーを通知します。
 
 Blockwiseのtextは行をLFで区切り、末尾LFは最後の空の行を表します。差分ハーネスではVimの `setreg` に行の配列を渡して、この空行を保持します。p/Pは現在行の表示桁を基準に各行へ挿入し、短い行や新しい行は空白で補います。Tabの途中ではTabを空白へ分割し、全角文字の途中では必要な空白を前置して元の文字を後ろへ残します。全角文字が画面の折り返し端に掛かる場合は、Vimの継続表示用セルも数えます。幅の補完は固定Vimのdo_putのUTF-8バイト単位の規則に合わせ、最後のコピーが行末に来る場合は末尾の補完を省きます。各行の置換と末尾の行追加を逆順のEditで1 Transactionへまとめます。カウントによる計算上の結果が符号付き32 bitの上限を超えた行は、確保する前に中止します。
 
@@ -607,3 +608,7 @@ M3が終わると、検索と置換を含めて日常の編集に使える最初
 - Visualは文字単位 `v` と行単位 `V`。`d`, `c`, `y`, `<Esc>` とモーションによる範囲拡張に対応する。
 - 矩形選択 `Ctrl-V` は1.0の範囲外。ただしBlockwiseの貼り付けは実装・検証する。
 - `Window::topline` はM1。ジャンプリストとローカルオプションはM4。
+
+### クリップボードの検証環境
+
+`scripts/ci.sh` はXvfbとxclipを使って実デスクトップから隔離したX11試験も行います。通常の編集差分のVimは従来の `vim`、クリップボード差分は `RV_CLIPBOARD_VIM`（省略時は `vim`）を使い、Vim 8.2の+clipboard/+X11を必須とします。Dockerfileは同じ固定ソースをX11有効でビルドします。ホストの既定Vimが機能を持たない場合は、補助ビルドのパスをこの変数へ渡します。

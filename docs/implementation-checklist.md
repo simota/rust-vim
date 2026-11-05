@@ -145,8 +145,8 @@
 - [x] 番号 `0`, `1`〜`9`
 - [x] 小削除 `-`
 - [x] 名前付き `a`〜`z` と、大文字の追記 `A`〜`Z`
-- [ ] クリップボード `+`, `*` への書き込み(`Effect::SetClipboard`)
-- [ ] クリップボード `+`, `*` からの読み取り(`Effect::ReadClipboard`, `Event::ClipboardRead`) (仮)
+- [x] クリップボード `+`, `*` への書き込み(`Effect::SetClipboard`)
+- [x] クリップボード `+`, `*` からの読み取り(`Effect::ReadClipboard`, `Event::ClipboardRead`)
 - [ ] 読み取り専用 `.`, `:`, `%`, `#`, `/`
 - [x] ブラックホール `_`
 - [x] `Register` の `kind` (`Charwise`, `Linewise`, `Blockwise`)による貼り付け

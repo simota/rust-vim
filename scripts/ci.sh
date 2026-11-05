@@ -2,6 +2,7 @@
 set -eu
 cargo build --workspace --all-features --locked
 cargo build -p rv-engine --example diff-driver --example mark-driver --locked
+cargo build -p rust-vim --example clipboard-driver --locked
 cargo fmt --all --check
 cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
 cargo test --workspace --all-features --locked
@@ -10,5 +11,7 @@ python3 scripts/pty-load.py
 python3 scripts/pty-save.py
 python3 scripts/pty-key.py
 python3 scripts/differential.py
+python3 scripts/differential-clipboard.py
+python3 scripts/pty-clipboard.py
 python3 scripts/differential-marks.py
 python3 scripts/test-performance.py

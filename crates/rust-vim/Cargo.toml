@@ -14,6 +14,8 @@ rv-syntax = { path = "../rv-syntax" }
 rv-lsp = { path = "../rv-lsp" }
 rv-script = { path = "../rv-script" }
 encoding_rs = "=0.8.44"
+x11rb = { version = "=0.13.2", default-features = false }
+unicode-width = "=0.2.3"
 
 tempfile = "3"
 

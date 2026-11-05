@@ -6,29 +6,15 @@ use rv_view::{Frame, Renderer};
 
 type Message = io::Result<Event>;
 
-fn submit(effect: Effect, sender: &mpsc::Sender<Message>) -> bool {
+fn submit(
+    effect: Effect,
+    sender: &mpsc::Sender<Message>,
+    clipboard: &mpsc::Sender<Effect>,
+) -> bool {
     match effect {
         Effect::Quit => return true,
-        // #TODO(agent): DEFERRED M2 Linux clipboard ownership and typed transfer backend.
-        Effect::ReadClipboard { request, .. } => {
-            spawn_worker(sender, move || {
-                Ok(Event::ClipboardRead {
-                    request,
-                    result: Err(rv_core::IoError(
-                        "クリップボードのバックエンドは未実装です".into(),
-                    )),
-                })
-            });
-        }
-        Effect::SetClipboard { request, .. } => {
-            spawn_worker(sender, move || {
-                Ok(Event::ClipboardWritten {
-                    request,
-                    result: Err(rv_core::IoError(
-                        "クリップボードのバックエンドは未実装です".into(),
-                    )),
-                })
-            });
+        effect @ (Effect::ReadClipboard { .. } | Effect::SetClipboard { .. }) => {
+            clipboard.send(effect).expect("clipboard worker");
         }
         Effect::RecoverFile {
             request,
@@ -85,6 +71,7 @@ fn spawn_worker(sender: &mpsc::Sender<Message>, work: impl FnOnce() -> Message +
 fn main() -> io::Result<()> {
     let _terminal = Terminal::enter()?;
     let (sender, receiver) = mpsc::channel::<Message>();
+    let clipboard = rust_vim::clipboard::ClipboardService::new(sender.clone());
     let input = sender.clone();
     thread::spawn(move || {
         loop {
@@ -141,7 +128,7 @@ fn main() -> io::Result<()> {
     editor.handle(Event::Resize { cols, rows });
     if let Some(path) = std::env::args_os().nth(1) {
         for effect in editor.open_file(path.into()) {
-            submit(effect, &sender);
+            submit(effect, &sender, clipboard.sender());
         }
     }
     let mut renderer = Renderer::default();
@@ -156,7 +143,7 @@ fn main() -> io::Result<()> {
         let mut event = receiver.recv().map_err(io::Error::other)??;
         loop {
             for effect in editor.handle(event) {
-                if submit(effect, &sender) {
+                if submit(effect, &sender, clipboard.sender()) {
                     return Ok(());
                 }
             }
@@ -175,6 +162,10 @@ fn main() -> io::Result<()> {
 
 #[cfg(test)]
 mod tests {
+    fn submit(effect: Effect, sender: &mpsc::Sender<Message>) -> bool {
+        let (clipboard, _) = mpsc::channel();
+        super::submit(effect, sender, &clipboard)
+    }
     use super::*;
     use rv_engine::TimerId;
     use std::time::Duration;
@@ -219,51 +210,25 @@ mod tests {
     }
 
     #[test]
-    fn unavailable_clipboard_backend_returns_failures_on_the_event_channel() {
-        let (sender, receiver) = mpsc::channel();
-        let request = rv_engine::RequestId(91);
-        assert!(!submit(
-            Effect::ReadClipboard {
-                request,
-                clipboard: rv_engine::Clipboard::Clipboard,
-            },
-            &sender
-        ));
-        let Event::ClipboardRead {
-            request: actual,
-            result,
-        } = receiver
-            .recv_timeout(Duration::from_secs(2))
-            .unwrap()
-            .unwrap()
-        else {
-            panic!()
+    fn clipboard_requests_keep_their_values_and_order_on_the_worker_channel() {
+        let (sender, _) = mpsc::channel();
+        let (clipboard, requests) = mpsc::channel();
+        let read = Effect::ReadClipboard {
+            request: rv_engine::RequestId(91),
+            clipboard: rv_engine::Clipboard::Clipboard,
         };
-        assert_eq!(actual, request);
-        assert!(result.is_err());
-        assert!(!submit(
-            Effect::SetClipboard {
-                request,
-                clipboard: rv_engine::Clipboard::Primary,
-                value: rv_engine::Register {
-                    text: "synthetic".into(),
-                    kind: rv_engine::RegisterKind::Charwise
-                },
+        let write = Effect::SetClipboard {
+            request: rv_engine::RequestId(92),
+            clipboard: rv_engine::Clipboard::Primary,
+            value: rv_engine::Register {
+                text: "synthetic".into(),
+                kind: rv_engine::RegisterKind::Charwise,
             },
-            &sender
-        ));
-        let Event::ClipboardWritten {
-            request: actual,
-            result,
-        } = receiver
-            .recv_timeout(Duration::from_secs(2))
-            .unwrap()
-            .unwrap()
-        else {
-            panic!()
         };
-        assert_eq!(actual, request);
-        assert!(result.is_err());
+        assert!(!super::submit(read.clone(), &sender, &clipboard));
+        assert!(!super::submit(write.clone(), &sender, &clipboard));
+        assert_eq!(requests.recv().unwrap(), read);
+        assert_eq!(requests.recv().unwrap(), write);
     }
 
     #[test]
