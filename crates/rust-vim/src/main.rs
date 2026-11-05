@@ -2,7 +2,7 @@ use std::{io, sync::mpsc, thread};
 
 use rv_engine::{Editor, Effect, Event, Key};
 use rv_tui::{KeyCode, KeyEventKind, KeyModifiers, Terminal, TerminalEvent};
-use rv_view::{Frame, render};
+use rv_view::{Frame, ensure_cursor_visible, render};
 
 type Message = io::Result<Event>;
 
@@ -69,6 +69,7 @@ fn main() -> io::Result<()> {
     let mut previous = None;
     let mut frame = Frame::new(cols, rows);
     let mut out = io::stdout();
+    ensure_cursor_visible(&mut editor);
     render(&editor, &mut frame);
     rv_tui::draw(&mut out, previous.as_ref(), &frame)?;
     previous = Some(frame.clone());
@@ -86,6 +87,7 @@ fn main() -> io::Result<()> {
                 Err(mpsc::TryRecvError::Disconnected) => return Ok(()),
             }
         }
+        ensure_cursor_visible(&mut editor);
         render(&editor, &mut frame);
         rv_tui::draw(&mut out, previous.as_ref(), &frame)?;
         previous = Some(frame.clone());

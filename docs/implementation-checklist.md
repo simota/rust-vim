@@ -100,12 +100,12 @@
 
 ### ビューと端末
 
-- [ ] `rv-engine`: `Window::topline` によるスクロール位置
+- [x] `rv-engine`: `Window::topline` によるスクロール位置
 
 - [x] `rv-view`: ビューポート内の論理行だけを折り返す
 - [x] `rv-view`: `unicode-width` によるセル幅の計算
 - [x] `rv-view`: 最終列に収まらない全角文字を `>` で次の画面行へ送る
-- [ ] `rv-tui`: 端末の実カーソルを論理カーソルの位置へ置く (仮)
+- [x] `rv-tui`: 端末の実カーソルを論理カーソルの位置へ置く
 - [ ] `rv-tui`: `ttimeoutlen` で `<Esc>` とAltキー列を区別する (仮)
 
 ### テスト

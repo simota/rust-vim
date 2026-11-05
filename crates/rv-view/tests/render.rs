@@ -130,3 +130,80 @@ fn insert_at_exact_right_edge_has_a_cursor_on_next_row() {
     assert_eq!(frame.cursor(), Some((0, 1)));
     assert_eq!(frame.cell(0, 2).unwrap().text, "~");
 }
+
+#[test]
+fn viewport_follows_file_jumps_and_returns_to_start() {
+    let mut editor = Editor::with_text("a\nb\nc\nd\ne".into());
+    editor.handle(Event::Resize { cols: 4, rows: 3 });
+    editor.handle(Event::Key(rv_engine::Key::Char('G')));
+    rv_view::ensure_cursor_visible(&mut editor);
+    let mut frame = Frame::new(4, 3);
+    render(&editor, &mut frame);
+    assert_eq!(frame.cell(0, 0).unwrap().text, "e");
+    assert_eq!(frame.cursor(), Some((0, 0)));
+    assert_eq!(
+        editor.window(editor.active_window_id()).unwrap().topline(),
+        4
+    );
+    for c in "gg".chars() {
+        editor.handle(Event::Key(rv_engine::Key::Char(c)));
+    }
+    rv_view::ensure_cursor_visible(&mut editor);
+    render(&editor, &mut frame);
+    assert_eq!(frame.cell(0, 0).unwrap().text, "a");
+    assert_eq!(frame.cursor(), Some((0, 0)));
+}
+
+#[test]
+fn viewport_scrolls_within_long_wrapped_line_and_after_resize() {
+    let mut editor = Editor::with_text("abcdefghijklmnop".into());
+    editor.handle(Event::Resize { cols: 4, rows: 3 });
+    editor.handle(Event::Key(rv_engine::Key::Char('$')));
+    rv_view::ensure_cursor_visible(&mut editor);
+    let mut frame = Frame::new(4, 3);
+    render(&editor, &mut frame);
+    assert_eq!(frame.cell(0, 0).unwrap().text, "i");
+    assert_eq!(frame.cursor(), Some((3, 1)));
+    editor.handle(Event::Resize { cols: 2, rows: 3 });
+    rv_view::ensure_cursor_visible(&mut editor);
+    render(&editor, &mut frame);
+    assert_eq!(frame.cursor(), Some((1, 1)));
+    editor.handle(Event::Key(rv_engine::Key::Char('0')));
+    rv_view::ensure_cursor_visible(&mut editor);
+    render(&editor, &mut frame);
+    assert_eq!(frame.cell(0, 0).unwrap().text, "a");
+    assert_eq!(frame.cursor(), Some((0, 0)));
+}
+
+#[test]
+fn viewport_handles_more_than_u16_wrapped_rows() {
+    let mut editor = Editor::with_text("x".repeat(70_000));
+    editor.handle(Event::Resize { cols: 1, rows: 3 });
+    editor.handle(Event::Key(rv_engine::Key::Char('$')));
+    rv_view::ensure_cursor_visible(&mut editor);
+    let mut frame = Frame::new(1, 3);
+    render(&editor, &mut frame);
+    assert_eq!(frame.cursor(), Some((0, 1)));
+    assert_eq!(frame.cell(0, 0).unwrap().text, "x");
+    assert!(
+        editor
+            .window(editor.active_window_id())
+            .unwrap()
+            .top_screen_row()
+            > 65_535
+    );
+}
+
+#[test]
+fn viewport_counts_wide_markers_tabs_and_empty_rows_consistently() {
+    let mut editor = Editor::with_text("abc日本z\n\tend\n\nlast".into());
+    editor.handle(Event::Resize { cols: 4, rows: 3 });
+    let mut frame = Frame::new(4, 3);
+    for c in "$jjjgg".chars() {
+        editor.handle(Event::Key(rv_engine::Key::Char(c)));
+        rv_view::ensure_cursor_visible(&mut editor);
+        render(&editor, &mut frame);
+        let (_, row) = frame.cursor().expect("cursor remains visible");
+        assert!(row < 2);
+    }
+}

@@ -1,5 +1,6 @@
 //! 端末に依存しない画面モデル。
 mod layout;
+pub use layout::ensure_cursor_visible;
 
 use rv_engine::Editor;
 use unicode_segmentation::UnicodeSegmentation;

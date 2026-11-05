@@ -20,6 +20,7 @@ pub struct Window {
     buffer: BufferId,
     cursor: Pos,
     topline: usize,
+    top_screen_row: usize,
     desired_column: Option<motion::Column>,
 }
 impl Window {
@@ -28,6 +29,9 @@ impl Window {
     }
     pub fn cursor(&self) -> Pos {
         self.cursor
+    }
+    pub fn top_screen_row(&self) -> usize {
+        self.top_screen_row
     }
     pub fn topline(&self) -> usize {
         self.topline
@@ -81,6 +85,7 @@ impl Default for Editor {
             buffer,
             cursor: Pos::default(),
             topline: 0,
+            top_screen_row: 0,
             desired_column: None,
         });
         Self {
@@ -107,6 +112,12 @@ impl Editor {
         let buffer = editor.windows[editor.active_window].buffer;
         editor.buffers[buffer] = Buffer::new(text);
         editor
+    }
+    pub fn set_viewport(&mut self, topline: usize, top_screen_row: usize) {
+        let topline = topline.min(self.buffer().line_count() - 1);
+        let window = &mut self.windows[self.active_window];
+        window.topline = topline;
+        window.top_screen_row = top_screen_row;
     }
     pub fn set_mark(&mut self, name: char, pos: Pos) {
         let id = self.windows[self.active_window].buffer;
