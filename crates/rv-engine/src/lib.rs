@@ -2,6 +2,7 @@
 use rv_core::{Buffer, Pos};
 mod delete;
 mod loading;
+mod saving;
 pub use loading::BufferFile;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -63,6 +64,10 @@ pub enum Event {
         rows: u16,
     },
     Timer(TimerId),
+    FileSaved {
+        request: RequestId,
+        result: Result<rv_core::SavedMeta, rv_core::IoError>,
+    },
     FileLoaded {
         request: RequestId,
         result: Result<rv_core::Loaded, rv_core::IoError>,
@@ -71,6 +76,12 @@ pub enum Event {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Effect {
+    SaveFile {
+        request: RequestId,
+        path: std::path::PathBuf,
+        snapshot: rv_core::Snapshot,
+        options: rv_core::WriteOptions,
+    },
     LoadFile {
         request: RequestId,
         path: std::path::PathBuf,
@@ -84,6 +95,8 @@ pub enum Effect {
 
 pub struct Editor {
     pending_load: Option<loading::PendingLoad>,
+    pending_save: Option<saving::PendingSave>,
+    saved_versions: std::collections::HashMap<BufferId, u64>,
     load_keys: std::collections::VecDeque<Key>,
     files: std::collections::HashMap<BufferId, BufferFile>,
     next_request: u64,
@@ -114,6 +127,8 @@ impl Default for Editor {
         });
         Self {
             pending_load: None,
+            pending_save: None,
+            saved_versions: std::collections::HashMap::new(),
             load_keys: std::collections::VecDeque::new(),
             files: std::collections::HashMap::new(),
             next_request: 0,
@@ -203,11 +218,8 @@ impl Editor {
                     match key {
                         Key::Escape => self.command_line = None,
                         Key::Enter => {
-                            let quit = command == "q";
-                            self.command_line = None;
-                            if quit {
-                                return vec![Effect::Quit];
-                            }
+                            let command = self.command_line.take().expect("command line");
+                            return self.file_command(&command);
                         }
                         Key::Backspace => {
                             command.pop();
@@ -233,6 +245,7 @@ impl Editor {
             }
             Event::Timer(_) => Vec::new(),
             Event::FileLoaded { request, result } => self.finish_load(request, result),
+            Event::FileSaved { request, result } => self.finish_save(request, result),
         }
     }
 }

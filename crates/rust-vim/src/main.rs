@@ -9,6 +9,19 @@ type Message = io::Result<Event>;
 fn submit(effect: Effect, sender: &mpsc::Sender<Message>) -> bool {
     match effect {
         Effect::Quit => return true,
+        Effect::SaveFile {
+            request,
+            path,
+            snapshot,
+            options,
+        } => {
+            spawn_worker(sender, move || {
+                Ok(Event::FileSaved {
+                    request,
+                    result: rust_vim::fileio::save_file(&path, &snapshot, &options),
+                })
+            });
+        }
         Effect::LoadFile { request, path } => {
             spawn_worker(sender, move || {
                 Ok(Event::FileLoaded {

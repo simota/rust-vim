@@ -87,16 +87,16 @@
 ### ファイルI/O
 
 - [x] `rust-vim`: `Effect::LoadFile` と `Event::FileLoaded`
-- [ ] `rust-vim`: `Effect::SaveFile` と `Event::FileSaved`
+- [x] `rust-vim`: `Effect::SaveFile` と `Event::FileSaved`
 - [x] 文字コードの判定(`utf-8,cp932,euc-jp,latin1`)と `encoding_rs` による変換
-- [ ] UTF-8以外の往復検査と、不一致時の警告
+- [x] UTF-8以外の往復検査と、不一致時の警告
 - [x] `fileformat` の判定と保存時の復元
 - [x] 最終行の改行の有無を保持
 - [x] 一時ファイル、`fsync`、権限の引き継ぎ、`rename`、親ディレクトリの `fsync` の順で保存
 - [x] シンボリックリンクの実体を解決して保存
 - [ ] ハードリンクがある場合と、ディレクトリに書けない場合のバックアップ付き直接書き込み
 - [x] mtimeとサイズの記録と、保存前の照合
-- [ ] 仮の入口 `:w`, `:w!`, `:q` (`:w!` は仮)
+- [x] 仮の入口 `:w`, `:w!`, `:q`
 
 ### ビューと端末
 

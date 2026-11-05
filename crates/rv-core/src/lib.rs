@@ -46,7 +46,7 @@ pub struct ChangeNotice {
     pub cursor_after: Pos,
 }
 
-#[derive(Clone)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Snapshot {
     rope: Rope,
     version: u64,

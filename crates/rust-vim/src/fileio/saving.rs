@@ -46,7 +46,7 @@ fn check(path: &Path, options: &WriteOptions) -> io::Result<Option<fs::Metadata>
         // #TODO(agent): DEFERRED バックアップ付き直接書き込みを実装してリンクを維持する。
         if meta.nlink() > 1 {
             return Err(io::Error::other(
-                "ハードリンクの保存にはバックアップ付き直接書き込みが必要です（未実装）",
+                "このファイルのリンク関係を維持して保存できません",
             ));
         }
     }

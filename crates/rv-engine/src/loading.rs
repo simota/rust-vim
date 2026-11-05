@@ -50,6 +50,7 @@ impl Editor {
         match result {
             Ok(loaded) => {
                 self.buffers[pending.buffer] = Buffer::new(loaded.text);
+                self.saved_versions.insert(pending.buffer, 0);
                 self.files.insert(
                     pending.buffer,
                     BufferFile {

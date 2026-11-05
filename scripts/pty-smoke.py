@@ -40,10 +40,13 @@ try:
     os.write(master, b':x')
     receive_until(b'x')
     os.write(master, b'\x7fq\r')
+    receive_until('未'.encode())
+    assert process.poll() is None, '未保存変更で終了した'
+    os.write(master, b':q!\r')
     assert process.wait(timeout=5) == 0
     receive_until(b'\x1b[?1049l')
     assert termios.tcgetattr(slave) == original, '端末属性が復元されていない'
-    print('pty smoke: Insert/x redraw, command redraw, :q, terminal restoration passed')
+    print('pty smoke: Insert/x redraw, command redraw, :q refusal/:q! exit, terminal restoration passed')
 finally:
     if process.poll() is None:
         process.kill()
