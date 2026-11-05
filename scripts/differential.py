@@ -17,14 +17,15 @@ def vim_quote(value):
     return "'" + str(value).replace("'", "''") + "'"
 
 
-def vim_state(initial, keys, directory, initial_marks=None):
+def vim_state(initial, keys, directory, initial_marks=None, initial_registers=None):
     source, ready, output = (directory / name for name in ('input', 'ready', 'state.json'))
     source.write_text(initial)
     vim_source = directory / 'vim-input'
     vim_source.write_text(initial + ('\n' if initial else ''))
     master, slave = pty.openpty()
     fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack('HHHH', 24, 80, 0, 0))
-    mark_commands = []
+    mark_commands = [f'call setreg({vim_quote(name)}, {json.dumps(text, ensure_ascii=False)}, {json.dumps(kind)})'
+                     for name, text, kind in initial_registers or []]
     for name, line, byte in initial_marks or []:
         mark_commands.append(f'call setpos("\'{name}", [0,{line+1},{byte+1},0])')
     mark_commands = ['-c', ' | '.join(mark_commands)] if mark_commands else []
@@ -74,16 +75,18 @@ def vim_state(initial, keys, directory, initial_marks=None):
         os.close(slave)
 
 
-def compare(initial, keys, known_deletion=None, initial_marks=None):
+def compare(initial, keys, known_deletion=None, initial_marks=None, initial_registers=None):
     with tempfile.TemporaryDirectory(prefix='rust-vim-diff-') as temp:
         directory = Path(temp)
-        expected = vim_state(initial, keys, directory, initial_marks)
+        expected = vim_state(initial, keys, directory, initial_marks, initial_registers)
         key_file = directory / 'keys'
         key_file.write_text(keys)
         mark_file = directory / 'marks.json'
         mark_file.write_text(json.dumps(initial_marks or []))
+        register_file = directory / 'registers.json'
+        register_file.write_text(json.dumps(initial_registers or []))
         actual = json.loads(subprocess.check_output(
-            ['target/debug/examples/diff-driver', str(directory / 'input'), str(key_file), str(mark_file)], text=True))
+            ['target/debug/examples/diff-driver', str(directory / 'input'), str(key_file), str(mark_file), str(register_file)], text=True))
         if known_deletion is not None:
             vim_deleted, rust_deleted = known_deletion
             assert keys == 'x'
@@ -122,6 +125,12 @@ if __name__ == '__main__':
                               '日e\u0301本語\n\t  tail', '  abc\n\n xyz']
               for keys in ['2l', '20l3h', '2j', 'G2k', '2$', '2$j', '2gg', '2G',
                            '20gg', '20G', '20$', 'Gl2$jk', '2w', '2e', 'G2b', '2x', 'l3x', '$20x']]
+    cases += [(initial, keys)
+              for initial in ['', 'abc', 'a\nb\nc', '  abc\n\n xyz', '日本\ne\u0301x\ntail', 'a\n', '  ', '\n']
+              for keys in ['dd', '2dd', '99dd', 'Gdd', 'yy', '2yy', 'yyp', 'yyP',
+                           '2yyG2p', 'ccX\x1b', '2ccX\x1b', 'Gcc\x1b',
+                           '\"ayyj\"Add', '\"ayyj\"Ayy', '\"ax\"Ax', 'x\"bx',
+                           'x\"\"x', '\"_dd', '\"_yy', '\"1dd\"2p']]
     for initial, keys in cases:
         compare(initial, keys)
     for keys in ['iX\x1b', 'liX\x1b', 'x', 'lx', 'Onew\x1b', 'onew\x1b', 'i\n\x1b', 'ji\n\x1b']:
@@ -129,6 +138,13 @@ if __name__ == '__main__':
     for initial in ['', 'abc\n', 'abc\n\n']:
         for keys in ['oX\x1b', 'OX\x1b', 'GoX\x1b', 'GOX\x1b']:
             compare(initial, keys, initial_marks=[['a', 0, 0], ['b', initial.count('\n'), 0]])
+    for keys in ['dd', '2dd', 'Gdd', 'cc\x1b', '2ccX\x1b', 'GccX\x1b',
+                 'yyp', 'yyP', '2yyG2p', '\"ayyj\"Add', '\"ax\"Ax', '\"_dd', '99dd', 'ddp']:
+        compare('abc\ndef\nghi', keys, initial_marks=[['a', 0, 1], ['b', 1, 1], ['c', 2, 1]])
+    for initial in ['', 'abc', '日本']:
+        for text, kind in [('X', 'v'), ('X\nY', 'v'), ('\nX', 'v'), ('X\n', 'V')]:
+            for keys in ['\"ap', '\"aP', '\"a2p']:
+                compare(initial, keys, initial_registers=[['a', text, kind]])
     compare('🇯🇵x', 'x', ('🇯', '🇯🇵'))
     compare('👨‍👩x', 'x', ('👨', '👨‍👩'))
-    print(f'differential: {len(cases)} matching cases + 20 mark fixtures + 2 specified grapheme differences passed ({version})')
+    print(f'differential: {len(cases)} matching cases + 34 mark fixtures + 36 prepared-register fixtures + 2 specified grapheme differences passed ({version})')

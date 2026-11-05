@@ -72,17 +72,26 @@ impl Editor {
         } else if let Parse::Done(command) = self.parser.push(key) {
             match command {
                 Command::Move { motion, count } => self.execute_motion(motion, count),
-                Command::DeleteChar { register, count }
-                    if register.is_none_or(|name| name.as_char() == '"') =>
-                {
-                    self.delete_char(count.unwrap_or(1))
+                Command::DeleteChar { register, count } => {
+                    self.delete_char(count.unwrap_or(1), register)
                 }
+                Command::Operate {
+                    op,
+                    target: crate::Target::Line,
+                    register,
+                    count,
+                } => self.operate_lines(op, count.unwrap_or(1), register),
+                Command::Put {
+                    before,
+                    register,
+                    count,
+                } => self.put(before, count.unwrap_or(1), register),
                 Command::EnterInsert {
                     entry,
                     count: None | Some(1),
                 } => self.enter_insert(entry.key()),
                 Command::StartEx => self.command_line = Some(String::new()),
-                // #TODO(agent): DEFERRED M2 operator/register/put/repeat/count-insert execution.
+                // #TODO(agent): DEFERRED M2 motion/text-object operators, repeat and count-insert execution.
                 _ => self.message = Some("このコマンドの実行は未実装です".into()),
             }
         }

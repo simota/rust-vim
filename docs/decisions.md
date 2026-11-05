@@ -159,3 +159,15 @@ LoadedはRecoveryInfoを持てる。起動時の読み込みは完全な保存�
 追加したVim差分で最終行の2$はカーソルが動かないことを検出。src/normal.c::nv_dollarとsrc/edit.c::cursor_downにより、最終行で正の行移動が失敗するが希望桁MAXCOLは残るためと確定した。失敗した2$とjの後でもkは行末へ移る回帰テストと差分fixtureで固定する。
 
 オペレータ・テキストオブジェクト・名前付きレジスタ・put/repeat・カウント付きInsertは解析と実行を分割して進める。実行の残件はinput.rsのDEFERREDへ記録し、メッセージで未実装を示す。チェックリストは入力キューと解析の3項目だけを閉じ、カウント掛け算の編集例やM2通過条件を閉じない。正式なEx文法とカウント由来の範囲はM3。再検討条件はこれらの実行層を接続するとき、または新しいVim差分の反証が出たとき。
+
+## 2026-11-06 M2行単位編集と型付きレジスタ
+
+レジスタの内容・種類の文字列ペアを内部保存する方式から、Register{text,kind}の単一マップへ移行した。従来のregisters()は差分・観測用途に文字列形式をその都度導出し、実行は借用のregister()を使う。未設定と空Charwiseを区別する。Linewiseのtextは末尾LFを必須とし、set_registerで正規化する。Blockwiseは幅付きの型を導入したが、貼り付けと追記は後続（DEFERRED）。
+
+Vimのsrc/register.c::get_yank_register/shift_delete_registers/op_yank/finish_write_regとsrc/ops.c::op_delete、pty実測を根拠に、無名は格納先レジスタの別名として保持する。既定ヤンクは0、既定小削除は-、行削除は1へ格納し1〜9を移動。名前付き小削除は-を変えず、名前付き行削除も番号履歴を更新する。大文字追記の削除では無名が名前付きの追記先を指し続ける。明示した無名レジスタへの小削除は0へ入り、-は変えない。名前付きset_registerは無名の参照先を変えず、参照先の内容更新は無名へ反映される。
+
+dd/cc/yyのカウントはVimのsrc/normal.c::nv_lineopのcursor_down(count-1)に合わせる。最終行でカウントが2以上なら失敗し、ccでもInsertに入らない。一方、最終行以外からの過大カウントは末尾までに制限する。空バッファのddは何も変更せず、yyは空行をLinewiseで格納する。
+
+ccは最初の行を残して文字を切り詰め、後続の選択行を削除するため、MarkPolicy::Linewiseをat=first+1/deleted=count-1で適用して先頭行のマークを残す。ddは選択行のマークを無効にする。行単位putは挿入行数を同じMarkPolicyへ渡す。文字単位putはTextを使い、改行を含めば先頭の挿入文字、1行だけなら最後の挿入文字へ置き、Normalの行末制限も適用する。各変更は1つのTransactionへまとめ、ヤンクはversionもcursorも変更しない。
+
+差分ハーネスへsetregによる事前値を追加した。Vimへはエスケープした文字列と種類を-cで渡し、エンジンにはJSONとset_registerで渡す。キーは引き続きptyで個別打鍵する。これを後続のBlockwise貼り付け検証にも使用する。見直し条件は新しいVim差分の反証、またはBlockwise/クリップボード・モーション範囲を実装するとき。

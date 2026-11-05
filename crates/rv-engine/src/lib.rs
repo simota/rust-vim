@@ -1,6 +1,10 @@
 //! I/Oを行わない同期編集エンジン。
 use rv_core::{Buffer, Pos};
 mod delete;
+mod operator;
+mod put;
+mod register;
+pub use register::{Register, RegisterKind};
 mod input;
 mod parser;
 pub use input::{KeySource, QueuedKey};
@@ -50,7 +54,7 @@ impl Window {
         self.topline
     }
 }
-use std::{collections::BTreeMap, time::Duration};
+use std::time::Duration;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct TimerId(pub u64);
@@ -128,7 +132,7 @@ pub struct Editor {
     buffers: SlotMap<BufferId, Buffer>,
     windows: SlotMap<WindowId, Window>,
     active_window: WindowId,
-    registers: BTreeMap<String, [String; 2]>,
+    registers: register::Registers,
     cols: u16,
     rows: u16,
     command_line: Option<String>,
@@ -165,10 +169,7 @@ impl Default for Editor {
             buffers,
             windows,
             active_window,
-            registers: "\"0123456789-abcdefghijklmnopqrstuvwxyz"
-                .chars()
-                .map(|c| (c.to_string(), [String::new(), String::new()]))
-                .collect(),
+            registers: register::Registers::default(),
             cols: 80,
             rows: 24,
             command_line: None,
@@ -217,10 +218,6 @@ impl Editor {
         self.windows[self.active_window].cursor = pos;
         self.windows[self.active_window].desired_column = None;
     }
-    pub fn registers(&self) -> &BTreeMap<String, [String; 2]> {
-        &self.registers
-    }
-
     pub fn dimensions(&self) -> (u16, u16) {
         (self.cols, self.rows)
     }

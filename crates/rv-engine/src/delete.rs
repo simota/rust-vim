@@ -1,8 +1,11 @@
-use crate::Editor;
+use crate::{Editor, Operator, Register, RegisterKind, RegisterName};
 use rv_core::{Edit, Pos, Transaction};
 
 impl Editor {
-    pub(super) fn delete_char(&mut self, count: u32) {
+    pub(super) fn delete_char(&mut self, count: u32, register: Option<RegisterName>) {
+        if !self.writable_register(register) {
+            return;
+        }
         let pos = self.windows[self.active_window].cursor;
         let line = self.buffer().line_content(pos.line).expect("cursor line");
         let deleted: String = line
@@ -36,8 +39,13 @@ impl Editor {
             cursor_after: after,
         });
         self.set_cursor(after);
-        let value = [deleted, "v".to_owned()];
-        self.registers.insert("\"".to_owned(), value.clone());
-        self.registers.insert("-".to_owned(), value);
+        self.registers.record(
+            Operator::Delete,
+            register,
+            Register {
+                text: deleted,
+                kind: RegisterKind::Charwise,
+            },
+        );
     }
 }

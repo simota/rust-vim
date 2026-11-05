@@ -1,5 +1,5 @@
 //! pty基準との比較に使う同期エンジンのアダプタ。
-use rv_engine::{Editor, Event, Key};
+use rv_engine::{Editor, Event, Key, Register, RegisterKind, RegisterName};
 use std::{env, fs, io};
 
 fn main() -> io::Result<()> {
@@ -11,6 +11,27 @@ fn main() -> io::Result<()> {
         let marks: Vec<(char, usize, usize)> = serde_json::from_str(&fs::read_to_string(path)?)?;
         for (name, line, byte) in marks {
             editor.set_mark(name, rv_core::Pos { line, byte });
+        }
+    }
+    if let Some(path) = args.get(4) {
+        let registers: Vec<(char, String, String)> =
+            serde_json::from_str(&fs::read_to_string(path)?)?;
+        for (name, text, kind) in registers {
+            let kind = match kind.as_str() {
+                "v" => RegisterKind::Charwise,
+                "V" => RegisterKind::Linewise,
+                _ => RegisterKind::Blockwise {
+                    width: kind
+                        .strip_prefix('\u{16}')
+                        .expect("register type")
+                        .parse()
+                        .expect("block width"),
+                },
+            };
+            assert!(editor.set_register(
+                RegisterName::new(name).expect("register name"),
+                Register { text, kind }
+            ));
         }
     }
     for c in keys.chars() {

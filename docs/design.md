@@ -260,6 +260,9 @@ pub struct MotionResult {
 
 値は `Register { text, kind: Charwise | Linewise | Blockwise }` で持ち、貼り付け方法は `kind` で決まります。`+`, `*` から読むコマンドは `Event::ClipboardRead` が届いてから実行し、それまで次のキーの処理を保留します。`handle` を止めないためです。
 
+
+実装の `RegisterKind::Blockwise { width }` は矩形のセル幅も保持します。未設定と空のCharwiseは区別し、未設定の観測形式は空の内容と空の種類、設定済みの空のCharwiseは空の内容と `v` です。Linewiseのtextには最後の改行を含めます。無名は直近の格納先への参照として保持し、番号履歴や名前付き値と別に複製しません。`register` は型付き値を借用し、差分ハーネス用の `registers` はVimの内容・種類の文字列形式を返します。`set_register` はVimの `setreg` と同様、名前付き値の事前設定では無名の参照先を切り替えません。
+
 ### ドットリピートとマクロ
 
 - **マクロ**: `q` は入力キューに入る前の打鍵を記録します。`@` はレジスタの内容を `Macro` としてキュー先頭へ戻します。モーションが失敗したらキューの残りを破棄し、再帰マクロを止めます。
