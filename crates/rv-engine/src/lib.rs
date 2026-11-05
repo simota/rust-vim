@@ -2,6 +2,8 @@
 use rv_core::{Buffer, Pos};
 mod delete;
 mod operator;
+mod operator_motion;
+pub use operator_motion::{MotionKind, MotionResult, resolve_operator_motion};
 mod put;
 mod register;
 pub use register::{Register, RegisterKind};

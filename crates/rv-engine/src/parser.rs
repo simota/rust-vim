@@ -254,6 +254,12 @@ impl Parser {
         let register = self.register;
         let command = match c {
             'x' => Command::DeleteChar { register, count },
+            'X' => Command::Operate {
+                op: Operator::Delete,
+                target: Target::Motion(Motion::Left),
+                register,
+                count,
+            },
             'p' | 'P' => Command::Put {
                 before: c == 'P',
                 register,

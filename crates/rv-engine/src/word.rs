@@ -272,6 +272,7 @@ struct Walker<'a> {
     line: usize,
     items: Vec<(usize, u32)>,
     index: usize,
+    past_end: bool,
 }
 impl<'a> Walker<'a> {
     fn new(buffer: &'a Buffer, pos: Pos) -> Self {
@@ -280,7 +281,19 @@ impl<'a> Walker<'a> {
             line: pos.line,
             items: Vec::new(),
             index: 0,
+            past_end: false,
         };
+        walker.load();
+        walker.index = walker
+            .items
+            .iter()
+            .position(|&(byte, _)| byte >= pos.byte)
+            .unwrap_or(walker.items.len() - 1);
+        walker
+    }
+    fn at_operator(buffer: &'a Buffer, pos: Pos) -> Self {
+        let mut walker = Self::new(buffer, pos);
+        walker.past_end = true;
         walker.load();
         walker.index = walker
             .items
@@ -298,7 +311,7 @@ impl<'a> Walker<'a> {
             .collect();
         if text.is_empty() {
             self.items.push((0, EMPTY));
-        } else if self.line + 1 < self.buffer.line_count() {
+        } else if self.past_end || self.line + 1 < self.buffer.line_count() {
             self.items.push((text.len(), 0));
         }
     }
@@ -401,4 +414,78 @@ pub(super) fn destination(buffer: &Buffer, pos: Pos, key: char) -> Pos {
         _ => unreachable!("word motion"),
     }
     walker.pos()
+}
+
+pub(super) fn operator_destination(
+    buffer: &Buffer,
+    pos: Pos,
+    motion: crate::Motion,
+    count: u32,
+    change: bool,
+) -> (Pos, bool) {
+    let mut walker = Walker::at_operator(buffer, pos);
+    let changing_word =
+        motion == crate::Motion::WordForward && change && !matches!(walker.class(), 0 | EMPTY);
+    if motion == crate::Motion::WordEnd || changing_word {
+        for iteration in 0..count {
+            let class = walker.class();
+            let stop = changing_word && iteration == 0;
+            if !stop || matches!(class, 0 | EMPTY) {
+                if !walker.step(true) {
+                    break;
+                }
+                while matches!(walker.class(), 0 | EMPTY) {
+                    if !walker.step(true) {
+                        return (walker.pos(), true);
+                    }
+                }
+            }
+            let class = walker.class();
+            loop {
+                let previous = walker.pos();
+                if !walker.step(true) {
+                    return (previous, true);
+                }
+                if walker.class() != class {
+                    walker.step(false);
+                    break;
+                }
+            }
+        }
+        (walker.pos(), true)
+    } else {
+        for iteration in 0..count {
+            let class = walker.class();
+            if !walker.step(true) {
+                break;
+            }
+            let final_step = iteration + 1 == count;
+            let at_end = |walker: &Walker<'_>| {
+                walker.pos().byte > 0
+                    && walker.pos().byte == buffer.line_content(walker.line).unwrap().len_bytes()
+            };
+            if final_step && (class == EMPTY || at_end(&walker)) {
+                break;
+            }
+            if !matches!(class, 0 | EMPTY) {
+                while walker.class() == class {
+                    if !walker.step(true) {
+                        return (walker.pos(), false);
+                    }
+                    if final_step && at_end(&walker) {
+                        return (walker.pos(), false);
+                    }
+                }
+            }
+            while walker.class() == 0 {
+                if !walker.step(true) {
+                    return (walker.pos(), false);
+                }
+                if final_step && at_end(&walker) {
+                    return (walker.pos(), false);
+                }
+            }
+        }
+        (walker.pos(), false)
+    }
 }

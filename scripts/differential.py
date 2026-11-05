@@ -85,8 +85,11 @@ def compare(initial, keys, known_deletion=None, initial_marks=None, initial_regi
         mark_file.write_text(json.dumps(initial_marks or []))
         register_file = directory / 'registers.json'
         register_file.write_text(json.dumps(initial_registers or []))
-        actual = json.loads(subprocess.check_output(
-            ['target/debug/examples/diff-driver', str(directory / 'input'), str(key_file), str(mark_file), str(register_file)], text=True))
+        try:
+            actual = json.loads(subprocess.check_output(
+                ['target/debug/examples/diff-driver', str(directory / 'input'), str(key_file), str(mark_file), str(register_file)], text=True))
+        except subprocess.CalledProcessError as error:
+            raise AssertionError({'initial': initial, 'keys': repr(keys), 'driver_exit': error.returncode}) from error
         if known_deletion is not None:
             vim_deleted, rust_deleted = known_deletion
             assert keys == 'x'
@@ -131,6 +134,22 @@ if __name__ == '__main__':
                            '2yyG2p', 'ccX\x1b', '2ccX\x1b', 'Gcc\x1b',
                            '\"ayyj\"Add', '\"ayyj\"Ayy', '\"ax\"Ax', 'x\"bx',
                            'x\"\"x', '\"_dd', '\"_yy', '\"1dd\"2p']]
+    cases += [(initial, prefix + op + motion + ('X\x1b' if op == 'c' else ''))
+              for initial in ['', 'abc def', 'abc\ndef\nghi', '  abc\n\n xyz',
+                              '日本語 abc\nひらがな', 'a\n', '\n', '  ']
+              for prefix in ['', 'l']
+              for op in ['d', 'c', 'y']
+              for motion in ['h', 'l', '0', '^', '$', 'w', 'b', 'e', 'j', 'k', 'gg', 'G', '2w', '2e']]
+    cases += [('abc def\nghi jkl\n日本語', prefix + op + motion + ('X\x1b' if op == 'c' else ''))
+              for prefix in ['G', '$', 'jll'] for op in ['d', 'c', 'y']
+              for motion in ['b', '0', 'gg', 'k', '2$', '2w', '2e', '9b']]
+    cases += [('foo bar\nbaz', 'wdw'), ('foo bar\nbaz', 'w2dw'),
+              ('a b c d e f g h', '2d3w'), ('foo bar', 'ecwX\x1b'),
+              ('foo bar', 'eceX\x1b'), ('\na', 'j2cbX\x1b'),
+              ('abc', 'l9yb'), ('日本語\nabcd', 'Glygg'),
+              ('  日本\nx\nabcdef', '$jykk')]
+    cases += [(initial, keys) for initial in ['\n  abc', '\n\tfoo']
+              for keys in ['dw', 'cwX\x1b', 'yw', 'd2w', 'c2wX\x1b', 'y2w']]
     for initial, keys in cases:
         compare(initial, keys)
     for keys in ['iX\x1b', 'liX\x1b', 'x', 'lx', 'Onew\x1b', 'onew\x1b', 'i\n\x1b', 'ji\n\x1b']:
@@ -141,10 +160,13 @@ if __name__ == '__main__':
     for keys in ['dd', '2dd', 'Gdd', 'cc\x1b', '2ccX\x1b', 'GccX\x1b',
                  'yyp', 'yyP', '2yyG2p', '\"ayyj\"Add', '\"ax\"Ax', '\"_dd', '99dd', 'ddp']:
         compare('abc\ndef\nghi', keys, initial_marks=[['a', 0, 1], ['b', 1, 1], ['c', 2, 1]])
+    for keys in ['dw', 'd2w', 'de', 'd2e', 'cwX\x1b', 'c2wX\x1b',
+                 'jdb', '$d0', 'Gdgg', 'Gyk', 'jlygg', 'dj', 'dk', 'l2d3w', '\"adw', '\"A2dw']:
+        compare('abc def\nghi jkl\n日本語', keys, initial_marks=[['a', 0, 1], ['b', 1, 1], ['c', 2, 3]])
     for initial in ['', 'abc', '日本']:
         for text, kind in [('X', 'v'), ('X\nY', 'v'), ('\nX', 'v'), ('X\n', 'V')]:
             for keys in ['\"ap', '\"aP', '\"a2p']:
                 compare(initial, keys, initial_registers=[['a', text, kind]])
     compare('🇯🇵x', 'x', ('🇯', '🇯🇵'))
     compare('👨‍👩x', 'x', ('👨', '👨‍👩'))
-    print(f'differential: {len(cases)} matching cases + 34 mark fixtures + 36 prepared-register fixtures + 2 specified grapheme differences passed ({version})')
+    print(f'differential: {len(cases)} matching cases + 50 mark fixtures + 36 prepared-register fixtures + 2 specified grapheme differences passed ({version})')

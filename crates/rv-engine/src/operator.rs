@@ -2,6 +2,105 @@ use crate::{Editor, Operator, Register, RegisterKind, RegisterName};
 use rv_core::{Edit, MarkPolicy, Pos, Transaction};
 
 impl Editor {
+    pub(super) fn operate_motion(
+        &mut self,
+        op: Operator,
+        motion: crate::Motion,
+        count: Option<u32>,
+        register: Option<RegisterName>,
+    ) {
+        if !self.writable_register(register) {
+            return;
+        }
+        let pos = self.windows[self.active_window].cursor;
+        let Some(result) = crate::resolve_operator_motion(self.buffer(), pos, motion, count, op)
+        else {
+            if motion == crate::Motion::WordBack {
+                self.execute_motion(motion, count);
+            }
+            return;
+        };
+        if result.kind == crate::MotionKind::Linewise {
+            self.operate_line_range(
+                op,
+                result.range.start.line,
+                result.range.end.line + 1,
+                register,
+            );
+            if op == Operator::Yank
+                && (result.range.start.line, result.range.start.byte) < (pos.line, pos.byte)
+            {
+                self.execute_motion(motion, count);
+            }
+            return;
+        }
+        let start = result.range.start;
+        let mut end = result.range.end;
+        if result.kind == crate::MotionKind::Inclusive {
+            end.byte = self
+                .buffer()
+                .line_content(end.line)
+                .unwrap()
+                .next_boundary(end.byte)
+                .unwrap_or(end.byte);
+        }
+        let text = selected_text(self.buffer(), start, end);
+        let empty = text.is_empty();
+        if op == Operator::Yank
+            || !empty
+            || (op == Operator::Change
+                && result.kind == crate::MotionKind::Inclusive
+                && self.buffer().len_bytes() > 0)
+        {
+            self.registers.record(
+                op,
+                register,
+                Register {
+                    text,
+                    kind: RegisterKind::Charwise,
+                },
+            );
+        }
+        if op == Operator::Yank {
+            self.set_cursor(start);
+            return;
+        }
+        if empty {
+            if op == Operator::Change {
+                self.set_cursor(start);
+                self.enter_insert('i');
+            }
+            return;
+        }
+        let first = self.buffer().pos_to_byte(start).unwrap();
+        let last = self.buffer().pos_to_byte(end).unwrap();
+        let mut after = start;
+        if op == Operator::Delete
+            && end.byte == self.buffer().line_content(end.line).unwrap().len_bytes()
+            && start.byte > 0
+        {
+            after.byte = self
+                .buffer()
+                .line_content(start.line)
+                .unwrap()
+                .previous_boundary(start.byte)
+                .unwrap_or(0);
+        }
+        let id = self.windows[self.active_window].buffer;
+        self.buffers[id].apply(Transaction {
+            edits: vec![Edit {
+                range: first..last,
+                text: "".into(),
+            }],
+            mark_policy: MarkPolicy::Text,
+            cursor_before: pos,
+            cursor_after: after,
+        });
+        self.set_cursor(after);
+        if op == Operator::Change {
+            self.enter_insert('i');
+        }
+    }
     pub(super) fn operate_lines(
         &mut self,
         op: Operator,
@@ -13,6 +112,19 @@ impl Editor {
         {
             return;
         }
+        let first = self.windows[self.active_window].cursor.line;
+        let end = first
+            .saturating_add(count as usize)
+            .min(self.buffer().line_count());
+        self.operate_line_range(op, first, end, register);
+    }
+    fn operate_line_range(
+        &mut self,
+        op: Operator,
+        first: usize,
+        end: usize,
+        register: Option<RegisterName>,
+    ) {
         if !self.writable_register(register) {
             return;
         }
@@ -23,10 +135,6 @@ impl Editor {
             return;
         }
         let pos = self.windows[self.active_window].cursor;
-        let first = pos.line;
-        let end = first
-            .saturating_add(count as usize)
-            .min(self.buffer().line_count());
         let mut text = String::new();
         for line in first..end {
             for chunk in self
@@ -131,4 +239,33 @@ impl Editor {
             self.enter_insert('i');
         }
     }
+}
+
+fn selected_text(buffer: &rv_core::Buffer, start: Pos, end: Pos) -> String {
+    let mut text = String::new();
+    for row in start.line..=end.line {
+        let line = buffer.line_content(row).expect("selected line");
+        let first = if row == start.line { start.byte } else { 0 };
+        let last = if row == end.line {
+            end.byte
+        } else {
+            line.len_bytes()
+        };
+        let mut offset = 0;
+        for chunk in line.chunks() {
+            let low = first.saturating_sub(offset).min(chunk.len());
+            let high = last.saturating_sub(offset).min(chunk.len());
+            if low < high {
+                text.push_str(&chunk[low..high]);
+            }
+            offset += chunk.len();
+            if offset >= last {
+                break;
+            }
+        }
+        if row < end.line {
+            text.push('\n');
+        }
+    }
+    text
 }

@@ -81,6 +81,12 @@ impl Editor {
                     register,
                     count,
                 } => self.operate_lines(op, count.unwrap_or(1), register),
+                Command::Operate {
+                    op,
+                    target: crate::Target::Motion(motion),
+                    register,
+                    count,
+                } => self.operate_motion(op, motion, count, register),
                 Command::Put {
                     before,
                     register,
@@ -91,7 +97,7 @@ impl Editor {
                     count: None | Some(1),
                 } => self.enter_insert(entry.key()),
                 Command::StartEx => self.command_line = Some(String::new()),
-                // #TODO(agent): DEFERRED M2 motion/text-object operators, repeat and count-insert execution.
+                // #TODO(agent): DEFERRED M2 text-object operators, repeat and count-insert execution.
                 _ => self.message = Some("このコマンドの実行は未実装です".into()),
             }
         }

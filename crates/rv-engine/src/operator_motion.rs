@@ -1,0 +1,180 @@
+use crate::{Motion, Operator};
+use rv_core::{Buffer, Pos};
+use std::ops::Range;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MotionKind {
+    Exclusive,
+    Inclusive,
+    Linewise,
+}
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MotionResult {
+    pub range: Range<Pos>,
+    pub kind: MotionKind,
+}
+fn order(pos: Pos) -> (usize, usize) {
+    (pos.line, pos.byte)
+}
+fn indent(buffer: &Buffer, pos: Pos) -> bool {
+    buffer
+        .line_content(pos.line)
+        .expect("motion line")
+        .char_indices()
+        .take_while(|(byte, _)| *byte < pos.byte)
+        .all(|(_, c)| matches!(c, ' ' | '\t'))
+}
+/// 範囲は順方向へ正規化する。Inclusiveは終端書記素、Linewiseは終端行を含む。
+pub fn resolve_operator_motion(
+    buffer: &Buffer,
+    pos: Pos,
+    motion: Motion,
+    count: Option<u32>,
+    op: Operator,
+) -> Option<MotionResult> {
+    let repeats = count.unwrap_or(1);
+    if repeats == 0 {
+        return None;
+    }
+    let line = buffer.line_content(pos.line)?;
+    let mut next = pos;
+    let mut kind = MotionKind::Exclusive;
+    match motion {
+        Motion::WordForward | Motion::WordEnd => {
+            let (end, inclusive) = crate::word::operator_destination(
+                buffer,
+                pos,
+                motion,
+                repeats,
+                op == Operator::Change,
+            );
+            next = end;
+            if inclusive {
+                kind = MotionKind::Inclusive;
+            }
+        }
+        Motion::WordBack => {
+            for _ in 0..repeats {
+                if next == Pos::default() {
+                    return None;
+                }
+                let end = crate::word::destination(buffer, next, 'b');
+                if end == next {
+                    break;
+                }
+                next = end;
+                if next == Pos::default() && !buffer.line_content(0)?.is_empty() {
+                    break;
+                }
+            }
+        }
+        Motion::Left | Motion::Right => {
+            for _ in 0..repeats {
+                let end = if motion == Motion::Left {
+                    line.previous_boundary(next.byte)
+                } else {
+                    line.next_boundary(next.byte)
+                };
+                let Some(byte) = end else {
+                    break;
+                };
+                next.byte = byte;
+            }
+        }
+        Motion::LineStart => next.byte = 0,
+        Motion::FirstNonBlank => {
+            next.byte = line
+                .char_indices()
+                .find(|(_, c)| !matches!(c, ' ' | '\t'))
+                .map_or_else(
+                    || line.previous_boundary(line.len_bytes()).unwrap_or(0),
+                    |(byte, _)| byte,
+                )
+        }
+        Motion::LineEnd => {
+            if repeats > 1 && pos.line == buffer.line_count() - 1 {
+                return None;
+            }
+            next.line = pos
+                .line
+                .saturating_add(repeats as usize - 1)
+                .min(buffer.line_count() - 1);
+            let text = buffer.line_content(next.line)?;
+            next.byte = text.previous_boundary(text.len_bytes()).unwrap_or(0);
+            kind = MotionKind::Inclusive;
+        }
+        Motion::Up | Motion::Down => {
+            if (motion == Motion::Up && pos.line == 0)
+                || (motion == Motion::Down && pos.line == buffer.line_count() - 1)
+            {
+                return None;
+            }
+            next = crate::motion::destination(
+                buffer,
+                pos,
+                if motion == Motion::Up { 'k' } else { 'j' },
+                None,
+                repeats,
+            )?
+            .0;
+            kind = MotionKind::Linewise;
+        }
+        Motion::FirstLine | Motion::LastLine => {
+            next.line = count
+                .map(|n| n as usize - 1)
+                .unwrap_or_else(|| {
+                    if motion == Motion::FirstLine {
+                        0
+                    } else {
+                        buffer.line_count() - 1
+                    }
+                })
+                .min(buffer.line_count() - 1);
+            let text = buffer.line_content(next.line)?;
+            next.byte = text
+                .char_indices()
+                .find(|(_, c)| !matches!(c, ' ' | '\t'))
+                .map_or_else(
+                    || text.previous_boundary(text.len_bytes()).unwrap_or(0),
+                    |(byte, _)| byte,
+                );
+            kind = MotionKind::Linewise;
+        }
+    }
+    next = buffer.floor_pos(next);
+    let (start, mut end) = if order(pos) <= order(next) {
+        (pos, next)
+    } else {
+        (next, pos)
+    };
+    if kind == MotionKind::Exclusive && end.line > start.line && end.byte == 0 {
+        end.line -= 1;
+        end.byte = buffer.line_content(end.line)?.len_bytes();
+        if indent(buffer, start) {
+            kind = MotionKind::Linewise;
+        }
+    }
+    if op == Operator::Delete
+        && kind != MotionKind::Linewise
+        && end.line > start.line
+        && indent(buffer, start)
+    {
+        let text = buffer.line_content(end.line)?;
+        let byte = if kind == MotionKind::Inclusive {
+            text.next_boundary(end.byte).unwrap_or(end.byte)
+        } else {
+            end.byte
+        };
+        if text
+            .char_indices()
+            .filter(|(at, _)| *at >= byte)
+            .all(|(_, c)| matches!(c, ' ' | '\t'))
+        {
+            kind = MotionKind::Linewise;
+        }
+    }
+    Some(MotionResult {
+        range: start..end,
+        kind,
+    })
+}

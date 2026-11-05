@@ -23,7 +23,7 @@ fn column_of(text: Line<'_>, byte: usize) -> usize {
 }
 
 /// 希望桁は上下移動で初めて必要になる。水平移動では行の先頭から走査しない。
-fn destination(
+pub(super) fn destination(
     buffer: &Buffer,
     pos: Pos,
     key: char,
