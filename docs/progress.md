@@ -3,16 +3,16 @@
 ## 現在
 
 M1の実装とローカル通過条件を完了し、M2の入力キュー・コマンド解析を実装・検証した。M0の実装とローカル代替検証も完了。開始時点には設計文書3件のみで、コードとコミットはなかった。
-直近はM2のテキストオブジェクト6種類をVimと照合した。M2全体の通過条件は未達。
+直近はM2のBlockwise貼り付けと3種類の混合レジスタ追記を実装し、全CIのVim差分で検証した。M2全体の通過条件は未達。
 
 ## 作業の範囲と検証計画
 
-全体はM0〜M5とリリース検証。今回はM2のiw/aw、i"/a"、i(/a(を純粋な範囲APIと共通オペレータ処理へ接続する。単語クラス、カウント、空白、引用符のエスケープ、括弧の入れ子と複数行、失敗時のカーソルもVimのソースと実測に合わせる。Visualからの選択拡張、Blockwise、クリップボード、読み取り専用値、undo/repeat/カウント付きInsertは後続（DEFERRED）。T1としてcoding-implementを使用し、人への質問や外部依存追加なし。
-予測: text_objectsの先行テストは新API未定義または未実装diw/ci"/ya(でexit 101、実装後成功する。Vim 8.2.3995のcurrent_word/current_quote/current_blockとptyを基準に、内容/カーソル/レジスタ/マークを比較し、全CIを通す。
+全体はM0〜M5とリリース検証。今回はM2のBlockwise p/Pと3種類を混ぜたレジスタ追記を実装する。表示桁・Tabの分割・全角文字の途中・短い行/新規行・カウントを扱い、複数編集を1 Transactionへまとめる。Vimのop_yankとsetregの追記規則を区別する。Ctrl-V選択は既定どおり範囲外。クリップボード、読み取り専用値、undo/repeat/Visual/カウント付きInsertは後続（DEFERRED）。T1としてcoding-implementを使用し、人への質問と新規依存なし。
+予測: block_put/register_appendの先行テストは未実装メッセージまたは不正な追記結果でexit 101、実装後成功する。Vim 8.2.3995 do_put/op_yank/str_to_regと実ptyで範囲・補完・種類を確認する。Blockwiseはgetregに対応する行区切りのtextを保持し、Vim側はsetregの配列で末尾の空行も準備する。既存コーパスを保ち、新しいBlockwise・混合追記・マークの差分と全CIを通す。
 
 ## 次の作業
 
-M2のBlockwise貼り付けと追記、クリップボード、読み取り専用値の導出を進める。その後undoツリー、ドットリピート、マクロ、Visual等へ進む。Visualからのテキストオブジェクト選択拡張と、カウント付きInsertの実行も残件。手書き200件以上・固定シード生成10,000件以上の編集差分一致は、必要なM2機能を含めて通すまでM2の通過条件を閉じない。人の確認待ちは従来のCI3項目と夜間性能実行で、追加なし。
+M2のクリップボード、読み取り専用値の導出を進める。その後undoツリー、ドットリピート、マクロ、Visual等へ進む。Visualからのテキストオブジェクト選択拡張と、カウント付きInsertの実行も残件。手書き200件以上・固定シード生成10,000件以上の編集差分一致は、必要なM2機能を含めて通すまでM2の通過条件を閉じない。人の確認待ちは従来のCI3項目と夜間性能実行で、追加なし。
 
 ## 環境
 
@@ -326,3 +326,17 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - `sh scripts/ci.sh` はexit 0。ビルド、fmt、全target/feature clippy、全168 Rustテスト（ignore 0）、復元を含むpty、通常差分2,671件、マークfixture66件、事前レジスタfixture36件、指定差異2件、マークTransaction差分63件、Python4テストが成功。新規Rustテストはtext_objectsの11件。新API未定義→実装後成功の予測どおり。
 - 変更12ファイル（Rust6、Python1、文書5）を実行または文書差分監査で確認。Rust6件はengine/全workspaceテストと差分ドライバ、Pythonは全CIで実行した。文書5件は設計・実測・未チェック残件・出典とライセンスの整合を読み、git diff --checkで監査した。変更したTODO 1件は上記DEFERREDへ対応し、従来の3件も維持。UNVERIFIED残件0。新規依存、engineへのI/O、coreの変更経路は追加していない。
 - 今回もprogress、goal全体はPARTIAL。M2〜M5と最新cloneの完了条件検証は未完了。今回は性能を再計測していない。直近のM1正式計測（起動最大2.744832 ms、100 MB読み込み最大218.678406 ms、入力最大p99 0.564538 ms）は新しい編集コマンドや最終リリースの性能を証明しない。最終リリースは最新cloneから再検証する。人の確認待ちは従来の許可された4項目のみ。
+
+## 2026-11-06 M2 Blockwise貼り付けと混合追記
+
+- 直前のgoal turnは5b35a1dでテキストオブジェクトを実装・検証したためprogress。今回は幅付きBlockwiseのp/Pを接続。現在の表示桁を基準に、Tabの分割・全角/制御文字の途中・短い行・行追加・カウント・画面折り返し端を扱う。末尾の行追加と既存行の逆順Editを1 Transactionへまとめ、同じ行のマーク列を維持する。Ctrl-V選択は既定どおり対象外。
+- オペレータの大文字追記と事前設定のset_registerの追記を区別し、Charwise/Linewise/Blockwise全組み合わせの種類・行結合・幅をVimのop_yank/str_to_regへ合わせた。Blockwiseの末尾LFは最後の空行を意味するため、Vim側の準備だけはsetregの配列を使う。既存の文字/行単位の準備・全状態比較・無名の別名規則は維持した。
+- 先行block_put/register_appendは未実装の貼り付けと不正な事前追記でexit 101、実装後に成功。最初の追加差分は770/840一致で、70件が結合文字の幅10の補完で不一致。固定ソースのdo_put/utf_char2cells/utf_ptr2cellsを読み、結合文字先頭を1セル、UTF-8継続バイトを各4セルと数える規則を特定した。
+- 折り返し端の12件を追加した後、上の修正を反映する編集スクリプトが空白の違いで置換できず、回帰テストが失敗し同じ70件が残った（782/852一致）。再試行前に実ファイルを読んで未反映を確認し、置換を適用して回帰テスト成功・852/852一致。以降の依存するコマンドはset -eで、テスト失敗後に診断やCIへ進まないようにした。比較項目や既存ケースは減らしていない。
+- 過大カウントはVimの符号付きint上限を根拠に、計算上i32::MAXを超える行を確保前に中止する。巨大なStringを作らずに失敗を確認できる先行テスト（Option未実装のコンパイル失敗、exit 101）から実装した。Vimは最初の行で中止してもpで次の文字へ進みmodifiedを立てると実測し、空のTransactionも適用する回帰テストを追加した。マークfixture12件と過大カウント1件の追加差分はexit 0。
+- 新しい差分はBlockwise貼り付け588件、オペレータ追記90件、事前混合追記162件、折り返し端12件、過大カウント1件の853件。独立ptyによる一時診断だけ4スレッドで実行し、正式CIは従来どおり直列。差分ドライバを実行中に再ビルドした診断では不一致が発生したため、その実行は証拠に用いず、実行ファイルを固定して検証し直した。
+- `sh scripts/ci.sh` は成功。ビルド・fmt・全target/feature clippy・全178 Rustテスト（ignore 0）・pty smoke/load/save/key、通常差分2,671件・マークfixture78件・事前レジスタfixture36件・Blockwise/追記fixture853件・指定差異2件・マークTransaction差分63件・Python4テストが成功した。完了プロセスと最終成功マーカーも別コマンドで検証（exit 0）。新規Rustテストはblock_putの7件・register_appendの2件・内部の過大カウント1件の計10件。先行失敗→実装後成功の予測どおり。オペレータ・名前付き追記・3種類の貼り付けの3項目をチェックし、オペレータの仮印を外した。
+- 次項目の読み取り調査（coding-explore、変更0）: Event/Effectはlib.rs:77/97、待機中の入力保留はinput.rs:38のpending_load、put入口はput.rs:4、書き込みはregister.rs:99、外部I/O配送はrust-vim/src/main.rs:9のsubmit。クリップボードのEvent/Effect/バックエンドはまだない。既存のrequest ID・ワーカー完了通知・drain_inputを接続候補とする。engineとmainの該当経路のみを読んだ段階で、外部のクリップボード手段や実挙動は未調査。
+- DEFERREDはinput.rsのrepeat/カウント付きInsert、register.rsの非同期クリップボード（TODO計2件）。読み取り専用値、undo、マクロ、Visual、M2の生成10,000件と通過条件、M3以降、最新cloneのリリース検証は未完了。新規依存・engineへのI/O・Bufferの変更経路は追加していない。人の確認待ちは従来の許可された4項目のみ。
+- 今回もprogress、goal全体はPARTIAL。今回は性能を再計測していない。直近M1の正式計測（起動最大2.744832 ms、100 MB読み込み最大218.678406 ms、入力最大p99 0.564538 ms）は新しい編集コマンドやリリースの性能を証明しない。最終リリースは最新cloneから再検証する。
+- 変更12ファイル（Rust6、Python1、文書5）を全て検証。Rust6件はengine/全workspaceテストと差分ドライバでexecuted、Python1件は全CIでexecuted。文書5件はコード・実測・未チェック残件・出典とライセンスの整合を読み直しinspected（実行対象のない仕様/記録）とし、git diff --checkでも確認した。削除したTODO 2件は今回完了したBlockwise貼り付け/追記へ対応し、残る2件はDEFERREDと一致。UNVERIFIED残件0。

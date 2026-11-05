@@ -1,0 +1,221 @@
+use crate::{Editor, Register};
+use rv_core::{Edit, Line, MarkPolicy, Pos, Transaction};
+use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
+
+fn head(width: usize, multibyte: bool, column: usize, columns: usize) -> usize {
+    usize::from(width == 2 && multibyte && columns > 0 && column % columns == columns - 1)
+}
+fn cells(text: &str, column: usize, columns: usize) -> (usize, usize) {
+    let width = if text == "\t" {
+        8 - column % 8
+    } else if text.chars().next().is_some_and(|c| c.is_ascii_control()) {
+        2
+    } else {
+        text.width().max(1)
+    };
+    let head = head(width, text.len() > 1, column, columns);
+    (width + head, head)
+}
+// Vim 8.2のdo_putは補完幅だけをUTF-8バイトごとに数える。
+fn padding(text: &str, width: usize, columns: usize) -> usize {
+    let mut occupied = 0;
+    for (byte, &value) in text.as_bytes().iter().enumerate() {
+        occupied += if value == b'\t' {
+            8
+        } else if value.is_ascii_control() {
+            2
+        } else if value.is_ascii() {
+            1
+        } else if text.is_char_boundary(byte) {
+            let c = text[byte..].chars().next().unwrap();
+            if c.is_control() {
+                4
+            } else {
+                let width = c.width().unwrap_or(1).max(1);
+                width + head(width, true, 0, columns)
+            }
+        } else {
+            4
+        };
+    }
+    width.saturating_sub(occupied)
+}
+struct Insertion {
+    byte: usize,
+    deleted: usize,
+    before: usize,
+    after: usize,
+    short: bool,
+}
+fn insertion(line: Line<'_>, target: usize, columns: usize) -> Insertion {
+    let mut column = 0;
+    for (byte, g) in line.graphemes() {
+        if column == target {
+            return Insertion {
+                byte,
+                deleted: 0,
+                before: 0,
+                after: 0,
+                short: false,
+            };
+        }
+        let width = cells(&g, column, columns).0;
+        if column + width > target {
+            let tab = g == "\t";
+            return Insertion {
+                byte,
+                deleted: if tab { 1 } else { 0 },
+                before: target - column,
+                after: if tab { column + width - target } else { 0 },
+                short: false,
+            };
+        }
+        column += width;
+    }
+    Insertion {
+        byte: line.len_bytes(),
+        deleted: 0,
+        before: target - column,
+        after: 0,
+        short: true,
+    }
+}
+fn repeated(
+    text: &str,
+    width: usize,
+    count: u32,
+    short: bool,
+    columns: usize,
+    extra: usize,
+) -> Option<String> {
+    let pad = padding(text, width, columns);
+    let maximum = text
+        .len()
+        .checked_add(pad)?
+        .checked_mul(count as usize)?
+        .checked_add(extra)?;
+    if maximum > i32::MAX as usize {
+        return None;
+    }
+    if text.is_empty() && pad == 0 {
+        return Some(String::new());
+    }
+    let mut output = String::new();
+    for index in 0..count {
+        output.push_str(text);
+        if index + 1 < count || !short {
+            output.extend(std::iter::repeat_n(' ', pad));
+        }
+    }
+    Some(output)
+}
+
+impl Editor {
+    pub(super) fn put_block(&mut self, before: bool, count: u32, value: Register, width: usize) {
+        let pos = self.windows[self.active_window].cursor;
+        let first = self.buffer().line_content(pos.line).expect("cursor line");
+        let columns = usize::from(self.cols);
+        let mut column = 0;
+        for (byte, g) in first.graphemes() {
+            if byte > pos.byte {
+                break;
+            }
+            let (width, head) = cells(&g, column, columns);
+            if byte == pos.byte && before {
+                column += head;
+                break;
+            }
+            column += width;
+            if byte == pos.byte {
+                break;
+            }
+        }
+        let rows: Vec<_> = value.text.split('\n').collect();
+        let old_count = self.buffer().line_count();
+        let mut edits = Vec::new();
+        let mut tail = String::new();
+        let mut after = pos;
+        if !before {
+            after.byte = first.next_boundary(pos.byte).unwrap_or(pos.byte);
+        }
+        for (index, row) in rows.iter().enumerate() {
+            let line = pos.line + index;
+            if line >= old_count {
+                tail.push('\n');
+                let Some(repeated) = repeated(row, width, count, true, columns, column) else {
+                    self.message = Some("貼り付け結果のテキストが長すぎます".into());
+                    break;
+                };
+                tail.extend(std::iter::repeat_n(' ', column));
+                tail.push_str(&repeated);
+                continue;
+            }
+            let content = self.buffer().line_content(line).unwrap();
+            let at = insertion(content, column, columns);
+            let Some(repeated) =
+                repeated(row, width, count, at.short, columns, at.before + at.after)
+            else {
+                self.message = Some("貼り付け結果のテキストが長すぎます".into());
+                break;
+            };
+            let mut text = " ".repeat(at.before);
+            text.push_str(&repeated);
+            text.extend(std::iter::repeat_n(' ', at.after));
+            if index == 0 {
+                after.byte = at.byte + at.before;
+                if text.is_empty() && at.byte == content.len_bytes() {
+                    after.byte = content.previous_boundary(at.byte).unwrap_or(0);
+                }
+            }
+            let start = self
+                .buffer()
+                .pos_to_byte(Pos {
+                    line,
+                    byte: at.byte,
+                })
+                .unwrap();
+            edits.push(Edit {
+                range: start..start + at.deleted,
+                text: text.into(),
+            });
+        }
+        if edits.is_empty() && tail.is_empty() {
+            let first = self.buffer().line_content(pos.line).unwrap();
+            if after.byte >= first.len_bytes() {
+                after.byte = first.previous_boundary(after.byte).unwrap_or(0);
+            }
+        }
+        edits.reverse();
+        if !tail.is_empty() {
+            let end = self.buffer().len_bytes();
+            edits.insert(
+                0,
+                Edit {
+                    range: end..end,
+                    text: tail.into(),
+                },
+            );
+        }
+        let id = self.windows[self.active_window].buffer;
+        self.buffers[id].apply(Transaction {
+            edits,
+            mark_policy: MarkPolicy::Text,
+            cursor_before: pos,
+            cursor_after: after,
+        });
+        let line = self.buffer().line_content(after.line).unwrap();
+        if after.byte >= line.len_bytes() {
+            after.byte = line.previous_boundary(after.byte).unwrap_or(0);
+        }
+        self.set_cursor(after);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::repeated;
+    #[test]
+    fn oversized_count_is_rejected_before_allocating() {
+        assert!(repeated("X", 3, 999_999_999, false, 80, 0).is_none());
+    }
+}

@@ -24,8 +24,10 @@ def vim_state(initial, keys, directory, initial_marks=None, initial_registers=No
     vim_source.write_text(initial + ('\n' if initial else ''))
     master, slave = pty.openpty()
     fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack('HHHH', 24, 80, 0, 0))
-    mark_commands = [f'call setreg({vim_quote(name)}, {json.dumps(text, ensure_ascii=False)}, {json.dumps(kind)})'
-                     for name, text, kind in initial_registers or []]
+    mark_commands = []
+    for name, text, kind in initial_registers or []:
+        value = text.split('\n') if kind.startswith('\x16') else text
+        mark_commands.append(f'call setreg({vim_quote(name)}, {json.dumps(value, ensure_ascii=False)}, {json.dumps(kind)})')
     for name, line, byte in initial_marks or []:
         mark_commands.append(f'call setpos("\'{name}", [0,{line+1},{byte+1},0])')
     mark_commands = ['-c', ' | '.join(mark_commands)] if mark_commands else []
@@ -117,6 +119,26 @@ def text_object_cases():
             for count in counts for obj in objects]
 
 
+def block_cases():
+    puts = [(initial, prefix + '"a' + command, [['a', text, '\x16' + str(width)]])
+            for initial in ['', 'abc\nx', 'abc\n\tx', 'abc\n日本', '日本\nabc', '\tabc\nx', 'ab\n\nc']
+            for prefix in ['', 'l', '$'] for command in ['p', 'P', '2p', '2P']
+            for text, width in [('X\nY', 2), ('X\n', 3), ('日\nx', 4), ('e\u0301\nz', 10),
+                                ('\t\nx', 4), ('\t\nx', 12), ('\x01\nx', 3)]]
+    appends = [(initial, keys, [['a', text, kind]])
+               for initial in ['alpha\nbeta', '日本\n語'] for text in ['a', 'a\nb', '']
+               for kind in ['v', 'V', '\x163'] for keys in ['"Ax', '"Ayy', '"Adw', '"Adj', '"Axp']]
+    prepared = [('', keys, [['a', old, old_kind], ['A', new, new_kind]])
+                for old in ['a', 'a\nb', ''] for old_kind in ['v', 'V', '\x162']
+                for new in ['q', 'q\nr', ''] for new_kind in ['v', 'V', '\x163']
+                for keys in ['', '"ap']]
+    wrapped = [(initial, '79l"a' + command, [['a', 'X\nY', '\x162']])
+               for initial in ['a' * 79 + '日x\nabc', 'a' * 79 + 'Xx\n' + 'b' * 79 + '語y',
+                               'a' * 79 + '日x\n\tlast']
+               for command in ['p', 'P', '2p', '2P']]
+    return puts + appends + prepared + wrapped + [('abc', '"a999999999p', [['a', 'X', '\x163']])]
+
+
 if __name__ == '__main__':
     version = subprocess.check_output(['vim', '--version'], text=True).splitlines()[0]
     assert version.startswith('VIM - Vi IMproved 8.2 '), version
@@ -192,6 +214,13 @@ if __name__ == '__main__':
         for text, kind in [('X', 'v'), ('X\nY', 'v'), ('\nX', 'v'), ('X\n', 'V')]:
             for keys in ['\"ap', '\"aP', '\"a2p']:
                 compare(initial, keys, initial_registers=[['a', text, kind]])
+    for initial, marks in [('abc\n\tx\n日z', [['a', 0, 1], ['b', 1, 1], ['c', 2, 3]]),
+                           ('a' * 79 + '日x\nabc', [['a', 0, 79], ['b', 1, 1], ['c', 0, 82]])]:
+        for keys in ['"ap', '"aP', 'l"a2p', '$"aP', 'G"aP', '"Ax"aP']:
+            compare(initial, keys, initial_marks=marks, initial_registers=[['a', 'X\nY\nZ\n', '\x162']])
+    block_fixtures = block_cases()
+    for initial, keys, registers in block_fixtures:
+        compare(initial, keys, initial_registers=registers)
     compare('🇯🇵x', 'x', ('🇯', '🇯🇵'))
     compare('👨‍👩x', 'x', ('👨', '👨‍👩'))
-    print(f'differential: {len(cases)} matching cases + 66 mark fixtures + 36 prepared-register fixtures + 2 specified grapheme differences passed ({version})')
+    print(f'differential: {len(cases)} matching cases + 78 mark fixtures + 36 prepared-register fixtures + {len(block_fixtures)} block/register fixtures + 2 specified grapheme differences passed ({version})')

@@ -133,7 +133,7 @@
 ### オペレータとテキストオブジェクト
 
 - [x] `rv-engine`: `MotionResult` と `MotionKind` (`Exclusive`, `Inclusive`, `Linewise`)
-- [ ] `rv-engine`: オペレータ `d`, `c`, `y`, `p`, `P` と行単位の `dd`, `yy`, `cc` (仮)
+- [x] `rv-engine`: オペレータ `d`, `c`, `y`, `p`, `P` と行単位の `dd`, `yy`, `cc`
 - [x] `rv-engine`: テキストオブジェクト `iw`, `aw`, `i"`, `a"`, `i(`, `a(`
 - [x] 例外規則: カウントの掛け算(`2d3w`)
 - [x] 例外規則: `cw` は単語末尾の空白を残す
@@ -144,12 +144,12 @@
 - [x] 無名 `"`
 - [x] 番号 `0`, `1`〜`9`
 - [x] 小削除 `-`
-- [ ] 名前付き `a`〜`z` と、大文字の追記 `A`〜`Z`
+- [x] 名前付き `a`〜`z` と、大文字の追記 `A`〜`Z`
 - [ ] クリップボード `+`, `*` への書き込み(`Effect::SetClipboard`)
 - [ ] クリップボード `+`, `*` からの読み取り(`Effect::ReadClipboard`, `Event::ClipboardRead`) (仮)
 - [ ] 読み取り専用 `.`, `:`, `%`, `#`, `/`
 - [x] ブラックホール `_`
-- [ ] `Register` の `kind` (`Charwise`, `Linewise`, `Blockwise`)による貼り付け
+- [x] `Register` の `kind` (`Charwise`, `Linewise`, `Blockwise`)による貼り付け
 
 ### ドットリピートとマクロ
 

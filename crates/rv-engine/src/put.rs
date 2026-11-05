@@ -80,9 +80,8 @@ impl Editor {
                 };
                 (start, text, MarkPolicy::Text, after)
             }
-            // #TODO(agent): DEFERRED M2 Blockwise put, including cell-width padding and tabs.
-            RegisterKind::Blockwise { .. } => {
-                self.message = Some("矩形貼り付けは未実装です".into());
+            RegisterKind::Blockwise { width } => {
+                self.put_block(before, count, value, width);
                 return;
             }
         };

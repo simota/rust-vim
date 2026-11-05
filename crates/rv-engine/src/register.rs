@@ -12,23 +12,45 @@ pub struct Register {
     pub text: String,
     pub kind: RegisterKind,
 }
+#[derive(Clone, Copy)]
+enum WriteStyle {
+    Operator,
+    Prepare,
+}
 impl Register {
-    // #TODO(agent): DEFERRED M2 Blockwise append rules.
-    fn append(&mut self, incoming: Self) {
-        if self.kind == RegisterKind::Charwise && incoming.kind == RegisterKind::Charwise {
-            self.text.push_str(&incoming.text);
-        } else {
-            if self.kind != RegisterKind::Linewise {
-                self.text.push('\n');
+    fn append(&mut self, mut incoming: Self, style: WriteStyle) {
+        let old = self.kind;
+        let kind = match style {
+            WriteStyle::Operator => {
+                if incoming.kind == RegisterKind::Linewise {
+                    RegisterKind::Linewise
+                } else {
+                    old
+                }
             }
-            self.text.push_str(&incoming.text);
-            if incoming.kind != RegisterKind::Linewise {
-                self.text.push('\n');
+            WriteStyle::Prepare => incoming.kind,
+        };
+        let merge = match style {
+            WriteStyle::Operator => kind == RegisterKind::Charwise,
+            WriteStyle::Prepare => {
+                old == RegisterKind::Charwise
+                    && !matches!(incoming.kind, RegisterKind::Blockwise { .. })
             }
-            if self.kind == RegisterKind::Linewise || incoming.kind == RegisterKind::Linewise {
-                self.kind = RegisterKind::Linewise;
-            }
+        };
+        if old == RegisterKind::Linewise {
+            self.text.pop();
         }
+        if incoming.kind == RegisterKind::Linewise {
+            incoming.text.pop();
+        }
+        if !merge {
+            self.text.push('\n');
+        }
+        self.text.push_str(&incoming.text);
+        if kind == RegisterKind::Linewise {
+            self.text.push('\n');
+        }
+        self.kind = kind;
     }
     fn vim_kind(&self) -> String {
         match self.kind {
@@ -59,7 +81,7 @@ impl Registers {
         };
         self.values.get(&name)
     }
-    fn write(&mut self, name: char, value: Register) {
+    fn write(&mut self, name: char, value: Register, style: WriteStyle) {
         let key = if name == '"' {
             '0'
         } else {
@@ -68,7 +90,7 @@ impl Registers {
         if name.is_ascii_uppercase()
             && let Some(old) = self.values.get_mut(&key)
         {
-            old.append(value);
+            old.append(value, style);
         } else {
             self.values.insert(key, value);
         }
@@ -80,11 +102,11 @@ impl Registers {
             return;
         }
         if let Some(name) = name {
-            self.write(name, value.clone());
+            self.write(name, value.clone(), WriteStyle::Operator);
         }
         if op == Operator::Yank {
             if name.is_none() {
-                self.write('0', value);
+                self.write('0', value, WriteStyle::Operator);
             }
         } else if value.kind == RegisterKind::Linewise || value.text.contains('\n') {
             for digit in ('2'..='9').rev() {
@@ -100,7 +122,7 @@ impl Registers {
                 self.unnamed = '1';
             }
         } else if name.is_none() {
-            self.write('-', value);
+            self.write('-', value, WriteStyle::Operator);
         }
     }
 }
@@ -117,7 +139,8 @@ impl Editor {
         }
         if name.as_char() != '_' {
             let unnamed = self.registers.unnamed;
-            self.registers.write(name.as_char(), value);
+            self.registers
+                .write(name.as_char(), value, WriteStyle::Prepare);
             if name.as_char() != '"' {
                 self.registers.unnamed = unnamed;
             }
