@@ -9,6 +9,27 @@ type Message = io::Result<Event>;
 fn submit(effect: Effect, sender: &mpsc::Sender<Message>) -> bool {
     match effect {
         Effect::Quit => return true,
+        // #TODO(agent): DEFERRED M2 Linux clipboard ownership and typed transfer backend.
+        Effect::ReadClipboard { request, .. } => {
+            spawn_worker(sender, move || {
+                Ok(Event::ClipboardRead {
+                    request,
+                    result: Err(rv_core::IoError(
+                        "クリップボードのバックエンドは未実装です".into(),
+                    )),
+                })
+            });
+        }
+        Effect::SetClipboard { request, .. } => {
+            spawn_worker(sender, move || {
+                Ok(Event::ClipboardWritten {
+                    request,
+                    result: Err(rv_core::IoError(
+                        "クリップボードのバックエンドは未実装です".into(),
+                    )),
+                })
+            });
+        }
         Effect::RecoverFile {
             request,
             path,
@@ -195,6 +216,54 @@ mod tests {
                 .unwrap(),
             Event::Resize { cols: 10, rows: 5 }
         );
+    }
+
+    #[test]
+    fn unavailable_clipboard_backend_returns_failures_on_the_event_channel() {
+        let (sender, receiver) = mpsc::channel();
+        let request = rv_engine::RequestId(91);
+        assert!(!submit(
+            Effect::ReadClipboard {
+                request,
+                clipboard: rv_engine::Clipboard::Clipboard,
+            },
+            &sender
+        ));
+        let Event::ClipboardRead {
+            request: actual,
+            result,
+        } = receiver
+            .recv_timeout(Duration::from_secs(2))
+            .unwrap()
+            .unwrap()
+        else {
+            panic!()
+        };
+        assert_eq!(actual, request);
+        assert!(result.is_err());
+        assert!(!submit(
+            Effect::SetClipboard {
+                request,
+                clipboard: rv_engine::Clipboard::Primary,
+                value: rv_engine::Register {
+                    text: "synthetic".into(),
+                    kind: rv_engine::RegisterKind::Charwise
+                },
+            },
+            &sender
+        ));
+        let Event::ClipboardWritten {
+            request: actual,
+            result,
+        } = receiver
+            .recv_timeout(Duration::from_secs(2))
+            .unwrap()
+            .unwrap()
+        else {
+            panic!()
+        };
+        assert_eq!(actual, request);
+        assert!(result.is_err());
     }
 
     #[test]

@@ -22,6 +22,7 @@ impl Editor {
         self.files.get(&self.windows[self.active_window].buffer)
     }
     pub fn open_file(&mut self, path: PathBuf) -> Vec<Effect> {
+        self.pending_clipboard = None;
         self.next_request = self
             .next_request
             .checked_add(1)

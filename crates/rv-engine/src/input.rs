@@ -35,12 +35,13 @@ impl Editor {
     }
     pub(super) fn drain_input(&mut self) -> Vec<Effect> {
         let mut effects = Vec::new();
-        while self.pending_load.is_none() {
+        while self.pending_load.is_none() && self.pending_clipboard.is_none() {
             let Some(input) = self.input.pop_front() else {
                 break;
             };
             self.current_input = Some(input);
-            let next = self.consume_key(input.key);
+            let mut next = self.consume_key(input.key);
+            next.extend(self.clipboard_write_effects());
             let quit = next.contains(&Effect::Quit);
             effects.extend(next);
             if quit {
@@ -97,7 +98,12 @@ impl Editor {
                     before,
                     register,
                     count,
-                } => self.put(before, count.unwrap_or(1), register),
+                } => {
+                    if let Some(clipboard) = register.and_then(crate::Clipboard::from_register) {
+                        return self.read_clipboard(clipboard, before, count.unwrap_or(1));
+                    }
+                    self.put(before, count.unwrap_or(1), register);
+                }
                 Command::EnterInsert {
                     entry,
                     count: None | Some(1),

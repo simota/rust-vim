@@ -62,17 +62,22 @@ impl Register {
 }
 pub(super) struct Registers {
     values: BTreeMap<char, Register>,
+    pub(super) clipboard_writes: Vec<(crate::Clipboard, Register)>,
     unnamed: char,
 }
 impl Default for Registers {
     fn default() -> Self {
         Self {
             values: BTreeMap::new(),
+            clipboard_writes: Vec::new(),
             unnamed: '0',
         }
     }
 }
 impl Registers {
+    pub(super) fn lose_clipboard(&mut self, clipboard: crate::Clipboard) {
+        self.values.remove(&clipboard.register().as_char());
+    }
     fn get(&self, name: char) -> Option<&Register> {
         let name = if name == '"' {
             self.unnamed
@@ -100,6 +105,9 @@ impl Registers {
         let name = register.map(RegisterName::as_char);
         if name == Some('_') {
             return;
+        }
+        if let Some(clipboard) = register.and_then(crate::Clipboard::from_register) {
+            self.clipboard_writes.push((clipboard, value.clone()));
         }
         if let Some(name) = name {
             self.write(name, value.clone(), WriteStyle::Operator);
@@ -162,11 +170,6 @@ impl Editor {
     pub(super) fn writable_register(&mut self, register: Option<RegisterName>) -> bool {
         if register.is_some_and(|name| ".:/%#".contains(name.as_char())) {
             self.message = Some("このレジスタには書き込めません".into());
-            return false;
-        }
-        // #TODO(agent): DEFERRED M2 asynchronous clipboard read/write effects.
-        if register.is_some_and(|name| "+*".contains(name.as_char())) {
-            self.message = Some("クリップボードは未実装です".into());
             return false;
         }
         true

@@ -3,16 +3,16 @@
 ## 現在
 
 M1の実装とローカル通過条件を完了し、M2の入力キュー・コマンド解析を実装・検証した。M0の実装とローカル代替検証も完了。開始時点には設計文書3件のみで、コードとコミットはなかった。
-直近はM2のBlockwise貼り付けと3種類の混合レジスタ追記を実装し、全CIのVim差分で検証した。M2全体の通過条件は未達。
+直近はM2の非同期クリップボードのエンジン境界を実装・全CIで検証した。Linuxバックエンドは未実装。M2全体の通過条件は未達。
 
 ## 作業の範囲と検証計画
 
-全体はM0〜M5とリリース検証。今回はM2のBlockwise p/Pと3種類を混ぜたレジスタ追記を実装する。表示桁・Tabの分割・全角文字の途中・短い行/新規行・カウントを扱い、複数編集を1 Transactionへまとめる。Vimのop_yankとsetregの追記規則を区別する。Ctrl-V選択は既定どおり範囲外。クリップボード、読み取り専用値、undo/repeat/Visual/カウント付きInsertは後続（DEFERRED）。T1としてcoding-implementを使用し、人への質問と新規依存なし。
-予測: block_put/register_appendの先行テストは未実装メッセージまたは不正な追記結果でexit 101、実装後成功する。Vim 8.2.3995 do_put/op_yank/str_to_regと実ptyで範囲・補完・種類を確認する。Blockwiseはgetregに対応する行区切りのtextを保持し、Vim側はsetregの配列で末尾の空行も準備する。既存コーパスを保ち、新しいBlockwise・混合追記・マークの差分と全CIを通す。
+全体はM0〜M5とリリース検証。今回はM2の非同期クリップボードのエンジン境界を実装する。coding-planで既存request ID/待機キュー/ワーカーへのEffectを選び、coding-implementで先行テストから実装する。T1、質問なし、新規Cargo依存なし。Linuxバックエンドは次の実装単位で、クリップボードのチェック2項目はエンジン境界だけで閉じない。読み取り専用値、undo/repeat/Visual等はDEFERRED。
+予測: clipboard統合テストはClipboard/Event/Effect API未定義でexit 101、実装後成功。読み取り完了前に後続のTyped/Macro/Mapped入力を消費せず、Resize等は処理する。正しいrequestだけを実行し、失敗後は古いキャッシュを貼らず後続入力を再開する。書き込みは成功した編集/ヤンク後に型付き値をEffectで返し、外部失敗でもバッファの編集を戻さない。古い通知と新しいファイル読み込みの干渉を検証する。影響crateと全workspaceのテスト/fmt/clippy/既存全差分を通す。
 
 ## 次の作業
 
-M2のクリップボード、読み取り専用値の導出を進める。その後undoツリー、ドットリピート、マクロ、Visual等へ進む。Visualからのテキストオブジェクト選択拡張と、カウント付きInsertの実行も残件。手書き200件以上・固定シード生成10,000件以上の編集差分一致は、必要なM2機能を含めて通すまでM2の通過条件を閉じない。人の確認待ちは従来のCI3項目と夜間性能実行で、追加なし。
+M2のLinuxクリップボードバックエンドを実装・検証し、読み取り専用値の導出を進める。その後undoツリー、ドットリピート、マクロ、Visual等へ進む。Visualからのテキストオブジェクト選択拡張と、カウント付きInsertの実行も残件。手書き200件以上・固定シード生成10,000件以上の編集差分一致は、必要なM2機能を含めて通すまでM2の通過条件を閉じない。人の確認待ちは従来のCI3項目と夜間性能実行で、追加なし。
 
 ## 環境
 
@@ -340,3 +340,21 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - DEFERREDはinput.rsのrepeat/カウント付きInsert、register.rsの非同期クリップボード（TODO計2件）。読み取り専用値、undo、マクロ、Visual、M2の生成10,000件と通過条件、M3以降、最新cloneのリリース検証は未完了。新規依存・engineへのI/O・Bufferの変更経路は追加していない。人の確認待ちは従来の許可された4項目のみ。
 - 今回もprogress、goal全体はPARTIAL。今回は性能を再計測していない。直近M1の正式計測（起動最大2.744832 ms、100 MB読み込み最大218.678406 ms、入力最大p99 0.564538 ms）は新しい編集コマンドやリリースの性能を証明しない。最終リリースは最新cloneから再検証する。
 - 変更12ファイル（Rust6、Python1、文書5）を全て検証。Rust6件はengine/全workspaceテストと差分ドライバでexecuted、Python1件は全CIでexecuted。文書5件はコード・実測・未チェック残件・出典とライセンスの整合を読み直しinspected（実行対象のない仕様/記録）とし、git diff --checkでも確認した。削除したTODO 2件は今回完了したBlockwise貼り付け/追記へ対応し、残る2件はDEFERREDと一致。UNVERIFIED残件0。
+
+## 2026-11-06 M2 非同期クリップボードのエンジン境界
+
+- 直前のgoal turnは4460e6cでBlockwise貼り付け・混合追記を実装・検証してコミットしたためprogress。今回はClipboardのI/Oを同期エンジンへ入れず、型付きEvent/Effectと要求ID、読み取り待ちのp/P、書き込み完了通知を追加した。Linuxバックエンドは次の単位に残し、全体のチェック2項目は未完了のまま。
+- 読み取り待ちの間は同じキューにTyped/Macro/Mapped/Scriptの順序とメタデータを保ち、Resize等を処理する。当初は無名が+を指す場合のpも外部値を要求する仮定で実装したが、下記のネイティブ反証で訂正した。成功時は既存のCharwise/Linewise/Blockwise putへ渡し、失敗時に古いキャッシュを貼らない。古いIDの通知を無視し、open_fileで古い読み取りを取消す。書き込みは各キーの成功した格納から順序付きEffectへ変換し、外部失敗でも編集を取り消さない。
+- 先行clipboard統合テストはClipboard/Event/Effect未定義でexit 101。実装後は11テストが成功した。両方の選択、キー保留/ソース/Resize、カウントとP、型付きLinewise/Blockwise、古い通知、連続する読み取り、失敗時の再開、未実行/空操作/ブラックホールで書かないこと、書き込み順序/失敗を検証した。rv-engineとrust-vimの影響crateのテストも成功。予測どおり。
+- mainはバックエンドのDEFERREDを明示し、未実装の読み書きをワーカーから失敗通知として返す。対応する実行ファイルのテスト1件は実デスクトップを触らず、request IDと失敗のmpsc配送を検証する。クリップボード全体が使えるという主張はしない。
+- 次の実装に向け、隔離Xvfb上のxclipでPRIMARY/CLIPBOARDの独立したUTF-8往復を実測（exit 0）。TARGETSで_VIMENC_TEXTが提供されないことも確認した。単純なテキスト所有で型の問題を隠さず、永続所有者・順序・型付きターゲット・INCRを次の検証対象とする。標準の固定Vimは-clipboard/-X11のため、そのままではネイティブ照合できない。後述の補助ビルドで解決し、人の確認待ちへは追加しない。
+- 最終コードの `sh scripts/ci.sh` はexit 0。ビルド、fmt、全target/feature clippy、全192 Rustテスト（ignore 0）、pty smoke/load/save/key、通常差分2,671件・マークfixture78件・事前レジスタfixture36件・Blockwise/追記fixture853件・指定差異2件・マークTransaction差分63件・Python4テストが成功した。新規Rustテストはclipboardの13件とmainの1件、計14件。今回の性能は未計測。M2の残りとM3〜M5、生成10,000件、最新cloneでの完了条件は未達でgoalはPARTIALのまま。
+- 標準Vim/Dockerとは別に、固定アーカイブ（SHA-256 0ee1c1dd0269939e67a9904174b4f6cc8c1767c415ceb7a836c17a2db5185adb）から補助Vimを一時ディレクトリへビルドし、+clipboard/+X11/+xterm_clipboardを確認した。ヘッダーはapt-get downloadしたlibxt-dev=1:1.2.1-1、libsm-dev=2:1.2.3-1build2、libice-dev=2:1.0.10-1build2を/tmp内へdpkg-deb -xで展開し、configure --with-features=normal --disable-gui --with-x --disable-xsmp --disable-gpm --disable-nlsとmake -j2がexit 0。システム/基準Vimは変更していない。
+- 補助バイナリは/tmp/rust-vim-clipboard-reference/source/vim-8.2.3995/src/vim。/tmp/rust-vim-native-clipboard-probe.py（ログは同名.log）で隔離Xvfb上の11件のネイティブ観測を完了（exit 0）。操作4件の内容・無名・+/*・番号を採取し、UTF8_STRINGと_VIMENC_TEXTの7件でテキスト・カーソル・種類を採取した。XYはCharwise、XY+LFはLinewise、型付きのmotion=0ならXY+LFでもCharwise。BlockwiseのX+LF+Y+LFはtext=X+LF+Y/幅1、日本語+結合文字は幅10、Tabは幅1となる。これはバックエンドの次のテストオラクルで、現エンジンとの全状態差分が済んだという主張ではない。
+- 補助Vimで所有権変更を挟む4件を追加し、当初の「無名への貼り付けで外部を再読込する」という仮定を反証した。+yy→pはLinewiseのキャッシュを使う。+yy→外部所有者NEW→pは本文を変えず無名が未設定になる。明示した+pならNEWを貼り、+dd→外部変更→pは番号1の削除行を戻す。当初の「無名なら再読込」のテスト期待は未実測の仮定で誤っていたため、実測へ訂正し、所有権喪失と古い喪失通知の回帰テストを追加した。初回CIは190 Rustテスト/ptyまで成功して差分を実行中だったが、この反証により実装変更が必要なため特定の実行PIDを終了（exit 143）し、全CIの成功証拠には用いない。
+- ClipboardLostの先行テストはAPI未定義でexit 101。所有者の書き込みIDと対象を保持し、正しい喪失通知だけが+/*の値を消すよう実装した。無名pは既存のputへ戻し、明示した+/*だけを待機させる。エンジンの回帰テストは成功した。実装を変更したため、最終コードで全CIを改めて実行する。
+- 補助のネイティブ観測をさらに2件追加。1 MiB（1,048,576 byte）の外部UTF-8は内容・カーソル・レジスタ全体をassertして成功し、_VIMENC_TEXTでencoding=cp932とした日本語もUTF-8へ変換されて貼り付けられることを確認した（exit 0）。観測は計17件。これらは次のバックエンドを小さいASCIIだけで検証しないためのオラクルとする。
+- 外部からNEWを読み込み、所有者をNoneへ変えて再び+pを実行する追加のネイティブ観測で、失敗時は+と無名のキャッシュが未設定になることを確認（計18件）。当初は本文を変えないことだけを検証してキャッシュを残しており、後の無名pで古い値を貼れる不一致があった。読み取り失敗の先行回帰テストをexit 101で失敗させ、失敗時に値と所有者IDを消す修正後にrv-engine全テストが成功した。
+- この反証前の2回目のCIも191 Rustテスト/ptyまで成功して差分を実行中だったが、実装変更のため特定PIDを終了（exit 143）。2回の途中実行を全CI成功として数えない。新しいコードで3回目のsh scripts/ci.shを/tmp/rust-vim-clipboard-ci-verified.logへ実行し、上記のとおりexit 0で完了した。nativeの所有権と失敗規則の診断を終えてコードを固定し、既存コーパスを減らさず通す。
+- 変更10ファイル（Rust7、文書3）を全て検証した。Rustはrv-engine/src/{clipboard,input,lib,loading,register}.rs、rv-engine/tests/clipboard.rs、rust-vim/src/main.rsの7件を影響crate/全workspaceテストでexecuted。文書はdesign.md/decisions.md/progress.mdの3件を実測・未完了範囲・出典・コードと突き合わせinspected（実行対象でない仕様/記録）とし、git diff --checkも成功した。UNVERIFIED残件0。register.rsの旧TODOは非同期境界の実装で外し、Linuxバックエンドをmain.rsのDEFERREDへ移した。input.rsのrepeat/カウント付きInsertと合わせてTODO計2件が残件と一致する。新規Cargo依存・engineへのI/O・Buffer変更経路は追加していない。
+- クリップボードのチェック2項目はバックエンド未完了のため未チェックのまま。人の確認待ちは従来のCI3項目と夜間性能実行の4項目で追加なし。次は補助Vim/Xvfb/18件の観測を使い、Linuxの永続選択所有・型付き転送・大きなデータ・喪失/失敗/タイムアウトを実装・差分検証する。その後、読み取り専用レジスタへ進む。直近M1の正式性能（起動最大2.744832 ms、100 MB読み込み最大218.678406 ms、入力最大p99 0.564538 ms）は今回の新APIや最終リリースの性能を証明せず、最新cloneで改めて計測する。

@@ -1,6 +1,8 @@
 //! I/Oを行わない同期編集エンジン。
 use rv_core::{Buffer, Pos};
 mod block_put;
+mod clipboard;
+pub use clipboard::Clipboard;
 mod delete;
 mod operator;
 mod operator_motion;
@@ -83,6 +85,18 @@ pub enum Event {
         rows: u16,
     },
     Timer(TimerId),
+    ClipboardLost {
+        request: RequestId,
+        clipboard: Clipboard,
+    },
+    ClipboardRead {
+        request: RequestId,
+        result: Result<Register, rv_core::IoError>,
+    },
+    ClipboardWritten {
+        request: RequestId,
+        result: Result<(), rv_core::IoError>,
+    },
     FileSaved {
         request: RequestId,
         result: Result<rv_core::SavedMeta, rv_core::IoError>,
@@ -95,6 +109,15 @@ pub enum Event {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Effect {
+    ReadClipboard {
+        request: RequestId,
+        clipboard: Clipboard,
+    },
+    SetClipboard {
+        request: RequestId,
+        clipboard: Clipboard,
+        value: Register,
+    },
     RecoverFile {
         request: RequestId,
         path: std::path::PathBuf,
@@ -123,6 +146,9 @@ pub struct Editor {
     next_timer: u64,
     ttimeoutlen: Option<Duration>,
     timeoutlen: Duration,
+    pending_clipboard: Option<clipboard::PendingClipboard>,
+    clipboard_writes: std::collections::HashSet<u64>,
+    clipboard_owners: std::collections::HashMap<Clipboard, RequestId>,
     pending_load: Option<loading::PendingLoad>,
     pending_save: Option<saving::PendingSave>,
     saved_versions: std::collections::HashMap<BufferId, u64>,
@@ -160,6 +186,9 @@ impl Default for Editor {
             next_timer: 0,
             ttimeoutlen: None,
             timeoutlen: Duration::from_millis(1000),
+            pending_clipboard: None,
+            clipboard_writes: std::collections::HashSet::new(),
+            clipboard_owners: std::collections::HashMap::new(),
             pending_load: None,
             pending_save: None,
             saved_versions: std::collections::HashMap::new(),
@@ -254,6 +283,11 @@ impl Editor {
                 } else {
                     Vec::new()
                 }
+            }
+            Event::ClipboardLost { request, clipboard } => self.lose_clipboard(request, clipboard),
+            Event::ClipboardRead { request, result } => self.finish_clipboard_read(request, result),
+            Event::ClipboardWritten { request, result } => {
+                self.finish_clipboard_write(request, result)
             }
             Event::FileLoaded { request, result } => self.finish_load(request, result),
             Event::FileSaved { request, result } => self.finish_save(request, result),
