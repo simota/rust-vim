@@ -1,0 +1,100 @@
+use super::{SaveStage, check, file_meta};
+use rv_core::{SavedMeta, WriteOptions};
+use std::{
+    fs::{self, File, OpenOptions},
+    io::{self, Seek, SeekFrom, Write},
+    os::unix::{
+        ffi::OsStrExt,
+        fs::{MetadataExt, PermissionsExt},
+    },
+    path::Path,
+};
+
+fn backup_directory(parent: &Path) -> io::Result<tempfile::TempDir> {
+    let mut builder = tempfile::Builder::new();
+    builder
+        .prefix(".rust-vim-backup-")
+        .permissions(fs::Permissions::from_mode(0o700));
+    match builder.tempdir_in(parent) {
+        Err(error) if permission_error(&error) => builder.tempdir(),
+        result => result,
+    }
+}
+
+pub(super) fn permission_error(error: &io::Error) -> bool {
+    matches!(
+        error.kind(),
+        io::ErrorKind::PermissionDenied | io::ErrorKind::ReadOnlyFilesystem
+    )
+}
+
+pub(super) fn save(
+    target: &Path,
+    bytes: &[u8],
+    version: u64,
+    options: &WriteOptions,
+    original: &fs::Metadata,
+    hook: &mut impl FnMut(SaveStage) -> io::Result<()>,
+) -> io::Result<SavedMeta> {
+    let mut file = OpenOptions::new().read(true).write(true).open(target)?;
+    let before = file.metadata()?;
+    if before.dev() != original.dev() || before.ino() != original.ino() {
+        return Err(io::Error::other("保存前にファイルが置き換えられました"));
+    }
+    let backup = backup_directory(target.parent().expect("resolved parent"))?;
+    hook(SaveStage::BackupCreated)?;
+    let mut old = File::create(backup.path().join("original"))?;
+    io::copy(&mut file, &mut old)?;
+    let mut record = File::create(backup.path().join("target"))?;
+    record.write_all(target.as_os_str().as_bytes())?;
+    hook(SaveStage::BackupWritten)?;
+    old.sync_all()?;
+    record.sync_all()?;
+    File::open(backup.path())?.sync_all()?;
+    let backup_parent = File::open(backup.path().parent().expect("backup parent"))?;
+    backup_parent.sync_all()?;
+    hook(SaveStage::BackupSynced)?;
+    let current = check(target, options)?.ok_or_else(|| io::Error::other("保存先が消えました"))?;
+    if file_meta(&before) != file_meta(&file.metadata()?)
+        || before.dev() != current.dev()
+        || before.ino() != current.ino()
+    {
+        return Err(io::Error::other("バックアップ中にファイルが変更されました"));
+    }
+    // SIGKILLではDropも復元処理も走らない。破壊前に旧内容と復元先を永続化する。
+    // #TODO(agent): DEFERRED 残ったバックアップの検出・復元をクラッシュ復旧へ接続する。
+    let mut write = || -> io::Result<()> {
+        file.set_len(0)?;
+        file.rewind()?;
+        hook(SaveStage::TargetTruncated)?;
+        for chunk in bytes.chunks(64 * 1024) {
+            file.write_all(chunk)?;
+            hook(SaveStage::DirectChunkWritten)?;
+        }
+        file.sync_all()?;
+        hook(SaveStage::DirectDataSynced)?;
+        Ok(())
+    };
+    if let Err(error) = write() {
+        let mut restore = || -> io::Result<()> {
+            let mut old = File::open(backup.path().join("original"))?;
+            file.seek(SeekFrom::Start(0))?;
+            file.set_len(0)?;
+            io::copy(&mut old, &mut file)?;
+            file.sync_all()
+        };
+        if let Err(restore_error) = restore() {
+            let retained = backup.keep();
+            return Err(io::Error::other(format!(
+                "{error}; 復元にも失敗: {restore_error}; バックアップ: {}",
+                retained.display()
+            )));
+        }
+        return Err(error);
+    }
+    let meta = file_meta(&file.metadata()?);
+    backup.close()?;
+    backup_parent.sync_all()?;
+    hook(SaveStage::DirectCompleted)?;
+    Ok(SavedMeta { meta, version })
+}

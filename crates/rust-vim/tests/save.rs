@@ -132,16 +132,19 @@ fn hardlinks_are_not_accidentally_replaced_by_atomic_rename() {
     let link = directory.path().join("hard");
     std::fs::write(&path, b"original").unwrap();
     std::fs::hard_link(&path, &link).unwrap();
-    assert!(
-        save_file(
-            &path,
-            &Buffer::new("new".into()).snapshot(),
-            &options(&path)
-        )
-        .is_err()
-    );
-    assert_eq!(std::fs::read(&path).unwrap(), b"original");
-    assert_eq!(std::fs::read(&link).unwrap(), b"original");
+    use std::os::unix::fs::MetadataExt;
+    let inode = std::fs::metadata(&path).unwrap().ino();
+    save_file(
+        &path,
+        &Buffer::new("new".into()).snapshot(),
+        &options(&path),
+    )
+    .unwrap();
+    assert_eq!(std::fs::read(&path).unwrap(), b"new");
+    assert_eq!(std::fs::read(&link).unwrap(), b"new");
+    assert_eq!(std::fs::metadata(&path).unwrap().ino(), inode);
+    assert_eq!(std::fs::metadata(&link).unwrap().ino(), inode);
+    assert_eq!(std::fs::metadata(&path).unwrap().nlink(), 2);
 }
 
 #[test]

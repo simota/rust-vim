@@ -1,3 +1,5 @@
+mod direct;
+
 use rv_core::{FileMeta, IoError, SavedMeta, Snapshot, WriteOptions};
 use std::os::unix::fs::MetadataExt;
 use std::{
@@ -14,6 +16,13 @@ pub enum SaveStage {
     PermissionsCopied,
     Renamed,
     DirectorySynced,
+    BackupCreated,
+    BackupWritten,
+    BackupSynced,
+    TargetTruncated,
+    DirectChunkWritten,
+    DirectDataSynced,
+    DirectCompleted,
 }
 
 fn metadata(path: &Path) -> io::Result<Option<fs::Metadata>> {
@@ -42,12 +51,6 @@ fn check(path: &Path, options: &WriteOptions) -> io::Result<Option<fs::Metadata>
         }
         if meta.permissions().readonly() && !options.force {
             return Err(io::Error::other("読み取り専用ファイルです"));
-        }
-        // #TODO(agent): DEFERRED バックアップ付き直接書き込みを実装してリンクを維持する。
-        if meta.nlink() > 1 {
-            return Err(io::Error::other(
-                "このファイルのリンク関係を維持して保存できません",
-            ));
         }
     }
     Ok(current)
@@ -106,8 +109,33 @@ pub fn save_file_with_hook(
         let target = resolve(path, 0)?;
         let original = check(&target, options)?;
         let parent = target.parent().expect("resolved parent");
+        if let Some(original) = &original
+            && original.nlink() > 1
+        {
+            return direct::save(
+                &target,
+                &bytes,
+                snapshot.version(),
+                options,
+                original,
+                &mut hook,
+            );
+        }
+        let mut temp = match tempfile::NamedTempFile::new_in(parent) {
+            Ok(temp) => temp,
+            Err(error) if direct::permission_error(&error) && original.is_some() => {
+                return direct::save(
+                    &target,
+                    &bytes,
+                    snapshot.version(),
+                    options,
+                    original.as_ref().expect("existing target"),
+                    &mut hook,
+                );
+            }
+            Err(error) => return Err(error),
+        };
         let directory = File::open(parent)?;
-        let mut temp = tempfile::NamedTempFile::new_in(parent)?;
         hook(SaveStage::TempCreated)?;
         temp.write_all(&bytes)?;
         hook(SaveStage::DataWritten)?;
