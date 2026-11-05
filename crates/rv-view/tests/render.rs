@@ -50,3 +50,17 @@ fn command_line_tracks_unicode_cell_width_and_cursor() {
     assert_eq!(frame.cell(3, 2).unwrap().text, "e\u{301}");
     assert_eq!(frame.cursor(), Some((4, 2)));
 }
+
+#[test]
+fn inserted_text_is_visible_with_the_logical_cursor() {
+    use rv_engine::Key;
+    let mut editor = Editor::default();
+    for c in "i日a".chars() {
+        editor.handle(Event::Key(Key::Char(c)));
+    }
+    let mut frame = Frame::new(80, 24);
+    render(&editor, &mut frame);
+    assert_eq!(frame.cell(0, 0).unwrap().text, "日");
+    assert_eq!(frame.cell(2, 0).unwrap().text, "a");
+    assert_eq!(frame.cursor(), Some((3, 0)));
+}

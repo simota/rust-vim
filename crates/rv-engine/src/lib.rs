@@ -1,5 +1,13 @@
 //! I/Oを行わない同期編集エンジン。
 use rv_core::{Buffer, Pos};
+mod insert;
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Mode {
+    #[default]
+    Normal,
+    Insert,
+}
 use slotmap::{SlotMap, new_key_type};
 
 new_key_type! { pub struct BufferId; pub struct WindowId; }
@@ -47,6 +55,7 @@ pub enum Effect {
 }
 
 pub struct Editor {
+    mode: Mode,
     buffers: SlotMap<BufferId, Buffer>,
     windows: SlotMap<WindowId, Window>,
     active_window: WindowId,
@@ -67,6 +76,7 @@ impl Default for Editor {
             topline: 0,
         });
         Self {
+            mode: Mode::Normal,
             buffers,
             windows,
             active_window,
@@ -87,6 +97,9 @@ impl Editor {
         let buffer = editor.windows[editor.active_window].buffer;
         editor.buffers[buffer] = Buffer::new(text);
         editor
+    }
+    pub fn mode(&self) -> Mode {
+        self.mode
     }
     pub fn active_window_id(&self) -> WindowId {
         self.active_window
@@ -123,6 +136,10 @@ impl Editor {
     pub fn handle(&mut self, event: Event) -> Vec<Effect> {
         match event {
             Event::Key(key) => {
+                if self.mode == Mode::Insert {
+                    self.insert_key(key);
+                    return Vec::new();
+                }
                 if let Some(command) = self.command_line.as_mut() {
                     match key {
                         Key::Escape => self.command_line = None,
@@ -139,6 +156,8 @@ impl Editor {
                         Key::Char(c) if !c.is_control() => command.push(c),
                         Key::Char(_) => {}
                     }
+                } else if key == Key::Char('i') {
+                    self.mode = Mode::Insert;
                 } else if key == Key::Char(':') {
                     self.command_line = Some(String::new());
                 }

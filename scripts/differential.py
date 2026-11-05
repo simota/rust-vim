@@ -80,7 +80,7 @@ def compare(initial, keys):
 if __name__ == '__main__':
     version = subprocess.check_output(['vim', '--version'], text=True).splitlines()[0]
     assert version.startswith('VIM - Vi IMproved 8.2 '), version
-    cases = [('', '\x1b'), ('hello world', '\x1b'), ('日本語\nsecond line', '\x1b')]
+    cases = [('', '\x1b'), ('hello world', '\x1b'), ('日本語\nsecond line', '\x1b'), ('', 'ihello\x1b'), ('tail', 'i日本語\x1b'), ('', 'ia\nb\x1b'), ('', 'iab\x7fc\x1b')]
     for initial, keys in cases:
         compare(initial, keys)
-    print(f'differential: {len(cases)} M0 initialization/Escape cases passed ({version})')
+    print(f'differential: {len(cases)} initialization/Insert cases passed ({version})')

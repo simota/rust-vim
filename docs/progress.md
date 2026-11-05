@@ -3,16 +3,16 @@
 ## 現在
 
 M1のバッファ基盤を実装中。M0の実装とローカル代替検証は完了。開始時点には設計文書3件のみで、コードとコミットはなかった。
-直前のgoal turnはropeyバッファとトランザクションを追加したためprogress。
+直前のgoal turnは位置変換とカーソルの書記素境界補正を追加したためprogress。
 
 ## 作業の範囲と検証計画
 
-全体はM0〜M5とリリース検証。今回の単位はバイト・文字・行内位置・書記素の変換とカーソルの境界補正。編集エンジン・I/Oの完成は主張しない。
-予測: 位置変換とカーソル補正のテストを先行失敗させ、実装後にUnicode境界と独立したStringの索引との往復を検証する。fmt/clippy/workspace testを通す。
+全体はM0〜M5とリリース検証。今回の単位はBuffer/Windowのslotmap管理とInsertの基本入力。編集エンジン・I/Oの完成は主張しない。
+予測: アリーナ・Insert・文字描画のテストを先行失敗させ、実装後にVim差分も含めて検証する。fmt/clippy/workspace testを通す。
 
 ## 次の作業
 
-M1のマーク追従をVimの実測から実装し、続いてslotmapのBuffer/Window管理とInsert操作へ進む。M0のCI実行項目はhuman-verificationに記録し、ローカルとDockerでの代替検証を通過した。
+M1のマーク追従、Insert入口a/I/A/o/O、Backspaceの行境界と既存テキスト境界のVim実測、Normalモーション、折り返しとtoplineスクロールを進める。M0のCI実行項目はhuman-verificationに記録し、ローカルとDockerでの代替検証を通過した。
 
 ## 環境
 
@@ -73,3 +73,12 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - 先行テストは観測API未定義でexit 101、実装後成功。WindowのID参照、初期topline、同じWindow上のカーソル更新を検証。
 - `sh scripts/ci.sh` はexit 0。全25テスト、fmt、clippy、ビルド、pty smoke、差分3件が成功。
 - マーク追従より先に、依存しないアリーナ管理を実装。toplineは保持のみでスクロール制御は後続。複数ウィンドウ操作の実装完了は主張しない。
+
+## 2026-11-05 M1 Insert基本入力
+
+- Normal/Insertの状態を追加し、iから文字入力、Enter、Backspace、Escapeを処理。すべての変更はBuffer::applyを通す。Escapeは同じ行の直前の書記素へ移る。
+- Insertでの拡張書記素単位のBackspace、改行の挿入と結合を単体検証。行境界・入力開始前へのBackspaceはVimの既定オプションとの照合が残るため、Insert全体のチェックはまだ閉じない。
+- 画面へバッファの可視論理行とカーソルを出力する。現時点は横幅で打ち切る暫定描画で、折り返しとtopline制御は未実装。完成したビューポート描画の代替とはしない。
+- 先行テスト: InsertはMode/API未定義でexit 101、表示は空白と日が不一致で失敗。実装後成功。
+- `sh scripts/ci.sh` はexit 0。全29テスト、fmt、全target/feature clippy、ビルド、pty smoke、Vim差分7件（初期化3＋Insert4）が成功。差分は英語・日本語の挿入、改行、行内Backspaceを含む。
+- マーク追従からアリーナ・Insertへ依存しない作業を先行した。次に未解決の境界挙動と残りの入口・モーションを進める。今回もprogress、阻害要因なし。保存、性能、最終clone検証は未実施。
