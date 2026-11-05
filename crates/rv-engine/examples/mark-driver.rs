@@ -52,6 +52,30 @@ fn main() -> io::Result<()> {
             cursor_after: Pos::default(),
         });
     }
+    if let Some(marks) = fixture["after_marks"].as_array() {
+        for mark in marks {
+            buffer.set_mark(
+                mark[0].as_str().expect("mark name").chars().next().unwrap(),
+                Pos {
+                    line: index(&mark[1]),
+                    byte: index(&mark[2]),
+                },
+            );
+        }
+    }
+    if let Some(history) = fixture["history"].as_array() {
+        for operation in history {
+            match operation.as_str().expect("history operation") {
+                "undo" => {
+                    buffer.undo();
+                }
+                "redo" => {
+                    buffer.redo();
+                }
+                _ => panic!("unknown history operation"),
+            }
+        }
+    }
     let marks: std::collections::BTreeMap<_, _> = ('a'..='z')
         .map(|name| {
             (

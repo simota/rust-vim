@@ -3,16 +3,16 @@
 ## 現在
 
 M1の実装とローカル通過条件を完了し、M2の入力キュー・コマンド解析を実装・検証した。M0の実装とローカル代替検証も完了。開始時点には設計文書3件のみで、コードとコミットはなかった。
-直近はM2の読み取り専用レジスタを実装し、追加480件のネイティブ全状態差分と、既存コーパス/クリップボード/ptyを含むローカル全CIが成功した。前項のX11クリップボードはローカル/Docker両方のCIを通過済み。M2全体の通過条件は未達。
+直近はM2のcore undoツリーを実装し、全undo/redoと分岐再訪のproptest、Vimとのマーク256件、既存編集/クリップボード/ptyを含むローカル全CIが成功した。エンジンのキー・入力元・カーソル・保存状態の接続は予備実装中で未完了。M2全体の通過条件は未達。
 
 ## 作業の範囲と検証計画
 
-全体はM0〜M5とリリース検証。今回はM2の読み取り専用レジスタ. : % # /を状態から導出する。coding-explore/planで固定Vimのget_spec_reg/do_put/stuff_insertedを読んで値を実測し、coding-implementで先行テストから進める。T1、質問/新規依存なし。通常の値はCowで借用を保ち、特殊値は挿入履歴・Ex履歴・バッファ名/代替BufferId・検索状態から導出する。M3の検索UI/Exパーサは実装せず、検索状態を更新するAPIを接続点にする。undo/repeat/マクロ/Visual等はDEFERRED。
-予測: readonly統合テストは特殊値/履歴API未定義でexit 101、実装後成功。.のp/PはInsertへのキー再投入でBackspace/改行/カウントを再現する。ファイル名の表記を保持し、バッファIDを跨ぐ名前/代替名、:wの命名時点、保存完了とファイル切替の干渉を検証する。Vimに合わせ、/の事前設定と#のオペレータ書込(0への別名)を通常の読み取り専用値とは区別する。既存テストとコーパスを保ち、新しい特殊レジスタ差分と全CIを通す。
+全体はM0〜M5とリリース検証。今回はM2のundoツリーをcoreから実装する。前turnは35b1402で特殊レジスタを完了したためprogress。調査の問いは「applyの逆差分をどこでグループ化し、分岐とマークをどう復元するか」。core/lib.rs:142のapply、engine/input.rs:38のdrain_input、saving.rsのsaved_versions経路を読み、既存のChangeNoticeと単一入力キューを使う。コード調査範囲はcore全体とengineの入力/編集/保存経路、固定Vimのundo.c。新規依存/I/Oなし。T1、質問なし。
+計画: 第1単位はcoreの差分ノード・明示的close_undo_group・undo/redo/sequence移動・マークの交換と、単体/proptest/ネイティブマーク差分。第2単位でキー文法/Typed境界/カーソルと保存状態を接続する。全文スナップショット履歴は設計違反なので採用せず、既存Transactionを逆順差分で再適用する。予測: 先行undoテストはAPI未定義でexit 101、実装後は全undoで初期状態/全redoで最終状態、分岐の再訪と原子的失敗、単調versionと履歴状態の区別が成功する。Vimのundoは変更対象行のマークを無効化して保存済みの非ゼロ値を交換するため、この仮説をpty差分で反証可能にする。エンジンのキー、M3のEx undo、通常ドット/マクロ/Visual/生成10,000件、M3〜M5とリリースは第1単位の完了と混同せずDEFERRED。
 
 ## 次の作業
 
-M2のundoツリーを進める。その後ドットリピート、マクロ、Visual等へ進む。Visualからのテキストオブジェクト選択拡張と、カウント付きInsertの実行も残件。手書き200件以上・固定シード生成10,000件以上の編集差分一致は、必要なM2機能を含めて通すまでM2の通過条件を閉じない。人の確認待ちは従来のCI3項目と夜間性能実行で、追加なし。
+M2のundoをエンジンへ接続し、キー・入力元・カーソル・保存状態をVimと照合する。その後ドットリピート、マクロ、Visual等へ進む。Visualからのテキストオブジェクト選択拡張と、カウント付きInsertの実行も残件。手書き200件以上・固定シード生成10,000件以上の編集差分一致は、必要なM2機能を含めて通すまでM2の通過条件を閉じない。人の確認待ちは従来のCI3項目と夜間性能実行で、追加なし。
 
 ## 環境
 
@@ -386,3 +386,16 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - 次項目の読み取り調査（コード変更0）: coreのBuffer::applyは既にChangeNoticeへ逆順のinverseを返すが、undoノードと開いたグループの状態はまだない。engineのdrain_inputはTyped/Mapped/Macro/Scriptを保持しており、ここがInsert外の区切り候補。固定Vimのundo.c::u_savecommon/u_undoredo/u_undo/u_redoを読み、マークを保存・復元する処理と、undo後の新規変更を分岐へ残す処理を確認した。/tmp/rust-vim-undo-native.jsonの24件と/tmp/rust-vim-undo-mark-native.jsonの60件をptyで観測（exit 0）。これらは次のテスト設計の材料で、未実装engineとの一致やundo項目の完了を意味しない。
 
 - 変更19ファイルを検証した。Rust13件（engine/srcのlib/input/insert/loading/put/register/saving/special_register、examples/diff-driver、testsのclipboard/register_append/registers/readonly_registers）は影響crate/全workspace/差分でexecuted。Python1件（scripts/differential.py）は既存と追加コーパス、クリップボードからの共通関数呼出しを含む全CIでexecuted。文書5件（design/decisions/progress/implementation-checklist/third-party）はコード・実測・未完了範囲・ライセンスと照合してinspected（実行対象でない仕様/記録）。git diff --check成功。CI開始後にRust/Python14ファイルが変わっていないことをSHA-256でも照合した。新しいTODOは0件で、残るinput.rsのDEFERRED 1件と未完了項目が一致する。UNVERIFIED残件0。今回もprogress、goalはactive/PARTIALのまま。
+
+## 2026-11-06 M2 coreのundoツリー
+
+- 親/選択された子/作成順番号を持つ差分ノードを追加した。apply成功後だけ履歴へ追記し、close_undo_groupで区切る。undo/redoは既存の編集検証を共用し、共通祖先を経由して別の分岐へも移動する。ノードには全文やRopeを保持せず、逆差分の先頭追記にはVecDequeを使って長いInsertで二乗時間にならないようにした。通知versionは増やし続け、履歴内容の作成時versionはstate_versionで別に観測する。
+- 先行undoテストはAPI未定義でexit 101。最初の実装で6件が成功。独立した文字列状態モデルによるproptestで全undo/redo、後から追加した枝の全ノードへの移動を検証し、原子的失敗・グループ・変更通知・version/状態・不存在番号・マーク交換を含む10件が成功した。cargo test -p rv-core、全workspaceテスト、全target/feature clippy、fmtも成功した。
+- 初回のネイティブマーク追加差分は単一行dd→u→Ctrl-Rで失敗。当初は常に変更行のマークを無効化する仮説だったが、固定undo.cのoldsize != newsize条件を読み、同じ行数なら調整しないと判明した。全行削除と編集後に新しく設定したマークの先行回帰2件をexit 101で失敗させ、条件を追加した後は全coreテスト成功。元のケースや比較対象は減らしていない。
+- scripts/differential-marks.pyの元の63件を全て維持し、各々のundo/redo/再undo189件と編集後のマーク設定4件を追加した。本文と26マークの256件がVim 8.2に全一致（exit 0）。直列の正式ハーネスで検証し、終了ハンドルも確認した。キー文法を経由しないcoreのTransaction差分なので、エンジンのu等を実装済みとはしない。
+- 全CIはRV_CLIPBOARD_VIM=/tmp/rust-vim-clipboard-reference/source/vim-8.2.3995/src/vimを指定し、/tmp/rust-vim-undo-core-ci.logへ実行しexit 0で完了した。lockedビルド、fmt、全target/feature clippy、221 Rustテスト（ignore 0）、通常pty、通常差分2,671件、マークfixture78件、事前レジスタfixture36件、Blockwise/追記853件、特殊レジスタ480件、指定差異2件、クリップボード172件とpty6件、マークTransaction既存63件+undo/redo189件+編集後マーク4件、Python4テストが全て成功。coreとproptestの2項目だけをチェックした。Docker CIと性能は今回再実行していない。
+- 次単位の予備観測として/tmp/rust-vim-undo-cursor-native.jsonへ28件のInsert入口別undo/redoのカーソル・modified・undotreeを採取した（exit 0）。a/I/Aの挿入位置やo/Oの復帰位置が異なるため、汎用Transactionのcursor_afterをそのままVimのredoカーソルと見なさない。未実装engineとの一致を証明する観測ではない。
+- DEFERREDはengineのu/Ctrl-R/g-/g+、Typed境界とMapped/Macroの継続、カーソル/保存状態の統合、M3のEx undo、既存のrepeat/カウント付きInsert（input.rsのTODO 1件）/マクロ/Visual、生成10,000件、M3〜M5と最新cloneのリリース検証。性能は今回未計測で、M1の数値は今回や最終リリースを証明しない。人の確認待ちは既存4件のまま。goalはactive/PARTIALで、阻害要因なし。
+
+- 変更10ファイルを検証。Rust4件（core/src/lib.rs、src/undo.rs、tests/undo.rs、engine/examples/mark-driver.rs）は影響crate/全workspace/マーク差分を含む全CIでexecuted。Python1件（scripts/differential-marks.py）は256件でexecuted。文書5件（design/decisions/progress/implementation-checklist/third-party）は実測・コード・未完了範囲・出典と照合しinspected（実行対象でない仕様/記録）。git diff --checkも成功し、全CI中のRust/Python5ファイルのSHA-256が不変であることを確認した。新規TODO 0件、既存input.rsのDEFERRED 1件と後続項目を照合。UNVERIFIED残件0。今回もprogress、goalはactive/PARTIAL。
+- 全CIのコードを固定するため、次単位の予備実装を/tmp/rust-vim-undo-engine.UMZODKへgit archiveで分離した（元コミット35b1402と今回のcoreをコピー）。このディレクトリは本コミットに含めず、次単位で再検証して適用する。予備コードはキー/境界/保存状態/カーソル等の14テストが成功。最初の6先行テストは全て失敗し、接続後成功。通常540件は502件一致から38件のカーソルを修正して全一致。上方向/複数行/枝/3種類の貼付を含めた772件も最初の33件不一致から全一致へ修正した。native :normal! xx2uで開いたグループ内のundoはcountを1へ制限すると確認して先行失敗から修正。ptyは最初の待機条件でCSI間の文字を連結文字列と誤認し、画面の終端文字位置へ修正してCtrl-Rの未配送を再現した。Ctrl-Rの変換を追加し、既定Escape待機1秒を経た後の7件の保存/未変更:q/端末復元が成功。別枝のg-が最後にredoするカーソル差分も先行失敗から方向付きの移動結果へ変更したが、最後の変更後の全差分と全CIはまだ未検証。予備の主ログは/tmp/rust-vim-undo-engine-{sweep,deep-before,direction-after}.log、失敗詳細は同-failures.json、コードと対象パスの記録は/tmp/rust-vim-undo-engine-stagepath。core以外のキー項目は未チェックのまま。

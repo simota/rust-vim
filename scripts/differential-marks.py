@@ -29,12 +29,19 @@ def step(policy, start, end, text, lines=None):
 
 
 def compare(initial, keys, steps):
+    for suffix, history in [('', []), ('u', ['undo']),
+                            ('u\x12', ['undo', 'redo']),
+                            ('u\x12u', ['undo', 'redo', 'undo'])]:
+        compare_history(initial, keys + suffix, steps, history)
+
+
+def compare_history(initial, keys, steps, history, after_marks=None):
     marks = marks_for(initial)
     with tempfile.TemporaryDirectory(prefix='rust-vim-marks-') as directory:
         directory = Path(directory)
         expected = vim_state(initial, keys, directory, marks)
         fixture = directory / 'transaction.json'
-        fixture.write_text(json.dumps({'initial': initial, 'marks': marks, 'steps': steps}))
+        fixture.write_text(json.dumps({'initial': initial, 'marks': marks, 'steps': steps, 'history': history, 'after_marks': after_marks or []}))
         actual = json.loads(subprocess.check_output(
             ['target/debug/examples/mark-driver', str(fixture)], text=True))
         expected = {key: expected[key] for key in ['text', 'marks']}
@@ -88,4 +95,12 @@ if __name__ == '__main__':
     for keys, end in [('lvjld', 7), ('lvjjd', 12)]:
         compare('abc\n  def\nxyz', keys, [step('text', 1, end, '')])
         count += 1
-    print(f'mark transactions: {count} text/line/join cases matched Vim 8.2')
+    after_marks = [['a', 0, 1], ['z', 0, 1], ['y', 1, 1]]
+    commands = ''.join(':call setpos("\'' + name + '", [0,' + str(row + 1) + ',' + str(byte + 1) + ',0])\r'
+                       for name, row, byte in after_marks)
+    for suffix, history in [('', []), ('u', ['undo']),
+                            ('u\x12', ['undo', 'redo']),
+                            ('u\x12u', ['undo', 'redo', 'undo'])]:
+        compare_history('abc\ndef', 'x' + commands + suffix,
+                        [step('text', 0, 1, '')], history, after_marks)
+    print(f'mark transactions: {count} text/line/join cases and {count * 3} undo/redo cases + 4 marks set after editing matched Vim 8.2')

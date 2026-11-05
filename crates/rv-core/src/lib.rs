@@ -2,6 +2,7 @@
 mod file;
 mod line;
 mod positions;
+mod undo;
 pub use file::{
     Encoding, FileFormat, FileMeta, FileOptions, IoError, Loaded, RecoveryInfo, SavedMeta,
     WriteOptions,
@@ -84,6 +85,7 @@ impl Snapshot {
 
 #[derive(Default)]
 pub struct Buffer {
+    undo: undo::UndoTree,
     last_change: Option<(Snapshot, Pos)>,
     marks: BTreeMap<char, Pos>,
     rope: Rope,
@@ -109,6 +111,7 @@ impl Buffer {
     }
     pub fn new(text: String) -> Self {
         Self {
+            undo: undo::UndoTree::default(),
             last_change: None,
             marks: BTreeMap::new(),
             rope: Rope::from_str(&text),
@@ -140,6 +143,13 @@ impl Buffer {
     /// 不正なUTF-8境界や範囲は内部の呼び出し側のバグとしてpanicする。
     /// 検証途中で失敗してもバッファの内容とversionは変更しない。
     pub fn apply(&mut self, tx: Transaction) -> ChangeNotice {
+        let marks = self.marks.clone();
+        let (notice, lines) = self.apply_raw(tx);
+        self.undo.record(&notice, marks, lines);
+        notice
+    }
+    fn apply_raw(&mut self, tx: Transaction) -> (ChangeNotice, Vec<undo::LineChange>) {
+        let mut lines = Vec::new();
         let version_after = self
             .version
             .checked_add(1)
@@ -167,6 +177,13 @@ impl Buffer {
             let first = rope.byte_to_line(edit.range.start);
             let last = rope.byte_to_line(edit.range.end);
             let inserted = edit.text.bytes().filter(|&b| b == b'\n').count();
+            if !matches!(tx.mark_policy, MarkPolicy::Linewise { .. }) {
+                lines.push(undo::LineChange {
+                    at: first,
+                    before: last - first + 1,
+                    after: inserted + 1,
+                });
+            }
             let start_column = edit.range.start - rope.line_to_byte(first);
             let end_column = edit.range.end - rope.line_to_byte(last);
             if tx.mark_policy == MarkPolicy::Join {
@@ -226,6 +243,16 @@ impl Buffer {
                 (self.line_count() - deleted + inserted).max(1),
                 "line metadata does not match edits"
             );
+            let after = if self.line_count() == deleted && inserted == 0 {
+                1
+            } else {
+                inserted
+            };
+            lines.push(undo::LineChange {
+                at,
+                before: deleted,
+                after,
+            });
             marks.retain(|_, pos| {
                 if pos.line >= at && pos.line < at + deleted {
                     return false;
@@ -263,6 +290,6 @@ impl Buffer {
         self.marks = marks;
         self.rope = rope;
         self.version = version_after;
-        notice
+        (notice, lines)
     }
 }

@@ -11,3 +11,5 @@
 `crates/rust-vim/src/clipboard/codec.rs` は固定Vimの `src/clipboard.c`（clip_convert_selection/clip_yank_selection/clip_x11_convert_selection_cb/clip_x11_request_selection_cb）、`src/register.c`（str_to_reg）、`src/mbyte.c`（utf_ptr2cells_len/utf_char2cells）を参照し、型付きX11形式・行末・バイト単位の幅をRustで実装した。元のライセンス文は `licenses/Vim.txt` に保持する。X11処理はx11rb 0.13.2の接続/プロトコルAPIで実装し、native Vimとの全状態・公開形式の差分を隔離Xvfb上で実行する。
 
 `crates/rv-engine/src/special_register.rs`、`insert.rs`、`put.rs` の特殊値と挿入履歴の再生は、同じ固定ソースの `src/register.c`（get_spec_reg/do_put/valid_yank_reg/write_reg_contents_ex）と `src/edit.c`（stuff_inserted/get_last_insert_save）の挙動を参照してRustで実装した。生キーのBackspace表現、特殊値内のLF、代替名と書込先の違いを含む。元のライセンス文は `licenses/Vim.txt` に保持し、pty差分で内容・カーソル・レジスタ・マークを照合する。
+
+`crates/rv-core/src/undo.rs` と `lib.rs` の履歴・分岐・マーク交換は、同じ固定Vimの `src/undo.c`（u_savecommon/u_undoredo/u_undo/u_redo）の挙動を参照し、既存のバイト差分へ適応してRustで実装した。行数が同じ場合にマーク調整を行わない規則と、空バッファの1行を含む。元のライセンス文は `licenses/Vim.txt` に保持し、pty上のVimとのマーク差分を追加する。

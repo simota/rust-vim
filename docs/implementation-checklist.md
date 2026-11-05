@@ -161,11 +161,11 @@
 
 ### undo
 
-- [ ] `rv-core`: 差分をノードに持つundoツリー
+- [x] `rv-core`: 差分をノードに持つundoツリー
 - [ ] `u`, `Ctrl-R`, `g-`, `g+`
 - [ ] Insertモード外で `Typed` のキーを消費する時点でTransactionを閉じる
 - [ ] `Mapped` と `Macro` のキーでは閉じない
-- [ ] `proptest`: 全undoで初期状態、全redoで最終状態に戻る
+- [x] `proptest`: 全undoで初期状態、全redoで最終状態に戻る
 
 ### Visualとマーク
 
