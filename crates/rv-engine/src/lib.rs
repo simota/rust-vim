@@ -1,5 +1,25 @@
 //! I/Oを行わない同期編集エンジン。
 use rv_core::{Buffer, Pos};
+use slotmap::{SlotMap, new_key_type};
+
+new_key_type! { pub struct BufferId; pub struct WindowId; }
+
+pub struct Window {
+    buffer: BufferId,
+    cursor: Pos,
+    topline: usize,
+}
+impl Window {
+    pub fn buffer_id(&self) -> BufferId {
+        self.buffer
+    }
+    pub fn cursor(&self) -> Pos {
+        self.cursor
+    }
+    pub fn topline(&self) -> usize {
+        self.topline
+    }
+}
 use std::{collections::BTreeMap, time::Duration};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -27,8 +47,9 @@ pub enum Effect {
 }
 
 pub struct Editor {
-    buffer: Buffer,
-    cursor: Pos,
+    buffers: SlotMap<BufferId, Buffer>,
+    windows: SlotMap<WindowId, Window>,
+    active_window: WindowId,
     registers: BTreeMap<String, [String; 2]>,
     cols: u16,
     rows: u16,
@@ -37,9 +58,18 @@ pub struct Editor {
 
 impl Default for Editor {
     fn default() -> Self {
-        Self {
-            buffer: Buffer::default(),
+        let mut buffers = SlotMap::with_key();
+        let buffer = buffers.insert(Buffer::default());
+        let mut windows = SlotMap::with_key();
+        let active_window = windows.insert(Window {
+            buffer,
             cursor: Pos::default(),
+            topline: 0,
+        });
+        Self {
+            buffers,
+            windows,
+            active_window,
             registers: "\"0123456789-abcdefghijklmnopqrstuvwxyz"
                 .chars()
                 .map(|c| (c.to_string(), [String::new(), String::new()]))
@@ -53,19 +83,30 @@ impl Default for Editor {
 
 impl Editor {
     pub fn with_text(text: String) -> Self {
-        Self {
-            buffer: Buffer::new(text),
-            ..Self::default()
-        }
+        let mut editor = Self::default();
+        let buffer = editor.windows[editor.active_window].buffer;
+        editor.buffers[buffer] = Buffer::new(text);
+        editor
+    }
+    pub fn active_window_id(&self) -> WindowId {
+        self.active_window
+    }
+    pub fn window(&self, id: WindowId) -> Option<&Window> {
+        self.windows.get(id)
+    }
+    pub fn buffer_by_id(&self, id: BufferId) -> Option<&Buffer> {
+        self.buffers.get(id)
     }
     pub fn buffer(&self) -> &Buffer {
-        &self.buffer
+        &self.buffers[self.windows[self.active_window].buffer]
     }
     pub fn cursor(&self) -> (usize, usize) {
-        (self.cursor.line, self.cursor.byte)
+        let pos = self.windows[self.active_window].cursor;
+        (pos.line, pos.byte)
     }
     pub fn set_cursor(&mut self, pos: Pos) {
-        self.cursor = self.buffer.floor_pos(pos);
+        let pos = self.buffer().floor_pos(pos);
+        self.windows[self.active_window].cursor = pos;
     }
     pub fn registers(&self) -> &BTreeMap<String, [String; 2]> {
         &self.registers

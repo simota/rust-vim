@@ -51,3 +51,20 @@ fn cursor_is_stored_as_line_and_byte_at_grapheme_boundaries() {
     editor.set_cursor(rv_core::Pos { line: 99, byte: 99 });
     assert_eq!(editor.cursor(), (1, 4));
 }
+
+#[test]
+fn active_window_references_its_buffer_in_the_arenas() {
+    let mut editor = Editor::with_text("日本語".into());
+    let id = editor.active_window_id();
+    let window = editor.window(id).unwrap();
+    assert_eq!(window.topline(), 0);
+    assert_eq!(
+        editor.buffer_by_id(window.buffer_id()).unwrap().text(),
+        "日本語"
+    );
+    editor.set_cursor(rv_core::Pos { line: 0, byte: 3 });
+    assert_eq!(
+        editor.window(id).unwrap().cursor(),
+        rv_core::Pos { line: 0, byte: 3 }
+    );
+}

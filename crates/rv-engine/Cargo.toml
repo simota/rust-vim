@@ -7,5 +7,7 @@ edition.workspace = true
 rv-core = { path = "../rv-core" }
 rv-regex = { path = "../rv-regex" }
 
+slotmap = "=1.1.1"
+
 [dev-dependencies]
 serde_json = "1"

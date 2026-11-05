@@ -74,7 +74,7 @@
 - [x] `rv-core`: 安価な `Snapshot`
 - [x] `rv-core`: カーソルを `(行, 行内バイトオフセット)` で持ち、書記素境界に置く
 - [x] `rv-core`: バイト、文字、書記素の位置変換
-- [ ] `rv-engine`: `Buffer` と `Window` を `slotmap` で管理
+- [x] `rv-engine`: `Buffer` と `Window` を `slotmap` で管理
 
 ### Insertモードと基本モーション
 

@@ -66,3 +66,10 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - 先行テストは新API未定義でexit 101（core positions、engine events）。実装後はcore追加4件とengine追加1件が成功。proptestでString::char_indicesと行ごとのgrapheme_indicesを独立オラクルに往復一致（既定256ケース）。予測どおり。
 - `sh scripts/ci.sh` はexit 0。全24テスト、fmt、全target/featureのclippy、ビルド、pty smoke、Vim差分3件が成功。
 - マーク追従はまだ未実装でチェックを残した。性能と最終clone検証は未実施。今回もprogress、阻害要因なし。
+
+## 2026-11-05 M1アリーナ管理
+
+- slotmap 1.1.1を導入し、BufferId/WindowIdを分離。Buffer/Windowを別のSlotMapで管理し、Windowにbuffer ID・cursor・toplineを持たせた。
+- 先行テストは観測API未定義でexit 101、実装後成功。WindowのID参照、初期topline、同じWindow上のカーソル更新を検証。
+- `sh scripts/ci.sh` はexit 0。全25テスト、fmt、clippy、ビルド、pty smoke、差分3件が成功。
+- マーク追従より先に、依存しないアリーナ管理を実装。toplineは保持のみでスクロール制御は後続。複数ウィンドウ操作の実装完了は主張しない。
