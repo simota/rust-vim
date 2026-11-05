@@ -1,0 +1,201 @@
+use super::{display, measure};
+use rv_core::{Buffer, Line, Snapshot};
+use std::{borrow::Cow, collections::BTreeMap};
+use unicode_width::UnicodeWidthStr;
+
+const STRIDE: usize = 1024;
+
+#[derive(Clone, Copy, Default, Debug)]
+pub(super) struct Point {
+    pub byte: usize,
+    pub row: usize,
+    pub col: u16,
+    pub logical_col: usize,
+}
+impl Point {
+    fn prepare(&mut self, width: u16, cols: u16) {
+        if self.col == cols {
+            self.row += 1;
+            self.col = 0;
+        }
+        if width > cols - self.col && width <= cols {
+            self.row += 1;
+            self.col = 0;
+        }
+    }
+    fn advance(&mut self, grapheme: &str, cols: u16) {
+        if grapheme == "\t" {
+            let spaces = 8 - self.logical_col % 8;
+            let cells = usize::from(self.col) + spaces;
+            self.row += (cells - 1) / usize::from(cols);
+            self.col = ((cells - 1) % usize::from(cols) + 1) as u16;
+            self.logical_col += spaces;
+        } else {
+            let width = display(Cow::Borrowed(grapheme)).width().max(1) as u16;
+            self.prepare(width, cols);
+            self.col += if width > cols { 1 } else { width };
+            self.logical_col += usize::from(width);
+        }
+        self.byte += grapheme.len();
+    }
+}
+
+struct LineIndex {
+    points: Vec<Point>,
+    frontier: Point,
+}
+impl Default for LineIndex {
+    fn default() -> Self {
+        Self {
+            points: vec![Point::default()],
+            frontier: Point::default(),
+        }
+    }
+}
+impl LineIndex {
+    fn extend(&mut self, text: Line<'_>, cols: u16, byte: usize, row: usize) {
+        if self.frontier.byte >= byte && self.frontier.row >= row {
+            return;
+        }
+        for (_, grapheme) in text
+            .graphemes_from(self.frontier.byte)
+            .expect("checkpoint boundary")
+        {
+            if self.frontier.byte >= byte && self.frontier.row >= row {
+                break;
+            }
+            self.frontier.advance(&grapheme, cols);
+            if self.frontier.byte - self.points.last().expect("origin").byte >= STRIDE {
+                self.points.push(self.frontier);
+            }
+        }
+    }
+    fn at_byte(&mut self, text: Line<'_>, cols: u16, byte: usize) -> Point {
+        self.extend(text, cols, byte, 0);
+        let point = self
+            .points
+            .partition_point(|point| point.byte <= byte)
+            .saturating_sub(1);
+        let mut point = self.points[point];
+        for (start, grapheme) in text
+            .graphemes_from(point.byte)
+            .expect("checkpoint boundary")
+        {
+            if start >= byte {
+                break;
+            }
+            point.advance(&grapheme, cols);
+        }
+        point
+    }
+    fn at_row(&mut self, text: Line<'_>, cols: u16, row: usize) -> Point {
+        self.extend(text, cols, 0, row);
+        let index = self
+            .points
+            .partition_point(|point| point.row < row || (point.row == row && point.col == 0))
+            .saturating_sub(1);
+        self.points[index]
+    }
+    fn truncate(&mut self, byte: usize) {
+        let keep = self
+            .points
+            .partition_point(|point| point.byte < byte)
+            .max(1);
+        self.points.truncate(keep);
+        self.frontier = *self.points.last().expect("origin");
+    }
+}
+
+#[derive(Default)]
+pub(super) struct Index {
+    snapshot: Option<Snapshot>,
+    cols: u16,
+    lines: BTreeMap<usize, LineIndex>,
+}
+impl Index {
+    pub fn sync(&mut self, buffer: &Buffer, cols: u16) {
+        let next = buffer.snapshot();
+        if self.cols != cols {
+            self.lines.clear();
+        } else if let Some(before) = &self.snapshot
+            && !before.shares_text(&next)
+        {
+            if let Some(from) = buffer.changed_from(before) {
+                self.lines.retain(|&line, _| line <= from.line);
+                if let Some(index) = self.lines.get_mut(&from.line) {
+                    index.truncate(from.byte);
+                }
+            } else {
+                self.lines.clear();
+            }
+        }
+        self.cols = cols;
+        self.snapshot = Some(next);
+    }
+    pub fn measure(
+        &mut self,
+        buffer: &Buffer,
+        line: usize,
+        cursor: Option<usize>,
+    ) -> (usize, usize) {
+        let text = buffer.line_content(line).expect("layout line");
+        if text.len_bytes() < STRIDE {
+            return measure(text, self.cols, cursor);
+        }
+        let index = self.lines.entry(line).or_default();
+        let mut point = index.at_byte(text, self.cols, cursor.unwrap_or(text.len_bytes()));
+        if let Some(byte) = cursor {
+            let width = text
+                .graphemes_from(byte)
+                .and_then(|mut it| it.next())
+                .map_or(1, |(_, text)| {
+                    if text == "\t" {
+                        1
+                    } else {
+                        display(text).width().max(1) as u16
+                    }
+                });
+            point.prepare(width, self.cols);
+        }
+        (point.row + 1, cursor.map_or(0, |_| point.row))
+    }
+    pub fn start(&mut self, buffer: &Buffer, line: usize, row: usize) -> Point {
+        let text = buffer.line_content(line).expect("render line");
+        if text.len_bytes() < STRIDE {
+            return Point::default();
+        }
+        self.lines
+            .entry(line)
+            .or_default()
+            .at_row(text, self.cols, row)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use rv_core::{Edit, MarkPolicy, Pos, Transaction};
+    #[test]
+    fn a_tail_edit_retains_the_indexed_prefix_but_invalidates_the_suffix() {
+        let mut buffer = Buffer::new("a".repeat(20_000));
+        let mut index = Index::default();
+        index.sync(&buffer, 80);
+        index.measure(&buffer, 0, Some(19_999));
+        buffer.apply(Transaction {
+            edits: vec![Edit {
+                range: 19_999..19_999,
+                text: "日".into(),
+            }],
+            mark_policy: MarkPolicy::Text,
+            cursor_before: Pos::default(),
+            cursor_after: Pos::default(),
+        });
+        index.sync(&buffer, 80);
+        let prefix = index.lines.get(&0).unwrap().frontier.byte;
+        assert!(prefix > 10_000 && prefix < 19_999);
+        assert_eq!(
+            index.measure(&buffer, 0, Some(20_002)),
+            measure(buffer.line_content(0).unwrap(), 80, Some(20_002))
+        );
+    }
+}

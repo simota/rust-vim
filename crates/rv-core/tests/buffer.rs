@@ -72,3 +72,25 @@ proptest::proptest! {
         }
     }
 }
+
+#[test]
+fn snapshot_sharing_and_change_prefix_distinguish_replacement_and_edits() {
+    let mut buffer = Buffer::new("abc\ndef".into());
+    let before = buffer.snapshot();
+    assert!(before.shares_text(&buffer.snapshot()));
+    assert!(!before.shares_text(&Buffer::new("abc\ndef".into()).snapshot()));
+    buffer.apply(tx(vec![edit(6..6, "X")]));
+    assert!(!before.shares_text(&buffer.snapshot()));
+    assert_eq!(buffer.changed_from(&before), Some(Pos { line: 1, byte: 1 }));
+    let middle = buffer.snapshot();
+    buffer.apply(tx(vec![edit(0..0, "new\n")]));
+    assert_eq!(buffer.changed_from(&before), None);
+    assert_eq!(buffer.changed_from(&middle), Some(Pos::default()));
+    let after = buffer.snapshot();
+    let error = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        buffer.apply(tx(vec![edit(0..0, "日"), edit(1..2, "!")]));
+    }));
+    assert!(error.is_err());
+    assert!(after.shares_text(&buffer.snapshot()));
+    assert_eq!(buffer.changed_from(&middle), Some(Pos::default()));
+}

@@ -1,4 +1,6 @@
+mod index;
 use crate::{Cell, Frame, Style};
+use index::{Index, Point};
 use rv_core::Line;
 use rv_engine::Editor;
 use std::borrow::Cow;
@@ -56,6 +58,9 @@ impl Painter<'_> {
 }
 
 pub(super) fn render_buffer(editor: &Editor, frame: &mut Frame) {
+    render_buffer_with(editor, frame, None);
+}
+fn render_buffer_with(editor: &Editor, frame: &mut Frame, mut index: Option<&mut Index>) {
     let (cols, rows) = frame.dimensions();
     let height = usize::from(rows.saturating_sub(1));
     if cols == 0 || height == 0 {
@@ -83,12 +88,19 @@ pub(super) fn render_buffer(editor: &Editor, frame: &mut Frame) {
         let Some(text) = editor.buffer().line_content(line) else {
             break;
         };
-        painter.col = 0;
-        draw_line(
+        let start = index.as_deref_mut().map_or_else(Point::default, |index| {
+            index.start(
+                editor.buffer(),
+                line,
+                painter.skip.saturating_sub(painter.row),
+            )
+        });
+        draw_line_from(
             &mut painter,
             text,
             (cursor.0 == line).then_some(cursor.1),
             false,
+            start,
         );
         painter.row += 1;
         line += 1;
@@ -107,9 +119,22 @@ fn draw_line(
     cursor_byte: Option<usize>,
     stop_at_cursor: bool,
 ) {
-    painter.col = 0;
-    let mut logical_col = 0usize;
-    for (byte, grapheme) in text.graphemes() {
+    draw_line_from(painter, text, cursor_byte, stop_at_cursor, Point::default());
+}
+fn draw_line_from(
+    painter: &mut Painter,
+    text: Line<'_>,
+    cursor_byte: Option<usize>,
+    stop_at_cursor: bool,
+    start: Point,
+) {
+    painter.row += start.row;
+    painter.col = start.col;
+    let mut logical_col = start.logical_col;
+    for (byte, grapheme) in text
+        .graphemes_from(start.byte)
+        .expect("checkpoint boundary")
+    {
         if grapheme == "\t" {
             let spaces = 8 - logical_col % 8;
             for offset in 0..spaces {
@@ -127,18 +152,7 @@ fn draw_line(
             }
             logical_col += spaces;
         } else {
-            let first = grapheme.chars().next().expect("grapheme");
-            let display = if first.is_ascii_control() {
-                if first == '\u{7f}' {
-                    Cow::Borrowed("^?")
-                } else {
-                    Cow::Owned(format!("^{}", char::from(first as u8 + 64)))
-                }
-            } else if grapheme.width() == 0 {
-                Cow::Owned(format!(" {grapheme}"))
-            } else {
-                grapheme
-            };
+            let display = display(grapheme);
             let width = display.width().max(1) as u16;
             painter.prepare(width);
             if cursor_byte == Some(byte) {
@@ -160,7 +174,21 @@ fn draw_line(
     }
 }
 
-// #TODO(agent): DEFERRED 行内の表示位置索引を共有し、位置計算と描画の全走査を避ける。
+fn display(grapheme: Cow<'_, str>) -> Cow<'_, str> {
+    let first = grapheme.chars().next().expect("grapheme");
+    if first.is_ascii_control() {
+        if first == '\u{7f}' {
+            Cow::Borrowed("^?")
+        } else {
+            Cow::Owned(format!("^{}", char::from(first as u8 + 64)))
+        }
+    } else if grapheme.width() == 0 {
+        Cow::Owned(format!(" {grapheme}"))
+    } else {
+        grapheme
+    }
+}
+
 fn measure(text: Line<'_>, cols: u16, cursor: Option<usize>) -> (usize, usize) {
     let mut frame = Frame::new(0, 0);
     let mut painter = Painter {
@@ -180,6 +208,18 @@ fn measure(text: Line<'_>, cols: u16, cursor: Option<usize>) -> (usize, usize) {
 }
 
 pub fn ensure_cursor_visible(editor: &mut Editor) {
+    ensure_with(editor, |editor, line, cursor| {
+        measure(
+            editor.buffer().line_content(line).expect("layout line"),
+            editor.dimensions().0,
+            cursor,
+        )
+    });
+}
+fn ensure_with(
+    editor: &mut Editor,
+    mut measure: impl FnMut(&Editor, usize, Option<usize>) -> (usize, usize),
+) {
     let (cols, rows) = editor.dimensions();
     let height = usize::from(rows.saturating_sub(1));
     if cols == 0 || height == 0 {
@@ -194,34 +234,16 @@ pub fn ensure_cursor_visible(editor: &mut Editor) {
         top = line;
         skip = 0;
     }
-    let mut row = measure(
-        editor.buffer().line_content(line).expect("cursor line"),
-        cols,
-        Some(byte),
-    )
-    .1;
+    let mut row = measure(editor, line, Some(byte)).1;
     for current in top..line {
-        row += measure(
-            editor
-                .buffer()
-                .line_content(current)
-                .expect("viewport line"),
-            cols,
-            None,
-        )
-        .0;
+        row += measure(editor, current, None).0;
     }
     if row < skip {
         skip = row;
     }
     if row >= skip + height {
         while top < line && row >= height {
-            row -= measure(
-                editor.buffer().line_content(top).expect("viewport line"),
-                cols,
-                None,
-            )
-            .0;
+            row -= measure(editor, top, None).0;
             top += 1;
             skip = 0;
         }
@@ -230,4 +252,25 @@ pub fn ensure_cursor_visible(editor: &mut Editor) {
         }
     }
     editor.set_viewport(top, skip);
+}
+
+/// 同一セッションの表示位置索引。Frameの複製には含めない。
+#[derive(Default)]
+pub struct Renderer {
+    index: Index,
+}
+impl Renderer {
+    pub fn prepare(&mut self, editor: &mut Editor) {
+        self.index.sync(editor.buffer(), editor.dimensions().0);
+        ensure_with(editor, |editor, line, cursor| {
+            self.index.measure(editor.buffer(), line, cursor)
+        });
+    }
+    pub fn render(&mut self, editor: &Editor, frame: &mut Frame) {
+        self.index.sync(editor.buffer(), editor.dimensions().0);
+        let (cols, rows) = editor.dimensions();
+        *frame = Frame::new(cols, rows);
+        render_buffer_with(editor, frame, Some(&mut self.index));
+        super::render_status(editor, frame);
+    }
 }

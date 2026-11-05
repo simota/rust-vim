@@ -1,6 +1,6 @@
 //! 端末に依存しない画面モデル。
 mod layout;
-pub use layout::ensure_cursor_visible;
+pub use layout::{Renderer, ensure_cursor_visible};
 
 use rv_engine::Editor;
 use unicode_segmentation::UnicodeSegmentation;
@@ -85,6 +85,10 @@ pub fn render(editor: &Editor, frame: &mut Frame) {
     let (cols, rows) = editor.dimensions();
     *frame = Frame::new(cols, rows);
     layout::render_buffer(editor, frame);
+    render_status(editor, frame);
+}
+fn render_status(editor: &Editor, frame: &mut Frame) {
+    let (cols, rows) = frame.dimensions();
     let status = editor.message().map(|message| {
         message
             .chars()

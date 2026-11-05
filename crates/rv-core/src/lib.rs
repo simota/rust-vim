@@ -60,6 +60,10 @@ pub struct Snapshot {
 }
 
 impl Snapshot {
+    /// 内容の比較ではなく、同じ不変テキストを共有するかをO(1)で判定する。
+    pub fn shares_text(&self, other: &Self) -> bool {
+        self.rope.is_instance(&other.rope)
+    }
     pub fn text(&self) -> String {
         self.rope.to_string()
     }
@@ -79,12 +83,22 @@ impl Snapshot {
 
 #[derive(Default)]
 pub struct Buffer {
+    last_change: Option<(Snapshot, Pos)>,
     marks: BTreeMap<char, Pos>,
     rope: Rope,
     version: u64,
 }
 
 impl Buffer {
+    /// 直前の版とつながる場合だけ、書記素の結合も考慮した再計算位置を返す。
+    pub fn changed_from(&self, before: &Snapshot) -> Option<Pos> {
+        self.last_change
+            .as_ref()
+            .filter(|(snapshot, _)| {
+                snapshot.version() == before.version() && snapshot.shares_text(before)
+            })
+            .map(|(_, from)| *from)
+    }
     pub fn set_mark(&mut self, name: char, pos: Pos) {
         assert!(self.pos_to_byte(pos).is_some(), "mark outside buffer");
         self.marks.insert(name, pos);
@@ -94,6 +108,7 @@ impl Buffer {
     }
     pub fn new(text: String) -> Self {
         Self {
+            last_change: None,
             marks: BTreeMap::new(),
             rope: Rope::from_str(&text),
             version: 0,
@@ -221,6 +236,20 @@ impl Buffer {
             });
         }
         inverse.reverse();
+        let last_change = tx
+            .edits
+            .iter()
+            .map(|edit| edit.range.start)
+            .min()
+            .and_then(|byte| self.byte_to_pos(byte))
+            .map(|mut from| {
+                from.byte = self
+                    .line_content(from.line)
+                    .expect("changed line")
+                    .previous_boundary(from.byte)
+                    .unwrap_or(0);
+                (self.snapshot(), from)
+            });
         let notice = ChangeNotice {
             version_before: self.version,
             version_after,
@@ -229,6 +258,7 @@ impl Buffer {
             cursor_before: tx.cursor_before,
             cursor_after: tx.cursor_after,
         };
+        self.last_change = last_change;
         self.marks = marks;
         self.rope = rope;
         self.version = version_after;
