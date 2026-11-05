@@ -20,6 +20,51 @@ impl Editor {
             }
             return;
         };
+        let backward = op == Operator::Yank
+            && result.kind == crate::MotionKind::Linewise
+            && (result.range.start.line, result.range.start.byte) < (pos.line, pos.byte);
+        self.operate_range(op, result, register);
+        if backward {
+            self.execute_motion(motion, count);
+        }
+    }
+    pub(super) fn operate_object(
+        &mut self,
+        op: Operator,
+        object: crate::TextObject,
+        count: u32,
+        register: Option<RegisterName>,
+    ) {
+        if !self.writable_register(register) {
+            return;
+        }
+        let pos = self.windows[self.active_window].cursor;
+        match crate::text_object::select(self.buffer(), pos, object, count, op) {
+            Ok(result) => {
+                let start = result.range.start;
+                let linewise = result.kind == crate::MotionKind::Linewise;
+                self.operate_range(op, result, register);
+                if op == Operator::Yank && linewise {
+                    self.set_cursor(start);
+                }
+            }
+            Err(pos) => {
+                let mut pos = self.buffer().floor_pos(pos);
+                let line = self.buffer().line_content(pos.line).unwrap();
+                if pos.byte == line.len_bytes() && pos.byte > 0 {
+                    pos.byte = line.previous_boundary(pos.byte).unwrap();
+                }
+                self.set_cursor(pos);
+            }
+        }
+    }
+    fn operate_range(
+        &mut self,
+        op: Operator,
+        result: crate::MotionResult,
+        register: Option<RegisterName>,
+    ) {
+        let pos = self.windows[self.active_window].cursor;
         if result.kind == crate::MotionKind::Linewise {
             self.operate_line_range(
                 op,
@@ -27,11 +72,6 @@ impl Editor {
                 result.range.end.line + 1,
                 register,
             );
-            if op == Operator::Yank
-                && (result.range.start.line, result.range.start.byte) < (pos.line, pos.byte)
-            {
-                self.execute_motion(motion, count);
-            }
             return;
         }
         let start = result.range.start;
@@ -66,8 +106,8 @@ impl Editor {
             return;
         }
         if empty {
+            self.set_cursor(start);
             if op == Operator::Change {
-                self.set_cursor(start);
                 self.enter_insert('i');
             }
             return;

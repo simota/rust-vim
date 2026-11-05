@@ -102,6 +102,21 @@ def compare(initial, keys, known_deletion=None, initial_marks=None, initial_regi
         assert actual == expected, {'initial': initial, 'keys': repr(keys), 'vim': expected, 'rust-vim': actual}
 
 
+def text_object_cases():
+    groups = [
+        (['', 'one  two.three', 'one\n\n two', '日本語 カタカナ', '\tfoo bar ', '  '],
+         ['', 'l', '$', 'j'], ['', '2', '3'], ['iw', 'aw']),
+        (['pre "a\\"b" post', '"one" xx "two"', 'pre ""  tail', 'odd "broken', '\\"a" tail', '"\u0301a"'],
+         ['', 'l', '5l', '$'], ['', '2'], ['i"', 'a"']),
+        (['x (a(b)c) y', '(\n  a\n  )', '()', 'x (a) (b)', '(a\\)b)', '(a( b)', '(\n\n)', '("a)b") tail', "(')') tail", '("a)b) tail', '("a\\\n)b") tail'],
+         ['', 'l', '5l', '$', 'j'], ['', '2'], ['i(', 'a(']),
+    ]
+    return [(initial, prefix + op + count + obj + ('X\x1b' if op == 'c' else ''))
+            for texts, prefixes, counts, objects in groups for initial in texts
+            for prefix in prefixes for op in ['d', 'c', 'y']
+            for count in counts for obj in objects]
+
+
 if __name__ == '__main__':
     version = subprocess.check_output(['vim', '--version'], text=True).splitlines()[0]
     assert version.startswith('VIM - Vi IMproved 8.2 '), version
@@ -150,6 +165,12 @@ if __name__ == '__main__':
               ('  日本\nx\nabcdef', '$jykk')]
     cases += [(initial, keys) for initial in ['\n  abc', '\n\tfoo']
               for keys in ['dw', 'cwX\x1b', 'yw', 'd2w', 'c2wX\x1b', 'y2w']]
+    cases += [('(a\\\u0301)b)', 'di('), ('"a\\\u0301"b" tail', 'di"')]
+    cases += [('x \u0301"y"', 'da"'), ('"y" \u0301x', 'da"'),
+              ('("a)b") tail', 'di('), ('("a)b") tail', 'da(')]
+    cases += [('前 "日本語" 後', 'ci"改\x1b'), ('前(日本(語)後)終', '5ldi('),
+              ('x (a(b)c) y', '5l3di(')]
+    cases += text_object_cases()
     for initial, keys in cases:
         compare(initial, keys)
     for keys in ['iX\x1b', 'liX\x1b', 'x', 'lx', 'Onew\x1b', 'onew\x1b', 'i\n\x1b', 'ji\n\x1b']:
@@ -163,10 +184,14 @@ if __name__ == '__main__':
     for keys in ['dw', 'd2w', 'de', 'd2e', 'cwX\x1b', 'c2wX\x1b',
                  'jdb', '$d0', 'Gdgg', 'Gyk', 'jlygg', 'dj', 'dk', 'l2d3w', '\"adw', '\"A2dw']:
         compare('abc def\nghi jkl\n日本語', keys, initial_marks=[['a', 0, 1], ['b', 1, 1], ['c', 2, 3]])
+    for keys in ['diw', 'daw', 'ciwX\x1b', 'y2iw', 'di"', 'da"', 'ci"X\x1b', 'yi"',
+                 'di(', 'da(', 'ci(X\x1b', 'ya(', '2di(', '5ldiw', '5lciwX\x1b', '$di"']:
+        compare('one "two" (abc\ndef) tail', keys,
+                initial_marks=[['a', 0, 1], ['b', 1, 1], ['c', 0, 12]])
     for initial in ['', 'abc', '日本']:
         for text, kind in [('X', 'v'), ('X\nY', 'v'), ('\nX', 'v'), ('X\n', 'V')]:
             for keys in ['\"ap', '\"aP', '\"a2p']:
                 compare(initial, keys, initial_registers=[['a', text, kind]])
     compare('🇯🇵x', 'x', ('🇯', '🇯🇵'))
     compare('👨‍👩x', 'x', ('👨', '👨‍👩'))
-    print(f'differential: {len(cases)} matching cases + 50 mark fixtures + 36 prepared-register fixtures + 2 specified grapheme differences passed ({version})')
+    print(f'differential: {len(cases)} matching cases + 66 mark fixtures + 36 prepared-register fixtures + 2 specified grapheme differences passed ({version})')

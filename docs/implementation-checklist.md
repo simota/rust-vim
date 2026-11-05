@@ -134,7 +134,7 @@
 
 - [x] `rv-engine`: `MotionResult` と `MotionKind` (`Exclusive`, `Inclusive`, `Linewise`)
 - [ ] `rv-engine`: オペレータ `d`, `c`, `y`, `p`, `P` と行単位の `dd`, `yy`, `cc` (仮)
-- [ ] `rv-engine`: テキストオブジェクト `iw`, `aw`, `i"`, `a"`, `i(`, `a(` (仮)
+- [x] `rv-engine`: テキストオブジェクト `iw`, `aw`, `i"`, `a"`, `i(`, `a(`
 - [x] 例外規則: カウントの掛け算(`2d3w`)
 - [x] 例外規則: `cw` は単語末尾の空白を残す
 - [x] 例外規則: 行末の単語での `dw` は次の行を結合しない

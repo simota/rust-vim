@@ -141,7 +141,15 @@ pub fn resolve_operator_motion(
             kind = MotionKind::Linewise;
         }
     }
-    next = buffer.floor_pos(next);
+    normalize(buffer, pos, buffer.floor_pos(next), kind, op)
+}
+pub(super) fn normalize(
+    buffer: &Buffer,
+    pos: Pos,
+    next: Pos,
+    mut kind: MotionKind,
+    op: Operator,
+) -> Option<MotionResult> {
     let (start, mut end) = if order(pos) <= order(next) {
         (pos, next)
     } else {
