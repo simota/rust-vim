@@ -67,11 +67,11 @@
 
 ### バッファ
 
-- [ ] `rv-core`: `ropey` を `default-features = false, features = ["simd"]` で導入
-- [ ] `rv-core`: LFだけを行区切りにする
-- [ ] `rv-core`: `Edit`, `Transaction`, `Buffer::apply`, `ChangeNotice`
+- [x] `rv-core`: `ropey` を `default-features = false, features = ["simd"]` で導入
+- [x] `rv-core`: LFだけを行区切りにする
+- [x] `rv-core`: `Edit`, `Transaction`, `Buffer::apply`, `ChangeNotice`
 - [ ] `rv-core`: `version` の更新とマークの追従
-- [ ] `rv-core`: 安価な `Snapshot`
+- [x] `rv-core`: 安価な `Snapshot`
 - [ ] `rv-core`: カーソルを `(行, 行内バイトオフセット)` で持ち、書記素境界に置く
 - [ ] `rv-core`: バイト、文字、書記素の位置変換
 - [ ] `rv-engine`: `Buffer` と `Window` を `slotmap` で管理
@@ -111,7 +111,7 @@
 ### テスト
 
 - [ ] `|` でカーソルを表すゴールデンテストのDSL (仮)
-- [ ] `proptest`: バッファと `String` のモデルの一致 (仮)
+- [x] `proptest`: バッファと `String` のモデルの一致
 - [ ] `proptest`: 位置変換の往復一致 (仮)
 - [ ] `criterion`: 入力から描画までの遅延、起動時間、100 MBのファイルを開く時間
 - [ ] 夜間の性能計測をCIで実行
