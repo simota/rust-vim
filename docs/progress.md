@@ -3,16 +3,16 @@
 ## 現在
 
 M1のバッファ基盤を実装中。M0の実装とローカル代替検証は完了。開始時点には設計文書3件のみで、コードとコミットはなかった。
-直前のgoal turnはVim差分ハーネスとDocker CIを追加したためprogress。
+直前のgoal turnはropeyバッファとトランザクションを追加したためprogress。
 
 ## 作業の範囲と検証計画
 
-全体はM0〜M5とリリース検証。今回の単位はropeyバッファ、編集トランザクション、変更通知、Snapshot。編集エンジン・I/Oの完成は主張しない。
-予測: coreの新APIを使うテストを先行失敗させ、実装後にStringモデル、逆操作、LF行分割、Snapshot保持を検証する。fmt/clippy/workspace testを通す。
+全体はM0〜M5とリリース検証。今回の単位はバイト・文字・行内位置・書記素の変換とカーソルの境界補正。編集エンジン・I/Oの完成は主張しない。
+予測: 位置変換とカーソル補正のテストを先行失敗させ、実装後にUnicode境界と独立したStringの索引との往復を検証する。fmt/clippy/workspace testを通す。
 
 ## 次の作業
 
-M1の位置変換、書記素境界、マーク追従をテストから実装する。M0のCI実行項目はhuman-verificationに記録し、ローカルとDockerでの代替検証を通過した。
+M1のマーク追従をVimの実測から実装し、続いてslotmapのBuffer/Window管理とInsert操作へ進む。M0のCI実行項目はhuman-verificationに記録し、ローカルとDockerでの代替検証を通過した。
 
 ## 環境
 
@@ -57,3 +57,12 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - `sh scripts/ci.sh` はexit 0。ビルド、fmt、全target/featureのclippy、全19テスト、pty smoke、Vim差分3件が成功。
 - マーク追従、位置変換、undoツリー、編集キー、保存、性能計測は未実装。Bufferのversion更新自体は検証済みだが、マークと一緒のチェック項目は未完了のまま。
 - 今回はバッファを実装して検証したためprogress。阻害要因なし。最終cloneの完了条件検証は未実施。
+
+## 2026-11-05 M1位置変換と書記素境界
+
+- coreにbyte_to_char/char_to_byte、byte_to_pos/pos_to_byte、grapheme_to_pos/pos_to_grapheme、floor_posを追加。UTF-8途中と行外は拒否し、補正は直前の拡張書記素境界へ丸める。
+- unicode-segmentation 1.13.3を設計どおり導入。LFだけを行区切りとして、CR、結合文字、国旗、ZWJ、空行、末尾改行を検証。
+- エンジンのカーソルを非公開Posで保持し、set_cursorを境界補正へ通す。行末挿入位置も表せる。Normalの行末制限とモーションは後続。
+- 先行テストは新API未定義でexit 101（core positions、engine events）。実装後はcore追加4件とengine追加1件が成功。proptestでString::char_indicesと行ごとのgrapheme_indicesを独立オラクルに往復一致（既定256ケース）。予測どおり。
+- `sh scripts/ci.sh` はexit 0。全24テスト、fmt、全target/featureのclippy、ビルド、pty smoke、Vim差分3件が成功。
+- マーク追従はまだ未実装でチェックを残した。性能と最終clone検証は未実施。今回もprogress、阻害要因なし。

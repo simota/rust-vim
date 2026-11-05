@@ -1,4 +1,6 @@
 //! テキストの所有と変更通知。ropeyの型はこのcrateの外に公開しない。
+mod positions;
+
 use ropey::Rope;
 use std::ops::Range;
 

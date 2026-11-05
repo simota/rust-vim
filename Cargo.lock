@@ -489,6 +489,7 @@ version = "0.1.0"
 dependencies = [
  "proptest",
  "ropey",
+ "unicode-segmentation",
 ]
 
 [[package]]

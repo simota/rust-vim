@@ -40,3 +40,14 @@ fn command_input_can_be_cancelled_and_corrected() {
     editor.handle(Event::Key(Key::Escape));
     assert_eq!(editor.command_line(), None);
 }
+
+#[test]
+fn cursor_is_stored_as_line_and_byte_at_grapheme_boundaries() {
+    let mut editor = Editor::with_text("日\ne\u{301}x".into());
+    editor.set_cursor(rv_core::Pos { line: 1, byte: 2 });
+    assert_eq!(editor.cursor(), (1, 0));
+    editor.set_cursor(rv_core::Pos { line: 1, byte: 3 });
+    assert_eq!(editor.cursor(), (1, 3));
+    editor.set_cursor(rv_core::Pos { line: 99, byte: 99 });
+    assert_eq!(editor.cursor(), (1, 4));
+}

@@ -1,5 +1,5 @@
 //! I/Oを行わない同期編集エンジン。
-use rv_core::Buffer;
+use rv_core::{Buffer, Pos};
 use std::{collections::BTreeMap, time::Duration};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -28,7 +28,7 @@ pub enum Effect {
 
 pub struct Editor {
     buffer: Buffer,
-    cursor: (usize, usize),
+    cursor: Pos,
     registers: BTreeMap<String, [String; 2]>,
     cols: u16,
     rows: u16,
@@ -39,7 +39,7 @@ impl Default for Editor {
     fn default() -> Self {
         Self {
             buffer: Buffer::default(),
-            cursor: (0, 0),
+            cursor: Pos::default(),
             registers: "\"0123456789-abcdefghijklmnopqrstuvwxyz"
                 .chars()
                 .map(|c| (c.to_string(), [String::new(), String::new()]))
@@ -62,7 +62,10 @@ impl Editor {
         &self.buffer
     }
     pub fn cursor(&self) -> (usize, usize) {
-        self.cursor
+        (self.cursor.line, self.cursor.byte)
+    }
+    pub fn set_cursor(&mut self, pos: Pos) {
+        self.cursor = self.buffer.floor_pos(pos);
     }
     pub fn registers(&self) -> &BTreeMap<String, [String; 2]> {
         &self.registers
