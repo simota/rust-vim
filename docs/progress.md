@@ -3,12 +3,12 @@
 ## 現在
 
 M1のバッファ基盤を実装中。M0の実装とローカル代替検証は完了。開始時点には設計文書3件のみで、コードとコミットはなかった。
-直前のgoal turnは可視行の折り返し・Tab・制御文字描画を追加したためprogress。
+直前のgoal turnはスクロールとカーソル追従を追加したためprogress。
 
 ## 作業の範囲と検証計画
 
-全体はM0〜M5とリリース検証。今回の単位はtoplineと論理行内のスクロール、カーソル追従。編集エンジン・I/Oの完成は主張しない。
-予測: 先行テストでviewport API未定義を確認し、実装後にファイル内移動・長い単一行・リサイズ後のカーソル可視性を検証する。fmt/clippy/workspace testを通す。
+全体はM0〜M5とリリース検証。今回の単位はファイル文字コード・改行形式・最終改行の変換層。編集エンジン・I/Oの完成は主張しない。
+予測: codec API未定義で先行テストを失敗させ、実装後に元バイト列への往復と損失警告を検証する。fmt/clippy/workspace testを通す。
 
 ## 次の作業
 
@@ -149,3 +149,13 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - 先行viewportテスト2件はAPI未定義でexit 101、実装後成功。追加で7万画面行を持つ単一行、全角マーカー・Tab・空行を含む上下移動も検証。4テストで論理カーソルが常に本文領域に収まることを確認。
 - `sh scripts/ci.sh` はexit 0。ビルド、fmt、全target/feature clippy、全54テスト、pty smoke、通常差分267件、マークfixture8件、指定差異2件が成功。予測どおり。toplineスクロールと実カーソル配置の項目を完了とした。
 - 今回もprogress。ttimeoutlen、マーク追従の残件、ファイルI/Oと安全な保存、障害注入、性能、M2以降と最終clone検証は残る。阻害要因なし。
+
+## 2026-11-05 M1ファイル変換層
+
+- rust-vimにfileioライブラリを追加し、encoding_rs 0.8.44でUTF-8/CP932/EUC-JPを厳密復号、Latin1へフォールバックするdecodeと、表現不能文字をエラーにするencodeを実装。実ファイルI/OとEvent/Effectへの接続は次の作業。
+- LF/CRLFを検出して内部LFに揃え、最終改行1つとUTF-8 BOMをFileOptionsへ分離し、encode時に復元する。混在改行とCRだけのファイルがUnixになることをVim 8.2のptyで実測。具体的な決定はdecisionsに記録。
+- 先行codecテストはAPI未定義でexit 101、実装後に基本8件が成功。CP932重複マッピング、EUC-JPへのフォールバック、Latin1のC1文字、再エンコード不能文字も検証。
+- 全1・2バイト入力65,792通りの追加検証で [0xf0,0x40] が復号成功・再エンコード失敗なのに警告falseとなる不具合を発見。codec単体と続くCIで同じ失敗が出たため再試行を止めて確認し、is_ok_andがErrをfalseにしていたことを診断。Errを警告trueへ変更し、全件成功。
+- 最終 `sh scripts/ci.sh` はexit 0。ビルド、fmt、全target/feature clippy、全63テスト、pty smoke、通常差分267件、マークfixture8件、指定差異2件が成功。APIの先行失敗→成功の予測どおり。変換層の境界ケースで見つかった警告漏れも修正済み。
+- FileLoaded/FileSaved、Bufferへの形式保持、画面上の警告とw!の制御、安全な実ファイル保存はまだ未実装。変換関数だけでファイルI/O全体の完了とはしない。fileformat/最終改行のチェックも実際の読込保存へ接続するまで残す。
+- 今回もprogress。ttimeoutlen、マーク追従の残件、ファイルI/Oと保存・障害注入・性能、M2以降と最終clone検証は残る。阻害要因なし。

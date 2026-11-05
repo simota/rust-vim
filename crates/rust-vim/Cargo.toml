@@ -13,3 +13,4 @@ rv-tui = { path = "../rv-tui" }
 rv-syntax = { path = "../rv-syntax" }
 rv-lsp = { path = "../rv-lsp" }
 rv-script = { path = "../rv-script" }
+encoding_rs = "=0.8.44"
