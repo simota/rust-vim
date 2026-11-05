@@ -2,26 +2,7 @@
 use encoding_rs::{EUC_JP, SHIFT_JIS};
 use std::{error::Error, fmt};
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Encoding {
-    Utf8,
-    Cp932,
-    EucJp,
-    Latin1,
-}
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum FileFormat {
-    Unix,
-    Dos,
-    Mac,
-}
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct FileOptions {
-    pub encoding: Encoding,
-    pub format: FileFormat,
-    pub endofline: bool,
-    pub bom: bool,
-}
+pub use rv_core::{Encoding, FileFormat, FileOptions};
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Decoded {
     pub text: String,
@@ -128,4 +109,43 @@ pub fn encode(text: &str, options: FileOptions) -> Result<Vec<u8>, EncodeError> 
         bytes = output;
     }
     Ok(bytes)
+}
+
+pub fn load_file(path: &std::path::Path) -> Result<rv_core::Loaded, rv_core::IoError> {
+    use std::io::Read;
+    let load = || -> std::io::Result<rv_core::Loaded> {
+        let mut file = match std::fs::File::open(path) {
+            Ok(file) => file,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                return Ok(rv_core::Loaded {
+                    text: String::new(),
+                    options: FileOptions::default(),
+                    roundtrip_warning: false,
+                    meta: None,
+                });
+            }
+            Err(error) => return Err(error),
+        };
+        let meta = |meta: std::fs::Metadata| rv_core::FileMeta {
+            modified: meta.modified().ok(),
+            len: meta.len(),
+        };
+        let before = meta(file.metadata()?);
+        let mut bytes = Vec::new();
+        file.read_to_end(&mut bytes)?;
+        let after = meta(file.metadata()?);
+        if before != after {
+            return Err(std::io::Error::other(
+                "読み込み中にファイルが変更されました",
+            ));
+        }
+        let decoded = decode(&bytes);
+        Ok(rv_core::Loaded {
+            text: decoded.text,
+            options: decoded.options,
+            roundtrip_warning: decoded.roundtrip_warning,
+            meta: Some(after),
+        })
+    };
+    load().map_err(|error| rv_core::IoError(format!("{}: {error}", path.display())))
 }

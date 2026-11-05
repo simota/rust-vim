@@ -86,7 +86,7 @@
 
 ### ファイルI/O
 
-- [ ] `rust-vim`: `Effect::LoadFile` と `Event::FileLoaded`
+- [x] `rust-vim`: `Effect::LoadFile` と `Event::FileLoaded`
 - [ ] `rust-vim`: `Effect::SaveFile` と `Event::FileSaved`
 - [x] 文字コードの判定(`utf-8,cp932,euc-jp,latin1`)と `encoding_rs` による変換
 - [ ] UTF-8以外の往復検査と、不一致時の警告

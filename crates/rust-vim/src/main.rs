@@ -9,6 +9,14 @@ type Message = io::Result<Event>;
 fn submit(effect: Effect, sender: &mpsc::Sender<Message>) -> bool {
     match effect {
         Effect::Quit => return true,
+        Effect::LoadFile { request, path } => {
+            spawn_worker(sender, move || {
+                Ok(Event::FileLoaded {
+                    request,
+                    result: rust_vim::fileio::load_file(&path),
+                })
+            });
+        }
         Effect::SetTimer { id, after } => {
             spawn_worker(sender, move || {
                 thread::sleep(after);
@@ -66,6 +74,11 @@ fn main() -> io::Result<()> {
     let mut editor = Editor::default();
     let (cols, rows) = rv_tui::size()?;
     editor.handle(Event::Resize { cols, rows });
+    if let Some(path) = std::env::args_os().nth(1) {
+        for effect in editor.open_file(path.into()) {
+            submit(effect, &sender);
+        }
+    }
     let mut previous = None;
     let mut frame = Frame::new(cols, rows);
     let mut out = io::stdout();
@@ -99,6 +112,30 @@ mod tests {
     use super::*;
     use rv_engine::TimerId;
     use std::time::Duration;
+
+    #[test]
+    fn file_worker_returns_a_load_event() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("input");
+        std::fs::write(&path, b"worker\n").unwrap();
+        let (sender, receiver) = mpsc::channel();
+        assert!(!submit(
+            Effect::LoadFile {
+                request: rv_engine::RequestId(7),
+                path
+            },
+            &sender
+        ));
+        let Event::FileLoaded { request, result } = receiver
+            .recv_timeout(Duration::from_secs(2))
+            .unwrap()
+            .unwrap()
+        else {
+            panic!("file event");
+        };
+        assert_eq!(request, rv_engine::RequestId(7));
+        assert_eq!(result.unwrap().text, "worker");
+    }
 
     #[test]
     fn worker_and_typed_events_share_the_same_queue() {

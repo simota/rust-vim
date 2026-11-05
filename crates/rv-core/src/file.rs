@@ -1,0 +1,47 @@
+//! I/Oを持たないファイルの状態と通知用の型。
+use std::time::SystemTime;
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Encoding {
+    Utf8,
+    Cp932,
+    EucJp,
+    Latin1,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FileFormat {
+    Unix,
+    Dos,
+    Mac,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct FileOptions {
+    pub encoding: Encoding,
+    pub format: FileFormat,
+    pub endofline: bool,
+    pub bom: bool,
+}
+
+impl Default for FileOptions {
+    fn default() -> Self {
+        Self {
+            encoding: Encoding::Utf8,
+            format: FileFormat::Unix,
+            endofline: true,
+            bom: false,
+        }
+    }
+}
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FileMeta {
+    pub modified: Option<SystemTime>,
+    pub len: u64,
+}
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Loaded {
+    pub text: String,
+    pub options: FileOptions,
+    pub roundtrip_warning: bool,
+    pub meta: Option<FileMeta>,
+}
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct IoError(pub String);

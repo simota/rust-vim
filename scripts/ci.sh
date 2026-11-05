@@ -6,4 +6,5 @@ cargo fmt --all --check
 cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
 cargo test --workspace --all-features --locked
 python3 scripts/pty-smoke.py
+python3 scripts/pty-load.py
 python3 scripts/differential.py

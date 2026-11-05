@@ -468,6 +468,7 @@ dependencies = [
  "rv-syntax",
  "rv-tui",
  "rv-view",
+ "tempfile",
 ]
 
 [[package]]

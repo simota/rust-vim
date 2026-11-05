@@ -73,3 +73,9 @@ Windowにtoplineに加えてtop_screen_row（先頭論理行内の省略画面�
 UTF-8 BOM、最終改行の有無をメタデータに分離し、内部テキストから最終LFを1つだけ除く。全てのLFがCR付きならDos、それ以外はUnixにする。CRだけのファイルと混在改行をUnixとして保持する挙動はVim 8.2のptyで確認した。Mac形式への出力も型として用意するが、自動検出はLinux Vim既定のunix,dosに合わせる。
 
 空ファイルのendoflineは物理的な最終LFの有無としてfalseにする（Vimの空バッファのオプション値はtrueだが、空ファイル自体にLFはない）。将来のset eolと空バッファ保存の扱いはエンジンへの統合時に検証する。再エンコード不能な文字はエラーにし、復号時点で元バイトへ戻らない場合はroundtrip_warningを立てる。警告表示とw!による上書き制御はまだ未統合。
+
+## M1読み込み要求と入力の保留
+
+FileOptions/Encoding/FileFormat/FileMeta/Loaded/IoErrorをrv-coreの中立な型へ移し、encoding_rsとファイルI/Oは実行ファイルに閉じる。RequestIdに対応する読み込み要求をエンジンで保持し、古いFileLoadedは無視する。読み込み中のキーは保留し、成功後の読み込みバッファ（失敗時は既存バッファ）へ順に適用する。
+
+起動引数の最初のパスをLoadFileのワーカーに渡す。既存ファイルは開いたハンドルのmetadataを読み込み前後で照合し、不一致ならエラーにする。NotFoundは新規ファイルとして空テキスト・既定形式・metaなしを返し、それ以外のエラーは画面へ表示する。Bufferに対応するパス・形式・mtimeとサイズ・往復警告はEditor内のBufferIdで関連付けた状態に保持する。保存時の照合とw!の制御は後続で実装する。

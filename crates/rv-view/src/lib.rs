@@ -85,10 +85,23 @@ pub fn render(editor: &Editor, frame: &mut Frame) {
     let (cols, rows) = editor.dimensions();
     *frame = Frame::new(cols, rows);
     layout::render_buffer(editor, frame);
-    if let Some(command) = editor.command_line().filter(|_| cols > 0 && rows > 0) {
+    let status = editor.message().map(|message| {
+        message
+            .chars()
+            .filter(|c| !c.is_control())
+            .collect::<String>()
+    });
+    let content = editor
+        .command_line()
+        .map(|text| (":", text))
+        .or_else(|| status.as_deref().map(|text| ("", text)));
+    if let Some((prompt, command)) = content.filter(|_| cols > 0 && rows > 0) {
         let row = rows - 1;
-        frame.set_cell(0, row, Cell::new(":", 1));
-        let mut col = 1;
+        let mut col = 0;
+        if !prompt.is_empty() {
+            frame.set_cell(0, row, Cell::new(prompt, 1));
+            col = 1;
+        }
         for grapheme in command.graphemes(true) {
             let width = grapheme.width() as u16;
             if width == 0 || col + width > cols {

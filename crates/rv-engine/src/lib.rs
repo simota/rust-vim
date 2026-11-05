@@ -1,6 +1,11 @@
 //! I/Oを行わない同期編集エンジン。
 use rv_core::{Buffer, Pos};
 mod delete;
+mod loading;
+pub use loading::BufferFile;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct RequestId(pub u64);
 mod insert;
 mod motion;
 mod word;
@@ -53,17 +58,36 @@ pub enum Key {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Event {
     Key(Key),
-    Resize { cols: u16, rows: u16 },
+    Resize {
+        cols: u16,
+        rows: u16,
+    },
     Timer(TimerId),
+    FileLoaded {
+        request: RequestId,
+        result: Result<rv_core::Loaded, rv_core::IoError>,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Effect {
-    SetTimer { id: TimerId, after: Duration },
+    LoadFile {
+        request: RequestId,
+        path: std::path::PathBuf,
+    },
+    SetTimer {
+        id: TimerId,
+        after: Duration,
+    },
     Quit,
 }
 
 pub struct Editor {
+    pending_load: Option<loading::PendingLoad>,
+    load_keys: std::collections::VecDeque<Key>,
+    files: std::collections::HashMap<BufferId, BufferFile>,
+    next_request: u64,
+    message: Option<String>,
     mode: Mode,
     insert_start: usize,
     pending_g: bool,
@@ -89,6 +113,11 @@ impl Default for Editor {
             desired_column: None,
         });
         Self {
+            pending_load: None,
+            load_keys: std::collections::VecDeque::new(),
+            files: std::collections::HashMap::new(),
+            next_request: 0,
+            message: None,
             mode: Mode::Normal,
             insert_start: 0,
             pending_g: false,
@@ -162,6 +191,10 @@ impl Editor {
     pub fn handle(&mut self, event: Event) -> Vec<Effect> {
         match event {
             Event::Key(key) => {
+                if self.pending_load.is_some() {
+                    self.load_keys.push_back(key);
+                    return Vec::new();
+                }
                 if self.mode == Mode::Insert {
                     self.insert_key(key);
                     return Vec::new();
@@ -199,6 +232,7 @@ impl Editor {
                 Vec::new()
             }
             Event::Timer(_) => Vec::new(),
+            Event::FileLoaded { request, result } => self.finish_load(request, result),
         }
     }
 }

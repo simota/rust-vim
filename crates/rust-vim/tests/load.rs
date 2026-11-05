@@ -1,0 +1,26 @@
+use rust_vim::fileio::{FileFormat, encode, load_file};
+
+#[test]
+fn real_file_load_retains_format_metadata_and_final_newline() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("dos.txt");
+    std::fs::write(&path, b"abc\r\ndef\r\n").unwrap();
+    let loaded = load_file(&path).unwrap();
+    assert_eq!(loaded.text, "abc\ndef");
+    assert_eq!(loaded.options.format, FileFormat::Dos);
+    assert!(loaded.options.endofline);
+    assert_eq!(loaded.meta.unwrap().len, 10);
+    assert_eq!(
+        encode(&loaded.text, loaded.options).unwrap(),
+        b"abc\r\ndef\r\n"
+    );
+}
+
+#[test]
+fn nonexistent_file_is_new_but_directory_is_an_error() {
+    let directory = tempfile::tempdir().unwrap();
+    let loaded = load_file(&directory.path().join("new")).unwrap();
+    assert_eq!(loaded.text, "");
+    assert!(loaded.meta.is_none());
+    assert!(load_file(directory.path()).is_err());
+}
