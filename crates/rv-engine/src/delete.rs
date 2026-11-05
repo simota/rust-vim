@@ -2,13 +2,19 @@ use crate::Editor;
 use rv_core::{Edit, Pos, Transaction};
 
 impl Editor {
-    pub(super) fn delete_char(&mut self) {
+    pub(super) fn delete_char(&mut self, count: u32) {
         let pos = self.windows[self.active_window].cursor;
         let line = self.buffer().line_content(pos.line).expect("cursor line");
-        let Some((_, deleted)) = line.graphemes_from(pos.byte).and_then(|mut it| it.next()) else {
+        let deleted: String = line
+            .graphemes_from(pos.byte)
+            .into_iter()
+            .flatten()
+            .take(count as usize)
+            .map(|(_, g)| g)
+            .collect();
+        if deleted.is_empty() {
             return;
-        };
-        let deleted = deleted.into_owned();
+        }
         let start = self.buffer().pos_to_byte(pos).expect("cursor boundary");
         let byte = if pos.byte + deleted.len() < line.len_bytes() {
             pos.byte

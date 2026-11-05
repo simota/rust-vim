@@ -202,6 +202,8 @@ pub struct QueuedKey {
 }
 ```
 
+`Event::Key` はTypedとして末尾へ投入し、`Event::Input` は出所付きのキー列を末尾へ投入します。`prepend_keys` は再生列の順序を保って先頭へ追加し、次のイベントまたは読み込み完了で同じキューを処理します。読み込み中は配送を止め、Quitが出たら末尾を破棄します。`input_context` は直近に消費したQueuedKeyを返します。
+
 `source` は先述のundo区切りの判定に使い、`remap` は `noremap` 系のマッピング展開を再展開しないために使います。マッピングはモード別のtrieで解決し、前方一致だけの場合は `timeoutlen` のタイマーを `Effect` で要求して待ちます。
 
 ### コマンドの解析と実行
@@ -214,7 +216,7 @@ pub enum Parse { NeedMore, Invalid, Done(Command) }
 pub enum Command {
     Move { motion: Motion, count: Option<u32> },
     Operate { op: Operator, target: Target, register: Option<RegisterName>, count: Option<u32> },
-    EnterInsert(InsertEntry),
+    EnterInsert { entry: InsertEntry, count: Option<u32> },
     Repeat { count: Option<u32> },
     // 以下省略
 }
@@ -226,6 +228,8 @@ pub struct MotionResult {
     pub kind: MotionKind,   // Exclusive | Inclusive | Linewise
 }
 ```
+
+カウントの省略は `None`、明示した値は `Some` として保持し、オペレータ前後のカウントは掛け合わせます。Vim 8.2.3995に合わせ、各カウントと積の上限は999,999,999です。完了・不正入力・Escapeでパーサ状態をリセットします。Insertへの入口にもカウントを保持します。
 
 モーションとテキストオブジェクトはバッファを読むだけの純粋関数で、範囲を返します。オペレータはその範囲から `Transaction` を作ります。この分離により、次の例外規則をオペレータとモーションの組み合わせ層に集約できます。
 

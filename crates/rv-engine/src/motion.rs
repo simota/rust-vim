@@ -1,4 +1,4 @@
-use crate::{Editor, Key};
+use crate::{Editor, Motion};
 use rv_core::{Buffer, Line, Pos};
 use unicode_width::UnicodeWidthStr;
 
@@ -28,6 +28,7 @@ fn destination(
     pos: Pos,
     key: char,
     desired: Option<Column>,
+    count: u32,
 ) -> Option<(Pos, Option<Column>)> {
     let text = buffer.line_content(pos.line)?;
     let last = || text.previous_boundary(text.len_bytes()).unwrap_or(0);
@@ -60,9 +61,11 @@ fn destination(
         'j' | 'k' => {
             let column = desired.unwrap_or_else(|| Column::Cells(column_of(text, pos.byte)));
             next.line = if key == 'j' {
-                (pos.line + 1).min(buffer.line_count() - 1)
+                pos.line
+                    .saturating_add(count as usize)
+                    .min(buffer.line_count() - 1)
             } else {
-                pos.line.saturating_sub(1)
+                pos.line.saturating_sub(count as usize)
             };
             let line = buffer.line_content(next.line)?;
             next.byte = 0;
@@ -102,31 +105,75 @@ fn destination(
 }
 
 impl Editor {
-    pub(super) fn normal_key(&mut self, key: Key) {
-        let key = if self.pending_g {
-            self.pending_g = false;
-            if key != Key::Char('g') {
-                return;
-            }
-            'g'
-        } else if key == Key::Char('g') {
-            self.pending_g = true;
-            return;
-        } else if let Key::Char(c) = key {
-            c
-        } else {
-            return;
+    pub(super) fn execute_motion(&mut self, motion: Motion, count: Option<u32>) {
+        let key = match motion {
+            Motion::Left => 'h',
+            Motion::Right => 'l',
+            Motion::Up => 'k',
+            Motion::Down => 'j',
+            Motion::LineStart => '0',
+            Motion::FirstNonBlank => '^',
+            Motion::LineEnd => '$',
+            Motion::FirstLine => 'g',
+            Motion::LastLine => 'G',
+            Motion::WordForward => 'w',
+            Motion::WordBack => 'b',
+            Motion::WordEnd => 'e',
         };
-        if key == 'x' {
-            self.delete_char();
+        let window = &self.windows[self.active_window];
+        let mut pos = window.cursor;
+        let mut desired = window.desired_column;
+        let repeats = count.unwrap_or(1);
+        let last_line = self.buffer().line_count() - 1;
+        if motion == Motion::LineEnd && repeats > 1 && pos.line == last_line {
+            self.windows[self.active_window].desired_column = Some(Column::End);
             return;
         }
-        let window = &self.windows[self.active_window];
-        if let Some((pos, column)) =
-            destination(self.buffer(), window.cursor, key, window.desired_column)
+        if (motion == Motion::Down && pos.line == last_line)
+            || (motion == Motion::Up && pos.line == 0)
         {
-            self.set_cursor(pos);
-            self.windows[self.active_window].desired_column = column;
+            return;
         }
+
+        if matches!(motion, Motion::FirstLine | Motion::LastLine) {
+            let target = count.map(|n| n as usize - 1).unwrap_or_else(|| {
+                if motion == Motion::FirstLine {
+                    0
+                } else {
+                    self.buffer().line_count() - 1
+                }
+            });
+            pos.line = target.min(self.buffer().line_count() - 1);
+            pos.byte = 0;
+            if let Some((next, column)) = destination(self.buffer(), pos, '^', None, 1) {
+                pos = next;
+                desired = column;
+            }
+        } else if matches!(motion, Motion::Up | Motion::Down | Motion::LineEnd) {
+            if motion == Motion::LineEnd {
+                pos.line = pos
+                    .line
+                    .saturating_add(repeats as usize - 1)
+                    .min(self.buffer().line_count() - 1);
+                pos.byte = 0;
+            }
+            if let Some((next, column)) = destination(self.buffer(), pos, key, desired, repeats) {
+                pos = next;
+                desired = column;
+            }
+        } else {
+            for _ in 0..repeats {
+                let Some((next, column)) = destination(self.buffer(), pos, key, desired, 1) else {
+                    break;
+                };
+                desired = column;
+                if next == pos {
+                    break;
+                }
+                pos = next;
+            }
+        }
+        self.set_cursor(pos);
+        self.windows[self.active_window].desired_column = desired;
     }
 }

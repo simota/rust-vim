@@ -1,0 +1,279 @@
+use crate::Key;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct RegisterName(char);
+impl RegisterName {
+    pub fn new(name: char) -> Option<Self> {
+        (name.is_ascii_alphanumeric() || "\"-+*.:%#/_".contains(name)).then_some(Self(name))
+    }
+    pub fn as_char(self) -> char {
+        self.0
+    }
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Motion {
+    Left,
+    Right,
+    Up,
+    Down,
+    LineStart,
+    FirstNonBlank,
+    LineEnd,
+    FirstLine,
+    LastLine,
+    WordForward,
+    WordBack,
+    WordEnd,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Operator {
+    Delete,
+    Change,
+    Yank,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TextObject {
+    InnerWord,
+    AroundWord,
+    InnerQuote,
+    AroundQuote,
+    InnerParen,
+    AroundParen,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Target {
+    Motion(Motion),
+    TextObject(TextObject),
+    Line,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum InsertEntry {
+    Insert,
+    Append,
+    FirstNonBlank,
+    End,
+    OpenBelow,
+    OpenAbove,
+}
+impl InsertEntry {
+    pub(crate) fn key(self) -> char {
+        match self {
+            Self::Insert => 'i',
+            Self::Append => 'a',
+            Self::FirstNonBlank => 'I',
+            Self::End => 'A',
+            Self::OpenBelow => 'o',
+            Self::OpenAbove => 'O',
+        }
+    }
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Command {
+    Move {
+        motion: Motion,
+        count: Option<u32>,
+    },
+    Operate {
+        op: Operator,
+        target: Target,
+        register: Option<RegisterName>,
+        count: Option<u32>,
+    },
+    DeleteChar {
+        register: Option<RegisterName>,
+        count: Option<u32>,
+    },
+    EnterInsert {
+        entry: InsertEntry,
+        count: Option<u32>,
+    },
+    StartEx,
+    Put {
+        before: bool,
+        register: Option<RegisterName>,
+        count: Option<u32>,
+    },
+    Repeat {
+        count: Option<u32>,
+    },
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Parse {
+    NeedMore,
+    Invalid,
+    Done(Command),
+}
+#[derive(Default)]
+enum Prefix {
+    #[default]
+    None,
+    Register,
+    G,
+    Object(bool),
+}
+#[derive(Default)]
+pub struct Parser {
+    register: Option<RegisterName>,
+    before: Option<u32>,
+    after: Option<u32>,
+    operator: Option<Operator>,
+    prefix: Prefix,
+}
+impl Parser {
+    pub fn reset(&mut self) {
+        *self = Self::default();
+    }
+    pub fn push(&mut self, key: Key) -> Parse {
+        let result = self.advance(key);
+        if result != Parse::NeedMore {
+            self.reset();
+        }
+        result
+    }
+    fn count(&self) -> Option<u32> {
+        match (self.before, self.after) {
+            (None, None) => None,
+            (a, b) => Some(
+                (u64::from(a.unwrap_or(1)) * u64::from(b.unwrap_or(1))).min(999_999_999) as u32,
+            ),
+        }
+    }
+    fn target(&self, target: Target) -> Parse {
+        if let Some(op) = self.operator {
+            Parse::Done(Command::Operate {
+                op,
+                target,
+                register: self.register,
+                count: self.count(),
+            })
+        } else if let Target::Motion(motion) = target {
+            Parse::Done(Command::Move {
+                motion,
+                count: self.count(),
+            })
+        } else {
+            Parse::Invalid
+        }
+    }
+    fn advance(&mut self, key: Key) -> Parse {
+        let Key::Char(c) = key else {
+            return Parse::Invalid;
+        };
+        match std::mem::take(&mut self.prefix) {
+            Prefix::Register => {
+                self.register = RegisterName::new(c);
+                return if self.register.is_some() {
+                    Parse::NeedMore
+                } else {
+                    Parse::Invalid
+                };
+            }
+            Prefix::G => {
+                return if c == 'g' {
+                    self.target(Target::Motion(Motion::FirstLine))
+                } else {
+                    Parse::Invalid
+                };
+            }
+            Prefix::Object(around) => {
+                return match (around, c) {
+                    (false, 'w') => self.target(Target::TextObject(TextObject::InnerWord)),
+                    (true, 'w') => self.target(Target::TextObject(TextObject::AroundWord)),
+                    (false, '"') => self.target(Target::TextObject(TextObject::InnerQuote)),
+                    (true, '"') => self.target(Target::TextObject(TextObject::AroundQuote)),
+                    (false, '(' | ')') => self.target(Target::TextObject(TextObject::InnerParen)),
+                    (true, '(' | ')') => self.target(Target::TextObject(TextObject::AroundParen)),
+                    _ => Parse::Invalid,
+                };
+            }
+            Prefix::None => {}
+        }
+        let count = if self.operator.is_some() {
+            &mut self.after
+        } else {
+            &mut self.before
+        };
+        if c.is_ascii_digit() && (c != '0' || count.is_some()) {
+            *count = Some(
+                (count
+                    .unwrap_or(0)
+                    .saturating_mul(10)
+                    .saturating_add(c.to_digit(10).unwrap()))
+                .min(999_999_999),
+            );
+            return Parse::NeedMore;
+        }
+        if c == '"' && self.operator.is_none() && self.register.is_none() && self.before.is_none() {
+            self.prefix = Prefix::Register;
+            return Parse::NeedMore;
+        }
+        if c == 'g' {
+            self.prefix = Prefix::G;
+            return Parse::NeedMore;
+        }
+        if self.operator.is_some() && matches!(c, 'i' | 'a') {
+            self.prefix = Prefix::Object(c == 'a');
+            return Parse::NeedMore;
+        }
+        if let Some(op) = match c {
+            'd' => Some(Operator::Delete),
+            'c' => Some(Operator::Change),
+            'y' => Some(Operator::Yank),
+            _ => None,
+        } {
+            return match self.operator {
+                None => {
+                    self.operator = Some(op);
+                    Parse::NeedMore
+                }
+                Some(current) if current == op => self.target(Target::Line),
+                _ => Parse::Invalid,
+            };
+        }
+        let motion = match c {
+            'h' => Some(Motion::Left),
+            'l' => Some(Motion::Right),
+            'j' => Some(Motion::Down),
+            'k' => Some(Motion::Up),
+            '0' => Some(Motion::LineStart),
+            '^' => Some(Motion::FirstNonBlank),
+            '$' => Some(Motion::LineEnd),
+            'G' => Some(Motion::LastLine),
+            'w' => Some(Motion::WordForward),
+            'b' => Some(Motion::WordBack),
+            'e' => Some(Motion::WordEnd),
+            _ => None,
+        };
+        if let Some(motion) = motion {
+            return self.target(Target::Motion(motion));
+        }
+        if self.operator.is_some() {
+            return Parse::Invalid;
+        }
+        let count = self.count();
+        let register = self.register;
+        let command = match c {
+            'x' => Command::DeleteChar { register, count },
+            'p' | 'P' => Command::Put {
+                before: c == 'P',
+                register,
+                count,
+            },
+            '.' => Command::Repeat { count },
+            ':' => Command::StartEx,
+            'i' | 'a' | 'I' | 'A' | 'o' | 'O' => Command::EnterInsert {
+                entry: match c {
+                    'i' => InsertEntry::Insert,
+                    'a' => InsertEntry::Append,
+                    'I' => InsertEntry::FirstNonBlank,
+                    'A' => InsertEntry::End,
+                    'o' => InsertEntry::OpenBelow,
+                    _ => InsertEntry::OpenAbove,
+                },
+                count,
+            },
+            _ => return Parse::Invalid,
+        };
+        Parse::Done(command)
+    }
+}

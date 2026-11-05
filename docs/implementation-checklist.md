@@ -126,9 +126,9 @@
 
 ### 入力キューとパーサ
 
-- [ ] `rv-engine`: `QueuedKey` と単一の先行入力キュー (`Typed`, `Mapped`, `Macro`, `Script`)
-- [ ] `rv-engine`: 1キーずつ受ける `Parse`, `Command` の状態機械
-- [ ] `rv-engine`: `["レジスタ][カウント]オペレータ[カウント]モーション` の解析
+- [x] `rv-engine`: `QueuedKey` と単一の先行入力キュー (`Typed`, `Mapped`, `Macro`, `Script`)
+- [x] `rv-engine`: 1キーずつ受ける `Parse`, `Command` の状態機械
+- [x] `rv-engine`: `["レジスタ][カウント]オペレータ[カウント]モーション` の解析
 
 ### オペレータとテキストオブジェクト
 

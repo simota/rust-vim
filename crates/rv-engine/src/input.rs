@@ -1,0 +1,91 @@
+use crate::{Command, Editor, Effect, Key, Mode, Parse};
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum KeySource {
+    Typed,
+    Mapped,
+    Macro,
+    Script,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct QueuedKey {
+    pub key: Key,
+    pub source: KeySource,
+    pub remap: bool,
+}
+impl QueuedKey {
+    pub fn typed(key: Key) -> Self {
+        Self {
+            key,
+            source: KeySource::Typed,
+            remap: true,
+        }
+    }
+}
+impl Editor {
+    pub fn prepend_keys(&mut self, keys: Vec<QueuedKey>) {
+        for key in keys.into_iter().rev() {
+            self.input.push_front(key);
+        }
+    }
+    pub fn queued_keys(&self) -> impl Iterator<Item = &QueuedKey> {
+        self.input.iter()
+    }
+    pub fn input_context(&self) -> Option<QueuedKey> {
+        self.current_input
+    }
+    pub(super) fn drain_input(&mut self) -> Vec<Effect> {
+        let mut effects = Vec::new();
+        while self.pending_load.is_none() {
+            let Some(input) = self.input.pop_front() else {
+                break;
+            };
+            self.current_input = Some(input);
+            let next = self.consume_key(input.key);
+            let quit = next.contains(&Effect::Quit);
+            effects.extend(next);
+            if quit {
+                self.input.clear();
+                break;
+            }
+        }
+        effects
+    }
+    fn consume_key(&mut self, key: Key) -> Vec<Effect> {
+        self.message = None;
+        if self.mode == Mode::Insert {
+            self.insert_key(key);
+            return Vec::new();
+        }
+        if let Some(command) = self.command_line.as_mut() {
+            match key {
+                Key::Escape => self.command_line = None,
+                Key::Enter => {
+                    let command = self.command_line.take().expect("command line");
+                    return self.file_command(&command);
+                }
+                Key::Backspace => {
+                    command.pop();
+                }
+                Key::Char(c) if !c.is_control() => command.push(c),
+                _ => {}
+            }
+        } else if let Parse::Done(command) = self.parser.push(key) {
+            match command {
+                Command::Move { motion, count } => self.execute_motion(motion, count),
+                Command::DeleteChar { register, count }
+                    if register.is_none_or(|name| name.as_char() == '"') =>
+                {
+                    self.delete_char(count.unwrap_or(1))
+                }
+                Command::EnterInsert {
+                    entry,
+                    count: None | Some(1),
+                } => self.enter_insert(entry.key()),
+                Command::StartEx => self.command_line = Some(String::new()),
+                // #TODO(agent): DEFERRED M2 operator/register/put/repeat/count-insert execution.
+                _ => self.message = Some("このコマンドの実行は未実装です".into()),
+            }
+        }
+        Vec::new()
+    }
+}

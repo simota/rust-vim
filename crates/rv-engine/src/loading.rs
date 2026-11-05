@@ -1,4 +1,4 @@
-use crate::{BufferId, Editor, Effect, Event, Mode, RequestId};
+use crate::{BufferId, Editor, Effect, Mode, RequestId};
 use rv_core::{Buffer, FileMeta, FileOptions, IoError, Loaded, Pos};
 use std::path::PathBuf;
 
@@ -73,7 +73,7 @@ impl Editor {
                     window.desired_column = None;
                 }
                 self.mode = Mode::Normal;
-                self.pending_g = false;
+                self.parser.reset();
                 self.command_line = None;
                 self.message = if loaded.recovery.is_some() {
                     Some("未完了の保存を検出しました。保存前の内容です。:recover で元ファイルを復元してください".into())
@@ -85,10 +85,6 @@ impl Editor {
             }
             Err(error) => self.message = Some(error.0),
         }
-        let mut effects = Vec::new();
-        while let Some(key) = self.load_keys.pop_front() {
-            effects.extend(self.handle(Event::Key(key)));
-        }
-        effects
+        self.drain_input()
     }
 }

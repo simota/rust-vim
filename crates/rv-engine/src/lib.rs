@@ -1,6 +1,12 @@
 //! I/Oを行わない同期編集エンジン。
 use rv_core::{Buffer, Pos};
 mod delete;
+mod input;
+mod parser;
+pub use input::{KeySource, QueuedKey};
+pub use parser::{
+    Command, InsertEntry, Motion, Operator, Parse, Parser, RegisterName, Target, TextObject,
+};
 mod loading;
 mod saving;
 mod terminal_input;
@@ -62,6 +68,7 @@ pub enum Key {
 pub enum Event {
     TerminalKey(Key),
     Key(Key),
+    Input(Vec<QueuedKey>),
     Resize {
         cols: u16,
         rows: u16,
@@ -110,13 +117,14 @@ pub struct Editor {
     pending_load: Option<loading::PendingLoad>,
     pending_save: Option<saving::PendingSave>,
     saved_versions: std::collections::HashMap<BufferId, u64>,
-    load_keys: std::collections::VecDeque<Key>,
+    input: std::collections::VecDeque<QueuedKey>,
+    current_input: Option<QueuedKey>,
     files: std::collections::HashMap<BufferId, BufferFile>,
     next_request: u64,
     message: Option<String>,
     mode: Mode,
     insert_start: usize,
-    pending_g: bool,
+    parser: Parser,
     buffers: SlotMap<BufferId, Buffer>,
     windows: SlotMap<WindowId, Window>,
     active_window: WindowId,
@@ -146,13 +154,14 @@ impl Default for Editor {
             pending_load: None,
             pending_save: None,
             saved_versions: std::collections::HashMap::new(),
-            load_keys: std::collections::VecDeque::new(),
+            input: std::collections::VecDeque::new(),
+            current_input: None,
             files: std::collections::HashMap::new(),
             next_request: 0,
             message: None,
             mode: Mode::Normal,
             insert_start: 0,
-            pending_g: false,
+            parser: Parser::default(),
             buffers,
             windows,
             active_window,
@@ -224,38 +233,12 @@ impl Editor {
         match event {
             Event::TerminalKey(key) => self.terminal_key(key),
             Event::Key(key) => {
-                if self.pending_load.is_some() {
-                    self.load_keys.push_back(key);
-                    return Vec::new();
-                }
-                self.message = None;
-                if self.mode == Mode::Insert {
-                    self.insert_key(key);
-                    return Vec::new();
-                }
-                if let Some(command) = self.command_line.as_mut() {
-                    match key {
-                        Key::Escape => self.command_line = None,
-                        Key::Enter => {
-                            let command = self.command_line.take().expect("command line");
-                            return self.file_command(&command);
-                        }
-                        Key::Backspace => {
-                            command.pop();
-                        }
-                        Key::Char(c) if !c.is_control() => command.push(c),
-                        Key::Char(_) | Key::Alt(_) => {}
-                    }
-                } else if self.pending_g {
-                    self.normal_key(key);
-                } else if let Key::Char(entry @ ('i' | 'a' | 'I' | 'A' | 'o' | 'O')) = key {
-                    self.enter_insert(entry);
-                } else if key == Key::Char(':') {
-                    self.command_line = Some(String::new());
-                } else {
-                    self.normal_key(key);
-                }
-                Vec::new()
+                self.input.push_back(QueuedKey::typed(key));
+                self.drain_input()
+            }
+            Event::Input(keys) => {
+                self.input.extend(keys);
+                self.drain_input()
             }
             Event::Resize { cols, rows } => {
                 self.cols = cols;

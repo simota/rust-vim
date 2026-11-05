@@ -117,6 +117,11 @@ if __name__ == '__main__':
     cases += [(initial, keys)
               for initial in ['', 'abc', '日本語', 'e\u0301x', 'か\u3099x', 'a\nb', 'abc\n\ndef', '\tabc']
               for keys in ['x', 'xx', '$x', 'lx', 'Gx']]
+    cases += [(initial, keys)
+              for initial in ['', 'one two three four', 'abcde\nx\nabcde\n  tail',
+                              '日e\u0301本語\n\t  tail', '  abc\n\n xyz']
+              for keys in ['2l', '20l3h', '2j', 'G2k', '2$', '2$j', '2gg', '2G',
+                           '20gg', '20G', '20$', 'Gl2$jk', '2w', '2e', 'G2b', '2x', 'l3x', '$20x']]
     for initial, keys in cases:
         compare(initial, keys)
     for keys in ['iX\x1b', 'liX\x1b', 'x', 'lx', 'Onew\x1b', 'onew\x1b', 'i\n\x1b', 'ji\n\x1b']:
