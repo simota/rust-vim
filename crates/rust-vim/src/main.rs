@@ -57,11 +57,18 @@ fn main() -> io::Result<()> {
             let event = match rv_tui::read() {
                 Ok(TerminalEvent::Resize(cols, rows)) => Event::Resize { cols, rows },
                 Ok(TerminalEvent::Key(key)) if key.kind != KeyEventKind::Release => {
+                    let alt = key.modifiers.contains(KeyModifiers::ALT);
                     let key = match key.code {
                         KeyCode::Esc => Key::Escape,
                         KeyCode::Enter => Key::Enter,
                         KeyCode::Backspace => Key::Backspace,
                         KeyCode::Tab => Key::Char('\t'),
+                        KeyCode::Char(c)
+                            if key.modifiers.contains(KeyModifiers::ALT)
+                                && !key.modifiers.contains(KeyModifiers::CONTROL) =>
+                        {
+                            Key::Alt(c)
+                        }
                         KeyCode::Char(c)
                             if !key
                                 .modifiers
@@ -71,7 +78,18 @@ fn main() -> io::Result<()> {
                         }
                         _ => continue,
                     };
-                    Event::Key(key)
+                    let key = if alt {
+                        match key {
+                            Key::Enter => Key::Alt('\r'),
+                            Key::Backspace => Key::Alt('\u{7f}'),
+                            Key::Escape => Key::Alt('\u{1b}'),
+                            Key::Char(c) => Key::Alt(c),
+                            key => key,
+                        }
+                    } else {
+                        key
+                    };
+                    Event::TerminalKey(key)
                 }
                 Ok(_) => continue,
                 Err(error) => {

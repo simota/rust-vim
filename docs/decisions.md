@@ -95,3 +95,9 @@ SaveFileは要求時のSnapshotとWriteOptionsを持ち、ワーカーがFileSav
 w/w!/qに加え、最終pty検証に必要なwq/wq!とファイル名引数をM1の仮の入口に用意した。M3で正式なExパーサへ置き換える。既存の名前付きバッファを別名へwしたときは、Vim実測どおり元のファイル名とmodified状態を維持する。無名からの初回wは成功後に名前を関連付ける。パスの別表記が同じ実体を指す場合の照合は正式Ex統合で追加検証する。
 
 Vim実測で未編集の空バッファは0バイト、iX<Esc>x後の空バッファはLF1つ、もともとLF1つのファイルはLF1つとして保存された。新規・未編集・空の場合だけ保存要求のendoflineをfalseにし、バッファ側の既定オプションは維持する。読み込んだ最終改行なしの既存テキストは設計どおりその有無を保持する。
+
+## M1端末Escapeの期限とAlt
+
+端末からの未確定な入力はEvent::TerminalKey、スクリプトやテスト等の確定済み入力は従来のEvent::Keyに分ける。TerminalKey(Escape)は即座にモードを変えず、SetTimerを返す。期限前の文字・Enter・Tab・BackspaceはAltとして分類し、期限後はEscapeを確定する。crosstermが既にAlt修飾を付けた入力も同じKey::Altへ正規化する。Altの既定操作は従来と同じく何もしないが、通常キーへ誤変換しない。AltへのマッピングはM3で扱う。
+
+Vim 8.2実測の[ttimeoutlen, timeoutlen, ttimeout]=[-1,1000,0]に基づき、ttimeoutlen未指定はtimeoutlen（既定1000ms）へ従う。正のttimeoutlenを設定するAPIと、timeoutlenへ戻すAPIを用意した。:setとの接続はM3の残件。待機は実行ファイルのタイマーワーカーへ委譲し、Editor::handleはI/Oもsleepも行わない。タイマーは毎回別IDにし、確定後や置き換え後の古いTimer通知を無視する。

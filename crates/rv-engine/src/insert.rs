@@ -77,7 +77,7 @@ impl Editor {
             }
             Key::Enter => (byte..byte, "\n".to_owned()),
             Key::Char(c) if !c.is_control() || c == '\t' => (byte..byte, c.to_string()),
-            Key::Char(_) => return,
+            Key::Char(_) | Key::Alt(_) => return,
         };
         let start = self
             .buffer()

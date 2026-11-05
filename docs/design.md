@@ -309,7 +309,7 @@ pub enum Layout {
 | Kitty keyboard protocol | `<C-i>` と `<Tab>` などを区別する | 従来のキー表現で動く |
 | Focus reporting | 外部変更を照合する契機を受け取る | 保存前の照合だけが働く |
 
-`<Esc>` とAltキー列の区別には `ttimeoutlen` を使います。待ち時間はタイマーの `Effect` で要求し、`handle` を止めません。
+`<Esc>` とAltキー列の区別には `ttimeoutlen` を使います。待ち時間はタイマーの `Effect` で要求し、`handle` を止めません。端末由来の未確定入力は `Event::TerminalKey` とし、確定済みの `Event::Key` は待機しません。`ttimeoutlen` 未指定（Vimの-1相当）では `timeoutlen`（既定1000ms）へ従います。
 
 ## Ex・検索・設定
 

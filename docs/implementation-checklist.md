@@ -106,7 +106,7 @@
 - [x] `rv-view`: `unicode-width` によるセル幅の計算
 - [x] `rv-view`: 最終列に収まらない全角文字を `>` で次の画面行へ送る
 - [x] `rv-tui`: 端末の実カーソルを論理カーソルの位置へ置く
-- [ ] `rv-tui`: `ttimeoutlen` で `<Esc>` とAltキー列を区別する (仮)
+- [x] `rv-tui`: `ttimeoutlen` で `<Esc>` とAltキー列を区別する
 
 ### テスト
 

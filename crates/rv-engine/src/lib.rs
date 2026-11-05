@@ -3,6 +3,7 @@ use rv_core::{Buffer, Pos};
 mod delete;
 mod loading;
 mod saving;
+mod terminal_input;
 pub use loading::BufferFile;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -51,6 +52,7 @@ pub struct TimerId(pub u64);
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Key {
     Char(char),
+    Alt(char),
     Escape,
     Enter,
     Backspace,
@@ -58,6 +60,7 @@ pub enum Key {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Event {
+    TerminalKey(Key),
     Key(Key),
     Resize {
         cols: u16,
@@ -94,6 +97,10 @@ pub enum Effect {
 }
 
 pub struct Editor {
+    pending_escape: Option<TimerId>,
+    next_timer: u64,
+    ttimeoutlen: Option<Duration>,
+    timeoutlen: Duration,
     pending_load: Option<loading::PendingLoad>,
     pending_save: Option<saving::PendingSave>,
     saved_versions: std::collections::HashMap<BufferId, u64>,
@@ -126,6 +133,10 @@ impl Default for Editor {
             desired_column: None,
         });
         Self {
+            pending_escape: None,
+            next_timer: 0,
+            ttimeoutlen: None,
+            timeoutlen: Duration::from_millis(1000),
             pending_load: None,
             pending_save: None,
             saved_versions: std::collections::HashMap::new(),
@@ -205,6 +216,7 @@ impl Editor {
 
     pub fn handle(&mut self, event: Event) -> Vec<Effect> {
         match event {
+            Event::TerminalKey(key) => self.terminal_key(key),
             Event::Key(key) => {
                 if self.pending_load.is_some() {
                     self.load_keys.push_back(key);
@@ -225,7 +237,7 @@ impl Editor {
                             command.pop();
                         }
                         Key::Char(c) if !c.is_control() => command.push(c),
-                        Key::Char(_) => {}
+                        Key::Char(_) | Key::Alt(_) => {}
                     }
                 } else if self.pending_g {
                     self.normal_key(key);
@@ -243,7 +255,14 @@ impl Editor {
                 self.rows = rows;
                 Vec::new()
             }
-            Event::Timer(_) => Vec::new(),
+            Event::Timer(id) => {
+                if self.pending_escape == Some(id) {
+                    self.pending_escape = None;
+                    self.handle(Event::Key(Key::Escape))
+                } else {
+                    Vec::new()
+                }
+            }
             Event::FileLoaded { request, result } => self.finish_load(request, result),
             Event::FileSaved { request, result } => self.finish_save(request, result),
         }

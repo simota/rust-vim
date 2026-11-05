@@ -3,16 +3,16 @@
 ## 現在
 
 M1のファイルI/Oを実装中。M0の実装とローカル代替検証は完了。開始時点には設計文書3件のみで、コードとコミットはなかった。
-直前のgoal turnは通常ファイルの原子的保存と強制終了検証を追加したためprogress。
+直前のgoal turnは保存コマンドとSaveFile/FileSavedを接続したためprogress。
 
 ## 作業の範囲と検証計画
 
-全体はM0〜M5とリリース検証。今回の単位はSaveFile/FileSavedと保存コマンドの接続、未保存状態の管理。編集エンジン・I/Oの完成は主張しない。
-予測: 保存イベントの先行テストを失敗させ、実装後に保存中の追加編集・失敗時の保持・ptyでの編集保存を検証する。fmt/clippy/workspace testを通す。
+全体はM0〜M5とリリース検証。今回の単位はttimeoutlenによる端末Escape/Altの分類。編集エンジン・I/Oの完成は主張しない。
+予測: 未確定端末入力のAPIを使う先行テストを失敗させ、実装後に期限前後・古いタイマー・実ptyの分類を検証する。fmt/clippy/workspace testを通す。
 
 ## 次の作業
 
-M1のマーク追従の残件（行結合・末尾行削除の方針）、ttimeoutlen、ファイルI/Oと安全な保存、障害注入と性能検証を進める。M0のCI実行項目はhuman-verificationに記録し、ローカルとDockerでの代替検証を通過した。
+M1のバックアップ付き直接書き込みと障害注入、マーク追従の残件（行結合・末尾行削除の方針）、性能検証を進める。M0のCI実行項目はhuman-verificationに記録し、ローカルとDockerでの代替検証を通過した。
 
 ## 環境
 
@@ -190,3 +190,13 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - scripts/pty-save.pyをCIへ追加。UTF-8/CRLF・最終改行なし・CP932を実際に開いて編集し、wqで保存したバイト列と端末属性を確認。外部変更でwが拒否され、元の外部変更が残り、wq!で明示上書きできるケースも成功。
 - 最終 `sh scripts/ci.sh` はexit 0。ビルド、fmt、全target/feature clippy、全83テスト、pty smoke/load/save、通常差分267件、マークfixture8件、指定差異2件が成功。予測どおり。
 - ハードリンクと書き込み不能ディレクトリのバックアップ付き直接書き込み、全保存経路での障害注入、ttimeoutlen、マーク追従の残件、性能、M2以降は未完了。最終cloneの完了条件検証も未実施。今回もprogress、阻害要因なし。
+
+## 2026-11-05 M1 ttimeoutlenと端末入力
+
+- Event::TerminalKeyとKey::Altを追加。端末EscapeはSetTimerを返して保留し、Timerで確定、期限前の後続キーをAltへ分類する。確定済みEvent::Keyは従来どおり即時に処理する。
+- crosstermのAlt修飾付きキーを保持してエンジンへ渡す。Alt文字に加えてEnter/Tab/Backspace/Escapeを正規化。重複Escapeと古いTimerの扱いも実装。待機は既存のワーカー・イベントチャネルを使い、handleは同期・I/Oなしを維持。
+- 先行escapeテストはAPI未定義でexit 101、実装後成功。6テストで期限待ち中のリサイズ処理、Alt合成、期限後のNormal操作、重複Escape、設定値、Alt制御キーを検証。
+- 初期実装の仮の100msは採用せず、Vim 8.2のオプション実測[-1,1000,0]に基づきttimeoutlen未指定は1000msのtimeoutlenへ従うようにした。設定APIはあるが:setはM3で接続する。
+- scripts/pty-key.pyをCIへ追加。Alt-xでInsertを保ち、単独Escapeの確定後にxで削除し、wqで期待どおりA＋LFが保存されることを確認。端末属性も復元した。
+- 最終 `sh scripts/ci.sh` はexit 0。ビルド、fmt、全target/feature clippy、全89テスト、pty smoke/load/save/key、通常差分267件、マークfixture8件、指定差異2件が成功。予測どおり。
+- バックアップ付き直接書き込みと全保存経路の障害注入、マーク追従の残件、性能、M2以降と最終clone検証は未完了。今回もprogress、阻害要因なし。

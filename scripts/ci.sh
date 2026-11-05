@@ -8,4 +8,5 @@ cargo test --workspace --all-features --locked
 python3 scripts/pty-smoke.py
 python3 scripts/pty-load.py
 python3 scripts/pty-save.py
+python3 scripts/pty-key.py
 python3 scripts/differential.py
