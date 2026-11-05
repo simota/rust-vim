@@ -14,7 +14,7 @@ fn name(c: char) -> RegisterName {
 #[test]
 fn typed_registers_and_projection_distinguish_absent_from_empty() {
     let mut editor = Editor::default();
-    assert_eq!(editor.register(name('a')), None);
+    assert_eq!(editor.register(name('a')).as_deref(), None);
     editor.set_register(
         name('a'),
         Register {
@@ -59,23 +59,37 @@ fn uppercase_appends_follow_vim_line_and_character_combinations() {
         let mut editor = Editor::with_text(text.into());
         keys(&mut editor, keys_);
         assert_eq!(
-            editor.register(name('a')),
+            editor.register(name('a')).as_deref(),
             Some(&Register {
                 text: expected.into(),
                 kind
             })
         );
-        assert_eq!(editor.register(name('"')), editor.register(name('a')));
+        assert_eq!(
+            editor.register(name('"')).as_deref(),
+            editor.register(name('a')).as_deref()
+        );
     }
 }
 #[test]
-fn read_only_registers_reject_writes_before_deleting() {
+fn register_destination_permissions_match_vim() {
     for reg in ['.', ':', '%', '#', '/'] {
         let mut editor = Editor::with_text("abc\ndef".into());
         keys(&mut editor, &format!("\"{reg}dd"));
-        assert_eq!(editor.buffer().text(), "abc\ndef");
-        assert_eq!(editor.buffer().version(), 0);
-        assert!(editor.message().is_some());
+        if reg == '#' {
+            assert_eq!(editor.buffer().text(), "def");
+            assert_eq!(editor.buffer().version(), 1);
+            assert_eq!(editor.register(name('0')).unwrap().text, "abc\n");
+            assert_eq!(
+                editor.register(name('0')).unwrap().kind,
+                RegisterKind::Linewise
+            );
+            assert!(editor.message().is_none());
+        } else {
+            assert_eq!(editor.buffer().text(), "abc\ndef");
+            assert_eq!(editor.buffer().version(), 0);
+            assert!(editor.message().is_some());
+        }
     }
 }
 #[test]

@@ -6,7 +6,26 @@ fn main() -> io::Result<()> {
     let args: Vec<_> = env::args().collect();
     let text = fs::read_to_string(&args[1])?;
     let keys = fs::read_to_string(&args[2])?;
-    let mut editor = Editor::with_text(text);
+    let observed = args.get(5).map_or("", String::as_str);
+    let mut editor = if observed.is_empty() {
+        Editor::with_text(text.clone())
+    } else {
+        Editor::default()
+    };
+    if !observed.is_empty() {
+        load(
+            &mut editor,
+            std::path::Path::new(&args[1]).with_file_name("vim-input"),
+            text.clone(),
+        );
+        if let Some(path) = args.get(6) {
+            let history: Vec<std::path::PathBuf> =
+                serde_json::from_str(&fs::read_to_string(path)?)?;
+            for path in history {
+                load(&mut editor, path, text.clone());
+            }
+        }
+    }
     if let Some(path) = args.get(3) {
         let marks: Vec<(char, usize, usize)> = serde_json::from_str(&fs::read_to_string(path)?)?;
         for (name, line, byte) in marks {
@@ -55,9 +74,31 @@ fn main() -> io::Result<()> {
             )
         })
         .collect();
+    let mut registers = editor.registers();
+    let special = editor.special_registers();
+    for name in observed.chars() {
+        registers.insert(name.to_string(), special[&name.to_string()].clone());
+    }
     println!(
         "{}",
-        serde_json::json!({"text":editor.buffer().text(), "cursor":[line+1,byte+1], "registers": editor.registers(), "marks": marks})
+        serde_json::json!({"text":editor.buffer().text(), "cursor":[line+1,byte+1], "registers": registers, "marks": marks})
     );
     Ok(())
+}
+
+fn load(editor: &mut Editor, path: std::path::PathBuf, text: String) {
+    let effects = editor.open_file(path);
+    let [rv_engine::Effect::LoadFile { request, .. }] = effects.as_slice() else {
+        panic!()
+    };
+    editor.handle(Event::FileLoaded {
+        request: *request,
+        result: Ok(rv_core::Loaded {
+            text,
+            options: rv_core::FileOptions::default(),
+            meta: None,
+            recovery: None,
+            roundtrip_warning: false,
+        }),
+    });
 }

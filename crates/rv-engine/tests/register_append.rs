@@ -19,7 +19,7 @@ fn operator_append_retains_block_width_until_a_linewise_yank_overrides_it() {
     );
     keys(&mut editor, "\"Ax");
     assert_eq!(
-        editor.register(name('a')),
+        editor.register(name('a')).as_deref(),
         Some(&Register {
             text: "aa\nb\nX".into(),
             kind: RegisterKind::Blockwise { width: 2 }
@@ -27,7 +27,7 @@ fn operator_append_retains_block_width_until_a_linewise_yank_overrides_it() {
     );
     keys(&mut editor, "\"Ayy");
     assert_eq!(
-        editor.register(name('a')),
+        editor.register(name('a')).as_deref(),
         Some(&Register {
             text: "aa\nb\nX\nYZ\n".into(),
             kind: RegisterKind::Linewise
@@ -52,7 +52,7 @@ fn preparing_an_uppercase_register_uses_setreg_rules_rather_than_operator_rules(
         },
     );
     assert_eq!(
-        editor.register(name('a')),
+        editor.register(name('a')).as_deref(),
         Some(&Register {
             text: "ab\n".into(),
             kind: RegisterKind::Linewise
@@ -66,7 +66,7 @@ fn preparing_an_uppercase_register_uses_setreg_rules_rather_than_operator_rules(
         },
     );
     assert_eq!(
-        editor.register(name('a')),
+        editor.register(name('a')).as_deref(),
         Some(&Register {
             text: "ab\nc\nd".into(),
             kind: RegisterKind::Blockwise { width: 4 }

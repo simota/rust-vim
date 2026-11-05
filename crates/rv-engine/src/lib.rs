@@ -11,6 +11,7 @@ pub use operator_motion::{MotionKind, MotionResult, resolve_operator_motion};
 pub use text_object::resolve_text_object;
 mod put;
 mod register;
+mod special_register;
 pub use register::{Register, RegisterKind};
 mod input;
 mod parser;
@@ -42,6 +43,7 @@ new_key_type! { pub struct BufferId; pub struct WindowId; }
 
 pub struct Window {
     buffer: BufferId,
+    alternate: Option<BufferId>,
     cursor: Pos,
     topline: usize,
     top_screen_row: usize,
@@ -155,6 +157,13 @@ pub struct Editor {
     input: std::collections::VecDeque<QueuedKey>,
     current_input: Option<QueuedKey>,
     files: std::collections::HashMap<BufferId, BufferFile>,
+    buffer_names: std::collections::HashMap<BufferId, std::path::PathBuf>,
+    buffer_numbers: std::collections::HashMap<BufferId, u32>,
+    next_buffer_number: u32,
+    last_insert: Option<Vec<Key>>,
+    insert_recording: Option<Vec<Key>>,
+    last_command: Option<String>,
+    search_pattern: Option<String>,
     next_request: u64,
     message: Option<String>,
     mode: Mode,
@@ -176,6 +185,7 @@ impl Default for Editor {
         let mut windows = SlotMap::with_key();
         let active_window = windows.insert(Window {
             buffer,
+            alternate: None,
             cursor: Pos::default(),
             topline: 0,
             top_screen_row: 0,
@@ -195,6 +205,13 @@ impl Default for Editor {
             input: std::collections::VecDeque::new(),
             current_input: None,
             files: std::collections::HashMap::new(),
+            buffer_names: std::collections::HashMap::new(),
+            buffer_numbers: [(buffer, 1)].into_iter().collect(),
+            next_buffer_number: 1,
+            last_insert: None,
+            insert_recording: None,
+            last_command: None,
+            search_pattern: None,
             next_request: 0,
             message: None,
             mode: Mode::Normal,

@@ -45,7 +45,9 @@ impl Editor {
         }
         let file = self.file_state();
         let path = if argument.trim().is_empty() {
-            file.map(|file| file.path.clone())
+            self.buffer_names
+                .get(&self.windows[self.active_window].buffer)
+                .cloned()
         } else {
             Some(PathBuf::from(argument.trim()))
         };
@@ -58,6 +60,10 @@ impl Editor {
             self.message = Some("未完了の保存を先に :recover で復元してください".into());
             return Vec::new();
         }
+        let current_name = self
+            .buffer_names
+            .get(&self.windows[self.active_window].buffer);
+        let associate = current_name.is_none_or(|name| *name == path);
         let format = file.map_or_else(FileOptions::default, |file| file.options);
         let mut options = WriteOptions {
             format,
@@ -85,6 +91,12 @@ impl Editor {
         {
             options.format.endofline = false;
         }
+        if let std::collections::hash_map::Entry::Vacant(entry) = self.buffer_names.entry(id) {
+            entry.insert(path.clone());
+        } else if !associate {
+            let alternate = self.name_buffer(path.clone());
+            self.windows[self.active_window].alternate = Some(alternate);
+        }
         self.pending_save = Some(PendingSave {
             recovery: false,
             request,
@@ -93,7 +105,7 @@ impl Editor {
             path: path.clone(),
             options: format,
             quit: name.starts_with("wq"),
-            associate: self.file_state().is_none() || same_path,
+            associate,
         });
         self.message = Some("保存中".into());
         vec![Effect::SaveFile {
@@ -181,7 +193,10 @@ impl Editor {
                     }
                     .into(),
                 );
-                if pending.quit && self.buffers[pending.buffer].version() == pending.version {
+                if pending.quit
+                    && self.windows[self.active_window].buffer == pending.buffer
+                    && self.buffers[pending.buffer].version() == pending.version
+                {
                     return vec![Effect::Quit];
                 }
             }

@@ -17,7 +17,7 @@ def vim_quote(value):
     return "'" + str(value).replace("'", "''") + "'"
 
 
-def vim_state(initial, keys, directory, initial_marks=None, initial_registers=None):
+def vim_state(initial, keys, directory, initial_marks=None, initial_registers=None, observed_registers="", file_history=None):
     source, ready, output = (directory / name for name in ('input', 'ready', 'state.json'))
     source.write_text(initial)
     vim_source = directory / 'vim-input'
@@ -25,6 +25,8 @@ def vim_state(initial, keys, directory, initial_marks=None, initial_registers=No
     master, slave = pty.openpty()
     fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack('HHHH', 24, 80, 0, 0))
     mark_commands = []
+    for path in file_history or []:
+        mark_commands.append(f"execute 'edit ' . fnameescape({vim_quote(path)})")
     for name, text, kind in initial_registers or []:
         value = text.split('\n') if kind.startswith('\x16') else text
         mark_commands.append(f'call setreg({vim_quote(name)}, {json.dumps(value, ensure_ascii=False)}, {json.dumps(kind)})')
@@ -53,18 +55,26 @@ def vim_state(initial, keys, directory, initial_marks=None, initial_registers=No
             os.write(master, key.encode())
             # :normalや-sを使わず、別々の端末入力として配送する。
             time.sleep(.01)
-        registers = '"0123456789-abcdefghijklmnopqrstuvwxyz'
-        expression = "{'text':join(getline(1,'$'),\"\\n\"),'cursor':getpos('.')[1:2],'registers':{},'marks':{}}"
+        registers = '"0123456789-abcdefghijklmnopqrstuvwxyz' + observed_registers
+        expression = "{'raw_lines':getline(1,'$'),'cursor':getpos('.')[1:2],'registers':{},'marks':{}}"
         command = f':let g:state={expression}'
         for register in registers:
             quoted = vim_quote(register)
-            command += f' | let g:state.registers[{quoted}]=[getreg({quoted}),getregtype({quoted})]'
+            command += f' | let g:state.registers[{quoted}]=[getreg({quoted}),getregtype({quoted}),getreg({quoted},1,1)]'
         for name in 'abcdefghijklmnopqrstuvwxyz':
             command += f' | let g:state.marks[{vim_quote(name)}]=getpos("\'{name}")[1:2]'
         command += f' | call writefile([json_encode(g:state)],{vim_quote(output)})\r'
         os.write(master, command.encode())
         wait_file(output)
         state = json.loads(output.read_text())
+        # Vimの行内NLはファイル中のNUL。行配列から区別を保って採取する。
+        state['text'] = '\n'.join(line.replace('\n', '\0') for line in state.pop('raw_lines'))
+        for register, (text, kind, rows) in state['registers'].items():
+            if register not in '.:/%#':
+                text = '\n'.join(row.replace('\n', '\0') for row in rows)
+                if kind == 'V':
+                    text += '\n'
+            state['registers'][register] = [text, kind]
         os.write(master, b':qa!\r')
         process.wait(timeout=5)
         assert process.returncode == 0
@@ -77,19 +87,24 @@ def vim_state(initial, keys, directory, initial_marks=None, initial_registers=No
         os.close(slave)
 
 
-def compare(initial, keys, known_deletion=None, initial_marks=None, initial_registers=None):
+def compare(initial, keys, known_deletion=None, initial_marks=None, initial_registers=None, observed_registers="", file_history=None):
     with tempfile.TemporaryDirectory(prefix='rust-vim-diff-') as temp:
         directory = Path(temp)
-        expected = vim_state(initial, keys, directory, initial_marks, initial_registers)
+        paths = [str(directory) + '/' + name for name in file_history or []]
+        for path in paths:
+            Path(path).write_text(initial + ('\n' if initial else ''))
+        expected = vim_state(initial, keys, directory, initial_marks, initial_registers, observed_registers, paths)
         key_file = directory / 'keys'
         key_file.write_text(keys)
         mark_file = directory / 'marks.json'
         mark_file.write_text(json.dumps(initial_marks or []))
         register_file = directory / 'registers.json'
         register_file.write_text(json.dumps(initial_registers or []))
+        history_file = directory / 'history.json'
+        history_file.write_text(json.dumps(paths))
         try:
             actual = json.loads(subprocess.check_output(
-                ['target/debug/examples/diff-driver', str(directory / 'input'), str(key_file), str(mark_file), str(register_file)], text=True))
+                ['target/debug/examples/diff-driver', str(directory / 'input'), str(key_file), str(mark_file), str(register_file), observed_registers, str(history_file)], text=True))
         except subprocess.CalledProcessError as error:
             raise AssertionError({'initial': initial, 'keys': repr(keys), 'driver_exit': error.returncode}) from error
         if known_deletion is not None:
@@ -137,6 +152,36 @@ def block_cases():
                                'a' * 79 + '日x\n\tlast']
                for command in ['p', 'P', '2p', '2P']]
     return puts + appends + prepared + wrapped + [('abc', '"a999999999p', [['a', 'X', '\x163']])]
+
+
+def readonly_cases():
+    cases = []
+    sessions = ['', 'iabc\x1b', 'iabc\x7f\x1b', 'a日語\x1b', 'OQ\x1b',
+                'o\x1b', 'cc\x1b', 'iabc\rZ\x1b', 'iabc\x1bi\x1b', 'iA\x1baX\x1b']
+    for initial in ['', 'one\ntwo', '日本 x\n z']:
+        for session in sessions:
+            for put in ['', '".p', '".P', '".2p', '".2P']:
+                cases.append((initial, session + put, '.:/', None, None))
+    for initial in ['', 'one\ntwo']:
+        for command in [':foo\r', ':  foo  \r', ':foo\r:\r', ':foo\r:bar\x1b', ':  \r']:
+            for put in ['', '":p', '":2P']:
+                cases.append((initial, command + put, '.:/', None, None))
+        for pattern in ['', 'find', 'a\nb', '日本', '\n']:
+            for kind in ['v', 'V']:
+                for prefix in ['', 'l', '$']:
+                    for put in ['"/p', '"/P', '"/2p']:
+                        cases.append((initial, prefix + put, '.:/', [['/', pattern, kind]], None))
+        for register in '.:%/#':
+            for operation in ['yy', 'dd', 'x', 'dw']:
+                cases.append((initial, '"' + register + operation, '.:/%#', None, None))
+        for history in [[], ['a'], ['a', 'b file'], ['a', 'b file', 'a'], ['a', 'a'], ['a', './a']]:
+            for put in ['', '"%p', '"%P', '"#p', '"#P', '"%2p']:
+                cases.append((initial, put, '.:/%#', None, history))
+    for history in [['a'], ['a', 'b']]:
+        for number in ['1', '2']:
+            for put in ['"#p', '"#2P']:
+                cases.append(('one', put, '.:/%#', [['#', number, 'v']], history))
+    return cases
 
 
 if __name__ == '__main__':
@@ -221,6 +266,9 @@ if __name__ == '__main__':
     block_fixtures = block_cases()
     for initial, keys, registers in block_fixtures:
         compare(initial, keys, initial_registers=registers)
+    readonly_fixtures = readonly_cases()
+    for initial, keys, observed, registers, history in readonly_fixtures:
+        compare(initial, keys, initial_registers=registers, observed_registers=observed, file_history=history)
     compare('🇯🇵x', 'x', ('🇯', '🇯🇵'))
     compare('👨‍👩x', 'x', ('👨', '👨‍👩'))
-    print(f'differential: {len(cases)} matching cases + 78 mark fixtures + 36 prepared-register fixtures + {len(block_fixtures)} block/register fixtures + 2 specified grapheme differences passed ({version})')
+    print(f'differential: {len(cases)} matching cases + 78 mark fixtures + 36 prepared-register fixtures + {len(block_fixtures)} block/register fixtures + {len(readonly_fixtures)} special-register fixtures + 2 specified grapheme differences passed ({version})')

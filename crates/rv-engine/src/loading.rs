@@ -1,4 +1,4 @@
-use crate::{BufferId, Editor, Effect, Mode, RequestId};
+use crate::{BufferId, Editor, Effect, Mode, RequestId, WindowId};
 use rv_core::{Buffer, FileMeta, FileOptions, IoError, Loaded, Pos};
 use std::path::PathBuf;
 
@@ -12,6 +12,7 @@ pub struct BufferFile {
 pub(super) struct PendingLoad {
     request: RequestId,
     buffer: BufferId,
+    window: WindowId,
     path: PathBuf,
 }
 impl Editor {
@@ -31,6 +32,7 @@ impl Editor {
         self.pending_load = Some(PendingLoad {
             request,
             buffer: self.windows[self.active_window].buffer,
+            window: self.active_window,
             path: path.clone(),
         });
         self.message = Some("読み込み中".into());
@@ -51,10 +53,32 @@ impl Editor {
         let pending = self.pending_load.take().expect("matching load request");
         match result {
             Ok(loaded) => {
-                self.buffers[pending.buffer] = Buffer::new(loaded.text);
-                self.saved_versions.insert(pending.buffer, 0);
+                let original = pending.buffer;
+                let target = if let Some((&id, _)) = self
+                    .buffer_names
+                    .iter()
+                    .find(|(_, name)| **name == pending.path)
+                {
+                    id
+                } else if !self.buffer_names.contains_key(&original)
+                    && self.buffers[original].len_bytes() == 0
+                    && self.buffers[original].version() == 0
+                {
+                    original
+                } else {
+                    self.new_buffer(String::new())
+                };
+                self.buffers[target] = Buffer::new(loaded.text);
+                if target != original {
+                    self.windows[pending.window].alternate = Some(original);
+                }
+                self.windows[pending.window].buffer = target;
+                self.buffer_names
+                    .entry(target)
+                    .or_insert_with(|| pending.path.clone());
+                self.saved_versions.insert(target, 0);
                 self.files.insert(
-                    pending.buffer,
+                    target,
                     BufferFile {
                         path: pending.path,
                         recovery: loaded.recovery.clone(),
@@ -66,7 +90,7 @@ impl Editor {
                 for (_, window) in self
                     .windows
                     .iter_mut()
-                    .filter(|(_, window)| window.buffer == pending.buffer)
+                    .filter(|(_, window)| window.buffer == target)
                 {
                     window.cursor = Pos::default();
                     window.topline = 0;
@@ -74,6 +98,7 @@ impl Editor {
                     window.desired_column = None;
                 }
                 self.mode = Mode::Normal;
+                self.insert_recording = None;
                 self.parser.reset();
                 self.command_line = None;
                 self.message = if loaded.recovery.is_some() {

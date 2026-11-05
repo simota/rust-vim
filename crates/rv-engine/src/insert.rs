@@ -46,10 +46,19 @@ impl Editor {
         }
         let pos = self.windows[self.active_window].cursor;
         self.insert_start = self.buffer().pos_to_byte(pos).expect("insert start");
+        self.insert_recording = Some(Vec::new());
     }
 
     pub(super) fn insert_key(&mut self, key: Key) {
+        let version = self.buffer().version();
         self.insert_key_with_policy(key, rv_core::MarkPolicy::Text);
+        if key == Key::Escape {
+            self.last_insert = self.insert_recording.take();
+        } else if self.buffer().version() != version
+            && let Some(record) = self.insert_recording.as_mut()
+        {
+            record.push(key);
+        }
     }
     fn insert_key_with_policy(&mut self, key: Key, policy: rv_core::MarkPolicy) {
         let pos = self.windows[self.active_window].cursor;

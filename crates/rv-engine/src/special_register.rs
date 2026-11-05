@@ -1,0 +1,105 @@
+use crate::{BufferId, Editor, Key, KeySource, QueuedKey, Register, RegisterKind};
+use std::path::PathBuf;
+impl Editor {
+    pub fn buffer_number(&self, id: BufferId) -> Option<u32> {
+        self.buffer_numbers.get(&id).copied()
+    }
+    pub fn set_search_pattern(&mut self, pattern: String) {
+        self.search_pattern = (!pattern.is_empty()).then_some(pattern);
+    }
+    pub(super) fn new_buffer(&mut self, text: String) -> BufferId {
+        let id = self.buffers.insert(rv_core::Buffer::new(text));
+        self.next_buffer_number = self
+            .next_buffer_number
+            .checked_add(1)
+            .expect("buffer number overflow");
+        self.buffer_numbers.insert(id, self.next_buffer_number);
+        id
+    }
+    pub(super) fn name_buffer(&mut self, path: PathBuf) -> BufferId {
+        if let Some((&id, _)) = self.buffer_names.iter().find(|(_, name)| **name == path) {
+            return id;
+        }
+        let id = self.new_buffer(String::new());
+        self.buffer_names.insert(id, path);
+        id
+    }
+    pub(super) fn select_alternate(&mut self, name: &str) -> bool {
+        let target = if name.as_bytes().first().is_some_and(u8::is_ascii_digit) {
+            let number: String = name.chars().take_while(char::is_ascii_digit).collect();
+            number.parse::<u32>().ok().and_then(|n| {
+                self.buffer_numbers
+                    .iter()
+                    .find(|(_, number)| **number == n)
+                    .map(|(&id, _)| id)
+            })
+        } else {
+            self.buffer_names
+                .iter()
+                .find(|(_, path)| path.to_string_lossy() == name)
+                .map(|(&id, _)| id)
+        };
+        if let Some(id) = target {
+            self.windows[self.active_window].alternate = Some(id);
+            true
+        } else {
+            false
+        }
+    }
+    pub(super) fn special_register(&self, name: char) -> Option<Register> {
+        let text = match name {
+            '.' => {
+                let mut text = String::new();
+                for key in self.last_insert.as_ref()? {
+                    match key {
+                        Key::Char(c) => text.push(*c),
+                        Key::Enter => text.push('\n'),
+                        Key::Backspace => text.push_str("\u{80}kb"),
+                        _ => {}
+                    }
+                }
+                text
+            }
+            ':' => self.last_command.clone()?,
+            '/' => self.search_pattern.clone()?,
+            '%' => self
+                .buffer_names
+                .get(&self.windows[self.active_window].buffer)?
+                .to_string_lossy()
+                .into_owned(),
+            '#' => self
+                .buffer_names
+                .get(&self.windows[self.active_window].alternate?)?
+                .to_string_lossy()
+                .into_owned(),
+            _ => return None,
+        };
+        Some(Register {
+            text,
+            kind: RegisterKind::Charwise,
+        })
+    }
+    pub(super) fn put_last_insert(&mut self, before: bool, count: u32) {
+        let Some(keys) = self.last_insert.clone() else {
+            self.message = Some("直前の挿入がありません".into());
+            return;
+        };
+        self.enter_insert(if before { 'i' } else { 'a' });
+        let mut replay = Vec::new();
+        if !keys.is_empty() {
+            for _ in 0..count {
+                replay.extend(keys.iter().copied().map(|key| QueuedKey {
+                    key,
+                    source: KeySource::Script,
+                    remap: false,
+                }));
+            }
+        }
+        replay.push(QueuedKey {
+            key: Key::Escape,
+            source: KeySource::Script,
+            remap: false,
+        });
+        self.prepend_keys(replay);
+    }
+}

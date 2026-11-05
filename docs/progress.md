@@ -3,16 +3,16 @@
 ## 現在
 
 M1の実装とローカル通過条件を完了し、M2の入力キュー・コマンド解析を実装・検証した。M0の実装とローカル代替検証も完了。開始時点には設計文書3件のみで、コードとコミットはなかった。
-直近はM2のLinux X11クリップボードを実装し、隔離環境のRust/ネイティブ差分/ptyを含む全CIでローカルとDockerの両方を検証した。M2全体の通過条件は未達。
+直近はM2の読み取り専用レジスタを実装し、追加480件のネイティブ全状態差分と、既存コーパス/クリップボード/ptyを含むローカル全CIが成功した。前項のX11クリップボードはローカル/Docker両方のCIを通過済み。M2全体の通過条件は未達。
 
 ## 作業の範囲と検証計画
 
-全体はM0〜M5とリリース検証。今回はM2のLinux X11クリップボードを実装し、既存の非同期エンジン境界へ接続する。coding-implement、T1、質問なし。既存のワーカー/mpscを使い、所有者は永続する専用ワーカー、要求は直列。通常UTF-8とVimの型付きターゲット、INCR、大きい値、所有権喪失、失敗/タイムアウトを検証する。既存のx11rb 0.13.2のローカルソースをAPIの一次資料とし、実行ファイルだけへ固定依存を追加する。読み取り専用値、undo/repeat/Visual等はDEFERRED。
-予測: Xvfb上のclipboardバックエンドテストはAPI未定義でexit 101、実装後成功。PRIMARY/CLIPBOARDを独立に保ち、自己所有時は幅を維持、外部のVim形式は実測の幅と行末規則へ変換する。1 MiBの相互転送、所有権喪失、応答しない所有者を検証し、補助Vimとの差分と全CIを通す。バックエンドを実行して確認するまでチェック2項目は閉じない。
+全体はM0〜M5とリリース検証。今回はM2の読み取り専用レジスタ. : % # /を状態から導出する。coding-explore/planで固定Vimのget_spec_reg/do_put/stuff_insertedを読んで値を実測し、coding-implementで先行テストから進める。T1、質問/新規依存なし。通常の値はCowで借用を保ち、特殊値は挿入履歴・Ex履歴・バッファ名/代替BufferId・検索状態から導出する。M3の検索UI/Exパーサは実装せず、検索状態を更新するAPIを接続点にする。undo/repeat/マクロ/Visual等はDEFERRED。
+予測: readonly統合テストは特殊値/履歴API未定義でexit 101、実装後成功。.のp/PはInsertへのキー再投入でBackspace/改行/カウントを再現する。ファイル名の表記を保持し、バッファIDを跨ぐ名前/代替名、:wの命名時点、保存完了とファイル切替の干渉を検証する。Vimに合わせ、/の事前設定と#のオペレータ書込(0への別名)を通常の読み取り専用値とは区別する。既存テストとコーパスを保ち、新しい特殊レジスタ差分と全CIを通す。
 
 ## 次の作業
 
-M2の読み取り専用レジスタの値の導出を進める。その後undoツリー、ドットリピート、マクロ、Visual等へ進む。Visualからのテキストオブジェクト選択拡張と、カウント付きInsertの実行も残件。手書き200件以上・固定シード生成10,000件以上の編集差分一致は、必要なM2機能を含めて通すまでM2の通過条件を閉じない。人の確認待ちは従来のCI3項目と夜間性能実行で、追加なし。
+M2のundoツリーを進める。その後ドットリピート、マクロ、Visual等へ進む。Visualからのテキストオブジェクト選択拡張と、カウント付きInsertの実行も残件。手書き200件以上・固定シード生成10,000件以上の編集差分一致は、必要なM2機能を含めて通すまでM2の通過条件を閉じない。人の確認待ちは従来のCI3項目と夜間性能実行で、追加なし。
 
 ## 環境
 
@@ -372,3 +372,17 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - 最終のローカル/Dockerの `sh scripts/ci.sh` は両方exit 0。lockedビルド・fmt・全target/feature clippy・親199 Rustテスト（ignore 0、Dockerではさらに既存の非特権子テスト1件）・通常pty・通常差分2,671件・マークfixture78件・事前レジスタfixture36件・Blockwise/追記fixture853件・指定差異2件・新規クリップボード全状態/公開形式172件・新規pty6件・マークTransaction差分63件・Python4テストが全て成功した。Clipboardの読み書き2項目をチェックし、読み取りの仮印を外した。新規Rustテスト7件、既存mainテスト1件は実装された配送経路の検証へ更新した。
 - 変更18ファイルを検証した。Rust7件（lib/main、clipboard、clipboard/{codec,x11,tests}、examples/clipboard-driver）は両環境のビルド・テスト・差分/ptyでexecuted。Python2件は新しい全状態差分172件とpty6件でexecuted。scripts/ci.sh、Dockerfile、manifest/Cargo.lockの4件はlockedビルドと両CI/Docker buildでexecuted。文書5件（design/decisions/progress/implementation-checklist/third-party）はコード・実測・未チェック残件・出典/ライセンスとの整合をinspected（実行対象のない仕様/記録）とし、git diff --checkでも確認した。mainのDEFERREDを外し、残るinput.rsのrepeat/カウント付きInsertのTODO 1件と残件が一致。UNVERIFIED残件0。engine/coreのコード、Bufferの変更経路、既存コーパスは変更していない。
 - goal全体はPARTIAL。次は読み取り専用レジスタ、その後undo/ドット/マクロ/Visual、M2の固定シード生成10,000件と通過条件を進める。M3〜M5と最新cloneのリリース検証は未達。人の確認待ちは従来の許可された4項目だけで追加なし。性能は今回再計測していない。直近M1の起動最大2.744832 ms・100 MB読み込み最大218.678406 ms・入力最大p99 0.564538 msは今回の新機能と最終リリースの性能を証明せず、最新cloneで改めて測る。
+
+## 2026-11-06 M2 特殊レジスタ
+
+- `. : % # /` の値を状態から導出した。通常値の借用を保つCow、特殊5値の観測、Insertの生キー記録とp/Pでの再投入、確定Ex入力、検索値API、BufferIdごとの名前と番号、Windowの代替IDを追加した。名前と保存済みI/Oメタデータを分け、初回:wの失敗時の名前と別名への保存、ファイル切替後の古いwq完了を扱う。
+- 先行テストはAPI未定義でexit 101。最初はgetterの条件を誤って編集し、新規10件中4件が失敗した。実ファイルを確認して修正した後、旧テストの#拒否の仮定が失敗。ネイティブとvalid_yank_regで#のオペレータ書込は0の別名と確認し、ケースを削除せず期待値を訂正した。set_registerの/と#は検索状態/代替ID更新という別の責務で、. : %の拒否は維持する。
+- 最初の追加差分468件中70件が不一致。58件はLFパターンの貼付がVimの行内NULになるためで、12件は同じバッファの再読込で代替IDを変えていたため。先行回帰テストを失敗させ、fake registerのLF→NULと同一ID時の代替保持へ修正した。従来のjoin(getline)では区切りとNULを区別できないので、行配列/getregの配列から行内NLをNULへ復号して比較する。比較対象やケース数は減らしていない。
+- 修正後468/468件が一致。さらに/tmp/a→/tmp/./aで最初の名前表記が失われる先行テストをexit 101で失敗させ、名前のentryを保持する修正後に成功。別表記12件を追加し、独立ptyによる一時4スレッド診断で480/480件の本文・カーソル・レジスタ・マークが全て一致（exit 0）。正式CIは従来どおり直列。新規Rust統合テストは12件で、rv-engine全テストが成功。clippyのmap_entry指摘もEntryへ修正し成功した。
+- 全CIはRV_CLIPBOARD_VIM=/tmp/rust-vim-clipboard-reference/source/vim-8.2.3995/src/vimを指定し、/tmp/rust-vim-readonly-ci.logへ実行してexit 0で完了した。lockedビルド、fmt、全target/feature clippy、全211 Rustテスト（ignore 0）、通常pty、通常差分2,671件、マークfixture78件、事前レジスタfixture36件、Blockwise/追記853件、特殊レジスタ480件、指定差異2件、クリップボード全状態/公開形式172件とpty6件、マークTransaction差分63件、Python4テストが全て成功。読み取り専用のチェックを完了にした。今回のコードでDocker CIは再実行しておらず、前項のDocker結果とは区別する。
+- DEFERREDはinput.rsのrepeat/カウント付きInsert（TODO 1件）、undo/マクロ/Visual、M2の生成10,000件と通過条件、M3〜M5、最新cloneのリリース検証。検索UI/Exパーサと名前パターンによるバッファ選択の関数公開は後続へ接続し、今回の準備APIだけで完成とはしない。新規依存、engineへのI/O、Bufferの変更経路は追加していない。人の確認待ちは既存4項目のみ。
+- 性能は再計測していない。直近M1の起動最大2.744832 ms・100 MB読込最大218.678406 ms・入力最大p99 0.564538 msは今回の追加機能や最終リリースを証明しない。goal全体はPARTIAL、阻害要因なし。
+
+- 次項目の読み取り調査（コード変更0）: coreのBuffer::applyは既にChangeNoticeへ逆順のinverseを返すが、undoノードと開いたグループの状態はまだない。engineのdrain_inputはTyped/Mapped/Macro/Scriptを保持しており、ここがInsert外の区切り候補。固定Vimのundo.c::u_savecommon/u_undoredo/u_undo/u_redoを読み、マークを保存・復元する処理と、undo後の新規変更を分岐へ残す処理を確認した。/tmp/rust-vim-undo-native.jsonの24件と/tmp/rust-vim-undo-mark-native.jsonの60件をptyで観測（exit 0）。これらは次のテスト設計の材料で、未実装engineとの一致やundo項目の完了を意味しない。
+
+- 変更19ファイルを検証した。Rust13件（engine/srcのlib/input/insert/loading/put/register/saving/special_register、examples/diff-driver、testsのclipboard/register_append/registers/readonly_registers）は影響crate/全workspace/差分でexecuted。Python1件（scripts/differential.py）は既存と追加コーパス、クリップボードからの共通関数呼出しを含む全CIでexecuted。文書5件（design/decisions/progress/implementation-checklist/third-party）はコード・実測・未完了範囲・ライセンスと照合してinspected（実行対象でない仕様/記録）。git diff --check成功。CI開始後にRust/Python14ファイルが変わっていないことをSHA-256でも照合した。新しいTODOは0件で、残るinput.rsのDEFERRED 1件と未完了項目が一致する。UNVERIFIED残件0。今回もprogress、goalはactive/PARTIALのまま。

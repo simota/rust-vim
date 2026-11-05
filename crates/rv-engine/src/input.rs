@@ -62,7 +62,11 @@ impl Editor {
                 Key::Escape => self.command_line = None,
                 Key::Enter => {
                     let command = self.command_line.take().expect("command line");
-                    return self.file_command(&command);
+                    let effects = self.file_command(&command);
+                    if !command.is_empty() {
+                        self.last_command = Some(command);
+                    }
+                    return effects;
                 }
                 Key::Backspace => {
                     command.pop();

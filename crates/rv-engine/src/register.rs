@@ -1,5 +1,5 @@
 use crate::{Editor, Operator, RegisterName};
-use std::collections::BTreeMap;
+use std::{borrow::Cow, collections::BTreeMap};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RegisterKind {
@@ -87,7 +87,7 @@ impl Registers {
         self.values.get(&name)
     }
     fn write(&mut self, name: char, value: Register, style: WriteStyle) {
-        let key = if name == '"' {
+        let key = if matches!(name, '"' | '#') {
             '0'
         } else {
             name.to_ascii_lowercase()
@@ -135,10 +135,36 @@ impl Registers {
     }
 }
 impl Editor {
-    pub fn register(&self, name: RegisterName) -> Option<&Register> {
-        self.registers.get(name.as_char())
+    pub fn register(&self, name: RegisterName) -> Option<Cow<'_, Register>> {
+        if ".:/%#".contains(name.as_char()) {
+            self.special_register(name.as_char()).map(Cow::Owned)
+        } else {
+            self.registers.get(name.as_char()).map(Cow::Borrowed)
+        }
+    }
+    pub fn special_registers(&self) -> BTreeMap<String, [String; 2]> {
+        ".:/%#"
+            .chars()
+            .map(|name| {
+                (
+                    name.to_string(),
+                    [
+                        self.special_register(name)
+                            .map_or_else(String::new, |r| r.text),
+                        "v".into(),
+                    ],
+                )
+            })
+            .collect()
     }
     pub fn set_register(&mut self, name: RegisterName, mut value: Register) -> bool {
+        if name.as_char() == '/' {
+            self.set_search_pattern(value.text);
+            return true;
+        }
+        if name.as_char() == '#' {
+            return self.select_alternate(&value.text);
+        }
         if !self.writable_register(Some(name)) {
             return false;
         }
@@ -168,7 +194,7 @@ impl Editor {
             .collect()
     }
     pub(super) fn writable_register(&mut self, register: Option<RegisterName>) -> bool {
-        if register.is_some_and(|name| ".:/%#".contains(name.as_char())) {
+        if register.is_some_and(|name| ".:/%".contains(name.as_char())) {
             self.message = Some("このレジスタには書き込めません".into());
             return false;
         }

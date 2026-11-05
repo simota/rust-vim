@@ -102,7 +102,7 @@ fn reading_defers_put_and_preserves_the_source_of_queued_input() {
     assert_eq!(editor.input_context(), Some(queued));
     assert_eq!(editor.queued_keys().count(), 0);
     assert_eq!(
-        editor.register(RegisterName::new('+').unwrap()),
+        editor.register(RegisterName::new('+').unwrap()).as_deref(),
         Some(&value("XY", RegisterKind::Charwise))
     );
 }
@@ -130,7 +130,7 @@ fn failed_reads_do_not_paste_old_data_and_resume_waiting_keys() {
         value("OLD", RegisterKind::Charwise)
     ));
     assert_eq!(
-        editor.register(RegisterName::new('+').unwrap()),
+        editor.register(RegisterName::new('+').unwrap()).as_deref(),
         Some(&value("OLD", RegisterKind::Charwise))
     );
     let request = read(input(&mut editor, "\"+p"), Clipboard::Clipboard);
@@ -215,7 +215,10 @@ fn an_unnamed_clipboard_alias_uses_the_cached_value_until_ownership_is_lost() {
     });
     assert!(input(&mut editor, "p").is_empty());
     assert_eq!(editor.buffer().text(), "abc\nabc");
-    assert_eq!(editor.register(RegisterName::new('"').unwrap()), None);
+    assert_eq!(
+        editor.register(RegisterName::new('"').unwrap()).as_deref(),
+        None
+    );
     assert!(editor.message().is_some());
 }
 #[test]
@@ -239,14 +242,17 @@ fn a_late_loss_of_old_ownership_does_not_clear_a_new_value() {
         clipboard: Clipboard::Clipboard,
     });
     assert_eq!(
-        editor.register(RegisterName::new('+').unwrap()),
+        editor.register(RegisterName::new('+').unwrap()).as_deref(),
         Some(&value("bc\n", RegisterKind::Linewise))
     );
     editor.handle(Event::ClipboardLost {
         request: *second,
         clipboard: Clipboard::Clipboard,
     });
-    assert_eq!(editor.register(RegisterName::new('+').unwrap()), None);
+    assert_eq!(
+        editor.register(RegisterName::new('+').unwrap()).as_deref(),
+        None
+    );
     let request = read(input(&mut editor, "\"+p"), Clipboard::Clipboard);
     editor.handle(Event::ClipboardRead {
         request,
@@ -312,8 +318,14 @@ fn a_failed_read_clears_the_unnamed_alias_to_an_old_imported_value() {
         request: second,
         result: Err(IoError("no owner".into())),
     });
-    assert_eq!(editor.register(RegisterName::new('"').unwrap()), None);
-    assert_eq!(editor.register(RegisterName::new('+').unwrap()), None);
+    assert_eq!(
+        editor.register(RegisterName::new('"').unwrap()).as_deref(),
+        None
+    );
+    assert_eq!(
+        editor.register(RegisterName::new('+').unwrap()).as_deref(),
+        None
+    );
     assert!(input(&mut editor, "p").is_empty());
     assert_eq!(editor.buffer().text(), "aNEWlpha\nbeta");
 }

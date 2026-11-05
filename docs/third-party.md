@@ -9,3 +9,5 @@
 `crates/rv-engine/src/block_put.rs` と `register.rs` の矩形貼り付け・大文字追記は、同じ固定ソースの `src/register.c`（do_put/op_yank/str_to_reg）、`src/charset.c`（win_nolbr_chartabsize/getvcol）、`src/mbyte.c`（utf_char2cells/utf_ptr2cells）の規則を参照してRustで実装した。UTF-8バイト単位の補完、折り返し端の追加セル、オペレータと事前設定の追記規則の違いも含む。元のライセンス文は `licenses/Vim.txt` に保持し、pty差分で全状態を照合する。
 
 `crates/rust-vim/src/clipboard/codec.rs` は固定Vimの `src/clipboard.c`（clip_convert_selection/clip_yank_selection/clip_x11_convert_selection_cb/clip_x11_request_selection_cb）、`src/register.c`（str_to_reg）、`src/mbyte.c`（utf_ptr2cells_len/utf_char2cells）を参照し、型付きX11形式・行末・バイト単位の幅をRustで実装した。元のライセンス文は `licenses/Vim.txt` に保持する。X11処理はx11rb 0.13.2の接続/プロトコルAPIで実装し、native Vimとの全状態・公開形式の差分を隔離Xvfb上で実行する。
+
+`crates/rv-engine/src/special_register.rs`、`insert.rs`、`put.rs` の特殊値と挿入履歴の再生は、同じ固定ソースの `src/register.c`（get_spec_reg/do_put/valid_yank_reg/write_reg_contents_ex）と `src/edit.c`（stuff_inserted/get_last_insert_save）の挙動を参照してRustで実装した。生キーのBackspace表現、特殊値内のLF、代替名と書込先の違いを含む。元のライセンス文は `licenses/Vim.txt` に保持し、pty差分で内容・カーソル・レジスタ・マークを照合する。

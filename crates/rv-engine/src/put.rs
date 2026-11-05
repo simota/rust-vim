@@ -6,10 +6,17 @@ impl Editor {
         if name.as_char() == '_' {
             return;
         }
-        let Some(value) = self.register(name).cloned() else {
+        if name.as_char() == '.' {
+            self.put_last_insert(before, count);
+            return;
+        }
+        let Some(mut value) = self.register(name).map(std::borrow::Cow::into_owned) else {
             self.message = Some("レジスタが空です".into());
             return;
         };
+        if ":/%#".contains(name.as_char()) {
+            value.text = value.text.replace('\n', "\0");
+        }
         let pos = self.windows[self.active_window].cursor;
         let line = self.buffer().line_content(pos.line).expect("cursor line");
         let (start, text, policy, mut after) = match value.kind {
