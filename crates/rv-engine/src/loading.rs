@@ -102,6 +102,8 @@ impl Editor {
                 }
                 self.mode = Mode::Normal;
                 self.insert_recording = None;
+                self.insert_count = 1;
+                self.pending_change = None;
                 self.parser.reset();
                 self.command_line = None;
                 self.message = if loaded.recovery.is_some() {

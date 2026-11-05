@@ -9,13 +9,11 @@ impl Editor {
         count: Option<u32>,
         register: Option<RegisterName>,
     ) {
-        if !self.writable_register(register) {
-            return;
-        }
         let pos = self.windows[self.active_window].cursor;
         let Some(mut result) =
             crate::resolve_operator_motion(self.buffer(), pos, motion, count, op)
         else {
+            self.cancel_change();
             if motion == crate::Motion::WordBack {
                 self.execute_motion(motion, count);
             }
@@ -57,9 +55,6 @@ impl Editor {
         count: u32,
         register: Option<RegisterName>,
     ) {
-        if !self.writable_register(register) {
-            return;
-        }
         let pos = self.windows[self.active_window].cursor;
         match crate::text_object::select(self.buffer(), pos, object, count, op) {
             Ok(result) => {
@@ -71,6 +66,7 @@ impl Editor {
                 }
             }
             Err(pos) => {
+                self.cancel_change();
                 let mut pos = self.buffer().floor_pos(pos);
                 let line = self.buffer().line_content(pos.line).unwrap();
                 if pos.byte == line.len_bytes() && pos.byte > 0 {
@@ -97,6 +93,14 @@ impl Editor {
             return;
         }
         let start = result.range.start;
+        let empty_region = result.kind == crate::MotionKind::Exclusive && start == result.range.end;
+        if (op == Operator::Yank || !empty_region) && !self.writable_register(register) {
+            self.set_cursor(start);
+            if op == Operator::Change {
+                self.enter_insert('i');
+            }
+            return;
+        }
         let mut end = result.range.end;
         if result.kind == crate::MotionKind::Inclusive {
             end.byte = self
@@ -172,6 +176,7 @@ impl Editor {
         if count > 1
             && self.windows[self.active_window].cursor.line == self.buffer().line_count() - 1
         {
+            self.cancel_change();
             return;
         }
         let first = self.windows[self.active_window].cursor.line;
@@ -213,6 +218,12 @@ impl Editor {
         undo_start: Pos,
     ) {
         if !self.writable_register(register) {
+            if op != Operator::Yank {
+                self.set_cursor(undo_start);
+            }
+            if op == Operator::Change {
+                self.enter_insert('i');
+            }
             return;
         }
         if op != Operator::Yank && self.buffer().len_bytes() == 0 {

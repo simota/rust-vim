@@ -79,6 +79,10 @@ with tempfile.TemporaryDirectory(prefix='rust-vim-clipboard-diff-') as temporary
                     for command in ['p', 'P', '2p']:
                         for target, data in fixtures:
                             compare(count, 'abc\nx', prefix + '"' + register + command, selection, data, target); count += 1
+            for selection, register in [('clipboard', '+'), ('primary', '*')]:
+                for command in ['p.', '2p3.', 'P.u']:
+                    for target, data in fixtures:
+                        compare(count, 'abc\nx', '"' + register + command, selection, data, target); count += 1
             for keys in ['"+yy', '"*yy', '"+x', '"*x', '"+dd', '"*dd', '"+yyp', '"+yy"+p', '"*yy"*2P']:
                 compare(count, 'alpha\nbeta', keys, 'clipboard', b'untouched', 'UTF8_STRING'); count += 1
             compare(count, 'abc', '"+p', 'clipboard', b'Z' * 1048576, 'UTF8_STRING'); count += 1

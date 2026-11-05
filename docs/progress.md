@@ -3,16 +3,16 @@
 ## 現在
 
 M1の実装とローカル通過条件を完了し、M2の入力キュー・コマンド解析を実装・検証した。M0の実装とローカル代替検証も完了。開始時点には設計文書3件のみで、コードとコミットはなかった。
-直近はM2のundoキー・入力元の区切り・復元カーソル・保存状態と、空バッファ/空行の区別を実装した。全243 Rustテスト、新規undo809件/保存バイト列14件と既存編集/クリップボード/ptyを含む全CI、release性能ゲートとCriterionが成功。M2全体の通過条件は未達。
+直近はM2のカウント付きInsertと通常ドットを実装した。全258 Rustテスト、新規反復2,943件/クリップボード226件と既存差分/全ptyを含む全CI、release性能ゲートとCriterionが成功。M2全体の通過条件は未達。
 
 ## 作業の範囲と検証計画
 
-全体はM0〜M5とリリース検証。coreは42a1a1fで全CIを通してコミット済み。第2単位でM2のundoキー・入力元・カーソル・保存状態を接続し、空バッファと空行の区別も追加して検証した。coding-implementと、ネイティブ不一致の切り分けにcoding-debugを適用。予備ディレクトリから主作業ツリーへ適用済みで、以後は主作業ツリーが正（/tmpの予備コードは古い）。新規依存/I/Oなし、T1、質問なし。
-予測: 主作業ツリーの先行undo統合テストはキー未実装でexit 101、基本接続後は14件成功・複数行を往復するScriptのカーソル1件が失敗。この再現を固定undo.cの変更行範囲から復元位置を選ぶ処理へ合わせて修正し、15件成功。coreのundo/redoはHistoryChangeとして通知と方向・保存カーソル・復元候補行を返す。Vimの:normal!を-cで準備するScript入力をハーネスへ追加し、Typed773件+Script36件の全状態809件で検証する。通常ドット/マクロ記録再生/Visual/生成10,000件、M3〜M5とリリースはDEFERRED。undo行数・カーソル・レジスタの不一致は範囲外へ逃がさず、先行テストと固定ソースで診断する。
+全体はM0〜M5とリリース検証。前turnはa055341でundo統合・保存の空状態・全CI/性能を完了したためprogress。今回はカウント付きInsertと通常のドットリピート。coding-implement、T1、新規依存/I/O/質問なし。既存のCommandと挿入キー記録、prepend_keys、Source::Script/remap=false、undo境界を使う。変更コマンドと挿入テープを保持し、カウントは正規化したCommandの値を置換して再解析する。挿入カウントはEscapeで1回分ずつ再投入し、履歴を内部の繰返しで拡張しない。スナップショットの本文差分を繰り返す案は、位置/対象とBackspaceの再解決が変わるので採用しない。
+予測: 先行repeat統合テストは未実装のカウント/ドットでexit101、実装後に本文/カーソル/レジスタ/undoが一致。前回の固定Vim実測47件をオラクルにし、追加の全状態差分で反証する。番号1〜8の反復は次番号へ進め、空のInsert・失敗した変更・yankを区別する。".pは挿入コマンドへ変わるため、Putをそのまま繰り返して回数を増やさない。通常マクロ/Visual、M2生成10,000件と通過条件、M3〜M5/最終cloneはDEFERRED。
 
 ## 次の作業
 
-M2のカウント付きInsertとドットリピートを先行テストから進める。その後マクロ、Visual等へ進む。Visualからのテキストオブジェクト選択拡張と、カウント付きInsertの実行も残件。手書き200件以上・固定シード生成10,000件以上の編集差分一致は、必要なM2機能を含めて通すまでM2の通過条件を閉じない。人の確認待ちは従来のCI3項目と夜間性能実行で、追加なし。
+M2のマクロ記録/再生を先行テストから進め、その後Visual等へ進む。Visualからのテキストオブジェクト選択拡張も残件。手書き200件以上・固定シード生成10,000件以上の編集差分一致は、必要なM2機能を含めて通すまでM2の通過条件を閉じない。人の確認待ちは従来のCI3項目と夜間性能実行で、追加なし。
 
 ## 環境
 
@@ -418,3 +418,30 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 
 - 最終コードの全CI（/tmp/rust-vim-undo-engine-verified-ci.log）はexit0。lockedビルド、fmt、全target/feature clippy、243 Rustテスト（ignore0）、通常pty、undo pty7件、空バッファ保存14件、通常差分2,671件、マークfixture78件、事前レジスタfixture36件、Blockwise/追記853件、特殊レジスタ480件、指定差異2件、undo全状態809件、クリップボード172件とpty6件、マークTransaction既存63件+undo/redo189件+編集後設定4件、Python4テストが全て成功した。ハンドル70071のexit0と最終成功マーカーを確認し、Rust/Python/Shell20ソースのSHA-256が開始後に変わっていないことも照合した。M2のundo5項目は全てチェック済み。Docker CIは今回のコードでは再実行していない。
 - 変更25ファイルを検証。Rust15件（rust-vim/src/main、core/src/lib・undo、core/tests/undo・empty_buffer、engine/examples/diff-driver、engine/src/input・insert・lib・loading・operator・parser・saving・undo、engine/tests/undo）は影響crate・全workspace・差分/ptyを含む全CIでexecuted。Python4件（differential・differential-undo・differential-empty・pty-undo）とShell1件（ci.sh）は全CIでexecuted。文書5件（design/decisions/progress/implementation-checklist/third-party）は実測・コード・未完了範囲・出典と照合してinspected（実行対象でない仕様/記録）。git diff --check成功。新規TODO0件、残るinput.rsのrepeat/カウント付きInsertのDEFERRED1件と未完了項目を照合した。UNVERIFIED残件0。今回もprogressで、goalはactive/PARTIALのまま。通常ドット/カウント付きInsert/マクロ/Visual、生成10,000件とM2通過条件、M3〜M5、最新cloneの最終検証は未達。人の確認待ちは既存4件だけで追加なし。
+
+## 2026-11-06 カウント付きInsert・ドットの差分診断（進行中）
+
+- 新規全状態2,175件の初回診断は2,141一致/34不一致。coding-debugのT1として既存単位内で診断する。残るマクロ/Visual等は今回の範囲外。失敗c$、カウント不足の括弧オブジェクト、undo後のcbで、挿入テープXYがNormalのX/Yとして実行され、本文/レジスタを破壊する。Vim normal.c::clearopbeep → misc1.c::beep_flush → getchar.c::flush_buffers(FLUSH_MINIMAL)はstuff bufferと先頭の非打鍵入力を破棄するが、現在のcancel_changeは候補だけを消す。予測: 失敗時に先頭の非Typed入力を破棄すると33件が解消する。単体で失敗リピート後のTyped入力が残ることも検証する。残る読取専用ddのカーソルは別途診断し、まとめて原因にしない。初回全CI/文書/コミットは未実施。
+
+- flush修正の先行単体はexit101→修正後成功。初回の失敗33件をそのまま再実行して全一致し、予測hit。読取専用の別原因: normal.c::nv_lineopとops.c::do_pending_operatorは操作開始点へ移動してからop_deleteでレジスタを拒否する。しかもop_deleteはOKを返すのでop_changeはInsertに入る。こちらは対象解決前のwritable_registerで戻っていた。読み取り専用dd/db/ccとドットの回帰単体は先行exit101。予測: writable判定を正規化範囲の後へ移し、失敗した生成入力もflushし、ChangeはInsertへ入ると先行単体と残る1差分が一致する。nativeの未終了cc調査はEscape不足で状態採取がtimeoutとなったため結果に数えず、Escapeを含む観測で取り直した。
+
+- 読取専用の先行回帰も修正後成功（予測hit）。元2,175件を削らず、読取専用のd/c・対象・日本語・先行移動・反復カウント480件を追加して2,655件へ拡張した。独立pty4並列の診断実行は2,655/2,655全状態一致（/tmp/rust-vim-repeat-sweep-round2.log、ハンドル56466のexit0）。診断の並列化は隔離した一時ディレクトリ/ptyのみで、正式CIは従来どおり順次実行する。Rust256テスト、ignore0、fmt/clippyもexit0。全CI/性能はこれから実行するため、この時点では成功扱いにしない。
+- 非同期クリップボードの反復は再読込・カウント置換の保持・undo後の反復を統合テストへ追加して成功。実行ファイルのpty4件もカウント付きi/O・2.・失敗c$・undoと保存バイト列/termios復元を確認して成功（/tmp/rust-vim-repeat-pty.log）。既存クリップボード差分172件へ反復54件を追加し、正式CIで全226件を検証する。依存追加なし、cargo treeで方向不変、core/engine/srcにfs/io/process/tokio追加なし、ropeyはcore内だけ。
+
+- 次単位の読取専用調査（coding-explore、コード変更0）: 「記録する打鍵を現在の入力処理のどこで識別し、再帰をどこで止めるか」を問いに、engineのEvent::Key/Input → drain_input → consume_keyと固定Vimのregister.c::do_record/stuff_yank/do_execreg、getchar.c::gotchars/get_recorded、normal.c::nv_record/nv_atを確認した。記録はTyped原入力、展開はMacro、qの停止キーを保存から除外し、マクロ実行中のqは無効にする。番号/名前/無名への記録、@@、大文字追記、種類と無名参照の保持を要検証。/tmp/rust-vim-macro-native.jsonの22件で、qa3iXY<Esc>.qは展開を記録せず、qa…@a…qも@aだけを記録した。l@a/h@aの再帰は端のモーション失敗で停止した。大文字追記はLinewise/Blockwiseの種類を保ち最後の行に連結する。最初の予備プローブは誤ってlh@aの無限反復を用意してtimeoutとなり、成功には数えず、端へ進む再帰へ修正してexit0を確認した。通常モーションの失敗通知とq/@の解析・記録・展開は次単位の残件。今回のRepeat全CIの実装ソースには触れていない。
+
+- 現コードの性能再計測はsh scripts/bench.shがexit0（ハンドル57709、/tmp/rust-vim-repeat-bench.log）。release/全featureの全10指標×100サンプルのゲートとCriterion全10条件が成功。起動最大2.542807 ms、100 MB読込最大はASCII178.282811 ms/Unicode223.283331 ms/単一行209.159826 ms、入力の最大p99は単一行先頭0.632930 ms（最大サンプル0.975522 ms）。全て30 ms/1,000 ms/p99 16 ms内。生データtarget/performance/observations.jsonを/tmp/rust-vim-repeat-observations.jsonにも保存し、Criterionはtarget/criterion。バイナリSHA-256は4884cc4a674451aa6cde7bb263554636ea8827ea7d7e75f6a614a2877666d1c1。CIと並行したローカル測定であり、M3〜M5実装後と最新cloneの最終測定は未達。通常のworkspaceテスト256件はignore0。cargo benchがライブラリの通常テストをignored表示することと混同しない。
+
+- 最終見直しで読取専用Yankへの波及を反証した。ll"%yyはnativeが列3を保つのに現実装が列1へ移る。新しい範囲解決後の拒否が、nv_lineopでカーソルを動かさないYankにもundo_startを適用したことが原因。ll"%y2j/yb/yiwは一致。修正予測: Linewise拒否時のset_cursorをYankでは行わないと先行回帰と追加差分が一致する。/tmp/rust-vim-repeat-ci.logの全CIは256 Rust/全pty/空保存14件を通過し既存矩形差分中だったが、自分のCI PID117963と子をSIGTERMで終了した。ハンドル81141はexit143。この途中CIを全成功と数えず、修正後に全CIを再実行する。先の性能値も修正前の実装の測定であり、修正後の値を再取得する。
+
+- Yankの修正後エンジン全テスト成功。続いて空範囲を反証し、()に"%ci(ab<BS><BS><Esc>.x<Esc>はnativeが)だがRustが(x)と判明した。ops.c::do_pending_operatorのoap->emptyはExclusiveかつ同じ始終点で、op_deleteはこの場合レジスタ検証より前にu_save_cursorへ戻る。現実装は空範囲も拒否して内部入力をflushしていた。予測: Yank以外の空Exclusive範囲ではwritable判定を省き、挿入テープをそのまま実行すると先行テストが一致する。空行のccはLinewiseなので従来の拒否を保つ。最初の空ccプローブはドット後にInsertが残るnative仕様に対しEscape不足でtimeout、Escapeを追加した観測は一致した。空括弧の不一致とは分けて記録する。2回目の全CI/性能は自分のプロセスツリーを終了し、ハンドル15044/34889のexit143を確認。途中の成功を最終証拠にしない。
+
+- 空範囲の先行回帰はexit101→修正後成功（予測hit）。読取専用720件の単独再検証も、ソースを変える前に自分のPID138285と子を終了し、ハンドル1521のexit143を確認したので成功数には入れない。元コーパス2,655件を維持してYank240件と空範囲48件を追加し、2,943件の全状態診断を開始した。今回の不具合による既存ファイルへの書込なし（テストの一時バッファ/一時ファイルだけ）。通常のモーション解決、文字範囲、行範囲、delete_charの拒否順序を読み直し、空Exclusiveの例外は文字範囲だけへ置いた。
+
+- 3回目の診断は2,943/2,943全状態一致（/tmp/rust-vim-repeat-sweep-round3.log、ハンドル16479のexit0）。修正後Rust258テスト/ignore0、fmt/clippyが全成功。新規クリップボード反復を含む226件も、独立X11の実データと全状態が一致（/tmp/rust-vim-repeat-clipboard.log、ハンドル48544のexit0）。これで実装を固定し、/tmp/rust-vim-repeat-final-ci.logへ正式な全CIを、/tmp/rust-vim-repeat-final-bench.logへ性能を再実行する。これらの完了ハンドルと最終マーカーを確認するまで、全CI/現コードの性能は未完了とする。
+
+- 最終コードのsh scripts/bench.shはexit0（ハンドル29507、/tmp/rust-vim-repeat-final-bench.log）。release/全featureで全10指標×100サンプルのゲートとCriterion全10条件が成功。起動最大2.443438 ms、100 MB読込最大ASCII184.242316 ms/Unicode222.802652 ms/単一行211.840722 ms、入力の最大p99は単一行先頭0.663823 ms、全入力サンプルの最大0.962994 ms。基準30 ms/1,000 ms/p99 16 ms内。生データtarget/performance/observations.json（/tmp/rust-vim-repeat-final-observations.jsonにも保存）、Criterionはtarget/criterion。バイナリSHA-256はbe9ae1da27e2d668393be5ac2a896095bc1a31b8c8b460694b6dce7d3165b97c。CIと並行した現コードのローカル測定であり、以前の途中コードの測定と区別する。最新cloneでの最終完了条件はまだ未達。
+
+- 最終コードの全CI（/tmp/rust-vim-repeat-final-ci.log）はexit0（ハンドル7905）。lockedビルド、fmt、全target/feature clippy、258 Rustテスト（ignore0）、通常pty、undo pty7件、反復pty4件、空保存14件、通常差分2,671件/マークfixture78件/事前レジスタ36件/矩形・追記853件/特殊レジスタ480件/指定差異2件、undo809件、反復2,943件、クリップボード226件とpty6件、マークTransaction既存63件+undo/redo189件+編集後設定4件、Python4テストが全て成功した。完了ハンドルと最後のOKを確認し、開始時のRust/Python/Shell全ソースSHA-256が変わっていないことも照合した。2回の中断CIと中断した性能測定/部分診断は、この成功へ合算していない。Dockerは現コードで再実行していない。
+- 変更17ファイルを検証した。Rust8件（engine/src/input・insert・lib・loading・operator・register・repeat、engine/tests/repeat）は影響crate/全workspace/全CIでexecuted。Python3件（differential-repeat・differential-clipboard・pty-repeat）とShell1件（ci.sh）は全CIでexecuted。文書5件（design・decisions・progress・implementation-checklist・third-party）は実測/仕様/出典/未完了範囲と照合してinspected（実行対象でない仕様・記録）。git diff --check成功。今回の新規TODO0件、旧反復/カウント付きInsertのDEFERRED1件を解消。17変更/17証拠あり、今回単位のUNVERIFIED0。ドット2項目をチェック済みにした。
+- 今回単位は完了してprogress。goal全体はactive/PARTIAL。マクロ、通常モーションの失敗による再帰停止、Visual、必要な全M2機能を含む生成10,000件とM2通過条件、M3〜M5、最新cloneのリリース完了条件はDEFERRED。人の確認待ちは既存4件だけで増減なし。新たな確認依頼や意図的差異は追加しない。次は予備調査22件を踏まえ、マクロを失敗するテストから実装する。

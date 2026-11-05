@@ -195,6 +195,7 @@ impl Editor {
     }
     pub(super) fn writable_register(&mut self, register: Option<RegisterName>) -> bool {
         if register.is_some_and(|name| ".:/%".contains(name.as_char())) {
+            self.flush_generated_input();
             self.message = Some("このレジスタには書き込めません".into());
             return false;
         }

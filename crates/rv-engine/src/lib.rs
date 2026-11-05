@@ -11,6 +11,7 @@ pub use operator_motion::{MotionKind, MotionResult, resolve_operator_motion};
 pub use text_object::resolve_text_object;
 mod put;
 mod register;
+mod repeat;
 mod special_register;
 pub use register::{Register, RegisterKind};
 mod input;
@@ -161,6 +162,10 @@ pub struct Editor {
     buffer_names: std::collections::HashMap<BufferId, std::path::PathBuf>,
     buffer_numbers: std::collections::HashMap<BufferId, u32>,
     next_buffer_number: u32,
+    last_change: Option<repeat::Change>,
+    pending_change: Option<repeat::Change>,
+    insert_count: u32,
+    insert_open_line: bool,
     last_insert: Option<Vec<Key>>,
     insert_recording: Option<Vec<Key>>,
     last_command: Option<String>,
@@ -209,6 +214,10 @@ impl Default for Editor {
             buffer_names: std::collections::HashMap::new(),
             buffer_numbers: [(buffer, 1)].into_iter().collect(),
             next_buffer_number: 1,
+            last_change: None,
+            pending_change: None,
+            insert_count: 1,
+            insert_open_line: false,
             last_insert: None,
             insert_recording: None,
             last_command: None,

@@ -27,6 +27,15 @@ impl Editor {
             self.input.push_front(key);
         }
     }
+    pub(super) fn flush_generated_input(&mut self) {
+        while self
+            .input
+            .front()
+            .is_some_and(|key| key.source != KeySource::Typed)
+        {
+            self.input.pop_front();
+        }
+    }
     pub fn queued_keys(&self) -> impl Iterator<Item = &QueuedKey> {
         self.input.iter()
     }
@@ -79,6 +88,7 @@ impl Editor {
                 _ => {}
             }
         } else if let Parse::Done(command) = self.parser.push(key) {
+            self.begin_change(command);
             match command {
                 Command::Move { motion, count } => self.execute_motion(motion, count),
                 Command::DeleteChar { register, count } => {
@@ -108,22 +118,23 @@ impl Editor {
                     count,
                 } => {
                     if let Some(clipboard) = register.and_then(crate::Clipboard::from_register) {
+                        self.finish_change();
                         return self.read_clipboard(clipboard, before, count.unwrap_or(1));
                     }
                     self.put(before, count.unwrap_or(1), register);
                 }
-                Command::EnterInsert {
-                    entry,
-                    count: None | Some(1),
-                } => self.enter_insert(entry.key()),
+                Command::EnterInsert { entry, count } => {
+                    self.enter_insert(entry.key());
+                    self.insert_count = count.unwrap_or(1);
+                }
+                Command::Repeat { count } => self.repeat_change(count),
                 Command::Undo { count } => self.undo_changes(false, count.unwrap_or(1)),
                 Command::Redo { count } => self.undo_changes(true, count.unwrap_or(1)),
                 Command::EarlierChange { count } => self.move_history(false, count.unwrap_or(1)),
                 Command::LaterChange { count } => self.move_history(true, count.unwrap_or(1)),
                 Command::StartEx => self.command_line = Some(String::new()),
-                // #TODO(agent): DEFERRED M2 repeat and count-insert execution.
-                _ => self.message = Some("このコマンドの実行は未実装です".into()),
             }
+            self.finish_change();
         }
         Vec::new()
     }

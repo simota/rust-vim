@@ -17,3 +17,6 @@
 `crates/rv-engine/src/undo.rs` の復元とcoreのHistoryChangeは固定Vimの `src/undo.c`（u_undoredo/u_undo/undo_time）を参照し、差分ノードの行範囲へ適応した。オペレータがundo位置を保存する時点は `src/normal.c`（nv_lineop）、`src/ops.c`（操作範囲の整列/op_delete/op_change）、`src/change.c`（del_lines）の処理を参照した。元のライセンス文は `licenses/Vim.txt` に保持する。
 
 空バッファと既存の空行の区別は、同じ固定ソースの `src/memline.c`（ML_EMPTYの初期化、文字置換、最後の行の削除）と `src/bufwrite.c` の空バッファ保存の規則を参照し、Snapshotと差分履歴へ状態を適応した。元のライセンス文は `licenses/Vim.txt` に保持し、実ptyの保存バイト列14件で検証する。
+
+
+`crates/rv-engine/src/repeat.rs`、`insert.rs`、`input.rs`のカウント付き挿入・変更の反復・失敗時の入力破棄は、固定Vim 8.2.3995の `src/getchar.c`（start_redo/start_redo_ins/flush_buffers）、`src/edit.c`（ins_esc/stuff_inserted）、`src/normal.c`（nv_dot/clearopbeep/nv_lineop）、`src/misc1.c`（beep_flush）の挙動を参照した。読取専用レジスタを拒否する順序は `src/ops.c`（do_pending_operator/op_delete/op_change）を参照し、既存Command・入力キュー・Transactionへ適応してRustで実装した。元のライセンス文は `licenses/Vim.txt` に保持する。

@@ -11,6 +11,9 @@ impl Editor {
     }
 
     pub(super) fn enter_insert(&mut self, entry: char) {
+        self.begin_insert_change(entry);
+        self.insert_count = 1;
+        self.insert_open_line = matches!(entry, 'o' | 'O');
         let pos = self.windows[self.active_window].cursor;
         let content = self.buffer().line_content(pos.line).expect("cursor line");
         let byte = match entry {
@@ -51,14 +54,34 @@ impl Editor {
     }
 
     pub(super) fn insert_key(&mut self, key: Key) {
-        let version = self.buffer().version();
-        self.insert_key_with_policy(key, rv_core::MarkPolicy::Text, None);
         if key == Key::Escape {
-            self.last_insert = self.insert_recording.take();
-        } else if self.buffer().version() != version
-            && let Some(record) = self.insert_recording.as_mut()
-        {
-            record.push(key);
+            if let Some(record) = self.insert_recording.take() {
+                self.save_insert_change(&record);
+                self.last_insert = Some(record);
+            }
+            let unit = self.last_insert.as_deref().unwrap_or(&[]);
+            if self.insert_count > 1 && (!unit.is_empty() || self.insert_open_line) {
+                self.insert_count -= 1;
+                let mut replay = Vec::new();
+                if self.insert_open_line {
+                    replay.push(Key::Enter);
+                }
+                replay.extend_from_slice(unit);
+                replay.push(Key::Escape);
+                self.prepend_script(replay);
+                return;
+            }
+            self.insert_count = 1;
+            self.insert_key_with_policy(key, rv_core::MarkPolicy::Text, None);
+            self.finish_change();
+        } else {
+            let version = self.buffer().version();
+            self.insert_key_with_policy(key, rv_core::MarkPolicy::Text, None);
+            if self.buffer().version() != version
+                && let Some(record) = self.insert_recording.as_mut()
+            {
+                record.push(key);
+            }
         }
     }
     fn insert_key_with_policy(
