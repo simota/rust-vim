@@ -80,8 +80,8 @@
 
 - [x] `rv-engine`: Insertモードの文字入力、改行、削除、`<Esc>`
 - [x] `rv-engine`: 入口 `i`, `a`, `I`, `A`, `o`, `O`
-- [ ] `rv-engine`: `h`, `j`, `k`, `l`, `0`, `^`, `$`, `gg`, `G`, `w`, `b`, `e` (仮)
-- [ ] `rv-engine`: 文字クラスの分類 `word_class(char)` (ひらがな、漢字、カタカナを区別)
+- [x] `rv-engine`: `h`, `j`, `k`, `l`, `0`, `^`, `$`, `gg`, `G`, `w`, `b`, `e`
+- [x] `rv-engine`: 文字クラスの分類 `word_class(char)` (ひらがな、漢字、カタカナを区別)
 - [ ] `rv-engine`: `x` を拡張書記素クラスタ単位で削除
 
 ### ファイルI/O

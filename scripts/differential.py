@@ -90,6 +90,11 @@ if __name__ == '__main__':
     cases += [(initial, keys)
               for initial in ['', 'abcdef\nx\nabcdef', '日本語\nabcd', '  abc\n\n xyz', '\tabc\n0123456789', '  ']
               for keys in ['h', 'lll', 'llh', '$0', '^', 'jjk', 'lllljj', '$jj', 'G', 'Ggg', 'g\x1bl']]
+    cases += [(initial, keys)
+              for initial in ['', 'one two three', 'one,two...three', 'これは漢字カタカナです',
+                              'one\n\ntwo', '  one \t two  ', 'a\n \n\nb', 'éà_x42 -- foo', '漢字abcひらがなカタカナ']
+              for keys in ['w', 'ww', 'wwww', 'e', 'ee', 'eeee', '$b', '$bb', 'Gbbbb', 'web', 'wbe', 'llllb']]
+    cases += [(initial, keys) for initial in ['a™b😀c', 'abc。漢字、かな'] for keys in ['www', 'eee', '$bbb']]
     for initial, keys in cases:
         compare(initial, keys)
     print(f'differential: {len(cases)} initialization/Insert/motion cases passed ({version})')

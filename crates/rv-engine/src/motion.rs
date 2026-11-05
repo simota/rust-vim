@@ -37,6 +37,7 @@ fn destination(
     let column = desired.unwrap_or(Column::Cells(column_of(text, pos.byte)));
     let mut next = pos;
     match key {
+        'w' | 'b' | 'e' => next = crate::word::destination(buffer, pos, key),
         'h' => {
             next.byte = starts
                 .iter()

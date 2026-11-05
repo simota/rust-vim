@@ -3,16 +3,16 @@
 ## 現在
 
 M1のバッファ基盤を実装中。M0の実装とローカル代替検証は完了。開始時点には設計文書3件のみで、コードとコミットはなかった。
-直前のgoal turnはInsert入口とBackspace境界を実装・修正したためprogress。
+直前のgoal turnはNormal位置モーションとゴールデンDSLを追加したためprogress。
 
 ## 作業の範囲と検証計画
 
-全体はM0〜M5とリリース検証。今回の単位はNormalの位置モーションとゴールデンテストDSL。編集エンジン・I/Oの完成は主張しない。
-予測: モーションの先行テストを失敗させ、実装後に希望桁・Unicode・行境界を含むVim差分を通す。fmt/clippy/workspace testを通す。
+全体はM0〜M5とリリース検証。今回の単位は単語モーションw/b/eと既定文字クラス。編集エンジン・I/Oの完成は主張しない。
+予測: 単語移動の先行テストを失敗させ、実装後に日本語・句読点・空行を含むVim差分を通す。fmt/clippy/workspace testを通す。
 
 ## 次の作業
 
-M1の単語モーションw/b/eとword_class、マーク追従、折り返し（Tab表示を含む）とtoplineスクロールを進める。M0のCI実行項目はhuman-verificationに記録し、ローカルとDockerでの代替検証を通過した。
+M1のマーク追従、xの書記素削除、折り返し（Tab表示を含む）とtoplineスクロール、ファイルI/Oを進める。M0のCI実行項目はhuman-verificationに記録し、ローカルとDockerでの代替検証を通過した。
 
 ## 環境
 
@@ -101,3 +101,12 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - 差分を113件へ増加。6種類のバッファ×11種類のモーション列を追加し、内容・カーソル・レジスタが全件一致。
 - 初回clippyは末尾取得でDoubleEndedIterator::lastを指摘。next_backへ修正し、`sh scripts/ci.sh` はexit 0（ビルド、fmt、全target/feature clippy、全35テスト、pty smoke、Vim差分113件）。予測どおり。
 - 今回もprogress。保存・マーク追従・折り返し/スクロール・性能・M2以降と最終clone検証は残る。阻害要因なし。
+
+## 2026-11-05 M1単語モーション
+
+- w/b/eとword_class(char)を実装。ひらがな・漢字・カタカナ、英数字、記号、絵文字を分類。既定分類の区間表は固定Vim 8.2.3995のソースから取得し、docs/third-party.mdとlicenses/Vim.txtに由来とライセンスを記録。
+- Walkerは行ごとの書記素とクラスを保持し、隣接行へ進むときだけ読み替える。バッファ全体のString化を使わない。w/bは空行で停止し、eは空行を飛ばす。
+- 先行word_motionsテストはwで移動せず失敗（exit 101）。実装後に12件のゴールデンケースが成功。文字種分類のテストも追加。
+- Vim差分に空・単語・句読点・日本語・空行・Tab・Latin1・混合文字種の9バッファ×12キー列と、絵文字/日本語記号の6件を追加。計227件で内容・カーソル・レジスタ一致。
+- `sh scripts/ci.sh` はexit 0。ビルド、fmt、全target/feature clippy、全37テスト、pty smoke、差分227件が成功。予測どおり。基本モーションと文字分類の項目を完了にした。
+- 今回もprogress。マーク追従、x、描画の折り返しとtopline、保存、性能、M2以降は残る。最終cloneの完了条件検証は未実施。阻害要因なし。

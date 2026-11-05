@@ -55,3 +55,32 @@ fn file_motions_move_to_first_nonblank() {
     case("|a\n  b", "G", "a\n  |b");
     case("|abc", "g\u{1b}l", "a|bc");
 }
+
+#[test]
+fn word_motions_cover_classes_punctuation_and_empty_lines() {
+    case("|one two", "w", "one |two");
+    case("|one,two", "ww", "one,|two");
+    case("one t|wo", "b", "one |two");
+    case("|one two", "e", "on|e two");
+    case("|one two", "ee", "one tw|o");
+    case("|これは漢字カタカナです", "w", "これは|漢字カタカナです");
+    case("|これは漢字カタカナです", "ww", "これは漢字|カタカナです");
+    case("|one\n\ntwo", "w", "one\n|\ntwo");
+    case("one\n\n|two", "b", "one\n|\ntwo");
+    case("|one\n\ntwo", "ee", "one\n\ntw|o");
+    case("|abc  ", "w", "abc | ");
+    case("|", "wbe", "|");
+}
+
+#[test]
+fn word_classes_distinguish_japanese_scripts_and_symbols() {
+    use rv_engine::word_class;
+    assert_eq!(word_class(' '), 0);
+    assert_eq!(word_class('_'), word_class('a'));
+    assert_eq!(word_class('é'), word_class('a'));
+    assert_ne!(word_class('!'), word_class('a'));
+    assert_ne!(word_class('あ'), word_class('漢'));
+    assert_ne!(word_class('漢'), word_class('カ'));
+    assert_eq!(word_class('™'), word_class('😀'));
+    assert_ne!(word_class('™'), word_class('。'));
+}

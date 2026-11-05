@@ -2,6 +2,8 @@
 use rv_core::{Buffer, Pos};
 mod insert;
 mod motion;
+mod word;
+pub use word::word_class;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Mode {
