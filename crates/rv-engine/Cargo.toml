@@ -1,0 +1,8 @@
+[package]
+name = "rv-engine"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+rv-core = { path = "../rv-core" }
+rv-regex = { path = "../rv-regex" }

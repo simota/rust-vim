@@ -1,0 +1,18 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/rv-core",
+    "crates/rv-regex",
+    "crates/rv-engine",
+    "crates/rv-ex",
+    "crates/rv-view",
+    "crates/rv-tui",
+    "crates/rv-syntax",
+    "crates/rv-lsp",
+    "crates/rv-script",
+    "crates/rust-vim",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"

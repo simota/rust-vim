@@ -1,0 +1,7 @@
+[package]
+name = "rv-ex"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+rv-engine = { path = "../rv-engine" }

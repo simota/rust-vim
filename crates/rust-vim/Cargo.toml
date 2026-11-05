@@ -1,0 +1,15 @@
+[package]
+name = "rust-vim"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+rv-core = { path = "../rv-core" }
+rv-regex = { path = "../rv-regex" }
+rv-engine = { path = "../rv-engine" }
+rv-ex = { path = "../rv-ex" }
+rv-view = { path = "../rv-view" }
+rv-tui = { path = "../rv-tui" }
+rv-syntax = { path = "../rv-syntax" }
+rv-lsp = { path = "../rv-lsp" }
+rv-script = { path = "../rv-script" }

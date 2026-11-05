@@ -1,0 +1,6 @@
+[package]
+name = "rv-core"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
