@@ -1,4 +1,6 @@
 //! 端末に依存しない画面モデル。
+mod layout;
+
 use rv_engine::Editor;
 use unicode_segmentation::UnicodeSegmentation;
 use unicode_width::UnicodeWidthStr;
@@ -81,33 +83,7 @@ impl Frame {
 pub fn render(editor: &Editor, frame: &mut Frame) {
     let (cols, rows) = editor.dimensions();
     *frame = Frame::new(cols, rows);
-    for row in editor.buffer().line_count().min(usize::from(rows)) as u16..rows.saturating_sub(1) {
-        let mut cell = Cell::new("~", 1);
-        cell.style = Style::EndOfBuffer;
-        frame.set_cell(0, row, cell);
-    }
-    for row in 0..rows.saturating_sub(1) {
-        let Some(text) = editor.buffer().line(usize::from(row)) else {
-            break;
-        };
-        let mut col = 0;
-        for grapheme in text.trim_end_matches('\n').graphemes(true) {
-            let width = grapheme.width() as u16;
-            if width == 0 || col + width > cols {
-                break;
-            }
-            frame.set_cell(col, row, Cell::new(grapheme, width));
-            for offset in 1..width {
-                frame.set_cell(col + offset, row, Cell::new("", 0));
-            }
-            col += width;
-        }
-    }
-    let (line, byte) = editor.cursor();
-    if let Some(text) = editor.buffer().line(line) {
-        let col = text[..byte].width();
-        frame.set_cursor(u16::try_from(col).ok().zip(u16::try_from(line).ok()));
-    }
+    layout::render_buffer(editor, frame);
     if let Some(command) = editor.command_line().filter(|_| cols > 0 && rows > 0) {
         let row = rows - 1;
         frame.set_cell(0, row, Cell::new(":", 1));

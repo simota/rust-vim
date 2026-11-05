@@ -64,3 +64,69 @@ fn inserted_text_is_visible_with_the_logical_cursor() {
     assert_eq!(frame.cell(2, 0).unwrap().text, "a");
     assert_eq!(frame.cursor(), Some((3, 0)));
 }
+
+fn rendered(text: &str, cols: u16, rows: u16, keys: &str) -> Frame {
+    let mut editor = Editor::with_text(text.into());
+    editor.handle(Event::Resize { cols, rows });
+    for c in keys.chars() {
+        editor.handle(Event::Key(rv_engine::Key::Char(c)));
+    }
+    let mut frame = Frame::new(cols, rows);
+    render(&editor, &mut frame);
+    frame
+}
+
+#[test]
+fn wraps_ascii_and_wide_characters_and_maps_cursor() {
+    let frame = rendered("abc日本z", 4, 5, "llll");
+    assert_eq!(frame.cell(3, 0).unwrap().text, ">");
+    assert_eq!(frame.cell(0, 1).unwrap().text, "日");
+    assert_eq!(frame.cell(2, 1).unwrap().text, "本");
+    assert_eq!(frame.cell(0, 2).unwrap().text, "z");
+    assert_eq!(frame.cursor(), Some((2, 1)));
+    assert_eq!(frame.cell(0, 3).unwrap().text, "~");
+}
+
+#[test]
+fn tab_expands_to_tabstop_across_screen_rows() {
+    let frame = rendered("a\tb", 4, 5, "ll");
+    assert_eq!(frame.cell(0, 0).unwrap().text, "a");
+    assert_eq!(frame.cell(0, 1).unwrap().text, " ");
+    assert_eq!(frame.cell(0, 2).unwrap().text, "b");
+    assert_eq!(frame.cursor(), Some((0, 2)));
+}
+
+#[test]
+fn control_characters_are_visible_printable_cells() {
+    let frame = rendered("\u{1b}\r\u{7f}", 8, 3, "");
+    assert_eq!(frame.cell(0, 0).unwrap().text, "^[");
+    assert_eq!(frame.cell(2, 0).unwrap().text, "^M");
+    assert_eq!(frame.cell(4, 0).unwrap().text, "^?");
+    for row in 0..2 {
+        for col in 0..8 {
+            assert!(
+                !frame
+                    .cell(col, row)
+                    .unwrap()
+                    .text
+                    .chars()
+                    .any(char::is_control)
+            );
+        }
+    }
+}
+
+#[test]
+fn single_column_wide_char_does_not_loop_and_keeps_command_row() {
+    let frame = rendered("日本", 1, 3, "");
+    assert_eq!(frame.cell(0, 0).unwrap().text, ">");
+    assert_eq!(frame.cell(0, 1).unwrap().text, ">");
+    assert_eq!(frame.cell(0, 2).unwrap().text, " ");
+}
+
+#[test]
+fn insert_at_exact_right_edge_has_a_cursor_on_next_row() {
+    let frame = rendered("", 4, 4, "iabcd");
+    assert_eq!(frame.cursor(), Some((0, 1)));
+    assert_eq!(frame.cell(0, 2).unwrap().text, "~");
+}

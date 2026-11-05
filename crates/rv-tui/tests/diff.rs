@@ -59,3 +59,34 @@ fn overwriting_wide_cells_matches_full_redraw() {
     full.process(&bytes);
     assert_eq!(incremental.screen().contents(), full.screen().contents());
 }
+
+#[test]
+fn wrapped_rendering_survives_incremental_wide_character_deletion() {
+    use rv_engine::{Editor, Event, Key};
+    let mut editor = Editor::with_text("abc日本z".into());
+    editor.handle(Event::Resize { cols: 4, rows: 5 });
+    let mut first = Frame::new(4, 5);
+    rv_view::render(&editor, &mut first);
+    let mut initial_bytes = Vec::new();
+    draw(&mut initial_bytes, None, &first).unwrap();
+    let mut parser = vt100::Parser::new(5, 4, 0);
+    parser.process(&initial_bytes);
+    assert_eq!(parser.screen().contents(), "abc>\n日本\nz   \n~   \n    ");
+    for key in "$hx".chars() {
+        editor.handle(Event::Key(Key::Char(key)));
+    }
+    let mut next = Frame::new(4, 5);
+    rv_view::render(&editor, &mut next);
+    let mut incremental = Vec::new();
+    draw(&mut incremental, Some(&first), &next).unwrap();
+    parser.process(&incremental);
+    let mut full_bytes = Vec::new();
+    draw(&mut full_bytes, None, &next).unwrap();
+    let mut full = vt100::Parser::new(5, 4, 0);
+    full.process(&full_bytes);
+    assert_eq!(parser.screen().contents(), full.screen().contents());
+    assert_eq!(
+        parser.screen().cursor_position(),
+        full.screen().cursor_position()
+    );
+}
