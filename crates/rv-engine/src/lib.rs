@@ -28,11 +28,16 @@ pub enum Effect {
 pub struct Editor {
     cols: u16,
     rows: u16,
+    command_line: Option<String>,
 }
 
 impl Default for Editor {
     fn default() -> Self {
-        Self { cols: 80, rows: 24 }
+        Self {
+            cols: 80,
+            rows: 24,
+            command_line: None,
+        }
     }
 }
 
@@ -41,15 +46,40 @@ impl Editor {
         (self.cols, self.rows)
     }
 
+    pub fn command_line(&self) -> Option<&str> {
+        self.command_line.as_deref()
+    }
+
     pub fn handle(&mut self, event: Event) -> Vec<Effect> {
         match event {
-            Event::Key(Key::Char('q')) => vec![Effect::Quit],
+            Event::Key(key) => {
+                if let Some(command) = self.command_line.as_mut() {
+                    match key {
+                        Key::Escape => self.command_line = None,
+                        Key::Enter => {
+                            let quit = command == "q";
+                            self.command_line = None;
+                            if quit {
+                                return vec![Effect::Quit];
+                            }
+                        }
+                        Key::Backspace => {
+                            command.pop();
+                        }
+                        Key::Char(c) if !c.is_control() => command.push(c),
+                        Key::Char(_) => {}
+                    }
+                } else if key == Key::Char(':') {
+                    self.command_line = Some(String::new());
+                }
+                Vec::new()
+            }
             Event::Resize { cols, rows } => {
                 self.cols = cols;
                 self.rows = rows;
                 Vec::new()
             }
-            Event::Key(_) | Event::Timer(_) => Vec::new(),
+            Event::Timer(_) => Vec::new(),
         }
     }
 }

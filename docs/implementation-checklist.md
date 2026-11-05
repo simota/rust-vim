@@ -40,16 +40,16 @@
 - [x] `rv-engine`: `Editor` と `handle(Event) -> Vec<Effect>`
 - [ ] `rv-engine`: `Event` と `Effect` の定義
 - [ ] `rust-vim`: キー入力、ワーカー完了通知、タイマーを1つのチャネルへ集約
-- [ ] `rust-vim`: イベントをまとめて処理し、Effectを投入し、次のイベントがなければ描画するループ
-- [ ] `rust-vim`: `Effect::Quit` で終了
-- [ ] `rust-vim`: `Effect::SetTimer` と `Event::Timer`
+- [x] `rust-vim`: イベントをまとめて処理し、Effectを投入し、次のイベントがなければ描画するループ
+- [x] `rust-vim`: `Effect::Quit` で終了
+- [x] `rust-vim`: `Effect::SetTimer` と `Event::Timer`
 
 ### 描画の最小構成
 
-- [ ] `rv-view`: `Frame` と `render(editor: &Editor, frame: &mut Frame)`
-- [ ] `rv-tui`: `crossterm` による端末の入出力
-- [ ] `rv-tui`: 前回の `Frame` との差分出力
-- [ ] `rust-vim`: `Event::Resize` の処理
+- [x] `rv-view`: `Frame` と `render(editor: &Editor, frame: &mut Frame)`
+- [x] `rv-tui`: `crossterm` による端末の入出力
+- [x] `rv-tui`: 前回の `Frame` との差分出力
+- [x] `rust-vim`: `Event::Resize` の処理
 
 ### 差分テストのハーネス
 
@@ -60,7 +60,7 @@
 
 ### 通過条件
 
-- [ ] キー入力で画面が更新される
+- [x] キー入力で画面が更新される
 - [ ] CI上でVimとの比較が1件通る
 
 ## M1 編集可能

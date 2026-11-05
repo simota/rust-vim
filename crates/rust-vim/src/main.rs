@@ -1,1 +1,113 @@
-fn main() {}
+use std::{io, sync::mpsc, thread};
+
+use rv_engine::{Editor, Effect, Event, Key};
+use rv_tui::{KeyCode, KeyEventKind, KeyModifiers, Terminal, TerminalEvent};
+use rv_view::{Frame, render};
+
+type Message = io::Result<Event>;
+
+fn submit(effect: Effect, sender: &mpsc::Sender<Message>) -> bool {
+    match effect {
+        Effect::Quit => return true,
+        Effect::SetTimer { id, after } => {
+            let sender = sender.clone();
+            thread::spawn(move || {
+                thread::sleep(after);
+                // 終了済みのエディタには通知先がない。
+                let _ = sender.send(Ok(Event::Timer(id)));
+            });
+        }
+    }
+    false
+}
+
+fn main() -> io::Result<()> {
+    let _terminal = Terminal::enter()?;
+    let (sender, receiver) = mpsc::channel::<Message>();
+    let input = sender.clone();
+    thread::spawn(move || {
+        loop {
+            let event = match rv_tui::read() {
+                Ok(TerminalEvent::Resize(cols, rows)) => Event::Resize { cols, rows },
+                Ok(TerminalEvent::Key(key)) if key.kind != KeyEventKind::Release => {
+                    let key = match key.code {
+                        KeyCode::Esc => Key::Escape,
+                        KeyCode::Enter => Key::Enter,
+                        KeyCode::Backspace => Key::Backspace,
+                        KeyCode::Char(c)
+                            if !key
+                                .modifiers
+                                .intersects(KeyModifiers::CONTROL | KeyModifiers::ALT) =>
+                        {
+                            Key::Char(c)
+                        }
+                        _ => continue,
+                    };
+                    Event::Key(key)
+                }
+                Ok(_) => continue,
+                Err(error) => {
+                    let _ = input.send(Err(error));
+                    break;
+                }
+            };
+            if input.send(Ok(event)).is_err() {
+                break;
+            }
+        }
+    });
+    let mut editor = Editor::default();
+    let (cols, rows) = rv_tui::size()?;
+    editor.handle(Event::Resize { cols, rows });
+    let mut previous = None;
+    let mut frame = Frame::new(cols, rows);
+    let mut out = io::stdout();
+    render(&editor, &mut frame);
+    rv_tui::draw(&mut out, previous.as_ref(), &frame)?;
+    previous = Some(frame.clone());
+    loop {
+        let mut event = receiver.recv().map_err(io::Error::other)??;
+        loop {
+            for effect in editor.handle(event) {
+                if submit(effect, &sender) {
+                    return Ok(());
+                }
+            }
+            match receiver.try_recv() {
+                Ok(next) => event = next?,
+                Err(mpsc::TryRecvError::Empty) => break,
+                Err(mpsc::TryRecvError::Disconnected) => return Ok(()),
+            }
+        }
+        render(&editor, &mut frame);
+        rv_tui::draw(&mut out, previous.as_ref(), &frame)?;
+        previous = Some(frame.clone());
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use rv_engine::TimerId;
+    use std::time::Duration;
+
+    #[test]
+    fn timer_completion_uses_the_event_channel() {
+        let (sender, receiver) = mpsc::channel();
+        assert!(!submit(
+            Effect::SetTimer {
+                id: TimerId(42),
+                after: Duration::from_millis(1)
+            },
+            &sender
+        ));
+        assert_eq!(
+            receiver
+                .recv_timeout(Duration::from_secs(2))
+                .unwrap()
+                .unwrap(),
+            Event::Timer(TimerId(42))
+        );
+        assert!(submit(Effect::Quit, &sender));
+    }
+}
