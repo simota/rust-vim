@@ -40,6 +40,7 @@ fn main() -> io::Result<()> {
                         KeyCode::Esc => Key::Escape,
                         KeyCode::Enter => Key::Enter,
                         KeyCode::Backspace => Key::Backspace,
+                        KeyCode::Tab => Key::Char('\t'),
                         KeyCode::Char(c)
                             if !key
                                 .modifiers

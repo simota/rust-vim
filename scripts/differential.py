@@ -30,7 +30,7 @@ def vim_state(initial, keys, directory):
 
     def wait_file(path):
         deadline = time.monotonic() + 10
-        while not path.exists():
+        while not path.exists() or not path.read_bytes().endswith(b'\n'):
             if process.poll() is not None:
                 raise AssertionError(f'Vim exited: {process.returncode}')
             if time.monotonic() > deadline:
@@ -81,6 +81,12 @@ if __name__ == '__main__':
     version = subprocess.check_output(['vim', '--version'], text=True).splitlines()[0]
     assert version.startswith('VIM - Vi IMproved 8.2 '), version
     cases = [('', '\x1b'), ('hello world', '\x1b'), ('日本語\nsecond line', '\x1b'), ('', 'ihello\x1b'), ('tail', 'i日本語\x1b'), ('', 'ia\nb\x1b'), ('', 'iab\x7fc\x1b')]
+    cases += [(initial, entry + 'X\x1b')
+              for initial in ['', 'tail', '  tail', '日本語', 'one\ntwo', '  ']
+              for entry in ['i', 'a', 'I', 'A', 'o', 'O']]
+    cases += [('tail', 'A\x7fX\x1b'), ('', 'ia\n\x7fb\x1b'),
+              ('tail', 'a\x7fX\x1b')]
+    cases += [('', 'i\tX\x1b')]
     for initial, keys in cases:
         compare(initial, keys)
     print(f'differential: {len(cases)} initialization/Insert cases passed ({version})')

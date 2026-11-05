@@ -22,11 +22,11 @@ fn insert_changes_buffer_and_escape_moves_left() {
 }
 
 #[test]
-fn newline_and_backspace_join_lines() {
+fn default_backspace_preserves_inserted_line_boundary() {
     let mut editor = Editor::with_text("tail".into());
     type_keys(&mut editor, "ia\n\u{7f}b\u{1b}");
-    assert_eq!(editor.buffer().text(), "abtail");
-    assert_eq!(editor.cursor(), (0, 1));
+    assert_eq!(editor.buffer().text(), "a\nbtail");
+    assert_eq!(editor.cursor(), (1, 0));
 }
 
 #[test]
@@ -35,4 +35,37 @@ fn backspace_removes_whole_graphemes_and_stops_at_start() {
     type_keys(&mut editor, "i\u{7f}e\u{301}\u{7f}🇯🇵\u{7f}👨‍👩\u{7f}\u{1b}");
     assert_eq!(editor.buffer().text(), "");
     assert_eq!(editor.cursor(), (0, 0));
+}
+
+#[test]
+fn insert_entries_select_the_expected_insertion_position() {
+    for (initial, keys, expected, cursor) in [
+        ("tail", "aX\u{1b}", "tXail", (0, 1)),
+        ("  tail", "IX\u{1b}", "  Xtail", (0, 2)),
+        ("tail", "AX\u{1b}", "tailX", (0, 4)),
+        ("tail", "oX\u{1b}", "tail\nX", (1, 0)),
+        ("tail", "OX\u{1b}", "X\ntail", (0, 0)),
+        ("", "aX\u{1b}", "X", (0, 0)),
+        ("  ", "IX\u{1b}", "  X", (0, 2)),
+    ] {
+        let mut editor = Editor::with_text(initial.into());
+        type_keys(&mut editor, keys);
+        assert_eq!(editor.buffer().text(), expected, "{keys:?}");
+        assert_eq!(editor.cursor(), cursor, "{keys:?}");
+    }
+}
+
+#[test]
+fn backspace_cannot_delete_before_insert_start() {
+    let mut editor = Editor::with_text("tail".into());
+    type_keys(&mut editor, "A\u{7f}X\u{1b}");
+    assert_eq!(editor.buffer().text(), "tailX");
+}
+
+#[test]
+fn tab_is_inserted_as_a_literal_byte() {
+    let mut editor = Editor::default();
+    type_keys(&mut editor, "i\tX\u{1b}");
+    assert_eq!(editor.buffer().text(), "\tX");
+    assert_eq!(editor.cursor(), (0, 1));
 }

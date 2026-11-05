@@ -11,6 +11,43 @@ impl Editor {
             .grapheme_to_pos(pos.line, index.checked_sub(1)?)
     }
 
+    pub(super) fn enter_insert(&mut self, entry: char) {
+        let pos = self.windows[self.active_window].cursor;
+        let line = self.buffer().line(pos.line).expect("cursor line");
+        let content = line.strip_suffix('\n').unwrap_or(&line);
+        let byte = match entry {
+            'a' => {
+                let index = self.buffer().pos_to_grapheme(pos).expect("grapheme cursor");
+                self.buffer()
+                    .grapheme_to_pos(pos.line, index + 1)
+                    .map_or(pos.byte, |next| next.byte)
+            }
+            'I' => content
+                .char_indices()
+                .find(|(_, c)| !matches!(c, ' ' | '\t'))
+                .map_or(content.len(), |(byte, _)| byte),
+            'A' | 'o' => content.len(),
+            'O' => 0,
+            _ => pos.byte,
+        };
+        self.set_cursor(Pos {
+            line: pos.line,
+            byte,
+        });
+        self.mode = Mode::Insert;
+        if matches!(entry, 'o' | 'O') {
+            self.insert_key(Key::Enter);
+            if entry == 'O' {
+                self.set_cursor(Pos {
+                    line: pos.line,
+                    byte: 0,
+                });
+            }
+        }
+        let pos = self.windows[self.active_window].cursor;
+        self.insert_start = self.buffer().pos_to_byte(pos).expect("insert start");
+    }
+
     pub(super) fn insert_key(&mut self, key: Key) {
         let pos = self.windows[self.active_window].cursor;
         let byte = self.buffer().pos_to_byte(pos).expect("cursor boundary");
@@ -23,19 +60,20 @@ impl Editor {
                 return;
             }
             Key::Backspace => {
+                if byte <= self.insert_start || pos.byte == 0 {
+                    return;
+                }
                 let start = if let Some(previous) = self.previous_pos(pos) {
                     self.buffer()
                         .pos_to_byte(previous)
                         .expect("previous boundary")
-                } else if pos.line > 0 {
-                    byte - 1
                 } else {
                     return;
                 };
                 (start..byte, String::new())
             }
             Key::Enter => (byte..byte, "\n".to_owned()),
-            Key::Char(c) if !c.is_control() => (byte..byte, c.to_string()),
+            Key::Char(c) if !c.is_control() || c == '\t' => (byte..byte, c.to_string()),
             Key::Char(_) => return,
         };
         let start = self

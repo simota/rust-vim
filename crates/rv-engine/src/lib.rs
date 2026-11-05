@@ -56,6 +56,7 @@ pub enum Effect {
 
 pub struct Editor {
     mode: Mode,
+    insert_start: usize,
     buffers: SlotMap<BufferId, Buffer>,
     windows: SlotMap<WindowId, Window>,
     active_window: WindowId,
@@ -77,6 +78,7 @@ impl Default for Editor {
         });
         Self {
             mode: Mode::Normal,
+            insert_start: 0,
             buffers,
             windows,
             active_window,
@@ -156,8 +158,8 @@ impl Editor {
                         Key::Char(c) if !c.is_control() => command.push(c),
                         Key::Char(_) => {}
                     }
-                } else if key == Key::Char('i') {
-                    self.mode = Mode::Insert;
+                } else if let Key::Char(entry @ ('i' | 'a' | 'I' | 'A' | 'o' | 'O')) = key {
+                    self.enter_insert(entry);
                 } else if key == Key::Char(':') {
                     self.command_line = Some(String::new());
                 }

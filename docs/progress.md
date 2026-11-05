@@ -3,16 +3,16 @@
 ## 現在
 
 M1のバッファ基盤を実装中。M0の実装とローカル代替検証は完了。開始時点には設計文書3件のみで、コードとコミットはなかった。
-直前のgoal turnは位置変換とカーソルの書記素境界補正を追加したためprogress。
+直前のgoal turnはslotmap管理とInsert基本入力を追加したためprogress。
 
 ## 作業の範囲と検証計画
 
-全体はM0〜M5とリリース検証。今回の単位はBuffer/Windowのslotmap管理とInsertの基本入力。編集エンジン・I/Oの完成は主張しない。
-予測: アリーナ・Insert・文字描画のテストを先行失敗させ、実装後にVim差分も含めて検証する。fmt/clippy/workspace testを通す。
+全体はM0〜M5とリリース検証。今回の単位は残りのInsert入口とBackspace境界のVim互換修正。編集エンジン・I/Oの完成は主張しない。
+予測: Insert入口と境界の失敗を先に確認し、Vim実測に合わせて修正後に差分コーパスを通す。fmt/clippy/workspace testを通す。
 
 ## 次の作業
 
-M1のマーク追従、Insert入口a/I/A/o/O、Backspaceの行境界と既存テキスト境界のVim実測、Normalモーション、折り返しとtoplineスクロールを進める。M0のCI実行項目はhuman-verificationに記録し、ローカルとDockerでの代替検証を通過した。
+M1のマーク追従、Normalモーション、折り返し（Tab表示を含む）とtoplineスクロールを進める。M0のCI実行項目はhuman-verificationに記録し、ローカルとDockerでの代替検証を通過した。
 
 ## 環境
 
@@ -82,3 +82,13 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - 先行テスト: InsertはMode/API未定義でexit 101、表示は空白と日が不一致で失敗。実装後成功。
 - `sh scripts/ci.sh` はexit 0。全29テスト、fmt、全target/feature clippy、ビルド、pty smoke、Vim差分7件（初期化3＋Insert4）が成功。差分は英語・日本語の挿入、改行、行内Backspaceを含む。
 - マーク追従からアリーナ・Insertへ依存しない作業を先行した。次に未解決の境界挙動と残りの入口・モーションを進める。今回もprogress、阻害要因なし。保存、性能、最終clone検証は未実施。
+
+## 2026-11-05 M1 Insert入口と境界
+
+- i/a/I/A/o/Oを実装。o/OはBuffer::applyで空行を追加し、挿入開始地点を記録する。空・ASCII・日本語・複数行・インデント・空白だけの行で比較。
+- Vim実測でInsert開始前へのBackspaceと挿入改行の結合が禁止されることを確認。旧実装は開始地点を記録せず行頭で無条件にLFを削除していたため不一致。先行回帰テストで再現後に修正。前回の誤った結合期待値はVim実測に基づいて訂正し、削除テストの削除や範囲縮小はしていない。
+- 差分で空白行のIが `X  ` になり、Vimの `  X` と異なることを発見。単体回帰ケースを追加し、非空白がない場合の挿入位置を行末へ修正。
+- Tab入力も差分で欠落を再現し、端末入力のKeyCode::TabとInsertの制御文字フィルタを修正。単体回帰と差分ケースを追加。画面でのTab幅展開は次の描画作業に残る。
+- コーパス拡大中、Vimのwritefileによるファイル作成と内容書き込みの間で空JSONを読む競合を検出。存在だけでなく最終改行が届くまで待つよう修正。再試行によるJSONエラーの抑制はしない。
+- `sh scripts/ci.sh` はexit 0。全32テスト、fmt、全target/feature clippy、ビルド、pty smoke、Vim差分47件が成功。予測どおり。
+- 今回もprogress。M1のマーク追従、モーション、描画、保存、性能は残る。最終cloneの完了条件検証は未実施。
