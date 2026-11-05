@@ -87,6 +87,9 @@ if __name__ == '__main__':
     cases += [('tail', 'A\x7fX\x1b'), ('', 'ia\n\x7fb\x1b'),
               ('tail', 'a\x7fX\x1b')]
     cases += [('', 'i\tX\x1b')]
+    cases += [(initial, keys)
+              for initial in ['', 'abcdef\nx\nabcdef', '日本語\nabcd', '  abc\n\n xyz', '\tabc\n0123456789', '  ']
+              for keys in ['h', 'lll', 'llh', '$0', '^', 'jjk', 'lllljj', '$jj', 'G', 'Ggg', 'g\x1bl']]
     for initial, keys in cases:
         compare(initial, keys)
-    print(f'differential: {len(cases)} initialization/Insert cases passed ({version})')
+    print(f'differential: {len(cases)} initialization/Insert/motion cases passed ({version})')

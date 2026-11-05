@@ -3,16 +3,16 @@
 ## 現在
 
 M1のバッファ基盤を実装中。M0の実装とローカル代替検証は完了。開始時点には設計文書3件のみで、コードとコミットはなかった。
-直前のgoal turnはslotmap管理とInsert基本入力を追加したためprogress。
+直前のgoal turnはInsert入口とBackspace境界を実装・修正したためprogress。
 
 ## 作業の範囲と検証計画
 
-全体はM0〜M5とリリース検証。今回の単位は残りのInsert入口とBackspace境界のVim互換修正。編集エンジン・I/Oの完成は主張しない。
-予測: Insert入口と境界の失敗を先に確認し、Vim実測に合わせて修正後に差分コーパスを通す。fmt/clippy/workspace testを通す。
+全体はM0〜M5とリリース検証。今回の単位はNormalの位置モーションとゴールデンテストDSL。編集エンジン・I/Oの完成は主張しない。
+予測: モーションの先行テストを失敗させ、実装後に希望桁・Unicode・行境界を含むVim差分を通す。fmt/clippy/workspace testを通す。
 
 ## 次の作業
 
-M1のマーク追従、Normalモーション、折り返し（Tab表示を含む）とtoplineスクロールを進める。M0のCI実行項目はhuman-verificationに記録し、ローカルとDockerでの代替検証を通過した。
+M1の単語モーションw/b/eとword_class、マーク追従、折り返し（Tab表示を含む）とtoplineスクロールを進める。M0のCI実行項目はhuman-verificationに記録し、ローカルとDockerでの代替検証を通過した。
 
 ## 環境
 
@@ -92,3 +92,12 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - コーパス拡大中、Vimのwritefileによるファイル作成と内容書き込みの間で空JSONを読む競合を検出。存在だけでなく最終改行が届くまで待つよう修正。再試行によるJSONエラーの抑制はしない。
 - `sh scripts/ci.sh` はexit 0。全32テスト、fmt、全target/feature clippy、ビルド、pty smoke、Vim差分47件が成功。予測どおり。
 - 今回もprogress。M1のマーク追従、モーション、描画、保存、性能は残る。最終cloneの完了条件検証は未実施。
+
+## 2026-11-05 M1位置モーション
+
+- h/j/k/l/0/^/$/gg/Gを追加。Bufferを読む純粋な移動先関数と、Editorの位置反映を分離。Windowに希望桁を保持し、短い行を挟んだ上下移動と$の行末追従に対応。
+- テストDSLは初期/期待テキスト内の | からPosを組み立てる。横移動の行端・書記素境界、全角、空行、希望桁、gg/G、gのEscapeキャンセルを17ケースで検証（3テスト関数）。先行実行は全3テスト失敗、実装後成功。
+- Unicode幅0.2.3と書記素1.13.3をengineにも導入。Tabは既定8セルで上下移動先を計算。w/b/eとword_classは未実装なので基本モーション全体の項目は未完了のまま。
+- 差分を113件へ増加。6種類のバッファ×11種類のモーション列を追加し、内容・カーソル・レジスタが全件一致。
+- 初回clippyは末尾取得でDoubleEndedIterator::lastを指摘。next_backへ修正し、`sh scripts/ci.sh` はexit 0（ビルド、fmt、全target/feature clippy、全35テスト、pty smoke、Vim差分113件）。予測どおり。
+- 今回もprogress。保存・マーク追従・折り返し/スクロール・性能・M2以降と最終clone検証は残る。阻害要因なし。

@@ -1,6 +1,7 @@
 //! I/Oを行わない同期編集エンジン。
 use rv_core::{Buffer, Pos};
 mod insert;
+mod motion;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Mode {
@@ -16,6 +17,7 @@ pub struct Window {
     buffer: BufferId,
     cursor: Pos,
     topline: usize,
+    desired_column: Option<motion::Column>,
 }
 impl Window {
     pub fn buffer_id(&self) -> BufferId {
@@ -57,6 +59,7 @@ pub enum Effect {
 pub struct Editor {
     mode: Mode,
     insert_start: usize,
+    pending_g: bool,
     buffers: SlotMap<BufferId, Buffer>,
     windows: SlotMap<WindowId, Window>,
     active_window: WindowId,
@@ -75,10 +78,12 @@ impl Default for Editor {
             buffer,
             cursor: Pos::default(),
             topline: 0,
+            desired_column: None,
         });
         Self {
             mode: Mode::Normal,
             insert_start: 0,
+            pending_g: false,
             buffers,
             windows,
             active_window,
@@ -122,6 +127,7 @@ impl Editor {
     pub fn set_cursor(&mut self, pos: Pos) {
         let pos = self.buffer().floor_pos(pos);
         self.windows[self.active_window].cursor = pos;
+        self.windows[self.active_window].desired_column = None;
     }
     pub fn registers(&self) -> &BTreeMap<String, [String; 2]> {
         &self.registers
@@ -158,10 +164,14 @@ impl Editor {
                         Key::Char(c) if !c.is_control() => command.push(c),
                         Key::Char(_) => {}
                     }
+                } else if self.pending_g {
+                    self.normal_key(key);
                 } else if let Key::Char(entry @ ('i' | 'a' | 'I' | 'A' | 'o' | 'O')) = key {
                     self.enter_insert(entry);
                 } else if key == Key::Char(':') {
                     self.command_line = Some(String::new());
+                } else {
+                    self.normal_key(key);
                 }
                 Vec::new()
             }

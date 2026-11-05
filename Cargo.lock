@@ -500,6 +500,8 @@ dependencies = [
  "rv-regex",
  "serde_json",
  "slotmap",
+ "unicode-segmentation",
+ "unicode-width 0.2.3",
 ]
 
 [[package]]
