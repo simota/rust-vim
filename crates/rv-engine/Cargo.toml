@@ -6,3 +6,6 @@ edition.workspace = true
 [dependencies]
 rv-core = { path = "../rv-core" }
 rv-regex = { path = "../rv-regex" }
+
+[dev-dependencies]
+serde_json = "1"

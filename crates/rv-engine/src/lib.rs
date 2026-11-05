@@ -1,5 +1,6 @@
 //! I/Oを行わない同期編集エンジン。
-use std::time::Duration;
+use rv_core::Buffer;
+use std::{collections::BTreeMap, time::Duration};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct TimerId(pub u64);
@@ -26,6 +27,9 @@ pub enum Effect {
 }
 
 pub struct Editor {
+    buffer: Buffer,
+    cursor: (usize, usize),
+    registers: BTreeMap<String, [String; 2]>,
     cols: u16,
     rows: u16,
     command_line: Option<String>,
@@ -34,6 +38,12 @@ pub struct Editor {
 impl Default for Editor {
     fn default() -> Self {
         Self {
+            buffer: Buffer::default(),
+            cursor: (0, 0),
+            registers: "\"0123456789-abcdefghijklmnopqrstuvwxyz"
+                .chars()
+                .map(|c| (c.to_string(), [String::new(), String::new()]))
+                .collect(),
             cols: 80,
             rows: 24,
             command_line: None,
@@ -42,6 +52,22 @@ impl Default for Editor {
 }
 
 impl Editor {
+    pub fn with_text(text: String) -> Self {
+        Self {
+            buffer: Buffer::new(text),
+            ..Self::default()
+        }
+    }
+    pub fn buffer(&self) -> &Buffer {
+        &self.buffer
+    }
+    pub fn cursor(&self) -> (usize, usize) {
+        self.cursor
+    }
+    pub fn registers(&self) -> &BTreeMap<String, [String; 2]> {
+        &self.registers
+    }
+
     pub fn dimensions(&self) -> (u16, u16) {
         (self.cols, self.rows)
     }

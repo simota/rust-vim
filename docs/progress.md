@@ -2,8 +2,8 @@
 
 ## 現在
 
-M0の端末描画と実行ループを実装中。開始時点には設計文書3件のみで、コードとコミットはなかった。
-直前のgoal turnはworkspaceとエンジンの骨格を追加したためprogress。
+M0の実装とローカル代替検証が完了。次はM1。開始時点には設計文書3件のみで、コードとコミットはなかった。
+直前のgoal turnは端末描画とイベントループを追加したためprogress。
 
 ## 作業の範囲と検証計画
 
@@ -12,7 +12,7 @@ M0の端末描画と実行ループを実装中。開始時点には設計文書
 
 ## 次の作業
 
-M0のVim pty差分ハーネスとCI構成を実装する。M0の通過条件を満たすまでM1には進まない。
+M1のBufferをropeyへ置換し、Edit/Transaction/Buffer::applyとテストを実装する。M0のCI実行項目はhuman-verificationに記録し、ローカルとDockerでの代替検証を通過した。
 
 ## 環境
 
@@ -36,3 +36,14 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - `cargo fmt --all --check`、`cargo clippy --workspace --all-targets --all-features -- -D warnings`、`cargo test --workspace --all-features` はexit 0。テスト計13件。vt100では差分と全描画、リサイズ時の消去、全角文字の上書きを確認。
 - `cargo build -p rust-vim` と `python3 scripts/pty-smoke.py` はexit 0。pty上の入力による描画、`:q` 終了、termios属性の完全復元を確認。
 - M0のVim差分ハーネスとCI構成は未実装。M1以降、性能、保存、拡張、最終clone検証は未完了。今回もprogress、阻害要因なし。
+
+## 2026-11-05 M0差分ハーネスとCI
+
+- Vimを `-u NONE -N -n -i NONE` でpty起動し、キーを端末経由で個別配送。getpos()/getline()/getreg()/getregtype()をwritefile()でJSONとして採取する。
+- rv-engineの同期差分ドライバと、空・ASCII・日本語と複数行の初期化/Escapeの3件で内容・カーソル・レジスタが一致。編集ケースは未検証でありM1/M2で追加する。
+- 先行テスト: diff-driverのcheckはEditor::with_text未定義でexit 101、実装後成功。初期Bufferと観測APIを導入。編集APIは未実装。
+- 入力・汎用ワーカー・タイマー通知が同一mpscに届くテストを追加。
+- `sh scripts/ci.sh` はexit 0。ビルド、fmt、clippy（全target/feature、警告拒否）、全テスト14件、pty smoke、差分3件が成功。
+- `docker build -t rust-vim-ci .`、`docker run --rm rust-vim-ci` はexit 0。固定Vim v8.2.3995でも同じCIスクリプトが全て成功。実際のGitHub Actions実行は人の確認待ちとして記録。
+- M0横断監査: `cargo tree --workspace --depth 1` で依存が設計の向きで循環なし。`rg`でengineのfs/io/process依存なし、ropey/tokio未導入を確認。Bufferは初期化と読み取りのみで変更経路なし。差分不一致の修正はまだない。
+- M0の通過条件はローカルとDockerの代替検証で充足。人の確認待ちは許可されたCI3項目だけ。M1以降、性能、保存、拡張、最終clone検証は未完了。今回もprogress、阻害要因なし。

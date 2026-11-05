@@ -1,0 +1,86 @@
+#!/usr/bin/env python3
+"""Vim 8.2をptyで打鍵し、同期エンジンと状態を比較する。"""
+import fcntl
+import json
+import os
+from pathlib import Path
+import pty
+import select
+import struct
+import subprocess
+import tempfile
+import termios
+import time
+
+
+def vim_quote(value):
+    return "'" + str(value).replace("'", "''") + "'"
+
+
+def vim_state(initial, keys, directory):
+    source, ready, output = (directory / name for name in ('input', 'ready', 'state.json'))
+    source.write_text(initial)
+    master, slave = pty.openpty()
+    fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack('HHHH', 24, 80, 0, 0))
+    process = subprocess.Popen(
+        ['vim', '-u', 'NONE', '-N', '-n', '-i', 'NONE',
+         '-c', 'set encoding=utf-8', '-c', f'call writefile(["ready"], {vim_quote(ready)})', str(source)],
+        stdin=slave, stdout=slave, stderr=slave,
+        env={**os.environ, 'TERM': 'xterm-256color'})
+
+    def wait_file(path):
+        deadline = time.monotonic() + 10
+        while not path.exists():
+            if process.poll() is not None:
+                raise AssertionError(f'Vim exited: {process.returncode}')
+            if time.monotonic() > deadline:
+                raise TimeoutError(f'Vim output missing: {path}')
+            if select.select([master], [], [], .01)[0]:
+                os.read(master, 65536)
+
+    try:
+        wait_file(ready)
+        for key in keys:
+            os.write(master, key.encode())
+            # :normalや-sを使わず、別々の端末入力として配送する。
+            time.sleep(.01)
+        registers = '"0123456789-abcdefghijklmnopqrstuvwxyz'
+        expression = "{'text':join(getline(1,'$'),\"\\n\"),'cursor':getpos('.')[1:2],'registers':{}}"
+        command = f':let g:state={expression}'
+        for register in registers:
+            quoted = vim_quote(register)
+            command += f' | let g:state.registers[{quoted}]=[getreg({quoted}),getregtype({quoted})]'
+        command += f' | call writefile([json_encode(g:state)],{vim_quote(output)})\r'
+        os.write(master, command.encode())
+        wait_file(output)
+        state = json.loads(output.read_text())
+        os.write(master, b':qa!\r')
+        process.wait(timeout=5)
+        assert process.returncode == 0
+        return state
+    finally:
+        if process.poll() is None:
+            process.kill()
+            process.wait()
+        os.close(master)
+        os.close(slave)
+
+
+def compare(initial, keys):
+    with tempfile.TemporaryDirectory(prefix='rust-vim-diff-') as temp:
+        directory = Path(temp)
+        expected = vim_state(initial, keys, directory)
+        key_file = directory / 'keys'
+        key_file.write_text(keys)
+        actual = json.loads(subprocess.check_output(
+            ['target/debug/examples/diff-driver', str(directory / 'input'), str(key_file)], text=True))
+        assert actual == expected, {'initial': initial, 'keys': repr(keys), 'vim': expected, 'rust-vim': actual}
+
+
+if __name__ == '__main__':
+    version = subprocess.check_output(['vim', '--version'], text=True).splitlines()[0]
+    assert version.startswith('VIM - Vi IMproved 8.2 '), version
+    cases = [('', '\x1b'), ('hello world', '\x1b'), ('日本語\nsecond line', '\x1b')]
+    for initial, keys in cases:
+        compare(initial, keys)
+    print(f'differential: {len(cases)} M0 initialization/Escape cases passed ({version})')

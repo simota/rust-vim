@@ -10,15 +10,21 @@ fn submit(effect: Effect, sender: &mpsc::Sender<Message>) -> bool {
     match effect {
         Effect::Quit => return true,
         Effect::SetTimer { id, after } => {
-            let sender = sender.clone();
-            thread::spawn(move || {
+            spawn_worker(sender, move || {
                 thread::sleep(after);
-                // 終了済みのエディタには通知先がない。
-                let _ = sender.send(Ok(Event::Timer(id)));
+                Ok(Event::Timer(id))
             });
         }
     }
     false
+}
+
+fn spawn_worker(sender: &mpsc::Sender<Message>, work: impl FnOnce() -> Message + Send + 'static) {
+    let sender = sender.clone();
+    thread::spawn(move || {
+        // 終了済みのエディタには通知先がない。
+        let _ = sender.send(work());
+    });
 }
 
 fn main() -> io::Result<()> {
@@ -90,6 +96,21 @@ mod tests {
     use super::*;
     use rv_engine::TimerId;
     use std::time::Duration;
+
+    #[test]
+    fn worker_and_typed_events_share_the_same_queue() {
+        let (sender, receiver) = mpsc::channel();
+        sender.send(Ok(Event::Key(Key::Escape))).unwrap();
+        spawn_worker(&sender, || Ok(Event::Resize { cols: 10, rows: 5 }));
+        assert_eq!(receiver.recv().unwrap().unwrap(), Event::Key(Key::Escape));
+        assert_eq!(
+            receiver
+                .recv_timeout(Duration::from_secs(2))
+                .unwrap()
+                .unwrap(),
+            Event::Resize { cols: 10, rows: 5 }
+        );
+    }
 
     #[test]
     fn timer_completion_uses_the_event_channel() {

@@ -38,8 +38,8 @@
 ### イベントループ
 
 - [x] `rv-engine`: `Editor` と `handle(Event) -> Vec<Effect>`
-- [ ] `rv-engine`: `Event` と `Effect` の定義
-- [ ] `rust-vim`: キー入力、ワーカー完了通知、タイマーを1つのチャネルへ集約
+- [x] `rv-engine`: `Event` と `Effect` の定義
+- [x] `rust-vim`: キー入力、ワーカー完了通知、タイマーを1つのチャネルへ集約
 - [x] `rust-vim`: イベントをまとめて処理し、Effectを投入し、次のイベントがなければ描画するループ
 - [x] `rust-vim`: `Effect::Quit` で終了
 - [x] `rust-vim`: `Effect::SetTimer` と `Event::Timer`
@@ -53,10 +53,10 @@
 
 ### 差分テストのハーネス
 
-- [ ] pty上で `vim -u NONE -N -n -i NONE` を起動して打鍵する
-- [ ] `getpos()` の結果を `writefile()` で受け取る
-- [ ] バッファ内容、カーソル位置、レジスタを比較する
-- [ ] rust-vim側を同じ初期バッファとキー列で動かす
+- [x] pty上で `vim -u NONE -N -n -i NONE` を起動して打鍵する
+- [x] `getpos()` の結果を `writefile()` で受け取る
+- [x] バッファ内容、カーソル位置、レジスタを比較する
+- [x] rust-vim側を同じ初期バッファとキー列で動かす
 
 ### 通過条件
 
