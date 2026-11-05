@@ -4,6 +4,7 @@ version.workspace = true
 edition.workspace = true
 
 [dependencies]
+rv-core = { path = "../rv-core" }
 rv-engine = { path = "../rv-engine" }
 unicode-width = "=0.2.3"
 unicode-segmentation = "=1.13.3"

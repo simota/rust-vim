@@ -1,6 +1,7 @@
 use crate::{Cell, Frame, Style};
+use rv_core::Line;
 use rv_engine::Editor;
-use unicode_segmentation::UnicodeSegmentation;
+use std::borrow::Cow;
 use unicode_width::UnicodeWidthStr;
 
 struct Painter<'a> {
@@ -79,10 +80,9 @@ pub(super) fn render_buffer(editor: &Editor, frame: &mut Frame) {
     };
     let mut line = topline;
     while painter.row < painter.skip + height {
-        let Some(text) = editor.buffer().line(line) else {
+        let Some(text) = editor.buffer().line_content(line) else {
             break;
         };
-        let text = text.strip_suffix('\n').unwrap_or(&text);
         painter.col = 0;
         draw_line(
             &mut painter,
@@ -101,10 +101,15 @@ pub(super) fn render_buffer(editor: &Editor, frame: &mut Frame) {
     }
 }
 
-fn draw_line(painter: &mut Painter, text: &str, cursor_byte: Option<usize>, stop_at_cursor: bool) {
+fn draw_line(
+    painter: &mut Painter,
+    text: Line<'_>,
+    cursor_byte: Option<usize>,
+    stop_at_cursor: bool,
+) {
     painter.col = 0;
     let mut logical_col = 0usize;
-    for (byte, grapheme) in text.grapheme_indices(true) {
+    for (byte, grapheme) in text.graphemes() {
         if grapheme == "\t" {
             let spaces = 8 - logical_col % 8;
             for offset in 0..spaces {
@@ -125,14 +130,14 @@ fn draw_line(painter: &mut Painter, text: &str, cursor_byte: Option<usize>, stop
             let first = grapheme.chars().next().expect("grapheme");
             let display = if first.is_ascii_control() {
                 if first == '\u{7f}' {
-                    "^?".to_owned()
+                    Cow::Borrowed("^?")
                 } else {
-                    format!("^{}", char::from(first as u8 + 64))
+                    Cow::Owned(format!("^{}", char::from(first as u8 + 64)))
                 }
             } else if grapheme.width() == 0 {
-                format!(" {grapheme}")
+                Cow::Owned(format!(" {grapheme}"))
             } else {
-                grapheme.to_owned()
+                grapheme
             };
             let width = display.width().max(1) as u16;
             painter.prepare(width);
@@ -149,13 +154,14 @@ fn draw_line(painter: &mut Painter, text: &str, cursor_byte: Option<usize>, stop
             logical_col += usize::from(width);
         }
     }
-    if cursor_byte == Some(text.len()) {
+    if cursor_byte == Some(text.len_bytes()) {
         painter.prepare(1);
         painter.cursor();
     }
 }
 
-fn measure(text: &str, cols: u16, cursor: Option<usize>) -> (usize, usize) {
+// #TODO(agent): DEFERRED 行内の表示位置索引を共有し、位置計算と描画の全走査を避ける。
+fn measure(text: Line<'_>, cols: u16, cursor: Option<usize>) -> (usize, usize) {
     let mut frame = Frame::new(0, 0);
     let mut painter = Painter {
         frame: &mut frame,
@@ -166,12 +172,7 @@ fn measure(text: &str, cols: u16, cursor: Option<usize>) -> (usize, usize) {
         col: 0,
         logical_cursor: None,
     };
-    draw_line(
-        &mut painter,
-        text.strip_suffix('\n').unwrap_or(text),
-        cursor,
-        cursor.is_some(),
-    );
+    draw_line(&mut painter, text, cursor, cursor.is_some());
     (
         painter.row + 1,
         painter.logical_cursor.map_or(0, |(_, row)| row),
@@ -194,14 +195,17 @@ pub fn ensure_cursor_visible(editor: &mut Editor) {
         skip = 0;
     }
     let mut row = measure(
-        &editor.buffer().line(line).expect("cursor line"),
+        editor.buffer().line_content(line).expect("cursor line"),
         cols,
         Some(byte),
     )
     .1;
     for current in top..line {
         row += measure(
-            &editor.buffer().line(current).expect("viewport line"),
+            editor
+                .buffer()
+                .line_content(current)
+                .expect("viewport line"),
             cols,
             None,
         )
@@ -213,7 +217,7 @@ pub fn ensure_cursor_visible(editor: &mut Editor) {
     if row >= skip + height {
         while top < line && row >= height {
             row -= measure(
-                &editor.buffer().line(top).expect("viewport line"),
+                editor.buffer().line_content(top).expect("viewport line"),
                 cols,
                 None,
             )

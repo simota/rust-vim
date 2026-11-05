@@ -1,6 +1,5 @@
 use crate::{Editor, Key};
-use rv_core::{Buffer, Pos};
-use unicode_segmentation::UnicodeSegmentation;
+use rv_core::{Buffer, Line, Pos};
 use unicode_width::UnicodeWidthStr;
 
 #[derive(Clone, Copy)]
@@ -17,69 +16,70 @@ fn width(text: &str, column: usize) -> usize {
     }
 }
 
-fn column_of(text: &str, byte: usize) -> usize {
-    text[..byte]
-        .graphemes(true)
-        .fold(0, |col, g| col + width(g, col))
+fn column_of(text: Line<'_>, byte: usize) -> usize {
+    text.graphemes()
+        .take_while(|(start, _)| *start < byte)
+        .fold(0, |col, (_, g)| col + width(&g, col))
 }
 
-/// 移動先と次回の上下移動に使う希望桁。バッファを変更しない。
+/// 希望桁は上下移動で初めて必要になる。水平移動では行の先頭から走査しない。
 fn destination(
     buffer: &Buffer,
     pos: Pos,
     key: char,
     desired: Option<Column>,
-) -> Option<(Pos, Column)> {
-    let text = buffer.line(pos.line)?;
-    let text = text.strip_suffix('\n').unwrap_or(&text);
-    let starts: Vec<_> = text.grapheme_indices(true).map(|(byte, _)| byte).collect();
-    let last = starts.last().copied().unwrap_or(0);
-    let column = desired.unwrap_or(Column::Cells(column_of(text, pos.byte)));
+) -> Option<(Pos, Option<Column>)> {
+    let text = buffer.line_content(pos.line)?;
+    let last = || text.previous_boundary(text.len_bytes()).unwrap_or(0);
     let mut next = pos;
     match key {
         'w' | 'b' | 'e' => next = crate::word::destination(buffer, pos, key),
-        'h' => {
-            next.byte = starts
-                .iter()
-                .copied()
-                .take_while(|&b| b < pos.byte)
-                .last()
-                .unwrap_or(0)
-        }
+        'h' => next.byte = text.previous_boundary(pos.byte).unwrap_or(0),
         'l' => {
-            next.byte = starts
-                .iter()
-                .copied()
-                .find(|&b| b > pos.byte)
-                .unwrap_or(last)
+            next.byte = text
+                .next_boundary(pos.byte)
+                .filter(|&byte| byte < text.len_bytes())
+                .unwrap_or_else(last)
         }
         '0' => next.byte = 0,
         '^' => {
             next.byte = text
                 .char_indices()
                 .find(|(_, c)| !matches!(c, ' ' | '\t'))
-                .map_or(last, |(byte, _)| byte)
+                .map_or_else(last, |(byte, _)| byte)
         }
-        '$' => return Some((Pos { byte: last, ..pos }, Column::End)),
+        '$' => {
+            return Some((
+                Pos {
+                    byte: last(),
+                    ..pos
+                },
+                Some(Column::End),
+            ));
+        }
         'j' | 'k' => {
+            let column = desired.unwrap_or_else(|| Column::Cells(column_of(text, pos.byte)));
             next.line = if key == 'j' {
                 (pos.line + 1).min(buffer.line_count() - 1)
             } else {
                 pos.line.saturating_sub(1)
             };
-            let line = buffer.line(next.line)?;
-            let line = line.strip_suffix('\n').unwrap_or(&line);
-            let mut cell = 0;
+            let line = buffer.line_content(next.line)?;
             next.byte = 0;
-            for (byte, g) in line.grapheme_indices(true) {
-                match column {
-                    Column::Cells(target) if cell > target => break,
-                    _ => {}
+            match column {
+                Column::End => next.byte = line.previous_boundary(line.len_bytes()).unwrap_or(0),
+                Column::Cells(target) => {
+                    let mut cell = 0;
+                    for (byte, g) in line.graphemes() {
+                        if cell > target {
+                            break;
+                        }
+                        next.byte = byte;
+                        cell += width(&g, cell);
+                    }
                 }
-                next.byte = byte;
-                cell += width(g, cell);
             }
-            return Some((next, column));
+            return Some((next, Some(column)));
         }
         'g' | 'G' => {
             next.line = if key == 'g' {
@@ -87,24 +87,18 @@ fn destination(
             } else {
                 buffer.line_count() - 1
             };
-            let line = buffer.line(next.line)?;
-            let line = line.strip_suffix('\n').unwrap_or(&line);
+            let line = buffer.line_content(next.line)?;
             next.byte = line
                 .char_indices()
                 .find(|(_, c)| !matches!(c, ' ' | '\t'))
                 .map_or_else(
-                    || {
-                        line.grapheme_indices(true)
-                            .next_back()
-                            .map_or(0, |(b, _)| b)
-                    },
+                    || line.previous_boundary(line.len_bytes()).unwrap_or(0),
                     |(b, _)| b,
                 );
         }
         _ => return None,
     }
-    let line = buffer.line(next.line)?;
-    Some((next, Column::Cells(column_of(&line, next.byte))))
+    Some((next, None))
 }
 
 impl Editor {
@@ -132,7 +126,7 @@ impl Editor {
             destination(self.buffer(), window.cursor, key, window.desired_column)
         {
             self.set_cursor(pos);
-            self.windows[self.active_window].desired_column = Some(column);
+            self.windows[self.active_window].desired_column = column;
         }
     }
 }

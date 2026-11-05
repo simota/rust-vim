@@ -774,6 +774,7 @@ dependencies = [
 name = "rv-view"
 version = "0.1.0"
 dependencies = [
+ "rv-core",
  "rv-engine",
  "unicode-segmentation",
  "unicode-width 0.2.3",

@@ -1,0 +1,148 @@
+{
+  "size_bytes": 100000000,
+  "terminal_cells": [
+    80,
+    24
+  ],
+  "platform": "Linux-6.8.0-138-generic-x86_64-with-glibc2.35",
+  "cache": "warm",
+  "metrics": [
+    {
+      "name": "startup",
+      "samples_ns": [
+        9326768,
+        8024599
+      ],
+      "count": 2,
+      "p50_ns": 8024599,
+      "p99_ns": 9326768,
+      "max_ns": 9326768,
+      "limit_ns": 30000000,
+      "passed": true
+    },
+    {
+      "name": "open/ascii-lines",
+      "samples_ns": [
+        616944556,
+        178954880
+      ],
+      "count": 2,
+      "p50_ns": 178954880,
+      "p99_ns": 616944556,
+      "max_ns": 616944556,
+      "limit_ns": 1000000000,
+      "passed": true
+    },
+    {
+      "name": "open/unicode-lines",
+      "samples_ns": [
+        218742282,
+        257479715
+      ],
+      "count": 2,
+      "p50_ns": 218742282,
+      "p99_ns": 257479715,
+      "max_ns": 257479715,
+      "limit_ns": 1000000000,
+      "passed": true
+    },
+    {
+      "name": "open/long-line",
+      "samples_ns": [
+        208288129,
+        205609593
+      ],
+      "count": 2,
+      "p50_ns": 205609593,
+      "p99_ns": 208288129,
+      "max_ns": 208288129,
+      "limit_ns": 1000000000,
+      "passed": true
+    },
+    {
+      "name": "input/ascii-lines/start",
+      "samples_ns": [
+        269553,
+        262029
+      ],
+      "count": 2,
+      "p50_ns": 262029,
+      "p99_ns": 269553,
+      "max_ns": 269553,
+      "limit_ns": 16000000,
+      "passed": true
+    },
+    {
+      "name": "input/ascii-lines/end",
+      "samples_ns": [
+        176981,
+        159187
+      ],
+      "count": 2,
+      "p50_ns": 159187,
+      "p99_ns": 176981,
+      "max_ns": 176981,
+      "limit_ns": 16000000,
+      "passed": true
+    },
+    {
+      "name": "input/unicode-lines/start",
+      "samples_ns": [
+        191858,
+        168294
+      ],
+      "count": 2,
+      "p50_ns": 168294,
+      "p99_ns": 191858,
+      "max_ns": 191858,
+      "limit_ns": 16000000,
+      "passed": true
+    },
+    {
+      "name": "input/unicode-lines/end",
+      "samples_ns": [
+        125334,
+        106529
+      ],
+      "count": 2,
+      "p50_ns": 106529,
+      "p99_ns": 125334,
+      "max_ns": 125334,
+      "limit_ns": 16000000,
+      "passed": true
+    },
+    {
+      "name": "input/long-line/start",
+      "samples_ns": [
+        551348,
+        487689
+      ],
+      "count": 2,
+      "p50_ns": 487689,
+      "p99_ns": 551348,
+      "max_ns": 551348,
+      "limit_ns": 16000000,
+      "passed": true
+    },
+    {
+      "name": "input/long-line/end",
+      "samples_ns": [
+        8664076458,
+        8671063712
+      ],
+      "count": 2,
+      "p50_ns": 8664076458,
+      "p99_ns": 8671063712,
+      "max_ns": 8671063712,
+      "limit_ns": 16000000,
+      "passed": false
+    }
+  ],
+  "passed": false,
+  "kind": "diagnostic; not a formal performance gate",
+  "source_revision": "5b79582cbe7ffe3501834fff8f27d4976f5c07e4",
+  "source_tree_dirty": true,
+  "native_changes": "borrowed Line and chunk-aware graphemes in this commit",
+  "binary_sha256": "1e6228d9a5b14e4b02292b00e15c3b7323f7e6f50b664a926b1c8bc6e36a85aa",
+  "measured_date": "2026-11-06 Asia/Tokyo"
+}

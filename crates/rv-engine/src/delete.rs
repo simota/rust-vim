@@ -1,26 +1,19 @@
 use crate::Editor;
 use rv_core::{Edit, Pos, Transaction};
-use unicode_segmentation::UnicodeSegmentation;
 
 impl Editor {
     pub(super) fn delete_char(&mut self) {
         let pos = self.windows[self.active_window].cursor;
-        let line = self.buffer().line(pos.line).expect("cursor line");
-        let content = line.strip_suffix('\n').unwrap_or(&line);
-        let Some(deleted) = content
-            .get(pos.byte..)
-            .and_then(|text| text.graphemes(true).next())
-        else {
+        let line = self.buffer().line_content(pos.line).expect("cursor line");
+        let Some((_, deleted)) = line.graphemes_from(pos.byte).and_then(|mut it| it.next()) else {
             return;
         };
+        let deleted = deleted.into_owned();
         let start = self.buffer().pos_to_byte(pos).expect("cursor boundary");
-        let byte = if pos.byte + deleted.len() < content.len() {
+        let byte = if pos.byte + deleted.len() < line.len_bytes() {
             pos.byte
         } else {
-            content[..pos.byte]
-                .grapheme_indices(true)
-                .next_back()
-                .map_or(0, |(byte, _)| byte)
+            line.previous_boundary(pos.byte).unwrap_or(0)
         };
         let after = Pos {
             line: pos.line,
@@ -37,7 +30,7 @@ impl Editor {
             cursor_after: after,
         });
         self.set_cursor(after);
-        let value = [deleted.to_owned(), "v".to_owned()];
+        let value = [deleted, "v".to_owned()];
         self.registers.insert("\"".to_owned(), value.clone());
         self.registers.insert("-".to_owned(), value);
     }

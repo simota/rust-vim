@@ -207,3 +207,22 @@ fn viewport_counts_wide_markers_tabs_and_empty_rows_consistently() {
         assert!(row < 2);
     }
 }
+
+#[test]
+fn renders_a_grapheme_crossing_multiple_rope_chunks_with_tab_and_wide_text() {
+    let cluster = format!("a{}", "\u{301}".repeat(1200));
+    let mut editor = Editor::with_text(format!("{cluster}\t終"));
+    assert!(editor.buffer().line_content(0).unwrap().chunks().count() > 2);
+    editor.handle(Event::Resize { cols: 16, rows: 4 });
+    for _ in 0..2 {
+        editor.handle(Event::Key(rv_engine::Key::Char('l')));
+    }
+    let mut frame = Frame::new(16, 4);
+    rv_view::ensure_cursor_visible(&mut editor);
+    render(&editor, &mut frame);
+    assert_eq!(frame.cell(0, 0).unwrap().text, cluster);
+    assert_eq!(frame.cell(0, 0).unwrap().width, 1);
+    assert_eq!(frame.cell(8, 0).unwrap().text, "終");
+    assert_eq!(frame.cell(8, 0).unwrap().width, 2);
+    assert_eq!(frame.cursor(), Some((8, 0)));
+}

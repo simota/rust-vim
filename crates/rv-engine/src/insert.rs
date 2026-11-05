@@ -3,30 +3,23 @@ use rv_core::{Edit, Pos, Transaction};
 
 impl Editor {
     fn previous_pos(&self, pos: Pos) -> Option<Pos> {
-        if pos.byte == 0 {
-            return None;
-        }
-        let index = self.buffer().pos_to_grapheme(pos)?;
-        self.buffer()
-            .grapheme_to_pos(pos.line, index.checked_sub(1)?)
+        let byte = self
+            .buffer()
+            .line_content(pos.line)?
+            .previous_boundary(pos.byte)?;
+        Some(Pos { byte, ..pos })
     }
 
     pub(super) fn enter_insert(&mut self, entry: char) {
         let pos = self.windows[self.active_window].cursor;
-        let line = self.buffer().line(pos.line).expect("cursor line");
-        let content = line.strip_suffix('\n').unwrap_or(&line);
+        let content = self.buffer().line_content(pos.line).expect("cursor line");
         let byte = match entry {
-            'a' => {
-                let index = self.buffer().pos_to_grapheme(pos).expect("grapheme cursor");
-                self.buffer()
-                    .grapheme_to_pos(pos.line, index + 1)
-                    .map_or(pos.byte, |next| next.byte)
-            }
+            'a' => content.next_boundary(pos.byte).unwrap_or(pos.byte),
             'I' => content
                 .char_indices()
                 .find(|(_, c)| !matches!(c, ' ' | '\t'))
-                .map_or(content.len(), |(byte, _)| byte),
-            'A' | 'o' => content.len(),
+                .map_or(content.len_bytes(), |(byte, _)| byte),
+            'A' | 'o' => content.len_bytes(),
             'O' => 0,
             _ => pos.byte,
         };

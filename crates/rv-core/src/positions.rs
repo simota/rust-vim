@@ -1,5 +1,4 @@
 use crate::{Buffer, Pos};
-use unicode_segmentation::UnicodeSegmentation;
 
 impl Buffer {
     pub fn byte_to_char(&self, byte: usize) -> Option<usize> {
@@ -22,7 +21,7 @@ impl Buffer {
 
     pub fn pos_to_byte(&self, pos: Pos) -> Option<usize> {
         let text = self.line_content(pos.line)?;
-        if pos.byte > text.len() || !text.is_char_boundary(pos.byte) {
+        if pos.byte > text.len_bytes() || !text.is_char_boundary(pos.byte) {
             return None;
         }
         Some(self.rope.line_to_byte(pos.line) + pos.byte)
@@ -31,41 +30,28 @@ impl Buffer {
     pub fn grapheme_to_pos(&self, line: usize, index: usize) -> Option<Pos> {
         let text = self.line_content(line)?;
         let byte = text
-            .grapheme_indices(true)
+            .graphemes()
             .map(|(byte, _)| byte)
-            .chain(std::iter::once(text.len()))
+            .chain(std::iter::once(text.len_bytes()))
             .nth(index)?;
         Some(Pos { line, byte })
     }
 
     pub fn pos_to_grapheme(&self, pos: Pos) -> Option<usize> {
         let text = self.line_content(pos.line)?;
-        text.grapheme_indices(true)
+        text.graphemes()
             .map(|(byte, _)| byte)
-            .chain(std::iter::once(text.len()))
+            .chain(std::iter::once(text.len_bytes()))
             .position(|byte| byte == pos.byte)
     }
 
-    /// 行とバイト位置を画面外も含む任意の値から、直前の書記素境界へ丸める。
-    /// 行末はInsertで使う挿入位置を含む。Normalの行末制限はエンジンが行う。
+    /// 行末の挿入位置を含む、直前の書記素境界へ丸める。
     pub fn floor_pos(&self, pos: Pos) -> Pos {
         let line = pos.line.min(self.line_count() - 1);
-        let text = self.line_content(line).expect("clamped line");
-        let byte = text
-            .grapheme_indices(true)
-            .map(|(byte, _)| byte)
-            .chain(std::iter::once(text.len()))
-            .take_while(|&byte| byte <= pos.byte)
-            .last()
-            .unwrap_or(0);
+        let byte = self
+            .line_content(line)
+            .expect("clamped line")
+            .floor_boundary(pos.byte);
         Pos { line, byte }
-    }
-
-    fn line_content(&self, line: usize) -> Option<String> {
-        let mut text = self.line(line)?;
-        if text.ends_with('\n') {
-            text.pop();
-        }
-        Some(text)
     }
 }
