@@ -1,0 +1,132 @@
+use rv_core::{FileMeta, IoError, SavedMeta, Snapshot, WriteOptions};
+use std::os::unix::fs::MetadataExt;
+use std::{
+    fs::{self, File},
+    io::{self, Write},
+    path::{Path, PathBuf},
+};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SaveStage {
+    TempCreated,
+    DataWritten,
+    DataSynced,
+    PermissionsCopied,
+    Renamed,
+    DirectorySynced,
+}
+
+fn metadata(path: &Path) -> io::Result<Option<fs::Metadata>> {
+    match fs::metadata(path) {
+        Ok(meta) => Ok(Some(meta)),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(error),
+    }
+}
+fn file_meta(meta: &fs::Metadata) -> FileMeta {
+    FileMeta {
+        modified: meta.modified().ok(),
+        len: meta.len(),
+    }
+}
+fn check(path: &Path, options: &WriteOptions) -> io::Result<Option<fs::Metadata>> {
+    let current = metadata(path)?;
+    if !options.force && current.as_ref().map(file_meta) != options.expected {
+        return Err(io::Error::other(
+            "ファイルが外部で変更されています。上書きには :w! が必要です",
+        ));
+    }
+    if let Some(meta) = &current {
+        if !meta.is_file() {
+            return Err(io::Error::other("通常ファイルではありません"));
+        }
+        if meta.permissions().readonly() && !options.force {
+            return Err(io::Error::other("読み取り専用ファイルです"));
+        }
+        // #TODO(agent): DEFERRED バックアップ付き直接書き込みを実装してリンクを維持する。
+        if meta.nlink() > 1 {
+            return Err(io::Error::other(
+                "ハードリンクの保存にはバックアップ付き直接書き込みが必要です（未実装）",
+            ));
+        }
+    }
+    Ok(current)
+}
+fn resolve(path: &Path, depth: usize) -> io::Result<PathBuf> {
+    if depth > 40 {
+        return Err(io::Error::other("シンボリックリンクが循環しています"));
+    }
+    match fs::symlink_metadata(path) {
+        Ok(meta) if meta.is_symlink() => {
+            let link = fs::read_link(path)?;
+            let target = if link.is_absolute() {
+                link
+            } else {
+                path.parent().unwrap_or(Path::new(".")).join(link)
+            };
+            resolve(&target, depth + 1)
+        }
+        Ok(_) => fs::canonicalize(path),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {
+            let parent = path
+                .parent()
+                .filter(|p| !p.as_os_str().is_empty())
+                .unwrap_or(Path::new("."));
+            Ok(fs::canonicalize(parent)?.join(
+                path.file_name()
+                    .ok_or_else(|| io::Error::other("ファイル名がありません"))?,
+            ))
+        }
+        Err(error) => Err(error),
+    }
+}
+
+pub fn save_file(
+    path: &Path,
+    snapshot: &Snapshot,
+    options: &WriteOptions,
+) -> Result<SavedMeta, IoError> {
+    save_file_with_hook(path, snapshot, options, |_| Ok(()))
+}
+
+/// 各段階のフックはエラー注入と、子プロセス強制終了の検証に使う。
+pub fn save_file_with_hook(
+    path: &Path,
+    snapshot: &Snapshot,
+    options: &WriteOptions,
+    mut hook: impl FnMut(SaveStage) -> io::Result<()>,
+) -> Result<SavedMeta, IoError> {
+    let mut save = || -> io::Result<SavedMeta> {
+        if options.roundtrip_warning && !options.force {
+            return Err(io::Error::other(
+                "往復変換が一致しません。上書きには :w! が必要です",
+            ));
+        }
+        let bytes = super::encode(&snapshot.text(), options.format).map_err(io::Error::other)?;
+        let target = resolve(path, 0)?;
+        let original = check(&target, options)?;
+        let parent = target.parent().expect("resolved parent");
+        let directory = File::open(parent)?;
+        let mut temp = tempfile::NamedTempFile::new_in(parent)?;
+        hook(SaveStage::TempCreated)?;
+        temp.write_all(&bytes)?;
+        hook(SaveStage::DataWritten)?;
+        temp.as_file().sync_all()?;
+        hook(SaveStage::DataSynced)?;
+        if let Some(original) = original {
+            temp.as_file().set_permissions(original.permissions())?;
+        }
+        temp.as_file().sync_all()?;
+        hook(SaveStage::PermissionsCopied)?;
+        check(&target, options)?;
+        let file = temp.persist(&target).map_err(|error| error.error)?;
+        hook(SaveStage::Renamed)?;
+        directory.sync_all()?;
+        hook(SaveStage::DirectorySynced)?;
+        Ok(SavedMeta {
+            meta: file_meta(&file.metadata()?),
+            version: snapshot.version(),
+        })
+    };
+    save().map_err(|error| IoError(format!("{}: {error}", path.display())))
+}

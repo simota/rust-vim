@@ -45,3 +45,16 @@ pub struct Loaded {
 }
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct IoError(pub String);
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct WriteOptions {
+    pub format: FileOptions,
+    pub expected: Option<FileMeta>,
+    pub force: bool,
+    pub roundtrip_warning: bool,
+}
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SavedMeta {
+    pub meta: FileMeta,
+    pub version: u64,
+}

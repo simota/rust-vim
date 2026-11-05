@@ -1,7 +1,9 @@
 //! テキストの所有と変更通知。ropeyの型はこのcrateの外に公開しない。
 mod file;
 mod positions;
-pub use file::{Encoding, FileFormat, FileMeta, FileOptions, IoError, Loaded};
+pub use file::{
+    Encoding, FileFormat, FileMeta, FileOptions, IoError, Loaded, SavedMeta, WriteOptions,
+};
 
 use ropey::Rope;
 use std::{collections::BTreeMap, ops::Range};

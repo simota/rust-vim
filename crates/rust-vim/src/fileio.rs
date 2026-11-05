@@ -1,4 +1,7 @@
-//! ファイルの復号・符号化。内部テキストはUTF-8とLFに統一する。
+//! ファイルの復号・符号化と保存。
+mod saving;
+pub use saving::{SaveStage, save_file, save_file_with_hook};
+
 use encoding_rs::{EUC_JP, SHIFT_JIS};
 use std::{error::Error, fmt};
 

@@ -1,0 +1,214 @@
+use rust_vim::fileio::{load_file, save_file};
+use rv_core::{Buffer, WriteOptions};
+fn options(path: &std::path::Path) -> WriteOptions {
+    let loaded = load_file(path).unwrap();
+    WriteOptions {
+        format: loaded.options,
+        expected: loaded.meta,
+        force: false,
+        roundtrip_warning: loaded.roundtrip_warning,
+    }
+}
+
+#[test]
+fn save_restores_crlf_permissions_and_returns_metadata() {
+    use std::os::unix::fs::PermissionsExt;
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("file");
+    std::fs::write(&path, b"old\r\n").unwrap();
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o640)).unwrap();
+    let saved = save_file(
+        &path,
+        &Buffer::new("new\nline".into()).snapshot(),
+        &options(&path),
+    )
+    .unwrap();
+    assert_eq!(std::fs::read(&path).unwrap(), b"new\r\nline\r\n");
+    assert_eq!(
+        std::fs::metadata(&path).unwrap().permissions().mode() & 0o777,
+        0o640
+    );
+    assert_eq!(saved.meta.len, 11);
+}
+
+#[test]
+fn external_change_is_refused_unless_forced() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("file");
+    std::fs::write(&path, b"old").unwrap();
+    let mut options = options(&path);
+    std::fs::write(&path, b"externally changed").unwrap();
+    let snapshot = Buffer::new("new".into()).snapshot();
+    assert!(save_file(&path, &snapshot, &options).is_err());
+    assert_eq!(std::fs::read(&path).unwrap(), b"externally changed");
+    options.force = true;
+    save_file(&path, &snapshot, &options).unwrap();
+    assert_eq!(std::fs::read(&path).unwrap(), b"new");
+}
+
+#[test]
+fn save_follows_symlink_and_preserves_the_link() {
+    use std::os::unix::fs::symlink;
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("file");
+    let link = directory.path().join("link");
+    std::fs::write(&path, b"old").unwrap();
+    symlink("file", &link).unwrap();
+    save_file(
+        &link,
+        &Buffer::new("new".into()).snapshot(),
+        &options(&link),
+    )
+    .unwrap();
+    assert!(std::fs::symlink_metadata(&link).unwrap().is_symlink());
+    assert_eq!(std::fs::read(&path).unwrap(), b"new");
+}
+
+#[test]
+fn precommit_errors_preserve_original_and_cleanup_temporary_file() {
+    use rust_vim::fileio::{SaveStage, save_file_with_hook};
+    for stage in [
+        SaveStage::TempCreated,
+        SaveStage::DataWritten,
+        SaveStage::DataSynced,
+        SaveStage::PermissionsCopied,
+    ] {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("file");
+        std::fs::write(&path, b"original").unwrap();
+        let result = save_file_with_hook(
+            &path,
+            &Buffer::new("new".into()).snapshot(),
+            &options(&path),
+            |current| {
+                if current == stage {
+                    Err(std::io::Error::other("injected"))
+                } else {
+                    Ok(())
+                }
+            },
+        );
+        assert!(result.is_err());
+        assert_eq!(std::fs::read(&path).unwrap(), b"original");
+        assert_eq!(std::fs::read_dir(directory.path()).unwrap().count(), 1);
+    }
+}
+
+#[test]
+fn creating_a_missing_symlink_target_preserves_link() {
+    use std::os::unix::fs::symlink;
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("new");
+    let link = directory.path().join("link");
+    symlink("new", &link).unwrap();
+    save_file(
+        &link,
+        &Buffer::new("new".into()).snapshot(),
+        &options(&link),
+    )
+    .unwrap();
+    assert!(std::fs::symlink_metadata(&link).unwrap().is_symlink());
+    assert_eq!(std::fs::read(&path).unwrap(), b"new\n");
+}
+
+#[test]
+fn warning_requires_force_and_encoding_error_keeps_original() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("cp932");
+    std::fs::write(&path, b"\x87\x90").unwrap();
+    let options = options(&path);
+    assert!(save_file(&path, &Buffer::new("x".into()).snapshot(), &options).is_err());
+    assert_eq!(std::fs::read(&path).unwrap(), b"\x87\x90");
+    let mut options = options;
+    options.force = true;
+    assert!(save_file(&path, &Buffer::new("😀".into()).snapshot(), &options).is_err());
+    assert_eq!(std::fs::read(&path).unwrap(), b"\x87\x90");
+}
+
+#[test]
+fn hardlinks_are_not_accidentally_replaced_by_atomic_rename() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("file");
+    let link = directory.path().join("hard");
+    std::fs::write(&path, b"original").unwrap();
+    std::fs::hard_link(&path, &link).unwrap();
+    assert!(
+        save_file(
+            &path,
+            &Buffer::new("new".into()).snapshot(),
+            &options(&path)
+        )
+        .is_err()
+    );
+    assert_eq!(std::fs::read(&path).unwrap(), b"original");
+    assert_eq!(std::fs::read(&link).unwrap(), b"original");
+}
+
+#[test]
+fn forced_termination_preserves_complete_contents() {
+    use rust_vim::fileio::{SaveStage, save_file_with_hook};
+    use std::io::{BufRead, Write};
+    if let Ok(stage) = std::env::var("RUST_VIM_SAVE_CRASH_STAGE") {
+        let path = std::path::PathBuf::from(std::env::var_os("RUST_VIM_SAVE_CRASH_PATH").unwrap());
+        save_file_with_hook(
+            &path,
+            &Buffer::new("new".repeat(1024)).snapshot(),
+            &options(&path),
+            |current| {
+                if format!("{current:?}") == stage {
+                    println!("SAVE-STAGE");
+                    std::io::stdout().flush().unwrap();
+                    loop {
+                        std::thread::park();
+                    }
+                }
+                Ok(())
+            },
+        )
+        .unwrap();
+        panic!("stage not reached");
+    }
+    for stage in [
+        SaveStage::TempCreated,
+        SaveStage::DataWritten,
+        SaveStage::DataSynced,
+        SaveStage::PermissionsCopied,
+        SaveStage::Renamed,
+        SaveStage::DirectorySynced,
+    ] {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("file");
+        std::fs::write(&path, b"original").unwrap();
+        let mut child = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "forced_termination_preserves_complete_contents",
+                "--nocapture",
+            ])
+            .env("RUST_VIM_SAVE_CRASH_STAGE", format!("{stage:?}"))
+            .env("RUST_VIM_SAVE_CRASH_PATH", &path)
+            .stdout(std::process::Stdio::piped())
+            .spawn()
+            .unwrap();
+        let stdout = child.stdout.take().unwrap();
+        let (sender, receiver) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            for line in std::io::BufReader::new(stdout).lines() {
+                if line.unwrap().contains("SAVE-STAGE") {
+                    sender.send(()).unwrap();
+                    break;
+                }
+            }
+        });
+        let reached = receiver.recv_timeout(std::time::Duration::from_secs(5));
+        child.kill().unwrap();
+        assert!(!child.wait().unwrap().success());
+        reached.expect("save stage reached");
+        let expected = if matches!(stage, SaveStage::Renamed | SaveStage::DirectorySynced) {
+            "new".repeat(1024).into_bytes()
+        } else {
+            b"original".to_vec()
+        };
+        assert_eq!(std::fs::read(&path).unwrap(), expected, "{stage:?}");
+    }
+}

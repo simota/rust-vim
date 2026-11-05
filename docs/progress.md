@@ -3,12 +3,12 @@
 ## 現在
 
 M1のファイルI/Oを実装中。M0の実装とローカル代替検証は完了。開始時点には設計文書3件のみで、コードとコミットはなかった。
-直前のgoal turnは文字コード・改行形式の変換層を追加したためprogress。
+直前のgoal turnは実ファイル読み込みとFileLoadedを追加したためprogress。
 
 ## 作業の範囲と検証計画
 
-全体はM0〜M5とリリース検証。今回の単位はワーカーによる実ファイル読み込みとFileLoadedへの接続。編集エンジン・I/Oの完成は主張しない。
-予測: LoadFile/FileLoadedの先行テストを失敗させ、実装後に要求の照合・入力保留・実ファイルのpty表示を検証する。fmt/clippy/workspace testを通す。
+全体はM0〜M5とリリース検証。今回の単位は通常ファイルの原子的保存と段階別エラー・SIGKILL検証。編集エンジン・I/Oの完成は主張しない。
+予測: save_fileの先行テストを失敗させ、実装後に改行・権限・リンク・外部変更と強制終了時の完全性を検証する。fmt/clippy/workspace testを通す。
 
 ## 次の作業
 
@@ -170,3 +170,13 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - 最終 `sh scripts/ci.sh` はexit 0。ビルド、fmt、全target/feature clippy、全69テスト、pty smoke/pty load、通常差分267件、マークfixture8件、指定差異2件が成功。予測どおり。
 - 書き込み、:w/:w!と未保存変更の終了制御、mtime/サイズの保存前照合、障害注入は未実装。形式復元のcodecと読込時の保持は検証済みだが、fileformat/最終改行の保存往復チェックは実ファイル保存へ接続するまで閉じない。
 - 今回もprogress。安全な保存、ttimeoutlen、マーク追従の残件、性能、M2以降と最終clone検証は残る。阻害要因なし。
+
+## 2026-11-05 M1通常ファイルの原子的保存
+
+- rv-coreにWriteOptions/SavedMetaを追加。実行ファイル側にsave_file/save_file_with_hookを実装し、スナップショットを符号化して同じディレクトリのtempfileへ書く。fsync、既存権限継承、rename、親ディレクトリfsyncの順で保存。
+- シンボリックリンクは実体を解決し、リンク自体を残す。未作成の実体を指すリンクも検証。mtime/サイズは準備前とrename前に照合し、外部変更はforceなしで拒否する。往復警告と符号化エラーも書き込み前に拒否。
+- 先行saveテストはAPI未定義でexit 101、実装後成功。合計8テストでCRLF/最終改行、権限0640、保存後metadata、外部変更、force、シンボリックリンク、警告と表現不能文字を検証。
+- エラー注入ではrename前の4段階で元内容と一時ファイルの後片付けを確認。SIGKILL検証は子テストプロセスがTempCreated/DataWritten/DataSynced/PermissionsCopied/Renamed/DirectorySyncedに達したことを通知し、親がkillする。6段階で保存先が完全な旧内容または完全な新内容となることを確認。
+- 最終 `sh scripts/ci.sh` はexit 0。ビルド、fmt、全target/feature clippy、全77テスト、pty smoke/load、通常差分267件、マークfixture8件、指定差異2件が成功。予測どおり。
+- DEFERRED: ハードリンクと書き込み不能ディレクトリのバックアップ付き直接書き込みは未実装。コードのTODOとdecisionsに記録。現時点でハードリンクは拒否してリンクを誤って切らないことをテストした。直接書き込み経路が揃うまで障害注入ハーネス全体とM1通過条件のチェックは閉じない。
+- Effect::SaveFile/Event::FileSavedと:w/:w!への接続も次の作業。backendの検証だけで編集から保存まで完成とは扱わない。ttimeoutlen、マーク追従の残件、性能、M2以降と最終clone検証も残る。今回もprogress、阻害要因なし。
