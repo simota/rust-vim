@@ -53,6 +53,12 @@ fn main() -> io::Result<()> {
             ));
         }
     }
+    let source = match args.get(7).map(String::as_str) {
+        None | Some("") => None,
+        Some("script") => Some(rv_engine::KeySource::Script),
+        _ => panic!("unknown input source"),
+    };
+    let mut replay = Vec::new();
     for c in keys.chars() {
         let key = match c {
             '\u{1b}' => Key::Escape,
@@ -60,7 +66,18 @@ fn main() -> io::Result<()> {
             '\u{7f}' => Key::Backspace,
             c => Key::Char(c),
         };
-        editor.handle(Event::Key(key));
+        if let Some(source) = source {
+            replay.push(rv_engine::QueuedKey {
+                key,
+                source,
+                remap: false,
+            });
+        } else {
+            editor.handle(Event::Key(key));
+        }
+    }
+    if source.is_some() {
+        editor.handle(Event::Input(replay));
     }
     let (line, byte) = editor.cursor();
     let marks: std::collections::BTreeMap<_, _> = ('a'..='z')

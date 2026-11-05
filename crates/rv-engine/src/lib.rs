@@ -22,6 +22,7 @@ pub use parser::{
 mod loading;
 mod saving;
 mod terminal_input;
+mod undo;
 pub use loading::BufferFile;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

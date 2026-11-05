@@ -13,13 +13,35 @@ impl Editor {
             return;
         }
         let pos = self.windows[self.active_window].cursor;
-        let Some(result) = crate::resolve_operator_motion(self.buffer(), pos, motion, count, op)
+        let Some(mut result) =
+            crate::resolve_operator_motion(self.buffer(), pos, motion, count, op)
         else {
             if motion == crate::Motion::WordBack {
                 self.execute_motion(motion, count);
             }
             return;
         };
+        if result.kind == crate::MotionKind::Linewise
+            && matches!(motion, crate::Motion::Up | crate::Motion::Down)
+        {
+            let (next, _) = crate::motion::destination(
+                self.buffer(),
+                pos,
+                if motion == crate::Motion::Up {
+                    'k'
+                } else {
+                    'j'
+                },
+                self.windows[self.active_window].desired_column,
+                count.unwrap_or(1),
+            )
+            .expect("resolved vertical motion");
+            result.range.start = if (pos.line, pos.byte) <= (next.line, next.byte) {
+                pos
+            } else {
+                next
+            };
+        }
         let backward = op == Operator::Yank
             && result.kind == crate::MotionKind::Linewise
             && (result.range.start.line, result.range.start.byte) < (pos.line, pos.byte);
@@ -64,13 +86,13 @@ impl Editor {
         result: crate::MotionResult,
         register: Option<RegisterName>,
     ) {
-        let pos = self.windows[self.active_window].cursor;
         if result.kind == crate::MotionKind::Linewise {
             self.operate_line_range(
                 op,
                 result.range.start.line,
                 result.range.end.line + 1,
                 register,
+                result.range.start,
             );
             return;
         }
@@ -133,7 +155,7 @@ impl Editor {
                 text: "".into(),
             }],
             mark_policy: MarkPolicy::Text,
-            cursor_before: pos,
+            cursor_before: start,
             cursor_after: after,
         });
         self.set_cursor(after);
@@ -156,7 +178,31 @@ impl Editor {
         let end = first
             .saturating_add(count as usize)
             .min(self.buffer().line_count());
-        self.operate_line_range(op, first, end, register);
+        let line = self
+            .buffer()
+            .line_content(end - 1)
+            .expect("line operator end");
+        let byte = if op == Operator::Delete {
+            0
+        } else {
+            line.char_indices()
+                .find(|(_, c)| !matches!(c, ' ' | '\t'))
+                .map_or_else(
+                    || line.previous_boundary(line.len_bytes()).unwrap_or(0),
+                    |(byte, _)| byte,
+                )
+        };
+        let destination = Pos {
+            line: end - 1,
+            byte,
+        };
+        let original = self.windows[self.active_window].cursor;
+        let undo_start = if (original.line, original.byte) <= (destination.line, destination.byte) {
+            original
+        } else {
+            destination
+        };
+        self.operate_line_range(op, first, end, register, undo_start);
     }
     fn operate_line_range(
         &mut self,
@@ -164,6 +210,7 @@ impl Editor {
         first: usize,
         end: usize,
         register: Option<RegisterName>,
+        undo_start: Pos,
     ) {
         if !self.writable_register(register) {
             return;
@@ -174,7 +221,6 @@ impl Editor {
             }
             return;
         }
-        let pos = self.windows[self.active_window].cursor;
         let mut text = String::new();
         for line in first..end {
             for chunk in self
@@ -271,7 +317,14 @@ impl Editor {
                 text: text.into(),
             }],
             mark_policy: policy,
-            cursor_before: pos,
+            cursor_before: if op == Operator::Change && end - first > 1 {
+                Pos {
+                    line: first + 1,
+                    byte: undo_start.byte,
+                }
+            } else {
+                undo_start
+            },
             cursor_after: after,
         });
         self.set_cursor(after);

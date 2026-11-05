@@ -36,6 +36,7 @@ impl Editor {
                     deleted: 0,
                     inserted: 1,
                 },
+                Some(pos),
             );
             if entry == 'O' {
                 self.set_cursor(Pos {
@@ -51,7 +52,7 @@ impl Editor {
 
     pub(super) fn insert_key(&mut self, key: Key) {
         let version = self.buffer().version();
-        self.insert_key_with_policy(key, rv_core::MarkPolicy::Text);
+        self.insert_key_with_policy(key, rv_core::MarkPolicy::Text, None);
         if key == Key::Escape {
             self.last_insert = self.insert_recording.take();
         } else if self.buffer().version() != version
@@ -60,7 +61,12 @@ impl Editor {
             record.push(key);
         }
     }
-    fn insert_key_with_policy(&mut self, key: Key, policy: rv_core::MarkPolicy) {
+    fn insert_key_with_policy(
+        &mut self,
+        key: Key,
+        policy: rv_core::MarkPolicy,
+        before: Option<Pos>,
+    ) {
         let pos = self.windows[self.active_window].cursor;
         let byte = self.buffer().pos_to_byte(pos).expect("cursor boundary");
         let (range, text) = match key {
@@ -111,7 +117,7 @@ impl Editor {
                 range,
                 text: text.into_boxed_str(),
             }],
-            cursor_before: pos,
+            cursor_before: before.unwrap_or(pos),
             cursor_after: after,
         });
         let after = self

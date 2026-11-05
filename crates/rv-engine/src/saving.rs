@@ -7,6 +7,7 @@ pub(super) struct PendingSave {
     request: RequestId,
     buffer: BufferId,
     version: u64,
+    state_version: u64,
     path: PathBuf,
     options: FileOptions,
     quit: bool,
@@ -18,7 +19,8 @@ impl Editor {
         self.files
             .get(&id)
             .is_some_and(|file| file.recovery.is_some())
-            || self.buffers[id].version() != self.saved_versions.get(&id).copied().unwrap_or(0)
+            || self.buffers[id].state_version()
+                != self.saved_versions.get(&id).copied().unwrap_or(0)
     }
     pub(super) fn file_command(&mut self, command: &str) -> Vec<Effect> {
         let command = command.trim();
@@ -85,10 +87,7 @@ impl Editor {
         let request = RequestId(self.next_request);
         let id = self.windows[self.active_window].buffer;
         let snapshot = self.buffers[id].snapshot();
-        if snapshot.len_bytes() == 0
-            && snapshot.version() == 0
-            && self.file_state().is_none_or(|file| file.meta.is_none())
-        {
+        if snapshot.is_empty_buffer() {
             options.format.endofline = false;
         }
         if let std::collections::hash_map::Entry::Vacant(entry) = self.buffer_names.entry(id) {
@@ -101,6 +100,7 @@ impl Editor {
             recovery: false,
             request,
             buffer: id,
+            state_version: self.buffers[id].state_version(),
             version: snapshot.version(),
             path: path.clone(),
             options: format,
@@ -139,6 +139,7 @@ impl Editor {
             request,
             buffer: self.windows[self.active_window].buffer,
             version: 0,
+            state_version: 0,
             path: path.clone(),
             options,
             quit: false,
@@ -169,7 +170,8 @@ impl Editor {
         match result {
             Ok(saved) if saved.version == pending.version => {
                 if pending.associate {
-                    self.saved_versions.insert(pending.buffer, pending.version);
+                    self.saved_versions
+                        .insert(pending.buffer, pending.state_version);
                     self.files.insert(
                         pending.buffer,
                         BufferFile {

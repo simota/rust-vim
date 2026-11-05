@@ -87,6 +87,18 @@ pub enum Command {
         entry: InsertEntry,
         count: Option<u32>,
     },
+    Undo {
+        count: Option<u32>,
+    },
+    Redo {
+        count: Option<u32>,
+    },
+    EarlierChange {
+        count: Option<u32>,
+    },
+    LaterChange {
+        count: Option<u32>,
+    },
     StartEx,
     Put {
         before: bool,
@@ -171,6 +183,16 @@ impl Parser {
             Prefix::G => {
                 return if c == 'g' {
                     self.target(Target::Motion(Motion::FirstLine))
+                } else if self.operator.is_none() && matches!(c, '-' | '+') {
+                    Parse::Done(if c == '-' {
+                        Command::EarlierChange {
+                            count: self.count(),
+                        }
+                    } else {
+                        Command::LaterChange {
+                            count: self.count(),
+                        }
+                    })
                 } else {
                     Parse::Invalid
                 };
@@ -254,6 +276,12 @@ impl Parser {
         let register = self.register;
         let command = match c {
             'x' => Command::DeleteChar { register, count },
+            'Y' => Command::Operate {
+                op: Operator::Yank,
+                target: Target::Line,
+                register,
+                count,
+            },
             'X' => Command::Operate {
                 op: Operator::Delete,
                 target: Target::Motion(Motion::Left),
@@ -266,6 +294,8 @@ impl Parser {
                 count,
             },
             '.' => Command::Repeat { count },
+            'u' => Command::Undo { count },
+            '\u{12}' => Command::Redo { count },
             ':' => Command::StartEx,
             'i' | 'a' | 'I' | 'A' | 'o' | 'O' => Command::EnterInsert {
                 entry: match c {

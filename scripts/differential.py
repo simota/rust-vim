@@ -17,7 +17,7 @@ def vim_quote(value):
     return "'" + str(value).replace("'", "''") + "'"
 
 
-def vim_state(initial, keys, directory, initial_marks=None, initial_registers=None, observed_registers="", file_history=None):
+def vim_state(initial, keys, directory, initial_marks=None, initial_registers=None, observed_registers="", file_history=None, script_input=None):
     source, ready, output = (directory / name for name in ('input', 'ready', 'state.json'))
     source.write_text(initial)
     vim_source = directory / 'vim-input'
@@ -32,6 +32,10 @@ def vim_state(initial, keys, directory, initial_marks=None, initial_registers=No
         mark_commands.append(f'call setreg({vim_quote(name)}, {json.dumps(value, ensure_ascii=False)}, {json.dumps(kind)})')
     for name, line, byte in initial_marks or []:
         mark_commands.append(f'call setpos("\'{name}", [0,{line+1},{byte+1},0])')
+    if script_input is not None:
+        expression = ' . '.join('nr2char(' + str(ord(c)) + ')' if ord(c) < 32 else vim_quote(c)
+                                for c in 'normal! ' + script_input)
+        mark_commands.append('execute ' + expression)
     mark_commands = ['-c', ' | '.join(mark_commands)] if mark_commands else []
     process = subprocess.Popen(
         ['vim', '-u', 'NONE', '-N', '-n', '-i', 'NONE',
@@ -87,13 +91,13 @@ def vim_state(initial, keys, directory, initial_marks=None, initial_registers=No
         os.close(slave)
 
 
-def compare(initial, keys, known_deletion=None, initial_marks=None, initial_registers=None, observed_registers="", file_history=None):
+def compare(initial, keys, known_deletion=None, initial_marks=None, initial_registers=None, observed_registers="", file_history=None, source=None):
     with tempfile.TemporaryDirectory(prefix='rust-vim-diff-') as temp:
         directory = Path(temp)
         paths = [str(directory) + '/' + name for name in file_history or []]
         for path in paths:
             Path(path).write_text(initial + ('\n' if initial else ''))
-        expected = vim_state(initial, keys, directory, initial_marks, initial_registers, observed_registers, paths)
+        expected = vim_state(initial, "" if source else keys, directory, initial_marks, initial_registers, observed_registers, paths, keys if source else None)
         key_file = directory / 'keys'
         key_file.write_text(keys)
         mark_file = directory / 'marks.json'
@@ -104,7 +108,7 @@ def compare(initial, keys, known_deletion=None, initial_marks=None, initial_regi
         history_file.write_text(json.dumps(paths))
         try:
             actual = json.loads(subprocess.check_output(
-                ['target/debug/examples/diff-driver', str(directory / 'input'), str(key_file), str(mark_file), str(register_file), observed_registers, str(history_file)], text=True))
+                ['target/debug/examples/diff-driver', str(directory / 'input'), str(key_file), str(mark_file), str(register_file), observed_registers, str(history_file), source or ""], text=True))
         except subprocess.CalledProcessError as error:
             raise AssertionError({'initial': initial, 'keys': repr(keys), 'driver_exit': error.returncode}) from error
         if known_deletion is not None:

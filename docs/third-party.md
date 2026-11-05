@@ -13,3 +13,7 @@
 `crates/rv-engine/src/special_register.rs`、`insert.rs`、`put.rs` の特殊値と挿入履歴の再生は、同じ固定ソースの `src/register.c`（get_spec_reg/do_put/valid_yank_reg/write_reg_contents_ex）と `src/edit.c`（stuff_inserted/get_last_insert_save）の挙動を参照してRustで実装した。生キーのBackspace表現、特殊値内のLF、代替名と書込先の違いを含む。元のライセンス文は `licenses/Vim.txt` に保持し、pty差分で内容・カーソル・レジスタ・マークを照合する。
 
 `crates/rv-core/src/undo.rs` と `lib.rs` の履歴・分岐・マーク交換は、同じ固定Vimの `src/undo.c`（u_savecommon/u_undoredo/u_undo/u_redo）の挙動を参照し、既存のバイト差分へ適応してRustで実装した。行数が同じ場合にマーク調整を行わない規則と、空バッファの1行を含む。元のライセンス文は `licenses/Vim.txt` に保持し、pty上のVimとのマーク差分を追加する。
+
+`crates/rv-engine/src/undo.rs` の復元とcoreのHistoryChangeは固定Vimの `src/undo.c`（u_undoredo/u_undo/undo_time）を参照し、差分ノードの行範囲へ適応した。オペレータがundo位置を保存する時点は `src/normal.c`（nv_lineop）、`src/ops.c`（操作範囲の整列/op_delete/op_change）、`src/change.c`（del_lines）の処理を参照した。元のライセンス文は `licenses/Vim.txt` に保持する。
+
+空バッファと既存の空行の区別は、同じ固定ソースの `src/memline.c`（ML_EMPTYの初期化、文字置換、最後の行の削除）と `src/bufwrite.c` の空バッファ保存の規則を参照し、Snapshotと差分履歴へ状態を適応した。元のライセンス文は `licenses/Vim.txt` に保持し、実ptyの保存バイト列14件で検証する。

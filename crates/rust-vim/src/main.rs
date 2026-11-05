@@ -84,6 +84,12 @@ fn main() -> io::Result<()> {
                         KeyCode::Enter => Key::Enter,
                         KeyCode::Backspace => Key::Backspace,
                         KeyCode::Tab => Key::Char('\t'),
+                        KeyCode::Char('r' | 'R')
+                            if key.modifiers.contains(KeyModifiers::CONTROL)
+                                && !key.modifiers.contains(KeyModifiers::ALT) =>
+                        {
+                            Key::Char('\u{12}')
+                        }
                         KeyCode::Char(c)
                             if key.modifiers.contains(KeyModifiers::ALT)
                                 && !key.modifiers.contains(KeyModifiers::CONTROL) =>

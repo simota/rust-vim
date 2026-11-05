@@ -39,6 +39,10 @@ impl Editor {
             let Some(input) = self.input.pop_front() else {
                 break;
             };
+            if self.mode != Mode::Insert && input.source == KeySource::Typed {
+                let id = self.windows[self.active_window].buffer;
+                self.buffers[id].close_undo_group();
+            }
             self.current_input = Some(input);
             let mut next = self.consume_key(input.key);
             next.extend(self.clipboard_write_effects());
@@ -112,6 +116,10 @@ impl Editor {
                     entry,
                     count: None | Some(1),
                 } => self.enter_insert(entry.key()),
+                Command::Undo { count } => self.undo_changes(false, count.unwrap_or(1)),
+                Command::Redo { count } => self.undo_changes(true, count.unwrap_or(1)),
+                Command::EarlierChange { count } => self.move_history(false, count.unwrap_or(1)),
+                Command::LaterChange { count } => self.move_history(true, count.unwrap_or(1)),
                 Command::StartEx => self.command_line = Some(String::new()),
                 // #TODO(agent): DEFERRED M2 repeat and count-insert execution.
                 _ => self.message = Some("このコマンドの実行は未実装です".into()),

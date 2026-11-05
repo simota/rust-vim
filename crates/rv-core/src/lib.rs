@@ -8,6 +8,7 @@ pub use file::{
     WriteOptions,
 };
 pub use line::{Graphemes, Line};
+pub use undo::HistoryChange;
 
 use ropey::Rope;
 use std::{collections::BTreeMap, ops::Range};
@@ -57,11 +58,15 @@ pub struct ChangeNotice {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Snapshot {
+    empty: bool,
     rope: Rope,
     version: u64,
 }
 
 impl Snapshot {
+    pub fn is_empty_buffer(&self) -> bool {
+        self.empty
+    }
     /// 内容の比較ではなく、同じ不変テキストを共有するかをO(1)で判定する。
     pub fn shares_text(&self, other: &Self) -> bool {
         self.rope.is_instance(&other.rope)
@@ -83,8 +88,8 @@ impl Snapshot {
     }
 }
 
-#[derive(Default)]
 pub struct Buffer {
+    empty: bool,
     undo: undo::UndoTree,
     last_change: Option<(Snapshot, Pos)>,
     marks: BTreeMap<char, Pos>,
@@ -92,7 +97,16 @@ pub struct Buffer {
     version: u64,
 }
 
+impl Default for Buffer {
+    fn default() -> Self {
+        Self::new(String::new())
+    }
+}
+
 impl Buffer {
+    pub fn is_empty_buffer(&self) -> bool {
+        self.empty
+    }
     /// 直前の版とつながる場合だけ、書記素の結合も考慮した再計算位置を返す。
     pub fn changed_from(&self, before: &Snapshot) -> Option<Pos> {
         self.last_change
@@ -110,7 +124,14 @@ impl Buffer {
         self.marks.get(&name).copied()
     }
     pub fn new(text: String) -> Self {
+        let empty = text.is_empty();
+        Self::with_empty_buffer(text, empty)
+    }
+    /// 0バイトの空バッファと、内容が空の既存行を区別して初期化する。
+    pub fn with_empty_buffer(text: String, empty: bool) -> Self {
+        assert!(!empty || text.is_empty(), "empty buffer contains text");
         Self {
+            empty,
             undo: undo::UndoTree::default(),
             last_change: None,
             marks: BTreeMap::new(),
@@ -135,6 +156,7 @@ impl Buffer {
     }
     pub fn snapshot(&self) -> Snapshot {
         Snapshot {
+            empty: self.empty,
             rope: self.rope.clone(),
             version: self.version,
         }
@@ -144,8 +166,10 @@ impl Buffer {
     /// 検証途中で失敗してもバッファの内容とversionは変更しない。
     pub fn apply(&mut self, tx: Transaction) -> ChangeNotice {
         let marks = self.marks.clone();
+        let before_empty = self.empty;
         let (notice, lines) = self.apply_raw(tx);
-        self.undo.record(&notice, marks, lines);
+        self.undo
+            .record(&notice, marks, lines, before_empty, self.empty);
         notice
     }
     fn apply_raw(&mut self, tx: Transaction) -> (ChangeNotice, Vec<undo::LineChange>) {
@@ -278,6 +302,15 @@ impl Buffer {
                     .unwrap_or(0);
                 (self.snapshot(), from)
             });
+        let empty = if matches!(tx.mark_policy, MarkPolicy::Linewise { at: 0, deleted, inserted: 0 } if deleted == self.line_count())
+            && rope.len_bytes() == 0
+        {
+            true
+        } else if tx.edits.is_empty() {
+            self.empty
+        } else {
+            false
+        };
         let notice = ChangeNotice {
             version_before: self.version,
             version_after,
@@ -288,6 +321,7 @@ impl Buffer {
         };
         self.last_change = last_change;
         self.marks = marks;
+        self.empty = empty;
         self.rope = rope;
         self.version = version_after;
         (notice, lines)

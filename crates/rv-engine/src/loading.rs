@@ -62,13 +62,16 @@ impl Editor {
                     id
                 } else if !self.buffer_names.contains_key(&original)
                     && self.buffers[original].len_bytes() == 0
-                    && self.buffers[original].version() == 0
+                    && self.buffers[original].state_version() == 0
                 {
                     original
                 } else {
                     self.new_buffer(String::new())
                 };
-                self.buffers[target] = Buffer::new(loaded.text);
+                let empty = loaded.text.is_empty()
+                    && (!loaded.options.endofline
+                        || loaded.meta.as_ref().is_none_or(|meta| meta.len == 0));
+                self.buffers[target] = Buffer::with_empty_buffer(loaded.text, empty);
                 if target != original {
                     self.windows[pending.window].alternate = Some(original);
                 }

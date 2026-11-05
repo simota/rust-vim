@@ -22,7 +22,7 @@ fn grouped_changes_return_notices_and_keep_versions_monotonic() {
     assert_eq!(buffer.state_version(), 2);
     let final_text = buffer.text();
     let before = buffer.snapshot();
-    let undo = buffer.undo().unwrap();
+    let undo = buffer.undo().unwrap().notice;
     assert_eq!(buffer.text(), "日abc");
     assert_eq!((undo.version_before, undo.version_after), (2, 3));
     assert!(buffer.changed_from(&before).is_some());
@@ -45,7 +45,14 @@ fn branches_remain_reachable_and_redo_follows_the_selected_path() {
     edit(&mut buffer, 0..0, "X");
     assert_eq!(buffer.undo_sequence(), 3);
     assert_eq!(buffer.text(), "Xbc");
-    assert!(buffer.move_to_undo_sequence(2).is_some());
+    let changes = buffer.move_to_undo_sequence(2).unwrap();
+    assert_eq!(
+        changes
+            .iter()
+            .map(|change| change.backwards)
+            .collect::<Vec<_>>(),
+        [true, false]
+    );
     assert_eq!(buffer.text(), "c");
     buffer.undo();
     buffer.redo();
@@ -184,7 +191,7 @@ fn an_invalid_sequence_does_not_split_an_open_group_and_notices_are_reversible()
     edit(&mut buffer, 1..2, "YZ");
     assert_eq!(buffer.undo_sequence(), 1);
     let original = buffer.text();
-    let notice = buffer.undo().unwrap();
+    let notice = buffer.undo().unwrap().notice;
     let mut model = original;
     for edit in &notice.edits {
         model.replace_range(edit.range.clone(), &edit.text);
