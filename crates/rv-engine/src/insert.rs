@@ -36,7 +36,7 @@ impl Editor {
         });
         self.mode = Mode::Insert;
         if matches!(entry, 'o' | 'O') {
-            self.insert_key(Key::Enter);
+            self.insert_key_with_policy(Key::Enter, rv_core::MarkPolicy::Linewise);
             if entry == 'O' {
                 self.set_cursor(Pos {
                     line: pos.line,
@@ -49,6 +49,9 @@ impl Editor {
     }
 
     pub(super) fn insert_key(&mut self, key: Key) {
+        self.insert_key_with_policy(key, rv_core::MarkPolicy::Text);
+    }
+    fn insert_key_with_policy(&mut self, key: Key, policy: rv_core::MarkPolicy) {
         let pos = self.windows[self.active_window].cursor;
         let byte = self.buffer().pos_to_byte(pos).expect("cursor boundary");
         let (range, text) = match key {
@@ -94,6 +97,7 @@ impl Editor {
         };
         let id = self.windows[self.active_window].buffer;
         self.buffers[id].apply(Transaction {
+            mark_policy: policy,
             edits: vec![Edit {
                 range,
                 text: text.into_boxed_str(),

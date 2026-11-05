@@ -2,7 +2,14 @@
 mod positions;
 
 use ropey::Rope;
-use std::ops::Range;
+use std::{collections::BTreeMap, ops::Range};
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum MarkPolicy {
+    #[default]
+    Text,
+    Linewise,
+}
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Pos {
@@ -20,6 +27,7 @@ pub struct Edit {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Transaction {
     pub edits: Vec<Edit>,
+    pub mark_policy: MarkPolicy,
     pub cursor_before: Pos,
     pub cursor_after: Pos,
 }
@@ -60,13 +68,22 @@ impl Snapshot {
 
 #[derive(Default)]
 pub struct Buffer {
+    marks: BTreeMap<char, Pos>,
     rope: Rope,
     version: u64,
 }
 
 impl Buffer {
+    pub fn set_mark(&mut self, name: char, pos: Pos) {
+        assert!(self.pos_to_byte(pos).is_some(), "mark outside buffer");
+        self.marks.insert(name, pos);
+    }
+    pub fn mark(&self, name: char) -> Option<Pos> {
+        self.marks.get(&name).copied()
+    }
     pub fn new(text: String) -> Self {
         Self {
+            marks: BTreeMap::new(),
             rope: Rope::from_str(&text),
             version: 0,
         }
@@ -101,6 +118,7 @@ impl Buffer {
             .checked_add(1)
             .expect("buffer version overflow");
         let mut rope = self.rope.clone();
+        let mut marks = self.marks.clone();
         let mut inverse = Vec::with_capacity(tx.edits.len());
         for edit in &tx.edits {
             assert!(
@@ -119,6 +137,30 @@ impl Buffer {
                 edit.range.end,
                 "end inside UTF-8 character"
             );
+            let first = rope.byte_to_line(edit.range.start);
+            let last = rope.byte_to_line(edit.range.end);
+            let inserted = edit.text.bytes().filter(|&b| b == b'\n').count();
+            let at = first + usize::from(edit.range.start > rope.line_to_byte(first));
+            marks.retain(|_, pos| {
+                match tx.mark_policy {
+                    MarkPolicy::Text => {
+                        if pos.line > last {
+                            pos.line = pos.line - (last - first) + inserted;
+                        } else if pos.line > first {
+                            pos.line = first;
+                        }
+                    }
+                    MarkPolicy::Linewise => {
+                        if pos.line >= at && pos.line < last {
+                            return false;
+                        }
+                        if pos.line >= last && pos.line >= at {
+                            pos.line = pos.line - (last - first) + inserted;
+                        }
+                    }
+                }
+                true
+            });
             let old = rope.slice(start..end).to_string();
             inverse.push(Edit {
                 range: edit.range.start..edit.range.start + edit.text.len(),
@@ -136,6 +178,7 @@ impl Buffer {
             cursor_before: tx.cursor_before,
             cursor_after: tx.cursor_after,
         };
+        self.marks = marks;
         self.rope = rope;
         self.version = version_after;
         notice

@@ -28,6 +28,7 @@ impl Editor {
         };
         let id = self.windows[self.active_window].buffer;
         self.buffers[id].apply(Transaction {
+            mark_policy: rv_core::MarkPolicy::Text,
             edits: vec![Edit {
                 range: start..start + deleted.len(),
                 text: "".into(),

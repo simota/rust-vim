@@ -2,6 +2,7 @@ use rv_core::{Buffer, Edit, Pos, Transaction};
 
 fn tx(edits: Vec<Edit>) -> Transaction {
     Transaction {
+        mark_policy: rv_core::MarkPolicy::Text,
         edits,
         cursor_before: Pos::default(),
         cursor_after: Pos::default(),

@@ -17,14 +17,17 @@ def vim_quote(value):
     return "'" + str(value).replace("'", "''") + "'"
 
 
-def vim_state(initial, keys, directory):
+def vim_state(initial, keys, directory, initial_marks=None):
     source, ready, output = (directory / name for name in ('input', 'ready', 'state.json'))
     source.write_text(initial)
     master, slave = pty.openpty()
     fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack('HHHH', 24, 80, 0, 0))
+    mark_commands = []
+    for name, line, byte in initial_marks or []:
+        mark_commands += ['-c', f'call setpos("\'{name}", [0,{line+1},{byte+1},0])']
     process = subprocess.Popen(
         ['vim', '-u', 'NONE', '-N', '-n', '-i', 'NONE',
-         '-c', 'set encoding=utf-8', '-c', f'call writefile(["ready"], {vim_quote(ready)})', str(source)],
+         '-c', 'set encoding=utf-8', *mark_commands, '-c', f'call writefile(["ready"], {vim_quote(ready)})', str(source)],
         stdin=slave, stdout=slave, stderr=slave,
         env={**os.environ, 'TERM': 'xterm-256color'})
 
@@ -45,11 +48,13 @@ def vim_state(initial, keys, directory):
             # :normalや-sを使わず、別々の端末入力として配送する。
             time.sleep(.01)
         registers = '"0123456789-abcdefghijklmnopqrstuvwxyz'
-        expression = "{'text':join(getline(1,'$'),\"\\n\"),'cursor':getpos('.')[1:2],'registers':{}}"
+        expression = "{'text':join(getline(1,'$'),\"\\n\"),'cursor':getpos('.')[1:2],'registers':{},'marks':{}}"
         command = f':let g:state={expression}'
         for register in registers:
             quoted = vim_quote(register)
             command += f' | let g:state.registers[{quoted}]=[getreg({quoted}),getregtype({quoted})]'
+        for name in 'abcdefghijklmnopqrstuvwxyz':
+            command += f' | let g:state.marks[{vim_quote(name)}]=getpos("\'{name}")[1:2]'
         command += f' | call writefile([json_encode(g:state)],{vim_quote(output)})\r'
         os.write(master, command.encode())
         wait_file(output)
@@ -66,14 +71,16 @@ def vim_state(initial, keys, directory):
         os.close(slave)
 
 
-def compare(initial, keys, known_deletion=None):
+def compare(initial, keys, known_deletion=None, initial_marks=None):
     with tempfile.TemporaryDirectory(prefix='rust-vim-diff-') as temp:
         directory = Path(temp)
-        expected = vim_state(initial, keys, directory)
+        expected = vim_state(initial, keys, directory, initial_marks)
         key_file = directory / 'keys'
         key_file.write_text(keys)
+        mark_file = directory / 'marks.json'
+        mark_file.write_text(json.dumps(initial_marks or []))
         actual = json.loads(subprocess.check_output(
-            ['target/debug/examples/diff-driver', str(directory / 'input'), str(key_file)], text=True))
+            ['target/debug/examples/diff-driver', str(directory / 'input'), str(key_file), str(mark_file)], text=True))
         if known_deletion is not None:
             vim_deleted, rust_deleted = known_deletion
             assert keys == 'x'
@@ -109,6 +116,8 @@ if __name__ == '__main__':
               for keys in ['x', 'xx', '$x', 'lx', 'Gx']]
     for initial, keys in cases:
         compare(initial, keys)
+    for keys in ['iX\x1b', 'liX\x1b', 'x', 'lx', 'Onew\x1b', 'onew\x1b', 'i\n\x1b', 'ji\n\x1b']:
+        compare('abc\ndef', keys, initial_marks=[['a', 0, 1], ['b', 1, 1]])
     compare('🇯🇵x', 'x', ('🇯', '🇯🇵'))
     compare('👨‍👩x', 'x', ('👨', '👨‍👩'))
-    print(f'differential: {len(cases)} matching cases + 2 specified grapheme differences passed ({version})')
+    print(f'differential: {len(cases)} matching cases + 8 mark fixtures + 2 specified grapheme differences passed ({version})')

@@ -144,7 +144,7 @@ ropey = { version = "1.6", default-features = false, features = ["simd"] }
 
 ```rust
 pub struct Edit { pub range: Range<usize>, pub text: Box<str> }   // バイト範囲の置換
-pub struct Transaction { edits: Vec<Edit>, cursor_before: Pos, cursor_after: Pos }
+pub struct Transaction { edits: Vec<Edit>, cursor_before: Pos, cursor_after: Pos, mark_policy: MarkPolicy }
 
 impl Buffer {
     /// テキストを変更する唯一の入口。version を進め、逆操作を undo ツリーへ記録し、
@@ -152,6 +152,8 @@ impl Buffer {
     pub fn apply(&mut self, tx: Transaction) -> ChangeNotice;
 }
 ```
+
+名前付きマークの更新方針はTransactionの `MarkPolicy` で指定します。文字編集の `Text` は同じ行の列を保持し、`Linewise` は行の挿入・削除に追従させます。更新は `Buffer::apply` 内でまとめて行います。行結合などの追加方針は対応する操作とともに検証して拡張します。
 
 TransactionのEditは記載順に適用し、各バイト範囲は先行Editを適用した後の座標とします。逆操作は逆順に適用します。不正な範囲やUTF-8境界は内部バグとしてpanicしますが、バッファは途中状態にしません。
 

@@ -108,6 +108,10 @@ impl Editor {
         editor.buffers[buffer] = Buffer::new(text);
         editor
     }
+    pub fn set_mark(&mut self, name: char, pos: Pos) {
+        let id = self.windows[self.active_window].buffer;
+        self.buffers[id].set_mark(name, pos);
+    }
     pub fn mode(&self) -> Mode {
         self.mode
     }
