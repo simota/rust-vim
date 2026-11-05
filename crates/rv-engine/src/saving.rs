@@ -3,6 +3,7 @@ use rv_core::{FileOptions, IoError, SavedMeta, WriteOptions};
 use std::path::PathBuf;
 
 pub(super) struct PendingSave {
+    recovery: bool,
     request: RequestId,
     buffer: BufferId,
     version: u64,
@@ -14,7 +15,10 @@ pub(super) struct PendingSave {
 impl Editor {
     pub fn is_modified(&self) -> bool {
         let id = self.windows[self.active_window].buffer;
-        self.buffers[id].version() != self.saved_versions.get(&id).copied().unwrap_or(0)
+        self.files
+            .get(&id)
+            .is_some_and(|file| file.recovery.is_some())
+            || self.buffers[id].version() != self.saved_versions.get(&id).copied().unwrap_or(0)
     }
     pub(super) fn file_command(&mut self, command: &str) -> Vec<Effect> {
         let command = command.trim();
@@ -24,6 +28,9 @@ impl Editor {
             }
             self.message = Some("未保存の変更があります。保存するか :q! で破棄してください".into());
             return Vec::new();
+        }
+        if command == "recover" {
+            return self.recover_command();
         }
         let (name, argument) = command
             .split_once(char::is_whitespace)
@@ -47,6 +54,10 @@ impl Editor {
             return Vec::new();
         };
         let same_path = file.is_some_and(|file| file.path == path);
+        if same_path && file.is_some_and(|file| file.recovery.is_some()) {
+            self.message = Some("未完了の保存を先に :recover で復元してください".into());
+            return Vec::new();
+        }
         let format = file.map_or_else(FileOptions::default, |file| file.options);
         let mut options = WriteOptions {
             format,
@@ -75,6 +86,7 @@ impl Editor {
             options.format.endofline = false;
         }
         self.pending_save = Some(PendingSave {
+            recovery: false,
             request,
             buffer: id,
             version: snapshot.version(),
@@ -89,6 +101,44 @@ impl Editor {
             path,
             snapshot,
             options,
+        }]
+    }
+    fn recover_command(&mut self) -> Vec<Effect> {
+        if self.pending_save.is_some() {
+            self.message = Some("保存または復元が完了するまでお待ちください".into());
+            return Vec::new();
+        }
+        let Some(file) = self.file_state() else {
+            self.message = Some("復元するファイルがありません".into());
+            return Vec::new();
+        };
+        let Some(recovery) = file.recovery.clone() else {
+            self.message = Some("復元するバックアップがありません".into());
+            return Vec::new();
+        };
+        let path = file.path.clone();
+        let options = file.options;
+        self.next_request = self
+            .next_request
+            .checked_add(1)
+            .expect("request ID overflow");
+        let request = RequestId(self.next_request);
+        self.pending_save = Some(PendingSave {
+            request,
+            buffer: self.windows[self.active_window].buffer,
+            version: 0,
+            path: path.clone(),
+            options,
+            quit: false,
+            associate: true,
+            recovery: true,
+        });
+        self.message = Some("元ファイルを復元中".into());
+        vec![Effect::RecoverFile {
+            request,
+            path,
+            recovery,
+            version: 0,
         }]
     }
     pub(super) fn finish_save(
@@ -112,13 +162,25 @@ impl Editor {
                         pending.buffer,
                         BufferFile {
                             path: pending.path,
+                            recovery: None,
                             options: pending.options,
                             meta: Some(saved.meta),
-                            roundtrip_warning: false,
+                            roundtrip_warning: pending.recovery
+                                && self
+                                    .files
+                                    .get(&pending.buffer)
+                                    .is_some_and(|file| file.roundtrip_warning),
                         },
                     );
                 }
-                self.message = Some("保存しました".into());
+                self.message = Some(
+                    if pending.recovery {
+                        "元ファイルを復元しました"
+                    } else {
+                        "保存しました"
+                    }
+                    .into(),
+                );
                 if pending.quit && self.buffers[pending.buffer].version() == pending.version {
                     return vec![Effect::Quit];
                 }

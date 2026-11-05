@@ -3,7 +3,8 @@ mod file;
 mod line;
 mod positions;
 pub use file::{
-    Encoding, FileFormat, FileMeta, FileOptions, IoError, Loaded, SavedMeta, WriteOptions,
+    Encoding, FileFormat, FileMeta, FileOptions, IoError, Loaded, RecoveryInfo, SavedMeta,
+    WriteOptions,
 };
 pub use line::{Graphemes, Line};
 

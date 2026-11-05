@@ -16,11 +16,12 @@ fn options(path: &Path) -> WriteOptions {
         roundtrip_warning: loaded.roundtrip_warning,
     }
 }
-fn stages() -> [SaveStage; 6] {
+fn stages() -> [SaveStage; 7] {
     [
         SaveStage::BackupCreated,
         SaveStage::BackupWritten,
         SaveStage::BackupSynced,
+        SaveStage::ReadySynced,
         SaveStage::TargetTruncated,
         SaveStage::DirectChunkWritten,
         SaveStage::DirectDataSynced,
@@ -121,11 +122,19 @@ fn direct_save_crashes_leave_a_complete_old_copy_in_a_durable_backup() {
     if let Some(path) = std::env::var_os("RUST_VIM_DIRECT_PATH") {
         let path = PathBuf::from(path);
         let stage = std::env::var("RUST_VIM_DIRECT_STAGE").unwrap();
+        if stage == "recover" {
+            let loaded = load_file(&path).unwrap();
+            rust_vim::fileio::recover_file(&path, loaded.recovery.as_ref().unwrap(), 0).unwrap();
+            return;
+        }
         save_file_with_hook(
             &path,
             &Buffer::new("new".repeat(100_000)).snapshot(),
             &options(&path),
             |current| {
+                if stage == "RollbackSynced" && current == SaveStage::DirectChunkWritten {
+                    return Err(std::io::Error::other("injected write error"));
+                }
                 if format!("{current:?}") == stage {
                     println!("SAVE-STAGE");
                     std::io::stdout().flush().unwrap();
@@ -142,11 +151,12 @@ fn direct_save_crashes_leave_a_complete_old_copy_in_a_durable_backup() {
     }
     for read_only_directory in [false, true] {
         let stage_names = stages().map(|stage| format!("{stage:?}"));
-        for stage in stage_names
-            .iter()
-            .map(String::as_str)
-            .chain(["DirectCompleted", "success"])
-        {
+        for stage in stage_names.iter().map(String::as_str).chain([
+            "CommitMarked",
+            "RollbackSynced",
+            "DirectCompleted",
+            "success",
+        ]) {
             let directory = tempfile::tempdir().unwrap();
             let source = directory.path().join("source");
             let recovery = directory.path().join("recovery");
@@ -201,7 +211,8 @@ fn direct_save_crashes_leave_a_complete_old_copy_in_a_durable_backup() {
             let found = backups(root);
             let current = fs::read(&path).unwrap();
             match stage {
-                "BackupCreated" | "BackupWritten" | "BackupSynced" => assert_eq!(current, old),
+                "BackupCreated" | "BackupWritten" | "BackupSynced" | "ReadySynced"
+                | "RollbackSynced" => assert_eq!(current, old),
                 "TargetTruncated" => assert!(current.is_empty()),
                 "DirectChunkWritten" => assert!(!current.is_empty() && current.len() < 300_000),
                 _ => assert_eq!(current, "new".repeat(100_000).into_bytes()),
@@ -224,6 +235,32 @@ fn direct_save_crashes_leave_a_complete_old_copy_in_a_durable_backup() {
             }
             if !read_only_directory {
                 assert_eq!(fs::read(source.join("link")).unwrap(), current);
+            }
+            if matches!(
+                stage,
+                "ReadySynced"
+                    | "TargetTruncated"
+                    | "DirectChunkWritten"
+                    | "DirectDataSynced"
+                    | "RollbackSynced"
+            ) {
+                let status = std::process::Command::new(std::env::current_exe().unwrap())
+                    .args([
+                        "--exact",
+                        "direct_save_crashes_leave_a_complete_old_copy_in_a_durable_backup",
+                    ])
+                    .env("RUST_VIM_DIRECT_PATH", &path)
+                    .env("RUST_VIM_DIRECT_STAGE", "recover")
+                    .env("TMPDIR", &recovery)
+                    .stdout(std::process::Stdio::null())
+                    .status()
+                    .unwrap();
+                assert!(status.success());
+                assert_eq!(fs::read(&path).unwrap(), old);
+                assert!(backups(root).is_empty());
+                if !read_only_directory {
+                    assert_eq!(fs::read(source.join("link")).unwrap(), old);
+                }
             }
         }
     }

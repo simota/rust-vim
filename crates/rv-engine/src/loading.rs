@@ -3,6 +3,7 @@ use rv_core::{Buffer, FileMeta, FileOptions, IoError, Loaded, Pos};
 use std::path::PathBuf;
 
 pub struct BufferFile {
+    pub recovery: Option<rv_core::RecoveryInfo>,
     pub path: PathBuf,
     pub options: FileOptions,
     pub meta: Option<FileMeta>,
@@ -55,6 +56,7 @@ impl Editor {
                     pending.buffer,
                     BufferFile {
                         path: pending.path,
+                        recovery: loaded.recovery.clone(),
                         options: loaded.options,
                         meta: loaded.meta,
                         roundtrip_warning: loaded.roundtrip_warning,
@@ -73,9 +75,13 @@ impl Editor {
                 self.mode = Mode::Normal;
                 self.pending_g = false;
                 self.command_line = None;
-                self.message = loaded.roundtrip_warning.then(|| {
-                    "文字コードの往復変換が一致しません。上書きには :w! が必要です".into()
-                });
+                self.message = if loaded.recovery.is_some() {
+                    Some("未完了の保存を検出しました。保存前の内容です。:recover で元ファイルを復元してください".into())
+                } else {
+                    loaded.roundtrip_warning.then(|| {
+                        "文字コードの往復変換が一致しません。上書きには :w! が必要です".into()
+                    })
+                };
             }
             Err(error) => self.message = Some(error.0),
         }

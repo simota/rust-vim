@@ -1,0 +1,263 @@
+use super::saving::{file_meta, resolve};
+use rv_core::{IoError, RecoveryInfo, SavedMeta};
+use std::{
+    fs::{self, File, OpenOptions},
+    io::{self, Read, Write},
+    os::unix::{
+        ffi::OsStrExt,
+        fs::{MetadataExt, PermissionsExt},
+    },
+    path::{Path, PathBuf},
+};
+const MAGIC: &[u8; 8] = b"RVBACK01";
+const HASH_START: u64 = 0xcbf29ce484222325;
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RecoveryStage {
+    TargetTruncated,
+    ChunkWritten,
+    DataSynced,
+    Committed,
+    Completed,
+}
+fn checksum(bytes: &[u8], mut hash: u64) -> u64 {
+    for &byte in bytes {
+        hash = (hash ^ u64::from(byte)).wrapping_mul(0x100000001b3);
+    }
+    hash
+}
+pub(super) fn copy_original(input: &mut File, output: &mut File) -> io::Result<(u64, u64)> {
+    let mut bytes = [0u8; 64 * 1024];
+    let mut length = 0;
+    let mut hash = HASH_START;
+    loop {
+        let count = input.read(&mut bytes)?;
+        if count == 0 {
+            break;
+        }
+        output.write_all(&bytes[..count])?;
+        length += count as u64;
+        hash = checksum(&bytes[..count], hash);
+    }
+    Ok((length, hash))
+}
+pub(super) fn lock(file: &File) -> io::Result<()> {
+    file.try_lock().map_err(|error| match error {
+        fs::TryLockError::WouldBlock => {
+            io::Error::other("保存または復元を別のプロセスが実行中です")
+        }
+        fs::TryLockError::Error(error) => error,
+    })
+}
+pub(super) fn mark_ready(
+    directory: &Path,
+    meta: &fs::Metadata,
+    length: u64,
+    hash: u64,
+) -> io::Result<()> {
+    let mut bytes = MAGIC.to_vec();
+    for value in [meta.dev(), meta.ino(), length, hash] {
+        bytes.extend_from_slice(&value.to_le_bytes());
+    }
+    let mut ready = tempfile::NamedTempFile::new_in(directory)?;
+    ready.write_all(&bytes)?;
+    ready.as_file().sync_all()?;
+    ready
+        .persist(directory.join("ready"))
+        .map_err(|error| error.error)?;
+    File::open(directory)?.sync_all()
+}
+pub(super) fn unmark(directory: &Path) -> io::Result<()> {
+    match fs::remove_file(directory.join("ready")) {
+        Ok(()) => File::open(directory)?.sync_all(),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
+        Err(error) => Err(error),
+    }
+}
+fn regular(path: &Path) -> io::Result<File> {
+    let meta = fs::symlink_metadata(path)?;
+    if !meta.is_file() || meta.nlink() != 1 {
+        return Err(io::Error::other("バックアップのファイル種別が不正です"));
+    }
+    let file = File::open(path)?;
+    let opened = file.metadata()?;
+    if opened.dev() != meta.dev() || opened.ino() != meta.ino() {
+        return Err(io::Error::other(
+            "バックアップが読み込み中に置き換えられました",
+        ));
+    }
+    Ok(file)
+}
+fn small(path: &Path, limit: u64) -> io::Result<Vec<u8>> {
+    let mut bytes = Vec::new();
+    regular(path)?.take(limit + 1).read_to_end(&mut bytes)?;
+    if bytes.len() as u64 > limit {
+        return Err(io::Error::other("バックアップ記録が大きすぎます"));
+    }
+    Ok(bytes)
+}
+struct Backup {
+    device: u64,
+    inode: u64,
+    _lock: File,
+    bytes: Vec<u8>,
+}
+fn read_backup(directory: &Path, target: &Path) -> io::Result<Backup> {
+    let meta = fs::symlink_metadata(directory)?;
+    if !meta.is_dir()
+        || meta.permissions().mode() & 0o777 != 0o700
+        || meta.uid() != fs::metadata("/proc/self")?.uid()
+    {
+        return Err(io::Error::other("バックアップの所有者または権限が不正です"));
+    }
+    let guard = regular(&directory.join("lock"))?;
+    lock(&guard)?;
+    let record = small(&directory.join("ready"), 40)?;
+    if record.len() != 40 || &record[..8] != MAGIC {
+        return Err(io::Error::other("バックアップ記録の形式が不正です"));
+    }
+    let values: Vec<u64> = record[8..]
+        .chunks_exact(8)
+        .map(|v| u64::from_le_bytes(v.try_into().expect("u64 record")))
+        .collect();
+    let current = fs::metadata(target)?;
+    let recorded = small(&directory.join("target"), 65_536)?;
+    if recorded != target.as_os_str().as_bytes() {
+        let recorded = PathBuf::from(std::ffi::OsStr::from_bytes(&recorded));
+        let original = fs::metadata(&recorded)?;
+        if original.dev() != current.dev() || original.ino() != current.ino() {
+            return Err(io::Error::other("復元先がバックアップと一致しません"));
+        }
+    }
+    if current.dev() != values[0] || current.ino() != values[1] {
+        return Err(io::Error::other("復元先のinodeが置き換えられています"));
+    }
+    let mut bytes = Vec::new();
+    regular(&directory.join("original"))?.read_to_end(&mut bytes)?;
+    if bytes.len() as u64 != values[2] || checksum(&bytes, HASH_START) != values[3] {
+        return Err(io::Error::other("バックアップの完全性検査に失敗しました"));
+    }
+    Ok(Backup {
+        device: values[0],
+        inode: values[1],
+        _lock: guard,
+        bytes,
+    })
+}
+pub(super) fn find(path: &Path) -> io::Result<Option<(RecoveryInfo, Vec<u8>)>> {
+    let target = match resolve(path, 0) {
+        Ok(target) => target,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
+        Err(error) => return Err(error),
+    };
+    let temp = std::env::temp_dir();
+    let mut roots = vec![target.parent().expect("resolved parent").to_owned()];
+    if !roots.contains(&temp) {
+        roots.push(temp);
+    }
+    let mut found = None;
+    let owner = fs::metadata("/proc/self")?.uid();
+    for root in roots {
+        for entry in fs::read_dir(root)? {
+            let directory = entry?.path();
+            if !directory
+                .file_name()
+                .is_some_and(|name| name.as_bytes().starts_with(b".rust-vim-backup-"))
+            {
+                continue;
+            }
+            let meta = match fs::symlink_metadata(&directory) {
+                Err(error) if error.kind() == io::ErrorKind::NotFound => continue,
+                result => result?,
+            };
+            if !meta.is_dir() || meta.uid() != owner || meta.permissions().mode() & 0o777 != 0o700 {
+                continue;
+            }
+            let ready = directory.join("ready").try_exists()?;
+            if !ready && directory.join("lock").try_exists()? {
+                continue;
+            }
+            let recorded = match small(&directory.join("target"), 65_536) {
+                Err(error) if error.kind() == io::ErrorKind::NotFound => continue,
+                result => result?,
+            };
+            if recorded != target.as_os_str().as_bytes() {
+                let recorded = PathBuf::from(std::ffi::OsStr::from_bytes(&recorded));
+                let same = fs::metadata(&recorded)
+                    .ok()
+                    .zip(fs::metadata(&target).ok())
+                    .is_some_and(|(a, b)| a.dev() == b.dev() && a.ino() == b.ino());
+                if !same {
+                    continue;
+                }
+            }
+            if !ready {
+                return Err(io::Error::other(format!(
+                    "旧形式の保存バックアップがあります。元データを確認してください: {}",
+                    directory.join("original").display()
+                )));
+            }
+            let backup = read_backup(&directory, &target)
+                .map_err(|error| io::Error::other(format!("{}: {error}", directory.display())))?;
+            if found.is_some() {
+                return Err(io::Error::other(
+                    "複数の保存バックアップがあります。復元元を特定できません",
+                ));
+            }
+            found = Some((
+                RecoveryInfo {
+                    backup: directory,
+                    expected: file_meta(&fs::metadata(&target)?),
+                },
+                backup.bytes,
+            ));
+        }
+    }
+    Ok(found)
+}
+pub fn recover_file(
+    path: &Path,
+    recovery: &RecoveryInfo,
+    version: u64,
+) -> Result<SavedMeta, IoError> {
+    recover_file_with_hook(path, recovery, version, |_| Ok(()))
+}
+pub fn recover_file_with_hook(
+    path: &Path,
+    recovery: &RecoveryInfo,
+    version: u64,
+    mut hook: impl FnMut(RecoveryStage) -> io::Result<()>,
+) -> Result<SavedMeta, IoError> {
+    let restore = || -> io::Result<SavedMeta> {
+        let target = resolve(path, 0)?;
+        let backup = read_backup(&recovery.backup, &target)?;
+        let mut file = OpenOptions::new().write(true).read(true).open(&target)?;
+        lock(&file)?;
+        let current = file.metadata()?;
+        let named = fs::metadata(&target)?;
+        if current.dev() != backup.device
+            || current.ino() != backup.inode
+            || file_meta(&current) != recovery.expected
+            || named.dev() != current.dev()
+            || named.ino() != current.ino()
+        {
+            return Err(io::Error::other("復元前にファイルが外部で変更されました"));
+        }
+        file.set_len(0)?;
+        hook(RecoveryStage::TargetTruncated)?;
+        for chunk in backup.bytes.chunks(64 * 1024) {
+            file.write_all(chunk)?;
+            hook(RecoveryStage::ChunkWritten)?;
+        }
+        file.sync_all()?;
+        hook(RecoveryStage::DataSynced)?;
+        let meta = file_meta(&file.metadata()?);
+        unmark(&recovery.backup)?;
+        hook(RecoveryStage::Committed)?;
+        fs::remove_dir_all(&recovery.backup)?;
+        File::open(recovery.backup.parent().expect("backup parent"))?.sync_all()?;
+        hook(RecoveryStage::Completed)?;
+        Ok(SavedMeta { meta, version })
+    };
+    let mut restore = restore;
+    restore().map_err(|error| IoError(format!("{}: {error}", path.display())))
+}

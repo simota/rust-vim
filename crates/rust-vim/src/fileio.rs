@@ -1,5 +1,7 @@
 //! ファイルの復号・符号化と保存。
+mod recovery;
 mod saving;
+pub use recovery::{RecoveryStage, recover_file, recover_file_with_hook};
 pub use saving::{SaveStage, save_file, save_file_with_hook};
 
 use encoding_rs::{EUC_JP, SHIFT_JIS};
@@ -117,11 +119,22 @@ pub fn encode(text: &str, options: FileOptions) -> Result<Vec<u8>, EncodeError> 
 pub fn load_file(path: &std::path::Path) -> Result<rv_core::Loaded, rv_core::IoError> {
     use std::io::Read;
     let load = || -> std::io::Result<rv_core::Loaded> {
+        if let Some((recovery, bytes)) = recovery::find(path)? {
+            let decoded = decode(&bytes);
+            return Ok(rv_core::Loaded {
+                text: decoded.text,
+                options: decoded.options,
+                roundtrip_warning: decoded.roundtrip_warning,
+                meta: Some(recovery.expected.clone()),
+                recovery: Some(recovery),
+            });
+        }
         let mut file = match std::fs::File::open(path) {
             Ok(file) => file,
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
                 return Ok(rv_core::Loaded {
                     text: String::new(),
+                    recovery: None,
                     options: FileOptions::default(),
                     roundtrip_warning: false,
                     meta: None,
@@ -145,6 +158,7 @@ pub fn load_file(path: &std::path::Path) -> Result<rv_core::Loaded, rv_core::IoE
         let decoded = decode(&bytes);
         Ok(rv_core::Loaded {
             text: decoded.text,
+            recovery: None,
             options: decoded.options,
             roundtrip_warning: decoded.roundtrip_warning,
             meta: Some(after),

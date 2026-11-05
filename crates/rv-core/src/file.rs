@@ -38,6 +38,7 @@ pub struct FileMeta {
 }
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Loaded {
+    pub recovery: Option<RecoveryInfo>,
     pub text: String,
     pub options: FileOptions,
     pub roundtrip_warning: bool,
@@ -57,4 +58,10 @@ pub struct WriteOptions {
 pub struct SavedMeta {
     pub meta: FileMeta,
     pub version: u64,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RecoveryInfo {
+    pub backup: std::path::PathBuf,
+    pub expected: FileMeta,
 }

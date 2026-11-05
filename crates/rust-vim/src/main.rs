@@ -9,6 +9,19 @@ type Message = io::Result<Event>;
 fn submit(effect: Effect, sender: &mpsc::Sender<Message>) -> bool {
     match effect {
         Effect::Quit => return true,
+        Effect::RecoverFile {
+            request,
+            path,
+            recovery,
+            version,
+        } => {
+            spawn_worker(sender, move || {
+                Ok(Event::FileSaved {
+                    request,
+                    result: rust_vim::fileio::recover_file(&path, &recovery, version),
+                })
+            });
+        }
         Effect::SaveFile {
             request,
             path,

@@ -19,6 +19,9 @@ pub enum SaveStage {
     BackupCreated,
     BackupWritten,
     BackupSynced,
+    ReadySynced,
+    CommitMarked,
+    RollbackSynced,
     TargetTruncated,
     DirectChunkWritten,
     DirectDataSynced,
@@ -32,7 +35,7 @@ fn metadata(path: &Path) -> io::Result<Option<fs::Metadata>> {
         Err(error) => Err(error),
     }
 }
-fn file_meta(meta: &fs::Metadata) -> FileMeta {
+pub(super) fn file_meta(meta: &fs::Metadata) -> FileMeta {
     FileMeta {
         modified: meta.modified().ok(),
         len: meta.len(),
@@ -55,7 +58,7 @@ fn check(path: &Path, options: &WriteOptions) -> io::Result<Option<fs::Metadata>
     }
     Ok(current)
 }
-fn resolve(path: &Path, depth: usize) -> io::Result<PathBuf> {
+pub(super) fn resolve(path: &Path, depth: usize) -> io::Result<PathBuf> {
     if depth > 40 {
         return Err(io::Error::other("シンボリックリンクが循環しています"));
     }
@@ -107,6 +110,11 @@ pub fn save_file_with_hook(
         }
         let bytes = super::encode(&snapshot.text(), options.format).map_err(io::Error::other)?;
         let target = resolve(path, 0)?;
+        if super::recovery::find(&target)?.is_some() {
+            return Err(io::Error::other(
+                "未完了の保存バックアップがあります。先に :recover を実行してください",
+            ));
+        }
         let original = check(&target, options)?;
         let parent = target.parent().expect("resolved parent");
         if let Some(original) = &original

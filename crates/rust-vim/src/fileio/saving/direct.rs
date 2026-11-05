@@ -1,3 +1,4 @@
+use super::super::recovery;
 use super::{SaveStage, check, file_meta};
 use rv_core::{SavedMeta, WriteOptions};
 use std::{
@@ -37,14 +38,17 @@ pub(super) fn save(
     hook: &mut impl FnMut(SaveStage) -> io::Result<()>,
 ) -> io::Result<SavedMeta> {
     let mut file = OpenOptions::new().read(true).write(true).open(target)?;
+    recovery::lock(&file)?;
     let before = file.metadata()?;
     if before.dev() != original.dev() || before.ino() != original.ino() {
         return Err(io::Error::other("保存前にファイルが置き換えられました"));
     }
     let backup = backup_directory(target.parent().expect("resolved parent"))?;
+    let guard = File::create(backup.path().join("lock"))?;
+    recovery::lock(&guard)?;
     hook(SaveStage::BackupCreated)?;
     let mut old = File::create(backup.path().join("original"))?;
-    io::copy(&mut file, &mut old)?;
+    let (length, hash) = recovery::copy_original(&mut file, &mut old)?;
     let mut record = File::create(backup.path().join("target"))?;
     record.write_all(target.as_os_str().as_bytes())?;
     hook(SaveStage::BackupWritten)?;
@@ -62,7 +66,12 @@ pub(super) fn save(
         return Err(io::Error::other("バックアップ中にファイルが変更されました"));
     }
     // SIGKILLではDropも復元処理も走らない。破壊前に旧内容と復元先を永続化する。
-    // #TODO(agent): DEFERRED 残ったバックアップの検出・復元をクラッシュ復旧へ接続する。
+    recovery::mark_ready(backup.path(), &before, length, hash)?;
+    hook(SaveStage::ReadySynced)?;
+    check(target, options)?;
+    if file_meta(&before) != file_meta(&file.metadata()?) {
+        return Err(io::Error::other("保存前にファイルが外部で変更されました"));
+    }
     let mut write = || -> io::Result<()> {
         file.set_len(0)?;
         file.rewind()?;
@@ -81,7 +90,9 @@ pub(super) fn save(
             file.seek(SeekFrom::Start(0))?;
             file.set_len(0)?;
             io::copy(&mut old, &mut file)?;
-            file.sync_all()
+            file.sync_all()?;
+            hook(SaveStage::RollbackSynced)?;
+            recovery::unmark(backup.path())
         };
         if let Err(restore_error) = restore() {
             let retained = backup.keep();
@@ -93,6 +104,14 @@ pub(super) fn save(
         return Err(error);
     }
     let meta = file_meta(&file.metadata()?);
+    if let Err(error) = recovery::unmark(backup.path()).and_then(|()| hook(SaveStage::CommitMarked))
+    {
+        let retained = backup.keep();
+        return Err(io::Error::other(format!(
+            "{error}; バックアップ: {}",
+            retained.display()
+        )));
+    }
     backup.close()?;
     backup_parent.sync_all()?;
     hook(SaveStage::DirectCompleted)?;

@@ -79,6 +79,12 @@ pub enum Event {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Effect {
+    RecoverFile {
+        request: RequestId,
+        path: std::path::PathBuf,
+        recovery: rv_core::RecoveryInfo,
+        version: u64,
+    },
     SaveFile {
         request: RequestId,
         path: std::path::PathBuf,
@@ -222,6 +228,7 @@ impl Editor {
                     self.load_keys.push_back(key);
                     return Vec::new();
                 }
+                self.message = None;
                 if self.mode == Mode::Insert {
                     self.insert_key(key);
                     return Vec::new();
