@@ -70,7 +70,7 @@
 - [x] `rv-core`: `ropey` を `default-features = false, features = ["simd"]` で導入
 - [x] `rv-core`: LFだけを行区切りにする
 - [x] `rv-core`: `Edit`, `Transaction`, `Buffer::apply`, `ChangeNotice`
-- [ ] `rv-core`: `version` の更新とマークの追従
+- [x] `rv-core`: `version` の更新とマークの追従
 - [x] `rv-core`: 安価な `Snapshot`
 - [x] `rv-core`: カーソルを `(行, 行内バイトオフセット)` で持ち、書記素境界に置く
 - [x] `rv-core`: バイト、文字、書記素の位置変換

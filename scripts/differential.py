@@ -20,14 +20,17 @@ def vim_quote(value):
 def vim_state(initial, keys, directory, initial_marks=None):
     source, ready, output = (directory / name for name in ('input', 'ready', 'state.json'))
     source.write_text(initial)
+    vim_source = directory / 'vim-input'
+    vim_source.write_text(initial + ('\n' if initial else ''))
     master, slave = pty.openpty()
     fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack('HHHH', 24, 80, 0, 0))
     mark_commands = []
     for name, line, byte in initial_marks or []:
-        mark_commands += ['-c', f'call setpos("\'{name}", [0,{line+1},{byte+1},0])']
+        mark_commands.append(f'call setpos("\'{name}", [0,{line+1},{byte+1},0])')
+    mark_commands = ['-c', ' | '.join(mark_commands)] if mark_commands else []
     process = subprocess.Popen(
         ['vim', '-u', 'NONE', '-N', '-n', '-i', 'NONE',
-         '-c', 'set encoding=utf-8', *mark_commands, '-c', f'call writefile(["ready"], {vim_quote(ready)})', str(source)],
+         '-c', 'set encoding=utf-8', *mark_commands, '-c', f'call writefile(["ready"], {vim_quote(ready)})', str(vim_source)],
         stdin=slave, stdout=slave, stderr=slave,
         env={**os.environ, 'TERM': 'xterm-256color'})
 
@@ -118,6 +121,9 @@ if __name__ == '__main__':
         compare(initial, keys)
     for keys in ['iX\x1b', 'liX\x1b', 'x', 'lx', 'Onew\x1b', 'onew\x1b', 'i\n\x1b', 'ji\n\x1b']:
         compare('abc\ndef', keys, initial_marks=[['a', 0, 1], ['b', 1, 1]])
+    for initial in ['', 'abc\n', 'abc\n\n']:
+        for keys in ['oX\x1b', 'OX\x1b', 'GoX\x1b', 'GOX\x1b']:
+            compare(initial, keys, initial_marks=[['a', 0, 0], ['b', initial.count('\n'), 0]])
     compare('🇯🇵x', 'x', ('🇯', '🇯🇵'))
     compare('👨‍👩x', 'x', ('👨', '👨‍👩'))
-    print(f'differential: {len(cases)} matching cases + 8 mark fixtures + 2 specified grapheme differences passed ({version})')
+    print(f'differential: {len(cases)} matching cases + 20 mark fixtures + 2 specified grapheme differences passed ({version})')

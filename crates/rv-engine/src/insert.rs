@@ -36,7 +36,14 @@ impl Editor {
         });
         self.mode = Mode::Insert;
         if matches!(entry, 'o' | 'O') {
-            self.insert_key_with_policy(Key::Enter, rv_core::MarkPolicy::Linewise);
+            self.insert_key_with_policy(
+                Key::Enter,
+                rv_core::MarkPolicy::Linewise {
+                    at: pos.line + usize::from(entry == 'o'),
+                    deleted: 0,
+                    inserted: 1,
+                },
+            );
             if entry == 'O' {
                 self.set_cursor(Pos {
                     line: pos.line,

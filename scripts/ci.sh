@@ -1,7 +1,7 @@
 #!/bin/sh
 set -eu
 cargo build --workspace --all-features --locked
-cargo build -p rv-engine --example diff-driver --locked
+cargo build -p rv-engine --example diff-driver --example mark-driver --locked
 cargo fmt --all --check
 cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
 cargo test --workspace --all-features --locked
@@ -10,3 +10,4 @@ python3 scripts/pty-load.py
 python3 scripts/pty-save.py
 python3 scripts/pty-key.py
 python3 scripts/differential.py
+python3 scripts/differential-marks.py

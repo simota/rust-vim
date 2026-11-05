@@ -12,7 +12,12 @@ use std::{collections::BTreeMap, ops::Range};
 pub enum MarkPolicy {
     #[default]
     Text,
-    Linewise,
+    Linewise {
+        at: usize,
+        deleted: usize,
+        inserted: usize,
+    },
+    Join,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -144,24 +149,39 @@ impl Buffer {
             let first = rope.byte_to_line(edit.range.start);
             let last = rope.byte_to_line(edit.range.end);
             let inserted = edit.text.bytes().filter(|&b| b == b'\n').count();
-            let at = first + usize::from(edit.range.start > rope.line_to_byte(first));
+            let start_column = edit.range.start - rope.line_to_byte(first);
+            let end_column = edit.range.end - rope.line_to_byte(last);
+            if tx.mark_policy == MarkPolicy::Join {
+                assert_eq!(last, first + 1, "join must span adjacent lines");
+                assert_eq!(inserted, 0, "join cannot insert a newline");
+                assert_eq!(
+                    edit.range.start + 1,
+                    rope.line_to_byte(last),
+                    "join must begin at the newline"
+                );
+            }
             marks.retain(|_, pos| {
                 match tx.mark_policy {
                     MarkPolicy::Text => {
                         if pos.line > last {
                             pos.line = pos.line - (last - first) + inserted;
-                        } else if pos.line > first {
-                            pos.line = first;
-                        }
-                    }
-                    MarkPolicy::Linewise => {
-                        if pos.line >= at && pos.line < last {
+                        } else if pos.line > first && pos.line < last {
                             return false;
-                        }
-                        if pos.line >= last && pos.line >= at {
-                            pos.line = pos.line - (last - first) + inserted;
+                        } else if pos.line == last && last > first {
+                            pos.line = first;
+                            pos.byte += start_column;
                         }
                     }
+                    MarkPolicy::Join => {
+                        if pos.line == last {
+                            pos.line = first;
+                            pos.byte = start_column
+                                + (pos.byte + edit.text.len()).saturating_sub(end_column);
+                        } else if pos.line > last {
+                            pos.line -= 1;
+                        }
+                    }
+                    MarkPolicy::Linewise { .. } => {}
                 }
                 true
             });
@@ -172,6 +192,31 @@ impl Buffer {
             });
             rope.remove(start..end);
             rope.insert(start, &edit.text);
+        }
+        if let MarkPolicy::Linewise {
+            at,
+            deleted,
+            inserted,
+        } = tx.mark_policy
+        {
+            assert!(
+                at <= self.line_count() && deleted <= self.line_count() - at,
+                "line change outside buffer"
+            );
+            assert_eq!(
+                rope.len_lines(),
+                (self.line_count() - deleted + inserted).max(1),
+                "line metadata does not match edits"
+            );
+            marks.retain(|_, pos| {
+                if pos.line >= at && pos.line < at + deleted {
+                    return false;
+                }
+                if pos.line >= at + deleted {
+                    pos.line = pos.line - deleted + inserted;
+                }
+                true
+            });
         }
         inverse.reverse();
         let notice = ChangeNotice {
