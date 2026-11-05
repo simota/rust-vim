@@ -1,0 +1,148 @@
+{
+  "size_bytes": 100000000,
+  "terminal_cells": [
+    80,
+    24
+  ],
+  "platform": "Linux-6.8.0-138-generic-x86_64-with-glibc2.35",
+  "cache": "warm",
+  "metrics": [
+    {
+      "name": "startup",
+      "samples_ns": [
+        2364071,
+        2178752
+      ],
+      "count": 2,
+      "p50_ns": 2178752,
+      "p99_ns": 2364071,
+      "max_ns": 2364071,
+      "limit_ns": 30000000,
+      "passed": true
+    },
+    {
+      "name": "open/ascii-lines",
+      "samples_ns": [
+        155773804,
+        156768577
+      ],
+      "count": 2,
+      "p50_ns": 155773804,
+      "p99_ns": 156768577,
+      "max_ns": 156768577,
+      "limit_ns": 1000000000,
+      "passed": true
+    },
+    {
+      "name": "open/unicode-lines",
+      "samples_ns": [
+        200701570,
+        196299238
+      ],
+      "count": 2,
+      "p50_ns": 196299238,
+      "p99_ns": 200701570,
+      "max_ns": 200701570,
+      "limit_ns": 1000000000,
+      "passed": true
+    },
+    {
+      "name": "open/long-line",
+      "samples_ns": [
+        275944853,
+        284654321
+      ],
+      "count": 2,
+      "p50_ns": 275944853,
+      "p99_ns": 284654321,
+      "max_ns": 284654321,
+      "limit_ns": 1000000000,
+      "passed": true
+    },
+    {
+      "name": "input/ascii-lines/start",
+      "samples_ns": [
+        244142,
+        224625
+      ],
+      "count": 2,
+      "p50_ns": 224625,
+      "p99_ns": 244142,
+      "max_ns": 244142,
+      "limit_ns": 16000000,
+      "passed": true
+    },
+    {
+      "name": "input/ascii-lines/end",
+      "samples_ns": [
+        214184,
+        186410
+      ],
+      "count": 2,
+      "p50_ns": 186410,
+      "p99_ns": 214184,
+      "max_ns": 214184,
+      "limit_ns": 16000000,
+      "passed": true
+    },
+    {
+      "name": "input/unicode-lines/start",
+      "samples_ns": [
+        190338,
+        197191
+      ],
+      "count": 2,
+      "p50_ns": 190338,
+      "p99_ns": 197191,
+      "max_ns": 197191,
+      "limit_ns": 16000000,
+      "passed": true
+    },
+    {
+      "name": "input/unicode-lines/end",
+      "samples_ns": [
+        268710,
+        194326
+      ],
+      "count": 2,
+      "p50_ns": 194326,
+      "p99_ns": 268710,
+      "max_ns": 268710,
+      "limit_ns": 16000000,
+      "passed": true
+    },
+    {
+      "name": "input/long-line/start",
+      "samples_ns": [
+        186357961,
+        333975811
+      ],
+      "count": 2,
+      "p50_ns": 186357961,
+      "p99_ns": 333975811,
+      "max_ns": 333975811,
+      "limit_ns": 16000000,
+      "passed": false
+    },
+    {
+      "name": "input/long-line/end",
+      "samples_ns": [
+        8501310787,
+        11052218339
+      ],
+      "count": 2,
+      "p50_ns": 8501310787,
+      "p99_ns": 11052218339,
+      "max_ns": 11052218339,
+      "limit_ns": 16000000,
+      "passed": false
+    }
+  ],
+  "passed": false,
+  "kind": "diagnostic; not a formal performance gate",
+  "source_revision": "6f0f610f2f04ed84103f0ff570390a1cc77b14e0",
+  "binary_sha256": "d4a272cc760e36282552c3dd36f8228ad554a6c2fc12dbabbdbe3e9225f7f99f",
+  "rustc": "rustc 1.92.0 (ded5c06cf 2025-12-08)",
+  "cpu": "AMD Ryzen 9 8945HS with Radeon 780M Graphics",
+  "measured_date": "2026-11-06 Asia/Tokyo"
+}

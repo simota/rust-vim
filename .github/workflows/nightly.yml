@@ -1,0 +1,25 @@
+name: Nightly performance
+on:
+  schedule:
+    - cron: '17 18 * * *'
+  workflow_dispatch:
+jobs:
+  performance:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t rust-vim-ci .
+      - run: mkdir -p target/performance target/criterion
+      - run: >-
+          docker run --rm
+          -v "$PWD/target/performance:/workspace/target/performance"
+          -v "$PWD/target/criterion:/workspace/target/criterion"
+          rust-vim-ci sh scripts/bench.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: performance
+          path: |
+            target/performance
+            target/criterion

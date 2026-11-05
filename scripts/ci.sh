@@ -11,3 +11,4 @@ python3 scripts/pty-save.py
 python3 scripts/pty-key.py
 python3 scripts/differential.py
 python3 scripts/differential-marks.py
+python3 scripts/test-performance.py
