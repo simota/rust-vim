@@ -66,7 +66,7 @@ def vim_state(initial, keys, directory):
         os.close(slave)
 
 
-def compare(initial, keys):
+def compare(initial, keys, known_deletion=None):
     with tempfile.TemporaryDirectory(prefix='rust-vim-diff-') as temp:
         directory = Path(temp)
         expected = vim_state(initial, keys, directory)
@@ -74,6 +74,15 @@ def compare(initial, keys):
         key_file.write_text(keys)
         actual = json.loads(subprocess.check_output(
             ['target/debug/examples/diff-driver', str(directory / 'input'), str(key_file)], text=True))
+        if known_deletion is not None:
+            vim_deleted, rust_deleted = known_deletion
+            assert keys == 'x'
+            assert expected['text'] == initial[len(vim_deleted):]
+            assert expected['cursor'] == [1, 1]
+            for name in ['"', '-']:
+                assert expected['registers'][name] == [vim_deleted, 'v']
+                expected['registers'][name] = [rust_deleted, 'v']
+            expected['text'] = initial[len(rust_deleted):]
         assert actual == expected, {'initial': initial, 'keys': repr(keys), 'vim': expected, 'rust-vim': actual}
 
 
@@ -95,6 +104,11 @@ if __name__ == '__main__':
                               'one\n\ntwo', '  one \t two  ', 'a\n \n\nb', 'éà_x42 -- foo', '漢字abcひらがなカタカナ']
               for keys in ['w', 'ww', 'wwww', 'e', 'ee', 'eeee', '$b', '$bb', 'Gbbbb', 'web', 'wbe', 'llllb']]
     cases += [(initial, keys) for initial in ['a™b😀c', 'abc。漢字、かな'] for keys in ['www', 'eee', '$bbb']]
+    cases += [(initial, keys)
+              for initial in ['', 'abc', '日本語', 'e\u0301x', 'か\u3099x', 'a\nb', 'abc\n\ndef', '\tabc']
+              for keys in ['x', 'xx', '$x', 'lx', 'Gx']]
     for initial, keys in cases:
         compare(initial, keys)
-    print(f'differential: {len(cases)} initialization/Insert/motion cases passed ({version})')
+    compare('🇯🇵x', 'x', ('🇯', '🇯🇵'))
+    compare('👨‍👩x', 'x', ('👨', '👨‍👩'))
+    print(f'differential: {len(cases)} matching cases + 2 specified grapheme differences passed ({version})')

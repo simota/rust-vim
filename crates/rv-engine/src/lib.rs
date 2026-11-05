@@ -1,5 +1,6 @@
 //! I/Oを行わない同期編集エンジン。
 use rv_core::{Buffer, Pos};
+mod delete;
 mod insert;
 mod motion;
 mod word;

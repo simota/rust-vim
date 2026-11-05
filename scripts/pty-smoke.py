@@ -28,13 +28,22 @@ def receive_until(token):
 try:
     receive_until(b'~')
     data.clear()
+    os.write(master, b'iA')
+    receive_until(b'A')
+    data.clear()
+    os.write(master, b'\x1b')
+    receive_until(b'\x1b[1;1H')
+    data.clear()
+    os.write(master, b'x')
+    receive_until(b'\x1b[1;1H\x1b[0m ')
+    data.clear()
     os.write(master, b':x')
     receive_until(b'x')
     os.write(master, b'\x7fq\r')
     assert process.wait(timeout=5) == 0
     receive_until(b'\x1b[?1049l')
     assert termios.tcgetattr(slave) == original, '端末属性が復元されていない'
-    print('pty smoke: command redraw, :q, terminal restoration passed')
+    print('pty smoke: Insert/x redraw, command redraw, :q, terminal restoration passed')
 finally:
     if process.poll() is None:
         process.kill()

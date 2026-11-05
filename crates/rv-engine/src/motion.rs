@@ -123,6 +123,10 @@ impl Editor {
         } else {
             return;
         };
+        if key == 'x' {
+            self.delete_char();
+            return;
+        }
         let window = &self.windows[self.active_window];
         if let Some((pos, column)) =
             destination(self.buffer(), window.cursor, key, window.desired_column)
