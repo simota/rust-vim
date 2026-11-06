@@ -306,3 +306,48 @@ fn zero_uses_alternate_and_unknown_numbers_abort_before_saving() {
         assert!(editor.message().is_some());
     }
 }
+
+#[test]
+fn glob_request_preserves_escapes_and_failure_aborts_tail() {
+    let mut e = editor();
+    let effects = e.execute_ex(r"w name\*?.rs | q!");
+    let [Effect::ExpandFilename { request, pattern }] = effects.as_slice() else {
+        panic!("{effects:?}")
+    };
+    assert_eq!(pattern, &PathBuf::from(r"name\*?.rs"));
+    assert!(
+        e.handle(Event::FilenameResolved {
+            request: *request,
+            result: Err(rv_core::IoError("multiple names".into()))
+        })
+        .is_empty()
+    );
+}
+#[test]
+fn environment_result_is_used_as_path_without_ex_reparsing() {
+    let mut e = editor();
+    let effects = e.execute_ex("w $RV_FILENAME_TEST | q!");
+    let [Effect::ExpandFilename { request, .. }] = effects.as_slice() else {
+        panic!("{effects:?}")
+    };
+    let effects = e.handle(Event::FilenameResolved {
+        request: *request,
+        result: Ok("literal|name".into()),
+    });
+    let [
+        Effect::SaveFile {
+            request,
+            snapshot,
+            path,
+            ..
+        },
+    ] = effects.as_slice()
+    else {
+        panic!("{effects:?}")
+    };
+    assert_eq!(path, &PathBuf::from("literal|name"));
+    assert_eq!(
+        e.handle(saved(*request, snapshot.version())),
+        vec![Effect::Quit]
+    );
+}

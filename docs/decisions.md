@@ -534,3 +534,10 @@ expand_filename_candidatesへallow_missingを明示し、既存専用のshell_ex
 resolve_filename_patternはEx用の初期環境前処理、内部globまたはshell展開、新規パス保持、単一候補選択を接続し、選択値と絶対名を返す。Exのexpand_env_escはgen_expand_wildcardsより前にも走るため、定義済み${NAME}をbraceとして先にshellへ渡さない。未解決変数をshellへ渡す場合はKEEPDOLLARを有効にする。変数参照はcallbackへ指定名だけを渡す。
 
 変数値から特殊構文が現れるケースはNativeの追加互換性検証が必要で、現時点では明示未対応エラーとする。literalな保存名として成功させない。新規候補を保持する場合も、シェル出力の終端separator一つを除去し、実引数の空文字とは区別する。cancel/timeout・shell設定・Ex要求への接続と、上記特殊構文は後続作業として残す。
+
+
+## Exからの環境・glob展開要求
+
+ExpandFilenameはパターンと要求IDを持ち、既存PendingExの履歴/再開/取消経路を使う。rv-exは引用済み文字の位置を保持し、ワイルドカードを含む全体パターンでescapeを復元する。%/#から挿入したファイル名中の特殊文字もliteralとして保持する。応答のパスはExへ埋め戻さず、そのままFileCommandへ渡す。
+
+main/ex-driverはcwdとSHELL（未設定なら/bin/sh）を取得し、I/O側のパイプラインを呼ぶ。環境参照は指定名だけを取得する。shellオプションの:set対応、プロセスのcancel/timeout、変数値由来の特殊構文と再帰globは未完了として残す。

@@ -1229,3 +1229,12 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - 次のp-$RV_FILENAME_TEST_EMPTYで複数候補エラー（同-native2.log）。診断用出力でシェル終端が空候補として残ると特定した。前の終端除去の編集が実ソースに反映されていなかった。先行回帰でexit101（同-terminator-before.log）を再現後、最後のNUL/改行だけを除き実空引数を保持する補正を行った。診断出力は削除した。修正後14件全一致（同-native3.log）、変更crate全testsも成功（同-after3.log）。
 - 同-filename-pipeline-result.json/checks.logは2026-11-06T10:50:24.295157Z returncode0（session3348）。変更crate tests、fmt check、workspace/all-targets/all-features clippy -D warnings、workspace/all-features tests556/ignore0、3driver build、既存Native shell12/選択9と新pipeline14件が成功。新scriptは既存9入力を保持して定義/空/未定義の5式を追加し、合成変数だけを子環境へ渡す。CIへdriver buildと差分1行を追加し旧行保持、sh -n/git diff --check成功。同-filename-pipeline-audit.jsonへterminal0/556/ignore0/12/9/14/CI保持を記録。
 - Rust6/Python1は実行検証、ci.shは構文/配線/保持/追加実行、decisions/progressは実装・基準ソース・Native・実測へ照合。14件はI/O関数の候補選択で、RustのExから同じ打鍵を実行した件数ではない。次はこの関数を展開要求/応答とExへ接続し、変数値由来の特殊構文、cancel/timeoutと設定shellを進める。再帰glob、他M3/M4/M5/最新clone全条件も未達。ファイルMVPは保留、goal active/PARTIAL、人の確認待ちは既存4件のみ。
+
+
+## 環境・glob展開のEx接続
+
+- 前turnはbf85950でI/Oパイプラインをコミットしたprogress。今回も作業指示/進捗を再読し、ExpandFilename/expand_ex_filenameを既存PendingExへ接続した。rv-exはescape位置と%/#から挿入した特殊文字のliteral由来を保持して全体パターンを作り、応答を再解析せずファイル操作へ渡す。先行2テストはvariant未定義でexit101（/tmp/rust-vim-ex-pattern-before.log）、実装後engine/rv-ex全tests成功（同-after.log）。展開失敗時のbar残部破棄と成功保存後のq!も検証した。
+- main/ex-driverのI/O側でcwdとSHELL（未設定なら/bin/sh）を取得し、resolve_filename_patternを呼ぶ。最初のdriver buildはvar_os関数ポインタのlifetimeで失敗（同-build.log）。その直後の差分は旧binaryによる失敗なので実装のNative差分とは数えない。closureへ補正してbuild成功後、3本文×8操作の全24状態と保存ファイル集合が一致（同-native2.log）。glob新規名、環境値/brace式、brace複数エラー、read/edit、escapeを含む。合成RV_FILENAME_TESTだけを差分環境へ設定しHOME等を変更していない。
+- 同-ex-pattern-result.json/checks.logは2026-11-06T10:56:05.901558Z returncode0（session63590）。変更crate tests、fmt check、workspace/all-targets/all-features clippy -D warnings、workspace/all-features tests558/ignore0、全feature build、driver build、新Native24/既存relative24、pty Ex39件が成功。旧端末36ケースを保持してglob新規保存・環境新規保存・複数候補失敗を追加し、端末復元も確認。同wrapper1697692/child1697768とpty子1705473の生存を確認して待機し、再起動していない。
+- CIへ新全状態差分1行を追加し、旧コマンド保持、sh -n/git diff --check成功。同-ex-pattern-audit.jsonへterminal0/558/ignore0/24+24/pty39/CI保持を記録した。Rust6/Python2はcrate/実driver/実端末で実行検証、ci.shは構文/配線/保持/追加実行、decisions/progressは実測とコードへ照合。全CIや最新clone/性能の成功とは扱わない。
+- 環境・通常glob・braceの展開が実Ex入口から保存/読込へ接続した。shellの:set設定、実プロセスの取消/timeout、変数値由来の特殊構文、再帰glob、他M3/M4/M5/最新clone全条件は残る。ファイルMVPは保留、goal active/PARTIAL、人の確認待ちは既存4件のみ。次は展開プロセスの取消/timeoutと設定shellを進める。

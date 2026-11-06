@@ -154,6 +154,10 @@ pub enum Effect {
         snapshot: rv_core::Snapshot,
         options: rv_core::WriteOptions,
     },
+    ExpandFilename {
+        request: RequestId,
+        pattern: std::path::PathBuf,
+    },
     ModifyFilename {
         request: RequestId,
         path: std::path::PathBuf,

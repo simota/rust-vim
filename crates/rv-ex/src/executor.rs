@@ -45,6 +45,9 @@ impl Executor {
                 Filename::Resolve(path) => {
                     return editor.resolve_ex_filename_with_history(path, input.into(), resolved);
                 }
+                Filename::Expand(pattern) => {
+                    return editor.expand_ex_filename(pattern, input.into(), resolved);
+                }
                 Filename::Modify(path, modifiers) => {
                     return editor.modify_ex_filename(path, modifiers, input.into(), resolved);
                 }
@@ -140,6 +143,7 @@ enum Filename {
     Ready(Option<PathBuf>),
     Resolve(PathBuf),
     Modify(PathBuf, String),
+    Expand(PathBuf),
 }
 
 fn filename(editor: &Editor, argument: &str, resolved: &[PathBuf]) -> Result<Filename, String> {
@@ -152,6 +156,8 @@ fn filename(editor: &Editor, argument: &str, resolved: &[PathBuf]) -> Result<Fil
     }
     let mut path = String::new();
     let mut expand_tilde = true;
+    let mut needs_expansion = false;
+    let mut escaped_positions = std::collections::HashSet::new();
     let mut chars = argument.chars().peekable();
     while let Some(c) = chars.next() {
         match c {
@@ -162,6 +168,7 @@ fn filename(editor: &Editor, argument: &str, resolved: &[PathBuf]) -> Result<Fil
                 if path.is_empty() && escaped == '~' {
                     expand_tilde = false;
                 }
+                escaped_positions.insert(path.len());
                 path.push(escaped);
             }
             '%' | '#' => {
@@ -232,12 +239,35 @@ fn filename(editor: &Editor, argument: &str, resolved: &[PathBuf]) -> Result<Fil
                 for _ in 0..absolute_used + used {
                     chars.next();
                 }
+                for (at, c) in value.char_indices() {
+                    if "*?[$`{}'\\".contains(c) {
+                        escaped_positions.insert(path.len() + at);
+                    }
+                }
                 path.push_str(&value);
             }
-            '*' | '?' | '[' | '$' | '`' => return Err("このファイル名の展開には未対応です".into()),
+            c @ ('*' | '?' | '[' | '$' | '`' | '{' | '\'') => {
+                needs_expansion = true;
+                path.push(c);
+            }
 
             _ => path.push(c),
         }
+    }
+    if needs_expansion {
+        return Ok(match resolved.next() {
+            Some(value) => Filename::Ready(Some(value.clone())),
+            None => {
+                let mut pattern = String::new();
+                for (at, c) in path.char_indices() {
+                    if escaped_positions.contains(&at) {
+                        pattern.push('\\');
+                    }
+                    pattern.push(c);
+                }
+                Filename::Expand(pattern.into())
+            }
+        });
     }
     if expand_tilde && (path == "~" || path.starts_with("~/")) {
         return Ok(match resolved.next() {

@@ -18,6 +18,7 @@ python3 scripts/differential-ex-write-range.py
 python3 scripts/differential-ex-absolute.py
 python3 scripts/differential-ex-relative.py
 python3 scripts/differential-ex-number.py
+python3 scripts/differential-ex-patterns.py
 python3 scripts/check-filename-modifier-fixtures.py
 python3 scripts/differential-filename-paths.py
 python3 scripts/differential-filename-relative.py

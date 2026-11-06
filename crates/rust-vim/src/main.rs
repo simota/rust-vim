@@ -45,6 +45,27 @@ fn submit(
                 })
             });
         }
+        Effect::ExpandFilename { request, pattern } => {
+            let cwd = std::env::current_dir();
+            let shell = std::env::var_os("SHELL")
+                .map(std::path::PathBuf::from)
+                .unwrap_or_else(|| "/bin/sh".into());
+            spawn_worker(sender, move || {
+                Ok(Event::FilenameResolved {
+                    request,
+                    result: cwd
+                        .map_err(|error| rv_core::IoError(error.to_string()))
+                        .and_then(|cwd| {
+                            rust_vim::fileio::resolve_filename_pattern(
+                                &pattern,
+                                &cwd,
+                                &shell,
+                                |name| std::env::var_os(name),
+                            )
+                        }),
+                })
+            });
+        }
         Effect::ModifyFilename {
             request,
             path,

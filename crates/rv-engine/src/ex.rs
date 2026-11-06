@@ -177,6 +177,23 @@ impl Editor {
         }])
     }
 
+    pub fn expand_ex_filename(
+        &mut self,
+        pattern: std::path::PathBuf,
+        command: String,
+        resolved: Vec<std::path::PathBuf>,
+    ) -> Result<Vec<Effect>, String> {
+        let mut effects = self.resolve_ex_filename_with_history(pattern, command, resolved)?;
+        let Effect::ResolveFilename { request, path } = effects.pop().expect("filename request")
+        else {
+            unreachable!("filename request")
+        };
+        Ok(vec![Effect::ExpandFilename {
+            request,
+            pattern: path,
+        }])
+    }
+
     pub(super) fn finish_filename(
         &mut self,
         request: RequestId,

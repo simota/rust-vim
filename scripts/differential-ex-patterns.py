@@ -1,0 +1,40 @@
+#!/usr/bin/env python3
+"""環境変数・globの実Ex入口を全状態と保存内容で照合する。"""
+import json
+import os
+from pathlib import Path
+import subprocess
+import tempfile
+from differential import vim_state
+
+driver = str(Path('target/debug/examples/ex-driver').resolve())
+os.environ['RV_FILENAME_TEST'] = 'copy'
+cases = [(initial, command) for initial in ['a\nb', '', '日本\n two']
+         for command in [':w out*\r', ':w $RV_FILENAME_TEST\r', ':w {out,new}\r', ':r oth?a\r',
+                         ':w oth*\r', ':e! oth?a\r', r':w out\*?' + '\r', ':w ${RV_FILENAME_TEST}.copy\r']]
+for index, (initial, keys) in enumerate(cases):
+    with tempfile.TemporaryDirectory(prefix='.rv-ex-pattern-', dir=Path.cwd()) as directory:
+        root = Path(directory)
+        previous = Path.cwd()
+        try:
+            os.chdir(root)
+            for name in ['othera', 'otherb']:
+                (root / name).write_bytes(b'X\n')
+            expected = vim_state(initial, keys, root, observed_registers='.:/%#', observed_marks='ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789[]^.\'`"<>')
+            excluded = {'input', 'ready', 'state.json', 'keys'}
+            expected_files = {p.name: p.read_bytes() for p in root.iterdir() if p.is_file() and p.name not in excluded}
+            for p in root.iterdir():
+                if p.is_file(): p.unlink()
+            (root / 'vim-input').write_text(initial + ('\n' if initial else ''))
+            for name in ['othera', 'otherb']:
+                (root / name).write_bytes(b'X\n')
+            (root / 'keys').write_text(keys)
+            actual = json.loads(subprocess.check_output([driver, str(root / 'vim-input'), str(root / 'keys')], text=True, timeout=10))
+            actual_files = {p.name: p.read_bytes() for p in root.iterdir() if p.is_file() and p.name not in excluded}
+            if actual != expected or actual_files != expected_files:
+                report = {'case': index, 'keys': keys, 'vim': expected, 'rust': actual}
+                Path('/tmp/rust-vim-ex-pattern-failure.json').write_text(json.dumps(report, indent=2))
+                raise AssertionError((report, actual_files, expected_files))
+        finally:
+            os.chdir(previous)
+print(f'Ex filename patterns: {len(cases)} complete states and file bags matched Vim 8.2')

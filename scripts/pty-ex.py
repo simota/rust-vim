@@ -17,6 +17,7 @@ binary = Path('target/debug/rust-vim').resolve()
 reference = shutil.which('vim')
 assert reference
 assert subprocess.check_output([reference, '--version'], text=True).startswith('VIM - Vi IMproved 8.2 ')
+os.environ['RV_FILENAME_TEST'] = 'env-output'
 original = '日\n'.encode()
 edited = 'X日\n'.encode()
 fixtures = [
@@ -35,6 +36,9 @@ fixtures = [
     ('edit | quit!', {'input': original}, True),
     ('read % | write | quit', {'input': edited + original}, False),
     ('0read % | write | quit', {'input': original + edited}, False),
+    ('w out* | q!', {'input': original, 'out*': edited}, False),
+    ('w $RV_FILENAME_TEST | q!', {'input': original, 'env-output': edited}, False),
+    ('w {out,new} | q!', {'input': original}, True),
     ('w %:. | q', {'input': edited}, False),
     ('w %:~.copy | q!', {'input': original, 'input.copy': edited}, False),
     ('w %:p | q', {'input': edited}, False),
