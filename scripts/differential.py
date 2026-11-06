@@ -61,7 +61,10 @@ def vim_state(initial, keys, directory, initial_marks=None, initial_registers=No
     try:
         wait_file(ready)
         for key in keys:
-            os.write(master, key.encode())
+            # CPR is consumed as a terminal response, separating Escape from SS3 prefixes
+            # without a timeout that adds a recorded <Nop> in Vim's vgetorpeek().
+            payload = b'\x1b\x1b[0;0R' if key == '\x1b' else key.encode()
+            os.write(master, payload)
             # :normalや-sを使わず、別々の端末入力として配送する。
             time.sleep(.01)
         registers = '"0123456789-abcdefghijklmnopqrstuvwxyz' + observed_registers

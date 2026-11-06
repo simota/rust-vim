@@ -6,6 +6,8 @@ cargo build -p rust-vim --example clipboard-driver --locked
 cargo fmt --all --check
 cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
 cargo test --workspace --all-features --locked
+python3 scripts/test-differential.py
+python3 scripts/test-minimize.py
 python3 scripts/pty-smoke.py
 python3 scripts/pty-load.py
 python3 scripts/pty-save.py
@@ -32,3 +34,4 @@ python3 scripts/differential-clipboard.py
 python3 scripts/pty-clipboard.py
 python3 scripts/differential-marks.py
 python3 scripts/test-performance.py
+python3 scripts/differential-generated-m2.py
