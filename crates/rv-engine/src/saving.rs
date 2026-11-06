@@ -4,6 +4,10 @@ use std::path::PathBuf;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum FileCommand {
+    Read {
+        path: Option<PathBuf>,
+        after: usize,
+    },
     Edit {
         path: Option<PathBuf>,
         force: bool,
@@ -90,6 +94,7 @@ impl Editor {
     }
     pub fn execute_file_command(&mut self, command: FileCommand) -> Result<Vec<Effect>, String> {
         match command {
+            FileCommand::Read { path, after } => self.read_command(path, after),
             FileCommand::Edit { path, force } => self.edit_command(path, force),
             FileCommand::Quit { force } => {
                 if force || !self.is_modified() {

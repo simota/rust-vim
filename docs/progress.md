@@ -997,3 +997,29 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - 前turnはddc1897で:e接続と493件/Native36/undo809を完了したprogress。再開時に作業指示と進捗、clean worktreeを確認。今回もprogressとして、rv-exへResolvedRange/resolve_rangeを追加した。現在/最終/数値/offsetを解決し、mark/検索は現在行を渡すcallbackへ委譲する。commaは元の現在行、semicolonは直前のアドレスを基準とし、最後の2アドレスを範囲として返す。0を保持してコマンド固有の許可判定を後段へ残す。
 - 先行4テストは未定義APIでexit101（/tmp/rust-vim-m3-range-before.log）、実装後rv-ex全test成功（同-range-crate.log）。既定/全体/0、comma/semicolon、mark/検索callback、複数アドレス、offset/overflow/未定義mark/逆順エラーを検証。Nativeの:rを実ファイルへ実行し、0/%/2,.+1/2;.+1/1,2,8/$-2の挿入位置6件を照合して一致（同-range-native.json）。これはRustの:r実行差分件数には加えない。
 - 同-range-result.json/logは2026-11-06T08:58:09.291719Z returncode0。fmt check、workspace/all-targets/all-features clippy -D warnings、workspace/all-features tests497/ignore0が成功。Rust3ファイルはexecuted。Executorへの範囲接続、実検索、:rのundo予約/非同期挿入はまだ未実装なので、チェックリストは変更しない。M3残件/M4/M5/最終clone条件は未達、goal active/PARTIAL。次はこの範囲を:rの挿入位置へ接続する。
+
+## :rの非同期挿入（作業中）
+
+- 前turnはdd797f9で範囲解決をコミットしたprogress。今回はFileCommand::ReadとPendingLoad.afterを追加し、Executorのreadへ範囲解決を接続した。先行read統合テストはexit101、実装後に先頭/現在行後/末尾の3位置で本文・元buffer保持・undoが成功（/tmp/rust-vim-read-before.log、同-read-after.log）。実装はまだ未コミットである。
+- 読込開始時にsave_undo_lines(after,0,cursor)を予約し、完了時の挿入をContinue/Linewiseで同じ履歴へ追加する。空の読込は本文を変えず操作markを更新し、metaなしの不存在はエラーとする。Ex継続は既存request経路を通す。現在のNative比較5件（同-read-diff.json）は全て本文/cursor/marks一致だが、代替名register #だけ不一致。Vimは:rの引数を代替名にするが現実装は未設定。次はsaving.rsのname_buffer/alternateの既存経路を確認し、この挙動を先行テストへ固定して補正する。
+- semicolonで更新された現在行の反映、空/失敗/中断/連続read/マクロのundo、全体チェックと実ptyは未検証。全workspace検証とcommitはこれらを補正後に実施する。ファイルMVPチェックは未完了、goal active/PARTIAL。現在の差分を成功扱いせず、5件のNative反例を次の作業根拠として残す。
+
+## :rの代替名補正と81件の差分
+
+- 前turnは:r接続とNativeの#不一致を特定したprogress。今回も作業指示/進捗を再読し、保存で既に使うname_buffer/alternateを確認。先行テストの#空文字の失敗を再現後、読込開始時に対象を代替名へ設定するよう補正した。失敗しても代替名を保持し、後続quitを実行しないことを検証した。
+- scripts/differential-ex-read.pyを追加し、3種の初期本文×3種の読込内容×3位置×undo/redoの81件を全text/cursor/register/markで照合。初回はcase12の空ファイルを0rで読む際の]だけ不一致（/tmp/rust-vim-read-failure.json）。終了位置が0なら]を未設定にする補正と回帰テストを追加後、81/81全状態一致（同-read-native.log、session57563 exit0）。古いfailure.jsonは初回反例として保持する。入力/比較fieldを削っていない。
+- rv-engine/rv-ex全test（同-read-crates.log、session61423 exit0）、fmt、workspace/all-targets/all-features clippy -D warnings、workspace/all-features tests501/ignore0が成功。同-read-checks-result.json/logは2026-11-06T09:03:10.550602Z returncode0、session22271も終了。追加readテストは4件で、位置3種、代替名と失敗、空0r、Ctrl-C後の遅い応答を確認した。
+- runtimeとテストは引き続き未コミット。次はsemicolonの現在行反映、連続read/マクロのundo、実pty、CIへの81件接続を確認してからコミットする。M3全コマンド各5件/100件という条件をreadだけの81件で満たしたことにはしない。ファイルMVP・M3残件・M4/M5・最終cloneは未達、goal active/PARTIAL。今回も不一致の修正と検証によるprogress。
+
+## :rの連続実行と最終チェック開始
+
+- 前turnは#と空0rのマークを修正して81件/501テストを通したprogress。今回も作業指示/進捗を再読し、同じ81件を保持したままsemicolon/comma、barでの連続read、独立した2read、録画/再生マクロとundoの6件を追加。87/87全状態一致（/tmp/rust-vim-read-expanded.log、session46642 exit0）。
+- semicolonのundo位置を2行目と仮定した単体テストは失敗したが、実Nativeで同じ一行挿入を観測すると4行目だった（同-read-semicolon-native.json）。期待値の根拠が誤っていたため、Nativeに基づく4行目へ訂正した。実装を変更して誤った期待へ合わせていない。read単体は5件になった。
+- pty-exへread %/0read %/連続read後の保存終了を追加し、既存13ケースを保持して16ケースとした。ci.shへread差分を1行追加。最新の全チェックは同-read-final-checks.sh、同-read-final-result.json/logで開始（session32879）。crate tests、fmt、全target/all-feature clippy、workspace tests/build、実ex-driver build、read87/edit36差分、pty Ex16/load/save/undo/macro/interruptの順。未完走のため成功やcommitとして扱わない。次回は同session/JSONと実processを確認して継続し、終端後に全件数とエラーなしを確認して文書/commitを完了する。goal active/PARTIAL、今回もprogress。
+
+## :rの完走とコミット
+
+- 前turnは87件の追加検証と最終チェック開始というprogress。今回も作業指示/進捗を再読し、同じsession32879、wrapper1432794/child1432922の生存と子プロセスを確認して待機。最終チェックは2026-11-06T09:08:22.303688Z returncode0で完走した。再起動していない。
+- /tmp/rust-vim-read-final-result.json/logに502 Rust/ignore0、fmt check、workspace/all-targets/all-features clippy -D warnings、全feature build、read87/edit36の全状態差分、pty Ex16/load/save/undo7/macro8/interrupt5の成功を記録。CIは既存コマンドを全て保持してread差分1行だけを追加し、sh -n/git diff --checkも成功。監査同-read-final-audit.json、現在170 source/Cargo hashは同-read-final-source.jsonに保存した。今回の検証を全scripts/ci.sh/最終clone成功へ読み替えない。
+- Rust4ファイル・Python2ファイルはexecuted。ci.shは配線/旧コマンド保持/構文/追加コマンド実行を検証。設計/判断/進捗は実装・Native・実測へ照合してinspected。途中の不一致、誤ったsemicolon期待値、未完走の記録は経緯として保持する。現在の同一ソースは上記の完走証拠を持つ。
+- 通常ファイルの:rを構造化API・範囲解決・非同期読込・挿入・undoへ接続した。検索アドレス、shell読込、追加filename指定、部分範囲書込などが残るためファイルMVPはまだ未完了。M3各コマンド5件/regex/fuzz等、M4/M5、最新clone全条件も未達。次は部分範囲:wのsnapshotとdirty判定をNativeへ照合し、既存保存保護へ接続する。goal active/PARTIAL、人の確認待ちは既存4件だけ。今回は完走/監査/文書反映によるprogress。

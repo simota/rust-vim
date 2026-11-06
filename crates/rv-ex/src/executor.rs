@@ -13,12 +13,35 @@ impl ExHandler for Executor {
             return Ok(Vec::new());
         };
         let name = command.command.name;
-        if command.range != RangeSpec::Default
+        if name != "read"
+            && command.range != RangeSpec::Default
             && !(command.range == RangeSpec::Whole && matches!(name, "write" | "wq"))
         {
             return Err("このコマンドの範囲指定はまだ実行できません".into());
         }
         let operation = match name {
+            "read" => {
+                if command.force || command.arguments.starts_with('!') {
+                    return Err("シェル読込は未実装です".into());
+                }
+                let range = crate::resolve_range(
+                    &command.range,
+                    editor.cursor().0 + 1,
+                    editor.buffer().line_count(),
+                    |base, _| match base {
+                        crate::AddressBase::Mark(name) => editor
+                            .mark(*name)
+                            .map(|pos| pos.line + 1)
+                            .ok_or("マークがありません".into()),
+                        _ => Err("検索アドレスは未実装です".into()),
+                    },
+                )?;
+                FileCommand::Read {
+                    path: filename(editor, command.arguments)?,
+                    after: range.last,
+                }
+            }
+
             "edit" => FileCommand::Edit {
                 path: filename(editor, command.arguments)?,
                 force: command.force,

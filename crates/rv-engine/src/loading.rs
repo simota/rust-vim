@@ -17,6 +17,7 @@ pub(super) struct PendingLoad {
     window: WindowId,
     path: PathBuf,
     edit: bool,
+    after: Option<usize>,
 }
 impl Editor {
     pub fn message(&self) -> Option<&str> {
@@ -55,6 +56,138 @@ impl Editor {
             .ok_or("ファイル名がありません")?;
         Ok(self.start_load(path, true))
     }
+    pub(super) fn read_command(
+        &mut self,
+        path: Option<PathBuf>,
+        after: usize,
+    ) -> Result<Vec<Effect>, String> {
+        if self.pending_load.is_some() || self.pending_save.is_some() {
+            return Err("ファイルのI/O完了をお待ちください".into());
+        }
+        if after > self.buffer().line_count() {
+            return Err("行番号が範囲外です".into());
+        }
+        let path = path
+            .or_else(|| {
+                self.buffer_names
+                    .get(&self.windows[self.active_window].buffer)
+                    .cloned()
+            })
+            .ok_or("ファイル名がありません")?;
+        let alternate = self.name_buffer(path.clone());
+        if alternate != self.windows[self.active_window].buffer {
+            self.windows[self.active_window].alternate = Some(alternate);
+        }
+        let cursor = self.windows[self.active_window].cursor;
+        self.with_context_marks(|buffer| buffer.save_undo_lines(after, 0, cursor));
+        let effects = self.start_load(path, true);
+        self.pending_load.as_mut().unwrap().after = Some(after);
+        Ok(effects)
+    }
+    fn finish_read(
+        &mut self,
+        pending: PendingLoad,
+        after: usize,
+        result: Result<Loaded, IoError>,
+    ) -> Vec<Effect> {
+        let result = result.and_then(|loaded| {
+            if loaded.meta.is_none() {
+                Err(IoError("ファイルを開けません".into()))
+            } else {
+                Ok(loaded)
+            }
+        });
+        let succeeded = result.is_ok();
+        match result {
+            Err(error) => self.message = Some(error.0),
+            Ok(loaded) => {
+                let count = if loaded.meta.as_ref().unwrap().len == 0 {
+                    0
+                } else {
+                    loaded.text.split('\n').count()
+                };
+                let before = self.windows[pending.window].cursor;
+                if count > 0 {
+                    let buffer = &self.buffers[pending.buffer];
+                    let (at, text) = if after == buffer.line_count() {
+                        (buffer.len_bytes(), format!("\n{}", loaded.text))
+                    } else {
+                        (
+                            buffer
+                                .pos_to_byte(Pos {
+                                    line: after,
+                                    byte: 0,
+                                })
+                                .unwrap(),
+                            format!("{}\n", loaded.text),
+                        )
+                    };
+                    self.with_context_marks(|buffer| {
+                        buffer.apply(Transaction {
+                            edits: vec![Edit {
+                                range: at..at,
+                                text: text.into(),
+                            }],
+                            mark_policy: MarkPolicy::Linewise {
+                                at: after,
+                                deleted: 0,
+                                inserted: count,
+                            },
+                            undo_save: UndoSave::Continue,
+                            cursor_before: before,
+                            cursor_after: Pos {
+                                line: after,
+                                byte: 0,
+                            },
+                        })
+                    });
+                    self.buffers[pending.buffer].set_change_mark(Pos {
+                        line: after,
+                        byte: 0,
+                    });
+                }
+                self.buffers[pending.buffer].clear_operation_marks();
+                self.buffers[pending.buffer].set_operation_marks(
+                    Pos {
+                        line: after,
+                        byte: 0,
+                    },
+                    Pos {
+                        line: (after + count).saturating_sub(1),
+                        byte: 0,
+                    },
+                );
+                if after + count == 0 {
+                    self.buffers[pending.buffer].clear_operation_marks();
+                    self.buffers[pending.buffer].set_mark('[', Pos::default());
+                }
+                let row = after.min(self.buffer().line_count() - 1);
+                let cursor = crate::motion::destination(
+                    self.buffer(),
+                    Pos { line: row, byte: 0 },
+                    '^',
+                    None,
+                    1,
+                )
+                .unwrap()
+                .0;
+                self.set_cursor(cursor);
+                self.message = None;
+            }
+        }
+        if self
+            .pending_ex
+            .as_ref()
+            .is_some_and(|ex| ex.request == pending.request)
+        {
+            self.finish_ex_io(pending.request, succeeded, Vec::new())
+        } else {
+            if !succeeded {
+                self.flush_generated_input();
+            }
+            self.drain_input()
+        }
+    }
     pub fn open_file(&mut self, path: PathBuf) -> Vec<Effect> {
         self.start_load(path, false)
     }
@@ -71,6 +204,7 @@ impl Editor {
             window: self.active_window,
             path: path.clone(),
             edit,
+            after: None,
         });
         self.message = Some("読み込み中".into());
         vec![Effect::LoadFile { request, path }]
@@ -88,6 +222,9 @@ impl Editor {
             return Vec::new();
         }
         let pending = self.pending_load.take().expect("matching load request");
+        if let Some(after) = pending.after {
+            return self.finish_read(pending, after, result);
+        }
         let succeeded = result.is_ok();
         match result {
             Ok(loaded) => {
