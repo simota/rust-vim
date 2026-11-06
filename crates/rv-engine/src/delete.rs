@@ -28,6 +28,7 @@ impl Editor {
             line: pos.line,
             byte,
         };
+        let deleted = self.buffer().byte_text(start..start + deleted.len());
         let id = self.windows[self.active_window].buffer;
         self.buffers[id].apply(Transaction {
             mark_policy: rv_core::MarkPolicy::Text,

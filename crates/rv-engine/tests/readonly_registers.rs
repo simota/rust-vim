@@ -16,7 +16,7 @@ fn keys(editor: &mut Editor, text: &str) -> Vec<Effect> {
     effects
 }
 fn text(editor: &Editor, c: char) -> Option<String> {
-    editor.register(name(c)).map(|r| r.text.clone())
+    editor.register(name(c)).map(|r| r.text.as_str().to_owned())
 }
 fn load(editor: &mut Editor, path: &str, text: &str) -> BufferId {
     let effects = editor.open_file(path.into());
@@ -134,7 +134,7 @@ fn names_follow_buffer_identity_and_preserve_the_provided_spelling() {
     assert!(editor.set_register(
         name('#'),
         Register {
-            text: editor.buffer_number(b).unwrap().to_string(),
+            text: editor.buffer_number(b).unwrap().to_string().into(),
             kind: RegisterKind::Charwise
         }
     ));

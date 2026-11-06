@@ -232,16 +232,22 @@ impl Editor {
             }
             return;
         }
-        let mut text = String::new();
-        for line in first..end {
-            for chunk in self
-                .buffer()
-                .line_content(line)
-                .expect("selected line")
-                .chunks()
-            {
-                text.push_str(chunk);
-            }
+        let start_byte = self
+            .buffer()
+            .pos_to_byte(Pos {
+                line: first,
+                byte: 0,
+            })
+            .unwrap();
+        let end_byte = if end < self.buffer().line_count() {
+            self.buffer()
+                .pos_to_byte(Pos { line: end, byte: 0 })
+                .unwrap()
+        } else {
+            self.buffer().len_bytes()
+        };
+        let mut text = self.buffer().byte_text(start_byte..end_byte);
+        if end == self.buffer().line_count() {
             text.push('\n');
         }
         self.registers.record(
@@ -345,31 +351,6 @@ impl Editor {
     }
 }
 
-fn selected_text(buffer: &rv_core::Buffer, start: Pos, end: Pos) -> String {
-    let mut text = String::new();
-    for row in start.line..=end.line {
-        let line = buffer.line_content(row).expect("selected line");
-        let first = if row == start.line { start.byte } else { 0 };
-        let last = if row == end.line {
-            end.byte
-        } else {
-            line.len_bytes()
-        };
-        let mut offset = 0;
-        for chunk in line.chunks() {
-            let low = first.saturating_sub(offset).min(chunk.len());
-            let high = last.saturating_sub(offset).min(chunk.len());
-            if low < high {
-                text.push_str(&chunk[low..high]);
-            }
-            offset += chunk.len();
-            if offset >= last {
-                break;
-            }
-        }
-        if row < end.line {
-            text.push('\n');
-        }
-    }
-    text
+fn selected_text(buffer: &rv_core::Buffer, start: Pos, end: Pos) -> rv_core::ByteText {
+    buffer.byte_text(buffer.pos_to_byte(start).unwrap()..buffer.pos_to_byte(end).unwrap())
 }

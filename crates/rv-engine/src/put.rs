@@ -23,7 +23,8 @@ impl Editor {
         let (start, text, policy, mut after) = match value.kind {
             RegisterKind::Linewise => {
                 let target = pos.line + usize::from(!before);
-                let lines = value.text.bytes().filter(|&b| b == b'\n').count() * count as usize;
+                let lines =
+                    value.text.as_str().bytes().filter(|&b| b == b'\n').count() * count as usize;
                 let repeated = value.text.repeat(count as usize);
                 let (start, text) = if target < self.buffer().line_count() {
                     (
@@ -36,21 +37,20 @@ impl Editor {
                         repeated,
                     )
                 } else {
-                    (
-                        self.buffer().len_bytes(),
-                        format!(
-                            "\n{}",
-                            repeated
-                                .strip_suffix('\n')
-                                .expect("linewise trailing newline")
-                        ),
-                    )
+                    let mut text = rv_core::ByteText::from("\n");
+                    text.push_text(
+                        &repeated
+                            .strip_suffix('\n')
+                            .expect("linewise trailing newline"),
+                    );
+                    (self.buffer().len_bytes(), text)
                 };
                 let first = value.text.split('\n').next().unwrap();
                 let byte = first
+                    .as_str()
                     .char_indices()
                     .find(|(_, c)| !matches!(c, ' ' | '\t'))
-                    .map_or_else(|| line_end(first), |(byte, _)| byte);
+                    .map_or_else(|| line_end(first.as_str()), |(byte, _)| byte);
                 (
                     start,
                     text,
@@ -82,7 +82,7 @@ impl Editor {
                     Pos { byte, ..pos }
                 } else {
                     Pos {
-                        byte: byte + line_end(&text),
+                        byte: byte + line_end(text.as_str()),
                         ..pos
                     }
                 };
@@ -97,7 +97,7 @@ impl Editor {
         self.buffers[id].apply(Transaction {
             edits: vec![Edit {
                 range: start..start,
-                text: text.into(),
+                text,
             }],
             mark_policy: policy,
             cursor_before: pos,

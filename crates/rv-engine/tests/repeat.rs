@@ -12,7 +12,7 @@ fn keys(editor: &mut Editor, text: &str) {
 fn reg(editor: &Editor, c: char) -> Option<String> {
     editor
         .register(RegisterName::new(c).unwrap())
-        .map(|r| r.text.clone())
+        .map(|r| r.text.as_str().to_owned())
 }
 #[test]
 fn counted_insert_replays_the_unit_but_keeps_only_one_unit_in_the_dot_register() {

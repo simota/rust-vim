@@ -3,15 +3,15 @@
 ## 現在
 
 M1の実装とローカル通過条件を完了し、M2の入力キュー・コマンド解析を実装・検証した。M0の実装とローカル代替検証も完了。開始時点には設計文書3件のみで、コードとコミットはなかった。
-e021d8eの有限マクロに続けて、M2の協調再生とCtrl-C中断を実装・ローカル検証した。Rust298テスト/ignore0、追加中断pty5件、通常/undo/反復/マクロ893件/clipboard246件/マーク256件の比較が成功し、全CIログは最終OKへ到達した。再開後は旧ハンドル4513が失効し終了値を再取得できないが、必須cargo3検証とPython4テストを再実行して全てexit0を確認した。109ソースは検証中不変。Ctrl-C項目をチェックしコミットする。記録した特殊キーの本文往復/保存とM2全体の通過条件は未達。次単位のByteText予備コードは/tmp/rust-vim-raw-stage-u8dgb6g3で315テスト/895 macro/258 clipboard/描画・保存pty2件/性能まで成功し、主ツリーへは未反映。
+M2の協調再生/Ctrl-C（634ae0b）に続き、ByteTextによる原バイト保持の実装と正式CI・性能の検証を完了した。全319 Rustテスト/ignore0、全既存・追加差分、ptyと性能ゲートが終了値0で成功。次のVisual/マークは主ツリーから分離した一時コピーで予備実装・検証中。M2全体、手書き200件/全機能の固定シード生成10,000件、M3〜M5、最終clone検証は未達。
 
 ## 作業の範囲と検証計画
 
-全体はM0〜M5とリリース検証。前turnはe021d8eでマクロの記録/有限再生/失敗停止をコミットし全CIを通したためprogress。今回の範囲はM2の協調再生・遅延反復・物理Ctrl-C中断と、その入力/undo/非同期クリップボード/描画への接続。coding-explore/coding-plan/coding-debug/coding-implementのT2として、既存の同期エンジンと単一入力キューを維持する。原打鍵と保存キーのCtrl-Cを区別し、Vimのgot_intに相当する優先中断を持たせる。原レジスタのスナップショット、生成入力の失敗flushと後続Typedの保持、undo境界は変えない。予備コードの8ファイルを読んで主作業ツリーと照合した。新規10先行テストを主作業ツリーへ移し、ContinueInput未定義でexit101を確認（/tmp/rust-vim-interrupt-main-before.log）。予測: 予備実装の接続で8件成功/2件失敗を再現し、batchの中断検出とVimの記録経路を修正すると全成功する。生バイトの本文往復、Visual、M2生成10,000件、M3〜M5は今回の実装範囲外のDEFERREDだが全体goalから外さない。質問/依存追加/外部送信なし。
+全体はM0〜M5とリリース検証。前単位は634ae0bで協調再生/Ctrl-Cをコミットしたためprogress。今回のT2範囲は記録した特殊キーの本文貼付・yank・再生・履歴・描画・保存・clipboardで原バイトを保つこと。coding-explore/coding-plan/coding-debug/coding-implementに従い、ByteTextとUTF-8位置/原byte位置を分ける。主ツリーの新規core先行回帰はByteText/API未定義でexit101（/tmp/rust-vim-raw-main-before.log）。315テスト/895 macro/258 clipboard/pty2件で検証した予備115ソースとCargo.lockの一致を確認して接続した後、未検証だった既存マーク位置と希望桁の差分を再現し修正した。Visual、M2生成10,000件、M3〜M5はこの単位のDEFERREDであり、全体goalから外さない。質問/新規依存/外部送信なし。
 
 ## 次の作業
 
-協調再生のローカル検証済み変更をコミットし、次に生バイト予備コードの差分と証拠を読み直して必要な変更を主ツリーへ接続する。予備全workspace315件/895 macro/258 clipboard/pty2件/性能は成功したが、全既存差分を含む全CIは未実行のため、主ツリーで再検証する。以後Visualとマークへ進む。M2の手書き200件以上・固定シード生成10,000件以上は必要なM2機能を含めて全一致するまで未達。M3〜M5と最新cloneのリリース確認も残る。人の確認待ちは既存4件だけ。
+Visual v/Vとマークのコマンドを一時コピーで完成させて主ツリーへ接続する。予備は/tmp/rust-vim-marks-stage-gjk8awht、実行中の固定バイナリ検証は/tmp/rust-vim-visual-stage-validate-result.json/log（ハンドル71088）を確認する。TextObject拡張、カウント付き再選択、特殊/ファイルマークと全既存差分の照合が残る。M2の全機能を含む手書き200件/固定シード生成10,000件、M3〜M5、最新cloneのリリース確認へ続ける。人の確認待ちは既存4件だけ。
 
 ## 環境
 
@@ -556,3 +556,46 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - 協調再生の正式CIログは最終OKまで到達した。全298 Rust/ignore0、全pty（macro8+interrupt5、clipboard6、undo7、repeat4）、空保存14件、通常2671/マーク78/事前レジスタ36/Blockwise853/特殊480/指定差異2、undo809、repeat2943、macro893、clipboard246、マークTransaction63+undo189+編集後4、Python4が成功。再開時にハンドル4513と39587は失効し、psにも該当プロセスがなく終了済みと確認した。CIの厳密な終了値は再取得できず、exit0を直接観測したとは記さない。set -euのスクリプト末尾と全ゲートの成功ログを照合し、必須fmt/clippy/全workspace/Python4を再実行して個別exit0を確認（/tmp/rust-vim-interrupt-revalidated.log/.json、ハンドル73006）。109ファイルのハッシュも全一致。今後の長い検証は終了値を一時JSONへ保存し、セッション失効に備える。最終cloneのゲートは別の未達事項として保持する。
 - 今回の主ツリー20変更ファイルを検証した。Rust9件（rust-vim/examples/clipboard-driver・src/main、engine/examples/diff-driver・src/input・input_queue・lib・macros・terminal_input・tests/interrupt）は影響crate/全workspace/差分/ptyでexecuted。Python5件（differential・differential-macro・differential-clipboard・pty-macro・pty-interrupt）とShell1件（ci.sh）は全CI内でexecuted。文書5件（design・decisions・progress・implementation-checklist・third-party）は仕様/観測/実装/残件を照合してinspected。全差分を読み、git diff --check成功。Ctrl-CのDEFERRED marker1件は実装と回帰で解消し、原バイト往復の既存marker1件は未チェック項目と一致する。主ツリーの変更ファイルにUNVERIFIED残件0。goal全体はactive/PARTIALであり、原バイト/Visual/M2通過条件/M3〜M5/最終cloneはDEFERRED。
 - 原バイト予備315テストと895 macro/258 clipboard/pty2件は成功。性能は全10条件×100サンプルがpassed、Criterion全10条件の完了ログを確認したが、39587の終了値はセッション失効で未取得。予備最大起動2.615747ms、100MB読込最大ASCII182.793169ms/Unicode223.790695ms/単一行209.916783ms、入力の最大p99は単一行先頭0.487092ms（最大サンプル0.539760ms）。生データ/tmp/rust-vim-raw-observations.json、ログ/tmp/rust-vim-raw-bench.log、バイナリSHA-256は7e3414c5eb4080ed461faaa47617fafc39e009fb0498d6b7507cc4f50b4414ac。予備115ソースも変化なし。全既存差分と主ツリーでの再検証が残るため、原バイト項目は未完了のまま。
+
+## 原バイト対応の主ツリー接続
+
+- 634ae0bの後に新規4回帰ファイルを先に追加し、coreでByteText/API未定義のexit101を確認した。予備コードの31ソース（4回帰以外）を115ファイルのmanifest/Cargo.lockへ照合して接続し、fmt/全workspace/clippyを主ツリーでも実行した。新しいRawByteキー型は不要とnativeで確認し、マクロ中の未復号FE/FFは従来のKey::CharとしてUnicodeへ変換する。
+- 見直しでnative_byte_columnがpos_to_byteを通すと、編集でUTF-8の途中に残った既存マークを観測できずpanicすると判明した。abc/mark列3へ日をpする全状態比較がexit101で再現（/tmp/rust-vim-raw-mark-probe.log/-failures.json）。原バイト編集のマーク保持、編集後設定したマークのundo、Unicode途中列の3先行テストは全失敗（同-mark-core-before.log）。編集のMarkPolicy計算を元byte列へ変換してから行い、編集後の内部UTF-8へ戻し、undoの保存/現在マークも対応する本文の座標で変換して修正。core全47テスト成功、追加32全状態は一致（同-mark-core-after.log/-mark-matrix.log、ハンドル17209）。
+- 同じ幅の監査で上下移動が原バイト/C1の4セルを数えず、nativeより左へ移る2反例を捕捉（同-motion-before.log/-motion-failures.json）。5種の原byte/Unicodeでの先行unitが失敗（同-motion-unit-before.log）したため、Raw/C1/ASCII制御を表示と同じ幅にして希望桁を解決した。新しいscripts/differential-raw.pyはマーク5点と72組の編集/undo/モーションを全状態比較し、全一致。主ツリー全319テスト/ignore0、clippyも成功（同-main-workspace-fixed.log/-main-clippy-fixed.log/-main-matrix.log、ハンドル23794）。範囲/UTF-8検証や比較項目は緩めていない。
+- 予備の性能は取り込み後のマーク/モーション修正前の値であり、主ツリーの新しい測定と区別する。これから正式CIを実行し、全既存コーパス、macro895、raw72、clipboard258、pty-raw2を含めて検証する。
+
+
+## 原バイト対応の正式検証（実行中）
+
+- 実行開始時のRust/Python/Shellソース116件を/tmp/rust-vim-raw-main-source.jsonへ固定し、主ツリーのソースを変更せずCI/性能を実行。CIは/tmp/rust-vim-raw-main-ci-result.json/log、性能は/tmp/rust-vim-raw-main-bench-result.json/logへ、ラッパーが起動PIDと終了値を原子的に保存する。これにより対話セッションが失効しても終了値を確認できる。
+- sh scripts/bench.shは2026-11-06T02:27:55Zにreturncode0。全feature releaseの10条件×100サンプルとCriterion全10条件が完了した。起動最大5.212934ms（p99 3.363965ms）、100MB読込最大ASCII287.065962ms/Unicode240.954511ms/単一行209.387919ms。入力の最大p99は単一行先頭0.615858ms、最大サンプル0.869763ms。30/1,000/p99 16msの目標内。生データは/tmp/rust-vim-raw-main-observations.jsonへ保存。これは取り込み後のマーク/上下移動修正を含む主ツリーの値である。最終cloneゲートではない。
+- CIは全319 Rustテスト/ignore0とpty（既存全件、raw2、interrupt5）、空バッファ保存14件まで成功し、通常編集の全状態差分を続行中。全CIの終了はまだ確認しておらず、項目のチェック/コミットは待つ。
+- 待機中の次単位は一時コピー/tmp/rust-vim-marks-stage-gjk8awht、専用target=/tmp/rust-vim-marks-targetで予備実装。主ツリーの検証を固定するため、予備コードの上書きは禁止。まず名前付きローカルマークのm、正確な列へのbacktick、行頭へのquote、d/c/yとの組合せ、dotの現在マーク参照を対象とする。parser/input/motion/operator_motion/repeatとtests/mark_commands.rsの6ファイルに予備変更、scripts/differential-mark-commands.pyの1ファイルを追加し、全状態比較282件を実行中。これらはUNVERIFIEDな予備コードで、Visual、特殊/ファイルマーク、M2全通過条件を完了したとは扱わない。
+- 予備mark_commandsの先行4件は3失敗/1成功（/tmp/rust-vim-mark-command-before.log、exit101）、実装後は4成功（同-after.log、exit0）。初回起動のtarget未作成によるsymlinkエラーはテスト実行前の環境不備であり、失敗再現数へ含めない。native16状態は/tmp/rust-vim-mark-command-native.json。固定Vim src/mark.cのsetmark_posを読み、特殊/ファイルマークとWindowの前コンテキストは名前付きローカルマークと所有先が異なると確認した。次の予備接続時にその境界を設計し、参照箇所をthird-partyへ記録する。人の確認待ちは既存4件のみ。
+
+- ローカルマーク予備の初回282状態比較は270一致/12不一致（同-matrix-result.json、returncode1）。不一致の全てがregisters.1であり、本文・カーソル・名前付きマークは一致した。固定Vim normal.c/ops.cでmark motionのuse_reg_oneと小削除への二重記録を確認し、1行内削除の先行unitを追加してexit101を再現（同-numbered-before.log）。record_with_numberedへ明示的な属性を渡し、修正後は5unitと全target/feature clippyがexit0。元の282全状態を再実行して282/282一致、returncode0（同-matrix2-result.json/log、ハンドル50514）。予備変更はoperator/registerを含むRust8ファイルとPython1ファイルの計9件。前段の「6ファイル+1追加」は列挙時にoperator/registerを含める前の数である。主ツリーへ未反映で、全workspace/既存差分/正式CIは未実施。予備9件は/tmp/rust-vim-mark-prototype-282に保存し、manifestは同-source.json。今後のVisual予備作業で上書きしてもこの根拠を混同しない。
+
+
+## 次単位のVisual予備実装（主ツリーへ未反映）
+
+- raw正式CI中に同じ一時コピーでVisual予備を開始。local markの9件は/tmp/rust-vim-mark-prototype-282へ退避済みで、上書きしない。最初のengine Visual4テストはMode::Visual未定義でexit101（/tmp/rust-vim-visual-before.log）。Mode::Visualにanchor/kindと再生中の区別を持たせ、v/V/d/c/y/Escape、VisualのEOL、dotの形状を接続し、4件成功（同-after1.log）。物理/保存Ctrl-CもVisualを抜ける先行回帰を追加した。
+- 保存済みnative144状態は26名前付きマークに<>[]と特殊レジスタ.:/を足した全状態。diff-driverへ任意の追加観測マーク引数を足し、最初の比較0/144から操作マーク/特殊マーク追従を接続して130/144、残りを個別に切り分けて144/144へ到達した（同-probe1/2/3.log）。失敗を繰り返す前に差分フィールドを抽出し、dot時にVisual範囲を短い行へ切り詰める規則、saved <>を新しい範囲へ上書きしない規則、反復した行削除の操作開始列をnativeとops.c/mark.cで確かめた。
+- 追加native6状態でEOFを含む150状態へ広げると148/150一致（同-probe4.log）。EOFの見かけの改行は[]の端点には表れるがレジスタ本文へLFを足さない、という2反例だった。先行unitを失敗させて（同-eof-before.log、exit101）修正し、engine7件成功（同-eof-after.log）。Virtual EOFを現物の改行として保存する設計は採用しない。元の144状態/追加6状態/全観測フィールドは残す。
+- viewの選択スタイル4件はStyle::Visual未定義で失敗（同-view-before.log、exit101）後に全成功（同-view-after.log）。全角/Tab/折返し/行末1セル/Escape解除を検証する。新しい選択行fillで画面外EOL時にpaintが進まず停止する経路を読み、単体1件でtimeout3秒/exit124を再現（同-fill-before.log）。可視下端判定を入れ、全5件成功（同-fill-after.log、exit0）。これは予備コード内の不具合修正で主ツリーに持ち込んでいない。
+- 予備の最初の全workspaceはexit0（同-workspace.log、ハンドル49859、全件/ignore0）、clippyはVisualの入れ子ifにcollapsible_ifが1件（同-clippy.log、exit101）。警告抑制せず条件を結合した。後続の新規回帰を含む全workspace/clippyはこれから再確認する。
+- 720全状態のnative比較を/tmp/rust-vim-visual-matrix-result.json/log（ハンドル12162）で開始。実行中のdiff-driverバイナリは固定し、その後のRust修正を再ビルドして混ぜない。最初の日本語反例から、形状の列は書記素数でなく表示セルを使うとops.c/getvvcolで確認した。またnative6状態（同-count-native.json）はVisualの3.で選択幅を3倍にしないことを示した。表示列/カウント/反復形状の保持/Ctrl-Cの先行3件はexit101（同-columns-before.log）で再現後、全engine Visual10件が成功（同-columns-after.log、exit0）。この修正は720比較の旧バイナリへ混ぜず、初回完了後に全件再実行する。
+- Visual text object、カウント付き再選択、特殊/ファイルマーク、拡張したnative全コーパス、ptyと主ツリー接続はDEFERRED。予備実装の全ソースはUNVERIFIEDであり、チェックリストを閉じない。参照したops.c/mark.cと設計変更は取り込み時にthird-party/decisions/designへ記録する。主ツリーraw116ソースの固定は継続中。
+
+
+## 原バイト対応の正式完了と次の予備作業
+
+- sh scripts/ci.shは2026-11-06T03:02:54Zにreturncode0（/tmp/rust-vim-raw-main-ci-result.json/log、ハンドル77162）。全319 Rustテスト/ignore0、全target/feature clippy警告0、fmt、全featureビルド、全既存pty、追加raw2、interrupt5、空バッファ保存14件が成功。通常2671/事前マーク78/事前レジスタ36/Blockwise853/特殊レジスタ480/指定差異2、undo809、repeat2943、macro895、raw72、clipboard258全状態+公開wire、clipboard pty6、マークTransaction63+undo/redo189+編集後4、Python4件も成功した。比較フィールド、以前のコーパス、数値目標は維持した。
+- 性能のreturncode0と前記10条件×100サンプル/Criterion10条件を再確認。起動最大5.212934ms、100MB読込最大287.065962ms、入力最大p99 0.615858ms。releaseバイナリSHA-256は74fcce1f127d76199b0c9c8a86fa392deb3d0157caad28d2fd6972ad548dc308。開始時116ソースのSHA-256は全一致し、並行したVisual予備は別ディレクトリ/別targetである。最新cloneでの最終ゲートは未実施で、今回の通常作業ツリーのゲートと混同しない。
+- 主ツリー43変更ファイルを全て読み戻した。Rust33件はcore/engine/view/IOと回帰・観測アダプタを正式CIでexecuted、Python4件（raw/pty-raw/macro/clipboard差分）とShell1件（ci.sh）も同CIでexecuted。文書5件（design/decisions/progress/checklist/third-party）は実装・native観測・実行結果との照合でinspected（文書のため実行対象なし）。git diff --check成功。原バイトDEFERRED marker1件を検証済み項目とともに解消し、この単位のソースにUNVERIFIED残件0。43 changed / 43 evidenced。原バイトの単位はDONE、goal全体はactive/PARTIAL。人の確認待ち4件に変更なし。
+- Visual予備の720状態比較は初回611一致/109不一致、次625/95、次699/21、次707/13と診断を進めた。日本語yankの]はUTF-8最後のbyte、空削除では既存]を更新しない、削除中間行の<>は無効化せず結合する、というnative回帰を加えた。core2件は1失敗/1成功から2成功、engineの先行2件も失敗後に成功。linewiseの<>列は実座標と分けてgetterで導出し、undoノードへVisual種類を保持した。undoの[]は保存値の復元ではなく、undo.cの行範囲計算へ合わせた。新規unit2件は失敗後に成功。空Transactionの既存undoテストが計算途中の0終端で失敗したため、変更範囲なしではop marksを更新しないよう修正し、core/engine全件が成功（/tmp/rust-vim-visual-undo-after2.log、ハンドル51755）。
+- 次にTab上のカーソルはセルの右端を使うというnative反例lv$d.を切り分けた。先行unitはexit101（同-tab-column-before.log）、修正後engine Visual17件が成功（同-tab-column-after.log）。保存済みnative183状態（Visual144+EOF6+undo24+初期特殊マーク6+中間行3）は全フィールド一致（同-probe5.log）。word wはVisualではEOF位置も選べる先行unitを追加し、失敗後に修正した（同-word-eof-before/after.log）。TextObjectのVisual拡張は未実装で、native10状態だけを/tmp/rust-vim-visual-object-native.jsonへ保存済み。
+- 端末の新規スタイルテストはNO_COLOR環境で色列がCSI mとなり、選択の背景がDefaultのままという失敗を再現した（同-workspace2.log/-color-diagnosis.log）。配色だけの強調を反転属性へ変更した。同じx/tilde/通常セル/差分解除のケースを残し、色の有無ではなく実際のinverse属性の設定/解除をassertして全6 TUIテストが成功（同-inverse-after.log）。独立した強調の可視性の要件は維持し、ANSI色を強制して環境を無視する方式にはしない。
+- 予備720状態の5回目は720/720でreturncode0だったが、並行したcargo test --workspaceがexamplesの実行ファイルも更新し得ると判明した。これらの予備集計は診断履歴であり、固定版の最終完了の根拠へ使わない。differential.pyへRV_DIFF_DRIVERのパス指定を追加し、以後はビルドしたELFを/tmp/rust-vim-visual-diff-driver-frozenへコピーして固定する。主ツリーraw CIはソース固定でdebug examplesを更新する別ビルドを実行しておらず、この問題の影響を受けない。
+- 予備の再検証は/tmp/rust-vim-visual-stage-validate-result.json/log、ハンドル71088で継続中。fmt/clippy/全workspaceは全349 Rust/ignore0で成功し、固定ドライバによる183状態も成功した。開始ソースとELFのhashは同-stage-frozen.jsonへ保存。固定ドライバで720全状態、既存ローカルマーク282状態、Visual pty6件、終了時のソース/ELF不変を確認するまで予備実装を完了としない。反転解除の制御列と既存ptyの観測トークンの照合もここで確認する。予備のソースは主ツリーへ未反映である。
+
+<!-- #TODO(agent): DEFERRED M2 finish Visual/text-object/counted-reselection/mark commands and full 10000-case corpus before M3. -->

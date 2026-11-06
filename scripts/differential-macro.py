@@ -63,6 +63,7 @@ def cases():
                for keys, body in [('1000@a', 'iQ\x1b'),
                                   ('1000000000@a\x03', 'x'),
                                   ('@a', '3iXY\x03iQ\x1b')]]
+    result += [('abc', keys, None) for keys in ['qaix\x7fY\x1bq"ap', 'qaix\x7fY\x1bq"apyy@0\x1b']]
     # Insertやカウント待ちで終わる合法マクロも、状態採取前の打鍵で閉じる。
     return [(initial, keys + "\x1b", registers) for initial, keys, registers in result]
 

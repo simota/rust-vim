@@ -140,7 +140,10 @@ fn physical_interrupt_recording_matches_vims_normal_and_command_line_paths() {
         e.handle(Event::Key(Key::Char('\x03')));
         input(&mut e, "q");
         assert_eq!(
-            e.register(RegisterName::new('a').unwrap()).unwrap().text,
+            e.register(RegisterName::new('a').unwrap())
+                .unwrap()
+                .text
+                .as_str(),
             expected
         );
     }

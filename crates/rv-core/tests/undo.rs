@@ -194,11 +194,11 @@ fn an_invalid_sequence_does_not_split_an_open_group_and_notices_are_reversible()
     let notice = buffer.undo().unwrap().notice;
     let mut model = original;
     for edit in &notice.edits {
-        model.replace_range(edit.range.clone(), &edit.text);
+        model.replace_range(edit.range.clone(), edit.text.as_str());
     }
     assert_eq!(model, buffer.text());
     for edit in &notice.inverse {
-        model.replace_range(edit.range.clone(), &edit.text);
+        model.replace_range(edit.range.clone(), edit.text.as_str());
     }
     assert_eq!(model, "XYZc");
 }

@@ -138,7 +138,7 @@ impl Editor {
             mark_policy: policy,
             edits: vec![Edit {
                 range,
-                text: text.into_boxed_str(),
+                text: text.into(),
             }],
             cursor_before: before.unwrap_or(pos),
             cursor_after: after,

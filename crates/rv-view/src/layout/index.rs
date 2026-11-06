@@ -23,7 +23,7 @@ impl Point {
             self.col = 0;
         }
     }
-    fn advance(&mut self, grapheme: &str, cols: u16) {
+    fn advance(&mut self, grapheme: &str, raw: Option<u8>, cols: u16) {
         if grapheme == "\t" {
             let spaces = 8 - self.logical_col % 8;
             let cells = usize::from(self.col) + spaces;
@@ -31,7 +31,7 @@ impl Point {
             self.col = ((cells - 1) % usize::from(cols) + 1) as u16;
             self.logical_col += spaces;
         } else {
-            let width = display(Cow::Borrowed(grapheme)).width().max(1) as u16;
+            let width = display(Cow::Borrowed(grapheme), raw).width().max(1) as u16;
             self.prepare(width, cols);
             self.col += if width > cols { 1 } else { width };
             self.logical_col += usize::from(width);
@@ -64,7 +64,8 @@ impl LineIndex {
             if self.frontier.byte >= byte && self.frontier.row >= row {
                 break;
             }
-            self.frontier.advance(&grapheme, cols);
+            self.frontier
+                .advance(&grapheme, text.raw_byte_at(self.frontier.byte), cols);
             if self.frontier.byte - self.points.last().expect("origin").byte >= STRIDE {
                 self.points.push(self.frontier);
             }
@@ -84,7 +85,7 @@ impl LineIndex {
             if start >= byte {
                 break;
             }
-            point.advance(&grapheme, cols);
+            point.advance(&grapheme, text.raw_byte_at(point.byte), cols);
         }
         point
     }
@@ -148,11 +149,11 @@ impl Index {
             let width = text
                 .graphemes_from(byte)
                 .and_then(|mut it| it.next())
-                .map_or(1, |(_, text)| {
-                    if text == "\t" {
+                .map_or(1, |(_, grapheme)| {
+                    if grapheme == "\t" {
                         1
                     } else {
-                        display(text).width().max(1) as u16
+                        display(grapheme, text.raw_byte_at(byte)).width().max(1) as u16
                     }
                 });
             point.prepare(width, self.cols);

@@ -307,3 +307,11 @@ qの記録とs/cl・CR/LFの動作、番号/無名の参照、@の失敗と再�
 無限に成功する再帰を任意の回数で失敗させず、入力キューの処理を256stepで返す。ContinueInputのEvent/Effectを既存mpscへ配送する。Mainは継続後または64イベントで描画へ戻る。同期エンジンに時計やスレッドを追加しない。単一dequeのsegmentに原テープとカウントを持ち、消費/失敗flush/Typed検出を遅延反復へ対応させる。nv_atの「反復準備が編集より先」という順序も残し、準備の仮想範囲は1,024コピーずつ予約して無駄な個別割当を避ける。巨大カウント、原レジスタの上書き、yield後のundo、失敗末尾、物理/保存Ctrl-C、非同期読込取消を回帰で確認する。
 
 固定Vimのgetchar.cのgot_int消去、main.cの再度のvgetc、edit.cのcount抑制へ合わせ、物理Ctrl-Cを優先中断とし、保存キーと分ける。記録された物理Ctrl-CがNormal/Insertで2つになるのは原入力の追加ではなくnativeの中断消去による再記録であり、CommandLineの1つと区別する。同期clipboard driverも打鍵間隔10msでI/Oと継続を駆動し、再帰で次の物理入力を待たせない。中断で採取用ExまでFLUSH_INPUTされる場合は、同じ観測コマンドを既存10秒上限内で再送し、比較する状態/公開wireは変えない。見直し条件は追加native差分、M3マッピング、または長い1コマンドの中断へ拡張するとき。
+
+## M2 原バイトとUnicodeの区別
+
+記録BSの原80/k/bとリテラルU+0080/k/bを、Register・Edit・Buffer・Snapshotで共通のByteTextと位置集合により区別する。公開編集座標はUTF-8のままとし、外部観測の列だけを元バイトへ変換する。strへ暗黙変換しない型にして、既存比較はas_strで観測表現を明示し、新しいbyte列の回帰を別にassertする。逆Editにも由来を持たせ、undoツリーの構造や差分方式は変えない。表示と上下移動は同じ原バイトの4セル表示に合わせる。
+
+マークは編集後にUTF-8の途中やEOLの先へ残るというnativeの規則があるため、カーソル用のpos_to_byteで観測を拒否しない。MarkPolicyの計算は元バイト列の列で行い、現在/保存マークが属する本文に合わせて戻す。UTF-8境界への編集制約は維持する。見直し条件はVisualマーク、追加のnative差分、または検索/LSPへByteTextを渡すとき。
+
+型付きUTF-8 clipboardのFF拒否という旧テストの仮定はnativeで反証した。ケースは消さず、同一wireへの往復/原FF/Charwiseをassertする受理テストへ移し、空/不正motion/未知encodingの拒否を維持する。UTF-8の生バイトの保存、EUC-JP C1全32値、変換失敗時のSAFE保持はnative観測をオラクルにする。WHATWG Shift_JIS/EUC_JPの変換とLinuxのVimの差は保存境界で補正し、codecの警告を抑制したり元ファイルを先に変更したりしない。

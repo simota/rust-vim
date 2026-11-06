@@ -152,7 +152,7 @@ fn draw_line_from(
             }
             logical_col += spaces;
         } else {
-            let display = display(grapheme);
+            let display = display(grapheme, text.raw_byte_at(byte));
             let width = display.width().max(1) as u16;
             painter.prepare(width);
             if cursor_byte == Some(byte) {
@@ -174,14 +174,18 @@ fn draw_line_from(
     }
 }
 
-fn display(grapheme: Cow<'_, str>) -> Cow<'_, str> {
+fn display(grapheme: Cow<'_, str>, raw: Option<u8>) -> Cow<'_, str> {
     let first = grapheme.chars().next().expect("grapheme");
-    if first.is_ascii_control() {
+    if let Some(byte) = raw {
+        Cow::Owned(format!("<{byte:02x}>{}", &grapheme[first.len_utf8()..]))
+    } else if first.is_ascii_control() {
         if first == '\u{7f}' {
             Cow::Borrowed("^?")
         } else {
             Cow::Owned(format!("^{}", char::from(first as u8 + 64)))
         }
+    } else if first.is_control() {
+        Cow::Owned(format!("<{:02x}>", first as u32))
     } else if grapheme.width() == 0 {
         Cow::Owned(format!(" {grapheme}"))
     } else {

@@ -1,0 +1,70 @@
+use rv_engine::{Editor, Event, Key, QueuedKey};
+fn input(e: &mut Editor, text: &str) {
+    let keys = text
+        .chars()
+        .map(|c| {
+            QueuedKey::typed(match c {
+                '\x1b' => Key::Escape,
+                '\x7f' => Key::Backspace,
+                c => Key::Char(c),
+            })
+        })
+        .collect();
+    e.handle(Event::Input(keys));
+}
+#[test]
+fn a_recorded_backspace_keeps_its_raw_bytes_when_put_in_the_buffer() {
+    let mut e = Editor::with_text("abc".into());
+    input(&mut e, "qaix\x7fY\x1bq\"ap");
+    assert_eq!(
+        e.buffer().snapshot().byte_text().to_bytes(),
+        b"Yix\x80kbY\x1babc"
+    );
+    let (line, byte) = e.cursor();
+    assert_eq!(
+        e.buffer().native_byte_column(rv_core::Pos { line, byte }),
+        Some(7)
+    );
+}
+#[test]
+fn put_yank_and_execute_recovers_recorded_key_codes() {
+    let mut e = Editor::with_text("abc".into());
+    input(&mut e, "qaix\x7fY\x1bq\"apyy@0\x1b");
+    assert_eq!(
+        e.buffer().snapshot().byte_text().to_bytes(),
+        b"Yix\x80kbYYbc\n\x1babc"
+    );
+}
+#[test]
+fn putting_literal_unicode_does_not_convert_it_to_an_invalid_byte() {
+    let mut e = Editor::with_text("abc".into());
+    input(&mut e, "qai\u{80}kb\x1bq\"ap");
+    assert_eq!(
+        e.buffer().snapshot().byte_text().to_bytes(),
+        "\u{80}kbi\u{80}kb\x1babc".as_bytes()
+    );
+}
+
+#[test]
+fn vertical_motion_uses_raw_byte_and_c1_display_widths() {
+    use rv_core::ByteText;
+    use rv_engine::{Register, RegisterKind, RegisterName};
+    for (bytes, column) in [
+        (vec![0x80], 5),
+        (vec![0xfe], 5),
+        (vec![0xff], 5),
+        ("\u{80}".as_bytes().to_vec(), 5),
+        ("þ".as_bytes().to_vec(), 2),
+    ] {
+        let mut editor = Editor::with_text("abc\n0123456789".into());
+        editor.set_register(
+            RegisterName::new('a').unwrap(),
+            Register {
+                text: ByteText::from_bytes(&bytes),
+                kind: RegisterKind::Charwise,
+            },
+        );
+        input(&mut editor, "\"aplj");
+        assert_eq!(editor.cursor(), (1, column));
+    }
+}

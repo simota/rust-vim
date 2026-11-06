@@ -18,7 +18,7 @@ fn typed_registers_and_projection_distinguish_absent_from_empty() {
     editor.set_register(
         name('a'),
         Register {
-            text: String::new(),
+            text: String::new().into(),
             kind: RegisterKind::Charwise,
         },
     );
@@ -30,20 +30,20 @@ fn named_small_delete_and_black_hole_do_not_overwrite_default_history() {
     let mut editor = Editor::with_text("abcdef".into());
     keys(&mut editor, "x\"ax\"_x");
     assert_eq!(editor.buffer().text(), "def");
-    assert_eq!(editor.register(name('a')).unwrap().text, "b");
-    assert_eq!(editor.register(name('-')).unwrap().text, "a");
-    assert_eq!(editor.register(name('"')).unwrap().text, "b");
+    assert_eq!(editor.register(name('a')).unwrap().text.as_str(), "b");
+    assert_eq!(editor.register(name('-')).unwrap().text.as_str(), "a");
+    assert_eq!(editor.register(name('"')).unwrap().text.as_str(), "b");
     assert!(editor.register(name('1')).is_none());
 }
 #[test]
 fn numbered_deletes_rotate_and_named_yanks_leave_zero_unchanged() {
     let mut editor = Editor::with_text("a\nb\nc\nd".into());
     keys(&mut editor, "yy\"ayy\"bdddd");
-    assert_eq!(editor.register(name('0')).unwrap().text, "a\n");
-    assert_eq!(editor.register(name('a')).unwrap().text, "a\n");
-    assert_eq!(editor.register(name('b')).unwrap().text, "a\n");
-    assert_eq!(editor.register(name('1')).unwrap().text, "b\n");
-    assert_eq!(editor.register(name('2')).unwrap().text, "a\n");
+    assert_eq!(editor.register(name('0')).unwrap().text.as_str(), "a\n");
+    assert_eq!(editor.register(name('a')).unwrap().text.as_str(), "a\n");
+    assert_eq!(editor.register(name('b')).unwrap().text.as_str(), "a\n");
+    assert_eq!(editor.register(name('1')).unwrap().text.as_str(), "b\n");
+    assert_eq!(editor.register(name('2')).unwrap().text.as_str(), "a\n");
     assert_eq!(
         editor.register(name('"')).unwrap().kind,
         RegisterKind::Linewise
@@ -79,7 +79,7 @@ fn register_destination_permissions_match_vim() {
         if reg == '#' {
             assert_eq!(editor.buffer().text(), "def");
             assert_eq!(editor.buffer().version(), 1);
-            assert_eq!(editor.register(name('0')).unwrap().text, "abc\n");
+            assert_eq!(editor.register(name('0')).unwrap().text.as_str(), "abc\n");
             assert_eq!(
                 editor.register(name('0')).unwrap().kind,
                 RegisterKind::Linewise
@@ -103,8 +103,8 @@ fn preparing_register_values_preserves_the_unnamed_alias_and_normalizes_linewise
             kind: RegisterKind::Linewise,
         },
     );
-    assert_eq!(editor.register(name('"')).unwrap().text, "a");
-    assert_eq!(editor.register(name('b')).unwrap().text, "line\n");
+    assert_eq!(editor.register(name('"')).unwrap().text.as_str(), "a");
+    assert_eq!(editor.register(name('b')).unwrap().text.as_str(), "line\n");
     editor.set_register(
         name('a'),
         Register {
@@ -112,7 +112,7 @@ fn preparing_register_values_preserves_the_unnamed_alias_and_normalizes_linewise
             kind: RegisterKind::Charwise,
         },
     );
-    assert_eq!(editor.register(name('"')).unwrap().text, "Z");
+    assert_eq!(editor.register(name('"')).unwrap().text.as_str(), "Z");
 }
 #[test]
 fn the_entire_numbered_delete_history_rotates_without_touching_yank_zero() {
@@ -126,13 +126,14 @@ fn the_entire_numbered_delete_history_rotates_without_touching_yank_zero() {
     for _ in 0..10 {
         keys(&mut editor, "dd");
     }
-    assert_eq!(editor.register(name('0')).unwrap().text, "0\n");
+    assert_eq!(editor.register(name('0')).unwrap().text.as_str(), "0\n");
     for digit in 1..=9 {
         assert_eq!(
             editor
                 .register(name(char::from_digit(digit, 10).unwrap()))
                 .unwrap()
-                .text,
+                .text
+                .as_str(),
             format!("{}\n", 10 - digit)
         );
     }

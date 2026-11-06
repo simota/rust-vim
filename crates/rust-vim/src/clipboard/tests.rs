@@ -308,12 +308,23 @@ fn typed_utf8_preserves_a_literal_bom_and_cp932_uses_its_declared_encoding() {
         decode(b"\0cp932\0\x93\xfa\x96\x7b", Format::VimEncoding).unwrap(),
         value("日本", RegisterKind::Charwise)
     );
-    for bytes in [
-        b"".as_slice(),
-        b"\x03utf-8\0X",
-        b"\0no-such-encoding\0X",
-        b"\0utf-8\0\xff",
-    ] {
+    for bytes in [b"".as_slice(), b"\x03utf-8\0X", b"\0no-such-encoding\0X"] {
         assert!(decode(bytes, Format::VimEncoding).is_err());
+    }
+}
+
+#[test]
+fn raw_utf8_clipboard_payloads_preserve_vims_byte_strings() {
+    use super::codec::{Format, decode, encode};
+    for (format, wire, body) in [
+        (Format::Utf8, b"\x80kb".as_slice(), b"\x80kb".as_slice()),
+        (Format::VimEncoding, b"\0utf-8\0\x80kb", b"\x80kb"),
+        (Format::Vim, b"\0\x80kb", b"\x80kb"),
+        (Format::VimEncoding, b"\0utf-8\0\xff", b"\xff"),
+    ] {
+        let value = decode(wire, format).unwrap();
+        assert_eq!(value.text.to_bytes(), body);
+        assert_eq!(value.kind, RegisterKind::Charwise);
+        assert_eq!(encode(&value, format), wire);
     }
 }

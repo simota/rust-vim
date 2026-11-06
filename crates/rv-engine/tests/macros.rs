@@ -46,7 +46,7 @@ fn a_single_typed_batch_records_raw_keys_and_replays_the_register() {
 fn recording_saves_the_count_and_dot_instead_of_their_expansions() {
     let mut e = Editor::with_text("abcdef".into());
     input(&mut e, "qa3iXY\x1b.q");
-    assert_eq!(register(&e, 'a').unwrap().text, "3iXY\x1b.");
+    assert_eq!(register(&e, 'a').unwrap().text.as_str(), "3iXY\x1b.");
     assert_eq!(e.buffer().text(), "XYXYXXYXYXYYabcdef");
 }
 #[test]
@@ -63,17 +63,17 @@ fn counted_and_last_register_execution_share_one_undo_group_per_typed_command() 
 fn recording_an_execution_keeps_its_invocation_and_preserves_unnamed_alias() {
     let mut e = Editor::with_text("abcdef".into());
     input(&mut e, "qaxqqb@aq");
-    assert_eq!(register(&e, 'b').unwrap().text, "@a");
-    assert_eq!(register(&e, '"').unwrap().text, "b");
+    assert_eq!(register(&e, 'b').unwrap().text.as_str(), "@a");
+    assert_eq!(register(&e, '"').unwrap().text.as_str(), "b");
     assert_eq!(register(&e, '0'), None);
 }
 #[test]
 fn recording_empty_macros_and_numbered_registers_is_valid() {
     let mut e = Editor::with_text("abcdef".into());
     input(&mut e, "qaq@aq0xq");
-    assert_eq!(register(&e, 'a').unwrap().text, "");
-    assert_eq!(register(&e, '0').unwrap().text, "x");
-    assert_eq!(register(&e, '"').unwrap().text, "a");
+    assert_eq!(register(&e, 'a').unwrap().text.as_str(), "");
+    assert_eq!(register(&e, '0').unwrap().text.as_str(), "x");
+    assert_eq!(register(&e, '"').unwrap().text.as_str(), "a");
 }
 #[test]
 fn uppercase_recording_appends_to_the_last_row_and_keeps_the_original_kind() {
@@ -98,7 +98,10 @@ fn uppercase_recording_appends_to_the_last_row_and_keeps_the_original_kind() {
 fn recording_preserves_raw_backspace_escape_and_carriage_return() {
     let mut e = Editor::with_text("abcdef".into());
     input(&mut e, "qaix\x7fY\rZ\x1bq@a");
-    assert_eq!(register(&e, 'a').unwrap().text, "ix\u{80}kbY\rZ\x1b");
+    assert_eq!(
+        register(&e, 'a').unwrap().text.as_str(),
+        "ix\u{80}kbY\rZ\x1b"
+    );
     assert_eq!(e.buffer().text(), "Y\nY\nZZabcdef");
 }
 #[test]
@@ -155,7 +158,7 @@ fn recorded_keys_exclude_generated_inputs_of_every_source() {
         e.handle(Event::Input(expanded));
         input(&mut e, "q");
         assert_eq!(e.recording_register(), None);
-        assert_eq!(register(&e, 'a').unwrap().text, "");
+        assert_eq!(register(&e, 'a').unwrap().text.as_str(), "");
         assert_eq!(e.buffer().text(), "Qabc");
     }
 }
@@ -200,7 +203,7 @@ fn a_loading_pause_does_not_lose_raw_recording_or_batch_boundaries() {
             }),
         });
         assert_eq!(e.buffer().text(), "Xabc");
-        assert_eq!(register(&e, 'a').unwrap().text, "iX\x1b");
+        assert_eq!(register(&e, 'a').unwrap().text.as_str(), "iX\x1b");
     }
 }
 #[test]
@@ -251,7 +254,7 @@ fn executing_deleted_text_through_the_unnamed_register_uses_substitute() {
     let mut e = Editor::with_text("abc\n  second\nlast".into());
     input(&mut e, "q\"wdiwq@\"\x1b");
     assert_eq!(e.buffer().text(), "abc\n econd\nlast");
-    assert_eq!(register(&e, '.').unwrap().text, "econd");
+    assert_eq!(register(&e, '.').unwrap().text.as_str(), "econd");
 }
 
 #[test]
@@ -305,11 +308,11 @@ fn newline_in_a_prepared_macro_executes_the_command_line() {
     input(&mut e, ":previous\r");
     prepare(&mut e, 'a', ":foo\n", RegisterKind::Charwise);
     input(&mut e, "@a");
-    assert_eq!(register(&e, ':').unwrap().text, "previous");
+    assert_eq!(register(&e, ':').unwrap().text.as_str(), "previous");
     prepare(&mut e, 'a', ":foo", RegisterKind::Charwise);
     input(&mut e, "@a");
     input(&mut e, "\r");
-    assert_eq!(register(&e, ':').unwrap().text, "foo");
+    assert_eq!(register(&e, ':').unwrap().text.as_str(), "foo");
 }
 
 #[test]
@@ -328,7 +331,7 @@ fn raw_ctrl_j_is_stored_as_an_intraline_nul_and_replayed_as_a_newline() {
     input(&mut e, "qaiX");
     e.handle(Event::Key(Key::Char('\n')));
     input(&mut e, "Y\x1bq");
-    assert_eq!(register(&e, 'a').unwrap().text, "iX\0Y\x1b");
+    assert_eq!(register(&e, 'a').unwrap().text.as_str(), "iX\0Y\x1b");
     input(&mut e, "@a");
     assert_eq!(e.buffer().text(), "X\nX\nYYabc");
 }
@@ -357,7 +360,7 @@ fn a_recorded_nul_key_keeps_vims_zero_key_encoding() {
     input(&mut e, "qa");
     e.handle(Event::Key(Key::Char('\0')));
     input(&mut e, "q");
-    assert_eq!(register(&e, 'a').unwrap().text, "\u{80}ÿX");
+    assert_eq!(register(&e, 'a').unwrap().text.as_str(), "\u{80}ÿX");
     input(&mut e, "@a");
     assert_eq!(e.buffer().text(), "abc");
 }

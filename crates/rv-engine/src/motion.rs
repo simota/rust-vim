@@ -8,9 +8,15 @@ pub(super) enum Column {
     End,
 }
 
-fn width(text: &str, column: usize) -> usize {
+fn width(text: &str, raw: bool, column: usize) -> usize {
     if text == "\t" {
         8 - column % 8
+    } else if raw {
+        4
+    } else if text.chars().next().is_some_and(|c| c.is_ascii_control()) {
+        2
+    } else if text.chars().next().is_some_and(char::is_control) {
+        4
     } else {
         text.width().max(1)
     }
@@ -19,7 +25,9 @@ fn width(text: &str, column: usize) -> usize {
 fn column_of(text: Line<'_>, byte: usize) -> usize {
     text.graphemes()
         .take_while(|(start, _)| *start < byte)
-        .fold(0, |col, (_, g)| col + width(&g, col))
+        .fold(0, |col, (start, g)| {
+            col + width(&g, text.raw_byte_at(start).is_some(), col)
+        })
 }
 
 /// 希望桁は上下移動で初めて必要になる。水平移動では行の先頭から走査しない。
@@ -78,7 +86,7 @@ pub(super) fn destination(
                             break;
                         }
                         next.byte = byte;
-                        cell += width(&g, cell);
+                        cell += width(&g, line.raw_byte_at(byte).is_some(), cell);
                     }
                 }
             }

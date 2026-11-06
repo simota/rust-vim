@@ -2,7 +2,7 @@ use crate::{Clipboard, Editor, Effect, Key, KeySource, QueuedKey, RegisterName};
 
 pub(super) struct Recording {
     register: char,
-    keys: String,
+    keys: rv_core::ByteText,
     special_keys: std::collections::BTreeMap<usize, Key>,
 }
 impl Editor {
@@ -21,11 +21,11 @@ impl Editor {
         }
         match key {
             Key::Char('\n') => recording.keys.push('\0'),
-            Key::Char('\0') => recording.keys.push_str("\u{80}ÿX"),
+            Key::Char('\0') => recording.keys.push_bytes(b"\x80\xffX"),
             Key::Char(c) => recording.keys.push(c),
             Key::Escape => recording.keys.push('\x1b'),
             Key::Enter => recording.keys.push('\r'),
-            Key::Backspace => recording.keys.push_str("\u{80}kb"),
+            Key::Backspace => recording.keys.push_bytes(b"\x80kb"),
             Key::Alt(c) => {
                 recording.keys.push('\x1b');
                 recording.keys.push(c);
@@ -57,7 +57,7 @@ impl Editor {
         {
             self.recording = Some(Recording {
                 register,
-                keys: String::new(),
+                keys: "".into(),
                 special_keys: Default::default(),
             });
         } else {
@@ -94,7 +94,7 @@ impl Editor {
             ':' => (
                 self.last_command.as_ref().map(|command| {
                     let mut keys = vec![Key::Char(':')];
-                    keys.extend(decode(command, &Default::default()));
+                    keys.extend(decode(&command.clone().into(), &Default::default()));
                     keys.push(Key::Enter);
                     keys
                 }),
@@ -130,11 +130,11 @@ impl Editor {
     }
 }
 pub(super) fn decode(
-    text: &str,
+    text: &rv_core::ByteText,
     special_keys: &std::collections::BTreeMap<usize, Key>,
 ) -> Vec<Key> {
     let mut keys = Vec::new();
-    let mut chars = text.char_indices().peekable();
+    let mut chars = text.as_str().char_indices().peekable();
     while let Some((byte, c)) = chars.next() {
         if let Some(&key) = special_keys.get(&byte) {
             let length = match key {
@@ -148,6 +148,24 @@ pub(super) fn decode(
             }
             keys.push(key);
             continue;
+        }
+        if text.raw_byte_at(byte) == Some(0x80) {
+            let suffix: Vec<_> = chars.clone().take(2).collect();
+            if suffix.len() == 2 && suffix[0].1 == 'k' && suffix[1].1 == 'b' {
+                chars.next();
+                chars.next();
+                keys.push(Key::Backspace);
+                continue;
+            }
+            if suffix.len() == 2
+                && text.raw_byte_at(suffix[0].0) == Some(0xff)
+                && suffix[1].1 == 'X'
+            {
+                chars.next();
+                chars.next();
+                keys.push(Key::Char('\0'));
+                continue;
+            }
         }
         keys.push(match c {
             '\r' => Key::Enter,

@@ -1,4 +1,5 @@
 use crate::{Editor, Operator, RegisterName};
+use rv_core::ByteText;
 use std::{borrow::Cow, collections::BTreeMap};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -9,7 +10,7 @@ pub enum RegisterKind {
 }
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Register {
-    pub text: String,
+    pub text: ByteText,
     pub kind: RegisterKind,
 }
 #[derive(Clone, Copy)]
@@ -46,7 +47,7 @@ impl Register {
         if !merge {
             self.text.push('\n');
         }
-        self.text.push_str(&incoming.text);
+        self.text.push_text(&incoming.text);
         if kind == RegisterKind::Linewise {
             self.text.push('\n');
         }
@@ -93,7 +94,7 @@ impl Registers {
     pub(super) fn record_macro(
         &mut self,
         name: char,
-        text: String,
+        text: ByteText,
         special_keys: std::collections::BTreeMap<usize, crate::Key>,
     ) {
         let key = if name == '"' {
@@ -109,7 +110,7 @@ impl Registers {
                 old.text.pop();
             }
             let offset = old.text.len();
-            old.text.push_str(&text);
+            old.text.push_text(&text);
             if linewise {
                 old.text.push('\n');
             }
@@ -216,7 +217,7 @@ impl Editor {
                     name.to_string(),
                     [
                         self.special_register(name)
-                            .map_or_else(String::new, |r| r.text),
+                            .map_or_else(String::new, |r| r.text.as_str().to_owned()),
                         "v".into(),
                     ],
                 )
@@ -225,11 +226,11 @@ impl Editor {
     }
     pub fn set_register(&mut self, name: RegisterName, mut value: Register) -> bool {
         if name.as_char() == '/' {
-            self.set_search_pattern(value.text);
+            self.search_pattern = (!value.text.is_empty()).then_some(value.text);
             return true;
         }
         if name.as_char() == '#' {
-            return self.select_alternate(&value.text);
+            return self.select_alternate(value.text.as_str());
         }
         if !self.writable_register(Some(name)) {
             return false;
@@ -253,7 +254,7 @@ impl Editor {
             .map(|name| {
                 let value = self.registers.get(name).map_or_else(
                     || [String::new(), String::new()],
-                    |reg| [reg.text.clone(), reg.vim_kind()],
+                    |reg| [reg.text.as_str().to_owned(), reg.vim_kind()],
                 );
                 (name.to_string(), value)
             })

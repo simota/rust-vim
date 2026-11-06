@@ -79,30 +79,53 @@ pub fn decode(bytes: &[u8]) -> Decoded {
 }
 
 pub fn encode(text: &str, options: FileOptions) -> Result<Vec<u8>, EncodeError> {
-    let mut normalized = text.to_owned();
+    encode_owned(text.into(), options)
+}
+fn encode_owned(mut text: rv_core::ByteText, options: FileOptions) -> Result<Vec<u8>, EncodeError> {
     if options.endofline {
-        normalized.push('\n');
+        text.push('\n');
     }
     let text = match options.format {
-        FileFormat::Unix => normalized,
-        FileFormat::Dos => normalized.replace('\n', "\r\n"),
-        FileFormat::Mac => normalized.replace('\n', "\r"),
+        FileFormat::Unix => text,
+        FileFormat::Dos => text.replace('\n', "\r\n"),
+        FileFormat::Mac => text.replace('\n', "\r"),
     };
     let mut bytes = match options.encoding {
         Encoding::Utf8 => text.into_bytes(),
-        Encoding::Cp932 | Encoding::EucJp => {
-            let codec = if options.encoding == Encoding::Cp932 {
-                SHIFT_JIS
-            } else {
-                EUC_JP
-            };
-            let (encoded, _, errors) = codec.encode(&text);
+        Encoding::Cp932 => {
+            if text.has_raw_bytes() || text.as_str().contains('\u{80}') {
+                return Err(EncodeError);
+            }
+            let (bytes, _, errors) = SHIFT_JIS.encode(text.as_str());
             if errors {
                 return Err(EncodeError);
             }
-            encoded.into_owned()
+            bytes.into_owned()
+        }
+        Encoding::EucJp => {
+            if text.has_raw_bytes() {
+                return Err(EncodeError);
+            }
+            let mut bytes = Vec::new();
+            let mut start = 0;
+            for (at, c) in text
+                .as_str()
+                .char_indices()
+                .filter(|(_, c)| ('\u{80}'..='\u{9f}').contains(c))
+            {
+                // SS2 and SS3 are reserved bytes in EUC-JP.
+                if matches!(c, '\u{8e}' | '\u{8f}') {
+                    return Err(EncodeError);
+                }
+                encode_segment(EUC_JP, &text.as_str()[start..at], &mut bytes)?;
+                bytes.push(c as u8);
+                start = at + c.len_utf8();
+            }
+            encode_segment(EUC_JP, &text.as_str()[start..], &mut bytes)?;
+            bytes
         }
         Encoding::Latin1 => text
+            .as_str()
             .chars()
             .map(|c| u8::try_from(c as u32).map_err(|_| EncodeError))
             .collect::<Result<Vec<_>, _>>()?,
@@ -114,6 +137,18 @@ pub fn encode(text: &str, options: FileOptions) -> Result<Vec<u8>, EncodeError> 
         bytes = output;
     }
     Ok(bytes)
+}
+fn encode_segment(
+    encoding: &'static encoding_rs::Encoding,
+    text: &str,
+    output: &mut Vec<u8>,
+) -> Result<(), EncodeError> {
+    let (encoded, _, errors) = encoding.encode(text);
+    if errors {
+        return Err(EncodeError);
+    }
+    output.extend_from_slice(&encoded);
+    Ok(())
 }
 
 pub fn load_file(path: &std::path::Path) -> Result<rv_core::Loaded, rv_core::IoError> {

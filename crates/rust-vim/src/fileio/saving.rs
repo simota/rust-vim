@@ -108,7 +108,8 @@ pub fn save_file_with_hook(
                 "往復変換が一致しません。上書きには :w! が必要です",
             ));
         }
-        let bytes = super::encode(&snapshot.text(), options.format).map_err(io::Error::other)?;
+        let bytes =
+            super::encode_owned(snapshot.byte_text(), options.format).map_err(io::Error::other)?;
         let target = resolve(path, 0)?;
         if super::recovery::find(&target)?.is_some() {
             return Err(io::Error::other(

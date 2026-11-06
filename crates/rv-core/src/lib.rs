@@ -1,4 +1,6 @@
 //! テキストの所有と変更通知。ropeyの型はこのcrateの外に公開しない。
+mod byte_text;
+pub use byte_text::ByteText;
 mod file;
 mod line;
 mod positions;
@@ -11,7 +13,11 @@ pub use line::{Graphemes, Line};
 pub use undo::HistoryChange;
 
 use ropey::Rope;
-use std::{collections::BTreeMap, ops::Range};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    ops::Range,
+    sync::Arc,
+};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum MarkPolicy {
@@ -34,7 +40,7 @@ pub struct Pos {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Edit {
     pub range: Range<usize>,
-    pub text: Box<str>,
+    pub text: ByteText,
 }
 
 /// 各編集の範囲は、それ以前の編集を適用した後のバイト座標。
@@ -58,12 +64,19 @@ pub struct ChangeNotice {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Snapshot {
+    raw: Arc<BTreeSet<usize>>,
     empty: bool,
     rope: Rope,
     version: u64,
 }
 
 impl Snapshot {
+    pub fn byte_text(&self) -> ByteText {
+        ByteText {
+            utf8: self.text(),
+            raw: (*self.raw).clone(),
+        }
+    }
     pub fn is_empty_buffer(&self) -> bool {
         self.empty
     }
@@ -89,6 +102,7 @@ impl Snapshot {
 }
 
 pub struct Buffer {
+    raw: Arc<BTreeSet<usize>>,
     empty: bool,
     undo: undo::UndoTree,
     last_change: Option<(Snapshot, Pos)>,
@@ -104,6 +118,19 @@ impl Default for Buffer {
 }
 
 impl Buffer {
+    pub fn byte_text(&self, range: Range<usize>) -> ByteText {
+        ByteText {
+            utf8: self.rope.byte_slice(range.clone()).to_string(),
+            raw: self
+                .raw
+                .range(range.clone())
+                .map(|at| at - range.start)
+                .collect(),
+        }
+    }
+    pub fn native_byte_column(&self, pos: Pos) -> Option<usize> {
+        native_column(&self.rope, &self.raw, pos)
+    }
     pub fn is_empty_buffer(&self) -> bool {
         self.empty
     }
@@ -131,6 +158,7 @@ impl Buffer {
     pub fn with_empty_buffer(text: String, empty: bool) -> Self {
         assert!(!empty || text.is_empty(), "empty buffer contains text");
         Self {
+            raw: Arc::new(BTreeSet::new()),
             empty,
             undo: undo::UndoTree::default(),
             last_change: None,
@@ -156,6 +184,7 @@ impl Buffer {
     }
     pub fn snapshot(&self) -> Snapshot {
         Snapshot {
+            raw: Arc::clone(&self.raw),
             empty: self.empty,
             rope: self.rope.clone(),
             version: self.version,
@@ -179,7 +208,11 @@ impl Buffer {
             .checked_add(1)
             .expect("buffer version overflow");
         let mut rope = self.rope.clone();
+        let mut raw = (*self.raw).clone();
         let mut marks = self.marks.clone();
+        for pos in marks.values_mut() {
+            pos.byte = self.native_byte_column(*pos).expect("mark line");
+        }
         let mut inverse = Vec::with_capacity(tx.edits.len());
         for edit in &tx.edits {
             assert!(
@@ -200,7 +233,7 @@ impl Buffer {
             );
             let first = rope.byte_to_line(edit.range.start);
             let last = rope.byte_to_line(edit.range.end);
-            let inserted = edit.text.bytes().filter(|&b| b == b'\n').count();
+            let inserted = edit.text.as_str().bytes().filter(|&b| b == b'\n').count();
             if !matches!(tx.mark_policy, MarkPolicy::Linewise { .. }) {
                 lines.push(undo::LineChange {
                     at: first,
@@ -208,8 +241,24 @@ impl Buffer {
                     after: inserted + 1,
                 });
             }
-            let start_column = edit.range.start - rope.line_to_byte(first);
-            let end_column = edit.range.end - rope.line_to_byte(last);
+            let start_column = native_column(
+                &rope,
+                &raw,
+                Pos {
+                    line: first,
+                    byte: edit.range.start - rope.line_to_byte(first),
+                },
+            )
+            .unwrap();
+            let end_column = native_column(
+                &rope,
+                &raw,
+                Pos {
+                    line: last,
+                    byte: edit.range.end - rope.line_to_byte(last),
+                },
+            )
+            .unwrap();
             if tx.mark_policy == MarkPolicy::Join {
                 assert_eq!(last, first + 1, "join must span adjacent lines");
                 assert_eq!(inserted, 0, "join cannot insert a newline");
@@ -235,7 +284,8 @@ impl Buffer {
                         if pos.line == last {
                             pos.line = first;
                             pos.byte = start_column
-                                + (pos.byte + edit.text.len()).saturating_sub(end_column);
+                                + (pos.byte + edit.text.len() - edit.text.raw.len())
+                                    .saturating_sub(end_column);
                         } else if pos.line > last {
                             pos.line -= 1;
                         }
@@ -247,10 +297,29 @@ impl Buffer {
             let old = rope.slice(start..end).to_string();
             inverse.push(Edit {
                 range: edit.range.start..edit.range.start + edit.text.len(),
-                text: old.into_boxed_str(),
+                text: ByteText {
+                    utf8: old,
+                    raw: raw
+                        .range(edit.range.clone())
+                        .map(|at| at - edit.range.start)
+                        .collect(),
+                },
             });
+            raw = raw
+                .into_iter()
+                .filter_map(|at| {
+                    if at < edit.range.start {
+                        Some(at)
+                    } else if at >= edit.range.end {
+                        Some(at - edit.range.len() + edit.text.len())
+                    } else {
+                        None
+                    }
+                })
+                .collect();
+            raw.extend(edit.text.raw.iter().map(|at| at + edit.range.start));
             rope.remove(start..end);
-            rope.insert(start, &edit.text);
+            rope.insert(start, edit.text.as_str());
         }
         if let MarkPolicy::Linewise {
             at,
@@ -286,6 +355,9 @@ impl Buffer {
                 }
                 true
             });
+        }
+        for pos in marks.values_mut() {
+            pos.byte = internal_column(&rope, &raw, pos.line, pos.byte);
         }
         inverse.reverse();
         let last_change = tx
@@ -323,7 +395,45 @@ impl Buffer {
         self.marks = marks;
         self.empty = empty;
         self.rope = rope;
+        self.raw = Arc::new(raw);
         self.version = version_after;
         (notice, lines)
     }
+}
+
+// Marks retain byte columns even when edits leave them inside a UTF-8 character or past EOL.
+fn native_column(rope: &Rope, raw: &BTreeSet<usize>, pos: Pos) -> Option<usize> {
+    if pos.line >= rope.len_lines() {
+        return None;
+    }
+    if raw.is_empty() {
+        return Some(pos.byte);
+    }
+    let start = rope.line_to_byte(pos.line);
+    let end = if pos.line + 1 < rope.len_lines() {
+        rope.line_to_byte(pos.line + 1)
+    } else {
+        rope.len_bytes()
+    };
+    let limit = start.saturating_add(pos.byte).min(end);
+    Some(pos.byte - raw.range(start..limit).count())
+}
+fn internal_column(rope: &Rope, raw: &BTreeSet<usize>, line: usize, column: usize) -> usize {
+    if raw.is_empty() {
+        return column;
+    }
+    let start = rope.line_to_byte(line);
+    let end = if line + 1 < rope.len_lines() {
+        rope.line_to_byte(line + 1)
+    } else {
+        rope.len_bytes()
+    };
+    let mut extra = 0;
+    for &at in raw.range(start..end) {
+        if at - start - extra >= column {
+            break;
+        }
+        extra += 1;
+    }
+    column + extra
 }

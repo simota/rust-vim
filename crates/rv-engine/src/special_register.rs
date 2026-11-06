@@ -5,7 +5,7 @@ impl Editor {
         self.buffer_numbers.get(&id).copied()
     }
     pub fn set_search_pattern(&mut self, pattern: String) {
-        self.search_pattern = (!pattern.is_empty()).then_some(pattern);
+        self.search_pattern = (!pattern.is_empty()).then(|| pattern.into());
     }
     pub(super) fn new_buffer(&mut self, text: String) -> BufferId {
         let id = self.buffers.insert(rv_core::Buffer::new(text));
@@ -49,18 +49,20 @@ impl Editor {
     pub(super) fn special_register(&self, name: char) -> Option<Register> {
         let text = match name {
             '.' => insert_register_text(self.last_insert.as_ref()?),
-            ':' => self.last_command.clone()?,
+            ':' => self.last_command.clone()?.into(),
             '/' => self.search_pattern.clone()?,
             '%' => self
                 .buffer_names
                 .get(&self.windows[self.active_window].buffer)?
                 .to_string_lossy()
-                .into_owned(),
+                .into_owned()
+                .into(),
             '#' => self
                 .buffer_names
                 .get(&self.windows[self.active_window].alternate?)?
                 .to_string_lossy()
-                .into_owned(),
+                .into_owned()
+                .into(),
             _ => return None,
         };
         Some(Register {
@@ -94,7 +96,7 @@ impl Editor {
     }
 }
 
-fn insert_register_text(keys: &[Key]) -> String {
+fn insert_register_text(keys: &[Key]) -> rv_core::ByteText {
     let mut bytes = Vec::new();
     for key in keys {
         match key {
@@ -113,21 +115,5 @@ fn insert_register_text(keys: &[Key]) -> String {
             _ => {}
         }
     }
-    let mut text = String::new();
-    let mut remaining = bytes.as_slice();
-    while !remaining.is_empty() {
-        match std::str::from_utf8(remaining) {
-            Ok(valid) => {
-                text.push_str(valid);
-                break;
-            }
-            Err(error) => {
-                let end = error.valid_up_to();
-                text.push_str(std::str::from_utf8(&remaining[..end]).expect("valid UTF-8 prefix"));
-                text.push(char::from(remaining[end]));
-                remaining = &remaining[end + 1..];
-            }
-        }
-    }
-    text
+    rv_core::ByteText::from_bytes(&bytes)
 }

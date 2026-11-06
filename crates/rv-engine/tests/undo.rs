@@ -174,7 +174,8 @@ fn uppercase_y_yanks_lines_without_moving_the_cursor() {
         editor
             .register(rv_engine::RegisterName::new('0').unwrap())
             .unwrap()
-            .text,
+            .text
+            .as_str(),
         "abcdef\n"
     );
 }
@@ -292,7 +293,8 @@ fn a_typed_undo_waiting_for_clipboard_data_closes_the_completed_put_group() {
         editor
             .register(RegisterName::new('+').unwrap())
             .unwrap()
-            .text,
+            .text
+            .as_str(),
         "X\n"
     );
 }

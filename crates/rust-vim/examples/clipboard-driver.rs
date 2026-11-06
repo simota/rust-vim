@@ -38,22 +38,34 @@ fn main() -> io::Result<()> {
             };
             assert!(editor.set_register(
                 RegisterName::new(name).expect("register name"),
-                Register { text, kind }
+                Register {
+                    text: text.into(),
+                    kind
+                }
             ));
         }
     }
     let (sender, receiver) = mpsc::channel();
     let service = ClipboardService::new(sender);
     replay(&mut editor, &service, &receiver, &keys)?;
-    let (line, byte) = editor.cursor();
+    let (line, internal) = editor.cursor();
+    let byte = editor
+        .buffer()
+        .native_byte_column(rv_core::Pos {
+            line,
+            byte: internal,
+        })
+        .unwrap();
     let marks: std::collections::BTreeMap<_, _> = ('a'..='z')
         .map(|name| {
             (
                 name.to_string(),
-                editor
-                    .buffer()
-                    .mark(name)
-                    .map_or([0, 0], |pos| [pos.line + 1, pos.byte + 1]),
+                editor.buffer().mark(name).map_or([0, 0], |pos| {
+                    [
+                        pos.line + 1,
+                        editor.buffer().native_byte_column(pos).unwrap() + 1,
+                    ]
+                }),
             )
         })
         .collect();

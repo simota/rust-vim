@@ -146,6 +146,10 @@ impl Buffer {
         let node = &self.undo.nodes[index];
         let mut marks = self.marks.clone();
         let original_marks = marks.clone();
+        for pos in marks.values_mut() {
+            pos.byte = self.native_byte_column(*pos).expect("mark line");
+        }
+        let saved_marks = node.saved_marks.clone();
         let mut lines = node.lines.clone();
         if backwards {
             lines.reverse();
@@ -188,7 +192,6 @@ impl Buffer {
                 true
             });
         }
-        marks.extend(node.saved_marks.iter().map(|(&name, &pos)| (name, pos)));
         let tx = Transaction {
             edits: if backwards {
                 node.inverse.iter().cloned().collect()
@@ -208,6 +211,10 @@ impl Buffer {
             },
         };
         let (notice, _) = self.apply_raw(tx);
+        for pos in marks.values_mut() {
+            pos.byte = crate::internal_column(&self.rope, &self.raw, pos.line, pos.byte);
+        }
+        marks.extend(saved_marks);
         self.marks = marks;
         self.empty = empty;
         self.undo.nodes[index].saved_marks = original_marks;

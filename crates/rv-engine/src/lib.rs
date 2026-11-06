@@ -178,7 +178,7 @@ pub struct Editor {
     last_insert: Option<Vec<Key>>,
     insert_recording: Option<Vec<Key>>,
     last_command: Option<String>,
-    search_pattern: Option<String>,
+    search_pattern: Option<rv_core::ByteText>,
     next_request: u64,
     message: Option<String>,
     mode: Mode,

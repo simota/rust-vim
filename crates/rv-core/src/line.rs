@@ -7,6 +7,8 @@ use unicode_segmentation::{GraphemeCursor, GraphemeIncomplete};
 #[derive(Clone, Copy)]
 pub struct Line<'a> {
     slice: RopeSlice<'a>,
+    raw: &'a std::collections::BTreeSet<usize>,
+    start: usize,
 }
 
 impl Buffer {
@@ -16,11 +18,18 @@ impl Buffer {
             - usize::from(slice.get_char(slice.len_chars().saturating_sub(1)) == Some('\n'));
         Some(Line {
             slice: slice.byte_slice(..length),
+            raw: &self.raw,
+            start: self.rope.line_to_byte(index),
         })
     }
 }
 
 impl<'a> Line<'a> {
+    pub fn raw_byte_at(self, byte: usize) -> Option<u8> {
+        self.raw
+            .contains(&(self.start + byte))
+            .then(|| self.slice.byte_slice(byte..).chars().next().unwrap() as u8)
+    }
     pub fn len_bytes(self) -> usize {
         self.slice.len_bytes()
     }

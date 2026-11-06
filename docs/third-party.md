@@ -29,3 +29,5 @@
 NULキーのK_ZERO表現と特殊キーのバイト列は、同じ固定ソースの `src/keymap.h` と `src/getchar.c`（add_char_buff/get_recorded）も参照した。元のライセンス文は `licenses/Vim.txt` に保持する。
 
 協調再生の反復準備と物理中断は固定Vim 8.2.3995の `src/normal.c`（nv_at）、`src/getchar.c`（vgetorpeekのgot_int/flush_buffers/gotchars）、`src/main.c`（main_loopの中断後vgetc）、`src/edit.c`（ins_escのcount抑制）を参照した。再生の中断可能な準備を単一入力キューのsegmentとEvent/Effectによる協調実行へ適応し、保存キーCtrl-Cとは区別する。元のライセンス文は `licenses/Vim.txt` に保持する。
+
+ByteTextの原バイト・Unicodeの区別、クリップボードのUTF-8原バイト、C1/未復号バイトの表示幅とファイル変換は、固定Vim 8.2のgetreg/getpos/strtrans/strdisplaywidth、隔離X11のUTF8_STRING/_VIMENC_TEXT、各fencでの保存結果を参照して独立に実装した。マークの列維持は既存MarkPolicyとundoのVim参照箇所へ適応した。文字列の部分復号と原バイト位置の保持自体はRust標準ライブラリで実装し、新しい依存は加えていない。

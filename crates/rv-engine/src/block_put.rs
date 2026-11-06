@@ -1,15 +1,19 @@
 use crate::{Editor, Register};
-use rv_core::{Edit, Line, MarkPolicy, Pos, Transaction};
+use rv_core::{ByteText, Edit, Line, MarkPolicy, Pos, Transaction};
 use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 
 fn head(width: usize, multibyte: bool, column: usize, columns: usize) -> usize {
     usize::from(width == 2 && multibyte && columns > 0 && column % columns == columns - 1)
 }
-fn cells(text: &str, column: usize, columns: usize) -> (usize, usize) {
-    let width = if text == "\t" {
+fn cells(text: &str, raw: bool, column: usize, columns: usize) -> (usize, usize) {
+    let width = if raw {
+        4
+    } else if text == "\t" {
         8 - column % 8
     } else if text.chars().next().is_some_and(|c| c.is_ascii_control()) {
         2
+    } else if text.chars().next().is_some_and(char::is_control) {
+        4
     } else {
         text.width().max(1)
     };
@@ -17,29 +21,32 @@ fn cells(text: &str, column: usize, columns: usize) -> (usize, usize) {
     (width + head, head)
 }
 // Vim 8.2のdo_putは補完幅だけをUTF-8バイトごとに数える。
-fn padding(text: &str, width: usize, columns: usize) -> usize {
+fn padding(text: &ByteText, width: usize, columns: usize) -> usize {
     let mut occupied = 0;
-    for (byte, &value) in text.as_bytes().iter().enumerate() {
-        occupied += if value == b'\t' {
+    for (byte, c) in text.as_str().char_indices() {
+        if text.raw_byte_at(byte).is_some() {
+            occupied += 4;
+            continue;
+        }
+        occupied += if c == '\t' {
             8
-        } else if value.is_ascii_control() {
+        } else if c.is_ascii_control() {
             2
-        } else if value.is_ascii() {
+        } else if c.is_ascii() {
             1
-        } else if text.is_char_boundary(byte) {
-            let c = text[byte..].chars().next().unwrap();
-            if c.is_control() {
+        } else {
+            let first = if c.is_control() {
                 4
             } else {
                 let width = c.width().unwrap_or(1).max(1);
                 width + head(width, true, 0, columns)
-            }
-        } else {
-            4
+            };
+            first + (c.len_utf8() - 1) * 4
         };
     }
     width.saturating_sub(occupied)
 }
+
 struct Insertion {
     byte: usize,
     deleted: usize,
@@ -59,7 +66,7 @@ fn insertion(line: Line<'_>, target: usize, columns: usize) -> Insertion {
                 short: false,
             };
         }
-        let width = cells(&g, column, columns).0;
+        let width = cells(&g, line.raw_byte_at(byte).is_some(), column, columns).0;
         if column + width > target {
             let tab = g == "\t";
             return Insertion {
@@ -81,13 +88,13 @@ fn insertion(line: Line<'_>, target: usize, columns: usize) -> Insertion {
     }
 }
 fn repeated(
-    text: &str,
+    text: &ByteText,
     width: usize,
     count: u32,
     short: bool,
     columns: usize,
     extra: usize,
-) -> Option<String> {
+) -> Option<ByteText> {
     let pad = padding(text, width, columns);
     let maximum = text
         .len()
@@ -98,13 +105,13 @@ fn repeated(
         return None;
     }
     if text.is_empty() && pad == 0 {
-        return Some(String::new());
+        return Some("".into());
     }
-    let mut output = String::new();
+    let mut output = ByteText::from("");
     for index in 0..count {
-        output.push_str(text);
+        output.push_text(text);
         if index + 1 < count || !short {
-            output.extend(std::iter::repeat_n(' ', pad));
+            output.push_text(&" ".repeat(pad).into());
         }
     }
     Some(output)
@@ -120,7 +127,7 @@ impl Editor {
             if byte > pos.byte {
                 break;
             }
-            let (width, head) = cells(&g, column, columns);
+            let (width, head) = cells(&g, first.raw_byte_at(byte).is_some(), column, columns);
             if byte == pos.byte && before {
                 column += head;
                 break;
@@ -133,7 +140,7 @@ impl Editor {
         let rows: Vec<_> = value.text.split('\n').collect();
         let old_count = self.buffer().line_count();
         let mut edits = Vec::new();
-        let mut tail = String::new();
+        let mut tail = ByteText::from("");
         let mut after = pos;
         if !before {
             after.byte = first.next_boundary(pos.byte).unwrap_or(pos.byte);
@@ -146,8 +153,8 @@ impl Editor {
                     self.message = Some("貼り付け結果のテキストが長すぎます".into());
                     break;
                 };
-                tail.extend(std::iter::repeat_n(' ', column));
-                tail.push_str(&repeated);
+                tail.push_text(&" ".repeat(column).into());
+                tail.push_text(&repeated);
                 continue;
             }
             let content = self.buffer().line_content(line).unwrap();
@@ -158,9 +165,9 @@ impl Editor {
                 self.message = Some("貼り付け結果のテキストが長すぎます".into());
                 break;
             };
-            let mut text = " ".repeat(at.before);
-            text.push_str(&repeated);
-            text.extend(std::iter::repeat_n(' ', at.after));
+            let mut text = ByteText::from(" ".repeat(at.before));
+            text.push_text(&repeated);
+            text.push_text(&" ".repeat(at.after).into());
             if index == 0 {
                 after.byte = at.byte + at.before;
                 if text.is_empty() && at.byte == content.len_bytes() {
@@ -176,7 +183,7 @@ impl Editor {
                 .unwrap();
             edits.push(Edit {
                 range: start..start + at.deleted,
-                text: text.into(),
+                text,
             });
         }
         if edits.is_empty() && tail.is_empty() {
@@ -192,7 +199,7 @@ impl Editor {
                 0,
                 Edit {
                     range: end..end,
-                    text: tail.into(),
+                    text: tail,
                 },
             );
         }
@@ -216,6 +223,6 @@ mod tests {
     use super::repeated;
     #[test]
     fn oversized_count_is_rejected_before_allocating() {
-        assert!(repeated("X", 3, 999_999_999, false, 80, 0).is_none());
+        assert!(repeated(&"X".into(), 3, 999_999_999, false, 80, 0).is_none());
     }
 }

@@ -134,11 +134,11 @@ ropey = { version = "1.6", default-features = false, features = ["simd"] }
 
 ### 位置の表現
 
-カーソルは `(行, 行内バイトオフセット)` で持ち、常に書記素クラスタの境界に置きます。Vimの `col()` がバイト単位であり、差分テストでそのまま比較できるからです。
+カーソルは `(行, 行内バイトオフセット)` で持ち、常に書記素クラスタの境界に置きます。通常のUTF-8ではVimの `col()` と同じバイト単位で比較できます。未復号バイトを含む場合は、観測境界で `native_byte_column` により元のバイト座標へ戻します。
 
 | 利用先 | 単位 | 変換の置き場 |
 | --- | --- | --- |
-| カーソル、マーク | 行とバイト | 内部表現そのもの |
+| カーソル、マーク | 行と内部UTF-8バイト | 原バイトを含む場合の観測座標は `rv-core` が変換 |
 | tree-sitter | バイト | `rv-syntax` |
 | LSP | ネゴシエートした単位(既定はUTF-16) | `rv-lsp` |
 | 画面 | 表示セル幅 | `rv-view` |
@@ -146,7 +146,7 @@ ropey = { version = "1.6", default-features = false, features = ["simd"] }
 ### 変更とundo
 
 ```rust
-pub struct Edit { pub range: Range<usize>, pub text: Box<str> }   // バイト範囲の置換
+pub struct Edit { pub range: Range<usize>, pub text: ByteText }   // バイト範囲の置換
 pub struct Transaction { edits: Vec<Edit>, cursor_before: Pos, cursor_after: Pos, mark_policy: MarkPolicy }
 
 impl Buffer {
@@ -155,6 +155,10 @@ impl Buffer {
     pub fn apply(&mut self, tx: Transaction) -> ChangeNotice;
 }
 ```
+
+`ByteText` は有効なUTF-8本文と、未復号の原バイトの位置を保持する値型です。原バイトは同じ符号位置のU+0080〜U+00FFを代理としてropeへ置き、位置集合でリテラルUnicodeと区別します。`as_str()` は観測用のUTF-8文字列、`to_bytes()`/`into_bytes()` は元のバイト列を返します。切出し・連結・反復・置換も由来を保ち、暗黙にstrの操作へ落ちる `Deref<str>` は持ちません。`Buffer`/`Snapshot` はropeと共有した位置集合を保持し、逆Editに削除範囲の由来を含めるため、undo/redoも元のバイトを復元します。通常の `text()` はUTF-8の観測表現で、保存は `Snapshot::byte_text()` を使います。
+
+マークの列は、Vimに合わせて文字の途中や行末より先に残る場合があります。編集前に元バイト列の列へ変換してMarkPolicyを適用し、編集後の内部座標へ戻します。undo/redoでは現在のマークと保存マークの座標が属する本文を分けて変換します。`native_byte_column` はこれらのマークを観測できますが、カーソルやTransactionのUTF-8境界検証は従来どおりです。`Line::raw_byte_at` は描画と希望桁計算へ原バイトを通知し、生FE/FFは4セルの `<fe>`/`<ff>`、リテラルþ/ÿは通常の1セルで扱います。C1制御文字もVimの4セル表示へ合わせます。
 
 表示位置の再利用には `Snapshot::shares_text` と、直前の版につながる `Buffer::changed_from` を使います。Bufferはこの照合用に直前1版だけを共有し、undo履歴とは分けます。`rv-view::Renderer` が1024バイト程度ごとの行内表示位置を保持し、実行ループで再利用します。変更開始より前の索引だけを残し、文書や幅が変わる場合、版を追えない場合は無効化します。Frameには索引を含めず、端末の前フレーム複製を小さく保ちます。従来の走査関数も同じ表示結果を返す入口として残します。
 
@@ -196,6 +200,8 @@ undoの区切りは入力の出所で決めます。Insertモード外で「ユ�
 直接書き込みのデータ保全は、全段階で保存前の全バイト列を同期済みバックアップに保持し、強制終了後も同じinodeへ完全に復元できることで検証します。通常の原子的保存では従来どおり保存先パスに完全な旧内容または新内容が残ることを検証します。両経路の検証は省略しません。
 
 - **クラッシュ復旧**: `ChangeNotice` を `Effect::AppendJournal` で追記専用のジャーナルへ書き出し、起動時に残ったジャーナルから復元を提案します。形式は独自で、Vimの `.swp` とは互換性がありません。
+
+保存はByteTextの由来を保ったまま改行形式とEOFを反映します。UTF-8は未復号バイトもそのまま、Latin1は対応する1バイトへ書きます。CP932/EUC-JPで未復号バイトを変換できない場合は元ファイルを変更する前に拒否します。Linuxの基準Vimに合わせ、CP932ではUnicode U+0080も拒否し、EUC-JPではUnicode C1のうちSS2/SS3に当たるU+008E/U+008Fを拒否し、他30値を対応する1バイトへ変換します。`:w!` でも文字コードによる表現不可は上書きしません。
 
 ## モーダル編集エンジン
 
@@ -285,7 +291,7 @@ pub struct MotionResult {
 | 読み取り専用 | `.`, `:`, `%`, `#`, `/` | 各状態から導出 |
 | ブラックホール | `_` | 保存しない |
 
-値は `Register { text, kind: Charwise | Linewise | Blockwise }` で持ち、貼り付け方法は `kind` で決まります。`+`, `*` から読むコマンドは `Event::ClipboardRead` が届いてから実行し、それまで次のキーの処理を保留します。`handle` を止めないためです。
+値は `Register { text: ByteText, kind: Charwise | Linewise | Blockwise }` で持ち、貼り付け方法は `kind` で決まります。`+`, `*` から読むコマンドは `Event::ClipboardRead` が届いてから実行し、それまで次のキーの処理を保留します。`handle` を止めないためです。
 
 
 実装の `RegisterKind::Blockwise { width }` は矩形のセル幅も保持します。未設定と空のCharwiseは区別し、通常レジスタの未設定の観測形式は空の内容と空の種類、設定済みの空のCharwiseは空の内容と `v` です。Linewiseのtextには最後の改行を含めます。無名は直近の格納先への参照として保持し、番号履歴や名前付き値と別に複製しません。`register` は `Cow<Register>` を返し、通常値は借用、状態から導出する特殊値は所有値とします。差分ハーネス用の `registers` はVimの内容・種類の文字列形式を返します。`set_register` はVimの `setreg` と同様、名前付き値の事前設定では無名の参照先を切り替えません。
@@ -295,6 +301,8 @@ pub struct MotionResult {
 `%` はBufferIdに結びついた名前、`#` はWindowが保持する代替BufferIdの名前です。名前とバッファ番号は保存済みのI/Oメタデータから分け、同じ名前の再読込はIDと最初の表記を保ちます。同じバッファの再読込では代替IDを更新しません。無名への初回 `:w path` はI/Oが失敗しても名前を設定し、名前付きバッファの `:w other` は代替名を設定します。オペレータの書込先 `. : / %` は拒否しますが、`#` はVimと同じく0の別名として格納します。事前設定APIの `/` は検索値を、`#` は登録済み番号または完全な名前による代替IDを更新します。名前のパターンによる選択やスクリプト関数の入口は後続の正規表現・バッファ管理・拡張へ接続します。
 
 非同期の境界では、`Clipboard::Clipboard` と `Clipboard::Primary` を `+` と `*` へ対応させます。`Effect::ReadClipboard { request, clipboard }` の結果は `Event::ClipboardRead { request, result }` で型付きRegisterとして受け取り、その後に保留したp/Pを実行します。明示した+/*への貼り付けだけが読み取りを要求し、無名がクリップボードを指す場合はキャッシュを使います。`Event::ClipboardLost { request, clipboard }` は最後の格納IDと一致する場合だけその値を消し、古い喪失通知では新しい値を消しません。読み取り待ちの間はキーだけをキューへ残し、ResizeやI/O完了は処理します。要求IDの違う通知は無視し、新しいファイルを開く場合は古い読み取りを取消します。失敗した場合はそのキャッシュを消して古い値を貼らず、後続キーを再開します。
+
+UTF8_STRINGとVimのUTF-8形式の値は、Vimと同様に未復号バイトもByteTextへ保持します。不正な形式ヘッダや未知のencodingは拒否し、Latin1/CP932などの型付きencodingはその文字コードから復号します。貼り付けは原バイトを保ち、マクロ実行では原80/k/bをBackspaceへ戻します。リテラルUTF-8のU+0080/k/bはその文字列を実行します。原FE/FFを実行時に挿入する場合は、Vimと同じくUnicode文字へ変換されます。
 
 編集/ヤンクでクリップボードへ格納すると、`Effect::SetClipboard { request, clipboard, value }` を操作順に返します。完了は `Event::ClipboardWritten` で受け、失敗してもバッファの編集を取り消しません。`set_register` はI/Oを行わない事前設定APIで、クリップボードの値もローカルに保持するだけです。LinuxのX11選択所有・転送は実行ファイル側のClipboardServiceが専用ワーカーで処理し、要求を順序どおりに実行します。最初の操作まで接続せず、自己所有の間は型と矩形幅を保持します。外部へはUTF8_STRING/STRING/TEXTとVimの_VIMENC_TEXT/_VIM_TEXTを公開し、型付き形式を優先して読みます。大きな値はINCRで分割し、読取タイムアウトは3秒です。要求ごとのウィンドウを終了時に破棄して古い通知を隔離し、読み手の終了ではその転送だけを取消します。X11が利用できない場合はエラーを通知します。
 
