@@ -16,6 +16,7 @@ with tempfile.TemporaryDirectory(prefix='rust-vim-glob-paths-') as directory:
     patterns = ['', '*', '?', 'dir/*', 'dir/*.rs', 'dir/*/', 'dir/*/*.rs', 'dir/.*', 'dir/.',
                 './dir/*.rs', 'dir//*.rs', 'dir/sub/../*.rs', 'missing/*', 'dir/a.rs', 'missing',
                 'link/*.rs', 'broken', 'broken/', r'literal\*', 'dir/[ab].rs', 'dir/[^a]*']
+    patterns += ['dir/[[:alpha:]].rs', 'dir/[^[:digit:]]*.rs', 'dir/[[:print:]].rs']
     patterns += [directory + '/' + pattern for pattern in patterns[1:]]
     script = ('let out=[]\nfor p in ' + json.dumps(patterns, ensure_ascii=False)
               + "\ncall add(out,glob(p,0,1))\nendfor\ncall writefile([json_encode(out)],'result')\nqa!\n")

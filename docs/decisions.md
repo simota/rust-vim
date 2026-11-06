@@ -501,3 +501,8 @@ glob_component_matchesは単一要素の*・?・文字クラス・escapeを扱�
 ## 通常globの実パス列挙
 
 glob_pathsは明示cwdから各要素を照合し、ファイル/ディレクトリ/リンクをたどって候補を列挙する。該当なしは空配列で、呼出側の未一致時ポリシーを混ぜない。末尾slashはディレクトリだけに許可し、壊れたリンクはVimの通常globと同じく除外する。存在しない親・非ディレクトリ・アクセス不可の親は候補なしとし、その他のI/O失敗は返す。結果は原バイト順に並べ、./、..、重複slashなどの表示表記を保持する。再帰/braceや追加構文、シェル経路、Exの単一候補選択は後続作業。見直し条件はNative列挙結果・エラー・表示順に反例が出た場合。
+
+
+## globの名前付き文字クラス
+
+globの集合構文内で[:alnum:]/alpha/blank/cntrl/digit/graph/lower/print/punct/space/upper/xdigitを認識し、通常の文字/範囲との和集合と先頭^による否定を処理する。Nativeと基準ソースに従いalpha等はASCII、lower/upperはUnicode（lowerではª/ºを除く）、printはVimの非表示範囲を除く。名前付き項目をまたいでハイフン範囲を作らない。未知のクラスは近似せず明示エラー。既存のliteral dotによる隠し名規則は保持する。見直し条件はUnicode版・追加クラス・原バイトでNative反例が出た場合。

@@ -88,3 +88,26 @@ fn path_globs_preserve_repeated_separators_in_results() {
     let paths = rust_vim::fileio::glob_paths(Path::new("dir//*"), temp.path()).unwrap();
     assert_eq!(paths[0].as_os_str().as_bytes(), b"dir//a");
 }
+
+#[test]
+fn named_classes_follow_native_ascii_and_unicode_rules() {
+    for (pattern, name, expected) in [
+        ("[[:alpha:]]", "a", true),
+        ("[[:alpha:]]", "é", false),
+        ("[[:lower:]]", "é", true),
+        ("[[:lower:]]", "α", true),
+        ("[[:lower:]]", "ª", false),
+        ("[[:digit:]]", "١", false),
+        ("[[:print:]]", "日", true),
+        ("[[:print:]]", "\u{200b}", false),
+        ("[[:blank:]]", "\t", true),
+        ("[^[:digit:]a]", "a", false),
+        ("[[:digit:]a]", "a", true),
+    ] {
+        assert_eq!(
+            glob_component_matches(OsStr::new(pattern), OsStr::new(name)).unwrap(),
+            expected,
+            "{pattern} {name}"
+        );
+    }
+}

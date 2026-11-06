@@ -18,6 +18,7 @@ enum Token {
     Class {
         negate: bool,
         ranges: Vec<(u32, u32)>,
+        named: Vec<String>,
     },
 }
 
@@ -55,6 +56,13 @@ pub fn glob_component_matches(pattern: &OsStr, name: &OsStr) -> Result<bool, rv_
                     end += 1;
                 }
                 while end < pattern.len() && pattern[end] != 93 {
+                    if pattern.get(end..end + 2) == Some(&[91, 58]) {
+                        let close = (end + 2..pattern.len().saturating_sub(1))
+                            .find(|&i| pattern[i..i + 2] == [58, 93])
+                            .ok_or_else(|| rv_core::IoError("文字クラスが閉じていません".into()))?;
+                        end = close + 2;
+                        continue;
+                    }
                     if pattern[end] == 92 && end + 1 < pattern.len() {
                         end += 1;
                     }
@@ -66,8 +74,32 @@ pub fn glob_component_matches(pattern: &OsStr, name: &OsStr) -> Result<bool, rv_
                 }
                 let negate = pattern.get(at) == Some(&94);
                 at += usize::from(negate);
+                let mut ranges = Vec::new();
                 let mut values = Vec::new();
+                let mut named = Vec::new();
                 while at < end {
+                    if pattern.get(at..at + 2) == Some(&[91, 58]) {
+                        let close = (at + 2..end)
+                            .find(|&i| pattern.get(i..i + 2) == Some(&[58, 93]))
+                            .ok_or_else(|| rv_core::IoError("文字クラスが閉じていません".into()))?;
+                        let class: String = pattern[at + 2..close]
+                            .iter()
+                            .filter_map(|&c| char::from_u32(c))
+                            .collect();
+                        if ![
+                            "alnum", "alpha", "blank", "cntrl", "digit", "graph", "lower", "print",
+                            "punct", "space", "upper", "xdigit",
+                        ]
+                        .contains(&class.as_str())
+                        {
+                            return Err(rv_core::IoError("未対応の名前付き文字クラスです".into()));
+                        }
+                        add_ranges(&mut ranges, &values);
+                        values.clear();
+                        named.push(class);
+                        at = close + 2;
+                        continue;
+                    }
                     let escaped = pattern[at] == 92 && at + 1 < end;
                     if escaped {
                         at += 1;
@@ -75,18 +107,12 @@ pub fn glob_component_matches(pattern: &OsStr, name: &OsStr) -> Result<bool, rv_
                     values.push((pattern[at], escaped));
                     at += 1;
                 }
-                let mut ranges = Vec::new();
-                let mut i = 0;
-                while i < values.len() {
-                    if i + 2 < values.len() && values[i + 1] == (45, false) {
-                        ranges.push((values[i].0, values[i + 2].0));
-                        i += 3;
-                    } else {
-                        ranges.push((values[i].0, values[i].0));
-                        i += 1;
-                    }
-                }
-                tokens.push(Token::Class { negate, ranges });
+                add_ranges(&mut ranges, &values);
+                tokens.push(Token::Class {
+                    negate,
+                    ranges,
+                    named,
+                });
                 at = end + 1;
             }
             _ => tokens.push(Token::Literal(c)),
@@ -107,8 +133,14 @@ pub fn glob_component_matches(pattern: &OsStr, name: &OsStr) -> Result<bool, rv_
                 next[end] = match &token {
                     Token::Any => true,
                     Token::Literal(value) => c == *value,
-                    Token::Class { negate, ranges } => {
-                        ranges.iter().any(|&(low, high)| low <= c && c <= high) != *negate
+                    Token::Class {
+                        negate,
+                        ranges,
+                        named,
+                    } => {
+                        (ranges.iter().any(|&(low, high)| low <= c && c <= high)
+                            || named.iter().any(|class| named_class_matches(class, c)))
+                            != *negate
                     }
                     Token::Star => unreachable!(),
                 };
@@ -196,4 +228,57 @@ pub fn glob_paths(
     paths.sort_by(|a, b| a.as_os_str().as_bytes().cmp(b.as_os_str().as_bytes()));
     paths.dedup();
     Ok(paths)
+}
+
+fn named_class_matches(class: &str, symbol: u32) -> bool {
+    let c = if symbol >= 0x110000 {
+        symbol - 0x110000
+    } else {
+        symbol
+    };
+    let ascii = u8::try_from(c).ok().filter(u8::is_ascii);
+    match class {
+        "alnum" => ascii.is_some_and(|c| c.is_ascii_alphanumeric()),
+        "alpha" => ascii.is_some_and(|c| c.is_ascii_alphabetic()),
+        "blank" => matches!(c, 9 | 32),
+        "cntrl" => (1..32).contains(&c) || c == 127,
+        "digit" => ascii.is_some_and(|c| c.is_ascii_digit()),
+        "graph" => (33..=126).contains(&c),
+        "lower" => c != 170 && c != 186 && char::from_u32(c).is_some_and(char::is_lowercase),
+        "upper" => char::from_u32(c).is_some_and(char::is_uppercase),
+        "print" => {
+            (32..=126).contains(&c)
+                || (c >= 160
+                    && ![
+                        (0x070f, 0x070f),
+                        (0x180b, 0x180e),
+                        (0x200b, 0x200f),
+                        (0x202a, 0x202e),
+                        (0x2060, 0x206f),
+                        (0xd800, 0xdfff),
+                        (0xfeff, 0xfeff),
+                        (0xfff9, 0xfffb),
+                        (0xfffe, 0xffff),
+                    ]
+                    .iter()
+                    .any(|&(low, high)| low <= c && c <= high))
+        }
+        "punct" => ascii.is_some_and(|c| c.is_ascii_punctuation()),
+        "space" => (9..=13).contains(&c) || c == 32,
+        "xdigit" => ascii.is_some_and(|c| c.is_ascii_hexdigit()),
+        _ => unreachable!("validated class"),
+    }
+}
+
+fn add_ranges(ranges: &mut Vec<(u32, u32)>, values: &[(u32, bool)]) {
+    let mut i = 0;
+    while i < values.len() {
+        if i + 2 < values.len() && values[i + 1] == (45, false) {
+            ranges.push((values[i].0, values[i + 2].0));
+            i += 3;
+        } else {
+            ranges.push((values[i].0, values[i].0));
+            i += 1;
+        }
+    }
 }

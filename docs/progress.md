@@ -1185,3 +1185,12 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - 実Native列挙とdriverを比較し、初回は壊れたリンクと比較結果ファイルの混入が不一致（同-glob-path-native.log）。比較結果ファイルはRust実行前に取り除いて入力を揃え、壊れたリンク除外を先行テストへ固定してexit101（同-glob-broken-before.log）にした後に補正。次はdir//*.rsの結果表記がdir/a.rsになって不一致（同-glob-path-native2.log）。重複slashを原バイトで確認する回帰テスト（同-glob-separator-before.log exit101）を追加して補正後、全41パス列挙一致（同-glob-path-native3.log）。不一致ケースを削除していない。
 - 同-glob-path-result.json/checks.logは2026-11-06T10:30:31.673273Z returncode0（session71513）。変更crate tests、fmt check、workspace/all-targets/all-features clippy -D warnings、workspace/all-features tests546/ignore0、両driver build、既存要素266結果とパス列挙41件が成功。CIへdriver buildと差分1行を追加し旧コマンド保持、sh -n/git diff --check成功。同-glob-path-audit.jsonへterminal0/546/ignore0/266/41/CI保持を記録した。Rust4/Python1は実行検証、ci.shは構文/配線/保持/追加実行、decisions/progressはコード・Native・実測へ照合。
 - 41件はI/O関数の列挙結果で、Exのglob操作が全状態一致したという意味ではない。再帰/brace/追加文字クラス、未解決環境のShell処理、単一候補選択とEx接続を続ける。ファイルMVP/他M3/M4/M5/最新clone全条件は未達、goal active/PARTIAL、人の確認待ちは既存4件のみ。
+
+
+## globの名前付き文字クラス
+
+- 前turnは6612434で通常globのパス列挙をコミットしたprogress。今回も作業指示/進捗を再読し、Nativeの名前付きクラス13観測を/tmp/rust-vim-glob-classes-native.jsonへ採取。alpha/digit等はASCII、lower/upperはUnicode、printは非表示Unicode範囲を除くことを、追加のギリシャ文字/ª/º/不可視文字と基準regexp_bt.c/mbyte.cで確認した。
+- 新規先行テストは名前付きクラス不一致でexit101（同-glob-named-before.log）、実装後成功（同-glob-named-after.log）。12クラス、通常集合との混在、否定、隠し名の規則を既存tokenへ接続。名前付き項目の前後で通常範囲の構築を区切り、項目をまたぐ偽のa-z範囲を作らない。未知のクラスは明示エラーにする。
+- 既存の全pattern/nameを保持してUnicode/制御文字/12クラスのpositive/negative/mixedを追加し、要素比較は266から1980件へ拡張して全一致（同-glob-named-native.log）。パス列挙も旧41を保持して名前付きクラスの相対/絶対6件を追加し47件とした。
+- 同-glob-named-result.json/checks.logは2026-11-06T10:34:10.194139Z returncode0（session21510）。変更crate tests、fmt check、workspace/all-targets/all-features clippy -D warnings、workspace/all-features tests547/ignore0、両driver build、Native要素1980/パス47が成功。同-glob-named-audit.jsonへterminal0/547/ignore0/1980/47を記録しgit diff --check成功。Rust2/Python2は実行検証、decisions/progressはNative・コード・実測へ照合。CI配線は変更せず、既存差分コマンドが拡張コーパスを実行する。
+- 再帰/brace/シェル経路とEx接続、他M3/M4/M5/最新clone全条件は残るためファイルMVPチェックは未完了。今回の要素/列挙件数をEx全状態一致へ読み替えない。goal active/PARTIAL、人の確認待ちは既存4件のみ。次は再帰globとbrace等の残る列挙構文を進める。

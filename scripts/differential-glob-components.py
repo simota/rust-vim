@@ -8,6 +8,10 @@ import tempfile
 assert subprocess.check_output(['vim', '--version'], text=True).startswith('VIM - Vi IMproved 8.2 ')
 names = ['a', 'b', 'c', 'foo.rs', 'bar.txt', '日本', '日', 'é', '.hidden', '[', 'star*', 'a-b', ']', '-']
 patterns = ['*', '?', '??', '*.rs', '[ab]', '[!a]', '[^a]', '[a-c]', '[日é]', '.*', '[.]hidden', r'\.hidden', '[', r'star\*', 'a?b', '*a*', r'[a\-c]', '[]a]', '[-a]']
+names += ['Z', '0', '9', '_', '-', 'É', 'Å', '١', ' ', '\t', '\x01', '\x7f', '\u00a0', '!', 'α', 'Α', 'ª', 'º', 'ſ', 'ß', '中', '\u200b', '\u070f']
+names = list(dict.fromkeys(names))
+for class_name in ['alnum', 'alpha', 'blank', 'cntrl', 'digit', 'graph', 'lower', 'print', 'punct', 'space', 'upper', 'xdigit']:
+    patterns += ['[[:' + class_name + ':]]', '[^[:' + class_name + ':]]', '[a[:' + class_name + ':]-z]']
 with tempfile.TemporaryDirectory(prefix='rust-vim-glob-') as directory:
     for name in names:
         (Path(directory) / name).touch()
