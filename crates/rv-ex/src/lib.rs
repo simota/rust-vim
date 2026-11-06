@@ -1,1 +1,407 @@
-//! rv-ex の境界。機能は各マイルストーンで実装する。
+//! I/OやEditorの変更を行わないEx構文解析。
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BarPolicy {
+    Split,
+    Keep,
+    Substitute,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct CommandDef {
+    pub name: &'static str,
+    pub minimum: &'static str,
+    pub bar_policy: BarPolicy,
+    pub trailing_comment: bool,
+}
+
+macro_rules! command {
+    ($name:literal, $minimum:literal, $policy:ident) => {
+        CommandDef {
+            name: $name,
+            minimum: $minimum,
+            bar_policy: BarPolicy::$policy,
+            trailing_comment: true,
+        }
+    };
+    ($name:literal, $minimum:literal, $policy:ident, literal) => {
+        CommandDef {
+            trailing_comment: false,
+            ..command!($name, $minimum, $policy)
+        }
+    };
+}
+
+pub const COMMANDS: &[CommandDef] = &[
+    command!("write", "w", Split),
+    command!("quit", "q", Split),
+    command!("wq", "wq", Split),
+    command!("edit", "e", Split),
+    command!("read", "r", Split),
+    command!("delete", "d", Split),
+    command!("move", "m", Split),
+    command!("copy", "co", Split),
+    command!("t", "t", Split),
+    command!("yank", "y", Split),
+    command!("substitute", "s", Substitute),
+    command!("global", "g", Keep, literal),
+    command!("vglobal", "v", Keep, literal),
+    command!("normal", "norm", Keep, literal),
+    command!("set", "se", Split),
+    command!("earlier", "ea", Split),
+    command!("later", "lat", Split),
+    command!("undolist", "undol", Split),
+    command!("buffer", "b", Split),
+    command!("split", "sp", Split),
+    command!("vsplit", "vs", Split),
+    command!("tabnew", "tabnew", Split),
+    command!("recover", "rec", Split),
+    command!("print", "p", Split),
+    command!("!", "!", Keep, literal),
+    command!("map", "map", Split, literal),
+    command!("noremap", "no", Split, literal),
+    command!("unmap", "unm", Split, literal),
+    command!("mapclear", "mapc", Split, literal),
+    command!("nmap", "nm", Split, literal),
+    command!("nnoremap", "nn", Split, literal),
+    command!("nunmap", "nun", Split, literal),
+    command!("nmapclear", "nmapc", Split, literal),
+    command!("vmap", "vm", Split, literal),
+    command!("vnoremap", "vn", Split, literal),
+    command!("vunmap", "vu", Split, literal),
+    command!("vmapclear", "vmapc", Split, literal),
+    command!("xmap", "xm", Split, literal),
+    command!("xnoremap", "xn", Split, literal),
+    command!("xunmap", "xu", Split, literal),
+    command!("xmapclear", "xmapc", Split, literal),
+    command!("omap", "om", Split, literal),
+    command!("onoremap", "ono", Split, literal),
+    command!("ounmap", "ou", Split, literal),
+    command!("omapclear", "omapc", Split, literal),
+    command!("imap", "im", Split, literal),
+    command!("inoremap", "ino", Split, literal),
+    command!("iunmap", "iu", Split, literal),
+    command!("imapclear", "imapc", Split, literal),
+    command!("cmap", "cm", Split, literal),
+    command!("cnoremap", "cno", Split, literal),
+    command!("cunmap", "cu", Split, literal),
+    command!("cmapclear", "cmapc", Split, literal),
+];
+
+pub fn resolve_command(name: &str) -> Option<&'static CommandDef> {
+    COMMANDS.iter().find(|entry| {
+        !name.is_empty() && name.len() >= entry.minimum.len() && entry.name.starts_with(name)
+    })
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum AddressBase<'a> {
+    Current,
+    Last,
+    Line(u64),
+    Mark(char),
+    Search { pattern: &'a str, forward: bool },
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Address<'a> {
+    pub base: AddressBase<'a>,
+    pub offset: i64,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Separator {
+    Comma,
+    Semicolon,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub enum RangeSpec<'a> {
+    #[default]
+    Default,
+    Whole,
+    Addresses {
+        addresses: Vec<Address<'a>>,
+        separators: Vec<Separator>,
+    },
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ParsedCommand<'a> {
+    pub range: RangeSpec<'a>,
+    pub command: &'static CommandDef,
+    pub force: bool,
+    pub arguments: &'a str,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ParseError {
+    pub offset: usize,
+    pub message: &'static str,
+}
+
+impl std::fmt::Display for ParseError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{} (byte {})", self.message, self.offset)
+    }
+}
+impl std::error::Error for ParseError {}
+
+struct Cursor<'a> {
+    text: &'a str,
+    at: usize,
+}
+impl<'a> Cursor<'a> {
+    fn peek(&self) -> Option<char> {
+        self.text[self.at..].chars().next()
+    }
+    fn take(&mut self) -> Option<char> {
+        let c = self.peek()?;
+        self.at += c.len_utf8();
+        Some(c)
+    }
+    fn spaces(&mut self) {
+        while matches!(self.peek(), Some(' ' | '\t')) {
+            self.take();
+        }
+    }
+    fn error(&self, message: &'static str) -> ParseError {
+        ParseError {
+            offset: self.at,
+            message,
+        }
+    }
+    fn number(&mut self) -> Result<u64, ParseError> {
+        let mut number = 0u64;
+        while let Some(c) = self.peek().filter(char::is_ascii_digit) {
+            number = number
+                .checked_mul(10)
+                .and_then(|n| n.checked_add(u64::from(c as u8 - b'0')))
+                .ok_or_else(|| self.error("行番号またはオフセットが大きすぎます"))?;
+            self.take();
+        }
+        Ok(number)
+    }
+    fn address(&mut self) -> Result<Option<Address<'a>>, ParseError> {
+        let base = match self.peek() {
+            Some('.') => {
+                self.take();
+                AddressBase::Current
+            }
+            Some('$') => {
+                self.take();
+                AddressBase::Last
+            }
+            Some(c) if c.is_ascii_digit() => AddressBase::Line(self.number()?),
+            Some('\'') => {
+                self.take();
+                let name = self
+                    .take()
+                    .filter(|c| c.is_ascii_alphanumeric() || "[]<>.\"'`^".contains(*c))
+                    .ok_or_else(|| self.error("不正なマーク名です"))?;
+                AddressBase::Mark(name)
+            }
+            Some(delimiter @ ('/' | '?')) => {
+                self.take();
+                let start = self.at;
+                let end = delimited_end(self.text, start, delimiter)
+                    .ok_or_else(|| self.error("検索アドレスが閉じられていません"))?;
+                self.at = end;
+                AddressBase::Search {
+                    pattern: &self.text[start..end - delimiter.len_utf8()],
+                    forward: delimiter == '/',
+                }
+            }
+            Some('+' | '-') => AddressBase::Current,
+            _ => return Ok(None),
+        };
+        let mut offset = 0i64;
+        loop {
+            self.spaces();
+            let sign = match self.peek() {
+                Some('+') => 1i64,
+                Some('-') => -1i64,
+                _ => break,
+            };
+            self.take();
+            self.spaces();
+            let amount = if self.peek().is_some_and(|c| c.is_ascii_digit()) {
+                self.number()?
+            } else {
+                1
+            };
+            let amount = i64::try_from(amount)
+                .ok()
+                .and_then(|n| n.checked_mul(sign))
+                .and_then(|n| offset.checked_add(n))
+                .ok_or_else(|| self.error("アドレスのオフセットが大きすぎます"))?;
+            offset = amount;
+        }
+        Ok(Some(Address { base, offset }))
+    }
+    fn range(&mut self) -> Result<RangeSpec<'a>, ParseError> {
+        if self.peek() == Some('%') {
+            self.take();
+            self.spaces();
+            return Ok(RangeSpec::Whole);
+        }
+        let first = self.address()?;
+        if first.is_none() && !matches!(self.peek(), Some(',' | ';')) {
+            return Ok(RangeSpec::Default);
+        }
+        let current = || Address {
+            base: AddressBase::Current,
+            offset: 0,
+        };
+        let mut addresses = vec![first.unwrap_or_else(current)];
+        let mut separators = Vec::new();
+        while let Some(c @ (',' | ';')) = self.peek() {
+            self.take();
+            self.spaces();
+            separators.push(if c == ',' {
+                Separator::Comma
+            } else {
+                Separator::Semicolon
+            });
+            addresses.push(self.address()?.unwrap_or_else(current));
+        }
+        Ok(RangeSpec::Addresses {
+            addresses,
+            separators,
+        })
+    }
+}
+
+fn delimited_end(text: &str, start: usize, delimiter: char) -> Option<usize> {
+    let mut chars = text[start..].char_indices();
+    while let Some((at, c)) = chars.next() {
+        if matches!(c, '\\' | '\u{16}') {
+            chars.next();
+        } else if c == delimiter {
+            return Some(start + at + c.len_utf8());
+        }
+    }
+    None
+}
+
+fn argument_end(text: &str, definition: &CommandDef) -> (usize, Option<usize>) {
+    if definition.bar_policy == BarPolicy::Keep
+        || (matches!(definition.name, "write" | "read") && text.starts_with('!'))
+    {
+        return (text.len(), None);
+    }
+    let mut start = 0;
+    if definition.bar_policy == BarPolicy::Substitute
+        && let Some(delimiter) = text
+            .chars()
+            .next()
+            .filter(|c| !c.is_alphanumeric() && !c.is_whitespace() && !matches!(c, '\\' | '"'))
+    {
+        start = delimiter.len_utf8();
+        for _ in 0..2 {
+            let Some(end) = delimited_end(text, start, delimiter) else {
+                return (text.len(), None);
+            };
+            start = end;
+        }
+    }
+    let mut chars = text[start..].char_indices();
+    while let Some((at, c)) = chars.next() {
+        if matches!(c, '\\' | '\u{16}') {
+            chars.next();
+        } else if c == '|' {
+            return (start + at, Some(start + at + 1));
+        } else if c == '"' && definition.trailing_comment {
+            return (start + at, None);
+        }
+    }
+    (text.len(), None)
+}
+
+fn trim_argument(text: &str) -> &str {
+    let mut end = 0;
+    let mut escaped = false;
+    for (at, c) in text.char_indices() {
+        if escaped || !matches!(c, ' ' | '\t') {
+            end = at + c.len_utf8();
+        }
+        escaped = !escaped && matches!(c, '\\' | '\u{16}');
+    }
+    &text[..end]
+}
+
+/// 一つずつ解析できるため、後続コマンドのエラー前に成功した編集を保てる。
+pub fn parse_next(input: &str) -> Result<Option<(ParsedCommand<'_>, &str)>, ParseError> {
+    let mut cursor = Cursor { text: input, at: 0 };
+    cursor.spaces();
+    if cursor.peek() == Some(':') {
+        cursor.take();
+        cursor.spaces();
+    }
+    if cursor.peek().is_none() || cursor.peek() == Some('"') {
+        return Ok(None);
+    }
+    let range = cursor.range()?;
+    cursor.spaces();
+    let name_at = cursor.at;
+    if cursor.peek() == Some('!') {
+        cursor.take();
+    } else {
+        while cursor.peek().is_some_and(|c| c.is_ascii_alphabetic()) {
+            cursor.take();
+        }
+    }
+    let name = &input[name_at..cursor.at];
+    let command = if name.is_empty() && range != RangeSpec::Default {
+        resolve_command("print").expect("print definition")
+    } else {
+        resolve_command(name).ok_or(ParseError {
+            offset: name_at,
+            message: "未対応のExコマンドです",
+        })?
+    };
+    // substituteの!は区切り文字であり、強制指定ではない。
+    let force = command.name != "substitute" && command.name != "!" && cursor.peek() == Some('!');
+    if force {
+        cursor.take();
+    }
+    cursor.spaces();
+    let arguments = &input[cursor.at..];
+    let read_shell = command.name == "read" && force;
+    let (end, next) = if read_shell {
+        (arguments.len(), None)
+    } else {
+        argument_end(arguments, command)
+    };
+    let raw = &arguments[..end];
+    let arguments = if command.bar_policy == BarPolicy::Keep || read_shell {
+        raw
+    } else {
+        trim_argument(raw)
+    };
+    let remaining = next.map_or("", |next| &input[cursor.at + next..]);
+    Ok(Some((
+        ParsedCommand {
+            range,
+            command,
+            force,
+            arguments,
+        },
+        remaining,
+    )))
+}
+
+pub fn parse_line(input: &str) -> Result<Vec<ParsedCommand<'_>>, ParseError> {
+    let mut commands = Vec::new();
+    let mut remaining = input;
+    while !remaining.is_empty() {
+        let parsed = parse_next(remaining).map_err(|mut error| {
+            error.offset += input.len() - remaining.len();
+            error
+        })?;
+        let Some((command, tail)) = parsed else { break };
+        commands.push(command);
+        remaining = tail;
+    }
+    Ok(commands)
+}

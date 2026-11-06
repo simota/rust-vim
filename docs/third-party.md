@@ -39,3 +39,6 @@ Visualの選択拡張は固定Vim 8.2.3995のsrc/textobject.c（current_word/cur
 
 
 生成反例のundo保存範囲は固定Vim 8.2.3995のsrc/undo.c（u_savecommon/u_undoredo）、src/ops.c（op_delete）、src/change.c（open_line）、src/register.c（do_put）を参照し、TransactionのUndoSaveと既存の行範囲metadataへ適応した。Visualの方向と明示マーク、未設定markの希望列はsrc/mark.cとsrc/normal.c（nv_cursormark）も参照した。CPRによるEscape配送はsrc/term.c（handle_csi/handle_u7_response）、timeout Nopの診断はsrc/getchar.c（vgetorpeek/gotchars）を参照した。元ライセンスはlicenses/Vim.txtに保持する。
+
+
+Exのコマンド名、省略形とbar/comment属性は固定Vim8.2.3995のsrc/ex_cmds.hおよびruntime/docの仕様を参照し、fullcommand()の255観測で確認した。構文走査と未解決Address/RangeSpecはRustの借用文字列とchecked演算で実装した。:read!のpipeとescapeした末尾空白は実Vimの実行で確認した。参照元のライセンス文はlicenses/Vim.txtに保持する。

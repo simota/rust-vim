@@ -343,3 +343,12 @@ TransactionへUndoSave::{Save, Continue}を追加し、Insert継続の保存範�
 空bufferのLinewise挿入を全てputと推定する処理は除き、元の空行を含める予約をput側へ限定する。o/O、矩形putの余分な次行、複数行cの先頭行の保存を別々に明示する。履歴移動では各ノードの前にPC markを記録し、移動不能では元に戻す。EOF外に残ったマークを末尾の行追加では動かさず、Visualの保存値は方向を保ち、getterで並べる。原バイトを含む行を削除した操作マークは、削除前のnative列を新本文の内部列へ戻す。
 
 生成10,000入力のcanonical SHAはf15834fe6c5ea0996e7d2706cd9cede6d1e0efb35ef9945e2c18725b436a06b3で固定。新たな反例を回帰へ残し、既存corpus/目標/比較fieldは減らさない。並列化するのは独立ptyによる観測だけで、失敗は入力順に報告する。古い固定ELFで失敗・atom最小化・終了値1となる報告経路も確認する。見直し条件は新しいnative反例、Ex/マッピング導入時の保存単位、性能の実測未達。
+
+
+## Ex構文解析の境界
+
+最初のM3単位はrv-exの純粋なパーサとし、実行時のBuffer/カーソルを構文へ混ぜない。RangeSpec/Addressは現在行・最終行・数値・マーク・検索とoffset/comma/semicolonを未解決で保持する。parse_nextを実行側の入口とし、全行を先に検証して後続エラーの前の成功まで捨てる方式は採らない。parse_lineは単体検証や構文検査に使う。
+
+コマンド名/最小省略形/BarPolicy/末尾commentを表へ置く。53定義の全255 prefixはVim8.2のfullcommand()と照合した。:laはlast、:tabnはtabnextなのでlater/tabnewの省略形として受け入れない。範囲の数値はchecked演算で拒否し、実行時の行数制限は実行側に残す。:s!の!はdelimiter、:r!の!はシェル形式であり、後続barをExへ分割しない。normalの末尾空白と、filenameのescape済み末尾空白を落とさない。
+
+範囲/forceのコマンド別制約、ExHandler注入、I/O完了後の継続、コマンド実行、mapping/regex/optionsはこの単位に含めず次へ進める。これらを実装済みとは数えず、M3の各チェック/差分コーパス/ファジング条件も別に検証する。見直し条件はNativeの新反例と、非同期コマンドまたはnormal/global実行でこの境界では順序/undoを保てないと判明した場合。
