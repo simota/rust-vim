@@ -164,3 +164,61 @@ fn coordinated_visual_matches_translate_line_offsets_and_capture_ranges() {
     assert!(regex.find(&snapshot, 8, Some(7..=7)).unwrap().is_none());
     assert!(regex.find(&snapshot, 0, None).unwrap().is_none());
 }
+
+#[test]
+fn postponed_capture_copy_order_also_applies_to_ascii_lines() {
+    let snapshot = Buffer::new("aa".into()).snapshot();
+    let found = Regex::compile(r"\(\(.\)\@=.\)\1", CompileOptions::default())
+        .unwrap()
+        .find(&snapshot, 0, None)
+        .unwrap()
+        .unwrap();
+    assert_eq!(found.range, 0..1);
+    assert_eq!(found.groups[1], None);
+    assert_eq!(found.groups[2], Some(0..1));
+}
+
+#[test]
+fn an_ascii_behind_assertion_keeps_the_earliest_successful_capture() {
+    let snapshot = Buffer::new("aaaab".into()).snapshot();
+    let found = Regex::compile(r"\(a\|aa\)\@<=b", CompileOptions::default())
+        .unwrap()
+        .find(&snapshot, 0, None)
+        .unwrap()
+        .unwrap();
+    assert_eq!(found.range, 4..5);
+    assert_eq!(found.groups[1], Some(2..4));
+}
+
+#[test]
+fn ascii_lookahead_reporting_positions_follow_the_evaluation_order() {
+    let snapshot = Buffer::new("abab".into()).snapshot();
+    for (pattern, range) in [
+        (r"\%(..\zs\)\@=.", 0..1),
+        (r"\%(..\ze\)\@=.", 0..1),
+        (r"\%(ab\ze\)\@=.", 0..2),
+    ] {
+        let found = Regex::compile(pattern, CompileOptions::default())
+            .unwrap()
+            .find(&snapshot, 0, None)
+            .unwrap()
+            .unwrap();
+        assert_eq!(found.range, range, "{pattern}");
+        assert_eq!(found.consumed, 0..1, "{pattern}");
+    }
+}
+
+#[test]
+fn an_unmatched_lookahead_capture_does_not_clear_earlier_outer_captures() {
+    for (text, end) in [("aa", 1), ("a\u{301}a\u{301}", 3)] {
+        let snapshot = Buffer::new(text.into()).snapshot();
+        let found = Regex::compile(r"\(\%(\(b\)\|.\)\@=.\)\1", CompileOptions::default())
+            .unwrap()
+            .find(&snapshot, 0, None)
+            .unwrap()
+            .unwrap();
+        assert_eq!(found.range, 0..text.len());
+        assert_eq!(found.groups[1], Some(0..end));
+        assert_eq!(found.groups[2], None);
+    }
+}

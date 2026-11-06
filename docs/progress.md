@@ -2,8 +2,8 @@
 
 ## 現在
 
-M0/M1/M2の実装とローカル通過条件を完了。M3はExパーサ/Executor、非同期ファイル操作、名前展開、shell系とglobal Bool/Intオプション、Exのd/y/m/t、正規表現の基礎、Ex検索アドレス、通常/Visualの同期検索を実装した。パーサfuzzは正規表現/Exを各1801秒走査して成功した。hlsearch/incsearchのワーカーと描画も接続した。iskeywordの文字表パーサと共有する文字種の基礎をcoreへ追加し、既定のLatin1分類2文字を修正した。最新のworkspaceテストは783件/ignore0、fmt・clippy・build成功。詳細なNative/pty検証結果は末尾に記録する。
-iskeywordの境界と構成原子を実装し、結合列を含む非線形の行にも共有ステップを接続した。非結合行の既存fancy経路のcapture反例、未対応構文の拒否の監査、置換/global/マッピング、setのローカル定義/値とファイルMVP残件、M3全体の差分条件、M4/M5、最新cloneでの全CI/リリース検証は未達。goal active/PARTIAL。
+M0/M1/M2の実装とローカル通過条件を完了。M3はExパーサ/Executor、非同期ファイル操作、名前展開、shell系とglobal Bool/Intオプション、Exのd/y/m/t、正規表現の基礎、Ex検索アドレス、通常/Visualの同期検索を実装した。パーサfuzzは正規表現/Exを各1801秒走査して成功した。hlsearch/incsearchのワーカーと描画も接続した。iskeywordの文字表パーサと共有する文字種の基礎をcoreへ追加し、既定のLatin1分類2文字を修正した。最新のworkspaceテストは787件/ignore0、fmt・clippy・build成功。詳細なNative/pty検証結果は末尾に記録する。
+iskeywordの境界と構成原子を実装し、結合列を含む非線形の行にも共有ステップを接続した。非結合行の捕捉/報告位置も共有NFAへ接続した。通常dotの捕捉offsetと先頭*の構成原子の反例、未対応構文の拒否の監査、置換/global/マッピング、setのローカル定義/値とファイルMVP残件、M3全体の差分条件、M4/M5、最新cloneでの全CI/リリース検証は未達。goal active/PARTIAL。
 
 ## 作業の範囲と検証計画
 
@@ -11,7 +11,7 @@ iskeywordの境界と構成原子を実装し、結合列を含む非線形の�
 
 ## 次の作業
 
-次は非結合行の既存fancy経路に残る、先読みから外側へのcaptureコピーと後読みの選択順を修正する。aa上の\(\(.\)\@=.\)\1と、aaaab上の\(a\|aa\)\@<=bは、本文をそのまま渡したNativeでも不一致を再現した。結合列の新実行経路を非結合行へ一般化するかを、同じ先行失敗から検証する。未対応構文の拒否と初期反復記号/構成原子の境界も監査し、正規表現全体のチェックは開いたままにする。続く置換/global/マッピング、setのローカル定義/値、ファイル名補完/制御文字とfilename残構文も保持する。既存のEx差分をMVP各コマンド5件以上/合計100件以上のM3全体条件の達成とは扱わない。engineからrv-exへの逆依存とライブラリのI/Oを追加しない。
+次は通常dotの捕捉offsetと、先頭でliteralになる*の構成原子を修正する。ábc上の\(.\|a\)..と\(.\|a\).\@=..は全体rangeが一致する一方、Nativeのcaptureはá、Rustはaになる。*́への同じpatternもNative一致/Rust不一致である。後順位のscalarが共有ステップを短くしても、先行dotが置いた捕捉offsetは元のclenを保つ必要がある。初期StarのParser fallbackも構成原子へまとめる必要がある。未対応構文の拒否の監査は続け、正規表現全体のチェックは開いたままにする。続く置換/global/マッピング、setのローカル定義/値、ファイル名補完/制御文字とfilename残構文も保持する。既存のEx差分をMVP各コマンド5件以上/合計100件以上のM3全体条件の達成とは扱わない。engineからrv-exへの逆依存とライブラリのI/Oを追加しない。
 
 ## 最新M2の検証証拠
 
@@ -1611,3 +1611,17 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - Rust4ファイルをrv-regex/全workspace/全target clippy/Native/ptyで、Python1ファイルを新1,706件で、ci.shの追加行を実行とsh -nで、文書3ファイルをコード/実測へ照合する。9変更ファイルのhashとterminal結果を/tmp/rust-vim-nonlinear-audit.jsonへ保存する。依存追加なし、rv-regexはcore/regex-cursor/fancy-regexのまま、core/engineのI/O/thread/unsafeの追加なし。生成されたPython cacheだけを除去する。git diff --check成功。
 - coding-reviewの差分検査で、非結合の既存fancy経路に2つのcapture反例を再確認した。aa上の\(\(.\)\@=.\)\1はNativeがa/外側capture空、Rustはaa/外側a。aaaab上の\(a\|aa\)\@<=bはNativeのcaptureがaa、Rustはaだった。空sentinelを加えない同じ本文で比較しており、入力の不具合ではない（target/regex-nonlinear-ascii-audit.json）。この失敗を意図的差異/未対応ラベル/人の確認待ちへ移さず、次の修正対象にする。今回の結合列1,706件だけで正規表現全体を完了とは扱わない。
 - 未対応構文全体、置換/global/マッピング/設定/ファイルMVP等の他M3、M4/M5、最新clone全条件は未達。人の確認待ちは既存5件のまま、goal active/PARTIAL。
+
+
+## 非結合行の捕捉とアサーション内の報告位置（2026-11-07）
+
+- 同turnのde8550fで結合列の非線形共有ステップをコミット/監査した後、記録した非結合2反例を続けて修正した。先行2単体は失敗/exit101（/tmp/rust-vim-ascii-captures-before.log）。ASCII行でも捕捉または\zs/\zeを持つ非線形パターンを同じ調整役へ渡す。パーサ/VM/依存を追加せず、行単位と上限を保つ。実装後rv-regex71件が成功（同-after.log）。元1,706件を削らずASCII56件を足し、全1,762件と既存制御6,750件が成功（同-native.log/同-controls.log）。
+- グループなしの報告位置も検査すると、abab上の\%(..\ze\)\@=.でNativeがa、Rustがabだった（target/regex-ascii-reporting-diagnostic.json）。先行単体も失敗（/tmp/rust-vim-ascii-reporting-before.log）。固定NFAの遅延経路はcopy_sub_offだけを呼び、即時経路だけcopy_ze_offを呼ぶため、遅延した子から\zeをコピーしないようにした。\zsをコピーしない既存挙動は維持し、消費0..1と報告範囲を別に検査する。新3単体と全rv-regex72件が成功（同-reporting-after.log）。最終80追加ケースの独立Native診断も成功した。
+- 最初の全検査はclippyのnonminimal_boolでexit1（/tmp/rust-vim-ascii-final-checks-result.json/final-checks.log）。指示された等価な否定へ直し、抑制せずに再実行した。/tmp/rust-vim-ascii-final-fixed-checks-result.json/final-fixed-checks.logは2026-11-06T22:00:53.601857Z returncode0。rv-regex72、fmt、workspace/all-targets/all-features clippy -D warnings、workspace/all-features tests786/ignore0、全feature build、regex/incsearch/ex/diff driver build、ci.shのsh -nが成功した。最新cloneの全CI/最新release性能/最終リリース条件とは区別する。
+- 分岐を持つ子のレビューで、aaとáá上の\(\%(\(b\)\|.\)\@=.\)\1に退行を発見した。使わなかった捕捉の宣言番号までコピー範囲にして外側の捕捉を消していた（target/regex-ascii-optional-capture-diagnostic.json）。先行単体も失敗（/tmp/rust-vim-ascii-unused-capture-before.log）。成功した子で開始または終端が設定された捕捉までをコピー範囲にし、全rv-regex73件と15 Native診断が成功（同-unused-capture-after.log）。元1,706件とASCII77/構成文字の報告3/分岐15をすべて保持し、最終比較を1,801件とした。
+- 最終総合検証/tmp/rust-vim-ascii-complete-checks-result.json/complete-checks.logは2026-11-06T22:05:49.310628Z returncode0。変更rv-regex73件、fmt、workspace/all-targets/all-features clippy -D warnings、workspace/all-features tests787/ignore0、全feature build、regex/incsearch/ex/diff driver build、ci.shのsh -nが成功。前の786件の結果を最新の代用にしない。
+- 最終非線形/tmp/rust-vim-ascii-complete-native-result.json/complete-native.logは2026-11-06T22:08:39.271666+00:00 returncode0。既存1,706件を先頭へ維持し、全1,801件が範囲/全10capture/error一致。元の非結合2反例も同じ入力で一致した。追加95ケースはASCII77/構成文字の報告3/分岐15で、ケースや比較fieldの削除はない。
+- 最終既存比較/tmp/rust-vim-ascii-complete-regressions-result.json/complete-regressions.logは2026-11-06T22:09:45.522905+00:00 returncode0。構成3,247/制御6,750/構文2,045（対応一致1,765/明示拒否280）/regex162/単語境界2,049/ハイライト79/通常検索200/入力119、検索pty11/hlsearch pty1/incsearch pty1（計13）・端末復元が成功した。通常検索の全43register/71mark/元ファイルbytesと、入力119の全文/cursor/保存pattern/command/全文styleを維持する。明示拒否をNative一致へ数えない。
+- Rust3ファイルをrv-regex/全workspace/全target clippy/Native/pty、Python1ファイルを新1,801件、文書3ファイルをコード/実測へ照合する。7変更ファイルのhashとterminal結果、維持1,706ケースと次の3反例を/tmp/rust-vim-ascii-audit.jsonへ保存する。依存追加とcore/engineの変更なし、追加TODO/FIXME/DEFERREDなし、git diff --check成功。生成したPython cacheだけを除去する。
+- 追加監査は次の独立した3反例を確認した（target/regex-next-atom-audit.json）。ábc上の\(.\|a\)..と\(.\|a\).\@=..は範囲が0..4で一致しても、Nativeのcaptureが0..3のá、Rustは0..1のaとなる。*́への同じpatternはNativeが全体一致、Rustは不成立だった。前者は先行dotの捕捉offsetを後順位のscalarの短いステップへ揃えてしまい、後者はParserの先頭Star fallbackが後続構成文字をまとめていない。今回のASCII捕捉の修正で完了とせず、先行テストから次に直す。未対応ラベル/意図的差異/人の確認待ちへ移さない。
+- 未対応構文全体、他M3、M4/M5、最新clone全条件は未達。人の確認待ちは5件のまま、goal active/PARTIAL。

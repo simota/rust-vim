@@ -569,12 +569,26 @@ impl WordNfa {
         }
         if let Some(slots) = found {
             let mut bindings = pending.program.bindings(&slots, &Bindings::new());
-            bindings.retain(|name, _| !name.starts_with("zs"));
+            bindings
+                .retain(|name, _| !(name.starts_with("zs") || deferred && name.starts_with("ze")));
             if deferred {
                 let last = pending
                     .program
                     .names()
-                    .filter_map(|name| name.strip_prefix('v')?.parse::<usize>().ok())
+                    .filter_map(|name| {
+                        let id = name.strip_prefix('v')?.parse::<usize>().ok()?;
+                        let group = pending
+                            .program
+                            .nfa
+                            .group_info()
+                            .to_index(PatternID::ZERO, name)?;
+                        let (start, end) = pending
+                            .program
+                            .nfa
+                            .group_info()
+                            .slots(PatternID::ZERO, group)?;
+                        (slots[start].is_some() || slots[end].is_some()).then_some(id)
+                    })
                     .max()
                     .unwrap_or(0);
                 for id in 1..=last {

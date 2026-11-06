@@ -58,6 +58,17 @@ for text in ['a\u0301a\u0301', 'a\u0301b', '\u0301\u0301', 'a\u0301']:
     for pattern in ['\\(\\(.\\)\\@=a\u0301\\)\\1', '\\(\\(.\\)\\@=a\u0301\\)\\1\\zs.']:
         cases.append({'text': text, 'pattern': pattern})
 
+for text in ['aa', 'aaaab', 'abab', 'a', '', 'b', 'aabb']:
+    for pattern in [r'\(\(.\)\@=.\)\1', r'\(a\|aa\)\@<=b', r'\(b\)\?\1.', r'\(.\)\@=\1\zs.', r'\(.\zs\)\@=.', r'\(.\ze\)\@=.', r'\(.\)\1', r'\(a*\)*\1', r'\%(..\zs\)\@=.', r'\%(..\ze\)\@=.', r'\%(ab\ze\)\@=.']:
+        cases.append({'text': text, 'pattern': pattern})
+
+for pattern in [r'\%(..\zs\)\@=.', r'\%(..\ze\)\@=.', '\\%(a\u0301b\\ze\\)\\@=.']:
+    cases.append({'text': 'a\u0301bc', 'pattern': pattern})
+
+for text in ['aa', 'ab', 'bb', 'a\u0301a\u0301', 'b\u0301b\u0301']:
+    for pattern in [r'\(\%(\(b\)\|.\)\@=.\)\1', r'\(\%(\(a\)\|.\)\@=.\)\1', r'\(\%(\(b\)\|.\)\@=.\)\1.']:
+        cases.append({'text': text, 'pattern': pattern})
+
 with tempfile.TemporaryDirectory(prefix='rust-vim-regex-nonlinear-') as directory:
     root = Path(directory)
     # Vim strings cannot represent an embedded NUL. Its buffer and command-line

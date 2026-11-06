@@ -612,10 +612,13 @@ impl Regex {
                         offset = next;
                         continue;
                     }
-                    if text
-                        .chars()
-                        .zip(text.chars().skip(1))
-                        .any(|(a, b)| composition::joins(a, b))
+                    if self.groups > 0
+                        || self.starts > 0
+                        || self.ends > 0
+                        || text
+                            .chars()
+                            .zip(text.chars().skip(1))
+                            .any(|(a, b)| composition::joins(a, b))
                     {
                         let line = rv_core::Buffer::new(text.clone()).snapshot();
                         let bounds = visual.as_ref().and_then(|bounds| {
