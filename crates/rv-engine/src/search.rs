@@ -1,7 +1,72 @@
 use crate::{Editor, OptionValue};
 use rv_core::Pos;
 
+struct SearchPositions<'a> {
+    buffer: &'a rv_core::Buffer,
+    line: Option<(usize, usize, usize)>,
+}
+impl SearchPositions<'_> {
+    fn at(&mut self, byte: usize) -> Pos {
+        if let Some((start, end, line)) = self.line
+            && (start..=end).contains(&byte)
+        {
+            return Pos {
+                line,
+                byte: byte - start,
+            };
+        }
+        let pos = self.buffer.byte_to_pos(byte).expect("match position");
+        let start = byte - pos.byte;
+        self.line = Some((
+            start,
+            start
+                + self
+                    .buffer
+                    .line_content(pos.line)
+                    .expect("match line")
+                    .len_bytes(),
+            pos.line,
+        ));
+        pos
+    }
+    fn length(&self, line: usize) -> usize {
+        if let Some((start, end, row)) = self.line
+            && row == line
+        {
+            end - start
+        } else {
+            self.buffer
+                .line_content(line)
+                .expect("match line")
+                .len_bytes()
+        }
+    }
+}
+
 impl Editor {
+    fn search_visual_range(&self) -> Option<std::ops::RangeInclusive<usize>> {
+        let (a, b) = if let Some((mut a, mut b, kind)) = self.visual_selection() {
+            if kind == crate::VisualKind::Line {
+                let first = a.line.min(b.line);
+                let last = a.line.max(b.line);
+                a = Pos {
+                    line: first,
+                    byte: 0,
+                };
+                b = Pos {
+                    line: last,
+                    byte: self.buffer().line_content(last)?.len_bytes(),
+                };
+            }
+            (a, b)
+        } else {
+            (self.mark('<')?, self.mark('>')?)
+        };
+        let a = self.buffer().pos_to_byte(self.buffer().floor_pos(a))?;
+        let b = self.buffer().pos_to_byte(self.buffer().floor_pos(b))?;
+        Some(a.min(b)..=a.max(b))
+    }
+
     /// Ex用の1始まりの行アドレス。検索履歴は失敗時も更新する。
     pub fn search_address(
         &mut self,
@@ -10,6 +75,7 @@ impl Editor {
         current: usize,
     ) -> Result<usize, String> {
         self.search_forward = forward;
+        self.search_offset = Default::default();
         if !pattern.is_empty() {
             self.set_search_pattern(pattern.to_owned());
         }
@@ -31,11 +97,7 @@ impl Editor {
         let total = self.buffer().line_count();
         let origin = current.saturating_sub(1).min(total - 1);
         let wrap = enabled("wrapscan");
-        let visual = self.mark('<').zip(self.mark('>')).and_then(|(a, b)| {
-            let a = self.buffer().pos_to_byte(a)?;
-            let b = self.buffer().pos_to_byte(b)?;
-            Some(a.min(b)..=a.max(b))
-        });
+        let visual = self.search_visual_range();
         let mut start = 0;
         let mut best = None;
         while let Some(found) = regex
@@ -103,7 +165,401 @@ impl Editor {
         best.map(|(_, line)| line)
             .ok_or_else(|| "検索パターンが見つかりません".into())
     }
+    pub fn remember_search_line_offset(&mut self, offset: Option<i64>) {
+        self.search_offset = offset.map_or_else(SearchOffset::default, |amount| SearchOffset {
+            line: true,
+            end: false,
+            amount,
+        });
+    }
     pub fn search_forward(&self) -> bool {
         self.search_forward
+    }
+}
+
+#[derive(Clone, Copy, Default)]
+pub(super) struct SearchOffset {
+    line: bool,
+    end: bool,
+    amount: i64,
+}
+fn parse_offset(text: &str) -> Result<(SearchOffset, &str), String> {
+    let mut result = SearchOffset::default();
+    let mut rest = text;
+    match rest.as_bytes().first() {
+        Some(b'e' | b's' | b'b') => {
+            result.end = rest.starts_with('e');
+            rest = &rest[1..];
+        }
+        Some(b'+' | b'-' | b'0'..=b'9') => result.line = true,
+        _ => return Ok((result, rest)),
+    }
+    let sign = if rest.starts_with('-') { -1i64 } else { 1 };
+    let signed = rest.starts_with(['+', '-']);
+    if signed {
+        rest = &rest[1..];
+    }
+    let length = rest.bytes().take_while(u8::is_ascii_digit).count();
+    result.amount = if length > 0 {
+        rest[..length]
+            .parse::<i64>()
+            .ok()
+            .and_then(|n| n.checked_mul(sign))
+            .ok_or("検索オフセットが大きすぎます")?
+    } else if signed {
+        sign
+    } else {
+        0
+    };
+    Ok((result, &rest[length..]))
+}
+
+#[derive(Clone, Copy)]
+pub(super) struct SearchInput {
+    pub forward: bool,
+    pub op: Option<crate::Operator>,
+    pub register: Option<crate::RegisterName>,
+    pub count: Option<u32>,
+}
+impl Editor {
+    pub(super) fn complete_search_input(&mut self, raw: &str, input: SearchInput) {
+        self.save_search_change(raw);
+        self.search_forward = input.forward;
+        let before = self.windows[self.active_window].cursor;
+        let mut position = before;
+        let mut query = raw;
+        let mut forward = input.forward;
+        let result = loop {
+            let delimiter = if forward { '/' } else { '?' };
+            let end = crate::search_pattern_end(query, 0, delimiter);
+            let pattern = end.map_or(query, |end| &query[..end - 1]);
+            let pattern = crate::normalize_search_pattern(pattern, forward);
+            if !pattern.is_empty() {
+                self.set_search_pattern(pattern);
+            }
+            let rest = if !query.is_empty() {
+                let suffix = end.map_or("", |end| &query[end..]);
+                match parse_offset(suffix) {
+                    Ok((offset, rest)) => {
+                        self.search_offset = offset;
+                        rest
+                    }
+                    Err(error) => break Err(error),
+                }
+            } else {
+                ""
+            };
+            match self.find_search_position(position, forward, input.count.unwrap_or(1)) {
+                Ok((next, _)) => position = next,
+                Err(error) => break Err(error),
+            }
+            if let Some(next) = rest.strip_prefix(';') {
+                let Some(delimiter) = next.chars().next().filter(|c| matches!(c, '/' | '?')) else {
+                    break Err("検索の;の後には/か?が必要です".into());
+                };
+                forward = delimiter == '/';
+                query = &next[1..];
+            } else {
+                break Ok(position);
+            }
+        };
+        self.commit_search_result(before, result, input.op, input.register);
+        self.check_pcmark();
+        self.finish_change();
+    }
+    pub(super) fn repeat_search(
+        &mut self,
+        reverse: bool,
+        count: Option<u32>,
+        op: Option<crate::Operator>,
+        register: Option<crate::RegisterName>,
+    ) {
+        self.execute_search(self.search_forward != reverse, count, op, register);
+    }
+    fn execute_search(
+        &mut self,
+        forward: bool,
+        count: Option<u32>,
+        op: Option<crate::Operator>,
+        register: Option<crate::RegisterName>,
+    ) {
+        let before = self.windows[self.active_window].cursor;
+        let mut result = self.find_search_position(before, forward, count.unwrap_or(1));
+        if let Ok((next, false)) = result
+            && !self.search_offset.line
+            && self.normal_search_position(next) == before
+        {
+            result =
+                self.find_search_position(before, forward, count.unwrap_or(1).saturating_add(1));
+        }
+        self.commit_search_result(before, result.map(|(next, _)| next), op, register);
+    }
+    fn normal_search_position(&self, mut pos: Pos) -> Pos {
+        let line = self.buffer().line_content(pos.line).expect("match line");
+        pos.byte = pos
+            .byte
+            .min(line.previous_boundary(line.len_bytes()).unwrap_or(0));
+        self.buffer().floor_pos(pos)
+    }
+    fn commit_search_result(
+        &mut self,
+        before: Pos,
+        result: Result<Pos, String>,
+        op: Option<crate::Operator>,
+        register: Option<crate::RegisterName>,
+    ) {
+        match result {
+            Err(error) => {
+                self.message = Some(error);
+                self.cancel_change();
+            }
+            Ok(mut next) => {
+                self.set_pcmark();
+                if let Some(op) = op {
+                    if let Some(result) = crate::operator_motion::normalize(
+                        self.buffer(),
+                        before,
+                        next,
+                        if self.search_offset.line {
+                            crate::MotionKind::Linewise
+                        } else if self.search_offset.end {
+                            crate::MotionKind::Inclusive
+                        } else {
+                            crate::MotionKind::Exclusive
+                        },
+                        op,
+                    ) {
+                        self.operate_range(op, result, register, true);
+                    } else {
+                        self.cancel_change();
+                    }
+                } else {
+                    if !matches!(self.mode, crate::Mode::Visual { .. }) {
+                        let line = self.buffer().line_content(next.line).expect("match line");
+                        next.byte = next
+                            .byte
+                            .min(line.previous_boundary(line.len_bytes()).unwrap_or(0));
+                    }
+                    self.set_cursor(next);
+                }
+            }
+        }
+    }
+    fn shift_search_position(&self, mut position: Pos, amount: i128) -> (Pos, i8) {
+        let mut remaining = amount.unsigned_abs();
+        while remaining > 0 {
+            let line = self
+                .buffer()
+                .line_content(position.line)
+                .expect("offset line");
+            if amount > 0 {
+                for (at, _) in line.char_indices().filter(|(at, _)| *at > position.byte) {
+                    remaining -= 1;
+                    if remaining == 0 {
+                        position.byte = at;
+                        return (position, 0);
+                    }
+                }
+                if position.line + 1 >= self.buffer().line_count() {
+                    position.byte = line.len_bytes();
+                    return (position, 1);
+                }
+                position.line += 1;
+                position.byte = 0;
+                remaining -= 1;
+            } else {
+                let before = line
+                    .char_indices()
+                    .take_while(|(at, _)| *at < position.byte)
+                    .count();
+                if remaining <= before as u128 {
+                    position.byte = line
+                        .char_indices()
+                        .nth(before - remaining as usize)
+                        .expect("offset character")
+                        .0;
+                    return (position, 0);
+                }
+                remaining -= before as u128;
+                position.byte = 0;
+                if position.line == 0 {
+                    return (position, -1);
+                }
+                position.line -= 1;
+                position.byte = self
+                    .buffer()
+                    .line_content(position.line)
+                    .expect("previous line")
+                    .char_indices()
+                    .last()
+                    .map_or(0, |(at, _)| at);
+                remaining -= 1;
+            }
+        }
+        (position, 0)
+    }
+    fn find_search_position(
+        &self,
+        mut position: Pos,
+        forward: bool,
+        count: u32,
+    ) -> Result<(Pos, bool), String> {
+        let pattern = self
+            .search_pattern
+            .as_ref()
+            .ok_or("直前の検索がありません")?;
+        let enabled = |name| matches!(self.option(name), Some(OptionValue::Bool(true)));
+        let regex = rv_regex::Regex::compile(
+            pattern.as_str(),
+            rv_regex::CompileOptions {
+                ignore_case: enabled("ignorecase"),
+                smart_case: enabled("smartcase"),
+                ..Default::default()
+            },
+        )
+        .map_err(|e| e.to_string())?;
+        let snapshot = self.buffer().snapshot();
+        let visual = self.search_visual_range();
+        let wrap = enabled("wrapscan");
+        let total = self.buffer().line_count();
+        let mut outside = 0;
+        if !self.search_offset.line && self.search_offset.amount != 0 {
+            (position, outside) =
+                self.shift_search_position(position, -i128::from(self.search_offset.amount));
+        }
+        let mut wrapped = false;
+        for _ in 0..count {
+            let mut best: Option<((u8, usize, usize), Pos)> = None;
+            let mut start = 0;
+            let mut index = 0;
+            let mut positions = SearchPositions {
+                buffer: self.buffer(),
+                line: None,
+            };
+            while let Some(found) = regex
+                .find(&snapshot, start, visual.clone())
+                .map_err(|e| e.to_string())?
+            {
+                let consumed = positions.at(found.consumed.start).line;
+                let reported = positions.at(found.range.start);
+                let end_pos = positions.at(found.range.end);
+                let target = if self.search_offset.end && !found.range.is_empty() {
+                    let (chunk, offset) = snapshot
+                        .chunk_at_byte(found.range.end - 1)
+                        .expect("match end chunk");
+                    let mut at = found.range.end - 1 - offset;
+                    while !chunk.is_char_boundary(at) {
+                        at -= 1;
+                    }
+                    positions.at(offset + at)
+                } else {
+                    reported
+                };
+                if !forward
+                    && outside == 0
+                    && consumed > position.line
+                    && best.is_some_and(|(rank, _)| rank.0 == 0)
+                {
+                    break;
+                }
+                let mut compared = reported;
+                if forward && compared.byte == positions.length(reported.line) && compared.byte > 0
+                {
+                    compared.byte -= 1;
+                }
+                let compare = if self.search_offset.end {
+                    (end_pos.line as i128, end_pos.byte as i128 - 1)
+                } else {
+                    (compared.line as i128, compared.byte as i128)
+                };
+                let after = compare > (position.line as i128, position.byte as i128);
+                let before = if self.search_offset.end {
+                    compare < (position.line as i128, position.byte as i128)
+                } else {
+                    (reported.line, reported.byte) < (position.line, position.byte)
+                };
+                let rank = if outside != 0 {
+                    if (forward && outside < 0) || (!forward && outside > 0) {
+                        Some((
+                            0,
+                            if forward { consumed } else { total - consumed },
+                            if forward { index } else { usize::MAX - index },
+                        ))
+                    } else if wrap {
+                        Some((
+                            1,
+                            if forward { consumed } else { total - consumed },
+                            if forward { index } else { usize::MAX - index },
+                        ))
+                    } else {
+                        None
+                    }
+                } else if forward {
+                    if consumed == position.line && after {
+                        Some((0, 0, index))
+                    } else if consumed > position.line {
+                        Some((0, consumed - position.line, index))
+                    } else if wrap {
+                        Some((1, consumed, index))
+                    } else {
+                        None
+                    }
+                } else if consumed <= position.line && before {
+                    Some((0, position.line - consumed, usize::MAX - index))
+                } else if wrap && consumed >= position.line {
+                    Some((1, total - consumed, usize::MAX - index))
+                } else {
+                    None
+                };
+                if let Some(rank) = rank
+                    && best.is_none_or(|(previous, _)| rank < previous)
+                {
+                    best = Some((rank, target));
+                }
+                if forward && best.is_some_and(|(rank, _)| rank.0 == 0) {
+                    break;
+                }
+                index += 1;
+                let end_line = end_pos.line;
+                if reported.line == consumed && end_line == consumed && !found.range.is_empty() {
+                    start = found.range.end;
+                    continue;
+                }
+                if reported.line == consumed && end_line == consumed {
+                    let (chunk, offset) = snapshot
+                        .chunk_at_byte(found.range.start)
+                        .expect("match chunk");
+                    if let Some(c) = chunk[found.range.start - offset..].chars().next() {
+                        start = found.range.start + c.len_utf8();
+                        continue;
+                    }
+                    break;
+                }
+                if consumed + 1 >= self.buffer().line_count() {
+                    break;
+                }
+                start = self
+                    .buffer()
+                    .pos_to_byte(Pos {
+                        line: consumed + 1,
+                        byte: 0,
+                    })
+                    .expect("next line");
+            }
+            let (rank, next) = best.ok_or("検索パターンが見つかりません")?;
+            wrapped |= rank.0 == 1;
+            position = next;
+            outside = 0;
+        }
+        if self.search_offset.line {
+            position.line = (position.line as i128 + i128::from(self.search_offset.amount))
+                .clamp(0, (total - 1) as i128) as usize;
+            position.byte = 0;
+        } else if self.search_offset.amount != 0 {
+            position = self
+                .shift_search_position(position, i128::from(self.search_offset.amount))
+                .0;
+        }
+        Ok((position, wrapped))
     }
 }

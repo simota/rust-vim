@@ -12,12 +12,14 @@ python3 scripts/pty-smoke.py
 python3 scripts/pty-load.py
 python3 scripts/pty-save.py
 python3 scripts/pty-ex.py
+python3 scripts/pty-search.py
 python3 scripts/pty-expansion-cancel.py
 python3 scripts/pty-expansion-cancel.py --option
 python3 scripts/differential-ex-edit.py
 python3 scripts/differential-ex-lines.py
 python3 scripts/differential-ex-transfer.py
 python3 scripts/differential-search-address.py
+python3 scripts/differential-search.py
 python3 scripts/differential-ex-read.py
 python3 scripts/differential-ex-write-range.py
 python3 scripts/differential-ex-absolute.py

@@ -110,7 +110,17 @@ fn escape_and_invalid_prefixes_cancel_without_leaking_counts() {
         })
     );
     for text in ["gX", "d?", "ci[", "\"?", "di\u{1b}"] {
-        assert_eq!(parse(text), Parse::Invalid, "{text:?}");
+        let expected = if text == "d?" {
+            Parse::Done(Command::StartSearch {
+                forward: false,
+                op: Some(Operator::Delete),
+                register: None,
+                count: None,
+            })
+        } else {
+            Parse::Invalid
+        };
+        assert_eq!(parse(text), expected, "{text:?}");
     }
     assert_eq!(
         parse("i"),

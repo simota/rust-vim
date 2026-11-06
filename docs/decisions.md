@@ -733,3 +733,14 @@ VisualのNative buffer検索7例では、先頭の\%Vは開始位置だけを、
 検索式の区切りはskip_regexp_ex、コマンド名の事前走査はskip_rangeの規則を使う。Native7例のprobe（/tmp/rust-vim-search-delimiter-probe.json）で、集合外の\?だけが取り除かれること、集合内の未引用の区切りが検索成功後のE492を生むことを確認した。最初は集合を認識する一つの走査だけで全て決める案だったが、この実測とskip_rangeのコードに合わないため、2つの走査を別に持つ。純粋なパーサがコマンドを拒否した場合も、解決できるアドレスの状態変化を実行側で先に適用する。
 
 ファイル名の展開後に元の検索を再評価する方式は、?pattern?;/pattern/のようにsemicolonで検索基準が変わると別の範囲になる。read/write/wqではファイル名へ進む前に範囲を確定し、保留するコマンドのrangeだけを数値へ置き換える。ファイル名のPathBufと入力の出所/元の:レジスタは既存の別フィールドで維持する。engineにrv-ex型の範囲を持ち込む案は依存方向を変え、汎用の継続メタデータを増やす案はこの用途に不要なので採らない。見直し条件はNativeの検索順序、検索履歴、offset、semicolon、非同期継続やundoの反例。
+
+
+## 通常検索の入力と反復、同期走査のメモリ
+
+通常/Visualの検索にも既存command_lineを使い、SearchInputに方向・operator・register・countを持つ。Modeや文字列の中へモードを埋めず、入力欄の種別からviewへプロンプトを返す。CommandはCopyのまま保ち、変更履歴のChangeにだけ検索文字列を所有させる。入力待ちでは変更記録を確定せず、成功した編集と挿入本文を一つのドット反復へ記録する。単に最後の検索パターンを使う再生では、後から別の検索をした場合に元の変更を再現できないため採らない。
+
+固定Nativeのnormal_search/nv_next/do_search/searchit、incl/declと8例/7例のprobe（/tmp/rust-vim-normal-search-probe.json、normal-search-offset-probe.json）で、開始/終了のオフセット、再検索、番号付きレジスタ、Visual、失敗時にcursorを確定しない動作を確認した。文字offsetは空でない行のNULを飛ばし、空行は位置として保つ。n/Nで非折返しの検索が同じcursorへ戻る場合の再検索も保持する。集合と区切りの純粋な走査はExからengineへ移し、両方の実際の呼出元が同じ規則を使う。Exの範囲解決は既存公開APIを保つwrapperとAddressを受ける内部callbackへ分け、最初の検索offsetを共有状態へ渡す。
+
+初期の全一致配列は、1,000,000文字の/.がdebugで30秒の期限を超えたため使わない。候補だけを保持する走査へ変え、先頭付近の検索は約0.05秒/最大RSS約12.5 MiBでNativeの全状態へ一致した。末尾からの検索はこの後も10秒を超えたため、単に再試行せず計測で切り分けた。10k回のfindは27.3ms、30k回のbyte_to_posは305.4ms、10k回のline_contentは129.6msで、位置変換と行取得が支配的だった。行のバイト境界を再利用する実装へ直し、同じ1,000,000文字の末尾検索も2.53秒/12,548 KiBでNativeへ全状態一致した。これらはdebugの診断値であり、M5のrelease性能基準の代替ではない。
+
+regex-cursorのInput::move_toが先頭からチャンクを順に進めることも固定版ソースで確認し、Cursorを要求位置のチャンクから開始する。既存のbacktrackを保ち、後方文脈が必要なアンカーと単語境界、チャンクをまたぐcapture、EOF位置を検証する。live Visualと保存済みlinewise領域の違いもNative4例で確認した。見直し条件はNativeの検索/オフセット/変更反復/位置/レジスタ/マークの新しい反例、およびメモリと走査時間の再現性ある悪化。

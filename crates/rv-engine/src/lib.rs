@@ -22,6 +22,8 @@ mod put;
 mod register;
 mod repeat;
 mod search;
+mod search_pattern;
+pub use search_pattern::{normalize_search_pattern, search_pattern_end};
 mod special_register;
 pub use register::{Register, RegisterKind};
 mod input;
@@ -247,6 +249,8 @@ pub struct Editor {
     last_command: Option<String>,
     search_pattern: Option<rv_core::ByteText>,
     search_forward: bool,
+    search_input: Option<search::SearchInput>,
+    search_offset: search::SearchOffset,
     next_request: u64,
     message: Option<String>,
     message_acknowledgement: Option<MessageAcknowledgement>,
@@ -319,6 +323,8 @@ impl Default for Editor {
             last_command: None,
             search_pattern: None,
             search_forward: true,
+            search_input: None,
+            search_offset: Default::default(),
             next_request: 0,
             message: None,
             message_acknowledgement: None,
@@ -394,6 +400,13 @@ impl Editor {
         (self.cols, self.rows)
     }
 
+    pub fn command_line_prompt(&self) -> &'static str {
+        match self.search_input {
+            Some(input) if input.forward => "/",
+            Some(_) => "?",
+            None => ":",
+        }
+    }
     pub fn command_line(&self) -> Option<&str> {
         self.command_line.as_deref()
     }

@@ -26,6 +26,16 @@ pub fn resolve_range_with_current(
     last: usize,
     mut lookup: impl FnMut(&AddressBase<'_>, usize) -> Result<usize, String>,
 ) -> Result<ResolvedRange, String> {
+    resolve_range_addresses(range, current, last, |address, current| {
+        lookup(&address.base, current)
+    })
+}
+pub(super) fn resolve_range_addresses(
+    range: &RangeSpec<'_>,
+    current: &mut usize,
+    last: usize,
+    mut lookup: impl FnMut(&crate::Address<'_>, usize) -> Result<usize, String>,
+) -> Result<ResolvedRange, String> {
     let mut result = ResolvedRange {
         first: *current,
         last: *current,
@@ -50,7 +60,7 @@ pub fn resolve_range_with_current(
                     AddressBase::Current => result.current as i128,
                     AddressBase::Last => last as i128,
                     AddressBase::Line(line) => i128::from(*line),
-                    base => lookup(base, result.current)? as i128,
+                    _ => lookup(address, result.current)? as i128,
                 };
                 let line = if let Some(initial) = address.search_offset {
                     (base + i128::from(initial)).clamp(1, last as i128) + i128::from(address.offset)

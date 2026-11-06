@@ -192,3 +192,13 @@ fn the_first_adjacent_search_offset_clamps_before_later_offsets() {
     e.execute_ex("/hit/ +100y c");
     assert!(e.register(RegisterName::new('c').unwrap()).is_none());
 }
+
+#[test]
+fn ex_search_offset_is_reused_by_normal_mode_search_repeats() {
+    let mut e =
+        Editor::with_text("hit\nother\nhit\nlast".into()).with_ex_handler(Rc::new(rv_ex::Executor));
+    e.execute_ex("/hit/+1y a");
+    assert_eq!(register(&e, 'a'), "last\n");
+    e.handle(Event::Key(Key::Char('n')));
+    assert_eq!(e.cursor(), (3, 0));
+}

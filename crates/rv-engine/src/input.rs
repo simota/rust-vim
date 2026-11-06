@@ -101,6 +101,7 @@ impl Editor {
         self.macro_active = false;
         self.record_register_pending = false;
         self.command_line = None;
+        self.search_input = None;
         self.parser.reset();
         if matches!(self.mode, Mode::Visual { .. }) {
             self.leave_visual();
@@ -154,6 +155,7 @@ impl Editor {
                     self.leave_visual();
                 }
                 self.command_line = None;
+                self.search_input = None;
                 self.parser.reset();
             }
             return Vec::new();
@@ -188,17 +190,32 @@ impl Editor {
                 self.command_line_typed = true;
             }
             match key {
-                Key::Escape => self.command_line = None,
+                Key::Escape => {
+                    self.command_line = None;
+                    if self.search_input.take().is_some() {
+                        self.pending_change = None;
+                    }
+                }
                 Key::Enter | Key::Char('\n') => {
                     let command = self.command_line.take().expect("command line");
+                    if let Some(input) = self.search_input.take() {
+                        self.complete_search_input(&command, input);
+                        return Vec::new();
+                    }
                     let effects = self.execute_ex(&command);
                     if !command.is_empty() && self.command_line_typed {
                         self.last_command = Some(command);
                     }
                     return effects;
                 }
-                Key::Backspace => {
-                    command.pop();
+                Key::Backspace | Key::Char('\x08' | '\x7f') => {
+                    if command.is_empty() && self.search_input.is_some() {
+                        self.command_line = None;
+                        self.search_input = None;
+                        self.pending_change = None;
+                    } else {
+                        command.pop();
+                    }
                 }
                 Key::Char(c) if !c.is_control() || literal_tab => command.push(c),
                 _ => {}
@@ -289,7 +306,23 @@ impl Editor {
                 Command::Redo { count } => self.undo_changes(true, count.unwrap_or(1)),
                 Command::EarlierChange { count } => self.move_history(false, count.unwrap_or(1)),
                 Command::LaterChange { count } => self.move_history(true, count.unwrap_or(1)),
+                Command::StartSearch {
+                    forward,
+                    op,
+                    register,
+                    count,
+                } => {
+                    self.search_input = Some(crate::search::SearchInput {
+                        forward,
+                        op,
+                        register,
+                        count,
+                    });
+                    self.command_line = Some(String::new());
+                    self.command_line_typed = false;
+                }
                 Command::StartEx => {
+                    self.search_input = None;
                     self.command_line = Some(String::new());
                     self.command_line_typed = false;
                 }

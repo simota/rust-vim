@@ -254,3 +254,23 @@ fn macro_recording_status_keeps_the_buffer_cursor_and_yields_to_commands() {
     assert!((0..30).all(|col| frame.cell(col, 3).unwrap().text == " "));
     assert_eq!(frame.cursor(), Some((0, 0)));
 }
+
+#[test]
+fn search_prompts_show_the_direction_and_disappear_on_cancel() {
+    use rv_engine::Key;
+    for prompt in ['/', '?'] {
+        let mut editor = Editor::with_text("日本".into());
+        editor.handle(Event::Resize { cols: 8, rows: 3 });
+        editor.handle(Event::Key(Key::Char(prompt)));
+        editor.handle(Event::Key(Key::Char('日')));
+        let mut frame = Frame::new(8, 3);
+        render(&editor, &mut frame);
+        assert_eq!(frame.cell(0, 2).unwrap().text, prompt.to_string());
+        assert_eq!(frame.cell(1, 2).unwrap().text, "日");
+        assert_eq!(frame.cursor(), Some((3, 2)));
+        editor.handle(Event::Key(Key::Escape));
+        render(&editor, &mut frame);
+        assert_eq!(frame.cell(0, 2).unwrap().text, " ");
+        assert_eq!(frame.cursor(), Some((0, 0)));
+    }
+}

@@ -6,6 +6,7 @@ use crate::{
 pub(super) struct Change {
     command: Command,
     insert: Vec<Key>,
+    search: Option<String>,
     visual: Option<crate::visual::Shape>,
 }
 impl Editor {
@@ -13,6 +14,10 @@ impl Editor {
         self.pending_change = match command {
             Command::OperateVisual {
                 op: Operator::Delete | Operator::Change,
+                ..
+            }
+            | Command::StartSearch {
+                op: Some(Operator::Delete | Operator::Change),
                 ..
             }
             | Command::EnterInsert { .. }
@@ -25,6 +30,7 @@ impl Editor {
             } => Some(Change {
                 command,
                 insert: Vec::new(),
+                search: None,
                 visual: if matches!(self.mode, Mode::Visual { replay: true, .. }) {
                     self.last_change.as_ref().and_then(|change| change.visual)
                 } else {
@@ -40,6 +46,7 @@ impl Editor {
     }
     pub(super) fn finish_change(&mut self) {
         if self.mode == Mode::Normal
+            && self.command_line.is_none()
             && let Some(change) = self.pending_change.take()
         {
             self.last_change = Some(change);
@@ -50,6 +57,10 @@ impl Editor {
             self.pending_change.as_ref().map(|c| c.command),
             Some(
                 Command::EnterInsert { .. }
+                    | Command::StartSearch {
+                        op: Some(Operator::Change),
+                        ..
+                    }
                     | Command::OperateVisual {
                         op: Operator::Change,
                         ..
@@ -71,6 +82,11 @@ impl Editor {
             _ => InsertEntry::Insert,
         };
         self.begin_change(Command::EnterInsert { entry, count: None });
+    }
+    pub(super) fn save_search_change(&mut self, raw: &str) {
+        if let Some(change) = self.pending_change.as_mut() {
+            change.search = Some(raw.to_owned());
+        }
     }
     pub(super) fn save_insert_change(&mut self, keys: &[Key]) {
         if let Some(change) = self.pending_change.as_mut() {
@@ -100,7 +116,8 @@ impl Editor {
             | Command::DeleteChar { count: old, .. }
             | Command::Replace { count: old, .. }
             | Command::Operate { count: old, .. }
-            | Command::Put { count: old, .. } => {
+            | Command::Put { count: old, .. }
+            | Command::StartSearch { count: old, .. } => {
                 if count.is_some() {
                     *old = count;
                 }
@@ -110,13 +127,15 @@ impl Editor {
         if let Command::OperateVisual { register, .. }
         | Command::DeleteChar { register, .. }
         | Command::Operate { register, .. }
-        | Command::Put { register, .. } = &mut command
+        | Command::Put { register, .. }
+        | Command::StartSearch { register, .. } = &mut command
             && let Some(name) = register
             && ('1'..='8').contains(&name.as_char())
         {
             *register = RegisterName::new(char::from(name.as_char() as u8 + 1));
         }
         let insert = change.insert.clone();
+        let search = change.search.clone();
         let visual = change.visual;
         let mut keys = if let Command::OperateVisual { op, register, .. } = command {
             self.replay_visual(visual.expect("visual change shape"));
@@ -132,11 +151,15 @@ impl Editor {
             }));
             keys
         } else {
-            command_keys(command)
+            command_keys(command, search.as_deref())
         };
         if matches!(
             command,
             Command::EnterInsert { .. }
+                | Command::StartSearch {
+                    op: Some(Operator::Change),
+                    ..
+                }
                 | Command::OperateVisual {
                     op: Operator::Change,
                     ..
@@ -152,13 +175,16 @@ impl Editor {
         self.prepend_script(keys);
     }
 }
-fn command_keys(command: Command) -> Vec<Key> {
+fn command_keys(command: Command, search: Option<&str>) -> Vec<Key> {
     let (register, count) = match command {
         Command::DeleteChar { register, count }
         | Command::Operate {
             register, count, ..
         }
         | Command::Put {
+            register, count, ..
+        }
+        | Command::StartSearch {
             register, count, ..
         } => (register, count),
         Command::EnterInsert { count, .. } | Command::Replace { count, .. } => (None, count),
@@ -173,6 +199,20 @@ fn command_keys(command: Command) -> Vec<Key> {
         text.push_str(&count.to_string());
     }
     match command {
+        Command::StartSearch { forward, op, .. } => {
+            if let Some(op) = op {
+                text.push(match op {
+                    Operator::Delete => 'd',
+                    Operator::Change => 'c',
+                    Operator::Yank => 'y',
+                });
+            }
+            text.push(if forward { '/' } else { '?' });
+            text.push_str(search.expect("recorded search input"));
+            let mut keys: Vec<_> = text.chars().map(Key::Char).collect();
+            keys.push(Key::Enter);
+            return keys;
+        }
         Command::Replace { replacement, .. } => {
             text.push('r');
             text.push(replacement);
@@ -194,6 +234,8 @@ fn command_keys(command: Command) -> Vec<Key> {
                     text.push(name);
                 }
                 Target::Motion(motion) => text.push_str(match motion {
+                    Motion::SearchRepeat { reverse: false } => "n",
+                    Motion::SearchRepeat { reverse: true } => "N",
                     Motion::Mark { .. } => unreachable!("handled mark motion"),
                     Motion::Left => "h",
                     Motion::Right => "l",

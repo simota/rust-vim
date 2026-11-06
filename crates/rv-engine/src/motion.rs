@@ -154,6 +154,10 @@ fn destination_in_mode(
 
 impl Editor {
     pub(super) fn execute_motion(&mut self, motion: Motion, count: Option<u32>) {
+        if let Motion::SearchRepeat { reverse } = motion {
+            self.repeat_search(reverse, count, None, None);
+            return;
+        }
         if motion == Motion::SpaceRight {
             for step in 0..count.unwrap_or(1) {
                 let pos = self.windows[self.active_window].cursor;
@@ -225,6 +229,7 @@ impl Editor {
             return;
         }
         let key = match motion {
+            Motion::SearchRepeat { .. } => unreachable!("handled search motion"),
             Motion::SpaceRight => unreachable!("handled space motion"),
             Motion::Mark { .. } => unreachable!("handled mark motion"),
             Motion::Left => 'h',

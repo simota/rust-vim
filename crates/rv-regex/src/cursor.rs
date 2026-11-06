@@ -6,8 +6,8 @@ pub(super) struct SnapshotCursor<'a> {
     offset: usize,
 }
 impl<'a> SnapshotCursor<'a> {
-    pub fn new(snapshot: &'a Snapshot) -> Self {
-        let (chunk, offset) = snapshot.chunk_at_byte(0).expect("snapshot start");
+    pub fn new(snapshot: &'a Snapshot, start: usize) -> Self {
+        let (chunk, offset) = snapshot.chunk_at_byte(start).expect("snapshot start");
         Self {
             snapshot,
             chunk: chunk.as_bytes(),

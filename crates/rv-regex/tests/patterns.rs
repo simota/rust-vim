@@ -259,3 +259,28 @@ fn quoted_class_hyphens_do_not_create_a_range() {
             .is_none()
     );
 }
+
+#[test]
+fn a_search_starting_in_a_later_chunk_keeps_earlier_anchor_context() {
+    let snapshot = Buffer::new("a".repeat(100_000)).snapshot();
+    let start = snapshot.chunk_at_byte(0).unwrap().0.len();
+    for pattern in ["^a", r"\<a"] {
+        assert!(
+            Regex::compile(pattern, CompileOptions::default())
+                .unwrap()
+                .find(&snapshot, start, None)
+                .unwrap()
+                .is_none(),
+            "{pattern}"
+        );
+    }
+    assert_eq!(
+        Regex::compile("$", CompileOptions::default())
+            .unwrap()
+            .find(&snapshot, snapshot.len_bytes(), None)
+            .unwrap()
+            .unwrap()
+            .range,
+        100_000..100_000
+    );
+}

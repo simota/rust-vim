@@ -81,10 +81,10 @@ fn scan(
     }
     (None, output)
 }
-pub(super) fn end(text: &str, start: usize, delimiter: char) -> Option<usize> {
+pub fn search_pattern_end(text: &str, start: usize, delimiter: char) -> Option<usize> {
     scan(text, start, Some(delimiter), false).0
 }
-pub(super) fn normalize(pattern: &str, forward: bool) -> String {
+pub fn normalize_search_pattern(pattern: &str, forward: bool) -> String {
     if forward {
         pattern.to_owned()
     } else {

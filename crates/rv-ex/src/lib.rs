@@ -1,7 +1,6 @@
 //! Exの純粋な構文解析と、同期のコマンド実行。
 mod address;
 mod range;
-mod search_pattern;
 pub use range::{ResolvedRange, resolve_range, resolve_range_with_current};
 mod executor;
 mod filename;
@@ -215,7 +214,7 @@ impl<'a> Cursor<'a> {
             Some(delimiter @ ('/' | '?')) => {
                 self.take();
                 let start = self.at;
-                let end = search_pattern::end(self.text, start, delimiter)
+                let end = rv_engine::search_pattern_end(self.text, start, delimiter)
                     .ok_or_else(|| self.error("検索アドレスが閉じられていません"))?;
                 self.at = end;
                 AddressBase::Search {

@@ -115,7 +115,7 @@ fn render_status(editor: &Editor, frame: &mut Frame) {
     });
     let content = editor
         .command_line()
-        .map(|text| (":", text, true))
+        .map(|text| (editor.command_line_prompt(), text, true))
         .or_else(|| status.as_deref().map(|text| ("", text, true)))
         .or_else(|| visual.as_deref().map(|text| ("", text, false)))
         .or_else(|| recording.as_deref().map(|text| ("", text, false)));

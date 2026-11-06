@@ -11,7 +11,7 @@ pub(super) fn lookup(
             .map(|pos| pos.line + 1)
             .ok_or("マークがありません".into()),
         AddressBase::Search { pattern, forward } => editor.search_address(
-            &crate::search_pattern::normalize(pattern, *forward),
+            &rv_engine::normalize_search_pattern(pattern, *forward),
             *forward,
             current,
         ),
@@ -21,9 +21,14 @@ pub(super) fn lookup(
 pub(super) fn resolve(editor: &mut Editor, range: &RangeSpec<'_>) -> Result<ResolvedRange, String> {
     let mut current = editor.cursor().0 + 1;
     let last = editor.buffer().line_count();
-    let result = crate::resolve_range_with_current(range, &mut current, last, |base, current| {
-        lookup(editor, base, current)
-    });
+    let result =
+        crate::range::resolve_range_addresses(range, &mut current, last, |address, current| {
+            let result = lookup(editor, &address.base, current);
+            if matches!(address.base, AddressBase::Search { .. }) {
+                editor.remember_search_line_offset(address.search_offset);
+            }
+            result
+        });
     if current != editor.cursor().0 + 1 {
         let mut cursor = editor
             .window(editor.active_window_id())

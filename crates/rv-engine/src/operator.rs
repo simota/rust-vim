@@ -9,6 +9,10 @@ impl Editor {
         count: Option<u32>,
         register: Option<RegisterName>,
     ) {
+        if let crate::Motion::SearchRepeat { reverse } = motion {
+            self.repeat_search(reverse, count, Some(op), register);
+            return;
+        }
         if let crate::Motion::Mark { name, .. } = motion
             && self
                 .file_marks

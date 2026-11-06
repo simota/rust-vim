@@ -26,6 +26,7 @@ pub enum Motion {
     WordBack,
     WordEnd,
     Mark { name: char, linewise: bool },
+    SearchRepeat { reverse: bool },
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Operator {
@@ -106,6 +107,12 @@ pub enum Command {
         count: Option<u32>,
     },
     StartEx,
+    StartSearch {
+        forward: bool,
+        op: Option<Operator>,
+        register: Option<RegisterName>,
+        count: Option<u32>,
+    },
     Record,
     SetMark {
         name: char,
@@ -371,6 +378,14 @@ impl Parser {
                 _ => Parse::Invalid,
             };
         }
+        if matches!(c, '/' | '?') {
+            return Parse::Done(Command::StartSearch {
+                forward: c == '/',
+                op: self.operator,
+                register: self.register,
+                count: self.count(),
+            });
+        }
         let motion = match c {
             'h' => Some(Motion::Left),
             'l' => Some(Motion::Right),
@@ -384,6 +399,7 @@ impl Parser {
             'w' => Some(Motion::WordForward),
             'b' => Some(Motion::WordBack),
             'e' => Some(Motion::WordEnd),
+            'n' | 'N' => Some(Motion::SearchRepeat { reverse: c == 'N' }),
             _ => None,
         };
         if let Some(motion) = motion {

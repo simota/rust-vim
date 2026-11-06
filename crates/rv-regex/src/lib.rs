@@ -301,7 +301,7 @@ impl Regex {
             Engine::Linear(regex) => {
                 let mut captures = regex.create_captures();
                 regex.captures(
-                    regex_cursor::Input::new(cursor::SnapshotCursor::new(snapshot))
+                    regex_cursor::Input::new(cursor::SnapshotCursor::new(snapshot, start))
                         .range(start..snapshot.len_bytes()),
                     &mut captures,
                 );

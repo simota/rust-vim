@@ -40,6 +40,7 @@ pub fn resolve_operator_motion(
     let mut next = pos;
     let mut kind = MotionKind::Exclusive;
     match motion {
+        Motion::SearchRepeat { .. } => return None,
         Motion::Mark { name, linewise } => {
             next = crate::motion::mark_destination(buffer, name, linewise)?;
             if linewise {

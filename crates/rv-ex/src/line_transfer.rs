@@ -20,14 +20,12 @@ pub(super) fn execute(
         numbered |= flag == '#';
         flags = flags[1..].trim_start_matches([' ', '\t']);
     }
-    let destination = crate::resolve_range(
+    let destination = crate::address::resolve(
+        editor,
         &RangeSpec::Addresses {
             addresses: vec![address],
             separators: Vec::<Separator>::new(),
         },
-        editor.cursor().0 + 1,
-        editor.buffer().line_count(),
-        |base, current| crate::address::lookup(editor, base, current),
     )?
     .last;
     editor.transfer_lines(
