@@ -39,6 +39,7 @@ python3 scripts/differential-filename-patterns.py
 python3 scripts/differential-shell-options.py
 python3 scripts/differential-typed-options.py
 python3 scripts/differential-regex.py
+python3 scripts/differential-highlights.py
 python3 scripts/differential-shellcmdflags.py
 python3 scripts/pty-key.py
 python3 scripts/pty-undo.py

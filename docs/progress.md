@@ -2,16 +2,16 @@
 
 ## 現在
 
-M0/M1/M2の実装とローカル通過条件を完了。M3はExパーサとExecutorの注入、非同期ファイル操作、名前の環境/glob/shell展開とshell系オプションを実装中。今回、空shellの通常展開で警告を保って元名へ保存・読込し、後続Ex/生成入力/履歴/確認待ちをNativeに合わせた。続いてsetの環境/ホーム展開を非同期I/Oへ接続した。グローバルBool/Intのset構文も追加した。Exの行削除/ヤンクも接続した。Exの移動/複写も接続した。最新のworkspaceテストは645件/ignore0、fmt・clippy・build成功。詳細なNative/pty検証結果は末尾に記録する。
-M3のファイルMVP残件・編集/regex/mapping/options/全差分/30分fuzz、M4/M5、最新cloneでの全CI/リリース検証は未達。goal active/PARTIAL。
+M0/M1/M2の実装とローカル通過条件を完了。M3はExパーサ/Executor、非同期ファイル操作、名前展開、shell系とglobal Bool/Intオプション、Exのd/y/m/t、正規表現の基礎、Ex検索アドレス、通常/Visualの同期検索を実装した。パーサfuzzは正規表現/Exを各1801秒走査して成功した。全文ハイライトの走査基礎を追加し、最新のworkspaceテストは705件/ignore0、fmt・clippy・build成功。詳細なNative/pty検証結果は末尾に記録する。
+hlsearch/incsearchのワーカー/描画、iskeyword変更、置換/global/マッピング、setのローカル定義/値とファイルMVP残件、M3全体の差分条件、M4/M5、最新cloneでの全CI/リリース検証は未達。goal active/PARTIAL。
 
 ## 作業の範囲と検証計画
 
-全体はM0〜M5とリリース検証。M2の生成反例は先行失敗→最小修正→同じ全コーパスで検証した。全runtime/Cargo154件を検証中固定し、完走後もhash不変を確認済み。外部送信/質問なし、人の確認待ちは既存4件のみ。
+全体はM0〜M5とリリース検証。M2の生成反例は先行失敗→最小修正→同じ全コーパスで検証した。M2の全runtime/Cargo154件は当該検証中に固定し、完走後もhash不変を確認済み。外部送信/質問なし、人の確認待ちはCI関連3件と夜間性能/夜間fuzzの計5件。
 
 ## 次の作業
 
-M3のファイルMVPとsetの残りを進める。次はM3の正規表現ASTとマッチ処理を実装し、Exの検索アドレスへ接続する。setのローカル定義/値、ファイル名補完/制御文字とfilename残構文も残件として保持する。現時点のEx差分はファイル操作に偏っており、MVP各コマンド5件以上/合計100件以上のM3全体条件を満たしたとは扱わない。engineからrv-exへの逆依存とライブラリのI/Oを追加しない。
+次はhlsearch/incsearchのワーカーの所有と要求集約、版/世代の照合、入力途中のプレビューと取消、画面の検索スタイルへ走査結果を接続する。setのローカル定義/値、ファイル名補完/制御文字とfilename残構文も保持する。既存のEx差分をMVP各コマンド5件以上/合計100件以上のM3全体条件の達成とは扱わない。engineからrv-exへの逆依存とライブラリのI/Oを追加しない。
 
 ## 最新M2の検証証拠
 
@@ -1476,3 +1476,15 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - ローカル各30分の基準を満たしたため、M3通過条件のパーサファジングを完了にする。夜間workflowは未送信/未実行なのでチェックを開いたまま、許可された外部確認だけをhuman-verificationへ追加して計5件とする。内部の未完了作業を移したものではない。通常検索の後に確認したincsearchの入力途中7例（/tmp/rust-vim-incsearch-probe.json）では、検索レジスタを保持したままプレビューと描画だけが変わる。次はhlsearch/incsearchのワーカーと描画へ進む。
 - 実行器は1/0/-1/非数の各設定をexit2で拒否することも実行確認。Rust target2とseed32件はASan実行、manifest/lockはbuild/metadata --locked/clippy、Python実行器は負の設定4件と実際の30分×2、gitignoreは実行時生成物が追跡対象外になることを検証した。READMEを含む文書6ファイルとworkflowはコード/実測に照合し、workflowの外部実行は未確認として残す。/tmp/rust-vim-fuzz-audit.jsonへ45パスのhashと二つの結果、sourceが5d75e5eに一致する検査、統計、seed保持の検査を保存する。
 - ローカルファジングの完了はM3全体や最終リリースの完了を意味しない。hlsearch/incsearch、iskeyword変更、置換/global/マッピング、ローカル設定、他M3・M4/M5・最新clone全条件は未達。全CI/最新release性能は未検証。goal active/PARTIAL、人の確認待ちは外部夜間fuzzを加えた5件。
+
+
+## 全文ハイライト走査の基礎（2026-11-07）
+
+- 作業指示/最新進捗を再読し、9809706までの前回監査の29/45パスと、両fuzz結果のsource48パスをコミットへ照合して一致、作業ツリーcleanを確認した。goal active/PARTIALを確認し、次のhlsearch/incsearchを調査。coding-explore/plan/implementの方針で、まずI/Oのない全文走査を独立の一段階として追加する。ワーカー/要求集約/版照合/オプション/プレビュー/描画はこの変更に含めず、チェックリストの該当2項目は未完了のまま保持する。
+- `Regex::highlights` はバイト位置とEOFの `HighlightMap` を返す。ビット集合は本文の約1/8で、一致数に比例するRangeのVecを作らない。Unicodeの文字全体と行末の空一致を塗り、grapheme用のintersectsと範囲外照会を提供する。取消predicateを各findの前後に検査し、取消/エラーでは途中の結果を公開しない。単一findの中断は保証せず、将来のワーカーでの世代/版照合は別に必要である。
+- 先行7単体はAPI未定義でexit101（/tmp/rust-vim-highlight-scan-before.log）。最初のシェル記録はzshのreadonly変数statusへの代入でexit1になったため、別名に直してcargoのexit101を取得した。実装後は6成功/1失敗（同-after.log）。上限を試すパターンが線形matcherへ入っていたため、既存の上限テストと同じ後方参照の経路を明示し、バックトラックエラーを検証して7成功（同-fixed.log）。上限値や失敗を返す条件は弱めない。
+- Native固定ソースmatch.c:next_search_hlと実画面screenattrを使って比較し、21件目の\nで最終行末の描画が欠けてexit1（同-native.log）。反例を先行単体へ追加してexit101（同-eof-before.log）。描画用Cursorにだけ仮想最終LFを加え、その後の実在しない次行は捨てる。ロープを連結せず、通常findの入力範囲は維持する。同じ反例/既存の全ケースを残して成功（同-eof-after.log/native-final.log）。
+- 単体は9件へ拡張し、64bit境界をまたぐ部分一致のcontainsと全開始/終了位置のintersectsを独立に照合。100,000個の一致でも格納量が12,504 byteであること、取消とバックトラックエラーで部分結果が出ないことを検査した。Nativeは保存済みVisual範囲、Unicode、タブ、multiline、EOF、大小文字を含む79件の描画バイト位置が一致（同-native-complete.log）。通常regex-driverに明示的なhighlights入力を加え、既存の一致/capture/error比較は同じ経路/全fieldを保つ。ci.shへ新しい画面比較を追加した。
+- /tmp/rust-vim-highlight-scan-result.json/checks.logは2026-11-06T18:00:19.825829Z（JST 2026-11-07）returncode0（session98772）。rv-regex全29件、fmt check、workspace/all-targets/all-features clippy -D warnings、workspace/all-features tests705/ignore0、全feature workspace build、regex/ex/diff driver build、Nativeハイライト79/正規表現162/通常検索176、検索pty11と端末復元、ci.shのsh -nが成功。最新cloneの全CI、最新release性能、最終リリース条件の検証とは扱わない。
+- Rust5ファイルを単体/全workspace/Native/pty、Python1ファイルをNative実画面79件、ci.shの追加行を実行と構文検査、文書3ファイルをコード/実測に照合する。cargo tree --workspace --all-features --depth 1 --lockedで依存を確認し、製品依存の追加なし、ropeyはcoreだけ、rv-exの通常依存はengineだけ。追加TODO/FIXME/DEFERREDは0、git diff --check成功。監査を/tmp/rust-vim-highlight-scan-audit.jsonへ保存する。
+- 次はこの走査結果を要求の集約と取消を持つワーカーへ渡し、版/世代照合、hlsearch/incsearchの入力と描画へ接続する。チェックリストのワーカー/検索スタイルは未完了で、人の確認待ちは5件のまま。M3全体・M4/M5・最新clone全条件は未達、goal active/PARTIAL。

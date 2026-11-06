@@ -1,7 +1,9 @@
 //! VimパターンのASTと、ロープ/行単位の正規表現実行。
 mod ast;
 mod cursor;
+mod highlights;
 pub use ast::{Ast, Case, ClassItem, Expr, Look, parse};
+pub use highlights::HighlightMap;
 use rv_core::Snapshot;
 use std::ops::{Range, RangeInclusive};
 
@@ -278,6 +280,15 @@ impl Regex {
         start: usize,
         visual: Option<RangeInclusive<usize>>,
     ) -> Result<Option<Match>, Error> {
+        self.find_with_final_newline(snapshot, start, visual, false)
+    }
+    fn find_with_final_newline(
+        &self,
+        snapshot: &Snapshot,
+        start: usize,
+        visual: Option<RangeInclusive<usize>>,
+        final_newline: bool,
+    ) -> Result<Option<Match>, Error> {
         let Some((chunk, offset)) = snapshot.chunk_at_byte(start) else {
             return Err(Error::Search("検索位置が範囲外です".into()));
         };
@@ -301,8 +312,12 @@ impl Regex {
             Engine::Linear(regex) => {
                 let mut captures = regex.create_captures();
                 regex.captures(
-                    regex_cursor::Input::new(cursor::SnapshotCursor::new(snapshot, start))
-                        .range(start..snapshot.len_bytes()),
+                    regex_cursor::Input::new(cursor::SnapshotCursor::new(
+                        snapshot,
+                        start,
+                        final_newline,
+                    ))
+                    .range(start..snapshot.len_bytes() + usize::from(final_newline)),
                     &mut captures,
                 );
                 let Some(found) = captures.get_match() else {

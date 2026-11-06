@@ -4,15 +4,22 @@ pub(super) struct SnapshotCursor<'a> {
     snapshot: &'a Snapshot,
     chunk: &'a [u8],
     offset: usize,
+    final_newline: bool,
 }
 impl<'a> SnapshotCursor<'a> {
-    pub fn new(snapshot: &'a Snapshot, start: usize) -> Self {
+    pub fn new(snapshot: &'a Snapshot, start: usize, final_newline: bool) -> Self {
         let (chunk, offset) = snapshot.chunk_at_byte(start).expect("snapshot start");
-        Self {
+        let mut cursor = Self {
             snapshot,
             chunk: chunk.as_bytes(),
             offset,
+            final_newline,
+        };
+        if final_newline && start == snapshot.len_bytes() {
+            cursor.chunk = b"\n";
+            cursor.offset = start;
         }
+        cursor
     }
     fn seek(&mut self, at: usize) {
         let (chunk, offset) = self.snapshot.chunk_at_byte(at).expect("snapshot chunk");
@@ -26,6 +33,11 @@ impl Cursor for SnapshotCursor<'_> {
     }
     fn advance(&mut self) -> bool {
         let next = self.offset + self.chunk.len();
+        if next == self.snapshot.len_bytes() && self.final_newline {
+            self.chunk = b"\n";
+            self.offset = next;
+            return true;
+        }
         if next >= self.snapshot.len_bytes() {
             return false;
         }
@@ -40,7 +52,7 @@ impl Cursor for SnapshotCursor<'_> {
         true
     }
     fn total_bytes(&self) -> Option<usize> {
-        Some(self.snapshot.len_bytes())
+        Some(self.snapshot.len_bytes() + usize::from(self.final_newline))
     }
     fn offset(&self) -> usize {
         self.offset

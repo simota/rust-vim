@@ -16,6 +16,16 @@ fn run(case: &Value) -> Value {
     let visual = case["visual"]
         .as_array()
         .map(|bounds| bounds[0].as_u64().unwrap() as usize..=bounds[1].as_u64().unwrap() as usize);
+    if case["highlights"].as_bool() == Some(true) {
+        return match regex.highlights(&snapshot, visual, || false) {
+            Ok(Some(map)) => json!({
+                "error": false,
+                "painted": (0..=snapshot.len_bytes()).filter(|&byte| map.contains(byte)).collect::<Vec<_>>()
+            }),
+            Ok(None) => unreachable!("取消していない走査"),
+            Err(_) => json!({"error": true}),
+        };
+    }
     match regex.find(
         &snapshot,
         case["start"].as_u64().unwrap_or(0) as usize,
