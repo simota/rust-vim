@@ -4,6 +4,13 @@ use std::io::{self, Read};
 fn run(case: &Value) -> Value {
     let text = case["text"].as_str().unwrap();
     let options = rv_regex::CompileOptions {
+        keyword: match case["keyword"].as_str() {
+            Some(value) => match rv_core::KeywordSet::parse(value) {
+                Ok(keyword) => keyword,
+                Err(_) => return json!({"error":true}),
+            },
+            None => rv_core::KeywordSet::default(),
+        },
         ignore_case: case["ignore_case"].as_bool().unwrap_or(false),
         smart_case: case["smart_case"].as_bool().unwrap_or(false),
         ..rv_regex::CompileOptions::default()

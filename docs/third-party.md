@@ -48,3 +48,5 @@ Exのコマンド名、省略形とbar/comment属性は固定Vim8.2.3995のsrc/e
 
 
 `crates/rv-core/src/keyword.rs` のiskeywordの字句/範囲/除外とLatin1の@展開は、固定Vim8.2.3995のsrc/charset.c（init_chartab）とsrc/misc1.c（skip_to_option_part）の規則を参照し、32 byteのRustの文字表として実装した。文字表への所属とutf_class_bufの文字種は区別し、Unicodeの分類区間は同じcharacter.rsで共有する。元ライセンスはlicenses/Vim.txtに保持する。設定の受理と全Latin1/Unicode代表の所属・分類は実Vimの代入結果とcharclass/\kで照合する。
+
+`crates/rv-core/src/composing.rs` の290区間は固定Vim8.2.3995のsrc/mbyte.c（utf_iscomposingのcombining表）に由来する。単語境界で基底文字を参照する規則はsrc/regexp.c（reg_prev_class）、src/mbyte.c（utf_head_off）、src/regexp_nfa.c（NFA_BOW/NFA_EOW）を参照してRustのロープ走査と生成アサーションへ適応した。元ライセンスはlicenses/Vim.txtに保持する。NFAの生成と文字遷移にはregex-cursorが公開するregex-automataのThompson NFAを使い、独自の正規表現パーサや文字遷移表を追加しない。

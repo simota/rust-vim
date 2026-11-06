@@ -1,6 +1,8 @@
 //! テキストの所有と変更通知。ropeyの型はこのcrateの外に公開しない。
 mod character;
+mod composing;
 pub use character::word_class;
+pub use composing::is_composing;
 mod keyword;
 pub use keyword::{KeywordError, KeywordSet};
 mod byte_text;

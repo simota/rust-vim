@@ -56,6 +56,29 @@ pub enum Expr {
     },
 }
 impl Expr {
+    pub(crate) fn nullable(&self) -> bool {
+        match self {
+            Self::Literal(_) | Self::Any(_) | Self::Class { .. } => false,
+            Self::Sequence(nodes) => nodes.iter().all(Self::nullable),
+            Self::Alternative(nodes) => nodes.iter().any(Self::nullable),
+            Self::Group { expr, .. } => expr.nullable(),
+            Self::Repeat { expr, min, .. } => *min == 0 || expr.nullable(),
+            _ => true,
+        }
+    }
+
+    pub(crate) fn word_boundary(&self) -> bool {
+        match self {
+            Self::WordStart | Self::WordEnd => true,
+            Self::Sequence(nodes) | Self::Alternative(nodes) => {
+                nodes.iter().any(Self::word_boundary)
+            }
+            Self::Group { expr, .. } | Self::Repeat { expr, .. } | Self::Look { expr, .. } => {
+                expr.word_boundary()
+            }
+            _ => false,
+        }
+    }
     pub(crate) fn depth(&self) -> usize {
         1 + match self {
             Self::Sequence(v) | Self::Alternative(v) => {

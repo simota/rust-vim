@@ -2,6 +2,8 @@
 mod ast;
 mod cursor;
 mod highlights;
+mod word_assertions;
+mod word_nfa;
 pub use ast::{Ast, Case, ClassItem, Expr, Look, parse};
 pub use highlights::HighlightMap;
 use rv_core::Snapshot;
@@ -27,6 +29,7 @@ impl std::fmt::Display for Error {
 impl std::error::Error for Error {}
 #[derive(Clone, Debug)]
 pub struct CompileOptions {
+    pub keyword: rv_core::KeywordSet,
     pub ignore_case: bool,
     pub smart_case: bool,
     pub backtrack_limit: usize,
@@ -34,6 +37,7 @@ pub struct CompileOptions {
 impl Default for CompileOptions {
     fn default() -> Self {
         Self {
+            keyword: rv_core::KeywordSet::default(),
             ignore_case: false,
             smart_case: false,
             backtrack_limit: 1_000_000,
@@ -54,6 +58,7 @@ pub struct Match {
 enum Engine {
     Linear(regex_cursor::engines::meta::Regex),
     Backtracking(fancy_regex::Regex),
+    WordLinear(word_nfa::WordNfa),
 }
 pub struct Regex {
     engine: Engine,
@@ -65,6 +70,7 @@ pub struct Regex {
     options: CompileOptions,
 }
 struct Emitter {
+    word: Option<word_assertions::WordAssertions>,
     ignore_case: bool,
     starts: usize,
     ends: usize,
@@ -89,8 +95,14 @@ impl Emitter {
             Expr::Any(true) => "[\\s\\S]".into(),
             Expr::StartLine => "^".into(),
             Expr::EndLine => "$".into(),
-            Expr::WordStart => r"\b{start}".into(),
-            Expr::WordEnd => r"\b{end}".into(),
+            Expr::WordStart => self
+                .word
+                .as_ref()
+                .map_or_else(|| r"\b{start}".into(), |word| word.start.clone()),
+            Expr::WordEnd => self
+                .word
+                .as_ref()
+                .map_or_else(|| r"\b{end}".into(), |word| word.end.clone()),
             Expr::Class {
                 negated,
                 items,
@@ -153,7 +165,12 @@ impl Emitter {
                 max,
                 greedy,
             } => {
-                let body = self.emit(expr);
+                let mut body = self.emit(expr);
+                if self.word.is_some() && expr.nullable() {
+                    // Keep the repeated capture in the backtracking VM. Delegating
+                    // it to the linear engine drops the last empty iteration.
+                    body.push_str(r"(?=[\s\S]|\z)");
+                }
                 let repeat = match max {
                     None => format!("{{{min},}}"),
                     Some(max) if min == max => format!("{{{min}}}"),
@@ -211,7 +228,13 @@ impl Regex {
             Case::Sensitive => false,
             Case::Options => options.ignore_case && !(options.smart_case && ast.has_uppercase),
         };
+        let boundaries = ast.expr.word_boundary();
+        let word_fancy = boundaries
+            && options.keyword != rv_core::KeywordSet::default()
+            && !ast.expr.multiline();
         let mut emitter = Emitter {
+            word: (boundaries && (ast.expr.fancy() || word_fancy))
+                .then(|| word_assertions::WordAssertions::new(options.keyword)),
             ignore_case: ignore,
             starts: 0,
             ends: 0,
@@ -222,8 +245,10 @@ impl Regex {
             if ignore { "i" } else { "" },
             emitter.emit(&ast.expr)
         );
-        let engine = if ast.expr.fancy() {
+        let engine = if ast.expr.fancy() || word_fancy {
             Engine::Backtracking(fancy(&template, &options)?)
+        } else if boundaries {
+            Engine::WordLinear(word_nfa::WordNfa::compile(&template, options.keyword)?)
         } else {
             Engine::Linear(
                 regex_cursor::engines::meta::Regex::new(&template)
@@ -243,6 +268,7 @@ impl Regex {
     pub fn engine_kind(&self) -> EngineKind {
         match self.engine {
             Engine::Linear(_) => EngineKind::Linear,
+            Engine::WordLinear(_) => EngineKind::Linear,
             Engine::Backtracking(_) => EngineKind::Backtracking,
         }
     }
@@ -309,6 +335,13 @@ impl Regex {
             }
         }
         match &self.engine {
+            Engine::WordLinear(engine) => {
+                Ok(engine.find(snapshot, start, final_newline).map(|slots| {
+                    self.result(engine.group(&slots, None).expect("whole match"), |name| {
+                        engine.group(&slots, Some(name))
+                    })
+                }))
+            }
             Engine::Linear(regex) => {
                 let mut captures = regex.create_captures();
                 regex.captures(
