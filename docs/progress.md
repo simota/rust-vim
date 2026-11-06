@@ -1202,3 +1202,12 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - prepare_filename_patternを追加し、backtick/単引用符/対応する}のある{を環境前処理より先にShellへ原パターンのまま渡す。escape/改行停止を保持し、`=expr`はシェルに流さず明示エラーとする。先行テストはAPI未定義でexit101（同-shell-route-before.log）、実装後rust-vim全tests成功（同-shell-route-after.log）。特殊パターンでlookupを呼ばないこと、未閉鎖brace/escape済みbrace/通常globが環境前処理へ進むことも検証。
 - 同-shell-route-result.json/checks.logは2026-11-06T10:37:11.776100Z returncode0（session36408）。変更crate tests、fmt check、workspace/all-targets/all-features clippy -D warnings、workspace/all-features tests548/ignore0、既存environment-driver buildとNative前処理20件が成功。同-shell-route-audit.jsonにterminal0/548/ignore0/既存Native20を保存しgit diff --check成功。Rust3はテストで実行、decisions/progressはNative/基準ソース/コード/実測へ照合。20件は既存の回帰検証で、実shell展開の成功件数ではない。CI/コーパス/比較fieldは保持。
 - 次は設定shellを明示的に受ける実展開サービスを実装し、brace・未解決環境・通常globの単一候補選択からExへ接続する。再帰glob、他M3/M4/M5/最新clone全条件も残る。ファイルMVPは未完了、goal active/PARTIAL、人の確認待ちは既存4件のみ。
+
+
+## 設定shellによる実展開サービス
+
+- 前turnは2a0c510でUnix特殊globの分岐をコミットしたprogress。今回も作業指示/進捗を再読し、基準os_unix.c mch_expand_wildcardsのSHELL_SPECIAL、zsh -G/print -N、POSIX vimglob、backtick直接実行、出力分離と存在確認を確認した。shell_expand_pathsを実行ファイル側I/O層へ追加し、shell/cwd/KEEPDOLLAR相当を明示的に受けるようにした。
+- 先行2テストはAPI未定義でexit101（/tmp/rust-vim-shell-expand-before.log）、実装後成功（同-after.log）。実Native比較の初回はescape済みbraceをシェルへ渡したため{a,b}でなくa/bとなり不一致（同-native.log）。Vimでは内部パターンに留まるので先行分岐を適用してglob_pathsへ委譲し、12件一致（同-native2.log）。分岐変更で通常*にはshell不要となり、旧missing-shell期待は失敗（同-after2.log）。同じ*入力は内部処理の成功を検証し、shellが必要な{a,b}でmissing-shellエラーを検証するよう更新。既存入力を保持し、特殊pattern中のセミコロンが追加コマンドを作らない実shellテストも追加した。
+- 最終同-shell-expand-result.json/checks.logは2026-11-06T10:41:13.176632Z returncode0（session4664）。変更crate tests、fmt check、workspace/all-targets/all-features clippy -D warnings、workspace/all-features tests551/ignore0、driver build、現在の基準shellを使ったNative12パス列挙が成功。braceの順序/重複/入れ子/空選択肢、escape、directory slash、backtick出力を照合した。CIへdriver buildと差分1行を追加し、旧コマンド保持、sh -n/git diff --check成功。同-shell-expand-audit.jsonへterminal0/551/ignore0/12/CI保持を記録した。
+- Rust4/Python1は実行検証、ci.shは構文/配線/保持/追加実行、decisions/progressは基準ソース/Native/コード/実測へ照合。Native12は現在のzsh設定での差分であり、全shellの互換性証明ではない。POSIX系は単体で経路・エスケープ・エラーを検証し、csh等は明示未対応。既存コーパスとfieldを保持した。
+- Ex新規保存先用NOTFOUNDポリシー、取消/timeout、shell設定とExへの接続、再帰glob、他M3/M4/M5/最新clone全条件は残る。ファイルMVPを完了にせずgoal active/PARTIAL、人の確認待ちは既存4件のみ。次は展開結果の単一候補選択と新規パス保持をNativeへ合わせて要求/応答へ接続する。

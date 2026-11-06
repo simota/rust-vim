@@ -1,11 +1,13 @@
 //! ファイルの復号・符号化と保存。
 mod filename;
 mod glob;
+mod shell;
 pub use filename::{
     EnvironmentExpansion, absolute_filename, expand_environment, path_modifiers,
     prepare_environment, prepare_filename_pattern, resolve_filename_modifiers, startup_filename,
 };
 pub use glob::{glob_component_matches, glob_paths};
+pub use shell::shell_expand_paths;
 mod recovery;
 mod saving;
 pub use recovery::{RecoveryStage, recover_file, recover_file_with_hook};

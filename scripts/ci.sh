@@ -2,7 +2,7 @@
 set -eu
 cargo build --workspace --all-features --locked
 cargo build -p rv-engine --example diff-driver --example mark-driver --locked
-cargo build -p rust-vim --example clipboard-driver --example ex-driver --example filename-driver --example filename-modifier-driver --example environment-driver --example glob-driver --example glob-path-driver --locked
+cargo build -p rust-vim --example clipboard-driver --example ex-driver --example filename-driver --example filename-modifier-driver --example environment-driver --example glob-driver --example glob-path-driver --example shell-glob-driver --locked
 cargo fmt --all --check
 cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
 cargo test --workspace --all-features --locked
@@ -24,6 +24,7 @@ python3 scripts/differential-filename-relative.py
 python3 scripts/differential-filename-environment.py
 python3 scripts/differential-glob-components.py
 python3 scripts/differential-glob-paths.py
+python3 scripts/differential-shell-globs.py
 python3 scripts/pty-key.py
 python3 scripts/pty-undo.py
 python3 scripts/pty-repeat.py

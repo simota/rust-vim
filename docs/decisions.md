@@ -513,3 +513,10 @@ globの集合構文内で[:alnum:]/alpha/blank/cntrl/digit/graph/lower/print/pun
 Nativeの{a,a}は重複を保持し、{a}はaへ展開されない。基準VimのUnix SPECIAL_WILDCHARはbacktick/単引用符/{で、環境前処理より先に機種依存のシェル経路へ委譲する。braceを通常globへ独自展開して全体sort/dedupする案は採らない。prepare_filename_patternでescape・改行停止・閉じ括弧の存在を基準ソースへ合わせて判定し、特殊パターンは環境置換前の原バイトで渡す。`=expr`はVim式でありシェルへ流さず未対応エラーにする。
 
 基準Vimの現在のshellは/usr/bin/zshであることを観測した。後続の実行サービスはshellを明示的に受け取り、その設定に従う必要がある。今回の分岐だけをbrace展開やシェル展開の実装完了とは扱わない。
+
+
+## 設定shellによるファイル名の実展開
+
+shell_expand_pathsは明示したshell/cwdとKEEPDOLLAR相当フラグを受ける。通常の内部パターンはglob_pathsへ渡し、特殊パターンだけをshellへ渡す。VimのSHELL_SPECIALとbacktick内外の規則に従ってコマンドを作り、zshでは-Gとprint -N、POSIX sh系ではvimglob関数で出力する。全体backtickは直接実行して改行区切りで読む。存在しない候補を除き、ディレクトリにはslashを付ける。順序と重複を保ち、全体sort/dedupしない。
+
+csh等の未対応出力形式は明示エラーとし、失敗したプロセスもエラーにする。式展開は実行しない。これは通常glob相当の存在確認モードであり、Exの新規保存先を許すNOTFOUNDポリシーや取消/timeout、設定オプションとExへの接続は後続作業とする。見直し条件はshell設定・区切り・特殊文字でNative反例が出る場合。
