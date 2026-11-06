@@ -2,7 +2,7 @@
 
 ## 現在
 
-M0/M1/M2の実装とローカル通過条件を完了。M3はExパーサ（c8ccb2a）、注入API（31d1815）、構造化ファイル操作（4b74c07）、保存完了後の継続（258d3d9）に続き、rv-exのExecutorを実行ファイルへ注入した。M1のwrite/quit/wq/recoverが実パーサを使い、Ex入口の471 Rust/ignore0と全既存pty/Ex9の後、同一buffer再読込のcore方針を追加し、最新477 Rust/ignore0、fmt/clippy/buildと既存Exを含むptyが成功。M3のExパーサ欄5項目を完了にした。
+M0/M1/M2の実装とローカル通過条件を完了。M3はExパーサとExecutorの注入、非同期ファイル操作、名前の環境/glob/shell展開とshell系オプションを実装中。今回、空shellの通常展開で警告を保って元名へ保存・読込し、後続Ex/生成入力/履歴/確認待ちをNativeに合わせた。最新のworkspaceテストは613件/ignore0、fmt・clippy・build成功。詳細なNative/pty検証結果は末尾に記録する。
 M3のファイルMVP残件・編集/regex/mapping/options/全差分/30分fuzz、M4/M5、最新cloneでの全CI/リリース検証は未達。goal active/PARTIAL。
 
 ## 作業の範囲と検証計画
@@ -11,7 +11,7 @@ M3のファイルMVP残件・編集/regex/mapping/options/全差分/30分fuzz、
 
 ## 次の作業
 
-M3のファイルMVP（:e/:r、範囲の解決と部分書き込み、filename展開の残り）とNative差分へ進む。同じファイルの:e!には新しいReload方針を使い、履歴/markを落とさず、ロード完了後の継続・force保護・現在カーソルとundoカーソルの違い・[]更新を先行テストへ固定する。各コマンド5件以上/合計100件以上のM3差分条件はまだ満たしていない。load/readは保存と違う完了通知を持つため、既存の保存継続へそのまま流用せず、成功/失敗/古い応答/入力/undoを先行テストで固定する。engineからrv-exへの逆依存とライブラリのI/Oを追加しない。
+M3のファイルMVPとsetの残りを進める。次はset値の環境/ホーム展開・MAXPATHL等の前処理、ファイル名補完/制御文字とfilename残構文。現時点のEx差分はファイル操作に偏っており、MVP各コマンド5件以上/合計100件以上のM3全体条件を満たしたとは扱わない。engineからrv-exへの逆依存とライブラリのI/Oを追加しない。
 
 ## 最新M2の検証証拠
 
@@ -1343,3 +1343,16 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - /tmp/rust-vim-shell-argv-verified-result.json/checks.logは2026-11-06T12:39:13.409843Z returncode0（session16890）。変更crate tests、fmt check、workspace/all-targets/all-features clippy -D warnings、workspace/all-features tests600/ignore0、全feature workspace build、5driver build、Native設定44/argv42/shell12/候補9/pipeline24/Ex96、既存含むpty53/取消pty1が成功。同-audit.jsonへterminal0と件数を保存。最後に説明commentだけを追加しfmt checkとdiff checkも成功。Rust8/Python4は単体/Native/実Ex/ptyで実行検証、文書3はコードと実測へ照合。sweepは15変更/15根拠、DEFERRED marker1/open1。全CI/最新性能は未検証。
 - 追加probe /tmp/rust-vim-empty-shell-boundary-probe.jsonで、Nativeは空shellの通常展開ではE91を出しながら元の引用名へ保存し、バッククォートでは保存しないことを確認。現在の一律Errでは通常展開の警告付き保存が未対応である。意図的な差異や人の確認待ちにはせず、shell.rsにDEFERRED markerを付け、次の最優先修正とする。
 - 次はこの警告付き保存と後続Exの中断を接続する。その後set値の環境展開・MAXPATHL等の前処理・ファイル名補完/制御文字、filename残構文へ進む。set/ファイルMVP全体・他M3・M4/M5・最新clone全条件は未達。goal active/PARTIAL、人の確認待ちは既存4件のみ。
+
+
+## 空shellの警告付きファイル操作と確認入力（2026-11-06）
+
+- 前回ab2c7c8で保留した通常展開の警告付き保存を実装。Ex用I/OのResolved/Skipped/WarnedとFilenameExpansionWarnedで元名/診断/要求IDを同時に渡す。legacy APIは警告をErrに保ち、実行ファイルとex-driverは診断付きAPIを使う。バッククォートの空shell、取消、期限は失敗のままであり、メッセージの文字列から成否を推測しない。
+- Nativeの境界probe（/tmp/rust-vim-warning-boundary-probe.py/json、warning-macro-probe.json）と固定ソースを確認。write/readは現在の操作を完了して後続Exを止め、editは後続Exを許す。どちらもマクロ等の生成末尾を破棄し、Typedを残す。後段の失敗は警告より優先し、IDが古い/二重/取消後の通知は無視する。先行テストはEvent未定義でexit101（/tmp/rust-vim-filename-warning-before.log）、実装後変更crate tests成功（同-after.log）。初回総合検証はclippyのcollapsible_ifでexit101（同-result.json/checks.log）となり、抑制せず修正。
+- Native全状態比較で:レジスタだけが不一致となった（同-final-result.json/checks.log）。do_cmdlineのnext_cmdlineと履歴更新を確認し、後続を捨てた場合は以前の履歴を維持する。先行する保存が同じ行にある場合も以前の値をPendingEx間で引き継ぐ。各反例の先行テストはexit101（同-history-before.log/history-chain-before.log）、修正後成功（同-history-after.log/history-chain-after.log）。
+- -esのwq実測だけでは対話時のwait_returnが見えず、ptyで保存後もEnter待ちとなる反例を得た（同-verified-result.json/checks.log、session40531/exit1）。main.c:getoutとmessage.c:wait_returnを確認し、保存完了後のQuitを確認入力まで保留する。先行テストもexit101（同-ack-before.log）、修正後は単体とNative/Rustの保存前後のpty検証が成功（同-ack-after.log/ack-pty.log）。生成末尾のEnterが勝手に終了確認にならないことも検査した。
+- 通常警告のEnterはカーソルを動かさないNative境界を追加確認（/tmp/rust-vim-warning-enter-probe.py/json）。最初のprobeはvim_stateがcwdを変えるという誤認があり、明示chdirで再実行し最初の結果は不採用。誤ったcwdにできた2ファイルは内容を照合して除去した。複数行のwriteとedit→writeで先行単体2件がカーソル移動の反例となりexit101（/tmp/rust-vim-warning-continue-before.log）。Continue/Quitの確認状態を設け、後続I/O/filename解決へ警告を引き継いで成功（同-after.log）。診断本文とviewの案内を分け、通常キーの再処理はTypedの順序/記録を保つ。editでエラー状態を解消してから後続quitに達する経路は以前の警告だけでは待たない。
+- 新規Rust単体は13件（rv-ex 11、I/O 2）。Native Exコーパス96→126、pty53→57へ拡張し、既存ケース/比較field/保存内容の検査は保つ。今回の最新総合検証より前の611件成功（/tmp/rust-vim-filename-warning-complete-result.json/checks.log）は通常確認待ち修正前であり、最新結果へ流用しない。
+- /tmp/rust-vim-warning-continue-result.json/checks.logは2026-11-06T13:44:02.742718Z returncode0（session39109）。変更4crate tests、fmt check、workspace/all-targets/all-features clippy -D warnings、workspace/all-features tests613/ignore0、全feature workspace build、5driver build、Native設定44/argv42/shell12/候補9/pipeline24/Ex126、既存含むpty57/取消pty1が成功。同-audit.jsonへterminal0/全件数/検証中runtime hash不変を記録。監査の最初の試行は取消ptyのログ見出しを誤記してassert失敗し、実際の見出しと成功文へ照合して成功した。
+- Rust12ファイルは単体/driver/実Ex/pty、Python2ファイルはNative/ptyで実行検証。文書3ファイルはコード/実測へ照合、sweepは17変更/17根拠・追加marker0/open0、依存グラフとgit diff --check成功。今回のDEFERREDは解消したが、ファイルMVPの全体チェックは未完了のまま。全CI/最新clone/最新性能を検証済みとは扱わない。
+- 次はset値の環境/ホーム展開・MAXPATHL等の前処理、ファイル名補完/制御文字、filename残構文へ進む。set/ファイルMVP全体・他M3・M4/M5・最新clone全条件は未達。goal active/PARTIAL、人の確認待ちは既存4件のみ。

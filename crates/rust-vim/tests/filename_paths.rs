@@ -608,3 +608,52 @@ fn empty_shell_is_an_error_even_when_flags_name_an_executable() {
     assert!(result.is_err());
     assert!(!temp.path().join("unexpected").exists());
 }
+
+#[test]
+fn diagnostic_resolution_preserves_the_filename_with_an_empty_shell_warning() {
+    use rust_vim::fileio::{
+        ExpansionControl, ExpansionShell, FilenameExpansion,
+        resolve_ex_filename_pattern_diagnostics,
+    };
+    let temp = tempfile::tempdir().unwrap();
+    let result = resolve_ex_filename_pattern_diagnostics(
+        Path::new("'literal'"),
+        temp.path(),
+        ExpansionShell::from(Path::new("")),
+        |_| None,
+        ExpansionControl::default(),
+    )
+    .unwrap();
+    let FilenameExpansion::Warned { path, warning } = result else {
+        panic!("expected warning")
+    };
+    assert_eq!(path.value, Path::new("'literal'"));
+    assert_eq!(path.absolute, temp.path().join("'literal'"));
+    assert!(!warning.0.is_empty());
+    assert!(!temp.path().join("'literal'").exists());
+}
+
+#[test]
+fn expired_or_cancelled_resolution_cannot_turn_into_a_warning_success() {
+    use rust_vim::fileio::{
+        ExpansionControl, ExpansionShell, resolve_ex_filename_pattern_diagnostics,
+    };
+    use std::{sync::atomic::AtomicBool, time::Duration};
+    for (cancelled, timeout) in [(true, Duration::from_secs(1)), (false, Duration::ZERO)] {
+        let temp = tempfile::tempdir().unwrap();
+        let cancelled = AtomicBool::new(cancelled);
+        assert!(
+            resolve_ex_filename_pattern_diagnostics(
+                Path::new("'literal'"),
+                temp.path(),
+                ExpansionShell::from(Path::new("")),
+                |_| None,
+                ExpansionControl {
+                    timeout,
+                    cancelled: &cancelled
+                }
+            )
+            .is_err()
+        );
+    }
+}

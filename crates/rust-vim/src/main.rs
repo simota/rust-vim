@@ -62,7 +62,7 @@ fn submit(
                 let result = lease.and_then(|lease| {
                     cwd.map_err(|error| rv_core::IoError(error.to_string()))
                         .and_then(|cwd| {
-                            rust_vim::fileio::resolve_ex_filename_pattern_with_shell(
+                            rust_vim::fileio::resolve_ex_filename_pattern_diagnostics(
                                 &pattern,
                                 &cwd,
                                 rust_vim::fileio::ExpansionShell {
@@ -77,11 +77,22 @@ fn submit(
                         })
                 });
                 Ok(match result {
-                    Ok(Some(path)) => Event::FilenameResolved {
-                        request,
-                        result: Ok(path),
-                    },
-                    Ok(None) => Event::FilenameExpansionSkipped { request },
+                    Ok(rust_vim::fileio::FilenameExpansion::Resolved(path)) => {
+                        Event::FilenameResolved {
+                            request,
+                            result: Ok(path),
+                        }
+                    }
+                    Ok(rust_vim::fileio::FilenameExpansion::Skipped) => {
+                        Event::FilenameExpansionSkipped { request }
+                    }
+                    Ok(rust_vim::fileio::FilenameExpansion::Warned { path, warning }) => {
+                        Event::FilenameExpansionWarned {
+                            request,
+                            path,
+                            warning,
+                        }
+                    }
                     Err(error) => Event::FilenameResolved {
                         request,
                         result: Err(error),

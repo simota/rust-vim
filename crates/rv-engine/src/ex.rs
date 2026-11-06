@@ -22,6 +22,24 @@ impl From<&str> for ResolvedFilename {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ExWarningPolicy {
+    Continue,
+    Stop,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MessageAcknowledgement {
+    Continue,
+    Quit,
+}
+
+#[derive(Clone)]
+struct PendingWarning {
+    message: String,
+    policy: ExWarningPolicy,
+}
+
 pub(super) struct PendingEx {
     pub request: RequestId,
     pub command: String,
@@ -29,6 +47,8 @@ pub(super) struct PendingEx {
     pub(super) filename: bool,
     filename_source: Option<std::path::PathBuf>,
     resolved: Vec<std::path::PathBuf>,
+    warning: Option<PendingWarning>,
+    previous_command: Option<String>,
 }
 
 /// 実装の所有者は実行ファイル。engineからrv-exへは依存しない。
@@ -37,6 +57,14 @@ pub trait ExHandler {
         true
     }
     fn execute(&self, editor: &mut Editor, command: &str) -> Result<Vec<Effect>, String>;
+    fn resume_filenames_warned(
+        &self,
+        _editor: &mut Editor,
+        _command: &str,
+        _paths: Vec<std::path::PathBuf>,
+    ) -> Result<(Vec<Effect>, ExWarningPolicy), String> {
+        Err("警告付きのファイル名解決には未対応です".into())
+    }
     fn resume_filenames(
         &self,
         editor: &mut Editor,
@@ -59,6 +87,50 @@ pub trait ExHandler {
 }
 
 impl Editor {
+    pub fn message_acknowledgement(&self) -> Option<MessageAcknowledgement> {
+        self.message_acknowledgement
+    }
+
+    fn continue_ex_warning(&mut self, warning: Option<PendingWarning>, effects: &mut Vec<Effect>) {
+        let Some(warning) = warning else {
+            return;
+        };
+        if let Some(next) = self.pending_ex.as_mut() {
+            if next.warning.is_none() {
+                next.warning = Some(warning);
+            }
+            return;
+        }
+        if effects.contains(&Effect::Quit) {
+            if warning.policy == ExWarningPolicy::Continue {
+                return;
+            }
+            effects.retain(|effect| *effect != Effect::Quit);
+            self.message_acknowledgement = Some(MessageAcknowledgement::Quit);
+        } else {
+            self.message_acknowledgement = Some(MessageAcknowledgement::Continue);
+        }
+        if self.message.is_none() {
+            self.message = Some(warning.message);
+        }
+    }
+
+    fn report_ex_warning(&mut self, warning: String, policy: ExWarningPolicy) -> bool {
+        self.flush_generated_input();
+        let mut stopped_tail = false;
+        if let Some(pending) = self.pending_ex.as_mut() {
+            if policy == ExWarningPolicy::Stop {
+                stopped_tail = !pending.command.is_empty();
+                pending.command.clear();
+            }
+            pending.warning = Some(PendingWarning {
+                message: warning.clone(),
+                policy,
+            });
+        }
+        self.message = Some(warning);
+        stopped_tail
+    }
     pub fn with_ex_handler(mut self, handler: Rc<dyn ExHandler>) -> Self {
         self.ex_handler = Some(handler);
         self
@@ -104,6 +176,8 @@ impl Editor {
             filename: false,
             filename_source: None,
             resolved: Vec::new(),
+            warning: None,
+            previous_command: self.last_command.clone(),
         });
         Ok(())
     }
@@ -123,6 +197,8 @@ impl Editor {
             filename: false,
             filename_source: None,
             resolved: Vec::new(),
+            warning: None,
+            previous_command: self.last_command.clone(),
         });
         Ok(())
     }
@@ -160,6 +236,8 @@ impl Editor {
             filename: true,
             filename_source: Some(path.clone()),
             resolved,
+            warning: None,
+            previous_command: self.last_command.clone(),
         });
         Ok(vec![Effect::ResolveFilename { request, path }])
     }
@@ -217,6 +295,24 @@ impl Editor {
         request: RequestId,
         result: Result<Option<ResolvedFilename>, rv_core::IoError>,
     ) -> Vec<Effect> {
+        self.finish_filename_completion(request, result, None)
+    }
+
+    pub(super) fn finish_filename_warning(
+        &mut self,
+        request: RequestId,
+        path: ResolvedFilename,
+        warning: rv_core::IoError,
+    ) -> Vec<Effect> {
+        self.finish_filename_completion(request, Ok(Some(path)), Some(warning.0))
+    }
+
+    fn finish_filename_completion(
+        &mut self,
+        request: RequestId,
+        result: Result<Option<ResolvedFilename>, rv_core::IoError>,
+        warning: Option<String>,
+    ) -> Vec<Effect> {
         if self
             .pending_ex
             .as_ref()
@@ -228,6 +324,7 @@ impl Editor {
         self.current_input = pending.input;
         self.message = None;
         let handler = self.ex_handler.clone().expect("filename handler");
+        let previous_command = pending.previous_command.clone();
         let result = result.map_err(|error| error.0).and_then(|path| {
             let Some(path) = path else {
                 return handler.skip_filename(self, &pending.command);
@@ -243,8 +340,20 @@ impl Editor {
                 }
             }
             pending.resolved.push(path.value);
-            handler.resume_filenames(self, &pending.command, pending.resolved)
+            if let Some(warning) = warning {
+                let (effects, policy) =
+                    handler.resume_filenames_warned(self, &pending.command, pending.resolved)?;
+                if self.report_ex_warning(warning, policy) {
+                    self.last_command = previous_command.clone();
+                }
+                Ok(effects)
+            } else {
+                handler.resume_filenames(self, &pending.command, pending.resolved)
+            }
         });
+        if let Some(pending) = self.pending_ex.as_mut() {
+            pending.previous_command = previous_command;
+        }
         let mut effects = match result {
             Ok(effects) => effects,
             Err(message) => {
@@ -253,6 +362,7 @@ impl Editor {
                 Vec::new()
             }
         };
+        self.continue_ex_warning(pending.warning, &mut effects);
         if effects.contains(&Effect::Quit) {
             self.input.clear();
         } else {
@@ -275,12 +385,23 @@ impl Editor {
             return effects;
         }
         let pending = self.pending_ex.take().expect("matching Ex I/O");
-        if !succeeded {
+        if !succeeded || pending.warning.is_some() {
             self.flush_generated_input();
-        } else if !effects.contains(&Effect::Quit) && !pending.command.is_empty() {
+        }
+        if succeeded && pending.warning.is_some() {
+            self.message = pending
+                .warning
+                .as_ref()
+                .map(|warning| warning.message.clone());
+        }
+        if succeeded && !effects.contains(&Effect::Quit) && !pending.command.is_empty() {
             self.current_input = pending.input;
             effects.extend(self.execute_ex(&pending.command));
+            if let Some(next) = self.pending_ex.as_mut() {
+                next.previous_command = pending.previous_command;
+            }
         }
+        self.continue_ex_warning(pending.warning, &mut effects);
         if effects.contains(&Effect::Quit) {
             self.input.clear();
         } else {

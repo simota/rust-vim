@@ -655,3 +655,21 @@ Vim 8.2.3995のmisc2.c:mch_parse_cmdとcharset.c:rem_backslash（Unix側）に�
 ## 空shellの通常展開に残る警告付き継続
 
 追加Native probe（/tmp/rust-vim-empty-shell-boundary-probe.json）では、shellを空にして通常の引用符付き名をwriteするとE91を出しながら元の名前へ保存し、バッククォートでは保存しなかった。現在の空shellガードはバッククォートを再現するが、通常展開の警告付き成功を表現していない。これは意図的な差異にはせず、I/O結果とEx継続へ警告を保つ仕組みを最優先の内部未完了項目として残す。M3ファイルMVPとリリース条件は未完了のままとする。
+
+
+## 空shellの通常展開を警告付き操作として完了する
+
+保留していたNative境界を実装する。Ex用I/OにはFilenameExpansionのResolved/Skipped/Warnedを導入し、空shellの通常展開は元名とIoErrorを同時に返す。legacyのOption/Resultだけを返すAPIはwarningをErrへ写像して情報を黙って落とさず、実行ファイルとex-driverは新しい診断付きAPIを使う。shell文字列やエラーメッセージから継続方針を推測しない。
+
+追加Native probe（/tmp/rust-vim-warning-boundary-probe.py/json、warning-macro-probe.json）ではwrite/readは現在の操作を完了するが後続Exを止め、editは読み込み後のExを続け、wq!は保存した（後続のpty調査で対話時の確認待ちを追加検証した）。マクロの末尾xはedit/readでも実行されなかった。したがってExHandlerは現在の操作を実行してContinue/Stopの方針を返し、engineは後続Exと生成入力を別々に扱う。pending I/Oに警告を残し、成功完了時に表示を保ち、保存等の後段エラーは警告より優先する。終了を現在の操作に含むwqは維持し、対話時の確認待ちも実装する。警告は依然として要求IDで一度だけ消費する。
+
+## 警告で末尾を破棄した際のコロン履歴
+
+Native全状態比較で保存バイトが一致しても:レジスタだけが異なる反例を得た。ex_docmd.c:do_cmdlineはdo_one_cmdのnext_cmdlineがNULLの時にnew_last_cmdlineをlast_cmdlineへ移す。警告で後続Exを破棄すると最後の区切りコマンドへ到達しないため、以前の履歴を保つ。PendingExへ要求前のlast_commandを保持して後続のfilename/save/load要求へ引き継ぎ、Stop方針で残りを破棄した場合に復元する。末尾がない場合は現在の履歴を保つ。これにより先行するI/Oが同じ行にあっても正しい以前の値を復元できる。見直し条件は区切り・履歴再生・警告・I/O順序のNative反例。
+
+
+## 警告後の確認入力と終了待ち
+
+-esのバッチ実行だけではwait_returnを検証できなかった。Nativeとのpty比較でwq!は保存した後も終了せずEnterを待つ反例を得た。main.c:getoutとmessage.c:wait_returnを確認し、警告を保つwrite/wqは保存完了後に終了確認を待つ。editはdid_emsgを解消するため、その後のquitは以前の警告だけでは待たない。生成された古い入力は先に破棄する。
+
+さらにNativeの複数行probe（/tmp/rust-vim-warning-enter-probe.py/json）でwrite/read/editとedit→writeのEnterがカーソルを動かさないことを確認した。最初のprobeはvim_stateがcwdを切り替えると誤認しており、明示的なchdirを加えて再実行し、最初の結果は採用しない。engineはContinue/Quitの確認状態を持ち、Enter/改行/空白/Ctrl-Cを消費する。b/k/u/gは履歴スクロール用の待機キーとして扱い、それ以外はContinue時に通常入力として一度だけ実行する。Typedのキュー順と記録を保つ。診断文字列に案内を混ぜず、viewが状態から案内を表示する。後続I/Oとfilename解決へ警告を引き継ぐが、より新しい警告や失敗は上書きしない。見直し条件はNativeの確認入力・履歴・生成入力・後続終了の反例。

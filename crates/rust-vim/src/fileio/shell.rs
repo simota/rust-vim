@@ -25,6 +25,24 @@ impl<'a> From<&'a Path> for ExpansionShell<'a> {
     }
 }
 
+pub(super) enum ExpandedPaths {
+    Paths(Vec<PathBuf>),
+    Skipped,
+    Warned {
+        paths: Vec<PathBuf>,
+        warning: IoError,
+    },
+}
+impl ExpandedPaths {
+    fn into_legacy(self) -> Result<Option<Vec<PathBuf>>, IoError> {
+        match self {
+            Self::Paths(paths) => Ok(Some(paths)),
+            Self::Skipped => Ok(None),
+            Self::Warned { warning, .. } => Err(warning),
+        }
+    }
+}
+
 /// Vimの通常glob相当（不存在を除外）。順序と重複はシェルの結果を保つ。
 pub fn shell_expand_paths(
     pattern: &Path,
@@ -69,6 +87,7 @@ pub fn expand_filename_candidates_controlled(
         control,
         false,
     )
+    .and_then(ExpandedPaths::into_legacy)
     .map(|paths| paths.expect("non-silent expansion"))
 }
 
@@ -80,7 +99,7 @@ pub(super) fn expand_filename_candidates_for_ex(
     allow_missing: bool,
     control: super::process::ExpansionControl<'_>,
     silent_backtick: bool,
-) -> Result<Option<Vec<PathBuf>>, IoError> {
+) -> Result<ExpandedPaths, IoError> {
     let deadline = control.start();
     deadline.check()?;
     if matches!(
@@ -89,23 +108,29 @@ pub(super) fn expand_filename_candidates_for_ex(
     ) {
         let paths = super::glob::glob_paths_controlled(pattern, cwd, deadline.remaining()?)?;
         deadline.check()?;
-        return Ok(Some(if paths.is_empty() && allow_missing {
+        return Ok(ExpandedPaths::Paths(if paths.is_empty() && allow_missing {
             vec![literal_pattern(pattern)]
         } else {
             paths
         }));
     }
-    // #TODO(agent): DEFERRED — 通常展開の空shellは警告を保って元名へ続行する境界を接続する。
-    if shell.program.as_os_str().is_empty() {
-        return Err(IoError("shell設定が空です".into()));
-    }
     let bytes = pattern.as_os_str().as_bytes();
+    let backtick = bytes.len() > 2 && bytes.starts_with(b"`") && bytes.ends_with(b"`");
+    if shell.program.as_os_str().is_empty() {
+        let warning = IoError("shell設定が空です".into());
+        if silent_backtick && allow_missing && !backtick {
+            return Ok(ExpandedPaths::Warned {
+                paths: vec![literal_pattern(pattern)],
+                warning,
+            });
+        }
+        return Err(warning);
+    }
     let shell_name = shell
         .program
         .file_name()
         .unwrap_or(OsStr::new(""))
         .as_bytes();
-    let backtick = bytes.len() > 2 && bytes.starts_with(b"`") && bytes.ends_with(b"`");
     if backtick && bytes.get(1) == Some(&b'=') {
         return Err(IoError("式展開は未対応です".into()));
     }
@@ -206,21 +231,21 @@ pub(super) fn expand_filename_candidates_for_ex(
         Ok(output) => output,
         Err(super::process::ExpansionProcessError::Spawn(_)) if allow_missing && !backtick => {
             deadline.check()?;
-            return Ok(Some(vec![literal_pattern(pattern)]));
+            return Ok(ExpandedPaths::Paths(vec![literal_pattern(pattern)]));
         }
         Err(super::process::ExpansionProcessError::Spawn(_)) if backtick && silent_backtick => {
             deadline.check()?;
-            return Ok(None);
+            return Ok(ExpandedPaths::Skipped);
         }
         Err(error) => return Err(error.into_io()),
     };
     if !output.status.success() {
         deadline.check()?;
         if backtick && silent_backtick {
-            return Ok(None);
+            return Ok(ExpandedPaths::Skipped);
         }
         if allow_missing && !backtick {
-            return Ok(Some(vec![literal_pattern(pattern)]));
+            return Ok(ExpandedPaths::Paths(vec![literal_pattern(pattern)]));
         }
         return Err(IoError(format!(
             "ファイル名展開のシェルが失敗しました: {}",
@@ -232,7 +257,7 @@ pub(super) fn expand_filename_candidates_for_ex(
         output.stdout = match std::fs::read(path) {
             Ok(bytes) => bytes,
             Err(error) if error.kind() == std::io::ErrorKind::NotFound && allow_missing => {
-                return Ok(Some(vec![literal_pattern(pattern)]));
+                return Ok(ExpandedPaths::Paths(vec![literal_pattern(pattern)]));
             }
             Err(error) => return Err(IoError(error.to_string())),
         };
@@ -261,9 +286,9 @@ pub(super) fn expand_filename_candidates_for_ex(
     }
     deadline.check()?;
     if allow_missing && output.stdout.is_empty() {
-        return Ok(Some(vec![literal_pattern(pattern)]));
+        return Ok(ExpandedPaths::Paths(vec![literal_pattern(pattern)]));
     }
-    Ok(Some(paths))
+    Ok(ExpandedPaths::Paths(paths))
 }
 
 pub(super) fn literal_pattern(pattern: &Path) -> PathBuf {

@@ -56,7 +56,9 @@ impl Editor {
             }
             if input.source == KeySource::Typed {
                 self.macro_active = false;
-                self.record_typed_key(input.key);
+                if self.message_acknowledgement.is_none() {
+                    self.record_typed_key(input.key);
+                }
             }
             self.current_input = Some(input);
             let mut next = self.consume_key(input.key);
@@ -110,7 +112,34 @@ impl Editor {
         self.pending_change = None;
         effects
     }
+    fn acknowledge_message(&mut self, key: Key) -> Vec<Effect> {
+        if matches!(key, Key::Char('b' | 'k' | 'u' | 'g')) {
+            return Vec::new();
+        }
+        let acknowledgement = self
+            .message_acknowledgement
+            .take()
+            .expect("waiting for acknowledgement");
+        if acknowledgement == crate::MessageAcknowledgement::Quit {
+            self.input.clear();
+            return vec![Effect::Quit];
+        }
+        self.message = None;
+        if matches!(key, Key::Enter | Key::Char('\r' | '\n' | ' ' | '\x03')) {
+            return Vec::new();
+        }
+        if self
+            .current_input
+            .is_some_and(|input| input.source == KeySource::Typed)
+        {
+            self.record_typed_key(key);
+        }
+        self.consume_key(key)
+    }
     fn consume_key(&mut self, key: Key) -> Vec<Effect> {
+        if self.message_acknowledgement.is_some() {
+            return self.acknowledge_message(key);
+        }
         self.message = None;
         if key == Key::Char('\x03') {
             if self

@@ -35,8 +35,22 @@ cases = [(initial, command) for initial in ['a\nb', '', '日本\n two']
                          r':set sh=/bin/sh\ -c shcf= | w `printf shell-args`' + '\r',
                          r':set sh= shcf=/bin/sh\ -c | w `printf empty-shell`' + '\r',
                          r':set sh=\  shcf=/bin/sh\ -c | w `printf white-shell`' + '\r',
-                         r':set sh= | set sh^=\  shcf=/bin/sh\ -c | w `printf retained-white`' + '\r']]
+                         r':set sh= | set sh^=\  shcf=/bin/sh\ -c | w `printf retained-white`' + '\r',
+                         ":set sh= | w 'literal'\r",
+                         ":set sh= | w 'literal' | w second\r",
+                         ":set sh= | r 'warn-source' | w second\r",
+                         ":set sh= | e! 'warn-source' | w second\r",
+                         ":set sh= | w 'missing/file' | w second\r",
+                         ":set sh= | w first | w 'literal' | w second\r",
+                         ":set sh= | w 'literal'\r\r",
+                         ":set sh= | r 'warn-multi'\r\r",
+                         ":set sh= | e! 'warn-multi'\r\r",
+                         ":set sh= | e! 'warn-multi' | w second\r\r"]]
 def seed_files(root, keys):
+    if 'warn-multi' in keys:
+        (root / "'warn-multi'").write_bytes(b'Y\nZ\n')
+    if 'warn-source' in keys:
+        (root / "'warn-source'").write_bytes(b'Y\n')
     for name in ['othera', 'otherb']:
         (root / name).write_bytes(b'X\n')
     if '**' in keys:

@@ -91,10 +91,13 @@ pub fn render(editor: &Editor, frame: &mut Frame) {
 fn render_status(editor: &Editor, frame: &mut Frame) {
     let (cols, rows) = frame.dimensions();
     let status = editor.message().map(|message| {
-        message
-            .chars()
-            .filter(|c| !c.is_control())
-            .collect::<String>()
+        let mut text: String = message.chars().filter(|c| !c.is_control()).collect();
+        match editor.message_acknowledgement() {
+            Some(rv_engine::MessageAcknowledgement::Continue) => text.push_str("（Enterで続行）"),
+            Some(rv_engine::MessageAcknowledgement::Quit) => text.push_str("（Enterで終了）"),
+            None => {}
+        }
+        text
     });
     let recording = editor
         .recording_register()

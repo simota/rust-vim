@@ -25,6 +25,10 @@ fixtures = [
     ('wri | qui', {'input': edited}, False),
     ('wq', {'input': edited}, False),
     ('wq!', {'input': edited}, False),
+    ("set sh= | write 'literal' | quit!", {'input': original, "'literal'": edited}, True),
+    ("set sh= | wq! 'literal'", {'input': original, "'literal'": edited}, False),
+    ("set sh= | read 'warn-source' | quit!", {'input': original, "'warn-source'": original}, True),
+    ("set sh= | edit! 'warn-source' | write second | quit!", {'input': original, "'warn-source'": original, 'second': original}, False),
     (r'set sh= shcf=/bin/sh\ -c | write `printf empty-shell` | quit!', {'input': original}, True),
     (r'set sh=/bin/sh\ -e | write `false; printf bad` | quit!', {'input': original}, False),
     (r'set sh=/bin/sh\ -c shcf= | write `printf shell-args` | quit!', {'input': original, 'shell-args': edited}, False),
@@ -81,6 +85,8 @@ def run(command, expected, failure, native, relative=False):
         root = Path(directory)
         path = root / 'input'
         path.write_bytes(original)
+        if 'warn-source' in command:
+            (root / "'warn-source'").write_bytes(original)
         if '**/nested' in command:
             (root / 'dir').mkdir()
             (root / 'dir/nested').write_bytes(original)
@@ -121,6 +127,11 @@ def run(command, expected, failure, native, relative=False):
             # 両実装で実際の端末Escape timeoutが完了してからExを入力する。
             pump(1.2)
             os.write(master, (':' + command + '\r').encode())
+            if command == "set sh= | wq! 'literal'":
+                token(b'Press ENTER' if native else '終'.encode())
+                assert process.poll() is None, ('warning exit skipped acknowledgement', native)
+                assert (root / "'literal'").read_bytes() == edited
+                os.write(master, b'\r')
             if failure:
                 pump(.6)
                 assert process.poll() is None, ('failed write executed quit!', native, command)

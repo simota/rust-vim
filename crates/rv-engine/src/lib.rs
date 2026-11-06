@@ -8,7 +8,7 @@ pub use clipboard::Clipboard;
 mod delete;
 mod ex;
 mod options;
-pub use ex::{ExHandler, ResolvedFilename};
+pub use ex::{ExHandler, ExWarningPolicy, MessageAcknowledgement, ResolvedFilename};
 pub use options::{OPTION_DEFS, OptionDef, OptionScope, OptionValue, option_definition};
 mod operator;
 mod operator_motion;
@@ -122,6 +122,11 @@ pub enum Event {
         request: RequestId,
         result: Result<rv_core::SavedMeta, rv_core::IoError>,
     },
+    FilenameExpansionWarned {
+        request: RequestId,
+        path: ResolvedFilename,
+        warning: rv_core::IoError,
+    },
     FilenameExpansionSkipped {
         request: RequestId,
     },
@@ -231,6 +236,7 @@ pub struct Editor {
     search_pattern: Option<rv_core::ByteText>,
     next_request: u64,
     message: Option<String>,
+    message_acknowledgement: Option<MessageAcknowledgement>,
     mode: Mode,
     insert_start: usize,
     parser: Parser,
@@ -301,6 +307,7 @@ impl Default for Editor {
             search_pattern: None,
             next_request: 0,
             message: None,
+            message_acknowledgement: None,
             mode: Mode::Normal,
             insert_start: 0,
             parser: Parser::default(),
@@ -379,8 +386,15 @@ impl Editor {
 
     pub fn handle(&mut self, event: Event) -> Vec<Effect> {
         match event {
+            Event::TerminalKey(key) if self.message_acknowledgement.is_some() => {
+                self.handle(Event::Key(key))
+            }
             Event::TerminalKey(key) => self.terminal_key(key),
             Event::Key(key) => {
+                if self.message_acknowledgement.is_some() {
+                    self.input.push_back(QueuedKey::typed(key));
+                    return self.drain_input();
+                }
                 if key == Key::Char('\x03') {
                     self.current_input = Some(QueuedKey::typed(key));
                     self.record_typed_key(key);
@@ -425,6 +439,11 @@ impl Editor {
                 self.finish_clipboard_write(request, result)
             }
             Event::FileLoaded { request, result } => self.finish_load(request, result),
+            Event::FilenameExpansionWarned {
+                request,
+                path,
+                warning,
+            } => self.finish_filename_warning(request, path, warning),
             Event::FilenameExpansionSkipped { request } => {
                 self.finish_filename_result(request, Ok(None))
             }

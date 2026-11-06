@@ -299,6 +299,24 @@ pub fn resolve_filename_pattern(
     )
 }
 
+pub enum FilenameExpansion {
+    Resolved(rv_engine::ResolvedFilename),
+    Skipped,
+    Warned {
+        path: rv_engine::ResolvedFilename,
+        warning: rv_core::IoError,
+    },
+}
+impl FilenameExpansion {
+    fn into_path(self) -> Result<Option<rv_engine::ResolvedFilename>, rv_core::IoError> {
+        match self {
+            Self::Resolved(path) => Ok(Some(path)),
+            Self::Skipped => Ok(None),
+            Self::Warned { warning, .. } => Err(warning),
+        }
+    }
+}
+
 pub fn resolve_filename_pattern_controlled(
     path: &Path,
     cwd: &Path,
@@ -307,6 +325,7 @@ pub fn resolve_filename_pattern_controlled(
     control: super::process::ExpansionControl<'_>,
 ) -> Result<rv_engine::ResolvedFilename, rv_core::IoError> {
     resolve_filename_pattern_inner(path, cwd, shell.into(), lookup, control, false)
+        .and_then(FilenameExpansion::into_path)
         .map(|reply| reply.expect("non-silent resolution"))
 }
 
@@ -327,6 +346,17 @@ pub fn resolve_ex_filename_pattern_with_shell(
     lookup: impl FnMut(&OsStr) -> Option<std::ffi::OsString>,
     control: super::process::ExpansionControl<'_>,
 ) -> Result<Option<rv_engine::ResolvedFilename>, rv_core::IoError> {
+    resolve_ex_filename_pattern_diagnostics(path, cwd, shell, lookup, control)
+        .and_then(FilenameExpansion::into_path)
+}
+
+pub fn resolve_ex_filename_pattern_diagnostics(
+    path: &Path,
+    cwd: &Path,
+    shell: super::shell::ExpansionShell<'_>,
+    lookup: impl FnMut(&OsStr) -> Option<std::ffi::OsString>,
+    control: super::process::ExpansionControl<'_>,
+) -> Result<FilenameExpansion, rv_core::IoError> {
     resolve_filename_pattern_inner(path, cwd, shell, lookup, control, true)
 }
 
@@ -337,7 +367,7 @@ fn resolve_filename_pattern_inner(
     lookup: impl FnMut(&OsStr) -> Option<std::ffi::OsString>,
     control: super::process::ExpansionControl<'_>,
     silent_backtick: bool,
-) -> Result<Option<rv_engine::ResolvedFilename>, rv_core::IoError> {
+) -> Result<FilenameExpansion, rv_core::IoError> {
     let deadline = control.start();
     deadline.check()?;
     let expanded = expand_environment_inner(path, lookup, true);
@@ -356,7 +386,7 @@ fn resolve_filename_pattern_inner(
             EnvironmentExpansion::Internal(pattern) => {
                 let paths =
                     super::glob::glob_paths_controlled(&pattern, cwd, deadline.remaining()?)?;
-                Some(if paths.is_empty() {
+                super::shell::ExpandedPaths::Paths(if paths.is_empty() {
                     vec![super::shell::literal_pattern(&pattern)]
                 } else {
                     paths
@@ -376,11 +406,18 @@ fn resolve_filename_pattern_inner(
         }
     };
     deadline.check()?;
-    let Some(candidates) = candidates else {
-        return Ok(None);
+    let (candidates, warning) = match candidates {
+        super::shell::ExpandedPaths::Paths(paths) => (paths, None),
+        super::shell::ExpandedPaths::Skipped => return Ok(FilenameExpansion::Skipped),
+        super::shell::ExpandedPaths::Warned { paths, warning } => (paths, Some(warning)),
     };
     let value = super::shell::single_filename(candidates)?;
     let absolute = absolute_filename(&value, cwd);
     deadline.check()?;
-    Ok(Some(rv_engine::ResolvedFilename { value, absolute }))
+    let path = rv_engine::ResolvedFilename { value, absolute };
+    Ok(if let Some(warning) = warning {
+        FilenameExpansion::Warned { path, warning }
+    } else {
+        FilenameExpansion::Resolved(path)
+    })
 }

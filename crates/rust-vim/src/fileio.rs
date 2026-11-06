@@ -6,10 +6,11 @@ mod registry;
 pub use registry::{ExpansionLease, ExpansionRegistry};
 mod shell;
 pub use filename::{
-    EnvironmentExpansion, absolute_filename, expand_environment, path_modifiers,
+    EnvironmentExpansion, FilenameExpansion, absolute_filename, expand_environment, path_modifiers,
     prepare_environment, prepare_filename_pattern, resolve_ex_filename_pattern_controlled,
-    resolve_ex_filename_pattern_with_shell, resolve_filename_modifiers, resolve_filename_pattern,
-    resolve_filename_pattern_controlled, startup_filename,
+    resolve_ex_filename_pattern_diagnostics, resolve_ex_filename_pattern_with_shell,
+    resolve_filename_modifiers, resolve_filename_pattern, resolve_filename_pattern_controlled,
+    startup_filename,
 };
 pub use glob::{glob_component_matches, glob_paths, glob_paths_controlled};
 pub use process::{ExpansionControl, run_expansion_process};

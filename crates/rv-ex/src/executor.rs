@@ -21,6 +21,21 @@ impl ExHandler for Executor {
         self.execute_resolved(editor, remaining, Vec::new())
     }
 
+    fn resume_filenames_warned(
+        &self,
+        editor: &mut Editor,
+        input: &str,
+        paths: Vec<PathBuf>,
+    ) -> Result<(Vec<Effect>, rv_engine::ExWarningPolicy), String> {
+        let policy = match parse_next(input).map_err(|error| error.to_string())? {
+            Some((command, _)) if command.command.name == "edit" => {
+                rv_engine::ExWarningPolicy::Continue
+            }
+            _ => rv_engine::ExWarningPolicy::Stop,
+        };
+        let effects = self.execute_resolved(editor, input, paths)?;
+        Ok((effects, policy))
+    }
     fn resume_filenames(
         &self,
         editor: &mut Editor,
