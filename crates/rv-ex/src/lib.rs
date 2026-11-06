@@ -1,4 +1,6 @@
 //! Exの純粋な構文解析と、同期のコマンド実行。
+mod range;
+pub use range::{ResolvedRange, resolve_range};
 mod executor;
 pub use executor::Executor;
 
