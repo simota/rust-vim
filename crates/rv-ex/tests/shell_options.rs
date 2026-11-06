@@ -124,3 +124,31 @@ fn interrupted_expansion_skip_does_not_run_tail() {
             .is_empty()
     );
 }
+
+#[test]
+fn command_flags_are_settable_and_captured_with_shell_requests() {
+    let mut e = editor();
+    let effects = e.execute_ex(r"set shcf=-c\ -e | w `true`");
+    let [Effect::ExpandFilename { command_flag, .. }] = effects.as_slice() else {
+        panic!("{effects:?} {:?}", e.message())
+    };
+    assert_eq!(command_flag, "-c -e");
+    // 保留中のExとは独立したAPI更新でも発行済み要求は変わらない。
+    e.set_option("shcf", OptionValue::Str("-ec".into()))
+        .unwrap();
+    assert_eq!(command_flag, "-c -e");
+}
+
+#[test]
+fn escaped_tab_in_a_typed_set_value_reaches_the_option_parser() {
+    use rv_engine::{Event, Key};
+    let mut e = editor();
+    for c in ":set shcf=-c\\\t-e\r".chars() {
+        e.handle(Event::Key(if c == '\r' {
+            Key::Enter
+        } else {
+            Key::Char(c)
+        }));
+    }
+    assert_eq!(e.option("shcf"), Some(&OptionValue::Str("-c\t-e".into())));
+}

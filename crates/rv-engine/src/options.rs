@@ -20,12 +20,20 @@ pub struct OptionDef {
     pub default: OptionValue,
 }
 pub static OPTION_DEFS: LazyLock<Vec<OptionDef>> = LazyLock::new(|| {
-    vec![OptionDef {
-        name: "shell",
-        short: Some("sh"),
-        scope: OptionScope::Global,
-        default: OptionValue::Str("/bin/sh".into()),
-    }]
+    vec![
+        OptionDef {
+            name: "shell",
+            short: Some("sh"),
+            scope: OptionScope::Global,
+            default: OptionValue::Str("/bin/sh".into()),
+        },
+        OptionDef {
+            name: "shellcmdflag",
+            short: Some("shcf"),
+            scope: OptionScope::Global,
+            default: OptionValue::Str("-c".into()),
+        },
+    ]
 });
 
 pub fn option_definition(name: &str) -> Option<&'static OptionDef> {
@@ -76,6 +84,13 @@ impl super::Editor {
     }
     pub fn report_message(&mut self, message: String) {
         self.message = Some(message);
+    }
+    pub(super) fn shell_command_flag(&self) -> OsString {
+        let OptionValue::Str(value) = self.option("shellcmdflag").expect("shellcmdflag option")
+        else {
+            unreachable!("shellcmdflag type")
+        };
+        value.clone()
     }
     pub(super) fn shell(&self) -> std::path::PathBuf {
         let OptionValue::Str(value) = self.option("shell").expect("shell option") else {

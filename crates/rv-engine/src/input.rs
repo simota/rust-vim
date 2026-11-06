@@ -161,7 +161,9 @@ impl Editor {
                 Key::Backspace => {
                     command.pop();
                 }
-                Key::Char(c) if !c.is_control() => command.push(c),
+                Key::Char(c) if !c.is_control() || (c == '\t' && command.ends_with('\\')) => {
+                    command.push(c)
+                }
                 _ => {}
             }
         } else {

@@ -6,6 +6,20 @@ use std::{
     process::{Command, Stdio},
 };
 
+#[derive(Clone, Copy)]
+pub struct ExpansionShell<'a> {
+    pub program: &'a Path,
+    pub command_flag: &'a OsStr,
+}
+impl<'a> From<&'a Path> for ExpansionShell<'a> {
+    fn from(program: &'a Path) -> Self {
+        Self {
+            program,
+            command_flag: OsStr::new("-c"),
+        }
+    }
+}
+
 /// Vimの通常glob相当（不存在を除外）。順序と重複はシェルの結果を保つ。
 pub fn shell_expand_paths(
     pattern: &Path,
@@ -44,7 +58,7 @@ pub fn expand_filename_candidates_controlled(
     expand_filename_candidates_for_ex(
         pattern,
         cwd,
-        shell,
+        shell.into(),
         keep_dollar,
         allow_missing,
         control,
@@ -56,7 +70,7 @@ pub fn expand_filename_candidates_controlled(
 pub(super) fn expand_filename_candidates_for_ex(
     pattern: &Path,
     cwd: &Path,
-    shell: &Path,
+    shell: ExpansionShell<'_>,
     keep_dollar: bool,
     allow_missing: bool,
     control: super::process::ExpansionControl<'_>,
@@ -77,7 +91,11 @@ pub(super) fn expand_filename_candidates_for_ex(
         }));
     }
     let bytes = pattern.as_os_str().as_bytes();
-    let shell_name = shell.file_name().unwrap_or(OsStr::new("")).as_bytes();
+    let shell_name = shell
+        .program
+        .file_name()
+        .unwrap_or(OsStr::new(""))
+        .as_bytes();
     let backtick = bytes.len() > 2 && bytes.starts_with(b"`") && bytes.ends_with(b"`");
     if backtick && bytes.get(1) == Some(&b'=') {
         return Err(IoError("式展開は未対応です".into()));
@@ -117,12 +135,24 @@ pub(super) fn expand_filename_candidates_for_ex(
             at += 1;
         }
     }
-    let mut command = Command::new(shell);
+    let mut command = Command::new(shell.program);
     if zsh && !backtick {
         command.arg("-G");
     }
+    let flags = shell.command_flag.as_bytes();
+    let mut at = 0;
+    while at < flags.len() {
+        let end = flags[at..]
+            .iter()
+            .position(|byte| matches!(byte, b' ' | b'\t'))
+            .map_or(flags.len(), |offset| at + offset);
+        command.arg(OsStr::from_bytes(&flags[at..end]));
+        at = end;
+        while at < flags.len() && matches!(flags[at], b' ' | b'\t') {
+            at += 1;
+        }
+    }
     command
-        .arg("-c")
         .arg(OsString::from_vec(script))
         .current_dir(cwd)
         .stdin(Stdio::null());

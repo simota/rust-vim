@@ -192,6 +192,7 @@ impl Editor {
             unreachable!("filename request")
         };
         Ok(vec![Effect::ExpandFilename {
+            command_flag: self.shell_command_flag(),
             shell: self.shell(),
             request,
             pattern: path,

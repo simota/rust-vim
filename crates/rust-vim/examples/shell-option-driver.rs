@@ -9,8 +9,9 @@ fn main() {
         )
         .unwrap();
     let command = std::env::args().nth(1).unwrap();
+    let name = std::env::args().nth(2).unwrap_or_else(|| "shell".into());
     let failed = rv_ex::Executor.execute(&mut editor, &command).is_err();
-    let Some(OptionValue::Str(value)) = editor.option("shell") else {
+    let Some(OptionValue::Str(value)) = editor.option(&name) else {
         unreachable!()
     };
     println!(

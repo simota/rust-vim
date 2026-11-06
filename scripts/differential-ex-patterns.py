@@ -22,7 +22,10 @@ cases = [(initial, command) for initial in ['a\nb', '', '日本\n two']
                          ':w! **/leaf\r', ':set sh=/bin/sh | w `true`\r',
                          ":set sh=/bin/false | w 'shell-output'\r",
                          ':set sh=/missing/sh | w out*\r',
-                         ':set sh=/bin/false | set sh& | w `true`\r']]
+                         ':set sh=/bin/false | set sh& | w `true`\r',
+                         ':set shcf=-ec | w `false; printf bad`\r',
+                         ':set shcf=-c | w `false; printf bad`\r',
+                         ':set shcf=-ec | set shcf& | w `false; printf bad`\r']]
 def seed_files(root, keys):
     for name in ['othera', 'otherb']:
         (root / name).write_bytes(b'X\n')

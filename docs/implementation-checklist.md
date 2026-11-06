@@ -236,7 +236,7 @@
 
 ### オプションと設定ファイル
 
-- [ ] `rv-ex`: `OptionDef` の宣言的な表 (`Global`, `Buffer`, `Window`)
+- [ ] `rv-engine`: `OptionDef` の宣言的な表 (`Global`, `Buffer`, `Window`)、`rv-ex` から参照
 - [ ] `rv-ex`: `:set` の構文 `nu`, `nonu`, `nu!`, `sw=4`, `sw+=2`
 - [ ] `ambiwidth` オプション
 - [ ] `~/.config/rust-vim/init.vim` をExサブセットとして行ごとに実行

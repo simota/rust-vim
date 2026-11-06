@@ -15,16 +15,23 @@ cases = ['set sh=/bin/sh', 'set shell:/bin/false', 'set sh=',
          'set sh=/bin/false | set sh?', 'set sh=/bin/sh | set shell',
          'set sh=/first/sh unknown=x', 'set sh=/first/sh | set unknown=x',
          'set sh=/bin/sh | set sh+=', 'set sh=/bin/sh | set sh-=']
+cases = [(command, 'shell') for command in cases]
+cases += [(command, 'shellcmdflag') for command in [
+    'set shcf=-ec', r'set shcf=-c\ -e', 'set shcf=',
+    'set shcf=-ec | set shcf&', 'set shcf=-ec | set shcf?',
+    'set shcf=-c | set shcf+=e', 'set shcf=-c | set shcf^=x',
+    'set shcf=-ec | set shcf-=e',
+]]
 with tempfile.TemporaryDirectory(prefix='rust-vim-shell-options-') as directory:
     root = Path(directory)
-    for command in cases:
+    for command, name in cases:
         script = ("let v:errmsg=''\nredir => output\nsilent! execute " + json.dumps(command)
-                  + "\nredir END\ncall writefile([json_encode([&shell, v:errmsg != '', output])], 'state')\nqa!\n")
+                  + "\nredir END\ncall writefile([json_encode([&" + name + ", v:errmsg != '', output])], 'state')\nqa!\n")
         (root / 'commands.vim').write_text(script)
         subprocess.run(['vim', '-Nu', 'NONE', '-N', '-n', '-i', 'NONE', '-es', '-S', 'commands.vim'], cwd=root,
                        text=True, env=os.environ, timeout=10)
         value, failed, message = json.loads((root / 'state').read_text())
         expected = [list(value.encode()), bool(failed), None if failed or not message else message.strip('\n')]
-        actual = json.loads(subprocess.check_output([driver, command], text=True, timeout=10))
+        actual = json.loads(subprocess.check_output([driver, command, name], text=True, timeout=10))
         assert actual == expected, (command, expected, actual)
 print(f'Shell options: {len(cases)} values/query/error states matched Vim 8.2')

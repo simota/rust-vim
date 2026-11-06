@@ -25,6 +25,8 @@ fixtures = [
     ('wri | qui', {'input': edited}, False),
     ('wq', {'input': edited}, False),
     ('wq!', {'input': edited}, False),
+    ('set shcf=-ec | write `false; printf bad` | quit!', {'input': original}, False),
+    ('set shcf=-c | write `false; printf bad` | quit!', {'input': original, 'bad': edited}, False),
     ("set sh=/bin/false | write 'shell-output' | quit!", {'input': original, "'shell-output'": edited}, False),
     ('set sh=/bin/false | write `true` | quit!', {'input': original}, False),
     ('set sh=/bin/sh | write `true` | quit!', {'input': original, '`true`': edited}, False),

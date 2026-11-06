@@ -306,7 +306,7 @@ pub fn resolve_filename_pattern_controlled(
     lookup: impl FnMut(&OsStr) -> Option<std::ffi::OsString>,
     control: super::process::ExpansionControl<'_>,
 ) -> Result<rv_engine::ResolvedFilename, rv_core::IoError> {
-    resolve_filename_pattern_inner(path, cwd, shell, lookup, control, false)
+    resolve_filename_pattern_inner(path, cwd, shell.into(), lookup, control, false)
         .map(|reply| reply.expect("non-silent resolution"))
 }
 
@@ -317,13 +317,23 @@ pub fn resolve_ex_filename_pattern_controlled(
     lookup: impl FnMut(&OsStr) -> Option<std::ffi::OsString>,
     control: super::process::ExpansionControl<'_>,
 ) -> Result<Option<rv_engine::ResolvedFilename>, rv_core::IoError> {
+    resolve_ex_filename_pattern_with_shell(path, cwd, shell.into(), lookup, control)
+}
+
+pub fn resolve_ex_filename_pattern_with_shell(
+    path: &Path,
+    cwd: &Path,
+    shell: super::shell::ExpansionShell<'_>,
+    lookup: impl FnMut(&OsStr) -> Option<std::ffi::OsString>,
+    control: super::process::ExpansionControl<'_>,
+) -> Result<Option<rv_engine::ResolvedFilename>, rv_core::IoError> {
     resolve_filename_pattern_inner(path, cwd, shell, lookup, control, true)
 }
 
 fn resolve_filename_pattern_inner(
     path: &Path,
     cwd: &Path,
-    shell: &Path,
+    shell: super::shell::ExpansionShell<'_>,
     lookup: impl FnMut(&OsStr) -> Option<std::ffi::OsString>,
     control: super::process::ExpansionControl<'_>,
     silent_backtick: bool,

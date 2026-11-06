@@ -163,6 +163,7 @@ pub enum Effect {
         request: RequestId,
     },
     ExpandFilename {
+        command_flag: std::ffi::OsString,
         shell: std::path::PathBuf,
         request: RequestId,
         pattern: std::path::PathBuf,

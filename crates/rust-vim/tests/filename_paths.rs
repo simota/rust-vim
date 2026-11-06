@@ -411,3 +411,59 @@ fn ex_expansion_distinguishes_silent_command_failure_from_timeout() {
         .is_err()
     );
 }
+
+#[test]
+fn configured_command_flags_preserve_argument_boundaries_and_raw_bytes() {
+    use rust_vim::fileio::{
+        ExpansionControl, ExpansionShell, resolve_ex_filename_pattern_with_shell,
+    };
+    use std::{
+        ffi::OsStr,
+        os::unix::{ffi::OsStrExt, fs::PermissionsExt},
+    };
+    let temp = tempfile::tempdir().unwrap();
+    let shell = temp.path().join("record-sh");
+    fs::write(
+        &shell,
+        b"#!/bin/sh\nprintf '%s\\0' \"$@\" > argv\nprintf 'candidate\\n'\n",
+    )
+    .unwrap();
+    fs::set_permissions(&shell, fs::Permissions::from_mode(0o755)).unwrap();
+    for (flags, expected) in [
+        (
+            b"-c  -e".as_slice(),
+            vec![b"-c".as_slice(), b"-e".as_slice()],
+        ),
+        (b"", vec![]),
+        (b" -c", vec![b"".as_slice(), b"-c".as_slice()]),
+        (b"-c\t-ef", vec![b"-c".as_slice(), b"-ef".as_slice()]),
+        (
+            b"-c \"a b\"",
+            vec![b"-c".as_slice(), b"\"a".as_slice(), b"b\"".as_slice()],
+        ),
+        (b"-c \xff", vec![b"-c".as_slice(), b"\xff".as_slice()]),
+    ] {
+        let reply = resolve_ex_filename_pattern_with_shell(
+            Path::new("`true`"),
+            temp.path(),
+            ExpansionShell {
+                program: &shell,
+                command_flag: OsStr::from_bytes(flags),
+            },
+            |_| None,
+            ExpansionControl::default(),
+        )
+        .unwrap()
+        .unwrap();
+        assert_eq!(reply.value, Path::new("candidate"));
+        let bytes = fs::read(temp.path().join("argv")).unwrap();
+        let actual: Vec<_> = bytes
+            .strip_suffix(b"\0")
+            .unwrap()
+            .split(|byte| *byte == 0)
+            .collect();
+        let mut expected = expected;
+        expected.push(b"(true)");
+        assert_eq!(actual, expected, "{flags:?}");
+    }
+}

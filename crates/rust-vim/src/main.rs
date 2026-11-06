@@ -51,6 +51,7 @@ fn submit(
             request,
             pattern,
             shell,
+            command_flag,
         } => {
             let lease = expansions.begin(request);
             let cwd = std::env::current_dir();
@@ -59,10 +60,13 @@ fn submit(
                 let result = lease.and_then(|lease| {
                     cwd.map_err(|error| rv_core::IoError(error.to_string()))
                         .and_then(|cwd| {
-                            rust_vim::fileio::resolve_ex_filename_pattern_controlled(
+                            rust_vim::fileio::resolve_ex_filename_pattern_with_shell(
                                 &pattern,
                                 &cwd,
-                                &shell,
+                                rust_vim::fileio::ExpansionShell {
+                                    program: &shell,
+                                    command_flag: &command_flag,
+                                },
                                 |name| std::env::var_os(name),
                                 lease.control(std::time::Duration::from_secs(10)),
                             )
@@ -411,6 +415,7 @@ mod tests {
         assert!(!super::submit(
             Effect::ExpandFilename {
                 shell: "/bin/sh".into(),
+                command_flag: "-c".into(),
                 request,
                 pattern: pattern.into()
             },

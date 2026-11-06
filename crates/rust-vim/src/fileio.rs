@@ -8,14 +8,14 @@ mod shell;
 pub use filename::{
     EnvironmentExpansion, absolute_filename, expand_environment, path_modifiers,
     prepare_environment, prepare_filename_pattern, resolve_ex_filename_pattern_controlled,
-    resolve_filename_modifiers, resolve_filename_pattern, resolve_filename_pattern_controlled,
-    startup_filename,
+    resolve_ex_filename_pattern_with_shell, resolve_filename_modifiers, resolve_filename_pattern,
+    resolve_filename_pattern_controlled, startup_filename,
 };
 pub use glob::{glob_component_matches, glob_paths, glob_paths_controlled};
 pub use process::{ExpansionControl, run_expansion_process};
 pub use shell::{
-    expand_filename_candidates, expand_filename_candidates_controlled, shell_expand_paths,
-    single_filename,
+    ExpansionShell, expand_filename_candidates, expand_filename_candidates_controlled,
+    shell_expand_paths, single_filename,
 };
 mod recovery;
 mod saving;

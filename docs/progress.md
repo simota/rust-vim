@@ -1310,3 +1310,14 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - /tmp/rust-vim-shell-options-complete-result.json/checks.logは2026-11-06T11:47:35.783903Z returncode0（session53363）。変更crate tests、fmt check、workspace/all-targets/all-features clippy -D warnings、workspace/all-features tests587/ignore0、全feature workspace build、2driver build、Native shell設定15/Ex57、既存含むpty45/取消pty1が成功。同-io-complete-result.json/checks.logも2026-11-06T11:44:39.740287Z returncode0（session91445）で最新I/O3driver buildとNative shell12/候補9/pipeline24が成功。同-audit.jsonへ両terminal0と件数を保存。
 - Rust16ファイルは変更crate/全workspaceテスト・Native driver・実ptyで実行検証、Python3ファイルとci.shの追加コマンドも実行検証。文書3ファイルをコードと実測へ照合、sweepは23変更/23根拠・追加marker0、git diff --check成功。CI全体を通したとは扱わない。
 - 次はshellcmdflag等と環境値を含むset代入、他のオプション型/定義、filename残構文へ進む。set全体・ファイルMVP全体・他M3・M4/M5・最新clone全条件は未達。goal active/PARTIAL、人の確認待ちは既存4件のみ。
+
+
+## shellcmdflagを実行argvへ接続（2026-11-06）
+
+- Native Vim 8.2.3995のos_unix.c:unix_build_argvを確認し、shellcmdflag/shcf（global文字列、既定値-c）を定義表へ登録。ExpandFilenameへ要求時のOsStringを保持し、ExpansionShell経由でI/Oへ渡す。既存のPathだけを受け取るAPIは従来の-cを保つ。flagを空白/タブで分割し、引用符の文字を保持、先頭空白は空の第1引数、空文字は引数なしとする。
+- 先行単体テストはEffect field未定義でexit101（/tmp/rust-vim-shell-flags-before.log）、実装後の変更crate tests成功（同-after.log）。I/Oテストで6種のargvを記録し、間隔・空・タブ・引用符・raw bytesを検査（同-argv.log）。新Nativeスクリプトの最初の実行はPython内の引用符でSyntaxError（同-native.log）となり修正。
+- 修正後のNative比較はTypedの引用したTABがRustで捨てられ-c-eとなる反例でexit1（同-native-fixed.log）。入力経路が制御文字を一律に捨てることを確認し、先行単体を追加してexit101（同-tab-before.log）。backslashで引用したTABをcommand lineへ渡すよう修正し、同じ単体/Native8件が成功（同-tab-after.log/native-final.log）。比較ケースやfieldを縮小しない。
+- 設定の値/照会/部分失敗の比較を15→23件、flagのargv・全状態・保存内容の新Native比較を8件、既存Exを57→66件へ拡張。-eの有無でfalse後のprintf実行と保存結果が変わるpty2件も追加し45→47件へ拡張。新単体は計3件で設定snapshot、Typed TAB、argvの6パターンを検査。CIへflag比較を追加。
+- OptionDefはEditorの型検査・既定値とrv-exのset実行が共有するためrv-engineが所有し、rv-exが公開表を参照する。依存方向を保つこの理由をdecisionsへ記録し、チェックリストの所有名だけを修正。scope・構文・対象機能は減らさず、全体チェックは未完了のまま。
+- /tmp/rust-vim-shell-flags-result.json/checks.logは2026-11-06T11:57:36.661047Z returncode0（session73083）。変更crate tests、fmt check、workspace/all-targets/all-features clippy -D warnings、workspace/all-features tests590/ignore0、全feature workspace build、5driver build、Native設定23/flag8/shell12/候補9/pipeline24/Ex66、既存含むpty47/取消pty1が成功。同-audit.jsonへterminal0と件数を保存。Rust12ファイルは単体/Native/実Ex/pty、Python4ファイルとci.shの追加コマンドは実行、文書4ファイルはコードと実測へ照合。sweepは21変更/21根拠・追加marker0、git diff --check成功。全CIや最新性能を検証済みとは扱わない。
+- 次はshellquote/shellxquote、shell自体の追加argv、set値の環境展開などへ進む。他のオプション型・定義、set/ファイルMVP全体・他M3・M4/M5・最新clone全条件は未達。goal active/PARTIAL、人の確認待ちは既存4件のみ。
