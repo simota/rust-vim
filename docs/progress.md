@@ -1023,3 +1023,7 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - /tmp/rust-vim-read-final-result.json/logに502 Rust/ignore0、fmt check、workspace/all-targets/all-features clippy -D warnings、全feature build、read87/edit36の全状態差分、pty Ex16/load/save/undo7/macro8/interrupt5の成功を記録。CIは既存コマンドを全て保持してread差分1行だけを追加し、sh -n/git diff --checkも成功。監査同-read-final-audit.json、現在170 source/Cargo hashは同-read-final-source.jsonに保存した。今回の検証を全scripts/ci.sh/最終clone成功へ読み替えない。
 - Rust4ファイル・Python2ファイルはexecuted。ci.shは配線/旧コマンド保持/構文/追加コマンド実行を検証。設計/判断/進捗は実装・Native・実測へ照合してinspected。途中の不一致、誤ったsemicolon期待値、未完走の記録は経緯として保持する。現在の同一ソースは上記の完走証拠を持つ。
 - 通常ファイルの:rを構造化API・範囲解決・非同期読込・挿入・undoへ接続した。検索アドレス、shell読込、追加filename指定、部分範囲書込などが残るためファイルMVPはまだ未完了。M3各コマンド5件/regex/fuzz等、M4/M5、最新clone全条件も未達。次は部分範囲:wのsnapshotとdirty判定をNativeへ照合し、既存保存保護へ接続する。goal active/PARTIAL、人の確認待ちは既存4件だけ。今回は完走/監査/文書反映によるprogress。
+
+## 部分範囲:wの事前観測
+
+:rを17afd62へコミット後、Nativeの範囲保存5件を/tmp/rust-vim-partial-write-native.jsonへ採取。2w copyは指定行だけを保存してdirtyを保ち代替名を更新、2w! %は現在ファイルを部分内容へ置き換えてもdirtyを保つ。1,$wは全文保存としてdirtyを落とす。forceなしの2w %はE140でファイルを変更しない。次はこの違いを先行テストへ固定し、部分snapshotの保存と元buffer版照合を分離する。これはNativeのみの調査でRustの範囲保存成功件数には数えない。
