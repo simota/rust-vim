@@ -111,3 +111,63 @@ fn named_classes_follow_native_ascii_and_unicode_rules() {
         );
     }
 }
+
+#[test]
+fn recursive_paths_include_zero_levels_and_preserve_duplicate_routes() {
+    use std::{
+        fs,
+        path::{Path, PathBuf},
+    };
+    let temp = tempfile::tempdir().unwrap();
+    fs::create_dir_all(temp.path().join("dir/sub")).unwrap();
+    fs::write(temp.path().join("root.rs"), b"").unwrap();
+    fs::write(temp.path().join("dir/sub/leaf.rs"), b"").unwrap();
+    let paths = rust_vim::fileio::glob_paths(Path::new("**/*.rs"), temp.path()).unwrap();
+    assert_eq!(
+        paths,
+        vec![PathBuf::from("dir/sub/leaf.rs"), PathBuf::from("root.rs")]
+    );
+    let paths = rust_vim::fileio::glob_paths(Path::new("**/**/leaf.rs"), temp.path()).unwrap();
+    assert_eq!(paths, vec![PathBuf::from("dir/sub/leaf.rs"); 3]);
+}
+
+#[test]
+fn recursive_globs_preserve_raw_names_and_skip_hidden_directories() {
+    use std::{fs, path::Path};
+    let temp = tempfile::tempdir().unwrap();
+    let raw = Path::new(OsStr::from_bytes(b"raw-\xff"));
+    fs::create_dir_all(temp.path().join(raw)).unwrap();
+    fs::create_dir_all(temp.path().join(".hidden")).unwrap();
+    fs::write(temp.path().join(raw).join("leaf"), b"").unwrap();
+    fs::write(temp.path().join(".hidden/leaf"), b"").unwrap();
+    assert_eq!(
+        rust_vim::fileio::glob_paths(Path::new("**/leaf"), temp.path()).unwrap(),
+        vec![raw.join("leaf")]
+    );
+}
+
+#[test]
+fn recursive_globs_use_the_native_depth_limit() {
+    use std::{
+        fs,
+        path::{Path, PathBuf},
+    };
+    let temp = tempfile::tempdir().unwrap();
+    let mut current = PathBuf::new();
+    let mut expected = Vec::new();
+    for depth in 1..=104 {
+        current.push("d");
+        fs::create_dir(temp.path().join(&current)).unwrap();
+        if [100, 101, 102, 104].contains(&depth) {
+            fs::write(temp.path().join(&current).join("leaf"), b"").unwrap();
+            if depth <= 101 {
+                expected.push(current.join("leaf"));
+            }
+        }
+    }
+    expected.sort();
+    assert_eq!(
+        rust_vim::fileio::glob_paths(Path::new("**/leaf"), temp.path()).unwrap(),
+        expected
+    );
+}

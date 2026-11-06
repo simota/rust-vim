@@ -26,6 +26,7 @@ python3 scripts/differential-filename-relative.py
 python3 scripts/differential-filename-environment.py
 python3 scripts/differential-glob-components.py
 python3 scripts/differential-glob-paths.py
+python3 scripts/differential-recursive-globs.py
 python3 scripts/differential-shell-globs.py
 python3 scripts/differential-filename-selection.py
 python3 scripts/differential-filename-patterns.py

@@ -24,12 +24,13 @@ enum Token {
 
 /// 単一パス要素のglob。再帰globとbrace展開は別段階へ委ねる。
 pub fn glob_component_matches(pattern: &OsStr, name: &OsStr) -> Result<bool, rv_core::IoError> {
-    glob_component_matches_checked(pattern, name, &mut || Ok(()))
+    glob_component_matches_checked(pattern, name, false, &mut || Ok(()))
 }
 
 fn glob_component_matches_checked(
     pattern: &OsStr,
     name: &OsStr,
+    recursive: bool,
     check: &mut impl FnMut() -> Result<(), rv_core::IoError>,
 ) -> Result<bool, rv_core::IoError> {
     check()?;
@@ -47,10 +48,13 @@ fn glob_component_matches_checked(
                 at += 1;
             }
             42 => {
-                if pattern.get(at) == Some(&42) {
+                if !recursive && pattern.get(at) == Some(&42) {
                     return Err(rv_core::IoError(
                         "再帰globはこの要素照合では処理できません".into(),
                     ));
+                }
+                while recursive && pattern.get(at) == Some(&42) {
+                    at += 1;
                 }
                 tokens.push(Token::Star);
             }
@@ -197,80 +201,132 @@ fn glob_paths_checked(
         return Ok(vec![PathBuf::from("/")]);
     }
     let absolute = bytes.starts_with(b"/");
-    let mut paths = vec![if absolute {
-        PathBuf::from("/")
-    } else {
-        PathBuf::new()
+    struct WalkState {
+        parent: PathBuf,
+        index: usize,
+        depth: usize,
+        descendants: bool,
+        didstar: bool,
+    }
+    let parts: Vec<_> = bytes.split(|&byte| byte == b'/').collect();
+    let mut pending = vec![WalkState {
+        parent: if absolute {
+            PathBuf::from("/")
+        } else {
+            PathBuf::new()
+        },
+        index: usize::from(absolute),
+        depth: 0,
+        descendants: false,
+        didstar: false,
     }];
-    for (index, part) in bytes.split(|&byte| byte == b'/').enumerate() {
+    let mut paths = Vec::new();
+    while let Some(state) = pending.pop() {
         check()?;
-        if index == 0 && absolute {
+        let WalkState {
+            mut parent,
+            index,
+            depth,
+            descendants,
+            didstar,
+        } = state;
+        if index == parts.len() {
+            if !parent.as_os_str().is_empty() && cwd.join(&parent).exists() {
+                paths.push(parent);
+            }
             continue;
         }
+        let part = if descendants {
+            b"**".as_slice()
+        } else {
+            parts[index]
+        };
         if part.is_empty() {
-            let mut directories = Vec::new();
-            for path in paths {
-                check()?;
-                if cwd.join(&path).is_dir() {
-                    directories.push(path);
-                }
-            }
-            paths = directories;
-            for path in &mut paths {
-                path.as_mut_os_string().push("/");
+            if cwd.join(&parent).is_dir() {
+                parent.as_mut_os_string().push("/");
+                pending.push(WalkState {
+                    parent,
+                    index: index + 1,
+                    depth,
+                    descendants: false,
+                    didstar: false,
+                });
             }
             continue;
+        }
+        let starstar = part.windows(2).any(|pair| pair == b"**");
+        if starstar
+            && part == b"**"
+            && !didstar
+            && depth < 100
+            && parts[index + 1..].iter().any(|part| !part.is_empty())
+        {
+            pending.push(WalkState {
+                parent: parent.clone(),
+                index: index + 1,
+                depth: depth + 1,
+                descendants: false,
+                didstar: true,
+            });
         }
         let part = OsStr::from_bytes(part);
-        glob_component_matches_checked(part, OsStr::new(""), check)?;
-        let mut next = Vec::new();
-        for parent in paths {
+        glob_component_matches_checked(part, OsStr::new(""), true, check)?;
+        let entries = match std::fs::read_dir(cwd.join(&parent)) {
+            Ok(entries) => entries,
+            Err(error)
+                if matches!(
+                    error.kind(),
+                    std::io::ErrorKind::NotFound
+                        | std::io::ErrorKind::NotADirectory
+                        | std::io::ErrorKind::PermissionDenied
+                ) || error.raw_os_error() == Some(rustix::io::Errno::LOOP.raw_os_error())
+                    || error.raw_os_error()
+                        == Some(rustix::io::Errno::NAMETOOLONG.raw_os_error()) =>
+            {
+                continue;
+            }
+            Err(error) => return Err(rv_core::IoError(error.to_string())),
+        };
+        let mut names = vec![OsString::from("."), OsString::from("..")];
+        for entry in entries {
             check()?;
-            let entries = match std::fs::read_dir(cwd.join(&parent)) {
-                Ok(entries) => entries,
-                Err(error)
-                    if matches!(
-                        error.kind(),
-                        std::io::ErrorKind::NotFound
-                            | std::io::ErrorKind::NotADirectory
-                            | std::io::ErrorKind::PermissionDenied
-                    ) =>
-                {
-                    continue;
-                }
-                Err(error) => return Err(rv_core::IoError(error.to_string())),
-            };
-            let mut names = vec![OsString::from("."), OsString::from("..")];
-            for entry in entries {
-                check()?;
-                names.push(
-                    entry
-                        .map_err(|error| rv_core::IoError(error.to_string()))?
-                        .file_name(),
-                );
-            }
-            for name in names {
-                check()?;
-                if glob_component_matches_checked(part, &name, check)? {
-                    let mut path = parent.as_os_str().as_bytes().to_vec();
-                    if !path.is_empty()
-                        && (!path.ends_with(b"/") || path.iter().any(|&b| b != b'/'))
-                    {
-                        path.push(b'/');
-                    }
-                    path.extend_from_slice(name.as_bytes());
-                    let path = PathBuf::from(OsString::from_vec(path));
-                    if cwd.join(&path).exists() {
-                        next.push(path);
-                    }
-                }
-            }
+            names.push(
+                entry
+                    .map_err(|error| rv_core::IoError(error.to_string()))?
+                    .file_name(),
+            );
         }
-        paths = next;
+        for name in names {
+            check()?;
+            if !glob_component_matches_checked(part, &name, true, check)? {
+                continue;
+            }
+            let mut path = parent.as_os_str().as_bytes().to_vec();
+            if !path.is_empty() && (!path.ends_with(b"/") || path.iter().any(|&b| b != b'/')) {
+                path.push(b'/');
+            }
+            path.extend_from_slice(name.as_bytes());
+            let path = PathBuf::from(OsString::from_vec(path));
+            if starstar && depth < 100 && cwd.join(&path).is_dir() {
+                pending.push(WalkState {
+                    parent: path.clone(),
+                    index,
+                    depth: depth + 1,
+                    descendants: true,
+                    didstar: true,
+                });
+            }
+            pending.push(WalkState {
+                parent: path,
+                index: index + 1,
+                depth,
+                descendants: false,
+                didstar: false,
+            });
+        }
     }
     check()?;
     paths.sort_by(|a, b| a.as_os_str().as_bytes().cmp(b.as_os_str().as_bytes()));
-    paths.dedup();
     check()?;
     Ok(paths)
 }
@@ -355,15 +411,16 @@ mod tests {
     fn interruption_during_component_matching_is_propagated() {
         let name = "x".repeat(20_000);
         let mut checks = 0;
-        let error = glob_component_matches_checked(OsStr::new("*"), OsStr::new(&name), &mut || {
-            checks += 1;
-            if checks >= 10 {
-                Err(rv_core::IoError("interrupted during matching".into()))
-            } else {
-                Ok(())
-            }
-        })
-        .unwrap_err();
+        let error =
+            glob_component_matches_checked(OsStr::new("*"), OsStr::new(&name), false, &mut || {
+                checks += 1;
+                if checks >= 10 {
+                    Err(rv_core::IoError("interrupted during matching".into()))
+                } else {
+                    Ok(())
+                }
+            })
+            .unwrap_err();
         assert_eq!(error.0, "interrupted during matching");
     }
 }

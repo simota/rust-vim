@@ -1288,3 +1288,13 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - 先行単体テストはexit101（/tmp/rust-vim-env-special-before.log）、Native pipeline追加ケースも{new}に対しNoneが返る反例でexit1（同-native-before.log）。実装後変更crate testsと同じNative pipelineは成功（同-after.log/native-after.log）。既存の`touch injected`が副作用を起こさないassertは保持し、Vimのescape順序を表すテスト名へ変更。新単体テスト1件で5値、pipelineへ10件、Exへ12件を追加。既存ケース・比較field・期待値を削除/縮小しない。
 - /tmp/rust-vim-env-special-result.json/checks.logは2026-11-06T11:21:51.315093Z returncode0（session33020）。変更crate tests、fmt check、workspace/all-targets/all-features clippy -D warnings、workspace/all-features tests574/ignore0、全feature workspace build、4driver build、Native shell12/候補9/pipeline24、Expatterns36/relative24、既存pty39/取消pty1が成功。同-audit.jsonへterminal0と件数を保存。Rust2ファイルとPython2ファイルを単体/Native/実Exで実行検証、文書3ファイルを実測と照合。git diff --check成功、sweepは7変更/7根拠、追加marker0。
 - 次は再帰glob、設定shell/期限、複雑な入れ子の変数とバッククォートなどの残るfilename構文へ進む。ファイルMVP全体・他M3・M4/M5・最新clone全条件は未達。今回を全CI成功や最新性能検証とは扱わない。goal active/PARTIAL、人の確認待ちは既存4件のみ。
+
+
+## 再帰globの列挙とEx接続（2026-11-06）
+
+- Native Vim 8.2と固定ソースfilepath.c:unix_expandpathで、独立した**の0階層、要素内の**、重複、隠し名、区切り、リンクと深さを調査（/tmp/rust-vim-probe-recursive.py、同-recursive-native-probe.log）。先行単体テストは再帰glob未対応エラーでexit101（/tmp/rust-vim-recursive-before.log）。
+- 明示したstackで通常/再帰の各経路を走査し、取消/期限を各状態と既存checkpointで確認する。Native同様100回の再帰呼出しとし、循環リンクはOSのELOOPでも枝を止める。候補のdedupを外し、複数経路で生じた同一名を保持する。単一ファイルの候補数判定もその重複を含む。公開の要素照合APIは引き続き再帰を別段階として扱う。
+- 変更crate tests成功（/tmp/rust-vim-recursive-after.log）。新しい単体3件で0階層と重複、raw bytesと隠し名、104階層中100/101/102境界を確認。Native差分は絶対/相対・循環・深さを含む64件が成功（同-native-depth.log）。CIへ新スクリプトを追加し、既存の通常glob47/要素1980を維持する。
+- Ex差分へ深いファイルの:r/:e!/:w!を各3初期値で9件追加し、36→45件に拡張。保存内容の比較を子ディレクトリまで広げ、NativeとRustの間でそこも同じ初期値へ戻す。既存比較field/ケースは保つ。ptyへ深いファイルのread/edit後の保存2件を追加し、39→41件に拡張。
+- /tmp/rust-vim-recursive-result.json/checks.logは2026-11-06T11:30:50.708341Z returncode0（session38734）。変更crate tests、fmt check、workspace/all-targets/all-features clippy -D warnings、workspace/all-features tests577/ignore0、全feature workspace build、6driver build、Native component1980/paths47/recursive64/shell12/候補9/pipeline24、Ex45、既存含むpty41/取消pty1が成功。同-audit.jsonへterminal0と件数を保存。Rust2ファイルとPython3ファイルを単体/Native/実Ex/pty、ci.shを該当追加コマンドの実行で検証。文書3ファイルをコードと実測に照合、sweepは9変更/9根拠・追加marker0、git diff --check成功。
+- 次はshell/期限の設定と、複雑な入れ子の変数・バッククォートなど残るfilename構文へ進む。ファイルMVP全体・他M3・M4/M5・最新clone全条件は未達。全CIや最新性能検証を実行済みとは扱わない。goal active/PARTIAL、人の確認待ちは既存4件のみ。

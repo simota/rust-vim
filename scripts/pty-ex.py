@@ -59,6 +59,8 @@ fixtures = [
     ('read % | 1w! % | quit', {'input': edited}, True),
     ('read % | 1w % | quit!', {'input': original}, True),
     ('read % | read % | wq', {'input': edited + original + original}, False),
+    ('read **/nested | write | quit', {'input': edited + original, 'dir/nested': original}, False),
+    ('edit! **/nested | write output | quit!', {'input': original, 'dir/nested': original, 'output': original}, False),
 ]
 
 
@@ -67,6 +69,9 @@ def run(command, expected, failure, native, relative=False):
         root = Path(directory)
         path = root / 'input'
         path.write_bytes(original)
+        if '**/nested' in command:
+            (root / 'dir').mkdir()
+            (root / 'dir/nested').write_bytes(original)
         master, slave = pty.openpty()
         fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack('HHHH', 24, 80, 0, 0))
         before = termios.tcgetattr(slave)
