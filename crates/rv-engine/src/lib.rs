@@ -120,6 +120,10 @@ pub enum Event {
         request: RequestId,
         result: Result<rv_core::SavedMeta, rv_core::IoError>,
     },
+    FilenameResolved {
+        request: RequestId,
+        result: Result<std::path::PathBuf, rv_core::IoError>,
+    },
     FileLoaded {
         request: RequestId,
         result: Result<rv_core::Loaded, rv_core::IoError>,
@@ -149,6 +153,10 @@ pub enum Effect {
         path: std::path::PathBuf,
         snapshot: rv_core::Snapshot,
         options: rv_core::WriteOptions,
+    },
+    ResolveFilename {
+        request: RequestId,
+        path: std::path::PathBuf,
     },
     LoadFile {
         request: RequestId,
@@ -391,6 +399,7 @@ impl Editor {
                 self.finish_clipboard_write(request, result)
             }
             Event::FileLoaded { request, result } => self.finish_load(request, result),
+            Event::FilenameResolved { request, result } => self.finish_filename(request, result),
             Event::FileSaved { request, result } => self.finish_save(request, result),
         }
     }

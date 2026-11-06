@@ -6,11 +6,20 @@ pub(super) struct PendingEx {
     pub request: RequestId,
     pub command: String,
     input: Option<QueuedKey>,
+    filename: bool,
 }
 
 /// 実装の所有者は実行ファイル。engineからrv-exへは依存しない。
 pub trait ExHandler {
     fn execute(&self, editor: &mut Editor, command: &str) -> Result<Vec<Effect>, String>;
+    fn resume_filename(
+        &self,
+        _editor: &mut Editor,
+        _command: &str,
+        _path: std::path::PathBuf,
+    ) -> Result<Vec<Effect>, String> {
+        Err("ファイル名解決後の継続には未対応です".into())
+    }
 }
 
 impl Editor {
@@ -56,6 +65,7 @@ impl Editor {
             request,
             command,
             input: self.current_input,
+            filename: false,
         });
         Ok(())
     }
@@ -72,8 +82,70 @@ impl Editor {
             request,
             command,
             input: self.current_input,
+            filename: false,
         });
         Ok(())
+    }
+
+    pub fn resolve_ex_filename(
+        &mut self,
+        path: std::path::PathBuf,
+        command: String,
+    ) -> Result<Vec<Effect>, String> {
+        if self.pending_ex.is_some()
+            || self.pending_load.is_some()
+            || self.pending_save.is_some()
+            || self.ex_handler.is_none()
+        {
+            return Err("ファイル名解決を開始できません".into());
+        }
+        self.next_request = self
+            .next_request
+            .checked_add(1)
+            .expect("request ID overflow");
+        let request = RequestId(self.next_request);
+        self.pending_ex = Some(PendingEx {
+            request,
+            command,
+            input: self.current_input,
+            filename: true,
+        });
+        Ok(vec![Effect::ResolveFilename { request, path }])
+    }
+
+    pub(super) fn finish_filename(
+        &mut self,
+        request: RequestId,
+        result: Result<std::path::PathBuf, rv_core::IoError>,
+    ) -> Vec<Effect> {
+        if self
+            .pending_ex
+            .as_ref()
+            .is_none_or(|p| p.request != request || !p.filename)
+        {
+            return Vec::new();
+        }
+        let pending = self.pending_ex.take().expect("matching filename request");
+        self.current_input = pending.input;
+        self.message = None;
+        let handler = self.ex_handler.clone().expect("filename handler");
+        let result = result
+            .map_err(|error| error.0)
+            .and_then(|path| handler.resume_filename(self, &pending.command, path));
+        let mut effects = match result {
+            Ok(effects) => effects,
+            Err(message) => {
+                self.message = Some(message);
+                self.flush_generated_input();
+                Vec::new()
+            }
+        };
+        if effects.contains(&Effect::Quit) {
+            self.input.clear();
+        } else {
+            effects.extend(self.drain_input());
+        }
+        effects
     }
 
     pub(super) fn finish_ex_io(

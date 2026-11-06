@@ -436,3 +436,8 @@ FileCommand::WriteRangeはSnapshot::select_linesで選んだ内容を既存保�
 ## ファイル名絶対化をI/O境界に置く
 
 :pは単純なComponentsの正規化ではない。基準Vimの実観測では、相対パスの存在する親を物理パスへ直し、親が存在しなければmissing/../fileをそのまま残す。絶対パスは通常リンクを保持するが、dot構成要素を含むと親の解決を行う。ディレクトリには末尾slashを付ける。これを実行ファイル側fileio::absolute_filenameへ置き、ホーム展開済みPathと要求時点の絶対cwdを受け取る。OsStrの原バイトを保ち、Vim実装の一時chdirは採らずcanonicalizeと明示cwdで処理する。Editor::handleから直接filesystemへ触れず、後続のEffect/Event接続から呼ぶ。今回の段階ではExの:p対応を完了したとは扱わない。見直し条件は実Vimのパス結果やI/O分離に反例が出る場合。
+
+
+## ファイル名解決のEx継続
+
+既存PendingExへファイル名解決の種別を持たせ、保存/読込と同じ入力待機・中断経路を使う。resolve_ex_filenameは一意な要求ID、解決対象PathBuf、元の継続文字列、入力出所を保持する。応答はIDと種別を照合して一度だけ取り出し、ExHandler::resume_filenameへパスを型付きで渡す。解決したパスへbarやquoteがあってもExコマンドへ埋め戻さない。resumeの既定実装は明示エラーにして既存handlerを保つ。cwdはI/O側のsubmitで取得し、実処理をworkerへ渡す。Ex構文への接続前の段階では、実ユーザーの:pを対応済みにしない。見直し条件は連続する展開・保存・読込で要求や入力出所が混同される場合。

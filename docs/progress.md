@@ -1083,3 +1083,12 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - filename-driverとscripts/differential-filename-paths.pyを追加し、空/./../既存/不存在/リンク/日本語/末尾slash/絶対パスの48件をNativeの:pへバイト単位で照合して全一致。CIの既存example buildへdriverを追加し、差分コマンド1行を追加した。Exの:pを接続していないので、この48件をEx入口の全状態差分やファイルMVP完了として数えない。
 - 最終同-path-final-result.json/logは2026-11-06T09:39:24.217455Z returncode0（session57303）。変更crate tests、fmt check、workspace/all-targets/all-features clippy -D warnings、workspace/all-features tests514/ignore0、driver build、Native48件が成功。同-path-final-audit.jsonにterminal0/514/ignore0/48件と対象6ファイルhash、既存CIのコマンド保持を記録し、sh -n/git diff --checkも成功。Rust4ファイル/Python1はexecuted、ci.shは構文/配線/保持/追加実行で検証、decisions/progressは実測と実装へ照合してinspected。既存ptyは今回は変更しておらず、この未接続処理の検証として再実行したとは述べない。
 - 次はfilename解決のEffect/Event、要求IDに紐付くEx継続と物理Ctrl-Cの取消、I/Oワーカー接続を先行テストから追加し、:p/:./:~の入口まで進める。残るM3/M4/M5/最新clone全条件は未達。goal active/PARTIAL、既存の人の確認待ち4件以外へ作業を移していない。
+
+
+## ファイル名解決の非同期要求とEx再開
+
+- 前turnはd9ff850でI/O側絶対化をコミットしたprogress。今回も作業指示/進捗を再読し、既存PendingEx・入力待機・Ctrl-C・save/load workerを確認。ResolveFilename/FilenameResolvedとExHandler::resume_filename、Editor::resolve_ex_filenameを追加した。要求IDとfilename種別が一致した応答だけを一度取り出し、元の入力出所と継続文字列を復元してPathBufをハンドラーへ渡す。保存や読込と同じPendingExで入力を待機させ、取消後の遅い応答は無視する。
+- 先行3テストはAPI/variant未定義でexit101（/tmp/rust-vim-resolve-before.log）、実装後成功（同-resolve-after.log）。さらに失敗時のMacro残部破棄/Typed再開、Script出所の保持/連続解決の新ID/古い応答を追加し、engine全test成功（同-resolve-engine.log）。解決結果のbarをExに再解釈せず保存PathBufへ渡すことも検証。mainのworkerはsubmit時にcwdを取得し、ワーカーでabsolute_filenameを呼んで同じIDを返す。単体のworkerテストも成功（同-resolve-worker.log）。ex-driverにも同じ応答配送を追加した。
+- 同-resolve-result.json/checks.logは2026-11-06T09:45:20.154236Z returncode0（session12545）。fmt、全target/all-feature clippy、workspace tests519/ignore0、全feature build、既存pty Ex28/interrupt5が成功。この開始後にmainへworkerテストだけを追加したため、最新ソースのfmt/clippy/workspaceを別run同-resolve-final-unit-result.json/logで再実行し、2026-11-06T09:45:11.997934Z returncode0、520/ignore0（session71380）。runtime処理は両run間で変更していない。同-resolve-audit.jsonへ両結果と現在のRust5ファイルhashを記録、git diff --check成功。
+- engine2ファイル/新規テスト/mainは実行検証。ex-driverはall-target clippyでコンパイル検証し、追加配送分岐はEx構文がまだ要求を発行しないため実入力での実行は未検証とする。design/decisions/progressは実装・実測へ照合した。既存pty28は回帰検証であり、実ユーザーの:pが動作した証拠にはしない。
+- 次はrv-exから:pを要求へ変換し、解決結果を含むファイル名の残りの修飾子/複数展開を、パスをExへ埋め戻さずに再開する。:.と:~、他のM3/M4/M5/最新clone全条件も残る。ファイルMVPを完了にせずgoal active/PARTIAL、人の確認待ちは既存4件のみ。

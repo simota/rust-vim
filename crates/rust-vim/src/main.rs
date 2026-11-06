@@ -45,6 +45,17 @@ fn submit(
                 })
             });
         }
+        Effect::ResolveFilename { request, path } => {
+            let cwd = std::env::current_dir();
+            spawn_worker(sender, move || {
+                Ok(Event::FilenameResolved {
+                    request,
+                    result: cwd
+                        .map(|cwd| rust_vim::fileio::absolute_filename(&path, &cwd))
+                        .map_err(|error| rv_core::IoError(error.to_string())),
+                })
+            });
+        }
         Effect::LoadFile { request, path } => {
             spawn_worker(sender, move || {
                 Ok(Event::FileLoaded {
@@ -184,6 +195,30 @@ mod tests {
     use super::*;
     use rv_engine::TimerId;
     use std::time::Duration;
+
+    #[test]
+    fn filename_worker_returns_the_matching_request_and_absolute_path() {
+        let (sender, receiver) = mpsc::channel();
+        let cwd = std::env::current_dir().unwrap();
+        let path = std::path::PathBuf::from("worker-name|literal");
+        assert!(!submit(
+            Effect::ResolveFilename {
+                request: rv_engine::RequestId(19),
+                path: path.clone()
+            },
+            &sender
+        ));
+        assert_eq!(
+            receiver
+                .recv_timeout(Duration::from_secs(2))
+                .unwrap()
+                .unwrap(),
+            Event::FilenameResolved {
+                request: rv_engine::RequestId(19),
+                result: Ok(cwd.join(path))
+            }
+        );
+    }
 
     #[test]
     fn file_worker_returns_a_load_event() {

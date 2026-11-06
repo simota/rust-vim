@@ -6,6 +6,12 @@ fn deliver(editor: &mut Editor, effects: Vec<Effect>) {
     let mut pending = VecDeque::from(effects);
     while let Some(effect) = pending.pop_front() {
         let event = match effect {
+            Effect::ResolveFilename { request, path } => Event::FilenameResolved {
+                request,
+                result: env::current_dir()
+                    .map(|cwd| rust_vim::fileio::absolute_filename(&path, &cwd))
+                    .map_err(|error| rv_core::IoError(error.to_string())),
+            },
             Effect::LoadFile { request, path } => Event::FileLoaded {
                 request,
                 result: rust_vim::fileio::load_file(&path),
