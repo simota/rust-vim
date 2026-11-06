@@ -2,7 +2,7 @@
 
 ## 現在
 
-M0/M1/M2の実装とローカル通過条件を完了。M3はExパーサとExecutorの注入、非同期ファイル操作、名前の環境/glob/shell展開とshell系オプションを実装中。今回、空shellの通常展開で警告を保って元名へ保存・読込し、後続Ex/生成入力/履歴/確認待ちをNativeに合わせた。最新のworkspaceテストは613件/ignore0、fmt・clippy・build成功。詳細なNative/pty検証結果は末尾に記録する。
+M0/M1/M2の実装とローカル通過条件を完了。M3はExパーサとExecutorの注入、非同期ファイル操作、名前の環境/glob/shell展開とshell系オプションを実装中。今回、空shellの通常展開で警告を保って元名へ保存・読込し、後続Ex/生成入力/履歴/確認待ちをNativeに合わせた。続いてsetの環境/ホーム展開を非同期I/Oへ接続した。最新のworkspaceテストは620件/ignore0、fmt・clippy・build成功。詳細なNative/pty検証結果は末尾に記録する。
 M3のファイルMVP残件・編集/regex/mapping/options/全差分/30分fuzz、M4/M5、最新cloneでの全CI/リリース検証は未達。goal active/PARTIAL。
 
 ## 作業の範囲と検証計画
@@ -11,7 +11,7 @@ M3のファイルMVP残件・編集/regex/mapping/options/全差分/30分fuzz、
 
 ## 次の作業
 
-M3のファイルMVPとsetの残りを進める。次はset値の環境/ホーム展開・MAXPATHL等の前処理、ファイル名補完/制御文字とfilename残構文。現時点のEx差分はファイル操作に偏っており、MVP各コマンド5件以上/合計100件以上のM3全体条件を満たしたとは扱わない。engineからrv-exへの逆依存とライブラリのI/Oを追加しない。
+M3のファイルMVPとsetの残りを進める。次はファイル名補完/制御文字とfilename残構文、他のオプション型/定義とset構文を進める。現時点のEx差分はファイル操作に偏っており、MVP各コマンド5件以上/合計100件以上のM3全体条件を満たしたとは扱わない。engineからrv-exへの逆依存とライブラリのI/Oを追加しない。
 
 ## 最新M2の検証証拠
 
@@ -1356,3 +1356,16 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - /tmp/rust-vim-warning-continue-result.json/checks.logは2026-11-06T13:44:02.742718Z returncode0（session39109）。変更4crate tests、fmt check、workspace/all-targets/all-features clippy -D warnings、workspace/all-features tests613/ignore0、全feature workspace build、5driver build、Native設定44/argv42/shell12/候補9/pipeline24/Ex126、既存含むpty57/取消pty1が成功。同-audit.jsonへterminal0/全件数/検証中runtime hash不変を記録。監査の最初の試行は取消ptyのログ見出しを誤記してassert失敗し、実際の見出しと成功文へ照合して成功した。
 - Rust12ファイルは単体/driver/実Ex/pty、Python2ファイルはNative/ptyで実行検証。文書3ファイルはコード/実測へ照合、sweepは17変更/17根拠・追加marker0/open0、依存グラフとgit diff --check成功。今回のDEFERREDは解消したが、ファイルMVPの全体チェックは未完了のまま。全CI/最新clone/最新性能を検証済みとは扱わない。
 - 次はset値の環境/ホーム展開・MAXPATHL等の前処理、ファイル名補完/制御文字、filename残構文へ進む。set/ファイルMVP全体・他M3・M4/M5・最新clone全条件は未達。goal active/PARTIAL、人の確認待ちは既存4件のみ。
+
+
+## setの環境・ホーム展開と非同期継続（2026-11-06）
+
+- 前turnは73bccc9で警告付きファイル操作を完了したprogress。今回も作業指示と最新進捗を再読し、M3のset残件へ進めた。Native固定ソースoption_expand/expand_env_esc/init_homedirと19件のprobe（/tmp/rust-vim-probe-option-env.py、option-env-probe.json）で、一回展開、未定義/空値の元表記保持、空白、重複slash、~user、引用、追記等には展開しない条件と4096バイト境界を確認。
+- 先行RustテストはEffect/Event/API未定義でexit101（/tmp/rust-vim-option-env-before.log）。ExpandOption/OptionExpandedを追加し、engine/rv-exにOS環境読み取りを持ち込まずワーカーへ委譲。PendingExにオプション名と同じset内の既出照会を保持し、成功した値を適用してから元入力の残りを再開する。残りの各代入、照会、後続Ex、Typed入力の順を保つ。古いID/取消後の通知は無視し、失敗は旧値を保って生成末尾とEx継続を破棄する。実装後の先行5テスト成功（同-after.log）。
+- I/Oの展開はraw bytesを保ち、HOMEのリンクはcwdを変えずcanonicalize、$HOMEは環境の元値を保つ。名前付きホームはLinuxのgetent passwd -- nameを既存の制限付きプロセス実行器から取得し、残り時間と取消tokenを引き継ぐ。shell式として評価しない。getentが利用不能ならI/Oエラーとする決定と代替案はdecisionsへ記録した。起動環境の全複製やrv-exへの同期OSコールバックは採らない。
+- 変更crateの初回検証で、既存shell_option_parses_quoted_executable_and_extra_argumentsが展開省略を返してunwrap失敗（同-crates.log）。このテストのI/O経路は変更しておらず、単独再実行は成功（同-existing-shell-recheck.log）、変更crate全体の再検証も成功（同-crates-recheck.log）。原因は断定しない。テストや期待値は変更しない。続くclippyはgetent Commandのneedless_borrowでexit101（同-clippy.log）となり、余分な参照を除去した。
+- 新規Rust単体は7件（rv-ex 4、I/O 3）。順序・同じset内の照会の結合・stale/取消・失敗時の生成入力破棄・一回展開・長さ境界・raw bytes・ホームのリンクとcwd保持を検証する。Native設定44→70、Ex126→138、pty57→58へ増やし、既存ケース/比較field/保存内容を維持する。設定driverはExHandlerのResultを観測し、メッセージ文字列から成否を推測しない。
+- 既存取消ptyに--optionを追加し、CIへ呼出しを追加。遅いgetent代替プロセスの開始markerを待ってCtrl-Cを送り、2秒以内の後続保存/終了/端末復元と、3秒後の副作用がないことを確認する。/tmp/rust-vim-option-env-cancel-result.json/logは2026-11-06T13:54:10.687683Z returncode0（session35132）。対象binaryのmtimeは13:54:02Zで最新build後の実行であり、古いバイナリの検証ではない。既存filename取消ケースも同じ条件を保つ。
+- /tmp/rust-vim-option-env-result.json/checks.logは2026-11-06T13:59:44.036345Z returncode0（session46190）。変更3crate tests、fmt check、workspace/all-targets/all-features clippy -D warnings、workspace/all-features tests620/ignore0、全feature workspace build、5driver build、Native設定70/argv42/shell12/候補9/pipeline24/Ex138、既存含むpty58/filename取消pty1が成功。同-audit.jsonはこれとoption取消pty1、Rust12ファイルの最終hash照合を検査して成功した。既存shell起動テストはこの最新の変更crate/全workspace両方でも成功。
+- Rust12ファイルは単体/driver/実Ex/pty、Python4ファイルはNative/ptyで実行検証。ci.shの追加コマンドは実行とsh -nで検証し、全CIを通したとは扱わない。文書3ファイルをコード/実測へ照合、sweepは20変更/20根拠・追加marker0/open0、依存グラフとgit diff --check成功。set全体/ファイルMVP全体のチェックは未完了のまま。最新clone/最新性能/最終リリース条件は未検証。
+- 次はBool/Intを含むset構文とオプション定義、ファイル名補完/制御文字とfilename残構文を進める。他M3・M4/M5・最新clone全条件も未達。goal active/PARTIAL、人の確認待ちは既存4件のみ。

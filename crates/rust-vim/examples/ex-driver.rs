@@ -6,6 +6,15 @@ fn deliver(editor: &mut Editor, effects: Vec<Effect>) {
     let mut pending = VecDeque::from(effects);
     while let Some(effect) = pending.pop_front() {
         let event = match effect {
+            Effect::ExpandOption { request, value } => Event::OptionExpanded {
+                request,
+                result: rust_vim::fileio::expand_option_environment(
+                    &value,
+                    |name| env::var_os(name),
+                    rust_vim::fileio::option_user_home,
+                    rust_vim::fileio::ExpansionControl::default(),
+                ),
+            },
             Effect::ExpandFilename {
                 request,
                 pattern,

@@ -47,6 +47,21 @@ fn submit(
             });
         }
         Effect::CancelFilename { request } => expansions.cancel(request),
+        Effect::ExpandOption { request, value } => {
+            let lease = expansions.begin(request);
+            spawn_worker(sender, move || {
+                let result = lease.and_then(|lease| {
+                    let control = lease.control(std::time::Duration::from_secs(10));
+                    rust_vim::fileio::expand_option_environment(
+                        &value,
+                        |name| std::env::var_os(name),
+                        rust_vim::fileio::option_user_home,
+                        control,
+                    )
+                });
+                Ok(Event::OptionExpanded { request, result })
+            });
+        }
         Effect::ExpandFilename {
             request,
             pattern,

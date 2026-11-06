@@ -1,7 +1,31 @@
-use rv_engine::{Editor, ExHandler, OptionValue};
+use rv_engine::{Editor, Effect, Event, ExHandler, OptionValue};
+use std::{cell::Cell, rc::Rc};
+struct ObservedExecutor(Rc<Cell<bool>>);
+impl ExHandler for ObservedExecutor {
+    fn execute(&self, editor: &mut Editor, command: &str) -> Result<Vec<Effect>, String> {
+        let result = rv_ex::Executor.execute(editor, command);
+        if result.is_err() {
+            self.0.set(true);
+        }
+        result
+    }
+    fn resume_option(
+        &self,
+        editor: &mut Editor,
+        command: &str,
+        messages: Vec<String>,
+    ) -> Result<Vec<Effect>, String> {
+        let result = rv_ex::Executor.resume_option(editor, command, messages);
+        if result.is_err() {
+            self.0.set(true);
+        }
+        result
+    }
+}
 use std::os::unix::ffi::OsStrExt;
 fn main() {
-    let mut editor = Editor::default();
+    let failed = Rc::new(Cell::new(false));
+    let mut editor = Editor::default().with_ex_handler(Rc::new(ObservedExecutor(failed.clone())));
     editor
         .set_option_default(
             "shell",
@@ -10,7 +34,23 @@ fn main() {
         .unwrap();
     let command = std::env::args().nth(1).unwrap();
     let name = std::env::args().nth(2).unwrap_or_else(|| "shell".into());
-    let failed = rv_ex::Executor.execute(&mut editor, &command).is_err();
+    let mut effects = editor.execute_ex(&command);
+    while let Some(effect) = effects.pop() {
+        let Effect::ExpandOption { request, value } = effect else {
+            panic!("unexpected effect: {effect:?}")
+        };
+        let control = rust_vim::fileio::ExpansionControl::default();
+        let result = rust_vim::fileio::expand_option_environment(
+            &value,
+            |name| std::env::var_os(name),
+            rust_vim::fileio::option_user_home,
+            control,
+        );
+        if result.is_err() {
+            failed.set(true);
+        }
+        effects.extend(editor.handle(Event::OptionExpanded { request, result }));
+    }
     let Some(OptionValue::Str(value)) = editor.option(&name) else {
         unreachable!()
     };
@@ -18,8 +58,8 @@ fn main() {
         "{}",
         serde_json::json!([
             value.as_bytes(),
-            failed,
-            if failed { None } else { editor.message() }
+            failed.get(),
+            if failed.get() { None } else { editor.message() }
         ])
     );
 }

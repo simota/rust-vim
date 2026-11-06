@@ -1,5 +1,7 @@
 //! ファイルの復号・符号化と保存。
 mod filename;
+mod option;
+pub use option::{expand_option_environment, option_user_home};
 mod glob;
 mod process;
 mod registry;

@@ -18,9 +18,11 @@ reference = shutil.which('vim')
 assert reference
 assert subprocess.check_output([reference, '--version'], text=True).startswith('VIM - Vi IMproved 8.2 ')
 os.environ['RV_FILENAME_TEST'] = 'env-output'
+os.environ['RV_OPTION_SHELL'] = '/bin/sh'
 original = '日\n'.encode()
 edited = 'X日\n'.encode()
 fixtures = [
+    ('set sh=$RV_OPTION_SHELL shcf=-c | write `printf option-env` | quit!', {'input': original, 'option-env': edited}, False),
     ('write | quit', {'input': edited}, False),
     ('wri | qui', {'input': edited}, False),
     ('wq', {'input': edited}, False),

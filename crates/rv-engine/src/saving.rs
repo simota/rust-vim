@@ -60,7 +60,7 @@ impl Editor {
         {
             save.quit = false;
         }
-        if ex.filename {
+        if ex.is_expansion() {
             vec![Effect::CancelFilename {
                 request: ex.request,
             }]

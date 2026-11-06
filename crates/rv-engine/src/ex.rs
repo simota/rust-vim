@@ -45,10 +45,17 @@ pub(super) struct PendingEx {
     pub command: String,
     input: Option<QueuedKey>,
     pub(super) filename: bool,
+    option: Option<(&'static str, Vec<String>)>,
     filename_source: Option<std::path::PathBuf>,
     resolved: Vec<std::path::PathBuf>,
     warning: Option<PendingWarning>,
     previous_command: Option<String>,
+}
+
+impl PendingEx {
+    pub(super) fn is_expansion(&self) -> bool {
+        self.filename || self.option.is_some()
+    }
 }
 
 /// 実装の所有者は実行ファイル。engineからrv-exへは依存しない。
@@ -57,6 +64,14 @@ pub trait ExHandler {
         true
     }
     fn execute(&self, editor: &mut Editor, command: &str) -> Result<Vec<Effect>, String>;
+    fn resume_option(
+        &self,
+        _editor: &mut Editor,
+        _command: &str,
+        _messages: Vec<String>,
+    ) -> Result<Vec<Effect>, String> {
+        Err("オプション展開後の継続には未対応です".into())
+    }
     fn resume_filenames_warned(
         &self,
         _editor: &mut Editor,
@@ -174,6 +189,7 @@ impl Editor {
             command,
             input: self.current_input,
             filename: false,
+            option: None,
             filename_source: None,
             resolved: Vec::new(),
             warning: None,
@@ -195,6 +211,7 @@ impl Editor {
             command,
             input: self.current_input,
             filename: false,
+            option: None,
             filename_source: None,
             resolved: Vec::new(),
             warning: None,
@@ -234,12 +251,75 @@ impl Editor {
             command,
             input: self.current_input,
             filename: true,
+            option: None,
             filename_source: Some(path.clone()),
             resolved,
             warning: None,
             previous_command: self.last_command.clone(),
         });
         Ok(vec![Effect::ResolveFilename { request, path }])
+    }
+
+    pub fn expand_ex_option(
+        &mut self,
+        name: &'static str,
+        value: std::ffi::OsString,
+        command: String,
+        messages: Vec<String>,
+    ) -> Result<Vec<Effect>, String> {
+        let mut effects = self.resolve_ex_filename(std::path::PathBuf::from(value), command)?;
+        let Effect::ResolveFilename { request, path } = effects.pop().expect("option request")
+        else {
+            unreachable!()
+        };
+        let pending = self.pending_ex.as_mut().expect("option request");
+        pending.filename = false;
+        pending.option = Some((name, messages));
+        Ok(vec![Effect::ExpandOption {
+            request,
+            value: path.into_os_string(),
+        }])
+    }
+
+    pub(super) fn finish_option_expansion(
+        &mut self,
+        request: RequestId,
+        result: Result<std::ffi::OsString, rv_core::IoError>,
+    ) -> Vec<Effect> {
+        if self
+            .pending_ex
+            .as_ref()
+            .is_none_or(|pending| pending.request != request || pending.option.is_none())
+        {
+            return Vec::new();
+        }
+        let pending = self.pending_ex.take().expect("matching option request");
+        self.message = None;
+        self.current_input = pending.input;
+        let (name, messages) = pending.option.expect("option continuation");
+        let handler = self.ex_handler.clone().expect("option handler");
+        let result = result.map_err(|error| error.0).and_then(|value| {
+            self.set_option(name, crate::OptionValue::Str(value))?;
+            handler.resume_option(self, &pending.command, messages)
+        });
+        let mut effects = match result {
+            Ok(effects) => effects,
+            Err(message) => {
+                self.message = Some(message);
+                self.flush_generated_input();
+                Vec::new()
+            }
+        };
+        if let Some(next) = self.pending_ex.as_mut() {
+            next.previous_command = pending.previous_command;
+        }
+        self.continue_ex_warning(pending.warning, &mut effects);
+        if effects.contains(&Effect::Quit) {
+            self.input.clear();
+        } else {
+            effects.extend(self.drain_input());
+        }
+        effects
     }
 
     pub fn modify_ex_filename(
@@ -316,7 +396,7 @@ impl Editor {
         if self
             .pending_ex
             .as_ref()
-            .is_none_or(|p| p.request != request || !p.filename)
+            .is_none_or(|p| p.request != request || !p.filename || p.option.is_some())
         {
             return Vec::new();
         }

@@ -673,3 +673,12 @@ Native全状態比較で保存バイトが一致しても:レジスタだけが�
 -esのバッチ実行だけではwait_returnを検証できなかった。Nativeとのpty比較でwq!は保存した後も終了せずEnterを待つ反例を得た。main.c:getoutとmessage.c:wait_returnを確認し、警告を保つwrite/wqは保存完了後に終了確認を待つ。editはdid_emsgを解消するため、その後のquitは以前の警告だけでは待たない。生成された古い入力は先に破棄する。
 
 さらにNativeの複数行probe（/tmp/rust-vim-warning-enter-probe.py/json）でwrite/read/editとedit→writeのEnterがカーソルを動かさないことを確認した。最初のprobeはvim_stateがcwdを切り替えると誤認しており、明示的なchdirを加えて再実行し、最初の結果は採用しない。engineはContinue/Quitの確認状態を持ち、Enter/改行/空白/Ctrl-Cを消費する。b/k/u/gは履歴スクロール用の待機キーとして扱い、それ以外はContinue時に通常入力として一度だけ実行する。Typedのキュー順と記録を保つ。診断文字列に案内を混ぜず、viewが状態から案内を表示する。後続I/Oとfilename解決へ警告を引き継ぐが、より新しい警告や失敗は上書きしない。見直し条件はNativeの確認入力・履歴・生成入力・後続終了の反例。
+
+
+## setの環境・ホーム展開をワーカーへ委譲する
+
+固定Nativeのoption.c:option_expand、misc1.c:expand_env_esc/init_homedirと19件のprobe（/tmp/rust-vim-probe-option-env.py、option-env-probe.json）で通常代入だけの一回展開、未定義/空値の保持、空白、slash、4096バイト境界を確認した。ファイル名展開と同じ要求ID/継続/取消を使い、ExpandOption/OptionExpandedを追加する。起動時の環境全体をengineへ複製する案は、後の環境代入やユーザー情報取得を別の仕組みにするため採らない。OSを読む同期コールバックをrv-exへ埋める案も、同期待ちとライブラリのI/O境界を増やすため採らない。変更は既存のPendingExとregistryに接続し、オプションの型/スコープやファイル形式を変更しない。
+
+setの字句分割では元入力の各単語の終端位置も保持し、引用を二度解釈せず残りを再開する。同じset内で展開前に発生した照会メッセージも保留し、後の照会と順に結合する。現在の値を読み直してから後続の演算を行い、展開後のshell/shcfで次のfilename要求を発行する。失敗時はその代入の旧値を保持し、それ以前に成功した単語の効果は戻さない。
+
+Linuxのホーム取得はgetent passwd -- nameを既存の制限付きプロセス実行器から呼び、NSSを通した結果を使う。オプション値をシェル式として実行しない。現在のHOMEのリンクはcanonicalizeで解決し、$HOMEの環境代入では元の値を保持する。ホーム検索へも要求全体の残り時間を渡し、取消時に子孫まで停止する。getentは実行環境に必要であり、利用不能は型付きI/Oエラーとして扱う。未知ユーザーの非ゼロ終了は元表記を保つ。未登録のオプション型、Buffer/Windowスコープ、filename補完、式の評価自体はこの変更の対象に含めず、M3全体の残件として保つ。見直し条件はNativeの境界/引用/ユーザー解決/継続順序の反例。

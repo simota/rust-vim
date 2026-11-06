@@ -1,29 +1,36 @@
 use rv_engine::{Editor, OptionValue, option_definition};
 use std::os::unix::ffi::{OsStrExt, OsStringExt};
 
-fn set_words(arguments: &str) -> Vec<String> {
+fn set_words_indexed(arguments: &str) -> Vec<(String, usize)> {
     let mut words = Vec::new();
     let mut word = String::new();
-    let mut chars = arguments.chars();
-    while let Some(c) = chars.next() {
+    let mut chars = arguments.char_indices();
+    while let Some((at, c)) = chars.next() {
         if c == '\\' {
-            if let Some(next) = chars.next() {
+            if let Some((_, next)) = chars.next() {
                 word.push(next);
             } else {
                 word.push(c);
             }
         } else if c.is_ascii_whitespace() {
             if !word.is_empty() {
-                words.push(std::mem::take(&mut word));
+                words.push((std::mem::take(&mut word), at));
             }
         } else {
             word.push(c);
         }
     }
     if !word.is_empty() {
-        words.push(word);
+        words.push((word, arguments.len()));
     }
     words
+}
+
+fn set_words(arguments: &str) -> Vec<String> {
+    set_words_indexed(arguments)
+        .into_iter()
+        .map(|(word, _)| word)
+        .collect()
 }
 
 pub(super) fn accepts_quoted_tab(mut input: &str) -> bool {
@@ -50,10 +57,14 @@ pub(super) fn accepts_quoted_tab(mut input: &str) -> bool {
     }
 }
 
-pub(super) fn execute_set(editor: &mut Editor, arguments: &str) -> Result<(), String> {
-    let words = set_words(arguments);
-    let mut messages = Vec::new();
-    for word in words {
+pub(super) fn execute_set(
+    editor: &mut Editor,
+    arguments: &str,
+    remaining: &str,
+    mut messages: Vec<String>,
+) -> Result<Option<Vec<rv_engine::Effect>>, String> {
+    let words = set_words_indexed(arguments);
+    for (word, end) in words {
         let split = word
             .find(['=', ':', '?', '&', '+', '^', '-'])
             .unwrap_or(word.len());
@@ -89,17 +100,37 @@ pub(super) fn execute_set(editor: &mut Editor, arguments: &str) -> Result<(), St
             }
             _ => return Err(format!("不正なset構文です: {word}")),
         };
-        if def.expands_environment && (suffix.starts_with('=') || suffix.starts_with(':')) {
+        if def.expands_environment
+            && value.len() <= 4096
+            && (suffix.starts_with('=') || suffix.starts_with(':'))
+        {
             let leading = value
                 .iter()
                 .take_while(|byte| matches!(byte, b' ' | b'\t'))
                 .count();
             value.drain(..leading);
+            if value.iter().any(|byte| matches!(byte, b'$' | b'~')) {
+                let rest = arguments[end..].trim_start();
+                let continuation = if remaining.is_empty() {
+                    format!("set {rest}")
+                } else {
+                    format!("set {rest} | {remaining}")
+                };
+                return editor
+                    .expand_ex_option(
+                        def.name,
+                        std::ffi::OsString::from_vec(value),
+                        continuation,
+                        messages,
+                    )
+                    .map(Some);
+            }
+            value.truncate(4095);
         }
         editor.set_option(name, OptionValue::Str(std::ffi::OsString::from_vec(value)))?;
     }
     if !messages.is_empty() {
         editor.report_message(messages.join("\n"));
     }
-    Ok(())
+    Ok(None)
 }

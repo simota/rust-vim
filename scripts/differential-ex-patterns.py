@@ -9,6 +9,8 @@ from differential import vim_state
 
 driver = str(Path('target/debug/examples/ex-driver').resolve())
 os.environ['RV_FILENAME_TEST'] = 'copy'
+os.environ['RV_OPTION_SHELL'] = '/bin/sh'
+os.environ['RV_OPTION_FALSE'] = '/bin/false'
 os.environ['RV_FILENAME_TEST_BRACE_ONE'] = '{out}'
 os.environ['RV_FILENAME_TEST_QUOTES'] = "'out'"
 os.environ['RV_FILENAME_TEST_EMPTY_COMMAND'] = '`true`'
@@ -45,7 +47,11 @@ cases = [(initial, command) for initial in ['a\nb', '', '日本\n two']
                          ":set sh= | w 'literal'\r\r",
                          ":set sh= | r 'warn-multi'\r\r",
                          ":set sh= | e! 'warn-multi'\r\r",
-                         ":set sh= | e! 'warn-multi' | w second\r\r"]]
+                         ":set sh= | e! 'warn-multi' | w second\r\r",
+                         ':set sh=$RV_OPTION_SHELL | w `printf option-env`\r',
+                         ':set sh=${RV_OPTION_SHELL} shcf=-ec | w `false; printf bad`\r',
+                         ':set sh=$RV_OPTION_FALSE | w `true`\r',
+                         ':set sh=$RV_OPTION_SHELL shcf=-c | w `false; printf option-env`\r'] ]
 def seed_files(root, keys):
     if 'warn-multi' in keys:
         (root / "'warn-multi'").write_bytes(b'Y\nZ\n')

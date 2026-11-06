@@ -21,6 +21,14 @@ impl ExHandler for Executor {
         self.execute_resolved(editor, remaining, Vec::new())
     }
 
+    fn resume_option(
+        &self,
+        editor: &mut Editor,
+        command: &str,
+        messages: Vec<String>,
+    ) -> Result<Vec<Effect>, String> {
+        self.execute_resolved_with_messages(editor, command, Vec::new(), messages)
+    }
     fn resume_filenames_warned(
         &self,
         editor: &mut Editor,
@@ -53,6 +61,15 @@ impl Executor {
         input: &str,
         resolved: Vec<PathBuf>,
     ) -> Result<Vec<Effect>, String> {
+        self.execute_resolved_with_messages(editor, input, resolved, Vec::new())
+    }
+    fn execute_resolved_with_messages(
+        &self,
+        editor: &mut Editor,
+        input: &str,
+        resolved: Vec<PathBuf>,
+        mut messages: Vec<String>,
+    ) -> Result<Vec<Effect>, String> {
         let mut input = input;
         let mut resolved = resolved;
         loop {
@@ -69,7 +86,14 @@ impl Executor {
                 if command.force {
                     return Err("set!は未対応です".into());
                 }
-                crate::options::execute_set(editor, command.arguments)?;
+                if let Some(effects) = crate::options::execute_set(
+                    editor,
+                    command.arguments,
+                    remaining,
+                    std::mem::take(&mut messages),
+                )? {
+                    return Ok(effects);
+                }
                 input = remaining;
                 resolved.clear();
                 continue;

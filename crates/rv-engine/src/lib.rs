@@ -122,6 +122,10 @@ pub enum Event {
         request: RequestId,
         result: Result<rv_core::SavedMeta, rv_core::IoError>,
     },
+    OptionExpanded {
+        request: RequestId,
+        result: Result<std::ffi::OsString, rv_core::IoError>,
+    },
     FilenameExpansionWarned {
         request: RequestId,
         path: ResolvedFilename,
@@ -166,6 +170,10 @@ pub enum Effect {
     },
     CancelFilename {
         request: RequestId,
+    },
+    ExpandOption {
+        request: RequestId,
+        value: std::ffi::OsString,
     },
     ExpandFilename {
         shell_xquote: std::ffi::OsString,
@@ -439,6 +447,9 @@ impl Editor {
                 self.finish_clipboard_write(request, result)
             }
             Event::FileLoaded { request, result } => self.finish_load(request, result),
+            Event::OptionExpanded { request, result } => {
+                self.finish_option_expansion(request, result)
+            }
             Event::FilenameExpansionWarned {
                 request,
                 path,

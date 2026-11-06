@@ -8,21 +8,28 @@ import pty
 import select
 import struct
 import subprocess
+import sys
 import tempfile
 import termios
 import time
 
 binary = Path('target/debug/rust-vim').resolve()
+option = '--option' in sys.argv
 with tempfile.TemporaryDirectory(prefix='rust-vim-cancel-pty-') as directory:
     root = Path(directory)
     (root / 'input').write_bytes('日\n'.encode())
     (root / 'expand.sh').write_text('touch started\nsleep 3\ntouch finished\nprintf candidate\n')
+    if option:
+        helper = root / 'getent'
+        helper.write_text('#!/bin/sh\ntouch started\nsleep 3\ntouch finished\nprintf "slow:x:1:1::/slow:/bin/sh\\n"\n')
+        helper.chmod(0o755)
     master, slave = pty.openpty()
     fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack('HHHH', 24, 80, 0, 0))
     before = termios.tcgetattr(slave)
     process = subprocess.Popen([str(binary), 'input'], cwd=root, stdin=slave,
                                stdout=slave, stderr=slave,
-                               env={**os.environ, 'TERM': 'xterm-256color', 'SHELL': '/bin/sh'})
+                               env={**os.environ, 'TERM': 'xterm-256color', 'SHELL': '/bin/sh',
+                                    'PATH': str(root) + os.pathsep + os.environ.get('PATH', '')})
     data = bytearray()
 
     def receive():
@@ -41,7 +48,7 @@ with tempfile.TemporaryDirectory(prefix='rust-vim-cancel-pty-') as directory:
 
     try:
         until(lambda: '日'.encode() in data, 5)
-        os.write(master, b':w `sh expand.sh` | q!\r')
+        os.write(master, b':set sh=~slow/sh | q!\r' if option else b':w `sh expand.sh` | q!\r')
         until(lambda: (root / 'started').exists(), 2)
         interrupted = time.monotonic()
         os.write(master, b'\x03')
@@ -65,4 +72,4 @@ with tempfile.TemporaryDirectory(prefix='rust-vim-cancel-pty-') as directory:
             process.wait()
         os.close(master)
         os.close(slave)
-print('pty expansion cancellation: running shell stopped; subsequent save and terminal restoration passed')
+print('pty option expansion cancellation: lookup stopped; subsequent save and terminal restoration passed' if option else 'pty expansion cancellation: running shell stopped; subsequent save and terminal restoration passed')
