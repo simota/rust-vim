@@ -47,27 +47,37 @@ fn submit(
             });
         }
         Effect::CancelFilename { request } => expansions.cancel(request),
-        Effect::ExpandFilename { request, pattern } => {
+        Effect::ExpandFilename {
+            request,
+            pattern,
+            shell,
+        } => {
             let lease = expansions.begin(request);
             let cwd = std::env::current_dir();
-            let shell = std::env::var_os("SHELL")
-                .map(std::path::PathBuf::from)
-                .unwrap_or_else(|| "/bin/sh".into());
+
             spawn_worker(sender, move || {
-                Ok(Event::FilenameResolved {
-                    request,
-                    result: lease.and_then(|lease| {
-                        cwd.map_err(|error| rv_core::IoError(error.to_string()))
-                            .and_then(|cwd| {
-                                rust_vim::fileio::resolve_filename_pattern_controlled(
-                                    &pattern,
-                                    &cwd,
-                                    &shell,
-                                    |name| std::env::var_os(name),
-                                    lease.control(std::time::Duration::from_secs(10)),
-                                )
-                            })
-                    }),
+                let result = lease.and_then(|lease| {
+                    cwd.map_err(|error| rv_core::IoError(error.to_string()))
+                        .and_then(|cwd| {
+                            rust_vim::fileio::resolve_ex_filename_pattern_controlled(
+                                &pattern,
+                                &cwd,
+                                &shell,
+                                |name| std::env::var_os(name),
+                                lease.control(std::time::Duration::from_secs(10)),
+                            )
+                        })
+                });
+                Ok(match result {
+                    Ok(Some(path)) => Event::FilenameResolved {
+                        request,
+                        result: Ok(path),
+                    },
+                    Ok(None) => Event::FilenameExpansionSkipped { request },
+                    Err(error) => Event::FilenameResolved {
+                        request,
+                        result: Err(error),
+                    },
                 })
             });
         }
@@ -194,6 +204,14 @@ fn main() -> io::Result<()> {
     });
     let expansions = rust_vim::fileio::ExpansionRegistry::default();
     let mut editor = Editor::default().with_ex_handler(std::rc::Rc::new(rv_ex::Executor));
+    editor
+        .set_option_default(
+            "shell",
+            rv_engine::OptionValue::Str(
+                std::env::var_os("SHELL").unwrap_or_else(|| "/bin/sh".into()),
+            ),
+        )
+        .expect("shell option");
     let (cols, rows) = rv_tui::size()?;
     editor.handle(Event::Resize { cols, rows });
     if let Some(path) = std::env::args_os().nth(1) {
@@ -392,6 +410,7 @@ mod tests {
         let request = rv_engine::RequestId(101);
         assert!(!super::submit(
             Effect::ExpandFilename {
+                shell: "/bin/sh".into(),
                 request,
                 pattern: pattern.into()
             },

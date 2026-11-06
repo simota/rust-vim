@@ -16,8 +16,34 @@ pub fn run_expansion_process(
     timeout: Duration,
     cancelled: &AtomicBool,
 ) -> Result<Output, IoError> {
+    run_expansion_process_inner(command, timeout, cancelled).map_err(ExpansionProcessError::into_io)
+}
+
+pub(super) enum ExpansionProcessError {
+    Spawn(std::io::Error),
+    Other(IoError),
+}
+impl ExpansionProcessError {
+    pub(super) fn into_io(self) -> IoError {
+        match self {
+            Self::Spawn(error) => IoError(error.to_string()),
+            Self::Other(error) => error,
+        }
+    }
+}
+impl From<IoError> for ExpansionProcessError {
+    fn from(error: IoError) -> Self {
+        Self::Other(error)
+    }
+}
+
+pub(super) fn run_expansion_process_inner(
+    command: &mut Command,
+    timeout: Duration,
+    cancelled: &AtomicBool,
+) -> Result<Output, ExpansionProcessError> {
     if cancelled.load(Ordering::Acquire) {
-        return Err(IoError("ファイル名展開を中断しました".into()));
+        return Err(IoError("ファイル名展開を中断しました".into()).into());
     }
     let mut child = command
         .process_group(0)
@@ -25,7 +51,7 @@ pub fn run_expansion_process(
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
-        .map_err(|error| IoError(error.to_string()))?;
+        .map_err(ExpansionProcessError::Spawn)?;
     let group = rustix::process::Pid::from_raw(i32::try_from(child.id()).expect("Linux child pid"))
         .expect("positive child pid");
     let (sender, receiver) = mpsc::channel();
@@ -56,7 +82,7 @@ pub fn run_expansion_process(
         if let Some(message) = failure {
             let _ = rustix::process::kill_process_group(group, rustix::process::Signal::KILL);
             let _ = child.wait();
-            return Err(IoError(message));
+            return Err(IoError(message).into());
         }
         for (index, result) in receiver.try_iter() {
             pipes[index] = Some(result);
@@ -68,7 +94,7 @@ pub fn run_expansion_process(
                     let _ =
                         rustix::process::kill_process_group(group, rustix::process::Signal::KILL);
                     let _ = child.wait();
-                    return Err(IoError(error.to_string()));
+                    return Err(IoError(error.to_string()).into());
                 }
             }
         }

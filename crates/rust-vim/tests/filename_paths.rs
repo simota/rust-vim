@@ -352,3 +352,62 @@ fn environment_special_patterns_use_the_normal_expansion_pipeline() {
         assert_eq!(reply.value, Path::new(expected), "{value}");
     }
 }
+
+#[test]
+fn failed_shell_falls_back_only_for_ordinary_patterns() {
+    let temp = tempfile::tempdir().unwrap();
+    for shell in ["/bin/false", "/missing/shell"] {
+        let reply = rust_vim::fileio::resolve_filename_pattern(
+            Path::new("'literal'"),
+            temp.path(),
+            Path::new(shell),
+            |_| None,
+        )
+        .unwrap();
+        assert_eq!(reply.value, Path::new("'literal'"));
+        assert!(
+            rust_vim::fileio::resolve_filename_pattern(
+                Path::new("`true`"),
+                temp.path(),
+                Path::new(shell),
+                |_| None
+            )
+            .is_err()
+        );
+    }
+}
+
+#[test]
+fn ex_expansion_distinguishes_silent_command_failure_from_timeout() {
+    use rust_vim::fileio::{ExpansionControl, resolve_ex_filename_pattern_controlled};
+    use std::{sync::atomic::AtomicBool, time::Duration};
+    let temp = tempfile::tempdir().unwrap();
+    let cancelled = AtomicBool::new(false);
+    assert!(
+        resolve_ex_filename_pattern_controlled(
+            Path::new("`false`"),
+            temp.path(),
+            Path::new("/bin/sh"),
+            |_| None,
+            ExpansionControl {
+                timeout: Duration::from_secs(1),
+                cancelled: &cancelled
+            }
+        )
+        .unwrap()
+        .is_none()
+    );
+    assert!(
+        resolve_ex_filename_pattern_controlled(
+            Path::new("`sleep 3`"),
+            temp.path(),
+            Path::new("/bin/sh"),
+            |_| None,
+            ExpansionControl {
+                timeout: Duration::from_millis(20),
+                cancelled: &cancelled
+            }
+        )
+        .is_err()
+    );
+}

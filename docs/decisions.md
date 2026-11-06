@@ -586,3 +586,19 @@ Vim 8.2.3995のex_docmd.c:expand_filenameは環境前処理後にwildcardを再�
 Vim 8.2.3995のfilepath.c:unix_expandpathとローカルNative実測に合わせ、再帰globは`**`だけでなく要素内の連続した星からも開始する。最初の要素を照合した後の子孫では`**`として照合し、元の接頭/接尾部分は要求しない。独立した`**/`は0階層を試すが、末尾のディレクトリ区切りだけを省略して親自身を候補へ加えない。各遷移を明示したstackで処理してRustの呼出しstackを増やさず、各状態と列挙/照合で既存の取消・期限を確認する。
 
 Nativeは`**/**/leaf`などで同一パスを複数返すので、結果のdedupを外して経路ごとの候補を保つ。inode単位の訪問済み管理も導入せず、別名のsymlinkもたどる。再帰呼出しはNativeと同じ100回を上限とし、それぞれの呼出しで直下を照合するため、`**/leaf`は101階層目のleafまでを含む。OSがリンク循環や長すぎる名前でopendirを拒否する場合は、その枝を候補なしとして扱う。取消/期限のErrは枝だけに隠さず全体へ返す。見直し条件は深さ・区切り・重複・リンク・複合要素のNative反例。
+
+
+## shellオプションの定義表と要求時の値
+
+設計書のOptionDef/OptionValue/OptionScopeをengineへ追加し、最初にglobal文字列shell/shを登録する。Linuxのshellパスを損なわないようStrはOsStringとする。engineは環境を読まず、実行ファイルと差分driverが起動時のSHELLを値と既定値に注入する。未定義時は/bin/shへ戻るが、明示した空の値は保持する。型の違う更新を拒否し、未知名はエラーにする。runtime既定値は定義表の通常既定値とは別に保持してsh&で復帰できるようにする。
+
+Exのset実行は定義表で正式名/省略形を解決し、文字列の代入・append/prepend・最初の一致部分の除去・照会・リセットを行う。複数指定は順に反映し、後段の不正指定で前段の成功を巻き戻さない。同期setの後続はExecutorのループへ戻し、長い連続コマンドでRustのstackを増やさない。ExpandFilenameには現在のshell PathBufを複製し、workerが後から環境やEditorを再参照しない。Bool/Int演算・他の定義・local scope・環境値を含むset代入の展開・shellcmdflag等は未完了であり、set全体のチェックを完了にしない。見直し条件はNativeの文字列構文・照会・既定値・連続実行の反例。
+
+
+## shell失敗時のfallbackと無言のEx継続
+
+設定shellを/bin/falseにした実Ex差分で、通常展開の失敗時にNativeは元の引用符付き名へ保存することを確認した。os_unix.c:mch_expand_wildcardsは非ゼロ終了時、STYLE_BTならFAIL、その他はnotfoundへ進む。新規名を許す通常展開は起動失敗/非ゼロ終了でliteral_patternへ戻す。basenameにshを含まないプログラムも通常のecho形式で呼び出す。cshの出力形式は引き続き未実装。
+
+さらに実ptyでは、失敗したバッククォートのファイル操作が保存せず、エラーを出さないまま後続のq!を実行した。この状態を通常のErrへ潰すと後続を止めてしまうため、Ex専用I/O APIはResult<Option<ResolvedFilename>, IoError>とし、Ok(None)をFilenameExpansionSkippedへ写像する。engineは保留IDを検証して一度消費し、ExHandler::skip_filenameが純粋に元のコマンドを解析して残りを実行する。取消後/古い通知は無視し、成功したパスのalias登録や保存を行わない。既存のI/O単独APIは同じ失敗をErrで返す契約を保つ。
+
+プロセス内部のエラーはSpawnとOtherに分け、メッセージ文字列から失敗種別を推測しない。取消・期限切れ・pipe読込エラーはOtherなので、元名へのfallbackや無言の省略へ変換しない。見直し条件はNativeのshell失敗・後続Ex・生成入力の反例。

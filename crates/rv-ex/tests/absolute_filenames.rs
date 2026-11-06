@@ -311,7 +311,12 @@ fn zero_uses_alternate_and_unknown_numbers_abort_before_saving() {
 fn glob_request_preserves_escapes_and_failure_aborts_tail() {
     let mut e = editor();
     let effects = e.execute_ex(r"w name\*?.rs | q!");
-    let [Effect::ExpandFilename { request, pattern }] = effects.as_slice() else {
+    let [
+        Effect::ExpandFilename {
+            request, pattern, ..
+        },
+    ] = effects.as_slice()
+    else {
         panic!("{effects:?}")
     };
     assert_eq!(pattern, &PathBuf::from(r"name\*?.rs"));

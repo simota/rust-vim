@@ -7,7 +7,9 @@ mod clipboard;
 pub use clipboard::Clipboard;
 mod delete;
 mod ex;
+mod options;
 pub use ex::{ExHandler, ResolvedFilename};
+pub use options::{OPTION_DEFS, OptionDef, OptionScope, OptionValue, option_definition};
 mod operator;
 mod operator_motion;
 mod text_object;
@@ -120,6 +122,9 @@ pub enum Event {
         request: RequestId,
         result: Result<rv_core::SavedMeta, rv_core::IoError>,
     },
+    FilenameExpansionSkipped {
+        request: RequestId,
+    },
     FilenameResolved {
         request: RequestId,
         result: Result<ResolvedFilename, rv_core::IoError>,
@@ -158,6 +163,7 @@ pub enum Effect {
         request: RequestId,
     },
     ExpandFilename {
+        shell: std::path::PathBuf,
         request: RequestId,
         pattern: std::path::PathBuf,
     },
@@ -182,6 +188,7 @@ pub enum Effect {
 }
 
 pub struct Editor {
+    options: options::Options,
     ex_handler: Option<std::rc::Rc<dyn ExHandler>>,
     pending_ex: Option<ex::PendingEx>,
     pending_escape: Option<TimerId>,
@@ -258,6 +265,7 @@ impl Default for Editor {
             ttimeoutlen: None,
             timeoutlen: Duration::from_millis(1000),
             pending_clipboard: None,
+            options: options::Options::default(),
             clipboard_writes: std::collections::HashSet::new(),
             clipboard_owners: std::collections::HashMap::new(),
             pending_load: None,
@@ -414,6 +422,9 @@ impl Editor {
                 self.finish_clipboard_write(request, result)
             }
             Event::FileLoaded { request, result } => self.finish_load(request, result),
+            Event::FilenameExpansionSkipped { request } => {
+                self.finish_filename_result(request, Ok(None))
+            }
             Event::FilenameResolved { request, result } => self.finish_filename(request, result),
             Event::FileSaved { request, result } => self.finish_save(request, result),
         }

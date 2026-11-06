@@ -1298,3 +1298,15 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - Ex差分へ深いファイルの:r/:e!/:w!を各3初期値で9件追加し、36→45件に拡張。保存内容の比較を子ディレクトリまで広げ、NativeとRustの間でそこも同じ初期値へ戻す。既存比較field/ケースは保つ。ptyへ深いファイルのread/edit後の保存2件を追加し、39→41件に拡張。
 - /tmp/rust-vim-recursive-result.json/checks.logは2026-11-06T11:30:50.708341Z returncode0（session38734）。変更crate tests、fmt check、workspace/all-targets/all-features clippy -D warnings、workspace/all-features tests577/ignore0、全feature workspace build、6driver build、Native component1980/paths47/recursive64/shell12/候補9/pipeline24、Ex45、既存含むpty41/取消pty1が成功。同-audit.jsonへterminal0と件数を保存。Rust2ファイルとPython3ファイルを単体/Native/実Ex/pty、ci.shを該当追加コマンドの実行で検証。文書3ファイルをコードと実測に照合、sweepは9変更/9根拠・追加marker0、git diff --check成功。
 - 次はshell/期限の設定と、複雑な入れ子の変数・バッククォートなど残るfilename構文へ進む。ファイルMVP全体・他M3・M4/M5・最新clone全条件は未達。全CIや最新性能検証を実行済みとは扱わない。goal active/PARTIAL、人の確認待ちは既存4件のみ。
+
+
+## shell設定を要求へ接続（2026-11-06）
+
+- OptionDef/OptionScope/OptionValueの定義表とEditor内の現在値/既定値を追加。最初のglobal文字列shell/shで代入・:代入・+=/^=/-=・照会・&を実装。起動時SHELLをI/O側から注入し、OsStringのraw bytesとruntimeのリセット先を保持する。ExpandFilenameは発行時のshell PathBufを持ち、後の設定や環境の再参照に依存しない。setの後続はループで実行する。M3のset全体の欄は未完了のまま。
+- 先行テストは未定義API/Effect fieldでexit101（/tmp/rust-vim-shell-options-before.log）、実装後の変更crate testsは成功（同-after.log）。追加したrv-ex単体8件で演算/既定値/部分失敗/照会/型拒否/10,000連続set/発行済み要求の隔離/raw bytes/省略通知の一度消費・stale・取消後を検査し、I/O側2件でfallbackと無言の失敗/期限を区別する。
+- Native比較の初期試行ではstdin実行時のコマンドechoと照会末尾LFが混ざったため、実出力を確認し、-Sスクリプト実行とLFの表示枠の除去へ修正。先頭の2空白・値・失敗状態の比較を保ち15件が一致した。最初の総合検証はclippyのsliced_string_as_bytes等5件でexit101（同-result.json/checks.log）。抑制せず修正した。
+- 続く実Exではshell=/bin/falseの通常展開をNativeが元名へfallbackして保存する反例が出てexit1（同-final-result.json/checks.log）。os_unix.cのSTYLE_BT/notfound分岐を確認し、SpawnとOtherの型付き失敗を分け、通常の起動失敗/非ゼロ終了だけ新規名へ戻すよう修正。既存単独APIのバッククォートErrは保持する。
+- さらに新規ptyケースの「失敗時はq!を止める」という仮説がNative実行で否定されexit1（同-recheck-result.json/checks.log）。Nativeはバッククォート失敗で保存せず、無言で後続Exを実行した。判明した期待値へ新規ケースを修正し、I/OのEx専用APIのOk(None)をFilenameExpansionSkippedへ写像、engineがIDを確認して現在の操作を省略し残りを再開するよう接続した。取消・期限切れはErrのまま。既存コーパス・field・assertを削除せず、Ex45→57/pty41→45へ増やした。
+- /tmp/rust-vim-shell-options-complete-result.json/checks.logは2026-11-06T11:47:35.783903Z returncode0（session53363）。変更crate tests、fmt check、workspace/all-targets/all-features clippy -D warnings、workspace/all-features tests587/ignore0、全feature workspace build、2driver build、Native shell設定15/Ex57、既存含むpty45/取消pty1が成功。同-io-complete-result.json/checks.logも2026-11-06T11:44:39.740287Z returncode0（session91445）で最新I/O3driver buildとNative shell12/候補9/pipeline24が成功。同-audit.jsonへ両terminal0と件数を保存。
+- Rust16ファイルは変更crate/全workspaceテスト・Native driver・実ptyで実行検証、Python3ファイルとci.shの追加コマンドも実行検証。文書3ファイルをコードと実測へ照合、sweepは23変更/23根拠・追加marker0、git diff --check成功。CI全体を通したとは扱わない。
+- 次はshellcmdflag等と環境値を含むset代入、他のオプション型/定義、filename残構文へ進む。set全体・ファイルMVP全体・他M3・M4/M5・最新clone全条件は未達。goal active/PARTIAL、人の確認待ちは既存4件のみ。

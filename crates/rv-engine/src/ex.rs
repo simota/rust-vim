@@ -42,6 +42,9 @@ pub trait ExHandler {
     ) -> Result<Vec<Effect>, String> {
         self.resume_filename(editor, command, paths.pop().expect("resolved filename"))
     }
+    fn skip_filename(&self, _editor: &mut Editor, _command: &str) -> Result<Vec<Effect>, String> {
+        Err("ファイル名展開を省略した後の継続には未対応です".into())
+    }
     fn resume_filename(
         &self,
         _editor: &mut Editor,
@@ -189,6 +192,7 @@ impl Editor {
             unreachable!("filename request")
         };
         Ok(vec![Effect::ExpandFilename {
+            shell: self.shell(),
             request,
             pattern: path,
         }])
@@ -198,6 +202,14 @@ impl Editor {
         &mut self,
         request: RequestId,
         result: Result<ResolvedFilename, rv_core::IoError>,
+    ) -> Vec<Effect> {
+        self.finish_filename_result(request, result.map(Some))
+    }
+
+    pub(super) fn finish_filename_result(
+        &mut self,
+        request: RequestId,
+        result: Result<Option<ResolvedFilename>, rv_core::IoError>,
     ) -> Vec<Effect> {
         if self
             .pending_ex
@@ -211,6 +223,9 @@ impl Editor {
         self.message = None;
         let handler = self.ex_handler.clone().expect("filename handler");
         let result = result.map_err(|error| error.0).and_then(|path| {
+            let Some(path) = path else {
+                return handler.skip_filename(self, &pending.command);
+            };
             if let Some(id) = pending
                 .filename_source
                 .as_ref()

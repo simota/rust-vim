@@ -41,6 +41,27 @@ pub fn expand_filename_candidates_controlled(
     allow_missing: bool,
     control: super::process::ExpansionControl<'_>,
 ) -> Result<Vec<PathBuf>, IoError> {
+    expand_filename_candidates_for_ex(
+        pattern,
+        cwd,
+        shell,
+        keep_dollar,
+        allow_missing,
+        control,
+        false,
+    )
+    .map(|paths| paths.expect("non-silent expansion"))
+}
+
+pub(super) fn expand_filename_candidates_for_ex(
+    pattern: &Path,
+    cwd: &Path,
+    shell: &Path,
+    keep_dollar: bool,
+    allow_missing: bool,
+    control: super::process::ExpansionControl<'_>,
+    silent_backtick: bool,
+) -> Result<Option<Vec<PathBuf>>, IoError> {
     let deadline = control.start();
     deadline.check()?;
     if matches!(
@@ -49,11 +70,11 @@ pub fn expand_filename_candidates_controlled(
     ) {
         let paths = super::glob::glob_paths_controlled(pattern, cwd, deadline.remaining()?)?;
         deadline.check()?;
-        return Ok(if paths.is_empty() && allow_missing {
+        return Ok(Some(if paths.is_empty() && allow_missing {
             vec![literal_pattern(pattern)]
         } else {
             paths
-        });
+        }));
     }
     let bytes = pattern.as_os_str().as_bytes();
     let shell_name = shell.file_name().unwrap_or(OsStr::new("")).as_bytes();
@@ -62,7 +83,7 @@ pub fn expand_filename_candidates_controlled(
         return Err(IoError("式展開は未対応です".into()));
     }
     let zsh = shell_name.ends_with(b"zsh");
-    if shell_name.ends_with(b"csh") || !shell_name.windows(2).any(|part| part == b"sh") {
+    if shell_name.ends_with(b"csh") {
         return Err(IoError("このシェルのglob出力形式は未対応です".into()));
     }
     let mut script = if backtick {
@@ -106,12 +127,30 @@ pub fn expand_filename_candidates_controlled(
         .current_dir(cwd)
         .stdin(Stdio::null());
     let remaining = deadline.remaining()?;
-    let output = super::process::run_expansion_process(
+    let output = match super::process::run_expansion_process_inner(
         &mut command,
         remaining.timeout,
         remaining.cancelled,
-    )?;
+    ) {
+        Ok(output) => output,
+        Err(super::process::ExpansionProcessError::Spawn(_)) if allow_missing && !backtick => {
+            deadline.check()?;
+            return Ok(Some(vec![literal_pattern(pattern)]));
+        }
+        Err(super::process::ExpansionProcessError::Spawn(_)) if backtick && silent_backtick => {
+            deadline.check()?;
+            return Ok(None);
+        }
+        Err(error) => return Err(error.into_io()),
+    };
     if !output.status.success() {
+        deadline.check()?;
+        if backtick && silent_backtick {
+            return Ok(None);
+        }
+        if allow_missing && !backtick {
+            return Ok(Some(vec![literal_pattern(pattern)]));
+        }
         return Err(IoError(format!(
             "ファイル名展開のシェルが失敗しました: {}",
             output.status
@@ -141,9 +180,9 @@ pub fn expand_filename_candidates_controlled(
     }
     deadline.check()?;
     if allow_missing && output.stdout.is_empty() {
-        return Ok(vec![literal_pattern(pattern)]);
+        return Ok(Some(vec![literal_pattern(pattern)]));
     }
-    Ok(paths)
+    Ok(Some(paths))
 }
 
 pub(super) fn literal_pattern(pattern: &Path) -> PathBuf {

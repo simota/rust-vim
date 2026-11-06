@@ -306,44 +306,71 @@ pub fn resolve_filename_pattern_controlled(
     lookup: impl FnMut(&OsStr) -> Option<std::ffi::OsString>,
     control: super::process::ExpansionControl<'_>,
 ) -> Result<rv_engine::ResolvedFilename, rv_core::IoError> {
+    resolve_filename_pattern_inner(path, cwd, shell, lookup, control, false)
+        .map(|reply| reply.expect("non-silent resolution"))
+}
+
+pub fn resolve_ex_filename_pattern_controlled(
+    path: &Path,
+    cwd: &Path,
+    shell: &Path,
+    lookup: impl FnMut(&OsStr) -> Option<std::ffi::OsString>,
+    control: super::process::ExpansionControl<'_>,
+) -> Result<Option<rv_engine::ResolvedFilename>, rv_core::IoError> {
+    resolve_filename_pattern_inner(path, cwd, shell, lookup, control, true)
+}
+
+fn resolve_filename_pattern_inner(
+    path: &Path,
+    cwd: &Path,
+    shell: &Path,
+    lookup: impl FnMut(&OsStr) -> Option<std::ffi::OsString>,
+    control: super::process::ExpansionControl<'_>,
+    silent_backtick: bool,
+) -> Result<Option<rv_engine::ResolvedFilename>, rv_core::IoError> {
     let deadline = control.start();
     deadline.check()?;
     let expanded = expand_environment_inner(path, lookup, true);
     let candidates = if special_shell_pattern(&expanded)? {
-        super::shell::expand_filename_candidates_controlled(
+        super::shell::expand_filename_candidates_for_ex(
             &expanded,
             cwd,
             shell,
             false,
             true,
             deadline.remaining()?,
+            silent_backtick,
         )?
     } else {
         match prepare_environment(&expanded, |_| None) {
             EnvironmentExpansion::Internal(pattern) => {
                 let paths =
                     super::glob::glob_paths_controlled(&pattern, cwd, deadline.remaining()?)?;
-                if paths.is_empty() {
+                Some(if paths.is_empty() {
                     vec![super::shell::literal_pattern(&pattern)]
                 } else {
                     paths
-                }
+                })
             }
             EnvironmentExpansion::Shell(pattern) => {
-                super::shell::expand_filename_candidates_controlled(
+                super::shell::expand_filename_candidates_for_ex(
                     &pattern,
                     cwd,
                     shell,
                     true,
                     true,
                     deadline.remaining()?,
+                    silent_backtick,
                 )?
             }
         }
     };
     deadline.check()?;
+    let Some(candidates) = candidates else {
+        return Ok(None);
+    };
     let value = super::shell::single_filename(candidates)?;
     let absolute = absolute_filename(&value, cwd);
     deadline.check()?;
-    Ok(rv_engine::ResolvedFilename { value, absolute })
+    Ok(Some(rv_engine::ResolvedFilename { value, absolute }))
 }

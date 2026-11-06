@@ -6,23 +6,34 @@ fn deliver(editor: &mut Editor, effects: Vec<Effect>) {
     let mut pending = VecDeque::from(effects);
     while let Some(effect) = pending.pop_front() {
         let event = match effect {
-            Effect::ExpandFilename { request, pattern } => {
+            Effect::ExpandFilename {
+                request,
+                pattern,
+                shell,
+            } => {
                 let cwd = std::env::current_dir();
-                let shell = std::env::var_os("SHELL")
-                    .map(std::path::PathBuf::from)
-                    .unwrap_or_else(|| "/bin/sh".into());
-                Event::FilenameResolved {
-                    request,
-                    result: cwd
-                        .map_err(|error| rv_core::IoError(error.to_string()))
-                        .and_then(|cwd| {
-                            rust_vim::fileio::resolve_filename_pattern(
-                                &pattern,
-                                &cwd,
-                                &shell,
-                                |name| std::env::var_os(name),
-                            )
-                        }),
+
+                let result = cwd
+                    .map_err(|error| rv_core::IoError(error.to_string()))
+                    .and_then(|cwd| {
+                        rust_vim::fileio::resolve_ex_filename_pattern_controlled(
+                            &pattern,
+                            &cwd,
+                            &shell,
+                            |name| std::env::var_os(name),
+                            rust_vim::fileio::ExpansionControl::default(),
+                        )
+                    });
+                match result {
+                    Ok(Some(path)) => Event::FilenameResolved {
+                        request,
+                        result: Ok(path),
+                    },
+                    Ok(None) => Event::FilenameExpansionSkipped { request },
+                    Err(error) => Event::FilenameResolved {
+                        request,
+                        result: Err(error),
+                    },
                 }
             }
             Effect::ModifyFilename {
@@ -71,6 +82,14 @@ fn deliver(editor: &mut Editor, effects: Vec<Effect>) {
 fn main() -> io::Result<()> {
     let args: Vec<_> = env::args().collect();
     let mut editor = Editor::default().with_ex_handler(Rc::new(rv_ex::Executor));
+    editor
+        .set_option_default(
+            "shell",
+            rv_engine::OptionValue::Str(
+                std::env::var_os("SHELL").unwrap_or_else(|| "/bin/sh".into()),
+            ),
+        )
+        .expect("shell option");
     let effects = editor.open_file(rust_vim::fileio::startup_filename(
         std::path::Path::new(&args[1]),
         &env::current_dir()?,

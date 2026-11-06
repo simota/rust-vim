@@ -11,6 +11,13 @@ impl ExHandler for Executor {
         self.execute_resolved(editor, input, Vec::new())
     }
 
+    fn skip_filename(&self, editor: &mut Editor, input: &str) -> Result<Vec<Effect>, String> {
+        let Some((_, remaining)) = parse_next(input).map_err(|error| error.to_string())? else {
+            return Ok(Vec::new());
+        };
+        self.execute_resolved(editor, remaining, Vec::new())
+    }
+
     fn resume_filenames(
         &self,
         editor: &mut Editor,
@@ -28,114 +35,132 @@ impl Executor {
         input: &str,
         resolved: Vec<PathBuf>,
     ) -> Result<Vec<Effect>, String> {
-        let Some((command, remaining)) = parse_next(input).map_err(|error| error.to_string())?
-        else {
-            return Ok(Vec::new());
-        };
-        let name = command.command.name;
-        if !matches!(name, "read" | "write" | "wq") && command.range != RangeSpec::Default {
-            return Err("このコマンドの範囲指定はまだ実行できません".into());
-        }
-        let path = if matches!(name, "read" | "edit" | "write" | "wq") {
-            if name == "read" && (command.force || command.arguments.starts_with('!')) {
-                return Err("シェル読込は未実装です".into());
+        let mut input = input;
+        let mut resolved = resolved;
+        loop {
+            let Some((command, remaining)) =
+                parse_next(input).map_err(|error| error.to_string())?
+            else {
+                return Ok(Vec::new());
+            };
+            let name = command.command.name;
+            if !matches!(name, "read" | "write" | "wq") && command.range != RangeSpec::Default {
+                return Err("このコマンドの範囲指定はまだ実行できません".into());
             }
-            match filename(editor, command.arguments, &resolved)? {
-                Filename::Ready(path) => path,
-                Filename::Resolve(path) => {
-                    return editor.resolve_ex_filename_with_history(path, input.into(), resolved);
+            if name == "set" {
+                if command.force {
+                    return Err("set!は未対応です".into());
                 }
-                Filename::Expand(pattern) => {
-                    return editor.expand_ex_filename(pattern, input.into(), resolved);
-                }
-                Filename::Modify(path, modifiers) => {
-                    return editor.modify_ex_filename(path, modifiers, input.into(), resolved);
-                }
+                crate::options::execute_set(editor, command.arguments)?;
+                input = remaining;
+                resolved.clear();
+                continue;
             }
-        } else {
-            None
-        };
-        let operation = match name {
-            "read" => {
-                let range = crate::resolve_range(
-                    &command.range,
-                    editor.cursor().0 + 1,
-                    editor.buffer().line_count(),
-                    |base, _| match base {
-                        crate::AddressBase::Mark(name) => editor
-                            .mark(*name)
-                            .map(|pos| pos.line + 1)
-                            .ok_or("マークがありません".into()),
-                        _ => Err("検索アドレスは未実装です".into()),
-                    },
-                )?;
-                FileCommand::Read {
-                    path,
-                    after: range.last,
+            let path = if matches!(name, "read" | "edit" | "write" | "wq") {
+                if name == "read" && (command.force || command.arguments.starts_with('!')) {
+                    return Err("シェル読込は未実装です".into());
                 }
-            }
+                match filename(editor, command.arguments, &resolved)? {
+                    Filename::Ready(path) => path,
+                    Filename::Resolve(path) => {
+                        return editor.resolve_ex_filename_with_history(
+                            path,
+                            input.into(),
+                            resolved,
+                        );
+                    }
+                    Filename::Expand(pattern) => {
+                        return editor.expand_ex_filename(pattern, input.into(), resolved);
+                    }
+                    Filename::Modify(path, modifiers) => {
+                        return editor.modify_ex_filename(path, modifiers, input.into(), resolved);
+                    }
+                }
+            } else {
+                None
+            };
+            let operation = match name {
+                "read" => {
+                    let range = crate::resolve_range(
+                        &command.range,
+                        editor.cursor().0 + 1,
+                        editor.buffer().line_count(),
+                        |base, _| match base {
+                            crate::AddressBase::Mark(name) => editor
+                                .mark(*name)
+                                .map(|pos| pos.line + 1)
+                                .ok_or("マークがありません".into()),
+                            _ => Err("検索アドレスは未実装です".into()),
+                        },
+                    )?;
+                    FileCommand::Read {
+                        path,
+                        after: range.last,
+                    }
+                }
 
-            "edit" => FileCommand::Edit {
-                path,
-                force: command.force,
-            },
-            "write" | "wq" => {
-                let range = if command.range == RangeSpec::Default {
-                    RangeSpec::Whole
-                } else {
-                    command.range
-                };
-                let range = crate::resolve_range(
-                    &range,
-                    editor.cursor().0 + 1,
-                    editor.buffer().line_count(),
-                    |base, _| match base {
-                        crate::AddressBase::Mark(name) => editor
-                            .mark(*name)
-                            .map(|pos| pos.line + 1)
-                            .ok_or("マークがありません".into()),
-                        _ => Err("検索アドレスは未実装です".into()),
-                    },
-                )?;
-                FileCommand::WriteRange {
+                "edit" => FileCommand::Edit {
                     path,
                     force: command.force,
-                    quit: name == "wq",
-                    lines: range.first.max(1) - 1..range.last.max(1),
+                },
+                "write" | "wq" => {
+                    let range = if command.range == RangeSpec::Default {
+                        RangeSpec::Whole
+                    } else {
+                        command.range
+                    };
+                    let range = crate::resolve_range(
+                        &range,
+                        editor.cursor().0 + 1,
+                        editor.buffer().line_count(),
+                        |base, _| match base {
+                            crate::AddressBase::Mark(name) => editor
+                                .mark(*name)
+                                .map(|pos| pos.line + 1)
+                                .ok_or("マークがありません".into()),
+                            _ => Err("検索アドレスは未実装です".into()),
+                        },
+                    )?;
+                    FileCommand::WriteRange {
+                        path,
+                        force: command.force,
+                        quit: name == "wq",
+                        lines: range.first.max(1) - 1..range.last.max(1),
+                    }
                 }
-            }
-            "quit" => {
-                if !command.arguments.is_empty() {
-                    return Err("quitに余分な引数があります".into());
+                "quit" => {
+                    if !command.arguments.is_empty() {
+                        return Err("quitに余分な引数があります".into());
+                    }
+                    FileCommand::Quit {
+                        force: command.force,
+                    }
                 }
-                FileCommand::Quit {
-                    force: command.force,
+                "recover" => {
+                    if command.force || !command.arguments.is_empty() {
+                        return Err("recoverの追加引数や強制指定には未対応です".into());
+                    }
+                    FileCommand::Recover
                 }
-            }
-            "recover" => {
-                if command.force || !command.arguments.is_empty() {
-                    return Err("recoverの追加引数や強制指定には未対応です".into());
+                _ => return Err(format!("未実装のExコマンドです: {name}")),
+            };
+            let effects = editor.execute_file_command(operation)?;
+            if let Some(request) = effects.iter().find_map(|effect| match effect {
+                Effect::SaveFile { request, .. } | Effect::RecoverFile { request, .. } => {
+                    Some(*request)
                 }
-                FileCommand::Recover
+                _ => None,
+            }) {
+                editor.defer_ex_after_save(request, remaining.into())?;
             }
-            _ => return Err(format!("未実装のExコマンドです: {name}")),
-        };
-        let effects = editor.execute_file_command(operation)?;
-        if let Some(request) = effects.iter().find_map(|effect| match effect {
-            Effect::SaveFile { request, .. } | Effect::RecoverFile { request, .. } => {
-                Some(*request)
+            if let Some(request) = effects.iter().find_map(|effect| match effect {
+                Effect::LoadFile { request, .. } => Some(*request),
+                _ => None,
+            }) {
+                editor.defer_ex_after_load(request, remaining.into())?;
             }
-            _ => None,
-        }) {
-            editor.defer_ex_after_save(request, remaining.into())?;
+            return Ok(effects);
         }
-        if let Some(request) = effects.iter().find_map(|effect| match effect {
-            Effect::LoadFile { request, .. } => Some(*request),
-            _ => None,
-        }) {
-            editor.defer_ex_after_load(request, remaining.into())?;
-        }
-        Ok(effects)
     }
 }
 

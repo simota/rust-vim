@@ -19,7 +19,10 @@ cases = [(initial, command) for initial in ['a\nb', '', '日本\n two']
                          ':w oth*\r', ':e! oth?a\r', r':w out\*?' + '\r', ':w ${RV_FILENAME_TEST}.copy\r', ':w $RV_FILENAME_TEST_BRACE_ONE\r',
                          ':w $RV_FILENAME_TEST_QUOTES\r', ':w $RV_FILENAME_TEST_EMPTY_COMMAND\r',
                          ':w $RV_FILENAME_TEST_SLASH_SPACE\r', ':r **/leaf\r', ':e! **/leaf\r',
-                         ':w! **/leaf\r']]
+                         ':w! **/leaf\r', ':set sh=/bin/sh | w `true`\r',
+                         ":set sh=/bin/false | w 'shell-output'\r",
+                         ':set sh=/missing/sh | w out*\r',
+                         ':set sh=/bin/false | set sh& | w `true`\r']]
 def seed_files(root, keys):
     for name in ['othera', 'otherb']:
         (root / name).write_bytes(b'X\n')
