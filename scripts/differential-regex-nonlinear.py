@@ -73,6 +73,30 @@ for text in ['a\u0301bc', 'a' + '\u0301' * 40 + 'b', 'abab']:
     for pattern in [r'\(.\{2}\)\@=\1', r'\(.\{2}\)\@<=c', r'\(.\)\@<=b', r'\(a\)\{0}\1']:
         cases.append({'text': text, 'pattern': pattern})
 
+# Preserve Native bounded-width scheduling, invisible ends and split limits.
+inners = [
+    'a',
+    'a*',
+    'a\\?',
+    'a\\{0,4}',
+    'a\\{0,5}',
+    'a\\{2}',
+    '\\%(a\\|aa\\)',
+    '\\%(a\\|a\\|a\\|a\\|a\\)',
+    '\\%(a\\|a\\|a\\|a\\|a\\|a\\)',
+    '\\%(a\\?a\\?a\\?a\\?\\)',
+    '\\%(a\\?a\\?a\\?a\\?a\\?\\)',
+    '.',
+    'á',
+    '\\d',
+    '[a]',
+    '\\%(a\\@=a\\)',
+]
+for text in ['aaaaaaaa', 'ááá', '12aa']:
+    for inner in inners:
+        for pattern in [r'\(\(' + inner + r'\)\@<=.\)\1', r'\(' + inner + r'\ze\)\@<=.']:
+            cases.append({'text': text, 'pattern': pattern})
+
 with tempfile.TemporaryDirectory(prefix='rust-vim-regex-nonlinear-') as directory:
     root = Path(directory)
     # Vim strings cannot represent an embedded NUL. Its buffer and command-line

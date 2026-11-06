@@ -77,6 +77,57 @@ pub struct Regex {
     visuals: usize,
     options: CompileOptions,
 }
+// Only the positive/unknown distinction of Native nfa_max_width is needed
+// for scheduling. Each split increases recursion depth, including later
+// splits along the same path; a depth above four is unknown.
+fn bounded_lookbehind(expr: &Expr) -> bool {
+    fn shape(expr: &Expr) -> Option<(bool, usize)> {
+        let (positive, splits) = match expr {
+            Expr::Literal('\n')
+            | Expr::Any(true)
+            | Expr::Class { newline: true, .. }
+            | Expr::Backreference(_) => return None,
+            Expr::Literal(_) | Expr::Any(false) | Expr::Class { .. } | Expr::Composed { .. } => {
+                (true, 0)
+            }
+            Expr::Group { expr, .. } => return shape(expr),
+            Expr::Sequence(nodes) => {
+                let mut result = (false, 0);
+                for node in nodes {
+                    let (positive, splits) = shape(node)?;
+                    result.0 |= positive;
+                    result.1 += splits;
+                }
+                result
+            }
+            Expr::Alternative(nodes) => {
+                let mut result = (false, 0);
+                for (i, node) in nodes.iter().enumerate() {
+                    let (positive, splits) = shape(node)?;
+                    // Native builds alternatives as left-associative splits.
+                    let branches = (nodes.len() - 1).min(nodes.len() - i);
+                    result.0 |= positive;
+                    result.1 = result.1.max(splits + branches);
+                }
+                result
+            }
+            Expr::Repeat { max: Some(0), .. } => (false, 0),
+            Expr::Repeat {
+                expr,
+                min,
+                max: Some(max),
+                ..
+            } => {
+                let (positive, splits) = shape(expr)?;
+                (positive, splits * *max as usize + (*max - *min) as usize)
+            }
+            Expr::Repeat { max: None, .. } => return None,
+            _ => (false, 0),
+        };
+        (splits <= 4).then_some((positive, splits))
+    }
+    shape(expr).is_some_and(|(positive, _)| positive)
+}
 struct Emitter {
     backtracking: bool,
     coordinator: Option<rv_core::KeywordSet>,
@@ -280,7 +331,17 @@ impl Emitter {
                     Some(max) if min == max => format!("{{{min}}}"),
                     Some(max) => format!("{{{min},{max}}}"),
                 };
-                format!("(?:{body}){repeat}{}", if *greedy { "" } else { "?" })
+                let chance = if *min == 0 && max.is_some_and(|max| max > 1) {
+                    // Native emits consecutive optional atoms; their adjacent
+                    // splits have chance 1 even when the public NFA nests them.
+                    self.guard(Guard::Chance(1))
+                } else {
+                    String::new()
+                };
+                format!(
+                    "{chance}(?:{body}){repeat}{}",
+                    if *greedy { "" } else { "?" }
+                )
             }
             Expr::Backreference(id) => {
                 if self.coordinator.is_some() {
@@ -304,7 +365,8 @@ impl Emitter {
                     ends: self.ends,
                     visuals: self.visuals,
                 };
-                let body = child.emit(expr)?;
+                let mut body = child.emit(expr)?;
+                body.push_str(&child.guard(Guard::Chance(50)));
                 self.starts = child.starts;
                 self.ends = child.ends;
                 self.visuals = child.visuals;
@@ -322,6 +384,7 @@ impl Emitter {
                 }
                 let guard = self.guard(Guard::Look {
                     kind: *kind,
+                    bounded: bounded_lookbehind(expr),
                     program: std::sync::Arc::new(program),
                 });
                 format!("{declarations}{guard}")
@@ -341,12 +404,12 @@ impl Emitter {
             Expr::StartMatch => {
                 let n = self.starts;
                 self.starts += 1;
-                format!("(?P<zs{n}>)")
+                format!("{}(?P<zs{n}>)", self.guard(Guard::Chance(50)))
             }
             Expr::EndMatch => {
                 let n = self.ends;
                 self.ends += 1;
-                format!("(?P<ze{n}>)")
+                format!("{}(?P<ze{n}>)", self.guard(Guard::Chance(50)))
             }
             Expr::Visual => {
                 let n = self.visuals;

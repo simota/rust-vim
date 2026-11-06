@@ -17,6 +17,7 @@ pub(super) enum Guard {
     Never,
     Atom(Atom),
     Transition,
+    Chance(u8),
     AtomEnd(usize),
     Visual,
     Backreference {
@@ -25,6 +26,7 @@ pub(super) enum Guard {
     },
     Look {
         kind: crate::Look,
+        bounded: bool,
         program: std::sync::Arc<crate::word_nfa::WordNfa>,
     },
     ClusterEnd,
@@ -40,7 +42,7 @@ impl Guard {
         let composing = composing_class();
         match self {
             Self::AtomEnd(_) | Self::Atom(_) | Self::Transition | Self::Never | Self::Visual | Self::Backreference { .. } | Self::Look { .. } => unreachable!("coordinator guard"),
-            Self::Scalar(_) | Self::LongStep => String::new(),
+            Self::Scalar(_) | Self::LongStep | Self::Chance(_) => String::new(),
             Self::ShortStep => "(?!)".to_owned(),
             Self::ClusterEnd => format!(r"(?-i:(?!{composing})(?!(?<=\x{{644}})[\x{{622}}\x{{623}}\x{{625}}\x{{627}}]))"),
             Self::ArabicTail => r"(?<=\x{644})".to_owned(),

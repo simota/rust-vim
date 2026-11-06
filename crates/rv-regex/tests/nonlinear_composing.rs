@@ -222,3 +222,62 @@ fn an_unmatched_lookahead_capture_does_not_clear_earlier_outer_captures() {
         assert_eq!(found.groups[2], None);
     }
 }
+
+#[test]
+fn bounded_lookbehind_keeps_outer_captures_when_it_is_evaluated_first() {
+    let snapshot = Buffer::new("aaa".into()).snapshot();
+    let found = Regex::compile(r"\(\(a\)\@<=.\)\1", CompileOptions::default())
+        .unwrap()
+        .find(&snapshot, 0, None)
+        .unwrap()
+        .unwrap();
+    assert_eq!(found.range, 1..3);
+    assert_eq!(found.groups[1], Some(1..2));
+    assert_eq!(found.groups[2], Some(0..1));
+}
+
+#[test]
+fn bounded_lookbehind_copies_its_reported_end_when_it_is_evaluated_first() {
+    let snapshot = Buffer::new("aaa".into()).snapshot();
+    let found = Regex::compile(r"\(a\ze\)\@<=.", CompileOptions::default())
+        .unwrap()
+        .find(&snapshot, 0, None)
+        .unwrap()
+        .unwrap();
+    assert_eq!(found.range, 1..1);
+    assert_eq!(found.consumed, 1..2);
+    assert_eq!(found.groups[1], Some(0..1));
+}
+
+#[test]
+fn lookbehind_scheduling_uses_invisible_end_and_adjacent_split_probabilities() {
+    let snapshot = Buffer::new("aaaaaaaa".into()).snapshot();
+    for (pattern, range, outer) in [
+        (r"\(\(a\?\)\@<=.\)\1", 0..2, Some(0..1)),
+        (r"\(\(\%(a\|a\|a\|a\|a\)\)\@<=.\)\1", 1..2, None),
+    ] {
+        let found = Regex::compile(pattern, CompileOptions::default())
+            .unwrap()
+            .find(&snapshot, 0, None)
+            .unwrap()
+            .unwrap();
+        assert_eq!(found.range, range, "{pattern}");
+        assert_eq!(found.groups[1], outer, "{pattern}");
+    }
+}
+
+#[test]
+fn lookbehind_scheduling_preserves_report_markers_and_sequential_optionals() {
+    let snapshot = Buffer::new("aaaaaaaa".into()).snapshot();
+    for (pattern, range) in [
+        (r"\(a\?\ze\)\@<=.", 0..0),
+        (r"\(\(a\{0,4}\)\@<=.\)\1", 0..1),
+    ] {
+        let found = Regex::compile(pattern, CompileOptions::default())
+            .unwrap()
+            .find(&snapshot, 0, None)
+            .unwrap()
+            .unwrap();
+        assert_eq!(found.range, range, "{pattern}");
+    }
+}

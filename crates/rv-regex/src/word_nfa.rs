@@ -297,7 +297,7 @@ impl<'a> Context<'a> {
             return false;
         }
         match guard {
-            Guard::AtomEnd(_) | Guard::Transition => true,
+            Guard::AtomEnd(_) | Guard::Transition | Guard::Chance(_) => true,
             Guard::Atom(_)
             | Guard::Never
             | Guard::Visual
@@ -557,6 +557,12 @@ impl WordNfa {
             _ => false,
         }
     }
+    fn is_split(&self, state: StateID) -> bool {
+        matches!(
+            self.nfa.state(state),
+            State::Union { .. } | State::BinaryUnion { .. }
+        )
+    }
     fn failure_chance(&self, state: StateID, depth: usize) -> u16 {
         if depth > 4 {
             return 1;
@@ -565,6 +571,7 @@ impl WordNfa {
             State::Match { .. } => 0,
             State::Capture { next, slot, .. } => match &self.guards[slot.as_usize()] {
                 Some(Guard::Never) => 255,
+                Some(Guard::Chance(chance)) => u16::from(*chance),
                 Some(Guard::Scalar(_) | Guard::Marks(_)) => 95,
                 Some(Guard::Atom(atom)) => u16::from(atom.chance),
                 Some(Guard::Backreference { .. }) => 94,
@@ -585,11 +592,17 @@ impl WordNfa {
                     99
                 }
             }
+            State::Union { alternates }
+                if alternates.len() > 2 || alternates.iter().any(|&state| self.is_split(state)) =>
+            {
+                1
+            }
             State::Union { alternates } => alternates
                 .iter()
                 .map(|&state| self.failure_chance(state, depth + 1))
                 .min()
                 .unwrap_or(1),
+            State::BinaryUnion { alt1, alt2 } if self.is_split(*alt1) || self.is_split(*alt2) => 1,
             State::BinaryUnion { alt1, alt2 } => self
                 .failure_chance(*alt1, depth + 1)
                 .min(self.failure_chance(*alt2, depth + 1)),
@@ -789,7 +802,11 @@ impl WordNfa {
                                     continue;
                                 }
                             }
-                            Guard::Look { kind, program } => {
+                            Guard::Look {
+                                kind,
+                                bounded,
+                                program,
+                            } => {
                                 let pending = PendingLook {
                                     kind: *kind,
                                     program: program.clone(),
@@ -803,7 +820,7 @@ impl WordNfa {
                                 let directly = thread.pending.is_some()
                                     || self.match_follows(*next, 0)
                                     || if behind {
-                                        follows == 0 && inside > 0
+                                        (*bounded || follows == 0) && follows * 10 < inside
                                     } else {
                                         follows < inside
                                     };
