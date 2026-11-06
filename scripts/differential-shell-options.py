@@ -30,6 +30,7 @@ for name, alias in [('shellquote', 'shq'), ('shellxquote', 'sxq'), ('shellxescap
         'set ' + alias + '=a | set ' + alias + '+=b',
         'set ' + alias + '=ab | set ' + alias + '-=a',
     ]]
+cases += [(command, 'shell') for command in [r'set sh=\ ', r'set sh=\ /bin/sh', r'set sh= | set sh^=\ ']]
 with tempfile.TemporaryDirectory(prefix='rust-vim-shell-options-') as directory:
     root = Path(directory)
     for command, name in cases:

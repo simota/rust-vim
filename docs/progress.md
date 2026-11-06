@@ -1331,3 +1331,15 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - Native設定の比較は23→41件、起動引数の8件は保ったまま引用とBT/埋込みBTを加えて32件へ拡張（初期20件も成功、同-options-native.log/native.log）。argv prefix/件数に加えて引用の先頭・末尾も確認し、全状態と保存内容の比較fieldを保つ。Ex66→78、pty47→50件へ追加。shellquoteがfilenameへ影響しないことも実Ex/ptyで確認した。
 - /tmp/rust-vim-shell-quotes-result.json/checks.logは2026-11-06T12:10:18.763474Z returncode0（session71707）。変更crate tests、fmt check、workspace/all-targets/all-features clippy -D warnings、workspace/all-features tests594/ignore0、全feature workspace build、5driver build、Native設定41/argv引用32/shell12/候補9/pipeline24/Ex78、既存含むpty50/取消pty1が成功。同-audit.jsonへterminal0と件数を保存。Rust8ファイルとPython4ファイルを単体/Native/実Ex/ptyで実行検証し、文書3ファイルをコードと実測へ照合。sweepは15変更/15根拠・追加marker0、git diff --check成功。全CIや最新性能は未検証のまま。
 - 次はshell値の追加argv解析（Native misc2.c:mch_parse_cmd）、set値の環境展開、filenameの残る構文へ進む。他のオプション型・定義、set/ファイルMVP全体・他M3・M4/M5・最新clone全条件は未達。goal active/PARTIAL、人の確認待ちは既存4件のみ。
+
+
+## shell値のUnix argv解析とset入力の境界（2026-11-06）
+
+- Native misc2.c:mch_parse_cmd、charset.c:rem_backslashと呼出し元を確認し、shell値を実行ファイル/追加引数へ分解する。二重引用符・backslash・空引数・未閉じ引用・単一引用符・改行・raw bytesの規則を保持し、shellcmdflag/scriptと連結後にCommandへ渡す。先行I/O単体はquoted pathを実行できずexit101（/tmp/rust-vim-shell-argv-before.log）、実装後変更crate tests成功（同-after.log）。
+- Native argv比較の32→42件で、argvと保存内容が同じでもTypedの先頭Tabが:レジスタにだけ残る反例を得た（同-native.log）。P_EXPANDと補完対象の違いを固定ソースで確認し、OptionDefに属性、ExHandlerに純粋なTab分類を追加。rv-exのset字句分割を共有する。先行単体はexit101（同-tab-before.log）、同じ単体と全Native42件が成功（同-tab-after.log/native-final.log）。既存fieldは減らさない。
+- 最初の総合検証は空shellでもflagsから起動してしまう反例でexit1（同-result.json/checks.log）。call_shellが空を先に拒否することを確認して修正。続く検証は空白だけの通常代入がNativeでは空になる反例でexit1（同-final-result.json/checks.log）。Nativeのoption_expand/expand_env_escによるskipwhiteと、追加/前置/除去には適用しない条件を確認した。先行の設定値比較と単体もexit1/101（同-space-before.log/space-unit-before.log）、修正後はNative44件と単体成功（同-space-native-after.log/space-after.log）。
+- Typed用のTab分類をMacroへ適用しないことも新単体で反例を確認（同-macro-before.log）。Nativeのnormal! @aで/bin/sh<TAB>-eを保持することを実測（同-macro-native.py/log）。Macro/MappedはTabを文字として渡すよう修正し、Typedの既存期待も含め単体14件成功（同-macro-after.log）。修正前の全体検証0（同-complete-result.json、599件）は最終根拠へ流用せず、修正後に全体を再実行した。
+- 新規Rustテストは計6件。argv解析10組、引用した実行ファイル/追加引数の実起動、空shellでflags側の実行ファイルが起動しないこと、TypedのTab、通常代入と前置の空白、MacroのTabを検査。Native設定41→44、argv/引用32→42、Ex78→96、pty50→53へ増やし、既存ケース・fieldを保つ。
+- /tmp/rust-vim-shell-argv-verified-result.json/checks.logは2026-11-06T12:39:13.409843Z returncode0（session16890）。変更crate tests、fmt check、workspace/all-targets/all-features clippy -D warnings、workspace/all-features tests600/ignore0、全feature workspace build、5driver build、Native設定44/argv42/shell12/候補9/pipeline24/Ex96、既存含むpty53/取消pty1が成功。同-audit.jsonへterminal0と件数を保存。最後に説明commentだけを追加しfmt checkとdiff checkも成功。Rust8/Python4は単体/Native/実Ex/ptyで実行検証、文書3はコードと実測へ照合。sweepは15変更/15根拠、DEFERRED marker1/open1。全CI/最新性能は未検証。
+- 追加probe /tmp/rust-vim-empty-shell-boundary-probe.jsonで、Nativeは空shellの通常展開ではE91を出しながら元の引用名へ保存し、バッククォートでは保存しないことを確認。現在の一律Errでは通常展開の警告付き保存が未対応である。意図的な差異や人の確認待ちにはせず、shell.rsにDEFERRED markerを付け、次の最優先修正とする。
+- 次はこの警告付き保存と後続Exの中断を接続する。その後set値の環境展開・MAXPATHL等の前処理・ファイル名補完/制御文字、filename残構文へ進む。set/ファイルMVP全体・他M3・M4/M5・最新clone全条件は未達。goal active/PARTIAL、人の確認待ちは既存4件のみ。

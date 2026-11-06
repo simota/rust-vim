@@ -17,6 +17,7 @@ pub struct OptionDef {
     pub name: &'static str,
     pub short: Option<&'static str>,
     pub scope: OptionScope,
+    pub expands_environment: bool,
     pub default: OptionValue,
 }
 pub static OPTION_DEFS: LazyLock<Vec<OptionDef>> = LazyLock::new(|| {
@@ -25,30 +26,35 @@ pub static OPTION_DEFS: LazyLock<Vec<OptionDef>> = LazyLock::new(|| {
             name: "shell",
             short: Some("sh"),
             scope: OptionScope::Global,
+            expands_environment: true,
             default: OptionValue::Str("/bin/sh".into()),
         },
         OptionDef {
             name: "shellquote",
             short: Some("shq"),
             scope: OptionScope::Global,
+            expands_environment: false,
             default: OptionValue::Str(OsString::new()),
         },
         OptionDef {
             name: "shellxquote",
             short: Some("sxq"),
             scope: OptionScope::Global,
+            expands_environment: false,
             default: OptionValue::Str(OsString::new()),
         },
         OptionDef {
             name: "shellxescape",
             short: Some("sxe"),
             scope: OptionScope::Global,
+            expands_environment: false,
             default: OptionValue::Str(OsString::new()),
         },
         OptionDef {
             name: "shellcmdflag",
             short: Some("shcf"),
             scope: OptionScope::Global,
+            expands_environment: false,
             default: OptionValue::Str("-c".into()),
         },
     ]

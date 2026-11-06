@@ -8,6 +8,7 @@ use std::{
 
 #[derive(Clone, Copy)]
 pub struct ExpansionShell<'a> {
+    /// Vimのshell設定。実行時にUnixの規則で実行ファイルと引数へ分解する。
     pub program: &'a Path,
     pub command_flag: &'a OsStr,
     pub xquote: &'a OsStr,
@@ -94,6 +95,10 @@ pub(super) fn expand_filename_candidates_for_ex(
             paths
         }));
     }
+    // #TODO(agent): DEFERRED — 通常展開の空shellは警告を保って元名へ続行する境界を接続する。
+    if shell.program.as_os_str().is_empty() {
+        return Err(IoError("shell設定が空です".into()));
+    }
     let bytes = pattern.as_os_str().as_bytes();
     let shell_name = shell
         .program
@@ -168,9 +173,9 @@ pub(super) fn expand_filename_candidates_for_ex(
         }
         script = wrap_shell_script(&redirected, shell.xquote, shell.xescape);
     }
-    let mut command = Command::new(shell.program);
+    let mut argv = shell_option_words(shell.program.as_os_str());
     if zsh && !backtick {
-        command.arg("-G");
+        argv.push(OsString::from("-G"));
     }
     let flags = shell.command_flag.as_bytes();
     let mut at = 0;
@@ -179,14 +184,17 @@ pub(super) fn expand_filename_candidates_for_ex(
             .iter()
             .position(|byte| matches!(byte, b' ' | b'\t'))
             .map_or(flags.len(), |offset| at + offset);
-        command.arg(OsStr::from_bytes(&flags[at..end]));
+        argv.push(OsString::from_vec(flags[at..end].to_vec()));
         at = end;
         while at < flags.len() && matches!(flags[at], b' ' | b'\t') {
             at += 1;
         }
     }
+    argv.push(OsString::from_vec(script));
+    let (program, arguments) = argv.split_first().expect("script argument");
+    let mut command = Command::new(program);
     command
-        .arg(OsString::from_vec(script))
+        .args(arguments)
         .current_dir(cwd)
         .stdin(Stdio::null());
     let remaining = deadline.remaining()?;
@@ -290,6 +298,35 @@ pub fn single_filename(mut candidates: Vec<PathBuf>) -> Result<PathBuf, IoError>
     Ok(path)
 }
 
+fn shell_option_words(value: &OsStr) -> Vec<OsString> {
+    let bytes = value.as_bytes();
+    let mut words = Vec::new();
+    let mut at = 0;
+    while at < bytes.len() {
+        while at < bytes.len() && matches!(bytes[at], b' ' | b'\t') {
+            at += 1;
+        }
+        if at == bytes.len() {
+            break;
+        }
+        let mut word = Vec::new();
+        let mut quoted = false;
+        while at < bytes.len() && (quoted || !matches!(bytes[at], b' ' | b'\t')) {
+            if bytes[at] == b'"' {
+                quoted = !quoted;
+            } else {
+                if bytes[at] == b'\\' && at + 1 < bytes.len() {
+                    at += 1;
+                }
+                word.push(bytes[at]);
+            }
+            at += 1;
+        }
+        words.push(OsString::from_vec(word));
+    }
+    words
+}
+
 fn wrap_shell_script(script: &[u8], quote: &OsStr, escape: &OsStr) -> Vec<u8> {
     let quote = quote.as_bytes();
     if quote.is_empty() {
@@ -333,6 +370,56 @@ fn wrap_shell_script(script: &[u8], quote: &OsStr, escape: &OsStr) -> Vec<u8> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn shell_words_preserve_native_quotes_escapes_and_raw_bytes() {
+        for (input, expected) in [
+            (
+                b" \t/bin/sh \t-e ".as_slice(),
+                vec![b"/bin/sh".as_slice(), b"-e".as_slice()],
+            ),
+            (
+                b"\"/path with space/sh\" -e",
+                vec![b"/path with space/sh".as_slice(), b"-e".as_slice()],
+            ),
+            (
+                b"sh a\\ b \"c d\" '' \\\"x\\\"",
+                vec![
+                    b"sh".as_slice(),
+                    b"a b".as_slice(),
+                    b"c d".as_slice(),
+                    b"''".as_slice(),
+                    b"\"x\"".as_slice(),
+                ],
+            ),
+            (
+                b"sh \"unclosed arg",
+                vec![b"sh".as_slice(), b"unclosed arg".as_slice()],
+            ),
+            (b"\"\"", vec![b"".as_slice()]),
+            (b" \t", vec![]),
+            (b"sh a\\", vec![b"sh".as_slice(), b"a\\".as_slice()]),
+            (
+                b"/raw-\xff \"a \xfe\"",
+                vec![b"/raw-\xff".as_slice(), b"a \xfe".as_slice()],
+            ),
+            (
+                b"sh 'a b'",
+                vec![b"sh".as_slice(), b"'a".as_slice(), b"b'".as_slice()],
+            ),
+            (b"sh\n-e", vec![b"sh\n-e".as_slice()]),
+        ] {
+            let actual = shell_option_words(OsStr::from_bytes(input));
+            assert_eq!(
+                actual
+                    .iter()
+                    .map(|word| word.as_bytes())
+                    .collect::<Vec<_>>(),
+                expected,
+                "{input:?}"
+            );
+        }
+    }
+
     #[test]
     fn quote_wrapping_matches_unix_delimiters_and_single_byte_escape_rules() {
         for (quote, escape, script, expected) in [

@@ -554,3 +554,57 @@ fn cancellation_removes_the_quoted_expansion_temporary_output() {
     assert!(!temp.path().join("finished").exists());
     assert_quoted_temporary_output_removed(temp.path());
 }
+
+#[test]
+fn shell_option_parses_quoted_executable_and_extra_arguments() {
+    use rust_vim::fileio::{
+        ExpansionControl, ExpansionShell, resolve_ex_filename_pattern_with_shell,
+    };
+    use std::{ffi::OsString, os::unix::fs::PermissionsExt};
+    let temp = tempfile::tempdir().unwrap();
+    let executable = temp.path().join("shell with space-sh");
+    fs::write(
+        &executable,
+        b"#!/bin/sh\nprintf '%s\\0' \"$@\" > argv\nprintf 'candidate\\n'\n",
+    )
+    .unwrap();
+    fs::set_permissions(&executable, fs::Permissions::from_mode(0o755)).unwrap();
+    let mut command = OsString::from("\"");
+    command.push(&executable);
+    command.push("\" -e \"argument with space\"");
+    let command = std::path::PathBuf::from(command);
+    let reply = resolve_ex_filename_pattern_with_shell(
+        Path::new("`true`"),
+        temp.path(),
+        ExpansionShell::from(command.as_path()),
+        |_| None,
+        ExpansionControl::default(),
+    )
+    .unwrap()
+    .unwrap();
+    assert_eq!(reply.value, Path::new("candidate"));
+    assert_eq!(
+        fs::read(temp.path().join("argv")).unwrap(),
+        b"-e\0argument with space\0-c\0(true)\0"
+    );
+}
+
+#[test]
+fn empty_shell_is_an_error_even_when_flags_name_an_executable() {
+    use rust_vim::fileio::{
+        ExpansionControl, ExpansionShell, resolve_ex_filename_pattern_with_shell,
+    };
+    let temp = tempfile::tempdir().unwrap();
+    let result = resolve_ex_filename_pattern_with_shell(
+        Path::new("`touch unexpected`"),
+        temp.path(),
+        ExpansionShell {
+            command_flag: std::ffi::OsStr::new("/bin/sh -c"),
+            ..ExpansionShell::from(Path::new(""))
+        },
+        |_| None,
+        ExpansionControl::default(),
+    );
+    assert!(result.is_err());
+    assert!(!temp.path().join("unexpected").exists());
+}

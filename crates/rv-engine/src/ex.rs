@@ -33,6 +33,9 @@ pub(super) struct PendingEx {
 
 /// 実装の所有者は実行ファイル。engineからrv-exへは依存しない。
 pub trait ExHandler {
+    fn accepts_quoted_tab(&self, _command: &str) -> bool {
+        true
+    }
     fn execute(&self, editor: &mut Editor, command: &str) -> Result<Vec<Effect>, String>;
     fn resume_filenames(
         &self,

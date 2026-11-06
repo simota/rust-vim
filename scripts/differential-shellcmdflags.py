@@ -15,15 +15,28 @@ cases += [('-c', quote, escape, shellquote, pattern) for quote, escape, shellquo
     ('#', '', ''), ('(abc', '', ''), ('(', '>', ''), ('(', '()', ''),
     ('(', 'é', ''), ('(', '<>|&', ''), ('', '>', "'"), ('(', '>', "'"),
 ] for pattern in ['`true`', 'pre-`printf suffix`']]
-for flag, quote, escape, shellquote, pattern in cases:
+cases = [(*case, 'plain', '') for case in cases]
+cases += [('-c', '', '', '', '`true`', form, suffix) for form, suffix in [
+    ('plain', ' -e'), ('plain', ' "-e"'), ('plain', ' "argument with space"'),
+    ('plain', ' ""'), ('plain', r' argument\ with\ space'),
+    ('leading', ' -e'), ('joined', ' -e'), ('quoted', ' -e'),
+    ('escaped', ' -e'), ('unclosed', ''),
+]]
+for flag, quote, escape, shellquote, pattern, form, suffix in cases:
     with tempfile.TemporaryDirectory(prefix='.rv-shcf-', dir=Path.cwd()) as directory:
         root = Path(directory)
-        wrapper = root / 'wrapper-sh'
+        wrapper = root / ('wrapper with space-sh' if form in ['quoted', 'escaped'] else 'wrapper-sh')
         wrapper.write_text('#!/bin/sh\nprintf \'%s\\0\' "$@" > argv\nexec /bin/sh "$@"\n')
         wrapper.chmod(0o755)
         def quoted(value):
             return ''.join('\\' + c if c in ' \t\\"|' else c for c in value)
-        keys = (':set sh=' + str(wrapper) + ' shcf=' + quoted(flag)
+        program = str(wrapper)
+        if form == 'quoted': program = '"' + program + '"'
+        elif form == 'escaped': program = program.replace(' ', r'\ ')
+        elif form == 'leading': program = ' \t' + program
+        elif form == 'joined': program = program[:-2] + '"sh"'
+        elif form == 'unclosed': program = '"' + program
+        keys = (':set sh=' + quoted(program + suffix) + ' shcf=' + quoted(flag)
                 + ' sxq=' + quoted(quote) + ' sxe=' + quoted(escape)
                 + ' shq=' + quoted(shellquote) + ' | w ' + pattern + '\r')
         previous = Path.cwd()

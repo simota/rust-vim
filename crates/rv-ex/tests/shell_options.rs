@@ -174,3 +174,43 @@ fn shell_quote_options_are_stored_and_expansion_quotes_are_captured() {
         .unwrap();
     assert_eq!(shell_xquote, "(");
 }
+
+#[test]
+fn tab_in_shell_value_is_not_inserted_as_a_literal_flag_tab() {
+    use rv_engine::{Event, Key};
+    let mut e = editor();
+    for c in ":set sh=\\ \\\t/bin/sh".chars() {
+        e.handle(Event::Key(Key::Char(c)));
+    }
+    assert_eq!(e.command_line(), Some("set sh=\\ \\/bin/sh"));
+}
+
+#[test]
+fn expanding_option_assignment_trims_leading_white_but_prepend_preserves_it() {
+    let mut e = editor();
+    e.execute_ex(r"set sh=\ ");
+    assert_eq!(e.option("sh"), Some(&OptionValue::Str("".into())));
+    e.execute_ex(r"set sh=\ /bin/sh");
+    assert_eq!(e.option("sh"), Some(&OptionValue::Str("/bin/sh".into())));
+    e.execute_ex(r"set sh= | set sh^=\ ");
+    assert_eq!(e.option("sh"), Some(&OptionValue::Str(" ".into())));
+}
+
+#[test]
+fn macro_tab_in_shell_value_remains_literal() {
+    use rv_engine::{Event, Key, KeySource, QueuedKey};
+    let mut e = editor();
+    let keys = ":set sh=/bin/sh\\\t-e\r"
+        .chars()
+        .map(|c| QueuedKey {
+            key: if c == '\r' { Key::Enter } else { Key::Char(c) },
+            source: KeySource::Macro,
+            remap: false,
+        })
+        .collect();
+    e.handle(Event::Input(keys));
+    assert_eq!(
+        e.option("sh"),
+        Some(&OptionValue::Str("/bin/sh\t-e".into()))
+    );
+}

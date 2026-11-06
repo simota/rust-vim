@@ -7,6 +7,9 @@ use crate::{RangeSpec, parse_next};
 pub struct Executor;
 
 impl ExHandler for Executor {
+    fn accepts_quoted_tab(&self, command: &str) -> bool {
+        crate::options::accepts_quoted_tab(command)
+    }
     fn execute(&self, editor: &mut Editor, input: &str) -> Result<Vec<Effect>, String> {
         self.execute_resolved(editor, input, Vec::new())
     }

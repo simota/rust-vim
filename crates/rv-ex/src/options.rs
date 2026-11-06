@@ -1,7 +1,7 @@
 use rv_engine::{Editor, OptionValue, option_definition};
 use std::os::unix::ffi::{OsStrExt, OsStringExt};
 
-pub(super) fn execute_set(editor: &mut Editor, arguments: &str) -> Result<(), String> {
+fn set_words(arguments: &str) -> Vec<String> {
     let mut words = Vec::new();
     let mut word = String::new();
     let mut chars = arguments.chars();
@@ -23,6 +23,35 @@ pub(super) fn execute_set(editor: &mut Editor, arguments: &str) -> Result<(), St
     if !word.is_empty() {
         words.push(word);
     }
+    words
+}
+
+pub(super) fn accepts_quoted_tab(mut input: &str) -> bool {
+    loop {
+        let Ok(Some((command, remaining))) = crate::parse_next(input) else {
+            return false;
+        };
+        if !remaining.is_empty() {
+            input = remaining;
+            continue;
+        }
+        if command.command.name != "set" {
+            return false;
+        }
+        let words = set_words(command.arguments);
+        let Some(word) = words.last() else {
+            return false;
+        };
+        let Some(at) = word.find(['=', ':']) else {
+            return false;
+        };
+        let name = word[..at].trim_end_matches(['+', '^', '-']);
+        return option_definition(name).is_some_and(|def| !def.expands_environment);
+    }
+}
+
+pub(super) fn execute_set(editor: &mut Editor, arguments: &str) -> Result<(), String> {
+    let words = set_words(arguments);
     let mut messages = Vec::new();
     for word in words {
         let split = word
@@ -38,7 +67,7 @@ pub(super) fn execute_set(editor: &mut Editor, arguments: &str) -> Result<(), St
         let Some(OptionValue::Str(old)) = editor.option(name) else {
             return Err("この型のset構文は未対応です".into());
         };
-        let value = match suffix {
+        let mut value = match suffix {
             "" | "?" => {
                 messages.push(format!("  {}={}", def.name, old.to_string_lossy()));
                 continue;
@@ -60,6 +89,13 @@ pub(super) fn execute_set(editor: &mut Editor, arguments: &str) -> Result<(), St
             }
             _ => return Err(format!("不正なset構文です: {word}")),
         };
+        if def.expands_environment && (suffix.starts_with('=') || suffix.starts_with(':')) {
+            let leading = value
+                .iter()
+                .take_while(|byte| matches!(byte, b' ' | b'\t'))
+                .count();
+            value.drain(..leading);
+        }
         editor.set_option(name, OptionValue::Str(std::ffi::OsString::from_vec(value)))?;
     }
     if !messages.is_empty() {

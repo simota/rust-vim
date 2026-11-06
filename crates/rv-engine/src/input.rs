@@ -141,6 +141,16 @@ impl Editor {
             });
             return Vec::new();
         }
+        let literal_tab = key == Key::Char('\t')
+            && self.command_line.as_deref().is_some_and(|command| {
+                self.current_input
+                    .is_some_and(|input| input.source != KeySource::Typed)
+                    || (command.ends_with('\\')
+                        && self
+                            .ex_handler
+                            .as_ref()
+                            .is_none_or(|handler| handler.accepts_quoted_tab(command)))
+            });
         if let Some(command) = self.command_line.as_mut() {
             if self
                 .current_input
@@ -161,9 +171,7 @@ impl Editor {
                 Key::Backspace => {
                     command.pop();
                 }
-                Key::Char(c) if !c.is_control() || (c == '\t' && command.ends_with('\\')) => {
-                    command.push(c)
-                }
+                Key::Char(c) if !c.is_control() || literal_tab => command.push(c),
                 _ => {}
             }
         } else {

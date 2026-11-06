@@ -625,3 +625,33 @@ Native Vim 8.2.3995のmisc2.c:call_shellはshellxquoteをスクリプト全体�
 sxqは先頭(で閉じ側)、先頭"(で閉じ側)"、その他は同じ文字列を使う。sxeのcaret escapeはsxqの先頭が(の場合だけで、strings.c:vim_strsave_escaped_ext同様に有効なUTF-8の複数バイト文字を丸ごと保ち、単バイト/不正バイトへ適用する。OsStringとByteTextを用いてraw bytesを壊さない。
 
 Nativeの引用は出力リダイレクトも囲むため、引用したコマンドをpipe出力だけで扱うとsxeで>等を指定した場合の意味が変わる。sxqが非空の場合だけtempfile::Builderで所有する一時ディレクトリと未作成の出力名0を用意し、Nativeと同じ位置へリダイレクトを挿入してから囲む。子は既存のgroup/取消/期限付き実行器で監視し、成功時に出力を読み、全return経路でRAIIにより削除する。引用なしは従来のpipe出力を保つ。成功でも出力ファイルが存在しない場合、新規名を許す展開ではNativeのnotfound同様に元名へ戻す。見直し条件は引用とリダイレクトのNative反例、一時資源の残留、取消/期限やraw bytesの反例。
+
+
+## shell値のUnix argv解析
+
+Vim 8.2.3995のmisc2.c:mch_parse_cmdとcharset.c:rem_backslash（Unix側）に合わせる。shell値は空白/タブで分割し、二重引用符を取り除き、backslashの次のバイトを文字として複写する。単一引用符を特別扱いせず、未閉じの二重引用符をエラーにしない。空の引用引数、末尾backslash、改行を含む引数、非UTF-8バイトを保持する。I/O境界のPath型は従来どおりだが、Unixのshell設定文字列として解釈することを明記した。
+
+解析したshellのargvへshellcmdflagとscriptを連結した後で実行ファイルを決める。Nativeのcall_shellは空shellをargv解析より前にエラーにするため、この条件を先に検査する。非空の空白だけのshellは解析結果が0引数となり、shellcmdflag側に/bin/sh -cを置ける境界を保つ。std::process::Commandへ引数ごとに渡し、余分なシェルによる評価を挟まない。既存のshell styleの判定、要求時の値の保持、引用、取消/期限を保つ。見直し条件は引用/escape/argv0/raw bytesのNative反例。
+
+## set中の引用タブとオプション属性
+
+新Nativeケースの先頭タブでargvと保存内容が同じでも:レジスタだけが異なる反例を得た。NativeのshellはP_EXPAND属性を持ち、ファイル名補完対象でのTabは入力文字として残らない。一方shellcmdflagはこの属性がなく、引用したTabを値に保持する。OptionDefへexpands_environment属性を追加し、ExHandlerの純粋な入力分類を通じ、rv-exがsetの最後のオプションを同じ定義表で判定する。setの字句分割を共有し、engineからrv-exへ依存しない。比較fieldを減らさず同じNativeケースを再実行する。
+
+環境値の実展開とファイル名補完は後続の未完了項目であり、属性を加えたことだけで完了にしない。現段階のファイル名補完対象ではTabをリテラル挿入しない。見直し条件は補完の実装とCtrl-V等による制御文字入力を追加する時点。
+
+
+## P_EXPAND代入の先頭空白と空shellの呼出し前検査
+
+新しい境界の実Exで、mch_parse_cmdだけから推測した「空shellでもflagsから起動できる」が反例となった。呼出し元misc2.c:call_shellはp_shが空なら先にemsgして-1を返す。バッククォートの空shellは通常のErrとし、後続Exも中断する。既存の無言のバッククォート失敗へ変換しない。通常展開は警告後の元名への保存という別の境界があり、現在のErrだけの経路では未対応のため次の修正項目とする。
+
+さらにoption.c:option_expandとmisc1.c:expand_env_escはP_EXPANDの通常代入でskipwhiteを行う。設定値だけのNative比較でもsh=\ （空白）への代入は空文字になり、sh^=\ の前置は空白を保持した。rv-exの通常代入にこの純粋な前処理を追加し、追加/前置/除去には適用しない。非空の空白shellからflagsを実行ファイルにできる境界は前置等で値が保持された場合に限る。環境値の実展開とMAXPATHL等の前処理全体は別の未完了項目とする。見直し条件はNativeの型・代入演算・前処理順序の反例。
+
+
+## MacroとTypedのTabの区別
+
+ファイル名補完のためのTab分類はTypedに限定する。Nativeのnormal! @aで引用Tabを含むsetを再生すると、shell値は/bin/sh<TAB>-eを保つことを実測した。Macro/MappedではTabを文字としてcommand lineへ渡し、その後のsetの字句解析で引用の有無を処理する。TypedのP_EXPAND対象で文字を挿入しない規則をMacroへ流用しない。新規の単体で起こした回帰を同じ入力で修正し、既存Typedの期待を維持する。見直し条件は入力の出所、Ctrl-Vと補完を拡張する時点。
+
+
+## 空shellの通常展開に残る警告付き継続
+
+追加Native probe（/tmp/rust-vim-empty-shell-boundary-probe.json）では、shellを空にして通常の引用符付き名をwriteするとE91を出しながら元の名前へ保存し、バッククォートでは保存しなかった。現在の空shellガードはバッククォートを再現するが、通常展開の警告付き成功を表現していない。これは意図的な差異にはせず、I/O結果とEx継続へ警告を保つ仕組みを最優先の内部未完了項目として残す。M3ファイルMVPとリリース条件は未完了のままとする。
