@@ -431,3 +431,8 @@ FileCommand::WriteRangeはSnapshot::select_linesで選んだ内容を既存保�
 ## ファイル名修飾子の文字列処理
 
 :h/:t/:r/:eの処理をrv-exのfilenameモジュールへ分離し、消費した修飾子の長さと変換後文字列を返す。順序を任意の繰り返しloopへ広げず、基準Vimのfilepath.c modify_fnameと実観測に従いh反復・t一回・r/e反復の順とする。:e:eのため元文字列の開始/終了位置を保持する。:t:hのhは未消費のliteralとして残る。ただし修飾子の結果が空なら後続literalへ結合する前に拒否する。:p/:./:~/置換等の残件をこの単位で対応済みにはしない。見直し条件は実Exの保存先や未消費部分にNative反例が見つかった場合。
+
+
+## ファイル名絶対化をI/O境界に置く
+
+:pは単純なComponentsの正規化ではない。基準Vimの実観測では、相対パスの存在する親を物理パスへ直し、親が存在しなければmissing/../fileをそのまま残す。絶対パスは通常リンクを保持するが、dot構成要素を含むと親の解決を行う。ディレクトリには末尾slashを付ける。これを実行ファイル側fileio::absolute_filenameへ置き、ホーム展開済みPathと要求時点の絶対cwdを受け取る。OsStrの原バイトを保ち、Vim実装の一時chdirは採らずcanonicalizeと明示cwdで処理する。Editor::handleから直接filesystemへ触れず、後続のEffect/Event接続から呼ぶ。今回の段階ではExの:p対応を完了したとは扱わない。見直し条件は実Vimのパス結果やI/O分離に反例が出る場合。

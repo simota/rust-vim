@@ -1,4 +1,6 @@
 //! ファイルの復号・符号化と保存。
+mod filename;
+pub use filename::absolute_filename;
 mod recovery;
 mod saving;
 pub use recovery::{RecoveryStage, recover_file, recover_file_with_hook};

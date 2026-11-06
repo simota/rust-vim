@@ -1074,3 +1074,12 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - 最終同-filename-final-result.json/checks.logは2026-11-06T09:34:57.061993Z returncode0（session44247）。rv-ex、fmt check、workspace/all-targets/all-features clippy -D warnings、workspace/all-features tests512/ignore0、全feature build、pty Ex28件の保存バイト/失敗時の存続/端末復元が成功。前の23端末ケースを保持し、h/t/r/eと順序外t:hを5件追加した。
 - scripts/check-filename-modifier-fixtures.pyで150fixtureを実Vimへ再照合して成功。fnamemodifyが捨てる未消費:hはExではliteralなので、その差だけを明示し、ptyの%:t:h.copyでも確認した。CIへこの照合を1行追加し既存行は保持。sh -n/git diff --check成功、同-filename-final-audit.jsonへ512/ignore0/pty28/fixture150、CI旧行保持と対象8ファイルの現在hashを記録した。Rust4ファイル・fixture・Python2はexecuted、ci.shは構文/配線/保持/追加コマンド実行で検証、design/decisions/progressは実装と実測へ照合してinspected。
 - 150件は修飾子の保存先パスのfixture検証であり、M3各コマンド5件/合計100件の全状態Exコーパスを完了した意味ではない。:p/:./:~/置換/バッファ番号/環境・glob等の展開、他のM3、M4/M5、最新clone全条件は残る。ファイルMVPチェックは変更せず、goal active/PARTIAL、人の確認待ちも既存4件のみ。次は絶対化/相対化修飾子のファイルシステムに依存する挙動をNativeで固定して接続する。
+
+
+## :pに向けたI/O側の絶対化
+
+- 前turnはe06c8a5で文字列修飾子をコミットしたprogress。今回も作業指示/進捗/現在worktreeを再確認。Nativeの:p/:./:p:./:p:h/:p:t/:~/:p:~を12名前へ適用した84観測を/tmp/rust-vim-path-modifiers-native.jsonへ採取した。既存親はリンクを物理パスへ解決する一方、missing/../fileは保持し、絶対パスではdot構成要素の有無でも挙動が異なる。単純な文字列正規化や全パスcanonicalizeでは一致しないことを確認した。
+- designのhandle同期/I/Oなしを維持するため、実行ファイルのfileioにabsolute_filenameを追加。ホーム展開済みPathと要求時点の絶対cwdを明示的に受け、親だけを条件付きでcanonicalizeし、ディレクトリには末尾slashを付ける。原バイトを保持し、プロセスcwdを変更しない。先行2テストはAPI未定義でexit101（同-path-before.log）、実装後rust-vim全tests成功（同-path-after.log）。
+- filename-driverとscripts/differential-filename-paths.pyを追加し、空/./../既存/不存在/リンク/日本語/末尾slash/絶対パスの48件をNativeの:pへバイト単位で照合して全一致。CIの既存example buildへdriverを追加し、差分コマンド1行を追加した。Exの:pを接続していないので、この48件をEx入口の全状態差分やファイルMVP完了として数えない。
+- 最終同-path-final-result.json/logは2026-11-06T09:39:24.217455Z returncode0（session57303）。変更crate tests、fmt check、workspace/all-targets/all-features clippy -D warnings、workspace/all-features tests514/ignore0、driver build、Native48件が成功。同-path-final-audit.jsonにterminal0/514/ignore0/48件と対象6ファイルhash、既存CIのコマンド保持を記録し、sh -n/git diff --checkも成功。Rust4ファイル/Python1はexecuted、ci.shは構文/配線/保持/追加実行で検証、decisions/progressは実測と実装へ照合してinspected。既存ptyは今回は変更しておらず、この未接続処理の検証として再実行したとは述べない。
+- 次はfilename解決のEffect/Event、要求IDに紐付くEx継続と物理Ctrl-Cの取消、I/Oワーカー接続を先行テストから追加し、:p/:./:~の入口まで進める。残るM3/M4/M5/最新clone全条件は未達。goal active/PARTIAL、既存の人の確認待ち4件以外へ作業を移していない。
