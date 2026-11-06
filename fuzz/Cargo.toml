@@ -1,0 +1,30 @@
+[package]
+name = "rust-vim-fuzz"
+version = "0.0.0"
+publish = false
+edition = "2024"
+
+[package.metadata]
+cargo-fuzz = true
+
+[workspace]
+members = ["."]
+
+[dependencies]
+libfuzzer-sys = "0.4"
+rv-regex = { path = "../crates/rv-regex" }
+rv-ex = { path = "../crates/rv-ex" }
+
+[[bin]]
+name = "regex_parser"
+path = "fuzz_targets/regex_parser.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "ex_parser"
+path = "fuzz_targets/ex_parser.rs"
+test = false
+doc = false
+bench = false

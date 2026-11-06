@@ -748,3 +748,12 @@ regex-cursorのInput::move_toが先頭からチャンクを順に進めること
 ## 正規表現ASTの根でも深さ上限を検査する
 
 cargo-fuzzのseed実行で、各アトムの構築時だけの深さ検査では、最後にpackするSequence/Alternativeが1段増えて128を超えることを確認した。初期seed15は上限のアトムへ文字を足して根のSequenceを作る。fuzz targetの深さ不変条件がexit77、同じ入力を使う通常の回帰テストも失敗した。公開parseが根を返す直前にも同じ上限を検査する。個々のアトムの途中検査は残し、深すぎる途中構造を作らせない。境界128の非capture groupは受け入れ、根のAlternativeで129になる例は拒否する。seedや上限値を変えて成功させない。見直し条件は深い構造の生成・破棄・エラー位置での新しい反例。
+
+
+## パーサファジングのツールと実行記録
+
+cargo-fuzzを通常workspaceの依存へ入れず、fuzz/Cargo.tomlと独立lockで管理する。実測したcargo-fuzz0.13.2、libfuzzer-sys0.4.13、nightly-2026-11-06を固定する。rootのCargo.lockと製品の依存は変更しない。正規表現はparseと公開ASTの上限、Exはparse_line/parse_addressと範囲の構造を対象にする。検索実行やI/Oのファジングとは称しない。UTF-8を受け付けるAPIに不正なstrを作って渡さず、入力はfrom_utf8で検査する。
+
+実行器は30分未満の設定をエラーにし、libFuzzerのDone行の秒数が1800以上でなければ成功にしない。cargo-fuzzには--lockedがないため、実行前のcargo metadata --lockedと実行後の独立lockのhash比較を併用する。時間/seed/最大入力/RSS/各入力期限とsource hashを保存し、初期seedをruntime corpusへ追加する。実行器は既存corpusの上書き削除を行わず、失敗の再現入力も保持する。全体の期限超過/中断時は所有する子プロセスgroupを停止し、孤立した子を残さない。
+
+CIを外部で実行する権限はないためjobを作るだけとし、ローカルの同じ実行器の結果を残す。夜間workflowの外部確認を人の確認待ちへ追加できるのは、対応するローカル検証が完了してからとする。30分の実行中や未完了のパーサ修正を人の確認へ移さない。見直し条件は再現しないfailure、計時/終了状態の誤判定、corpus/lockの意図しない変更、対象パーサの仕様変更。

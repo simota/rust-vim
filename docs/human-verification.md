@@ -21,3 +21,11 @@
 代替検証: `.github/workflows/nightly.yml` を作成し、同じ `sh scripts/bench.sh` をローカルで実行してexit 0。release・全featureで、3種の100 MBファイルを含む全10条件×100件の性能ゲートとCriterionの全10条件の統計計測を通過した。最大の起動2.993 ms、開く時間219.110 ms、入力の最大p99 0.715 ms。詳細と全サンプルはperformance.md/performance-indexed.jsonに記録した。
 
 人の手順: GitHub Actionsの `Nightly performance` を手動またはスケジュールで実行する。ジョブ成功とperformance artifact内のobservations.jsonが全10条件・各100件以上・passed=trueであること、Criterionの結果があることを確認する。スケジュールは18:17 UTC（翌日03:17 JST）。この作業ではワークフローを実行・送信していない。
+
+## M3 夜間パーサファジング
+
+- 正規表現とExのパーサを夜間CIで実行
+
+代替検証: `.github/workflows/fuzz.yml`と同じ`python3 scripts/fuzz.py <target>`をLinuxで各1801秒実行し、両方passed/終了コード0。regex_parserは6,158,417回、ex_parserは12,307,322回、最大RSS799/514 MiB、失敗artifactは各0。ASanとdebug assertion/overflow checkを使い、source/target/lockのhash、実行条件と結果を`target/fuzz-results/`へ保存した。実行器は1800秒未満の設定を拒否し、固定入力の再現を30分の成功とは数えない。初期seed32件と、更新されたcorpusを保持する。最初に見つかったAST根の深さ制限違反は回帰テストと同じseedを残して修正し、その後の30分実行で検証した。
+
+人の手順: GitHub Actionsの`Nightly parser fuzzing`を手動またはスケジュールで実行し、両matrix jobの成功を確認する。artifactのresult.jsonでstatus=passed、returncode=0、fuzz_seconds>=1800、lock_unchanged=trueを確認し、run.logとcorpus/artifactsも保存されていることを確かめる。スケジュールは18:47 UTC（翌日03:47 JST）。この作業では外部のworkflow起動やpushを行っていない。

@@ -1,0 +1,22 @@
+#![no_main]
+use libfuzzer_sys::fuzz_target;
+use rv_regex::Expr;
+fn depth(expr: &Expr) -> usize {
+    1 + match expr {
+        Expr::Sequence(nodes) | Expr::Alternative(nodes) => {
+            nodes.iter().map(depth).max().unwrap_or(0)
+        }
+        Expr::Group { expr, .. } | Expr::Repeat { expr, .. } | Expr::Look { expr, .. } => {
+            depth(expr)
+        }
+        _ => 0,
+    }
+}
+fuzz_target!(|data: &[u8]| {
+    if let Ok(text) = std::str::from_utf8(data)
+        && let Ok(ast) = rv_regex::parse(text)
+    {
+        assert!(ast.groups <= 9, "Vimのcapture上限");
+        assert!(depth(&ast.expr) <= 128, "ASTの深さ上限");
+    }
+});

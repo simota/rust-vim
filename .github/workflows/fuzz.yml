@@ -1,0 +1,26 @@
+name: Nightly parser fuzzing
+on:
+  schedule:
+    - cron: '47 18 * * *'
+  workflow_dispatch:
+jobs:
+  parser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [regex_parser, ex_parser]
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install nightly-2026-11-06 --profile minimal
+      - run: cargo +nightly-2026-11-06 install cargo-fuzz --version 0.13.2 --locked
+      - run: python3 scripts/fuzz.py ${{ matrix.target }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: parser-fuzz-${{ matrix.target }}
+          path: |
+            target/fuzz-results/${{ matrix.target }}
+            fuzz/artifacts/${{ matrix.target }}
+            fuzz/corpus/${{ matrix.target }}
