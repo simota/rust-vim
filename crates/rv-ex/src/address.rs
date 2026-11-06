@@ -1,0 +1,43 @@
+use crate::{AddressBase, RangeSpec, ResolvedRange};
+use rv_engine::Editor;
+pub(super) fn lookup(
+    editor: &mut Editor,
+    base: &AddressBase<'_>,
+    current: usize,
+) -> Result<usize, String> {
+    match base {
+        AddressBase::Mark(name) => editor
+            .mark(*name)
+            .map(|pos| pos.line + 1)
+            .ok_or("マークがありません".into()),
+        AddressBase::Search { pattern, forward } => editor.search_address(
+            &crate::search_pattern::normalize(pattern, *forward),
+            *forward,
+            current,
+        ),
+        _ => unreachable!("literal addresses are resolved by the range parser"),
+    }
+}
+pub(super) fn resolve(editor: &mut Editor, range: &RangeSpec<'_>) -> Result<ResolvedRange, String> {
+    let mut current = editor.cursor().0 + 1;
+    let last = editor.buffer().line_count();
+    let result = crate::resolve_range_with_current(range, &mut current, last, |base, current| {
+        lookup(editor, base, current)
+    });
+    if current != editor.cursor().0 + 1 {
+        let mut cursor = editor
+            .window(editor.active_window_id())
+            .expect("active window")
+            .cursor();
+        cursor.line = current.max(1) - 1;
+        let content = editor
+            .buffer()
+            .line_content(cursor.line)
+            .expect("resolved current line");
+        cursor.byte = cursor
+            .byte
+            .min(content.previous_boundary(content.len_bytes()).unwrap_or(0));
+        editor.set_cursor(cursor);
+    }
+    result
+}

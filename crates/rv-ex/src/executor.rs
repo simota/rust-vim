@@ -73,12 +73,23 @@ impl Executor {
         let mut input = input;
         let mut resolved = resolved;
         loop {
-            let Some((command, remaining)) =
-                parse_next(input).map_err(|error| error.to_string())?
-            else {
+            let parsed = match parse_next(input) {
+                Ok(parsed) => parsed,
+                Err(error) => {
+                    if let Ok(range) = crate::range_prefix(input) {
+                        crate::address::resolve(editor, &range)?;
+                    }
+                    return Err(error.to_string());
+                }
+            };
+            let Some((command, remaining)) = parsed else {
                 return Ok(Vec::new());
             };
             let name = command.command.name;
+            if crate::preliminary_command(input) != Some(name) {
+                crate::address::resolve(editor, &command.range)?;
+                return Err("未対応のExコマンドです".into());
+            }
             if !matches!(
                 name,
                 "read" | "write" | "wq" | "delete" | "yank" | "move" | "copy" | "t"
@@ -114,6 +125,34 @@ impl Executor {
                 resolved.clear();
                 continue;
             }
+            let file_range = if matches!(name, "read" | "write" | "wq") {
+                let range = if name != "read" && command.range == RangeSpec::Default {
+                    &RangeSpec::Whole
+                } else {
+                    &command.range
+                };
+                Some(crate::address::resolve(editor, range)?)
+            } else {
+                None
+            };
+            // 非同期のファイル名継続は、解決済みの行番号を再利用する。
+            let pending_input = if let Some(range) = file_range {
+                format!(
+                    "{},{}{}{} {}{}",
+                    range.first,
+                    range.last,
+                    name,
+                    if command.force { "!" } else { "" },
+                    command.arguments,
+                    if remaining.is_empty() {
+                        String::new()
+                    } else {
+                        format!(" | {remaining}")
+                    }
+                )
+            } else {
+                input.to_owned()
+            };
             let path = if matches!(name, "read" | "edit" | "write" | "wq") {
                 if name == "read" && (command.force || command.arguments.starts_with('!')) {
                     return Err("シェル読込は未実装です".into());
@@ -123,15 +162,15 @@ impl Executor {
                     Filename::Resolve(path) => {
                         return editor.resolve_ex_filename_with_history(
                             path,
-                            input.into(),
+                            pending_input,
                             resolved,
                         );
                     }
                     Filename::Expand(pattern) => {
-                        return editor.expand_ex_filename(pattern, input.into(), resolved);
+                        return editor.expand_ex_filename(pattern, pending_input, resolved);
                     }
                     Filename::Modify(path, modifiers) => {
-                        return editor.modify_ex_filename(path, modifiers, input.into(), resolved);
+                        return editor.modify_ex_filename(path, modifiers, pending_input, resolved);
                     }
                 }
             } else {
@@ -139,18 +178,7 @@ impl Executor {
             };
             let operation = match name {
                 "read" => {
-                    let range = crate::resolve_range(
-                        &command.range,
-                        editor.cursor().0 + 1,
-                        editor.buffer().line_count(),
-                        |base, _| match base {
-                            crate::AddressBase::Mark(name) => editor
-                                .mark(*name)
-                                .map(|pos| pos.line + 1)
-                                .ok_or("マークがありません".into()),
-                            _ => Err("検索アドレスは未実装です".into()),
-                        },
-                    )?;
+                    let range = file_range.expect("read range");
                     FileCommand::Read {
                         path,
                         after: range.last,
@@ -162,23 +190,7 @@ impl Executor {
                     force: command.force,
                 },
                 "write" | "wq" => {
-                    let range = if command.range == RangeSpec::Default {
-                        RangeSpec::Whole
-                    } else {
-                        command.range
-                    };
-                    let range = crate::resolve_range(
-                        &range,
-                        editor.cursor().0 + 1,
-                        editor.buffer().line_count(),
-                        |base, _| match base {
-                            crate::AddressBase::Mark(name) => editor
-                                .mark(*name)
-                                .map(|pos| pos.line + 1)
-                                .ok_or("マークがありません".into()),
-                            _ => Err("検索アドレスは未実装です".into()),
-                        },
-                    )?;
+                    let range = file_range.expect("write range");
                     FileCommand::WriteRange {
                         path,
                         force: command.force,

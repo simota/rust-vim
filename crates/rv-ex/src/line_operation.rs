@@ -4,35 +4,7 @@ pub(super) fn execute(
     editor: &mut Editor,
     command: &crate::ParsedCommand<'_>,
 ) -> Result<(), String> {
-    let mut current = editor.cursor().0 + 1;
-    let range = crate::resolve_range_with_current(
-        &command.range,
-        &mut current,
-        editor.buffer().line_count(),
-        |base, _| match base {
-            crate::AddressBase::Mark(name) => editor
-                .mark(*name)
-                .map(|pos| pos.line + 1)
-                .ok_or("マークがありません".into()),
-            _ => Err("検索アドレスは未実装です".into()),
-        },
-    );
-    if current != editor.cursor().0 + 1 {
-        let mut cursor = editor
-            .window(editor.active_window_id())
-            .expect("active window")
-            .cursor();
-        cursor.line = current.max(1) - 1;
-        let content = editor
-            .buffer()
-            .line_content(cursor.line)
-            .expect("resolved current line");
-        cursor.byte = cursor
-            .byte
-            .min(content.previous_boundary(content.len_bytes()).unwrap_or(0));
-        editor.set_cursor(cursor);
-    }
-    let range = range?;
+    let range = crate::address::resolve(editor, &command.range)?;
     if command.force {
         return Err("この行操作は!を受け付けません".into());
     }

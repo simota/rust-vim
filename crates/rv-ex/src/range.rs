@@ -52,7 +52,12 @@ pub fn resolve_range_with_current(
                     AddressBase::Line(line) => i128::from(*line),
                     base => lookup(base, result.current)? as i128,
                 };
-                let line = base + i128::from(address.offset);
+                let line = if let Some(initial) = address.search_offset {
+                    (base + i128::from(initial)).clamp(1, last as i128) + i128::from(address.offset)
+                        - i128::from(initial)
+                } else {
+                    base + i128::from(address.offset)
+                };
                 if line < 0 || line > last as i128 {
                     return Err("行番号が範囲外です".into());
                 }

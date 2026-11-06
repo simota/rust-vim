@@ -1,5 +1,7 @@
 //! Exの純粋な構文解析と、同期のコマンド実行。
+mod address;
 mod range;
+mod search_pattern;
 pub use range::{ResolvedRange, resolve_range, resolve_range_with_current};
 mod executor;
 mod filename;
@@ -115,6 +117,7 @@ pub enum AddressBase<'a> {
 pub struct Address<'a> {
     pub base: AddressBase<'a>,
     pub offset: i64,
+    pub search_offset: Option<i64>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -212,7 +215,7 @@ impl<'a> Cursor<'a> {
             Some(delimiter @ ('/' | '?')) => {
                 self.take();
                 let start = self.at;
-                let end = delimited_end(self.text, start, delimiter)
+                let end = search_pattern::end(self.text, start, delimiter)
                     .ok_or_else(|| self.error("検索アドレスが閉じられていません"))?;
                 self.at = end;
                 AddressBase::Search {
@@ -224,15 +227,25 @@ impl<'a> Cursor<'a> {
             _ => return Ok(None),
         };
         let mut offset = 0i64;
+        let mut search_offset = None;
+        let initial_at = self.at;
         loop {
             self.spaces();
+            let adjacent_search =
+                matches!(&base, AddressBase::Search { .. }) && self.at == initial_at;
+            let explicit_sign = matches!(self.peek(), Some('+' | '-'));
             let sign = match self.peek() {
                 Some('+') => 1i64,
                 Some('-') => -1i64,
+                Some(c) if c.is_ascii_digit() => 1i64,
                 _ => break,
             };
-            self.take();
-            self.spaces();
+            if explicit_sign {
+                self.take();
+            }
+            if !adjacent_search {
+                self.spaces();
+            }
             let amount = if self.peek().is_some_and(|c| c.is_ascii_digit()) {
                 self.number()?
             } else {
@@ -241,11 +254,19 @@ impl<'a> Cursor<'a> {
             let amount = i64::try_from(amount)
                 .ok()
                 .and_then(|n| n.checked_mul(sign))
-                .and_then(|n| offset.checked_add(n))
                 .ok_or_else(|| self.error("アドレスのオフセットが大きすぎます"))?;
-            offset = amount;
+            if adjacent_search {
+                search_offset = Some(amount);
+            }
+            offset = offset
+                .checked_add(amount)
+                .ok_or_else(|| self.error("アドレスのオフセットが大きすぎます"))?;
         }
-        Ok(Some(Address { base, offset }))
+        Ok(Some(Address {
+            base,
+            offset,
+            search_offset,
+        }))
     }
     fn range(&mut self) -> Result<RangeSpec<'a>, ParseError> {
         if self.peek() == Some('%') {
@@ -260,6 +281,7 @@ impl<'a> Cursor<'a> {
         let current = || Address {
             base: AddressBase::Current,
             offset: 0,
+            search_offset: None,
         };
         let mut addresses = vec![first.unwrap_or_else(current)];
         let mut separators = Vec::new();
@@ -336,6 +358,64 @@ fn trim_argument(text: &str) -> &str {
         escaped = !escaped && matches!(c, '\\' | '\u{16}');
     }
     &text[..end]
+}
+
+// Native skip_rangeはコマンド名の事前走査では集合を解析しない。
+fn preliminary_command(input: &str) -> Option<&'static str> {
+    let text = input.trim_start_matches([' ', '\t', ':']);
+    let mut chars = text.char_indices().peekable();
+    while let Some(&(_, c)) = chars.peek() {
+        if !" \t0123456789.$%'/?-+,;\\".contains(c) {
+            break;
+        }
+        chars.next();
+        match c {
+            '\\' => {
+                if chars
+                    .peek()
+                    .is_some_and(|(_, c)| matches!(c, '?' | '/' | '&'))
+                {
+                    chars.next();
+                } else {
+                    return None;
+                }
+            }
+            '\'' => {
+                chars.next();
+            }
+            '/' | '?' => {
+                while let Some((_, next)) = chars.next() {
+                    if next == '\\' {
+                        chars.next();
+                    } else if next == c {
+                        break;
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    let at = chars.peek().map_or(text.len(), |(at, _)| *at);
+    let rest = text[at..].trim_start_matches([' ', '\t', ':']);
+    let end = if rest.starts_with('!') {
+        1
+    } else {
+        rest.bytes().take_while(u8::is_ascii_alphabetic).count()
+    };
+    if rest.is_empty() || rest.starts_with('|') {
+        Some("print")
+    } else {
+        resolve_command(&rest[..end]).map(|command| command.name)
+    }
+}
+fn range_prefix(input: &str) -> Result<RangeSpec<'_>, ParseError> {
+    let mut cursor = Cursor { text: input, at: 0 };
+    cursor.spaces();
+    if cursor.peek() == Some(':') {
+        cursor.take();
+        cursor.spaces();
+    }
+    cursor.range()
 }
 
 /// 一つずつ解析できるため、後続コマンドのエラー前に成功した編集を保てる。

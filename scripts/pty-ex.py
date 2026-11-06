@@ -22,6 +22,9 @@ os.environ['RV_OPTION_SHELL'] = '/bin/sh'
 original = '日\n'.encode()
 edited = 'X日\n'.encode()
 fixtures = [
+    ('/日/copy0 | write | quit', {'input': edited * 2}, False),
+    ('?日?copy0 | write | quit', {'input': edited * 2}, False),
+    ('/missing/delete | write | quit', {'input': original}, True),
     ('copy 0 | write | quit', {'input': edited * 2}, False),
     ('read transfer-source | 1move$ | write | quit', {'input': b'second\n' + edited, 'transfer-source': b'second\n'}, False),
     ('delete | write | quit', {'input': b''}, False),

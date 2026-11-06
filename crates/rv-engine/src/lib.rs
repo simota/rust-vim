@@ -21,6 +21,7 @@ pub use text_object::resolve_text_object;
 mod put;
 mod register;
 mod repeat;
+mod search;
 mod special_register;
 pub use register::{Register, RegisterKind};
 mod input;
@@ -245,6 +246,7 @@ pub struct Editor {
     generated_insert_run: bool,
     last_command: Option<String>,
     search_pattern: Option<rv_core::ByteText>,
+    search_forward: bool,
     next_request: u64,
     message: Option<String>,
     message_acknowledgement: Option<MessageAcknowledgement>,
@@ -316,6 +318,7 @@ impl Default for Editor {
             generated_insert_run: false,
             last_command: None,
             search_pattern: None,
+            search_forward: true,
             next_request: 0,
             message: None,
             message_acknowledgement: None,
