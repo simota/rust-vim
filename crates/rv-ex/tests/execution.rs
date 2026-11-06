@@ -1,0 +1,241 @@
+use std::rc::Rc;
+
+use rv_core::{FileMeta, FileOptions, IoError, Loaded, RecoveryInfo, SavedMeta};
+use rv_engine::{Editor, Effect, Event, Key, Register, RegisterKind, RegisterName, RequestId};
+use rv_ex::Executor;
+
+fn editor() -> Editor {
+    let mut editor = Editor::with_text("abc".into()).with_ex_handler(Rc::new(Executor));
+    keys(&mut editor, "iX\x1b");
+    editor
+}
+fn keys(editor: &mut Editor, input: &str) -> Vec<Effect> {
+    let mut effects = Vec::new();
+    for c in input.chars() {
+        effects.extend(editor.handle(Event::Key(match c {
+            '\r' => Key::Enter,
+            '\x1b' => Key::Escape,
+            c => Key::Char(c),
+        })));
+    }
+    effects
+}
+fn request(effects: &[Effect], path: &str, force: bool) -> (RequestId, u64) {
+    let [
+        Effect::SaveFile {
+            request,
+            snapshot,
+            path: actual,
+            options,
+        },
+    ] = effects
+    else {
+        panic!("{effects:?}")
+    };
+    assert_eq!(actual.to_str(), Some(path));
+    assert_eq!(snapshot.text(), "Xabc");
+    assert_eq!(options.force, force);
+    (*request, snapshot.version())
+}
+fn saved(request: RequestId, version: u64) -> Event {
+    Event::FileSaved {
+        request,
+        result: Ok(SavedMeta {
+            version,
+            meta: FileMeta {
+                modified: None,
+                len: 5,
+            },
+        }),
+    }
+}
+
+#[test]
+fn full_and_abbreviated_write_commands_keep_force_and_wait_before_quitting() {
+    for (command, force, quit) in [
+        ("w file", false, false),
+        ("wri! file", true, false),
+        ("write file", false, false),
+        ("wq file", false, true),
+        ("wq! file", true, true),
+    ] {
+        let mut editor = editor();
+        let effects = keys(&mut editor, &format!(":{command}\r"));
+        let (id, version) = request(&effects, "file", force);
+        assert!(editor.is_modified());
+        let result = editor.handle(saved(id, version));
+        assert_eq!(result, if quit { vec![Effect::Quit] } else { vec![] });
+        assert!(!editor.is_modified());
+    }
+}
+
+#[test]
+fn write_bar_quit_runs_after_success_but_not_after_failure() {
+    for success in [false, true] {
+        let mut editor = editor();
+        let effects = keys(&mut editor, ":write file | quit\r");
+        let (id, version) = request(&effects, "file", false);
+        let event = if success {
+            saved(id, version)
+        } else {
+            Event::FileSaved {
+                request: id,
+                result: Err(IoError("disk full".into())),
+            }
+        };
+        assert_eq!(
+            editor.handle(event),
+            if success { vec![Effect::Quit] } else { vec![] }
+        );
+        assert_eq!(editor.is_modified(), !success);
+    }
+}
+
+#[test]
+fn an_unknown_later_command_does_not_undo_the_completed_write() {
+    let mut editor = editor();
+    let effects = keys(&mut editor, ":write file | unsupported\r");
+    let (id, version) = request(&effects, "file", false);
+    assert!(editor.handle(saved(id, version)).is_empty());
+    assert!(!editor.is_modified());
+    assert!(editor.message().is_some());
+    assert_eq!(keys(&mut editor, ":quit\r"), vec![Effect::Quit]);
+}
+
+#[test]
+fn repeated_writes_keep_the_original_name_and_resume_the_final_quit() {
+    let mut editor = editor();
+    let effects = keys(&mut editor, ":write one | write two | quit\r");
+    let (first, version) = request(&effects, "one", false);
+    let effects = editor.handle(saved(first, version));
+    let (second, version) = request(&effects, "two", false);
+    assert_ne!(first, second);
+    assert_eq!(editor.handle(saved(second, version)), vec![Effect::Quit]);
+    assert_eq!(editor.file_state().unwrap().path.to_str(), Some("one"));
+}
+
+#[test]
+fn escaped_filename_bytes_are_passed_to_the_file_api_without_trimming() {
+    for (argument, path) in [
+        (r"a\|b", "a|b"),
+        ("name\\ ", "name "),
+        (r"\%", "%"),
+        (r"日\ 本", "日 本"),
+    ] {
+        let mut editor = editor();
+        let effects = keys(&mut editor, &format!(":write {argument}\r"));
+        request(&effects, path, false);
+    }
+}
+
+#[test]
+fn current_and_alternate_filename_expansion_preserve_the_requested_target() {
+    let mut editor = editor();
+    let effects = keys(&mut editor, ":write original\r");
+    let (id, version) = request(&effects, "original", false);
+    editor.handle(saved(id, version));
+    let effects = keys(&mut editor, ":write %.copy\r");
+    let (id, version) = request(&effects, "original.copy", false);
+    editor.handle(saved(id, version));
+    let effects = keys(&mut editor, ":write #\r");
+    let (id, version) = request(&effects, "original.copy", false);
+    editor.handle(saved(id, version));
+    let effects = keys(&mut editor, ":write %\r");
+    request(&effects, "original", false);
+}
+
+#[test]
+fn invalid_arguments_and_unimplemented_file_forms_do_not_emit_a_save_or_quit() {
+    for command in [
+        "quit! extra",
+        "%quit!",
+        "1write file",
+        "write !cat",
+        "write >>file",
+        "write ++enc=utf-8 file",
+        "write %:p",
+    ] {
+        let mut editor = editor();
+        assert!(
+            keys(&mut editor, &format!(":{command}\r")).is_empty(),
+            "{command}"
+        );
+        assert!(editor.message().is_some(), "{command}");
+        assert!(editor.is_modified());
+    }
+}
+
+#[test]
+fn parser_errors_discard_the_generated_tail_and_comments_can_succeed() {
+    for (command, expected) in [("unsupported", "Xabc"), ("\" comment", "QXabc")] {
+        let mut editor = editor();
+        editor.set_register(
+            RegisterName::new('a').unwrap(),
+            Register {
+                text: format!(":{command}\riQ\x1b").into(),
+                kind: RegisterKind::Charwise,
+            },
+        );
+        keys(&mut editor, "@a");
+        assert_eq!(editor.buffer().text(), expected);
+    }
+}
+
+#[test]
+fn macro_and_async_ex_continuation_do_not_replace_the_last_typed_command() {
+    let mut editor = editor();
+    keys(&mut editor, ":\" typed\r");
+    editor.set_register(
+        RegisterName::new('a').unwrap(),
+        Register {
+            text: ":write file|quit\r".into(),
+            kind: RegisterKind::Charwise,
+        },
+    );
+    let effects = keys(&mut editor, "@a");
+    let (id, version) = request(&effects, "file", false);
+    assert_eq!(editor.handle(saved(id, version)), vec![Effect::Quit]);
+    assert_eq!(
+        editor
+            .register(RegisterName::new(':').unwrap())
+            .unwrap()
+            .text
+            .as_str(),
+        "\" typed"
+    );
+}
+
+#[test]
+fn recover_uses_the_original_recovery_state_before_running_the_tail() {
+    let mut editor = Editor::default().with_ex_handler(Rc::new(Executor));
+    let Effect::LoadFile { request, .. } = editor.open_file("file".into()).remove(0) else {
+        panic!()
+    };
+    editor.handle(Event::FileLoaded {
+        request,
+        result: Ok(Loaded {
+            text: "abc".into(),
+            options: FileOptions::default(),
+            roundtrip_warning: false,
+            meta: None,
+            recovery: Some(RecoveryInfo {
+                backup: "backup".into(),
+                expected: FileMeta {
+                    modified: None,
+                    len: 3,
+                },
+            }),
+        }),
+    });
+    let effects = keys(&mut editor, ":rec | quit\r");
+    let [
+        Effect::RecoverFile {
+            request, version, ..
+        },
+    ] = effects.as_slice()
+    else {
+        panic!()
+    };
+    assert_eq!(editor.handle(saved(*request, *version)), vec![Effect::Quit]);
+    assert!(editor.file_state().unwrap().recovery.is_none());
+}

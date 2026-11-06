@@ -1,0 +1,99 @@
+#!/usr/bin/env python3
+"""実Ex入口の省略形・保存継続・filenameと失敗を、Vimと保存バイトで照合する。"""
+import errno
+import fcntl
+import os
+from pathlib import Path
+import pty
+import select
+import shutil
+import struct
+import subprocess
+import tempfile
+import termios
+import time
+
+binary = Path('target/debug/rust-vim').resolve()
+reference = shutil.which('vim')
+assert reference
+assert subprocess.check_output([reference, '--version'], text=True).startswith('VIM - Vi IMproved 8.2 ')
+original = '日\n'.encode()
+edited = 'X日\n'.encode()
+fixtures = [
+    ('write | quit', {'input': edited}, False),
+    ('wri | qui', {'input': edited}, False),
+    ('wq', {'input': edited}, False),
+    ('wq!', {'input': edited}, False),
+    (r'write output\|name | quit!', {'input': original, 'output|name': edited}, False),
+    ('write output\\  | quit!', {'input': original, 'output ': edited}, False),
+    (r'write \% | quit!', {'input': original, '%': edited}, False),
+    ('write % | quit', {'input': edited}, False),
+    ('write missing/file | quit!', {'input': original}, True),
+]
+
+
+def run(command, expected, failure, native):
+    with tempfile.TemporaryDirectory(prefix='rust-vim-ex-pty-') as directory:
+        root = Path(directory)
+        path = root / 'input'
+        path.write_bytes(original)
+        master, slave = pty.openpty()
+        fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack('HHHH', 24, 80, 0, 0))
+        before = termios.tcgetattr(slave)
+        arguments = [reference, '-u', 'NONE', '-N', '-n', '-i', 'NONE', '-c', 'set encoding=utf-8', str(path)] if native else [str(binary), str(path)]
+        process = subprocess.Popen(arguments, cwd=root, stdin=slave, stdout=slave, stderr=slave,
+                                   env={**os.environ, 'TERM': 'xterm-256color'})
+        data = bytearray()
+
+        def receive():
+            if select.select([master], [], [], .02)[0]:
+                try:
+                    data.extend(os.read(master, 65536))
+                except OSError as error:
+                    if error.errno != errno.EIO or process.poll() is None:
+                        raise
+
+        def token(value):
+            deadline = time.monotonic() + 10
+            while value not in data:
+                assert process.poll() is None and time.monotonic() < deadline, (native, command, data[-1000:])
+                receive()
+
+        def pump(seconds):
+            deadline = time.monotonic() + seconds
+            while time.monotonic() < deadline and process.poll() is None:
+                receive()
+
+        try:
+            token('日'.encode())
+            data.clear()
+            os.write(master, b'iX')
+            token(b'X')
+            os.write(master, b'\x1b')
+            # 両実装で実際の端末Escape timeoutが完了してからExを入力する。
+            pump(1.2)
+            os.write(master, (':' + command + '\r').encode())
+            if failure:
+                pump(.6)
+                assert process.poll() is None, ('failed write executed quit!', native, command)
+                os.write(master, b'\r:q!\r')
+            deadline = time.monotonic() + 10
+            while process.poll() is None:
+                assert time.monotonic() < deadline, ('Ex did not exit', native, command, data[-1200:])
+                receive()
+            assert process.wait() == 0, (native, command, data[-1200:])
+            actual = {str(file.relative_to(root)): file.read_bytes() for file in root.rglob('*') if file.is_file()}
+            assert actual == expected, (native, command, actual, expected)
+            assert termios.tcgetattr(slave) == before, (native, command, 'terminal state')
+        finally:
+            if process.poll() is None:
+                process.kill()
+                process.wait()
+            os.close(master)
+            os.close(slave)
+
+
+for command, expected, failure in fixtures:
+    run(command, expected, failure, native=True)
+    run(command, expected, failure, native=False)
+print(f'pty Ex: {len(fixtures)} full-name/abbreviation/save-chain/filename/failure cases matched Vim 8.2; terminal restored')

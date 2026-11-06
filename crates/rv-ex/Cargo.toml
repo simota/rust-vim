@@ -5,3 +5,6 @@ edition.workspace = true
 
 [dependencies]
 rv-engine = { path = "../rv-engine" }
+
+[dev-dependencies]
+rv-core = { path = "../rv-core" }

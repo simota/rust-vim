@@ -11,6 +11,7 @@ python3 scripts/test-minimize.py
 python3 scripts/pty-smoke.py
 python3 scripts/pty-load.py
 python3 scripts/pty-save.py
+python3 scripts/pty-ex.py
 python3 scripts/pty-key.py
 python3 scripts/pty-undo.py
 python3 scripts/pty-repeat.py

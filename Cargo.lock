@@ -741,6 +741,7 @@ dependencies = [
 name = "rv-ex"
 version = "0.1.0"
 dependencies = [
+ "rv-core",
  "rv-engine",
 ]
 

@@ -132,7 +132,7 @@ fn main() -> io::Result<()> {
             }
         }
     });
-    let mut editor = Editor::default();
+    let mut editor = Editor::default().with_ex_handler(std::rc::Rc::new(rv_ex::Executor));
     let (cols, rows) = rv_tui::size()?;
     editor.handle(Event::Resize { cols, rows });
     if let Some(path) = std::env::args_os().nth(1) {

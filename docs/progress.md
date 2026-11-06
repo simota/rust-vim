@@ -2,7 +2,8 @@
 
 ## 現在
 
-M0/M1の実装とローカル代替検証を完了。M2は全編集コーパス・生成live10,000・424 Rust/ignore0と性能が成功した。原バイト保持31f1873、Visual/テキストオブジェクト2e0625a、マーク基礎ef52272に続き、生成反例からundo保存範囲・操作/前位置/Visualマーク・希望列・countを補正した。Rustの補正と回帰テストはc7f8114へコミット済み。全M2項目のローカル通過条件を満たし、生成コーパス/最小化/CIゲートはd90b545へコミット済み。M3の純粋なExパーサを実装し、14 parser回帰をc8ccb2aへコミット済み。engineのExHandler注入APIと再入/失敗/入力由来の5先行回帰を追加し、全443 Rust/ignore0、fmt/clippy/build、保存/undo/macroのptyが成功した。FileCommandの構造化APIも追加し、既存M1入口から同じ保存/終了/復元処理へ委譲した。保存要求と版に結び付くEx継続/入力待機も実装し、最新は461 Rust/ignore0とfmt/clippy/build/保存・undo・macro・interrupt ptyが成功。rv-exの実行実装と実行ファイルへの注入は次の単位である。M3〜M5と最新cloneのリリース検証は未達、goal active/PARTIAL。
+M0/M1/M2の実装とローカル通過条件を完了。M3はExパーサ（c8ccb2a）、注入API（31d1815）、構造化ファイル操作（4b74c07）、保存完了後の継続（258d3d9）に続き、rv-exのExecutorを実行ファイルへ注入した。M1のwrite/quit/wq/recoverが実パーサを使い、最新471 Rust/ignore0、fmt/clippy/build、全既存ptyと新規Ex9ケースのVim保存バイト比較が成功。M3のExパーサ欄5項目を完了にした。
+M3のファイルMVP残件・編集/regex/mapping/options/全差分/30分fuzz、M4/M5、最新cloneでの全CI/リリース検証は未達。goal active/PARTIAL。
 
 ## 作業の範囲と検証計画
 
@@ -10,7 +11,7 @@ M0/M1の実装とローカル代替検証を完了。M2は全編集コーパス�
 
 ## 次の作業
 
-M3のrv-ex実装をExHandlerへ接続し、実行ファイルで注入する。M1の構造化ファイルAPIと、保存を待つEx継続は実装・先行検証済み。次はrv-exにExHandler実装を置き、parse_nextの逐次実行からFileCommand/保存継続へ接続して、実行ファイルのEditor生成時に注入する。古いrequest/保存version不一致/失敗では継続せず、:wqのQuitや入力待機/中断も保持する。純粋な構文解析は53定義/14テスト/255 native prefixで検証し、チェック3項目を完了した。ExHandlerはengine定義/実行ファイル注入とし、rv-exへの逆依存を作らない。M1の保存/復元/I/O状態機械、入力ソース/マクロ/undo区切りを維持する。
+M3のファイルMVP（:e/:r、範囲の解決と部分書き込み、filename展開の残り）とNative差分へ進む。各コマンド5件以上/合計100件以上のM3差分条件はまだ満たしていない。load/readは保存と違う完了通知を持つため、既存の保存継続へそのまま流用せず、成功/失敗/古い応答/入力/undoを先行テストで固定する。engineからrv-exへの逆依存とライブラリのI/Oを追加しない。
 
 ## 最新M2の検証証拠
 
@@ -960,3 +961,13 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - 新規11件はcallbackで状態遷移を観測し、保存完了前に後続を呼ばないこと、I/O失敗/版不一致、stale/重複応答、待機中のtyped/macro順序と別undo、失敗時のmacro残部破棄とTyped保持、連続する2保存のrequest分離、wq後のQuit優先、Typed Ctrl-Cで後続/quitを取り消して保存I/Oは完了まで保持、存在しない/重複deferの拒否、待機中の直接Ex呼び出しで上書きしないこと、復元継続を検証した。元の入力由来も保存し、継続実行の前に復元する。
 - /tmp/rust-vim-m3-ex-save-checks-result.json/logは2026-11-06T07:59:51.169747Z returncode0（ハンドル82941）。rv-engine全testは同-m3-ex-save-engine.logでexit0。その後fmt check、workspace/all-target/all-feature clippy -D warnings、workspace/all-feature tests461/ignore0、全feature build、pty save/undo7/macro8/interrupt5が成功。Rust5ファイルはexecuted、設計/判断/進捗はコードと証拠へ照合してinspected。159 runtime/Cargo hashは同-m3-ex-save-source.json、監査は同-m3-ex-save-audit.json。
 - main.rsはまだ従来の未注入Editorであり、rv-exの実行実装も未接続。この11テストは内部継続機構の検証で、実コマンド:w | qのNative差分としては数えない。M3の注入/入口置換とファイルMVP等のチェックはまだ変更しない。次はrv-ex実装とmain注入、実パーサ経由の統合テスト/ptyへ接続する。M3残件/M4/M5/最新cloneは未達、今回もprogress、goal active/PARTIAL。
+
+
+## 実行ファイルへのEx注入とM1入口の置換
+
+- 前turnは保存/復元継続を258d3d9へコミットしたprogress。作業指示/進捗を再読し、rv-ex/実行ファイル/既存ptyを確認。先行10統合テストはExecutor未定義でexit101。Executorを実装して全成功。main注入前の新規ptyはNativeがwrite | quitで保存・終了した一方、Rustがwriteを拒否してtimeout/exit1となった（/tmp/rust-vim-m3-ex-entry-before.log）。mainでExecutorを注入した後、同じ9ケース全てが両実装で期待保存バイト/ファイル名と一致し、端末状態も復元した（同-ex-entry-after.log）。テストを減らしていない。
+- Executorはparse_nextからFileCommandへ渡し、Save/Recoverの残りをrequestへ結び付ける。統合10件はfull/short/force、保存後q・失敗、先行保存後の後続構文エラー、連続保存、escaped pipe/末尾space/literal %/日本語path、%/#展開、未実装フォームの拒否、macro tailとcomment、Typedの:register保持、復元を検証。rv-coreは通知型の統合テスト用dev依存だけに追加し、Cargo.lockも同時更新。新しい外部crateは追加していない。
+- 最新/tmp/rust-vim-m3-ex-entry-checks-result.json/logは2026-11-06T08:10:31.364938Z returncode0（ハンドル12837）。先にrv-ex/rust-vimの全testが同-ex-entry-crates.logで成功。その後fmt check、workspace/all-target/all-feature clippy -D warnings、workspace/all-feature tests471/ignore0、全feature build、smoke/load/save/Ex9/key/undo7/repeat4/macro8/interrupt5/raw/Visual6のptyが全成功。Nativeのencoding=utf-8を明示した最終scriptでも9件一致。さらに現行clipboard-driverをbuildし、同-ex-entry-clipboard-result.json/logが08:11:25.677241Z returncode0、pty clipboard6も成功した。
+- 162 runtime/Cargo hashは同-m3-ex-entry-source.json、監査同-m3-ex-entry-audit.json。cargo treeのnormal依存でengineにrv-exの逆依存なし、rv-ex runtime依存はengineだけ。engine/exのsrcでstd::fs/io/process/tokio参照なし。CIはpty-ex.pyを1行追加しただけで全既存コマンドと順序を保持し、sh -nも成功。このunitのローカル検証は全scripts/ci.sh実行とは区別し、最新cloneの全CI条件は未達のまま保持する。
+- Rust4ファイル/Cargo2ファイル/Python1ファイルはexecuted。ci.shは構文検査/旧全コマンド保持/追加コマンドのローカル実行を確認し、配線の内容もinspected。設計/判断/進捗/チェック文書はコードと実測へ照合しinspected。sourceは最後まで固定した。M2性能値は固定M2版の証拠で、最新M3の性能へ流用しない。
+- ExHandler実行ファイル注入とM1入口置換の2項目を完了。:e/:r・部分範囲書込・filename展開/追加フォームの残件や、M3全体の100件/各5件差分・regex/mapping/options/30分fuzzはまだ未達なのでファイルMVP/通過条件等は変更しない。既知差異/人の確認待ちへは追加しない。今回は先行失敗・実装・実行ファイル接続・471件/全pty成功によるprogress、goal active/PARTIAL。

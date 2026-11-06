@@ -1,4 +1,6 @@
-//! I/OやEditorの変更を行わないEx構文解析。
+//! Exの純粋な構文解析と、同期のコマンド実行。
+mod executor;
+pub use executor::Executor;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BarPolicy {

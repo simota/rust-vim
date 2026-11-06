@@ -377,3 +377,12 @@ pending_save/recover、force、original format/expected metadata、roundtrip war
 成功時は後続Exを先に実行し、必要なら次の保存待ちを登録してから元キューを再開する。失敗/版不一致は生成入力だけを破棄してTypedを残す。Quitが返った場合は後続Ex/キーを捨てる。Ctrl-CではEx待ちを外して同じ保存のquit flagも落とすが、既に発行したI/Oを取り消したことにはしない。その後の完了通知は従来のsnapshot/dirty判定へ反映する。
 
 これはengine側の保存/復元継続で、rv-exの実行実装とmain注入はまだ未接続。ロードやshell、normal/globalの待機へ無条件に流用せず、各操作の完了順序/undoを先行テストで確認する。見直し条件は多段のEx実行で単一のPendingExでは親の継続を保持できないと判明した場合。
+
+
+## 実行ファイルのEx入口をExecutorへ接続
+
+rv-exのExecutorがExHandlerを実装し、mainがEditor生成時にRcで注入する。純粋なparse_nextで一つのコマンドを読み、構造化FileCommandへ渡す。保存/復元Effectを発行したら残りをdefer_ex_after_saveへ結び付け、完了後に次を解析する。全行を先に検証して保存まで取り消す方式や、未保存のまま後続qを先に実行する方式は採らない。
+
+初期接続はM1のwrite/quit/wq/recoverとその省略形を扱う。filenameのescape/Ctrl-Vと%/#を解釈し、エスケープした末尾spaceやliteral %を再trimしない。部分範囲/追記/shell書込/++指定/filename修飾子/番号/環境・glob・home展開は未実装で、普通のfilenameへ近似して書かずエラーにする。これらと:e/:rはM3のファイルMVPの残件とし、既知差異へ加えず、全体のファイルMVPチェックを先に完了とはしない。
+
+未注入のEditorはengine単体検証/埋め込み用のM1入口を保持する。実行ファイルでは必ずExecutorを注入し、ptyでfull name/略記/保存継続/filename/失敗をNativeと照合する。見直し条件は次の同期編集コマンドやload/shellの完了で、現在の一つずつのdispatchでは先行成功/入力順序/undoを保てないと判明した場合。
