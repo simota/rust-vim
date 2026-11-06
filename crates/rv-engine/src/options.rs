@@ -18,14 +18,64 @@ pub struct OptionDef {
     pub short: Option<&'static str>,
     pub scope: OptionScope,
     pub expands_environment: bool,
+    pub minimum: Option<i64>,
     pub default: OptionValue,
 }
 pub static OPTION_DEFS: LazyLock<Vec<OptionDef>> = LazyLock::new(|| {
     vec![
         OptionDef {
+            name: "ignorecase",
+            short: Some("ic"),
+            scope: OptionScope::Global,
+            expands_environment: false,
+            minimum: None,
+            default: OptionValue::Bool(false),
+        },
+        OptionDef {
+            name: "smartcase",
+            short: Some("scs"),
+            scope: OptionScope::Global,
+            expands_environment: false,
+            minimum: None,
+            default: OptionValue::Bool(false),
+        },
+        OptionDef {
+            name: "timeout",
+            short: Some("to"),
+            scope: OptionScope::Global,
+            expands_environment: false,
+            minimum: None,
+            default: OptionValue::Bool(true),
+        },
+        OptionDef {
+            name: "ttimeout",
+            short: None,
+            scope: OptionScope::Global,
+            expands_environment: false,
+            minimum: None,
+            default: OptionValue::Bool(false),
+        },
+        OptionDef {
+            name: "timeoutlen",
+            short: Some("tm"),
+            scope: OptionScope::Global,
+            expands_environment: false,
+            minimum: Some(0),
+            default: OptionValue::Int(1000),
+        },
+        OptionDef {
+            name: "ttimeoutlen",
+            short: Some("ttm"),
+            scope: OptionScope::Global,
+            expands_environment: false,
+            minimum: None,
+            default: OptionValue::Int(-1),
+        },
+        OptionDef {
             name: "shell",
             short: Some("sh"),
             scope: OptionScope::Global,
+            minimum: None,
             expands_environment: true,
             default: OptionValue::Str("/bin/sh".into()),
         },
@@ -33,6 +83,7 @@ pub static OPTION_DEFS: LazyLock<Vec<OptionDef>> = LazyLock::new(|| {
             name: "shellquote",
             short: Some("shq"),
             scope: OptionScope::Global,
+            minimum: None,
             expands_environment: false,
             default: OptionValue::Str(OsString::new()),
         },
@@ -40,6 +91,7 @@ pub static OPTION_DEFS: LazyLock<Vec<OptionDef>> = LazyLock::new(|| {
             name: "shellxquote",
             short: Some("sxq"),
             scope: OptionScope::Global,
+            minimum: None,
             expands_environment: false,
             default: OptionValue::Str(OsString::new()),
         },
@@ -47,6 +99,7 @@ pub static OPTION_DEFS: LazyLock<Vec<OptionDef>> = LazyLock::new(|| {
             name: "shellxescape",
             short: Some("sxe"),
             scope: OptionScope::Global,
+            minimum: None,
             expands_environment: false,
             default: OptionValue::Str(OsString::new()),
         },
@@ -54,6 +107,7 @@ pub static OPTION_DEFS: LazyLock<Vec<OptionDef>> = LazyLock::new(|| {
             name: "shellcmdflag",
             short: Some("shcf"),
             scope: OptionScope::Global,
+            minimum: None,
             expands_environment: false,
             default: OptionValue::Str("-c".into()),
         },
@@ -90,6 +144,14 @@ impl super::Editor {
         let def = option_definition(name).ok_or_else(|| format!("不明なオプションです: {name}"))?;
         if std::mem::discriminant(&def.default) != std::mem::discriminant(&value) {
             return Err(format!("オプションの型が違います: {name}"));
+        }
+        if let (Some(minimum), OptionValue::Int(number)) = (def.minimum, &value)
+            && *number < minimum
+        {
+            self.options
+                .values
+                .insert(def.name, OptionValue::Int(minimum));
+            return Err(format!("{}は{}以上にしてください", def.name, minimum));
         }
         self.options.values.insert(def.name, value);
         Ok(())

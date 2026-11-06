@@ -57,6 +57,54 @@ pub(super) fn accepts_quoted_tab(mut input: &str) -> bool {
     }
 }
 
+fn number_value(input: &str) -> Result<i64, String> {
+    let (negative, digits) = input
+        .strip_prefix('-')
+        .map_or((false, input), |digits| (true, digits));
+    let (radix, digits) = if let Some(digits) = digits
+        .strip_prefix("0x")
+        .or_else(|| digits.strip_prefix("0X"))
+    {
+        (16, digits)
+    } else if let Some(digits) = digits
+        .strip_prefix("0b")
+        .or_else(|| digits.strip_prefix("0B"))
+    {
+        (2, digits)
+    } else if digits.len() > 1
+        && digits.starts_with('0')
+        && digits.bytes().all(|byte| matches!(byte, b'0'..=b'7'))
+    {
+        (8, digits)
+    } else {
+        (10, digits)
+    };
+    if digits.is_empty() {
+        return Err("数値が必要です".into());
+    }
+    let maximum = i64::MAX as u64 + u64::from(negative);
+    let mut value = 0_u64;
+    for byte in digits.bytes() {
+        let digit = char::from(byte).to_digit(radix).ok_or("数値が必要です")?;
+        value = value
+            .saturating_mul(u64::from(radix))
+            .saturating_add(u64::from(digit))
+            .min(maximum);
+    }
+    Ok(if negative {
+        value.wrapping_neg() as i64
+    } else {
+        value as i64
+    })
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Prefix {
+    Plain,
+    No,
+    Invert,
+}
+
 pub(super) fn execute_set(
     editor: &mut Editor,
     arguments: &str,
@@ -66,23 +114,80 @@ pub(super) fn execute_set(
     let words = set_words_indexed(arguments);
     for (word, end) in words {
         let split = word
-            .find(['=', ':', '?', '&', '+', '^', '-'])
+            .find(['=', ':', '?', '&', '+', '^', '-', '!'])
             .unwrap_or(word.len());
-        let name = &word[..split];
-        let def = option_definition(name).ok_or_else(|| format!("不明なオプションです: {name}"))?;
+        let raw_name = &word[..split];
+        let (prefix, name, def) = if let Some(def) = option_definition(raw_name) {
+            (Prefix::Plain, raw_name, def)
+        } else if let Some((prefix, name, def)) = [("no", Prefix::No), ("inv", Prefix::Invert)]
+            .into_iter()
+            .find_map(|(text, prefix)| {
+                raw_name
+                    .strip_prefix(text)
+                    .and_then(|name| option_definition(name).map(|def| (prefix, name, def)))
+            })
+        {
+            (prefix, name, def)
+        } else {
+            return Err(format!("不明なオプションです: {raw_name}"));
+        };
         let suffix = &word[split..];
-        if suffix == "&" {
+        let old = editor.option(name).expect("declared option").clone();
+        if suffix == "?"
+            || (suffix.is_empty()
+                && prefix == Prefix::Plain
+                && !matches!(old, OptionValue::Bool(_)))
+        {
+            messages.push(match &old {
+                OptionValue::Bool(true) => format!("  {}", def.name),
+                OptionValue::Bool(false) => format!("no{}", def.name),
+                OptionValue::Int(value) => format!("  {}={value}", def.name),
+                OptionValue::Str(value) => format!("  {}={}", def.name, value.to_string_lossy()),
+            });
+            continue;
+        }
+        if matches!(suffix, "&" | "&vi" | "&vim") {
+            if prefix != Prefix::Plain && !matches!(old, OptionValue::Bool(_)) {
+                return Err(format!("不正なset構文です: {word}"));
+            }
             editor.reset_option(name)?;
             continue;
         }
-        let Some(OptionValue::Str(old)) = editor.option(name) else {
-            return Err("この型のset構文は未対応です".into());
+        if let OptionValue::Bool(old) = old {
+            let value = match suffix {
+                "!" => !old,
+                "" => match prefix {
+                    Prefix::Plain => true,
+                    Prefix::No => false,
+                    Prefix::Invert => !old,
+                },
+                _ => return Err(format!("不正なset構文です: {word}")),
+            };
+            editor.set_option(name, OptionValue::Bool(value))?;
+            continue;
+        }
+        if prefix != Prefix::Plain {
+            return Err(format!("不正なset構文です: {word}"));
+        }
+        if let OptionValue::Int(old) = old {
+            let value = if suffix.starts_with('=') || suffix.starts_with(':') {
+                number_value(&suffix[1..])?
+            } else if let Some(input) = suffix.strip_prefix("+=") {
+                old.wrapping_add(number_value(input)?)
+            } else if let Some(input) = suffix.strip_prefix("^=") {
+                old.wrapping_mul(number_value(input)?)
+            } else if let Some(input) = suffix.strip_prefix("-=") {
+                old.wrapping_sub(number_value(input)?)
+            } else {
+                return Err(format!("不正なset構文です: {word}"));
+            };
+            editor.set_option(name, OptionValue::Int(value))?;
+            continue;
+        }
+        let OptionValue::Str(old) = old else {
+            unreachable!("handled option types")
         };
         let mut value = match suffix {
-            "" | "?" => {
-                messages.push(format!("  {}={}", def.name, old.to_string_lossy()));
-                continue;
-            }
             _ if suffix.starts_with('=') || suffix.starts_with(':') => {
                 suffix.as_bytes()[1..].to_vec()
             }

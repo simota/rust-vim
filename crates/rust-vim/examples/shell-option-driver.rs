@@ -51,13 +51,38 @@ fn main() {
         }
         effects.extend(editor.handle(Event::OptionExpanded { request, result }));
     }
-    let Some(OptionValue::Str(value)) = editor.option(&name) else {
-        unreachable!()
+    fn json_value(value: &OptionValue) -> serde_json::Value {
+        match value {
+            OptionValue::Str(value) => serde_json::json!(value.as_bytes()),
+            OptionValue::Bool(value) => serde_json::json!(u8::from(*value)),
+            OptionValue::Int(value) => serde_json::json!(value),
+        }
+    }
+    let value = if name == "typed" {
+        [
+            "ignorecase",
+            "smartcase",
+            "timeout",
+            "ttimeout",
+            "timeoutlen",
+            "ttimeoutlen",
+        ]
+        .into_iter()
+        .map(|name| {
+            (
+                name.to_owned(),
+                json_value(editor.option(name).expect("typed option")),
+            )
+        })
+        .collect::<serde_json::Map<_, _>>()
+        .into()
+    } else {
+        json_value(editor.option(&name).expect("observed option"))
     };
     println!(
         "{}",
         serde_json::json!([
-            value.as_bytes(),
+            value,
             failed.get(),
             if failed.get() { None } else { editor.message() }
         ])

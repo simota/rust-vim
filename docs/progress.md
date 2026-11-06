@@ -2,7 +2,7 @@
 
 ## 現在
 
-M0/M1/M2の実装とローカル通過条件を完了。M3はExパーサとExecutorの注入、非同期ファイル操作、名前の環境/glob/shell展開とshell系オプションを実装中。今回、空shellの通常展開で警告を保って元名へ保存・読込し、後続Ex/生成入力/履歴/確認待ちをNativeに合わせた。続いてsetの環境/ホーム展開を非同期I/Oへ接続した。最新のworkspaceテストは620件/ignore0、fmt・clippy・build成功。詳細なNative/pty検証結果は末尾に記録する。
+M0/M1/M2の実装とローカル通過条件を完了。M3はExパーサとExecutorの注入、非同期ファイル操作、名前の環境/glob/shell展開とshell系オプションを実装中。今回、空shellの通常展開で警告を保って元名へ保存・読込し、後続Ex/生成入力/履歴/確認待ちをNativeに合わせた。続いてsetの環境/ホーム展開を非同期I/Oへ接続した。グローバルBool/Intのset構文も追加した。最新のworkspaceテストは625件/ignore0、fmt・clippy・build成功。詳細なNative/pty検証結果は末尾に記録する。
 M3のファイルMVP残件・編集/regex/mapping/options/全差分/30分fuzz、M4/M5、最新cloneでの全CI/リリース検証は未達。goal active/PARTIAL。
 
 ## 作業の範囲と検証計画
@@ -11,7 +11,7 @@ M3のファイルMVP残件・編集/regex/mapping/options/全差分/30分fuzz、
 
 ## 次の作業
 
-M3のファイルMVPとsetの残りを進める。次はファイル名補完/制御文字とfilename残構文、他のオプション型/定義とset構文を進める。現時点のEx差分はファイル操作に偏っており、MVP各コマンド5件以上/合計100件以上のM3全体条件を満たしたとは扱わない。engineからrv-exへの逆依存とライブラリのI/Oを追加しない。
+M3のファイルMVPとsetの残りを進める。次はM3のEx編集（:d/:y）を進める。setのローカル定義/値、ファイル名補完/制御文字とfilename残構文も残件として保持する。現時点のEx差分はファイル操作に偏っており、MVP各コマンド5件以上/合計100件以上のM3全体条件を満たしたとは扱わない。engineからrv-exへの逆依存とライブラリのI/Oを追加しない。
 
 ## 最新M2の検証証拠
 
@@ -1369,3 +1369,14 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - /tmp/rust-vim-option-env-result.json/checks.logは2026-11-06T13:59:44.036345Z returncode0（session46190）。変更3crate tests、fmt check、workspace/all-targets/all-features clippy -D warnings、workspace/all-features tests620/ignore0、全feature workspace build、5driver build、Native設定70/argv42/shell12/候補9/pipeline24/Ex138、既存含むpty58/filename取消pty1が成功。同-audit.jsonはこれとoption取消pty1、Rust12ファイルの最終hash照合を検査して成功した。既存shell起動テストはこの最新の変更crate/全workspace両方でも成功。
 - Rust12ファイルは単体/driver/実Ex/pty、Python4ファイルはNative/ptyで実行検証。ci.shの追加コマンドは実行とsh -nで検証し、全CIを通したとは扱わない。文書3ファイルをコード/実測へ照合、sweepは20変更/20根拠・追加marker0/open0、依存グラフとgit diff --check成功。set全体/ファイルMVP全体のチェックは未完了のまま。最新clone/最新性能/最終リリース条件は未検証。
 - 次はBool/Intを含むset構文とオプション定義、ファイル名補完/制御文字とfilename残構文を進める。他M3・M4/M5・最新clone全条件も未達。goal active/PARTIAL、人の確認待ちは既存4件のみ。
+
+
+## グローバルBool/Intオプションのset構文（2026-11-06）
+
+- 前turnは2b5ac01でsetの環境・ホーム展開を実装したprogress。今回も作業指示/進捗を再読し、M3の宣言的定義表と型付きset処理へ進めた。固定Nativeのoption.cのBool/数値分岐・set_num_optionと51件のprobe（/tmp/rust-vim-probe-typed-options.py、typed-options-probe.json）を確認した。
+- 先行単体5件は未登録のBool/Int値がなく全て失敗しexit101（/tmp/rust-vim-typed-options-before.log）。定義表へignorecase/ic、smartcase/scs、timeout/to、ttimeout、timeoutlen/tm、ttimeoutlen/ttmを追加し、型による共通構文へ接続して同じ5件が成功（同-after.log）。グローバル値の設定/照会が今回の範囲であり、検索/マッピングの利用やnu/sw等のローカル値は完成と扱わない。
+- Boolは有効化/no/inv/!/?/既定値へ戻す操作を共通化。名前/省略名を先に照合し、?では接頭辞付きの非Boolも現在値を表示する。Intの^=は乗算、符号/16進/2進/8進/10進の境界をNativeに合わせる。入力の範囲外は飽和、演算は明示的な64bit折り返しとする。timeoutlenの負値は0へ補正してエラーとなるNative反例をminimum属性とset_option APIへ反映し、成功済み単語は戻さず残りを止める。文字列の既存演算/非同期展開は維持。
+- 設定driverは既存の文字列raw bytes形式を保ち、6つのBool/Intの全値を同時に観測できるよう拡張。新Nativeスクリプトは258件で全値のbag、成功/失敗、成功時の照会を比較し成功（同-native.log）。未知名・不正な値・負値・極値・複数単語の部分失敗・環境展開を挟む継続も含む。CIへ追加した。既存Nativeケース/比較fieldは縮小しない。ptyへset ic tm=250後の保存/終了を追加し58→59件へ拡張。
+- /tmp/rust-vim-typed-options-result.json/checks.logは2026-11-06T14:11:51.457446Z returncode0（session28609）。変更3crate tests、fmt check、workspace/all-targets/all-features clippy -D warnings、workspace/all-features tests625/ignore0、全feature workspace build、5driver build、Native型付き設定258/文字列設定70/argv42/shell12/候補9/pipeline24/Ex138、既存含むpty59/filename取消1/option取消1が成功。同-audit.jsonはterminal0/全件数/Rust4ファイルの最終hash照合を検査して成功した。
+- Rust4ファイルは単体/Native driver/実pty、Python2ファイルはNative/ptyで実行検証。ci.shの追加コマンドは実行とsh -nで検証し、全CIを通したとは扱わない。文書3ファイルをコード/実測へ照合、sweepは10変更/10根拠・追加marker0/open0、依存グラフとgit diff --check成功。Bool/Intのグローバル構文は進んだが、nu/sw等を含むset全体のチェックは未完了のまま。
+- 次はM3のEx編集（:d/:y）を進める。setのローカル定義/値、ファイル名補完/制御文字とfilename残構文も保持する。他M3・M4/M5・最新clone全条件は未達。最新性能/最終リリース条件は未検証。goal active/PARTIAL、人の確認待ちは既存4件のみ。
