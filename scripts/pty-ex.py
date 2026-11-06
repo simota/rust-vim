@@ -35,6 +35,11 @@ fixtures = [
     ('edit | quit!', {'input': original}, True),
     ('read % | write | quit', {'input': edited + original}, False),
     ('0read % | write | quit', {'input': original + edited}, False),
+    ('w %:p | q', {'input': edited}, False),
+    ('w %:p.copy | q!', {'input': original, 'input.copy': edited}, False),
+    ('w %:p:h/%:p:t.copy | q!', {'input': original, 'input.copy': edited}, False),
+    ('e! %:p | wq', {'input': original}, False),
+    ('r %:p | w %:p | q', {'input': edited + original}, False),
     ('w %:h/output | q!', {'input': original, 'output': edited}, False),
     ('w %:t.copy | q!', {'input': original, 'input.copy': edited}, False),
     ('w %:r.copy | q!', {'input': original, 'input.copy': edited}, False),
@@ -51,7 +56,7 @@ fixtures = [
 ]
 
 
-def run(command, expected, failure, native):
+def run(command, expected, failure, native, relative=False):
     with tempfile.TemporaryDirectory(prefix='rust-vim-ex-pty-') as directory:
         root = Path(directory)
         path = root / 'input'
@@ -59,7 +64,8 @@ def run(command, expected, failure, native):
         master, slave = pty.openpty()
         fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack('HHHH', 24, 80, 0, 0))
         before = termios.tcgetattr(slave)
-        arguments = [reference, '-u', 'NONE', '-N', '-n', '-i', 'NONE', '-c', 'set encoding=utf-8', str(path)] if native else [str(binary), str(path)]
+        path_argument = str(path.name if relative else path)
+        arguments = [reference, '-u', 'NONE', '-N', '-n', '-i', 'NONE', '-c', 'set encoding=utf-8', path_argument] if native else [str(binary), path_argument]
         process = subprocess.Popen(arguments, cwd=root, stdin=slave, stdout=slave, stderr=slave,
                                    env={**os.environ, 'TERM': 'xterm-256color'})
         data = bytearray()
@@ -115,4 +121,6 @@ def run(command, expected, failure, native):
 for command, expected, failure in fixtures:
     run(command, expected, failure, native=True)
     run(command, expected, failure, native=False)
-print(f'pty Ex: {len(fixtures)} full-name/abbreviation/save-chain/filename/failure cases matched Vim 8.2; terminal restored')
+for native in [True, False]:
+    run('w %:p | q', {'input': edited}, False, native=native, relative=True)
+print(f'pty Ex: {len(fixtures) + 1} full-name/abbreviation/save-chain/filename/failure cases matched Vim 8.2; terminal restored')

@@ -149,15 +149,17 @@ impl Editor {
         let Some(path) = path else {
             return Err("ファイル名がありません".into());
         };
-        let same_path = file.is_some_and(|file| file.path == path);
+        let current_id = self.windows[self.active_window].buffer;
+        let same_name = self.find_named_buffer(&path) == Some(current_id);
+        let same_path = file.is_some() && same_name;
         if same_path && file.is_some_and(|file| file.recovery.is_some()) {
             return Err("未完了の保存を先に :recover で復元してください".into());
         }
         let current_name = self
             .buffer_names
             .get(&self.windows[self.active_window].buffer);
-        let associate = current_name.is_none_or(|name| *name == path);
-        if !whole && !force && current_name.is_some_and(|name| *name == path) {
+        let associate = current_name.is_none() || same_name;
+        if !whole && !force && same_name {
             return Err("バッファの一部を上書きするには ! が必要です".into());
         }
         let format = file.map_or_else(FileOptions::default, |file| file.options);

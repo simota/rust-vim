@@ -8,6 +8,26 @@ pub struct Executor;
 
 impl ExHandler for Executor {
     fn execute(&self, editor: &mut Editor, input: &str) -> Result<Vec<Effect>, String> {
+        self.execute_resolved(editor, input, Vec::new())
+    }
+
+    fn resume_filenames(
+        &self,
+        editor: &mut Editor,
+        input: &str,
+        paths: Vec<PathBuf>,
+    ) -> Result<Vec<Effect>, String> {
+        self.execute_resolved(editor, input, paths)
+    }
+}
+
+impl Executor {
+    fn execute_resolved(
+        &self,
+        editor: &mut Editor,
+        input: &str,
+        resolved: Vec<PathBuf>,
+    ) -> Result<Vec<Effect>, String> {
         let Some((command, remaining)) = parse_next(input).map_err(|error| error.to_string())?
         else {
             return Ok(Vec::new());
@@ -16,11 +36,21 @@ impl ExHandler for Executor {
         if !matches!(name, "read" | "write" | "wq") && command.range != RangeSpec::Default {
             return Err("このコマンドの範囲指定はまだ実行できません".into());
         }
+        let path = if matches!(name, "read" | "edit" | "write" | "wq") {
+            if name == "read" && (command.force || command.arguments.starts_with('!')) {
+                return Err("シェル読込は未実装です".into());
+            }
+            match filename(editor, command.arguments, &resolved)? {
+                Filename::Ready(path) => path,
+                Filename::Resolve(path) => {
+                    return editor.resolve_ex_filename_with_history(path, input.into(), resolved);
+                }
+            }
+        } else {
+            None
+        };
         let operation = match name {
             "read" => {
-                if command.force || command.arguments.starts_with('!') {
-                    return Err("シェル読込は未実装です".into());
-                }
                 let range = crate::resolve_range(
                     &command.range,
                     editor.cursor().0 + 1,
@@ -34,13 +64,13 @@ impl ExHandler for Executor {
                     },
                 )?;
                 FileCommand::Read {
-                    path: filename(editor, command.arguments)?,
+                    path,
                     after: range.last,
                 }
             }
 
             "edit" => FileCommand::Edit {
-                path: filename(editor, command.arguments)?,
+                path,
                 force: command.force,
             },
             "write" | "wq" => {
@@ -62,7 +92,7 @@ impl ExHandler for Executor {
                     },
                 )?;
                 FileCommand::WriteRange {
-                    path: filename(editor, command.arguments)?,
+                    path,
                     force: command.force,
                     quit: name == "wq",
                     lines: range.first.max(1) - 1..range.last.max(1),
@@ -103,9 +133,15 @@ impl ExHandler for Executor {
     }
 }
 
-fn filename(editor: &Editor, argument: &str) -> Result<Option<PathBuf>, String> {
+enum Filename {
+    Ready(Option<PathBuf>),
+    Resolve(PathBuf),
+}
+
+fn filename(editor: &Editor, argument: &str, resolved: &[PathBuf]) -> Result<Filename, String> {
+    let mut resolved = resolved.iter();
     if argument.is_empty() {
-        return Ok(None);
+        return Ok(Filename::Ready(None));
     }
     if argument.starts_with('!') || argument.starts_with("++") || argument.starts_with(">>") {
         return Err("シェル書き込み・追記・++指定には未対応です".into());
@@ -129,15 +165,27 @@ fn filename(editor: &Editor, argument: &str) -> Result<Option<PathBuf>, String> 
                     .register(RegisterName::new(c).expect("filename register"))
                     .ok_or("展開するファイル名がありません")?;
                 let suffix: String = chars.clone().collect();
-                let (value, used) =
-                    crate::filename::lexical_modifiers(value.text.as_str(), &suffix);
+                let (value, suffix, absolute_used) = if let Some(suffix) = suffix.strip_prefix(":p")
+                {
+                    let Some(path) = resolved.next() else {
+                        return Ok(Filename::Resolve(value.text.as_str().into()));
+                    };
+                    (
+                        path.to_str().ok_or("ファイル名をUTF-8で表せません")?,
+                        suffix,
+                        2,
+                    )
+                } else {
+                    (value.text.as_str(), suffix.as_str(), 0)
+                };
+                let (value, used) = crate::filename::lexical_modifiers(value, suffix);
                 if value.is_empty() {
                     return Err("ファイル名の展開結果が空です".into());
                 }
-                if used == 0 && suffix.starts_with(':') {
+                if absolute_used + used == 0 && suffix.starts_with(':') {
                     return Err("このファイル名の修飾子には未対応です".into());
                 }
-                for _ in 0..used {
+                for _ in 0..absolute_used + used {
                     chars.next();
                 }
                 path.push_str(&value);
@@ -147,5 +195,5 @@ fn filename(editor: &Editor, argument: &str) -> Result<Option<PathBuf>, String> 
             _ => path.push(c),
         }
     }
-    Ok(Some(path.into()))
+    Ok(Filename::Ready(Some(path.into())))
 }

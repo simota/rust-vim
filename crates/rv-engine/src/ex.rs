@@ -7,11 +7,21 @@ pub(super) struct PendingEx {
     pub command: String,
     input: Option<QueuedKey>,
     filename: bool,
+    filename_source: Option<std::path::PathBuf>,
+    resolved: Vec<std::path::PathBuf>,
 }
 
 /// 実装の所有者は実行ファイル。engineからrv-exへは依存しない。
 pub trait ExHandler {
     fn execute(&self, editor: &mut Editor, command: &str) -> Result<Vec<Effect>, String>;
+    fn resume_filenames(
+        &self,
+        editor: &mut Editor,
+        command: &str,
+        mut paths: Vec<std::path::PathBuf>,
+    ) -> Result<Vec<Effect>, String> {
+        self.resume_filename(editor, command, paths.pop().expect("resolved filename"))
+    }
     fn resume_filename(
         &self,
         _editor: &mut Editor,
@@ -66,6 +76,8 @@ impl Editor {
             command,
             input: self.current_input,
             filename: false,
+            filename_source: None,
+            resolved: Vec::new(),
         });
         Ok(())
     }
@@ -83,6 +95,8 @@ impl Editor {
             command,
             input: self.current_input,
             filename: false,
+            filename_source: None,
+            resolved: Vec::new(),
         });
         Ok(())
     }
@@ -91,6 +105,15 @@ impl Editor {
         &mut self,
         path: std::path::PathBuf,
         command: String,
+    ) -> Result<Vec<Effect>, String> {
+        self.resolve_ex_filename_with_history(path, command, Vec::new())
+    }
+
+    pub fn resolve_ex_filename_with_history(
+        &mut self,
+        path: std::path::PathBuf,
+        command: String,
+        resolved: Vec<std::path::PathBuf>,
     ) -> Result<Vec<Effect>, String> {
         if self.pending_ex.is_some()
             || self.pending_load.is_some()
@@ -109,6 +132,8 @@ impl Editor {
             command,
             input: self.current_input,
             filename: true,
+            filename_source: Some(path.clone()),
+            resolved,
         });
         Ok(vec![Effect::ResolveFilename { request, path }])
     }
@@ -125,13 +150,21 @@ impl Editor {
         {
             return Vec::new();
         }
-        let pending = self.pending_ex.take().expect("matching filename request");
+        let mut pending = self.pending_ex.take().expect("matching filename request");
         self.current_input = pending.input;
         self.message = None;
         let handler = self.ex_handler.clone().expect("filename handler");
-        let result = result
-            .map_err(|error| error.0)
-            .and_then(|path| handler.resume_filename(self, &pending.command, path));
+        let result = result.map_err(|error| error.0).and_then(|path| {
+            if let Some(id) = pending
+                .filename_source
+                .as_ref()
+                .and_then(|source| self.find_named_buffer(source))
+            {
+                self.buffer_full_names.insert(id, path.clone());
+            }
+            pending.resolved.push(path);
+            handler.resume_filenames(self, &pending.command, pending.resolved)
+        });
         let mut effects = match result {
             Ok(effects) => effects,
             Err(message) => {

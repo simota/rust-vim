@@ -157,7 +157,10 @@ pub fn load_file(path: &std::path::Path) -> Result<rv_core::Loaded, rv_core::IoE
     use std::io::Read;
     let load = || -> std::io::Result<rv_core::Loaded> {
         if let Some((recovery, bytes)) = recovery::find(path)? {
-            let decoded = decode(&bytes);
+            let mut decoded = decode(&bytes);
+            if bytes.is_empty() {
+                decoded.options.endofline = true;
+            }
             return Ok(rv_core::Loaded {
                 text: decoded.text,
                 options: decoded.options,
@@ -192,7 +195,10 @@ pub fn load_file(path: &std::path::Path) -> Result<rv_core::Loaded, rv_core::IoE
                 "読み込み中にファイルが変更されました",
             ));
         }
-        let decoded = decode(&bytes);
+        let mut decoded = decode(&bytes);
+        if bytes.is_empty() {
+            decoded.options.endofline = true;
+        }
         Ok(rv_core::Loaded {
             text: decoded.text,
             recovery: None,

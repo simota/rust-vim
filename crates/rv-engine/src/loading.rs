@@ -75,9 +75,7 @@ impl Editor {
             })
             .ok_or("ファイル名がありません")?;
         let alternate = self.name_buffer(path.clone());
-        if alternate != self.windows[self.active_window].buffer {
-            self.windows[self.active_window].alternate = Some(alternate);
-        }
+        self.windows[self.active_window].alternate = Some(alternate);
         let cursor = self.windows[self.active_window].cursor;
         self.with_context_marks(|buffer| buffer.save_undo_lines(after, 0, cursor));
         let effects = self.start_load(path, true);
@@ -229,11 +227,7 @@ impl Editor {
         match result {
             Ok(loaded) => {
                 let original = pending.buffer;
-                let known = self
-                    .buffer_names
-                    .iter()
-                    .find(|(_, name)| **name == pending.path)
-                    .map(|(&id, _)| id);
+                let known = self.find_named_buffer(&pending.path);
                 let target = if let Some(id) = known {
                     id
                 } else if !self.buffer_names.contains_key(&original)

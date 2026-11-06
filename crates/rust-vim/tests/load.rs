@@ -24,3 +24,17 @@ fn nonexistent_file_is_new_but_directory_is_an_error() {
     assert!(loaded.meta.is_none());
     assert!(load_file(directory.path()).is_err());
 }
+
+#[test]
+fn empty_file_keeps_default_endofline_for_later_insertions() {
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("empty");
+    std::fs::write(&path, b"").unwrap();
+    let decoded = rust_vim::fileio::load_file(&path).unwrap();
+    assert_eq!(decoded.text, "");
+    assert!(decoded.options.endofline);
+    assert_eq!(
+        rust_vim::fileio::encode("X", decoded.options).unwrap(),
+        b"X\n"
+    );
+}

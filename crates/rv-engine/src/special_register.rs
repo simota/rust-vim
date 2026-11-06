@@ -16,8 +16,15 @@ impl Editor {
         self.buffer_numbers.insert(id, self.next_buffer_number);
         id
     }
+    pub(super) fn find_named_buffer(&self, path: &std::path::Path) -> Option<BufferId> {
+        self.buffer_names
+            .iter()
+            .chain(self.buffer_full_names.iter())
+            .find(|(_, name)| name.as_path() == path)
+            .map(|(&id, _)| id)
+    }
     pub(super) fn name_buffer(&mut self, path: PathBuf) -> BufferId {
-        if let Some((&id, _)) = self.buffer_names.iter().find(|(_, name)| **name == path) {
+        if let Some(id) = self.find_named_buffer(&path) {
             return id;
         }
         let id = self.new_buffer(String::new());
