@@ -368,3 +368,12 @@ engineのExHandlerは&selfと&mut Editorを受け、Result<Vec<Effect>, String>�
 FileCommand::{Write, Quit, Recover}をengineに公開し、execute_file_commandがResult<Vec<Effect>, String>を返す。rv-exから古い文字列file_commandを再利用して二重に解析する案は採らない。パスは呼び出し側で解析し終えたPathBufとして正確に渡し、末尾空白をtrimしない。M1の文字列入口は従来どおりtrimしてからこのAPIへ委ねるため、既存の呼び出しと表示を保持する。
 
 pending_save/recover、force、original format/expected metadata、roundtrip warning、保存版とdirty判定を複製せず既存処理へ集約する。:e/:rやrange付き:w、Exパーサからの実行とrequestに結び付く継続はまだこのAPIへ追加していない。M3のファイルMVPチェックを先に完了とはしない。見直し条件はEx継続/範囲書き込みでこの操作の結果またはsnapshot単位が不足すると判明した場合。
+
+
+## 保存を待つEx継続
+
+継続文字列と元の入力由来をPendingExへ保存し、request IDで既存PendingSaveへ結び付ける。deferは実在する保存要求だけを受け付け、二重登録や保存待ち中の別の直接Ex呼び出しで上書きさせない。入力ループはPendingExがある間はキーを消費せず、ContinueInputを再発行してbusy loopしない。保存の成否はmessageではなくfinish_saveで照合したrequest/保存versionを使う。
+
+成功時は後続Exを先に実行し、必要なら次の保存待ちを登録してから元キューを再開する。失敗/版不一致は生成入力だけを破棄してTypedを残す。Quitが返った場合は後続Ex/キーを捨てる。Ctrl-CではEx待ちを外して同じ保存のquit flagも落とすが、既に発行したI/Oを取り消したことにはしない。その後の完了通知は従来のsnapshot/dirty判定へ反映する。
+
+これはengine側の保存/復元継続で、rv-exの実行実装とmain注入はまだ未接続。ロードやshell、normal/globalの待機へ無条件に流用せず、各操作の完了順序/undoを先行テストで確認する。見直し条件は多段のEx実行で単一のPendingExでは親の継続を保持できないと判明した場合。

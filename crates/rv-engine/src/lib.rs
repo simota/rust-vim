@@ -163,6 +163,7 @@ pub enum Effect {
 
 pub struct Editor {
     ex_handler: Option<std::rc::Rc<dyn ExHandler>>,
+    pending_ex: Option<ex::PendingEx>,
     pending_escape: Option<TimerId>,
     next_timer: u64,
     ttimeoutlen: Option<Duration>,
@@ -229,6 +230,7 @@ impl Default for Editor {
         });
         Self {
             ex_handler: None,
+            pending_ex: None,
             pending_escape: None,
             next_timer: 0,
             ttimeoutlen: None,
@@ -354,7 +356,9 @@ impl Editor {
                 self.drain_input()
             }
             Event::Input(keys) => {
-                let busy = !self.input.is_empty() || self.pending_clipboard.is_some();
+                let busy = !self.input.is_empty()
+                    || self.pending_clipboard.is_some()
+                    || self.pending_ex.is_some();
                 self.input.extend(keys);
                 if busy && self.input.has_typed_interrupt() {
                     return self.handle(Event::Key(Key::Char('\x03')));

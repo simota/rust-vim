@@ -27,6 +27,21 @@ pub(super) struct PendingSave {
     associate: bool,
 }
 impl Editor {
+    pub(super) fn is_pending_save(&self, request: RequestId) -> bool {
+        self.pending_save
+            .as_ref()
+            .is_some_and(|pending| pending.request == request)
+    }
+    pub(super) fn cancel_ex_save(&mut self) {
+        if let Some(ex) = self.pending_ex.take()
+            && let Some(save) = self
+                .pending_save
+                .as_mut()
+                .filter(|save| save.request == ex.request)
+        {
+            save.quit = false;
+        }
+    }
     pub fn is_modified(&self) -> bool {
         let id = self.windows[self.active_window].buffer;
         self.files
@@ -201,8 +216,10 @@ impl Editor {
             return Vec::new();
         }
         let pending = self.pending_save.take().expect("matching save request");
+        let mut succeeded = false;
         match result {
             Ok(saved) if saved.version == pending.version => {
+                succeeded = true;
                 if pending.associate {
                     self.saved_versions
                         .insert(pending.buffer, pending.state_version);
@@ -233,12 +250,12 @@ impl Editor {
                     && self.windows[self.active_window].buffer == pending.buffer
                     && self.buffers[pending.buffer].version() == pending.version
                 {
-                    return vec![Effect::Quit];
+                    return self.finish_ex_save(request, true, vec![Effect::Quit]);
                 }
             }
             Ok(_) => self.message = Some("保存結果のバージョンが一致しません".into()),
             Err(error) => self.message = Some(error.0),
         }
-        Vec::new()
+        self.finish_ex_save(request, succeeded, Vec::new())
     }
 }

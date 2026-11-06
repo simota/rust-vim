@@ -41,6 +41,7 @@ impl Editor {
         while consumed < INPUT_QUANTUM
             && self.pending_load.is_none()
             && self.pending_clipboard.is_none()
+            && self.pending_ex.is_none()
         {
             consumed += 1;
             if self.input.prepare_front() {
@@ -67,12 +68,13 @@ impl Editor {
                 break;
             }
         }
-        if self.input.is_empty() && self.pending_clipboard.is_none() {
+        if self.input.is_empty() && self.pending_clipboard.is_none() && self.pending_ex.is_none() {
             self.macro_active = false;
         }
         if !self.input.is_empty()
             && self.pending_load.is_none()
             && self.pending_clipboard.is_none()
+            && self.pending_ex.is_none()
             && !self.input_scheduled
         {
             self.input_scheduled = true;
@@ -93,6 +95,7 @@ impl Editor {
         self.input.clear();
         self.pending_escape = None;
         self.pending_clipboard = None;
+        self.cancel_ex_save();
         self.macro_active = false;
         self.record_register_pending = false;
         self.command_line = None;

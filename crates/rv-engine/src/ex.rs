@@ -1,6 +1,12 @@
 use std::rc::Rc;
 
-use crate::{Editor, Effect};
+use crate::{Editor, Effect, QueuedKey, RequestId};
+
+pub(super) struct PendingEx {
+    pub request: RequestId,
+    pub command: String,
+    input: Option<QueuedKey>,
+}
 
 /// 実装の所有者は実行ファイル。engineからrv-exへは依存しない。
 pub trait ExHandler {
@@ -14,6 +20,10 @@ impl Editor {
     }
 
     pub fn execute_ex(&mut self, command: &str) -> Vec<Effect> {
+        if self.pending_ex.is_some() {
+            self.message = Some("前のExコマンドの保存完了をお待ちください".into());
+            return Vec::new();
+        }
         self.message = None;
         if let Some(handler) = self.ex_handler.clone() {
             // take()では、再入したExから同じハンドラーを呼べなくなる。
@@ -32,5 +42,49 @@ impl Editor {
             }
             effects
         }
+    }
+
+    pub fn defer_ex_after_save(
+        &mut self,
+        request: RequestId,
+        command: String,
+    ) -> Result<(), String> {
+        if self.pending_ex.is_some() || !self.is_pending_save(request) {
+            return Err("Exの継続を保存要求へ結び付けられません".into());
+        }
+        self.pending_ex = Some(PendingEx {
+            request,
+            command,
+            input: self.current_input,
+        });
+        Ok(())
+    }
+
+    pub(super) fn finish_ex_save(
+        &mut self,
+        request: RequestId,
+        succeeded: bool,
+        mut effects: Vec<Effect>,
+    ) -> Vec<Effect> {
+        if self
+            .pending_ex
+            .as_ref()
+            .is_none_or(|pending| pending.request != request)
+        {
+            return effects;
+        }
+        let pending = self.pending_ex.take().expect("matching Ex save");
+        if !succeeded {
+            self.flush_generated_input();
+        } else if !effects.contains(&Effect::Quit) && !pending.command.is_empty() {
+            self.current_input = pending.input;
+            effects.extend(self.execute_ex(&pending.command));
+        }
+        if effects.contains(&Effect::Quit) {
+            self.input.clear();
+        } else {
+            effects.extend(self.drain_input());
+        }
+        effects
     }
 }
