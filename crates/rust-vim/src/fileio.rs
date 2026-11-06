@@ -2,6 +2,8 @@
 mod filename;
 mod glob;
 mod process;
+mod registry;
+pub use registry::{ExpansionLease, ExpansionRegistry};
 mod shell;
 pub use filename::{
     EnvironmentExpansion, absolute_filename, expand_environment, path_modifiers,

@@ -1255,3 +1255,11 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - 先行テストはAPI/型未定義でexit101（/tmp/rust-vim-expansion-control-before.log）、実装後変更crate全tests成功（同-after.log）。取消済みの要求はlookupすら呼ばず副作用なし。追加の実shellテストでは3秒後のmarker生成を50ms期限で止め、2秒未満でエラーが戻ることを確認し、default10秒へ戻る引渡し漏れを検出するようにした。既存APIは同じ既定値で委譲する。
 - 同-expansion-control-result.json/checks.logは2026-11-06T11:02:27.437593Z returncode0（session81132）。変更crate tests、fmt check、workspace/all-targets/all-features clippy -D warnings、workspace/all-features tests564/ignore0、3driver build、Native shell12/候補9/pipeline14が成功。同-expansion-control-audit.jsonへterminal0/564/ignore0/12/9/14を記録、git diff --check成功。Rust6はテスト/実プロセス/driverで実行検証、decisions/progressはコードと実測へ照合。CI/コーパス/比較fieldは変更しない。
 - 次はengineの取消通知と要求IDからtokenを取り出すworker registryを接続する。物理Ctrl-Cが実プロセスを停止したとはまだ数えない。通常glob走査中の細かな取消、設定shell、追加構文・再帰glob、他M3/M4/M5/最新clone全条件も残る。ファイルMVPは保留、goal active/PARTIAL、人の確認待ちは既存4件のみ。
+
+
+## 展開ワーカーの要求登録（2026-11-06）
+
+- ExpansionRegistry/ExpansionLeaseをI/O層へ追加。要求ID重複を拒否し、取消後に同IDを再利用しても旧leaseの完了で新登録を消さない。registry終了時は全tokenを取消す。ファイルMVPのチェックは未完了のまま。
+- 先行テストはAPI未定義でexit101（/tmp/rust-vim-registry-before.log）、実装後の変更crate testsはexit0（同-after.log）。追加した4テストで重複・通常完了・取消分離・旧世代完了・管理側終了と実shell停止を確認した。shellはstarted markerを確認後にIDで取消し、3秒後の副作用へ到達せず2秒未満で戻る。
+- /tmp/rust-vim-registry-result.json/checks.logは2026-11-06T11:06:33.726536Z returncode0（session74980）。変更crate tests、fmt check、workspace/all-targets/all-features clippy -D warnings、workspace/all-features tests568/ignore0、3driver build、Native shell12/候補9/pipeline14が成功。CI・コーパス・比較fieldは変更しない。
+- 次はengineの取消Effectと実行ループのregistryを接続し、物理Ctrl-Cが実shellを停止するpty検証へ進む。通常globの細かな取消、設定shell、追加構文・再帰glob、他M3/M4/M5/最新clone全条件は残る。goal active/PARTIAL、人の確認待ちは既存4件のみ。
