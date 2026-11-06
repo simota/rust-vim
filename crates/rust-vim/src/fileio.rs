@@ -1,8 +1,8 @@
 //! ファイルの復号・符号化と保存。
 mod filename;
 pub use filename::{
-    absolute_filename, expand_environment, path_modifiers, resolve_filename_modifiers,
-    startup_filename,
+    EnvironmentExpansion, absolute_filename, expand_environment, path_modifiers,
+    prepare_environment, resolve_filename_modifiers, startup_filename,
 };
 mod recovery;
 mod saving;

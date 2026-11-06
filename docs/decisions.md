@@ -484,3 +484,8 @@ cwd内で起動したNativeとの全状態比較により、Vimは起動ファ�
 expand_environmentはPathと変数参照callbackを受け、$NAME/${NAME}の定義済み・非空の値を一度だけ展開する。値と元パスの原バイトを保持し、値末尾と後続先頭のslashが重複する場合は後続を一つ消費する。escape、未定義、空値、不完全なbraceは後段へ保持する。Vimのmisc1.c expand_env_escと実Exの保存先で確認した規則を使う。
 
 Vimの未解決変数には後段のwildcard/shell展開が関わり、$MISSINGと${MISSING}で最終結果が異なる。前処理だけをExの環境展開完了とは扱わない。環境全体を収集せず、要求された名前をcallbackで取得する。今回のNative検証は合成したRV_PATH_TESTだけを子プロセスへ渡し、既存HOME等を変更しない。見直し条件は実Exの展開順・escape・原バイトに反例が見つかった場合。
+
+
+## 環境前処理後の展開経路
+
+prepare_environmentは前処理済みパターンをEnvironmentExpansion::InternalまたはShellで返す。基準Vim filepath.c has_env_varと後段委譲に合わせ、escapeされていない$または先頭~が残る場合だけ環境未解決のShell経路にする。変数値に含まれる$も対象とし、lookupを再帰実行しない。Internalは環境変数が残らないという分類であり、globや他の特殊文字の処理完了を意味しない。どちらも元バイトとescapeを保持し、ファイル操作へ直接渡す成功値として使わない。後段のシェル処理とEx接続は未実装として残す。

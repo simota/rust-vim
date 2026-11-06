@@ -164,3 +164,36 @@ fn environment_preprocessing_keeps_raw_bytes_in_values_and_paths() {
         });
     assert_eq!(output.as_os_str().as_bytes(), b"dir-\xff/\xfe");
 }
+
+#[test]
+fn unresolved_environment_routes_to_shell_without_losing_the_pattern() {
+    use rust_vim::fileio::{EnvironmentExpansion, prepare_environment};
+    use std::ffi::{OsStr, OsString};
+    for (input, expected, shell) in [
+        ("$NAME/x", "dir/x", false),
+        ("$MISSING/x", "$MISSING/x", true),
+        ("${EMPTY}", "${EMPTY}", true),
+        (r"\$MISSING", r"\$MISSING", false),
+        ("~/x", "~/x", true),
+        ("$INDIRECT", "$MISSING", true),
+        ("*.rs", "*.rs", false),
+    ] {
+        let actual = prepare_environment(Path::new(input), |name| {
+            if name == OsStr::new("NAME") {
+                Some(OsString::from("dir"))
+            } else if name == OsStr::new("EMPTY") {
+                Some(OsString::new())
+            } else if name == OsStr::new("INDIRECT") {
+                Some(OsString::from("$MISSING"))
+            } else {
+                None
+            }
+        });
+        let expected = if shell {
+            EnvironmentExpansion::Shell(Path::new(expected).into())
+        } else {
+            EnvironmentExpansion::Internal(Path::new(expected).into())
+        };
+        assert_eq!(actual, expected, "{input}");
+    }
+}

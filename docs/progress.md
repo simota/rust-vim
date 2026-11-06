@@ -1160,3 +1160,11 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - environment-driverと差分scriptを追加し、合成環境変数RV_PATH_TESTの5値×4式の20結果をNativeの実保存先へバイト照合。日本語/空白/brace/接尾辞が一致し、保存本文も確認。子環境へ指定した変数以外を変更せず、参照callbackも当該名だけを許可する。CIへexample buildと差分1行を追加した。
 - 同-env-result.json/checks.logは2026-11-06T10:20:03.886962Z returncode0（session16561）。変更crate tests、fmt check、workspace/all-targets/all-features clippy -D warnings、workspace/all-features tests540/ignore0、driver build、Native20件が成功。同-env-audit.jsonへterminal0/540/ignore0/20/既存CI保持を記録し、sh -n/git diff --check成功。Rust4/Python1は実行検証、ci.shは構文/配線/保持/追加実行で検証、decisions/progressは実装・実測へ照合。
 - 前処理20件はEx環境展開の全状態一致や未定義/空変数の最終結果を証明しない。次は未解決値の後段処理とwildcard境界をNativeで固定し、環境展開を要求・応答へ接続する。ファイルMVP/他M3/M4/M5/最新clone全条件は未達、goal active/PARTIAL、人の確認待ちは既存4件のみ。
+
+
+## 環境未解決パターンの経路分類
+
+- 前turnはb6f2853で環境展開の前処理をコミットしたprogress。今回も作業指示/進捗を再読し、基準Vim filepath.c has_env_var（3797行以降）と未解決の環境値/先頭~をshellへ渡す箇所を確認。前処理結果をそのまま保存先と誤認しないようprepare_environmentとEnvironmentExpansion::{Internal,Shell}を追加した。
+- 先行テストはAPI/型未定義でexit101（/tmp/rust-vim-env-route-before.log）。実装後rust-vim全tests成功（同-after.log）。定義済み、未定義、空値、escape済み$、先頭~、値に含まれる未解決$、通常globの7入力を検証した。lookupを再帰呼び出しせず、後段へ渡すパターンのバイトを保持する。Internalもglob処理の完了を意味しない。
+- 同-env-route-result.json/checks.logは2026-11-06T10:22:44.332706Z returncode0（session25848）。変更crate tests、fmt check、workspace/all-targets/all-features clippy -D warnings、workspace/all-features tests541/ignore0、既存driver buildとNative保存先20件が成功。同-env-route-audit.jsonへterminal0/541/ignore0/既存Native20を記録し、git diff --check成功。Rust3ファイルはテストで実行、decisions/progressはVimソース・実装・実測へ照合。Native20件は既存前処理の回帰検証であり、新たなshell処理の一致件数ではない。CI/コーパス/fieldは変更していない。
+- 次はこのShell経路と通常glob処理に対する実展開を作り、要求/応答とExへ接続する。今回もファイルMVP/他M3/M4/M5/最新clone全条件は未達、goal active/PARTIAL、人の確認待ちは既存4件のみ。

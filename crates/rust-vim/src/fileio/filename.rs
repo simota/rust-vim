@@ -202,3 +202,33 @@ pub fn expand_environment(
     }
     std::ffi::OsString::from_vec(output).into()
 }
+
+/// 環境前処理後に使う展開経路。Internalにもglob等の後処理は必要。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum EnvironmentExpansion {
+    Internal(PathBuf),
+    Shell(PathBuf),
+}
+
+pub fn prepare_environment(
+    path: &Path,
+    lookup: impl FnMut(&OsStr) -> Option<std::ffi::OsString>,
+) -> EnvironmentExpansion {
+    let pattern = expand_environment(path, lookup);
+    let bytes = pattern.as_os_str().as_bytes();
+    let mut at = 0;
+    let mut shell = bytes.starts_with(b"~");
+    while at < bytes.len() && !shell {
+        if bytes[at] == b'\\' && at + 1 < bytes.len() {
+            at += 2;
+        } else {
+            shell = bytes[at] == b'$';
+            at += 1;
+        }
+    }
+    if shell {
+        EnvironmentExpansion::Shell(pattern)
+    } else {
+        EnvironmentExpansion::Internal(pattern)
+    }
+}
