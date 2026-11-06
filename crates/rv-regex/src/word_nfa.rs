@@ -11,22 +11,110 @@ use regex_cursor::{
     },
 };
 use rv_core::{KeywordSet, Snapshot};
-use std::ops::Range;
+use std::{
+    collections::{BTreeMap, HashSet},
+    ops::{Range, RangeInclusive},
+};
 
+type Bindings = BTreeMap<String, Range<usize>>;
+
+struct Run {
+    start: usize,
+    final_newline: bool,
+    anchored: bool,
+    end: Option<usize>,
+    bindings: Bindings,
+}
+struct Runtime<'a> {
+    snapshot: &'a Snapshot,
+    text: &'a str,
+    visual: Option<RangeInclusive<usize>>,
+    options: Option<&'a crate::CompileOptions>,
+    remaining: usize,
+    backreference_cache: Option<(String, fancy_regex::Regex)>,
+    bindings: Bindings,
+}
+impl Runtime<'_> {
+    fn charge(&mut self) -> Result<(), Error> {
+        if self.options.is_some() {
+            self.remaining = self
+                .remaining
+                .checked_sub(1)
+                .ok_or_else(|| Error::Search("非線形検索の実行上限を超えました".into()))?;
+        }
+        Ok(())
+    }
+    fn backreference(
+        &mut self,
+        id: usize,
+        ignore_case: bool,
+        range: Option<Range<usize>>,
+        at: usize,
+    ) -> Result<Option<usize>, Error> {
+        let Some(range) = range else {
+            return Ok(Some(at));
+        };
+        let start = self.text[..range.start].chars().count();
+        let length = self.text[range.clone()].chars().count();
+        // Rehydrate the capture from the real line, including captures made by
+        // a lookahead beyond the current input position. Let fancy compare it.
+        let pattern = format!(
+            r"{}(?<=\A(?=[\s\S]{{{start}}}(?P<v{id}>[\s\S]{{{length}}}))[\s\S]*)\k<v{id}>",
+            if ignore_case { "(?i)" } else { "" }
+        );
+        if self
+            .backreference_cache
+            .as_ref()
+            .is_none_or(|(cached, _)| *cached != pattern)
+        {
+            let regex = crate::fancy(&pattern, self.options.expect("nonlinear options"))?;
+            self.backreference_cache = Some((pattern, regex));
+        }
+        let found = self
+            .backreference_cache
+            .as_ref()
+            .expect("compiled backreference")
+            .1
+            .find_from_pos(self.text, at)
+            .map_err(|error| Error::Search(error.to_string()))?;
+        Ok(found
+            .filter(|found| found.start() == at)
+            .map(|found| found.end()))
+    }
+}
+
+#[derive(Clone, Debug)]
 pub(super) struct WordNfa {
     nfa: NFA,
     keyword: KeywordSet,
     guards: Vec<Option<Guard>>,
+    source_slots: Vec<usize>,
+    composed_out: Vec<Option<StateID>>,
 }
 #[derive(Clone)]
 struct Thread {
     state: StateID,
     slots: Vec<Option<usize>>,
     scalar_origin: Option<usize>,
+    wake: Option<Delay>,
+    capture_at: Option<usize>,
+    pending: Option<PendingLook>,
+}
+#[derive(Clone)]
+struct Delay {
+    remaining: usize,
+    prepared: Option<(usize, usize)>,
+}
+#[derive(Clone)]
+struct PendingLook {
+    kind: crate::Look,
+    program: std::sync::Arc<WordNfa>,
+    at: usize,
 }
 // Native's successful scalar states shorten the input step for all competing
 // states before the first match. Keep that decision until the next native step.
 struct Step {
+    cluster_end: usize,
     scalar_end: usize,
     next_start: usize,
     short: bool,
@@ -35,12 +123,20 @@ enum Pending {
     Visit(Thread, Option<StateID>),
     Leave(StateID),
 }
+#[derive(Hash, PartialEq, Eq)]
+struct DynamicState {
+    state: StateID,
+    slots: Vec<Option<usize>>,
+    pending: Option<(usize, usize)>,
+    capture_at: Option<usize>,
+}
 struct Active {
     threads: Vec<Thread>,
     stack: Vec<Pending>,
     path: Vec<usize>,
     visited: Vec<u64>,
     generation: u64,
+    dynamic_seen: HashSet<DynamicState>,
 }
 impl Active {
     fn new(states: usize) -> Self {
@@ -50,10 +146,12 @@ impl Active {
             path: vec![0; states],
             visited: vec![0; states],
             generation: 1,
+            dynamic_seen: HashSet::new(),
         }
     }
     fn clear(&mut self) {
         self.threads.clear();
+        self.dynamic_seen.clear();
         if let Some(next) = self.generation.checked_add(1) {
             self.generation = next;
         } else {
@@ -195,6 +293,10 @@ impl<'a> Context<'a> {
             return false;
         }
         match guard {
+            Guard::ComposedEnd(_) | Guard::Chance(_) | Guard::Transition => true,
+            Guard::Never | Guard::Visual | Guard::Backreference { .. } | Guard::Look { .. } => {
+                unreachable!("dynamic guard")
+            }
             Guard::Scalar(regex) => {
                 let Some(c) = self.current_rune else {
                     return false;
@@ -308,29 +410,202 @@ impl WordNfa {
                 .expect("guard slot");
             guards[start] = Some(guard);
         }
+        let mut composed_out = vec![None; guards.len()];
+        for (id, state) in nfa.states().iter().enumerate() {
+            if let State::Capture { slot, .. } = state
+                && let Some(Guard::ComposedEnd(mark)) = guards[slot.as_usize()]
+            {
+                let group = nfa
+                    .group_info()
+                    .to_index(PatternID::ZERO, &format!("chk{mark}"))
+                    .expect("composed guard");
+                let (start, _) = nfa
+                    .group_info()
+                    .slots(PatternID::ZERO, group)
+                    .expect("composed slot");
+                composed_out[start] = Some(StateID::must(id));
+            }
+        }
+        let source_slots = nfa
+            .group_info()
+            .pattern_names(PatternID::ZERO)
+            .enumerate()
+            .filter(|(_, name)| name.is_none_or(|name| !name.starts_with("chk")))
+            .flat_map(|(index, _)| {
+                let (start, end) = nfa
+                    .group_info()
+                    .slots(PatternID::ZERO, index)
+                    .expect("source group");
+                [start, end]
+            })
+            .collect();
         Ok(Self {
+            source_slots,
+            composed_out,
             nfa,
             keyword,
             guards,
         })
     }
+    fn bindings(&self, slots: &[Option<usize>], inherited: &Bindings) -> Bindings {
+        let mut bindings = inherited.clone();
+        for name in self.names() {
+            if let Some(range) = self.group(slots, Some(name)) {
+                bindings.insert(name.to_owned(), range);
+            }
+        }
+        bindings
+    }
+    pub fn names(&self) -> impl Iterator<Item = &str> {
+        self.nfa
+            .group_info()
+            .pattern_names(PatternID::ZERO)
+            .flatten()
+            .filter(|name| !name.starts_with("chk"))
+    }
+    fn seed(&self, slots: &mut [Option<usize>], bindings: &Bindings) {
+        for (name, range) in bindings {
+            if let Some(group) = self.nfa.group_info().to_index(PatternID::ZERO, name) {
+                let (start, end) = self
+                    .nfa
+                    .group_info()
+                    .slots(PatternID::ZERO, group)
+                    .expect("source slots");
+                slots[start] = Some(range.start);
+                slots[end] = Some(range.end);
+            }
+        }
+    }
+    fn match_follows(&self, state: StateID, depth: usize) -> bool {
+        if depth > 10 {
+            return false;
+        }
+        match self.nfa.state(state) {
+            State::Match { .. } => true,
+            State::Capture { next, slot, .. } => match &self.guards[slot.as_usize()] {
+                Some(Guard::Never | Guard::Scalar(_) | Guard::Chance(_)) => false,
+                Some(Guard::Marks(_)) => self.composed_out[slot.as_usize()]
+                    .is_some_and(|end| self.match_follows(end, depth)),
+                _ => self.match_follows(*next, depth),
+            },
+            State::Look { next, .. } => self.match_follows(*next, depth),
+            State::Union { alternates } => alternates
+                .iter()
+                .any(|&state| self.match_follows(state, depth + 1)),
+            State::BinaryUnion { alt1, alt2 } => {
+                self.match_follows(*alt1, depth + 1) || self.match_follows(*alt2, depth + 1)
+            }
+            _ => false,
+        }
+    }
+    fn failure_chance(&self, state: StateID, depth: usize) -> u16 {
+        if depth > 4 {
+            return 1;
+        }
+        match self.nfa.state(state) {
+            State::Match { .. } => 0,
+            State::Capture { next, slot, .. } => match &self.guards[slot.as_usize()] {
+                Some(Guard::Never) => 255,
+                Some(Guard::Scalar(_) | Guard::Marks(_)) => 95,
+                Some(Guard::Chance(chance)) => u16::from(*chance),
+                Some(Guard::Backreference { .. }) => 94,
+                Some(Guard::Look { .. }) => 5,
+                Some(Guard::Visual) => 85,
+                _ => self.failure_chance(
+                    *next,
+                    depth
+                        + usize::from(
+                            slot.as_usize() > 1 && self.source_slots.contains(&slot.as_usize()),
+                        ),
+                ),
+            },
+            State::Look { look, .. } => {
+                if matches!(look, Look::WordStartUnicode | Look::WordEndUnicode) {
+                    90
+                } else {
+                    99
+                }
+            }
+            State::Union { alternates } => alternates
+                .iter()
+                .map(|&state| self.failure_chance(state, depth + 1))
+                .min()
+                .unwrap_or(1),
+            State::BinaryUnion { alt1, alt2 } => self
+                .failure_chance(*alt1, depth + 1)
+                .min(self.failure_chance(*alt2, depth + 1)),
+            _ => 50,
+        }
+    }
+    fn invisible(
+        &self,
+        pending: &PendingLook,
+        thread: &mut Thread,
+        deferred: bool,
+        runtime: &mut Runtime<'_>,
+    ) -> Result<bool, Error> {
+        let behind = matches!(pending.kind, crate::Look::Behind | crate::Look::NotBehind);
+        let negative = matches!(pending.kind, crate::Look::NotAhead | crate::Look::NotBehind);
+        let bindings = if deferred {
+            runtime.bindings.clone()
+        } else {
+            self.bindings(&thread.slots, &runtime.bindings)
+        };
+        let inherited = std::mem::replace(&mut runtime.bindings, bindings.clone());
+        let result = pending.program.run(
+            Run {
+                start: if behind { 0 } else { pending.at },
+                final_newline: false,
+                anchored: !behind,
+                end: behind.then_some(pending.at),
+                bindings,
+            },
+            runtime,
+        );
+        runtime.bindings = inherited;
+        let found = result?;
+        if found.is_some() == negative {
+            return Ok(false);
+        }
+        if let Some(slots) = found {
+            let mut bindings = pending.program.bindings(&slots, &Bindings::new());
+            bindings.retain(|name, _| !name.starts_with("zs"));
+            if deferred {
+                let last = pending
+                    .program
+                    .names()
+                    .filter_map(|name| name.strip_prefix('v')?.parse::<usize>().ok())
+                    .max()
+                    .unwrap_or(0);
+                for id in 1..=last {
+                    if let Some(group) = self
+                        .nfa
+                        .group_info()
+                        .to_index(PatternID::ZERO, &format!("v{id}"))
+                    {
+                        let (start, end) = self
+                            .nfa
+                            .group_info()
+                            .slots(PatternID::ZERO, group)
+                            .expect("source capture");
+                        thread.slots[start] = None;
+                        thread.slots[end] = None;
+                    }
+                }
+            }
+            self.seed(&mut thread.slots, &bindings);
+        }
+        Ok(true)
+    }
     fn closure(
         &self,
         active: &mut Active,
-        state: StateID,
-        slots: Vec<Option<usize>>,
+        thread: Thread,
         context: &Context<'_>,
-        scalar_origin: Option<usize>,
         step: &Step,
-    ) {
-        active.stack.push(Pending::Visit(
-            Thread {
-                state,
-                slots,
-                scalar_origin,
-            },
-            None,
-        ));
+        runtime: &mut Runtime<'_>,
+    ) -> Result<(), Error> {
+        active.stack.push(Pending::Visit(thread, None));
         let mut depth = 0;
         while let Some(pending) = active.stack.pop() {
             let mut thread = match pending {
@@ -341,7 +616,11 @@ impl WordNfa {
                 }
                 Pending::Visit(thread, _) => thread,
             };
-            if active.visited[thread.state.as_usize()] == active.generation {
+            runtime.charge()?;
+            if active.path[thread.state.as_usize()] > 0
+                || (runtime.options.is_none()
+                    && active.visited[thread.state.as_usize()] == active.generation)
+            {
                 let cycle_depth = active.path[thread.state.as_usize()];
                 if cycle_depth > 0 {
                     // An empty repeat finishes its captures before taking the
@@ -356,6 +635,25 @@ impl WordNfa {
                 }
                 continue;
             }
+            if runtime.options.is_some()
+                && !active.dynamic_seen.insert(DynamicState {
+                    state: thread.state,
+                    slots: self
+                        .source_slots
+                        .iter()
+                        .map(|&slot| thread.slots[slot])
+                        .collect(),
+                    pending: thread.pending.as_ref().map(|pending| {
+                        (
+                            std::sync::Arc::as_ptr(&pending.program) as usize,
+                            pending.at,
+                        )
+                    }),
+                    capture_at: thread.capture_at,
+                })
+            {
+                continue;
+            }
             depth += 1;
             active.path[thread.state.as_usize()] = depth;
             active.stack.push(Pending::Leave(thread.state));
@@ -368,16 +666,85 @@ impl WordNfa {
                     }
                 }
                 State::Capture { next, slot, .. } => {
-                    if self.guards[slot.as_usize()]
-                        .as_ref()
-                        .is_some_and(|guard| !context.guard(guard, step))
-                    {
-                        continue;
+                    if let Some(guard) = &self.guards[slot.as_usize()] {
+                        if !context.boundary() {
+                            continue;
+                        }
+                        match guard {
+                            Guard::Never => continue,
+                            Guard::Visual
+                                if !runtime
+                                    .visual
+                                    .as_ref()
+                                    .is_some_and(|bounds| bounds.contains(&context.at)) =>
+                            {
+                                continue;
+                            }
+                            Guard::Visual => {}
+                            Guard::Backreference { id, ignore_case } => {
+                                let bindings = self.bindings(&thread.slots, &runtime.bindings);
+                                let Some(end) = runtime.backreference(
+                                    *id,
+                                    *ignore_case,
+                                    bindings.get(&format!("v{id}")).cloned(),
+                                    context.at,
+                                )?
+                                else {
+                                    continue;
+                                };
+                                if end > context.at {
+                                    thread.state = *next;
+                                    thread.wake = Some(Delay {
+                                        remaining: end - context.at,
+                                        prepared: None,
+                                    });
+                                    active.threads.push(thread);
+                                    continue;
+                                }
+                            }
+                            Guard::ComposedEnd(_) | Guard::Chance(_) => {}
+                            Guard::Transition => {
+                                if (context.at == context.length || self.match_follows(*next, 0))
+                                    && let Some(pending) = thread.pending.take()
+                                    && !self.invisible(&pending, &mut thread, true, runtime)?
+                                {
+                                    continue;
+                                }
+                            }
+                            Guard::Look { kind, program } => {
+                                let pending = PendingLook {
+                                    kind: *kind,
+                                    program: program.clone(),
+                                    at: context.at,
+                                };
+                                let follows = self.failure_chance(*next, 0);
+                                let inside =
+                                    program.failure_chance(program.nfa.start_anchored(), 0);
+                                let behind =
+                                    matches!(kind, crate::Look::Behind | crate::Look::NotBehind);
+                                let directly = thread.pending.is_some()
+                                    || self.match_follows(*next, 0)
+                                    || if behind {
+                                        follows == 0 && inside > 0
+                                    } else {
+                                        follows < inside
+                                    };
+                                if directly {
+                                    if !self.invisible(&pending, &mut thread, false, runtime)? {
+                                        continue;
+                                    }
+                                } else {
+                                    thread.pending = Some(pending);
+                                }
+                            }
+                            _ if !context.guard(guard, step) => continue,
+                            _ => {}
+                        }
                     }
                     if matches!(self.guards[slot.as_usize()], Some(Guard::Scalar(_))) {
                         thread.scalar_origin = Some(context.at);
                     }
-                    thread.slots[slot.as_usize()] = Some(context.at);
+                    thread.slots[slot.as_usize()] = Some(thread.capture_at.unwrap_or(context.at));
                     thread.state = *next;
                     active.stack.push(Pending::Visit(thread, None));
                 }
@@ -388,6 +755,9 @@ impl WordNfa {
                                 state: *state,
                                 slots: thread.slots.clone(),
                                 scalar_origin: thread.scalar_origin,
+                                wake: None,
+                                capture_at: thread.capture_at,
+                                pending: thread.pending.clone(),
                             },
                             Some(thread.state),
                         ));
@@ -399,6 +769,9 @@ impl WordNfa {
                             state: *alt2,
                             slots: thread.slots.clone(),
                             scalar_origin: thread.scalar_origin,
+                            wake: None,
+                            capture_at: thread.capture_at,
+                            pending: thread.pending.clone(),
                         },
                         Some(thread.state),
                     ));
@@ -409,6 +782,7 @@ impl WordNfa {
                 _ => active.threads.push(thread),
             }
         }
+        Ok(())
     }
     pub fn find(
         &self,
@@ -416,23 +790,84 @@ impl WordNfa {
         start: usize,
         final_newline: bool,
     ) -> Option<Vec<Option<usize>>> {
+        self.run(
+            Run {
+                start,
+                final_newline,
+                anchored: false,
+                end: None,
+                bindings: Bindings::new(),
+            },
+            &mut Runtime {
+                snapshot,
+                text: "",
+                visual: None,
+                options: None,
+                remaining: 0,
+                backreference_cache: None,
+                bindings: Bindings::new(),
+            },
+        )
+        .expect("linear execution is infallible")
+    }
+    pub fn find_line(
+        &self,
+        snapshot: &Snapshot,
+        text: &str,
+        start: usize,
+        visual: Option<RangeInclusive<usize>>,
+        options: &crate::CompileOptions,
+    ) -> Result<Option<Vec<Option<usize>>>, Error> {
+        self.run(
+            Run {
+                start,
+                final_newline: false,
+                anchored: false,
+                end: None,
+                bindings: Bindings::new(),
+            },
+            &mut Runtime {
+                snapshot,
+                text,
+                visual,
+                options: Some(options),
+                remaining: options.backtrack_limit,
+                backreference_cache: None,
+                bindings: Bindings::new(),
+            },
+        )
+    }
+    fn run(
+        &self,
+        run: Run,
+        runtime: &mut Runtime<'_>,
+    ) -> Result<Option<Vec<Option<usize>>>, Error> {
         let mut current = Active::new(self.nfa.states().len());
         let mut next = Active::new(self.nfa.states().len());
-        let mut context = Context::new(snapshot, start, final_newline, self.keyword);
-        let empty = vec![None; self.nfa.group_info().slot_len()];
+        let mut context =
+            Context::new(runtime.snapshot, run.start, run.final_newline, self.keyword);
+        let mut empty = vec![None; self.nfa.group_info().slot_len()];
+        self.seed(&mut empty, &run.bindings);
         let mut step = Step {
-            scalar_end: start,
-            next_start: start,
+            cluster_end: run.start,
+            scalar_end: run.start,
+            next_start: run.start,
             short: false,
         };
         self.closure(
             &mut current,
-            self.nfa.start_anchored(),
-            empty.clone(),
+            Thread {
+                state: self.nfa.start_anchored(),
+                slots: empty.clone(),
+                scalar_origin: None,
+                wake: None,
+                capture_at: None,
+                pending: None,
+            },
             &context,
-            None,
             &step,
-        );
+            runtime,
+        )?;
         let mut found = None;
         loop {
             let byte = context.byte();
@@ -441,25 +876,67 @@ impl WordNfa {
                     .threads
                     .iter()
                     .take_while(|thread| {
-                        !matches!(self.nfa.state(thread.state), State::Match { .. })
+                        thread.wake.is_some()
+                            || !matches!(self.nfa.state(thread.state), State::Match { .. })
+                            || run.end.is_some_and(|end| end != context.at)
                     })
                     .any(|thread| thread.scalar_origin == Some(context.at));
+                step.cluster_end = context.cluster_end();
                 step.scalar_end = context.rune_end;
                 step.next_start = if step.short {
                     context.rune_end
                 } else {
-                    context.cluster_end()
+                    step.cluster_end
                 };
             }
             let mut after = context.clone();
             if byte.is_some() {
                 after.advance();
             }
-            for thread in current.threads.drain(..) {
+            let mut preceding_scalar = false;
+            for mut thread in current.threads.drain(..) {
+                if let Some(mut delay) = thread.wake.take() {
+                    if byte.is_some() {
+                        if delay.prepared.is_none() {
+                            let end = if preceding_scalar {
+                                context.rune_end
+                            } else {
+                                step.cluster_end
+                            };
+                            let consumed = end - context.at;
+                            delay.prepared = Some((delay.remaining.saturating_sub(consumed), end));
+                        }
+                        let (remaining, capture_at) =
+                            delay.prepared.expect("scheduled reference step");
+                        if after.at == step.next_start {
+                            if remaining == 0 {
+                                // Native adds capture offsets using the length seen
+                                // by this state, then later scalars may shorten the
+                                // actual shared input advance.
+                                thread.capture_at = Some(capture_at);
+                                self.closure(&mut next, thread, &after, &step, runtime)?;
+                            } else {
+                                thread.wake = Some(Delay {
+                                    remaining,
+                                    prepared: None,
+                                });
+                                next.threads.push(thread);
+                            }
+                        } else {
+                            thread.wake = Some(delay);
+                            next.threads.push(thread);
+                        }
+                    }
+                    continue;
+                }
+                preceding_scalar |= thread.scalar_origin == Some(context.at);
                 let target = match self.nfa.state(thread.state) {
                     State::Match { .. } => {
-                        found = Some(thread.slots);
-                        break;
+                        if run.end.is_none_or(|end| end == context.at) {
+                            found = Some(thread.slots);
+                            break;
+                        }
+                        continue;
                     }
                     State::ByteRange { trans } => {
                         byte.filter(|b| trans.matches_byte(*b)).map(|_| trans.next)
@@ -469,28 +946,32 @@ impl WordNfa {
                     _ => unreachable!("closure contains only consuming and match states"),
                 };
                 if let Some(target) = target {
-                    self.closure(
-                        &mut next,
-                        target,
-                        thread.slots,
-                        &after,
-                        thread.scalar_origin,
-                        &step,
-                    );
+                    thread.state = target;
+                    thread.capture_at = None;
+                    self.closure(&mut next, thread, &after, &step, runtime)?;
                 }
             }
-            if byte.is_none() || (found.is_some() && next.threads.is_empty()) {
-                return found;
+            if byte.is_none()
+                || run.end.is_some_and(|end| context.at >= end)
+                || (found.is_some() && next.threads.is_empty())
+            {
+                return Ok(found);
             }
-            if found.is_none() && after.at == step.next_start {
+            if found.is_none() && !run.anchored && after.at == step.next_start {
                 self.closure(
                     &mut next,
-                    self.nfa.start_anchored(),
-                    empty.clone(),
+                    Thread {
+                        state: self.nfa.start_anchored(),
+                        slots: empty.clone(),
+                        scalar_origin: None,
+                        wake: None,
+                        capture_at: None,
+                        pending: None,
+                    },
                     &after,
-                    None,
                     &step,
-                );
+                    runtime,
+                )?;
             }
             current.clear();
             std::mem::swap(&mut current, &mut next);
@@ -503,5 +984,33 @@ impl WordNfa {
         })?;
         let (start, end) = self.nfa.group_info().slots(PatternID::ZERO, index)?;
         Some(slots[start]?..slots[end]?)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_large_reference_does_not_require_a_larger_compiled_pattern() {
+        let captured = "a\0\u{301}".repeat(20_000);
+        let text = captured.repeat(2);
+        let snapshot = rv_core::Buffer::new(text.clone()).snapshot();
+        let options = crate::CompileOptions::default();
+        let mut runtime = Runtime {
+            snapshot: &snapshot,
+            text: &text,
+            visual: None,
+            options: Some(&options),
+            remaining: options.backtrack_limit,
+            backreference_cache: None,
+            bindings: Bindings::new(),
+        };
+        assert_eq!(
+            runtime
+                .backreference(1, false, Some(0..captured.len()), captured.len())
+                .unwrap(),
+            Some(text.len())
+        );
     }
 }

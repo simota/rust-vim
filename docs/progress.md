@@ -2,8 +2,8 @@
 
 ## 現在
 
-M0/M1/M2の実装とローカル通過条件を完了。M3はExパーサ/Executor、非同期ファイル操作、名前展開、shell系とglobal Bool/Intオプション、Exのd/y/m/t、正規表現の基礎、Ex検索アドレス、通常/Visualの同期検索を実装した。パーサfuzzは正規表現/Exを各1801秒走査して成功した。hlsearch/incsearchのワーカーと描画も接続した。iskeywordの文字表パーサと共有する文字種の基礎をcoreへ追加し、既定のLatin1分類2文字を修正した。最新のworkspaceテストは741件/ignore0、fmt・clippy・build成功。詳細なNative/pty検証結果は末尾に記録する。
-iskeywordの境界コンパイラへの接続（既定のUnicode文字種境界を含む）、置換/global/マッピング、setのローカル定義/値とファイルMVP残件、M3全体の差分条件、M4/M5、最新cloneでの全CI/リリース検証は未達。goal active/PARTIAL。
+M0/M1/M2の実装とローカル通過条件を完了。M3はExパーサ/Executor、非同期ファイル操作、名前展開、shell系とglobal Bool/Intオプション、Exのd/y/m/t、正規表現の基礎、Ex検索アドレス、通常/Visualの同期検索を実装した。パーサfuzzは正規表現/Exを各1801秒走査して成功した。hlsearch/incsearchのワーカーと描画も接続した。iskeywordの文字表パーサと共有する文字種の基礎をcoreへ追加し、既定のLatin1分類2文字を修正した。最新のworkspaceテストは783件/ignore0、fmt・clippy・build成功。詳細なNative/pty検証結果は末尾に記録する。
+iskeywordの境界と構成原子を実装し、結合列を含む非線形の行にも共有ステップを接続した。非結合行の既存fancy経路のcapture反例、未対応構文の拒否の監査、置換/global/マッピング、setのローカル定義/値とファイルMVP残件、M3全体の差分条件、M4/M5、最新cloneでの全CI/リリース検証は未達。goal active/PARTIAL。
 
 ## 作業の範囲と検証計画
 
@@ -11,7 +11,7 @@ iskeywordの境界コンパイラへの接続（既定のUnicode文字種境界�
 
 ## 次の作業
 
-次は共有したKeywordSetを境界コンパイラへ接続する。既定のRust標準単語境界への単純写像にも日本語/絵文字の反例があり、前後の文字種の差を保つ必要がある。設定値だけの変換で完了にしない。続く置換/global/マッピング、setのローカル定義/値、ファイル名補完/制御文字とfilename残構文も保持する。既存のEx差分をMVP各コマンド5件以上/合計100件以上のM3全体条件の達成とは扱わない。engineからrv-exへの逆依存とライブラリのI/Oを追加しない。
+次は非結合行の既存fancy経路に残る、先読みから外側へのcaptureコピーと後読みの選択順を修正する。aa上の\(\(.\)\@=.\)\1と、aaaab上の\(a\|aa\)\@<=bは、本文をそのまま渡したNativeでも不一致を再現した。結合列の新実行経路を非結合行へ一般化するかを、同じ先行失敗から検証する。未対応構文の拒否と初期反復記号/構成原子の境界も監査し、正規表現全体のチェックは開いたままにする。続く置換/global/マッピング、setのローカル定義/値、ファイル名補完/制御文字とfilename残構文も保持する。既存のEx差分をMVP各コマンド5件以上/合計100件以上のM3全体条件の達成とは扱わない。engineからrv-exへの逆依存とライブラリのI/Oを追加しない。
 
 ## 最新M2の検証証拠
 
@@ -30,7 +30,7 @@ iskeywordの境界コンパイラへの接続（既定のUnicode文字種境界�
 
 ## 残る範囲
 
-M3〜M5、最新commitのcloneで全CI/リリース検証は未達。M2は全項目のローカル通過条件を満たした。人の確認待ちは既存4件だけ。goal active/PARTIAL。
+M3〜M5、最新commitのcloneで全CI/リリース検証は未達。M2は全項目のローカル通過条件を満たした。人の確認待ちは既存5件だけ。goal active/PARTIAL。
 
 ## 環境
 
@@ -1593,3 +1593,21 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - 非線形30ケースを再開時に再現できるようscripts/probe-regex-nonlinear.pyへ保持した。/tmp/rust-vim-composition-nonlinear-repo.logはexit1、target/regex-nonlinear-probe.jsonに8不一致を含む全case/Native/Rust/原入力を残す。この失敗probeは成功CIや一致件数へ数えず、次の修正対象として記録する。元の104ケースと51反例を成功corpusへ残し、既存corpusのケース/fieldも維持している。
 - Rust8ファイルを変更2crate/全workspace/全target clippy/Native/ptyで、Python3ファイルを構成3,247/通常検索200/非線形probe30（8不一致の再現）で、ci.shの追加行を実行/構文検査で、文書4ファイルをコード/実測に照合する。16変更ファイルのhash、terminal結果、成功matrixと未解決8例を別にした監査を/tmp/rust-vim-composition-audit.jsonへ保存する。依存追加なし、rv-regexはcore/regex-cursor/fancy-regexのまま、I/O/thread/unsafeのcore/engineへの追加なし。生成されたPython cacheだけを削除する。追加TODO/FIXME/DEFERREDは0、git diff --check成功。
 - 次は非線形8反例の実行接続を進める。未対応構文全体、他M3、M4/M5、最新clone全条件は未達。人の確認待ちは既存5件のまま、goal active/PARTIAL。
+
+
+## 非線形の結合列と遅延アサーション（2026-11-07）
+
+- 前turnは813a3beで構成原子/線形の共有ステップを実装/検証/コミットしておりprogress。再開後に作業指示/最新記録を再読した。coding-plan/debug/implementで残る非線形30ケースの8反例を調べ、WordNfaを行単位の非線形実行へ接続した。全goalをM0〜M5と最終リリース条件のまま維持し、質問/外部送信/新しい人の確認待ちを増やさない。
+- 最初の2単体は両方失敗/exit101（/tmp/rust-vim-nonlinear-tests-before.log）。既存の公開Thompson NFAを調整役にし、結合列がある行だけ後方参照/子アサーションを同じ入力ステップで実行する。行の捕捉範囲をfancyの実キャプチャへ再現して照合し、空/未設定の参照、case/smartcase、Arabic、Visualと行offsetを保つ。元の30件はdriverの再build後に成功（同-second-native.log）。最初は古いdriverを走らせていたので、その比較は最終結果の根拠にしない。
+- 拡張1,506件は312不一致/exit1（同-expanded-before.log）。境界の先行3単体は失敗（同-boundaries-before.log）。未設定のcaptureはNativeのmatch_backrefどおり空へ一致し、短い参照は共有ステップの終端まで進む。実効caseを参照にも渡し、同-boundaries-after.logで5単体が成功した。既存構成3,247件も維持した。全ケースを一度にdriverへ渡した実行は60秒timeoutとなった（同-expanded-second.log）。重複状態と直前の式のキャッシュを調べ、ケース別では0.4秒未満と確認した。新比較器はケース/fieldを減らさず150件ずつ渡す。最新release性能の成功と混同しない。
+- 前後アサーションを単に即時評価するだけではNativeと異なるため、固定NFAのfailure_chance/match_followsとPostponed Invisible Matchを確認した。子NFAには全体のMatchEdgeを付けない。遅延した子のcaptureコピーで外側の未設定captureを消去する順序、\zsをコピーしないこと、\zeをコピーすることを実装した。重複判定は同一状態でもsource capture/保留アサーション/捕捉offsetが異なる経路を残す。入れ子の調整役は親の残りの上限を共有する。clippyのboolean/type_complexityの2指摘は型定義とis_none_orで直し、抑制は追加しない（同-pim-clippy.log/同-pim-clippy-fixed.log）。
+- sentinel空行を追加すると後読みが前行へ進み、captureが空になることを独立したNativeで確認した（/tmp/rv-nonlinear-behind-detail.vim/json）。新比較器は実本文を先頭行からそのまま渡し、全10captureはsubmatch(n,1)の行配列から復号する。元の30反例/既存の比較器を削らず、新しい非線形コーパスだけ入力を正した。正した1,506件は5不一致まで減った（同-native-real-input.log）。
+- 残る\(a.\|.\)\1は先行単体が失敗（同-priority-before.log）。/tmpの既存固定ソースのコピーでNFAログを有効化し、先行する参照がclen=3でMATCHを次ステップへ置いた後、後順位のscalarがclen=1へ短くすることを確認した（/tmp/rust-vim-nfa-debug/nfa_regexp_run.log）。捕捉offsetと実際の入力位置を分け、NFA_SKIP相当の残りbyte数を各ステップで減らす。修正後11単体が成功（同-priority-after.log）、1,506件の通常Nativeも全範囲/10capture/errorが一致した（同-priority-native.log）。debug版は診断だけに使い、期待値を置き換えない。
+- 後続が構成原子である外側captureの追加反例はNativeで失敗を確認し（同-composed-outer-diagnostic.log）、先行単体も失敗（同-composed-before.log）。原子の開始/終端メタデータでmatch_followsが原子の先を見るよう直し、12単体と同じNative2ケースが成功（同-composed-after.log/同-composed-outer-after.log）。magic/文字表/Visualも追加した1,698件はVisual3件で失敗（同-options-native.log）。cursor()が構成文字上の指定byteを基底へ丸めていたので、vの種類を設定してから選択マークを直接設定し、getposの同値も検査する。Nativeの入力を正すと32診断が成功（同-visual-marks.log）。行offset/範囲外/選択なしの単体も追加し、integration13件が成功（同-visual-after.log）。
+- 大きい捕捉が式の展開上限へ達するという仮説は、先行の独立adapterテストで否定された（同-large-before.log、exit0）。6万scalar・NUL/構成文字を含む参照も元の式で成功したため、照合方式を推測で変更しない。この境界テスト1件は保持する。新Rustテストはintegration13/adapter1の計14件。
+- 最終総合検証/tmp/rust-vim-nonlinear-final-checks-result.json/final-checks.logは2026-11-06T21:48:36.843539Z（JST 2026-11-07）returncode0。変更rv-regex tests69、fmt、workspace/all-targets/all-features clippy -D warnings、workspace/all-features tests783/ignore0、全feature build、regex/incsearch/ex/diff driver build、ci.shのsh -nが成功。最新cloneの全CI/最新release性能/最終リリース条件の代用にはしない。
+- 最終非線形/tmp/rust-vim-nonlinear-final-native-result.json/final-native.logは2026-11-06T21:51:26.967082Z returncode0。元の30ケースを先頭へ維持し、5 magic状態/case/smartcase/Arabic/入れ子/空参照/文字表/Visual/構成原子を含む1,706件が全範囲/全10capture/error一致。新比較器をCIへ追加した。元のprobe-regex-nonlinear.pyの30件も同-priority-probe.logで成功した。
+- 最終の既存比較/tmp/rust-vim-nonlinear-final-regressions-result.json/final-regressions.logは2026-11-06T21:53:01.830753Z returncode0。構成3,247/制御6,750/構文2,045（対応一致1,765/明示拒否280）/regex162/単語境界2,049/ハイライト79/通常検索200/入力119と、検索pty11/hlsearch pty1/incsearch pty1（計13）・端末復元が成功。通常検索の全43register/71mark/元ファイルbytes、入力119の全文/cursor/保存pattern/command/全文styleを維持する。明示拒否280をNativeとの一致へ数えない。
+- Rust4ファイルをrv-regex/全workspace/全target clippy/Native/ptyで、Python1ファイルを新1,706件で、ci.shの追加行を実行とsh -nで、文書3ファイルをコード/実測へ照合する。9変更ファイルのhashとterminal結果を/tmp/rust-vim-nonlinear-audit.jsonへ保存する。依存追加なし、rv-regexはcore/regex-cursor/fancy-regexのまま、core/engineのI/O/thread/unsafeの追加なし。生成されたPython cacheだけを除去する。git diff --check成功。
+- coding-reviewの差分検査で、非結合の既存fancy経路に2つのcapture反例を再確認した。aa上の\(\(.\)\@=.\)\1はNativeがa/外側capture空、Rustはaa/外側a。aaaab上の\(a\|aa\)\@<=bはNativeのcaptureがaa、Rustはaだった。空sentinelを加えない同じ本文で比較しており、入力の不具合ではない（target/regex-nonlinear-ascii-audit.json）。この失敗を意図的差異/未対応ラベル/人の確認待ちへ移さず、次の修正対象にする。今回の結合列1,706件だけで正規表現全体を完了とは扱わない。
+- 未対応構文全体、置換/global/マッピング/設定/ファイルMVP等の他M3、M4/M5、最新clone全条件は未達。人の確認待ちは既存5件のまま、goal active/PARTIAL。

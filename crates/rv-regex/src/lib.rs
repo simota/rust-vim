@@ -63,7 +63,10 @@ enum Engine {
         matcher: word_nfa::WordNfa,
         ascii_fast: bool,
     },
-    Backtracking(fancy_regex::Regex),
+    Backtracking {
+        regex: fancy_regex::Regex,
+        coordinator: word_nfa::WordNfa,
+    },
 }
 pub struct Regex {
     engine: Engine,
@@ -76,6 +79,7 @@ pub struct Regex {
 }
 struct Emitter {
     backtracking: bool,
+    coordinator: Option<rv_core::KeywordSet>,
     guards: Vec<Guard>,
     word: Option<word_assertions::WordAssertions>,
     ignore_case: bool,
@@ -118,8 +122,8 @@ impl Emitter {
         };
         format!("(?:{base}){tail}")
     }
-    fn emit(&mut self, expr: &Expr) -> String {
-        match expr {
+    fn emit(&mut self, expr: &Expr) -> Result<String, Error> {
+        let body = match expr {
             Expr::Empty => String::new(),
             Expr::Literal(c) => {
                 let body = literal(*c);
@@ -136,12 +140,22 @@ impl Emitter {
                 }
             }
             Expr::Composed { base, marks } => {
+                let id = self.guards.len();
                 let guard = self.guard(Guard::Marks(marks.clone()));
                 let base = base.map_or_else(|| ".".to_owned(), |c| format!("(?-i:{})", literal(c)));
-                format!("{guard}{}", self.cluster(base, marks.is_empty()))
+                let body = self.cluster(base, marks.is_empty());
+                let end = if self.coordinator.is_some() {
+                    self.guard(Guard::ComposedEnd(id))
+                } else {
+                    String::new()
+                };
+                format!("{guard}{body}{end}")
             }
             Expr::Any(newline) => {
-                let base = self.cluster(".".into(), true);
+                let mut base = self.cluster(".".into(), true);
+                if self.coordinator.is_some() {
+                    base = format!("{}{base}", self.guard(Guard::Chance(1)));
+                }
                 if *newline {
                     format!(r"(?:{base}|\n)")
                 } else {
@@ -193,24 +207,31 @@ impl Emitter {
                 } else {
                     format!("(?-i:[[{contents}]&&[^\\n]])")
                 };
-                let base = self.cluster(base, true);
+                let mut base = self.cluster(base, true);
+                if self.coordinator.is_some() {
+                    base = format!("{}{base}", self.guard(Guard::Chance(50)));
+                }
                 if *newline {
                     format!("(?:{base}|\\n)")
                 } else {
                     base
                 }
             }
-            Expr::Sequence(nodes) => nodes.iter().map(|node| self.emit(node)).collect::<String>(),
+            Expr::Sequence(nodes) => nodes
+                .iter()
+                .map(|node| self.emit(node))
+                .collect::<Result<Vec<_>, _>>()?
+                .concat(),
             Expr::Alternative(nodes) => format!(
                 "(?:{})",
                 nodes
                     .iter()
                     .map(|node| self.emit(node))
-                    .collect::<Vec<_>>()
+                    .collect::<Result<Vec<_>, _>>()?
                     .join("|")
             ),
             Expr::Group { id, expr } => {
-                let body = self.emit(expr);
+                let body = self.emit(expr)?;
                 if let Some(id) = id {
                     format!("(?P<v{id}>{body})")
                 } else {
@@ -223,7 +244,7 @@ impl Emitter {
                 max,
                 greedy,
             } => {
-                let mut body = self.emit(expr);
+                let mut body = self.emit(expr)?;
                 if self.backtracking && expr.nullable() {
                     // Keep the repeated capture in the backtracking VM. Delegating
                     // it to the linear engine drops the last empty iteration.
@@ -236,9 +257,52 @@ impl Emitter {
                 };
                 format!("(?:{body}){repeat}{}", if *greedy { "" } else { "?" })
             }
-            Expr::Backreference(id) => format!("\\k<v{id}>"),
+            Expr::Backreference(id) => {
+                if self.coordinator.is_some() {
+                    self.guard(Guard::Backreference {
+                        id: *id,
+                        ignore_case: self.ignore_case,
+                    })
+                } else {
+                    format!("\\k<v{id}>")
+                }
+            }
+            Expr::Look { expr, kind } if self.coordinator.is_some() => {
+                let keyword = self.coordinator.expect("coordinator keyword");
+                let mut child = Self {
+                    backtracking: false,
+                    coordinator: Some(keyword),
+                    guards: Vec::new(),
+                    word: None,
+                    ignore_case: self.ignore_case,
+                    starts: self.starts,
+                    ends: self.ends,
+                    visuals: self.visuals,
+                };
+                let body = child.emit(expr)?;
+                self.starts = child.starts;
+                self.ends = child.ends;
+                self.visuals = child.visuals;
+                let program = word_nfa::WordNfa::compile(
+                    &format!("(?m{})(?:{body})", if self.ignore_case { "i" } else { "" }),
+                    keyword,
+                    child.guards,
+                )?;
+                // Invisible subprograms own captures too. Declare their names in
+                // the parent without executing them on the normal path.
+                let mut declarations = String::new();
+                for name in program.names() {
+                    declarations
+                        .push_str(&format!("(?:{}(?P<{name}>))?", self.guard(Guard::Never)));
+                }
+                let guard = self.guard(Guard::Look {
+                    kind: *kind,
+                    program: std::sync::Arc::new(program),
+                });
+                format!("{declarations}{guard}")
+            }
             Expr::Look { expr, kind } => {
-                let body = self.emit(expr);
+                let body = self.emit(expr)?;
                 format!(
                     "(?{}{body})",
                     match kind {
@@ -262,9 +326,35 @@ impl Emitter {
             Expr::Visual => {
                 let n = self.visuals;
                 self.visuals += 1;
-                format!("(?P<vis{n}>)")
+                let guard = if self.coordinator.is_some() {
+                    self.guard(Guard::Visual)
+                } else {
+                    String::new()
+                };
+                format!("{guard}(?P<vis{n}>)")
             }
-        }
+        };
+        Ok(
+            if self.coordinator.is_some()
+                && matches!(
+                    expr,
+                    Expr::Literal(_)
+                        | Expr::Composed { .. }
+                        | Expr::Any(_)
+                        | Expr::Class { .. }
+                        | Expr::WordStart
+                        | Expr::WordEnd
+                        | Expr::StartLine
+                        | Expr::EndLine
+                        | Expr::Look { .. }
+                        | Expr::Backreference(_)
+                )
+            {
+                format!("{body}{}", self.guard(Guard::Transition))
+            } else {
+                body
+            },
+        )
     }
 }
 fn candidate_start(snapshot: &Snapshot, mut at: usize, lower: usize) -> usize {
@@ -339,6 +429,7 @@ impl Regex {
         let backtracking = ast.expr.fancy() || word_fancy;
         let mut emitter = Emitter {
             backtracking,
+            coordinator: None,
             guards: Vec::new(),
             word: (boundaries && (ast.expr.fancy() || word_fancy))
                 .then(|| word_assertions::WordAssertions::new(options.keyword)),
@@ -347,7 +438,7 @@ impl Regex {
             ends: 0,
             visuals: 0,
         };
-        let body = emitter.emit(&ast.expr);
+        let body = emitter.emit(&ast.expr)?;
         let start_edge = if backtracking {
             Guard::MatchEdge.assertion()
         } else {
@@ -359,7 +450,27 @@ impl Regex {
             if ignore { "i" } else { "" }
         );
         let engine = if backtracking {
-            Engine::Backtracking(fancy(&template, &options)?)
+            let mut coordinator = Emitter {
+                backtracking: false,
+                coordinator: Some(options.keyword),
+                guards: Vec::new(),
+                word: None,
+                ignore_case: ignore,
+                starts: 0,
+                ends: 0,
+                visuals: 0,
+            };
+            let body = coordinator.emit(&ast.expr)?;
+            let edge = coordinator.guard(Guard::MatchEdge);
+            let program = format!("(?m{})(?:{body}){edge}", if ignore { "i" } else { "" });
+            Engine::Backtracking {
+                regex: fancy(&template, &options)?,
+                coordinator: word_nfa::WordNfa::compile(
+                    &program,
+                    options.keyword,
+                    coordinator.guards,
+                )?,
+            }
         } else {
             let prefilter = if boundaries {
                 None
@@ -388,7 +499,7 @@ impl Regex {
     pub fn engine_kind(&self) -> EngineKind {
         match self.engine {
             Engine::Linear { .. } => EngineKind::Linear,
-            Engine::Backtracking(_) => EngineKind::Backtracking,
+            Engine::Backtracking { .. } => EngineKind::Backtracking,
         }
     }
     fn result(
@@ -486,7 +597,7 @@ impl Regex {
                     })
                 }))
             }
-            Engine::Backtracking(regex) => {
+            Engine::Backtracking { regex, coordinator } => {
                 if self.visuals > 0 && visual.is_none() {
                     return Ok(None);
                 }
@@ -498,6 +609,39 @@ impl Regex {
                         text.pop();
                     }
                     if start > offset + text.len() {
+                        offset = next;
+                        continue;
+                    }
+                    if text
+                        .chars()
+                        .zip(text.chars().skip(1))
+                        .any(|(a, b)| composition::joins(a, b))
+                    {
+                        let line = rv_core::Buffer::new(text.clone()).snapshot();
+                        let bounds = visual.as_ref().and_then(|bounds| {
+                            (*bounds.end() >= offset && *bounds.start() <= offset + text.len())
+                                .then(|| {
+                                    bounds.start().saturating_sub(offset)
+                                        ..=bounds.end().saturating_sub(offset).min(text.len())
+                                })
+                        });
+                        if let Some(slots) = coordinator.find_line(
+                            &line,
+                            &text,
+                            start.saturating_sub(offset),
+                            bounds,
+                            &self.options,
+                        )? {
+                            let range = coordinator.group(&slots, None).expect("whole match");
+                            return Ok(Some(self.result(
+                                offset + range.start..offset + range.end,
+                                |name| {
+                                    coordinator
+                                        .group(&slots, Some(name))
+                                        .map(|range| offset + range.start..offset + range.end)
+                                },
+                            )));
+                        }
                         offset = next;
                         continue;
                     }

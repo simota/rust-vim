@@ -8,6 +8,19 @@ pub(super) fn joins(previous: char, next: char) -> bool {
 }
 #[derive(Clone, Debug)]
 pub(super) enum Guard {
+    Never,
+    Chance(u8),
+    Transition,
+    ComposedEnd(usize),
+    Visual,
+    Backreference {
+        id: usize,
+        ignore_case: bool,
+    },
+    Look {
+        kind: crate::Look,
+        program: std::sync::Arc<crate::word_nfa::WordNfa>,
+    },
     ClusterEnd,
     Scalar(regex_cursor::engines::meta::Regex),
     ShortStep,
@@ -20,6 +33,7 @@ impl Guard {
     pub fn assertion(&self) -> String {
         let composing = composing_class();
         match self {
+            Self::ComposedEnd(_) | Self::Chance(_) | Self::Transition | Self::Never | Self::Visual | Self::Backreference { .. } | Self::Look { .. } => unreachable!("coordinator guard"),
             Self::Scalar(_) | Self::LongStep => String::new(),
             Self::ShortStep => "(?!)".to_owned(),
             Self::ClusterEnd => format!(r"(?-i:(?!{composing})(?!(?<=\x{{644}})[\x{{622}}\x{{623}}\x{{625}}\x{{627}}]))"),

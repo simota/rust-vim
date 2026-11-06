@@ -46,6 +46,7 @@ python3 scripts/differential-regex.py
 python3 scripts/differential-regex-syntax.py
 python3 scripts/differential-regex-controls.py
 python3 scripts/differential-regex-composing.py
+python3 scripts/differential-regex-nonlinear.py
 python3 scripts/differential-word-boundaries.py
 python3 scripts/differential-highlights.py
 python3 scripts/differential-incsearch.py

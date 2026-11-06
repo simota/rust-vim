@@ -1,0 +1,166 @@
+use rv_core::Buffer;
+use rv_regex::{CompileOptions, Regex};
+
+#[test]
+fn backreferences_use_the_capture_from_the_shared_input_step() {
+    let snapshot = Buffer::new("a\u{301}a\u{301}".into()).snapshot();
+    for pattern in [r"\(a\|.\)\1", r"\(.\|a\)\1"] {
+        assert!(
+            Regex::compile(pattern, CompileOptions::default())
+                .unwrap()
+                .find(&snapshot, 0, None)
+                .unwrap()
+                .is_none(),
+            "{pattern}"
+        );
+    }
+}
+
+#[test]
+fn a_lookahead_does_not_isolate_the_competing_outer_scalar_state() {
+    let snapshot = Buffer::new("a\u{301}b".into()).snapshot();
+    let found = Regex::compile(r"a\|.\@=.", CompileOptions::default())
+        .unwrap()
+        .find(&snapshot, 0, None)
+        .unwrap()
+        .unwrap();
+    assert_eq!(found.range, 1..3);
+}
+
+#[test]
+fn a_short_backreference_consumes_the_shared_cluster_step() {
+    let snapshot = Buffer::new("a\u{301}".into()).snapshot();
+    let found = Regex::compile(r"\(a\|.\)\@=\1", CompileOptions::default())
+        .unwrap()
+        .find(&snapshot, 0, None)
+        .unwrap()
+        .unwrap();
+    assert_eq!(found.range, 0..3);
+    assert_eq!(found.groups[1], Some(0..1));
+}
+
+#[test]
+fn an_unset_capture_backreference_matches_empty() {
+    let snapshot = Buffer::new("a\u{301}".into()).snapshot();
+    let found = Regex::compile(r"\(b\)\?\1.", CompileOptions::default())
+        .unwrap()
+        .find(&snapshot, 0, None)
+        .unwrap()
+        .unwrap();
+    assert_eq!(found.range, 0..3);
+    assert_eq!(found.groups[1], None);
+}
+
+#[test]
+fn backreferences_follow_the_effective_case_setting() {
+    let snapshot = Buffer::new("A\u{301}a\u{301}".into()).snapshot();
+    let found = Regex::compile(r"\(.\)\1\c", CompileOptions::default())
+        .unwrap()
+        .find(&snapshot, 0, None)
+        .unwrap()
+        .unwrap();
+    assert_eq!(found.range, 0..6);
+    assert_eq!(found.groups[1], Some(0..3));
+}
+
+#[test]
+fn postponed_lookahead_keeps_native_capture_copy_order() {
+    let snapshot = Buffer::new("a\u{301}a\u{301}".into()).snapshot();
+    let found = Regex::compile(r"\(\(.\)\@=.\)\1", CompileOptions::default())
+        .unwrap()
+        .find(&snapshot, 0, None)
+        .unwrap()
+        .unwrap();
+    assert_eq!(found.range, 0..3);
+    assert_eq!(found.groups[1], None);
+    assert_eq!(found.groups[2], Some(0..3));
+}
+
+#[test]
+fn lookahead_does_not_copy_its_reported_start() {
+    let snapshot = Buffer::new("a\u{301}".into()).snapshot();
+    let found = Regex::compile(r"\(.\zs\)\@=.", CompileOptions::default())
+        .unwrap()
+        .find(&snapshot, 0, None)
+        .unwrap()
+        .unwrap();
+    assert_eq!(found.range, 0..3);
+    assert_eq!(found.groups[1], Some(0..3));
+}
+
+#[test]
+fn delayed_lookahead_is_checked_after_an_empty_reference() {
+    let snapshot = Buffer::new("a\u{301}a\u{301}".into()).snapshot();
+    let found = Regex::compile(r"\(.\)\@=\1\zs.", CompileOptions::default())
+        .unwrap()
+        .find(&snapshot, 0, None)
+        .unwrap()
+        .unwrap();
+    assert_eq!(found.range, 0..3);
+    assert_eq!(found.groups[1], Some(0..3));
+}
+
+#[test]
+fn behind_assertion_keeps_the_earliest_successful_capture() {
+    let snapshot = Buffer::new("a\u{301}aaaab".into()).snapshot();
+    let found = Regex::compile(r"\(a\|aa\)\@<=b", CompileOptions::default())
+        .unwrap()
+        .find(&snapshot, 0, None)
+        .unwrap()
+        .unwrap();
+    assert_eq!(found.range, 7..8);
+    assert_eq!(found.groups[1], Some(5..7));
+}
+
+#[test]
+fn nested_non_linear_execution_shares_the_limit() {
+    let snapshot = Buffer::new("a\u{301}a\u{301}".into()).snapshot();
+    let regex = Regex::compile(
+        r"\(.\@=.\)\@=.",
+        CompileOptions {
+            backtrack_limit: 5,
+            ..CompileOptions::default()
+        },
+    )
+    .unwrap();
+    assert!(matches!(
+        regex.find(&snapshot, 0, None),
+        Err(rv_regex::Error::Search(_))
+    ));
+}
+
+#[test]
+fn a_later_scalar_can_shorten_the_step_after_a_successful_reference() {
+    let snapshot = Buffer::new("a\u{301}a\u{301}".into()).snapshot();
+    assert!(
+        Regex::compile(r"\(a.\|.\)\1", CompileOptions::default())
+            .unwrap()
+            .find(&snapshot, 0, None)
+            .unwrap()
+            .is_none()
+    );
+}
+
+#[test]
+fn a_following_composed_atom_keeps_the_lookahead_immediate() {
+    let snapshot = Buffer::new("a\u{301}a\u{301}".into()).snapshot();
+    let found = Regex::compile("\\(\\(.\\)\\@=a\u{301}\\)\\1", CompileOptions::default())
+        .unwrap()
+        .find(&snapshot, 0, None)
+        .unwrap()
+        .unwrap();
+    assert_eq!(found.range, 0..6);
+    assert_eq!(found.groups[1], Some(0..3));
+    assert_eq!(found.groups[2], Some(0..3));
+}
+
+#[test]
+fn coordinated_visual_matches_translate_line_offsets_and_capture_ranges() {
+    let snapshot = Buffer::new("prefix\na\u{301}a\u{301}".into()).snapshot();
+    let regex = Regex::compile(r"\%V\(.\)\1", CompileOptions::default()).unwrap();
+    let found = regex.find(&snapshot, 0, Some(7..=7)).unwrap().unwrap();
+    assert_eq!(found.range, 7..13);
+    assert_eq!(found.groups[1], Some(7..10));
+    assert!(regex.find(&snapshot, 8, Some(7..=7)).unwrap().is_none());
+    assert!(regex.find(&snapshot, 0, None).unwrap().is_none());
+}
