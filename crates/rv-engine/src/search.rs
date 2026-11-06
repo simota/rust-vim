@@ -1,10 +1,34 @@
 use crate::{Editor, OptionValue};
 use rv_core::Pos;
 
+pub(super) enum SearchFailure {
+    NotFound,
+    Error(String),
+}
+impl std::fmt::Display for SearchFailure {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::NotFound => f.write_str("検索パターンが見つかりません"),
+            Self::Error(error) => f.write_str(error),
+        }
+    }
+}
+impl From<String> for SearchFailure {
+    fn from(error: String) -> Self {
+        Self::Error(error)
+    }
+}
+impl From<&str> for SearchFailure {
+    fn from(error: &str) -> Self {
+        Self::Error(error.into())
+    }
+}
+
 struct SearchPositions<'a> {
     buffer: &'a rv_core::Buffer,
     line: Option<(usize, usize, usize)>,
 }
+type SearchCandidate = ((u8, usize, usize), Pos, std::ops::Range<usize>);
 impl SearchPositions<'_> {
     fn at(&mut self, byte: usize) -> Pos {
         if let Some((start, end, line)) = self.line
@@ -45,7 +69,14 @@ impl SearchPositions<'_> {
 
 impl Editor {
     pub(super) fn search_visual_range(&self) -> Option<std::ops::RangeInclusive<usize>> {
+        self.search_visual_range_at(None)
+    }
+    pub(super) fn search_visual_range_at(
+        &self,
+        cursor: Option<Pos>,
+    ) -> Option<std::ops::RangeInclusive<usize>> {
         let (a, b) = if let Some((mut a, mut b, kind)) = self.visual_selection() {
+            b = cursor.unwrap_or(b);
             if kind == crate::VisualKind::Line {
                 let first = a.line.min(b.line);
                 let last = a.line.max(b.line);
@@ -183,7 +214,7 @@ pub(super) struct SearchOffset {
     end: bool,
     amount: i64,
 }
-fn parse_offset(text: &str) -> Result<(SearchOffset, &str), String> {
+pub(super) fn parse_offset(text: &str) -> Result<(SearchOffset, &str), String> {
     let mut result = SearchOffset::default();
     let mut rest = text;
     match rest.as_bytes().first() {
@@ -220,8 +251,23 @@ pub(super) struct SearchInput {
     pub op: Option<crate::Operator>,
     pub register: Option<crate::RegisterName>,
     pub count: Option<u32>,
+    pub origin: Pos,
+    pub topline: usize,
+    pub top_screen_row: usize,
+    pub desired_column: Option<crate::motion::Column>,
+    pub preview_started: bool,
 }
 impl Editor {
+    pub(super) fn restore_search_origin(&mut self) {
+        if let Some(input) = self.search_input {
+            let pos = self.buffer().floor_pos(input.origin);
+            let window = &mut self.windows[self.active_window];
+            window.cursor = pos;
+            window.topline = input.topline;
+            window.top_screen_row = input.top_screen_row;
+            window.desired_column = input.desired_column;
+        }
+    }
     pub(super) fn complete_search_input(&mut self, raw: &str, input: SearchInput) {
         self.save_search_change(raw);
         self.search_forward = input.forward;
@@ -294,7 +340,7 @@ impl Editor {
         }
         self.commit_search_result(before, result.map(|(next, _)| next), op, register);
     }
-    fn normal_search_position(&self, mut pos: Pos) -> Pos {
+    pub(super) fn normal_search_position(&self, mut pos: Pos) -> Pos {
         let line = self.buffer().line_content(pos.line).expect("match line");
         pos.byte = pos
             .byte
@@ -400,10 +446,22 @@ impl Editor {
     }
     fn find_search_position(
         &self,
-        mut position: Pos,
+        position: Pos,
         forward: bool,
         count: u32,
     ) -> Result<(Pos, bool), String> {
+        self.find_search_match(position, forward, count, false, &mut || false)
+            .map(|(position, wrapped, _)| (position, wrapped))
+            .map_err(|error| error.to_string())
+    }
+    pub(super) fn find_search_match(
+        &self,
+        mut position: Pos,
+        forward: bool,
+        count: u32,
+        preview: bool,
+        cancelled: &mut dyn FnMut() -> bool,
+    ) -> Result<(Pos, bool, std::ops::Range<usize>), SearchFailure> {
         let pattern = self
             .search_pattern
             .as_ref()
@@ -428,22 +486,27 @@ impl Editor {
                 self.shift_search_position(position, -i128::from(self.search_offset.amount));
         }
         let mut wrapped = false;
+        let byte = self.buffer().pos_to_byte(position).unwrap_or(0);
+        let mut selected = byte..byte;
         for _ in 0..count {
-            let mut best: Option<((u8, usize, usize), Pos)> = None;
+            let mut best: Option<SearchCandidate> = None;
             let mut start = 0;
             let mut index = 0;
             let mut positions = SearchPositions {
                 buffer: self.buffer(),
                 line: None,
             };
-            while let Some(found) = regex
-                .find(&snapshot, start, visual.clone())
-                .map_err(|e| e.to_string())?
-            {
+            while !cancelled() {
+                let Some(found) = regex
+                    .find(&snapshot, start, visual.clone())
+                    .map_err(|e| e.to_string())?
+                else {
+                    break;
+                };
                 let consumed = positions.at(found.consumed.start).line;
                 let reported = positions.at(found.range.start);
                 let end_pos = positions.at(found.range.end);
-                let target = if self.search_offset.end && !found.range.is_empty() {
+                let target = if self.search_offset.end && !preview && !found.range.is_empty() {
                     let (chunk, offset) = snapshot
                         .chunk_at_byte(found.range.end - 1)
                         .expect("match end chunk");
@@ -458,7 +521,7 @@ impl Editor {
                 if !forward
                     && outside == 0
                     && consumed > position.line
-                    && best.is_some_and(|(rank, _)| rank.0 == 0)
+                    && best.as_ref().is_some_and(|(rank, _, _)| rank.0 == 0)
                 {
                     break;
                 }
@@ -512,11 +575,13 @@ impl Editor {
                     None
                 };
                 if let Some(rank) = rank
-                    && best.is_none_or(|(previous, _)| rank < previous)
+                    && best
+                        .as_ref()
+                        .is_none_or(|(previous, _, _)| rank < *previous)
                 {
-                    best = Some((rank, target));
+                    best = Some((rank, target, found.range.clone()));
                 }
-                if forward && best.is_some_and(|(rank, _)| rank.0 == 0) {
+                if forward && best.as_ref().is_some_and(|(rank, _, _)| rank.0 == 0) {
                     break;
                 }
                 index += 1;
@@ -546,20 +611,24 @@ impl Editor {
                     })
                     .expect("next line");
             }
-            let (rank, next) = best.ok_or("検索パターンが見つかりません")?;
+            if cancelled() {
+                return Err("検索を取り消しました".into());
+            }
+            let (rank, next, range) = best.ok_or(SearchFailure::NotFound)?;
+            selected = range;
             wrapped |= rank.0 == 1;
             position = next;
             outside = 0;
         }
-        if self.search_offset.line {
+        if !preview && self.search_offset.line {
             position.line = (position.line as i128 + i128::from(self.search_offset.amount))
                 .clamp(0, (total - 1) as i128) as usize;
             position.byte = 0;
-        } else if self.search_offset.amount != 0 {
+        } else if !preview && self.search_offset.amount != 0 {
             position = self
                 .shift_search_position(position, i128::from(self.search_offset.amount))
                 .0;
         }
-        Ok((position, wrapped))
+        Ok((position, wrapped, selected))
     }
 }

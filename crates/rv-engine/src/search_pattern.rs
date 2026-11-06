@@ -41,16 +41,17 @@ fn scan(
     start: usize,
     delimiter: Option<char>,
     unquote_question: bool,
-) -> (Option<usize>, String) {
+) -> (Option<usize>, String, char) {
     let mut chars = text.char_indices().peekable();
     while chars.peek().is_some_and(|(at, _)| *at < start) {
         chars.next();
     }
     let mut magic = true;
+    let mut final_magic = 'm';
     let mut output = String::new();
     while let Some((at, c)) = chars.next() {
         if Some(c) == delimiter {
-            return (Some(at + c.len_utf8()), output);
+            return (Some(at + c.len_utf8()), output, final_magic);
         }
         output.push(c);
         if c == '[' && magic {
@@ -63,6 +64,9 @@ fn scan(
                     output.pop();
                 }
                 output.push(next);
+                if matches!(next, 'v' | 'V') {
+                    final_magic = next;
+                }
                 if next == '[' && !magic {
                     class_end(&mut chars);
                     let end = chars.peek().map_or(text.len(), |(at, _)| *at);
@@ -79,7 +83,24 @@ fn scan(
             output.push(next);
         }
     }
-    (None, output)
+    (None, output, final_magic)
+}
+pub(super) fn suppress_preview_highlights(query: &str, forward: bool) -> bool {
+    let magic = scan(query, 0, Some(if forward { '/' } else { '?' }), false).2;
+    let mut tail = query;
+    while tail.len() >= 2 {
+        let bytes = tail.as_bytes();
+        if bytes[bytes.len() - 2] != b'\\' || !b"mMvVcCZ".contains(&bytes[bytes.len() - 1]) {
+            break;
+        }
+        tail = &tail[..tail.len() - 2];
+    }
+    tail.is_empty()
+        || (magic == 'm' && tail.ends_with(r"\|"))
+        || (magic == 'v'
+            && tail.len() > 1
+            && tail.ends_with('|')
+            && tail.as_bytes()[tail.len() - 2] != b'\\')
 }
 pub fn search_pattern_end(text: &str, start: usize, delimiter: char) -> Option<usize> {
     scan(text, start, Some(delimiter), false).0

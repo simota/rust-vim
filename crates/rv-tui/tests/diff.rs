@@ -162,3 +162,74 @@ fn search_background_is_reset_for_visual_normal_and_incremental_removal() {
         vt100::Color::Idx(11)
     );
 }
+
+#[test]
+fn current_search_color_is_distinct_and_does_not_leak_after_incremental_removal() {
+    use rv_view::Style;
+    crossterm::style::force_color_output(true);
+    let mut first = Frame::new(3, 2);
+    let mut current = Cell::new("x", 1);
+    current.style = Style::IncSearch;
+    first.set_cell(0, 0, current);
+    let mut parser = vt100::Parser::new(2, 3, 0);
+    let mut bytes = Vec::new();
+    draw(&mut bytes, None, &first).unwrap();
+    parser.process(&bytes);
+    assert_eq!(
+        parser.screen().cell(0, 0).unwrap().bgcolor(),
+        vt100::Color::Idx(9)
+    );
+    assert_eq!(
+        parser.screen().cell(0, 0).unwrap().fgcolor(),
+        vt100::Color::Idx(15)
+    );
+    assert_eq!(
+        parser.screen().cell(0, 1).unwrap().bgcolor(),
+        vt100::Color::Default
+    );
+    let mut next = first.clone();
+    next.set_cell(0, 0, Cell::new("x", 1));
+    bytes.clear();
+    draw(&mut bytes, Some(&first), &next).unwrap();
+    parser.process(&bytes);
+    assert_eq!(
+        parser.screen().cell(0, 0).unwrap().bgcolor(),
+        vt100::Color::Default
+    );
+}
+
+#[test]
+fn visual_cursor_uses_the_base_style_and_movement_repaints_both_old_and_new_cells() {
+    use rv_view::Style;
+    crossterm::style::force_color_output(true);
+    let mut first = Frame::new(3, 2);
+    for col in 0..2 {
+        let mut cell = Cell::new("x", 1);
+        cell.style = Style::Visual;
+        first.set_cell(col, 0, cell);
+    }
+    first.set_cursor(Some((0, 0)));
+    first.set_cursor_base_style(Style::Search);
+    assert_eq!(first.cell(0, 0).unwrap().style, Style::Visual);
+    let mut bytes = Vec::new();
+    draw(&mut bytes, None, &first).unwrap();
+    let mut parser = vt100::Parser::new(2, 3, 0);
+    parser.process(&bytes);
+    assert!(!parser.screen().cell(0, 0).unwrap().inverse());
+    assert_eq!(
+        parser.screen().cell(0, 0).unwrap().bgcolor(),
+        vt100::Color::Idx(11)
+    );
+    assert!(parser.screen().cell(0, 1).unwrap().inverse());
+    let mut next = first.clone();
+    next.set_cursor(Some((1, 0)));
+    bytes.clear();
+    draw(&mut bytes, Some(&first), &next).unwrap();
+    parser.process(&bytes);
+    assert!(parser.screen().cell(0, 0).unwrap().inverse());
+    assert!(!parser.screen().cell(0, 1).unwrap().inverse());
+    assert_eq!(
+        parser.screen().cell(0, 1).unwrap().bgcolor(),
+        vt100::Color::Idx(11)
+    );
+}

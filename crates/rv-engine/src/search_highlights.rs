@@ -1,8 +1,31 @@
 use crate::{BufferId, Editor, Effect, OptionValue, RequestId, WindowId};
-use rv_core::Snapshot;
+use rv_core::{Pos, Snapshot};
 use rv_regex::{CompileOptions, HighlightMap, Regex};
-use std::{ops::RangeInclusive, sync::Arc};
+use std::{
+    ops::{Range, RangeInclusive},
+    sync::Arc,
+};
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct IncSearchRequest {
+    pub origin: Pos,
+    pub forward: bool,
+    pub count: u32,
+    pub wrapscan: bool,
+    pub previous_pattern: Option<String>,
+    pub selection: Option<(Pos, crate::VisualKind)>,
+}
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SearchPreviewMatch {
+    pub range: Range<usize>,
+    pub cursor: Pos,
+}
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SearchHighlightResult {
+    pub map: HighlightMap,
+    pub preview: Option<SearchPreviewMatch>,
+    pub show_all: bool,
+}
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SearchHighlightRequest {
     pub id: RequestId,
@@ -11,18 +34,65 @@ pub struct SearchHighlightRequest {
     pub ignore_case: bool,
     pub smart_case: bool,
     pub visual: Option<RangeInclusive<usize>>,
+    pub preview: Option<IncSearchRequest>,
 }
 impl SearchHighlightRequest {
     /// 実行ファイル側のワーカーから呼ぶ、I/Oのない走査。
     pub fn run(
         &self,
         mut cancelled: impl FnMut() -> bool,
-    ) -> Result<Option<Arc<HighlightMap>>, String> {
+    ) -> Result<Option<Arc<SearchHighlightResult>>, String> {
         if cancelled() {
             return Ok(None);
         }
+        let (pattern, preview, visual) = if let Some(input) = &self.preview {
+            let mut editor = Editor::default();
+            let buffer = editor.windows[editor.active_window].buffer;
+            editor.buffers[buffer] = rv_core::Buffer::from_snapshot(self.snapshot.clone());
+            editor.search_pattern = input.previous_pattern.clone().map(Into::into);
+            editor.set_option("ignorecase", OptionValue::Bool(self.ignore_case))?;
+            editor.set_option("smartcase", OptionValue::Bool(self.smart_case))?;
+            editor.set_option("wrapscan", OptionValue::Bool(input.wrapscan))?;
+            if let Some(visual) = &self.visual {
+                for (name, byte) in [('<', *visual.start()), ('>', *visual.end())] {
+                    if let Some(pos) = editor.buffer().byte_to_pos(byte) {
+                        editor.set_mark(name, pos);
+                    }
+                }
+            }
+            let found = editor.preview_search(&self.pattern, input, &mut cancelled)?;
+            let visual =
+                if let (Some((anchor, kind)), Some(found)) = (input.selection, found.as_ref()) {
+                    editor.mode = crate::Mode::Visual {
+                        anchor,
+                        kind,
+                        replay: false,
+                    };
+                    editor.set_cursor(
+                        editor
+                            .buffer()
+                            .byte_to_pos(found.range.start)
+                            .expect("preview start"),
+                    );
+                    editor.search_visual_range()
+                } else {
+                    self.visual.clone()
+                };
+            (
+                editor
+                    .search_pattern
+                    .as_ref()
+                    .expect("preview pattern")
+                    .as_str()
+                    .to_owned(),
+                found,
+                visual,
+            )
+        } else {
+            (self.pattern.clone(), None, self.visual.clone())
+        };
         Regex::compile(
-            &self.pattern,
+            &pattern,
             CompileOptions {
                 ignore_case: self.ignore_case,
                 smart_case: self.smart_case,
@@ -30,8 +100,21 @@ impl SearchHighlightRequest {
             },
         )
         .map_err(|error| error.to_string())?
-        .highlights(&self.snapshot, self.visual.clone(), cancelled)
-        .map(|map| map.map(Arc::new))
+        .highlights(&self.snapshot, visual, cancelled)
+        .map(|map| {
+            map.map(|map| {
+                Arc::new(SearchHighlightResult {
+                    map,
+                    preview,
+                    show_all: self.preview.as_ref().is_none_or(|input| {
+                        !crate::search_pattern::suppress_preview_highlights(
+                            &self.pattern,
+                            input.forward,
+                        )
+                    }),
+                })
+            })
+        })
         .map_err(|error| error.to_string())
     }
 }
@@ -41,46 +124,78 @@ pub(super) struct HighlightState {
     window: WindowId,
     buffer: BufferId,
     pending: bool,
-    map: Option<Arc<HighlightMap>>,
+    result: Option<Arc<SearchHighlightResult>>,
 }
 fn enabled(editor: &Editor, name: &str) -> bool {
     matches!(editor.option(name), Some(OptionValue::Bool(true)))
 }
+fn input(editor: &Editor) -> Option<(&str, crate::search::SearchInput)> {
+    enabled(editor, "incsearch").then_some(())?;
+    let raw = editor.command_line.as_deref()?;
+    let input = editor.search_input?;
+    (!raw.is_empty() || input.preview_started).then_some((raw, input))
+}
+fn saved_pattern(editor: &Editor) -> Option<&str> {
+    editor
+        .search_pattern
+        .as_ref()
+        .map(|pattern| pattern.as_str())
+}
 impl HighlightState {
     fn matches(&self, editor: &Editor) -> bool {
         let snapshot = editor.buffer().snapshot();
-        enabled(editor, "hlsearch")
+        let pattern_matches = match (&self.job.preview, input(editor)) {
+            (Some(preview), Some((raw, current))) => {
+                self.job.pattern == raw
+                    && preview.origin == current.origin
+                    && preview.forward == current.forward
+                    && preview.count == current.count.unwrap_or(1)
+                    && preview.wrapscan == enabled(editor, "wrapscan")
+                    && preview.previous_pattern.as_deref() == saved_pattern(editor)
+                    && preview.selection
+                        == editor
+                            .visual_selection()
+                            .map(|(anchor, _, kind)| (anchor, kind))
+            }
+            (None, None) => {
+                enabled(editor, "hlsearch")
+                    && saved_pattern(editor) == Some(self.job.pattern.as_str())
+            }
+            _ => false,
+        };
+        pattern_matches
             && self.window == editor.active_window
             && self.buffer == editor.windows[editor.active_window].buffer
             && self.job.snapshot.version() == snapshot.version()
             && self.job.snapshot.shares_text(&snapshot)
-            && editor
-                .search_pattern
-                .as_ref()
-                .map(|pattern| pattern.as_str())
-                == Some(self.job.pattern.as_str())
             && self.job.ignore_case == enabled(editor, "ignorecase")
             && self.job.smart_case == enabled(editor, "smartcase")
             && (!self.job.pattern.contains(r"\%V")
-                || self.job.visual == editor.search_visual_range())
+                || self.job.visual
+                    == editor.search_visual_range_at(
+                        self.job.preview.as_ref().map(|preview| preview.origin),
+                    ))
     }
 }
 impl Editor {
     pub fn search_highlights(&self) -> Option<&HighlightMap> {
+        if !enabled(self, "hlsearch") {
+            return None;
+        }
+        let result = self.current_search_result()?;
+        result.show_all.then_some(&result.map)
+    }
+    pub fn search_preview(&self) -> Option<&SearchPreviewMatch> {
+        self.current_search_result()?.preview.as_ref()
+    }
+    fn current_search_result(&self) -> Option<&SearchHighlightResult> {
         self.search_highlights
             .as_ref()
             .filter(|state| state.matches(self))?
-            .map
+            .result
             .as_deref()
     }
     pub(super) fn refresh_search_highlights(&mut self) -> Vec<Effect> {
-        if !enabled(self, "hlsearch") || self.search_pattern.is_none() {
-            return if self.search_highlights.take().is_some() {
-                vec![Effect::CancelSearchHighlights]
-            } else {
-                Vec::new()
-            };
-        }
         if self
             .search_highlights
             .as_ref()
@@ -88,12 +203,50 @@ impl Editor {
         {
             return Vec::new();
         }
-        let pattern = self.search_pattern.as_ref().expect("search pattern");
+        if input(self).is_some()
+            || self
+                .search_highlights
+                .as_ref()
+                .is_some_and(|state| state.job.preview.is_some())
+        {
+            self.restore_search_origin();
+        }
+        let preview = input(self);
+        let pattern = if let Some((raw, _)) = preview {
+            raw
+        } else if enabled(self, "hlsearch") {
+            saved_pattern(self).unwrap_or("")
+        } else {
+            ""
+        };
+        if pattern.is_empty() {
+            return if self.search_highlights.take().is_some() {
+                vec![Effect::CancelSearchHighlights]
+            } else {
+                Vec::new()
+            };
+        }
         let visual = pattern
-            .as_str()
             .contains(r"\%V")
-            .then(|| self.search_visual_range())
+            .then(|| self.search_visual_range_at(preview.map(|(_, input)| input.origin)))
             .flatten();
+        let preview = preview.map(|(_, input)| IncSearchRequest {
+            origin: input.origin,
+            forward: input.forward,
+            count: input.count.unwrap_or(1),
+            wrapscan: enabled(self, "wrapscan"),
+            previous_pattern: saved_pattern(self).map(str::to_owned),
+            selection: self
+                .visual_selection()
+                .map(|(anchor, _, kind)| (anchor, kind)),
+        });
+        let pattern = pattern.to_owned();
+        if preview.is_some() {
+            self.search_input
+                .as_mut()
+                .expect("search input")
+                .preview_started = true;
+        }
         self.next_request = self
             .next_request
             .checked_add(1)
@@ -101,24 +254,25 @@ impl Editor {
         let job = SearchHighlightRequest {
             id: RequestId(self.next_request),
             snapshot: self.buffer().snapshot(),
-            pattern: pattern.as_str().to_owned(),
+            pattern,
             ignore_case: enabled(self, "ignorecase"),
             smart_case: enabled(self, "smartcase"),
             visual,
+            preview,
         };
         self.search_highlights = Some(HighlightState {
             job: job.clone(),
             window: self.active_window,
             buffer: self.windows[self.active_window].buffer,
             pending: true,
-            map: None,
+            result: None,
         });
         vec![Effect::SearchHighlights(job)]
     }
     pub(super) fn finish_search_highlights(
         &mut self,
         request: RequestId,
-        result: Result<Arc<HighlightMap>, String>,
+        result: Result<Arc<SearchHighlightResult>, String>,
     ) {
         if self
             .search_highlights
@@ -127,7 +281,93 @@ impl Editor {
         {
             let state = self.search_highlights.as_mut().expect("pending search");
             state.pending = false;
-            state.map = result.ok();
+            state.result = result.ok();
+            if let Some(preview) = state
+                .result
+                .as_ref()
+                .and_then(|result| result.preview.as_ref())
+            {
+                self.windows[self.active_window].cursor = preview.cursor;
+            }
+        }
+    }
+}
+
+impl Editor {
+    fn preview_search(
+        &mut self,
+        raw: &str,
+        input: &IncSearchRequest,
+        cancelled: &mut dyn FnMut() -> bool,
+    ) -> Result<Option<SearchPreviewMatch>, String> {
+        let mut query = raw;
+        let mut forward = input.forward;
+        let mut position = self.buffer().floor_pos(input.origin);
+        loop {
+            let delimiter = if forward { '/' } else { '?' };
+            let end = crate::search_pattern_end(query, 0, delimiter);
+            let pattern = end.map_or(query, |end| &query[..end - 1]);
+            let pattern = crate::normalize_search_pattern(pattern, forward);
+            if !pattern.is_empty() {
+                self.set_search_pattern(pattern);
+            }
+            let suffix = end.map_or("", |end| &query[end..]);
+            let (offset, rest) = crate::search::parse_offset(suffix)?;
+            self.search_offset = offset;
+            let chain = rest.strip_prefix(';');
+            let found = self.find_search_match(
+                position,
+                forward,
+                input.count.max(1),
+                chain.is_none(),
+                cancelled,
+            );
+            let (next, _, mut range) = match found {
+                Ok(found) => found,
+                Err(crate::search::SearchFailure::NotFound) => {
+                    return Ok(None);
+                }
+                Err(error) => return Err(error.to_string()),
+            };
+            if let Some(next_query) = chain {
+                let Some(delimiter) = next_query.chars().next().filter(|c| matches!(c, '/' | '?'))
+                else {
+                    return Err("検索の;の後には/か?が必要です".into());
+                };
+                position = next;
+                forward = delimiter == '/';
+                query = &next_query[1..];
+            } else {
+                let cursor = self
+                    .buffer()
+                    .byte_to_pos(range.end)
+                    .expect("preview match end");
+                let start = if input.selection.is_some() {
+                    next
+                } else {
+                    self.normal_search_position(next)
+                };
+                range.start = self
+                    .buffer()
+                    .pos_to_byte(start)
+                    .expect("preview match start");
+                let snapshot = self.buffer().snapshot();
+                if range.is_empty()
+                    && cursor.byte > 0
+                    && let Some((chunk, offset)) = snapshot.chunk_at_byte(range.end)
+                    && let Some(character) = chunk[range.end - offset..].chars().next()
+                {
+                    range.end += character.len_utf8();
+                }
+                return Ok(Some(SearchPreviewMatch {
+                    range,
+                    cursor: if input.selection.is_some() {
+                        cursor
+                    } else {
+                        self.normal_search_position(cursor)
+                    },
+                }));
+            }
         }
     }
 }

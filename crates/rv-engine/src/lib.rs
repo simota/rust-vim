@@ -24,7 +24,9 @@ mod register;
 mod repeat;
 mod search;
 mod search_highlights;
-pub use search_highlights::SearchHighlightRequest;
+pub use search_highlights::{
+    IncSearchRequest, SearchHighlightRequest, SearchHighlightResult, SearchPreviewMatch,
+};
 mod search_pattern;
 pub use search_pattern::{normalize_search_pattern, search_pattern_end};
 mod special_register;
@@ -108,7 +110,7 @@ pub enum Key {
 pub enum Event {
     SearchHighlighted {
         request: RequestId,
-        result: Result<std::sync::Arc<rv_regex::HighlightMap>, String>,
+        result: Result<std::sync::Arc<SearchHighlightResult>, String>,
     },
     TerminalKey(Key),
     Key(Key),

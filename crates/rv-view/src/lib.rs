@@ -13,6 +13,7 @@ pub enum Style {
     EndOfBuffer,
     Visual,
     Search,
+    IncSearch,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -44,6 +45,7 @@ pub struct Frame {
     rows: u16,
     cells: Vec<Cell>,
     cursor: Option<(u16, u16)>,
+    cursor_base_style: Style,
 }
 
 impl Frame {
@@ -53,6 +55,7 @@ impl Frame {
             rows,
             cells: vec![Cell::default(); usize::from(cols) * usize::from(rows)],
             cursor: None,
+            cursor_base_style: Style::Normal,
         }
     }
 
@@ -80,6 +83,20 @@ impl Frame {
 
     pub fn set_cursor(&mut self, cursor: Option<(u16, u16)>) {
         self.cursor = cursor.filter(|&(col, row)| col < self.cols && row < self.rows);
+    }
+    pub fn set_cursor_base_style(&mut self, style: Style) {
+        self.cursor_base_style = style;
+    }
+    /// Visualのハードウェアカーソル位置には、反転前のスタイルを描く。
+    pub fn display_style(&self, col: u16, row: u16) -> Option<Style> {
+        let style = self.cell(col, row)?.style;
+        Some(
+            if self.cursor == Some((col, row)) && style == Style::Visual {
+                self.cursor_base_style
+            } else {
+                style
+            },
+        )
     }
 }
 

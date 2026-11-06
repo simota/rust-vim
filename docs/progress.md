@@ -2,8 +2,8 @@
 
 ## 現在
 
-M0/M1/M2の実装とローカル通過条件を完了。M3はExパーサ/Executor、非同期ファイル操作、名前展開、shell系とglobal Bool/Intオプション、Exのd/y/m/t、正規表現の基礎、Ex検索アドレス、通常/Visualの同期検索を実装した。パーサfuzzは正規表現/Exを各1801秒走査して成功した。全文走査に続いてhlsearchのワーカー/要求集約/版照合と検索一致の描画を接続した。最新のworkspaceテストは723件/ignore0、fmt・clippy・build成功。詳細なNative/pty検証結果は末尾に記録する。
-incsearchの入力プレビュー、iskeyword変更、置換/global/マッピング、setのローカル定義/値とファイルMVP残件、M3全体の差分条件、M4/M5、最新cloneでの全CI/リリース検証は未達。goal active/PARTIAL。
+M0/M1/M2の実装とローカル通過条件を完了。M3はExパーサ/Executor、非同期ファイル操作、名前展開、shell系とglobal Bool/Intオプション、Exのd/y/m/t、正規表現の基礎、Ex検索アドレス、通常/Visualの同期検索を実装した。パーサfuzzは正規表現/Exを各1801秒走査して成功した。hlsearchに続きincsearchのワーカー/要求集約/版照合、入力プレビューと取消/確定、選択中の一致の描画を接続した。最新のworkspaceテストは736件/ignore0、fmt・clippy・build成功。詳細なNative/pty検証結果は末尾に記録する。
+iskeyword変更、置換/global/マッピング、setのローカル定義/値とファイルMVP残件、M3全体の差分条件、M4/M5、最新cloneでの全CI/リリース検証は未達。goal active/PARTIAL。
 
 ## 作業の範囲と検証計画
 
@@ -11,7 +11,7 @@ incsearchの入力プレビュー、iskeyword変更、置換/global/マッピン
 
 ## 次の作業
 
-次はincsearchの入力途中のプレビューと取消時の復元、選択中の一致の区別を、所有と要求集約を持つワーカーへ接続する。setのローカル定義/値、ファイル名補完/制御文字とfilename残構文も保持する。既存のEx差分をMVP各コマンド5件以上/合計100件以上のM3全体条件の達成とは扱わない。engineからrv-exへの逆依存とライブラリのI/Oを追加しない。
+次はiskeyword変更時の単語境界の変換を進める。続く置換/global/マッピング、setのローカル定義/値、ファイル名補完/制御文字とfilename残構文も保持する。既存のEx差分をMVP各コマンド5件以上/合計100件以上のM3全体条件の達成とは扱わない。engineからrv-exへの逆依存とライブラリのI/Oを追加しない。
 
 ## 最新M2の検証証拠
 
@@ -1503,3 +1503,20 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - 追加したtyped比較driverを含めた最後の/tmp/rust-vim-search-worker-final-result.json/final-checks.logは2026-11-06T18:13:50.634648Z returncode0（session26662）。fmt/clippy全target全feature、workspace/all-features tests723/ignore0、全feature build、shell-option-driver build、Native typed全290が成功。既存の比較ケースとfieldは維持する。全CI/最新clone/最新release性能の検証とは扱わない。
 - 新規Rustテストはengine7/runtime worker3/runtime integration2/main1/view4/TUI1の計18件。Rust15ファイルを変更crate/全workspace/全target clippyとNative/ptyで、Python2ファイルをNative290/実pty、ci.shの追加行を実行と構文検査、文書4ファイルをコードと実測に照合する。cargo tree --workspace --all-features --depth 1 --lockedで依存追加なし/ropeyはcoreだけ/rv-exの通常依存はengineだけを確認。engineとviewへI/Oやthreadを追加していない。監査は/tmp/rust-vim-search-worker-audit.jsonへ保存する。追加TODO/FIXME/DEFERREDは0、git diff --check成功。
 - 検索一致のスタイルのチェックを完了にする。hlsearch/incsearch両方のワーカーのチェックはincsearchが残るため開いたまま。次は保存パターンを入力中に変えないプレビュー、count/方向/offset、選択中の一致、取消時のcursor/viewport復元を接続する。人の確認待ちは5件のまま、M3全体・M4/M5・最新clone全条件は未達、goal active/PARTIAL。
+
+
+## incsearchの入力プレビューと取消/確定（2026-11-07）
+
+- 前turnはc94079cでhlsearchのワーカーから描画までを実装/検証/コミットしておりprogress。作業指示/最新進捗/コードとNative固定ソースを再読し、coding-plan/implementの方針でincsearchを同じワーカーへ接続した。goalはM0〜M5と最終リリース条件のままで、未達項目を人の確認待ちへ移さない。
+- 先行テストはcoreのSnapshot→独立Buffer APIとengineのpreview accessorが未定義でexit101（/tmp/rust-vim-incsearch-core-before.log、同-before.log）。本文/raw byteを共有する独立の版0/undo0のBufferを作り、ワーカー内の一時Editorで同期検索の順位付けを再利用する。初回core単体はraw 0x80をU+FFFDの3byteと誤って仮定してrange外で失敗（同-core-after.log）。既存ByteTextの2byte表現を確認し、同じraw保持/共有/編集/undo/元の不変性のassertを保ってrangeを修正し成功（同-core-fixed.log）。
+- 入力開始時にcursor/topline/top_screen_row/desired_columnを保存し、入力変更/取消/確定の前に復元する。ワーカーのpreview要求には元位置、方向/count/wrapscan、保存パターン、元のVisual選択を追加する。応答は現在の入力と照合し、選択領域/末尾cursorと全文bitmapを返す。Enterでは元位置から同期検索する。検索値/方向/前位置マークはpreview中に変更しない。先行engine5件は実装後成功（同-after.log）。
+- 新Native比較器はtimer中のcursor/@//入力/本文とscreenattrによる全文スタイルを観測し、Rustの実出力styleと比較する。最初は観測後の終了キー列がVisual状態とpty出力に依存して待機が5秒で失敗（同-native.log）。状態保存後に同じtimerからqa!を呼び、親側でもptyをdrainしてexit0を確認する構成へ直した。正常観測103件の最初の比較は空プロンプトでexit1（同-native-fixed.log）。追加の診断を同-initial-differences.jsonへ残した。Rust driverが初期Resizeのhlsearch Effectを未配達にしていたため、初期要求も配達して設定無効時の既存強調を正しく観測するよう修正した。
+- 先行境界3単体は失敗（同-boundaries-before.log）。初回の空プロンプトは保存済みhlsearchを保ち、文字の削除で空へ戻った場合は隠す状態を区別した。検索不成立でも有効な新パターンの全文強調は保つ。SEARCH_NOOFでは最後のoffsetを適用せず、e比較と文字offsetの事前補正を残す。empty_pattern/skip_regexp_exと同じ末尾の空選択肢/magic指定による強調抑制を追加し、空一致は正規化した開始位置と生の終端から領域を決める。同じ3件を含むengine8件が成功（同-boundaries-after.log）。失敗と実行エラーはSearchFailureで区別し、診断文字列で判定しない。
+- NativeのEscapeが曖昧な待機中にtimerが走ることを避け、比較器のVim側はttimeout/ttimeoutlen=10を明示し、デコード済みKeyを渡すRust側と照合する。古い観測の再比較は診断用途に限定し、同-native-ready.logはVimも再実行して103件成功（session43388）。ケース/fieldは削らず、magic/連結/Visual/\%V/取消等16件を追加して119件にした。
+- 追加比較は\Mによる抑制、Visual中の\%Vと取消/確定の実画面でexit1（同-native-expanded.log）。全反例を診断し、修正後の記録済み観測との再比較が不一致0件であることを同-expanded-differences.jsonへ保存した。この再比較は新しいNative実行の代用にしない。Nativeの区切り走査はm/Mでなくv/Vだけで状態を変えるため、それに合わせた。\%Vは元のVisual範囲で検索し、検索後のVisual範囲で全文強調を評価する。Visual中はcursorのNULを許し、描画範囲は報告開始位置までとする。
+- 固定drawline.cのnoinvcurを確認し、論理FrameのVisualセルを変えず、ハードウェアcursor直下に反転前のstyleを出すdisplay_styleを追加。cursorだけ動く場合も旧/新セルの出力styleの変化を差分描画へ含める。既存の論理選択assertを保ち、新しいvt100テストで両方の色/反転を検査する。入力中の選択した一致には白文字/赤背景のIncSearchを追加し、他の一致はhlsearchの黄色背景を使う。hlsearch無効でも選択した一致は描く。
+- clippyは候補tupleのtype_complexityとnested ifでexit101（同-clippy.log）。型aliasとlet chainへ直した。次の検査では新しいテストhelperのnested ifが残ってexit101（同-clippy-ready.log）。同じ指摘を抑制せず、helperとdriverをlet chainへ揃えて成功（同-clippy-fixed.log）。追加テストはcore1/engine9/view1/TUI2の計13件。engineには古い入力と取消後の遅い応答を捨てる回帰も含める。
+- global Boolのincsearch/is・既定falseを宣言表へ追加。既存Typedオプションの全値bagを広げ、32ケース追加して290→322件をNativeへ照合する。既存ケース/値/照会/error fieldを維持する。CIは新driverのbuild、入力状態比較、実incsearch ptyを追加。新ptyは実ワーカーの選択色/全文色、offset、Enter/Escape、nohls/Ctrl-C、operator確定と保存/端末復元を検査し成功（同-pty.log）。
+- /tmp/rust-vim-incsearch-result.json/checks.logは2026-11-06T18:43:48.412236Z（JST 2026-11-07）returncode0（session11218）。変更5crate tests570、fmt check、workspace/all-targets/all-features clippy -D warnings、workspace/all-features tests736/ignore0、全feature workspace build、incsearch/shell-option/regex/ex/diff driver build、Native入力119/ハイライト79/正規表現162/設定322/通常検索176（計858）、incsearch pty1/hlsearch pty1/検索pty11/Visual pty6（計19）と端末復元、ci.shのsh -nが成功。通常検索は全43register/71markと元ファイルbytesを保つ。新入力比較はcursor/保存パターン/command/本文と、本文全体のバイト位置・行末の画面styleを保つ。
+- Rust17ファイルを変更crate/全workspace/全target clippy/Native/ptyで、Python3ファイルをNative119/322と実ptyで、ci.shの追加行/buildを実行と構文検査で、文書4ファイルを実装と実測に照合する。依存追加なし、ropeyはcoreだけ、engine/viewへのI/O/thread追加なし、rv-exの通常依存はengineだけ。追加TODO/FIXME/DEFERREDは0、git diff --check成功。監査を/tmp/rust-vim-incsearch-audit.jsonへ保存する。
+- hlsearch/incsearchの全文走査のチェックを完了にする。次はiskeyword変更時の単語境界を進める。置換/global/マッピング/設定/ファイルMVP等の他M3、M4/M5、最新cloneの全CI/最新release性能/最終リリース条件は未達。人の確認待ちは5件のまま、goal active/PARTIAL。

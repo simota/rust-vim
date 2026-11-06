@@ -63,3 +63,37 @@ fn visual_selection_takes_priority_and_editing_clears_stale_color() {
     let stale = frame(&editor);
     assert!((0..12).all(|col| stale.cell(col, 0).unwrap().style != Style::Search));
 }
+
+#[test]
+fn incsearch_paints_the_current_wide_match_and_cancel_restores_saved_search() {
+    let mut editor = editor("日本 x 日本", "x", 20);
+    editor.set_option("is", OptionValue::Bool(true)).unwrap();
+    for c in "/日本".chars() {
+        for effect in editor.handle(Event::Key(Key::Char(c))) {
+            if let Effect::SearchHighlights(request) = effect {
+                editor.handle(Event::SearchHighlighted {
+                    request: request.id,
+                    result: request.run(|| false).map(|result| result.unwrap()),
+                });
+            }
+        }
+    }
+    let preview = frame(&editor);
+    for col in 7..11 {
+        assert_eq!(preview.cell(col, 0).unwrap().style, Style::IncSearch);
+    }
+    for col in 0..4 {
+        assert_eq!(preview.cell(col, 0).unwrap().style, Style::Search);
+    }
+    for effect in editor.handle(Event::Key(Key::Escape)) {
+        if let Effect::SearchHighlights(request) = effect {
+            editor.handle(Event::SearchHighlighted {
+                request: request.id,
+                result: request.run(|| false).map(|result| result.unwrap()),
+            });
+        }
+    }
+    let restored = frame(&editor);
+    assert_eq!(restored.cell(5, 0).unwrap().style, Style::Search);
+    assert!((0..20).all(|col| restored.cell(col, 0).unwrap().style != Style::IncSearch));
+}

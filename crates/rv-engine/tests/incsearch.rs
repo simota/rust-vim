@@ -1,0 +1,188 @@
+use rv_core::Pos;
+use rv_engine::{Editor, Effect, Event, Key, OptionValue, RegisterName};
+
+fn deliver(editor: &mut Editor, effects: Vec<Effect>) {
+    for effect in effects {
+        if let Effect::SearchHighlights(request) = effect
+            && let Some(result) = request.run(|| false).transpose()
+        {
+            let next = editor.handle(Event::SearchHighlighted {
+                request: request.id,
+                result,
+            });
+            deliver(editor, next);
+        }
+    }
+}
+fn keys(editor: &mut Editor, keys: &str) {
+    for c in keys.chars() {
+        let effects = editor.handle(Event::Key(match c {
+            '\x1b' => Key::Escape,
+            '\r' => Key::Enter,
+            '\x7f' => Key::Backspace,
+            c => Key::Char(c),
+        }));
+        deliver(editor, effects);
+    }
+}
+fn editor(hlsearch: bool) -> Editor {
+    let mut editor = Editor::with_text("foo xx foo\nlast old".into());
+    editor.set_search_pattern("old".into());
+    editor.set_option("is", OptionValue::Bool(true)).unwrap();
+    editor
+        .set_option("hls", OptionValue::Bool(hlsearch))
+        .unwrap();
+    editor
+}
+
+#[test]
+fn preview_moves_to_match_end_and_preserves_search_register_and_marks() {
+    let mut editor = editor(true);
+    let mark = editor.mark('\'');
+    keys(&mut editor, "/foo");
+    assert_eq!(editor.cursor(), (0, 9));
+    assert_eq!(editor.search_preview().unwrap().range, 7..10);
+    assert!(editor.search_highlights().unwrap().contains(0));
+    assert_eq!(
+        editor
+            .register(RegisterName::new('/').unwrap())
+            .unwrap()
+            .text
+            .as_str(),
+        "old"
+    );
+    assert_eq!(editor.mark('\''), mark);
+    keys(&mut editor, "\r");
+    assert_eq!(editor.cursor(), (0, 7));
+    assert!(editor.search_preview().is_none());
+}
+
+#[test]
+fn incsearch_without_hlsearch_highlights_only_the_selected_match() {
+    let mut editor = editor(false);
+    keys(&mut editor, "?foo");
+    assert_eq!(editor.cursor(), (0, 9));
+    assert!(editor.search_highlights().is_none());
+    assert_eq!(editor.search_preview().unwrap().range, 7..10);
+    keys(&mut editor, "\x1b");
+    assert_eq!(editor.cursor(), (0, 0));
+    assert!(editor.search_preview().is_none());
+}
+
+#[test]
+fn deleting_the_pattern_and_failed_previews_restore_origin_without_messages() {
+    let mut editor = editor(true);
+    keys(&mut editor, "/foo\x7f\x7f\x7f");
+    assert_eq!(editor.cursor(), (0, 0));
+    assert!(editor.search_highlights().is_none());
+    assert!(editor.search_preview().is_none());
+    keys(&mut editor, "missing");
+    assert_eq!(editor.cursor(), (0, 0));
+    assert!(editor.message().is_none());
+    keys(&mut editor, "\x1b");
+    assert!(editor.search_highlights().unwrap().contains(16));
+}
+
+#[test]
+fn offsets_and_counts_select_a_match_but_apply_the_final_offset_on_enter() {
+    let mut editor = editor(true);
+    keys(&mut editor, "/foo/e");
+    assert_eq!(editor.cursor(), (0, 3));
+    assert_eq!(editor.search_preview().unwrap().range, 0..3);
+    keys(&mut editor, "\r");
+    assert_eq!(editor.cursor(), (0, 2));
+    let mut counted = self::editor(true);
+    keys(&mut counted, "2/foo");
+    assert_eq!(counted.cursor(), (0, 3));
+    keys(&mut counted, "\r");
+    assert_eq!(counted.cursor(), (0, 0));
+}
+
+#[test]
+fn operators_commit_from_the_saved_origin_and_cancel_restores_viewport() {
+    let mut editor = editor(true);
+    keys(&mut editor, "d/foo");
+    assert_eq!(editor.buffer().text(), "foo xx foo\nlast old");
+    keys(&mut editor, "\r");
+    assert_eq!(editor.buffer().text(), "foo\nlast old");
+    let mut view = Editor::with_text((0..20).map(|line| format!("line {line}\n")).collect());
+    view.set_option("is", OptionValue::Bool(true)).unwrap();
+    view.set_cursor(Pos { line: 3, byte: 2 });
+    view.set_viewport(2, 1);
+    keys(&mut view, "/line 18");
+    view.set_viewport(17, 0);
+    keys(&mut view, "\x1b");
+    assert_eq!(view.cursor(), (3, 2));
+    let window = view.window(view.active_window_id()).unwrap();
+    assert_eq!((window.topline(), window.top_screen_row()), (2, 1));
+}
+
+#[test]
+fn empty_prompt_preserves_old_highlights_and_an_unsatisfied_count_keeps_new_ones() {
+    let mut editor = editor(true);
+    let effects = editor.handle(Event::Resize { cols: 80, rows: 24 });
+    deliver(&mut editor, effects);
+    keys(&mut editor, "/");
+    assert!(editor.search_highlights().unwrap().contains(16));
+    keys(&mut editor, "\x1b");
+    editor.set_option("ws", OptionValue::Bool(false)).unwrap();
+    keys(&mut editor, "2/foo");
+    assert_eq!(editor.cursor(), (0, 0));
+    assert!(editor.search_preview().is_none());
+    assert!(editor.search_highlights().unwrap().contains(0));
+}
+
+#[test]
+fn empty_alternatives_suppress_full_highlights_but_keep_the_selected_character() {
+    for pattern in [
+        r"foo\|", r"\vfoo|", r"foo\|\c", r"\m", r"\c", r"\Mfoo\|", r"foo\|\M",
+    ] {
+        let mut editor = editor(true);
+        keys(&mut editor, &format!("/{pattern}"));
+        assert!(editor.search_highlights().is_none(), "{pattern}");
+        assert!(editor.search_preview().is_some());
+    }
+}
+
+#[test]
+fn empty_line_end_preview_uses_the_normalized_start_but_line_start_has_no_area() {
+    let mut editor = Editor::with_text("a\nb\nc".into());
+    editor.set_option("is", OptionValue::Bool(true)).unwrap();
+    keys(&mut editor, "/$");
+    assert_eq!(editor.search_preview().unwrap().range, 2..3);
+    keys(&mut editor, "\x1b/^");
+    assert_eq!(editor.search_preview().unwrap().range, 2..2);
+}
+
+#[test]
+fn delayed_preview_replies_cannot_overwrite_new_input_or_a_cancelled_prompt() {
+    let mut editor = editor(true);
+    let mut pending = Vec::new();
+    for c in "/fo".chars() {
+        for effect in editor.handle(Event::Key(Key::Char(c))) {
+            if let Effect::SearchHighlights(request) = effect {
+                pending.push(request);
+            }
+        }
+    }
+    let first = &pending[pending.len() - 2];
+    let last = &pending[pending.len() - 1];
+    editor.handle(Event::SearchHighlighted {
+        request: first.id,
+        result: first.run(|| false).map(|result| result.unwrap()),
+    });
+    assert!(editor.search_preview().is_none());
+    editor.handle(Event::SearchHighlighted {
+        request: last.id,
+        result: last.run(|| false).map(|result| result.unwrap()),
+    });
+    assert_eq!(editor.search_preview().unwrap().range, 7..9);
+    keys(&mut editor, "\x1b");
+    editor.handle(Event::SearchHighlighted {
+        request: last.id,
+        result: last.run(|| false).map(|result| result.unwrap()),
+    });
+    assert_eq!(editor.cursor(), (0, 0));
+    assert!(editor.search_preview().is_none());
+    assert!(editor.search_highlights().unwrap().contains(16));
+}

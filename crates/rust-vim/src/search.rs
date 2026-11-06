@@ -1,6 +1,6 @@
 //! 全文検索を1本のワーカーで走査し、待機要求は最新の1件へ集約する。
+use rv_engine::SearchHighlightResult;
 use rv_engine::{Event, SearchHighlightRequest};
-use rv_regex::HighlightMap;
 use std::{
     io,
     sync::{
@@ -26,7 +26,7 @@ pub struct SearchService {
     shared: Arc<Shared>,
     worker: Option<thread::JoinHandle<()>>,
 }
-type ScanResult = Result<Option<Arc<HighlightMap>>, String>;
+type ScanResult = Result<Option<Arc<SearchHighlightResult>>, String>;
 impl SearchService {
     pub fn new(events: mpsc::Sender<io::Result<Event>>) -> Self {
         Self::with_scanner(events, |request, cancelled| request.run(cancelled))
@@ -124,6 +124,7 @@ mod tests {
             ignore_case: false,
             smart_case: false,
             visual: None,
+            preview: None,
         }
     }
     #[test]

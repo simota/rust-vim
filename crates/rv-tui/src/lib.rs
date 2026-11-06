@@ -63,15 +63,20 @@ pub fn draw(out: &mut impl Write, previous: Option<&Frame>, frame: &Frame) -> io
     for row in 0..rows {
         for col in 0..cols {
             let cell = frame.cell(col, row).expect("frame dimensions");
-            if cell.width == 0 || previous.and_then(|old| old.cell(col, row)) == Some(cell) {
+            let style = frame.display_style(col, row).expect("frame dimensions");
+            if cell.width == 0
+                || previous.is_some_and(|old| {
+                    old.cell(col, row) == Some(cell) && old.display_style(col, row) == Some(style)
+                })
+            {
                 continue;
             }
-            if reversed && cell.style != Style::Visual {
+            if reversed && style != Style::Visual {
                 queue!(out, SetAttribute(Attribute::NoReverse))?;
                 reversed = false;
             }
             queue!(out, MoveTo(col, row))?;
-            match cell.style {
+            match style {
                 Style::Normal => queue!(out, ResetColor)?,
                 Style::EndOfBuffer => queue!(out, ResetColor, SetForegroundColor(Color::Blue))?,
                 Style::Visual => {
@@ -83,6 +88,12 @@ pub fn draw(out: &mut impl Write, previous: Option<&Frame>, frame: &Frame) -> io
                     ResetColor,
                     SetForegroundColor(Color::Black),
                     SetBackgroundColor(Color::Yellow)
+                )?,
+                Style::IncSearch => queue!(
+                    out,
+                    ResetColor,
+                    SetForegroundColor(Color::White),
+                    SetBackgroundColor(Color::Red)
                 )?,
             }
             queue!(out, Print(&cell.text))?;

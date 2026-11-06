@@ -60,6 +60,7 @@ fn main() {
     }
     let value = if name == "typed" {
         [
+            "incsearch",
             "hlsearch",
             "ignorecase",
             "smartcase",

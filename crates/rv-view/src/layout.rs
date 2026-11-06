@@ -2,7 +2,7 @@ mod index;
 use crate::{Cell, Frame, Style};
 use index::{Index, Point};
 use rv_core::Line;
-use rv_engine::{Editor, HighlightMap};
+use rv_engine::{Editor, HighlightMap, SearchPreviewMatch};
 use std::borrow::Cow;
 use unicode_width::UnicodeWidthStr;
 
@@ -15,6 +15,33 @@ struct Painter<'a> {
     row: usize,
     col: u16,
     style: Style,
+}
+#[derive(Clone, Copy)]
+struct SearchPaint<'a> {
+    matches: Option<&'a HighlightMap>,
+    current: Option<&'a SearchPreviewMatch>,
+    offset: usize,
+}
+impl SearchPaint<'_> {
+    fn style(self, bytes: std::ops::Range<usize>) -> Style {
+        if self.current_intersects(bytes.clone()) {
+            Style::IncSearch
+        } else if self
+            .matches
+            .is_some_and(|map| map.intersects(self.offset + bytes.start..self.offset + bytes.end))
+        {
+            Style::Search
+        } else {
+            Style::Normal
+        }
+    }
+    fn current_intersects(self, bytes: std::ops::Range<usize>) -> bool {
+        self.current.is_some_and(|current| {
+            let start = self.offset + bytes.start;
+            let end = self.offset + bytes.end;
+            !current.range.is_empty() && start < current.range.end && current.range.start < end
+        })
+    }
 }
 impl Painter<'_> {
     fn prepare(&mut self, width: u16) {
@@ -37,11 +64,12 @@ impl Painter<'_> {
                 .set_cell(col, (self.row - self.skip) as u16, cell);
         }
     }
-    fn cursor(&mut self) {
+    fn cursor(&mut self, base_style: Style) {
         self.logical_cursor = Some((self.col, self.row));
         if self.row >= self.skip && self.row - self.skip < self.height {
             self.frame
                 .set_cursor(Some((self.col, (self.row - self.skip) as u16)));
+            self.frame.set_cursor_base_style(base_style);
         }
     }
     fn paint(&mut self, text: &str, width: u16) {
@@ -90,6 +118,7 @@ fn render_buffer_with(editor: &Editor, frame: &mut Frame, mut index: Option<&mut
     };
     let mut line = topline;
     let highlights = editor.search_highlights();
+    let preview = editor.search_preview();
     while painter.row < painter.skip + height {
         let Some(text) = editor.buffer().line_content(line) else {
             break;
@@ -104,6 +133,9 @@ fn render_buffer_with(editor: &Editor, frame: &mut Frame, mut index: Option<&mut
         let selection = editor
             .visual_selection()
             .and_then(|(anchor, cursor, kind)| {
+                let cursor = preview
+                    .and_then(|preview| editor.buffer().byte_to_pos(preview.range.start))
+                    .unwrap_or(cursor);
                 let (first, last) = if (anchor.line, anchor.byte) <= (cursor.line, cursor.byte) {
                     (anchor, cursor)
                 } else {
@@ -134,14 +166,13 @@ fn render_buffer_with(editor: &Editor, frame: &mut Frame, mut index: Option<&mut
             false,
             start,
             selection,
-            highlights.map(|map| {
-                (
-                    map,
-                    editor
-                        .buffer()
-                        .pos_to_byte(rv_core::Pos { line, byte: 0 })
-                        .expect("painted line"),
-                )
+            (highlights.is_some() || preview.is_some()).then(|| SearchPaint {
+                matches: highlights,
+                current: preview.filter(|_| editor.visual_selection().is_none()),
+                offset: editor
+                    .buffer()
+                    .pos_to_byte(rv_core::Pos { line, byte: 0 })
+                    .expect("painted line"),
             }),
         );
         painter.style = Style::Normal;
@@ -179,7 +210,7 @@ fn draw_line_from(
     stop_at_cursor: bool,
     start: Point,
     selection: Option<(usize, usize, bool)>,
-    highlights: Option<(&HighlightMap, usize)>,
+    highlights: Option<SearchPaint<'_>>,
 ) {
     painter.row += start.row;
     painter.col = start.col;
@@ -188,12 +219,21 @@ fn draw_line_from(
         .graphemes_from(start.byte)
         .expect("checkpoint boundary")
     {
+        let base_style = highlights.map_or(Style::Normal, |paint| {
+            paint.style(byte..byte + grapheme.len())
+        });
         painter.style = if selection
             .is_some_and(|(first, last, _)| first < byte + grapheme.len() && byte <= last)
         {
             Style::Visual
-        } else if highlights.is_some_and(|(map, offset)| {
-            map.intersects(offset + byte..offset + byte + grapheme.len())
+        } else if highlights
+            .is_some_and(|paint| paint.current_intersects(byte..byte + grapheme.len()))
+        {
+            Style::IncSearch
+        } else if highlights.is_some_and(|paint| {
+            paint.matches.is_some_and(|map| {
+                map.intersects(paint.offset + byte..paint.offset + byte + grapheme.len())
+            })
         }) {
             Style::Search
         } else {
@@ -204,7 +244,7 @@ fn draw_line_from(
             for offset in 0..spaces {
                 painter.prepare(1);
                 if cursor_byte == Some(byte) && offset == 0 {
-                    painter.cursor();
+                    painter.cursor(base_style);
                     if stop_at_cursor {
                         return;
                     }
@@ -220,7 +260,7 @@ fn draw_line_from(
             let width = display.width().max(1) as u16;
             painter.prepare(width);
             if cursor_byte == Some(byte) {
-                painter.cursor();
+                painter.cursor(base_style);
                 if stop_at_cursor {
                     return;
                 }
@@ -234,7 +274,9 @@ fn draw_line_from(
     }
     if cursor_byte == Some(text.len_bytes()) {
         painter.prepare(1);
-        painter.cursor();
+        painter.cursor(highlights.map_or(Style::Normal, |paint| {
+            paint.style(text.len_bytes()..text.len_bytes() + 1)
+        }));
     }
     if painter.row >= painter.skip + painter.height {
         return;
@@ -252,8 +294,19 @@ fn draw_line_from(
             painter.prepare(1);
             painter.paint(" ", 1);
         }
-    } else if highlights.is_some_and(|(map, offset)| map.contains(offset + text.len_bytes())) {
-        painter.style = Style::Search;
+    } else if highlights.is_some_and(|paint| {
+        paint.current_intersects(text.len_bytes()..text.len_bytes() + 1)
+            || paint
+                .matches
+                .is_some_and(|map| map.contains(paint.offset + text.len_bytes()))
+    }) {
+        painter.style = if highlights
+            .is_some_and(|paint| paint.current_intersects(text.len_bytes()..text.len_bytes() + 1))
+        {
+            Style::IncSearch
+        } else {
+            Style::Search
+        };
         painter.prepare(1);
         painter.paint(" ", 1);
     }

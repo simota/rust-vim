@@ -24,6 +24,14 @@ pub struct OptionDef {
 pub static OPTION_DEFS: LazyLock<Vec<OptionDef>> = LazyLock::new(|| {
     vec![
         OptionDef {
+            name: "incsearch",
+            short: Some("is"),
+            scope: OptionScope::Global,
+            expands_environment: false,
+            minimum: None,
+            default: OptionValue::Bool(false),
+        },
+        OptionDef {
             name: "hlsearch",
             short: Some("hls"),
             scope: OptionScope::Global,

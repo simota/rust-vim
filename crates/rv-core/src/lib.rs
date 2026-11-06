@@ -183,6 +183,15 @@ impl Default for Buffer {
 }
 
 impl Buffer {
+    /// 本文と原バイトを共有し、独立した履歴と版0を持つバッファを作る。
+    pub fn from_snapshot(snapshot: Snapshot) -> Self {
+        Self {
+            rope: snapshot.rope,
+            raw: snapshot.raw,
+            empty: snapshot.empty,
+            ..Self::default()
+        }
+    }
     pub fn byte_text(&self, range: Range<usize>) -> ByteText {
         ByteText {
             utf8: self.rope.byte_slice(range.clone()).to_string(),

@@ -100,6 +100,7 @@ impl Editor {
         let effects = self.cancel_ex_io();
         self.macro_active = false;
         self.record_register_pending = false;
+        self.restore_search_origin();
         self.command_line = None;
         self.search_input = None;
         self.parser.reset();
@@ -154,6 +155,7 @@ impl Editor {
                 if matches!(self.mode, Mode::Visual { .. }) {
                     self.leave_visual();
                 }
+                self.restore_search_origin();
                 self.command_line = None;
                 self.search_input = None;
                 self.parser.reset();
@@ -191,12 +193,14 @@ impl Editor {
             }
             match key {
                 Key::Escape => {
+                    self.restore_search_origin();
                     self.command_line = None;
                     if self.search_input.take().is_some() {
                         self.pending_change = None;
                     }
                 }
                 Key::Enter | Key::Char('\n') => {
+                    self.restore_search_origin();
                     let command = self.command_line.take().expect("command line");
                     if let Some(input) = self.search_input.take() {
                         self.complete_search_input(&command, input);
@@ -210,6 +214,7 @@ impl Editor {
                 }
                 Key::Backspace | Key::Char('\x08' | '\x7f') => {
                     if command.is_empty() && self.search_input.is_some() {
+                        self.restore_search_origin();
                         self.command_line = None;
                         self.search_input = None;
                         self.pending_change = None;
@@ -317,6 +322,11 @@ impl Editor {
                         op,
                         register,
                         count,
+                        origin: self.windows[self.active_window].cursor,
+                        topline: self.windows[self.active_window].topline,
+                        top_screen_row: self.windows[self.active_window].top_screen_row,
+                        desired_column: self.windows[self.active_window].desired_column,
+                        preview_started: false,
                     });
                     self.command_line = Some(String::new());
                     self.command_line_typed = false;
