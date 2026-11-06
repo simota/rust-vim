@@ -6,11 +6,14 @@ mod shell;
 pub use filename::{
     EnvironmentExpansion, absolute_filename, expand_environment, path_modifiers,
     prepare_environment, prepare_filename_pattern, resolve_filename_modifiers,
-    resolve_filename_pattern, startup_filename,
+    resolve_filename_pattern, resolve_filename_pattern_controlled, startup_filename,
 };
 pub use glob::{glob_component_matches, glob_paths};
-pub use process::run_expansion_process;
-pub use shell::{expand_filename_candidates, shell_expand_paths, single_filename};
+pub use process::{ExpansionControl, run_expansion_process};
+pub use shell::{
+    expand_filename_candidates, expand_filename_candidates_controlled, shell_expand_paths,
+    single_filename,
+};
 mod recovery;
 mod saving;
 pub use recovery::{RecoveryStage, recover_file, recover_file_with_hook};

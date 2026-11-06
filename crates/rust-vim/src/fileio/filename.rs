@@ -277,6 +277,23 @@ pub fn resolve_filename_pattern(
     shell: &Path,
     lookup: impl FnMut(&OsStr) -> Option<std::ffi::OsString>,
 ) -> Result<rv_engine::ResolvedFilename, rv_core::IoError> {
+    resolve_filename_pattern_controlled(
+        path,
+        cwd,
+        shell,
+        lookup,
+        super::process::ExpansionControl::default(),
+    )
+}
+
+pub fn resolve_filename_pattern_controlled(
+    path: &Path,
+    cwd: &Path,
+    shell: &Path,
+    lookup: impl FnMut(&OsStr) -> Option<std::ffi::OsString>,
+    control: super::process::ExpansionControl<'_>,
+) -> Result<rv_engine::ResolvedFilename, rv_core::IoError> {
+    control.check()?;
     let expanded = expand_environment(path, lookup);
     if expanded != path && special_shell_pattern(&expanded)? {
         return Err(rv_core::IoError(
@@ -284,7 +301,9 @@ pub fn resolve_filename_pattern(
         ));
     }
     let candidates = if special_shell_pattern(&expanded)? {
-        super::shell::expand_filename_candidates(&expanded, cwd, shell, false, true)?
+        super::shell::expand_filename_candidates_controlled(
+            &expanded, cwd, shell, false, true, control,
+        )?
     } else {
         match prepare_environment(&expanded, |_| None) {
             EnvironmentExpansion::Internal(pattern) => {
@@ -296,10 +315,13 @@ pub fn resolve_filename_pattern(
                 }
             }
             EnvironmentExpansion::Shell(pattern) => {
-                super::shell::expand_filename_candidates(&pattern, cwd, shell, true, true)?
+                super::shell::expand_filename_candidates_controlled(
+                    &pattern, cwd, shell, true, true, control,
+                )?
             }
         }
     };
+    control.check()?;
     let value = super::shell::single_filename(candidates)?;
     let absolute = absolute_filename(&value, cwd);
     Ok(rv_engine::ResolvedFilename { value, absolute })

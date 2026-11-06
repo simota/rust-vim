@@ -76,3 +76,25 @@ fn cancellation_stops_a_running_process_group() {
     assert!(worker.join().unwrap().is_err());
     assert!(!temp.path().join("marker").exists());
 }
+
+#[test]
+fn filename_pipeline_passes_its_deadline_to_shell_execution() {
+    use rust_vim::fileio::{ExpansionControl, resolve_filename_pattern_controlled};
+    use std::path::Path;
+    let temp = tempfile::tempdir().unwrap();
+    let cancel = AtomicBool::new(false);
+    let before = Instant::now();
+    let result = resolve_filename_pattern_controlled(
+        Path::new("`sleep 3; touch marker; printf name`"),
+        temp.path(),
+        Path::new("/bin/sh"),
+        |_| None,
+        ExpansionControl {
+            timeout: Duration::from_millis(50),
+            cancelled: &cancel,
+        },
+    );
+    assert!(result.is_err());
+    assert!(before.elapsed() < Duration::from_secs(2));
+    assert!(!temp.path().join("marker").exists());
+}

@@ -1247,3 +1247,11 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - 既存Cargo.lockのrustix 1.1.6をprocess feature付き直接依存に追加し、ローカルソースの安全なPid/kill_process_group APIを確認した。offlineでlockを更新し、以後--lockedで検証。独自unsafeコードは導入していない。依存の目的と版をdesign/decisionsへ記録した。
 - 同-expansion-process-result.json/checks.logは2026-11-06T10:59:30.826727Z returncode0（session23208）。変更crate tests、fmt check、workspace/all-targets/all-features clippy -D warnings、workspace/all-features tests562/ignore0、3driver build、Native shell12/候補9/pipeline14が成功。同-expansion-process-audit.jsonへterminal0/562/ignore0/12/9/14を記録しgit diff --check成功。Rust4/Cargo設定とlockはbuild/testで検証、design/decisions/progressはコード・API・実測へ照合。CI/既存コーパス/比較fieldは保持した。
 - 次はExの取消要求から実workerのtokenへ接続し、設定shell、変数値由来の特殊構文、再帰globを進める。他M3/M4/M5/最新clone全条件も未達で、今回のI/O検証を全CI/最新clone/性能成功とは扱わない。ファイルMVPは保留、goal active/PARTIAL、人の確認待ちは既存4件のみ。
+
+
+## 取消制御のパイプライン引渡し
+
+- 前turnは1a83b85でprocess groupのtimeout/取消実行器をコミットしたprogress。今回も作業指示/進捗とCtrl-C経路を再読。engineは既に遅い応答を破棄するが、I/Oの取消tokenが固定falseだったため、通知接続に先立ちExpansionControlとcontrolled APIを追加してトークンをパイプライン全体へ渡すようにした。
+- 先行テストはAPI/型未定義でexit101（/tmp/rust-vim-expansion-control-before.log）、実装後変更crate全tests成功（同-after.log）。取消済みの要求はlookupすら呼ばず副作用なし。追加の実shellテストでは3秒後のmarker生成を50ms期限で止め、2秒未満でエラーが戻ることを確認し、default10秒へ戻る引渡し漏れを検出するようにした。既存APIは同じ既定値で委譲する。
+- 同-expansion-control-result.json/checks.logは2026-11-06T11:02:27.437593Z returncode0（session81132）。変更crate tests、fmt check、workspace/all-targets/all-features clippy -D warnings、workspace/all-features tests564/ignore0、3driver build、Native shell12/候補9/pipeline14が成功。同-expansion-control-audit.jsonへterminal0/564/ignore0/12/9/14を記録、git diff --check成功。Rust6はテスト/実プロセス/driverで実行検証、decisions/progressはコードと実測へ照合。CI/コーパス/比較fieldは変更しない。
+- 次はengineの取消通知と要求IDからtokenを取り出すworker registryを接続する。物理Ctrl-Cが実プロセスを停止したとはまだ数えない。通常glob走査中の細かな取消、設定shell、追加構文・再帰glob、他M3/M4/M5/最新clone全条件も残る。ファイルMVPは保留、goal active/PARTIAL、人の確認待ちは既存4件のみ。

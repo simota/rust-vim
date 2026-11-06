@@ -267,3 +267,26 @@ fn substituted_special_patterns_are_explicitly_rejected() {
     assert!(reply.is_err());
     assert!(!temp.path().join("injected").exists());
 }
+
+#[test]
+fn cancelled_filename_pipeline_does_not_start_expansion() {
+    use rust_vim::fileio::{ExpansionControl, resolve_filename_pattern_controlled};
+    use std::{sync::atomic::AtomicBool, time::Duration};
+    let temp = tempfile::tempdir().unwrap();
+    let cancelled = AtomicBool::new(true);
+    let control = ExpansionControl {
+        timeout: Duration::from_secs(2),
+        cancelled: &cancelled,
+    };
+    assert!(
+        resolve_filename_pattern_controlled(
+            Path::new("new*"),
+            temp.path(),
+            Path::new("/bin/sh"),
+            |_| panic!("cancelled lookup"),
+            control
+        )
+        .is_err()
+    );
+    assert!(std::fs::read_dir(temp.path()).unwrap().next().is_none());
+}

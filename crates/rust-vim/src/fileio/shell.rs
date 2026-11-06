@@ -23,11 +23,31 @@ pub fn expand_filename_candidates(
     keep_dollar: bool,
     allow_missing: bool,
 ) -> Result<Vec<PathBuf>, IoError> {
+    expand_filename_candidates_controlled(
+        pattern,
+        cwd,
+        shell,
+        keep_dollar,
+        allow_missing,
+        super::process::ExpansionControl::default(),
+    )
+}
+
+pub fn expand_filename_candidates_controlled(
+    pattern: &Path,
+    cwd: &Path,
+    shell: &Path,
+    keep_dollar: bool,
+    allow_missing: bool,
+    control: super::process::ExpansionControl<'_>,
+) -> Result<Vec<PathBuf>, IoError> {
+    control.check()?;
     if matches!(
         super::filename::prepare_filename_pattern(pattern, |_| None)?,
         super::filename::EnvironmentExpansion::Internal(_)
     ) {
         let paths = super::glob::glob_paths(pattern, cwd)?;
+        control.check()?;
         return Ok(if paths.is_empty() && allow_missing {
             vec![literal_pattern(pattern)]
         } else {
@@ -84,11 +104,8 @@ pub fn expand_filename_candidates(
         .arg(OsString::from_vec(script))
         .current_dir(cwd)
         .stdin(Stdio::null());
-    let output = super::process::run_expansion_process(
-        &mut command,
-        std::time::Duration::from_secs(10),
-        &std::sync::atomic::AtomicBool::new(false),
-    )?;
+    let output =
+        super::process::run_expansion_process(&mut command, control.timeout, control.cancelled)?;
     if !output.status.success() {
         return Err(IoError(format!(
             "ファイル名展開のシェルが失敗しました: {}",

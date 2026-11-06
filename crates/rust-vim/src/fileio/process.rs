@@ -90,3 +90,27 @@ pub fn run_expansion_process(
         std::thread::sleep(Duration::from_millis(5));
     }
 }
+
+#[derive(Clone, Copy)]
+pub struct ExpansionControl<'a> {
+    pub timeout: Duration,
+    pub cancelled: &'a AtomicBool,
+}
+static NOT_CANCELLED: AtomicBool = AtomicBool::new(false);
+impl Default for ExpansionControl<'_> {
+    fn default() -> Self {
+        Self {
+            timeout: Duration::from_secs(10),
+            cancelled: &NOT_CANCELLED,
+        }
+    }
+}
+impl ExpansionControl<'_> {
+    pub(super) fn check(self) -> Result<(), IoError> {
+        if self.cancelled.load(Ordering::Acquire) {
+            Err(IoError("ファイル名展開を中断しました".into()))
+        } else {
+            Ok(())
+        }
+    }
+}
