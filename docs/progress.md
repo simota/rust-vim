@@ -3,13 +3,16 @@
 ## 現在
 
 M1の実装とローカル通過条件を完了し、M2の入力キュー・コマンド解析を実装・検証した。M0の実装とローカル代替検証も完了。開始時点には設計文書3件のみで、コードとコミットはなかった。
-原バイト保持は31f1873、Visual/ローカルマーク/テキストオブジェクト/カウント再選択は2e0625a、特殊/ファイル/PCマークの基礎はef52272でコミット済み。生成反例の補正は予備で422 Rust/ignore0と10,000/10,000の全状態一致へ到達し、主ツリーへ32 runtimeファイルを取り込んだ。CI配線3行も追加済み。主の全CIは422 Rust/ignore0、fmt/clippyを通過し、現在4独立ptyによる10,000入力のライブ比較中。release性能は2026-11-06T05:48:37Z returncode0で成功。runtime154ファイル/Cargoを固定し、全ゲート終了まで変更しない。M2の通過条件は未チェック。M3〜M5と最終clone検証も未達。
+原バイト保持は31f1873、Visual/ローカルマーク/テキストオブジェクト/カウント再選択は2e0625a、特殊/ファイル/PCマークの基礎はef52272でコミット済み。生成反例の補正は予備で422 Rust/ignore0と10,000/10,000の全状態一致へ到達し、主ツリーへ32 runtimeファイルを取り込んだ。CI配線3行も追加済み。主の全CIは422 Rust/ignore0、fmt/clippyを通過し、現在4独立ptyによる10,000入力のライブ比較中。release性能は2026-11-06T05:48:37Z returncode0で成功。runtime154ファイル/Cargoを固定し、全ゲート終了まで変更しない。追加点検でマクロ内の移動不能g+のundo区切りに差分を発見し、別コピーで実装1行と回帰testを補正した。予備423 Rust/ignore0と追加native3状態は成功し、その修正版の全CI/性能も別に実行中。主runtime154はまだ旧固定版のまま。M2の通過条件は未チェック。M3〜M5と最終clone検証も未達。
 
 ## 作業の範囲と検証計画
 
 全体はM0〜M5とリリース検証。Visualは2e0625a、特殊/ファイル/PCマーク基礎はef52272、生成反例の経過はf5e25c1でコミット済み。主ツリーへ最新の生成補正を接続して全CI/性能を実行中。完走するまでruntime/Rust/Python/Shell/Cargoを固定し、文書更新または別コピーの独立作業だけを行う。M2を通過してからM3〜M5へ進み、最後に最新コミットのclone検証を行う。外部送信/質問なし、人の確認待ちは既存4件のみ。
 
 ## 次の作業
+
+**追加修正のゲートを先に確認する。** /tmp/rust-vim-generated-stage-31u141kqに、move_history冒頭のclose_undo_group 1行と新規回帰1testを追加した。主と違うruntimeはcrates/rv-engine/src/undo.rsとcrates/rv-engine/tests/generated_regressions.rsの2ファイルだけ。予備のci.shは主と同じ全呼び出しへ更新済み。修正版の全CIは/tmp/rust-vim-history-sync-ci-result.json/log（ハンドル39377、parent1162278/child1162349）、性能は同-history-sync-bench-result.json/log（ハンドル58318、parent1162519/child1162569）。 修正版benchは2026-11-06T06:03:38Z returncode0で完了。起動max3.363791ms/p99 2.641379ms、100MB max ASCII190.219227/Unicode239.070715/単一行220.314246ms、入力p99最大0.783095ms、max0.817740msで全目標内。原データ同-history-sync-observations.json、release SHA同-history-sync-release.sha256。154 source/Cargoと固定driverを同-history-sync-source.jsonへ固定。修正版の結果が出るまで予備runtimeも変更しない。旧主CIが成功しても、この追加修正が未接続/未検証ならM2を完了としない。
+
 
 主CIは/tmp/rust-vim-generated-main-ci-result.json/log（ハンドル1566、parent1121258/child1121296）、性能は同-generated-main-bench-result.json/log（ハンドル77116、parent1121768/child1121864）を確認する。主CIは実行中、benchは2026-11-06T05:48:37Z returncode0で完了。source154/Cargoのmanifestは同-generated-main-source.json（root=/home/signity/repos/github/rust-vim）。主CIは422 Rust/ignore0とfmt/clippyが成功し、4独立ptyの生成10,000ライブを実行中。その後すべての既存native/ptyを実行する。終了値が出る前にチェック/コードcommitは行わない。性能は全10条件×100 sampleとCriterionが完了した。起動max12.932476ms/p99 9.070747ms、100MB読込max ASCII614.516742/Unicode230.372666/単一行216.881742ms、入力p99最大0.595885ms（単一行先頭）、sample最大0.930786ms。30/1000/p99 16msの全目標内。原データ同-generated-main-observations.json、release ELF SHAは同-generated-main-release.sha256。
 
@@ -803,3 +806,23 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - sh scripts/bench.shは2026-11-06T05:48:37Z returncode0（/tmp/rust-vim-generated-main-bench-result.json/log、ハンドル77116）。全feature release、全10条件×100 sampleの性能ゲートとCriterionが完了。設定なし起動max12.932476ms/p99 9.070747ms、100MB読込max ASCII614.516742ms/Unicode230.372666ms/単一行216.881742ms、入力p99最大0.595885ms、最大sample0.930786msで全目標内。原データを同-generated-main-observations.jsonへ保存。release ELF SHA256=adb519371c7586d21acccc53108ed2a47b7dfe38b52abf1c078df8b74de103e4（同-generated-main-release.sha256）。154 source/Cargoは主manifestと全一致。最終clone検証とは分ける。
 - cargo tree --workspace --all-features --depth 1 --lockedで依存方向と循環なしを確認。rgでropey参照はcore内、tokioは現段階では未導入、engineにfs/io/process/tokio/ropey参照なし、apply_rawはcoreのprivateと履歴再生だけ、handleは同期関数と確認（同-generated-main-boundary-audit.json）。最初の即席監査は空の検索結果exit1をエラーと誤判定したため、Cargo.tomlと依存出力を読み、規則どおり「tokioが存在すれば実行ファイルだけ」を検査し直した。監査の最終結果passed。実装やテストを変更して通していない。
 - 主全CIはハンドル1566を再pollして生存を確認し、生成liveを継続中。手書き/生成/mark/自動最小化/M2通過条件のチェックはまだ保留。33 runtime（32 import+CI1）は422 Rust・native delivery2/minimizer3・旧Visual保存2354・同Rust sourceのnative保存10000・release性能で検証し、CI全体と生成の最新live完走だけはUNVERIFIEDとして維持する。文書4件は実装/証拠へ照合してinspected。新しいPython importの__pycache__は生成物なのでcommit対象から除く。main runtimeのcode commitは全CI終了値を確認するまで行わない。
+
+
+## 主CIの継続確認（2026-11-06T05:53:07Z）
+
+- 前goal turnは主への実装接続、422 Rust/ignore0、保存native10000一致とrelease性能の完了を記録したためprogress。今回も作業指示/進捗を再読し、主CIハンドル1566を複数回poll、最後は50秒pollで同じsessionが生存することを確認。さらにラッパーchild1121296へkill(pid,0)で生存を確認した。新しいCIを再起動していない。
+- 生成liveは2,600から3,700/10,000一致へ進んだ（同-generated-main-ci.log）。失敗・終了値はまだ出ていない。154 source/Cargoの全hashはmain manifestと不変。mainの新しいminimizerとM2チェック残件を読取で再照合したが、コード変更は行っていない。今回はverified waitとして記録し、全CI/生成完走と実装commitは未達のまま、goal active/PARTIALを維持する。
+
+
+## 主コーパスの監査と、移動不能g+のundo区切り
+
+- 前turnは主CIハンドル1566の生存/進行とsource不変を確認したverified wait。再開して作業指示/進捗を再読し、主で生成コーパスを再生成・監査した。入力自体が重複なし10,000、familyが各1,000、全atom連結が元キー列と一致し、canonical SHAも不変（/tmp/rust-vim-generated-main-corpus-audit.json）。最初のhelperはimportlibでscriptsをsys.pathへ入れずModuleNotFoundErrorだったが、helperだけの検索pathを直して完了した。アプリ/コーパスは変えていない。
+- 続いて保存native10,000全件でindex/入力一致、text/cursor/registers/marksの4field、各41 register/71 markの欠落なしを検査。現在のVim版の先頭3行とharness SHA=1e187cc578f651ef775cefe160829881f7ba34fbb7b144f390a014668c815680も採取manifestと一致（同-generated-main-native-corpus-audit.json）。監査helperは同-audit-m2-corpus.py。主CIのlive完走とは分ける。
+- 読取でmove_historyの「移動ゼロならstep APIを呼ばない」分岐を確認。旧複数段APIは無移動でもclose_undo_groupしたが、新しいloopはしない。Vim undo.c/undo_timeは移動の有無によらず先にu_sync(TRUE)する。prepared macro iX<Esc>g+iY<Esc>の後にTyped uを実行すると、NativeはXabcを残すのに、固定driver-20はabcへ戻す。999g+も同じで、編集のないg+から始めるcontrolは一致（同-history-noop-review-probes.json）。これは固定10,000の外で見つかった対応範囲内の新しい反例なので、既知差異/人待ちには加えない。
+- 主の154 runtimeを変更せず、同-generated-stage-31u141kqへ先行回帰を追加してXabc/実際abcのexit101を確認（同-history-sync-before.log）。move_historyの冒頭でclose_undo_groupする1行だけを加え、回帰成功（同-after.log）。全workspaceは2026-11-06T05:58:40Z returncode0、423 Rust/ignore0、fmt/clippy/build/Python2+3（同-history-sync-workspace-result.json/log、ハンドル43540）。新しい固定同-history-sync-driverで3native状態の全fieldも一致した。主との差は実装1行と回帰testの2ファイルだけとhashで確認。
+- 予備ci.shだけを主と同一へコピーし、既存全コーパス/件数/比較field/新しい生成10000と失敗最小化を保持した修正版の全CIを2026-11-06T05:59:37Z開始（同-history-sync-ci-result.json/log、ハンドル39377）。修正版benchも05:59:38Z開始（同-history-sync-bench-result.json/log、ハンドル58318）。両方の154 source/Cargo/固定ELFは同-history-sync-source.jsonへ固定した。main targetとstage targetが別であることを確認し、Xvfbもdisplayfdで各processが独立displayを確保する既存実装を確認した。
+- 主CIは再起動/停止せず、最新観測で生成7,600/10,000一致へ進行中。修正版予備CIは600/10,000一致へ進行中。主154と予備154のhashはそれぞれmanifestと全一致。主のrelease測定は補正前の版なので、今後修正版の測定値と混同しない。旧主CIが成功しても既知のg+区切り反例が残るため、それだけでM2を閉じない。今回の分類は新しい反例の証明・先行失敗・1行修正・423 tests成功によるprogress。goalはactive/PARTIAL、M3〜M5/最終clone未達、人の確認待ちは既存4件だけ。
+
+- 修正版のsh scripts/bench.shは2026-11-06T06:03:38Z returncode0（同-history-sync-bench-result.json/log、ハンドル58318）。全feature release、全10条件×100 sampleとCriterionが終了し、起動max3.363791ms/p99 2.641379ms、100MB max ASCII190.219227/Unicode239.070715/単一行220.314246ms、入力p99最大0.783095ms、max0.817740msで全目標内。原データ同-history-sync-observations.json、release SHA256=d845b2e3cd0f6c25e0b563f98b738e1cb30271e6ee6a44dba73472af92e7a6ad（同-history-sync-release.sha256）。予備154 source/Cargoはmanifestと不変。旧主測定値/旧主CIとは版を分け、修正版の全CI終了値はまだ未確定。
+
+- 主CIは生成10,000/10,000のlive全状態一致を完了し、後続pty smoke/load/save/key/undo7/repeat4まで成功した（同-generated-main-ci.log）。後続の全手書き/nativeは実行中で、全CI終了値はまだない。追加修正版は生成3,000/10,000 live一致へ進行中（同-history-sync-ci.log）。main154と修正版154はそれぞれmanifestと全一致を再確認した。M2の最終対象はg+修正を含む版とし、主の旧固定版10,000成功だけでは閉じない。実装の追加反映/commitは両方の実行状態と修正版の全ゲートを確認して行う。
