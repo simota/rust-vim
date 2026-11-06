@@ -10,6 +10,7 @@ mod ex;
 mod options;
 pub use ex::{ExHandler, ExWarningPolicy, MessageAcknowledgement, ResolvedFilename};
 pub use options::{OPTION_DEFS, OptionDef, OptionScope, OptionValue, option_definition};
+mod line_operation;
 mod operator;
 mod operator_motion;
 mod text_object;

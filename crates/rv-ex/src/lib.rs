@@ -1,8 +1,9 @@
 //! Exの純粋な構文解析と、同期のコマンド実行。
 mod range;
-pub use range::{ResolvedRange, resolve_range};
+pub use range::{ResolvedRange, resolve_range, resolve_range_with_current};
 mod executor;
 mod filename;
+mod line_operation;
 mod options;
 pub use executor::Executor;
 

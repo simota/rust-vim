@@ -22,6 +22,8 @@ os.environ['RV_OPTION_SHELL'] = '/bin/sh'
 original = '日\n'.encode()
 edited = 'X日\n'.encode()
 fixtures = [
+    ('delete | write | quit', {'input': b''}, False),
+    ('yank a | write | quit', {'input': edited}, False),
     ('set ic tm=250 | write | quit', {'input': edited}, False),
     ('set sh=$RV_OPTION_SHELL shcf=-c | write `printf option-env` | quit!', {'input': original, 'option-env': edited}, False),
     ('write | quit', {'input': edited}, False),

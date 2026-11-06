@@ -13,12 +13,23 @@ pub fn resolve_range(
     range: &RangeSpec<'_>,
     current: usize,
     last: usize,
+    lookup: impl FnMut(&AddressBase<'_>, usize) -> Result<usize, String>,
+) -> Result<ResolvedRange, String> {
+    let mut current = current;
+    resolve_range_with_current(range, &mut current, last, lookup)
+}
+
+/// semicolonで更新した現在行は、後続の範囲検証が失敗しても呼出元へ残す。
+pub fn resolve_range_with_current(
+    range: &RangeSpec<'_>,
+    current: &mut usize,
+    last: usize,
     mut lookup: impl FnMut(&AddressBase<'_>, usize) -> Result<usize, String>,
 ) -> Result<ResolvedRange, String> {
     let mut result = ResolvedRange {
-        first: current,
-        last: current,
-        current,
+        first: *current,
+        last: *current,
+        current: *current,
     };
     match range {
         RangeSpec::Default => {}
@@ -33,6 +44,7 @@ pub fn resolve_range(
             for (index, address) in addresses.iter().enumerate() {
                 if index > 0 && separators[index - 1] == Separator::Semicolon {
                     result.current = result.last;
+                    *current = result.current;
                 }
                 let base = match &address.base {
                     AddressBase::Current => result.current as i128,

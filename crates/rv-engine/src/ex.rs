@@ -157,7 +157,7 @@ impl Editor {
             return Vec::new();
         }
         self.message = None;
-        if let Some(handler) = self.ex_handler.clone() {
+        let mut effects = if let Some(handler) = self.ex_handler.clone() {
             // take()では、再入したExから同じハンドラーを呼べなくなる。
             match handler.execute(self, command) {
                 Ok(effects) => effects,
@@ -173,7 +173,9 @@ impl Editor {
                 self.flush_generated_input();
             }
             effects
-        }
+        };
+        effects.splice(0..0, self.clipboard_write_effects());
+        effects
     }
 
     pub fn defer_ex_after_save(
@@ -314,6 +316,7 @@ impl Editor {
             next.previous_command = pending.previous_command;
         }
         self.continue_ex_warning(pending.warning, &mut effects);
+        effects.splice(0..0, self.clipboard_write_effects());
         if effects.contains(&Effect::Quit) {
             self.input.clear();
         } else {
@@ -443,6 +446,7 @@ impl Editor {
             }
         };
         self.continue_ex_warning(pending.warning, &mut effects);
+        effects.splice(0..0, self.clipboard_write_effects());
         if effects.contains(&Effect::Quit) {
             self.input.clear();
         } else {
@@ -482,6 +486,7 @@ impl Editor {
             }
         }
         self.continue_ex_warning(pending.warning, &mut effects);
+        effects.splice(0..0, self.clipboard_write_effects());
         if effects.contains(&Effect::Quit) {
             self.input.clear();
         } else {

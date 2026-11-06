@@ -2,7 +2,7 @@
 
 ## 現在
 
-M0/M1/M2の実装とローカル通過条件を完了。M3はExパーサとExecutorの注入、非同期ファイル操作、名前の環境/glob/shell展開とshell系オプションを実装中。今回、空shellの通常展開で警告を保って元名へ保存・読込し、後続Ex/生成入力/履歴/確認待ちをNativeに合わせた。続いてsetの環境/ホーム展開を非同期I/Oへ接続した。グローバルBool/Intのset構文も追加した。最新のworkspaceテストは625件/ignore0、fmt・clippy・build成功。詳細なNative/pty検証結果は末尾に記録する。
+M0/M1/M2の実装とローカル通過条件を完了。M3はExパーサとExecutorの注入、非同期ファイル操作、名前の環境/glob/shell展開とshell系オプションを実装中。今回、空shellの通常展開で警告を保って元名へ保存・読込し、後続Ex/生成入力/履歴/確認待ちをNativeに合わせた。続いてsetの環境/ホーム展開を非同期I/Oへ接続した。グローバルBool/Intのset構文も追加した。Exの行削除/ヤンクも接続した。最新のworkspaceテストは636件/ignore0、fmt・clippy・build成功。詳細なNative/pty検証結果は末尾に記録する。
 M3のファイルMVP残件・編集/regex/mapping/options/全差分/30分fuzz、M4/M5、最新cloneでの全CI/リリース検証は未達。goal active/PARTIAL。
 
 ## 作業の範囲と検証計画
@@ -11,7 +11,7 @@ M3のファイルMVP残件・編集/regex/mapping/options/全差分/30分fuzz、
 
 ## 次の作業
 
-M3のファイルMVPとsetの残りを進める。次はM3のEx編集（:d/:y）を進める。setのローカル定義/値、ファイル名補完/制御文字とfilename残構文も残件として保持する。現時点のEx差分はファイル操作に偏っており、MVP各コマンド5件以上/合計100件以上のM3全体条件を満たしたとは扱わない。engineからrv-exへの逆依存とライブラリのI/Oを追加しない。
+M3のファイルMVPとsetの残りを進める。次はM3のEx移動/複写（:m/:t）を進める。setのローカル定義/値、ファイル名補完/制御文字とfilename残構文も残件として保持する。現時点のEx差分はファイル操作に偏っており、MVP各コマンド5件以上/合計100件以上のM3全体条件を満たしたとは扱わない。engineからrv-exへの逆依存とライブラリのI/Oを追加しない。
 
 ## 最新M2の検証証拠
 
@@ -1380,3 +1380,17 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - /tmp/rust-vim-typed-options-result.json/checks.logは2026-11-06T14:11:51.457446Z returncode0（session28609）。変更3crate tests、fmt check、workspace/all-targets/all-features clippy -D warnings、workspace/all-features tests625/ignore0、全feature workspace build、5driver build、Native型付き設定258/文字列設定70/argv42/shell12/候補9/pipeline24/Ex138、既存含むpty59/filename取消1/option取消1が成功。同-audit.jsonはterminal0/全件数/Rust4ファイルの最終hash照合を検査して成功した。
 - Rust4ファイルは単体/Native driver/実pty、Python2ファイルはNative/ptyで実行検証。ci.shの追加コマンドは実行とsh -nで検証し、全CIを通したとは扱わない。文書3ファイルをコード/実測へ照合、sweepは10変更/10根拠・追加marker0/open0、依存グラフとgit diff --check成功。Bool/Intのグローバル構文は進んだが、nu/sw等を含むset全体のチェックは未完了のまま。
 - 次はM3のEx編集（:d/:y）を進める。setのローカル定義/値、ファイル名補完/制御文字とfilename残構文も保持する。他M3・M4/M5・最新clone全条件は未達。最新性能/最終リリース条件は未検証。goal active/PARTIAL、人の確認待ちは既存4件のみ。
+
+
+## Ex行削除・ヤンクと編集継続（2026-11-06）
+
+- 前turnは71ba4deでグローバルBool/Intのsetを実装したprogress。作業指示/進捗を再読し、:d/:yを既存の行オペレータへ接続した。Nativeのex_docmd.c:ex_operators、reg/count解析と17件のprobe（/tmp/rust-vim-probe-ex-lines.py、ex-lines-probe.json）を確認。最初のprobeは同じ一時ディレクトリを使い、vim_stateの古いready/stateを再読していたため不採用。1ケースごとに新規ディレクトリで再実行し、以後のコーパスも同じ分離を使う。
+- 先行5単体は未実装でexit101（/tmp/rust-vim-ex-lines-before.log）。実装時はrv-exのlibraryからdev依存rv-coreのPosを直接使ってcompile error（同-after.log）。既存Windowから得る型付きcursor値を使うよう直し、依存追加なしで5件成功（同-after-fixed.log）。解決済み範囲をengineのexecute_line_operatorへ渡し、Transaction/レジスタ記録/マーク追従/undoは既存operate_line_rangeを使う。deleteのundo開始位置と操作マークはEx用に調整し、yankはcursorを保持する。
+- Nativeの追加batch probeでsemicolonによる現在行が後段の範囲/引数エラーでも残ることを確認。エラーでも現在行を返す純粋なresolve_range_with_currentを追加し、既存resolve_range APIは維持する。件数は末尾アドレスから数え直してEOFへ切り詰めるが、加算オーバーフローを検査する。先行境界2テストはexit101（同-boundaries-before.log）、修正後成功（同-boundaries-after.log）。LONG_MAX件のNativeは開始行によって後続観測なしのexit1やE342となる（/tmp/rust-vim-ex-line-count-boundary.json）。最初のbatchは未生成stateの読み取りで失敗したため、次は終了コードとstateの有無を記録して診断した。これら未採取状態は一致件数へ数えず、Rustは編集/レジスタ変更前のエラーとする。1行目から最大件数の成功は別に比較する。
+- 新規コーパスは148→162件へ増やして成功。さらに複数文字の行8件のprobeで、semicolon後に短い行のEOL一文字先へcursorが残る3反例を確認（/tmp/rust-vim-ex-line-columns.json/log）。先行単体はexit101（同-columns-before.log）、文字位置へ補正して成功（同-columns-after.log）。この8件もコーパスへ追加し170件とした。既存コーパスと比較fieldは縮小しない。
+- クリップボードへ続けてyankしてからExが失敗する場合や、option展開後にyankする場合も、操作順のSetClipboardを回収する。さらに:y + | quit!が[Quit,SetClipboard]を返す反例を先行単体で得てexit101（/tmp/rust-vim-ex-line-clipboard-order-before.log）。通知を後続Effectより前に置いて11単体成功（同-after.log）。同期実行とfilename/option/I/O完了後の継続で同じ順を保つ。
+- 最初の総合チェック/tmp/rust-vim-ex-lines-result.json/checks.log（session17370）は2026-11-06T14:30:51.926115Z exit1。635 Rust/ignore0、fmt/clippy/build、Native行170/edit36/read87/部分保存27/型付き設定258/文字列設定70の後、新規ptyの「全行削除後はLF1バイト保存」という仮説がNativeの0バイトで否定された。新規期待値を0バイトへ修正し、双方の保存バイトの完全一致assertは維持する。この結果はclipboard順修正前でもあり、最新結果へ流用しない。旧sessionはterminal1を確認して閉じた。
+- 新規Rust単体は11件。範囲、明示/黒穴レジスタ、count、undo位置、連続Ex、部分失敗、semicolon、overflow、非同期継続とclipboard通知順を検証する。Native行170件はASCII/Unicode/空buffer、本文/cursor/全41register/71mark、元ファイルのバイト保持を検証。新規スクリプトをCIへ追加し、ptyに削除/ヤンク後の保存2件を追加して59→61件へ拡張した。
+- /tmp/rust-vim-ex-lines-verified-result.json/verified-checks.logは2026-11-06T14:38:08.747967Z returncode0（session35199）。変更2crate tests、fmt check、workspace/all-targets/all-features clippy -D warnings、workspace/all-features tests636/ignore0、全feature workspace build、2driver build、Native行170/edit36/read87/部分保存27/型付き設定258/文字列設定70（計648）、既存含むpty61/filename取消1/option取消1が成功。同-audit.jsonはterminal0/全件数/Rust8ファイルの最終hash照合を検査して成功した。
+- Rust8ファイルは単体/Native driver/実pty、Python2ファイルはNative/ptyで実行検証。ci.shの追加コマンドは実行とsh -nで検証し、全CIを通したとは扱わない。文書3ファイルをコード/実測へ照合、sweepは14変更/14根拠・追加marker0/open0、依存グラフとgit diff --check成功。編集の共通チェックは:m/:tが残るため未完了のまま。検索アドレスはM3の正規表現へ接続する残件であり、対応済みとは扱わない。
+- 次はM3のEx移動/複写（:m/:t）を進める。setのローカル定義/値、ファイル名補完/制御文字とfilename残構文も保持する。他M3・M4/M5・最新clone全条件は未達。最新性能/最終リリース条件は未検証。goal active/PARTIAL、人の確認待ちは既存4件のみ。
