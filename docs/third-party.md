@@ -1,6 +1,6 @@
 # 第三者由来のデータと挙動
 
-`crates/rv-engine/src/word.rs` の文字分類区間と絵文字区間は、Vim v8.2.3995の `src/mbyte.c`（utf_class_buf / emoji_all）から取得した。Rust側の走査処理は本プロジェクトで実装した。元のライセンス文は `licenses/Vim.txt` に収録する。
+`crates/rv-core/src/character.rs` の文字分類区間と絵文字区間は、Vim v8.2.3995の `src/mbyte.c`（utf_class_buf / emoji_all）から取得した。Rust側の走査処理は本プロジェクトで実装した。元のライセンス文は `licenses/Vim.txt` に収録する。
 
 取得元: https://github.com/vim/vim/tree/v8.2.3995 。Dockerfileに固定したアーカイブと同じSHA-256のソースを使用する。分類データの更新は基準Vimを変更するときに差分テストと合わせて行う。
 
@@ -45,3 +45,6 @@ Exのコマンド名、省略形とbar/comment属性は固定Vim8.2.3995のsrc/e
 
 
 再読込のundoとmark保持は固定Vim8.2.3995のsrc/ex_cmds.c（do_ecmd）、src/fileio.c（READ_KEEP_UNDO）、src/undo.c（u_find_first_changed）と実ptyの:e!/undo観測を参照した。Rustでは全Edit/逆Editを持つ既存TransactionへReload方針を追加し、native/internal列変換を再利用している。参照元ライセンスはlicenses/Vim.txtに保持する。
+
+
+`crates/rv-core/src/keyword.rs` のiskeywordの字句/範囲/除外とLatin1の@展開は、固定Vim8.2.3995のsrc/charset.c（init_chartab）とsrc/misc1.c（skip_to_option_part）の規則を参照し、32 byteのRustの文字表として実装した。文字表への所属とutf_class_bufの文字種は区別し、Unicodeの分類区間は同じcharacter.rsで共有する。元ライセンスはlicenses/Vim.txtに保持する。設定の受理と全Latin1/Unicode代表の所属・分類は実Vimの代入結果とcharclass/\kで照合する。

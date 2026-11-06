@@ -2,8 +2,8 @@
 
 ## 現在
 
-M0/M1/M2の実装とローカル通過条件を完了。M3はExパーサ/Executor、非同期ファイル操作、名前展開、shell系とglobal Bool/Intオプション、Exのd/y/m/t、正規表現の基礎、Ex検索アドレス、通常/Visualの同期検索を実装した。パーサfuzzは正規表現/Exを各1801秒走査して成功した。hlsearchに続きincsearchのワーカー/要求集約/版照合、入力プレビューと取消/確定、選択中の一致の描画を接続した。最新のworkspaceテストは736件/ignore0、fmt・clippy・build成功。詳細なNative/pty検証結果は末尾に記録する。
-iskeyword変更、置換/global/マッピング、setのローカル定義/値とファイルMVP残件、M3全体の差分条件、M4/M5、最新cloneでの全CI/リリース検証は未達。goal active/PARTIAL。
+M0/M1/M2の実装とローカル通過条件を完了。M3はExパーサ/Executor、非同期ファイル操作、名前展開、shell系とglobal Bool/Intオプション、Exのd/y/m/t、正規表現の基礎、Ex検索アドレス、通常/Visualの同期検索を実装した。パーサfuzzは正規表現/Exを各1801秒走査して成功した。hlsearch/incsearchのワーカーと描画も接続した。iskeywordの文字表パーサと共有する文字種の基礎をcoreへ追加し、既定のLatin1分類2文字を修正した。最新のworkspaceテストは741件/ignore0、fmt・clippy・build成功。詳細なNative/pty検証結果は末尾に記録する。
+iskeywordの境界コンパイラへの接続（既定のUnicode文字種境界を含む）、置換/global/マッピング、setのローカル定義/値とファイルMVP残件、M3全体の差分条件、M4/M5、最新cloneでの全CI/リリース検証は未達。goal active/PARTIAL。
 
 ## 作業の範囲と検証計画
 
@@ -11,7 +11,7 @@ iskeyword変更、置換/global/マッピング、setのローカル定義/値�
 
 ## 次の作業
 
-次はiskeyword変更時の単語境界の変換を進める。続く置換/global/マッピング、setのローカル定義/値、ファイル名補完/制御文字とfilename残構文も保持する。既存のEx差分をMVP各コマンド5件以上/合計100件以上のM3全体条件の達成とは扱わない。engineからrv-exへの逆依存とライブラリのI/Oを追加しない。
+次は共有したKeywordSetを境界コンパイラへ接続する。既定のRust標準単語境界への単純写像にも日本語/絵文字の反例があり、前後の文字種の差を保つ必要がある。設定値だけの変換で完了にしない。続く置換/global/マッピング、setのローカル定義/値、ファイル名補完/制御文字とfilename残構文も保持する。既存のEx差分をMVP各コマンド5件以上/合計100件以上のM3全体条件の達成とは扱わない。engineからrv-exへの逆依存とライブラリのI/Oを追加しない。
 
 ## 最新M2の検証証拠
 
@@ -1520,3 +1520,17 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - /tmp/rust-vim-incsearch-result.json/checks.logは2026-11-06T18:43:48.412236Z（JST 2026-11-07）returncode0（session11218）。変更5crate tests570、fmt check、workspace/all-targets/all-features clippy -D warnings、workspace/all-features tests736/ignore0、全feature workspace build、incsearch/shell-option/regex/ex/diff driver build、Native入力119/ハイライト79/正規表現162/設定322/通常検索176（計858）、incsearch pty1/hlsearch pty1/検索pty11/Visual pty6（計19）と端末復元、ci.shのsh -nが成功。通常検索は全43register/71markと元ファイルbytesを保つ。新入力比較はcursor/保存パターン/command/本文と、本文全体のバイト位置・行末の画面styleを保つ。
 - Rust17ファイルを変更crate/全workspace/全target clippy/Native/ptyで、Python3ファイルをNative119/322と実ptyで、ci.shの追加行/buildを実行と構文検査で、文書4ファイルを実装と実測に照合する。依存追加なし、ropeyはcoreだけ、engine/viewへのI/O/thread追加なし、rv-exの通常依存はengineだけ。追加TODO/FIXME/DEFERREDは0、git diff --check成功。監査を/tmp/rust-vim-incsearch-audit.jsonへ保存する。
 - hlsearch/incsearchの全文走査のチェックを完了にする。次はiskeyword変更時の単語境界を進める。置換/global/マッピング/設定/ファイルMVP等の他M3、M4/M5、最新cloneの全CI/最新release性能/最終リリース条件は未達。人の確認待ちは5件のまま、goal active/PARTIAL。
+
+
+## iskeyword文字表の解析と共有する文字種（2026-11-07）
+
+- 前turnは409591aでincsearchを実装/検証/コミットしておりprogress。作業指示/最新進捗と固定Vimのcharset.c/mbyte.c/regexp_nfa.cを確認した。今回の段階は正確な文字表と分類の共有までで、境界変換のチェックは未完了のまま保持する。ローカルオプションの所有はユーザーの既定値どおりM4に残す。全goalをこの段階へ狭めない。
+- coding-refactorを適用し、engineに置いていたword_classの分類表をcoreのcharacter.rsへ移した。rv-regexからも使うため逆依存や分類表の複製を避ける。既存motions5件が移動前後で成功（/tmp/rust-vim-keyword-refactor-before.log/after.log）。移動前後の全Unicode scalar1,112,064件をu32列へ出力し、各4,448,256 byteが完全一致（/tmp/rust-vim-word-classes-before.bin/after.bin、SHA256両方1a42285cd6cd39f245fdb362b5cf96d455fa522ce6d89453f6764f79e79ca934）。engineの公開APIは再公開で維持し、依存方向を保つ。
+- Nativeの@展開を観測するとª/ºは含まずµは含む（/tmp/rust-vim-keyword-membership-probe.json）。既存word_classがRustのis_alphabeticを使ってª/ºもclass2にしていたため、先行回帰がexit101（同-latin-before.log）。Nativeの既定分類に合わせてその2文字だけをclass1へ修正し、回帰と移動/編集48件が成功した。全scalarの修正前後の差も170/186の2→1だけであることを同-class-audit.jsonへ保存（修正後SHA256 78619bd5871de4969b00c13faeead5fff901cb15123f32b51abe52f9030b95a3）。分類表の他の値は変えない。
+- KeywordSetの先行4単体はAPI未定義でexit101（同-parser-before.log）。coreへ32 byteの256bit表を追加し、1～255の文字/10進数/範囲/除外/@展開を順に適用する。カンマも文字として読み、単純splitしない。NUL/範囲外/逆向き/末尾区切り/桁あふれ/未消費文字は項目先頭のUTF-8位置付きErrにする。256以上のUnicodeは固定分類のまま。containsとclassを分け、空白を含めてもclass0を保つ。NativeのLatin1大文字/小文字の範囲を使い、Rustの広いAlphabetic属性には置き換えない。単体4件と既存motionsを含む6件が成功（同-parser-after.log/latin-after.log）。
+- 新Native比較器の最初の実行はbackslash自体のPython raw literalが不正でSyntaxError/exit1（同-native.log）。chr(92)を使って明確化して構文を確認した。続く比較は値0でNativeが失敗を返さず、受理したと誤判定してexit1（同-native-fixed.log）。try/catchを加えても同じ失敗となったため（同-native-complete.log）、再試行を止めて実測で切り分けた。let &l:iskは不正値を例外もv:errmsgも出さずに拒否して旧値を保つ一方、setlocalは失敗する（同-assignment-probe.json）。比較器は代入後のoption文字列も確認して、受理の成否を観測するようにした。
+- Native比較は762リストで受理582/拒否180が一致し、受理した各リストで全Latin1とUnicode代表を合わせた269コードポイント、計156,558位置の所属と文字種が一致（同-native-readback.log、target/keyword-differential.json）。固定seed2026110703の範囲ケースも含む。既存の構文/比較項目を削って通したものではない。既定分類の反例は新しいdifferential-keyword-motions.pyで移動/edit/text object/Visual48件を全43register/71markで照合し、成功（同-motions.log）。CIへ二つの新比較とdriverのbuildを追加した。
+- /tmp/rust-vim-keyword-boundary-probe.jsonの6例中5例で、既存のRust標準word-boundary写像はNativeに一致しなかった。漢→ひらがな、漢→カタカナ、ASCII→emojiの開始/終了境界が反例で、Native NFA_BOW/EOWは単語文字への所属だけでなく前後の文字種の差を見る。設計の既定値の単純写像という記述を修正し、この未対応を次の最優先として残す。既知の意図的差異にも人の確認待ちにも移さず、regexの境界のチェックは開いたままにする。
+- /tmp/rust-vim-keyword-result.json/checks.logは2026-11-06T19:06:58.170649Z（JST 2026-11-07）returncode0（session56216）。変更2crate tests420、fmt check、workspace/all-targets/all-features clippy -D warnings、workspace/all-features tests741/ignore0、全feature workspace build、keyword/regex/ex/diff driver build、Native文字表762/単語動作48/正規表現162/通常検索176、検索pty11/Visual pty6（計17）と端末復元、ci.shのsh -nが成功。最新cloneの全CI/最新release性能/最終リリース条件とは扱わない。
+- Rust7ファイルを単体/全workspace/Native/全scalar比較で、Python2ファイルをNative762/48で、ci.shの追加行/buildを実行と構文検査で、文書4ファイルをコードと実測に照合する。cargo tree --workspace --all-features --depth 1 --lockedで依存追加なし/ropeyはcoreだけ/rv-exの通常依存はengineだけを確認。I/O/thread/unsafeをcore/engineへ追加していない。追加TODO/FIXME/DEFERREDは0、git diff --check成功。監査を/tmp/rust-vim-keyword-audit.jsonへ保存する。
+- 次はKeywordSetを使う正確な境界条件とCompileOptionsへの接続。設定パーサと共有モデルの完成を、regex/ローカルオプション全体の完成へ流用しない。M3の他残件・M4/M5・最新clone全条件は未達。人の確認待ちは5件のまま、goal active/PARTIAL。

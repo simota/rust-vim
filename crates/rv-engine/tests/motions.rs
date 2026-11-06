@@ -84,3 +84,14 @@ fn word_classes_distinguish_japanese_scripts_and_symbols() {
     assert_eq!(word_class('™'), word_class('😀'));
     assert_ne!(word_class('™'), word_class('。'));
 }
+
+#[test]
+fn latin1_keyword_excludes_uncased_ordinals_but_includes_micro_sign() {
+    assert_eq!(rv_engine::word_class('ª'), 1);
+    assert_eq!(rv_engine::word_class('º'), 1);
+    assert_eq!(rv_engine::word_class('µ'), 2);
+    case("|aªbºcµd", "w", "a|ªbºcµd");
+    case("|aªbºcµd", "ww", "aª|bºcµd");
+    case("|aªbºcµd", "www", "aªb|ºcµd");
+    case("|aªbºcµd", "wwww", "aªbº|cµd");
+}
