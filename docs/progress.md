@@ -3,28 +3,29 @@
 ## 現在
 
 M1の実装とローカル通過条件を完了し、M2の入力キュー・コマンド解析を実装・検証した。M0の実装とローカル代替検証も完了。開始時点には設計文書3件のみで、コードとコミットはなかった。
-原バイト保持は31f1873、Visual/ローカルマーク/テキストオブジェクト/カウント再選択は2e0625a、特殊/ファイル/PCマークの基礎はef52272でコミット済み。生成反例の補正は予備で422 Rust/ignore0と10,000/10,000の全状態一致へ到達し、主ツリーへ32 runtimeファイルを取り込んだ。CI配線3行も追加済み。主の全CIは422 Rust/ignore0、fmt/clippyを通過し、現在4独立ptyによる10,000入力のライブ比較中。release性能は2026-11-06T05:48:37Z returncode0で成功。runtime154ファイル/Cargoを固定し、全ゲート終了まで変更しない。追加点検でマクロ内の移動不能g+のundo区切りに差分を発見し、別コピーで実装1行と回帰testを補正した。予備423 Rust/ignore0と追加native3状態は成功し、その修正版の全CI/性能も別に実行中。主runtime154はまだ旧固定版のまま。M2の通過条件は未チェック。M3〜M5と最終clone検証も未達。
+原バイト保持は31f1873、Visual/テキストオブジェクトは2e0625a、特殊/ファイル/PCマークの基礎はef52272でコミット済み。生成反例の補正を主へ接続し、保存native10,000と既存Visual2,354が全状態一致した。しかし主全CIは既存$jykkの希望列を失う回帰でreturncode1。Vimと追加2例で切り分け、過剰な後方yankの列リセットを除去した。別コピーで検証済みのg+ undo区切り1行も主へ接続済み。最新の主は424 Rust/ignore0、fmt/clippy/build、追加6 native全状態一致、保存native10,000/10,000・Visual2,354/2,354一致。全コーパスを保持した新しい全CIとrelease性能を実行中。154 runtime/Cargoを新manifestへ固定。M2未完了、M3〜M5/最終cloneも未達。
 
 ## 作業の範囲と検証計画
 
-全体はM0〜M5とリリース検証。Visualは2e0625a、特殊/ファイル/PCマーク基礎はef52272、生成反例の経過はf5e25c1でコミット済み。主ツリーへ最新の生成補正を接続して全CI/性能を実行中。完走するまでruntime/Rust/Python/Shell/Cargoを固定し、文書更新または別コピーの独立作業だけを行う。M2を通過してからM3〜M5へ進み、最後に最新コミットのclone検証を行う。外部送信/質問なし、人の確認待ちは既存4件のみ。
+全体はM0〜M5とリリース検証。M2の新しい反例を先行失敗→最小修正→同じ全コーパスで検証する。最新候補の主runtime154を固定し、全ゲートが終了するまで変更しない。M2を通過してからM3〜M5へ進み、最後に最新コミットのclone検証を行う。外部送信/質問なし、人の確認待ちは既存4件のみ。
 
 ## 次の作業
 
-**追加修正のゲートを先に確認する。** /tmp/rust-vim-generated-stage-31u141kqに、move_history冒頭のclose_undo_group 1行と新規回帰1testを追加した。主と違うruntimeはcrates/rv-engine/src/undo.rsとcrates/rv-engine/tests/generated_regressions.rsの2ファイルだけ。予備のci.shは主と同じ全呼び出しへ更新済み。修正版の全CIは/tmp/rust-vim-history-sync-ci-result.json/log（ハンドル39377、parent1162278/child1162349）、性能は同-history-sync-bench-result.json/log（ハンドル58318、parent1162519/child1162569）。 修正版benchは2026-11-06T06:03:38Z returncode0で完了。起動max3.363791ms/p99 2.641379ms、100MB max ASCII190.219227/Unicode239.070715/単一行220.314246ms、入力p99最大0.783095ms、max0.817740msで全目標内。原データ同-history-sync-observations.json、release SHA同-history-sync-release.sha256。154 source/Cargoと固定driverを同-history-sync-source.jsonへ固定。修正版の結果が出るまで予備runtimeも変更しない。旧主CIが成功しても、この追加修正が未接続/未検証ならM2を完了としない。
+最新の主全CIは/tmp/rust-vim-m2-final-ci-result.json/log（ハンドル19414、parent1206256/child1206294）、最新benchは同-m2-final-bench-result.json/log（ハンドル59924、parent1207078/child1207134）。CIは2026-11-06T06:15:57Z開始で実行中。benchは06:15:58Z開始、06:19:41Z returncode0で完了。154 source/Cargoと固定diff driverは同-m2-final-source.json。固定driverは同-m2-final-driver。終了値0とsource不変を確認してからチェック/コードcommitを行う。 最新性能は起動max2.368854ms/p99 2.240012ms、100MB max ASCII180.678395/Unicode238.008707/単一行207.443894ms、入力p99最大0.755432ms/sample最大0.804926msで全目標内。原データ同-m2-final-observations.json、release SHA同-m2-final-release.sha256。CIは既存手書き/ptyを先に、生成10,000を最後に実行する順へ変更した。全コマンドのmultisetが以前のCIと同じことを検査済みで、ケース/field/数値目標は減らしていない。
 
+最新workspaceは同-m2-final-workspace-result.json/logで2026-11-06T06:14:37Z returncode0、424 Rust/ignore0、fmt/clippy/build/Python2+3。g+3例と後方line yank3例の6追加nativeも固定driverで全field一致。現在の固定driverと保存native10,000は同-m2-final-generated-differences.json/-generated-diagnosis.log（ハンドル55878）で10,000/10,000・失敗0。既存Visual2,354も同-m2-final-visual-regression.log/-visual-failures.json（ハンドル30774）で全一致。元seed/canonical SHAと41 register/71 markは維持。最新のlive全CIとは分ける。
 
-主CIは/tmp/rust-vim-generated-main-ci-result.json/log（ハンドル1566、parent1121258/child1121296）、性能は同-generated-main-bench-result.json/log（ハンドル77116、parent1121768/child1121864）を確認する。主CIは実行中、benchは2026-11-06T05:48:37Z returncode0で完了。source154/Cargoのmanifestは同-generated-main-source.json（root=/home/signity/repos/github/rust-vim）。主CIは422 Rust/ignore0とfmt/clippyが成功し、4独立ptyの生成10,000ライブを実行中。その後すべての既存native/ptyを実行する。終了値が出る前にチェック/コードcommitは行わない。性能は全10条件×100 sampleとCriterionが完了した。起動max12.932476ms/p99 9.070747ms、100MB読込max ASCII614.516742/Unicode230.372666/単一行216.881742ms、入力p99最大0.595885ms（単一行先頭）、sample最大0.930786ms。30/1000/p99 16msの全目標内。原データ同-generated-main-observations.json、release ELF SHAは同-generated-main-release.sha256。
+最新用の監査はpython3 /tmp/rust-vim-audit-m2-final-gates.py。source154、終了値、Rust424/ignore0、全native/pty件数marker、10条件×100 sampleの生データからのp99/max、release ELF SHAを検査する。未完走ならPENDING/exit3、全て揃うまでpassを出さない。出力は同-m2-final-gate-audit.json。過去版の同-audit-m2-gates.pyは失敗した旧CIを保持する歴史用で、現在の完了判定に使わない。
 
-主へ32 runtimeを取り込み、CIへtest-differential/test-minimize/generated-m2の3呼び出しを追加した。先行の新しいcore testはUndoSave/Transaction.undo_save未実装で失敗（同-generated-main-before.log）後に取り込んだ。import planとhashは同-generated-main-import-plan.json。古いpilot scripts/differential-generated.pyと予備の古いci.shは持ち込まず、主の既存全CI呼び出しを保持した。新規生成・minimizerと回帰testもgit add対象になる。主コードはまだ未コミット。
+## 過去版の検証（最新候補の成功へ数えない）
 
-予備の/tmp/rust-vim-generated-stage-31u141kqは最新workspace20が2026-11-06T05:42:24Z returncode0、422 Rust/ignore0、fmt/clippy/build/Python2+3。固定driver-20と保存native10,000の比較は全状態10,000/10,000、失敗0（同-generated-cpr-differences20.json/-diagnosis20.log、ハンドル11689）。旧Visual2,354/2,354も全状態一致/exit0（同-generated-visual-regression20.log、ハンドル54884）。主全CIの証拠とは分ける。
-
-CPR配送の正規native状態は/tmp/rust-vim-generated-native-v2-cpr/、seed=0x5256494D2026、canonical SHA=f15834fe6c5ea0996e7d2706cd9cede6d1e0efb35ef9945e2c18725b436a06b3、10family各1,000・入力自体にも重複なし。旧v1/v2/keysの採取結果は比較へ混ぜない。主で同じ10,000をlive再観測中。並列版の失敗経路は古いELFを指定し、最初の不一致保存・atom最小化・終了値1を実行して確認した（同-generated-parallel-reporter-result.json/log、作業先同-generated-parallel-reporter-check/）。
+- 旧主CI同-generated-main-ci-result.json/log（ハンドル1566）は生成10,000 live/全pty/空保存14の後、$jykkのcursor不一致で2026-11-06T06:11:26Z returncode1。旧154 source manifestと旧bench成功は履歴として保持。現在の主runtimeは意図した修正によりこの旧manifestとは異なる。
+- g+だけを追加した/tmp/rust-vim-generated-stage-31u141kqの全CI同-history-sync-ci-result.json/log（ハンドル39377）は同じ後方yank欠陥を含むため、正確なcwd/PGID/commandを確認してgeneratorだけSIGTERM終了。2026-11-06T06:13:47Z returncode143。理由/対象PIDは同-history-sync-ci-superseded.json。残存する同PGIDのprocessがないことも確認した。観測時間切れによる再起動ではなく、既存コーパスで確認済みのregressionによる旧対象の終了。元入力と結果は全て保持。
+- g+版のworkspace423/native3/benchは成功済みだが、現在の主には後方yankの修正もあるため最新性能へ流用しない。旧benchは同-history-sync-observations.json、release SHA=d845b2e3cd0f6c25e0b563f98b738e1cb30271e6ee6a44dba73472af92e7a6ad。最新benchの終了値と測定値は別途確認する。
 
 ## 残る範囲
 
-主M2全CI/性能、マーク/手書き/生成/最小化/M2通過条件のチェックとcommit。M3〜M5、最新commitのclone検証は未着手/未達。主CIのnativeで反例が出れば、元の入力と全fieldを残し、実行中の対象ソースを混ぜずに切り分ける。人の確認待ちは既存4件だけ。goal active/PARTIAL。
+最新M2全CI/性能の成功、マーク/手書き/生成/最小化/M2通過条件のチェックとコードcommit。M3〜M5、最新commitのclone検証は未達。人の確認待ちは既存4件だけ。goal active/PARTIAL。
 
 ## 環境
 
@@ -826,3 +827,17 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - 修正版のsh scripts/bench.shは2026-11-06T06:03:38Z returncode0（同-history-sync-bench-result.json/log、ハンドル58318）。全feature release、全10条件×100 sampleとCriterionが終了し、起動max3.363791ms/p99 2.641379ms、100MB max ASCII190.219227/Unicode239.070715/単一行220.314246ms、入力p99最大0.783095ms、max0.817740msで全目標内。原データ同-history-sync-observations.json、release SHA256=d845b2e3cd0f6c25e0b563f98b738e1cb30271e6ee6a44dba73472af92e7a6ad（同-history-sync-release.sha256）。予備154 source/Cargoはmanifestと不変。旧主測定値/旧主CIとは版を分け、修正版の全CI終了値はまだ未確定。
 
 - 主CIは生成10,000/10,000のlive全状態一致を完了し、後続pty smoke/load/save/key/undo7/repeat4まで成功した（同-generated-main-ci.log）。後続の全手書き/nativeは実行中で、全CI終了値はまだない。追加修正版は生成3,000/10,000 live一致へ進行中（同-history-sync-ci.log）。main154と修正版154はそれぞれmanifestと全一致を再確認した。M2の最終対象はg+修正を含む版とし、主の旧固定版10,000成功だけでは閉じない。実装の追加反映/commitは両方の実行状態と修正版の全ゲートを確認して行う。
+
+
+## 既存の後方line yank回帰と最新候補の再検証
+
+- 前turnはg+の新反例・先行失敗・1行修正・423 testsと性能成功によるprogress。再開時に作業指示/進捗を再読。主と予備のCI sessionをpollして生存を確認した。M2監査を/tmp/rust-vim-audit-m2-gates.pyへ準備し、終了値/154 hash/423 Rust/全case marker/100MB/各100sampleのp99/maxを独立計算する判定を作った。最初はPENDING/exit3だった。
+- 主CIが2026-11-06T06:11:26Z returncode1で停止したことをラッパーとtracebackで確認。初期本文「  日本\nx\nabcdef」の$jykkでNative cursor[1,6]、Rust[1,1]。全生成10,000成功の後でも既存手書きが失敗したので、完了とはしない。監査もこの非ゼロ終了値で正しく拒否した。
+- Native追加probeは$jykkと4ljykでともに不一致、元のwm1j`."1ykは一致（同-backward-yank-column-review.json）。原因は生成6730の初期対処で後方line yankのexecute_motion前に希望列を無条件にNoneへしたこと。6730自体の根因は後に未設定mark移動で希望列を更新しなかった点として修正済みなので、無条件resetを残す理由がない。列末Endと通常Cellsの両方で希望列を保持するnativeを確認し、文字単位の特例ではなくそのreset1行だけを除く。
+- 同じ欠陥のある予備CIはcwdとPGID1162278を検査し、generator1168802だけをSIGTERMした。wrapper/shellはその終了値を収集してreturncode143を保存した（同-history-sync-ci-superseded.json/-ci-result.json）。そのPGIDのprocessは全て終了。主の旧CIも既にterminalだったため、主を修正しても実行中の対象ソースを変えることはない。
+- 予備のg+回帰を主へコピーした上で、後方yankの新規先行testがexit101（同-backward-yank-column-before.log）。g+実装1行を取り込み、後方yankのreset1行を除いて全generated回帰成功（同-after.log）。旧regressionは削除/変更していない。最新全workspaceは2026-11-06T06:14:37Z returncode0、424 Rust/ignore0、fmt/clippy/build/Python2+3（同-m2-final-workspace-result.json/log、ハンドル25100）。固定driver同-m2-final-driverで、g+3例とyank3例の6 Nativeを全41 register/71 mark含む全状態で比較して成功した。
+- CIの生成10,000を末尾へ移し、既存コーパスを先に検査する順へ変更。以前のci.shとのcommand multisetが等しいこととsh -nを確認し、削ったテストはない。154 source/Cargoと固定ELFを同-m2-final-source.jsonへ固定し、最新主CIを2026-11-06T06:15:57Z（同-m2-final-ci-result.json/log、ハンドル19414）、最新benchを06:15:58Z（同-m2-final-bench-result.json/log、ハンドル59924）に開始した。
+- 最新固定driverの保存Native10,000は10,000/10,000・失敗0（同-m2-final-generated-differences.json/-generated-diagnosis.log、ハンドル55878 exit0）。本文/cursor/全register/全markを保持した比較で、JSONのobserved=10000/passed=10000/failures=[]も確認する。既存Visual2,354も全状態一致（同-m2-final-visual-regression.log/-visual-failures.json、ハンドル30774 exit0）。live全CIと最新benchの終了値はまだない。監査の新しい対象は最新主154/424 Rustへ切り替え、過去のfailed/superseded結果を成功へ読み替えていない（同-audit-m2-final-gates.py、同-m2-final-gate-audit.jsonはPENDING）。人の確認待ちは増やさず、M2未達・M3〜M5/最終cloneも未達、goal active/PARTIAL。
+
+- 最新主のbenchは2026-11-06T06:19:41Z returncode0（同-m2-final-bench-result.json/log、ハンドル59924）。全feature release、全10条件×100sampleとCriterionが完了。起動max2.368854ms/p99 2.240012ms、100MB max ASCII180.678395ms/Unicode238.008707ms/単一行207.443894ms、入力p99最大0.755432ms、sample最大0.804926msで全目標内。原データ同-m2-final-observations.json、release SHA256=372cbee17a22a40a87189b024fbad9ef78695d9264d9e786d944d05f6f307d48（同-m2-final-release.sha256）。最新154 hashも不変と確認。保存native JSONのobserved=passed=10000/failures=[]、保存Visual失敗配列=[]を明示assertした。
+- 最新用の監査を実行し、100MB・全10条件・各100sample・p99/maxの再計算・release SHAは成功。現在の未達はm2-final/ciだけなのでPENDING/exit3（同-m2-final-gate-audit.json）。過去の不合格/終了済みCIを現在の成功へ変更しておらず、旧auditorも保存する。今回の分類は既存corpusの回帰原因の証明・先行失敗・最小修正・424 testsと性能成功によるprogress。M2チェック/code commitとM3〜M5/最終cloneは未達、goal active/PARTIAL。
