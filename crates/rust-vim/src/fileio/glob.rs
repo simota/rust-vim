@@ -118,3 +118,82 @@ pub fn glob_component_matches(pattern: &OsStr, name: &OsStr) -> Result<bool, rv_
     }
     Ok(matches[name.len()])
 }
+
+/// 通常globの一致パスを列挙する。該当なしは空配列で返す。
+pub fn glob_paths(
+    pattern: &std::path::Path,
+    cwd: &std::path::Path,
+) -> Result<Vec<std::path::PathBuf>, rv_core::IoError> {
+    use std::{ffi::OsString, os::unix::ffi::OsStringExt, path::PathBuf};
+    let bytes = pattern.as_os_str().as_bytes();
+    if bytes.is_empty() {
+        return Ok(Vec::new());
+    }
+    if bytes == b"/" {
+        return Ok(vec![PathBuf::from("/")]);
+    }
+    let absolute = bytes.starts_with(b"/");
+    let mut paths = vec![if absolute {
+        PathBuf::from("/")
+    } else {
+        PathBuf::new()
+    }];
+    for (index, part) in bytes.split(|&byte| byte == b'/').enumerate() {
+        if index == 0 && absolute {
+            continue;
+        }
+        if part.is_empty() {
+            paths.retain(|path| cwd.join(path).is_dir());
+            for path in &mut paths {
+                path.as_mut_os_string().push("/");
+            }
+            continue;
+        }
+        let part = OsStr::from_bytes(part);
+        glob_component_matches(part, OsStr::new(""))?;
+        let mut next = Vec::new();
+        for parent in paths {
+            let entries = match std::fs::read_dir(cwd.join(&parent)) {
+                Ok(entries) => entries,
+                Err(error)
+                    if matches!(
+                        error.kind(),
+                        std::io::ErrorKind::NotFound
+                            | std::io::ErrorKind::NotADirectory
+                            | std::io::ErrorKind::PermissionDenied
+                    ) =>
+                {
+                    continue;
+                }
+                Err(error) => return Err(rv_core::IoError(error.to_string())),
+            };
+            let mut names = vec![OsString::from("."), OsString::from("..")];
+            for entry in entries {
+                names.push(
+                    entry
+                        .map_err(|error| rv_core::IoError(error.to_string()))?
+                        .file_name(),
+                );
+            }
+            for name in names {
+                if glob_component_matches(part, &name)? {
+                    let mut path = parent.as_os_str().as_bytes().to_vec();
+                    if !path.is_empty()
+                        && (!path.ends_with(b"/") || path.iter().any(|&b| b != b'/'))
+                    {
+                        path.push(b'/');
+                    }
+                    path.extend_from_slice(name.as_bytes());
+                    let path = PathBuf::from(OsString::from_vec(path));
+                    if cwd.join(&path).exists() {
+                        next.push(path);
+                    }
+                }
+            }
+        }
+        paths = next;
+    }
+    paths.sort_by(|a, b| a.as_os_str().as_bytes().cmp(b.as_os_str().as_bytes()));
+    paths.dedup();
+    Ok(paths)
+}

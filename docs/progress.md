@@ -1177,3 +1177,11 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - glob-driverと実ファイルを用いたNative差分を追加。初回は[a\-c]がa-c範囲として扱われ不一致（同-glob-native-check.log）。先行回帰で失敗を再現（同-glob-class-before.log）し、クラス内escape由来を保持する補正後に全19 pattern×14名=266結果一致（同-glob-native-check2.log）。不一致入力やfield/件数を削除していない。
 - 同-glob-result.json/checks.logは2026-11-06T10:26:30.089540Z returncode0（session61218）。変更crate tests、fmt check、workspace/all-targets/all-features clippy -D warnings、workspace/all-features tests543/ignore0、driver build、Native266結果が成功。CIへdriver buildと差分1行を追加し旧コマンド保持、sh -n/git diff --check成功。同-glob-audit.jsonへterminal0/543/ignore0/266/CI保持を記録。Rust4/Python1は実行検証、ci.shは構文/配線/保持/追加実行、decisions/progressはNativeとコード・実測へ照合した。
 - この266件は要素照合であり、globによる実パス列挙やEx全状態一致の件数ではない。次はファイルシステム走査、名前付き文字クラス等の追加構文、再帰/braceと未解決環境のShell処理を進め、要求/応答とExへ接続する。ファイルMVP/他M3/M4/M5/最新clone全条件は未達、goal active/PARTIAL、人の確認待ちは既存4件のみ。
+
+
+## 通常globの実パス列挙
+
+- 前turnは3a40420で要素照合をコミットしたprogress。今回も作業指示/進捗を再読し、glob_pathsをI/O層へ追加した。明示cwdから複数階層の照合、directory限定の末尾slash、該当なし、原バイト順の結果、./と..の表記を扱う。先行テストはAPI未定義でexit101（/tmp/rust-vim-glob-path-before.log）、実装後成功（同-after.log）。
+- 実Native列挙とdriverを比較し、初回は壊れたリンクと比較結果ファイルの混入が不一致（同-glob-path-native.log）。比較結果ファイルはRust実行前に取り除いて入力を揃え、壊れたリンク除外を先行テストへ固定してexit101（同-glob-broken-before.log）にした後に補正。次はdir//*.rsの結果表記がdir/a.rsになって不一致（同-glob-path-native2.log）。重複slashを原バイトで確認する回帰テスト（同-glob-separator-before.log exit101）を追加して補正後、全41パス列挙一致（同-glob-path-native3.log）。不一致ケースを削除していない。
+- 同-glob-path-result.json/checks.logは2026-11-06T10:30:31.673273Z returncode0（session71513）。変更crate tests、fmt check、workspace/all-targets/all-features clippy -D warnings、workspace/all-features tests546/ignore0、両driver build、既存要素266結果とパス列挙41件が成功。CIへdriver buildと差分1行を追加し旧コマンド保持、sh -n/git diff --check成功。同-glob-path-audit.jsonへterminal0/546/ignore0/266/41/CI保持を記録した。Rust4/Python1は実行検証、ci.shは構文/配線/保持/追加実行、decisions/progressはコード・Native・実測へ照合。
+- 41件はI/O関数の列挙結果で、Exのglob操作が全状態一致したという意味ではない。再帰/brace/追加文字クラス、未解決環境のShell処理、単一候補選択とEx接続を続ける。ファイルMVP/他M3/M4/M5/最新clone全条件は未達、goal active/PARTIAL、人の確認待ちは既存4件のみ。

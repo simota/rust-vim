@@ -5,7 +5,7 @@ pub use filename::{
     EnvironmentExpansion, absolute_filename, expand_environment, path_modifiers,
     prepare_environment, resolve_filename_modifiers, startup_filename,
 };
-pub use glob::glob_component_matches;
+pub use glob::{glob_component_matches, glob_paths};
 mod recovery;
 mod saving;
 pub use recovery::{RecoveryStage, recover_file, recover_file_with_hook};
