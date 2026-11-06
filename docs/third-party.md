@@ -52,3 +52,5 @@ Exのコマンド名、省略形とbar/comment属性は固定Vim8.2.3995のsrc/e
 `crates/rv-core/src/composing.rs` の290区間は固定Vim8.2.3995のsrc/mbyte.c（utf_iscomposingのcombining表）に由来する。単語境界で基底文字を参照する規則はsrc/regexp.c（reg_prev_class）、src/mbyte.c（utf_head_off）、src/regexp_nfa.c（NFA_BOW/NFA_EOW）を参照してRustのロープ走査と生成アサーションへ適応した。元ライセンスはlicenses/Vim.txtに保持する。NFAの生成と文字遷移にはregex-cursorが公開するregex-automataのThompson NFAを使い、独自の正規表現パーサや文字遷移表を追加しない。
 
 `crates/rv-regex/src/ast.rs` のcollectionの終端/引用/19種のPOSIX名は固定Vim8.2.3995のsrc/regexp.c（skip_anyof、get_char_class、REGEXP_INRANGE/REGEXP_ABBR、peekchr）を参照した。改行クラス・末尾ハイフン・Named class直前の未完の範囲と非ASCII引用の再走査はsrc/regexp_nfa.c（nfa_regatom、nfa_do_multibyte）と実Nativeの検索結果からRustのASTへ適応した。元ライセンスはlicenses/Vim.txtに保持する。
+
+生のLF/NULとcollectionの範囲は、固定Vim8.2.3995のruntime/doc/pattern.txt（NL-used-for-Nul）とsrc/regexp_nfa.c（collectionのNL/範囲処理）の文字表現を参照し、SnapshotのNULへ適応した。Native比較のsubmatch(n,1)の各要素内のNLはbuffer内NUL、要素間は行境界として復号し、実際のcaptureとbyte位置へ照合する。元ライセンスはlicenses/Vim.txtに保持する。

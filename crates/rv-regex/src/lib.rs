@@ -131,7 +131,9 @@ impl Emitter {
                     .to_string();
                 }
                 contents.push_str(&named);
-                let base = if *negated {
+                let base = if contents.is_empty() && !negated {
+                    r"[^\s\S]".to_owned()
+                } else if *negated {
                     format!("(?-i:[^\\n{contents}])")
                 } else {
                     format!("(?-i:[[{contents}]&&[^\\n]])")

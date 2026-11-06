@@ -44,6 +44,7 @@ python3 scripts/differential-keyword.py
 python3 scripts/differential-keyword-motions.py
 python3 scripts/differential-regex.py
 python3 scripts/differential-regex-syntax.py
+python3 scripts/differential-regex-controls.py
 python3 scripts/differential-word-boundaries.py
 python3 scripts/differential-highlights.py
 python3 scripts/differential-incsearch.py

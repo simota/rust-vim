@@ -20,6 +20,9 @@ const POSIX_NAMES: &[&str] = &[
     "keyword",
     "fname",
 ];
+fn buffer_character(character: char) -> char {
+    if character == '\n' { '\0' } else { character }
+}
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Case {
     #[default]
@@ -335,7 +338,7 @@ impl Lexer<'_> {
             if quoted && c == '-' {
                 quoted_dashes.insert(items.len());
             }
-            items.push(ClassItem::Char(c));
+            items.push(ClassItem::Char(buffer_character(c)));
         }
         self.at = end + 1;
         let mut normalized = Vec::new();
@@ -346,18 +349,29 @@ impl Lexer<'_> {
                 && let (ClassItem::Char(a), ClassItem::Char('-'), ClassItem::Char(b)) =
                     (&items[at], &items[at + 1], &items[at + 2])
             {
-                if a > b {
+                // Vim stores file NUL as NL. Interpret range endpoints in that
+                // alphabet before translating membership to Snapshot scalars.
+                let start = if *a == '\0' { '\n' } else { *a };
+                let end = if *b == '\0' { '\n' } else { *b };
+                if start > end {
                     return Err(self.error("文字クラスの範囲が逆です"));
                 }
-                normalized.push(ClassItem::Range(*a, *b));
+                if start <= '\n' && end >= '\n' {
+                    if start < '\n' {
+                        normalized.push(ClassItem::Range(start, '\t'));
+                    }
+                    normalized.push(ClassItem::Char('\0'));
+                    if end > '\n' {
+                        normalized.push(ClassItem::Range('\u{b}', end));
+                    }
+                } else {
+                    normalized.push(ClassItem::Range(start, end));
+                }
                 at += 3;
                 continue;
             }
             normalized.push(items[at].clone());
             at += 1;
-        }
-        if normalized.is_empty() && !negated && newline {
-            return Ok(Expr::Literal('\n'));
         }
         Ok(Expr::Class {
             negated,
@@ -500,7 +514,7 @@ impl Lexer<'_> {
             '~' | '&' => return Err(self.error("このパターン構文は未対応です")),
             c => {
                 self.upper |= c.is_uppercase();
-                Token::Atom(Expr::Literal(c))
+                Token::Atom(Expr::Literal(buffer_character(c)))
             }
         })
     }
@@ -600,14 +614,14 @@ impl Lexer<'_> {
                         // Fixed Vim's NFA reparses a quoted multibyte scalar
                         // after emitting it once (nfa_do_multibyte).
                         self.upper |= c.is_uppercase();
-                        emit!(Token::Atom(Expr::Literal(c)));
-                        emit!(Token::Atom(Expr::Literal(c)));
+                        emit!(Token::Atom(Expr::Literal(buffer_character(c))));
+                        emit!(Token::Atom(Expr::Literal(buffer_character(c))));
                         continue;
                     }
                     _ => {}
                 }
                 emit!(if self.magic(c) {
-                    Token::Atom(Expr::Literal(c))
+                    Token::Atom(Expr::Literal(buffer_character(c)))
                 } else {
                     self.special(c)?
                 });
@@ -616,7 +630,7 @@ impl Lexer<'_> {
                     self.special(c)?
                 } else {
                     self.upper |= c.is_uppercase();
-                    Token::Atom(Expr::Literal(c))
+                    Token::Atom(Expr::Literal(buffer_character(c)))
                 });
             }
         }
