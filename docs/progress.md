@@ -1168,3 +1168,12 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - 先行テストはAPI/型未定義でexit101（/tmp/rust-vim-env-route-before.log）。実装後rust-vim全tests成功（同-after.log）。定義済み、未定義、空値、escape済み$、先頭~、値に含まれる未解決$、通常globの7入力を検証した。lookupを再帰呼び出しせず、後段へ渡すパターンのバイトを保持する。Internalもglob処理の完了を意味しない。
 - 同-env-route-result.json/checks.logは2026-11-06T10:22:44.332706Z returncode0（session25848）。変更crate tests、fmt check、workspace/all-targets/all-features clippy -D warnings、workspace/all-features tests541/ignore0、既存driver buildとNative保存先20件が成功。同-env-route-audit.jsonへterminal0/541/ignore0/既存Native20を記録し、git diff --check成功。Rust3ファイルはテストで実行、decisions/progressはVimソース・実装・実測へ照合。Native20件は既存前処理の回帰検証であり、新たなshell処理の一致件数ではない。CI/コーパス/fieldは変更していない。
 - 次はこのShell経路と通常glob処理に対する実展開を作り、要求/応答とExへ接続する。今回もファイルMVP/他M3/M4/M5/最新clone全条件は未達、goal active/PARTIAL、人の確認待ちは既存4件のみ。
+
+
+## globの単一パス要素照合
+
+- 前turnは2e64481で環境未解決パターンの経路を分類したprogress。今回も作業指示/進捗を再読し、通常globに必要な要素照合を進めた。Native globの16 pattern観測を/tmp/rust-vim-glob-native.jsonへ保存し、[!a]は否定でないこと、[^a]が否定、[.]hiddenでは隠し名を拾わないこと、?はUnicode文字単位であることを確認した。
+- glob_component_matchesをI/O層の別moduleへ追加。先行2テストはAPI未定義でexit101（同-glob-before.log）、実装後成功（同-glob-after.log）。ByteTextの原バイト由来をUnicodeと区別してsymbol化し、動的計画法で照合する。rawFFとliteralÿを混同しない。再帰glob/braceは別段階のため明示エラーにする。
+- glob-driverと実ファイルを用いたNative差分を追加。初回は[a\-c]がa-c範囲として扱われ不一致（同-glob-native-check.log）。先行回帰で失敗を再現（同-glob-class-before.log）し、クラス内escape由来を保持する補正後に全19 pattern×14名=266結果一致（同-glob-native-check2.log）。不一致入力やfield/件数を削除していない。
+- 同-glob-result.json/checks.logは2026-11-06T10:26:30.089540Z returncode0（session61218）。変更crate tests、fmt check、workspace/all-targets/all-features clippy -D warnings、workspace/all-features tests543/ignore0、driver build、Native266結果が成功。CIへdriver buildと差分1行を追加し旧コマンド保持、sh -n/git diff --check成功。同-glob-audit.jsonへterminal0/543/ignore0/266/CI保持を記録。Rust4/Python1は実行検証、ci.shは構文/配線/保持/追加実行、decisions/progressはNativeとコード・実測へ照合した。
+- この266件は要素照合であり、globによる実パス列挙やEx全状態一致の件数ではない。次はファイルシステム走査、名前付き文字クラス等の追加構文、再帰/braceと未解決環境のShell処理を進め、要求/応答とExへ接続する。ファイルMVP/他M3/M4/M5/最新clone全条件は未達、goal active/PARTIAL、人の確認待ちは既存4件のみ。

@@ -489,3 +489,10 @@ Vimの未解決変数には後段のwildcard/shell展開が関わり、$MISSING�
 ## 環境前処理後の展開経路
 
 prepare_environmentは前処理済みパターンをEnvironmentExpansion::InternalまたはShellで返す。基準Vim filepath.c has_env_varと後段委譲に合わせ、escapeされていない$または先頭~が残る場合だけ環境未解決のShell経路にする。変数値に含まれる$も対象とし、lookupを再帰実行しない。Internalは環境変数が残らないという分類であり、globや他の特殊文字の処理完了を意味しない。どちらも元バイトとescapeを保持し、ファイル操作へ直接渡す成功値として使わない。後段のシェル処理とEx接続は未実装として残す。
+
+
+## globのパス要素照合
+
+glob_component_matchesは単一要素の*・?・文字クラス・escapeを扱う。ByteTextの原バイトをUnicodeとは異なるsymbolへ変換し、?はUTF-8文字または原バイト一つを消費する。Vimに合わせ[!a]は集合、[^a]は否定とし、先頭dotはliteralなdotで始まるpatternだけに許可する。エスケープしたクラス内のハイフンを範囲にしない。照合は動的計画法で、バックトラックの再帰を使わない。
+
+再帰globとbraceはこの関数で近似せずエラーとする。ファイルシステム走査、名前付き文字クラス等の追加構文、再帰/brace、シェル経路、Ex接続は後続作業として残す。要素照合の一致をglob全体の完了とは扱わない。見直し条件はNativeの通常glob・Unicode・原バイト・隠し名に反例が出た場合。
