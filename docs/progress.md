@@ -1194,3 +1194,11 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - 既存の全pattern/nameを保持してUnicode/制御文字/12クラスのpositive/negative/mixedを追加し、要素比較は266から1980件へ拡張して全一致（同-glob-named-native.log）。パス列挙も旧41を保持して名前付きクラスの相対/絶対6件を追加し47件とした。
 - 同-glob-named-result.json/checks.logは2026-11-06T10:34:10.194139Z returncode0（session21510）。変更crate tests、fmt check、workspace/all-targets/all-features clippy -D warnings、workspace/all-features tests547/ignore0、両driver build、Native要素1980/パス47が成功。同-glob-named-audit.jsonへterminal0/547/ignore0/1980/47を記録しgit diff --check成功。Rust2/Python2は実行検証、decisions/progressはNative・コード・実測へ照合。CI配線は変更せず、既存差分コマンドが拡張コーパスを実行する。
 - 再帰/brace/シェル経路とEx接続、他M3/M4/M5/最新clone全条件は残るためファイルMVPチェックは未完了。今回の要素/列挙件数をEx全状態一致へ読み替えない。goal active/PARTIAL、人の確認待ちは既存4件のみ。次は再帰globとbrace等の残る列挙構文を進める。
+
+
+## brace等の特殊globの分岐確認
+
+- 前turnはc87f4beで名前付きクラスをコミットしたprogress。今回も作業指示/進捗を再読し、brace実観測を/tmp/rust-vim-glob-brace-native.jsonへ採取。{a,a}はaを2件返し、{a}や{}は単純に括弧を除去しない。[{]でE220となり、この調査loopの保存結果は9観測までである。基準Vimのshellは/usr/bin/zsh（同-native-shell.txt）。filepath.c has_special_wildcharとgen_expand_wildcards、os_unix.hのSPECIAL_WILDCHARを確認し、braceを独自の通常glob展開として実装すると設定shellによる意味を失うと判明した。
+- prepare_filename_patternを追加し、backtick/単引用符/対応する}のある{を環境前処理より先にShellへ原パターンのまま渡す。escape/改行停止を保持し、`=expr`はシェルに流さず明示エラーとする。先行テストはAPI未定義でexit101（同-shell-route-before.log）、実装後rust-vim全tests成功（同-shell-route-after.log）。特殊パターンでlookupを呼ばないこと、未閉鎖brace/escape済みbrace/通常globが環境前処理へ進むことも検証。
+- 同-shell-route-result.json/checks.logは2026-11-06T10:37:11.776100Z returncode0（session36408）。変更crate tests、fmt check、workspace/all-targets/all-features clippy -D warnings、workspace/all-features tests548/ignore0、既存environment-driver buildとNative前処理20件が成功。同-shell-route-audit.jsonにterminal0/548/ignore0/既存Native20を保存しgit diff --check成功。Rust3はテストで実行、decisions/progressはNative/基準ソース/コード/実測へ照合。20件は既存の回帰検証で、実shell展開の成功件数ではない。CI/コーパス/比較fieldは保持。
+- 次は設定shellを明示的に受ける実展開サービスを実装し、brace・未解決環境・通常globの単一候補選択からExへ接続する。再帰glob、他M3/M4/M5/最新clone全条件も残る。ファイルMVPは未完了、goal active/PARTIAL、人の確認待ちは既存4件のみ。

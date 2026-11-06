@@ -3,7 +3,7 @@ mod filename;
 mod glob;
 pub use filename::{
     EnvironmentExpansion, absolute_filename, expand_environment, path_modifiers,
-    prepare_environment, resolve_filename_modifiers, startup_filename,
+    prepare_environment, prepare_filename_pattern, resolve_filename_modifiers, startup_filename,
 };
 pub use glob::{glob_component_matches, glob_paths};
 mod recovery;

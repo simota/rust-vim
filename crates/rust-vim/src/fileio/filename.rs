@@ -232,3 +232,33 @@ pub fn prepare_environment(
         EnvironmentExpansion::Internal(pattern)
     }
 }
+
+/// Unix版Vimの特殊glob分岐を環境前処理より先に適用する。
+pub fn prepare_filename_pattern(
+    path: &Path,
+    lookup: impl FnMut(&OsStr) -> Option<std::ffi::OsString>,
+) -> Result<EnvironmentExpansion, rv_core::IoError> {
+    let bytes = path.as_os_str().as_bytes();
+    if bytes.starts_with(b"`=") && bytes.ends_with(b"`") {
+        return Err(rv_core::IoError("ファイル名の式展開には未対応です".into()));
+    }
+    let mut at = 0;
+    while at < bytes.len() {
+        match bytes[at] {
+            b'\r' | b'\n' => break,
+            b'\\'
+                if bytes
+                    .get(at + 1)
+                    .is_some_and(|b| !matches!(b, b'\r' | b'\n')) =>
+            {
+                at += 2
+            }
+            b'\'' | b'`' => return Ok(EnvironmentExpansion::Shell(path.to_path_buf())),
+            b'{' if bytes[at..].contains(&b'}') => {
+                return Ok(EnvironmentExpansion::Shell(path.to_path_buf()));
+            }
+            _ => at += 1,
+        }
+    }
+    Ok(prepare_environment(path, lookup))
+}

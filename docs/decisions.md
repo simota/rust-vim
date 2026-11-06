@@ -506,3 +506,10 @@ glob_pathsは明示cwdから各要素を照合し、ファイル/ディレクト
 ## globの名前付き文字クラス
 
 globの集合構文内で[:alnum:]/alpha/blank/cntrl/digit/graph/lower/print/punct/space/upper/xdigitを認識し、通常の文字/範囲との和集合と先頭^による否定を処理する。Nativeと基準ソースに従いalpha等はASCII、lower/upperはUnicode（lowerではª/ºを除く）、printはVimの非表示範囲を除く。名前付き項目をまたいでハイフン範囲を作らない。未知のクラスは近似せず明示エラー。既存のliteral dotによる隠し名規則は保持する。見直し条件はUnicode版・追加クラス・原バイトでNative反例が出た場合。
+
+
+## Unix特殊globの先行分岐
+
+Nativeの{a,a}は重複を保持し、{a}はaへ展開されない。基準VimのUnix SPECIAL_WILDCHARはbacktick/単引用符/{で、環境前処理より先に機種依存のシェル経路へ委譲する。braceを通常globへ独自展開して全体sort/dedupする案は採らない。prepare_filename_patternでescape・改行停止・閉じ括弧の存在を基準ソースへ合わせて判定し、特殊パターンは環境置換前の原バイトで渡す。`=expr`はVim式でありシェルへ流さず未対応エラーにする。
+
+基準Vimの現在のshellは/usr/bin/zshであることを観測した。後続の実行サービスはshellを明示的に受け取り、その設定に従う必要がある。今回の分岐だけをbrace展開やシェル展開の実装完了とは扱わない。

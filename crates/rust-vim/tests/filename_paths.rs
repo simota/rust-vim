@@ -197,3 +197,31 @@ fn unresolved_environment_routes_to_shell_without_losing_the_pattern() {
         assert_eq!(actual, expected, "{input}");
     }
 }
+
+#[test]
+fn shell_special_patterns_route_before_environment_substitution() {
+    use rust_vim::fileio::{EnvironmentExpansion, prepare_filename_pattern};
+    use std::ffi::OsString;
+    for pattern in ["{a,a}", "x{a,{b,c}}", "'space name'", "`printf x`"] {
+        let route = prepare_filename_pattern(Path::new(pattern), |_| {
+            panic!("shell pattern must be forwarded unchanged")
+        })
+        .unwrap();
+        assert_eq!(
+            route,
+            EnvironmentExpansion::Shell(Path::new(pattern).into())
+        );
+    }
+    for pattern in [r"\{a,b\}", "{unclosed", "plain*.rs", "line\n{a,b}"] {
+        assert_eq!(
+            prepare_filename_pattern(Path::new(pattern), |_| None).unwrap(),
+            EnvironmentExpansion::Internal(Path::new(pattern).into())
+        );
+    }
+    assert_eq!(
+        prepare_filename_pattern(Path::new("{a,$VALUE}"), |_| Some(OsString::from("changed")))
+            .unwrap(),
+        EnvironmentExpansion::Shell("{a,$VALUE}".into())
+    );
+    assert!(prepare_filename_pattern(Path::new("`=1+1`"), |_| None).is_err());
+}
