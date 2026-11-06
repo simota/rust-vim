@@ -29,6 +29,9 @@ pub enum MarkPolicy {
         inserted: usize,
     },
     Join,
+    Reload {
+        empty: bool,
+    },
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -287,6 +290,19 @@ impl Buffer {
         notice
     }
     fn apply_raw(&mut self, tx: Transaction) -> (ChangeNotice, Vec<undo::LineChange>) {
+        if let MarkPolicy::Reload { empty } = tx.mark_policy {
+            assert_eq!(tx.edits.len(), 1, "reload needs one complete replacement");
+            let edit = &tx.edits[0];
+            assert_eq!(
+                edit.range,
+                0..self.len_bytes(),
+                "reload must replace the whole buffer"
+            );
+            assert!(
+                !empty || edit.text.is_empty(),
+                "nonempty reload marked empty"
+            );
+        }
         let mut lines = Vec::new();
         let version_after = self
             .version
@@ -389,7 +405,7 @@ impl Buffer {
                             pos.line -= 1;
                         }
                     }
-                    MarkPolicy::Linewise { .. } => {}
+                    MarkPolicy::Linewise { .. } | MarkPolicy::Reload { .. } => {}
                 }
                 true
             });
@@ -494,7 +510,9 @@ impl Buffer {
                     .unwrap_or(0);
                 (self.snapshot(), from)
             });
-        let empty = if matches!(tx.mark_policy, MarkPolicy::Linewise { at: 0, deleted, inserted: 0 } if deleted == self.line_count())
+        let empty = if let MarkPolicy::Reload { empty } = tx.mark_policy {
+            empty
+        } else if matches!(tx.mark_policy, MarkPolicy::Linewise { at: 0, deleted, inserted: 0 } if deleted == self.line_count())
             && rope.len_bytes() == 0
         {
             true

@@ -42,3 +42,6 @@ Visualの選択拡張は固定Vim 8.2.3995のsrc/textobject.c（current_word/cur
 
 
 Exのコマンド名、省略形とbar/comment属性は固定Vim8.2.3995のsrc/ex_cmds.hおよびruntime/docの仕様を参照し、fullcommand()の255観測で確認した。構文走査と未解決Address/RangeSpecはRustの借用文字列とchecked演算で実装した。:read!のpipeとescapeした末尾空白は実Vimの実行で確認した。参照元のライセンス文はlicenses/Vim.txtに保持する。
+
+
+再読込のundoとmark保持は固定Vim8.2.3995のsrc/ex_cmds.c（do_ecmd）、src/fileio.c（READ_KEEP_UNDO）、src/undo.c（u_find_first_changed）と実ptyの:e!/undo観測を参照した。Rustでは全Edit/逆Editを持つ既存TransactionへReload方針を追加し、native/internal列変換を再利用している。参照元ライセンスはlicenses/Vim.txtに保持する。

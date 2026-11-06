@@ -386,3 +386,12 @@ rv-exのExecutorがExHandlerを実装し、mainがEditor生成時にRcで注入�
 初期接続はM1のwrite/quit/wq/recoverとその省略形を扱う。filenameのescape/Ctrl-Vと%/#を解釈し、エスケープした末尾spaceやliteral %を再trimしない。部分範囲/追記/shell書込/++指定/filename修飾子/番号/環境・glob・home展開は未実装で、普通のfilenameへ近似して書かずエラーにする。これらと:e/:rはM3のファイルMVPの残件とし、既知差異へ加えず、全体のファイルMVPチェックを先に完了とはしない。
 
 未注入のEditorはengine単体検証/埋め込み用のM1入口を保持する。実行ファイルでは必ずExecutorを注入し、ptyでfull name/略記/保存継続/filename/失敗をNativeと照合する。見直し条件は次の同期編集コマンドやload/shellの完了で、現在の一つずつのdispatchでは先行成功/入力順序/undoを保てないと判明した場合。
+
+
+## 同じバッファの再読込とundo
+
+Nativeの:e!はバッファの履歴を捨てない。実ptyの6+5観測と固定ソースex_cmds.c/do_ecmd、fileio.c/READ_KEEP_UNDO、undo.c/u_find_first_changedを確認した。読み直した内容が同じでもundo項目が独立し、named/Visual/change markは保持される。現在カーソルは元の行の先頭非空白へ戻る一方、undoカーソルは先頭の変更行になる場合があり、同じ位置として扱わない。:eのdirty拒否、再読込後の[]が全行範囲であること、EOF外に残った.と"の保持も観測した。
+
+既存open_fileのようにBufferを新規構築して履歴とmarksを落とす方式を同じファイルの:e!へ流用しない。全置換TransactionのMarkPolicy::Reload { empty }を先にcoreへ追加し、テキストは必ずBuffer::applyへ通す。マークはnative座標を保ち、旧rawと新しいUnicode/原バイト表現の列は通常のcore変換を使う。emptyはファイル読込の論理状態として明示する。UndoSaveの指定やclose_undo_groupは呼び出し側が別に行う。
+
+この単位はcoreの全置換だけで、:e実行/force/非同期load継続/カーソル復元と[]設定はまだ未接続。これらを次の統合テストへ固定する。見直し条件はNativeの新しいreload/undo/mark反例、および読込失敗や新規ファイルの初期化で同じpolicyを使えないと判明した場合。

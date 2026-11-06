@@ -2,7 +2,7 @@
 
 ## 現在
 
-M0/M1/M2の実装とローカル通過条件を完了。M3はExパーサ（c8ccb2a）、注入API（31d1815）、構造化ファイル操作（4b74c07）、保存完了後の継続（258d3d9）に続き、rv-exのExecutorを実行ファイルへ注入した。M1のwrite/quit/wq/recoverが実パーサを使い、最新471 Rust/ignore0、fmt/clippy/build、全既存ptyと新規Ex9ケースのVim保存バイト比較が成功。M3のExパーサ欄5項目を完了にした。
+M0/M1/M2の実装とローカル通過条件を完了。M3はExパーサ（c8ccb2a）、注入API（31d1815）、構造化ファイル操作（4b74c07）、保存完了後の継続（258d3d9）に続き、rv-exのExecutorを実行ファイルへ注入した。M1のwrite/quit/wq/recoverが実パーサを使い、Ex入口の471 Rust/ignore0と全既存pty/Ex9の後、同一buffer再読込のcore方針を追加し、最新477 Rust/ignore0、fmt/clippy/buildと既存Exを含むptyが成功。M3のExパーサ欄5項目を完了にした。
 M3のファイルMVP残件・編集/regex/mapping/options/全差分/30分fuzz、M4/M5、最新cloneでの全CI/リリース検証は未達。goal active/PARTIAL。
 
 ## 作業の範囲と検証計画
@@ -11,7 +11,7 @@ M3のファイルMVP残件・編集/regex/mapping/options/全差分/30分fuzz、
 
 ## 次の作業
 
-M3のファイルMVP（:e/:r、範囲の解決と部分書き込み、filename展開の残り）とNative差分へ進む。各コマンド5件以上/合計100件以上のM3差分条件はまだ満たしていない。load/readは保存と違う完了通知を持つため、既存の保存継続へそのまま流用せず、成功/失敗/古い応答/入力/undoを先行テストで固定する。engineからrv-exへの逆依存とライブラリのI/Oを追加しない。
+M3のファイルMVP（:e/:r、範囲の解決と部分書き込み、filename展開の残り）とNative差分へ進む。同じファイルの:e!には新しいReload方針を使い、履歴/markを落とさず、ロード完了後の継続・force保護・現在カーソルとundoカーソルの違い・[]更新を先行テストへ固定する。各コマンド5件以上/合計100件以上のM3差分条件はまだ満たしていない。load/readは保存と違う完了通知を持つため、既存の保存継続へそのまま流用せず、成功/失敗/古い応答/入力/undoを先行テストで固定する。engineからrv-exへの逆依存とライブラリのI/Oを追加しない。
 
 ## 最新M2の検証証拠
 
@@ -971,3 +971,12 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - 162 runtime/Cargo hashは同-m3-ex-entry-source.json、監査同-m3-ex-entry-audit.json。cargo treeのnormal依存でengineにrv-exの逆依存なし、rv-ex runtime依存はengineだけ。engine/exのsrcでstd::fs/io/process/tokio参照なし。CIはpty-ex.pyを1行追加しただけで全既存コマンドと順序を保持し、sh -nも成功。このunitのローカル検証は全scripts/ci.sh実行とは区別し、最新cloneの全CI条件は未達のまま保持する。
 - Rust4ファイル/Cargo2ファイル/Python1ファイルはexecuted。ci.shは構文検査/旧全コマンド保持/追加コマンドのローカル実行を確認し、配線の内容もinspected。設計/判断/進捗/チェック文書はコードと実測へ照合しinspected。sourceは最後まで固定した。M2性能値は固定M2版の証拠で、最新M3の性能へ流用しない。
 - ExHandler実行ファイル注入とM1入口置換の2項目を完了。:e/:r・部分範囲書込・filename展開/追加フォームの残件や、M3全体の100件/各5件差分・regex/mapping/options/30分fuzzはまだ未達なのでファイルMVP/通過条件等は変更しない。既知差異/人の確認待ちへは追加しない。今回は先行失敗・実装・実行ファイル接続・471件/全pty成功によるprogress、goal active/PARTIAL。
+
+
+## :eのNative切り分けとcore再読込トランザクション
+
+- 前turnはEx入口を9cfbe67へ接続し471件/全ptyが成功したprogress。今回も作業指示/進捗を再読し、loading.rsとloadテストを確認。既存open_fileはBufferを作り直すため、そのまま:e!へ使うとundo/marksを失うと切り分けた。
+- Nativeの実打鍵6観測を/tmp/rust-vim-m3-edit-native.json、追加5観測を同-m3-edit-more-native.jsonへ保存。dirtyな:eの拒否、:e!後もuで元の編集へ戻りredoできること、内容が同じreloadもundo項目になること、named/Visual/change/last-cursor marksの保持、EOF外の./"保持、読込後の[]、現在カーソルとundoカーソルの異なる位置を確認。さらに外部でファイルを短くした後の:e!を同-m3-reload-shorter-native.jsonへ採取し、短くなった行末を越すa=[2,3]と新EOF外のb=[3,4]を保持することも確認。Vimの固定ソースdo_ecmd/readfile/u_find_first_changedも読取で照合した。これはNativeだけの診断であり、Rustの:e差分成功件数へは数えない。
+- 新規reload.rsの6先行テストはMarkPolicy::Reload未定義でexit101、実装後exit0。名前付き/Visual/change/Window markのnative座標保持、raw80を含む旧内部列→新Unicode内部列の変換とundo時の原バイト復元、empty fileとempty lineの4組、内容不変でも独立undo、部分全置換の原子的拒否、非空本文にempty flagを立てる誤用の拒否を検証した。Reloadは単一の全バイト範囲Editに限り、既存Buffer::apply/UndoSave/逆Edit記録を通す。まだloading.rs/Executorからは使っていない。
+- /tmp/rust-vim-m3-reload-checks-result.json/logは2026-11-06T08:26:59.301310Z returncode0（ハンドル89273）。rv-core全testは同-m3-reload-core.logでexit0。その後fmt check、workspace/all-target/all-feature clippy -D warnings、workspace/all-feature tests477/ignore0、全feature build、smoke/load/save/Ex9/key/undo7/repeat4/macro8/interrupt5/raw/Visual6のptyが全成功。Rust2ファイルはexecuted、設計/判断/進捗/出典はコードとNative観測へ照合してinspected。manifest同-m3-reload-source.jsonは163 runtime/Cargo、監査同-m3-reload-audit.jsonへ記録。
+- :eの実行・load完了後のEx継続・カーソル/[]設定は次の単位であり、ファイルMVP/通過条件のチェックは変えない。M3残件/M4/M5/最終cloneも未達。今回の分類はNative切り分け・先行失敗・core実装・477件成功によるprogress、goal active/PARTIAL。
