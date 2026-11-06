@@ -1220,3 +1220,12 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - 新driver/差分scriptで、Vimの実保存前と同じ存在状態へ戻して選択結果を比較し9/9一致（同-new-path-native-check.log）。shellのNUL終端と空引数を区別し、空候補にcwdのdirectory slashを付けないようにした。既存shell12件は入力/出力fieldを保持して回帰検証した。
 - 同-new-path-result.json/checks.logは2026-11-06T10:44:40.298457Z returncode0（session58635）。変更crate tests、fmt check、workspace/all-targets/all-features clippy -D warnings、workspace/all-features tests553/ignore0、両driver build、Native shell12/候補選択9件が成功。CIへdriver buildと差分1行を追加し旧行保持、sh -n/git diff --check成功。同-new-path-audit.jsonへterminal0/553/ignore0/12/9/CI保持を記録。Rust4/Python1は実行検証、ci.shは構文/配線/保持/追加実行、decisions/progressはコード・基準ソース・Native・実測へ照合。
 - この9件はI/O関数の候補選択であり、RustのEx入口で同じキー列が完了した証拠ではない。次は展開要求/応答へこの処理を接続し、設定shell、取消/timeoutと実Exでの新規保存を確認する。再帰glob、他M3/M4/M5/最新clone全条件は未達。ファイルMVPは保留、goal active/PARTIAL、人の確認待ちは既存4件のみ。
+
+
+## 環境・glob・shell・単一候補の接続
+
+- 前turnはfbc7a9fで新規候補選択をコミットしたprogress。今回も作業指示/進捗を再読し、resolve_filename_patternで各I/O部品を接続した。先行2テストはAPI未定義でexit101（/tmp/rust-vim-filename-pipeline-before.log）、実装後成功（同-after.log）。当初は特殊globを環境前処理より先に分岐したが、Native比較のp-${RV_FILENAME_TEST}で未展開となり不一致（同-native.log）。ex_docmd.cで初回expand_env_escが先行することを確認してEx用の順序を補正した。
+- 変数値からのbacktickについてNative単発調査を同-env-order-native.jsonへ記録し、literalな保存先へ近似するのをやめ明示未対応とした。元の同一テスト入力は維持し、期待を未対応エラー/副作用なしへ訂正した。これは互換性完了ではなく、後続の実装残件である。
+- 次のp-$RV_FILENAME_TEST_EMPTYで複数候補エラー（同-native2.log）。診断用出力でシェル終端が空候補として残ると特定した。前の終端除去の編集が実ソースに反映されていなかった。先行回帰でexit101（同-terminator-before.log）を再現後、最後のNUL/改行だけを除き実空引数を保持する補正を行った。診断出力は削除した。修正後14件全一致（同-native3.log）、変更crate全testsも成功（同-after3.log）。
+- 同-filename-pipeline-result.json/checks.logは2026-11-06T10:50:24.295157Z returncode0（session3348）。変更crate tests、fmt check、workspace/all-targets/all-features clippy -D warnings、workspace/all-features tests556/ignore0、3driver build、既存Native shell12/選択9と新pipeline14件が成功。新scriptは既存9入力を保持して定義/空/未定義の5式を追加し、合成変数だけを子環境へ渡す。CIへdriver buildと差分1行を追加し旧行保持、sh -n/git diff --check成功。同-filename-pipeline-audit.jsonへterminal0/556/ignore0/12/9/14/CI保持を記録。
+- Rust6/Python1は実行検証、ci.shは構文/配線/保持/追加実行、decisions/progressは実装・基準ソース・Native・実測へ照合。14件はI/O関数の候補選択で、RustのExから同じ打鍵を実行した件数ではない。次はこの関数を展開要求/応答とExへ接続し、変数値由来の特殊構文、cancel/timeoutと設定shellを進める。再帰glob、他M3/M4/M5/最新clone全条件も未達。ファイルMVPは保留、goal active/PARTIAL、人の確認待ちは既存4件のみ。

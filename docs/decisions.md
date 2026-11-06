@@ -527,3 +527,10 @@ csh等の未対応出力形式は明示エラーとし、失敗したプロセ�
 expand_filename_candidatesへallow_missingを明示し、既存専用のshell_expand_pathsはfalseで委譲する。内部globが該当なしなら元パターンを一段unescapeして新規候補へ戻す。shellの結果では不存在候補と空候補も候補数として保持し、出力ゼロなら元パターンを保持する。末尾NUL/改行は終端だけを除き、空引数を落とさない。single_filenameは候補がちょうど一つかつ非空の場合だけ受理し、重複でも複数なら拒否する。どちらのポリシーもglob結果を独自sort/dedupしない。
 
 基準Vimのwrite!でmissing*は新規名を保持し、{new,new}/{,new}も複数エラーになることを確認した。未対応shellのエラー、timeout/取消、shell設定、要求/応答とExへの接続は後続作業であり、この候補選択だけでファイルMVPを完了とはしない。
+
+
+## ファイル名展開のI/Oパイプライン
+
+resolve_filename_patternはEx用の初期環境前処理、内部globまたはshell展開、新規パス保持、単一候補選択を接続し、選択値と絶対名を返す。Exのexpand_env_escはgen_expand_wildcardsより前にも走るため、定義済み${NAME}をbraceとして先にshellへ渡さない。未解決変数をshellへ渡す場合はKEEPDOLLARを有効にする。変数参照はcallbackへ指定名だけを渡す。
+
+変数値から特殊構文が現れるケースはNativeの追加互換性検証が必要で、現時点では明示未対応エラーとする。literalな保存名として成功させない。新規候補を保持する場合も、シェル出力の終端separator一つを除去し、実引数の空文字とは区別する。cancel/timeout・shell設定・Ex要求への接続と、上記特殊構文は後続作業として残す。

@@ -238,6 +238,13 @@ pub fn prepare_filename_pattern(
     path: &Path,
     lookup: impl FnMut(&OsStr) -> Option<std::ffi::OsString>,
 ) -> Result<EnvironmentExpansion, rv_core::IoError> {
+    if special_shell_pattern(path)? {
+        return Ok(EnvironmentExpansion::Shell(path.to_path_buf()));
+    }
+    Ok(prepare_environment(path, lookup))
+}
+
+fn special_shell_pattern(path: &Path) -> Result<bool, rv_core::IoError> {
     let bytes = path.as_os_str().as_bytes();
     if bytes.starts_with(b"`=") && bytes.ends_with(b"`") {
         return Err(rv_core::IoError("ファイル名の式展開には未対応です".into()));
@@ -253,12 +260,47 @@ pub fn prepare_filename_pattern(
             {
                 at += 2
             }
-            b'\'' | b'`' => return Ok(EnvironmentExpansion::Shell(path.to_path_buf())),
+            b'\'' | b'`' => return Ok(true),
             b'{' if bytes[at..].contains(&b'}') => {
-                return Ok(EnvironmentExpansion::Shell(path.to_path_buf()));
+                return Ok(true);
             }
             _ => at += 1,
         }
     }
-    Ok(prepare_environment(path, lookup))
+    Ok(false)
+}
+
+/// Exの単一ファイル用の環境・glob・shell展開。設定shellとcwdは呼出側が確定する。
+pub fn resolve_filename_pattern(
+    path: &Path,
+    cwd: &Path,
+    shell: &Path,
+    lookup: impl FnMut(&OsStr) -> Option<std::ffi::OsString>,
+) -> Result<rv_engine::ResolvedFilename, rv_core::IoError> {
+    let expanded = expand_environment(path, lookup);
+    if expanded != path && special_shell_pattern(&expanded)? {
+        return Err(rv_core::IoError(
+            "環境値から現れる特殊展開は未対応です".into(),
+        ));
+    }
+    let candidates = if special_shell_pattern(&expanded)? {
+        super::shell::expand_filename_candidates(&expanded, cwd, shell, false, true)?
+    } else {
+        match prepare_environment(&expanded, |_| None) {
+            EnvironmentExpansion::Internal(pattern) => {
+                let paths = super::glob::glob_paths(&pattern, cwd)?;
+                if paths.is_empty() {
+                    vec![super::shell::literal_pattern(&pattern)]
+                } else {
+                    paths
+                }
+            }
+            EnvironmentExpansion::Shell(pattern) => {
+                super::shell::expand_filename_candidates(&pattern, cwd, shell, true, true)?
+            }
+        }
+    };
+    let value = super::shell::single_filename(candidates)?;
+    let absolute = absolute_filename(&value, cwd);
+    Ok(rv_engine::ResolvedFilename { value, absolute })
 }

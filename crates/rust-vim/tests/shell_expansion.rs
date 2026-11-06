@@ -109,3 +109,20 @@ fn single_filename_selection_rejects_duplicates_and_empty_values() {
     assert!(single_filename(Vec::new()).is_err());
     assert!(single_filename(vec![PathBuf::new()]).is_err());
 }
+
+#[test]
+fn output_terminator_is_not_an_extra_empty_candidate() {
+    let temp = tempfile::tempdir().unwrap();
+    fs::write(temp.path().join("a"), b"").unwrap();
+    assert_eq!(
+        rust_vim::fileio::expand_filename_candidates(
+            Path::new("`printf 'a\\n'`"),
+            temp.path(),
+            Path::new("/bin/sh"),
+            false,
+            true
+        )
+        .unwrap(),
+        vec![PathBuf::from("a")]
+    );
+}

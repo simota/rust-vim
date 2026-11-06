@@ -225,3 +225,45 @@ fn shell_special_patterns_route_before_environment_substitution() {
     );
     assert!(prepare_filename_pattern(Path::new("`=1+1`"), |_| None).is_err());
 }
+
+#[test]
+fn filename_pipeline_combines_environment_glob_and_single_selection() {
+    use std::ffi::{OsStr, OsString};
+    let temp = tempfile::tempdir().unwrap();
+    std::fs::write(temp.path().join("one.rs"), b"").unwrap();
+    let reply = rust_vim::fileio::resolve_filename_pattern(
+        Path::new("$RV_TEST_PATTERN"),
+        temp.path(),
+        Path::new("/bin/sh"),
+        |name| {
+            assert_eq!(name, OsStr::new("RV_TEST_PATTERN"));
+            Some(OsString::from("*.rs"))
+        },
+    )
+    .unwrap();
+    assert_eq!(reply.value, Path::new("one.rs"));
+    assert_eq!(reply.absolute, temp.path().join("one.rs"));
+    std::fs::write(temp.path().join("two.rs"), b"").unwrap();
+    assert!(
+        rust_vim::fileio::resolve_filename_pattern(
+            Path::new("*.rs"),
+            temp.path(),
+            Path::new("/bin/sh"),
+            |_| None
+        )
+        .is_err()
+    );
+}
+#[test]
+fn substituted_special_patterns_are_explicitly_rejected() {
+    use std::ffi::OsString;
+    let temp = tempfile::tempdir().unwrap();
+    let reply = rust_vim::fileio::resolve_filename_pattern(
+        Path::new("$RV_TEST_PATTERN"),
+        temp.path(),
+        Path::new("/bin/sh"),
+        |_| Some(OsString::from("`touch injected`")),
+    );
+    assert!(reply.is_err());
+    assert!(!temp.path().join("injected").exists());
+}

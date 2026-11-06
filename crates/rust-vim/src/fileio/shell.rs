@@ -94,10 +94,12 @@ pub fn expand_filename_candidates(
     }
     let nul = zsh && !backtick && output.stdout.contains(&0);
     let mut paths = Vec::new();
-    for row in output
+    let separator = if nul { 0 } else { b'\n' };
+    let bytes = output
         .stdout
-        .split(|&b| if nul { b == 0 } else { b == b'\n' })
-    {
+        .strip_suffix(&[separator])
+        .unwrap_or(&output.stdout);
+    for row in bytes.split(|&b| b == separator) {
         let row = if nul { row } else { row.trim_ascii_start() };
         if row.is_empty() && !allow_missing {
             continue;
@@ -117,7 +119,7 @@ pub fn expand_filename_candidates(
     Ok(paths)
 }
 
-fn literal_pattern(pattern: &Path) -> PathBuf {
+pub(super) fn literal_pattern(pattern: &Path) -> PathBuf {
     let bytes = pattern.as_os_str().as_bytes();
     let mut literal = Vec::new();
     let mut at = 0;
