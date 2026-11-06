@@ -47,3 +47,42 @@ fn newline_collections_preserve_literal_anchor_context() {
     assert_eq!(find("$[\\n]", "$\nx"), Some(0..2));
     assert_eq!(find("[\\n]^", "a\nb"), None);
 }
+
+#[test]
+fn posix_space_includes_buffer_nul_in_both_polarities() {
+    for prefix in ["", r"\m", r"\M", r"\V", r"\v"] {
+        let opening = if matches!(prefix, r"\M" | r"\V") {
+            r"\["
+        } else {
+            "["
+        };
+        for (body, expected) in [("[:space:]]", 0..1), ("^[:space:]]", 3..4)] {
+            assert_eq!(
+                find(&format!("{prefix}{opening}{body}"), "\0\t a\n"),
+                Some(expected),
+                "{prefix}{opening}{body}"
+            );
+        }
+    }
+    assert_eq!(find(r"\s", "\0\t a"), Some(1..2));
+    assert_eq!(find(r"[[:space:]]", "\na"), None);
+    assert_eq!(find(r"[^[:space:]]", "\na"), Some(1..2));
+}
+
+#[test]
+fn posix_space_nul_membership_is_shared_by_nonlinear_and_keyword_paths() {
+    for pattern in [r"\([[:space:]]\)\1", r"[[:space:]]\@=[[:space:]]"] {
+        assert!(find(pattern, "\0\0").is_some(), "{pattern}");
+    }
+    let options = CompileOptions {
+        keyword: rv_core::KeywordSet::parse("@,48-57,_").unwrap(),
+        ..CompileOptions::default()
+    };
+    let snapshot = Buffer::new("\0\t a".into()).snapshot();
+    let found = Regex::compile(r"[[:space:]]", options)
+        .unwrap()
+        .find(&snapshot, 0, None)
+        .unwrap()
+        .unwrap();
+    assert_eq!(found.range, 0..1);
+}

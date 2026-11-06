@@ -207,7 +207,13 @@ impl Emitter {
                         ClassItem::Range(a, b) => {
                             contents.push_str(&format!("{}-{}", literal(*a), literal(*b)))
                         }
-                        ClassItem::Named(name) => named.push_str(&format!("[:{name}:]")),
+                        ClassItem::Named(name) => {
+                            named.push_str(&format!("[:{name}:]"));
+                            // Vim tests file NUL as its internal NL (10).
+                            if name == "space" {
+                                contents.push_str(r"\x00");
+                            }
+                        }
                     }
                 }
                 if !contents.is_empty() {

@@ -45,6 +45,22 @@ for prefix, opening, group_open, group_close, star in [
         for text in ['a\0b\nc', '\0', '\n', '\r\t\x1b\b-']:
             add(text, prefix + pattern)
 
+# Named classes use Vim's internal NL code for buffer NUL. Preserve each
+# ASCII class in both polarities, including unions, captures and magic modes.
+for prefix, opening, left, right in [
+    ('', '[', r'\(', r'\)'), (r'\m', '[', r'\(', r'\)'),
+    (r'\M', r'\[', r'\(', r'\)'), (r'\V', r'\[', r'\(', r'\)'),
+    (r'\v', '[', '(', ')'),
+]:
+    for name in ['alnum', 'alpha', 'blank', 'cntrl', 'digit', 'graph',
+                 'lower', 'print', 'punct', 'space', 'upper', 'xdigit']:
+        for negation in ['', '^']:
+            atom = opening + negation + '[:' + name + ':]]'
+            for text in ['\0\t a', '\0', '\n', '\0\0', '\r\x0b\x0c', 'a\0\u0301b']:
+                add(text, prefix + atom)
+            add('\0\0', prefix + left + atom + right + r'\1')
+            add('\0a', prefix + opening + negation + '[:' + name + ':]a]')
+
 with tempfile.TemporaryDirectory(prefix='rust-vim-regex-controls-') as directory:
     root = Path(directory)
     # Vim strings cannot represent an embedded NUL. Its buffer and command-line
