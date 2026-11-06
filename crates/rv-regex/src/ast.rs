@@ -1,4 +1,25 @@
 use crate::Error;
+const POSIX_NAMES: &[&str] = &[
+    "alnum",
+    "alpha",
+    "blank",
+    "cntrl",
+    "digit",
+    "graph",
+    "lower",
+    "print",
+    "punct",
+    "space",
+    "upper",
+    "xdigit",
+    "tab",
+    "return",
+    "backspace",
+    "escape",
+    "ident",
+    "keyword",
+    "fname",
+];
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Case {
     #[default]
@@ -167,7 +188,62 @@ impl Lexer<'_> {
             Mode::VeryNoMagic => false,
         }
     }
-    fn class(&mut self, newline: bool) -> Result<Expr, Error> {
+    fn collection_end(&self) -> Option<usize> {
+        let mut chars = self.text[self.at..].chars();
+        if chars.clone().next() == Some('^') {
+            chars.next();
+        }
+        if matches!(chars.clone().next(), Some(']' | '-')) {
+            chars.next();
+        }
+        while let Some(c) = chars.next() {
+            match c {
+                ']' => return Some(self.text.len() - chars.as_str().len() - 1),
+                '-' => {
+                    if chars.clone().next().is_some_and(|c| c != ']') {
+                        chars.next();
+                    }
+                }
+                '\\' if chars
+                    .clone()
+                    .next()
+                    .is_some_and(|c| "]^-n\\rtebdoxuU".contains(c)) =>
+                {
+                    chars.next();
+                }
+                '[' => {
+                    let remaining = chars.as_str();
+                    let count = if remaining.starts_with(':') {
+                        POSIX_NAMES.iter().find_map(|name| {
+                            remaining
+                                .strip_prefix(':')?
+                                .strip_prefix(name)?
+                                .starts_with(":]")
+                                .then_some(name.len() + 3)
+                        })
+                    } else if let Some(marker @ ('.' | '=')) = chars.clone().next() {
+                        let mut inner = chars.clone();
+                        inner.next();
+                        inner.next();
+                        (inner.next() == Some(marker) && inner.next() == Some(']')).then_some(4)
+                    } else {
+                        None
+                    };
+                    if let Some(count) = count {
+                        for _ in 0..count {
+                            chars.next();
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+        None
+    }
+    fn class(&mut self, mut newline: bool) -> Result<Expr, Error> {
+        let end = self
+            .collection_end()
+            .ok_or_else(|| self.error("文字クラスが閉じられていません"))?;
         let negated = if self.peek() == Some('^') {
             self.take();
             true
@@ -180,13 +256,8 @@ impl Lexer<'_> {
             self.take();
             items.push(ClassItem::Char(']'));
         }
-        loop {
-            let c = self
-                .take()
-                .ok_or_else(|| self.error("文字クラスが閉じられていません"))?;
-            if c == ']' {
-                break;
-            }
+        while self.at < end {
+            let c = self.take().expect("collection character");
             if c == '[' && self.peek() == Some(':') {
                 self.take();
                 let start = self.at;
@@ -203,16 +274,54 @@ impl Lexer<'_> {
                 {
                     return Err(self.error("未対応のPOSIXクラスです"));
                 }
+                if items.len() > 1
+                    && items.last() == Some(&ClassItem::Char('-'))
+                    && !quoted_dashes.contains(&(items.len() - 1))
+                {
+                    // Native's scanner ends at this named atom's closing ],
+                    // and the unfinished range contributes no hyphen.
+                    items.pop();
+                }
                 items.push(ClassItem::Named(name.into()));
                 self.at = end + 2;
                 continue;
             }
-            let quoted = c == '\\';
+            if c == '[' && matches!(self.peek(), Some('=' | '.')) {
+                let mut inner = self.text[self.at..].chars();
+                let marker = inner.next();
+                inner.next();
+                if inner.next() == marker && inner.next() == Some(']') {
+                    return Err(self.error("等価クラスと照合要素は未対応です"));
+                }
+            }
+            let quoted = c == '\\' && self.peek().is_some_and(|c| "]^-n\\rtebdoxuU".contains(c));
             let c = if quoted {
                 match self
                     .take()
                     .ok_or_else(|| self.error("文字クラスの引用が途中です"))?
                 {
+                    'd' | 'o' | 'x' | 'u' | 'U' => {
+                        return Err(self.error("文字クラス内の数値指定は未対応です"));
+                    }
+                    'n' => {
+                        let before_range = items.len() > 1
+                            && items.last() == Some(&ClassItem::Char('-'))
+                            && !quoted_dashes.contains(&(items.len() - 1));
+                        let mut following = self.text[self.at..].chars();
+                        let after_dash = following.next() == Some('-');
+                        let after_range = after_dash && following.next().is_some_and(|c| c != ']');
+                        if after_dash && !after_range {
+                            // Vim's collection parser treats NL before a trailing
+                            // hyphen as a buffer NUL, rather than a line break.
+                            items.push(ClassItem::Char('\0'));
+                            continue;
+                        }
+                        if before_range || after_range {
+                            return Err(self.error("改行を端点にした文字範囲は未対応です"));
+                        }
+                        newline |= !negated;
+                        continue;
+                    }
                     't' => '\t',
                     'r' => '\r',
                     'e' => '\x1b',
@@ -228,6 +337,7 @@ impl Lexer<'_> {
             }
             items.push(ClassItem::Char(c));
         }
+        self.at = end + 1;
         let mut normalized = Vec::new();
         let mut at = 0;
         while at < items.len() {
@@ -245,6 +355,9 @@ impl Lexer<'_> {
             }
             normalized.push(items[at].clone());
             at += 1;
+        }
+        if normalized.is_empty() && !negated && newline {
+            return Ok(Expr::Literal('\n'));
         }
         Ok(Expr::Class {
             negated,
@@ -308,8 +421,8 @@ impl Lexer<'_> {
             '*' => Token::Star,
             '+' => Token::Plus,
             '?' | '=' => Token::Optional,
-            '^' => Token::Caret(self.mode == Mode::VeryMagic),
-            '$' => Token::Dollar(self.mode == Mode::VeryMagic),
+            '^' => Token::Caret(matches!(self.mode, Mode::VeryMagic | Mode::VeryNoMagic)),
+            '$' => Token::Dollar(matches!(self.mode, Mode::VeryMagic | Mode::VeryNoMagic)),
             '<' => Token::Atom(Expr::WordStart),
             '>' => Token::Atom(Expr::WordEnd),
             '{' => {
@@ -325,6 +438,12 @@ impl Lexer<'_> {
                 let greedy = !value.starts_with('-');
                 if !greedy {
                     value = &value[1..];
+                }
+                if !value
+                    .bytes()
+                    .all(|byte| byte.is_ascii_digit() || byte == b',')
+                {
+                    return Err(self.error("繰り返しの数値が不正です"));
                 }
                 let (mut min, mut max) = if value.is_empty() {
                     (0, None)
@@ -470,11 +589,19 @@ impl Lexer<'_> {
                         emit!(Token::Atom(self.builtin(c, false).unwrap()));
                         continue;
                     }
-                    'f' | 'F' | 'i' | 'I' | 'k' | 'K' | 'p' | 'P' | 'Z' | '0' => {
+                    'f' | 'F' | 'i' | 'I' | 'k' | 'K' | 'p' | 'P' | 'Z' => {
                         return Err(self.error("この文字クラスは未対応です"));
                     }
                     '\\' => {
                         emit!(Token::Atom(Expr::Literal('\\')));
+                        continue;
+                    }
+                    c if !c.is_ascii() => {
+                        // Fixed Vim's NFA reparses a quoted multibyte scalar
+                        // after emitting it once (nfa_do_multibyte).
+                        self.upper |= c.is_uppercase();
+                        emit!(Token::Atom(Expr::Literal(c)));
+                        emit!(Token::Atom(Expr::Literal(c)));
                         continue;
                     }
                     _ => {}
