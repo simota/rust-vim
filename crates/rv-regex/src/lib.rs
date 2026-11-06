@@ -1,10 +1,12 @@
 //! VimパターンのASTと、ロープ/行単位の正規表現実行。
 mod ast;
+mod composition;
 mod cursor;
 mod highlights;
 mod word_assertions;
 mod word_nfa;
 pub use ast::{Ast, Case, ClassItem, Expr, Look, parse};
+use composition::Guard;
 pub use highlights::HighlightMap;
 use rv_core::Snapshot;
 use std::ops::{Range, RangeInclusive};
@@ -56,9 +58,12 @@ pub struct Match {
     pub groups: Vec<Option<Range<usize>>>,
 }
 enum Engine {
-    Linear(regex_cursor::engines::meta::Regex),
+    Linear {
+        prefilter: Option<regex_cursor::engines::meta::Regex>,
+        matcher: word_nfa::WordNfa,
+        ascii_fast: bool,
+    },
     Backtracking(fancy_regex::Regex),
-    WordLinear(word_nfa::WordNfa),
 }
 pub struct Regex {
     engine: Engine,
@@ -70,6 +75,8 @@ pub struct Regex {
     options: CompileOptions,
 }
 struct Emitter {
+    backtracking: bool,
+    guards: Vec<Guard>,
     word: Option<word_assertions::WordAssertions>,
     ignore_case: bool,
     starts: usize,
@@ -87,12 +94,60 @@ fn literal(c: char) -> String {
     }
 }
 impl Emitter {
+    fn guard(&mut self, guard: Guard) -> String {
+        if self.backtracking {
+            return guard.assertion();
+        }
+        let id = self.guards.len();
+        self.guards.push(guard);
+        format!("(?P<chk{id}>)")
+    }
+    fn cluster(&mut self, base: String, short_allowed: bool) -> String {
+        let end = self.guard(Guard::ClusterEnd);
+        let arabic = self.guard(Guard::ArabicTail);
+        let long = self.guard(Guard::LongStep);
+        let tail = format!(
+            r"{long}(?:{arabic}[\x{{622}}\x{{623}}\x{{625}}\x{{627}}])?(?-i:{}*){end}",
+            word_assertions::composing_class()
+        );
+        let tail = if short_allowed {
+            let short = self.guard(Guard::ShortStep);
+            format!("(?:{short}|{tail})")
+        } else {
+            tail
+        };
+        format!("(?:{base}){tail}")
+    }
     fn emit(&mut self, expr: &Expr) -> String {
         match expr {
             Expr::Empty => String::new(),
-            Expr::Literal(c) => literal(*c),
-            Expr::Any(false) => ".".into(),
-            Expr::Any(true) => "[\\s\\S]".into(),
+            Expr::Literal(c) => {
+                let body = literal(*c);
+                if self.backtracking || *c == '\n' {
+                    body
+                } else {
+                    let matcher = regex_cursor::engines::meta::Regex::new(&format!(
+                        "{}{body}",
+                        if self.ignore_case { "(?i)" } else { "" }
+                    ))
+                    .expect("scalar matcher");
+                    let guard = self.guard(Guard::Scalar(matcher));
+                    format!("{guard}{body}")
+                }
+            }
+            Expr::Composed { base, marks } => {
+                let guard = self.guard(Guard::Marks(marks.clone()));
+                let base = base.map_or_else(|| ".".to_owned(), |c| format!("(?-i:{})", literal(c)));
+                format!("{guard}{}", self.cluster(base, marks.is_empty()))
+            }
+            Expr::Any(newline) => {
+                let base = self.cluster(".".into(), true);
+                if *newline {
+                    format!(r"(?:{base}|\n)")
+                } else {
+                    base
+                }
+            }
             Expr::StartLine => "^".into(),
             Expr::EndLine => "$".into(),
             Expr::WordStart => self
@@ -138,6 +193,7 @@ impl Emitter {
                 } else {
                     format!("(?-i:[[{contents}]&&[^\\n]])")
                 };
+                let base = self.cluster(base, true);
                 if *newline {
                     format!("(?:{base}|\\n)")
                 } else {
@@ -168,7 +224,7 @@ impl Emitter {
                 greedy,
             } => {
                 let mut body = self.emit(expr);
-                if self.word.is_some() && expr.nullable() {
+                if self.backtracking && expr.nullable() {
                     // Keep the repeated capture in the backtracking VM. Delegating
                     // it to the linear engine drops the last empty iteration.
                     body.push_str(r"(?=[\s\S]|\z)");
@@ -211,6 +267,52 @@ impl Emitter {
         }
     }
 }
+fn candidate_start(snapshot: &Snapshot, mut at: usize, lower: usize) -> usize {
+    while at > lower && at < snapshot.len_bytes() {
+        let (chunk, offset) = snapshot.chunk_at_byte(at).expect("candidate chunk");
+        let c = chunk[at - offset..]
+            .chars()
+            .next()
+            .expect("candidate scalar");
+        let (chunk, offset) = snapshot.chunk_at_byte(at - 1).expect("candidate prefix");
+        let previous = chunk[..at - offset]
+            .chars()
+            .next_back()
+            .expect("previous scalar");
+        if previous == '\n' || !composition::joins(previous, c) {
+            break;
+        }
+        at -= previous.len_utf8();
+    }
+    at
+}
+fn ascii_candidate(snapshot: &Snapshot, range: Range<usize>, final_newline: bool) -> bool {
+    let mut at = range.start;
+    let end = range.end.min(snapshot.len_bytes());
+    while at < end {
+        let (chunk, offset) = snapshot.chunk_at_byte(at).expect("candidate chunk");
+        let finish = end.min(offset + chunk.len());
+        if !chunk.as_bytes()[at - offset..finish - offset].is_ascii() {
+            return false;
+        }
+        at = finish;
+    }
+    if range.end >= snapshot.len_bytes() {
+        return range.end <= snapshot.len_bytes() + usize::from(final_newline);
+    }
+    let (chunk, offset) = snapshot.chunk_at_byte(range.end).expect("candidate end");
+    let next = chunk[range.end - offset..]
+        .chars()
+        .next()
+        .expect("candidate scalar");
+    if !rv_core::is_composing(next) || range.end == 0 {
+        return true;
+    }
+    let (chunk, offset) = snapshot
+        .chunk_at_byte(range.end - 1)
+        .expect("candidate context");
+    chunk.as_bytes()[range.end - 1 - offset] == b'\n'
+}
 fn fancy(pattern: &str, options: &CompileOptions) -> Result<fancy_regex::Regex, Error> {
     fancy_regex::RegexBuilder::new(pattern)
         .backtrack_limit(options.backtrack_limit)
@@ -234,7 +336,10 @@ impl Regex {
         let word_fancy = boundaries
             && options.keyword != rv_core::KeywordSet::default()
             && !ast.expr.multiline();
+        let backtracking = ast.expr.fancy() || word_fancy;
         let mut emitter = Emitter {
+            backtracking,
+            guards: Vec::new(),
             word: (boundaries && (ast.expr.fancy() || word_fancy))
                 .then(|| word_assertions::WordAssertions::new(options.keyword)),
             ignore_case: ignore,
@@ -242,20 +347,33 @@ impl Regex {
             ends: 0,
             visuals: 0,
         };
-        let template = format!(
-            "(?m{}){}",
-            if ignore { "i" } else { "" },
-            emitter.emit(&ast.expr)
-        );
-        let engine = if ast.expr.fancy() || word_fancy {
-            Engine::Backtracking(fancy(&template, &options)?)
-        } else if boundaries {
-            Engine::WordLinear(word_nfa::WordNfa::compile(&template, options.keyword)?)
+        let body = emitter.emit(&ast.expr);
+        let start_edge = if backtracking {
+            Guard::MatchEdge.assertion()
         } else {
-            Engine::Linear(
-                regex_cursor::engines::meta::Regex::new(&template)
-                    .map_err(|error| Error::Compile(error.to_string()))?,
-            )
+            String::new()
+        };
+        let end_edge = emitter.guard(Guard::MatchEdge);
+        let template = format!(
+            "(?m{}){start_edge}(?:{body}){end_edge}",
+            if ignore { "i" } else { "" }
+        );
+        let engine = if backtracking {
+            Engine::Backtracking(fancy(&template, &options)?)
+        } else {
+            let prefilter = if boundaries {
+                None
+            } else {
+                Some(
+                    regex_cursor::engines::meta::Regex::new(&template)
+                        .map_err(|error| Error::Compile(error.to_string()))?,
+                )
+            };
+            Engine::Linear {
+                prefilter,
+                matcher: word_nfa::WordNfa::compile(&template, options.keyword, emitter.guards)?,
+                ascii_fast: ast.expr.ascii_candidate_safe(),
+            }
         };
         Ok(Self {
             engine,
@@ -269,8 +387,7 @@ impl Regex {
     }
     pub fn engine_kind(&self) -> EngineKind {
         match self.engine {
-            Engine::Linear(_) => EngineKind::Linear,
-            Engine::WordLinear(_) => EngineKind::Linear,
+            Engine::Linear { .. } => EngineKind::Linear,
             Engine::Backtracking(_) => EngineKind::Backtracking,
         }
     }
@@ -337,30 +454,37 @@ impl Regex {
             }
         }
         match &self.engine {
-            Engine::WordLinear(engine) => {
-                Ok(engine.find(snapshot, start, final_newline).map(|slots| {
-                    self.result(engine.group(&slots, None).expect("whole match"), |name| {
-                        engine.group(&slots, Some(name))
-                    })
-                }))
-            }
-            Engine::Linear(regex) => {
-                let mut captures = regex.create_captures();
-                regex.captures(
-                    regex_cursor::Input::new(cursor::SnapshotCursor::new(
+            Engine::Linear {
+                prefilter,
+                matcher,
+                ascii_fast,
+            } => {
+                let start = if let Some(prefilter) = prefilter {
+                    let input = regex_cursor::Input::new(cursor::SnapshotCursor::new(
                         snapshot,
                         start,
                         final_newline,
                     ))
-                    .range(start..snapshot.len_bytes() + usize::from(final_newline)),
-                    &mut captures,
-                );
-                let Some(found) = captures.get_match() else {
-                    return Ok(None);
+                    .range(start..snapshot.len_bytes() + usize::from(final_newline));
+                    let mut captures = prefilter.create_captures();
+                    prefilter.captures(input, &mut captures);
+                    let Some(found) = captures.get_match() else {
+                        return Ok(None);
+                    };
+                    if *ascii_fast && ascii_candidate(snapshot, found.range(), final_newline) {
+                        return Ok(Some(self.result(found.range(), |name| {
+                            captures.get_group_by_name(name).map(|span| span.range())
+                        })));
+                    }
+                    candidate_start(snapshot, found.start(), start)
+                } else {
+                    start
                 };
-                Ok(Some(self.result(found.range(), |name| {
-                    captures.get_group_by_name(name).map(|span| span.range())
-                })))
+                Ok(matcher.find(snapshot, start, final_newline).map(|slots| {
+                    self.result(matcher.group(&slots, None).expect("whole match"), |name| {
+                        matcher.group(&slots, Some(name))
+                    })
+                }))
             }
             Engine::Backtracking(regex) => {
                 if self.visuals > 0 && visual.is_none() {

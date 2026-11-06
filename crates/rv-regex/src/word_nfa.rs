@@ -1,5 +1,5 @@
-//! ロープ上のThompson NFA。境界のLookだけをVimの文字種で評価する。
-use crate::{Error, cursor::SnapshotCursor};
+//! 公開Thompson NFAをロープ上で実行し、Vimの文字種・結合列・共有ステップを評価する。
+use crate::{Error, composition::Guard, cursor::SnapshotCursor};
 use regex_cursor::{
     Cursor,
     regex_automata::{
@@ -16,11 +16,20 @@ use std::ops::Range;
 pub(super) struct WordNfa {
     nfa: NFA,
     keyword: KeywordSet,
+    guards: Vec<Option<Guard>>,
 }
 #[derive(Clone)]
 struct Thread {
     state: StateID,
     slots: Vec<Option<usize>>,
+    scalar_origin: Option<usize>,
+}
+// Native's successful scalar states shorten the input step for all competing
+// states before the first match. Keep that decision until the next native step.
+struct Step {
+    scalar_end: usize,
+    next_start: usize,
+    short: bool,
 }
 enum Pending {
     Visit(Thread, Option<StateID>),
@@ -63,6 +72,9 @@ struct Context<'a> {
     after: u32,
     rune_end: usize,
     composing: bool,
+    next_composing: bool,
+    previous_rune: Option<char>,
+    current_rune: Option<char>,
     keyword: KeywordSet,
 }
 fn class(keyword: KeywordSet, c: char) -> u32 {
@@ -70,15 +82,18 @@ fn class(keyword: KeywordSet, c: char) -> u32 {
 }
 impl<'a> Context<'a> {
     fn new(snapshot: &'a Snapshot, start: usize, final_newline: bool, keyword: KeywordSet) -> Self {
-        let mut position = start;
-        let mut previous_byte = None;
+        let virtual_end = start > snapshot.len_bytes();
+        let mut position = if virtual_end { 0 } else { start };
+        let mut previous_byte = virtual_end.then_some(b'\n');
         let mut before = 0;
+        let mut previous_rune = virtual_end.then_some('\n');
         while let Some(at) = position.checked_sub(1) {
             let (text, offset) = snapshot.chunk_at_byte(at).expect("previous chunk");
             let prefix = &text[..position - offset];
             let character = prefix.chars().next_back().expect("previous character");
             if position == start {
                 previous_byte = prefix.as_bytes().last().copied();
+                previous_rune = Some(character);
             }
             before = class(keyword, character);
             position -= character.len_utf8();
@@ -94,7 +109,7 @@ impl<'a> Context<'a> {
             }
         }
         let mut context = Self {
-            cursor: SnapshotCursor::new(snapshot, start, final_newline),
+            cursor: SnapshotCursor::new(snapshot, start.min(snapshot.len_bytes()), final_newline),
             at: start,
             length: snapshot.len_bytes() + usize::from(final_newline),
             previous_byte,
@@ -102,6 +117,9 @@ impl<'a> Context<'a> {
             after: 0,
             rune_end: start,
             composing: false,
+            next_composing: false,
+            previous_rune,
+            current_rune: None,
             keyword,
         };
         context.read_rune();
@@ -117,14 +135,17 @@ impl<'a> Context<'a> {
         if self.at == self.length {
             self.after = 0;
             self.composing = false;
+            self.next_composing = false;
+            self.current_rune = None;
             return;
         }
         let character = self.cursor.text()[self.at - self.cursor.offset()..]
             .chars()
             .next()
             .expect("current character");
-        self.composing =
-            rv_core::is_composing(character) && self.at > 0 && self.previous_byte != Some(b'\n');
+        self.current_rune = Some(character);
+        self.next_composing = rv_core::is_composing(character);
+        self.composing = self.next_composing && self.at > 0 && self.previous_byte != Some(b'\n');
         self.after = if self.composing {
             self.before
         } else {
@@ -140,7 +161,98 @@ impl<'a> Context<'a> {
         }
         if self.at == self.rune_end {
             self.before = self.after;
+            self.previous_rune = self.current_rune;
             self.read_rune();
+        }
+    }
+    fn cluster_end(&self) -> usize {
+        let mut cursor = self.cursor.clone();
+        let mut at = self.at;
+        let mut previous = None;
+        while at < self.length {
+            if at == cursor.offset() + cursor.chunk().len() && !cursor.advance() {
+                break;
+            }
+            let c = cursor.text()[at - cursor.offset()..]
+                .chars()
+                .next()
+                .expect("cluster scalar");
+            if let Some(previous) = previous
+                && !crate::composition::joins(previous, c)
+            {
+                break;
+            }
+            at += c.len_utf8();
+            if c == '\n' {
+                break;
+            }
+            previous = Some(c);
+        }
+        at
+    }
+    fn guard(&self, guard: &Guard, step: &Step) -> bool {
+        if !self.boundary() {
+            return false;
+        }
+        match guard {
+            Guard::Scalar(regex) => {
+                let Some(c) = self.current_rune else {
+                    return false;
+                };
+                let mut bytes = [0; 4];
+                regex.is_match(regex_cursor::Input::new(
+                    c.encode_utf8(&mut bytes).as_bytes(),
+                ))
+            }
+            Guard::ShortStep => step.short && self.at == step.scalar_end,
+            Guard::LongStep => !step.short || self.at != step.scalar_end,
+            Guard::ClusterEnd => {
+                !self.next_composing
+                    && !self
+                        .previous_rune
+                        .zip(self.current_rune)
+                        .is_some_and(|(a, b)| crate::composition::arabic_pair(a, b))
+            }
+            Guard::ArabicTail => self.previous_rune == Some('\u{644}'),
+            Guard::MatchEdge => !self.composing,
+            Guard::Marks(required) => {
+                let mut cursor = self.cursor.clone();
+                let mut at = self.at;
+                let mut marks = ['\0'; 6];
+                let mut count = 0;
+                let mut previous = '\0';
+                // NFA_COMPOSING ignores the first scalar for a mark-only atom,
+                // and checks membership among the first six following marks.
+                for first in [true, false].into_iter().chain(std::iter::repeat(false)) {
+                    if at >= self.length {
+                        break;
+                    }
+                    if at == cursor.offset() + cursor.chunk().len() && !cursor.advance() {
+                        break;
+                    }
+                    let c = cursor.text()[at - cursor.offset()..]
+                        .chars()
+                        .next()
+                        .expect("cluster scalar");
+                    if first {
+                        if c == '\n' {
+                            return false;
+                        }
+                    } else {
+                        if !crate::composition::joins(previous, c) {
+                            break;
+                        }
+                        marks[count] = c;
+                        count += 1;
+                        if count == marks.len() {
+                            break;
+                        }
+                    }
+                    previous = c;
+                    at += c.len_utf8();
+                }
+                required.iter().all(|c| marks[..count].contains(c))
+            }
         }
     }
     fn matches(&self, look: Look) -> bool {
@@ -160,7 +272,11 @@ impl<'a> Context<'a> {
     }
 }
 impl WordNfa {
-    pub fn compile(template: &str, keyword: KeywordSet) -> Result<Self, Error> {
+    pub fn compile(
+        template: &str,
+        keyword: KeywordSet,
+        conditions: Vec<Guard>,
+    ) -> Result<Self, Error> {
         let nfa = NFA::compiler()
             .configure(NFA::config().nfa_size_limit(Some(10 * 1024 * 1024)))
             .build(template)
@@ -180,7 +296,23 @@ impl WordNfa {
                 return Err(Error::Compile(format!("未対応の境界条件です: {look:?}")));
             }
         }
-        Ok(Self { nfa, keyword })
+        let mut guards = vec![None; nfa.group_info().slot_len()];
+        for (id, guard) in conditions.into_iter().enumerate() {
+            let group = nfa
+                .group_info()
+                .to_index(PatternID::ZERO, &format!("chk{id}"))
+                .expect("guard group");
+            let (start, _) = nfa
+                .group_info()
+                .slots(PatternID::ZERO, group)
+                .expect("guard slot");
+            guards[start] = Some(guard);
+        }
+        Ok(Self {
+            nfa,
+            keyword,
+            guards,
+        })
     }
     fn closure(
         &self,
@@ -188,10 +320,17 @@ impl WordNfa {
         state: StateID,
         slots: Vec<Option<usize>>,
         context: &Context<'_>,
+        scalar_origin: Option<usize>,
+        step: &Step,
     ) {
-        active
-            .stack
-            .push(Pending::Visit(Thread { state, slots }, None));
+        active.stack.push(Pending::Visit(
+            Thread {
+                state,
+                slots,
+                scalar_origin,
+            },
+            None,
+        ));
         let mut depth = 0;
         while let Some(pending) = active.stack.pop() {
             let mut thread = match pending {
@@ -229,6 +368,15 @@ impl WordNfa {
                     }
                 }
                 State::Capture { next, slot, .. } => {
+                    if self.guards[slot.as_usize()]
+                        .as_ref()
+                        .is_some_and(|guard| !context.guard(guard, step))
+                    {
+                        continue;
+                    }
+                    if matches!(self.guards[slot.as_usize()], Some(Guard::Scalar(_))) {
+                        thread.scalar_origin = Some(context.at);
+                    }
                     thread.slots[slot.as_usize()] = Some(context.at);
                     thread.state = *next;
                     active.stack.push(Pending::Visit(thread, None));
@@ -239,6 +387,7 @@ impl WordNfa {
                             Thread {
                                 state: *state,
                                 slots: thread.slots.clone(),
+                                scalar_origin: thread.scalar_origin,
                             },
                             Some(thread.state),
                         ));
@@ -249,6 +398,7 @@ impl WordNfa {
                         Thread {
                             state: *alt2,
                             slots: thread.slots.clone(),
+                            scalar_origin: thread.scalar_origin,
                         },
                         Some(thread.state),
                     ));
@@ -270,15 +420,37 @@ impl WordNfa {
         let mut next = Active::new(self.nfa.states().len());
         let mut context = Context::new(snapshot, start, final_newline, self.keyword);
         let empty = vec![None; self.nfa.group_info().slot_len()];
+        let mut step = Step {
+            scalar_end: start,
+            next_start: start,
+            short: false,
+        };
         self.closure(
             &mut current,
             self.nfa.start_anchored(),
             empty.clone(),
             &context,
+            None,
+            &step,
         );
         let mut found = None;
         loop {
             let byte = context.byte();
+            if byte.is_some() && context.at == step.next_start {
+                step.short = current
+                    .threads
+                    .iter()
+                    .take_while(|thread| {
+                        !matches!(self.nfa.state(thread.state), State::Match { .. })
+                    })
+                    .any(|thread| thread.scalar_origin == Some(context.at));
+                step.scalar_end = context.rune_end;
+                step.next_start = if step.short {
+                    context.rune_end
+                } else {
+                    context.cluster_end()
+                };
+            }
             let mut after = context.clone();
             if byte.is_some() {
                 after.advance();
@@ -297,14 +469,28 @@ impl WordNfa {
                     _ => unreachable!("closure contains only consuming and match states"),
                 };
                 if let Some(target) = target {
-                    self.closure(&mut next, target, thread.slots, &after);
+                    self.closure(
+                        &mut next,
+                        target,
+                        thread.slots,
+                        &after,
+                        thread.scalar_origin,
+                        &step,
+                    );
                 }
             }
             if byte.is_none() || (found.is_some() && next.threads.is_empty()) {
                 return found;
             }
-            if found.is_none() && after.boundary() {
-                self.closure(&mut next, self.nfa.start_anchored(), empty.clone(), &after);
+            if found.is_none() && after.at == step.next_start {
+                self.closure(
+                    &mut next,
+                    self.nfa.start_anchored(),
+                    empty.clone(),
+                    &after,
+                    None,
+                    &step,
+                );
             }
             current.clear();
             std::mem::swap(&mut current, &mut next);

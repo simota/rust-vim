@@ -1,0 +1,38 @@
+use crate::word_assertions::composing_class;
+
+pub(super) fn arabic_pair(previous: char, next: char) -> bool {
+    previous == '\u{644}' && matches!(next, '\u{622}' | '\u{623}' | '\u{625}' | '\u{627}')
+}
+pub(super) fn joins(previous: char, next: char) -> bool {
+    rv_core::is_composing(next) || arabic_pair(previous, next)
+}
+#[derive(Clone, Debug)]
+pub(super) enum Guard {
+    ClusterEnd,
+    Scalar(regex_cursor::engines::meta::Regex),
+    ShortStep,
+    LongStep,
+    ArabicTail,
+    MatchEdge,
+    Marks(Vec<char>),
+}
+impl Guard {
+    pub fn assertion(&self) -> String {
+        let composing = composing_class();
+        match self {
+            Self::Scalar(_) | Self::LongStep => String::new(),
+            Self::ShortStep => "(?!)".to_owned(),
+            Self::ClusterEnd => format!(r"(?-i:(?!{composing})(?!(?<=\x{{644}})[\x{{622}}\x{{623}}\x{{625}}\x{{627}}]))"),
+            Self::ArabicTail => r"(?<=\x{644})".to_owned(),
+            Self::MatchEdge => format!(r"(?-i:(?:(?<=\A)|(?!{composing})))"),
+            Self::Marks(marks) if marks.iter().any(|c| !rv_core::is_composing(*c) && !arabic_pair('\u{644}', *c)) => "(?!)".to_owned(),
+            Self::Marks(marks) => marks
+                .iter()
+                .map(|mark| {
+                    let joined = if rv_core::is_composing(*mark) { "" } else { r"(?<=\x{644})" };
+                    format!(r"(?-i:(?=[^\n](?:{composing}|(?<=\x{{644}})[\x{{622}}\x{{623}}\x{{625}}\x{{627}}]){{0,5}}{joined}\x{{{:x}}}))", *mark as u32)
+                })
+                .collect(),
+        }
+    }
+}

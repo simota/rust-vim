@@ -489,6 +489,13 @@ impl Editor {
         let byte = self.buffer().pos_to_byte(position).unwrap_or(0);
         let mut selected = byte..byte;
         for _ in 0..count {
+            let line = self
+                .buffer()
+                .line_content(position.line)
+                .expect("search origin line");
+            let cluster_end = line
+                .next_boundary(line.floor_boundary(position.byte))
+                .unwrap_or(line.len_bytes());
             let mut best: Option<SearchCandidate> = None;
             let mut start = 0;
             let mut index = 0;
@@ -529,6 +536,13 @@ impl Editor {
                 if forward && compared.byte == positions.length(reported.line) && compared.byte > 0
                 {
                     compared.byte -= 1;
+                }
+                if forward
+                    && compared.line == position.line
+                    && compared.byte > position.byte
+                    && compared.byte < cluster_end
+                {
+                    compared.byte = position.byte;
                 }
                 let compare = if self.search_offset.end {
                     (end_pos.line as i128, end_pos.byte as i128 - 1)

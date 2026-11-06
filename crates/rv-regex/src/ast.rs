@@ -47,6 +47,10 @@ pub enum ClassItem {
 pub enum Expr {
     Empty,
     Literal(char),
+    Composed {
+        base: Option<char>,
+        marks: Vec<char>,
+    },
     Any(bool),
     Class {
         negated: bool,
@@ -82,7 +86,7 @@ pub enum Expr {
 impl Expr {
     pub(crate) fn nullable(&self) -> bool {
         match self {
-            Self::Literal(_) | Self::Any(_) | Self::Class { .. } => false,
+            Self::Literal(_) | Self::Composed { .. } | Self::Any(_) | Self::Class { .. } => false,
             Self::Sequence(nodes) => nodes.iter().all(Self::nullable),
             Self::Alternative(nodes) => nodes.iter().any(Self::nullable),
             Self::Group { expr, .. } => expr.nullable(),
@@ -91,6 +95,17 @@ impl Expr {
         }
     }
 
+    pub(crate) fn ascii_candidate_safe(&self) -> bool {
+        match self {
+            Self::Composed { .. } => false,
+            Self::Repeat { expr, .. } => !expr.nullable() && expr.ascii_candidate_safe(),
+            Self::Group { expr, .. } | Self::Look { expr, .. } => expr.ascii_candidate_safe(),
+            Self::Sequence(nodes) | Self::Alternative(nodes) => {
+                nodes.iter().all(Self::ascii_candidate_safe)
+            }
+            _ => true,
+        }
+    }
     pub(crate) fn word_boundary(&self) -> bool {
         match self {
             Self::WordStart | Self::WordEnd => true,
@@ -183,6 +198,39 @@ impl Lexer<'_> {
         self.at += c.len_utf8();
         Some(c)
     }
+    fn composed_token(&mut self, token: Token, literal: bool) -> Token {
+        let base = match &token {
+            Token::Atom(Expr::Literal(c)) if literal => Some(*c),
+            Token::Atom(Expr::Any(_)) => None,
+            _ => return token,
+        };
+        let leading = base.is_some_and(rv_core::is_composing);
+        let mut previous = base.unwrap_or('\0');
+        if !leading
+            && !self
+                .peek()
+                .is_some_and(|c| crate::composition::joins(previous, c))
+        {
+            return token;
+        }
+        let mut marks = Vec::new();
+        if let Some(c) = base.filter(|_| leading) {
+            marks.push(c);
+        }
+        while self
+            .peek()
+            .is_some_and(|c| crate::composition::joins(previous, c))
+        {
+            previous = self.take().expect("composing scalar");
+            marks.push(previous);
+        }
+        marks.sort_unstable();
+        marks.dedup();
+        Token::Atom(Expr::Composed {
+            base: base.filter(|_| !leading),
+            marks,
+        })
+    }
     fn magic(&self, c: char) -> bool {
         match self.mode {
             Mode::VeryMagic => c.is_ascii_punctuation() && c != '_',
@@ -258,6 +306,9 @@ impl Lexer<'_> {
         if self.peek() == Some(']') {
             self.take();
             items.push(ClassItem::Char(']'));
+            while self.peek().is_some_and(rv_core::is_composing) {
+                self.take();
+            }
         }
         while self.at < end {
             let c = self.take().expect("collection character");
@@ -323,6 +374,9 @@ impl Lexer<'_> {
                             return Err(self.error("改行を端点にした文字範囲は未対応です"));
                         }
                         newline |= !negated;
+                        while self.peek().is_some_and(rv_core::is_composing) {
+                            self.take();
+                        }
                         continue;
                     }
                     't' => '\t',
@@ -339,8 +393,21 @@ impl Lexer<'_> {
                 quoted_dashes.insert(items.len());
             }
             items.push(ClassItem::Char(buffer_character(c)));
+            let mut previous = c;
+            while self
+                .peek()
+                .is_some_and(|next| crate::composition::joins(previous, next))
+            {
+                previous = self.take().expect("collection tail");
+            }
         }
         self.at = end + 1;
+        while self
+            .peek()
+            .is_some_and(|c| crate::composition::joins(']', c))
+        {
+            self.take();
+        }
         let mut normalized = Vec::new();
         let mut at = 0;
         while at < items.len() {
@@ -586,7 +653,7 @@ impl Lexer<'_> {
                                 .builtin(c, true)
                                 .ok_or_else(|| self.error("未対応の_構文です"))?,
                         };
-                        emit!(Token::Atom(atom));
+                        emit!(self.composed_token(Token::Atom(atom), false));
                         continue;
                     }
                     'n' | 'r' | 't' | 'e' | 'b' => {
@@ -614,24 +681,44 @@ impl Lexer<'_> {
                         // Fixed Vim's NFA reparses a quoted multibyte scalar
                         // after emitting it once (nfa_do_multibyte).
                         self.upper |= c.is_uppercase();
-                        emit!(Token::Atom(Expr::Literal(buffer_character(c))));
-                        emit!(Token::Atom(Expr::Literal(buffer_character(c))));
+                        if rv_core::is_composing(c) {
+                            // The mark attaches to the quoted backslash. Native's
+                            // composing loop also emits its last continuation byte,
+                            // which cannot belong to a valid UTF-8 composing tail.
+                            let mut bytes = [0; 4];
+                            let encoded = c.encode_utf8(&mut bytes).as_bytes();
+                            emit!(Token::Atom(Expr::Composed {
+                                base: None,
+                                marks: vec![c, char::from(encoded[encoded.len() - 1])]
+                            }));
+                            while self.peek().is_some_and(rv_core::is_composing) {
+                                self.take();
+                            }
+                        } else {
+                            emit!(Token::Atom(Expr::Composed {
+                                base: Some(c),
+                                marks: Vec::new()
+                            }));
+                            self.at -= c.len_utf8();
+                        }
                         continue;
                     }
                     _ => {}
                 }
-                emit!(if self.magic(c) {
+                let token = if self.magic(c) {
                     Token::Atom(Expr::Literal(buffer_character(c)))
                 } else {
                     self.special(c)?
-                });
+                };
+                emit!(self.composed_token(token, false));
             } else {
-                emit!(if self.magic(c) {
+                let token = if self.magic(c) {
                     self.special(c)?
                 } else {
                     self.upper |= c.is_uppercase();
                     Token::Atom(Expr::Literal(buffer_character(c)))
-                });
+                };
+                emit!(self.composed_token(token, true));
             }
         }
         for (index, token) in tokens.iter().enumerate() {
@@ -743,7 +830,7 @@ impl Parser {
                 _ => {}
             }
             self.at += 1;
-            let node = match token {
+            let mut node = match token {
                 Token::Open(capture) => {
                     let id = if capture {
                         self.groups += 1;
@@ -800,6 +887,19 @@ impl Parser {
                 }
                 _ => unreachable!(),
             };
+            if let Expr::Literal(base @ ('^' | '$')) = node
+                && self.at > 0
+                && self.offsets.get(self.at)
+                    == self.offsets.get(self.at - 1).map(|at| at + 1).as_ref()
+                && let Some(Token::Atom(Expr::Composed { base: None, marks })) =
+                    self.tokens.get(self.at)
+            {
+                node = Expr::Composed {
+                    base: Some(base),
+                    marks: marks.clone(),
+                };
+                self.at += 1;
+            }
             if node.depth() > 128 {
                 return Err(self.error("パターンの入れ子が深すぎます"));
             }

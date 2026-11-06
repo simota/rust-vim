@@ -37,6 +37,9 @@ static COMPOSING: LazyLock<String> = LazyLock::new(|| {
     }
     character_class(&ranges)
 });
+pub(super) fn composing_class() -> &'static str {
+    &COMPOSING
+}
 fn character_class(ranges: &[(u32, u32)]) -> String {
     let mut class = String::from("[");
     for &(start, end) in ranges {

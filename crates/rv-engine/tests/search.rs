@@ -168,3 +168,12 @@ fn visual_assertions_use_the_live_selection_and_saved_linewise_area() {
     keys(&mut e, "\r");
     assert_eq!(e.cursor(), (0, 3));
 }
+
+#[test]
+fn search_skips_reported_positions_inside_the_current_grapheme() {
+    let mut editor = Editor::with_text("a\u{301}b a\u{301}".into());
+    keys(&mut editor, "/a\\|.\r");
+    assert_eq!(editor.cursor(), (0, 3));
+    keys(&mut editor, "n");
+    assert_eq!(editor.cursor(), (0, 4));
+}

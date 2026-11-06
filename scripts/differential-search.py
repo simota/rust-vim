@@ -46,6 +46,10 @@ cases.append(('a foo b bar c foo d bar', 'd/foo\r/bar\r.'))
 # 先頭近くの一致のために全一致を蓄積すると、この実入力が期限内に終わらない。
 cases.append(('a' * 1_000_000, '/.\r'))
 cases.append(('a' * 1_000_000, '$/.\r'))
+for text in ['a\u0301b a\u0301', 'a\u0301a\u0301', 'a\u0301', 'لاx لا']:
+    for query in ['/.\r', r'/a\|.' + '\r', r'/\(.\)\1' + '\r',
+                  r'd/a\|.' + '\r', r'/a\|.' + '\rn', r'v/a\|.' + '\ry']:
+        cases.append((text, query))
 for index,(initial,keys) in enumerate(cases):
     with tempfile.TemporaryDirectory(prefix='rust-vim-search-') as directory:
         root=Path(directory)
