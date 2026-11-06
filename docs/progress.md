@@ -3,19 +3,21 @@
 ## 現在
 
 M1の実装とローカル通過条件を完了し、M2の入力キュー・コマンド解析を実装・検証した。M0の実装とローカル代替検証も完了。開始時点には設計文書3件のみで、コードとコミットはなかった。
-原バイト保持は31f1873でコミットし、正式CI/性能まで成功。Visual/ローカルマーク/テキストオブジェクト/カウント再選択は2e0625aでコミットし、特殊/ファイル/PCマークを主ツリーへ接続した。先行6回帰はAPI未実装で失敗後、取り込み後の全362 Rust/ignore0、fmt、clippyが成功。141ソース/Cargoを固定した正式全CIとrelease性能が終了値0で成功し、Visualの選択適用/描画2項目を完了した。別コピーのマーク実装も388 Rust/ignore0と全追加native/ptyの予備正式ゲートに成功。生成M2のV2入力10,000を固定し、native採取と最初の不一致診断を開始した。特殊/ファイルマークの残件、M2の全機能込み生成10,000件、M3〜M5、最終clone検証は未達。
+原バイト保持は31f1873、Visual/ローカルマーク/テキストオブジェクト/カウント再選択は2e0625a、特殊/ファイル/PCマークの基礎はef52272でコミット済み。Visualの正式全CI/release性能とマーク基礎の主workspace/追加native/ptyは成功。現在は別コピーでM2生成10,000件の反例を修正している。最新driver-9は9,909/10,000全状態一致、残り91件はマークだけの差分。本文/カーソル/全レジスタは全10,000一致、404 Rust/ignore0とfmt/clippyも成功。ただしM2の通過条件は全状態一致なので未完了。主ツリーへ生成補正は未反映。M3〜M5と最終clone検証も未達。
 
 ## 作業の範囲と検証計画
 
-全体はM0〜M5とリリース検証。前turnはマーク予備正式検証と生成コーパスの記録2a3455fをコミットしたためprogress。現在のT2はVisualの主CIを固定して完走させ、特殊/ファイル/PC markの予備正式検証を完了し、M2生成10,000入力の反例を解消する。coding-explore/implement/debugの手順で、先行失敗、native観測、固定ELFの比較、crate/全workspaceの順に進める。予備の検証後に主ツリーへ接続し、正式CI/性能の対象ソースを固定する。次の未完了部分は別の一時コピーを使う。新規依存/外部送信/質問なし。Visual/マークの完成、M2生成10,000件、M3〜M5、最終cloneは全体goalのまま保持する。
+全体はM0〜M5とリリース検証。Visualは2e0625a、特殊/ファイル/PCマークの基礎はef52272でコミット済み。現在はM2生成10,000件の反例を、固定native状態と先行失敗テストから修正する。主ツリーへ未検証の補正を混ぜず、生成コピーで全workspaceと既存コーパスを確認後に接続する。M2通過後にM3〜M5へ進み、最後に最新コミットのclone検証を行う。外部送信/質問なし、人の確認待ちは既存4件のみ。
 
 ## 次の作業
 
-主ツリーの正式CIは/tmp/rust-vim-visual-main-ci-result.json/log（元ハンドル54197、parent645865/child645903）を確認する。性能は同-main-bench-result.json/logでreturncode0。141ソース/Cargoのmanifestは同-main-source.json。完走するまで主ツリーのRust/Python/Shell/Cargoを変更せず、必要な文書更新だけを行う。次のマークは/tmp/rust-vim-mark-commands-stage-1ssx_oe2（target=/tmp/rust-vim-mark-commands-target）で予備作業中。最新のfmt/clippy/全workspaceは同-marks-workspace4-result.json/log（ハンドル61407）、148ソース/Cargoのmanifestは同-marks-workspace4-source.jsonを参照。予備正式ゲートは同-mark-commands-final-result.json/logでreturncode0（2026-11-06T04:33:58Z）。最新固定ELF/全feature appは同-mark-commands-final-source.jsonを参照。driver-9は旧Visual保存2354と特殊保存609全一致だが、その後にlast-cursorのfile移動修正を追加しており、正式な最新ゲートではない。trace ELFは使用しない。
+生成コピーは/tmp/rust-vim-generated-stage-31u141kq、target=/tmp/rust-vim-generated-target。正規generatorはscripts/differential-generated-m2.py VERSION2、seed=0x5256494D2026。CPR配送の正規native状態は/tmp/rust-vim-generated-native-v2-cpr/で全10,000採取済み、errors0。入力SHA=f15834fe6c5ea0996e7d2706cd9cede6d1e0efb35ef9945e2c18725b436a06b3を固定し、旧v1/v2/keysの採取結果は比較へ混ぜない。原入力/全観測field/件数は維持する。
 
-主ツリーVisualの全CI/性能の実測とソース不変を確認後に、検証済みVisual項目だけをチェック/コミットする。マーク全体は予備残件を解決するまで未チェック。全M2生成10,000件、M3〜M5、最新cloneは残る。人の確認待ちは既存4件だけ。
+最新固定driver-9は9,909/10,000一致（/tmp/rust-vim-generated-cpr-differences9.json/-diagnosis9.log）。残る91件は全てmarksだけ。全失敗/全fieldを保持している。全workspace9はreturncode0、404 Rust/ignore0、fmt/clippy/build/Python2+3。154 source/Cargoとdriver SHAは同-generated-fixed9-source.jsonに固定し、比較後の全一致も確認。旧Visual2354もdriver-9で全状態一致（同-generated-visual-regression9.log/-visual-failures9.json）。特殊mark609の最新ライブ回帰はdriver-7で全一致、終了値0（同-generated-special-regression7.log）。driver-9でのspecial全体と最終M2の全CI/性能はまだ未実行。
 
-生成M2は/tmp/rust-vim-generated-stage-31u141kq、target=/tmp/rust-vim-generated-target。正規のscripts/differential-generated-m2.py（VERSION=2）はseed/10,000入力SHAを固定し、/tmp/rust-vim-generated-native-v2/へnativeを4ptyで採取中（同-generated-native-v2-result.json/log、ハンドル75383）。pilot v1のQ/classic Exによる観測不能を保持して結果を混ぜない。V2採取済み329状態の初回固定Rust比較は256/329一致（同-generated-v2-differences1.json/-diagnosis1.log）。まだ全10,000を満たさない。主にmark更新73反例があり、少数のregister/cursor/textも差分。次はこの生成copyだけで先行unit/native切り分けから修正する。予備正式148ソースと主141ソースの両方を固定したまま進める。Native collection自体のerrorとRust不一致は分けて記録する。
+次はInsertのundo保存範囲を明示的に扱う設計を決め、先行回帰から実装する。原子列による最小化でindex69は26→13キー（6観測、inconclusive0、1-atom-minimal）となり、2IQ<CR>Z<Esc>の後にuだけで]がnative行1/Rust行2となる（同-minimized-69-atoms.json/-minimize-69-atoms.log）。nativeの保存header7状態は同-generated-insert-undo-headers.json。Vim undo.c/u_savecommonの直近10 single-line save再利用と、Insert中に一つの保存範囲を改行後へ拡張する処理を区別する。o/Oでは行追加0→1の予約と新行の1→1保存を分ける証拠がある。実際のEdit列をまとめる必要はなく、undoのLineChange metadataだけの保存単位が問題だが、重複/重なりを無条件に統合してはいけない。既存Transaction/Buffer.applyの変更経路、MarkPolicyとは独立に設計する。まだその実装修正は存在しない。
+
+主ツリーef52272は388 Rust/ignore0、fmt/clippy/build、special609/file212ライブ、保存Visual2354、Visual/macro/undo ptyで成功済み。Visualソースの全CI/性能も成功済みだが、最新mark/生成修正の全CI/性能はM2の最終接続後に実行する。主ソースへの生成修正の取り込みはまだ行っていない。Generic mark、M2通過条件、M3〜M5、最終cloneは未達。
 
 ## 環境
 
@@ -740,3 +742,30 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - 主markの固定版ゲートは2026-11-06T04:57:56Z returncode0（同-mark-main-gates-result.json/log、ハンドル20886）。主の388 Rust/ignore0、fmt/clippy/all-feature buildに続き、special609/file212ライブ、旧Visual保存2354、pty Visual6/macro8/undo7と148 source/Cargo/ELF不変が成功。変更runtime28件（27 importとCI配線1）は主workspace/追加差分/ptyでexecuted、文書4件はinspected。CI配線の2コマンドは個別実行済みだが、全CIはM2最終ゲートとしてDEFERRED。
 - マーク設定/移動の基本実装をコミット単位にまとめるが、生成反例の前位置/undo/範囲更新が残るためチェックリストのマーク全体は未チェックを維持する。生成copyの3つの補正（putの.、Tabの上下移動、生成Insertの.）と末尾$の補正は主mark版へ未反映。性能の最新値はVisualソースの測定であり、新しいmarkソースの測定とは数えない。
 - 自動最小化のatom版は元2618を25→19キー、3観測で1-atom-minimalへ縮小し、Visualの2vG3$と変更の組合せをそのまま保持した（同-minimized-2618-atoms.json/-minimize-2618-atoms3.log）。文字版のvx報告は診断履歴として保持するが、指定M2 grammar内の回帰根拠には使わない。正式generator hookはcase metadataに元atom列を含める。canonical10000キー/field/seedのSHAは不変。
+
+- マークの主実装はef52272でコミット（32 files）。Generic markチェックは生成反例が残るため未完了のまま。Visual 2e0625aと区別し、全体goalはactive/PARTIAL。
+- 次の追加修正は黒穴ヤンク。Native5状態（同-generated-blackhole-yank-native.json）で通常/Visualの_へのyは[]を更新しないと確認。先行unitが失敗後、4箇所の設定を抑制したが、countがregister prefixの前にある例だけ失敗した。parserがcount前の"を拒否し、_を失って無名yankになっていると読取で証明。Nativeの2"a3yw/2"a3d2wは6語/12語で、register前後とmotionの3 countを乗算する（同-generated-count-register-native.json）。先行追加回帰を失敗させ、register_countを分けて上限付き乗算へ変更後、generated_regressions全6unitが成功（同-generated-count-register-before/after.log）。旧手書き/生成入力は変更していない。
+- 最新の生成copyのfmt/clippy/全workspace/buildとPython2+3unitは/tmp/rust-vim-generated-workspace3-result.json/log（ハンドル38945）で検証。これが終了するまで生成copyのRustを変更しない。mainはef52272のままで、これらの生成修正は未反映。
+
+- 正しいCPR版のnative採取10000件は2026-11-06T05:05:31Z returncode0（同-generated-native-v2-cpr-result.json/log、ハンドル42063）。state-index.jsonが10000、errors.jsonが空、states.jsonも全件存在する。Rustとの10000一致はまだ未達で、native採取だけの完了と分ける。再開機構は同じmanifest/canonicalを読み、既存全10000を再利用して新しいVimを起動しない実行で検証中（同-generated-cpr-resume-result.json/log）。
+- 主mark ef52272とは別に生成copyで、末尾削除の.を新EOFへclampしない修正を追加。Gdd/GVd後の.は削除した元の行番号のままと4native状態で確認（同-generated-delete-change-native.json）。先行回帰失敗後に成功（同-generated-delete-change-before/after.log）。
+- Visualの上下移動は希望セルが短い行の終端以降ならEOLを選べる。失敗したRightは元の希望桁を壊さない。3native状態/先行回帰失敗後に修正し成功（同-generated-visual-vertical-native.json/-before/after.log）。Normalとの共通走査へvisual引数を渡し、余分な行全体の再走査をせずEOLを選ぶ。通常モードの既存走査は維持する。
+- 空のdh/d3hなども、空buffer以外ではu_save_cursor相当のundo予約を作る。NativeのqaiX-Esc-q-@a-0dh-g-はXXabcを保つが、旧実装は予約がなくXabcへ戻った。先行unitを失敗させ、既存save_undo_linesへ接続して成功（同-generated-empty-operator-native.json/-before/after.log）。これらの最新修正は同-generated-workspace4-result.json/log（ハンドル94234）でfmt/clippy/全workspace/build/Python回帰を検証中。生成Rustソースはその終了まで固定する。
+
+- Native10000は入力だけでも10000件重複なし（family metadataを除いて判定）、10familyが各1000件と確認。再開ラッパーはalready completed10000で新規Vimを起動せず、2026-11-06T05:10:39Z returncode0（同-generated-cpr-resume-result.json/log、ハンドル13163）。JSON化でtuple→listとなる差だけを正規化して同じcaseであることを照合した。
+- 生成copy workspace4は2026-11-06T05:09:20Z returncode0、397 Rust/ignore0、fmt/clippy/build/Python2+3回帰（同-generated-workspace4-result.json/log、ハンドル94234）。固定driver-4の10000状態比較は同-generated-cpr-differences4.json/-diagnosis4.log（ハンドル55553）。これは入力/Native oracleを変えないRust側の全状態診断で、未一致があれば通過条件を閉じない。
+
+## 生成反例の行ヤンク・空行・希望列
+
+- workspace5は2026-11-06T05:18:32Z returncode0（/tmp/rust-vim-generated-workspace5-result.json/log）。後方VisualLineのyank/削除undoが行頭へ列を失う反例をnative7状態（同-generated-backward-line-yank-native.json）で確認。先行回帰はexit101（同-generated-backward-yank-before.log）、anchorより前の行ではactive cursor列を保持し、yank cursorとundo開始位置へ使う補正後に成功（同-after.log）。398 Rust/ignore0、fmt/clippy/build、Python2+3が成功。固定driver-5は9,722/10,000全状態一致、本文差分0。残るfieldはmarks275/registers2/cursor3で、全件一致とは数えない。
+- Native追加8状態（同-generated-empty-line-probes.json）で、初期空bufferと文字削除後の空行を区別すること、後方line yankとVisual Escape後の希望列を実カーソルから再計算することを確認。Vim ops.cのw_set_curswant、normal.c/nv_escの同設定も参照した。先行2unitはregister未作成と希望列4/期待0で失敗（同-generated-empty-desired-before.log）、len_bytes==0による早期returnを既存is_empty_bufferへ変更し、backward line yank/leave_visualで希望列を破棄して成功（同-after.log）。最新の全workspace6は同-generated-workspace6-result.json/logで実行。これらは生成コピー内だけで、主ソースへ未反映。
+
+- 生成workspace6は2026-11-06T05:19:38Z returncode0（400 Rust/ignore0、fmt/clippy/build/Python2+3）。固定driver-6の全10,000比較は9,726一致、本文/register差分0、marks274/cursor1で未達（同-generated-cpr-differences6.json/-diagnosis6.log）。旧Visual保存2,354/2,354も全状態一致（同-generated-visual-regression6.log、ハンドル80976 exit0）。検証対象source manifestは同-generated-fixed6-source.json。
+- 残るPC mark183件の調査で、Vim undo.c/u_undoredoは実際の履歴一段ごとにsetpcmarkすることを確認。旧実装は複数段u/g-/g+の冒頭一度だけで、移動不能でも設定していた。生成の4反例を先行回帰へ固定して失敗（同-generated-history-pc-before.log）。coreへ一段移動step_to_undo_sequenceを追加し、枝分かれ履歴で一度に一段だけundo/redoする先行unitもAPI未実装で失敗（同-generated-history-step-before.log）後に成功（同-after.log）。既存の複数段APIは一段APIを反復して同じnotice列を返す。engineは各一段前にPCを記録し、移動不能では元contextを戻す。4反例も成功（同-history-pc-after.log）。最新workspace7は同-generated-workspace7-result.json/log（ハンドル27760）で検証中。主ツリーへの反映は保留したまま。
+
+- workspace7は2026-11-06T05:21:46Z returncode0（402 Rust/ignore0、fmt/clippy/build/Python2+3）。driver-7の10,000比較は9,856一致へ進み、marks144/cursor1、本文/register不一致0（同-generated-cpr-differences7.json/-diagnosis7.log）。履歴補正で130件減ったがM2未達。固定driver-7でspecial609のライブ回帰を同-generated-special-regression7.log（ハンドル14929）へ採取中。途中値を完了と数えない。
+- 括弧objectのPCはtextobject.c/current_blockがNormalまたはVisualのanchor==cursorでのみsetpcmarkすることを確認。Native6状態（同-generated-block-pc-native.json）と先行失敗（同-generated-block-pc-before.log）の後、Normal object/Visual objectへ条件を接続し全回帰成功（同-after.log）。workspace8は2026-11-06T05:23:17Z returncode0（403 Rust/ignore0、fmt/clippy/build/Python2+3）。driver-8とsource manifest同-generated-fixed8-source.jsonを固定し、全10,000比較を同-generated-cpr-differences8.json/-diagnosis8.log（ハンドル87740）で実行。
+- 原macro byteを本文へputした行のlinewise yank終点は、内部UTF-8列とnative列の差によりMAXCOLを1失っていた。先行unitは2147483645/期待2147483646で失敗（同-generated-maxcol-before.log）。coreにset_linewise_operation_marksを追加してnative MAXCOLをinternal_columnへ変換し、Normal行yankへ接続後に全generated回帰成功（同-after.log）。最新workspace9は同-generated-workspace9-result.json/log（ハンドルはtool出力）で実行中。これらはすべて生成コピーだけにあり、main ef52272へは未接続。
+
+- 最終固定driver-9は9,909/10,000、marks91件のみ（同-generated-cpr-differences9.json/-diagnosis9.log、ハンドル69607 exit0）。この診断スクリプトのexit0は収集完了を示し、差分ゲート成功ではない。本文/cursor/全registerは全10,000一致。workspace9は2026-11-06T05:24:25Z returncode0、404 Rust/ignore0、fmt/clippy/build/Python2+3。固定154 source/CargoとELF SHAは比較後も同-generated-fixed9-source.jsonと全一致。旧Visual2,354もdriver-9で全状態一致/exit0（同-generated-visual-regression9.log、ハンドル81717）。special609はdriver-7固定版で全状態一致/exit0（同-generated-special-regression7.log、ハンドル14929）。版を取り違えてdriver-9のライブ証拠とはしない。
+- 未一致69は最新版driver-9でも自動atom最小化が再現し、26→13キー、6観測、inconclusive0、budget未到達、1-atom-minimal（同-minimized-69-atoms.json、ハンドル16862 exit0）。同じ/marks/]の不一致と元全fieldを保持し、2IQ<CR>Z<Esc>後のuだけで再現する。元10,000コーパスを縮小していない。残件91/Insert保存単位/putとVisual markの追従を次の対象とする。主ef52272のruntimeには未反映、全体goal active/PARTIAL、人の確認待ちは既存4件だけ。
