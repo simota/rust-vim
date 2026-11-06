@@ -3,7 +3,7 @@
 ## 現在
 
 M1の実装とローカル通過条件を完了し、M2の入力キュー・コマンド解析を実装・検証した。M0の実装とローカル代替検証も完了。開始時点には設計文書3件のみで、コードとコミットはなかった。
-原バイト保持は31f1873、Visual/テキストオブジェクトは2e0625a、特殊/ファイル/PCマークの基礎はef52272でコミット済み。生成反例の補正を主へ接続し、保存native10,000と既存Visual2,354が全状態一致した。しかし主全CIは既存$jykkの希望列を失う回帰でreturncode1。Vimと追加2例で切り分け、過剰な後方yankの列リセットを除去した。別コピーで検証済みのg+ undo区切り1行も主へ接続済み。最新の主は424 Rust/ignore0、fmt/clippy/build、追加6 native全状態一致、保存native10,000/10,000・Visual2,354/2,354一致。全コーパスを保持した新しい全CIとrelease性能を実行中。154 runtime/Cargoを新manifestへ固定。M2未完了、M3〜M5/最終cloneも未達。
+原バイト保持は31f1873、Visual/テキストオブジェクトは2e0625a、特殊/ファイル/PCマークの基礎はef52272でコミット済み。生成反例の補正を主へ接続し、保存native10,000と既存Visual2,354が全状態一致した。しかし主全CIは既存$jykkの希望列を失う回帰でreturncode1。Vimと追加2例で切り分け、過剰な後方yankの列リセットを除去した。別コピーで検証済みのg+ undo区切り1行も主へ接続済み。最新の主は424 Rust/ignore0、fmt/clippy/build、追加6 native全状態一致、保存native10,000/10,000・Visual2,354/2,354一致。全コーパスを保持した新しい全CIを実行中で、最新release性能は成功済み。154 runtime/Cargoを新manifestへ固定。M2未完了、M3〜M5/最終cloneも未達。
 
 ## 作業の範囲と検証計画
 
@@ -841,3 +841,12 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 
 - 最新主のbenchは2026-11-06T06:19:41Z returncode0（同-m2-final-bench-result.json/log、ハンドル59924）。全feature release、全10条件×100sampleとCriterionが完了。起動max2.368854ms/p99 2.240012ms、100MB max ASCII180.678395ms/Unicode238.008707ms/単一行207.443894ms、入力p99最大0.755432ms、sample最大0.804926msで全目標内。原データ同-m2-final-observations.json、release SHA256=372cbee17a22a40a87189b024fbad9ef78695d9264d9e786d944d05f6f307d48（同-m2-final-release.sha256）。最新154 hashも不変と確認。保存native JSONのobserved=passed=10000/failures=[]、保存Visual失敗配列=[]を明示assertした。
 - 最新用の監査を実行し、100MB・全10条件・各100sample・p99/maxの再計算・release SHAは成功。現在の未達はm2-final/ciだけなのでPENDING/exit3（同-m2-final-gate-audit.json）。過去の不合格/終了済みCIを現在の成功へ変更しておらず、旧auditorも保存する。今回の分類は既存corpusの回帰原因の証明・先行失敗・最小修正・424 testsと性能成功によるprogress。M2チェック/code commitとM3〜M5/最終cloneは未達、goal active/PARTIAL。
+
+
+## CI継続とEx接続点の読取（2026-11-06T06:37:59Z）
+
+- 前turnは後方line yankの先行失敗/最小修正、424 Rust/ignore0と最新性能成功によるprogress。再開して作業指示/進捗を再読し、同じCIハンドル19414をpollして生存を確認した。今回も50秒pollでsessionが継続し、PGID1206256内のVim PIDが1238632→1239603へ更新され、無出力区間もfixtureを処理していることを確認した。プロセスを再起動していない。
+- 最新CIで通常2671、mark78、prepared36、Blockwise853、特殊register480、指定grapheme差異2が全て成功した。続いてundo809 complete statesも成功（同-m2-final-ci.log）。この先にrepeat/macro/Visual/clipboard等と生成live10000があるため、M2通過条件とcode commitはまだ保留する。監査はm2-final/ciだけPENDING/exit3。154 source/Cargo不変も再確認した。
+- 待機中の読取の問いは「M3 ExHandlerを現在のcommand入力とEffect実行へどこで接続するか」。coding-exploreとしてrv-ex/rv-regex、engineのinput/saving/Event/Effect、実行ファイルのsubmit/Editor生成と設計該当節だけを確認した。M3の実装・依存導入・Native検証はしていない（DEFERRED、M2通過後）。
+- 接続点の事実（inspected）: crates/rv-engine/src/input.rs:150〜158はcommandを取り出してfile_commandへ渡し、Typedだけlast_commandを更新し、エラー時に生成入力を破棄する。crates/rv-engine/src/saving.rs:25はM1の簡易コマンド分解で、:q/:w/:wq/:recoverを処理する。crates/rust-vim/src/main.rs:135はEditor::defaultの生成点、同:9のsubmitはLoad/Save/Recover/Timer等の実I/Oを受け持つ。crates/rv-ex/Cargo.toml:7の依存はrv-engine向き、同src/lib.rs:1とrv-regex/src/lib.rs:1はまだ境界だけで実装なし。
+- 設計docs/design.md:482どおり、engine側にtraitを置き実行ファイルでrv-exの実装を注入する必要がある。engineからrv-exへの逆依存を追加しない。入力由来によるlast_command/マクロ記録/undo区切りと、既存のpending save/load・原バイト保存を維持することが接続時の制約。最初のbuildable stepはpure parserとコマンド表の先行test（範囲/最小省略形/!・引数/コマンドごとのbar規則）。handlerの所有・再入・非同期継続の詳細はM2通過後の設計対象。読取の境界はこの接続経路までで、M3全体の完了とはしない。runtime変更0、M2 source154は固定したまま。今回のCI分類はverified wait、goal active/PARTIAL。
