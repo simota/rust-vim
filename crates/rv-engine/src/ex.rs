@@ -26,7 +26,7 @@ pub(super) struct PendingEx {
     pub request: RequestId,
     pub command: String,
     input: Option<QueuedKey>,
-    filename: bool,
+    pub(super) filename: bool,
     filename_source: Option<std::path::PathBuf>,
     resolved: Vec<std::path::PathBuf>,
 }

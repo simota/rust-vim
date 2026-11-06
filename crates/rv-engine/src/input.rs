@@ -82,7 +82,7 @@ impl Editor {
         }
         effects
     }
-    pub(super) fn interrupt_input(&mut self) {
+    pub(super) fn interrupt_input(&mut self) -> Vec<Effect> {
         self.message = None;
         if self.command_line.is_none() {
             // Vim's main loop reads the interrupt again while flushing got_int.
@@ -95,7 +95,7 @@ impl Editor {
         self.input.clear();
         self.pending_escape = None;
         self.pending_clipboard = None;
-        self.cancel_ex_io();
+        let effects = self.cancel_ex_io();
         self.macro_active = false;
         self.record_register_pending = false;
         self.command_line = None;
@@ -108,6 +108,7 @@ impl Editor {
             self.insert_key(Key::Escape);
         }
         self.pending_change = None;
+        effects
     }
     fn consume_key(&mut self, key: Key) -> Vec<Effect> {
         self.message = None;
@@ -116,7 +117,7 @@ impl Editor {
                 .current_input
                 .is_some_and(|input| input.source == KeySource::Typed)
             {
-                self.interrupt_input();
+                return self.interrupt_input();
             } else if self.mode == Mode::Insert {
                 self.insert_key(Key::Escape);
             } else {

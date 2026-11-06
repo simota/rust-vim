@@ -74,7 +74,11 @@ fn stale_reply_does_not_release_waiting_keys() {
 #[test]
 fn interrupt_discards_late_filename_reply() {
     let (mut editor, request) = pending();
-    editor.handle(Event::Key(Key::Char('\u{3}')));
+    assert_eq!(
+        editor.handle(Event::Key(Key::Char('\u{3}'))),
+        vec![Effect::CancelFilename { request }]
+    );
+    assert!(editor.handle(Event::Key(Key::Char('\u{3}'))).is_empty());
     assert!(
         editor
             .handle(Event::FilenameResolved {

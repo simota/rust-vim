@@ -48,9 +48,9 @@ impl Editor {
             .as_ref()
             .is_some_and(|pending| pending.request == request)
     }
-    pub(super) fn cancel_ex_io(&mut self) {
+    pub(super) fn cancel_ex_io(&mut self) -> Vec<Effect> {
         let Some(ex) = self.pending_ex.take() else {
-            return;
+            return Vec::new();
         };
         self.cancel_ex_load(ex.request);
         if let Some(save) = self
@@ -59,6 +59,13 @@ impl Editor {
             .filter(|save| save.request == ex.request)
         {
             save.quit = false;
+        }
+        if ex.filename {
+            vec![Effect::CancelFilename {
+                request: ex.request,
+            }]
+        } else {
+            Vec::new()
         }
     }
     pub fn is_modified(&self) -> bool {

@@ -154,6 +154,9 @@ pub enum Effect {
         snapshot: rv_core::Snapshot,
         options: rv_core::WriteOptions,
     },
+    CancelFilename {
+        request: RequestId,
+    },
     ExpandFilename {
         request: RequestId,
         pattern: std::path::PathBuf,
@@ -370,8 +373,7 @@ impl Editor {
                 if key == Key::Char('\x03') {
                     self.current_input = Some(QueuedKey::typed(key));
                     self.record_typed_key(key);
-                    self.interrupt_input();
-                    return Vec::new();
+                    return self.interrupt_input();
                 }
                 self.input.push_back(QueuedKey::typed(key));
                 self.drain_input()

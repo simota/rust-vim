@@ -10,6 +10,7 @@ fn submit(
     effect: Effect,
     sender: &mpsc::Sender<Message>,
     clipboard: &mpsc::Sender<Effect>,
+    expansions: &rust_vim::fileio::ExpansionRegistry,
 ) -> bool {
     match effect {
         Effect::Quit => return true,
@@ -45,7 +46,9 @@ fn submit(
                 })
             });
         }
+        Effect::CancelFilename { request } => expansions.cancel(request),
         Effect::ExpandFilename { request, pattern } => {
+            let lease = expansions.begin(request);
             let cwd = std::env::current_dir();
             let shell = std::env::var_os("SHELL")
                 .map(std::path::PathBuf::from)
@@ -53,16 +56,18 @@ fn submit(
             spawn_worker(sender, move || {
                 Ok(Event::FilenameResolved {
                     request,
-                    result: cwd
-                        .map_err(|error| rv_core::IoError(error.to_string()))
-                        .and_then(|cwd| {
-                            rust_vim::fileio::resolve_filename_pattern(
-                                &pattern,
-                                &cwd,
-                                &shell,
-                                |name| std::env::var_os(name),
-                            )
-                        }),
+                    result: lease.and_then(|lease| {
+                        cwd.map_err(|error| rv_core::IoError(error.to_string()))
+                            .and_then(|cwd| {
+                                rust_vim::fileio::resolve_filename_pattern_controlled(
+                                    &pattern,
+                                    &cwd,
+                                    &shell,
+                                    |name| std::env::var_os(name),
+                                    lease.control(std::time::Duration::from_secs(10)),
+                                )
+                            })
+                    }),
                 })
             });
         }
@@ -187,6 +192,7 @@ fn main() -> io::Result<()> {
             }
         }
     });
+    let expansions = rust_vim::fileio::ExpansionRegistry::default();
     let mut editor = Editor::default().with_ex_handler(std::rc::Rc::new(rv_ex::Executor));
     let (cols, rows) = rv_tui::size()?;
     editor.handle(Event::Resize { cols, rows });
@@ -195,7 +201,7 @@ fn main() -> io::Result<()> {
             &std::path::PathBuf::from(path),
             &std::env::current_dir()?,
         )) {
-            submit(effect, &sender, clipboard.sender());
+            submit(effect, &sender, clipboard.sender(), &expansions);
         }
     }
     let mut renderer = Renderer::default();
@@ -212,7 +218,7 @@ fn main() -> io::Result<()> {
         loop {
             let continuation = event == Event::ContinueInput;
             for effect in editor.handle(event) {
-                if submit(effect, &sender, clipboard.sender()) {
+                if submit(effect, &sender, clipboard.sender(), &expansions) {
                     return Ok(());
                 }
             }
@@ -237,7 +243,12 @@ fn main() -> io::Result<()> {
 mod tests {
     fn submit(effect: Effect, sender: &mpsc::Sender<Message>) -> bool {
         let (clipboard, _) = mpsc::channel();
-        super::submit(effect, sender, &clipboard)
+        super::submit(
+            effect,
+            sender,
+            &clipboard,
+            &rust_vim::fileio::ExpansionRegistry::default(),
+        )
     }
     use super::*;
     use rv_engine::TimerId;
@@ -349,10 +360,64 @@ mod tests {
                 kind: rv_engine::RegisterKind::Charwise,
             },
         };
-        assert!(!super::submit(read.clone(), &sender, &clipboard));
-        assert!(!super::submit(write.clone(), &sender, &clipboard));
+        assert!(!super::submit(
+            read.clone(),
+            &sender,
+            &clipboard,
+            &rust_vim::fileio::ExpansionRegistry::default()
+        ));
+        assert!(!super::submit(
+            write.clone(),
+            &sender,
+            &clipboard,
+            &rust_vim::fileio::ExpansionRegistry::default()
+        ));
         assert_eq!(requests.recv().unwrap(), read);
         assert_eq!(requests.recv().unwrap(), write);
+    }
+
+    #[test]
+    fn cancellation_effect_interrupts_the_registered_expansion_worker() {
+        let temp = tempfile::tempdir().unwrap();
+        let started = temp.path().join("started");
+        let finished = temp.path().join("finished");
+        let pattern = format!(
+            "`touch {}; sleep 3; touch {}; printf candidate`",
+            started.display(),
+            finished.display()
+        );
+        let (sender, receiver) = mpsc::channel();
+        let (clipboard, _) = mpsc::channel();
+        let expansions = rust_vim::fileio::ExpansionRegistry::default();
+        let request = rv_engine::RequestId(101);
+        assert!(!super::submit(
+            Effect::ExpandFilename {
+                request,
+                pattern: pattern.into()
+            },
+            &sender,
+            &clipboard,
+            &expansions
+        ));
+        let before = std::time::Instant::now();
+        while !started.exists() {
+            assert!(before.elapsed() < Duration::from_secs(2));
+            thread::sleep(Duration::from_millis(5));
+        }
+        assert!(!super::submit(
+            Effect::CancelFilename { request },
+            &sender,
+            &clipboard,
+            &expansions
+        ));
+        let event = receiver
+            .recv_timeout(Duration::from_secs(2))
+            .unwrap()
+            .unwrap();
+        assert!(
+            matches!(event, Event::FilenameResolved { request: id, result: Err(_) } if id == request)
+        );
+        assert!(!finished.exists());
     }
 
     #[test]

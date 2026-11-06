@@ -1263,3 +1263,12 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - 先行テストはAPI未定義でexit101（/tmp/rust-vim-registry-before.log）、実装後の変更crate testsはexit0（同-after.log）。追加した4テストで重複・通常完了・取消分離・旧世代完了・管理側終了と実shell停止を確認した。shellはstarted markerを確認後にIDで取消し、3秒後の副作用へ到達せず2秒未満で戻る。
 - /tmp/rust-vim-registry-result.json/checks.logは2026-11-06T11:06:33.726536Z returncode0（session74980）。変更crate tests、fmt check、workspace/all-targets/all-features clippy -D warnings、workspace/all-features tests568/ignore0、3driver build、Native shell12/候補9/pipeline14が成功。CI・コーパス・比較fieldは変更しない。
 - 次はengineの取消Effectと実行ループのregistryを接続し、物理Ctrl-Cが実shellを停止するpty検証へ進む。通常globの細かな取消、設定shell、追加構文・再帰glob、他M3/M4/M5/最新clone全条件は残る。goal active/PARTIAL、人の確認待ちは既存4件のみ。
+
+
+## 物理Ctrl-Cから展開プロセスへの取消（2026-11-06）
+
+- engineの物理Ctrl-Cで、保留中のファイル名要求についてCancelFilenameを一度だけ返すよう接続。実行ループはregistryへ通知し、ExpandFilenameワーカーはleaseから同じ取消token/10秒期限をcontrolled APIへ渡す。遅い応答の破棄・保存/読込中断の既存挙動を維持する。M3ファイルMVPの欄は未完了のまま。
+- 先行テストはEffect未定義でexit101（/tmp/rust-vim-cancel-notify-before.log）。変更crate testsはexit0（同-after.log）、実行ファイルのworker接続テストも成功（/tmp/rust-vim-cancel-main.log）。engineテストで同IDの通知/二度目は通知なし/遅い応答の無視を検証。
+- scripts/pty-expansion-cancel.pyをCIへ追加。実shellのstarted marker後に物理Ctrl-Cを送り、保留していたq!を取り消し、2秒以内に後続の:wq outputで正しいバイトを保存・正常終了・端末復元する。さらに3秒後のfinished markerがないことを検査し、単に応答を無視する実装を検出する。最初のpty試行はASCII複数文字がANSI描画で分断されるため開始token待ちでexit1。描画記録から原因を確認し、既存ptyと同じ1文字の日本語tokenで待つよう修正して成功（/tmp/rust-vim-cancel-pty.log）。期待バイトや取消/時間条件は弱めていない。
+- /tmp/rust-vim-cancel-notify-result.json/checks.logは2026-11-06T11:11:57.091810Z returncode0（session14716）。変更crate tests、fmt check、workspace/all-targets/all-features clippy -D warnings、workspace/all-features tests569/ignore0、全feature workspace build、ex-driver build、Native Expatterns24/relative24、既存pty39、新規取消pty1が成功。同-audit.jsonへterminal0/569/ignore0/24/24/39/1を記録。CIは取消pty追加だけで既存コーパス・比較fieldを保つ。git diff --check成功。Rust変更は単体/実worker/pty、Pythonは実ptyで実行検証、文書はコードと実測に照合。
+- 次は通常glob走査中の取消と、shell/期限の設定、追加構文・再帰globを進める。その他のM3、M4/M5、最新clone全条件も残る。今回の検証は全CIや最新の性能計測とは扱わない。goal active/PARTIAL、人の確認待ちは既存4件のみ。
