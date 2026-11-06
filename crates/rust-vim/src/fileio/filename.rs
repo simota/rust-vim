@@ -149,3 +149,8 @@ pub fn resolve_filename_modifiers(
         absolute: absolute_filename(&expand_home(path, home), cwd),
     })
 }
+
+/// cwd配下の起動ファイルをVimの表示名へ短縮する。
+pub fn startup_filename(path: &Path, cwd: &Path) -> PathBuf {
+    path_modifiers(path, ":.", cwd, None).0
+}

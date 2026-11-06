@@ -1127,3 +1127,19 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - 先行I/OテストはAPI未定義でexit101（/tmp/rust-vim-modifier-request-before.log）、実装後成功（同-after.log）。相対値fileと識別用絶対名cwd/fileを分離すること、未消費:sを成功にせず拒否することを検証。実workerへ:p:.を渡して相対値と絶対名を返すテストも追加し成功。
 - 同-modifier-request-result.json/checks.logは2026-11-06T10:07:29.671115Z returncode0（session15071）。変更crate tests、fmt check、workspace/all-targets/all-features clippy -D warnings、workspace/all-features tests532/ignore0、ex-driver build、既存:p全状態比較24件が成功。同-modifier-request-audit.jsonに結果/532/ignore0/24を記録し、git diff --check成功。engine/実worker/I/O関数は実行検証、ex-driverの新ModifyFilename分岐はコンパイル検証で、Ex構文からの実行はまだ未検証。既存コーパスと比較fieldは保持。
 - 次はrv-exのfilename解析からI/O修飾子列を切り出してこの要求を発行し、ホーム相対値を最終ファイルパスへ展開する処理を接続する。:./:~の実Ex対応をまだ完了とはしない。ファイルMVP/他M3/M4/M5/最新clone全条件は未達、goal active/PARTIAL。人の確認待ちは既存4件のみ。
+
+
+## 相対修飾子のEx接続（検証中）
+
+- 前turnは6ac1f11で修飾子要求のworkerを接続したprogress。今回も作業指示/進捗を再読し、rv-exが先頭:pと続く:./:~/8列を切り出してModifyFilenameへ渡す処理を追加。解決済み履歴から結果を消費し、後続のh/t/r/eを適用する。最終結果に~/が残る場合は追加の:p要求で実パスへ展開する。エスケープした先頭tildeは展開しない。先行2テストは未対応でexit101（/tmp/rust-vim-ex-relative-before.log）、実装後rv-ex全tests成功（同-after.log）。
+- scripts/differential-ex-relative.pyで3本文×8操作の24全状態/保存バイト比較を追加した。HOMEを変更せずrepo内一時cwdを使う。初回case0のw %:.で保存バイトが不変（同-native.log）。相対値vim-inputを現在バッファの別名と認識せず、既存ファイル上書きとして拒否していた。先行relative_resultテストでexpected metadataがNoneになる失敗を再現（同-alias-before.log）、確認済みの相対値もBufferIdへ登録するbuffer_aliasesを追加。変更後engine/rv-ex全tests成功（同-alias-after.log）。
+- 初回全チェック同-ex-relative-result.json/checks.logは2026-11-06T10:09:55.561300Z returncode1。fmt/clippy/tests/build後、上のNative保存差分で失敗。修正前結果を最新ソース成功に数えない。terminalを確認後、同-ex-relative-final-result.json/logへ最新ソースで全検証を開始した（session85501）。crate/fmt/clippy/workspace/build/relative24/absolute24/pty Ex36の順。まだ完走していない。次回は同sessionと実process/JSONを確認し、静かなログを理由に再起動しない。
+- runtime/tests/scriptは未コミット。新差分scriptのCI接続、実Native全24件成功、pty36、文書/commitは全体完走後に行う。ファイルMVP/他M3/M4/M5/最新clone全条件は未達、goal active/PARTIAL、人の確認待ちは既存4件のみ。
+
+
+## 相対修飾子の全状態一致と完走
+
+- 前turnは相対修飾子接続と別名補正を実装し全検証を開始したprogress。今回も作業指示/進捗と実状態を確認。前run同-ex-relative-final-result.json/logは2026-11-06T10:10:44.122789Z returncode1で既に終了していた。保存バイトは一致したがcase0の%だけNative=vim-input、Rust=絶対名だった。cwd内のNative起動名が初めから短縮されるため、修飾子処理後の期待値を変更するのでなく起動初期化へstartup_filenameを追加した。先行テストはAPI未定義でexit101（/tmp/rust-vim-startup-name-before.log）、実装後filename_paths全6テスト成功（同-after.log）。main/ex-driverのI/O境界で短縮し、外側の名前を保持する。
+- 修正後relative全24件が全状態/保存バイト一致（同-ex-relative-native2.log）。最新の同-ex-relative-verified-result.json/logは2026-11-06T10:14:18.534276Z returncode0（session25832）。変更crate tests、fmt check、workspace/all-targets/all-features clippy -D warnings、workspace/all-features tests536/ignore0、全feature build、ex-driver build、relative24/absolute24の全状態比較、既存34を保持したpty Ex36の保存内容・失敗時存続・端末復元が成功。待機中の同wrapper1604945/child1605022とpty子プロセスを確認し、途中で再起動していない。
+- CIへrelative差分を1行追加し、旧コマンド保持、sh -n/git diff --checkを確認。同-ex-relative-verified-audit.jsonへterminal0/536/ignore0/relative24/absolute24/pty36と対象hashを記録。変更Rustはcrate/worker/driver/実端末で実行検証、Python2は実行検証、ci.shは構文/保持/配線/追加コマンドの実行で検証、design/decisions/progressは実装と実測へ照合した。全CIや最新clone/性能を完了したという意味へ読み替えない。
+- :./:~のI/O要求・解決履歴・字句修飾子・ホーム展開・実ファイル操作まで接続した。先頭tildeのescapeを保持し、同一性を確認した相対値も元バッファへ関連付ける。環境/glob/ユーザー名home/置換/番号等のfilename展開、他M3/M4/M5/最新clone全条件は残るためファイルMVPチェックはまだ未完了。goal active/PARTIAL、人の確認待ちは既存4件のみ。次はfilename展開の残件をNativeで固定して進める。

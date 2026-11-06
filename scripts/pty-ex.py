@@ -35,6 +35,8 @@ fixtures = [
     ('edit | quit!', {'input': original}, True),
     ('read % | write | quit', {'input': edited + original}, False),
     ('0read % | write | quit', {'input': original + edited}, False),
+    ('w %:. | q', {'input': edited}, False),
+    ('w %:~.copy | q!', {'input': original, 'input.copy': edited}, False),
     ('w %:p | q', {'input': edited}, False),
     ('w %:p.copy | q!', {'input': original, 'input.copy': edited}, False),
     ('w %:p:h/%:p:t.copy | q!', {'input': original, 'input.copy': edited}, False),

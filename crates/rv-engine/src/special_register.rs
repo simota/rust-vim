@@ -22,6 +22,7 @@ impl Editor {
             .chain(self.buffer_full_names.iter())
             .find(|(_, name)| name.as_path() == path)
             .map(|(&id, _)| id)
+            .or_else(|| self.buffer_aliases.get(path).copied())
     }
     pub(super) fn name_buffer(&mut self, path: PathBuf) -> BufferId {
         if let Some(id) = self.find_named_buffer(&path) {

@@ -168,3 +168,90 @@ fn resolved_current_name_keeps_metadata_and_clears_dirty_on_save() {
         "relative/name.tar.gz"
     );
 }
+
+#[test]
+fn relative_modifier_chain_is_sent_to_worker_before_lexical_suffix() {
+    for modifiers in [":.", ":~:.", ":p:.:~:."] {
+        let mut e = editor();
+        let effects = e.execute_ex(&format!("w %{modifiers}:t.copy"));
+        let [
+            Effect::ModifyFilename {
+                request,
+                path,
+                modifiers: actual,
+            },
+        ] = effects.as_slice()
+        else {
+            panic!("{effects:?}")
+        };
+        assert_eq!(actual, modifiers);
+        assert_eq!(path, &PathBuf::from("relative/name.tar.gz"));
+        let effects = e.handle(Event::FilenameResolved {
+            request: *request,
+            result: Ok(rv_engine::ResolvedFilename {
+                value: "relative/name.tar.gz".into(),
+                absolute: "/root/relative/name.tar.gz".into(),
+            }),
+        });
+        let [Effect::SaveFile { path, .. }] = effects.as_slice() else {
+            panic!("{effects:?}")
+        };
+        assert_eq!(path, &PathBuf::from("name.tar.gz.copy"));
+    }
+}
+
+#[test]
+fn remaining_home_form_is_expanded_before_saving() {
+    let mut e = editor();
+    let effects = e.execute_ex("w %:~.copy");
+    let [Effect::ModifyFilename { request, .. }] = effects.as_slice() else {
+        panic!("{effects:?}")
+    };
+    let effects = e.handle(Event::FilenameResolved {
+        request: *request,
+        result: Ok(rv_engine::ResolvedFilename {
+            value: "~/name".into(),
+            absolute: "/home/test/name".into(),
+        }),
+    });
+    let [
+        Effect::ModifyFilename {
+            request,
+            path,
+            modifiers,
+        },
+    ] = effects.as_slice()
+    else {
+        panic!("{effects:?}")
+    };
+    assert_eq!(modifiers, ":p");
+    assert_eq!(path, &PathBuf::from("~/name.copy"));
+    let effects = e.handle(Event::FilenameResolved {
+        request: *request,
+        result: Ok("/home/test/name.copy".into()),
+    });
+    let [Effect::SaveFile { path, .. }] = effects.as_slice() else {
+        panic!("{effects:?}")
+    };
+    assert_eq!(path, &PathBuf::from("/home/test/name.copy"));
+}
+
+#[test]
+fn relative_result_is_an_alias_of_the_original_buffer() {
+    let mut e = editor();
+    let effects = e.execute_ex("w %:.");
+    let [Effect::ModifyFilename { request, .. }] = effects.as_slice() else {
+        panic!("{effects:?}")
+    };
+    let effects = e.handle(Event::FilenameResolved {
+        request: *request,
+        result: Ok(rv_engine::ResolvedFilename {
+            value: "name.tar.gz".into(),
+            absolute: "/root/relative/name.tar.gz".into(),
+        }),
+    });
+    let [Effect::SaveFile { options, .. }] = effects.as_slice() else {
+        panic!("{effects:?}")
+    };
+    assert_eq!(options.expected.as_ref().unwrap().len, 5);
+}

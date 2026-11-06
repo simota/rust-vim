@@ -45,6 +45,9 @@ impl Executor {
                 Filename::Resolve(path) => {
                     return editor.resolve_ex_filename_with_history(path, input.into(), resolved);
                 }
+                Filename::Modify(path, modifiers) => {
+                    return editor.modify_ex_filename(path, modifiers, input.into(), resolved);
+                }
             }
         } else {
             None
@@ -136,6 +139,7 @@ impl Executor {
 enum Filename {
     Ready(Option<PathBuf>),
     Resolve(PathBuf),
+    Modify(PathBuf, String),
 }
 
 fn filename(editor: &Editor, argument: &str, resolved: &[PathBuf]) -> Result<Filename, String> {
@@ -147,15 +151,18 @@ fn filename(editor: &Editor, argument: &str, resolved: &[PathBuf]) -> Result<Fil
         return Err("シェル書き込み・追記・++指定には未対応です".into());
     }
     let mut path = String::new();
+    let mut expand_tilde = true;
     let mut chars = argument.chars().peekable();
     while let Some(c) = chars.next() {
         match c {
             '\\' | '\u{16}' => {
-                path.push(
-                    chars
-                        .next()
-                        .ok_or("ファイル名のエスケープが閉じられていません")?,
-                );
+                let escaped = chars
+                    .next()
+                    .ok_or("ファイル名のエスケープが閉じられていません")?;
+                if path.is_empty() && escaped == '~' {
+                    expand_tilde = false;
+                }
+                path.push(escaped);
             }
             '%' | '#' => {
                 if c == '#' && chars.peek().is_some_and(char::is_ascii_digit) {
@@ -165,15 +172,26 @@ fn filename(editor: &Editor, argument: &str, resolved: &[PathBuf]) -> Result<Fil
                     .register(RegisterName::new(c).expect("filename register"))
                     .ok_or("展開するファイル名がありません")?;
                 let suffix: String = chars.clone().collect();
-                let (value, suffix, absolute_used) = if let Some(suffix) = suffix.strip_prefix(":p")
+                let mut io_used = usize::from(suffix.starts_with(":p")) * 2;
+                while suffix
+                    .as_bytes()
+                    .get(io_used..io_used + 2)
+                    .is_some_and(|pair| pair[0] == b':' && b".~8".contains(&pair[1]))
                 {
+                    io_used += 2;
+                }
+                let (value, suffix, absolute_used) = if io_used > 0 {
                     let Some(path) = resolved.next() else {
-                        return Ok(Filename::Resolve(value.text.as_str().into()));
+                        return Ok(if &suffix[..io_used] == ":p" {
+                            Filename::Resolve(value.text.as_str().into())
+                        } else {
+                            Filename::Modify(value.text.as_str().into(), suffix[..io_used].into())
+                        });
                     };
                     (
                         path.to_str().ok_or("ファイル名をUTF-8で表せません")?,
-                        suffix,
-                        2,
+                        &suffix[io_used..],
+                        io_used,
                     )
                 } else {
                     (value.text.as_str(), suffix.as_str(), 0)
@@ -191,9 +209,15 @@ fn filename(editor: &Editor, argument: &str, resolved: &[PathBuf]) -> Result<Fil
                 path.push_str(&value);
             }
             '*' | '?' | '[' | '$' | '`' => return Err("このファイル名の展開には未対応です".into()),
-            '~' if path.is_empty() => return Err("ホームディレクトリの展開には未対応です".into()),
+
             _ => path.push(c),
         }
+    }
+    if expand_tilde && (path == "~" || path.starts_with("~/")) {
+        return Ok(match resolved.next() {
+            Some(value) => Filename::Ready(Some(value.clone())),
+            None => Filename::Modify(path.into(), ":p".into()),
+        });
     }
     Ok(Filename::Ready(Some(path.into())))
 }

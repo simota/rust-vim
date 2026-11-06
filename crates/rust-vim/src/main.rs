@@ -170,7 +170,10 @@ fn main() -> io::Result<()> {
     let (cols, rows) = rv_tui::size()?;
     editor.handle(Event::Resize { cols, rows });
     if let Some(path) = std::env::args_os().nth(1) {
-        for effect in editor.open_file(path.into()) {
+        for effect in editor.open_file(rust_vim::fileio::startup_filename(
+            &std::path::PathBuf::from(path),
+            &std::env::current_dir()?,
+        )) {
             submit(effect, &sender, clipboard.sender());
         }
     }

@@ -103,3 +103,17 @@ fn modifier_reply_separates_value_from_original_absolute_identity() {
         rust_vim::fileio::resolve_filename_modifiers(Path::new("file"), ":s", cwd, None).is_err()
     );
 }
+
+#[test]
+fn startup_filename_shortens_cwd_children_and_preserves_outside_names() {
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("file");
+    assert_eq!(
+        rust_vim::fileio::startup_filename(&path, temp.path()),
+        Path::new("file")
+    );
+    assert_eq!(
+        rust_vim::fileio::startup_filename(Path::new("/outside/file"), temp.path()),
+        Path::new("/outside/file")
+    );
+}

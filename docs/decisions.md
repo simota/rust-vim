@@ -465,3 +465,10 @@ FilenameResolvedの成功値をResolvedFilename { value, absolute }へ変更す�
 ## 修飾子付きのファイル名要求
 
 ModifyFilenameにpathとmodifiersを保持し、既存PendingExの要求ID/履歴/取消経路へ接続する。mainは要求受理時のcwdとhomeを取得し、ワーカーのresolve_filename_modifiersへ渡す。返却値は修飾子適用後のvalueと、元の名前のabsoluteを分離する。I/O側が消費しなかった修飾子はエラーにし、字句修飾子を黙って無視しない。Ex側でI/O修飾子と後続の字句修飾子を分割して要求する接続は次の単位で実装する。
+
+
+## 相対修飾子のEx再開と起動名
+
+rv-exは先頭:pと続く:./:~/8をまとめてI/O要求へ送り、返却値へ後続の字句修飾子を適用する。最終結果に~/が残る場合は:p要求でホーム展開してからファイル操作へ進む。エスケープした先頭tildeは展開しない。I/Oで同一性を確認した相対値もBufferIdの別名へ登録し、現在ファイルの上書き保護・metadata照合を維持する。
+
+cwd内で起動したNativeとの全状態比較により、Vimは起動ファイル名もcwd相対へ短縮することを確認した。main/ex-driverはI/O境界のstartup_filenameを通して初期表示名を合わせる。外側の名前は元表記を保持する。見直し条件はcwd変更、リンク、ホーム相対表記や名前追従の追加Native反例。

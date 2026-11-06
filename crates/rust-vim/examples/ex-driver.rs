@@ -52,7 +52,10 @@ fn deliver(editor: &mut Editor, effects: Vec<Effect>) {
 fn main() -> io::Result<()> {
     let args: Vec<_> = env::args().collect();
     let mut editor = Editor::default().with_ex_handler(Rc::new(rv_ex::Executor));
-    let effects = editor.open_file(args[1].clone().into());
+    let effects = editor.open_file(rust_vim::fileio::startup_filename(
+        std::path::Path::new(&args[1]),
+        &env::current_dir()?,
+    ));
     deliver(&mut editor, effects);
     for c in fs::read_to_string(&args[2])?.chars() {
         let effects = editor.handle(Event::Key(match c {

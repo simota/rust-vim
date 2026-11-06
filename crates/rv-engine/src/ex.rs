@@ -200,6 +200,9 @@ impl Editor {
                 .and_then(|source| self.find_named_buffer(source))
             {
                 self.buffer_full_names.insert(id, path.absolute);
+                if !path.value.as_os_str().is_empty() {
+                    self.buffer_aliases.insert(path.value.clone(), id);
+                }
             }
             pending.resolved.push(path.value);
             handler.resume_filenames(self, &pending.command, pending.resolved)
