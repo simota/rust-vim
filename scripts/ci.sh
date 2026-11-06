@@ -13,6 +13,7 @@ python3 scripts/pty-load.py
 python3 scripts/pty-save.py
 python3 scripts/pty-ex.py
 python3 scripts/pty-search.py
+python3 scripts/pty-hlsearch.py
 python3 scripts/pty-expansion-cancel.py
 python3 scripts/pty-expansion-cancel.py --option
 python3 scripts/differential-ex-edit.py

@@ -44,7 +44,7 @@ impl SearchPositions<'_> {
 }
 
 impl Editor {
-    fn search_visual_range(&self) -> Option<std::ops::RangeInclusive<usize>> {
+    pub(super) fn search_visual_range(&self) -> Option<std::ops::RangeInclusive<usize>> {
         let (a, b) = if let Some((mut a, mut b, kind)) = self.visual_selection() {
             if kind == crate::VisualKind::Line {
                 let first = a.line.min(b.line);

@@ -2,7 +2,7 @@ mod index;
 use crate::{Cell, Frame, Style};
 use index::{Index, Point};
 use rv_core::Line;
-use rv_engine::Editor;
+use rv_engine::{Editor, HighlightMap};
 use std::borrow::Cow;
 use unicode_width::UnicodeWidthStr;
 
@@ -29,8 +29,8 @@ impl Painter<'_> {
         }
     }
     fn put(&mut self, col: u16, mut cell: Cell) {
-        if self.style == Style::Visual {
-            cell.style = Style::Visual;
+        if self.style != Style::Normal {
+            cell.style = self.style;
         }
         if self.row >= self.skip && self.row - self.skip < self.height {
             self.frame
@@ -89,6 +89,7 @@ fn render_buffer_with(editor: &Editor, frame: &mut Frame, mut index: Option<&mut
         style: Style::Normal,
     };
     let mut line = topline;
+    let highlights = editor.search_highlights();
     while painter.row < painter.skip + height {
         let Some(text) = editor.buffer().line_content(line) else {
             break;
@@ -133,6 +134,15 @@ fn render_buffer_with(editor: &Editor, frame: &mut Frame, mut index: Option<&mut
             false,
             start,
             selection,
+            highlights.map(|map| {
+                (
+                    map,
+                    editor
+                        .buffer()
+                        .pos_to_byte(rv_core::Pos { line, byte: 0 })
+                        .expect("painted line"),
+                )
+            }),
         );
         painter.style = Style::Normal;
         painter.row += 1;
@@ -159,6 +169,7 @@ fn draw_line(
         stop_at_cursor,
         Point::default(),
         None,
+        None,
     );
 }
 fn draw_line_from(
@@ -168,6 +179,7 @@ fn draw_line_from(
     stop_at_cursor: bool,
     start: Point,
     selection: Option<(usize, usize, bool)>,
+    highlights: Option<(&HighlightMap, usize)>,
 ) {
     painter.row += start.row;
     painter.col = start.col;
@@ -180,6 +192,10 @@ fn draw_line_from(
             .is_some_and(|(first, last, _)| first < byte + grapheme.len() && byte <= last)
         {
             Style::Visual
+        } else if highlights.is_some_and(|(map, offset)| {
+            map.intersects(offset + byte..offset + byte + grapheme.len())
+        }) {
+            Style::Search
         } else {
             Style::Normal
         };
@@ -236,6 +252,10 @@ fn draw_line_from(
             painter.prepare(1);
             painter.paint(" ", 1);
         }
+    } else if highlights.is_some_and(|(map, offset)| map.contains(offset + text.len_bytes())) {
+        painter.style = Style::Search;
+        painter.prepare(1);
+        painter.paint(" ", 1);
     }
 }
 

@@ -117,3 +117,48 @@ fn visual_inverse_does_not_leak_into_normal_cells_or_end_markers() {
     parser.process(&bytes);
     assert!(!parser.screen().cell(0, 0).unwrap().inverse());
 }
+
+#[test]
+fn search_background_is_reset_for_visual_normal_and_incremental_removal() {
+    // 色を無効にした実行環境でも、ここでは色付き端末の出力を検査する。
+    crossterm::style::force_color_output(true);
+    use rv_view::Style;
+    let mut first = Frame::new(4, 2);
+    for (col, style) in [Style::Search, Style::Visual, Style::Normal, Style::Search]
+        .into_iter()
+        .enumerate()
+    {
+        let mut cell = Cell::new("x", 1);
+        cell.style = style;
+        first.set_cell(col as u16, 0, cell);
+    }
+    let mut parser = vt100::Parser::new(2, 4, 0);
+    let mut bytes = Vec::new();
+    draw(&mut bytes, None, &first).unwrap();
+    parser.process(&bytes);
+    assert_eq!(
+        parser.screen().cell(0, 0).unwrap().bgcolor(),
+        vt100::Color::Idx(11)
+    );
+    assert!(!parser.screen().cell(0, 0).unwrap().inverse());
+    assert!(parser.screen().cell(0, 1).unwrap().inverse());
+    for col in [1, 2] {
+        assert_eq!(
+            parser.screen().cell(0, col).unwrap().bgcolor(),
+            vt100::Color::Default
+        );
+    }
+    let mut next = first.clone();
+    next.set_cell(0, 0, Cell::new("x", 1));
+    bytes.clear();
+    draw(&mut bytes, Some(&first), &next).unwrap();
+    parser.process(&bytes);
+    assert_eq!(
+        parser.screen().cell(0, 0).unwrap().bgcolor(),
+        vt100::Color::Default
+    );
+    assert_eq!(
+        parser.screen().cell(0, 3).unwrap().bgcolor(),
+        vt100::Color::Idx(11)
+    );
+}

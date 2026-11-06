@@ -1,5 +1,6 @@
 //! I/Oを行わない同期編集エンジン。
 use rv_core::{Buffer, Pos};
+pub use rv_regex::HighlightMap;
 mod block_put;
 mod visual;
 pub use visual::VisualKind;
@@ -22,6 +23,8 @@ mod put;
 mod register;
 mod repeat;
 mod search;
+mod search_highlights;
+pub use search_highlights::SearchHighlightRequest;
 mod search_pattern;
 pub use search_pattern::{normalize_search_pattern, search_pattern_end};
 mod special_register;
@@ -103,6 +106,10 @@ pub enum Key {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Event {
+    SearchHighlighted {
+        request: RequestId,
+        result: Result<std::sync::Arc<rv_regex::HighlightMap>, String>,
+    },
     TerminalKey(Key),
     Key(Key),
     Input(Vec<QueuedKey>),
@@ -152,6 +159,8 @@ pub enum Event {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Effect {
+    SearchHighlights(SearchHighlightRequest),
+    CancelSearchHighlights,
     ContinueInput,
     ReadClipboard {
         request: RequestId,
@@ -248,6 +257,7 @@ pub struct Editor {
     generated_insert_run: bool,
     last_command: Option<String>,
     search_pattern: Option<rv_core::ByteText>,
+    search_highlights: Option<search_highlights::HighlightState>,
     search_forward: bool,
     search_input: Option<search::SearchInput>,
     search_offset: search::SearchOffset,
@@ -322,6 +332,7 @@ impl Default for Editor {
             generated_insert_run: false,
             last_command: None,
             search_pattern: None,
+            search_highlights: None,
             search_forward: true,
             search_input: None,
             search_offset: Default::default(),
@@ -412,7 +423,16 @@ impl Editor {
     }
 
     pub fn handle(&mut self, event: Event) -> Vec<Effect> {
+        let mut effects = self.handle_event(event);
+        effects.extend(self.refresh_search_highlights());
+        effects
+    }
+    fn handle_event(&mut self, event: Event) -> Vec<Effect> {
         match event {
+            Event::SearchHighlighted { request, result } => {
+                self.finish_search_highlights(request, result);
+                Vec::new()
+            }
             Event::TerminalKey(key) if self.message_acknowledgement.is_some() => {
                 self.handle(Event::Key(key))
             }

@@ -12,6 +12,7 @@ pub enum Style {
     Normal,
     EndOfBuffer,
     Visual,
+    Search,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

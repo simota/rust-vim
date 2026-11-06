@@ -2,8 +2,8 @@
 
 ## 現在
 
-M0/M1/M2の実装とローカル通過条件を完了。M3はExパーサ/Executor、非同期ファイル操作、名前展開、shell系とglobal Bool/Intオプション、Exのd/y/m/t、正規表現の基礎、Ex検索アドレス、通常/Visualの同期検索を実装した。パーサfuzzは正規表現/Exを各1801秒走査して成功した。全文ハイライトの走査基礎を追加し、最新のworkspaceテストは705件/ignore0、fmt・clippy・build成功。詳細なNative/pty検証結果は末尾に記録する。
-hlsearch/incsearchのワーカー/描画、iskeyword変更、置換/global/マッピング、setのローカル定義/値とファイルMVP残件、M3全体の差分条件、M4/M5、最新cloneでの全CI/リリース検証は未達。goal active/PARTIAL。
+M0/M1/M2の実装とローカル通過条件を完了。M3はExパーサ/Executor、非同期ファイル操作、名前展開、shell系とglobal Bool/Intオプション、Exのd/y/m/t、正規表現の基礎、Ex検索アドレス、通常/Visualの同期検索を実装した。パーサfuzzは正規表現/Exを各1801秒走査して成功した。全文走査に続いてhlsearchのワーカー/要求集約/版照合と検索一致の描画を接続した。最新のworkspaceテストは723件/ignore0、fmt・clippy・build成功。詳細なNative/pty検証結果は末尾に記録する。
+incsearchの入力プレビュー、iskeyword変更、置換/global/マッピング、setのローカル定義/値とファイルMVP残件、M3全体の差分条件、M4/M5、最新cloneでの全CI/リリース検証は未達。goal active/PARTIAL。
 
 ## 作業の範囲と検証計画
 
@@ -11,7 +11,7 @@ hlsearch/incsearchのワーカー/描画、iskeyword変更、置換/global/マ�
 
 ## 次の作業
 
-次はhlsearch/incsearchのワーカーの所有と要求集約、版/世代の照合、入力途中のプレビューと取消、画面の検索スタイルへ走査結果を接続する。setのローカル定義/値、ファイル名補完/制御文字とfilename残構文も保持する。既存のEx差分をMVP各コマンド5件以上/合計100件以上のM3全体条件の達成とは扱わない。engineからrv-exへの逆依存とライブラリのI/Oを追加しない。
+次はincsearchの入力途中のプレビューと取消時の復元、選択中の一致の区別を、所有と要求集約を持つワーカーへ接続する。setのローカル定義/値、ファイル名補完/制御文字とfilename残構文も保持する。既存のEx差分をMVP各コマンド5件以上/合計100件以上のM3全体条件の達成とは扱わない。engineからrv-exへの逆依存とライブラリのI/Oを追加しない。
 
 ## 最新M2の検証証拠
 
@@ -1488,3 +1488,18 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - /tmp/rust-vim-highlight-scan-result.json/checks.logは2026-11-06T18:00:19.825829Z（JST 2026-11-07）returncode0（session98772）。rv-regex全29件、fmt check、workspace/all-targets/all-features clippy -D warnings、workspace/all-features tests705/ignore0、全feature workspace build、regex/ex/diff driver build、Nativeハイライト79/正規表現162/通常検索176、検索pty11と端末復元、ci.shのsh -nが成功。最新cloneの全CI、最新release性能、最終リリース条件の検証とは扱わない。
 - Rust5ファイルを単体/全workspace/Native/pty、Python1ファイルをNative実画面79件、ci.shの追加行を実行と構文検査、文書3ファイルをコード/実測に照合する。cargo tree --workspace --all-features --depth 1 --lockedで依存を確認し、製品依存の追加なし、ropeyはcoreだけ、rv-exの通常依存はengineだけ。追加TODO/FIXME/DEFERREDは0、git diff --check成功。監査を/tmp/rust-vim-highlight-scan-audit.jsonへ保存する。
 - 次はこの走査結果を要求の集約と取消を持つワーカーへ渡し、版/世代照合、hlsearch/incsearchの入力と描画へ接続する。チェックリストのワーカー/検索スタイルは未完了で、人の確認待ちは5件のまま。M3全体・M4/M5・最新clone全条件は未達、goal active/PARTIAL。
+
+
+## hlsearchのワーカーと検索一致の描画（2026-11-07）
+
+- 前turnは7cf42fdで全文走査を追加し、状態変更と検証を伴うprogressだった。作業指示/最新進捗/実体のコードを再読し、今回はhlsearchをEffect/Event、所有するワーカー、view、端末まで接続した。coding-implementを適用し、既存のI/O境界に従う。incsearchの入力途中プレビューは別に残し、両方を要求するワーカーのチェックは未完了のまま保持する。
+- engineの先行5単体はAPI未定義でexit101（/tmp/rust-vim-search-worker-before.log）。実装後は5成功（同-engine.log）。再読込でsnapshotの版が同じでも本文の共有が異なる例と、直接操作後/次のevent前の古いmapの非公開を追加し、最終7件が成功。要求ID、window/buffer、snapshot版とshares_text、パターン、大小文字設定、必要なVisual範囲で判定する。重複/遅い応答を無視し、エラーは同期コマンドのmessageを変更しない。通常のcursor移動は同じ結果を再利用する。
+- `SearchService`は実行ファイルが1つ所有し、スレッド1本、実行中1件と待機中の最新1件へ集約する。新しい要求/取消/終了で世代を変え、走査前後のpredicateへ渡す。Mutex/Condvarの待機要求、AtomicU64の取消、Dropでのjoinを追加した。制御したscanを用いる3単体で1→2→3の2が実行されないこと、実行中の取消、待機の削除、Dropが実行中scanを取り消してjoinすることを検証。単一findの途中の中断は前の契約と同じく未保証である。
+- 実ワーカーのintegration2件は先行compileで新Effectのdispatchが不足しexit101（同-runtime-before.log）。dispatchと所有を実装して2成功（同-runtime-after.log）。本文snapshotの所有と実際のcompile失敗通知を検査する。mainの新しいdispatch単体も追加。既存main単体の4呼出しが新しいservice引数を持たずcompile errorになったため、各呼出しへ追加して既存assertをすべて維持した（同-extra.log）。
+- viewの先行4単体はStyle::Search未定義でexit101（同-view-before.log）。graphemeの一部、Unicode継続セル、タブ全セル、折返し、行末仮想1セルを塗り、Visualを優先して4成功（同-view-after.log）。本文の変更後はmapを隠し、古い色を残さない。TUIに黒文字/黄色背景と色のresetを追加した。
+- vt100の新単体は実行環境のNO_COLORで色が抑制され、Default対Idx11でexit101（同-tui.log）。crosstermのローカル実装とNO_COLORの存在を確認し、色付き端末を検証する単体ではforce_color_output(true)、ptyの子プロセスではNO_COLOR空を明示して成功（同-tui-after.log）。製品側はNO_COLORを尊重する既存挙動を保つ。新ptyは実ワーカー着色/無効化/再有効化/編集後の再走査/不正パターンによる解除/保存/端末復元が成功（同-pty.log）。
+- OPTION_DEFSへglobal Boolのhlsearch/hls・既定falseを追加。既存のBool/Int Native比較に32ケースを足して258→290件、比較する全値bagにhlsearchを追加した。古いケース・値・エラー/照会のfieldを減らさずすべて一致（同-options.log）。既存shell-option-driverのtyped出力だけを拡張し、他のshell比較の出力経路は維持する。CIへ実hlsearch ptyを追加した。
+- /tmp/rust-vim-search-worker-result.json/checks.logは2026-11-06T18:12:16.015905Z（JST 2026-11-07）returncode0（session77159）。変更4crate tests488、fmt check、workspace/all-targets/all-features clippy -D warnings、workspace/all-features tests723/ignore0、全feature workspace build、regex/ex/diff driver build、Nativeハイライト79/正規表現162/通常検索176、hlsearch pty1/検索pty11/Visual pty6（計18）と端末復元、ci.shのsh -nが成功。Nativeの通常検索は全43register/71markと元ファイルbytesを維持する。
+- 追加したtyped比較driverを含めた最後の/tmp/rust-vim-search-worker-final-result.json/final-checks.logは2026-11-06T18:13:50.634648Z returncode0（session26662）。fmt/clippy全target全feature、workspace/all-features tests723/ignore0、全feature build、shell-option-driver build、Native typed全290が成功。既存の比較ケースとfieldは維持する。全CI/最新clone/最新release性能の検証とは扱わない。
+- 新規Rustテストはengine7/runtime worker3/runtime integration2/main1/view4/TUI1の計18件。Rust15ファイルを変更crate/全workspace/全target clippyとNative/ptyで、Python2ファイルをNative290/実pty、ci.shの追加行を実行と構文検査、文書4ファイルをコードと実測に照合する。cargo tree --workspace --all-features --depth 1 --lockedで依存追加なし/ropeyはcoreだけ/rv-exの通常依存はengineだけを確認。engineとviewへI/Oやthreadを追加していない。監査は/tmp/rust-vim-search-worker-audit.jsonへ保存する。追加TODO/FIXME/DEFERREDは0、git diff --check成功。
+- 検索一致のスタイルのチェックを完了にする。hlsearch/incsearch両方のワーカーのチェックはincsearchが残るため開いたまま。次は保存パターンを入力中に変えないプレビュー、count/方向/offset、選択中の一致、取消時のcursor/viewport復元を接続する。人の確認待ちは5件のまま、M3全体・M4/M5・最新clone全条件は未達、goal active/PARTIAL。

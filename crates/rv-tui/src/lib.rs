@@ -4,7 +4,9 @@ use std::io::{self, Write};
 use crossterm::{
     cursor::{Hide, MoveTo, Show},
     execute, queue,
-    style::{Attribute, Color, Print, ResetColor, SetAttribute, SetForegroundColor},
+    style::{
+        Attribute, Color, Print, ResetColor, SetAttribute, SetBackgroundColor, SetForegroundColor,
+    },
     terminal::{self, Clear, ClearType, EnterAlternateScreen, LeaveAlternateScreen},
 };
 use rv_view::{Frame, Style};
@@ -76,6 +78,12 @@ pub fn draw(out: &mut impl Write, previous: Option<&Frame>, frame: &Frame) -> io
                     queue!(out, ResetColor, SetAttribute(Attribute::Reverse))?;
                     reversed = true;
                 }
+                Style::Search => queue!(
+                    out,
+                    ResetColor,
+                    SetForegroundColor(Color::Black),
+                    SetBackgroundColor(Color::Yellow)
+                )?,
             }
             queue!(out, Print(&cell.text))?;
         }

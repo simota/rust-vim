@@ -11,8 +11,11 @@ fn submit(
     sender: &mpsc::Sender<Message>,
     clipboard: &mpsc::Sender<Effect>,
     expansions: &rust_vim::fileio::ExpansionRegistry,
+    search: &rust_vim::search::SearchService,
 ) -> bool {
     match effect {
+        Effect::SearchHighlights(request) => search.submit(request),
+        Effect::CancelSearchHighlights => search.cancel(),
         Effect::Quit => return true,
         Effect::ContinueInput => {
             let _ = sender.send(Ok(Event::ContinueInput));
@@ -179,6 +182,7 @@ fn main() -> io::Result<()> {
     let _terminal = Terminal::enter()?;
     let (sender, receiver) = mpsc::channel::<Message>();
     let clipboard = rust_vim::clipboard::ClipboardService::new(sender.clone());
+    let search = rust_vim::search::SearchService::new(sender.clone());
     let input = sender.clone();
     thread::spawn(move || {
         loop {
@@ -253,7 +257,7 @@ fn main() -> io::Result<()> {
             &std::path::PathBuf::from(path),
             &std::env::current_dir()?,
         )) {
-            submit(effect, &sender, clipboard.sender(), &expansions);
+            submit(effect, &sender, clipboard.sender(), &expansions, &search);
         }
     }
     let mut renderer = Renderer::default();
@@ -270,7 +274,7 @@ fn main() -> io::Result<()> {
         loop {
             let continuation = event == Event::ContinueInput;
             for effect in editor.handle(event) {
-                if submit(effect, &sender, clipboard.sender(), &expansions) {
+                if submit(effect, &sender, clipboard.sender(), &expansions, &search) {
                     return Ok(());
                 }
             }
@@ -300,11 +304,47 @@ mod tests {
             sender,
             &clipboard,
             &rust_vim::fileio::ExpansionRegistry::default(),
+            &rust_vim::search::SearchService::new(sender.clone()),
         )
     }
     use super::*;
     use rv_engine::TimerId;
     use std::time::Duration;
+
+    #[test]
+    fn search_effect_is_dispatched_to_the_owned_worker() {
+        let (sender, receiver) = mpsc::channel();
+        let (clipboard, _) = mpsc::channel();
+        let expansions = rust_vim::fileio::ExpansionRegistry::default();
+        let search = rust_vim::search::SearchService::new(sender.clone());
+        let mut editor = Editor::with_text("foo".into());
+        editor
+            .set_option("hls", rv_engine::OptionValue::Bool(true))
+            .unwrap();
+        editor.set_search_pattern("foo".into());
+        for effect in editor.handle(Event::Resize { cols: 80, rows: 24 }) {
+            assert!(!super::submit(
+                effect,
+                &sender,
+                &clipboard,
+                &expansions,
+                &search
+            ));
+        }
+        let result = receiver
+            .recv_timeout(Duration::from_secs(5))
+            .unwrap()
+            .unwrap();
+        editor.handle(result);
+        assert!(editor.search_highlights().unwrap().contains(0));
+        assert!(!super::submit(
+            Effect::CancelSearchHighlights,
+            &sender,
+            &clipboard,
+            &expansions,
+            &search
+        ));
+    }
 
     #[test]
     fn modifier_worker_returns_relative_value_and_absolute_identity() {
@@ -416,13 +456,15 @@ mod tests {
             read.clone(),
             &sender,
             &clipboard,
-            &rust_vim::fileio::ExpansionRegistry::default()
+            &rust_vim::fileio::ExpansionRegistry::default(),
+            &rust_vim::search::SearchService::new(sender.clone())
         ));
         assert!(!super::submit(
             write.clone(),
             &sender,
             &clipboard,
-            &rust_vim::fileio::ExpansionRegistry::default()
+            &rust_vim::fileio::ExpansionRegistry::default(),
+            &rust_vim::search::SearchService::new(sender.clone())
         ));
         assert_eq!(requests.recv().unwrap(), read);
         assert_eq!(requests.recv().unwrap(), write);
@@ -453,7 +495,8 @@ mod tests {
             },
             &sender,
             &clipboard,
-            &expansions
+            &expansions,
+            &rust_vim::search::SearchService::new(sender.clone())
         ));
         let before = std::time::Instant::now();
         while !started.exists() {
@@ -464,7 +507,8 @@ mod tests {
             Effect::CancelFilename { request },
             &sender,
             &clipboard,
-            &expansions
+            &expansions,
+            &rust_vim::search::SearchService::new(sender.clone())
         ));
         let event = receiver
             .recv_timeout(Duration::from_secs(2))

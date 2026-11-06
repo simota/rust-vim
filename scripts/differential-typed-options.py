@@ -8,9 +8,9 @@ import tempfile
 
 assert subprocess.check_output(['vim', '--version'], text=True).startswith('VIM - Vi IMproved 8.2 ')
 driver = str(Path('target/debug/examples/shell-option-driver').resolve())
-names = ['ignorecase', 'smartcase', 'timeout', 'ttimeout', 'timeoutlen', 'ttimeoutlen']
+names = ['hlsearch', 'ignorecase', 'smartcase', 'timeout', 'ttimeout', 'timeoutlen', 'ttimeoutlen']
 cases = []
-for name in ['ignorecase', 'ic', 'smartcase', 'scs', 'timeout', 'to', 'ttimeout']:
+for name in ['hlsearch', 'hls', 'ignorecase', 'ic', 'smartcase', 'scs', 'timeout', 'to', 'ttimeout']:
     for command in [name, 'no'+name, 'inv'+name, name+'!', 'no'+name+'!', 'inv'+name+'!',
                     name+'?', 'no'+name+'?', 'inv'+name+'?', name+'&', name+'&vi', name+'&vim',
                     name+'=1', name+'+=1', name+'=']:
