@@ -1143,3 +1143,11 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - 修正後relative全24件が全状態/保存バイト一致（同-ex-relative-native2.log）。最新の同-ex-relative-verified-result.json/logは2026-11-06T10:14:18.534276Z returncode0（session25832）。変更crate tests、fmt check、workspace/all-targets/all-features clippy -D warnings、workspace/all-features tests536/ignore0、全feature build、ex-driver build、relative24/absolute24の全状態比較、既存34を保持したpty Ex36の保存内容・失敗時存続・端末復元が成功。待機中の同wrapper1604945/child1605022とpty子プロセスを確認し、途中で再起動していない。
 - CIへrelative差分を1行追加し、旧コマンド保持、sh -n/git diff --checkを確認。同-ex-relative-verified-audit.jsonへterminal0/536/ignore0/relative24/absolute24/pty36と対象hashを記録。変更Rustはcrate/worker/driver/実端末で実行検証、Python2は実行検証、ci.shは構文/保持/配線/追加コマンドの実行で検証、design/decisions/progressは実装と実測へ照合した。全CIや最新clone/性能を完了したという意味へ読み替えない。
 - :./:~のI/O要求・解決履歴・字句修飾子・ホーム展開・実ファイル操作まで接続した。先頭tildeのescapeを保持し、同一性を確認した相対値も元バッファへ関連付ける。環境/glob/ユーザー名home/置換/番号等のfilename展開、他M3/M4/M5/最新clone全条件は残るためファイルMVPチェックはまだ未完了。goal active/PARTIAL、人の確認待ちは既存4件のみ。次はfilename展開の残件をNativeで固定して進める。
+
+
+## #番号のファイル名展開
+
+- 前turnは8b601fdで相対修飾子の接続/全検証をコミットしたprogress。今回も作業指示/進捗/既存buffer_numbersを再読し、Nativeの#0/#1/#2/#01/不存在/overflow/修飾子付き8観測を/tmp/rust-vim-number-native.jsonへ保存した。0は代替名、正の番号は登録済み番号、先頭ゼロは許可されることを確認した。
+- engineへ読み取り専用buffer_name_by_numberを追加し、rv-exでASCII数字列をchecked u32へ解析して既存修飾子処理へ渡した。未登録/無名/overflowは保存と後続を実行せずエラーにする。先行2テストは未対応エラーでexit101（同-number-before.log）、実装後変更crate tests成功（同-number-after.log）。番号1/先頭ゼロ/修飾子/接尾辞、0と2の代替名、未登録とoverflowを同じ入力で検証した。
+- 同-number-result.json/checks.logは2026-11-06T10:16:50.467974Z returncode0（session50582）。変更crate tests、fmt check、workspace/all-targets/all-features clippy -D warnings、workspace/all-features tests538/ignore0、ex-driver build、3本文×8操作のNative全状態/保存バイト24件が成功。保存/読込/強制再読込/代替名/エラーを含む。CIへ新差分1行を追加し旧行保持、sh -n/git diff --checkを確認、同-number-audit.jsonへterminal0/538/ignore0/24を記録した。Rust3/Python1は実行検証、ci.shは構文/配線/保持/追加コマンド実行、design/decisions/progressはコード・Native・実測へ照合。既存コーパスや比較fieldを保持した。
+- 今回の単位を全CI/最新clone/性能の完了とは扱わない。環境/glob/ユーザー名home/filename置換、他M3/M4/M5/最新clone全条件は未達でファイルMVPチェックは保留。goal active/PARTIAL、人の確認待ちは既存4件のみ。次はI/O境界での環境展開など残るfilename処理を進める。

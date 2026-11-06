@@ -255,3 +255,54 @@ fn relative_result_is_an_alias_of_the_original_buffer() {
     };
     assert_eq!(options.expected.as_ref().unwrap().len, 5);
 }
+
+#[test]
+fn numbered_filename_expansion_keeps_modifiers_and_suffixes() {
+    for (argument, expected) in [
+        ("#1.copy", "relative/name.tar.gz.copy"),
+        ("#01:t.copy", "name.tar.gz.copy"),
+        ("#1:r.copy", "relative/name.tar.copy"),
+    ] {
+        let mut e = editor();
+        let effects = e.execute_ex(&format!("w {argument}"));
+        let [Effect::SaveFile { path, .. }] = effects.as_slice() else {
+            panic!("{argument}: {effects:?}")
+        };
+        assert_eq!(path, &PathBuf::from(expected));
+    }
+}
+#[test]
+fn zero_uses_alternate_and_unknown_numbers_abort_before_saving() {
+    let mut other = editor();
+    let effects = other.execute_ex("w second");
+    let [
+        Effect::SaveFile {
+            request, snapshot, ..
+        },
+    ] = effects.as_slice()
+    else {
+        panic!("{effects:?}")
+    };
+    other.handle(saved(*request, snapshot.version()));
+    for argument in ["#0.copy", "#2.copy"] {
+        let effects = other.execute_ex(&format!("w {argument}"));
+        let [
+            Effect::SaveFile {
+                request,
+                snapshot,
+                path,
+                ..
+            },
+        ] = effects.as_slice()
+        else {
+            panic!("{effects:?}")
+        };
+        assert_eq!(path, &PathBuf::from("second.copy"));
+        other.handle(saved(*request, snapshot.version()));
+    }
+    for argument in ["#3", "#999999999999999999999999"] {
+        let mut editor = editor();
+        assert!(editor.execute_ex(&format!("w {argument} | q!")).is_empty());
+        assert!(editor.message().is_some());
+    }
+}

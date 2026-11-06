@@ -165,12 +165,38 @@ fn filename(editor: &Editor, argument: &str, resolved: &[PathBuf]) -> Result<Fil
                 path.push(escaped);
             }
             '%' | '#' => {
-                if c == '#' && chars.peek().is_some_and(char::is_ascii_digit) {
-                    return Err("ファイル名の修飾子・バッファ番号には未対応です".into());
-                }
-                let value = editor
-                    .register(RegisterName::new(c).expect("filename register"))
-                    .ok_or("展開するファイル名がありません")?;
+                let value = if c == '#' && chars.peek().is_some_and(char::is_ascii_digit) {
+                    let mut number = 0u32;
+                    while let Some(digit) = chars.peek().filter(|c| c.is_ascii_digit()).copied() {
+                        chars.next();
+                        number = number
+                            .checked_mul(10)
+                            .and_then(|n| n.checked_add(digit as u32 - '0' as u32))
+                            .ok_or("バッファ番号が大きすぎます")?;
+                    }
+                    if number == 0 {
+                        editor
+                            .register(RegisterName::new('#').unwrap())
+                            .ok_or("代替ファイル名がありません")?
+                            .text
+                            .as_str()
+                            .to_owned()
+                    } else {
+                        editor
+                            .buffer_name_by_number(number)
+                            .ok_or("指定した番号のファイル名がありません")?
+                            .to_str()
+                            .ok_or("ファイル名をUTF-8で表せません")?
+                            .to_owned()
+                    }
+                } else {
+                    editor
+                        .register(RegisterName::new(c).expect("filename register"))
+                        .ok_or("展開するファイル名がありません")?
+                        .text
+                        .as_str()
+                        .to_owned()
+                };
                 let suffix: String = chars.clone().collect();
                 let mut io_used = usize::from(suffix.starts_with(":p")) * 2;
                 while suffix
@@ -183,9 +209,9 @@ fn filename(editor: &Editor, argument: &str, resolved: &[PathBuf]) -> Result<Fil
                 let (value, suffix, absolute_used) = if io_used > 0 {
                     let Some(path) = resolved.next() else {
                         return Ok(if &suffix[..io_used] == ":p" {
-                            Filename::Resolve(value.text.as_str().into())
+                            Filename::Resolve(value.as_str().into())
                         } else {
-                            Filename::Modify(value.text.as_str().into(), suffix[..io_used].into())
+                            Filename::Modify(value.as_str().into(), suffix[..io_used].into())
                         });
                     };
                     (
@@ -194,7 +220,7 @@ fn filename(editor: &Editor, argument: &str, resolved: &[PathBuf]) -> Result<Fil
                         io_used,
                     )
                 } else {
-                    (value.text.as_str(), suffix.as_str(), 0)
+                    (value.as_str(), suffix.as_str(), 0)
                 };
                 let (value, used) = crate::filename::lexical_modifiers(value, suffix);
                 if value.is_empty() {

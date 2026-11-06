@@ -4,6 +4,14 @@ impl Editor {
     pub fn buffer_number(&self, id: BufferId) -> Option<u32> {
         self.buffer_numbers.get(&id).copied()
     }
+    pub fn buffer_name_by_number(&self, number: u32) -> Option<&std::path::Path> {
+        let id = self
+            .buffer_numbers
+            .iter()
+            .find(|(_, value)| **value == number)
+            .map(|(&id, _)| id)?;
+        self.buffer_names.get(&id).map(PathBuf::as_path)
+    }
     pub fn set_search_pattern(&mut self, pattern: String) {
         self.search_pattern = (!pattern.is_empty()).then(|| pattern.into());
     }
