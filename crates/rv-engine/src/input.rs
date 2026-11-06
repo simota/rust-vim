@@ -148,12 +148,9 @@ impl Editor {
                 Key::Escape => self.command_line = None,
                 Key::Enter | Key::Char('\n') => {
                     let command = self.command_line.take().expect("command line");
-                    let effects = self.file_command(&command);
+                    let effects = self.execute_ex(&command);
                     if !command.is_empty() && self.command_line_typed {
                         self.last_command = Some(command);
-                    }
-                    if effects.is_empty() && self.message.is_some() {
-                        self.flush_generated_input();
                     }
                     return effects;
                 }

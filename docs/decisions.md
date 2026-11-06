@@ -352,3 +352,12 @@ TransactionへUndoSave::{Save, Continue}を追加し、Insert継続の保存範�
 コマンド名/最小省略形/BarPolicy/末尾commentを表へ置く。53定義の全255 prefixはVim8.2のfullcommand()と照合した。:laはlast、:tabnはtabnextなのでlater/tabnewの省略形として受け入れない。範囲の数値はchecked演算で拒否し、実行時の行数制限は実行側に残す。:s!の!はdelimiter、:r!の!はシェル形式であり、後続barをExへ分割しない。normalの末尾空白と、filenameのescape済み末尾空白を落とさない。
 
 範囲/forceのコマンド別制約、ExHandler注入、I/O完了後の継続、コマンド実行、mapping/regex/optionsはこの単位に含めず次へ進める。これらを実装済みとは数えず、M3の各チェック/差分コーパス/ファジング条件も別に検証する。見直し条件はNativeの新反例と、非同期コマンドまたはnormal/global実行でこの境界では順序/undoを保てないと判明した場合。
+
+
+## ExHandlerの再入と未接続のI/O継続
+
+engineのExHandlerは&selfと&mut Editorを受け、Result<Vec<Effect>, String>を返す。EditorはRcを呼び出し前にcloneして、同じhandlerへ同期再入できる。Option::takeで一時的に外すと内側のExがM1入口へ落ちるため採らない。メインスレッド内のEditorへArc/Mutexを持ち込む理由もない。構文実装は引き続きrv-exに置き、engineからの逆依存は足さない。
+
+生成入力を止める判定は注入handlerのErrで行う。古いメッセージが残っていてもOkの空結果は成功としてマクロを続ける。未注入のEditorは既存M1のfile_commandを使い、現在の実行ファイルもまだ未注入である。これは注入APIだけの検証で、M3の「実行ファイルからの注入」「M1入口置換」は未完了のまま保持する。
+
+次の接続では構造化したファイル操作へ既存pending_save/recoverを委ねることと、:w | qの継続をrequest/成功したversionに結び付けて保存完了まで待つ必要がある。全コマンドを先に実行して未保存のqを誤って拒否する方式は採らない。古い応答・失敗・版不一致・保存待ち中の入力/中断・:wqのQuitと後続の扱いを先行テストへ固定してから、実行ファイルへ注入する。見直し条件はこの非同期継続が現在のResult境界では保持できないと証明された場合で、未検証のまま接続済みとは数えない。

@@ -6,6 +6,8 @@ pub use visual::VisualKind;
 mod clipboard;
 pub use clipboard::Clipboard;
 mod delete;
+mod ex;
+pub use ex::ExHandler;
 mod operator;
 mod operator_motion;
 mod text_object;
@@ -159,6 +161,7 @@ pub enum Effect {
 }
 
 pub struct Editor {
+    ex_handler: Option<std::rc::Rc<dyn ExHandler>>,
     pending_escape: Option<TimerId>,
     next_timer: u64,
     ttimeoutlen: Option<Duration>,
@@ -224,6 +227,7 @@ impl Default for Editor {
             context_marks: [Some(Pos::default()), None],
         });
         Self {
+            ex_handler: None,
             pending_escape: None,
             next_timer: 0,
             ttimeoutlen: None,

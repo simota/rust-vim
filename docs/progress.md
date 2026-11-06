@@ -2,7 +2,7 @@
 
 ## 現在
 
-M0/M1の実装とローカル代替検証を完了。M2は全編集コーパス・生成live10,000・424 Rust/ignore0と性能が成功した。原バイト保持31f1873、Visual/テキストオブジェクト2e0625a、マーク基礎ef52272に続き、生成反例からundo保存範囲・操作/前位置/Visualマーク・希望列・countを補正した。Rustの補正と回帰テストはc7f8114へコミット済み。全M2項目のローカル通過条件を満たし、生成コーパス/最小化/CIゲートはd90b545へコミット済み。M3の純粋なExパーサを実装し、14 parser回帰と全438 Rust/ignore0、fmt/clippy/buildが成功した。エディタへの注入とコマンド実行は次の単位である。M3〜M5と最新cloneのリリース検証は未達、goal active/PARTIAL。
+M0/M1の実装とローカル代替検証を完了。M2は全編集コーパス・生成live10,000・424 Rust/ignore0と性能が成功した。原バイト保持31f1873、Visual/テキストオブジェクト2e0625a、マーク基礎ef52272に続き、生成反例からundo保存範囲・操作/前位置/Visualマーク・希望列・countを補正した。Rustの補正と回帰テストはc7f8114へコミット済み。全M2項目のローカル通過条件を満たし、生成コーパス/最小化/CIゲートはd90b545へコミット済み。M3の純粋なExパーサを実装し、14 parser回帰をc8ccb2aへコミット済み。engineのExHandler注入APIと再入/失敗/入力由来の5先行回帰を追加し、全443 Rust/ignore0、fmt/clippy/build、保存/undo/macroのptyが成功した。実行ファイルへの注入とコマンド実行は次の単位である。M3〜M5と最新cloneのリリース検証は未達、goal active/PARTIAL。
 
 ## 作業の範囲と検証計画
 
@@ -10,7 +10,7 @@ M0/M1の実装とローカル代替検証を完了。M2は全編集コーパス�
 
 ## 次の作業
 
-M3のExHandler注入と、M1のfile_commandをrv-exへ接続する入口を設計・実装する。純粋な構文解析は53定義/14テスト/255 native prefixで検証し、チェック3項目を完了した。ExHandlerはengine定義/実行ファイル注入とし、rv-exへの逆依存を作らない。M1の保存/復元/I/O状態機械、入力ソース/マクロ/undo区切りを維持する。
+M3のrv-ex実装をExHandlerへ接続し、実行ファイルで注入する。先にM1のファイル操作を構造化APIへ分離し、:w | qの後続を保存完了まで待つ機構を設計・先行検証する。古いrequest/保存version不一致/失敗では継続せず、:wqのQuitや入力待機/中断も保持する。純粋な構文解析は53定義/14テスト/255 native prefixで検証し、チェック3項目を完了した。ExHandlerはengine定義/実行ファイル注入とし、rv-exへの逆依存を作らない。M1の保存/復元/I/O状態機械、入力ソース/マクロ/undo区切りを維持する。
 
 ## 最新M2の検証証拠
 
@@ -936,3 +936,11 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - :r!printf x | catがExのcatと誤解釈される先行失敗を追加し、Nativeがtext=[x,a]/error空となることを確認（同-ex-read-pipe.json）してpipe保持を修正。escaped末尾spaceがpathだけへ切り詰められる先行失敗も固定し、Nativeが実際にspace付きfilenameへ保存することを確認後、escape-aware trimへ修正。既存テストを削らず、normal末尾space/mapの引用符/逐次parse_next/Unicode byte offsetを含め14テスト全成功。
 - 最新の検証は同-m3-parser-final-checks-result.json/log、2026-11-06T07:43:20.302282Z returncode0。cargo fmt --all --check、workspace/all-targets/all-features clippy -D warnings、workspace/all-features tests438/ignore0、全feature buildが成功。旧13テスト/437件の検証とは分ける。監査同-m3-parser-final-audit.jsonは438/14/53定義/255観測を確認。最新155 source/Cargo hashは同-m3-parser-source.jsonに保存。Rust2ファイルはexecuted、設計/判断/進捗/出典/チェックの文書5ファイルはコードと実測へ照合しinspected。
 - M3 Exパーサ先頭3項目のみ完了。ExHandler/実行ファイル注入・M1入口置換・実行/regex/mapping/options/差分/30分fuzzは未達。現在のEditorはM1のfile_commandのままで、このparserが日常編集へ接続済みとは主張しない。今回の分類はM2完走/2commitとM3先行失敗・実装・438テスト成功によるprogress。goal active/PARTIAL、人の確認待ちは既存4件だけ。
+
+
+## ExHandlerのengine側境界
+
+- 前turnはM2の2commitとM3 parser実装/438件成功によるprogress。今回も作業指示/進捗を再読し、保存/入力/Event/実行ファイルを読取。:w | qを単純なloopで接続するとSave完了前にqを評価するため、今回のbuildable単位はengineの再入可能な注入APIに区切った。最終目標とM3の注入/入口置換チェックは未完了のままである。
+- 新規5先行テストはExHandler未定義でexit101、実装後に成功。Rc<dyn ExHandler>を複製して呼び、同じhandlerへの再入、Effectの伝達、command_line終了、Typed/Macro由来と:レジスタ、Errによるmacro残部破棄と後続Typed保持、過去のエラーがOk空結果のマクロを止めないことを検証。input.rsのEnterをexecute_exへ接続し、未注入の場合はM1へ委ねる。main.rsは変更しておらずrv-exの実装もまだ注入していない。
+- rv-engine全testは/tmp/rust-vim-ex-handler-engine.logでexit0。最新全体は/tmp/rust-vim-m3-ex-handler-checks-result.json/log、2026-11-06T07:48:54.047381Z returncode0（ハンドル77668）。fmt check、workspace/all-target/all-feature clippy -D warnings、workspace/all-feature tests443/ignore0、全feature build、pty save（CRLF/末尾LFなし/CP932/外部変更force）、undo7、macro8が成功。現在のRust4ファイルはexecuted、設計/判断/進捗はコードと証拠へ照合してinspected。manifest同-m3-ex-handler-source.jsonの157 runtime/Cargo、監査同-m3-ex-handler-audit.jsonへ記録した。M2の旧manifestと混同しない。
+- 次はstructured file API、requestに紐付く非同期Ex継続、rv-exからの実操作、実行ファイル注入の順で先行テストとともに接続する。ExHandlerとM1入口置換のチェックは、この接続とptyで実際に確認するまで保留。M3のコマンド/regex/mapping/options/差分/30分fuzz、M4/M5/最終cloneは未達。今回の分類は先行失敗・実装・443件/pty成功によるprogress、goal active/PARTIAL。

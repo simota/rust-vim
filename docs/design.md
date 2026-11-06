@@ -481,7 +481,7 @@ pub struct OptionDef {
 
 `tokio` は実行ファイルだけが依存します。ライブラリ側を同期のまま保てば、非同期処理なしでテストできます。
 
-依存は上の表の向きだけで、循環させません。`rv-engine` は `rv-ex` や `rv-script` を知らないため、`ExHandler` と `ScriptHook` の trait だけを定義し、実行ファイルが実装を `Editor` の生成時に渡します。描画は `rv-view` の関数が `&Editor` を読むだけです。`Highlights`、`LspMessage`、`LspRequest` は `rv-core` の中立な型とし、`lsp-types` との変換は `rv-lsp` の境界で行います。
+依存は上の表の向きだけで、循環させません。`rv-engine` は `rv-ex` や `rv-script` を知らないため、`ExHandler` と `ScriptHook` の trait だけを定義し、実行ファイルが実装を `Editor` の生成時に渡します。 `Editor::with_ex_handler` は `Rc<dyn ExHandler>` を受け取り、呼び出す前に所有権を複製します。ハンドラーを一時的に取り外したり可変に借りたりしないため、同期コールバックから同じEx入口へ再入できます。失敗は `Result` で返し、engineがメッセージ表示と生成入力の破棄を行います。描画は `rv-view` の関数が `&Editor` を読むだけです。`Highlights`、`LspMessage`、`LspRequest` は `rv-core` の中立な型とし、`lsp-types` との変換は `rv-lsp` の境界で行います。
 
 ### 構文ハイライト
 
