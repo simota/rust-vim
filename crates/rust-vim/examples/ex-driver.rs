@@ -9,7 +9,7 @@ fn deliver(editor: &mut Editor, effects: Vec<Effect>) {
             Effect::ResolveFilename { request, path } => Event::FilenameResolved {
                 request,
                 result: env::current_dir()
-                    .map(|cwd| rust_vim::fileio::absolute_filename(&path, &cwd))
+                    .map(|cwd| rust_vim::fileio::absolute_filename(&path, &cwd).into())
                     .map_err(|error| rv_core::IoError(error.to_string())),
             },
             Effect::LoadFile { request, path } => Event::FileLoaded {

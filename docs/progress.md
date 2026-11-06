@@ -1111,3 +1111,11 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - 一時調査では子VimのHOMEを一時homeへ指定したが、恒久的な差分scriptはHOMEを変更せず、リポジトリ内の一時ディレクトリと実際のhomeを使う。外側の名前やhomeと同じ接頭辞の別名も検証し、バイト列や比較件数を減らしていない。最初のNative調査96件は同-relative-native.json。
 - 同-relative-final-result.json/logは2026-11-06T10:01:51.996639Z returncode0（session85920）。変更crate tests、fmt check、workspace/all-targets/all-features clippy -D warnings、workspace/all-features tests529/ignore0、両driver build、既存絶対化48件と相対化520件が成功。同-relative-audit.jsonにterminal0/529/ignore0/48/520、CI旧コマンド保持と対象6ファイル現在hashを記録し、sh -n/git diff --check成功。Rust4/Python1はexecuted、ci.shは構文/配線/保持/追加実行で確認、decisions/progressは実測と実装へ照合。
 - この520件はI/O関数の差分で、Exの:./:~接続成功ではない。次は要求に修飾子とcwd/homeを明示し、返却する表示用パスとバッファ同一性用絶対名を分離して既存継続へ接続する。ファイルMVP/他M3/M4/M5/最新clone全条件は未達、goal active/PARTIAL。人の確認待ちは既存4件のみ。
+
+
+## 相対化に向けた応答値と絶対名の分離
+
+- 前turnはac51ff3でI/O側相対化をコミットしたprogress。今回も作業指示/進捗/現行非同期処理を確認。FilenameResolvedの成功値をResolvedFilename { value, absolute }へ変更し、valueをExハンドラー/履歴、absoluteをBufferIdへの関連付けに使うよう分離した。既存:pは同じ値から両フィールドを生成する。相対表記が絶対名の関連付けへ入ることを防ぐための接続前提である。
+- 新規先行テストは型未定義でexit101（/tmp/rust-vim-resolved-value-before.log）。表示値shownと絶対名/root/sourceが異なる応答で、ハンドラーがshownを受け取り、絶対名での保存にexpected metadataが付くこと、元の%がsourceのままであることを検証した。実装後engine全tests成功（同-resolved-value-after.log）。初回全チェックはmainの既存worker期待値1箇所の型変換漏れでexit101（同-resolved-value-result.json/crates.log）。期待するパスを変えずにResolvedFilenameへの変換を補正した。
+- 最終同-resolved-value-final-result.json/logは2026-11-06T10:05:18.469241Z returncode0（session22344）。変更crate tests、fmt check、workspace/all-targets/all-features clippy -D warnings、workspace/all-features tests530/ignore0、ex-driver build、実:p全状態比較24件が成功。同-resolved-value-audit.jsonへ結果/530/ignore0/24と対象5ファイル現在hashを保存し、git diff --check成功。Rust5ファイルはテスト/worker/実driverで実行、decisions/progressはコードと実測へ照合した。既存テスト・比較field・コーパス件数は保持。
+- :./:~の要求発行とworkerの修飾子適用はまだ未接続で、次にResolveFilenameの要求へ修飾子を渡す拡張と、ホーム相対表記を最終ファイル操作のパスへ展開する処理を接続する。ファイルMVP/他M3/M4/M5/最新clone全条件は未達、goal active/PARTIAL。人の確認待ちは既存4件のみ。

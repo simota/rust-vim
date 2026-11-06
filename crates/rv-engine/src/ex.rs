@@ -2,6 +2,26 @@ use std::rc::Rc;
 
 use crate::{Editor, Effect, QueuedKey, RequestId};
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ResolvedFilename {
+    pub value: std::path::PathBuf,
+    pub absolute: std::path::PathBuf,
+}
+
+impl From<std::path::PathBuf> for ResolvedFilename {
+    fn from(path: std::path::PathBuf) -> Self {
+        Self {
+            value: path.clone(),
+            absolute: path,
+        }
+    }
+}
+impl From<&str> for ResolvedFilename {
+    fn from(path: &str) -> Self {
+        std::path::PathBuf::from(path).into()
+    }
+}
+
 pub(super) struct PendingEx {
     pub request: RequestId,
     pub command: String,
@@ -141,7 +161,7 @@ impl Editor {
     pub(super) fn finish_filename(
         &mut self,
         request: RequestId,
-        result: Result<std::path::PathBuf, rv_core::IoError>,
+        result: Result<ResolvedFilename, rv_core::IoError>,
     ) -> Vec<Effect> {
         if self
             .pending_ex
@@ -160,9 +180,9 @@ impl Editor {
                 .as_ref()
                 .and_then(|source| self.find_named_buffer(source))
             {
-                self.buffer_full_names.insert(id, path.clone());
+                self.buffer_full_names.insert(id, path.absolute);
             }
-            pending.resolved.push(path);
+            pending.resolved.push(path.value);
             handler.resume_filenames(self, &pending.command, pending.resolved)
         });
         let mut effects = match result {

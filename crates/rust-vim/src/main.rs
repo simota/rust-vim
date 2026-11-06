@@ -51,7 +51,7 @@ fn submit(
                 Ok(Event::FilenameResolved {
                     request,
                     result: cwd
-                        .map(|cwd| rust_vim::fileio::absolute_filename(&path, &cwd))
+                        .map(|cwd| rust_vim::fileio::absolute_filename(&path, &cwd).into())
                         .map_err(|error| rv_core::IoError(error.to_string())),
                 })
             });
@@ -215,7 +215,7 @@ mod tests {
                 .unwrap(),
             Event::FilenameResolved {
                 request: rv_engine::RequestId(19),
-                result: Ok(cwd.join(path))
+                result: Ok(cwd.join(path).into())
             }
         );
     }

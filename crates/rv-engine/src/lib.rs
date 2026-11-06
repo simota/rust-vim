@@ -7,7 +7,7 @@ mod clipboard;
 pub use clipboard::Clipboard;
 mod delete;
 mod ex;
-pub use ex::ExHandler;
+pub use ex::{ExHandler, ResolvedFilename};
 mod operator;
 mod operator_motion;
 mod text_object;
@@ -122,7 +122,7 @@ pub enum Event {
     },
     FilenameResolved {
         request: RequestId,
-        result: Result<std::path::PathBuf, rv_core::IoError>,
+        result: Result<ResolvedFilename, rv_core::IoError>,
     },
     FileLoaded {
         request: RequestId,
