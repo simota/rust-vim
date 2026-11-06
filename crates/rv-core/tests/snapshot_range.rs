@@ -13,6 +13,13 @@ fn line_snapshot_preserves_version_raw_bytes_and_original_buffer() {
         cursor_after: Pos::default(),
     });
     let before = buffer.snapshot();
+    assert_eq!(
+        before.text_range(4..7),
+        Some(ByteText::from_bytes(b"\x80X"))
+    );
+    assert!(before.text_range(5..7).is_none());
+    assert!(before.text_range(0..100).is_none());
+    assert!(before.chunk_at_byte(before.len_bytes() + 1).is_none());
     let selected = before.select_lines(1..2).unwrap();
     assert_eq!(selected.byte_text(), ByteText::from_bytes(b"\x80X"));
     assert_eq!(selected.version(), before.version());

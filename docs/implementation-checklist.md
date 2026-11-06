@@ -216,14 +216,14 @@
 
 ### 正規表現
 
-- [ ] `rv-regex`: `\v`, `\m`, `\M`, `\V` を解釈して同じASTへ変換
-- [ ] `rv-regex`: 内容に応じたエンジン選択(`regex-cursor` / `fancy-regex`)
-- [ ] `rv-regex`: `fancy-regex` を行単位で実行し、バックトラック上限で打ち切る
-- [ ] `\{-}`
-- [ ] `\c`, `\C` (`ignorecase`, `smartcase` より優先)
-- [ ] `\zs`, `\ze`
+- [x] `rv-regex`: `\v`, `\m`, `\M`, `\V` を解釈して同じASTへ変換
+- [x] `rv-regex`: 内容に応じたエンジン選択(`regex-cursor` / `fancy-regex`)
+- [x] `rv-regex`: `fancy-regex` を行単位で実行し、バックトラック上限で打ち切る
+- [x] `\{-}`
+- [x] `\c`, `\C` (`ignorecase`, `smartcase` より優先)
+- [x] `\zs`, `\ze`
 - [ ] `\<`, `\>` (`iskeyword` 変更時は文字クラスの先読みへ展開)
-- [ ] `\%V` (先頭と末尾のみ、中間はエラー)
+- [x] `\%V` (先頭と末尾のみ、中間はエラー)
 - [ ] 変換できない構文は近似せずエラーにする
 
 ### 検索と置換

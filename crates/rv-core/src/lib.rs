@@ -116,6 +116,25 @@ impl Snapshot {
             version: self.version,
         })
     }
+    /// ロープ型を公開せず、UTF-8境界を保つチャンクと先頭バイト位置を返す。
+    pub fn chunk_at_byte(&self, byte: usize) -> Option<(&str, usize)> {
+        if byte > self.len_bytes() {
+            return None;
+        }
+        let (chunk, start, _, _) = self.rope.chunk_at_byte(byte);
+        Some((chunk, start))
+    }
+    pub fn text_range(&self, range: Range<usize>) -> Option<ByteText> {
+        let text = self.rope.get_byte_slice(range.clone())?;
+        Some(ByteText {
+            utf8: text.to_string(),
+            raw: self
+                .raw
+                .range(range.clone())
+                .map(|at| at - range.start)
+                .collect(),
+        })
+    }
     pub fn byte_text(&self) -> ByteText {
         ByteText {
             utf8: self.text(),

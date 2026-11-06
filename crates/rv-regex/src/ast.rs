@@ -1,0 +1,683 @@
+use crate::Error;
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Case {
+    #[default]
+    Options,
+    Ignore,
+    Sensitive,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Look {
+    Ahead,
+    NotAhead,
+    Behind,
+    NotBehind,
+}
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ClassItem {
+    Char(char),
+    Range(char, char),
+    Named(String),
+}
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Expr {
+    Empty,
+    Literal(char),
+    Any(bool),
+    Class {
+        negated: bool,
+        items: Vec<ClassItem>,
+        newline: bool,
+        case_sensitive: bool,
+    },
+    StartLine,
+    EndLine,
+    WordStart,
+    WordEnd,
+    StartMatch,
+    EndMatch,
+    Visual,
+    Sequence(Vec<Expr>),
+    Alternative(Vec<Expr>),
+    Group {
+        id: Option<usize>,
+        expr: Box<Expr>,
+    },
+    Repeat {
+        expr: Box<Expr>,
+        min: u32,
+        max: Option<u32>,
+        greedy: bool,
+    },
+    Backreference(usize),
+    Look {
+        expr: Box<Expr>,
+        kind: Look,
+    },
+}
+impl Expr {
+    pub(crate) fn depth(&self) -> usize {
+        1 + match self {
+            Self::Sequence(v) | Self::Alternative(v) => {
+                v.iter().map(Self::depth).max().unwrap_or(0)
+            }
+            Self::Group { expr, .. } | Self::Repeat { expr, .. } | Self::Look { expr, .. } => {
+                expr.depth()
+            }
+            _ => 0,
+        }
+    }
+    pub(crate) fn fancy(&self) -> bool {
+        match self {
+            Self::Backreference(_) | Self::Look { .. } | Self::Visual => true,
+            Self::Sequence(v) | Self::Alternative(v) => v.iter().any(Self::fancy),
+            Self::Group { expr, .. } | Self::Repeat { expr, .. } => expr.fancy(),
+            _ => false,
+        }
+    }
+    pub(crate) fn multiline(&self) -> bool {
+        match self {
+            Self::Literal('\n') | Self::Any(true) | Self::Class { newline: true, .. } => true,
+            Self::Sequence(v) | Self::Alternative(v) => v.iter().any(Self::multiline),
+            Self::Group { expr, .. } | Self::Repeat { expr, .. } | Self::Look { expr, .. } => {
+                expr.multiline()
+            }
+            _ => false,
+        }
+    }
+}
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Ast {
+    pub expr: Expr,
+    pub case: Case,
+    pub has_uppercase: bool,
+    pub groups: usize,
+}
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Mode {
+    Magic,
+    NoMagic,
+    VeryMagic,
+    VeryNoMagic,
+}
+#[derive(Clone)]
+enum Token {
+    Atom(Expr),
+    Open(bool),
+    Close,
+    Alt,
+    Star,
+    Plus,
+    Optional,
+    Bounds(u32, Option<u32>, bool),
+    Look(Look),
+    Caret(bool),
+    Dollar(bool),
+}
+struct Lexer<'a> {
+    text: &'a str,
+    at: usize,
+    mode: Mode,
+    case: Case,
+    upper: bool,
+}
+impl Lexer<'_> {
+    fn error(&self, message: &'static str) -> Error {
+        Error::Parse {
+            offset: self.at,
+            message,
+        }
+    }
+    fn peek(&self) -> Option<char> {
+        self.text[self.at..].chars().next()
+    }
+    fn take(&mut self) -> Option<char> {
+        let c = self.peek()?;
+        self.at += c.len_utf8();
+        Some(c)
+    }
+    fn magic(&self, c: char) -> bool {
+        match self.mode {
+            Mode::VeryMagic => c.is_ascii_punctuation() && c != '_',
+            Mode::Magic => ".^$[*~".contains(c),
+            Mode::NoMagic => "^$".contains(c),
+            Mode::VeryNoMagic => false,
+        }
+    }
+    fn class(&mut self, newline: bool) -> Result<Expr, Error> {
+        let negated = if self.peek() == Some('^') {
+            self.take();
+            true
+        } else {
+            false
+        };
+        let mut items = Vec::new();
+        let mut quoted_dashes = std::collections::BTreeSet::new();
+        if self.peek() == Some(']') {
+            self.take();
+            items.push(ClassItem::Char(']'));
+        }
+        loop {
+            let c = self
+                .take()
+                .ok_or_else(|| self.error("文字クラスが閉じられていません"))?;
+            if c == ']' {
+                break;
+            }
+            if c == '[' && self.peek() == Some(':') {
+                self.take();
+                let start = self.at;
+                let end = self.text[start..]
+                    .find(":]")
+                    .ok_or_else(|| self.error("POSIXクラスが閉じられていません"))?
+                    + start;
+                let name = &self.text[start..end];
+                if ![
+                    "alnum", "alpha", "blank", "cntrl", "digit", "graph", "lower", "print",
+                    "punct", "space", "upper", "xdigit",
+                ]
+                .contains(&name)
+                {
+                    return Err(self.error("未対応のPOSIXクラスです"));
+                }
+                items.push(ClassItem::Named(name.into()));
+                self.at = end + 2;
+                continue;
+            }
+            let quoted = c == '\\';
+            let c = if quoted {
+                match self
+                    .take()
+                    .ok_or_else(|| self.error("文字クラスの引用が途中です"))?
+                {
+                    't' => '\t',
+                    'r' => '\r',
+                    'e' => '\x1b',
+                    'b' => '\x08',
+                    c => c,
+                }
+            } else {
+                c
+            };
+            self.upper |= c.is_uppercase();
+            if quoted && c == '-' {
+                quoted_dashes.insert(items.len());
+            }
+            items.push(ClassItem::Char(c));
+        }
+        let mut normalized = Vec::new();
+        let mut at = 0;
+        while at < items.len() {
+            if at + 2 < items.len()
+                && !quoted_dashes.contains(&(at + 1))
+                && let (ClassItem::Char(a), ClassItem::Char('-'), ClassItem::Char(b)) =
+                    (&items[at], &items[at + 1], &items[at + 2])
+            {
+                if a > b {
+                    return Err(self.error("文字クラスの範囲が逆です"));
+                }
+                normalized.push(ClassItem::Range(*a, *b));
+                at += 3;
+                continue;
+            }
+            normalized.push(items[at].clone());
+            at += 1;
+        }
+        Ok(Expr::Class {
+            negated,
+            items: normalized,
+            newline,
+            case_sensitive: false,
+        })
+    }
+    fn builtin(&self, c: char, newline: bool) -> Option<Expr> {
+        let chars = match c.to_ascii_lowercase() {
+            'd' => "0-9",
+            's' => " \t",
+            'w' => "0-9A-Za-z_",
+            'h' => "A-Za-z_",
+            'a' => "A-Za-z",
+            'l' => "a-z",
+            'u' => "A-Z",
+            'x' => "0-9A-Fa-f",
+            'o' => "0-7",
+            _ => return None,
+        };
+        let mut items = Vec::new();
+        let chars: Vec<_> = chars.chars().collect();
+        let mut at = 0;
+        while at < chars.len() {
+            if at + 2 < chars.len() && chars[at + 1] == '-' {
+                items.push(ClassItem::Range(chars[at], chars[at + 2]));
+                at += 3;
+            } else {
+                items.push(ClassItem::Char(chars[at]));
+                at += 1;
+            }
+        }
+        Some(Expr::Class {
+            negated: c.is_ascii_uppercase(),
+            items,
+            newline,
+            case_sensitive: true,
+        })
+    }
+    fn special(&mut self, c: char) -> Result<Token, Error> {
+        Ok(match c {
+            '.' => Token::Atom(Expr::Any(false)),
+            '[' => {
+                let saved = self.at;
+                match self.class(false) {
+                    Ok(class) => Token::Atom(class),
+                    Err(Error::Parse {
+                        message: "文字クラスが閉じられていません",
+                        ..
+                    }) => {
+                        self.at = saved;
+                        Token::Atom(Expr::Literal('['))
+                    }
+                    Err(error) => return Err(error),
+                }
+            }
+            '(' => Token::Open(true),
+            ')' => Token::Close,
+            '|' => Token::Alt,
+            '*' => Token::Star,
+            '+' => Token::Plus,
+            '?' | '=' => Token::Optional,
+            '^' => Token::Caret(self.mode == Mode::VeryMagic),
+            '$' => Token::Dollar(self.mode == Mode::VeryMagic),
+            '<' => Token::Atom(Expr::WordStart),
+            '>' => Token::Atom(Expr::WordEnd),
+            '{' => {
+                let start = self.at;
+                let end = self.text[start..]
+                    .find('}')
+                    .ok_or_else(|| self.error("繰り返しが閉じられていません"))?
+                    + start;
+                let mut value = &self.text[start..end];
+                if let Some(trimmed) = value.strip_suffix('\\') {
+                    value = trimmed;
+                }
+                let greedy = !value.starts_with('-');
+                if !greedy {
+                    value = &value[1..];
+                }
+                let (mut min, mut max) = if value.is_empty() {
+                    (0, None)
+                } else if let Some((min, max)) = value.split_once(',') {
+                    (
+                        if min.is_empty() {
+                            0
+                        } else {
+                            min.parse()
+                                .map_err(|_| self.error("繰り返しの数値が不正です"))?
+                        },
+                        if max.is_empty() {
+                            None
+                        } else {
+                            Some(
+                                max.parse()
+                                    .map_err(|_| self.error("繰り返しの数値が不正です"))?,
+                            )
+                        },
+                    )
+                } else {
+                    let count = value
+                        .parse()
+                        .map_err(|_| self.error("繰り返しの数値が不正です"))?;
+                    (count, Some(count))
+                };
+                if let Some(upper) = max
+                    && min > upper
+                {
+                    max = Some(min);
+                    min = upper;
+                }
+                self.at = end + 1;
+                Token::Bounds(min, max, greedy)
+            }
+            '@' => {
+                let kind = match self.take() {
+                    Some('=') => Look::Ahead,
+                    Some('!') => Look::NotAhead,
+                    Some('<') => match self.take() {
+                        Some('=') => Look::Behind,
+                        Some('!') => Look::NotBehind,
+                        _ => return Err(self.error("未対応の後読みです")),
+                    },
+                    _ => return Err(self.error("未対応の後置アサーションです")),
+                };
+                Token::Look(kind)
+            }
+            '%' => match self.take() {
+                Some('(') => Token::Open(false),
+                Some('V') => Token::Atom(Expr::Visual),
+                _ => return Err(self.error("未対応の%構文です")),
+            },
+            '~' | '&' => return Err(self.error("このパターン構文は未対応です")),
+            c => {
+                self.upper |= c.is_uppercase();
+                Token::Atom(Expr::Literal(c))
+            }
+        })
+    }
+    fn tokens(&mut self) -> Result<(Vec<Token>, Vec<usize>), Error> {
+        let mut tokens = Vec::new();
+        let mut offsets = Vec::new();
+        while let Some(c) = self.take() {
+            let start = self.at - c.len_utf8();
+            macro_rules! emit {
+                ($token:expr) => {{
+                    let token = $token;
+                    tokens.push(token);
+                    offsets.push(start);
+                }};
+            }
+
+            if c == '\\' {
+                let Some(c) = self.take() else {
+                    emit!(Token::Atom(Expr::Literal('\\')));
+                    break;
+                };
+                match c {
+                    'v' => {
+                        self.mode = Mode::VeryMagic;
+                        continue;
+                    }
+                    'm' => {
+                        self.mode = Mode::Magic;
+                        continue;
+                    }
+                    'M' => {
+                        self.mode = Mode::NoMagic;
+                        continue;
+                    }
+                    'V' => {
+                        self.mode = Mode::VeryNoMagic;
+                        continue;
+                    }
+                    'c' => {
+                        self.case = Case::Ignore;
+                        continue;
+                    }
+                    'C' => {
+                        if self.case != Case::Ignore {
+                            self.case = Case::Sensitive;
+                        }
+                        continue;
+                    }
+                    'z' => {
+                        emit!(Token::Atom(match self.take() {
+                            Some('s') => Expr::StartMatch,
+                            Some('e') => Expr::EndMatch,
+                            _ => return Err(self.error("未対応のz構文です")),
+                        }));
+                        continue;
+                    }
+                    '1'..='9' => {
+                        emit!(Token::Atom(Expr::Backreference(c as usize - '0' as usize)));
+                        continue;
+                    }
+                    '_' => {
+                        let c = self.take().ok_or_else(|| self.error("_構文が途中です"))?;
+                        let atom = match c {
+                            '.' => Expr::Any(true),
+                            '[' => self.class(true)?,
+                            '^' => Expr::StartLine,
+                            '$' => Expr::EndLine,
+                            c => self
+                                .builtin(c, true)
+                                .ok_or_else(|| self.error("未対応の_構文です"))?,
+                        };
+                        emit!(Token::Atom(atom));
+                        continue;
+                    }
+                    'n' | 'r' | 't' | 'e' | 'b' => {
+                        emit!(Token::Atom(Expr::Literal(match c {
+                            'n' => '\n',
+                            'r' => '\r',
+                            't' => '\t',
+                            'e' => '\x1b',
+                            _ => '\x08',
+                        })));
+                        continue;
+                    }
+                    c if self.builtin(c, false).is_some() => {
+                        emit!(Token::Atom(self.builtin(c, false).unwrap()));
+                        continue;
+                    }
+                    'f' | 'F' | 'i' | 'I' | 'k' | 'K' | 'p' | 'P' | 'Z' | '0' => {
+                        return Err(self.error("この文字クラスは未対応です"));
+                    }
+                    '\\' => {
+                        emit!(Token::Atom(Expr::Literal('\\')));
+                        continue;
+                    }
+                    _ => {}
+                }
+                emit!(if self.magic(c) {
+                    Token::Atom(Expr::Literal(c))
+                } else {
+                    self.special(c)?
+                });
+            } else {
+                emit!(if self.magic(c) {
+                    self.special(c)?
+                } else {
+                    self.upper |= c.is_uppercase();
+                    Token::Atom(Expr::Literal(c))
+                });
+            }
+        }
+        for (index, token) in tokens.iter().enumerate() {
+            if matches!(token, Token::Atom(Expr::Visual)) && index != 0 && index + 1 != tokens.len()
+            {
+                return Err(Error::Parse {
+                    offset: offsets[index],
+                    message: "%Vはパターンの先頭か末尾に置いてください",
+                });
+            }
+        }
+        Ok((tokens, offsets))
+    }
+}
+struct Parser {
+    tokens: Vec<Token>,
+    offsets: Vec<usize>,
+    end: usize,
+    at: usize,
+    groups: usize,
+    closed: [bool; 10],
+}
+impl Parser {
+    fn error(&self, message: &'static str) -> Error {
+        Error::Parse {
+            offset: self.offsets.get(self.at).copied().unwrap_or(self.end),
+            message,
+        }
+    }
+    fn expression(&mut self, nested: bool, depth: usize) -> Result<Expr, Error> {
+        if depth > 64 {
+            return Err(self.error("パターンの入れ子が深すぎます"));
+        }
+        let mut branches = Vec::new();
+        let mut sequence = Vec::new();
+        while let Some(token) = self.tokens.get(self.at).cloned() {
+            match token {
+                Token::Close => {
+                    if !nested {
+                        return Err(self.error("余分な閉じ括弧です"));
+                    }
+                    break;
+                }
+                Token::Alt => {
+                    self.at += 1;
+                    branches.push(pack(sequence));
+                    sequence = Vec::new();
+                    continue;
+                }
+                Token::Star
+                | Token::Plus
+                | Token::Optional
+                | Token::Bounds(..)
+                | Token::Look(_) => {
+                    self.at += 1;
+                    if matches!(token, Token::Star)
+                        && matches!(sequence.last(), Some(Expr::StartLine))
+                    {
+                        sequence.push(Expr::Literal('*'));
+                        continue;
+                    }
+                    let Some(previous) = sequence.pop() else {
+                        if matches!(token, Token::Star) {
+                            sequence.push(Expr::Literal('*'));
+                            continue;
+                        }
+                        return Err(self.error("繰り返すアトムがありません"));
+                    };
+                    if matches!(previous, Expr::Repeat { .. }) {
+                        return Err(self.error("繰り返しを連続して指定できません"));
+                    }
+                    let node = match token {
+                        Token::Look(kind) => Expr::Look {
+                            expr: Box::new(previous),
+                            kind,
+                        },
+                        Token::Star => Expr::Repeat {
+                            expr: Box::new(previous),
+                            min: 0,
+                            max: None,
+                            greedy: true,
+                        },
+                        Token::Plus => Expr::Repeat {
+                            expr: Box::new(previous),
+                            min: 1,
+                            max: None,
+                            greedy: true,
+                        },
+                        Token::Optional => Expr::Repeat {
+                            expr: Box::new(previous),
+                            min: 0,
+                            max: Some(1),
+                            greedy: true,
+                        },
+                        Token::Bounds(min, max, greedy) => Expr::Repeat {
+                            expr: Box::new(previous),
+                            min,
+                            max,
+                            greedy,
+                        },
+                        _ => unreachable!(),
+                    };
+                    if node.depth() > 128 {
+                        return Err(self.error("パターンの入れ子が深すぎます"));
+                    }
+                    sequence.push(node);
+                    continue;
+                }
+                _ => {}
+            }
+            self.at += 1;
+            let node = match token {
+                Token::Open(capture) => {
+                    let id = if capture {
+                        self.groups += 1;
+                        if self.groups > 9 {
+                            return Err(self.error("キャプチャが多すぎます"));
+                        }
+                        Some(self.groups)
+                    } else {
+                        None
+                    };
+                    let expr = self.expression(true, depth + 1)?;
+                    if !matches!(self.tokens.get(self.at), Some(Token::Close)) {
+                        return Err(self.error("括弧が閉じられていません"));
+                    }
+                    self.at += 1;
+                    if let Some(id) = id {
+                        self.closed[id] = true;
+                    }
+                    Expr::Group {
+                        id,
+                        expr: Box::new(expr),
+                    }
+                }
+                Token::Atom(Expr::Backreference(id)) => {
+                    if !self.closed[id] {
+                        return Err(self.error("未定義の後方参照です"));
+                    }
+                    Expr::Backreference(id)
+                }
+                Token::Atom(atom) => atom,
+                Token::Caret(always) => {
+                    if always
+                        || sequence.is_empty()
+                        || matches!(sequence.last(), Some(Expr::Literal('\n')))
+                    {
+                        Expr::StartLine
+                    } else {
+                        Expr::Literal('^')
+                    }
+                }
+                Token::Dollar(always) => {
+                    if always
+                        || matches!(
+                            self.tokens.get(self.at),
+                            None | Some(
+                                Token::Alt | Token::Close | Token::Atom(Expr::Literal('\n'))
+                            )
+                        )
+                    {
+                        Expr::EndLine
+                    } else {
+                        Expr::Literal('$')
+                    }
+                }
+                _ => unreachable!(),
+            };
+            if node.depth() > 128 {
+                return Err(self.error("パターンの入れ子が深すぎます"));
+            }
+            sequence.push(node);
+        }
+        branches.push(pack(sequence));
+        Ok(if branches.len() == 1 {
+            branches.pop().unwrap()
+        } else {
+            Expr::Alternative(branches)
+        })
+    }
+}
+fn pack(mut nodes: Vec<Expr>) -> Expr {
+    match nodes.len() {
+        0 => Expr::Empty,
+        1 => nodes.pop().unwrap(),
+        _ => Expr::Sequence(nodes),
+    }
+}
+pub fn parse(pattern: &str) -> Result<Ast, Error> {
+    let mut lexer = Lexer {
+        text: pattern,
+        at: 0,
+        mode: Mode::Magic,
+        case: Case::Options,
+        upper: false,
+    };
+    let (tokens, offsets) = lexer.tokens()?;
+    let mut parser = Parser {
+        tokens,
+        offsets,
+        end: pattern.len(),
+        at: 0,
+        groups: 0,
+        closed: [false; 10],
+    };
+    let expr = parser.expression(false, 0)?;
+    Ok(Ast {
+        expr,
+        case: lexer.case,
+        has_uppercase: lexer.upper,
+        groups: parser.groups,
+    })
+}
