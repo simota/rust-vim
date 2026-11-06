@@ -105,12 +105,41 @@ impl Default for ExpansionControl<'_> {
         }
     }
 }
-impl ExpansionControl<'_> {
+impl<'a> ExpansionControl<'a> {
+    pub(super) fn start(self) -> ExpansionDeadline<'a> {
+        ExpansionDeadline {
+            control: self,
+            started: Instant::now(),
+        }
+    }
+
     pub(super) fn check(self) -> Result<(), IoError> {
         if self.cancelled.load(Ordering::Acquire) {
             Err(IoError("ファイル名展開を中断しました".into()))
         } else {
             Ok(())
         }
+    }
+}
+
+pub(super) struct ExpansionDeadline<'a> {
+    control: ExpansionControl<'a>,
+    started: Instant,
+}
+impl<'a> ExpansionDeadline<'a> {
+    pub(super) fn check(&self) -> Result<(), IoError> {
+        self.control.check()?;
+        if self.started.elapsed() >= self.control.timeout {
+            Err(IoError("ファイル名展開が期限を超えました".into()))
+        } else {
+            Ok(())
+        }
+    }
+    pub(super) fn remaining(&self) -> Result<ExpansionControl<'a>, IoError> {
+        self.check()?;
+        Ok(ExpansionControl {
+            timeout: self.control.timeout.saturating_sub(self.started.elapsed()),
+            cancelled: self.control.cancelled,
+        })
     }
 }

@@ -290,3 +290,44 @@ fn cancelled_filename_pipeline_does_not_start_expansion() {
     );
     assert!(std::fs::read_dir(temp.path()).unwrap().next().is_none());
 }
+
+#[test]
+fn expired_deadline_rejects_internal_filename_candidates() {
+    use rust_vim::fileio::{ExpansionControl, expand_filename_candidates_controlled};
+    let temp = tempfile::tempdir().unwrap();
+    fs::write(temp.path().join("candidate"), b"").unwrap();
+    let cancelled = std::sync::atomic::AtomicBool::new(false);
+    let result = expand_filename_candidates_controlled(
+        Path::new("cand*"),
+        temp.path(),
+        Path::new("/bin/sh"),
+        false,
+        true,
+        ExpansionControl {
+            timeout: std::time::Duration::ZERO,
+            cancelled: &cancelled,
+        },
+    );
+    assert!(result.is_err(), "expired glob returned {result:?}");
+}
+
+#[test]
+fn filename_deadline_includes_environment_preprocessing() {
+    use rust_vim::fileio::{ExpansionControl, resolve_filename_pattern_controlled};
+    let temp = tempfile::tempdir().unwrap();
+    let cancelled = std::sync::atomic::AtomicBool::new(false);
+    let result = resolve_filename_pattern_controlled(
+        Path::new("$SLOW"),
+        temp.path(),
+        Path::new("/bin/sh"),
+        |_| {
+            std::thread::sleep(std::time::Duration::from_millis(20));
+            Some("candidate".into())
+        },
+        ExpansionControl {
+            timeout: std::time::Duration::from_millis(1),
+            cancelled: &cancelled,
+        },
+    );
+    assert!(result.is_err(), "preprocessing reset deadline: {result:?}");
+}

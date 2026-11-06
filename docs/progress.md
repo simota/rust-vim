@@ -1272,3 +1272,11 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - scripts/pty-expansion-cancel.pyをCIへ追加。実shellのstarted marker後に物理Ctrl-Cを送り、保留していたq!を取り消し、2秒以内に後続の:wq outputで正しいバイトを保存・正常終了・端末復元する。さらに3秒後のfinished markerがないことを検査し、単に応答を無視する実装を検出する。最初のpty試行はASCII複数文字がANSI描画で分断されるため開始token待ちでexit1。描画記録から原因を確認し、既存ptyと同じ1文字の日本語tokenで待つよう修正して成功（/tmp/rust-vim-cancel-pty.log）。期待バイトや取消/時間条件は弱めていない。
 - /tmp/rust-vim-cancel-notify-result.json/checks.logは2026-11-06T11:11:57.091810Z returncode0（session14716）。変更crate tests、fmt check、workspace/all-targets/all-features clippy -D warnings、workspace/all-features tests569/ignore0、全feature workspace build、ex-driver build、Native Expatterns24/relative24、既存pty39、新規取消pty1が成功。同-audit.jsonへterminal0/569/ignore0/24/24/39/1を記録。CIは取消pty追加だけで既存コーパス・比較fieldを保つ。git diff --check成功。Rust変更は単体/実worker/pty、Pythonは実ptyで実行検証、文書はコードと実測に照合。
 - 次は通常glob走査中の取消と、shell/期限の設定、追加構文・再帰globを進める。その他のM3、M4/M5、最新clone全条件も残る。今回の検証は全CIや最新の性能計測とは扱わない。goal active/PARTIAL、人の確認待ちは既存4件のみ。
+
+
+## 通常globの取消と要求全体の期限（2026-11-06）
+
+- glob_paths_controlledを追加し、各要素/親/エントリと照合途中のcheckpointで取消/期限を確認する。中断時は部分候補を返さない。環境前処理・glob・shell・出力解釈・絶対名解決には残り時間を渡し、段階ごとに期限をリセットしない。ファイルシステム呼出しやlookup自体の強制中断は行わず、戻った時点で検査する。
+- 先行テスト2件は期限ゼロと遅いlookupでもOkになる反例でexit101（/tmp/rust-vim-glob-control-before.log）。実装後の変更crate tests成功（同-after.log）。追加の確定的なcheckpoint注入2件で列挙/長い名前の照合中のエラー伝播を確認し、公開APIの2件と合わせ4テストを追加した。通常の候補・順序・raw bytesの意味は保つ。
+- /tmp/rust-vim-glob-control-result.json/checks.logは2026-11-06T11:15:37.081816Z returncode0（session82207）。変更crate tests、fmt check、workspace/all-targets/all-features clippy -D warnings、workspace/all-features tests573/ignore0、5driver build、Native component1980/paths47/shell12/候補9/pipeline14、全feature実行ファイルbuild、取消pty1が成功。同-audit.jsonへterminal0と全件数を保存。Rust6ファイルは単体/driver/実ptyで実行検証、文書はコードと実測へ照合。git diff --check成功。CI/コーパス/比較fieldは変更しない。
+- 次は環境値から現れる特殊展開のNative確認と接続、設定shell/期限、再帰globへ進む。ファイルMVP全体・他M3・M4/M5・最新clone全条件は未達。goal active/PARTIAL、人の確認待ちは既存4件のみ。

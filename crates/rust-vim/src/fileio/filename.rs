@@ -293,7 +293,8 @@ pub fn resolve_filename_pattern_controlled(
     lookup: impl FnMut(&OsStr) -> Option<std::ffi::OsString>,
     control: super::process::ExpansionControl<'_>,
 ) -> Result<rv_engine::ResolvedFilename, rv_core::IoError> {
-    control.check()?;
+    let deadline = control.start();
+    deadline.check()?;
     let expanded = expand_environment(path, lookup);
     if expanded != path && special_shell_pattern(&expanded)? {
         return Err(rv_core::IoError(
@@ -302,12 +303,18 @@ pub fn resolve_filename_pattern_controlled(
     }
     let candidates = if special_shell_pattern(&expanded)? {
         super::shell::expand_filename_candidates_controlled(
-            &expanded, cwd, shell, false, true, control,
+            &expanded,
+            cwd,
+            shell,
+            false,
+            true,
+            deadline.remaining()?,
         )?
     } else {
         match prepare_environment(&expanded, |_| None) {
             EnvironmentExpansion::Internal(pattern) => {
-                let paths = super::glob::glob_paths(&pattern, cwd)?;
+                let paths =
+                    super::glob::glob_paths_controlled(&pattern, cwd, deadline.remaining()?)?;
                 if paths.is_empty() {
                     vec![super::shell::literal_pattern(&pattern)]
                 } else {
@@ -316,13 +323,19 @@ pub fn resolve_filename_pattern_controlled(
             }
             EnvironmentExpansion::Shell(pattern) => {
                 super::shell::expand_filename_candidates_controlled(
-                    &pattern, cwd, shell, true, true, control,
+                    &pattern,
+                    cwd,
+                    shell,
+                    true,
+                    true,
+                    deadline.remaining()?,
                 )?
             }
         }
     };
-    control.check()?;
+    deadline.check()?;
     let value = super::shell::single_filename(candidates)?;
     let absolute = absolute_filename(&value, cwd);
+    deadline.check()?;
     Ok(rv_engine::ResolvedFilename { value, absolute })
 }

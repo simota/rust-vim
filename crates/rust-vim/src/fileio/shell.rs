@@ -41,13 +41,14 @@ pub fn expand_filename_candidates_controlled(
     allow_missing: bool,
     control: super::process::ExpansionControl<'_>,
 ) -> Result<Vec<PathBuf>, IoError> {
-    control.check()?;
+    let deadline = control.start();
+    deadline.check()?;
     if matches!(
         super::filename::prepare_filename_pattern(pattern, |_| None)?,
         super::filename::EnvironmentExpansion::Internal(_)
     ) {
-        let paths = super::glob::glob_paths(pattern, cwd)?;
-        control.check()?;
+        let paths = super::glob::glob_paths_controlled(pattern, cwd, deadline.remaining()?)?;
+        deadline.check()?;
         return Ok(if paths.is_empty() && allow_missing {
             vec![literal_pattern(pattern)]
         } else {
@@ -104,8 +105,12 @@ pub fn expand_filename_candidates_controlled(
         .arg(OsString::from_vec(script))
         .current_dir(cwd)
         .stdin(Stdio::null());
-    let output =
-        super::process::run_expansion_process(&mut command, control.timeout, control.cancelled)?;
+    let remaining = deadline.remaining()?;
+    let output = super::process::run_expansion_process(
+        &mut command,
+        remaining.timeout,
+        remaining.cancelled,
+    )?;
     if !output.status.success() {
         return Err(IoError(format!(
             "ファイル名展開のシェルが失敗しました: {}",
@@ -120,6 +125,7 @@ pub fn expand_filename_candidates_controlled(
         .strip_suffix(&[separator])
         .unwrap_or(&output.stdout);
     for row in bytes.split(|&b| b == separator) {
+        deadline.check()?;
         let row = if nul { row } else { row.trim_ascii_start() };
         if row.is_empty() && !allow_missing {
             continue;
@@ -133,6 +139,7 @@ pub fn expand_filename_candidates_controlled(
         }
         paths.push(path);
     }
+    deadline.check()?;
     if allow_missing && output.stdout.is_empty() {
         return Ok(vec![literal_pattern(pattern)]);
     }
