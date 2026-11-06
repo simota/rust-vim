@@ -421,3 +421,8 @@ Native87件の観測により通常/先頭/末尾/空/Unicode、undo/redo、comm
 ## 部分範囲保存のsnapshot
 
 Snapshot::select_linesは0始まりの半開行範囲を受け、保存用の不変snapshotを返す。選択範囲の末尾区切りLFを除き、ファイル末尾のLFは既存FileOptionsへ委ねる。原バイトの位置を範囲先頭からの座標へ移し、通知照合用versionは元snapshotと同じにする。元Bufferへの編集や一時Bufferでの再構成は行わない。全文ならcloneして既存の共有と空ファイル状態を保つ。部分範囲なら空文字でも空行であって空ファイルではない。後続の保存側では全文保存と部分保存を別途保持して、成功しただけで元Bufferを未変更にしない。見直し条件は改行/文字コード/原バイトの保存にNative反例が出た場合。
+
+
+## 部分範囲保存の版と終了
+
+FileCommand::WriteRangeはSnapshot::select_linesで選んだ内容を既存保存ワーカーへ渡す。PendingSave.wholeで元Bufferの保存版更新と保存I/Oの成功を区別する。部分上書き後はmetadataだけを新しくし、dirtyと元FileOptionsは維持する。保存出力のendoflineだけを範囲末尾に応じて変える。`:wq` は保存成功後、dirtyが残る場合にforceがなければ終了を拒否し、後続の `q` はdirty判定に従う。操作マークは保存範囲の行頭へ更新する。見直し条件はNative差分での追加反例。追記/shell/++指定/検索アドレス等のM3残件はこの接続では完了しない。

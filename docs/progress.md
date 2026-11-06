@@ -1034,3 +1034,34 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - 新規3先行テストはAPI未定義でexit101（/tmp/rust-vim-partial-snapshot-before.log）、実装後core全test成功（同-partial-snapshot-core.log）。原バイトの座標補正、元snapshot/version不変、全文、無効範囲、日本語の中間複数行、末尾空行と空ファイルの区別を検証。最終同-partial-snapshot-result.json/checks.logは2026-11-06T09:11:15.765602Z returncode0、fmt、全target/all-feature clippy -D warnings、workspace tests505/ignore0が成功。Rust2ファイルはexecuted、判断/進捗は実装へ照合してinspected。
 - 末尾LFなしのファイルに対しNativeをset nofixeolで固定し、1/2/3/1,2/2,3の範囲保存バイトを観測（同-partial-eol-native.json）。最終行を含まない範囲はLFあり、最終行を含む範囲は元のLFなしを保持した。次のengine接続では部分snapshotだけでなくWriteOptions.endoflineも範囲に合わせる必要がある。
 - まだExecutor/保存APIから部分snapshotを使っておらず、範囲:wの実操作成功とは数えない。次は構造化した範囲保存、force拒否、dirty維持、metadata更新とEx継続を先行テストへ固定して接続する。ファイルMVP/他M3/M4/M5/最終cloneは未達、goal active/PARTIAL、人の確認待ちは既存4件。今回もprogress。
+
+## 範囲:wの接続（作業中）
+
+- 前turnはd109378で行snapshotを追加したprogress。今回も作業指示/進捗と保存状態機械を再読。FileCommand::WriteRangeを追加し、Executorから解決した行範囲を渡すよう接続した。PendingSave.wholeを保持し、部分保存はmetadataだけを更新してsaved_versionsを変えない。現在ファイルへの部分上書きはforceを要求し、最終行を含まない範囲は末尾LFを立てる。先行2統合テストは実装前exit101、実装後成功（/tmp/rust-vim-write-range-before.log/after.log）。
+- 実ファイルと全状態を比較するscripts/differential-ex-write-range.pyを追加（8範囲×別名/強制現在名/通常現在名の24件を予定）。初回case0の0w otherは保存バイト一致だが]だけNative=[1,1]/Rust=[1,2]（同-write-range-failure.json、同-write-range-native.log）。保存範囲の操作mark更新が必要。全24件成功とは数えない。
+- 同-write-range-checks-result.json/logは2026-11-06T09:13:45.007103Z returncode101。fmt/clippyは成功したがrv-ex/tests/execution.rsのinvalid_arguments_and_unimplemented_file_forms_do_not_emit_a_save_or_quitに残る1write fileの拒否期待が失敗。これは新機能により実行可能になったケースなので、削除せず同じ入力の保存snapshotと結果を検証する期待へ更新する必要がある。他の未実装形式の拒否を保持する。次は操作markのNative反例を先行テストに固定して補正し、既存テストを新仕様へ更新して全チェックをやり直す。
+- runtime/test/scriptは未コミット。保存失敗/版不一致/部分wqとEx継続、Native24件/pty/CI接続も残る。ファイルMVP・M3残件/M4/M5/最終cloneは未達。今回も実装と新しい失敗の切り分けによるprogress、goal active/PARTIAL。
+
+
+## 範囲保存マークと部分wqの反例
+
+- 再開時に直前のprocess/logを確認。操作マーク修正後のrv-ex全testとNative24件は成功（/tmp/rust-vim-write-marks-after.log、同-write-range-native2.log）。旧1write file拒否テストは同じ入力の保存snapshot/完了状態の検証へ更新し、他の拒否ケースを保持した。
+- 保存失敗/保存版不一致/重複応答のpartial wqテストを追加し成功。ptyへ範囲保存を追加すると、Nativeのread % | 2wq outputが保存後E37/E162で終了拒否になった（同-write-range-pty.log）。単に保存成功で終了するという仮説が誤りだった。先行partial_write_quit_to_another_file_requires_force_to_discard_changesはQuitが返るため失敗（同-partial-wq-before.log exit101）。PendingSaveへforceを保持し、部分保存後dirtyならforceなしの終了を拒否してEx残部を破棄するよう補正した。変更後rv-engine/rv-ex全testsは成功（同-partial-wq-after.log、session49603）。ptyの同じケースを失敗/存続期待に訂正し、force版を追加して計21件とした。既存16件は保持。
+- 全検証は同-write-range-final-checks.sh、同-write-range-final-result.json/log、session36683、wrapper1456797/child1456924で進行中。開始時ソースではworkspace/fmt/clippy/buildとNative write24/read87が通過したが、途中で上のNative反例に基づいてruntimeとptyを変更したため、このrunを最新ソース全検証として数えない。現在のex-driver/実行ファイルもforce判定修正前のbuildである。次回はこのrunのterminalとprocessを確認してから、**別の結果ファイルへ**最新ソースで全検証をやり直す。静かなログを理由に再起動しない。
+- ci.shには範囲保存差分1行を追加、sh -nとdiff --checkを確認。design/decisionsへ保存版とmetadata、操作mark、部分wqの終了判定を反映した。全体完走と最新ptyはまだ未検証、runtime/test/script/docsは未コミット。ファイルMVP/M3残件/M4/M5/最終cloneは未達。今回も反例の再現・補正によるprogress、goal active/PARTIAL、人の確認待ちは既存4件。
+
+
+## 別名への全文wqの終了保護
+
+- 前turnは部分wqのNative反例を補正したprogress。今回も作業指示/進捗を再読し、旧wrapper1456797/child1456924が生存していることを確認して同session36683を待機。2026-11-06T09:21:07.093655Z returncode1で終了し、古い実行ファイルの部分wqが期待に反してQuitしたことを確認した。静かなログを根拠に再起動していない。
+- 新しい同-write-range-verified-result.json/log（session58029、wrapper1471837/child1471914）へ全検証を開始。並行したNative調査で、全文のw otherもdirtyを保持し、wq otherはE162で終了を拒否することを確認（同-write-other-modified-native.jsonの5件、同-wq-other-native.jsonの4件）。partialだけを条件にする前回補正が狭すぎた。既存テストへ全文/forceの2ケースを追加し、同-whole-wq-before.logでQuit不一致exit101を再現。終了判定をforceとis_modifiedで行うよう補正し、同-whole-wq-after.logでrv-engine/rv-ex全test成功。ptyは既存21件を保持して全文wqの通常/forceを追加し23件へ拡張。
+- この追加修正もverified runのbuild後なので、そのrunを最新ソース全検証には数えない。開始時のmanifest同-write-range-verified-source.jsonは現在のsaving.rs/testと一致しない。次は同session58029のterminalを確認してから別の結果ファイルで最新ソースのcrate/fmt/clippy/workspace/build/Native/ptyを通す。design/decisionsも部分限定を外して実観測へ合わせた。引き続き未コミット、ファイルMVP/M3残件/M4/M5/最終cloneは未達。goal active/PARTIAL、人の確認待ちの追加はなし。
+
+
+## 範囲保存の最終検証とコミット
+
+- verified runは2026-11-06T09:23:51.095549Z returncode1で終了し、旧binaryのwq outputがQuitしたことを確認。最新のforce/dirty判定を含めて同-write-range-complete-checks.shを実行し、同-result.json/logは2026-11-06T09:27:12.926139Z returncode0（session17006）。変更crate tests、fmt check、workspace/all-targets/all-features clippy -D warnings、workspace/all-features tests510/ignore0、全feature build、ex-driver buildが成功した。
+- 同一RustソースでNative write24/read87/edit36の全状態比較、pty Ex23/load/save/undo7/macro8/interrupt5が成功。空ファイル/空行/日本語の3件を既存24件へ追加した範囲保存差分も27/27成功（同-write-range-expanded-native.log、session86193 exit0）。単発調査で空ファイルだけ不一致に見えたのはRust側入力にだけLFを付けた比較コードの不備であり、vim_stateと同じ空ファイルの初期化へ合わせた。全状態/保存バイトの比較は保持している。
+- 同-write-range-complete-audit.jsonでterminal0、510/ignore0、全marker、crates配下133 Rust/Cargo.tomlの開始時hashと現在hashの一致、既存CI全行保持を検証した。今回のmanifest対象は同-source.jsonに列挙した133ファイルで、過去の異なる範囲のmanifest件数と混同しない。CIには範囲保存差分1行だけを追加し、sh -nとgit diff --checkも成功。Rust4ファイルとPython2ファイルはexecuted、ci.shは構文/配線/旧コマンド保持/追加コマンド実行で検証、design/decisions/progressは実装と実測へ照合してinspected。
+- 範囲snapshot、末尾LF、部分上書きのforce、dirty維持とmetadata更新、操作mark、保存失敗/版不一致/重複応答、全文/部分の別名wqの終了保護を実装した。チェックリストのファイルMVPは追加filename形式/検索アドレス/shell/追記等が残るため変更しない。このローカル単位検証を全scripts/ci.shや最新clone/最新性能の成功とは扱わない。M3残件/M4/M5/最終cloneは未達、goal active/PARTIAL。
+- 次のfilename修飾子へ向けたNative13観測を同-filename-modifiers-native.jsonへ保存した。:p/:h/:t/:r/:eと連結を確認し、:e:eはtar.gzのように拡張子を広げるため単純なPath.extensionの反復では一致しない。まだRust実装成功には数えない。次はこの仕様を先行テストへ固定して実装する。人の確認待ちは既存4件のみ。

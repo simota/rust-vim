@@ -14,6 +14,7 @@ python3 scripts/pty-save.py
 python3 scripts/pty-ex.py
 python3 scripts/differential-ex-edit.py
 python3 scripts/differential-ex-read.py
+python3 scripts/differential-ex-write-range.py
 python3 scripts/pty-key.py
 python3 scripts/pty-undo.py
 python3 scripts/pty-repeat.py

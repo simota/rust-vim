@@ -13,10 +13,7 @@ impl ExHandler for Executor {
             return Ok(Vec::new());
         };
         let name = command.command.name;
-        if name != "read"
-            && command.range != RangeSpec::Default
-            && !(command.range == RangeSpec::Whole && matches!(name, "write" | "wq"))
-        {
+        if !matches!(name, "read" | "write" | "wq") && command.range != RangeSpec::Default {
             return Err("このコマンドの範囲指定はまだ実行できません".into());
         }
         let operation = match name {
@@ -46,11 +43,31 @@ impl ExHandler for Executor {
                 path: filename(editor, command.arguments)?,
                 force: command.force,
             },
-            "write" | "wq" => FileCommand::Write {
-                path: filename(editor, command.arguments)?,
-                force: command.force,
-                quit: name == "wq",
-            },
+            "write" | "wq" => {
+                let range = if command.range == RangeSpec::Default {
+                    RangeSpec::Whole
+                } else {
+                    command.range
+                };
+                let range = crate::resolve_range(
+                    &range,
+                    editor.cursor().0 + 1,
+                    editor.buffer().line_count(),
+                    |base, _| match base {
+                        crate::AddressBase::Mark(name) => editor
+                            .mark(*name)
+                            .map(|pos| pos.line + 1)
+                            .ok_or("マークがありません".into()),
+                        _ => Err("検索アドレスは未実装です".into()),
+                    },
+                )?;
+                FileCommand::WriteRange {
+                    path: filename(editor, command.arguments)?,
+                    force: command.force,
+                    quit: name == "wq",
+                    lines: range.first.max(1) - 1..range.last.max(1),
+                }
+            }
             "quit" => {
                 if !command.arguments.is_empty() {
                     return Err("quitに余分な引数があります".into());

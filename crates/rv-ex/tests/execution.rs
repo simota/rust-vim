@@ -146,10 +146,15 @@ fn current_and_alternate_filename_expansion_preserve_the_requested_target() {
 
 #[test]
 fn invalid_arguments_and_unimplemented_file_forms_do_not_emit_a_save_or_quit() {
+    // 実装済みになった同じ入力も、保存内容と完了状態まで検証する。
+    let mut supported = editor();
+    let effects = keys(&mut supported, ":1write file\r");
+    let (id, version) = request(&effects, "file", false);
+    assert!(supported.handle(saved(id, version)).is_empty());
+    assert!(!supported.is_modified());
     for command in [
         "quit! extra",
         "%quit!",
-        "1write file",
         "write !cat",
         "write >>file",
         "write ++enc=utf-8 file",

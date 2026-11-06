@@ -4,6 +4,12 @@ use std::path::PathBuf;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum FileCommand {
+    WriteRange {
+        path: Option<PathBuf>,
+        force: bool,
+        quit: bool,
+        lines: std::ops::Range<usize>,
+    },
     Read {
         path: Option<PathBuf>,
         after: usize,
@@ -33,6 +39,8 @@ pub(super) struct PendingSave {
     options: FileOptions,
     quit: bool,
     associate: bool,
+    whole: bool,
+    force: bool,
 }
 impl Editor {
     pub(super) fn is_pending_save(&self, request: RequestId) -> bool {
@@ -94,6 +102,12 @@ impl Editor {
     }
     pub fn execute_file_command(&mut self, command: FileCommand) -> Result<Vec<Effect>, String> {
         match command {
+            FileCommand::WriteRange {
+                path,
+                force,
+                quit,
+                lines,
+            } => self.write_command(path, force, quit, Some(lines)),
             FileCommand::Read { path, after } => self.read_command(path, after),
             FileCommand::Edit { path, force } => self.edit_command(path, force),
             FileCommand::Quit { force } => {
@@ -104,7 +118,7 @@ impl Editor {
                 }
             }
             FileCommand::Recover => self.recover_command(),
-            FileCommand::Write { path, force, quit } => self.write_command(path, force, quit),
+            FileCommand::Write { path, force, quit } => self.write_command(path, force, quit, None),
         }
     }
     fn write_command(
@@ -112,10 +126,20 @@ impl Editor {
         path: Option<PathBuf>,
         force: bool,
         quit: bool,
+        lines: Option<std::ops::Range<usize>>,
     ) -> Result<Vec<Effect>, String> {
         if self.pending_save.is_some() {
             return Err("保存が完了するまでお待ちください".into());
         }
+        let count = self.buffer().line_count();
+        let lines = lines.unwrap_or(0..count);
+        let whole = lines == (0..count);
+        let ends_at_eof = lines.end == count;
+        let snapshot = self
+            .buffer()
+            .snapshot()
+            .select_lines(lines.clone())
+            .ok_or("行番号が範囲外です")?;
         let file = self.file_state();
         let path = path.or_else(|| {
             self.buffer_names
@@ -133,6 +157,9 @@ impl Editor {
             .buffer_names
             .get(&self.windows[self.active_window].buffer);
         let associate = current_name.is_none_or(|name| *name == path);
+        if !whole && !force && current_name.is_some_and(|name| *name == path) {
+            return Err("バッファの一部を上書きするには ! が必要です".into());
+        }
         let format = file.map_or_else(FileOptions::default, |file| file.options);
         let mut options = WriteOptions {
             format,
@@ -151,7 +178,19 @@ impl Editor {
             .expect("request ID overflow");
         let request = RequestId(self.next_request);
         let id = self.windows[self.active_window].buffer;
-        let snapshot = self.buffers[id].snapshot();
+        self.buffers[id].set_operation_marks(
+            rv_core::Pos {
+                line: lines.start,
+                byte: 0,
+            },
+            rv_core::Pos {
+                line: lines.end - 1,
+                byte: 0,
+            },
+        );
+        if !ends_at_eof {
+            options.format.endofline = true;
+        }
         if snapshot.is_empty_buffer() {
             options.format.endofline = false;
         }
@@ -171,6 +210,8 @@ impl Editor {
             options: format,
             quit,
             associate,
+            whole,
+            force,
         });
         self.message = Some("保存中".into());
         Ok(vec![Effect::SaveFile {
@@ -207,6 +248,8 @@ impl Editor {
             quit: false,
             associate: true,
             recovery: true,
+            whole: true,
+            force: false,
         });
         self.message = Some("元ファイルを復元中".into());
         Ok(vec![Effect::RecoverFile {
@@ -234,8 +277,10 @@ impl Editor {
             Ok(saved) if saved.version == pending.version => {
                 succeeded = true;
                 if pending.associate {
-                    self.saved_versions
-                        .insert(pending.buffer, pending.state_version);
+                    if pending.whole {
+                        self.saved_versions
+                            .insert(pending.buffer, pending.state_version);
+                    }
                     self.files.insert(
                         pending.buffer,
                         BufferFile {
@@ -263,6 +308,10 @@ impl Editor {
                     && self.windows[self.active_window].buffer == pending.buffer
                     && self.buffers[pending.buffer].version() == pending.version
                 {
+                    if !pending.force && self.is_modified() {
+                        self.message = Some("未保存の変更があります".into());
+                        return self.finish_ex_io(request, false, Vec::new());
+                    }
                     return self.finish_ex_io(request, true, vec![Effect::Quit]);
                 }
             }
