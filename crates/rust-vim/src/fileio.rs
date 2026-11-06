@@ -1,6 +1,7 @@
 //! ファイルの復号・符号化と保存。
 mod filename;
 mod glob;
+mod process;
 mod shell;
 pub use filename::{
     EnvironmentExpansion, absolute_filename, expand_environment, path_modifiers,
@@ -8,6 +9,7 @@ pub use filename::{
     resolve_filename_pattern, startup_filename,
 };
 pub use glob::{glob_component_matches, glob_paths};
+pub use process::run_expansion_process;
 pub use shell::{expand_filename_candidates, shell_expand_paths, single_filename};
 mod recovery;
 mod saving;

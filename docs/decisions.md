@@ -541,3 +541,10 @@ resolve_filename_patternはEx用の初期環境前処理、内部globまたはsh
 ExpandFilenameはパターンと要求IDを持ち、既存PendingExの履歴/再開/取消経路を使う。rv-exは引用済み文字の位置を保持し、ワイルドカードを含む全体パターンでescapeを復元する。%/#から挿入したファイル名中の特殊文字もliteralとして保持する。応答のパスはExへ埋め戻さず、そのままFileCommandへ渡す。
 
 main/ex-driverはcwdとSHELL（未設定なら/bin/sh）を取得し、I/O側のパイプラインを呼ぶ。環境参照は指定名だけを取得する。shellオプションの:set対応、プロセスのcancel/timeout、変数値由来の特殊構文と再帰globは未完了として残す。
+
+
+## 展開プロセスの期限と取消
+
+run_expansion_processは専用process groupで子を起動し、stdout/stderrを別々のreaderで並行読込する。親の終了だけで完了とせず、両pipeが閉じるまで監視する。期限またはAtomicBoolによる取消時には所有するgroupへKILLし、親をwaitして回収する。I/O層のシェル展開はこの実行器を使い、現段階では10秒の既定期限を設ける。UIの取消token接続は後続作業である。
+
+グループ停止には、既にlockされたrustix 1.1.6をprocess feature付き直接依存へ追加した。新しいcrate版を取得せず、安全なkill_process_group APIを使って独自unsafeコードを避ける。Linux限定の既定値へ従う。見直し条件はchild/pipeの生存、取消競合、設定期限や性能の反例。

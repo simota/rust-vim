@@ -1238,3 +1238,12 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - 同-ex-pattern-result.json/checks.logは2026-11-06T10:56:05.901558Z returncode0（session63590）。変更crate tests、fmt check、workspace/all-targets/all-features clippy -D warnings、workspace/all-features tests558/ignore0、全feature build、driver build、新Native24/既存relative24、pty Ex39件が成功。旧端末36ケースを保持してglob新規保存・環境新規保存・複数候補失敗を追加し、端末復元も確認。同wrapper1697692/child1697768とpty子1705473の生存を確認して待機し、再起動していない。
 - CIへ新全状態差分1行を追加し、旧コマンド保持、sh -n/git diff --check成功。同-ex-pattern-audit.jsonへterminal0/558/ignore0/24+24/pty39/CI保持を記録した。Rust6/Python2はcrate/実driver/実端末で実行検証、ci.shは構文/配線/保持/追加実行、decisions/progressは実測とコードへ照合。全CIや最新clone/性能の成功とは扱わない。
 - 環境・通常glob・braceの展開が実Ex入口から保存/読込へ接続した。shellの:set設定、実プロセスの取消/timeout、変数値由来の特殊構文、再帰glob、他M3/M4/M5/最新clone全条件は残る。ファイルMVPは保留、goal active/PARTIAL、人の確認待ちは既存4件のみ。次は展開プロセスの取消/timeoutと設定shellを進める。
+
+
+## 展開プロセスのtimeoutと取消実行器
+
+- 前turnは45ed722で展開のEx接続をコミットしたprogress。今回も作業指示/進捗を再読し、run_expansion_processをI/O層へ追加した。専用process group、stdout/stderrの並行読込、親状態と両pipeの完了監視を行い、期限/取消でgroupを停止して親を回収する。シェル展開の既存output呼出をこの実行器へ置換し、既定10秒を接続した。
+- 先行3テストはAPI未定義でexit101（/tmp/rust-vim-expansion-process-before.log）、実装後成功（同-after.log）。各100KBのstdout/stderrによるpipe詰まりなし、親終了後もpipeを持つ子のtimeout停止（後刻markerが生成されない）、起動前取消を検証。開始markerを確認してから取消flagを立てる実行中取消テストも追加し成功した。物理Ctrl-Cの実プロセスへの接続はまだであり、この4テストをUI取消成功とは扱わない。
+- 既存Cargo.lockのrustix 1.1.6をprocess feature付き直接依存に追加し、ローカルソースの安全なPid/kill_process_group APIを確認した。offlineでlockを更新し、以後--lockedで検証。独自unsafeコードは導入していない。依存の目的と版をdesign/decisionsへ記録した。
+- 同-expansion-process-result.json/checks.logは2026-11-06T10:59:30.826727Z returncode0（session23208）。変更crate tests、fmt check、workspace/all-targets/all-features clippy -D warnings、workspace/all-features tests562/ignore0、3driver build、Native shell12/候補9/pipeline14が成功。同-expansion-process-audit.jsonへterminal0/562/ignore0/12/9/14を記録しgit diff --check成功。Rust4/Cargo設定とlockはbuild/testで検証、design/decisions/progressはコード・API・実測へ照合。CI/既存コーパス/比較fieldは保持した。
+- 次はExの取消要求から実workerのtokenへ接続し、設定shell、変数値由来の特殊構文、再帰globを進める。他M3/M4/M5/最新clone全条件も未達で、今回のI/O検証を全CI/最新clone/性能成功とは扱わない。ファイルMVPは保留、goal active/PARTIAL、人の確認待ちは既存4件のみ。

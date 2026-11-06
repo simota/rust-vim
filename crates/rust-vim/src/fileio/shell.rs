@@ -79,13 +79,16 @@ pub fn expand_filename_candidates(
     if zsh && !backtick {
         command.arg("-G");
     }
-    let output = command
+    command
         .arg("-c")
         .arg(OsString::from_vec(script))
         .current_dir(cwd)
-        .stdin(Stdio::null())
-        .output()
-        .map_err(|error| IoError(error.to_string()))?;
+        .stdin(Stdio::null());
+    let output = super::process::run_expansion_process(
+        &mut command,
+        std::time::Duration::from_secs(10),
+        &std::sync::atomic::AtomicBool::new(false),
+    )?;
     if !output.status.success() {
         return Err(IoError(format!(
             "ファイル名展開のシェルが失敗しました: {}",
