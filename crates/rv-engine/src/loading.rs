@@ -105,6 +105,7 @@ impl Editor {
                 self.insert_count = 1;
                 self.pending_change = None;
                 self.parser.reset();
+                self.record_register_pending = false;
                 self.command_line = None;
                 self.message = if loaded.recovery.is_some() {
                     Some("未完了の保存を検出しました。保存前の内容です。:recover で元ファイルを復元してください".into())

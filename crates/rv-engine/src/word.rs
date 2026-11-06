@@ -489,3 +489,86 @@ pub(super) fn operator_destination(
         (walker.pos(), false)
     }
 }
+
+pub(super) fn normal_destination(buffer: &Buffer, pos: Pos, key: char, count: u32) -> (Pos, bool) {
+    let mut walker = Walker::at_operator(buffer, pos);
+    let success = normal_words(&mut walker, key, count);
+    let mut pos = walker.pos();
+    let line = buffer
+        .line_content(pos.line)
+        .expect("word destination line");
+    if pos.byte >= line.len_bytes() {
+        pos.byte = line.previous_boundary(line.len_bytes()).unwrap_or(0);
+    }
+    (pos, success)
+}
+fn normal_words(walker: &mut Walker<'_>, key: char, count: u32) -> bool {
+    for _ in 0..count {
+        let class = walker.class();
+        match key {
+            'w' => {
+                let last_line = walker.line + 1 == walker.buffer.line_count();
+                if !walker.step(true)
+                    || (last_line
+                        && walker.class() == 0
+                        && walker.pos().byte
+                            == walker.buffer.line_content(walker.line).unwrap().len_bytes())
+                {
+                    return false;
+                }
+                if !matches!(class, 0 | EMPTY) {
+                    while walker.class() == class {
+                        if !walker.step(true) {
+                            return true;
+                        }
+                    }
+                }
+                while walker.class() == 0 {
+                    if !walker.step(true) {
+                        return true;
+                    }
+                }
+            }
+            'b' => {
+                if !walker.step(false) {
+                    return false;
+                }
+                while walker.class() == 0 {
+                    if !walker.step(false) {
+                        return true;
+                    }
+                }
+                let class = walker.class();
+                if class != EMPTY {
+                    while walker.class() == class {
+                        if !walker.step(false) {
+                            return true;
+                        }
+                    }
+                    walker.step(true);
+                }
+            }
+            'e' => {
+                if !walker.step(true) {
+                    return false;
+                }
+                if walker.class() != class || matches!(class, 0 | EMPTY) {
+                    while matches!(walker.class(), 0 | EMPTY) {
+                        if !walker.step(true) {
+                            return false;
+                        }
+                    }
+                }
+                let class = walker.class();
+                while walker.class() == class {
+                    if !walker.step(true) {
+                        return false;
+                    }
+                }
+                walker.step(false);
+            }
+            _ => unreachable!("normal word motion"),
+        }
+    }
+    true
+}

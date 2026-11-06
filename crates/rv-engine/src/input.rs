@@ -44,6 +44,7 @@ impl Editor {
     }
     pub(super) fn drain_input(&mut self) -> Vec<Effect> {
         let mut effects = Vec::new();
+        // #TODO(agent): DEFERRED M2 yield replay so Ctrl-C can interrupt non-failing recursion.
         while self.pending_load.is_none() && self.pending_clipboard.is_none() {
             let Some(input) = self.input.pop_front() else {
                 break;
@@ -51,6 +52,10 @@ impl Editor {
             if self.mode != Mode::Insert && input.source == KeySource::Typed {
                 let id = self.windows[self.active_window].buffer;
                 self.buffers[id].close_undo_group();
+            }
+            if input.source == KeySource::Typed {
+                self.macro_active = false;
+                self.record_typed_key(input.key);
             }
             self.current_input = Some(input);
             let mut next = self.consume_key(input.key);
@@ -62,22 +67,42 @@ impl Editor {
                 break;
             }
         }
+        if self.input.is_empty() && self.pending_clipboard.is_none() {
+            self.macro_active = false;
+        }
         effects
     }
     fn consume_key(&mut self, key: Key) -> Vec<Effect> {
         self.message = None;
+        if self.record_register_pending {
+            self.start_recording(key);
+            return Vec::new();
+        }
         if self.mode == Mode::Insert {
-            self.insert_key(key);
+            self.insert_key(if key == Key::Char('\n') {
+                Key::Enter
+            } else {
+                key
+            });
             return Vec::new();
         }
         if let Some(command) = self.command_line.as_mut() {
+            if self
+                .current_input
+                .is_some_and(|input| input.source == KeySource::Typed)
+            {
+                self.command_line_typed = true;
+            }
             match key {
                 Key::Escape => self.command_line = None,
-                Key::Enter => {
+                Key::Enter | Key::Char('\n') => {
                     let command = self.command_line.take().expect("command line");
                     let effects = self.file_command(&command);
-                    if !command.is_empty() {
+                    if !command.is_empty() && self.command_line_typed {
                         self.last_command = Some(command);
+                    }
+                    if effects.is_empty() && self.message.is_some() {
+                        self.flush_generated_input();
                     }
                     return effects;
                 }
@@ -87,9 +112,27 @@ impl Editor {
                 Key::Char(c) if !c.is_control() => command.push(c),
                 _ => {}
             }
-        } else if let Parse::Done(command) = self.parser.push(key) {
+        } else {
+            let parsed = self.parser.push(key);
+            let Parse::Done(command) = parsed else {
+                if parsed == Parse::Invalid && key != Key::Escape {
+                    self.flush_generated_input();
+                }
+                return Vec::new();
+            };
             self.begin_change(command);
             match command {
+                Command::Record => self.toggle_recording(),
+                Command::ExecuteRegister { register, count } => {
+                    return self.execute_register(register, count.unwrap_or(1));
+                }
+                Command::NextLine { count } => {
+                    let before = self.cursor().0;
+                    self.execute_motion(crate::Motion::Down, count);
+                    if self.cursor().0 != before {
+                        self.execute_motion(crate::Motion::FirstNonBlank, None);
+                    }
+                }
                 Command::Move { motion, count } => self.execute_motion(motion, count),
                 Command::DeleteChar { register, count } => {
                     self.delete_char(count.unwrap_or(1), register)
@@ -132,7 +175,10 @@ impl Editor {
                 Command::Redo { count } => self.undo_changes(true, count.unwrap_or(1)),
                 Command::EarlierChange { count } => self.move_history(false, count.unwrap_or(1)),
                 Command::LaterChange { count } => self.move_history(true, count.unwrap_or(1)),
-                Command::StartEx => self.command_line = Some(String::new()),
+                Command::StartEx => {
+                    self.command_line = Some(String::new());
+                    self.command_line_typed = false;
+                }
             }
             self.finish_change();
         }

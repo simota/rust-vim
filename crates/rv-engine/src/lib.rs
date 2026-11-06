@@ -15,6 +15,7 @@ mod repeat;
 mod special_register;
 pub use register::{Register, RegisterKind};
 mod input;
+mod macros;
 mod parser;
 pub use input::{KeySource, QueuedKey};
 pub use parser::{
@@ -158,6 +159,10 @@ pub struct Editor {
     saved_versions: std::collections::HashMap<BufferId, u64>,
     input: std::collections::VecDeque<QueuedKey>,
     current_input: Option<QueuedKey>,
+    recording: Option<macros::Recording>,
+    record_register_pending: bool,
+    last_macro: Option<char>,
+    macro_active: bool,
     files: std::collections::HashMap<BufferId, BufferFile>,
     buffer_names: std::collections::HashMap<BufferId, std::path::PathBuf>,
     buffer_numbers: std::collections::HashMap<BufferId, u32>,
@@ -182,6 +187,7 @@ pub struct Editor {
     cols: u16,
     rows: u16,
     command_line: Option<String>,
+    command_line_typed: bool,
 }
 
 impl Default for Editor {
@@ -210,6 +216,10 @@ impl Default for Editor {
             saved_versions: std::collections::HashMap::new(),
             input: std::collections::VecDeque::new(),
             current_input: None,
+            recording: None,
+            record_register_pending: false,
+            last_macro: None,
+            macro_active: false,
             files: std::collections::HashMap::new(),
             buffer_names: std::collections::HashMap::new(),
             buffer_numbers: [(buffer, 1)].into_iter().collect(),
@@ -234,6 +244,7 @@ impl Default for Editor {
             cols: 80,
             rows: 24,
             command_line: None,
+            command_line_typed: false,
         }
     }
 }

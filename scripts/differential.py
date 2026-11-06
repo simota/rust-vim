@@ -108,7 +108,7 @@ def compare(initial, keys, known_deletion=None, initial_marks=None, initial_regi
         history_file.write_text(json.dumps(paths))
         try:
             actual = json.loads(subprocess.check_output(
-                ['target/debug/examples/diff-driver', str(directory / 'input'), str(key_file), str(mark_file), str(register_file), observed_registers, str(history_file), source or ""], text=True))
+                ['target/debug/examples/diff-driver', str(directory / 'input'), str(key_file), str(mark_file), str(register_file), observed_registers, str(history_file), source or ""], text=True, timeout=10))
         except subprocess.CalledProcessError as error:
             raise AssertionError({'initial': initial, 'keys': repr(keys), 'driver_exit': error.returncode}) from error
         if known_deletion is not None:

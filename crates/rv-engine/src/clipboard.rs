@@ -25,8 +25,11 @@ impl Clipboard {
 pub(super) struct PendingClipboard {
     request: RequestId,
     clipboard: Clipboard,
-    before: bool,
-    count: u32,
+    action: ClipboardAction,
+}
+pub(super) enum ClipboardAction {
+    Put { before: bool, count: u32 },
+    Execute { count: u32 },
 }
 impl Editor {
     fn clipboard_request_id(&mut self) -> RequestId {
@@ -42,12 +45,17 @@ impl Editor {
         before: bool,
         count: u32,
     ) -> Vec<Effect> {
+        self.request_clipboard(clipboard, ClipboardAction::Put { before, count })
+    }
+    pub(super) fn read_macro_clipboard(&mut self, clipboard: Clipboard, count: u32) -> Vec<Effect> {
+        self.request_clipboard(clipboard, ClipboardAction::Execute { count })
+    }
+    fn request_clipboard(&mut self, clipboard: Clipboard, action: ClipboardAction) -> Vec<Effect> {
         let request = self.clipboard_request_id();
         self.pending_clipboard = Some(PendingClipboard {
             request,
             clipboard,
-            before,
-            count,
+            action,
         });
         vec![Effect::ReadClipboard { request, clipboard }]
     }
@@ -86,13 +94,19 @@ impl Editor {
         match result {
             Ok(value) => {
                 self.set_register(pending.clipboard.register(), value);
-                self.put(
-                    pending.before,
-                    pending.count,
-                    Some(pending.clipboard.register()),
-                );
+                match pending.action {
+                    ClipboardAction::Put { before, count } => {
+                        self.put(before, count, Some(pending.clipboard.register()))
+                    }
+                    ClipboardAction::Execute { count } => {
+                        self.queue_register_macro(pending.clipboard.register().as_char(), count)
+                    }
+                }
             }
             Err(error) => {
+                if matches!(pending.action, ClipboardAction::Execute { .. }) {
+                    self.flush_generated_input();
+                }
                 self.registers.lose_clipboard(pending.clipboard);
                 self.clipboard_owners.remove(&pending.clipboard);
                 self.message = Some(error.0);

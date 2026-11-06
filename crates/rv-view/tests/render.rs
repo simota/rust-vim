@@ -226,3 +226,31 @@ fn renders_a_grapheme_crossing_multiple_rope_chunks_with_tab_and_wide_text() {
     assert_eq!(frame.cell(8, 0).unwrap().width, 2);
     assert_eq!(frame.cursor(), Some((8, 0)));
 }
+
+#[test]
+fn macro_recording_status_keeps_the_buffer_cursor_and_yields_to_commands() {
+    use rv_engine::Key;
+    let mut editor = Editor::with_text("abc".into());
+    editor.handle(Event::Resize { cols: 30, rows: 4 });
+    for c in "qa".chars() {
+        editor.handle(Event::Key(Key::Char(c)));
+    }
+    let mut frame = Frame::new(30, 4);
+    render(&editor, &mut frame);
+    let status = (0..30)
+        .map(|col| frame.cell(col, 3).unwrap().text.as_str())
+        .collect::<String>();
+    assert_eq!(status.trim_end(), "recording @a");
+    assert_eq!(frame.cursor(), Some((0, 0)));
+    for c in ":x".chars() {
+        editor.handle(Event::Key(Key::Char(c)));
+    }
+    render(&editor, &mut frame);
+    assert_eq!(frame.cell(0, 3).unwrap().text, ":");
+    assert_eq!(frame.cursor(), Some((2, 3)));
+    editor.handle(Event::Key(Key::Escape));
+    editor.handle(Event::Key(Key::Char('q')));
+    render(&editor, &mut frame);
+    assert!((0..30).all(|col| frame.cell(col, 3).unwrap().text == " "));
+    assert_eq!(frame.cursor(), Some((0, 0)));
+}

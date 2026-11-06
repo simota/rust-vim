@@ -100,6 +100,14 @@ pub enum Command {
         count: Option<u32>,
     },
     StartEx,
+    Record,
+    ExecuteRegister {
+        register: char,
+        count: Option<u32>,
+    },
+    NextLine {
+        count: Option<u32>,
+    },
     Put {
         before: bool,
         register: Option<RegisterName>,
@@ -120,6 +128,7 @@ enum Prefix {
     #[default]
     None,
     Register,
+    Execute,
     G,
     Object(bool),
 }
@@ -168,10 +177,22 @@ impl Parser {
         }
     }
     fn advance(&mut self, key: Key) -> Parse {
-        let Key::Char(c) = key else {
-            return Parse::Invalid;
+        let c = match key {
+            Key::Enter => '\r',
+            Key::Char(c) => c,
+            _ => return Parse::Invalid,
         };
         match std::mem::take(&mut self.prefix) {
+            Prefix::Execute => {
+                return if c == '@' || RegisterName::new(c).is_some() {
+                    Parse::Done(Command::ExecuteRegister {
+                        register: c,
+                        count: self.count(),
+                    })
+                } else {
+                    Parse::Invalid
+                };
+            }
             Prefix::Register => {
                 self.register = RegisterName::new(c);
                 return if self.register.is_some() {
@@ -229,6 +250,22 @@ impl Parser {
             self.prefix = Prefix::Register;
             return Parse::NeedMore;
         }
+        if c == '@' && self.operator.is_none() {
+            self.prefix = Prefix::Execute;
+            return Parse::NeedMore;
+        }
+        if c == '\n' {
+            return self.target(Target::Motion(Motion::Down));
+        }
+        if c == '\r' {
+            return if self.operator.is_some() {
+                self.target(Target::Motion(Motion::Down))
+            } else {
+                Parse::Done(Command::NextLine {
+                    count: self.count(),
+                })
+            };
+        }
         if c == 'g' {
             self.prefix = Prefix::G;
             return Parse::NeedMore;
@@ -275,6 +312,13 @@ impl Parser {
         let count = self.count();
         let register = self.register;
         let command = match c {
+            'q' => Command::Record,
+            's' => Command::Operate {
+                op: Operator::Change,
+                target: Target::Motion(Motion::Right),
+                register,
+                count,
+            },
             'x' => Command::DeleteChar { register, count },
             'Y' => Command::Operate {
                 op: Operator::Yank,

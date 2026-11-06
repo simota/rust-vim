@@ -11,6 +11,7 @@ impl Editor {
             return;
         }
         let Some(mut value) = self.register(name).map(std::borrow::Cow::into_owned) else {
+            self.flush_generated_input();
             self.message = Some("レジスタが空です".into());
             return;
         };

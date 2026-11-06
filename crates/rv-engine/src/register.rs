@@ -64,6 +64,7 @@ pub(super) struct Registers {
     values: BTreeMap<char, Register>,
     pub(super) clipboard_writes: Vec<(crate::Clipboard, Register)>,
     unnamed: char,
+    special_keys: BTreeMap<char, std::collections::BTreeMap<usize, crate::Key>>,
 }
 impl Default for Registers {
     fn default() -> Self {
@@ -71,12 +72,70 @@ impl Default for Registers {
             values: BTreeMap::new(),
             clipboard_writes: Vec::new(),
             unnamed: '0',
+            special_keys: BTreeMap::new(),
         }
     }
 }
 impl Registers {
+    pub(super) fn macro_input(&self, name: char) -> Option<Vec<crate::Key>> {
+        let key = if name == '"' {
+            self.unnamed
+        } else {
+            name.to_ascii_lowercase()
+        };
+        self.get(name).map(|value| {
+            crate::macros::decode(
+                &value.text,
+                self.special_keys.get(&key).unwrap_or(&Default::default()),
+            )
+        })
+    }
+    pub(super) fn record_macro(
+        &mut self,
+        name: char,
+        text: String,
+        special_keys: std::collections::BTreeMap<usize, crate::Key>,
+    ) {
+        let key = if name == '"' {
+            '0'
+        } else {
+            name.to_ascii_lowercase()
+        };
+        if name.is_ascii_uppercase()
+            && let Some(old) = self.values.get_mut(&key)
+        {
+            let linewise = old.kind == RegisterKind::Linewise;
+            if linewise {
+                old.text.pop();
+            }
+            let offset = old.text.len();
+            old.text.push_str(&text);
+            if linewise {
+                old.text.push('\n');
+            }
+            self.special_keys.entry(key).or_default().extend(
+                special_keys
+                    .into_iter()
+                    .map(|(byte, key)| (byte + offset, key)),
+            );
+        } else {
+            self.values.insert(
+                key,
+                Register {
+                    text,
+                    kind: RegisterKind::Charwise,
+                },
+            );
+            if special_keys.is_empty() {
+                self.special_keys.remove(&key);
+            } else {
+                self.special_keys.insert(key, special_keys);
+            }
+        }
+    }
     pub(super) fn lose_clipboard(&mut self, clipboard: crate::Clipboard) {
         self.values.remove(&clipboard.register().as_char());
+        self.special_keys.remove(&clipboard.register().as_char());
     }
     fn get(&self, name: char) -> Option<&Register> {
         let name = if name == '"' {
@@ -98,6 +157,7 @@ impl Registers {
             old.append(value, style);
         } else {
             self.values.insert(key, value);
+            self.special_keys.remove(&key);
         }
         self.unnamed = key;
     }
@@ -119,6 +179,11 @@ impl Registers {
         } else if value.kind == RegisterKind::Linewise || value.text.contains('\n') {
             for digit in ('2'..='9').rev() {
                 let previous = char::from_u32(digit as u32 - 1).unwrap();
+                if let Some(codes) = self.special_keys.get(&previous).cloned() {
+                    self.special_keys.insert(digit, codes);
+                } else {
+                    self.special_keys.remove(&digit);
+                }
                 if let Some(old) = self.values.get(&previous).cloned() {
                     self.values.insert(digit, old);
                 } else {
@@ -126,6 +191,7 @@ impl Registers {
                 }
             }
             self.values.insert('1', value);
+            self.special_keys.remove(&'1');
             if !name.is_some_and(|name| name.is_ascii_uppercase()) {
                 self.unnamed = '1';
             }

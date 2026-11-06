@@ -120,6 +120,23 @@ impl Editor {
             Motion::WordBack => 'b',
             Motion::WordEnd => 'e',
         };
+        if matches!(
+            motion,
+            Motion::WordForward | Motion::WordBack | Motion::WordEnd
+        ) {
+            let (pos, success) = crate::word::normal_destination(
+                self.buffer(),
+                self.windows[self.active_window].cursor,
+                key,
+                count.unwrap_or(1),
+            );
+            self.set_cursor(pos);
+            self.windows[self.active_window].desired_column = None;
+            if !success {
+                self.flush_generated_input();
+            }
+            return;
+        }
         let window = &self.windows[self.active_window];
         let mut pos = window.cursor;
         let mut desired = window.desired_column;
@@ -127,14 +144,16 @@ impl Editor {
         let last_line = self.buffer().line_count() - 1;
         if motion == Motion::LineEnd && repeats > 1 && pos.line == last_line {
             self.windows[self.active_window].desired_column = Some(Column::End);
+            self.flush_generated_input();
             return;
         }
         if (motion == Motion::Down && pos.line == last_line)
             || (motion == Motion::Up && pos.line == 0)
         {
+            self.flush_generated_input();
             return;
         }
-
+        let original = pos;
         if matches!(motion, Motion::FirstLine | Motion::LastLine) {
             let target = count.map(|n| n as usize - 1).unwrap_or_else(|| {
                 if motion == Motion::FirstLine {
@@ -175,5 +194,8 @@ impl Editor {
         }
         self.set_cursor(pos);
         self.windows[self.active_window].desired_column = desired;
+        if pos == original && matches!(motion, Motion::Left | Motion::Right) {
+            self.flush_generated_input();
+        }
     }
 }

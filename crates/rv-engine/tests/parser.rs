@@ -171,3 +171,43 @@ fn register_names_accept_only_the_supported_vim_register_alphabet() {
         })
     );
 }
+
+#[test]
+fn macro_execution_parses_register_counts_and_repeat_register() {
+    for (text, register, count) in [("@a", 'a', None), ("3@@", '@', Some(3)), ("@+", '+', None)] {
+        assert_eq!(
+            parse(text),
+            Parse::Done(Command::ExecuteRegister { register, count })
+        );
+    }
+    assert_eq!(parse("q"), Parse::Done(Command::Record));
+    let mut parser = Parser::default();
+    assert_eq!(parser.push(Key::Char('d')), Parse::NeedMore);
+    assert_eq!(parser.push(Key::Char('@')), Parse::Invalid);
+    assert_eq!(
+        parser.push(Key::Char('a')),
+        Parse::Done(Command::EnterInsert {
+            entry: InsertEntry::Append,
+            count: None
+        })
+    );
+}
+#[test]
+fn normal_enter_has_a_count_and_operator_enter_remains_a_linewise_motion() {
+    let mut p = Parser::default();
+    p.push(Key::Char('2'));
+    assert_eq!(
+        p.push(Key::Enter),
+        Parse::Done(Command::NextLine { count: Some(2) })
+    );
+    p.push(Key::Char('d'));
+    assert_eq!(
+        p.push(Key::Enter),
+        Parse::Done(Command::Operate {
+            op: Operator::Delete,
+            target: Target::Motion(Motion::Down),
+            register: None,
+            count: None
+        })
+    );
+}

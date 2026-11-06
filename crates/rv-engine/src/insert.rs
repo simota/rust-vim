@@ -100,7 +100,7 @@ impl Editor {
                 }
                 return;
             }
-            Key::Backspace => {
+            Key::Backspace | Key::Char('\x08') => {
                 if byte <= self.insert_start || pos.byte == 0 {
                     return;
                 }
@@ -114,7 +114,7 @@ impl Editor {
                 (start..byte, String::new())
             }
             Key::Enter => (byte..byte, "\n".to_owned()),
-            Key::Char(c) if !c.is_control() || c == '\t' => (byte..byte, c.to_string()),
+            Key::Char(c) if !c.is_ascii_control() || c == '\t' => (byte..byte, c.to_string()),
             Key::Char(_) | Key::Alt(_) => return,
         };
         let start = self

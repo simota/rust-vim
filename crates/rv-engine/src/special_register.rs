@@ -48,18 +48,7 @@ impl Editor {
     }
     pub(super) fn special_register(&self, name: char) -> Option<Register> {
         let text = match name {
-            '.' => {
-                let mut text = String::new();
-                for key in self.last_insert.as_ref()? {
-                    match key {
-                        Key::Char(c) => text.push(*c),
-                        Key::Enter => text.push('\n'),
-                        Key::Backspace => text.push_str("\u{80}kb"),
-                        _ => {}
-                    }
-                }
-                text
-            }
+            '.' => insert_register_text(self.last_insert.as_ref()?),
             ':' => self.last_command.clone()?,
             '/' => self.search_pattern.clone()?,
             '%' => self
@@ -81,6 +70,7 @@ impl Editor {
     }
     pub(super) fn put_last_insert(&mut self, before: bool, count: u32) {
         let Some(keys) = self.last_insert.clone() else {
+            self.flush_generated_input();
             self.message = Some("直前の挿入がありません".into());
             return;
         };
@@ -102,4 +92,42 @@ impl Editor {
         });
         self.prepend_keys(replay);
     }
+}
+
+fn insert_register_text(keys: &[Key]) -> String {
+    let mut bytes = Vec::new();
+    for key in keys {
+        match key {
+            Key::Char(c) => {
+                let mut utf8 = [0; 4];
+                for &byte in c.encode_utf8(&mut utf8).as_bytes() {
+                    if byte == 0x80 {
+                        bytes.extend_from_slice(&[0x80, 0xfe, b'X']);
+                    } else {
+                        bytes.push(byte);
+                    }
+                }
+            }
+            Key::Enter => bytes.push(b'\n'),
+            Key::Backspace => bytes.extend_from_slice(&[0x80, b'k', b'b']),
+            _ => {}
+        }
+    }
+    let mut text = String::new();
+    let mut remaining = bytes.as_slice();
+    while !remaining.is_empty() {
+        match std::str::from_utf8(remaining) {
+            Ok(valid) => {
+                text.push_str(valid);
+                break;
+            }
+            Err(error) => {
+                let end = error.valid_up_to();
+                text.push_str(std::str::from_utf8(&remaining[..end]).expect("valid UTF-8 prefix"));
+                text.push(char::from(remaining[end]));
+                remaining = &remaining[end + 1..];
+            }
+        }
+    }
+    text
 }

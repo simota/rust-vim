@@ -20,3 +20,10 @@
 
 
 `crates/rv-engine/src/repeat.rs`、`insert.rs`、`input.rs`のカウント付き挿入・変更の反復・失敗時の入力破棄は、固定Vim 8.2.3995の `src/getchar.c`（start_redo/start_redo_ins/flush_buffers）、`src/edit.c`（ins_esc/stuff_inserted）、`src/normal.c`（nv_dot/clearopbeep/nv_lineop）、`src/misc1.c`（beep_flush）の挙動を参照した。読取専用レジスタを拒否する順序は `src/ops.c`（do_pending_operator/op_delete/op_change）を参照し、既存Command・入力キュー・Transactionへ適応してRustで実装した。元のライセンス文は `licenses/Vim.txt` に保持する。
+
+
+マクロの記録・レジスタ保存・展開は固定Vim 8.2.3995の `src/getchar.c`（gotchars/get_recorded）、`src/register.c`（do_record/stuff_yank/do_execreg/get_yank_register）、`src/normal.c`（nv_record/nv_at/nv_optrans）を参照した。単語モーションの成功/失敗は `src/textobject.c`（fwd_word/bck_word/end_word）、左右/上下/CR/LFの失敗規則は `src/normal.c` の処理を参照して既存Walkerへ適応した。文字と特殊キーの区別、特殊`.`のバイト列表示は `src/map.c`（vim_strsave_escape_csi/vim_unescape_csi）と `src/edit.c`（add_char2buf）を参照し、UTF-8本文と特殊キー位置/Key値でRustへ適応した。元のライセンス文は `licenses/Vim.txt` に保持する。
+
+コマンド行の生成入力と履歴の区別は、同じ固定ソースの `src/ex_getln.c`（getcmdlineのsome_key_typed/new_last_cmdline）を参照し、既存の仮Ex入力へ適応した。元のライセンス文は `licenses/Vim.txt` に保持する。
+
+NULキーのK_ZERO表現と特殊キーのバイト列は、同じ固定ソースの `src/keymap.h` と `src/getchar.c`（add_char_buff/get_recorded）も参照した。元のライセンス文は `licenses/Vim.txt` に保持する。

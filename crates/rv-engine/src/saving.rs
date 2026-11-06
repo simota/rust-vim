@@ -24,6 +24,9 @@ impl Editor {
     }
     pub(super) fn file_command(&mut self, command: &str) -> Vec<Effect> {
         let command = command.trim();
+        if command.is_empty() {
+            return Vec::new();
+        }
         if matches!(command, "q" | "q!") {
             if command == "q!" || !self.is_modified() {
                 return vec![Effect::Quit];

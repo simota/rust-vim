@@ -84,11 +84,11 @@ fn main() -> io::Result<()> {
                         KeyCode::Enter => Key::Enter,
                         KeyCode::Backspace => Key::Backspace,
                         KeyCode::Tab => Key::Char('\t'),
-                        KeyCode::Char('r' | 'R')
+                        KeyCode::Char(c @ ('r' | 'R' | 'h' | 'H' | 'j' | 'J'))
                             if key.modifiers.contains(KeyModifiers::CONTROL)
                                 && !key.modifiers.contains(KeyModifiers::ALT) =>
                         {
-                            Key::Char('\u{12}')
+                            Key::Char(char::from((c as u8) & 0x1f))
                         }
                         KeyCode::Char(c)
                             if key.modifiers.contains(KeyModifiers::ALT)

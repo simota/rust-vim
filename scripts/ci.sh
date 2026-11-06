@@ -12,10 +12,12 @@ python3 scripts/pty-save.py
 python3 scripts/pty-key.py
 python3 scripts/pty-undo.py
 python3 scripts/pty-repeat.py
+python3 scripts/pty-macro.py
 python3 scripts/differential-empty.py
 python3 scripts/differential.py
 python3 scripts/differential-undo.py
 python3 scripts/differential-repeat.py
+python3 scripts/differential-macro.py
 python3 scripts/differential-clipboard.py
 python3 scripts/pty-clipboard.py
 python3 scripts/differential-marks.py

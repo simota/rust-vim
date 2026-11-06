@@ -3,16 +3,17 @@
 ## 現在
 
 M1の実装とローカル通過条件を完了し、M2の入力キュー・コマンド解析を実装・検証した。M0の実装とローカル代替検証も完了。開始時点には設計文書3件のみで、コードとコミットはなかった。
-直近はM2のカウント付きInsertと通常ドットを実装した。全258 Rustテスト、新規反復2,943件/クリップボード226件と既存差分/全ptyを含む全CI、release性能ゲートとCriterionが成功。M2全体の通過条件は未達。
+直近はM2のマクロ記録/再生と失敗停止を実装した。修正後の正式全CIはexit0で、286 Rust/全pty（macro8件）/空保存/通常差分/undo809件/反復2,943件/macro872件/クリップボード242件/マーク256件が成功。修正後release性能ゲートとCriterionは成功。Ctrl-C中断と記録した特殊キーの本文貼付・再ヤンクの不一致が残り、M2全体の通過条件は未達。
 
 ## 作業の範囲と検証計画
 
-全体はM0〜M5とリリース検証。前turnはa055341でundo統合・保存の空状態・全CI/性能を完了したためprogress。今回はカウント付きInsertと通常のドットリピート。coding-implement、T1、新規依存/I/O/質問なし。既存のCommandと挿入キー記録、prepend_keys、Source::Script/remap=false、undo境界を使う。変更コマンドと挿入テープを保持し、カウントは正規化したCommandの値を置換して再解析する。挿入カウントはEscapeで1回分ずつ再投入し、履歴を内部の繰返しで拡張しない。スナップショットの本文差分を繰り返す案は、位置/対象とBackspaceの再解決が変わるので採用しない。
-予測: 先行repeat統合テストは未実装のカウント/ドットでexit101、実装後に本文/カーソル/レジスタ/undoが一致。前回の固定Vim実測47件をオラクルにし、追加の全状態差分で反証する。番号1〜8の反復は次番号へ進め、空のInsert・失敗した変更・yankを区別する。".pは挿入コマンドへ変わるため、Putをそのまま繰り返して回数を増やさない。通常マクロ/Visual、M2生成10,000件と通過条件、M3〜M5/最終cloneはDEFERRED。
+全体はM0〜M5とリリース検証。前turnは5600b9eでカウント付きInsert/ドットを実装・全CI/性能まで検証したためprogress。今回の範囲はM2のq記録・@/@@再生・失敗による再帰停止。coding-explore/coding-plan/coding-implement、T2（入力・パーサ・レジスタ・非同期I/Oの既存経路へ接続）。質問なし、依存追加なし。Visual、M3以降、M2生成10,000件/通過条件は今回範囲外のDEFERRED。
+設計: Typedをキューから消費し、マッピング/実行キーへ展開する前に記録する。到着時の一括記録では、1つのEvent::Input内のqa…qやI/O待ち中のqa…qを正しく扱えない。Vimもgetchar.c::gotcharsでtypeaheadの原入力を取得した時点で記録する。設計/チェックリストの「キューへ入る前」は「マッピング解決前の原打鍵」へ最小修正し、単一キューと公開QueuedKeyを維持する。二つ目の原入力キュー/記録済みフラグを加える案は状態を重複させるため採らない。qはNormalパーサの命令と次の記録先入力の状態を分け、停止qを記録から除く。@は次のレジスタとカウントを解析し、Macro/remap=trueで再投入する。レジスタ保存は無名参照を保ち、大文字は元の種類/幅の最後の行へ追記する。クリップボードの読込は既存のPendingClipboardへPut/Executeの用途を分けて接続する。
+通常モーションの失敗は前回のflush_generated_inputへ接続する。固定Vim textobject.c::fwd_word/bck_word/end_wordに合わせ、単語移動は生の行末NULを含むWalkerでカウントと成功/失敗を一緒に評価してからNormal位置へ丸める。左右移動は一部でも移動すれば成功、gg/G/0/^は同位置でも成功。Linewiseレジスタ末尾のEnterはNormalの次行・非空白先頭への移動が必要。予測: 先行macroテストは未実装でexit101、実装後は22件の前回実測と追加の境界66件（/tmp/rust-vim-macro-boundaries.json、ハンドル13954 exit0）へ一致する。Raw記録・undo・batch/I/O待機・特殊キー・追記・再帰失敗と後続Typed保持を検証する。反証時は2回の推測修正をせず原因を読む。
 
 ## 次の作業
 
-M2のマクロ記録/再生を先行テストから進め、その後Visual等へ進む。Visualからのテキストオブジェクト選択拡張も残件。手書き200件以上・固定シード生成10,000件以上の編集差分一致は、必要なM2機能を含めて通すまでM2の通過条件を閉じない。人の確認待ちは従来のCI3項目と夜間性能実行で、追加なし。
+M2マクロの記録/有限再生/失敗停止を全CI検証済みの区切りとしてコミットし、次に協調実行とCtrl-C中断、記録した特殊キーの本文貼付・再ヤンクの不一致を解決する。その後Visualとマークへ進む。Visualからのテキストオブジェクト選択拡張も残件。手書き200件以上・固定シード生成10,000件以上の編集差分一致は、必要なM2機能を含めて通すまでM2の通過条件を閉じない。人の確認待ちは従来のCI3項目と夜間性能実行で、追加なし。
 
 ## 環境
 
@@ -445,3 +446,73 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - 最終コードの全CI（/tmp/rust-vim-repeat-final-ci.log）はexit0（ハンドル7905）。lockedビルド、fmt、全target/feature clippy、258 Rustテスト（ignore0）、通常pty、undo pty7件、反復pty4件、空保存14件、通常差分2,671件/マークfixture78件/事前レジスタ36件/矩形・追記853件/特殊レジスタ480件/指定差異2件、undo809件、反復2,943件、クリップボード226件とpty6件、マークTransaction既存63件+undo/redo189件+編集後設定4件、Python4テストが全て成功した。完了ハンドルと最後のOKを確認し、開始時のRust/Python/Shell全ソースSHA-256が変わっていないことも照合した。2回の中断CIと中断した性能測定/部分診断は、この成功へ合算していない。Dockerは現コードで再実行していない。
 - 変更17ファイルを検証した。Rust8件（engine/src/input・insert・lib・loading・operator・register・repeat、engine/tests/repeat）は影響crate/全workspace/全CIでexecuted。Python3件（differential-repeat・differential-clipboard・pty-repeat）とShell1件（ci.sh）は全CIでexecuted。文書5件（design・decisions・progress・implementation-checklist・third-party）は実測/仕様/出典/未完了範囲と照合してinspected（実行対象でない仕様・記録）。git diff --check成功。今回の新規TODO0件、旧反復/カウント付きInsertのDEFERRED1件を解消。17変更/17証拠あり、今回単位のUNVERIFIED0。ドット2項目をチェック済みにした。
 - 今回単位は完了してprogress。goal全体はactive/PARTIAL。マクロ、通常モーションの失敗による再帰停止、Visual、必要な全M2機能を含む生成10,000件とM2通過条件、M3〜M5、最新cloneのリリース完了条件はDEFERRED。人の確認待ちは既存4件だけで増減なし。新たな確認依頼や意図的差異は追加しない。次は予備調査22件を踏まえ、マクロを失敗するテストから実装する。
+
+## 2026-11-06 M2 マクロ（進行中）
+
+- 先行macro10件は旧実装で全失敗（/tmp/rust-vim-macro-before.log、exit101）。パーサ追加2件は新Command未定義でexit101。基本接続後、macro10件は全成功。パーサの追加1件はparse("d@a")が途中Invalidではなく最後のaの結果を返す既存helperに対する誤った期待だった。d→@のInvalidとリセット後のaのAppendを別々にassertし、入力と検証範囲を維持した。未実装が動くという予測はhit、パーサhelperの使い方の予測はmiss。
+
+- 初回の正式macroコーパスは829件中788一致/41不一致（/tmp/rust-vim-macro-sweep.log、ハンドル86144 exit0）。coding-debugで分類した。Linewise末尾のNLはCtrl-Jで希望桁を保つが、記録したEnterはCRで非空白先頭へ動く。decoderが両方Key::Enterにしたことが原因。予測: NLをChar(LF)として残し、NormalではDown、Insertでは改行へ通すとLinewiseの12件程度が解消する。単独nativeのx+NLは2行1列、x+CRは2行3列と確認。初回単体の列2という期待は未検証の仮定だったため、NL/CRを分けた2つのassertへ訂正し、先に失敗を確認する。既存コーパスは縮小しない。残る原因候補はUnicodeのU+0080文字列と記録の特殊BSの混同、未対応Normalのs、未定義Normalキーのflush欠落。829件の最終1timeoutはq"xq@"が正しくInsertに残るのに観測用Escapeがなかったためで、原キー列を維持して観測前にEscapeを足して検証する。
+
+- NL/CRの回帰は修正前exit101→修正後成功し、元の失敗11件の再照合も全一致（ハンドル13700 exit0、予測hit）。未定義Normalキーをflushしないため日本語のレジスタ実行が末尾NLまで進んだ件も、先行単体を失敗させてから修正し成功。sはVim normal.c::nv_subst/nv_optransがclへ変換する既存Changeの別名で、無名レジスタの削除本文secondを実行するため必要。先行回帰exit101→別名を追加後成功。
+- UnicodeのU+0080+kbをsetregで用意した内容と、q記録で生成した特殊BSは、観測用Stringでは同じ表記でも元のバイト列が違う。register.c::do_record/get_recordedの特殊キーとdo_execregのvim_strsave_escape_csiによるリテラルUTF-8の区別に合わせる必要がある。予測: レジスタ本文は維持し、q記録の特殊BSのバイトオフセットだけを別に保持し、通常write/上書き/大文字追記/番号移動へ追従すると両方の先行テストと24件程度の差分が一致する。全文の二重保存ではなく位置集合を採る。記録由来だけをデコードし、リテラルU+0080はUnicodeとして挿入する（ASCII制御文字とは区別）。prepared Unicodeの先行回帰はexit101。
+
+- 制御キーのprobeは最初getreg('.')を採取対象に入れ忘れKeyErrorになり、観測項目を指定して取り直した。nativeでは準備したDELとCtrl-HはBSとして動作するが、'.'の記録はDEL由来が特殊BS、Ctrl-H由来が生0x08になる。リテラルU+0080の'.'はK_SPECIALエスケープを含む。insertのASCII制御判定と特殊'.'のバイト列表示もedit.c::add_char2bufに合わせた。qのBS位置集合は、上書き時に消し、大文字追記で保持、番号移動で本文と一緒に移す。先行Unicode回帰と番号移動回帰を含むengine全テストが成功した。
+- 2回目の全状態診断は、観測用Escapeのファイル置換が実際には適用されていないとrgで分かったため、自分の診断プロセスツリーを終了した（ハンドル83797のexit143確認済み）。原キー列を残すEscape追加をassert付きで適用し、完了しなかった診断を成功に数えず再実行する。
+
+- 追加したqa2q@aは正しく数値だけのマクロを再生してパーサが後続キー待ちになるため、状態採取のExがそのカウントへ結合される。全fixtureの元キー列を保持したまま、最後に観測用Escapeを1つ足す形へ統一した。新規の診断もソース変更前に終了し（ハンドル75876）、この未完了実行は成功に数えない。マクロがInsert/プレフィクス待ちに残る合法状態の観測完了処理であり、テストの対象キー列や比較フィールドは削除しない。
+
+- 841/841全状態が一致（/tmp/rust-vim-macro-sweep-round4.log、ハンドル47469 exit0）。clippyも成功。追加の失敗境界調査では「空xが失敗してflushする」という仮説はnativeのxiQ<Esc>→Qで反証された。x@aの再帰もnativeで停止せず観測timeoutになるため、仕様を狭めてxを強制停止する変更は行わない。空の範囲は成功する場合がある。pの欠損元はregister.c::do_putでemsg(E353)となりflushするが、既存の空文字レジスタ/ブラックホールはそのまま後続を実行する。先行回帰はexit101、欠損putと欠損'.'だけにflushを追加した。再帰退行でCI全体が無期限に止まらないよう、差分ドライバにも既存Vim側と同じ10秒の失敗タイムアウトを追加する。成功として扱う制限ではなく、超過はテスト失敗とする。
+
+- 欠損putの先行回帰は修正後成功し、追加8fixtureを含む849件の診断へ進んだ。実クリップボードの@+/@*・カウント・Charwise/Linewise/Blockwiseの追加16件を既存226件へ足し、242件が独立X11で全状態/公開データ一致（/tmp/rust-vim-macro-clipboard.log、ハンドル56581 exit0）。
+- 記録中のレジスタをrecording @aとしてステータス行へ表示する。コマンド入力/メッセージを優先し、記録表示だけでは実カーソルを移動しない。view先行回帰はexit101→修正後view全テスト成功（/tmp/rust-vim-macro-view-before.log/after.log）。実行ファイルのraw key・BS/CR/Escape・回数・undo・再帰失敗・欠損putを保存バイト列と端末復元まで検証するpty5件を追加した。期待バイト列は別途nativeの同じキーで確認済み（ハンドル75977 exit0）。
+
+- 最終macro診断は849/849全状態一致（/tmp/rust-vim-macro-sweep-final.log、ハンドル51658 exit0）。新規pty5件も保存バイト列/termios復元まで成功（/tmp/rust-vim-macro-pty.log、ハンドル1402 exit0）。clip242件は前述の通り成功。中断した2つの診断（83797/75876）はexit143で、成功数に含めない。これで実装/テストを固定し、正式な全CIと現コードの性能測定へ進む。
+
+- 最終diff見直しで、レジスタ内LFがコマンド行でもEnterとして動く必要があると確認した。Nativeの:foo+LFを@aで実行すると':'がfooに更新されるが、現処理はLFを無視して入力中に残った。先行回帰はexit101、command_line分岐でLFもEnterとして扱うと成功。元849件を維持しEx改行の9件を追加する。予測は':'/command_lineの一致。新規依存なし、これを最後にコードとコーパスを固定して全CIへ進む。
+
+- Ex改行の最初の見立てはmiss。nativeの実測値は':'が空のままだったのに、fooへ更新するという予測を書いていた。実際にLF/CRとも:fooを実行するが、errorは後続のixをflushし、生成入力だけのコマンドは履歴へ保存しない。ex_getln.c::getcmdlineのsome_key_typedとnew_last_cmdlineの条件を読み、:previousをTypedで入力後に:fooを再生しても':'はpreviousのままと実測した（ハンドル32156 exit0）。先の単体期待値はこの独立native根拠へ訂正し、LF/CR実行・失敗flush・前履歴保持・Typedで確定する混在入力へ検証を増やした。CommandLine内にTypedが1つでもあれば履歴を保存し、生成入力だけなら保存しない。空Exはエラーにせず、エラーでEffectなしの場合だけ生成入力を破棄する。9件照合の修正前不一致はハンドル71722 exit1。
+
+- Ex履歴・LF/CR・混在入力を含む最終872件は全状態一致（/tmp/rust-vim-macro-ex-final-sweep.log、ハンドル60385 exit0）。影響engine全テストも成功。/tmp/rust-vim-macro-ci.logへ正式全CI、/tmp/rust-vim-macro-bench.logへ全feature/releaseの性能をこれから実行し、終了ハンドルと最後の成功マーカーを確認する。開始時のRust/Python/Shell全ソースSHA-256を/tmp/rust-vim-macro-final-source.jsonへ保存し、ソースを固定する。途中の成功だけで全CI/性能を完了としない。
+
+- 実行中の正式全CIはハンドル89188（/tmp/rust-vim-macro-ci.log）、性能はハンドル22236（/tmp/rust-vim-macro-bench.log）。再開時はこの同じハンドル/生存プロセスを先に確認し、観測のtimeoutだけで再実行しない。全pty（新規macro5件を含む）と空保存14件まで成功し、既存通常差分を実行中。
+- 次のVisualの予備調査はコード変更0。固定Vimのv/V・前進/後退/複数行・d/c/y・直後のドットの144状態を/tmp/rust-vim-visual-native.jsonへ保存した（ハンドル40528 exit0）。通常26マークに加え、選択/操作マーク<>[]も一時namespaceで採取した。主ハーネスの既存比較を縮めたり変更したりしていない。実装は次単位で、Visualの行末位置、最後の選択形状によるドット、選択スタイルとマークを接続する。
+
+- 現コードのsh scripts/bench.shはexit0（ハンドル22236、/tmp/rust-vim-macro-bench.log）。release/全featureの全10指標×100サンプルのゲートとCriterion全10条件が成功。起動最大2.338084 ms、100 MB読込最大ASCII186.499913 ms/Unicode226.431208 ms/単一行570.064495 ms、入力の最大p99は単一行先頭0.572642 ms、全入力サンプル最大0.584734 ms。基準30 ms/1,000 ms/p99 16 ms内。CIとVim予備調査を並行したローカル実測で、単一行の最大値も省かず記録する。生データtarget/performance/observations.jsonを/tmp/rust-vim-macro-observations.jsonにも保存、Criterionはtarget/criterion。バイナリSHA-256はdff55decbabc20d9070f3d9adeb0d44bdd94649d1e33f45d212bd8189615dc28。最新cloneでの最終完了条件の計測は別の未完了事項。
+
+- 全CIの最終見直し中、公開Key::Altを記録するとEscape+文字へ変わって再生時に別操作になることを先行回帰で確認した（/tmp/rust-vim-macro-alt-before.log、exit101、Qabc→@aが期待QQabcに対しabc）。このまま出さず、自分のCI PID247461と子を終了し、ハンドル89188のexit143を確認した。性能は修正前の測定として残す。記録の位置集合をBSだけから特殊Keyの位置→Key値へ拡張し、Altも型のまま再投入する。
+- Raw Ctrl-Jはstuff_yankで1つの行内NLになり、観測上のRegister.textではNULになる。NativeのqaiX+LF+Y<Esc>q@aは'a'=iX+NUL+Y<Esc>、本文X LF X LF YYabcと実測した。先行Ctrl-J単体はLFのまま保存して失敗（/tmp/rust-vim-macro-ctrlj-before.log、exit101）。LFを行内NULとして記録し、既存decoderでCtrl-Jへ戻す。Key::Char(NUL)はVimのK_ZEROへ区別して保存する。Text用Stringへのflattenでキー情報を失わないことが今回の修正基準。
+
+- 特殊Key位置→Key値への拡張でAlt/Ctrl-Jの先行回帰が成功した。Char(Escape/CR/DEL)と専用Keyの差も同じflatten原因になるため、既存Editorの意味を変えない回帰を追加し、先に失敗させてからこれらも型で保持した。BS由来/リテラルUnicodeの区別は維持し、位置/Keyは上書き・追記・番号移動へ従来通り追従する。
+
+- Altの端末ケースは通ったが、追加Ctrl-Jケースは改行が消えてPTYの描画位置待ちが失敗した（/tmp/rust-vim-macro-special-pty.log、ハンドル77596 exit1）。原因はrust-vim/src/main.rsがControl文字をCtrl-R以外捨てていたこと。固定crossterm0.29.0のunix/parse.rsではrawのLFをCtrl-J、0x08をCtrl-Hとして返す。既存Ctrl-Rと同じ制御コードへJ/Hも配送するよう接続し、Ctrl-H端末ケースも維持して検証する。待機を延ばしたり期待位置を変えたりしない。
+
+- Ctrl-J/HはMainがCtrl-R以外のControlを捨てたことが原因と確定し、必要なH/Jを同じ制御コードへ配送した。Alt/Ctrl-J/Ctrl-Hを含むpty8件が全成功（/tmp/rust-vim-macro-control-pty.log、ハンドル57173 exit0）。エンジン側の型保持後の872件も一致（/tmp/rust-vim-macro-keytype-sweep.log、ハンドル90028 exit0）。
+- 実際の残件: @a自己参照に後続Ctrl-C/Escapeを送る比較で、Vimは中断して状態を出したがRustはCtrl-Cを消費せず10秒でtimeout（/tmp/rust-vim-macro-interrupt-before.log、ハンドル35301 exit0はこの失敗の捕捉スクリプトの終了であり、機能成功ではない）。現在のdrain_inputは生成入力を最後まで処理するため、失敗しない無限再帰でイベントループへ戻れない。DEFERRED M2協調再生/Ctrl-Cとしてinput.rsへmarkerとチェックリストの未完了項目を追加し、次単位の先頭へ置いた。既存の失敗停止と区別し、意図的差異や人の確認待ちへ逃がさず、M2通過前に解決する。goalはactive/PARTIAL。
+- 1回目の全CI（89188）は282 Rust/全pty/空保存14件まで成功したが、Altの回帰が見つかり自分で中断したexit143なので全成功とは数えない。特殊KeyとMain配送の修正後、/tmp/rust-vim-macro-verified-ci.logと/tmp/rust-vim-macro-verified-bench.logへ再実行する。現時点では未完了。
+
+- 修正後の全CIはハンドル16817（/tmp/rust-vim-macro-verified-ci.log）で実行中。性能はハンドル53523（/tmp/rust-vim-macro-verified-bench.log）がexit0。release/全featureの全10指標×100サンプルのゲートとCriterion全10条件が成功。起動最大2.221029 ms、100 MB読込最大ASCII181.520723 ms/Unicode232.523039 ms/単一行212.023488 ms、入力の最大p99は単一行先頭0.530485 ms、全入力サンプル最大0.553096 ms。基準30 ms/1,000 ms/p99 16 ms内。生データtarget/performance/observations.jsonと/tmp/rust-vim-macro-verified-observations.json、Criterionはtarget/criterion。バイナリSHA-256は76959383067829ce58e5a5db7d961495606f2992d69484dd9246fa3dedfb1053。旧282テスト時の中断CI/旧性能とは分ける。新コードのRust286テスト（ignore0）、全pty（macro8件を含む）と空保存14件まで成功し、既存通常差分を実行中。Ctrl-Cの未達は解消済みと数えず、M2の次項目に残す。
+
+- 次の中断処理の読取専用予備調査: /tmp/rust-vim-interrupt-native.jsonへ8状態を保存（ハンドル56672 exit0）。レジスタ内のCtrl-CはNormalでは後続iQを実行し、InsertではEscapeのように抜けて後続キーを実行する。物理TypedのCtrl-Cによる生成入力中断とは分ける必要がある。Typed iXY+Ctrl-CはXYを残してNormalへ戻り、'.'はXY、続くドットやundoも動く。
+- 接続点はmain.rsのreceiver.try_recvで空になるまで処理する内側ループと、input.rsのdrain_input。即時に継続イベントを自己送信するだけでは描画へ戻れない場合があるため、公平なyield境界が必要。diff-driverは現在Event::KeyのEffectを無視するため、有限再生の継続を駆動しつつTyped中断を受け付けるよう同期ハーネスも対応が要る。macros.rsはカウント分のキーを先に実体化している（inspected）ため、大量カウントの割当中も中断を阻害しないよう、同じレジスタ内容のスナップショットを保つ遅延投入を次単位で検討する。今回はこれらのコード変更は行っていない。
+
+- 追加の読取専用反証: /tmp/rust-vim-macro-put-bytes-probe.logと同-jsonへ2状態の不一致を保存した。abcにqaix<DEL>Y<Esc>q"apは本文/全レジスタが同じ観測文字列でもカーソルがnative列8対Rust列9。続くyy@0<Esc>は本文もnative `Yix\u0080kbYYbc\n<Esc>abc` 対Rust `Yix\u0080kbYx\u0080kbYbc\n<Esc>abc` へ分岐した。観測上のU+0080はVimの内部0x80と同一のUTF-8文字を意味しない。現コードはRegisterのKey位置だけを保持し、putでString化すると生バイト/キー由来を失う。DEFERRED M2の実際の不具合として本文・保存・再ヤンクを含めて次単位で診断/修正し、意図的差異にも人の確認待ちにも分類しない。現872件を削らず、この2反例も次の回帰へ追加する。全CIが実行中のため実装ソースは変更していない。
+
+- 中断の追加native観測10件は/tmp/rust-vim-interrupt-count-native.json/logへ保存（ハンドル38748 exit0）。物理3iXY+Ctrl-CはXYを1回だけ挿入するが、続く.は元カウント3を再生する。レジスタ内の3iXY+Ctrl-CはXYを3回挿入する。3oも物理中断は1行、保存キーは3行となるため、Ctrl-Cを一律Escapeへ置換してはならない。qaiXY+Ctrl-C+q/qa+Ctrl-C+qの今回観測ではレジスタにCtrl-Cが2つ入り、コマンド入力中の中断は1つだった。前回の「記録char3」という要約だけで個数を決めず、次単位でgetchar.cの中断入力と記録経路を確認する。
+- 途中監査: cargo tree --workspace --depth 1で新しい依存なし、方向不変。core/engineのrgはfs/io/process/tokio追加なし、ropeyはcore内だけ。git diff --check成功。28変更ファイルの差分（新規4件を含む）を読取り、実行対象18 Rust/4 Python/1 Shellは正式CIの終了待ち、文書5件は仕様/測定/残件と照合中。
+
+- 生バイト原因の確認: nativeへ:w!で保存させた2件はハンドル88625 exit0（/tmp/rust-vim-macro-native-raw-save.log）。記録BSを含むqaix<DEL>Y<Esc>q"apは保存hex `596978806b62591b6162630a`、リテラルU+0080を記録/貼付した場合は `c2806b6269c2806b621b6162630a`。前者は0x80を1バイト、後者はC2 80をUTF-8文字として持ち、観測JSONの文字列が似ていてもカーソルのバイト列が異なることを独立に確認した。現在の本文Stringと特殊Key位置の両方を追跡する設計の境界が原因であり、比較フィールドの正規化で隠さない。
+
+- 次単位の実装計画（まだコード変更0、T2）: 単一入力キューをキー列のsegmentへ変え、レジスタ内容スナップショットと残回数を保持して同じ列を遅延反復する。公開QueuedKey/source/remap/queued_keysの意味と順序は維持する。最後のキーを返す前に使い切ったsegmentを除き、自己再帰で不要な継続フレームが積み上がらないようにする。失敗flushは残反復を1打鍵ずつ走査せず、次のTypedまでsegment単位で破棄する。drainには一定打鍵数のquantumを設け、継続Event/Effectを同じmpsc経路へ返す。Mainは継続の処理後に必ず描画へ戻り、receiver.try_recvが空にならなくても公平に扱う。物理Typed Ctrl-Cは生成入力の後ろで待たず、pending Escape/読込済み待機との整合を取って生成入力を中断する。保存済みMacro Ctrl-Cは通常の入力として処理する。同期差分/clipboard driverも継続を駆動し、次のTyped Ctrl-Cを受け付けるようにする。
+- 計画の反証条件は、遅延化で元レジスタの変更が残反復へ混入する、失敗で後続Typedまで消す、yieldでundo境界が増える、または継続イベントだけで描画が飢餓になる場合。その場合はsegment/駆動境界を再診断する。任意の再帰上限はnativeの合法な再生を失敗させるため採らず、編集エンジンの別スレッド化/第二のキーキューも既存の同期・単一キュー契約を変えるため採らない。この単位には生バイトの本文往復とVisualを混ぜず、次の別単位で解決する。既存の中断timeoutを先行失敗とし、有限再生・大量カウント・無限再帰・Typedと保存キーのCtrl-C差・undo・非同期読込キャンセル・pty描画/保存を回帰へ追加する。
+
+- CI待ち中の予備実装は主作業ツリーから分離した/tmp/rust-vim-interrupt-stage-gq99p8ib（パス記録/tmp/rust-vim-interrupt-stagepath）。5600b9eのgit archiveへ今回の差分と新規4ファイルを適用した。最初のgit apply --directory絶対パスはGitが拒否したexit128で、展開済みディレクトリをcwdにしたgit applyで成功。主作業ツリー/履歴への予備実装の変更なし。新規interrupt.rsの7先行テストはContinueInput未定義でexit101（/tmp/rust-vim-interrupt-stage-before.log、ハンドル70842）。遅延segmentキュー、256打鍵でのContinueInput Event/Effect、Typed Ctrl-Cの優先中断、Insertカウント中止、stale clipboard無視を予備実装した。7件は全成功（/tmp/rust-vim-interrupt-stage-after.log、ハンドル12487 exit0）。影響engine全テストもexit0（同-engine.log、ハンドル69035）。大量2,147,483,647回、失敗flush、元レジスタのスナップショット、yield後のundo1回、保存キーとTypedのCtrl-C差を含む。
+- 予備コードは未統合/PARTIAL。MainのCtrl-C配送と公平な継続/描画、同期diff/clipboardドライバの継続処理、Ctrl-Cの記録個数、バッチ中断の細部、pty/全差分/全workspace/性能はまだUNVERIFIED。MainのEffect matchへも未接続なので、この予備ディレクトリを完成コードとして適用しない。次単位は予備コードとの差分を読み、先行テストを主作業ツリーで再現してから必要な変更だけを移す。予備ビルド先/tmp/rust-vim-interrupt-targetは現在の全CIのtargetを上書きしていない。
+
+- 上の予備実装の続き: MainへCtrl-C配送とContinueInputの単一mpsc配送、継続処理後または64イベント後の描画復帰を接続した。同期diff-driverは継続を駆動し、次のTyped Ctrl-Cを優先できるよう予備変更。予備全featureのビルドはexit0（/tmp/rust-vim-interrupt-stage-build.log、ハンドル76515）。元の中断失敗@a+Ctrl-C+Escape、物理3iXY+Ctrl-C+ドット、保存した3iXY+Ctrl-C+iQの3全状態はnativeへ一致（同-probe.log、実行exit0）。実際の予備バイナリでもqa@aq@aの無限自己再帰をCtrl-Cで中断し、iQ/Escape/:wqの保存バイト列とtermios復元が成功（同-pty.log、ハンドル7380 exit0）。clipboard driver・記録個数・バッチ中断はまだ未接続/未検証で、主作業ツリーへの反映なし。予備clippy/全workspaceはこの記録時点で実行中。
+
+- 予備コードのclippy（全target/feature・警告拒否）と全workspaceは、最初の7中断テストまで含めてexit0（ハンドル8762、同-clippy.log/-workspace.log）。追加の3先行テストを入れた現在は8成功/2失敗、exit101（同-edge-before.log、ハンドル45351）。失敗は一括Event::Inputの@a+Typed Ctrl-Cが生成入力の後ろに残ること（残キー3）、物理Ctrl-Cの記録がnativeの2個に対して1個になること。古いEscapeタイマーの無効化テストは成功した。期待値は前述native10状態に基づき、この2件は消したり弱めたりせず次単位の入口にする。予備ソース8ファイルの一覧は/tmp/rust-vim-interrupt-stage-changed.json。現在の正式CI/主作業ツリーのテスト結果と、既知の失敗を持つ予備コードを混同しない。
+
+- 主作業ツリーの正式全CI（/tmp/rust-vim-macro-verified-ci.log）はハンドル16817のexit0と最終OKを確認した。lockedビルド、fmt、全target/featureのclippy、Rust286テスト（失敗0/ignore0）、通常pty、undo pty7件、反復pty4件、新規macro pty8件、空保存バイト列14件、通常差分2,671件/マークfixture78件/事前レジスタfixture36件/Blockwise・追記853件/特殊レジスタ480件/指定差異2件、undo809件、反復2,943件、新規macro872件、X11クリップボード242件とpty6件、マークTransaction63件+undo189件+編集後設定4件、Python4テストが全て成功。開始時のRust/Python/Shell106ファイルのSHA-256が終了時も一致し、予備ディレクトリのビルドが正式CIを上書きしていないことも確認した。上の途中CI/旧性能/失敗中の中断予備コードは、この成功へ混ぜない。Dockerと最新cloneの最終ゲートは今回未実行。
+- 主作業ツリー28変更ファイルの証拠: Rust18件（rust-vim/src/main、engine/src/clipboard・input・insert・lib・loading・macros・motion・parser・put・register・saving・special_register・word、engine/tests/macros・parser、view/src/lib・tests/render）は影響crate/全workspace/全CI/対応する差分またはptyでexecuted。Python4件（differential・differential-macro・differential-clipboard・pty-macro）とShell1件（ci.sh）は全CIでexecuted。文書5件（design・decisions・implementation-checklist・progress・third-party）は実行対象でない仕様/記録なので、コード・native実測・ログ・残件と照合しinspected。全差分を新規4ファイルを含めて読取り、git diff --check成功。
+- marker照合: 主作業ツリーの新規marker2件（input.rsのDEFERRED Ctrl-CとチェックリストのDEFERRED生バイト往復）をopen2件へ対応させた。現在の28ファイルについてUNVERIFIED残件0。今回のq/@/失敗停止3項目は検証範囲でチェックし、追加したCtrl-Cと生バイト往復2項目は未チェックを維持する。予備ディレクトリの変更8 Rustファイルは別のPARTIAL成果で、7テスト時点の全workspace/clippyと追加後10テストの実行証拠あり（8成功/2失敗）。Main/diff接続後のnative3件/pty1件は成功したが、全CI/クリップボードの継続/バッチCtrl-Cと記録個数の2失敗/性能は未解決・未検証で、正式成果へ組み込まない。
+- 今回もprogress、goalはactive/PARTIAL。次は予備コードの2失敗を主作業ツリーで再現して協調実行/Ctrl-Cを仕上げ、次に記録特殊キーの本文往復、その後Visual/マーク/M2生成10,000件へ進む。M2全体とM3〜M5/ファジング/最新cloneのリリース検証は未達。人の確認待ちは既存4件だけ、追加なし。見直しを依頼する新しい判断なし、質問/外部送信/push/hooks変更なし。

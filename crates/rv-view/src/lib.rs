@@ -95,11 +95,15 @@ fn render_status(editor: &Editor, frame: &mut Frame) {
             .filter(|c| !c.is_control())
             .collect::<String>()
     });
+    let recording = editor
+        .recording_register()
+        .map(|name| format!("recording @{name}"));
     let content = editor
         .command_line()
-        .map(|text| (":", text))
-        .or_else(|| status.as_deref().map(|text| ("", text)));
-    if let Some((prompt, command)) = content.filter(|_| cols > 0 && rows > 0) {
+        .map(|text| (":", text, true))
+        .or_else(|| status.as_deref().map(|text| ("", text, true)))
+        .or_else(|| recording.as_deref().map(|text| ("", text, false)));
+    if let Some((prompt, command, cursor_at_status)) = content.filter(|_| cols > 0 && rows > 0) {
         let row = rows - 1;
         let mut col = 0;
         if !prompt.is_empty() {
@@ -117,6 +121,8 @@ fn render_status(editor: &Editor, frame: &mut Frame) {
             }
             col += width;
         }
-        frame.set_cursor(Some((col.min(cols - 1), row)));
+        if cursor_at_status {
+            frame.set_cursor(Some((col.min(cols - 1), row)));
+        }
     }
 }
