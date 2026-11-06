@@ -28,6 +28,7 @@ pub use parser::{
 };
 mod loading;
 mod saving;
+pub use saving::FileCommand;
 mod terminal_input;
 mod undo;
 pub use loading::BufferFile;

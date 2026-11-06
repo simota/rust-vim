@@ -361,3 +361,10 @@ engineのExHandlerは&selfと&mut Editorを受け、Result<Vec<Effect>, String>�
 生成入力を止める判定は注入handlerのErrで行う。古いメッセージが残っていてもOkの空結果は成功としてマクロを続ける。未注入のEditorは既存M1のfile_commandを使い、現在の実行ファイルもまだ未注入である。これは注入APIだけの検証で、M3の「実行ファイルからの注入」「M1入口置換」は未完了のまま保持する。
 
 次の接続では構造化したファイル操作へ既存pending_save/recoverを委ねることと、:w | qの継続をrequest/成功したversionに結び付けて保存完了まで待つ必要がある。全コマンドを先に実行して未保存のqを誤って拒否する方式は採らない。古い応答・失敗・版不一致・保存待ち中の入力/中断・:wqのQuitと後続の扱いを先行テストへ固定してから、実行ファイルへ注入する。見直し条件はこの非同期継続が現在のResult境界では保持できないと証明された場合で、未検証のまま接続済みとは数えない。
+
+
+## ファイル操作を構文から分離するAPI
+
+FileCommand::{Write, Quit, Recover}をengineに公開し、execute_file_commandがResult<Vec<Effect>, String>を返す。rv-exから古い文字列file_commandを再利用して二重に解析する案は採らない。パスは呼び出し側で解析し終えたPathBufとして正確に渡し、末尾空白をtrimしない。M1の文字列入口は従来どおりtrimしてからこのAPIへ委ねるため、既存の呼び出しと表示を保持する。
+
+pending_save/recover、force、original format/expected metadata、roundtrip warning、保存版とdirty判定を複製せず既存処理へ集約する。:e/:rやrange付き:w、Exパーサからの実行とrequestに結び付く継続はまだこのAPIへ追加していない。M3のファイルMVPチェックを先に完了とはしない。見直し条件はEx継続/範囲書き込みでこの操作の結果またはsnapshot単位が不足すると判明した場合。

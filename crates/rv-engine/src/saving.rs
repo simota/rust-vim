@@ -2,6 +2,19 @@ use crate::{BufferFile, BufferId, Editor, Effect, RequestId};
 use rv_core::{FileOptions, IoError, SavedMeta, WriteOptions};
 use std::path::PathBuf;
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum FileCommand {
+    Write {
+        path: Option<PathBuf>,
+        force: bool,
+        quit: bool,
+    },
+    Quit {
+        force: bool,
+    },
+    Recover,
+}
+
 pub(super) struct PendingSave {
     recovery: bool,
     request: RequestId,
@@ -27,43 +40,66 @@ impl Editor {
         if command.is_empty() {
             return Vec::new();
         }
-        if matches!(command, "q" | "q!") {
-            if command == "q!" || !self.is_modified() {
-                return vec![Effect::Quit];
+        let command = if matches!(command, "q" | "q!") {
+            FileCommand::Quit {
+                force: command == "q!",
             }
-            self.message = Some("未保存の変更があります。保存するか :q! で破棄してください".into());
-            return Vec::new();
+        } else if command == "recover" {
+            FileCommand::Recover
+        } else {
+            let (name, argument) = command
+                .split_once(char::is_whitespace)
+                .unwrap_or((command, ""));
+            if !matches!(name, "w" | "w!" | "wq" | "wq!") {
+                self.message = Some(format!("未対応のコマンドです: {name}"));
+                return Vec::new();
+            }
+            FileCommand::Write {
+                path: (!argument.trim().is_empty()).then(|| PathBuf::from(argument.trim())),
+                force: name.ends_with('!'),
+                quit: name.starts_with("wq"),
+            }
+        };
+        self.execute_file_command(command)
+            .unwrap_or_else(|message| {
+                self.message = Some(message);
+                Vec::new()
+            })
+    }
+    pub fn execute_file_command(&mut self, command: FileCommand) -> Result<Vec<Effect>, String> {
+        match command {
+            FileCommand::Quit { force } => {
+                if force || !self.is_modified() {
+                    Ok(vec![Effect::Quit])
+                } else {
+                    Err("未保存の変更があります。保存するか :q! で破棄してください".into())
+                }
+            }
+            FileCommand::Recover => self.recover_command(),
+            FileCommand::Write { path, force, quit } => self.write_command(path, force, quit),
         }
-        if command == "recover" {
-            return self.recover_command();
-        }
-        let (name, argument) = command
-            .split_once(char::is_whitespace)
-            .unwrap_or((command, ""));
-        if !matches!(name, "w" | "w!" | "wq" | "wq!") {
-            self.message = Some(format!("未対応のコマンドです: {name}"));
-            return Vec::new();
-        }
+    }
+    fn write_command(
+        &mut self,
+        path: Option<PathBuf>,
+        force: bool,
+        quit: bool,
+    ) -> Result<Vec<Effect>, String> {
         if self.pending_save.is_some() {
-            self.message = Some("保存が完了するまでお待ちください".into());
-            return Vec::new();
+            return Err("保存が完了するまでお待ちください".into());
         }
         let file = self.file_state();
-        let path = if argument.trim().is_empty() {
+        let path = path.or_else(|| {
             self.buffer_names
                 .get(&self.windows[self.active_window].buffer)
                 .cloned()
-        } else {
-            Some(PathBuf::from(argument.trim()))
-        };
+        });
         let Some(path) = path else {
-            self.message = Some("ファイル名がありません".into());
-            return Vec::new();
+            return Err("ファイル名がありません".into());
         };
         let same_path = file.is_some_and(|file| file.path == path);
         if same_path && file.is_some_and(|file| file.recovery.is_some()) {
-            self.message = Some("未完了の保存を先に :recover で復元してください".into());
-            return Vec::new();
+            return Err("未完了の保存を先に :recover で復元してください".into());
         }
         let current_name = self
             .buffer_names
@@ -75,13 +111,11 @@ impl Editor {
             expected: file
                 .filter(|_| same_path)
                 .and_then(|file| file.meta.clone()),
-            force: name.ends_with('!'),
+            force,
             roundtrip_warning: file.is_some_and(|file| file.roundtrip_warning),
         };
         if options.roundtrip_warning && !options.force {
-            self.message =
-                Some("文字コードの往復変換が一致しません。上書きには :w! が必要です".into());
-            return Vec::new();
+            return Err("文字コードの往復変換が一致しません。上書きには :w! が必要です".into());
         }
         self.next_request = self
             .next_request
@@ -107,29 +141,26 @@ impl Editor {
             version: snapshot.version(),
             path: path.clone(),
             options: format,
-            quit: name.starts_with("wq"),
+            quit,
             associate,
         });
         self.message = Some("保存中".into());
-        vec![Effect::SaveFile {
+        Ok(vec![Effect::SaveFile {
             request,
             path,
             snapshot,
             options,
-        }]
+        }])
     }
-    fn recover_command(&mut self) -> Vec<Effect> {
+    fn recover_command(&mut self) -> Result<Vec<Effect>, String> {
         if self.pending_save.is_some() {
-            self.message = Some("保存または復元が完了するまでお待ちください".into());
-            return Vec::new();
+            return Err("保存または復元が完了するまでお待ちください".into());
         }
         let Some(file) = self.file_state() else {
-            self.message = Some("復元するファイルがありません".into());
-            return Vec::new();
+            return Err("復元するファイルがありません".into());
         };
         let Some(recovery) = file.recovery.clone() else {
-            self.message = Some("復元するバックアップがありません".into());
-            return Vec::new();
+            return Err("復元するバックアップがありません".into());
         };
         let path = file.path.clone();
         let options = file.options;
@@ -150,12 +181,12 @@ impl Editor {
             recovery: true,
         });
         self.message = Some("元ファイルを復元中".into());
-        vec![Effect::RecoverFile {
+        Ok(vec![Effect::RecoverFile {
             request,
             path,
             recovery,
             version: 0,
-        }]
+        }])
     }
     pub(super) fn finish_save(
         &mut self,
