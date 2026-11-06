@@ -255,7 +255,7 @@ fn filename_pipeline_combines_environment_glob_and_single_selection() {
     );
 }
 #[test]
-fn substituted_special_patterns_are_explicitly_rejected() {
+fn environment_backtick_spaces_follow_native_escaping() {
     use std::ffi::OsString;
     let temp = tempfile::tempdir().unwrap();
     let reply = rust_vim::fileio::resolve_filename_pattern(
@@ -330,4 +330,25 @@ fn filename_deadline_includes_environment_preprocessing() {
         },
     );
     assert!(result.is_err(), "preprocessing reset deadline: {result:?}");
+}
+
+#[test]
+fn environment_special_patterns_use_the_normal_expansion_pipeline() {
+    let temp = tempfile::tempdir().unwrap();
+    for (value, expected) in [
+        ("{new}", "{new}"),
+        ("'new'", "'new'"),
+        ("`true`", "`true`"),
+        ("'new name'", "'new name'"),
+        (r"new\ name", r"new\ name"),
+    ] {
+        let reply = rust_vim::fileio::resolve_filename_pattern(
+            Path::new("$RV_TEST_PATTERN"),
+            temp.path(),
+            Path::new("/bin/sh"),
+            |_| Some(value.into()),
+        )
+        .unwrap();
+        assert_eq!(reply.value, Path::new(expected), "{value}");
+    }
 }

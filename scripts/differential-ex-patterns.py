@@ -9,9 +9,16 @@ from differential import vim_state
 
 driver = str(Path('target/debug/examples/ex-driver').resolve())
 os.environ['RV_FILENAME_TEST'] = 'copy'
+os.environ['RV_FILENAME_TEST_BRACE_ONE'] = '{out}'
+os.environ['RV_FILENAME_TEST_QUOTES'] = "'out'"
+os.environ['RV_FILENAME_TEST_EMPTY_COMMAND'] = '`true`'
+os.environ['RV_FILENAME_TEST_SLASH_SPACE'] = r'new\ name'
+
 cases = [(initial, command) for initial in ['a\nb', '', '日本\n two']
          for command in [':w out*\r', ':w $RV_FILENAME_TEST\r', ':w {out,new}\r', ':r oth?a\r',
-                         ':w oth*\r', ':e! oth?a\r', r':w out\*?' + '\r', ':w ${RV_FILENAME_TEST}.copy\r']]
+                         ':w oth*\r', ':e! oth?a\r', r':w out\*?' + '\r', ':w ${RV_FILENAME_TEST}.copy\r', ':w $RV_FILENAME_TEST_BRACE_ONE\r',
+                         ':w $RV_FILENAME_TEST_QUOTES\r', ':w $RV_FILENAME_TEST_EMPTY_COMMAND\r',
+                         ':w $RV_FILENAME_TEST_SLASH_SPACE\r']]
 for index, (initial, keys) in enumerate(cases):
     with tempfile.TemporaryDirectory(prefix='.rv-ex-pattern-', dir=Path.cwd()) as directory:
         root = Path(directory)

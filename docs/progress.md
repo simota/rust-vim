@@ -1280,3 +1280,11 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - 先行テスト2件は期限ゼロと遅いlookupでもOkになる反例でexit101（/tmp/rust-vim-glob-control-before.log）。実装後の変更crate tests成功（同-after.log）。追加の確定的なcheckpoint注入2件で列挙/長い名前の照合中のエラー伝播を確認し、公開APIの2件と合わせ4テストを追加した。通常の候補・順序・raw bytesの意味は保つ。
 - /tmp/rust-vim-glob-control-result.json/checks.logは2026-11-06T11:15:37.081816Z returncode0（session82207）。変更crate tests、fmt check、workspace/all-targets/all-features clippy -D warnings、workspace/all-features tests573/ignore0、5driver build、Native component1980/paths47/shell12/候補9/pipeline14、全feature実行ファイルbuild、取消pty1が成功。同-audit.jsonへterminal0と全件数を保存。Rust6ファイルは単体/driver/実ptyで実行検証、文書はコードと実測へ照合。git diff --check成功。CI/コーパス/比較fieldは変更しない。
 - 次は環境値から現れる特殊展開のNative確認と接続、設定shell/期限、再帰globへ進む。ファイルMVP全体・他M3・M4/M5・最新clone全条件は未達。goal active/PARTIAL、人の確認待ちは既存4件のみ。
+
+
+## 環境値由来の特殊展開を接続（2026-11-06）
+
+- Native Vim 8.2のwrite実測と固定ソースを確認（/tmp/rust-vim-probe-env-special.py、同-env-special-probe.log）。環境値{new}、引用符付き名、出力のない`true`が通常の展開結果として保存先になる反例を得た。Exの環境代入は値内の空白/タブをescapeし、その後の特殊構文を通常のglob/shell経路で処理するよう接続。一律未対応エラーを除去し、公開expand_environmentの出力契約は維持。
+- 先行単体テストはexit101（/tmp/rust-vim-env-special-before.log）、Native pipeline追加ケースも{new}に対しNoneが返る反例でexit1（同-native-before.log）。実装後変更crate testsと同じNative pipelineは成功（同-after.log/native-after.log）。既存の`touch injected`が副作用を起こさないassertは保持し、Vimのescape順序を表すテスト名へ変更。新単体テスト1件で5値、pipelineへ10件、Exへ12件を追加。既存ケース・比較field・期待値を削除/縮小しない。
+- /tmp/rust-vim-env-special-result.json/checks.logは2026-11-06T11:21:51.315093Z returncode0（session33020）。変更crate tests、fmt check、workspace/all-targets/all-features clippy -D warnings、workspace/all-features tests574/ignore0、全feature workspace build、4driver build、Native shell12/候補9/pipeline24、Expatterns36/relative24、既存pty39/取消pty1が成功。同-audit.jsonへterminal0と件数を保存。Rust2ファイルとPython2ファイルを単体/Native/実Exで実行検証、文書3ファイルを実測と照合。git diff --check成功、sweepは7変更/7根拠、追加marker0。
+- 次は再帰glob、設定shell/期限、複雑な入れ子の変数とバッククォートなどの残るfilename構文へ進む。ファイルMVP全体・他M3・M4/M5・最新clone全条件は未達。今回を全CI成功や最新性能検証とは扱わない。goal active/PARTIAL、人の確認待ちは既存4件のみ。

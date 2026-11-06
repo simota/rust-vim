@@ -10,6 +10,17 @@ assert subprocess.check_output(['vim', '--version'], text=True).startswith('VIM 
 patterns = ['missing*', 'plain-new', '{new,other}', '{new,new}', '{a,b}', '{,new}', r'new\ file', 'none?.rs', 'a*']
 patterns += ['p-$RV_FILENAME_TEST', 'p-${RV_FILENAME_TEST}', 'p-$RV_FILENAME_TEST_EMPTY', 'p-$RV_FILENAME_TEST_MISSING', 'p-${RV_FILENAME_TEST_MISSING}']
 environment = {**os.environ, 'RV_FILENAME_TEST': 'created', 'RV_FILENAME_TEST_EMPTY': ''}
+special_values = {
+    'BRACE_ONE': '{new}', 'QUOTES': "'new'", 'EMPTY_COMMAND': '`true`',
+    'EMPTY_LINE': '`echo`', 'BRACES': '{new,other}', 'DUPLICATES': '{new,new}',
+    'BRACE_SPACE': '{new name}', 'QUOTES_SPACE': "'new name'",
+    'SLASH_SPACE': r'new\ name', 'PLAIN_SPACE': 'new name',
+}
+for suffix, value in special_values.items():
+    name = 'RV_FILENAME_TEST_' + suffix
+    environment[name] = value
+    patterns.append('$' + name)
+
 for pattern in patterns:
     with tempfile.TemporaryDirectory(prefix='rust-vim-selection-') as directory:
         root = Path(directory)

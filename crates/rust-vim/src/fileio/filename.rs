@@ -158,7 +158,15 @@ pub fn startup_filename(path: &Path, cwd: &Path) -> PathBuf {
 /// 環境展開の前処理。未定義/空の値とescapeは後段の展開のため保持する。
 pub fn expand_environment(
     path: &Path,
+    lookup: impl FnMut(&OsStr) -> Option<std::ffi::OsString>,
+) -> PathBuf {
+    expand_environment_inner(path, lookup, false)
+}
+
+fn expand_environment_inner(
+    path: &Path,
     mut lookup: impl FnMut(&OsStr) -> Option<std::ffi::OsString>,
+    escape_spaces: bool,
 ) -> PathBuf {
     use std::os::unix::ffi::OsStringExt;
     let input = path.as_os_str().as_bytes();
@@ -190,7 +198,12 @@ pub fn expand_environment(
                     .filter(|value| !value.is_empty())
                 {
                     let value = value.as_bytes();
-                    output.extend_from_slice(value);
+                    for &byte in value {
+                        if escape_spaces && matches!(byte, b' ' | b'\t') {
+                            output.push(b'\\');
+                        }
+                        output.push(byte);
+                    }
                     at =
                         tail + usize::from(value.ends_with(b"/") && input.get(tail) == Some(&b'/'));
                     continue;
@@ -295,12 +308,7 @@ pub fn resolve_filename_pattern_controlled(
 ) -> Result<rv_engine::ResolvedFilename, rv_core::IoError> {
     let deadline = control.start();
     deadline.check()?;
-    let expanded = expand_environment(path, lookup);
-    if expanded != path && special_shell_pattern(&expanded)? {
-        return Err(rv_core::IoError(
-            "環境値から現れる特殊展開は未対応です".into(),
-        ));
-    }
+    let expanded = expand_environment_inner(path, lookup, true);
     let candidates = if special_shell_pattern(&expanded)? {
         super::shell::expand_filename_candidates_controlled(
             &expanded,
