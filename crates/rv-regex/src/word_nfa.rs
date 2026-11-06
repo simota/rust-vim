@@ -1,5 +1,9 @@
 //! 公開Thompson NFAをロープ上で実行し、Vimの文字種・結合列・共有ステップを評価する。
-use crate::{Error, composition::Guard, cursor::SnapshotCursor};
+use crate::{
+    Error,
+    composition::{Atom, Guard},
+    cursor::SnapshotCursor,
+};
 use regex_cursor::{
     Cursor,
     regex_automata::{
@@ -89,7 +93,7 @@ pub(super) struct WordNfa {
     keyword: KeywordSet,
     guards: Vec<Option<Guard>>,
     source_slots: Vec<usize>,
-    composed_out: Vec<Option<StateID>>,
+    atom_out: Vec<Option<StateID>>,
 }
 #[derive(Clone)]
 struct Thread {
@@ -293,8 +297,12 @@ impl<'a> Context<'a> {
             return false;
         }
         match guard {
-            Guard::ComposedEnd(_) | Guard::Chance(_) | Guard::Transition => true,
-            Guard::Never | Guard::Visual | Guard::Backreference { .. } | Guard::Look { .. } => {
+            Guard::AtomEnd(_) | Guard::Transition => true,
+            Guard::Atom(_)
+            | Guard::Never
+            | Guard::Visual
+            | Guard::Backreference { .. }
+            | Guard::Look { .. } => {
                 unreachable!("dynamic guard")
             }
             Guard::Scalar(regex) => {
@@ -317,45 +325,58 @@ impl<'a> Context<'a> {
             }
             Guard::ArabicTail => self.previous_rune == Some('\u{644}'),
             Guard::MatchEdge => !self.composing,
-            Guard::Marks(required) => {
-                let mut cursor = self.cursor.clone();
-                let mut at = self.at;
-                let mut marks = ['\0'; 6];
-                let mut count = 0;
-                let mut previous = '\0';
-                // NFA_COMPOSING ignores the first scalar for a mark-only atom,
-                // and checks membership among the first six following marks.
-                for first in [true, false].into_iter().chain(std::iter::repeat(false)) {
-                    if at >= self.length {
-                        break;
-                    }
-                    if at == cursor.offset() + cursor.chunk().len() && !cursor.advance() {
-                        break;
-                    }
-                    let c = cursor.text()[at - cursor.offset()..]
-                        .chars()
-                        .next()
-                        .expect("cluster scalar");
-                    if first {
-                        if c == '\n' {
-                            return false;
-                        }
-                    } else {
-                        if !crate::composition::joins(previous, c) {
-                            break;
-                        }
-                        marks[count] = c;
-                        count += 1;
-                        if count == marks.len() {
-                            break;
-                        }
-                    }
-                    previous = c;
-                    at += c.len_utf8();
-                }
-                required.iter().all(|c| marks[..count].contains(c))
-            }
+            Guard::Marks(required) => self.marks(required, self.cluster_end()),
         }
+    }
+    fn marks(&self, required: &[char], end: usize) -> bool {
+        let mut cursor = self.cursor.clone();
+        let mut at = self.at;
+        let mut marks = ['\0'; 6];
+        let mut count = 0;
+        let mut previous = '\0';
+        // NFA_COMPOSING ignores the first scalar for a mark-only atom,
+        // and checks membership among the first six following marks.
+        for first in [true, false].into_iter().chain(std::iter::repeat(false)) {
+            if at >= end {
+                break;
+            }
+            if at == cursor.offset() + cursor.chunk().len() && !cursor.advance() {
+                break;
+            }
+            let c = cursor.text()[at - cursor.offset()..]
+                .chars()
+                .next()
+                .expect("cluster scalar");
+            if first {
+                if c == '\n' {
+                    return false;
+                }
+            } else {
+                if !crate::composition::joins(previous, c) {
+                    break;
+                }
+                marks[count] = c;
+                count += 1;
+                if count == marks.len() {
+                    break;
+                }
+            }
+            previous = c;
+            at += c.len_utf8();
+        }
+        required.iter().all(|c| marks[..count].contains(c))
+    }
+    fn atom(&self, atom: &Atom, end: usize) -> bool {
+        let Some(c) = self.current_rune else {
+            return false;
+        };
+        let mut bytes = [0; 4];
+        atom.base.is_match(regex_cursor::Input::new(
+            c.encode_utf8(&mut bytes).as_bytes(),
+        )) && atom
+            .marks
+            .as_ref()
+            .is_none_or(|marks| self.marks(marks, end))
     }
     fn matches(&self, look: Look) -> bool {
         match look {
@@ -372,6 +393,33 @@ impl<'a> Context<'a> {
             _ => false,
         }
     }
+}
+fn atom_continuation(nfa: &NFA, start: StateID, end_slot: usize) -> Option<StateID> {
+    let mut pending = vec![start];
+    let mut visited = HashSet::new();
+    while let Some(state) = pending.pop() {
+        if !visited.insert(state) {
+            continue;
+        }
+        match nfa.state(state) {
+            State::Capture { next, slot, .. } => {
+                if slot.as_usize() == end_slot {
+                    return Some(state);
+                }
+                pending.push(*next);
+            }
+            State::Look { next, .. } => pending.push(*next),
+            State::ByteRange { trans } => pending.push(trans.next),
+            State::Sparse(transitions) => {
+                pending.extend(transitions.transitions.iter().map(|trans| trans.next))
+            }
+            State::Dense(transitions) => pending.extend(transitions.transitions.iter().copied()),
+            State::Union { alternates } => pending.extend(alternates.iter().copied()),
+            State::BinaryUnion { alt1, alt2 } => pending.extend([*alt1, *alt2]),
+            State::Match { .. } | State::Fail => {}
+        }
+    }
+    None
 }
 impl WordNfa {
     pub fn compile(
@@ -400,30 +448,40 @@ impl WordNfa {
         }
         let mut guards = vec![None; nfa.group_info().slot_len()];
         for (id, guard) in conditions.into_iter().enumerate() {
-            let group = nfa
+            let Some(group) = nfa
                 .group_info()
                 .to_index(PatternID::ZERO, &format!("chk{id}"))
-                .expect("guard group");
+            else {
+                // The compiler removes the entire body of a zero repeat.
+                continue;
+            };
             let (start, _) = nfa
                 .group_info()
                 .slots(PatternID::ZERO, group)
                 .expect("guard slot");
             guards[start] = Some(guard);
         }
-        let mut composed_out = vec![None; guards.len()];
-        for (id, state) in nfa.states().iter().enumerate() {
-            if let State::Capture { slot, .. } = state
-                && let Some(Guard::ComposedEnd(mark)) = guards[slot.as_usize()]
-            {
+        let mut end_slots = vec![None; guards.len()];
+        for (slot, guard) in guards.iter().enumerate() {
+            if let Some(Guard::AtomEnd(start_guard)) = guard {
                 let group = nfa
                     .group_info()
-                    .to_index(PatternID::ZERO, &format!("chk{mark}"))
-                    .expect("composed guard");
+                    .to_index(PatternID::ZERO, &format!("chk{start_guard}"))
+                    .expect("atom guard");
                 let (start, _) = nfa
                     .group_info()
                     .slots(PatternID::ZERO, group)
-                    .expect("composed slot");
-                composed_out[start] = Some(StateID::must(id));
+                    .expect("atom slot");
+                end_slots[start] = Some(slot);
+            }
+        }
+        let mut atom_out = vec![None; nfa.states().len()];
+        for (id, state) in nfa.states().iter().enumerate() {
+            if let State::Capture { next, slot, .. } = state
+                && matches!(&guards[slot.as_usize()], Some(Guard::Atom(_)))
+                && let Some(end) = end_slots[slot.as_usize()]
+            {
+                atom_out[id] = atom_continuation(&nfa, *next, end);
             }
         }
         let source_slots = nfa
@@ -441,7 +499,7 @@ impl WordNfa {
             .collect();
         Ok(Self {
             source_slots,
-            composed_out,
+            atom_out,
             nfa,
             keyword,
             guards,
@@ -483,9 +541,10 @@ impl WordNfa {
         match self.nfa.state(state) {
             State::Match { .. } => true,
             State::Capture { next, slot, .. } => match &self.guards[slot.as_usize()] {
-                Some(Guard::Never | Guard::Scalar(_) | Guard::Chance(_)) => false,
-                Some(Guard::Marks(_)) => self.composed_out[slot.as_usize()]
+                Some(Guard::Never | Guard::Scalar(_)) => false,
+                Some(Guard::Atom(atom)) if atom.marks.is_some() => self.atom_out[state.as_usize()]
                     .is_some_and(|end| self.match_follows(end, depth)),
+                Some(Guard::Atom(_)) => false,
                 _ => self.match_follows(*next, depth),
             },
             State::Look { next, .. } => self.match_follows(*next, depth),
@@ -507,7 +566,7 @@ impl WordNfa {
             State::Capture { next, slot, .. } => match &self.guards[slot.as_usize()] {
                 Some(Guard::Never) => 255,
                 Some(Guard::Scalar(_) | Guard::Marks(_)) => 95,
-                Some(Guard::Chance(chance)) => u16::from(*chance),
+                Some(Guard::Atom(atom)) => u16::from(atom.chance),
                 Some(Guard::Backreference { .. }) => 94,
                 Some(Guard::Look { .. }) => 5,
                 Some(Guard::Visual) => 85,
@@ -716,7 +775,12 @@ impl WordNfa {
                                     continue;
                                 }
                             }
-                            Guard::ComposedEnd(_) | Guard::Chance(_) => {}
+                            Guard::Atom(_) => {
+                                thread.scalar_origin = None;
+                                active.threads.push(thread);
+                                continue;
+                            }
+                            Guard::AtomEnd(_) => {}
                             Guard::Transition => {
                                 if (context.at == context.length || self.match_follows(*next, 0))
                                     && let Some(pending) = thread.pending.take()
@@ -909,6 +973,26 @@ impl WordNfa {
             }
             let mut preceding_scalar = false;
             for mut thread in current.threads.drain(..) {
+                if thread.wake.is_none()
+                    && let State::Capture { slot, .. } = self.nfa.state(thread.state)
+                    && let Some(Guard::Atom(atom)) = &self.guards[slot.as_usize()]
+                {
+                    let end = if preceding_scalar {
+                        context.rune_end
+                    } else {
+                        step.cluster_end
+                    };
+                    if !context.atom(atom, end) {
+                        continue;
+                    }
+                    thread.state =
+                        self.atom_out[thread.state.as_usize()].expect("atom continuation");
+                    thread.wake = Some(Delay {
+                        remaining: 0,
+                        prepared: Some((0, end)),
+                    });
+                }
+
                 if let Some(mut delay) = thread.wake.take() {
                     if byte.is_some() {
                         if delay.prepared.is_none() {

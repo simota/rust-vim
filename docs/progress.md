@@ -1625,3 +1625,15 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - Rust3ファイルをrv-regex/全workspace/全target clippy/Native/pty、Python1ファイルを新1,801件、文書3ファイルをコード/実測へ照合する。7変更ファイルのhashとterminal結果、維持1,706ケースと次の3反例を/tmp/rust-vim-ascii-audit.jsonへ保存する。依存追加とcore/engineの変更なし、追加TODO/FIXME/DEFERREDなし、git diff --check成功。生成したPython cacheだけを除去する。
 - 追加監査は次の独立した3反例を確認した（target/regex-next-atom-audit.json）。ábc上の\(.\|a\)..と\(.\|a\).\@=..は範囲が0..4で一致しても、Nativeのcaptureが0..3のá、Rustは0..1のaとなる。*́への同じpatternはNativeが全体一致、Rustは不成立だった。前者は先行dotの捕捉offsetを後順位のscalarの短いステップへ揃えてしまい、後者はParserの先頭Star fallbackが後続構成文字をまとめていない。今回のASCII捕捉の修正で完了とせず、先行テストから次に直す。未対応ラベル/意図的差異/人の確認待ちへ移さない。
 - 未対応構文全体、他M3、M4/M5、最新clone全条件は未達。人の確認待ちは5件のまま、goal active/PARTIAL。
+
+## 原子の評価順・捕捉位置と先頭star（2026-11-07）
+
+- 前turnの45c5f7aはprogress。作業指示と進捗を再読し、coding-debug/plan/implementで記録済み3反例を先行テストから修正した。raw starのliteral fallbackへソース直後の構成文字をまとめ、引用された有効なstarと区別する。先行2単体はexit101（/tmp/rust-vim-leading-star-before.log）、修正後成功（同-after.log）。5 magic状態のNative250件も一致した。
+- dotの捕捉offsetは後順位scalarによる最終ステップ短縮と分ける必要があった。先行回帰は失敗（/tmp/rust-vim-atom-offset-before.log）。dot/文字クラス/構成原子/物理LFを状態順に評価し、その時点の長さで所属と捕捉位置を決め、既存の参照用遅延状態で最終共有ステップ後へ渡す。別VMや公開API/依存を増やさない。線形/非線形の双方へ同じ実装を使う。
+- 拡張検証で範囲付き反復の終端が同一slotの最後の複製へ飛ぶ反例を確認した（同-bounded-before.log）。開始状態ごとに対応する終端を求める方式へ修正。ソース確認なしでは後続dot/引用した構成文字をliteralへ誤統合する反例も先行失敗（同-adjacency-before.log）、実ソースの隣接文字を確認して修正した。反復0回はguard名自体が除去されてpanicした（同-expanded-native.log/同-zero-before.log）。除去されたguardを登録しないよう直し、同-zero-after.logで成功。失敗ケースや比較fieldは削っていない。
+- 最終総合検証/tmp/rust-vim-atom-complete-checks-result.json/complete-checks.logは2026-11-06T22:49:55.419845Z returncode0。rv-regex82、fmt、workspace/all-targets/all-features clippy -D warnings、workspace/all-features tests796/ignore0、全feature build、regex/incsearch/ex/diff driver build、ci.shのsh -nが成功した。最新clone/全CI/最新release性能の代用にはしない。
+- 構成比較は既存3,247件を先頭に保ち4,178件へ拡張。/tmp/rust-vim-atom-complete-composing-result.jsonは2026-11-06T22:49:52.427430Z returncode0。非線形は既存1,801件を保ち、範囲付き反復/長い結合列/子アサーション/反復0回の12件を足した1,813件。同-complete-nonlinear-result.jsonは22:52:49.433855Z returncode0。両者とも全範囲/全10capture/error一致。
+- /tmp/rust-vim-atom-complete-regressions-result.json/complete-regressions.logは2026-11-06T22:55:17.993632Z returncode0。構成4,178/制御6,750/構文2,045（対応一致1,765/明示拒否280）/regex162/単語境界2,049/ハイライト79/通常検索200/入力119、検索pty11/hlsearch pty1/incsearch pty1と端末復元が成功。通常検索の全43register/71mark/元ファイルbytesと入力比較の全文/cursor/保存pattern/command/全文styleを維持した。
+- Parser変更に伴いscripts/fuzz.py regex_parserを30分で実行中（開始2026-11-06T22:52:24.291485Z、session15398、target/fuzz-results/regex_parser）。終了前なので成功とは扱わない。実行元のsource hashと旧結果は保持し、動作中のプロセスとrun.logの進捗を確認した。Parserのみのfuzzでありエンジンの検証と混同しない。
+- 次の独立監査で残る反例を確認した。target/regex-posix-nul-audit.jsonは5件中2件で、バッファNULに対する[:space:]とその否定が異なる。target/regex-behind-width-audit.jsonは2件とも不一致で、aaa上の\\(\\(a\\)\\@<=.\\)\\1の外側captureと\\(a\\ze\\)\\@<=.の報告終端が異なる。後読みの最大幅による即時/遅延判定が次の診断対象。今回の3反例は解決したが、これらを意図的差異/未対応ラベル/人の確認待ちへ移さない。
+- Rust5ファイルを変更crate/全workspace/Native/ptyで、Python2ファイルを全4,178/1,813件で、文書3ファイルをコードと実測へ照合する。10変更ファイルのhash・terminal結果・既存ケースの維持を/tmp/rust-vim-atom-audit.jsonへ保存する。依存追加とcore/engine変更なし。M3の他残件・M4/M5・最新clone全条件は未達、人の確認待ちは5件のまま、goal active/PARTIAL。

@@ -61,6 +61,47 @@ for text in ['لا', 'ل\u0651ا', 'لا\u0651', 'لام']:
     for pattern in ['لا' + r'\@=', r'\<لا\>', r'\(لا\)\1']:
         add(text, pattern, keyword='@,45')
 
+# Literal leading stars retain composing marks; explicitly active quoted stars
+# still require an operand and may repeat an anchor.
+for prefix in ['', r'\m', r'\M', r'\V', r'\v']:
+    for star in ['*\u0301', '\\*\u0301']:
+        for body in [star, '^' + star, r'\(' + star + r'\)', star + '*', 'a' + r'\|' + star]:
+            for text in ['*\u0301', '*\u0301*\u0301', '*\u0301\u0301b', 'a\u0301', '^a\u0301']:
+                add(text, prefix + body)
+
+
+for prefix, dot, opening, left, right, alt, bounds, assertion in [
+    ('', '.', '[', r'\(', r'\)', r'\|', r'\{', r'\@'),
+    (r'\m', '.', '[', r'\(', r'\)', r'\|', r'\{', r'\@'),
+    (r'\M', r'\.', r'\[', r'\(', r'\)', r'\|', r'\{', r'\@'),
+    (r'\V', r'\.', r'\[', r'\(', r'\)', r'\|', r'\{', r'\@'),
+    (r'\v', '.', '[', '(', ')', '|', '{', '@'),
+]:
+    patterns = [left + dot + alt + 'a' + right + dot + dot,
+                left + 'a' + alt + dot + right + dot + dot,
+                left + opening + 'a]' + alt + 'a' + right + dot + dot,
+                left + dot + alt + 'a' + right + dot + assertion + '=' + dot + dot,
+                left + 'a\u0301' + alt + 'a' + right + dot,
+                left + 'a' + alt + 'a\u0301' + right + dot,
+                left + dot + alt + 'ل' + right + dot,
+                left + dot + alt + 'Σ' + right + dot + dot + r'\c',
+                dot + bounds + '0}', dot + bounds + '2}', dot + bounds + '2,3}',
+                dot + bounds + '2,0}', left + dot + bounds + '2}' + right,
+                left + dot + bounds + '0,2}' + right, left + dot + right + bounds + '2,3}',
+                left + 'a\u0301' + right + bounds + '2}']
+    for text in ['a\u0301bc', 'a\u0301a\u0301b', 'A\u0301bc', 'لاbc', 'لأbc', 'Σ\u0301bc', 'a\u0301', 'abc']:
+        for pattern in patterns:
+            add(text, prefix + pattern)
+    for text, body in [('*a\u0301', '*' + dot + '\u0301'),
+                       ('*\u0301', '*\\\u0301' + alt + dot),
+                       ('a^b\u0301', 'a^' + dot + '\u0301'),
+                       ('a$b\u0301', 'a$' + dot + '\u0301')]:
+        add(text, prefix + body)
+    add('*\u0301', prefix + left + '*\u0301' + right)
+for text in ['a\nb', 'a\n\u0301b', 'a\u0301\nb', 'a\u0301\nb\u0301']:
+    for pattern in [r'\(\_.\{3}\)', r'\(a\n.\)', r'\(a[\n].\)', r'\(\_.\)\{2,3}']:
+        add(text, pattern)
+
 with tempfile.TemporaryDirectory(prefix='rust-vim-regex-composing-') as directory:
     root = Path(directory)
     # Vim strings cannot represent an embedded NUL. Its buffer and command-line
@@ -125,7 +166,9 @@ qa!
             start = value['start']
             native.append({'error': False, 'match': [groups[0], start, start + len(groups[0].encode())], 'groups': groups})
     rust_cases = [{**c, 'text': c['text'] + '\n'} for c in cases]
-    rust = json.loads(subprocess.check_output(['target/debug/examples/regex-driver'], input=json.dumps(rust_cases).encode(), timeout=60))
+    rust = []
+    for begin in range(0, len(rust_cases), 150):
+        rust.extend(json.loads(subprocess.check_output(['target/debug/examples/regex-driver'], input=json.dumps(rust_cases[begin:begin + 150]).encode(), timeout=60)))
     Path('target/regex-composing-differential.json').write_text(json.dumps({'cases': cases, 'native_inputs': native_inputs, 'rust_inputs': rust_cases, 'vim_raw': raw, 'vim': native, 'rust': rust}, ensure_ascii=False, indent=2))
     assert len(cases) == len(native) == len(rust)
     for index, (case, expected, actual) in enumerate(zip(cases, native, rust)):

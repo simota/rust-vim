@@ -69,6 +69,10 @@ for text in ['aa', 'ab', 'bb', 'a\u0301a\u0301', 'b\u0301b\u0301']:
     for pattern in [r'\(\%(\(b\)\|.\)\@=.\)\1', r'\(\%(\(a\)\|.\)\@=.\)\1', r'\(\%(\(b\)\|.\)\@=.\)\1.']:
         cases.append({'text': text, 'pattern': pattern})
 
+for text in ['a\u0301bc', 'a' + '\u0301' * 40 + 'b', 'abab']:
+    for pattern in [r'\(.\{2}\)\@=\1', r'\(.\{2}\)\@<=c', r'\(.\)\@<=b', r'\(a\)\{0}\1']:
+        cases.append({'text': text, 'pattern': pattern})
+
 with tempfile.TemporaryDirectory(prefix='rust-vim-regex-nonlinear-') as directory:
     root = Path(directory)
     # Vim strings cannot represent an embedded NUL. Its buffer and command-line

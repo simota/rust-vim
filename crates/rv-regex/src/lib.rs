@@ -6,7 +6,7 @@ mod highlights;
 mod word_assertions;
 mod word_nfa;
 pub use ast::{Ast, Case, ClassItem, Expr, Look, parse};
-use composition::Guard;
+use composition::{Atom, Guard};
 pub use highlights::HighlightMap;
 use rv_core::Snapshot;
 use std::ops::{Range, RangeInclusive};
@@ -122,13 +122,43 @@ impl Emitter {
         };
         format!("(?:{base}){tail}")
     }
+    fn native_atom(
+        &mut self,
+        base: &str,
+        body: String,
+        marks: Option<Vec<char>>,
+        chance: u8,
+    ) -> String {
+        if self.backtracking {
+            return if let Some(marks) = marks {
+                format!("{}{body}", self.guard(Guard::Marks(marks)))
+            } else {
+                body
+            };
+        }
+        let matcher = regex_cursor::engines::meta::Regex::new(&format!(
+            "{}(?:{base})",
+            if self.ignore_case { "(?i)" } else { "" }
+        ))
+        .expect("atom matcher");
+        let id = self.guards.len();
+        let start = self.guard(Guard::Atom(Atom {
+            base: matcher,
+            marks,
+            chance,
+        }));
+        let end = self.guard(Guard::AtomEnd(id));
+        format!("{start}{body}{end}")
+    }
     fn emit(&mut self, expr: &Expr) -> Result<String, Error> {
         let body = match expr {
             Expr::Empty => String::new(),
             Expr::Literal(c) => {
                 let body = literal(*c);
-                if self.backtracking || *c == '\n' {
+                if self.backtracking {
                     body
+                } else if *c == '\n' {
+                    self.native_atom(&body, body.clone(), None, 99)
                 } else {
                     let matcher = regex_cursor::engines::meta::Regex::new(&format!(
                         "{}{body}",
@@ -140,27 +170,18 @@ impl Emitter {
                 }
             }
             Expr::Composed { base, marks } => {
-                let id = self.guards.len();
-                let guard = self.guard(Guard::Marks(marks.clone()));
                 let base = base.map_or_else(|| ".".to_owned(), |c| format!("(?-i:{})", literal(c)));
-                let body = self.cluster(base, marks.is_empty());
-                let end = if self.coordinator.is_some() {
-                    self.guard(Guard::ComposedEnd(id))
-                } else {
-                    String::new()
-                };
-                format!("{guard}{body}{end}")
+                let body = self.cluster(base.clone(), !self.backtracking || marks.is_empty());
+                self.native_atom(&base, body, Some(marks.clone()), 95)
             }
             Expr::Any(newline) => {
-                let mut base = self.cluster(".".into(), true);
-                if self.coordinator.is_some() {
-                    base = format!("{}{base}", self.guard(Guard::Chance(1)));
-                }
-                if *newline {
-                    format!(r"(?:{base}|\n)")
+                let cluster = self.cluster(".".into(), true);
+                let (base, body) = if *newline {
+                    (r"(?s:.)", format!(r"(?:{cluster}|\n)"))
                 } else {
-                    base
-                }
+                    (".", cluster)
+                };
+                self.native_atom(base, body, None, 1)
             }
             Expr::StartLine => "^".into(),
             Expr::EndLine => "$".into(),
@@ -207,15 +228,13 @@ impl Emitter {
                 } else {
                     format!("(?-i:[[{contents}]&&[^\\n]])")
                 };
-                let mut base = self.cluster(base, true);
-                if self.coordinator.is_some() {
-                    base = format!("{}{base}", self.guard(Guard::Chance(50)));
-                }
-                if *newline {
-                    format!("(?:{base}|\\n)")
+                let cluster = self.cluster(base.clone(), true);
+                let (base, body) = if *newline {
+                    (format!(r"(?:{base}|\n)"), format!(r"(?:{cluster}|\n)"))
                 } else {
-                    base
-                }
+                    (base, cluster)
+                };
+                self.native_atom(&base, body, None, 50)
             }
             Expr::Sequence(nodes) => nodes
                 .iter()

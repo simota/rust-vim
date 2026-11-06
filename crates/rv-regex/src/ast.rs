@@ -168,7 +168,7 @@ enum Token {
     Open(bool),
     Close,
     Alt,
-    Star,
+    Star(bool),
     Plus,
     Optional,
     Bounds(u32, Option<u32>, bool),
@@ -499,7 +499,7 @@ impl Lexer<'_> {
             '(' => Token::Open(true),
             ')' => Token::Close,
             '|' => Token::Alt,
-            '*' => Token::Star,
+            '*' => Token::Star(false),
             '+' => Token::Plus,
             '?' | '=' => Token::Optional,
             '^' => Token::Caret(matches!(self.mode, Mode::VeryMagic | Mode::VeryNoMagic)),
@@ -718,6 +718,11 @@ impl Lexer<'_> {
                     self.upper |= c.is_uppercase();
                     Token::Atom(Expr::Literal(buffer_character(c)))
                 };
+                let token = if matches!(token, Token::Star(_)) {
+                    Token::Star(true)
+                } else {
+                    token
+                };
                 emit!(self.composed_token(token, true));
             }
         }
@@ -733,7 +738,8 @@ impl Lexer<'_> {
         Ok((tokens, offsets))
     }
 }
-struct Parser {
+struct Parser<'a> {
+    source: &'a str,
     tokens: Vec<Token>,
     offsets: Vec<usize>,
     end: usize,
@@ -741,11 +747,33 @@ struct Parser {
     groups: usize,
     closed: [bool; 10],
 }
-impl Parser {
+impl Parser<'_> {
     fn error(&self, message: &'static str) -> Error {
         Error::Parse {
             offset: self.offsets.get(self.at).copied().unwrap_or(self.end),
             message,
+        }
+    }
+    fn compose_literal(&mut self, base: char) -> Expr {
+        if self.at > 0
+            && self.offsets.get(self.at) == self.offsets.get(self.at - 1).map(|at| at + 1).as_ref()
+            && self.offsets.get(self.at).is_some_and(|&at| {
+                self.source[at..]
+                    .chars()
+                    .next()
+                    .is_some_and(rv_core::is_composing)
+            })
+            && let Some(Token::Atom(Expr::Composed { base: None, marks })) =
+                self.tokens.get(self.at)
+        {
+            let marks = marks.clone();
+            self.at += 1;
+            Expr::Composed {
+                base: Some(base),
+                marks,
+            }
+        } else {
+            Expr::Literal(base)
         }
     }
     fn expression(&mut self, nested: bool, depth: usize) -> Result<Expr, Error> {
@@ -768,23 +796,19 @@ impl Parser {
                     sequence = Vec::new();
                     continue;
                 }
-                Token::Star
+                Token::Star(_)
                 | Token::Plus
                 | Token::Optional
                 | Token::Bounds(..)
                 | Token::Look(_) => {
                     self.at += 1;
-                    if matches!(token, Token::Star)
-                        && matches!(sequence.last(), Some(Expr::StartLine))
+                    if matches!(token, Token::Star(true))
+                        && (sequence.is_empty() || matches!(sequence.last(), Some(Expr::StartLine)))
                     {
-                        sequence.push(Expr::Literal('*'));
+                        sequence.push(self.compose_literal('*'));
                         continue;
                     }
                     let Some(previous) = sequence.pop() else {
-                        if matches!(token, Token::Star) {
-                            sequence.push(Expr::Literal('*'));
-                            continue;
-                        }
                         return Err(self.error("繰り返すアトムがありません"));
                     };
                     if matches!(previous, Expr::Repeat { .. }) {
@@ -795,7 +819,7 @@ impl Parser {
                             expr: Box::new(previous),
                             kind,
                         },
-                        Token::Star => Expr::Repeat {
+                        Token::Star(_) => Expr::Repeat {
                             expr: Box::new(previous),
                             min: 0,
                             max: None,
@@ -887,18 +911,8 @@ impl Parser {
                 }
                 _ => unreachable!(),
             };
-            if let Expr::Literal(base @ ('^' | '$')) = node
-                && self.at > 0
-                && self.offsets.get(self.at)
-                    == self.offsets.get(self.at - 1).map(|at| at + 1).as_ref()
-                && let Some(Token::Atom(Expr::Composed { base: None, marks })) =
-                    self.tokens.get(self.at)
-            {
-                node = Expr::Composed {
-                    base: Some(base),
-                    marks: marks.clone(),
-                };
-                self.at += 1;
+            if let Expr::Literal(base @ ('^' | '$')) = node {
+                node = self.compose_literal(base);
             }
             if node.depth() > 128 {
                 return Err(self.error("パターンの入れ子が深すぎます"));
@@ -930,6 +944,7 @@ pub fn parse(pattern: &str) -> Result<Ast, Error> {
     };
     let (tokens, offsets) = lexer.tokens()?;
     let mut parser = Parser {
+        source: pattern,
         tokens,
         offsets,
         end: pattern.len(),

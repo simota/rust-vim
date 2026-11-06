@@ -7,11 +7,17 @@ pub(super) fn joins(previous: char, next: char) -> bool {
     rv_core::is_composing(next) || arabic_pair(previous, next)
 }
 #[derive(Clone, Debug)]
+pub(super) struct Atom {
+    pub base: regex_cursor::engines::meta::Regex,
+    pub marks: Option<Vec<char>>,
+    pub chance: u8,
+}
+#[derive(Clone, Debug)]
 pub(super) enum Guard {
     Never,
-    Chance(u8),
+    Atom(Atom),
     Transition,
-    ComposedEnd(usize),
+    AtomEnd(usize),
     Visual,
     Backreference {
         id: usize,
@@ -33,7 +39,7 @@ impl Guard {
     pub fn assertion(&self) -> String {
         let composing = composing_class();
         match self {
-            Self::ComposedEnd(_) | Self::Chance(_) | Self::Transition | Self::Never | Self::Visual | Self::Backreference { .. } | Self::Look { .. } => unreachable!("coordinator guard"),
+            Self::AtomEnd(_) | Self::Atom(_) | Self::Transition | Self::Never | Self::Visual | Self::Backreference { .. } | Self::Look { .. } => unreachable!("coordinator guard"),
             Self::Scalar(_) | Self::LongStep => String::new(),
             Self::ShortStep => "(?!)".to_owned(),
             Self::ClusterEnd => format!(r"(?-i:(?!{composing})(?!(?<=\x{{644}})[\x{{622}}\x{{623}}\x{{625}}\x{{627}}]))"),
