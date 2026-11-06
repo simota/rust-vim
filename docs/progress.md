@@ -1027,3 +1027,10 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 ## 部分範囲:wの事前観測
 
 :rを17afd62へコミット後、Nativeの範囲保存5件を/tmp/rust-vim-partial-write-native.jsonへ採取。2w copyは指定行だけを保存してdirtyを保ち代替名を更新、2w! %は現在ファイルを部分内容へ置き換えてもdirtyを保つ。1,$wは全文保存としてdirtyを落とす。forceなしの2w %はE140でファイルを変更しない。次はこの違いを先行テストへ固定し、部分snapshotの保存と元buffer版照合を分離する。これはNativeのみの調査でRustの範囲保存成功件数には数えない。
+
+## 部分保存用の行snapshot
+
+- 前turnは:rの完走/commitと範囲保存のNative調査というprogress。今回も作業指示/進捗を再読し、保存要求・完了版の照合とSnapshotを確認。Snapshot::select_linesを追加し、原バイト・version・行区切りを保持する不変な部分snapshotを作れるようにした。Bufferそのものを編集せず、全文選択なら共有を保つ。
+- 新規3先行テストはAPI未定義でexit101（/tmp/rust-vim-partial-snapshot-before.log）、実装後core全test成功（同-partial-snapshot-core.log）。原バイトの座標補正、元snapshot/version不変、全文、無効範囲、日本語の中間複数行、末尾空行と空ファイルの区別を検証。最終同-partial-snapshot-result.json/checks.logは2026-11-06T09:11:15.765602Z returncode0、fmt、全target/all-feature clippy -D warnings、workspace tests505/ignore0が成功。Rust2ファイルはexecuted、判断/進捗は実装へ照合してinspected。
+- 末尾LFなしのファイルに対しNativeをset nofixeolで固定し、1/2/3/1,2/2,3の範囲保存バイトを観測（同-partial-eol-native.json）。最終行を含まない範囲はLFあり、最終行を含む範囲は元のLFなしを保持した。次のengine接続では部分snapshotだけでなくWriteOptions.endoflineも範囲に合わせる必要がある。
+- まだExecutor/保存APIから部分snapshotを使っておらず、範囲:wの実操作成功とは数えない。次は構造化した範囲保存、force拒否、dirty維持、metadata更新とEx継続を先行テストへ固定して接続する。ファイルMVP/他M3/M4/M5/最終cloneは未達、goal active/PARTIAL、人の確認待ちは既存4件。今回もprogress。

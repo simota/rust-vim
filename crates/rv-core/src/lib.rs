@@ -85,6 +85,32 @@ pub struct Snapshot {
 }
 
 impl Snapshot {
+    /// 行範囲だけを保存するための不変ビュー。末尾LFはFileOptionsで管理する。
+    pub fn select_lines(&self, lines: Range<usize>) -> Option<Self> {
+        if lines.start >= lines.end || lines.end > self.line_count() {
+            return None;
+        }
+        if lines.start == 0 && lines.end == self.line_count() {
+            return Some(self.clone());
+        }
+        let start = self.rope.line_to_byte(lines.start);
+        let end = if lines.end == self.line_count() {
+            self.rope.len_bytes()
+        } else {
+            self.rope.line_to_byte(lines.end) - 1
+        };
+        Some(Self {
+            rope: Rope::from(self.rope.byte_slice(start..end)),
+            raw: Arc::new(
+                self.raw
+                    .range(start..end)
+                    .map(|byte| byte - start)
+                    .collect(),
+            ),
+            empty: false,
+            version: self.version,
+        })
+    }
     pub fn byte_text(&self) -> ByteText {
         ByteText {
             utf8: self.text(),
