@@ -54,6 +54,7 @@ impl UndoTree {
         lines: Vec<LineChange>,
         empty: (bool, bool),
         visual_linewise: bool,
+        save: crate::UndoSave,
     ) {
         if !self.open {
             let next = self.nodes.len();
@@ -74,7 +75,17 @@ impl UndoTree {
         for edit in notice.inverse.iter().rev() {
             node.inverse.push_front(edit.clone());
         }
-        node.lines.extend(lines);
+        for change in lines {
+            if save == crate::UndoSave::Continue
+                && let Some(previous) = node.lines.last_mut()
+                && change.at >= previous.at
+                && change.at + change.before <= previous.at + previous.after
+            {
+                previous.after = previous.after - change.before + change.after;
+            } else {
+                node.lines.push(change);
+            }
+        }
         node.cursor_after = notice.cursor_after;
         node.state_version = notice.version_after;
         node.empty_after = empty.1;
@@ -102,6 +113,7 @@ impl Buffer {
             }],
             (self.empty, self.empty),
             self.visual_linewise,
+            crate::UndoSave::Save,
         );
         self.undo.nodes[self.undo.current].state_version = state_version;
     }
@@ -146,26 +158,30 @@ impl Buffer {
             return None;
         }
         self.close_undo_group();
-        let mut path = Vec::new();
-        let mut common = target;
-        while common > self.undo.current {
-            path.push(common);
-            common = self.undo.nodes[common].parent;
-        }
         let mut notices = Vec::new();
-        while self.undo.current != common {
-            if self.undo.current > common {
-                notices.push(self.undo().expect("ancestor undo"));
-            } else {
-                path.push(common);
-                common = self.undo.nodes[common].parent;
-            }
-        }
-        for next in path.into_iter().rev() {
-            self.undo.nodes[self.undo.current].selected = Some(next);
-            notices.push(self.redo().expect("selected descendant"));
+        while self.undo.current != target {
+            notices.push(
+                self.step_to_undo_sequence(target)
+                    .expect("existing history target"),
+            );
         }
         Some(notices)
+    }
+    /// 指定した履歴へ向かう経路を一段だけ進む。移動できない場合は変更しない。
+    pub fn step_to_undo_sequence(&mut self, target: usize) -> Option<HistoryChange> {
+        if target >= self.undo.nodes.len() || target == self.undo.current {
+            return None;
+        }
+        let mut next = target;
+        while next != 0 && self.undo.nodes[next].parent != self.undo.current {
+            next = self.undo.nodes[next].parent;
+        }
+        if next == 0 {
+            self.undo()
+        } else {
+            self.undo.nodes[self.undo.current].selected = Some(next);
+            self.redo()
+        }
     }
     fn replay_undo_node(&mut self, index: usize, backwards: bool) -> HistoryChange {
         let node = &self.undo.nodes[index];
@@ -254,6 +270,7 @@ impl Buffer {
             });
         }
         let tx = Transaction {
+            undo_save: crate::UndoSave::Save,
             edits: if backwards {
                 node.inverse.iter().cloned().collect()
             } else {

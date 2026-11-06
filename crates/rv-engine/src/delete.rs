@@ -35,6 +35,7 @@ impl Editor {
         let id = self.windows[self.active_window].buffer;
         self.with_context_marks(|buffer| {
             buffer.apply(Transaction {
+                undo_save: rv_core::UndoSave::Save,
                 mark_policy: rv_core::MarkPolicy::Text,
                 edits: vec![Edit {
                     range: start..start + deleted.len(),
@@ -91,6 +92,7 @@ impl Editor {
         let id = self.windows[self.active_window].buffer;
         self.with_context_marks(|buffer| {
             buffer.apply(Transaction {
+                undo_save: rv_core::UndoSave::Save,
                 edits: vec![Edit {
                     range: start..start + end - pos.byte,
                     text: text.into(),

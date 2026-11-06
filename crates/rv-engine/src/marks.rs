@@ -35,6 +35,7 @@ impl Editor {
     }
 
     pub(super) fn jump_to_mark(&mut self, name: char, linewise: bool) {
+        self.windows[self.active_window].desired_column = None;
         let current = self.windows[self.active_window].buffer;
         let target = self.file_marks.get(&name).copied().unwrap_or(current);
         let Some(pos) = self.mark(name) else {
@@ -60,9 +61,18 @@ impl Editor {
             window.topline = 0;
             window.top_screen_row = 0;
         }
+        let unaligned = !linewise
+            && self
+                .buffer()
+                .line_content(pos.line)
+                .is_some_and(|line| pos.byte < line.len_bytes())
+            && self.buffer().pos_to_byte(pos).is_none();
         if let Some(pos) = crate::motion::mark_destination_at(self.buffer(), pos, linewise) {
             self.set_cursor(pos);
             self.windows[self.active_window].desired_column = None;
+            if unaligned {
+                self.windows[self.active_window].context_marks[1] = None;
+            }
         }
     }
 }

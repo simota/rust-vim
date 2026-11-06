@@ -43,11 +43,20 @@ pub struct Edit {
     pub text: ByteText,
 }
 
+/// マークの追従とは独立した、undo用の行保存範囲。
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum UndoSave {
+    #[default]
+    Save,
+    Continue,
+}
+
 /// 各編集の範囲は、それ以前の編集を適用した後のバイト座標。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Transaction {
     pub edits: Vec<Edit>,
     pub mark_policy: MarkPolicy,
+    pub undo_save: UndoSave,
     pub cursor_before: Pos,
     pub cursor_after: Pos,
 }
@@ -165,14 +174,9 @@ impl Buffer {
     }
     pub fn set_visual_marks(&mut self, anchor: Pos, cursor: Pos, linewise: bool) {
         assert!(self.pos_to_byte(anchor).is_some() && self.pos_to_byte(cursor).is_some());
-        let (first, last) = if (anchor.line, anchor.byte) <= (cursor.line, cursor.byte) {
-            (anchor, cursor)
-        } else {
-            (cursor, anchor)
-        };
         self.visual_linewise = linewise;
-        self.marks.insert('<', first);
-        self.marks.insert('>', last);
+        self.marks.insert('<', anchor);
+        self.marks.insert('>', cursor);
     }
     pub fn set_change_mark(&mut self, pos: Pos) {
         self.marks.insert('.', pos);
@@ -180,6 +184,21 @@ impl Buffer {
     pub fn set_operation_marks(&mut self, start: Pos, end: Pos) {
         self.marks.insert('[', start);
         self.marks.insert(']', end);
+    }
+    pub fn set_native_operation_marks(&mut self, mut start: Pos, mut end: Pos) {
+        start.byte = internal_column(&self.rope, &self.raw, start.line, start.byte);
+        end.byte = internal_column(&self.rope, &self.raw, end.line, end.byte);
+        self.set_operation_marks(start, end);
+    }
+    pub fn set_linewise_operation_marks(&mut self, first: usize, last: usize) {
+        let byte = internal_column(&self.rope, &self.raw, last, i32::MAX as usize - 1);
+        self.set_operation_marks(
+            Pos {
+                line: first,
+                byte: 0,
+            },
+            Pos { line: last, byte },
+        );
     }
     pub fn mark(&self, name: char) -> Option<Pos> {
         let mut pos = if matches!(name, '<' | '>') {
@@ -253,34 +272,17 @@ impl Buffer {
     /// 不正なUTF-8境界や範囲は内部の呼び出し側のバグとしてpanicする。
     /// 検証途中で失敗してもバッファの内容とversionは変更しない。
     pub fn apply(&mut self, tx: Transaction) -> ChangeNotice {
+        let undo_save = tx.undo_save;
         let marks = self.marks.clone();
         let before_empty = self.empty;
-        let empty_insertion = if before_empty {
-            match tx.mark_policy {
-                MarkPolicy::Linewise {
-                    deleted: 0,
-                    inserted,
-                    ..
-                } if inserted > 0 => Some(inserted),
-                _ => None,
-            }
-        } else {
-            None
-        };
-        let (notice, mut lines) = self.apply_raw(tx);
-        if let Some(inserted) = empty_insertion {
-            lines = vec![undo::LineChange {
-                at: 0,
-                before: 1,
-                after: inserted + 1,
-            }];
-        }
+        let (notice, lines) = self.apply_raw(tx);
         self.undo.record(
             &notice,
             marks,
             lines,
             (before_empty, self.empty),
             self.visual_linewise,
+            undo_save,
         );
         notice
     }
@@ -357,6 +359,9 @@ impl Buffer {
                 }
                 match tx.mark_policy {
                     MarkPolicy::Text => {
+                        if first == last && last + 1 == rope.len_lines() && pos.line > last {
+                            return true;
+                        }
                         if pos.line > last {
                             pos.line = pos.line - (last - first) + inserted;
                         } else if pos.line > first && pos.line < last {
@@ -450,6 +455,9 @@ impl Buffer {
             });
             marks.retain(|name, pos| {
                 if *name == '"' && *pos == Pos::default() {
+                    return true;
+                }
+                if deleted == 0 && at >= self.line_count() {
                     return true;
                 }
                 if pos.line >= at && pos.line < at + deleted {

@@ -142,6 +142,7 @@ impl Editor {
         let mut edits = Vec::new();
         let mut tail = ByteText::from("");
         let mut after = pos;
+        let mut operation_end = pos;
         if !before {
             after.byte = first.next_boundary(pos.byte).unwrap_or(pos.byte);
         }
@@ -155,6 +156,10 @@ impl Editor {
                 };
                 tail.push_text(&" ".repeat(column).into());
                 tail.push_text(&repeated);
+                operation_end = Pos {
+                    line,
+                    byte: (column + repeated.len()).saturating_sub(1),
+                };
                 continue;
             }
             let content = self.buffer().line_content(line).unwrap();
@@ -168,6 +173,10 @@ impl Editor {
             let mut text = ByteText::from(" ".repeat(at.before));
             text.push_text(&repeated);
             text.push_text(&" ".repeat(at.after).into());
+            operation_end = Pos {
+                line,
+                byte: (at.byte + text.len()).saturating_sub(1),
+            };
             if index == 0 {
                 after.byte = at.byte + at.before;
                 if text.is_empty() && at.byte == content.len_bytes() {
@@ -203,13 +212,22 @@ impl Editor {
                 },
             );
         }
+        let saved_lines = (rows.len() + 1).min(old_count - pos.line);
+        self.with_context_marks(|buffer| buffer.save_undo_lines(pos.line, saved_lines, pos));
         self.with_context_marks(|buffer| {
             buffer.apply(Transaction {
+                undo_save: rv_core::UndoSave::Continue,
                 edits,
                 mark_policy: MarkPolicy::Text,
                 cursor_before: pos,
                 cursor_after: after,
             })
+        });
+        let id = self.windows[self.active_window].buffer;
+        self.buffers[id].set_operation_marks(after, operation_end);
+        self.buffers[id].set_change_mark(Pos {
+            line: pos.line,
+            byte: 0,
         });
         let line = self.buffer().line_content(after.line).unwrap();
         if after.byte >= line.len_bytes() {

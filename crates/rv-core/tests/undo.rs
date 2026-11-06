@@ -2,6 +2,7 @@ use rv_core::{Buffer, Edit, MarkPolicy, Pos, Transaction};
 
 fn edit(buffer: &mut Buffer, range: std::ops::Range<usize>, text: &str) {
     buffer.apply(Transaction {
+        undo_save: rv_core::UndoSave::Save,
         edits: vec![Edit {
             range,
             text: text.into(),
@@ -93,6 +94,7 @@ fn line_deletion_restores_marks_and_redo_invalidates_them_again() {
     buffer.set_mark('a', Pos { line: 0, byte: 1 });
     buffer.set_mark('b', Pos { line: 1, byte: 2 });
     buffer.apply(Transaction {
+        undo_save: rv_core::UndoSave::Save,
         edits: vec![Edit {
             range: 0..4,
             text: "".into(),
@@ -120,6 +122,7 @@ fn empty_transactions_and_unchanged_replacements_are_undoable() {
     edit(&mut buffer, 0..1, "a");
     buffer.close_undo_group();
     buffer.apply(Transaction {
+        undo_save: rv_core::UndoSave::Save,
         edits: vec![],
         mark_policy: MarkPolicy::Text,
         cursor_before: Pos::default(),
@@ -229,6 +232,7 @@ fn redo_deleting_the_entire_buffer_keeps_marks_restored_by_undo() {
     let mut buffer = Buffer::new("abc".into());
     buffer.set_mark('a', Pos { line: 0, byte: 2 });
     buffer.apply(Transaction {
+        undo_save: rv_core::UndoSave::Save,
         edits: vec![Edit {
             range: 0..3,
             text: "".into(),
@@ -246,4 +250,23 @@ fn redo_deleting_the_entire_buffer_keeps_marks_restored_by_undo() {
     buffer.redo();
     assert_eq!(buffer.text(), "");
     assert_eq!(buffer.mark('a'), Some(Pos { line: 0, byte: 2 }));
+}
+
+#[test]
+fn stepping_toward_a_sequence_visits_each_parent_before_the_other_branch() {
+    let mut b = Buffer::new("a".into());
+    edit(&mut b, 1..1, "b");
+    b.close_undo_group();
+    edit(&mut b, 2..2, "c");
+    b.undo();
+    edit(&mut b, 2..2, "X");
+    assert_eq!(b.text(), "abX");
+    assert!(b.step_to_undo_sequence(2).unwrap().backwards);
+    assert_eq!(b.text(), "ab");
+    assert!(!b.step_to_undo_sequence(2).unwrap().backwards);
+    assert_eq!(b.text(), "abc");
+    let version = b.version();
+    assert!(b.step_to_undo_sequence(2).is_none());
+    assert!(b.step_to_undo_sequence(99).is_none());
+    assert_eq!(b.version(), version);
 }

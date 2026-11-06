@@ -18,6 +18,9 @@ impl Editor {
             self.cancel_change();
             return;
         }
+        if matches!(motion, crate::Motion::Mark { .. }) {
+            self.windows[self.active_window].desired_column = None;
+        }
         let pos = self.windows[self.active_window].cursor;
         let resolved_motion = if let crate::Motion::Mark {
             name: '`',
@@ -68,6 +71,7 @@ impl Editor {
             };
         }
         if op == Operator::Yank
+            && register.is_none_or(|name| name.as_char() != '_')
             && motion == crate::Motion::SpaceRight
             && result.kind == crate::MotionKind::Exclusive
             && result.range.end.byte > 0
@@ -111,6 +115,12 @@ impl Editor {
         count: u32,
         register: Option<RegisterName>,
     ) {
+        if matches!(
+            object,
+            crate::TextObject::InnerParen | crate::TextObject::AroundParen
+        ) {
+            self.set_pcmark();
+        }
         let pos = self.windows[self.active_window].cursor;
         match crate::text_object::select(self.buffer(), pos, object, count, op) {
             Ok(result) => {
@@ -196,12 +206,21 @@ impl Editor {
             {
                 last.byte = next - 1;
             }
+            let len = self.buffer().line_content(last.line).unwrap().len_bytes();
+            if last.byte == len && len > 0 {
+                last.byte -= 1;
+            }
             let id = self.windows[self.active_window].buffer;
-            self.buffers[id].set_operation_marks(start, last);
+            if register.is_none_or(|name| name.as_char() != '_') {
+                self.buffers[id].set_operation_marks(start, last);
+            }
             self.set_cursor(start);
             return;
         }
         if empty {
+            if !self.buffer().is_empty_buffer() {
+                self.with_context_marks(|buffer| buffer.save_undo_lines(start.line, 1, start));
+            }
             self.set_cursor(start);
             if op == Operator::Change {
                 self.enter_insert('i');
@@ -225,6 +244,7 @@ impl Editor {
         let id = self.windows[self.active_window].buffer;
         self.with_context_marks(|buffer| {
             buffer.apply(Transaction {
+                undo_save: rv_core::UndoSave::Save,
                 edits: vec![Edit {
                     range: first..last,
                     text: "".into(),
@@ -304,7 +324,7 @@ impl Editor {
             }
             return;
         }
-        if op != Operator::Yank && self.buffer().len_bytes() == 0 {
+        if op != Operator::Yank && self.buffer().is_empty_buffer() {
             if op == Operator::Change {
                 self.enter_insert('i');
             }
@@ -337,17 +357,11 @@ impl Editor {
             },
         );
         if op == Operator::Yank {
+            if register.is_some_and(|name| name.as_char() == '_') {
+                return;
+            }
             let id = self.windows[self.active_window].buffer;
-            self.buffers[id].set_operation_marks(
-                Pos {
-                    line: first,
-                    byte: 0,
-                },
-                Pos {
-                    line: end - 1,
-                    byte: i32::MAX as usize - 1,
-                },
-            );
+            self.buffers[id].set_linewise_operation_marks(first, end - 1);
             return;
         }
         let start = self
@@ -416,9 +430,14 @@ impl Editor {
                 Pos { line, byte },
             )
         };
+        let operation_start = Pos {
+            byte: self.buffer().native_byte_column(undo_start).unwrap(),
+            ..undo_start
+        };
         let id = self.windows[self.active_window].buffer;
         self.with_context_marks(|buffer| {
             buffer.apply(Transaction {
+                undo_save: rv_core::UndoSave::Save,
                 edits: vec![Edit {
                     range,
                     text: text.into(),
@@ -435,10 +454,12 @@ impl Editor {
                 cursor_after: after,
             })
         });
-        self.buffers[id].set_operation_marks(undo_start, undo_start);
-        let changed_line = first.min(self.buffer().line_count() - 1);
+        if op == Operator::Change && end - first > 1 {
+            self.with_context_marks(|buffer| buffer.save_undo_lines(first, 1, after));
+        }
+        self.buffers[id].set_native_operation_marks(operation_start, operation_start);
         self.buffers[id].set_change_mark(Pos {
-            line: changed_line,
+            line: first,
             byte: 0,
         });
         self.set_cursor(after);

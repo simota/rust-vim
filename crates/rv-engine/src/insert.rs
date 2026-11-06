@@ -12,6 +12,8 @@ impl Editor {
 
     pub(super) fn enter_insert(&mut self, entry: char) {
         self.begin_insert_change(entry);
+        self.generated_insert_run = false;
+        self.insert_undo_saved = false;
         self.insert_count = 1;
         self.insert_open_line = matches!(entry, 'o' | 'O');
         let pos = self.windows[self.active_window].cursor;
@@ -48,6 +50,7 @@ impl Editor {
                 });
             }
         }
+        self.insert_undo_saved = false;
         let pos = self.windows[self.active_window].cursor;
         self.insert_start = self.buffer().pos_to_byte(pos).expect("insert start");
         self.insert_recording = Some(Vec::new());
@@ -55,6 +58,7 @@ impl Editor {
 
     pub(super) fn insert_key(&mut self, key: Key) {
         if key == Key::Escape {
+            self.generated_insert_run = false;
             if let Some(record) = self.insert_recording.take() {
                 self.save_insert_change(&record);
                 self.last_insert = Some(record);
@@ -98,6 +102,12 @@ impl Editor {
         policy: rv_core::MarkPolicy,
         before: Option<Pos>,
     ) {
+        let generated_literal = self
+            .current_input
+            .is_some_and(|input| input.source != crate::KeySource::Typed)
+            && matches!(key, Key::Char(c) if !c.is_ascii_control());
+        let mark_change = !generated_literal || !self.generated_insert_run;
+        self.generated_insert_run = generated_literal;
         let pos = self.windows[self.active_window].cursor;
         let byte = self.buffer().pos_to_byte(pos).expect("cursor boundary");
         let (range, text) = match key {
@@ -142,8 +152,14 @@ impl Editor {
             }
         };
         let id = self.windows[self.active_window].buffer;
+        let undo_save = if self.insert_undo_saved {
+            rv_core::UndoSave::Continue
+        } else {
+            rv_core::UndoSave::Save
+        };
         self.with_context_marks(|buffer| {
             buffer.apply(Transaction {
+                undo_save,
                 mark_policy: policy,
                 edits: vec![Edit {
                     range,
@@ -153,7 +169,10 @@ impl Editor {
                 cursor_after: after,
             })
         });
-        self.buffers[id].set_change_mark(start);
+        self.insert_undo_saved = true;
+        if mark_change {
+            self.buffers[id].set_change_mark(start);
+        }
         let after = self
             .buffer()
             .byte_to_pos(end_byte)

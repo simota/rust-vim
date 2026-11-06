@@ -50,6 +50,25 @@ pub(super) fn destination(
     desired: Option<Column>,
     count: u32,
 ) -> Option<(Pos, Option<Column>)> {
+    destination_in_mode(buffer, pos, key, desired, count, false)
+}
+fn visual_destination(
+    buffer: &Buffer,
+    pos: Pos,
+    key: char,
+    desired: Option<Column>,
+    count: u32,
+) -> Option<(Pos, Option<Column>)> {
+    destination_in_mode(buffer, pos, key, desired, count, true)
+}
+fn destination_in_mode(
+    buffer: &Buffer,
+    pos: Pos,
+    key: char,
+    desired: Option<Column>,
+    count: u32,
+    visual: bool,
+) -> Option<(Pos, Option<Column>)> {
     let text = buffer.line_content(pos.line)?;
     let last = || text.previous_boundary(text.len_bytes()).unwrap_or(0);
     let mut next = pos;
@@ -79,7 +98,7 @@ pub(super) fn destination(
             ));
         }
         'j' | 'k' => {
-            let column = desired.unwrap_or_else(|| Column::Cells(column_of(text, pos.byte)));
+            let column = desired.unwrap_or_else(|| Column::Cells(cursor_column(text, pos.byte)));
             next.line = if key == 'j' {
                 pos.line
                     .saturating_add(count as usize)
@@ -90,7 +109,13 @@ pub(super) fn destination(
             let line = buffer.line_content(next.line)?;
             next.byte = 0;
             match column {
-                Column::End => next.byte = line.previous_boundary(line.len_bytes()).unwrap_or(0),
+                Column::End => {
+                    next.byte = if visual {
+                        line.len_bytes()
+                    } else {
+                        line.previous_boundary(line.len_bytes()).unwrap_or(0)
+                    }
+                }
                 Column::Cells(target) => {
                     let mut cell = 0;
                     for (byte, g) in line.graphemes() {
@@ -99,6 +124,9 @@ pub(super) fn destination(
                         }
                         next.byte = byte;
                         cell += width(&g, line.raw_byte_at(byte).is_some(), cell);
+                    }
+                    if visual && cell <= target {
+                        next.byte = line.len_bytes();
                     }
                 }
             }
@@ -155,7 +183,16 @@ impl Editor {
             && matches!(motion, Motion::Right | Motion::LineEnd)
         {
             let mut pos = self.windows[self.active_window].cursor;
+            let original_column = self.windows[self.active_window].desired_column;
             let original = pos;
+            if motion == Motion::LineEnd
+                && count.unwrap_or(1) > 1
+                && pos.line == self.buffer().line_count() - 1
+            {
+                self.windows[self.active_window].desired_column = Some(Column::End);
+                self.flush_generated_input();
+                return;
+            }
             if motion == Motion::LineEnd {
                 pos.line = pos
                     .line
@@ -178,6 +215,7 @@ impl Editor {
                 self.windows[self.active_window].desired_column = Some(Column::End);
             }
             if motion == Motion::Right && pos == original {
+                self.windows[self.active_window].desired_column = original_column;
                 self.flush_generated_input();
             }
             return;
@@ -266,7 +304,12 @@ impl Editor {
                     .min(self.buffer().line_count() - 1);
                 pos.byte = 0;
             }
-            if let Some((next, column)) = destination(self.buffer(), pos, key, desired, repeats) {
+            let resolve = if matches!(self.mode, crate::Mode::Visual { .. }) {
+                visual_destination
+            } else {
+                destination
+            };
+            if let Some((next, column)) = resolve(self.buffer(), pos, key, desired, repeats) {
                 pos = next;
                 desired = column;
             }

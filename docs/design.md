@@ -147,7 +147,7 @@ ropey = { version = "1.6", default-features = false, features = ["simd"] }
 
 ```rust
 pub struct Edit { pub range: Range<usize>, pub text: ByteText }   // バイト範囲の置換
-pub struct Transaction { edits: Vec<Edit>, cursor_before: Pos, cursor_after: Pos, mark_policy: MarkPolicy }
+pub struct Transaction { edits: Vec<Edit>, cursor_before: Pos, cursor_after: Pos, mark_policy: MarkPolicy, undo_save: UndoSave }
 
 impl Buffer {
     /// テキストを変更する唯一の入口。version を進め、逆操作を undo ツリーへ記録し、
@@ -168,9 +168,11 @@ BufferとSnapshotは、文字列が同じ空でも「0バイトの空バッフ�
 
 TransactionのEditは記載順に適用し、各バイト範囲は先行Editを適用した後の座標とします。逆操作は逆順に適用します。不正な範囲やUTF-8境界は内部バグとしてpanicしますが、バッファは途中状態にしません。
 
+undoの行保存範囲は、マーク追従とは別の `UndoSave::Save/Continue` で指定します。Saveは新しい範囲を保存し、Continueは直前の保存範囲内での編集に応じてその範囲を広げます。範囲外なら独立して保存し、Editと逆Edit自体は全て残します。Insertの先頭と継続入力、o/Oの行追加と文字入力を区別し、カウント再生でも同じInsert中の保存範囲を使います。空bufferの元の空行を含める行単位put、矩形の次の1行を含めるput、複数行cの削除後に先頭行を切り詰める保存は、それぞれengineが `save_undo_lines` へ明示します。空bufferへの行追加全体からputの保存範囲を推定しません。
+
 undoは差分をノードに持つツリーで実装し、`u`、`Ctrl-R`、`g-`、`g+`、`:earlier`、`:later`、`:undolist` に対応します。スナップショットではなく差分にするのは、マークとtree-sitterがどのみち差分を必要とするからです。
 
-coreの履歴は差分ノードの木で、各ノードに親・選択された子・順方向/逆方向のEdit・変更行範囲・カーソル・交換用マークを保持します。`Buffer::apply` は開いているグループへ追記し、`close_undo_group` の後の最初の成功した変更で新しいノードを作ります。失敗したTransactionは履歴も変更しません。`undo` は親へ、`redo` は選択された子へ、`move_to_undo_sequence` は共通祖先を経由して指定した変更番号へ移動します。新しい分岐でも古いノードは残します。存在しない変更番号は無変更で拒否します。
+coreの履歴は差分ノードの木で、各ノードに親・選択された子・順方向/逆方向のEdit・変更行範囲・カーソル・交換用マークを保持します。`Buffer::apply` は開いているグループへ追記し、`close_undo_group` の後の最初の成功した変更で新しいノードを作ります。失敗したTransactionは履歴も変更しません。`undo` は親へ、`redo` は選択された子へ、`move_to_undo_sequence` は共通祖先を経由して指定した変更番号へ移動します。新しい分岐でも古いノードは残します。存在しない変更番号は無変更で拒否します。 `step_to_undo_sequence` は同じ経路を一段だけ進み、engineが各段で前位置とカーソルを更新できます。移動しない履歴コマンドは前位置を更新しません。
 
 履歴の再生も同じ編集検証と変更通知を通し、通知のversionは常に増えます。`state_version` は現在の内容を作った編集時のversionを表し、保存状態の判定へ接続するために分離します。履歴ノードへRopeや全文スナップショットは保存しません。undo/redoは行数が変わる置換で対象行のマークを無効化・後続行を移動し、保存されていた非ゼロのマーク値を交換します。行数が変わらない置換では、新しく設定されたマークを無効化しません。全行を削除した空バッファも物理的には1行として扱います。
 
@@ -666,3 +668,10 @@ M3が終わると、検索と置換を含めて日常の編集に使える最初
 ### クリップボードの検証環境
 
 `scripts/ci.sh` はXvfbとxclipを使って実デスクトップから隔離したX11試験も行います。通常の編集差分のVimは従来の `vim`、クリップボード差分は `RV_CLIPBOARD_VIM`（省略時は `vim`）を使い、Vim 8.2の+clipboard/+X11を必須とします。Dockerfileは同じ固定ソースをX11有効でビルドします。ホストの既定Vimが機能を持たない場合は、補助ビルドのパスをこの変数へ渡します。
+
+
+### M2の生成差分と最小化
+
+固定seed `0x5256494D2026` から、空/ASCII/Unicode/Tab/quote/parenの初期状態と事前registerを組み合わせた10,000入力を生成します。入力キュー、Normal/Visual/Insert、count、register、undo、repeat、macro、r、text object、markを10 familyへ各1,000入力ずつ含めます。本文・カーソル・従来全registerと.:/・全小文字/大文字/数字/特殊/PC markを比較します。4つの独立したptyで実行し、入力の順序で最初の失敗を報告します。seedとcanonical入力SHAも出力します。
+
+失敗時は元入力と両実装の全状態を保存し、生成時のatomを削除して同じ不一致fieldを保つ最小入力を自動報告します。文法を壊す文字単位の削除へ暗黙に切り替えず、予算切れ・観測不能・固定suffix付き1-minimalかを報告します。元の10,000入力や比較fieldを縮小しません。nativeのEscapeには端末の無視可能なCPR応答を続け、後続O/QがSS3へ結合することと、短いtimeoutが録画macroへNopを追加することを避けます。

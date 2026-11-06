@@ -6,6 +6,7 @@ use rv_core::{
 fn buffer(bytes: &[u8]) -> Buffer {
     let mut buffer = Buffer::new(String::new());
     buffer.apply(Transaction {
+        undo_save: rv_core::UndoSave::Save,
         edits: vec![Edit {
             range: 0..0,
             text: ByteText::from_bytes(bytes),

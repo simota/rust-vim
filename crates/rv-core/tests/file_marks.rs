@@ -6,6 +6,7 @@ fn file_marks_survive_deleted_lines_and_follow_undo_without_restoration() {
         let mut b = Buffer::new("abc def\n  second\nlast".into());
         b.set_mark(name, Pos { line: 1, byte: 2 });
         b.apply(Transaction {
+            undo_save: rv_core::UndoSave::Save,
             edits: vec![Edit {
                 range: 8..17,
                 text: "".into(),

@@ -4,6 +4,7 @@ fn a_visual_endpoint_in_deleted_middle_lines_joins_the_first_line() {
     let mut b = Buffer::new("abxx\ncd\nlast".into());
     b.set_visual_marks(Pos { line: 0, byte: 2 }, Pos { line: 1, byte: 2 }, false);
     b.apply(Transaction {
+        undo_save: rv_core::UndoSave::Save,
         edits: vec![Edit {
             range: 2..8,
             text: "".into(),
@@ -20,6 +21,7 @@ fn linewise_visual_marks_can_remain_past_eof_when_the_line_is_removed() {
     let mut b = Buffer::new("a\nb".into());
     b.set_visual_marks(Pos::default(), Pos { line: 1, byte: 0 }, true);
     b.apply(Transaction {
+        undo_save: rv_core::UndoSave::Save,
         edits: vec![Edit {
             range: 0..3,
             text: "".into(),
@@ -46,4 +48,13 @@ fn a_single_explicit_visual_endpoint_is_returned_for_both_bounds() {
         assert_eq!(b.mark('<'), Some(pos));
         assert_eq!(b.mark('>'), Some(pos));
     }
+}
+
+#[test]
+fn explicit_visual_marks_replace_the_original_directional_endpoint() {
+    let mut b = Buffer::new("a\nb".into());
+    b.set_visual_marks(Pos { line: 1, byte: 0 }, Pos::default(), true);
+    b.set_mark('>', Pos::default());
+    assert_eq!(b.mark('<'), Some(Pos::default()));
+    assert_eq!(b.mark('>').unwrap().line, 1);
 }

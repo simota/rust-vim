@@ -100,6 +100,7 @@ impl Editor {
             self.buffers[id].set_visual_marks(anchor, cursor, kind == VisualKind::Line);
         }
         self.mode = Mode::Normal;
+        self.windows[self.active_window].desired_column = None;
         self.parser.reset();
         self.clamp_normal_cursor();
     }
@@ -177,7 +178,7 @@ impl Editor {
             (cursor, anchor)
         };
         let version = self.buffer().version();
-        if kind == VisualKind::Line {
+        if kind == VisualKind::Line && anchor.line <= cursor.line {
             first.byte = 0;
         }
         if !replaying {
@@ -227,20 +228,19 @@ impl Editor {
                     end.byte = next - 1;
                 }
             }
-            self.buffers[id].set_operation_marks(start, end);
-            self.set_cursor(start);
+            if register.is_none_or(|name| name.as_char() != '_') {
+                self.buffers[id].set_operation_marks(start, end);
+            }
+            self.set_cursor(first);
             self.clamp_normal_cursor();
         } else if op == Operator::Delete {
             let mut start = first;
-            if kind == VisualKind::Line {
-                start.byte = if replaying { anchor.byte } else { 0 };
+            if kind == VisualKind::Line && replaying {
+                start.byte = anchor.byte;
             }
             let id = self.windows[self.active_window].buffer;
             if self.buffer().version() != version {
                 self.buffers[id].set_operation_marks(start, start);
-            } else {
-                let pos = self.buffer().floor_pos(start);
-                self.buffers[id].set_mark('[', pos);
             }
         }
     }
@@ -265,6 +265,14 @@ impl Editor {
         let Some((anchor, cursor, kind)) = self.visual_selection() else {
             return;
         };
+        if anchor == cursor
+            && matches!(
+                object,
+                crate::TextObject::InnerParen | crate::TextObject::AroundParen
+            )
+        {
+            self.set_pcmark();
+        }
         match crate::text_object::select_visual(self.buffer(), anchor, cursor, object, count) {
             Ok((anchor, cursor)) => {
                 self.mode = Mode::Visual {

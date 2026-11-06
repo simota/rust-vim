@@ -2,6 +2,7 @@ use rv_core::{Buffer, Edit, Pos, Transaction};
 
 fn tx(edits: Vec<Edit>) -> Transaction {
     Transaction {
+        undo_save: rv_core::UndoSave::Save,
         mark_policy: rv_core::MarkPolicy::Text,
         edits,
         cursor_before: Pos::default(),

@@ -34,14 +34,16 @@ impl Editor {
         } else {
             count
         };
-        self.set_pcmark();
         for _ in 0..count {
+            let previous = self.windows[self.active_window].context_marks;
+            self.set_pcmark();
             let notice = if redo {
                 self.with_context_marks(|buffer| buffer.redo())
             } else {
                 self.with_context_marks(|buffer| buffer.undo())
             };
             let Some(notice) = notice else {
+                self.windows[self.active_window].context_marks = previous;
                 self.message = Some("履歴の端です".into());
                 break;
             };
@@ -50,6 +52,7 @@ impl Editor {
     }
     pub(super) fn move_history(&mut self, later: bool, count: u32) {
         let id = self.windows[self.active_window].buffer;
+        self.buffers[id].close_undo_group();
         let current = self.buffers[id].undo_sequence();
         let count = usize::try_from(count).expect("history count");
         let target = if later {
@@ -59,12 +62,12 @@ impl Editor {
         } else {
             current.saturating_sub(count)
         };
-        self.set_pcmark();
-        let notices = self
-            .with_context_marks(|buffer| buffer.move_to_undo_sequence(target))
-            .expect("existing history target");
-        if let Some(change) = notices.last() {
-            self.history_cursor(change);
+        while self.buffers[id].undo_sequence() != target {
+            self.set_pcmark();
+            let change = self
+                .with_context_marks(|buffer| buffer.step_to_undo_sequence(target))
+                .expect("existing history target");
+            self.history_cursor(&change);
         }
     }
 }

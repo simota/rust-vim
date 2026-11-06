@@ -173,7 +173,7 @@
 
 - [x] `rv-engine`: Visualモードの選択とオペレータの適用（`v`, `V`, `d`, `c`, `y`, Escapeとモーション）
 - [x] `rv-view`: Visual選択のスタイル
-- [ ] `rv-engine`: マークの設定と移動 (仮)
+- [x] `rv-engine`: マークの設定と移動
 
 ### 差分テスト
 

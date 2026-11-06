@@ -1,6 +1,7 @@
 use rv_core::{Buffer, ByteText, Edit, MarkPolicy, Pos, Transaction};
 fn edit(buffer: &mut Buffer, range: std::ops::Range<usize>, bytes: &[u8]) {
     buffer.apply(Transaction {
+        undo_save: rv_core::UndoSave::Save,
         edits: vec![Edit {
             range,
             text: ByteText::from_bytes(bytes),
@@ -37,6 +38,7 @@ fn extracting_and_reinserting_text_preserves_its_origins() {
     edit(&mut b, 1..1, b"\x80kb");
     let copied = b.byte_text(1..5);
     b.apply(Transaction {
+        undo_save: rv_core::UndoSave::Save,
         edits: vec![Edit {
             range: 5..5,
             text: copied,

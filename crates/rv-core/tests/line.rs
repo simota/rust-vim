@@ -117,6 +117,7 @@ proptest::proptest! {
         let mut buffer = Buffer::new("x".repeat(prefix));
         let addition = pieces.concat();
         buffer.apply(rv_core::Transaction {
+            undo_save: rv_core::UndoSave::Save,
             edits: vec![rv_core::Edit { range: prefix..prefix, text: addition.clone().into() }],
             mark_policy: rv_core::MarkPolicy::Text,
             cursor_before: Pos::default(), cursor_after: Pos::default(),

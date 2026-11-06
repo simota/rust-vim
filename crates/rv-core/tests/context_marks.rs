@@ -5,6 +5,7 @@ fn window_context_marks_follow_edits_but_are_not_restored_from_undo() {
     let mut marks = [Some(Pos { line: 1, byte: 0 }), Some(Pos::default())];
     b.with_context_marks(&mut marks, |b| {
         b.apply(Transaction {
+            undo_save: rv_core::UndoSave::Save,
             edits: vec![Edit {
                 range: 2..4,
                 text: "".into(),

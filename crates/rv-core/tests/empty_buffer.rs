@@ -1,6 +1,7 @@
 use rv_core::{Buffer, Edit, MarkPolicy, Pos, Transaction};
 fn erase(buffer: &mut Buffer, policy: MarkPolicy) {
     buffer.apply(Transaction {
+        undo_save: rv_core::UndoSave::Save,
         edits: vec![Edit {
             range: 0..buffer.len_bytes(),
             text: "".into(),

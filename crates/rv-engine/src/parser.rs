@@ -160,6 +160,7 @@ enum Prefix {
 #[derive(Default)]
 pub struct Parser {
     register: Option<RegisterName>,
+    register_count: Option<u32>,
     before: Option<u32>,
     after: Option<u32>,
     operator: Option<Operator>,
@@ -183,11 +184,13 @@ impl Parser {
         result
     }
     fn count(&self) -> Option<u32> {
-        match (self.before, self.after) {
-            (None, None) => None,
-            (a, b) => Some(
-                (u64::from(a.unwrap_or(1)) * u64::from(b.unwrap_or(1))).min(999_999_999) as u32,
-            ),
+        let factors = [self.register_count, self.before, self.after];
+        if factors.iter().all(Option::is_none) {
+            None
+        } else {
+            Some(factors.into_iter().flatten().fold(1u32, |count, factor| {
+                count.saturating_mul(factor).min(999_999_999)
+            }))
         }
     }
     fn target(&self, target: Target) -> Parse {
@@ -305,7 +308,8 @@ impl Parser {
             );
             return Parse::NeedMore;
         }
-        if c == '"' && self.operator.is_none() && self.register.is_none() && self.before.is_none() {
+        if c == '"' && self.operator.is_none() && self.register.is_none() {
+            self.register_count = self.before.take();
             self.prefix = Prefix::Register;
             return Parse::NeedMore;
         }

@@ -3,9 +3,6 @@ use rv_core::{Edit, MarkPolicy, Pos, Transaction};
 impl Editor {
     pub(super) fn put(&mut self, before: bool, count: u32, register: Option<RegisterName>) {
         let name = register.unwrap_or_else(|| RegisterName::new('"').unwrap());
-        if name.as_char() == '_' {
-            return;
-        }
         if name.as_char() == '.' {
             self.put_last_insert(before, count);
             return;
@@ -14,7 +11,15 @@ impl Editor {
         let id = self.windows[self.active_window].buffer;
         self.buffers[id].set_operation_marks(pos, pos);
         self.with_context_marks(|buffer| buffer.save_undo_lines(pos.line + 1, 0, pos));
-        let Some(mut value) = self.register(name).map(std::borrow::Cow::into_owned) else {
+        let value = if name.as_char() == '_' {
+            Some(crate::Register {
+                text: "".into(),
+                kind: RegisterKind::Charwise,
+            })
+        } else {
+            self.register(name).map(std::borrow::Cow::into_owned)
+        };
+        let Some(mut value) = value else {
             self.flush_generated_input();
             self.message = Some("レジスタが空です".into());
             return;
@@ -68,6 +73,28 @@ impl Editor {
             }
             RegisterKind::Charwise => {
                 if value.text.is_empty() {
+                    let changed = if before {
+                        pos
+                    } else {
+                        Pos {
+                            byte: line.next_boundary(pos.byte).unwrap_or(pos.byte),
+                            ..pos
+                        }
+                    };
+                    let at = self.buffer().pos_to_byte(pos).unwrap();
+                    self.with_context_marks(|buffer| {
+                        buffer.apply(Transaction {
+                            undo_save: rv_core::UndoSave::Save,
+                            edits: vec![Edit {
+                                range: at..at,
+                                text: "".into(),
+                            }],
+                            mark_policy: MarkPolicy::Text,
+                            cursor_before: pos,
+                            cursor_after: pos,
+                        })
+                    });
+                    self.buffers[id].set_change_mark(changed);
                     return;
                 }
                 let byte = if before {
@@ -102,8 +129,16 @@ impl Editor {
             MarkPolicy::Linewise { at, .. } => Pos { line: at, byte: 0 },
             _ => self.buffer().byte_to_pos(start).unwrap(),
         };
+        let undo_save =
+            if matches!(policy, MarkPolicy::Linewise { .. }) && self.buffer().is_empty_buffer() {
+                self.with_context_marks(|buffer| buffer.save_undo_lines(0, 1, pos));
+                rv_core::UndoSave::Continue
+            } else {
+                rv_core::UndoSave::Save
+            };
         self.with_context_marks(|buffer| {
             buffer.apply(Transaction {
+                undo_save,
                 edits: vec![Edit {
                     range: start..start,
                     text,
@@ -141,11 +176,7 @@ impl Editor {
             }
         };
         self.buffers[id].set_operation_marks(operation_start, operation_end);
-        self.buffers[id].set_change_mark(if matches!(policy, MarkPolicy::Linewise { .. }) {
-            operation_start
-        } else {
-            after
-        });
+        self.buffers[id].set_change_mark(operation_start);
         let line = self
             .buffer()
             .line_content(after.line)

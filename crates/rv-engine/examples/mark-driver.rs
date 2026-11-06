@@ -38,6 +38,7 @@ fn main() -> io::Result<()> {
             _ => panic!("unknown policy"),
         };
         buffer.apply(Transaction {
+            undo_save: rv_core::UndoSave::Save,
             edits: step["edits"]
                 .as_array()
                 .expect("edits")

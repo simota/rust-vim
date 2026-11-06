@@ -2,20 +2,24 @@
 
 ## 現在
 
-M1の実装とローカル通過条件を完了し、M2の入力キュー・コマンド解析を実装・検証した。M0の実装とローカル代替検証も完了。開始時点には設計文書3件のみで、コードとコミットはなかった。
-原バイト保持は31f1873、Visual/テキストオブジェクトは2e0625a、特殊/ファイル/PCマークの基礎はef52272でコミット済み。生成反例の補正を主へ接続し、保存native10,000と既存Visual2,354が全状態一致した。しかし主全CIは既存$jykkの希望列を失う回帰でreturncode1。Vimと追加2例で切り分け、過剰な後方yankの列リセットを除去した。別コピーで検証済みのg+ undo区切り1行も主へ接続済み。最新の主は424 Rust/ignore0、fmt/clippy/build、追加6 native全状態一致、保存native10,000/10,000・Visual2,354/2,354一致。全コーパスを保持した新しい全CIを実行中で、最新release性能は成功済み。154 runtime/Cargoを新manifestへ固定。M2未完了、M3〜M5/最終cloneも未達。
+M0/M1の実装とローカル代替検証を完了。M2は全編集コーパス・生成live10,000・424 Rust/ignore0と性能が成功した。原バイト保持31f1873、Visual/テキストオブジェクト2e0625a、マーク基礎ef52272に続き、生成反例からundo保存範囲・操作/前位置/Visualマーク・希望列・countを補正した。マーク項目を完了とし、Rustの補正と回帰テスト、生成差分ゲートを分けてコミットする。M3〜M5と最新cloneのリリース検証は未達、goal active/PARTIAL。
 
 ## 作業の範囲と検証計画
 
-全体はM0〜M5とリリース検証。M2の新しい反例を先行失敗→最小修正→同じ全コーパスで検証する。最新候補の主runtime154を固定し、全ゲートが終了するまで変更しない。M2を通過してからM3〜M5へ進み、最後に最新コミットのclone検証を行う。外部送信/質問なし、人の確認待ちは既存4件のみ。
+全体はM0〜M5とリリース検証。M2の生成反例は先行失敗→最小修正→同じ全コーパスで検証した。全runtime/Cargo154件を検証中固定し、完走後もhash不変を確認済み。外部送信/質問なし、人の確認待ちは既存4件のみ。
 
 ## 次の作業
 
-最新の主全CIは/tmp/rust-vim-m2-final-ci-result.json/log（ハンドル19414、parent1206256/child1206294）、最新benchは同-m2-final-bench-result.json/log（ハンドル59924、parent1207078/child1207134）。CIは2026-11-06T06:15:57Z開始で実行中。benchは06:15:58Z開始、06:19:41Z returncode0で完了。154 source/Cargoと固定diff driverは同-m2-final-source.json。固定driverは同-m2-final-driver。終了値0とsource不変を確認してからチェック/コードcommitを行う。 最新性能は起動max2.368854ms/p99 2.240012ms、100MB max ASCII180.678395/Unicode238.008707/単一行207.443894ms、入力p99最大0.755432ms/sample最大0.804926msで全目標内。原データ同-m2-final-observations.json、release SHA同-m2-final-release.sha256。CIは既存手書き/ptyを先に、生成10,000を最後に実行する順へ変更した。全コマンドのmultisetが以前のCIと同じことを検査済みで、ケース/field/数値目標は減らしていない。
+M2のRust補正と生成差分ゲートをコミットした後、M3のExパーサへ進む。最初は範囲・コマンド名/最小省略形・bang・引数・コマンド別bar分割の先行テストを作る。ExHandlerはengine定義/実行ファイル注入とし、rv-exへの逆依存を作らない。M1の保存/復元/I/O状態機械、入力ソース/マクロ/undo区切りを維持する。
 
-最新workspaceは同-m2-final-workspace-result.json/logで2026-11-06T06:14:37Z returncode0、424 Rust/ignore0、fmt/clippy/build/Python2+3。g+3例と後方line yank3例の6追加nativeも固定driverで全field一致。現在の固定driverと保存native10,000は同-m2-final-generated-differences.json/-generated-diagnosis.log（ハンドル55878）で10,000/10,000・失敗0。既存Visual2,354も同-m2-final-visual-regression.log/-visual-failures.json（ハンドル30774）で全一致。元seed/canonical SHAと41 register/71 markは維持。最新のlive全CIとは分ける。
+## 最新M2の検証証拠
 
-最新用の監査はpython3 /tmp/rust-vim-audit-m2-final-gates.py。source154、終了値、Rust424/ignore0、全native/pty件数marker、10条件×100 sampleの生データからのp99/max、release ELF SHAを検査する。未完走ならPENDING/exit3、全て揃うまでpassを出さない。出力は同-m2-final-gate-audit.json。過去版の同-audit-m2-gates.pyは失敗した旧CIを保持する歴史用で、現在の完了判定に使わない。
+- /tmp/rust-vim-m2-final-ci-result.json/logは424 Rust/ignore0、fmt/clippy/build、全ptyと既存編集/markコーパスの成功を保持。ただし起動時のRV_CLIPBOARD_VIM指定漏れによりclipboard機能検査で2026-11-06T07:10:28Z returncode1となった。全CI自体を成功と記さない。
+- 同じsourceの未実行5コマンドは同-m2-final-ci-continuation.shへ現ci.shからそのまま抽出。RV_CLIPBOARD_VIM=/tmp/rust-vim-clipboard-reference/source/vim-8.2.3995/src/vimを明示し、同-m2-final-continuation-result.json/log（ハンドル17039）が2026-11-06T07:34:22.392962Z returncode0。clipboard258/pty6、mark transactions63+189+4、Python性能4、生成live10,000/10,000が成功。元30コマンド+後続5コマンドが現ci.sh全35に厳密一致することを同-continuation-plan.jsonと監査で確認した。
+- python3 /tmp/rust-vim-audit-m2-final-component-gates.pyはPASSED_COMPONENT_GATES_BEFORE_COMMIT/exit0、pending=[]。出力同-m2-final-component-gate-audit.jsonは元CIexit1とwhole_ci_succeeded=falseを保持し、後続exit0、全件数marker/424 Rust/ignore0、source154 hash、100MB/全10条件×100 sampleのp99/max再計算、release SHAを検査する。旧同-audit-m2-final-gates.pyは元CI失敗を拒否したまま保持し、最新cloneで全ci.sh exit0を得る最終条件は変更しない。
+- 最新benchは同-m2-final-bench-result.json/logで2026-11-06T06:19:41Z returncode0。設定なし起動max2.368854ms/p99 2.240012ms、100MB max ASCII180.678395/Unicode238.008707/単一行207.443894ms、入力p99最大0.755432ms/sample最大0.804926ms。全目標内、原データ同-m2-final-observations.json、release SHA256=372cbee17a22a40a87189b024fbad9ef78695d9264d9e786d944d05f6f307d48。
+- 固定source同-m2-final-source.jsonとdriver同-m2-final-driver。保存Native10,000も同-m2-final-generated-differences.jsonでobserved=passed=10000/failures=[]、旧Visual2,354は同-m2-final-visual-failures.jsonで失敗なし。seed90530550456358/canonical SHA f15834fe6c5ea0996e7d2706cd9cede6d1e0efb35ef9945e2c18725b436a06b3、全41 register/71 markを維持する。
+- 最終横断監査同-m2-final-boundary-audit.jsonはpassed。cargo tree --workspace --all-features --depth 1 --lockedとrgで、依存方向/循環なし、ropeyはcore内、tokioは現時点未導入、engineにfs/io/processなし、apply_rawはcore private/履歴再生内、handleは同期と確認した。横断チェック項目の全体完了はM5後の最終監査で判断する。
 
 ## 過去版の検証（最新候補の成功へ数えない）
 
@@ -25,7 +29,7 @@ M1の実装とローカル通過条件を完了し、M2の入力キュー・コ�
 
 ## 残る範囲
 
-最新M2全CI/性能の成功、マーク/手書き/生成/最小化/M2通過条件のチェックとコードcommit。M3〜M5、最新commitのclone検証は未達。人の確認待ちは既存4件だけ。goal active/PARTIAL。
+M2の検証済み補正と生成ゲートのコードcommit。M3〜M5、最新commitのcloneで全CI/リリース検証は未達。人の確認待ちは既存4件だけ。goal active/PARTIAL。
 
 ## 環境
 
@@ -850,3 +854,70 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - 待機中の読取の問いは「M3 ExHandlerを現在のcommand入力とEffect実行へどこで接続するか」。coding-exploreとしてrv-ex/rv-regex、engineのinput/saving/Event/Effect、実行ファイルのsubmit/Editor生成と設計該当節だけを確認した。M3の実装・依存導入・Native検証はしていない（DEFERRED、M2通過後）。
 - 接続点の事実（inspected）: crates/rv-engine/src/input.rs:150〜158はcommandを取り出してfile_commandへ渡し、Typedだけlast_commandを更新し、エラー時に生成入力を破棄する。crates/rv-engine/src/saving.rs:25はM1の簡易コマンド分解で、:q/:w/:wq/:recoverを処理する。crates/rust-vim/src/main.rs:135はEditor::defaultの生成点、同:9のsubmitはLoad/Save/Recover/Timer等の実I/Oを受け持つ。crates/rv-ex/Cargo.toml:7の依存はrv-engine向き、同src/lib.rs:1とrv-regex/src/lib.rs:1はまだ境界だけで実装なし。
 - 設計docs/design.md:482どおり、engine側にtraitを置き実行ファイルでrv-exの実装を注入する必要がある。engineからrv-exへの逆依存を追加しない。入力由来によるlast_command/マクロ記録/undo区切りと、既存のpending save/load・原バイト保存を維持することが接続時の制約。最初のbuildable stepはpure parserとコマンド表の先行test（範囲/最小省略形/!・引数/コマンドごとのbar規則）。handlerの所有・再入・非同期継続の詳細はM2通過後の設計対象。読取の境界はこの接続経路までで、M3全体の完了とはしない。runtime変更0、M2 source154は固定したまま。今回のCI分類はverified wait、goal active/PARTIAL。
+
+
+## CIのverified wait（2026-11-06T06:44:44Z）
+
+- 前turnは通常2671等とundo809の成功、同CI生存/入力fixture進行を確認したverified wait。今回も作業指示/進捗を再読し、同じハンドル19414をpoll。50秒pollでもsessionが生存し、wrapperのchild1206294もkill(pid,0)で生存を確認した。PGID1206256内はdifferential-repeat.py（PID1242547）とVimを実行中で、後続のリピートコーパスを処理している。観測期限での再起動やテスト追加実行はしていない。
+- 最新監査はm2-final/ciだけPENDING/exit3。154 source/Cargoはmanifestと全一致、release性能は既記の最新候補で成功済み。コード/コーパス/目標/チェック状態は変更しない。M2 code commit/通過条件、M3〜M5、最終clone検証は未達のまま、goal active/PARTIAL。
+
+
+## リピート差分の完走（2026-11-06T06:48:42Z）
+
+- 再開時に作業指示/進捗を再読し、最新CIハンドル19414を50秒ずつ2回pollして継続を確認。repeat2943 complete editor statesが全一致で完了した。PGID1206256の子はdifferential-repeat.pyからdifferential-macro.py（PID1250555）へ進み、Vim PID1251054を実行中。wrapper/child1206256/1206294も生存する。同じCIを再起動せず継続している。
+- 最新監査は引き続きm2-final/ciだけPENDING/exit3。154 source/Cargo・性能原データ/ELFの照合は成功。design/decisions/third-partyの未commit差分も既存の実装/記録と読取照合し、新規runtime変更なし。git diff --check成功。今回の分類はverified wait。M2完了判定/code commit、M3〜M5、最終clone検証は未達、goal active/PARTIALを維持する。
+
+
+## 生成差分の報告経路の読取監査（2026-11-06T06:52:12Z）
+
+- 前turnの分類はrepeat2943の完走証拠を伴うverified wait。再開時に作業指示/進捗を再読。同じ最新CI19414を50秒ずつ3回pollし、PGID1206256内でdifferential-macro.py（PID1250555）とVim子が1251410→1252067→1253382へ進むことを確認した。最後の子はCtrl-Cを含むprepared macroを処理中。終了値は未確定で再起動なし。監査はm2-final/ciだけPENDING/exit3、154 source/Cargoとrelease SHA/性能は不変で成功。
+- coding-reviewの対象を生成器、最小化、differential.py/ci.sh差分、Python回帰2ファイルへ限定して読取確認した（inspected、Rust diff全体のreviewとはしない）。全状態compare、入力順の最初の失敗、未開始futureのcancel、元case/atomの保存、JSONpointer、同じ不一致の維持、budget/inconclusiveの明示、元native状態の再照合、固定Escape suffix、1-minimal判定を確認。この範囲では具体的な欠陥を確認しなかった。実行証拠は既記のPython2+3/旧ELF失敗報告と最新CIを用い、追加runtime変更はしない。
+- 今回はverified wait。M2のcode commitと通過判定、M3〜M5、最終cloneは未達、goal active/PARTIAL。
+
+
+## マクロと原バイト差分の完走（2026-11-06T06:53:44Z）
+
+- 前turnはCI19414のverified wait。今回も再開時に作業指示/進捗を再読し、同じsessionを50秒poll。macro895とraw72の全状態一致を確認。PGID1206256内はdifferential-visual.py（PID1253608）へ進み、Vim1254375が実行中。終了値は未確定で再起動なし。最新監査はm2-final/ciだけPENDING/exit3、154 source/Cargo・release SHA・性能は全て不変/成功。
+- coding-reviewとしてcoreのlib/undo差分、engineのinsert/undo/delete/operator/put/block_put/motion/parser/marks/visual/lib差分、mark-driverとview変更、新規engine31回帰/core undo_save3回帰と追加undo/Visual回帰を読取確認した（inspected）。UndoSaveの継続が直前保存範囲に含まれる編集だけへ適用され、Edit/逆Editを削らないこと、一段履歴移動が親を経て対象の枝へ進むこと、無移動g+でもgroupを閉じること、Native反例の各assertが残ることを照合。この範囲では具体的欠陥は未確認。周辺全体を含むRust変更の全review完了とはしない。runtime変更なし。
+- 今回はverified wait。M2通過判定/code commit、M3〜M5、最終cloneは未達のまま、goal active/PARTIAL。
+
+
+## Visual差分の完走（2026-11-06T06:56:58Z）
+
+- 前turnはmacro895/raw72の完走証拠を伴うverified wait。今回は作業指示/進捗を再読し、同じ最新CI19414を50秒ずつ3回poll。Visual720/720 full states matchedを確認し、PGID1206256内の子はdifferential-visual-objects.py（PID1255538）へ進んだ。Vim子1255816→1256483の更新も確認。終了値は未確定で再起動していない。
+- 最新監査はm2-final/ciだけPENDING/exit3。154 source/Cargo・release SHA・性能は不変/成功。runtime変更なし、M2 code commit/通過条件、M3〜M5/最終cloneは未達。今回もverified wait、goal active/PARTIAL。
+
+
+## Visual object/countの完走（2026-11-06T07:05:17Z）
+
+- 前turnはVisual720完走を確認したverified wait。今回も作業指示/進捗を再読し、CI19414を50秒ずつ10回poll。同一sessionの継続と、Visual objects400→600→800→1000→1200→1400→1600→1800→1851、続くVisual counts100→200→300→320の全状態一致を確認した。visual objects: 1851 complete states matched Vim 8.2、visual counts: 320 complete states matched Vim 8.2の最終markerが記録済み。
+- PGID1206256のwrapper/child1206256/1206294は生存し、現在differential-mark-commands.py（PID1261908）とVim1262005を実行中。CIの終了値はまだ未確定。観測期限での再起動はしていない。最新監査はm2-final/ciだけPENDING/exit3、154 source/Cargo・release SHA・性能は不変/成功。runtime変更なし。
+- 今回もverified wait。M2 code commit/通過条件、M3〜M5/最終cloneは未達、goal active/PARTIAL。
+
+
+## マーク完走とクリップボード基準Vimの指定漏れ（2026-11-06T07:11:20Z）
+
+- 前turnはVisual object/count完走を確認したverified wait。作業指示/進捗を再読し、CI19414を同じsessionで50秒ずつ6回poll。local mark282/282、file mark212/212、special mark609/609の全状態一致を確認した。
+- その後、CIは2026-11-06T07:10:28.902718Z returncode1で終了（/tmp/rust-vim-m2-final-ci-result.json/log）。原因は起動時に私がRV_CLIPBOARD_VIMを指定し忘れたことで、differential-clipboard.py:14の必須機能検査が既定Vimの-clipboard/-X11を拒否した。アプリの不一致ではないが、このCIを成功とは記録しない。PGID1206256のprocess不在も確認。旧監査はこの非ゼロ終了値を拒否するため、その結果を変更しない。
+- 既記の補助/tmp/rust-vim-clipboard-reference/source/vim-8.2.3995/src/vimはVim8.2 patches1-3995/+clipboard/+X11/+xterm_clipboardであることを改めて確認。154 source/Cargo全hashが固定manifestと一致することを確認して、ci.shの失敗行から末尾までの5コマンドをそのまま/tmp/rust-vim-m2-final-ci-continuation.shへ抽出した。clipboard差分、pty-clipboard、mark Transaction差分、Python性能4件、生成live10000を保持し、元scriptとの差分割は/tmp/rust-vim-m2-final-ci-continuation-plan.jsonへ保存した。通過済み30コマンドを成功した事実と、scripts/ci.sh自体がexit1だった事実を区別する。最終cloneでの全CI成功条件は変えない。
+- 上記環境変数を明示した後続を2026-11-06T07:11:06Zに開始（/tmp/rust-vim-m2-final-continuation-result.json/log、ハンドル17039、wrapper1265707/child1265745）。元CIの再起動ではなく、未実行分の実行である。runtime変更0。M2全コーパス通過/commit、M3〜M5/最終cloneは未達のまま。今回の分類は新しい失敗の原因特定と環境修正によるprogress。goal active/PARTIAL、人の確認待ちは増やさない。
+
+
+## クリップボードと残りの既存ゲート完走（2026-11-06T07:13:53Z）
+
+- 前turnは基準Vimの指定漏れを診断/修正し後続を開始したprogress。作業指示/進捗を再読し、後続ハンドル17039を50秒ずつ2回pollして生存を確認。clipboard258全状態/公開UTF-8・Vim target、pty clipboard6、mark transactions63+undo/redo189+編集後4、Python性能4が全て成功した（/tmp/rust-vim-m2-final-continuation.log）。既存コーパスの未実行分はなく、最後の生成live10000へ進んだ。seed90530550456358/canonical SHA f15834fe6c5ea0996e7d2706cd9cede6d1e0efb35ef9945e2c18725b436a06b3が既記と一致し、100/10000 full states matchedを確認。完走とは数えない。
+- 現在PGID1265707内のgenerator1271952と独立Vim4個が実行中、wrapper/child1265707/1265745も生存。後続の終了値は未確定、source154/release性能は不変。元CI19414は終了値1のまま保存する。
+- 同じsourceの段階ゲートの証拠を監査する/tmp/rust-vim-audit-m2-final-component-gates.pyを準備。元CIが609完走後のclipboard機能検査でexit1だったこと、起動コマンド/環境/作業path、通過済み30と後続5の連結が現ci.shの全35コマンドに厳密一致すること、後続scriptに削除がないことを検査する。旧全CI監査は変更しない。新しい結果/tmp/rust-vim-m2-final-component-gate-audit.jsonはPENDING/exit3で、whole_ci_succeeded=falseを明示し、元失敗と後続終了値を別保持。生成完走と後続exit0、全marker/424 Rust/ignore0、source154、全性能原sample/ELFが揃うまで段階ゲートを閉じない。
+- 最終条件の最新cloneでscripts/ci.sh全体exit0を得る要件はそのまま未達。今回はverified wait。M2の生成完走/commit、M3〜M5/最終cloneは未達、goal active/PARTIAL。runtime変更0、人の確認待ちも追加しない。
+
+
+## 生成liveの中間観測（2026-11-06T07:24:17Z）
+
+- 前turnはclipboard/残り既存ゲートの完走と生成開始を確認したverified wait。今回も作業指示/進捗を再読し、後続17039を50秒ずつ11回poll。同じgenerator1271952が継続し、生成live400→800→1300→1700→2100→2500→3000→3400→3800→4300→4700→5100/10000の全状態一致を確認。PGID1265707内のwrapper/childと独立Vim4個も生存（最後は1284504/1284506/1284508/1284510）。途中値であり完走とは数えない。
+- component監査は後続終了待ちでPENDING/exit3。154 source/Cargo・release SHA・全性能原sampleは不変/成功。元CIexit1/whole_ci_succeeded=falseを維持し、コード/入力/件数/比較fieldは変更していない。今回もverified wait、M2生成完走/commit、M3〜M5/最新clone全CIは未達、goal active/PARTIAL。
+
+
+## 生成live10,000完走とM2の段階監査（2026-11-06T07:34:22Z）
+
+- 前turnは生成5100まで確認したverified wait。今回は作業指示/進捗を再読し、同じ後続17039をpollし続け、10,000/10,000全状態一致と終了値0を確認した。component監査も全項目成功/exit0、source154とrelease ELFは最後まで不変。元CI本体exit1は環境指定漏れの事実として保持し、最新cloneの全CI exit0要件へ読み替えない。通過済みのRust補正/回帰を先に、生成ハーネス/最小化/CIゲートを次にコミットする。
+- Rust27ファイルは同じ固定sourceの424 testsと全Native/pty/性能でexecuted、文書は実測値/コードと照合してinspected。入力/比較field/数値目標/既存testsの削除や緩和なし。生成物__pycache__はcommit対象へ含めない。今回の分類は生成完走・監査成功によるprogress。M3〜M5/最終cloneは未達、goal active/PARTIAL。

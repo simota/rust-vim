@@ -2,6 +2,7 @@ use rv_core::{Buffer, Edit, MarkPolicy, Pos, Transaction};
 
 fn apply(buffer: &mut Buffer, range: std::ops::Range<usize>, text: &str, policy: MarkPolicy) {
     buffer.apply(Transaction {
+        undo_save: rv_core::UndoSave::Save,
         edits: vec![Edit {
             range,
             text: text.into(),
@@ -89,6 +90,7 @@ fn later_invalid_edit_rolls_back_mark_adjustments() {
     buffer.set_mark('a', Pos { line: 1, byte: 0 });
     let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         buffer.apply(Transaction {
+            undo_save: rv_core::UndoSave::Save,
             edits: vec![
                 Edit {
                     range: 0..0,
@@ -222,6 +224,7 @@ fn linewise_metadata_adjusts_marks_once_for_the_whole_transaction() {
         buffer.set_mark(name, Pos { line, byte: 1 });
     }
     buffer.apply(Transaction {
+        undo_save: rv_core::UndoSave::Save,
         edits: vec![
             Edit {
                 range: 4..8,

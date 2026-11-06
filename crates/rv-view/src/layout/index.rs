@@ -183,6 +183,7 @@ mod tests {
         index.sync(&buffer, 80);
         index.measure(&buffer, 0, Some(19_999));
         buffer.apply(Transaction {
+            undo_save: rv_core::UndoSave::Save,
             edits: vec![Edit {
                 range: 19_999..19_999,
                 text: "日".into(),
