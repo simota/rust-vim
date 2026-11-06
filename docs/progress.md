@@ -2,7 +2,7 @@
 
 ## 現在
 
-M0/M1/M2の実装とローカル通過条件を完了。M3はExパーサとExecutorの注入、非同期ファイル操作、名前の環境/glob/shell展開とshell系オプションを実装中。今回、空shellの通常展開で警告を保って元名へ保存・読込し、後続Ex/生成入力/履歴/確認待ちをNativeに合わせた。続いてsetの環境/ホーム展開を非同期I/Oへ接続した。グローバルBool/Intのset構文も追加した。Exの行削除/ヤンクも接続した。最新のworkspaceテストは636件/ignore0、fmt・clippy・build成功。詳細なNative/pty検証結果は末尾に記録する。
+M0/M1/M2の実装とローカル通過条件を完了。M3はExパーサとExecutorの注入、非同期ファイル操作、名前の環境/glob/shell展開とshell系オプションを実装中。今回、空shellの通常展開で警告を保って元名へ保存・読込し、後続Ex/生成入力/履歴/確認待ちをNativeに合わせた。続いてsetの環境/ホーム展開を非同期I/Oへ接続した。グローバルBool/Intのset構文も追加した。Exの行削除/ヤンクも接続した。Exの移動/複写も接続した。最新のworkspaceテストは645件/ignore0、fmt・clippy・build成功。詳細なNative/pty検証結果は末尾に記録する。
 M3のファイルMVP残件・編集/regex/mapping/options/全差分/30分fuzz、M4/M5、最新cloneでの全CI/リリース検証は未達。goal active/PARTIAL。
 
 ## 作業の範囲と検証計画
@@ -11,7 +11,7 @@ M3のファイルMVP残件・編集/regex/mapping/options/全差分/30分fuzz、
 
 ## 次の作業
 
-M3のファイルMVPとsetの残りを進める。次はM3のEx移動/複写（:m/:t）を進める。setのローカル定義/値、ファイル名補完/制御文字とfilename残構文も残件として保持する。現時点のEx差分はファイル操作に偏っており、MVP各コマンド5件以上/合計100件以上のM3全体条件を満たしたとは扱わない。engineからrv-exへの逆依存とライブラリのI/Oを追加しない。
+M3のファイルMVPとsetの残りを進める。次はM3の正規表現ASTとマッチ処理を実装し、Exの検索アドレスへ接続する。setのローカル定義/値、ファイル名補完/制御文字とfilename残構文も残件として保持する。現時点のEx差分はファイル操作に偏っており、MVP各コマンド5件以上/合計100件以上のM3全体条件を満たしたとは扱わない。engineからrv-exへの逆依存とライブラリのI/Oを追加しない。
 
 ## 最新M2の検証証拠
 
@@ -1394,3 +1394,16 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - /tmp/rust-vim-ex-lines-verified-result.json/verified-checks.logは2026-11-06T14:38:08.747967Z returncode0（session35199）。変更2crate tests、fmt check、workspace/all-targets/all-features clippy -D warnings、workspace/all-features tests636/ignore0、全feature workspace build、2driver build、Native行170/edit36/read87/部分保存27/型付き設定258/文字列設定70（計648）、既存含むpty61/filename取消1/option取消1が成功。同-audit.jsonはterminal0/全件数/Rust8ファイルの最終hash照合を検査して成功した。
 - Rust8ファイルは単体/Native driver/実pty、Python2ファイルはNative/ptyで実行検証。ci.shの追加コマンドは実行とsh -nで検証し、全CIを通したとは扱わない。文書3ファイルをコード/実測へ照合、sweepは14変更/14根拠・追加marker0/open0、依存グラフとgit diff --check成功。編集の共通チェックは:m/:tが残るため未完了のまま。検索アドレスはM3の正規表現へ接続する残件であり、対応済みとは扱わない。
 - 次はM3のEx移動/複写（:m/:t）を進める。setのローカル定義/値、ファイル名補完/制御文字とfilename残構文も保持する。他M3・M4/M5・最新clone全条件は未達。最新性能/最終リリース条件は未検証。goal active/PARTIAL、人の確認待ちは既存4件のみ。
+
+
+## Exの行移動・複写（2026-11-07）
+
+- 前turnは97e4ed9で:d/:yを接続したprogress。作業指示/進捗を再読し、:m/:t/:copyを進めた。Native ex_copymove/do_move/ex_copy/get_flagsと13件の全状態probe（/tmp/rust-vim-probe-transfer.py、transfer-probe.json、transfer-probe-corrected.log）を確認。最初のundo用キー列には余分な末尾Enterがあり、意図したundoのみの根拠には使わず、本体と末尾操作を分けて再実行した。各ケースの一時ディレクトリは分離する。
+- 先行coreテストはMarkPolicy::Move未定義でcompile error/exit101（/tmp/rust-vim-transfer-core-before.log）。先行Ex5テストは4失敗/1成功でexit101（同-before.log）。coreへ行配置によるマーク/前位置の追従と、履歴用の挿入・削除2件のLineChangeを追加し、engineのtyped transfer_lines APIへ接続した。実装後のcore1/Ex5テストは成功（同-after.log）。移動元内部は拒否、直前/直後はcursorだけを移して本文/変更済み/undo版を維持し、複写元が挿入位置と重なっても元の範囲を一度だけ複写する。レジスタは変更しない。
+- Native batchで「移動先の後ろの余分な文字はエラー」という仮説が否定された。先行の新規テスト2件はexit101（同-flags-before.log）。同じextraのケースを成功時の本文を検査するテストへ保持し、Nativeと同じ読み捨てとp/l/#の単一行表示を実装して成功（同-flags-after.log）。既定Tab幅8・list・control/raw byte・行番号を扱う。既存のコーパス/期待fieldは弱めない。
+- raw bytesの新規テストはLoaded.textをByteTextと誤認してcompile error（同-raw.log）。既存のレジスタ/貼付APIでraw bytesを入れる方法へ直し、複写/移動とundoで元バイトを保持する検査が成功（同-raw-fixed.log）。Loadedや公開テキスト型を変更せず、依存追加やunsafeもない。
+- 最初のNativeコーパスは186件で全状態/元ファイルバイトが一致（同-native.log）。その後、移動元と移動先の間の全本文を作り直す実装を整理し、対象行だけの挿入・削除を一つのTransactionで扱うようにした。不要なgap全体のコピーを除き、同じマーク規則/履歴を使う。インデント行のundo/redoも追加し、最終コーパスは194件。整理前の186件を最終根拠へ流用しない。
+- 新規Rust単体は9件（core1/Ex8）。移動/複写、自己範囲/無変更、マークと前位置、既存undo、レジスタ保持、dest offset、Nativeの末尾読捨て/表示、raw bytesを検証する。単一アドレスのparse_addressは既存のCursor文法を使う。新NativeスクリプトをCIへ追加し、ptyに複写後の保存と、read後に先頭行を移動して保存する2件を追加して61→63件へ拡張した。
+- /tmp/rust-vim-transfer-result.json/checks.logは2026-11-06T15:07:11.161959Z（JST 2026-11-07）returncode0（session56706）。変更3crate tests、fmt check、workspace/all-targets/all-features clippy -D warnings、workspace/all-features tests645/ignore0、全feature workspace build、ex-driver build、Native移動/複写194/削除・ヤンク170/read87/部分保存27（計478）、既存含むpty63/filename取消1/option取消1が成功。同-audit.jsonはterminal0/全件数/Rust8ファイルの最終hash照合を検査して成功した。
+- Rust8ファイルは単体/Native driver/実pty、Python2ファイルはNative/ptyで実行検証。ci.shの追加コマンドは実行とsh -nで検証し、全CIを通したとは扱わない。文書3ファイルをコード/実測へ照合、sweepは14変更/14根拠・追加marker0/open0、依存グラフとgit diff --check成功。d/m/t/yの数値/markアドレスは進んだが、共通の検索アドレスを正規表現へ接続するまでは編集チェックを未完了のまま保持する。
+- 次はM3の正規表現ASTとマッチ処理へ進め、Exの検索アドレスへ接続する。setのローカル定義/値、ファイル名補完/制御文字とfilename残構文も保持する。他M3・M4/M5・最新clone全条件は未達。最新性能/最終リリース条件は未検証。goal active/PARTIAL、人の確認待ちは既存4件のみ。

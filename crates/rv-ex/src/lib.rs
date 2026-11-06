@@ -4,6 +4,7 @@ pub use range::{ResolvedRange, resolve_range, resolve_range_with_current};
 mod executor;
 mod filename;
 mod line_operation;
+mod line_transfer;
 mod options;
 pub use executor::Executor;
 
@@ -396,6 +397,17 @@ pub fn parse_next(input: &str) -> Result<Option<(ParsedCommand<'_>, &str)>, Pars
         },
         remaining,
     )))
+}
+
+/// コマンド引数中の単一アドレスを解析し、未消費部分を返す。
+pub fn parse_address(input: &str) -> Result<(Address<'_>, &str), ParseError> {
+    let mut cursor = Cursor { text: input, at: 0 };
+    cursor.spaces();
+    let address = cursor
+        .address()?
+        .ok_or_else(|| cursor.error("移動先のアドレスがありません"))?;
+    cursor.spaces();
+    Ok((address, &input[cursor.at..]))
 }
 
 pub fn parse_line(input: &str) -> Result<Vec<ParsedCommand<'_>>, ParseError> {

@@ -702,3 +702,12 @@ resolve_rangeの既存APIは維持し、現在行をin/outで渡すresolve_range
 大きな件数の追加probe（/tmp/rust-vim-ex-line-count-boundary.json）では、Nativeは1行目からLONG_MAX件ならEOFへ切り詰めるが、2/3行目からの加算オーバーフローではexit1で後続の観測に到達しない場合があり、yankでは巨大な割当要求のE342を観測した。未採取の状態を一致と数えない。Rustはchecked加算でエラーにし、成功する削除や巨大な確保へ変換しない。最大の非オーバーフロー件数の一致は別途コーパスで検査する。
 
 Exの途中で記録したclipboard書込は、後続のExが失敗しても消さない。同期実行とfilename/option/I/O完了の継続で通知を回収し、後続のQuitやファイルEffectより先に返す。SetClipboardのスナップショットを操作順に維持し、メッセージ文字列による成否判定は導入しない。見直し条件はNativeの行範囲・cursor・レジスタ・undo・Ex連続実行の反例。
+
+
+## Exの行移動・複写とマークの並べ替え
+
+Nativeのex_docmd.c:ex_copymove、ex_cmds.c:do_move/ex_copy、get_flagsを確認した。13件の全状態probe（/tmp/rust-vim-probe-transfer.py、transfer-probe.json、transfer-probe-corrected.log）では、実際の移動で行に付いたマークも動き、直前/直後への移動は本文を変更せずcursorだけを動かす。最初のundo用キー列には余分な最後のEnterがあったため、その結果を意図したundoのみの根拠にはせず、キーの本体と末尾操作を分けて再実行した。
+
+削除によるマーク除去とは異なるため、coreにMarkPolicy::Moveを追加する。実行時は移動元/間の行のマークを行配置で置き換え、undo時はNativeの挿入・削除に相当する2つのLineChangeを既存UndoTreeへ渡す。小文字/大文字マーク、前位置、操作マークを全状態比較に含める。engineは対象行のByteTextだけを取得し、挿入と削除を一つのTransactionへまとめる。最初の実装で用いた間の全本文の置換は、離れた移動先までの不要なコピーを生むため使わず、Nativeと同じ対象行の挿入/削除へ整理した。本文、raw bytesと版の更新をcore内へ保ち、レジスタは書き換えない。
+
+移動先の解析には既存Cursorのアドレス文法を使うparse_addressを追加し、数値/現在行/末尾/markとoffsetを共通化する。検索アドレスは引き続きM3正規表現の接続待ちであり、対応済みとしない。Nativeは移動先の後ろのextra等も読み捨てて実行する反例を得たため、新規テストの「余分な引数はエラー」という仮説を修正した。同じケースを成功時の本文/状態を検査するテストとして保持し、p/l/#の表示フラグも受け付ける。単一行の表示は既定のTab幅8、control/raw byte表示、listの末尾$、行番号を扱う。見直し条件はNativeの移動先・overlap・マーク・undo/redo・表示の反例。

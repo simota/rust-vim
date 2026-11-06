@@ -28,6 +28,11 @@ pub enum MarkPolicy {
         deleted: usize,
         inserted: usize,
     },
+    Move {
+        first: usize,
+        end: usize,
+        destination: usize,
+    },
     Join,
     Reload {
         empty: bool,
@@ -367,7 +372,10 @@ impl Buffer {
             let first = rope.byte_to_line(edit.range.start);
             let last = rope.byte_to_line(edit.range.end);
             let inserted = edit.text.as_str().bytes().filter(|&b| b == b'\n').count();
-            if !matches!(tx.mark_policy, MarkPolicy::Linewise { .. }) {
+            if !matches!(
+                tx.mark_policy,
+                MarkPolicy::Linewise { .. } | MarkPolicy::Move { .. }
+            ) {
                 lines.push(undo::LineChange {
                     at: first,
                     before: last - first + 1,
@@ -437,7 +445,9 @@ impl Buffer {
                             pos.line -= 1;
                         }
                     }
-                    MarkPolicy::Linewise { .. } | MarkPolicy::Reload { .. } => {}
+                    MarkPolicy::Linewise { .. }
+                    | MarkPolicy::Move { .. }
+                    | MarkPolicy::Reload { .. } => {}
                 }
                 true
             });
@@ -522,6 +532,56 @@ impl Buffer {
                     pos.line = pos.line - deleted + inserted;
                 }
                 true
+            });
+        }
+        if let MarkPolicy::Move {
+            first,
+            end,
+            destination,
+        } = tx.mark_policy
+        {
+            assert!(
+                first < end && end <= self.line_count() && destination <= self.line_count(),
+                "move outside buffer"
+            );
+            assert!(
+                destination < first || destination > end,
+                "move must change line positions"
+            );
+            assert_eq!(
+                rope.len_lines(),
+                self.line_count(),
+                "move changes line count"
+            );
+            let count = end - first;
+            let target = if destination < first {
+                destination
+            } else {
+                destination - count
+            };
+            for (name, pos) in &mut marks {
+                if *name == '"' && *pos == Pos::default() {
+                    continue;
+                }
+                pos.line = if (first..end).contains(&pos.line) {
+                    target + pos.line - first
+                } else if destination < first && (destination..first).contains(&pos.line) {
+                    pos.line + count
+                } else if destination > end && (end..destination).contains(&pos.line) {
+                    pos.line - count
+                } else {
+                    pos.line
+                };
+            }
+            lines.push(undo::LineChange {
+                at: destination,
+                before: 0,
+                after: count,
+            });
+            lines.push(undo::LineChange {
+                at: first + if destination < first { count } else { 0 },
+                before: count,
+                after: 0,
             });
         }
         for pos in marks.values_mut() {

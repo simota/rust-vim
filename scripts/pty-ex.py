@@ -22,6 +22,8 @@ os.environ['RV_OPTION_SHELL'] = '/bin/sh'
 original = '日\n'.encode()
 edited = 'X日\n'.encode()
 fixtures = [
+    ('copy 0 | write | quit', {'input': edited * 2}, False),
+    ('read transfer-source | 1move$ | write | quit', {'input': b'second\n' + edited, 'transfer-source': b'second\n'}, False),
     ('delete | write | quit', {'input': b''}, False),
     ('yank a | write | quit', {'input': edited}, False),
     ('set ic tm=250 | write | quit', {'input': edited}, False),
@@ -90,6 +92,8 @@ def run(command, expected, failure, native, relative=False):
         root = Path(directory)
         path = root / 'input'
         path.write_bytes(original)
+        if 'transfer-source' in command:
+            (root / 'transfer-source').write_bytes(b'second\n')
         if 'warn-source' in command:
             (root / "'warn-source'").write_bytes(original)
         if '**/nested' in command:

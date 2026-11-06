@@ -79,8 +79,10 @@ impl Executor {
                 return Ok(Vec::new());
             };
             let name = command.command.name;
-            if !matches!(name, "read" | "write" | "wq" | "delete" | "yank")
-                && command.range != RangeSpec::Default
+            if !matches!(
+                name,
+                "read" | "write" | "wq" | "delete" | "yank" | "move" | "copy" | "t"
+            ) && command.range != RangeSpec::Default
             {
                 return Err("このコマンドの範囲指定はまだ実行できません".into());
             }
@@ -102,6 +104,12 @@ impl Executor {
             }
             if matches!(name, "delete" | "yank") {
                 crate::line_operation::execute(editor, &command)?;
+                input = remaining;
+                resolved.clear();
+                continue;
+            }
+            if matches!(name, "move" | "copy" | "t") {
+                crate::line_transfer::execute(editor, &command)?;
                 input = remaining;
                 resolved.clear();
                 continue;

@@ -1,0 +1,192 @@
+use crate::Editor;
+use rv_core::{Buffer, ByteText, Edit, MarkPolicy, Pos, Transaction, UndoSave};
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LineTransfer {
+    Move,
+    Copy,
+}
+
+fn line_text(buffer: &Buffer, first: usize, end: usize) -> ByteText {
+    let start = buffer
+        .pos_to_byte(Pos {
+            line: first,
+            byte: 0,
+        })
+        .expect("source line");
+    let finish = if end == buffer.line_count() {
+        buffer.len_bytes()
+    } else {
+        buffer
+            .pos_to_byte(Pos { line: end, byte: 0 })
+            .expect("source end")
+    };
+    let mut text = buffer.byte_text(start..finish);
+    if end == buffer.line_count() {
+        text.push('\n');
+    }
+    text
+}
+impl Editor {
+    pub fn transfer_lines(
+        &mut self,
+        operation: LineTransfer,
+        source: std::ops::Range<usize>,
+        destination: usize,
+    ) -> Result<(), String> {
+        let total = self.buffer().line_count();
+        if source.start >= source.end || source.end > total || destination > total {
+            return Err("行番号が範囲外です".into());
+        }
+        let count = source.len();
+        if operation == LineTransfer::Move && destination > source.start && destination < source.end
+        {
+            return Err("移動元の内部へは移動できません".into());
+        }
+        let target = if operation == LineTransfer::Move && destination >= source.end {
+            destination - count
+        } else {
+            destination
+        };
+        let after = Pos {
+            line: target + count - 1,
+            byte: 0,
+        };
+        if operation == LineTransfer::Move
+            && (destination == source.start || destination == source.end)
+        {
+            self.set_cursor(after);
+            self.execute_motion(crate::Motion::FirstNonBlank, None);
+            return Ok(());
+        }
+        let original = self.windows[self.active_window].cursor;
+        let mut text = line_text(self.buffer(), source.start, source.end);
+        let insertion = if destination == total {
+            text = text.slice(0..text.len() - 1);
+            let mut appended = ByteText::from("\n");
+            appended.push_text(&text);
+            text = appended;
+            self.buffer().len_bytes()
+        } else {
+            self.buffer()
+                .pos_to_byte(Pos {
+                    line: destination,
+                    byte: 0,
+                })
+                .expect("destination line")
+        };
+        let inserted_bytes = text.len();
+        let mut edits = vec![Edit {
+            range: insertion..insertion,
+            text,
+        }];
+        let policy = if operation == LineTransfer::Copy {
+            MarkPolicy::Linewise {
+                at: destination,
+                deleted: 0,
+                inserted: count,
+            }
+        } else {
+            let mut start = self
+                .buffer()
+                .pos_to_byte(Pos {
+                    line: source.start,
+                    byte: 0,
+                })
+                .expect("move start");
+            let finish = if source.end == total {
+                start -= 1;
+                self.buffer().len_bytes()
+            } else {
+                self.buffer()
+                    .pos_to_byte(Pos {
+                        line: source.end,
+                        byte: 0,
+                    })
+                    .expect("move end")
+            };
+            let shift = if destination < source.start {
+                inserted_bytes
+            } else {
+                0
+            };
+            edits.push(Edit {
+                range: start + shift..finish + shift,
+                text: "".into(),
+            });
+            MarkPolicy::Move {
+                first: source.start,
+                end: source.end,
+                destination,
+            }
+        };
+        self.with_context_marks(|buffer| {
+            buffer.apply(Transaction {
+                edits,
+                mark_policy: policy,
+                undo_save: UndoSave::Save,
+                cursor_before: original,
+                cursor_after: after,
+            })
+        });
+        let id = self.windows[self.active_window].buffer;
+        self.buffers[id].set_operation_marks(
+            Pos {
+                line: target,
+                byte: 0,
+            },
+            after,
+        );
+        self.buffers[id].set_change_mark(Pos {
+            line: if operation == LineTransfer::Move {
+                source.start.min(destination)
+            } else {
+                destination
+            },
+            byte: 0,
+        });
+        self.set_cursor(after);
+        self.execute_motion(crate::Motion::FirstNonBlank, None);
+        Ok(())
+    }
+}
+
+impl Editor {
+    pub fn report_current_line(&mut self, numbered: bool, list: bool) {
+        use unicode_width::UnicodeWidthStr;
+        let row = self.cursor().0;
+        let line = self.buffer().line_content(row).expect("current line");
+        let mut text = String::new();
+        let mut column = 0;
+        for (byte, grapheme) in line.graphemes() {
+            let first = grapheme.chars().next().expect("grapheme");
+            let display = if grapheme == "\t" {
+                if list {
+                    "^I".to_owned()
+                } else {
+                    " ".repeat(8 - column % 8)
+                }
+            } else if let Some(raw) = line.raw_byte_at(byte) {
+                format!("<{raw:02x}>{}", &grapheme[first.len_utf8()..])
+            } else if first.is_ascii_control() {
+                if first == '\x7f' {
+                    "^?".to_owned()
+                } else {
+                    format!("^{}", char::from(first as u8 + 64))
+                }
+            } else if first.is_control() {
+                format!("<{:02x}>", first as u32)
+            } else {
+                grapheme.into_owned()
+            };
+            column += display.width().max(1);
+            text.push_str(&display);
+        }
+        if list {
+            text.push('$');
+        }
+        if numbered {
+            text = format!("{:>3} {text}", row + 1);
+        }
+        self.report_message(text);
+    }
+}

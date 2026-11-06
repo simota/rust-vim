@@ -16,6 +16,7 @@ python3 scripts/pty-expansion-cancel.py
 python3 scripts/pty-expansion-cancel.py --option
 python3 scripts/differential-ex-edit.py
 python3 scripts/differential-ex-lines.py
+python3 scripts/differential-ex-transfer.py
 python3 scripts/differential-ex-read.py
 python3 scripts/differential-ex-write-range.py
 python3 scripts/differential-ex-absolute.py
