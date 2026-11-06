@@ -122,6 +122,36 @@ for inner in ['[a-ź]', '[a-źa-z]']:
     cases.append({'text': 'a' + '\u0301' * 5 + 'b' + '\u0301' * 5 + 'c',
                   'pattern': r'\(' + inner + r'\{2}\)\@<=c'})
 
+# Native POSIX classes retain Unicode membership in each mode and engine path.
+characters = ['é', 'É', '日', 'µ', 'ª', 'º', 'Σ', 'σ', 'ς', 'K', 'Å', 'ǅ',
+              'İ', 'ı', 'ß', 'ẞ', '😀', '\u00a0', '\u200b', '\u2060', 'ᵃ', 'ⅰ', 'Ⅰ', '\u0085']
+for prefix, opening, left, right, assertion, dot in [
+    ('', '[', r'\(', r'\)', r'\@', '.'),
+    (r'\m', '[', r'\(', r'\)', r'\@', '.'),
+    (r'\M', r'\[', r'\(', r'\)', r'\@', r'\.'),
+    (r'\V', r'\[', r'\(', r'\)', r'\@', r'\.'),
+    (r'\v', '[', '(', ')', '@', '.'),
+]:
+    for name in ['alnum', 'alpha', 'blank', 'cntrl', 'digit', 'graph',
+                 'lower', 'print', 'punct', 'space', 'upper', 'xdigit']:
+        for text in characters:
+            for negation in ['', '^']:
+                cases.append({'text': text, 'pattern': prefix + opening + negation + '[:' + name + ':]]'})
+    for name in ['lower', 'upper', 'print']:
+        for text in ['é', 'É', 'ǅ', 'ß', '日', '😀', '\u200b', 'a']:
+            atom = opening + '[:' + name + ':]]'
+            for ending in ['x', 'X']:
+                for ignore, smart in [(False, False), (True, False), (True, True)]:
+                    for suffix in ['', r'\c', r'\C']:
+                        cases.append({'text': text + ending, 'pattern': prefix + atom + 'X' + suffix,
+                                      'ignore_case': ignore, 'smart_case': smart})
+            for negation in ['', '^']:
+                atom = opening + negation + '[:' + name + ':]]'
+                for body in [left + atom + right + r'\1',
+                             left + atom + right + assertion + '=' + atom,
+                             left + atom + right + assertion + '<=' + dot]:
+                    cases.append({'text': text * 2, 'pattern': prefix + body})
+
 with tempfile.TemporaryDirectory(prefix='rust-vim-regex-nonlinear-') as directory:
     root = Path(directory)
     # Vim strings cannot represent an embedded NUL. Its buffer and command-line

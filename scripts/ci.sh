@@ -2,7 +2,7 @@
 set -eu
 cargo build --workspace --all-features --locked
 cargo build -p rv-engine --example diff-driver --example mark-driver --locked
-cargo build -p rust-vim --example clipboard-driver --example ex-driver --example filename-driver --example filename-modifier-driver --example environment-driver --example glob-driver --example glob-path-driver --example shell-glob-driver --example filename-selection-driver --example filename-pattern-driver --example shell-option-driver --example regex-driver --example incsearch-driver --example keyword-driver --locked
+cargo build -p rust-vim --example clipboard-driver --example ex-driver --example filename-driver --example filename-modifier-driver --example environment-driver --example glob-driver --example glob-path-driver --example shell-glob-driver --example filename-selection-driver --example filename-pattern-driver --example shell-option-driver --example regex-driver --example posix-driver --example incsearch-driver --example keyword-driver --locked
 cargo fmt --all --check
 cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
 cargo test --workspace --all-features --locked
@@ -45,6 +45,7 @@ python3 scripts/differential-keyword-motions.py
 python3 scripts/differential-regex.py
 python3 scripts/differential-regex-syntax.py
 python3 scripts/differential-regex-controls.py
+python3 scripts/differential-posix-unicode.py
 python3 scripts/differential-regex-composing.py
 python3 scripts/differential-regex-nonlinear.py
 python3 scripts/differential-word-boundaries.py

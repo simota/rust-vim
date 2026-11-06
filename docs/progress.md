@@ -2,9 +2,9 @@
 
 ## 現在
 
-M0/M1/M2の実装とローカル通過条件を完了。M3はExパーサ/Executor、非同期ファイル操作、名前展開、shell系とglobal Bool/Intオプション、Exのd/y/m/t、正規表現、検索アドレス、同期検索とhlsearch/incsearchを実装した。構成原子の捕捉offset、先頭star、POSIX空白のNUL、後読みの評価順と走査窓を修正した。最新workspaceは806件/ignore0、fmt・clippy・build成功。Native/ptyの確定結果と実行中のParser fuzzは末尾を正とする。
+M0/M1/M2の実装とローカル通過条件を完了。M3はExパーサ/Executor、非同期ファイル操作、名前展開、shell系とglobal Bool/Intオプション、Exのd/y/m/t、正規表現、検索アドレス、同期検索とhlsearch/incsearchを実装した。構成原子の捕捉offset、先頭star、POSIX空白のNUL、後読みの評価順と走査窓を修正した。最新workspaceは809件/ignore0、fmt・clippy・build成功。Native/ptyの確定結果と実行中のParser fuzzは末尾を正とする。
 
-POSIXのlower/upper/printのUnicode所属に74反例を確認した。未対応構文の拒否の監査、置換/global/normal/マッピング、setのローカル定義/値とファイルMVP残件、M3全体の差分条件、M4/M5、最新cloneでの全CI/リリース検証は未達。goal active/PARTIAL。
+POSIXのlower/upper/printを固定VimのUnicode所属へ修正し、全Unicode scalarで照合した。casefoldには別の3反例が残る。未対応構文の拒否の監査、置換/global/normal/マッピング、setのローカル定義/値とファイルMVP残件、M3全体の差分条件、M4/M5、最新cloneでの全CI/リリース検証は未達。goal active/PARTIAL。
 
 ## 作業の範囲と検証計画
 
@@ -12,7 +12,7 @@ POSIXのlower/upper/printのUnicode所属に74反例を確認した。未対応�
 
 ## 次の作業
 
-次はPOSIXクラスlower/upper/printのUnicode所属を先行テストから直す。独立576ケースで74不一致（target/regex-posix-unicode-probe.json）。NamedのRust POSIXクラスはASCIIである一方、固定Vimのlower/upperはUnicodeの単純な大小変換、printは既定isprintとutf_printableを使う。固定ソース/実際のNativeを正とし、Rustの新しいUnicode分類へ近似しない。
+次はcasefoldの独立32診断の3不一致を先行テストから直す（target/regex-casefold-probe.json）。[a-z]\cはNativeでASCIIだけだがRustはKelvin記号U+212A/long s U+017Fにも一致し、U+1C89\cはNativeと違ってUnicode16のU+1C8Aにも一致する。認識された組み込みクラスと一般literal/rangeの違いを固定Cで調べ、Rustの新しいUnicode foldへ近似しない。POSIXのNamed修正ではこの問題を解決したと扱わない。
 
 後読み/クラス認識を変更したParserの30分fuzzはsession56887、target/fuzz-results/regex_parserで実行中。終了前に成功としない。前のParser fuzzは1,801秒・6,907,940回で成功して別途保存済み。未対応構文の拒否の監査と正規表現全体のチェックは開いたままにする。続く置換/global/マッピング、setのローカル定義/値、ファイル名補完/制御文字とfilename残構文も保持する。既存のEx差分をMVP各コマンド5件以上/合計100件以上のM3全体条件の達成とは扱わない。engineからrv-exへの逆依存とライブラリのI/Oを追加しない。
 
@@ -1681,3 +1681,17 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - 最終非線形/tmp/rust-vim-window-complete-nonlinear-result.json/complete-nonlinear.logは2026-11-06T23:34:23.741475Z returncode0。2,569件の全範囲/全10capture/errorが一致し、現在scriptの入力とartifact入力が同じこと、既存1,909件の先頭を保つことも照合した。
 - 最終既存比較/tmp/rust-vim-window-complete-regressions-result.json/complete-regressions.logは2026-11-06T23:34:42.889025Z returncode0。構成4,178/制御12,030/構文2,045（対応一致1,765/明示拒否280）/regex162/単語境界2,049/ハイライト79/通常検索200/入力119、検索pty11/hlsearch pty1/incsearch pty1と端末復元が成功。通常検索の全43register/71mark/元ファイルbytes、入力比較の全文/cursor/保存pattern/command/全文styleを維持した。明示拒否をNative一致へ数えない。
 - Rust6ファイルを変更crate/全workspace/Native/pty、Python2ファイルを制御12,030/非線形2,569、文書3ファイルをコードと実測へ照合した。既存制御7,710件も先頭に残る。11変更ファイルのhash、terminal結果、維持入力、未解決POSIX74件を/tmp/rust-vim-window-audit.jsonへ保存する。依存追加/core/engine変更/実NUL byte/追加TODO/FIXME/DEFERREDなし、git diff --check成功。Parser fuzzは現在のsource manifestと一致するまま実行中。成功はまだ計上しない。
+
+## POSIX lower/upper/printの固定Unicode所属（2026-11-07）
+
+- 前turnは6d6036bで後読み走査窓/クラス改行をコミットしprogress。作業指示と最新記録を再読し、coding-debug/implementでPOSIX74反例を修正した。先行3単体はすべて失敗/exit101（/tmp/rust-vim-posix-unicode-tests-before.log）。Rust POSIXがASCIIだけだったのが原因で、Nativeのlower/upperはUnicodeの単純な変換、printは既定の文字表とutf_printableを使う。
+- 固定CのtoUpper/toLower、German sharp s例外、ª/ºの除外、非表示9区間、UTF-8で160以降を印刷可能にする初期化を確認した。scripts/generate-posix-classes.pyでローカルCソースからposix.rsを生成し、元ソースのSHA256を記録する。--checkも成功。lower1,411/619区間、upper1,393/601区間、print1,111,962/11区間。Namedの3種類だけを置き換え、Raw literal/rangeのcase変換後へ追加する。パーサ/core/engine/依存は変えない。
+- 修正後rv-regex95件が成功（同-tests-after.log）。元の独立576ケースも74不一致から0へ変わった（同-native-after.log）。ケースや比較fieldを減らしていない。
+- 同-all-scalars-result.json/all-scalars.logは2026-11-06T23:42:32.967758Z returncode0。独立Nativeと実際のRegex APIで全1,112,064 Unicode scalar・3,336,192所属が完全一致。lower1,411、upper1,393、nonprint102が一致し、Rust側は各一致の範囲とgroup0も全件検査した。Nativeの単一文字に対するアンカー付きPOSIX式の観測であり、Cデータから同じ期待値を再計算しただけのテストではない。artifactはtarget/posix-unicode-differential.json。CIへposix-driverのbuildと全scalar比較を追加した。完走後にログの末尾表記をNative所属とRust範囲/group0の区別が明確になるよう直したが、入力/検査/実装は変えていない。
+- 同-checks-result.json/checks.logは2026-11-06T23:45:29.854701Z returncode0。変更rv-regex95、fmt、workspace/all-targets/all-features clippy -D warnings、workspace/all-features tests809/ignore0、全feature build、既存driverと新posix-driverのbuild、生成データの--check、ci.shのsh -nが成功。
+- 同-native-result.json/native.logは2026-11-06T23:47:25.210034Z returncode0。既存2,569件を先頭へ保ち、全12 POSIX/Unicode/肯定否定/5 magic、case指定/ignorecase/smartcaseと後方参照/前後アサーションの5,760件を加え、8,329件が全範囲/全10capture/error一致。現在scriptの全入力とartifactの入力が同じこと、旧2,569入力の維持もプログラムで検査した。
+- 同-regressions-result.json/regressions.logは2026-11-06T23:51:21.564939Z returncode0。構成4,178/制御12,030/構文2,045（対応一致1,765/明示拒否280）/regex162/単語境界2,049/ハイライト79/通常検索200/入力119、検索pty11/hlsearch pty1/incsearch pty1と端末復元が成功。通常検索の全43register/71mark/元ファイルbytes、入力比較の全文/cursor/保存pattern/command/全文styleを維持する。明示拒否はNative一致へ数えない。
+- Parser fuzz session56887は同じプロセスで実行を維持しており、終了前なので成功としない。開始manifestから変わった既存Rust sourceはEmitterを含むlib.rsだけで、新posix.rsもparseからは呼ばない。ast.rs、composition.rsのjoins/arabic_pair、core文字表とfuzz targetは開始時のまま。全source一致/エンジンfuzzの証拠とは扱わない。
+- 別のcasefold監査32件は3不一致（/tmp/rust-vim-casefold-before.log、target/regex-casefold-probe.json）。[a-z]\cはNativeでKelvin記号/long sへ一致しないがRustは一致する。U+1C89\cもNativeでU+1C8Aへ一致しない一方Rustは一致する。POSIXのNamed所属とは別の既存不具合なので、今回の成功で閉じず次の修正対象にする。意図的差異/未対応ラベル/人の確認待ちへ移さない。
+- 最新cloneの全CI/最新release性能/最終条件は未達。M3の他残件・M4/M5も保持し、人の確認待ちは5件のまま、goal active/PARTIAL。
+- Rust4ファイルを変更crate/全workspace/全scalar/Native/pty、Python3ファイルを--check/全scalar/8,329件、ci.shの追加build/比較を個別実行とsh -n、文書3ファイルをコードと実測へ照合した。11変更ファイルのhash、terminal結果、維持した2,569入力、全scalarの集合一致と未解決casefold3件を/tmp/rust-vim-posix-unicode-audit.jsonへ保存する。依存/core/engine変更/実NUL byte/追加TODO/FIXME/DEFERREDなし、git diff --check成功。生成されたPython cacheだけを除去し、fuzzのseeds/corpus/artifactsは維持する。

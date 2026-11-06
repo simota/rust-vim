@@ -919,3 +919,13 @@ ASTのComposedへ重複除去前のbyte幅、ClassへNativeが元の表記から
 独立646ケースと引用/クラスのsource表記14ケースは全範囲/全capture/errorで一致した。重複構成文字のソース幅と、[a-z]と[a-b]/[:alpha:]で異なる幅も単体で保持する。既存1,909件を先頭へ残し、非線形コーパスへ660件を追加する。
 
 クラス認識の監査で、[0-9]等へ生LF/NULを加えた16ケースの9不一致も確認した。固定Cは一般collectionの解析より先に範囲表記を組み込みクラスへ認識し、この場合だけ生LFを行境界へ昇格する。否定クラスも行境界の選択肢を持つ。先行単体は失敗した。認識結果が改行ありの幅未知を返す場合は、クラスへ行境界を設定し、文字としてのNULを所属から外す。Native入力ではパターンNULもLFへ変換されるので、その表記も同じ認識へ渡す。認識できない一般collectionは従来のファイルNULを保つ。5 magic状態/12表記/3改行表記/肯定否定/前後位置/6入力の4,320件を既存7,710件へ足し、12,030件すべてがNativeと一致した。
+
+## POSIX lower/upper/printを固定VimのUnicode所属へ合わせる
+
+NamedをRustのPOSIXクラスへ直接出していたため、lower/upper/printがASCIIだけになっていた。先行3単体は失敗し、独立576 Nativeケースの74不一致とも同じ原因だった。lower/upperはRustのUnicode属性でも代用しない。Nativeは単純なtoupper/tolowerで変化するかを見て、lowerへGerman sharp sを加え、ª/ºを除く。titlecaseのǅは両方へ属する。printは既定UTF-8の初期文字表（ASCII32〜126と160〜255）とutf_printableの非表示区間を使う。
+
+固定Vim 8.2.3995のmbyte.c/charset.cから専用のregexクラスをscripts/generate-posix-classes.pyで生成し、ソースSHA256を記録する。生成と--checkは明示したローカルソースを使い、ネットワークを使わない。データはrv-regexのposix.rsに置き、パーサ/core/engineや依存へ追加しない。EmitterはNamedの3種類だけを固定クラスへ置き換え、literal/rangeのignorecase変換後へ加える。NativeどおりNamed自体はignorecase/\cの対象にしない。通常の\l/\u等の組み込みクラスへ流用しない。spaceのバッファNUL補正も維持する。
+
+生成された所属はlower1,411（619区間）、upper1,393（601区間）、print1,111,962（11区間）。新しい独立Nativeスクリプトは全1,112,064 Unicode scalarを実際のNative POSIX正規表現で観測する。posix-driverは同じ全scalarを実際のRegex APIで照合し、一致時の範囲とgroup0も検査する。3,336,192所属と全結果集合が一致した。これは元のC表から期待値を再計算するだけのテストではない。CIへdriverのbuildと全scalar比較を追加する。
+
+既存非線形2,569件を保ち、全12クラス/24文字/肯定否定/5 magic、lower/upper/printの明示case指定/ignorecase/smartcaseと、後方参照/前後アサーションの5,760件を追加した。全8,329件が範囲/全10capture/errorでNativeと一致した。未対応構文の拒否・他のcasefold・正規表現全体の完了とは扱わない。追加32診断の3不一致は[a-z]\cとKelvin/long s、Unicode16で追加されたCyrillicペアのcasefoldであり、次の別修正へ残す。

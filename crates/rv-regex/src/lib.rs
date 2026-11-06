@@ -3,6 +3,7 @@ mod ast;
 mod composition;
 mod cursor;
 mod highlights;
+mod posix;
 mod word_assertions;
 mod word_nfa;
 pub use ast::{Ast, Case, ClassItem, Expr, Look, parse};
@@ -264,7 +265,11 @@ impl Emitter {
                             contents.push_str(&format!("{}-{}", literal(*a), literal(*b)))
                         }
                         ClassItem::Named(name) => {
-                            named.push_str(&format!("[:{name}:]"));
+                            if let Some(class) = posix::class(name) {
+                                named.push_str(class);
+                            } else {
+                                named.push_str(&format!("[:{name}:]"));
+                            }
                             // Vim tests file NUL as its internal NL (10).
                             if name == "space" {
                                 contents.push_str(r"\x00");
