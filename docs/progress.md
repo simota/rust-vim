@@ -1456,3 +1456,11 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - 横断回帰/tmp/rust-vim-normal-search-result.json/checks.logは2026-11-06T17:07:55.323837Z returncode0（session75053）。Native Ex検索149/変更反復2943/マクロ895/Visual720（計4707）、検索pty11/マクロpty8/Visual pty6/Ex pty66（計91）が成功。最初のworkspace693件の値を最後の695/696件の代用にはせず、最新の全体チェックはverified/ready結果、通常検索175にはnative-final結果を使う。全CIや最終cloneの検証とは扱わない。
 - 別パターンの検索を挟んだ後もドットが元の検索入力を使う例を追加し、最終コーパスは176件。同-native-ready-result.json/logは2026-11-06T17:20:34.736964Z returncode0（session1719）で全状態一致。通常検索の同期実行のチェックを完了とし、hlsearch/incsearchのワーカー、検索スタイル、iskeyword変更、他M3とM4/M5は未完了のまま保持する。
 - 通常検索の変更はRust22パス（移動元の削除1を含む）を単体/全workspace/Native/実ptyで検証し、Python2ファイルはNative176/pty11、ci.shの追加行は実行とsh -n、文書4ファイルはコード/実測へ照合した。/tmp/rust-vim-normal-search-audit.jsonへ29パスのhash/削除、終了コード、件数、依存グラフの検査を保存する。追加TODO/FIXME/DEFERREDは0、git diff --check成功。全CI/最新clone/最新release性能は未検証、goal active/PARTIAL、人の確認待ちは既存4件のみ。
+
+
+## ファジングで見つかったAST根の深さ上限（2026-11-07）
+
+- 通常検索d20931fの検証と並行して、M3のパーサファジングの準備を開始。coding-testを適用し、既存の深さ128/capture9の契約を不変条件にした。cargo-fuzz未導入/nightly未導入を確認後、cargo-fuzz0.13.2とnightly-2026-11-06（rustc1.101.0-nightly、249c1e4e3、2026-11-05）を利用可能にした。ツール導入は許可された~/.cargoと~/.rustupだけに行い、既定のstableを変更しない。
+- /tmp/rust-vim-fuzz-predictions.jsonへ実行前に、seed15で根のSequenceの深さ上限が検出される予測を保存した。/tmp/rust-vim-fuzz-regex-before-result.json/logは2026-11-06T17:04:50.164592Z returncode1（内側のlibFuzzerはexit77）でAST深さ上限assertが発火し、予測hit。通常の先行回帰1件もexit101（/tmp/rust-vim-fuzz-ast-before.log）。根のpack後にもdepth<=128を検査し、同じ回帰とrv-regex全20件が成功（同-ast-after.log）。128の境界を受け入れる検査とSequence/Alternativeの超過検査を含む。
+- 同じseed15を保持したまま再実行し、/tmp/rust-vim-fuzz-regex-after-result.json/logは2026-11-06T17:05:56.900727Z returncode0（session6553）。これは固定入力の再現で、30分のファジングとは数えない。最新workspace696/ignore0、fmt/clippy/build等は前節のnormal-search-ready結果で検証済み。Rust2ファイルと文書2ファイルを単体/ASan再現/全workspaceと照合し、追加marker0、git diff --check成功。上限、seed、既存テストを弱めない。
+- パーサ本体の修正を単独でコミットし、fuzz target・nightly job・実行器は別項目として記録する。2targetの30分走査は別途実行中で、現時点で未達のまま。goal active/PARTIAL、人の確認待ちは既存4件のみ。

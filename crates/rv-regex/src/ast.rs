@@ -674,6 +674,9 @@ pub fn parse(pattern: &str) -> Result<Ast, Error> {
         closed: [false; 10],
     };
     let expr = parser.expression(false, 0)?;
+    if expr.depth() > 128 {
+        return Err(parser.error("パターンの入れ子が深すぎます"));
+    }
     Ok(Ast {
         expr,
         case: lexer.case,
