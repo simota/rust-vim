@@ -42,3 +42,50 @@ fn filename_resolution_preserves_non_utf8_bytes_and_does_not_change_cwd() {
     assert_eq!(absolute_filename(name, temp.path()), temp.path().join(name));
     assert_eq!(std::env::current_dir().unwrap(), before);
 }
+
+#[test]
+fn relative_modifiers_follow_directory_boundaries_and_preserve_outside_names() {
+    use rust_vim::fileio::path_modifiers;
+    let temp = tempfile::tempdir().unwrap();
+    let home = temp.path();
+    let cwd = home.join("work");
+    fs::create_dir_all(cwd.join("real")).unwrap();
+    std::os::unix::fs::symlink("real", cwd.join("link")).unwrap();
+    for (name, modifiers, expected) in [
+        ("", ":~", "~/work"),
+        ("file", ":.", "file"),
+        ("link/file", ":.", "real/file"),
+        ("missing/../file", ":.", "missing/../file"),
+        ("file", ":~", "~/work/file"),
+        ("file", ":~:.", "file"),
+        ("file", ":.:~", "~/work/file"),
+        (".", ":.", "."),
+        (".", ":~:.", "~/work"),
+        ("~/file", ":.", "~/file"),
+        ("~/work/file", ":.", "file"),
+        ("real/", ":.", "real"),
+        ("real/", ":p:.", "real/"),
+    ] {
+        let (actual, consumed) = path_modifiers(Path::new(name), modifiers, &cwd, Some(home));
+        assert_eq!(
+            actual.as_os_str(),
+            Path::new(expected).as_os_str(),
+            "{name} {modifiers}"
+        );
+        assert_eq!(consumed, modifiers.len());
+    }
+    let outside = home.with_file_name("home-other").join("file");
+    assert_eq!(path_modifiers(&outside, ":~", &cwd, Some(home)).0, outside);
+}
+
+#[test]
+fn path_modifiers_stop_before_lexical_suffix_and_keep_raw_bytes() {
+    use rust_vim::fileio::path_modifiers;
+    use std::os::unix::ffi::OsStrExt;
+    let temp = tempfile::tempdir().unwrap();
+    let raw = temp.path().join(std::ffi::OsStr::from_bytes(b"raw-\xff"));
+    let (actual, consumed) = path_modifiers(&raw, ":.:h", temp.path(), None);
+    assert_eq!(actual.as_os_str().as_bytes(), b"raw-\xff");
+    assert_eq!(consumed, 2);
+    assert_eq!(path_modifiers(&raw, ":~", temp.path(), None).0, raw);
+}

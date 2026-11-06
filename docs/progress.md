@@ -1102,3 +1102,12 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - 最新検証同-ex-absolute-final-result.json/logは2026-11-06T09:57:01.648356Z returncode0（session81372）。変更crate tests、fmt check、workspace/all-targets/all-features clippy -D warnings、workspace/all-features tests527/ignore0、全feature build、ex-driver build、Native absolute24/write-range27/read87/edit36の全状態/保存バイト比較が成功。pty Ex34（旧28保持+通常p5+相対起動1）、load/save/undo7/macro8/interrupt5も成功し端末を復元した。ex-driverのFilenameResolved配送も今回の:p差分で実行された。
 - 同-ex-absolute-audit.jsonでterminal0/527/ignore0/全marker、同-ex-absolute-source.jsonのRust/Cargo manifest現在hash一致、CIの旧行保持を確認し、sh -n/git diff --check成功。Rust9ファイルとPython2はexecuted、ci.shは構文/配線/保持/追加コマンド実行で確認、design/decisions/progressはコード・Native・実測へ照合。CIへ新差分を1行追加し、既存コーパス/field/件数は保持した。この単位を全scripts/ci.sh/最終clone/最新性能成功とは扱わない。
 - :pの入口からI/O・再開・実ファイル操作まで接続したが、:.、:~、home/環境/glob/置換/番号等のfilename展開、他のM3/M4/M5、最新clone全条件は残る。ファイルMVPチェックは未完了、goal active/PARTIAL、人の確認待ちは既存4件のみ。次は相対化とホーム相対化に必要な要求時点のcwd/home情報を明示して同じ経路へ接続する。
+
+
+## :./:~のI/O側相対化
+
+- 前turnは52b451aで:pを実Exへ接続したprogress。今回も作業指示/進捗を再読し、Vimのcwd/home境界と連結順序を調査した。path_modifiersをI/O側に追加し、先頭:p、続く:./:~/Linuxの:8と消費長を処理する。絶対化と相対化で異なる親解決/末尾slashをfull_filenameへ分離した。先行2テストはAPI未定義でexit101（/tmp/rust-vim-relative-before.log）、実装後成功（同-relative-after.log）。
+- 名前52種×修飾子10種の520件をNativeとバイト単位で比較するscript/driverを追加。最初は空名の:~だけ末尾slash不一致（同-relative-native.log）。cwd.join(empty)の末尾slashが原因と特定し、先行テストに固定して失敗を再現（同-relative-empty-before.log）。emptyをcwdそのものとして扱うよう補正後、520/520一致（同-relative-native2.log）。原バイト、cwd不変更、home不明、後続:hの未消費も単体で検証した。
+- 一時調査では子VimのHOMEを一時homeへ指定したが、恒久的な差分scriptはHOMEを変更せず、リポジトリ内の一時ディレクトリと実際のhomeを使う。外側の名前やhomeと同じ接頭辞の別名も検証し、バイト列や比較件数を減らしていない。最初のNative調査96件は同-relative-native.json。
+- 同-relative-final-result.json/logは2026-11-06T10:01:51.996639Z returncode0（session85920）。変更crate tests、fmt check、workspace/all-targets/all-features clippy -D warnings、workspace/all-features tests529/ignore0、両driver build、既存絶対化48件と相対化520件が成功。同-relative-audit.jsonにterminal0/529/ignore0/48/520、CI旧コマンド保持と対象6ファイル現在hashを記録し、sh -n/git diff --check成功。Rust4/Python1はexecuted、ci.shは構文/配線/保持/追加実行で確認、decisions/progressは実測と実装へ照合。
+- この520件はI/O関数の差分で、Exの:./:~接続成功ではない。次は要求に修飾子とcwd/homeを明示し、返却する表示用パスとバッファ同一性用絶対名を分離して既存継続へ接続する。ファイルMVP/他M3/M4/M5/最新clone全条件は未達、goal active/PARTIAL。人の確認待ちは既存4件のみ。

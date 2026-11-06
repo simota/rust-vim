@@ -448,3 +448,10 @@ FileCommand::WriteRangeはSnapshot::select_linesで選んだ内容を既存保�
 Executorは解決済みPathBufの配列をPendingExに保持し、同じ元コマンドのfilename解析で順に消費する。未解決の:pで次の要求を発行し、すべて解決してからファイル操作へ渡す。解決済みパスをescapeしてコマンドへ埋め戻す方式は採らない。解決元が登録済みバッファ名なら絶対名もそのBufferIdへ関連付け、元の表示名は変えない。保存のassociate/expected metadata/部分上書き保護と再読込の対象解決にこの同一性を使う。
 
 Native比較で:rによる現在ファイルの読込も#を現在名へ設定すること、0バイトの既存ファイルはendofline=trueを保つことが判明した。readでは同じBufferIdでもalternateを設定する。空ファイルのendoflineは通常/復元読込で設定し、codecのdecode/encode自体の往復契約は変更しない。空snapshot保存では既存のis_empty_bufferにより改行を出さず、後の入力で元のendoflineを使う。見直し条件はリンク/別名/空ファイル/複数展開でのNative反例。
+
+
+## 相対化修飾子のI/O側処理
+
+path_modifiersはホーム展開に使うhomeと要求時点の絶対cwdを引数で受け、先頭の:p一回と、その後の:./:~/Linuxの:8反復を処理し、消費長を返す。既存のabsolute_filenameと共有するfull_filenameでは、:pのdot強制正規化とdirectory末尾slashを相対化から分離する。:.はcwd境界のslashがある場合だけ接頭辞を除き、cwdそのものや外側の名前は元表記を保つ。:~はhome境界で短縮し、ホーム相対表記のフラグを次の:.へ渡す。ホームが不明なら短縮しない。OsStrの原バイトとプロセスcwdを保持する。
+
+この関数はI/O側の部品であり、Exの:./:~の要求・応答への接続は別途行う。解決結果とバッファ同一性用の絶対名を分ける必要があるため、相対文字列を既存の絶対名関連付けへそのまま渡してはならない。見直し条件はリンク、cwd/home境界、連結順序、原バイトでNative反例が出る場合。

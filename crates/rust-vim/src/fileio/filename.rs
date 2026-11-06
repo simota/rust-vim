@@ -11,9 +11,18 @@ pub fn absolute_filename(path: &Path, cwd: &Path) -> PathBuf {
     let force = bytes
         .split(|&b| b == b'/')
         .any(|part| part == b"." || part == b"..");
+    let mut result = full_filename(path, cwd, force);
+    if result.is_dir() && !result.as_os_str().as_bytes().ends_with(b"/") {
+        result.as_mut_os_string().push("/");
+    }
+    result
+}
+
+fn full_filename(path: &Path, cwd: &Path, force: bool) -> PathBuf {
+    let bytes = path.as_os_str().as_bytes();
     let mut result = if path.is_absolute() {
         path.to_path_buf()
-    } else if bytes == b"." {
+    } else if bytes.is_empty() || bytes == b"." {
         cwd.to_path_buf()
     } else {
         cwd.join(path)
@@ -36,8 +45,90 @@ pub fn absolute_filename(path: &Path, cwd: &Path) -> PathBuf {
             }
         }
     }
-    if result.is_dir() && !result.as_os_str().as_bytes().ends_with(b"/") {
-        result.as_mut_os_string().push("/");
-    }
     result
+}
+
+fn expand_home(path: &Path, home: Option<&Path>) -> PathBuf {
+    let bytes = path.as_os_str().as_bytes();
+    if let Some(home) = home {
+        if bytes == b"~" {
+            return home.to_path_buf();
+        }
+        if let Some(tail) = bytes.strip_prefix(b"~/") {
+            let mut name = home.as_os_str().to_os_string();
+            name.push("/");
+            name.push(OsStr::from_bytes(tail));
+            return name.into();
+        }
+    }
+    path.to_path_buf()
+}
+
+fn home_relative(path: &Path, home: Option<&Path>) -> Option<PathBuf> {
+    let home = home?.as_os_str().as_bytes();
+    if home.is_empty() {
+        return None;
+    }
+    let bytes = path.as_os_str().as_bytes();
+    let tail = bytes.strip_prefix(home)?;
+    if !tail.is_empty() && !tail.starts_with(b"/") {
+        return None;
+    }
+    let mut result = std::ffi::OsString::from("~");
+    result.push(OsStr::from_bytes(tail));
+    Some(result.into())
+}
+
+/// I/Oを要する先頭の:pと、その後の:./:~/Linuxの:8を消費する。
+pub fn path_modifiers(
+    path: &Path,
+    modifiers: &str,
+    cwd: &Path,
+    home: Option<&Path>,
+) -> (PathBuf, usize) {
+    let mut value = path.to_path_buf();
+    let mut used = 0;
+    let mut full = false;
+    let mut home_form = false;
+    if modifiers.starts_with(":p") {
+        value = absolute_filename(&expand_home(&value, home), cwd);
+        used += 2;
+        full = true;
+    }
+    while let Some(modifier) = modifiers
+        .as_bytes()
+        .get(used..used + 2)
+        .filter(|pair| pair[0] == b':' && b".~8".contains(&pair[1]))
+    {
+        used += 2;
+        if modifier[1] == b'8' {
+            continue;
+        }
+        let candidate = if full || home_form {
+            value.clone()
+        } else {
+            full_filename(&expand_home(&value, home), cwd, false)
+        };
+        full = false;
+        if modifier[1] == b'.' {
+            let base = if home_form {
+                home_relative(cwd, home).unwrap_or_else(|| cwd.to_path_buf())
+            } else {
+                cwd.to_path_buf()
+            };
+            if let Some(tail) = candidate
+                .as_os_str()
+                .as_bytes()
+                .strip_prefix(base.as_os_str().as_bytes())
+                && tail.starts_with(b"/")
+            {
+                let first = tail.iter().position(|&b| b != b'/').unwrap_or(tail.len());
+                value = PathBuf::from(OsStr::from_bytes(&tail[first..]));
+            }
+        } else if let Some(relative) = home_relative(&candidate, home) {
+            value = relative;
+            home_form = true;
+        }
+    }
+    (value, used)
 }
