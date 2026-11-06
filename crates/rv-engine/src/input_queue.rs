@@ -1,0 +1,171 @@
+use crate::{KeySource, QueuedKey};
+use std::collections::VecDeque;
+
+struct Segment {
+    keys: Vec<QueuedKey>,
+    next: usize,
+    repetitions: u32,
+    preparing: u32,
+}
+#[derive(Default)]
+pub(super) struct InputQueue(VecDeque<Segment>);
+impl InputQueue {
+    pub(super) fn prepend(&mut self, keys: Vec<QueuedKey>, repetitions: u32) {
+        if !keys.is_empty() && repetitions > 0 {
+            self.0.push_front(Segment {
+                keys,
+                next: 0,
+                repetitions,
+                preparing: 0,
+            });
+        }
+    }
+    pub(super) fn prepend_macro(&mut self, keys: Vec<QueuedKey>, repetitions: u32) {
+        if keys.is_empty() || repetitions == 0 {
+            return;
+        }
+        self.prepend(keys, repetitions);
+        self.0.front_mut().expect("macro segment").preparing = repetitions;
+    }
+    pub(super) fn prepare_front(&mut self) -> bool {
+        if let Some(segment) = self.0.front_mut()
+            && segment.preparing > 0
+        {
+            // A counter reserves virtual copies without allocating their key tapes.
+            segment.preparing = segment.preparing.saturating_sub(1024);
+            return true;
+        }
+        false
+    }
+    pub(super) fn extend(&mut self, keys: Vec<QueuedKey>) {
+        if !keys.is_empty() {
+            self.0.push_back(Segment {
+                keys,
+                next: 0,
+                repetitions: 1,
+                preparing: 0,
+            });
+        }
+    }
+    pub(super) fn push_back(&mut self, key: QueuedKey) {
+        self.extend(vec![key]);
+    }
+    pub(super) fn pop_front(&mut self) -> Option<QueuedKey> {
+        let segment = self.0.front_mut()?;
+        let key = segment.keys[segment.next];
+        segment.next += 1;
+        if segment.next == segment.keys.len() {
+            segment.next = 0;
+            segment.repetitions -= 1;
+            if segment.repetitions == 0 {
+                self.0.pop_front();
+            }
+        }
+        Some(key)
+    }
+    pub(super) fn discard_generated(&mut self) {
+        while let Some(segment) = self.0.front_mut() {
+            if let Some(offset) = segment.keys[segment.next..]
+                .iter()
+                .position(|key| key.source == KeySource::Typed)
+            {
+                segment.next += offset;
+                return;
+            }
+            if segment.repetitions > 1
+                && let Some(next) = segment
+                    .keys
+                    .iter()
+                    .position(|key| key.source == KeySource::Typed)
+            {
+                segment.next = next;
+                segment.repetitions -= 1;
+                return;
+            }
+            self.0.pop_front();
+        }
+    }
+    pub(super) fn has_typed_interrupt(&self) -> bool {
+        self.0.iter().any(|segment| {
+            let start = if segment.repetitions > 1 {
+                0
+            } else {
+                segment.next
+            };
+            segment.keys[start..]
+                .iter()
+                .any(|key| key.source == KeySource::Typed && key.key == crate::Key::Char('\x03'))
+        })
+    }
+    pub(super) fn clear(&mut self) {
+        self.0.clear();
+    }
+    pub(super) fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+    pub(super) fn iter(&self) -> impl Iterator<Item = &QueuedKey> {
+        self.0.iter().flat_map(|segment| {
+            std::iter::repeat_n(segment.keys.as_slice(), segment.repetitions as usize)
+                .flatten()
+                .skip(segment.next)
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::Key;
+
+    #[test]
+    fn lazy_segments_match_an_expanded_queue_after_consumption_and_failure() {
+        let typed = |c| QueuedKey::typed(Key::Char(c));
+        let generated = |c| QueuedKey {
+            key: Key::Char(c),
+            source: KeySource::Macro,
+            remap: true,
+        };
+        for keys in [
+            vec![generated('x')],
+            vec![generated('x'), typed('t')],
+            vec![typed('\x03'), generated('x')],
+        ] {
+            for repetitions in 0..=4 {
+                for consumed in 0..=keys.len() * repetitions as usize {
+                    let mut queue = InputQueue::default();
+                    queue.extend(vec![typed('z')]);
+                    queue.prepend(keys.clone(), repetitions);
+                    let mut expected: VecDeque<_> = (0..repetitions)
+                        .flat_map(|_| keys.iter().copied())
+                        .chain([typed('z')])
+                        .collect();
+                    for _ in 0..consumed {
+                        assert_eq!(queue.pop_front(), expected.pop_front());
+                    }
+                    assert_eq!(
+                        queue.iter().copied().collect::<Vec<_>>(),
+                        expected.iter().copied().collect::<Vec<_>>()
+                    );
+                    assert_eq!(
+                        queue.has_typed_interrupt(),
+                        expected
+                            .iter()
+                            .any(|key| key.source == KeySource::Typed
+                                && key.key == Key::Char('\x03'))
+                    );
+                    while expected
+                        .front()
+                        .is_some_and(|key| key.source != KeySource::Typed)
+                    {
+                        expected.pop_front();
+                    }
+                    queue.discard_generated();
+                    while let Some(key) = expected.pop_front() {
+                        assert_eq!(queue.pop_front(), Some(key));
+                    }
+                    assert!(queue.is_empty());
+                }
+            }
+        }
+    }
+}

@@ -7,7 +7,7 @@ use std::{
     env, fs,
     io::{self, Write},
     sync::mpsc,
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 fn main() -> io::Result<()> {
@@ -44,16 +44,7 @@ fn main() -> io::Result<()> {
     }
     let (sender, receiver) = mpsc::channel();
     let service = ClipboardService::new(sender);
-    for c in keys.chars() {
-        let key = match c {
-            '\u{1b}' => Key::Escape,
-            '\n' | '\r' => Key::Enter,
-            '\u{7f}' => Key::Backspace,
-            c => Key::Char(c),
-        };
-        let effects = editor.handle(Event::Key(key));
-        complete(&mut editor, &service, &receiver, effects)?;
-    }
+    replay(&mut editor, &service, &receiver, &keys)?;
     let (line, byte) = editor.cursor();
     let marks: std::collections::BTreeMap<_, _> = ('a'..='z')
         .map(|name| {
@@ -75,16 +66,23 @@ fn main() -> io::Result<()> {
     io::stdin().read_line(&mut done)?;
     Ok(())
 }
-fn complete(
+fn replay(
     editor: &mut Editor,
     service: &ClipboardService,
     receiver: &mpsc::Receiver<io::Result<Event>>,
-    effects: Vec<Effect>,
+    keys: &str,
 ) -> io::Result<()> {
+    let mut keys = keys.chars().peekable();
     let mut pending = HashSet::new();
-    let mut effects = effects;
+    let mut effects = Vec::new();
+    let mut continuation = false;
+    let mut next_key = Instant::now();
     loop {
         for effect in effects.drain(..) {
+            if effect == Effect::ContinueInput {
+                continuation = true;
+                continue;
+            }
             let request = match effect {
                 Effect::SetClipboard { request, .. } | Effect::ReadClipboard { request, .. } => {
                     request
@@ -94,29 +92,55 @@ fn complete(
             pending.insert(request.0);
             service.submit(effect);
         }
-        if pending.is_empty() {
+        if keys.peek().is_some() && Instant::now() >= next_key {
+            let key = match keys.next().expect("pending key") {
+                '\x1b' => Key::Escape,
+                '\n' | '\r' => Key::Enter,
+                '\x7f' => Key::Backspace,
+                c => Key::Char(c),
+            };
+            effects = editor.handle(Event::Key(key));
+            next_key = Instant::now() + Duration::from_millis(10);
+            continue;
+        }
+        if let Ok(event) = receiver.try_recv() {
+            effects = deliver(editor, &mut pending, event?);
+            continue;
+        }
+        if continuation {
+            continuation = false;
+            effects = editor.handle(Event::ContinueInput);
+            continue;
+        }
+        if keys.peek().is_none() && pending.is_empty() {
             break;
         }
-        let event = receiver
-            .recv_timeout(Duration::from_secs(5))
-            .map_err(io::Error::other)??;
-        match &event {
-            Event::ClipboardWritten {
-                request: RequestId(id),
-                ..
-            }
-            | Event::ClipboardRead {
-                request: RequestId(id),
-                ..
-            } => {
-                pending.remove(id);
-            }
-            _ => {}
+        let wait = if keys.peek().is_some() {
+            next_key.saturating_duration_since(Instant::now())
+        } else {
+            Duration::from_secs(5)
+        };
+        match receiver.recv_timeout(wait) {
+            Ok(event) => effects = deliver(editor, &mut pending, event?),
+            Err(mpsc::RecvTimeoutError::Timeout) if keys.peek().is_some() => {}
+            Err(error) => return Err(io::Error::other(error)),
         }
-        effects = editor.handle(event);
-    }
-    while let Ok(event) = receiver.try_recv() {
-        assert!(editor.handle(event?).is_empty());
     }
     Ok(())
+}
+fn deliver(editor: &mut Editor, pending: &mut HashSet<u64>, event: Event) -> Vec<Effect> {
+    match &event {
+        Event::ClipboardWritten {
+            request: RequestId(id),
+            ..
+        }
+        | Event::ClipboardRead {
+            request: RequestId(id),
+            ..
+        } => {
+            pending.remove(id);
+        }
+        _ => {}
+    }
+    editor.handle(event)
 }

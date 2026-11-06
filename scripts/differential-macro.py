@@ -53,6 +53,16 @@ def cases():
     result += [('abc', prefix + '@a' + tail, [['a', body, 'v']])
                for prefix in ['', ':previous\r']
                for body, tail in [(':foo\n', ''), (':foo', '\r'), (':fooQ\n', ''), (':\n', 'iQ\x1b')]]
+    result += [(initial, keys, None)
+               for initial in ['', 'abc', '日本語\n次行']
+               for keys in ['3iXY\x03.', '3oX\x03', 'qaiXY\x03q@a',
+                            'qa\x03q@a', 'qa:foo\x03q@a']]
+    result += [(initial, '@a\x03', [['a', '@a', 'v']])
+               for initial in ['', 'abc', '日本語\n次行']]
+    result += [('abc', keys, [['a', body, 'v']])
+               for keys, body in [('1000@a', 'iQ\x1b'),
+                                  ('1000000000@a\x03', 'x'),
+                                  ('@a', '3iXY\x03iQ\x1b')]]
     # Insertやカウント待ちで終わる合法マクロも、状態採取前の打鍵で閉じる。
     return [(initial, keys + "\x1b", registers) for initial, keys, registers in result]
 

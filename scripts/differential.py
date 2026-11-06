@@ -43,8 +43,9 @@ def vim_state(initial, keys, directory, initial_marks=None, initial_registers=No
         stdin=slave, stdout=slave, stderr=slave,
         env={**os.environ, 'TERM': 'xterm-256color'})
 
-    def wait_file(path):
+    def wait_file(path, retry=None):
         deadline = time.monotonic() + 10
+        last_sent = time.monotonic()
         while not path.exists() or not path.read_bytes().endswith(b'\n'):
             if process.poll() is not None:
                 raise AssertionError(f'Vim exited: {process.returncode}')
@@ -52,6 +53,10 @@ def vim_state(initial, keys, directory, initial_marks=None, initial_registers=No
                 raise TimeoutError(f'Vim output missing: {path}')
             if select.select([master], [], [], .01)[0]:
                 os.read(master, 65536)
+            # Ctrl-C may flush an observation command sent before Vim settles.
+            if retry is not None and time.monotonic() - last_sent >= .25:
+                os.write(master, retry)
+                last_sent = time.monotonic()
 
     try:
         wait_file(ready)
@@ -69,7 +74,7 @@ def vim_state(initial, keys, directory, initial_marks=None, initial_registers=No
             command += f' | let g:state.marks[{vim_quote(name)}]=getpos("\'{name}")[1:2]'
         command += f' | call writefile([json_encode(g:state)],{vim_quote(output)})\r'
         os.write(master, command.encode())
-        wait_file(output)
+        wait_file(output, command.encode() if '\x03' in keys else None)
         state = json.loads(output.read_text())
         # Vimの行内NLはファイル中のNUL。行配列から区別を保って採取する。
         state['text'] = '\n'.join(line.replace('\n', '\0') for line in state.pop('raw_lines'))

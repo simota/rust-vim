@@ -1,4 +1,5 @@
 use crate::{Command, Editor, Effect, Key, Mode, Parse};
+const INPUT_QUANTUM: usize = 256;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum KeySource {
     Typed,
@@ -23,18 +24,10 @@ impl QueuedKey {
 }
 impl Editor {
     pub fn prepend_keys(&mut self, keys: Vec<QueuedKey>) {
-        for key in keys.into_iter().rev() {
-            self.input.push_front(key);
-        }
+        self.input.prepend(keys, 1);
     }
     pub(super) fn flush_generated_input(&mut self) {
-        while self
-            .input
-            .front()
-            .is_some_and(|key| key.source != KeySource::Typed)
-        {
-            self.input.pop_front();
-        }
+        self.input.discard_generated();
     }
     pub fn queued_keys(&self) -> impl Iterator<Item = &QueuedKey> {
         self.input.iter()
@@ -44,8 +37,15 @@ impl Editor {
     }
     pub(super) fn drain_input(&mut self) -> Vec<Effect> {
         let mut effects = Vec::new();
-        // #TODO(agent): DEFERRED M2 yield replay so Ctrl-C can interrupt non-failing recursion.
-        while self.pending_load.is_none() && self.pending_clipboard.is_none() {
+        let mut consumed = 0;
+        while consumed < INPUT_QUANTUM
+            && self.pending_load.is_none()
+            && self.pending_clipboard.is_none()
+        {
+            consumed += 1;
+            if self.input.prepare_front() {
+                continue;
+            }
             let Some(input) = self.input.pop_front() else {
                 break;
             };
@@ -70,10 +70,55 @@ impl Editor {
         if self.input.is_empty() && self.pending_clipboard.is_none() {
             self.macro_active = false;
         }
+        if !self.input.is_empty()
+            && self.pending_load.is_none()
+            && self.pending_clipboard.is_none()
+            && !self.input_scheduled
+        {
+            self.input_scheduled = true;
+            effects.push(Effect::ContinueInput);
+        }
         effects
+    }
+    pub(super) fn interrupt_input(&mut self) {
+        self.message = None;
+        if self.command_line.is_none() {
+            // Vim's main loop reads the interrupt again while flushing got_int.
+            self.record_typed_key(Key::Char('\x03'));
+        }
+        if self.mode != Mode::Insert {
+            let id = self.windows[self.active_window].buffer;
+            self.buffers[id].close_undo_group();
+        }
+        self.input.clear();
+        self.pending_escape = None;
+        self.pending_clipboard = None;
+        self.macro_active = false;
+        self.record_register_pending = false;
+        self.command_line = None;
+        self.parser.reset();
+        if self.mode == Mode::Insert {
+            self.insert_count = 1;
+            self.insert_key(Key::Escape);
+        }
+        self.pending_change = None;
     }
     fn consume_key(&mut self, key: Key) -> Vec<Effect> {
         self.message = None;
+        if key == Key::Char('\x03') {
+            if self
+                .current_input
+                .is_some_and(|input| input.source == KeySource::Typed)
+            {
+                self.interrupt_input();
+            } else if self.mode == Mode::Insert {
+                self.insert_key(Key::Escape);
+            } else {
+                self.command_line = None;
+                self.parser.reset();
+            }
+            return Vec::new();
+        }
         if self.record_register_pending {
             self.start_recording(key);
             return Vec::new();

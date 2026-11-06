@@ -61,16 +61,17 @@ def run(keys, expected, before_escape, after_escape):
             os.close(slave)
 
 
-for keys, expected, before_escape, after_escape in [
-        ('qaiXY\x1bq@a', b'XXYYabcdef\n', (1, 3), (1, 2)),
-        ('qaxq2@au', b'bcdef\n', (1, 1), (1, 1)),
-        ('qaix\x7fY\rZ\x1bq@a', b'Y\nY\nZZabcdef\n', (2, 2), (2, 1)),
-        ('qaw@aq0@aiT\x1b', b'abcdeTf\n', (1, 7), (1, 6)),
-        ('qapq@aiT\x1b', b'Tabcdef\n', (1, 2), (1, 1)),
-        ('qai\ue000Q\x1bq@a', b'QQabcdef\n', (1, 2), (1, 1)),
-        ('qaiX\nY\x1bq@a', b'X\nX\nYYabcdef\n', (2, 2), (2, 1)),
-        ('qaix\x08Y\rZ\x1bq@a', b'Y\nY\nZZabcdef\n', (2, 2), (2, 1))]:
-    def cursor_token(pos):
-        return f'\x1b[{pos[0]};{pos[1]}H\x1b[?25h'.encode()
-    run(keys, expected, cursor_token(before_escape), cursor_token(after_escape))
-print('pty macro: 8 raw recording/replay/count/undo/recursive failure/missing put/Alt/Ctrl-J/Ctrl-H cases; saved bytes and terminal restored')
+if __name__ == '__main__':
+    for keys, expected, before_escape, after_escape in [
+            ('qaiXY\x1bq@a', b'XXYYabcdef\n', (1, 3), (1, 2)),
+            ('qaxq2@au', b'bcdef\n', (1, 1), (1, 1)),
+            ('qaix\x7fY\rZ\x1bq@a', b'Y\nY\nZZabcdef\n', (2, 2), (2, 1)),
+            ('qaw@aq0@aiT\x1b', b'abcdeTf\n', (1, 7), (1, 6)),
+            ('qapq@aiT\x1b', b'Tabcdef\n', (1, 2), (1, 1)),
+            ('qai\ue000Q\x1bq@a', b'QQabcdef\n', (1, 2), (1, 1)),
+            ('qaiX\nY\x1bq@a', b'X\nX\nYYabcdef\n', (2, 2), (2, 1)),
+            ('qaix\x08Y\rZ\x1bq@a', b'Y\nY\nZZabcdef\n', (2, 2), (2, 1))]:
+        def cursor_token(pos):
+            return f'\x1b[{pos[0]};{pos[1]}H\x1b[?25h'.encode()
+        run(keys, expected, cursor_token(before_escape), cursor_token(after_escape))
+    print('pty macro: 8 raw recording/replay/count/undo/recursive failure/missing put/Alt/Ctrl-J/Ctrl-H cases; saved bytes and terminal restored')

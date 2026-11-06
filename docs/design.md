@@ -56,6 +56,7 @@ pub fn render(editor: &Editor, frame: &mut Frame);
 
 pub enum Event {
     Key(Key),
+    ContinueInput,
     Resize { cols: u16, rows: u16 },
     Paste(String),
     FileLoaded { request: RequestId, result: Result<Loaded, IoError> },
@@ -70,6 +71,7 @@ pub enum Event {
 }
 
 pub enum Effect {
+    ContinueInput,
     LoadFile { request: RequestId, path: PathBuf },
     SaveFile { request: RequestId, path: PathBuf, snapshot: Snapshot, options: WriteOptions },
     ParseSyntax { buffer: BufferId, version: u64, snapshot: Snapshot, edits: Vec<Edit> },
@@ -88,9 +90,9 @@ pub enum Effect {
 
 1. チャネルから1件受け取り、溜まっている他のイベントもまとめて `Editor::handle` に渡す
 2. 返った `Effect` をワーカーへ投入する
-3. 次のイベントがなければ `render` して差分を端末へ出力する
+3. 次のイベントがない場合、再生継続イベントを処理した場合、または64イベントを処理した場合は `render` して差分を端末へ出力する
 
-マクロ実行中やペースト中は3の条件により描画が間引かれ、入力処理が描画待ちになりません。
+連続入力の描画はまとめますが、再生の継続だけでチャネルが埋まっても描画と物理入力へ処理を返します。`Effect::ContinueInput` はワーカーを起動せず同じチャネルへ `Event::ContinueInput` を送ります。
 
 バッファはロープを包む安価なスナップショットを渡してワーカーで処理し、結果は `version` を照合して古ければ捨てます。`Buffer`、`Window` は `slotmap` のアリーナに置き、IDで参照します。`Rc<RefCell<_>>` の相互参照を作らないためです。
 
@@ -214,6 +216,10 @@ pub struct QueuedKey {
 ```
 
 `Event::Key` はTypedとして末尾へ投入し、`Event::Input` は出所付きのキー列を末尾へ投入します。`prepend_keys` は再生列の順序を保って先頭へ追加し、次のイベントまたは読み込み完了で同じキューを処理します。読み込み中は配送を止め、Quitが出たら末尾を破棄します。`input_context` は直近に消費したQueuedKeyを返します。
+
+内部はキー列・現在位置・残反復回数を持つsegmentの単一dequeです。マクロの同じ本文をカウント分複製せず、再生開始時のキー列を保持します。反復準備も再生前に行い、準備1stepで最大1,024コピーの仮想範囲を予約します。準備と打鍵の合計256stepごとに処理を返し、残りがあれば継続Effectを要求します。準備中のCtrl-Cは編集前に停止します。消費し終えたsegmentは最後のキーを実行する前に外し、自己参照だけの再帰で継続フレームを増やしません。失敗時は残反復を走査せず次のTypedまで捨てます。yieldはundoの境界を作りません。
+
+物理TypedのCtrl-Cは生成入力の後ろで待たず中断します。一括入力内のCtrl-Cも継続時に検出します。キュー・未確定Escape・保留したクリップボード読込を破棄し、古いI/O完了/タイマーを無視します。Insertの反復を止めてNormalへ戻りますが、ドットには元のカウントを保持します。保存されたキー列内のCtrl-Cは物理中断を起こさず、Normalでは後続を続け、Insertでは通常の挿入終了としてカウントを実行します。Vimの中断消去経路に合わせ、記録中の物理Ctrl-CはNormal/Insertで2つ、コマンド入力中は1つを保存します。
 
 `source` は先述のundo区切りの判定に使い、`remap` は `noremap` 系のマッピング展開を再展開しないために使います。マッピングはモード別のtrieで解決し、前方一致だけの場合は `timeoutlen` のタイマーを `Effect` で要求して待ちます。
 

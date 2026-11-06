@@ -59,6 +59,7 @@ fn main() -> io::Result<()> {
         _ => panic!("unknown input source"),
     };
     let mut replay = Vec::new();
+    let mut continuation = false;
     for c in keys.chars() {
         let key = match c {
             '\u{1b}' => Key::Escape,
@@ -66,6 +67,10 @@ fn main() -> io::Result<()> {
             '\u{7f}' => Key::Backspace,
             c => Key::Char(c),
         };
+        if c != '\x03' && continuation {
+            finish_input(&mut editor);
+            continuation = false;
+        }
         if let Some(source) = source {
             replay.push(rv_engine::QueuedKey {
                 key,
@@ -73,11 +78,22 @@ fn main() -> io::Result<()> {
                 remap: false,
             });
         } else {
-            editor.handle(Event::Key(key));
+            continuation |= editor
+                .handle(Event::Key(key))
+                .contains(&rv_engine::Effect::ContinueInput);
+            if c == '\x03' && continuation {
+                finish_input(&mut editor);
+                continuation = false;
+            }
         }
     }
     if source.is_some() {
-        editor.handle(Event::Input(replay));
+        continuation |= editor
+            .handle(Event::Input(replay))
+            .contains(&rv_engine::Effect::ContinueInput);
+    }
+    if continuation {
+        finish_input(&mut editor);
     }
     let (line, byte) = editor.cursor();
     let marks: std::collections::BTreeMap<_, _> = ('a'..='z')
@@ -118,4 +134,11 @@ fn load(editor: &mut Editor, path: std::path::PathBuf, text: String) {
             roundtrip_warning: false,
         }),
     });
+}
+
+fn finish_input(editor: &mut Editor) {
+    while editor
+        .handle(Event::ContinueInput)
+        .contains(&rv_engine::Effect::ContinueInput)
+    {}
 }

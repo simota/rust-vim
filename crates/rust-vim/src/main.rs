@@ -13,6 +13,9 @@ fn submit(
 ) -> bool {
     match effect {
         Effect::Quit => return true,
+        Effect::ContinueInput => {
+            let _ = sender.send(Ok(Event::ContinueInput));
+        }
         effect @ (Effect::ReadClipboard { .. } | Effect::SetClipboard { .. }) => {
             clipboard.send(effect).expect("clipboard worker");
         }
@@ -84,7 +87,7 @@ fn main() -> io::Result<()> {
                         KeyCode::Enter => Key::Enter,
                         KeyCode::Backspace => Key::Backspace,
                         KeyCode::Tab => Key::Char('\t'),
-                        KeyCode::Char(c @ ('r' | 'R' | 'h' | 'H' | 'j' | 'J'))
+                        KeyCode::Char(c @ ('r' | 'R' | 'h' | 'H' | 'j' | 'J' | 'c' | 'C'))
                             if key.modifiers.contains(KeyModifiers::CONTROL)
                                 && !key.modifiers.contains(KeyModifiers::ALT) =>
                         {
@@ -147,11 +150,17 @@ fn main() -> io::Result<()> {
     previous = Some(frame.clone());
     loop {
         let mut event = receiver.recv().map_err(io::Error::other)??;
+        let mut handled = 0;
         loop {
+            let continuation = event == Event::ContinueInput;
             for effect in editor.handle(event) {
                 if submit(effect, &sender, clipboard.sender()) {
                     return Ok(());
                 }
+            }
+            handled += 1;
+            if continuation || handled == 64 {
+                break;
             }
             match receiver.try_recv() {
                 Ok(next) => event = next?,
@@ -235,6 +244,13 @@ mod tests {
         assert!(!super::submit(write.clone(), &sender, &clipboard));
         assert_eq!(requests.recv().unwrap(), read);
         assert_eq!(requests.recv().unwrap(), write);
+    }
+
+    #[test]
+    fn input_continuations_use_the_event_channel() {
+        let (sender, receiver) = mpsc::channel();
+        assert!(!submit(Effect::ContinueInput, &sender));
+        assert_eq!(receiver.try_recv().unwrap().unwrap(), Event::ContinueInput);
     }
 
     #[test]

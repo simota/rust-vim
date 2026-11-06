@@ -91,6 +91,10 @@ with tempfile.TemporaryDirectory(prefix='rust-vim-clipboard-diff-') as temporary
                                          ('_VIMENC_TEXT', b'\x01utf-8\0x\n'),
                                          ('_VIMENC_TEXT', b'\x02utf-8\0iQ\x1b\nx')]:
                         compare(count, 'abc\n  second', repeat + '@' + register + 'iT\x1b', selection, data, target); count += 1
+            for selection, register in [('clipboard', '+'), ('primary', '*')]:
+                for keys, data in [('1000@' + register, b'iQ\x1b'),
+                                   ('@' + register + '\x03', ('@' + register).encode())]:
+                    compare(count, 'abc', keys, selection, data, 'UTF8_STRING'); count += 1
             compare(count, 'abc', '"+p', 'clipboard', b'Z' * 1048576, 'UTF8_STRING'); count += 1
             print(f'clipboard differential: {count} complete editor states and published UTF-8/Vim targets matched Vim 8.2 on isolated X11')
         finally:

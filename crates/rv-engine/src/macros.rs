@@ -118,15 +118,15 @@ impl Editor {
         if keys.is_empty() {
             return;
         }
-        let mut input = Vec::new();
-        for _ in 0..count {
-            input.extend(keys.iter().map(|&key| QueuedKey {
+        let input = keys
+            .iter()
+            .map(|&key| QueuedKey {
                 key,
                 source: KeySource::Macro,
                 remap,
-            }));
-        }
-        self.prepend_keys(input);
+            })
+            .collect();
+        self.input.prepend_macro(input, count);
     }
 }
 pub(super) fn decode(

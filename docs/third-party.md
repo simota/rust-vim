@@ -27,3 +27,5 @@
 コマンド行の生成入力と履歴の区別は、同じ固定ソースの `src/ex_getln.c`（getcmdlineのsome_key_typed/new_last_cmdline）を参照し、既存の仮Ex入力へ適応した。元のライセンス文は `licenses/Vim.txt` に保持する。
 
 NULキーのK_ZERO表現と特殊キーのバイト列は、同じ固定ソースの `src/keymap.h` と `src/getchar.c`（add_char_buff/get_recorded）も参照した。元のライセンス文は `licenses/Vim.txt` に保持する。
+
+協調再生の反復準備と物理中断は固定Vim 8.2.3995の `src/normal.c`（nv_at）、`src/getchar.c`（vgetorpeekのgot_int/flush_buffers/gotchars）、`src/main.c`（main_loopの中断後vgetc）、`src/edit.c`（ins_escのcount抑制）を参照した。再生の中断可能な準備を単一入力キューのsegmentとEvent/Effectによる協調実行へ適応し、保存キーCtrl-Cとは区別する。元のライセンス文は `licenses/Vim.txt` に保持する。

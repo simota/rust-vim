@@ -15,6 +15,7 @@ mod repeat;
 mod special_register;
 pub use register::{Register, RegisterKind};
 mod input;
+mod input_queue;
 mod macros;
 mod parser;
 pub use input::{KeySource, QueuedKey};
@@ -85,6 +86,7 @@ pub enum Event {
     TerminalKey(Key),
     Key(Key),
     Input(Vec<QueuedKey>),
+    ContinueInput,
     Resize {
         cols: u16,
         rows: u16,
@@ -114,6 +116,7 @@ pub enum Event {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Effect {
+    ContinueInput,
     ReadClipboard {
         request: RequestId,
         clipboard: Clipboard,
@@ -157,7 +160,8 @@ pub struct Editor {
     pending_load: Option<loading::PendingLoad>,
     pending_save: Option<saving::PendingSave>,
     saved_versions: std::collections::HashMap<BufferId, u64>,
-    input: std::collections::VecDeque<QueuedKey>,
+    input: input_queue::InputQueue,
+    input_scheduled: bool,
     current_input: Option<QueuedKey>,
     recording: Option<macros::Recording>,
     record_register_pending: bool,
@@ -214,7 +218,8 @@ impl Default for Editor {
             pending_load: None,
             pending_save: None,
             saved_versions: std::collections::HashMap::new(),
-            input: std::collections::VecDeque::new(),
+            input: input_queue::InputQueue::default(),
+            input_scheduled: false,
             current_input: None,
             recording: None,
             record_register_pending: false,
@@ -302,11 +307,28 @@ impl Editor {
         match event {
             Event::TerminalKey(key) => self.terminal_key(key),
             Event::Key(key) => {
+                if key == Key::Char('\x03') {
+                    self.current_input = Some(QueuedKey::typed(key));
+                    self.record_typed_key(key);
+                    self.interrupt_input();
+                    return Vec::new();
+                }
                 self.input.push_back(QueuedKey::typed(key));
                 self.drain_input()
             }
             Event::Input(keys) => {
+                let busy = !self.input.is_empty() || self.pending_clipboard.is_some();
                 self.input.extend(keys);
+                if busy && self.input.has_typed_interrupt() {
+                    return self.handle(Event::Key(Key::Char('\x03')));
+                }
+                self.drain_input()
+            }
+            Event::ContinueInput => {
+                self.input_scheduled = false;
+                if self.input.has_typed_interrupt() {
+                    return self.handle(Event::Key(Key::Char('\x03')));
+                }
                 self.drain_input()
             }
             Event::Resize { cols, rows } => {

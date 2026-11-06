@@ -14,6 +14,10 @@ impl Editor {
     }
 
     pub(super) fn terminal_key(&mut self, key: Key) -> Vec<Effect> {
+        if key == Key::Char('\x03') {
+            self.pending_escape = None;
+            return self.handle(Event::Key(key));
+        }
         let mut effects = Vec::new();
         if self.pending_escape.take().is_some() {
             let alt = match key {
