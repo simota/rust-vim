@@ -25,7 +25,11 @@ cases = [(initial, command) for initial in ['a\nb', '', '日本\n two']
                          ':set sh=/bin/false | set sh& | w `true`\r',
                          ':set shcf=-ec | w `false; printf bad`\r',
                          ':set shcf=-c | w `false; printf bad`\r',
-                         ':set shcf=-ec | set shcf& | w `false; printf bad`\r']]
+                         ':set shcf=-ec | set shcf& | w `false; printf bad`\r',
+                         ':set sxq=( | w `printf quoted`\r',
+                         r':set sxq=\" | w `printf quoted`' + '\r',
+                         r':set shq=\" | w `printf quoted`' + '\r',
+                         ':set sxq=( sxe=> | w `printf quoted`\r']]
 def seed_files(root, keys):
     for name in ['othera', 'otherb']:
         (root / name).write_bytes(b'X\n')

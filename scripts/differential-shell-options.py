@@ -22,6 +22,14 @@ cases += [(command, 'shellcmdflag') for command in [
     'set shcf=-c | set shcf+=e', 'set shcf=-c | set shcf^=x',
     'set shcf=-ec | set shcf-=e',
 ]]
+for name, alias in [('shellquote', 'shq'), ('shellxquote', 'sxq'), ('shellxescape', 'sxe')]:
+    cases += [(command, name) for command in [
+        'set ' + alias + "='", 'set ' + alias + '=(',
+        'set ' + alias + '=x | set ' + alias + '?',
+        'set ' + alias + '=x | set ' + alias + '&',
+        'set ' + alias + '=a | set ' + alias + '+=b',
+        'set ' + alias + '=ab | set ' + alias + '-=a',
+    ]]
 with tempfile.TemporaryDirectory(prefix='rust-vim-shell-options-') as directory:
     root = Path(directory)
     for command, name in cases:

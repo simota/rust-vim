@@ -11,6 +11,8 @@ fn deliver(editor: &mut Editor, effects: Vec<Effect>) {
                 pattern,
                 shell,
                 command_flag,
+                shell_xquote,
+                shell_xescape,
             } => {
                 let cwd = std::env::current_dir();
 
@@ -23,6 +25,8 @@ fn deliver(editor: &mut Editor, effects: Vec<Effect>) {
                             rust_vim::fileio::ExpansionShell {
                                 program: &shell,
                                 command_flag: &command_flag,
+                                xquote: &shell_xquote,
+                                xescape: &shell_xescape,
                             },
                             |name| std::env::var_os(name),
                             rust_vim::fileio::ExpansionControl::default(),

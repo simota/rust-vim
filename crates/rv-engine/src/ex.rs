@@ -192,6 +192,8 @@ impl Editor {
             unreachable!("filename request")
         };
         Ok(vec![Effect::ExpandFilename {
+            shell_xquote: self.shell_xquote(),
+            shell_xescape: self.shell_xescape(),
             command_flag: self.shell_command_flag(),
             shell: self.shell(),
             request,

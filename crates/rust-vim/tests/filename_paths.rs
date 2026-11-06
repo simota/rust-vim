@@ -449,6 +449,7 @@ fn configured_command_flags_preserve_argument_boundaries_and_raw_bytes() {
             ExpansionShell {
                 program: &shell,
                 command_flag: OsStr::from_bytes(flags),
+                ..ExpansionShell::from(shell.as_path())
             },
             |_| None,
             ExpansionControl::default(),
@@ -466,4 +467,90 @@ fn configured_command_flags_preserve_argument_boundaries_and_raw_bytes() {
         expected.push(b"(true)");
         assert_eq!(actual, expected, "{flags:?}");
     }
+}
+
+fn quoted_shell_recorder(directory: &Path) -> std::path::PathBuf {
+    use std::os::unix::fs::PermissionsExt;
+    let program = directory.join("quote-wrapper-sh");
+    fs::write(&program, b"#!/bin/sh\nfor argument in \"$@\"; do last=$argument; done\nprintf '%s' \"$last\" > command\nexec /bin/sh \"$@\"\n").unwrap();
+    fs::set_permissions(&program, fs::Permissions::from_mode(0o755)).unwrap();
+    program
+}
+fn assert_quoted_temporary_output_removed(directory: &Path) {
+    use std::os::unix::ffi::OsStrExt;
+    let command = fs::read(directory.join("command")).unwrap();
+    assert!(command.ends_with(b")"));
+    let at = command.iter().rposition(|byte| *byte == b'>').unwrap() + 1;
+    let output = Path::new(std::ffi::OsStr::from_bytes(&command[at..command.len() - 1]));
+    assert!(
+        !output.parent().unwrap().exists(),
+        "temporary output survived: {output:?}"
+    );
+}
+
+#[test]
+fn quoted_expansion_reads_and_removes_its_temporary_output() {
+    use rust_vim::fileio::{
+        ExpansionControl, ExpansionShell, resolve_ex_filename_pattern_with_shell,
+    };
+    let temp = tempfile::tempdir().unwrap();
+    let shell = quoted_shell_recorder(temp.path());
+    let reply = resolve_ex_filename_pattern_with_shell(
+        Path::new("`printf candidate`"),
+        temp.path(),
+        ExpansionShell {
+            xquote: std::ffi::OsStr::new("("),
+            ..ExpansionShell::from(shell.as_path())
+        },
+        |_| None,
+        ExpansionControl::default(),
+    )
+    .unwrap()
+    .unwrap();
+    assert_eq!(reply.value, Path::new("candidate"));
+    assert_quoted_temporary_output_removed(temp.path());
+}
+
+#[test]
+fn cancellation_removes_the_quoted_expansion_temporary_output() {
+    use rust_vim::fileio::{
+        ExpansionControl, ExpansionShell, resolve_ex_filename_pattern_with_shell,
+    };
+    use std::{
+        sync::{
+            Arc,
+            atomic::{AtomicBool, Ordering},
+        },
+        time::{Duration, Instant},
+    };
+    let temp = tempfile::tempdir().unwrap();
+    let shell = quoted_shell_recorder(temp.path());
+    let directory = temp.path().to_path_buf();
+    let cancelled = Arc::new(AtomicBool::new(false));
+    let token = cancelled.clone();
+    let worker = std::thread::spawn(move || {
+        resolve_ex_filename_pattern_with_shell(
+            Path::new("`touch started; sleep 3; touch finished`"),
+            &directory,
+            ExpansionShell {
+                xquote: std::ffi::OsStr::new("("),
+                ..ExpansionShell::from(shell.as_path())
+            },
+            |_| None,
+            ExpansionControl {
+                timeout: Duration::from_secs(5),
+                cancelled: &token,
+            },
+        )
+    });
+    let before = Instant::now();
+    while !temp.path().join("started").exists() {
+        assert!(before.elapsed() < Duration::from_secs(2));
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    cancelled.store(true, Ordering::Release);
+    assert!(worker.join().unwrap().is_err());
+    assert!(before.elapsed() < Duration::from_secs(2));
+    assert!(!temp.path().join("finished").exists());
+    assert_quoted_temporary_output_removed(temp.path());
 }

@@ -163,6 +163,8 @@ pub enum Effect {
         request: RequestId,
     },
     ExpandFilename {
+        shell_xquote: std::ffi::OsString,
+        shell_xescape: std::ffi::OsString,
         command_flag: std::ffi::OsString,
         shell: std::path::PathBuf,
         request: RequestId,

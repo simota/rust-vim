@@ -9,14 +9,23 @@ from differential import vim_state
 
 driver = str(Path('target/debug/examples/ex-driver').resolve())
 flags = ['-c', '-c -e', '-ec', '-c   -e', '-c\t-e', '', ' -c', '-c "two words"']
-for flag in flags:
+cases = [(flag, '', '', '', '`true`') for flag in flags]
+cases += [('-c', quote, escape, shellquote, pattern) for quote, escape, shellquote in [
+    ("'", '', ''), ('"', '', ''), ('(', '', ''), ('"(', '', ''),
+    ('#', '', ''), ('(abc', '', ''), ('(', '>', ''), ('(', '()', ''),
+    ('(', 'é', ''), ('(', '<>|&', ''), ('', '>', "'"), ('(', '>', "'"),
+] for pattern in ['`true`', 'pre-`printf suffix`']]
+for flag, quote, escape, shellquote, pattern in cases:
     with tempfile.TemporaryDirectory(prefix='.rv-shcf-', dir=Path.cwd()) as directory:
         root = Path(directory)
         wrapper = root / 'wrapper-sh'
         wrapper.write_text('#!/bin/sh\nprintf \'%s\\0\' "$@" > argv\nexec /bin/sh "$@"\n')
         wrapper.chmod(0o755)
-        escaped = ''.join('\\' + c if c in ' \t\\"' else c for c in flag)
-        keys = ':set sh=' + str(wrapper) + ' shcf=' + escaped + ' | w `true`\r'
+        def quoted(value):
+            return ''.join('\\' + c if c in ' \t\\"|' else c for c in value)
+        keys = (':set sh=' + str(wrapper) + ' shcf=' + quoted(flag)
+                + ' sxq=' + quoted(quote) + ' sxe=' + quoted(escape)
+                + ' shq=' + quoted(shellquote) + ' | w ' + pattern + '\r')
         previous = Path.cwd()
         try:
             os.chdir(root)
@@ -31,8 +40,12 @@ for flag in flags:
             actual = json.loads(subprocess.check_output([driver, str(root / 'vim-input'), str(root / 'keys')], text=True, timeout=10))
             rust_args = (root / 'argv').read_bytes().split(b'\0')[:-1]
             actual_files = {p.name: p.read_bytes() for p in root.iterdir() if p.is_file() and p.name not in excluded}
+            if quote:
+                ending = ')' if quote.startswith('(') else ')"' if quote.startswith('"(') else quote
+                assert native_args[-1].startswith(quote.encode()) and rust_args[-1].startswith(quote.encode()), (quote, native_args, rust_args)
+                assert native_args[-1].endswith(ending.encode()) and rust_args[-1].endswith(ending.encode()), (quote, native_args, rust_args)
             assert native_args[:-1] == rust_args[:-1] and len(native_args) == len(rust_args), (flag, native_args, rust_args)
             assert actual == expected and actual_files == expected_files, (flag, expected, actual, expected_files, actual_files)
         finally:
             os.chdir(previous)
-print(f'Shell command flags: {len(flags)} argv/full-state/file-bag cases matched Vim 8.2')
+print(f'Shell command flags: {len(cases)} argv/quote/full-state/file-bag cases matched Vim 8.2')

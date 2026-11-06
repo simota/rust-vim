@@ -616,3 +616,12 @@ Typedのset値に引用したタブが消える反例も実Exで得たため、�
 ## OptionDefの所有crate
 
 チェックリストではOptionDefの表をrv-exとしていたが、Editorは設定の型検査・既定値・Effectへ渡す現在値を必要とする。rv-exへ依存させず同じ定義を参照するため、データモデルのOptionDefと表はrv-engineが所有し、rv-exはこの公開表でset構文を解決する。構文解析/実行と状態の依存方向を保つための所有先だけの変更で、対象scopeや要求構文を削減しない。チェックリストの所有名を修正し、未検証の全体チェックは未完了のままとした。見直し条件は拡張が動的にオプションを登録する段階で注入方式が必要になった場合。
+
+
+## shellの引用設定とファイル名展開
+
+Native Vim 8.2.3995のmisc2.c:call_shellはshellxquoteをスクリプト全体へ加える。shellquoteの参照先はex_cmds.c等の外部コマンドであり、ファイル名展開では使わない。shq/sxq/sxeを空のglobal文字列として定義表へ加え、ExpandFilenameはsxq/sxeだけを要求発行時に複製する。shqの値/照会は扱うが、外部!:等の実行側は引き続き未完了。
+
+sxqは先頭(で閉じ側)、先頭"(で閉じ側)"、その他は同じ文字列を使う。sxeのcaret escapeはsxqの先頭が(の場合だけで、strings.c:vim_strsave_escaped_ext同様に有効なUTF-8の複数バイト文字を丸ごと保ち、単バイト/不正バイトへ適用する。OsStringとByteTextを用いてraw bytesを壊さない。
+
+Nativeの引用は出力リダイレクトも囲むため、引用したコマンドをpipe出力だけで扱うとsxeで>等を指定した場合の意味が変わる。sxqが非空の場合だけtempfile::Builderで所有する一時ディレクトリと未作成の出力名0を用意し、Nativeと同じ位置へリダイレクトを挿入してから囲む。子は既存のgroup/取消/期限付き実行器で監視し、成功時に出力を読み、全return経路でRAIIにより削除する。引用なしは従来のpipe出力を保つ。成功でも出力ファイルが存在しない場合、新規名を許す展開ではNativeのnotfound同様に元名へ戻す。見直し条件は引用とリダイレクトのNative反例、一時資源の残留、取消/期限やraw bytesの反例。

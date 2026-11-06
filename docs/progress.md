@@ -1321,3 +1321,13 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - OptionDefはEditorの型検査・既定値とrv-exのset実行が共有するためrv-engineが所有し、rv-exが公開表を参照する。依存方向を保つこの理由をdecisionsへ記録し、チェックリストの所有名だけを修正。scope・構文・対象機能は減らさず、全体チェックは未完了のまま。
 - /tmp/rust-vim-shell-flags-result.json/checks.logは2026-11-06T11:57:36.661047Z returncode0（session73083）。変更crate tests、fmt check、workspace/all-targets/all-features clippy -D warnings、workspace/all-features tests590/ignore0、全feature workspace build、5driver build、Native設定23/flag8/shell12/候補9/pipeline24/Ex66、既存含むpty47/取消pty1が成功。同-audit.jsonへterminal0と件数を保存。Rust12ファイルは単体/Native/実Ex/pty、Python4ファイルとci.shの追加コマンドは実行、文書4ファイルはコードと実測へ照合。sweepは21変更/21根拠・追加marker0、git diff --check成功。全CIや最新性能を検証済みとは扱わない。
 - 次はshellquote/shellxquote、shell自体の追加argv、set値の環境展開などへ進む。他のオプション型・定義、set/ファイルMVP全体・他M3・M4/M5・最新clone全条件は未達。goal active/PARTIAL、人の確認待ちは既存4件のみ。
+
+
+## shellxquote/shellxescapeと出力リダイレクト（2026-11-06）
+
+- Native固定ソースmisc2.c:call_shell、strings.c:vim_strsave_escaped_ext、ex_cmds.cとoptiondefs.hを確認。shellquote/shq、shellxquote/sxq、shellxescape/sxeを空のglobal文字列として登録し、filename要求にはsxq/sxeを複製する。shqはfilename展開に適用しない。外部!:等の実行側は未完了のまま。
+- 先行テストはEffect field未定義でexit101（/tmp/rust-vim-shell-quotes-before.log）、実装後変更crate tests成功（同-after.log）。括弧の閉じ側、sxeが有効な場合、有効UTF-8とraw bytesの扱いを単体で照合する。新規単体は計4件でsnapshot、wrapの6組、成功時の一時出力読み取りと削除、開始marker後の取消と一時ディレクトリ削除を確認した。
+- 引用がリダイレクトへ及ぼす意味を保つため、sxq非空の時だけ所有する一時ディレクトリの出力名0へredirectを挿入してから引用する。既存のgroup取消/期限監視を使い、成功/失敗/取消の全経路でRAII削除する。引用なしの既存pipe契約は維持する。
+- Native設定の比較は23→41件、起動引数の8件は保ったまま引用とBT/埋込みBTを加えて32件へ拡張（初期20件も成功、同-options-native.log/native.log）。argv prefix/件数に加えて引用の先頭・末尾も確認し、全状態と保存内容の比較fieldを保つ。Ex66→78、pty47→50件へ追加。shellquoteがfilenameへ影響しないことも実Ex/ptyで確認した。
+- /tmp/rust-vim-shell-quotes-result.json/checks.logは2026-11-06T12:10:18.763474Z returncode0（session71707）。変更crate tests、fmt check、workspace/all-targets/all-features clippy -D warnings、workspace/all-features tests594/ignore0、全feature workspace build、5driver build、Native設定41/argv引用32/shell12/候補9/pipeline24/Ex78、既存含むpty50/取消pty1が成功。同-audit.jsonへterminal0と件数を保存。Rust8ファイルとPython4ファイルを単体/Native/実Ex/ptyで実行検証し、文書3ファイルをコードと実測へ照合。sweepは15変更/15根拠・追加marker0、git diff --check成功。全CIや最新性能は未検証のまま。
+- 次はshell値の追加argv解析（Native misc2.c:mch_parse_cmd）、set値の環境展開、filenameの残る構文へ進む。他のオプション型・定義、set/ファイルMVP全体・他M3・M4/M5・最新clone全条件は未達。goal active/PARTIAL、人の確認待ちは既存4件のみ。

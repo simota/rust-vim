@@ -28,6 +28,24 @@ pub static OPTION_DEFS: LazyLock<Vec<OptionDef>> = LazyLock::new(|| {
             default: OptionValue::Str("/bin/sh".into()),
         },
         OptionDef {
+            name: "shellquote",
+            short: Some("shq"),
+            scope: OptionScope::Global,
+            default: OptionValue::Str(OsString::new()),
+        },
+        OptionDef {
+            name: "shellxquote",
+            short: Some("sxq"),
+            scope: OptionScope::Global,
+            default: OptionValue::Str(OsString::new()),
+        },
+        OptionDef {
+            name: "shellxescape",
+            short: Some("sxe"),
+            scope: OptionScope::Global,
+            default: OptionValue::Str(OsString::new()),
+        },
+        OptionDef {
             name: "shellcmdflag",
             short: Some("shcf"),
             scope: OptionScope::Global,
@@ -84,6 +102,18 @@ impl super::Editor {
     }
     pub fn report_message(&mut self, message: String) {
         self.message = Some(message);
+    }
+    pub(super) fn shell_xquote(&self) -> OsString {
+        let OptionValue::Str(value) = self.option("shellxquote").expect("quote option") else {
+            unreachable!("quote option type")
+        };
+        value.clone()
+    }
+    pub(super) fn shell_xescape(&self) -> OsString {
+        let OptionValue::Str(value) = self.option("shellxescape").expect("quote option") else {
+            unreachable!("quote option type")
+        };
+        value.clone()
     }
     pub(super) fn shell_command_flag(&self) -> OsString {
         let OptionValue::Str(value) = self.option("shellcmdflag").expect("shellcmdflag option")

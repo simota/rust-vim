@@ -52,6 +52,8 @@ fn submit(
             pattern,
             shell,
             command_flag,
+            shell_xquote,
+            shell_xescape,
         } => {
             let lease = expansions.begin(request);
             let cwd = std::env::current_dir();
@@ -66,6 +68,8 @@ fn submit(
                                 rust_vim::fileio::ExpansionShell {
                                     program: &shell,
                                     command_flag: &command_flag,
+                                    xquote: &shell_xquote,
+                                    xescape: &shell_xescape,
                                 },
                                 |name| std::env::var_os(name),
                                 lease.control(std::time::Duration::from_secs(10)),
@@ -416,6 +420,8 @@ mod tests {
             Effect::ExpandFilename {
                 shell: "/bin/sh".into(),
                 command_flag: "-c".into(),
+                shell_xquote: "".into(),
+                shell_xescape: "".into(),
                 request,
                 pattern: pattern.into()
             },

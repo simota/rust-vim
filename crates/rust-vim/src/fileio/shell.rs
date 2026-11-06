@@ -10,12 +10,16 @@ use std::{
 pub struct ExpansionShell<'a> {
     pub program: &'a Path,
     pub command_flag: &'a OsStr,
+    pub xquote: &'a OsStr,
+    pub xescape: &'a OsStr,
 }
 impl<'a> From<&'a Path> for ExpansionShell<'a> {
     fn from(program: &'a Path) -> Self {
         Self {
             program,
             command_flag: OsStr::new("-c"),
+            xquote: OsStr::new(""),
+            xescape: OsStr::new(""),
         }
     }
 }
@@ -111,6 +115,7 @@ pub(super) fn expand_filename_candidates_for_ex(
     } else {
         b"vimglob() { while [ $# -ge 1 ]; do echo \"$1\"; shift; done }; vimglob ".to_vec()
     };
+    let pattern_start = script.len();
     if backtick {
         script.extend_from_slice(&bytes[1..bytes.len() - 1]);
         script.push(b')');
@@ -135,6 +140,34 @@ pub(super) fn expand_filename_candidates_for_ex(
             at += 1;
         }
     }
+    let temporary = if shell.xquote.is_empty() {
+        None
+    } else {
+        Some(
+            tempfile::Builder::new()
+                .prefix("v")
+                .tempdir()
+                .map_err(|error| IoError(error.to_string()))?,
+        )
+    };
+    let output_path = temporary
+        .as_ref()
+        .map(|directory| directory.path().join("0"));
+    if let Some(path) = &output_path {
+        let mut redirected = Vec::new();
+        if backtick {
+            redirected.extend_from_slice(&script);
+            redirected.push(b'>');
+            redirected.extend_from_slice(path.as_os_str().as_bytes());
+        } else {
+            redirected.extend_from_slice(&script[..pattern_start]);
+            redirected.push(b'>');
+            redirected.extend_from_slice(path.as_os_str().as_bytes());
+            redirected.push(b' ');
+            redirected.extend_from_slice(&script[pattern_start..]);
+        }
+        script = wrap_shell_script(&redirected, shell.xquote, shell.xescape);
+    }
     let mut command = Command::new(shell.program);
     if zsh && !backtick {
         command.arg("-G");
@@ -157,7 +190,7 @@ pub(super) fn expand_filename_candidates_for_ex(
         .current_dir(cwd)
         .stdin(Stdio::null());
     let remaining = deadline.remaining()?;
-    let output = match super::process::run_expansion_process_inner(
+    let mut output = match super::process::run_expansion_process_inner(
         &mut command,
         remaining.timeout,
         remaining.cancelled,
@@ -185,6 +218,16 @@ pub(super) fn expand_filename_candidates_for_ex(
             "ファイル名展開のシェルが失敗しました: {}",
             output.status
         )));
+    }
+    if let Some(path) = &output_path {
+        deadline.check()?;
+        output.stdout = match std::fs::read(path) {
+            Ok(bytes) => bytes,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound && allow_missing => {
+                return Ok(Some(vec![literal_pattern(pattern)]));
+            }
+            Err(error) => return Err(IoError(error.to_string())),
+        };
     }
     let nul = zsh && !backtick && output.stdout.contains(&0);
     let mut paths = Vec::new();
@@ -245,4 +288,66 @@ pub fn single_filename(mut candidates: Vec<PathBuf>) -> Result<PathBuf, IoError>
         return Err(IoError("ファイル名の展開結果が空です".into()));
     }
     Ok(path)
+}
+
+fn wrap_shell_script(script: &[u8], quote: &OsStr, escape: &OsStr) -> Vec<u8> {
+    let quote = quote.as_bytes();
+    if quote.is_empty() {
+        return script.to_vec();
+    }
+    let mut result = quote.to_vec();
+    if quote.starts_with(b"(") && !escape.is_empty() {
+        let escape = rv_core::ByteText::from_bytes(escape.as_bytes());
+        let escaped: Vec<_> = escape
+            .as_str()
+            .char_indices()
+            .map(|(at, c)| escape.raw_byte_at(at).map_or(c as u32, u32::from))
+            .collect();
+        let script = rv_core::ByteText::from_bytes(script);
+        for (at, c) in script.as_str().char_indices() {
+            if let Some(byte) = script.raw_byte_at(at) {
+                if escaped.contains(&u32::from(byte)) {
+                    result.push(b'^');
+                }
+                result.push(byte);
+            } else {
+                if c.is_ascii() && escaped.contains(&(c as u32)) {
+                    result.push(b'^');
+                }
+                result.extend_from_slice(c.encode_utf8(&mut [0; 4]).as_bytes());
+            }
+        }
+    } else {
+        result.extend_from_slice(script);
+    }
+    result.extend_from_slice(if quote.starts_with(b"(") {
+        b")"
+    } else if quote.starts_with(b"\"(") {
+        b")\""
+    } else {
+        quote
+    });
+    result
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn quote_wrapping_matches_unix_delimiters_and_single_byte_escape_rules() {
+        for (quote, escape, script, expected) in [
+            ("", "a", b"a".as_slice(), b"a".as_slice()),
+            ("'", "a", b"a", b"'a'"),
+            ("(", "a", b"a", b"(^a)"),
+            ("\"(", "a", b"a", b"\"(a)\""),
+            ("(abc", "", b"x", b"(abcx)"),
+            ("(", "()éÿ", b"(\xc3\xa9 \xff)", b"(^(\xc3\xa9 ^\xff^))"),
+        ] {
+            assert_eq!(
+                wrap_shell_script(script, OsStr::new(quote), OsStr::new(escape)),
+                expected,
+                "{quote}"
+            );
+        }
+    }
 }

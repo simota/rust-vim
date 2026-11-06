@@ -152,3 +152,25 @@ fn escaped_tab_in_a_typed_set_value_reaches_the_option_parser() {
     }
     assert_eq!(e.option("shcf"), Some(&OptionValue::Str("-c\t-e".into())));
 }
+
+#[test]
+fn shell_quote_options_are_stored_and_expansion_quotes_are_captured() {
+    let mut e = editor();
+    let effects = e.execute_ex("set shq=x sxq=( sxe=> | w `true`");
+    let [
+        Effect::ExpandFilename {
+            shell_xquote,
+            shell_xescape,
+            ..
+        },
+    ] = effects.as_slice()
+    else {
+        panic!("{effects:?} {:?}", e.message())
+    };
+    assert_eq!(shell_xquote, "(");
+    assert_eq!(shell_xescape, ">");
+    assert_eq!(e.option("shq"), Some(&OptionValue::Str("x".into())));
+    e.set_option("sxq", OptionValue::Str("other".into()))
+        .unwrap();
+    assert_eq!(shell_xquote, "(");
+}
