@@ -1119,3 +1119,11 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - 新規先行テストは型未定義でexit101（/tmp/rust-vim-resolved-value-before.log）。表示値shownと絶対名/root/sourceが異なる応答で、ハンドラーがshownを受け取り、絶対名での保存にexpected metadataが付くこと、元の%がsourceのままであることを検証した。実装後engine全tests成功（同-resolved-value-after.log）。初回全チェックはmainの既存worker期待値1箇所の型変換漏れでexit101（同-resolved-value-result.json/crates.log）。期待するパスを変えずにResolvedFilenameへの変換を補正した。
 - 最終同-resolved-value-final-result.json/logは2026-11-06T10:05:18.469241Z returncode0（session22344）。変更crate tests、fmt check、workspace/all-targets/all-features clippy -D warnings、workspace/all-features tests530/ignore0、ex-driver build、実:p全状態比較24件が成功。同-resolved-value-audit.jsonへ結果/530/ignore0/24と対象5ファイル現在hashを保存し、git diff --check成功。Rust5ファイルはテスト/worker/実driverで実行、decisions/progressはコードと実測へ照合した。既存テスト・比較field・コーパス件数は保持。
 - :./:~の要求発行とworkerの修飾子適用はまだ未接続で、次にResolveFilenameの要求へ修飾子を渡す拡張と、ホーム相対表記を最終ファイル操作のパスへ展開する処理を接続する。ファイルMVP/他M3/M4/M5/最新clone全条件は未達、goal active/PARTIAL。人の確認待ちは既存4件のみ。
+
+
+## 修飾子要求のワーカー接続
+
+- 前turnはeed8c8bで応答値と絶対名を分離したprogress。今回も作業指示/進捗を再読し、ModifyFilenameとmodify_ex_filenameを既存要求管理へ追加した。実行ファイルは要求時点のcwd/homeを取得し、ワーカーでpath_modifiersを呼ぶresolve_filename_modifiersへ渡す。ex-driverも同じ配送を追加した。
+- 先行I/OテストはAPI未定義でexit101（/tmp/rust-vim-modifier-request-before.log）、実装後成功（同-after.log）。相対値fileと識別用絶対名cwd/fileを分離すること、未消費:sを成功にせず拒否することを検証。実workerへ:p:.を渡して相対値と絶対名を返すテストも追加し成功。
+- 同-modifier-request-result.json/checks.logは2026-11-06T10:07:29.671115Z returncode0（session15071）。変更crate tests、fmt check、workspace/all-targets/all-features clippy -D warnings、workspace/all-features tests532/ignore0、ex-driver build、既存:p全状態比較24件が成功。同-modifier-request-audit.jsonに結果/532/ignore0/24を記録し、git diff --check成功。engine/実worker/I/O関数は実行検証、ex-driverの新ModifyFilename分岐はコンパイル検証で、Ex構文からの実行はまだ未検証。既存コーパスと比較fieldは保持。
+- 次はrv-exのfilename解析からI/O修飾子列を切り出してこの要求を発行し、ホーム相対値を最終ファイルパスへ展開する処理を接続する。:./:~の実Ex対応をまだ完了とはしない。ファイルMVP/他M3/M4/M5/最新clone全条件は未達、goal active/PARTIAL。人の確認待ちは既存4件のみ。

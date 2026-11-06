@@ -154,6 +154,11 @@ pub enum Effect {
         snapshot: rv_core::Snapshot,
         options: rv_core::WriteOptions,
     },
+    ModifyFilename {
+        request: RequestId,
+        path: std::path::PathBuf,
+        modifiers: String,
+    },
     ResolveFilename {
         request: RequestId,
         path: std::path::PathBuf,

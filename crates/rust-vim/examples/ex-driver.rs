@@ -6,6 +6,24 @@ fn deliver(editor: &mut Editor, effects: Vec<Effect>) {
     let mut pending = VecDeque::from(effects);
     while let Some(effect) = pending.pop_front() {
         let event = match effect {
+            Effect::ModifyFilename {
+                request,
+                path,
+                modifiers,
+            } => Event::FilenameResolved {
+                request,
+                result: env::current_dir()
+                    .map_err(|error| rv_core::IoError(error.to_string()))
+                    .and_then(|cwd| {
+                        let home_directory = env::var_os("HOME").map(std::path::PathBuf::from);
+                        rust_vim::fileio::resolve_filename_modifiers(
+                            &path,
+                            &modifiers,
+                            &cwd,
+                            home_directory.as_deref(),
+                        )
+                    }),
+            },
             Effect::ResolveFilename { request, path } => Event::FilenameResolved {
                 request,
                 result: env::current_dir()

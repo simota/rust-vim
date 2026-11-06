@@ -460,3 +460,8 @@ path_modifiersはホーム展開に使うhomeと要求時点の絶対cwdを引�
 ## ファイル名応答の値と同一性
 
 FilenameResolvedの成功値をResolvedFilename { value, absolute }へ変更する。valueだけをExハンドラーの再開と解決履歴へ渡し、absoluteだけをBufferIdの絶対名関連付けへ使う。相対化した名前やホーム相対表記が絶対名の記録を上書きしないようにする。既存の:pは両フィールドが同じで、PathBufからの変換で生成する。要求ID・失敗・取消・継続の規則は維持する。:./:~の要求発行はこの型を使う次の接続単位で実装する。
+
+
+## 修飾子付きのファイル名要求
+
+ModifyFilenameにpathとmodifiersを保持し、既存PendingExの要求ID/履歴/取消経路へ接続する。mainは要求受理時のcwdとhomeを取得し、ワーカーのresolve_filename_modifiersへ渡す。返却値は修飾子適用後のvalueと、元の名前のabsoluteを分離する。I/O側が消費しなかった修飾子はエラーにし、字句修飾子を黙って無視しない。Ex側でI/O修飾子と後続の字句修飾子を分割して要求する接続は次の単位で実装する。

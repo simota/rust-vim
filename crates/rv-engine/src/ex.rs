@@ -158,6 +158,25 @@ impl Editor {
         Ok(vec![Effect::ResolveFilename { request, path }])
     }
 
+    pub fn modify_ex_filename(
+        &mut self,
+        path: std::path::PathBuf,
+        modifiers: String,
+        command: String,
+        resolved: Vec<std::path::PathBuf>,
+    ) -> Result<Vec<Effect>, String> {
+        let mut effects = self.resolve_ex_filename_with_history(path, command, resolved)?;
+        let Effect::ResolveFilename { request, path } = effects.pop().expect("filename request")
+        else {
+            unreachable!("filename request")
+        };
+        Ok(vec![Effect::ModifyFilename {
+            request,
+            path,
+            modifiers,
+        }])
+    }
+
     pub(super) fn finish_filename(
         &mut self,
         request: RequestId,

@@ -45,6 +45,29 @@ fn submit(
                 })
             });
         }
+        Effect::ModifyFilename {
+            request,
+            path,
+            modifiers,
+        } => {
+            let cwd = std::env::current_dir();
+            let home_directory = std::env::var_os("HOME").map(std::path::PathBuf::from);
+            spawn_worker(sender, move || {
+                Ok(Event::FilenameResolved {
+                    request,
+                    result: cwd
+                        .map_err(|error| rv_core::IoError(error.to_string()))
+                        .and_then(|cwd| {
+                            rust_vim::fileio::resolve_filename_modifiers(
+                                &path,
+                                &modifiers,
+                                &cwd,
+                                home_directory.as_deref(),
+                            )
+                        }),
+                })
+            });
+        }
         Effect::ResolveFilename { request, path } => {
             let cwd = std::env::current_dir();
             spawn_worker(sender, move || {
@@ -195,6 +218,33 @@ mod tests {
     use super::*;
     use rv_engine::TimerId;
     use std::time::Duration;
+
+    #[test]
+    fn modifier_worker_returns_relative_value_and_absolute_identity() {
+        let (sender, receiver) = mpsc::channel();
+        let cwd = std::env::current_dir().unwrap();
+        assert!(!submit(
+            Effect::ModifyFilename {
+                request: rv_engine::RequestId(20),
+                path: "worker-relative".into(),
+                modifiers: ":p:.".into()
+            },
+            &sender
+        ));
+        assert_eq!(
+            receiver
+                .recv_timeout(Duration::from_secs(2))
+                .unwrap()
+                .unwrap(),
+            Event::FilenameResolved {
+                request: rv_engine::RequestId(20),
+                result: Ok(rv_engine::ResolvedFilename {
+                    value: "worker-relative".into(),
+                    absolute: cwd.join("worker-relative")
+                })
+            }
+        );
+    }
 
     #[test]
     fn filename_worker_returns_the_matching_request_and_absolute_path() {

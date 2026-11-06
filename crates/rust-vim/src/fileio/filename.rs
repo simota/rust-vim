@@ -132,3 +132,20 @@ pub fn path_modifiers(
     }
     (value, used)
 }
+
+/// 修飾子を適用した値と、元の名前の絶対的な同一性を返す。
+pub fn resolve_filename_modifiers(
+    path: &Path,
+    modifiers: &str,
+    cwd: &Path,
+    home: Option<&Path>,
+) -> Result<rv_engine::ResolvedFilename, rv_core::IoError> {
+    let (value, used) = path_modifiers(path, modifiers, cwd, home);
+    if used != modifiers.len() {
+        return Err(rv_core::IoError("未対応のファイル名修飾子です".into()));
+    }
+    Ok(rv_engine::ResolvedFilename {
+        value,
+        absolute: absolute_filename(&expand_home(path, home), cwd),
+    })
+}

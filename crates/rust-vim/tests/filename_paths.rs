@@ -89,3 +89,17 @@ fn path_modifiers_stop_before_lexical_suffix_and_keep_raw_bytes() {
     assert_eq!(consumed, 2);
     assert_eq!(path_modifiers(&raw, ":~", temp.path(), None).0, raw);
 }
+
+#[test]
+fn modifier_reply_separates_value_from_original_absolute_identity() {
+    let temp = tempfile::tempdir().unwrap();
+    let cwd = temp.path();
+    let reply =
+        rust_vim::fileio::resolve_filename_modifiers(Path::new("file"), ":.", cwd, Some(cwd))
+            .unwrap();
+    assert_eq!(reply.value, Path::new("file"));
+    assert_eq!(reply.absolute, cwd.join("file"));
+    assert!(
+        rust_vim::fileio::resolve_filename_modifiers(Path::new("file"), ":s", cwd, None).is_err()
+    );
+}
