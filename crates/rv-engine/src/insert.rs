@@ -79,6 +79,7 @@ impl Editor {
                 .expect("insert start");
             let end = self.windows[self.active_window].cursor;
             self.buffers[id].set_operation_marks(start, end);
+            self.buffers[id].set_mark('^', end);
             self.insert_key_with_policy(key, rv_core::MarkPolicy::Text, None);
             self.finish_change();
         } else {
@@ -141,15 +142,18 @@ impl Editor {
             }
         };
         let id = self.windows[self.active_window].buffer;
-        self.buffers[id].apply(Transaction {
-            mark_policy: policy,
-            edits: vec![Edit {
-                range,
-                text: text.into(),
-            }],
-            cursor_before: before.unwrap_or(pos),
-            cursor_after: after,
+        self.with_context_marks(|buffer| {
+            buffer.apply(Transaction {
+                mark_policy: policy,
+                edits: vec![Edit {
+                    range,
+                    text: text.into(),
+                }],
+                cursor_before: before.unwrap_or(pos),
+                cursor_after: after,
+            })
         });
+        self.buffers[id].set_change_mark(start);
         let after = self
             .buffer()
             .byte_to_pos(end_byte)

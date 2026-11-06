@@ -82,6 +82,29 @@ impl UndoTree {
 }
 
 impl Buffer {
+    pub fn save_undo_lines(&mut self, at: usize, count: usize, cursor: Pos) {
+        let state_version = self.state_version();
+        let notice = ChangeNotice {
+            version_before: self.version,
+            version_after: self.version,
+            edits: Vec::new(),
+            inverse: Vec::new(),
+            cursor_before: cursor,
+            cursor_after: cursor,
+        };
+        self.undo.record(
+            &notice,
+            self.marks.clone(),
+            vec![LineChange {
+                at,
+                before: count,
+                after: count,
+            }],
+            (self.empty, self.empty),
+            self.visual_linewise,
+        );
+        self.undo.nodes[self.undo.current].state_version = state_version;
+    }
     pub fn undo_group_is_open(&self) -> bool {
         self.undo.open
     }
@@ -148,8 +171,7 @@ impl Buffer {
         let node = &self.undo.nodes[index];
         let mut marks = self.marks.clone();
         let mut original_marks = marks.clone();
-        original_marks.remove(&'[');
-        original_marks.remove(&']');
+        original_marks.retain(|name, _| name.is_ascii_lowercase() || matches!(name, '<' | '>'));
         let original_visual_linewise = original_marks
             .contains_key(&'<')
             .then_some(self.visual_linewise);
@@ -157,10 +179,11 @@ impl Buffer {
             pos.byte = self.native_byte_column(*pos).expect("mark line");
         }
         let mut saved_marks = node.saved_marks.clone();
-        saved_marks.remove(&'[');
-        saved_marks.remove(&']');
+        saved_marks.retain(|name, _| name.is_ascii_lowercase() || matches!(name, '<' | '>'));
         let saved_visual_linewise = node.saved_visual_linewise;
         if saved_visual_linewise.is_none() {
+            saved_marks.remove(&'<');
+            saved_marks.remove(&'>');
             original_marks.remove(&'<');
             original_marks.remove(&'>');
         }
@@ -194,7 +217,9 @@ impl Buffer {
         }
         let mut operation_start = self.line_count();
         let mut operation_end = 0;
+        let mut last_changed_line = None;
         for change in lines {
+            last_changed_line = Some(change.at);
             if change.before != change.after {
                 if operation_start > change.at + change.before {
                     operation_start = operation_start - change.before + change.after;
@@ -209,8 +234,14 @@ impl Buffer {
                 continue;
             }
             marks.retain(|name, pos| {
+                if *name == '"' && *pos == Pos::default() {
+                    return true;
+                }
                 if pos.line >= change.at && pos.line < change.at + change.before {
-                    if matches!(name, '<' | '>') {
+                    if (matches!(name, '<' | '>')
+                        || name.is_ascii_uppercase()
+                        || name.is_ascii_digit())
+                    {
                         pos.line = change.at;
                         return true;
                     }
@@ -257,6 +288,9 @@ impl Buffer {
                     byte: 0,
                 },
             );
+        }
+        if let Some(line) = last_changed_line {
+            self.set_change_mark(Pos { line, byte: 0 });
         }
         self.empty = empty;
         if let Some(linewise) = saved_visual_linewise {

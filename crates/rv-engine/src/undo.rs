@@ -34,11 +34,12 @@ impl Editor {
         } else {
             count
         };
+        self.set_pcmark();
         for _ in 0..count {
             let notice = if redo {
-                self.buffers[id].redo()
+                self.with_context_marks(|buffer| buffer.redo())
             } else {
-                self.buffers[id].undo()
+                self.with_context_marks(|buffer| buffer.undo())
             };
             let Some(notice) = notice else {
                 self.message = Some("履歴の端です".into());
@@ -58,8 +59,9 @@ impl Editor {
         } else {
             current.saturating_sub(count)
         };
-        let notices = self.buffers[id]
-            .move_to_undo_sequence(target)
+        self.set_pcmark();
+        let notices = self
+            .with_context_marks(|buffer| buffer.move_to_undo_sequence(target))
             .expect("existing history target");
         if let Some(change) = notices.last() {
             self.history_cursor(change);

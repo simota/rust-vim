@@ -111,7 +111,7 @@ fn main() -> io::Result<()> {
         .map(|name| {
             (
                 name.to_string(),
-                editor.buffer().mark(name).map_or([0, 0], |pos| {
+                editor.mark(name).map_or([0, 0], |pos| {
                     [
                         pos.line + 1,
                         editor.buffer().native_byte_column(pos).unwrap() + 1,

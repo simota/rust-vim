@@ -9,16 +9,43 @@ impl Editor {
         count: Option<u32>,
         register: Option<RegisterName>,
     ) {
+        if let crate::Motion::Mark { name, .. } = motion
+            && self
+                .file_marks
+                .get(&name)
+                .is_some_and(|id| *id != self.windows[self.active_window].buffer)
+        {
+            self.cancel_change();
+            return;
+        }
         let pos = self.windows[self.active_window].cursor;
-        let Some(mut result) =
-            crate::resolve_operator_motion(self.buffer(), pos, motion, count, op)
-        else {
+        let resolved_motion = if let crate::Motion::Mark {
+            name: '`',
+            linewise,
+        } = motion
+        {
+            crate::Motion::Mark {
+                name: '\'',
+                linewise,
+            }
+        } else {
+            motion
+        };
+        let Some(mut result) = self.with_context_marks(|buffer| {
+            crate::resolve_operator_motion(buffer, pos, resolved_motion, count, op)
+        }) else {
             self.cancel_change();
             if motion == crate::Motion::WordBack {
                 self.execute_motion(motion, count);
             }
             return;
         };
+        if matches!(
+            motion,
+            crate::Motion::FirstLine | crate::Motion::LastLine | crate::Motion::Mark { .. }
+        ) {
+            self.set_pcmark();
+        }
         if result.kind == crate::MotionKind::Linewise
             && matches!(motion, crate::Motion::Up | crate::Motion::Down)
         {
@@ -39,6 +66,30 @@ impl Editor {
             } else {
                 next
             };
+        }
+        if op == Operator::Yank
+            && motion == crate::Motion::SpaceRight
+            && result.kind == crate::MotionKind::Exclusive
+            && result.range.end.byte > 0
+            && result.range.end.byte
+                == self
+                    .buffer()
+                    .line_content(result.range.end.line)
+                    .unwrap()
+                    .len_bytes()
+        {
+            let end = result.range.end;
+            self.operate_range(op, result, register, false);
+            let id = self.windows[self.active_window].buffer;
+            let first = self.buffers[id].mark('[').unwrap();
+            self.buffers[id].set_operation_marks(
+                first,
+                Pos {
+                    byte: end.byte - 1,
+                    ..end
+                },
+            );
+            return;
         }
         let backward = op == Operator::Yank
             && result.kind == crate::MotionKind::Linewise
@@ -135,6 +186,18 @@ impl Editor {
             );
         }
         if op == Operator::Yank {
+            let mut last = result.range.end;
+            if result.kind == crate::MotionKind::Inclusive
+                && let Some(next) = self
+                    .buffer()
+                    .line_content(last.line)
+                    .unwrap()
+                    .next_boundary(last.byte)
+            {
+                last.byte = next - 1;
+            }
+            let id = self.windows[self.active_window].buffer;
+            self.buffers[id].set_operation_marks(start, last);
             self.set_cursor(start);
             return;
         }
@@ -160,14 +223,25 @@ impl Editor {
                 .unwrap_or(0);
         }
         let id = self.windows[self.active_window].buffer;
-        self.buffers[id].apply(Transaction {
-            edits: vec![Edit {
-                range: first..last,
-                text: "".into(),
-            }],
-            mark_policy: MarkPolicy::Text,
-            cursor_before: start,
-            cursor_after: after,
+        self.with_context_marks(|buffer| {
+            buffer.apply(Transaction {
+                edits: vec![Edit {
+                    range: first..last,
+                    text: "".into(),
+                }],
+                mark_policy: MarkPolicy::Text,
+                cursor_before: start,
+                cursor_after: after,
+            })
+        });
+        self.buffers[id].set_operation_marks(start, start);
+        self.buffers[id].set_change_mark(if end.line > start.line {
+            Pos {
+                line: start.line + 1,
+                byte: 0,
+            }
+        } else {
+            start
         });
         self.set_cursor(after);
         if op == Operator::Change {
@@ -194,16 +268,13 @@ impl Editor {
             .buffer()
             .line_content(end - 1)
             .expect("line operator end");
-        let byte = if op == Operator::Delete {
-            0
-        } else {
-            line.char_indices()
-                .find(|(_, c)| !matches!(c, ' ' | '\t'))
-                .map_or_else(
-                    || line.previous_boundary(line.len_bytes()).unwrap_or(0),
-                    |(byte, _)| byte,
-                )
-        };
+        let byte = line
+            .char_indices()
+            .find(|(_, c)| !matches!(c, ' ' | '\t'))
+            .map_or_else(
+                || line.previous_boundary(line.len_bytes()).unwrap_or(0),
+                |(byte, _)| byte,
+            );
         let destination = Pos {
             line: end - 1,
             byte,
@@ -266,6 +337,17 @@ impl Editor {
             },
         );
         if op == Operator::Yank {
+            let id = self.windows[self.active_window].buffer;
+            self.buffers[id].set_operation_marks(
+                Pos {
+                    line: first,
+                    byte: 0,
+                },
+                Pos {
+                    line: end - 1,
+                    byte: i32::MAX as usize - 1,
+                },
+            );
             return;
         }
         let start = self
@@ -335,21 +417,29 @@ impl Editor {
             )
         };
         let id = self.windows[self.active_window].buffer;
-        self.buffers[id].apply(Transaction {
-            edits: vec![Edit {
-                range,
-                text: text.into(),
-            }],
-            mark_policy: policy,
-            cursor_before: if op == Operator::Change && end - first > 1 {
-                Pos {
-                    line: first + 1,
-                    byte: undo_start.byte,
-                }
-            } else {
-                undo_start
-            },
-            cursor_after: after,
+        self.with_context_marks(|buffer| {
+            buffer.apply(Transaction {
+                edits: vec![Edit {
+                    range,
+                    text: text.into(),
+                }],
+                mark_policy: policy,
+                cursor_before: if op == Operator::Change && end - first > 1 {
+                    Pos {
+                        line: first + 1,
+                        byte: undo_start.byte,
+                    }
+                } else {
+                    undo_start
+                },
+                cursor_after: after,
+            })
+        });
+        self.buffers[id].set_operation_marks(undo_start, undo_start);
+        let changed_line = first.min(self.buffer().line_count() - 1);
+        self.buffers[id].set_change_mark(Pos {
+            line: changed_line,
+            byte: 0,
         });
         self.set_cursor(after);
         if op == Operator::Change {

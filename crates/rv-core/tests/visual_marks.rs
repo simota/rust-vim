@@ -36,3 +36,14 @@ fn linewise_visual_marks_can_remain_past_eof_when_the_line_is_removed() {
     assert_eq!(mark.line, 1);
     assert_eq!(b.native_byte_column(mark), Some(i32::MAX as usize - 1));
 }
+
+#[test]
+fn a_single_explicit_visual_endpoint_is_returned_for_both_bounds() {
+    for name in ['<', '>'] {
+        let mut b = Buffer::new("abc\nnext".into());
+        let pos = Pos { line: 1, byte: 2 };
+        b.set_mark(name, pos);
+        assert_eq!(b.mark('<'), Some(pos));
+        assert_eq!(b.mark('>'), Some(pos));
+    }
+}

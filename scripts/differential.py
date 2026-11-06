@@ -71,7 +71,8 @@ def vim_state(initial, keys, directory, initial_marks=None, initial_registers=No
             quoted = vim_quote(register)
             command += f' | let g:state.registers[{quoted}]=[getreg({quoted}),getregtype({quoted}),getreg({quoted},1,1)]'
         for name in 'abcdefghijklmnopqrstuvwxyz' + observed_marks:
-            command += f' | let g:state.marks[{vim_quote(name)}]=getpos("\'{name}")[1:2]'
+            position = vim_quote("'" + name)
+            command += f' | let g:state.marks[{vim_quote(name)}]=getpos({position})[1:2]'
         command += f' | call writefile([json_encode(g:state)],{vim_quote(output)})\r'
         os.write(master, command.encode())
         wait_file(output, command.encode() if '\x03' in keys else None)

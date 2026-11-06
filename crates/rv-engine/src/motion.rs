@@ -126,6 +126,31 @@ pub(super) fn destination(
 
 impl Editor {
     pub(super) fn execute_motion(&mut self, motion: Motion, count: Option<u32>) {
+        if motion == Motion::SpaceRight {
+            for step in 0..count.unwrap_or(1) {
+                let pos = self.windows[self.active_window].cursor;
+                let line = self.buffer().line_content(pos.line).unwrap();
+                let next = line.next_boundary(pos.byte).filter(|&byte| {
+                    byte < line.len_bytes() || matches!(self.mode, crate::Mode::Visual { .. })
+                });
+                if let Some(byte) = next {
+                    self.set_cursor(Pos { byte, ..pos });
+                } else if pos.line + 1 < self.buffer().line_count() {
+                    self.set_cursor(Pos {
+                        line: pos.line + 1,
+                        byte: 0,
+                    });
+                } else {
+                    if step == 0 {
+                        self.flush_generated_input();
+                    }
+                    break;
+                }
+            }
+            self.windows[self.active_window].desired_column = None;
+            return;
+        }
+
         if matches!(self.mode, crate::Mode::Visual { .. })
             && matches!(motion, Motion::Right | Motion::LineEnd)
         {
@@ -158,16 +183,11 @@ impl Editor {
             return;
         }
         if let Motion::Mark { name, linewise } = motion {
-            if let Some(pos) = mark_destination(self.buffer(), name, linewise) {
-                self.set_cursor(pos);
-                self.windows[self.active_window].desired_column = None;
-            } else {
-                self.message = Some("マークが設定されていません".into());
-                self.flush_generated_input();
-            }
+            self.jump_to_mark(name, linewise);
             return;
         }
         let key = match motion {
+            Motion::SpaceRight => unreachable!("handled space motion"),
             Motion::Mark { .. } => unreachable!("handled mark motion"),
             Motion::Left => 'h',
             Motion::Right => 'l',
@@ -203,6 +223,9 @@ impl Editor {
                 self.flush_generated_input();
             }
             return;
+        }
+        if matches!(motion, Motion::FirstLine | Motion::LastLine) {
+            self.set_pcmark();
         }
         let window = &self.windows[self.active_window];
         let mut pos = window.cursor;
@@ -271,7 +294,10 @@ impl Editor {
 }
 
 pub(super) fn mark_destination(buffer: &Buffer, name: char, linewise: bool) -> Option<Pos> {
-    let mut pos = buffer.floor_pos(buffer.mark(name)?);
+    mark_destination_at(buffer, buffer.mark(name)?, linewise)
+}
+pub(super) fn mark_destination_at(buffer: &Buffer, pos: Pos, linewise: bool) -> Option<Pos> {
+    let mut pos = buffer.floor_pos(pos);
     let text = buffer.line_content(pos.line)?;
     if linewise {
         pos.byte = text

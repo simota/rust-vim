@@ -10,6 +10,10 @@ impl Editor {
             self.put_last_insert(before, count);
             return;
         }
+        let pos = self.windows[self.active_window].cursor;
+        let id = self.windows[self.active_window].buffer;
+        self.buffers[id].set_operation_marks(pos, pos);
+        self.with_context_marks(|buffer| buffer.save_undo_lines(pos.line + 1, 0, pos));
         let Some(mut value) = self.register(name).map(std::borrow::Cow::into_owned) else {
             self.flush_generated_input();
             self.message = Some("レジスタが空です".into());
@@ -93,15 +97,54 @@ impl Editor {
                 return;
             }
         };
-        let id = self.windows[self.active_window].buffer;
-        self.buffers[id].apply(Transaction {
-            edits: vec![Edit {
-                range: start..start,
-                text,
-            }],
-            mark_policy: policy,
-            cursor_before: pos,
-            cursor_after: after,
+        let inserted_len = text.len();
+        let operation_start = match policy {
+            MarkPolicy::Linewise { at, .. } => Pos { line: at, byte: 0 },
+            _ => self.buffer().byte_to_pos(start).unwrap(),
+        };
+        self.with_context_marks(|buffer| {
+            buffer.apply(Transaction {
+                edits: vec![Edit {
+                    range: start..start,
+                    text,
+                }],
+                mark_policy: policy,
+                cursor_before: pos,
+                cursor_after: after,
+            })
+        });
+        let operation_end = match policy {
+            MarkPolicy::Linewise { at, inserted, .. } => {
+                let row = at + inserted - 1;
+                let byte = self
+                    .buffer()
+                    .line_content(row)
+                    .unwrap()
+                    .char_indices()
+                    .last()
+                    .map_or(0, |(byte, _)| byte);
+                Pos { line: row, byte }
+            }
+            _ => {
+                let mut end = self.buffer().byte_to_pos(start + inserted_len).unwrap();
+                if end.byte > 0 {
+                    end.byte = self
+                        .buffer()
+                        .line_content(end.line)
+                        .unwrap()
+                        .char_indices()
+                        .take_while(|(byte, _)| *byte < end.byte)
+                        .last()
+                        .map_or(0, |(byte, _)| byte);
+                }
+                end
+            }
+        };
+        self.buffers[id].set_operation_marks(operation_start, operation_end);
+        self.buffers[id].set_change_mark(if matches!(policy, MarkPolicy::Linewise { .. }) {
+            operation_start
+        } else {
+            after
         });
         let line = self
             .buffer()

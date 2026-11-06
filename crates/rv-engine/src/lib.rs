@@ -33,6 +33,7 @@ pub use loading::BufferFile;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct RequestId(pub u64);
 mod insert;
+mod marks;
 mod motion;
 mod word;
 pub use word::word_class;
@@ -59,6 +60,7 @@ pub struct Window {
     topline: usize,
     top_screen_row: usize,
     desired_column: Option<motion::Column>,
+    context_marks: [Option<Pos>; 2],
 }
 impl Window {
     pub fn buffer_id(&self) -> BufferId {
@@ -177,6 +179,7 @@ pub struct Editor {
     files: std::collections::HashMap<BufferId, BufferFile>,
     buffer_names: std::collections::HashMap<BufferId, std::path::PathBuf>,
     buffer_numbers: std::collections::HashMap<BufferId, u32>,
+    file_marks: std::collections::HashMap<char, BufferId>,
     next_buffer_number: u32,
     last_change: Option<repeat::Change>,
     last_visual: Option<visual::Shape>,
@@ -216,6 +219,7 @@ impl Default for Editor {
             topline: 0,
             top_screen_row: 0,
             desired_column: None,
+            context_marks: [Some(Pos::default()), None],
         });
         Self {
             pending_escape: None,
@@ -238,6 +242,7 @@ impl Default for Editor {
             files: std::collections::HashMap::new(),
             buffer_names: std::collections::HashMap::new(),
             buffer_numbers: [(buffer, 1)].into_iter().collect(),
+            file_marks: std::collections::HashMap::new(),
             next_buffer_number: 1,
             last_change: None,
             last_visual: None,
@@ -271,6 +276,10 @@ impl Editor {
         let buffer = editor.windows[editor.active_window].buffer;
         editor.buffers[buffer] = Buffer::new(text);
         visual::initialize_marks(&mut editor.buffers[buffer]);
+        let pos = motion::destination(editor.buffer(), Pos::default(), '^', None, 1)
+            .unwrap()
+            .0;
+        editor.windows[editor.active_window].context_marks = [Some(pos), Some(Pos::default())];
         editor
     }
     pub fn set_viewport(&mut self, topline: usize, top_screen_row: usize) {
@@ -280,8 +289,15 @@ impl Editor {
         window.top_screen_row = top_screen_row;
     }
     pub fn set_mark(&mut self, name: char, pos: Pos) {
+        if matches!(name, '\'' | '`') {
+            self.windows[self.active_window].context_marks = [Some(pos), None];
+            return;
+        }
         let id = self.windows[self.active_window].buffer;
         self.buffers[id].set_mark(name, pos);
+        if name.is_ascii_uppercase() || name.is_ascii_digit() {
+            self.file_marks.insert(name, id);
+        }
     }
     pub fn mode(&self) -> Mode {
         self.mode

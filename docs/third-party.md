@@ -34,3 +34,5 @@ ByteTextの原バイト・Unicodeの区別、クリップボードのUTF-8原バ
 
 
 Visualの選択拡張は固定Vim 8.2.3995のsrc/textobject.c（current_word/current_quote/current_block）、形状の反復とカウント再選択はsrc/ops.c（do_pending_operator）とsrc/normal.c（nv_visual）、列の境界はsrc/misc2.c（coladvance2）を参照してRustのCursor/Line/入力キューへ適応した。Visualのマーク追従と履歴はsrc/mark.c（one_adjust_nodel/mark_col_adjust）とsrc/undo.c（u_undoredo）も参照した。元のライセンス文はlicenses/Vim.txtに保持する。反転属性の設定/解除とFrameの交差判定はcrosstermの公開APIを使った独自実装で、Vimの端末出力のセル属性は結合文字の選択範囲の観測に使った。
+
+特殊/ファイル/PCマークは固定Vim 8.2.3995のsrc/mark.c（setmark_pos/getmark_buf_fnum/one_adjust/one_adjust_nodel/checkpcmark）とsrc/normal.c（nv_cursormark/nv_right）を参照してWindow/BufferId/共通入力キューへ適応した。操作マークと空undo予約はsrc/register.c（op_yank/do_put）、src/undo.c（u_save/u_undoredo）、変更位置はsrc/change.c（changed_common）、Insert終了位置はsrc/edit.cを参照した。rのカウント/改行/レジスタは実行結果を観測して独立に実装した。元ライセンスはlicenses/Vim.txtに保持する。

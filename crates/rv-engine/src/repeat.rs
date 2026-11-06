@@ -17,6 +17,7 @@ impl Editor {
             }
             | Command::EnterInsert { .. }
             | Command::DeleteChar { .. }
+            | Command::Replace { .. }
             | Command::Put { .. }
             | Command::Operate {
                 op: Operator::Delete | Operator::Change,
@@ -97,6 +98,7 @@ impl Editor {
             Command::OperateVisual { count: old, .. }
             | Command::EnterInsert { count: old, .. }
             | Command::DeleteChar { count: old, .. }
+            | Command::Replace { count: old, .. }
             | Command::Operate { count: old, .. }
             | Command::Put { count: old, .. } => {
                 if count.is_some() {
@@ -159,7 +161,7 @@ fn command_keys(command: Command) -> Vec<Key> {
         | Command::Put {
             register, count, ..
         } => (register, count),
-        Command::EnterInsert { count, .. } => (None, count),
+        Command::EnterInsert { count, .. } | Command::Replace { count, .. } => (None, count),
         _ => unreachable!("change command"),
     };
     let mut text = String::new();
@@ -171,6 +173,10 @@ fn command_keys(command: Command) -> Vec<Key> {
         text.push_str(&count.to_string());
     }
     match command {
+        Command::Replace { replacement, .. } => {
+            text.push('r');
+            text.push(replacement);
+        }
         Command::DeleteChar { .. } => text.push('x'),
         Command::Put { before, .. } => text.push(if before { 'P' } else { 'p' }),
         Command::EnterInsert { entry, .. } => text.push(entry.key()),
@@ -191,6 +197,7 @@ fn command_keys(command: Command) -> Vec<Key> {
                     Motion::Mark { .. } => unreachable!("handled mark motion"),
                     Motion::Left => "h",
                     Motion::Right => "l",
+                    Motion::SpaceRight => " ",
                     Motion::Up => "k",
                     Motion::Down => "j",
                     Motion::LineStart => "0",

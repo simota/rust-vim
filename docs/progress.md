@@ -3,7 +3,7 @@
 ## 現在
 
 M1の実装とローカル通過条件を完了し、M2の入力キュー・コマンド解析を実装・検証した。M0の実装とローカル代替検証も完了。開始時点には設計文書3件のみで、コードとコミットはなかった。
-原バイト保持は31f1873でコミットし、正式CI/性能まで成功。現在は検証済みのVisual/ローカルマーク/テキストオブジェクト/カウント再選択を主ツリーへ接続した。先行6回帰はAPI未実装で失敗後、取り込み後の全362 Rust/ignore0、fmt、clippyが成功。141ソース/Cargoを固定した正式全CIとrelease性能が終了値0で成功し、Visualの選択適用/描画2項目を完了した。別コピーのマーク実装も388 Rust/ignore0と全追加native/ptyの予備正式ゲートに成功。生成M2のV2入力10,000を固定し、native採取と最初の不一致診断を開始した。特殊/ファイルマークの残件、M2の全機能込み生成10,000件、M3〜M5、最終clone検証は未達。
+原バイト保持は31f1873でコミットし、正式CI/性能まで成功。Visual/ローカルマーク/テキストオブジェクト/カウント再選択は2e0625aでコミットし、特殊/ファイル/PCマークを主ツリーへ接続した。先行6回帰はAPI未実装で失敗後、取り込み後の全362 Rust/ignore0、fmt、clippyが成功。141ソース/Cargoを固定した正式全CIとrelease性能が終了値0で成功し、Visualの選択適用/描画2項目を完了した。別コピーのマーク実装も388 Rust/ignore0と全追加native/ptyの予備正式ゲートに成功。生成M2のV2入力10,000を固定し、native採取と最初の不一致診断を開始した。特殊/ファイルマークの残件、M2の全機能込み生成10,000件、M3〜M5、最終clone検証は未達。
 
 ## 作業の範囲と検証計画
 
@@ -726,3 +726,17 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - 主CIは2026-11-06T04:50:24Z returncode0（/tmp/rust-vim-visual-main-ci-result.json/log、元ハンドル54197）。141ソース/Cargoは開始manifestと全一致。362 Rust/ignore0、fmt、全target/feature clippy警告0、全build、全既存ptyとVisual6、空保存14、通常2671/mark78/事前reg36/Block853/特殊reg480/指定差異2、undo809、repeat2943、macro895、raw72、Visual720、objects1851、counts320、localmark282、clipboard258/X11、clipboard pty6、core mark Transaction63/undo189/編集後4、Python4が成功した。途中の観測を終了値へ読み替えず、ラッパーの厳密なreturncode0を確認した。
 - 全feature release性能は先記のbench returncode0と同じ141ソース。起動最大2.280467ms、100MB最大ASCII192.686235/Unicode256.567089/単一行209.587341ms、入力p99最大0.736916ms、最大sample0.909367ms。release ELFのSHA-256は686524020b2a2bd3fa5cca4c83a93f8b936b18dc4ff82e03fab1d003639ea3dc。最終cloneゲートではない。
 - 主変更runtime34件（core3/engine19/view3/tui2/Python6/Shell1の実際のpathはgit diffを参照）は全CIでexecuted。文書5件（design/decisions/progress/checklist/third-party）は仕様・native観測・残件を照合してinspected。Visualの選択適用と描画の2項目だけをチェックし、仮を外す。マーク全体/生成10000/自動最小化/M2通過条件はまだ未チェック。M3〜M5と最新cloneはDEFERRED、人の確認待ちは既存4件のみ。主の検証対象sourceにUNVERIFIED残件0、goal全体はactive/PARTIAL。
+
+## マークの主ツリー接続と生成反例の修正
+
+- Visualは2e0625aでコミット。主ツリーがcleanであることを確認後、mark予備148 manifestが不変であることを照合し、差分27ファイルを/tmp/rust-vim-mark-main-import-plan.jsonへ保存。先行6回帰ファイルだけを取り込み、core context_marksのAPI未定義exit101を確認（同-mark-main-before.log）。残る21 sourceを取り込み、全148 sourceが予備正式版と一致することを確認した。CIへfile212/special609の呼び出し2行を追加した。
+- 主のfmt/clippy/全workspace/all-feature buildは2026-11-06T04:52:45Z returncode0（同-mark-main-workspace-result.json/log、ハンドル43599、388 Rust/ignore0）。続いて同-mark-main-gates-result.json/log（ハンドル20886、ラッパー同-validate-mark-main.py）で固定ELFとsource/全feature appの148 manifestを作り、special609/file212ライブ、旧Visual保存2354、Visual/macro/undo ptyを実行中。ここまでは旧予備mark版であり、生成copyのput/Tab/insert batch/CPR修正は主へまだ戻さない。全旧CIと性能はM2通過条件へ進む時点で改めて実行する。
+- 生成copyのworkspace2は2026-11-06T04:48:16Z returncode0（同-generated-workspace2-result.json/log、ハンドル46590、391 Rust/ignore0）。count/macro/dotの連続挿入はnativeが先頭を.へ記録することを6状態で確認（同-generated-insert-batch-native.json）。先行回帰は失敗後成功（同-generated-insert-batch-before/after.log）。生成文字の連続runだけ.の先頭を保ち、typed文字/Tab/改行/Backspace/Escape/新しいInsertでrunを区切る。これは本文の編集やundoの単位を変更する実装ではない。
+- CPR配送でも既存special609/609が全状態一致、returncode0（同-generated-cpr-special-result.json/log、ハンドル39481）。生成CPR版4073状態をdriver-2で診断し3855一致、218不一致（marks215/registers9/cursor9/text6、重複fieldあり）。全失敗は同-generated-cpr-differences2.jsonへ保存。まだ10000一致ではなく、入力・比較項目は維持する。
+- 自動最小化の先行Python3unitはmodule未作成で失敗後、独立の算術overflow oracle/空失敗/Unicode順序で成功（同-minimize-before/after.log）。元の全状態と不一致pathを保つCLIは既知のput反例を7→5キー、7観測で1-minimalへ縮小（同-minimized-put-report.json、同-minimize-live.log）。生成失敗時に自動起動して元入力/Native/実装状態/縮小結果をtargetへ残すhookも実行して成功（/tmp/rust-vim-generated-minimize-hook/）。
+- 文字ごとの縮小はVisualの対応外xを新たに組み立て、別のtext不一致を報告し得た（同-minimized-2618.jsonのvx）。元コーパスは変えず、正式自動報告は生成時のatom境界を別metadataへ保持して、文法を維持するatom削除で縮小する方式へ修正。全10000 canonical SHAは不変と確認した。先の一時helperではimportパス欠落とJSON list/元tupleの比較で失敗し、sys.path/JSON正規化だけを直した。collector再開時の同じtuple/list不一致もJSONとして比較するよう修正し、既存観測を削除しない。
+- Visual末尾行の3$はnativeが移動失敗の位置を保つのに対し、Visual shortcutがEOLへ動かしていた。4native状態と先行unit失敗（同-generated-visual-dollar-native.json/-before.log）後、通常motionと同じ末尾行失敗条件を追加して回帰が成功（同-after.log）。この修正後の全workspaceはまだ未実行。
+
+- 主markの固定版ゲートは2026-11-06T04:57:56Z returncode0（同-mark-main-gates-result.json/log、ハンドル20886）。主の388 Rust/ignore0、fmt/clippy/all-feature buildに続き、special609/file212ライブ、旧Visual保存2354、pty Visual6/macro8/undo7と148 source/Cargo/ELF不変が成功。変更runtime28件（27 importとCI配線1）は主workspace/追加差分/ptyでexecuted、文書4件はinspected。CI配線の2コマンドは個別実行済みだが、全CIはM2最終ゲートとしてDEFERRED。
+- マーク設定/移動の基本実装をコミット単位にまとめるが、生成反例の前位置/undo/範囲更新が残るためチェックリストのマーク全体は未チェックを維持する。生成copyの3つの補正（putの.、Tabの上下移動、生成Insertの.）と末尾$の補正は主mark版へ未反映。性能の最新値はVisualソースの測定であり、新しいmarkソースの測定とは数えない。
+- 自動最小化のatom版は元2618を25→19キー、3観測で1-atom-minimalへ縮小し、Visualの2vG3$と変更の組合せをそのまま保持した（同-minimized-2618-atoms.json/-minimize-2618-atoms3.log）。文字版のvx報告は診断履歴として保持するが、指定M2 grammar内の回帰根拠には使わない。正式generator hookはcase metadataに元atom列を含める。canonical10000キー/field/seedのSHAは不変。

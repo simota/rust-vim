@@ -247,6 +247,7 @@ impl Editor {
 }
 
 pub(super) fn initialize_marks(buffer: &mut rv_core::Buffer) {
+    buffer.set_mark('"', Pos::default());
     buffer.set_mark('[', Pos::default());
     if !buffer.is_empty_buffer() {
         buffer.set_mark(

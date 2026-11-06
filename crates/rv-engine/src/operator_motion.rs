@@ -74,6 +74,32 @@ pub fn resolve_operator_motion(
                 }
             }
         }
+        Motion::SpaceRight => {
+            for _ in 0..repeats {
+                let text = buffer.line_content(next.line)?;
+                if let Some(byte) = text
+                    .next_boundary(next.byte)
+                    .filter(|&byte| byte < text.len_bytes())
+                {
+                    next.byte = byte;
+                } else if next.line + 1 < buffer.line_count() {
+                    if kind != MotionKind::Inclusive && !text.is_empty() {
+                        kind = MotionKind::Inclusive;
+                    } else {
+                        next = Pos {
+                            line: next.line + 1,
+                            byte: 0,
+                        };
+                        kind = MotionKind::Exclusive;
+                    }
+                } else {
+                    if !text.is_empty() {
+                        kind = MotionKind::Inclusive;
+                    }
+                    break;
+                }
+            }
+        }
         Motion::Left | Motion::Right => {
             for _ in 0..repeats {
                 let end = if motion == Motion::Left {

@@ -74,6 +74,8 @@ impl Editor {
                 self.buffers[target] = Buffer::with_empty_buffer(loaded.text, empty);
                 crate::visual::initialize_marks(&mut self.buffers[target]);
                 if target != original {
+                    let cursor = self.windows[pending.window].cursor;
+                    self.buffers[original].set_mark('"', cursor);
                     self.windows[pending.window].alternate = Some(original);
                 }
                 self.windows[pending.window].buffer = target;
@@ -91,12 +93,17 @@ impl Editor {
                         roundtrip_warning: loaded.roundtrip_warning,
                     },
                 );
+                let context =
+                    crate::motion::destination(&self.buffers[target], Pos::default(), '^', None, 1)
+                        .unwrap()
+                        .0;
                 for (_, window) in self
                     .windows
                     .iter_mut()
                     .filter(|(_, window)| window.buffer == target)
                 {
                     window.cursor = Pos::default();
+                    window.context_marks = [Some(context), Some(Pos::default())];
                     window.topline = 0;
                     window.top_screen_row = 0;
                     window.desired_column = None;

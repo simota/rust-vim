@@ -144,6 +144,21 @@ impl Buffer {
             })
             .map(|(_, from)| *from)
     }
+    /// Window所有の前位置も、名前付きマークと同じ編集規則で追従させる。
+    pub fn with_context_marks<T>(
+        &mut self,
+        marks: &mut [Option<Pos>; 2],
+        edit: impl FnOnce(&mut Self) -> T,
+    ) -> T {
+        for (name, pos) in ['\'', '\0'].into_iter().zip(*marks) {
+            if let Some(pos) = pos {
+                self.marks.insert(name, pos);
+            }
+        }
+        let result = edit(self);
+        *marks = [self.marks.remove(&'\''), self.marks.remove(&'\0')];
+        result
+    }
     pub fn set_mark(&mut self, name: char, pos: Pos) {
         assert!(self.pos_to_byte(pos).is_some(), "mark outside buffer");
         self.marks.insert(name, pos);
@@ -159,12 +174,31 @@ impl Buffer {
         self.marks.insert('<', first);
         self.marks.insert('>', last);
     }
+    pub fn set_change_mark(&mut self, pos: Pos) {
+        self.marks.insert('.', pos);
+    }
     pub fn set_operation_marks(&mut self, start: Pos, end: Pos) {
         self.marks.insert('[', start);
         self.marks.insert(']', end);
     }
     pub fn mark(&self, name: char) -> Option<Pos> {
-        let mut pos = self.marks.get(&name).copied()?;
+        let mut pos = if matches!(name, '<' | '>') {
+            let first = self.marks.get(&'<').copied();
+            let last = self.marks.get(&'>').copied();
+            match (first, last) {
+                (Some(first), Some(last)) => {
+                    let ordered = (first.line, first.byte) < (last.line, last.byte);
+                    if (name == '<') == ordered {
+                        first
+                    } else {
+                        last
+                    }
+                }
+                (first, last) => first.or(last)?,
+            }
+        } else {
+            self.marks.get(&name).copied()?
+        };
         if self.visual_linewise && matches!(name, '<' | '>') {
             pos.byte = if name == '<' {
                 0
@@ -221,7 +255,26 @@ impl Buffer {
     pub fn apply(&mut self, tx: Transaction) -> ChangeNotice {
         let marks = self.marks.clone();
         let before_empty = self.empty;
-        let (notice, lines) = self.apply_raw(tx);
+        let empty_insertion = if before_empty {
+            match tx.mark_policy {
+                MarkPolicy::Linewise {
+                    deleted: 0,
+                    inserted,
+                    ..
+                } if inserted > 0 => Some(inserted),
+                _ => None,
+            }
+        } else {
+            None
+        };
+        let (notice, mut lines) = self.apply_raw(tx);
+        if let Some(inserted) = empty_insertion {
+            lines = vec![undo::LineChange {
+                at: 0,
+                before: 1,
+                after: inserted + 1,
+            }];
+        }
         self.undo.record(
             &notice,
             marks,
@@ -299,12 +352,18 @@ impl Buffer {
                 );
             }
             marks.retain(|name, pos| {
+                if *name == '"' && *pos == Pos::default() {
+                    return true;
+                }
                 match tx.mark_policy {
                     MarkPolicy::Text => {
                         if pos.line > last {
                             pos.line = pos.line - (last - first) + inserted;
                         } else if pos.line > first && pos.line < last {
-                            if matches!(name, '<' | '>') {
+                            if (matches!(name, '<' | '>')
+                                || name.is_ascii_uppercase()
+                                || name.is_ascii_digit())
+                            {
                                 pos.line = first;
                                 pos.byte += start_column;
                             } else {
@@ -376,14 +435,28 @@ impl Buffer {
             } else {
                 inserted
             };
-            lines.push(undo::LineChange {
-                at,
-                before: deleted,
-                after,
+            lines.push(if deleted == 0 && inserted == 0 && !tx.edits.is_empty() {
+                undo::LineChange {
+                    at: at.saturating_sub(1),
+                    before: 1,
+                    after: 1,
+                }
+            } else {
+                undo::LineChange {
+                    at,
+                    before: deleted,
+                    after,
+                }
             });
             marks.retain(|name, pos| {
+                if *name == '"' && *pos == Pos::default() {
+                    return true;
+                }
                 if pos.line >= at && pos.line < at + deleted {
-                    if matches!(name, '<' | '>') {
+                    if (matches!(name, '<' | '>')
+                        || name.is_ascii_uppercase()
+                        || name.is_ascii_digit())
+                    {
                         pos.line = at;
                         return true;
                     }

@@ -174,8 +174,11 @@ impl Editor {
                 self.parser.push(key)
             };
             let Parse::Done(command) = parsed else {
-                if parsed == Parse::Invalid && key != Key::Escape {
-                    self.flush_generated_input();
+                if parsed == Parse::Invalid {
+                    if key != Key::Escape {
+                        self.flush_generated_input();
+                    }
+                    self.check_pcmark();
                 }
                 return Vec::new();
             };
@@ -188,6 +191,9 @@ impl Editor {
                 Command::OperateVisual { op, register, .. } => self.operate_visual(op, register),
                 Command::SetMark { name } => {
                     self.set_mark(name, self.windows[self.active_window].cursor);
+                }
+                Command::Replace { replacement, count } => {
+                    self.replace_char(replacement, count.unwrap_or(1))
                 }
                 Command::Record => self.toggle_recording(),
                 Command::ExecuteRegister { register, count } => {
@@ -228,6 +234,7 @@ impl Editor {
                     count,
                 } => {
                     if let Some(clipboard) = register.and_then(crate::Clipboard::from_register) {
+                        self.check_pcmark();
                         self.finish_change();
                         return self.read_clipboard(clipboard, before, count.unwrap_or(1));
                     }
@@ -247,6 +254,7 @@ impl Editor {
                     self.command_line_typed = false;
                 }
             }
+            self.check_pcmark();
             self.finish_change();
         }
         Vec::new()

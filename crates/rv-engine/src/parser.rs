@@ -14,6 +14,7 @@ impl RegisterName {
 pub enum Motion {
     Left,
     Right,
+    SpaceRight,
     Up,
     Down,
     LineStart,
@@ -100,6 +101,10 @@ pub enum Command {
     LaterChange {
         count: Option<u32>,
     },
+    Replace {
+        replacement: char,
+        count: Option<u32>,
+    },
     StartEx,
     Record,
     SetMark {
@@ -148,6 +153,7 @@ enum Prefix {
     Execute,
     Mark(bool),
     SetMark,
+    Replace,
     G,
     Object(bool),
 }
@@ -208,15 +214,21 @@ impl Parser {
             _ => return Parse::Invalid,
         };
         match std::mem::take(&mut self.prefix) {
+            Prefix::Replace => {
+                return Parse::Done(Command::Replace {
+                    replacement: c,
+                    count: self.count(),
+                });
+            }
             Prefix::SetMark => {
-                return if c.is_ascii_lowercase() || "[]<>\"".contains(c) {
+                return if c.is_ascii_alphanumeric() || "[]<>\"'`".contains(c) {
                     Parse::Done(Command::SetMark { name: c })
                 } else {
                     Parse::Invalid
                 };
             }
             Prefix::Mark(linewise) => {
-                return if c.is_ascii_lowercase() || "[]<>\"".contains(c) {
+                return if c.is_ascii_alphanumeric() || "[]<>.^\"'`".contains(c) {
                     self.target(Target::Motion(Motion::Mark { name: c, linewise }))
                 } else {
                     Parse::Invalid
@@ -301,6 +313,10 @@ impl Parser {
             self.prefix = Prefix::Mark(c == '\'');
             return Parse::NeedMore;
         }
+        if c == 'r' && !visual && self.operator.is_none() {
+            self.prefix = Prefix::Replace;
+            return Parse::NeedMore;
+        }
         if c == 'm' && self.operator.is_none() {
             self.prefix = Prefix::SetMark;
             return Parse::NeedMore;
@@ -354,6 +370,7 @@ impl Parser {
         let motion = match c {
             'h' => Some(Motion::Left),
             'l' => Some(Motion::Right),
+            ' ' => Some(Motion::SpaceRight),
             'j' => Some(Motion::Down),
             'k' => Some(Motion::Up),
             '0' => Some(Motion::LineStart),

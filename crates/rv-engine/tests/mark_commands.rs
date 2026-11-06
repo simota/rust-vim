@@ -66,3 +66,94 @@ fn a_single_line_mark_delete_updates_both_delete_histories() {
         );
     }
 }
+
+#[test]
+fn uppercase_and_numbered_marks_support_exact_and_linewise_jumps() {
+    for name in ['A', 'Z', '0', '9'] {
+        for (prefix, expected) in [('`', (1, 2)), ('\'', (1, 2))] {
+            let mut e = Editor::with_text("abc def\n  second\nlast".into());
+            keys(&mut e, &format!("jllm{name}G{prefix}{name}"));
+            assert_eq!(e.cursor(), expected, "{name} {prefix}");
+            assert_eq!(e.buffer().mark(name), Some(Pos { line: 1, byte: 2 }));
+        }
+    }
+}
+
+#[test]
+fn uppercase_marks_follow_history_instead_of_restoring_saved_positions() {
+    let mut e = Editor::with_text("abc def\n  second\nlast".into());
+    keys(&mut e, "jllmAddu");
+    assert_eq!(e.buffer().mark('A'), Some(Pos { line: 2, byte: 2 }));
+    keys(&mut e, "`A");
+    assert_eq!(e.cursor(), (2, 2));
+}
+
+fn open(e: &mut Editor, name: &str, text: &str) {
+    let rv_engine::Effect::LoadFile { request, .. } = e.open_file(name.into())[0] else {
+        panic!("load")
+    };
+    e.handle(Event::FileLoaded {
+        request,
+        result: Ok(rv_core::Loaded {
+            recovery: None,
+            text: text.into(),
+            options: rv_core::FileOptions::default(),
+            roundtrip_warning: false,
+            meta: None,
+        }),
+    });
+}
+
+#[test]
+fn file_marks_jump_between_loaded_buffers_and_are_unique_across_buffers() {
+    let mut e = Editor::default();
+    open(&mut e, "first", "abc def\n  second\nlast");
+    let first = e.window(e.active_window_id()).unwrap().buffer_id();
+    keys(&mut e, "jllmA");
+    open(&mut e, "second", "  other\nend");
+    let second = e.window(e.active_window_id()).unwrap().buffer_id();
+    keys(&mut e, "`A");
+    assert_eq!(e.window(e.active_window_id()).unwrap().buffer_id(), first);
+    assert_eq!(e.cursor(), (1, 2));
+    keys(&mut e, "mB");
+    open(&mut e, "second", "  other\nend");
+    keys(&mut e, "llmA`B`A");
+    assert_eq!(e.window(e.active_window_id()).unwrap().buffer_id(), second);
+    assert_eq!(e.cursor(), (0, 2));
+}
+
+#[test]
+fn cross_buffer_mark_operators_and_jumps_from_modified_buffers_do_not_switch() {
+    let mut e = Editor::default();
+    open(&mut e, "first", "abc def\n  second\nlast");
+    keys(&mut e, "jllmA");
+    open(&mut e, "second", "  other\nend");
+    let second = e.window(e.active_window_id()).unwrap().buffer_id();
+    keys(&mut e, "d`A");
+    assert_eq!(e.buffer().text(), "  other\nend");
+    keys(&mut e, "iQ\x1b`A");
+    assert_eq!(e.window(e.active_window_id()).unwrap().buffer_id(), second);
+    assert_eq!(e.buffer().text(), "Q  other\nend");
+}
+
+#[test]
+fn a_cross_file_visual_mark_jump_ends_the_selection_before_switching() {
+    let mut e = Editor::default();
+    open(&mut e, "first", "abc def\n  second\nlast");
+    keys(&mut e, "jllmA");
+    open(&mut e, "second", "  other\nend");
+    keys(&mut e, "$v`A");
+    assert_eq!(e.buffer().text(), "abc def\n  second\nlast");
+    assert_eq!(e.mode(), rv_engine::Mode::Normal);
+    assert_eq!(e.cursor(), (1, 2));
+}
+
+#[test]
+fn leaving_a_buffer_updates_its_last_cursor_mark_for_a_later_file_mark_jump() {
+    let mut e = Editor::default();
+    open(&mut e, "first", "abc def\n  second\nlast");
+    keys(&mut e, "jllmA");
+    open(&mut e, "second", "  other\nend");
+    keys(&mut e, "$`A");
+    assert_eq!(e.mark('"'), Some(Pos { line: 1, byte: 2 }));
+}

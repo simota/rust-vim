@@ -203,12 +203,13 @@ impl Editor {
                 },
             );
         }
-        let id = self.windows[self.active_window].buffer;
-        self.buffers[id].apply(Transaction {
-            edits,
-            mark_policy: MarkPolicy::Text,
-            cursor_before: pos,
-            cursor_after: after,
+        self.with_context_marks(|buffer| {
+            buffer.apply(Transaction {
+                edits,
+                mark_policy: MarkPolicy::Text,
+                cursor_before: pos,
+                cursor_after: after,
+            })
         });
         let line = self.buffer().line_content(after.line).unwrap();
         if after.byte >= line.len_bytes() {

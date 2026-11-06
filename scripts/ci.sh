@@ -26,6 +26,8 @@ python3 scripts/differential-visual.py
 python3 scripts/differential-visual-objects.py
 python3 scripts/differential-visual-counts.py
 python3 scripts/differential-mark-commands.py
+python3 scripts/differential-file-marks.py
+python3 scripts/differential-special-marks.py
 python3 scripts/differential-clipboard.py
 python3 scripts/pty-clipboard.py
 python3 scripts/differential-marks.py
