@@ -72,6 +72,13 @@ impl Editor {
                 return;
             }
             self.insert_count = 1;
+            let id = self.windows[self.active_window].buffer;
+            let start = self
+                .buffer()
+                .byte_to_pos(self.insert_start)
+                .expect("insert start");
+            let end = self.windows[self.active_window].cursor;
+            self.buffers[id].set_operation_marks(start, end);
             self.insert_key_with_policy(key, rv_core::MarkPolicy::Text, None);
             self.finish_change();
         } else {

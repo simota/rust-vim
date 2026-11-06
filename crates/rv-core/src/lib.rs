@@ -102,6 +102,7 @@ impl Snapshot {
 }
 
 pub struct Buffer {
+    visual_linewise: bool,
     raw: Arc<BTreeSet<usize>>,
     empty: bool,
     undo: undo::UndoTree,
@@ -147,8 +148,31 @@ impl Buffer {
         assert!(self.pos_to_byte(pos).is_some(), "mark outside buffer");
         self.marks.insert(name, pos);
     }
+    pub fn set_visual_marks(&mut self, anchor: Pos, cursor: Pos, linewise: bool) {
+        assert!(self.pos_to_byte(anchor).is_some() && self.pos_to_byte(cursor).is_some());
+        let (first, last) = if (anchor.line, anchor.byte) <= (cursor.line, cursor.byte) {
+            (anchor, cursor)
+        } else {
+            (cursor, anchor)
+        };
+        self.visual_linewise = linewise;
+        self.marks.insert('<', first);
+        self.marks.insert('>', last);
+    }
+    pub fn set_operation_marks(&mut self, start: Pos, end: Pos) {
+        self.marks.insert('[', start);
+        self.marks.insert(']', end);
+    }
     pub fn mark(&self, name: char) -> Option<Pos> {
-        self.marks.get(&name).copied()
+        let mut pos = self.marks.get(&name).copied()?;
+        if self.visual_linewise && matches!(name, '<' | '>') {
+            pos.byte = if name == '<' {
+                0
+            } else {
+                internal_column(&self.rope, &self.raw, pos.line, i32::MAX as usize - 1)
+            };
+        }
+        Some(pos)
     }
     pub fn new(text: String) -> Self {
         let empty = text.is_empty();
@@ -158,6 +182,7 @@ impl Buffer {
     pub fn with_empty_buffer(text: String, empty: bool) -> Self {
         assert!(!empty || text.is_empty(), "empty buffer contains text");
         Self {
+            visual_linewise: false,
             raw: Arc::new(BTreeSet::new()),
             empty,
             undo: undo::UndoTree::default(),
@@ -197,8 +222,13 @@ impl Buffer {
         let marks = self.marks.clone();
         let before_empty = self.empty;
         let (notice, lines) = self.apply_raw(tx);
-        self.undo
-            .record(&notice, marks, lines, before_empty, self.empty);
+        self.undo.record(
+            &notice,
+            marks,
+            lines,
+            (before_empty, self.empty),
+            self.visual_linewise,
+        );
         notice
     }
     fn apply_raw(&mut self, tx: Transaction) -> (ChangeNotice, Vec<undo::LineChange>) {
@@ -268,13 +298,18 @@ impl Buffer {
                     "join must begin at the newline"
                 );
             }
-            marks.retain(|_, pos| {
+            marks.retain(|name, pos| {
                 match tx.mark_policy {
                     MarkPolicy::Text => {
                         if pos.line > last {
                             pos.line = pos.line - (last - first) + inserted;
                         } else if pos.line > first && pos.line < last {
-                            return false;
+                            if matches!(name, '<' | '>') {
+                                pos.line = first;
+                                pos.byte += start_column;
+                            } else {
+                                return false;
+                            }
                         } else if pos.line == last && last > first {
                             pos.line = first;
                             pos.byte += start_column;
@@ -346,8 +381,12 @@ impl Buffer {
                 before: deleted,
                 after,
             });
-            marks.retain(|_, pos| {
+            marks.retain(|name, pos| {
                 if pos.line >= at && pos.line < at + deleted {
+                    if matches!(name, '<' | '>') {
+                        pos.line = at;
+                        return true;
+                    }
                     return false;
                 }
                 if pos.line >= at + deleted {
@@ -404,7 +443,7 @@ impl Buffer {
 // Marks retain byte columns even when edits leave them inside a UTF-8 character or past EOL.
 fn native_column(rope: &Rope, raw: &BTreeSet<usize>, pos: Pos) -> Option<usize> {
     if pos.line >= rope.len_lines() {
-        return None;
+        return Some(pos.byte);
     }
     if raw.is_empty() {
         return Some(pos.byte);
@@ -419,7 +458,7 @@ fn native_column(rope: &Rope, raw: &BTreeSet<usize>, pos: Pos) -> Option<usize> 
     Some(pos.byte - raw.range(start..limit).count())
 }
 fn internal_column(rope: &Rope, raw: &BTreeSet<usize>, line: usize, column: usize) -> usize {
-    if raw.is_empty() {
+    if raw.is_empty() || line >= rope.len_lines() {
         return column;
     }
     let start = rope.line_to_byte(line);

@@ -11,6 +11,7 @@ pub enum Style {
     #[default]
     Normal,
     EndOfBuffer,
+    Visual,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -98,10 +99,22 @@ fn render_status(editor: &Editor, frame: &mut Frame) {
     let recording = editor
         .recording_register()
         .map(|name| format!("recording @{name}"));
+    let visual = editor.visual_selection().map(|(_, _, kind)| {
+        let mode = if kind == rv_engine::VisualKind::Line {
+            "-- VISUAL LINE --"
+        } else {
+            "-- VISUAL --"
+        };
+        recording.as_ref().map_or_else(
+            || mode.to_owned(),
+            |recording| format!("{mode} {recording}"),
+        )
+    });
     let content = editor
         .command_line()
         .map(|text| (":", text, true))
         .or_else(|| status.as_deref().map(|text| ("", text, true)))
+        .or_else(|| visual.as_deref().map(|text| ("", text, false)))
         .or_else(|| recording.as_deref().map(|text| ("", text, false)));
     if let Some((prompt, command, cursor_at_status)) = content.filter(|_| cols > 0 && rows > 0) {
         let row = rows - 1;

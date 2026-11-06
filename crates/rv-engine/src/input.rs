@@ -97,6 +97,9 @@ impl Editor {
         self.record_register_pending = false;
         self.command_line = None;
         self.parser.reset();
+        if matches!(self.mode, Mode::Visual { .. }) {
+            self.leave_visual();
+        }
         if self.mode == Mode::Insert {
             self.insert_count = 1;
             self.insert_key(Key::Escape);
@@ -114,6 +117,9 @@ impl Editor {
             } else if self.mode == Mode::Insert {
                 self.insert_key(Key::Escape);
             } else {
+                if matches!(self.mode, Mode::Visual { .. }) {
+                    self.leave_visual();
+                }
                 self.command_line = None;
                 self.parser.reset();
             }
@@ -158,7 +164,15 @@ impl Editor {
                 _ => {}
             }
         } else {
-            let parsed = self.parser.push(key);
+            if key == Key::Escape && matches!(self.mode, Mode::Visual { .. }) {
+                self.leave_visual();
+                return Vec::new();
+            }
+            let parsed = if matches!(self.mode, Mode::Visual { .. }) {
+                self.parser.push_visual(key)
+            } else {
+                self.parser.push(key)
+            };
             let Parse::Done(command) = parsed else {
                 if parsed == Parse::Invalid && key != Key::Escape {
                     self.flush_generated_input();
@@ -167,6 +181,14 @@ impl Editor {
             };
             self.begin_change(command);
             match command {
+                Command::SelectVisualObject { object, count } => {
+                    self.select_visual_object(object, count.unwrap_or(1))
+                }
+                Command::EnterVisual { linewise, count } => self.enter_visual(linewise, count),
+                Command::OperateVisual { op, register, .. } => self.operate_visual(op, register),
+                Command::SetMark { name } => {
+                    self.set_mark(name, self.windows[self.active_window].cursor);
+                }
                 Command::Record => self.toggle_recording(),
                 Command::ExecuteRegister { register, count } => {
                     return self.execute_register(register, count.unwrap_or(1));

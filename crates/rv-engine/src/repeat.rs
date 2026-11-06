@@ -6,11 +6,16 @@ use crate::{
 pub(super) struct Change {
     command: Command,
     insert: Vec<Key>,
+    visual: Option<crate::visual::Shape>,
 }
 impl Editor {
     pub(super) fn begin_change(&mut self, command: Command) {
         self.pending_change = match command {
-            Command::EnterInsert { .. }
+            Command::OperateVisual {
+                op: Operator::Delete | Operator::Change,
+                ..
+            }
+            | Command::EnterInsert { .. }
             | Command::DeleteChar { .. }
             | Command::Put { .. }
             | Command::Operate {
@@ -19,6 +24,11 @@ impl Editor {
             } => Some(Change {
                 command,
                 insert: Vec::new(),
+                visual: if matches!(self.mode, Mode::Visual { replay: true, .. }) {
+                    self.last_change.as_ref().and_then(|change| change.visual)
+                } else {
+                    self.visual_shape()
+                },
             }),
             _ => None,
         };
@@ -39,6 +49,10 @@ impl Editor {
             self.pending_change.as_ref().map(|c| c.command),
             Some(
                 Command::EnterInsert { .. }
+                    | Command::OperateVisual {
+                        op: Operator::Change,
+                        ..
+                    }
                     | Command::Operate {
                         op: Operator::Change,
                         ..
@@ -80,7 +94,8 @@ impl Editor {
         };
         let mut command = change.command;
         match &mut command {
-            Command::EnterInsert { count: old, .. }
+            Command::OperateVisual { count: old, .. }
+            | Command::EnterInsert { count: old, .. }
             | Command::DeleteChar { count: old, .. }
             | Command::Operate { count: old, .. }
             | Command::Put { count: old, .. } => {
@@ -90,7 +105,8 @@ impl Editor {
             }
             _ => unreachable!("recorded change command"),
         }
-        if let Command::DeleteChar { register, .. }
+        if let Command::OperateVisual { register, .. }
+        | Command::DeleteChar { register, .. }
         | Command::Operate { register, .. }
         | Command::Put { register, .. } = &mut command
             && let Some(name) = register
@@ -98,16 +114,37 @@ impl Editor {
         {
             *register = RegisterName::new(char::from(name.as_char() as u8 + 1));
         }
-        let mut keys = command_keys(command);
+        let insert = change.insert.clone();
+        let visual = change.visual;
+        let mut keys = if let Command::OperateVisual { op, register, .. } = command {
+            self.replay_visual(visual.expect("visual change shape"));
+            let mut keys = Vec::new();
+            if let Some(register) = register {
+                keys.push(Key::Char('"'));
+                keys.push(Key::Char(register.as_char()));
+            }
+            keys.push(Key::Char(match op {
+                Operator::Delete => 'd',
+                Operator::Change => 'c',
+                Operator::Yank => 'y',
+            }));
+            keys
+        } else {
+            command_keys(command)
+        };
         if matches!(
             command,
             Command::EnterInsert { .. }
+                | Command::OperateVisual {
+                    op: Operator::Change,
+                    ..
+                }
                 | Command::Operate {
                     op: Operator::Change,
                     ..
                 }
         ) {
-            keys.extend_from_slice(&change.insert);
+            keys.extend_from_slice(&insert);
             keys.push(Key::Escape);
         }
         self.prepend_script(keys);
@@ -146,7 +183,12 @@ fn command_keys(command: Command) -> Vec<Key> {
             text.push(op);
             match target {
                 Target::Line => text.push(op),
+                Target::Motion(Motion::Mark { name, linewise }) => {
+                    text.push(if linewise { '\'' } else { '`' });
+                    text.push(name);
+                }
                 Target::Motion(motion) => text.push_str(match motion {
+                    Motion::Mark { .. } => unreachable!("handled mark motion"),
                     Motion::Left => "h",
                     Motion::Right => "l",
                     Motion::Up => "k",

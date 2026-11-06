@@ -8,7 +8,7 @@ pub(super) enum Column {
     End,
 }
 
-fn width(text: &str, raw: bool, column: usize) -> usize {
+pub(super) fn width(text: &str, raw: bool, column: usize) -> usize {
     if text == "\t" {
         8 - column % 8
     } else if raw {
@@ -22,14 +22,26 @@ fn width(text: &str, raw: bool, column: usize) -> usize {
     }
 }
 
-fn column_of(text: Line<'_>, byte: usize) -> usize {
+pub(super) fn column_of(text: Line<'_>, byte: usize) -> usize {
     text.graphemes()
-        .take_while(|(start, _)| *start < byte)
+        .take_while(|(start, grapheme)| *start + grapheme.len() <= byte)
         .fold(0, |col, (start, g)| {
             col + width(&g, text.raw_byte_at(start).is_some(), col)
         })
 }
 
+pub(super) fn cursor_column(text: Line<'_>, byte: usize) -> usize {
+    let column = column_of(text, byte);
+    if text
+        .graphemes_from(byte)
+        .and_then(|mut items| items.next())
+        .is_some_and(|(_, g)| g == "\t")
+    {
+        column + 8 - column % 8 - 1
+    } else {
+        column
+    }
+}
 /// 希望桁は上下移動で初めて必要になる。水平移動では行の先頭から走査しない。
 pub(super) fn destination(
     buffer: &Buffer,
@@ -114,7 +126,49 @@ pub(super) fn destination(
 
 impl Editor {
     pub(super) fn execute_motion(&mut self, motion: Motion, count: Option<u32>) {
+        if matches!(self.mode, crate::Mode::Visual { .. })
+            && matches!(motion, Motion::Right | Motion::LineEnd)
+        {
+            let mut pos = self.windows[self.active_window].cursor;
+            let original = pos;
+            if motion == Motion::LineEnd {
+                pos.line = pos
+                    .line
+                    .saturating_add(count.unwrap_or(1) as usize - 1)
+                    .min(self.buffer().line_count() - 1);
+                pos.byte = self.buffer().line_content(pos.line).unwrap().len_bytes();
+                self.windows[self.active_window].desired_column = Some(Column::End);
+            } else {
+                let text = self.buffer().line_content(pos.line).unwrap();
+                for _ in 0..count.unwrap_or(1) {
+                    let Some(next) = text.next_boundary(pos.byte) else {
+                        break;
+                    };
+                    pos.byte = next;
+                }
+                self.windows[self.active_window].desired_column = None;
+            }
+            self.set_cursor(pos);
+            if motion == Motion::LineEnd {
+                self.windows[self.active_window].desired_column = Some(Column::End);
+            }
+            if motion == Motion::Right && pos == original {
+                self.flush_generated_input();
+            }
+            return;
+        }
+        if let Motion::Mark { name, linewise } = motion {
+            if let Some(pos) = mark_destination(self.buffer(), name, linewise) {
+                self.set_cursor(pos);
+                self.windows[self.active_window].desired_column = None;
+            } else {
+                self.message = Some("マークが設定されていません".into());
+                self.flush_generated_input();
+            }
+            return;
+        }
         let key = match motion {
+            Motion::Mark { .. } => unreachable!("handled mark motion"),
             Motion::Left => 'h',
             Motion::Right => 'l',
             Motion::Up => 'k',
@@ -132,7 +186,12 @@ impl Editor {
             motion,
             Motion::WordForward | Motion::WordBack | Motion::WordEnd
         ) {
-            let (pos, success) = crate::word::normal_destination(
+            let destination = if matches!(self.mode, crate::Mode::Visual { .. }) {
+                crate::word::visual_destination
+            } else {
+                crate::word::normal_destination
+            };
+            let (pos, success) = destination(
                 self.buffer(),
                 self.windows[self.active_window].cursor,
                 key,
@@ -200,10 +259,28 @@ impl Editor {
                 pos = next;
             }
         }
+        if matches!(self.mode, crate::Mode::Visual { .. }) && matches!(desired, Some(Column::End)) {
+            pos.byte = self.buffer().line_content(pos.line).unwrap().len_bytes();
+        }
         self.set_cursor(pos);
         self.windows[self.active_window].desired_column = desired;
         if pos == original && matches!(motion, Motion::Left | Motion::Right) {
             self.flush_generated_input();
         }
     }
+}
+
+pub(super) fn mark_destination(buffer: &Buffer, name: char, linewise: bool) -> Option<Pos> {
+    let mut pos = buffer.floor_pos(buffer.mark(name)?);
+    let text = buffer.line_content(pos.line)?;
+    if linewise {
+        pos.byte = text
+            .char_indices()
+            .find(|(_, c)| !matches!(c, ' ' | '\t'))
+            .map_or(text.len_bytes(), |(byte, _)| byte);
+    }
+    if pos.byte == text.len_bytes() && pos.byte > 0 {
+        pos.byte = text.previous_boundary(pos.byte).unwrap_or(0);
+    }
+    Some(pos)
 }

@@ -24,6 +24,7 @@ struct Node {
     inverse: VecDeque<Edit>,
     lines: Vec<LineChange>,
     saved_marks: BTreeMap<char, Pos>,
+    saved_visual_linewise: Option<bool>,
     cursor_before: Pos,
     cursor_after: Pos,
     state_version: u64,
@@ -51,16 +52,17 @@ impl UndoTree {
         notice: &ChangeNotice,
         marks: BTreeMap<char, Pos>,
         lines: Vec<LineChange>,
-        empty_before: bool,
-        empty_after: bool,
+        empty: (bool, bool),
+        visual_linewise: bool,
     ) {
         if !self.open {
             let next = self.nodes.len();
             self.nodes[self.current].selected = Some(next);
             self.nodes.push(Node {
                 parent: self.current,
+                saved_visual_linewise: marks.contains_key(&'<').then_some(visual_linewise),
                 saved_marks: marks,
-                empty_before,
+                empty_before: empty.0,
                 cursor_before: notice.cursor_before,
                 ..Node::default()
             });
@@ -75,7 +77,7 @@ impl UndoTree {
         node.lines.extend(lines);
         node.cursor_after = notice.cursor_after;
         node.state_version = notice.version_after;
-        node.empty_after = empty_after;
+        node.empty_after = empty.1;
     }
 }
 
@@ -145,11 +147,23 @@ impl Buffer {
     fn replay_undo_node(&mut self, index: usize, backwards: bool) -> HistoryChange {
         let node = &self.undo.nodes[index];
         let mut marks = self.marks.clone();
-        let original_marks = marks.clone();
+        let mut original_marks = marks.clone();
+        original_marks.remove(&'[');
+        original_marks.remove(&']');
+        let original_visual_linewise = original_marks
+            .contains_key(&'<')
+            .then_some(self.visual_linewise);
         for pos in marks.values_mut() {
             pos.byte = self.native_byte_column(*pos).expect("mark line");
         }
-        let saved_marks = node.saved_marks.clone();
+        let mut saved_marks = node.saved_marks.clone();
+        saved_marks.remove(&'[');
+        saved_marks.remove(&']');
+        let saved_visual_linewise = node.saved_visual_linewise;
+        if saved_visual_linewise.is_none() {
+            original_marks.remove(&'<');
+            original_marks.remove(&'>');
+        }
         let mut lines = node.lines.clone();
         if backwards {
             lines.reverse();
@@ -178,12 +192,28 @@ impl Buffer {
                 }
             }
         }
+        let mut operation_start = self.line_count();
+        let mut operation_end = 0;
         for change in lines {
+            if change.before != change.after {
+                if operation_start > change.at + change.before {
+                    operation_start = operation_start - change.before + change.after;
+                }
+                if operation_end > change.at + change.before {
+                    operation_end = operation_end - change.before + change.after;
+                }
+            }
+            operation_start = operation_start.min(change.at + 1);
+            operation_end = operation_end.max(change.at + change.after.max(1));
             if change.before == change.after {
                 continue;
             }
-            marks.retain(|_, pos| {
+            marks.retain(|name, pos| {
                 if pos.line >= change.at && pos.line < change.at + change.before {
+                    if matches!(name, '<' | '>') {
+                        pos.line = change.at;
+                        return true;
+                    }
                     return false;
                 }
                 if pos.line >= change.at + change.before {
@@ -216,7 +246,23 @@ impl Buffer {
         }
         marks.extend(saved_marks);
         self.marks = marks;
+        if operation_end > 0 {
+            self.set_operation_marks(
+                Pos {
+                    line: operation_start - 1,
+                    byte: 0,
+                },
+                Pos {
+                    line: operation_end - 1,
+                    byte: 0,
+                },
+            );
+        }
         self.empty = empty;
+        if let Some(linewise) = saved_visual_linewise {
+            self.visual_linewise = linewise;
+            self.undo.nodes[index].saved_visual_linewise = original_visual_linewise;
+        }
         self.undo.nodes[index].saved_marks = original_marks;
         HistoryChange {
             notice,

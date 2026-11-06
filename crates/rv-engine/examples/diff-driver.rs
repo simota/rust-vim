@@ -107,6 +107,7 @@ fn main() -> io::Result<()> {
         })
         .unwrap();
     let marks: std::collections::BTreeMap<_, _> = ('a'..='z')
+        .chain(args.get(8).map(String::as_str).unwrap_or("").chars())
         .map(|name| {
             (
                 name.to_string(),

@@ -315,3 +315,14 @@ qの記録とs/cl・CR/LFの動作、番号/無名の参照、@の失敗と再�
 マークは編集後にUTF-8の途中やEOLの先へ残るというnativeの規則があるため、カーソル用のpos_to_byteで観測を拒否しない。MarkPolicyの計算は元バイト列の列で行い、現在/保存マークが属する本文に合わせて戻す。UTF-8境界への編集制約は維持する。見直し条件はVisualマーク、追加のnative差分、または検索/LSPへByteTextを渡すとき。
 
 型付きUTF-8 clipboardのFF拒否という旧テストの仮定はnativeで反証した。ケースは消さず、同一wireへの往復/原FF/Charwiseをassertする受理テストへ移し、空/不正motion/未知encodingの拒否を維持する。UTF-8の生バイトの保存、EUC-JP C1全32値、変換失敗時のSAFE保持はnative観測をオラクルにする。WHATWG Shift_JIS/EUC_JPの変換とLinuxのVimの差は保存境界で補正し、codecの警告を抑制したり元ファイルを先に変更したりしない。
+
+
+## M2 Visualの選択・反復・観測
+
+Visualのanchor/kindをModeへ持たせ、cursorはWindowの位置だけを使う。端点にEOLを許し、末尾の仮想改行は描画/操作位置とレジスタ本文を分ける。既存選択のword/quote/paren拡張は固定Vimの方向・部分失敗を観測し、失敗でも途中のanchorを保持する。quoteのbyte単位の隣接判定はRawとUnicodeを区別して行い、戻す位置は内部UTF-8へ変換する。
+
+dotは表示セル/行数の形状から選択を準備して共通キューへd/cとInsert入力を戻す。Visualのdot countは範囲を乗算せず、カウント付きv/Vは最後に操作した選択を乗算し、その種類も引き継ぐ。Escapeだけではこの記憶を置き換えない。MAXCOLの符号付き列とTab右端セルはnativeの反例から合わせた。Vim固有の挙動を独自の簡略化へ置き換えない。
+
+行選択の<>の列は保存座標へMAXCOLを埋めずに種類から導出する。undoはVisualの種類も交換するが、[]は以前の値を復元せず変更行範囲から計算する。末尾行を消した操作の[]は新EOFへ丸めない。カーソルとTransactionの検証は維持する。
+
+選択強調は反転属性にし、NO_COLORで選択が見えなくなる配色方式を避ける。部分書記素の選択は交差するセルへ適用する。Native比較は追加の<>[]と全レジスタを保持し、並行するcargo testがexamplesを再生成しても混ざらないようRV_DIFF_DRIVERでコピー済みELFを固定する。見直し条件は追加native反例、M3マッピング/Ex、M4のスタイル合成・複数ウィンドウ、性能の実測未達。

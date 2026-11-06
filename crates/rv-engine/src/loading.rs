@@ -72,6 +72,7 @@ impl Editor {
                     && (!loaded.options.endofline
                         || loaded.meta.as_ref().is_none_or(|meta| meta.len == 0));
                 self.buffers[target] = Buffer::with_empty_buffer(loaded.text, empty);
+                crate::visual::initialize_marks(&mut self.buffers[target]);
                 if target != original {
                     self.windows[pending.window].alternate = Some(original);
                 }

@@ -24,6 +24,7 @@ pub enum Motion {
     WordForward,
     WordBack,
     WordEnd,
+    Mark { name: char, linewise: bool },
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Operator {
@@ -101,6 +102,22 @@ pub enum Command {
     },
     StartEx,
     Record,
+    SetMark {
+        name: char,
+    },
+    SelectVisualObject {
+        object: TextObject,
+        count: Option<u32>,
+    },
+    EnterVisual {
+        linewise: bool,
+        count: Option<u32>,
+    },
+    OperateVisual {
+        op: Operator,
+        register: Option<RegisterName>,
+        count: Option<u32>,
+    },
     ExecuteRegister {
         register: char,
         count: Option<u32>,
@@ -129,6 +146,8 @@ enum Prefix {
     None,
     Register,
     Execute,
+    Mark(bool),
+    SetMark,
     G,
     Object(bool),
 }
@@ -145,7 +164,13 @@ impl Parser {
         *self = Self::default();
     }
     pub fn push(&mut self, key: Key) -> Parse {
-        let result = self.advance(key);
+        self.push_mode(key, false)
+    }
+    pub(super) fn push_visual(&mut self, key: Key) -> Parse {
+        self.push_mode(key, true)
+    }
+    fn push_mode(&mut self, key: Key, visual: bool) -> Parse {
+        let result = self.advance(key, visual);
         if result != Parse::NeedMore {
             self.reset();
         }
@@ -176,13 +201,27 @@ impl Parser {
             Parse::Invalid
         }
     }
-    fn advance(&mut self, key: Key) -> Parse {
+    fn advance(&mut self, key: Key, visual: bool) -> Parse {
         let c = match key {
             Key::Enter => '\r',
             Key::Char(c) => c,
             _ => return Parse::Invalid,
         };
         match std::mem::take(&mut self.prefix) {
+            Prefix::SetMark => {
+                return if c.is_ascii_lowercase() || "[]<>\"".contains(c) {
+                    Parse::Done(Command::SetMark { name: c })
+                } else {
+                    Parse::Invalid
+                };
+            }
+            Prefix::Mark(linewise) => {
+                return if c.is_ascii_lowercase() || "[]<>\"".contains(c) {
+                    self.target(Target::Motion(Motion::Mark { name: c, linewise }))
+                } else {
+                    Parse::Invalid
+                };
+            }
             Prefix::Execute => {
                 return if c == '@' || RegisterName::new(c).is_some() {
                     Parse::Done(Command::ExecuteRegister {
@@ -204,7 +243,7 @@ impl Parser {
             Prefix::G => {
                 return if c == 'g' {
                     self.target(Target::Motion(Motion::FirstLine))
-                } else if self.operator.is_none() && matches!(c, '-' | '+') {
+                } else if !visual && self.operator.is_none() && matches!(c, '-' | '+') {
                     Parse::Done(if c == '-' {
                         Command::EarlierChange {
                             count: self.count(),
@@ -219,14 +258,22 @@ impl Parser {
                 };
             }
             Prefix::Object(around) => {
-                return match (around, c) {
-                    (false, 'w') => self.target(Target::TextObject(TextObject::InnerWord)),
-                    (true, 'w') => self.target(Target::TextObject(TextObject::AroundWord)),
-                    (false, '"') => self.target(Target::TextObject(TextObject::InnerQuote)),
-                    (true, '"') => self.target(Target::TextObject(TextObject::AroundQuote)),
-                    (false, '(' | ')') => self.target(Target::TextObject(TextObject::InnerParen)),
-                    (true, '(' | ')') => self.target(Target::TextObject(TextObject::AroundParen)),
-                    _ => Parse::Invalid,
+                let object = match (around, c) {
+                    (false, 'w') => TextObject::InnerWord,
+                    (true, 'w') => TextObject::AroundWord,
+                    (false, '"') => TextObject::InnerQuote,
+                    (true, '"') => TextObject::AroundQuote,
+                    (false, '(' | ')') => TextObject::InnerParen,
+                    (true, '(' | ')') => TextObject::AroundParen,
+                    _ => return Parse::Invalid,
+                };
+                return if visual {
+                    Parse::Done(Command::SelectVisualObject {
+                        object,
+                        count: self.count(),
+                    })
+                } else {
+                    self.target(Target::TextObject(object))
                 };
             }
             Prefix::None => {}
@@ -250,7 +297,15 @@ impl Parser {
             self.prefix = Prefix::Register;
             return Parse::NeedMore;
         }
-        if c == '@' && self.operator.is_none() {
+        if matches!(c, '\'' | '`') {
+            self.prefix = Prefix::Mark(c == '\'');
+            return Parse::NeedMore;
+        }
+        if c == 'm' && self.operator.is_none() {
+            self.prefix = Prefix::SetMark;
+            return Parse::NeedMore;
+        }
+        if c == '@' && !visual && self.operator.is_none() {
             self.prefix = Prefix::Execute;
             return Parse::NeedMore;
         }
@@ -270,7 +325,7 @@ impl Parser {
             self.prefix = Prefix::G;
             return Parse::NeedMore;
         }
-        if self.operator.is_some() && matches!(c, 'i' | 'a') {
+        if (self.operator.is_some() || visual) && matches!(c, 'i' | 'a') {
             self.prefix = Prefix::Object(c == 'a');
             return Parse::NeedMore;
         }
@@ -280,6 +335,13 @@ impl Parser {
             'y' => Some(Operator::Yank),
             _ => None,
         } {
+            if visual {
+                return Parse::Done(Command::OperateVisual {
+                    op,
+                    register: self.register,
+                    count: self.count(),
+                });
+            }
             return match self.operator {
                 None => {
                     self.operator = Some(op);
@@ -310,8 +372,22 @@ impl Parser {
             return Parse::Invalid;
         }
         let count = self.count();
+        if visual {
+            return if matches!(c, 'v' | 'V') {
+                Parse::Done(Command::EnterVisual {
+                    linewise: c == 'V',
+                    count,
+                })
+            } else {
+                Parse::Invalid
+            };
+        }
         let register = self.register;
         let command = match c {
+            'v' | 'V' => Command::EnterVisual {
+                linewise: c == 'V',
+                count,
+            },
             'q' => Command::Record,
             's' => Command::Operate {
                 op: Operator::Change,

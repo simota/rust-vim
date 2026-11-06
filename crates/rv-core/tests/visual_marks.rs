@@ -1,0 +1,38 @@
+use rv_core::{Buffer, Edit, MarkPolicy, Pos, Transaction};
+#[test]
+fn a_visual_endpoint_in_deleted_middle_lines_joins_the_first_line() {
+    let mut b = Buffer::new("abxx\ncd\nlast".into());
+    b.set_visual_marks(Pos { line: 0, byte: 2 }, Pos { line: 1, byte: 2 }, false);
+    b.apply(Transaction {
+        edits: vec![Edit {
+            range: 2..8,
+            text: "".into(),
+        }],
+        mark_policy: MarkPolicy::Text,
+        cursor_before: Pos { line: 0, byte: 2 },
+        cursor_after: Pos { line: 0, byte: 2 },
+    });
+    assert_eq!(b.text(), "ablast");
+    assert_eq!(b.mark('>'), Some(Pos { line: 0, byte: 4 }));
+}
+#[test]
+fn linewise_visual_marks_can_remain_past_eof_when_the_line_is_removed() {
+    let mut b = Buffer::new("a\nb".into());
+    b.set_visual_marks(Pos::default(), Pos { line: 1, byte: 0 }, true);
+    b.apply(Transaction {
+        edits: vec![Edit {
+            range: 0..3,
+            text: "".into(),
+        }],
+        mark_policy: MarkPolicy::Linewise {
+            at: 1,
+            deleted: 1,
+            inserted: 0,
+        },
+        cursor_before: Pos::default(),
+        cursor_after: Pos::default(),
+    });
+    let mark = b.mark('>').unwrap();
+    assert_eq!(mark.line, 1);
+    assert_eq!(b.native_byte_column(mark), Some(i32::MAX as usize - 1));
+}

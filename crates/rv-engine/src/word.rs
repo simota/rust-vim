@@ -490,6 +490,11 @@ pub(super) fn operator_destination(
     }
 }
 
+pub(super) fn visual_destination(buffer: &Buffer, pos: Pos, key: char, count: u32) -> (Pos, bool) {
+    let mut walker = Walker::at_operator(buffer, pos);
+    let success = normal_words(&mut walker, key, count);
+    (walker.pos(), success)
+}
 pub(super) fn normal_destination(buffer: &Buffer, pos: Pos, key: char, count: u32) -> (Pos, bool) {
     let mut walker = Walker::at_operator(buffer, pos);
     let success = normal_words(&mut walker, key, count);

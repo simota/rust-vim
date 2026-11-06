@@ -90,3 +90,30 @@ fn wrapped_rendering_survives_incremental_wide_character_deletion() {
         full.screen().cursor_position()
     );
 }
+
+#[test]
+fn visual_inverse_does_not_leak_into_normal_cells_or_end_markers() {
+    use rv_view::Style;
+    let mut frame = Frame::new(3, 2);
+    let mut selected = Cell::new("x", 1);
+    selected.style = Style::Visual;
+    let mut tilde = Cell::new("~", 1);
+    tilde.style = Style::EndOfBuffer;
+    frame.set_cell(0, 0, selected);
+    frame.set_cell(1, 0, tilde);
+    frame.set_cell(2, 0, Cell::new(".", 1));
+    let mut bytes = Vec::new();
+    draw(&mut bytes, None, &frame).unwrap();
+    let mut parser = vt100::Parser::new(2, 3, 0);
+    parser.process(&bytes);
+    assert!(parser.screen().cell(0, 0).unwrap().inverse());
+    for col in [1, 2] {
+        assert!(!parser.screen().cell(0, col).unwrap().inverse());
+    }
+    let mut next = frame.clone();
+    next.set_cell(0, 0, Cell::new("x", 1));
+    bytes.clear();
+    draw(&mut bytes, Some(&frame), &next).unwrap();
+    parser.process(&bytes);
+    assert!(!parser.screen().cell(0, 0).unwrap().inverse());
+}

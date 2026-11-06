@@ -43,7 +43,12 @@ impl Editor {
         let backward = op == Operator::Yank
             && result.kind == crate::MotionKind::Linewise
             && (result.range.start.line, result.range.start.byte) < (pos.line, pos.byte);
-        self.operate_range(op, result, register);
+        self.operate_range(
+            op,
+            result,
+            register,
+            matches!(motion, crate::Motion::Mark { .. }),
+        );
         if backward {
             self.execute_motion(motion, count);
         }
@@ -60,7 +65,7 @@ impl Editor {
             Ok(result) => {
                 let start = result.range.start;
                 let linewise = result.kind == crate::MotionKind::Linewise;
-                self.operate_range(op, result, register);
+                self.operate_range(op, result, register, false);
                 if op == Operator::Yank && linewise {
                     self.set_cursor(start);
                 }
@@ -76,11 +81,12 @@ impl Editor {
             }
         }
     }
-    fn operate_range(
+    pub(super) fn operate_range(
         &mut self,
         op: Operator,
         result: crate::MotionResult,
         register: Option<RegisterName>,
+        numbered: bool,
     ) {
         if result.kind == crate::MotionKind::Linewise {
             self.operate_line_range(
@@ -118,13 +124,14 @@ impl Editor {
                 && result.kind == crate::MotionKind::Inclusive
                 && self.buffer().len_bytes() > 0)
         {
-            self.registers.record(
+            self.registers.record_with_numbered(
                 op,
                 register,
                 Register {
                     text,
                     kind: RegisterKind::Charwise,
                 },
+                numbered,
             );
         }
         if op == Operator::Yank {
@@ -209,7 +216,7 @@ impl Editor {
         };
         self.operate_line_range(op, first, end, register, undo_start);
     }
-    fn operate_line_range(
+    pub(super) fn operate_line_range(
         &mut self,
         op: Operator,
         first: usize,

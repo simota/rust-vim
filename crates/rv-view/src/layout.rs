@@ -14,6 +14,7 @@ struct Painter<'a> {
     logical_cursor: Option<(u16, usize)>,
     row: usize,
     col: u16,
+    style: Style,
 }
 impl Painter<'_> {
     fn prepare(&mut self, width: u16) {
@@ -27,7 +28,10 @@ impl Painter<'_> {
             self.col = 0;
         }
     }
-    fn put(&mut self, col: u16, cell: Cell) {
+    fn put(&mut self, col: u16, mut cell: Cell) {
+        if self.style == Style::Visual {
+            cell.style = Style::Visual;
+        }
         if self.row >= self.skip && self.row - self.skip < self.height {
             self.frame
                 .set_cell(col, (self.row - self.skip) as u16, cell);
@@ -82,6 +86,7 @@ fn render_buffer_with(editor: &Editor, frame: &mut Frame, mut index: Option<&mut
         logical_cursor: None,
         row: 0,
         col: 0,
+        style: Style::Normal,
     };
     let mut line = topline;
     while painter.row < painter.skip + height {
@@ -95,13 +100,41 @@ fn render_buffer_with(editor: &Editor, frame: &mut Frame, mut index: Option<&mut
                 painter.skip.saturating_sub(painter.row),
             )
         });
+        let selection = editor
+            .visual_selection()
+            .and_then(|(anchor, cursor, kind)| {
+                let (first, last) = if (anchor.line, anchor.byte) <= (cursor.line, cursor.byte) {
+                    (anchor, cursor)
+                } else {
+                    (cursor, anchor)
+                };
+                if line < first.line || line > last.line {
+                    return None;
+                }
+                let full = kind == rv_engine::VisualKind::Line;
+                Some((
+                    if full || line > first.line {
+                        0
+                    } else {
+                        first.byte
+                    },
+                    if full || line < last.line {
+                        usize::MAX
+                    } else {
+                        last.byte
+                    },
+                    full,
+                ))
+            });
         draw_line_from(
             &mut painter,
             text,
             (cursor.0 == line).then_some(cursor.1),
             false,
             start,
+            selection,
         );
+        painter.style = Style::Normal;
         painter.row += 1;
         line += 1;
     }
@@ -119,7 +152,14 @@ fn draw_line(
     cursor_byte: Option<usize>,
     stop_at_cursor: bool,
 ) {
-    draw_line_from(painter, text, cursor_byte, stop_at_cursor, Point::default());
+    draw_line_from(
+        painter,
+        text,
+        cursor_byte,
+        stop_at_cursor,
+        Point::default(),
+        None,
+    );
 }
 fn draw_line_from(
     painter: &mut Painter,
@@ -127,6 +167,7 @@ fn draw_line_from(
     cursor_byte: Option<usize>,
     stop_at_cursor: bool,
     start: Point,
+    selection: Option<(usize, usize, bool)>,
 ) {
     painter.row += start.row;
     painter.col = start.col;
@@ -135,6 +176,13 @@ fn draw_line_from(
         .graphemes_from(start.byte)
         .expect("checkpoint boundary")
     {
+        painter.style = if selection
+            .is_some_and(|(first, last, _)| first < byte + grapheme.len() && byte <= last)
+        {
+            Style::Visual
+        } else {
+            Style::Normal
+        };
         if grapheme == "\t" {
             let spaces = 8 - logical_col % 8;
             for offset in 0..spaces {
@@ -172,6 +220,23 @@ fn draw_line_from(
         painter.prepare(1);
         painter.cursor();
     }
+    if painter.row >= painter.skip + painter.height {
+        return;
+    }
+    if let Some((first, last, full)) = selection
+        && first <= text.len_bytes()
+        && text.len_bytes() <= last
+    {
+        painter.style = Style::Visual;
+        if full {
+            while painter.col < painter.cols {
+                painter.paint(" ", 1);
+            }
+        } else {
+            painter.prepare(1);
+            painter.paint(" ", 1);
+        }
+    }
 }
 
 fn display(grapheme: Cow<'_, str>, raw: Option<u8>) -> Cow<'_, str> {
@@ -202,6 +267,7 @@ fn measure(text: Line<'_>, cols: u16, cursor: Option<usize>) -> (usize, usize) {
         skip: 0,
         row: 0,
         col: 0,
+        style: Style::Normal,
         logical_cursor: None,
     };
     draw_line(&mut painter, text, cursor, cursor.is_some());

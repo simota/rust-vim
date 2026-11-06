@@ -163,6 +163,15 @@ impl Registers {
         self.unnamed = key;
     }
     pub(super) fn record(&mut self, op: Operator, register: Option<RegisterName>, value: Register) {
+        self.record_with_numbered(op, register, value, false);
+    }
+    pub(super) fn record_with_numbered(
+        &mut self,
+        op: Operator,
+        register: Option<RegisterName>,
+        value: Register,
+        numbered: bool,
+    ) {
         let name = register.map(RegisterName::as_char);
         if name == Some('_') {
             return;
@@ -177,27 +186,31 @@ impl Registers {
             if name.is_none() {
                 self.write('0', value, WriteStyle::Operator);
             }
-        } else if value.kind == RegisterKind::Linewise || value.text.contains('\n') {
-            for digit in ('2'..='9').rev() {
-                let previous = char::from_u32(digit as u32 - 1).unwrap();
-                if let Some(codes) = self.special_keys.get(&previous).cloned() {
-                    self.special_keys.insert(digit, codes);
-                } else {
-                    self.special_keys.remove(&digit);
+        } else {
+            let multiline = value.kind == RegisterKind::Linewise || value.text.contains('\n');
+            if multiline || numbered {
+                for digit in ('2'..='9').rev() {
+                    let previous = char::from_u32(digit as u32 - 1).unwrap();
+                    if let Some(codes) = self.special_keys.get(&previous).cloned() {
+                        self.special_keys.insert(digit, codes);
+                    } else {
+                        self.special_keys.remove(&digit);
+                    }
+                    if let Some(old) = self.values.get(&previous).cloned() {
+                        self.values.insert(digit, old);
+                    } else {
+                        self.values.remove(&digit);
+                    }
                 }
-                if let Some(old) = self.values.get(&previous).cloned() {
-                    self.values.insert(digit, old);
-                } else {
-                    self.values.remove(&digit);
+                self.values.insert('1', value.clone());
+                self.special_keys.remove(&'1');
+                if !name.is_some_and(|name| name.is_ascii_uppercase()) {
+                    self.unnamed = '1';
                 }
             }
-            self.values.insert('1', value);
-            self.special_keys.remove(&'1');
-            if !name.is_some_and(|name| name.is_ascii_uppercase()) {
-                self.unnamed = '1';
+            if !multiline && name.is_none() {
+                self.write('-', value, WriteStyle::Operator);
             }
-        } else if name.is_none() {
-            self.write('-', value, WriteStyle::Operator);
         }
     }
 }

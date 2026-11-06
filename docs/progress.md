@@ -3,11 +3,11 @@
 ## 現在
 
 M1の実装とローカル通過条件を完了し、M2の入力キュー・コマンド解析を実装・検証した。M0の実装とローカル代替検証も完了。開始時点には設計文書3件のみで、コードとコミットはなかった。
-原バイト保持は31f1873でコミットし、正式CI/性能まで成功。現在は検証済みのVisual/ローカルマーク/テキストオブジェクト/カウント再選択を主ツリーへ接続した。先行6回帰はAPI未実装で失敗後、取り込み後の全362 Rust/ignore0、fmt、clippyが成功。141ソース/Cargoを固定し、正式全CIを実行中で、release性能は全10条件・各100サンプルが成功。別コピーのマーク実装も388 Rust/ignore0と全追加native/ptyの予備正式ゲートに成功。生成M2のV2入力10,000を固定し、native採取と最初の不一致診断を開始した。特殊/ファイルマークの残件、M2の全機能込み生成10,000件、M3〜M5、最終clone検証は未達。
+原バイト保持は31f1873でコミットし、正式CI/性能まで成功。現在は検証済みのVisual/ローカルマーク/テキストオブジェクト/カウント再選択を主ツリーへ接続した。先行6回帰はAPI未実装で失敗後、取り込み後の全362 Rust/ignore0、fmt、clippyが成功。141ソース/Cargoを固定した正式全CIとrelease性能が終了値0で成功し、Visualの選択適用/描画2項目を完了した。別コピーのマーク実装も388 Rust/ignore0と全追加native/ptyの予備正式ゲートに成功。生成M2のV2入力10,000を固定し、native採取と最初の不一致診断を開始した。特殊/ファイルマークの残件、M2の全機能込み生成10,000件、M3〜M5、最終clone検証は未達。
 
 ## 作業の範囲と検証計画
 
-全体はM0〜M5とリリース検証。前turnは原バイト保持31f1873と予備検証記録b244108をコミットしたためprogress。現在のT2はVisualの主CIを固定して完走させ、特殊/ファイル/PC markの予備正式検証を完了し、M2生成10,000入力の反例を解消する。coding-explore/implement/debugの手順で、先行失敗、native観測、固定ELFの比較、crate/全workspaceの順に進める。予備の検証後に主ツリーへ接続し、正式CI/性能の対象ソースを固定する。次の未完了部分は別の一時コピーを使う。新規依存/外部送信/質問なし。Visual/マークの完成、M2生成10,000件、M3〜M5、最終cloneは全体goalのまま保持する。
+全体はM0〜M5とリリース検証。前turnはマーク予備正式検証と生成コーパスの記録2a3455fをコミットしたためprogress。現在のT2はVisualの主CIを固定して完走させ、特殊/ファイル/PC markの予備正式検証を完了し、M2生成10,000入力の反例を解消する。coding-explore/implement/debugの手順で、先行失敗、native観測、固定ELFの比較、crate/全workspaceの順に進める。予備の検証後に主ツリーへ接続し、正式CI/性能の対象ソースを固定する。次の未完了部分は別の一時コピーを使う。新規依存/外部送信/質問なし。Visual/マークの完成、M2生成10,000件、M3〜M5、最終cloneは全体goalのまま保持する。
 
 ## 次の作業
 
@@ -602,7 +602,7 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - 予備720状態の5回目は720/720でreturncode0だったが、並行したcargo test --workspaceがexamplesの実行ファイルも更新し得ると判明した。これらの予備集計は診断履歴であり、固定版の最終完了の根拠へ使わない。differential.pyへRV_DIFF_DRIVERのパス指定を追加し、以後はビルドしたELFを/tmp/rust-vim-visual-diff-driver-frozenへコピーして固定する。主ツリーraw CIはソース固定でdebug examplesを更新する別ビルドを実行しておらず、この問題の影響を受けない。
 - 予備の再検証は/tmp/rust-vim-visual-stage-validate-result.json/log、ハンドル71088で継続中。fmt/clippy/全workspaceは全349 Rust/ignore0で成功し、固定ドライバによる183状態も成功した。開始ソースとELFのhashは同-stage-frozen.jsonへ保存。固定ドライバで720全状態、既存ローカルマーク282状態、Visual pty6件、終了時のソース/ELF不変を確認するまで予備実装を完了としない。反転解除の制御列と既存ptyの観測トークンの照合もここで確認する。予備のソースは主ツリーへ未反映である。
 
-<!-- #TODO(agent): DEFERRED M2 finish Visual/text-object/counted-reselection/mark commands and full 10000-case corpus before M3. -->
+<!-- #TODO(agent): DEFERRED M2 finish special/file/context marks, full 10000-case corpus and automatic minimization gates before M3. -->
 
 
 ## Visual基本予備の固定版検証とチェックポイント
@@ -707,3 +707,22 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - 生成V2の入力SHA-256はf15834fe6c5ea0996e7d2706cd9cede6d1e0efb35ef9945e2c18725b436a06b3。100観測時点はerror0で、全10,000の採取を継続。採取済み状態を最新固定mark driverへ比較する診断は/tmp/rust-vim-diagnose-generated-v2.py、結果同-generated-v2-diagnosis1.log/-differences1.json。この予備診断は採取済み件数しか数えず、10,000一致の通過条件へ先に加えない。
 
 - 再開用メモ: main runtime34件（Rust/Python/Shell）と文書4件の差分を読取。Visual geometry/text object/undo/renderer/TUI、native/Ptyの期待値とCI接続を照合し、主ツリーgit diff --check成功。Runtimeは既にmainの362 Rust/fmt/clippyと同一ソースの予備native/ptyで実行証拠があるが、主全CIの末尾は未到達なのでVisual項目をまだ閉じない。M2生成V2の最初の329比較は256一致、field差分はmarks72件/registers3/cursor3/text2（重複fieldあり）。失敗全文は同-generated-v2-differences1.jsonへ保持。charwise putの.が挿入開始ではなく末尾へ置かれる反例（index4/8/21等）が最初の切り分け候補。これは読取からの仮説で、生成copyのRustはまだ変更していない。
+
+## 生成V2のキー配送の切り分けと最初の修正
+
+- 前goal turnは388 Rustとmark予備正式ゲート/生成329の反例を記録し2a3455fをコミットしたためprogress。再開時に作業指示/本記録を読み、主CIとnative採取プロセスが実際に生存することをpsで確認した。主141・mark予備148 sourceは変更しない。以後の修正は生成copy31u141kqだけで行う。
+- charwise putの.は末尾ではなく挿入開始点であることを直接native観測（同-generated-put-change-native.json）で確認。生成copyへ新規generated_regressionsを先に追加し実際の位置不一致exit101（同-generated-put-before.log）後、putのset_change_markをoperation_startへ揃え、同-after.logで成功。
+- cursor差分133/171はTab上の上下移動が左端の表示列0を使う点。先行unit（Tab単独行からabcdefghiへj）は失敗（同-generated-tab-before.log）、desired columnの初期化を既存cursor_column（Tabの右端セル）へ揃え同-after.logで成功。
+- 本文差分25/232は再度nativeでも同じ結果だったが、pty出力を/tmp/rust-vim-generated-232-native.ansiへ採取してEsc O QがSS3のF2として扱われることを診断した。Vim起動をset ttimeout ttimeoutlen=1へ変え、各キーを10msで配送する条件にすると、同じ入力のnativeがRustと全状態一致（同-generated-key-escape-25.json/-232.json）。これはアプリのOやcの不具合ではない。新規Python NativeKeyDelivery unitは旧harnessで失敗し、設定後成功（同-generated-escape-before/after.log）。観測項目や期待する論理キーを変更して通していない。
+- 旧pilot/v2の採取は、タイムアウト再試行ではなく、この確認済み配送欠陥を理由にcollectorだけをSIGTERMで終了（同-generated-collector-stop.json）。旧結果JSONはreturncode -15を保存。元の10000 canonical入力と採取済み状態/ログは削除しない。元のpty子は親終了でHUP終了し、現在は新collectorの4ptyだけ。主CIには手を触れていない。
+- 正式V2は同じseed/入力/fieldを使い、配送設定を含むmanifestと新しいroot=/tmp/rust-vim-generated-native-v2-keys/へ全件再採取する。SHAは旧V2と同じf15834fe6c5ea0996e7d2706cd9cede6d1e0efb35ef9945e2c18725b436a06b3。結果同-generated-native-v2-keys-result.json/log（ハンドル53519、ラッパー同-collect-generated-native-v2-keys.py）。旧v2のnativeは端末フレーミングが違うため新しいapp修正のオラクルとして混ぜない。生成copyのfmt/clippy/全workspaceは同-generated-workspace1-result.json/logで開始（ハンドルはtool参照）。
+
+- ttimeoutlen=1という最初の配送修正はEscape/O/Qの回帰だけを満たしたが、録画macroへVim内部のK_SPECIAL/KS_EXTRA/KE_NOP（80 FD 61）を追加する副作用があった。新しいmacro原byte回帰が失敗し（同-generated-escape-nop-before.log）、Vim getchar.c/vgetorpeekのtimedout&&c==ESCが直接gotchars(nop_buf)することを確認した。modifier付きEscape（CSI 27;1u）も後続O/Qと再解釈され、この候補は実装しない。どちらもfield正規化で隠さず不採用の証拠を残す。
+- 生成copyのharnessは既定のVim timeout設定へ戻し、Escapeに続けてCSI 0;0RのCPR応答を送る。term.c/handle_csiはこの応答をKE_IGNOREとして消費し、handle_u7_responseは行2以外でambiwidthを変えず、getcharはキーとして録画しない。これでEscapeをSS3の前置きとせず、timeout由来Nopも作らない。logical cursor/本文を動かさないこととmacro原byteをPython2回帰で確認し、ともに成功（同-generated-escape-cpr-after.log）。これは時刻待ちではなく端末プロトコル境界の明示であり、入力/比較field/原macrobyteは維持する。
+- keys版collectorはこの副作用を理由に停止（同-generated-collector-stop2.json、終了値-15）。元データは保持。現在の正しい採取先は/tmp/rust-vim-generated-native-v2-cpr/、結果同-generated-native-v2-cpr-result.json/log、ラッパー同-collect-generated-native-v2-cpr.py。manifestへharness SHAとCPR配送条件を含め、canonical10000入力SHAは同じf15834...06b3。v1/v2/keysのoracleは再利用せず、新しいCPR版だけを最新比較へ使う。生成stageのworkspace1は2026-11-06T04:40:48Z returncode0（put/Tab修正後390 Rust/ignore0、fmt/clippy/build、同-generated-workspace1-result.json/log）。その後の変更はharnessとPython回帰だけ。
+
+## 主ツリーVisualの正式完了
+
+- 主CIは2026-11-06T04:50:24Z returncode0（/tmp/rust-vim-visual-main-ci-result.json/log、元ハンドル54197）。141ソース/Cargoは開始manifestと全一致。362 Rust/ignore0、fmt、全target/feature clippy警告0、全build、全既存ptyとVisual6、空保存14、通常2671/mark78/事前reg36/Block853/特殊reg480/指定差異2、undo809、repeat2943、macro895、raw72、Visual720、objects1851、counts320、localmark282、clipboard258/X11、clipboard pty6、core mark Transaction63/undo189/編集後4、Python4が成功した。途中の観測を終了値へ読み替えず、ラッパーの厳密なreturncode0を確認した。
+- 全feature release性能は先記のbench returncode0と同じ141ソース。起動最大2.280467ms、100MB最大ASCII192.686235/Unicode256.567089/単一行209.587341ms、入力p99最大0.736916ms、最大sample0.909367ms。release ELFのSHA-256は686524020b2a2bd3fa5cca4c83a93f8b936b18dc4ff82e03fab1d003639ea3dc。最終cloneゲートではない。
+- 主変更runtime34件（core3/engine19/view3/tui2/Python6/Shell1の実際のpathはgit diffを参照）は全CIでexecuted。文書5件（design/decisions/progress/checklist/third-party）は仕様・native観測・残件を照合してinspected。Visualの選択適用と描画の2項目だけをチェックし、仮を外す。マーク全体/生成10000/自動最小化/M2通過条件はまだ未チェック。M3〜M5と最新cloneはDEFERRED、人の確認待ちは既存4件のみ。主の検証対象sourceにUNVERIFIED残件0、goal全体はactive/PARTIAL。

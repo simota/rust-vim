@@ -1,6 +1,8 @@
 //! I/Oを行わない同期編集エンジン。
 use rv_core::{Buffer, Pos};
 mod block_put;
+mod visual;
+pub use visual::VisualKind;
 mod clipboard;
 pub use clipboard::Clipboard;
 mod delete;
@@ -40,6 +42,11 @@ pub enum Mode {
     #[default]
     Normal,
     Insert,
+    Visual {
+        anchor: Pos,
+        kind: VisualKind,
+        replay: bool,
+    },
 }
 use slotmap::{SlotMap, new_key_type};
 
@@ -172,6 +179,7 @@ pub struct Editor {
     buffer_numbers: std::collections::HashMap<BufferId, u32>,
     next_buffer_number: u32,
     last_change: Option<repeat::Change>,
+    last_visual: Option<visual::Shape>,
     pending_change: Option<repeat::Change>,
     insert_count: u32,
     insert_open_line: bool,
@@ -197,7 +205,9 @@ pub struct Editor {
 impl Default for Editor {
     fn default() -> Self {
         let mut buffers = SlotMap::with_key();
-        let buffer = buffers.insert(Buffer::default());
+        let mut initial = Buffer::default();
+        visual::initialize_marks(&mut initial);
+        let buffer = buffers.insert(initial);
         let mut windows = SlotMap::with_key();
         let active_window = windows.insert(Window {
             buffer,
@@ -230,6 +240,7 @@ impl Default for Editor {
             buffer_numbers: [(buffer, 1)].into_iter().collect(),
             next_buffer_number: 1,
             last_change: None,
+            last_visual: None,
             pending_change: None,
             insert_count: 1,
             insert_open_line: false,
@@ -259,6 +270,7 @@ impl Editor {
         let mut editor = Self::default();
         let buffer = editor.windows[editor.active_window].buffer;
         editor.buffers[buffer] = Buffer::new(text);
+        visual::initialize_marks(&mut editor.buffers[buffer]);
         editor
     }
     pub fn set_viewport(&mut self, topline: usize, top_screen_row: usize) {

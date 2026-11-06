@@ -1,6 +1,8 @@
 //! Vim 8.2のcurrent_word/current_quote/current_blockを基準とする範囲選択。
 use crate::{MotionKind, MotionResult, Operator, TextObject};
 use rv_core::{Buffer, Pos};
+mod visual;
+pub(super) use visual::select as select_visual;
 
 // 空行と行末で選択のカウントが変わるため、行末のNUL相当位置も走査する。
 #[derive(Clone, Copy)]
@@ -468,8 +470,17 @@ fn quote(buffer: &Buffer, pos: Pos, count: u32, around: bool) -> Option<(Pos, Po
     Some((start, end.pos, MotionKind::Exclusive))
 }
 fn paren(buffer: &Buffer, pos: Pos, count: u32, around: bool) -> Option<(Pos, Pos, MotionKind)> {
+    paren_from(buffer, pos, count, around, true)
+}
+fn paren_from(
+    buffer: &Buffer,
+    pos: Pos,
+    count: u32,
+    around: bool,
+    skip_opening: bool,
+) -> Option<(Pos, Pos, MotionKind)> {
     let mut from = Cursor::new(buffer, pos);
-    if from.character() == Some('(') {
+    if skip_opening && from.character() == Some('(') {
         from.inc();
     }
     let mut backward = from;
