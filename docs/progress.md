@@ -1151,3 +1151,12 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - engineへ読み取り専用buffer_name_by_numberを追加し、rv-exでASCII数字列をchecked u32へ解析して既存修飾子処理へ渡した。未登録/無名/overflowは保存と後続を実行せずエラーにする。先行2テストは未対応エラーでexit101（同-number-before.log）、実装後変更crate tests成功（同-number-after.log）。番号1/先頭ゼロ/修飾子/接尾辞、0と2の代替名、未登録とoverflowを同じ入力で検証した。
 - 同-number-result.json/checks.logは2026-11-06T10:16:50.467974Z returncode0（session50582）。変更crate tests、fmt check、workspace/all-targets/all-features clippy -D warnings、workspace/all-features tests538/ignore0、ex-driver build、3本文×8操作のNative全状態/保存バイト24件が成功。保存/読込/強制再読込/代替名/エラーを含む。CIへ新差分1行を追加し旧行保持、sh -n/git diff --checkを確認、同-number-audit.jsonへterminal0/538/ignore0/24を記録した。Rust3/Python1は実行検証、ci.shは構文/配線/保持/追加コマンド実行、design/decisions/progressはコード・Native・実測へ照合。既存コーパスや比較fieldを保持した。
 - 今回の単位を全CI/最新clone/性能の完了とは扱わない。環境/glob/ユーザー名home/filename置換、他M3/M4/M5/最新clone全条件は未達でファイルMVPチェックは保留。goal active/PARTIAL、人の確認待ちは既存4件のみ。次はI/O境界での環境展開など残るfilename処理を進める。
+
+
+## 環境変数展開の前処理
+
+- 前turnはc813ed0で番号展開をコミットしたprogress。今回も作業指示/進捗を再読し、Nativeのexpand関数11観測（/tmp/rust-vim-env-native.json）と実Ex保存先9観測（同-env-ex-native.json）を比較した。未定義/空値は後段展開が関わり、単純に環境値を置換するだけでは一致しないと判明。基準Vimのmisc1.c expand_env_escとfilepath.cの後段委譲を確認した。
+- I/O側へexpand_environmentを追加。callbackによる名前指定の参照、定義済み非空値の非再帰展開、$NAME/${NAME}、slash重複、escape/未定義/空値/不完全brace保持、原バイトを検証した。先行2テストはAPI未定義でexit101（同-env-before.log）、実装後rust-vim全tests成功（同-env-after.log）。Ex/workerへはまだ接続していない。
+- environment-driverと差分scriptを追加し、合成環境変数RV_PATH_TESTの5値×4式の20結果をNativeの実保存先へバイト照合。日本語/空白/brace/接尾辞が一致し、保存本文も確認。子環境へ指定した変数以外を変更せず、参照callbackも当該名だけを許可する。CIへexample buildと差分1行を追加した。
+- 同-env-result.json/checks.logは2026-11-06T10:20:03.886962Z returncode0（session16561）。変更crate tests、fmt check、workspace/all-targets/all-features clippy -D warnings、workspace/all-features tests540/ignore0、driver build、Native20件が成功。同-env-audit.jsonへterminal0/540/ignore0/20/既存CI保持を記録し、sh -n/git diff --check成功。Rust4/Python1は実行検証、ci.shは構文/配線/保持/追加実行で検証、decisions/progressは実装・実測へ照合。
+- 前処理20件はEx環境展開の全状態一致や未定義/空変数の最終結果を証明しない。次は未解決値の後段処理とwildcard境界をNativeで固定し、環境展開を要求・応答へ接続する。ファイルMVP/他M3/M4/M5/最新clone全条件は未達、goal active/PARTIAL、人の確認待ちは既存4件のみ。

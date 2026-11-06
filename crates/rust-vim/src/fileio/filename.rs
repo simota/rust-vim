@@ -154,3 +154,51 @@ pub fn resolve_filename_modifiers(
 pub fn startup_filename(path: &Path, cwd: &Path) -> PathBuf {
     path_modifiers(path, ":.", cwd, None).0
 }
+
+/// 環境展開の前処理。未定義/空の値とescapeは後段の展開のため保持する。
+pub fn expand_environment(
+    path: &Path,
+    mut lookup: impl FnMut(&OsStr) -> Option<std::ffi::OsString>,
+) -> PathBuf {
+    use std::os::unix::ffi::OsStringExt;
+    let input = path.as_os_str().as_bytes();
+    let mut output = Vec::new();
+    let mut at = 0;
+    while at < input.len() {
+        if input[at] == b'\\' && at + 1 < input.len() {
+            output.extend_from_slice(&input[at..at + 2]);
+            at += 2;
+            continue;
+        }
+        if input[at] == b'$' {
+            let start = at + 1;
+            let braced = input.get(start) == Some(&b'{');
+            let name_start = start + usize::from(braced);
+            let mut end = name_start;
+            while end < input.len()
+                && if braced {
+                    input[end] != b'}'
+                } else {
+                    input[end].is_ascii_alphanumeric() || input[end] == b'_'
+                }
+            {
+                end += 1;
+            }
+            if (!braced || input.get(end) == Some(&b'}')) && end > name_start {
+                let tail = end + usize::from(braced);
+                if let Some(value) = lookup(OsStr::from_bytes(&input[name_start..end]))
+                    .filter(|value| !value.is_empty())
+                {
+                    let value = value.as_bytes();
+                    output.extend_from_slice(value);
+                    at =
+                        tail + usize::from(value.ends_with(b"/") && input.get(tail) == Some(&b'/'));
+                    continue;
+                }
+            }
+        }
+        output.push(input[at]);
+        at += 1;
+    }
+    std::ffi::OsString::from_vec(output).into()
+}

@@ -117,3 +117,50 @@ fn startup_filename_shortens_cwd_children_and_preserves_outside_names() {
         Path::new("/outside/file")
     );
 }
+
+#[test]
+fn environment_preprocessing_expands_values_once_and_joins_separators() {
+    use std::ffi::{OsStr, OsString};
+    for (input, expected) in [
+        ("$NAME/file", "dir/file"),
+        ("${NAME}/file", "dir/file"),
+        ("$DIR/file", "dir/file"),
+        ("$NAME-tail", "dir-tail"),
+        ("$OTHER", "$NAME"),
+        ("${NAME", "${NAME"),
+        (r"\$NAME", r"\$NAME"),
+        ("$MISSING/$EMPTY", "$MISSING/$EMPTY"),
+    ] {
+        let output = rust_vim::fileio::expand_environment(Path::new(input), |name| {
+            if name == OsStr::new("NAME") {
+                Some(OsString::from("dir"))
+            } else if name == OsStr::new("DIR") {
+                Some(OsString::from("dir/"))
+            } else if name == OsStr::new("OTHER") {
+                Some(OsString::from("$NAME"))
+            } else if name == OsStr::new("EMPTY") {
+                Some(OsString::new())
+            } else {
+                None
+            }
+        });
+        assert_eq!(
+            output.as_os_str(),
+            Path::new(expected).as_os_str(),
+            "{input}"
+        );
+    }
+}
+
+#[test]
+fn environment_preprocessing_keeps_raw_bytes_in_values_and_paths() {
+    use std::{
+        ffi::{OsStr, OsString},
+        os::unix::ffi::{OsStrExt, OsStringExt},
+    };
+    let output =
+        rust_vim::fileio::expand_environment(Path::new(OsStr::from_bytes(b"$NAME/\xfe")), |_| {
+            Some(OsString::from_vec(b"dir-\xff".to_vec()))
+        });
+    assert_eq!(output.as_os_str().as_bytes(), b"dir-\xff/\xfe");
+}
