@@ -77,56 +77,60 @@ pub struct Regex {
     visuals: usize,
     options: CompileOptions,
 }
-// Only the positive/unknown distinction of Native nfa_max_width is needed
-// for scheduling. Each split increases recursion depth, including later
-// splits along the same path; a depth above four is unknown.
-fn bounded_lookbehind(expr: &Expr) -> bool {
-    fn shape(expr: &Expr) -> Option<(bool, usize)> {
-        let (positive, splits) = match expr {
+// Native nfa_max_width counts splits along each path and stops above depth four.
+fn lookbehind_width(expr: &Expr) -> Option<usize> {
+    fn shape(expr: &Expr) -> Option<(usize, usize)> {
+        let (width, splits) = match expr {
             Expr::Literal('\n')
             | Expr::Any(true)
             | Expr::Class { newline: true, .. }
             | Expr::Backreference(_) => return None,
-            Expr::Literal(_) | Expr::Any(false) | Expr::Class { .. } | Expr::Composed { .. } => {
-                (true, 0)
-            }
+            Expr::Literal(c) => (c.len_utf8(), 0),
+            Expr::Any(false) => (21, 0), // Fixed Vim's MB_MAXBYTES.
+            Expr::Class { native_width, .. } => ((*native_width)?, 0),
+            Expr::Composed { native_width, .. } => (*native_width, 0),
             Expr::Group { expr, .. } => return shape(expr),
             Expr::Sequence(nodes) => {
-                let mut result = (false, 0);
+                let mut result = (0usize, 0usize);
                 for node in nodes {
-                    let (positive, splits) = shape(node)?;
-                    result.0 |= positive;
-                    result.1 += splits;
+                    let (width, splits) = shape(node)?;
+                    result.0 = result.0.checked_add(width)?;
+                    result.1 = result.1.checked_add(splits)?;
                 }
                 result
             }
             Expr::Alternative(nodes) => {
-                let mut result = (false, 0);
+                let mut result = (0, 0);
                 for (i, node) in nodes.iter().enumerate() {
-                    let (positive, splits) = shape(node)?;
+                    let (width, splits) = shape(node)?;
                     // Native builds alternatives as left-associative splits.
                     let branches = (nodes.len() - 1).min(nodes.len() - i);
-                    result.0 |= positive;
-                    result.1 = result.1.max(splits + branches);
+                    result.0 = result.0.max(width);
+                    result.1 = result.1.max(splits.checked_add(branches)?);
                 }
                 result
             }
-            Expr::Repeat { max: Some(0), .. } => (false, 0),
+            Expr::Repeat { max: Some(0), .. } => (0, 0),
             Expr::Repeat {
                 expr,
                 min,
                 max: Some(max),
                 ..
             } => {
-                let (positive, splits) = shape(expr)?;
-                (positive, splits * *max as usize + (*max - *min) as usize)
+                let (width, splits) = shape(expr)?;
+                (
+                    width.checked_mul(*max as usize)?,
+                    splits
+                        .checked_mul(*max as usize)?
+                        .checked_add((*max - *min) as usize)?,
+                )
             }
             Expr::Repeat { max: None, .. } => return None,
-            _ => (false, 0),
+            _ => (0, 0),
         };
-        (splits <= 4).then_some((positive, splits))
+        (splits <= 4).then_some((width, splits))
     }
-    shape(expr).is_some_and(|(positive, _)| positive)
+    shape(expr).map(|(width, _)| width)
 }
 struct Emitter {
     backtracking: bool,
@@ -220,7 +224,7 @@ impl Emitter {
                     format!("{guard}{body}")
                 }
             }
-            Expr::Composed { base, marks } => {
+            Expr::Composed { base, marks, .. } => {
                 let base = base.map_or_else(|| ".".to_owned(), |c| format!("(?-i:{})", literal(c)));
                 let body = self.cluster(base.clone(), !self.backtracking || marks.is_empty());
                 self.native_atom(&base, body, Some(marks.clone()), 95)
@@ -249,6 +253,7 @@ impl Emitter {
                 items,
                 newline,
                 case_sensitive,
+                ..
             } => {
                 let mut contents = String::new();
                 let mut named = String::new();
@@ -384,7 +389,7 @@ impl Emitter {
                 }
                 let guard = self.guard(Guard::Look {
                     kind: *kind,
-                    bounded: bounded_lookbehind(expr),
+                    width: lookbehind_width(expr),
                     program: std::sync::Arc::new(program),
                 });
                 format!("{declarations}{guard}")

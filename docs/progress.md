@@ -2,8 +2,9 @@
 
 ## 現在
 
-M0/M1/M2の実装とローカル通過条件を完了。M3はExパーサ/Executor、非同期ファイル操作、名前展開、shell系とglobal Bool/Intオプション、Exのd/y/m/t、正規表現の基礎、Ex検索アドレス、通常/Visualの同期検索を実装した。パーサfuzzは正規表現/Exを各1801秒走査して成功した。hlsearch/incsearchのワーカーと描画も接続した。iskeywordの文字表パーサと共有する文字種の基礎をcoreへ追加し、既定のLatin1分類2文字を修正した。最新のworkspaceテストは787件/ignore0、fmt・clippy・build成功。詳細なNative/pty検証結果は末尾に記録する。
-iskeywordの境界と構成原子を実装し、結合列を含む非線形の行にも共有ステップを接続した。非結合行の捕捉/報告位置も共有NFAへ接続した。通常dotの捕捉offsetと先頭*の構成原子の反例、未対応構文の拒否の監査、置換/global/マッピング、setのローカル定義/値とファイルMVP残件、M3全体の差分条件、M4/M5、最新cloneでの全CI/リリース検証は未達。goal active/PARTIAL。
+M0/M1/M2の実装とローカル通過条件を完了。M3はExパーサ/Executor、非同期ファイル操作、名前展開、shell系とglobal Bool/Intオプション、Exのd/y/m/t、正規表現、検索アドレス、同期検索とhlsearch/incsearchを実装した。構成原子の捕捉offset、先頭star、POSIX空白のNUL、後読みの評価順と走査窓を修正した。最新workspaceは806件/ignore0、fmt・clippy・build成功。Native/ptyの確定結果と実行中のParser fuzzは末尾を正とする。
+
+POSIXのlower/upper/printのUnicode所属に74反例を確認した。未対応構文の拒否の監査、置換/global/normal/マッピング、setのローカル定義/値とファイルMVP残件、M3全体の差分条件、M4/M5、最新cloneでの全CI/リリース検証は未達。goal active/PARTIAL。
 
 ## 作業の範囲と検証計画
 
@@ -11,7 +12,9 @@ iskeywordの境界と構成原子を実装し、結合列を含む非線形の�
 
 ## 次の作業
 
-次は通常dotの捕捉offsetと、先頭でliteralになる*の構成原子を修正する。ábc上の\(.\|a\)..と\(.\|a\).\@=..は全体rangeが一致する一方、Nativeのcaptureはá、Rustはaになる。*́への同じpatternもNative一致/Rust不一致である。後順位のscalarが共有ステップを短くしても、先行dotが置いた捕捉offsetは元のclenを保つ必要がある。初期StarのParser fallbackも構成原子へまとめる必要がある。未対応構文の拒否の監査は続け、正規表現全体のチェックは開いたままにする。続く置換/global/マッピング、setのローカル定義/値、ファイル名補完/制御文字とfilename残構文も保持する。既存のEx差分をMVP各コマンド5件以上/合計100件以上のM3全体条件の達成とは扱わない。engineからrv-exへの逆依存とライブラリのI/Oを追加しない。
+次はPOSIXクラスlower/upper/printのUnicode所属を先行テストから直す。独立576ケースで74不一致（target/regex-posix-unicode-probe.json）。NamedのRust POSIXクラスはASCIIである一方、固定Vimのlower/upperはUnicodeの単純な大小変換、printは既定isprintとutf_printableを使う。固定ソース/実際のNativeを正とし、Rustの新しいUnicode分類へ近似しない。
+
+後読み/クラス認識を変更したParserの30分fuzzはsession56887、target/fuzz-results/regex_parserで実行中。終了前に成功としない。前のParser fuzzは1,801秒・6,907,940回で成功して別途保存済み。未対応構文の拒否の監査と正規表現全体のチェックは開いたままにする。続く置換/global/マッピング、setのローカル定義/値、ファイル名補完/制御文字とfilename残構文も保持する。既存のEx差分をMVP各コマンド5件以上/合計100件以上のM3全体条件の達成とは扱わない。engineからrv-exへの逆依存とライブラリのI/Oを追加しない。
 
 ## 最新M2の検証証拠
 
@@ -1662,3 +1665,19 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - 最終非線形/tmp/rust-vim-behind-nonlinear-result.jsonは2026-11-06T23:17:50.628054Z returncode0。既存1,813件の先頭を保つ1,909件が全範囲/全10capture/error一致。Pythonの追加ブロックの字下げを整えた後も全96入力が同一で、保存artifactの1,909入力が現在のscriptと同一であることを照合した。
 - 最終既存比較/tmp/rust-vim-behind-regressions-result.json/regressions.logは2026-11-06T23:17:58.728811Z returncode0。構成4,178/制御7,710/構文2,045（対応一致1,765/明示拒否280）/regex162/単語境界2,049/ハイライト79/通常検索200/入力119、検索pty11/hlsearch pty1/incsearch pty1・端末復元が成功。通常検索の全43register/71mark/元ファイルbytesと入力比較の全文/cursor/保存pattern/command/全文styleを維持した。明示拒否280はNative一致に含めない。
 - Rust4ファイルを変更crate/全workspace/Native/pty、Python1ファイルを非線形1,909件、文書3ファイルをコードと実測へ照合する。8変更ファイルのhash・terminal結果・維持した1,813入力を/tmp/rust-vim-behind-audit.jsonへ保存する。依存追加/core/engine変更/実NUL byte/追加TODO/FIXME/DEFERREDなし、git diff --check成功。Parser fuzzは動作中のまま維持する。最新cloneの全CI/最新release性能の代用にはしない。
+
+## 後読みの走査窓とクラス認識の改行（2026-11-07）
+
+- 前turnは704c93dで捕捉/クラス/後読み評価順をコミットしておりprogress。再開後に作業指示/最新進捗を再読し、coding-debug/plan/implementを適用。goal全体をM0〜M5と最終リリース条件のまま維持した。記録済みの走査窓の先行単体はexit101（/tmp/rust-vim-window-before.log）。
+- Nativeは推定最大byte幅からUTF-8/結合列の基底へ戻すが、従来は常に行頭から走査していた。既存の幅の正/未知判定を具体的な最大幅へ置き換え、保留した子にも同じ幅を渡す。Composedの正規化前の重複byte数、Classの元の表記から認識するNative幅をASTに保持する。未知/0とsplit深さ4超過は従来どおり行頭から、正の幅はbyte境界と既存candidate_startの基底へ戻す。新NFA/VM/依存や本文の全体正規化は追加しない。
+- 先行単体を含むrv-regex89件は成功（同-after.log）。元のNative6診断が同-native-six.logで成功。Unicode/Arabic/長い列/反復/否定/クラス/重複構成文字の独立646件は同-expanded-native.logで成功。引用とcollection内の構成文字の14診断は初回Python raw literalの末尾引用が不正でSyntaxError（同-source-native.logの初回）。chr(92)で修正し、14件とも成功した。重複構成文字のソース幅とクラスの認識幅の2単体も追加した。
+- 関連するクラス認識の16診断は9不一致（同-class-nl-native.log/target/regex-window-class-nl-probe.json）。固定Cは一般collectionより先に[0-9]等を組み込みへ認識し、このとき生LF/NULを行境界へ昇格する。先行単体がexit101（同-class-nl-before.log）。認識された改行ありのクラスだけnewlineを設定して文字NULの所属を外し、一般collectionは維持する。修正後全crateが成功（同-class-nl-after.log）、16診断も成功（同-class-nl-fixed.log）。5 magic/12クラス表記/3改行表記/肯定否定/前後位置/6入力の4,320件を既存制御7,710件へ追加した。
+- 最初の/tmp/rust-vim-window-checks-result.jsonは23:25:51.999931Z returncode0、同-final-checks-result.jsonは23:27:41.423757Z returncode0だが、後続のクラス改行修正を含まないので最新の代用にしない。最終同-complete-checks-result.json/complete-checks.logは2026-11-06T23:30:04.966012Z returncode0。rv-regex92、fmt、workspace/all-targets/all-features clippy -D warnings、workspace/all-features tests806/ignore0、全feature build、regex/incsearch/ex/diff driver build、ci.shのsh -nが成功。
+- 同-controls-result.json/controls.logは2026-11-06T23:30:16.963782Z returncode0で12,030件の全範囲/全10capture/errorが一致。既存7,710件は先頭へ保つ。非線形は既存1,909件を保ち660件追加の2,569件。全件と既存Native/ptyのterminalを確認して続けて記録する。最新clone全CI/最新release性能の代用にはしない。
+- 前Parser fuzz session15398は2026-11-06T23:22:36.689370Z returncode0/status passed、Done 6,907,940 runs in 1,801 seconds、wall1812.364秒、peakRSS518MB、artifact0、corpus5,140で終了した。lockと対象ast.rs/coreの文字表のhash不変を確認し、result/run.logを/tmp/rust-vim-atom-fuzz-complete-result.json/run.logへ保存した。Emitter等は開始時manifestと異なるので全source一致とは扱わず、Parserだけの証拠にする。
+- 今回のParser変更は前fuzzの終了後に実施した。全検査の後に新たにscripts/fuzz.py regex_parserを30分で起動（開始2026-11-06T23:30:41.992155Z、session56887、child2713263）。固定nightly2026-11-06、cargo-fuzz0.13.2、seed2026110701、ASan、最大16,384 byte、RSS1024MBと従来のcorpus/seedsを維持する。現在のsource hashを記録し、実行中のプロセスを確認した。成功は終了後に判定する。
+- 次の独立POSIX Unicode576診断でlower/upper/printと否定に74不一致（/tmp/rust-vim-posix-unicode-before.log、target/regex-posix-unicode-probe.json）。lower8/upper8/print21が各肯定否定で異なる。Vimのcasemap=internal,keepascii、isprint=@,161-255を実際に読み出し、固定Cのutf_islower/utf_isupper/utf_printable/vim_isprintcまで原因を絞った。RustのASCII POSIXへ直接写像していたためで、今回の走査窓とは別の既存不具合。未対応ラベル/意図的差異/人の確認待ちへ移さず次に直す。
+- M3の他残件・M4/M5・最新clone全条件は未達。人の確認待ちは5件のまま、goal active/PARTIAL。
+- 最終非線形/tmp/rust-vim-window-complete-nonlinear-result.json/complete-nonlinear.logは2026-11-06T23:34:23.741475Z returncode0。2,569件の全範囲/全10capture/errorが一致し、現在scriptの入力とartifact入力が同じこと、既存1,909件の先頭を保つことも照合した。
+- 最終既存比較/tmp/rust-vim-window-complete-regressions-result.json/complete-regressions.logは2026-11-06T23:34:42.889025Z returncode0。構成4,178/制御12,030/構文2,045（対応一致1,765/明示拒否280）/regex162/単語境界2,049/ハイライト79/通常検索200/入力119、検索pty11/hlsearch pty1/incsearch pty1と端末復元が成功。通常検索の全43register/71mark/元ファイルbytes、入力比較の全文/cursor/保存pattern/command/全文styleを維持した。明示拒否をNative一致へ数えない。
+- Rust6ファイルを変更crate/全workspace/Native/pty、Python2ファイルを制御12,030/非線形2,569、文書3ファイルをコードと実測へ照合した。既存制御7,710件も先頭に残る。11変更ファイルのhash、terminal結果、維持入力、未解決POSIX74件を/tmp/rust-vim-window-audit.jsonへ保存する。依存追加/core/engine変更/実NUL byte/追加TODO/FIXME/DEFERREDなし、git diff --check成功。Parser fuzzは現在のsource manifestと一致するまま実行中。成功はまだ計上しない。

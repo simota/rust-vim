@@ -97,6 +97,31 @@ for text in ['aaaaaaaa', 'ááá', '12aa']:
         for pattern in [r'\(\(' + inner + r'\)\@<=.\)\1', r'\(' + inner + r'\ze\)\@<=.']:
             cases.append({'text': text, 'pattern': pattern})
 
+# Bound the backward scan using Native source widths and rewind whole clusters.
+for count in [10, 20, 40]:
+    for pattern in [r'\(.\{2}\)\@<=c', r'\(.\)\@<=c']:
+        cases.append({'text': 'a' + '\u0301' * count + 'b' + '\u0301' * count + 'c', 'pattern': pattern})
+for count in [0, 1, 5, 10, 20, 21, 22, 40]:
+    for a, b in [('a', 'b'), ('1', '2'), ('漢', '字'), ('ل', 'ا')]:
+        marks = '\u0301' * count
+        text = a + marks + b + marks + 'c'
+        inners = [r'.\{2}', r'\a\{2}', r'\d\{2}', r'[a-b]\{2}', r'[a-z]\{2}',
+                  r'[[:alpha:]]\{2}', r'.\{0,2}', r'.*', a + marks + b + marks,
+                  r'\%(' + a + marks + r'\|' + b + marks + r'\)\{2}']
+        for inner in inners:
+            for kind in ['<=', '<!']:
+                cases.append({'text': text, 'pattern': r'\(' + inner + r'\)\@' + kind + 'c'})
+
+# Quoted composing branches and collection tails retain their source widths.
+for mark in ['\u0301', '\u20d0']:
+    for count in [1, 2, 10, 20, 30, 40]:
+        inner = r'\%(' + chr(92) + mark * count + r'\|á\).'
+        cases.append({'text': 'a' + '\u0301' * 40 + 'b' + '\u0301' * 40 + 'c',
+                      'pattern': r'\(' + inner + r'\)\@<=c'})
+for inner in ['[a-ź]', '[a-źa-z]']:
+    cases.append({'text': 'a' + '\u0301' * 5 + 'b' + '\u0301' * 5 + 'c',
+                  'pattern': r'\(' + inner + r'\{2}\)\@<=c'})
+
 with tempfile.TemporaryDirectory(prefix='rust-vim-regex-nonlinear-') as directory:
     root = Path(directory)
     # Vim strings cannot represent an embedded NUL. Its buffer and command-line

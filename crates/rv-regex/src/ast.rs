@@ -23,6 +23,64 @@ const POSIX_NAMES: &[&str] = &[
 fn buffer_character(character: char) -> char {
     if character == '\n' { '\0' } else { character }
 }
+// Fixed Native recognizes only these range spellings as builtin classes.
+fn collection_width(source: &str) -> Option<usize> {
+    let (negated, source) = source
+        .strip_prefix('^')
+        .map_or((false, source), |s| (true, s));
+    let bytes = source.as_bytes();
+    let mut at = 0;
+    let mut config = 0;
+    let mut newline = false;
+    while at < bytes.len() {
+        if at + 2 < bytes.len() && bytes[at + 1] == b'-' {
+            config |= match &bytes[at..at + 3] {
+                b"0-9" => 2,
+                b"0-7" => 4,
+                b"a-z" => 16,
+                b"A-Z" => 8,
+                b"a-f" => 64,
+                b"A-F" => 32,
+                _ => return Some(21),
+            };
+            at += 3;
+        } else if bytes[at..].starts_with(br"\n") {
+            newline = true;
+            at += 2;
+        } else if bytes[at] == b'\n' || bytes[at] == 0 {
+            newline = true;
+            at += 1;
+        } else if bytes[at] == b'_' {
+            config |= 1;
+            at += 1;
+        } else {
+            return Some(21);
+        }
+    }
+    let width = match config {
+        2 | 4 | 98 if !negated => 1,
+        2 | 4 | 98 | 27 | 25 | 24 | 16 | 8 => 3,
+        _ => return Some(21),
+    };
+    (!newline).then_some(width)
+}
+// Native advances by the emitted scalar's UTF-8 size even when its old source
+// pointer points at a continuation byte in a quoted composing atom.
+fn quoted_composing_width(first: char, source: &str) -> usize {
+    let mut width = first.len_utf8();
+    while width < source.len() {
+        let c = if source.is_char_boundary(width) {
+            source[width..]
+                .chars()
+                .next()
+                .expect("quoted composing tail")
+        } else {
+            char::from(source.as_bytes()[width])
+        };
+        width += c.len_utf8();
+    }
+    width
+}
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Case {
     #[default]
@@ -50,6 +108,8 @@ pub enum Expr {
     Composed {
         base: Option<char>,
         marks: Vec<char>,
+        // Preserve source width before sorting and deduplicating the marks.
+        native_width: usize,
     },
     Any(bool),
     Class {
@@ -57,6 +117,8 @@ pub enum Expr {
         items: Vec<ClassItem>,
         newline: bool,
         case_sensitive: bool,
+        // Native may recognize a source range spelling as a narrower builtin.
+        native_width: Option<usize>,
     },
     StartLine,
     EndLine,
@@ -224,11 +286,14 @@ impl Lexer<'_> {
             previous = self.take().expect("composing scalar");
             marks.push(previous);
         }
+        let native_width = base.filter(|_| !leading).map_or(0, char::len_utf8)
+            + marks.iter().map(|c| c.len_utf8()).sum::<usize>();
         marks.sort_unstable();
         marks.dedup();
         Token::Atom(Expr::Composed {
             base: base.filter(|_| !leading),
             marks,
+            native_width,
         })
     }
     fn magic(&self, c: char) -> bool {
@@ -292,6 +357,7 @@ impl Lexer<'_> {
         None
     }
     fn class(&mut self, mut newline: bool) -> Result<Expr, Error> {
+        let start = self.at;
         let end = self
             .collection_end()
             .ok_or_else(|| self.error("文字クラスが閉じられていません"))?;
@@ -440,11 +506,19 @@ impl Lexer<'_> {
             normalized.push(items[at].clone());
             at += 1;
         }
+        let native_width = collection_width(&self.text[start..end]);
+        if native_width.is_none() {
+            // Native's builtin-range recognition runs before the general
+            // collection parser and promotes raw NL to a line separator.
+            newline = true;
+            normalized.retain(|item| item != &ClassItem::Char('\0'));
+        }
         Ok(Expr::Class {
             negated,
             items: normalized,
             newline,
             case_sensitive: false,
+            native_width,
         })
     }
     fn builtin(&self, c: char, newline: bool) -> Option<Expr> {
@@ -477,6 +551,7 @@ impl Lexer<'_> {
             items,
             newline,
             case_sensitive: true,
+            native_width: Some(if "dsxo".contains(c) { 1 } else { 3 }),
         })
     }
     fn special(&mut self, c: char) -> Result<Token, Error> {
@@ -687,17 +762,20 @@ impl Lexer<'_> {
                             // which cannot belong to a valid UTF-8 composing tail.
                             let mut bytes = [0; 4];
                             let encoded = c.encode_utf8(&mut bytes).as_bytes();
-                            emit!(Token::Atom(Expr::Composed {
-                                base: None,
-                                marks: vec![c, char::from(encoded[encoded.len() - 1])]
-                            }));
+                            let start = self.at - c.len_utf8() - 1;
                             while self.peek().is_some_and(rv_core::is_composing) {
                                 self.take();
                             }
+                            emit!(Token::Atom(Expr::Composed {
+                                base: None,
+                                marks: vec![c, char::from(encoded[encoded.len() - 1])],
+                                native_width: quoted_composing_width(c, &self.text[start..self.at]),
+                            }));
                         } else {
                             emit!(Token::Atom(Expr::Composed {
                                 base: Some(c),
-                                marks: Vec::new()
+                                marks: Vec::new(),
+                                native_width: c.len_utf8(),
                             }));
                             self.at -= c.len_utf8();
                         }
@@ -763,14 +841,18 @@ impl Parser<'_> {
                     .next()
                     .is_some_and(rv_core::is_composing)
             })
-            && let Some(Token::Atom(Expr::Composed { base: None, marks })) =
-                self.tokens.get(self.at)
+            && let Some(Token::Atom(Expr::Composed {
+                base: None,
+                marks,
+                native_width,
+            })) = self.tokens.get(self.at)
         {
             let marks = marks.clone();
             self.at += 1;
             Expr::Composed {
                 base: Some(base),
                 marks,
+                native_width: base.len_utf8() + native_width,
             }
         } else {
             Expr::Literal(base)

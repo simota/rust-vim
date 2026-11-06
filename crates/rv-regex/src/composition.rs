@@ -26,7 +26,7 @@ pub(super) enum Guard {
     },
     Look {
         kind: crate::Look,
-        bounded: bool,
+        width: Option<usize>,
         program: std::sync::Arc<crate::word_nfa::WordNfa>,
     },
     ClusterEnd,

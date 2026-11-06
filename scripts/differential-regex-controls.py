@@ -61,6 +61,17 @@ for prefix, opening, left, right in [
             add('\0\0', prefix + left + atom + right + r'\1')
             add('\0a', prefix + opening + negation + '[:' + name + ':]a]')
 
+# Builtin range recognition promotes raw NL before general collection parsing.
+for prefix, opening in [('', '['), (r'\m', '['), (r'\M', r'\['),
+                        (r'\V', r'\['), (r'\v', '[')]:
+    for body in ['0-9', '0-7', '0-9a-fA-F', '0-9A-Za-z_', 'A-Za-z_', 'A-Za-z',
+                 'a-z', 'A-Z', 'a-b', '0-9a', '0-90-9', '0-9́']:
+        for nl in ['\n', '\0', r'\n']:
+            for negation in ['', '^']:
+                for members in [body + nl, nl + body]:
+                    for text in ['\0', '\n', '1\nx', 'x\0y\nz', 'A\0b\n', '\0\n']:
+                        add(text, prefix + opening + negation + members + ']')
+
 with tempfile.TemporaryDirectory(prefix='rust-vim-regex-controls-') as directory:
     root = Path(directory)
     # Vim strings cannot represent an embedded NUL. Its buffer and command-line

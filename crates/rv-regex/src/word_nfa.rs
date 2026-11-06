@@ -112,6 +112,7 @@ struct Delay {
 #[derive(Clone)]
 struct PendingLook {
     kind: crate::Look,
+    width: Option<usize>,
     program: std::sync::Arc<WordNfa>,
     at: usize,
 }
@@ -624,9 +625,22 @@ impl WordNfa {
             self.bindings(&thread.slots, &runtime.bindings)
         };
         let inherited = std::mem::replace(&mut runtime.bindings, bindings.clone());
+        let start = if behind {
+            if let Some(width) = pending.width.filter(|&width| width > 0) {
+                let mut start = pending.at.saturating_sub(width);
+                while !runtime.text.is_char_boundary(start) {
+                    start -= 1;
+                }
+                crate::candidate_start(runtime.snapshot, start, 0)
+            } else {
+                0
+            }
+        } else {
+            pending.at
+        };
         let result = pending.program.run(
             Run {
-                start: if behind { 0 } else { pending.at },
+                start,
                 final_newline: false,
                 anchored: !behind,
                 end: behind.then_some(pending.at),
@@ -804,11 +818,12 @@ impl WordNfa {
                             }
                             Guard::Look {
                                 kind,
-                                bounded,
+                                width,
                                 program,
                             } => {
                                 let pending = PendingLook {
                                     kind: *kind,
+                                    width: *width,
                                     program: program.clone(),
                                     at: context.at,
                                 };
@@ -820,7 +835,8 @@ impl WordNfa {
                                 let directly = thread.pending.is_some()
                                     || self.match_follows(*next, 0)
                                     || if behind {
-                                        (*bounded || follows == 0) && follows * 10 < inside
+                                        (width.is_some_and(|width| width > 0) || follows == 0)
+                                            && follows * 10 < inside
                                     } else {
                                         follows < inside
                                     };

@@ -86,3 +86,14 @@ fn posix_space_nul_membership_is_shared_by_nonlinear_and_keyword_paths() {
         .unwrap();
     assert_eq!(found.range, 0..1);
 }
+
+#[test]
+fn recognized_collection_ranges_promote_raw_nl_and_nul_to_line_boundaries() {
+    for raw in ['\n', '\0'] {
+        assert_eq!(find(&format!("[0-9{raw}]"), "\0\nx"), Some(1..2));
+        assert_eq!(find(&format!("[^0-9{raw}]"), "1\nx"), Some(1..2));
+        assert_eq!(find(&format!("[^0-9{raw}]"), "\0\nx"), Some(0..1));
+    }
+    // A collection which Native does not recognize retains literal file NUL.
+    assert_eq!(find("[0-9\na]", "\0\nx"), Some(0..1));
+}

@@ -281,3 +281,48 @@ fn lookbehind_scheduling_preserves_report_markers_and_sequential_optionals() {
         assert_eq!(found.range, range, "{pattern}");
     }
 }
+
+#[test]
+fn lookbehind_limits_its_scan_before_rewinding_to_a_composing_base() {
+    let text = format!("a{}b{}c", "\u{301}".repeat(40), "\u{301}".repeat(40));
+    let snapshot = Buffer::new(text).snapshot();
+    assert!(
+        Regex::compile(r"\(.\{2}\)\@<=c", CompileOptions::default())
+            .unwrap()
+            .find(&snapshot, 0, None)
+            .unwrap()
+            .is_none()
+    );
+}
+
+#[test]
+fn lookbehind_width_keeps_duplicate_marks_from_the_pattern_source() {
+    let prefix = format!("a{}b{}", "\u{301}".repeat(40), "\u{301}".repeat(40));
+    let snapshot = Buffer::new(format!("{prefix}c")).snapshot();
+    let found = Regex::compile(&format!(r"\({prefix}\)\@<=c"), CompileOptions::default())
+        .unwrap()
+        .find(&snapshot, 0, None)
+        .unwrap()
+        .unwrap();
+    assert_eq!(found.range, 162..163);
+    assert_eq!(found.groups[1], Some(0..162));
+}
+
+#[test]
+fn lookbehind_width_distinguishes_recognized_ranges_from_raw_collections() {
+    let snapshot =
+        Buffer::new(format!("a{}b{}c", "\u{301}".repeat(5), "\u{301}".repeat(5))).snapshot();
+    for (body, matches) in [
+        (r"[a-b]\{2}", true),
+        (r"[[:alpha:]]\{2}", true),
+        ("[a-ź]\\{2}", true),
+        (r"[a-z]\{2}", false),
+        (r"\a\{2}", false),
+    ] {
+        let found = Regex::compile(&format!(r"\({body}\)\@<=c"), CompileOptions::default())
+            .unwrap()
+            .find(&snapshot, 0, None)
+            .unwrap();
+        assert_eq!(found.is_some(), matches, "{body}");
+    }
+}
