@@ -3,15 +3,19 @@
 ## 現在
 
 M1の実装とローカル通過条件を完了し、M2の入力キュー・コマンド解析を実装・検証した。M0の実装とローカル代替検証も完了。開始時点には設計文書3件のみで、コードとコミットはなかった。
-M2の協調再生/Ctrl-C（634ae0b）に続き、ByteTextによる原バイト保持の実装と正式CI・性能の検証を完了し、31f1873でコミットした。全319 Rustテスト/ignore0、全既存・追加差分、ptyと性能ゲートが終了値0で成功。次のVisual/マークは主ツリーから分離した一時コピーで予備実装・検証中。M2全体、手書き200件/全機能の固定シード生成10,000件、M3〜M5、最終clone検証は未達。
+原バイト保持は31f1873でコミットし、正式CI/性能まで成功。現在は検証済みのVisual/ローカルマーク/テキストオブジェクト/カウント再選択を主ツリーへ接続した。先行6回帰はAPI未実装で失敗後、取り込み後の全362 Rust/ignore0、fmt、clippyが成功。141ソース/Cargoを固定し、正式全CIを実行中で、release性能は全10条件・各100サンプルが成功。別コピーのマーク実装も388 Rust/ignore0と全追加native/ptyの予備正式ゲートに成功。生成M2のV2入力10,000を固定し、native採取と最初の不一致診断を開始した。特殊/ファイルマークの残件、M2の全機能込み生成10,000件、M3〜M5、最終clone検証は未達。
 
 ## 作業の範囲と検証計画
 
-全体はM0〜M5とリリース検証。前単位は634ae0bで協調再生/Ctrl-Cをコミットしたためprogress。今回のT2範囲は記録した特殊キーの本文貼付・yank・再生・履歴・描画・保存・clipboardで原バイトを保つこと。coding-explore/coding-plan/coding-debug/coding-implementに従い、ByteTextとUTF-8位置/原byte位置を分ける。主ツリーの新規core先行回帰はByteText/API未定義でexit101（/tmp/rust-vim-raw-main-before.log）。315テスト/895 macro/258 clipboard/pty2件で検証した予備115ソースとCargo.lockの一致を確認して接続した後、未検証だった既存マーク位置と希望桁の差分を再現し修正した。Visual、M2生成10,000件、M3〜M5はこの単位のDEFERREDであり、全体goalから外さない。質問/新規依存/外部送信なし。
+全体はM0〜M5とリリース検証。前turnは原バイト保持31f1873と予備検証記録b244108をコミットしたためprogress。現在のT2はVisualの主CIを固定して完走させ、特殊/ファイル/PC markの予備正式検証を完了し、M2生成10,000入力の反例を解消する。coding-explore/implement/debugの手順で、先行失敗、native観測、固定ELFの比較、crate/全workspaceの順に進める。予備の検証後に主ツリーへ接続し、正式CI/性能の対象ソースを固定する。次の未完了部分は別の一時コピーを使う。新規依存/外部送信/質問なし。Visual/マークの完成、M2生成10,000件、M3〜M5、最終cloneは全体goalのまま保持する。
 
 ## 次の作業
 
-Visual v/Vとマークのコマンドを一時コピーで完成させて主ツリーへ接続する。予備は/tmp/rust-vim-marks-stage-gjk8awht、固定ドライバでの183+720+282状態比較は成功し、TUI修正後の追加ゲートも/tmp/rust-vim-visual-post-tui-result.json/log（ハンドル74858）でreturncode0。予備全125ソース/Cargo一式の退避先は/tmp/rust-vim-visual-basic-checkpoint、メタデータは同.json。TextObject拡張、カウント付き再選択、特殊/ファイルマークと全既存差分の照合が残る。M2の全機能を含む手書き200件/固定シード生成10,000件、M3〜M5、最新cloneのリリース確認へ続ける。人の確認待ちは既存4件だけ。
+主ツリーの正式CIは/tmp/rust-vim-visual-main-ci-result.json/log（元ハンドル54197、parent645865/child645903）を確認する。性能は同-main-bench-result.json/logでreturncode0。141ソース/Cargoのmanifestは同-main-source.json。完走するまで主ツリーのRust/Python/Shell/Cargoを変更せず、必要な文書更新だけを行う。次のマークは/tmp/rust-vim-mark-commands-stage-1ssx_oe2（target=/tmp/rust-vim-mark-commands-target）で予備作業中。最新のfmt/clippy/全workspaceは同-marks-workspace4-result.json/log（ハンドル61407）、148ソース/Cargoのmanifestは同-marks-workspace4-source.jsonを参照。予備正式ゲートは同-mark-commands-final-result.json/logでreturncode0（2026-11-06T04:33:58Z）。最新固定ELF/全feature appは同-mark-commands-final-source.jsonを参照。driver-9は旧Visual保存2354と特殊保存609全一致だが、その後にlast-cursorのfile移動修正を追加しており、正式な最新ゲートではない。trace ELFは使用しない。
+
+主ツリーVisualの全CI/性能の実測とソース不変を確認後に、検証済みVisual項目だけをチェック/コミットする。マーク全体は予備残件を解決するまで未チェック。全M2生成10,000件、M3〜M5、最新cloneは残る。人の確認待ちは既存4件だけ。
+
+生成M2は/tmp/rust-vim-generated-stage-31u141kq、target=/tmp/rust-vim-generated-target。正規のscripts/differential-generated-m2.py（VERSION=2）はseed/10,000入力SHAを固定し、/tmp/rust-vim-generated-native-v2/へnativeを4ptyで採取中（同-generated-native-v2-result.json/log、ハンドル75383）。pilot v1のQ/classic Exによる観測不能を保持して結果を混ぜない。V2採取済み329状態の初回固定Rust比較は256/329一致（同-generated-v2-differences1.json/-diagnosis1.log）。まだ全10,000を満たさない。主にmark更新73反例があり、少数のregister/cursor/textも差分。次はこの生成copyだけで先行unit/native切り分けから修正する。予備正式148ソースと主141ソースの両方を固定したまま進める。Native collection自体のerrorとRust不一致は分けて記録する。
 
 ## 環境
 
@@ -610,3 +614,96 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - 変更は125ソース中rv-tui/src/lib.rsとscripts/pty-visual.pyの2件だけと確認し、core/engine/view/比較ハーネスと固定ELFは変化していない。追加ゲートはfmt、全target/feature clippy警告0、全workspace349 Rust/ignore0、既存smoke/load/save/key/undo/repeat/macro/interrupt/raw/clipboardの全ptyとVisual6件が成功（/tmp/rust-vim-visual-post-tui-result.json/log、2026-11-06T03:08:30Z returncode0、ハンドル74858）。差分2件と実行コマンドは同-post-tui-evidence.jsonへ保存した。変更と無関係な固定ネイティブ比較を繰り返して結果を混ぜていない。
 - 125ソースとCargo.toml/Cargo.lock/各crateのCargo.tomlを/tmp/rust-vim-visual-basic-checkpointへ退避。現在のstage、各SHA-256、固定ドライバ、基点31f1873は同.jsonへ保存。ここまでの検証はVisualの基本操作の予備証拠であり、主ツリーへ未反映、Visual全体の完了とはしない。
 - 次はVisualのiw/aw/quote/paren拡張、カウント付きv/V再選択、特殊/ファイルマーク、全モーション/undo/マクロとの組合せを進める。現在のpush_visualは未対応のNormalコマンドも通すため、選択中の編集でanchorが不正にならないよう、対応操作をmodeごとに整理する必要がある（読取で発見、未実装/未検証）。この境界は先行回帰から扱い、nativeで未確認の動作を仮定してチェックを閉じない。M2の全機能込み生成10,000件、M3〜M5、最新cloneの最終ゲートは引き続きDEFERRED。人の確認待ちは既存4件のみ。
+
+
+## Visualテキストオブジェクト予備の継続
+
+- 前goal turnは原バイトの31f1873と記録のb244108をコミットし、Visual基本の固定版検証を進めたためprogress。再開時に作業指示と本記録を読み、主ツリーがクリーン、予備125ソースがbasic-checkpoint.jsonのSHA-256と全一致することを確認した。
+- 今回のT2範囲はVisualでiw/aw/quote/parenを既存選択へ適用・拡張することと、modeごとの受付を分けてanchorの不変条件を守ること。coding-explore/implement/debugの既存手順で予備stageを継続する。M2全体、特殊/ファイルマーク、カウント再選択、生成10,000件、M3〜M5はDEFERRED。既存のVisual基本チェックポイントと固定ドライバを上書きしない。
+- 先行engine visual_objects 2件（word6キー列とparen2キー列）はInsertへ入って失敗（/tmp/rust-vim-visual-object-before.log、exit101）。SelectVisualObjectをParser/Command/実行へ接続し、text_object/visual.rsでCursorと既存word/paren境界を使う。最初は子module関数の可視性を狭くしすぎたためビルドで失敗（同-after1.log）し、crate内へのexportへ修正後2件成功（同-after2.log、exit0）。
+- quoteのnative8状態を/tmp/rust-vim-visual-quote-native.jsonへ保存。既存選択が引用符内側なら次i"は引用符を含み、終端が引用符なら次の引用を探索する規則を固定Vim textobject.c/current_quoteで確認した。先行quote unitはexit101（同-quote-before.log）。raw byte/Unicodeを区別するPhysicalLineと元byte->内部位置の対応を使い、選択方向・既存quote・空白の規則を実装して3件成功（同-quote-after.log、exit0）。保存済みword/paren10+quote8の18全状態は固定したobject-driver-1で全一致（同-object-probe1.log）。
+- oA-Escape-v-u-y-Escapeの途中で、NormalのundoがVisualのanchorをバッファ外へ残すことを先行不変条件テストで再現（同-mode-boundary-before.log、exit101）。Visualでは指定されたmotion/object/d/c/y/v/V/m以外のNormal用実行を通さず、履歴移動/マクロ/Insert等への誤配送を防いだ。新規4unitは全成功（同-mode-boundary-after.log）。Visualの対応範囲外の操作をVim互換の完了項目として数えない。
+- 新しいscripts/differential-visual-objects.pyは1728入力を定義し、全26名前付きマーク+<>[]、全レジスタ+.:/、本文・cursorを維持して比較する。正常テストを縮めず、v/V、d/c/y、前後向き、空行/Unicode、繰り返し/数値objectを追加した。nativeの採取は/tmp/rust-vim-visual-object-oracle-result.json/log（ハンドル78100）で実行中。各観測を同-oracle.jsonlへ逐次保存し、完了時に同-oracle.jsonへ保存する。これはnativeのみの採取でありRustとの一致数には数えない。追加の反例修正では保存した全状態を再利用し、最終版では同じ1728入力をライブ比較する。基準コードはVim8.2のtextobject.c/current_word/current_quote/current_blockで、取り込み時にthird-partyへ記録する。
+- 主ツリー実装はまだb244108から変更せず、Visualの新規7変更ファイルは予備コードのUNVERIFIED残件。関連crate、全workspace/fmt/clippy、全追加コーパス、主ツリーへの接続を終えるまでチェックはしない。
+
+
+## Visual objectの追加反例とライブ検証
+
+- 1728 native状態の採取は/tmp/rust-vim-visual-object-oracle-result.json/log（ハンドル78100、2026-11-06T03:22:17Z returncode0）で完了。段階的な固定ELF診断では最初の436状態が424一致/12不一致で、EOFに足りない2iw/2awが最初の選択のanchorを失っていた。先行unitをexit101で再現（同-word-partial-before.log）し、成功/失敗ともanchorとcursorを返して途中の拡張を保持するよう修正。5unit成功（同-word-partial-after.log）。その後741/741、1179/1179の採取済み全状態が一致した。
+- ネストしたa(a(の48 native状態を追加すると36一致/12不一致。Visualでは既に選択した開き括弧を飛ばさずに探索するのではなく、その位置からfindmatchを始めることをcurrent_blockで確認した。先行unitはexit101（同-nested-before.log）、通常operatorの挙動を変えずにparen_fromの探索開始だけを選べるようにして6unit成功（同-nested-after.log）。通常parenは従来どおりskip_opening=trueで呼ぶ。
+- 1728+48全状態で残った36件は全て多行parenの閉じ括弧前のindent。通常operatorのexclusive行頭からVisualのinclusive端点へ変換する際、declが前行の改行も飛ばしていた。先行unitはexit101（同-paren-newline-before.log）。最初の文字列置換はfmt済みの行に一致せずコードが変わっていなかったため、同じ失敗を読み戻しで診断し、文脈付きpatchでdecによる前行EOLを保持して7unit成功（同-paren-newline-after2.log）。
+- 結合文字付きquote3状態のnative端末出力を/tmp/rust-vim-visual-combining-native-{0,1,2}.ansiへ保存し、vt100でセル属性を採取（同-native.log）。quoteに付いた結合文字の選択も、その表示セルを強調する。view先行unitはexit101（同-object-combining-before.log）、描画の範囲をbyte始点の包含から書記素との交差へ変え、全6 view Visual unit成功（同-object-combining-after.log）。
+- Unicode/C1/原バイトquote87状態とUnicode反復36状態を追加し、コーパスは元1728を残して1851入力へ拡張。最初は1849一致/2不一致で、quote+結合文字を含むd/cのdotだけが1セル不足だった（同-object-probe5.log/-object-failures5.json）。先行unitをexit101で再現（同-object-repeat-before.log）、希望桁のprefixを「書記素の始点」ではなく「完了した書記素」まで数え、部分書記素の選択開始セルを正しく求める。新規8unit成功（同-object-repeat-after.log）。
+- 正式な予備ゲートのfmt/clippy/全workspaceは全358 Rust/ignore0、全featureビルドが成功（同-object-final.log）。一時ラッパーrunpyのimportパスが欠け、native開始前にModuleNotFoundErrorでreturncode1となった。stageソース/固定ELFは不変と確認し、ラッパーだけのsys.pathを修正して/tmp/rust-vim-validate-visual-objects-resume.pyから再開（ハンドル36060、同-object-final-resumed-result.json/log）。1851/1851保存状態に続き、同じ1851入力のライブ比較も全一致済み。旧Visual720/ローカルmark282/pty6と最後のハッシュ照合を完了するまで成功の全体集計は保留。object本体は固定中で変更しない。
+
+## 次のカウント再選択の予備作業
+
+- 検証待ちのobject本体を固定したまま、全ソース/Cargoの不変を確認して/tmp/rust-vim-counts-stage-sv_ogfsoへコピーし、targetも分離した。Vim normal.c/nv_visualとops.c/reselを確認し、操作した選択の種類/大きさをグローバルに記憶し、Escapeだけでは更新しないと確かめた。要求キーが2Vでも前の操作がcharwiseならcharwise、前がVなら2vでもlinewiseになる。
+- native84状態は同-visual-counts-native-result.json/log（ハンドル66708 returncode0）、先行2unitは1失敗/1成功（同-visual-counts-before.log）。Editor.last_visualを操作時だけ記録し、カウントで幅/行数を再選択するようにして全2unit成功（同-visual-counts-after.log）。固定count-driver-1で84/84全状態が一致（同-visual-counts-probe1.log）。大きいカウント/非ゼロ列/終端/別のEscape選択を足した288 native状態もreturncode0（同-visual-counts-extra-result.json/log、ハンドル73687）。
+- 288のうち285一致/3不一致は、末尾行のlinewise削除の[]が新EOFへclampされる点だけだった（同-visual-counts-probe-full1.log/-visual-counts-failures1.json）。nativeは削除した元の行番号を残す。先行unitを失敗させ、Countコピーのoperate_visualでop marksの行clampを除き、全3unit成功（同-visual-tail-marks-before/after.log）。この変更は固定中のobject本体へまだ戻さない。追加history32 native状態を採取し、現在のカウント/末尾/undoの組合せを次に比較する（ハンドル36942、同-visual-count-history-native.json）。
+- 読取で疑ったVのEOLについては、nativeのv$/V$/V6lのいずれもcursorセル(0,6)で、misc2.cのone_moreも全Visualを対象とすることを確認した（同-visual-eol-native-{0,1,2}.ansi）。既存のEOL許容は正しく、Vだけを行末文字へ戻す変更はしない。新しい推測を無検証で実装しない。
+- 追加の予備ファイルは引き続きUNVERIFIED。特殊/ファイルマークと全M2 corpus、M3〜M5、最終cloneはDEFERRED。人の判断・新たな確認待ちは不要。
+
+
+## Visual予備の正式結果と主ツリー接続
+
+- objectの再開ゲートは2026-11-06T03:42:15Z returncode0（/tmp/rust-vim-visual-object-final-resumed-result.json/log、ハンドル36060）。元の-final.logのfmt/clippy/全358 Rust/ignore0、全featureビルドに続き、固定ELFで保存1851状態と同じ1851入力のライブ比較、既存Visual720、ローカルmark282、Visual pty6、全source/Cargo/ELFの不変を確認した。途中の一時ラッパーのimport失敗は保持し、成功に読み替えず、修正後の再開結果と分ける。
+- カウントの追加history32を含む320状態では310一致/10不一致で、全て非ゼロ列からの行選択削除のundo/redoカーソル列だった（同-visual-counts-probe2.log/-visual-counts-failures2.json）。VimはVisualのlinewise開始列を0へ正規化して履歴へ保存する。先行unitをexit101で再現し、Countコピーのoperate_visualのfirst.byteをlinewiseだけ0へ揃え、4unitが成功（同-visual-line-undo-before/after.log）。反復LineDeleteのop marksはanchor列を保持する既存規則を別に残した。
+- Countコピーのゲートは2026-11-06T03:46:49Z returncode0（/tmp/rust-vim-visual-counts-final-result.json/log、ハンドル10244）。fmt/clippy/全workspace362 Rust/ignore0、全featureビルド、固定ELFで保存2354状態（counts320+objects1851+基本183）が一致。counts320のライブ比較、Visual pty6、macro pty8と全source/Cargo/ELFの不変も成功した。モード/形状の記憶、32bit列計算、末尾の[]、非ゼロ列からのhistoryまで同じ全状態で確認した。
+- 主ツリーに新規6回帰ファイルを先に追加し、coreでset_visual_marks未実装のexit101を確認（/tmp/rust-vim-visual-main-before.log）。Count版manifestへ全ソース/Cargoの一致を確認し、診断用probe-visual-saved.pyを除く27追加ソースを取り込んだ。先行6件は同一内容のまま保存した。CIへ新規Visual ptyとVisual基本/objects/counts/localmarkの全コーパスを追加した。既存コーパス/観測フィールド/期待値/数値目標は維持する。
+- 取り込み後の主ツリーfmt、全workspace、全target/feature clippyは全てexit0（同-main-fmt.log/-main-workspace.log/-main-clippy.log、ハンドル42858/65980）。次に主ツリー全CIとrelease性能を実行する。予備の成功をそのまま主ツリー正式ゲートの成功と数えず、結果/ソース固定を照合してからチェック/コミットする。マークの特殊/ファイル形式と全M2の生成10,000件、M3〜M5、最終cloneは残す。
+
+
+## 主ツリーのVisual正式ゲート開始
+
+- 141ソース/Cargoを/tmp/rust-vim-visual-main-source.jsonへ固定。全CIは同-main-ci-result.json/log（ハンドル54197）、性能は同-main-bench-result.json/log（ハンドル6200）。ラッパーがPID/開始/終了値を保存する。RV_DIFF_DRIVERの診断用overrideをCIでは解除し、同じ主ツリーで生成したdriverだけを使う。今後のRoot debug再ビルド/ソース変更は完走まで行わず、release計測と文書更新だけを分離する。
+- CIは全362 Rust/ignore0と既存/Visualの全端末テスト、空バッファ保存14件まで成功し、従来の全状態コーパスを実行中。性能は計測中で、終了値前なので目標達成の集計へ加えない。
+- マーク残件の別コピーを/tmp/rust-vim-mark-commands-stage-1ssx_oe2へ作成。基点141ソースの一致を確認し、.git/targetを含めずgitのtracked/untrackedファイルを複製した。主ツリーの検証とコードを混ぜず、特殊マーク、PC mark、file marksとNormal操作のマーク更新をnativeから切り分ける。
+
+## Visual性能の完了と次のマーク調査
+
+- 主ツリーのsh scripts/bench.shは2026-11-06T04:01:44Z returncode0（/tmp/rust-vim-visual-main-bench-result.json/log）。全feature releaseの全10条件×100サンプルとCriterionが完了。起動最大2.280467ms（p99 2.138841ms）、100MB読込最大ASCII192.686235ms/Unicode256.567089ms/単一行209.587341ms。入力の最大p99は単一行先頭0.736916ms、最大サンプル0.909367ms。30/1,000/p99 16msの全目標内。原データを/tmp/rust-vim-visual-main-observations.jsonへ保存し、141ソース/Cargoはmanifestと全一致。最終cloneの検証とは分ける。
+- 主CIは引き続き実行中。次の予備stageだけで特殊マーク81状態をnative採取し、/tmp/rust-vim-special-marks-native.json/logへ保存（ハンドル76314 exit0）。観測のdouble quoteマークはVim式の引用符が壊れてTimeoutErrorとなることを再現（同-mark-quote-before.log、ハンドル5847 exit1）。既存vim_quoteでマーク名ごと引用する最小修正後、同じ状態と全特殊名を採取できた（同-mark-quote-after.json）。主ツリーの比較ハーネスは固定中で変更していない。
+- 大文字・数字マークは削除された行を保持し、undo時は小文字のように復元せず行挿入へ追従する。予備coreの先行回帰はAPI名の誤記を直した後、期待Some/実際Noneでexit101（同-file-marks-before2.log）。削除追従とundo保存対象を分けた修正後のcore全件は成功（同-file-marks-core-after.log）。変更の読取でVisual専用getterの条件まで広がった箇所を発見し元の条件へ限定、coreを再検証中。予備は未反映/UNVERIFIED、マーク全体の完了ではない。
+
+- 予備のfile markは先行engine7件のうち大文字/数字2件が失敗（同-file-marks-engine-before.log、exit101）した後、parser受付を追加して全7件成功。file mark名→BufferIdをEditorへ持ち、位置自体はBufferのマーク追従を使う。別bufferのoperatorを拒否し、未保存変更のあるbufferからは切り替えない。別file/再設定2件とVisual跨ぎ1件も先行失敗後に成功（同-file-mark-cross-before/after.log、同-file-mark-visual-cross-before/after.log）。Vimのcross-file6状態とVisual4状態も別に採取した。Visual跨ぎは拒否という最初の仮定がnativeで反証されたため、移動前に選択を保存・終了する方式へ訂正した。
+- 新規予備scripts/differential-file-marks.pyは大文字・数字36名、Unicode/空行/空buffer、削除/undo/redoとoperatorの212入力で全状態（従来全レジスタ、全小文字マークに大文字/数字を追加）を比較し、212/212一致、ハンドル85131 exit0（同-file-marks-live1.log）。これは固定ELF同-file-marks-driver-1の結果。PC markと全特殊マークを含む81状態の診断は0/81で、未実装のPC markと初期last-cursor、通常operatorの[]/.、Insertの^が差分の中心（同-special-marks-diagnosis.log/-differences.json）。観測フィールドを減らして成功へ数えない。
+- 特殊マークの先行2unitは失敗（同-special-marks-before.log、exit101）。通常x/d/c/yの[]と.、Insert Escapeの^、undoの.を接続中。最初の修正はborrow競合でcompile失敗、次はddの[]だけundo開始列0を流用していた。nativeの操作開始列とundo開始列を分け、元の先行testは変更していない。次にrQが未受付であると判明。先行tableに含めたrを放置しないため、rのcount/不足/改行/Unicode/結合文字/dot/undoをnative8状態へ固定し、先行追加unitを失敗させた後、Replaceコマンド/共通キューのdot/Transactionへ追加した。予備special_marksの3unitは同-after4.logで成功。rは従来M2実装範囲の外だったため、今回の追加範囲とし、正式native比較と全ゲート前には完了と数えない。
+
+## PCマークと通常操作の予備検証
+
+- 予備のcore/engineは全workspaceテストが成功（同-special-marks-workspace1.log、ハンドル45455 exit0）したが、全target/feature clippyはnested ifの警告で失敗（同-clippy1.log）。条件をlet-chainへ揃え、同-clippy2.logはexit0（ハンドル12941）。この時点の後にもPC mark等を追加しており、最新ソースの全ゲートとしては数えない。
+- m<またはm>を片方だけ設定してもgetterは両側へ同じ点を返すnative規則を、core先行unit失敗後に修正（同-explicit-visual-before/after.log）。undoで保存開始点がない場合はVisualの片方だけを復元しない。次にWindow.context_marks=[現在のPC mark, 検査前の旧PC mark]を追加。core.with_context_marksは操作の間だけ2位置をBufferの追従処理へ接続し、取り出してWindowへ戻す。Windowの位置をundoの名前付きマークとして復元しない。先行core testはAPI未定義で失敗後に成功（同-context-marks-before/after.log）。
+- エンジンは全Transaction/undo/redoへ上の追従を通し、G/gg/mark jump/history前にPC markを設定、コマンド末尾で位置が変わらない場合や削除された場合に旧PC markを戻す。m'/m`は明示した位置を保持する。先行engine testは失敗後に成功（同-context-engine-before/after1.log）。採取済み81状態の固定driver-3診断は60一致で、残件はddのundo列20状態と空putの[]1状態。単独ddのundo列は常時0ではなく、開始列と最初の非空白列の小さい方であるとnative追加12状態とj0/j4l/j$等で診断した（同-delete-undo-native.json/log）。新規回帰は失敗後、既存undo19件とともに成功（同-mark-history-put-before/after.log）。空putも試行位置を[]へ残す。
+- driver-4の71/81で残った10状態は、プローブのddとu間のSpaceが未受付でPC markの列を1つ失っていた。先行回帰を失敗させ、Vim normal.c/nv_rightのwhichwrap=s、VisualのEOL、operatorでのNLのカウントを参照しSpaceRightを分けた（同-space-context-before/after.log）。先行special_marks全7unitが成功。固定driver-5では採取済み81/81が全フィールド一致（同-special-marks-diagnosis5.log）。基準を減らして合わせていない。
+- 追加の正式予備corpusはscripts/differential-special-marks.pyの609入力。元81入力を全て残し、Unicode/空行/空buffer、x/dd/yy/put/Insert/change/Visual/r、undo/redo、Space/count/operatorを追加する。全レジスタ+.:/、全小文字に大文字/数字と[]<>.^"/PCを追加して比較。ハンドル、結果は/tmp/rust-vim-special-marks-expanded-result.json/log。nativeの全状態も同-expanded-native.jsonlへ逐次保存し、修正診断で使う。主ツリーの141ソースは変更せず、Visual正式CIは通常2671/mark78/事前register36/Block853/特殊register480/指定差異2まで成功した。全CIの終了前なのでコミット/チェックは待つ。
+
+- 予備のPC/Space接続後のfmt/clippy/全workspaceは2026-11-06T04:16:41Z returncode0（/tmp/rust-vim-marks-workspace2-result.json/log、ハンドル81276）。直前の-workspace-result.jsonはSpace追加直後にfmt差分を検出してreturncode1で停止しており、cargo fmt後の別実行として保持する。その後さらに特殊markの修正を続けているため、最新ソースの正式ゲートは再度必要。
+- 609入力の追加観測で、既定位置のlast-cursor " は最初の行を消しても(1,1)を保持すること、rはcountにかかわらず1入力分を読み取り専用.レジスタへ残すこと、putが挿入本文の[]/.を更新することを捕捉。先行unitの型の誤記を直して実際の失敗を確認（同-marks-put-register-before2.log）し、既定"の追従除外、rのlast_insert、line/char putの範囲/変更位置を追加して全special_marks10unitが成功（同-marks-put-register-after.log）。native609の固定driver-5は変更せず採取を継続し、修正の診断は新しい固定driver-6で保存状態を比較する。主ツリーへは未反映、UNVERIFIED残件を閉じていない。
+
+- 拡張609入力の初回ライブ比較は終了値1（同-expanded-result.json/log、ハンドル17680）。native609全状態は同-expanded-native.jsonlへ保持。予備driver-6で474/609、初期PCをfirst-nonblankへ揃え、exclusive yankの終点・通常ddのoperation開始列・多行削除の.を修正したdriver-7で586/609へ進んだ（同-expanded-marks-diagnosis-full2.log/-diagnosis3.log）。余った23状態はput/空操作のundo範囲、Space/yankの行跨ぎ、PCのno-move検査で、未達のまま保持する。
+- 初期PCの追加unitは先行失敗後成功（同-initial-pc-yank-before/after.log）。nativeではcursorが列0でもPCは行頭の非空白列（空白だけなら最終書記素）にある。buffer loadとwith_textの双方へ初期位置を設定した。通常yankはexclusiveならmotion終端をそのまま観測し、inclusiveのUnicodeは終端UTF-8の最後のbyteを観測する。Visual側の既存native回帰は維持する。
+- putのredo範囲の診断は、元の固定Vimソース/実行ファイルを変更せず、106MBの一時コピー/tmp/rust-vim-vim-undo-debugを作りundo.cへheaderのみの計測を追加してmake成功（同-vim-undo-debug-build.log）。同じyypu-ctrlRの出力が既存nativeと同じ[]3行目を示し、undo headerには実際の1行挿入以外にold=0/new=0のentryがもう1つあると確認した（同-undo-header-diagnosis.json）。観測用ビルドの結果だけを正とせず、通常native609との一致も照合して原因を追う。主ツリーのVisualソース141件は引き続き固定、全CIは通常コーパスとundo809まで成功した。
+
+- 予備driver-8は609状態中602一致。残る7状態を、Vim op_deleteのempty領域でのu_save_cursorと空ccのundo保存範囲から診断。core.save_undo_linesは本文/version/modifiedを変えずに保存範囲を作る。putはregister.c/do_putの事前予約（本文の変更前、現在行の次の0行）を記録する。空bufferの行挿入では元の空行もundo範囲へ含める。先行coreのAPI未定義とputのrange/PC回帰を失敗させてから成功（同-undo-reservations-before/after.log、同-put-undo-header-before/after.log）。
+- 空行xのuは同じ行の保存を戻し、ccの0行削除/0行挿入は実際に変更した先頭行を保存する。undoの.は集約した[]の最小行ではなく、最後に処理したentryのchanged_lines位置へ設定する。先行unit失敗後にspecial_marks16件が成功（同-empty-undo-lines-before/after.log）。driver-9は保存609/609全状態一致（同-expanded-marks-diagnosis5.log）。これは固定済みnativeの再利用であり、最新ソースによる609ライブ再実行と全crate/性能はまだ必要。
+- 診断用のcore UndoTree::record一時printは/tmpの予備ソースへだけ加え、ビルド後にfinallyで元byte列を復元した。固定したtrace専用ELFだけでcw空行の実際の保存範囲(2,0,0)を捕捉し、実際の変更行(1,1,1)とのずれを確認（同-core-undo-trace.log、ELF同-core-undo-trace-driver）。通常driver-9には計測printはなく、正式検証ではtrace ELFを使わない。
+- 予備の最新fmt/clippy/全workspaceは/tmp/rust-vim-marks-workspace3-result.json/logで実行中。driver-9の既存Visual保存2354状態は同-mark-visual-regression.log、失敗一覧は同-mark-regression-visual-failures.json。主ツリーVisualの全CI/141ソース固定とは区別する。主ツリーは引き続き未コミットで、全体goalはactive/PARTIAL、M2生成10,000/M3〜M5/最新cloneは未達。
+
+- driver-9は旧Visualの保存2354/2354も全フィールド一致（同-mark-visual-regression.log、ハンドル71220 exit0）。最新workspace3は新しく追加したinclusive-yankのnested ifをclippyで拒否してexit101。対象をlet-chainへ直し、last-cursorの別file移動の先行失敗/修正（同-last-cursor-file-before/after.log）を追加した。旧bufferを離れるとき、"をWindowカーソルへ更新する。最新workspace4を開始し、そのソースを同-marks-workspace4-source.jsonへ固定した。予備sourceと主sourceを混ぜず、最新全体の完了とはまだ数えない。
+
+- 最新workspace4は2026-11-06T04:27:45Z returncode0。148ソース/Cargoを固定して予備正式ゲートを/tmp/rust-vim-mark-commands-final-result.json/log（ラッパー/tmp/rust-vim-validate-mark-commands.py）で開始。固定driver/appとmanifestは同-mark-commands-final-source.json。609特殊mark、212filemark、282既存localmarkのライブ比較、旧Visual保存2354、Visual/macro/undoのptyと最後のsource/ELF hash照合を行う。完走までは予備148ソースも変更しない。残る追加調査は別コピーまたは読取だけにし、過去のtrace ELFを検証対象へ混ぜない。
+
+## 全M2の生成コーパス準備
+
+- 正式予備148ソースを固定したまま、/tmp/rust-vim-generated-stage-31u141kq（target=/tmp/rust-vim-generated-target）へコピー。基点は同-generated-base.json、stagepathは同-generated-stagepath。次の新規scripts/differential-generated.pyはseed=0x5256494D2026、重複を除いた10,000入力を生成する。Normal motion/Insert/operator/register/Visual/textobject/marks/history/dot/macro/r/原バイトを10familyへ分け、各familyを1,000入力ずつ含める。初期状態には空、ASCII、Unicode、Tab/空行、quote/paren、事前Charwise/Linewise/Blockwise registerを使う。全register+.:/、全小文字/大文字/数字/特殊/PC marks、本文、cursorを比較する。
+- nativeだけの採取を4独立ptyで開始（/tmp/rust-vim-generated-native-result.json/log、ハンドル80302、ラッパー同-collect-generated-native.py）。cases/manifest/採取済みstate-index.jsonは/tmp/rust-vim-generated-native/へ逐次・原子的に保存し、再開時はseed/全入力SHA-256/Vim版/各indexの入力を検証して未採取だけ続行する。コーパスSHA-256は6bcb6bdba4750e79ca0c941349c0e074ad1896d8f46a31bf579090de9f6e7bff。Rustとの一致数にはまだ数えない。400前後でindex133のnative観測timeout1件を捕捉した。入力と失敗を残し、コーパスを減らさず診断する。生成はtypedの連続キーで、文法の未確定countやモードの組合せも含むため、最終Esc2個が十分か、nativeの残りcount/特殊キー待ちがあるかをまず確認する。
+- 主Visual CIは既存repeat2943まで成功。予備mark正式ゲートは609/609ライブ比較が成功し、filemark212を実行中。予備148 sourceは引き続き固定する。
+
+- 生成pilotのindex133は同じTimeoutを再現し、pty全出力を/tmp/rust-vim-generated-133-native.ansiへ保存（ハンドル12471 exit1）。c(a)失敗後に「挿入用」のQがNormalへ配送され、nativeのclassic Ex modeへ入り、後続のZ/観測コマンドを同じEx行へ連結することを出力のEntering Ex mode/E492で確認した。観測timeoutをRustの不一致へ読み替えない。旧pilotの10,000 canonical入力/部分観測/失敗/生成scriptはそのまま/tmpに保持し、採取も継続する。これはM2の意図した文法を保証できていないpilotであり、release通過条件の10,000一致とは数えない。
+- 正式M2生成は別のscripts/differential-generated-m2.py（VERSION=2）へ分けた。各atomの境界をEscapeで確定し、operator cの成否に関係なく、挿入payloadの直前で一度Normalへ戻して明示的なiを送る。count+0が未確定数字列にならないよう0 motionには直前countを付けない。10family各1,000、10,000重複なし、全比較fieldと初期register種別は維持する。失敗を除外したり結果に合わせてケースを選ばず、指定M2文法の入力生成条件を直した。直接のc+Insert結合は既存手書き多数と別609で保持する。V2 nativeは/tmp/rust-vim-generated-native-v2-result.json/log（ハンドルはtool参照）、状態は同-native-v2/、ラッパー同-collect-generated-native-v2.py。ケースとSHAを固定し、再修正で再生成しない。旧pilotとV2の結果を混ぜない。
+
+- マーク予備の正式ゲートは2026-11-06T04:33:58Z returncode0（同-mark-commands-final-result.json/log、ハンドル64043）。最新388 Rust/ignore0とfmt/clippyのworkspace4に続き、全featureビルド、固定ELFの特殊609/file212/local282ライブ全状態、既存Visual保存2354、pty Visual6/macro8/undo7が成功し、148 source/Cargoとdriver/appのSHA-256も全一致。主ツリーへはまだ取り込まず、主Visualの正式CI完走/コミットを先に行う。マーク実装の全旧コーパス/主ツリー性能は後の主CIで再検証する。
+- 生成V2の入力SHA-256はf15834fe6c5ea0996e7d2706cd9cede6d1e0efb35ef9945e2c18725b436a06b3。100観測時点はerror0で、全10,000の採取を継続。採取済み状態を最新固定mark driverへ比較する診断は/tmp/rust-vim-diagnose-generated-v2.py、結果同-generated-v2-diagnosis1.log/-differences1.json。この予備診断は採取済み件数しか数えず、10,000一致の通過条件へ先に加えない。
+
+- 再開用メモ: main runtime34件（Rust/Python/Shell）と文書4件の差分を読取。Visual geometry/text object/undo/renderer/TUI、native/Ptyの期待値とCI接続を照合し、主ツリーgit diff --check成功。Runtimeは既にmainの362 Rust/fmt/clippyと同一ソースの予備native/ptyで実行証拠があるが、主全CIの末尾は未到達なのでVisual項目をまだ閉じない。M2生成V2の最初の329比較は256一致、field差分はmarks72件/registers3/cursor3/text2（重複fieldあり）。失敗全文は同-generated-v2-differences1.jsonへ保持。charwise putの.が挿入開始ではなく末尾へ置かれる反例（index4/8/21等）が最初の切り分け候補。これは読取からの仮説で、生成copyのRustはまだ変更していない。
