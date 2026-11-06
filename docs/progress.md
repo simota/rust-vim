@@ -3,7 +3,7 @@
 ## 現在
 
 M1の実装とローカル通過条件を完了し、M2の入力キュー・コマンド解析を実装・検証した。M0の実装とローカル代替検証も完了。開始時点には設計文書3件のみで、コードとコミットはなかった。
-M2の協調再生/Ctrl-C（634ae0b）に続き、ByteTextによる原バイト保持の実装と正式CI・性能の検証を完了した。全319 Rustテスト/ignore0、全既存・追加差分、ptyと性能ゲートが終了値0で成功。次のVisual/マークは主ツリーから分離した一時コピーで予備実装・検証中。M2全体、手書き200件/全機能の固定シード生成10,000件、M3〜M5、最終clone検証は未達。
+M2の協調再生/Ctrl-C（634ae0b）に続き、ByteTextによる原バイト保持の実装と正式CI・性能の検証を完了し、31f1873でコミットした。全319 Rustテスト/ignore0、全既存・追加差分、ptyと性能ゲートが終了値0で成功。次のVisual/マークは主ツリーから分離した一時コピーで予備実装・検証中。M2全体、手書き200件/全機能の固定シード生成10,000件、M3〜M5、最終clone検証は未達。
 
 ## 作業の範囲と検証計画
 
@@ -11,7 +11,7 @@ M2の協調再生/Ctrl-C（634ae0b）に続き、ByteTextによる原バイト�
 
 ## 次の作業
 
-Visual v/Vとマークのコマンドを一時コピーで完成させて主ツリーへ接続する。予備は/tmp/rust-vim-marks-stage-gjk8awht、実行中の固定バイナリ検証は/tmp/rust-vim-visual-stage-validate-result.json/log（ハンドル71088）を確認する。TextObject拡張、カウント付き再選択、特殊/ファイルマークと全既存差分の照合が残る。M2の全機能を含む手書き200件/固定シード生成10,000件、M3〜M5、最新cloneのリリース確認へ続ける。人の確認待ちは既存4件だけ。
+Visual v/Vとマークのコマンドを一時コピーで完成させて主ツリーへ接続する。予備は/tmp/rust-vim-marks-stage-gjk8awht、固定ドライバでの183+720+282状態比較は成功し、TUI修正後の追加ゲートも/tmp/rust-vim-visual-post-tui-result.json/log（ハンドル74858）でreturncode0。予備全125ソース/Cargo一式の退避先は/tmp/rust-vim-visual-basic-checkpoint、メタデータは同.json。TextObject拡張、カウント付き再選択、特殊/ファイルマークと全既存差分の照合が残る。M2の全機能を含む手書き200件/固定シード生成10,000件、M3〜M5、最新cloneのリリース確認へ続ける。人の確認待ちは既存4件だけ。
 
 ## 環境
 
@@ -599,3 +599,14 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - 予備の再検証は/tmp/rust-vim-visual-stage-validate-result.json/log、ハンドル71088で継続中。fmt/clippy/全workspaceは全349 Rust/ignore0で成功し、固定ドライバによる183状態も成功した。開始ソースとELFのhashは同-stage-frozen.jsonへ保存。固定ドライバで720全状態、既存ローカルマーク282状態、Visual pty6件、終了時のソース/ELF不変を確認するまで予備実装を完了としない。反転解除の制御列と既存ptyの観測トークンの照合もここで確認する。予備のソースは主ツリーへ未反映である。
 
 <!-- #TODO(agent): DEFERRED M2 finish Visual/text-object/counted-reselection/mark commands and full 10000-case corpus before M3. -->
+
+
+## Visual基本予備の固定版検証とチェックポイント
+
+- 原バイト対応は31f1873でコミットし、主ツリーの実装ソースは正式CIと性能の成功時から変化していない。goalはactive/PARTIALのまま。
+- 予備の固定版ゲート（/tmp/rust-vim-visual-stage-validate-result.json/log）はfmt/clippy/全349 Rust/ignore0、固定ELFの183状態、Visual720状態、ローカルマーク282状態の全一致まで成功し、Visual ptyの最初の描画待ちでreturncode1になった。125ソースと固定ELFのSHA-256は終了後も全一致した。これはネイティブ比較の失敗ではなく、新しいNoReverseが毎セルのMoveTo/ResetColor間へ入り、既存ptyの初期描画トークンを分断する問題だった。
+- rv-tui/src/lib.rsの反転解除を、直前に描いたVisualセルから非Visualセルへ切り替わる位置へ移した。初期化/描画の末尾/端末復元でも反転を解除する。選択反転の6 TUIテストは成功。既存ptyのトークンは変更せず、同じ位置・本文の描画を再び観測できるようにした。
+- 次のpty失敗はEscape前後で同じカーソル位置を待つ新しいVisualケースだった（同-tui-pty-after.log）。未確定Escapeの途中描画を解除完了と誤認し、続く:wqのコロンをAltと解釈してしまった。単体のEscape実装は正しく、新しいptyケースの待機条件が不足していた。同じ6入力/保存byte列/termiosの期待値を維持し、vl-Escapeだけは通常スタイルに戻ったaの描画を待つように強化した。6件は全成功（同-tui-pty-after2.log、ハンドル59879 exit0）。
+- 変更は125ソース中rv-tui/src/lib.rsとscripts/pty-visual.pyの2件だけと確認し、core/engine/view/比較ハーネスと固定ELFは変化していない。追加ゲートはfmt、全target/feature clippy警告0、全workspace349 Rust/ignore0、既存smoke/load/save/key/undo/repeat/macro/interrupt/raw/clipboardの全ptyとVisual6件が成功（/tmp/rust-vim-visual-post-tui-result.json/log、2026-11-06T03:08:30Z returncode0、ハンドル74858）。差分2件と実行コマンドは同-post-tui-evidence.jsonへ保存した。変更と無関係な固定ネイティブ比較を繰り返して結果を混ぜていない。
+- 125ソースとCargo.toml/Cargo.lock/各crateのCargo.tomlを/tmp/rust-vim-visual-basic-checkpointへ退避。現在のstage、各SHA-256、固定ドライバ、基点31f1873は同.jsonへ保存。ここまでの検証はVisualの基本操作の予備証拠であり、主ツリーへ未反映、Visual全体の完了とはしない。
+- 次はVisualのiw/aw/quote/paren拡張、カウント付きv/V再選択、特殊/ファイルマーク、全モーション/undo/マクロとの組合せを進める。現在のpush_visualは未対応のNormalコマンドも通すため、選択中の編集でanchorが不正にならないよう、対応操作をmodeごとに整理する必要がある（読取で発見、未実装/未検証）。この境界は先行回帰から扱い、nativeで未確認の動作を仮定してチェックを閉じない。M2の全機能込み生成10,000件、M3〜M5、最新cloneの最終ゲートは引き続きDEFERRED。人の確認待ちは既存4件のみ。
