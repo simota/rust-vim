@@ -7,7 +7,7 @@ pub use filename::{
     prepare_environment, prepare_filename_pattern, resolve_filename_modifiers, startup_filename,
 };
 pub use glob::{glob_component_matches, glob_paths};
-pub use shell::shell_expand_paths;
+pub use shell::{expand_filename_candidates, shell_expand_paths, single_filename};
 mod recovery;
 mod saving;
 pub use recovery::{RecoveryStage, recover_file, recover_file_with_hook};

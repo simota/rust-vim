@@ -1211,3 +1211,12 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - 最終同-shell-expand-result.json/checks.logは2026-11-06T10:41:13.176632Z returncode0（session4664）。変更crate tests、fmt check、workspace/all-targets/all-features clippy -D warnings、workspace/all-features tests551/ignore0、driver build、現在の基準shellを使ったNative12パス列挙が成功。braceの順序/重複/入れ子/空選択肢、escape、directory slash、backtick出力を照合した。CIへdriver buildと差分1行を追加し、旧コマンド保持、sh -n/git diff --check成功。同-shell-expand-audit.jsonへterminal0/551/ignore0/12/CI保持を記録した。
 - Rust4/Python1は実行検証、ci.shは構文/配線/保持/追加実行、decisions/progressは基準ソース/Native/コード/実測へ照合。Native12は現在のzsh設定での差分であり、全shellの互換性証明ではない。POSIX系は単体で経路・エスケープ・エラーを検証し、csh等は明示未対応。既存コーパスとfieldを保持した。
 - Ex新規保存先用NOTFOUNDポリシー、取消/timeout、shell設定とExへの接続、再帰glob、他M3/M4/M5/最新clone全条件は残る。ファイルMVPを完了にせずgoal active/PARTIAL、人の確認待ちは既存4件のみ。次は展開結果の単一候補選択と新規パス保持をNativeへ合わせて要求/応答へ接続する。
+
+
+## 新規保存先を許す候補選択
+
+- 前turnはd717ac6で設定shellの実展開をコミットしたprogress。今回も作業指示/進捗と基準os_unix.cのNOTFOUND/save_patternsを確認し、Native write!の9観測を/tmp/rust-vim-new-path-native.jsonへ保存。該当なしのmissing*は新規名を保持、braceの同名重複もE77、空選択肢を含む{,new}も複数候補と判明した。
+- expand_filename_candidatesとsingle_filenameを追加。既存専用APIは同じ処理へfalseで委譲し、allow_missingで不存在/空候補を保持。内部globの該当なしとshellの出力ゼロは元パターンへ戻し、escapeを一段外す。単一非空候補だけを受理し、重複をdedupしない。先行2テストはAPI未定義でexit101（同-new-path-before.log）、実装後成功（同-after.log）。
+- 新driver/差分scriptで、Vimの実保存前と同じ存在状態へ戻して選択結果を比較し9/9一致（同-new-path-native-check.log）。shellのNUL終端と空引数を区別し、空候補にcwdのdirectory slashを付けないようにした。既存shell12件は入力/出力fieldを保持して回帰検証した。
+- 同-new-path-result.json/checks.logは2026-11-06T10:44:40.298457Z returncode0（session58635）。変更crate tests、fmt check、workspace/all-targets/all-features clippy -D warnings、workspace/all-features tests553/ignore0、両driver build、Native shell12/候補選択9件が成功。CIへdriver buildと差分1行を追加し旧行保持、sh -n/git diff --check成功。同-new-path-audit.jsonへterminal0/553/ignore0/12/9/CI保持を記録。Rust4/Python1は実行検証、ci.shは構文/配線/保持/追加実行、decisions/progressはコード・基準ソース・Native・実測へ照合。
+- この9件はI/O関数の候補選択であり、RustのEx入口で同じキー列が完了した証拠ではない。次は展開要求/応答へこの処理を接続し、設定shell、取消/timeoutと実Exでの新規保存を確認する。再帰glob、他M3/M4/M5/最新clone全条件は未達。ファイルMVPは保留、goal active/PARTIAL、人の確認待ちは既存4件のみ。

@@ -79,3 +79,33 @@ fn shell_special_characters_do_not_turn_paths_into_commands() {
     );
     assert!(!temp.path().join("injected").exists());
 }
+
+#[test]
+fn new_paths_preserve_unmatched_patterns_and_unescape_literals() {
+    use rust_vim::fileio::expand_filename_candidates;
+    let temp = tempfile::tempdir().unwrap();
+    for (pattern, expected) in [("missing*", "missing*"), (r"new\ file", "new file")] {
+        assert_eq!(
+            expand_filename_candidates(
+                Path::new(pattern),
+                temp.path(),
+                Path::new("/bin/sh"),
+                false,
+                true
+            )
+            .unwrap(),
+            vec![PathBuf::from(expected)]
+        );
+    }
+}
+#[test]
+fn single_filename_selection_rejects_duplicates_and_empty_values() {
+    use rust_vim::fileio::single_filename;
+    assert_eq!(
+        single_filename(vec!["a".into()]).unwrap(),
+        PathBuf::from("a")
+    );
+    assert!(single_filename(vec!["a".into(), "a".into()]).is_err());
+    assert!(single_filename(Vec::new()).is_err());
+    assert!(single_filename(vec![PathBuf::new()]).is_err());
+}

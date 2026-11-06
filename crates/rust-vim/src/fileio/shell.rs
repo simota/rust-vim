@@ -13,11 +13,26 @@ pub fn shell_expand_paths(
     shell: &Path,
     keep_dollar: bool,
 ) -> Result<Vec<PathBuf>, IoError> {
+    expand_filename_candidates(pattern, cwd, shell, keep_dollar, false)
+}
+
+pub fn expand_filename_candidates(
+    pattern: &Path,
+    cwd: &Path,
+    shell: &Path,
+    keep_dollar: bool,
+    allow_missing: bool,
+) -> Result<Vec<PathBuf>, IoError> {
     if matches!(
         super::filename::prepare_filename_pattern(pattern, |_| None)?,
         super::filename::EnvironmentExpansion::Internal(_)
     ) {
-        return super::glob::glob_paths(pattern, cwd);
+        let paths = super::glob::glob_paths(pattern, cwd)?;
+        return Ok(if paths.is_empty() && allow_missing {
+            vec![literal_pattern(pattern)]
+        } else {
+            paths
+        });
     }
     let bytes = pattern.as_os_str().as_bytes();
     let shell_name = shell.file_name().unwrap_or(OsStr::new("")).as_bytes();
@@ -84,17 +99,52 @@ pub fn shell_expand_paths(
         .split(|&b| if nul { b == 0 } else { b == b'\n' })
     {
         let row = if nul { row } else { row.trim_ascii_start() };
-        if row.is_empty() {
+        if row.is_empty() && !allow_missing {
             continue;
         }
         let mut path = PathBuf::from(OsString::from_vec(row.to_vec()));
-        if !cwd.join(&path).exists() {
+        if !allow_missing && !cwd.join(&path).exists() {
             continue;
         }
-        if cwd.join(&path).is_dir() && !row.ends_with(b"/") {
+        if !row.is_empty() && cwd.join(&path).is_dir() && !row.ends_with(b"/") {
             path.as_mut_os_string().push("/");
         }
         paths.push(path);
     }
+    if allow_missing && output.stdout.is_empty() {
+        return Ok(vec![literal_pattern(pattern)]);
+    }
     Ok(paths)
+}
+
+fn literal_pattern(pattern: &Path) -> PathBuf {
+    let bytes = pattern.as_os_str().as_bytes();
+    let mut literal = Vec::new();
+    let mut at = 0;
+    while at < bytes.len() {
+        if bytes[at] == b'\\' && at + 1 < bytes.len() {
+            at += 1;
+        }
+        literal.push(bytes[at]);
+        at += 1;
+    }
+    OsString::from_vec(literal).into()
+}
+
+pub fn single_filename(mut candidates: Vec<PathBuf>) -> Result<PathBuf, IoError> {
+    if candidates.len() != 1 {
+        return Err(IoError(
+            if candidates.is_empty() {
+                "ファイル名が見つかりません"
+            } else {
+                "ファイル名が複数に展開されました"
+            }
+            .into(),
+        ));
+    }
+    let path = candidates.pop().expect("one filename");
+    if path.as_os_str().is_empty() {
+        return Err(IoError("ファイル名の展開結果が空です".into()));
+    }
+    Ok(path)
 }

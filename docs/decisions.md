@@ -520,3 +520,10 @@ Nativeの{a,a}は重複を保持し、{a}はaへ展開されない。基準Vim�
 shell_expand_pathsは明示したshell/cwdとKEEPDOLLAR相当フラグを受ける。通常の内部パターンはglob_pathsへ渡し、特殊パターンだけをshellへ渡す。VimのSHELL_SPECIALとbacktick内外の規則に従ってコマンドを作り、zshでは-Gとprint -N、POSIX sh系ではvimglob関数で出力する。全体backtickは直接実行して改行区切りで読む。存在しない候補を除き、ディレクトリにはslashを付ける。順序と重複を保ち、全体sort/dedupしない。
 
 csh等の未対応出力形式は明示エラーとし、失敗したプロセスもエラーにする。式展開は実行しない。これは通常glob相当の存在確認モードであり、Exの新規保存先を許すNOTFOUNDポリシーや取消/timeout、設定オプションとExへの接続は後続作業とする。見直し条件はshell設定・区切り・特殊文字でNative反例が出る場合。
+
+
+## 新規保存先と単一候補選択
+
+expand_filename_candidatesへallow_missingを明示し、既存専用のshell_expand_pathsはfalseで委譲する。内部globが該当なしなら元パターンを一段unescapeして新規候補へ戻す。shellの結果では不存在候補と空候補も候補数として保持し、出力ゼロなら元パターンを保持する。末尾NUL/改行は終端だけを除き、空引数を落とさない。single_filenameは候補がちょうど一つかつ非空の場合だけ受理し、重複でも複数なら拒否する。どちらのポリシーもglob結果を独自sort/dedupしない。
+
+基準Vimのwrite!でmissing*は新規名を保持し、{new,new}/{,new}も複数エラーになることを確認した。未対応shellのエラー、timeout/取消、shell設定、要求/応答とExへの接続は後続作業であり、この候補選択だけでファイルMVPを完了とはしない。
