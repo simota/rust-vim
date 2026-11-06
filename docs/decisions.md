@@ -395,3 +395,14 @@ Nativeの:e!はバッファの履歴を捨てない。実ptyの6+5観測と固�
 既存open_fileのようにBufferを新規構築して履歴とmarksを落とす方式を同じファイルの:e!へ流用しない。全置換TransactionのMarkPolicy::Reload { empty }を先にcoreへ追加し、テキストは必ずBuffer::applyへ通す。マークはnative座標を保ち、旧rawと新しいUnicode/原バイト表現の列は通常のcore変換を使う。emptyはファイル読込の論理状態として明示する。UndoSaveの指定やclose_undo_groupは呼び出し側が別に行う。
 
 この単位はcoreの全置換だけで、:e実行/force/非同期load継続/カーソル復元と[]設定はまだ未接続。これらを次の統合テストへ固定する。見直し条件はNativeの新しいreload/undo/mark反例、および読込失敗や新規ファイルの初期化で同じpolicyを使えないと判明した場合。
+
+
+## :eの読込継続とアンロード後のundo番号
+
+`:e` はFileCommand::Editを通して既存の読込ワーカーを使い、PendingLoadに起動読込とEx読込を区別する目的を保持する。Exの残りと入力の出所をdefer_ex_after_loadで要求へ結び付け、成功後にバッファ・metadata・保存版を更新してから継続する。失敗はExと生成入力を破棄してTypedを残す。Ctrl-Cでは読込待ちを外し、実行済みの読込I/Oは遅い応答として無視する。保存I/Oの中断は従来どおりQuitだけ取り消して完了を受け取る。
+
+同じファイルの:e!はReload/Saveで独立した履歴を作る。別ファイルから既存バッファへ戻ると、Vimの既定hidden無効のアンロードによってundo項目はなくなるが変更番号は残る。Nativeのundotree追加観測で、直前にundoした場合はseq_curとseq_lastが異なること、次の編集でseq_last+1となり、そのundo先は0となることを確認した。単一のオフセットだけで表す仮説は棄却し、履歴起点の現在番号と最後の割当番号を別に持つ。Resetも本文はBuffer::applyを通し、版・通知・マーク座標を更新する。
+
+実ファイルを使うex-driverとNativeの実打鍵で本文/cursor/41register/71markと保存バイトを照合する。起動読込の既存挙動は保持する。:r、部分範囲書込、追加filename指定等はこの単位の対象外であり、ファイルMVPとM3通過条件は未完了のままとする。見直し条件は、新しい:e/undoの反例、またはM4のhidden/複数Window導入でロード状態の明示が必要となった場合。
+
+次の:rに向けたNativeの9観測は/tmp/rust-vim-m3-read-native.jsonに保存した。範囲は末尾アドレスへの挿入（0は先頭）となり、現在カーソルは最初の挿入行の非空白先頭へ移る。空ファイルや不存在ファイルの読込でもundo保存が予約される一方、本文を変えなければmodifiedは立たない。:eの「不存在なら新規バッファ」という扱いをそのまま:rへ流用せず、先行テストで読込結果・予約・マークと失敗を分けて実装する。これらはNativeだけの調査であり、Rustの:r実装済みまたは差分成功としては数えない。

@@ -139,3 +139,42 @@ fn an_empty_file_flag_cannot_hide_nonempty_reloaded_text() {
     assert_eq!(buffer.version(), version);
     assert_eq!(buffer.undo_sequence(), 0);
 }
+
+#[test]
+fn reloading_an_unloaded_buffer_discards_history_but_keeps_change_numbers() {
+    let mut buffer = Buffer::new("abc".into());
+    replace(&mut buffer, "Xabc".into(), MarkPolicy::Text);
+    buffer.close_undo_group();
+    replace(&mut buffer, "YXabc".into(), MarkPolicy::Text);
+    buffer.undo().unwrap();
+    buffer.apply(Transaction {
+        edits: vec![Edit {
+            range: 0..buffer.len_bytes(),
+            text: "abc".into(),
+        }],
+        mark_policy: MarkPolicy::Reload { empty: false },
+        undo_save: UndoSave::Reset,
+        cursor_before: Pos::default(),
+        cursor_after: Pos::default(),
+    });
+    assert_eq!(buffer.undo_sequence(), 1);
+    assert_eq!(buffer.earliest_undo_sequence(), 1);
+    assert_eq!(buffer.latest_undo_sequence(), 2);
+    assert_eq!(buffer.state_version(), buffer.version());
+    assert!(buffer.undo().is_none());
+    assert!(buffer.redo().is_none());
+    assert!(buffer.move_to_undo_sequence(2).is_none());
+    assert!(buffer.step_to_undo_sequence(0).is_none());
+    assert!(buffer.move_to_undo_sequence(1).unwrap().is_empty());
+    let saved = buffer.state_version();
+    replace(&mut buffer, "Zabc".into(), MarkPolicy::Text);
+    assert_eq!(buffer.undo_sequence(), 3);
+    assert_eq!(buffer.earliest_undo_sequence(), 0);
+    assert_eq!(buffer.undo_sequence_target(false, 1), 0);
+    buffer.move_to_undo_sequence(0).unwrap();
+    assert_eq!(buffer.undo_sequence_target(true, 1), 3);
+    assert_eq!(buffer.text(), "abc");
+    assert_eq!(buffer.state_version(), saved);
+    buffer.move_to_undo_sequence(3).unwrap();
+    assert_eq!(buffer.text(), "Zabc");
+}

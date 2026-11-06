@@ -35,6 +35,8 @@ struct Node {
 pub(super) struct UndoTree {
     nodes: Vec<Node>,
     current: usize,
+    base: usize,
+    root_sequence: usize,
     open: bool,
 }
 impl Default for UndoTree {
@@ -42,6 +44,8 @@ impl Default for UndoTree {
         Self {
             nodes: vec![Node::default()],
             current: 0,
+            base: 0,
+            root_sequence: 0,
             open: false,
         }
     }
@@ -56,7 +60,25 @@ impl UndoTree {
         visual_linewise: bool,
         save: crate::UndoSave,
     ) {
+        if save == crate::UndoSave::Reset {
+            self.root_sequence = if self.current == 0 {
+                self.root_sequence
+            } else {
+                self.base + self.current
+            };
+            self.base += self.nodes.len() - 1;
+            self.nodes = vec![Node {
+                state_version: notice.version_after,
+                empty_before: empty.1,
+                empty_after: empty.1,
+                ..Node::default()
+            }];
+            self.current = 0;
+            self.open = false;
+            return;
+        }
         if !self.open {
+            self.root_sequence = 0;
             let next = self.nodes.len();
             self.nodes[self.current].selected = Some(next);
             self.nodes.push(Node {
@@ -123,11 +145,50 @@ impl Buffer {
     pub fn close_undo_group(&mut self) {
         self.undo.open = false;
     }
+    pub fn earliest_undo_sequence(&self) -> usize {
+        self.undo.root_sequence
+    }
     pub fn latest_undo_sequence(&self) -> usize {
-        self.undo.nodes.len() - 1
+        self.undo.base + self.undo.nodes.len() - 1
     }
     pub fn undo_sequence(&self) -> usize {
-        self.undo.current
+        if self.undo.current == 0 {
+            self.undo.root_sequence
+        } else {
+            self.undo.base + self.undo.current
+        }
+    }
+    /// unload後の履歴に存在しない変更番号を飛び越して移動先を返す。
+    pub fn undo_sequence_target(&self, later: bool, count: usize) -> usize {
+        if self.undo.nodes.len() == 1 {
+            return self.undo_sequence();
+        }
+        if later {
+            let target = self
+                .undo_sequence()
+                .saturating_add(count)
+                .min(self.latest_undo_sequence());
+            if target > self.undo.root_sequence && target <= self.undo.base {
+                self.undo.base + 1
+            } else {
+                target
+            }
+        } else {
+            let target = self.undo_sequence().saturating_sub(count);
+            if target <= self.undo.base {
+                self.undo.root_sequence
+            } else {
+                target
+            }
+        }
+    }
+    fn undo_index(&self, sequence: usize) -> Option<usize> {
+        if sequence == self.undo.root_sequence {
+            return Some(0);
+        }
+        sequence
+            .checked_sub(self.undo.base)
+            .filter(|&index| index > 0 && index < self.undo.nodes.len())
     }
     /// 現在の内容を作った編集時のversion。undo/redoの通知versionとは分離する。
     pub fn state_version(&self) -> u64 {
@@ -154,12 +215,10 @@ impl Buffer {
     }
     /// 変更番号へ共通祖先を経由して移動する。存在しない番号では状態を変更しない。
     pub fn move_to_undo_sequence(&mut self, target: usize) -> Option<Vec<HistoryChange>> {
-        if target >= self.undo.nodes.len() {
-            return None;
-        }
+        self.undo_index(target)?;
         self.close_undo_group();
         let mut notices = Vec::new();
-        while self.undo.current != target {
+        while self.undo_sequence() != target {
             notices.push(
                 self.step_to_undo_sequence(target)
                     .expect("existing history target"),
@@ -169,6 +228,7 @@ impl Buffer {
     }
     /// 指定した履歴へ向かう経路を一段だけ進む。移動できない場合は変更しない。
     pub fn step_to_undo_sequence(&mut self, target: usize) -> Option<HistoryChange> {
+        let target = self.undo_index(target)?;
         if target >= self.undo.nodes.len() || target == self.undo.current {
             return None;
         }

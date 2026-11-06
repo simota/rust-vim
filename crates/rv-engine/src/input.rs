@@ -95,7 +95,7 @@ impl Editor {
         self.input.clear();
         self.pending_escape = None;
         self.pending_clipboard = None;
-        self.cancel_ex_save();
+        self.cancel_ex_io();
         self.macro_active = false;
         self.record_register_pending = false;
         self.command_line = None;

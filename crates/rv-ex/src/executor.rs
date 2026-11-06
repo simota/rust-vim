@@ -19,6 +19,10 @@ impl ExHandler for Executor {
             return Err("このコマンドの範囲指定はまだ実行できません".into());
         }
         let operation = match name {
+            "edit" => FileCommand::Edit {
+                path: filename(editor, command.arguments)?,
+                force: command.force,
+            },
             "write" | "wq" => FileCommand::Write {
                 path: filename(editor, command.arguments)?,
                 force: command.force,
@@ -48,6 +52,12 @@ impl ExHandler for Executor {
             _ => None,
         }) {
             editor.defer_ex_after_save(request, remaining.into())?;
+        }
+        if let Some(request) = effects.iter().find_map(|effect| match effect {
+            Effect::LoadFile { request, .. } => Some(*request),
+            _ => None,
+        }) {
+            editor.defer_ex_after_load(request, remaining.into())?;
         }
         Ok(effects)
     }

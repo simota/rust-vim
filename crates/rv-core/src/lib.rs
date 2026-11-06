@@ -52,6 +52,8 @@ pub enum UndoSave {
     #[default]
     Save,
     Continue,
+    /// 再読込後を新しい履歴の起点にし、変更番号は引き継ぐ。
+    Reset,
 }
 
 /// 各編集の範囲は、それ以前の編集を適用した後のバイト座標。
@@ -183,6 +185,10 @@ impl Buffer {
     }
     pub fn set_change_mark(&mut self, pos: Pos) {
         self.marks.insert('.', pos);
+    }
+    pub fn clear_operation_marks(&mut self) {
+        self.marks.remove(&'[');
+        self.marks.remove(&']');
     }
     pub fn set_operation_marks(&mut self, start: Pos, end: Pos) {
         self.marks.insert('[', start);

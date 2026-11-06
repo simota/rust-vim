@@ -1,0 +1,74 @@
+//! Ex差分用。実際のファイルI/Oを完了させてから次の打鍵へ進む。
+use rv_engine::{Editor, Effect, Event, Key};
+use std::{collections::VecDeque, env, fs, io, rc::Rc};
+
+fn deliver(editor: &mut Editor, effects: Vec<Effect>) {
+    let mut pending = VecDeque::from(effects);
+    while let Some(effect) = pending.pop_front() {
+        let event = match effect {
+            Effect::LoadFile { request, path } => Event::FileLoaded {
+                request,
+                result: rust_vim::fileio::load_file(&path),
+            },
+            Effect::SaveFile {
+                request,
+                path,
+                snapshot,
+                options,
+            } => Event::FileSaved {
+                request,
+                result: rust_vim::fileio::save_file(&path, &snapshot, &options),
+            },
+            Effect::ContinueInput => Event::ContinueInput,
+            effect => panic!("unexpected Ex fixture effect: {effect:?}"),
+        };
+        pending.extend(editor.handle(event));
+    }
+}
+fn main() -> io::Result<()> {
+    let args: Vec<_> = env::args().collect();
+    let mut editor = Editor::default().with_ex_handler(Rc::new(rv_ex::Executor));
+    let effects = editor.open_file(args[1].clone().into());
+    deliver(&mut editor, effects);
+    for c in fs::read_to_string(&args[2])?.chars() {
+        let effects = editor.handle(Event::Key(match c {
+            '\x1b' => Key::Escape,
+            '\r' | '\n' => Key::Enter,
+            c => Key::Char(c),
+        }));
+        deliver(&mut editor, effects);
+    }
+    let (line, byte) = editor.cursor();
+    let byte = editor
+        .buffer()
+        .native_byte_column(rv_core::Pos { line, byte })
+        .unwrap();
+    let marks: std::collections::BTreeMap<_, _> =
+        "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789[]^.'`\"<>"
+            .chars()
+            .map(|name| {
+                (
+                    name.to_string(),
+                    editor.mark(name).map_or([0, 0], |pos| {
+                        [
+                            pos.line + 1,
+                            editor.buffer().native_byte_column(pos).unwrap() + 1,
+                        ]
+                    }),
+                )
+            })
+            .collect();
+    let mut registers = editor.registers();
+    let special = editor.special_registers();
+    for name in ".:/%#".chars() {
+        registers.insert(name.to_string(), special[&name.to_string()].clone());
+    }
+    println!(
+        "{}",
+        serde_json::json!({
+            "text": editor.buffer().text(), "cursor": [line+1,byte+1],
+            "marks": marks, "registers": registers,
+        })
+    );
+    Ok(())
+}

@@ -21,7 +21,7 @@ impl Editor {
 
     pub fn execute_ex(&mut self, command: &str) -> Vec<Effect> {
         if self.pending_ex.is_some() {
-            self.message = Some("前のExコマンドの保存完了をお待ちください".into());
+            self.message = Some("前のExコマンドのI/O完了をお待ちください".into());
             return Vec::new();
         }
         self.message = None;
@@ -60,7 +60,23 @@ impl Editor {
         Ok(())
     }
 
-    pub(super) fn finish_ex_save(
+    pub fn defer_ex_after_load(
+        &mut self,
+        request: RequestId,
+        command: String,
+    ) -> Result<(), String> {
+        if self.pending_ex.is_some() || !self.is_pending_load(request) {
+            return Err("Exの継続を読込要求へ結び付けられません".into());
+        }
+        self.pending_ex = Some(PendingEx {
+            request,
+            command,
+            input: self.current_input,
+        });
+        Ok(())
+    }
+
+    pub(super) fn finish_ex_io(
         &mut self,
         request: RequestId,
         succeeded: bool,
@@ -73,7 +89,7 @@ impl Editor {
         {
             return effects;
         }
-        let pending = self.pending_ex.take().expect("matching Ex save");
+        let pending = self.pending_ex.take().expect("matching Ex I/O");
         if !succeeded {
             self.flush_generated_input();
         } else if !effects.contains(&Effect::Quit) && !pending.command.is_empty() {

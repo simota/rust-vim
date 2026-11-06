@@ -29,6 +29,10 @@ fixtures = [
     (r'write \% | quit!', {'input': original, '%': edited}, False),
     ('write % | quit', {'input': edited}, False),
     ('write missing/file | quit!', {'input': original}, True),
+    ('edit! | write | quit', {'input': original}, False),
+    ('edit! | edit % | write | quit', {'input': original}, False),
+    ('edit! | write output | quit!', {'input': original, 'output': original}, False),
+    ('edit | quit!', {'input': original}, True),
 ]
 
 

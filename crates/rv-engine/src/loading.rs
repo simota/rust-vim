@@ -1,5 +1,7 @@
 use crate::{BufferId, Editor, Effect, Mode, RequestId, WindowId};
-use rv_core::{Buffer, FileMeta, FileOptions, IoError, Loaded, Pos};
+use rv_core::{
+    Buffer, Edit, FileMeta, FileOptions, IoError, Loaded, MarkPolicy, Pos, Transaction, UndoSave,
+};
 use std::path::PathBuf;
 
 pub struct BufferFile {
@@ -14,6 +16,7 @@ pub(super) struct PendingLoad {
     buffer: BufferId,
     window: WindowId,
     path: PathBuf,
+    edit: bool,
 }
 impl Editor {
     pub fn message(&self) -> Option<&str> {
@@ -22,7 +25,40 @@ impl Editor {
     pub fn file_state(&self) -> Option<&BufferFile> {
         self.files.get(&self.windows[self.active_window].buffer)
     }
+    pub(super) fn is_pending_load(&self, request: RequestId) -> bool {
+        self.pending_load
+            .as_ref()
+            .is_some_and(|pending| pending.request == request)
+    }
+    pub(super) fn cancel_ex_load(&mut self, request: RequestId) {
+        if self.is_pending_load(request) {
+            self.pending_load = None;
+        }
+    }
+    pub(super) fn edit_command(
+        &mut self,
+        path: Option<PathBuf>,
+        force: bool,
+    ) -> Result<Vec<Effect>, String> {
+        if self.pending_load.is_some() || self.pending_save.is_some() {
+            return Err("ファイルのI/O完了をお待ちください".into());
+        }
+        if !force && self.is_modified() {
+            return Err("未保存の変更があります。保存するか :e! で破棄してください".into());
+        }
+        let path = path
+            .or_else(|| {
+                self.buffer_names
+                    .get(&self.windows[self.active_window].buffer)
+                    .cloned()
+            })
+            .ok_or("ファイル名がありません")?;
+        Ok(self.start_load(path, true))
+    }
     pub fn open_file(&mut self, path: PathBuf) -> Vec<Effect> {
+        self.start_load(path, false)
+    }
+    fn start_load(&mut self, path: PathBuf, edit: bool) -> Vec<Effect> {
         self.pending_clipboard = None;
         self.next_request = self
             .next_request
@@ -34,6 +70,7 @@ impl Editor {
             buffer: self.windows[self.active_window].buffer,
             window: self.active_window,
             path: path.clone(),
+            edit,
         });
         self.message = Some("読み込み中".into());
         vec![Effect::LoadFile { request, path }]
@@ -51,14 +88,16 @@ impl Editor {
             return Vec::new();
         }
         let pending = self.pending_load.take().expect("matching load request");
+        let succeeded = result.is_ok();
         match result {
             Ok(loaded) => {
                 let original = pending.buffer;
-                let target = if let Some((&id, _)) = self
+                let known = self
                     .buffer_names
                     .iter()
                     .find(|(_, name)| **name == pending.path)
-                {
+                    .map(|(&id, _)| id);
+                let target = if let Some(id) = known {
                     id
                 } else if !self.buffer_names.contains_key(&original)
                     && self.buffers[original].len_bytes() == 0
@@ -71,8 +110,67 @@ impl Editor {
                 let empty = loaded.text.is_empty()
                     && (!loaded.options.endofline
                         || loaded.meta.as_ref().is_none_or(|meta| meta.len == 0));
-                self.buffers[target] = Buffer::with_empty_buffer(loaded.text, empty);
-                crate::visual::initialize_marks(&mut self.buffers[target]);
+                let old_cursor = self.windows[pending.window].cursor;
+                let reload = pending.edit && known.is_some();
+                let cursor = if reload && target == original {
+                    self.buffers[target].set_mark('"', old_cursor);
+                    old_cursor
+                } else if reload {
+                    self.buffers[target].mark('"').unwrap_or_default()
+                } else {
+                    Pos::default()
+                };
+                if reload {
+                    let before = if target == original {
+                        reload_undo_cursor(&self.buffers[target], &loaded.text, old_cursor)
+                    } else {
+                        cursor
+                    };
+                    self.buffers[target].close_undo_group();
+                    let length = self.buffers[target].len_bytes();
+                    let tx = Transaction {
+                        edits: vec![Edit {
+                            range: 0..length,
+                            text: loaded.text.into(),
+                        }],
+                        mark_policy: MarkPolicy::Reload { empty },
+                        undo_save: if target == original {
+                            UndoSave::Save
+                        } else {
+                            UndoSave::Reset
+                        },
+                        cursor_before: before,
+                        cursor_after: cursor,
+                    };
+                    if target == original {
+                        let context = &mut self.windows[pending.window].context_marks;
+                        self.buffers[target].with_context_marks(context, |buffer| buffer.apply(tx));
+                    } else {
+                        self.buffers[target].apply(tx);
+                    }
+                    self.buffers[target].close_undo_group();
+                    self.buffers[target].clear_operation_marks();
+                    if !empty || loaded.meta.is_some() {
+                        self.buffers[target].set_mark('[', Pos::default());
+                    }
+                    if !empty {
+                        let last = self.buffers[target].line_count() - 1;
+                        self.buffers[target].set_mark(
+                            ']',
+                            Pos {
+                                line: last,
+                                byte: 0,
+                            },
+                        );
+                    }
+                } else {
+                    self.buffers[target] = Buffer::with_empty_buffer(loaded.text, empty);
+                    if pending.edit && loaded.meta.is_none() && empty {
+                        self.buffers[target].set_mark('"', Pos::default());
+                    } else {
+                        crate::visual::initialize_marks(&mut self.buffers[target]);
+                    }
+                }
                 if target != original {
                     let cursor = self.windows[pending.window].cursor;
                     self.buffers[original].set_mark('"', cursor);
@@ -82,7 +180,8 @@ impl Editor {
                 self.buffer_names
                     .entry(target)
                     .or_insert_with(|| pending.path.clone());
-                self.saved_versions.insert(target, 0);
+                self.saved_versions
+                    .insert(target, self.buffers[target].state_version());
                 self.files.insert(
                     target,
                     BufferFile {
@@ -93,6 +192,20 @@ impl Editor {
                         roundtrip_warning: loaded.roundtrip_warning,
                     },
                 );
+                let cursor = if pending.edit {
+                    let row = cursor.line.min(self.buffers[target].line_count() - 1);
+                    crate::motion::destination(
+                        &self.buffers[target],
+                        Pos { line: row, byte: 0 },
+                        '^',
+                        None,
+                        1,
+                    )
+                    .unwrap()
+                    .0
+                } else {
+                    Pos::default()
+                };
                 let context =
                     crate::motion::destination(&self.buffers[target], Pos::default(), '^', None, 1)
                         .unwrap()
@@ -102,8 +215,17 @@ impl Editor {
                     .iter_mut()
                     .filter(|(_, window)| window.buffer == target)
                 {
-                    window.cursor = Pos::default();
-                    window.context_marks = [Some(context), Some(Pos::default())];
+                    window.cursor = cursor;
+                    if !pending.edit || target != original {
+                        window.context_marks = [
+                            Some(if pending.edit {
+                                Pos::default()
+                            } else {
+                                context
+                            }),
+                            Some(Pos::default()),
+                        ];
+                    }
                     window.topline = 0;
                     window.top_screen_row = 0;
                     window.desired_column = None;
@@ -125,6 +247,40 @@ impl Editor {
             }
             Err(error) => self.message = Some(error.0),
         }
-        self.drain_input()
+        if pending.edit
+            && self
+                .pending_ex
+                .as_ref()
+                .is_some_and(|ex| ex.request == request)
+        {
+            self.finish_ex_io(request, succeeded, Vec::new())
+        } else {
+            if pending.edit && !succeeded {
+                self.flush_generated_input();
+            }
+            self.drain_input()
+        }
+    }
+}
+
+// Vimのu_find_first_changed()は新しい本文の最終行を比較しない。
+fn reload_undo_cursor(buffer: &Buffer, text: &str, cursor: Pos) -> Pos {
+    let lines: Vec<_> = text.split('\n').collect();
+    let mut row = 0;
+    while row + 1 < lines.len() && row < buffer.line_count() {
+        if !buffer
+            .line_content(row)
+            .unwrap()
+            .chars()
+            .eq(lines[row].chars())
+        {
+            return Pos { line: row, byte: 0 };
+        }
+        row += 1;
+    }
+    if lines.len() != buffer.line_count() {
+        Pos { line: row, byte: 0 }
+    } else {
+        cursor
     }
 }

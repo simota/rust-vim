@@ -53,15 +53,8 @@ impl Editor {
     pub(super) fn move_history(&mut self, later: bool, count: u32) {
         let id = self.windows[self.active_window].buffer;
         self.buffers[id].close_undo_group();
-        let current = self.buffers[id].undo_sequence();
         let count = usize::try_from(count).expect("history count");
-        let target = if later {
-            current
-                .saturating_add(count)
-                .min(self.buffers[id].latest_undo_sequence())
-        } else {
-            current.saturating_sub(count)
-        };
+        let target = self.buffers[id].undo_sequence_target(later, count);
         while self.buffers[id].undo_sequence() != target {
             self.set_pcmark();
             let change = self

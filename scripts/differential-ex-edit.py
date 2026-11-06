@@ -1,0 +1,60 @@
+#!/usr/bin/env python3
+""":editの本文・cursor・41register・71markと保存バイトをVim 8.2と照合。"""
+import json
+from pathlib import Path
+import subprocess
+import tempfile
+from differential import vim_state
+
+MARKS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789[]^.'`\"<>"
+# 初期本文、打鍵、別ファイル。全件に実ファイルのload/saveを使う。
+CASES = [
+    ('abc\n  second\nlast', ':e!\r', '  next'),
+    ('abc\n  second\nlast', 'iX\x1bG$:e!\r', '  next'),
+    ('abc\n  second\nlast', 'iX\x1bG$:e!\ru', '  next'),
+    ('abc\n  second\nlast', 'iX\x1bG$:e!\ru\x12', '  next'),
+    ('abc\n  second\nlast', 'vj\x1b:e!\r', '  next'),
+    ('abc\n  second\nlast', 'G$ma:e!\r', '  next'),
+    ('abc\n  second\nlast', 'iX\x1b:e\r', '  next'),
+    ('abc\n  second\nlast', ':edit {other}\r', '  next'),
+    ('abc\n  second\nlast', 'G$ma:edi {other}\r:e #\r', '  next'),
+    ('abc\n  second\nlast', 'iX\x1b:e! {other}\r:e #\ru', '  next'),
+    ('abc\n  second\nlast', 'iX\x1b:w\r:e {other}\r:e #\ru', '  next'),
+    ('abc\n  second\nlast', ':e {other} | e #\r', '  next'),
+    ('abc\n  second\nlast', ':e | e\ruu', '  next'),
+    ('abc', ':e {other}\r', ''),
+    ('', ':e!\ru', 'next'),
+    ('abc', ':e {other}\riX\x1b:e!\ru', '日文'),
+    ('abc', ':e {other}\r:e #\rg-g+', 'next'),
+    ('abc', ':e {bad}\r', 'next'),
+    ('abc', ':e {bad} | e {other}\r', 'next'),
+    ('abc', 'iX\x1biY\x1bu:e! {other}\r:e #\rg-g+', 'next'),
+    ('abc', 'iX\x1biY\x1bu:e! {other}\r:e #\riZ\x1bg-', 'next'),
+    ('abc', 'iX\x1biY\x1bu:e! {other}\r:e #\riZ\x1bg-g+', 'next'),
+    ('日本\n  文', 'G$ma:e!\ru', 'other'),
+    ('abc', ':e {other}\r:e!\r', ''),
+    *[('abc\n  second\nlast', edit + ':e!\r' + undo, 'next')
+      for edit in ['dd', 'Gdd', 'oX\x1b', 'GoX\x1b', 'GccX\x1b', 'dG']
+      for undo in ['u', 'u\x12']],
+]
+for index, (initial, template, other) in enumerate(CASES):
+    with tempfile.TemporaryDirectory(prefix='rust-vim-ex-edit-') as temp:
+        directory = Path(temp)
+        target = directory / 'other'
+        target.write_text(other + ('\n' if other else ''))
+        bad = directory / 'missing' / 'file'
+        keys = template.format(other=target, bad=bad)
+        expected = vim_state(initial, keys, directory, observed_registers='.:/%#', observed_marks=MARKS)
+        paths = [directory / 'vim-input', target, bad]
+        expected_files = {str(path): path.read_bytes() for path in paths if path.exists()}
+        (directory / 'vim-input').write_text(initial + ('\n' if initial else ''))
+        target.write_text(other + ('\n' if other else ''))
+        key_file = directory / 'keys'
+        key_file.write_text(keys)
+        actual = json.loads(subprocess.check_output([
+            'target/debug/examples/ex-driver', str(directory / 'vim-input'), str(key_file)
+        ], text=True, timeout=10))
+        actual_files = {str(path): path.read_bytes() for path in paths if path.exists()}
+        assert actual == expected, {'case': index, 'keys': repr(keys), 'vim': expected, 'rust': actual}
+        assert actual_files == expected_files, {'case': index, 'vim_files': expected_files, 'rust_files': actual_files}
+print(f'Ex edit: {len(CASES)} complete states and file bytes matched Vim 8.2')

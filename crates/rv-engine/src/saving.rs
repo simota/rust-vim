@@ -4,6 +4,10 @@ use std::path::PathBuf;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum FileCommand {
+    Edit {
+        path: Option<PathBuf>,
+        force: bool,
+    },
     Write {
         path: Option<PathBuf>,
         force: bool,
@@ -32,12 +36,15 @@ impl Editor {
             .as_ref()
             .is_some_and(|pending| pending.request == request)
     }
-    pub(super) fn cancel_ex_save(&mut self) {
-        if let Some(ex) = self.pending_ex.take()
-            && let Some(save) = self
-                .pending_save
-                .as_mut()
-                .filter(|save| save.request == ex.request)
+    pub(super) fn cancel_ex_io(&mut self) {
+        let Some(ex) = self.pending_ex.take() else {
+            return;
+        };
+        self.cancel_ex_load(ex.request);
+        if let Some(save) = self
+            .pending_save
+            .as_mut()
+            .filter(|save| save.request == ex.request)
         {
             save.quit = false;
         }
@@ -83,6 +90,7 @@ impl Editor {
     }
     pub fn execute_file_command(&mut self, command: FileCommand) -> Result<Vec<Effect>, String> {
         match command {
+            FileCommand::Edit { path, force } => self.edit_command(path, force),
             FileCommand::Quit { force } => {
                 if force || !self.is_modified() {
                     Ok(vec![Effect::Quit])
@@ -250,12 +258,12 @@ impl Editor {
                     && self.windows[self.active_window].buffer == pending.buffer
                     && self.buffers[pending.buffer].version() == pending.version
                 {
-                    return self.finish_ex_save(request, true, vec![Effect::Quit]);
+                    return self.finish_ex_io(request, true, vec![Effect::Quit]);
                 }
             }
             Ok(_) => self.message = Some("保存結果のバージョンが一致しません".into()),
             Err(error) => self.message = Some(error.0),
         }
-        self.finish_ex_save(request, succeeded, Vec::new())
+        self.finish_ex_io(request, succeeded, Vec::new())
     }
 }
