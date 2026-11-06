@@ -426,3 +426,8 @@ Snapshot::select_linesは0始まりの半開行範囲を受け、保存用の不
 ## 部分範囲保存の版と終了
 
 FileCommand::WriteRangeはSnapshot::select_linesで選んだ内容を既存保存ワーカーへ渡す。PendingSave.wholeで元Bufferの保存版更新と保存I/Oの成功を区別する。部分上書き後はmetadataだけを新しくし、dirtyと元FileOptionsは維持する。保存出力のendoflineだけを範囲末尾に応じて変える。`:wq` は保存成功後、dirtyが残る場合にforceがなければ終了を拒否し、後続の `q` はdirty判定に従う。操作マークは保存範囲の行頭へ更新する。見直し条件はNative差分での追加反例。追記/shell/++指定/検索アドレス等のM3残件はこの接続では完了しない。
+
+
+## ファイル名修飾子の文字列処理
+
+:h/:t/:r/:eの処理をrv-exのfilenameモジュールへ分離し、消費した修飾子の長さと変換後文字列を返す。順序を任意の繰り返しloopへ広げず、基準Vimのfilepath.c modify_fnameと実観測に従いh反復・t一回・r/e反復の順とする。:e:eのため元文字列の開始/終了位置を保持する。:t:hのhは未消費のliteralとして残る。ただし修飾子の結果が空なら後続literalへ結合する前に拒否する。:p/:./:~/置換等の残件をこの単位で対応済みにはしない。見直し条件は実Exの保存先や未消費部分にNative反例が見つかった場合。

@@ -122,15 +122,25 @@ fn filename(editor: &Editor, argument: &str) -> Result<Option<PathBuf>, String> 
                 );
             }
             '%' | '#' => {
-                if chars.peek() == Some(&':')
-                    || (c == '#' && chars.peek().is_some_and(char::is_ascii_digit))
-                {
+                if c == '#' && chars.peek().is_some_and(char::is_ascii_digit) {
                     return Err("ファイル名の修飾子・バッファ番号には未対応です".into());
                 }
                 let value = editor
                     .register(RegisterName::new(c).expect("filename register"))
                     .ok_or("展開するファイル名がありません")?;
-                path.push_str(value.text.as_str());
+                let suffix: String = chars.clone().collect();
+                let (value, used) =
+                    crate::filename::lexical_modifiers(value.text.as_str(), &suffix);
+                if value.is_empty() {
+                    return Err("ファイル名の展開結果が空です".into());
+                }
+                if used == 0 && suffix.starts_with(':') {
+                    return Err("このファイル名の修飾子には未対応です".into());
+                }
+                for _ in 0..used {
+                    chars.next();
+                }
+                path.push_str(&value);
             }
             '*' | '?' | '[' | '$' | '`' => return Err("このファイル名の展開には未対応です".into()),
             '~' if path.is_empty() => return Err("ホームディレクトリの展開には未対応です".into()),

@@ -1065,3 +1065,12 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - 同-write-range-complete-audit.jsonでterminal0、510/ignore0、全marker、crates配下133 Rust/Cargo.tomlの開始時hashと現在hashの一致、既存CI全行保持を検証した。今回のmanifest対象は同-source.jsonに列挙した133ファイルで、過去の異なる範囲のmanifest件数と混同しない。CIには範囲保存差分1行だけを追加し、sh -nとgit diff --checkも成功。Rust4ファイルとPython2ファイルはexecuted、ci.shは構文/配線/旧コマンド保持/追加コマンド実行で検証、design/decisions/progressは実装と実測へ照合してinspected。
 - 範囲snapshot、末尾LF、部分上書きのforce、dirty維持とmetadata更新、操作mark、保存失敗/版不一致/重複応答、全文/部分の別名wqの終了保護を実装した。チェックリストのファイルMVPは追加filename形式/検索アドレス/shell/追記等が残るため変更しない。このローカル単位検証を全scripts/ci.shや最新clone/最新性能の成功とは扱わない。M3残件/M4/M5/最終cloneは未達、goal active/PARTIAL。
 - 次のfilename修飾子へ向けたNative13観測を同-filename-modifiers-native.jsonへ保存した。:p/:h/:t/:r/:eと連結を確認し、:e:eはtar.gzのように拡張子を広げるため単純なPath.extensionの反復では一致しない。まだRust実装成功には数えない。次はこの仕様を先行テストへ固定して実装する。人の確認待ちは既存4件のみ。
+
+
+## ファイル名のh/t/r/e修飾子
+
+- 前turnはeddc11aで範囲保存と終了保護をコミットしたprogress。今回も作業指示/進捗/現在のworktreeを確認し、次のfilename修飾子を進めた。基準Vim 8.2.3995のfilepath.c modify_fnameを読み、10名前×15修飾子の150ケースを実Vimから採取してfixtureへ固定した。先行テストは未対応エラーでexit101（/tmp/rust-vim-filename-before.log）。h反復→t一回→r/e反復の順序、e反復で元の拡張子を広げること、先頭dot/Unicode/末尾slash/区切りなしを実装し、rv-ex tests成功（同-filename-after.log）。
+- 初回全検証同-filename-result.json/checks.logは2026-11-06T09:32:27.568539Z returncode1。Rust/fmt/clippy/buildは通ったが、Nativeのw %:e.copy | q!がE500で停止した。空の拡張結果へ.copyを付ければ保存可能という期待が誤りだった。fixtureの空結果を同じ入力の拒否期待へ訂正し、先行テストで実装のOk(.copy)を再現（同-filename-empty-before.log exit101）。空結果ならsuffix結合前に拒否する補正後、rv-ex全tests成功（同-filename-empty-after.log）。既存150入力を削除していない。
+- 最終同-filename-final-result.json/checks.logは2026-11-06T09:34:57.061993Z returncode0（session44247）。rv-ex、fmt check、workspace/all-targets/all-features clippy -D warnings、workspace/all-features tests512/ignore0、全feature build、pty Ex28件の保存バイト/失敗時の存続/端末復元が成功。前の23端末ケースを保持し、h/t/r/eと順序外t:hを5件追加した。
+- scripts/check-filename-modifier-fixtures.pyで150fixtureを実Vimへ再照合して成功。fnamemodifyが捨てる未消費:hはExではliteralなので、その差だけを明示し、ptyの%:t:h.copyでも確認した。CIへこの照合を1行追加し既存行は保持。sh -n/git diff --check成功、同-filename-final-audit.jsonへ512/ignore0/pty28/fixture150、CI旧行保持と対象8ファイルの現在hashを記録した。Rust4ファイル・fixture・Python2はexecuted、ci.shは構文/配線/保持/追加コマンド実行で検証、design/decisions/progressは実装と実測へ照合してinspected。
+- 150件は修飾子の保存先パスのfixture検証であり、M3各コマンド5件/合計100件の全状態Exコーパスを完了した意味ではない。:p/:./:~/置換/バッファ番号/環境・glob等の展開、他のM3、M4/M5、最新clone全条件は残る。ファイルMVPチェックは変更せず、goal active/PARTIAL、人の確認待ちも既存4件のみ。次は絶対化/相対化修飾子のファイルシステムに依存する挙動をNativeで固定して接続する。

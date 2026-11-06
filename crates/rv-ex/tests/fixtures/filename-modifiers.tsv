@@ -1,0 +1,150 @@
+dir/name.tar.gz	:h	dir
+dir/name.tar.gz	:h:h	.
+dir/name.tar.gz	:h:h:h	.
+dir/name.tar.gz	:t	name.tar.gz
+dir/name.tar.gz	:r	dir/name.tar
+dir/name.tar.gz	:r:r	dir/name
+dir/name.tar.gz	:e	gz
+dir/name.tar.gz	:e:e	tar.gz
+dir/name.tar.gz	:e:e:e	tar.gz
+dir/name.tar.gz	:h:t	dir
+dir/name.tar.gz	:t:r	name.tar
+dir/name.tar.gz	:t:e	gz
+dir/name.tar.gz	:e:r	gz
+dir/name.tar.gz	:r:e	tar
+dir/name.tar.gz	:t:h	name.tar.gz:h
+name	:h	.
+name	:h:h	.
+name	:h:h:h	.
+name	:t	name
+name	:r	name
+name	:r:r	name
+name	:e	
+name	:e:e	
+name	:e:e:e	
+name	:h:t	.
+name	:t:r	name
+name	:t:e	
+name	:e:r	
+name	:r:e	
+name	:t:h	name:h
+dir/.hidden	:h	dir
+dir/.hidden	:h:h	.
+dir/.hidden	:h:h:h	.
+dir/.hidden	:t	.hidden
+dir/.hidden	:r	dir/.hidden
+dir/.hidden	:r:r	dir/.hidden
+dir/.hidden	:e	
+dir/.hidden	:e:e	
+dir/.hidden	:e:e:e	
+dir/.hidden	:h:t	dir
+dir/.hidden	:t:r	.hidden
+dir/.hidden	:t:e	
+dir/.hidden	:e:r	
+dir/.hidden	:r:e	
+dir/.hidden	:t:h	.hidden:h
+dir/.hidden.txt	:h	dir
+dir/.hidden.txt	:h:h	.
+dir/.hidden.txt	:h:h:h	.
+dir/.hidden.txt	:t	.hidden.txt
+dir/.hidden.txt	:r	dir/.hidden
+dir/.hidden.txt	:r:r	dir/.hidden
+dir/.hidden.txt	:e	txt
+dir/.hidden.txt	:e:e	txt
+dir/.hidden.txt	:e:e:e	txt
+dir/.hidden.txt	:h:t	dir
+dir/.hidden.txt	:t:r	.hidden
+dir/.hidden.txt	:t:e	txt
+dir/.hidden.txt	:e:r	txt
+dir/.hidden.txt	:r:e	
+dir/.hidden.txt	:t:h	.hidden.txt:h
+dir/name.	:h	dir
+dir/name.	:h:h	.
+dir/name.	:h:h:h	.
+dir/name.	:t	name.
+dir/name.	:r	dir/name
+dir/name.	:r:r	dir/name
+dir/name.	:e	
+dir/name.	:e:e	
+dir/name.	:e:e:e	
+dir/name.	:h:t	dir
+dir/name.	:t:r	name
+dir/name.	:t:e	
+dir/name.	:e:r	
+dir/name.	:r:e	
+dir/name.	:t:h	name.:h
+日/本.文.字	:h	日
+日/本.文.字	:h:h	.
+日/本.文.字	:h:h:h	.
+日/本.文.字	:t	本.文.字
+日/本.文.字	:r	日/本.文
+日/本.文.字	:r:r	日/本
+日/本.文.字	:e	字
+日/本.文.字	:e:e	文.字
+日/本.文.字	:e:e:e	文.字
+日/本.文.字	:h:t	日
+日/本.文.字	:t:r	本.文
+日/本.文.字	:t:e	字
+日/本.文.字	:e:r	字
+日/本.文.字	:r:e	文
+日/本.文.字	:t:h	本.文.字:h
+dir/	:h	dir
+dir/	:h:h	.
+dir/	:h:h:h	.
+dir/	:t	
+dir/	:r	dir/
+dir/	:r:r	dir/
+dir/	:e	
+dir/	:e:e	
+dir/	:e:e:e	
+dir/	:h:t	dir
+dir/	:t:r	
+dir/	:t:e	
+dir/	:e:r	
+dir/	:r:e	
+dir/	:t:h	
+/	:h	/
+/	:h:h	/
+/	:h:h:h	/
+/	:t	
+/	:r	/
+/	:r:r	/
+/	:e	
+/	:e:e	
+/	:e:e:e	
+/	:h:t	
+/	:t:r	
+/	:t:e	
+/	:e:r	
+/	:r:e	
+/	:t:h	
+a//b.c	:h	a
+a//b.c	:h:h	.
+a//b.c	:h:h:h	.
+a//b.c	:t	b.c
+a//b.c	:r	a//b
+a//b.c	:r:r	a//b
+a//b.c	:e	c
+a//b.c	:e:e	c
+a//b.c	:e:e:e	c
+a//b.c	:h:t	a
+a//b.c	:t:r	b
+a//b.c	:t:e	c
+a//b.c	:e:r	c
+a//b.c	:r:e	
+a//b.c	:t:h	b.c:h
+a.b/c	:h	a.b
+a.b/c	:h:h	.
+a.b/c	:h:h:h	.
+a.b/c	:t	c
+a.b/c	:r	a.b/c
+a.b/c	:r:r	a.b/c
+a.b/c	:e	
+a.b/c	:e:e	
+a.b/c	:e:e:e	
+a.b/c	:h:t	a.b
+a.b/c	:t:r	c
+a.b/c	:t:e	
+a.b/c	:e:r	
+a.b/c	:r:e	
+a.b/c	:t:h	c:h

@@ -2,6 +2,7 @@
 mod range;
 pub use range::{ResolvedRange, resolve_range};
 mod executor;
+mod filename;
 pub use executor::Executor;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
