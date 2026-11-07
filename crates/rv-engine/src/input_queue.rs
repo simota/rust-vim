@@ -27,6 +27,12 @@ impl InputQueue {
             silent: false,
         });
     }
+    pub(super) fn normal_end_next(&self) -> bool {
+        matches!(
+            self.0.front().and_then(|segment| segment.action.as_ref()),
+            Some(InputAction::NormalEnd)
+        )
+    }
     pub(super) fn take_action(&mut self) -> Option<InputAction> {
         self.0.front()?.action.as_ref()?;
         self.0.pop_front().unwrap().action

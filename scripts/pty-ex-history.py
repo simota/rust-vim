@@ -67,6 +67,8 @@ fixtures.extend([
  (branches+[(b':undolist\rqx',0)],b'bcdef\n'),
  ([(b':nmap <silent> Q :undolist<CR>\rxQ\rx',0)],b'cdef\n'),
 ])
+assert len(fixtures)==49
+fixtures.append(([(b':nmap <CR> x\rx:undolist|normal! x\r\rx',0)],b'def\n'))
 if __name__=='__main__':
  assert subprocess.check_output([shutil.which('vim'),'--version'],text=True).startswith('VIM - Vi IMproved 8.2 ')
  out=[];failures=[];path=Path(os.environ.get('RV_HISTORY_PTY_OBSERVATIONS','/tmp/rust-vim-ex-history-pty.json'))
@@ -76,5 +78,5 @@ if __name__=='__main__':
   if native!=rust or native!=list(expected):failures.append(item)
   path.write_text(json.dumps({'observations':out,'failures':failures},ensure_ascii=False))
   print('history pty',index,len(fixtures),'failures',len(failures),flush=True)
- assert len(out)==49 and not failures,failures
+ assert len(out)==50 and not failures,failures
  print('Ex numeric/file/time/undolist history pty:',len(out),'saves and terminal restoration matched')

@@ -16,7 +16,7 @@ M0/M1/M2の既存ローカル通過条件を完了。非正規UTF8の128件の�
 
 ## 次の作業
 
-時刻suffixと枝の直前の状態表現はb84912dへコミット済み。undolistの一覧/Enter待ち/ページ送りの正式gateを通過した。最終ページj/d/fとBS mappingの固定gateも通過した。bar後続編集時の背景保持と一覧終了時のviewport復元も1068 Rust/164状態/137画面を通過した。次は:normal生成入力が一覧を閉じる入力コンテキストと、Enter後の部分描画境界を進める。独立Native6件の保存境界予測は全的中した。時刻suffix/undolist、既存のmap照会/UI/set/ファイル/シェル/置換境界とM4/M5/最新clone条件も残す。
+時刻suffixと枝の直前の状態表現はb84912dへコミット済み。undolistの一覧/Enter待ち/ページ送りの正式gateを通過した。最終ページj/d/fとBS mappingの固定gateも通過した。bar後続編集時の背景保持と一覧終了時のviewport復元も1068 Rust/164状態/137画面を通過した。:normal生成入力と一覧回答の区別も1070 Rust/173状態/173画面を通過した。次はMoreでのbar継続・中断と、Enter後の部分描画境界を進める。独立Native6件の保存境界予測は全的中した。時刻suffix/undolist、既存のmap照会/UI/set/ファイル/シェル/置換境界とM4/M5/最新clone条件も残す。
 
 global/vは原byte修正後の924 Rust/969全状態/128実保存とcursor/126pty/release性能が正式gateを通過し、該当チェックを完了した。確認付き置換と:&/:~は正式480全状態/944 Rust/145確認端末保存/30分Ex Parser fuzzを通過した。既存置換963、global969、normal1,288、126pty、性能、30分fuzzを同じ最新版で通過し監査も完了した。マッピングcoreのtrie/待機/noremapの3チェックを完了した。modifier/WORD/query/C1修正を含む350全状態、973 Rust/ignore0、18マッピングptyと最新性能を通過し、固定版の480確認/963置換/969global/1,288normal/元126pty/145確認保存も全て完走した。30変更ファイルと全原データのhash監査も成功した。属性/buffer-local/silent/scriptとAlt修正、:undoの基本入口を追加し、最新992 Rust/ignore0、576全状態、47pty、9×6段階の80セル/cursor、元回帰/性能/30分pure Ex Parser fuzzを通過した。33変更ファイルの監査も成功した。設定Ex行の表示保持と記録停止の表示取消しは、996 Rust/ignore0、576全状態、47pty、18入力/108画面、全既存回帰と最新release性能/benchの正式gateと11変更ファイルの監査を通過した。vmapが持つSelect共有modeの8反例は解消し、最新1000 Rust/ignore0、591全状態、47pty、108画面、元回帰/最新release性能/benchと7変更ファイルの監査を通過した。元576入力と追加15独立Native予測をすべて保持した。次は残るM3の設定/ファイルMVP/シェル/undo Exを進め、表示の残件も保持する。silent resize直後cursor、Native undo報告、照会のmode統合/特殊キー等も残す。Nativeの元失敗は保持し、設定コマンド行/M3全体をまだ閉じない。:s区切り/履歴追加境界、通常検索・置換の追加の全状態/byte境界、setの定義/ローカル値とファイルMVP残件も保持する。Native不安定10件とシェルtest一過性失敗の原因も維持する。M3全体/M4/M5/最新cloneの全CI・リリース条件は未達。
 
@@ -2486,3 +2486,22 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - background-pty/session48425は20:18:17Z returncode0、元49保存/期待/timeoutを保持して全byte/termios一致。background-performance/session82495は20:17:41Z returncode0、100MB/80×24/warm/全10条件×100sampleで起動max19.607550/p99 12.310108ms、open max ASCII424.395312/Unicode242.080478/単一行229.537230ms、input p99最大1.043919/sample最大1.064506msで全目標内。release SHA256=19b15ed491c72e47198a379f6f622a3402e10863a1ed8288f1d58bcc5bdbc331。
 - 最後のbackground-bench/session22139は20:19:06Z returncode0、workspace/all-features/lockedを完走した。全8正式handleのterminal0を同じhandleで確認し、366 sourceは全run中不変だった。
 - 次のnormal-screen-contract/session81110は20:17:45Z returncode1、6入力24画面の全観測を完走した。normal x/normal! x/normal mapped Q/normal @a/normal内のundolist mappingの5入力でRootが一覧を閉じる不一致が出た。normal! Qは全画面一致した。後者は非再マップのQという別コマンドの挙動も含むため、単に全generated入力を一覧の回答から外せば6件とも一致すると断定しない。原データは/tmp/rust-vim-undolist-normal-screen-contract.json、先行Engine案は/tmp/rust-vim-undolist-normal-output-test-draft.rs。固定gate中のruntimeは変更していない。
+
+## undolistとnormal生成入力（2026-11-08、未コミット）
+
+- 表示背景の8ファイルは60c3e84bac4f5c52bb077cf4d2a41872f95f1b66へコミットし、clean worktreeを確認した。監査をCOMMITTED_UNDOLIST_BACKGROUND_COMPONENT_GATES_WITH_OPEN_RENDER_AND_INPUT_BOUNDARIESへ更新し、コミット前も保持した。
+- 用意済みのEngine先行testを追加し、normal本体xは編集されるが一覧が消えるruntime失敗を同-normal-context-red.logへ保存した。通常のEnter待ち中に有効なnormal frameのgenerated keyがある場合だけ、mapping解決と通常編集へ送り、一覧回答として消費しないようにした。TypedとMoreは従来の待機経路を保つ。Engine13は同-normal-context-first-green.logで成功した。
+- 独立Native元6画面の再比較では元5不一致が全て解消したが、前は一致したnormal! Qだけが不一致になった（normal-screen-first-fix/session48063、20:21:21Z returncode1）。元の対照入力を削除せず、Source normal.c:nv_exmodeとex_docmd.c:do_exmodeを確認した。末尾Qは一度Ex modeへ入り、normalの残入力がなければ即座に戻ってupdate_screen(CLEAR)とneed_wait_return=falseで一覧を消す。
+- 2Q/dQを追加した独立8入力32画面はnormal-q-context-contract/session42727で20:23:07Z returncode1、全観測を保持した。Native Q/2Qはfooter空、dQはPress ENTERのままで、登録した予測は全て的中した。RootはQ/2Qだけが未一致だった。Engine先行14番目もQでruntime失敗した。
+- parserのmapping許可/operator待ちとqueue先頭のNormalEndを使い、通常frame末尾のQによる全再描画だけを処理した。Q全般のEx modeや後続Ex mode入力を実装したとは扱わない。Operator待ちdQやrQの文字置換をこの表示処理へ入れない。Engine14は同-normal-q-first-green.logで成功した。8画面入力の全field比較を再実行中であり、元6の不一致/対照と全raw dataを保持する。
+- Moreの途中でbar後続を進める時機、Nativeの部分再描画、長いExの右側残存、未割当BS/Ctrl-FとEscape probe、特殊キー/resize等は残す。まだ新normal版の全workspace/正式corpus/pty/性能を検証しておらず、undo Exもgoalも未完了。
+
+- normal-q-context-fixed/session34563は20:24:42Z returncode0、元6と追加2を同順/全fieldで残した8入力32画面が全一致した。rQの置換を誤って消去と判定しないケースもEngineへ追加し、14単体が成功した。元26を先頭へ保ち、normal x/normal! x/remap/noremap/macro/normal内undolist/2Q/dQ/rQの9を追加して正式35入力173画面とした。元164全状態へ同じ9を追加して173状態、元49ptyの後ろへNormal Enter mappingの1保存を追加して50とした。既存入力/期待/閾値を変更しない。
+- Engine全テストは同-normal-engine-all.logで成功。366 sourceを/tmp/rust-vim-undolist-normal-frozen-source.jsonへ固定した。変更はruntime3（history_output/input/input_queue）、単体1、script3の計7ファイル。正式handleはchecks35672/states17018/screen3576/pty85578/performance19965/bench29569。全run中runtime/driverを変更しない。
+- normal-checks/session35672は20:27:18Z returncode0、1070 Rust/ignore0、fmt/clippy/build/生成器/sh-n成功。states/session17018は20:27:45Z returncode0で173全状態/履歴5値/元file一致。screen/session3576は20:27:51Z returncode0で35入力173全画面と端末復元が一致した。元handleのterminal0を確認した。
+- More中のbar実行時機を独立6入力（d/normal! xと、Escape/q/Space完走）で調査中。Native予測は中断なら本文不変、Space完走ならdが先頭行を削除しnormal xが先頭文字を削除する。予測と全fieldを/tmp/rust-vim-undolist-more-continuation-contract.py/.jsonへ保持し、正式normal gateの成功へ流用しない。
+
+- normal-pty/session85578は20:28:46Z returncode0、元49を同順/期待で先頭に残した50保存byte/termiosが一致した。normal-performance/session19965は20:28:09Z returncode0、100MB/80×24/warm/全10条件×100sampleで起動max18.335990/p99 16.586894ms、open max ASCII447.080242/Unicode246.649329/単一行217.274206ms、input p99最大0.584855/sample最大0.585036msで全目標内。release SHA256=9e4d657a2ac2a21c9ca2828b477176167da16ee71910dbb9b457bf073c0d42d0。
+- 最後のnormal-bench/session29569は20:29:34Z returncode0、workspace/all-features/lockedを完走した。全6正式handleを同じhandleでterminal0まで追跡し、366 sourceは全run中不変だった。
+- Moreの独立6入力はmore-continuation-contract/session57173で観測を完走し、比較はreturncode1で5不一致（0/1/3/4/5）。Native本文の事前予測6件はすべて的中した。dはRootだけがEscape/q中断前に実行され、normal xはSpace完走後にNativeだけが実行された。normal xの中断2件は本文が同じでもregister/mark/historyのいずれかで異なっており、本文一致へ省略しない。全fieldと履歴5値/元fileを/tmp/rust-vim-undolist-more-continuation-contract.jsonへ保持し、次の先行テストとする。
+- normalのcomponent gateは成功したが、Moreの継続時機/中断、Native部分再描画、長いEx右側残存、未割当NormalキーとEscape probe、特殊キー/resize等は未達。undo ExチェックとM3/M4/M5/最新cloneの完了条件を閉じず、人の確認待ち5件、goal active/PARTIALを維持する。

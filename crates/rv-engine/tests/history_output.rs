@@ -252,3 +252,51 @@ fn a_continuation_changes_the_body_while_the_list_keeps_its_original_background(
     input(&mut editor, "\r");
     assert_eq!(editor.presentation_buffer().text(), "next\nthird");
 }
+struct RunNormal;
+impl rv_engine::ExHandler for RunNormal {
+    fn execute(&self, editor: &mut Editor, command: &str) -> Result<Vec<Effect>, String> {
+        assert_eq!(command, "normal x");
+        editor.execute_normal("x", None, false, "")
+    }
+}
+#[test]
+fn normal_continuation_executes_without_answering_the_history_prompt() {
+    let mut editor = editor().with_ex_handler(std::rc::Rc::new(RunNormal));
+    input(&mut editor, "x");
+    let Effect::FormatHistoryTimes { request, .. } = editor.execute_undolist("normal x").remove(0)
+    else {
+        panic!("format request")
+    };
+    finish(&mut editor, request, 1);
+    input(&mut editor, "");
+    assert_eq!(editor.buffer().text(), "cdef\nnext");
+    assert!(editor.history_output().is_some());
+    assert_eq!(editor.presentation_buffer().text(), "bcdef\nnext");
+}
+struct RunNormalKeys(&'static str);
+impl rv_engine::ExHandler for RunNormalKeys {
+    fn execute(&self, editor: &mut Editor, command: &str) -> Result<Vec<Effect>, String> {
+        assert_eq!(command, "normal");
+        editor.execute_normal(self.0, None, false, "")
+    }
+}
+#[test]
+fn a_terminal_normal_q_redraws_but_operator_pending_q_keeps_the_list() {
+    for (keys, visible, expected) in [
+        ("Q", false, "bcdef\nnext"),
+        ("2Q", false, "bcdef\nnext"),
+        ("dQ", true, "bcdef\nnext"),
+        ("rQ", true, "Qcdef\nnext"),
+    ] {
+        let mut editor = editor().with_ex_handler(std::rc::Rc::new(RunNormalKeys(keys)));
+        input(&mut editor, "x");
+        let Effect::FormatHistoryTimes { request, .. } =
+            editor.execute_undolist("normal").remove(0)
+        else {
+            panic!("format request")
+        };
+        finish(&mut editor, request, 1);
+        assert_eq!(editor.history_output().is_some(), visible, "{keys}");
+        assert_eq!(editor.buffer().text(), expected);
+    }
+}

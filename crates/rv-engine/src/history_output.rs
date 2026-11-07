@@ -1,4 +1,4 @@
-use crate::{CommandLineEcho, Editor, Effect, Key, QueuedKey, RequestId};
+use crate::{CommandLineEcho, Editor, Effect, Key, KeySource, QueuedKey, RequestId};
 use rv_core::{Buffer, IoError, UndoBranch};
 use unicode_segmentation::UnicodeSegmentation;
 use unicode_width::UnicodeWidthStr;
@@ -111,6 +111,19 @@ pub(super) struct PendingHistoryOutput {
     background: HistoryBackground,
 }
 impl Editor {
+    pub(super) fn normal_history_input(&self, input: QueuedKey) -> bool {
+        !self.normal_frames.is_empty()
+            && input.source != KeySource::Typed
+            && self
+                .history_output
+                .as_ref()
+                .is_some_and(|output| !output.more())
+    }
+    pub(super) fn clear_history_output(&mut self) {
+        if let Some(output) = self.history_output.take() {
+            self.history_restore_viewport = Some(output.background.viewport);
+        }
+    }
     pub fn take_history_restore_viewport(&mut self) -> Option<(usize, usize)> {
         self.history_restore_viewport.take()
     }

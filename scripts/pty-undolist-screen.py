@@ -13,6 +13,8 @@ for key in ['j','d','f']:
  extra.append(('ack-'+key,''.join('i'+chr(65+i%26)+'\x1bu' for i in range(55)),':undolist\r',['G',key]))
 for count in [21,22]:
  extra.append(('ack-height-'+str(count),''.join('i'+chr(65+i%26)+'\x1bu' for i in range(count)),':undolist\r',['j']))
+normal_contexts=[('normal-bang-x', 'x', ':undolist|normal! x\r'), ('normal-x', 'x', ':undolist|normal x\r'), ('normal-map', 'x:nmap Q x\r', ':undolist|normal Q\r'), ('normal-bang-map', 'x:nmap Q x\r', ':undolist|normal! Q\r'), ('normal-macro', 'xqaxq', ':undolist|normal! @a\r'), ('normal-nested-list', 'x:nmap Q :undolist<CR>x\r', ':normal Q\r'), ('normal-count-q', 'x', ':undolist|normal! 2Q\r'), ('normal-operator-q', 'x', ':undolist|normal! dQ\r'), ('normal-replace-q', 'x', ':undolist|normal! rQ\r')]
+extra.extend((name,prelude,query,[]) for name,prelude,query in normal_contexts)
 cases.extend((name,prelude,None,'') for name,prelude,_,_ in extra)
 for name,prelude,clock,setup in cases:
  with tempfile.TemporaryDirectory() as d:
@@ -44,5 +46,5 @@ for name,prelude,clock,setup in cases:
   finally:
    if p.poll() is None:p.kill();p.wait()
    os.close(master);os.close(slave)
-assert len(out)==26 and not failures,[i['input']['name'] for i in failures]
-print('Undolist screens: 26 inputs, 137 full screens and terminal restoration matched')
+assert len(out)==35 and not failures,[i['input']['name'] for i in failures]
+print('Undolist screens: 35 inputs, 173 full screens and terminal restoration matched')

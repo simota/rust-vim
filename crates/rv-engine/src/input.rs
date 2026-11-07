@@ -48,7 +48,12 @@ impl Editor {
             consumed += 1;
             self.sync_undo_time();
             let confirming = self.pending_substitute.is_some();
-            let reporting = self.history_output.is_some();
+            let reporting = self.history_output.is_some()
+                && !self
+                    .input
+                    .iter()
+                    .next()
+                    .is_some_and(|input| self.normal_history_input(*input));
             let paging = self
                 .history_output
                 .as_ref()
@@ -235,7 +240,11 @@ impl Editor {
         self.consume_key(key)
     }
     pub(super) fn consume_key(&mut self, key: Key) -> Vec<Effect> {
-        if self.history_output.is_some() {
+        if self.history_output.is_some()
+            && !self
+                .current_input
+                .is_some_and(|input| self.normal_history_input(input))
+        {
             return self.consume_history_output_key(key);
         }
         if self.message_acknowledgement.is_some() {
@@ -396,6 +405,14 @@ impl Editor {
                 self.leave_visual();
                 return Vec::new();
             }
+            let normal_ex_redraw = key == Key::Char('Q')
+                && self.mode == Mode::Normal
+                && self.parser.mapping_allowed()
+                && !self.parser.operator_pending()
+                && self.input.normal_end_next()
+                && self
+                    .current_input
+                    .is_some_and(|input| self.normal_history_input(input));
             let parsed = if matches!(self.mode, Mode::Visual { .. }) {
                 self.parser.push_visual(key)
             } else {
@@ -403,6 +420,10 @@ impl Editor {
             };
             let Parse::Done(command) = parsed else {
                 if parsed == Parse::Invalid {
+                    if normal_ex_redraw {
+                        // Nativeの末尾QはEx modeから直ちに戻り、CLEARで一覧を消す。
+                        self.clear_history_output();
+                    }
                     if key != Key::Escape {
                         self.flush_generated_input();
                     }
