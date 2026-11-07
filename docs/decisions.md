@@ -1011,3 +1011,13 @@ literal高速経路のbyte終端がUTF-8途中/行外となる場合は、以前
 - scripts/differential-overlong-motions.pyは全128組、結合文字、undo/redo、yank/put、単語移動、長い行のチャンク境界を含む6,920件を比較する。driverはLoaded::textへByteTextを渡す読込通知後のengineを測り、Root decodeは通さない。元の65,792codec診断や963全状態検査のfieldを置き換えない。この新gateが通っても非正規UTF8の読込/表示/検索を完了扱いにしない。
 - /tmp/rust-vim-overlong-screen.jsonでは、Nativeの非正規制御文字の画面は<01>/<09>/<7f>等の4セル表記だが、NUL以外のvirtcol/wincol計算は2セルになる。NULの<00>だけは両者4セル。drawline.cと幅計算のこの差を次の表示対応へ残し、strdisplaywidthだけから画面やcursorを決めない。先行probeはwincolへの誤った引数でE118となったため、traceを保存して原因を特定し、引数を外した後に全128結果の存在を検証した。
 - 見直し条件: 3byte以上の非正規列、他のUnicode書記素との組合せ、表示/正規表現への対応時に、境界と文字値/元byteの追加規則が必要になる場合。未実装を既知の差異へ逃がさず、個々の契約を実測する。
+
+
+## 2026-11-07: 本文の描画セルとNativeのカーソルセルを分ける
+
+- 固定Nativeの全128列では、非正規NULは描画/幅とも4セル、他の制御文字は描画4セル/幅2セルだった。20桁の17/18/19文字境界と、80桁・長い行でも観測した。行末の2セル幅には先行1セルが加わり、次行への移動の希望桁にも影響する。strdisplaywidthだけを描画幅として使う案も、画面の4セルを希望桁へ流用する案も採らない。
+- Engineのtext_cellsは元byte由来を見て文字幅と先行セルを返す。ViewのPainterと索引Pointは描画の位置とNativeの累積セルを分ける。行間のカーソル原点もNativeの行数で進めるため、4セル表記の物理的な折返しとカーソル位置が異なるNative自身の挙動も保持する。通常のUnicodeには既存のUnicodeWidthを使い、Snapshotや保存本文を変えない。
+- 制御文字の<xx>はASCIIの複数セルとして行末で分割し、非正規列の後の結合文字をNativeどおり表示から外す。通常文字と結合列はCoreのdecoded_graphemeで値だけを投影し、元の内部byte範囲を強調や索引に使う。タブのgetvcol規則も共有し、Normal/前向きVisualは末尾、Insert/後ろ向きVisualは先頭へカーソルを置く。既存の前向きVisualテストの期待位置2は固定Nativeのcol8と食い違っていたため、入力と選択セルの全assertを保って期待位置だけ7へ修正した。前/後/Insertは独立のpty観測でも確認した。
+- 差分driverはLoaded以降のengine/Rendererと実際のrv-tui::drawを使い、vt100のセルと画面カーソルを観測する。既存TUIテストと同じvt100 0.15をRootのdev依存でも使い、Cargo.lockには既存packageへの辺だけを追加する。Nativeの本文と編集位置を比較し、色と最終status行はこのgateの対象にしない。Rootのファイルcodecは通さない。
+- Nativeのshowmodeメッセージは12桁で本文をスクロールさせたため、本文領域を比較するfixtureではnoshowmodeを明示する。元の10,371件のうちVisual2件の失敗結果は/tmp/rust-vim-overlong-view-mode-banner-failure.jsonへ保持し、期待値を後処理して消さず、同じ入力でNativeを再測定した。元10,368件の入力・Native/Rustの全fieldは変わらず、3件のNormal/Visualタブも含む10,371件が全本文セル/画面cursor/編集cursor一致した。全再描画と差分描画の同一性も全件で検証する。
+- 見直し条件: nowrap、行番号や分割画面による本文幅の変更、表示範囲外の大量の非正規制御文字、追加の結合列や文字コードへ対応するとき。現在のgateをRoot復号/検索/全Unicode/色/statusの一致へ読み替えない。性能の正式判定は絶対値の100サンプルgateで行い、Criterionの版が固定されていない保存baseとの比較を今回差分の因果証拠にしない。

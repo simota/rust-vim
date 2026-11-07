@@ -11,6 +11,7 @@ pub(super) struct Point {
     pub row: usize,
     pub col: u16,
     pub logical_col: usize,
+    pub native_col: usize,
 }
 impl Point {
     fn prepare(&mut self, width: u16, cols: u16) {
@@ -23,20 +24,38 @@ impl Point {
             self.col = 0;
         }
     }
-    fn advance(&mut self, grapheme: &str, raw: Option<u8>, cols: u16) {
+    fn advance(&mut self, text: Line<'_>, grapheme: &str, cols: u16) {
+        let cells = rv_engine::text_cells(text, self.byte, grapheme, self.native_col, cols);
+        self.native_col +=
+            if cells.width > usize::from(cols) && !super::expansion(text, self.byte, grapheme) {
+                1
+            } else {
+                cells.total()
+            };
         if grapheme == "\t" {
             let spaces = 8 - self.logical_col % 8;
-            let cells = usize::from(self.col) + spaces;
-            self.row += (cells - 1) / usize::from(cols);
-            self.col = ((cells - 1) % usize::from(cols) + 1) as u16;
-            self.logical_col += spaces;
+            self.advance_expansion(spaces, cols);
         } else {
-            let width = display(Cow::Borrowed(grapheme), raw).width().max(1) as u16;
-            self.prepare(width, cols);
-            self.col += if width > cols { 1 } else { width };
-            self.logical_col += usize::from(width);
+            let width = display(text, self.byte, Cow::Borrowed(grapheme))
+                .width()
+                .max(1) as u16;
+            if super::expansion(text, self.byte, grapheme) {
+                self.advance_expansion(usize::from(width), cols);
+            } else {
+                let head =
+                    usize::from(width <= cols && width > cols - self.col && self.col != cols);
+                self.prepare(width, cols);
+                self.col += if width > cols { 1 } else { width };
+                self.logical_col += usize::from(width) + head;
+            }
         }
         self.byte += grapheme.len();
+    }
+    fn advance_expansion(&mut self, width: usize, cols: u16) {
+        let cells = usize::from(self.col) + width;
+        self.row += (cells - 1) / usize::from(cols);
+        self.col = ((cells - 1) % usize::from(cols) + 1) as u16;
+        self.logical_col += width;
     }
 }
 
@@ -64,8 +83,7 @@ impl LineIndex {
             if self.frontier.byte >= byte && self.frontier.row >= row {
                 break;
             }
-            self.frontier
-                .advance(&grapheme, text.raw_byte_at(self.frontier.byte), cols);
+            self.frontier.advance(text, &grapheme, cols);
             if self.frontier.byte - self.points.last().expect("origin").byte >= STRIDE {
                 self.points.push(self.frontier);
             }
@@ -85,7 +103,7 @@ impl LineIndex {
             if start >= byte {
                 break;
             }
-            point.advance(&grapheme, text.raw_byte_at(point.byte), cols);
+            point.advance(text, &grapheme, cols);
         }
         point
     }
@@ -138,29 +156,37 @@ impl Index {
         buffer: &Buffer,
         line: usize,
         cursor: Option<usize>,
+        tab_end: bool,
     ) -> (usize, usize) {
         let text = buffer.line_content(line).expect("layout line");
         let cursor = cursor.map(|byte| text.floor_boundary(byte));
         if text.len_bytes() < STRIDE {
-            return measure(text, self.cols, cursor);
+            return measure(text, self.cols, cursor, tab_end);
         }
         let index = self.lines.entry(line).or_default();
-        let mut point = index.at_byte(text, self.cols, cursor.unwrap_or(text.len_bytes()));
+        let point = index.at_byte(text, self.cols, cursor.unwrap_or(text.len_bytes()));
         if let Some(byte) = cursor {
-            let width = text
+            let offset = text
                 .graphemes_from(byte)
                 .and_then(|mut it| it.next())
-                .map_or(1, |(_, grapheme)| {
-                    if grapheme == "\t" {
-                        1
+                .map_or(0, |(_, g)| {
+                    let cells = rv_engine::text_cells(text, byte, &g, point.native_col, self.cols);
+                    if g == "\t" && tab_end {
+                        cells.width - 1
                     } else {
-                        display(grapheme, text.raw_byte_at(byte)).width().max(1) as u16
+                        cells.head
                     }
                 });
-            point.prepare(width, self.cols);
+            let row = (point.native_col + offset) / usize::from(self.cols);
+            (row + 1, row)
+        } else {
+            (
+                (point.native_col.saturating_sub(1) / usize::from(self.cols)) + 1,
+                0,
+            )
         }
-        (point.row + 1, cursor.map_or(0, |_| point.row))
     }
+
     pub fn start(&mut self, buffer: &Buffer, line: usize, row: usize) -> Point {
         let text = buffer.line_content(line).expect("render line");
         if text.len_bytes() < STRIDE {
@@ -182,7 +208,7 @@ mod tests {
         let mut buffer = Buffer::new("a".repeat(20_000));
         let mut index = Index::default();
         index.sync(&buffer, 80);
-        index.measure(&buffer, 0, Some(19_999));
+        index.measure(&buffer, 0, Some(19_999), true);
         buffer.apply(Transaction {
             undo_save: rv_core::UndoSave::Save,
             edits: vec![Edit {
@@ -197,8 +223,8 @@ mod tests {
         let prefix = index.lines.get(&0).unwrap().frontier.byte;
         assert!(prefix > 10_000 && prefix < 19_999);
         assert_eq!(
-            index.measure(&buffer, 0, Some(20_002)),
-            measure(buffer.line_content(0).unwrap(), 80, Some(20_002))
+            index.measure(&buffer, 0, Some(20_002), true),
+            measure(buffer.line_content(0).unwrap(), 80, Some(20_002), true)
         );
     }
 }

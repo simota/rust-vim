@@ -58,3 +58,42 @@ fn the_line_index_accounts_for_raw_bytes_beyond_a_checkpoint() {
     assert_eq!(frame.cursor().unwrap().0, 54);
     assert!((0..10).any(|row| (0..80).any(|col| frame.cell(col, row).unwrap().text == "<fe>")));
 }
+
+#[test]
+fn overlong_ascii_screen_and_cursor_use_the_distinct_native_widths() {
+    // Fixed Vim 8.2.3995: /tmp/rust-vim-overlong-screen.json, all 128 pairs.
+    for value in 0u8..=127 {
+        let pair = [0xc0 | (value >> 6), 0x80 | (value & 0x3f)];
+        let mut editor = Editor::with_text("AB".into());
+        editor.handle(Event::Resize { cols: 20, rows: 4 });
+        editor.set_register(
+            RegisterName::new('a').unwrap(),
+            Register {
+                text: ByteText::from_bytes(&pair),
+                kind: RegisterKind::Charwise,
+            },
+        );
+        for c in "\"ap$".chars() {
+            editor.handle(Event::Key(Key::Char(c)));
+        }
+        let mut renderer = Renderer::default();
+        let mut frame = Frame::new(20, 4);
+        renderer.prepare(&mut editor);
+        renderer.render(&editor, &mut frame);
+        let rendered = (0..20)
+            .map(|col| frame.cell(col, 0).unwrap().text.as_str())
+            .collect::<String>();
+        let glyph = if value.is_ascii_control() {
+            format!("<{value:02x}>")
+        } else {
+            char::from(value).to_string()
+        };
+        assert_eq!(rendered.trim_end(), format!("A{glyph}B"), "{value}");
+        let column = match value {
+            0 => 5,
+            1..=31 | 127 => 3,
+            _ => 2,
+        };
+        assert_eq!(frame.cursor(), Some((column, 0)), "{value}");
+    }
+}

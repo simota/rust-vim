@@ -28,10 +28,10 @@ impl Editor {
         };
         let start_text = self.buffer().line_content(first.line).unwrap();
         let end_text = self.buffer().line_content(last.line).unwrap();
-        let start = crate::motion::column_of(start_text, first.byte);
-        let mut end = crate::motion::column_of(end_text, last.byte);
+        let start = crate::motion::column_of(start_text, first.byte, self.dimensions().0);
+        let mut end = crate::motion::column_of(end_text, last.byte, self.dimensions().0);
         if let Some((byte, g)) = end_text.graphemes_from(last.byte).unwrap().next() {
-            end += crate::motion::width(&g, end_text.raw_byte_at(byte).is_some(), end) - 1;
+            end += crate::text_cells(end_text, byte, &g, end, self.dimensions().0).total() - 1;
         }
         let columns = if first.line == last.line {
             end - start + 1
@@ -127,6 +127,7 @@ impl Editor {
                 let start = crate::motion::cursor_column(
                     self.buffer().line_content(anchor.line).unwrap(),
                     anchor.byte,
+                    self.dimensions().0,
                 );
                 // Vim stores MAXCOL and the redo virtual column in signed 32-bit columns.
                 let target = if shape.lines == 1 {
@@ -140,6 +141,7 @@ impl Editor {
                     crate::motion::cursor_column(
                         self.buffer().line_content(anchor.line).unwrap(),
                         anchor.byte,
+                        self.dimensions().0,
                     ) + shape.columns
                         - 1
                 } else {
@@ -148,7 +150,7 @@ impl Editor {
                 let mut col = 0;
                 end.byte = text.len_bytes();
                 for (byte, g) in text.graphemes() {
-                    let width = crate::motion::width(&g, text.raw_byte_at(byte).is_some(), col);
+                    let width = crate::text_cells(text, byte, &g, col, self.dimensions().0).total();
                     if target < col + width {
                         end.byte = byte;
                         break;
@@ -317,6 +319,7 @@ impl Editor {
                 let start = crate::motion::cursor_column(
                     self.buffer().line_content(anchor.line).unwrap(),
                     anchor.byte,
+                    self.dimensions().0,
                 );
                 (start as i64)
                     .wrapping_add((shape.columns as i64).wrapping_mul(i64::from(count)))
@@ -328,7 +331,7 @@ impl Editor {
             let mut col = 0;
             end.byte = text.len_bytes();
             for (byte, g) in text.graphemes() {
-                let width = crate::motion::width(&g, text.raw_byte_at(byte).is_some(), col);
+                let width = crate::text_cells(text, byte, &g, col, self.dimensions().0).total();
                 if target < col + width {
                     end.byte = byte;
                     break;

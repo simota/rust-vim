@@ -712,6 +712,7 @@ dependencies = [
  "serde_json",
  "tempfile",
  "unicode-width 0.2.3",
+ "vt100",
  "x11rb",
 ]
 

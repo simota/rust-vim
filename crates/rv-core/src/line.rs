@@ -159,6 +159,14 @@ impl<'a> Line<'a> {
             .contains(&second)
             .then_some(((first & 1) << 6) | (second & 0x3f))
     }
+    /// 文字値の投影。元のbyte範囲は入力の書記素が保持する。
+    pub fn decoded_grapheme<'text>(self, byte: usize, text: Cow<'text, str>) -> Cow<'text, str> {
+        if let Some(value) = self.overlong_ascii_at(byte) {
+            Cow::Owned(format!("{}{}", char::from(value), &text[4..]))
+        } else {
+            text
+        }
+    }
     pub fn is_char_boundary(self, byte: usize) -> bool {
         self.slice.get_byte_slice(byte..byte).is_some()
     }

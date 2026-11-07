@@ -56,7 +56,7 @@ impl Editor {
         if result.kind == crate::MotionKind::Linewise
             && matches!(motion, crate::Motion::Up | crate::Motion::Down)
         {
-            let (next, _) = crate::motion::destination(
+            let (next, _) = crate::motion::destination_with_columns(
                 self.buffer(),
                 pos,
                 if motion == crate::Motion::Up {
@@ -66,6 +66,7 @@ impl Editor {
                 },
                 self.windows[self.active_window].desired_column,
                 count.unwrap_or(1),
+                self.dimensions().0,
             )
             .expect("resolved vertical motion");
             result.range.start = if (pos.line, pos.byte) <= (next.line, next.byte) {

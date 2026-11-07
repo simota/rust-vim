@@ -4,6 +4,7 @@ use index::{Index, Point};
 use rv_core::Line;
 use rv_engine::{Editor, HighlightMap, SearchPreviewMatch};
 use std::borrow::Cow;
+use unicode_segmentation::UnicodeSegmentation;
 use unicode_width::UnicodeWidthStr;
 
 struct Painter<'a> {
@@ -12,6 +13,8 @@ struct Painter<'a> {
     height: usize,
     skip: usize,
     logical_cursor: Option<(u16, usize)>,
+    native_row: usize,
+    tab_end: bool,
     row: usize,
     col: u16,
     style: Style,
@@ -64,11 +67,10 @@ impl Painter<'_> {
                 .set_cell(col, (self.row - self.skip) as u16, cell);
         }
     }
-    fn cursor(&mut self, base_style: Style) {
-        self.logical_cursor = Some((self.col, self.row));
-        if self.row >= self.skip && self.row - self.skip < self.height {
-            self.frame
-                .set_cursor(Some((self.col, (self.row - self.skip) as u16)));
+    fn cursor(&mut self, col: u16, row: usize, base_style: Style) {
+        self.logical_cursor = Some((col, row));
+        if row >= self.skip && row - self.skip < self.height {
+            self.frame.set_cursor(Some((col, (row - self.skip) as u16)));
             self.frame.set_cursor_base_style(base_style);
         }
     }
@@ -86,6 +88,17 @@ impl Painter<'_> {
             }
             self.col += width;
         }
+    }
+}
+
+fn tab_end(editor: &Editor) -> bool {
+    if editor.command_line().is_some() {
+        return false;
+    }
+    match editor.mode() {
+        rv_engine::Mode::Normal => true,
+        rv_engine::Mode::Insert => false,
+        rv_engine::Mode::Visual { anchor, .. } => editor.cursor() > (anchor.line, anchor.byte),
     }
 }
 
@@ -112,6 +125,8 @@ fn render_buffer_with(editor: &Editor, frame: &mut Frame, mut index: Option<&mut
             .expect("active window")
             .top_screen_row(),
         logical_cursor: None,
+        native_row: 0,
+        tab_end: tab_end(editor),
         row: 0,
         col: 0,
         style: Style::Normal,
@@ -216,6 +231,8 @@ fn draw_line_from(
     painter.row += start.row;
     painter.col = start.col;
     let mut logical_col = start.logical_col;
+    let native_origin = painter.native_row;
+    let mut native_col = start.native_col;
     for (byte, grapheme) in text
         .graphemes_from(start.byte)
         .expect("checkpoint boundary")
@@ -240,44 +257,82 @@ fn draw_line_from(
         } else {
             Style::Normal
         };
-        if grapheme == "\t" {
-            let spaces = 8 - logical_col % 8;
-            for offset in 0..spaces {
-                painter.prepare(1);
-                if cursor_byte == Some(byte) && offset == 0 {
-                    painter.cursor(base_style);
-                    if stop_at_cursor {
-                        return;
-                    }
-                }
-                painter.paint(" ", 1);
-                if painter.row >= painter.skip + painter.height {
-                    return;
-                }
-            }
-            logical_col += spaces;
-        } else {
-            let display = display(grapheme, text.raw_byte_at(byte));
-            let width = display.width().max(1) as u16;
-            painter.prepare(width);
-            if cursor_byte == Some(byte) {
-                painter.cursor(base_style);
-                if stop_at_cursor {
-                    return;
-                }
-            }
-            painter.paint(&display, width);
-            if painter.row >= painter.skip + painter.height {
+        let cells = rv_engine::text_cells(text, byte, &grapheme, native_col, painter.cols);
+        if cursor_byte == Some(byte) {
+            let offset = if grapheme == "\t" && painter.tab_end {
+                cells.width - 1
+            } else {
+                cells.head
+            };
+            let target = native_col + offset;
+            painter.cursor(
+                (target % usize::from(painter.cols)) as u16,
+                native_origin + target / usize::from(painter.cols),
+                base_style,
+            );
+            if stop_at_cursor {
                 return;
             }
-            logical_col += usize::from(width);
+        }
+        native_col +=
+            if cells.width > usize::from(painter.cols) && !expansion(text, byte, &grapheme) {
+                1
+            } else {
+                cells.total()
+            };
+        if painter.row < painter.skip + painter.height {
+            if grapheme == "\t" {
+                let spaces = 8 - logical_col % 8;
+                for _ in 0..spaces {
+                    painter.prepare(1);
+                    painter.paint(" ", 1);
+                }
+                logical_col += spaces;
+            } else {
+                let expanded = expansion(text, byte, &grapheme);
+                let display = display(text, byte, grapheme);
+                let width = display.width().max(1) as u16;
+                if expanded
+                    && (text.overlong_ascii_at(byte).is_some()
+                        || width > painter.cols - painter.col)
+                {
+                    for character in display.graphemes(true) {
+                        painter.prepare(1);
+                        painter.paint(character, 1);
+                    }
+                    logical_col += usize::from(width);
+                } else {
+                    let head = usize::from(
+                        width <= painter.cols
+                            && width > painter.cols - painter.col
+                            && painter.col != painter.cols,
+                    );
+                    painter.prepare(width);
+                    painter.paint(&display, width);
+                    logical_col += usize::from(width) + head;
+                }
+            }
+        }
+        if painter.row >= painter.skip + painter.height
+            && cursor_byte.is_none_or(|cursor| cursor <= byte)
+        {
+            return;
         }
     }
+    painter.native_row =
+        native_origin + native_col.saturating_sub(1) / usize::from(painter.cols) + 1;
     if cursor_byte == Some(text.len_bytes()) {
         painter.prepare(1);
-        painter.cursor(highlights.map_or(Style::Normal, |paint| {
-            paint.style(text.len_bytes()..text.len_bytes() + 1)
-        }));
+        painter.cursor(
+            (native_col % usize::from(painter.cols)) as u16,
+            native_origin + native_col / usize::from(painter.cols),
+            highlights.map_or(Style::Normal, |paint| {
+                paint.style(text.len_bytes()..text.len_bytes() + 1)
+            }),
+        );
+        painter.native_row = painter
+            .native_row
+            .max(native_origin + native_col / usize::from(painter.cols) + 1);
     }
     if painter.row >= painter.skip + painter.height {
         return;
@@ -313,7 +368,23 @@ fn draw_line_from(
     }
 }
 
-fn display(grapheme: Cow<'_, str>, raw: Option<u8>) -> Cow<'_, str> {
+fn expansion(line: Line<'_>, byte: usize, grapheme: &str) -> bool {
+    if let Some(value) = line.overlong_ascii_at(byte) {
+        value.is_ascii_control()
+    } else {
+        line.raw_byte_at(byte).is_some() || grapheme.chars().next().is_some_and(char::is_control)
+    }
+}
+
+fn display<'a>(line: Line<'_>, byte: usize, grapheme: Cow<'a, str>) -> Cow<'a, str> {
+    if let Some(value) = line.overlong_ascii_at(byte) {
+        return if value.is_ascii_control() {
+            Cow::Owned(format!("<{value:02x}>"))
+        } else {
+            line.decoded_grapheme(byte, grapheme)
+        };
+    }
+    let raw = line.raw_byte_at(byte);
     let first = grapheme.chars().next().expect("grapheme");
     if let Some(byte) = raw {
         Cow::Owned(format!("<{byte:02x}>{}", &grapheme[first.len_utf8()..]))
@@ -332,7 +403,7 @@ fn display(grapheme: Cow<'_, str>, raw: Option<u8>) -> Cow<'_, str> {
     }
 }
 
-fn measure(text: Line<'_>, cols: u16, cursor: Option<usize>) -> (usize, usize) {
+fn measure(text: Line<'_>, cols: u16, cursor: Option<usize>, tab_end: bool) -> (usize, usize) {
     let mut frame = Frame::new(0, 0);
     let mut painter = Painter {
         frame: &mut frame,
@@ -343,10 +414,14 @@ fn measure(text: Line<'_>, cols: u16, cursor: Option<usize>) -> (usize, usize) {
         col: 0,
         style: Style::Normal,
         logical_cursor: None,
+        native_row: 0,
+        tab_end,
     };
     draw_line(&mut painter, text, cursor, cursor.is_some());
     (
-        painter.row + 1,
+        painter
+            .logical_cursor
+            .map_or(painter.native_row, |(_, row)| row + 1),
         painter.logical_cursor.map_or(0, |(_, row)| row),
     )
 }
@@ -357,6 +432,7 @@ pub fn ensure_cursor_visible(editor: &mut Editor) {
             editor.buffer().line_content(line).expect("layout line"),
             editor.dimensions().0,
             cursor,
+            tab_end(editor),
         )
     });
 }
@@ -407,7 +483,8 @@ impl Renderer {
     pub fn prepare(&mut self, editor: &mut Editor) {
         self.index.sync(editor.buffer(), editor.dimensions().0);
         ensure_with(editor, |editor, line, cursor| {
-            self.index.measure(editor.buffer(), line, cursor)
+            self.index
+                .measure(editor.buffer(), line, cursor, tab_end(editor))
         });
     }
     pub fn render(&mut self, editor: &Editor, frame: &mut Frame) {

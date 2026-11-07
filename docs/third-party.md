@@ -62,3 +62,6 @@ Exのコマンド名、省略形とbar/comment属性は固定Vim8.2.3995のsrc/e
 ファイル復号の不完全なUTF-8末尾は固定Vim 8.2.3995のsrc/fileio.c（conv_rest/incomplete_tailとbad_char_behavior）を参照した。CP932/EUC-JPの受理範囲と通貨記号は、設計と同じ読込候補順で動かした固定Linux Vimの復号metadata・内部byte・実保存byteから検証し、encoding_rsのWindows互換差を補う。元ライセンスはlicenses/Vim.txtに保持する。
 
 標準EUC-JPのJIS X0208記号6値は固定Linux Vimの復号結果へ対応させ、JIS X0212の逆引きはencoding_rsの公開decoderから遅延構築する。既存の符号化結果が標準の復号へ戻る場合はその経路を使い、戻らない場合は標準領域/補助漢字集合へ切り替える。scripts/differential-euc-jp.pyで全17,672区点の復号・実保存byteを固定Vimへ照合し、Windows拡張への置換を成功として許容しない。
+
+
+非正規UTF8の描画と希望桁は、固定Vim 8.2.3995のsrc/drawline.c（overlong ASCII/非印字文字の表示）、src/charset.c（getvcol/win_chartabsizeのタブと先行セル）、src/mbyte.c（utf_ptr2cells/utf_char2cells）の挙動と、screenstring/winline/wincolの実画面観測を参照してRustで実装した。元ライセンスはlicenses/Vim.txtに保持する。EngineのTextCellsとViewの2種類の座標は既存Frame/表示索引へ適応し、保存本文や原バイトを置換しない。比較用には既存TUIテストで使うvt100 0.15の公開APIをRootのdev依存からも利用し、実際の端末出力を観測する。新しいpackage/versionは追加していない。

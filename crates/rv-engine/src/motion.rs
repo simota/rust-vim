@@ -1,6 +1,5 @@
 use crate::{Editor, Motion};
 use rv_core::{Buffer, Line, Pos};
-use unicode_width::UnicodeWidthStr;
 
 #[derive(Clone, Copy)]
 pub(super) enum Column {
@@ -8,39 +7,27 @@ pub(super) enum Column {
     End,
 }
 
-pub(super) fn width(text: &str, raw: bool, column: usize) -> usize {
-    if text == "\t" {
-        8 - column % 8
-    } else if raw {
-        4
-    } else if text.chars().next().is_some_and(|c| c.is_ascii_control()) {
-        2
-    } else if text.chars().next().is_some_and(char::is_control) {
-        4
-    } else {
-        text.width().max(1)
-    }
-}
-
-pub(super) fn column_of(text: Line<'_>, byte: usize) -> usize {
+pub(super) fn column_of(text: Line<'_>, byte: usize, columns: u16) -> usize {
     text.graphemes()
         .take_while(|(start, grapheme)| *start + grapheme.len() <= byte)
         .fold(0, |col, (start, g)| {
-            col + width(&g, text.raw_byte_at(start).is_some(), col)
+            col + crate::text_cells(text, start, &g, col, columns).total()
         })
 }
 
-pub(super) fn cursor_column(text: Line<'_>, byte: usize) -> usize {
-    let column = column_of(text, byte);
-    if text
-        .graphemes_from(byte)
+pub(super) fn cursor_column(text: Line<'_>, byte: usize, columns: u16) -> usize {
+    let column = column_of(text, byte, columns);
+    text.graphemes_from(byte)
         .and_then(|mut items| items.next())
-        .is_some_and(|(_, g)| g == "\t")
-    {
-        column + 8 - column % 8 - 1
-    } else {
-        column
-    }
+        .map_or(column, |(_, g)| {
+            let cells = crate::text_cells(text, byte, &g, column, columns);
+            column
+                + if g == "\t" {
+                    cells.width - 1
+                } else {
+                    cells.head
+                }
+        })
 }
 /// 希望桁は上下移動で初めて必要になる。水平移動では行の先頭から走査しない。
 pub(super) fn destination(
@@ -50,7 +37,17 @@ pub(super) fn destination(
     desired: Option<Column>,
     count: u32,
 ) -> Option<(Pos, Option<Column>)> {
-    destination_in_mode(buffer, pos, key, desired, count, false)
+    destination_with_columns(buffer, pos, key, desired, count, 0)
+}
+pub(super) fn destination_with_columns(
+    buffer: &Buffer,
+    pos: Pos,
+    key: char,
+    desired: Option<Column>,
+    count: u32,
+    columns: u16,
+) -> Option<(Pos, Option<Column>)> {
+    destination_in_mode(buffer, pos, key, desired, count, false, columns)
 }
 fn visual_destination(
     buffer: &Buffer,
@@ -58,8 +55,9 @@ fn visual_destination(
     key: char,
     desired: Option<Column>,
     count: u32,
+    columns: u16,
 ) -> Option<(Pos, Option<Column>)> {
-    destination_in_mode(buffer, pos, key, desired, count, true)
+    destination_in_mode(buffer, pos, key, desired, count, true, columns)
 }
 fn destination_in_mode(
     buffer: &Buffer,
@@ -68,6 +66,7 @@ fn destination_in_mode(
     desired: Option<Column>,
     count: u32,
     visual: bool,
+    columns: u16,
 ) -> Option<(Pos, Option<Column>)> {
     let text = buffer.line_content(pos.line)?;
     let last = || text.previous_boundary(text.len_bytes()).unwrap_or(0);
@@ -98,7 +97,8 @@ fn destination_in_mode(
             ));
         }
         'j' | 'k' => {
-            let column = desired.unwrap_or_else(|| Column::Cells(cursor_column(text, pos.byte)));
+            let column =
+                desired.unwrap_or_else(|| Column::Cells(cursor_column(text, pos.byte, columns)));
             next.line = if key == 'j' {
                 pos.line
                     .saturating_add(count as usize)
@@ -123,7 +123,7 @@ fn destination_in_mode(
                             break;
                         }
                         next.byte = byte;
-                        cell += width(&g, line.raw_byte_at(byte).is_some(), cell);
+                        cell += crate::text_cells(line, byte, &g, cell, columns).total();
                     }
                     if visual && cell <= target {
                         next.byte = line.len_bytes();
@@ -312,9 +312,16 @@ impl Editor {
             let resolve = if matches!(self.mode, crate::Mode::Visual { .. }) {
                 visual_destination
             } else {
-                destination
+                destination_with_columns
             };
-            if let Some((next, column)) = resolve(self.buffer(), pos, key, desired, repeats) {
+            if let Some((next, column)) = resolve(
+                self.buffer(),
+                pos,
+                key,
+                desired,
+                repeats,
+                self.dimensions().0,
+            ) {
                 pos = next;
                 desired = column;
             }

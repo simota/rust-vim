@@ -133,3 +133,33 @@ fn word_motion_classifies_the_decoded_overlong_letter() {
     input(&mut e, "b");
     assert_eq!(e.cursor(), (0, 0));
 }
+
+#[test]
+fn overlong_vertical_motion_uses_native_width_and_wrap_padding() {
+    // Fixed Vim 8.2.3995 terminal geometry, including the 20-column boundary.
+    for (value, prefix, expected) in [
+        (0, 1, 5),
+        (1, 1, 3),
+        (9, 1, 3),
+        (32, 1, 2),
+        (1, 17, 19),
+        (1, 18, 20),
+        (1, 19, 22),
+        (0, 19, 23),
+    ] {
+        let mut e = Editor::with_text(format!(
+            "{}B\n012345678901234567890123456789",
+            "A".repeat(prefix)
+        ));
+        e.handle(Event::Resize { cols: 20, rows: 12 });
+        e.set_register(
+            rv_engine::RegisterName::new('a').unwrap(),
+            rv_engine::Register {
+                text: rv_core::ByteText::from_bytes(&[0xc0 | (value >> 6), 0x80 | (value & 63)]),
+                kind: rv_engine::RegisterKind::Charwise,
+            },
+        );
+        input(&mut e, "$h\"ap$hlj");
+        assert_eq!(e.cursor(), (1, expected), "{value}/{prefix}");
+    }
+}

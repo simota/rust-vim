@@ -23,7 +23,8 @@ fn a_character_selection_styles_all_cells_of_wide_characters_and_tabs() {
         assert_eq!(f.cell(col, 0).unwrap().style, Style::Visual);
     }
     assert_eq!(f.cell(8, 0).unwrap().style, Style::Normal);
-    assert_eq!(f.cursor(), Some((2, 0)));
+    // Fixed Vim 8.2.3995: forward Visual selection places the cursor at the tab end.
+    assert_eq!(f.cursor(), Some((7, 0)));
 }
 #[test]
 fn line_selection_styles_wrapped_lines_and_the_remaining_cells() {
@@ -72,4 +73,10 @@ fn selecting_a_combining_character_highlights_the_intersected_grapheme() {
     assert_eq!(f.cell(0, 0).unwrap().style, Style::Visual);
     assert_eq!(f.cell(1, 0).unwrap().style, Style::Visual);
     assert_eq!(f.cell(2, 0).unwrap().style, Style::Normal);
+}
+
+#[test]
+fn backward_visual_selection_and_insert_use_the_start_of_a_tab() {
+    assert_eq!(render("日\tx", "$vh", 12).cursor(), Some((2, 0)));
+    assert_eq!(render("日\tx", "li", 12).cursor(), Some((2, 0)));
 }

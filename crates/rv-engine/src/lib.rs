@@ -1,4 +1,6 @@
 //! I/Oを行わない同期編集エンジン。
+mod cells;
+pub use cells::{TextCells, text_cells};
 use rv_core::{Buffer, Pos};
 pub use rv_regex::HighlightMap;
 mod block_put;
