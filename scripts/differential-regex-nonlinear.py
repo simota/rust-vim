@@ -198,6 +198,79 @@ for expected, actual in [('ß', 'ẞ'), ('Å', 'Å'), ('ſ', 'S'),
                     cases.append({'text': text, 'pattern': prefix + expected + tail + suffix,
                                   'ignore_case': ignore})
 
+# Native initial lookup and live-state admission are distinct.
+for first, equivalent in [('k', 'K'), ('s', 'ſ')]:
+    for text in [equivalent, equivalent + 'x', first + equivalent, first + ' ' + equivalent, equivalent + first, first + 'x' + equivalent + 'x']:
+        for pattern in [r'\(' + first + r'\)\c', first + r'.\c', first + r'\+\c',
+                        r'\(' + first + r'\|' + first + r'x\)\c', first + r'\?x\c']:
+            cases.append({'text': text, 'pattern': pattern})
+for text, pattern in [
+    ('kKY', '\\(kX\\|kY\\)\\c'),
+    ('kK', 'k\\+\\c'),
+    ('Kx', 'k\\?x\\c'),
+    ('k!\nKX', '\\%(k\\_.*Z\\|kX\\)\\c'),
+    ('k!\nkX', '\\%(k\\_.*Z\\|kX\\)\\c'),
+    ('K', '\\%()k\\c'),
+    ('K', '\\%(^\\)k\\c'),
+    ('K', 'k*k\\c'),
+    ('K', '^\\{2}k\\c'),
+    ('kKK', '\\(k\\)\\1\\c'),
+    ('kKX', 'kX\\@=\\c'),
+    ('sſſ', '\\(s\\)\\1\\c'),
+    ('sſX', 'sX\\@=\\c'),
+]:
+    cases.append({'text': text, 'pattern': pattern})
+
+
+# Cross grammar shape, current-line liveness and magic spellings without
+# replacing the original counterexamples or relaxing capture-byte comparison.
+for first, equivalent in [('k', 'K'), ('s', 'ſ')]:
+    texts = [equivalent, equivalent + 'X', equivalent + 'Y', first + equivalent + 'Y',
+             first + 'X' + equivalent + 'Y', first + ' ' + equivalent + 'Y',
+             equivalent + first + 'Y', first + equivalent * 2 + 'XX',
+             first + '\n' + equivalent + 'X', first + '\n' + first + 'X',
+             first + '\u0301' + equivalent + 'Y', equivalent + '\u0301X']
+    for prefix, left, noncap, right, alternate, dot, star, plus, optional, brace, look, anchor, word in [
+        ('', r'\(', r'\%(', r'\)', r'\|', '.', '*', r'\+', r'\?', r'\{', r'\@', '^', r'\<'),
+        (r'\m', r'\(', r'\%(', r'\)', r'\|', '.', '*', r'\+', r'\?', r'\{', r'\@', '^', r'\<'),
+        (r'\M', r'\(', r'\%(', r'\)', r'\|', r'\.', r'\*', r'\+', r'\?', r'\{', r'\@', '^', r'\<'),
+        (r'\V', r'\(', r'\%(', r'\)', r'\|', r'\.', r'\*', r'\+', r'\?', r'\{', r'\@', r'\^', r'\<'),
+        (r'\v', '(', '%(', ')', '|', '.', '*', '+', '?', '{', '@', '^', '<'),
+    ]:
+        patterns = [left + first + right, first + dot, first + plus,
+                    first + star + first, first + optional + first,
+                    first + brace + '0,4}' + first, first + brace + '0,5}' + first,
+                    first + brace + '1,2}',
+                    left + first + 'X' + alternate + first + 'Y' + right,
+                    first + 'X' + look + '=', first + dot + look + '=X',
+                    first + look + '=' + dot, left + first + right + r'\1',
+                    noncap + anchor + right + first, noncap + right + first,
+                    word + first, anchor + first,
+                    noncap + first + r'\_.' + star + 'Z' + alternate + first + 'X' + right]
+        for text in texts:
+            for body in patterns:
+                cases.append({'text': text, 'pattern': prefix + body + r'\c'})
+    for text in [equivalent, first + equivalent + 'Y']:
+        for body in [r'\(' + first + r'\)', first + r'\+', r'\(' + first + r'X\|' + first + r'Y\)']:
+            for ignore, smart, suffix in [(True, False, ''), (True, True, ''), (True, False, r'\C')]:
+                cases.append({'text': text, 'pattern': body + suffix,
+                              'ignore_case': ignore, 'smart_case': smart})
+
+
+# Native queues boundary/Visual tests before evaluating them as well.
+cases.extend([{'text': 'kK', 'pattern': 'k$\\c'}, {'text': 'sſ ', 'pattern': 's\\>\\c'}, {'text': 'kK ', 'pattern': 'k\\>\\c'}, {'text': 'kK', 'pattern': 'k\\%V\\c', 'visual': [4, 4]}])
+
+for first, equivalent in [('k', 'K'), ('s', 'ſ')]:
+    for prefix, end, word_end in [('', '$', r'\>'), (r'\m', '$', r'\>'),
+                                   (r'\M', '$', r'\>'), (r'\V', r'\$', r'\>'),
+                                   (r'\v', '$', '>')]:
+        for text in [equivalent + ' ', first + equivalent + ' ', first + equivalent,
+                     first + ' ' + equivalent, first + equivalent * 2 + 'X',
+                     first + '\n' + equivalent + ' ']:
+            for body in [first + end, first + word_end]:
+                for keyword in ['@,48-57,_,192-255', '@,35', '35']:
+                    cases.append({'text': text, 'pattern': prefix + body + r'\c', 'keyword': keyword})
+
 with tempfile.TemporaryDirectory(prefix='rust-vim-regex-nonlinear-') as directory:
     root = Path(directory)
     # Vim strings cannot represent an embedded NUL. Its buffer and command-line

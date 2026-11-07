@@ -10,6 +10,13 @@ pub(super) fn fold(character: char) -> char {
         })
 }
 
+pub(super) fn has_non_ascii_equivalent(character: char) -> bool {
+    data::CLASSES
+        .binary_search_by_key(&(fold(character) as u32), |&(code, _)| code)
+        .ok()
+        .is_some_and(|index| !data::CLASSES[index].1.is_ascii())
+}
+
 pub(super) fn literal(character: char) -> String {
     let canonical = fold(character) as u32;
     let members = data::CLASSES

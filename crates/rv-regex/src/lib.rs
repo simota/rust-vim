@@ -7,6 +7,7 @@ mod cursor;
 mod highlights;
 mod literal_search;
 mod posix;
+mod regstart;
 mod word_assertions;
 mod word_nfa;
 pub use ast::{Ast, Case, ClassItem, Expr, Look, parse};
@@ -533,6 +534,7 @@ impl Regex {
             Case::Options => options.ignore_case && !(options.smart_case && ast.has_uppercase),
         };
         let boundaries = ast.expr.word_boundary();
+        let regstart = regstart::hint(&ast.expr, ignore);
         let word_fancy = boundaries
             && options.keyword != rv_core::KeywordSet::default()
             && !ast.expr.multiline();
@@ -579,10 +581,11 @@ impl Regex {
                     &program,
                     options.keyword,
                     coordinator.guards,
-                )?,
+                )?
+                .with_regstart(regstart),
             }
         } else {
-            let prefilter = if boundaries {
+            let prefilter = if boundaries || regstart.is_some() {
                 None
             } else {
                 Some(
@@ -592,7 +595,8 @@ impl Regex {
             };
             Engine::Linear {
                 prefilter,
-                matcher: word_nfa::WordNfa::compile(&template, options.keyword, emitter.guards)?,
+                matcher: word_nfa::WordNfa::compile(&template, options.keyword, emitter.guards)?
+                    .with_regstart(regstart),
                 ascii_fast: ast.expr.ascii_candidate_safe(),
             }
         };
@@ -728,7 +732,8 @@ impl Regex {
                         offset = next;
                         continue;
                     }
-                    if self.groups > 0
+                    if coordinator.has_regstart()
+                        || self.groups > 0
                         || self.starts > 0
                         || self.ends > 0
                         || text

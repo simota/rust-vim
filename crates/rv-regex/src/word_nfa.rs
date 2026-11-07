@@ -102,6 +102,7 @@ impl Runtime<'_> {
 
 #[derive(Clone, Debug)]
 pub(super) struct WordNfa {
+    regstart: Option<char>,
     nfa: NFA,
     keyword: KeywordSet,
     guards: Vec<Option<Guard>>,
@@ -149,6 +150,7 @@ struct DynamicState {
     capture_at: Option<usize>,
 }
 struct Active {
+    native_pending_start: Option<usize>,
     threads: Vec<Thread>,
     stack: Vec<Pending>,
     path: Vec<usize>,
@@ -159,6 +161,7 @@ struct Active {
 impl Active {
     fn new(states: usize) -> Self {
         Self {
+            native_pending_start: None,
             threads: Vec::new(),
             stack: Vec::new(),
             path: vec![0; states],
@@ -168,6 +171,7 @@ impl Active {
         }
     }
     fn clear(&mut self) {
+        self.native_pending_start = None;
         self.threads.clear();
         self.dynamic_seen.clear();
         if let Some(next) = self.generation.checked_add(1) {
@@ -512,12 +516,54 @@ impl WordNfa {
             })
             .collect();
         Ok(Self {
+            regstart: None,
             source_slots,
             atom_out,
             nfa,
             keyword,
             guards,
         })
+    }
+    pub fn with_regstart(mut self, regstart: Option<char>) -> Self {
+        self.regstart = regstart;
+        self
+    }
+    pub fn has_regstart(&self) -> bool {
+        self.regstart.is_some()
+    }
+    fn note_native_pending(&self, active: &mut Active, thread: &Thread) {
+        if self.regstart.is_some() {
+            let (start, _) = self
+                .nfa
+                .group_info()
+                .slots(PatternID::ZERO, 0)
+                .expect("whole capture");
+            active.native_pending_start = active.native_pending_start.max(thread.slots[start]);
+        }
+    }
+    fn accepts_start(&self, context: &Context<'_>, active: &Active, line_start: usize) -> bool {
+        let Some(regstart) = self.regstart else {
+            return true;
+        };
+        let Some(c) = context.current_rune else {
+            return false;
+        };
+        if crate::casefold::fold(c) != crate::casefold::fold(regstart) {
+            return false;
+        }
+        let (slot, _) = self
+            .nfa
+            .group_info()
+            .slots(PatternID::ZERO, 0)
+            .expect("whole capture");
+        c.is_ascii()
+            || active
+                .native_pending_start
+                .is_some_and(|start| start >= line_start)
+            || active
+                .threads
+                .iter()
+                .any(|thread| thread.slots[slot].is_some_and(|start| start >= line_start))
     }
     fn bindings(&self, slots: &[Option<usize>], inherited: &Bindings) -> Bindings {
         let mut bindings = inherited.clone();
@@ -773,6 +819,7 @@ impl WordNfa {
             active.visited[thread.state.as_usize()] = active.generation;
             match self.nfa.state(thread.state) {
                 State::Look { look, next } => {
+                    self.note_native_pending(active, &thread);
                     if context.matches(*look) {
                         thread.state = *next;
                         active.stack.push(Pending::Visit(thread, None));
@@ -782,6 +829,19 @@ impl WordNfa {
                     if let Some(guard) = &self.guards[slot.as_usize()] {
                         if !context.boundary() {
                             continue;
+                        }
+                        if matches!(
+                            guard,
+                            Guard::Scalar(_)
+                                | Guard::Backreference { .. }
+                                | Guard::Look { .. }
+                                | Guard::Visual
+                                | Guard::MatchEdge
+                        ) {
+                            // Native queues these states before testing their next input.
+                            // Our guards test early, but they must still count as
+                            // a live Native state when choosing the next start.
+                            self.note_native_pending(active, &thread);
                         }
                         match guard {
                             Guard::Never => continue,
@@ -978,20 +1038,23 @@ impl WordNfa {
             next_start: run.start,
             short: false,
         };
-        self.closure(
-            &mut current,
-            Thread {
-                state: self.nfa.start_anchored(),
-                slots: empty.clone(),
-                scalar_origin: None,
-                wake: None,
-                capture_at: None,
-                pending: None,
-            },
-            &context,
-            &step,
-            runtime,
-        )?;
+        let mut line_start = run.start;
+        if self.accepts_start(&context, &current, line_start) {
+            self.closure(
+                &mut current,
+                Thread {
+                    state: self.nfa.start_anchored(),
+                    slots: empty.clone(),
+                    scalar_origin: None,
+                    wake: None,
+                    capture_at: None,
+                    pending: None,
+                },
+                &context,
+                &step,
+                runtime,
+            )?;
+        }
         let mut found = None;
         loop {
             let byte = context.byte();
@@ -1101,7 +1164,14 @@ impl WordNfa {
             {
                 return Ok(found);
             }
-            if found.is_none() && !run.anchored && after.at == step.next_start {
+            if byte == Some(b'\n') {
+                line_start = after.at;
+            }
+            if found.is_none()
+                && !run.anchored
+                && after.at == step.next_start
+                && self.accepts_start(&after, &next, line_start)
+            {
                 self.closure(
                     &mut next,
                     Thread {

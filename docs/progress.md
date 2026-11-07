@@ -2,9 +2,9 @@
 
 ## 現在
 
-M0/M1/M2の実装とローカル通過条件を完了。M3はEx/非同期I/O/名前展開/基本編集、正規表現、同期検索とhlsearch/incsearchを実装した。固定Unicode、literal byte終端に続き、固定Vimのincsearchの行末/UTF-8途中位置、文字offsetと再検索の前位置マークを修正した。最新workspaceは823件/ignore0、fmt・clippy・build成功。固定Vim 8.2.3995 bigへ通常検索248件/入力143件/ハイライト79件、pty13件が成功した。正規表現30,637件/全Unicode所属の確定記録も末尾を参照する。Parser fuzzは1,801秒・7,346,353回をクラッシュなしで完走済み。
+M0/M1/M2の実装とローカル通過条件を完了。M3はEx/非同期I/O/名前展開/基本編集、正規表現、同期検索とhlsearch/incsearchを実装した。先頭候補のbyte比較と進行中の状態のfold比較を分け、行ごとの状態と評価前キューの生存情報を保持した。最新workspaceは829件/ignore0、fmt・clippy・build成功。固定Vim 8.2.3995 bigへ正規表現33,270件、既存の構成/制御/構文/単語/通常検索248/入力143/表示79、pty13件が成功した。Parser fuzzは1,801秒・7,346,353回をクラッシュなしで完走済みであり、今回の新しい実行経路のfuzzとは区別する。
 
-次の先頭候補監査60件で、捕捉/反復/選択肢とKelvin/long sに22不一致を再現しており、未解決。未対応構文の拒否の監査、置換/global/normal/マッピング、setのローカル定義/値とファイルMVP残件、M3全体の差分条件、M4/M5、最新cloneでの全CI/リリース検証は未達。goal active/PARTIAL。
+先頭候補60件/22反例と追加の評価前状態/境界反例は解消した。未対応構文の拒否の監査、置換/global/normal/マッピング、setのローカル定義/値とファイルMVP残件、M3全体の差分条件、M4/M5、最新cloneでの全CI/リリース検証は未達。goal active/PARTIAL。
 
 ## 作業の範囲と検証計画
 
@@ -12,9 +12,9 @@ M0/M1/M2の実装とローカル通過条件を完了。M3はEx/非同期I/O/名
 
 ## 次の作業
 
-次は正規表現の先頭候補の60診断/22不一致を先行テストから修正する。/tmp/rust-vim-regstart-probe.jsonに固定Native/Rust/全60入力と生捕捉byteを保存した。例は\(k\)\c対KelvinがNativeで不成立/Rustだけ成立。bare literal用の経路だけでなく、固定nfa_get_regstart/cstrchrとNFAが開始状態を追加する条件を確認する。既存のfold同値類自体をASCIIへ狭めて解決した扱いにしない。
+次は正規表現の未対応構文拒否を監査し、M3の正規表現差分コーパスの項目を要求/証拠へ対応させる。現在の構文比較2,045件は対応一致1,765/明示拒否280であり、明示拒否をNative一致へ含めない。固定nfa_regatomの認識する構文とLexerの分岐を照合し、未実装の認識済み構文を通常のliteralへ近似していないか、4 magic/対応表各5件以上の証拠があるかを確認する。先頭候補60件の全入力と追加2,633件は主非線形コーパスへ保ち、全33,270件で成功済み。
 
-その後、未対応構文拒否を監査し、置換/global/normal/マッピング、setのローカル定義/値、ファイル名補完/制御文字とfilename残構文へ進む。既存のEx差分をMVP各コマンド5件以上/合計100件以上のM3全体条件の達成とは扱わない。engineからrv-exへの逆依存とライブラリのI/Oを追加しない。Parser fuzzは終了済みで、実行中と扱わない。
+その後、置換/global/normal/マッピング、setのローカル定義/値、ファイル名補完/制御文字とfilename残構文へ進む。既存のEx差分をMVP各コマンド5件以上/合計100件以上のM3全体条件の達成とは扱わない。engineからrv-exへの逆依存とライブラリのI/Oを追加しない。Parser fuzzは終了済みで、実行中と扱わない。
 
 ## 最新M2の検証証拠
 
@@ -1751,3 +1751,23 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - 最終同-incsearch-final-native-result.jsonは01:27:37.879384Z returncode0。固定Vim8.2.3995 bigで通常検索248（全文/cursor/全43register/71mark/元file bytes）、入力143（pending/commit/cancel/全文/cursor/保存pattern/command/全byte style）、ハイライト79、検索pty11/hlsearch pty1/incsearch pty1と端末復元が成功した。元の33反例と追加byte終端/offset/マークのケースを除いていない。入力143のartifactは実際の参照version/pathも保存する。通常検索/入力の既存224/119を同じ先頭に保つことも照合した。
 - 今回の変更はengineの内部検索結果/preview/offset/マーク、viewの表示位置変換、driverと差分script、先行単体、文書。変更crateと823 workspace、固定Native/ptyを該当ファイルの証拠へ対応させる。rv-regex/core/依存/Parserは変更しておらず、この修正でParser fuzzや正規表現30,637の全source一致を新たに主張しない。次の先頭候補22反例は別の未解決項目へ保持する。最新clone全CI/リリース検証は未達、人の確認待ちは5件のまま、今回もprogress/goal active/PARTIAL。
 - 14変更ファイルを変更crate/全workspace/固定Native/pty、または文書の実測照合へ対応させた。元224/119入力の維持と現在143入力のartifact一致、全field等価を監査し、/tmp/rust-vim-incsearch-audit.jsonへterminal結果とsource hashを保存した。依存/core/regex/Parser変更、追加TODO/FIXME/DEFERRED/ignore/allow抑制なし、git diff --check成功。生成Python cacheだけを除去し、fuzz corpus/seeds/artifactsは維持した。次のregstart22反例とM3〜M5/最終clone条件は開いたまま、goal active/PARTIAL。
+
+
+## NFAの先頭候補と進行中の状態（2026-11-07）
+
+- 前turnは01197d3でincsearch/offset/前位置マークをコミットしたprogress。作業指示と現在/末尾の記録を再読し、coding-debug/plan/implementで先頭候補60件/22不一致へ進んだ。全体ゴール/人の確認待ち5件を維持し、質問/外部送信/agent委譲なしで進める。
+- 固定nfa_get_regstartはzero-widthの一部と開きgroupを通過し、閉じgroupで止まり、split深さ4まで同じ先頭を探す。cstrchrはASCII先頭をbyteで比較するが、NFAのnextlistに状態がある場合はfold比較で開始状態を足す。先行同-regstart-tests-before-result.jsonは01:36:39.576106Z returncode101（4単体中3失敗）。fold同値類を狭めず、必要なASCII同値類の候補条件を既存NFAへ保持する方針にした。
+- 最初の同-regstart-tests-after-result.jsonは01:38:01.019783Z returncode101でkKYの正しい一致を失った。Scalar guardが次のX/Yを先行検査して空にする一方、Nativeは評価前の状態をnextlistへ残すため。生存情報を別に残すと同-regstart-live-after-result.jsonは01:39:24.802909Z returncode0。元の22不一致は同-regstart-probe-after-result.jsonで01:41:20.489819Z returncode0、追加9経路も同-regstart-paths-after-result.jsonで01:41:20.767231Z returncode0。beforeの22観測は旧同-regstart-probe.logから全fieldを/tmp/rust-vim-regstart-22-before-from-log.jsonへ保存した。再実行helperは同じtemp artifactを上書きしたため、beforeの証拠はこの旧ログと抽出22件を使い、after artifactをbeforeとして扱わない。
+- Scalar以外にも後方参照/アサーションが評価前キューへ入る。独立4例は同-regstart-pending-before-result.jsonが01:43:16.308151Z returncode1、先行単体も同-regstart-pending-tests-before-result.jsonが01:43:32.319988Z returncode101。対象guardの生存位置も保持すると、同-regstart-pending-tests-after-result.jsonは01:43:33.415253Z returncode0。親だけへ条件を設定し、子アサーションの探索を初期byte lookupで狭めない。
+- 状態の生存位置は同じ行だけで判定する。元の開始位置からNFAを実行し、先行する不成立途中の状態をprefilterで捨てない。clen/捕捉/branchの照合は既存の処理を保つ。Nativeの開閉group/反復/splitの意味をメタデータへ保持し、パーサ/core/依存/同値類データを変更していない。
+- 元の30,637入力を先頭へ保ち、旧60/追加9/評価前4と、2同値類・12文脈・18構文・5 magic、大小指定36件を足し、全32,906件へ拡張した。追加2,269件だけの同-regstart-expanded-result.jsonは01:46:11.851095Z returncode0（全範囲/全10capture/生byte/error一致）。入力/fieldを減らしていない。
+- 最終同-regstart-complete-checks-result.json（session30914）、同-regstart-complete-native-result.json（session96890、全32,906）、同-regstart-regressions-result.json（session57341、固定bigの既存Native/pty）は実行中。terminalを確認してから確定する。Parser fuzzはparseだけを呼び、今回追加する候補メタデータ/実行は対象外。AST/既存Parser/文字表/fuzz targetは変えていないため、今回の実行経路を過去のParser fuzzで検証したとは扱わない。M3他残件/M4/M5/最新clone全条件は未達、goal active/PARTIAL。
+
+- 同-regstart-complete-checks-result.jsonは01:48:33.639450Z returncode0、同-regstart-complete-native-result.jsonは01:51:09.831862Z returncode0で32,906件が全field一致、同-regstart-regressions-result.jsonは01:52:32.495310Z returncode0で既存Native/ptyが成功した。ただし後続の境界述語の生存情報を含まないので最終の代用にはしない。
+- 固定nfa_regmatchの述語一覧へ戻り、行末/単語末/Visualも評価前キューへ入ることを確認した。独立4観測の同-regstart-zero-before-result.jsonは01:52:30.597802Z returncode1で3不一致（/tmp/rust-vim-regstart-zero-before.json）、先行同-regstart-zero-tests-before-result.jsonは01:53:58.300218Z returncode101。公開NFAのLook状態とVisual/MatchEdge guardにも同じ生存情報を持たせると、同-regstart-zero-tests-after-result.jsonは01:54:17.523562Z returncode0。Scalar/参照/アサーションだけで完了とは扱わなかった。
+- 元32,906件の後ろへ4観測と、2同値類/5 magic/6文脈/2境界/3 iskeywordの360件を加え、全33,270件へ拡張。追加364件の同-regstart-boundary-after-result.jsonは01:56:48.298421Z returncode0、範囲/全10capture/生byte/errorが一致した。初回のapply_patchはrustfmt後の対象行に一致せず未適用のまま失敗したため、正しい行を読み直して適用した。検査/入力は変更していない。
+- 最終同-regstart-final-checks-result.json（session20017）、同-regstart-final-native-result.json（session17853、全33,270）、同-regstart-final-regressions-result.json（session91876）を実行中。以前の成功/失敗を上書きせず別slugへ記録し、端末の終了を確認してから確定する。
+
+- 最終同-regstart-final-checks-result.jsonは01:59:01.161168Z returncode0。変更rv-regex109、fmt、workspace/all-targets/all-features clippy -D warnings、workspace/all-features829 tests/ignore0、全feature/driver build、両生成器--check、ci.sh sh -n成功。最終同-regstart-final-native-result.jsonは02:01:44.586871Z returncode0で、全33,270件が範囲/全10capture/生byte/error一致した。元30,637件と初回拡張32,906件を並べ替えず先頭へ保つ。
+- 最終同-regstart-final-regressions-result.jsonは02:03:01.166134Z returncode0。固定bigで構成4,178/制御12,030/構文2,045（対応一致1,765/明示拒否280）/regex162/単語2,049/ハイライト79/通常検索248/入力143、検索pty11/hlsearch pty1/incsearch pty1と端末復元が成功。通常検索の全43register/71mark/元file bytesと、入力の全文/cursor/保存pattern/command/全byte styleを維持した。本文の正規化や期待値への置換、field/入力の除外は追加していない。
+- 変更Rust5ファイル（うち新規2）を109 crate/829 workspace/固定Native/pty、Pythonを全入力/全field一致、文書3ファイルをコードと実測へ対応させた。9変更ファイルのhash/terminal/元22反例のbefore→after/30,637と32,906の先頭維持を/tmp/rust-vim-regstart-audit.jsonへ保存した。AST/core/依存/生成データ/fuzz target変更、追加TODO/FIXME/DEFERRED/ignore/allow抑制なし。git diff --check成功。生成Python cacheだけを除去し、fuzzのcorpus/seeds/artifactsを残す。未対応構文監査とM3他残件/M4/M5/最新clone全条件は未達、人の確認待ちは5件のまま、今回もprogress/goal active/PARTIAL。
