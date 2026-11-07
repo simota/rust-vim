@@ -162,10 +162,9 @@ fn normal_global_vglobal_and_shell_own_the_remaining_bars() {
 }
 
 #[test]
-fn substitute_fields_protect_bars_even_when_the_delimiter_is_a_bar() {
+fn substitute_fields_protect_bars_and_a_leading_bar_starts_a_tail() {
     for (line, expected) in [
         (r"s/a|b/x|y/g | set nu", r"/a|b/x|y/g"),
-        (r"s|a|b||set nu", "|a|b|"),
         (r"s/a\/b/x\|y/ | set nu", r"/a\/b/x\|y/"),
     ] {
         let commands = parse_line(line).unwrap();
@@ -173,6 +172,12 @@ fn substitute_fields_protect_bars_even_when_the_delimiter_is_a_bar() {
         assert_eq!(commands[0].arguments, expected);
         assert_eq!(commands[1].command.name, "set");
     }
+    // Native treats the initial bar as a command separator, not a delimiter.
+    let original = r"s|a|b||set nu";
+    let (command, remaining) = rv_ex::parse_next(original).unwrap().unwrap();
+    assert_eq!(command.arguments, "");
+    assert_eq!(remaining, "a|b||set nu");
+    assert!(parse_line(original).is_err()); // append is outside the MVP table
 }
 
 #[test]
@@ -240,5 +245,13 @@ fn substitute_preserves_unterminated_replacement_space_and_scans_collections() {
     let commands = parse_line("s/[a/|]/x|y/ | set nu").unwrap();
     assert_eq!(commands.len(), 2);
     assert_eq!(commands[0].arguments, "/[a/|]/x|y/");
+    assert_eq!(commands[1].command.name, "set");
+}
+
+#[test]
+fn a_leading_bar_after_substitute_separates_the_next_command() {
+    let commands = parse_line("s | set nu").unwrap();
+    assert_eq!(commands.len(), 2);
+    assert_eq!(commands[0].arguments, "");
     assert_eq!(commands[1].command.name, "set");
 }

@@ -47,6 +47,28 @@ cases += [('a', ':s/a/  \r'), ('a', ':s/a/ \r'),
           ('a a\n  a\nend', 'G$ma:%s/a/\\r/g\ru\x12'),
           ('abc', ':s/a/x\\=/\r')]
 
+
+# Saved flags and raw fields survive independently of regex execution.
+for flags in ['g', 'gg', 'e', 'ge', 'n', 'gn', 'gi', 'gI', 'g#', 'gl', 'gp', 'gcc', 'gnc']:
+    for inherited in ['&', '&g', '&gg']:
+        cases.append(('A a a\n  a A\nend', ':%s/a/X/' + flags + '\r:%s/[aX]/Y/' + inherited + '\r'))
+for tail in ['BAD', '0', 'g BAD', 'g 0', 'e BAD', 'gi BAD']:
+    cases.append(('a a a b b', ':s/a/X/\r:s/b/Y/' + tail + '\r:s\r'))
+    cases.append(('a a a b b', ':s/a/X/\r:s/b/Y/' + tail + '\r:s//Z/&\r'))
+for keys in [':s/a/X/\r/b\r:s r\r', ':s/a/X/\r/b\r:s r\r/a\r:s\r',
+             ':s/a/X/g\r/b\r:s r\r', ':s/a/X/\r/b\r:s r\ru\x12',
+             ':s/a/X/\r:s/X/Y/&r\r', ':s/a/X/g\r:s//Y/&gg\r']:
+    cases.append(('a b a b\n  a b', keys))
+
+
+for tail in ['e 0', 'ge 0', 'gne 0', 'ei 0']:
+    cases.append(('a a a b b', ':s/a/X/\r:s/b/Y/' + tail + '\r:s\r'))
+    cases.append(('a a a b b', ':s/a/X/\r:s/b/Y/' + tail + '\r:s//Z/&\r'))
+
+
+for tail in ['s | s', 's|s', 's | set nu', 's|set nu', 's | s | set nu', 's|s|set nu']:
+    cases.append(('a a a', ':s/a/X/e 0 | ' + tail + '\r'))
+
 failures = []
 observations = []
 for index, (initial, keys) in enumerate(cases):

@@ -318,7 +318,7 @@ fn substitute_fields_end(text: &str) -> Option<usize> {
     let delimiter = text
         .chars()
         .next()
-        .filter(|c| !c.is_alphanumeric() && !c.is_whitespace() && !matches!(c, '\\' | '"'))?;
+        .filter(|c| !c.is_alphanumeric() && !c.is_whitespace() && !matches!(c, '\\' | '"' | '|'))?;
     let pattern_end = rv_engine::search_pattern_end(text, delimiter.len_utf8(), delimiter)?;
     delimited_end(text, pattern_end, delimiter)
 }
@@ -331,10 +331,9 @@ fn argument_end(text: &str, definition: &CommandDef) -> (usize, Option<usize>) {
     }
     let mut start = 0;
     if definition.bar_policy == BarPolicy::Substitute
-        && text
-            .chars()
-            .next()
-            .is_some_and(|c| !c.is_alphanumeric() && !c.is_whitespace() && !matches!(c, '\\' | '"'))
+        && text.chars().next().is_some_and(|c| {
+            !c.is_alphanumeric() && !c.is_whitespace() && !matches!(c, '\\' | '"' | '|')
+        })
     {
         let Some(end) = substitute_fields_end(text) else {
             return (text.len(), None);

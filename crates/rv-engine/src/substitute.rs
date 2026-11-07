@@ -4,6 +4,8 @@ use rv_core::{ByteText, Edit, MarkPolicy, Pos, Transaction, UndoSave};
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct SubstituteOptions {
     pub global: bool,
+    pub confirm: bool,
+    pub use_last_pattern: bool,
     pub ignore_case: Option<bool>,
     pub suppress_error: bool,
     pub count_only: bool,
@@ -14,8 +16,9 @@ pub struct SubstituteOptions {
 
 #[derive(Clone)]
 pub(super) struct PreviousSubstitute {
-    pattern: String,
+    pattern: Option<String>,
     replacement: String,
+    options: SubstituteOptions,
 }
 
 #[derive(Clone, Debug)]
@@ -137,6 +140,40 @@ fn native_offset(text: &ByteText, at: usize) -> usize {
 }
 
 impl Editor {
+    pub fn previous_substitute_options(&self) -> SubstituteOptions {
+        self.previous_substitute
+            .as_ref()
+            .map_or_else(SubstituteOptions::default, |previous| {
+                previous.options.clone()
+            })
+    }
+
+    /// Nativeは末尾引数の検証より先にraw replacementとflagsを保存する。
+    pub fn prepare_substitute(
+        &mut self,
+        replacement: Option<&str>,
+        mut options: SubstituteOptions,
+    ) -> Result<(), String> {
+        if let Some(source) = replacement {
+            if let Some(previous) = &mut self.previous_substitute {
+                previous.replacement = source.into();
+            } else {
+                self.previous_substitute = Some(PreviousSubstitute {
+                    pattern: None,
+                    replacement: source.into(),
+                    options: SubstituteOptions::default(),
+                });
+            }
+        }
+        // r chooses the pattern for this invocation, rather than a saved flag.
+        options.use_last_pattern = false;
+        self.previous_substitute
+            .as_mut()
+            .ok_or("直前の置換がありません")?
+            .options = options;
+        Ok(())
+    }
+
     /// 解決済み行範囲（0始まり/半開区間）への同期置換。
     /// Noneのpattern/replacementは直前の:s、空patternは直前の検索を使う。
     pub fn substitute(
@@ -146,32 +183,35 @@ impl Editor {
         replacement: Option<&str>,
         options: SubstituteOptions,
     ) -> Result<(), String> {
-        if lines.start >= lines.end || lines.end > self.buffer().line_count() {
+        if lines.start > lines.end
+            || (lines.is_empty() && !options.suppress_error)
+            || lines.end > self.buffer().line_count()
+        {
             return Err("行番号が範囲外です".into());
         }
+        self.prepare_substitute(replacement, options.clone())?;
+        let new_pattern = pattern.is_some_and(|pattern| !pattern.is_empty());
         let pattern = match pattern {
+            None if options.use_last_pattern => self.search_pattern.as_ref().map(|s| s.as_str()),
             Some("") => self.search_pattern.as_ref().map(|s| s.as_str()),
             Some(pattern) => Some(pattern),
             None => self
                 .previous_substitute
                 .as_ref()
-                .map(|p| p.pattern.as_str()),
+                .and_then(|p| p.pattern.as_deref()),
         }
         .ok_or("直前の置換・検索がありません")?
         .to_owned();
-        let source = replacement
-            .map(str::to_owned)
-            .or_else(|| {
-                self.previous_substitute
-                    .as_ref()
-                    .map(|p| p.replacement.clone())
-            })
-            .ok_or("直前の置換がありません")?;
-        self.previous_substitute = Some(PreviousSubstitute {
-            pattern: pattern.clone(),
-            replacement: source.clone(),
-        });
-        self.set_search_pattern(pattern.clone());
+        let previous = self
+            .previous_substitute
+            .as_mut()
+            .expect("prepared substitution");
+        let source = previous.replacement.clone();
+        previous.pattern = Some(pattern.clone());
+        // Reusing the existing substitute slot does not change Native's last_idx.
+        if new_pattern {
+            self.set_search_pattern(pattern.clone());
+        }
         let enabled = |name| matches!(self.option(name), Some(OptionValue::Bool(true)));
         let regex = rv_regex::Regex::compile(
             &pattern,
@@ -184,6 +224,9 @@ impl Editor {
         .map_err(|e| e.to_string())?;
         let replacement = Replacement::compile(&source, self.previous_replacement.as_deref())?;
         self.previous_replacement = Some(replacement.source.clone());
+        if options.confirm && !options.count_only {
+            return Err("置換の対話的な確認は未実装です".into());
+        }
         let snapshot = self.buffer().snapshot();
         let visual = self.search_visual_range();
         let mut planned = Vec::new();
@@ -279,6 +322,7 @@ impl Editor {
         );
         if options.count_only {
             self.report_message(format!("{matches} matches on {} lines", planned.len()));
+            self.check_pcmark();
             return Ok(());
         }
         let before = Pos {
@@ -339,6 +383,7 @@ impl Editor {
         if options.print {
             self.report_current_line(options.numbered, options.list);
         }
+        self.check_pcmark();
         Ok(())
     }
 }

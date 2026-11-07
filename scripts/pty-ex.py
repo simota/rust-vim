@@ -95,6 +95,11 @@ fixtures += [
     (r'%s/X/\r/g | wq', {'input': '\n日\n'.encode()}, False),
     (r's/日/X/ | s/X/Y/g | wq', {'input': b'YY\n'}, False),
     ('s/missing/x/ | wq', {'input': original}, True),
+    ('s/日/Y/gi | s/Y/日/& | wq', {'input': edited}, False),
+    ('s/日/Y/g BAD | wq', {'input': original}, True),
+    ('s/日/Y/g | s/Y/Z/&g | wq', {'input': 'XZ\n'.encode()}, False),
+    ('s/日/Y/e 0 | s | wq', {'input': 'XY\n'.encode()}, False),
+    ('s/日/Y/gnc | wq', {'input': edited}, False),
 ]
 
 

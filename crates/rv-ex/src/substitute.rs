@@ -36,10 +36,17 @@ pub(super) fn execute(
         replacement = Some(close.map_or(rest, |end| &rest[..end]));
         rest = close.map_or("", |end| &rest[end + delimiter.len_utf8()..]);
     }
-    let mut options = SubstituteOptions::default();
+    let mut options = if let Some(flags) = rest.strip_prefix('&') {
+        rest = flags;
+        editor.previous_substitute_options()
+    } else {
+        SubstituteOptions::default()
+    };
     while let Some(c) = rest.chars().next() {
         match c {
             'g' => options.global = !options.global,
+            'c' => options.confirm = !options.confirm,
+            'r' => options.use_last_pattern = true,
             'e' => options.suppress_error = !options.suppress_error,
             'i' => options.ignore_case = Some(true),
             'I' => options.ignore_case = Some(false),
@@ -57,6 +64,10 @@ pub(super) fn execute(
         }
         rest = &rest[c.len_utf8()..];
     }
+    if options.count_only {
+        options.confirm = false;
+    }
+    editor.prepare_substitute(replacement, options.clone())?;
     rest = rest.trim_start_matches([' ', '\t']);
     let count_len = rest.bytes().take_while(u8::is_ascii_digit).count();
     let mut first = range.first.max(1) - 1;
@@ -65,7 +76,7 @@ pub(super) fn execute(
         let count = rest[..count_len]
             .parse::<usize>()
             .map_err(|_| "置換件数が大きすぎます")?;
-        if count == 0 {
+        if count == 0 && !options.suppress_error {
             return Err("置換件数は正の数にしてください".into());
         }
         first = end - 1;
@@ -77,5 +88,5 @@ pub(super) fn execute(
     if !rest.is_empty() {
         return Err("置換に余分な引数があります".into());
     }
-    editor.substitute(first..end, pattern, replacement, options)
+    editor.substitute(first..end, pattern, None, options)
 }
