@@ -116,6 +116,20 @@ impl UndoTree {
 
 impl Buffer {
     pub fn save_undo_lines(&mut self, at: usize, count: usize, cursor: Pos) {
+        self.save_undo_record(
+            cursor,
+            vec![LineChange {
+                at,
+                before: count,
+                after: count,
+            }],
+        );
+    }
+    /// 行保存前の割り込みで残る、編集entryのないundo header。
+    pub fn save_undo_header(&mut self, cursor: Pos) {
+        self.save_undo_record(cursor, Vec::new());
+    }
+    fn save_undo_record(&mut self, cursor: Pos, lines: Vec<LineChange>) {
         let state_version = self.state_version();
         let notice = ChangeNotice {
             version_before: self.version,
@@ -128,11 +142,7 @@ impl Buffer {
         self.undo.record(
             &notice,
             self.marks.clone(),
-            vec![LineChange {
-                at,
-                before: count,
-                after: count,
-            }],
+            lines,
             (self.empty, self.empty),
             self.visual_linewise,
             crate::UndoSave::Save,
@@ -364,6 +374,14 @@ impl Buffer {
                     line: operation_end - 1,
                     byte: 0,
                 },
+            );
+        } else {
+            self.set_operation_marks(
+                Pos {
+                    line: self.line_count() - 1,
+                    byte: 0,
+                },
+                None,
             );
         }
         if let Some(line) = last_changed_line {

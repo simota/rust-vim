@@ -30,9 +30,6 @@ impl Editor {
             return Err("normalの再帰が深すぎます".into());
         }
         let buffer = self.windows[self.active_window].buffer;
-        if self.normal_frames.is_empty() && self.global.is_none() {
-            self.buffers[buffer].close_undo_group();
-        }
         let body = command
             .chars()
             .map(|c| QueuedKey {

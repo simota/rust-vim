@@ -5,14 +5,18 @@ pub(super) fn execute(
     command: &crate::ParsedCommand<'_>,
 ) -> Result<(), String> {
     let range = crate::address::resolve(editor, &command.range)?;
+    if command.force {
+        return Err("この置換コマンドに!は指定できません".into());
+    }
     let input = command.arguments;
     let mut rest = input;
     let mut pattern = None;
     let mut replacement = None;
-    if let Some(delimiter) = input
-        .chars()
-        .next()
-        .filter(|c| !"0123456789cegriIp|\"".contains(*c))
+    if command.command.name == "substitute"
+        && let Some(delimiter) = input
+            .chars()
+            .next()
+            .filter(|c| !"0123456789cegriIp|\"".contains(*c))
     {
         if delimiter.is_alphanumeric() || delimiter.is_whitespace() || delimiter == '\\' {
             return Err("置換の区切り文字が不正です".into());
@@ -70,6 +74,9 @@ pub(super) fn execute(
             _ => break,
         }
         rest = &rest[c.len_utf8()..];
+    }
+    if command.command.name == "~" {
+        options.use_last_pattern = true;
     }
     if options.count_only {
         options.confirm = false;

@@ -29,6 +29,9 @@ impl Editor {
         window.context_marks = [Some(window.cursor), window.context_marks[0]];
     }
     pub(super) fn check_pcmark(&mut self) {
+        if self.global.is_some() {
+            return;
+        }
         let window = &mut self.windows[self.active_window];
         if let Some(previous) = window.context_marks[1].take()
             && (window.context_marks[0].is_none() || window.context_marks[0] == Some(window.cursor))

@@ -153,6 +153,7 @@ impl Editor {
             if frame.beginline {
                 self.execute_motion(crate::Motion::FirstNonBlank, None);
             }
+            self.check_pcmark();
             if let Some(buffer) = self.buffers.get_mut(frame.buffer) {
                 buffer.clear_global_lines();
                 if self.normal_frames.is_empty() {

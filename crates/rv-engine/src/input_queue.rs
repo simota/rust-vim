@@ -72,7 +72,10 @@ impl InputQueue {
         self.extend(vec![key]);
     }
     pub(super) fn pop_front(&mut self) -> Option<QueuedKey> {
-        let segment = self.0.front_mut()?;
+        self.pop_at(0)
+    }
+    fn pop_at(&mut self, index: usize) -> Option<QueuedKey> {
+        let segment = self.0.get_mut(index)?;
         if segment.action.is_some() {
             return None;
         }
@@ -82,10 +85,31 @@ impl InputQueue {
             segment.next = 0;
             segment.repetitions -= 1;
             if segment.repetitions == 0 {
-                self.0.pop_front();
+                self.0.remove(index);
             }
         }
         Some(key)
+    }
+    pub(super) fn has_substitute_response(&self) -> bool {
+        self.0.iter().any(|segment| {
+            !segment.keys.is_empty() || matches!(segment.action, Some(InputAction::NormalEnd))
+        })
+    }
+    pub(super) fn pop_substitute_response(&mut self) -> Option<QueuedKey> {
+        for index in 0..self.0.len() {
+            match self.0[index].action {
+                Some(InputAction::NormalEnd) => {
+                    return Some(QueuedKey {
+                        key: crate::Key::Escape,
+                        source: KeySource::Script,
+                        remap: false,
+                    });
+                }
+                Some(InputAction::GlobalStep) => continue,
+                None => return self.pop_at(index),
+            }
+        }
+        None
     }
     pub(super) fn discard_generated(&mut self) {
         while let Some(segment) = self.0.front_mut() {

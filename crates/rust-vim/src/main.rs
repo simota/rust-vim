@@ -17,6 +17,29 @@ fn submit(
         Effect::SearchHighlights(request) => search.submit(request),
         Effect::CancelSearchHighlights => search.cancel(),
         Effect::Quit => return true,
+        Effect::ScrollSubstituteConfirmation {
+            request,
+            snapshot,
+            cursor,
+            topline,
+            top_screen_row,
+            cols,
+            rows,
+            up,
+        } => {
+            let (topline, top_screen_row) = rv_view::scroll_substitute_confirmation(
+                &snapshot,
+                cursor,
+                (topline, top_screen_row),
+                (cols, rows),
+                up,
+            );
+            let _ = sender.send(Ok(Event::SubstituteConfirmationScrolled {
+                request,
+                topline,
+                top_screen_row,
+            }));
+        }
         Effect::ContinueInput => {
             let _ = sender.send(Ok(Event::ContinueInput));
         }

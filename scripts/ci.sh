@@ -13,6 +13,7 @@ python3 scripts/pty-smoke.py
 python3 scripts/pty-load.py
 python3 scripts/pty-save.py
 python3 scripts/pty-ex.py
+python3 scripts/pty-substitute-confirm.py
 python3 scripts/pty-search.py
 python3 scripts/pty-hlsearch.py
 python3 scripts/pty-incsearch.py
@@ -25,6 +26,7 @@ python3 scripts/differential-ex-normal.py
 python3 scripts/differential-global.py
 python3 scripts/differential-visual-case-bytes.py
 python3 scripts/differential-substitute.py
+python3 scripts/differential-substitute-confirm.py
 python3 scripts/differential-substitute-case-bytes.py
 python3 scripts/differential-euc-jp.py
 python3 scripts/differential-codec.py

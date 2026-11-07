@@ -55,6 +55,8 @@ pub const COMMANDS: &[CommandDef] = &[
     command!("t", "t", Split),
     command!("yank", "y", Split),
     command!("substitute", "s", Substitute),
+    command!("&", "&", Split),
+    command!("~", "~", Split),
     command!("global", "g", Keep, literal),
     command!("vglobal", "v", Keep, literal),
     command!("normal", "norm", Keep, literal),
@@ -405,7 +407,7 @@ fn preliminary_command(input: &str) -> Option<&'static str> {
     }
     let at = chars.peek().map_or(text.len(), |(at, _)| *at);
     let rest = text[at..].trim_start_matches([' ', '\t', ':']);
-    let end = if rest.starts_with('!') {
+    let end = if rest.starts_with(['!', '&', '~']) {
         1
     } else {
         rest.bytes().take_while(u8::is_ascii_alphabetic).count()
@@ -440,7 +442,7 @@ pub fn parse_next(input: &str) -> Result<Option<(ParsedCommand<'_>, &str)>, Pars
     let range = cursor.range()?;
     cursor.spaces();
     let name_at = cursor.at;
-    if cursor.peek() == Some('!') {
+    if matches!(cursor.peek(), Some('!' | '&' | '~')) {
         cursor.take();
     } else {
         while cursor.peek().is_some_and(|c| c.is_ascii_alphabetic()) {

@@ -77,3 +77,5 @@ Exのコマンド名、省略形とbar/comment属性は固定Vim8.2.3995のsrc/e
 :global/:vglobalの2パス・再帰条件・行印・undo・一致なしの扱いは、固定Vim 8.2.3995のsrc/ex_cmds.cのex_global/global_exe/global_exe_one/do_move、src/memline.cのml_setmarked/ml_firstmarked/ml_clearmarked、src/search.cのsearch_regcompを参照した。Rustの一時行集合と入力キューの継続へ適応し、元ライセンスをlicenses/Vim.txtに保持する。
 
 Visual小文字化の消費byte数・ASCII先頭byte書換とUTF8置換の区別は、固定Vim 8.2.3995のsrc/ops.cのop_tilde/swapchars/swapcharを参照した。大小文字表は既存の固定Native表を共用し、一時行印と異なり元byteの由来を保持する。
+
+確認付き置換の元行保持・暫定表示・回答/改行挿入/undo同期は、固定Vim 8.2.3995のsrc/ex_cmds.cのdo_subとsrc/getchar.cの入力時undo同期を参照した。Ctrl-E/Ctrl-Yの表示制限はsrc/move.cのscrollup_clamp/scrolldown_clampを参照し、engineの保留状態と要求ID、viewの行高計測へ適応した。元ライセンスはlicenses/Vim.txtに保持する。

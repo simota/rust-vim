@@ -101,6 +101,8 @@ impl Executor {
                     | "copy"
                     | "t"
                     | "substitute"
+                    | "&"
+                    | "~"
                     | "normal"
                     | "global"
                     | "vglobal"
@@ -135,8 +137,12 @@ impl Executor {
                     .then_some(resolved.first.max(1) - 1..resolved.last.max(1));
                 return editor.execute_normal(command.arguments, lines, !command.force, remaining);
             }
-            if name == "substitute" {
+            if matches!(name, "substitute" | "&" | "~") {
                 crate::substitute::execute(editor, &command)?;
+                if editor.substitution_is_waiting() {
+                    editor.defer_substitute(remaining);
+                    return Ok(vec![Effect::ContinueInput]);
+                }
                 input = remaining;
                 resolved.clear();
                 continue;

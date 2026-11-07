@@ -1074,3 +1074,17 @@ literal高速経路のbyte終端がUTF-8途中/行外となる場合は、以前
 - Script由来の明示EscapeはEx行を実行するが、normalの入力終端から作る暗黙EscapeはEx行を破棄する。独立の:set ic観測で区別した。Ctrl-RはEx行中でレジスタ名を待ち、次のEnterをEx実行へ流用しない。
 - 完了したVisualが残ると参照ツールの観測用コロンに範囲が自動挿入され、letが拒否される。global比較だけで観測用のCtrl-Uを使い、Rootも同じ観測開始に相当するVisual終了を行う。元の入力、全field、元840件を保ち、観測前のNativeモードVも独立に記録する。既存の呼出元は既定オプションのまま保持する。
 - Visual小文字化はreplacement用の中間引用文字列を流用せず、元byte上のswapchars/swapcharの消費幅と書換幅を分ける。非正規ASCIIを単にcanonical化しない。先頭byteだけを変更するASCII経路と、UTF8の文字全体を置換する経路を独立に保持する。元128入力の実保存byte/cursorと72通常Unicode全状態を保って検証する。
+
+
+## 2026-11-07: 確認付き置換を行単位の再開可能な実行として扱う
+
+- 固定Nativeの27観測（/tmp/rust-vim-confirm-contract-native.json）で、y/n/a/q/lとundo/redoの位置を確認した。Typedの確認は行のcommitごとにundoを同期し、aで残りを受け入れた部分は一つのundoにまとまる。yyyy後のundoは最終行だけ、a後のundoは全変更を戻す。global内でも確認回答がTypedなら最後の行だけを戻す（同-confirm-continuations-native.json）。既定のglobal一回undoにはこのNativeの対話確認による同期の例外を明記する。
+- 同じ行の後続一致は元行から探す。Nativeはaccepted prefixと元行の残りを一時的に表示し、現在行を完成するまで最終置換をcommitしない。通常文字の置換を一件ずつ実バッファへ適用すると、先読み/後読み/列指定とundoが変わるため採らない。改行を挿入する場合のprefix行は先に挿入し、残る元行の検索を保つ。複数行一致後は元の同期置換と同様に残りのsuffixを再検索する。
+- 確認状態はbuffer/regex/replacement/行builder/一致位置/継続Exを所有する。表示用Bufferは共有Snapshotから作り、実バッファのundoを変更しない。viewだけが表示用Bufferを読み、現在一致を強調する。回答はマッピングを通さず、globalの完了アクションより先に消費する。Normalのキー終端は暗黙Escapeとして確認を終了する。
+- 先行5単体は同-confirm-red.logで新API未実装によるreturncode101。同期置換の既存経路は維持し、確認付きの行builderだけを別モジュールで再開可能にする。全体:s/置換文字列のチェックは、確認・境界と全状態gateが通るまで閉じない。
+
+- 実Ctrl-Cではu_savesubがgot_intを見て失敗するため、現在元行の未確定prefixは捨て、編集entryのないundo headerだけを保存する。確定済みの行や挿入済みprefixは残す。q/Escapeの行確定とは区別し、独立12全状態で比較する。
+- 確認後の後続normalは現在のundo groupへ続ける。Typedの冒頭コロンで既に同期しているため、execute_normalの開始で重複して閉じない。元1,288 Normal入力を再検証する。:&/:~は元の置換文字列を再利用し、flagsを省略した場合は既定へ戻す。~は直前の検索式を使う。純粋parse closureを変更したためEx Parserの30分検証を更新する。
+
+- 前位置markの確定はglobalの内側では保留し、全体が終わった時点で一度だけ行う。確認の単独/マクロと、globalの内部コマンドとを同じfinish時点で扱うと、以前のmarkを早く復元してしまうため、共有helperでNativeの外側normal_cmdの境界へ合わせる。強制指定:&!/:~!はE477に相当する拒否を置換準備の前に行う。
+- 完了時の確認は480全状態/944 Rust/145確認端末保存と、既存963置換/969global/1,288normal/126pty、最新release性能を通過した。:s全体の残件とNativeの未定義な10件、M3他/M4/M5と最終clone条件を別に保持する。

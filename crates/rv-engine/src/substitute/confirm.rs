@@ -1,0 +1,614 @@
+use super::{Replacement, SubstituteOptions};
+use crate::{BufferId, Editor, Effect, Key, QueuedKey, RequestId, SearchPreviewMatch};
+use rv_core::{Buffer, ByteText, Edit, MarkPolicy, Pos, Snapshot, Transaction, UndoSave};
+use std::ops::Range;
+
+pub(crate) struct PendingSubstitute {
+    buffer: BufferId,
+    regex: rv_regex::Regex,
+    replacement: Replacement,
+    options: SubstituteOptions,
+    first: usize,
+    end: isize,
+    next: usize,
+    resume: Option<usize>,
+    row: Option<Row>,
+    found: Option<rv_regex::Match>,
+    preview: Option<Buffer>,
+    pub(crate) highlight: Option<SearchPreviewMatch>,
+    got_match: bool,
+    changes: usize,
+    changed: Option<Pos>,
+    cursor: Pos,
+    stop: bool,
+    after: String,
+    parent: Option<QueuedKey>,
+    pub(crate) scroll: Option<RequestId>,
+}
+struct Row {
+    snapshot: Snapshot,
+    row: usize,
+    at: usize,
+    limit: usize,
+    copied: usize,
+    previous_end: Option<usize>,
+    start: Option<usize>,
+    output: ByteText,
+    last: usize,
+    advanced: bool,
+    virtual_end: bool,
+    finish: bool,
+}
+fn slice(snapshot: &Snapshot, range: Range<usize>) -> ByteText {
+    if let Some(text) = snapshot.text_range(range.clone()) {
+        return text;
+    }
+    let mut first = range.start;
+    let mut end = range.end;
+    while first > 0 {
+        let (chunk, offset) = snapshot.chunk_at_byte(first).unwrap();
+        if chunk.is_char_boundary(first - offset) {
+            break;
+        }
+        first -= 1;
+    }
+    while end < snapshot.len_bytes() {
+        let (chunk, offset) = snapshot.chunk_at_byte(end).unwrap();
+        if chunk.is_char_boundary(end - offset) {
+            break;
+        }
+        end += 1;
+    }
+    let full = snapshot.text_range(first..end).expect("capture boundary");
+    ByteText::from_bytes(
+        &full.to_bytes()[super::native_offset(&full, range.start - first)
+            ..super::native_offset(&full, range.end - first)],
+    )
+}
+impl Editor {
+    pub fn substitution_is_waiting(&self) -> bool {
+        self.pending_substitute.is_some()
+    }
+    pub fn presentation_buffer(&self) -> &Buffer {
+        self.pending_substitute
+            .as_ref()
+            .and_then(|task| task.preview.as_ref())
+            .unwrap_or_else(|| self.buffer())
+    }
+    pub fn defer_substitute(&mut self, after: &str) {
+        self.input_scheduled = true;
+        if let Some(task) = self.pending_substitute.as_mut() {
+            task.after = after.into();
+        }
+    }
+    pub(super) fn start_substitute_confirmation(
+        &mut self,
+        lines: Range<usize>,
+        regex: rv_regex::Regex,
+        replacement: Replacement,
+        options: SubstituteOptions,
+    ) -> Result<(), String> {
+        let mut task = PendingSubstitute {
+            buffer: self.windows[self.active_window].buffer,
+            regex,
+            replacement,
+            options,
+            first: lines.start,
+            end: lines.end as isize,
+            next: lines.start,
+            resume: None,
+            row: None,
+            found: None,
+            preview: None,
+            highlight: None,
+            got_match: false,
+            changes: 0,
+            changed: None,
+            cursor: self.windows[self.active_window].cursor,
+            stop: false,
+            after: String::new(),
+            parent: self.current_input,
+            scroll: None,
+        };
+        if self.advance_substitute(&mut task)? {
+            self.pending_substitute = Some(task);
+        } else {
+            self.finish_substitute(task, false);
+        }
+        Ok(())
+    }
+    pub(crate) fn answer_substitute(&mut self, key: Key) -> Vec<Effect> {
+        let mut task = self.pending_substitute.take().expect("substitute answer");
+        if matches!(key, Key::Char('\x05' | '\x19')) {
+            self.next_request = self
+                .next_request
+                .checked_add(1)
+                .expect("request ID overflow");
+            let request = RequestId(self.next_request);
+            task.scroll = Some(request);
+            let window = &self.windows[self.active_window];
+            let effect = Effect::ScrollSubstituteConfirmation {
+                request,
+                snapshot: task
+                    .preview
+                    .as_ref()
+                    .expect("confirmation preview")
+                    .snapshot(),
+                cursor: task.cursor,
+                topline: window.topline,
+                top_screen_row: window.top_screen_row,
+                cols: self.cols,
+                rows: self.rows,
+                up: key == Key::Char('\x05'),
+            };
+            self.pending_substitute = Some(task);
+            return vec![effect];
+        }
+
+        if !matches!(
+            key,
+            Key::Char('y' | 'n' | 'a' | 'q' | 'l' | '\x03') | Key::Escape
+        ) {
+            self.pending_substitute = Some(task);
+            return Vec::new();
+        }
+        let found = task.found.take().expect("substitute match");
+        if matches!(key, Key::Char('q' | '\x03') | Key::Escape) {
+            task.stop = true;
+        } else {
+            if key == Key::Char('a') {
+                task.options.confirm = false;
+            }
+            if key == Key::Char('l') {
+                task.stop = true;
+                task.end = self.buffers[task.buffer]
+                    .byte_to_pos(found.range.start)
+                    .unwrap()
+                    .line as isize
+                    + 1;
+            }
+            if let Err(error) = self.accept_substitute(&mut task, found, key != Key::Char('n')) {
+                self.fail_global();
+                let effects = self.finish_substitute(task, false);
+                self.message = Some(error);
+                return effects;
+            }
+        }
+        match self.advance_substitute(&mut task) {
+            Ok(true) => {
+                self.pending_substitute = Some(task);
+                Vec::new()
+            }
+            Ok(false) => self.finish_substitute(task, true),
+            Err(error) => {
+                self.fail_global();
+                let effects = self.finish_substitute(task, false);
+                self.message = Some(error);
+                effects
+            }
+        }
+    }
+    fn accept_substitute(
+        &mut self,
+        task: &mut PendingSubstitute,
+        found: rv_regex::Match,
+        accept: bool,
+    ) -> Result<(), String> {
+        let row = task.row.as_mut().expect("substitute row");
+        let first = self.buffers[task.buffer]
+            .byte_to_pos(found.range.start)
+            .expect("match start");
+        let last = self.buffers[task.buffer]
+            .byte_to_pos(found.range.end.min(row.snapshot.len_bytes()))
+            .expect("match end")
+            .line;
+        row.previous_end = Some(found.range.end);
+        row.at = found.next_start(&row.snapshot).unwrap_or(row.limit);
+        let crossed = last > row.row;
+        let at_end = found.range.end >= row.limit;
+        if accept {
+            if row.start.is_none() {
+                row.advanced |= first.line > row.row;
+                row.row = first.line;
+                let start = if task.regex.may_match_newline() {
+                    found.range.start
+                } else {
+                    self.buffers[task.buffer]
+                        .pos_to_byte(Pos {
+                            line: first.line,
+                            byte: 0,
+                        })
+                        .unwrap()
+                };
+                row.start = Some(start);
+                row.copied = start;
+            }
+            row.output
+                .push_text(&slice(&row.snapshot, row.copied..found.range.start));
+            let text = if task.regex.may_match_newline() {
+                task.replacement.render_capture(&found, &row.snapshot, true)
+            } else {
+                task.replacement.render(&found, &row.snapshot)
+            };
+            row.output.push_text(&text);
+            row.copied = found.range.end.min(row.snapshot.len_bytes());
+            row.last = last;
+            row.virtual_end = found.range.end > row.snapshot.len_bytes();
+            task.changes += 1;
+            task.cursor = Pos {
+                line: first.line,
+                byte: 0,
+            };
+            self.insert_substitute_prefix(task)?;
+        }
+        let row = task.row.as_mut().unwrap();
+        row.finish = task.stop || !task.options.global || row.virtual_end || crossed;
+        if !accept && crossed {
+            row.finish = true;
+        }
+        if !task.regex.may_match_newline() && at_end {
+            row.finish = true;
+        }
+        Ok(())
+    }
+    fn insert_substitute_prefix(&mut self, task: &mut PendingSubstitute) -> Result<(), String> {
+        let row = task.row.as_mut().unwrap();
+        let Some(at) = row.output.as_str().rfind('\n') else {
+            return Ok(());
+        };
+        let mut prefix = row.output.slice(0..at + 1);
+        let count = prefix.as_str().bytes().filter(|b| *b == b'\n').count();
+        let start = self.buffers[task.buffer]
+            .pos_to_byte(Pos {
+                line: row.row,
+                byte: 0,
+            })
+            .unwrap();
+        if let Some(first) = row.start.filter(|&first| first > start) {
+            let mut leading = slice(&row.snapshot, start..first);
+            leading.push_text(&prefix);
+            prefix = leading;
+            row.start = Some(start);
+        }
+        let before = task.cursor;
+        let origin = Pos {
+            line: row.row,
+            byte: 0,
+        };
+        if !self.buffers[task.buffer].undo_group_is_open() {
+            task.changed = Some(origin);
+        } else {
+            task.changed.get_or_insert(origin);
+        }
+        self.with_context_marks(|buffer| {
+            buffer.apply(Transaction {
+                edits: vec![Edit {
+                    range: start..start,
+                    text: prefix.clone(),
+                }],
+                mark_policy: MarkPolicy::SubstituteInsert {
+                    at: row.row,
+                    inserted: count,
+                },
+                undo_save: UndoSave::Save,
+                cursor_before: before,
+                cursor_after: Pos {
+                    line: row.row + count,
+                    byte: 0,
+                },
+            })
+        });
+        task.changed.get_or_insert(before);
+        task.end += count as isize;
+        task.cursor.line += count;
+        row.row += count;
+        row.last += count;
+        row.at += prefix.len();
+        row.limit += prefix.len();
+        row.copied += prefix.len();
+        row.previous_end = row.previous_end.map(|end| end + prefix.len());
+        row.start = row.start.map(|start| start + prefix.len());
+        row.output = row.output.slice(at + 1..row.output.len());
+        row.snapshot = self.buffers[task.buffer].snapshot();
+        Ok(())
+    }
+    fn advance_substitute(&mut self, task: &mut PendingSubstitute) -> Result<bool, String> {
+        loop {
+            if task.stop {
+                self.commit_substitute_row(task)?;
+                return Ok(false);
+            }
+            if task.row.is_none() {
+                if task.next as isize >= task.end
+                    || task.next >= self.buffers[task.buffer].line_count()
+                {
+                    break;
+                }
+                let buffer = &self.buffers[task.buffer];
+                let snapshot = buffer.snapshot();
+                let start = buffer
+                    .pos_to_byte(Pos {
+                        line: task.next,
+                        byte: 0,
+                    })
+                    .unwrap();
+                let at = task.resume.take().unwrap_or(start);
+                task.row = Some(Row {
+                    snapshot,
+                    row: task.next,
+                    at,
+                    limit: start + buffer.line_content(task.next).unwrap().len_bytes(),
+                    copied: at,
+                    previous_end: None,
+                    start: None,
+                    output: ByteText::from(""),
+                    last: task.next,
+                    advanced: false,
+                    virtual_end: false,
+                    finish: false,
+                });
+            }
+            if task.row.as_ref().unwrap().finish {
+                self.commit_substitute_row(task)?;
+                continue;
+            }
+            let row = task.row.as_mut().unwrap();
+            let found = if task.regex.may_match_newline() {
+                task.regex
+                    .find_in_buffer(&row.snapshot, row.at, self.search_visual_range())
+            } else {
+                task.regex
+                    .find(&row.snapshot, row.at, self.search_visual_range())
+            }
+            .map_err(|e| e.to_string())?;
+            let Some(found) = found else {
+                self.commit_substitute_row(task)?;
+                break;
+            };
+            if found.consumed.start > row.limit
+                || (!task.regex.may_match_newline() && found.range.start > row.limit)
+            {
+                self.commit_substitute_row(task)?;
+                continue;
+            }
+            if found.range.start > row.snapshot.len_bytes() {
+                self.commit_substitute_row(task)?;
+                break;
+            }
+            let first = self.buffers[task.buffer]
+                .byte_to_pos(found.range.start)
+                .unwrap();
+            if row.start.is_some() && first.line != row.row {
+                self.commit_substitute_row(task)?;
+                continue;
+            }
+            if row.start.is_none() && first.line > row.row {
+                row.advanced = true;
+                row.row = first.line;
+                row.limit = self.buffers[task.buffer]
+                    .pos_to_byte(Pos {
+                        line: first.line,
+                        byte: 0,
+                    })
+                    .unwrap()
+                    + self.buffers[task.buffer]
+                        .line_content(first.line)
+                        .unwrap()
+                        .len_bytes();
+            }
+            if row.previous_end == Some(found.range.end) && found.range.is_empty() {
+                let buffer = Buffer::from_snapshot(row.snapshot.clone());
+                let pos = buffer.byte_to_pos(row.at).unwrap();
+                if let Some(next) = buffer
+                    .line_content(pos.line)
+                    .unwrap()
+                    .next_boundary(pos.byte)
+                {
+                    row.at += next - pos.byte;
+                    if !task.regex.may_match_newline() && row.at >= row.limit {
+                        self.commit_substitute_row(task)?;
+                    }
+                    continue;
+                }
+                self.commit_substitute_row(task)?;
+                continue;
+            }
+            if !task.got_match {
+                self.set_pcmark();
+                task.got_match = true;
+            }
+            if !task.options.confirm {
+                self.accept_substitute(task, found, true)?;
+                continue;
+            }
+            self.present_substitute(task, &found)?;
+            task.found = Some(found);
+            return Ok(true);
+        }
+        if !task.got_match && !task.options.suppress_error && self.global.is_none() {
+            return Err("置換パターンが見つかりません".into());
+        }
+        Ok(false)
+    }
+    fn commit_substitute_row(&mut self, task: &mut PendingSubstitute) -> Result<(), String> {
+        let Some(mut row) = task.row.take() else {
+            return Ok(());
+        };
+        let Some(start) = row.start else {
+            task.next = row.row + 1;
+            return Ok(());
+        };
+        let end_start = self.buffers[task.buffer]
+            .pos_to_byte(Pos {
+                line: row.last,
+                byte: 0,
+            })
+            .unwrap();
+        let end = end_start
+            + self.buffers[task.buffer]
+                .line_content(row.last)
+                .unwrap()
+                .len_bytes();
+        let prefix = row.output.len();
+        row.output.push_text(&slice(&row.snapshot, row.copied..end));
+        let inserted = row.output.as_str().bytes().filter(|b| *b == b'\n').count();
+        let deleted = row.last - row.row;
+        let before = task.cursor;
+        let origin = Pos {
+            line: row.row,
+            byte: 0,
+        };
+        if task.options.confirm || !self.buffers[task.buffer].undo_group_is_open() {
+            task.changed = Some(origin);
+        } else {
+            task.changed.get_or_insert(origin);
+        }
+        self.with_context_marks(|buffer| {
+            buffer.apply(Transaction {
+                edits: vec![Edit {
+                    range: start..end,
+                    text: row.output,
+                }],
+                mark_policy: if task.regex.may_match_newline() {
+                    MarkPolicy::SubstituteSpan
+                } else {
+                    MarkPolicy::Substitute
+                },
+                undo_save: UndoSave::Save,
+                cursor_before: before,
+                cursor_after: before,
+            })
+        });
+        task.changed.get_or_insert(Pos {
+            line: row.row,
+            byte: 0,
+        });
+        task.end += inserted as isize - deleted as isize;
+        let last = row.row + inserted;
+        if (deleted > 0 || row.advanced)
+            && (row.last as isize) < task.end - inserted as isize + deleted as isize
+            && !row.virtual_end
+        {
+            task.next = last;
+            task.resume = Some(start + prefix);
+        } else {
+            task.next = last + 1;
+        }
+        Ok(())
+    }
+    fn present_substitute(
+        &mut self,
+        task: &mut PendingSubstitute,
+        found: &rv_regex::Match,
+    ) -> Result<(), String> {
+        let row = task.row.as_ref().unwrap();
+        let mut preview = Buffer::from_snapshot(self.buffers[task.buffer].snapshot());
+        let mut delta = 0isize;
+        if let Some(start) = row.start {
+            let end = self.buffers[task.buffer]
+                .pos_to_byte(Pos {
+                    line: row.row,
+                    byte: 0,
+                })
+                .unwrap()
+                + self.buffers[task.buffer]
+                    .line_content(row.row)
+                    .unwrap()
+                    .len_bytes();
+            let mut text = row.output.clone();
+            text.push_text(&slice(&row.snapshot, row.copied..end));
+            delta = row.output.len() as isize - (row.copied - start) as isize;
+            preview.apply(Transaction {
+                edits: vec![Edit {
+                    range: start..end,
+                    text,
+                }],
+                mark_policy: MarkPolicy::Text,
+                undo_save: UndoSave::Save,
+                cursor_before: Pos::default(),
+                cursor_after: Pos::default(),
+            });
+        }
+        let mut range = (found.range.start as isize + delta) as usize
+            ..(found.range.end as isize + delta) as usize;
+        let cursor = preview
+            .byte_to_pos(range.start.min(preview.len_bytes()))
+            .unwrap();
+        if range.is_empty() && cursor.byte > 0 {
+            let line = preview.line_content(cursor.line).unwrap();
+            range.end += line
+                .graphemes_from(cursor.byte)
+                .and_then(|mut graphemes| graphemes.next())
+                .map_or(1, |(_, g)| g.len());
+        }
+        task.cursor = cursor;
+        self.windows[self.active_window].cursor = cursor;
+        task.highlight = Some(SearchPreviewMatch { range, cursor });
+        task.preview = Some(preview);
+        self.message = Some(format!(
+            "{}に置換しますか? (y/n/a/q/l/^E/^Y)",
+            task.replacement.source
+        ));
+        Ok(())
+    }
+    fn finish_substitute(&mut self, task: PendingSubstitute, run_after: bool) -> Vec<Effect> {
+        let id = task.buffer;
+        if task.changes > 0 {
+            self.buffers[id].set_operation_marks(
+                Pos {
+                    line: task.first,
+                    byte: 0,
+                },
+                (task.end > 0).then(|| Pos {
+                    line: task.end as usize - 1,
+                    byte: 0,
+                }),
+            );
+            if let Some(before) = task.changed {
+                self.buffers[id].set_change_mark(before);
+            }
+            self.global_beginline();
+        }
+        self.set_cursor(task.cursor);
+        if !task.options.confirm && task.changes > 0 {
+            self.execute_motion(crate::Motion::FirstNonBlank, None);
+        }
+        self.check_pcmark();
+        self.current_input = task.parent;
+        self.message = None;
+        if task.options.print && task.changes > 0 {
+            self.report_current_line(task.options.numbered, task.options.list);
+        }
+        if run_after && !task.after.is_empty() {
+            self.execute_ex(&task.after)
+        } else {
+            Vec::new()
+        }
+    }
+    pub(crate) fn substitute_confirmation_scrolled(
+        &mut self,
+        request: RequestId,
+        topline: usize,
+        top_screen_row: usize,
+    ) -> Vec<Effect> {
+        let Some(task) = self
+            .pending_substitute
+            .as_mut()
+            .filter(|task| task.scroll == Some(request))
+        else {
+            return Vec::new();
+        };
+        task.scroll = None;
+        self.set_viewport(topline, top_screen_row);
+        self.drain_input()
+    }
+    pub(crate) fn cancel_substitute_confirmation(&mut self) {
+        if let Some(task) = self.pending_substitute.take() {
+            // Nativeのu_savesubは実割り込み中に失敗し、空headerを残してprefixを捨てる。
+            if task.row.as_ref().is_some_and(|row| row.start.is_some()) {
+                self.with_context_marks(|buffer| buffer.save_undo_header(task.cursor));
+            }
+            self.finish_substitute(task, false);
+        }
+    }
+}

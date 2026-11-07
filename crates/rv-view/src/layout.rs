@@ -135,12 +135,12 @@ fn render_buffer_with(editor: &Editor, frame: &mut Frame, mut index: Option<&mut
     let highlights = editor.search_highlights();
     let preview = editor.search_preview();
     while painter.row < painter.skip + height {
-        let Some(text) = editor.buffer().line_content(line) else {
+        let Some(text) = editor.presentation_buffer().line_content(line) else {
             break;
         };
         let start = index.as_deref_mut().map_or_else(Point::default, |index| {
             index.start(
-                editor.buffer(),
+                editor.presentation_buffer(),
                 line,
                 painter.skip.saturating_sub(painter.row),
             )
@@ -149,7 +149,11 @@ fn render_buffer_with(editor: &Editor, frame: &mut Frame, mut index: Option<&mut
             .visual_selection()
             .and_then(|(anchor, cursor, kind)| {
                 let cursor = preview
-                    .and_then(|preview| editor.buffer().byte_to_pos(preview.range.start))
+                    .and_then(|preview| {
+                        editor
+                            .presentation_buffer()
+                            .byte_to_pos(preview.range.start)
+                    })
                     .unwrap_or(cursor);
                 let (first, last) = if (anchor.line, anchor.byte) <= (cursor.line, cursor.byte) {
                     (anchor, cursor)
@@ -429,7 +433,10 @@ fn measure(text: Line<'_>, cols: u16, cursor: Option<usize>, tab_end: bool) -> (
 pub fn ensure_cursor_visible(editor: &mut Editor) {
     ensure_with(editor, |editor, line, cursor| {
         measure(
-            editor.buffer().line_content(line).expect("layout line"),
+            editor
+                .presentation_buffer()
+                .line_content(line)
+                .expect("layout line"),
             editor.dimensions().0,
             cursor,
             tab_end(editor),
@@ -440,30 +447,45 @@ fn ensure_with(
     editor: &mut Editor,
     mut measure: impl FnMut(&Editor, usize, Option<usize>) -> (usize, usize),
 ) {
-    let (cols, rows) = editor.dimensions();
-    let height = usize::from(rows.saturating_sub(1));
-    if cols == 0 || height == 0 {
-        return;
-    }
-    let (line, byte) = editor.cursor();
     let window = editor
         .window(editor.active_window_id())
         .expect("active window");
-    let (mut top, mut skip) = (window.topline(), window.top_screen_row());
+    let viewport = (window.topline(), window.top_screen_row());
+    let (top, skip) = ensure_geometry(
+        editor.dimensions(),
+        editor.cursor(),
+        viewport,
+        |line, cursor| measure(editor, line, cursor),
+    );
+    editor.set_viewport(top, skip);
+}
+fn ensure_geometry(
+    dimensions: (u16, u16),
+    cursor: (usize, usize),
+    viewport: (usize, usize),
+    mut measure: impl FnMut(usize, Option<usize>) -> (usize, usize),
+) -> (usize, usize) {
+    let (cols, rows) = dimensions;
+    let height = usize::from(rows.saturating_sub(1));
+    if cols == 0 || height == 0 {
+        return viewport;
+    }
+    let (line, byte) = cursor;
+    let (mut top, mut skip) = viewport;
     if line < top || line - top >= height {
         top = line;
         skip = 0;
     }
-    let mut row = measure(editor, line, Some(byte)).1;
+    let mut row = measure(line, Some(byte)).1;
     for current in top..line {
-        row += measure(editor, current, None).0;
+        row += measure(current, None).0;
     }
     if row < skip {
         skip = row;
     }
     if row >= skip + height {
         while top < line && row >= height {
-            row -= measure(editor, top, None).0;
+            row -= measure(top, None).0;
             top += 1;
             skip = 0;
         }
@@ -471,7 +493,46 @@ fn ensure_with(
             skip = row - height + 1;
         }
     }
-    editor.set_viewport(top, skip);
+    (top, skip)
+}
+/// 確認中の候補を画面外へ出さず、一つの論理行だけスクロールする。
+pub fn scroll_substitute_confirmation(
+    snapshot: &rv_core::Snapshot,
+    cursor: rv_core::Pos,
+    viewport: (usize, usize),
+    dimensions: (u16, u16),
+    up: bool,
+) -> (usize, usize) {
+    let buffer = rv_core::Buffer::from_snapshot(snapshot.clone());
+    let (cols, rows) = dimensions;
+    let viewport = ensure_geometry(
+        dimensions,
+        (cursor.line, cursor.byte),
+        viewport,
+        |line, at| measure(buffer.line_content(line).unwrap(), cols, at, true),
+    );
+    let (top, _skip) = viewport;
+    if cols == 0 || rows <= 1 {
+        return viewport;
+    }
+    if up {
+        return if top < cursor.line {
+            (top + 1, 0)
+        } else {
+            viewport
+        };
+    }
+    if top == 0 {
+        return viewport;
+    }
+    let mut height = 0;
+    for line in top - 1..=cursor.line {
+        height += measure(buffer.line_content(line).unwrap(), cols, None, true).0;
+        if height > usize::from(rows - 1) {
+            return viewport;
+        }
+    }
+    (top - 1, 0)
 }
 
 /// 同一セッションの表示位置索引。Frameの複製には含めない。
@@ -481,14 +542,16 @@ pub struct Renderer {
 }
 impl Renderer {
     pub fn prepare(&mut self, editor: &mut Editor) {
-        self.index.sync(editor.buffer(), editor.dimensions().0);
+        self.index
+            .sync(editor.presentation_buffer(), editor.dimensions().0);
         ensure_with(editor, |editor, line, cursor| {
             self.index
-                .measure(editor.buffer(), line, cursor, tab_end(editor))
+                .measure(editor.presentation_buffer(), line, cursor, tab_end(editor))
         });
     }
     pub fn render(&mut self, editor: &Editor, frame: &mut Frame) {
-        self.index.sync(editor.buffer(), editor.dimensions().0);
+        self.index
+            .sync(editor.presentation_buffer(), editor.dimensions().0);
         let (cols, rows) = editor.dimensions();
         *frame = Frame::new(cols, rows);
         render_buffer_with(editor, frame, Some(&mut self.index));

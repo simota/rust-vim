@@ -1,0 +1,211 @@
+use rv_engine::{Editor, Effect, Event, Key, QueuedKey};
+use std::rc::Rc;
+fn editor(text: &str) -> Editor {
+    Editor::with_text(text.into()).with_ex_handler(Rc::new(rv_ex::Executor))
+}
+fn input(e: &mut Editor, keys: &str) {
+    let queued = keys
+        .chars()
+        .map(|c| {
+            QueuedKey::typed(match c {
+                '\r' => Key::Enter,
+                '\x1b' => Key::Escape,
+                _ => Key::Char(c),
+            })
+        })
+        .collect();
+    let mut effects = e.handle(Event::Input(queued));
+    while effects.contains(&Effect::ContinueInput) {
+        effects = e.handle(Event::ContinueInput);
+    }
+}
+#[test]
+fn confirm_handles_yes_no_all_quit_and_last_and_native_cursor() {
+    for (answers, text, cursor) in [
+        ("yyyy", "ZZZZ\nZZZZ", (1, 0)),
+        ("nnnn", "xx\nxx", (1, 1)),
+        ("a", "ZZZZ\nZZZZ", (1, 0)),
+        ("q", "xx\nxx", (0, 0)),
+        ("l", "ZZx\nxx", (0, 0)),
+        ("nq", "xx\nxx", (0, 1)),
+        ("ynq", "ZZx\nxx", (1, 0)),
+        ("ynl", "ZZx\nZZx", (1, 0)),
+    ] {
+        let mut e = editor("xx\nxx");
+        input(&mut e, &format!(":%s/x/ZZ/gc\r{answers}"));
+        assert_eq!(e.buffer().text(), text, "{answers}: {:?}", e.message());
+        assert_eq!(e.cursor(), cursor, "{answers}");
+        assert!(!e.substitution_is_waiting());
+    }
+}
+#[test]
+fn typed_confirmations_split_undo_at_committed_rows_but_all_keeps_one_group() {
+    for (answers, after_undo) in [("yyyy", "ZZZZ\nxx"), ("a", "xx\nxx"), ("ynl", "ZZx\nxx")] {
+        let mut e = editor("xx\nxx");
+        input(&mut e, &format!(":%s/x/ZZ/gc\r{answers}u"));
+        assert_eq!(e.buffer().text(), after_undo, "{answers}");
+    }
+}
+#[test]
+fn confirm_preview_keeps_original_matching_text_and_defers_following_ex() {
+    let mut e = editor("xx");
+    input(&mut e, ":s/x/ZZ/gc | normal! A!\r");
+    assert!(e.substitution_is_waiting());
+    assert_eq!(e.buffer().text(), "xx");
+    input(&mut e, "y");
+    assert!(e.substitution_is_waiting());
+    assert_eq!(e.buffer().text(), "xx");
+    assert_eq!(e.presentation_buffer().text(), "ZZx");
+    input(&mut e, "q");
+    assert_eq!(e.buffer().text(), "ZZx!");
+}
+#[test]
+fn confirm_covers_multiline_matches_insertions_and_empty_matches() {
+    for (text, command, expected) in [
+        ("x\ny\nx\ny", r"%s/x\ny/Z/gc", "Z\nZ"),
+        ("x x\nx", r"%s/x/A\rB/gc", "A\nB A\nB\nA\nB"),
+        ("ab\nc", r"%s/\zs/-/gc", "-a-b\n-c"),
+    ] {
+        let mut e = editor(text);
+        input(&mut e, &format!(":{command}\ra"));
+        assert_eq!(e.buffer().text(), expected, "{command}");
+    }
+}
+#[test]
+fn confirm_inside_global_waits_across_its_completion_barrier() {
+    let mut e = editor("xx\ny\nxx");
+    input(&mut e, ":g/x/s/x/Z/gc\r");
+    assert!(e.substitution_is_waiting());
+    input(&mut e, "aa");
+    assert_eq!(e.buffer().text(), "ZZ\ny\nZZ");
+    assert!(!e.global_is_active());
+    input(&mut e, "u");
+    assert_eq!(e.buffer().text(), "ZZ\ny\nxx");
+}
+
+#[test]
+fn last_limits_operation_marks_and_confirmed_rows_update_change_mark() {
+    let mut e = editor("xx\nxx");
+    input(&mut e, ":%s/x/ZZ/gc\rl");
+    assert_eq!(e.mark(']').unwrap().line, 0);
+    let mut e = editor("xx\nxx");
+    input(&mut e, ":%s/x/ZZ/gc\ryyyy");
+    assert_eq!(e.mark('.').unwrap().line, 1);
+}
+
+#[test]
+fn quitting_at_a_line_end_preserves_the_confirmation_column() {
+    let mut e = editor("ab\nc");
+    input(&mut e, ":%s/$/-/gc\rq");
+    assert_eq!(e.cursor(), (0, 2));
+}
+#[test]
+fn inserted_prefix_lines_keep_context_marks_on_the_first_part() {
+    let mut e = editor("x x\nx");
+    input(&mut e, ":%s/x/A\\rB/gc\ra");
+    assert_eq!(e.mark('\'').unwrap(), rv_core::Pos { line: 0, byte: 0 });
+}
+
+#[test]
+fn scrolling_waits_for_a_matching_reply_and_late_replies_after_interrupt_are_ignored() {
+    let mut e = editor("x\nx");
+    input(&mut e, ":%s/x/Z/gc\r");
+    let effects = e.handle(Event::Key(Key::Char('\x05')));
+    let [Effect::ScrollSubstituteConfirmation { request, .. }] = effects.as_slice() else {
+        panic!("{effects:?}")
+    };
+    let request = *request;
+    assert!(e.handle(Event::Key(Key::Char('a'))).is_empty());
+    assert_eq!(e.buffer().text(), "x\nx");
+    e.handle(Event::SubstituteConfirmationScrolled {
+        request: rv_engine::RequestId(request.0 + 100),
+        topline: 1,
+        top_screen_row: 0,
+    });
+    assert_eq!(e.buffer().text(), "x\nx");
+    e.handle(Event::SubstituteConfirmationScrolled {
+        request,
+        topline: 0,
+        top_screen_row: 0,
+    });
+    assert_eq!(e.buffer().text(), "Z\nZ");
+    let mut e = editor("x");
+    input(&mut e, ":s/x/Z/c\r");
+    let effects = e.handle(Event::Key(Key::Char('\x19')));
+    let [Effect::ScrollSubstituteConfirmation { request, .. }] = effects.as_slice() else {
+        panic!()
+    };
+    let request = *request;
+    e.handle(Event::Key(Key::Char('\x03')));
+    e.handle(Event::SubstituteConfirmationScrolled {
+        request,
+        topline: 0,
+        top_screen_row: 0,
+    });
+    assert!(!e.substitution_is_waiting());
+    assert_eq!(e.buffer().text(), "x");
+}
+
+#[test]
+fn physical_interrupt_discards_the_uncommitted_original_row_prefix() {
+    let mut e = editor("xx\nxx");
+    input(&mut e, ":%s/x/ZZ/gc\ry");
+    assert_eq!(e.presentation_buffer().text(), "ZZx\nxx");
+    e.handle(Event::Key(Key::Char('\x03')));
+    assert_eq!(e.buffer().text(), "xx\nxx");
+    assert!(!e.substitution_is_waiting());
+}
+
+#[test]
+fn multiline_newline_match_keeps_the_unmodified_line_prefix() {
+    let mut e = editor("x\nx");
+    input(&mut e, ":%s/\\_./\\u&/gc\rnl");
+    assert_eq!(e.buffer().text(), "x\nx");
+}
+
+#[test]
+fn following_normal_shares_the_confirmed_row_undo_group() {
+    let mut e = editor("xx\nxx");
+    input(&mut e, ":s/x/Z/gc | normal! A!\ryqu");
+    assert_eq!(e.buffer().text(), "xx\nxx");
+}
+
+#[test]
+fn substitute_repeat_aliases_reuse_replacement_and_reset_confirmation() {
+    let mut e = editor("xx\nxx");
+    input(&mut e, ":s/x/Z/gc\rq:&\ra\x1b");
+    assert_eq!(e.buffer().text(), "Zx\nxx");
+    let mut e = editor("xx\nxx");
+    input(&mut e, ":s/x/Z/gc\ryq:~\ra\x1b");
+    assert_eq!(e.buffer().text(), "ZZ\nxx");
+}
+
+#[test]
+fn macro_confirmation_restores_the_previous_context_when_it_ends_at_its_origin() {
+    for answers in ["yq", "nnnn"] {
+        let mut e = editor("xx\nxx");
+        input(&mut e, &format!("qa:%s/x/Z/gc\r{answers}qu@a"));
+        assert_eq!(
+            e.mark('\''),
+            Some(rv_core::Pos { line: 0, byte: 0 }),
+            "{answers}"
+        );
+    }
+}
+
+#[test]
+fn global_confirmation_checks_the_previous_context_once_after_all_rows() {
+    let mut e = editor("xx\ny\nxx");
+    input(&mut e, "Ggg:g/x/s/x/Z/gc\raa");
+    assert_eq!(e.mark('\''), Some(rv_core::Pos { line: 0, byte: 0 }));
+}
+
+#[test]
+fn repeat_aliases_reject_bang_without_changing_text_or_saved_flags() {
+    for alias in ["&", "~"] {
+        let mut e = editor("xx");
+        input(&mut e, &format!(":s/x/Z/\r:{alias}!\r"));
+        assert_eq!(e.buffer().text(), "Zx", "{alias}");
+        assert!(e.message().is_some());
+    }
+}

@@ -44,6 +44,11 @@ pub enum MarkPolicy {
     Substitute,
     /// 複数行置換。挿入、元の先頭行の置換、後続行削除の順で履歴を残す。
     SubstituteSpan,
+    /// 確認付き置換で元行を残したまま、その前へ完成したprefix行を挿入する。
+    SubstituteInsert {
+        at: usize,
+        inserted: usize,
+    },
     Join,
     Reload {
         empty: bool,
@@ -449,6 +454,7 @@ impl Buffer {
                     | MarkPolicy::Move { .. }
                     | MarkPolicy::Substitute
                     | MarkPolicy::SubstituteSpan
+                    | MarkPolicy::SubstituteInsert { .. }
             ) {
                 lines.push(undo::LineChange {
                     at: first,
@@ -534,6 +540,7 @@ impl Buffer {
                         }
                     }
                     MarkPolicy::Linewise { .. }
+                    | MarkPolicy::SubstituteInsert { .. }
                     | MarkPolicy::Move { .. }
                     | MarkPolicy::Reload { .. } => {}
                 }
@@ -612,6 +619,24 @@ impl Buffer {
                     before: last.line - first.line,
                     after: 0,
                 });
+            }
+        }
+        if let MarkPolicy::SubstituteInsert { at, inserted } = tx.mark_policy {
+            assert!(at < self.line_count(), "substitute prefix outside buffer");
+            assert_eq!(
+                rope.len_lines(),
+                self.line_count() + inserted,
+                "substitute prefix line count"
+            );
+            lines.push(undo::LineChange {
+                at,
+                before: 0,
+                after: inserted,
+            });
+            for pos in marks.values_mut() {
+                if pos.line > at {
+                    pos.line += inserted;
+                }
             }
         }
         if let MarkPolicy::Linewise {

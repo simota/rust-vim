@@ -114,6 +114,11 @@ pub enum Key {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Event {
+    SubstituteConfirmationScrolled {
+        request: RequestId,
+        topline: usize,
+        top_screen_row: usize,
+    },
     SearchHighlighted {
         request: RequestId,
         result: Result<std::sync::Arc<SearchHighlightResult>, String>,
@@ -167,6 +172,16 @@ pub enum Event {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Effect {
+    ScrollSubstituteConfirmation {
+        request: RequestId,
+        snapshot: rv_core::Snapshot,
+        cursor: Pos,
+        topline: usize,
+        top_screen_row: usize,
+        cols: u16,
+        rows: u16,
+        up: bool,
+    },
     SearchHighlights(SearchHighlightRequest),
     CancelSearchHighlights,
     ContinueInput,
@@ -242,6 +257,7 @@ pub struct Editor {
     saved_versions: std::collections::HashMap<BufferId, u64>,
     normal_frames: Vec<ex_normal::NormalFrame>,
     global: Option<ex_global::GlobalFrame>,
+    pending_substitute: Option<substitute::confirm::PendingSubstitute>,
     input: input_queue::InputQueue,
     input_scheduled: bool,
     current_input: Option<QueuedKey>,
@@ -323,6 +339,7 @@ impl Default for Editor {
             saved_versions: std::collections::HashMap::new(),
             normal_frames: Vec::new(),
             global: None,
+            pending_substitute: None,
             input: input_queue::InputQueue::default(),
             input_scheduled: false,
             current_input: None,
@@ -449,11 +466,18 @@ impl Editor {
     }
     fn handle_event(&mut self, event: Event) -> Vec<Effect> {
         match event {
+            Event::SubstituteConfirmationScrolled {
+                request,
+                topline,
+                top_screen_row,
+            } => self.substitute_confirmation_scrolled(request, topline, top_screen_row),
             Event::SearchHighlighted { request, result } => {
                 self.finish_search_highlights(request, result);
                 Vec::new()
             }
-            Event::TerminalKey(key) if self.message_acknowledgement.is_some() => {
+            Event::TerminalKey(key)
+                if self.message_acknowledgement.is_some() || self.pending_substitute.is_some() =>
+            {
                 self.handle(Event::Key(key))
             }
             Event::TerminalKey(key) => self.terminal_key(key),
@@ -473,7 +497,8 @@ impl Editor {
             Event::Input(keys) => {
                 let busy = !self.input.is_empty()
                     || self.pending_clipboard.is_some()
-                    || self.pending_ex.is_some();
+                    || self.pending_ex.is_some()
+                    || self.pending_substitute.is_some();
                 self.input.extend(keys);
                 if busy && self.input.has_typed_interrupt() {
                     return self.handle(Event::Key(Key::Char('\x03')));

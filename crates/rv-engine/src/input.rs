@@ -44,7 +44,15 @@ impl Editor {
             && self.pending_ex.is_none()
         {
             consumed += 1;
-            if let Some(action) = self.input.take_action() {
+            let confirming = self.pending_substitute.is_some();
+            if self
+                .pending_substitute
+                .as_ref()
+                .is_some_and(|task| task.scroll.is_some())
+            {
+                break;
+            }
+            if !confirming && let Some(action) = self.input.take_action() {
                 let next = match action {
                     crate::input_queue::InputAction::NormalEnd => self.finish_normal(),
                     crate::input_queue::InputAction::GlobalStep => self.advance_global(),
@@ -59,10 +67,15 @@ impl Editor {
                 }
                 continue;
             }
-            if self.input.prepare_front() {
+            if !confirming && self.input.prepare_front() {
                 continue;
             }
-            let Some(input) = self.input.pop_front() else {
+            let next_input = if confirming {
+                self.input.pop_substitute_response()
+            } else {
+                self.input.pop_front()
+            };
+            let Some(input) = next_input else {
                 break;
             };
             if self.mode != Mode::Insert && input.source == KeySource::Typed {
@@ -76,7 +89,15 @@ impl Editor {
                 }
             }
             self.current_input = Some(input);
-            let mut next = self.consume_key(input.key);
+            let mut next = if confirming {
+                if input.source == KeySource::Typed && input.key == Key::Char('\x03') {
+                    self.interrupt_input()
+                } else {
+                    self.answer_substitute(input.key)
+                }
+            } else {
+                self.consume_key(input.key)
+            };
             next.extend(self.clipboard_write_effects());
             let quit = next.contains(&Effect::Quit);
             effects.extend(next);
@@ -90,7 +111,12 @@ impl Editor {
         if self.input.is_empty() && self.pending_clipboard.is_none() && self.pending_ex.is_none() {
             self.macro_active = false;
         }
-        if !self.input.is_empty()
+        let runnable = if let Some(task) = self.pending_substitute.as_ref() {
+            task.scroll.is_none() && self.input.has_substitute_response()
+        } else {
+            !self.input.is_empty()
+        };
+        if runnable
             && self.pending_load.is_none()
             && self.pending_clipboard.is_none()
             && self.pending_ex.is_none()
@@ -111,6 +137,7 @@ impl Editor {
             let id = self.windows[self.active_window].buffer;
             self.buffers[id].close_undo_group();
         }
+        self.cancel_substitute_confirmation();
         self.cancel_normal();
         self.cancel_global();
         self.input.clear();

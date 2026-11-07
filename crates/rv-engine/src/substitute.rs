@@ -1,6 +1,7 @@
 use crate::{Editor, OptionValue};
 use rv_core::{ByteText, Edit, MarkPolicy, Pos, Transaction, UndoSave};
 mod case;
+pub(super) mod confirm;
 mod multiline;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -341,7 +342,7 @@ impl Editor {
         let replacement = Replacement::compile(&source, self.previous_replacement.as_deref())?;
         self.previous_replacement = Some(replacement.source.clone());
         if options.confirm && !options.count_only {
-            return Err("置換の対話的な確認は未実装です".into());
+            return self.start_substitute_confirmation(lines, regex, replacement, options);
         }
         if regex.may_match_newline() {
             return self.substitute_multiline(lines, &regex, &replacement, &options);

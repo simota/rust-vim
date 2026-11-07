@@ -101,6 +101,29 @@ fn deliver(editor: &mut Editor, effects: Vec<Effect>) {
                 request,
                 result: rust_vim::fileio::save_file(&path, &snapshot, &options),
             },
+            Effect::ScrollSubstituteConfirmation {
+                request,
+                snapshot,
+                cursor,
+                topline,
+                top_screen_row,
+                cols,
+                rows,
+                up,
+            } => {
+                let (topline, top_screen_row) = rv_view::scroll_substitute_confirmation(
+                    &snapshot,
+                    cursor,
+                    (topline, top_screen_row),
+                    (cols, rows),
+                    up,
+                );
+                Event::SubstituteConfirmationScrolled {
+                    request,
+                    topline,
+                    top_screen_row,
+                }
+            }
             Effect::ContinueInput => Event::ContinueInput,
             effect => panic!("unexpected Ex fixture effect: {effect:?}"),
         };

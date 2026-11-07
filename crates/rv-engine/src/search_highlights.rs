@@ -181,6 +181,9 @@ impl HighlightState {
 }
 impl Editor {
     pub fn search_highlights(&self) -> Option<&HighlightMap> {
+        if self.pending_substitute.is_some() {
+            return None;
+        }
         if !enabled(self, "hlsearch") {
             return None;
         }
@@ -188,6 +191,9 @@ impl Editor {
         result.show_all.then_some(&result.map)
     }
     pub fn search_preview(&self) -> Option<&SearchPreviewMatch> {
+        if let Some(task) = self.pending_substitute.as_ref() {
+            return task.highlight.as_ref();
+        }
         self.current_search_result()?.preview.as_ref()
     }
     fn current_search_result(&self) -> Option<&SearchHighlightResult> {
@@ -198,6 +204,9 @@ impl Editor {
             .as_deref()
     }
     pub(super) fn refresh_search_highlights(&mut self) -> Vec<Effect> {
+        if self.pending_substitute.is_some() {
+            return Vec::new();
+        }
         if self
             .search_highlights
             .as_ref()
