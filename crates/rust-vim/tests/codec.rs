@@ -1,6 +1,33 @@
 use rust_vim::fileio::{Encoding, FileFormat, decode, encode};
 
 #[test]
+fn jis_x0212_encoding_uses_standard_euc_jp_bytes() {
+    let options = decode(b"\xa4\xf3").options;
+    assert_eq!(encode("№", options).unwrap(), [0x8f, 0xa2, 0xf1]);
+    let loaded = decode(&[0x80, 0x8f, 0xa2, 0xf1]);
+    assert_eq!(loaded.text, "\u{80}№");
+    assert!(!loaded.roundtrip_warning);
+}
+
+#[test]
+fn euc_jp_standard_symbols_roundtrip_without_windows_substitution() {
+    for (pair, text) in [
+        ([0xa1, 0xc1], "〜"),
+        ([0xa1, 0xc2], "‖"),
+        ([0xa1, 0xdd], "−"),
+        ([0xa1, 0xf1], "¢"),
+        ([0xa1, 0xf2], "£"),
+        ([0xa2, 0xcc], "¬"),
+    ] {
+        let input = [0x80, pair[0], pair[1]];
+        let loaded = decode(&input);
+        assert_eq!(loaded.text, format!("\u{80}{text}"));
+        assert!(!loaded.roundtrip_warning);
+        assert_eq!(encode(&loaded.text, loaded.options).unwrap(), input);
+    }
+}
+
+#[test]
 fn euc_jp_c1_bytes_follow_native_detection_and_roundtrip() {
     for byte in 0x80..=0x9f {
         let loaded = decode(&[byte]);

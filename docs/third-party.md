@@ -60,3 +60,5 @@ Exのコマンド名、省略形とbar/comment属性は固定Vim8.2.3995のsrc/e
 `crates/rv-engine/src/substitute/case_data.rs` の大小文字変換区間は、固定Vim 8.2.3995のsrc/mbyte.c（toUpper/toLower）からscripts/generate-substitute-case.pyで生成する。元ソースのSHA-256を生成物へ記録し、--checkで再生成を照合できる。case.rsの一文字/継続変換と、直接書いた結合列・捕捉の改行/CR/backslashの扱いはsrc/regexp.c（vim_regsub_both/do_upper/do_Upper/do_lower/do_Lower）を参照してRustのByteTextへ適応した。元ライセンスはlicenses/Vim.txtに保持する。
 
 ファイル復号の不完全なUTF-8末尾は固定Vim 8.2.3995のsrc/fileio.c（conv_rest/incomplete_tailとbad_char_behavior）を参照した。CP932/EUC-JPの受理範囲と通貨記号は、設計と同じ読込候補順で動かした固定Linux Vimの復号metadata・内部byte・実保存byteから検証し、encoding_rsのWindows互換差を補う。元ライセンスはlicenses/Vim.txtに保持する。
+
+標準EUC-JPのJIS X0208記号6値は固定Linux Vimの復号結果へ対応させ、JIS X0212の逆引きはencoding_rsの公開decoderから遅延構築する。既存の符号化結果が標準の復号へ戻る場合はその経路を使い、戻らない場合は標準領域/補助漢字集合へ切り替える。scripts/differential-euc-jp.pyで全17,672区点の復号・実保存byteを固定Vimへ照合し、Windows拡張への置換を成功として許容しない。

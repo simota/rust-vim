@@ -203,7 +203,11 @@ for native in [True, False]:
         native=native, initial=b'CODEC_SOURCE_\x80_END\n')
     run('s/¢/£/ | wq', {'input': b'XCODEC_SOURCE_\x80\xa1\xf2_END\n'}, False,
         native=native, initial=b'CODEC_SOURCE_\x80\xa1\xf1_END\n')
+    run('s/CODEC/CODEC_CHANGED/ | wq', {'input': b'XCODEC_CHANGED_SOURCE_\x80\x8f\xa2\xf1_END\n'}, False,
+        native=native, initial=b'CODEC_SOURCE_\x80\x8f\xa2\xf1_END\n')
+    run('s/〜/−/ | wq', {'input': b'XCODEC_SOURCE_\x80\xa1\xdd_END\n'}, False,
+        native=native, initial=b'CODEC_SOURCE_\x80\xa1\xc1_END\n')
     initial = b'CODEC_SOURCE_\xff_END\n'
     expected = b'XCODEC_SOURCE_\xbf_END\n' if native else initial
     run(r'%s/\(.\)/\U\1/g | wq!', {'input': expected}, not native, native=native, initial=initial)
-print('pty codec: 2 complete saves matched; 1 designed Latin1 refusal verified; terminal restored')
+print('pty codec: 4 complete saves matched; 1 designed Latin1 refusal verified; terminal restored')

@@ -2,7 +2,7 @@
 
 ## 現在
 
-M0/M1/M2の既存ローカル通過条件を完了。追加の文字コード診断で非正規UTF8の128件と標準EUC-JPの再符号化に未達を確認し、ファイルMVPの作業として修正を続ける。M3はEx/非同期I/O/名前展開/基本編集、正規表現、同期検索とhlsearch/incsearchに加え、同期`:s`の一般の複数行一致、空replacementでの改行結合の特別経路、固定Unicode表による大小文字変換を実装した。最新workspaceは866件/ignore0、fmt・clippy・build成功。固定Vim 8.2.3995 bigへ置換963件が本文/cursor/全43register/71mark/元file bytes一致し、実端末のEx87件と端末復元も成功。改行結合後の再検索、zs/zeの報告範囲、仮想末尾LFの捕捉、count-only、undo/redoと削除行のmarkを検証した。式置換`\=`は明示的に拒否する。前回flags/r/失敗時履歴/先頭barの204件も先頭へ維持した。
+M0/M1/M2の既存ローカル通過条件を完了。追加の文字コード診断で非正規UTF8の128件に未達を確認し、ファイルMVPの作業として修正を続ける。標準EUC-JP/JIS X0212は全17,672区点の復号・実保存byteを固定Nativeへ一致させた。M3はEx/非同期I/O/名前展開/基本編集、正規表現、同期検索とhlsearch/incsearchに加え、同期`:s`の一般の複数行一致、空replacementでの改行結合の特別経路、固定Unicode表による大小文字変換を実装した。最新workspaceは868件/ignore0、fmt・clippy・build成功。固定Vim 8.2.3995 bigへ置換963件が本文/cursor/全43register/71mark/元file bytes一致し、実端末のEx87件とcodec5件（合計92比較、91保存一致と設計上の拒否1件）で端末復元も成功。改行結合後の再検索、zs/zeの報告範囲、仮想末尾LFの捕捉、count-only、undo/redoと削除行のmarkを検証した。式置換`\=`は明示的に拒否する。前回flags/r/失敗時履歴/先頭barの204件も先頭へ維持した。
 
 前回までの正規表現33,391件、構文2,145件（正常一致1,765/明示拒否380）と要件別120件の証拠は維持する。Regex Parser fuzzは1,801秒・7,346,353回をクラッシュなしで完走済み。Ex Parserのe202相当のrunは1,801秒・16,671,552回・artifact0で完走したが、先頭bar修正前の証拠として区別する。修正版は2026-11-07T03:46:18Zに1,801秒・17,291,594回・artifact0で完走した。targetと呼出経路2ファイルのhash一致を確認し、パーサの証拠として扱う。置換実行のfuzzではない。引数終端保持より前の証拠として区別する。最新版の終端保持版も05:00:02Zに1,801秒/38,025,058回をクラッシュ0で完走した。
 
@@ -16,7 +16,7 @@ M0/M1/M2の既存ローカル通過条件を完了。追加の文字コード診
 
 最新版Ex Parser fuzzは同じsession27255でterminal0を確認した。同-substitute-case-ex-parser-fuzz-result.jsonは05:00:02.486436Z returncode0、target/fuzz-results/ex_parserは1,801秒/38,025,058回/elapsed1810.175483秒/RSS498MiB/corpus11666/artifact0/lock不変で完走した。fuzz記録の67 library sourceとtargetのhashが現在へ一致し、今回のroot fileio/codec変更はこの67ファイルとParser closureを変えていない。Parserに限定して30分条件を完了へ戻し、置換実行や文字コードのfuzzへ読み替えない。結果とログを/tmp/rust-vim-codec-latest-ex-parser-result.jsonと同-run.logへ保持した。追加の変更でParser closureを変えた場合は再検証する。
 
-次はscripts/differential-codec.pyが保持する非正規UTF8の128入力（c0/c1と80〜bf）を調べる。Nativeの実際の行文字列と内部byteを両方保持しており、期待文字列をRust側に合わせる変換はしない。Loaded/DecodedがStringだけではNativeの非正規UTF8の保持と文字/byte位置を表せない点を、ByteTextと読込・表示・モーション・正規表現の契約へ対応させて検討する。単に復号labelだけをUTF8へ変えたり、元byteを通常のUTF8で再符号化したりして通さない。標準EUC-JPの№もNativeは8f/a2/f1、現Rustはad/e2となるので、JIS X0212の再符号化を別の反例として直す。C1の保存差2件は今回解消した。Latin1の表現不可拒否2件だけは設計が明記した差として両者の実保存結果をCIで固定した（docs/known-differences.md）。:sの対話的な確認、区切り/履歴の追加境界と元のNative不安定10件も未解決で、:s/置換文字列のチェックは閉じない。
+次はscripts/differential-codec.pyが保持する非正規UTF8の128入力（c0/c1と80〜bf）を調べる。Nativeの実際の行文字列と内部byteを両方保持しており、期待文字列をRust側に合わせる変換はしない。Loaded/DecodedがStringだけではNativeの非正規UTF8の保持と文字/byte位置を表せない点を、ByteTextと読込・表示・モーション・正規表現の契約へ対応させて検討する。単に復号labelだけをUTF8へ変えたり、元byteを通常のUTF8で再符号化したりして通さない。標準EUC-JPの№の再符号化と6記号の差は今回解消し、全17,672区点をCIへ登録した。非正規UTF8の128件をこの成功へ含めない。C1の保存差2件は今回解消した。Latin1の表現不可拒否2件だけは設計が明記した差として両者の実保存結果をCIで固定した（docs/known-differences.md）。:sの対話的な確認、区切り/履歴の追加境界と元のNative不安定10件も未解決で、:s/置換文字列のチェックは閉じない。
 
 その後、global/normal/マッピング、setのローカル定義/値、ファイル名補完/制御文字とfilename残構文へ進む。既存のEx差分をMVP各コマンド5件以上/合計100件以上のM3全体条件の達成とは扱わない。engineからrv-exへの逆依存とライブラリのI/Oを追加しない。
 
@@ -1918,3 +1918,18 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - Parserの最新30分条件は完了したが、全体M3/M4/M5と最新clone全CI/リリース条件は未達。65,792件の診断は128件を残してreturncode1のまま保持する。いま通る65,664件だけへコーパスを縮小したり、失敗128件を指定差異へ加えたりしていない。指定差異にしたLatin1の2入力は元から設計の表現不可拒否に従うもので、Nativeと同じ本文/異なる保存byteをどちらも固定した別の検証である。
 
 - 12変更ファイルを監査した。Rust3（fileio/codec test/codec-driver）は変更crate/866 workspaceと65,792診断へ、Python3とci.shは全65,792入力の保持・12保存結果と指定差異2件・90pty/sh -nへ、文書5は設計/原典/終了値/未達と指定差異の根拠へ対応する。初回65,792件と最新の入力/順序/Nativeの元field/元期待値が厳密一致し、新しい内部byte fieldを加えたことも確認した。全hash/terminal/866 tests/90pty/最新Parser fuzz/65,664一致と128残件を/tmp/rust-vim-codec-audit.jsonへ保存した。追加実装途中にtestのパスをtests/codec.rsと誤記してパッチが1回失敗し、実際のcrates/rust-vim/tests/codec.rsへ直した。Core/Engine/Regex/Ex Parser/依存/seedの変更、元コーパスの削除や数値下限の緩和、ignore/allow抑制はない。生成Python cacheだけを除き、fuzz corpus/seeds/artifactsを保持する。全体M3他/M4/M5/最新clone全CI・リリース条件は未達、人の確認待ちは既存5件、goal active/PARTIAL。
+
+
+## 標準EUC-JPとJIS X0212の再符号化（2026-11-07、継続中）
+
+- 前turnは5976f26でC1候補/UTF8末尾/保存指定差異と最新Parser fuzzを実装・検証・コミットしたためprogressと分類した。作業指示/現在/次を再読し、未解決の128件を維持しながら、独立したJIS X0212の保存差を先に直す。Root fileioとexample/testだけが対象でCore/Engine/Parserを変えず、全体目標/人の確認待ち5件を維持する。質問/外部送信/agent委譲なし。
+- 先行jis_x0212テストはreturncode101で、Nativeの8f/a2/f1へ対してRustがad/e2を出す差を再現した。固定Nativeの独立観測/tmp/rust-vim-jis-alias-native.jsonは、C1接頭部でEUC-JPを選ばせ、a1/c1=〜、a1/c2=‖、a1/dd=−、a1/f1=¢、a1/f2=£、a2/cc=¬を示した。復号と逆方向を同じ6値へ揃える先行assertも追加した。
+- encoding_rsの既存符号化結果が標準のdecoderで元の文字列へ戻る場合は一括経路を使う。戻らない場合は文字ごとに標準領域を選び、JIS X0212は公開decoderの全94×94区点から逆引きをOnceLockへ一度だけ構築する。Windows拡張を標準EUC-JPとみなさず、¥/‾とC1の既存Native規則、表現不可拒否も保つ。新経路で不要になったprivate encode_segmentだけを除去し、dead_codeのallowを付けて通す変更はしない。
+- 新しいscripts/differential-euc-jp.pyは94×94のJIS X0208領域と94×94のJIS X0212領域へそれぞれC1接頭部を付けた全17,672入力を使う。設計の読込候補順を変えずCP932を除外し、未割当領域のLatin1 fallbackも比較する。Nativeのnofsync/nofixeol/nobackup設定はcodecの実保存byteとFileOptionsのEOFを比較するためで、保存の耐障害性をこの検査で証明したとは扱わない。既存の耐障害検査を置き換えない。
+- codec-driverは--roundtrip指定時だけ再符号化結果を追加し、既存65,792入力のdefault出力fieldは保つ。同-euc-jis-native-result.jsonは05:15:17.147774Z returncode0。Nativeの復号本文/内部UTF8 byte/候補/format/eol/bomと実保存byteまで、全17,672件が一致した。内訳は標準6,879点、補助6,067点、未割当Latin1 fallbackは各1,957/2,769点で、失敗入力を除いて数えたものではない。新exampleの明示buildとこのコーパスをci.shへ追加した。
+- 同-euc-jis-checks-result.jsonは05:15:43.383044Z returncode0。変更rootを含むworkspace/all-features868 tests/ignore0、fmt、all-targets/all-features clippy -D warnings、全feature/既存driver build、生成器checks、ci.sh sh -n成功。codec15件も成功した。CIの登録行追加後にsh -nと新exampleのbuildも別途確認する。
+- 旧全65,792入力をそのまま再検査した同-euc-jis-codec-regression-result.jsonは05:18:14.486036Z returncode1で、非正規UTF8の同じ128件だけが残った。元の入力/順序/Nativeの文字列/内部byteを保持し、新しいJIS成功へ含めない。同-euc-jis-case-bytes-result.jsonは05:18:05.171164Z returncode0で、12の変換本文と10の保存一致、設計上のLatin1拒否2件を維持した。
+- 実端末は元90比較を保ち、№を含むファイルのforceなし保存と、波ダッシュからマイナスへの変換保存を追加した全92比較で確認中。最新Parser fuzzの67 source/targetは今回も変わらず、既完走のParser条件を不用意に開き直さない。文字コードや置換実行をfuzz済みという主張へは広げない。:s/M3他/M4/M5/最新cloneの全条件は未達、goal active/PARTIAL。
+
+- 最終同-euc-jis-pty-result.jsonは05:22:22.203415Z returncode0。元90比較を保持して新2入力を足した全92比較が成功し、91件の保存一致と既存の設計上のLatin1拒否1件、全termios復元を検証した。新2件はforceなしのwqで成功し、以前の誤った再符号化によるroundtrip警告/保存拒否も解消した。¥は既存Native観測、‾は/tmp/rust-vim-euc-overline-native.jsonで7eへの実保存を独立確認した。
+- 9変更ファイルを監査した。全hash/terminal/17,672全field/868 tests/92ptyと残る128件を/tmp/rust-vim-euc-jis-audit.jsonへ保存した。Rust3は先行失敗/codec15件/868 workspace/17,672 Native/92ptyへ、Python2とci.shは全区点の保存比較/元入力保持/新example build/sh -nへ、文書3は設計/原典/実測と未達の128件へ対応する。既存65,792診断の128件、保存診断の設計上の2件、旧Native不安定10件を互いに混ぜず、失敗した入力を縮小したり期待値へ置き換えたりしない。依存/Core/Engine/Regex/Ex Parser/fuzz seedの変更、ignore/allow抑制や新しい既知差異の追加はない。全体M3他/M4/M5/最新clone全CI・リリース条件は未達、人の確認待ちは既存5件、goal active/PARTIAL。

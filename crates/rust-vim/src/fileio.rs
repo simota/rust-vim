@@ -150,12 +150,14 @@ fn decode_euc_jp(input: &[u8]) -> Option<String> {
             _ => return None,
         };
         let unit = input.get(at..at + length)?;
-        if unit == [0xa1, 0xf1] {
-            text.push('¢');
-        } else if unit == [0xa1, 0xf2] {
-            text.push('£');
-        } else {
-            text.push_str(&EUC_JP.decode_without_bom_handling_and_without_replacement(unit)?);
+        match unit {
+            [0xa1, 0xc1] => text.push('〜'),
+            [0xa1, 0xc2] => text.push('‖'),
+            [0xa1, 0xdd] => text.push('−'),
+            [0xa1, 0xf1] => text.push('¢'),
+            [0xa1, 0xf2] => text.push('£'),
+            [0xa2, 0xcc] => text.push('¬'),
+            _ => text.push_str(&EUC_JP.decode_without_bom_handling_and_without_replacement(unit)?),
         }
         at += length;
     }
@@ -164,6 +166,84 @@ fn decode_euc_jp(input: &[u8]) -> Option<String> {
 
 pub fn encode(text: &str, options: FileOptions) -> Result<Vec<u8>, EncodeError> {
     encode_owned(text.into(), options)
+}
+
+fn encode_euc_jp(text: &str) -> Result<Vec<u8>, EncodeError> {
+    use std::{collections::BTreeMap, sync::OnceLock};
+    static SUPPLEMENT: OnceLock<BTreeMap<char, [u8; 3]>> = OnceLock::new();
+    let (encoded, _, errors) = EUC_JP.encode(text);
+    if !errors && decode_euc_jp(&encoded).as_deref() == Some(text) {
+        return Ok(encoded.into_owned());
+    }
+    let mut output = Vec::new();
+    for c in text.chars() {
+        match c {
+            '\u{8e}' | '\u{8f}' => return Err(EncodeError),
+            '\u{80}'..='\u{9f}' => {
+                output.push(c as u8);
+                continue;
+            }
+            '¥' => {
+                output.push(b'\\');
+                continue;
+            }
+            '‾' => {
+                output.push(b'~');
+                continue;
+            }
+            '〜' => {
+                output.extend_from_slice(&[0xa1, 0xc1]);
+                continue;
+            }
+            '‖' => {
+                output.extend_from_slice(&[0xa1, 0xc2]);
+                continue;
+            }
+            '−' => {
+                output.extend_from_slice(&[0xa1, 0xdd]);
+                continue;
+            }
+            '¢' => {
+                output.extend_from_slice(&[0xa1, 0xf1]);
+                continue;
+            }
+            '£' => {
+                output.extend_from_slice(&[0xa1, 0xf2]);
+                continue;
+            }
+            '¬' => {
+                output.extend_from_slice(&[0xa2, 0xcc]);
+                continue;
+            }
+            _ => {}
+        }
+        let mut buffer = [0; 4];
+        let source = c.encode_utf8(&mut buffer);
+        let (encoded, _, errors) = EUC_JP.encode(source);
+        if !errors && decode_euc_jp(&encoded).as_deref() == Some(source) {
+            output.extend_from_slice(&encoded);
+            continue;
+        }
+        let mapping = SUPPLEMENT.get_or_init(|| {
+            let mut mapping = BTreeMap::new();
+            for first in 0xa1..=0xfe {
+                for second in 0xa1..=0xfe {
+                    let unit = [0x8f, first, second];
+                    if let Some(text) = decode_euc_jp(&unit) {
+                        let mut chars = text.chars();
+                        if let Some(c) = chars.next()
+                            && chars.next().is_none()
+                        {
+                            mapping.entry(c).or_insert(unit);
+                        }
+                    }
+                }
+            }
+            mapping
+        });
+        output.extend_from_slice(mapping.get(&c).ok_or(EncodeError)?);
+    }
+    Ok(output)
 }
 fn encode_owned(mut text: rv_core::ByteText, options: FileOptions) -> Result<Vec<u8>, EncodeError> {
     if options.endofline {
@@ -191,27 +271,7 @@ fn encode_owned(mut text: rv_core::ByteText, options: FileOptions) -> Result<Vec
             {
                 return Err(EncodeError);
             }
-            let mut bytes = Vec::new();
-            let mut start = 0;
-            for (at, c) in text
-                .as_str()
-                .char_indices()
-                .filter(|(_, c)| ('\u{80}'..='\u{9f}').contains(c) || matches!(c, '¢' | '£'))
-            {
-                // SS2 and SS3 are reserved bytes in EUC-JP.
-                if matches!(c, '\u{8e}' | '\u{8f}') {
-                    return Err(EncodeError);
-                }
-                encode_segment(EUC_JP, &text.as_str()[start..at], &mut bytes)?;
-                match c {
-                    '¢' => bytes.extend_from_slice(&[0xa1, 0xf1]),
-                    '£' => bytes.extend_from_slice(&[0xa1, 0xf2]),
-                    c => bytes.push(c as u8),
-                }
-                start = at + c.len_utf8();
-            }
-            encode_segment(EUC_JP, &text.as_str()[start..], &mut bytes)?;
-            bytes
+            encode_euc_jp(text.as_str())?
         }
         Encoding::Latin1 => text
             .as_str()
@@ -227,19 +287,6 @@ fn encode_owned(mut text: rv_core::ByteText, options: FileOptions) -> Result<Vec
     }
     Ok(bytes)
 }
-fn encode_segment(
-    encoding: &'static encoding_rs::Encoding,
-    text: &str,
-    output: &mut Vec<u8>,
-) -> Result<(), EncodeError> {
-    let (encoded, _, errors) = encoding.encode(text);
-    if errors {
-        return Err(EncodeError);
-    }
-    output.extend_from_slice(&encoded);
-    Ok(())
-}
-
 pub fn load_file(path: &std::path::Path) -> Result<rv_core::Loaded, rv_core::IoError> {
     use std::io::Read;
     let load = || -> std::io::Result<rv_core::Loaded> {
