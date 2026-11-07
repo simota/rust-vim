@@ -100,6 +100,10 @@ fixtures += [
     ('s/日/Y/g | s/Y/Z/&g | wq', {'input': 'XZ\n'.encode()}, False),
     ('s/日/Y/e 0 | s | wq', {'input': 'XY\n'.encode()}, False),
     ('s/日/Y/gnc | wq', {'input': edited}, False),
+    (r's/X/X\r/ | %s/\n/,/ | wq', {'input': 'X,日,\n'.encode()}, False),
+    (r'%s/\n/&/g | wq', {'input': edited + b'\n'}, False),
+    (r's/X/X\r/ | 1s/X\n日/Y/ | wq', {'input': b'Y\n'}, False),
+    (r'%s/\n/X/n | wq', {'input': edited}, False),
 ]
 
 

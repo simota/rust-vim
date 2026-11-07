@@ -69,6 +69,31 @@ for tail in ['e 0', 'ge 0', 'gne 0', 'ei 0']:
 for tail in ['s | s', 's|s', 's | set nu', 's|set nu', 's | s | set nu', 's|s|set nu']:
     cases.append(('a a a', ':s/a/X/e 0 | ' + tail + '\r'))
 
+# Multiline traversal, reported ranges, virtual EOF, captures and undo metadata.
+for initial, pattern in [('a\nb\nc', r'\n'), ('a\nb\nb', r'a\nb\|b'),
+                         ('a\nb\nc', r'a\nb'), ('a\nb\nc', r'a\n\zsb'),
+                         ('a\nb\nc', r'a\ze\nb'), ('a\nb\nc', r'\_[ab]\+'),
+                         ('a\nb\nc', r'\_.*')]:
+    for span, flags in [('%', ''), ('%', 'g'), ('1', 'g'), ('%', 'n'), ('%', 'gn')]:
+        command = ':' + span + 's/' + pattern + '/X/' + flags + '\r'
+        for suffix in ['', 'u', 'u\x12']:
+            cases.append((initial, 'G$ma' + command + suffix))
+for initial in ['a', 'a\nb', '']:
+    for replacement in [',', r'\r', '&', r'[\0]']:
+        cases.append((initial, ':%s/\\n/' + replacement + '/g\r'))
+
+for pattern in [r'\(日\)\n\(本\)', r'\n\zs', r'\n\ze', r'a\|b\nc', r'\_s*', r'\_.*\zs']:
+    for replacement in ['X', r'\r', r'[\1&\2]']:
+        for flags in ['', 'g']:
+            initial = '日\n本\na b\nc'
+            cases.append((initial, 'G$ma:%s/' + pattern + '/' + replacement + '/' + flags + '\r'))
+
+for pattern in [r'a\nb\nc', r'a\n\zsb', r'a\ze\nb', r'\_.\+']:
+    for replacement in ['X', r'\rY']:
+        for suffix in ['', 'u', 'u\x12']:
+            cases.append(('a\nb\nc\ntail',
+                          'ggma mAjmbmBjmc mCvgg\x1b:%s/' + pattern + '/' + replacement + '/g\r' + suffix))
+
 failures = []
 observations = []
 for index, (initial, keys) in enumerate(cases):

@@ -2,11 +2,11 @@
 
 ## 現在
 
-M0/M1/M2の実装とローカル通過条件を完了。M3はEx/非同期I/O/名前展開/基本編集、正規表現、同期検索とhlsearch/incsearchに加え、行内matchの同期`:s`と置換文字列を実装した。最新workspaceは853件/ignore0、fmt・clippy・build成功。固定Vim 8.2.3995 bigへ置換204件が本文/cursor/全43register/71mark/元file bytes一致し、実端末のEx75件と端末復元も成功。式置換`\=`は明示的に拒否する。前回flagsの再利用/反転、r指定、失敗時のraw replacement保存、bare:sに続くbarも検証した。
+M0/M1/M2の実装とローカル通過条件を完了。M3はEx/非同期I/O/名前展開/基本編集、正規表現、同期検索とhlsearch/incsearchに加え、同期`:s`の一般の複数行一致を実装した。最新workspaceは857件/ignore0、fmt・clippy・build成功。固定Vim 8.2.3995 bigへ置換381件が本文/cursor/全43register/71mark/元file bytes一致し、実端末のEx79件と端末復元も成功。改行結合後の再検索、zs/zeの報告範囲、仮想末尾LFの捕捉、count-only、undo/redoと削除行のmarkを検証した。式置換`\=`は明示的に拒否する。前回flags/r/失敗時履歴/先頭barの204件も先頭へ維持した。
 
-前回までの正規表現33,391件、構文2,145件（正常一致1,765/明示拒否380）と要件別120件の証拠は維持する。Regex Parser fuzzは1,801秒・7,346,353回をクラッシュなしで完走済み。Ex Parserのe202相当のrunは1,801秒・16,671,552回・artifact0で完走したが、先頭bar修正前の証拠として区別する。修正版は2026-11-07T03:16:09Zから新しい30分fuzzを実行中で、最新parserの成功はまだ数えない。
+前回までの正規表現33,391件、構文2,145件（正常一致1,765/明示拒否380）と要件別120件の証拠は維持する。Regex Parser fuzzは1,801秒・7,346,353回をクラッシュなしで完走済み。Ex Parserのe202相当のrunは1,801秒・16,671,552回・artifact0で完走したが、先頭bar修正前の証拠として区別する。修正版は2026-11-07T03:46:18Zに1,801秒・17,291,594回・artifact0で完走した。targetと呼出経路2ファイルのhash一致を確認し、パーサの証拠として扱う。置換実行のfuzzではない。
 
-`:s`の複数行match/対話的な確認/置換の大小変換/区切り等、byte診断44件中10件のNative不安定な結果、global/normal/マッピング、setのローカル定義/値とファイルMVP残件、M3全体の差分条件、M4/M5、最新clone全CI/リリース検証は未達。Nativeの不安定な10件を既知の差異や対応一致へ振り替えない。goal active/PARTIAL。
+`:s`の空replacementでの改行結合の特別経路/対話的な確認/置換の大小変換/区切り等、byte診断44件中10件のNative不安定な結果、global/normal/マッピング、setのローカル定義/値とファイルMVP残件、M3全体の差分条件、M4/M5、最新clone全CI/リリース検証は未達。Nativeの不安定な10件を既知の差異や対応一致へ振り替えない。goal active/PARTIAL。
 
 ## 作業の範囲と検証計画
 
@@ -14,9 +14,9 @@ M0/M1/M2の実装とローカル通過条件を完了。M3はEx/非同期I/O/名
 
 ## 次の作業
 
-まず実行中の修正版Ex Parser fuzzを同じhandleで追跡する（session91373、target/fuzz-results/ex_parser、recorder同-substitute-flags-ex-parser-fuzz-result.json）。起動2026-11-07T03:16:09.407414Z、cargo-fuzz PID3001861/実fuzzer PID3001969。30分の終了前、または対象sourceの一致を確認せず成功を主張しない。旧runは同じhandle54980でterminal0を確認し、/tmp/rust-vim-substitute-flags-ex-fuzz-e202-result.jsonと同-e202-run.logへ保持した。これは旧e202相当のパーサだけの証拠で、最新bar修正や置換実行のfuzzへ振り替えない。
+修正版Ex Parser fuzzは同じhandle91373でterminal0を確認した。target/fuzz-results/ex_parserと同-substitute-flags-ex-parser-fuzz-result.jsonが1,801秒・17,291,594回・elapsed1809.311886秒・artifact0を保持する。現在のParser target/rv-ex/src/lib.rs/rv-engine/src/search_pattern.rsのhash一致は/tmp/rust-vim-substitute-multiline-ex-parser-scope.jsonに保存した。今回のcore/regex/置換実行の変更を含む全source manifestが不変だとは主張しない。
 
-次の実装は`:s`の複数行match、対話的な確認、置換の大小変換、区切り/履歴の追加境界。前回flags/rと失敗時の履歴・先頭barは204件で成功済み。10件のNative不安定についてはscripts/probe-substitute-bytes.pyの全44入力と/tmp/rust-vim-substitute-native-instability.jsonを残し、決定的な検証が得られないまま:sや置換文字列のチェックを閉じない。
+次の実装は`:s`の空replacementでの改行結合の特別経路、対話的な確認、置換の大小変換、区切り/履歴の追加境界。一般の複数行一致は381件で成功済み。明示的なpatternが\n、replacement空、flagsが空/g/p/l/#のどれかだけの場合は、Nativeが通常flagsの保存やexpanded replacementの更新より先にdo_joinする。末尾空白でこの分岐が変わるので、Parserが閉じた:s引数をtrimする点も先行テストで修正し、そのParser変更後には既存seed/corpusを維持してEx fuzzを30分以上再実行する。今回通ったParser結果は/tmp/rust-vim-substitute-multiline-ex-parser-passed-result.jsonと同-passed-run.logへ保持済み。10件のNative不安定についてはscripts/probe-substitute-bytes.pyの全44入力と/tmp/rust-vim-substitute-native-instability.jsonを残し、決定的な検証が得られないまま:sや置換文字列のチェックを閉じない。
 
 その後、global/normal/マッピング、setのローカル定義/値、ファイル名補完/制御文字とfilename残構文へ進む。既存のEx差分をMVP各コマンド5件以上/合計100件以上のM3全体条件の達成とは扱わない。engineからrv-exへの逆依存とライブラリのI/Oを追加しない。
 
@@ -1841,3 +1841,20 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - 旧runがterminalになった後に修正版の新runを開始した。session91373、固定nightly2026-11-06/cargo-fuzz0.13.2、seed2026110702、ASan/最大16,384 byte/RSS1024MB/要求1800秒。元seed24件とcorpus/artifactを減らさず25番目を加えた。最新parserの30分条件は開いたまま。Native不安定10件、M3他残件/M4/M5/最新clone全CI・リリース条件も未達、人の確認待ちは既存5件のまま、progress/goal active/PARTIAL。
 
 - 10変更ファイルを監査した。Rust5は変更Ex/全853 workspace/204 Native/75ptyへ、Python2は全204入力/75ptyへ、seed1は元24件の不変と新ASan起動へ、文書2はNative分岐/終了値/未完了項目へ対応させた。元133/190/198の先頭維持、各204件の全比較field、誤っていたbar入力とnu付き入力の維持、source hashとterminal結果を/tmp/rust-vim-substitute-flags-audit.jsonへ保存した。監査helper初回はPYTHONPATH不足でimportに失敗し、scriptsを指定して実行した結果で確定した。新しいfuzzのコンパイル元は最新の全source hashと一致し、cargo-fuzz PID3001861/実fuzzer PID3001969のliveを確認した。依存/core/regex変更、既知差異の追加、ignore/allow/TODO等の抑制なし。生成Python cacheだけを除き、fuzz corpus/seeds/artifactsは維持した。
+
+
+## 複数行置換の走査と末尾改行（2026-11-07、継続中）
+
+- 作業指示/進捗を再読し、前turnの8ebdf66から継続した。固定Vim 8.2.3995 bigのex_substitute/do_joinと独立した37観測を/tmp/rust-vim-substitute-multiline-native-semantics.jsonに保持した。改行を削除した行はgなしでも結合後の残りを再検索する。範囲外まで伸びる一致、zs/zeによる報告範囲、末尾の仮想LFを区別する。fast join（明示patternが\nで空replacement、特定のflagsだけ）の履歴/カーソルは一般の置換と異なるため、今回の一般経路の証拠へ混ぜず未完了として残す。
+- 先行cargo test -p rv-ex --test substitute multiline_substitutionはreturncode101で「複数行にまたがる置換は未実装」を再現した。Regexに明示的なfind_in_buffer/capture_in_bufferを追加し、通常find/captureの契約を保った。may_match_newlineで既存の行内置換と分岐する。Matchの報告範囲だけを編集し、元行内の複数一致は同じsnapshotを参照し、行を跨いだら更新した行で再検索する。成長する結合済みprefixは編集/逆編集へ複写しない。
+- coreのSubstituteSpanは元のSubstituteの単一行条件を保ち、部分列から末尾行までの置換に対して、改行挿入→元行置換→後続行削除のundo範囲を記録する。削除行の小文字/context markを無効化し、大文字/Visual等は削除開始行へ移す。置換範囲の末尾が0以下になると操作終了markだけを未設定へ戻す。
+- 同-substitute-multiline-changed-result.jsonは03:45:57.947426Z returncode0、変更core/regex/engine/exの全feature tests成功。最初の同-substitute-multiline-native-before-result.jsonは03:48:09.871752Z returncode0、元204件を先頭に保った321件が全文/cursor/43register/71mark/元file bytesで一致（undo/redo/countを含む）。結果は/tmp/rust-vim-substitute-multiline-321-passed.jsonへ保持した。
+- 追加36件の同-substitute-multiline-boundaries-result.jsonは03:48:18.448385Z returncode1。6件のzs行飛ばしと、仮想EOFより後ろの報告開始位置による範囲外panicを検出した。診断同-boundary-diagnosisは同じ症状を切り分け、単体へ元の入力とassertを追加して03:49頃の先行失敗を確認した。前の通過321件を弱めず、新しい反例を残す。独立した同-multiline-after-eof-native.jsonは仮想EOF後のzsがエラーなく無編集であることを示す。
+- 報告開始行へ進んだ後も同じ行から再検索し、結合後の空一致終端を次の検索へ引き継ぐことで、行飛ばし/重複emptyを修正した。Nativeと同じく、検索が成功しても仮想EOF後の報告行は編集しない。修正後同-substitute-multiline-boundaries-after-result.jsonは03:50:17.394994Z returncode0、追加36入力の全field一致。これは単独36件の診断であり、表示上の全357件がこのrunで実行されたとは数えない。
+- 同-substitute-multiline-seeded-marks-result.jsonは03:51:14.631808Z returncode0。さらに小文字/大文字/Visual markを設定した追加24入力で全field一致（元357件の後ろへ追加した381件の末尾だけを独立検査）。全381件と最新sourceの全検査/ptyを確定してから最終結果を記す。M3他残件/M4/M5/最新clone全条件は未達、質問/外部送信/agent委譲なし、人の確認待ちは既存5件、goal active/PARTIAL。
+
+
+- 最終同-substitute-multiline-final-checks-result.jsonは03:52:52.927721Z returncode0。変更crateを含むworkspace/all-features857 tests/ignore0、fmt、all-targets/all-features clippy -D warnings、全feature/driver build、両生成器--check、ci.sh sh -n成功。途中の同-multiline-checks/verified-checksも成功したが、後のempty/範囲外修正と既存Substituteの単一行assert維持を含む、この最後のrunを最新の証拠とする。最初のdriver buildは所属crateをrv-exと誤って指定して失敗し、実際のrust-vim exampleでビルドし直した。
+- 最終同-substitute-multiline-381-native-result.jsonは03:56:37.204968Z returncode0。全381件が全文/cursor/全43register/71mark/元file bytesで一致し、元204/321/357入力も同じ順序で先頭に残る。同-substitute-multiline-final-native-result.jsonはその直前の全357件で03:53:18.264633Z returncode0。部分診断の表示件数を全件実行へ読み替えず、正式な381件の全observations/failuresで成功を確定した。
+- 最終同-substitute-multiline-final-pty-result.jsonは03:56:44.146484Z returncode0。元75件を保った全79件が、固定Nativeと最新実アプリの保存byte/失敗時の後続停止/termios復元で一致した。追加は結合後の複数行置換、仮想LFの捕捉による空行追加、範囲外終端、件数のみ。先の同-multiline-pty-result.jsonは03:52:05.066032Z成功だが、最後のzs/empty修正前の実行として区別する。
+- 11変更ファイルを監査した。全hash/terminal/381全field/321・357の先頭維持/Parser closureを/tmp/rust-vim-substitute-multiline-audit.jsonへ保存した。Rust7は変更crate/857 workspace/381 Native/79ptyへ、Python2は全381入力と79ptyへ、文書2は最終terminal値/Parser closureの一致/未完了の特別join経路へ対応する。Native不安定10件と:s全体/置換文字列のチェックは開いたまま、既知差異の追加やテスト/コーパス削除、ignore/allowによる抑制はない。生成Python cacheだけを除き、fuzz seed/corpus/artifactを保持する。全体M3/M4/M5/最新cloneリリース条件は未達、人の確認待ちは既存5件、goal active/PARTIAL。

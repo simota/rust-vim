@@ -76,6 +76,7 @@ enum Engine {
     },
 }
 pub struct Regex {
+    multiline: bool,
     literal_search: Option<literal_search::LiteralSearch>,
     engine: Engine,
     template: String,
@@ -604,6 +605,7 @@ impl Regex {
             literal_search: ignore
                 .then(|| literal_search::LiteralSearch::new(&ast.expr))
                 .flatten(),
+            multiline: ast.expr.multiline(),
             engine,
             template,
             groups: ast.groups,
@@ -618,6 +620,18 @@ impl Regex {
             Engine::Linear { .. } => EngineKind::Linear,
             Engine::Backtracking { .. } => EngineKind::Backtracking,
         }
+    }
+    pub fn may_match_newline(&self) -> bool {
+        self.multiline
+    }
+    /// バッファ末尾の仮想改行も検索する（置換用）。
+    pub fn find_in_buffer(
+        &self,
+        snapshot: &Snapshot,
+        start: usize,
+        visual: Option<RangeInclusive<usize>>,
+    ) -> Result<Option<Match>, Error> {
+        self.find_with_final_newline(snapshot, start, visual, true)
     }
     fn result(
         &self,

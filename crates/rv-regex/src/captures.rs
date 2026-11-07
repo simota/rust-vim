@@ -2,6 +2,17 @@ use crate::Match;
 use rv_core::{ByteText, Snapshot};
 
 impl Match {
+    /// 置換用に、末尾の仮想改行を含む捕捉も取得する。
+    pub fn capture_in_buffer(&self, snapshot: &Snapshot, group: usize) -> Option<ByteText> {
+        let range = self.groups.get(group)?.as_ref()?;
+        if range.end == snapshot.len_bytes() + 1 && range.start <= snapshot.len_bytes() {
+            let mut text = snapshot.text_range(range.start..snapshot.len_bytes())?;
+            text.push_text(&ByteText::from("\n"));
+            Some(text)
+        } else {
+            self.capture(snapshot, group)
+        }
+    }
     /// 次の検索を始めるUTF-8境界。行外へ延びるNative終端は次行へ進める。
     pub fn next_start(&self, snapshot: &Snapshot) -> Option<usize> {
         let mut at = self.range.end;

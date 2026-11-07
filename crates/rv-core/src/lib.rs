@@ -41,6 +41,8 @@ pub enum MarkPolicy {
     },
     /// 行内置換。改行は元行の前へ挿入し、最後に元行を置換したundo範囲を保つ。
     Substitute,
+    /// 複数行置換。挿入、元の先頭行の置換、後続行削除の順で履歴を残す。
+    SubstituteSpan,
     Join,
     Reload {
         empty: bool,
@@ -257,9 +259,13 @@ impl Buffer {
         self.marks.remove(&'[');
         self.marks.remove(&']');
     }
-    pub fn set_operation_marks(&mut self, start: Pos, end: Pos) {
+    pub fn set_operation_marks(&mut self, start: Pos, end: impl Into<Option<Pos>>) {
         self.marks.insert('[', start);
-        self.marks.insert(']', end);
+        if let Some(end) = end.into() {
+            self.marks.insert(']', end);
+        } else {
+            self.marks.remove(&']');
+        }
     }
     pub fn set_native_operation_marks(&mut self, mut start: Pos, mut end: Pos) {
         start.byte = internal_column(&self.rope, &self.raw, start.line, start.byte);
@@ -410,7 +416,10 @@ impl Buffer {
             let inserted = edit.text.as_str().bytes().filter(|&b| b == b'\n').count();
             if !matches!(
                 tx.mark_policy,
-                MarkPolicy::Linewise { .. } | MarkPolicy::Move { .. } | MarkPolicy::Substitute
+                MarkPolicy::Linewise { .. }
+                    | MarkPolicy::Move { .. }
+                    | MarkPolicy::Substitute
+                    | MarkPolicy::SubstituteSpan
             ) {
                 lines.push(undo::LineChange {
                     at: first,
@@ -450,6 +459,20 @@ impl Buffer {
                     return true;
                 }
                 match tx.mark_policy {
+                    MarkPolicy::SubstituteSpan => {
+                        if pos.line > first && pos.line <= last {
+                            if matches!(name, '<' | '>')
+                                || name.is_ascii_uppercase()
+                                || name.is_ascii_digit()
+                            {
+                                pos.line = first + inserted + 1;
+                            } else {
+                                return false;
+                            }
+                        } else if pos.line > last {
+                            pos.line = pos.line - (last - first) + inserted;
+                        }
+                    }
                     MarkPolicy::Text | MarkPolicy::Substitute => {
                         if first == last && last + 1 == rope.len_lines() && pos.line > last {
                             return true;
@@ -514,19 +537,32 @@ impl Buffer {
             rope.remove(start..end);
             rope.insert(start, edit.text.as_str());
         }
-        if tx.mark_policy == MarkPolicy::Substitute {
-            assert_eq!(tx.edits.len(), 1, "substitute replaces one original row");
+        if matches!(
+            tx.mark_policy,
+            MarkPolicy::Substitute | MarkPolicy::SubstituteSpan
+        ) {
+            assert_eq!(tx.edits.len(), 1, "substitute needs one edit");
             let edit = &tx.edits[0];
             let first = self.byte_to_pos(edit.range.start).expect("substitute row");
-            assert_eq!(first.byte, 0, "substitute starts at the row boundary");
+            if tx.mark_policy == MarkPolicy::Substitute {
+                assert_eq!(first.byte, 0, "substitute starts at the row boundary");
+            }
+            let last = self.byte_to_pos(edit.range.end).expect("substitute end");
+            if tx.mark_policy == MarkPolicy::Substitute {
+                assert_eq!(first.line, last.line, "line substitute cannot span rows");
+            }
             assert_eq!(
                 edit.range.end,
-                edit.range.start
+                self.pos_to_byte(Pos {
+                    line: last.line,
+                    byte: 0
+                })
+                .expect("last row")
                     + self
-                        .line_content(first.line)
+                        .line_content(last.line)
                         .expect("substitute row")
                         .len_bytes(),
-                "substitute replaces the complete original row"
+                "substitute ends at the original row boundary"
             );
             let inserted = edit.text.as_str().bytes().filter(|c| *c == b'\n').count();
             if inserted != 0 {
@@ -541,6 +577,13 @@ impl Buffer {
                 before: 1,
                 after: 1,
             });
+            if last.line > first.line {
+                lines.push(undo::LineChange {
+                    at: first.line + inserted + 1,
+                    before: last.line - first.line,
+                    after: 0,
+                });
+            }
         }
         if let MarkPolicy::Linewise {
             at,

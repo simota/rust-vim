@@ -4,6 +4,42 @@ fn editor(text: &str) -> Editor {
     Editor::with_text(text.into()).with_ex_handler(Rc::new(rv_ex::Executor))
 }
 #[test]
+fn multiline_substitution_revisits_the_joined_suffix_and_virtual_final_newline() {
+    for (text, command, expected) in [
+        ("a\nb\nc", r"%s/\n/X/", "aXbXcX"),
+        ("a\nb\nc", r"1s/\n/X/g", "aXb\nc"),
+        ("a\nb\nb", r"%s/a\nb\|b/X/", "X\nX"),
+        ("a\nb\nc", r"1s/a\n\zsb/X/g", "a\nX\nc"),
+        ("a\nb\nc", r"%s/a\ze\nb/X/g", "X\nb\nc"),
+        ("a\nb\nc", r"%s/\_[ab]\+/X/", "XcX"),
+        ("a\nb\nc", r"1s/\_.*/X/g", "X"),
+        ("a\nb", r"%s/\n/\r/g", "a\nb\n"),
+        ("a", r"%s/\n/&/g", "a\n"),
+        ("", r"%s/\n/,/g", ","),
+        ("日\n本\na b\nc", r"%s/\n\zs/X/g", "日\nX本\nXa b\nXc"),
+        ("日\n本\na b\nc", r"%s/\_s*/X/g", "X日X本XaXbXcX"),
+        ("日\n本\na b\nc", r"%s/\_.*\zs/X/g", "日\n本\na b\nc"),
+    ] {
+        let mut e = editor(text);
+        e.execute_ex(command);
+        assert_eq!(e.buffer().text(), expected, "{command}: {:?}", e.message());
+        assert!(e.message().is_none(), "{command}: {:?}", e.message());
+        e.handle(Event::Key(Key::Char('u')));
+        assert_eq!(e.buffer().text(), text, "undo {command}");
+        e.handle(Event::Key(Key::Char('\u{12}')));
+        assert_eq!(e.buffer().text(), expected, "redo {command}");
+    }
+}
+#[test]
+fn multiline_count_leaves_original_rows_available_without_creating_undo() {
+    let mut e = editor("a a\na a");
+    e.execute_ex(r"%s/a\|\n/X/gn");
+    assert_eq!(e.buffer().text(), "a a\na a");
+    assert_eq!(e.message(), Some("6 matches on 2 lines"));
+    e.handle(Event::Key(Key::Char('u')));
+    assert_eq!(e.buffer().text(), "a a\na a");
+}
+#[test]
 fn substitute_uses_whole_match_captures_and_literal_quotes() {
     let mut e = editor("ab ab\nab");
     e.execute_ex(r"%s/\(a\)\(b\)/[&]\2\1\&/g");

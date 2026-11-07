@@ -1,5 +1,6 @@
 use crate::{Editor, OptionValue};
 use rv_core::{ByteText, Edit, MarkPolicy, Pos, Transaction, UndoSave};
+mod multiline;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct SubstituteOptions {
@@ -109,12 +110,25 @@ impl Replacement {
         })
     }
     fn render(&self, found: &rv_regex::Match, snapshot: &rv_core::Snapshot) -> ByteText {
+        self.render_capture(found, snapshot, false)
+    }
+    fn render_capture(
+        &self,
+        found: &rv_regex::Match,
+        snapshot: &rv_core::Snapshot,
+        final_newline: bool,
+    ) -> ByteText {
         let mut output = ByteText::from("");
         for part in &self.parts {
             match part {
                 ReplacementPart::Literal(text) => output.push_text(&text.as_str().into()),
                 ReplacementPart::Capture(group) => {
-                    if let Some(text) = found.capture(snapshot, *group) {
+                    let text = if final_newline {
+                        found.capture_in_buffer(snapshot, *group)
+                    } else {
+                        found.capture(snapshot, *group)
+                    };
+                    if let Some(text) = text {
                         output.push_text(&text);
                     }
                 }
@@ -226,6 +240,9 @@ impl Editor {
         self.previous_replacement = Some(replacement.source.clone());
         if options.confirm && !options.count_only {
             return Err("置換の対話的な確認は未実装です".into());
+        }
+        if regex.may_match_newline() {
+            return self.substitute_multiline(lines, &regex, &replacement, &options);
         }
         let snapshot = self.buffer().snapshot();
         let visual = self.search_visual_range();
