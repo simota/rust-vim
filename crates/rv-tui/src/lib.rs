@@ -37,6 +37,75 @@ impl Terminal {
         let raw = terminal::disable_raw_mode();
         screen.and(raw)
     }
+
+    /// 呼出側は、callback中に端末入力の別readerが動かないようにする。
+    pub fn with_cooked_mode<T>(&self, work: impl FnOnce() -> io::Result<T>) -> io::Result<T> {
+        let mut resume = CookedResume {
+            cooked: None,
+            tty: None,
+            pending: true,
+        };
+        self.restore()?;
+        resume.cooked = Some(match rustix::termios::tcgetattr(io::stdin()) {
+            Ok(attributes) => attributes,
+            Err(stdin_error) => {
+                let tty = std::fs::OpenOptions::new()
+                    .read(true)
+                    .write(true)
+                    .open("/dev/tty")
+                    .map_err(|error| {
+                        io::Error::other(format!(
+                            "端末属性を取得できません: stdin: {stdin_error}; /dev/tty: {error}"
+                        ))
+                    })?;
+                let attributes = rustix::termios::tcgetattr(&tty)?;
+                resume.tty = Some(tty);
+                attributes
+            }
+        });
+        let result = work();
+        let restored = resume.restore();
+        match (result, restored) {
+            (Ok(value), Ok(())) => Ok(value),
+            (Err(error), Ok(())) | (Ok(_), Err(error)) => Err(error),
+            (Err(work), Err(restore)) => Err(io::Error::other(format!(
+                "{work}; 端末の再開にも失敗しました: {restore}"
+            ))),
+        }
+    }
+}
+
+struct CookedResume {
+    cooked: Option<rustix::termios::Termios>,
+    tty: Option<std::fs::File>,
+    pending: bool,
+}
+impl CookedResume {
+    fn restore(&mut self) -> io::Result<()> {
+        self.pending = false;
+        if let Some(cooked) = &self.cooked {
+            if let Some(tty) = &self.tty {
+                rustix::termios::tcsetattr(tty, rustix::termios::OptionalActions::Now, cooked)?;
+            } else {
+                rustix::termios::tcsetattr(
+                    io::stdin(),
+                    rustix::termios::OptionalActions::Now,
+                    cooked,
+                )?;
+            }
+        }
+        terminal::enable_raw_mode()?;
+        execute!(io::stdout(), EnterAlternateScreen, Hide)
+    }
+}
+impl Drop for CookedResume {
+    fn drop(&mut self) {
+        if self.pending
+            && let Err(error) = self.restore()
+        {
+            eprintln!("端末の再開に失敗しました: {error}");
+        }
+    }
 }
 
 impl Drop for Terminal {

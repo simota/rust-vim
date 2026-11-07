@@ -198,30 +198,13 @@ pub(super) fn expand_filename_candidates_for_ex(
         }
         script = wrap_shell_script(&redirected, shell.xquote, shell.xescape);
     }
-    let mut argv = shell_option_words(shell.program.as_os_str());
-    if zsh && !backtick {
-        argv.push(OsString::from("-G"));
-    }
-    let flags = shell.command_flag.as_bytes();
-    let mut at = 0;
-    while at < flags.len() {
-        let end = flags[at..]
-            .iter()
-            .position(|byte| matches!(byte, b' ' | b'\t'))
-            .map_or(flags.len(), |offset| at + offset);
-        argv.push(OsString::from_vec(flags[at..end].to_vec()));
-        at = end;
-        while at < flags.len() && matches!(flags[at], b' ' | b'\t') {
-            at += 1;
-        }
-    }
-    argv.push(OsString::from_vec(script));
-    let (program, arguments) = argv.split_first().expect("script argument");
-    let mut command = Command::new(program);
-    command
-        .args(arguments)
-        .current_dir(cwd)
-        .stdin(Stdio::null());
+    let mut command = command_from_script(
+        shell,
+        OsStr::from_bytes(&script),
+        cwd,
+        (zsh && !backtick).then_some(OsStr::new("-G")),
+    )?;
+    command.stdin(Stdio::null());
     let remaining = deadline.remaining()?;
     let mut output = match super::process::run_expansion_process_inner(
         &mut command,
@@ -323,6 +306,56 @@ pub fn single_filename(mut candidates: Vec<PathBuf>) -> Result<PathBuf, IoError>
     Ok(path)
 }
 
+/// `:!`用のshell/shcf/shq/sxq/sxeをargvへ組み立てる。端末とstdioは呼出側が所有する。
+pub fn prepare_shell_command(
+    shell: ExpansionShell<'_>,
+    shellquote: &OsStr,
+    script: &OsStr,
+    cwd: &Path,
+) -> Result<Command, IoError> {
+    let quoted = [
+        shellquote.as_bytes(),
+        script.as_bytes(),
+        shellquote.as_bytes(),
+    ]
+    .concat();
+    let wrapped = wrap_shell_script(&quoted, shell.xquote, shell.xescape);
+    command_from_script(shell, OsStr::from_bytes(&wrapped), cwd, None)
+}
+
+fn command_from_script(
+    shell: ExpansionShell<'_>,
+    script: &OsStr,
+    cwd: &Path,
+    extra_argument: Option<&OsStr>,
+) -> Result<Command, IoError> {
+    if shell.program.as_os_str().is_empty() {
+        return Err(IoError("shell設定が空です".into()));
+    }
+    let mut argv = shell_option_words(shell.program.as_os_str());
+    if let Some(argument) = extra_argument {
+        argv.push(argument.into());
+    }
+    let flags = shell.command_flag.as_bytes();
+    let mut at = 0;
+    while at < flags.len() {
+        let end = flags[at..]
+            .iter()
+            .position(|byte| matches!(byte, b' ' | b'\t'))
+            .map_or(flags.len(), |offset| at + offset);
+        argv.push(OsString::from_vec(flags[at..end].to_vec()));
+        at = end;
+        while at < flags.len() && matches!(flags[at], b' ' | b'\t') {
+            at += 1;
+        }
+    }
+    argv.push(script.into());
+    let (program, arguments) = argv.split_first().expect("script argument");
+    let mut command = Command::new(program);
+    command.args(arguments).current_dir(cwd);
+    Ok(command)
+}
+
 fn shell_option_words(value: &OsStr) -> Vec<OsString> {
     let bytes = value.as_bytes();
     let mut words = Vec::new();
@@ -363,7 +396,11 @@ fn wrap_shell_script(script: &[u8], quote: &OsStr, escape: &OsStr) -> Vec<u8> {
         let escaped: Vec<_> = escape
             .as_str()
             .char_indices()
-            .map(|(at, c)| escape.raw_byte_at(at).map_or(c as u32, u32::from))
+            .filter_map(|(at, c)| {
+                escape.raw_byte_at(at).map_or(Some(c as u32), |byte| {
+                    byte.is_ascii().then_some(u32::from(byte))
+                })
+            })
             .collect();
         let script = rv_core::ByteText::from_bytes(script);
         for (at, c) in script.as_str().char_indices() {

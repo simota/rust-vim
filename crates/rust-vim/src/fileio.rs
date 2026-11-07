@@ -18,7 +18,7 @@ pub use glob::{glob_component_matches, glob_paths, glob_paths_controlled};
 pub use process::{ExpansionControl, run_expansion_process};
 pub use shell::{
     ExpansionShell, expand_filename_candidates, expand_filename_candidates_controlled,
-    shell_expand_paths, single_filename,
+    prepare_shell_command, shell_expand_paths, single_filename,
 };
 mod recovery;
 mod saving;

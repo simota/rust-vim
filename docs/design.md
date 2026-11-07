@@ -798,6 +798,16 @@ M3が終わると、検索と置換を含めて日常の編集に使える最初
 EditorはAmbiwidthと端末列数をTextMetricsとして供給し、通常/Visual移動、Visualの繰返し幅、矩形貼付、:print相当のタブ展開とViewの本文描画で共有します。既存text_cells APIはsingleの互換入口です。行末に置けない2セル文字の前の`>`と折返しも同じ計算を使います。長い行のIndexは列数とambiwidthをキャッシュキーに含めます。幅変更では古い折返し内のskipを取り消して表示位置を再計算し、コマンド行のechoと診断ページャーの折返しも更新します。確認付き置換のスクロールEffectは発行時のambiwidthを所有値でRootへ渡します。
 
 
+### 外部シェルの境界（起動接続は後続）
+
+`:!`の実行引数はRootの`prepare_shell_command`で組み立てます。既存ExpansionShellのshell/shcf/sxq/sxeを使い、外部コマンド用のshellquote/shqでまずcommandを囲み、その結果をsxq/sxeで囲みます。Unixのshellオプションの単語分解とshcfの分割は、ファイル名展開と同じ関数を使います。scriptと各オプションはOsStrで受け、raw bytesを失いません。この関数は実行せずCommandを返し、stdin/stdout/stderrの所有は呼出側へ残します。ファイル名展開の呼出側は従来どおりstdinを閉じます。
+
+shellxescapeの検索対象は、Native vim_strchrと同様に正規の文字とASCIIです。不正UTF-8のescape byteは検索対象から除きますが、例えば正規UTF-8のÿは不正なcommand byte 0xffに対してエスケープを挿入できます。UTF-8の複数byteのcommand文字はエスケープ挿入の対象にしません。
+
+rv-tuiの`Terminal::with_cooked_mode`は一時的に起動前の端末へ戻してcallbackを実行し、成功・処理失敗・panicの後にraw mode/alternate screenを再開します。子が変更したtermiosを次のraw modeの復元元へ混ぜないよう、callback前の属性を保存して戻します。stdinが端末でなければ/dev/ttyで属性を保存します。呼出側はcallback中に別の端末readerが動かないよう調停します。Rustixは既存採用版1.1.6のtermios機能をrv-tuiへ追加し、安全なAPIで属性を扱います。
+
+現段階ではEngineのRunShell/ShellDone、メイン入力スレッドとの調停、シグナルと終了待ち、出力後の入力待ち、履歴/ファイル名の展開やfilterへの接続は未実装です。`:!`の実行が完了したとは扱いません。
+
 ### M3の代表的なローカル設定
 
 M3の`:set nu/nonu/nu!`と`sw=4/sw+=2`を実行するため、numberとshiftwidthの所有・継承を実装します。M4のジャンプリスト、Window分割やローカルオプション全体の接続は後段のままです。OptionDefを参照するExの共通パーサは変更せず、型とscopeに従って値を更新します。

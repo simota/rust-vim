@@ -821,6 +821,7 @@ name = "rv-tui"
 version = "0.1.0"
 dependencies = [
  "crossterm",
+ "rustix",
  "rv-engine",
  "rv-view",
  "vt100",

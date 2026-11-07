@@ -6,6 +6,7 @@ edition.workspace = true
 [dependencies]
 rv-view = { path = "../rv-view" }
 crossterm = "=0.29.0"
+rustix = { version = "=1.1.6", features = ["termios"] }
 
 [dev-dependencies]
 vt100 = "0.15"

@@ -1185,3 +1185,13 @@ literal高速経路のbyte終端がUTF-8途中/行外となる場合は、以前
 - 同じ経路のquote mark未設定は、直前be97e67の隔離ビルドでも再現した既存不具合。known nameだけをreloadの条件にしていたので、ファイルの読込済み状態も条件へ足す。原失敗と基準ビルドを保持し、Coreの初期化とundo/markの再読込分岐を混同しない。
 - numberのskip行表示はNative drawline.cと全セルの観測に従い、先頭が隠れた行の番号前空白を`-`にする。nu/ambiwidthの数値の希望桁はNative option.c/optionstr.cのP_RALL更新に従って再計算し、MAXCOLだけは保持する。設定変更直後の4全状態不一致と先行testを根拠とする。
 - 見直す条件はM4のWindow生成/破棄と未読込Bufferの操作、setlocal/setglobalのEx入口、追加のNative反例。全ローカルオプションを実装済みとは扱わない。
+
+
+## 外部シェル引数と端末受渡しの基盤（2026-11-08）
+
+- ファイル名展開のワーカーはstdinを閉じて10秒で終了させるため、対話型`:!`の実行には流用しない。まず実行引数の構築と端末モードのスコープを独立に検証し、Engine/mainへの実行接続は後続とする。シェルM3チェックは接続前に閉じない。
+- shellの単語分解、shcfの分割、sxq/sxeの引用は既存実装を共通化する。外部コマンドはshq→sxqの順で囲む。構築だけのAPIではstdioを設定せず、所有者が継承/pipeを決める。ファイル名展開だけは明示的にstdin nullを保つ。
+- Native実argvのcase14でraw sxe=0xffが挿入されないのにRootは^を挿入した。strings.c:vim_strchrは不正UTF-8の一致を避ける。旧unitのÿ（正規UTF-8）による0xffのエスケープは正しいので保持し、escape表の不正byteだけを除く。元失敗/argv/入力と追加の先行失敗を残し、同じ16入力へ正規ÿの1件を加えた17全argv/cwdで確認する。
+- Terminalのcallback前にcooked属性を保存する。子のstty変更を戻さずrawを再開すると、crosstermが子の変更を起動前属性として再保存してしまうため、先に保存属性を戻す。panicでもRAII guardが再開し、明示的な再開失敗は呼出側へ返す。処理と再開の両方が失敗した場合は両方のエラーを保持する。
+- stdin非TTY時はcrosstermと同じ制御端末へフォールバックする。stdinのみを保存する初回APIは/dev/null入力でcallback前に失敗した。元8成功/1失敗を保持し、/dev/ttyへの修正後は9経路で起動前termiosまで一致した。Rustixは既存の版を使いtermios機能だけを追加する。新しいcrate版は導入しない。
+- 見直す条件はメイン入力readerと子の排他的な受渡し、割込/ジョブ制御、ShellDone/Enter待ちやfilterを接続するとき。この基盤だけではユーザーの`:!`を実行できない。

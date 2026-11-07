@@ -3,7 +3,7 @@ set -eu
 cargo build --workspace --all-features --locked
 cargo build -p rv-engine --example diff-driver --example mark-driver --example byte-motion-driver --locked
 cargo build -p rust-vim --example codec-driver --example byte-view-driver --example byte-regex-driver --locked
-cargo build -p rust-vim --example clipboard-driver --example ex-driver --example filename-driver --example filename-modifier-driver --example environment-driver --example glob-driver --example glob-path-driver --example shell-glob-driver --example filename-selection-driver --example filename-pattern-driver --example shell-option-driver --example ambiwidth-screen --example command-screen --example history-screen --example history-time-driver --example regex-driver --example posix-driver --example incsearch-driver --example keyword-driver --locked
+cargo build -p rust-vim --example clipboard-driver --example ex-driver --example filename-driver --example filename-modifier-driver --example environment-driver --example glob-driver --example glob-path-driver --example shell-glob-driver --example filename-selection-driver --example filename-pattern-driver --example shell-option-driver --example shell-command-driver --example cooked-terminal-driver --example ambiwidth-screen --example command-screen --example history-screen --example history-time-driver --example regex-driver --example posix-driver --example incsearch-driver --example keyword-driver --locked
 cargo fmt --all --check
 cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
 cargo test --workspace --all-features --locked
@@ -24,6 +24,8 @@ python3 scripts/pty-ambiwidth.py
 python3 scripts/differential-scoped-options.py
 python3 scripts/pty-number-screen.py
 python3 scripts/pty-number.py
+python3 scripts/differential-shell-command-argv.py
+python3 scripts/pty-cooked-terminal.py
 python3 scripts/pty-undolist-screen.py
 python3 scripts/pty-search.py
 python3 scripts/pty-hlsearch.py
