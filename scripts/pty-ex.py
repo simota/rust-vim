@@ -115,11 +115,11 @@ fixtures += [
 ]
 
 
-def run(command, expected, failure, native, relative=False):
+def run(command, expected, failure, native, relative=False, initial=None):
     with tempfile.TemporaryDirectory(prefix='rust-vim-ex-pty-') as directory:
         root = Path(directory)
         path = root / 'input'
-        path.write_bytes(original)
+        path.write_bytes(original if initial is None else initial)
         if 'transfer-source' in command:
             (root / 'transfer-source').write_bytes(b'second\n')
         if 'warn-source' in command:
@@ -132,6 +132,8 @@ def run(command, expected, failure, native, relative=False):
         before = termios.tcgetattr(slave)
         path_argument = str(path.name if relative else path)
         arguments = [reference, '-u', 'NONE', '-N', '-n', '-i', 'NONE', '-c', 'set encoding=utf-8', path_argument] if native else [str(binary), path_argument]
+        if native and initial is not None:
+            arguments[1:1] = ['--cmd', 'set fencs=utf-8,cp932,euc-jp,latin1']
         process = subprocess.Popen(arguments, cwd=root, stdin=slave, stdout=slave, stderr=slave,
                                    env={**os.environ, 'TERM': 'xterm-256color'})
         data = bytearray()
@@ -156,7 +158,7 @@ def run(command, expected, failure, native, relative=False):
                 receive()
 
         try:
-            token('日'.encode())
+            token('日'.encode() if initial is None else b'<80>' if b'\x80' in initial else 'ÿ'.encode())
             data.clear()
             os.write(master, b'iX')
             token(b'X')
@@ -195,3 +197,13 @@ for command, expected, failure in fixtures:
 for native in [True, False]:
     run('w %:p | q', {'input': edited}, False, native=native, relative=True)
 print(f'pty Ex: {len(fixtures) + 1} full-name/abbreviation/save-chain/filename/failure cases matched Vim 8.2; terminal restored')
+
+for native in [True, False]:
+    run('s/CODEC/CODEC_CHANGED/ | wq', {'input': b'XCODEC_CHANGED_SOURCE_\x80_END\n'}, False,
+        native=native, initial=b'CODEC_SOURCE_\x80_END\n')
+    run('s/¢/£/ | wq', {'input': b'XCODEC_SOURCE_\x80\xa1\xf2_END\n'}, False,
+        native=native, initial=b'CODEC_SOURCE_\x80\xa1\xf1_END\n')
+    initial = b'CODEC_SOURCE_\xff_END\n'
+    expected = b'XCODEC_SOURCE_\xbf_END\n' if native else initial
+    run(r'%s/\(.\)/\U\1/g | wq!', {'input': expected}, not native, native=native, initial=initial)
+print('pty codec: 2 complete saves matched; 1 designed Latin1 refusal verified; terminal restored')

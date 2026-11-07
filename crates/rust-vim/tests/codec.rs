@@ -1,6 +1,62 @@
 use rust_vim::fileio::{Encoding, FileFormat, decode, encode};
 
 #[test]
+fn euc_jp_c1_bytes_follow_native_detection_and_roundtrip() {
+    for byte in 0x80..=0x9f {
+        let loaded = decode(&[byte]);
+        let expected = if matches!(byte, 0x8e | 0x8f) {
+            Encoding::Latin1
+        } else {
+            Encoding::EucJp
+        };
+        assert_eq!(loaded.options.encoding, expected, "byte={byte:x}");
+        assert_eq!(loaded.text, char::from(byte).to_string());
+        assert!(!loaded.roundtrip_warning);
+        assert_eq!(encode(&loaded.text, loaded.options).unwrap(), [byte]);
+    }
+    let loaded = decode(b"a\x80b\n");
+    assert_eq!(loaded.options.encoding, Encoding::EucJp);
+    assert_eq!(encode("A\u{80}B", loaded.options).unwrap(), b"A\x80B\n");
+}
+
+#[test]
+fn c1_decoding_does_not_repair_incomplete_euc_jp_characters() {
+    let loaded = decode(b"\xa4\x80");
+    assert_eq!(loaded.options.encoding, Encoding::Latin1);
+    assert_eq!(loaded.text, "¤\u{80}");
+    assert_eq!(encode(&loaded.text, loaded.options).unwrap(), b"\xa4\x80");
+}
+
+#[test]
+fn incomplete_utf8_tail_after_a_valid_prefix_uses_native_replacement() {
+    for bytes in [b"a\xc0".as_slice(), b"a\xe0\x80", b"a\xf0\x9f\x92"] {
+        let loaded = decode(bytes);
+        assert_eq!(loaded.options.encoding, Encoding::Utf8);
+        assert_eq!(loaded.text, format!("a{}", "?".repeat(bytes.len() - 1)));
+        assert!(loaded.roundtrip_warning);
+    }
+    assert_eq!(decode(b"\xc0").options.encoding, Encoding::Cp932);
+}
+
+#[test]
+fn euc_jp_uses_standard_currency_and_rejects_vendor_rows() {
+    for (bytes, expected) in [(b"\xa1\xf1".as_slice(), "¢"), (b"\xa1\xf2", "£")] {
+        let loaded = decode(bytes);
+        assert_eq!(loaded.options.encoding, Encoding::EucJp);
+        assert_eq!(loaded.text, expected);
+        assert!(!loaded.roundtrip_warning);
+        assert_eq!(encode(&loaded.text, loaded.options).unwrap(), bytes);
+    }
+    for bytes in [b"\xad\xe0".as_slice(), b"\xfc\xfc"] {
+        assert_eq!(decode(bytes).options.encoding, Encoding::Latin1);
+    }
+    let options = decode(b"\xa1\xf1").options;
+    for text in ["￠", "￡", "￢"] {
+        assert!(encode(text, options).is_err());
+    }
+}
+
+#[test]
 fn utf8_line_formats_and_final_newline_roundtrip() {
     for (bytes, text, format, eol) in [
         (b"a\nb\n".as_slice(), "a\nb", FileFormat::Unix, true),

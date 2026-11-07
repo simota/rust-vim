@@ -47,13 +47,17 @@ impl Error for EncodeError {}
 pub fn decode(bytes: &[u8]) -> Decoded {
     let bom = bytes.starts_with(b"\xef\xbb\xbf");
     let input = if bom { &bytes[3..] } else { bytes };
-    let (decoded, encoding) = if let Ok(text) = std::str::from_utf8(input) {
-        (text.to_owned(), Encoding::Utf8)
-    } else if let Some(text) = SHIFT_JIS.decode_without_bom_handling_and_without_replacement(input)
+    let utf8 = decode_utf8(input);
+    let utf8_replaced = utf8.as_ref().is_some_and(|(_, replaced)| *replaced);
+    let (decoded, encoding) = if let Some((text, _)) = utf8 {
+        (text, Encoding::Utf8)
+    } else if let Some(text) = SHIFT_JIS
+        .decode_without_bom_handling_and_without_replacement(input)
+        .filter(|text| !text.contains('\u{80}'))
     {
         (text.into_owned(), Encoding::Cp932)
-    } else if let Some(text) = EUC_JP.decode_without_bom_handling_and_without_replacement(input) {
-        (text.into_owned(), Encoding::EucJp)
+    } else if let Some(text) = decode_euc_jp(input) {
+        (text, Encoding::EucJp)
     } else {
         (
             input.iter().map(|&byte| char::from(byte)).collect(),
@@ -87,16 +91,75 @@ pub fn decode(bytes: &[u8]) -> Decoded {
         endofline,
         bom,
     };
-    let roundtrip_warning = encoding != Encoding::Utf8
-        && match encode(&text, options) {
-            Ok(encoded) => encoded != bytes,
-            Err(_) => true,
-        };
+    let roundtrip_warning = utf8_replaced
+        || (encoding != Encoding::Utf8
+            && match encode(&text, options) {
+                Ok(encoded) => encoded != bytes,
+                Err(_) => true,
+            });
     Decoded {
         text,
         options,
         roundtrip_warning,
     }
+}
+
+fn decode_utf8(input: &[u8]) -> Option<(String, bool)> {
+    match std::str::from_utf8(input) {
+        Ok(text) => Some((text.to_owned(), false)),
+        Err(error) => {
+            let at = error.valid_up_to();
+            if at == 0 {
+                return None;
+            }
+            let tail = &input[at..];
+            let width = match tail[0] {
+                0xc0..=0xdf => 2,
+                0xe0..=0xef => 3,
+                0xf0..=0xf7 => 4,
+                0xf8..=0xfb => 5,
+                0xfc..=0xfd => 6,
+                _ => return None,
+            };
+            if tail.len() >= width || !tail[1..].iter().all(|byte| (0x80..=0xbf).contains(byte)) {
+                return None;
+            }
+            let mut text = std::str::from_utf8(&input[..at])
+                .expect("valid prefix")
+                .to_owned();
+            text.extend(std::iter::repeat_n('?', tail.len()));
+            Some((text, true))
+        }
+    }
+}
+
+fn decode_euc_jp(input: &[u8]) -> Option<String> {
+    let mut text = String::new();
+    let mut at = 0;
+    while at < input.len() {
+        let first = input[at];
+        if first < 0xa0 && !matches!(first, 0x8e | 0x8f) {
+            text.push(char::from(first));
+            at += 1;
+            continue;
+        }
+        let length = match first {
+            0x8e => 2,
+            0x8f => 3,
+            0xa1..=0xf4 if first != 0xad => 2,
+            _ => return None,
+        };
+        let unit = input.get(at..at + length)?;
+        if unit == [0xa1, 0xf1] {
+            text.push('¢');
+        } else if unit == [0xa1, 0xf2] {
+            text.push('£');
+        } else {
+            text.push_str(&EUC_JP.decode_without_bom_handling_and_without_replacement(unit)?);
+        }
+        at += length;
+    }
+    Some(text)
 }
 
 pub fn encode(text: &str, options: FileOptions) -> Result<Vec<u8>, EncodeError> {
@@ -124,7 +187,8 @@ fn encode_owned(mut text: rv_core::ByteText, options: FileOptions) -> Result<Vec
             bytes.into_owned()
         }
         Encoding::EucJp => {
-            if text.has_raw_bytes() {
+            if text.has_raw_bytes() || text.as_str().contains(['\u{ffe0}', '\u{ffe1}', '\u{ffe2}'])
+            {
                 return Err(EncodeError);
             }
             let mut bytes = Vec::new();
@@ -132,14 +196,18 @@ fn encode_owned(mut text: rv_core::ByteText, options: FileOptions) -> Result<Vec
             for (at, c) in text
                 .as_str()
                 .char_indices()
-                .filter(|(_, c)| ('\u{80}'..='\u{9f}').contains(c))
+                .filter(|(_, c)| ('\u{80}'..='\u{9f}').contains(c) || matches!(c, '¢' | '£'))
             {
                 // SS2 and SS3 are reserved bytes in EUC-JP.
                 if matches!(c, '\u{8e}' | '\u{8f}') {
                     return Err(EncodeError);
                 }
                 encode_segment(EUC_JP, &text.as_str()[start..at], &mut bytes)?;
-                bytes.push(c as u8);
+                match c {
+                    '¢' => bytes.extend_from_slice(&[0xa1, 0xf1]),
+                    '£' => bytes.extend_from_slice(&[0xa1, 0xf2]),
+                    c => bytes.push(c as u8),
+                }
                 start = at + c.len_utf8();
             }
             encode_segment(EUC_JP, &text.as_str()[start..], &mut bytes)?;
