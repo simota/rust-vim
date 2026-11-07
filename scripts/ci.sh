@@ -29,6 +29,7 @@ python3 scripts/differential-ex-normal.py
 python3 scripts/differential-global.py
 python3 scripts/differential-mapping.py
 python3 scripts/differential-ex-history.py
+python3 scripts/differential-ex-history-time.py
 python3 scripts/differential-visual-case-bytes.py
 python3 scripts/differential-substitute.py
 python3 scripts/differential-substitute-confirm.py

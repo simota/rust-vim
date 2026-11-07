@@ -5,22 +5,44 @@ use rv_engine::{Editor, Effect, ExHandler, FileCommand, RegisterName};
 
 use crate::{RangeSpec, parse_next};
 
-fn history_count(argument: &str) -> Result<(usize, bool), String> {
+enum HistoryCount {
+    Changes(usize),
+    Files(usize),
+    Seconds(isize),
+}
+
+fn history_count(argument: &str) -> Result<HistoryCount, String> {
     if argument.is_empty() {
-        return Ok((1, false));
+        return Ok(HistoryCount::Changes(1));
     }
-    let files = argument.ends_with('f');
-    let argument = argument.strip_suffix('f').unwrap_or(argument);
-    if argument.is_empty() || !argument.bytes().all(|byte| byte.is_ascii_digit()) {
+    let suffix = argument.as_bytes().last().copied();
+    let digits = if matches!(suffix, Some(b'f' | b's' | b'm' | b'h' | b'd')) {
+        &argument[..argument.len() - 1]
+    } else {
+        argument
+    };
+    if digits.is_empty() || !digits.bytes().all(|byte| byte.is_ascii_digit()) {
         return Err("この履歴移動の引数はまだ扱えません".into());
     }
-    let count = argument.bytes().fold(0usize, |count, byte| {
+    let count = digits.bytes().fold(0usize, |count, byte| {
         count
             .saturating_mul(10)
             .saturating_add(usize::from(byte - b'0'))
             .min(isize::MAX as usize)
     });
-    Ok((count, files))
+    Ok(match suffix {
+        Some(b'f') => HistoryCount::Files(count),
+        Some(b's' | b'm' | b'h' | b'd') => {
+            let scale = match suffix {
+                Some(b'm') => 60,
+                Some(b'h') => 3600,
+                Some(b'd') => 86400,
+                _ => 1,
+            };
+            HistoryCount::Seconds((count as isize).wrapping_mul(scale))
+        }
+        _ => HistoryCount::Changes(count),
+    })
 }
 
 pub struct Executor;
@@ -185,15 +207,26 @@ impl Executor {
                 if command.force {
                     return Err("履歴移動の!は指定できません".into());
                 }
-                let (count, files) = history_count(command.arguments).inspect_err(|_| {
+                let count = history_count(command.arguments).inspect_err(|_| {
                     if !remaining.is_empty() {
                         editor.preserve_ex_command_register();
                     }
                 })?;
-                if files {
-                    editor.execute_ex_file_history(name == "later", count);
-                } else {
-                    editor.execute_ex_history(name == "later", count);
+                match count {
+                    HistoryCount::Changes(count) => {
+                        editor.execute_ex_history(name == "later", count)
+                    }
+                    HistoryCount::Files(count) => {
+                        editor.execute_ex_file_history(name == "later", count)
+                    }
+                    HistoryCount::Seconds(seconds) => {
+                        let step = if name == "earlier" {
+                            seconds.wrapping_neg()
+                        } else {
+                            seconds
+                        };
+                        editor.execute_ex_time_history(step);
+                    }
                 }
                 input = remaining;
                 resolved.clear();

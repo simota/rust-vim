@@ -18,6 +18,13 @@ pub struct HistoryChange {
     pub cursor_line: usize,
 }
 
+/// 履歴移動先と、その直後にredoする枝の予約。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct HistoryTarget {
+    pub sequence: usize,
+    resume_before: Option<usize>,
+}
+
 #[derive(Clone, Copy)]
 pub(super) struct LineChange {
     pub at: usize,
@@ -39,6 +46,7 @@ struct Node {
     cursor_after: Pos,
     state_version: u64,
     save_number: usize,
+    timestamp: isize,
     empty_before: bool,
     empty_after: bool,
 }
@@ -51,6 +59,9 @@ pub(super) struct UndoTree {
     open: bool,
     save_last: usize,
     save_current: usize,
+    clock: isize,
+    time_current: isize,
+    sequence_current: Option<usize>,
 }
 impl Default for UndoTree {
     fn default() -> Self {
@@ -62,6 +73,9 @@ impl Default for UndoTree {
             open: false,
             save_last: 0,
             save_current: 0,
+            clock: 0,
+            time_current: 0,
+            sequence_current: None,
         }
     }
 }
@@ -127,11 +141,14 @@ impl UndoTree {
         save: crate::UndoSave,
     ) {
         if save == crate::UndoSave::Reset {
-            self.root_sequence = if self.current == 0 {
-                self.root_sequence
-            } else {
-                self.base + self.current
-            };
+            self.root_sequence = self.sequence_current.unwrap_or_else(|| {
+                if self.current == 0 {
+                    self.root_sequence
+                } else {
+                    self.base + self.current
+                }
+            });
+            self.sequence_current = None;
             self.base += self.nodes.len() - 1;
             self.nodes = vec![Node {
                 state_version: notice.version_after,
@@ -149,6 +166,7 @@ impl UndoTree {
             self.select_child(self.current, next);
             self.nodes.push(Node {
                 parent: self.current,
+                timestamp: self.clock,
                 saved_visual_linewise: marks.contains_key(&'<').then_some(visual_linewise),
                 saved_marks: marks,
                 empty_before: empty.0,
@@ -156,6 +174,8 @@ impl UndoTree {
                 ..Node::default()
             });
             self.current = next;
+            self.sequence_current = None;
+            self.time_current = self.clock.wrapping_add(1);
             self.open = true;
         }
         let node = &mut self.nodes[self.current];
@@ -227,11 +247,119 @@ impl Buffer {
     pub fn latest_undo_sequence(&self) -> usize {
         self.undo.base + self.undo.nodes.len() - 1
     }
+    /// Nativeが報告する変更番号。枝の直前では適用済みheaderの番号と異なり得る。
     pub fn undo_sequence(&self) -> usize {
-        if self.undo.current == 0 {
+        self.undo
+            .sequence_current
+            .unwrap_or_else(|| self.undo_position())
+    }
+    /// 現在の本文を作ったheaderの位置。
+    pub fn undo_position(&self) -> usize {
+        self.index_sequence(self.undo.current)
+    }
+    fn index_sequence(&self, index: usize) -> usize {
+        if index == 0 {
             self.undo.root_sequence
         } else {
-            self.undo.base + self.undo.current
+            self.undo.base + index
+        }
+    }
+    fn target_at_index(&self, index: usize) -> HistoryTarget {
+        HistoryTarget {
+            sequence: self.index_sequence(index),
+            resume_before: None,
+        }
+    }
+    fn target_before_index(&self, index: usize) -> HistoryTarget {
+        let mut ancestor = self.undo.current;
+        while ancestor != index && ancestor != 0 {
+            ancestor = self.undo.nodes[ancestor].parent;
+        }
+        HistoryTarget {
+            sequence: self.index_sequence(self.undo.nodes[index].parent),
+            resume_before: (ancestor != index).then_some(self.index_sequence(index)),
+        }
+    }
+    /// 最寄りの別の枝の直前へ止まった場合、その枝を次のredo先へ残す。
+    pub fn finish_undo_target(&mut self, target: HistoryTarget) -> bool {
+        if self.undo_position() != target.sequence {
+            return false;
+        }
+        if let Some(sequence) = target.resume_before {
+            let Some(index) = self.undo_index(sequence) else {
+                return false;
+            };
+            if index == 0 || self.undo.nodes[index].parent != self.undo.current {
+                return false;
+            }
+            self.undo.select_child(self.undo.current, index);
+            self.undo.sequence_current = Some(sequence - 1);
+        }
+        true
+    }
+    /// 時計の取得は呼出元に任せ、次に作るundo headerの時刻だけを設定する。
+    pub fn set_undo_time(&mut self, time: isize) {
+        self.undo.clock = time;
+    }
+    pub fn undo_time(&self) -> isize {
+        self.undo.time_current
+    }
+    pub fn undo_time_target(&self, step: isize) -> usize {
+        self.undo_time_destination(step).sequence
+    }
+    pub fn undo_time_destination(&self, step: isize) -> HistoryTarget {
+        let backwards = step < 0;
+        let closest_start = if backwards {
+            -1
+        } else {
+            self.undo.clock.wrapping_add(1)
+        };
+        let mut target = self.undo.time_current.wrapping_add(step);
+        if backwards {
+            target = target.max(0);
+        } else if target >= closest_start {
+            target = closest_start.wrapping_sub(1);
+        }
+        if target == 0 {
+            return self.target_at_index(0);
+        }
+        let current = self.undo_sequence();
+        let mut closest = closest_start;
+        let mut closest_index = self.undo.current;
+        let mut closest_sequence = current;
+        for index in self.undo.walk() {
+            let sequence = self.index_sequence(index);
+            if if backwards {
+                sequence > current
+            } else {
+                sequence <= current
+            } {
+                continue;
+            }
+            let timestamp = self.undo.nodes[index].timestamp;
+            let replace = if timestamp == closest {
+                if backwards {
+                    sequence < closest_sequence
+                } else {
+                    sequence > closest_sequence
+                }
+            } else {
+                closest == closest_start
+                    || history_distance(timestamp, target) <= history_distance(closest, target)
+            };
+            if replace {
+                closest = timestamp;
+                closest_index = index;
+                closest_sequence = sequence;
+            }
+        }
+        if closest == closest_start {
+            return self.target_at_index(self.undo.current);
+        }
+        if backwards {
+            self.target_before_index(closest_index)
+        } else {
+            self.target_at_index(closest_index)
         }
     }
     pub fn undo_save_number(&self) -> usize {
@@ -263,6 +391,9 @@ impl Buffer {
     }
     /// 保存回数で指定した履歴位置を返す。未保存の編集全体を一回分と数える。
     pub fn undo_file_target(&self, later: bool, count: usize) -> usize {
+        self.undo_file_destination(later, count).sequence
+    }
+    pub fn undo_file_destination(&self, later: bool, count: usize) -> HistoryTarget {
         let backwards = !later && count != 0;
         let count = count.min(isize::MAX as usize) as isize;
         let target = if backwards {
@@ -271,18 +402,18 @@ impl Buffer {
                 .wrapping_sub(count)
                 .wrapping_add(unsaved);
             if target <= 0 {
-                return self.earliest_undo_sequence();
+                return self.target_at_index(0);
             }
             target
         } else {
             let target = (self.undo.save_current as isize).wrapping_add(count);
             if target > self.undo.save_last as isize {
-                return self.latest_undo_sequence();
+                return self.target_at_index(self.undo.nodes.len() - 1);
             }
             target
         };
         if target == 0 {
-            return self.earliest_undo_sequence();
+            return self.target_at_index(0);
         }
         if let Some(index) = self
             .undo
@@ -290,9 +421,9 @@ impl Buffer {
             .iter()
             .position(|node| node.save_number as isize == target)
         {
-            return self.undo.base + index;
+            return self.target_at_index(index);
         }
-        let current = self.undo.current;
+        let current = self.undo_sequence();
         let closest = self
             .undo
             .walk()
@@ -300,9 +431,9 @@ impl Buffer {
             .filter(|&index| {
                 self.undo.nodes[index].save_number > 0
                     && if backwards {
-                        index <= current
+                        self.index_sequence(index) <= current
                     } else {
-                        index > current
+                        self.index_sequence(index) > current
                     }
             })
             .fold(None, |closest: Option<usize>, index| {
@@ -316,14 +447,12 @@ impl Buffer {
                 }
             });
         let Some(index) = closest else {
-            return self.undo_sequence();
+            return self.target_at_index(self.undo.current);
         };
-        let node = &self.undo.nodes[index];
-        let index = if backwards { node.parent } else { index };
-        if index == 0 {
-            self.earliest_undo_sequence()
+        if backwards {
+            self.target_before_index(index)
         } else {
-            self.undo.base + index
+            self.target_at_index(index)
         }
     }
     /// unload後の履歴に存在しない変更番号を飛び越して移動先を返す。
@@ -380,9 +509,11 @@ impl Buffer {
         if save_number > 0 {
             self.undo.save_current = save_number - 1;
         }
+        self.undo.time_current = self.undo.nodes[current].timestamp;
         let notice = self.replay_undo_node(current, true);
         self.undo.select_child(parent, current);
         self.undo.current = parent;
+        self.undo.sequence_current = None;
         Some(notice)
     }
     pub fn redo(&mut self) -> Option<HistoryChange> {
@@ -392,8 +523,10 @@ impl Buffer {
         if save_number > 0 {
             self.undo.save_current = save_number;
         }
+        self.undo.time_current = self.undo.nodes[next].timestamp;
         let notice = self.replay_undo_node(next, false);
         self.undo.current = next;
+        self.undo.sequence_current = None;
         Some(notice)
     }
     /// 変更番号へ共通祖先を経由して移動する。存在しない番号では状態を変更しない。
@@ -401,7 +534,7 @@ impl Buffer {
         self.undo_index(target)?;
         self.close_undo_group();
         let mut notices = Vec::new();
-        while self.undo_sequence() != target {
+        while self.undo_position() != target {
             notices.push(
                 self.step_to_undo_sequence(target)
                     .expect("existing history target"),

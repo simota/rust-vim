@@ -185,9 +185,14 @@ fn main() -> io::Result<()> {
     let input = fs::read_to_string(&args[2])?;
     let mut finish_visual_observation = false;
     let mut physical_keys = false;
+    let mut time_steps: Option<std::collections::BTreeMap<usize, isize>> = None;
     let keys = if args.get(3).map(String::as_str) == Some("--commands") {
         let program: serde_json::Value = serde_json::from_str(&input)?;
         physical_keys = program["physical_keys"].as_bool().unwrap_or(false);
+        time_steps = program
+            .get("time_steps")
+            .map(|steps| serde_json::from_value(steps.clone()))
+            .transpose()?;
         key_delay = Duration::from_millis(program["key_delay_ms"].as_u64().unwrap_or(0));
         finish_wait = Duration::from_millis(program["finish_wait_ms"].as_u64().unwrap_or(0));
         finish_visual_observation = program["finish_visual_observation"]
@@ -227,8 +232,15 @@ fn main() -> io::Result<()> {
     } else {
         input
     };
-    for c in keys.chars() {
+    for (index, c) in keys.chars().enumerate() {
         driver.advance(&mut editor, key_delay);
+        if let Some(steps) = &time_steps {
+            if let Some(&time) = steps.get(&index) {
+                editor.set_time(time);
+            }
+        } else {
+            editor.set_time(rust_vim::unix_time());
+        }
         let effects = editor.handle(Event::Key(match c {
             '\x1b' => Key::Escape,
             '\r' => Key::Enter,
@@ -268,12 +280,19 @@ fn main() -> io::Result<()> {
     for name in ".:/%#".chars() {
         registers.insert(name.to_string(), special[&name.to_string()].clone());
     }
-    println!(
-        "{}",
-        serde_json::json!({
-            "text": editor.buffer().text(), "cursor": [line+1,byte+1],
-            "marks": marks, "registers": registers,
-        })
-    );
+    let mut state = serde_json::json!({
+        "text": editor.buffer().text(), "cursor": [line+1,byte+1],
+        "marks": marks, "registers": registers,
+    });
+    if time_steps.is_some() {
+        state["history"] = serde_json::json!({
+            "seq_cur": editor.buffer().undo_sequence(),
+            "seq_last": editor.buffer().latest_undo_sequence(),
+            "save_cur": editor.buffer().undo_save_number(),
+            "save_last": editor.buffer().latest_undo_save_number(),
+            "time_cur": editor.buffer().undo_time(),
+        });
+    }
+    println!("{state}");
     Ok(())
 }

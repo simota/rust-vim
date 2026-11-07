@@ -215,7 +215,7 @@ impl Editor {
             request,
             buffer: id,
             state_version: self.buffers[id].state_version(),
-            undo_sequence: self.buffers[id].undo_sequence(),
+            undo_sequence: self.buffers[id].undo_position(),
             version: snapshot.version(),
             path: path.clone(),
             options: format,

@@ -45,6 +45,7 @@ impl Editor {
             && self.pending_ex.is_none()
         {
             consumed += 1;
+            self.sync_undo_time();
             let confirming = self.pending_substitute.is_some();
             if self
                 .pending_substitute

@@ -312,6 +312,7 @@ fn main() -> io::Result<()> {
         let mut handled = 0;
         loop {
             let continuation = event == Event::ContinueInput;
+            editor.set_time(rust_vim::unix_time());
             for effect in editor.handle(event) {
                 if submit(effect, &sender, clipboard.sender(), &expansions, &search) {
                     return Ok(());

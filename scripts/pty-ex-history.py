@@ -42,6 +42,22 @@ fixtures.extend(([(keys,0)],expected) for keys,expected in [
  (b'x:w\rx:w\rxx:earlier 2f\r:later 9223372036854775807f\r',b'cdef\n'),
  (b'xxxx:earlier 3\r:later 999999999999999999999999999999\r',b'cdef\n'),
 ])
+assert len(fixtures)==31
+fixtures.extend([
+ ([(b'xxx:earlier 1m\r',0)],b'abcdef\n'),
+ ([(b'xxx:earlier 1h\r',0)],b'abcdef\n'),
+ ([(b'xxx:earlier 1d\r',0)],b'abcdef\n'),
+ ([(b'xxx:later 1d\r',0)],b'def\n'),
+ ([(b'xxx:earlier 1d\r:later 1d\r',0)],b'def\n'),
+ ([(b'xxx:earlier 0s\r',0)],b'def\n'),
+ ([(b'x',2.1),(b'x',2.1),(b'x:earlier 1s\r',0)],b'cdef\n'),
+ ([(b'x',2.1),(b'x',2.1),(b'x:earlier 3s\r',0)],b'bcdef\n'),
+ ([(b'x',2.1),(b'x',2.1),(b'x:earlier 1s\r:later 1s\r',0)],b'def\n'),
+ ([(b'xxx:earlier 9223372036854775807m\r',0)],b'def\n'),
+ ([(b'xxx:later 9223372036854775807m\r',0)],b'abcdef\n'),
+ ([(b':nmap Q iA<Esc>:w<CR>iB<Esc>\rQ:earlier 1m\r',0)],b'abcdef\n'),
+ ([(b'xxx:earlier 1m|d\r',0)],b''),
+])
 if __name__=='__main__':
  assert subprocess.check_output([shutil.which('vim'),'--version'],text=True).startswith('VIM - Vi IMproved 8.2 ')
  out=[];failures=[];path=Path(os.environ.get('RV_HISTORY_PTY_OBSERVATIONS','/tmp/rust-vim-ex-history-pty.json'))
@@ -51,5 +67,5 @@ if __name__=='__main__':
   if native!=rust or native!=list(expected):failures.append(item)
   path.write_text(json.dumps({'observations':out,'failures':failures},ensure_ascii=False))
   print('history pty',index,len(fixtures),'failures',len(failures),flush=True)
- assert len(out)==31 and not failures,failures
- print('Ex numeric/file history pty:',len(out),'saves and terminal restoration matched')
+ assert len(out)==44 and not failures,failures
+ print('Ex numeric/file/time history pty:',len(out),'saves and terminal restoration matched')

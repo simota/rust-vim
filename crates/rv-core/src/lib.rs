@@ -17,7 +17,7 @@ pub use file::{
     WriteOptions,
 };
 pub use line::{Graphemes, Line};
-pub use undo::HistoryChange;
+pub use undo::{HistoryChange, HistoryTarget};
 
 use ropey::Rope;
 use std::{

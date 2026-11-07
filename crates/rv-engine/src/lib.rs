@@ -296,6 +296,7 @@ pub struct Editor {
     generated_insert_run: bool,
     last_command: Option<String>,
     preserve_ex_command_register: bool,
+    clock: isize,
     previous_substitute: Option<substitute::PreviousSubstitute>,
     substitute_pattern: Option<String>,
     previous_replacement: Option<String>,
@@ -387,6 +388,7 @@ impl Default for Editor {
             generated_insert_run: false,
             last_command: None,
             preserve_ex_command_register: false,
+            clock: 0,
             previous_substitute: None,
             substitute_pattern: None,
             previous_replacement: None,
@@ -483,6 +485,7 @@ impl Editor {
     }
 
     pub fn handle(&mut self, event: Event) -> Vec<Effect> {
+        self.sync_undo_time();
         let mode = self.mode;
         let mut effects = self.handle_event(event);
         if self.command_line.is_none() && (self.mode != mode || self.message.is_some()) {

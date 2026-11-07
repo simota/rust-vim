@@ -3,17 +3,24 @@ import fcntl,json,os,pty,select,struct,subprocess,time,termios,shutil
 from pathlib import Path
 
 def quote(value):return "'"+str(value).replace("'","''")+"'"
-def native_state(initial,setup,keys,directory,expected_exit=0):
+def native_state(initial,setup,keys,directory,expected_exit=0,time_steps=None):
     root=Path(directory);root.mkdir(parents=True,exist_ok=True)
     source=root/'vim-input';source.write_text(initial+('\n' if initial else ''))
     ready,output,request,script=[root/name for name in ['timer-ready','timer-state','timer-request','observer.vim']]
     for p in [ready,output,request]:
         if p.exists():p.unlink()
+    clock_request,clock_ack=root/'clock-request',root/'clock-ack'
+    if time_steps is not None:
+        for p in [clock_request,clock_ack]:
+            if p.exists():p.unlink()
     registers='"0123456789-abcdefghijklmnopqrstuvwxyz.:/%#'
     marks='abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789[]^.\'`"<>'
     body=["function! Observe(timer)",f"if !filereadable({quote(request)}) | return | endif", "let result={'raw_lines':getline(1,'$'),'cursor':getpos('.')[1:2],'registers':{},'marks':{}}"]
+    if time_steps is not None:
+        body.insert(1,f"if filereadable({quote(clock_request)}) | call test_settime(str2nr(readfile({quote(clock_request)})[0])) | call delete({quote(clock_request)}) | call writefile(['ok'],{quote(clock_ack)}) | endif")
     for name in registers:body.append(f'let result.registers[{quote(name)}]=[getreg({quote(name)}),getregtype({quote(name)}),getreg({quote(name)},1,1)]')
     for name in marks:body.append(f'let result.marks[{quote(name)}]=getpos({quote(chr(39)+name)})[1:2]')
+    if time_steps is not None:body.append("let result.history=undotree()")
     body.extend([f'call writefile([json_encode({{"mode":mode(1),"error":v:errmsg}})],{quote(root / "timer-meta")})',f'call writefile([json_encode(result)],{quote(output)})','call timer_stop(a:timer)','qa!','endfunction','call timer_start(20,function("Observe"),{"repeat":-1})'])
     script.write_text('\n'.join(body)+'\n')
     expression=' . '.join('nr2char('+str(ord(c))+')' if ord(c)<32 else quote(c) for c in 'normal! :'+setup+'\r')
@@ -30,7 +37,11 @@ def native_state(initial,setup,keys,directory,expected_exit=0):
             pump()
     try:
         wait(ready)
-        for key in keys+'\x1b':
+        for index,key in enumerate(keys+'\x1b'):
+            if time_steps is not None and index in time_steps:
+                if clock_ack.exists():clock_ack.unlink()
+                clock_pending=clock_request.with_suffix('.pending')
+                clock_pending.write_text(str(time_steps[index])+'\n');clock_pending.replace(clock_request);wait(clock_ack)
             os.write(master,b'\x1b\x1b[0;0R' if key=='\x1b' else key.encode());time.sleep(.01)
         request.write_text('observe\n');wait(output)
         state=json.loads(output.read_text());state['text']='\n'.join(line.replace('\n','\0') for line in state.pop('raw_lines'))

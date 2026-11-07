@@ -157,6 +157,7 @@ impl Editor {
     }
 
     pub fn execute_ex(&mut self, command: &str) -> Vec<Effect> {
+        self.sync_undo_time();
         self.preserve_ex_command_register = false;
         if self.pending_ex.is_some() {
             self.message = Some("前のExコマンドのI/O完了をお待ちください".into());
