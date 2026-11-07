@@ -3,6 +3,7 @@ use std::collections::VecDeque;
 
 pub(super) enum InputAction {
     NormalEnd,
+    GlobalStep,
 }
 
 struct Segment {

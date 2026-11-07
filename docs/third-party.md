@@ -73,3 +73,7 @@ Exのコマンド名、省略形とbar/comment属性は固定Vim8.2.3995のsrc/e
 置換捕捉の再符号化と引用は、固定Vim 8.2.3995のsrc/regexp.cのvim_regsub_bothと、src/ex_cmds.cのCAR分割/バックスラッシュ除去を参照した。Rustでは既存StateとReplacementの中間出力・最終出力へ適応し、元のByteTextや検索captureを変更しない。元ライセンスはlicenses/Vim.txtに保持する。
 
 :normalの反復/入力待ち/モード復元は、固定Vim 8.2.3995のsrc/ex_docmd.cのex_normal/save_current_state/exec_normalと、src/normal.cの挙動を参照した。NULキーのNative比較ツールはsrc/keymap.hのK_SPECIAL/KS_ZERO/KE_FILLERを参照する。Rustでは既存InputQueue/Undoへ完了アクションを適応した。元ライセンスはlicenses/Vim.txtに保持する。
+
+:global/:vglobalの2パス・再帰条件・行印・undo・一致なしの扱いは、固定Vim 8.2.3995のsrc/ex_cmds.cのex_global/global_exe/global_exe_one/do_move、src/memline.cのml_setmarked/ml_firstmarked/ml_clearmarked、src/search.cのsearch_regcompを参照した。Rustの一時行集合と入力キューの継続へ適応し、元ライセンスをlicenses/Vim.txtに保持する。
+
+Visual小文字化の消費byte数・ASCII先頭byte書換とUTF8置換の区別は、固定Vim 8.2.3995のsrc/ops.cのop_tilde/swapchars/swapcharを参照した。大小文字表は既存の固定Native表を共用し、一時行印と異なり元byteの由来を保持する。

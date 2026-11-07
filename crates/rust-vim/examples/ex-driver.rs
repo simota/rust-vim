@@ -124,8 +124,12 @@ fn main() -> io::Result<()> {
     ));
     deliver(&mut editor, effects);
     let input = fs::read_to_string(&args[2])?;
+    let mut finish_visual_observation = false;
     let keys = if args.get(3).map(String::as_str) == Some("--commands") {
         let program: serde_json::Value = serde_json::from_str(&input)?;
+        finish_visual_observation = program["finish_visual_observation"]
+            .as_bool()
+            .unwrap_or(false);
         if let Some(registers) = program["registers"].as_array() {
             for register in registers {
                 let name = rv_engine::RegisterName::new(
@@ -159,6 +163,10 @@ fn main() -> io::Result<()> {
             '\r' | '\n' => Key::Enter,
             c => Key::Char(c),
         }));
+        deliver(&mut editor, effects);
+    }
+    if finish_visual_observation && matches!(editor.mode(), rv_engine::Mode::Visual { .. }) {
+        let effects = editor.handle(Event::Key(Key::Escape));
         deliver(&mut editor, effects);
     }
     let (line, byte) = editor.cursor();

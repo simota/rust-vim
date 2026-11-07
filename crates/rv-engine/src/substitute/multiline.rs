@@ -186,7 +186,7 @@ impl Editor {
             if got_match {
                 self.check_pcmark();
             }
-            return if options.suppress_error || got_match {
+            return if options.suppress_error || got_match || self.global.is_some() {
                 Ok(())
             } else {
                 Err("置換パターンが見つかりません".into())
@@ -204,6 +204,7 @@ impl Editor {
             }),
         );
         if let Some(before) = changed {
+            self.global_beginline();
             self.buffers[id].set_change_mark(before);
             self.set_cursor(Pos {
                 line: last,

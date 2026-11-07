@@ -44,13 +44,17 @@ impl Editor {
             && self.pending_ex.is_none()
         {
             consumed += 1;
-            if let Some(crate::input_queue::InputAction::NormalEnd) = self.input.take_action() {
-                let next = self.finish_normal();
+            if let Some(action) = self.input.take_action() {
+                let next = match action {
+                    crate::input_queue::InputAction::NormalEnd => self.finish_normal(),
+                    crate::input_queue::InputAction::GlobalStep => self.advance_global(),
+                };
                 let quit = next.contains(&Effect::Quit);
                 effects.extend(next);
                 if quit {
                     self.input.clear();
                     self.cancel_normal();
+                    self.cancel_global();
                     break;
                 }
                 continue;
@@ -78,6 +82,7 @@ impl Editor {
             effects.extend(next);
             if quit {
                 self.cancel_normal();
+                self.cancel_global();
                 self.input.clear();
                 break;
             }
@@ -107,6 +112,7 @@ impl Editor {
             self.buffers[id].close_undo_group();
         }
         self.cancel_normal();
+        self.cancel_global();
         self.input.clear();
         self.pending_escape = None;
         self.pending_clipboard = None;
@@ -115,6 +121,7 @@ impl Editor {
         self.record_register_pending = false;
         self.restore_search_origin();
         self.command_line = None;
+        self.command_line_register = false;
         self.search_input = None;
         self.parser.reset();
         if matches!(self.mode, Mode::Visual { .. }) {
@@ -187,6 +194,33 @@ impl Editor {
             });
             return Vec::new();
         }
+        if self.command_line.is_some() && self.command_line_register {
+            self.command_line_register = false;
+            if key != Key::Escape
+                && let Key::Char(c) = key
+            {
+                let text = crate::RegisterName::new(c)
+                    .and_then(|name| self.register(name))
+                    .map(|r| r.text.as_str().to_owned());
+                if let Some(text) = text {
+                    self.command_line
+                        .as_mut()
+                        .expect("register input")
+                        .push_str(text.trim_end_matches('\n'));
+                }
+            }
+            return Vec::new();
+        }
+        let key = if self.command_line.is_some()
+            && key == Key::Escape
+            && self
+                .current_input
+                .is_some_and(|input| input.source != KeySource::Typed)
+        {
+            Key::Enter
+        } else {
+            key
+        };
         let literal_tab = key == Key::Char('\t')
             && self.command_line.as_deref().is_some_and(|command| {
                 self.current_input
@@ -225,6 +259,7 @@ impl Editor {
                     }
                     return effects;
                 }
+                Key::Char('\x12') => self.command_line_register = true,
                 Key::Backspace | Key::Char('\x08' | '\x7f') => {
                     if command.is_empty() && self.search_input.is_some() {
                         self.restore_search_origin();
@@ -320,6 +355,7 @@ impl Editor {
                     self.insert_count = count.unwrap_or(1);
                 }
                 Command::Repeat { count } => self.repeat_change(count),
+                Command::LowercaseVisual { .. } => self.lowercase_visual(),
                 Command::Undo { count } => self.undo_changes(false, count.unwrap_or(1)),
                 Command::Redo { count } => self.undo_changes(true, count.unwrap_or(1)),
                 Command::EarlierChange { count } => self.move_history(false, count.unwrap_or(1)),
@@ -343,11 +379,13 @@ impl Editor {
                     });
                     self.command_line = Some(String::new());
                     self.command_line_typed = false;
+                    self.command_line_register = false;
                 }
                 Command::StartEx => {
                     self.search_input = None;
                     self.command_line = Some(String::new());
                     self.command_line_typed = false;
+                    self.command_line_register = false;
                 }
             }
             self.check_pcmark();

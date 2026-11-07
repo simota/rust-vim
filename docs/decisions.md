@@ -1061,3 +1061,16 @@ literal高速経路のbyte終端がUTF-8途中/行外となる場合は、以前
 - 見直し条件: mapping/maxmapdepthのユーザー設定、globalからの実行、別window/bufferの削除、LuaやInsertからの再入に進むとき。既定の再帰上限はNativeの1,000を用い、既存のScript/Macro入力処理を利用する。
 
 - 暗黙Escapeが回数付きInsertの入力をprependする場合は、終了アクションも置き直して再入力を待つ。先行%normal 3iXで行を進めすぎる実装の欠陥を再現し、9単体と追加48全状態でundo/redoを含めて修正を検証した。空ファイルfixtureもNativeと同じ0byteで準備し、元の不一致を保持した。
+
+## 2026-11-07: globalの行印と実行の継続を分離する
+
+- 固定Nativeのex_cmds.c::ex_global/global_exe/global_exe_oneは、先に一致行へ印を付け、行ごとに印を取り出して消してからExを実行する。coreのBufferへ名前付きマークとは別の一時行集合を持たせ、Transactionの行変更情報で挿入/削除/置換へ追従する。Nativeの移動は元行を挿入・削除して一時印を失うため、Move元の未処理印は落とし、Copy先にも印を複製しない。名前付きマークのMove追従とは区別する。最終一行の削除は空行への置換になるため、そこにある未処理印は空行へ残す。undoに印を保存せず、途中のundoも現在ある印へだけ作用する。
+- engineのGlobalStepが各行のEx実行を開始する。次のGlobalStepを先にキューへ置くため、normal、マクロやI/Oを挟んでもそれらの完了後に次の行へ進む。最外globalだけでundoを区切り、内側normalと前位置マークの保存は外側へ従う。実Ctrl-C/QuitとI/O失敗は印と保留状態を片付ける。ExのResultエラーで残りの行を止め、表示メッセージから成否を推測しない。
+- 再帰globalは全範囲指定だけを許し、その時点の現在行だけを条件判定する。:global!は逆一致、:vglobal!はNativeのE477に従い拒否する。省略された末尾区切りと本文を許し、本文省略は現在行の表示とする。検索式の所属/位置判定は既存Regexと元byte付きSnapshotを利用する。
+- GlobalはNativeのRE_BOTHに合わせ、検索式と置換式の両スロットを更新する。そのため置換式を置換文字列/flagsから分離した。globalだけを実行しても「直前の置換文字列がある」と誤認しない。\&は置換式、\/と\?は検索式を再利用する。global内の:sの一致なしはNative同様に次の行へ進む。
+- 見直し条件: M4のbuffer/window切替と削除、Lua再入、対話置換、マッピング、巨大なglobal実行の性能や割込応答で新しい反例が得られた場合。全体のM3/M4/M5と最終clone条件は別に検証する。
+
+- 追加48境界で、Nativeの行印がMove元で消え、全行削除後の空行には最後の印が残ることが分かった。元の「Moveへ追従する」仮説を退け、実測とml_delete/ml_appendの経路へ合わせた。置換後にglobal_need_beginlineが立った場合も、後続normalの後でglobal終了時に行頭補正を適用する。
+- Script由来の明示EscapeはEx行を実行するが、normalの入力終端から作る暗黙EscapeはEx行を破棄する。独立の:set ic観測で区別した。Ctrl-RはEx行中でレジスタ名を待ち、次のEnterをEx実行へ流用しない。
+- 完了したVisualが残ると参照ツールの観測用コロンに範囲が自動挿入され、letが拒否される。global比較だけで観測用のCtrl-Uを使い、Rootも同じ観測開始に相当するVisual終了を行う。元の入力、全field、元840件を保ち、観測前のNativeモードVも独立に記録する。既存の呼出元は既定オプションのまま保持する。
+- Visual小文字化はreplacement用の中間引用文字列を流用せず、元byte上のswapchars/swapcharの消費幅と書換幅を分ける。非正規ASCIIを単にcanonical化しない。先頭byteだけを変更するASCII経路と、UTF8の文字全体を置換する経路を独立に保持する。元128入力の実保存byte/cursorと72通常Unicode全状態を保って検証する。

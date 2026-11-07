@@ -350,3 +350,79 @@ impl Editor {
         }
     }
 }
+
+impl Editor {
+    pub(super) fn lowercase_visual(&mut self) {
+        let Some((anchor, cursor, kind)) = self.visual_selection() else {
+            return;
+        };
+        let (mut first, mut last) = if (anchor.line, anchor.byte) <= (cursor.line, cursor.byte) {
+            (anchor, cursor)
+        } else {
+            (cursor, anchor)
+        };
+        if kind == VisualKind::Line {
+            first.byte = 0;
+            last.byte = self.buffer().line_content(last.line).unwrap().len_bytes();
+        } else {
+            let line = self.buffer().line_content(last.line).unwrap();
+            last.byte = line.next_boundary(last.byte).unwrap_or(line.len_bytes());
+        }
+        self.last_visual = self.visual_shape();
+        self.leave_visual();
+        self.with_context_marks(|buffer| {
+            buffer.save_undo_lines(first.line, last.line - first.line + 1, first)
+        });
+        let mut changed = false;
+        let native_end = self
+            .buffer()
+            .native_byte_column(last)
+            .unwrap()
+            .saturating_sub(1);
+        for row in first.line..=last.line {
+            let start = self
+                .buffer()
+                .pos_to_byte(Pos { line: row, byte: 0 })
+                .unwrap();
+            let length = self.buffer().line_content(row).unwrap().len_bytes();
+            let begin = if row == first.line { first.byte } else { 0 };
+            let finish = if row == last.line { last.byte } else { length };
+            let old = self.buffer().byte_text(start..start + length);
+            let lower = crate::substitute::lowercase_text(&old.slice(begin..finish));
+            let mut text = old.slice(0..begin);
+            text.push_text(&lower);
+            text.push_text(&old.slice(finish..length));
+            if text != old {
+                changed = true;
+                self.with_context_marks(|buffer| {
+                    buffer.apply(rv_core::Transaction {
+                        edits: vec![rv_core::Edit {
+                            range: start..start + length,
+                            text,
+                        }],
+                        mark_policy: rv_core::MarkPolicy::Substitute,
+                        undo_save: rv_core::UndoSave::Continue,
+                        cursor_before: first,
+                        cursor_after: first,
+                    })
+                });
+            }
+        }
+        let native_first = self.buffer().native_byte_column(first).unwrap();
+        let id = self.windows[self.active_window].buffer;
+        self.buffers[id].set_native_operation_marks(
+            Pos {
+                line: first.line,
+                byte: native_first,
+            },
+            Pos {
+                line: last.line,
+                byte: native_end,
+            },
+        );
+        if changed {
+            self.buffers[id].set_change_mark(first);
+        }
+        self.set_cursor(first);
+    }
+}

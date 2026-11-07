@@ -269,3 +269,32 @@ for command, after, expected in counted_normal_fixtures:
     for native in [True,False]:
         run(command, {'input':expected}, False, native=native, after=after)
 print('pty counted Ex normal: 3 complete saves and a single undo matched; terminal restored')
+
+
+global_fixtures = [
+    ('g/日/d', 'wq', b'y\n'),
+    ('v/日/d', 'wq', 'X日1\n日2\n'.encode()),
+    ('g!/日/d', 'wq', 'X日1\n日2\n'.encode()),
+    ('g/日/normal! A!', 'wq', 'X日1!\ny\n日2!\n'.encode()),
+    ('g/日/t$', 'wq', 'X日1\ny\n日2\nX日1\n日2\n'.encode()),
+    ('g/日/m0', 'wq', '日2\nX日1\ny\n'.encode()),
+    ('g/日/v/2/d', 'wq', 'y\n日2\n'.encode()),
+    ('g/日/normal! 3i!', 'normal! u\r:wq', 'X日1\ny\n日2\n'.encode()),
+    ('g/日/w', 'wq', 'X日1\ny\n日2\n'.encode()),
+]
+for command, after, expected in global_fixtures:
+    for native in [True,False]:
+        run(command, {'input':expected}, False, native=native,
+            initial='日1\ny\n日2\n'.encode(), ready='日'.encode(), after=after)
+print('pty Ex global: 9 complete saves with following commands matched; terminal restored')
+
+
+raw_visual_case_fixtures = [
+    (b'A\xc1\x80B\n', b'xa\xc1\x80b\n'),
+    (b'A\xc1\x81B\n', b'xaa\x81B\n'),
+]
+for initial, expected in raw_visual_case_fixtures:
+    for native in [True,False]:
+        run('normal! Vu', {'input':expected}, False, native=native,
+            initial=initial, ready=b'A', after='wq')
+print('pty raw Visual lowercase: 2 complete saves matched; terminal restored')

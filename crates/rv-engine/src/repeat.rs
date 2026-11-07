@@ -20,6 +20,7 @@ impl Editor {
                 op: Some(Operator::Delete | Operator::Change),
                 ..
             }
+            | Command::LowercaseVisual { .. }
             | Command::EnterInsert { .. }
             | Command::DeleteChar { .. }
             | Command::Replace { .. }
@@ -111,7 +112,8 @@ impl Editor {
         };
         let mut command = change.command;
         match &mut command {
-            Command::OperateVisual { count: old, .. }
+            Command::LowercaseVisual { count: old }
+            | Command::OperateVisual { count: old, .. }
             | Command::EnterInsert { count: old, .. }
             | Command::DeleteChar { count: old, .. }
             | Command::Replace { count: old, .. }
@@ -137,7 +139,10 @@ impl Editor {
         let insert = change.insert.clone();
         let search = change.search.clone();
         let visual = change.visual;
-        let mut keys = if let Command::OperateVisual { op, register, .. } = command {
+        let mut keys = if let Command::LowercaseVisual { .. } = command {
+            self.replay_visual(visual.expect("visual lowercase shape"));
+            vec![Key::Char('u')]
+        } else if let Command::OperateVisual { op, register, .. } = command {
             self.replay_visual(visual.expect("visual change shape"));
             let mut keys = Vec::new();
             if let Some(register) = register {

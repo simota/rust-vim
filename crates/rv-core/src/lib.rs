@@ -8,6 +8,7 @@ pub use keyword::{KeywordError, KeywordSet};
 mod byte_text;
 pub use byte_text::ByteText;
 mod file;
+mod global_lines;
 mod line;
 mod positions;
 mod undo;
@@ -199,6 +200,7 @@ impl Snapshot {
 }
 
 pub struct Buffer {
+    global_lines: BTreeSet<usize>,
     line_views: std::sync::OnceLock<BTreeMap<usize, line::BoundaryLine>>,
     visual_linewise: bool,
     raw: Arc<BTreeSet<usize>>,
@@ -342,6 +344,7 @@ impl Buffer {
         let text = text.into();
         assert!(!empty || text.is_empty(), "empty buffer contains text");
         Self {
+            global_lines: BTreeSet::new(),
             line_views: std::sync::OnceLock::new(),
             visual_linewise: false,
             raw: Arc::new(text.raw),
@@ -720,6 +723,7 @@ impl Buffer {
         for pos in marks.values_mut() {
             pos.byte = internal_column(&rope, &raw, pos.line, pos.byte);
         }
+        self.adjust_global_lines(tx.mark_policy, &lines);
         inverse.reverse();
         let last_change = tx
             .edits

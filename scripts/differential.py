@@ -17,7 +17,7 @@ def vim_quote(value):
     return "'" + str(value).replace("'", "''") + "'"
 
 
-def vim_state(initial, keys, directory, initial_marks=None, initial_registers=None, observed_registers="", file_history=None, script_input=None, observed_marks=""):
+def vim_state(initial, keys, directory, initial_marks=None, initial_registers=None, observed_registers="", file_history=None, script_input=None, observed_marks="", clear_observation_range=False):
     source, ready, output = (directory / name for name in ('input', 'ready', 'state.json'))
     source.write_text(initial)
     vim_source = directory / 'vim-input'
@@ -71,7 +71,7 @@ def vim_state(initial, keys, directory, initial_marks=None, initial_registers=No
             time.sleep(.01)
         registers = '"0123456789-abcdefghijklmnopqrstuvwxyz' + observed_registers
         expression = "{'raw_lines':getline(1,'$'),'cursor':getpos('.')[1:2],'registers':{},'marks':{}}"
-        command = f':let g:state={expression}'
+        command = (':\x15let g:state=' if clear_observation_range else ':let g:state=') + expression
         for register in registers:
             quoted = vim_quote(register)
             command += f' | let g:state.registers[{quoted}]=[getreg({quoted}),getregtype({quoted}),getreg({quoted},1,1)]'

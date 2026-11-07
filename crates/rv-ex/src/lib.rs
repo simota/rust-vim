@@ -4,6 +4,7 @@ mod range;
 pub use range::{ResolvedRange, resolve_range, resolve_range_with_current};
 mod executor;
 mod filename;
+mod global;
 mod line_operation;
 mod line_transfer;
 mod options;

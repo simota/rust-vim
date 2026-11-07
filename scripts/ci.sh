@@ -22,6 +22,8 @@ python3 scripts/differential-ex-edit.py
 python3 scripts/differential-ex-lines.py
 python3 scripts/differential-ex-transfer.py
 python3 scripts/differential-ex-normal.py
+python3 scripts/differential-global.py
+python3 scripts/differential-visual-case-bytes.py
 python3 scripts/differential-substitute.py
 python3 scripts/differential-substitute-case-bytes.py
 python3 scripts/differential-euc-jp.py

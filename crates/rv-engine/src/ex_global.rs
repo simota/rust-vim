@@ -1,0 +1,164 @@
+use crate::{
+    BufferId, Editor, Effect, Key, KeySource, OptionValue, QueuedKey, input_queue::InputAction,
+};
+use rv_core::Pos;
+pub(super) struct GlobalFrame {
+    buffer: BufferId,
+    command: String,
+    parent: Option<QueuedKey>,
+    failed: bool,
+    beginline: bool,
+}
+impl Editor {
+    pub fn global_is_active(&self) -> bool {
+        self.global.is_some()
+    }
+    pub fn execute_global(
+        &mut self,
+        lines: std::ops::Range<usize>,
+        pattern: &str,
+        previous_substitute: bool,
+        invert: bool,
+        command: &str,
+    ) -> Result<Vec<Effect>, String> {
+        if lines.is_empty() || lines.end > self.buffer().line_count() {
+            return Err("globalの行範囲が不正です".into());
+        }
+        let pattern = if !pattern.is_empty() {
+            pattern.to_owned()
+        } else if previous_substitute {
+            self.substitute_pattern
+                .clone()
+                .ok_or("直前の置換がありません")?
+        } else {
+            self.search_pattern
+                .as_ref()
+                .map(|p| p.as_str().to_owned())
+                .ok_or("直前の検索がありません")?
+        };
+        self.set_search_pattern(pattern.clone());
+        self.substitute_pattern = Some(pattern.clone());
+        let enabled = |name| matches!(self.option(name), Some(OptionValue::Bool(true)));
+        let regex = rv_regex::Regex::compile(
+            &pattern,
+            rv_regex::CompileOptions {
+                ignore_case: enabled("ignorecase"),
+                smart_case: enabled("smartcase"),
+                ..Default::default()
+            },
+        )
+        .map_err(|error| error.to_string())?;
+        let snapshot = self.buffer().snapshot();
+        let visual = self.search_visual_range();
+        let match_row = |row| -> Result<Option<usize>, String> {
+            let start = self
+                .buffer()
+                .pos_to_byte(Pos { line: row, byte: 0 })
+                .expect("global row");
+            let found = regex
+                .find_in_buffer(&snapshot, start, visual.clone())
+                .map_err(|error| error.to_string())?;
+            Ok(found.and_then(|found| {
+                self.buffer()
+                    .byte_to_pos(found.consumed.start)
+                    .map(|pos| pos.line)
+            }))
+        };
+        let command = command.trim_start_matches([' ', '\t', ':']);
+        if self.global.is_some() {
+            if (match_row(self.cursor().0)? == Some(self.cursor().0)) != invert {
+                return Ok(self.execute_global_command(command));
+            }
+            return Ok(Vec::new());
+        }
+        let mut selected = Vec::new();
+        let mut next_match = None;
+        let mut searched = false;
+        for line in lines {
+            // findは後続行まで探すため、不一致の各行で残り全文を再走査しない。
+            if !searched || next_match.is_some_and(|row| row < line) {
+                next_match = match_row(line)?;
+                searched = true;
+            }
+            if (next_match == Some(line)) != invert {
+                selected.push(line);
+            }
+        }
+        if selected.is_empty() {
+            self.message = Some("globalの対象行がありません".into());
+            return Ok(Vec::new());
+        }
+        self.set_pcmark();
+        let buffer = self.windows[self.active_window].buffer;
+        if self.normal_frames.is_empty() {
+            self.buffers[buffer].close_undo_group();
+        }
+        self.buffers[buffer].mark_global_lines(selected);
+        self.global = Some(GlobalFrame {
+            buffer,
+            command: command.into(),
+            parent: self.current_input,
+            failed: false,
+            beginline: false,
+        });
+        self.input.prepend_action(InputAction::GlobalStep);
+        self.input_scheduled = true;
+        Ok(vec![Effect::ContinueInput])
+    }
+    fn execute_global_command(&mut self, command: &str) -> Vec<Effect> {
+        if command.starts_with('|') {
+            self.execute_ex(&format!("print {command}"))
+        } else if command.is_empty() || command == "p" || command == "print" {
+            self.report_current_line(false, false);
+            Vec::new()
+        } else {
+            self.execute_ex(command)
+        }
+    }
+    pub(super) fn advance_global(&mut self) -> Vec<Effect> {
+        let frame = self.global.as_ref().expect("global completion");
+        let row = if !frame.failed && self.windows[self.active_window].buffer == frame.buffer {
+            self.buffers[frame.buffer].take_global_line()
+        } else {
+            None
+        };
+        if let Some(line) = row {
+            let command = frame.command.clone();
+            self.set_cursor(Pos { line, byte: 0 });
+            self.current_input = Some(QueuedKey {
+                key: Key::Enter,
+                source: KeySource::Script,
+                remap: false,
+            });
+            self.input.prepend_action(InputAction::GlobalStep);
+            self.execute_global_command(&command)
+        } else {
+            self.cancel_global();
+            Vec::new()
+        }
+    }
+    pub(super) fn global_beginline(&mut self) {
+        if let Some(frame) = self.global.as_mut() {
+            frame.beginline = true;
+        }
+    }
+    pub(super) fn fail_global(&mut self) {
+        if let Some(frame) = self.global.as_mut() {
+            frame.failed = true;
+        }
+    }
+    pub(super) fn cancel_global(&mut self) {
+        if let Some(frame) = self.global.take() {
+            self.current_input = frame.parent;
+            if frame.beginline {
+                self.execute_motion(crate::Motion::FirstNonBlank, None);
+            }
+            if let Some(buffer) = self.buffers.get_mut(frame.buffer) {
+                buffer.clear_global_lines();
+                if self.normal_frames.is_empty() {
+                    buffer.close_undo_group();
+                }
+            }
+        }
+    }
+}

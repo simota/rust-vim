@@ -102,9 +102,32 @@ impl Executor {
                     | "t"
                     | "substitute"
                     | "normal"
+                    | "global"
+                    | "vglobal"
+                    | "print"
             ) && command.range != RangeSpec::Default
             {
                 return Err("このコマンドの範囲指定はまだ実行できません".into());
+            }
+            if name == "print" {
+                if command.force || !command.arguments.is_empty() {
+                    return Err("printの余分な引数には未対応です".into());
+                }
+                let range = crate::address::resolve(editor, &command.range)?;
+                let mut cursor = editor
+                    .window(editor.active_window_id())
+                    .expect("active window")
+                    .cursor();
+                cursor.line = range.last.max(1) - 1;
+                cursor.byte = 0;
+                editor.set_cursor(cursor);
+                editor.report_current_line(false, false);
+                input = remaining;
+                resolved.clear();
+                continue;
+            }
+            if matches!(name, "global" | "vglobal") {
+                return crate::global::execute(editor, &command);
             }
             if name == "normal" {
                 let resolved = crate::address::resolve(editor, &command.range)?;

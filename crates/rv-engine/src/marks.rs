@@ -22,6 +22,9 @@ impl Editor {
         self.buffers[window.buffer].with_context_marks(&mut window.context_marks, edit)
     }
     pub(super) fn set_pcmark(&mut self) {
+        if self.global.is_some() {
+            return;
+        }
         let window = &mut self.windows[self.active_window];
         window.context_marks = [Some(window.cursor), window.context_marks[0]];
     }

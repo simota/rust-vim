@@ -30,7 +30,7 @@ impl Editor {
             return Err("normalの再帰が深すぎます".into());
         }
         let buffer = self.windows[self.active_window].buffer;
-        if self.normal_frames.is_empty() {
+        if self.normal_frames.is_empty() && self.global.is_none() {
             self.buffers[buffer].close_undo_group();
         }
         let body = command
@@ -78,7 +78,12 @@ impl Editor {
             return effects;
         }
         if self.command_line.is_some() {
-            effects.extend(self.consume_key(Key::Escape));
+            self.restore_search_origin();
+            self.command_line = None;
+            self.command_line_register = false;
+            if self.search_input.take().is_some() {
+                self.pending_change = None;
+            }
         }
         self.parser.reset();
         self.record_register_pending = false;
@@ -95,7 +100,7 @@ impl Editor {
         }
         let frame = self.normal_frames.pop().unwrap();
         self.current_input = frame.parent;
-        if self.normal_frames.is_empty() {
+        if self.normal_frames.is_empty() && self.global.is_none() {
             self.buffers[frame.buffer].close_undo_group();
             let current = self.windows[self.active_window].buffer;
             self.buffers[current].close_undo_group();

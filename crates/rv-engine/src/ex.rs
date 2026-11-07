@@ -162,6 +162,7 @@ impl Editor {
             match handler.execute(self, command) {
                 Ok(effects) => effects,
                 Err(message) => {
+                    self.fail_global();
                     self.message = Some(message);
                     self.flush_generated_input();
                     Vec::new()
@@ -307,6 +308,7 @@ impl Editor {
         let mut effects = match result {
             Ok(effects) => effects,
             Err(message) => {
+                self.fail_global();
                 self.message = Some(message);
                 self.flush_generated_input();
                 Vec::new()
@@ -318,6 +320,8 @@ impl Editor {
         self.continue_ex_warning(pending.warning, &mut effects);
         effects.splice(0..0, self.clipboard_write_effects());
         if effects.contains(&Effect::Quit) {
+            self.cancel_normal();
+            self.cancel_global();
             self.input.clear();
         } else {
             effects.extend(self.drain_input());
@@ -440,6 +444,7 @@ impl Editor {
         let mut effects = match result {
             Ok(effects) => effects,
             Err(message) => {
+                self.fail_global();
                 self.message = Some(message);
                 self.flush_generated_input();
                 Vec::new()
@@ -448,6 +453,8 @@ impl Editor {
         self.continue_ex_warning(pending.warning, &mut effects);
         effects.splice(0..0, self.clipboard_write_effects());
         if effects.contains(&Effect::Quit) {
+            self.cancel_normal();
+            self.cancel_global();
             self.input.clear();
         } else {
             effects.extend(self.drain_input());
@@ -469,6 +476,9 @@ impl Editor {
             return effects;
         }
         let pending = self.pending_ex.take().expect("matching Ex I/O");
+        if !succeeded {
+            self.fail_global();
+        }
         if !succeeded || pending.warning.is_some() {
             self.flush_generated_input();
         }
@@ -488,6 +498,8 @@ impl Editor {
         self.continue_ex_warning(pending.warning, &mut effects);
         effects.splice(0..0, self.clipboard_write_effects());
         if effects.contains(&Effect::Quit) {
+            self.cancel_normal();
+            self.cancel_global();
             self.input.clear();
         } else {
             effects.extend(self.drain_input());

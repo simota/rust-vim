@@ -10,6 +10,7 @@ mod clipboard;
 pub use clipboard::Clipboard;
 mod delete;
 mod ex;
+mod ex_global;
 mod ex_normal;
 mod options;
 pub use ex::{ExHandler, ExWarningPolicy, MessageAcknowledgement, ResolvedFilename};
@@ -240,6 +241,7 @@ pub struct Editor {
     pending_save: Option<saving::PendingSave>,
     saved_versions: std::collections::HashMap<BufferId, u64>,
     normal_frames: Vec<ex_normal::NormalFrame>,
+    global: Option<ex_global::GlobalFrame>,
     input: input_queue::InputQueue,
     input_scheduled: bool,
     current_input: Option<QueuedKey>,
@@ -265,6 +267,7 @@ pub struct Editor {
     generated_insert_run: bool,
     last_command: Option<String>,
     previous_substitute: Option<substitute::PreviousSubstitute>,
+    substitute_pattern: Option<String>,
     previous_replacement: Option<String>,
     search_pattern: Option<rv_core::ByteText>,
     search_highlights: Option<search_highlights::HighlightState>,
@@ -285,6 +288,7 @@ pub struct Editor {
     rows: u16,
     command_line: Option<String>,
     command_line_typed: bool,
+    command_line_register: bool,
 }
 
 impl Default for Editor {
@@ -318,6 +322,7 @@ impl Default for Editor {
             pending_save: None,
             saved_versions: std::collections::HashMap::new(),
             normal_frames: Vec::new(),
+            global: None,
             input: input_queue::InputQueue::default(),
             input_scheduled: false,
             current_input: None,
@@ -343,6 +348,7 @@ impl Default for Editor {
             generated_insert_run: false,
             last_command: None,
             previous_substitute: None,
+            substitute_pattern: None,
             previous_replacement: None,
             search_pattern: None,
             search_highlights: None,
@@ -363,6 +369,7 @@ impl Default for Editor {
             rows: 24,
             command_line: None,
             command_line_typed: false,
+            command_line_register: false,
         }
     }
 }

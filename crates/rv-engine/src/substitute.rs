@@ -18,7 +18,6 @@ pub struct SubstituteOptions {
 
 #[derive(Clone)]
 pub(super) struct PreviousSubstitute {
-    pattern: Option<String>,
     replacement: String,
     options: SubstituteOptions,
 }
@@ -177,10 +176,7 @@ impl Editor {
         }
         let options = self.previous_substitute_options();
         self.prepare_substitute(Some(""), options)?;
-        self.previous_substitute
-            .as_mut()
-            .expect("prepared join")
-            .pattern = Some(r"\n".into());
+        self.substitute_pattern = Some(r"\n".into());
         self.set_search_pattern(r"\n".into());
         let first = lines.start;
         let count = (lines.end + 1).min(self.buffer().line_count()) - first;
@@ -283,7 +279,6 @@ impl Editor {
                 previous.replacement = source.into();
             } else {
                 self.previous_substitute = Some(PreviousSubstitute {
-                    pattern: None,
                     replacement: source.into(),
                     options: SubstituteOptions::default(),
                 });
@@ -319,10 +314,7 @@ impl Editor {
             None if options.use_last_pattern => self.search_pattern.as_ref().map(|s| s.as_str()),
             Some("") => self.search_pattern.as_ref().map(|s| s.as_str()),
             Some(pattern) => Some(pattern),
-            None => self
-                .previous_substitute
-                .as_ref()
-                .and_then(|p| p.pattern.as_deref()),
+            None => self.substitute_pattern.as_deref(),
         }
         .ok_or("直前の置換・検索がありません")?
         .to_owned();
@@ -331,7 +323,7 @@ impl Editor {
             .as_mut()
             .expect("prepared substitution");
         let source = previous.replacement.clone();
-        previous.pattern = Some(pattern.clone());
+        self.substitute_pattern = Some(pattern.clone());
         // Reusing the existing substitute slot does not change Native's last_idx.
         if new_pattern {
             self.set_search_pattern(pattern.clone());
@@ -429,7 +421,7 @@ impl Editor {
             }
         }
         if planned.is_empty() {
-            return if options.suppress_error {
+            return if options.suppress_error || self.global.is_some() {
                 Ok(())
             } else {
                 Err("置換パターンが見つかりません".into())
@@ -501,6 +493,7 @@ impl Editor {
                 byte: 0,
             },
         );
+        self.global_beginline();
         self.buffers[id].set_change_mark(before);
         self.set_cursor(Pos {
             line: last,
@@ -513,4 +506,57 @@ impl Editor {
         self.check_pcmark();
         Ok(())
     }
+}
+
+pub(super) fn lowercase_text(text: &ByteText) -> ByteText {
+    fn scalar(bytes: &[u8], at: usize) -> (char, usize) {
+        let first = bytes[at];
+        if matches!(first, 0xc0 | 0xc1)
+            && bytes.get(at + 1).is_some_and(|b| (0x80..=0xbf).contains(b))
+        {
+            return (char::from(((first & 1) << 6) | (bytes[at + 1] & 63)), 2);
+        }
+        let width = match first {
+            0xc2..=0xdf => 2,
+            0xe0..=0xef => 3,
+            0xf0..=0xf4 => 4,
+            _ => 1,
+        };
+        if let Some(part) = bytes.get(at..at + width)
+            && let Ok(text) = std::str::from_utf8(part)
+        {
+            return (text.chars().next().unwrap(), width);
+        }
+        (char::from(first), 1)
+    }
+    fn composing_width(bytes: &[u8], at: usize) -> usize {
+        let mut width = scalar(bytes, at).1;
+        while at + width < bytes.len() {
+            let (next, length) = scalar(bytes, at + width);
+            if !rv_core::is_composing(next) {
+                break;
+            }
+            width += length;
+        }
+        width
+    }
+    let mut bytes = text.to_bytes();
+    let mut at = 0;
+    let mut remaining = bytes.len();
+    while remaining > 0 && at < bytes.len() {
+        remaining = remaining.saturating_sub(composing_width(&bytes, at));
+        let (before, width) = scalar(&bytes, at);
+        let after = case::Case::Lower.convert(before);
+        if before != after {
+            if before < '\u{80}' && after < '\u{80}' {
+                // Native swapcharのASCII経路は元の先頭byteだけを書き換える。
+                bytes[at] = after as u8;
+            } else {
+                let mut encoded = [0; 4];
+                bytes.splice(at..at + width, after.encode_utf8(&mut encoded).bytes());
+            }
+        }
+        at += composing_width(&bytes, at);
+    }
+    ByteText::from_bytes(&bytes)
 }

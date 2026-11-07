@@ -90,6 +90,9 @@ pub enum Command {
         entry: InsertEntry,
         count: Option<u32>,
     },
+    LowercaseVisual {
+        count: Option<u32>,
+    },
     Undo {
         count: Option<u32>,
     },
@@ -418,6 +421,9 @@ impl Parser {
         }
         let count = self.count();
         if visual {
+            if c == 'u' {
+                return Parse::Done(Command::LowercaseVisual { count });
+            }
             return if matches!(c, 'v' | 'V') {
                 Parse::Done(Command::EnterVisual {
                     linewise: c == 'V',
