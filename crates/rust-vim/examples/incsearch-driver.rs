@@ -51,7 +51,7 @@ fn run(case: &Value) -> Value {
     for row in 0..editor.buffer().line_count() {
         let line = editor.buffer().line_content(row).unwrap();
         let mut col = 0;
-        for (byte, c) in line.char_indices() {
+        for (byte, grapheme) in line.graphemes() {
             let style = frame.display_style(col, row as u16).unwrap();
             let style = match style {
                 Style::Search => "s",
@@ -60,14 +60,14 @@ fn run(case: &Value) -> Value {
                 _ => "",
             };
             if !style.is_empty() {
-                for at in byte..byte + c.len_utf8() {
+                for at in byte..byte + grapheme.len() {
                     painted.push(json!([offset + at, style]));
                 }
             }
-            col += if c == '\t' {
+            col += if grapheme == "\t" {
                 8 - col % 8
             } else {
-                unicode_width::UnicodeWidthChar::width(c).unwrap_or(1) as u16
+                unicode_width::UnicodeWidthStr::width(grapheme.as_ref()).max(1) as u16
             };
         }
         let style = match frame.display_style(col, row as u16).unwrap() {

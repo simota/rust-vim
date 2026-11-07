@@ -97,3 +97,29 @@ fn incsearch_paints_the_current_wide_match_and_cancel_restores_saved_search() {
     assert_eq!(restored.cell(5, 0).unwrap().style, Style::Search);
     assert!((0..20).all(|col| restored.cell(col, 0).unwrap().style != Style::IncSearch));
 }
+
+#[test]
+fn indexed_preview_scrolls_to_the_grapheme_containing_a_native_byte_end() {
+    let text = format!("z\n{}ẞ{}", "a".repeat(9), "b".repeat(5000));
+    let mut editor = editor(&text, "missing", 10);
+    editor.set_option("is", OptionValue::Bool(true)).unwrap();
+    editor.handle(Event::Resize { cols: 10, rows: 2 });
+    for c in r"/ß\c".chars() {
+        for effect in editor.handle(Event::Key(Key::Char(c))) {
+            if let Effect::SearchHighlights(request) = effect {
+                editor.handle(Event::SearchHighlighted {
+                    request: request.id,
+                    result: request.run(|| false).map(|result| result.unwrap()),
+                });
+            }
+        }
+    }
+    assert_eq!(editor.cursor(), (1, 11));
+    let mut renderer = rv_view::Renderer::default();
+    renderer.prepare(&mut editor);
+    let window = editor.window(editor.active_window_id()).unwrap();
+    assert_eq!((window.topline(), window.top_screen_row()), (1, 0));
+    let mut frame = Frame::new(0, 0);
+    renderer.render(&editor, &mut frame);
+    assert_eq!(frame.cell(9, 0).unwrap().style, Style::IncSearch);
+}

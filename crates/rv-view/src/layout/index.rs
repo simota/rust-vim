@@ -140,6 +140,7 @@ impl Index {
         cursor: Option<usize>,
     ) -> (usize, usize) {
         let text = buffer.line_content(line).expect("layout line");
+        let cursor = cursor.map(|byte| text.floor_boundary(byte));
         if text.len_bytes() < STRIDE {
             return measure(text, self.cols, cursor);
         }

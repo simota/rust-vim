@@ -13,7 +13,9 @@ import tempfile
 import termios
 import time
 
-assert subprocess.check_output(['vim', '--version'], text=True).startswith('VIM - Vi IMproved 8.2 ')
+vim = os.environ.get('RV_REGEX_VIM', 'vim')
+vim_version = subprocess.check_output([vim, '--version'], text=True)
+assert vim_version.startswith('VIM - Vi IMproved 8.2 ')
 cases = []
 def add(keys, text='foo xx foo\nlast old', **options):
     cases.append({'text': text, 'keys': keys, 'incsearch': True, 'hlsearch': True, **options})
@@ -42,6 +44,11 @@ for keys in [r'/\Mfoo\|', r'/\Vfoo\|', r'/[\v]\|', r'/foo\|\M', r'/foo\|/e\v|',
              r'v/\%V.', r'v/\%Vfoo', r'vl/\%V.', 'v/foo\x1b', 'v/foo\r',
              '/foo\x7f\x7f\x7f\x7f', '/missing\x7f\x7f\x7f\x7f\x7f\x7f\x7ffoo']:
     add(keys)
+
+# Keep every original state, and include Native literal byte ends.
+for text, pattern in [('ẞ ẞ', 'ß'), ('S\nS', 'ſ'), ('k\nk', 'K'), ('ẞ́ ẞ́', 'ß')]:
+    for suffix in ['', '\r', '\x1b', '\x03', '/e', '/e\r']:
+        add('/' + pattern + r'\c' + suffix, text=text)
 
 native = []
 with tempfile.TemporaryDirectory(prefix='rust-vim-incsearch-') as directory:
@@ -109,7 +116,7 @@ call writefile(['ready'],'ready')
             (root / file).unlink(missing_ok=True)
         master, slave = pty.openpty()
         fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack('HHHH', 24, 80, 0, 0))
-        process = subprocess.Popen(['vim', '-Nu', 'NONE', '-N', '-n', '-i', 'NONE', '-S', 'probe.vim'],
+        process = subprocess.Popen([vim, '-Nu', 'NONE', '-N', '-n', '-i', 'NONE', '-S', 'probe.vim'],
                                    cwd=root, stdin=slave, stdout=slave, stderr=slave,
                                    env={**os.environ, 'TERM': 'xterm-256color'})
         def wait_file(path):
@@ -147,7 +154,7 @@ call writefile(['ready'],'ready')
         if (index + 1) % 20 == 0:
             print(f'Native incsearch observed {index+1}/{len(cases)}', flush=True)
 rust = json.loads(subprocess.check_output(['target/debug/examples/incsearch-driver'], input=json.dumps(cases).encode()))
-Path('target/incsearch-differential.json').write_text(json.dumps({'cases': cases, 'vim': native, 'rust': rust}, ensure_ascii=False, indent=2))
+Path('target/incsearch-differential.json').write_text(json.dumps({'vim_executable': vim, 'vim_version': vim_version, 'cases': cases, 'vim': native, 'rust': rust}, ensure_ascii=False, indent=2))
 assert len(native) == len(rust) == len(cases)
 for index, (case, expected, actual) in enumerate(zip(cases, native, rust)):
     assert actual == expected, json.dumps({'case': index, 'input': case, 'vim': expected, 'rust': actual}, ensure_ascii=False)

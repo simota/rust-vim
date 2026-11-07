@@ -40,7 +40,7 @@ fn preview_moves_to_match_end_and_preserves_search_register_and_marks() {
     let mut editor = editor(true);
     let mark = editor.mark('\'');
     keys(&mut editor, "/foo");
-    assert_eq!(editor.cursor(), (0, 9));
+    assert_eq!(editor.cursor(), (0, 10));
     assert_eq!(editor.search_preview().unwrap().range, 7..10);
     assert!(editor.search_highlights().unwrap().contains(0));
     assert_eq!(
@@ -61,7 +61,7 @@ fn preview_moves_to_match_end_and_preserves_search_register_and_marks() {
 fn incsearch_without_hlsearch_highlights_only_the_selected_match() {
     let mut editor = editor(false);
     keys(&mut editor, "?foo");
-    assert_eq!(editor.cursor(), (0, 9));
+    assert_eq!(editor.cursor(), (0, 10));
     assert!(editor.search_highlights().is_none());
     assert_eq!(editor.search_preview().unwrap().range, 7..10);
     keys(&mut editor, "\x1b");
@@ -145,11 +145,11 @@ fn empty_alternatives_suppress_full_highlights_but_keep_the_selected_character()
 }
 
 #[test]
-fn empty_line_end_preview_uses_the_normalized_start_but_line_start_has_no_area() {
+fn empty_line_end_preview_stays_at_eol_and_line_start_has_no_area() {
     let mut editor = Editor::with_text("a\nb\nc".into());
     editor.set_option("is", OptionValue::Bool(true)).unwrap();
     keys(&mut editor, "/$");
-    assert_eq!(editor.search_preview().unwrap().range, 2..3);
+    assert_eq!(editor.search_preview().unwrap().range, 3..4);
     keys(&mut editor, "\x1b/^");
     assert_eq!(editor.search_preview().unwrap().range, 2..2);
 }
@@ -185,4 +185,66 @@ fn delayed_preview_replies_cannot_overwrite_new_input_or_a_cancelled_prompt() {
     assert_eq!(editor.cursor(), (0, 0));
     assert!(editor.search_preview().is_none());
     assert!(editor.search_highlights().unwrap().contains(16));
+}
+
+#[test]
+fn unicode_preview_keeps_the_eol_until_commit_or_cancel() {
+    let mut editor = Editor::with_text("日本 x 日本\nlast".into());
+    editor.set_option("is", OptionValue::Bool(true)).unwrap();
+    keys(&mut editor, "/日本");
+    assert_eq!(editor.cursor(), (0, 15));
+    assert_eq!(editor.search_preview().unwrap().range, 9..15);
+    keys(&mut editor, "\x1b");
+    assert_eq!(editor.cursor(), (0, 0));
+    keys(&mut editor, "/日本\r");
+    assert_eq!(editor.cursor(), (0, 9));
+}
+
+#[test]
+fn byte_width_literal_previews_preserve_captures_and_restore_the_edit_cursor() {
+    for (text, query, cursor, range) in [
+        ("ẞ ẞ", r"/ß\c", (0, 6), 4..6),
+        ("S\nS", r"/ſ\c", (1, 1), 2..3),
+        ("k\nk", r"/K\c", (1, 1), 2..3),
+        ("ẞ́ ẞ́", r"/ß\c", (0, 8), 6..8),
+    ] {
+        let mut editor = Editor::with_text(text.into());
+        editor.set_option("is", OptionValue::Bool(true)).unwrap();
+        keys(&mut editor, query);
+        assert_eq!(editor.cursor(), cursor, "{text} {query}");
+        assert_eq!(editor.search_preview().unwrap().range, range);
+        assert_eq!(editor.buffer().text(), text);
+        keys(&mut editor, "\x1b");
+        assert_eq!(editor.cursor(), (0, 0));
+        keys(&mut editor, &format!("{query}\r"));
+        assert!(
+            editor
+                .buffer()
+                .pos_to_byte(Pos {
+                    line: editor.cursor().0,
+                    byte: editor.cursor().1
+                })
+                .is_some()
+        );
+    }
+}
+
+#[test]
+fn end_offsets_compare_against_the_whole_start_character() {
+    for (text, query, range, target) in [
+        ("ẞ ẞ", r"/ß\c/e", 4..6, (0, 4)),
+        ("ẞ́ ẞ́", r"/ß\c/e", 6..8, (0, 6)),
+        ("日日", r"/日/e", 3..6, (0, 3)),
+    ] {
+        let mut editor = Editor::with_text(text.into());
+        editor.set_option("is", OptionValue::Bool(true)).unwrap();
+        keys(&mut editor, query);
+        assert_eq!(
+            editor.search_preview().unwrap().range,
+            range,
+            "{text} {query}"
+        );
+        keys(&mut editor, "\r");
+        assert_eq!(editor.cursor(), target, "{text} {query}");
+    }
 }

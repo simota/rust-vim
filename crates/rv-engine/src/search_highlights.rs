@@ -17,7 +17,9 @@ pub struct IncSearchRequest {
 }
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SearchPreviewMatch {
+    /// 実在する捕捉byteの領域。UTF-8途中の終端も含む。
     pub range: Range<usize>,
+    /// 入力中の報告位置。編集時は保存したoriginへ戻してから処理する。
     pub cursor: Pos,
 }
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -322,7 +324,7 @@ impl Editor {
                 chain.is_none(),
                 cancelled,
             );
-            let (next, _, mut range) = match found {
+            let found = match found {
                 Ok(found) => found,
                 Err(crate::search::SearchFailure::NotFound) => {
                     return Ok(None);
@@ -334,23 +336,18 @@ impl Editor {
                 else {
                     return Err("検索の;の後には/か?が必要です".into());
                 };
-                position = next;
+                position = found.target;
                 forward = delimiter == '/';
                 query = &next_query[1..];
             } else {
-                let cursor = self
-                    .buffer()
-                    .byte_to_pos(range.end)
-                    .expect("preview match end");
-                let start = if input.selection.is_some() {
-                    next
-                } else {
-                    self.normal_search_position(next)
-                };
-                range.start = self
-                    .buffer()
-                    .pos_to_byte(start)
-                    .expect("preview match start");
+                let mut cursor = found.end;
+                cursor.byte = cursor.byte.min(
+                    self.buffer()
+                        .line_content(cursor.line)
+                        .expect("preview match line")
+                        .len_bytes(),
+                );
+                let mut range = found.range;
                 let snapshot = self.buffer().snapshot();
                 if range.is_empty()
                     && cursor.byte > 0
@@ -359,14 +356,7 @@ impl Editor {
                 {
                     range.end += character.len_utf8();
                 }
-                return Ok(Some(SearchPreviewMatch {
-                    range,
-                    cursor: if input.selection.is_some() {
-                        cursor
-                    } else {
-                        self.normal_search_position(cursor)
-                    },
-                }));
+                return Ok(Some(SearchPreviewMatch { range, cursor }));
             }
         }
     }

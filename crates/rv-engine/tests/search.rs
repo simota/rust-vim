@@ -177,3 +177,26 @@ fn search_skips_reported_positions_inside_the_current_grapheme() {
     keys(&mut editor, "n");
     assert_eq!(editor.cursor(), (0, 4));
 }
+
+#[test]
+fn repeated_offset_searches_keep_context_from_each_native_search_attempt() {
+    let mut editor = Editor::with_text("日日".into());
+    keys(&mut editor, "/日/e+1\r");
+    assert_eq!(editor.cursor(), (0, 3));
+    assert_eq!(editor.mark('\''), Some(rv_core::Pos { line: 0, byte: 0 }));
+    keys(&mut editor, "n");
+    assert_eq!(editor.cursor(), (0, 3));
+    assert_eq!(editor.mark('\''), Some(rv_core::Pos { line: 0, byte: 3 }));
+    keys(&mut editor, "N");
+    assert_eq!(editor.cursor(), (0, 3));
+    assert_eq!(editor.mark('\''), Some(rv_core::Pos { line: 0, byte: 3 }));
+}
+
+#[test]
+fn character_offsets_cross_the_whole_composing_sequence() {
+    let mut editor = Editor::with_text("ẞ́ ẞ́".into());
+    keys(&mut editor, r"/ß\c/e+1");
+    keys(&mut editor, "\rnN");
+    assert_eq!(editor.cursor(), (0, 5));
+    assert_eq!(editor.mark('\''), Some(rv_core::Pos { line: 0, byte: 6 }));
+}

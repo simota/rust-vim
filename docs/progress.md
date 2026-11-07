@@ -2,9 +2,9 @@
 
 ## 現在
 
-M0/M1/M2の実装とローカル通過条件を完了。M3はEx/非同期I/O/名前展開/基本編集、正規表現、同期検索とhlsearch/incsearchを実装した。固定UnicodeのPOSIX/casefold/smartcase、literal高速経路のbyte終端を修正した。最新workspaceは817件/ignore0、fmt・clippy・build成功。固定Vim 8.2.3995 bigへ正規表現30,637件/通常検索224件/全Unicode所属が一致する。Parser fuzzは1,801秒・7,346,353回をクラッシュなしで完走した。
+M0/M1/M2の実装とローカル通過条件を完了。M3はEx/非同期I/O/名前展開/基本編集、正規表現、同期検索とhlsearch/incsearchを実装した。固定Unicode、literal byte終端に続き、固定Vimのincsearchの行末/UTF-8途中位置、文字offsetと再検索の前位置マークを修正した。最新workspaceは823件/ignore0、fmt・clippy・build成功。固定Vim 8.2.3995 bigへ通常検索248件/入力143件/ハイライト79件、pty13件が成功した。正規表現30,637件/全Unicode所属の確定記録も末尾を参照する。Parser fuzzは1,801秒・7,346,353回をクラッシュなしで完走済み。
 
-固定Vimで既存incsearch119件を再検証すると33件が不一致で、未解決。追加パッチ付きローカルVimでは従来119件を含むNative/ptyが成功するが、固定基準の成功へ読み替えない。未対応構文の拒否の監査、置換/global/normal/マッピング、setのローカル定義/値とファイルMVP残件、M3全体の差分条件、M4/M5、最新cloneでの全CI/リリース検証は未達。goal active/PARTIAL。
+次の先頭候補監査60件で、捕捉/反復/選択肢とKelvin/long sに22不一致を再現しており、未解決。未対応構文の拒否の監査、置換/global/normal/マッピング、setのローカル定義/値とファイルMVP残件、M3全体の差分条件、M4/M5、最新cloneでの全CI/リリース検証は未達。goal active/PARTIAL。
 
 ## 作業の範囲と検証計画
 
@@ -12,9 +12,9 @@ M0/M1/M2の実装とローカル通過条件を完了。M3はEx/非同期I/O/名
 
 ## 次の作業
 
-次は固定Vim 8.2.3995 bigで見つかったincsearch33反例を切り分け、先行テストから修正する。/tmp/rust-vim-casefold-fixed-incsearch-before.jsonに全119入力/Native/Rustを保存した。29件はcursorだけ、3件はcursorとpainted、1件はpaintedだけが違う。例は/fooの行末プレビューでNative col11に対しRust col10。追加パッチ付きVimへの追従と固定基準との差をソース/独立観測で検証し、差異リストや人の確認待ちへ移さない。
+次は正規表現の先頭候補の60診断/22不一致を先行テストから修正する。/tmp/rust-vim-regstart-probe.jsonに固定Native/Rust/全60入力と生捕捉byteを保存した。例は\(k\)\c対KelvinがNativeで不成立/Rustだけ成立。bare literal用の経路だけでなく、固定nfa_get_regstart/cstrchrとNFAが開始状態を追加する条件を確認する。既存のfold同値類自体をASCIIへ狭めて解決した扱いにしない。
 
-その後、正規表現の未対応構文拒否/先頭候補最適化を監査し、置換/global/マッピング、setのローカル定義/値、ファイル名補完/制御文字とfilename残構文へ進む。既存のEx差分をMVP各コマンド5件以上/合計100件以上のM3全体条件の達成とは扱わない。engineからrv-exへの逆依存とライブラリのI/Oを追加しない。Parser fuzzは終了済みで、実行中と扱わない。
+その後、未対応構文拒否を監査し、置換/global/normal/マッピング、setのローカル定義/値、ファイル名補完/制御文字とfilename残構文へ進む。既存のEx差分をMVP各コマンド5件以上/合計100件以上のM3全体条件の達成とは扱わない。engineからrv-exへの逆依存とライブラリのI/Oを追加しない。Parser fuzzは終了済みで、実行中と扱わない。
 
 ## 最新M2の検証証拠
 
@@ -1728,3 +1728,26 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - 同-docker-build-result.jsonは01:02:41.734065Z returncode0、rust-vim-casefold-ci image SHA256=76b6868bb255ee44cf0b24465b741d0a8c39287a8b35eb3f1d48b4a6eef61652。Dockerfileのbig構成が実際にbuildできた。同-docker-reference-check-result.jsonは01:03:20.113904Z returncode0。networkなしのcontainerでpatches1..3995/+arabic/+clipboard/+X11を検査し、Ã一致/ß対ẞの生byte終端/k対Kelvin不一致/dotのArabic結合を独立観測した。これはDocker全CIや最新cloneの最終条件の代用ではない。
 
 - 変更の監査では、全30,637入力のartifact一致と旧8,329/28,747入力の先頭維持をプログラムで確認した。Rust各ファイルは変更crate/817 workspace/Native/全scalar/捕捉byte/ハイライト/検索の該当証拠へ、生成器は--checkへ、Dockerfileは実build/container観測へ対応させる。固定incsearch33不一致は別の未解決項目として全件保持する。依存/core変更/追加TODO/FIXME/DEFERRED/ignore/allow抑制なし、git diff --check成功。生成Python cacheと一時NFA debugログだけを一時領域へ整理し、fuzzのseeds/corpus/artifactsを残した。23変更ファイルのhashとterminal結果を/tmp/rust-vim-casefold-audit.jsonへ保存する。最新cloneの全CI/リリース条件は未達、人の確認待ちは5件のまま、今回もprogress/goal active/PARTIAL。
+
+
+## 固定基準のincsearch終端・空一致・byte幅（2026-11-07）
+
+- 前turnはe88265cでcasefold/literal byte終端/基準bigをコミットしたprogress。作業指示と現在/末尾の記録を再読し、coding-debug/implementで固定incsearch33反例へ戻った。ゴール全体と人の確認待ち5件を保ち、質問/外部送信/agent委譲なしで進める。
+- 先行同-incsearch-tests-before-result.jsonは01:08:23.474932Z returncode101。固定Vimの行末位置へ既存3期待値を訂正し、Unicodeの行末/確定/取消を追加すると4テストが失敗した。固定ex_getln.cはmatch_endの行末を保持し、RustはNormal用の正規化で1文字戻していた。プレビュー開始/終端のNormal補正を除くと、同-incsearch-tests-after-result.jsonが01:08:35.716324Z returncode0、保存済み同一119入力/全fieldの比較も不一致0となった。
+- 独立固定Native4観測（/tmp/rust-vim-fixed-incsearch-partial-native-observed.json）で、ß\c対ẞのプレビュー終端はUTF-8途中、ſ/K対ASCIIの行外終端は表示cursorだけ行末に制限されることを確認した。先行同-incsearch-byte-tests-before-result.jsonは01:10:24.187963Z returncode101で旧byte_to_posのpanicを再現。同期検索の内部結果へ実捕捉と報告終端を分けて持たせると、入力/確定/取消を含む単体が成功した（同-incsearch-byte-tests-after-result.json）。本文UTF-8/Transaction検査は維持し、入力中のpreview位置だけの例外を設計へ記録した。
+- 元119件を先頭へ保ち、4 byte幅ケースの入力/Enter/Escape/Ctrl-C/e/e確定の24件を追加した143件を比較。同-incsearch-native-result.jsonは01:13:01.770629Z returncode1、6不一致（/tmp/rust-vim-incsearch-byte-after-first.json）。/eではNativeが開始文字の全byte幅をextra_colへ使うため、raw終端を単純に現在位置+1へ比べる実装が誤っていた。先行同-incsearch-offset-tests-before-result.jsonは01:14:43.399717Z returncode101。開始文字幅で比較すると同-incsearch-offset-tests-after-result.jsonは01:15:00.478971Z returncode0となった。
+- 結合文字のpainted差はdriver側でchar_indicesを別セルとして読んでいたためだった。Native split(,'\zs')は構成文字を含む書記素を返す。Rust driverも同じ書記素とFrameの表示スタイルを読み、旧入力と全byteの比較を維持する。最新版driverと保存済み143 Native観測は/tmp/rust-vim-incsearch-byte-after-second.jsonで不一致0。Live最終検証は別途行う。
+- UTF-8途中のpreview位置でindexed rendererが字形の次へスクロールすることも先行単体で再現した。同-incsearch-view-before-result.jsonは01:16:36.562573Z returncode101（折り返し境界でtop_screen_row1対0）。描画と索引計測だけbyteを含む書記素へ写し、表示cursorの報告値自体を変えない。同-incsearch-view-after-result.jsonは01:16:48.326358Z returncode0でrv-viewの検索表示6件が成功。元の本文/編集位置は維持する。
+- 同-incsearch-checks-result.jsonは01:12:42.266887Z returncode0だったが、後続の/e/driver/表示修正を含まない。最終同-incsearch-complete-checks-result.json（session72487）を変更crateと全workspace/fmt/clippy/buildで実行中。追加の通常検索24件を元224件へ足した248件、入力143件、既存ハイライト79/pty13も固定基準で実行し、終了後に確定する。M3他残件/M4/M5/最新clone全条件は未達、goal active/PARTIAL。
+
+- 同-incsearch-complete-checks-result.jsonは01:17:44.601883Z returncode0。変更engine/view、fmt、workspace/all-targets/all-features clippy -D warnings、workspace/all-features 821 tests/ignore0、全feature build、各driver build、ci.shのsh -nが成功。最終固定Native/ptyはsession42068（同-incsearch-complete-native-result.json）で継続しており、終了前に成功へ数えない。
+- 次の正規表現監査を独立read-onlyで進め、/tmp/rust-vim-regstart-probe.jsonの60入力で先頭候補最適化の不一致を再現した（同-regstart-probe-result.json、01:19:20.464947Z returncode1）。bare literalではなく捕捉/反復/選択肢で、\(k\)\c対Kelvin等がRustだけで一致する。不一致は22件。固定nfa_get_regstart/cstrchrと既存NFAの先頭候補条件を次に切り分ける。今回のincsearch修正で正規表現全体を完了とは扱わず、元入力/全捕捉byte/errorを残す。
+
+- 同-incsearch-complete-native-result.jsonは01:19:41.461454Z returncode1。通常検索の追加case227（日日、/日/e+1後nN）で、cursorは一致したが前位置マークが異なった。固定nv_next/normal_searchは同位置の成功を2回実行し、その都度setpcmarkする。一方Rustは最後だけcommitしていた。先行同-incsearch-marks-before-result.jsonが01:21:05.352124Z returncode101、初回成功のマーク更新を残すと同-incsearch-marks-after-result.jsonは01:21:11.590767Z returncode0。失敗入力/全fieldは/tmp/rust-vim-incsearch-offset-marks-before.jsonへ保持した。
+- 追加通常検索24件の同-incsearch-search-extra-result.jsonは01:21:34.953448Z returncode1で、結合文字付き/e+1のcursor差を再現した。固定inc/incl/declとutfc_ptr2lenでは構成文字をまとめて進むが、Rustのoffsetはchar_indicesで分けていた。先行同-incsearch-compose-offset-before-result.jsonは01:23:17.292067Z returncode101。既定カーソルと同じ書記素単位でoffsetを進め、開始文字幅も構成文字を含めて比較すると同-incsearch-compose-offset-after-result.jsonは01:23:26.014251Z returncode0。元24件を同-incsearch-search-extra-final-result.jsonで再検証した。最終の検査/248通常検索/143入力/79表示/pty13は後続の同-incsearch-verified-checks-result.jsonと同-incsearch-final-native-result.jsonを正とする。
+
+- 同-incsearch-search-extra-final-result.jsonは01:23:52.539408Z returncode0で追加通常検索24件が全state/元file bytes一致。最終同-incsearch-verified-checks-result.jsonは01:24:19.250519Z returncode0、変更engine/view、fmt、全target/allfeature clippy -D warnings、workspace823 tests/ignore0、全feature/driver build、ci.sh sh -n成功。以降のRust変更はSearchPreviewMatchのdocコメントだけで、fmtを再確認する。元の通常224/入力119が現在248/143の先頭へ同じ順序/入力で残ることもプログラムで検査した。
+
+- 最終同-incsearch-final-native-result.jsonは01:27:37.879384Z returncode0。固定Vim8.2.3995 bigで通常検索248（全文/cursor/全43register/71mark/元file bytes）、入力143（pending/commit/cancel/全文/cursor/保存pattern/command/全byte style）、ハイライト79、検索pty11/hlsearch pty1/incsearch pty1と端末復元が成功した。元の33反例と追加byte終端/offset/マークのケースを除いていない。入力143のartifactは実際の参照version/pathも保存する。通常検索/入力の既存224/119を同じ先頭に保つことも照合した。
+- 今回の変更はengineの内部検索結果/preview/offset/マーク、viewの表示位置変換、driverと差分script、先行単体、文書。変更crateと823 workspace、固定Native/ptyを該当ファイルの証拠へ対応させる。rv-regex/core/依存/Parserは変更しておらず、この修正でParser fuzzや正規表現30,637の全source一致を新たに主張しない。次の先頭候補22反例は別の未解決項目へ保持する。最新clone全CI/リリース検証は未達、人の確認待ちは5件のまま、今回もprogress/goal active/PARTIAL。
+- 14変更ファイルを変更crate/全workspace/固定Native/pty、または文書の実測照合へ対応させた。元224/119入力の維持と現在143入力のartifact一致、全field等価を監査し、/tmp/rust-vim-incsearch-audit.jsonへterminal結果とsource hashを保存した。依存/core/regex/Parser変更、追加TODO/FIXME/DEFERRED/ignore/allow抑制なし、git diff --check成功。生成Python cacheだけを除去し、fuzz corpus/seeds/artifactsは維持した。次のregstart22反例とM3〜M5/最終clone条件は開いたまま、goal active/PARTIAL。

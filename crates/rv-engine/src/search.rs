@@ -28,7 +28,13 @@ struct SearchPositions<'a> {
     buffer: &'a rv_core::Buffer,
     line: Option<(usize, usize, usize)>,
 }
-type SearchCandidate = ((u8, usize, usize), Pos, std::ops::Range<usize>);
+type SearchCandidate = ((u8, usize, usize), Pos, std::ops::Range<usize>, Pos);
+pub(super) struct SearchMatch {
+    pub target: Pos,
+    pub wrapped: bool,
+    pub range: std::ops::Range<usize>,
+    pub end: Pos,
+}
 impl SearchPositions<'_> {
     fn at(&mut self, byte: usize) -> Pos {
         if let Some((start, end, line)) = self.line
@@ -335,6 +341,7 @@ impl Editor {
             && !self.search_offset.line
             && self.normal_search_position(next) == before
         {
+            self.set_pcmark();
             result =
                 self.find_search_position(before, forward, count.unwrap_or(1).saturating_add(1));
         }
@@ -399,7 +406,7 @@ impl Editor {
                 .line_content(position.line)
                 .expect("offset line");
             if amount > 0 {
-                for (at, _) in line.char_indices().filter(|(at, _)| *at > position.byte) {
+                for (at, _) in line.graphemes().filter(|(at, _)| *at > position.byte) {
                     remaining -= 1;
                     if remaining == 0 {
                         position.byte = at;
@@ -415,12 +422,12 @@ impl Editor {
                 remaining -= 1;
             } else {
                 let before = line
-                    .char_indices()
+                    .graphemes()
                     .take_while(|(at, _)| *at < position.byte)
                     .count();
                 if remaining <= before as u128 {
                     position.byte = line
-                        .char_indices()
+                        .graphemes()
                         .nth(before - remaining as usize)
                         .expect("offset character")
                         .0;
@@ -436,7 +443,7 @@ impl Editor {
                     .buffer()
                     .line_content(position.line)
                     .expect("previous line")
-                    .char_indices()
+                    .graphemes()
                     .last()
                     .map_or(0, |(at, _)| at);
                 remaining -= 1;
@@ -451,7 +458,7 @@ impl Editor {
         count: u32,
     ) -> Result<(Pos, bool), String> {
         self.find_search_match(position, forward, count, false, &mut || false)
-            .map(|(position, wrapped, _)| (position, wrapped))
+            .map(|found| (found.target, found.wrapped))
             .map_err(|error| error.to_string())
     }
     pub(super) fn find_search_match(
@@ -461,7 +468,7 @@ impl Editor {
         count: u32,
         preview: bool,
         cancelled: &mut dyn FnMut() -> bool,
-    ) -> Result<(Pos, bool, std::ops::Range<usize>), SearchFailure> {
+    ) -> Result<SearchMatch, SearchFailure> {
         let pattern = self
             .search_pattern
             .as_ref()
@@ -488,6 +495,7 @@ impl Editor {
         let mut wrapped = false;
         let byte = self.buffer().pos_to_byte(position).unwrap_or(0);
         let mut selected = byte..byte;
+        let mut selected_end = position;
         for _ in 0..count {
             let line = self
                 .buffer()
@@ -496,6 +504,11 @@ impl Editor {
             let cluster_end = line
                 .next_boundary(line.floor_boundary(position.byte))
                 .unwrap_or(line.len_bytes());
+            let start_width = if self.search_offset.end {
+                cluster_end.saturating_sub(position.byte).max(1)
+            } else {
+                1
+            };
             let mut best: Option<SearchCandidate> = None;
             let mut start = 0;
             let mut index = 0;
@@ -539,7 +552,7 @@ impl Editor {
                 if !forward
                     && outside == 0
                     && consumed > position.line
-                    && best.as_ref().is_some_and(|(rank, _, _)| rank.0 == 0)
+                    && best.as_ref().is_some_and(|(rank, _, _, _)| rank.0 == 0)
                 {
                     break;
                 }
@@ -560,7 +573,11 @@ impl Editor {
                 } else {
                     (compared.line as i128, compared.byte as i128)
                 };
-                let after = compare > (position.line as i128, position.byte as i128);
+                let after = compare
+                    >= (
+                        position.line as i128,
+                        position.byte as i128 + start_width as i128,
+                    );
                 let before = if self.search_offset.end {
                     compare < (position.line as i128, position.byte as i128)
                 } else {
@@ -602,11 +619,16 @@ impl Editor {
                 if let Some(rank) = rank
                     && best
                         .as_ref()
-                        .is_none_or(|(previous, _, _)| rank < *previous)
+                        .is_none_or(|(previous, _, _, _)| rank < *previous)
                 {
-                    best = Some((rank, target, found.range.clone()));
+                    best = Some((
+                        rank,
+                        target,
+                        found.groups[0].clone().expect("whole capture"),
+                        end_pos,
+                    ));
                 }
-                if forward && best.as_ref().is_some_and(|(rank, _, _)| rank.0 == 0) {
+                if forward && best.as_ref().is_some_and(|(rank, _, _, _)| rank.0 == 0) {
                     break;
                 }
                 index += 1;
@@ -642,8 +664,9 @@ impl Editor {
             if cancelled() {
                 return Err("検索を取り消しました".into());
             }
-            let (rank, next, range) = best.ok_or(SearchFailure::NotFound)?;
+            let (rank, next, range, end) = best.ok_or(SearchFailure::NotFound)?;
             selected = range;
+            selected_end = end;
             wrapped |= rank.0 == 1;
             position = next;
             outside = 0;
@@ -657,6 +680,11 @@ impl Editor {
                 .shift_search_position(position, i128::from(self.search_offset.amount))
                 .0;
         }
-        Ok((position, wrapped, selected))
+        Ok(SearchMatch {
+            target: position,
+            wrapped,
+            range: selected,
+            end: selected_end,
+        })
     }
 }

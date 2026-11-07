@@ -58,6 +58,12 @@ for text, pattern in [('ẞ ẞ', 'ß'), ('S\nS', 'ſ'), ('k\nk', 'K'),
                   '?' + pattern + r'\c' + '\rnN',
                   '/' + pattern + r'\c' + '\rnN']:
         cases.append((text, query))
+# SEARCH_END excludes the whole scalar at the starting column.
+for text, pattern in [('日日', '日'), ('ẞ ẞ', r'ß\c'), ('ẞ́ ẞ́', r'ß\c')]:
+    for prefix in ['', 'G$']:
+        for query in ['/' + pattern + '/e\r', '/' + pattern + '/e\rnN',
+                      '?' + pattern + '?e\rnN', '/' + pattern + '/e+1\rnN']:
+            cases.append((text, prefix + query))
 for index,(initial,keys) in enumerate(cases):
     with tempfile.TemporaryDirectory(prefix='rust-vim-search-') as directory:
         root=Path(directory)
