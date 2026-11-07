@@ -1,0 +1,150 @@
+use crate::Editor;
+use std::borrow::Cow;
+use unicode_segmentation::UnicodeSegmentation;
+use unicode_width::UnicodeWidthStr;
+
+pub struct CommandLineEchoCell {
+    pub column: usize,
+    pub text: String,
+    pub width: usize,
+}
+/// 入力本文とは別の表示済みセル。silent中の編集では古い表示が残る。
+#[derive(Default)]
+pub struct CommandLineEcho {
+    pub cells: Vec<CommandLineEchoCell>,
+    pub cursor: Option<usize>,
+    position: usize,
+}
+fn display_grapheme(text: &str) -> Cow<'_, str> {
+    let first = text.chars().next().unwrap_or(' ');
+    if first.is_ascii_control() {
+        Cow::Owned(format!("^{}", char::from(first as u8 ^ 0x40)))
+    } else if ('\u{80}'..='\u{9f}').contains(&first) {
+        Cow::Owned(format!("<{:02x}>", u32::from(first)))
+    } else {
+        Cow::Borrowed(text)
+    }
+}
+fn display_width(text: &str) -> usize {
+    text.graphemes(true)
+        .map(|glyph| display_grapheme(glyph).width())
+        .sum()
+}
+impl CommandLineEcho {
+    fn put(&mut self, text: &str, columns: u16) {
+        for grapheme in text.graphemes(true) {
+            let displayed = display_grapheme(grapheme);
+            let width = displayed.width();
+            if width == 0 {
+                break;
+            }
+            let start = self.position;
+            let end = start + width;
+            if end <= usize::from(columns) {
+                self.cells
+                    .retain(|cell| cell.column + cell.width <= start || cell.column >= end);
+                self.cells.push(CommandLineEchoCell {
+                    column: start,
+                    text: displayed.into_owned(),
+                    width,
+                });
+            }
+            self.position = end;
+        }
+        self.cells.sort_by_key(|cell| cell.column);
+    }
+    pub fn snapshot(prompt: &str, text: &str, columns: u16) -> Self {
+        let mut echo = Self::default();
+        echo.put(prompt, columns);
+        echo.put(text, columns);
+        echo.cursor = Some(echo.position);
+        echo
+    }
+    fn append(&mut self, command: &str, start: usize, silent: bool, columns: u16) {
+        if start == command.len() {
+            return;
+        }
+        let redraw = command
+            .grapheme_indices(true)
+            .map(|(byte, _)| byte)
+            .take_while(|&byte| byte <= start)
+            .last()
+            .unwrap_or(start);
+        self.position = self
+            .position
+            .saturating_sub(display_width(&command[redraw..start]));
+        if silent {
+            self.position += display_width(&command[redraw..]);
+        } else {
+            self.put(&command[redraw..], columns);
+            self.cursor = Some(self.position);
+        }
+    }
+    fn register_prompt(&mut self, columns: u16) {
+        let position = self.position;
+        self.put("\"", columns);
+        self.position = position;
+        self.cursor = Some(position);
+    }
+    fn remove_register_prompt(&mut self) {
+        self.cells.retain(|cell| cell.column != self.position);
+    }
+}
+impl Editor {
+    pub fn command_line_echo(&self) -> Option<&CommandLineEcho> {
+        self.command_line.as_ref()?;
+        self.command_line_echo.as_ref()
+    }
+    pub(super) fn start_command_line_echo(&mut self) {
+        self.command_line_echo = self.input_silent.then(|| CommandLineEcho {
+            position: display_width(self.command_line.as_deref().unwrap_or("")),
+            ..CommandLineEcho::default()
+        });
+    }
+    pub(super) fn prepare_command_line_echo(&mut self) {
+        if self.input_silent
+            && self.command_line_echo.is_none()
+            && let Some(command) = self.command_line.as_deref()
+        {
+            self.command_line_echo = Some(CommandLineEcho::snapshot(
+                self.command_line_prompt(),
+                command,
+                self.cols,
+            ));
+        }
+    }
+    pub(super) fn append_command_line_echo(&mut self, start: usize) {
+        if let (Some(echo), Some(command)) = (&mut self.command_line_echo, &self.command_line) {
+            echo.append(command, start, self.input_silent, self.cols);
+        }
+    }
+    pub(super) fn resize_command_line_echo(&mut self) {
+        if self.input_silent {
+            if let Some(echo) = self.command_line_echo.as_mut() {
+                echo.cells.clear();
+                echo.cursor = None;
+            }
+        } else {
+            self.command_line_echo = None;
+        }
+    }
+    pub(super) fn redraw_command_line_echo(&mut self) {
+        if !self.input_silent {
+            self.command_line_echo = None;
+        }
+    }
+    pub(super) fn command_line_register_echo(&mut self) {
+        if !self.input_silent
+            && let Some(echo) = self.command_line_echo.as_mut()
+        {
+            echo.register_prompt(self.cols);
+        }
+    }
+    pub(super) fn remove_command_line_register_echo(&mut self) {
+        if !self.input_silent
+            && let Some(echo) = self.command_line_echo.as_mut()
+        {
+            echo.remove_register_prompt();
+        }
+    }
+}

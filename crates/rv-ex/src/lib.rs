@@ -64,6 +64,7 @@ pub const COMMANDS: &[CommandDef] = &[
     command!("earlier", "ea", Split),
     command!("later", "lat", Split),
     command!("undolist", "undol", Split),
+    command!("undo", "u", Split),
     command!("buffer", "b", Split),
     command!("split", "sp", Split),
     command!("vsplit", "vs", Split),

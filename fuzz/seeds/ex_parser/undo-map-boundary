@@ -1,0 +1,1 @@
+nmap <silent> Q :s/o/Z/<CR>|u|undo|undol

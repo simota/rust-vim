@@ -108,6 +108,27 @@ pub fn render(editor: &Editor, frame: &mut Frame) {
 }
 fn render_status(editor: &Editor, frame: &mut Frame) {
     let (cols, rows) = frame.dimensions();
+    let command_echo = editor
+        .command_line()
+        .map(|text| rv_engine::CommandLineEcho::snapshot(editor.command_line_prompt(), text, cols));
+    if let Some(echo) = editor.command_line_echo().or(command_echo.as_ref()) {
+        if cols > 0 && rows > 0 {
+            let row = rows - 1;
+            for cell in &echo.cells {
+                if cell.column + cell.width <= usize::from(cols) {
+                    let col = cell.column as u16;
+                    frame.set_cell(col, row, Cell::new(&cell.text, cell.width as u16));
+                    for offset in 1..cell.width {
+                        frame.set_cell(col + offset as u16, row, Cell::new("", 0));
+                    }
+                }
+            }
+            if let Some(column) = echo.cursor {
+                frame.set_cursor(Some((column.min(usize::from(cols - 1)) as u16, row)));
+            }
+        }
+        return;
+    }
     let status = editor.message().map(|message| {
         let mut text: String = message.chars().filter(|c| !c.is_control()).collect();
         match editor.message_acknowledgement() {

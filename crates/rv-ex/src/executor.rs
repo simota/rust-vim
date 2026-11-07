@@ -154,6 +154,15 @@ impl Executor {
                 resolved.clear();
                 continue;
             }
+            if name == "undo" {
+                if command.force || !command.arguments.is_empty() {
+                    return Err("undoの!と履歴番号はまだ扱えません".into());
+                }
+                editor.execute_ex_undo();
+                input = remaining;
+                resolved.clear();
+                continue;
+            }
             if name == "set" {
                 if command.force {
                     return Err("set!は未対応です".into());

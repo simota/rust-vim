@@ -12,6 +12,7 @@ struct Segment {
     next: usize,
     repetitions: u32,
     preparing: u32,
+    silent: bool,
 }
 #[derive(Default)]
 pub(super) struct InputQueue(VecDeque<Segment>);
@@ -23,6 +24,7 @@ impl InputQueue {
             next: 0,
             repetitions: 1,
             preparing: 0,
+            silent: false,
         });
     }
     pub(super) fn take_action(&mut self) -> Option<InputAction> {
@@ -30,6 +32,14 @@ impl InputQueue {
         self.0.pop_front().unwrap().action
     }
     pub(super) fn prepend(&mut self, keys: Vec<QueuedKey>, repetitions: u32) {
+        self.prepend_with_silence(keys, repetitions, self.front_is_silent());
+    }
+    pub(super) fn prepend_with_silence(
+        &mut self,
+        keys: Vec<QueuedKey>,
+        repetitions: u32,
+        silent: bool,
+    ) {
         if !keys.is_empty() && repetitions > 0 {
             self.0.push_front(Segment {
                 action: None,
@@ -37,8 +47,18 @@ impl InputQueue {
                 next: 0,
                 repetitions,
                 preparing: 0,
+                silent,
             });
         }
+    }
+    pub(super) fn front_is_silent(&self) -> bool {
+        self.0.front().is_some_and(|segment| {
+            segment.silent
+                && segment
+                    .keys
+                    .get(segment.next)
+                    .is_some_and(|key| key.source != KeySource::Typed)
+        })
     }
     pub(super) fn prepend_macro(&mut self, keys: Vec<QueuedKey>, repetitions: u32) {
         if keys.is_empty() || repetitions == 0 {
@@ -65,6 +85,7 @@ impl InputQueue {
                 next: 0,
                 repetitions: 1,
                 preparing: 0,
+                silent: false,
             });
         }
     }
@@ -72,14 +93,18 @@ impl InputQueue {
         self.extend(vec![key]);
     }
     pub(super) fn pop_front(&mut self) -> Option<QueuedKey> {
+        self.pop_front_context().map(|(key, _)| key)
+    }
+    pub(super) fn pop_front_context(&mut self) -> Option<(QueuedKey, bool)> {
         self.pop_at(0)
     }
-    fn pop_at(&mut self, index: usize) -> Option<QueuedKey> {
+    fn pop_at(&mut self, index: usize) -> Option<(QueuedKey, bool)> {
         let segment = self.0.get_mut(index)?;
         if segment.action.is_some() {
             return None;
         }
         let key = segment.keys[segment.next];
+        let silent = segment.silent && key.source != KeySource::Typed;
         segment.next += 1;
         if segment.next == segment.keys.len() {
             segment.next = 0;
@@ -88,22 +113,25 @@ impl InputQueue {
                 self.0.remove(index);
             }
         }
-        Some(key)
+        Some((key, silent))
     }
     pub(super) fn has_substitute_response(&self) -> bool {
         self.0.iter().any(|segment| {
             !segment.keys.is_empty() || matches!(segment.action, Some(InputAction::NormalEnd))
         })
     }
-    pub(super) fn pop_substitute_response(&mut self) -> Option<QueuedKey> {
+    pub(super) fn pop_substitute_response(&mut self) -> Option<(QueuedKey, bool)> {
         for index in 0..self.0.len() {
             match self.0[index].action {
                 Some(InputAction::NormalEnd) => {
-                    return Some(QueuedKey {
-                        key: crate::Key::Escape,
-                        source: KeySource::Script,
-                        remap: false,
-                    });
+                    return Some((
+                        QueuedKey {
+                            key: crate::Key::Escape,
+                            source: KeySource::Script,
+                            remap: false,
+                        },
+                        false,
+                    ));
                 }
                 Some(InputAction::GlobalStep) => continue,
                 None => return self.pop_at(index),

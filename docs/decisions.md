@@ -1106,3 +1106,14 @@ literal高速経路のbyte終端がUTF-8途中/行外となる場合は、以前
 - timeoutlen/ttimeoutlenのEx値と公開Duration setterは同じ値表/実行fieldを更新する。型/下限検証とresetを通し、:setで表示だけが変わる状態をなくす。物理Ctrl-Cの強制取消は既定の設計を維持する。
 - timer observerのNative設定はnormal! :setup経由であり、Rootだけexecute_exを直接呼ぶと開始時のcheck_pcmark境界が違う。新しいmapping gateだけex-driverのsetup_as_keysを有効にし、同じ:normal!経路を通す。既存driver利用の既定値と比較fieldを変えない。ESC+aのpty比較では、Nativeに端末コードset <M-a>=ESC aを明示し、設計のAltプロトコルを同じにする。元の誤観測と独立したNative証拠も残す。
 - 現時点でglobal定義の基本実行だけを検証中である。<buffer>/<silent>/<nowait>/<unique>/<special>/<script>/<expr>は黙って無視せず明示拒否し、M3の:map系全体は未完了とする。照会の短いLHS prefixの取りこぼしは独立Nativeの出力で再現して修正した。属性/ローカル/照会の残境界、通常のAlt未割当時の挿入、既存の保存/I/O/マクロとの追加境界は今後の検証対象として維持し、既知差異へ振り替えない。
+
+## マッピング属性の実行契約（2026-11-08）
+
+- buffer-localをBufferId別のtrieへ持ち、実行キューを増やさない。local/globalの候補を同時に調べ、scope→Native entry順にnowaitを判定する。同modeの再定義と共有entryのmode切り分けの順序を区別する。独立Native18+6観測と367/442全状態、31ptyで確認した。
+- silentは論理入力を消さずsegment metadataへ持たせる。Nativeのcmd_silentは文字列だけでなく表示済みセルとcmdsposへ影響するため、Viewへ表示済みセルの値を渡す。command_line本体は唯一の論理本文のまま保つ。Native timer callbackがcmd_silentへ干渉するため、UIはcallback無しのpty出力をvt100へ投影して確認し、logical timer観測と分ける。元の観測失敗とすべての80セル/cursor/ANSIを保持する。
+- script属性は通常キーの再マップを止め、listingの&を保持する。VimLを実装しない方針を維持し、exprは明示拒否する。script-localやVimL式を通常の文字列実行へ置き換えない。
+- 未割当のASCII AltはInsert/Commandでhigh bitを立てた文字になり、原打鍵のmacro registerもその文字を保存する。Nativeの物理ESC+xと端末コード設定を使う2独立macro観測、ESC+aのInsert観測、feedkeysによるregister iøQ<Esc>の独立観測で確認した。既存のAlt無視という2単体期待はNativeに反し、元本文/失敗を/tmpへ保持して訂正する。入力/比較field/assert数を減らさない。
+- 追加コーパスで発見した:undo未実装は、既存undo_changesへの入口を追加して解決する。先行テストは通常/silent両方で失敗し、同じ入力で成功した。番号付きundo/forceとearlier/later/undolistの未達は保持する。コマンド表を変更するため、新しい30分pure Ex Parser fuzzを実行する。
+- 見直し条件は固定Native 8.2.3995の反例。設定Ex行の残存、silent再描画後の端末cursor、通常オプション/M3全体とM4/M5/最終cloneは未解決であり、新しい許容差や完了へ振り替えない。
+
+- Altの観測では、Vimの<M-BS>特殊キーと、設計のESC形式でBackspace byte DELを配送したキーを区別する。後者のNative端末コードは<M-Char-127>であり、ÿを挿入/記録する。<M-BS>をsetしようとした元runはE518で起動失敗し、Meta付き255を指定した独立probeもmodifierが残って失敗した。option.c/find_key_optionとmisc2.c/extract_modifiersを診断し、修飾前の127を明示する独立物理probeで正しいbyteを確認した。M-BS=無視の独立観測自体を削らず、DELへ当てはめない。

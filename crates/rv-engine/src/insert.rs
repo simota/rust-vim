@@ -59,7 +59,11 @@ impl Editor {
     pub(super) fn insert_key(&mut self, key: Key) {
         let key = match key {
             Key::Control(c) => Key::Char(c),
-            Key::Alt(c) if !c.is_ascii() => Key::Char(c),
+            Key::Alt(c) => Key::Char(if c.is_ascii() {
+                char::from(c as u8 | 0x80)
+            } else {
+                c
+            }),
             key => key,
         };
         if key == Key::Escape {

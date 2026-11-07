@@ -30,9 +30,9 @@ fn following_character_forms_alt_and_cancels_escape_timer() {
     editor.handle(Event::TerminalKey(Key::Char('x')));
     editor.handle(Event::Timer(id));
     assert_eq!(editor.mode(), Mode::Insert);
-    assert_eq!(editor.buffer().text(), "");
+    assert_eq!(editor.buffer().text(), "ø");
     editor.handle(Event::TerminalKey(Key::Char('y')));
-    assert_eq!(editor.buffer().text(), "y");
+    assert_eq!(editor.buffer().text(), "øy");
 }
 #[test]
 fn expiry_makes_following_character_a_normal_command() {
@@ -89,7 +89,11 @@ fn default_timeout_matches_vim_and_can_follow_timeoutlen() {
 
 #[test]
 fn alt_control_keys_are_not_plain_enter_or_backspace() {
-    for key in [Key::Enter, Key::Backspace, Key::Char('\t')] {
+    for (key, expected) in [
+        (Key::Enter, "\u{8d}"),
+        (Key::Backspace, "ÿ"),
+        (Key::Char('\t'), "\u{89}"),
+    ] {
         let mut editor = insert_editor();
         let Effect::SetTimer { id, .. } = editor.handle(Event::TerminalKey(Key::Escape)).remove(0)
         else {
@@ -98,6 +102,6 @@ fn alt_control_keys_are_not_plain_enter_or_backspace() {
         editor.handle(Event::TerminalKey(key));
         editor.handle(Event::Timer(id));
         assert_eq!(editor.mode(), Mode::Insert);
-        assert_eq!(editor.buffer().text(), "");
+        assert_eq!(editor.buffer().text(), expected);
     }
 }

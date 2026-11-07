@@ -264,3 +264,163 @@ fn unicode_c1_characters_are_literal_mapping_arguments_when_typed() {
     input(&mut e, &format!(":nmap {lhs} x\r{lhs}"));
     assert_eq!(e.buffer().text(), "bc");
 }
+
+#[test]
+fn nowait_obeys_native_entry_order_and_shared_mode_reuse() {
+    for (setup, expected) in [
+        ("nmap <nowait> a x|nmap ab 2x", "cdef"),
+        ("nmap ab 2x|nmap <nowait> a x", "bcdef"),
+        ("nmap a x|nmap ab 2x|nmap <nowait> a x", "cdef"),
+        ("map a x|nmap ab 2x|nmap <nowait> a x", "bcdef"),
+        ("nmap a x|nmap ab 2x|map <nowait> a x", "cdef"),
+        ("nmap a x|vmap a y|nmap ab 2x|map <nowait> a x", "cdef"),
+    ] {
+        let mut e = editor("abcdef");
+        input(&mut e, &format!(":{setup}\r"));
+        assert!(e.message().is_none(), "{setup}: {:?}", e.message());
+        input(&mut e, "a");
+        input(&mut e, "b");
+        assert_eq!(e.buffer().text(), expected, "{setup}");
+    }
+}
+
+#[test]
+fn nowait_still_chooses_the_longest_full_mapping_in_available_input() {
+    let mut e = editor("abcdef");
+    input(&mut e, ":nmap ab 2x|nmap <nowait> a x\r");
+    input(&mut e, "ab");
+    assert_eq!(e.buffer().text(), "cdef");
+}
+
+#[test]
+fn unique_creates_a_definition_and_rejects_replacing_it() {
+    let mut e = editor("abcdef");
+    input(&mut e, ":nmap <unique> Q x\rQ");
+    assert_eq!(e.buffer().text(), "bcdef");
+    input(&mut e, ":nmap <unique> Q l\r");
+    assert!(e.message().is_some());
+    input(&mut e, "Q");
+    assert_eq!(e.buffer().text(), "cdef");
+}
+
+#[test]
+fn special_and_unmap_attributes_are_recognized_before_the_lhs() {
+    let mut e = editor("abcdef");
+    input(&mut e, ":nmap <special> Q <Space>\rQ");
+    assert_eq!(e.cursor(), (0, 1));
+    for attribute in ["<nowait>", "<unique>", "<special>"] {
+        let mut e = editor("abcdef");
+        input(&mut e, &format!(":nmap Q x|nunmap {attribute} Q\rQ"));
+        assert_eq!(e.buffer().text(), "abcdef", "{attribute}");
+        assert!(
+            e.mapping_definitions(rv_engine::MappingMode::Normal)
+                .is_empty()
+        );
+    }
+}
+
+#[test]
+fn buffer_local_exact_mapping_shadows_global_and_unmap_reveals_it() {
+    let mut e = editor("abcdef");
+    input(&mut e, ":nmap Q l|nmap <buffer> Q x\rQ");
+    assert_eq!(e.buffer().text(), "bcdef");
+    input(&mut e, ":nunmap <buffer> Q\r0Q");
+    assert_eq!(e.buffer().text(), "bcdef");
+    assert_eq!(e.cursor(), (0, 1));
+}
+
+#[test]
+fn local_complete_mapping_waits_for_a_longer_global_prefix_unless_nowait() {
+    for (attribute, first) in [("", "abcdef"), ("<nowait>", "bcdef")] {
+        let mut e = editor("abcdef");
+        input(
+            &mut e,
+            &format!(":nmap QQ 2x|nmap <buffer> {attribute} Q x\r"),
+        );
+        assert!(e.message().is_none(), "{:?}", e.message());
+        input(&mut e, "Q");
+        assert_eq!(e.buffer().text(), first, "{attribute}");
+        input(&mut e, "Q");
+        assert_eq!(e.buffer().text(), "cdef", "{attribute}");
+    }
+}
+
+#[test]
+fn mapclear_only_clears_the_requested_scope() {
+    for (scope, expected, cursor) in [("", "abcdef", (0, 1)), ("<buffer>", "bcdef", (0, 0))] {
+        let mut e = editor("abcdef");
+        input(
+            &mut e,
+            &format!(":nmap Q x|nmap <buffer> Q l|nmapclear {scope}\r"),
+        );
+        assert!(e.message().is_none(), "{:?}", e.message());
+        input(&mut e, "Q");
+        assert_eq!(e.buffer().text(), expected, "{scope}");
+        assert_eq!(e.cursor(), cursor, "{scope}");
+    }
+}
+
+#[test]
+fn local_unique_checks_global_but_global_unique_can_coexist_with_local() {
+    let mut e = editor("abcdef");
+    input(&mut e, ":nmap <buffer> <unique> Q x|nmap <unique> Q l\r");
+    assert!(e.message().is_none(), "{:?}", e.message());
+    input(&mut e, "Q");
+    assert_eq!(e.buffer().text(), "bcdef");
+    input(&mut e, ":nunmap <buffer> Q\r0Q");
+    assert_eq!(e.cursor(), (0, 1));
+    let mut e = editor("abcdef");
+    input(&mut e, ":nmap Q x|nmap <buffer> <unique> Q l\r");
+    assert!(e.message().is_some());
+    input(&mut e, "Q");
+    assert_eq!(e.buffer().text(), "bcdef");
+}
+
+#[test]
+fn buffer_mapping_query_excludes_global_definitions() {
+    let mut e = editor("abcdef");
+    input(&mut e, ":nmap W x|nmap <buffer> Q l\r:nmap <buffer>\r");
+    let message = e.message().unwrap();
+    assert!(message.contains('Q'), "{message}");
+    assert!(!message.contains('W'), "{message}");
+}
+
+#[test]
+fn silent_mapping_keeps_the_full_logical_command_through_visible_edits() {
+    let mut e = editor("abcdef");
+    input(
+        &mut e,
+        ":nmap <silent> Q :SILENT|cmap <silent> R <BS><BS>\rQ",
+    );
+    assert_eq!(e.command_line(), Some("SILENT"));
+    input(&mut e, "X\x7fYRZ");
+    assert_eq!(e.command_line(), Some("SILENZ"));
+    input(&mut e, "\x1b");
+    assert_eq!(e.command_line(), None);
+    assert_eq!(e.buffer().text(), "abcdef");
+}
+
+#[test]
+fn mapped_ex_change_is_available_to_a_following_typed_ex_undo() {
+    for attribute in ["", "<silent> "] {
+        let mut e = editor("lone x two\nthree");
+        input(&mut e, &format!(":nmap {attribute}Q :s/o/Z/<CR>\rQ"));
+        assert_eq!(e.buffer().text(), "lZne x two\nthree", "{attribute}");
+        input(&mut e, ":u\r");
+        assert_eq!(e.buffer().text(), "lone x two\nthree", "{attribute}");
+    }
+}
+
+#[test]
+fn script_mapping_does_not_remap_ordinary_keys_and_is_listed_with_ampersand() {
+    for command in ["nmap", "nnoremap"] {
+        let mut e = editor("abcdef");
+        input(&mut e, &format!(":nmap l x|{command} <script> Q l\rQ"));
+        assert_eq!(e.buffer().text(), "abcdef", "{command}");
+        assert_eq!(e.cursor(), (0, 1), "{command}");
+        input(&mut e, ":nmap Q\r");
+        assert!(e.message().unwrap().contains('&'), "{:?}", e.message());
+        input(&mut e, ":nmap Q l\rQ");
+        assert_eq!(e.buffer().text(), "acdef", "{command}");
+    }
+}

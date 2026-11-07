@@ -1,6 +1,8 @@
 //! I/Oを行わない同期編集エンジン。
+mod command_line_echo;
+pub use command_line_echo::{CommandLineEcho, CommandLineEchoCell};
 mod mapping;
-pub use mapping::MappingMode;
+pub use mapping::{MappingMode, MappingOptions, MappingScope};
 mod cells;
 pub use cells::{TextCells, text_cells};
 use rv_core::{Buffer, Pos};
@@ -250,6 +252,7 @@ pub struct Editor {
     pending_ex: Option<ex::PendingEx>,
     pending_escape: Option<TimerId>,
     mappings: mapping::Mappings,
+    local_mappings: std::collections::HashMap<BufferId, mapping::Mappings>,
     pending_mapping: Option<mapping::PendingMapping>,
     mapping_depth: usize,
     pending_record_start: Option<usize>,
@@ -269,6 +272,8 @@ pub struct Editor {
     input: input_queue::InputQueue,
     input_scheduled: bool,
     current_input: Option<QueuedKey>,
+    input_silent: bool,
+    command_line_echo: Option<CommandLineEcho>,
     recording: Option<macros::Recording>,
     record_register_pending: bool,
     last_macro: Option<char>,
@@ -336,6 +341,7 @@ impl Default for Editor {
             pending_ex: None,
             pending_escape: None,
             mappings: mapping::Mappings::default(),
+            local_mappings: std::collections::HashMap::new(),
             pending_mapping: None,
             mapping_depth: 0,
             pending_record_start: None,
@@ -356,6 +362,8 @@ impl Default for Editor {
             input: input_queue::InputQueue::default(),
             input_scheduled: false,
             current_input: None,
+            input_silent: false,
+            command_line_echo: None,
             recording: None,
             record_register_pending: false,
             last_macro: None,
@@ -526,6 +534,7 @@ impl Editor {
                 self.drain_input()
             }
             Event::Resize { cols, rows } => {
+                self.resize_command_line_echo();
                 self.cols = cols;
                 self.rows = rows;
                 Vec::new()

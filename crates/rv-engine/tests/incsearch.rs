@@ -248,3 +248,49 @@ fn end_offsets_compare_against_the_whole_start_character() {
         assert_eq!(editor.cursor(), target, "{text} {query}");
     }
 }
+
+#[test]
+fn silent_search_input_skips_preview_and_restores_an_existing_preview() {
+    use rv_engine::{MappingMode, MappingOptions};
+    let silent = MappingOptions {
+        silent: true,
+        ..MappingOptions::default()
+    };
+    let mut editor = editor(true);
+    editor
+        .set_mapping_with_options(
+            &[MappingMode::Normal],
+            vec![Key::Char('Q')],
+            "/foo".chars().map(Key::Char).collect(),
+            silent,
+        )
+        .unwrap();
+    keys(&mut editor, "Q");
+    assert_eq!(editor.command_line(), Some("foo"));
+    assert_eq!(editor.cursor(), (0, 0));
+    assert!(editor.search_preview().is_none());
+    assert!(editor.search_highlights().unwrap().contains(16));
+    keys(&mut editor, "\x1b/foo");
+    assert_eq!(editor.cursor(), (0, 10));
+    assert_eq!(editor.search_preview().unwrap().range, 7..10);
+    editor
+        .set_mapping_with_options(
+            &[MappingMode::Command],
+            vec![Key::Char('R')],
+            vec![Key::Backspace; 2],
+            silent,
+        )
+        .unwrap();
+    keys(&mut editor, "R");
+    assert_eq!(editor.command_line(), Some("f"));
+    assert_eq!(editor.cursor(), (0, 0));
+    assert!(editor.search_preview().is_none());
+    assert!(editor.search_highlights().unwrap().contains(16));
+    keys(&mut editor, "oo");
+    assert_eq!(editor.command_line(), Some("foo"));
+    assert_eq!(editor.cursor(), (0, 10));
+    assert_eq!(editor.search_preview().unwrap().range, 7..10);
+    keys(&mut editor, "\r");
+    assert_eq!(editor.cursor(), (0, 7));
+    assert!(editor.search_preview().is_none());
+}

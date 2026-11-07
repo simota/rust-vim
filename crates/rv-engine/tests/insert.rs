@@ -69,3 +69,31 @@ fn tab_is_inserted_as_a_literal_byte() {
     assert_eq!(editor.buffer().text(), "\tX");
     assert_eq!(editor.cursor(), (0, 1));
 }
+
+#[test]
+fn unassigned_ascii_alt_inserts_its_native_meta_character() {
+    let mut editor = Editor::with_text("abcdef".into());
+    type_keys(&mut editor, "i");
+    editor.handle(Event::Key(Key::Alt('a')));
+    type_keys(&mut editor, "\x1b");
+    assert_eq!(editor.buffer().text(), "áabcdef");
+    assert_eq!(editor.cursor(), (0, 0));
+    type_keys(&mut editor, "u");
+    assert_eq!(editor.buffer().text(), "abcdef");
+    type_keys(&mut editor, ".");
+    assert_eq!(editor.buffer().text(), "áabcdef");
+}
+
+#[test]
+fn escape_del_protocol_inserts_and_repeats_the_native_meta_del_character() {
+    let mut editor = Editor::with_text("abcdef".into());
+    type_keys(&mut editor, "i");
+    editor.handle(Event::Key(Key::Alt('\x7f')));
+    type_keys(&mut editor, "\x1b");
+    assert_eq!(editor.buffer().text(), "ÿabcdef");
+    assert_eq!(editor.cursor(), (0, 0));
+    type_keys(&mut editor, "u");
+    assert_eq!(editor.buffer().text(), "abcdef");
+    type_keys(&mut editor, ".");
+    assert_eq!(editor.buffer().text(), "ÿabcdef");
+}

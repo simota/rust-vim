@@ -134,6 +134,16 @@ impl Driver {
                     self.timers.push((self.now + after, id));
                     continue;
                 }
+                Effect::SearchHighlights(request) => {
+                    let Some(result) = request.run(|| false).transpose() else {
+                        continue;
+                    };
+                    Event::SearchHighlighted {
+                        request: request.id,
+                        result,
+                    }
+                }
+                Effect::CancelSearchHighlights => continue,
                 Effect::ContinueInput => Event::ContinueInput,
                 effect => panic!("unexpected Ex fixture effect: {effect:?}"),
             };

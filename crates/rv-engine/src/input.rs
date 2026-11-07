@@ -24,7 +24,7 @@ impl QueuedKey {
 }
 impl Editor {
     pub fn prepend_keys(&mut self, keys: Vec<QueuedKey>) {
-        self.input.prepend(keys, 1);
+        self.input.prepend_with_silence(keys, 1, self.input_silent);
     }
     pub(super) fn flush_generated_input(&mut self) {
         self.cancel_mapping();
@@ -84,11 +84,12 @@ impl Editor {
             let next_input = if confirming {
                 self.input.pop_substitute_response()
             } else {
-                self.input.pop_front()
+                self.input.pop_front_context()
             };
-            let Some(input) = next_input else {
+            let Some((input, silent)) = next_input else {
                 break;
             };
+            self.input_silent = silent;
             let recorded_start = self.pending_record_start.take();
             self.current_record_start = recorded_start;
             self.note_input_source(input);
@@ -146,6 +147,7 @@ impl Editor {
     }
     pub(super) fn interrupt_input(&mut self) -> Vec<Effect> {
         self.cancel_mapping();
+        self.input_silent = false;
         self.message = None;
         if self.command_line.is_none() {
             // Vim's main loop reads the interrupt again while flushing got_int.
@@ -166,6 +168,7 @@ impl Editor {
         self.record_register_pending = false;
         self.restore_search_origin();
         self.command_line = None;
+        self.command_line_echo = None;
         self.command_line_register = false;
         self.search_input = None;
         self.parser.reset();
@@ -222,6 +225,7 @@ impl Editor {
                 }
                 self.restore_search_origin();
                 self.command_line = None;
+                self.command_line_echo = None;
                 self.search_input = None;
                 self.parser.reset();
             }
@@ -242,14 +246,20 @@ impl Editor {
         let key = if self.command_line.is_some() {
             match key {
                 Key::Control(c) => Key::Char(c),
-                Key::Alt(c) if !c.is_ascii() => Key::Char(c),
+                Key::Alt(c) => Key::Char(if c.is_ascii() {
+                    char::from(c as u8 | 0x80)
+                } else {
+                    c
+                }),
                 key => key,
             }
         } else {
             key
         };
+        self.prepare_command_line_echo();
         if self.command_line.is_some() && self.command_line_register {
             self.command_line_register = false;
+            self.remove_command_line_register_echo();
             if key != Key::Escape
                 && let Key::Char(c) = key
             {
@@ -257,10 +267,12 @@ impl Editor {
                     .and_then(|name| self.register(name))
                     .map(|r| r.text.as_str().to_owned());
                 if let Some(text) = text {
+                    let start = self.command_line.as_ref().unwrap().len();
                     self.command_line
                         .as_mut()
                         .expect("register input")
                         .push_str(text.trim_end_matches('\n'));
+                    self.append_command_line_echo(start);
                 }
             }
             return Vec::new();
@@ -285,6 +297,11 @@ impl Editor {
                             .as_ref()
                             .is_none_or(|handler| handler.accepts_quoted_tab(command)))
             });
+        if self.command_line.is_some() && key == Key::Char('\x12') {
+            self.command_line_register_echo();
+        }
+        let mut echo_append = None;
+        let mut echo_redraw = false;
         if let Some(command) = self.command_line.as_mut() {
             if self
                 .current_input
@@ -296,6 +313,7 @@ impl Editor {
                 Key::Escape => {
                     self.restore_search_origin();
                     self.command_line = None;
+                    self.command_line_echo = None;
                     if self.search_input.take().is_some() {
                         self.pending_change = None;
                     }
@@ -303,6 +321,7 @@ impl Editor {
                 Key::Enter | Key::Char('\n') => {
                     self.restore_search_origin();
                     let command = self.command_line.take().expect("command line");
+                    self.command_line_echo = None;
                     if let Some(input) = self.search_input.take() {
                         self.complete_search_input(&command, input);
                         return Vec::new();
@@ -318,13 +337,18 @@ impl Editor {
                     if command.is_empty() && self.search_input.is_some() {
                         self.restore_search_origin();
                         self.command_line = None;
+                        self.command_line_echo = None;
                         self.search_input = None;
                         self.pending_change = None;
                     } else {
                         command.pop();
+                        echo_redraw = true;
                     }
                 }
-                Key::Char(c) if !c.is_ascii_control() || literal_tab => command.push(c),
+                Key::Char(c) if !c.is_ascii_control() || literal_tab => {
+                    echo_append = Some(command.len());
+                    command.push(c);
+                }
                 _ => {}
             }
         } else {
@@ -435,6 +459,7 @@ impl Editor {
                         preview_started: false,
                     });
                     self.command_line = Some(String::new());
+                    self.start_command_line_echo();
                     self.command_line_typed = false;
                     self.command_line_register = false;
                 }
@@ -447,12 +472,19 @@ impl Editor {
                     };
                     self.search_input = None;
                     self.command_line = Some(range.into());
+                    self.start_command_line_echo();
                     self.command_line_typed = false;
                     self.command_line_register = false;
                 }
             }
             self.check_pcmark();
             self.finish_change();
+        }
+        if let Some(start) = echo_append {
+            self.append_command_line_echo(start);
+        }
+        if echo_redraw {
+            self.redraw_command_line_echo();
         }
         Vec::new()
     }

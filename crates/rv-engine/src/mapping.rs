@@ -8,11 +8,41 @@ pub enum MappingMode {
     Insert,
     Command,
 }
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MappingScope {
+    Global,
+    Buffer,
+}
+#[derive(Clone, Copy, Debug)]
+pub struct MappingOptions {
+    pub remap: bool,
+    pub nowait: bool,
+    pub unique: bool,
+    pub silent: bool,
+    pub script: bool,
+    pub scope: MappingScope,
+}
+impl Default for MappingOptions {
+    fn default() -> Self {
+        Self {
+            remap: true,
+            nowait: false,
+            unique: false,
+            silent: false,
+            script: false,
+            scope: MappingScope::Global,
+        }
+    }
+}
 #[derive(Clone)]
 struct Definition {
     rhs: Vec<Key>,
     remap: bool,
     simplified: bool,
+    nowait: bool,
+    order: u64,
+    silent: bool,
+    script: bool,
 }
 #[derive(Default)]
 struct Node {
@@ -72,28 +102,111 @@ impl Node {
             prefix.pop();
         }
     }
-    fn probe(&self, input: &[QueuedKey]) -> (Option<(usize, Definition)>, bool) {
+    fn partial_candidates<'a>(&'a self, scope: usize, candidates: &mut Vec<Candidate<'a>>) {
+        for (_, child) in &self.children {
+            if let Some(definition) = &child.definition {
+                candidates.push(Candidate {
+                    scope,
+                    length: None,
+                    definition,
+                });
+            }
+            child.partial_candidates(scope, candidates);
+        }
+    }
+    fn candidates<'a>(
+        &'a self,
+        input: &[QueuedKey],
+        scope: usize,
+        out: &mut Vec<Candidate<'a>>,
+    ) -> Option<&'a Node> {
         let mut node = self;
-        let mut best = None;
         for (index, key) in input.iter().enumerate() {
             if !key.remap {
-                return (best, false);
+                return None;
             }
-            let Some((_, child)) = node.children.iter().find(|(k, _)| *k == key.key) else {
-                return (best, false);
-            };
+            let (_, child) = node.children.iter().find(|(k, _)| *k == key.key)?;
             node = child;
             if let Some(definition) = &node.definition {
-                best = Some((index + 1, definition.clone()));
+                out.push(Candidate {
+                    scope,
+                    length: Some(index + 1),
+                    definition,
+                });
             }
         }
-        (best, !node.children.is_empty())
+        (!node.children.is_empty()).then_some(node)
     }
 }
+struct Candidate<'a> {
+    scope: usize,
+    length: Option<usize>,
+    definition: &'a Definition,
+}
+fn probe<'a>(
+    roots: impl Iterator<Item = &'a Node>,
+    input: &[QueuedKey],
+    allow_wait: bool,
+) -> (Option<(usize, Definition)>, bool) {
+    let mut candidates = Vec::new();
+    let mut partial_nodes = Vec::new();
+    for (scope, root) in roots.enumerate() {
+        if let Some(node) = root.candidates(input, scope, &mut candidates) {
+            partial_nodes.push((scope, node));
+        }
+    }
+    let longest = candidates
+        .iter()
+        .max_by_key(|candidate| {
+            (
+                candidate.length.unwrap(),
+                std::cmp::Reverse(candidate.scope),
+            )
+        })
+        .map(|candidate| (candidate.length.unwrap(), candidate.definition));
+    let partial = allow_wait && !partial_nodes.is_empty();
+    if !partial
+        || !candidates
+            .iter()
+            .any(|candidate| candidate.definition.nowait)
+    {
+        return (
+            longest.map(|(length, definition)| (length, definition.clone())),
+            partial,
+        );
+    }
+    for (scope, node) in partial_nodes {
+        node.partial_candidates(scope, &mut candidates);
+    }
+    candidates.sort_by(|a, b| {
+        a.scope
+            .cmp(&b.scope)
+            .then_with(|| b.definition.order.cmp(&a.definition.order))
+    });
+    let mut best: Option<(usize, &Definition)> = None;
+    for candidate in candidates {
+        if let Some(length) = candidate.length {
+            if best.is_none_or(|(current, _)| length > current) {
+                best = Some((length, candidate.definition));
+            }
+        } else if best.is_none_or(|(_, definition)| !definition.nowait) {
+            return (
+                best.map(|(length, definition)| (length, definition.clone())),
+                true,
+            );
+        }
+    }
+    (
+        best.map(|(length, definition)| (length, definition.clone())),
+        false,
+    )
+}
+
 #[derive(Default)]
 pub(crate) struct Mappings {
     roots: [Node; 5],
     maximum: [usize; 5],
+    next_order: u64,
 }
 pub(crate) struct PendingMapping {
     id: TimerId,
@@ -135,6 +248,31 @@ fn validate_lhs(keys: &[Key]) -> Result<(), String> {
     }
 }
 impl Editor {
+    fn mapping_table(&self, scope: MappingScope) -> Option<&Mappings> {
+        match scope {
+            MappingScope::Global => Some(&self.mappings),
+            MappingScope::Buffer => self
+                .local_mappings
+                .get(&self.windows[self.active_window].buffer),
+        }
+    }
+    fn mapping_table_mut(&mut self, scope: MappingScope) -> &mut Mappings {
+        match scope {
+            MappingScope::Global => &mut self.mappings,
+            MappingScope::Buffer => self
+                .local_mappings
+                .entry(self.windows[self.active_window].buffer)
+                .or_default(),
+        }
+    }
+    fn existing_mapping_table_mut(&mut self, scope: MappingScope) -> Option<&mut Mappings> {
+        match scope {
+            MappingScope::Global => Some(&mut self.mappings),
+            MappingScope::Buffer => self
+                .local_mappings
+                .get_mut(&self.windows[self.active_window].buffer),
+        }
+    }
     pub fn set_mapping(
         &mut self,
         modes: &[MappingMode],
@@ -142,18 +280,86 @@ impl Editor {
         rhs: Vec<Key>,
         remap: bool,
     ) -> Result<(), String> {
+        self.set_mapping_with_options(
+            modes,
+            lhs,
+            rhs,
+            MappingOptions {
+                remap,
+                ..MappingOptions::default()
+            },
+        )
+    }
+    pub fn set_mapping_with_options(
+        &mut self,
+        modes: &[MappingMode],
+        lhs: Vec<Key>,
+        rhs: Vec<Key>,
+        options: MappingOptions,
+    ) -> Result<(), String> {
         validate_lhs(&lhs)?;
+        let duplicate = |table: &Mappings| {
+            modes
+                .iter()
+                .any(|mode| table.roots[*mode as usize].get(&lhs).is_some())
+        };
+        if options.unique
+            && (self.mapping_table(options.scope).is_some_and(&duplicate)
+                || (options.scope == MappingScope::Buffer && duplicate(&self.mappings)))
+        {
+            return Err("既にマッピングがあります".into());
+        }
+        let table = self.mapping_table_mut(options.scope);
+        let requested = modes
+            .iter()
+            .fold(0u8, |mask, mode| mask | (1 << (*mode as usize)));
+        let reusable = modes
+            .iter()
+            .filter_map(|mode| {
+                table.roots[*mode as usize]
+                    .get(&lhs)
+                    .map(|definition| definition.order)
+            })
+            .filter(|order| {
+                let active = table
+                    .roots
+                    .iter()
+                    .enumerate()
+                    .fold(0u8, |mask, (index, root)| {
+                        if root
+                            .get(&lhs)
+                            .is_some_and(|definition| definition.order == *order)
+                        {
+                            mask | (1 << index)
+                        } else {
+                            mask
+                        }
+                    });
+                active & !requested == 0
+            })
+            .max();
+        let order = reusable.unwrap_or_else(|| {
+            table.next_order = table
+                .next_order
+                .checked_add(1)
+                .expect("mapping order overflow");
+            table.next_order
+        });
         for mode in modes {
             let index = *mode as usize;
-            self.mappings.roots[index].insert(
+            table.roots[index].insert(
                 &lhs,
                 Definition {
                     rhs: rhs.clone(),
-                    remap,
+                    remap: options.remap && !options.script,
                     simplified: false,
+                    nowait: options.nowait,
+                    order,
+                    silent: options.silent,
+                    script: options.script,
                 },
             );
-            self.mappings.maximum[index] = self.mappings.maximum[index].max(lhs.len());
+            table.maximum[index] = table.maximum[index].max(lhs.len());
         }
         self.pending_mapping = None;
         Ok(())
@@ -166,51 +372,97 @@ impl Editor {
         rhs: Vec<Key>,
         remap: bool,
     ) -> Result<(), String> {
+        self.set_mapping_pair_with_options(
+            modes,
+            simplified,
+            primary,
+            rhs,
+            MappingOptions {
+                remap,
+                ..MappingOptions::default()
+            },
+        )
+    }
+    pub fn set_mapping_pair_with_options(
+        &mut self,
+        modes: &[MappingMode],
+        simplified: Vec<Key>,
+        primary: Vec<Key>,
+        rhs: Vec<Key>,
+        options: MappingOptions,
+    ) -> Result<(), String> {
         if simplified != primary {
-            self.set_mapping(modes, simplified.clone(), rhs.clone(), remap)?;
+            self.set_mapping_with_options(modes, simplified.clone(), rhs.clone(), options)?;
+            let table = self.mapping_table_mut(options.scope);
             for mode in modes {
-                let mut node = &mut self.mappings.roots[*mode as usize];
+                let mut node = &mut table.roots[*mode as usize];
                 for key in &simplified {
                     node = &mut node.children.iter_mut().find(|(k, _)| k == key).unwrap().1;
                 }
                 node.definition.as_mut().unwrap().simplified = true;
             }
         }
-        self.set_mapping(modes, primary, rhs, remap)
+        self.set_mapping_with_options(modes, primary, rhs, options)
     }
     pub fn mapping_definitions(&self, mode: MappingMode) -> Vec<(Vec<Key>, Vec<Key>, bool)> {
+        self.mapping_definitions_in_scope(MappingScope::Global, mode)
+    }
+    pub fn mapping_definitions_in_scope(
+        &self,
+        scope: MappingScope,
+        mode: MappingMode,
+    ) -> Vec<(Vec<Key>, Vec<Key>, bool)> {
         let mut out = Vec::new();
-        self.mappings.roots[mode as usize].entries(&mut Vec::new(), &mut out, false);
+        if let Some(table) = self.mapping_table(scope) {
+            table.roots[mode as usize].entries(&mut Vec::new(), &mut out, false);
+        }
         out
     }
+    pub fn mapping_is_script_only(
+        &self,
+        scope: MappingScope,
+        mode: MappingMode,
+        lhs: &[Key],
+    ) -> bool {
+        self.mapping_table(scope)
+            .and_then(|table| table.roots[mode as usize].get(lhs))
+            .is_some_and(|definition| definition.script)
+    }
     pub fn remove_mapping(&mut self, modes: &[MappingMode], keys: &[Key]) -> Result<(), String> {
+        self.remove_mapping_in_scope(MappingScope::Global, modes, keys)
+    }
+    pub fn remove_mapping_in_scope(
+        &mut self,
+        scope: MappingScope,
+        modes: &[MappingMode],
+        keys: &[Key],
+    ) -> Result<(), String> {
         validate_lhs(keys)?;
+        self.pending_mapping = None;
+        let Some(table) = self.existing_mapping_table_mut(scope) else {
+            return Err("マッピングがありません".into());
+        };
         let lhs = modes
             .iter()
-            .any(|mode| self.mappings.roots[*mode as usize].get(keys).is_some());
+            .any(|mode| table.roots[*mode as usize].get(keys).is_some());
         let mut removed = false;
         for mode in modes {
             if lhs {
-                if self.mappings.roots[*mode as usize].get(keys).is_some() {
-                    self.mappings.roots[*mode as usize].remove(keys);
+                if table.roots[*mode as usize].get(keys).is_some() {
+                    table.roots[*mode as usize].remove(keys);
                     removed = true;
                 }
             } else {
                 let mut definitions = Vec::new();
-                self.mappings.roots[*mode as usize].entries(
-                    &mut Vec::new(),
-                    &mut definitions,
-                    true,
-                );
+                table.roots[*mode as usize].entries(&mut Vec::new(), &mut definitions, true);
                 for (from, rhs, _) in definitions {
                     if rhs == keys {
-                        self.mappings.roots[*mode as usize].remove(&from);
+                        table.roots[*mode as usize].remove(&from);
                         removed = true;
                     }
                 }
             }
         }
-        self.pending_mapping = None;
         if removed {
             Ok(())
         } else {
@@ -218,11 +470,16 @@ impl Editor {
         }
     }
     pub fn clear_mappings(&mut self, modes: &[MappingMode]) {
-        for mode in modes {
-            self.mappings.roots[*mode as usize] = Node::default();
-            self.mappings.maximum[*mode as usize] = 0;
-        }
+        self.clear_mappings_in_scope(MappingScope::Global, modes);
+    }
+    pub fn clear_mappings_in_scope(&mut self, scope: MappingScope, modes: &[MappingMode]) {
         self.pending_mapping = None;
+        if let Some(table) = self.existing_mapping_table_mut(scope) {
+            for mode in modes {
+                table.roots[*mode as usize] = Node::default();
+                table.maximum[*mode as usize] = 0;
+            }
+        }
     }
     fn mapping_mode(&self) -> Option<MappingMode> {
         if self.message_acknowledgement.is_some()
@@ -249,18 +506,30 @@ impl Editor {
             return MappingStep::Literal;
         };
         let root = &self.mappings.roots[mode as usize];
-        if root.children.is_empty() {
+        let local = self.mapping_table(MappingScope::Buffer);
+        let local_root = local.map(|table| &table.roots[mode as usize]);
+        if root.children.is_empty() && local_root.is_none_or(|root| root.children.is_empty()) {
             self.pending_mapping = None;
             return MappingStep::Literal;
         }
-        let (keys, barrier) = self
-            .input
-            .mapping_prefix(self.mappings.maximum[mode as usize] + 1);
+        let (keys, barrier) = self.input.mapping_prefix(
+            self.mappings.maximum[mode as usize]
+                .max(local.map_or(0, |table| table.maximum[mode as usize]))
+                + 1,
+        );
         if keys.is_empty() {
             self.pending_mapping = None;
             return MappingStep::Literal;
         }
-        let (best, incomplete) = root.probe(&keys);
+        let expired = self
+            .pending_mapping
+            .as_ref()
+            .is_some_and(|wait| wait.mode == mode && wait.keys == keys && wait.expired);
+        let (best, incomplete) = probe(
+            local_root.into_iter().chain(std::iter::once(root)),
+            &keys,
+            !barrier && !expired,
+        );
         if incomplete && !barrier {
             let same = self
                 .pending_mapping
@@ -299,6 +568,7 @@ impl Editor {
             .any(|key| key.source == KeySource::Typed)
             .then(|| self.recording_length())
             .flatten();
+        let inherited_silent = self.input.front_is_silent();
         let mut lhs = Vec::new();
         for _ in 0..length {
             let key = self.input.pop_front().expect("mapping LHS");
@@ -333,7 +603,8 @@ impl Editor {
                 remap: definition.remap && !(skip_first && index == 0),
             })
             .collect();
-        self.input.prepend(rhs, 1);
+        self.input
+            .prepend_with_silence(rhs, 1, inherited_silent || definition.silent);
         MappingStep::Expanded
     }
     pub(crate) fn mapping_timer(&mut self, id: TimerId) -> Option<Vec<Effect>> {

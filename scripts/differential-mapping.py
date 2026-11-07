@@ -80,18 +80,73 @@ for initial in ['a-b c.d\nz!', '日本、語 x。z\n終', ' \tfoo...bar baz\n\nl
 for value in range(0x80, 0xa0):
  c = chr(value)
  cases.append({'setup':'nmap '+c+' x', 'keys':c, 'initial':'lone x two\nthree', 'expected_exit':0, 'command':'C1 literal'})
+# nowaitの定義順・共有mode再利用とunique/specialの原Native契約を末尾へ追加する。
+for setup, keys in [('nmap <nowait> a x|nmap ab 2x', 'ab'), ('nmap ab 2x|nmap <nowait> a x', 'ab'), ('nmap a x|nmap ab 2x', 'ab'), ('nmap <unique> a x', 'a'), ('nmap <special> a x', 'a'), ('nmap a x|nmap ab 2x|nmap <nowait> a x', 'ab'), ('map a x|nmap ab 2x|nmap <nowait> a x', 'ab'), ('nmap a x|nmap ab 2x|map <nowait> a x', 'ab'), ('nmap a x|vmap a y|nmap ab 2x|map <nowait> a x', 'ab'), ('nmap <nowait> a x|nmap abc 3x|nmap ab 2x', 'abc'), ('nmap abc 3x|nmap <nowait> a x|nmap ab 2x', 'abc'), ('nmap Q x|nunmap <nowait> Q', 'Q'), ('nmap Q x|nunmap <unique> Q', 'Q'), ('nmap Q x|nunmap <special> Q', 'Q'), ('nmap a x|nmap <unique> a l', 'a'), ('nmap a x|map <unique> a l', 'a'), ('nmap a x|map <unique> a l', 'va')]:
+ cases.append({'setup':setup, 'keys':keys, 'initial':'lone x two\nthree', 'expected_exit':0, 'command':'global mapping attributes'})
+# buffer-localの優先順とscope別clear/unmap/uniqueの独立Native契約。
+for setup, keys in [('nmap ab 2x|nmap <buffer> a x', 'ab'), ('nmap <buffer> a x|nmap ab 2x', 'ab'), ('nmap a x|nmap <buffer> ab 2x', 'ab'), ('nmap <buffer> a x|nmap a l', 'a'), ('nmap a x|nmap <buffer> a l|nunmap <buffer> a', 'a'), ('nmap a x|nmap <buffer> a l|nmapclear', 'a'), ('nmap a x|nmap <buffer> a l|nmapclear <buffer>', 'a'), ('nmap a x|nmap <buffer> <unique> a l', 'a'), ('nmap <buffer> a x|nmap <unique> a l', 'a'), ('nmap <buffer> <nowait> a x|nmap ab 2x', 'ab')]:
+ cases.append({'setup':setup, 'keys':keys, 'initial':'lone x two\nthree', 'expected_exit':0, 'command':'buffer mapping attributes'})
+for prefix, seq, rhs, global_rhs in [('n','Q','x','l'),('x','vQ\x1b','d','y'),('o','dQ','e','w'),('i','iQ\x1b','Z','Y'),('c',':s/Q/Z/\r','x','l')]:
+ for verb in ['map','noremap','unmap','mapclear']:
+  name = prefix+verb
+  for tail in ['', 'u', 'u\x12']:
+   setup = prefix+'map Q '+global_rhs+'|'+prefix+'map <buffer> Q '+rhs
+   if verb in ['map','noremap']:setup = prefix+'map Q '+global_rhs+'|'+name+' <buffer> Q '+rhs
+   else:setup += '|'+name+' <buffer>'+(' Q' if verb=='unmap' else '')
+   cases.append({'setup':setup, 'keys':seq+'\x1b'+tail, 'initial':'lone x two\nthree', 'expected_exit':0, 'command':'local '+name})
+for setup, keys in [
+ ('nmap Q l|nmap <buffer> Q x|e {other}','Q:e #\rQ'),
+ ('nmap Q l|e {other}|nmap <buffer> Q x',':e #\rQ'),
+ ('nmap <buffer> Q x|e!','Q'),
+ ('nmap Q l|nmap <buffer> Q x|e {other}','Q'),
+ ('nmap Q l|nmap <buffer> Q x|e {other}|nmap <buffer> Q 2x','Q'),
+]:
+ cases.append({'setup':setup, 'keys':keys, 'initial':'lone x two\nthree', 'expected_exit':0, 'command':'local buffer lifetime', 'files':{'other':'other two\nnext\n'}})
+# silentの5モード・remap/noremap・scope・undo/redoを既存442入力の後ろへ追加する。
+for prefix, seq, rhs in [('n','Q','x'),('x','vQ\x1b','d'),('o','dQ','e'),('i','iQ\x1b','Z'),('c',':s/Q/Z/\r','x')]:
+ for verb in ['map','noremap']:
+  for scope in ['', '<buffer> ']:
+   for tail in ['', 'u', 'u\x12']:
+    cases.append({'setup':prefix+verb+' '+scope+'<silent> Q '+rhs,'keys':seq+'\x1b'+tail,'initial':'lone x two\nthree','expected_exit':0,'command':'silent '+prefix+verb})
+for setup, keys in [
+ ('nmap <silent> Q :s/o/Z/<CR>', 'Q'),
+ ('nmap W :s/o/Z/<CR>|nmap <silent> Q W', 'Q'),
+ ('nmap <silent> Q :s/o/Z/<CR>', 'q aQq'.replace(' ','')),
+ ('nmap <silent> Q :s/o/Z/<CR>', 'Q:u\r'),
+ ('nmap <silent> Q /two', 'Q\r'),
+ ('set is|nmap <silent> Q /two', 'Q\r'),
+ ('set is|nmap Q /two|cmap <silent> R <BS><BS>', 'QRwo\r'),
+ ('set is|nmap <silent> Q /two', 'Q\x1b'),
+ ('nmap <silent> Q @a', '"ay$j0Q\x1b'),
+ ('nmap <silent> Q @aX', '"ay$j0Q\x1b'),
+]:
+ cases.append({'setup':setup,'keys':keys,'initial':'lone x two\nthree','expected_exit':0,'command':'silent boundary'})
+# scriptは通常キーの再マップを止める。VimL処理系やSIDの展開は対象に含めない。
+for prefix, seq, rhs, other, other_rhs in [('n','Q','l','l','x'),('x','vQd','l','l','h'),('o','dQ','e','e','w'),('i','iQ\x1b','Z','Z','Y'),('c',':s/a/Q/\r','Z','Z','Y')]:
+ for verb in ['map','noremap']:
+  for scope in ['', '<buffer> ']:
+   for tail in ['', 'u', 'u\x12']:
+    cases.append({'setup':prefix+'map '+other+' '+other_rhs+'|'+prefix+verb+' '+scope+'<script> Q '+rhs,'keys':seq+'\x1b'+tail,'initial':'a-b c.d\nnext','expected_exit':0,'command':'script '+prefix+verb})
+for name in ['u','un','und','undo']:
+ cases.append({'setup':'','keys':'x:'+name+'\r','initial':'abcdef','expected_exit':0,'command':'undo abbreviation'})
 out=[];failures=[];pathout=Path(os.environ.get('RV_MAPPING_OBSERVATIONS', '/tmp/rust-vim-mapping-differential.json'))
 for index,case in enumerate(cases):
  with tempfile.TemporaryDirectory(prefix='rust-vim-mapping-expanded-') as directory:
-  root=Path(directory);native=native_state(case['initial'],case['setup'],case['keys'],root,expected_exit=case['expected_exit'])
+  root=Path(directory);setup=case['setup']
+  for name, text in case.get('files',{}).items():
+   (root/name).write_text(text)
+   setup=setup.replace('{'+name+'}',str(root/name))
+  native=native_state(case['initial'],setup,case['keys'],root,expected_exit=case['expected_exit'])
+  native_aux={name:list((root/name).read_bytes()) for name in case.get('files',{})}
+  for name, text in case.get('files',{}).items():(root/name).write_text(text)
   path=root/'vim-input';native_file=list(path.read_bytes());path.write_text(case['initial']+'\n')
-  program={'commands':[case['setup']],'keys':case['keys']+'\x1b','key_delay_ms':10,'physical_keys':True,'setup_as_keys':True};(root/'program.json').write_text(json.dumps(program))
+  program={'commands':[setup],'keys':case['keys']+'\x1b','key_delay_ms':10,'physical_keys':True,'setup_as_keys':True};(root/'program.json').write_text(json.dumps(program))
   result=subprocess.run(['target/debug/examples/ex-driver',str(path),str(root/'program.json'),'--commands'],capture_output=True,text=True,timeout=10)
   assert result.returncode==0,(index,result.stderr)
-  rust=json.loads(result.stdout);item={'case':index,'input':case,'native':native,'rust':rust,'native_file':native_file,'rust_file':list(path.read_bytes()),'observer_exit':json.loads((root/'observer-exit.json').read_text())};out.append(item)
-  if native!=rust or item['native_file']!=item['rust_file']:failures.append(item)
+  rust=json.loads(result.stdout);item={'case':index,'input':case,'native':native,'rust':rust,'native_file':native_file,'rust_file':list(path.read_bytes()),'observer_exit':json.loads((root/'observer-exit.json').read_text()),'effective_setup':setup,'native_aux_files':native_aux,'rust_aux_files':{name:list((root/name).read_bytes()) for name in case.get('files',{})}};out.append(item)
+  if native!=rust or item['native_file']!=item['rust_file'] or item['native_aux_files']!=item['rust_aux_files']:failures.append(item)
   pathout.write_text(json.dumps({'observed':len(out),'observations':out,'failures':failures},ensure_ascii=False))
   if index%20==0:print(index,len(cases),len(failures),flush=True)
-assert len(out)==len(cases)==350
+assert len(out)==len(cases)==576
 assert not failures,[x['case'] for x in failures]
 print('mapping states matched',len(out))

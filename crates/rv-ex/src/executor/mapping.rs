@@ -1,5 +1,5 @@
 use MappingMode::{Command, Insert, Normal, Operator, Visual};
-use rv_engine::{Editor, Key, MappingMode};
+use rv_engine::{Editor, Key, MappingMode, MappingOptions, MappingScope};
 
 pub(super) fn handles(name: &str) -> bool {
     name.ends_with("map") || name.ends_with("mapclear")
@@ -148,27 +148,49 @@ pub(super) fn execute(
 ) -> Result<(), String> {
     let name = command.command.name;
     let modes = modes(name, command.force)?;
-    let text = command.arguments;
-    if [
-        "<buffer>",
-        "<silent>",
-        "<expr>",
-        "<script>",
-        "<unique>",
-        "<nowait>",
-        "<special>",
-    ]
-    .iter()
-    .any(|attribute| text.starts_with(attribute))
-    {
-        return Err("このマッピング属性はまだ実装していません".into());
-    }
+    let mut text = command.arguments;
     if name.ends_with("mapclear") {
+        let scope = if let Some(rest) = text.strip_prefix("<buffer>") {
+            text = rest.trim_start_matches([' ', '\t']);
+            MappingScope::Buffer
+        } else {
+            MappingScope::Global
+        };
         if !text.is_empty() {
             return Err("mapclearに余分な引数があります".into());
         }
-        editor.clear_mappings(&modes);
+        editor.clear_mappings_in_scope(scope, &modes);
         return Ok(());
+    }
+    let mut options = MappingOptions {
+        remap: !name.contains("noremap"),
+        ..MappingOptions::default()
+    };
+    loop {
+        let rest = if let Some(rest) = text.strip_prefix("<buffer>") {
+            options.scope = MappingScope::Buffer;
+            rest
+        } else if let Some(rest) = text.strip_prefix("<silent>") {
+            options.silent = true;
+            rest
+        } else if let Some(rest) = text.strip_prefix("<script>") {
+            options.script = true;
+            rest
+        } else if let Some(rest) = text.strip_prefix("<nowait>") {
+            options.nowait = true;
+            rest
+        } else if let Some(rest) = text.strip_prefix("<unique>") {
+            options.unique = true;
+            rest
+        } else if let Some(rest) = text.strip_prefix("<special>") {
+            rest
+        } else {
+            break;
+        };
+        text = rest.trim_start_matches([' ', '\t']);
+    }
+    if text.starts_with("<expr>") {
+        return Err("VimL式のマッピングには対応しません".into());
     }
     if name.contains("unmap") {
         if text.is_empty() {
@@ -176,11 +198,11 @@ pub(super) fn execute(
         }
         let simplified = keys(text, true)?;
         let primary = keys(text, false)?;
-        let first = editor.remove_mapping(&modes, &simplified);
+        let first = editor.remove_mapping_in_scope(options.scope, &modes, &simplified);
         return if primary == simplified {
             first
         } else {
-            let second = editor.remove_mapping(&modes, &primary);
+            let second = editor.remove_mapping_in_scope(options.scope, &modes, &primary);
             first.and(second)
         };
     }
@@ -198,22 +220,40 @@ pub(super) fn execute(
     let rhs = text[end..].trim_start_matches([' ', '\t']);
     if lhs.is_empty() || rhs.is_empty() {
         let mut lines = Vec::new();
-        for mode in modes {
-            for (from, to, remap) in editor.mapping_definitions(mode) {
-                if from.starts_with(&lhs) || lhs.starts_with(&from) {
-                    lines.push(format!(
-                        "{} {} {} {}",
-                        match mode {
-                            Normal => "n",
-                            Visual => "x",
-                            Operator => "o",
-                            Insert => "i",
-                            Command => "c",
-                        },
-                        display(&from),
-                        if remap { " " } else { "*" },
-                        display(&to)
-                    ));
+        let scopes: &[MappingScope] = if options.scope == MappingScope::Buffer {
+            &[MappingScope::Buffer]
+        } else {
+            &[MappingScope::Buffer, MappingScope::Global]
+        };
+        for &scope in scopes {
+            for &mode in &modes {
+                for (from, to, remap) in editor.mapping_definitions_in_scope(scope, mode) {
+                    if from.starts_with(&lhs) || lhs.starts_with(&from) {
+                        lines.push(format!(
+                            "{} {} {}{} {}",
+                            match mode {
+                                Normal => "n",
+                                Visual => "x",
+                                Operator => "o",
+                                Insert => "i",
+                                Command => "c",
+                            },
+                            display(&from),
+                            if editor.mapping_is_script_only(scope, mode, &from) {
+                                "&"
+                            } else if remap {
+                                " "
+                            } else {
+                                "*"
+                            },
+                            if scope == MappingScope::Buffer {
+                                "@"
+                            } else {
+                                " "
+                            },
+                            display(&to)
+                        ));
+                    }
                 }
             }
         }
@@ -229,11 +269,5 @@ pub(super) fn execute(
     } else {
         keys(rhs, true)?
     };
-    editor.set_mapping_pair(
-        &modes,
-        keys(&text[..end], true)?,
-        lhs,
-        rhs,
-        !name.contains("noremap"),
-    )
+    editor.set_mapping_pair_with_options(&modes, keys(&text[..end], true)?, lhs, rhs, options)
 }

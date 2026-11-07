@@ -77,6 +77,7 @@ impl Editor {
         if self.command_line.is_some() {
             self.restore_search_origin();
             self.command_line = None;
+            self.command_line_echo = None;
             self.command_line_register = false;
             if self.search_input.take().is_some() {
                 self.pending_change = None;

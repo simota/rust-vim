@@ -1,6 +1,10 @@
 use crate::Editor;
 use rv_core::{HistoryChange, Pos};
 impl Editor {
+    pub fn execute_ex_undo(&mut self) {
+        self.undo_changes(false, 1);
+    }
+
     fn history_cursor(&mut self, change: &HistoryChange) {
         let saved = change.saved_cursor;
         let mut row = change.cursor_line.min(self.buffer().line_count() - 1);

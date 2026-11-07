@@ -32,6 +32,9 @@ fn native_command_abbreviations_keep_their_existing_meanings() {
         ("map", "map"),
         ("no", "noremap"),
         ("unm", "unmap"),
+        ("u", "undo"),
+        ("un", "undo"),
+        ("und", "undo"),
         ("mapc", "mapclear"),
         ("nm", "nmap"),
         ("nn", "nnoremap"),
@@ -61,7 +64,7 @@ fn native_command_abbreviations_keep_their_existing_meanings() {
         assert_eq!(resolve_command(short).unwrap().name, name, "{short}");
         assert_eq!(resolve_command(name).unwrap().name, name);
     }
-    for unsupported in ["la", "tabn", "n", "un", "setx", "Write", ""] {
+    for unsupported in ["la", "tabn", "n", "setx", "Write", ""] {
         assert!(resolve_command(unsupported).is_none(), "{unsupported}");
     }
 }

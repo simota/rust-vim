@@ -210,7 +210,7 @@
 
 ### マッピング
 
-- [x] `rv-engine`: モード別のtrieによる解決（global定義の5モードを350全状態で検証。属性/buffer-localと`:map`系全体は設定コマンド行で継続）
+- [x] `rv-engine`: モード別のtrieによる解決（global/localの5モードと属性の基本実行を576全状態・47ptyで検証。照会/特殊キー/silent再描画等と`:map`系全体は設定コマンド行で継続）
 - [x] `rv-engine`: 前方一致のみの場合に `timeoutlen` のタイマーを `Effect` で要求（最長一致/古いTimerId/終端/割込/notimeoutを単体と18ptyで検証）
 - [x] `rv-engine`: `noremap` 系を再展開しない(`remap: false`)（モード別の定義と`:normal!`/マクロの境界を350全状態で検証）
 

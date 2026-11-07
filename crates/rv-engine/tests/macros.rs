@@ -321,9 +321,10 @@ fn recorded_alt_keys_replay_with_their_original_semantics() {
     input(&mut e, "qai");
     e.handle(Event::Key(Key::Alt('x')));
     input(&mut e, "Q\x1bq");
-    assert_eq!(e.buffer().text(), "Qabc");
+    assert_eq!(e.buffer().text(), "øQabc");
+    assert_eq!(register(&e, 'a').unwrap().text.as_str(), "iøQ\x1b");
     input(&mut e, "@a");
-    assert_eq!(e.buffer().text(), "QQabc");
+    assert_eq!(e.buffer().text(), "øøQQabc");
 }
 #[test]
 fn raw_ctrl_j_is_stored_as_an_intraline_nul_and_replayed_as_a_newline() {
@@ -348,9 +349,18 @@ fn recorded_character_controls_do_not_change_into_different_semantic_keys() {
         input(&mut e, "qaiX");
         e.handle(Event::Key(key));
         input(&mut e, "Q\x1bq");
-        assert_eq!(e.buffer().text(), "XQabc", "{key:?}");
+        let alt = key == Key::Alt('x');
+        assert_eq!(
+            e.buffer().text(),
+            if alt { "XøQabc" } else { "XQabc" },
+            "{key:?}"
+        );
         input(&mut e, "@a");
-        assert_eq!(e.buffer().text(), "XXQQabc", "{key:?}");
+        assert_eq!(
+            e.buffer().text(),
+            if alt { "XøXøQQabc" } else { "XXQQabc" },
+            "{key:?}"
+        );
     }
 }
 
