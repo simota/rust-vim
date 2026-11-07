@@ -1148,3 +1148,10 @@ literal高速経路のbyte終端がUTF-8途中/行外となる場合は、以前
 - 後続barは最後の出力行を表示してから、元のinput/silent属性で1回だけ再開する。q/Escape/Ctrl-C/新しい:で未実行barを取り消し、以前のcolon registerへ戻す。barなしのundolist中断はcolonを戻さない。この区別は独立Native4観測による。
 - 一覧回答自体はundoの区切りにしない。通常のキーを待機から入力キューへ戻した後にだけ、通常のTyped同期を行う。global中の2行削除とMore回答が、1回のuで2行とも戻る独立Native2観測を根拠とする。
 - 見直し条件はMore/global/normalの入力順やregister/undoに関するNative反例。resize時のページ再計算と継続、Nativeの部分再描画等は別の未解消境界として保持する。
+
+## 設定ファイルの行と未対応ブロックをRootで読む（2026-11-08）
+
+- 設定ファイルはUTF-8（先頭BOM可）/LF/CRLFとする。既存Ex APIはstrを受けるため、不正UTF-8を置換して実行せず、行番号付き診断にして後続行を読む。実ファイル読取はRootだけに置く。NotFoundは任意設定ファイルの不在とし、他のI/Oエラーは報告する。
+- Command/Diagnosticのenumで元の行番号と本文の空白を保持する。if/functionは評価しない。function内ではifの不整合を外側へ漏らさず、入れ子functionだけを追う。照会用functionは定義開始にしない。省略fu/endf/enと照会の区別は固定Nativeのex_cmds.h/userfunc.cで確認した。
+- 既知Exのbarは既存parse_nextに従い、未対応制御部だけ引用・boolean OR・関数照会patternを除いた構造境界を読む。bare mapping barは区切り、\|/<Bar>はliteralという独立Native4観測を保持する。元の2つの誤ったfixture期待は別保存し、元入力を残して訂正と追加assertを行った。
+- 見直し条件はNativeのsource構造/省略/区切りに関する反例、設定入力encodingの追加、またはVimL対応範囲の変更。現段階はreaderだけで、mainへの実行接続と診断表示/非同期待ちは未実装である。

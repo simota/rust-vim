@@ -1,5 +1,6 @@
 //! 実行ファイル側のI/O境界。
 pub mod clipboard;
+pub mod config;
 pub mod fileio;
 mod history_time;
 pub mod search;

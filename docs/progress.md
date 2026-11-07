@@ -2,7 +2,7 @@
 
 ## 現在
 
-時刻s/m/h/d指定はb84912da0130bf0db17dfa6452b6eb2bce8044afへコミット済み（1038 Rust/ignore0、410時刻状態/490数字・保存状態/44保存と既存回帰・性能成功）。undolistの一覧/時刻/保存番号/ページ送りは1063 Rust、163全状態、109全画面、33TZ条件と既存全回帰・49履歴pty・release性能を通過した。最終ページのj/d/fと短い待機中のBS mappingは1065 Rust/164状態/137画面で修正を検証した。bar後続編集時の部分再描画等は残る。M3全体以降と最新cloneの全リリース条件は未達。
+現在はM3の設定ファイル読込。Rootの行番号付きreader（UTF-8/BOM/CRLF、if/functionの全ブロックskip、barと照会の区別）を11単体と1087 Rust/ignore0、fmt/clippy/buildで検証した。起動時の実行・非同期完了待ち・実行エラーの診断継続は未接続であり、設定3チェックは未完了。undo Exの親5c7075bは1076 Rust/191全状態/208全画面/54保存/性能を通過したが、Native部分再描画/resize等を残す。M3全体/M4/M5/最新clone全CI・リリース条件も未達。
 
 M0/M1/M2の既存ローカル通過条件を完了。非正規UTF8の128件の復号差を解消し、元の全65,792入力とBOM/CRLF/末尾修復等の追加1,294件を固定Nativeへ一致させた。検索・置換の対応はファイルMVPの残件として続ける。標準EUC-JP/JIS X0212は全17,672区点の復号・実保存byteを固定Nativeへ一致させた。M3は:normalとglobal/vの2パス・単一undoを実装済み。確認付き置換の再開状態、暫定表示、回答/中断/undo、:&/:~を実装し、正式480全状態と145確認端末保存を通過した。global/vは原byte修正後の969全状態・126pty・release性能を通過した。Ex/非同期I/O/名前展開/基本編集、正規表現、同期検索とhlsearch/incsearchに加え、同期`:s`の一般の複数行一致、空replacementでの改行結合の特別経路、固定Unicode表による大小文字変換を実装した。属性の基準コミット6e61b46はbuffer-local/silent/script/Alt修正を含み992 Rust/ignore0、fmt・clippy・build成功。576全状態/47端末保存/9×6画面比較と最新回帰・release性能・30分Ex Parser fuzzも成功した。設定Ex行の残存、silentリサイズ直後cursor等の残件により:map系全体は継続中。LoadedをByteTextへ変え、新規読込/再読込/:read/保存通知/undoで原バイトの由来を保持した。非正規ASCII列の文字境界/基本編集6,920件と本文描画10,371件もNativeへ一致させた。Root復号は原byte保持/BOM候補の棄却/空ファイルを実装した。非正規ASCIIの検索器は24,192入力（23,040一致/1,152明示拒否）を通過し、捕捉の置換出力も3,920件で実保存byte/cursorをNativeへ一致させた。通常検索と置換の追加の全状態条件は残す。原byte小文字化修正前の置換963の証拠は歴史的結果へ分け、現在版でも固定Vim 8.2.3995 bigへ全963の本文/cursor/43register/71mark/元file bytesが一致した。修正後のglobal969件は本文/cursor/43register/71mark/元file bytes一致。最新実端末は既存126比較（124保存一致/readonly保持1件/設計上の拒否1件）と追加145確認保存の計271比較が成功し、全端末を復元した。改行結合後の再検索、zs/zeの報告範囲、仮想末尾LFの捕捉、count-only、undo/redoと削除行のmarkを検証した。式置換`\=`は明示的に拒否する。前回flags/r/失敗時履歴/先頭barの204件も先頭へ維持した。
 
@@ -16,7 +16,7 @@ M0/M1/M2の既存ローカル通過条件を完了。非正規UTF8の128件の�
 
 ## 次の作業
 
-時刻suffixと枝の直前の状態表現はb84912dへコミット済み。undolistの一覧/Enter待ち/ページ送りの正式gateを通過した。最終ページj/d/fとBS mappingの固定gateも通過した。bar後続編集時の背景保持と一覧終了時のviewport復元も1068 Rust/164状態/137画面を通過した。:normal生成入力と一覧回答の区別も1070 Rust/173状態/173画面を通過した。Moreのbar継続・中断・global undo同期も1076 Rust/191状態/208画面/54保存を通過した。Nativeの部分描画/長いEx右側残存/resize等は保持し、M3の未完了項目を引き続き進める。独立Native6件の保存境界予測は全的中した。時刻suffix/undolist、既存のmap照会/UI/set/ファイル/シェル/置換境界とM4/M5/最新clone条件も残す。
+時刻suffixと枝の直前の状態表現はb84912dへコミット済み。undolistの一覧/Enter待ち/ページ送りの正式gateを通過した。最終ページj/d/fとBS mappingの固定gateも通過した。bar後続編集時の背景保持と一覧終了時のviewport復元も1068 Rust/164状態/137画面を通過した。:normal生成入力と一覧回答の区別も1070 Rust/173状態/173画面を通過した。Moreのbar継続・中断・global undo同期も1076 Rust/191状態/208画面/54保存を通過した。Nativeの部分描画/長いEx右側残存/resize等は保持する。設定readerの11単体と1087 Rustを通過し、次は起動時のEx行実行・非同期完了待ち・行番号付き診断の接続を進める。独立Native6件の保存境界予測は全的中した。時刻suffix/undolist、既存のmap照会/UI/set/ファイル/シェル/置換境界とM4/M5/最新clone条件も残す。
 
 global/vは原byte修正後の924 Rust/969全状態/128実保存とcursor/126pty/release性能が正式gateを通過し、該当チェックを完了した。確認付き置換と:&/:~は正式480全状態/944 Rust/145確認端末保存/30分Ex Parser fuzzを通過した。既存置換963、global969、normal1,288、126pty、性能、30分fuzzを同じ最新版で通過し監査も完了した。マッピングcoreのtrie/待機/noremapの3チェックを完了した。modifier/WORD/query/C1修正を含む350全状態、973 Rust/ignore0、18マッピングptyと最新性能を通過し、固定版の480確認/963置換/969global/1,288normal/元126pty/145確認保存も全て完走した。30変更ファイルと全原データのhash監査も成功した。属性/buffer-local/silent/scriptとAlt修正、:undoの基本入口を追加し、最新992 Rust/ignore0、576全状態、47pty、9×6段階の80セル/cursor、元回帰/性能/30分pure Ex Parser fuzzを通過した。33変更ファイルの監査も成功した。設定Ex行の表示保持と記録停止の表示取消しは、996 Rust/ignore0、576全状態、47pty、18入力/108画面、全既存回帰と最新release性能/benchの正式gateと11変更ファイルの監査を通過した。vmapが持つSelect共有modeの8反例は解消し、最新1000 Rust/ignore0、591全状態、47pty、108画面、元回帰/最新release性能/benchと7変更ファイルの監査を通過した。元576入力と追加15独立Native予測をすべて保持した。次は残るM3の設定/ファイルMVP/シェル/undo Exを進め、表示の残件も保持する。silent resize直後cursor、Native undo報告、照会のmode統合/特殊キー等も残す。Nativeの元失敗は保持し、設定コマンド行/M3全体をまだ閉じない。:s区切り/履歴追加境界、通常検索・置換の追加の全状態/byte境界、setの定義/ローカル値とファイルMVP残件も保持する。Native不安定10件とシェルtest一過性失敗の原因も維持する。M3全体/M4/M5/最新cloneの全CI・リリース条件は未達。
 
@@ -2530,3 +2530,20 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - 最後のmore-bench/session59175は20:50:27Z returncode0でworkspace/all-features/lockedを完走し、more-pty/session28043も20:50:31Z returncode0、元50を先頭に保持した54保存byte/termiosが一致した。全6正式handleを同じhandleでterminal0まで追跡し、366 sourceは全run中不変だった。
 - /tmp/rust-vim-audit-undolist-more.pyはPASSED_UNDOLIST_MORE_CONTINUATION_COMPONENT_GATES_WITH_OPEN_RENDER_AND_RESIZE_BOUNDARIES、1076 Rust/ignore0、11変更ファイル、191全状態/208全画面/54保存/全1,000性能sample、元173状態/35画面入力/50保存の保持と旧失敗/誤予測の保存、旧test名・ignore・allowの不変を監査した。元More6の5不一致とglobal2の2不一致は消さず、修正後の全field一致を別証拠へ分ける。正しいNoBar colon期待に直した4観測も元入力・全fieldを保持した。pure Parser closureは直近1,801秒/13,524,958回のhashと不変であり、今回の実行時状態機械をfuzzしたとは言わない。
 - 解消したのはMoreのTyped応答/保留barの再開と取消/colon履歴復元/global1undoである。Nativeの部分再描画、長いEx行の右側残存、resizeと特殊キー、未割当NormalキーやEscape probeの診断は残る。undo Ex/checklist/M3全体/M4/M5/最新clone全CI・リリース条件は未達、人の確認待ち5件、goal active/PARTIALを維持する。
+
+## M3設定ファイルの読取（2026-11-08、未コミット）
+
+- More版の11ファイルは5c7075b7b1247df6fcc84b57bb5e08bcd450b8b2へコミットし、clean worktreeを確認した。監査をCOMMITTED_UNDOLIST_MORE_CONTINUATION_COMPONENT_GATES_WITH_OPEN_RENDER_AND_RESIZE_BOUNDARIESへ更新し、コミット前も保持した。undo表示/resize等の残件は維持し、依存しないM3のinit.vim読込を進める。
+- Root mainは現在startup filenameのLoadFileとEvent loopだけで、設定読込はない。実際の/home/signity/.config/rust-vim/init.vimは存在しないことだけをmetadataで確認し、内容は読んでいない。まずRoot config readerを独立実装し、起動順序と非同期Ex待ちを扱うcontrollerへの接続は次段階とする。現時点でstartup動作を変えていない。
+- ConfigEntryは行番号付きCommand/Diagnosticのenum。Rootのparse_configはUTF-8（任意BOM）とLF/CRLFを読み、元の字下げ/末尾空白を保持する。不正UTF-8はその行の診断にして後続行を続ける。read_configはNotFoundだけNone、他のI/OエラーをErrにする。if/functionは評価せず全ブロックを読み飛ばし、開始行と終端を診断する。function内はifを評価/計数せず、入れ子functionだけを追う。終端欠落では本文を外へ露出させない。
+- 7先行testは同-config-source-api-red.logで未実装API失敗を確認した。実装後7が成功。function引数なし/パターン/名前だけの照会を定義開始と誤認する先行8番目もruntime失敗させ、引数と括弧で区別して8が成功した。固定Native userfunc.c:4051/4062/4145でも照会を区別する。省略fu/endf/enは固定ex_cmds.hの優先順で確認した。
+- bar付きif/1行if/関数照会パターンの3先行testを追加した。最初は3不一致、Ex parse_nextを使って既知コマンドのRHS/区切りを保ち、未対応制御部の引用・||・関数照会regexのbarを除いた構造境界を読んだ後は2不一致となった。同じ領域の2失敗で編集を止め、Nativeを診断した。
+- その2件はbare mapping barをliteralと予測した誤りだった。独立4入力（bare、\|、<Bar>、元のinline-if）はconfig-native-barsで21:08:52Z returncode0、全予測が的中した。bare barはEx区切りでmaparg(Q)=x、\|/<Bar>はliteralでx|if 0、元inline入力は外側endif不足のE171となった。原source/driver/全観測は/tmp/rust-vim-config-native-bars.jsonへ保存し、元test全文と期待を/tmp/rust-vim-config-source-original-bar-expectations.rsへ保存した。
+- 元のbare入力自体は維持し、Nativeに従って後続条件としてのCommand prefix/終端欠落の期待を訂正した。加えてescaped/<Bar>入力を別に残し、全11 testが同-config-source-bars-native-corrected-green.logで成功した。旧失敗/入力/期待は消さず、診断assertも追加した。
+- 新readerはまだmainへ接続していない。起動時の実Ex実行、行番号付き実行エラーを集約して続行するcontroller、非同期I/O/normal/globalの完了待ち、起動ファイルとの順序、実ptyを今後実装する。設定ファイル3チェックは未完了のままで、M3全体/M4/M5/最新clone全CIも未達。
+
+- config-reader-checks/session51296は21:12:48Z returncode0、1087 Rust/ignore0、fmt/clippy/workspace all-features test/build/生成器/sh-n成功。reader/lib/testsの最終更新はrun開始21:12:12Zより前で、その後は文書だけを更新した。初回のSource hash snapshotは作っていないため、開始時hash照合をしたとは言わず、実行記録とmtime/現在hashを監査する。
+- 新規readerはRoot mainや他のruntimeからまだ呼ばれない。アプリのstartup動作/実行時性能の証拠は親5c7075bの191状態/208画面/54保存/性能へ分け、reader版で同じ端末コーパスを再実行したとは言わない。Parser本体とpure Parser fuzz closureは不変だが、新config readerをfuzzした証拠でもない。設定ファイルの読込・エラー後続・ブロック読み飛ばし3チェックは実行接続を含むため未完了のまま維持する。
+
+- /tmp/rust-vim-audit-config-reader.pyはPASSED_CONFIG_READER_COMPONENT_GATES_BEFORE_STARTUP_INTEGRATION、1087 Rust/ignore0と6変更ファイルを監査した。readerの全11 test名と元byte入力を維持し、誤ったbare-bar期待の全文/旧失敗と独立Native4観測を保存した。main/Engine/Ex Parser/Core/Cargoと旧sourceはRoot libのmodule公開1行以外不変で、まだstartupから呼ばれないことを確認した。run開始時hashは採っておらず、codeのmtimeが開始前であること・編集履歴・現在hashを照合した。監査JSONは/tmp/rust-vim-config-reader-audit.json。
+- readerのcomponent gateだけを成功とし、startup_integration_complete=false/whole_ci_succeeded=false/goal_complete=falseを維持する。次はRoot起動controllerでEx行を順に実行し、非同期処理の完了を待ち、行番号付き診断を残して続行する。実際の起動ファイル読込との順序と実ptyを検証してから、設定の該当3チェックを判断する。人の確認待ちは既存5件のまま。
