@@ -265,6 +265,21 @@ fn normalize_key(code: KeyCode, modifiers: KeyModifiers) -> Option<Key> {
 }
 
 fn main() -> io::Result<()> {
+    let (config, file) = startup_paths(std::env::args_os().skip(1), std::env::var_os("HOME"))?;
+    let entries = match config.as_deref().map(rust_vim::config::read_config) {
+        Some(Ok(Some(entries))) => entries,
+        Some(Err(error)) => vec![rust_vim::config::ConfigEntry::Diagnostic {
+            line: 0,
+            message: error.0,
+        }],
+        _ => Vec::new(),
+    };
+    let file = file
+        .map(|path| {
+            std::env::current_dir().map(|cwd| rust_vim::fileio::startup_filename(&path, &cwd))
+        })
+        .transpose()?;
+    let mut startup = rust_vim::config::Startup::new(config.unwrap_or_default(), entries, file);
     let _terminal = Terminal::enter()?;
     let (sender, receiver) = mpsc::channel::<Message>();
     let clipboard = rust_vim::clipboard::ClipboardService::new(sender.clone());
@@ -303,12 +318,10 @@ fn main() -> io::Result<()> {
         .expect("shell option");
     let (cols, rows) = rv_tui::size()?;
     editor.handle(Event::Resize { cols, rows });
-    if let Some(path) = std::env::args_os().nth(1) {
-        for effect in editor.open_file(rust_vim::fileio::startup_filename(
-            &std::path::PathBuf::from(path),
-            &std::env::current_dir()?,
-        )) {
-            submit(effect, &sender, clipboard.sender(), &expansions, &search);
+    editor.set_time(rust_vim::unix_time());
+    for effect in startup.poll(&mut editor) {
+        if submit(effect, &sender, clipboard.sender(), &expansions, &search) {
+            return Ok(());
         }
     }
     let mut renderer = Renderer::default();
@@ -325,7 +338,7 @@ fn main() -> io::Result<()> {
         loop {
             let continuation = event == Event::ContinueInput;
             editor.set_time(rust_vim::unix_time());
-            for effect in editor.handle(event) {
+            for effect in startup.handle(&mut editor, event) {
                 if submit(effect, &sender, clipboard.sender(), &expansions, &search) {
                     return Ok(());
                 }
@@ -347,8 +360,64 @@ fn main() -> io::Result<()> {
     }
 }
 
+type StartupPaths = (Option<std::path::PathBuf>, Option<std::path::PathBuf>);
+
+fn startup_paths(
+    args: impl IntoIterator<Item = std::ffi::OsString>,
+    home: Option<std::ffi::OsString>,
+) -> io::Result<StartupPaths> {
+    let mut config =
+        home.map(|home| std::path::PathBuf::from(home).join(".config/rust-vim/init.vim"));
+    let mut file = None;
+    let mut args = args.into_iter();
+    while let Some(arg) = args.next() {
+        if arg == "--" {
+            file = file.or_else(|| args.next().map(Into::into));
+            break;
+        }
+        if arg == "-u" {
+            let value = args.next().ok_or_else(|| {
+                io::Error::new(
+                    io::ErrorKind::InvalidInput,
+                    "-uには設定ファイル名が必要です",
+                )
+            })?;
+            config = (value != "NONE").then(|| value.into());
+        } else if file.is_none() {
+            file = Some(arg.into());
+        }
+    }
+    Ok((config, file))
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn startup_configuration_path_and_disable_are_explicit() {
+        let parse = |args: &[&str], home: Option<&str>| {
+            super::startup_paths(
+                args.iter().map(std::ffi::OsString::from),
+                home.map(Into::into),
+            )
+        };
+        assert_eq!(
+            parse(&["input"], Some("/home/example")).unwrap(),
+            (
+                Some("/home/example/.config/rust-vim/init.vim".into()),
+                Some("input".into())
+            )
+        );
+        assert_eq!(
+            parse(&["-u", "NONE", "input"], Some("/home/example")).unwrap(),
+            (None, Some("input".into()))
+        );
+        assert_eq!(
+            parse(&["-u", "init.vim", "--", "-u"], None).unwrap(),
+            (Some("init.vim".into()), Some("-u".into()))
+        );
+        assert!(parse(&["-u"], None).is_err());
+        assert_eq!(parse(&[], None).unwrap(), (None, None));
+    }
     fn submit(effect: Effect, sender: &mpsc::Sender<Message>) -> bool {
         let (clipboard, _) = mpsc::channel();
         super::submit(

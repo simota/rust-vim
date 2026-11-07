@@ -102,6 +102,39 @@ pub trait ExHandler {
 }
 
 impl Editor {
+    /// A sourced command must finish before its caller submits the next line.
+    pub fn command_is_pending(&self) -> bool {
+        self.pending_load.is_some()
+            || self.pending_save.is_some()
+            || self.pending_clipboard.is_some()
+            || self.pending_ex.is_some()
+            || self.pending_history_output.is_some()
+            || self.pending_history_continuation.is_some()
+            || self.pending_substitute.is_some()
+            || !self.normal_frames.is_empty()
+            || self.global.is_some()
+            || !self.input.is_empty()
+            || self.pending_mapping.is_some()
+            || self.command_line.is_some()
+            || self.command_needs_response()
+    }
+
+    pub fn command_needs_response(&self) -> bool {
+        self.message_acknowledgement.is_some()
+            || self.history_output.is_some()
+            || self.substitution_is_waiting()
+    }
+
+    pub fn execute_script_ex(&mut self, command: &str) -> Vec<Effect> {
+        self.current_input = Some(QueuedKey {
+            key: crate::Key::Enter,
+            source: crate::KeySource::Script,
+            remap: false,
+        });
+        self.input_silent = false;
+        self.execute_ex(command)
+    }
+
     pub fn message_acknowledgement(&self) -> Option<MessageAcknowledgement> {
         self.message_acknowledgement
     }

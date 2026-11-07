@@ -1,6 +1,9 @@
 use rv_core::IoError;
 use std::path::Path;
 
+mod startup;
+pub use startup::Startup;
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ConfigEntry {
     Command { line: usize, text: String },

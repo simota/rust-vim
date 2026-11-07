@@ -17,6 +17,7 @@ python3 scripts/pty-substitute-confirm.py
 python3 scripts/pty-mapping.py
 python3 scripts/pty-silent-mapping.py
 python3 scripts/pty-ex-history.py
+python3 scripts/pty-config-startup.py
 python3 scripts/pty-undolist-screen.py
 python3 scripts/pty-search.py
 python3 scripts/pty-hlsearch.py

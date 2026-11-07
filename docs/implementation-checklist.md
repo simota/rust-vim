@@ -239,9 +239,9 @@
 - [ ] `rv-engine`: `OptionDef` の宣言的な表 (`Global`, `Buffer`, `Window`)、`rv-ex` から参照
 - [ ] `rv-ex`: `:set` の構文 `nu`, `nonu`, `nu!`, `sw=4`, `sw+=2`
 - [ ] `ambiwidth` オプション
-- [ ] `~/.config/rust-vim/init.vim` をExサブセットとして行ごとに実行
-- [ ] エラーを行番号付きで報告して続行
-- [ ] `if`〜`endif` と `function`〜`endfunction` をブロックごと読み飛ばして報告
+- [x] `~/.config/rust-vim/init.vim` をExサブセットとして行ごとに実行（非同期I/O/normal/確認応答の完了待ちと起動ファイル順序を14単体・11実ptyで検証）
+- [x] エラーを行番号付きで報告して続行（設定パス/行番号と多ページ診断を保持。不正UTF-8/読込エラーも実ptyで検証）
+- [x] `if`〜`endif` と `function`〜`endfunction` をブロックごと読み飛ばして報告（reader11単体と起動時の実ptyで検証）
 
 ### テスト
 

@@ -196,6 +196,27 @@ impl Editor {
     pub fn open_file(&mut self, path: PathBuf) -> Vec<Effect> {
         self.start_load(path, false)
     }
+    pub fn open_startup_file(&mut self, path: PathBuf, meta: Option<FileMeta>) -> Vec<Effect> {
+        let buffer = self.windows[self.active_window].buffer;
+        if self.buffer_names.contains_key(&buffer) {
+            return Vec::new();
+        }
+        if self.buffers[buffer].version() != 0 {
+            self.buffer_names.insert(buffer, path.clone());
+            self.files.insert(
+                buffer,
+                BufferFile {
+                    recovery: None,
+                    path,
+                    options: FileOptions::default(),
+                    meta,
+                    roundtrip_warning: false,
+                },
+            );
+            return Vec::new();
+        }
+        self.open_file(path)
+    }
     fn start_load(&mut self, path: PathBuf, edit: bool) -> Vec<Effect> {
         self.pending_clipboard = None;
         self.next_request = self

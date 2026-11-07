@@ -1155,3 +1155,12 @@ literal高速経路のbyte終端がUTF-8途中/行外となる場合は、以前
 - Command/Diagnosticのenumで元の行番号と本文の空白を保持する。if/functionは評価しない。function内ではifの不整合を外側へ漏らさず、入れ子functionだけを追う。照会用functionは定義開始にしない。省略fu/endf/enと照会の区別は固定Nativeのex_cmds.h/userfunc.cで確認した。
 - 既知Exのbarは既存parse_nextに従い、未対応制御部だけ引用・boolean OR・関数照会patternを除いた構造境界を読む。bare mapping barは区切り、\|/<Bar>はliteralという独立Native4観測を保持する。元の2つの誤ったfixture期待は別保存し、元入力を残して訂正と追加assertを行った。
 - 見直し条件はNativeのsource構造/省略/区切りに関する反例、設定入力encodingの追加、またはVimL対応範囲の変更。現段階はreaderだけで、mainへの実行接続と診断表示/非同期待ちは未実装である。
+
+
+## 起動設定の実行と起動ファイル（2026-11-08）
+
+- 設定行の直列化はRootのStartupが所有し、Engineにはcommand_is_pending/command_needs_responseとScript入力のEx実行を追加する。pendingの内部状態をRootへ公開せず、完了と対話待ちを区別する。ContinueInputの予約フラグだけは取消後もイベントが残るため、実作業の存在を判定する条件へ含めない。通常入力は保持し、設定が終わって診断への応答も済んだ後に流す。保存取消後の実I/Oが残る場合は完了まで待つ。
+- 診断はエラー以外のEx出力も中立的に保持し、messageの存在を失敗の判定に使わない。実行中の「読み込み中」等の一時状態は集約せず、完了/対話時だけ捕捉する。既存HistoryOutputを使い、制御文字をescape_defaultで可視化してから折り返す。設定なしの正常起動には新しいEnter待ちを追加しない。
+- Native 8.2 main.c:create_windowsは、設定ですでに開いたバッファを再読込しない。独立観測でも設定edit→normal x→writeの後は起動引数へ移動せず、後続Qと保存は設定のファイルへ作用した。初期案の「設定後に必ず起動ファイルを開く」は修正し、旧観測/ptyの期待と失敗も/tmpへ保持した。
+- Nativeでは設定normal iZの後に起動ファイルを割り当てても本文Zを保持し、通常wqで保存できた。名前だけを付ける初回Root案は外部変更として拒否したため、Rootがmetadataを取得しEngineのファイル状態へ渡す。正常な外部変更検出/保存処理は変更しない。編集→undoもNativeは空本文を保持するため、state_versionでなく単調増加versionで初期バッファが使われたことを判定する。
+- 見直す条件は複数起動ファイル/複数window・追加の起動オプションや設定言語を実装するとき。現在は設計の先頭起動ファイルとExサブセットだけを扱い、VimLの評価を導入しない。

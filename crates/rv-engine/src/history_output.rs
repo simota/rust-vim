@@ -117,6 +117,34 @@ pub(super) struct HistoryContinuation {
     previous_command: Option<String>,
 }
 impl Editor {
+    pub fn show_output(&mut self, lines: Vec<String>) {
+        let lines = lines
+            .iter()
+            .flat_map(|line| line.split('\n'))
+            .map(|line| {
+                line.chars().fold(String::new(), |mut output, ch| {
+                    if ch.is_control() {
+                        output.extend(ch.escape_default());
+                    } else {
+                        output.push(ch);
+                    }
+                    output
+                })
+            })
+            .collect::<Vec<_>>();
+        if lines.is_empty() {
+            return;
+        }
+        self.command_line_echo = None;
+        self.message = None;
+        self.history_output = Some(HistoryOutput::new(
+            lines,
+            self.cols,
+            self.rows,
+            HistoryBackground::capture(self),
+        ));
+    }
+
     pub(super) fn cancel_history_command(&mut self) {
         if let Some(pending) = self.pending_history_output.take()
             && !pending.continuation.is_empty()
