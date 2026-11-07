@@ -1,0 +1,63 @@
+#!/usr/bin/env python3
+"""外部コマンドへの実TTY継承と編集への復帰をNativeと比較する。"""
+import fcntl,json,os,pty,re,select,shutil,struct,subprocess,tempfile,termios,time
+from pathlib import Path
+
+ROOT=Path(__file__).resolve().parents[1]
+NATIVE=os.environ.get('RV_REFERENCE_VIM',shutil.which('vim'))
+OUTPUT=Path(os.environ.get('RV_SHELL_PTY_OBSERVATIONS','/tmp/rust-vim-shell-pty.json'))
+observations=[]
+assert subprocess.check_output([NATIVE,'--version'],text=True).startswith('VIM - Vi IMproved 8.2 ')
+
+def run(case,native):
+    with tempfile.TemporaryDirectory(prefix='rust-vim-shell-pty-') as directory:
+        base=Path(directory);target=base/'body';target.write_bytes(b'abcdef\n');state=base/'child.json';ready=base/'ready'
+        child=base/'child.py'
+        child.write_text('import os,json,time\nfrom pathlib import Path\n'+
+            'Path('+repr(str(ready))+').write_text("ready")\n'+
+            ('value=input()\n' if case in ('input','typeahead') else 'value=""\n')+
+            ('time.sleep(30)\n' if case=='interrupt' else '')+
+            'Path('+repr(str(state))+').write_text(json.dumps({"tty":[os.isatty(i) for i in range(3)],"input":value}))\n'+
+            ('raise SystemExit(7)\n' if case=='exit7' else ''))
+        master,slave=pty.openpty();fcntl.ioctl(slave,termios.TIOCSWINSZ,struct.pack('HHHH',24,80,0,0));before=termios.tcgetattr(slave)
+        def session():
+            os.setsid();fcntl.ioctl(0,termios.TIOCSCTTY,0)
+        args=([NATIVE,'-Nu','NONE','-N','-n','-i','NONE'] if native else [str(ROOT/'target/debug/rust-vim'),'-u','NONE'])+[str(target)]
+        proc=subprocess.Popen(args,stdin=slave,stdout=slave,stderr=slave,preexec_fn=session,env={**os.environ,'TERM':'xterm-256color','SHELL':'/bin/sh'})
+        raw=bytearray()
+        def wait(predicate):
+            end=time.monotonic()+10
+            while not predicate():
+                if time.monotonic()>end:raise AssertionError((case,native,'timeout',bytes(raw[-3000:])))
+                if select.select([master],[],[],.02)[0]:raw.extend(os.read(master,65536))
+                if proc.poll() is not None and not predicate():raise AssertionError((case,native,proc.returncode,bytes(raw[-3000:])))
+        def send(data):os.write(master,data)
+        try:
+            wait(lambda:b'abcdef' in re.sub(rb'\x1b\[[0-?]*[ -/]*[@-~]',b'',raw))
+            if case=='missing':
+                send(b':set shell=/nonexistent/rust-vim-shell\r');time.sleep(.15);send(b':!true\r')
+            else:send((':!/usr/bin/python3 '+str(child)+'\r').encode()+(b'payload\r' if case=='typeahead' else b''))
+            if case in ('input','interrupt'):
+                wait(ready.exists);send(b'payload\r' if case in ('input','typeahead') else b'\x03')
+            wait(lambda:b'Press ENTER or type command to continue' in raw)
+            if case not in ('interrupt','missing'):
+                actual=json.loads(state.read_text());assert actual=={'tty':[True]*3,'input':'payload' if case in ('input','typeahead') else ''},actual
+            if case=='exit7':assert b'7' in raw
+            send(b'x' if case=='ack-x' else b'\r');time.sleep(.15);send(b':wq\r' if case=='ack-x' else b'x:wq\r');wait(lambda:proc.poll() is not None)
+            result={'exit':proc.wait(),'saved':list(target.read_bytes()),'termios_restored':termios.tcgetattr(slave)==before,'raw':list(raw)}
+            assert result['exit']==0 and bytes(result['saved'])==b'bcdef\n' and result['termios_restored'],result
+            return result
+        finally:
+            if proc.poll() is None:proc.kill();proc.wait()
+            os.close(master);os.close(slave)
+
+for case in os.environ.get('RV_SHELL_PTY_CASES','success,input,exit7,missing,interrupt,ack-x').split(','):
+    item={'case':case};observations.append(item)
+    errors=[]
+    for label,native in [('native',True),('rust',False)]:
+        try:item[label]=run(case,native)
+        except Exception as error:
+            item[label]={'error':str(error)};errors.append(label)
+        finally:OUTPUT.write_text(json.dumps(observations))
+    assert not errors,(case,errors)
+    print('shell actual pty',case,'TTY/save/terminal restoration matched',flush=True)

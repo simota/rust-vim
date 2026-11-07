@@ -798,7 +798,7 @@ M3が終わると、検索と置換を含めて日常の編集に使える最初
 EditorはAmbiwidthと端末列数をTextMetricsとして供給し、通常/Visual移動、Visualの繰返し幅、矩形貼付、:print相当のタブ展開とViewの本文描画で共有します。既存text_cells APIはsingleの互換入口です。行末に置けない2セル文字の前の`>`と折返しも同じ計算を使います。長い行のIndexは列数とambiwidthをキャッシュキーに含めます。幅変更では古い折返し内のskipを取り消して表示位置を再計算し、コマンド行のechoと診断ページャーの折返しも更新します。確認付き置換のスクロールEffectは発行時のambiwidthを所有値でRootへ渡します。
 
 
-### 外部シェルの境界（起動接続は後続）
+### 外部シェルの境界（通常実行を接続、残構文は後続）
 
 `:!`の実行引数はRootの`prepare_shell_command`で組み立てます。既存ExpansionShellのshell/shcf/sxq/sxeを使い、外部コマンド用のshellquote/shqでまずcommandを囲み、その結果をsxq/sxeで囲みます。Unixのshellオプションの単語分解とshcfの分割は、ファイル名展開と同じ関数を使います。scriptと各オプションはOsStrで受け、raw bytesを失いません。この関数は実行せずCommandを返し、stdin/stdout/stderrの所有は呼出側へ残します。ファイル名展開の呼出側は従来どおりstdinを閉じます。
 
@@ -806,7 +806,11 @@ shellxescapeの検索対象は、Native vim_strchrと同様に正規の文字と
 
 rv-tuiの`Terminal::with_cooked_mode`は一時的に起動前の端末へ戻してcallbackを実行し、成功・処理失敗・panicの後にraw mode/alternate screenを再開します。子が変更したtermiosを次のraw modeの復元元へ混ぜないよう、callback前の属性を保存して戻します。stdinが端末でなければ/dev/ttyで属性を保存します。呼出側はcallback中に別の端末readerが動かないよう調停します。Rustixは既存採用版1.1.6のtermios機能をrv-tuiへ追加し、安全なAPIで属性を扱います。
 
-現段階ではEngineのRunShell/ShellDone、メイン入力スレッドとの調停、シグナルと終了待ち、出力後の入力待ち、履歴/ファイル名の展開やfilterへの接続は未実装です。`:!`の実行が完了したとは扱いません。
+通常の範囲なし`:!`ではEngineがRunShellを発行し、commandとshell関連設定を所有値で渡します。ShellDoneは要求IDが一致したときだけ一度消費し、それまで通常入力と`:normal`の生成入力を保留します。空のcommandと未引用の`!`は前回のcommandへ展開し、`\!`はリテラルへ戻します。履歴がないときは実行前にエラーにします。
+
+RootのTerminalInputGateは端末readerのpoll/read区間を排他し、cooked callbackの間は背景readerを停止します。子はstdin/stdout/stderrを継承します。親のSIGINT/SIGQUITは実行スコープ内だけ無視し、子のpre_execでは既定の動作へ戻します。終了後は端末を直接rawにして物理応答を待ち、Enter/Escape/Spaceを消費し、他のキーはShellDone後の編集へ渡します。端末復帰後は全画面を描き直します。headless差分driverは同じargvを実行し、出力を捕捉して終了状態を通知します。
+
+先読み済みの入力を子へ引き渡す境界、待機画面の全表示、`%`/`#`等のファイル名展開、範囲filterは未完了です。範囲指定は従来どおり明示的なエラーにし、通常実行へ読み替えません。`:!`全体の実行が完了したとは扱いません。
 
 ### M3の代表的なローカル設定
 

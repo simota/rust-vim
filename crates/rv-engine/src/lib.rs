@@ -19,6 +19,7 @@ mod ex;
 mod ex_global;
 mod ex_normal;
 mod options;
+mod shell;
 pub use ex::{ExHandler, ExWarningPolicy, MessageAcknowledgement, ResolvedFilename};
 pub use options::{
     BelowMinimum, OPTION_DEFS, OptionDef, OptionScope, OptionTarget, OptionValue, option_definition,
@@ -125,6 +126,10 @@ pub enum Key {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Event {
+    ShellDone {
+        request: RequestId,
+        result: Result<std::process::ExitStatus, rv_core::IoError>,
+    },
     HistoryTimesFormatted {
         request: RequestId,
         result: Result<Vec<String>, rv_core::IoError>,
@@ -187,6 +192,15 @@ pub enum Event {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Effect {
+    RunShell {
+        request: RequestId,
+        command: String,
+        shell: std::path::PathBuf,
+        command_flag: std::ffi::OsString,
+        shellquote: std::ffi::OsString,
+        xquote: std::ffi::OsString,
+        xescape: std::ffi::OsString,
+    },
     FormatHistoryTimes {
         request: RequestId,
         now: isize,
@@ -267,6 +281,8 @@ pub struct Editor {
     buffer_options: std::collections::HashMap<BufferId, options::OptionValues>,
     ex_handler: Option<std::rc::Rc<dyn ExHandler>>,
     pending_ex: Option<ex::PendingEx>,
+    pending_shell: Option<RequestId>,
+    last_shell_command: Option<String>,
     pending_escape: Option<TimerId>,
     mappings: mapping::Mappings,
     local_mappings: std::collections::HashMap<BufferId, mapping::Mappings>,
@@ -367,6 +383,8 @@ impl Default for Editor {
         Self {
             ex_handler: None,
             pending_ex: None,
+            pending_shell: None,
+            last_shell_command: None,
             pending_escape: None,
             mappings: mapping::Mappings::default(),
             local_mappings: std::collections::HashMap::new(),
@@ -530,6 +548,7 @@ impl Editor {
     }
     fn handle_event(&mut self, event: Event) -> Vec<Effect> {
         match event {
+            Event::ShellDone { request, result } => self.finish_shell(request, result),
             Event::HistoryTimesFormatted { request, result } => {
                 self.finish_history_times(request, result)
             }

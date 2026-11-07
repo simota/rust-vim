@@ -12,6 +12,25 @@ impl Driver {
         let mut pending = VecDeque::from(effects);
         while let Some(effect) = pending.pop_front() {
             let event = match effect {
+                Effect::RunShell {
+                    request,
+                    command,
+                    shell,
+                    command_flag,
+                    shellquote,
+                    xquote,
+                    xescape,
+                } => Event::ShellDone {
+                    request,
+                    result: rust_vim::shell::run_captured(
+                        &command,
+                        &shell,
+                        &command_flag,
+                        &shellquote,
+                        &xquote,
+                        &xescape,
+                    ),
+                },
                 Effect::FormatHistoryTimes {
                     request,
                     now,

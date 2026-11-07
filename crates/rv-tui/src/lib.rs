@@ -11,7 +11,9 @@ use crossterm::{
 };
 use rv_view::{Frame, Style};
 
-pub use crossterm::event::{Event as TerminalEvent, KeyCode, KeyEventKind, KeyModifiers, read};
+pub use crossterm::event::{
+    Event as TerminalEvent, KeyCode, KeyEventKind, KeyModifiers, poll, read,
+};
 pub use crossterm::terminal::size;
 
 pub struct Terminal;

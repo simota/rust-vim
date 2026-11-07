@@ -14,6 +14,29 @@ fn submit(
     search: &rust_vim::search::SearchService,
 ) -> bool {
     match effect {
+        Effect::RunShell {
+            request,
+            command,
+            shell,
+            command_flag,
+            shellquote,
+            xquote,
+            xescape,
+        } => {
+            spawn_worker(sender, move || {
+                Ok(Event::ShellDone {
+                    request,
+                    result: rust_vim::shell::run_captured(
+                        &command,
+                        &shell,
+                        &command_flag,
+                        &shellquote,
+                        &xquote,
+                        &xescape,
+                    ),
+                })
+            });
+        }
         Effect::FormatHistoryTimes {
             request,
             now,
@@ -282,14 +305,16 @@ fn main() -> io::Result<()> {
         })
         .transpose()?;
     let mut startup = rust_vim::config::Startup::new(config.unwrap_or_default(), entries, file);
-    let _terminal = Terminal::enter()?;
+    let terminal = Terminal::enter()?;
+    let input_gate = std::sync::Arc::new(rust_vim::shell::TerminalInputGate::default());
+    let reader_gate = input_gate.clone();
     let (sender, receiver) = mpsc::channel::<Message>();
     let clipboard = rust_vim::clipboard::ClipboardService::new(sender.clone());
     let search = rust_vim::search::SearchService::new(sender.clone());
     let input = sender.clone();
     thread::spawn(move || {
         loop {
-            let event = match rv_tui::read() {
+            let event = match reader_gate.read() {
                 Ok(TerminalEvent::Resize(cols, rows)) => Event::Resize { cols, rows },
                 Ok(TerminalEvent::Key(key)) if key.kind != KeyEventKind::Release => {
                     let Some(key) = normalize_key(key.code, key.modifiers) else {
@@ -321,8 +346,49 @@ fn main() -> io::Result<()> {
     let (cols, rows) = rv_tui::size()?;
     editor.handle(Event::Resize { cols, rows });
     editor.set_time(rust_vim::unix_time());
+    let submit = |effect| {
+        if let Effect::RunShell {
+            request,
+            command,
+            shell,
+            command_flag,
+            shellquote,
+            xquote,
+            xescape,
+        } = effect
+        {
+            let response = rust_vim::shell::run_interactive(
+                &terminal,
+                &input_gate,
+                rust_vim::fileio::ExpansionShell {
+                    program: &shell,
+                    command_flag: &command_flag,
+                    xquote: &xquote,
+                    xescape: &xescape,
+                },
+                &shellquote,
+                std::ffi::OsStr::new(&command),
+            );
+            let (result, next_key) = match response {
+                Ok(response) => (response.result, response.next_key),
+                Err(error) => (Err(rv_core::IoError(error.to_string())), None),
+            };
+            let _ = sender.send(Ok(Event::ShellDone { request, result }));
+            if let Ok((cols, rows)) = rv_tui::size() {
+                let _ = sender.send(Ok(Event::Resize { cols, rows }));
+            }
+            if let Some(TerminalEvent::Key(key)) = next_key
+                && let Some(key) = normalize_key(key.code, key.modifiers)
+            {
+                let _ = sender.send(Ok(Event::TerminalKey(key)));
+            }
+            false
+        } else {
+            submit(effect, &sender, clipboard.sender(), &expansions, &search)
+        }
+    };
     for effect in startup.poll(&mut editor) {
-        if submit(effect, &sender, clipboard.sender(), &expansions, &search) {
+        if submit(effect) {
             return Ok(());
         }
     }
@@ -341,7 +407,10 @@ fn main() -> io::Result<()> {
             let continuation = event == Event::ContinueInput;
             editor.set_time(rust_vim::unix_time());
             for effect in startup.handle(&mut editor, event) {
-                if submit(effect, &sender, clipboard.sender(), &expansions, &search) {
+                if matches!(effect, Effect::RunShell { .. }) {
+                    previous = None;
+                }
+                if submit(effect) {
                     return Ok(());
                 }
             }

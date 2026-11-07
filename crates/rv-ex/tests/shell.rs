@@ -1,0 +1,142 @@
+use rv_engine::{Editor, Effect, Event, Key, OptionValue, RequestId};
+use std::rc::Rc;
+fn editor() -> Editor {
+    Editor::with_text("abcdef".into()).with_ex_handler(Rc::new(rv_ex::Executor))
+}
+fn status(code: i32) -> std::process::ExitStatus {
+    use std::os::unix::process::ExitStatusExt;
+    std::process::ExitStatus::from_raw(code << 8)
+}
+fn request(e: &mut Editor, text: &str) -> RequestId {
+    let effects = e.execute_ex(text);
+    let [Effect::RunShell { request, .. }] = effects.as_slice() else {
+        panic!("{effects:?} {:?}", e.message())
+    };
+    *request
+}
+#[test]
+fn shell_effect_owns_settings_at_request_time() {
+    let mut e = editor();
+    e.execute_ex("set sh=/bin/sh shcf=-ec shq=' sxq=( sxe=x");
+    let effects = e.execute_ex("!printf x | cat");
+    let [
+        Effect::RunShell {
+            command,
+            shell,
+            command_flag,
+            shellquote,
+            xquote,
+            xescape,
+            ..
+        },
+    ] = effects.as_slice()
+    else {
+        panic!("{effects:?}")
+    };
+    assert_eq!(command, "printf x | cat");
+    assert_eq!(shell, std::path::Path::new("/bin/sh"));
+    assert_eq!(command_flag, "-ec");
+    assert_eq!(shellquote, "'");
+    assert_eq!(xquote, "(");
+    assert_eq!(xescape, "x");
+}
+#[test]
+fn matching_shell_completion_releases_queued_input_once() {
+    let mut e = editor();
+    let id = request(&mut e, "!true");
+    assert!(e.command_is_pending());
+    assert!(e.handle(Event::Key(Key::Char('x'))).is_empty());
+    assert_eq!(e.buffer().text(), "abcdef");
+    e.handle(Event::ShellDone {
+        request: RequestId(id.0 + 1),
+        result: Ok(status(0)),
+    });
+    assert_eq!(e.buffer().text(), "abcdef");
+    e.handle(Event::ShellDone {
+        request: id,
+        result: Ok(status(0)),
+    });
+    assert_eq!(e.buffer().text(), "bcdef");
+    assert!(!e.command_is_pending());
+    e.handle(Event::ShellDone {
+        request: id,
+        result: Ok(status(0)),
+    });
+    assert_eq!(e.buffer().text(), "bcdef");
+}
+#[test]
+fn normal_tail_waits_until_the_shell_has_returned() {
+    let mut e = editor();
+    let effects = e.execute_ex("normal! :!true\rxx");
+    assert!(effects.contains(&Effect::ContinueInput));
+    let effects = e.handle(Event::ContinueInput);
+    let [Effect::RunShell { request, .. }] = effects.as_slice() else {
+        panic!("{effects:?}")
+    };
+    let id = *request;
+    assert_eq!(e.buffer().text(), "abcdef");
+    e.handle(Event::ShellDone {
+        request: id,
+        result: Ok(status(0)),
+    });
+    assert_eq!(e.buffer().text(), "cdef");
+}
+#[test]
+fn shell_failure_is_reported_without_changing_the_buffer() {
+    let mut e = editor();
+    let id = request(&mut e, "!false");
+    e.handle(Event::ShellDone {
+        request: id,
+        result: Ok(status(7)),
+    });
+    assert!(e.message().unwrap().contains('7'));
+    assert_eq!(e.buffer().text(), "abcdef");
+    let id = request(&mut e, "!true");
+    e.handle(Event::ShellDone {
+        request: id,
+        result: Err(rv_core::IoError("spawn failed".into())),
+    });
+    assert_eq!(e.message(), Some("spawn failed"));
+    assert!(!e.command_is_pending());
+}
+#[test]
+fn shell_history_repeats_and_escaped_bang_is_literal() {
+    let mut e = editor();
+    e.execute_ex("!");
+    assert!(e.message().is_some());
+    let id = request(&mut e, "!printf x");
+    e.handle(Event::ShellDone {
+        request: id,
+        result: Ok(status(0)),
+    });
+    let effects = e.execute_ex("!!");
+    assert!(matches!(&effects[0],Effect::RunShell {command,..} if command=="printf x"));
+    let Effect::RunShell { request, .. } = effects[0] else {
+        unreachable!()
+    };
+    e.handle(Event::ShellDone {
+        request,
+        result: Ok(status(0)),
+    });
+    let effects = e.execute_ex(r"!printf \!");
+    assert!(matches!(&effects[0],Effect::RunShell {command,..} if command=="printf !"));
+}
+#[test]
+fn shell_settings_can_change_without_mutating_the_pending_effect() {
+    let mut e = editor();
+    let effects = e.execute_ex("!true");
+    e.set_option("shell", OptionValue::Str("changed".into()))
+        .unwrap();
+    assert!(
+        matches!(&effects[0],Effect::RunShell {shell,..} if shell==std::path::Path::new("/bin/sh"))
+    );
+}
+
+#[test]
+fn ranged_shell_is_not_silently_executed_without_filtering() {
+    let mut e = editor();
+    assert!(e.execute_ex("1!cat").is_empty());
+    assert!(e.message().is_some());
+    assert!(!e.command_is_pending());
+    assert_eq!(e.buffer().text(), "abcdef");
+}

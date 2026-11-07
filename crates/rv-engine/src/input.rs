@@ -40,6 +40,7 @@ impl Editor {
         let mut effects = Vec::new();
         let mut consumed = 0;
         while consumed < INPUT_QUANTUM
+            && self.pending_shell.is_none()
             && self.pending_load.is_none()
             && self.pending_clipboard.is_none()
             && self.pending_ex.is_none()
@@ -153,6 +154,7 @@ impl Editor {
             !self.mapping_is_waiting() && !self.input.is_empty()
         };
         if runnable
+            && self.pending_shell.is_none()
             && self.pending_load.is_none()
             && self.pending_clipboard.is_none()
             && self.pending_ex.is_none()

@@ -172,6 +172,9 @@ impl Executor {
             if matches!(name, "global" | "vglobal") {
                 return crate::global::execute(editor, &command);
             }
+            if name == "!" {
+                return editor.execute_shell(command.arguments);
+            }
             if name == "normal" {
                 let resolved = crate::address::resolve(editor, &command.range)?;
                 let lines = (command.range != RangeSpec::Default)

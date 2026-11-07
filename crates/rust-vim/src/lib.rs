@@ -4,6 +4,7 @@ pub mod config;
 pub mod fileio;
 mod history_time;
 pub mod search;
+pub mod shell;
 pub use history_time::format_history_times;
 
 /// 実行ファイル側で取得する、秒単位のUnix wall clock。

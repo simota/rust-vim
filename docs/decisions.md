@@ -1195,3 +1195,11 @@ literal高速経路のbyte終端がUTF-8途中/行外となる場合は、以前
 - Terminalのcallback前にcooked属性を保存する。子のstty変更を戻さずrawを再開すると、crosstermが子の変更を起動前属性として再保存してしまうため、先に保存属性を戻す。panicでもRAII guardが再開し、明示的な再開失敗は呼出側へ返す。処理と再開の両方が失敗した場合は両方のエラーを保持する。
 - stdin非TTY時はcrosstermと同じ制御端末へフォールバックする。stdinのみを保存する初回APIは/dev/null入力でcallback前に失敗した。元8成功/1失敗を保持し、/dev/ttyへの修正後は9経路で起動前termiosまで一致した。Rustixは既存の版を使いtermios機能だけを追加する。新しいcrate版は導入しない。
 - 見直す条件はメイン入力readerと子の排他的な受渡し、割込/ジョブ制御、ShellDone/Enter待ちやfilterを接続するとき。この基盤だけではユーザーの`:!`を実行できない。
+
+
+## 通常の外部シェルと端末readerの所有（2026-11-08）
+
+- Engineは副作用を実行せず、RunShellへ要求IDと所有するcommand/設定を渡す。ShellDoneまで編集キューを止め、古い要求の通知は無視する。`:normal`自身が生成した`:!`は許可するため、公開のcommand_is_pending全体で実行を拒否しない。
+- 対話子には実TTYを継承し、Rootで背景readerのpoll/read区間を排他する。親だけSIGINT/SIGQUITを一時無視し、子は既定の動作に戻す。cooked属性の復元は既存Terminalスコープに任せ、待機入力のraw化にcrosstermの保存属性を上書きさせない。
+- 通常の物理入力6経路と完了後の全状態10件で確かめる。crossterm内またはEngineキューへ先読みされた文字を子へ戻す契約は未確定。一括送信payloadの観測はNative/Root双方が入力待ちでtimeoutとなり、片方だけの不具合と断定しない。原入力と両traceを保持し、後続でNativeのtypebuf/TTY境界を切り分ける。
+- 通常実行の接続は`:!`全体の完了ではない。ファイル名展開、範囲filter、失敗メッセージ（Nativeのshell returned 7に対するRootのexit status:接頭辞）、待機の全画面・resize/特殊キー等の比較を実装・検証してからチェックを閉じる。実TTY継承で確定した入力契約を満たせない場合は、PTY中継等へ見直す。

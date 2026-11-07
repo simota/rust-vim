@@ -104,7 +104,8 @@ pub trait ExHandler {
 impl Editor {
     /// A sourced command must finish before its caller submits the next line.
     pub fn command_is_pending(&self) -> bool {
-        self.pending_load.is_some()
+        self.pending_shell.is_some()
+            || self.pending_load.is_some()
             || self.pending_save.is_some()
             || self.pending_clipboard.is_some()
             || self.pending_ex.is_some()
@@ -192,7 +193,7 @@ impl Editor {
     pub fn execute_ex(&mut self, command: &str) -> Vec<Effect> {
         self.sync_undo_time();
         self.preserve_ex_command_register = false;
-        if self.pending_ex.is_some() {
+        if self.pending_ex.is_some() || self.pending_shell.is_some() {
             self.message = Some("前のExコマンドのI/O完了をお待ちください".into());
             return Vec::new();
         }
