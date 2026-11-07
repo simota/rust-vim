@@ -30,6 +30,11 @@ fn main() {
                 belongs[index] = true;
             }
         }
+        if let Ok(ast) = rv_regex::parse(&text) {
+            assert_eq!(ast.has_uppercase, belongs[1], "smartcase U+{code:04X}");
+        } else {
+            assert!(!belongs[1], "uppercase scalar must parse U+{code:04X}");
+        }
         if belongs[0] {
             lower.push(code);
         }

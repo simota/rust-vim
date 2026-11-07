@@ -62,9 +62,15 @@ impl Runtime<'_> {
         let length = self.text[range.clone()].chars().count();
         // Rehydrate the capture from the real line, including captures made by
         // a lookahead beyond the current input position. Let fancy compare it.
+        // The capture prefix accepts every scalar; only the backreference
+        // needs case folding, keeping the prefix out of Unicode case expansion.
+        let reference = if ignore_case {
+            format!(r"(?i:\k<v{id}>)")
+        } else {
+            format!(r"\k<v{id}>")
+        };
         let pattern = format!(
-            r"{}(?<=\A(?=[\s\S]{{{start}}}(?P<v{id}>[\s\S]{{{length}}}))[\s\S]*)\k<v{id}>",
-            if ignore_case { "(?i)" } else { "" }
+            r"(?<=\A(?=[\s\S]{{{start}}}(?P<v{id}>[\s\S]{{{length}}}))[\s\S]*){reference}",
         );
         if self
             .backreference_cache
@@ -83,6 +89,13 @@ impl Runtime<'_> {
             .map_err(|error| Error::Search(error.to_string()))?;
         Ok(found
             .filter(|found| found.start() == at)
+            .filter(|found| {
+                !ignore_case
+                    || self.text[range.clone()]
+                        .chars()
+                        .map(crate::casefold::fold)
+                        .eq(self.text[found.range()].chars().map(crate::casefold::fold))
+            })
             .map(|found| found.end()))
     }
 }

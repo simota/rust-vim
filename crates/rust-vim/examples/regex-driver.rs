@@ -41,20 +41,18 @@ fn run(case: &Value) -> Value {
         Err(_) => json!({"error":true}),
         Ok(None) => json!({"error":false,"match":null,"groups":[]}),
         Ok(Some(m)) => {
-            let matched = snapshot
-                .text_range(m.range.clone())
-                .unwrap()
-                .as_str()
-                .to_owned();
-            let groups = (0..10)
-                .map(|index| {
-                    m.groups
-                        .get(index)
-                        .and_then(|range| range.clone())
-                        .map(|range| snapshot.text_range(range).unwrap().as_str().to_owned())
-                        .unwrap_or_default()
-                })
+            let matched = m.capture(&snapshot, 0).unwrap().as_str().to_owned();
+            let captures = (0..10)
+                .map(|index| m.capture(&snapshot, index).unwrap_or_else(|| "".into()))
                 .collect::<Vec<_>>();
+            let groups = captures
+                .iter()
+                .map(|text| text.as_str())
+                .collect::<Vec<_>>();
+            if case["capture_bytes"].as_bool() == Some(true) {
+                return json!({"error":false,"match":[matched,m.range.start,m.range.end],
+                    "groups":groups,"capture_bytes":captures.iter().map(|text| text.to_bytes()).collect::<Vec<_>>()});
+            }
             json!({"error":false,"match":[matched,m.range.start,m.range.end],"groups":groups})
         }
     }

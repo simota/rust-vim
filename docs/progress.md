@@ -2,9 +2,9 @@
 
 ## 現在
 
-M0/M1/M2の実装とローカル通過条件を完了。M3はExパーサ/Executor、非同期ファイル操作、名前展開、shell系とglobal Bool/Intオプション、Exのd/y/m/t、正規表現、検索アドレス、同期検索とhlsearch/incsearchを実装した。構成原子の捕捉offset、先頭star、POSIX空白のNUL、後読みの評価順と走査窓を修正した。最新workspaceは809件/ignore0、fmt・clippy・build成功。Native/ptyの確定結果と実行中のParser fuzzは末尾を正とする。
+M0/M1/M2の実装とローカル通過条件を完了。M3はEx/非同期I/O/名前展開/基本編集、正規表現、同期検索とhlsearch/incsearchを実装した。固定UnicodeのPOSIX/casefold/smartcase、literal高速経路のbyte終端を修正した。最新workspaceは817件/ignore0、fmt・clippy・build成功。固定Vim 8.2.3995 bigへ正規表現30,637件/通常検索224件/全Unicode所属が一致する。Parser fuzzは1,801秒・7,346,353回をクラッシュなしで完走した。
 
-POSIXのlower/upper/printを固定VimのUnicode所属へ修正し、全Unicode scalarで照合した。casefoldには別の3反例が残る。未対応構文の拒否の監査、置換/global/normal/マッピング、setのローカル定義/値とファイルMVP残件、M3全体の差分条件、M4/M5、最新cloneでの全CI/リリース検証は未達。goal active/PARTIAL。
+固定Vimで既存incsearch119件を再検証すると33件が不一致で、未解決。追加パッチ付きローカルVimでは従来119件を含むNative/ptyが成功するが、固定基準の成功へ読み替えない。未対応構文の拒否の監査、置換/global/normal/マッピング、setのローカル定義/値とファイルMVP残件、M3全体の差分条件、M4/M5、最新cloneでの全CI/リリース検証は未達。goal active/PARTIAL。
 
 ## 作業の範囲と検証計画
 
@@ -12,9 +12,9 @@ POSIXのlower/upper/printを固定VimのUnicode所属へ修正し、全Unicode s
 
 ## 次の作業
 
-次はcasefoldの独立32診断の3不一致を先行テストから直す（target/regex-casefold-probe.json）。[a-z]\cはNativeでASCIIだけだがRustはKelvin記号U+212A/long s U+017Fにも一致し、U+1C89\cはNativeと違ってUnicode16のU+1C8Aにも一致する。認識された組み込みクラスと一般literal/rangeの違いを固定Cで調べ、Rustの新しいUnicode foldへ近似しない。POSIXのNamed修正ではこの問題を解決したと扱わない。
+次は固定Vim 8.2.3995 bigで見つかったincsearch33反例を切り分け、先行テストから修正する。/tmp/rust-vim-casefold-fixed-incsearch-before.jsonに全119入力/Native/Rustを保存した。29件はcursorだけ、3件はcursorとpainted、1件はpaintedだけが違う。例は/fooの行末プレビューでNative col11に対しRust col10。追加パッチ付きVimへの追従と固定基準との差をソース/独立観測で検証し、差異リストや人の確認待ちへ移さない。
 
-後読み/クラス認識を変更したParserの30分fuzzはsession56887、target/fuzz-results/regex_parserで実行中。終了前に成功としない。前のParser fuzzは1,801秒・6,907,940回で成功して別途保存済み。未対応構文の拒否の監査と正規表現全体のチェックは開いたままにする。続く置換/global/マッピング、setのローカル定義/値、ファイル名補完/制御文字とfilename残構文も保持する。既存のEx差分をMVP各コマンド5件以上/合計100件以上のM3全体条件の達成とは扱わない。engineからrv-exへの逆依存とライブラリのI/Oを追加しない。
+その後、正規表現の未対応構文拒否/先頭候補最適化を監査し、置換/global/マッピング、setのローカル定義/値、ファイル名補完/制御文字とfilename残構文へ進む。既存のEx差分をMVP各コマンド5件以上/合計100件以上のM3全体条件の達成とは扱わない。engineからrv-exへの逆依存とライブラリのI/Oを追加しない。Parser fuzzは終了済みで、実行中と扱わない。
 
 ## 最新M2の検証証拠
 
@@ -1695,3 +1695,36 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - 別のcasefold監査32件は3不一致（/tmp/rust-vim-casefold-before.log、target/regex-casefold-probe.json）。[a-z]\cはNativeでKelvin記号/long sへ一致しないがRustは一致する。U+1C89\cもNativeでU+1C8Aへ一致しない一方Rustは一致する。POSIXのNamed所属とは別の既存不具合なので、今回の成功で閉じず次の修正対象にする。意図的差異/未対応ラベル/人の確認待ちへ移さない。
 - 最新cloneの全CI/最新release性能/最終条件は未達。M3の他残件・M4/M5も保持し、人の確認待ちは5件のまま、goal active/PARTIAL。
 - Rust4ファイルを変更crate/全workspace/全scalar/Native/pty、Python3ファイルを--check/全scalar/8,329件、ci.shの追加build/比較を個別実行とsh -n、文書3ファイルをコードと実測へ照合した。11変更ファイルのhash、terminal結果、維持した2,569入力、全scalarの集合一致と未解決casefold3件を/tmp/rust-vim-posix-unicode-audit.jsonへ保存する。依存/core/engine変更/実NUL byte/追加TODO/FIXME/DEFERREDなし、git diff --check成功。生成されたPython cacheだけを除去し、fuzzのseeds/corpus/artifactsは維持する。
+
+## 固定casefold・ASCIIクラス・smartcase（2026-11-07）
+
+- 前turnは17bae66でPOSIXのUnicode所属をコミット/全scalar検証したprogress。作業指示/最新記録を再読し、coding-debug/plan/implementでcasefoldの3反例から修正を進めた。先行2単体が失敗（/tmp/rust-vim-casefold-tests-before.log）、追加の後方参照/smartcaseも含む4単体がすべて失敗（同-all-tests-before.log）。独立32ケースの3不一致と、追加10ケースの4不一致が根拠。
+- 固定Cは認識された組み込みクラスをASCIIで扱い、一般literal/collectionのChar/RangeはMB_CASEFOLDの同値で比較する。foldCaseから1,414変換/1,384同値類を生成し、literalをNative同値類の局所case無効クラスへ、一般collectionを元の所属と交差する同値類へ展開する。組み込みと認識されたクラスはASCIIメンバーだけを足す。Namedは別に追加する既存規則を保つ。固定CのSHAと生成器--checkを残す。
+- 後方参照はfancyの候補をNative foldで再検査する。同byte長の各Native同値類をfancyが比較できることも単体で確認した。k/K、s/ſ、ß/ẞのbyte長が異なる1文字参照はNativeも不成立だった。固定cstrncmp/utf_strnicmpとfancyのbyte長制約を維持し、文字列を正規化してその制約を消す案は採らない。異なるbyte長を2文字で相殺する4ケースはNativeと一致（同-mixed.log）。
+- smartcaseの大文字判定はRustのis_uppercaseではtitlecase/新しいUnicodeに差が出る。POSIX生成器へNative upperの601区間と純粋な二分探索を追加し、Lexerの4か所から使う。前Parser fuzzの終了後に変更した。元の32ケースと追加10ケースはどちらも不一致0（同-native-after.log/同-paths-after.log）。生成器--checkの初回は追加関数のrustfmt改行と不一致になったが、出力行を直してcanonical一致を回復した。データ/検査を弱めていない。
+- /tmp/rust-vim-casefold-checks-result.json/checks.logは2026-11-07T00:17:54.565711Z returncode0。rv-regex100、fmt、全target/allfeature clippy -D warnings、workspace/allfeature tests814/ignore0、全feature build、既存/posix driver build、両生成器--checkとci.shのsh -nが成功。ただし次の内部照合式の改善前の結果なので、最終検査を別に実行する。
+- 同-all-scalars-result.json/all-scalars.logは00:17:56.658257Z returncode0。独立Nativeと実際のRegex APIで全1,112,064 scalar/3,336,192 POSIX所属が一致。今回は単一文字をparseしたhas_uppercaseもNative upperに全件照合し、一致時の範囲/group0も検査した。後方参照用式の変更はこの比較経路では使わず、パーサ/クラスの実装とデータは以降変えていない。
+- 前Parser fuzz session56887は2026-11-07T00:00:53.948804Z status passed/returncode0、1,801秒・5,390,141回、wall1811.927秒、artifact0/corpus9,857で終了。対象ast.rs/composition.rs/core文字表のhash不変を確認し、result/run.logを/tmp/rust-vim-window-fuzz-complete-result.json/run.logへ保存した。Emitter等の全source一致とは扱わない。今回のLexer変更後のfuzzはsession63308、開始00:20:30.954017Z、child2747331で実行中。終了前なので成功へ数えない。
+- 既存8,329件を保ち、旧3反例/追加10診断、全1,384同値類の全member pairをclass/literal/参照で、ASCII認識/一般range/否定/5 magic/case指定で検査する28,747件へ拡張。最初の同-native-result.json（session81695）は実行を維持していたが、実際の2文字参照10件に3.559秒かかることが分かった。分離測定ではcompile5.537ms/find340.915ms（同-profile-before.log）。旧lookup全体のcaseフラグが全Unicodeのprefixへも適用されるのが原因だった。
+- 一時テストで同じcapture再現式のcaseフラグをbackrefだけへ限定すると、compile1.014ms、match66.814µs、6万文字もcompile356µs/match8.243ms（同-scoped-original-profile.log）。比較する2範囲を複製する案も試したが、既存式のcaseスコープだけを狭めれば本文/capture/byte長を変えずに済むため採らない。一時profile用Rustファイルは除去し、通常の大きい参照テストを維持した。
+- 既存式のcaseフラグだけをbackrefへ限定し、rv-regex100件が成功（同-scoped-tests.log）。実際のdriverでも同じ10件が0.170秒へ短縮した。旧版Native比較は/tmp/rust-vim-casefold-native-superseded.jsonへ理由/時刻/対象PIDを記録し、script2737208とそのregex-driver2752089をcmdline確認の上でSIGTERMにした。同-native-result.jsonは00:34:26.507431Z returncode -15/session81695 exit241で終了を確認し、成功とは数えない。観測timeoutによる再開ではなく、測定で改善した実装を全同一入力で再検証するためである。
+- 最終検証は同-final-checks-result.json（session8345）、同-final-native-result.json（session51410、全28,747件）、同-final-regressions-result.json（session85965）で実行中。ケース/field/150件batch/60秒の制限を変えていない。非線形比較器へ1,500件ごとの進捗出力だけを追加した。
+- M3の未対応構文監査/他残件・M4/M5・最新clone全条件は未達。人の確認待ちは5件のまま、goal active/PARTIAL。
+
+- 全28,747件の同-final-native-result.jsonは00:37:47.589696Z returncode1、49不一致で終了。成功とは扱わない。元artifactを/tmp/rust-vim-casefold-49-before.jsonへ保存した。全てbare literalのcase無視で、追加32/10診断だけでは見つからなかった別経路である。最終既存比較同-final-regressions-result.jsonは00:38:47.991881Z returncode0で、元の全Native/ptyが成功した。
+- 独立matchstrpos/searchpos/strpart byte観測により、Native find_match_textは先頭だけパターンのbyte長を使い、ß\c対ẞは0..2/bytes[e1,ba]、ſ\c対Sは0..2/capture1 byteだった。従来比較器はJSON化された不正byteをUTF-8へ再エンコードして終端を求め、前者を誤って0..4としていた。比較を弱めず、Nativeの生byte・実byte長・一致するstring APIの終端を併せて採取し、Rust側にも全10捕捉のbyte列比較を加えた。元の28,747入力は保つ。
+- Ã対Ãの2不一致は別要因。インストール済みUbuntu 2:8.2.3995-1ubuntu2.36のCVE-2022-2581.patchはcstrchrへuc!=*p条件を加え、U+00C3の正しいUTF-8まで拒否する。元の固定8.2.3995ソース/ビルドでは一致することを独立観測した。Dockerfileで固定したパッチ1..3995を正とし、追加Ubuntuパッチの不具合を本体へ移植しない。比較器はRV_REGEX_VIMで実行ファイルを指定でき、実際のversion/pathをartifactへ保存する。今回の同-literal-native-result.jsonは、既存の固定8.2.3995 normalビルドを指定して全同一入力を実行中。Ubuntu側の49失敗は履歴へ残し、成功へ読み替えない。
+- 先行literal_fast_path_preserves_native_byte_endsはß/ẞの0..3対0..2でexit101。専用literal高速走査は既存ロープのchunk上で動き、ASCII先頭候補のbyte比較、先頭のパターン幅、後続の入力幅、終端の構成文字条件を固定Cへ合わせる。不完全なUTF-8範囲の捕捉はMatch::captureで既存ByteTextへ取り出し、バッファUTF-8/編集の境界検査を保つ。next_startはscalar境界/次行へ進み、ハイライトと通常検索から使う。追加の捕捉byte/連続ハイライト単体も成功した。実装後の変更crate全体も成功、最終workspace/Native/通常検索は終了後に確定する。
+- Lexer変更後のParser fuzz session63308は00:50:42.768524Z status passed/returncode0、1,801秒・7,346,353回、wall1811.786秒、peakRSS667MB、artifact0/corpus14,687で終了した。ast.rs/posix.rsとcore文字表のhash不変を確認し、同-parser-fuzz-complete-result.json/run.logへ保存した。Emitter/後方参照/今回のliteral実行経路は開始時manifestと異なり、このParser fuzzをそれらの実行証拠にはしない。
+
+- 固定normalビルドでの全28,747比較（同-literal-native-result.json）は00:57:32.456860Z returncode1、65不一致で終了した。全65件がArabicで、literal/casefoldの残りは一致。versionの-arabicとfeature.hのFEAT_BIG条件により、従来Dockerfileのnormal設定が設計/既存コーパスのArabic結合要件を満たしていなかったと判明した。失敗artifactは同-literal-normal-before.jsonへ保存し、成功へ数えない。Dockerfileの固定tag/SHAは変えず機能だけbigへ変更した。固定ソースを一時領域で同じbig/--with-xへbuildした同-reference-build-result.jsonは00:58:43.249798Z returncode0、version patches1..3995/+arabic/+clipboard/+X11を確認済み。非線形比較器も+arabicを事前検査し、欠けた参照で誤った判定をしない。
+- 通常検索の追加24件を含む最初の同-literal-search-result.jsonはcase205のſ\c/eで不一致になった。行外終端を捕捉末尾へ丸めて検索順位を決めていたためで、固定search.cは同じ行のendpos.col-1で比較する。行内捕捉と報告列を区別すると、追加24件は同-literal-search-extra-result.jsonで00:57:13.026904Z returncode0。元200件を削らず、全224件と既存Native/ptyを改めて比較する。
+- 元の全28,747件を先頭に保ち、6種類のbyte幅不一致/7入力形/3tail/5 magic/3case指定の1,890件を足し、全30,637件へ拡張した。生byteを含む全10捕捉/範囲/errorを比較する。固定bigの同-complete-native-result.json（session67815）と同-fixed-regressions-result.json（session71770）、ローカル追加パッチ側の同-literal-regressions-result.json（session78412）、最終検査同-literal-complete-checks-result.json（session95493）を実行中。直近の同-literal-final-checks-result.jsonは00:56:00.972034Z returncode0だが、検索/eの後続修正を含まない。
+
+- 最終同-literal-complete-checks-result.jsonは00:59:26.800684Z returncode0。rv-regex103、fmt、workspace/all-targets/all-features clippy -D warnings、workspace/all-features tests817/ignore0、全feature build、各driver build、両生成器--check、ci.shのsh -nが成功した。以降のRust変更はMatchのdocコメントだけで、cargo fmt --all --checkも再確認した。
+- 同-complete-native-result.jsonは01:02:22.430975Z returncode0。固定Vim8.2.3995 bigで全30,637件が範囲/全10capture/errorに加え全捕捉の生byteも一致。元8,329件と拡張前28,747件を先頭へ保つ。現在scriptとartifactの全入力も照合する。同-fixed-all-scalars-result.jsonは01:02:15.532704Z returncode0で、同じ固定bigの全1,112,064 scalar/3,336,192 POSIX所属、Rust範囲/group0とparseのhas_uppercaseも一致した。
+- 追加パッチ付きローカルの同-literal-regressions-result.jsonは01:03:05.712576Z returncode0。構成4,178/制御12,030/構文2,045（対応一致1,765/明示拒否280）/regex162/単語境界2,049/ハイライト79/通常検索224/入力119、検索pty11/hlsearch pty1/incsearch pty1と端末復元が成功。通常検索は全43register/71mark/元ファイルbytesを維持する。
+- 固定bigの同-fixed-regressions-result.jsonは01:03:19.513412Z returncode1。構成/制御/構文/regex/単語/ハイライト/通常検索224は全件成功したが、incsearch119件の比較は33不一致。全入力と全fieldを同-fixed-incsearch-before.jsonへ保存した。今回変更していないpreviewの既存問題で、29件cursorのみ、3件cursor+painted、1件paintedのみだった。固定ex_getln.cがmatch_endへ動かす位置と、現preview_searchがnormal_search_positionへ丸める位置が異なる。失敗を未対応/意図的差異へ移さず、次の作業に保持する。wrapper停止後のpty3コマンドはこの固定wrapperでは未実行であり、ローカル成功だけを記録する。
+- 同-docker-build-result.jsonは01:02:41.734065Z returncode0、rust-vim-casefold-ci image SHA256=76b6868bb255ee44cf0b24465b741d0a8c39287a8b35eb3f1d48b4a6eef61652。Dockerfileのbig構成が実際にbuildできた。同-docker-reference-check-result.jsonは01:03:20.113904Z returncode0。networkなしのcontainerでpatches1..3995/+arabic/+clipboard/+X11を検査し、Ã一致/ß対ẞの生byte終端/k対Kelvin不一致/dotのArabic結合を独立観測した。これはDocker全CIや最新cloneの最終条件の代用ではない。
+
+- 変更の監査では、全30,637入力のartifact一致と旧8,329/28,747入力の先頭維持をプログラムで確認した。Rust各ファイルは変更crate/817 workspace/Native/全scalar/捕捉byte/ハイライト/検索の該当証拠へ、生成器は--checkへ、Dockerfileは実build/container観測へ対応させる。固定incsearch33不一致は別の未解決項目として全件保持する。依存/core変更/追加TODO/FIXME/DEFERRED/ignore/allow抑制なし、git diff --check成功。生成Python cacheと一時NFA debugログだけを一時領域へ整理し、fuzzのseeds/corpus/artifactsを残した。23変更ファイルのhashとterminal結果を/tmp/rust-vim-casefold-audit.jsonへ保存する。最新cloneの全CI/リリース条件は未達、人の確認待ちは5件のまま、今回もprogress/goal active/PARTIAL。

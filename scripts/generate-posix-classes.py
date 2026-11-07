@@ -63,6 +63,13 @@ for name, values in [('LOWER', lower), ('UPPER', upper), ('PRINT', printable)]:
     if chunk:
         lines.append('    r"' + chunk + '",')
     lines.extend([');', ''])
+lines.append('const UPPER_RANGES: &[(u32, u32)] = &[')
+for first, last in ranges(upper):
+    lines.append(f'    (0x{first:x}, 0x{last:x}),')
+lines.extend(['];', '', 'pub(super) fn is_upper(character: char) -> bool {',
+              '    let code = character as u32;',
+              '    let index = UPPER_RANGES.partition_point(|&(_, end)| end < code);',
+              '    UPPER_RANGES', '        .get(index)', '        .is_some_and(|&(start, _)| start <= code)', '}', ''])
 lines.extend(['pub(super) fn class(name: &str) -> Option<&\'static str> {', '    match name {',
               '        "lower" => Some(LOWER),', '        "upper" => Some(UPPER),',
               '        "print" => Some(PRINT),', '        _ => None,', '    }', '}', ''])

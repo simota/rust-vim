@@ -50,6 +50,14 @@ for text in ['a\u0301b a\u0301', 'a\u0301a\u0301', 'a\u0301', 'لاx لا']:
     for query in ['/.\r', r'/a\|.' + '\r', r'/\(.\)\1' + '\r',
                   r'd/a\|.' + '\r', r'/a\|.' + '\rn', r'v/a\|.' + '\ry']:
         cases.append((text, query))
+# Native literal optimization can report an end inside a scalar or past EOL.
+for text, pattern in [('ẞ ẞ', 'ß'), ('S\nS', 'ſ'), ('k\nk', 'K'),
+                      ('Åx Åx', 'Åx'), ('K k', 'k'), ('ſ s', 's')]:
+    for query in ['/' + pattern + r'\c' + '\r',
+                  '/' + pattern + r'\c/e' + '\rnN',
+                  '?' + pattern + r'\c' + '\rnN',
+                  '/' + pattern + r'\c' + '\rnN']:
+        cases.append((text, query))
 for index,(initial,keys) in enumerate(cases):
     with tempfile.TemporaryDirectory(prefix='rust-vim-search-') as directory:
         root=Path(directory)

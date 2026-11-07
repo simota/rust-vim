@@ -512,16 +512,27 @@ impl Editor {
                 };
                 let consumed = positions.at(found.consumed.start).line;
                 let reported = positions.at(found.range.start);
-                let end_pos = positions.at(found.range.end);
+                let captured_end = found.groups[0].as_ref().expect("whole capture").end;
+                let mut end_pos = positions.at(captured_end);
+                // Native reports an oversized literal end as a column on the
+                // matched line, even if that column is beyond its physical EOL.
+                end_pos.byte += found.range.end - captured_end;
                 let target = if self.search_offset.end && !preview && !found.range.is_empty() {
-                    let (chunk, offset) = snapshot
-                        .chunk_at_byte(found.range.end - 1)
-                        .expect("match end chunk");
-                    let mut at = found.range.end - 1 - offset;
-                    while !chunk.is_char_boundary(at) {
-                        at -= 1;
+                    if captured_end < found.range.end {
+                        Pos {
+                            line: end_pos.line,
+                            byte: end_pos.byte - 1,
+                        }
+                    } else {
+                        let (chunk, offset) = snapshot
+                            .chunk_at_byte(captured_end - 1)
+                            .expect("match end chunk");
+                        let mut at = captured_end - 1 - offset;
+                        while !chunk.is_char_boundary(at) {
+                            at -= 1;
+                        }
+                        positions.at(offset + at)
                     }
-                    positions.at(offset + at)
                 } else {
                     reported
                 };
@@ -601,7 +612,10 @@ impl Editor {
                 index += 1;
                 let end_line = end_pos.line;
                 if reported.line == consumed && end_line == consumed && !found.range.is_empty() {
-                    start = found.range.end;
+                    let Some(next) = found.next_start(&snapshot) else {
+                        break;
+                    };
+                    start = next;
                     continue;
                 }
                 if reported.line == consumed && end_line == consumed {

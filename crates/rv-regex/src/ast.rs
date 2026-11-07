@@ -454,7 +454,7 @@ impl Lexer<'_> {
             } else {
                 c
             };
-            self.upper |= c.is_uppercase();
+            self.upper |= crate::posix::is_upper(c);
             if quoted && c == '-' {
                 quoted_dashes.insert(items.len());
             }
@@ -655,7 +655,7 @@ impl Lexer<'_> {
             },
             '~' | '&' => return Err(self.error("このパターン構文は未対応です")),
             c => {
-                self.upper |= c.is_uppercase();
+                self.upper |= crate::posix::is_upper(c);
                 Token::Atom(Expr::Literal(buffer_character(c)))
             }
         })
@@ -755,7 +755,7 @@ impl Lexer<'_> {
                     c if !c.is_ascii() => {
                         // Fixed Vim's NFA reparses a quoted multibyte scalar
                         // after emitting it once (nfa_do_multibyte).
-                        self.upper |= c.is_uppercase();
+                        self.upper |= crate::posix::is_upper(c);
                         if rv_core::is_composing(c) {
                             // The mark attaches to the quoted backslash. Native's
                             // composing loop also emits its last continuation byte,
@@ -793,7 +793,7 @@ impl Lexer<'_> {
                 let token = if self.magic(c) {
                     self.special(c)?
                 } else {
-                    self.upper |= c.is_uppercase();
+                    self.upper |= crate::posix::is_upper(c);
                     Token::Atom(Expr::Literal(buffer_character(c)))
                 };
                 let token = if matches!(token, Token::Star(_)) {

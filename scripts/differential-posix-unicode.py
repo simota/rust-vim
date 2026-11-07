@@ -42,4 +42,4 @@ qa!
     Path('target/posix-unicode-differential.json').write_text(json.dumps({'vim': native, 'rust': rust}, indent=2))
     assert native['scalars'] == rust['scalars'] == 1112064
     assert native == rust
-    print('POSIX: 1,112,064 Unicode scalars / 3,336,192 Native memberships matched; Rust scalar ranges/group0 checked')
+    print('POSIX: 1,112,064 Unicode scalars / 3,336,192 Native memberships matched; Rust scalar ranges/group0 and literal uppercase checked')

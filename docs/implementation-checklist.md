@@ -220,7 +220,7 @@
 - [x] `rv-regex`: 内容に応じたエンジン選択(`regex-cursor` / `fancy-regex`)
 - [x] `rv-regex`: `fancy-regex` を行単位で実行し、バックトラック上限で打ち切る
 - [x] `\{-}`
-- [x] `\c`, `\C` (`ignorecase`, `smartcase` より優先)
+- [x] `\c`, `\C` (`ignorecase`, `smartcase` より優先。固定Unicode fold/大文字判定、ASCII組み込みクラス、literal高速経路のbyte終端も比較)
 - [x] `\zs`, `\ze`
 - [x] `\<`, `\>`（CompileOptionsの`iskeyword`文字表と前後の文字種・結合文字を評価。変更した単一行は前後アサーション、改行消費はロープNFA。ローカル設定の所有/UIはM4）
 - [x] `\%V` (先頭と末尾のみ、中間はエラー)

@@ -1,11 +1,16 @@
 #!/usr/bin/env python3
 """非線形検索の共有ステップ・捕捉・アサーションをNativeへ照合する。"""
 import json
+import os
+import re
 from pathlib import Path
 import subprocess
 import tempfile
 
-assert subprocess.check_output(['vim', '--version'], text=True).startswith('VIM - Vi IMproved 8.2 ')
+vim = os.environ.get('RV_REGEX_VIM', 'vim')
+vim_version = subprocess.check_output([vim, '--version'], text=True)
+assert vim_version.startswith('VIM - Vi IMproved 8.2 ')
+assert re.search(r'^\+arabic\s', vim_version, re.MULTILINE), 'Native reference requires +arabic (build with --with-features=big)'
 cases = []
 for text in ['a\u0301a\u0301', 'a\u0301b', 'a\u0301', 'a\u0301a\u0301b', 'aa']:
     for pattern in [r'\(a\|.\)\1', r'\(a\|.\)\@=.', r'a\|.\@=.', r'\(a\|.\)b', r'\(.\|a\)\1', r'\(a\|.\)\@!.']:
@@ -152,6 +157,47 @@ for prefix, opening, left, right, assertion, dot in [
                              left + atom + right + assertion + '<=' + dot]:
                     cases.append({'text': text * 2, 'pattern': prefix + body})
 
+# Fixed Native folding must not gain newer Unicode equivalents.
+for text in ['K', 'ſ', 'I', 'i', 'İ', 'ı', '\u1c89', '\u1c8a']:
+    for pattern in [r'[a-z]\c', r'\l\c', r'i\c', '\u1c89' + r'\c']:
+        cases.append({'text': text, 'pattern': pattern})
+for a, b in [('k', 'K'), ('K', 'k'), ('s', 'ſ'), ('ſ', 's'), ('ß', 'ẞ'), ('ẞ', 'ß'), ('\u1c89', '\u1c8a')]:
+    cases.append({'text': a + b, 'pattern': r'\(.\)\1\c'})
+for pattern, text in [('ǅ', 'ǆ'), ('[ǅ]', 'ǆ'), ('\u1c89a', '\u1c89A')]:
+    cases.append({'text': text, 'pattern': pattern, 'ignore_case': True, 'smart_case': True})
+
+# Query actual Native behavior for every proposed equivalence-class member pair.
+source = Path('crates/rv-regex/src/casefold_data.rs').read_text().split('const CLASSES:', 1)[1]
+classes = re.findall(r'\(0x[0-9a-f]+, "((?:\\u\{[0-9a-f]+\})+)"\)', source)
+assert len(classes) == 1384
+for encoded in classes:
+    members = [chr(int(code, 16)) for code in re.findall(r'\\u\{([0-9a-f]+)\}', encoded)]
+    for a in members:
+        for b in members:
+            cases.append({'text': b, 'pattern': '[' + a + ']' + r'\c'})
+            cases.append({'text': b, 'pattern': a + r'\c'})
+            cases.append({'text': a + b, 'pattern': r'\(.\)\1\c'})
+
+for prefix, opening in [('', '['), (r'\m', '['), (r'\M', r'\['), (r'\V', r'\['), (r'\v', '[')]:
+    for members in ['a-z', 'A-Z', 'A-Za-z', 'A-Za-z_', '0-9A-Za-z_', '0-9', '0-7', '0-9A-Fa-f', 'k-z', 'A-ZA']:
+        for negation in ['', '^']:
+            for text in ['a', 'A', 'k', 'K', 's', 'S', 'K', 'ſ', 'é', '\u1c89', '\u1c8a']:
+                for suffix in ['', r'\c', r'\C']:
+                    cases.append({'text': text, 'pattern': prefix + opening + negation + members + ']' + suffix,
+                                  'ignore_case': True, 'smart_case': True})
+
+# Preserve the whole corpus above and probe literal byte widths across tails,
+# composing boundaries, physical lines, magic modes and effective case flags.
+for expected, actual in [('ß', 'ẞ'), ('Å', 'Å'), ('ſ', 'S'),
+                         ('K', 'k'), ('Ⱥ', 'ⱥ'), ('Ã', 'Ã')]:
+    for text in [actual, actual + 'xy', actual + 'XY', actual + 'x' + actual,
+                 actual + '\u0301x', '!' + actual, actual + '\n' + actual]:
+        for tail in ['', 'x', 'xy']:
+            for prefix in ['', r'\m', r'\M', r'\V', r'\v']:
+                for suffix, ignore in [(r'\c', False), (r'\C', True), ('', True)]:
+                    cases.append({'text': text, 'pattern': prefix + expected + tail + suffix,
+                                  'ignore_case': ignore})
+
 with tempfile.TemporaryDirectory(prefix='rust-vim-regex-nonlinear-') as directory:
     root = Path(directory)
     # Vim strings cannot represent an embedded NUL. Its buffer and command-line
@@ -163,6 +209,21 @@ with tempfile.TemporaryDirectory(prefix='rust-vim-regex-nonlinear-') as director
 set encoding=utf-8
 let cases=json_decode(join(readfile('cases.json'),"\n"))
 let results=[]
+function! CaptureBytes(lines)
+  let bytes=[]
+  let first=1
+  for line in a:lines
+    if !first
+      call add(bytes,10)
+    endif
+    let first=0
+    for i in range(strlen(line))
+      let byte=char2nr(strpart(line,i,1))
+      call add(bytes,byte==10 ? 0 : byte)
+    endfor
+  endfor
+  return bytes
+endfunction
 function! Observe()
   if empty(g:groups)
     let g:groups=map(range(0,9),'submatch(v:val,1)')
@@ -200,19 +261,25 @@ for c in cases
     call add(results,{'error':v:false,'start':v:null,'lines':[]})
   else
     let byte=line2byte(start[0])+start[1]-2
+    let string_match=matchstrpos(getline(start[0]),c.pattern)
     " Reuse @/ so a raw LF in the pattern cannot split this Ex command.
     silent! %s##\=Observe()#ge
     if !empty(v:errmsg) || empty(groups)
       call add(results,{'error':v:true})
     else
-      call add(results,{'error':v:false,'start':byte,'lines':groups})
+      let bytes=map(copy(groups),'CaptureBytes(v:val)')
+      let end=byte+len(bytes[0])
+      if len(groups[0])==1 && string_match[1]==start[1]-1 && string_match[0]==groups[0][0]
+        let end=byte+string_match[2]-string_match[1]
+      endif
+      call add(results,{'error':v:false,'start':byte,'end':end,'lines':groups,'capture_bytes':bytes})
     endif
   endif
 endfor
 call writefile([json_encode(results)],'native.json')
 qa!
 ''')
-    subprocess.run(['vim', '-Nu', 'NONE', '-N', '-n', '-i', 'NONE', '-es', '-S', 'probe.vim'], cwd=root, check=True, timeout=60)
+    subprocess.run([vim, '-Nu', 'NONE', '-N', '-n', '-i', 'NONE', '-es', '-S', 'probe.vim'], cwd=root, check=True, timeout=60)
     raw = json.loads((root / 'native.json').read_text())
     native = []
     for value in raw:
@@ -225,12 +292,14 @@ qa!
             # NUL, while the boundaries between elements are actual line breaks.
             groups = ['\n'.join(line.replace('\n', '\0') for line in group) for group in value['lines']]
             start = value['start']
-            native.append({'error': False, 'match': [groups[0], start, start + len(groups[0].encode())], 'groups': groups})
-    rust_cases = [{**c, 'text': c['text'] + '\n'} for c in cases]
+            native.append({'error': False, 'match': [groups[0], start, value['end']], 'groups': groups, 'capture_bytes': value['capture_bytes']})
+    rust_cases = [{**c, 'text': c['text'] + '\n', 'capture_bytes': True} for c in cases]
     rust = []
     for begin in range(0, len(rust_cases), 150):
+        if begin % 1500 == 0:
+            print(f'regex nonlinear observed {begin}/{len(rust_cases)}', flush=True)
         rust.extend(json.loads(subprocess.check_output(['target/debug/examples/regex-driver'], input=json.dumps(rust_cases[begin:begin + 150]).encode(), timeout=60)))
-    Path('target/regex-nonlinear-differential.json').write_text(json.dumps({'cases': cases, 'native_inputs': native_inputs, 'rust_inputs': rust_cases, 'vim_raw': raw, 'vim': native, 'rust': rust}, ensure_ascii=False, indent=2))
+    Path('target/regex-nonlinear-differential.json').write_text(json.dumps({'vim_version': vim_version, 'vim_executable': vim, 'cases': cases, 'native_inputs': native_inputs, 'rust_inputs': rust_cases, 'vim_raw': raw, 'vim': native, 'rust': rust}, ensure_ascii=False, indent=2))
     assert len(cases) == len(native) == len(rust)
     failures = [(index, case, expected, actual) for index, (case, expected, actual) in enumerate(zip(cases, native, rust)) if expected != actual]
     print('failures', len(failures))

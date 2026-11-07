@@ -1,8 +1,11 @@
 //! VimパターンのASTと、ロープ/行単位の正規表現実行。
 mod ast;
+mod captures;
+mod casefold;
 mod composition;
 mod cursor;
 mod highlights;
+mod literal_search;
 mod posix;
 mod word_assertions;
 mod word_nfa;
@@ -54,8 +57,10 @@ pub enum EngineKind {
 }
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Match {
+    /// Nativeの報告byte範囲。literal高速経路ではUTF-8途中/行外の終端もある。
     pub range: Range<usize>,
     pub consumed: Range<usize>,
+    /// 実在する捕捉範囲。文字列の取得にはcaptureを使う。
     pub groups: Vec<Option<Range<usize>>>,
 }
 enum Engine {
@@ -70,6 +75,7 @@ enum Engine {
     },
 }
 pub struct Regex {
+    literal_search: Option<literal_search::LiteralSearch>,
     engine: Engine,
     template: String,
     groups: usize,
@@ -210,7 +216,11 @@ impl Emitter {
         let body = match expr {
             Expr::Empty => String::new(),
             Expr::Literal(c) => {
-                let body = literal(*c);
+                let body = if self.ignore_case && *c != '\n' {
+                    casefold::literal(*c)
+                } else {
+                    literal(*c)
+                };
                 if self.backtracking {
                     body
                 } else if *c == '\n' {
@@ -254,7 +264,7 @@ impl Emitter {
                 items,
                 newline,
                 case_sensitive,
-                ..
+                native_width,
             } => {
                 let mut contents = String::new();
                 let mut named = String::new();
@@ -277,9 +287,11 @@ impl Emitter {
                         }
                     }
                 }
+                if self.ignore_case && !case_sensitive {
+                    contents.push_str(&casefold::expand(items, *native_width != Some(21)));
+                }
                 if !contents.is_empty() {
-                    let syntax = regex_cursor::regex_automata::util::syntax::Config::new()
-                        .case_insensitive(self.ignore_case && !case_sensitive);
+                    let syntax = regex_cursor::regex_automata::util::syntax::Config::new();
                     contents = regex_cursor::regex_automata::util::syntax::parse_with(
                         &format!("[{contents}]"),
                         &syntax,
@@ -585,6 +597,9 @@ impl Regex {
             }
         };
         Ok(Self {
+            literal_search: ignore
+                .then(|| literal_search::LiteralSearch::new(&ast.expr))
+                .flatten(),
             engine,
             template,
             groups: ast.groups,
@@ -661,6 +676,9 @@ impl Regex {
                     return Err(Error::Search("選択位置が文字の途中です".into()));
                 }
             }
+        }
+        if let Some(literal) = &self.literal_search {
+            return Ok(literal.find(snapshot, start));
         }
         match &self.engine {
             Engine::Linear {

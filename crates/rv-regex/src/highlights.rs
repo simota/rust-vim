@@ -107,11 +107,12 @@ impl Regex {
                 };
                 start = next;
             } else {
-                start = found.range.end;
-                result.paint(found.range.start..found.range.end.min(snapshot.len_bytes() + 1));
-                if start > snapshot.len_bytes() {
+                let end = found.groups[0].as_ref().expect("whole capture").end;
+                result.paint(found.range.start..end.min(snapshot.len_bytes() + 1));
+                let Some(next) = found.next_start(snapshot) else {
                     return Ok(Some(result));
-                }
+                };
+                start = next;
             }
         }
     }
