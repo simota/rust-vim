@@ -232,3 +232,13 @@ fn escaped_trailing_spaces_are_filename_characters() {
         assert_eq!(parse_line(input).unwrap()[0].arguments, argument);
     }
 }
+
+#[test]
+fn substitute_preserves_unterminated_replacement_space_and_scans_collections() {
+    let commands = parse_line("s/a/  ").unwrap();
+    assert_eq!(commands[0].arguments, "/a/  ");
+    let commands = parse_line("s/[a/|]/x|y/ | set nu").unwrap();
+    assert_eq!(commands.len(), 2);
+    assert_eq!(commands[0].arguments, "/[a/|]/x|y/");
+    assert_eq!(commands[1].command.name, "set");
+}

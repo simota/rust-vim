@@ -969,3 +969,12 @@ literal高速経路のbyte終端がUTF-8途中/行外となる場合は、以前
 完全一致だけを探すprefilterからNFAを開始すると、先行する失敗途中の状態を失う。この条件のある線形パターンは元の開始位置からNFAで走査し、非線形の単純行も既存coordinatorへ渡す。KeywordSetや文字クラスへの近似はしない。Nativeの範囲/全10捕捉/生byte/errorで、元コーパスを維持した追加ケースを比較する。
 
 全32,906件が一致した後も、Nativeのnfa_regmatchで処理する述語の一覧へ戻って監査した。EOL/EOW/Visualもaddstate時ではなく評価前キューへ入る。追加4観測の3不一致と先行単体で再現し、公開NFAのLook状態と対応guardにも同じ生存情報を保持する。5 magic/3 iskeyword/6文脈/2同値類の境界比較360件と4反例も、先の全入力の後ろへ追加する。元の32,906入力を並べ替えず、Nativeの全fieldをそのまま比較する。
+
+## 2026-11-07: 同期置換の所有とundoの行範囲
+
+- `rv-ex`は区切り・range・flags・countを解決し、engineの`Editor::substitute`へ渡す。前回の置換pattern、元のreplacement、`~`を展開済みのreplacementをengineで分けて保持する。後続の`:g`や`:normal`も同じengineの履歴へつなげられ、逆依存やI/Oを増やさない。
+- `&`/番号付き捕捉は`Match::capture`のByteTextから取り出す。原バイトに戻してprefix/replacement/suffixを結び、Bufferへ渡す前にByteTextへ戻す。raw byteをUTF-8文字列へ正規化して失わない。`\r`は行境界、`\n`はバッファ内NULとして区別する。
+- 改行入りのreplacementは、Vimの`u_inssub`と`u_savesub`と同じく「元行の前への行挿入→残った元行の置換」の行保存範囲を残す。単に1行を複数行へ置換した履歴では、undo/redo中の前位置マークが消え、古い位置へ戻る。`MarkPolicy::Substitute`で本文の1回の行置換と、undoの行範囲を区別する。既存Text/Linewise/Moveの規則を変える案は、他の操作へ影響するため採らない。
+- 新しいマッチを行ごとに先頭から無制限に探し直すと、不一致時に同じ後続本文を何度も走査する。次行以降で得た候補は保持し、不一致が確定したら後続の行走査も終える。
+- 固定Native自身が不安定なbyteを生成する10入力は、`scripts/probe-substitute-bytes.py`へ全件を残す。実行ごとに結果が変わるため、現段階では決定的な一致証拠を作れない。既知の差異や完了したコーパスへ振り替えず、置換の残る調査として管理する。通常のNative一致133件や、式置換を明示的に拒否する検査とは分ける。
+- 見直し条件: 複数行match/確認フラグの実装時に、マーク追従とundo範囲の追加規則が必要になった場合、または不安定なNative入力について決定的な検証方法が得られた場合。`:s`全体の完了はこれらの残件を検証してから判断する。

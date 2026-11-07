@@ -90,6 +90,14 @@ fixtures = [
 ]
 
 
+fixtures += [
+    (r's/日/[&]/g | wq', {'input': 'X[日]\n'.encode()}, False),
+    (r'%s/X/\r/g | wq', {'input': '\n日\n'.encode()}, False),
+    (r's/日/X/ | s/X/Y/g | wq', {'input': b'YY\n'}, False),
+    ('s/missing/x/ | wq', {'input': original}, True),
+]
+
+
 def run(command, expected, failure, native, relative=False):
     with tempfile.TemporaryDirectory(prefix='rust-vim-ex-pty-') as directory:
         root = Path(directory)

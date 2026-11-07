@@ -20,6 +20,7 @@ python3 scripts/pty-expansion-cancel.py --option
 python3 scripts/differential-ex-edit.py
 python3 scripts/differential-ex-lines.py
 python3 scripts/differential-ex-transfer.py
+python3 scripts/differential-substitute.py
 python3 scripts/differential-search-address.py
 python3 scripts/differential-search.py
 python3 scripts/differential-ex-read.py

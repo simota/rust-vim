@@ -1,0 +1,81 @@
+use rv_engine::{Editor, SubstituteOptions, search_pattern_end};
+
+pub(super) fn execute(
+    editor: &mut Editor,
+    command: &crate::ParsedCommand<'_>,
+) -> Result<(), String> {
+    let range = crate::address::resolve(editor, &command.range)?;
+    let input = command.arguments;
+    let mut rest = input;
+    let mut pattern = None;
+    let mut replacement = None;
+    if let Some(delimiter) = input
+        .chars()
+        .next()
+        .filter(|c| !"0123456789cegriIp|\"".contains(*c))
+    {
+        if delimiter.is_alphanumeric() || delimiter.is_whitespace() || delimiter == '\\' {
+            return Err("置換の区切り文字が不正です".into());
+        }
+        let start = delimiter.len_utf8();
+        let end = search_pattern_end(input, start, delimiter)
+            .unwrap_or(input.len() + delimiter.len_utf8());
+        let raw = &input[start..end - delimiter.len_utf8()];
+        pattern = Some(raw);
+        rest = input.get(end..).unwrap_or("");
+        let mut chars = rest.char_indices();
+        let mut close = None;
+        while let Some((at, c)) = chars.next() {
+            if c == '\\' {
+                chars.next();
+            } else if c == delimiter {
+                close = Some(at);
+                break;
+            }
+        }
+        replacement = Some(close.map_or(rest, |end| &rest[..end]));
+        rest = close.map_or("", |end| &rest[end + delimiter.len_utf8()..]);
+    }
+    let mut options = SubstituteOptions::default();
+    while let Some(c) = rest.chars().next() {
+        match c {
+            'g' => options.global = !options.global,
+            'e' => options.suppress_error = !options.suppress_error,
+            'i' => options.ignore_case = Some(true),
+            'I' => options.ignore_case = Some(false),
+            'n' => options.count_only = true,
+            'p' => options.print = true,
+            '#' => {
+                options.print = true;
+                options.numbered = true;
+            }
+            'l' => {
+                options.print = true;
+                options.list = true;
+            }
+            _ => break,
+        }
+        rest = &rest[c.len_utf8()..];
+    }
+    rest = rest.trim_start_matches([' ', '\t']);
+    let count_len = rest.bytes().take_while(u8::is_ascii_digit).count();
+    let mut first = range.first.max(1) - 1;
+    let mut end = range.last.max(1);
+    if count_len != 0 {
+        let count = rest[..count_len]
+            .parse::<usize>()
+            .map_err(|_| "置換件数が大きすぎます")?;
+        if count == 0 {
+            return Err("置換件数は正の数にしてください".into());
+        }
+        first = end - 1;
+        end = first
+            .saturating_add(count)
+            .min(editor.buffer().line_count());
+        rest = rest[count_len..].trim_start_matches([' ', '\t']);
+    }
+    if !rest.is_empty() {
+        return Err("置換に余分な引数があります".into());
+    }
+    editor.substitute(first..end, pattern, replacement, options)
+}

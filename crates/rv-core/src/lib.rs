@@ -39,6 +39,8 @@ pub enum MarkPolicy {
         end: usize,
         destination: usize,
     },
+    /// 行内置換。改行は元行の前へ挿入し、最後に元行を置換したundo範囲を保つ。
+    Substitute,
     Join,
     Reload {
         empty: bool,
@@ -408,7 +410,7 @@ impl Buffer {
             let inserted = edit.text.as_str().bytes().filter(|&b| b == b'\n').count();
             if !matches!(
                 tx.mark_policy,
-                MarkPolicy::Linewise { .. } | MarkPolicy::Move { .. }
+                MarkPolicy::Linewise { .. } | MarkPolicy::Move { .. } | MarkPolicy::Substitute
             ) {
                 lines.push(undo::LineChange {
                     at: first,
@@ -448,7 +450,7 @@ impl Buffer {
                     return true;
                 }
                 match tx.mark_policy {
-                    MarkPolicy::Text => {
+                    MarkPolicy::Text | MarkPolicy::Substitute => {
                         if first == last && last + 1 == rope.len_lines() && pos.line > last {
                             return true;
                         }
@@ -511,6 +513,34 @@ impl Buffer {
             raw.extend(edit.text.raw.iter().map(|at| at + edit.range.start));
             rope.remove(start..end);
             rope.insert(start, edit.text.as_str());
+        }
+        if tx.mark_policy == MarkPolicy::Substitute {
+            assert_eq!(tx.edits.len(), 1, "substitute replaces one original row");
+            let edit = &tx.edits[0];
+            let first = self.byte_to_pos(edit.range.start).expect("substitute row");
+            assert_eq!(first.byte, 0, "substitute starts at the row boundary");
+            assert_eq!(
+                edit.range.end,
+                edit.range.start
+                    + self
+                        .line_content(first.line)
+                        .expect("substitute row")
+                        .len_bytes(),
+                "substitute replaces the complete original row"
+            );
+            let inserted = edit.text.as_str().bytes().filter(|c| *c == b'\n').count();
+            if inserted != 0 {
+                lines.push(undo::LineChange {
+                    at: first.line,
+                    before: 0,
+                    after: inserted,
+                });
+            }
+            lines.push(undo::LineChange {
+                at: first.line + inserted,
+                before: 1,
+                after: 1,
+            });
         }
         if let MarkPolicy::Linewise {
             at,

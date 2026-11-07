@@ -22,6 +22,8 @@ pub use text_object::resolve_text_object;
 mod put;
 mod register;
 mod repeat;
+mod substitute;
+pub use substitute::SubstituteOptions;
 mod search;
 mod search_highlights;
 pub use search_highlights::{
@@ -258,6 +260,8 @@ pub struct Editor {
     insert_recording: Option<Vec<Key>>,
     generated_insert_run: bool,
     last_command: Option<String>,
+    previous_substitute: Option<substitute::PreviousSubstitute>,
+    previous_replacement: Option<String>,
     search_pattern: Option<rv_core::ByteText>,
     search_highlights: Option<search_highlights::HighlightState>,
     search_forward: bool,
@@ -333,6 +337,8 @@ impl Default for Editor {
             insert_recording: None,
             generated_insert_run: false,
             last_command: None,
+            previous_substitute: None,
+            previous_replacement: None,
             search_pattern: None,
             search_highlights: None,
             search_forward: true,

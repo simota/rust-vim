@@ -7,6 +7,7 @@ mod filename;
 mod line_operation;
 mod line_transfer;
 mod options;
+mod substitute;
 pub use executor::Executor;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -313,6 +314,15 @@ fn delimited_end(text: &str, start: usize, delimiter: char) -> Option<usize> {
     None
 }
 
+fn substitute_fields_end(text: &str) -> Option<usize> {
+    let delimiter = text
+        .chars()
+        .next()
+        .filter(|c| !c.is_alphanumeric() && !c.is_whitespace() && !matches!(c, '\\' | '"'))?;
+    let pattern_end = rv_engine::search_pattern_end(text, delimiter.len_utf8(), delimiter)?;
+    delimited_end(text, pattern_end, delimiter)
+}
+
 fn argument_end(text: &str, definition: &CommandDef) -> (usize, Option<usize>) {
     if definition.bar_policy == BarPolicy::Keep
         || (matches!(definition.name, "write" | "read") && text.starts_with('!'))
@@ -321,18 +331,15 @@ fn argument_end(text: &str, definition: &CommandDef) -> (usize, Option<usize>) {
     }
     let mut start = 0;
     if definition.bar_policy == BarPolicy::Substitute
-        && let Some(delimiter) = text
+        && text
             .chars()
             .next()
-            .filter(|c| !c.is_alphanumeric() && !c.is_whitespace() && !matches!(c, '\\' | '"'))
+            .is_some_and(|c| !c.is_alphanumeric() && !c.is_whitespace() && !matches!(c, '\\' | '"'))
     {
-        start = delimiter.len_utf8();
-        for _ in 0..2 {
-            let Some(end) = delimited_end(text, start, delimiter) else {
-                return (text.len(), None);
-            };
-            start = end;
-        }
+        let Some(end) = substitute_fields_end(text) else {
+            return (text.len(), None);
+        };
+        start = end;
     }
     let mut chars = text[start..].char_indices();
     while let Some((at, c)) = chars.next() {
@@ -461,7 +468,10 @@ pub fn parse_next(input: &str) -> Result<Option<(ParsedCommand<'_>, &str)>, Pars
         argument_end(arguments, command)
     };
     let raw = &arguments[..end];
-    let arguments = if command.bar_policy == BarPolicy::Keep || read_shell {
+    let arguments = if command.bar_policy == BarPolicy::Keep
+        || read_shell
+        || (command.bar_policy == BarPolicy::Substitute && substitute_fields_end(raw).is_none())
+    {
         raw
     } else {
         trim_argument(raw)

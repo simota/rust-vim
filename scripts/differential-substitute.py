@@ -1,0 +1,70 @@
+#!/usr/bin/env python3
+"""同期:sを本文・cursor・全register/mark・保存byteで固定Vimへ照合する。"""
+import json
+import shutil
+import subprocess
+import tempfile
+from pathlib import Path
+from differential import vim_state
+
+vim = shutil.which('vim')
+version = subprocess.check_output([vim, '--version'], text=True)
+assert version.startswith('VIM - Vi IMproved 8.2 ')
+marks = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789[]^.\'`"<>'
+cases = []
+for initial, atom in [('ab ab\n  ab\nend', 'ab'), ('日本 日本\n  日本\n末', '日本')]:
+    for replacement in ['X', '&', '[&]', r'\0', r'\1', r'\9', r'\r', r'\n', r'\t', r'\b', r'\&\~\\', r'\q']:
+        for flags in ['', 'g']:
+            cases.append((initial, f':%s/\\({atom}\\)/{replacement}/{flags}\r'))
+    for keys in [f':s/{atom}/X/\r', f':s/{atom}/X/g\ru', f':%s/{atom}/X/g\ru\x12',
+                 f'G$ma:1s/{atom}/X/\r', f'G$ma:2s/{atom}/X/\ru',
+                 f':1,2s/{atom}/X/ 2\r', f':s/{atom}/X/ | s\r',
+                 f':s/{atom}/X/ | 2s//Y/\r', f':s/\\({atom}\\)/[\\1]/ | 2s/\\({atom}\\)/~!/\r',
+                 f':2s/{atom}/X\r', f':s#{atom}#X#g\r', f':s!{atom}!X!\r',
+                 f':s/{atom}/X/gg\r', f':s/{atom}/X/n\r', f':s/NONE/X/e\r']:
+        cases.append((initial, keys))
+for initial in ['ab', 'a\u0301b', '日本', '', 'a a']:
+    for pattern in [r'\zs', '^', '$', 'a*', 'x*', r'.\{-}']:
+        cases.append((initial, ':s/' + pattern + '/X/g\r'))
+cases += [('FOO Foo foo', ':set ic scs | s/foo/X/g\r'),
+          ('FOO Foo foo', ':s/foo/X/gi\r'), ('FOO Foo foo', ':set ic | s/foo/X/gI\r'),
+          ('abc', r':s/[a/]/X/g' + '\r'), ('a/b', r':s/a\/b/X/' + '\r'),
+          ('a b', ':s/a/~X/ | s/b/~Y/\r')]
+
+# Retain every original case; append field and history boundary witnesses.
+for count in range(1, 10):
+    text = 'abcdefghi'[:count]
+    pattern = ''.join(r'\(' + c + r'\)' for c in text)
+    replacement = ''.join('\\' + str(n) for n in range(count, 0, -1))
+    cases.append((text, ':s/' + pattern + '/' + replacement + '/\r'))
+cases += [('a', ':s/a/  \r'), ('a', ':s/a/ \r'),
+          ('a/b|c', ':s/[a/|]/X/g | s/c/Y/\r'),
+          ('FOO Foo foo', r':s/foo\C/X/gi' + '\r'),
+          ('FOO Foo foo', r':s/foo\c/X/gI' + '\r'),
+          ('aa', r':s/\(a\)/[\1]/ | s/a/~!/ | s' + '\r'),
+          ('a b', ':s/NONE/X/e | s/b/~/\r'),
+          ('a a\n  a\nend', 'G$ma:%s/a/XX/g\ru\x12'),
+          ('a a\n  a\nend', 'G$ma:%s/a/\\r/g\ru\x12'),
+          ('abc', ':s/a/x\\=/\r')]
+
+failures = []
+observations = []
+for index, (initial, keys) in enumerate(cases):
+    with tempfile.TemporaryDirectory(prefix='rust-vim-substitute-') as directory:
+        root = Path(directory)
+        native = vim_state(initial, keys, root, observed_registers='.:/%#', observed_marks=marks)
+        source = root / 'vim-input'
+        native_file = source.read_bytes()
+        source.write_text(initial + ('\n' if initial else ''))
+        (root / 'keys').write_text(keys)
+        rust = json.loads(subprocess.check_output(['target/debug/examples/ex-driver', str(source), str(root / 'keys')], text=True, timeout=10))
+        result = {'case': index, 'initial': initial, 'keys': keys, 'vim': native, 'rust': rust,
+                  'native_file': list(native_file), 'rust_file': list(source.read_bytes())}
+        observations.append(result)
+        if native != rust or native_file != source.read_bytes():
+            failures.append(result)
+        if index % 20 == 0:
+            print(f'substitute {index}/{len(cases)}, failures {len(failures)}', flush=True)
+Path('target/substitute-differential.json').write_text(json.dumps({'vim_version': version, 'vim_executable': vim, 'cases': cases, 'observed': len(cases), 'observations': observations, 'failures': failures}, ensure_ascii=False, indent=2))
+assert not failures, failures[:1]
+print(f'Substitute: {len(cases)} complete states and unchanged file bytes matched Vim 8.2')

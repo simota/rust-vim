@@ -92,10 +92,16 @@ impl Executor {
             }
             if !matches!(
                 name,
-                "read" | "write" | "wq" | "delete" | "yank" | "move" | "copy" | "t"
+                "read" | "write" | "wq" | "delete" | "yank" | "move" | "copy" | "t" | "substitute"
             ) && command.range != RangeSpec::Default
             {
                 return Err("このコマンドの範囲指定はまだ実行できません".into());
+            }
+            if name == "substitute" {
+                crate::substitute::execute(editor, &command)?;
+                input = remaining;
+                resolved.clear();
+                continue;
             }
             if name == "set" {
                 if command.force {
