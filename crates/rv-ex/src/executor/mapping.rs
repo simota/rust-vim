@@ -1,0 +1,239 @@
+use MappingMode::{Command, Insert, Normal, Operator, Visual};
+use rv_engine::{Editor, Key, MappingMode};
+
+pub(super) fn handles(name: &str) -> bool {
+    name.ends_with("map") || name.ends_with("mapclear")
+}
+fn modes(name: &str, force: bool) -> Result<Vec<MappingMode>, String> {
+    if matches!(name, "map" | "noremap" | "unmap" | "mapclear") {
+        return Ok(if force {
+            vec![Insert, Command]
+        } else {
+            vec![Normal, Visual, Operator]
+        });
+    }
+    if force {
+        return Err("モード指定のマッピングに!は指定できません".into());
+    }
+    Ok(vec![match name.as_bytes()[0] {
+        b'n' => Normal,
+        b'v' | b'x' => Visual,
+        b'o' => Operator,
+        b'i' => Insert,
+        b'c' => Command,
+        _ => return Err("不正なマッピングモードです".into()),
+    }])
+}
+fn key(c: char) -> Key {
+    match c {
+        '\r' => Key::Enter,
+        '\x1b' => Key::Escape,
+        '\x7f' => Key::Backspace,
+        _ => Key::Char(c),
+    }
+}
+fn keys(text: &str, simplify: bool) -> Result<Vec<Key>, String> {
+    let mut out = Vec::new();
+    let mut chars = text.chars().peekable();
+    while let Some(c) = chars.next() {
+        if c == '\x16' {
+            out.push(key(chars.next().unwrap_or(c)));
+            continue;
+        }
+        if c == '\\' && chars.peek() == Some(&'|') {
+            chars.next();
+            out.push(Key::Char('|'));
+            continue;
+        }
+        if c == '<' {
+            let mut look = chars.clone();
+            let mut name = String::new();
+            let mut closed = false;
+            for next in look.by_ref() {
+                if next == '>' {
+                    closed = true;
+                    break;
+                }
+                name.push(next);
+            }
+            if closed {
+                let lower = name.to_ascii_lowercase();
+                let special = match lower.as_str() {
+                    "esc" => Some(Key::Escape),
+                    "cr" | "return" | "enter" => Some(Key::Enter),
+                    "tab" => Some(Key::Char('\t')),
+                    "nl" | "lf" => Some(Key::Char('\n')),
+                    "bs" => Some(Key::Backspace),
+                    "space" => Some(Key::Char(' ')),
+                    "bar" => Some(Key::Char('|')),
+                    "bslash" => Some(Key::Char('\\')),
+                    "lt" => Some(Key::Char('<')),
+                    "nul" => Some(Key::Char('\0')),
+                    "c-space" => Some(Key::Control(' ')),
+                    _ if lower.starts_with("c-") && name[2..].chars().count() == 1 => {
+                        let c = name[2..].chars().next().unwrap();
+                        if simplify && (c.is_ascii_alphabetic() || ('?'..='_').contains(&c)) {
+                            Some(key(if c == '?' {
+                                '\x7f'
+                            } else {
+                                ((c.to_ascii_uppercase() as u8) & 0x1f) as char
+                            }))
+                        } else {
+                            Some(Key::Control(c.to_ascii_uppercase()))
+                        }
+                    }
+                    _ if (lower.starts_with("m-") || lower.starts_with("a-"))
+                        && name[2..].chars().count() == 1 =>
+                    {
+                        let c = name[2..].chars().next().unwrap();
+                        Some(if simplify && c.is_ascii() {
+                            Key::Char(char::from(c as u8 | 0x80))
+                        } else {
+                            Key::Alt(c)
+                        })
+                    }
+                    _ => None,
+                };
+                if let Some(key) = special {
+                    out.push(key);
+                    chars = look;
+                    continue;
+                }
+                if matches!(
+                    lower.as_str(),
+                    "left"
+                        | "right"
+                        | "up"
+                        | "down"
+                        | "home"
+                        | "end"
+                        | "pageup"
+                        | "pagedown"
+                        | "insert"
+                        | "del"
+                        | "delete"
+                ) || lower
+                    .strip_prefix('f')
+                    .is_some_and(|n| !n.is_empty() && n.bytes().all(|c| c.is_ascii_digit()))
+                {
+                    return Err(format!("この特殊キーはまだ扱えません: <{name}>"));
+                }
+            }
+        }
+        out.push(key(c));
+    }
+    Ok(out)
+}
+fn display(keys: &[Key]) -> String {
+    if keys.is_empty() {
+        return "<Nop>".into();
+    }
+    keys.iter()
+        .map(|key| match key {
+            Key::Escape => "<Esc>".into(),
+            Key::Enter => "<CR>".into(),
+            Key::Backspace => "<BS>".into(),
+            Key::Alt(c) => format!("<M-{c}>"),
+            Key::Control(c) => format!("<C-{c}>"),
+            Key::Char(' ') => "<Space>".into(),
+            Key::Char('\t') => "<Tab>".into(),
+            Key::Char(c) if c.is_control() => format!("<C-{}>", char::from((*c as u8) ^ 0x40)),
+            Key::Char(c) => c.to_string(),
+        })
+        .collect()
+}
+pub(super) fn execute(
+    editor: &mut Editor,
+    command: &crate::ParsedCommand<'_>,
+) -> Result<(), String> {
+    let name = command.command.name;
+    let modes = modes(name, command.force)?;
+    let text = command.arguments;
+    if [
+        "<buffer>",
+        "<silent>",
+        "<expr>",
+        "<script>",
+        "<unique>",
+        "<nowait>",
+        "<special>",
+    ]
+    .iter()
+    .any(|attribute| text.starts_with(attribute))
+    {
+        return Err("このマッピング属性はまだ実装していません".into());
+    }
+    if name.ends_with("mapclear") {
+        if !text.is_empty() {
+            return Err("mapclearに余分な引数があります".into());
+        }
+        editor.clear_mappings(&modes);
+        return Ok(());
+    }
+    if name.contains("unmap") {
+        if text.is_empty() {
+            return Err("unmapには左辺が必要です".into());
+        }
+        let simplified = keys(text, true)?;
+        let primary = keys(text, false)?;
+        let first = editor.remove_mapping(&modes, &simplified);
+        return if primary == simplified {
+            first
+        } else {
+            let second = editor.remove_mapping(&modes, &primary);
+            first.and(second)
+        };
+    }
+    let mut chars = text.char_indices();
+    let mut end = text.len();
+    while let Some((at, c)) = chars.next() {
+        if c == '\x16' {
+            chars.next();
+        } else if matches!(c, ' ' | '\t') {
+            end = at;
+            break;
+        }
+    }
+    let lhs = keys(&text[..end], false)?;
+    let rhs = text[end..].trim_start_matches([' ', '\t']);
+    if lhs.is_empty() || rhs.is_empty() {
+        let mut lines = Vec::new();
+        for mode in modes {
+            for (from, to, remap) in editor.mapping_definitions(mode) {
+                if from.starts_with(&lhs) || lhs.starts_with(&from) {
+                    lines.push(format!(
+                        "{} {} {} {}",
+                        match mode {
+                            Normal => "n",
+                            Visual => "x",
+                            Operator => "o",
+                            Insert => "i",
+                            Command => "c",
+                        },
+                        display(&from),
+                        if remap { " " } else { "*" },
+                        display(&to)
+                    ));
+                }
+            }
+        }
+        editor.report_message(if lines.is_empty() {
+            "マッピングがありません".into()
+        } else {
+            lines.join("\n")
+        });
+        return Ok(());
+    }
+    let rhs = if rhs.eq_ignore_ascii_case("<nop>") {
+        Vec::new()
+    } else {
+        keys(rhs, true)?
+    };
+    editor.set_mapping_pair(
+        &modes,
+        keys(&text[..end], true)?,
+        lhs,
+        rhs,
+        !name.contains("noremap"),
+    )
+}

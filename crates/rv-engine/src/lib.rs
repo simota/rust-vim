@@ -1,4 +1,6 @@
 //! I/Oを行わない同期編集エンジン。
+mod mapping;
+pub use mapping::MappingMode;
 mod cells;
 pub use cells::{TextCells, text_cells};
 use rv_core::{Buffer, Pos};
@@ -107,6 +109,7 @@ pub struct TimerId(pub u64);
 pub enum Key {
     Char(char),
     Alt(char),
+    Control(char),
     Escape,
     Enter,
     Backspace,
@@ -246,6 +249,11 @@ pub struct Editor {
     ex_handler: Option<std::rc::Rc<dyn ExHandler>>,
     pending_ex: Option<ex::PendingEx>,
     pending_escape: Option<TimerId>,
+    mappings: mapping::Mappings,
+    pending_mapping: Option<mapping::PendingMapping>,
+    mapping_depth: usize,
+    pending_record_start: Option<usize>,
+    current_record_start: Option<usize>,
     next_timer: u64,
     ttimeoutlen: Option<Duration>,
     timeoutlen: Duration,
@@ -327,6 +335,11 @@ impl Default for Editor {
             ex_handler: None,
             pending_ex: None,
             pending_escape: None,
+            mappings: mapping::Mappings::default(),
+            pending_mapping: None,
+            mapping_depth: 0,
+            pending_record_start: None,
+            current_record_start: None,
             next_timer: 0,
             ttimeoutlen: None,
             timeoutlen: Duration::from_millis(1000),
@@ -518,6 +531,9 @@ impl Editor {
                 Vec::new()
             }
             Event::Timer(id) => {
+                if let Some(effects) = self.mapping_timer(id) {
+                    return effects;
+                }
                 if self.pending_escape == Some(id) {
                     self.pending_escape = None;
                     self.handle(Event::Key(Key::Escape))

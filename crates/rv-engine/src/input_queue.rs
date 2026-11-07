@@ -154,6 +154,24 @@ impl InputQueue {
     pub(super) fn is_empty(&self) -> bool {
         self.0.is_empty()
     }
+    pub(super) fn mapping_prefix(&self, limit: usize) -> (Vec<QueuedKey>, bool) {
+        let mut keys = Vec::new();
+        for segment in &self.0 {
+            if segment.action.is_some() {
+                return (keys, true);
+            }
+            for key in std::iter::repeat_n(segment.keys.as_slice(), segment.repetitions as usize)
+                .flatten()
+                .skip(segment.next)
+            {
+                if keys.len() == limit {
+                    return (keys, false);
+                }
+                keys.push(*key);
+            }
+        }
+        (keys, false)
+    }
     pub(super) fn iter(&self) -> impl Iterator<Item = &QueuedKey> {
         self.0.iter().flat_map(|segment| {
             std::iter::repeat_n(segment.keys.as_slice(), segment.repetitions as usize)

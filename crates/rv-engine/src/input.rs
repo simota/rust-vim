@@ -27,6 +27,7 @@ impl Editor {
         self.input.prepend(keys, 1);
     }
     pub(super) fn flush_generated_input(&mut self) {
+        self.cancel_mapping();
         self.input.discard_generated();
     }
     pub fn queued_keys(&self) -> impl Iterator<Item = &QueuedKey> {
@@ -70,6 +71,16 @@ impl Editor {
             if !confirming && self.input.prepare_front() {
                 continue;
             }
+            if !confirming {
+                match self.prepare_mapping() {
+                    crate::mapping::MappingStep::Expanded => continue,
+                    crate::mapping::MappingStep::Waiting(next) => {
+                        effects.extend(next);
+                        break;
+                    }
+                    crate::mapping::MappingStep::Literal => {}
+                }
+            }
             let next_input = if confirming {
                 self.input.pop_substitute_response()
             } else {
@@ -78,16 +89,10 @@ impl Editor {
             let Some(input) = next_input else {
                 break;
             };
-            if self.mode != Mode::Insert && input.source == KeySource::Typed {
-                let id = self.windows[self.active_window].buffer;
-                self.buffers[id].close_undo_group();
-            }
-            if input.source == KeySource::Typed {
-                self.macro_active = false;
-                if self.message_acknowledgement.is_none() {
-                    self.record_typed_key(input.key);
-                }
-            }
+            let recorded_start = self.pending_record_start.take();
+            self.current_record_start = recorded_start;
+            self.note_input_source(input);
+            self.mapping_depth = 0;
             self.current_input = Some(input);
             let mut next = if confirming {
                 if input.source == KeySource::Typed && input.key == Key::Char('\x03') {
@@ -114,7 +119,7 @@ impl Editor {
         let runnable = if let Some(task) = self.pending_substitute.as_ref() {
             task.scroll.is_none() && self.input.has_substitute_response()
         } else {
-            !self.input.is_empty()
+            !self.mapping_is_waiting() && !self.input.is_empty()
         };
         if runnable
             && self.pending_load.is_none()
@@ -127,7 +132,20 @@ impl Editor {
         }
         effects
     }
+    pub(crate) fn note_input_source(&mut self, input: QueuedKey) {
+        if self.mode != Mode::Insert && input.source == KeySource::Typed {
+            let id = self.windows[self.active_window].buffer;
+            self.buffers[id].close_undo_group();
+        }
+        if input.source == KeySource::Typed {
+            self.macro_active = false;
+            if self.message_acknowledgement.is_none() {
+                self.record_typed_key(input.key);
+            }
+        }
+    }
     pub(super) fn interrupt_input(&mut self) -> Vec<Effect> {
+        self.cancel_mapping();
         self.message = None;
         if self.command_line.is_none() {
             // Vim's main loop reads the interrupt again while flushing got_int.
@@ -221,6 +239,15 @@ impl Editor {
             });
             return Vec::new();
         }
+        let key = if self.command_line.is_some() {
+            match key {
+                Key::Control(c) => Key::Char(c),
+                Key::Alt(c) if !c.is_ascii() => Key::Char(c),
+                key => key,
+            }
+        } else {
+            key
+        };
         if self.command_line.is_some() && self.command_line_register {
             self.command_line_register = false;
             if key != Key::Escape
@@ -297,11 +324,14 @@ impl Editor {
                         command.pop();
                     }
                 }
-                Key::Char(c) if !c.is_control() || literal_tab => command.push(c),
+                Key::Char(c) if !c.is_ascii_control() || literal_tab => command.push(c),
                 _ => {}
             }
         } else {
-            if key == Key::Escape && matches!(self.mode, Mode::Visual { .. }) {
+            if key == Key::Escape
+                && matches!(self.mode, Mode::Visual { .. })
+                && self.parser.mapping_allowed()
+            {
                 self.leave_visual();
                 return Vec::new();
             }
@@ -409,8 +439,14 @@ impl Editor {
                     self.command_line_register = false;
                 }
                 Command::StartEx => {
+                    let range = if matches!(self.mode, Mode::Visual { .. }) {
+                        self.leave_visual();
+                        "'<,'>"
+                    } else {
+                        ""
+                    };
                     self.search_input = None;
-                    self.command_line = Some(String::new());
+                    self.command_line = Some(range.into());
                     self.command_line_typed = false;
                     self.command_line_register = false;
                 }

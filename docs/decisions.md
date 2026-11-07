@@ -1088,3 +1088,21 @@ literal高速経路のbyte終端がUTF-8途中/行外となる場合は、以前
 
 - 前位置markの確定はglobalの内側では保留し、全体が終わった時点で一度だけ行う。確認の単独/マクロと、globalの内部コマンドとを同じfinish時点で扱うと、以前のmarkを早く復元してしまうため、共有helperでNativeの外側normal_cmdの境界へ合わせる。強制指定:&!/:~!はE477に相当する拒否を置換準備の前に行う。
 - 完了時の確認は480全状態/944 Rust/145確認端末保存と、既存963置換/969global/1,288normal/126pty、最新release性能を通過した。:s全体の残件とNativeの未定義な10件、M3他/M4/M5と最終clone条件を別に保持する。
+
+
+## 2026-11-07: マッピングを既存キューの先読みに接続する（進行中）
+
+- 既存入力キューとTyped/Mapped/Macro/Scriptの出所、remap属性を保つ。モード別trieを先読みし、完全一致を選ぶか、既定timeoutlenのTimerIdを要求して待つ。最長一致と不一致時のliteral fallbackを分け、完了アクションをまたいで先読みしない。prefixを別の実行キューへ移さないため、記録/undo/取消の二重管理を避けられる。
+- 消費したTyped LHSは既存位置で一度だけ記録してundoを同期し、RHSをMappedで先頭へ戻す。noremapとnormal!は再展開しない。NativeはRHSがLHSで始まると最初の1文字だけ再展開を抑える（getchar.cのREMAP_SKIP）。LHSの全長分を抑える規則ではない。
+- Normal/Visual/Operator/Insert/Commandのモード集合を使う。generic mapの!はInsert+Command、モード指定族の!は拒否する。register/mark/replace/g/text-objectの第2文字と記録register名、確認付き置換の回答等はNativeのno_mappingに合わせて解決を通さない。
+- Native sourceのmap.cはunmapをLHSで探し、なければRHSで探す。モード集合全体で第1段階の成功を判定し、モードごとに別々のfallbackを行わない。マッピングRHSの末尾空白は保持し、bar前の空白も勝手に削らない。
+- 複数のkeyを到着時にまとめて記録する案と、prefixを別キューへ移す案は、マクロ開始/停止やundo・完了アクションを重複管理するため採らない。prefix待ちを状態として保持し古いTimerIdを拒否し、Ctrl-Cで生成入力と待機を取り消す。
+- Nativeの28観測は/tmp/rust-vim-mapping-timer-contract.jsonに保持した。map!が採取用Ex文字列を変えるためtimer callbackで全状態を採る。先頭14件は元方式と全fieldが一致した。case19はQでExモードへ入り、前のE31により終了コード1になることをmain.c/getoutとmessage.c/ex_exitvalで確認し、そのケースだけ期待終了コード1を明示した。原入力は削らず、mapper実装の不一致へ読み替えない。
+- 最初の実装範囲はモード別trie/再投入/timeoutlen/noremapとmap系の基本定義・削除。特殊キー、modifier、再帰/マクロ/normal/global/保存待ちとの境界はNativeへ照合して順次広げる。未実装の属性を黙って無視せず、完了チェックも検証前に閉じない。逆依存、ライブラリI/O、VimL式評価、新しい既知差異、既存コーパスの削減は追加しない。
+
+- マクロ停止では、最初の実キーを返すまでに消費したTyped LHSの開始offsetを保持する。Nopや次のprefix待機を越えて累積し、停止qがその最初の実キーなら該当する原打鍵を除く。RHSのx等を既に返した後のqはLHSを除かない。Nativeのlast_recorded_lenに対応し、元196+追加6全状態を保持した。
+- 左辺の上限は50文字や50キーではなく、Native内部の特殊バイトescape後の50byteとする。Ctrl/Meta表記は簡約aliasと未簡約の主定義を別々に登録し、listingでは内部aliasを隠す。簡約版→主定義の順の検証/副作用もNativeへ従い、後者だけが長すぎる場合の前者の残存を保つ。未簡約ControlはKey::Controlとして保持し、Ctrl-X等の実バイトと誤って衝突させない。
+- 未簡約modifierはコマンドの意味を保つ。Controlの数字はNormalではcount、Insert/Command/記録register引数では文字になる。Ctrl-SpaceはNormal/Visual/OperatorでWORD前進となり、既存word walkerの非空白分類を統合して実行する。ドット用の記録ではNativeがmodifierを保存しないため、Ctrl-Space由来だけは通常SpaceRightへ戻す。文字Wを打った場合のWORD反復と区別する。
+- timeoutlen/ttimeoutlenのEx値と公開Duration setterは同じ値表/実行fieldを更新する。型/下限検証とresetを通し、:setで表示だけが変わる状態をなくす。物理Ctrl-Cの強制取消は既定の設計を維持する。
+- timer observerのNative設定はnormal! :setup経由であり、Rootだけexecute_exを直接呼ぶと開始時のcheck_pcmark境界が違う。新しいmapping gateだけex-driverのsetup_as_keysを有効にし、同じ:normal!経路を通す。既存driver利用の既定値と比較fieldを変えない。ESC+aのpty比較では、Nativeに端末コードset <M-a>=ESC aを明示し、設計のAltプロトコルを同じにする。元の誤観測と独立したNative証拠も残す。
+- 現時点でglobal定義の基本実行だけを検証中である。<buffer>/<silent>/<nowait>/<unique>/<special>/<script>/<expr>は黙って無視せず明示拒否し、M3の:map系全体は未完了とする。照会の短いLHS prefixの取りこぼしは独立Nativeの出力で再現して修正した。属性/ローカル/照会の残境界、通常のAlt未割当時の挿入、既存の保存/I/O/マクロとの追加境界は今後の検証対象として維持し、既知差異へ振り替えない。

@@ -57,6 +57,11 @@ impl Editor {
     }
 
     pub(super) fn insert_key(&mut self, key: Key) {
+        let key = match key {
+            Key::Control(c) => Key::Char(c),
+            Key::Alt(c) if !c.is_ascii() => Key::Char(c),
+            key => key,
+        };
         if key == Key::Escape {
             self.generated_insert_run = false;
             if let Some(record) = self.insert_recording.take() {
@@ -133,7 +138,7 @@ impl Editor {
             }
             Key::Enter => (byte..byte, "\n".to_owned()),
             Key::Char(c) if !c.is_ascii_control() || c == '\t' => (byte..byte, c.to_string()),
-            Key::Char(_) | Key::Alt(_) => return,
+            Key::Char(_) | Key::Alt(_) | Key::Control(_) => return,
         };
         let start = self
             .buffer()

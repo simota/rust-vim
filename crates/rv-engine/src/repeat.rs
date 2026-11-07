@@ -11,6 +11,25 @@ pub(super) struct Change {
 }
 impl Editor {
     pub(super) fn begin_change(&mut self, command: Command) {
+        let command = match command {
+            Command::Operate {
+                op,
+                target: Target::Motion(Motion::WordForwardBig),
+                register,
+                count,
+            } if self
+                .current_input
+                .is_some_and(|input| input.key == Key::Control(' ')) =>
+            {
+                Command::Operate {
+                    op,
+                    target: Target::Motion(Motion::SpaceRight),
+                    register,
+                    count,
+                }
+            }
+            command => command,
+        };
         self.pending_change = match command {
             Command::OperateVisual {
                 op: Operator::Delete | Operator::Change,
@@ -253,6 +272,7 @@ fn command_keys(command: Command, search: Option<&str>) -> Vec<Key> {
                     Motion::FirstLine => "gg",
                     Motion::LastLine => "G",
                     Motion::WordForward => "w",
+                    Motion::WordForwardBig => "W",
                     Motion::WordBack => "b",
                     Motion::WordEnd => "e",
                 }),

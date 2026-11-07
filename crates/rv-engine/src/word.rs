@@ -11,6 +11,7 @@ struct Walker<'a> {
     items: Vec<(usize, u32)>,
     index: usize,
     past_end: bool,
+    big: bool,
 }
 impl<'a> Walker<'a> {
     fn new(buffer: &'a Buffer, pos: Pos) -> Self {
@@ -20,6 +21,7 @@ impl<'a> Walker<'a> {
             items: Vec::new(),
             index: 0,
             past_end: false,
+            big: false,
         };
         walker.load();
         walker.index = walker
@@ -84,7 +86,12 @@ impl<'a> Walker<'a> {
         true
     }
     fn class(&self) -> u32 {
-        self.items[self.index].1
+        let class = self.items[self.index].1;
+        if self.big && !matches!(class, 0 | EMPTY) {
+            1
+        } else {
+            class
+        }
     }
     fn pos(&self) -> Pos {
         Pos {
@@ -96,8 +103,9 @@ impl<'a> Walker<'a> {
 
 pub(super) fn destination(buffer: &Buffer, pos: Pos, key: char) -> Pos {
     let mut walker = Walker::new(buffer, pos);
+    walker.big = key == 'W';
     match key {
-        'w' => {
+        'w' | 'W' => {
             let class = walker.class();
             if !walker.step(true) {
                 return walker.pos();
@@ -170,8 +178,12 @@ pub(super) fn operator_destination(
     change: bool,
 ) -> (Pos, bool) {
     let mut walker = Walker::at_operator(buffer, pos);
-    let changing_word =
-        motion == crate::Motion::WordForward && change && !matches!(walker.class(), 0 | EMPTY);
+    walker.big = motion == crate::Motion::WordForwardBig;
+    let changing_word = matches!(
+        motion,
+        crate::Motion::WordForward | crate::Motion::WordForwardBig
+    ) && change
+        && !matches!(walker.class(), 0 | EMPTY);
     if motion == crate::Motion::WordEnd || changing_word {
         for iteration in 0..count {
             let class = walker.class();
@@ -238,11 +250,13 @@ pub(super) fn operator_destination(
 
 pub(super) fn visual_destination(buffer: &Buffer, pos: Pos, key: char, count: u32) -> (Pos, bool) {
     let mut walker = Walker::at_operator(buffer, pos);
+    walker.big = key == 'W';
     let success = normal_words(&mut walker, key, count);
     (walker.pos(), success)
 }
 pub(super) fn normal_destination(buffer: &Buffer, pos: Pos, key: char, count: u32) -> (Pos, bool) {
     let mut walker = Walker::at_operator(buffer, pos);
+    walker.big = key == 'W';
     let success = normal_words(&mut walker, key, count);
     let mut pos = walker.pos();
     let line = buffer
@@ -257,7 +271,7 @@ fn normal_words(walker: &mut Walker<'_>, key: char, count: u32) -> bool {
     for _ in 0..count {
         let class = walker.class();
         match key {
-            'w' => {
+            'w' | 'W' => {
                 let last_line = walker.line + 1 == walker.buffer.line_count();
                 if !walker.step(true)
                     || (last_line

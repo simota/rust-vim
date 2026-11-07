@@ -47,7 +47,7 @@ pub fn resolve_operator_motion(
                 kind = MotionKind::Linewise;
             }
         }
-        Motion::WordForward | Motion::WordEnd => {
+        Motion::WordForward | Motion::WordForwardBig | Motion::WordEnd => {
             let (end, inclusive) = crate::word::operator_destination(
                 buffer,
                 pos,

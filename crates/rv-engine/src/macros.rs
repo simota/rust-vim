@@ -6,6 +6,11 @@ pub(super) struct Recording {
     special_keys: std::collections::BTreeMap<usize, Key>,
 }
 impl Editor {
+    pub(super) fn recording_length(&self) -> Option<usize> {
+        self.recording
+            .as_ref()
+            .map(|recording| recording.keys.len())
+    }
     pub fn recording_register(&self) -> Option<char> {
         self.recording.as_ref().map(|recording| recording.register)
     }
@@ -15,7 +20,10 @@ impl Editor {
         };
         if matches!(
             key,
-            Key::Backspace | Key::Alt(_) | Key::Char('\0' | '\x1b' | '\r' | '\x7f')
+            Key::Backspace
+                | Key::Alt(_)
+                | Key::Control(_)
+                | Key::Char('\0' | '\x1b' | '\r' | '\x7f')
         ) {
             recording.special_keys.insert(recording.keys.len(), key);
         }
@@ -30,6 +38,10 @@ impl Editor {
                 recording.keys.push('\x1b');
                 recording.keys.push(c);
             }
+            Key::Control(c) => {
+                recording.keys.push_bytes(b"\x80\xfc\x04");
+                recording.keys.push(c);
+            }
         }
     }
 
@@ -38,7 +50,10 @@ impl Editor {
             return;
         }
         if let Some(mut recording) = self.recording.take() {
-            if self
+            if let Some(start) = self.current_record_start {
+                recording.keys = recording.keys.slice(0..start);
+                recording.special_keys.retain(|&at, _| at < start);
+            } else if self
                 .current_input
                 .is_some_and(|input| input.source == KeySource::Typed)
             {
@@ -51,6 +66,11 @@ impl Editor {
         }
     }
     pub(super) fn start_recording(&mut self, key: Key) {
+        let key = match key {
+            Key::Control(c) => Key::Char(c),
+            Key::Alt(c) if !c.is_ascii() => Key::Char(c),
+            key => key,
+        };
         self.record_register_pending = false;
         if let Key::Char(register) = key
             && (register.is_ascii_alphanumeric() || register == '"')
@@ -140,6 +160,7 @@ pub(super) fn decode(
             let length = match key {
                 Key::Backspace | Key::Char('\0') => 3,
                 Key::Alt(_) => 2,
+                Key::Control(_) => 4,
                 Key::Char(_) => 1,
                 _ => unreachable!("encoded macro key"),
             };

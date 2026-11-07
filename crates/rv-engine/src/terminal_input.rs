@@ -3,14 +3,23 @@ use std::time::Duration;
 
 impl Editor {
     pub fn set_ttimeoutlen(&mut self, after: Duration) {
-        self.ttimeoutlen = Some(after);
+        self.set_option(
+            "ttimeoutlen",
+            crate::OptionValue::Int(i64::try_from(after.as_millis()).unwrap_or(i64::MAX)),
+        )
+        .expect("nonnegative timeout");
     }
 
     pub fn set_timeoutlen(&mut self, after: Duration) {
-        self.timeoutlen = after;
+        self.set_option(
+            "timeoutlen",
+            crate::OptionValue::Int(i64::try_from(after.as_millis()).unwrap_or(i64::MAX)),
+        )
+        .expect("nonnegative timeout");
     }
     pub fn use_timeoutlen_for_terminal(&mut self) {
-        self.ttimeoutlen = None;
+        self.set_option("ttimeoutlen", crate::OptionValue::Int(-1))
+            .expect("timeout fallback");
     }
 
     pub(super) fn terminal_key(&mut self, key: Key) -> Vec<Effect> {

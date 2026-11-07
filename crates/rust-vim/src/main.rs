@@ -201,6 +201,57 @@ fn spawn_worker(sender: &mpsc::Sender<Message>, work: impl FnOnce() -> Message +
     });
 }
 
+fn normalize_key(code: KeyCode, modifiers: KeyModifiers) -> Option<Key> {
+    let alt = modifiers.contains(KeyModifiers::ALT);
+    let key = match code {
+        KeyCode::Esc => Key::Escape,
+        KeyCode::Enter => Key::Enter,
+        KeyCode::Backspace => Key::Backspace,
+        KeyCode::Tab => Key::Char('\t'),
+        KeyCode::Char(c)
+            if modifiers.contains(KeyModifiers::CONTROL)
+                && !modifiers.contains(KeyModifiers::ALT) =>
+        {
+            let control = match c {
+                'a'..='z' | '@'..='_' => (c.to_ascii_uppercase() as u8) & 0x1f,
+                // crosstermは端末の0x1c〜0x1fをCtrl-4〜7として通知する。
+                '4'..='7' => c as u8 - b'4' + 0x1c,
+                ' ' => 0,
+                '?' => 0x7f,
+                _ => return None,
+            };
+            match control {
+                b'\r' => Key::Enter,
+                0x1b => Key::Escape,
+                0x7f => Key::Backspace,
+                byte => Key::Char(char::from(byte)),
+            }
+        }
+        KeyCode::Char(c)
+            if modifiers.contains(KeyModifiers::ALT)
+                && !modifiers.contains(KeyModifiers::CONTROL) =>
+        {
+            Key::Alt(c)
+        }
+        KeyCode::Char(c) if !modifiers.intersects(KeyModifiers::CONTROL | KeyModifiers::ALT) => {
+            Key::Char(c)
+        }
+        _ => return None,
+    };
+    let key = if alt {
+        match key {
+            Key::Enter => Key::Alt('\r'),
+            Key::Backspace => Key::Alt('\u{7f}'),
+            Key::Escape => Key::Alt('\u{1b}'),
+            Key::Char(c) => Key::Alt(c),
+            key => key,
+        }
+    } else {
+        key
+    };
+    Some(key)
+}
+
 fn main() -> io::Result<()> {
     let _terminal = Terminal::enter()?;
     let (sender, receiver) = mpsc::channel::<Message>();
@@ -212,43 +263,8 @@ fn main() -> io::Result<()> {
             let event = match rv_tui::read() {
                 Ok(TerminalEvent::Resize(cols, rows)) => Event::Resize { cols, rows },
                 Ok(TerminalEvent::Key(key)) if key.kind != KeyEventKind::Release => {
-                    let alt = key.modifiers.contains(KeyModifiers::ALT);
-                    let key = match key.code {
-                        KeyCode::Esc => Key::Escape,
-                        KeyCode::Enter => Key::Enter,
-                        KeyCode::Backspace => Key::Backspace,
-                        KeyCode::Tab => Key::Char('\t'),
-                        KeyCode::Char(c @ ('r' | 'R' | 'h' | 'H' | 'j' | 'J' | 'c' | 'C'))
-                            if key.modifiers.contains(KeyModifiers::CONTROL)
-                                && !key.modifiers.contains(KeyModifiers::ALT) =>
-                        {
-                            Key::Char(char::from((c as u8) & 0x1f))
-                        }
-                        KeyCode::Char(c)
-                            if key.modifiers.contains(KeyModifiers::ALT)
-                                && !key.modifiers.contains(KeyModifiers::CONTROL) =>
-                        {
-                            Key::Alt(c)
-                        }
-                        KeyCode::Char(c)
-                            if !key
-                                .modifiers
-                                .intersects(KeyModifiers::CONTROL | KeyModifiers::ALT) =>
-                        {
-                            Key::Char(c)
-                        }
-                        _ => continue,
-                    };
-                    let key = if alt {
-                        match key {
-                            Key::Enter => Key::Alt('\r'),
-                            Key::Backspace => Key::Alt('\u{7f}'),
-                            Key::Escape => Key::Alt('\u{1b}'),
-                            Key::Char(c) => Key::Alt(c),
-                            key => key,
-                        }
-                    } else {
-                        key
+                    let Some(key) = normalize_key(key.code, key.modifiers) else {
+                        continue;
                     };
                     Event::TerminalKey(key)
                 }
@@ -333,6 +349,43 @@ mod tests {
     use super::*;
     use rv_engine::TimerId;
     use std::time::Duration;
+
+    #[test]
+    fn raw_terminal_control_keys_reach_mapping_resolution() {
+        for (c, expected) in [
+            ('a', 1),
+            ('x', 24),
+            ('z', 26),
+            ('4', 28),
+            ('5', 29),
+            ('6', 30),
+            ('7', 31),
+            (' ', 0),
+        ] {
+            assert_eq!(
+                normalize_key(KeyCode::Char(c), KeyModifiers::CONTROL),
+                Some(Key::Char(char::from(expected))),
+                "{c:?}"
+            );
+        }
+        for (c, expected) in [
+            ('m', Key::Enter),
+            ('[', Key::Escape),
+            ('?', Key::Backspace),
+            ('h', Key::Char('\x08')),
+            ('j', Key::Char('\n')),
+        ] {
+            assert_eq!(
+                normalize_key(KeyCode::Char(c), KeyModifiers::CONTROL),
+                Some(expected),
+                "{c:?}"
+            );
+        }
+        assert_eq!(
+            normalize_key(KeyCode::Char('8'), KeyModifiers::CONTROL),
+            None
+        );
+    }
 
     #[test]
     fn search_effect_is_dispatched_to_the_owned_worker() {

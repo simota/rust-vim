@@ -64,6 +64,14 @@ pub static OPTION_DEFS: LazyLock<Vec<OptionDef>> = LazyLock::new(|| {
             default: OptionValue::Bool(false),
         },
         OptionDef {
+            name: "maxmapdepth",
+            short: Some("mmd"),
+            scope: OptionScope::Global,
+            expands_environment: false,
+            minimum: Some(0),
+            default: OptionValue::Int(1000),
+        },
+        OptionDef {
             name: "timeout",
             short: Some("to"),
             scope: OptionScope::Global,
@@ -172,10 +180,18 @@ impl super::Editor {
         if let (Some(minimum), OptionValue::Int(number)) = (def.minimum, &value)
             && *number < minimum
         {
-            self.options
-                .values
-                .insert(def.name, OptionValue::Int(minimum));
+            self.set_option(name, OptionValue::Int(minimum))?;
             return Err(format!("{}は{}以上にしてください", def.name, minimum));
+        }
+        match (def.name, &value) {
+            ("timeoutlen", OptionValue::Int(value)) => {
+                self.timeoutlen = std::time::Duration::from_millis(*value as u64);
+            }
+            ("ttimeoutlen", OptionValue::Int(value)) => {
+                self.ttimeoutlen =
+                    (*value >= 0).then(|| std::time::Duration::from_millis(*value as u64));
+            }
+            _ => {}
         }
         self.options.values.insert(def.name, value);
         Ok(())

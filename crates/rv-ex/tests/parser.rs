@@ -206,7 +206,7 @@ fn normal_preserves_trailing_space_as_a_key_and_maps_preserve_quotes() {
     assert_eq!(normal[0].arguments, "iX ");
     let mapping = parse_line("nmap x \"ap | set nu \" comment | q!").unwrap();
     assert_eq!(mapping.len(), 2);
-    assert_eq!(mapping[0].arguments, "x \"ap");
+    assert_eq!(mapping[0].arguments, "x \"ap ");
     assert_eq!(mapping[1].arguments, "nu");
 }
 
@@ -254,4 +254,11 @@ fn a_leading_bar_after_substitute_separates_the_next_command() {
     assert_eq!(commands.len(), 2);
     assert_eq!(commands[0].arguments, "");
     assert_eq!(commands[1].command.name, "set");
+}
+
+#[test]
+fn literal_mapping_arguments_keep_trailing_rhs_whitespace() {
+    let commands = parse_line("nmap a b |nmap b x").unwrap();
+    assert_eq!(commands[0].arguments, "a b ");
+    assert_eq!(commands[1].arguments, "b x");
 }

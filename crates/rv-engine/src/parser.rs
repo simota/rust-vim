@@ -23,6 +23,7 @@ pub enum Motion {
     FirstLine,
     LastLine,
     WordForward,
+    WordForwardBig,
     WordBack,
     WordEnd,
     Mark { name: char, linewise: bool },
@@ -177,6 +178,12 @@ pub struct Parser {
     prefix: Prefix,
 }
 impl Parser {
+    pub(super) fn mapping_allowed(&self) -> bool {
+        matches!(self.prefix, Prefix::None)
+    }
+    pub(super) fn operator_pending(&self) -> bool {
+        self.operator.is_some()
+    }
     pub fn reset(&mut self) {
         *self = Self::default();
     }
@@ -222,8 +229,12 @@ impl Parser {
     }
     fn advance(&mut self, key: Key, visual: bool) -> Parse {
         let c = match key {
+            Key::Control(' ') if matches!(self.prefix, Prefix::None) => {
+                return self.target(Target::Motion(Motion::WordForwardBig));
+            }
             Key::Enter => '\r',
-            Key::Char(c) => c,
+            Key::Char(c) | Key::Control(c) => c,
+            Key::Alt(c) if !c.is_ascii() => c,
             _ => return Parse::Invalid,
         };
         match std::mem::take(&mut self.prefix) {
@@ -369,6 +380,7 @@ impl Parser {
         }
         if let Some(op) = match c {
             'd' => Some(Operator::Delete),
+            'x' if visual => Some(Operator::Delete),
             'c' => Some(Operator::Change),
             'y' => Some(Operator::Yank),
             _ => None,
@@ -408,6 +420,7 @@ impl Parser {
             '$' => Some(Motion::LineEnd),
             'G' => Some(Motion::LastLine),
             'w' => Some(Motion::WordForward),
+            'W' => Some(Motion::WordForwardBig),
             'b' => Some(Motion::WordBack),
             'e' => Some(Motion::WordEnd),
             'n' | 'N' => Some(Motion::SearchRepeat { reverse: c == 'N' }),
@@ -421,6 +434,9 @@ impl Parser {
         }
         let count = self.count();
         if visual {
+            if c == ':' {
+                return Parse::Done(Command::StartEx);
+            }
             if c == 'u' {
                 return Parse::Done(Command::LowercaseVisual { count });
             }

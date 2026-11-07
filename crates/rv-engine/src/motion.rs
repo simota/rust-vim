@@ -242,12 +242,13 @@ impl Editor {
             Motion::FirstLine => 'g',
             Motion::LastLine => 'G',
             Motion::WordForward => 'w',
+            Motion::WordForwardBig => 'W',
             Motion::WordBack => 'b',
             Motion::WordEnd => 'e',
         };
         if matches!(
             motion,
-            Motion::WordForward | Motion::WordBack | Motion::WordEnd
+            Motion::WordForward | Motion::WordForwardBig | Motion::WordBack | Motion::WordEnd
         ) {
             let destination = if matches!(self.mode, crate::Mode::Visual { .. }) {
                 crate::word::visual_destination

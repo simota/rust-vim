@@ -1,137 +1,163 @@
 //! Ex差分用。実際のファイルI/Oを完了させてから次の打鍵へ進む。
-use rv_engine::{Editor, Effect, Event, Key};
-use std::{collections::VecDeque, env, fs, io, rc::Rc};
+use rv_engine::{Editor, Effect, Event, Key, TimerId};
+use std::{collections::VecDeque, env, fs, io, rc::Rc, time::Duration};
 
-fn deliver(editor: &mut Editor, effects: Vec<Effect>) {
-    let mut pending = VecDeque::from(effects);
-    while let Some(effect) = pending.pop_front() {
-        let event = match effect {
-            Effect::ExpandOption { request, value } => Event::OptionExpanded {
-                request,
-                result: rust_vim::fileio::expand_option_environment(
-                    &value,
-                    |name| env::var_os(name),
-                    rust_vim::fileio::option_user_home,
-                    rust_vim::fileio::ExpansionControl::default(),
-                ),
-            },
-            Effect::ExpandFilename {
-                request,
-                pattern,
-                shell,
-                command_flag,
-                shell_xquote,
-                shell_xescape,
-            } => {
-                let cwd = std::env::current_dir();
-
-                let result = cwd
-                    .map_err(|error| rv_core::IoError(error.to_string()))
-                    .and_then(|cwd| {
-                        rust_vim::fileio::resolve_ex_filename_pattern_diagnostics(
-                            &pattern,
-                            &cwd,
-                            rust_vim::fileio::ExpansionShell {
-                                program: &shell,
-                                command_flag: &command_flag,
-                                xquote: &shell_xquote,
-                                xescape: &shell_xescape,
-                            },
-                            |name| std::env::var_os(name),
-                            rust_vim::fileio::ExpansionControl::default(),
-                        )
-                    });
-                match result {
-                    Ok(rust_vim::fileio::FilenameExpansion::Resolved(path)) => {
-                        Event::FilenameResolved {
-                            request,
-                            result: Ok(path),
-                        }
-                    }
-                    Ok(rust_vim::fileio::FilenameExpansion::Skipped) => {
-                        Event::FilenameExpansionSkipped { request }
-                    }
-                    Ok(rust_vim::fileio::FilenameExpansion::Warned { path, warning }) => {
-                        Event::FilenameExpansionWarned {
-                            request,
-                            path,
-                            warning,
-                        }
-                    }
-                    Err(error) => Event::FilenameResolved {
-                        request,
-                        result: Err(error),
-                    },
-                }
-            }
-            Effect::ModifyFilename {
-                request,
-                path,
-                modifiers,
-            } => Event::FilenameResolved {
-                request,
-                result: env::current_dir()
-                    .map_err(|error| rv_core::IoError(error.to_string()))
-                    .and_then(|cwd| {
-                        let home_directory = env::var_os("HOME").map(std::path::PathBuf::from);
-                        rust_vim::fileio::resolve_filename_modifiers(
-                            &path,
-                            &modifiers,
-                            &cwd,
-                            home_directory.as_deref(),
-                        )
-                    }),
-            },
-            Effect::ResolveFilename { request, path } => Event::FilenameResolved {
-                request,
-                result: env::current_dir()
-                    .map(|cwd| rust_vim::fileio::absolute_filename(&path, &cwd).into())
-                    .map_err(|error| rv_core::IoError(error.to_string())),
-            },
-            Effect::LoadFile { request, path } => Event::FileLoaded {
-                request,
-                result: rust_vim::fileio::load_file(&path),
-            },
-            Effect::SaveFile {
-                request,
-                path,
-                snapshot,
-                options,
-            } => Event::FileSaved {
-                request,
-                result: rust_vim::fileio::save_file(&path, &snapshot, &options),
-            },
-            Effect::ScrollSubstituteConfirmation {
-                request,
-                snapshot,
-                cursor,
-                topline,
-                top_screen_row,
-                cols,
-                rows,
-                up,
-            } => {
-                let (topline, top_screen_row) = rv_view::scroll_substitute_confirmation(
-                    &snapshot,
-                    cursor,
-                    (topline, top_screen_row),
-                    (cols, rows),
-                    up,
-                );
-                Event::SubstituteConfirmationScrolled {
+#[derive(Default)]
+struct Driver {
+    now: Duration,
+    timers: Vec<(Duration, TimerId)>,
+}
+impl Driver {
+    fn deliver(&mut self, editor: &mut Editor, effects: Vec<Effect>) {
+        let mut pending = VecDeque::from(effects);
+        while let Some(effect) = pending.pop_front() {
+            let event = match effect {
+                Effect::ExpandOption { request, value } => Event::OptionExpanded {
                     request,
+                    result: rust_vim::fileio::expand_option_environment(
+                        &value,
+                        |name| env::var_os(name),
+                        rust_vim::fileio::option_user_home,
+                        rust_vim::fileio::ExpansionControl::default(),
+                    ),
+                },
+                Effect::ExpandFilename {
+                    request,
+                    pattern,
+                    shell,
+                    command_flag,
+                    shell_xquote,
+                    shell_xescape,
+                } => {
+                    let cwd = std::env::current_dir();
+
+                    let result = cwd
+                        .map_err(|error| rv_core::IoError(error.to_string()))
+                        .and_then(|cwd| {
+                            rust_vim::fileio::resolve_ex_filename_pattern_diagnostics(
+                                &pattern,
+                                &cwd,
+                                rust_vim::fileio::ExpansionShell {
+                                    program: &shell,
+                                    command_flag: &command_flag,
+                                    xquote: &shell_xquote,
+                                    xescape: &shell_xescape,
+                                },
+                                |name| std::env::var_os(name),
+                                rust_vim::fileio::ExpansionControl::default(),
+                            )
+                        });
+                    match result {
+                        Ok(rust_vim::fileio::FilenameExpansion::Resolved(path)) => {
+                            Event::FilenameResolved {
+                                request,
+                                result: Ok(path),
+                            }
+                        }
+                        Ok(rust_vim::fileio::FilenameExpansion::Skipped) => {
+                            Event::FilenameExpansionSkipped { request }
+                        }
+                        Ok(rust_vim::fileio::FilenameExpansion::Warned { path, warning }) => {
+                            Event::FilenameExpansionWarned {
+                                request,
+                                path,
+                                warning,
+                            }
+                        }
+                        Err(error) => Event::FilenameResolved {
+                            request,
+                            result: Err(error),
+                        },
+                    }
+                }
+                Effect::ModifyFilename {
+                    request,
+                    path,
+                    modifiers,
+                } => Event::FilenameResolved {
+                    request,
+                    result: env::current_dir()
+                        .map_err(|error| rv_core::IoError(error.to_string()))
+                        .and_then(|cwd| {
+                            let home_directory = env::var_os("HOME").map(std::path::PathBuf::from);
+                            rust_vim::fileio::resolve_filename_modifiers(
+                                &path,
+                                &modifiers,
+                                &cwd,
+                                home_directory.as_deref(),
+                            )
+                        }),
+                },
+                Effect::ResolveFilename { request, path } => Event::FilenameResolved {
+                    request,
+                    result: env::current_dir()
+                        .map(|cwd| rust_vim::fileio::absolute_filename(&path, &cwd).into())
+                        .map_err(|error| rv_core::IoError(error.to_string())),
+                },
+                Effect::LoadFile { request, path } => Event::FileLoaded {
+                    request,
+                    result: rust_vim::fileio::load_file(&path),
+                },
+                Effect::SaveFile {
+                    request,
+                    path,
+                    snapshot,
+                    options,
+                } => Event::FileSaved {
+                    request,
+                    result: rust_vim::fileio::save_file(&path, &snapshot, &options),
+                },
+                Effect::ScrollSubstituteConfirmation {
+                    request,
+                    snapshot,
+                    cursor,
                     topline,
                     top_screen_row,
+                    cols,
+                    rows,
+                    up,
+                } => {
+                    let (topline, top_screen_row) = rv_view::scroll_substitute_confirmation(
+                        &snapshot,
+                        cursor,
+                        (topline, top_screen_row),
+                        (cols, rows),
+                        up,
+                    );
+                    Event::SubstituteConfirmationScrolled {
+                        request,
+                        topline,
+                        top_screen_row,
+                    }
                 }
-            }
-            Effect::ContinueInput => Event::ContinueInput,
-            effect => panic!("unexpected Ex fixture effect: {effect:?}"),
-        };
-        pending.extend(editor.handle(event));
+                Effect::SetTimer { id, after } => {
+                    self.timers.push((self.now + after, id));
+                    continue;
+                }
+                Effect::ContinueInput => Event::ContinueInput,
+                effect => panic!("unexpected Ex fixture effect: {effect:?}"),
+            };
+            pending.extend(editor.handle(event));
+        }
+    }
+    fn advance(&mut self, editor: &mut Editor, elapsed: Duration) {
+        self.now += elapsed;
+        while let Some(index) = self
+            .timers
+            .iter()
+            .position(|(deadline, _)| *deadline <= self.now)
+        {
+            let (_, id) = self.timers.remove(index);
+            let effects = editor.handle(Event::Timer(id));
+            self.deliver(editor, effects);
+        }
     }
 }
 fn main() -> io::Result<()> {
     let args: Vec<_> = env::args().collect();
+    let mut driver = Driver::default();
+    let mut key_delay = Duration::ZERO;
+    let mut finish_wait = Duration::ZERO;
     let mut editor = Editor::default().with_ex_handler(Rc::new(rv_ex::Executor));
     editor
         .set_option_default(
@@ -145,11 +171,15 @@ fn main() -> io::Result<()> {
         std::path::Path::new(&args[1]),
         &env::current_dir()?,
     ));
-    deliver(&mut editor, effects);
+    driver.deliver(&mut editor, effects);
     let input = fs::read_to_string(&args[2])?;
     let mut finish_visual_observation = false;
+    let mut physical_keys = false;
     let keys = if args.get(3).map(String::as_str) == Some("--commands") {
         let program: serde_json::Value = serde_json::from_str(&input)?;
+        physical_keys = program["physical_keys"].as_bool().unwrap_or(false);
+        key_delay = Duration::from_millis(program["key_delay_ms"].as_u64().unwrap_or(0));
+        finish_wait = Duration::from_millis(program["finish_wait_ms"].as_u64().unwrap_or(0));
         finish_visual_observation = program["finish_visual_observation"]
             .as_bool()
             .unwrap_or(false);
@@ -173,24 +203,35 @@ fn main() -> io::Result<()> {
             }
         }
         for command in program["commands"].as_array().unwrap() {
-            let effects = editor.execute_ex(command.as_str().unwrap());
-            deliver(&mut editor, effects);
+            let command = command.as_str().unwrap();
+            let effects = if program["setup_as_keys"].as_bool().unwrap_or(false) {
+                editor
+                    .execute_normal(&format!(":{command}\r"), None, false, "")
+                    .unwrap()
+            } else {
+                editor.execute_ex(command)
+            };
+            driver.deliver(&mut editor, effects);
         }
         program["keys"].as_str().unwrap_or("").to_owned()
     } else {
         input
     };
     for c in keys.chars() {
+        driver.advance(&mut editor, key_delay);
         let effects = editor.handle(Event::Key(match c {
             '\x1b' => Key::Escape,
-            '\r' | '\n' => Key::Enter,
+            '\r' => Key::Enter,
+            '\n' if !physical_keys => Key::Enter,
+            '\x7f' if physical_keys => Key::Backspace,
             c => Key::Char(c),
         }));
-        deliver(&mut editor, effects);
+        driver.deliver(&mut editor, effects);
     }
+    driver.advance(&mut editor, finish_wait);
     if finish_visual_observation && matches!(editor.mode(), rv_engine::Mode::Visual { .. }) {
         let effects = editor.handle(Event::Key(Key::Escape));
-        deliver(&mut editor, effects);
+        driver.deliver(&mut editor, effects);
     }
     let (line, byte) = editor.cursor();
     let byte = editor

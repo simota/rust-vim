@@ -1,3 +1,4 @@
+mod mapping;
 use std::path::PathBuf;
 
 use rv_engine::{Editor, Effect, ExHandler, FileCommand, RegisterName};
@@ -143,6 +144,12 @@ impl Executor {
                     editor.defer_substitute(remaining);
                     return Ok(vec![Effect::ContinueInput]);
                 }
+                input = remaining;
+                resolved.clear();
+                continue;
+            }
+            if mapping::handles(name) {
+                mapping::execute(editor, &command)?;
                 input = remaining;
                 resolved.clear();
                 continue;

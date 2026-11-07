@@ -476,6 +476,7 @@ pub fn parse_next(input: &str) -> Result<Option<(ParsedCommand<'_>, &str)>, Pars
     let arguments = if command.bar_policy == BarPolicy::Keep
         || read_shell
         || command.bar_policy == BarPolicy::Substitute
+        || !command.trailing_comment
     {
         raw
     } else {

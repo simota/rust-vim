@@ -243,6 +243,10 @@ pub struct QueuedKey {
 
 `source` は先述のundo区切りの判定に使い、`remap` は `noremap` 系のマッピング展開を再展開しないために使います。マッピングはモード別のtrieで解決し、前方一致だけの場合は `timeoutlen` のタイマーを `Effect` で要求して待ちます。
 
+Normal/Visual/Operator/Insert/Command別に定義を保持し、完全一致と長いprefixが両方あればtimeoutまで最長一致を保留します。古いTimerId、完了した定義、割込後のtimerは再実行しません。NormalEnd等の完了アクションをまたいでprefixを探さず、その終端では待機をせず確定した最長一致またはliteralへ戻します。確認回答、register/mark/replace/text-object等の引数はno_mappingとして解析します。Typedの左辺だけを原打鍵として記録し、右辺のMappedキーではundoを同期しません。
+
+左辺はNative内部の特殊バイトescape後に50byte以下とし、UTF8の文字数では判定しません。Control/Metaの簡約aliasと主定義を分け、RHSはNativeと同じ簡約を行います。Ctrl-SpaceとWによるWORD前進は通常wordの非空白分類を統合して実行します。Ctrl-Spaceのoperatorをドット反復するとmodifierが失われ通常空白のmotionになるNativeの挙動を保ち、文字Wの反復とは区別します。属性とbuffer-local定義の境界はM3の残件です。
+
 ### コマンドの解析と実行
 
 Normalモードの文法は `["レジスタ][カウント]オペレータ[カウント]モーション` です。パーサは1キーずつ受け取る状態機械で、結果をデータとして返します。
