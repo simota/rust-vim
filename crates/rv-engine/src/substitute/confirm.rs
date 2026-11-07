@@ -142,7 +142,7 @@ impl Editor {
                 cursor: task.cursor,
                 topline: window.topline,
                 top_screen_row: window.top_screen_row,
-                cols: self.cols,
+                cols: self.text_metrics().columns,
                 rows: self.rows,
                 up: key == Key::Char('\x05'),
                 ambiwidth: self.ambiwidth(),

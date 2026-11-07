@@ -22,6 +22,8 @@ impl Editor {
             .checked_add(1)
             .expect("buffer number overflow");
         self.buffer_numbers.insert(id, self.next_buffer_number);
+        self.buffer_options
+            .insert(id, self.options.scope_values(crate::OptionScope::Buffer));
         id
     }
     pub(super) fn find_named_buffer(&self, path: &std::path::Path) -> Option<BufferId> {

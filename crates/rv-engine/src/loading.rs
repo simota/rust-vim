@@ -257,11 +257,22 @@ impl Editor {
                 let original = pending.buffer;
                 let known = self.find_named_buffer(&pending.path);
                 let target = if let Some(id) = known {
+                    if !self.files.contains_key(&id) {
+                        self.buffer_options
+                            .insert(id, self.options.scope_values(crate::OptionScope::Buffer));
+                    }
                     id
                 } else if !self.buffer_names.contains_key(&original)
                     && self.buffers[original].len_bytes() == 0
                     && self.buffers[original].state_version() == 0
                 {
+                    if pending.edit {
+                        self.buffer_options.insert(
+                            original,
+                            self.options.scope_values(crate::OptionScope::Buffer),
+                        );
+                        self.windows[pending.window].options.remove(&original);
+                    }
                     original
                 } else {
                     self.new_buffer(String::new())
@@ -269,7 +280,7 @@ impl Editor {
                 let empty =
                     loaded.text.is_empty() && (!loaded.options.endofline || loaded.is_empty_file());
                 let old_cursor = self.windows[pending.window].cursor;
-                let reload = pending.edit && known.is_some();
+                let reload = pending.edit && known.is_some() && self.files.contains_key(&target);
                 let cursor = if reload && target == original {
                     self.buffers[target].set_mark('"', old_cursor);
                     old_cursor
@@ -334,6 +345,7 @@ impl Editor {
                     self.buffers[original].set_mark('"', cursor);
                     self.windows[pending.window].alternate = Some(original);
                 }
+                self.ensure_window_options(pending.window, target);
                 self.windows[pending.window].buffer = target;
                 self.buffer_names
                     .entry(target)
@@ -437,5 +449,30 @@ fn reload_undo_cursor(buffer: &Buffer, text: &ByteText, cursor: Pos) -> Pos {
         Pos { line: row, byte: 0 }
     } else {
         cursor
+    }
+}
+
+#[cfg(test)]
+mod first_load_tests {
+    use super::*;
+    #[test]
+    fn a_named_but_unloaded_buffer_gets_initial_marks_on_its_first_load() {
+        let mut editor = Editor::with_text("abc".into());
+        let target = editor.name_buffer("B".into());
+        let effects = editor.edit_command(Some("B".into()), true).unwrap();
+        let Effect::LoadFile { request, .. } = effects[0] else {
+            panic!("load")
+        };
+        editor.handle(crate::Event::FileLoaded {
+            request,
+            result: Ok(Loaded {
+                text: "def".into(),
+                options: FileOptions::default(),
+                recovery: None,
+                roundtrip_warning: false,
+                meta: None,
+            }),
+        });
+        assert_eq!(editor.buffers[target].mark('"'), Some(Pos::default()));
     }
 }

@@ -12,6 +12,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     renderer.prepare(&mut editor);
     renderer.render(&editor, &mut frame);
     for step in input["steps"].as_array().unwrap() {
+        if let Some(number) = step["number"].as_bool() {
+            editor.execute_ex(if number { "set nu" } else { "set nonu" });
+        }
         editor.execute_ex(&format!("set ambw={}", step["width"].as_str().unwrap()));
         for key in step["keys"].as_str().unwrap().chars() {
             editor.handle(Event::Key(if key == '\x1b' {

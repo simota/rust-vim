@@ -10,6 +10,7 @@ use unicode_width::UnicodeWidthStr;
 struct Painter<'a> {
     frame: &'a mut Frame,
     cols: u16,
+    left: u16,
     ambiwidth: rv_engine::Ambiwidth,
     height: usize,
     skip: usize,
@@ -65,13 +66,14 @@ impl Painter<'_> {
         }
         if self.row >= self.skip && self.row - self.skip < self.height {
             self.frame
-                .set_cell(col, (self.row - self.skip) as u16, cell);
+                .set_cell(col + self.left, (self.row - self.skip) as u16, cell);
         }
     }
     fn cursor(&mut self, col: u16, row: usize, base_style: Style) {
         self.logical_cursor = Some((col, row));
         if row >= self.skip && row - self.skip < self.height {
-            self.frame.set_cursor(Some((col, (row - self.skip) as u16)));
+            self.frame
+                .set_cursor(Some((col + self.left, (row - self.skip) as u16)));
             self.frame.set_cursor_base_style(base_style);
         }
     }
@@ -114,11 +116,14 @@ fn render_buffer_with(editor: &Editor, frame: &mut Frame, mut index: Option<&mut
     if cols == 0 || height == 0 {
         return;
     }
+    let left = editor.presentation_number_gutter_width();
+    let cols = cols - left;
     let cursor = editor.presentation_cursor();
     let (topline, top_screen_row) = editor.presentation_viewport();
     let mut painter = Painter {
         frame,
         cols,
+        left,
         ambiwidth: editor.ambiwidth(),
         height,
         skip: top_screen_row,
@@ -143,6 +148,29 @@ fn render_buffer_with(editor: &Editor, frame: &mut Frame, mut index: Option<&mut
                 painter.skip.saturating_sub(painter.row),
             )
         });
+        let hidden_top = line == topline && top_screen_row > 0;
+        if left > 0 && (hidden_top || (start.row == 0 && painter.row >= painter.skip)) {
+            let mut label = format!(
+                "{:>width$} ",
+                line + 1,
+                width = usize::from(left.saturating_sub(1))
+            );
+            if hidden_top {
+                let spaces = label.bytes().take_while(|&byte| byte == b' ').count();
+                label.replace_range(..spaces, &"-".repeat(spaces));
+            }
+            let row = if hidden_top {
+                0
+            } else {
+                (painter.row - painter.skip) as u16
+            };
+            let keep = label.len().saturating_sub(usize::from(left));
+            for (col, ch) in label[keep..].chars().enumerate() {
+                painter
+                    .frame
+                    .set_cell(col as u16, row, Cell::new(ch.to_string(), 1));
+            }
+        }
         let selection = editor
             .visual_selection()
             .and_then(|(anchor, cursor, kind)| {
@@ -199,7 +227,11 @@ fn render_buffer_with(editor: &Editor, frame: &mut Frame, mut index: Option<&mut
     while painter.row < painter.skip + height {
         let mut cell = Cell::new("~", 1);
         cell.style = Style::EndOfBuffer;
-        painter.put(0, cell);
+        if painter.row >= painter.skip {
+            painter
+                .frame
+                .set_cell(0, (painter.row - painter.skip) as u16, cell);
+        }
         painter.row += 1;
     }
 }
@@ -421,6 +453,7 @@ fn measure(
     let mut painter = Painter {
         frame: &mut frame,
         cols,
+        left: 0,
         ambiwidth: metrics.ambiwidth,
         height: usize::MAX,
         skip: 0,
@@ -447,7 +480,7 @@ pub fn ensure_cursor_visible(editor: &mut Editor) {
                 .presentation_buffer()
                 .line_content(line)
                 .expect("layout line"),
-            editor.text_metrics(),
+            editor.presentation_text_metrics(),
             cursor,
             tab_end(editor),
         )
@@ -602,16 +635,20 @@ pub struct Renderer {
 }
 impl Renderer {
     pub fn prepare(&mut self, editor: &mut Editor) {
-        self.index
-            .sync(editor.presentation_buffer(), editor.text_metrics());
+        self.index.sync(
+            editor.presentation_buffer(),
+            editor.presentation_text_metrics(),
+        );
         ensure_with(editor, |editor, line, cursor| {
             self.index
                 .measure(editor.presentation_buffer(), line, cursor, tab_end(editor))
         });
     }
     pub fn render(&mut self, editor: &Editor, frame: &mut Frame) {
-        self.index
-            .sync(editor.presentation_buffer(), editor.text_metrics());
+        self.index.sync(
+            editor.presentation_buffer(),
+            editor.presentation_text_metrics(),
+        );
         let (cols, rows) = editor.dimensions();
         *frame = Frame::new(cols, rows);
         render_buffer_with(editor, frame, Some(&mut self.index));

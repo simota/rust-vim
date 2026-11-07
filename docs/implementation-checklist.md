@@ -236,8 +236,8 @@
 
 ### オプションと設定ファイル
 
-- [ ] `rv-engine`: `OptionDef` の宣言的な表 (`Global`, `Buffer`, `Window`)、`rv-ex` から参照
-- [ ] `rv-ex`: `:set` の構文 `nu`, `nonu`, `nu!`, `sw=4`, `sw+=2`
+- [x] `rv-engine`: `OptionDef` の宣言的な表 (`Global`, `Buffer`, `Window`)、`rv-ex` から参照（number Window/shiftwidth BufferとGlobal群。所有者別の値・新規用既定値・初回/再読込を42全状態と単体で検証）
+- [x] `rv-ex`: `:set` の構文 `nu`, `nonu`, `nu!`, `sw=4`, `sw+=2`（既存共通Bool/Int処理。負swの8復元、行番号の14全本文画面/4実端末保存も検証）
 - [x] `ambiwidth` オプション（single/doubleの型付きGlobal設定。固定Native179区間、移動/Visual/矩形貼付/本文/コマンド行/ページャー/長行Index/確認scroll。128全状態・追加8矩形補完・12全本文画面・2実端末保存で検証）
 - [x] `~/.config/rust-vim/init.vim` をExサブセットとして行ごとに実行（非同期I/O/normal/確認応答の完了待ちと起動ファイル順序を14単体・11実ptyで検証）
 - [x] エラーを行番号付きで報告して続行（設定パス/行番号と多ページ診断を保持。不正UTF-8/読込エラーも実ptyで検証）

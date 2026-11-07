@@ -20,7 +20,9 @@ mod ex_global;
 mod ex_normal;
 mod options;
 pub use ex::{ExHandler, ExWarningPolicy, MessageAcknowledgement, ResolvedFilename};
-pub use options::{OPTION_DEFS, OptionDef, OptionScope, OptionValue, option_definition};
+pub use options::{
+    BelowMinimum, OPTION_DEFS, OptionDef, OptionScope, OptionTarget, OptionValue, option_definition,
+};
 mod line_operation;
 mod line_transfer;
 pub use line_transfer::LineTransfer;
@@ -81,7 +83,9 @@ use slotmap::{SlotMap, new_key_type};
 
 new_key_type! { pub struct BufferId; pub struct WindowId; }
 
+#[derive(Clone)]
 pub struct Window {
+    options: std::collections::HashMap<BufferId, options::OptionValues>,
     buffer: BufferId,
     alternate: Option<BufferId>,
     cursor: Pos,
@@ -260,6 +264,7 @@ pub enum Effect {
 
 pub struct Editor {
     options: options::Options,
+    buffer_options: std::collections::HashMap<BufferId, options::OptionValues>,
     ex_handler: Option<std::rc::Rc<dyn ExHandler>>,
     pending_ex: Option<ex::PendingEx>,
     pending_escape: Option<TimerId>,
@@ -345,8 +350,12 @@ impl Default for Editor {
         let mut initial = Buffer::default();
         visual::initialize_marks(&mut initial);
         let buffer = buffers.insert(initial);
+        let options = options::Options::default();
         let mut windows = SlotMap::with_key();
         let active_window = windows.insert(Window {
+            options: [(buffer, options.scope_values(OptionScope::Window))]
+                .into_iter()
+                .collect(),
             buffer,
             alternate: None,
             cursor: Pos::default(),
@@ -369,7 +378,10 @@ impl Default for Editor {
             ttimeoutlen: None,
             timeoutlen: Duration::from_millis(1000),
             pending_clipboard: None,
-            options: options::Options::default(),
+            buffer_options: [(buffer, options.scope_values(OptionScope::Buffer))]
+                .into_iter()
+                .collect(),
+            options,
             clipboard_writes: std::collections::HashSet::new(),
             clipboard_owners: std::collections::HashMap::new(),
             pending_load: None,

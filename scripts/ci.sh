@@ -21,6 +21,9 @@ python3 scripts/pty-config-startup.py
 python3 scripts/differential-ambiwidth.py
 python3 scripts/pty-ambiwidth-screen.py
 python3 scripts/pty-ambiwidth.py
+python3 scripts/differential-scoped-options.py
+python3 scripts/pty-number-screen.py
+python3 scripts/pty-number.py
 python3 scripts/pty-undolist-screen.py
 python3 scripts/pty-search.py
 python3 scripts/pty-hlsearch.py

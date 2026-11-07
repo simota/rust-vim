@@ -61,6 +61,7 @@ impl Editor {
             }
             let cursor = self.windows[self.active_window].cursor;
             self.buffers[current].set_mark('"', cursor);
+            self.ensure_window_options(self.active_window, target);
             let window = &mut self.windows[self.active_window];
             window.alternate = Some(current);
             window.buffer = target;

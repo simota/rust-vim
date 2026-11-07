@@ -1174,3 +1174,14 @@ literal高速経路のbyte終端がUTF-8途中/行外となる場合は、以前
 - doubleからsingleへの切替で古いtop_screen_rowが残ると、Rootだけcursorが画面先頭へ移る。Native全セルと追加先行View testを根拠に、幅変更時だけ折返し内skipを取り消して再計算する。通常のジャンプ/resizeの元期待は変更しない。
 - 矩形初期化のNative setupへliteral Ctrl-Vを打つと、コマンド行の引用入力として消費されてregisterがLinewiseになった。Vim文字列の\<C-v>表記へ訂正し、Root ex-driverへ既存clipboard-driverと同じBlockwise初期化を追加する。元128入力/期待と観測を保持し、不正なoracleを捨てて一致件数へ含めない。従来のV以外をCharwiseとするfallbackも保つ。
 - 見直す条件は固定Nativeの文字幅表を変更するとき、端末の個別幅補正やfillchars/listcharsを実装するとき、追加のNative反例が出るとき。nu/swのローカル定義・値の所有とM4のWindow機能は別に残す。
+
+
+## number/shiftwidthの所有と初回読込（2026-11-08）
+
+- M3の宣言的scope表とnu/sw構文を実際の挙動として満たすため、代表2項目の所有・継承を実装する。Window分割/ジャンプリストやその他のローカル設定はM4のまま。Bool/Int/Strの共通Ex処理に分岐を足さず、numberはWindow、shiftwidthはBufferと宣言する。BelowMinimum Clamp/Defaultで、従来timeoutの0補正とNative swの8への復元を区別する。
+- NativeはWindow-localのnumberも、同じWindowから以前のBufferへ戻るとそのBufferで使っていた値を復元する。WindowごとにBufferId→値のmapを持ち、Bufferの値はEditorのBufferId→値へ置く。別Windowのnumberは独立し、同一Bufferのswは共有する。
+- Nativeのsetglobal sw=3→手動edit BはLocal3を継承するが、init内のsetglobal sw=3→起動BはLocal8を保持する。最初のテストは起動用open_file APIを使って手動editの期待3を置いた誤りだった。元test全文を保存し、手動edit APIと起動用APIへ分けて両方をテストする。initial bufferの再利用時だけpending.editで継承を切り替える。
+- :readで名前だけ作ったBは、初めてeditするときのGlobal swを継承する。初期案は名前の作成時にコピーしていたため、Native Local8/Root4の全状態失敗を保存した。filesに読込済みの状態がない場合だけ初回読込時に既定値をコピーする。
+- 同じ経路のquote mark未設定は、直前be97e67の隔離ビルドでも再現した既存不具合。known nameだけをreloadの条件にしていたので、ファイルの読込済み状態も条件へ足す。原失敗と基準ビルドを保持し、Coreの初期化とundo/markの再読込分岐を混同しない。
+- numberのskip行表示はNative drawline.cと全セルの観測に従い、先頭が隠れた行の番号前空白を`-`にする。nu/ambiwidthの数値の希望桁はNative option.c/optionstr.cのP_RALL更新に従って再計算し、MAXCOLだけは保持する。設定変更直後の4全状態不一致と先行testを根拠とする。
+- 見直す条件はM4のWindow生成/破棄と未読込Bufferの操作、setlocal/setglobalのEx入口、追加のNative反例。全ローカルオプションを実装済みとは扱わない。

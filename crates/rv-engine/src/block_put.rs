@@ -159,7 +159,7 @@ impl Editor {
     pub(super) fn put_block(&mut self, before: bool, count: u32, value: Register, width: usize) {
         let pos = self.windows[self.active_window].cursor;
         let first = self.buffer().line_content(pos.line).expect("cursor line");
-        let columns = usize::from(self.cols);
+        let columns = usize::from(self.text_metrics().columns);
         let mut column = 0;
         for (byte, g) in first.graphemes() {
             if byte > pos.byte {

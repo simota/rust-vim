@@ -12,6 +12,17 @@ pub enum OptionScope {
     Buffer,
     Window,
 }
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum OptionTarget {
+    Local,
+    Global,
+    Both,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BelowMinimum {
+    Clamp,
+    Default,
+}
 #[derive(Clone, Debug)]
 pub struct OptionDef {
     pub name: &'static str,
@@ -19,16 +30,36 @@ pub struct OptionDef {
     pub scope: OptionScope,
     pub expands_environment: bool,
     pub minimum: Option<i64>,
+    pub below_minimum: BelowMinimum,
     pub default: OptionValue,
 }
 pub static OPTION_DEFS: LazyLock<Vec<OptionDef>> = LazyLock::new(|| {
     vec![
+        OptionDef {
+            name: "number",
+            short: Some("nu"),
+            scope: OptionScope::Window,
+            expands_environment: false,
+            minimum: None,
+            below_minimum: BelowMinimum::Clamp,
+            default: OptionValue::Bool(false),
+        },
+        OptionDef {
+            name: "shiftwidth",
+            short: Some("sw"),
+            scope: OptionScope::Buffer,
+            expands_environment: false,
+            minimum: Some(0),
+            below_minimum: BelowMinimum::Default,
+            default: OptionValue::Int(8),
+        },
         OptionDef {
             name: "ambiwidth",
             short: Some("ambw"),
             scope: OptionScope::Global,
             expands_environment: false,
             minimum: None,
+            below_minimum: BelowMinimum::Clamp,
             default: OptionValue::Str("single".into()),
         },
         OptionDef {
@@ -37,6 +68,7 @@ pub static OPTION_DEFS: LazyLock<Vec<OptionDef>> = LazyLock::new(|| {
             scope: OptionScope::Global,
             expands_environment: false,
             minimum: None,
+            below_minimum: BelowMinimum::Clamp,
             default: OptionValue::Bool(false),
         },
         OptionDef {
@@ -45,6 +77,7 @@ pub static OPTION_DEFS: LazyLock<Vec<OptionDef>> = LazyLock::new(|| {
             scope: OptionScope::Global,
             expands_environment: false,
             minimum: None,
+            below_minimum: BelowMinimum::Clamp,
             default: OptionValue::Bool(false),
         },
         OptionDef {
@@ -53,6 +86,7 @@ pub static OPTION_DEFS: LazyLock<Vec<OptionDef>> = LazyLock::new(|| {
             scope: OptionScope::Global,
             expands_environment: false,
             minimum: None,
+            below_minimum: BelowMinimum::Clamp,
             default: OptionValue::Bool(true),
         },
         OptionDef {
@@ -61,6 +95,7 @@ pub static OPTION_DEFS: LazyLock<Vec<OptionDef>> = LazyLock::new(|| {
             scope: OptionScope::Global,
             expands_environment: false,
             minimum: None,
+            below_minimum: BelowMinimum::Clamp,
             default: OptionValue::Bool(false),
         },
         OptionDef {
@@ -69,6 +104,7 @@ pub static OPTION_DEFS: LazyLock<Vec<OptionDef>> = LazyLock::new(|| {
             scope: OptionScope::Global,
             expands_environment: false,
             minimum: None,
+            below_minimum: BelowMinimum::Clamp,
             default: OptionValue::Bool(false),
         },
         OptionDef {
@@ -77,6 +113,7 @@ pub static OPTION_DEFS: LazyLock<Vec<OptionDef>> = LazyLock::new(|| {
             scope: OptionScope::Global,
             expands_environment: false,
             minimum: Some(0),
+            below_minimum: BelowMinimum::Clamp,
             default: OptionValue::Int(1000),
         },
         OptionDef {
@@ -85,6 +122,7 @@ pub static OPTION_DEFS: LazyLock<Vec<OptionDef>> = LazyLock::new(|| {
             scope: OptionScope::Global,
             expands_environment: false,
             minimum: None,
+            below_minimum: BelowMinimum::Clamp,
             default: OptionValue::Bool(true),
         },
         OptionDef {
@@ -93,6 +131,7 @@ pub static OPTION_DEFS: LazyLock<Vec<OptionDef>> = LazyLock::new(|| {
             scope: OptionScope::Global,
             expands_environment: false,
             minimum: None,
+            below_minimum: BelowMinimum::Clamp,
             default: OptionValue::Bool(false),
         },
         OptionDef {
@@ -101,6 +140,7 @@ pub static OPTION_DEFS: LazyLock<Vec<OptionDef>> = LazyLock::new(|| {
             scope: OptionScope::Global,
             expands_environment: false,
             minimum: Some(0),
+            below_minimum: BelowMinimum::Clamp,
             default: OptionValue::Int(1000),
         },
         OptionDef {
@@ -109,6 +149,7 @@ pub static OPTION_DEFS: LazyLock<Vec<OptionDef>> = LazyLock::new(|| {
             scope: OptionScope::Global,
             expands_environment: false,
             minimum: None,
+            below_minimum: BelowMinimum::Clamp,
             default: OptionValue::Int(-1),
         },
         OptionDef {
@@ -116,6 +157,7 @@ pub static OPTION_DEFS: LazyLock<Vec<OptionDef>> = LazyLock::new(|| {
             short: Some("sh"),
             scope: OptionScope::Global,
             minimum: None,
+            below_minimum: BelowMinimum::Clamp,
             expands_environment: true,
             default: OptionValue::Str("/bin/sh".into()),
         },
@@ -124,6 +166,7 @@ pub static OPTION_DEFS: LazyLock<Vec<OptionDef>> = LazyLock::new(|| {
             short: Some("shq"),
             scope: OptionScope::Global,
             minimum: None,
+            below_minimum: BelowMinimum::Clamp,
             expands_environment: false,
             default: OptionValue::Str(OsString::new()),
         },
@@ -132,6 +175,7 @@ pub static OPTION_DEFS: LazyLock<Vec<OptionDef>> = LazyLock::new(|| {
             short: Some("sxq"),
             scope: OptionScope::Global,
             minimum: None,
+            below_minimum: BelowMinimum::Clamp,
             expands_environment: false,
             default: OptionValue::Str(OsString::new()),
         },
@@ -140,6 +184,7 @@ pub static OPTION_DEFS: LazyLock<Vec<OptionDef>> = LazyLock::new(|| {
             short: Some("sxe"),
             scope: OptionScope::Global,
             minimum: None,
+            below_minimum: BelowMinimum::Clamp,
             expands_environment: false,
             default: OptionValue::Str(OsString::new()),
         },
@@ -148,6 +193,7 @@ pub static OPTION_DEFS: LazyLock<Vec<OptionDef>> = LazyLock::new(|| {
             short: Some("shcf"),
             scope: OptionScope::Global,
             minimum: None,
+            below_minimum: BelowMinimum::Clamp,
             expands_environment: false,
             default: OptionValue::Str("-c".into()),
         },
@@ -159,6 +205,8 @@ pub fn option_definition(name: &str) -> Option<&'static OptionDef> {
         .iter()
         .find(|def| def.name == name || def.short == Some(name))
 }
+
+pub(super) type OptionValues = HashMap<&'static str, OptionValue>;
 
 pub(super) struct Options {
     values: HashMap<&'static str, OptionValue>,
@@ -176,6 +224,15 @@ impl Default for Options {
         }
     }
 }
+impl Options {
+    pub(super) fn scope_values(&self, scope: OptionScope) -> OptionValues {
+        OPTION_DEFS
+            .iter()
+            .filter(|def| def.scope == scope)
+            .map(|def| (def.name, self.values[def.name].clone()))
+            .collect()
+    }
+}
 impl super::Editor {
     pub fn ambiwidth(&self) -> crate::Ambiwidth {
         if matches!(self.option("ambiwidth"), Some(OptionValue::Str(value)) if value == "double") {
@@ -186,14 +243,63 @@ impl super::Editor {
     }
     pub fn text_metrics(&self) -> crate::TextMetrics {
         crate::TextMetrics {
-            columns: self.cols,
+            columns: self.cols.saturating_sub(self.number_gutter_width()),
+            ambiwidth: self.ambiwidth(),
+        }
+    }
+    fn gutter_for_lines(&self, lines: usize) -> u16 {
+        if self.option("number") != Some(&OptionValue::Bool(true)) {
+            return 0;
+        }
+        let digits = lines.max(1).ilog10() as u16 + 1;
+        (digits + 1).max(4).min(self.cols.saturating_sub(1))
+    }
+    pub fn number_gutter_width(&self) -> u16 {
+        self.gutter_for_lines(self.buffer().line_count())
+    }
+    pub fn presentation_number_gutter_width(&self) -> u16 {
+        self.gutter_for_lines(self.presentation_buffer().line_count())
+    }
+    pub fn presentation_text_metrics(&self) -> crate::TextMetrics {
+        crate::TextMetrics {
+            columns: self
+                .cols
+                .saturating_sub(self.presentation_number_gutter_width()),
             ambiwidth: self.ambiwidth(),
         }
     }
     pub fn option(&self, name: &str) -> Option<&OptionValue> {
+        let def = option_definition(name)?;
+        let window = &self.windows[self.active_window];
+        match def.scope {
+            OptionScope::Global => self.options.values.get(def.name),
+            OptionScope::Buffer => self.buffer_options.get(&window.buffer)?.get(def.name),
+            OptionScope::Window => window.options.get(&window.buffer)?.get(def.name),
+        }
+    }
+    pub fn global_option(&self, name: &str) -> Option<&OptionValue> {
         self.options.values.get(option_definition(name)?.name)
     }
+    pub(super) fn ensure_window_options(
+        &mut self,
+        window: crate::WindowId,
+        buffer: crate::BufferId,
+    ) {
+        let defaults = self.options.scope_values(OptionScope::Window);
+        self.windows[window]
+            .options
+            .entry(buffer)
+            .or_insert(defaults);
+    }
     pub fn set_option(&mut self, name: &str, value: OptionValue) -> Result<(), String> {
+        self.set_option_with_target(name, value, OptionTarget::Both)
+    }
+    pub fn set_option_with_target(
+        &mut self,
+        name: &str,
+        value: OptionValue,
+        target: OptionTarget,
+    ) -> Result<(), String> {
         let def = option_definition(name).ok_or_else(|| format!("不明なオプションです: {name}"))?;
         if std::mem::discriminant(&def.default) != std::mem::discriminant(&value) {
             return Err(format!("オプションの型が違います: {name}"));
@@ -201,7 +307,11 @@ impl super::Editor {
         if let (Some(minimum), OptionValue::Int(number)) = (def.minimum, &value)
             && *number < minimum
         {
-            self.set_option(name, OptionValue::Int(minimum))?;
+            let fallback = match def.below_minimum {
+                BelowMinimum::Clamp => OptionValue::Int(minimum),
+                BelowMinimum::Default => def.default.clone(),
+            };
+            self.set_option_with_target(name, fallback, target)?;
             return Err(format!("{}は{}以上にしてください", def.name, minimum));
         }
         if def.name == "ambiwidth"
@@ -220,7 +330,37 @@ impl super::Editor {
             }
             _ => {}
         }
-        self.options.values.insert(def.name, value);
+        if def.scope == OptionScope::Global || target != OptionTarget::Local {
+            self.options.values.insert(def.name, value.clone());
+        }
+        if target != OptionTarget::Global {
+            let window = &mut self.windows[self.active_window];
+            match def.scope {
+                OptionScope::Global => {}
+                OptionScope::Buffer => {
+                    self.buffer_options
+                        .get_mut(&window.buffer)
+                        .expect("buffer options")
+                        .insert(def.name, value);
+                }
+                OptionScope::Window => {
+                    window
+                        .options
+                        .get_mut(&window.buffer)
+                        .expect("window buffer options")
+                        .insert(def.name, value);
+                }
+            }
+        }
+        if def.name == "number" && target != OptionTarget::Global {
+            self.windows[self.active_window].top_screen_row = 0;
+        }
+        if matches!(def.name, "number" | "ambiwidth") {
+            let window = &mut self.windows[self.active_window];
+            if !matches!(window.desired_column, Some(crate::motion::Column::End)) {
+                window.desired_column = None;
+            }
+        }
         if changed_width {
             for (_, window) in &mut self.windows {
                 window.top_screen_row = 0;
@@ -272,5 +412,29 @@ impl super::Editor {
             unreachable!("shell type")
         };
         value.into()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn window_values_are_independent_while_buffer_values_are_shared() {
+        let mut editor = crate::Editor::default();
+        editor.set_option("nu", OptionValue::Bool(true)).unwrap();
+        let first = editor.active_window;
+        let second = editor.windows.insert(editor.windows[first].clone());
+        editor.active_window = second;
+        editor
+            .set_option_with_target("nu", OptionValue::Bool(false), OptionTarget::Local)
+            .unwrap();
+        editor
+            .set_option_with_target("sw", OptionValue::Int(3), OptionTarget::Local)
+            .unwrap();
+        editor.active_window = first;
+        assert_eq!(editor.option("nu"), Some(&OptionValue::Bool(true)));
+        assert_eq!(editor.option("sw"), Some(&OptionValue::Int(3)));
+        editor.active_window = second;
+        assert_eq!(editor.option("nu"), Some(&OptionValue::Bool(false)));
     }
 }

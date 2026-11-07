@@ -535,15 +535,16 @@ pub struct OptionDef {
     pub scope: OptionScope,   // Global | Buffer | Window
     pub expands_environment: bool, // 環境展開・ファイル名補完の属性
     pub minimum: Option<i64>, // Intの下限。下回る値は補正してエラーを返す
+    pub below_minimum: BelowMinimum, // Clampは下限、Defaultは宣言した既定値へ戻す
     pub default: OptionValue, // Bool | Int | Str
 }
 ```
 
 `:set` の構文(`nu`, `nonu`, `nu!`, `sw=4`, `sw+=2`)はこの表から共通の処理で扱います。オプションを足すときにパーサを変更する必要はありません。
 
-Boolは名前だけで有効化、no接頭辞で無効化、inv接頭辞または!で反転、?で照会します。Intは代入・:代入・+=・^=・-=を扱い、^=は乗算です。負号、16進/2進、全桁が0〜7の先頭0付き8進数を受理し、それ以外の先頭0付き数値は10進として解釈します。入力の範囲外はi64端へ飽和し、演算はLinux 64bit基準の折り返しを再現します。設定済みの単語は、後の単語が失敗しても戻しません。minimumを下回ったIntは下限へ補正してエラーにし、後続を止めます。
+Boolは名前だけで有効化、no接頭辞で無効化、inv接頭辞または!で反転、?で照会します。Intは代入・:代入・+=・^=・-=を扱い、^=は乗算です。負号、16進/2進、全桁が0〜7の先頭0付き8進数を受理し、それ以外の先頭0付き数値は10進として解釈します。入力の範囲外はi64端へ飽和し、演算はLinux 64bit基準の折り返しを再現します。設定済みの単語は、後の単語が失敗しても戻しません。minimumを下回ったIntはbelow_minimumの方針に従って下限または宣言した既定値へ補正し、エラーにして後続を止めます。
 
-現在のグローバル定義にはignorecase/ic、smartcase/scs、timeout/to、ttimeout（Bool）とtimeoutlen/tm、ttimeoutlen/ttm（Int）を含みます。timeoutは既定true、他のBoolはfalse、timeoutlenは1000/下限0、ttimeoutlenは-1/下限制限なしです。検索やマッピングでこれらの値を使う機能は、それぞれのM3実装へ接続します。nu/sw等のローカル定義と値、その他のオプションは残件です。ambiwidth/ambwはGlobalの文字列でsingle/doubleだけを受け付け、不正な値は以前の値を保持してエラーにします。
+現在のグローバル定義にはignorecase/ic、smartcase/scs、timeout/to、ttimeout（Bool）とtimeoutlen/tm、ttimeoutlen/ttm（Int）を含みます。timeoutは既定true、他のBoolはfalse、timeoutlenは1000/下限0、ttimeoutlenは-1/下限制限なしです。検索やマッピングでこれらの値を使う機能は、それぞれのM3実装へ接続します。number/nuはWindowのBool（既定false）、shiftwidth/swはBufferのInt（既定8/下限0）です。負のswは0へclampせず宣言した既定値8へ戻してエラーにします。その他のローカルオプションはM4へ残します。ambiwidth/ambwはGlobalの文字列でsingle/doubleだけを受け付け、不正な値は以前の値を保持してエラーにします。
 
 通常のshell展開が起動失敗または非ゼロ終了し、新規名を許す場合は元の名前へ戻します。バッククォートの同じ失敗は現在のファイル操作を省略し、`Event::FilenameExpansionSkipped`を要求ID付きで返して後続Exを再開します。取消・期限切れ・pipe等のI/O失敗はこの省略と区別し、従来どおり後続を中断します。照合済みの省略通知も一度だけ消費し、Ctrl-C後や古い要求の通知では再開しません。
 
@@ -795,3 +796,14 @@ M3が終わると、検索と置換を含めて日常の編集に使える最初
 ### ambiwidthの表示と移動への接続
 
 EditorはAmbiwidthと端末列数をTextMetricsとして供給し、通常/Visual移動、Visualの繰返し幅、矩形貼付、:print相当のタブ展開とViewの本文描画で共有します。既存text_cells APIはsingleの互換入口です。行末に置けない2セル文字の前の`>`と折返しも同じ計算を使います。長い行のIndexは列数とambiwidthをキャッシュキーに含めます。幅変更では古い折返し内のskipを取り消して表示位置を再計算し、コマンド行のechoと診断ページャーの折返しも更新します。確認付き置換のスクロールEffectは発行時のambiwidthを所有値でRootへ渡します。
+
+
+### M3の代表的なローカル設定
+
+M3の`:set nu/nonu/nu!`と`sw=4/sw+=2`を実行するため、numberとshiftwidthの所有・継承を実装します。M4のジャンプリスト、Window分割やローカルオプション全体の接続は後段のままです。OptionDefを参照するExの共通パーサは変更せず、型とscopeに従って値を更新します。
+
+EditorのOptionsはGlobal値と新しい所有者へ渡す既定値、リセット先を持ちます。BufferIdごとの値はEngineが所有し、WindowはBufferIdごとにWindow-local値を保持します。`:set`は現在のLocal値とGlobalの新規用既定値を更新します。EngineのOptionTarget Local/Global/Both APIは更新先を分け、`global_option`は新規用既定値を返します。`:setlocal`/`:setglobal`のEx入口はこのM3範囲には追加しません。
+
+設定後の最初の起動ファイルは初期バッファのLocal値を保持します。手動`:edit`が未使用の初期バッファを使う場合はGlobal値を継承します。すでに読んだバッファを再び開くとLocal値を復元します。名前だけ作った未読込バッファは初回読込時にGlobal値を継承し、初期markもそこで作ります。ファイルマークによる移動も対象バッファのWindow-local値を選びます。
+
+number有効時は少なくとも4セル（行番号の桁数+1が大きければその幅）を番号欄へ割り当て、本文幅から差し引きます。折返しの継続行は番号欄を空白にし、先頭が隠れたtoplineの最初の表示行は番号の前の空白を`-`に置き換えます。Indexの列数、通常/Visual移動、矩形貼付、確認scrollも本文幅を使い、コマンド行と出力ページャーは端末全幅を使います。number/ambiwidth設定後は数値の希望桁を再計算し、行末指定（MAXCOL）は保持します。

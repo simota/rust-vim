@@ -195,11 +195,16 @@ fn main() -> io::Result<()> {
     ));
     driver.deliver(&mut editor, effects);
     let input = fs::read_to_string(&args[2])?;
+    let mut observed_options: Option<Vec<String>> = None;
     let mut finish_visual_observation = false;
     let mut physical_keys = false;
     let mut time_steps: Option<std::collections::BTreeMap<usize, isize>> = None;
     let keys = if args.get(3).map(String::as_str) == Some("--commands") {
         let program: serde_json::Value = serde_json::from_str(&input)?;
+        observed_options = program
+            .get("observed_options")
+            .map(|options| serde_json::from_value(options.clone()))
+            .transpose()?;
         physical_keys = program["physical_keys"].as_bool().unwrap_or(false);
         time_steps = program
             .get("time_steps")
@@ -305,6 +310,22 @@ fn main() -> io::Result<()> {
         "text": editor.buffer().text(), "cursor": [line+1,byte+1],
         "marks": marks, "registers": registers,
     });
+    if let Some(names) = observed_options {
+        let value = |value: &rv_engine::OptionValue| match value {
+            rv_engine::OptionValue::Bool(value) => serde_json::json!(i64::from(*value)),
+            rv_engine::OptionValue::Int(value) => serde_json::json!(value),
+            rv_engine::OptionValue::Str(value) => serde_json::json!(value.to_string_lossy()),
+        };
+        let options: std::collections::BTreeMap<_, _> = names
+            .into_iter()
+            .map(|name| {
+                let local = value(editor.option(&name).expect("observed local option"));
+                let global = value(editor.global_option(&name).expect("observed global option"));
+                (name, serde_json::json!({"local":local,"global":global}))
+            })
+            .collect();
+        state["options"] = serde_json::json!(options);
+    }
     if time_steps.is_some() {
         state["history"] = serde_json::json!({
             "seq_cur": editor.buffer().undo_sequence(),
