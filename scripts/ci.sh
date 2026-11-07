@@ -24,6 +24,8 @@ python3 scripts/differential-ex-transfer.py
 python3 scripts/differential-substitute.py
 python3 scripts/differential-substitute-case-bytes.py
 python3 scripts/differential-euc-jp.py
+python3 scripts/differential-codec.py
+python3 scripts/differential-overlong-codec.py
 python3 scripts/differential-overlong-motions.py
 python3 scripts/differential-overlong-view.py
 python3 scripts/differential-search-address.py

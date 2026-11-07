@@ -1021,3 +1021,13 @@ literal高速経路のbyte終端がUTF-8途中/行外となる場合は、以前
 - 差分driverはLoaded以降のengine/Rendererと実際のrv-tui::drawを使い、vt100のセルと画面カーソルを観測する。既存TUIテストと同じvt100 0.15をRootのdev依存でも使い、Cargo.lockには既存packageへの辺だけを追加する。Nativeの本文と編集位置を比較し、色と最終status行はこのgateの対象にしない。Rootのファイルcodecは通さない。
 - Nativeのshowmodeメッセージは12桁で本文をスクロールさせたため、本文領域を比較するfixtureではnoshowmodeを明示する。元の10,371件のうちVisual2件の失敗結果は/tmp/rust-vim-overlong-view-mode-banner-failure.jsonへ保持し、期待値を後処理して消さず、同じ入力でNativeを再測定した。元10,368件の入力・Native/Rustの全fieldは変わらず、3件のNormal/Visualタブも含む10,371件が全本文セル/画面cursor/編集cursor一致した。全再描画と差分描画の同一性も全件で検証する。
 - 見直し条件: nowrap、行番号や分割画面による本文幅の変更、表示範囲外の大量の非正規制御文字、追加の結合列や文字コードへ対応するとき。現在のgateをRoot復号/検索/全Unicode/色/statusの一致へ読み替えない。性能の正式判定は絶対値の100サンプルgateで行い、Criterionの版が固定されていない保存baseとの比較を今回差分の因果証拠にしない。
+
+
+## 2026-11-07: 非正規ASCIIを復号時から保持し、BOM候補の棄却を元入力へ戻す
+
+- 症状は元の全65,792入力のうちc0/c1と80〜bfの128件で、Native UTF-8に対してRootがCP932等へ落ちることだった。Decoded::textをByteTextに変え、この完全な2byteだけをUTF-8候補で受理する。通常UTF-8は借用検証後の既存経路を使い、非正規列はタグ付き原byteとしてLoaded以降へ渡す。3〜6byteの非正規列やサロゲートまで対応したとは扱わない。
+- 非正規CR/LFは構造上の改行へ正規化しない。DOS正規化は実際のCRLF部分だけを置換し、ByteTextの切出し・連結で由来と末尾の裸CRを保つ。本文観測のbuffer_textは非正規ASCII値と行内NULを返す専用APIで、保存や検索への一括正規化には使わない。
+- 固定Nativeの実測ではBOM FFはLatin1の「ï»¿ÿ」、BOM C0 xはEUC-JPの「鏤神x」となる。UTF-8候補を棄却したときBOMを除いて次の候補へ渡すと元byteを失うため、全入力から再開する。BOM C0はUTF-8の不完全末尾として?へ修復し警告する。既存の有効接頭部後の修復規則も維持する。
+- BOMだけの3byteはNativeでendofline=trueの空バッファであり、無編集保存はBOMだけ、入力後の保存はLFを伴う。load_fileで既定値を設定し、Loaded::is_empty_fileでmeta.len=3を保ったまま空本文を判定する。:readでは空行を挿入しない。純粋decodeのstream roundtripにおけるendofline=falseとは区別する。
+- 元の65,792全入力/順序/Native/期待fieldを維持したまま全件一致したため、このgateをCIへ追加する。新しい1,294件は実load_file→Editor通知、本文・原byte・option・警告・空状態・再符号化を固定Nativeの実保存byteへ比較する。Rustの実保存は単体テストとptyで別途検証する。元92ptyを残して7件を追加する。
+- 見直し条件: 3byte以上の非正規UTF-8、別のBOM/文字コード、検索や捕捉の再符号化へ進むとき。検索のASCII先頭hintと非正規NULの停止規則は未対応であり、復号成功を検索/置換の完了へ読み替えない。

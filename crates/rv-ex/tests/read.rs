@@ -168,3 +168,30 @@ fn read_preserves_raw_and_literal_unicode_bytes_before_middle_and_after_lines() 
         );
     }
 }
+
+#[test]
+fn reading_a_bom_only_file_does_not_insert_an_empty_line() {
+    let mut e = Editor::with_text("x".into()).with_ex_handler(Rc::new(rv_ex::Executor));
+    let effects = e.execute_ex("r bom");
+    let [Effect::LoadFile { request, .. }] = effects.as_slice() else {
+        panic!()
+    };
+    e.handle(Event::FileLoaded {
+        request: *request,
+        result: Ok(Loaded {
+            text: "".into(),
+            options: FileOptions {
+                bom: true,
+                ..Default::default()
+            },
+            meta: Some(FileMeta {
+                modified: None,
+                len: 3,
+            }),
+            recovery: None,
+            roundtrip_warning: false,
+        }),
+    });
+    assert_eq!(e.buffer().text(), "x");
+    assert!(!e.is_modified());
+}

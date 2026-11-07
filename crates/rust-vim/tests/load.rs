@@ -53,3 +53,40 @@ fn encode_keeps_loaded_byte_origins_through_format_conversion() {
     );
     assert_eq!(text.to_bytes(), b"A\x80\nB\xc2\x80");
 }
+
+#[test]
+fn bom_only_file_is_an_empty_buffer_and_save_keeps_only_the_header() {
+    use rv_engine::{Editor, Effect, Event, FileCommand};
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("bom-only");
+    std::fs::write(&path, b"\xef\xbb\xbf").unwrap();
+    let loaded = load_file(&path).unwrap();
+    assert!(loaded.options.bom);
+    assert!(loaded.options.endofline);
+    let mut editor = Editor::default();
+    let Effect::LoadFile { request, .. } = editor.open_file(path.clone())[0] else {
+        panic!()
+    };
+    editor.handle(Event::FileLoaded {
+        request,
+        result: Ok(loaded),
+    });
+    assert!(editor.buffer().is_empty_buffer());
+    let effects = editor
+        .execute_file_command(FileCommand::Write {
+            path: None,
+            force: false,
+            quit: false,
+        })
+        .unwrap();
+    let [
+        Effect::SaveFile {
+            snapshot, options, ..
+        },
+    ] = effects.as_slice()
+    else {
+        panic!()
+    };
+    rust_vim::fileio::save_file(&path, snapshot, options).unwrap();
+    assert_eq!(std::fs::read(path).unwrap(), b"\xef\xbb\xbf");
+}

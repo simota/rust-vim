@@ -73,3 +73,25 @@ fn combining_marks_follow_every_overlong_ascii_including_controls() {
         }
     }
 }
+
+#[test]
+fn buffer_text_decodes_values_without_replacing_original_byte_payloads() {
+    // Native getline JSON uses NL for buffer NUL; observation restores it to NUL.
+    for value in 0u8..=127 {
+        let bytes = [
+            b'A',
+            0xc0 | (value >> 6),
+            0x80 | (value & 63),
+            b'B',
+            b'\n',
+            b'C',
+        ];
+        let text = ByteText::from_bytes(&bytes);
+        let decoded = if value == 10 { '\0' } else { char::from(value) };
+        assert_eq!(text.buffer_text(), format!("A{decoded}B\nC"));
+        assert_eq!(text.to_bytes(), bytes);
+    }
+    let literal = ByteText::from("AÁ\u{80}B");
+    assert_eq!(literal.buffer_text(), "AÁ\u{80}B");
+    assert_eq!(literal.to_bytes(), "AÁ\u{80}B".as_bytes());
+}

@@ -1,4 +1,4 @@
-use std::{collections::BTreeSet, ops::Range};
+use std::{borrow::Cow, collections::BTreeSet, ops::Range};
 
 /// UTF-8 text plus the positions of bytes that could not be decoded.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -81,6 +81,29 @@ impl ByteText {
 impl ByteText {
     pub fn as_str(&self) -> &str {
         &self.utf8
+    }
+    /// 観測用の本文。構造上のLFと行内NULを区別し、元の値は変更しない。
+    pub fn buffer_text(&self) -> Cow<'_, str> {
+        if self.raw.is_empty() {
+            return Cow::Borrowed(&self.utf8);
+        }
+        let mut decoded = String::with_capacity(self.utf8.len());
+        let mut characters = self.utf8.char_indices().peekable();
+        while let Some((at, c)) = characters.next() {
+            if self.raw.contains(&at)
+                && matches!(c, 'À' | 'Á')
+                && let Some(&(next, continuation)) = characters.peek()
+                && self.raw.contains(&next)
+                && (0x80..=0xbf).contains(&(continuation as u32))
+            {
+                let value = (((c as u8) & 1) << 6) | ((continuation as u8) & 63);
+                decoded.push(if value == 10 { '\0' } else { char::from(value) });
+                characters.next();
+            } else {
+                decoded.push(c);
+            }
+        }
+        Cow::Owned(decoded)
     }
     pub fn len(&self) -> usize {
         self.utf8.len()

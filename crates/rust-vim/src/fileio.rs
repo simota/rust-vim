@@ -31,7 +31,7 @@ use std::{error::Error, fmt};
 pub use rv_core::{Encoding, FileFormat, FileOptions};
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Decoded {
-    pub text: String,
+    pub text: rv_core::ByteText,
     pub options: FileOptions,
     pub roundtrip_warning: bool,
 }
@@ -45,39 +45,48 @@ impl fmt::Display for EncodeError {
 impl Error for EncodeError {}
 
 pub fn decode(bytes: &[u8]) -> Decoded {
-    let bom = bytes.starts_with(b"\xef\xbb\xbf");
+    let mut bom = bytes.starts_with(b"\xef\xbb\xbf");
     let input = if bom { &bytes[3..] } else { bytes };
-    let utf8 = decode_utf8(input);
+    let utf8 = decode_utf8(input, bom);
     let utf8_replaced = utf8.as_ref().is_some_and(|(_, replaced)| *replaced);
     let (decoded, encoding) = if let Some((text, _)) = utf8 {
         (text, Encoding::Utf8)
-    } else if let Some(text) = SHIFT_JIS
-        .decode_without_bom_handling_and_without_replacement(input)
-        .filter(|text| !text.contains('\u{80}'))
-    {
-        (text.into_owned(), Encoding::Cp932)
-    } else if let Some(text) = decode_euc_jp(input) {
-        (text, Encoding::EucJp)
     } else {
-        (
-            input.iter().map(|&byte| char::from(byte)).collect(),
-            Encoding::Latin1,
-        )
+        bom = false;
+        let input = bytes;
+        if let Some(text) = SHIFT_JIS
+            .decode_without_bom_handling_and_without_replacement(input)
+            .filter(|text| !text.contains('\u{80}'))
+        {
+            (text.into_owned().into(), Encoding::Cp932)
+        } else if let Some(text) = decode_euc_jp(input) {
+            (text.into(), Encoding::EucJp)
+        } else {
+            (
+                input
+                    .iter()
+                    .map(|&byte| char::from(byte))
+                    .collect::<String>()
+                    .into(),
+                Encoding::Latin1,
+            )
+        }
     };
     let format = if decoded.contains('\n')
         && decoded
+            .as_str()
             .as_bytes()
             .iter()
             .enumerate()
             .filter(|(_, byte)| **byte == b'\n')
-            .all(|(i, _)| i > 0 && decoded.as_bytes()[i - 1] == b'\r')
+            .all(|(i, _)| i > 0 && decoded.as_str().as_bytes()[i - 1] == b'\r')
     {
         FileFormat::Dos
     } else {
         FileFormat::Unix
     };
     let mut text = if format == FileFormat::Dos {
-        decoded.replace("\r\n", "\n")
+        normalize_dos(decoded)
     } else {
         decoded
     };
@@ -104,33 +113,65 @@ pub fn decode(bytes: &[u8]) -> Decoded {
     }
 }
 
-fn decode_utf8(input: &[u8]) -> Option<(String, bool)> {
-    match std::str::from_utf8(input) {
-        Ok(text) => Some((text.to_owned(), false)),
-        Err(error) => {
-            let at = error.valid_up_to();
-            if at == 0 {
-                return None;
+fn normalize_dos(text: rv_core::ByteText) -> rv_core::ByteText {
+    if !text.has_raw_bytes() {
+        return text.as_str().replace("\r\n", "\n").into();
+    }
+    let mut normalized = rv_core::ByteText::from("");
+    let mut start = 0;
+    for (at, _) in text.as_str().match_indices("\r\n") {
+        normalized.push_text(&text.slice(start..at));
+        normalized.push('\n');
+        start = at + 2;
+    }
+    normalized.push_text(&text.slice(start..text.len()));
+    normalized
+}
+
+fn decode_utf8(input: &[u8], bom: bool) -> Option<(rv_core::ByteText, bool)> {
+    if let Ok(text) = std::str::from_utf8(input) {
+        return Some((text.into(), false));
+    }
+    let mut text = rv_core::ByteText::from("");
+    let mut at = 0;
+    while at < input.len() {
+        match std::str::from_utf8(&input[at..]) {
+            Ok(rest) => {
+                text.push_text(&rest.into());
+                break;
             }
-            let tail = &input[at..];
-            let width = match tail[0] {
-                0xc0..=0xdf => 2,
-                0xe0..=0xef => 3,
-                0xf0..=0xf7 => 4,
-                0xf8..=0xfb => 5,
-                0xfc..=0xfd => 6,
-                _ => return None,
-            };
-            if tail.len() >= width || !tail[1..].iter().all(|byte| (0x80..=0xbf).contains(byte)) {
-                return None;
+            Err(error) => {
+                let good = error.valid_up_to();
+                text.push_text(&std::str::from_utf8(&input[at..at + good]).unwrap().into());
+                at += good;
+                let rest = &input[at..];
+                if matches!(rest[0], 0xc0 | 0xc1)
+                    && rest.get(1).is_some_and(|byte| (0x80..=0xbf).contains(byte))
+                {
+                    text.push_bytes(&rest[..2]);
+                    at += 2;
+                    continue;
+                }
+                let width = match rest[0] {
+                    0xc0..=0xdf => 2,
+                    0xe0..=0xef => 3,
+                    0xf0..=0xf7 => 4,
+                    0xf8..=0xfb => 5,
+                    0xfc..=0xfd => 6,
+                    _ => return None,
+                };
+                if (at == 0 && !bom)
+                    || rest.len() >= width
+                    || !rest[1..].iter().all(|byte| (0x80..=0xbf).contains(byte))
+                {
+                    return None;
+                }
+                text.push_text(&"?".repeat(rest.len()).into());
+                return Some((text, true));
             }
-            let mut text = std::str::from_utf8(&input[..at])
-                .expect("valid prefix")
-                .to_owned();
-            text.extend(std::iter::repeat_n('?', tail.len()));
-            Some((text, true))
         }
     }
+    Some((text, false))
 }
 
 fn decode_euc_jp(input: &[u8]) -> Option<String> {
@@ -295,11 +336,11 @@ pub fn load_file(path: &std::path::Path) -> Result<rv_core::Loaded, rv_core::IoE
     let load = || -> std::io::Result<rv_core::Loaded> {
         if let Some((recovery, bytes)) = recovery::find(path)? {
             let mut decoded = decode(&bytes);
-            if bytes.is_empty() {
+            if bytes.is_empty() || (decoded.options.bom && bytes.len() == 3) {
                 decoded.options.endofline = true;
             }
             return Ok(rv_core::Loaded {
-                text: decoded.text.into(),
+                text: decoded.text,
                 options: decoded.options,
                 roundtrip_warning: decoded.roundtrip_warning,
                 meta: Some(recovery.expected.clone()),
@@ -333,11 +374,11 @@ pub fn load_file(path: &std::path::Path) -> Result<rv_core::Loaded, rv_core::IoE
             ));
         }
         let mut decoded = decode(&bytes);
-        if bytes.is_empty() {
+        if bytes.is_empty() || (decoded.options.bom && bytes.len() == 3) {
             decoded.options.endofline = true;
         }
         Ok(rv_core::Loaded {
-            text: decoded.text.into(),
+            text: decoded.text,
             recovery: None,
             options: decoded.options,
             roundtrip_warning: decoded.roundtrip_warning,

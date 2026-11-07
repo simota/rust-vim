@@ -44,6 +44,16 @@ pub struct Loaded {
     pub roundtrip_warning: bool,
     pub meta: Option<FileMeta>,
 }
+impl Loaded {
+    /// BOMだけのファイルも、本文のない空ファイルとして扱う。
+    pub fn is_empty_file(&self) -> bool {
+        self.text.is_empty()
+            && self
+                .meta
+                .as_ref()
+                .is_none_or(|meta| meta.len == if self.options.bom { 3 } else { 0 })
+    }
+}
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct IoError(pub String);
 

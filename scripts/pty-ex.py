@@ -115,7 +115,7 @@ fixtures += [
 ]
 
 
-def run(command, expected, failure, native, relative=False, initial=None):
+def run(command, expected, failure, native, relative=False, initial=None, ready=None):
     with tempfile.TemporaryDirectory(prefix='rust-vim-ex-pty-') as directory:
         root = Path(directory)
         path = root / 'input'
@@ -158,7 +158,7 @@ def run(command, expected, failure, native, relative=False, initial=None):
                 receive()
 
         try:
-            token('日'.encode() if initial is None else b'<80>' if b'\x80' in initial else 'ÿ'.encode())
+            token(ready if ready is not None else '日'.encode() if initial is None else b'<80>' if b'\x80' in initial else 'ÿ'.encode())
             data.clear()
             os.write(master, b'iX')
             token(b'X')
@@ -211,3 +211,18 @@ for native in [True, False]:
     expected = b'XCODEC_SOURCE_\xbf_END\n' if native else initial
     run(r'%s/\(.\)/\U\1/g | wq!', {'input': expected}, not native, native=native, initial=initial)
 print('pty codec: 4 complete saves matched; 1 designed Latin1 refusal verified; terminal restored')
+
+
+overlong_fixtures = [
+    (b'A\xc0\x80B\n', b'<', b'XA\xc0\x80B\n', False),
+    (b'A\xc1\x80B\n', b'@', b'XA\xc1\x80B\n', False),
+    (b'A\xc0\x8aB\n', b'<', b'XA\xc0\x8aB\n', False),
+    (b'A\xc0\x8dB\n', b'<', b'XA\xc0\x8dB\n', False),
+    (b'\xef\xbb\xbfA\xc1\x80B\r\n', b'@', b'\xef\xbb\xbfXA\xc1\x80B\r\n', False),
+    (b'A\xc1\x80\xc0', b'@', b'A\xc1\x80\xc0', True),
+    (b'\xef\xbb\xbf', b'~', b'\xef\xbb\xbfX\n', False),
+]
+for initial, ready, expected, failure in overlong_fixtures:
+    for native in [True, False]:
+        run('wq', {'input': expected}, failure, native=native, initial=initial, ready=ready)
+print('pty overlong codec: 6 complete saves and 1 readonly preservation matched; terminal restored')

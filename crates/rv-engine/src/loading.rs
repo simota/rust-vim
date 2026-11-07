@@ -100,7 +100,7 @@ impl Editor {
         match result {
             Err(error) => self.message = Some(error.0),
             Ok(loaded) => {
-                let count = if loaded.meta.as_ref().unwrap().len == 0 {
+                let count = if loaded.is_empty_file() {
                     0
                 } else {
                     loaded.text.split('\n').count()
@@ -245,9 +245,8 @@ impl Editor {
                 } else {
                     self.new_buffer(String::new())
                 };
-                let empty = loaded.text.is_empty()
-                    && (!loaded.options.endofline
-                        || loaded.meta.as_ref().is_none_or(|meta| meta.len == 0));
+                let empty =
+                    loaded.text.is_empty() && (!loaded.options.endofline || loaded.is_empty_file());
                 let old_cursor = self.windows[pending.window].cursor;
                 let reload = pending.edit && known.is_some();
                 let cursor = if reload && target == original {
