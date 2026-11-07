@@ -18,6 +18,15 @@ pub struct HistoryChange {
     pub cursor_line: usize,
 }
 
+/// undolistに載せるleafの中立な履歴情報。書式とlocal time変換は呼出側で扱う。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct UndoBranch {
+    pub sequence: usize,
+    pub changes: usize,
+    pub timestamp: isize,
+    pub save_number: usize,
+}
+
 /// 履歴移動先と、その直後にredoする枝の予約。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct HistoryTarget {
@@ -296,6 +305,22 @@ impl Buffer {
             self.undo.sequence_current = Some(sequence - 1);
         }
         true
+    }
+    pub fn undo_branches(&self) -> Vec<UndoBranch> {
+        let mut changes = vec![0usize; self.undo.nodes.len()];
+        let mut branches = Vec::new();
+        for (index, node) in self.undo.nodes.iter().enumerate().skip(1) {
+            changes[index] = changes[node.parent] + 1;
+            if node.children.is_empty() {
+                branches.push(UndoBranch {
+                    sequence: self.index_sequence(index),
+                    changes: changes[index],
+                    timestamp: node.timestamp,
+                    save_number: node.save_number,
+                });
+            }
+        }
+        branches
     }
     /// 時計の取得は呼出元に任せ、次に作るundo headerの時刻だけを設定する。
     pub fn set_undo_time(&mut self, time: isize) {

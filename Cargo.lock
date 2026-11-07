@@ -699,6 +699,7 @@ version = "0.1.0"
 dependencies = [
  "criterion",
  "encoding_rs",
+ "libc",
  "rustix",
  "rv-core",
  "rv-engine",

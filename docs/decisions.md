@@ -1129,3 +1129,9 @@ literal高速経路のbyte終端がUTF-8途中/行外となる場合は、以前
 - Selectの編集UIは追加しないが、vmapがVISUAL+SELECTMODEを共有するNativeのデータモデルは保持する。Selectを捨てると、xmapでVisualだけを上書き/削除した後のentry探索順、unique、generic unmapの左辺優先判定が変わる。独立Native15予測が全的中し、8件の全状態反例を保存した。map.c:304〜312/715〜777/863〜899を根拠とする。
 - registryにSelectの所属を加え、実行は従来のNormal/Visual/Operator/Insert/Commandだけとする。vmap/mapのmode集合にSelectを含め、xmapではVisualだけを扱う。既存orderの全所属を上書きするときだけ再利用する規則を、その所属も含めて適用する。
 - 照会は同じorderを持つentryのmodeをまとめる。RHSが同じでも別orderの定義は合併しない。Nativeの独立6照会でv/s/空mode/!と別entryの存在を確認し、照会の順序や整列等の未検証境界は保持する。新しい4先行単体はruntime失敗を確認してから修正し、Ex37が成功した。見直し条件はNativeのmode mask/探索順に関する反例。
+
+## 履歴のlocal time変換をRootへ置く（2026-11-08）
+
+- undolistのNative9画面観測で、100秒未満は相対秒、100秒以上12時間未満はlocalの時分秒、12時間以上はlocalの日付と時分秒になる。OSのtimezone/DSTをcore/engineへ持ち込まないため、取得済みのnowとheader timestampsをEffectでRootへ渡し、書式化結果をEventで戻す。
+- Rootは既存lock/cacheにあるlibc 0.2.191を直接依存として固定し、localtime_r/strftimeとtzsetのFFIを小さいRoot moduleに閉じ込める。core/engineにはUnix秒だけを持たせる。libcの他バージョンや新しい外部crateは取得しない。関数結果のNULL/長さ/UTF8を確認し、エラーを戻す。
+- 見直し条件はLinux以外の対象追加、Nativeとのtimezone/DST/表示境界の反例、またはRoot内のlocale変更APIを追加した場合。比較では子プロセスごとにTZを設定し、テスト実行プロセスのglobal環境を書き換えない。

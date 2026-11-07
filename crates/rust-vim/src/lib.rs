@@ -1,7 +1,9 @@
 //! 実行ファイル側のI/O境界。
 pub mod clipboard;
 pub mod fileio;
+mod history_time;
 pub mod search;
+pub use history_time::format_history_times;
 
 /// 実行ファイル側で取得する、秒単位のUnix wall clock。
 pub fn unix_time() -> isize {

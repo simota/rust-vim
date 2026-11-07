@@ -12,6 +12,15 @@ impl Driver {
         let mut pending = VecDeque::from(effects);
         while let Some(effect) = pending.pop_front() {
             let event = match effect {
+                Effect::FormatHistoryTimes {
+                    request,
+                    now,
+                    timestamps,
+                } => Event::HistoryTimesFormatted {
+                    request,
+                    result: rust_vim::format_history_times(now, &timestamps),
+                },
+
                 Effect::ExpandOption { request, value } => Event::OptionExpanded {
                     request,
                     result: rust_vim::fileio::expand_option_environment(

@@ -556,5 +556,6 @@ impl Renderer {
         *frame = Frame::new(cols, rows);
         render_buffer_with(editor, frame, Some(&mut self.index));
         super::render_status(editor, frame);
+        super::render_history_output(editor, frame);
     }
 }

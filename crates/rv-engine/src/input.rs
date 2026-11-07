@@ -43,10 +43,19 @@ impl Editor {
             && self.pending_load.is_none()
             && self.pending_clipboard.is_none()
             && self.pending_ex.is_none()
+            && self.pending_history_output.is_none()
         {
             consumed += 1;
             self.sync_undo_time();
             let confirming = self.pending_substitute.is_some();
+            let reporting = self.history_output.is_some();
+            let paging = self
+                .history_output
+                .as_ref()
+                .is_some_and(|output| output.more());
+            if paging && !self.input.has_message_response() {
+                break;
+            }
             if self
                 .pending_substitute
                 .as_ref()
@@ -54,7 +63,10 @@ impl Editor {
             {
                 break;
             }
-            if !confirming && let Some(action) = self.input.take_action() {
+            if !confirming
+                && !paging
+                && let Some(action) = self.input.take_action()
+            {
                 let next = match action {
                     crate::input_queue::InputAction::NormalEnd => self.finish_normal(),
                     crate::input_queue::InputAction::GlobalStep => self.advance_global(),
@@ -69,10 +81,10 @@ impl Editor {
                 }
                 continue;
             }
-            if !confirming && self.input.prepare_front() {
+            if !confirming && !paging && self.input.prepare_front() {
                 continue;
             }
-            if !confirming {
+            if !confirming && !reporting {
                 match self.prepare_mapping() {
                     crate::mapping::MappingStep::Expanded => continue,
                     crate::mapping::MappingStep::Waiting(next) => {
@@ -84,6 +96,8 @@ impl Editor {
             }
             let next_input = if confirming {
                 self.input.pop_substitute_response()
+            } else if paging {
+                self.input.pop_message_response()
             } else {
                 self.input.pop_front_context()
             };
@@ -115,11 +129,21 @@ impl Editor {
                 break;
             }
         }
-        if self.input.is_empty() && self.pending_clipboard.is_none() && self.pending_ex.is_none() {
+        if self.input.is_empty()
+            && self.pending_clipboard.is_none()
+            && self.pending_ex.is_none()
+            && self.pending_history_output.is_none()
+        {
             self.macro_active = false;
         }
         let runnable = if let Some(task) = self.pending_substitute.as_ref() {
             task.scroll.is_none() && self.input.has_substitute_response()
+        } else if self
+            .history_output
+            .as_ref()
+            .is_some_and(|output| output.more())
+        {
+            self.input.has_message_response()
         } else {
             !self.mapping_is_waiting() && !self.input.is_empty()
         };
@@ -127,6 +151,7 @@ impl Editor {
             && self.pending_load.is_none()
             && self.pending_clipboard.is_none()
             && self.pending_ex.is_none()
+            && self.pending_history_output.is_none()
             && !self.input_scheduled
         {
             self.input_scheduled = true;
@@ -141,7 +166,7 @@ impl Editor {
         }
         if input.source == KeySource::Typed {
             self.macro_active = false;
-            if self.message_acknowledgement.is_none() {
+            if self.message_acknowledgement.is_none() && self.history_output.is_none() {
                 self.record_typed_key(input.key);
             }
         }
@@ -164,6 +189,8 @@ impl Editor {
         self.input.clear();
         self.pending_escape = None;
         self.pending_clipboard = None;
+        self.pending_history_output = None;
+        self.history_output = None;
         let effects = self.cancel_ex_io();
         self.macro_active = false;
         self.record_register_pending = false;
@@ -208,6 +235,9 @@ impl Editor {
         self.consume_key(key)
     }
     pub(super) fn consume_key(&mut self, key: Key) -> Vec<Effect> {
+        if self.history_output.is_some() {
+            return self.consume_history_output_key(key);
+        }
         if self.message_acknowledgement.is_some() {
             return self.acknowledge_message(key);
         }

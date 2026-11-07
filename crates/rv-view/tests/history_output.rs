@@ -1,0 +1,131 @@
+use rv_engine::{Editor, Effect, Event, Key};
+use rv_view::Frame;
+fn editor() -> Editor {
+    let mut editor = Editor::with_text("abcdef\nnext\nthird\nfourth\nfifth".into());
+    editor.set_time(1000);
+    editor
+}
+fn input(editor: &mut Editor, keys: &str) {
+    for c in keys.chars() {
+        let mut effects = editor.handle(Event::Key(match c {
+            '\r' => Key::Enter,
+            '\x1b' => Key::Escape,
+            c => Key::Char(c),
+        }));
+        while effects.contains(&Effect::ContinueInput) {
+            effects = editor.handle(Event::ContinueInput);
+        }
+    }
+}
+fn show(editor: &mut Editor) {
+    let effects = editor.execute_undolist("");
+    if let Some(Effect::FormatHistoryTimes {
+        request,
+        timestamps,
+        ..
+    }) = effects.first()
+    {
+        editor.handle(Event::HistoryTimesFormatted {
+            request: *request,
+            result: Ok(vec!["0 seconds ago".into(); timestamps.len()]),
+        });
+    }
+}
+fn frame(editor: &Editor) -> Frame {
+    let mut frame = Frame::new(80, 24);
+    rv_view::render(editor, &mut frame);
+    frame
+}
+fn row(frame: &Frame, row: u16) -> String {
+    (0..80)
+        .map(|col| frame.cell(col, row).unwrap().text.as_str())
+        .collect::<String>()
+        .trim_end()
+        .to_owned()
+}
+#[test]
+fn a_short_list_scrolls_the_existing_screen_and_acknowledgement_restores_it() {
+    let mut editor = editor();
+    input(&mut editor, "x");
+    show(&mut editor);
+    let listed = frame(&editor);
+    assert_eq!(row(&listed, 0), "third");
+    assert_eq!(row(&listed, 21), "number changes  when               saved");
+    assert_eq!(row(&listed, 22), "     1       1  0 seconds ago");
+    assert_eq!(row(&listed, 23), "Press ENTER or type command to continue");
+    assert_eq!(listed.cursor(), Some((39, 23)));
+    input(&mut editor, "\r");
+    let restored = frame(&editor);
+    assert_eq!(row(&restored, 0), "bcdef");
+    assert_eq!(row(&restored, 1), "next");
+    assert_eq!(row(&restored, 23), "");
+    assert_eq!(restored.cursor(), Some((0, 0)));
+}
+#[test]
+fn an_empty_list_keeps_the_body_cursor_and_its_footer_after_motions() {
+    let mut editor = editor();
+    show(&mut editor);
+    let listed = frame(&editor);
+    assert_eq!(row(&listed, 23), "Nothing to undo");
+    assert_eq!(listed.cursor(), Some((0, 0)));
+    input(&mut editor, "\rj");
+    let moved = frame(&editor);
+    assert_eq!(row(&moved, 23), "Nothing to undo");
+    assert_eq!(moved.cursor(), Some((0, 2)));
+}
+#[test]
+fn page_down_retains_the_last_twenty_three_output_lines() {
+    let mut editor = editor();
+    for _ in 0..30 {
+        input(&mut editor, "iA\x1bu");
+    }
+    show(&mut editor);
+    let first = frame(&editor);
+    assert_eq!(row(&first, 0), "number changes  when               saved");
+    assert_eq!(row(&first, 22), "    22       1  0 seconds ago");
+    assert_eq!(row(&first, 23), "-- More --");
+    assert_eq!(first.cursor(), Some((10, 23)));
+    input(&mut editor, " ");
+    let last = frame(&editor);
+    assert_eq!(row(&last, 0), "     8       1  0 seconds ago");
+    assert_eq!(row(&last, 22), "    30       1  0 seconds ago");
+    assert_eq!(row(&last, 23), "Press ENTER or type command to continue");
+    assert_eq!(last.cursor(), Some((39, 23)));
+}
+
+#[test]
+fn cached_renderer_also_displays_history_output() {
+    let mut editor = editor();
+    input(&mut editor, "x");
+    show(&mut editor);
+    let mut renderer = rv_view::Renderer::default();
+    renderer.prepare(&mut editor);
+    let mut rendered = Frame::new(80, 24);
+    renderer.render(&editor, &mut rendered);
+    assert_eq!(
+        row(&rendered, 21),
+        "number changes  when               saved"
+    );
+    assert_eq!(
+        row(&rendered, 23),
+        "Press ENTER or type command to continue"
+    );
+    assert_eq!(rendered.cursor(), Some((39, 23)));
+}
+#[test]
+fn an_invalid_more_response_displays_the_native_help_and_cursor() {
+    let mut editor = editor();
+    for _ in 0..55 {
+        input(&mut editor, "iA\x1bu");
+    }
+    show(&mut editor);
+    input(&mut editor, "x");
+    let help = frame(&editor);
+    assert_eq!(
+        row(&help, 23),
+        "-- More -- SPACE/d/j: screen/page/line down, b/u/k: up, q: quit"
+    );
+    assert_eq!(help.cursor(), Some((64, 23)));
+    input(&mut editor, "j");
+    assert_eq!(row(&frame(&editor), 23), "-- More --");
+}

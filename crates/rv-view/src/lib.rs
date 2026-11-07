@@ -105,7 +105,60 @@ pub fn render(editor: &Editor, frame: &mut Frame) {
     *frame = Frame::new(cols, rows);
     layout::render_buffer(editor, frame);
     render_status(editor, frame);
+    render_history_output(editor, frame);
 }
+fn render_history_output(editor: &Editor, frame: &mut Frame) {
+    let Some(output) = editor.history_output() else {
+        return;
+    };
+    let (cols, rows) = frame.dimensions();
+    if cols == 0 || rows == 0 {
+        return;
+    }
+    let shift = output.shown().min(usize::from(rows));
+    for row in 0..usize::from(rows) {
+        for col in 0..cols {
+            let cell = if row + shift < usize::from(rows) {
+                frame
+                    .cell(col, (row + shift) as u16)
+                    .cloned()
+                    .unwrap_or_default()
+            } else {
+                Cell::default()
+            };
+            frame.set_cell(col, row as u16, cell);
+        }
+    }
+    let capacity = usize::from(rows.saturating_sub(1));
+    let start = output.shown().saturating_sub(capacity);
+    let first_row = capacity - (output.shown() - start);
+    for (index, line) in output.lines()[start..output.shown()].iter().enumerate() {
+        render_history_line(frame, (first_row + index) as u16, line);
+    }
+    let prompt = output.prompt();
+    render_history_line(frame, rows - 1, prompt);
+    frame.set_cursor(Some(((prompt.width() as u16).min(cols - 1), rows - 1)));
+    frame.set_cursor_base_style(Style::Normal);
+}
+fn render_history_line(frame: &mut Frame, row: u16, line: &str) {
+    let (cols, _) = frame.dimensions();
+    for col in 0..cols {
+        frame.set_cell(col, row, Cell::default());
+    }
+    let mut col = 0;
+    for glyph in line.graphemes(true) {
+        let width = glyph.width() as u16;
+        if col + width > cols {
+            break;
+        }
+        frame.set_cell(col, row, Cell::new(glyph, width));
+        for offset in 1..width {
+            frame.set_cell(col + offset, row, Cell::new("", 0));
+        }
+        col += width;
+    }
+}
+
 fn render_status(editor: &Editor, frame: &mut Frame) {
     let (cols, rows) = frame.dimensions();
     let command_echo = editor

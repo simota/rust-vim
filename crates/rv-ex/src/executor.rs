@@ -194,6 +194,12 @@ impl Executor {
                 resolved.clear();
                 continue;
             }
+            if name == "undolist" {
+                if command.force || !command.arguments.is_empty() {
+                    return Err("undolistに!や引数は指定できません".into());
+                }
+                return Ok(editor.execute_undolist(remaining));
+            }
             if name == "undo" {
                 if command.force || !command.arguments.is_empty() {
                     return Err("undoの!と履歴番号はまだ扱えません".into());

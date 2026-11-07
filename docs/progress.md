@@ -2,7 +2,7 @@
 
 ## 現在
 
-追加作業はundo Exの時刻s/m/h/d指定。数字接続はb5b3aec、保存数は91d4d35へコミット済み。現在の未コミット修正は1038 Rust/ignore0、410時刻状態（基準全stateと履歴5値）/従来490状態/44保存、全既存回帰/最新性能/benchと18変更ファイルの監査が成功した。undolistとM3全体以降は残件として保持する。
+時刻s/m/h/d指定はb84912da0130bf0db17dfa6452b6eb2bce8044afへコミット済み（1038 Rust/ignore0、410時刻状態/490数字・保存状態/44保存と既存回帰・性能成功）。undolistの一覧/時刻/保存番号/ページ送りは1063 Rust、163全状態、109全画面、33TZ条件と既存全回帰・49履歴pty・release性能を通過した。最終ページのj/d/f、bar後続編集時の部分再描画等は残る。M3全体以降と最新cloneの全リリース条件は未達。
 
 M0/M1/M2の既存ローカル通過条件を完了。非正規UTF8の128件の復号差を解消し、元の全65,792入力とBOM/CRLF/末尾修復等の追加1,294件を固定Nativeへ一致させた。検索・置換の対応はファイルMVPの残件として続ける。標準EUC-JP/JIS X0212は全17,672区点の復号・実保存byteを固定Nativeへ一致させた。M3は:normalとglobal/vの2パス・単一undoを実装済み。確認付き置換の再開状態、暫定表示、回答/中断/undo、:&/:~を実装し、正式480全状態と145確認端末保存を通過した。global/vは原byte修正後の969全状態・126pty・release性能を通過した。Ex/非同期I/O/名前展開/基本編集、正規表現、同期検索とhlsearch/incsearchに加え、同期`:s`の一般の複数行一致、空replacementでの改行結合の特別経路、固定Unicode表による大小文字変換を実装した。属性の基準コミット6e61b46はbuffer-local/silent/script/Alt修正を含み992 Rust/ignore0、fmt・clippy・build成功。576全状態/47端末保存/9×6画面比較と最新回帰・release性能・30分Ex Parser fuzzも成功した。設定Ex行の残存、silentリサイズ直後cursor等の残件により:map系全体は継続中。LoadedをByteTextへ変え、新規読込/再読込/:read/保存通知/undoで原バイトの由来を保持した。非正規ASCII列の文字境界/基本編集6,920件と本文描画10,371件もNativeへ一致させた。Root復号は原byte保持/BOM候補の棄却/空ファイルを実装した。非正規ASCIIの検索器は24,192入力（23,040一致/1,152明示拒否）を通過し、捕捉の置換出力も3,920件で実保存byte/cursorをNativeへ一致させた。通常検索と置換の追加の全状態条件は残す。原byte小文字化修正前の置換963の証拠は歴史的結果へ分け、現在版でも固定Vim 8.2.3995 bigへ全963の本文/cursor/43register/71mark/元file bytesが一致した。修正後のglobal969件は本文/cursor/43register/71mark/元file bytes一致。最新実端末は既存126比較（124保存一致/readonly保持1件/設計上の拒否1件）と追加145確認保存の計271比較が成功し、全端末を復元した。改行結合後の再検索、zs/zeの報告範囲、仮想末尾LFの捕捉、count-only、undo/redoと削除行のmarkを検証した。式置換`\=`は明示的に拒否する。前回flags/r/失敗時履歴/先頭barの204件も先頭へ維持した。
 
@@ -16,7 +16,7 @@ M0/M1/M2の既存ローカル通過条件を完了。非正規UTF8の128件の�
 
 ## 次の作業
 
-時刻suffixと枝の直前の状態表現の固定gateは完走・監査成功。コミット後、undolistのleaf/depth/time/save metadataと複数行表示/Enter待ち/ページ送りをNative観測から実装する。独立Native6件の保存境界予測は全的中した。時刻suffix/undolist、既存のmap照会/UI/set/ファイル/シェル/置換境界とM4/M5/最新clone条件も残す。
+時刻suffixと枝の直前の状態表現はb84912dへコミット済み。undolistの一覧/Enter待ち/ページ送りの正式gateを通過した。次は最終ページのj/d/fの先行失敗→修正→再検証と、bar後続編集時の部分描画境界を進める。独立Native6件の保存境界予測は全的中した。時刻suffix/undolist、既存のmap照会/UI/set/ファイル/シェル/置換境界とM4/M5/最新clone条件も残す。
 
 global/vは原byte修正後の924 Rust/969全状態/128実保存とcursor/126pty/release性能が正式gateを通過し、該当チェックを完了した。確認付き置換と:&/:~は正式480全状態/944 Rust/145確認端末保存/30分Ex Parser fuzzを通過した。既存置換963、global969、normal1,288、126pty、性能、30分fuzzを同じ最新版で通過し監査も完了した。マッピングcoreのtrie/待機/noremapの3チェックを完了した。modifier/WORD/query/C1修正を含む350全状態、973 Rust/ignore0、18マッピングptyと最新性能を通過し、固定版の480確認/963置換/969global/1,288normal/元126pty/145確認保存も全て完走した。30変更ファイルと全原データのhash監査も成功した。属性/buffer-local/silent/scriptとAlt修正、:undoの基本入口を追加し、最新992 Rust/ignore0、576全状態、47pty、9×6段階の80セル/cursor、元回帰/性能/30分pure Ex Parser fuzzを通過した。33変更ファイルの監査も成功した。設定Ex行の表示保持と記録停止の表示取消しは、996 Rust/ignore0、576全状態、47pty、18入力/108画面、全既存回帰と最新release性能/benchの正式gateと11変更ファイルの監査を通過した。vmapが持つSelect共有modeの8反例は解消し、最新1000 Rust/ignore0、591全状態、47pty、108画面、元回帰/最新release性能/benchと7変更ファイルの監査を通過した。元576入力と追加15独立Native予測をすべて保持した。次は残るM3の設定/ファイルMVP/シェル/undo Exを進め、表示の残件も保持する。silent resize直後cursor、Native undo報告、照会のmode統合/特殊キー等も残す。Nativeの元失敗は保持し、設定コマンド行/M3全体をまだ閉じない。:s区切り/履歴追加境界、通常検索・置換の追加の全状態/byte境界、setの定義/ローカル値とファイルMVP残件も保持する。Native不安定10件とシェルtest一過性失敗の原因も維持する。M3全体/M4/M5/最新cloneの全CI・リリース条件は未達。
 
@@ -2413,3 +2413,42 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - pure Parser target/lib/search_pattern/Regex AST・表は直近1,801秒/13,524,958回のclosureとhash不変であり、新しいundo runtimeをfuzzした証拠へ流用しない。時刻の取得はRootだけに残し、core/engineへSystemTimeの読取を追加していない。
 - 解消したのは時刻suffixと、その移動で別の枝の直前に止まったときの本文位置/報告番号/redo先の保持である。undolist、Native undo表示、silent resize cursor/map照会、その他M3/M4/M5/最新clone全CI・リリース条件は未達。undo Ex行をまだ閉じず、人の確認待ちは既存5件、goal active/PARTIALを維持する。
 - 次のundolist表示のNative観測はundolist-screen-contract/session62208で18:32:32Z returncode0。9入力（empty/single/linear/branches/saved/100秒/12時間超/silent/30枝page）の全24×80セル/footer80/cursor/原ANSIと保存byte/termiosを同-undolist-screen-contract.jsonへ保存した。emptyはNothing to undoをfooterへ出すがcursorは本文へ戻りEnter待ちなし。一覧はheader/leaf行とPress ENTERのprompt、30枝では-- More --になる。silent mappingからの明示undolistも表示される。時刻1000のlocal表示は09:16:40（Asia/Tokyo）である。これは独立Native観測であり、未実装のRoot表示を成功としない。
+
+## undolistの実装と先行検証（2026-11-08、未コミット・全体未達）
+
+- coreにleafのsequence/根からのchanges/timestamp/save_numberを読むUndoBranchを追加し、先行API失敗後4単体とcore全体が成功した。Rootにlocaltime_r/strftime/tzsetによる時刻整形を隔離し、libc=0.2.191を直接依存へ追加した。既存lockのpackage版は変更せずRootの依存一覧だけを追加した。理由をdesign/decisionsへ記録した。Root先行API失敗後3単体、UTC/JST/US DSTの境界33条件が固定Nativeへ一致した。正式scriptはscripts/differential-history-time-format.py、原データは/tmp/rust-vim-undolist-format-formal-first.json、recorderはundolist-format-formal-firstで19:26:00Z returncode0。
+- Engineに非同期FormatHistoryTimes/HistoryTimesFormatted、一覧/Enter待ち/Moreページと中断・保留入力を追加した。先行失敗後Engine6、Ex3、View4単体が成功した。Root main/Ex driverとRendererへ接続した。初回37画面比較はcached Rendererへの接続漏れで9入力中8不一致となった。元JSON/logを保持し、cached Renderer先行テストの失敗後に接続を修正した。正式scripts/pty-undolist-screen.pyは9入力37画面の全24×80セル/footer80/cursorがNativeへ一致し、/tmp/rust-vim-undolist-screen-formal-first.jsonへ原ANSIも保持した。recorderはundolist-screen-formal-firstで19:26:12Z returncode0。
+- 実ptyの最初の5入力は3番目のbulk iA<Esc>uでRootがInsertのままとなりtimeoutした。元入力とlogは/tmp/rust-vim-undolist-pty-original-bulk-esc.py、undolist-pty-first recorderへ保持する。既存pty fixtureと同じ物理Escapeの160ms区切りを置いた別script（timeoutlen80/ttimeoutlen20/process10sは不変）では5入力のNative/Root/期待保存byteとtermiosが全一致した。/tmp/rust-vim-undolist-pty-settled-esc.py/.json、recorder undolist-pty-settled-escは19:30:35Z returncode0。元の曖昧なbulk Escape入力を製品修正済みとは扱わない。正式corpusへの収録は残件。
+- 継続bar付きundolist|dのNative画面では、Enter後に一部の本文行が重複して残る。Native内部screenstringとvt100のどちらによるか未診断。/tmp/rust-vim-undolist-screen-bar-contract.py/.jsonへ原画面を保持し、既知差異にも成功にも振り替えない。
+- mapped-ack-contractは19:37:28Z returncode0で3入力の観測を完走した。:nmap x l後のundolist待ちへtyped xとmapping生成xを入れる2入力では、Nativeは本文Aabcdefを保持してcursor列2へ進むがRootはAを削除して列1となる。CRをxへmapしてもCR待ち解除では本文を変更しない3番目は一致した。全state/履歴/元fileは/tmp/rust-vim-undolist-mapped-ack-contract.jsonへ保持。原因は待ち解除の通常キーをconsume_keyへ直接渡してmapping解決を飛ばす経路である。Native message.cのwait_returnはins_char_typebufで通常入力へ戻す。先行回帰テストとqueueへの復帰修正を次に実行する。
+- 未実行は新実装の全workspace fmt/clippy/test/build、正式undolist state corpus/pty、追加pager/global/continuation境界、性能・監査・コミット。undo Exチェックは未完了のまま、人の確認待ちは既存5件。goal active/PARTIAL。
+
+- mapped-ack先行テストは型名の誤りによるcompile失敗を保持した後、runtimeでTypedの本文A削除を再現した。通常キーをsource/remap/silent付きで入力キューへ戻し、記録も通常経路で1回だけ行うよう修正した。Engine8単体と独立Native元3入力の全state/履歴5値/元fileが一致した（undolist-mapped-ack-fixed、19:41:04Z returncode0）。同じ直接consumeの形は既存の警告ackにもあり、undo以外の残件として保持する。
+- undolist-workspace-firstは19:41:47Z returncode0でfmt/clippy/workspace全test/build/生成器/sh-n成功。続く変更後の最終gateとは区別する。正式undolist143状態の初回は142一致/1不一致（case124、空履歴のundolist|undolist後EnterでRootだけ行移動）。元JSONを/tmp/rust-vim-undolist-state-first.jsonへ保持した。Native内部screenstring/全端末セルからNothing to undoの2行とEnter待ちを独立確認し、Ex先行1失敗後、同じ同期継続内だけ空報告を集約する修正でEngine8/Ex4が成功した。正式143の再比較を実行中。
+- bar後の重複行は/tmp/rust-vim-undolist-screen-bar-internal-atomic.jsonの全8時点でNative内部screenstringとvt100全セルが一致した。したがってparser由来ではなくNative自身の画面に残る挙動であり、Rootの一致は未達。最初の内部画面観測は書込途中JSONを読んで失敗したため原logを保持し、観測fileをpendingへ書いてrenameしてから読む方式で収集した。元不一致やtimeoutを消してはいない。
+- 正式画面corpusは元9入力/37画面を先頭へ残し、空報告2/3回と55枝でのj/d/f/Gを追加して15入力へ拡張し、先に比較中。Native message.cからMoreはf/pageup/pagedown/矢印を受け付け、d/uはRows/2であることも確認した。現在のCtrl系aliasには未検証があり、成功したとは扱わない。
+
+- undolist-state-empty-fixedは19:45:19Z returncode0で元143状態/履歴5値/元fileが全一致した。追加の独立integration16（global、bar、空報告3回）は19:46:17Z returncode0で全field一致し、元143を先頭へ残して正式corpusへ収録した。さらにmacro記録3/noremap1も追加して163状態を検証中。
+- 元44入力を同順/期待で先頭へ残した正式49履歴ptyは19:44:09Z returncode0で全保存byte/termios一致。途中で空報告2回のruntimeを修正しているため、この結果は中間検証として保存し、最終固定sourceで再実行する。今回の49入力に空報告2回の入力は含まれない。
+- 15入力69画面の先行比較ではd/fだけが不一致となり、Nativeの55枝に対するd=12行/f=23行を確認した。Engine先行9番目のtestはfでruntime失敗し、d/fの修正後全9が成功した。特殊キーのenumを誤って仮定した中間compile失敗も保持し、存在しないvariantは除いた。既存KeyはChar/Alt/Control/Escape/Enter/Backspaceであり、矢印/PageUp等の拡張は未検証の残件である。
+- 元15を先頭へ残した21入力109画面ではb/u/k/gの戻りスクロールが全一致し、無効なx/Ctrl-Dだけfooter/cursorが不一致となった。Nativeは詳細helpとcursor64を出す。View先行testのruntime失敗後、Moreのhelp状態を追加してEngine9/View5が成功した。原JSONは/tmp/rust-vim-undolist-screen-pager-controls-first.jsonへ保持する。新しい全21入力と163状態、33時刻、workspaceの固定gateを実行中。
+
+## undolist固定版のgate（2026-11-08、全体未達）
+
+- workspace-controls/session3574は19:48:51Z returncode0、1063 Rust/ignore0、fmt/clippy/all-features build/生成器/sh-n成功。state-recording-first/session3167は19:48:51Z returncode0、元143と独立integration16を先頭へ残した163入力で本文/cursor/43register/71mark/履歴5値/元fileが全一致した。macro記録3/noremap1も含む。screen-controls-fixed/session65138は19:48:37Z returncode0、元9/15を同順に保った21入力109画面の全24×80セル/footer/cursorと端末復元が一致した。format-controlsは19:48:10Z returncode0で3TZ/DST境界33件一致。
+- 366 runtime/driver/scriptとCargoファイルのhashを/tmp/rust-vim-undolist-frozen-source.jsonへ固定した。既存gateのhandleはconfirm40576/substitute75309/global34767/normal54329/mapping67323/time40815/number77136/history-pty27738/mapping-pty80692/mapping-screen48823/confirm-pty22362/existing-pty67761/bench95530/performance87613。全終了前にruntime/driverを変更せず、同じhandleをterminalまで追う。
+- mapping/session67323は19:51:06Z returncode0で591全状態/元file/aux file一致。mapping-pty/session80692は19:50:31Z returncode0で47保存/termios、mapping-screen/session48823は19:50:13Z returncode0で18入力108画面、confirm-pty/session22362は19:50:22Z returncode0で145保存/端末復元が成功した。元handleのterminal0を確認した。
+- performance/session87613は19:50:44Z returncode0。100MB/80×24/warm/全10条件×100sampleで起動max2.754746/p99 2.454654ms、open max ASCII205.094499/Unicode258.384797/単一行235.631947ms、input p99最大0.960106/sample最大0.984281msで全目標内。release SHA256=cb4fb149da7971a151cfc40756778ff0b1d9214fd089ef3d3bed3ac17c2ad2eb。性能は成功したが最新clone全CIの結果ではない。
+
+- history-pty/session27738は19:51:18Z returncode0、固定sourceで49保存byte/termios一致を完走した。history-time/session40815は19:51:42Z returncode0で410全状態/履歴5値/元file一致、history-number/session77136は19:52:09Z returncode0で490全状態/元file一致。confirm/session40576は19:52:10Z returncode0で480全状態/元file一致。いずれも元handleのterminalを確認した。
+- 次のbar再描画の調査ではNative drawscreen.cのmsg_scrolled処理を読む。スクロールが少ない場合はscreen_ins_linesで戻し、w_upd_rowsに上端の復元行数を設定する。元2観測の重複位置が一覧2/3行の境界と合うため、Rootの全面再生成とNativeの部分更新の差が仮説である。後続編集の範囲/折返し/移動/再編集/強制再描画での独立観測がまだ必要であり、この仮説からruntimeは変更しない。
+
+- global/session34767は19:53:01Z returncode0で969全状態/元file一致、bench/session95530は19:52:14Z returncode0でworkspace/all-features/lockedを完走した。元handleをterminal0まで確認した。
+- 追加の独立Native bar観測8入力48画面はscreen-bar-variants-native/session52767で19:53:12Z returncode0。内部screenstringとvt100が全時点で一致した。delete-first/secondはEnterとj後に重複が残るが、次のxで解消した。3行の枝一覧後のdeleteは次のx後も4行目の重複が残り、Ctrl-Lで解消する。末尾行削除・同じ行数の置換・yank・normal xの結果も原ANSI/内部全セルとともに/tmp/rust-vim-undolist-screen-bar-variants-native.jsonへ保存した。単純な本文snapshotの混合で一律に再現できると断定せず、部分描画の追加残件とする。
+- Source確認で、最後のページのEnter待ちはj/d/fを通常操作へ流さず待ち続ける経路、BackspaceはMoreのときだけスクロールで通常Enter待ちでは入力へ戻す経路がある。現在の実装と異なる可能性があるため、追加6画面入力の独立比較を/tmpで実行中。既存の正式21成功をこの境界の成功へ流用しない。
+
+- normal/session54329は19:54:25Z returncode0で1288全状態/元file一致。追加ack-screen-contract/session3832は19:54:34Z returncode1、全6入力の観測は完走し、j/d/f/Ctrl-Fの4画面不一致を保持した。j/d/fはNativeがEnter待ちを維持するのにRootだけ通常操作へ戻る。Ctrl-B/Uは全画面一致、Ctrl-FはEnter待ちを解除した時点のcursorは同じでも、その後の本文viewport/Enter移動が異なる。Normalページ移動の別境界として切り分けが必要であり、単にackの3キー修正で全6が解消するとはしない。原データは/tmp/rust-vim-undolist-ack-screen-contract.json。先行Engineテスト案だけを/tmpへ準備し、残る固定gate完走前にruntimeは変更しない。
+
+- 最後のsubstitute/session75309は19:56:33Z returncode0、963全状態/元file一致。existing-pty/session67761も19:54:59Z returncode0で元126比較（124保存一致/readonly保持1/設計上の拒否1）と全端末復元を完走した。全14の元handleをterminal0まで追跡し、366固定sourceは全run中不変だった。
+- /tmp/rust-vim-audit-undolist.pyはPASSED_UNDOLIST_COMPONENT_GATES_WITH_OPEN_SCREEN_BOUNDARIES、1063 Rust/ignore0、31変更ファイル、163新全状態/490履歴/410時刻/591mapping/480確認/963置換/969global/1288normalと元file、49履歴pty/47mappingpty/109新画面/108元画面/33TZ/元回帰pty、全1,000性能sampleを監査した。元143中の1失敗、元画面のd/fとhelp失敗、曖昧なbulk Escape入力、bar重複とack6中4不一致を残している。依存の差分はRootのlibc固定直接依存のみでlock内package版は不変。既存test名/ignore/allow・既知差異・人の確認待ちの不変も確認した。監査JSONは/tmp/rust-vim-undolist-audit.jsonへ保持する。
+- pure Parser target/lib/search_pattern/Regex AST・表は直近1,801秒/13,524,958回のclosureとhash不変。undo実行や表示処理のfuzzと混同しない。一覧機能のcomponent gateは成功したが、bar部分再描画、最終ページj/d/f、Ctrl-F viewport等を未達として明記する。undo Exチェックを閉じず、whole_ci_succeeded=false/goal_complete=false、人の確認待ち5件を維持する。

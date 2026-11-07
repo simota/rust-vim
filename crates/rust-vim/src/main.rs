@@ -14,6 +14,18 @@ fn submit(
     search: &rust_vim::search::SearchService,
 ) -> bool {
     match effect {
+        Effect::FormatHistoryTimes {
+            request,
+            now,
+            timestamps,
+        } => {
+            let sender = sender.clone();
+            thread::spawn(move || {
+                let result = rust_vim::format_history_times(now, &timestamps);
+                let _ = sender.send(Ok(Event::HistoryTimesFormatted { request, result }));
+            });
+        }
+
         Effect::SearchHighlights(request) => search.submit(request),
         Effect::CancelSearchHighlights => search.cancel(),
         Effect::Quit => return true,

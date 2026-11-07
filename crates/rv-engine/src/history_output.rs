@@ -1,0 +1,273 @@
+use crate::{CommandLineEcho, Editor, Effect, Key, QueuedKey, RequestId};
+use rv_core::{IoError, UndoBranch};
+use unicode_segmentation::UnicodeSegmentation;
+use unicode_width::UnicodeWidthStr;
+
+pub struct HistoryOutput {
+    raw_lines: Vec<String>,
+    lines: Vec<String>,
+    shown: usize,
+    page_end: usize,
+    help: bool,
+}
+impl HistoryOutput {
+    pub fn lines(&self) -> &[String] {
+        &self.lines
+    }
+    pub fn prompt(&self) -> &'static str {
+        if !self.more() {
+            "Press ENTER or type command to continue"
+        } else if self.help {
+            "-- More -- SPACE/d/j: screen/page/line down, b/u/k: up, q: quit "
+        } else {
+            "-- More --"
+        }
+    }
+    pub fn shown(&self) -> usize {
+        self.shown
+    }
+    pub fn more(&self) -> bool {
+        self.shown < self.lines.len()
+    }
+    fn wrap(lines: &[String], columns: u16) -> Vec<String> {
+        let columns = usize::from(columns).max(1);
+        let mut output = Vec::new();
+        for line in lines {
+            let mut row = String::new();
+            let mut width = 0;
+            for glyph in line.graphemes(true) {
+                let glyph_width = glyph.width();
+                if width + glyph_width > columns && !row.is_empty() {
+                    output.push(std::mem::take(&mut row));
+                    width = 0;
+                }
+                if glyph_width > columns {
+                    row.push('>');
+                    width += 1;
+                } else {
+                    row.push_str(glyph);
+                    width += glyph_width;
+                }
+            }
+            output.push(row);
+        }
+        output
+    }
+    fn new(lines: Vec<String>, columns: u16, rows: u16) -> Self {
+        let page_end = usize::from(rows.saturating_sub(1)).max(1);
+        let wrapped = Self::wrap(&lines, columns);
+        let shown = wrapped.len().min(page_end);
+        Self {
+            raw_lines: lines,
+            lines: wrapped,
+            shown,
+            page_end,
+            help: false,
+        }
+    }
+    fn append(&mut self, lines: Vec<String>, columns: u16) {
+        self.raw_lines.extend(lines);
+        self.lines = Self::wrap(&self.raw_lines, columns);
+        self.shown = self.lines.len().min(self.page_end);
+    }
+    pub(super) fn resize(&mut self, columns: u16, rows: u16) {
+        let at_end = !self.more();
+        self.lines = Self::wrap(&self.raw_lines, columns);
+        self.page_end = if at_end {
+            self.lines.len()
+        } else {
+            self.page_end
+                .max(usize::from(rows.saturating_sub(1)).max(1))
+        };
+        self.shown = self.lines.len().min(self.page_end);
+    }
+}
+pub(super) struct PendingHistoryOutput {
+    request: RequestId,
+    branches: Vec<UndoBranch>,
+    continuation: String,
+    input: Option<QueuedKey>,
+    silent: bool,
+    previous_command: Option<String>,
+}
+impl Editor {
+    pub fn history_output(&self) -> Option<&HistoryOutput> {
+        self.history_output.as_ref()
+    }
+    pub fn execute_undolist(&mut self, continuation: &str) -> Vec<Effect> {
+        if self.pending_history_output.is_some() {
+            self.message = Some("前のコマンドの完了をお待ちください".into());
+            return Vec::new();
+        }
+        let branches = self.buffer().undo_branches();
+        if branches.is_empty() {
+            if let Some(output) = self.history_output.as_mut() {
+                output.append(vec!["Nothing to undo".into()], self.cols);
+            } else if self.history_empty_continuation {
+                self.command_line_echo = None;
+                self.history_output = Some(HistoryOutput::new(
+                    vec!["Nothing to undo".into(); 2],
+                    self.cols,
+                    self.rows,
+                ));
+            } else {
+                let mut echo = CommandLineEcho::snapshot("", "Nothing to undo", self.cols);
+                echo.cursor = None;
+                self.command_line_echo = Some(echo);
+            }
+            self.message = None;
+            let previous = self.history_empty_continuation;
+            self.history_empty_continuation = true;
+            let effects = if continuation.is_empty() {
+                Vec::new()
+            } else {
+                self.execute_ex(continuation)
+            };
+            self.history_empty_continuation = previous;
+            return effects;
+        }
+        self.next_request = self
+            .next_request
+            .checked_add(1)
+            .expect("request ID overflow");
+        let request = RequestId(self.next_request);
+        let timestamps = branches.iter().map(|branch| branch.timestamp).collect();
+        self.pending_history_output = Some(PendingHistoryOutput {
+            request,
+            branches,
+            continuation: continuation.into(),
+            input: self.current_input,
+            silent: self.input_silent,
+            previous_command: self.last_command.clone(),
+        });
+        vec![Effect::FormatHistoryTimes {
+            request,
+            now: self.clock,
+            timestamps,
+        }]
+    }
+    pub(super) fn finish_history_times(
+        &mut self,
+        request: RequestId,
+        result: Result<Vec<String>, IoError>,
+    ) -> Vec<Effect> {
+        if self
+            .pending_history_output
+            .as_ref()
+            .is_none_or(|pending| pending.request != request)
+        {
+            return Vec::new();
+        }
+        let pending = self
+            .pending_history_output
+            .take()
+            .expect("matching history request");
+        self.current_input = pending.input;
+        self.input_silent = pending.silent;
+        let times = match result.and_then(|times| {
+            if times.len() != pending.branches.len()
+                || times.iter().any(|time| {
+                    !time.is_ascii() || time.bytes().any(|byte| byte.is_ascii_control())
+                })
+            {
+                Err(IoError("履歴時刻の整形結果が不正です".into()))
+            } else {
+                Ok(times)
+            }
+        }) {
+            Ok(times) => times,
+            Err(error) => {
+                self.fail_global();
+                self.history_output = None;
+                self.message = Some(error.0);
+                self.flush_generated_input();
+                return self.drain_input();
+            }
+        };
+        let mut rows = Vec::new();
+        for (branch, time) in pending.branches.iter().zip(times) {
+            let mut row = format!("{:6} {:7}  {time}", branch.sequence, branch.changes);
+            if branch.save_number > 0 {
+                while row.len() < 33 {
+                    row.push(' ');
+                }
+                row.push_str(&format!("  {:3}", branch.save_number));
+            }
+            rows.push(row);
+        }
+        rows.sort();
+        rows.insert(0, "number changes  when               saved".into());
+        self.command_line_echo = None;
+        self.message = None;
+        if let Some(output) = self.history_output.as_mut() {
+            output.append(rows, self.cols);
+        } else {
+            self.history_output = Some(HistoryOutput::new(rows, self.cols, self.rows));
+        }
+        let mut effects = if pending.continuation.is_empty() {
+            Vec::new()
+        } else {
+            self.execute_ex(&pending.continuation)
+        };
+        if self.preserve_ex_command_register {
+            self.last_command = pending.previous_command;
+        }
+        effects.extend(self.drain_input());
+        effects
+    }
+    pub(super) fn consume_history_output_key(&mut self, key: Key) -> Vec<Effect> {
+        let mut output = self.history_output.take().expect("history output");
+        let page = usize::from(self.rows.saturating_sub(1)).max(1);
+        output.help = false;
+        let back = match key {
+            Key::Char('b') => Some(page),
+            Key::Char('u') => Some(usize::from(self.rows / 2).max(1)),
+            Key::Char('k') | Key::Backspace => Some(1),
+            Key::Char('g') => Some(usize::MAX),
+            _ => None,
+        };
+        if let Some(count) = back {
+            output.page_end = output.shown.saturating_sub(count).max(page);
+            output.shown = output.lines.len().min(output.page_end);
+            self.history_output = Some(output);
+            return Vec::new();
+        }
+        if output.more() {
+            let advance = match key {
+                Key::Char(' ' | 'f') => Some(page),
+                Key::Enter | Key::Char('\r' | '\n' | 'j') => Some(1),
+                Key::Char('d') => Some(usize::from(self.rows / 2).max(1)),
+                Key::Char('G') => Some(usize::MAX),
+                _ => None,
+            };
+            if let Some(count) = advance {
+                output.page_end = output.shown.saturating_add(count);
+                output.shown = output.lines.len().min(output.page_end);
+                self.history_output = Some(output);
+                return Vec::new();
+            }
+            if matches!(key, Key::Char('q' | '\x03') | Key::Escape) {
+                self.cancel_normal();
+                self.cancel_global();
+                self.input.clear();
+                return Vec::new();
+            }
+            if key != Key::Char(':') {
+                output.help = true;
+                self.history_output = Some(output);
+                return Vec::new();
+            }
+        }
+        self.command_line_echo = None;
+        if matches!(
+            key,
+            Key::Enter | Key::Escape | Key::Char('\r' | '\n' | ' ' | '\x03')
+        ) {
+            return Vec::new();
+        }
+        let input = self.current_input.expect("history response input");
+        self.input
+            .prepend_with_silence(vec![input], 1, self.input_silent);
+        Vec::new()
+    }
+}

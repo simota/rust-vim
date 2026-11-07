@@ -115,6 +115,18 @@ impl InputQueue {
         }
         Some((key, silent))
     }
+    pub(super) fn has_message_response(&self) -> bool {
+        self.0
+            .iter()
+            .any(|segment| segment.action.is_none() && !segment.keys.is_empty())
+    }
+    pub(super) fn pop_message_response(&mut self) -> Option<(QueuedKey, bool)> {
+        let index = self
+            .0
+            .iter()
+            .position(|segment| segment.action.is_none() && !segment.keys.is_empty())?;
+        self.pop_at(index)
+    }
     pub(super) fn has_substitute_response(&self) -> bool {
         self.0.iter().any(|segment| {
             !segment.keys.is_empty() || matches!(segment.action, Some(InputAction::NormalEnd))

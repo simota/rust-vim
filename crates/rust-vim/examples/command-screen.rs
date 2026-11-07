@@ -18,8 +18,24 @@ fn main() {
             }
         })
         .collect();
-    println!(
-        "{}",
-        serde_json::json!({"footer":footer,"cursor":[col,row]})
-    );
+    let mut result = serde_json::json!({"footer":footer,"cursor":[col,row]});
+    if std::env::args().any(|argument| argument == "--full") {
+        let grid: Vec<Vec<String>> = (0..24)
+            .map(|row| {
+                (0..80)
+                    .map(|column| {
+                        let cell = screen.cell(row, column).unwrap();
+                        let text = cell.contents();
+                        if text.is_empty() && !cell.is_wide_continuation() {
+                            " ".into()
+                        } else {
+                            text
+                        }
+                    })
+                    .collect()
+            })
+            .collect();
+        result["grid"] = serde_json::json!(grid);
+    }
+    println!("{result}");
 }

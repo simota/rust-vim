@@ -1,4 +1,6 @@
 //! I/Oを行わない同期編集エンジン。
+mod history_output;
+pub use history_output::HistoryOutput;
 mod command_line_echo;
 pub use command_line_echo::{CommandLineEcho, CommandLineEchoCell};
 mod mapping;
@@ -119,6 +121,10 @@ pub enum Key {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Event {
+    HistoryTimesFormatted {
+        request: RequestId,
+        result: Result<Vec<String>, rv_core::IoError>,
+    },
     SubstituteConfirmationScrolled {
         request: RequestId,
         topline: usize,
@@ -177,6 +183,11 @@ pub enum Event {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Effect {
+    FormatHistoryTimes {
+        request: RequestId,
+        now: isize,
+        timestamps: Vec<isize>,
+    },
     ScrollSubstituteConfirmation {
         request: RequestId,
         snapshot: rv_core::Snapshot,
@@ -297,6 +308,9 @@ pub struct Editor {
     last_command: Option<String>,
     preserve_ex_command_register: bool,
     clock: isize,
+    history_output: Option<HistoryOutput>,
+    history_empty_continuation: bool,
+    pending_history_output: Option<history_output::PendingHistoryOutput>,
     previous_substitute: Option<substitute::PreviousSubstitute>,
     substitute_pattern: Option<String>,
     previous_replacement: Option<String>,
@@ -389,6 +403,9 @@ impl Default for Editor {
             last_command: None,
             preserve_ex_command_register: false,
             clock: 0,
+            history_output: None,
+            history_empty_continuation: false,
+            pending_history_output: None,
             previous_substitute: None,
             substitute_pattern: None,
             previous_replacement: None,
@@ -496,6 +513,9 @@ impl Editor {
     }
     fn handle_event(&mut self, event: Event) -> Vec<Effect> {
         match event {
+            Event::HistoryTimesFormatted { request, result } => {
+                self.finish_history_times(request, result)
+            }
             Event::SubstituteConfirmationScrolled {
                 request,
                 topline,
@@ -506,13 +526,15 @@ impl Editor {
                 Vec::new()
             }
             Event::TerminalKey(key)
-                if self.message_acknowledgement.is_some() || self.pending_substitute.is_some() =>
+                if self.message_acknowledgement.is_some()
+                    || self.history_output.is_some()
+                    || self.pending_substitute.is_some() =>
             {
                 self.handle(Event::Key(key))
             }
             Event::TerminalKey(key) => self.terminal_key(key),
             Event::Key(key) => {
-                if self.message_acknowledgement.is_some() {
+                if self.message_acknowledgement.is_some() || self.history_output.is_some() {
                     self.input.push_back(QueuedKey::typed(key));
                     return self.drain_input();
                 }
@@ -528,7 +550,9 @@ impl Editor {
                 let busy = !self.input.is_empty()
                     || self.pending_clipboard.is_some()
                     || self.pending_ex.is_some()
-                    || self.pending_substitute.is_some();
+                    || self.pending_substitute.is_some()
+                    || self.pending_history_output.is_some()
+                    || self.history_output.is_some();
                 self.input.extend(keys);
                 if busy && self.input.has_typed_interrupt() {
                     return self.handle(Event::Key(Key::Char('\x03')));
@@ -546,6 +570,9 @@ impl Editor {
                 self.resize_command_line_echo();
                 self.cols = cols;
                 self.rows = rows;
+                if let Some(output) = self.history_output.as_mut() {
+                    output.resize(cols, rows);
+                }
                 Vec::new()
             }
             Event::Timer(id) => {

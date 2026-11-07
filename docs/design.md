@@ -106,6 +106,7 @@ pub enum Effect {
 | 端末制御 | `crossterm` | 0.29.0 |
 | 文字幅・書記素境界 | `unicode-width`, `unicode-segmentation` | 0.2.3, 1.13.3 |
 | 文字コード変換 | `encoding_rs` | 0.8.44 |
+| 履歴時刻のlocal time変換（実行ファイルだけ） | `libc` | 0.2.191（既存lock版） |
 | 展開プロセスのグループ停止 | `rustix` | 1.1.6（既存lock版、process feature） |
 | Linux X11クリップボード | `x11rb` | 0.13.2（採用版、ローカルソースでAPI確認） |
 | アリーナ | `slotmap` | 1.1.1 |
