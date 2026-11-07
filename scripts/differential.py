@@ -33,7 +33,9 @@ def vim_state(initial, keys, directory, initial_marks=None, initial_registers=No
     for name, line, byte in initial_marks or []:
         mark_commands.append(f'call setpos("\'{name}", [0,{line+1},{byte+1},0])')
     if script_input is not None:
-        expression = ' . '.join('nr2char(' + str(ord(c)) + ')' if ord(c) < 32 else vim_quote(c)
+        # nr2char(0)は空文字になるため、NULキーはVimのK_ZEROで配送する。
+        expression = ' . '.join(r'"\x80\xffX"' if c == '\0' else
+                                'nr2char(' + str(ord(c)) + ')' if ord(c) < 32 else vim_quote(c)
                                 for c in 'normal! ' + script_input)
         mark_commands.append('execute ' + expression)
     mark_commands = ['-c', ' | '.join(mark_commands)] if mark_commands else []

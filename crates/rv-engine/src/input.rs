@@ -44,6 +44,17 @@ impl Editor {
             && self.pending_ex.is_none()
         {
             consumed += 1;
+            if let Some(crate::input_queue::InputAction::NormalEnd) = self.input.take_action() {
+                let next = self.finish_normal();
+                let quit = next.contains(&Effect::Quit);
+                effects.extend(next);
+                if quit {
+                    self.input.clear();
+                    self.cancel_normal();
+                    break;
+                }
+                continue;
+            }
             if self.input.prepare_front() {
                 continue;
             }
@@ -66,6 +77,7 @@ impl Editor {
             let quit = next.contains(&Effect::Quit);
             effects.extend(next);
             if quit {
+                self.cancel_normal();
                 self.input.clear();
                 break;
             }
@@ -94,6 +106,7 @@ impl Editor {
             let id = self.windows[self.active_window].buffer;
             self.buffers[id].close_undo_group();
         }
+        self.cancel_normal();
         self.input.clear();
         self.pending_escape = None;
         self.pending_clipboard = None;
@@ -138,7 +151,7 @@ impl Editor {
         }
         self.consume_key(key)
     }
-    fn consume_key(&mut self, key: Key) -> Vec<Effect> {
+    pub(super) fn consume_key(&mut self, key: Key) -> Vec<Effect> {
         if self.message_acknowledgement.is_some() {
             return self.acknowledge_message(key);
         }

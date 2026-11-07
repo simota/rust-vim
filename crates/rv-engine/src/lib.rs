@@ -10,6 +10,7 @@ mod clipboard;
 pub use clipboard::Clipboard;
 mod delete;
 mod ex;
+mod ex_normal;
 mod options;
 pub use ex::{ExHandler, ExWarningPolicy, MessageAcknowledgement, ResolvedFilename};
 pub use options::{OPTION_DEFS, OptionDef, OptionScope, OptionValue, option_definition};
@@ -238,6 +239,7 @@ pub struct Editor {
     pending_load: Option<loading::PendingLoad>,
     pending_save: Option<saving::PendingSave>,
     saved_versions: std::collections::HashMap<BufferId, u64>,
+    normal_frames: Vec<ex_normal::NormalFrame>,
     input: input_queue::InputQueue,
     input_scheduled: bool,
     current_input: Option<QueuedKey>,
@@ -315,6 +317,7 @@ impl Default for Editor {
             pending_load: None,
             pending_save: None,
             saved_versions: std::collections::HashMap::new(),
+            normal_frames: Vec::new(),
             input: input_queue::InputQueue::default(),
             input_scheduled: false,
             current_input: None,

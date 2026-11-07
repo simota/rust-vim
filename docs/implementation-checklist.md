@@ -202,7 +202,7 @@
 - [x] 編集: `:d`, `:m`, `:t`, `:y`
 - [ ] 編集: `:s`
 - [ ] 編集: `:g`, `:v` (2パス実行、マークの追従、全体で1回のundo)
-- [ ] 編集: `:normal` (全体で1回のundo)
+- [x] 編集: `:normal` (全体で1回のundo。範囲/回数付きInsert/マクロ/I/O待ち/割込を入力キューで処理し、1,288全状態と115ptyで検証。remap属性のマッピング接続はマッピング項目で検証)
 - [ ] 設定: `:set`, `:map` 系
 - [ ] 外部: `:!` (`Effect::RunShell`, `Event::ShellDone`)
 - [ ] undo: `:earlier`, `:later`, `:undolist`

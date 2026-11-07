@@ -1,7 +1,12 @@
 use crate::{KeySource, QueuedKey};
 use std::collections::VecDeque;
 
+pub(super) enum InputAction {
+    NormalEnd,
+}
+
 struct Segment {
+    action: Option<InputAction>,
     keys: Vec<QueuedKey>,
     next: usize,
     repetitions: u32,
@@ -10,9 +15,23 @@ struct Segment {
 #[derive(Default)]
 pub(super) struct InputQueue(VecDeque<Segment>);
 impl InputQueue {
+    pub(super) fn prepend_action(&mut self, action: InputAction) {
+        self.0.push_front(Segment {
+            action: Some(action),
+            keys: Vec::new(),
+            next: 0,
+            repetitions: 1,
+            preparing: 0,
+        });
+    }
+    pub(super) fn take_action(&mut self) -> Option<InputAction> {
+        self.0.front()?.action.as_ref()?;
+        self.0.pop_front().unwrap().action
+    }
     pub(super) fn prepend(&mut self, keys: Vec<QueuedKey>, repetitions: u32) {
         if !keys.is_empty() && repetitions > 0 {
             self.0.push_front(Segment {
+                action: None,
                 keys,
                 next: 0,
                 repetitions,
@@ -40,6 +59,7 @@ impl InputQueue {
     pub(super) fn extend(&mut self, keys: Vec<QueuedKey>) {
         if !keys.is_empty() {
             self.0.push_back(Segment {
+                action: None,
                 keys,
                 next: 0,
                 repetitions: 1,
@@ -52,6 +72,9 @@ impl InputQueue {
     }
     pub(super) fn pop_front(&mut self) -> Option<QueuedKey> {
         let segment = self.0.front_mut()?;
+        if segment.action.is_some() {
+            return None;
+        }
         let key = segment.keys[segment.next];
         segment.next += 1;
         if segment.next == segment.keys.len() {
@@ -65,6 +88,9 @@ impl InputQueue {
     }
     pub(super) fn discard_generated(&mut self) {
         while let Some(segment) = self.0.front_mut() {
+            if segment.action.is_some() {
+                return;
+            }
             if let Some(offset) = segment.keys[segment.next..]
                 .iter()
                 .position(|key| key.source == KeySource::Typed)

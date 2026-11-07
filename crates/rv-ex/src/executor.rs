@@ -92,10 +92,25 @@ impl Executor {
             }
             if !matches!(
                 name,
-                "read" | "write" | "wq" | "delete" | "yank" | "move" | "copy" | "t" | "substitute"
+                "read"
+                    | "write"
+                    | "wq"
+                    | "delete"
+                    | "yank"
+                    | "move"
+                    | "copy"
+                    | "t"
+                    | "substitute"
+                    | "normal"
             ) && command.range != RangeSpec::Default
             {
                 return Err("このコマンドの範囲指定はまだ実行できません".into());
+            }
+            if name == "normal" {
+                let resolved = crate::address::resolve(editor, &command.range)?;
+                let lines = (command.range != RangeSpec::Default)
+                    .then_some(resolved.first.max(1) - 1..resolved.last.max(1));
+                return editor.execute_normal(command.arguments, lines, !command.force, remaining);
             }
             if name == "substitute" {
                 crate::substitute::execute(editor, &command)?;

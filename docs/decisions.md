@@ -1050,3 +1050,14 @@ literal高速経路のbyte終端がUTF-8途中/行外となる場合は、以前
 - 先行単体は全128列の[&]とundo/redo、およびcase制御と引用を検証する。追加の引用fixtureで当初c1 bcをバックスラッシュと誤ったが、これは124の縦棒だった。固定Nativeの6観測でc1 9cとの違いを確かめ、元の3入力もNativeの縦棒として保持し、正しいバックスラッシュ3入力を追加した。期待をRustに合わせて変更したものではない。
 - 新しい差分はRootの実load_file→Editor→:s→実:w!保存を通し、保存byteとcursorを比較する。全128列、結合文字、複数行、10種類の置換、undo/redoを含める。Native/Rustの出力全体は保存するが、この追加gateの比較範囲を全register/markの一致へ広げない。元963件の全状態gateもそのまま維持する。
 - 見直し条件: 3byte以上の非正規UTF-8、不完全なcapture境界、異なる原byte/canonical値の参照、別の文字コード、case制御を跨ぐ追加の引用構文に進むとき。元44診断のNative不安定10件を既知差異へ移さず、全体:s/ファイルMVPは残る条件を満たしてから閉じる。
+
+
+## 2026-11-07: :normalの終了を入力キューの完了アクションで処理する
+
+- Native ex_docmd.cのex_normal/exec_normalは既存のtypeaheadを保存し、指定キーが尽きたところで呼出元へ戻る。通常のキーへ予約文字を紛れ込ませる方法は使わず、InputQueueのsegmentへ内部アクションを追加する。マクロがキーをprependした場合もその後ろで完了するため、最後の@aが展開したマクロへ終了処理が割り込まない。
+- NormalFrameはキー列・元の行番号範囲・呼出元入力・bufferを保持する。明示rangeだけ行先頭へ移動し、削除で行が減っても元の反復数を保つ。Insert/未完コマンドライン/演算子は閉じ、完了したVisualはNativeのまま残す。範囲全体をundo一回へまとめ、入れ子のNormalでは親のundoを閉じない。実Ctrl-CとQuitではframeを破棄する。
+- 型付きキーの後続入力を完了前に消費せず、INPUT_QUANTUMごとに処理を戻す。保存待ちでも同じキューを残してFileSaved後に再開する。公開APIの範囲は空/範囲外を拒否するが、実行中の行削除による次の行番号のclampはNativeへ合わせる。remap属性を保持し、実際のマッピングとの組合せは後続のmap実装で検証する。
+- 初回1,200差分の1件は参照ツールがnr2char(0)でNULを失っていた。Nativeの独立観測で長さ0と確認し、keymap.hのK_SPECIAL/KS_ZERO/KE_FILLER（80 ff 58）でNULを配送するよう修正した。元のNUL入力と全期待fieldは維持し、実際にNativeへ渡すキーを修正する。元の差と、独立のK_ZEROプローブも保持する。
+- 見直し条件: mapping/maxmapdepthのユーザー設定、globalからの実行、別window/bufferの削除、LuaやInsertからの再入に進むとき。既定の再帰上限はNativeの1,000を用い、既存のScript/Macro入力処理を利用する。
+
+- 暗黙Escapeが回数付きInsertの入力をprependする場合は、終了アクションも置き直して再入力を待つ。先行%normal 3iXで行を進めすぎる実装の欠陥を再現し、9単体と追加48全状態でundo/redoを含めて修正を検証した。空ファイルfixtureもNativeと同じ0byteで準備し、元の不一致を保持した。

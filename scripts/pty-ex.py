@@ -115,7 +115,7 @@ fixtures += [
 ]
 
 
-def run(command, expected, failure, native, relative=False, initial=None, ready=None):
+def run(command, expected, failure, native, relative=False, initial=None, ready=None, after=None):
     with tempfile.TemporaryDirectory(prefix='rust-vim-ex-pty-') as directory:
         root = Path(directory)
         path = root / 'input'
@@ -165,7 +165,10 @@ def run(command, expected, failure, native, relative=False, initial=None, ready=
             os.write(master, b'\x1b')
             # 両実装で実際の端末Escape timeoutが完了してからExを入力する。
             pump(1.2)
-            os.write(master, (':' + command + '\r').encode())
+            payload = ':' + command + '\r'
+            if after is not None:
+                payload += ':' + after + '\r'
+            os.write(master, payload.encode())
             if command == "set sh= | wq! 'literal'":
                 token(b'Press ENTER' if native else '終'.encode())
                 assert process.poll() is None, ('warning exit skipped acknowledgement', native)
@@ -241,3 +244,28 @@ for initial, ready, command, expected in overlong_replacement_fixtures:
     for native in [True, False]:
         run(command, {'input':expected}, False, native=native, initial=initial, ready=ready)
 print('pty overlong replacements: 7 complete saves matched; terminal restored')
+
+
+normal_fixtures = [
+    ('normal! xx', b'\n'),
+    ('normal! i!', '!X日\n'.encode()),
+    ('normal A!', 'X日!\n'.encode()),
+    ('1normal! o!', 'X日\n!\n'.encode()),
+    ('%normal! dd', b''),
+    ('normal! i! |', '! |X日\n'.encode()),
+]
+for command, expected in normal_fixtures:
+    for native in [True,False]:
+        run(command, {'input':expected}, False, native=native, after='wq')
+print('pty Ex normal: 6 complete saves with queued following commands matched; terminal restored')
+
+
+counted_normal_fixtures = [
+    ('normal! 3i!', 'wq', '!!!X日\n'.encode()),
+    ('%normal! 2o!', 'wq', 'X日\n!\n!\n'.encode()),
+    ('%normal! 3i!', 'normal! u\r:wq', 'X日\n'.encode()),
+]
+for command, after, expected in counted_normal_fixtures:
+    for native in [True,False]:
+        run(command, {'input':expected}, False, native=native, after=after)
+print('pty counted Ex normal: 3 complete saves and a single undo matched; terminal restored')

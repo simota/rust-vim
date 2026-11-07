@@ -2,11 +2,11 @@
 
 ## 現在
 
-M0/M1/M2の既存ローカル通過条件を完了。非正規UTF8の128件の復号差を解消し、元の全65,792入力とBOM/CRLF/末尾修復等の追加1,294件を固定Nativeへ一致させた。検索・置換の対応はファイルMVPの残件として続ける。標準EUC-JP/JIS X0212は全17,672区点の復号・実保存byteを固定Nativeへ一致させた。M3はEx/非同期I/O/名前展開/基本編集、正規表現、同期検索とhlsearch/incsearchに加え、同期`:s`の一般の複数行一致、空replacementでの改行結合の特別経路、固定Unicode表による大小文字変換を実装した。最新workspaceは898件/ignore0、fmt・clippy・build成功。LoadedをByteTextへ変え、新規読込/再読込/:read/保存通知/undoで原バイトの由来を保持した。非正規ASCII列の文字境界/基本編集6,920件と本文描画10,371件もNativeへ一致させた。Root復号は原byte保持/BOM候補の棄却/空ファイルを実装した。非正規ASCIIの検索器は24,192入力（23,040一致/1,152明示拒否）を通過し、捕捉の置換出力も3,920件で実保存byte/cursorをNativeへ一致させた。通常検索と置換の追加の全状態条件は残す。固定Vim 8.2.3995 bigへ置換963件が本文/cursor/全43register/71mark/元file bytes一致し、実端末のEx87件とcodec19件（合計106比較、104保存一致/readonly保持1件/設計上の拒否1件）で端末復元も成功。改行結合後の再検索、zs/zeの報告範囲、仮想末尾LFの捕捉、count-only、undo/redoと削除行のmarkを検証した。式置換`\=`は明示的に拒否する。前回flags/r/失敗時履歴/先頭barの204件も先頭へ維持した。
+M0/M1/M2の既存ローカル通過条件を完了。非正規UTF8の128件の復号差を解消し、元の全65,792入力とBOM/CRLF/末尾修復等の追加1,294件を固定Nativeへ一致させた。検索・置換の対応はファイルMVPの残件として続ける。標準EUC-JP/JIS X0212は全17,672区点の復号・実保存byteを固定Nativeへ一致させた。M3は:normalの入力キュー/範囲/undoを実装し、1,288全状態と115実端末比較の最終検証を通過した。Ex/非同期I/O/名前展開/基本編集、正規表現、同期検索とhlsearch/incsearchに加え、同期`:s`の一般の複数行一致、空replacementでの改行結合の特別経路、固定Unicode表による大小文字変換を実装した。最新workspaceは907件/ignore0、fmt・clippy・build成功。LoadedをByteTextへ変え、新規読込/再読込/:read/保存通知/undoで原バイトの由来を保持した。非正規ASCII列の文字境界/基本編集6,920件と本文描画10,371件もNativeへ一致させた。Root復号は原byte保持/BOM候補の棄却/空ファイルを実装した。非正規ASCIIの検索器は24,192入力（23,040一致/1,152明示拒否）を通過し、捕捉の置換出力も3,920件で実保存byte/cursorをNativeへ一致させた。通常検索と置換の追加の全状態条件は残す。固定Vim 8.2.3995 bigへ置換963件が本文/cursor/全43register/71mark/元file bytes一致し、実端末のEx87件とcodec19件（合計106比較、104保存一致/readonly保持1件/設計上の拒否1件）で端末復元も成功。改行結合後の再検索、zs/zeの報告範囲、仮想末尾LFの捕捉、count-only、undo/redoと削除行のmarkを検証した。式置換`\=`は明示的に拒否する。前回flags/r/失敗時履歴/先頭barの204件も先頭へ維持した。
 
 前回までの正規表現33,391件、構文2,145件（正常一致1,765/明示拒否380）と要件別120件の証拠は維持する。Regex Parser fuzzは1,801秒・7,346,353回をクラッシュなしで完走済み。Ex Parserのe202相当のrunは1,801秒・16,671,552回・artifact0で完走したが、先頭bar修正前の証拠として区別する。修正版は2026-11-07T03:46:18Zに1,801秒・17,291,594回・artifact0で完走した。targetと呼出経路2ファイルのhash一致を確認し、パーサの証拠として扱う。置換実行のfuzzではない。引数終端保持より前の証拠として区別する。最新版の終端保持版も05:00:02Zに1,801秒/38,025,058回をクラッシュ0で完走した。
 
-`:s`の対話的な確認/区切り等、byte診断44件中10件のNative不安定な結果、global/normal/マッピング、setのローカル定義/値とファイルMVP残件、M3全体の差分条件、M4/M5、最新clone全CI/リリース検証は未達。Nativeの不安定な10件を既知の差異や対応一致へ振り替えない。goal active/PARTIAL。
+`:s`の対話的な確認/区切り等、byte診断44件中10件のNative不安定な結果、global/マッピング、setのローカル定義/値とファイルMVP残件、M3全体の差分条件、M4/M5、最新clone全CI/リリース検証は未達。Nativeの不安定な10件を既知の差異や対応一致へ振り替えない。goal active/PARTIAL。
 
 ## 作業の範囲と検証計画
 
@@ -14,7 +14,9 @@ M0/M1/M2の既存ローカル通過条件を完了。非正規UTF8の128件の�
 
 ## 次の作業
 
-最新版Ex Parser fuzzは同じsession27255でterminal0を確認済み。同-substitute-case-ex-parser-fuzz-result.jsonは05:00:02.486436Z returncode0、1,801秒/38,025,058回/elapsed1810.175483秒/RSS498MiB/corpus11666/artifact0/lock不変。現在は旧67 source manifestのうち18ファイルが変わり、Engine cells.rsも追加した。一方、targetが呼ぶ純粋parse_line/parse_addressの実装crates/rv-ex/src/lib.rsと、別ファイルの呼出先crates/rv-engine/src/search_pattern.rs、およびtarget自身のhashは一致し、Engine libのsearch_pattern再exportも同一（/tmp/rust-vim-overlong-replacement-parser-scope.json）。30分条件はこの純粋Parser closureの証拠として維持する。全manifestが最新に一致する、または読込/文字コード/置換実行をfuzzしたとは扱わない。呼出経路を変えた場合は再検証する。結果とログは/tmp/rust-vim-codec-latest-ex-parser-result.jsonと同-run.logへ保持した。
+:normalは907 Rust/1,288全状態/115pty/release性能の正式gateを通過し、チェックリストの該当項目を完了した。次は:sの対話的な確認/区切り、global/v、マッピング等のM3残件を進める。通常検索・置換の追加の全状態境界、Native不安定10件、ファイルMVP残件も維持する。M4/M5と最新cloneでの全CI/リリース検証は未達。
+
+最新版Ex Parser fuzzは同じsession27255でterminal0を確認済み。同-substitute-case-ex-parser-fuzz-result.jsonは05:00:02.486436Z returncode0、1,801秒/38,025,058回/elapsed1810.175483秒/RSS498MiB/corpus11666/artifact0/lock不変。現在は旧67 source manifestのうち21ファイルが変わり、Engine cells.rs/ex_normal.rsも追加した。一方、targetが呼ぶ純粋parse_line/parse_addressの実装crates/rv-ex/src/lib.rsと、別ファイルの呼出先crates/rv-engine/src/search_pattern.rs、およびtarget自身のhashは一致し、Engine libのsearch_pattern再exportも同一（/tmp/rust-vim-ex-normal-parser-scope.json）。30分条件はこの純粋Parser closureの証拠として維持する。全manifestが最新に一致する、または読込/文字コード/置換実行をfuzzしたとは扱わない。呼出経路を変えた場合は再検証する。結果とログは/tmp/rust-vim-codec-latest-ex-parser-result.jsonと同-run.logへ保持した。
 
 次は非正規UTF8の通常検索・置換の全状態と追加の境界を検証し、:sの対話的な確認/区切り等を進める。置換捕捉の再符号化は中間文字列と引用/改行の処理へ分け、全128列を含む3,920件の実load/:s/:w!保存/undo/redoでcursorと保存byteが一致した。検索用Match.captureは原byteのまま保持する。検索器は元11,520入力を先頭へ保った24,192入力のNative差分を通過した。内訳は範囲/原byte捕捉15,616件、指定列からの複数行検索開始7,424件、既定の数値文字構文の明示拒否1,152件である。通常検索は先に行頭の一致を選ぶEngine経路なので、この指定列の検索器比較を通常検索の完了へ読み替えない。RootのDecodedもByteTextへ変え、元の全65,792入力は本文/原byte/optionが一致した。追加1,294件では実ファイル読込からEngine通知までを通し、BOM/CRLF/行内NUL/不完全末尾/空状態と再符号化を比較した。実保存とreadonly保持はptyで別に確かめる。読込通知以降の文字境界/基本編集6,920件と本文グリッド/カーソル10,371件も再検証して一致した。期待文字列をRust側に合わせて代理文字へ変換しない。
 
@@ -22,7 +24,7 @@ M0/M1/M2の既存ローカル通過条件を完了。非正規UTF8の128件の�
 
 標準EUC-JP/JIS0212の17,672区点と、元の65,792codec/追加1,294はCI gateへ登録した。C1保存差2件は解消済み。Latin1の表現不可拒否2件だけは設計上の差として実保存を固定する。:sの対話的な確認、区切り/履歴の追加境界と元のNative不安定10件も未解決で、:s/置換文字列やファイルMVP全体のチェックは閉じない。
 
-その後、global/normal/マッピング、setのローカル定義/値、ファイル名補完/制御文字とfilename残構文へ進む。既存のEx差分をMVP各コマンド5件以上/合計100件以上のM3全体条件の達成とは扱わない。engineからrv-exへの逆依存とライブラリのI/Oを追加しない。
+その後、global/マッピング、setのローカル定義/値、ファイル名補完/制御文字とfilename残構文へ進む。既存のEx差分をMVP各コマンド5件以上/合計100件以上のM3全体条件の達成とは扱わない。engineからrv-exへの逆依存とライブラリのI/Oを追加しない。
 
 ## 最新M2の検証証拠
 
@@ -2038,3 +2040,20 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - 純粋Parserのtarget/呼出経路/再export/fuzz lockとRegexのAST/固定文字表は同-overlong-replacement-parser-scope.jsonでhash不変を確認した。旧67 source manifestは18変更と新cells.rsを含むため、全manifestが同一とは扱わない。今回の引用/置換runtimeのfuzzや、最新cloneの全CI/リリース性能を実行したとは扱わない。
 - 最終の同-overlong-replacement-expanded-ptyは同じsession55113で08:07:50.695831Z returncode0。元99比較を一字も変更せず先頭に保ち、捕捉/行内NUL/CR改行/バックスラッシュの引用/case変換/未一致NUL保持の7保存を追加した全106比較が成功した。104保存一致/readonly保持1/設計上の拒否1、全termios復元を確認した。
 - 10変更ファイルを監査する。Rust3は2先行テスト/898 workspace/3,920実保存とcursor/963全状態/106ptyへ、Python2とci.shは元99 fixture/元CI順序保持/全3,920件/新106/sh -nへ、文書4は中間表現/原典/fixture訂正/terminal値と残件へ対応する。全hashとreport、Parser closure、旧pty中止理由を/tmp/rust-vim-overlong-replacement-audit.jsonへ保持する。全Rust sourceは正式checks開始前から不変。依存、既存99pty/963差分の入力とfield、seed/corpus/artifacts、既知差異リスト、ignore/allow、timeoutは変更していない。新設単体の入力訂正はNativeの6観測と全6ケースで別途保持した。Python生成cacheだけ除去する。通常検索/置換の追加の全状態/境界、:s確認/区切り、Native不安定10件、シェルテストの一過性失敗の原因、M3他/M4/M5/最新clone全CI・リリース条件は未達。人の確認待ち5件、goal active/PARTIAL。
+
+
+## M3 :normalの入力キューと完了処理（2026-11-07、継続中）
+
+- 前turnは23bf17bで置換捕捉を実装・検証・コミットしたためprogress。作業指示/現在/次を再読した。:sの対話確認には実行の入力待ちとEx継続の変更が必要なため、独立したM3未完了項目の:normalへ進めた。全体M0〜M5/リリース条件、質問/外部送信/agent委譲なし、人の確認待ち5件を維持する。
+- 固定Nativeの/tmp/rust-vim-normal-contract-native.jsonの8観測で、現在列、明示rangeだけの行頭位置、削除後も元の反復数、未完Insert/演算子の終了、完了したVisualの維持を確認した。先行単体4件は同-ex-normal-red.logでreturncode101（未完normal後にtyped xを送るケースだけは元から成功）。InputQueueへ内部完了アクションとNormalFrameを追加した。最初は存在しないactive_buffer/execute_normal_escape呼出しでコンパイル失敗し、既存のwindow buffer/consume_keyへ接続した同-compiled-green.logは成功した。
+- 追加単体は型付き後続キーの隔離、保存待ちからの再開、空/範囲外API拒否、1,000行での量子単位のyield/実Ctrl-C/単一undoを検証した。Engine/Ex全featureも成功。Rootのex-driverへ任意のEx文字列と準備registerを渡す--commandsを追加したが、元のキー入力方式と出力fieldは保持する。
+- 最初の全1,200入力の同-ex-normal-first-nativeは08:27:20.805498Z returncode1、1差だけだった。参照ツールのnr2char(0)は空文字で、Nativeにはxxだけ、RustにはNUL xxが配送されていた。同-ex-normal-string-contract.jsonで長さ0/引数normal! xxを独立確認し、keymap.hの80 ff 58と同-keyzero-native.jsonの独立入力で正しいNULキーの挙動を確認した。differential.pyのNUL配送だけをK_ZEROへ修正した同-ex-normal-keyzero-nativeは08:37:19.362284Z returncode0、全1,200の本文/cursor/43register/71mark/元file bytesが一致した。入力や期待fieldは除去していない。
+- 40境界を加えた同-ex-normal-final-nativeは08:46:34.074284Z returncode1。空文字のケースでNativeは0byteなのにRoot側のfixtureがLF一つを作っていた。元の差は同-ex-normal-empty-fixture-failures.jsonへ保持し、入力側のファイル生成を同じ0byteへ修正した。Nativeの期待本文やmarkをRustへ合わせる変更ではない。
+- 実装の追加点検で、暗黙のEscapeが回数付きInsertの再入力をprependする前にNormalを完了させる欠陥を見つけた。同-ex-normal-count-red.logは%normal 3iXで期待XXXabc/XXXdef/XXXghiに対しXabc/3iXdef/Xghi、returncode101。Insertを閉じる前に次の完了アクションを置き、生成された再入力が尽きるまで待つ同-count-green.logは9単体すべて成功し、undo/redoも一致した。
+- 修正前の同-ex-normal-checksは08:37:02Z returncode0で906 Rust。修正後の正式な同-ex-normal-verified-checksは08:49:38.085300Z returncode0で907 tests/failed0/ignore0、fmt、workspace/all-targets/all-features clippy -D warnings、全feature/driver build、両生成器--check、ci.sh sh -nが成功した。
+- 先行する既存回帰は、同-ex-normal-existing-substituteが08:48:57.425350Z returncode0で963全状態、同-macroが08:45:21.063463Z returncode0で895全状態、同-undoが08:44:29.813470Z returncode0で809全状態、同-ptyが08:46:16.701566Z returncode0で112比較に成功した。これらは回数付きInsert修正前のrunであり、最新版全sourceで再実行したという証拠へ読み替えない。907件の正式runと最終のNormal/pty/性能は修正後のsourceへ分ける。
+
+- 最終の同-ex-normal-verified-nativeは同じsession32036で08:56:04.759769Z returncode0。元1,200入力を先頭へ保持し、40境界と回数付きInsert等48件を追加した全1,288件で、本文/cursor/43register/71mark/元file bytesが一致した。NUL配送と空ファイルfixtureの訂正は独立したNative証拠へ対応し、比較fieldや元の入力を削除していない。
+- 同-ex-normal-verified-ptyは同じsession29368で08:55:41.698018Z returncode0。元106比較を保持し、後続Ex入力をまとめて配送する6件と回数付きInsert/単一undoの3件を追加した全115比較に成功した。113保存一致/readonly保持1/設計上のLatin1拒否1、全termios復元を確認した。
+- 同-ex-normal-verified-benchは08:53:17.640298Z returncode0、cargo bench --workspace --all-features --lockedを完走。同-ex-normal-performanceも同じsession43657で08:55:33.083805Z returncode0。100,000,000 bytes/80×24/warm cache、全10条件×100 samplesで起動max2.770847ms/p99 2.438299ms、読込max ASCII177.523781/Unicode233.210098/単一行218.070149ms、入力p99最大0.916854ms/sample最大0.938464msと全絶対目標を満たした。通常挿入/Backspaceの測定であり、任意のNormalコマンドや最新cloneの最終性能を証明しない。raw JSONとreleaseは/tmp/rust-vim-ex-normal-performance.json、同-ex-normal-releaseへ保持する。
+- 16変更ファイルを監査する。Rust7は先行失敗/907 workspace/1,288全状態/115pty/性能へ、Python3とci.shはNULの独立検証/元106 fixture保持/追加gate/sh -nへ、文書5は実装契約/原典/実測と残件へ対応する。全hash、terminal report、全1,000性能samplesの再計算、純粋Parser closure、回数付きInsert修正前の既存回帰の範囲を/tmp/rust-vim-ex-normal-audit.jsonへ記録する。Rust sourceは正式checks開始前から不変。依存、既存corpus/seed/field/artifacts、既知差異、ignore/allow、目標/timeoutは変更しない。生成Python cacheだけ除去する。:normal項目だけを完了し、M3残件/M4/M5/最新clone全CI・リリース条件は未達、人の確認待ちは既存5件、goal active/PARTIAL。

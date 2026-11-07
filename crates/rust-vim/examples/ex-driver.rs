@@ -123,7 +123,37 @@ fn main() -> io::Result<()> {
         &env::current_dir()?,
     ));
     deliver(&mut editor, effects);
-    for c in fs::read_to_string(&args[2])?.chars() {
+    let input = fs::read_to_string(&args[2])?;
+    let keys = if args.get(3).map(String::as_str) == Some("--commands") {
+        let program: serde_json::Value = serde_json::from_str(&input)?;
+        if let Some(registers) = program["registers"].as_array() {
+            for register in registers {
+                let name = rv_engine::RegisterName::new(
+                    register[0].as_str().unwrap().chars().next().unwrap(),
+                )
+                .unwrap();
+                assert!(editor.set_register(
+                    name,
+                    rv_engine::Register {
+                        text: register[1].as_str().unwrap().into(),
+                        kind: if register[2] == "V" {
+                            rv_engine::RegisterKind::Linewise
+                        } else {
+                            rv_engine::RegisterKind::Charwise
+                        },
+                    }
+                ));
+            }
+        }
+        for command in program["commands"].as_array().unwrap() {
+            let effects = editor.execute_ex(command.as_str().unwrap());
+            deliver(&mut editor, effects);
+        }
+        program["keys"].as_str().unwrap_or("").to_owned()
+    } else {
+        input
+    };
+    for c in keys.chars() {
         let effects = editor.handle(Event::Key(match c {
             '\x1b' => Key::Escape,
             '\r' | '\n' => Key::Enter,
