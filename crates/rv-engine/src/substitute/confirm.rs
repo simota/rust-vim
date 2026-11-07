@@ -73,6 +73,11 @@ impl Editor {
         self.pending_substitute
             .as_ref()
             .and_then(|task| task.preview.as_ref())
+            .or_else(|| {
+                self.history_output
+                    .as_ref()
+                    .map(|output| &output.background.buffer)
+            })
             .unwrap_or_else(|| self.buffer())
     }
     pub fn defer_substitute(&mut self, after: &str) {

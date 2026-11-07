@@ -229,3 +229,26 @@ fn backspace_at_a_short_acknowledgement_reenters_mapping_resolution() {
     assert_eq!(editor.cursor(), (0, 1));
     assert_eq!(editor.buffer().text(), "Aabcdef\nnext");
 }
+struct DeleteFirstLine;
+impl rv_engine::ExHandler for DeleteFirstLine {
+    fn execute(&self, editor: &mut Editor, command: &str) -> Result<Vec<Effect>, String> {
+        assert_eq!(command, "d");
+        editor.execute_line_operator(rv_engine::Operator::Delete, 0..1, None)?;
+        Ok(Vec::new())
+    }
+}
+#[test]
+fn a_continuation_changes_the_body_while_the_list_keeps_its_original_background() {
+    let mut editor = Editor::with_text("abcdef\nnext\nthird".into())
+        .with_ex_handler(std::rc::Rc::new(DeleteFirstLine));
+    editor.set_time(1000);
+    input(&mut editor, "x");
+    let Effect::FormatHistoryTimes { request, .. } = editor.execute_undolist("d").remove(0) else {
+        panic!("format request")
+    };
+    finish(&mut editor, request, 1);
+    assert_eq!(editor.buffer().text(), "next\nthird");
+    assert_eq!(editor.presentation_buffer().text(), "bcdef\nnext\nthird");
+    input(&mut editor, "\r");
+    assert_eq!(editor.presentation_buffer().text(), "next\nthird");
+}

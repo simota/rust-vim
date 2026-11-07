@@ -1,9 +1,27 @@
 use crate::{CommandLineEcho, Editor, Effect, Key, QueuedKey, RequestId};
-use rv_core::{IoError, UndoBranch};
+use rv_core::{Buffer, IoError, UndoBranch};
 use unicode_segmentation::UnicodeSegmentation;
 use unicode_width::UnicodeWidthStr;
 
+pub(super) struct HistoryBackground {
+    pub(super) buffer: Buffer,
+    cursor: (usize, usize),
+    viewport: (usize, usize),
+}
+impl HistoryBackground {
+    fn capture(editor: &Editor) -> Self {
+        let window = editor
+            .window(editor.active_window_id())
+            .expect("active window");
+        Self {
+            buffer: Buffer::from_snapshot(editor.presentation_buffer().snapshot()),
+            cursor: editor.cursor(),
+            viewport: (window.topline(), window.top_screen_row()),
+        }
+    }
+}
 pub struct HistoryOutput {
+    pub(super) background: HistoryBackground,
     raw_lines: Vec<String>,
     lines: Vec<String>,
     shown: usize,
@@ -53,11 +71,12 @@ impl HistoryOutput {
         }
         output
     }
-    fn new(lines: Vec<String>, columns: u16, rows: u16) -> Self {
+    fn new(lines: Vec<String>, columns: u16, rows: u16, background: HistoryBackground) -> Self {
         let page_end = usize::from(rows.saturating_sub(1)).max(1);
         let wrapped = Self::wrap(&lines, columns);
         let shown = wrapped.len().min(page_end);
         Self {
+            background,
             raw_lines: lines,
             lines: wrapped,
             shown,
@@ -89,8 +108,26 @@ pub(super) struct PendingHistoryOutput {
     input: Option<QueuedKey>,
     silent: bool,
     previous_command: Option<String>,
+    background: HistoryBackground,
 }
 impl Editor {
+    pub fn take_history_restore_viewport(&mut self) -> Option<(usize, usize)> {
+        self.history_restore_viewport.take()
+    }
+    pub fn presentation_cursor(&self) -> (usize, usize) {
+        self.history_output
+            .as_ref()
+            .map_or_else(|| self.cursor(), |output| output.background.cursor)
+    }
+    pub fn presentation_viewport(&self) -> (usize, usize) {
+        self.history_output.as_ref().map_or_else(
+            || {
+                let window = self.window(self.active_window_id()).expect("active window");
+                (window.topline(), window.top_screen_row())
+            },
+            |output| output.background.viewport,
+        )
+    }
     pub fn history_output(&self) -> Option<&HistoryOutput> {
         self.history_output.as_ref()
     }
@@ -109,6 +146,7 @@ impl Editor {
                     vec!["Nothing to undo".into(); 2],
                     self.cols,
                     self.rows,
+                    HistoryBackground::capture(self),
                 ));
             } else {
                 let mut echo = CommandLineEcho::snapshot("", "Nothing to undo", self.cols);
@@ -139,6 +177,7 @@ impl Editor {
             input: self.current_input,
             silent: self.input_silent,
             previous_command: self.last_command.clone(),
+            background: HistoryBackground::capture(self),
         });
         vec![Effect::FormatHistoryTimes {
             request,
@@ -202,7 +241,12 @@ impl Editor {
         if let Some(output) = self.history_output.as_mut() {
             output.append(rows, self.cols);
         } else {
-            self.history_output = Some(HistoryOutput::new(rows, self.cols, self.rows));
+            self.history_output = Some(HistoryOutput::new(
+                rows,
+                self.cols,
+                self.rows,
+                pending.background,
+            ));
         }
         let mut effects = if pending.continuation.is_empty() {
             Vec::new()
@@ -248,6 +292,7 @@ impl Editor {
                 return Vec::new();
             }
             if matches!(key, Key::Char('q' | '\x03') | Key::Escape) {
+                self.history_restore_viewport = Some(output.background.viewport);
                 self.cancel_normal();
                 self.cancel_global();
                 self.input.clear();
@@ -265,6 +310,7 @@ impl Editor {
             self.history_output = Some(output);
             return Vec::new();
         }
+        self.history_restore_viewport = Some(output.background.viewport);
         self.command_line_echo = None;
         if matches!(
             key,

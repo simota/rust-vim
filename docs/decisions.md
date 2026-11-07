@@ -1135,3 +1135,9 @@ literal高速経路のbyte終端がUTF-8途中/行外となる場合は、以前
 - undolistのNative9画面観測で、100秒未満は相対秒、100秒以上12時間未満はlocalの時分秒、12時間以上はlocalの日付と時分秒になる。OSのtimezone/DSTをcore/engineへ持ち込まないため、取得済みのnowとheader timestampsをEffectでRootへ渡し、書式化結果をEventで戻す。
 - Rootは既存lock/cacheにあるlibc 0.2.191を直接依存として固定し、localtime_r/strftimeとtzsetのFFIを小さいRoot moduleに閉じ込める。core/engineにはUnix秒だけを持たせる。libcの他バージョンや新しい外部crateは取得しない。関数結果のNULL/長さ/UTF8を確認し、エラーを戻す。
 - 見直し条件はLinux以外の対象追加、Nativeとのtimezone/DST/表示境界の反例、またはRoot内のlocale変更APIを追加した場合。比較では子プロセスごとにTZを設定し、テスト実行プロセスのglobal環境を書き換えない。
+
+## undolistの表示背景を履歴と分けて保持する（2026-11-08）
+
+- 一覧の後続barで編集しても、Nativeは表示開始前の本文をスクロールした背景へ一覧を重ねる。実本文へ編集を反映する時点は変えず、一覧開始時の共有Snapshot・cursor・viewportだけを一時的なHistoryBackgroundに保持する。undoノードへSnapshotを追加しない。
+- Viewは既存presentation_bufferと同じ境界でpresentation_cursor/viewportを読む。一覧中は実cursorへ画面を追従させず、一覧終了直後は旧viewportから現在cursorを下端へ収める一度限りの復元要求を使う。M1で決めた通常の遠いジャンプの規則と元テストは維持する。
+- 見直し条件はNativeの背景/スクロールの反例、複数windowの導入、または表示中に別bufferへ移る継続の追加。Nativeの部分再描画で残る古い行、長いコマンド行の右側残存、:normal生成入力と一覧待機の干渉は未解消として進捗へ残す。

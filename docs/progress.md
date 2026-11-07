@@ -16,7 +16,7 @@ M0/M1/M2の既存ローカル通過条件を完了。非正規UTF8の128件の�
 
 ## 次の作業
 
-時刻suffixと枝の直前の状態表現はb84912dへコミット済み。undolistの一覧/Enter待ち/ページ送りの正式gateを通過した。最終ページj/d/fとBS mappingの固定gateも通過した。次はbar後続編集時に一覧の背景が編集後の本文へ先に切り替わる点と、Enter後の部分描画境界を進める。独立Native6件の保存境界予測は全的中した。時刻suffix/undolist、既存のmap照会/UI/set/ファイル/シェル/置換境界とM4/M5/最新clone条件も残す。
+時刻suffixと枝の直前の状態表現はb84912dへコミット済み。undolistの一覧/Enter待ち/ページ送りの正式gateを通過した。最終ページj/d/fとBS mappingの固定gateも通過した。bar後続編集時の背景保持と一覧終了時のviewport復元も1068 Rust/164状態/137画面を通過した。次は:normal生成入力が一覧を閉じる入力コンテキストと、Enter後の部分描画境界を進める。独立Native6件の保存境界予測は全的中した。時刻suffix/undolist、既存のmap照会/UI/set/ファイル/シェル/置換境界とM4/M5/最新clone条件も残す。
 
 global/vは原byte修正後の924 Rust/969全状態/128実保存とcursor/126pty/release性能が正式gateを通過し、該当チェックを完了した。確認付き置換と:&/:~は正式480全状態/944 Rust/145確認端末保存/30分Ex Parser fuzzを通過した。既存置換963、global969、normal1,288、126pty、性能、30分fuzzを同じ最新版で通過し監査も完了した。マッピングcoreのtrie/待機/noremapの3チェックを完了した。modifier/WORD/query/C1修正を含む350全状態、973 Rust/ignore0、18マッピングptyと最新性能を通過し、固定版の480確認/963置換/969global/1,288normal/元126pty/145確認保存も全て完走した。30変更ファイルと全原データのhash監査も成功した。属性/buffer-local/silent/scriptとAlt修正、:undoの基本入口を追加し、最新992 Rust/ignore0、576全状態、47pty、9×6段階の80セル/cursor、元回帰/性能/30分pure Ex Parser fuzzを通過した。33変更ファイルの監査も成功した。設定Ex行の表示保持と記録停止の表示取消しは、996 Rust/ignore0、576全状態、47pty、18入力/108画面、全既存回帰と最新release性能/benchの正式gateと11変更ファイルの監査を通過した。vmapが持つSelect共有modeの8反例は解消し、最新1000 Rust/ignore0、591全状態、47pty、108画面、元回帰/最新release性能/benchと7変更ファイルの監査を通過した。元576入力と追加15独立Native予測をすべて保持した。次は残るM3の設定/ファイルMVP/シェル/undo Exを進め、表示の残件も保持する。silent resize直後cursor、Native undo報告、照会のmode統合/特殊キー等も残す。Nativeの元失敗は保持し、設定コマンド行/M3全体をまだ閉じない。:s区切り/履歴追加境界、通常検索・置換の追加の全状態/byte境界、setの定義/ローカル値とファイルMVP残件も保持する。Native不安定10件とシェルtest一過性失敗の原因も維持する。M3全体/M4/M5/最新cloneの全CI・リリース条件は未達。
 
@@ -2467,3 +2467,22 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - ack-pty/session14265は20:02:32Z returncode0、元49入力/期待/timeoutを保持し、全保存byte/termios一致。ack-performance/session72808は20:01:56Z returncode0、100MB/80×24/warm/全10条件×100sampleで起動max26.391101/p99 16.501655ms、open max ASCII391.610216/Unicode239.369679/単一行218.850124ms、input p99最大1.003493/sample最大3.333811msで全目標内。前回より大きい測定値もそのまま残し、再試行で良い値へ置換しない。release SHA256=80251e031498d7f6f0fbd5f2bba7ac3068441de77cc09511c978d385e8697815。
 - 最後のack-bench/session19134は20:03:23Z returncode0でworkspace/all-features/lockedを完走した。全6元handleと追加BS実ptyのterminal0を確認し、366固定sourceは全run中不変だった。今回の新条件に入らない旧全状態回帰は親1e013923の固定gateへ明確に分け、新版で再実行したとは言わない。
 - 解消したのは一覧の最終ページのj/d/f消費と、短い待機のBackspaceを通常mappingへ戻す点である。bar部分再描画、Normalの無割当BS/Ctrl-F、Escape mapping観測の診断、特殊キー/resize等の残件は保持し、undo ExチェックとM3全体/M4/M5/最新clone全CI・リリース条件を未完了のまま残す。人の確認待ちは既存5件、goal active/PARTIAL。
+
+## undolistの後続編集と表示背景（2026-11-08、未コミット）
+
+- ack境界の5ファイルは6f1dc38d1a720549c6dee083302a02383735a860へコミットし、clean worktreeを確認した。監査はCOMMITTED_UNDOLIST_ACK_BOUNDARIES_COMPONENT_GATESへ更新し、コミット前JSONも保持した。
+- bar後の背景のRoot先行テストをEngine/Viewへ1件ずつ追加した。両方がruntime失敗し、Engineのpresentation_bufferは編集後本文を返し、Viewの先頭はNative thirdに対してfourthとなった。原logは/tmp/rust-vim-undolist-background-first-red.logと同-background-view-red.log。
+- 履歴表示の開始時にBuffer::from_snapshotで本文/raw bytesを共有し、表示用cursor/viewportも保持するHistoryBackgroundを追加した。既存presentation_bufferへ接続し、Viewはpresentation_cursor/viewportで背景を描く。一覧中は実本文cursorに追従してviewportを動かさず、highlightのoffsetも実際に描いたpresentation_bufferを使う。後続編集は実Bufferへ直ちに反映したままにし、一覧を閉じると表示用snapshotを外す。Engine12/View6の先行テストは成功した。
+- 独立Nativeでundolist後に1行コピーを50回続けた1入力4全画面を取得し、内部screenstringとvt100の一致を確認した（background-grow-native/session92304、20:07:30Z returncode0、/tmp/rust-vim-undolist-background-grow-native.json）。一覧中は元のthird/fourth/fifthが背景に残り、Enter後は末尾行が画面22へ表示される。長いEx commandの残りが一覧行の右側に残る別のNative表示も観測した。元データを保持し、この右側残存までRoot一致したとは扱わない。
+- 50コピーの追加Viewテストは背景保持を通過したが、Enter後のNative cursor22に対しRoot cursor0でruntime失敗した。M1の既存design/decisionsは遠いジャンプ先を画面先頭へ置く意図的な規則で、元17 viewport testもこれを固定している。元期待は変更せず、一覧終了直後だけ旧viewportから下端へ収める一度限りの復元要求を追加した。追加7 Viewと元17 renderは同-background-growth-second-green.log/同-background-original-viewport-tests.logで成功した。通常の遠いジャンプの期待を弱めていない。
+- Nativeのbar後のstale行、長いEx commandの右側残存、Normal無割当BS/Ctrl-FとEscape mappingの診断、特殊キー/resize等はまだ残る。新background版のfull workspace/全画面/状態/pty/性能/監査はこれからであり、undo Exチェックもgoalも閉じない。
+
+- 背景の追加8入力32全画面はbackground-bar-first/session94306で20:13:04Z returncode1。観測自体は全8完走し、delete-first/second/branch-deleteはlistedが一致してEnter/motionの古い行だけが不一致となった。delete-last/replace-first/replace-second/yankは全4画面一致した。normal-deleteはlistedから不一致で、Rootの:normal生成キーが一覧待機への回答として流れ、一覧自体を閉じる別の入力コンテキスト問題だった。予測した5完全一致に対し4完全一致であり、この外れを保持する。全Native/Rootセル/footer/cursor/原ANSIは/tmp/rust-vim-undolist-background-bar-first.jsonへ残し、fieldや観測段階を省いて成功へ振り替えない。
+- Engine/Viewの変更crate全テストは/tmp/rust-vim-undolist-background-changed-crates.logで成功した。新しいCore Snapshotの用途は一時的な表示だけであり、undoノードは従来の差分のまま。背景共有と一覧終了時の復元要求の判断をdecisionsへ記録した。正式26画面/164状態とfull workspace/保存/性能のgateを次に実行する。
+
+- 背景版の366 source/driver/script/Cargoを/tmp/rust-vim-undolist-background-frozen-source.jsonへ固定した。親gateからの変更は6ファイルで、undo/parser/Cargo/Root I/Oは不変。正式handleはchecks46545/states74649/screen92996/pty48425/confirm-pty8824/mapping-screen32109/performance82495/bench22139。
+- background-checks/session46545は20:16:51Z returncode0、1068 Rust/ignore0とfmt/clippy/build/生成器/sh-n成功。states/session74649は20:17:13Z returncode0で164全状態/履歴5値/元file一致。screen/session92996は20:17:12Z returncode0で26入力137全画面、mapping-screen/session32109は20:17:11Z returncode0で既存18入力108画面、confirm-pty/session8824は20:17:21Z returncode0で145保存/端末復元が成功した。元handleのterminal0を確認した。
+
+- background-pty/session48425は20:18:17Z returncode0、元49保存/期待/timeoutを保持して全byte/termios一致。background-performance/session82495は20:17:41Z returncode0、100MB/80×24/warm/全10条件×100sampleで起動max19.607550/p99 12.310108ms、open max ASCII424.395312/Unicode242.080478/単一行229.537230ms、input p99最大1.043919/sample最大1.064506msで全目標内。release SHA256=19b15ed491c72e47198a379f6f622a3402e10863a1ed8288f1d58bcc5bdbc331。
+- 最後のbackground-bench/session22139は20:19:06Z returncode0、workspace/all-features/lockedを完走した。全8正式handleのterminal0を同じhandleで確認し、366 sourceは全run中不変だった。
+- 次のnormal-screen-contract/session81110は20:17:45Z returncode1、6入力24画面の全観測を完走した。normal x/normal! x/normal mapped Q/normal @a/normal内のundolist mappingの5入力でRootが一覧を閉じる不一致が出た。normal! Qは全画面一致した。後者は非再マップのQという別コマンドの挙動も含むため、単に全generated入力を一覧の回答から外せば6件とも一致すると断定しない。原データは/tmp/rust-vim-undolist-normal-screen-contract.json、先行Engine案は/tmp/rust-vim-undolist-normal-output-test-draft.rs。固定gate中のruntimeは変更していない。

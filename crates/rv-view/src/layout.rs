@@ -98,7 +98,9 @@ fn tab_end(editor: &Editor) -> bool {
     match editor.mode() {
         rv_engine::Mode::Normal => true,
         rv_engine::Mode::Insert => false,
-        rv_engine::Mode::Visual { anchor, .. } => editor.cursor() > (anchor.line, anchor.byte),
+        rv_engine::Mode::Visual { anchor, .. } => {
+            editor.presentation_cursor() > (anchor.line, anchor.byte)
+        }
     }
 }
 
@@ -111,19 +113,13 @@ fn render_buffer_with(editor: &Editor, frame: &mut Frame, mut index: Option<&mut
     if cols == 0 || height == 0 {
         return;
     }
-    let cursor = editor.cursor();
-    let topline = editor
-        .window(editor.active_window_id())
-        .expect("active window")
-        .topline();
+    let cursor = editor.presentation_cursor();
+    let (topline, top_screen_row) = editor.presentation_viewport();
     let mut painter = Painter {
         frame,
         cols,
         height,
-        skip: editor
-            .window(editor.active_window_id())
-            .expect("active window")
-            .top_screen_row(),
+        skip: top_screen_row,
         logical_cursor: None,
         native_row: 0,
         tab_end: tab_end(editor),
@@ -189,7 +185,7 @@ fn render_buffer_with(editor: &Editor, frame: &mut Frame, mut index: Option<&mut
                 matches: highlights,
                 current: preview.filter(|_| editor.visual_selection().is_none()),
                 offset: editor
-                    .buffer()
+                    .presentation_buffer()
                     .pos_to_byte(rv_core::Pos { line, byte: 0 })
                     .expect("painted line"),
             }),
@@ -447,14 +443,19 @@ fn ensure_with(
     editor: &mut Editor,
     mut measure: impl FnMut(&Editor, usize, Option<usize>) -> (usize, usize),
 ) {
+    if editor.history_output().is_some() {
+        return;
+    }
     let window = editor
         .window(editor.active_window_id())
         .expect("active window");
     let viewport = (window.topline(), window.top_screen_row());
+    let restore = editor.take_history_restore_viewport();
     let (top, skip) = ensure_geometry(
         editor.dimensions(),
-        editor.cursor(),
-        viewport,
+        editor.presentation_cursor(),
+        restore.unwrap_or(viewport),
+        restore.is_some(),
         |line, cursor| measure(editor, line, cursor),
     );
     editor.set_viewport(top, skip);
@@ -463,6 +464,7 @@ fn ensure_geometry(
     dimensions: (u16, u16),
     cursor: (usize, usize),
     viewport: (usize, usize),
+    restore_history: bool,
     mut measure: impl FnMut(usize, Option<usize>) -> (usize, usize),
 ) -> (usize, usize) {
     let (cols, rows) = dimensions;
@@ -472,8 +474,15 @@ fn ensure_geometry(
     }
     let (line, byte) = cursor;
     let (mut top, mut skip) = viewport;
-    if line < top || line - top >= height {
+    if line < top {
         top = line;
+        skip = 0;
+    } else if line - top >= height {
+        top = if restore_history {
+            line.saturating_sub(height - 1)
+        } else {
+            line
+        };
         skip = 0;
     }
     let mut row = measure(line, Some(byte)).1;
@@ -509,6 +518,7 @@ pub fn scroll_substitute_confirmation(
         dimensions,
         (cursor.line, cursor.byte),
         viewport,
+        false,
         |line, at| measure(buffer.line_content(line).unwrap(), cols, at, true),
     );
     let (top, _skip) = viewport;

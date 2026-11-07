@@ -129,3 +129,71 @@ fn an_invalid_more_response_displays_the_native_help_and_cursor() {
     input(&mut editor, "j");
     assert_eq!(row(&frame(&editor), 23), "-- More --");
 }
+struct DeleteFirstLine;
+impl rv_engine::ExHandler for DeleteFirstLine {
+    fn execute(&self, editor: &mut Editor, command: &str) -> Result<Vec<Effect>, String> {
+        assert_eq!(command, "d");
+        editor.execute_line_operator(rv_engine::Operator::Delete, 0..1, None)?;
+        Ok(Vec::new())
+    }
+}
+#[test]
+fn a_bar_continuation_keeps_the_pre_edit_background_below_the_list() {
+    let mut editor = editor().with_ex_handler(std::rc::Rc::new(DeleteFirstLine));
+    input(&mut editor, "x");
+    let Effect::FormatHistoryTimes { request, .. } = editor.execute_undolist("d").remove(0) else {
+        panic!("format request")
+    };
+    editor.handle(Event::HistoryTimesFormatted {
+        request,
+        result: Ok(vec!["0 seconds ago".into()]),
+    });
+    assert_eq!(editor.buffer().text(), "next\nthird\nfourth\nfifth");
+    assert_eq!(row(&frame(&editor), 0), "third");
+    let mut renderer = rv_view::Renderer::default();
+    renderer.prepare(&mut editor);
+    let mut cached = Frame::new(80, 24);
+    renderer.render(&editor, &mut cached);
+    assert_eq!(row(&cached, 0), "third");
+    assert_eq!(row(&cached, 21), "number changes  when               saved");
+}
+struct CopyFirstLineFiftyTimes;
+impl rv_engine::ExHandler for CopyFirstLineFiftyTimes {
+    fn execute(&self, editor: &mut Editor, command: &str) -> Result<Vec<Effect>, String> {
+        assert_eq!(command, "grow");
+        for _ in 0..50 {
+            let end = editor.buffer().line_count();
+            editor.transfer_lines(rv_engine::LineTransfer::Copy, 0..1, end)?;
+        }
+        Ok(Vec::new())
+    }
+}
+#[test]
+fn a_longer_continuation_body_does_not_move_the_history_background_viewport() {
+    let mut editor = editor().with_ex_handler(std::rc::Rc::new(CopyFirstLineFiftyTimes));
+    input(&mut editor, "x");
+    let Effect::FormatHistoryTimes { request, .. } = editor.execute_undolist("grow").remove(0)
+    else {
+        panic!("format request")
+    };
+    editor.handle(Event::HistoryTimesFormatted {
+        request,
+        result: Ok(vec!["0 seconds ago".into()]),
+    });
+    assert_eq!(editor.buffer().line_count(), 55);
+    assert_eq!(editor.cursor(), (54, 0));
+    assert_eq!(editor.presentation_buffer().line_count(), 5);
+    assert_eq!(editor.presentation_cursor(), (0, 0));
+    assert_eq!(editor.presentation_viewport(), (0, 0));
+    let mut renderer = rv_view::Renderer::default();
+    renderer.prepare(&mut editor);
+    let mut cached = Frame::new(80, 24);
+    renderer.render(&editor, &mut cached);
+    assert_eq!(row(&cached, 0), "third");
+    assert_eq!(row(&cached, 21), "number changes  when               saved");
+    input(&mut editor, "\r");
+    renderer.prepare(&mut editor);
+    renderer.render(&editor, &mut cached);
+    assert_eq!(editor.presentation_buffer().line_count(), 55);
+    assert_eq!(cached.cursor(), Some((0, 22)));
+}
