@@ -94,6 +94,29 @@ for pattern in [r'a\nb\nc', r'a\n\zsb', r'a\ze\nb', r'\_.\+']:
             cases.append(('a\nb\nc\ntail',
                           'ggma mAjmbmBjmc mCvgg\x1b:%s/' + pattern + '/' + replacement + '/g\r' + suffix))
 
+for initial in ['a\nb\nc', '日\n本\n末', '\na\n', '']:
+    for span in ['%', '1']:
+        for flags in ['', 'g', 'p', 'l', '#', 'g ', 'gg', '&']:
+            for suffix in ['', 'u', 'u\x12']:
+                cases.append((initial, 'G$ma:' + span + 's/\\n//' + flags + '\r' + suffix))
+for command in [r's/a/X/g | %s/\n//', r's/a/X/n | %s/\n//g',
+                r's/a/X/g | %s/\n// | s/b/~/', r's/a/X/ | %s/\n// | s',
+                r's/a/X/g | %s/\n//g | s/b/Y/&', r's/a/X/g | %s/\n//g  | s/b/Y/&']:
+    cases.append(('a a\nb b\nc', ':' + command + '\r'))
+
+for initial in ['a\nbb\nlongword', 'abc\n\n', ' \n日本\n  tail']:
+    for span in ['%', '1', '$']:
+        for suffix in ['', 'u', 'u\x12']:
+            cases.append((initial, 'G$ma:' + span + 's/\\n//g\r' + suffix))
+
+for tail in ['|set ic', '"note', ' "note', 'g|set ic', 'g"note', 'g "note',
+             'g"note|s/a/Q/', '"note|s/a/Q/']:
+    for suffix in ['', 'u', 'u\x12']:
+        cases.append(('a\nb\nc', 'G$ma:%s/\\n//' + tail + '\r' + suffix))
+
+for initial in ['longword\nb', 'longword\n日']:
+    cases.append((initial, 'gg$ma:$s/\\n//g\r'))
+
 failures = []
 observations = []
 for index, (initial, keys) in enumerate(cases):

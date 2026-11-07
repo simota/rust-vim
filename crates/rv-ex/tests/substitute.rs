@@ -4,6 +4,55 @@ fn editor(text: &str) -> Editor {
     Editor::with_text(text.into()).with_ex_handler(Rc::new(rv_ex::Executor))
 }
 #[test]
+fn empty_newline_substitution_uses_join_columns_and_preserves_saved_flags() {
+    let mut e = editor("a\nb\nc");
+    e.execute_ex(r"%s/\n//g");
+    assert_eq!(e.buffer().text(), "abc");
+    assert_eq!(e.cursor(), (0, 2));
+    assert_eq!(e.mark('['), Some(rv_core::Pos { line: 0, byte: 1 }));
+    assert_eq!(e.mark(']'), Some(rv_core::Pos { line: 0, byte: 3 }));
+    assert_eq!(e.mark('.'), Some(rv_core::Pos { line: 1, byte: 0 }));
+    let mut history = editor("a a\nb");
+    history.execute_ex(r"s/a/X/g | %s/\n//");
+    assert!(history.previous_substitute_options().global);
+    history.execute_ex(r"s/b/~/");
+    assert_eq!(history.buffer().text(), "X XX");
+}
+#[test]
+fn whitespace_after_empty_newline_substitution_selects_the_general_path() {
+    let mut e = editor("a\nb\nc");
+    e.execute_ex("%s/\\n//g ");
+    assert_eq!(e.buffer().text(), "abc");
+    assert_eq!(e.cursor(), (0, 0));
+    assert_eq!(
+        rv_ex::parse_next("s/\\n//g ").unwrap().unwrap().0.arguments,
+        "/\\n//g "
+    );
+}
+#[test]
+fn a_bar_or_comment_after_join_flags_selects_the_general_substitution_path() {
+    for command in [
+        "%s/\\n//g|set ic",
+        "%s/\\n//g\"comment",
+        "%s/\\n//\"comment",
+    ] {
+        let mut e = editor("a\nb\nc");
+        e.execute_ex(command);
+        assert_eq!(e.buffer().text(), "abc");
+        assert_eq!(e.cursor(), (0, 0), "{command}");
+    }
+}
+#[test]
+fn a_join_with_no_following_line_clamps_the_old_cursor_column() {
+    for text in ["longword\nb", "longword\n日"] {
+        let mut e = editor(text);
+        e.set_cursor(rv_core::Pos { line: 0, byte: 7 });
+        e.execute_ex(r"$s/\n//g");
+        assert_eq!(e.cursor(), (1, 0));
+        assert_eq!(e.buffer().text(), text);
+    }
+}
+#[test]
 fn multiline_substitution_revisits_the_joined_suffix_and_virtual_final_newline() {
     for (text, command, expected) in [
         ("a\nb\nc", r"%s/\n/X/", "aXbXcX"),

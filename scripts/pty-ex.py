@@ -104,6 +104,9 @@ fixtures += [
     (r'%s/\n/&/g | wq', {'input': edited + b'\n'}, False),
     (r's/X/X\r/ | 1s/X\n日/Y/ | wq', {'input': b'Y\n'}, False),
     (r'%s/\n/X/n | wq', {'input': edited}, False),
+    (r's/X/X\r/ | %s/\n//g' + '\r:wq', {'input': edited}, False),
+    (r'%s/\n//g' + '\r:wq', {'input': edited}, False),
+    (r's/X/X\r/ | %s/\n//g ' + '\r:wq', {'input': edited}, False),
 ]
 
 

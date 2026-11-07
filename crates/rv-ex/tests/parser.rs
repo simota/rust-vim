@@ -164,8 +164,8 @@ fn normal_global_vglobal_and_shell_own_the_remaining_bars() {
 #[test]
 fn substitute_fields_protect_bars_and_a_leading_bar_starts_a_tail() {
     for (line, expected) in [
-        (r"s/a|b/x|y/g | set nu", r"/a|b/x|y/g"),
-        (r"s/a\/b/x\|y/ | set nu", r"/a\/b/x\|y/"),
+        (r"s/a|b/x|y/g | set nu", r"/a|b/x|y/g "),
+        (r"s/a\/b/x\|y/ | set nu", r"/a\/b/x\|y/ "),
     ] {
         let commands = parse_line(line).unwrap();
         assert_eq!(commands.len(), 2, "{line}");
@@ -214,7 +214,7 @@ fn normal_preserves_trailing_space_as_a_key_and_maps_preserve_quotes() {
 fn substitute_bang_is_a_delimiter_and_read_bang_is_force_syntax() {
     let commands = parse_line("s!a!b! | r!echo x").unwrap();
     assert!(!commands[0].force);
-    assert_eq!(commands[0].arguments, "!a!b!");
+    assert_eq!(commands[0].arguments, "!a!b! ");
     assert!(commands[1].force);
     assert_eq!(commands[1].arguments, "echo x");
 }
@@ -244,7 +244,7 @@ fn substitute_preserves_unterminated_replacement_space_and_scans_collections() {
     assert_eq!(commands[0].arguments, "/a/  ");
     let commands = parse_line("s/[a/|]/x|y/ | set nu").unwrap();
     assert_eq!(commands.len(), 2);
-    assert_eq!(commands[0].arguments, "/[a/|]/x|y/");
+    assert_eq!(commands[0].arguments, "/[a/|]/x|y/ ");
     assert_eq!(commands[1].command.name, "set");
 }
 

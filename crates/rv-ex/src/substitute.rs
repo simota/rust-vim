@@ -36,6 +36,13 @@ pub(super) fn execute(
         replacement = Some(close.map_or(rest, |end| &rest[..end]));
         rest = close.map_or("", |end| &rest[end + delimiter.len_utf8()..]);
     }
+    if pattern == Some(r"\n")
+        && command.terminator.is_none()
+        && replacement == Some("")
+        && matches!(rest, "" | "g" | "p" | "l" | "#")
+    {
+        return editor.substitute_join(range.first.max(1) - 1..range.last.max(1), rest);
+    }
     let mut options = if let Some(flags) = rest.strip_prefix('&') {
         rest = flags;
         editor.previous_substitute_options()

@@ -154,6 +154,104 @@ fn native_offset(text: &ByteText, at: usize) -> usize {
 }
 
 impl Editor {
+    /// 明示的な :s/\n// の特別経路。保存済みflagsと展開済みreplacementは保つ。
+    pub fn substitute_join(
+        &mut self,
+        lines: std::ops::Range<usize>,
+        flags: &str,
+    ) -> Result<(), String> {
+        if lines.is_empty() || lines.end > self.buffer().line_count() {
+            return Err("行番号が範囲外です".into());
+        }
+        let options = self.previous_substitute_options();
+        self.prepare_substitute(Some(""), options)?;
+        self.previous_substitute
+            .as_mut()
+            .expect("prepared join")
+            .pattern = Some(r"\n".into());
+        self.set_search_pattern(r"\n".into());
+        let first = lines.start;
+        let count = (lines.end + 1).min(self.buffer().line_count()) - first;
+        let (_, byte) = self.cursor();
+        self.set_cursor(Pos { line: first, byte });
+        if count < 2 {
+            let content = self.buffer().line_content(first).expect("join row");
+            if self.cursor().1 == content.len_bytes() {
+                let byte = content.previous_boundary(content.len_bytes()).unwrap_or(0);
+                self.set_cursor(Pos { line: first, byte });
+            }
+            return Ok(());
+        }
+        let before = Pos { line: first, byte };
+        self.with_context_marks(|buffer| buffer.save_undo_lines(first, count, before));
+        let first_column = self
+            .buffer()
+            .line_content(first)
+            .expect("join row")
+            .len_bytes();
+        let mut last_column = first_column;
+        for _ in 1..count {
+            let start = self
+                .buffer()
+                .pos_to_byte(Pos {
+                    line: first,
+                    byte: 0,
+                })
+                .expect("join row");
+            last_column = self
+                .buffer()
+                .line_content(first)
+                .expect("join row")
+                .len_bytes();
+            let at = start + last_column;
+            self.with_context_marks(|buffer| {
+                buffer.apply(Transaction {
+                    edits: vec![Edit {
+                        range: at..at + 1,
+                        text: ByteText::from(""),
+                    }],
+                    mark_policy: MarkPolicy::Join,
+                    undo_save: UndoSave::Continue,
+                    cursor_before: before,
+                    cursor_after: Pos {
+                        line: first,
+                        byte: last_column,
+                    },
+                })
+            });
+        }
+        let end_column = self
+            .buffer()
+            .line_content(first)
+            .expect("joined row")
+            .len_bytes();
+        let id = self.windows[self.active_window].buffer;
+        self.buffers[id].set_operation_marks(
+            Pos {
+                line: first,
+                byte: first_column,
+            },
+            Pos {
+                line: first,
+                byte: end_column,
+            },
+        );
+        self.buffers[id].set_change_mark(Pos {
+            line: first + 1,
+            byte: 0,
+        });
+        let content = self.buffer().line_content(first).expect("joined row");
+        let byte = if last_column == content.len_bytes() {
+            content.previous_boundary(last_column).unwrap_or(0)
+        } else {
+            last_column
+        };
+        self.set_cursor(Pos { line: first, byte });
+        if matches!(flags, "p" | "l" | "#") {
+            self.report_current_line(flags == "#", flags == "l");
+        }
+        Ok(())
+    }
     pub fn previous_substitute_options(&self) -> SubstituteOptions {
         self.previous_substitute
             .as_ref()

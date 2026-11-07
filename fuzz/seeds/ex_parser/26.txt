@@ -1,0 +1,2 @@
+%s/\n//g|set ic
+s/\n//g"note|s/a/Q/

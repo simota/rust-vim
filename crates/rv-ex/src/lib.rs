@@ -143,6 +143,8 @@ pub struct ParsedCommand<'a> {
     pub command: &'static CommandDef,
     pub force: bool,
     pub arguments: &'a str,
+    /// 引数を切った文字。:sの特別結合はbar/commentがある場合は選ばない。
+    pub terminator: Option<char>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -466,10 +468,11 @@ pub fn parse_next(input: &str) -> Result<Option<(ParsedCommand<'_>, &str)>, Pars
     } else {
         argument_end(arguments, command)
     };
+    let terminator = arguments[end..].chars().next();
     let raw = &arguments[..end];
     let arguments = if command.bar_policy == BarPolicy::Keep
         || read_shell
-        || (command.bar_policy == BarPolicy::Substitute && substitute_fields_end(raw).is_none())
+        || command.bar_policy == BarPolicy::Substitute
     {
         raw
     } else {
@@ -482,6 +485,7 @@ pub fn parse_next(input: &str) -> Result<Option<(ParsedCommand<'_>, &str)>, Pars
             command,
             force,
             arguments,
+            terminator,
         },
         remaining,
     )))
