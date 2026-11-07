@@ -16,6 +16,7 @@ python3 scripts/pty-ex.py
 python3 scripts/pty-substitute-confirm.py
 python3 scripts/pty-mapping.py
 python3 scripts/pty-silent-mapping.py
+python3 scripts/pty-ex-history.py
 python3 scripts/pty-search.py
 python3 scripts/pty-hlsearch.py
 python3 scripts/pty-incsearch.py
@@ -27,6 +28,7 @@ python3 scripts/differential-ex-transfer.py
 python3 scripts/differential-ex-normal.py
 python3 scripts/differential-global.py
 python3 scripts/differential-mapping.py
+python3 scripts/differential-ex-history.py
 python3 scripts/differential-visual-case-bytes.py
 python3 scripts/differential-substitute.py
 python3 scripts/differential-substitute-confirm.py

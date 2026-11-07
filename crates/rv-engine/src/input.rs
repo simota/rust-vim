@@ -330,7 +330,10 @@ impl Editor {
                         return Vec::new();
                     }
                     let effects = self.execute_ex(&command);
-                    if !command.is_empty() && self.command_line_typed {
+                    if !command.is_empty()
+                        && self.command_line_typed
+                        && !self.preserve_ex_command_register
+                    {
                         self.last_command = Some(command);
                     }
                     return effects;

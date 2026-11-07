@@ -151,7 +151,13 @@ impl Editor {
         self
     }
 
+    /// Keep the previous colon register when execution stops before a trailing command.
+    pub fn preserve_ex_command_register(&mut self) {
+        self.preserve_ex_command_register = true;
+    }
+
     pub fn execute_ex(&mut self, command: &str) -> Vec<Effect> {
+        self.preserve_ex_command_register = false;
         if self.pending_ex.is_some() {
             self.message = Some("前のExコマンドのI/O完了をお待ちください".into());
             return Vec::new();

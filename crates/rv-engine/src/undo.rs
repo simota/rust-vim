@@ -55,9 +55,11 @@ impl Editor {
         }
     }
     pub(super) fn move_history(&mut self, later: bool, count: u32) {
+        self.execute_ex_history(later, usize::try_from(count).expect("history count"));
+    }
+    pub fn execute_ex_history(&mut self, later: bool, count: usize) {
         let id = self.windows[self.active_window].buffer;
         self.buffers[id].close_undo_group();
-        let count = usize::try_from(count).expect("history count");
         let target = self.buffers[id].undo_sequence_target(later, count);
         while self.buffers[id].undo_sequence() != target {
             self.set_pcmark();
