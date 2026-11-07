@@ -51,25 +51,74 @@ impl State {
         text: &rv_core::ByteText,
         capture: bool,
     ) {
-        if self.one.is_none() && self.all.is_none() {
-            output.push_text(text);
-            return;
-        }
         let mut previous = false;
-        for (at, c) in text.as_str().char_indices() {
-            let skip = if capture {
-                matches!(c, '\n' | '\r' | '\\')
+        let mut characters = text.as_str().char_indices().peekable();
+        while let Some((at, c)) = characters.next() {
+            let alias = capture
+                && matches!(text.raw_byte_at(at), Some(0xc0 | 0xc1))
+                && characters.peek().is_some_and(|&(next, _)| {
+                    text.raw_byte_at(next)
+                        .is_some_and(|byte| (0x80..=0xbf).contains(&byte))
+                });
+            if alias {
+                let first = text.raw_byte_at(at).unwrap();
+                let (next, _) = characters.next().unwrap();
+                let second = text.raw_byte_at(next).unwrap();
+                let c = char::from(((first & 1) << 6) | (second & 63));
+                let converted = self
+                    .one
+                    .take()
+                    .or(self.all)
+                    .map_or(c, |mode| mode.convert(c));
+                output.push(converted);
             } else {
-                previous && rv_core::is_composing(c)
-            };
-            if skip {
-                output.push_text(&text.slice(at..at + c.len_utf8()));
-            } else if let Some(mode) = self.one.take().or(self.all) {
-                output.push(mode.convert(c));
-            } else {
-                output.push_text(&text.slice(at..at + c.len_utf8()));
+                let skip = if capture {
+                    matches!(c, '\n' | '\r' | '\\')
+                } else {
+                    previous && rv_core::is_composing(c)
+                };
+                if !skip && let Some(mode) = self.one.take().or(self.all) {
+                    write_quoted(output, &mode.convert(c).to_string().into());
+                } else {
+                    write_quoted(output, &text.slice(at..at + c.len_utf8()));
+                }
             }
             previous = true;
         }
     }
+}
+
+// Native regsub quotes physical CR/backslash before the final line-splitting pass.
+fn write_quoted(output: &mut rv_core::ByteText, text: &rv_core::ByteText) {
+    match text.as_str().chars().next().expect("replacement scalar") {
+        '\n' => output.push('\r'),
+        '\0' => output.push('\n'),
+        '\r' | '\\' => {
+            output.push('\\');
+            output.push_text(text);
+        }
+        _ => output.push_text(text),
+    }
+}
+
+pub(super) fn finish(text: rv_core::ByteText) -> rv_core::ByteText {
+    let mut output = rv_core::ByteText::from("");
+    let mut characters = text.as_str().char_indices().peekable();
+    while let Some((mut at, mut c)) = characters.next() {
+        if c == '\0' {
+            break;
+        }
+        let quoted = c == '\\' && characters.peek().is_some_and(|&(_, c)| c != '\0');
+        if quoted {
+            (at, c) = characters.next().unwrap();
+        }
+        if c == '\r' && !quoted {
+            output.push('\n');
+        } else if c == '\n' {
+            output.push('\0');
+        } else {
+            output.push_text(&text.slice(at..at + c.len_utf8()));
+        }
+    }
+    output
 }

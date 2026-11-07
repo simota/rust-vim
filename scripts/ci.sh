@@ -29,6 +29,7 @@ python3 scripts/differential-overlong-codec.py
 python3 scripts/differential-overlong-motions.py
 python3 scripts/differential-overlong-view.py
 python3 scripts/differential-overlong-regex.py
+python3 scripts/differential-overlong-substitute.py
 python3 scripts/differential-search-address.py
 python3 scripts/differential-search.py
 python3 scripts/differential-ex-read.py

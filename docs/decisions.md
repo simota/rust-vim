@@ -1041,3 +1041,12 @@ literal高速経路のbyte終端がUTF-8途中/行外となる場合は、以前
 - scripts/differential-overlong-regex.pyは元11,520入力に複数行/単語境界と長い行のチャンク境界を追加する。matchstrposと原byteのcapture、指定列をNFAへ渡すsearchposのzフラグを比較する。zなしの通常検索は行頭の一致を取得した後に選ぶsearch.cの別の経路なので、Engineの通常検索の証拠と混同しない。zなしで観測した128差も削除せず保持する。数値文字構文は既存regex-coverage.mdの方針により明示拒否し、Native一致件数へ加えない。
 - 追加の実測でA@B\c/AAB\cが非正規列を含む本文に一致しない経路を見つけた。ignorecaseのliteral高速経路はNFAを使わないため、先頭候補をbyteで探す規則を維持し、後続scalarの比較だけ非正規ASCIIの値と元の幅へ揃える。追加1,024入力と先行単体で検証する。先頭の幅に関する既存のNative規則は変更しない。
 - 見直し条件: 通常検索の候補選択、置換の捕捉のcanonical再符号化、異なる原byteとcanonical文字のbackreference、3byte以上の非正規列に進むとき。Engineに残るproxy単位の検索開始更新も別途検証する。今回の検索器の成功でM3や:s/ファイルMVPを閉じない。
+
+
+## 2026-11-07: 置換捕捉の再符号化と引用を中間文字列で扱う
+
+- Native regexp.cのvim_regsub_bothは、捕捉元の最初の物理byteがCR/バックスラッシュなら引用し、それ以外はmb_ptr2charで復号して大小文字変換後の値を再符号化する。このためc0/c1で始まる非正規CR/バックスラッシュは引用されず、後段のex_cmds.cのCR分割/バックスラッシュ除去へ入る。検索用Match.captureの原byte保持を変えてこの処理を代用しない。
+- State.appendは通常文字を引用した中間文字列へ出力し、捕捉した完全な非正規ASCIIだけは値を再符号化する。captureの通常CR/改行/バックスラッシュは従来のcase制御の扱いを保ち、非正規列は一つのscalarとしてcase制御を消費する。finishで引用を除去し、CARを構造上の改行、NLを行内NULへ戻す。非正規NULの捕捉で生じた中間NULは出力終端となる。
+- 先行単体は全128列の[&]とundo/redo、およびcase制御と引用を検証する。追加の引用fixtureで当初c1 bcをバックスラッシュと誤ったが、これは124の縦棒だった。固定Nativeの6観測でc1 9cとの違いを確かめ、元の3入力もNativeの縦棒として保持し、正しいバックスラッシュ3入力を追加した。期待をRustに合わせて変更したものではない。
+- 新しい差分はRootの実load_file→Editor→:s→実:w!保存を通し、保存byteとcursorを比較する。全128列、結合文字、複数行、10種類の置換、undo/redoを含める。Native/Rustの出力全体は保存するが、この追加gateの比較範囲を全register/markの一致へ広げない。元963件の全状態gateもそのまま維持する。
+- 見直し条件: 3byte以上の非正規UTF-8、不完全なcapture境界、異なる原byte/canonical値の参照、別の文字コード、case制御を跨ぐ追加の引用構文に進むとき。元44診断のNative不安定10件を既知差異へ移さず、全体:s/ファイルMVPは残る条件を満たしてから閉じる。

@@ -226,3 +226,18 @@ for initial, ready, expected, failure in overlong_fixtures:
     for native in [True, False]:
         run('wq', {'input': expected}, failure, native=native, initial=initial, ready=ready)
 print('pty overlong codec: 6 complete saves and 1 readonly preservation matched; terminal restored')
+
+
+overlong_replacement_fixtures = [
+    (b'A\xc1\x80B\n', b'@', r's/\(.\)/[\1]/g | wq', b'[X][A][@][B]\n'),
+    (b'A\xc0\x8aB\n', b'<', r'%s/./[&]/g | wq', b'[X][A][\0][B]\n'),
+    (b'A\xc0\x8dB\n', b'<', r'%s/./[&]/g | wq', b'[X][A][\n][B]\n'),
+    (b'A\xc1\x9cB\n', b'\\', r'%s/./[&]/g | wq', b'[X][A][][B]\n'),
+    (b'A\xc1\x9cB\n', b'\\', r's/A\(.\)B/\u\1\r/ | wq', b'X\r\n'),
+    (b'A\xc1\x81B\n', b'A', r's/\(.*\)/\L&/ | wq', b'xaab\n'),
+    (b'A\xc0\x80B\n', b'<', r'%s/./[&]/g | wq', b'[X][A]\xc0\x80B\n'),
+]
+for initial, ready, command, expected in overlong_replacement_fixtures:
+    for native in [True, False]:
+        run(command, {'input':expected}, False, native=native, initial=initial, ready=ready)
+print('pty overlong replacements: 7 complete saves matched; terminal restored')

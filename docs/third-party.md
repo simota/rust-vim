@@ -69,3 +69,5 @@ Exのコマンド名、省略形とbar/comment属性は固定Vim8.2.3995のsrc/e
 非正規ASCIIのUTF-8候補受理、BOMの棄却時の再読込、BOMだけの空ファイルは、固定Vim 8.2.3995のsrc/fileio.cのreadfileと、元65,792入力および追加1,294入力の実ファイル観測を参照した。Rustの復号はstd::strの検証と既存ByteTextの原バイト保持を組み合わせ、BOMを除去する候補を限定する。元ライセンスはlicenses/Vim.txtに保持する。
 
 非正規ASCIIの検索は、固定Vim 8.2.3995のsrc/regexp_nfa.c（nfa_get_regstart、curcと行末遷移）、src/regexp.c/src/strings.c（ASCII候補のbyte走査）、src/search.cとsrc/evalfunc.c（SEARCH_COLとsearchposのzフラグ）を参照した。NFAは既存RustのContext/Thompson実行へ文字値と格納範囲を適応し、全体の正規化は行わない。元ライセンスはlicenses/Vim.txtに保持する。
+
+置換捕捉の再符号化と引用は、固定Vim 8.2.3995のsrc/regexp.cのvim_regsub_bothと、src/ex_cmds.cのCAR分割/バックスラッシュ除去を参照した。Rustでは既存StateとReplacementの中間出力・最終出力へ適応し、元のByteTextや検索captureを変更しない。元ライセンスはlicenses/Vim.txtに保持する。

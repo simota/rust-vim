@@ -146,7 +146,7 @@ impl Replacement {
                 }
             }
         }
-        output
+        case::finish(output)
     }
 }
 
