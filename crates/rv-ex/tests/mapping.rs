@@ -424,3 +424,110 @@ fn script_mapping_does_not_remap_ordinary_keys_and_is_listed_with_ampersand() {
         assert_eq!(e.buffer().text(), "acdef", "{command}");
     }
 }
+
+#[test]
+fn vmap_membership_splits_from_xmap_without_reusing_the_old_nowait_order() {
+    for (setup, expected) in [
+        ("vmap Q l|xmap QQ 3l|xmap <nowait> Q l", "def\nnext"),
+        ("xmap Q l|xmap QQ 3l|xmap <nowait> Q l", "ef\nnext"),
+        ("vmap Q l|vmap QQ 3l|xmap <nowait> Q l", "def\nnext"),
+        ("xmap Q l|vmap QQ 3l|vmap <nowait> Q l", "ef\nnext"),
+        ("map Q l|xmap QQ 3l|xmap <nowait> Q l", "def\nnext"),
+        ("map Q l|xmap QQ 3l|vmap <nowait> Q l", "def\nnext"),
+    ] {
+        let mut e = editor("abcdef\nnext");
+        input(&mut e, &format!(":{setup}\r"));
+        assert!(e.message().is_none(), "{setup}: {:?}", e.message());
+        for c in "vQQd".chars() {
+            input(&mut e, &c.to_string());
+        }
+        assert_eq!(e.buffer().text(), expected, "{setup}");
+    }
+}
+
+#[test]
+fn visual_only_clear_preserves_select_membership_for_unique_checks() {
+    for (setup, expected, duplicate) in [
+        (
+            "vmap l x|xunmap l|vnoremap <unique> l 2l",
+            "cdef\nnext",
+            true,
+        ),
+        (
+            "vmap <buffer> l x|xunmap <buffer> l|vnoremap <buffer> <unique> l 2l",
+            "cdef\nnext",
+            true,
+        ),
+        (
+            "vmap l x|xmapclear|vnoremap <unique> l 2l",
+            "cdef\nnext",
+            true,
+        ),
+        (
+            "vmap l x|vmapclear|vnoremap <unique> l 2l",
+            "def\nnext",
+            false,
+        ),
+        (
+            "vmap l x|xunmap l|xnoremap <unique> l 2l",
+            "def\nnext",
+            false,
+        ),
+        (
+            "vmap l x|xunmap l|vnoremap <buffer> <unique> l 2l",
+            "cdef\nnext",
+            true,
+        ),
+        (
+            "vmap <buffer> l x|xunmap <buffer> l|vnoremap <unique> l 2l",
+            "def\nnext",
+            false,
+        ),
+    ] {
+        let mut e = editor("abcdef\nnext");
+        input(&mut e, &format!(":{setup}\r"));
+        assert_eq!(
+            e.message().is_some(),
+            duplicate,
+            "{setup}: {:?}",
+            e.message()
+        );
+        input(&mut e, "vld");
+        assert_eq!(e.buffer().text(), expected, "{setup}");
+    }
+}
+
+#[test]
+fn a_select_lhs_prevents_generic_unmap_from_deleting_another_visual_rhs() {
+    for (setup, expected) in [
+        ("vmap l x|xunmap l|xmap h l|unmap l", "cdef\nnext"),
+        (
+            "vmap <buffer> l x|xunmap <buffer> l|xmap <buffer> h l|unmap <buffer> l",
+            "cdef\nnext",
+        ),
+    ] {
+        let mut e = editor("abcdef\nnext");
+        input(&mut e, &format!(":{setup}\rvhd"));
+        assert_eq!(e.buffer().text(), expected, "{setup}");
+    }
+}
+
+#[test]
+fn query_groups_shared_modes_and_keeps_a_select_only_entry_visible() {
+    for (setup, query, mode) in [
+        ("vmap Q x", "vmap", "v"),
+        ("vmap Q x|xunmap Q", "vmap", "s"),
+        ("map Q x", "map", ""),
+        ("map! Q x", "map!", "!"),
+    ] {
+        let mut e = editor("abcdef");
+        input(&mut e, &format!(":{setup}\r:{query}\r"));
+        let message = e.message().unwrap();
+        assert_eq!(message.lines().count(), 1, "{setup}: {message}");
+        assert_eq!(
+            message.split_once('Q').unwrap().0.trim(),
+            mode,
+            "{setup}: {message}"
+        );
+    }
+}

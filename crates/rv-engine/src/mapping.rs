@@ -7,6 +7,8 @@ pub enum MappingMode {
     Operator,
     Insert,
     Command,
+    // vmapの共有所属を保持する。編集UIの遷移先ではない。
+    Select,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MappingScope {
@@ -204,8 +206,8 @@ fn probe<'a>(
 
 #[derive(Default)]
 pub(crate) struct Mappings {
-    roots: [Node; 5],
-    maximum: [usize; 5],
+    roots: [Node; 6],
+    maximum: [usize; 6],
     next_order: u64,
 }
 pub(crate) struct PendingMapping {
@@ -417,6 +419,34 @@ impl Editor {
             table.roots[mode as usize].entries(&mut Vec::new(), &mut out, false);
         }
         out
+    }
+    pub fn mapping_modes_in_scope(
+        &self,
+        scope: MappingScope,
+        mode: MappingMode,
+        lhs: &[Key],
+    ) -> Vec<MappingMode> {
+        let Some(table) = self.mapping_table(scope) else {
+            return Vec::new();
+        };
+        let Some(definition) = table.roots[mode as usize].get(lhs) else {
+            return Vec::new();
+        };
+        [
+            MappingMode::Normal,
+            MappingMode::Visual,
+            MappingMode::Operator,
+            MappingMode::Insert,
+            MappingMode::Command,
+            MappingMode::Select,
+        ]
+        .into_iter()
+        .filter(|mode| {
+            table.roots[*mode as usize]
+                .get(lhs)
+                .is_some_and(|current| current.order == definition.order)
+        })
+        .collect()
     }
     pub fn mapping_is_script_only(
         &self,

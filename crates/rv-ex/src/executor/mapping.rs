@@ -1,4 +1,4 @@
-use MappingMode::{Command, Insert, Normal, Operator, Visual};
+use MappingMode::{Command, Insert, Normal, Operator, Select, Visual};
 use rv_engine::{Editor, Key, MappingMode, MappingOptions, MappingScope};
 
 pub(super) fn handles(name: &str) -> bool {
@@ -9,20 +9,56 @@ fn modes(name: &str, force: bool) -> Result<Vec<MappingMode>, String> {
         return Ok(if force {
             vec![Insert, Command]
         } else {
-            vec![Normal, Visual, Operator]
+            vec![Normal, Visual, Select, Operator]
         });
     }
     if force {
         return Err("モード指定のマッピングに!は指定できません".into());
     }
+    if name.starts_with('v') {
+        return Ok(vec![Visual, Select]);
+    }
     Ok(vec![match name.as_bytes()[0] {
         b'n' => Normal,
-        b'v' | b'x' => Visual,
+        b'x' => Visual,
         b'o' => Operator,
         b'i' => Insert,
         b'c' => Command,
         _ => return Err("不正なマッピングモードです".into()),
     }])
+}
+fn display_modes(modes: &[MappingMode]) -> String {
+    let has = |mode| modes.contains(&mode);
+    if has(Insert) && has(Command) {
+        return "!".into();
+    }
+    if has(Insert) {
+        return "i".into();
+    }
+    if has(Command) {
+        return "c".into();
+    }
+    if [Normal, Visual, Select, Operator].into_iter().all(has) {
+        return " ".into();
+    }
+    let mut result = String::new();
+    if has(Normal) {
+        result.push('n');
+    }
+    if has(Operator) {
+        result.push('o');
+    }
+    if has(Visual) && has(Select) {
+        result.push('v');
+    } else {
+        if has(Visual) {
+            result.push('x');
+        }
+        if has(Select) {
+            result.push('s');
+        }
+    }
+    result
 }
 fn key(c: char) -> Key {
     match c {
@@ -228,16 +264,14 @@ pub(super) fn execute(
         for &scope in scopes {
             for &mode in &modes {
                 for (from, to, remap) in editor.mapping_definitions_in_scope(scope, mode) {
+                    let shared = editor.mapping_modes_in_scope(scope, mode, &from);
+                    if modes.iter().find(|requested| shared.contains(requested)) != Some(&mode) {
+                        continue;
+                    }
                     if from.starts_with(&lhs) || lhs.starts_with(&from) {
                         lines.push(format!(
                             "{} {} {}{} {}",
-                            match mode {
-                                Normal => "n",
-                                Visual => "x",
-                                Operator => "o",
-                                Insert => "i",
-                                Command => "c",
-                            },
+                            display_modes(&shared),
                             display(&from),
                             if editor.mapping_is_script_only(scope, mode, &from) {
                                 "&"

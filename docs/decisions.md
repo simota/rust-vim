@@ -1123,3 +1123,9 @@ literal高速経路のbyte終端がUTF-8途中/行外となる場合は、以前
 - Nativeの独立6 traceで、成功Ex/空のEx行は完了後も表示され、通常Escape/移動/編集では消えないことを確認した。コマンドラインの取消しとCtrl-Lでは消える。silent入力は直前に表示されていたセルを残し、後続のTyped文字だけが保存cmdsposを上書きする。
 - 論理入力文字列を二つ持たず、既存command_line_echoのセルを完了後も保持する。完了時はカーソル指定を外し、message/Visual/recording表示がない場合だけViewのfallbackとする。silent開始は表示セルを保持して入力用の位置だけを初期化する。メッセージやモード表示の更新では過去のEx行を復活させない。
 - 新しい3単体の先行失敗/成功と、元の未消去9入力/従来の消去9入力の全80セル・cursorで確認する。正式CIは元9入力を先頭へ保持した18入力/108段階へ拡張する。Native undo報告の件数/経過秒を含む既存status差と、silent resize後のcursor差は別の未解決観測として保持し、比較fieldを省かない。
+
+## vmapのSelect所属をデータとして保持する（2026-11-08）
+
+- Selectの編集UIは追加しないが、vmapがVISUAL+SELECTMODEを共有するNativeのデータモデルは保持する。Selectを捨てると、xmapでVisualだけを上書き/削除した後のentry探索順、unique、generic unmapの左辺優先判定が変わる。独立Native15予測が全的中し、8件の全状態反例を保存した。map.c:304〜312/715〜777/863〜899を根拠とする。
+- registryにSelectの所属を加え、実行は従来のNormal/Visual/Operator/Insert/Commandだけとする。vmap/mapのmode集合にSelectを含め、xmapではVisualだけを扱う。既存orderの全所属を上書きするときだけ再利用する規則を、その所属も含めて適用する。
+- 照会は同じorderを持つentryのmodeをまとめる。RHSが同じでも別orderの定義は合併しない。Nativeの独立6照会でv/s/空mode/!と別entryの存在を確認し、照会の順序や整列等の未検証境界は保持する。新しい4先行単体はruntime失敗を確認してから修正し、Ex37が成功した。見直し条件はNativeのmode mask/探索順に関する反例。
