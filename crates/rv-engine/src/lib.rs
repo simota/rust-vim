@@ -24,6 +24,7 @@ pub use ex::{ExHandler, ExWarningPolicy, MessageAcknowledgement, ResolvedFilenam
 pub use options::{
     BelowMinimum, OPTION_DEFS, OptionDef, OptionScope, OptionTarget, OptionValue, option_definition,
 };
+pub use shell::shell_status_message;
 mod line_operation;
 mod line_transfer;
 pub use line_transfer::LineTransfer;
@@ -281,7 +282,7 @@ pub struct Editor {
     buffer_options: std::collections::HashMap<BufferId, options::OptionValues>,
     ex_handler: Option<std::rc::Rc<dyn ExHandler>>,
     pending_ex: Option<ex::PendingEx>,
-    pending_shell: Option<RequestId>,
+    pending_shell: Option<shell::PendingShell>,
     last_shell_command: Option<String>,
     pending_escape: Option<TimerId>,
     mappings: mapping::Mappings,

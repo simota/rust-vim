@@ -8,6 +8,8 @@ driver=str(Path('target/debug/examples/ex-driver').resolve())
 output=Path(os.environ.get('RV_SHELL_STATES','/tmp/rust-vim-shell-states.json'))
 observations=[]
 cases=[['true'],['false'],['exit 7'],['printf abc > shell-output'],['printf abc | tr a-z A-Z > shell-output'],[r'printf "a b" > shell-output'],['printf first > shell-output','!'],[r'printf \! > shell-output'],['printf one > shell-output','printf two >> shell-output'],['printf three > shell-output','printf ! >> shell-output']]
+cases += [['exit '+str(code)] for code in [0,1,122,126,127,255]]
+cases += [['kill -TERM $$']]
 with tempfile.TemporaryDirectory(prefix='rust-vim-shell-state-') as directory:
     root=Path(directory);previous=Path.cwd()
     try:

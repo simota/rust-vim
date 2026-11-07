@@ -810,6 +810,8 @@ rv-tuiの`Terminal::with_cooked_mode`は一時的に起動前の端末へ戻し�
 
 RootのTerminalInputGateは端末readerのpoll/read区間を排他し、cooked callbackの間は背景readerを停止します。子はstdin/stdout/stderrを継承します。親のSIGINT/SIGQUITは実行スコープ内だけ無視し、子のpre_execでは既定の動作へ戻します。終了後は端末を直接rawにして物理応答を待ち、Enter/Escape/Spaceを消費し、他のキーはShellDone後の編集へ渡します。端末復帰後は全画面を描き直します。headless差分driverは同じargvを実行し、出力を捕捉して終了状態を通知します。
 
+終了診断はEngineの純粋なshell_status_messageをRootと共有します。0では診断せず、通常の非ゼロではshell returnedと数値、シグナル終了ではCommand terminatedを表示します。Unixの122はNativeと同じexec失敗の予約値として、要求時のshell名をCannot execute shellへ付けます。Rootで実際にexecが失敗した場合も同じ名前付きのエラーを通知します。完了前の設定変更が診断へ混ざらないようpending状態でもshell名を保持します。
+
 先読み済みの入力を子へ引き渡す境界、待機画面の全表示、`%`/`#`等のファイル名展開、範囲filterは未完了です。範囲指定は従来どおり明示的なエラーにし、通常実行へ読み替えません。`:!`全体の実行が完了したとは扱いません。
 
 ### M3の代表的なローカル設定

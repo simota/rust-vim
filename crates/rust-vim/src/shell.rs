@@ -63,6 +63,7 @@ pub fn run_interactive(
     shellquote: &OsStr,
     script: &OsStr,
 ) -> io::Result<ShellResponse> {
+    let shell_program = settings.program;
     let _input = input.pause();
     let mut signals = ShellSignals::ignore()?;
     let result = terminal.with_cooked_mode(|| {
@@ -80,11 +81,16 @@ pub fn run_interactive(
                 &std::env::current_dir().map_err(|e| IoError(e.to_string()))?,
             )?;
             reset_child_signals(&mut command);
-            command.status().map_err(|error| IoError(error.to_string()))
+            command
+                .status()
+                .map_err(|_| IoError(format!("Cannot execute shell {}", shell_program.display())))
         })();
         match &result {
-            Ok(status) if status.success() => {}
-            Ok(status) => writeln!(out, "shell returned {status}")?,
+            Ok(status) => {
+                if let Some(message) = rv_engine::shell_status_message(*status, shell_program) {
+                    writeln!(out, "{message}")?;
+                }
+            }
             Err(error) => writeln!(out, "{}", error.0)?,
         }
         // crossterm's cooked snapshot stays owned by with_cooked_mode.
@@ -221,5 +227,5 @@ pub fn run_captured(
         .stdin(std::process::Stdio::null())
         .output()
         .map(|output| output.status)
-        .map_err(|error| IoError(error.to_string()))
+        .map_err(|_| IoError(format!("Cannot execute shell {}", shell.display())))
 }

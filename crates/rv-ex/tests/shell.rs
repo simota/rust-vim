@@ -140,3 +140,38 @@ fn ranged_shell_is_not_silently_executed_without_filtering() {
     assert!(!e.command_is_pending());
     assert_eq!(e.buffer().text(), "abcdef");
 }
+
+#[test]
+fn shell_exit_diagnostics_use_native_messages() {
+    use std::os::unix::process::ExitStatusExt;
+    for (raw, expected) in [
+        (0, None),
+        (7 << 8, Some("shell returned 7")),
+        (255 << 8, Some("shell returned 255")),
+        (2, Some("Command terminated")),
+        (15, Some("Command terminated")),
+    ] {
+        let mut e = editor();
+        let id = request(&mut e, "!true");
+        e.handle(Event::ShellDone {
+            request: id,
+            result: Ok(std::process::ExitStatus::from_raw(raw)),
+        });
+        assert_eq!(e.message(), expected, "wait status {raw}");
+    }
+}
+
+#[test]
+fn shell_reserved_exec_failure_uses_the_requested_shell() {
+    let mut e = editor();
+    e.set_option("shell", OptionValue::Str("/requested/shell".into()))
+        .unwrap();
+    let id = request(&mut e, "!true");
+    e.set_option("shell", OptionValue::Str("/changed/shell".into()))
+        .unwrap();
+    e.handle(Event::ShellDone {
+        request: id,
+        result: Ok(status(122)),
+    });
+    assert_eq!(e.message(), Some("Cannot execute shell /requested/shell"));
+}

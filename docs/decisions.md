@@ -1203,3 +1203,10 @@ literal高速経路のbyte終端がUTF-8途中/行外となる場合は、以前
 - 対話子には実TTYを継承し、Rootで背景readerのpoll/read区間を排他する。親だけSIGINT/SIGQUITを一時無視し、子は既定の動作に戻す。cooked属性の復元は既存Terminalスコープに任せ、待機入力のraw化にcrosstermの保存属性を上書きさせない。
 - 通常の物理入力6経路と完了後の全状態10件で確かめる。crossterm内またはEngineキューへ先読みされた文字を子へ戻す契約は未確定。一括送信payloadの観測はNative/Root双方が入力待ちでtimeoutとなり、片方だけの不具合と断定しない。原入力と両traceを保持し、後続でNativeのtypebuf/TTY境界を切り分ける。
 - 通常実行の接続は`:!`全体の完了ではない。ファイル名展開、範囲filter、失敗メッセージ（Nativeのshell returned 7に対するRootのexit status:接頭辞）、待機の全画面・resize/特殊キー等の比較を実装・検証してからチェックを閉じる。実TTY継承で確定した入力契約を満たせない場合は、PTY中継等へ見直す。
+
+
+## 外部コマンドの終了診断（2026-11-08）
+
+- RustのExitStatus::DisplayはNativeのメッセージと異なるため表示へ直接使わない。純粋なEngineのshell_status_messageを実端末出力でも共有し、数値終了・シグナル終了・Unixの122を明示して分ける。
+- 122はNativeの予約値であり、実際のexec起動が成功したexit 122でもCannot execute shellと表示する。要求時shellのPathBufをpending状態にも保持し、途中のset_optionで診断が変わらないようにする。起動syscallの失敗も、失敗自体を保ったIoErrorとして同じshell名付き診断へ翻訳する。
+- Native 8.2.3995 bigの原ANSIとソース、追加のexit122実ptyで確かめた。終了コードの全文とシグナル/起動失敗の文言を強化して比較し、既存の入力・保存byte・termios・timeoutとassertは保持する。失敗以外の待機画面の全セルやファイル名展開の完了を意味しない。

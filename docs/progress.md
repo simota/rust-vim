@@ -2,7 +2,7 @@
 
 ## 現在
 
-現在はM3の外部コマンド:!の通常実行をEngine/mainへ接続する段階。RunShell/ShellDone、背景reader停止、実TTY継承、親子の割込処理、物理応答と全再描画を追加した。先行Ex7、通常実行のNative全状態10、実ptyの初回5経路は成功。ソース395と最終6バイナリを固定し、1140 Rust/ignore0、workspace/既存回帰/追加6pty/性能/benchのcomponent gateを完走した。先読み入力の一括送信probeはNative/Root双方が待機timeoutとなり、未解消の観測として保持する。終了値の表示接頭辞、filename展開/filter/表示境界と:!全体、M3全体/M4/M5/最新clone条件は未完了。
+現在はM3の外部コマンド:!の終了診断。前回の通常実行の接続をf18dfd41dd6fad0c1ef0269567414e092bac7508へ18ファイルでコミットし、clean worktreeとCOMMITTED_BASIC_SHELL_MAIN_COMPONENT_GATES_WITH_OPEN_BOUNDARIESを確認した。Nativeと違っていたExitStatusの接頭辞とシグナル/起動失敗の文言を先行失敗から修正した。Ex9単体と初回7実ptyは成功。1142 Rust/ignore0、workspace/Native17全状態/12実ptyと既存回帰の正式component gateを完走した。filename展開/filter/画面境界と:!全体、他M3/M4/M5/最新clone条件は未完了。
 
 M0/M1/M2の既存ローカル通過条件を完了。非正規UTF8の128件の復号差を解消し、元の全65,792入力とBOM/CRLF/末尾修復等の追加1,294件を固定Nativeへ一致させた。検索・置換の対応はファイルMVPの残件として続ける。標準EUC-JP/JIS X0212は全17,672区点の復号・実保存byteを固定Nativeへ一致させた。M3は:normalとglobal/vの2パス・単一undoを実装済み。確認付き置換の再開状態、暫定表示、回答/中断/undo、:&/:~を実装し、正式480全状態と145確認端末保存を通過した。global/vは原byte修正後の969全状態・126pty・release性能を通過した。Ex/非同期I/O/名前展開/基本編集、正規表現、同期検索とhlsearch/incsearchに加え、同期`:s`の一般の複数行一致、空replacementでの改行結合の特別経路、固定Unicode表による大小文字変換を実装した。属性の基準コミット6e61b46はbuffer-local/silent/script/Alt修正を含み992 Rust/ignore0、fmt・clippy・build成功。576全状態/47端末保存/9×6画面比較と最新回帰・release性能・30分Ex Parser fuzzも成功した。設定Ex行の残存、silentリサイズ直後cursor等の残件により:map系全体は継続中。LoadedをByteTextへ変え、新規読込/再読込/:read/保存通知/undoで原バイトの由来を保持した。非正規ASCII列の文字境界/基本編集6,920件と本文描画10,371件もNativeへ一致させた。Root復号は原byte保持/BOM候補の棄却/空ファイルを実装した。非正規ASCIIの検索器は24,192入力（23,040一致/1,152明示拒否）を通過し、捕捉の置換出力も3,920件で実保存byte/cursorをNativeへ一致させた。通常検索と置換の追加の全状態条件は残す。原byte小文字化修正前の置換963の証拠は歴史的結果へ分け、現在版でも固定Vim 8.2.3995 bigへ全963の本文/cursor/43register/71mark/元file bytesが一致した。修正後のglobal969件は本文/cursor/43register/71mark/元file bytes一致。最新実端末は既存126比較（124保存一致/readonly保持1件/設計上の拒否1件）と追加145確認保存の計271比較が成功し、全端末を復元した。改行結合後の再検索、zs/zeの報告範囲、仮想末尾LFの捕捉、count-only、undo/redoと削除行のmarkを検証した。式置換`\=`は明示的に拒否する。前回flags/r/失敗時履歴/先頭barの204件も先頭へ維持した。
 
@@ -2652,3 +2652,20 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - 最後のnative-final/session25784は23:05:57Z returncode0で追加10全状態/外部file、元17 argv/cwd・42 shellflags・70設定・12globと42設定全状態が再度一致した。最終build後の395 sourceと6バイナリは全run完走後もhash不変。初回5、最終buildと最終2の全handleを同じhandleでterminal0まで追跡した。
 - /tmp/rust-vim-audit-shell-main.pyはPASSED_BASIC_SHELL_MAIN_COMPONENT_GATES_WITH_OPEN_BOUNDARIES、1140 Rust/ignore0、18変更ファイル、395 source/6バイナリ、全正式run/1,000性能sample、追加10全状態/6ptyと元argv/設定/端末・保存回帰を監査した。旧test名・cfg(test)本文・ignore/allow・Cargo.lock・チェックリスト・人の確認待ち・既知差異の不変を確認した。監査JSONは同-shell-main-audit.json。
 - 通常実行の接続だけをcomponent checkpointにする。:!の終了値メッセージ、filename展開/filter、先読み観測と画面/resize/特殊キー、他M3/M4/M5、最新commit clone全CI・リリース条件を残す。新しいruntimeを30分fuzzした証拠はなく、既存pure Parserのclosureと分ける。人の確認待ち5件、whole_ci_succeeded=false/goal_complete=false、goal active/PARTIALを維持する。
+
+
+## :!の終了値と失敗診断（2026-11-08、実装中）
+
+- 前goal turnは通常の:!接続と検証/commitを含む進捗あり。coding-debugで先行の表示不一致を再現した。Native 8.2.3995 bigの原ANSIは終了7がshell returned 7、Ctrl-CがCommand terminated、起動失敗がCannot execute shell /nonexistent/rust-vim-shell。RootはそれぞれExitStatusの書式とOS errorをそのまま出していた。原証拠は同-shell-main-final-pty.jsonへ保持する。
+- 新しい全診断のEx単体は同-shell-diagnostics-engine-red.logでwait status1792の全文不一致、予約終了値122の所有shellは同-reserved-red.logで不一致。既存7単体の本文は保ち、追加だけにした。既存pty6入力の期待を弱めず、exit7全文・interrupt/missingの文言を追加した先行runは同-pty-red.json/logでNative成功/Root exit7失敗を再現した。
+- 原因はRoot/EngineがExitStatus::Displayを使ったこと。Engineの純粋なshell_status_messageで0/通常非ゼロ/シグナル/Unixの予約122を分け、Rootも共有した。Native os_unix.c:5433以降に従い、122は実際のexecの成否によらずCannot execute shellを表示する。pending状態に要求時のshellを保持し、完了前に設定が変わっても診断の名前を変えない。Rootのstatus/output起動エラーは同じshell付きIoErrorへ翻訳する。
+- 新Ex9は同-engine-green.log成功。初回7実ptyはfirst-pty/session49401 returncode0で、元6と追加exit122のNative/Root保存byte/termiosと3診断を検証した。元exit7の弱い7含有assertも残し、全文のassertを追加した。さらに終了0/1/126/127/255を加えて12実ptyへ広げ、全状態10の後ろへ6終了値とTERMを加えて17状態へ広げる。元入力の順序/期待/timeoutを保持する。
+- 395 sourceを同-shell-diagnostics-frozen-source.jsonへ固定し、checks/session26822でfmt/clippy/workspace all-features test/build/生成器を実行中。今回は診断書式と要求時shellの保持だけを変えた。前回の100MB/1,000sampleとbenchは前回候補の証拠であり、今回版の新しい性能計測やfuzzへ読み替えない。全体goalと人の確認待ち5件を維持する。
+
+- checks/session26822は23:10:33Z returncode0、1142 Rust/ignore0とfmt/clippy/workspace all-features test/build/生成器/sh-n成功。23:10:50Z final-buildがworkspace/all-features/all-targetsを完走した後、6バイナリを同-shell-diagnostics-frozen-binaries.jsonへ固定した。以後buildを行わずNative/session86938とpty/session77808を実行する。
+- pty/session77808は23:11:24Z returncode0。元6を同順に残した12ケースで、Native/Rootの保存byte/termios復元と終了7/1/126/127/255の全文、成功0の診断なし、122と実起動失敗のshell名、Ctrl-CのCommand terminatedが成功した。元9 cookedとsmoke/2取消/設定startup11も成功した。全画面の比較を成功と見なさない。
+- 後続のfilename実装のため、Rootを変更せずNativeだけを4ファイル名×22 commandの88件で観測した。同-shell-filename-native-probe.py/同-shell-filename-native.jsonへ保持する。空白入り名は自動引用されず、:Sで引用できる。挿入名中の!は履歴展開から保護され、\%は%のリテラル、%:notamodは名前へ:notamodを足したliteralになる。%/#/番号と<cfile>/<cword>の展開と、<afile>のE495拒否も採取した。このNative単独の88をRoot一致の件数へ数えない。
+
+- 最後のNative/session86938は23:12:33Z returncode0。元10を同順に残した17全状態/外部file、元17 argv/cwd・42 shellflags・70設定・12globと42 Local/Global全状態が一致した。全4正式handleを同じhandleでterminal0まで追跡し、395 source/6バイナリは完走後もhash不変だった。
+- /tmp/rust-vim-audit-shell-diagnostics.pyはPASSED_SHELL_DIAGNOSTICS_COMPONENT_GATES、1142 Rust/ignore0、9変更ファイル、395 source/6バイナリと全正式run、17状態/12pty/既存回帰を監査した。元Ex7テストの全文・旧cfg(test)本文・test名・ignore/allow・入力先頭10/6・Cargo/lock/CI/checklist/人の確認待ち/既知差異の不変を確認し、原失敗logとNative/Root原ANSIを保持した。監査JSONは同-shell-diagnostics-audit.json。
+- 終了診断の差だけを解消した。:!全体のチェックは閉じず、次はNative88観測を使ってfilename展開/修飾子と履歴の順序を実装する。filter/先読み/画面/resize/特殊キー、他M3/M4/M5/最新clone全CI・リリース条件は残る。今回版の性能/bench/30分runtime fuzzは実行しておらず、前回版の実測と分ける。人の確認待ち5件、whole_ci_succeeded=false/goal_complete=false、goal active/PARTIAL。

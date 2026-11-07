@@ -18,7 +18,7 @@ def run(case,native):
             ('value=input()\n' if case in ('input','typeahead') else 'value=""\n')+
             ('time.sleep(30)\n' if case=='interrupt' else '')+
             'Path('+repr(str(state))+').write_text(json.dumps({"tty":[os.isatty(i) for i in range(3)],"input":value}))\n'+
-            ('raise SystemExit(7)\n' if case=='exit7' else ''))
+            ('raise SystemExit('+case[4:]+')\n' if case.startswith('exit') else ''))
         master,slave=pty.openpty();fcntl.ioctl(slave,termios.TIOCSWINSZ,struct.pack('HHHH',24,80,0,0));before=termios.tcgetattr(slave)
         def session():
             os.setsid();fcntl.ioctl(0,termios.TIOCSCTTY,0)
@@ -42,7 +42,15 @@ def run(case,native):
             wait(lambda:b'Press ENTER or type command to continue' in raw)
             if case not in ('interrupt','missing'):
                 actual=json.loads(state.read_text());assert actual=={'tty':[True]*3,'input':'payload' if case in ('input','typeahead') else ''},actual
-            if case=='exit7':assert b'7' in raw
+            if case=='exit7':
+                assert b'7' in raw
+                assert b'shell returned 7' in raw
+            if case.startswith('exit') and case not in ('exit0','exit122'):
+                assert ('shell returned '+case[4:]).encode() in raw
+            if case=='exit0':assert b'shell returned' not in raw
+            if case=='exit122':assert b'Cannot execute shell /bin/sh' in raw
+            if case=='interrupt':assert b'Command terminated' in raw
+            if case=='missing':assert b'Cannot execute shell /nonexistent/rust-vim-shell' in raw
             send(b'x' if case=='ack-x' else b'\r');time.sleep(.15);send(b':wq\r' if case=='ack-x' else b'x:wq\r');wait(lambda:proc.poll() is not None)
             result={'exit':proc.wait(),'saved':list(target.read_bytes()),'termios_restored':termios.tcgetattr(slave)==before,'raw':list(raw)}
             assert result['exit']==0 and bytes(result['saved'])==b'bcdef\n' and result['termios_restored'],result
@@ -51,7 +59,7 @@ def run(case,native):
             if proc.poll() is None:proc.kill();proc.wait()
             os.close(master);os.close(slave)
 
-for case in os.environ.get('RV_SHELL_PTY_CASES','success,input,exit7,missing,interrupt,ack-x').split(','):
+for case in os.environ.get('RV_SHELL_PTY_CASES','success,input,exit7,missing,interrupt,ack-x,exit122,exit0,exit1,exit126,exit127,exit255').split(','):
     item={'case':case};observations.append(item)
     errors=[]
     for label,native in [('native',True),('rust',False)]:

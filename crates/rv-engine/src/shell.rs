@@ -1,4 +1,22 @@
 use crate::{Editor, Effect, RequestId};
+pub(super) struct PendingShell {
+    request: RequestId,
+    shell: std::path::PathBuf,
+}
+
+/// Vim uses 122 as its reserved exec failure status on Unix.
+pub fn shell_status_message(
+    status: std::process::ExitStatus,
+    shell: &std::path::Path,
+) -> Option<String> {
+    match status.code() {
+        Some(0) => None,
+        Some(122) => Some(format!("Cannot execute shell {}", shell.display())),
+        Some(code) => Some(format!("shell returned {code}")),
+        None => Some("Command terminated".into()),
+    }
+}
+
 impl Editor {
     pub fn execute_shell(&mut self, command: &str) -> Result<Vec<Effect>, String> {
         if self.pending_shell.is_some()
@@ -37,7 +55,10 @@ impl Editor {
             .checked_add(1)
             .expect("request ID overflow");
         let request = RequestId(self.next_request);
-        self.pending_shell = Some(request);
+        self.pending_shell = Some(PendingShell {
+            request,
+            shell: self.shell(),
+        });
         let shellquote = match self.option("shellquote").expect("shellquote") {
             crate::OptionValue::Str(value) => value.clone(),
             _ => unreachable!("string option"),
@@ -57,13 +78,12 @@ impl Editor {
         request: RequestId,
         result: Result<std::process::ExitStatus, rv_core::IoError>,
     ) -> Vec<Effect> {
-        if self.pending_shell != Some(request) {
+        if self.pending_shell.as_ref().map(|pending| pending.request) != Some(request) {
             return Vec::new();
         }
-        self.pending_shell = None;
+        let pending = self.pending_shell.take().expect("matching shell request");
         self.message = match result {
-            Ok(status) if status.success() => None,
-            Ok(status) => Some(format!("shell returned {status}")),
+            Ok(status) => shell_status_message(status, &pending.shell),
             Err(error) => Some(error.0),
         };
         let message = self.message.clone();
