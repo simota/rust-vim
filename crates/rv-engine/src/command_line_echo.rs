@@ -95,11 +95,32 @@ impl Editor {
         self.command_line.as_ref()?;
         self.command_line_echo.as_ref()
     }
+    pub fn completed_command_line_echo(&self) -> Option<&CommandLineEcho> {
+        self.command_line.is_none().then_some(())?;
+        self.command_line_echo.as_ref()
+    }
+    pub(super) fn complete_command_line_echo(&mut self) {
+        if self.command_line_echo.is_none() {
+            self.command_line_echo = Some(CommandLineEcho::snapshot(
+                self.command_line_prompt(),
+                self.command_line.as_deref().expect("command line"),
+                self.cols,
+            ));
+        }
+        self.command_line_echo
+            .as_mut()
+            .expect("command echo")
+            .cursor = None;
+    }
     pub(super) fn start_command_line_echo(&mut self) {
-        self.command_line_echo = self.input_silent.then(|| CommandLineEcho {
-            position: display_width(self.command_line.as_deref().unwrap_or("")),
-            ..CommandLineEcho::default()
-        });
+        self.command_line_echo = if self.input_silent {
+            let mut echo = self.command_line_echo.take().unwrap_or_default();
+            echo.position = display_width(self.command_line.as_deref().unwrap_or(""));
+            echo.cursor = None;
+            Some(echo)
+        } else {
+            None
+        };
     }
     pub(super) fn prepare_command_line_echo(&mut self) {
         if self.input_silent

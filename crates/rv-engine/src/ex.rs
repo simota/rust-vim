@@ -175,6 +175,9 @@ impl Editor {
             }
             effects
         };
+        if self.command_line.is_none() && self.message.is_some() {
+            self.command_line_echo = None;
+        }
         effects.splice(0..0, self.clipboard_write_effects());
         effects
     }

@@ -14,7 +14,7 @@ CASES=[
  ('c1','nmap <silent> Q :\u0080|cmap <silent> R <BS><BS>',False),
 ]
 STEPS=[('mapped',b'Q'),('typed',b'X'),('backspace',b'\x7f'),('typed_y',b'Y'),('silent_delete',b'R'),('typed_z',b'Z')]
-def run(native,setup,macro):
+def run(native,setup,macro,clear_setup=True):
  with tempfile.TemporaryDirectory(prefix='rust-vim-silent-screen-') as d:
   path=Path(d)/'input';path.write_bytes(b':SILENT\nabcdef\n' if macro else b'abcdef\n')
   master,slave=pty.openpty();fcntl.ioctl(slave,termios.TIOCSWINSZ,struct.pack('HHHH',24,80,0,0));before=termios.tcgetattr(slave)
@@ -32,9 +32,10 @@ def run(native,setup,macro):
    while token not in data:assert time.monotonic()<end,(native,data[-1000:]);pump(.02)
    if macro:send(b'"ay$j0')
    send(b':set ttimeout ttimeoutlen=20\r');send((':'+setup+'\r').encode());pump(.05)
-   send(b'\x0c');pump(.16)
-   baseline=json.loads(subprocess.check_output(['target/debug/examples/command-screen'],input=bytes(data)))
-   assert ''.join(baseline['footer']).strip()=='',('baseline',native,baseline)
+   if clear_setup:
+    send(b'\x0c');pump(.16)
+    baseline=json.loads(subprocess.check_output(['target/debug/examples/command-screen'],input=bytes(data)))
+    assert ''.join(baseline['footer']).strip()=='',('baseline',native,baseline)
    for name,keys in STEPS:
     send(keys);pump(.06)
     screen=json.loads(subprocess.check_output(['target/debug/examples/command-screen'],input=bytes(data)))
@@ -49,10 +50,11 @@ def run(native,setup,macro):
 if __name__=='__main__':
  assert subprocess.check_output([shutil.which('vim'),'--version'],text=True).startswith('VIM - Vi IMproved 8.2 ')
  out=[];failures=[];path=Path(os.environ.get('RV_SILENT_SCREEN_OBSERVATIONS', '/tmp/rust-vim-silent-screen.json'))
- for index,(name,setup,macro) in enumerate(CASES):
-  native,native_raw=run(True,setup,macro);rust,rust_raw=run(False,setup,macro)
-  item={'case':index,'name':name,'setup':setup,'macro_yank_setup':macro,'native':native,'rust':rust,'native_raw':native_raw,'rust_raw':rust_raw};out.append(item)
+ comparisons=[(name,setup,macro,clear) for clear in [True,False] for name,setup,macro in CASES]
+ for index,(name,setup,macro,clear) in enumerate(comparisons):
+  native,native_raw=run(True,setup,macro,clear);rust,rust_raw=run(False,setup,macro,clear)
+  item={'case':index,'name':name,'setup':setup,'macro_yank_setup':macro,'clear_setup':clear,'native':native,'rust':rust,'native_raw':native_raw,'rust_raw':rust_raw};out.append(item)
   if native!=rust:failures.append(item)
   path.write_text(json.dumps({'observations':out,'failures':failures},ensure_ascii=False))
-  print(index,name,'matched' if native==rust else 'DIFFERENT',flush=True)
- assert not failures,[item['name'] for item in failures]
+  print(index,name,'cleared' if clear else 'kept','matched' if native==rust else 'DIFFERENT',flush=True)
+ assert len(out)==18 and not failures,[item['name'] for item in failures]

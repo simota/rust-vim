@@ -54,6 +54,7 @@ impl Editor {
             return;
         }
         if let Some(mut recording) = self.recording.take() {
+            self.command_line_echo = None;
             if let Some(start) = self.current_record_start {
                 recording.keys = recording.keys.slice(0..start);
                 recording.special_keys.retain(|&at, _| at < start);

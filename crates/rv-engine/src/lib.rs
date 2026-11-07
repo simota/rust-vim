@@ -481,7 +481,11 @@ impl Editor {
     }
 
     pub fn handle(&mut self, event: Event) -> Vec<Effect> {
+        let mode = self.mode;
         let mut effects = self.handle_event(event);
+        if self.command_line.is_none() && (self.mode != mode || self.message.is_some()) {
+            self.command_line_echo = None;
+        }
         effects.extend(self.refresh_search_highlights());
         effects
     }

@@ -243,6 +243,9 @@ impl Editor {
             });
             return Vec::new();
         }
+        if self.mode == Mode::Normal && self.command_line.is_none() && key == Key::Char('\x0c') {
+            self.command_line_echo = None;
+        }
         let key = if self.command_line.is_some() {
             match key {
                 Key::Control(c) => Key::Char(c),
@@ -320,8 +323,8 @@ impl Editor {
                 }
                 Key::Enter | Key::Char('\n') => {
                     self.restore_search_origin();
+                    self.complete_command_line_echo();
                     let command = self.command_line.take().expect("command line");
-                    self.command_line_echo = None;
                     if let Some(input) = self.search_input.take() {
                         self.complete_search_input(&command, input);
                         return Vec::new();

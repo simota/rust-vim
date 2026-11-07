@@ -2,7 +2,7 @@
 mod layout;
 pub use layout::{Renderer, ensure_cursor_visible, scroll_substitute_confirmation};
 
-use rv_engine::Editor;
+use rv_engine::{CommandLineEcho, Editor};
 use unicode_segmentation::UnicodeSegmentation;
 use unicode_width::UnicodeWidthStr;
 
@@ -112,21 +112,7 @@ fn render_status(editor: &Editor, frame: &mut Frame) {
         .command_line()
         .map(|text| rv_engine::CommandLineEcho::snapshot(editor.command_line_prompt(), text, cols));
     if let Some(echo) = editor.command_line_echo().or(command_echo.as_ref()) {
-        if cols > 0 && rows > 0 {
-            let row = rows - 1;
-            for cell in &echo.cells {
-                if cell.column + cell.width <= usize::from(cols) {
-                    let col = cell.column as u16;
-                    frame.set_cell(col, row, Cell::new(&cell.text, cell.width as u16));
-                    for offset in 1..cell.width {
-                        frame.set_cell(col + offset as u16, row, Cell::new("", 0));
-                    }
-                }
-            }
-            if let Some(column) = echo.cursor {
-                frame.set_cursor(Some((column.min(usize::from(cols - 1)) as u16, row)));
-            }
-        }
+        render_command_line_echo(echo, frame);
         return;
     }
     let status = editor.message().map(|message| {
@@ -178,6 +164,27 @@ fn render_status(editor: &Editor, frame: &mut Frame) {
         }
         if cursor_at_status {
             frame.set_cursor(Some((col.min(cols - 1), row)));
+        }
+    } else if let Some(echo) = editor.completed_command_line_echo() {
+        render_command_line_echo(echo, frame);
+    }
+}
+
+fn render_command_line_echo(echo: &CommandLineEcho, frame: &mut Frame) {
+    let (cols, rows) = frame.dimensions();
+    if cols > 0 && rows > 0 {
+        let row = rows - 1;
+        for cell in &echo.cells {
+            if cell.column + cell.width <= usize::from(cols) {
+                let col = cell.column as u16;
+                frame.set_cell(col, row, Cell::new(&cell.text, cell.width as u16));
+                for offset in 1..cell.width {
+                    frame.set_cell(col + offset as u16, row, Cell::new("", 0));
+                }
+            }
+        }
+        if let Some(column) = echo.cursor {
+            frame.set_cursor(Some((column.min(usize::from(cols - 1)) as u16, row)));
         }
     }
 }

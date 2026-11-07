@@ -1117,3 +1117,9 @@ literal高速経路のbyte終端がUTF-8途中/行外となる場合は、以前
 - 見直し条件は固定Native 8.2.3995の反例。設定Ex行の残存、silent再描画後の端末cursor、通常オプション/M3全体とM4/M5/最終cloneは未解決であり、新しい許容差や完了へ振り替えない。
 
 - Altの観測では、Vimの<M-BS>特殊キーと、設計のESC形式でBackspace byte DELを配送したキーを区別する。後者のNative端末コードは<M-Char-127>であり、ÿを挿入/記録する。<M-BS>をsetしようとした元runはE518で起動失敗し、Meta付き255を指定した独立probeもmodifierが残って失敗した。option.c/find_key_optionとmisc2.c/extract_modifiersを診断し、修飾前の127を明示する独立物理probeで正しいbyteを確認した。M-BS=無視の独立観測自体を削らず、DELへ当てはめない。
+
+## 完了したExの表示セルを保持する（2026-11-08）
+
+- Nativeの独立6 traceで、成功Ex/空のEx行は完了後も表示され、通常Escape/移動/編集では消えないことを確認した。コマンドラインの取消しとCtrl-Lでは消える。silent入力は直前に表示されていたセルを残し、後続のTyped文字だけが保存cmdsposを上書きする。
+- 論理入力文字列を二つ持たず、既存command_line_echoのセルを完了後も保持する。完了時はカーソル指定を外し、message/Visual/recording表示がない場合だけViewのfallbackとする。silent開始は表示セルを保持して入力用の位置だけを初期化する。メッセージやモード表示の更新では過去のEx行を復活させない。
+- 新しい3単体の先行失敗/成功と、元の未消去9入力/従来の消去9入力の全80セル・cursorで確認する。正式CIは元9入力を先頭へ保持した18入力/108段階へ拡張する。Native undo報告の件数/経過秒を含む既存status差と、silent resize後のcursor差は別の未解決観測として保持し、比較fieldを省かない。
