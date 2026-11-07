@@ -271,6 +271,68 @@ for first, equivalent in [('k', 'K'), ('s', 'ſ')]:
                 for keyword in ['@,48-57,_,192-255', '@,35', '35']:
                     cases.append({'text': text, 'pattern': prefix + body + r'\c', 'keyword': keyword})
 
+
+# Explicit witnesses for the design correspondence table and routing syntax.
+def requirement(name, fixtures, **options):
+    for text, pattern in fixtures:
+        cases.append({'text': text, 'pattern': pattern, 'requirement': name, **options})
+
+for tag, prefix, dot, plus, group, star, alt, opening in [
+    ('magic_v', r'\v', '.', '+', '(ab)', '*', '|', '['),
+    ('magic_m', r'\m', '.', r'\+', r'\(ab\)', '*', r'\|', '['),
+    ('magic_M', r'\M', r'\.', r'\+', r'\(ab\)', r'\*', r'\|', r'\['),
+    ('magic_V', r'\V', r'\.', r'\+', r'\(ab\)', r'\*', r'\|', r'\['),
+]:
+    requirement(tag, [(text, prefix + pattern) for text, pattern in [
+        ('xabcz', 'ab'), ('aXb', 'a' + dot + 'b'), ('xaaab', 'a' + plus + 'b'),
+        ('xabab', group + star), ('xcat', 'dog' + alt + 'cat'), ('x5', opening + '0-9]')]])
+requirement('non_greedy', [
+    ('a12b34b', r'a.\{-}b'), ('aaab', r'a\{-1,3}b'), ('x12345', r'\d\{-}'),
+    ('12345', r'\d\{-2,4}'), ('baaac', r'a\{-}'), ('baaac', r'a\{-2,}'),
+    ('baaaac', r'a\{-,2}'), ('baaaac', r'a\{-2}'), ('日本本語', r'日.\{-}語'),
+    ('ababx', r'\(ab\)\{-}x'), ('aaab', r'\va{-1,3}b'), ('a12b34b', r'\Va\.\{-}b')])
+for ignore, smart in [(False, False), (True, False), (True, True)]:
+    requirement('case_flags', [('FOO Foo foo', p) for p in ['foo', 'Foo', r'FOO\c', r'foo\C']],
+                ignore_case=ignore, smart_case=smart)
+requirement('match_bounds', [
+    ('abcdef', r'ab\zscd'), ('abcdef', r'ab\zecd'), ('abcdef', r'ab\zscd\zeef'),
+    ('abcdef', r'\zsabc\ze'), ('abcdef', r'a\zsbc\zsd'), ('abcdef', r'ab\zec\zede'),
+    ('abcdef', r'abc\zedef\zs'), ('foobar', r'\(foo\)\zsbar'),
+    ('日本語', r'日\zs本\ze語'), ('abc', r'\zsabc'), ('abc', r'abc\ze'), ('abc', r'a\zs\zeb')])
+requirement('word_boundaries', [
+    ('foo bar', r'\<foo\>'), ('xfoo foo', r'\<foo'), ('foobar foo', r'foo\>'),
+    ('日本 文', r'\<日本\>'), ('_foo foo_', r'\<foo\>'), ('foo_ foo', r'foo\>'),
+    ('a foo b', r'\<foo'), ('foo!', r'foo\>'), ('!foo', r'\<foo'),
+    ('foo-bar', r'\<bar\>'), ('文 日本', r'日本\>'), ('_foo_', r'\<_foo_\>')])
+requirement('visual', [('abcde', p) for p in
+    [r'\%Vbcd', r'bcd\%V', r'\%Vbcd\%V', r'bc\%V', r'cd\%V', r'\%Vbc', r'\%Vb\|bc']], visual=[1, 3])
+requirement('visual', [('日本語', p) for p in
+    [r'\%V日本語', r'日本\%V', r'日\%V', r'\%V本', r'語\%V']], visual=[0, 3])
+requirement('backreference', [
+    ('xabab', r'\(ab\)\1'), ('aabaa', r'\(a\+\)b\1'), ('abccab', r'\(ab\)\(c\)\2\1'),
+    ('日本日本', r'\(日本\)\1'), ('foo foo', r'\(foo\) \1'), ('aa', r'\(.\)\1'),
+    ('abab', r'\v(ab)\1'), ('xyyx', r'\(x\)\(y\)\2\1'), ('abcabc', r'\(...\)\1'),
+    ('xx', r'\(x\)\1'), ('ab', r'\(.\)\1'), ('本本', r'\(本\)\1')])
+requirement('lookahead', [('foobar', r'foo\(bar\)\@='), ('abc', r'a\@=a'),
+    ('xbc', r'a\@=a'), ('aab', r'\(a\+\)\@=a'), ('abc', r'a\(bc\)\@='), ('日本', r'日\@=日')])
+requirement('negative_lookahead', [('foox', r'foo\(bar\)\@!'), ('abc', r'x\@!a'),
+    ('abc', r'a\@!a'), ('xbc', r'a\@!x'), ('日本', r'文\@!日'), ('aab', r'b\@!a')])
+requirement('lookbehind', [('aaab', r'\(a\+\)\@<=b'), ('abc', r'\(ab\)\@<=c'),
+    ('ab', r'a\@<=b'), ('xb', r'a\@<=b'), ('日本', r'日\@<=本'), ('aaab', r'\(a*\)\@<=b')])
+requirement('negative_lookbehind', [('xb', r'a\@<!b'), ('ab', r'a\@<!b'),
+    ('日本', r'文\@<!本'), ('ab', r'x\@<!a'), ('日本', r'日\@<!本'), ('abc', r'z\@<!c')])
+
+# Preserve the rejected repetition/assertion combination as an error witness.
+cases.append({'text': 'aab', 'pattern': r'a\+\@=a'})
+
+# Count explicit requirement fixtures, rather than guessing syntax from strings.
+required = ['magic_v', 'magic_m', 'magic_M', 'magic_V', 'non_greedy', 'case_flags',
+            'match_bounds', 'word_boundaries', 'visual', 'backreference', 'lookahead',
+            'negative_lookahead', 'lookbehind', 'negative_lookbehind']
+requirement_counts = {name: sum(c.get('requirement') == name for c in cases) for name in required}
+assert all(count >= 5 for count in requirement_counts.values()), requirement_counts
+assert sum(requirement_counts.values()) >= 100, requirement_counts
+
 with tempfile.TemporaryDirectory(prefix='rust-vim-regex-nonlinear-') as directory:
     root = Path(directory)
     # Vim strings cannot represent an embedded NUL. Its buffer and command-line
@@ -372,10 +434,13 @@ qa!
         if begin % 1500 == 0:
             print(f'regex nonlinear observed {begin}/{len(rust_cases)}', flush=True)
         rust.extend(json.loads(subprocess.check_output(['target/debug/examples/regex-driver'], input=json.dumps(rust_cases[begin:begin + 150]).encode(), timeout=60)))
-    Path('target/regex-nonlinear-differential.json').write_text(json.dumps({'vim_version': vim_version, 'vim_executable': vim, 'cases': cases, 'native_inputs': native_inputs, 'rust_inputs': rust_cases, 'vim_raw': raw, 'vim': native, 'rust': rust}, ensure_ascii=False, indent=2))
+    Path('target/regex-nonlinear-differential.json').write_text(json.dumps({'requirements': requirement_counts, 'vim_version': vim_version, 'vim_executable': vim, 'cases': cases, 'native_inputs': native_inputs, 'rust_inputs': rust_cases, 'vim_raw': raw, 'vim': native, 'rust': rust}, ensure_ascii=False, indent=2))
     assert len(cases) == len(native) == len(rust)
+    for case, expected, actual in zip(cases, native, rust):
+        if case.get('requirement'):
+            assert not expected['error'] and not actual['error'], (case, expected, actual)
     failures = [(index, case, expected, actual) for index, (case, expected, actual) in enumerate(zip(cases, native, rust)) if expected != actual]
     print('failures', len(failures))
     for failure in failures[:30]: print(failure)
     assert not failures
-print(f'regex composing: {len(cases)} Native buffer ranges/all captures/errors matched')
+print(f'regex nonlinear: {len(cases)} Native buffer ranges/all captures/errors matched; requirements {requirement_counts}')

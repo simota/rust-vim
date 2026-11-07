@@ -1,12 +1,15 @@
 #!/usr/bin/env python3
 """対応構文はNativeの範囲/全capture、未対応構文は明示的な拒否を検証する。"""
 import json
+import os
 from pathlib import Path
 import string
 import subprocess
 import tempfile
 
-assert subprocess.check_output(['vim', '--version'], text=True).startswith('VIM - Vi IMproved 8.2 ')
+vim = os.environ.get('RV_REGEX_VIM', 'vim')
+vim_version = subprocess.check_output([vim, '--version'], text=True)
+assert vim_version.startswith('VIM - Vi IMproved 8.2 ')
 cases = []
 def add(text, pattern, rejected=False, string_oracle=False):
     cases.append({'text': text, 'pattern': pattern, 'rejected': rejected, 'string_oracle': string_oracle})
@@ -58,6 +61,16 @@ for prefix, opening, _, _, _ in modes:
         for text in ['a', '5', '-', 'z', 'a]', '5]', '-]', 'z]']:
             add(text, prefix + opening + collection + ']')
 
+# Append audit witnesses without changing the original 2,045 inputs.
+for prefix, _, percent, _, _ in modes:
+    for suffix in ['.l', '<.l', '>.l', '.c', '<.c', '>.c', '.v', '<.v', '>.v', "<'a", ">'a"]:
+        add('A abc', prefix + percent + suffix, True)
+    for atom in [r'\_I', r'\_K', r'\_F', r'\_P', r'\z(']:
+        add('A abc', prefix + atom, True)
+    assertion = '@' if prefix == r'\v' else r'\@'
+    for suffix in ['0<=', '0001<=', '0<!', '0001<!']:
+        add('abc', prefix + 'a' + assertion + suffix, True)
+
 with tempfile.TemporaryDirectory(prefix='rust-vim-regex-syntax-') as directory:
     root = Path(directory)
     assert all('\x01' not in c['pattern'] for c in cases)
@@ -105,17 +118,19 @@ endfor
 call writefile([json_encode(results)],'native.json')
 qa!
 ''')
-    subprocess.run(['vim', '-Nu', 'NONE', '-N', '-n', '-i', 'NONE', '-es', '-S', 'probe.vim'], cwd=root, check=True, timeout=60)
+    subprocess.run([vim, '-Nu', 'NONE', '-N', '-n', '-i', 'NONE', '-es', '-S', 'probe.vim'], cwd=root, check=True, timeout=60)
     native = json.loads((root / 'native.json').read_text())
     # Native buffers expose a virtual LF after the final line. Supply that LF
     # explicitly to the raw-Snapshot regex driver, retaining all byte positions.
     rust_cases = [{**c, 'text': c['text'] + '\n'} for c in cases]
     rust = json.loads(subprocess.check_output(['target/debug/examples/regex-driver'], input=json.dumps(rust_cases).encode(), timeout=60))
-    Path('target/regex-syntax-differential.json').write_text(json.dumps({'cases': cases, 'rust_inputs': rust_cases, 'vim': native, 'rust': rust}, ensure_ascii=False, indent=2))
+    Path('target/regex-syntax-differential.json').write_text(json.dumps({'vim_version': vim_version, 'vim_executable': vim, 'cases': cases, 'rust_inputs': rust_cases, 'vim': native, 'rust': rust}, ensure_ascii=False, indent=2))
     assert len(cases) == len(native) == len(rust)
+    rejection_native_errors = sum(c['rejected'] and n['error'] for c, n in zip(cases, native))
     for index, (case, expected, actual) in enumerate(zip(cases, native, rust)):
         if case['rejected']:
             assert actual == {'error': True}, (index, case, expected, actual)
         else:
             assert expected == actual, (index, case, expected, actual)
 print(f'regex syntax: {len(cases)} cases, {sum(c["rejected"] for c in cases)} explicit rejections; supported ranges/all captures matched Native')
+print(f'Of the explicit rejections: {rejection_native_errors} Native errors; the rest are unsupported Native syntax, not differential matches')

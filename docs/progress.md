@@ -2,9 +2,9 @@
 
 ## 現在
 
-M0/M1/M2の実装とローカル通過条件を完了。M3はEx/非同期I/O/名前展開/基本編集、正規表現、同期検索とhlsearch/incsearchを実装した。先頭候補のbyte比較と進行中の状態のfold比較を分け、行ごとの状態と評価前キューの生存情報を保持した。最新workspaceは829件/ignore0、fmt・clippy・build成功。固定Vim 8.2.3995 bigへ正規表現33,270件、既存の構成/制御/構文/単語/通常検索248/入力143/表示79、pty13件が成功した。Parser fuzzは1,801秒・7,346,353回をクラッシュなしで完走済みであり、今回の新しい実行経路のfuzzとは区別する。
+M0/M1/M2の実装とローカル通過条件を完了。M3はEx/非同期I/O/名前展開/基本編集、正規表現、同期検索とhlsearch/incsearchを実装した。先頭候補のbyte比較と進行中の状態のfold比較を分け、行ごとの状態と評価前キューの生存情報を保持した。最新workspaceは829件/ignore0、fmt・clippy・build成功。固定Vim 8.2.3995 bigへ正規表現33,391件、構文2,145件（正常一致1,765/明示拒否380）が成功した。対応表の要件別120件は正常解析され、各構文5件以上/合計100件以上を自動検査する。以前の同一runtimeで構成/制御/単語/通常検索248/入力143/表示79、pty13件も成功済み。Parser fuzzは1,801秒・7,346,353回をクラッシュなしで完走済みであり、実行エンジンのfuzzとは区別する。
 
-先頭候補60件/22反例と追加の評価前状態/境界反例は解消した。未対応構文の拒否の監査、置換/global/normal/マッピング、setのローカル定義/値とファイルMVP残件、M3全体の差分条件、M4/M5、最新cloneでの全CI/リリース検証は未達。goal active/PARTIAL。
+先頭候補60件/22反例と追加の評価前状態/境界反例は解消した。未対応構文の拒否と正規表現差分コーパスの監査を完了した。置換/global/normal/マッピング、setのローカル定義/値とファイルMVP残件、M3全体の差分条件、M4/M5、最新cloneでの全CI/リリース検証は未達。goal active/PARTIAL。
 
 ## 作業の範囲と検証計画
 
@@ -12,9 +12,9 @@ M0/M1/M2の実装とローカル通過条件を完了。M3はEx/非同期I/O/名
 
 ## 次の作業
 
-次は正規表現の未対応構文拒否を監査し、M3の正規表現差分コーパスの項目を要求/証拠へ対応させる。現在の構文比較2,045件は対応一致1,765/明示拒否280であり、明示拒否をNative一致へ含めない。固定nfa_regatomの認識する構文とLexerの分岐を照合し、未実装の認識済み構文を通常のliteralへ近似していないか、4 magic/対応表各5件以上の証拠があるかを確認する。先頭候補60件の全入力と追加2,633件は主非線形コーパスへ保ち、全33,270件で成功済み。
+次は置換文字列`&`/`\1`〜`\9`/`\r`/`~`と、式置換`\=`の拒否、`:s`を実装する。まず固定Vimの実際の構文・状態・繰り返しとundoを観測し、失敗する検査を追加してから実装する。正規表現の未対応構文拒否と要件別コーパスの監査は[regex-coverage.md](regex-coverage.md)へ記録した。主コーパスは元33,270入力を先頭に保った全33,391件、構文は元2,045を先頭に保った2,145件で成功し、拒否380をNative一致へ含めない。
 
-その後、置換/global/normal/マッピング、setのローカル定義/値、ファイル名補完/制御文字とfilename残構文へ進む。既存のEx差分をMVP各コマンド5件以上/合計100件以上のM3全体条件の達成とは扱わない。engineからrv-exへの逆依存とライブラリのI/Oを追加しない。Parser fuzzは終了済みで、実行中と扱わない。
+その後、global/normal/マッピング、setのローカル定義/値、ファイル名補完/制御文字とfilename残構文へ進む。既存のEx差分をMVP各コマンド5件以上/合計100件以上のM3全体条件の達成とは扱わない。engineからrv-exへの逆依存とライブラリのI/Oを追加しない。Parser fuzzは終了済みで、実行中と扱わない。
 
 ## 最新M2の検証証拠
 
@@ -1771,3 +1771,18 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - 最終同-regstart-final-checks-result.jsonは01:59:01.161168Z returncode0。変更rv-regex109、fmt、workspace/all-targets/all-features clippy -D warnings、workspace/all-features829 tests/ignore0、全feature/driver build、両生成器--check、ci.sh sh -n成功。最終同-regstart-final-native-result.jsonは02:01:44.586871Z returncode0で、全33,270件が範囲/全10capture/生byte/error一致した。元30,637件と初回拡張32,906件を並べ替えず先頭へ保つ。
 - 最終同-regstart-final-regressions-result.jsonは02:03:01.166134Z returncode0。固定bigで構成4,178/制御12,030/構文2,045（対応一致1,765/明示拒否280）/regex162/単語2,049/ハイライト79/通常検索248/入力143、検索pty11/hlsearch pty1/incsearch pty1と端末復元が成功。通常検索の全43register/71mark/元file bytesと、入力の全文/cursor/保存pattern/command/全byte styleを維持した。本文の正規化や期待値への置換、field/入力の除外は追加していない。
 - 変更Rust5ファイル（うち新規2）を109 crate/829 workspace/固定Native/pty、Pythonを全入力/全field一致、文書3ファイルをコードと実測へ対応させた。9変更ファイルのhash/terminal/元22反例のbefore→after/30,637と32,906の先頭維持を/tmp/rust-vim-regstart-audit.jsonへ保存した。AST/core/依存/生成データ/fuzz target変更、追加TODO/FIXME/DEFERRED/ignore/allow抑制なし。git diff --check成功。生成Python cacheだけを除去し、fuzzのcorpus/seeds/artifactsを残す。未対応構文監査とM3他残件/M4/M5/最新clone全条件は未達、人の確認待ちは5件のまま、今回もprogress/goal active/PARTIAL。
+
+
+## 未対応構文と要件別コーパスの監査（2026-11-07）
+
+- 作業指示/現在/次の作業を読み、coding-exploreとcoding-testで固定Nativeの認識する構文をLexer/Parserへ対応させた。対象は未対応をliteralへ近似する経路の有無と、対応表各5件以上/合計100件以上の実測根拠。runtime/Parser/依存/既存の入力は変えず、監査表をdocs/regex-coverage.mdへ残す。全体ゴール/人の確認待ち5件は維持し、質問/外部送信/agent委譲なし。
+- 先行同-regex-requirement-gate-before-result.jsonは02:12:19.296916Z returncode1。ラベルなしの入力では全要求の件数0で失敗し、下限を測らずに通らないことを確認した。元33,270件の後ろへ要件別120件を追加し、正常解析の条件も加えた。
+- 追加単独120件の同-regex-audit-requirements-result.jsonは02:16:15.950286Z returncode1。a\\+\\@=aが双方エラーとなり、正常な対応の証拠にできないことをゲートが検出した。固定nfa_regpieceはmultiの直後のmultiをE871で拒否する。元入力は未ラベルのエラー検査へ保持し、groupで囲った正常な先読みを加えた。追加121件の同-regex-audit-requirements-after-result.jsonは02:16:45.395840Z returncode0（全field一致、ラベル付き120件は双方エラーなし）。正常解析を数える予測は初回miss、その原因を確認して是正した。
+- 同-regex-audit-syntax-result.jsonは02:14:46.152479Z returncode0。元2,045件へ現在位置/mark比較/外部捕捉/大文字の未対応クラス/数値付き後読み100件を加え、計2,145件（対応一致1,765、明示拒否380）が成功。拒否380のうちNativeエラー47、Nativeでエラーなし333であり、380件をNative一致へ含めない。実際の参照path/versionをartifactへ保存する。
+- 同-regex-audit-checks-result.jsonは02:15:18.489106Z returncode0。rv-regex109、fmt、全target/allfeature clippy -D warnings、workspace/allfeatures829 tests/ignore0、全feature/driver build、両生成器--check、ci.sh sh -n成功。Rustの実装は変更していない。
+- 元33,270/2,045件の入力と順序が先頭に残ることを/tmp/rust-vim-regex-coverage-prefix-audit.jsonへ保存した。全コーパスと最終hashの確認後にチェック項目を確定する。最新clone全CI/リリース検証とM3他残件/M4/M5は未達、goal active/PARTIAL。
+
+- 初回全33,390件の同-regex-audit-nonlinear-result.jsonは02:18:01.261943Z returncode1。全結果はNativeと一致したが、単独検査と同じa\\+\\@=aの正常解析条件で失敗した。新たなruntime反例ではなく同じfixture選定の問題である。全入力を走査した結果と該当全fieldを/tmp/rust-vim-regex-requirements-full-before.jsonへ保持した。修正後全33,391件は別の同-regex-audit-final-native-result.jsonで継続し、観測待ちで再起動しない。
+
+- 最終同-regex-audit-final-native-result.jsonは2026-11-07T02:20:40.744643+00:00 returncode0。全33,391件で範囲/全10capture/生byte/errorが一致し、ラベル付き120件の正常解析と各要求5件以上/合計100件以上が成功した。監査表と入力の根拠を対応させ、未対応構文拒否と正規表現差分コーパスの2項目を完了にした。
+- 変更はPython2/文書3ファイル。Rust/runtime/Parser/core/依存/fuzz targetは変更していない。変更scriptは固定Nativeの全入力/全field、文書はコード分岐と実測へ照合する。元33,270/2,045件の先頭維持、正常解析ラベル数、拒否の内訳、terminal結果とsource hashを/tmp/rust-vim-regex-coverage-audit.jsonへ保存する。fmt/clippy/workspace/buildは成功済みで、今回の変更による実行エンジンfuzz/全scalar/ptyの再実行とは扱わない。M3他残件/M4/M5/最新clone全CI・リリース条件は未達、人の確認待ちは5件のまま、今回もprogress/goal active/PARTIAL。
