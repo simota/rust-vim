@@ -5,19 +5,22 @@ use rv_engine::{Editor, Effect, ExHandler, FileCommand, RegisterName};
 
 use crate::{RangeSpec, parse_next};
 
-fn history_count(argument: &str) -> Result<usize, String> {
+fn history_count(argument: &str) -> Result<(usize, bool), String> {
     if argument.is_empty() {
-        return Ok(1);
+        return Ok((1, false));
     }
-    if !argument.bytes().all(|byte| byte.is_ascii_digit()) {
+    let files = argument.ends_with('f');
+    let argument = argument.strip_suffix('f').unwrap_or(argument);
+    if argument.is_empty() || !argument.bytes().all(|byte| byte.is_ascii_digit()) {
         return Err("この履歴移動の引数はまだ扱えません".into());
     }
-    Ok(argument.bytes().fold(0usize, |count, byte| {
+    let count = argument.bytes().fold(0usize, |count, byte| {
         count
             .saturating_mul(10)
             .saturating_add(usize::from(byte - b'0'))
             .min(isize::MAX as usize)
-    }))
+    });
+    Ok((count, files))
 }
 
 pub struct Executor;
@@ -182,12 +185,16 @@ impl Executor {
                 if command.force {
                     return Err("履歴移動の!は指定できません".into());
                 }
-                let count = history_count(command.arguments).inspect_err(|_| {
+                let (count, files) = history_count(command.arguments).inspect_err(|_| {
                     if !remaining.is_empty() {
                         editor.preserve_ex_command_register();
                     }
                 })?;
-                editor.execute_ex_history(name == "later", count);
+                if files {
+                    editor.execute_ex_file_history(name == "later", count);
+                } else {
+                    editor.execute_ex_history(name == "later", count);
+                }
                 input = remaining;
                 resolved.clear();
                 continue;

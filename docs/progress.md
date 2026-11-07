@@ -2,7 +2,7 @@
 
 ## 現在
 
-追加作業はundo Exの数字指定earlier/later。最新1005 Rust/ignore0、280全状態、15実端末保存とcolon registerの独立9全状態が成功した。固定sourceの既存全回帰/性能/benchと10変更ファイルの監査も通過した。時刻・保存回数指定とundolistは残件で、この数字接続だけでundo ExやM3を閉じない。
+追加作業はundo Exの保存回数f指定。数字接続はb5b3aecへコミット済み。現在の未コミット修正は1023 Rust/ignore0、490全状態、31実端末保存、gap独立8と整数上限4の全状態が成功し、固定sourceの既存全回帰/最新性能/benchと10変更ファイルの監査も成功した。時刻指定/undolistとM3全体以降は残件として保持する。
 
 M0/M1/M2の既存ローカル通過条件を完了。非正規UTF8の128件の復号差を解消し、元の全65,792入力とBOM/CRLF/末尾修復等の追加1,294件を固定Nativeへ一致させた。検索・置換の対応はファイルMVPの残件として続ける。標準EUC-JP/JIS X0212は全17,672区点の復号・実保存byteを固定Nativeへ一致させた。M3は:normalとglobal/vの2パス・単一undoを実装済み。確認付き置換の再開状態、暫定表示、回答/中断/undo、:&/:~を実装し、正式480全状態と145確認端末保存を通過した。global/vは原byte修正後の969全状態・126pty・release性能を通過した。Ex/非同期I/O/名前展開/基本編集、正規表現、同期検索とhlsearch/incsearchに加え、同期`:s`の一般の複数行一致、空replacementでの改行結合の特別経路、固定Unicode表による大小文字変換を実装した。属性の基準コミット6e61b46はbuffer-local/silent/script/Alt修正を含み992 Rust/ignore0、fmt・clippy・build成功。576全状態/47端末保存/9×6画面比較と最新回帰・release性能・30分Ex Parser fuzzも成功した。設定Ex行の残存、silentリサイズ直後cursor等の残件により:map系全体は継続中。LoadedをByteTextへ変え、新規読込/再読込/:read/保存通知/undoで原バイトの由来を保持した。非正規ASCII列の文字境界/基本編集6,920件と本文描画10,371件もNativeへ一致させた。Root復号は原byte保持/BOM候補の棄却/空ファイルを実装した。非正規ASCIIの検索器は24,192入力（23,040一致/1,152明示拒否）を通過し、捕捉の置換出力も3,920件で実保存byte/cursorをNativeへ一致させた。通常検索と置換の追加の全状態条件は残す。原byte小文字化修正前の置換963の証拠は歴史的結果へ分け、現在版でも固定Vim 8.2.3995 bigへ全963の本文/cursor/43register/71mark/元file bytesが一致した。修正後のglobal969件は本文/cursor/43register/71mark/元file bytes一致。最新実端末は既存126比較（124保存一致/readonly保持1件/設計上の拒否1件）と追加145確認保存の計271比較が成功し、全端末を復元した。改行結合後の再検索、zs/zeの報告範囲、仮想末尾LFの捕捉、count-only、undo/redoと削除行のmarkを検証した。式置換`\=`は明示的に拒否する。前回flags/r/失敗時履歴/先頭barの204件も先頭へ維持した。
 
@@ -16,7 +16,7 @@ M0/M1/M2の既存ローカル通過条件を完了。非正規UTF8の128件の�
 
 ## 次の作業
 
-数字earlier/laterの固定gateを完走・監査・コミット後、保存数f指定の履歴metadataを検討する。独立Native6件の保存境界予測は全的中した。時刻suffix/undolist、既存のmap照会/UI/set/ファイル/シェル/置換境界とM4/M5/最新clone条件も残す。
+保存数f指定の固定gateは完走・監査成功。コミット後、準備済みの時刻suffix先行テストを適用し、Rootから時計を注入する。独立Native6件の保存境界予測は全的中した。時刻suffix/undolist、既存のmap照会/UI/set/ファイル/シェル/置換境界とM4/M5/最新clone条件も残す。
 
 global/vは原byte修正後の924 Rust/969全状態/128実保存とcursor/126pty/release性能が正式gateを通過し、該当チェックを完了した。確認付き置換と:&/:~は正式480全状態/944 Rust/145確認端末保存/30分Ex Parser fuzzを通過した。既存置換963、global969、normal1,288、126pty、性能、30分fuzzを同じ最新版で通過し監査も完了した。マッピングcoreのtrie/待機/noremapの3チェックを完了した。modifier/WORD/query/C1修正を含む350全状態、973 Rust/ignore0、18マッピングptyと最新性能を通過し、固定版の480確認/963置換/969global/1,288normal/元126pty/145確認保存も全て完走した。30変更ファイルと全原データのhash監査も成功した。属性/buffer-local/silent/scriptとAlt修正、:undoの基本入口を追加し、最新992 Rust/ignore0、576全状態、47pty、9×6段階の80セル/cursor、元回帰/性能/30分pure Ex Parser fuzzを通過した。33変更ファイルの監査も成功した。設定Ex行の表示保持と記録停止の表示取消しは、996 Rust/ignore0、576全状態、47pty、18入力/108画面、全既存回帰と最新release性能/benchの正式gateと11変更ファイルの監査を通過した。vmapが持つSelect共有modeの8反例は解消し、最新1000 Rust/ignore0、591全状態、47pty、108画面、元回帰/最新release性能/benchと7変更ファイルの監査を通過した。元576入力と追加15独立Native予測をすべて保持した。次は残るM3の設定/ファイルMVP/シェル/undo Exを進め、表示の残件も保持する。silent resize直後cursor、Native undo報告、照会のmode統合/特殊キー等も残す。Nativeの元失敗は保持し、設定コマンド行/M3全体をまだ閉じない。:s区切り/履歴追加境界、通常検索・置換の追加の全状態/byte境界、setの定義/ローカル値とファイルMVP残件も保持する。Native不安定10件とシェルtest一過性失敗の原因も維持する。M3全体/M4/M5/最新cloneの全CI・リリース条件は未達。
 
@@ -2337,3 +2337,51 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - /tmp/rust-vim-audit-ex-history.pyはPASSED_NUMERIC_EX_HISTORY_COMPONENT_GATES_BEFORE_COMMIT、workspace1005 Rust/ignore0と10変更ファイル、280history/591mapping/480確認/963置換/969global/1288normalの全state/file、追加colon9全状態、15履歴pty/47mappingpty/108画面/元回帰pty、全1,000性能sample/旧corpus保持/既存test名・ignore・allow/依存・既知差異・人の確認待ちの不変を監査した。最新release SHA256=ebfd6b1d69e072f945c03b325a5b6ad7515a17b1e3ec534166d9e5fbf2040663。pure Parserは直近1,801秒/13,524,958回のclosureとhashが不変であり、新runtimeをfuzzした証拠とは扱わない。監査JSONは同-ex-history-audit.jsonへ保存し、whole_ci_succeeded=false/goal_complete=falseを維持する。
 - 実装したのは数字指定のearlier/later（既定1/0/十進/端/枝/後続bar）と、不正数値引数で後続barを中断した場合のcolon register保持である。時刻/保存回数指定とundolistは未実装のため、チェックリストのundo Ex行は開いたまま。set badoption等の一般の途中エラーのregister保持も今回の狭い修正だけで対応済みとしない。その他M3/M4/M5/最新clone全CI・リリース条件は未達。人の確認待ちは既存5件、goal active/PARTIAL。
 - 保存数の追加zero-contract/session14482は17:11:53Z returncode0で6予測全的中。0f、同一headerへの再保存で失われる古い保存番号、最寄り保存から後退時にheaderの前へ止める挙動を全観測付きで同-ex-history-save-zero-contract.jsonへ保持した。保存によるundo groupの分割はNativeに反するため導入しない。次段の計画/未確定点は/tmp/rust-vim-history-save-metadata-plan.jsonと同-save-target-plan.mdへ記録した。
+
+## 保存回数指定undo Ex（2026-11-08、実装中）
+
+- 数字接続はb5b3aec0c0207634abf2335f3cb3970f35f54a2fへ10ファイルをコミットし、clean worktreeを確認した。監査JSONをCOMMITTED_NUMERIC_EX_HISTORY_COMPONENT_GATESへ更新し、コミット前も別保存した。全体goalはactive/PARTIALのまま。
+- Nativeの保存数12予測/保存metadata8予測/同group3観測を基に、coreへheaderのsave_numberとtreeのsave_last/save_currentを追加した。保存番号は履歴sequenceへ結び付け、undo/redoで更新する。先行core4単体は未定義APIで失敗し、実装後4成功。追加target3単体も先行API失敗後に成功した。
+- engineの先行保存4単体は2成功/2 runtime失敗で、全体保存だけの成功通知をPendingSaveが捕捉したsequenceへ記録する接続を追加した。最初のbuildはrecover分岐の未定義idで失敗したため、保存番号を記録しないrecoverの値を0へ直し、core/engine全テストが成功した。元失敗logは保持する。別の枝へ保存成功が遅れて返ったときは保存対象をその枝のheaderに残し、現在へ適用済みとはしない。Nativeに並行保存がないため、この非同期規則は独立した単体で検証し、Native観測済みとはしない。
+- f指定の先行Ex3単体はすべてruntime失敗、接続後history全8単体が成功した。0fはsigned step0の正方向分岐で保存番号へ移る。保存番号が上書きされた場合は最寄りheaderの前へ戻る。時刻suffix/undolistは残件として保持する。
+- 元280入力を同順/同fieldで先頭へ維持し、独立12保存境界/4本文×4保存列×8移動列128/不正16/同group3/枝4の計163を末尾追加し443とした。元15ptyも先頭へ保ち、独立保存境界12を追加した27へ拡張する。閾値/timeout/比較fieldは削らず、これから全workspaceと正式Native比較を行う。
+
+- file-first-checks/session23911は17:19:55Z returncode0、workspace1019 Rust/ignore0、fmt/clippy/build/生成器/sh -n成功。runtime/driver402ファイルを同-ex-history-file-frozen-source.jsonへ固定した。file-first/session19675で443全状態、file-pty-first/session1111で27実端末保存を開始した。27ptyは17:20:52Z returncode0で全保存byte/端末復元一致。
+- 追加の独立gap8観測はfile-gap-contract/session54361で17:20:54Z returncode1。予測7的中/1外れで、同距離の保存番号1/3に対するlater2fがNativeはseq1、Rootはseq2を選ぶ。元全JSONを同-file-gap-contract.jsonへ保持した。Source undo.c:2430〜2535は同距離候補を再訪時にも更新するため、単純な番号大小のtie-breakでは再現できない。undo.c:2595〜2627は使用した枝を先頭へ移す。現coreはselectedだけで兄弟の順序を持たないため、順序情報を保持し、Nativeと同じ前進/兄弟/後退の巡回で最寄りを選ぶ修正が必要である。実行中443の完走まではruntimeを変えない。
+
+- file-first/session19675は17:23:06Z returncode0、443の本文/cursor/43register/71mark/元fileが全一致。元280入力と追加163は保持したまま、独立gapの1反例も回帰へ加える。実行中のsourceを変えず、全元ハンドルのterminalを確認してから修正した。
+- equal-distance先行core単体は同-undo-file-equal-distance-red.logで2対1のruntime失敗を確認した。Nodeへ兄弟順序を追加し、使用した枝を先頭へ移す。Nativeの前進/兄弟/親の巡回では戻り時も候補を再訪するため、その順序をそのまま記録して等距離なら後の訪問で更新する。番号の大小だけのtie-breakを廃止する。
+- 別途、枝を跨いだ後のseq_curに関するvirtual-sequence3予測も実測したが、後続数字earlier/laterの2予測が外れた。結果はseq_curが実際の親seq1に戻り、Native本文は先頭bcdef、earlier1でabcdef、later1でcdefである。元予測/log/全undotreeを同-history-file-virtual-sequence.jsonへ保持し、予測外れをproductの欠陥として扱わない。新しい仮想sequence fieldは導入しない。
+- 元443を先頭へ保ち、gap8/上記3入力/4枝列×8移動列32を末尾へ追加して486とした。旧予測と独立Nativeの元状態は別保存し、正式driverは全43register/71mark/本文/cursor/元fileを引き続き比較する。
+
+- walk-checks/session1036は17:25:59Z returncode0、workspace1021 Rust/ignore0、fmt/clippy/build/生成器/sh -nが成功した。walk-first/session40637で486全状態、walk-pty/session55367で27保存を比較中。最新sourceを同-ex-history-file-walk-frozen-source.jsonへ固定し、元443版の成功と区別する。
+- 独立gapの再比較gap-corrected/session53365は17:26:26Z returncode0、元8入力を同順で保ち、Nativeの実測に従って1期待だけをbcdefへ訂正した別スクリプト/JSONで、全8の43register/71mark/本文/cursor/保存byteが一致した。元の予測外れとRootの不一致は同-gap-contract.jsonへ保持する。巡回順の追加先行core1/Ex1も含め、変更したcrateの全テストが成功した。
+
+- file-walk-first/session40637は17:29:52Z returncode0、486全状態/元file一致。元280/初回443を同順で先頭へ残し、gap8/追加3/枝32も全fieldで通過した。walk-pty/session55367は17:27:05Z returncode0で27保存byte/termios一致。元15保存入力/期待を先頭へ維持した。
+- 固定gateはex-history-file-confirm/session90315（480）、substitute/session4132（963）、global/session91242（969）、normal/session4119（1288）、states/session75873（591）、mapping-pty/session84991（47）、screen/session52933（18入力108画面）、existing-pty/session38699（元126）、confirm-pty/session76141（145）、performance/session22251、bench/session63607。全ハンドルを同じままterminalまで追跡し、完走前にruntime/driverを変えない。
+- 次の時刻suffixの独立Native観測はtime-contract/session32197で17:29:44Z returncode0、12予測全的中。固定Nativeのvim_time()はtest_settime()を提供し、timer callbackから観測用clock requestを受けて編集前に時刻だけを設定した。Vimのbinary/parser/undo logicや元Native observerは変えておらず、専用helperを/tmp/rust-vim-history-timed-reference.pyへ別保存する。3編集を1000/1010/1020秒に置いた秒/分/時/日指定、0s、undo後のlater、同一秒内の全変更を観測し、全本文/cursor/register/mark/保存byte/undotreeとtime_stepsを同-history-time-contract.jsonへ保持した。これは制御clockでのNative観測であり、実時間のpty検証やRoot時刻機能の成功とは混同しない。Rootの時刻suffix/undolistは未実装。
+
+- file固定版のconfirm/session90315は17:31:33Z returncode0で480、global/session91242は17:32:22Z returncode0で969、normal/session4119は17:33:45Z returncode0で1288全状態/元file一致。states/session75873は17:30:28Z returncode0で591、mapping-pty/session84991は17:29:23Z returncode0で47保存、screen/session52933は17:29:04Z returncode0で108画面、confirm-pty/session76141は17:29:13Z returncode0で145保存を完走した。bench/session63607は17:30:59Z returncode0。
+- performance/session22251は17:29:28Z returncode0、100MB/80×24/warm/全10条件×100sampleで起動max2.805178/p99 2.403595ms、open max ASCII176.755449/Unicode227.792230/単一行215.695571ms、input p99最大0.729772/sample最大1.463993msで全目標内。release SHA256=ddbbb74ab219939835849a8dd0041d03e47e1183132e637b57303002e0374bb6。元126pty/session38699も17:33:51Z returncode0で完走し、元ハンドルのterminalを確認する。
+- 大きなcountの境界は、事前にSourceのLinux long算術から予測を登録した独立4件をlarge-count-contract/session18299で17:33:49Z returncode0（観測収集）、全Native予測的中で確認した。数字laterとf laterで、LONG_MAXを現在sequence/save_curへ足すと負側へwrapし、Nativeは最初の将来headerまたは現状を選ぶ。Rootのusize飽和/clampは最新へ進み、4件とも本文だけが異なる。atolの上限を超える十進列もLONG_MAXへclampされる。元全状態を同-ex-history-large-count-contract.jsonへ保存した。通常countの486成功をこの4境界の成功へ読み替えず、最後の置換963の完走後に先行テスト→符号付きlongと同じ算術の修正を行う。既知差異には移さない。
+
+- 最後のfile-substitute/session4132は17:35:53Z returncode0、963全状態/元file一致。全固定runを元ハンドルでterminalまで追跡し、runtimeを変える前に402ファイルhashの不変を監査した。/tmp/rust-vim-audit-ex-history-file-walk-baseline.pyはVERIFIED_FILE_HISTORY_BASELINE_WITH_FOUR_KNOWN_LARGE_COUNT_FAILURES、1021 Rust/10変更ファイル/元全回帰/性能の証拠を同-file-walk-baseline-audit.jsonへ保存した。既知の4未解消を明記し、f指定全体の成功とはしない。
+- NativeのLinux longのwrapは、getdigitsのclampとは別に、現在値への加算と距離計算にも適用される。large-count先行Ex1とcore1はともにruntime失敗した。coreのforward数字targetは符号付き和が負なら最初の将来sequenceを選び、f target/距離はisizeのwrapping加減算を使う。通常の正範囲とNormalのu32 countは維持する。
+- 元486入力を同順/全fieldで残し、独立Native4予測を末尾へ追加して490全状態とした。元27保存も同順/期待で残し、整数上限4件を追加して31ptyへ拡張する。既存失敗/予測/raw dataは上書きしない。
+- 次の時刻指定のoverflowもtime-large-contract/session22003で17:35:54Z returncode0、制御clockの8予測が全的中した。LONG_MAX×m/h/dはLinux longで負へwrapしてコマンド名と逆方向へ動く。これは未実装の時刻suffix用の独立Native資料として同-history-time-large-contract.jsonへ全状態/undotree/clock条件と保存byteを残し、今回のRoot成功へ数えない。
+
+- large-count修正後のcore/engine/Ex全テストは同-ex-history-large-count-first-green.logで成功。file-large-checks/session22176は17:38:54Z returncode0、workspace1023 Rust/ignore0、fmt/clippy/build/生成器/sh -n成功。最新sourceを同-ex-history-file-large-frozen-source.jsonへ固定した。
+- large-count-fixed/session48751は17:39:15Z returncode0、元の独立4入力を同順で再実行し、全43register/71mark/本文/cursor/元fileが一致した。元4不一致JSONは保持する。数字の符号付き和が負なら最初の将来sequenceを選ぶこと、fの負側targetと距離のwrapはこの独立観測でも確認した。
+- 正式490状態はfile-large-first/session22983、31保存はfile-large-pty/session46881。元280/443/486と元15/27を先頭へ維持し、全field/閾値/timeoutを残す。同じsourceで既存全回帰/性能/benchの最新gateも開始し、全ハンドルの終了前にruntime/driverを変更しない。
+
+- file-large-first/session22983は17:42:42Z returncode0、490全状態/元fileが全一致した。元280/443/486を同順で保持し、追加4の独立Native予測も全fieldで通過した。file-large-pty/session46881は17:40:03Z returncode0、元15/27を先頭へ保持した31保存byte/termios一致。
+- 最新固定版states/session25331は17:41:59Z returncode0で591、mapping-pty/session89445は17:40:54Z returncode0で47、screen/session22039は17:40:36Z returncode0で108画面、confirm-pty/session50876は17:40:44Z returncode0で145保存、confirm/session99624は17:43:04Z returncode0で480、global/session86319は17:43:53Z returncode0で969全状態/元file一致。bench/session78967は17:42:31Z returncode0で全workspace/all-features/lockedを完走した。
+- performance/session51484は17:40:59Z returncode0、100MB/80×24/warm/全10条件×100sampleで起動max2.765276/p99 2.389994ms、open max ASCII180.447344/Unicode243.467849/単一行215.553424ms、input p99最大0.639588/sample最大0.806512msで全目標内。latest release SHA256=fc1094aca03d13ca11ba90bbc69396678c6215d5f012c2b666951bc3d05ce133。純粋Parser closureは変更していない。
+- 次の時刻機能用の先行テスト案を/tmp/rust-vim-undo-times-test-draft.rs（core6件）と同-ex-history-times-test-draft.rs（Ex4件）へ準備した。独立Native12+8から本文/cursor/time_curを取り、時計の取得はRootだけとする計画である。まだrepoへ追加・実行していないので、時刻機能の成功や先行失敗の証拠へ数えない。現f版の全固定gateが終わるまではruntime/driverを変えない。
+
+## 保存回数指定undo Exの正式gate（2026-11-08、全体は未達）
+
+- 最後のfile-large-substitute/session31758は17:47:25Z returncode0で963全状態/元file一致。normal/session3302は17:45:16Z returncode0で1288全状態/元file、existing-pty/session25723は17:45:22Z returncode0で元126比較（124保存一致/readonly保持1/設計上の拒否1）と全端末復元を完走した。全元ハンドルでterminal0を確認し、402 runtime/driverファイルのhashは全固定run中不変だった。
+- /tmp/rust-vim-audit-ex-history-file-large.pyはPASSED_FILE_EX_HISTORY_COMPONENT_GATES_BEFORE_COMMIT、workspace1023 Rust/ignore0と10変更ファイル、490history/591mapping/480確認/963置換/969global/1288normalの全state/file、元280/443/486入力と元15/27保存の保持、31履歴pty/47mappingpty/108画面/元回帰pty、全1,000性能sample/既存test名・ignore・allow/依存・既知差異・人の確認待ちの不変を監査した。gap元1失敗と整数上限元4失敗を削らず、修正後の全field一致と独立Native予測も確認した。監査JSONは同-ex-history-file-large-audit.jsonへ保存し、whole_ci_succeeded=false/goal_complete=falseを維持する。
+- pure Parser target/lib/search_pattern/Regex AST・表は直近1,801秒/13,524,958回のclosureとhash不変である。今回のcore/engine/executorをfuzzした証拠へ流用しない。最新release SHA256=fc1094aca03d13ca11ba90bbc69396678c6215d5f012c2b666951bc3d05ce133。1021版の中間gateは4未解消付きのbaseline監査へ分け、1023版と混同しない。
+- 実装したのは成功した保存とundo headerの結び付け、保存数f指定の最寄り/枝/0f/再保存/未保存変更の移動と、数字/f countのLinux long境界である。時刻suffix/undolistは未実装のためundo Exチェックは開いたまま。set badoption等の一般のbar中断のregister保持、silent resize cursor/Native undo status/map照会/他M3/M4/M5/最新clone全CI・リリース条件も未達。人の確認待ちは既存5件、goal active/PARTIALを維持する。

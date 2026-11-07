@@ -178,3 +178,97 @@ fn untouched_new_empty_buffer_does_not_write_a_spurious_newline() {
     assert_eq!(snapshot.text(), "");
     assert!(!options.format.endofline);
 }
+
+fn complete_successful_save(editor: &mut Editor, effects: Vec<Effect>) {
+    let Effect::SaveFile {
+        request, snapshot, ..
+    } = effects.into_iter().next().unwrap()
+    else {
+        panic!("save effect");
+    };
+    editor.handle(Event::FileSaved {
+        request,
+        result: Ok(SavedMeta {
+            meta: FileMeta {
+                modified: None,
+                len: snapshot.text().len() as u64,
+            },
+            version: snapshot.version(),
+        }),
+    });
+}
+
+#[test]
+fn successful_saves_record_the_captured_history_after_more_input() {
+    let mut editor = editor();
+    keys(&mut editor, "iX\u{1b}");
+    let captured = editor.buffer().undo_sequence();
+    let effects = keys(&mut editor, ":w\n");
+    keys(&mut editor, "iY\u{1b}");
+    assert_ne!(editor.buffer().undo_sequence(), captured);
+    complete_successful_save(&mut editor, effects);
+    assert_eq!(editor.buffer().latest_undo_save_number(), 1);
+    assert_eq!(editor.buffer().undo_save_number(), 1);
+    assert!(editor.is_modified());
+    keys(&mut editor, "u");
+    assert_eq!(editor.buffer().undo_sequence(), captured);
+    assert_eq!(editor.buffer().undo_save_number(), 1);
+    assert!(!editor.is_modified());
+    keys(&mut editor, "u");
+    assert_eq!(editor.buffer().undo_save_number(), 0);
+}
+
+#[test]
+fn repeated_whole_saves_count_without_creating_history() {
+    let mut editor = editor();
+    for count in 1..=2 {
+        let effects = keys(&mut editor, ":w\n");
+        complete_successful_save(&mut editor, effects);
+        assert_eq!(editor.buffer().latest_undo_save_number(), count);
+        assert_eq!(editor.buffer().undo_save_number(), count);
+        assert_eq!(editor.buffer().undo_sequence(), 0);
+    }
+}
+
+#[test]
+fn partial_and_alternate_saves_do_not_increment_history_write_numbers() {
+    for alternate in [false, true] {
+        let mut editor = editor();
+        keys(&mut editor, "oother\u{1b}");
+        let command = if alternate {
+            rv_engine::FileCommand::Write {
+                path: Some("other.txt".into()),
+                force: true,
+                quit: false,
+            }
+        } else {
+            rv_engine::FileCommand::WriteRange {
+                path: None,
+                force: true,
+                quit: false,
+                lines: 0..1,
+            }
+        };
+        let effects = editor.execute_file_command(command).unwrap();
+        complete_successful_save(&mut editor, effects);
+        assert_eq!(editor.buffer().latest_undo_save_number(), 0);
+        assert_eq!(editor.buffer().undo_save_number(), 0);
+        assert!(editor.is_modified());
+    }
+}
+
+#[test]
+fn failed_saves_do_not_record_history_write_numbers() {
+    let mut editor = editor();
+    keys(&mut editor, "iX\u{1b}");
+    let Effect::SaveFile { request, .. } = keys(&mut editor, ":w\n").remove(0) else {
+        panic!("save effect");
+    };
+    editor.handle(Event::FileSaved {
+        request,
+        result: Err(IoError("injected".into())),
+    });
+    assert_eq!(editor.buffer().latest_undo_save_number(), 0);
+    assert_eq!(editor.buffer().undo_save_number(), 0);
+    assert!(editor.is_modified());
+}

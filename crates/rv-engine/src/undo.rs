@@ -61,6 +61,16 @@ impl Editor {
         let id = self.windows[self.active_window].buffer;
         self.buffers[id].close_undo_group();
         let target = self.buffers[id].undo_sequence_target(later, count);
+        self.move_to_history_target(target);
+    }
+    pub fn execute_ex_file_history(&mut self, later: bool, count: usize) {
+        let id = self.windows[self.active_window].buffer;
+        self.buffers[id].close_undo_group();
+        let target = self.buffers[id].undo_file_target(later, count);
+        self.move_to_history_target(target);
+    }
+    fn move_to_history_target(&mut self, target: usize) {
+        let id = self.windows[self.active_window].buffer;
         while self.buffers[id].undo_sequence() != target {
             self.set_pcmark();
             let change = self

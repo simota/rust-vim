@@ -35,6 +35,7 @@ pub(super) struct PendingSave {
     buffer: BufferId,
     version: u64,
     state_version: u64,
+    undo_sequence: usize,
     path: PathBuf,
     options: FileOptions,
     quit: bool,
@@ -214,6 +215,7 @@ impl Editor {
             request,
             buffer: id,
             state_version: self.buffers[id].state_version(),
+            undo_sequence: self.buffers[id].undo_sequence(),
             version: snapshot.version(),
             path: path.clone(),
             options: format,
@@ -252,6 +254,7 @@ impl Editor {
             buffer: self.windows[self.active_window].buffer,
             version: 0,
             state_version: 0,
+            undo_sequence: 0,
             path: path.clone(),
             options,
             quit: false,
@@ -287,6 +290,9 @@ impl Editor {
                 succeeded = true;
                 if pending.associate {
                     if pending.whole {
+                        if !pending.recovery {
+                            self.buffers[pending.buffer].record_undo_save(pending.undo_sequence);
+                        }
                         self.saved_versions
                             .insert(pending.buffer, pending.state_version);
                     }
