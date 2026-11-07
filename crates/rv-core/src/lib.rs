@@ -176,6 +176,7 @@ impl Snapshot {
 }
 
 pub struct Buffer {
+    line_views: std::sync::OnceLock<BTreeMap<usize, line::BoundaryLine>>,
     visual_linewise: bool,
     raw: Arc<BTreeSet<usize>>,
     empty: bool,
@@ -318,6 +319,7 @@ impl Buffer {
         let text = text.into();
         assert!(!empty || text.is_empty(), "empty buffer contains text");
         Self {
+            line_views: std::sync::OnceLock::new(),
             visual_linewise: false,
             raw: Arc::new(text.raw),
             empty,
@@ -734,6 +736,7 @@ impl Buffer {
         self.empty = empty;
         self.rope = rope;
         self.raw = Arc::new(raw);
+        self.line_views.take();
         self.version = version_after;
         (notice, lines)
     }

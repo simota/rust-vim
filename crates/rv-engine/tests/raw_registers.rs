@@ -68,3 +68,68 @@ fn vertical_motion_uses_raw_byte_and_c1_display_widths() {
         assert_eq!(editor.cursor(), (1, column));
     }
 }
+
+#[test]
+fn every_overlong_ascii_moves_deletes_and_yanks_as_one_character() {
+    // Fixed Vim 8.2.3995: overlong-semantics / combining / search probes.
+    for first in [0xc0, 0xc1] {
+        for second in 0x80..=0xbf {
+            let mut e = Editor::default();
+            let rv_engine::Effect::LoadFile { request, .. } = e.open_file("bytes".into())[0] else {
+                panic!()
+            };
+            e.handle(Event::FileLoaded {
+                request,
+                result: Ok(rv_core::Loaded {
+                    text: rv_core::ByteText::from_bytes(&[b'A', first, second, b'B']),
+                    recovery: None,
+                    meta: None,
+                    options: Default::default(),
+                    roundtrip_warning: false,
+                }),
+            });
+            for c in "ll".chars() {
+                e.handle(Event::Key(Key::Char(c)));
+            }
+            assert_eq!(e.cursor(), (0, 5));
+            e.handle(Event::Key(Key::Char('h')));
+            assert_eq!(e.cursor(), (0, 1));
+            for c in "yl".chars() {
+                e.handle(Event::Key(Key::Char(c)));
+            }
+            assert_eq!(
+                e.register(rv_engine::RegisterName::new('"').unwrap())
+                    .unwrap()
+                    .text
+                    .to_bytes(),
+                [first, second]
+            );
+            e.handle(Event::Key(Key::Char('x')));
+            assert_eq!(e.buffer().snapshot().byte_text().to_bytes(), b"AB");
+            e.handle(Event::Key(Key::Char('u')));
+            assert_eq!(
+                e.buffer().snapshot().byte_text().to_bytes(),
+                [b'A', first, second, b'B']
+            );
+            assert_eq!(e.cursor(), (0, 1));
+            e.handle(Event::Key(Key::Char('\x12')));
+            assert_eq!(e.buffer().snapshot().byte_text().to_bytes(), b"AB");
+        }
+    }
+}
+
+#[test]
+fn word_motion_classifies_the_decoded_overlong_letter() {
+    let mut e = Editor::with_text("xy Z".into());
+    e.set_register(
+        rv_engine::RegisterName::new('a').unwrap(),
+        rv_engine::Register {
+            text: rv_core::ByteText::from_bytes(b"\xc1\xa1"),
+            kind: rv_engine::RegisterKind::Charwise,
+        },
+    );
+    input(&mut e, "\"ap0w");
+    assert_eq!(e.cursor(), (0, 7));
+    input(&mut e, "b");
+    assert_eq!(e.cursor(), (0, 0));
+}

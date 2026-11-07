@@ -59,7 +59,7 @@ impl Editor {
                     .as_str()
                     .char_indices()
                     .find(|(_, c)| !matches!(c, ' ' | '\t'))
-                    .map_or_else(|| line_end(first.as_str()), |(byte, _)| byte);
+                    .map_or_else(|| line_end(&first), |(byte, _)| byte);
                 (
                     start,
                     text,
@@ -97,7 +97,7 @@ impl Editor {
                     self.buffers[id].set_change_mark(changed);
                     return;
                 }
-                let byte = if before {
+                let byte = if before || line.overlong_ascii_at(pos.byte) == Some(0) {
                     pos.byte
                 } else {
                     line.next_boundary(pos.byte).unwrap_or(pos.byte)
@@ -112,10 +112,24 @@ impl Editor {
                 } else if text.contains('\n') {
                     Pos { byte, ..pos }
                 } else {
-                    Pos {
-                        byte: byte + line_end(text.as_str()),
-                        ..pos
-                    }
+                    let byte = if text.has_raw_bytes() {
+                        let inserted = rv_core::Buffer::with_empty_buffer(text.clone(), false);
+                        let inserted = inserted.line_content(0).unwrap();
+                        let end = inserted
+                            .previous_boundary(inserted.len_bytes())
+                            .unwrap_or(0);
+                        if inserted.overlong_ascii_at(end) == Some(0) {
+                            inserted.previous_boundary(end).map_or_else(
+                                || line.previous_boundary(byte).unwrap_or(0),
+                                |previous| byte + previous,
+                            )
+                        } else {
+                            byte + end
+                        }
+                    } else {
+                        byte + line_end(&text)
+                    };
+                    Pos { byte, ..pos }
                 };
                 (start, text, MarkPolicy::Text, after)
             }
@@ -187,9 +201,15 @@ impl Editor {
         self.set_cursor(after);
     }
 }
-fn line_end(text: &str) -> usize {
+fn line_end(text: &rv_core::ByteText) -> usize {
     use unicode_segmentation::UnicodeSegmentation;
-    text.grapheme_indices(true)
+    if text.has_raw_bytes() {
+        let buffer = rv_core::Buffer::with_empty_buffer(text.clone(), false);
+        let line = buffer.line_content(0).unwrap();
+        return line.previous_boundary(line.len_bytes()).unwrap_or(0);
+    }
+    text.as_str()
+        .grapheme_indices(true)
         .next_back()
         .map_or(0, |(byte, _)| byte)
 }

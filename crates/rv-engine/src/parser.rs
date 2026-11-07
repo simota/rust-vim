@@ -356,6 +356,14 @@ impl Parser {
             self.prefix = Prefix::Object(c == 'a');
             return Parse::NeedMore;
         }
+        if c == 'D' && !visual && self.operator.is_none() {
+            return Parse::Done(Command::Operate {
+                op: Operator::Delete,
+                target: Target::Motion(Motion::LineEnd),
+                register: self.register,
+                count: self.count(),
+            });
+        }
         if let Some(op) = match c {
             'd' => Some(Operator::Delete),
             'c' => Some(Operator::Change),

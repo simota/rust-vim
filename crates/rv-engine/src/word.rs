@@ -1,7 +1,6 @@
 //! Vim 8.2.3995 utf_class_buf/emoji_allの分類区間を基準にした既定文字クラス。
 //! 分類表の出典とライセンスは docs/third-party.md と licenses/Vim.txt を参照。
 use rv_core::{Buffer, Pos};
-use unicode_segmentation::UnicodeSegmentation;
 
 pub use rv_core::word_class;
 
@@ -42,16 +41,24 @@ impl<'a> Walker<'a> {
         walker
     }
     fn load(&mut self) {
-        let text = self.buffer.line(self.line).expect("valid walker line");
-        let text = text.strip_suffix('\n').unwrap_or(&text);
+        let text = self
+            .buffer
+            .line_content(self.line)
+            .expect("valid walker line");
         self.items = text
-            .grapheme_indices(true)
-            .map(|(byte, g)| (byte, word_class(g.chars().next().expect("grapheme"))))
+            .graphemes()
+            .map(|(byte, g)| {
+                let first = text
+                    .overlong_ascii_at(byte)
+                    .map(char::from)
+                    .unwrap_or_else(|| g.chars().next().expect("grapheme"));
+                (byte, word_class(first))
+            })
             .collect();
         if text.is_empty() {
             self.items.push((0, EMPTY));
         } else if self.past_end || self.line + 1 < self.buffer.line_count() {
-            self.items.push((text.len(), 0));
+            self.items.push((text.len_bytes(), 0));
         }
     }
     fn step(&mut self, forward: bool) -> bool {

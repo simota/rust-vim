@@ -221,3 +221,10 @@ fn normal_enter_has_a_count_and_operator_enter_remains_a_linewise_motion() {
         })
     );
 }
+
+#[test]
+fn uppercase_delete_uses_the_counted_line_end_operator() {
+    for (alias, expanded) in [("D", "d$"), ("2D", "2d$"), ("\"a2D", "\"a2d$")] {
+        assert_eq!(parse(alias), parse(expanded));
+    }
+}

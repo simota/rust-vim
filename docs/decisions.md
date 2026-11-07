@@ -1000,3 +1000,14 @@ literal高速経路のbyte終端がUTF-8途中/行外となる場合は、以前
 - 追加の/tmp/rust-vim-overlong-search.jsonではc080の後のBもliteral検索/置換では到達するが、.*Bは失敗する。c180はdotで消費でき、literal @では見つからない。NUL以降を一律切り捨てる案や、すべてのregexを正規化したSnapshotへ渡す案は採らず、Nativeのbyte単位のregstart探索と文字消費の違いを先に調べる。これは今回のLoaded移行の完了条件ではなく、残る128件の実装方針に必要な追加調査である。
 
 - 固定Nativeのregexp_nfa.c:5626のskip_to_startはregexp.c:1646のcstrchrを通り、ignorecaseなしではstrings.c:590のvim_strchrを使う。UTF8でもASCIIの探索は復号値でなく先頭byteと比較するため、c180がliteral @では候補にならない。一方、文字消費では復号する。期待値を代理文字へ変更せず、この経路差を次の検証に残す。
+
+
+## 2026-11-07: 非正規UTF-8の文字境界と元バイトの位置を分ける
+
+- Loadedが原バイトを受け渡せるようになった後も、Lineは代理文字2個を別の書記素としていた。c0/c1と80〜bfの全128組について、固定Vimの左右移動/x/yank観測を正とし、内部4byteの代理文字範囲を一つの文字として扱う。literalのÀ/ÁとC1文字にはこの規則を適用せず、両byteの由来がrawであることを検証する。char_indicesは復号値と元の内部開始位置を返し、graphemesの文字列は元の内部幅を保つ。保存byteと中間byteのmark座標を捨てない。
+- 境界計算のたびに行全体を複製する案は採らない。BufferのOnceLockへ該当行のBoundaryLineを遅延構築する。Ropeを共有して非正規列だけを置き換え、元位置と投影位置の疎な表で変換する。apply_rawの確定時だけcacheを破棄し、失敗したtransactionや古いSnapshotの本文を変更しない。投影は境界計算専用で、検索・保存の原本ではない。
+- 固定utfc_ptr2lenは非正規ASCIIの制御文字相当にも後続の結合文字を付ける。全128組にacuteを付けた独立観測/tmp/rust-vim-overlong-combining.jsonは、0l/lのcol=2/6とx後のABで一致する。このため投影上の制御文字は同幅の通常文字へ置き、Unicodeの制御文字のbreak規則で結合を切らない。実際の復号値を返すchar_indicesは別に保持する。
+- 単語移動はStringから代理文字を分類する経路をやめ、Lineの書記素と復号値を使う。貼付けは元位置を保ち、非正規NUL上ではNativeのgchar_cursor()==NULによる挿入位置と末尾cursor補正に合わせる。Native register.cのdo_putとops.cのadjust_cursor_eolを参照した。追加差分が見つけたNormalのDも、既存d$の演算へcount/registerを保って接続する。新しい入力を削って通す変更はしない。
+- scripts/differential-overlong-motions.pyは全128組、結合文字、undo/redo、yank/put、単語移動、長い行のチャンク境界を含む6,920件を比較する。driverはLoaded::textへByteTextを渡す読込通知後のengineを測り、Root decodeは通さない。元の65,792codec診断や963全状態検査のfieldを置き換えない。この新gateが通っても非正規UTF8の読込/表示/検索を完了扱いにしない。
+- /tmp/rust-vim-overlong-screen.jsonでは、Nativeの非正規制御文字の画面は<01>/<09>/<7f>等の4セル表記だが、NUL以外のvirtcol/wincol計算は2セルになる。NULの<00>だけは両者4セル。drawline.cと幅計算のこの差を次の表示対応へ残し、strdisplaywidthだけから画面やcursorを決めない。先行probeはwincolへの誤った引数でE118となったため、traceを保存して原因を特定し、引数を外した後に全128結果の存在を検証した。
+- 見直し条件: 3byte以上の非正規列、他のUnicode書記素との組合せ、表示/正規表現への対応時に、境界と文字値/元byteの追加規則が必要になる場合。未実装を既知の差異へ逃がさず、個々の契約を実測する。
