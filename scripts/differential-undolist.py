@@ -24,6 +24,8 @@ assert len(cases)==159
 for keys in ['iA\x1bqa:undolist\rxq','iA\x1bqa:undolist\r\rq','iA\x1b:nmap x l\rqa:undolist\rxq','iA\x1b:nmap x l\r:nnoremap Q :undolist<CR>x\rQ']:
  cases.append({'initial':'abcdef\nnext','keys':keys,'time_steps':{0:1000}})
 assert len(cases)==163
+cases.append({'initial':'abcdef\nnext','keys':'iA\x1b:nmap <BS> l\r:undolist\r\x7f','time_steps':{0:1000}})
+assert len(cases)==164
 out=[];failures=[];output=Path(os.environ.get('RV_UNDOLIST_STATE_OBSERVATIONS','/tmp/rust-vim-undolist-state-differential.json'))
 for index,case in enumerate(cases):
  with tempfile.TemporaryDirectory(prefix='rust-vim-history-time-diff-') as directory:
@@ -37,6 +39,6 @@ for index,case in enumerate(cases):
   if native!=rust or native_history!=rust_history or item['native_file']!=item['rust_file'] or ('predicted_native_text' in case and (native['text']!=case['predicted_native_text'] or native_tree['time_cur']!=case['predicted_time_cur'])):failures.append(item)
   output.write_text(json.dumps({'observed':len(out),'observations':out,'failures':failures},ensure_ascii=False))
   if index%20==0:print('undolist states',index,len(cases),'failures',len(failures),flush=True)
-assert len(out)==len(cases)==163
+assert len(out)==len(cases)==164
 assert not failures,[item['case'] for item in failures]
 print('Ex undolist:',len(out),'states, history metadata and file bytes matched')

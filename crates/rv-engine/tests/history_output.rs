@@ -192,3 +192,40 @@ fn more_accepts_f_and_half_a_terminal_height_for_d() {
         assert_eq!(editor.history_output().unwrap().shown(), shown, "{key}");
     }
 }
+#[test]
+fn a_full_last_page_keeps_j_d_and_f_at_the_acknowledgement() {
+    for key in ['j', 'd', 'f'] {
+        let mut editor = editor();
+        for _ in 0..55 {
+            input(&mut editor, "iA\x1bu");
+        }
+        let (request, count) = format(&mut editor);
+        finish(&mut editor, request, count);
+        input(&mut editor, "G");
+        input(&mut editor, &key.to_string());
+        assert!(editor.history_output().is_some(), "{key}");
+        assert_eq!(editor.cursor(), (0, 0));
+        input(&mut editor, "\r");
+        assert!(editor.history_output().is_none());
+        assert_eq!(editor.cursor(), (0, 0));
+    }
+}
+#[test]
+fn backspace_at_a_short_acknowledgement_reenters_mapping_resolution() {
+    let mut editor = editor();
+    input(&mut editor, "iA\x1b");
+    editor
+        .set_mapping(
+            &[rv_engine::MappingMode::Normal],
+            vec![Key::Backspace],
+            vec![Key::Char('l')],
+            true,
+        )
+        .unwrap();
+    let (request, count) = format(&mut editor);
+    finish(&mut editor, request, count);
+    editor.handle(Event::Key(Key::Backspace));
+    assert!(editor.history_output().is_none());
+    assert_eq!(editor.cursor(), (0, 1));
+    assert_eq!(editor.buffer().text(), "Aabcdef\nnext");
+}

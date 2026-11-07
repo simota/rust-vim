@@ -2,7 +2,7 @@
 
 ## 現在
 
-時刻s/m/h/d指定はb84912da0130bf0db17dfa6452b6eb2bce8044afへコミット済み（1038 Rust/ignore0、410時刻状態/490数字・保存状態/44保存と既存回帰・性能成功）。undolistの一覧/時刻/保存番号/ページ送りは1063 Rust、163全状態、109全画面、33TZ条件と既存全回帰・49履歴pty・release性能を通過した。最終ページのj/d/f、bar後続編集時の部分再描画等は残る。M3全体以降と最新cloneの全リリース条件は未達。
+時刻s/m/h/d指定はb84912da0130bf0db17dfa6452b6eb2bce8044afへコミット済み（1038 Rust/ignore0、410時刻状態/490数字・保存状態/44保存と既存回帰・性能成功）。undolistの一覧/時刻/保存番号/ページ送りは1063 Rust、163全状態、109全画面、33TZ条件と既存全回帰・49履歴pty・release性能を通過した。最終ページのj/d/fと短い待機中のBS mappingは1065 Rust/164状態/137画面で修正を検証した。bar後続編集時の部分再描画等は残る。M3全体以降と最新cloneの全リリース条件は未達。
 
 M0/M1/M2の既存ローカル通過条件を完了。非正規UTF8の128件の復号差を解消し、元の全65,792入力とBOM/CRLF/末尾修復等の追加1,294件を固定Nativeへ一致させた。検索・置換の対応はファイルMVPの残件として続ける。標準EUC-JP/JIS X0212は全17,672区点の復号・実保存byteを固定Nativeへ一致させた。M3は:normalとglobal/vの2パス・単一undoを実装済み。確認付き置換の再開状態、暫定表示、回答/中断/undo、:&/:~を実装し、正式480全状態と145確認端末保存を通過した。global/vは原byte修正後の969全状態・126pty・release性能を通過した。Ex/非同期I/O/名前展開/基本編集、正規表現、同期検索とhlsearch/incsearchに加え、同期`:s`の一般の複数行一致、空replacementでの改行結合の特別経路、固定Unicode表による大小文字変換を実装した。属性の基準コミット6e61b46はbuffer-local/silent/script/Alt修正を含み992 Rust/ignore0、fmt・clippy・build成功。576全状態/47端末保存/9×6画面比較と最新回帰・release性能・30分Ex Parser fuzzも成功した。設定Ex行の残存、silentリサイズ直後cursor等の残件により:map系全体は継続中。LoadedをByteTextへ変え、新規読込/再読込/:read/保存通知/undoで原バイトの由来を保持した。非正規ASCII列の文字境界/基本編集6,920件と本文描画10,371件もNativeへ一致させた。Root復号は原byte保持/BOM候補の棄却/空ファイルを実装した。非正規ASCIIの検索器は24,192入力（23,040一致/1,152明示拒否）を通過し、捕捉の置換出力も3,920件で実保存byte/cursorをNativeへ一致させた。通常検索と置換の追加の全状態条件は残す。原byte小文字化修正前の置換963の証拠は歴史的結果へ分け、現在版でも固定Vim 8.2.3995 bigへ全963の本文/cursor/43register/71mark/元file bytesが一致した。修正後のglobal969件は本文/cursor/43register/71mark/元file bytes一致。最新実端末は既存126比較（124保存一致/readonly保持1件/設計上の拒否1件）と追加145確認保存の計271比較が成功し、全端末を復元した。改行結合後の再検索、zs/zeの報告範囲、仮想末尾LFの捕捉、count-only、undo/redoと削除行のmarkを検証した。式置換`\=`は明示的に拒否する。前回flags/r/失敗時履歴/先頭barの204件も先頭へ維持した。
 
@@ -16,7 +16,7 @@ M0/M1/M2の既存ローカル通過条件を完了。非正規UTF8の128件の�
 
 ## 次の作業
 
-時刻suffixと枝の直前の状態表現はb84912dへコミット済み。undolistの一覧/Enter待ち/ページ送りの正式gateを通過した。次は最終ページのj/d/fの先行失敗→修正→再検証と、bar後続編集時の部分描画境界を進める。独立Native6件の保存境界予測は全的中した。時刻suffix/undolist、既存のmap照会/UI/set/ファイル/シェル/置換境界とM4/M5/最新clone条件も残す。
+時刻suffixと枝の直前の状態表現はb84912dへコミット済み。undolistの一覧/Enter待ち/ページ送りの正式gateを通過した。最終ページj/d/fとBS mappingの固定gateも通過した。次はbar後続編集時に一覧の背景が編集後の本文へ先に切り替わる点と、Enter後の部分描画境界を進める。独立Native6件の保存境界予測は全的中した。時刻suffix/undolist、既存のmap照会/UI/set/ファイル/シェル/置換境界とM4/M5/最新clone条件も残す。
 
 global/vは原byte修正後の924 Rust/969全状態/128実保存とcursor/126pty/release性能が正式gateを通過し、該当チェックを完了した。確認付き置換と:&/:~は正式480全状態/944 Rust/145確認端末保存/30分Ex Parser fuzzを通過した。既存置換963、global969、normal1,288、126pty、性能、30分fuzzを同じ最新版で通過し監査も完了した。マッピングcoreのtrie/待機/noremapの3チェックを完了した。modifier/WORD/query/C1修正を含む350全状態、973 Rust/ignore0、18マッピングptyと最新性能を通過し、固定版の480確認/963置換/969global/1,288normal/元126pty/145確認保存も全て完走した。30変更ファイルと全原データのhash監査も成功した。属性/buffer-local/silent/scriptとAlt修正、:undoの基本入口を追加し、最新992 Rust/ignore0、576全状態、47pty、9×6段階の80セル/cursor、元回帰/性能/30分pure Ex Parser fuzzを通過した。33変更ファイルの監査も成功した。設定Ex行の表示保持と記録停止の表示取消しは、996 Rust/ignore0、576全状態、47pty、18入力/108画面、全既存回帰と最新release性能/benchの正式gateと11変更ファイルの監査を通過した。vmapが持つSelect共有modeの8反例は解消し、最新1000 Rust/ignore0、591全状態、47pty、108画面、元回帰/最新release性能/benchと7変更ファイルの監査を通過した。元576入力と追加15独立Native予測をすべて保持した。次は残るM3の設定/ファイルMVP/シェル/undo Exを進め、表示の残件も保持する。silent resize直後cursor、Native undo報告、照会のmode統合/特殊キー等も残す。Nativeの元失敗は保持し、設定コマンド行/M3全体をまだ閉じない。:s区切り/履歴追加境界、通常検索・置換の追加の全状態/byte境界、setの定義/ローカル値とファイルMVP残件も保持する。Native不安定10件とシェルtest一過性失敗の原因も維持する。M3全体/M4/M5/最新cloneの全CI・リリース条件は未達。
 
@@ -2452,3 +2452,18 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - 最後のsubstitute/session75309は19:56:33Z returncode0、963全状態/元file一致。existing-pty/session67761も19:54:59Z returncode0で元126比較（124保存一致/readonly保持1/設計上の拒否1）と全端末復元を完走した。全14の元handleをterminal0まで追跡し、366固定sourceは全run中不変だった。
 - /tmp/rust-vim-audit-undolist.pyはPASSED_UNDOLIST_COMPONENT_GATES_WITH_OPEN_SCREEN_BOUNDARIES、1063 Rust/ignore0、31変更ファイル、163新全状態/490履歴/410時刻/591mapping/480確認/963置換/969global/1288normalと元file、49履歴pty/47mappingpty/109新画面/108元画面/33TZ/元回帰pty、全1,000性能sampleを監査した。元143中の1失敗、元画面のd/fとhelp失敗、曖昧なbulk Escape入力、bar重複とack6中4不一致を残している。依存の差分はRootのlibc固定直接依存のみでlock内package版は不変。既存test名/ignore/allow・既知差異・人の確認待ちの不変も確認した。監査JSONは/tmp/rust-vim-undolist-audit.jsonへ保持する。
 - pure Parser target/lib/search_pattern/Regex AST・表は直近1,801秒/13,524,958回のclosureとhash不変。undo実行や表示処理のfuzzと混同しない。一覧機能のcomponent gateは成功したが、bar部分再描画、最終ページj/d/f、Ctrl-F viewport等を未達として明記する。undo Exチェックを閉じず、whole_ci_succeeded=false/goal_complete=false、人の確認待ち5件を維持する。
+
+## undolistの最終ページ待機境界（2026-11-08、実装中）
+
+- 一覧のcomponent gateを1e013923e95f82975fc4f9b71d05cf59ed343fcdへ31ファイルでコミットし、clean worktreeを確認した。監査をCOMMITTED_UNDOLIST_COMPONENT_GATES_WITH_OPEN_SCREEN_BOUNDARIESへ更新し、コミット前JSONも別保存した。undo Ex全体とgoalは未完了のまま。
+- Native6観測から用意したEngine先行テストはjでruntime失敗した。表示済み行数がrows-2を超えた最後のEnter待ちではj/d/fを消費し、一覧を保持するよう修正した。Engine10が成功した。元21入力109画面を同順/全fieldで残し、j/d/f3件と高さ21/22枝の2境界を追加した26入力137画面はlast-page-screen-first/session99634で19:59:09Z returncode0、全一致した。
+- BackspaceはSourceではMoreだけのスクロールであり、短いEnter待ちでは通常mappingへ戻す。独立Nativeのnmap <BS> lは本文Aabcdef/cursor列2、旧Rootは列1のままであることを確認し、Engine先行testもruntime失敗した。BackspaceのスクロールをMoreだけへ限定し、Engine11が成功した。元163状態を同順に残して独立NativeのBS mappingを追加し164状態へ拡張した。
+- 無割当Backspaceの実ptyはNative cdef対Root bdefで不一致となり、元保存byte/termiosを/tmp/rust-vim-undolist-ack-backspace-contract.jsonへ保持した。Normal parser自体がBackspaceを受理しない別の境界であり、今回のmapping復帰修正で解消したとは扱わない。Ctrl-F viewportも別の未解消観測のまま。
+- Escape mappingの追加Native予測（2回lでcursor列3）は外れ、実測はNative列1/Root列2となった。原全stateは/tmp/rust-vim-undolist-ack-escape-map-contract.jsonへ保持する。終端の観測用Escapeとprefix待ちの影響も未診断であり、推測からEscapeのruntimeは変更していない。
+- 親gateから変えたruntimeはhistory_output.rsの2条件だけであり、追加単体と2比較scriptを除く362 source/driver/Cargoは不変。既存のsubstitute/global/normal/mapping/history差分scriptにはundolistの入力がなく、新条件には入らないこともrgで確認した。親の全回帰の証拠と今回の追加gateを分ける。新sourceを/tmp/rust-vim-undolist-ack-frozen-source.jsonへ固定し、checks79307/states26080/screen98019/pty14265/performance72808/bench19134を実行中。元handleの完走前にruntime/driverを変えない。
+
+- ack-checks/session79307は20:01:05Z returncode0で1065 Rust/ignore0、fmt/clippy/build/生成器/sh-n成功。ack-states/session26080は20:01:29Z returncode0、元163を同順に残した164全状態/履歴5値/元file一致。ack-screen/session98019は20:01:27Z returncode0、元21を同順/全セルで残した26入力137画面が一致した。j/d/fと21/22枝の高さ境界も通過した。元handleのterminal0を確認した。独立実ptyのBS mappingも20:00:59Z returncode0、Native/Root/期待bdef保存と端末復元が一致した（/tmp/rust-vim-undolist-ack-backspace-map-pty.json）。
+
+- ack-pty/session14265は20:02:32Z returncode0、元49入力/期待/timeoutを保持し、全保存byte/termios一致。ack-performance/session72808は20:01:56Z returncode0、100MB/80×24/warm/全10条件×100sampleで起動max26.391101/p99 16.501655ms、open max ASCII391.610216/Unicode239.369679/単一行218.850124ms、input p99最大1.003493/sample最大3.333811msで全目標内。前回より大きい測定値もそのまま残し、再試行で良い値へ置換しない。release SHA256=80251e031498d7f6f0fbd5f2bba7ac3068441de77cc09511c978d385e8697815。
+- 最後のack-bench/session19134は20:03:23Z returncode0でworkspace/all-features/lockedを完走した。全6元handleと追加BS実ptyのterminal0を確認し、366固定sourceは全run中不変だった。今回の新条件に入らない旧全状態回帰は親1e013923の固定gateへ明確に分け、新版で再実行したとは言わない。
+- 解消したのは一覧の最終ページのj/d/f消費と、短い待機のBackspaceを通常mappingへ戻す点である。bar部分再描画、Normalの無割当BS/Ctrl-F、Escape mapping観測の診断、特殊キー/resize等の残件は保持し、undo ExチェックとM3全体/M4/M5/最新clone全CI・リリース条件を未完了のまま残す。人の確認待ちは既存5件、goal active/PARTIAL。

@@ -9,6 +9,10 @@ for keys in ['j','d','f','G']:
  extra.append(('page-'+keys,''.join('i'+chr(65+i%26)+'\x1bu' for i in range(55)),':undolist\r',[keys,'G']))
 for label,steps in [('back-page',[' ','b','G']),('back-half',[' ','u','G']),('back-line',[' ','k','G']),('back-start',[' ','g','G']),('invalid',['x','G']),('invalid-control',['\x04','G'])]:
  extra.append((label,''.join('i'+chr(65+i%26)+'\x1bu' for i in range(55)),':undolist\r',steps))
+for key in ['j','d','f']:
+ extra.append(('ack-'+key,''.join('i'+chr(65+i%26)+'\x1bu' for i in range(55)),':undolist\r',['G',key]))
+for count in [21,22]:
+ extra.append(('ack-height-'+str(count),''.join('i'+chr(65+i%26)+'\x1bu' for i in range(count)),':undolist\r',['j']))
 cases.extend((name,prelude,None,'') for name,prelude,_,_ in extra)
 for name,prelude,clock,setup in cases:
  with tempfile.TemporaryDirectory() as d:
@@ -40,5 +44,5 @@ for name,prelude,clock,setup in cases:
   finally:
    if p.poll() is None:p.kill();p.wait()
    os.close(master);os.close(slave)
-assert len(out)==21 and not failures,[i['input']['name'] for i in failures]
-print('Undolist screens: 21 inputs, 109 full screens and terminal restoration matched')
+assert len(out)==26 and not failures,[i['input']['name'] for i in failures]
+print('Undolist screens: 26 inputs, 137 full screens and terminal restoration matched')

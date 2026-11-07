@@ -222,7 +222,8 @@ impl Editor {
         let back = match key {
             Key::Char('b') => Some(page),
             Key::Char('u') => Some(usize::from(self.rows / 2).max(1)),
-            Key::Char('k') | Key::Backspace => Some(1),
+            Key::Char('k') => Some(1),
+            Key::Backspace | Key::Char('\x08') if output.more() => Some(1),
             Key::Char('g') => Some(usize::MAX),
             _ => None,
         };
@@ -257,6 +258,12 @@ impl Editor {
                 self.history_output = Some(output);
                 return Vec::new();
             }
+        }
+        if output.shown() > usize::from(self.rows.saturating_sub(2))
+            && matches!(key, Key::Char('j' | 'd' | 'f'))
+        {
+            self.history_output = Some(output);
+            return Vec::new();
         }
         self.command_line_echo = None;
         if matches!(
