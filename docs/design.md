@@ -77,7 +77,7 @@ pub enum Effect {
     ParseSyntax { buffer: BufferId, version: u64, snapshot: Snapshot, edits: Vec<Edit> },
     SetTimer { id: TimerId, after: Duration },
     SetClipboard(String),
-    RunShell { request: RequestId, command: String },
+    RunShell { request: RequestId, command: OsString },
     ReadClipboard { request: RequestId },
     StatFile { request: RequestId, path: PathBuf },
     AppendJournal { buffer: BufferId, notice: ChangeNotice },
@@ -809,6 +809,12 @@ rv-tuiの`Terminal::with_cooked_mode`は一時的に起動前の端末へ戻し�
 通常の範囲なし`:!`ではEngineがRunShellを発行し、commandとshell関連設定を所有値で渡します。ShellDoneは要求IDが一致したときだけ一度消費し、それまで通常入力と`:normal`の生成入力を保留します。空のcommandと未引用の`!`は前回のcommandへ展開し、`\!`はリテラルへ戻します。履歴がないときは実行前にエラーにします。
 
 RootのTerminalInputGateは端末readerのpoll/read区間を排他し、cooked callbackの間は背景readerを停止します。子はstdin/stdout/stderrを継承します。親のSIGINT/SIGQUITは実行スコープ内だけ無視し、子のpre_execでは既定の動作へ戻します。終了後は端末を直接rawにして物理応答を待ち、Enter/Escape/Spaceを消費し、他のキーはShellDone後の編集へ渡します。端末復帰後は全画面を描き直します。headless差分driverは同じargvを実行し、出力を捕捉して終了状態を通知します。
+
+外部コマンドのfilename前処理はrv-exで行います。`%`、`#`/`#0`とバッファ番号、既定の`<cfile>`/`<cword>`/`<cWORD>`を展開します。引用符の中でも展開し、直前にbackslashがある認識済みの記号はそのbackslashを一つ除いてliteralへ戻します。挿入したファイル名は再走査せず、含まれる`!`だけを後段の履歴展開から保護します。展開後のコマンドと履歴はOsStringで持ち、元のファイル名のraw bytesを失いません。
+
+先頭`:p`と`:./:~/:8`は既存ModifyFilename/要求ID/継続PathBufでRootへ渡し、各応答後に再開します。`:h/:t/:r/:e`は文字列の既存修飾子と同じbyte実装で扱い、既定Unix shellの`:S`で引用します。不明な修飾子はコマンドのliteralとして残します。`<cword>`/`<cWORD>`の後の修飾子表記はNativeと同じliteralで、`<cfile>`だけは名前修飾子を消費します。既定文字クラスの語境界とfallback、filenameのURL・backslash空白・末尾の句読点を区別します。
+
+filename前処理後にbang履歴を展開し、その実行済み文字列を保存します。別ファイルへ移動した後の`!!`でも前回挿入済みの名前を使います。未対応の名前環境/無名バッファと引数リストの特殊形、追加の修飾子・shell種別の引用、設定sourceのcontext等は後続です。
 
 終了診断はEngineの純粋なshell_status_messageをRootと共有します。0では診断せず、通常の非ゼロではshell returnedと数値、シグナル終了ではCommand terminatedを表示します。Unixの122はNativeと同じexec失敗の予約値として、要求時のshell名をCannot execute shellへ付けます。Rootで実際にexecが失敗した場合も同じ名前付きのエラーを通知します。完了前の設定変更が診断へ混ざらないようpending状態でもshell名を保持します。
 

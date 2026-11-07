@@ -173,7 +173,12 @@ impl Executor {
                 return crate::global::execute(editor, &command);
             }
             if name == "!" {
-                return editor.execute_shell(command.arguments);
+                return match crate::shell::expand(editor, command.arguments, &resolved)? {
+                    crate::shell::Expansion::Ready(command) => editor.execute_shell_os(&command),
+                    crate::shell::Expansion::Modify(path, modifiers) => {
+                        editor.modify_ex_filename(path, modifiers, input.to_owned(), resolved)
+                    }
+                };
             }
             if name == "normal" {
                 let resolved = crate::address::resolve(editor, &command.range)?;

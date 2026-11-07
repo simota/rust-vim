@@ -1210,3 +1210,11 @@ literal高速経路のbyte終端がUTF-8途中/行外となる場合は、以前
 - RustのExitStatus::DisplayはNativeのメッセージと異なるため表示へ直接使わない。純粋なEngineのshell_status_messageを実端末出力でも共有し、数値終了・シグナル終了・Unixの122を明示して分ける。
 - 122はNativeの予約値であり、実際のexec起動が成功したexit 122でもCannot execute shellと表示する。要求時shellのPathBufをpending状態にも保持し、途中のset_optionで診断が変わらないようにする。起動syscallの失敗も、失敗自体を保ったIoErrorとして同じshell名付き診断へ翻訳する。
 - Native 8.2.3995 bigの原ANSIとソース、追加のexit122実ptyで確かめた。終了コードの全文とシグナル/起動失敗の文言を強化して比較し、既存の入力・保存byte・termios・timeoutとassertは保持する。失敗以外の待機画面の全セルやファイル名展開の完了を意味しない。
+
+
+## 外部シェル内のfilename前処理（2026-11-08）
+
+- RootのOS依存処理をEngineへ入れず、既存ModifyFilenameとResolvedFilenameの要求ID/継続を使う。解決済みPathBufをEx文字列へ埋めて再解析しない。既存file操作の文字列修飾子と同じアルゴリズムをbyteへ移し、従来入口をUTF-8 wrapperとして残す。
+- RunShellのcommandとEditorの実行履歴はOsStringにする。既存execute_shell(&str)は互換入口として残し、Exはexecute_shell_osを使う。%/#のPathはregisterの表示文字列を経由せず、実際のbuffer名を参照する。raw filenameの実子argvと保存byteをNativeへ照合する。
+- Native expand_filename→ex_bangの順序に合わせ、挿入した名前の!を保護してから履歴を適用する。空白等は勝手に引用せず、:Sで明示する。不明な修飾子はliteral、<cword>/<cWORD>の修飾子もliteralとして保持する。Native88argvと独立36カーソル境界を基準にする。
+- 既定のfile名文字と語クラスを実装し、句読点だけのfallbackや日本語/英字の境界も比較する。isfname/iskeywordの設定自体、引数リスト/無名の特殊形、環境を含む名前の再展開、追加修飾子やshell族の引用、source/autocmd context、filterは未完了として別に残す。これらを既知差異へ追加しない。

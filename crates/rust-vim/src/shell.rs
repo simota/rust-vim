@@ -204,7 +204,7 @@ fn reset_child_signals(command: &mut Command) {
 
 /// Headless drivers execute the same argv without owning an interactive terminal.
 pub fn run_captured(
-    command: &str,
+    command: impl AsRef<OsStr>,
     shell: &std::path::Path,
     flag: &OsStr,
     quote: &OsStr,
@@ -220,7 +220,7 @@ pub fn run_captured(
             xescape,
         },
         quote,
-        OsStr::new(command),
+        command.as_ref(),
         &cwd,
     )?;
     command

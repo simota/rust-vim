@@ -215,11 +215,13 @@ fn main() -> io::Result<()> {
     driver.deliver(&mut editor, effects);
     let input = fs::read_to_string(&args[2])?;
     let mut observed_options: Option<Vec<String>> = None;
+    let mut observe_message = false;
     let mut finish_visual_observation = false;
     let mut physical_keys = false;
     let mut time_steps: Option<std::collections::BTreeMap<usize, isize>> = None;
     let keys = if args.get(3).map(String::as_str) == Some("--commands") {
         let program: serde_json::Value = serde_json::from_str(&input)?;
+        observe_message = program["observe_message"].as_bool().unwrap_or(false);
         observed_options = program
             .get("observed_options")
             .map(|options| serde_json::from_value(options.clone()))
@@ -329,6 +331,9 @@ fn main() -> io::Result<()> {
         "text": editor.buffer().text(), "cursor": [line+1,byte+1],
         "marks": marks, "registers": registers,
     });
+    if observe_message {
+        state["message"] = serde_json::json!(editor.message());
+    }
     if let Some(names) = observed_options {
         let value = |value: &rv_engine::OptionValue| match value {
             rv_engine::OptionValue::Bool(value) => serde_json::json!(i64::from(*value)),

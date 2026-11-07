@@ -195,7 +195,7 @@ pub enum Event {
 pub enum Effect {
     RunShell {
         request: RequestId,
-        command: String,
+        command: std::ffi::OsString,
         shell: std::path::PathBuf,
         command_flag: std::ffi::OsString,
         shellquote: std::ffi::OsString,
@@ -283,7 +283,7 @@ pub struct Editor {
     ex_handler: Option<std::rc::Rc<dyn ExHandler>>,
     pending_ex: Option<ex::PendingEx>,
     pending_shell: Option<shell::PendingShell>,
-    last_shell_command: Option<String>,
+    last_shell_command: Option<std::ffi::OsString>,
     pending_escape: Option<TimerId>,
     mappings: mapping::Mappings,
     local_mappings: std::collections::HashMap<BufferId, mapping::Mappings>,

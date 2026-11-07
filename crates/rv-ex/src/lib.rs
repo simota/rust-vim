@@ -8,6 +8,7 @@ mod global;
 mod line_operation;
 mod line_transfer;
 mod options;
+mod shell;
 mod substitute;
 pub use executor::Executor;
 

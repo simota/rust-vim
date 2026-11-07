@@ -1,22 +1,34 @@
 /// Vimの順序制約に従い、文字列だけで解決できる修飾子を消費する。
 pub(crate) fn lexical_modifiers(name: &str, modifiers: &str) -> (String, usize) {
-    let mut name = name.to_owned();
+    let (value, used) = lexical_modifiers_bytes(name.as_bytes(), modifiers);
+    (
+        String::from_utf8(value).expect("ASCII path delimiters preserve UTF-8"),
+        used,
+    )
+}
+
+pub(crate) fn lexical_modifiers_bytes(name: &[u8], modifiers: &str) -> (Vec<u8>, usize) {
+    let mut name = name.to_vec();
     let mut used = 0;
     while modifiers[used..].starts_with(":h") {
         used += 2;
-        name = match name.rfind('/') {
+        name = match name.iter().rposition(|&b| b == b'/') {
             Some(at) => {
-                let head = name[..at].trim_end_matches('/');
+                let end = name[..at]
+                    .iter()
+                    .rposition(|&b| b != b'/')
+                    .map_or(0, |n| n + 1);
+                let head = &name[..end];
                 if head.is_empty() {
-                    "/".into()
+                    b"/".to_vec()
                 } else {
-                    head.into()
+                    head.to_vec()
                 }
             }
-            None => ".".into(),
+            None => b".".to_vec(),
         };
     }
-    let tail = name.rfind('/').map_or(0, |at| at + 1);
+    let tail = name.iter().rposition(|&b| b == b'/').map_or(0, |at| at + 1);
     let mut start = 0;
     let mut end = name.len();
     if modifiers[used..].starts_with(":t") {
@@ -30,7 +42,7 @@ pub(crate) fn lexical_modifiers(name: &str, modifiers: &str) -> (String, usize) 
         } else {
             end
         };
-        let dot = name.as_bytes()[..search_end]
+        let dot = name[..search_end]
             .iter()
             .rposition(|&b| b == b'.')
             .filter(|&at| at > tail);
@@ -45,5 +57,5 @@ pub(crate) fn lexical_modifiers(name: &str, modifiers: &str) -> (String, usize) 
         }
         used += 2;
     }
-    (name[start..end].into(), used)
+    (name[start..end].to_vec(), used)
 }

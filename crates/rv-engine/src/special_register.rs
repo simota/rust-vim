@@ -12,6 +12,15 @@ impl Editor {
             .map(|(&id, _)| id)?;
         self.buffer_names.get(&id).map(PathBuf::as_path)
     }
+    pub fn ex_filename(&self, name: char) -> Option<&std::path::Path> {
+        let window = &self.windows[self.active_window];
+        let id = match name {
+            '%' => window.buffer,
+            '#' => window.alternate?,
+            _ => return None,
+        };
+        self.buffer_names.get(&id).map(PathBuf::as_path)
+    }
     pub fn set_search_pattern(&mut self, pattern: String) {
         self.search_pattern = (!pattern.is_empty()).then(|| pattern.into());
     }

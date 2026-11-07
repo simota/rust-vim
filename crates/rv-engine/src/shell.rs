@@ -19,6 +19,10 @@ pub fn shell_status_message(
 
 impl Editor {
     pub fn execute_shell(&mut self, command: &str) -> Result<Vec<Effect>, String> {
+        self.execute_shell_os(std::ffi::OsStr::new(command))
+    }
+    pub fn execute_shell_os(&mut self, command: &std::ffi::OsStr) -> Result<Vec<Effect>, String> {
+        use std::os::unix::ffi::{OsStrExt, OsStringExt};
         if self.pending_shell.is_some()
             || self.pending_ex.is_some()
             || self.pending_load.is_some()
@@ -27,28 +31,32 @@ impl Editor {
         {
             return Err("前のコマンドの完了をお待ちください".into());
         }
-        let mut expanded = String::new();
-        let mut chars = command.chars().peekable();
+        let mut expanded = Vec::new();
+        let mut bytes = command.as_bytes().iter().copied().peekable();
         if command.is_empty() {
-            expanded = self
-                .last_shell_command
-                .clone()
-                .ok_or("前のシェルコマンドがありません")?;
+            expanded.extend_from_slice(
+                self.last_shell_command
+                    .as_ref()
+                    .ok_or("前のシェルコマンドがありません")?
+                    .as_bytes(),
+            );
         }
-        while let Some(ch) = chars.next() {
-            if ch == '\\' && chars.peek() == Some(&'!') {
-                chars.next();
-                expanded.push('!');
-            } else if ch == '!' {
-                expanded.push_str(
+        while let Some(byte) = bytes.next() {
+            if byte == b'\\' && bytes.peek() == Some(&b'!') {
+                bytes.next();
+                expanded.push(b'!');
+            } else if byte == b'!' {
+                expanded.extend_from_slice(
                     self.last_shell_command
-                        .as_deref()
-                        .ok_or("前のシェルコマンドがありません")?,
+                        .as_ref()
+                        .ok_or("前のシェルコマンドがありません")?
+                        .as_bytes(),
                 );
             } else {
-                expanded.push(ch);
+                expanded.push(byte);
             }
         }
+        let expanded = std::ffi::OsString::from_vec(expanded);
         self.last_shell_command = Some(expanded.clone());
         self.next_request = self
             .next_request

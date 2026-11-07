@@ -11,13 +11,15 @@ assert subprocess.check_output([NATIVE,'--version'],text=True).startswith('VIM -
 
 def run(case,native):
     with tempfile.TemporaryDirectory(prefix='rust-vim-shell-pty-') as directory:
-        base=Path(directory);target=base/'body';target.write_bytes(b'abcdef\n');state=base/'child.json';ready=base/'ready'
+        base=Path(directory);filename={'filename':b'body.txt','filename-space':b'body name.txt','filename-raw':b'body\xff.txt','filename-markers':b'body!#%.txt'}.get(case,b'body');target=base/os.fsdecode(filename);target.write_bytes(b'abcdef\n');state=base/'child.json';ready=base/'ready'
         child=base/'child.py'
-        child.write_text('import os,json,time\nfrom pathlib import Path\n'+
+        child.write_text('import os,json,time,sys\nfrom pathlib import Path\n'+
             'Path('+repr(str(ready))+').write_text("ready")\n'+
             ('value=input()\n' if case in ('input','typeahead') else 'value=""\n')+
             ('time.sleep(30)\n' if case=='interrupt' else '')+
-            'Path('+repr(str(state))+').write_text(json.dumps({"tty":[os.isatty(i) for i in range(3)],"input":value}))\n'+
+            'result={"tty":[os.isatty(i) for i in range(3)],"input":value}\n'+
+            ('result["args"]=[list(os.fsencode(arg)) for arg in sys.argv[1:]]\n' if case.startswith('filename') else '')+
+            'Path('+repr(str(state))+').write_text(json.dumps(result))\n'+
             ('raise SystemExit('+case[4:]+')\n' if case.startswith('exit') else ''))
         master,slave=pty.openpty();fcntl.ioctl(slave,termios.TIOCSWINSZ,struct.pack('HHHH',24,80,0,0));before=termios.tcgetattr(slave)
         def session():
@@ -36,12 +38,12 @@ def run(case,native):
             wait(lambda:b'abcdef' in re.sub(rb'\x1b\[[0-?]*[ -/]*[@-~]',b'',raw))
             if case=='missing':
                 send(b':set shell=/nonexistent/rust-vim-shell\r');time.sleep(.15);send(b':!true\r')
-            else:send((':!/usr/bin/python3 '+str(child)+'\r').encode()+(b'payload\r' if case=='typeahead' else b''))
+            else:send((':!/usr/bin/python3 '+str(child)+(' %:t:S' if case.startswith('filename') else '')+'\r').encode()+(b'payload\r' if case=='typeahead' else b''))
             if case in ('input','interrupt'):
                 wait(ready.exists);send(b'payload\r' if case in ('input','typeahead') else b'\x03')
             wait(lambda:b'Press ENTER or type command to continue' in raw)
             if case not in ('interrupt','missing'):
-                actual=json.loads(state.read_text());assert actual=={'tty':[True]*3,'input':'payload' if case in ('input','typeahead') else ''},actual
+                actual=json.loads(state.read_text());expected={'tty':[True]*3,'input':'payload' if case in ('input','typeahead') else ''};expected.update({'args':[list(filename)]} if case.startswith('filename') else {});assert actual==expected,actual
             if case=='exit7':
                 assert b'7' in raw
                 assert b'shell returned 7' in raw
@@ -59,7 +61,7 @@ def run(case,native):
             if proc.poll() is None:proc.kill();proc.wait()
             os.close(master);os.close(slave)
 
-for case in os.environ.get('RV_SHELL_PTY_CASES','success,input,exit7,missing,interrupt,ack-x,exit122,exit0,exit1,exit126,exit127,exit255').split(','):
+for case in os.environ.get('RV_SHELL_PTY_CASES','success,input,exit7,missing,interrupt,ack-x,exit122,exit0,exit1,exit126,exit127,exit255,filename,filename-space,filename-raw,filename-markers').split(','):
     item={'case':case};observations.append(item)
     errors=[]
     for label,native in [('native',True),('rust',False)]:
