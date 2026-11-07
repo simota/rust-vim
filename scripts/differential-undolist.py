@@ -30,6 +30,27 @@ normal_contexts=[('normal-bang-x', 'x', ':undolist|normal! x\r'), ('normal-x', '
 for name,prelude,query in normal_contexts:
  cases.append({'initial':'abcdef\nnext','keys':prelude+query+'\r','time_steps':{0:1000}})
 assert len(cases)==173
+more_prelude='iA\x1bu'*30
+for command in ['d','normal! x']:
+ for tail in ['', 'q', ' \r']:
+  predicted = ('next' if command=='d' else 'bcdef\nnext') if tail==' \r' else 'abcdef\nnext'
+  cases.append({'initial':'abcdef\nnext','keys':more_prelude+':undolist|'+command+'\r'+tail,'time_steps':{0:1000},'predicted':predicted})
+for command in ['undolist','undolist|d']:
+ for response in ['q','\x1b']:
+  cases.append({'initial':'abcdef\nnext','keys':':y\r'+more_prelude+':'+command+'\r'+response,'time_steps':{0:1000},'predicted':'abcdef\nnext'})
+for command in ['d','normal! x']:
+ for tail in ['\x03',':y\r']:
+  cases.append({'initial':'abcdef\nnext','keys':more_prelude+':undolist|'+command+'\r'+tail,'time_steps':{0:1000}})
+assert len(cases)==187
+for tail in ['  \r','  \ru']:
+ cases.append({'initial':'abcdef\nnext','keys':more_prelude+':g/^/d|undolist\r'+tail,'time_steps':{0:1000},'predicted':'abcdef\nnext' if tail.endswith('u') else ''})
+assert len(cases)==189
+for command,text in [('d','next'),('normal! x','bcdef\nnext')]:
+ prefix=more_prelude+':undolist|'+command+'\r'
+ cases.append({'initial':'abcdef\nnext','keys':prefix+' \r','time_steps':{0:1000,len(prefix):1100},'predicted_native_text':text,'predicted_time_cur':1101})
+assert len(cases)==191
+
+
 out=[];failures=[];output=Path(os.environ.get('RV_UNDOLIST_STATE_OBSERVATIONS','/tmp/rust-vim-undolist-state-differential.json'))
 for index,case in enumerate(cases):
  with tempfile.TemporaryDirectory(prefix='rust-vim-history-time-diff-') as directory:
@@ -43,6 +64,6 @@ for index,case in enumerate(cases):
   if native!=rust or native_history!=rust_history or item['native_file']!=item['rust_file'] or ('predicted_native_text' in case and (native['text']!=case['predicted_native_text'] or native_tree['time_cur']!=case['predicted_time_cur'])):failures.append(item)
   output.write_text(json.dumps({'observed':len(out),'observations':out,'failures':failures},ensure_ascii=False))
   if index%20==0:print('undolist states',index,len(cases),'failures',len(failures),flush=True)
-assert len(out)==len(cases)==173
+assert len(out)==len(cases)==191
 assert not failures,[item['case'] for item in failures]
 print('Ex undolist:',len(out),'states, history metadata and file bytes matched')

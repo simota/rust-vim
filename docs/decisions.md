@@ -1141,3 +1141,10 @@ literal高速経路のbyte終端がUTF-8途中/行外となる場合は、以前
 - 一覧の後続barで編集しても、Nativeは表示開始前の本文をスクロールした背景へ一覧を重ねる。実本文へ編集を反映する時点は変えず、一覧開始時の共有Snapshot・cursor・viewportだけを一時的なHistoryBackgroundに保持する。undoノードへSnapshotを追加しない。
 - Viewは既存presentation_bufferと同じ境界でpresentation_cursor/viewportを読む。一覧中は実cursorへ画面を追従させず、一覧終了直後は旧viewportから現在cursorを下端へ収める一度限りの復元要求を使う。M1で決めた通常の遠いジャンプの規則と元テストは維持する。
 - 見直し条件はNativeの背景/スクロールの反例、複数windowの導入、または表示中に別bufferへ移る継続の追加。Nativeの部分再描画で残る古い行、長いコマンド行の右側残存、:normal生成入力と一覧待機の干渉は未解消として進捗へ残す。
+
+## More中のEx継続とTyped回答（2026-11-08）
+
+- NativeのMoreはget_keystrokeで実際のページ回答を読み、mapping/macro/normalの残りは保持する。InputQueueはTypedだけを取り出し、混在tapeのgenerated prefix/suffixと未展開反復を元順で残す。大きな反復を回答探索のために展開しない。
+- 後続barは最後の出力行を表示してから、元のinput/silent属性で1回だけ再開する。q/Escape/Ctrl-C/新しい:で未実行barを取り消し、以前のcolon registerへ戻す。barなしのundolist中断はcolonを戻さない。この区別は独立Native4観測による。
+- 一覧回答自体はundoの区切りにしない。通常のキーを待機から入力キューへ戻した後にだけ、通常のTyped同期を行う。global中の2行削除とMore回答が、1回のuで2行とも戻る独立Native2観測を根拠とする。
+- 見直し条件はMore/global/normalの入力順やregister/undoに関するNative反例。resize時のページ再計算と継続、Nativeの部分再描画等は別の未解消境界として保持する。

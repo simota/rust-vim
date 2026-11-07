@@ -121,17 +121,67 @@ impl InputQueue {
         }
         Some((key, silent))
     }
+    fn message_response_position(&self) -> Option<(usize, usize, u32)> {
+        for (index, segment) in self.0.iter().enumerate() {
+            if segment.action.is_some() {
+                continue;
+            }
+            if let Some(offset) = segment.keys[segment.next..]
+                .iter()
+                .position(|key| key.source == KeySource::Typed)
+            {
+                return Some((index, segment.next + offset, 0));
+            }
+            if segment.repetitions > 1
+                && let Some(offset) = segment
+                    .keys
+                    .iter()
+                    .position(|key| key.source == KeySource::Typed)
+            {
+                return Some((index, offset, 1));
+            }
+        }
+        None
+    }
     pub(super) fn has_message_response(&self) -> bool {
-        self.0
-            .iter()
-            .any(|segment| segment.action.is_none() && !segment.keys.is_empty())
+        self.message_response_position().is_some()
     }
     pub(super) fn pop_message_response(&mut self) -> Option<(QueuedKey, bool)> {
-        let index = self
-            .0
-            .iter()
-            .position(|segment| segment.action.is_none() && !segment.keys.is_empty())?;
-        self.pop_at(index)
+        let (index, offset, cycle) = self.message_response_position()?;
+        let segment = self.0.remove(index).expect("message response segment");
+        let response = segment.keys[offset];
+        let mut prefix = if cycle == 0 {
+            segment.keys[segment.next..offset].to_vec()
+        } else {
+            segment.keys[segment.next..].to_vec()
+        };
+        if cycle > 0 {
+            prefix.extend_from_slice(&segment.keys[..offset]);
+        }
+        let suffix = segment.keys[offset + 1..].to_vec();
+        let mut remaining = VecDeque::new();
+        let mut add = |keys: Vec<QueuedKey>, repetitions| {
+            if !keys.is_empty() && repetitions > 0 {
+                remaining.push_back(Segment {
+                    action: None,
+                    keys,
+                    next: 0,
+                    repetitions,
+                    preparing: 0,
+                    silent: segment.silent,
+                });
+            }
+        };
+        add(prefix, 1);
+        add(suffix, 1);
+        add(segment.keys, segment.repetitions - cycle - 1);
+        if let Some(first) = remaining.front_mut() {
+            first.preparing = segment.preparing;
+        }
+        for (offset, segment) in remaining.into_iter().enumerate() {
+            self.0.insert(index + offset, segment);
+        }
+        Some((response, false))
     }
     pub(super) fn has_substitute_response(&self) -> bool {
         self.0.iter().any(|segment| {
@@ -282,5 +332,49 @@ mod tests {
                 }
             }
         }
+    }
+    #[test]
+    fn more_responses_remove_only_typed_keys_from_lazy_mixed_segments() {
+        let pattern = vec![
+            QueuedKey {
+                key: Key::Char('x'),
+                source: KeySource::Mapped,
+                remap: true,
+            },
+            QueuedKey::typed(Key::Char(' ')),
+            QueuedKey {
+                key: Key::Char('l'),
+                source: KeySource::Macro,
+                remap: true,
+            },
+            QueuedKey::typed(Key::Enter),
+        ];
+        for repetitions in 1..=4 {
+            for consumed in 0..=pattern.len() * repetitions as usize {
+                let mut queue = InputQueue::default();
+                queue.prepend_with_silence(pattern.clone(), repetitions, true);
+                let mut oracle: VecDeque<_> =
+                    (0..repetitions).flat_map(|_| pattern.clone()).collect();
+                for _ in 0..consumed {
+                    assert_eq!(queue.pop_front(), oracle.pop_front());
+                }
+                while let Some(index) = oracle.iter().position(|key| key.source == KeySource::Typed)
+                {
+                    assert!(queue.has_message_response());
+                    assert_eq!(
+                        queue.pop_message_response(),
+                        Some((oracle.remove(index).unwrap(), false))
+                    );
+                }
+                assert!(!queue.has_message_response());
+                while let Some(key) = oracle.pop_front() {
+                    assert_eq!(queue.pop_front(), Some(key));
+                }
+                assert!(queue.is_empty());
+            }
+        }
+        let mut queue = InputQueue::default();
+        queue.prepend(vec![pattern[0]], u32::MAX);
+        assert!(!queue.has_message_response());
     }
 }

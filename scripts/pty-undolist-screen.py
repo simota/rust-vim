@@ -15,6 +15,11 @@ for count in [21,22]:
  extra.append(('ack-height-'+str(count),''.join('i'+chr(65+i%26)+'\x1bu' for i in range(count)),':undolist\r',['j']))
 normal_contexts=[('normal-bang-x', 'x', ':undolist|normal! x\r'), ('normal-x', 'x', ':undolist|normal x\r'), ('normal-map', 'x:nmap Q x\r', ':undolist|normal Q\r'), ('normal-bang-map', 'x:nmap Q x\r', ':undolist|normal! Q\r'), ('normal-macro', 'xqaxq', ':undolist|normal! @a\r'), ('normal-nested-list', 'x:nmap Q :undolist<CR>x\r', ':normal Q\r'), ('normal-count-q', 'x', ':undolist|normal! 2Q\r'), ('normal-operator-q', 'x', ':undolist|normal! dQ\r'), ('normal-replace-q', 'x', ':undolist|normal! rQ\r')]
 extra.extend((name,prelude,query,[]) for name,prelude,query in normal_contexts)
+more_branches=''.join('i'+chr(65+i%26)+'\x1bu' for i in range(30))
+for command in ['d','normal! x']:
+ for label,response in [('page',' '),('quit','q'),('escape','\x1b')]:
+  extra.append(('more-bar-'+command+'-'+label,more_branches,':undolist|'+command+'\r',[response]))
+extra.append(('more-mapped-tail',more_branches+':nmap Q :undolist<CR>x\r','Q',[' ']))
 cases.extend((name,prelude,None,'') for name,prelude,_,_ in extra)
 for name,prelude,clock,setup in cases:
  with tempfile.TemporaryDirectory() as d:
@@ -46,5 +51,5 @@ for name,prelude,clock,setup in cases:
   finally:
    if p.poll() is None:p.kill();p.wait()
    os.close(master);os.close(slave)
-assert len(out)==35 and not failures,[i['input']['name'] for i in failures]
-print('Undolist screens: 35 inputs, 173 full screens and terminal restoration matched')
+assert len(out)==42 and not failures,[i['input']['name'] for i in failures]
+print('Undolist screens: 42 inputs, 208 full screens and terminal restoration matched')

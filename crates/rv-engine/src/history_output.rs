@@ -110,7 +110,35 @@ pub(super) struct PendingHistoryOutput {
     previous_command: Option<String>,
     background: HistoryBackground,
 }
+pub(super) struct HistoryContinuation {
+    command: String,
+    input: Option<QueuedKey>,
+    silent: bool,
+    previous_command: Option<String>,
+}
 impl Editor {
+    pub(super) fn cancel_history_command(&mut self) {
+        if let Some(pending) = self.pending_history_output.take()
+            && !pending.continuation.is_empty()
+        {
+            self.last_command = pending.previous_command;
+        }
+        if let Some(pending) = self.pending_history_continuation.take() {
+            self.last_command = pending.previous_command;
+        }
+    }
+    fn resume_history_continuation(&mut self) -> Vec<Effect> {
+        let Some(pending) = self.pending_history_continuation.take() else {
+            return Vec::new();
+        };
+        self.current_input = pending.input;
+        self.input_silent = pending.silent;
+        let effects = self.execute_ex(&pending.command);
+        if self.preserve_ex_command_register {
+            self.last_command = pending.previous_command;
+        }
+        effects
+    }
     pub(super) fn normal_history_input(&self, input: QueuedKey) -> bool {
         !self.normal_frames.is_empty()
             && input.source != KeySource::Typed
@@ -261,14 +289,23 @@ impl Editor {
                 pending.background,
             ));
         }
-        let mut effects = if pending.continuation.is_empty() {
+        if !pending.continuation.is_empty() {
+            self.pending_history_continuation = Some(HistoryContinuation {
+                command: pending.continuation,
+                input: pending.input,
+                silent: pending.silent,
+                previous_command: pending.previous_command,
+            });
+        }
+        let mut effects = if self
+            .history_output
+            .as_ref()
+            .is_some_and(|output| output.more())
+        {
             Vec::new()
         } else {
-            self.execute_ex(&pending.continuation)
+            self.resume_history_continuation()
         };
-        if self.preserve_ex_command_register {
-            self.last_command = pending.previous_command;
-        }
         effects.extend(self.drain_input());
         effects
     }
@@ -301,14 +338,24 @@ impl Editor {
             if let Some(count) = advance {
                 output.page_end = output.shown.saturating_add(count);
                 output.shown = output.lines.len().min(output.page_end);
+                let complete = !output.more();
                 self.history_output = Some(output);
-                return Vec::new();
+                return if complete {
+                    self.resume_history_continuation()
+                } else {
+                    Vec::new()
+                };
             }
-            if matches!(key, Key::Char('q' | '\x03') | Key::Escape) {
+            if matches!(key, Key::Char('q' | ':' | '\x03') | Key::Escape) {
                 self.history_restore_viewport = Some(output.background.viewport);
+                self.cancel_history_command();
                 self.cancel_normal();
                 self.cancel_global();
                 self.input.clear();
+                if key == Key::Char(':') {
+                    let input = self.current_input.expect("typed More response");
+                    self.input.prepend_with_silence(vec![input], 1, false);
+                }
                 return Vec::new();
             }
             if key != Key::Char(':') {

@@ -300,3 +300,51 @@ fn a_terminal_normal_q_redraws_but_operator_pending_q_keeps_the_list() {
         assert_eq!(editor.buffer().text(), expected);
     }
 }
+#[test]
+fn a_paged_list_defers_its_bar_until_the_last_page_and_cancels_it_on_quit() {
+    for response in [" ", "q", "\x1b", "\r\x1b"] {
+        let mut editor = editor().with_ex_handler(std::rc::Rc::new(DeleteFirstLine));
+        for _ in 0..30 {
+            input(&mut editor, "iA\x1bu");
+        }
+        let Effect::FormatHistoryTimes { request, .. } = editor.execute_undolist("d").remove(0)
+        else {
+            panic!("format request")
+        };
+        finish(&mut editor, request, 30);
+        assert!(editor.history_output().unwrap().more());
+        assert_eq!(
+            editor.buffer().text(),
+            "abcdef\nnext",
+            "before {response:?}"
+        );
+        input(&mut editor, response);
+        assert_eq!(
+            editor.buffer().text(),
+            if response == " " {
+                "next"
+            } else {
+                "abcdef\nnext"
+            },
+            "{response:?}"
+        );
+    }
+}
+#[test]
+fn a_mapped_tail_waits_while_more_reads_only_typed_responses() {
+    let mut editor = editor();
+    for _ in 0..30 {
+        input(&mut editor, "iA\x1bu");
+    }
+    let (request, count) = format(&mut editor);
+    editor.prepend_keys(vec![rv_engine::QueuedKey {
+        key: Key::Char('x'),
+        source: rv_engine::KeySource::Mapped,
+        remap: true,
+    }]);
+    finish(&mut editor, request, count);
+    assert_eq!(editor.history_output().unwrap().prompt(), "-- More --");
+    assert_eq!(editor.buffer().text(), "abcdef\nnext");
+    input(&mut editor, " ");
+    assert_eq!(editor.buffer().text(), "bcdef\nnext");
+}

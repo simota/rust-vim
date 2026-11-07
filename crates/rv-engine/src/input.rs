@@ -165,7 +165,10 @@ impl Editor {
         effects
     }
     pub(crate) fn note_input_source(&mut self, input: QueuedKey) {
-        if self.mode != Mode::Insert && input.source == KeySource::Typed {
+        if self.mode != Mode::Insert
+            && input.source == KeySource::Typed
+            && self.history_output.is_none()
+        {
             let id = self.windows[self.active_window].buffer;
             self.buffers[id].close_undo_group();
         }
@@ -194,7 +197,7 @@ impl Editor {
         self.input.clear();
         self.pending_escape = None;
         self.pending_clipboard = None;
-        self.pending_history_output = None;
+        self.cancel_history_command();
         self.history_output = None;
         let effects = self.cancel_ex_io();
         self.macro_active = false;

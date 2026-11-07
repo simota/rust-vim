@@ -16,7 +16,7 @@ M0/M1/M2の既存ローカル通過条件を完了。非正規UTF8の128件の�
 
 ## 次の作業
 
-時刻suffixと枝の直前の状態表現はb84912dへコミット済み。undolistの一覧/Enter待ち/ページ送りの正式gateを通過した。最終ページj/d/fとBS mappingの固定gateも通過した。bar後続編集時の背景保持と一覧終了時のviewport復元も1068 Rust/164状態/137画面を通過した。:normal生成入力と一覧回答の区別も1070 Rust/173状態/173画面を通過した。次はMoreでのbar継続・中断と、Enter後の部分描画境界を進める。独立Native6件の保存境界予測は全的中した。時刻suffix/undolist、既存のmap照会/UI/set/ファイル/シェル/置換境界とM4/M5/最新clone条件も残す。
+時刻suffixと枝の直前の状態表現はb84912dへコミット済み。undolistの一覧/Enter待ち/ページ送りの正式gateを通過した。最終ページj/d/fとBS mappingの固定gateも通過した。bar後続編集時の背景保持と一覧終了時のviewport復元も1068 Rust/164状態/137画面を通過した。:normal生成入力と一覧回答の区別も1070 Rust/173状態/173画面を通過した。Moreのbar継続・中断・global undo同期も1076 Rust/191状態/208画面/54保存を通過した。Nativeの部分描画/長いEx右側残存/resize等は保持し、M3の未完了項目を引き続き進める。独立Native6件の保存境界予測は全的中した。時刻suffix/undolist、既存のmap照会/UI/set/ファイル/シェル/置換境界とM4/M5/最新clone条件も残す。
 
 global/vは原byte修正後の924 Rust/969全状態/128実保存とcursor/126pty/release性能が正式gateを通過し、該当チェックを完了した。確認付き置換と:&/:~は正式480全状態/944 Rust/145確認端末保存/30分Ex Parser fuzzを通過した。既存置換963、global969、normal1,288、126pty、性能、30分fuzzを同じ最新版で通過し監査も完了した。マッピングcoreのtrie/待機/noremapの3チェックを完了した。modifier/WORD/query/C1修正を含む350全状態、973 Rust/ignore0、18マッピングptyと最新性能を通過し、固定版の480確認/963置換/969global/1,288normal/元126pty/145確認保存も全て完走した。30変更ファイルと全原データのhash監査も成功した。属性/buffer-local/silent/scriptとAlt修正、:undoの基本入口を追加し、最新992 Rust/ignore0、576全状態、47pty、9×6段階の80セル/cursor、元回帰/性能/30分pure Ex Parser fuzzを通過した。33変更ファイルの監査も成功した。設定Ex行の表示保持と記録停止の表示取消しは、996 Rust/ignore0、576全状態、47pty、18入力/108画面、全既存回帰と最新release性能/benchの正式gateと11変更ファイルの監査を通過した。vmapが持つSelect共有modeの8反例は解消し、最新1000 Rust/ignore0、591全状態、47pty、108画面、元回帰/最新release性能/benchと7変更ファイルの監査を通過した。元576入力と追加15独立Native予測をすべて保持した。次は残るM3の設定/ファイルMVP/シェル/undo Exを進め、表示の残件も保持する。silent resize直後cursor、Native undo報告、照会のmode統合/特殊キー等も残す。Nativeの元失敗は保持し、設定コマンド行/M3全体をまだ閉じない。:s区切り/履歴追加境界、通常検索・置換の追加の全状態/byte境界、setの定義/ローカル値とファイルMVP残件も保持する。Native不安定10件とシェルtest一過性失敗の原因も維持する。M3全体/M4/M5/最新cloneの全CI・リリース条件は未達。
 
@@ -2505,3 +2505,28 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - 最後のnormal-bench/session29569は20:29:34Z returncode0、workspace/all-features/lockedを完走した。全6正式handleを同じhandleでterminal0まで追跡し、366 sourceは全run中不変だった。
 - Moreの独立6入力はmore-continuation-contract/session57173で観測を完走し、比較はreturncode1で5不一致（0/1/3/4/5）。Native本文の事前予測6件はすべて的中した。dはRootだけがEscape/q中断前に実行され、normal xはSpace完走後にNativeだけが実行された。normal xの中断2件は本文が同じでもregister/mark/historyのいずれかで異なっており、本文一致へ省略しない。全fieldと履歴5値/元fileを/tmp/rust-vim-undolist-more-continuation-contract.jsonへ保持し、次の先行テストとする。
 - normalのcomponent gateは成功したが、Moreの継続時機/中断、Native部分再描画、長いEx右側残存、未割当NormalキーとEscape probe、特殊キー/resize等は未達。undo ExチェックとM3/M4/M5/最新cloneの完了条件を閉じず、人の確認待ち5件、goal active/PARTIALを維持する。
+
+## Moreの後続barと中断（2026-11-08、未コミット）
+
+- normal入力の8ファイルは5cdc172a726b24fa8f727bd6682da6c3834d9e22へコミットし、clean worktreeを確認した。監査はCOMMITTED_UNDOLIST_NORMAL_CONTEXT_COMPONENT_GATES_WITH_OPEN_MORE_AND_RENDER_BOUNDARIESへ更新し、コミット前も保持した。
+- Engineにページ完了前のbody不変/Spaceでのd実行/q・Escapeでの取消を追加し、runtimeで先行失敗した（同-more-bar-red.log）。Exの:y後More/normal末尾をqで止めるtestも、本文は不変だがコロンregisterが新しいままというruntime失敗を記録した（同-more-register-red.log）。
+- Moreが終わるまでHistoryContinuationへ後続Ex/input source/silent/以前のcolon registerを保留し、最後の出力行を表示した後に1回だけ再開するようにした。q/Escape/Ctrl-C/新しい:で後続とnormal/globalの生成入力を取り消し、未実行barがある場合だけ以前のcolonへ戻す。元6観測の全state/履歴5値/元fileはmore-continuation-fixed/session60528で20:37:04Z returncode0、全一致した。
+- Moreの応答はTypedだけを取得する。混在/反復segmentからその1キーだけを取り出し、前後のgenerated tapeと未展開反復を元順で保持する。展開済みVecDequeの独立oracleに対する全offset/反復の先行失敗後に成功し、u32::MAX回のgeneratedだけのtapeは走査展開せず応答なしと判定した（同-more-typed-queue-red.log/同-first-green.log）。Macro/mappingの残りがMoreのhelp入力として消費されるのを防ぐ。
+- 独立More-mapped-tailの5全画面はsession17915で20:36:58Z returncode0、Native/Rootの全セル/footer/cursorと端末復元が一致した。Engineでもgenerated xを保留してpromptを変えず、Typed Space後に1回実行する追加testが成功した。
+- 先頭に:yを置いた4観測では、barなしのundolist中断はcolonをundolistへ更新し、barありの中断だけyへ戻す。最初の全4をyとする予測は2件外れた。旧script/log/原JSONを保持する。修正後Root比較自体は全4一致したが、同じ未訂正の予測で2回目のscriptも失敗したため、原因を旧oracleと明記した。独立Native結果に基づく別scriptを同じ4入力/全fieldで作り、more-cancel-register-corrected/session40656は20:40:28Z returncode0で成功した。元2失敗を上書きしない。
+- formatter待ちでCtrl-Cを受ける先行Ex testもcolonが新しいままでruntime失敗した。保留formatterと出力継続をまとめて取消し、未実行barだけ以前のcolonへ戻すように修正し、遅いformat結果によるd実行/一覧復活を防いだ。Engine15/Ex6は同-format-bar-interrupt-first-green.logで成功し、mapped tail追加後Engine16も成功した。
+- 元173全状態へ6+4の元観測とCtrl-C/新しい:の4を追加して187、元35入力173画面へMore bar6/mapped tail1を追加して42入力208画面、元50保存へ4を追加して54とした。元input/期待/field/timeoutはすべて先頭に残す。Engine/Exの全変更crate testは同-more-changed-crates.logで成功したが、この段階のfull workspace/正式corpus/性能は未実行。globalとMoreのundo同期も独立2観測で調査中。
+- Nativeの部分再描画、長いEx行の右側残存、未割当Normalキー/Escape probe、pager特殊キーとresize等は残す。undo Ex/checklist/goalは閉じない。
+
+- more-global-contract/session5720は20:42:14Z returncode1、2つのNative予測が的中したがRootは2件とも未一致だった。完了時はNative seq_last31対Root32、u後はNativeが2行を戻すのにRootはnextだけだった。先行Ex testはAPI名の誤りによるcompile失敗を保持し、latest_undo_sequenceへ直した後にruntimeで同じ本文不一致を再現した（同-more-global-runtime-red.log）。一覧へのTyped回答でundo groupを閉じないようにし、通常キーを再queueした後だけ既存Typed同期へ流す。Engine16/Ex7は同-more-global-first-green.logで成功した。
+- more-global-fixed/session36395は20:44:12Z returncode0、元2入力の全state/履歴5値/元fileが一致した。seq_last31とuによる元2行の復元も一致した。Engine/Exの変更crate全testも同-more-final-changed-crates.logで成功した。元187へこの2を残して189、ページを待つ間に時計を1000→1100へ進めるd/normal xの2予測を追加して191状態にした。後続の新headerのtime_curは1101になると登録した。
+- 正式画面は42入力208画面、実pty保存は元50を先頭へ保持した54。Moreの部分再描画以外の境界は元173の全状態/全入力・既存35の全セル・元50の期待/timeoutを変えない。新しいfull workspace/191状態/208画面/54pty/最新release性能の固定gateを次に行う。
+
+- More版の366 source/driver/script/Cargoを/tmp/rust-vim-undolist-more-frozen-source.jsonへ固定した。変更は9 source/test/scriptとdecision/progressの計11ファイルで、Root I/O/Parser/Coreの履歴実装/Cargoは不変。正式handleはchecks44762/states82477/screen55104/pty28043/performance66017/bench59175。全run中runtime/driverを変更せず、同じhandleで終了を追跡する。
+
+- more-checks/session44762は20:48:10Z returncode0、1076 Rust/ignore0、fmt/clippy/build/生成器/sh-n成功。more-states/session82477は20:49:05Z returncode0で191全状態/履歴5値/元file一致、more-screen/session55104は20:48:59Z returncode0で42入力208全画面/端末復元一致。元173状態/35画面入力を先頭へ残した。時計1000→1100の2予測もNative time_cur1101が的中し、Rootと一致した。元handleのterminal0を確認した。
+
+- more-performance/session66017は20:49:01Z returncode0、100MB/80×24/warm/全10条件×100sampleで起動max13.470812/p99 13.390741ms、open max ASCII407.357872/Unicode240.922644/単一行220.500245ms、input p99最大0.733620/sample最大0.748127msで全目標内。release SHA256=5224c0681e3fa548a6ff52e0192bf548e60256ce185eea589a9e0e6a5f93c3e2。
+- 最後のmore-bench/session59175は20:50:27Z returncode0でworkspace/all-features/lockedを完走し、more-pty/session28043も20:50:31Z returncode0、元50を先頭に保持した54保存byte/termiosが一致した。全6正式handleを同じhandleでterminal0まで追跡し、366 sourceは全run中不変だった。
+- /tmp/rust-vim-audit-undolist-more.pyはPASSED_UNDOLIST_MORE_CONTINUATION_COMPONENT_GATES_WITH_OPEN_RENDER_AND_RESIZE_BOUNDARIES、1076 Rust/ignore0、11変更ファイル、191全状態/208全画面/54保存/全1,000性能sample、元173状態/35画面入力/50保存の保持と旧失敗/誤予測の保存、旧test名・ignore・allowの不変を監査した。元More6の5不一致とglobal2の2不一致は消さず、修正後の全field一致を別証拠へ分ける。正しいNoBar colon期待に直した4観測も元入力・全fieldを保持した。pure Parser closureは直近1,801秒/13,524,958回のhashと不変であり、今回の実行時状態機械をfuzzしたとは言わない。
+- 解消したのはMoreのTyped応答/保留barの再開と取消/colon履歴復元/global1undoである。Nativeの部分再描画、長いEx行の右側残存、resizeと特殊キー、未割当NormalキーやEscape probeの診断は残る。undo Ex/checklist/M3全体/M4/M5/最新clone全CI・リリース条件は未達、人の確認待ち5件、goal active/PARTIALを維持する。
