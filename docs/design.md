@@ -820,6 +820,14 @@ filename前処理後にbang履歴を展開し、その実行済み文字列を�
 
 先読み済みの入力を子へ引き渡す境界、待機画面の全表示、`%`/`#`等のファイル名展開、範囲filterは未完了です。範囲指定は従来どおり明示的なエラーにし、通常実行へ読み替えません。`:!`全体の実行が完了したとは扱いません。
 
+### 範囲filterの実行基盤（Engine接続は後続）
+
+Rootのprepare_filter_commandはUnixの既定tempfile filterを組み立てます。まずcommandを括弧（fish名ではbegin/end）で囲み、` < input>output 2>&1`を付け、その結果へ既存のshq/sxq/sxeを適用します。入出力名は呼出側が用意する絶対かつshell-safeなパスです。現在は既定shellredirの形に固定し、shellredir/shelltempのオプション接続は後続です。
+
+run_filter_commandはLinuxの/tmpに専用の0700ディレクトリを作り、受け取ったbyte列をinputへ書きます。子には通常のstdioを継承させ、script内のリダイレクトで子のstdin/stdout/stderrが通常ファイルになるようにします。stdout/stderrは同じ出力ファイルへ集めます。非ゼロ終了でも出力byteとExitStatusを返し、出力ファイルが存在しない場合は読み取りエラーとして返します。成功・失敗・読み取り後に一時ディレクトリを破棄します。
+
+このAPIはbyte境界だけを担当し、入力のsnapshot/範囲/文字コード/endoflineの準備、出力の復号と単一undo、markとcursorの更新、端末/シグナル/失敗時の応答待ちは呼出側の責務です。現段階ではEngine/mainへ接続しておらず、範囲:!の完了とは扱いません。
+
 ### M3の代表的なローカル設定
 
 M3の`:set nu/nonu/nu!`と`sw=4/sw+=2`を実行するため、numberとshiftwidthの所有・継承を実装します。M4のジャンプリスト、Window分割やローカルオプション全体の接続は後段のままです。OptionDefを参照するExの共通パーサは変更せず、型とscopeに従って値を更新します。

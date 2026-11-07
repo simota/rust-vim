@@ -1218,3 +1218,11 @@ literal高速経路のbyte終端がUTF-8途中/行外となる場合は、以前
 - RunShellのcommandとEditorの実行履歴はOsStringにする。既存execute_shell(&str)は互換入口として残し、Exはexecute_shell_osを使う。%/#のPathはregisterの表示文字列を経由せず、実際のbuffer名を参照する。raw filenameの実子argvと保存byteをNativeへ照合する。
 - Native expand_filename→ex_bangの順序に合わせ、挿入した名前の!を保護してから履歴を適用する。空白等は勝手に引用せず、:Sで明示する。不明な修飾子はliteral、<cword>/<cWORD>の修飾子もliteralとして保持する。Native88argvと独立36カーソル境界を基準にする。
 - 既定のfile名文字と語クラスを実装し、句読点だけのfallbackや日本語/英字の境界も比較する。isfname/iskeywordの設定自体、引数リスト/無名の特殊形、環境を含む名前の再展開、追加修飾子やshell族の引用、source/autocmd context、filterは未完了として別に残す。これらを既知差異へ追加しない。
+
+
+## 範囲filterの一時ファイル実行（2026-11-08）
+
+- Native既定shelltempの経路に合わせ、パイプ送受信を独自に挿入する代わりに入出力を通常ファイルへリダイレクトする。括弧で連結コマンド全体を囲み、shq/sxq/sxeはその後に適用する。Nativeの実argvとSourceのmake_filter_cmd/append_redirで確認した。
+- Nativeは一時名を無引用で挿入するため、runnerはshell-safeな接頭辞と乱数だけのディレクトリをLinuxの/tmpへ直接作る。TMPDIRの空白やshell構文を無引用のscriptへ混ぜない。依存は既存tempfileのみで追加しない。設定として一時場所を提供する場合は引用方式もNativeと再照合する。
+- 出力ファイルを先に作らない。shellが出力を作らなかったときの読み取りエラーを、空出力と区別するためである。非ゼロ終了でも生成された出力は保持する。端末とシグナル、入力の符号化と出力の復号、Engineの単一undo/mark適用は別の所有者へ残す。
+- ここでは通常の:!、範囲filter、:r !/:w !の全体を完了とせず、既定の入出力tempfile実行を提供する。shellredir/shelltempの接続やpipe側、Engine/mainと失敗時の画面は後続である。

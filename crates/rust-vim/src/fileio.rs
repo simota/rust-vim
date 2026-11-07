@@ -1,5 +1,7 @@
 //! ファイルの復号・符号化と保存。
 mod filename;
+mod filter;
+pub use filter::{FilterOutput, prepare_filter_command, run_filter_command};
 mod option;
 pub use option::{expand_option_environment, option_user_home};
 mod glob;
