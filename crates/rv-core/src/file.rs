@@ -39,7 +39,7 @@ pub struct FileMeta {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Loaded {
     pub recovery: Option<RecoveryInfo>,
-    pub text: String,
+    pub text: crate::ByteText,
     pub options: FileOptions,
     pub roundtrip_warning: bool,
     pub meta: Option<FileMeta>,

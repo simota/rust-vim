@@ -6,7 +6,7 @@ fn real_file_load_retains_format_metadata_and_final_newline() {
     let path = directory.path().join("dos.txt");
     std::fs::write(&path, b"abc\r\ndef\r\n").unwrap();
     let loaded = load_file(&path).unwrap();
-    assert_eq!(loaded.text, "abc\ndef");
+    assert_eq!(loaded.text, "abc\ndef".into());
     assert_eq!(loaded.options.format, FileFormat::Dos);
     assert!(loaded.options.endofline);
     assert_eq!(loaded.meta.unwrap().len, 10);
@@ -20,7 +20,7 @@ fn real_file_load_retains_format_metadata_and_final_newline() {
 fn nonexistent_file_is_new_but_directory_is_an_error() {
     let directory = tempfile::tempdir().unwrap();
     let loaded = load_file(&directory.path().join("new")).unwrap();
-    assert_eq!(loaded.text, "");
+    assert_eq!(loaded.text, "".into());
     assert!(loaded.meta.is_none());
     assert!(load_file(directory.path()).is_err());
 }
@@ -31,10 +31,25 @@ fn empty_file_keeps_default_endofline_for_later_insertions() {
     let path = temp.path().join("empty");
     std::fs::write(&path, b"").unwrap();
     let decoded = rust_vim::fileio::load_file(&path).unwrap();
-    assert_eq!(decoded.text, "");
+    assert_eq!(decoded.text, "".into());
     assert!(decoded.options.endofline);
     assert_eq!(
         rust_vim::fileio::encode("X", decoded.options).unwrap(),
         b"X\n"
     );
+}
+
+#[test]
+fn encode_keeps_loaded_byte_origins_through_format_conversion() {
+    let text = rv_core::ByteText::from_bytes(b"A\x80\nB\xc2\x80");
+    let options = rv_core::FileOptions {
+        format: FileFormat::Dos,
+        ..Default::default()
+    };
+    assert_eq!(encode(&text, options).unwrap(), b"A\x80\r\nB\xc2\x80\r\n");
+    assert_eq!(
+        encode(text.clone(), options).unwrap(),
+        b"A\x80\r\nB\xc2\x80\r\n"
+    );
+    assert_eq!(text.to_bytes(), b"A\x80\nB\xc2\x80");
 }

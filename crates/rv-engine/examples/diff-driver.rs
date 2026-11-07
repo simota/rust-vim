@@ -140,7 +140,7 @@ fn load(editor: &mut Editor, path: std::path::PathBuf, text: String) {
     editor.handle(Event::FileLoaded {
         request: *request,
         result: Ok(rv_core::Loaded {
-            text,
+            text: text.into(),
             options: rv_core::FileOptions::default(),
             meta: None,
             recovery: None,

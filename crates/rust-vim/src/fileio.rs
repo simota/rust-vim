@@ -164,7 +164,10 @@ fn decode_euc_jp(input: &[u8]) -> Option<String> {
     Some(text)
 }
 
-pub fn encode(text: &str, options: FileOptions) -> Result<Vec<u8>, EncodeError> {
+pub fn encode(
+    text: impl Into<rv_core::ByteText>,
+    options: FileOptions,
+) -> Result<Vec<u8>, EncodeError> {
     encode_owned(text.into(), options)
 }
 
@@ -296,7 +299,7 @@ pub fn load_file(path: &std::path::Path) -> Result<rv_core::Loaded, rv_core::IoE
                 decoded.options.endofline = true;
             }
             return Ok(rv_core::Loaded {
-                text: decoded.text,
+                text: decoded.text.into(),
                 options: decoded.options,
                 roundtrip_warning: decoded.roundtrip_warning,
                 meta: Some(recovery.expected.clone()),
@@ -307,7 +310,7 @@ pub fn load_file(path: &std::path::Path) -> Result<rv_core::Loaded, rv_core::IoE
             Ok(file) => file,
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
                 return Ok(rv_core::Loaded {
-                    text: String::new(),
+                    text: String::new().into(),
                     recovery: None,
                     options: FileOptions::default(),
                     roundtrip_warning: false,
@@ -334,7 +337,7 @@ pub fn load_file(path: &std::path::Path) -> Result<rv_core::Loaded, rv_core::IoE
             decoded.options.endofline = true;
         }
         Ok(rv_core::Loaded {
-            text: decoded.text,
+            text: decoded.text.into(),
             recovery: None,
             options: decoded.options,
             roundtrip_warning: decoded.roundtrip_warning,

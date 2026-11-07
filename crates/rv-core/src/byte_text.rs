@@ -187,3 +187,14 @@ impl ByteText {
         }
     }
 }
+
+impl From<&ByteText> for ByteText {
+    fn from(text: &ByteText) -> Self {
+        text.clone()
+    }
+}
+impl From<&String> for ByteText {
+    fn from(text: &String) -> Self {
+        text.as_str().into()
+    }
+}

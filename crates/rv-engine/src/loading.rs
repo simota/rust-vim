@@ -1,6 +1,7 @@
 use crate::{BufferId, Editor, Effect, Mode, RequestId, WindowId};
 use rv_core::{
-    Buffer, Edit, FileMeta, FileOptions, IoError, Loaded, MarkPolicy, Pos, Transaction, UndoSave,
+    Buffer, ByteText, Edit, FileMeta, FileOptions, IoError, Loaded, MarkPolicy, Pos, Transaction,
+    UndoSave,
 };
 use std::path::PathBuf;
 
@@ -108,7 +109,9 @@ impl Editor {
                 if count > 0 {
                     let buffer = &self.buffers[pending.buffer];
                     let (at, text) = if after == buffer.line_count() {
-                        (buffer.len_bytes(), format!("\n{}", loaded.text))
+                        let mut text = ByteText::from("\n");
+                        text.push_text(&loaded.text);
+                        (buffer.len_bytes(), text)
                     } else {
                         (
                             buffer
@@ -117,14 +120,18 @@ impl Editor {
                                     byte: 0,
                                 })
                                 .unwrap(),
-                            format!("{}\n", loaded.text),
+                            {
+                                let mut text = loaded.text;
+                                text.push('\n');
+                                text
+                            },
                         )
                     };
                     self.with_context_marks(|buffer| {
                         buffer.apply(Transaction {
                             edits: vec![Edit {
                                 range: at..at,
-                                text: text.into(),
+                                text,
                             }],
                             mark_policy: MarkPolicy::Linewise {
                                 at: after,
@@ -262,7 +269,7 @@ impl Editor {
                     let tx = Transaction {
                         edits: vec![Edit {
                             range: 0..length,
-                            text: loaded.text.into(),
+                            text: loaded.text,
                         }],
                         mark_policy: MarkPolicy::Reload { empty },
                         undo_save: if target == original {
@@ -395,16 +402,13 @@ impl Editor {
 }
 
 // Vimのu_find_first_changed()は新しい本文の最終行を比較しない。
-fn reload_undo_cursor(buffer: &Buffer, text: &str, cursor: Pos) -> Pos {
+fn reload_undo_cursor(buffer: &Buffer, text: &ByteText, cursor: Pos) -> Pos {
     let lines: Vec<_> = text.split('\n').collect();
     let mut row = 0;
     while row + 1 < lines.len() && row < buffer.line_count() {
-        if !buffer
-            .line_content(row)
-            .unwrap()
-            .chars()
-            .eq(lines[row].chars())
-        {
+        let start = buffer.pos_to_byte(Pos { line: row, byte: 0 }).unwrap();
+        let length = buffer.line_content(row).unwrap().len_bytes();
+        if buffer.byte_text(start..start + length) != lines[row] {
             return Pos { line: row, byte: 0 };
         }
         row += 1;

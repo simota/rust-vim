@@ -988,3 +988,15 @@ literal高速経路のbyte終端がUTF-8途中/行外となる場合は、以前
 - 見直し条件: 対話的な確認、別名コマンド、または検索patternのslotを明示的に選ぶ構文を実装する時。現段階でもこれらを実装済みとは扱わない。
 
 - 先頭barについては、固定ex_substituteの最初の条件がbarを新しいdelimiterから除外することと、s|set nu等の実行結果を優先する。parserの既存のbar-delimiterという期待値は誤りだったため、同じ元入力を残して空の引数と後続の分解を検査する形へ直した。この純粋なパーサ変更に対しては、進行中の旧fuzzを最新の証拠にせず、終了を保存してから新しい30分runを行う。
+
+
+## 2026-11-07: 読込通知でも原バイトの由来を保持する
+
+- 非正規UTF-8の128入力を調べると、固定Vimはc0/c1と80〜bfの2byteを保持し、左右移動とxでは一文字として扱う。一方、`%s/./[&]/g`では捕捉を通常の文字へ符号化し直す。c080では先頭Aの置換後に走査が止まり、元のc080/Bが残る。c08aの捕捉は行内NUL、c08dの捕捉は行境界になる。全128観測を/tmp/rust-vim-overlong-semantics.jsonへ保持する。単純な正規化や代理文字を期待値とする変更では、この契約を満たさない。
+- まず既存のByteTextをファイル読込通知まで通す。Loaded::textをByteTextとし、Buffer初期化はUndo entryを作らずraw位置集合を引き継ぐ。`:read`はformatによるString連結をやめ、ByteTextで改行を加える。再読込は同じ代理文字でも由来が変われば変更行とする。公開encodeもInto<ByteText>を受け、&ByteTextを保持する変換を用意する。Stringを受ける既存呼出しは保つ。
+- この段階ではRootのDecodedはStringのままで、load_file境界でByteTextへ変換する。非正規UTF-8の復号、文字境界、表示、正規表現、捕捉の再符号化は未実装として残す。65,792件中128件の失敗を成功や既知差異へ振り替えない。新たなメタデータを別経路へ増やす前に、既存ByteText/Undoの経路を利用する。
+- 見直し条件: 非正規列の文字境界とNativeの中間byte位置を両立できない場合。次は実際の論理文字と保存byteを別々に保ち、NUL相当の停止を含む正規表現/置換の経路を検証する。
+
+- 追加の/tmp/rust-vim-overlong-search.jsonではc080の後のBもliteral検索/置換では到達するが、.*Bは失敗する。c180はdotで消費でき、literal @では見つからない。NUL以降を一律切り捨てる案や、すべてのregexを正規化したSnapshotへ渡す案は採らず、Nativeのbyte単位のregstart探索と文字消費の違いを先に調べる。これは今回のLoaded移行の完了条件ではなく、残る128件の実装方針に必要な追加調査である。
+
+- 固定Nativeのregexp_nfa.c:5626のskip_to_startはregexp.c:1646のcstrchrを通り、ignorecaseなしではstrings.c:590のvim_strchrを使う。UTF8でもASCIIの探索は復号値でなく先頭byteと比較するため、c180がliteral @では候補にならない。一方、文字消費では復号する。期待値を代理文字へ変更せず、この経路差を次の検証に残す。

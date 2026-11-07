@@ -77,3 +77,40 @@ fn encoding_warning_and_original_format_survive_editing() {
     assert!(!file.options.endofline);
     assert!(file.roundtrip_warning);
 }
+
+#[test]
+fn load_keeps_byte_origins_through_queued_edits_and_save_snapshot() {
+    let mut editor = Editor::default();
+    let Effect::LoadFile { request, .. } = editor.open_file("bytes".into())[0] else {
+        panic!()
+    };
+    editor.handle(Event::Key(Key::Char('i')));
+    editor.handle(Event::Key(Key::Char('X')));
+    let mut result = loaded("");
+    result.text = rv_core::ByteText::from_bytes(b"A\xc1\x80\n\x80Z");
+    editor.handle(Event::FileLoaded {
+        request,
+        result: Ok(result),
+    });
+    editor.handle(Event::Key(Key::Escape));
+    assert_eq!(
+        editor.buffer().snapshot().byte_text().to_bytes(),
+        b"XA\xc1\x80\n\x80Z"
+    );
+    let effects = editor
+        .execute_file_command(rv_engine::FileCommand::Write {
+            path: None,
+            force: false,
+            quit: false,
+        })
+        .unwrap();
+    let [Effect::SaveFile { snapshot, .. }] = effects.as_slice() else {
+        panic!()
+    };
+    assert_eq!(snapshot.byte_text().to_bytes(), b"XA\xc1\x80\n\x80Z");
+    editor.handle(Event::Key(Key::Char('u')));
+    assert_eq!(
+        editor.buffer().snapshot().byte_text().to_bytes(),
+        b"A\xc1\x80\n\x80Z"
+    );
+}

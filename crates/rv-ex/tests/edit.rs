@@ -265,7 +265,7 @@ fn empty_reloads_distinguish_existing_and_nonexistent_files_in_read_marks() {
         editor.handle(Event::FileLoaded {
             request: id,
             result: Ok(Loaded {
-                text: String::new(),
+                text: String::new().into(),
                 options: FileOptions::default(),
                 meta: exists.then_some(rv_core::FileMeta {
                     modified: None,
@@ -309,5 +309,42 @@ fn reload_converts_window_context_columns_from_raw_bytes_to_unicode() {
             .buffer()
             .native_byte_column(editor.mark('\'').unwrap()),
         Some(3)
+    );
+}
+
+#[test]
+fn reload_detects_byte_origin_changes_and_restores_them_with_undo() {
+    let mut e = Editor::default().with_ex_handler(Rc::new(Executor));
+    let effects = e.open_file("bytes".into());
+    let id = request(&effects, "bytes");
+    let mut original = Loaded {
+        text: rv_core::ByteText::from_bytes(b"\x80\nlast"),
+        options: FileOptions::default(),
+        meta: None,
+        recovery: None,
+        roundtrip_warning: false,
+    };
+    e.handle(Event::FileLoaded {
+        request: id,
+        result: Ok(original.clone()),
+    });
+    keys(&mut e, "G");
+    let id = request(&e.execute_ex("e!"), "bytes");
+    original.text = "\u{80}\nlast".into();
+    e.handle(Event::FileLoaded {
+        request: id,
+        result: Ok(original),
+    });
+    assert_eq!(
+        e.buffer().snapshot().byte_text().to_bytes(),
+        "\u{80}\nlast".as_bytes()
+    );
+    keys(&mut e, "u");
+    assert_eq!(e.cursor(), (0, 0));
+    assert_eq!(e.buffer().snapshot().byte_text().to_bytes(), b"\x80\nlast");
+    keys(&mut e, "\x12");
+    assert_eq!(
+        e.buffer().snapshot().byte_text().to_bytes(),
+        "\u{80}\nlast".as_bytes()
     );
 }

@@ -119,3 +119,21 @@ fn a_mark_created_after_a_raw_edit_keeps_its_native_column_on_undo() {
     b.redo().unwrap();
     assert_eq!(b.native_byte_column(b.mark('m').unwrap()), Some(4));
 }
+
+#[test]
+fn initial_buffer_keeps_raw_bytes_without_creating_an_undo_entry() {
+    let text = ByteText::from_bytes(b"A\xc1\x80\n\x80Z");
+    let mut buffer = Buffer::with_empty_buffer(text.clone(), false);
+    assert_eq!(buffer.snapshot().byte_text(), text);
+    assert_eq!(buffer.line_content(0).unwrap().raw_byte_at(1), Some(0xc1));
+    assert_eq!(buffer.native_byte_column(Pos { line: 0, byte: 5 }), Some(3));
+    assert_eq!(buffer.state_version(), 0);
+    assert!(buffer.undo().is_none());
+    edit(&mut buffer, 0..1, b"B");
+    assert_eq!(
+        buffer.snapshot().byte_text().to_bytes(),
+        b"B\xc1\x80\n\x80Z"
+    );
+    buffer.undo().unwrap();
+    assert_eq!(buffer.snapshot().byte_text(), text);
+}

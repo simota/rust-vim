@@ -63,7 +63,7 @@ fn empty_read_before_first_line_leaves_end_mark_unset() {
     e.handle(Event::FileLoaded {
         request: *request,
         result: Ok(Loaded {
-            text: String::new(),
+            text: String::new().into(),
             options: FileOptions::default(),
             meta: Some(FileMeta {
                 modified: None,
@@ -126,4 +126,45 @@ fn undo_after_semicolon_read_matches_native_changed_line() {
     });
     e.handle(Event::Key(Key::Char('u')));
     assert_eq!(e.cursor(), (3, 0));
+}
+
+#[test]
+fn read_preserves_raw_and_literal_unicode_bytes_before_middle_and_after_lines() {
+    for (command, expected) in [
+        ("0r file", b"\x80\xc2\x80\na\nb".as_slice()),
+        ("r file", b"a\n\x80\xc2\x80\nb".as_slice()),
+        ("$r file", b"a\nb\n\x80\xc2\x80".as_slice()),
+    ] {
+        let mut e = Editor::with_text("a\nb".into()).with_ex_handler(Rc::new(rv_ex::Executor));
+        let effects = e.execute_ex(command);
+        let [Effect::LoadFile { request, .. }] = effects.as_slice() else {
+            panic!()
+        };
+        e.handle(Event::FileLoaded {
+            request: *request,
+            result: Ok(Loaded {
+                text: rv_core::ByteText::from_bytes(b"\x80\xc2\x80"),
+                options: FileOptions::default(),
+                meta: Some(FileMeta {
+                    modified: None,
+                    len: 4,
+                }),
+                recovery: None,
+                roundtrip_warning: false,
+            }),
+        });
+        assert_eq!(
+            e.buffer().snapshot().byte_text().to_bytes(),
+            expected,
+            "{command}"
+        );
+        e.handle(Event::Key(Key::Char('u')));
+        assert_eq!(e.buffer().snapshot().byte_text().to_bytes(), b"a\nb");
+        e.handle(Event::Key(Key::Char('\x12')));
+        assert_eq!(
+            e.buffer().snapshot().byte_text().to_bytes(),
+            expected,
+            "{command}"
+        );
+    }
 }

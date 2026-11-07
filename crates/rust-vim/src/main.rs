@@ -418,7 +418,7 @@ mod tests {
             panic!("file event");
         };
         assert_eq!(request, rv_engine::RequestId(7));
-        assert_eq!(result.unwrap().text, "worker");
+        assert_eq!(result.unwrap().text, "worker".into());
     }
 
     #[test]

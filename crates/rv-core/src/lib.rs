@@ -314,16 +314,17 @@ impl Buffer {
         Self::with_empty_buffer(text, empty)
     }
     /// 0バイトの空バッファと、内容が空の既存行を区別して初期化する。
-    pub fn with_empty_buffer(text: String, empty: bool) -> Self {
+    pub fn with_empty_buffer(text: impl Into<ByteText>, empty: bool) -> Self {
+        let text = text.into();
         assert!(!empty || text.is_empty(), "empty buffer contains text");
         Self {
             visual_linewise: false,
-            raw: Arc::new(BTreeSet::new()),
+            raw: Arc::new(text.raw),
             empty,
             undo: undo::UndoTree::default(),
             last_change: None,
             marks: BTreeMap::new(),
-            rope: Rope::from_str(&text),
+            rope: Rope::from_str(&text.utf8),
             version: 0,
         }
     }
