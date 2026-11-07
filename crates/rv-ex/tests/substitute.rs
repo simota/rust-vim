@@ -4,6 +4,27 @@ fn editor(text: &str) -> Editor {
     Editor::with_text(text.into()).with_ex_handler(Rc::new(rv_ex::Executor))
 }
 #[test]
+fn replacement_case_controls_keep_one_character_and_persistent_modes_separate() {
+    for (text, command, expected) in [
+        ("ab", r"s/\(a\)\(b\)/\u\1\U\2\e&/", "ABab"),
+        ("x", r"s/x/\u\LaB/", "Ab"),
+        ("x", r"s/x/\l\UAb/", "aB"),
+        ("x", r"s/x/\u\9ab/", "Ab"),
+        ("x", r"s/x/\UßıſΐﬃİK𐐨\E/", "ßISΐﬃİK𐐀"),
+        ("x", r"s/x/\LİKΣẞ\e/", "ikσß"),
+        ("x", "s/x/\\Uα\u{345}/", "Α\u{345}"),
+        ("α\u{345}", r"s/.*/\U&/", "ΑΙ"),
+        ("a\nb", r"%s/\(a\nb\)/\u&/", "A\nb"),
+        ("x", r"s/x/\U\é/", "Ã"),
+        ("x", r"s/x/\L\α/", "î"),
+        ("x", r"s/x/\é/", "Ã"),
+    ] {
+        let mut e = editor(text);
+        e.execute_ex(command);
+        assert_eq!(e.buffer().text(), expected, "{command}: {:?}", e.message());
+    }
+}
+#[test]
 fn empty_newline_substitution_uses_join_columns_and_preserves_saved_flags() {
     let mut e = editor("a\nb\nc");
     e.execute_ex(r"%s/\n//g");

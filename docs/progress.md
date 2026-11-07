@@ -2,11 +2,11 @@
 
 ## 現在
 
-M0/M1/M2の実装とローカル通過条件を完了。M3はEx/非同期I/O/名前展開/基本編集、正規表現、同期検索とhlsearch/incsearchに加え、同期`:s`の一般の複数行一致と、空replacementでの改行結合の特別経路を実装した。最新workspaceは861件/ignore0、fmt・clippy・build成功。固定Vim 8.2.3995 bigへ置換632件が本文/cursor/全43register/71mark/元file bytes一致し、実端末のEx82件と端末復元も成功。改行結合後の再検索、zs/zeの報告範囲、仮想末尾LFの捕捉、count-only、undo/redoと削除行のmarkを検証した。式置換`\=`は明示的に拒否する。前回flags/r/失敗時履歴/先頭barの204件も先頭へ維持した。
+M0/M1/M2の実装とローカル通過条件を完了。M3はEx/非同期I/O/名前展開/基本編集、正規表現、同期検索とhlsearch/incsearchに加え、同期`:s`の一般の複数行一致、空replacementでの改行結合の特別経路、固定Unicode表による大小文字変換を実装した。最新workspaceは862件/ignore0、fmt・clippy・build成功。固定Vim 8.2.3995 bigへ置換963件が本文/cursor/全43register/71mark/元file bytes一致し、実端末のEx87件と端末復元も成功。改行結合後の再検索、zs/zeの報告範囲、仮想末尾LFの捕捉、count-only、undo/redoと削除行のmarkを検証した。式置換`\=`は明示的に拒否する。前回flags/r/失敗時履歴/先頭barの204件も先頭へ維持した。
 
 前回までの正規表現33,391件、構文2,145件（正常一致1,765/明示拒否380）と要件別120件の証拠は維持する。Regex Parser fuzzは1,801秒・7,346,353回をクラッシュなしで完走済み。Ex Parserのe202相当のrunは1,801秒・16,671,552回・artifact0で完走したが、先頭bar修正前の証拠として区別する。修正版は2026-11-07T03:46:18Zに1,801秒・17,291,594回・artifact0で完走した。targetと呼出経路2ファイルのhash一致を確認し、パーサの証拠として扱う。置換実行のfuzzではない。今回の引数終端保持より前の証拠として区別し、最新版Parserは30分以上の再検証が残る。
 
-`:s`の対話的な確認/置換の大小変換/区切り等、byte診断44件中10件のNative不安定な結果、global/normal/マッピング、setのローカル定義/値とファイルMVP残件、M3全体の差分条件、M4/M5、最新clone全CI/リリース検証は未達。Nativeの不安定な10件を既知の差異や対応一致へ振り替えない。goal active/PARTIAL。
+`:s`の対話的な確認/区切り等、byte診断44件中10件のNative不安定な結果、global/normal/マッピング、setのローカル定義/値とファイルMVP残件、M3全体の差分条件、M4/M5、最新clone全CI/リリース検証は未達。Nativeの不安定な10件を既知の差異や対応一致へ振り替えない。goal active/PARTIAL。
 
 ## 作業の範囲と検証計画
 
@@ -14,9 +14,9 @@ M0/M1/M2の実装とローカル通過条件を完了。M3はEx/非同期I/O/名
 
 ## 次の作業
 
-現在のEx Parser fuzzはsession56703、recorder同-substitute-join-ex-parser-fuzz-result.json、target/fuzz-results/ex_parser。起動2026-11-07T03:59:15.143484+00:00、cargo-fuzz PID3062240/実fuzzer PID3064288をpsでlive確認した。まず同じhandleをpollし、terminalになる前や観測timeoutで再起動しない。このrunは引数の末尾保持までをコンパイルしており、その後の終端文字保持追加を含まない。現在lib.rsから終端の4行だけを除いたhashがコンパイル元へ厳密一致し、現在hashとは異なることを/tmp/rust-vim-substitute-join-fuzz-scope.jsonへ保存した。完走後のresult/run.logを別名へ保持してから、元27seed/corpus/artifactsを維持し、終端保持版で30分以上を再実行する。最新Parserの通過条件は未達。旧先頭bar版1,801秒/17,291,594回は/tmp/rust-vim-substitute-multiline-ex-parser-passed-result.jsonと同-passed-run.logに残す。
+現在のEx Parser fuzzはsession27255、recorder同-substitute-case-ex-parser-fuzz-result.json、target/fuzz-results/ex_parser。起動2026-11-07T04:29:52.220056+00:00、cargo-fuzz PID3134971/実fuzzer PID3135052をpsでlive確認した。終端文字保持を含む最新版のrunで、27seed/既存corpus/artifactsを減らさず再開した。まず同じhandleをpollし、terminalになる前や観測timeoutで再起動しない。固定nightly-2026-11-06/cargo-fuzz0.13.2、ASan/seed2026110702/max16,384 byte/RSS1024MB/要求1800秒。fuzz記録が列挙した67 library source hashとtargetがこの候補へ一致することを/tmp/rust-vim-substitute-case-ex-fuzz-source.jsonへ保存した（起動時HEAD metadataはd4e5cd0、実際のsourceは今回の作業tree）。最新Parserの30分条件は開いたまま。旧session56703はterminal0を確認し、1,801秒/20,160,506回/elapsed1812.828671秒/RSS485MiB/corpus9258/artifact0/lock不変で完走した。終端文字保持前の証拠として、resultとrun.logを/tmp/rust-vim-substitute-case-ex-fuzz-pre-terminator-result.jsonと同-pre-terminator-run.logへ保持した。
 
-次の実装は`:s`の対話的な確認、置換の大小変換、区切り/履歴の追加境界。空replacementでの特別joinと一般の複数行一致は632件で成功した。固定Vimのu/U/l/L/e/Eは単純な大小変換を使うため、Rust標準の複数文字展開や新しいUnicode表へ近似せず、固定ソースのtoUpper/toLower表とregsubを調べて先行Native/単体へ落とす。実行中fuzzのParser closureを変えない置換実行の作業を先に進められる。10件のNative不安定についてはscripts/probe-substitute-bytes.pyの全44入力と/tmp/rust-vim-substitute-native-instability.jsonを残し、決定的な検証が得られないまま:sや置換文字列のチェックを閉じない。
+次は保存byte診断で見つけたCP932候補のU+0080受理とNativeのEUC-JP fallbackを切り分け、別の実装単位で直す。根拠は/tmp/rust-vim-substitute-case-byte-encoding.jsonの4/5番（Native fenc=euc-jp、同じ変換後本文でもRustは保存拒否）。Latin1のŸをNativeが0xbfへ書く0/1番は、設計のファイルI/O節が明示する表現不可拒否と異なる挙動なので、別途その設計上の差を再現キーと両者の具体的な結果で検証・記録する。byte診断の4件をNative一致へ数えない。大小変換は今回の963全状態/87ptyで検証済み。:sの対話的な確認と区切り/履歴の追加境界も残る。元10件のNative不安定はscripts/probe-substitute-bytes.pyの全44入力と/tmp/rust-vim-substitute-native-instability.jsonを維持し、決定的な検証が得られないまま:s/置換文字列のチェックを閉じない。
 
 その後、global/normal/マッピング、setのローカル定義/値、ファイル名補完/制御文字とfilename残構文へ進む。既存のEx差分をMVP各コマンド5件以上/合計100件以上のM3全体条件の達成とは扱わない。engineからrv-exへの逆依存とライブラリのI/Oを追加しない。
 
@@ -1879,3 +1879,21 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - 最終同-substitute-join-final-unit-result.jsonは04:04:54.662720Z returncode0（変更engine/ex全feature）。同-substitute-join-final-checks-result.jsonは04:05:24.569421Z returncode0、workspace/all-features861 tests/ignore0、fmt、workspace/all-targets/all-features clippy -D warnings、全feature/driver build、両生成器--check、ci.sh sh -n成功。終端文字と結合なしの列補正を含む最新ソースの証拠として確定する。
 - 最終同-substitute-join-final-native-result.jsonは04:10:02.805085Z returncode0。ソース固定後の全632件が全文/cursor/43register/71mark/元file bytes一致し、元381/579入力を同順序で先頭に維持した。終端を追加した24件や結合なし2件を含み、途中の部分検査やdriver混在runへ依存せず成功を確定する。最終同-substitute-join-final-pty-result.jsonも04:09:27.671867Z returncode0。元79件を残した全82件が、固定Nativeと最新実アプリの保存byte/後続停止/termios復元で一致した。
 - 11変更ファイルを監査した。Rust5は変更crate/861 workspace/632 Native/82ptyへ、Python2は全632入力と82ptyへ、seed2は元25件の不変と現在run/次のrunの入力へ、文書2は最終terminal値と未達の最新版Parser fuzzへ対応する。全hash/terminal/全632件のfield/381・579の先頭維持/旧seed不変/現在fuzzerのliveとコンパイル元の差を/tmp/rust-vim-substitute-join-audit.jsonへ保存した。依存/core/Regex Parser変更、既知差異の追加、ignore/allowによる抑制や元の入力・fieldの削除はない。生成Python cacheだけを除き、fuzz seeds/corpus/artifactsを保持する。最新Parserの30分条件、:s残件とM3他/M4/M5/最新clone全リリース条件は未達、人の確認待ちは既存5件、goal active/PARTIAL。
+
+
+## 置換の大小文字変換と固定Unicode表（2026-11-07、継続中）
+
+- 前turnはd4e5cd0で特別join/632 Native/82pty/861 workspaceを実装・コミットしたためprogressと分類した。作業指示/現在/次を再読し、同じsession56703のfuzz継続と実fuzzer PID3064288のliveを確認した。今回の実装はParser closureを変えず、Engineの置換実行へu/U/l/L/e/Eを加える。全体M0〜M5/リリース条件、人の確認待ち5件を維持し、質問/外部送信/agent委譲なし。
+- 先行replacement_case_controlsテストはreturncode101で「置換内の大小文字変換は未対応」を再現した。固定Vimのregexp.c（vim_regsub_both/do_upper/do_Upper/do_lower/do_Lower）とmbyte.c（toUpper/toLower/utfc_ptr2len）を読み、独立した9入力を/tmp/rust-vim-substitute-case-native-semantics.jsonへ保存した。全9件が先行assertの期待本文と一致し、Native errorは空だった。一文字のmodeと継続modeは独立し、e/Eが両方を解除する。未設定のcaptureは一文字modeを消費せず、captureのLF/CR/backslashもmodeを消費しない。直接書いた結合列は先頭だけを変換し、captureは構成scalarごとに変換する。
+- scripts/generate-substitute-case.pyで固定toUpper/toLowerの非重複区間/step/offsetを抽出し、全変換先がUnicode scalarであることを検証する。生成物case_data.rsにmbyte.c SHA256を保持し、case.rsで区間を二分探索する。上変換1,410/下変換1,393 scalarを表し、ßの複数文字展開や新しいUnicodeへの置換を行わない。source/ライセンスと再生成手順をdocs/third-party.mdへ記した。dataの全member/隙間/区間外端を含む文字列をNativeの実変換へ照合する2入力も正式コーパスへ追加した。
+- 置換tokenへCase controlを追加し、renderごとに一文字/継続の状態を初期化する。LiteralとCaptureの扱いを分け、既存のByteText/Match capture APIを使う。先行9例を含む単体は通った。生成表--checkの同-substitute-case-generated-result.jsonは04:22:49.497440Z returncode0。新generatorのcheckは別途実行しており、既存の全検査helperがこの新generatorまで呼ぶという主張はしない。
+- 追加境界の同-substitute-case-boundaries-result.jsonは04:16:15.056708Z returncode1。引用した非ASCIIに対するNativeのUTF-8先頭byteの変換とRustのscalar変換が異なり、2件がÃ/Éとî/αになった。元の入力を先行単体へ追加しreturncode101を確認した。固定regsubは引用対象の先頭byteを文字として変換してから元のscalar分だけ進む。Compilerでこの規則へ合わせると単体が通り、正式な6境界入力の同-substitute-case-boundaries-after-result.jsonも04:18:17.890376Z returncode0（6件だけの部分検査）。元の状態/入力を除外していない。
+- 最初の追加325件だけの同-substitute-case-added-result.jsonは04:18:25.971886Z returncode0。表示の957件全体をこのrunで実行したとは数えない。また、実行中に引用非ASCIIの修正後driverへ更新したため、全ソース固定の正式な証拠は後の全963件へ委ねる。元632件を先頭に保持し、制御の組合せ/Unicode/結合列/line capture/tilde履歴と元の反例を追加した。
+- 保存byteの独立診断12件は同-substitute-case-bytes-result.jsonが04:18:15.955953Z returncode1、4件の差を保持する。Native getline内NLをNULへ戻す既存の表現規則を使った同-case-byte-buffers-decoded-result.jsonも04:20:39.619088Z returncode1。全12件の変換後バッファ本文は一致し、保存差4件はそのまま/tmp/rust-vim-substitute-case-byte-buffers.jsonへ保持した（Native/Rust本文/保存byte/元byteすべてを記録）。初回body比較はNULの表現を変換していなかったため9件目で失敗し、表現規則を直して全件を測り直した。保存の差を成功へ振り替えていない。
+- 読込候補を設計既定utf-8,cp932,euc-jp,latin1へ合わせた追加診断同-substitute-case-byte-encoding-result.jsonも04:21:05.402860Z returncode1。同じ4件が残った。FFを含む2件はNative fenc=latin1で変換後Ÿを0xbfへ書くが、Rustは設計のファイルI/O節の「w!でも文字コードによる表現不可は上書きしない」に従い元byteを保つ。80を含む2件はNative fenc=euc-jpでA/80/Bを書けるが、RustはCP932候補でU+0080へ復号して保存を拒む。後者はNativeとencoding_rsでCP932の受理範囲が異なる既存I/O経路の具体的な反例であり、次のファイルMVP作業へ残す。これら4件を元のNative不安定10件と混ぜず、今回の全状態一致数にも含めない。難しいという理由で既知差異リストへ追加する変更はしない。
+
+- 最終同-substitute-case-final-unit-result.jsonは04:20:20.024708Z returncode0（変更engine/ex全feature）。同-substitute-case-verified-checks-result.jsonは04:21:12.232582Z returncode0、workspace/all-features862 tests/ignore0、fmt、workspace/all-targets/all-features clippy -D warnings、全feature/driver build、既存両生成器--check、ci.sh sh -n成功。最初の同-case-checksも成功したが引用byte修正前として区別する。
+- 最終同-substitute-case-final-native-result.jsonは04:28:07.156381Zに全963件が完走、returncode0。元632入力を同順序で先頭へ維持し、全件の本文/cursor/43register/71mark/元file bytesが一致した。異なるI/O条件で保存byteの差が出る12件の診断を、こちらの963件に混ぜていない。最終同-substitute-case-final-pty-result.jsonは04:26:52.043566Z returncode0、元82件と新規5件の全87件が、固定Nativeと最新実アプリの保存byte/後続停止/termios復元で一致した。
+
+- 旧Ex fuzzは同-substitute-join-ex-parser-fuzz-result.jsonが04:29:28.080654Z returncode0。純粋なParserの証拠に限定し、置換実行や最新終端保持の成功へ数えない。終わる前には再起動せず、terminal確認/結果保存後に最新runを開始した。new session27255と実fuzzer PID3135052のliveを確認し、上記source manifestの一致を記録した。latest parserの通過条件は未達のまま。
+- 10変更ファイルを監査した。Rust4（生成表を含む）は変更crate/862 workspace/963 Native/87ptyへ、Python3は963状態・87ptyと新生成器--checkへ、文書3は元license/各terminal値/新fuzzのsource一致と未達条件へ対応する。全hash/terminal/元632件の先頭維持/963全field/12 byte診断のbuffer一致と4保存差を/tmp/rust-vim-substitute-case-audit.jsonへ保存した。文書追記のパッチは存在しない見出しを参照して2回適用失敗したため、実際の末尾へ追記しコードの変更とは分けて確認した。依存/Core/Regex Parser/Ex Parserの変更、旧入力/fieldの削除、ignore/allowでの抑制、未実装を逃がす既知差異の追加はない。生成Python cacheだけを除き、fuzz seeds/corpus/artifactsを保持する。新Parser30分条件とI/O診断4件、:s残件/M3他/M4/M5/最新clone全リリース条件は未達、人の確認待ちは既存5件、goal active/PARTIAL。

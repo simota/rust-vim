@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """同期:sを本文・cursor・全register/mark・保存byteで固定Vimへ照合する。"""
 import json
+import re
 import shutil
 import subprocess
 import tempfile
@@ -116,6 +117,34 @@ for tail in ['|set ic', '"note', ' "note', 'g|set ic', 'g"note', 'g "note',
 
 for initial in ['longword\nb', 'longword\n日']:
     cases.append((initial, 'gg$ma:$s/\\n//g\r'))
+
+controls = [r'\u', r'\l', r'\U', r'\L', r'\u\L', r'\l\U', r'\U\l', r'\L\u',
+            r'\u\U', r'\l\L', r'\U\e', r'\L\E', r'\u\9', r'\U\9', r'\u\1', r'\l\0']
+for initial in ['aBz', 'ßıſΐﬃİK𐐨', 'İKΣẞ', 'α\u0345', 'a\u0345\u0345', '\u0345a',
+                'a\\b', 'a\rb', 'a\tb']:
+    literal = initial.replace('\\', r'\\').replace('\r', r'\r').replace('\t', r'\t')
+    for control in controls:
+        for replacement in [control + literal, control + '&']:
+            cases.append((initial, ':s/\\(.*\\)/' + replacement + '/\r'))
+for initial in ['a\nb', '\na', 'a\n', '\n']:
+    for control in controls[:8]:
+        cases.append((initial, ':%s/\\(\\_.*\\)/' + control + '&/\r'))
+for suffix in ['', 'u', 'u\x12']:
+    cases.append(('a b', r':s/a/\Uab/ | s/b/~/ | s' + '\r' + suffix))
+
+# Every fixed mapping, intervening scalar and range boundary uses Native as oracle.
+table_source = Path('crates/rv-engine/src/substitute/case_data.rs').read_text()
+for name, control in [('UPPER', r'\U'), ('LOWER', r'\L')]:
+    body = re.search(name + r':.*?= &\[(.*?)\];', table_source, re.S).group(1)
+    codes = set()
+    for first, last, step, offset in re.findall(r'\(0x([0-9a-f]+), 0x([0-9a-f]+), (\d+), (-?\d+)\)', body):
+        codes.update(range(int(first, 16) - 1, int(last, 16) + 2))
+    initial = ''.join(chr(code) for code in sorted(codes) if 0 <= code <= 0x10ffff and not 0xd800 <= code <= 0xdfff)
+    cases.append((initial, ':s/.*/' + control + '&/\r'))
+
+cases += [('x', r':s/x/\U\é/' + '\r'), ('x', r':s/x/\L\α/' + '\r'),
+          ('x', r':s/x/\é/' + '\r'), ('x', ':s/x/\\U\\α\u0345/\r'),
+          ('\\a', r':s/.*/\u&/' + '\r'), ('\ra', r':s/.*/\u&/' + '\r')]
 
 failures = []
 observations = []

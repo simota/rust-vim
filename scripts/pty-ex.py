@@ -107,6 +107,11 @@ fixtures += [
     (r's/X/X\r/ | %s/\n//g' + '\r:wq', {'input': edited}, False),
     (r'%s/\n//g' + '\r:wq', {'input': edited}, False),
     (r's/X/X\r/ | %s/\n//g ' + '\r:wq', {'input': edited}, False),
+    (r's/日/\LAbC日/ | wq', {'input': 'Xabc日\n'.encode()}, False),
+    (r's/X/\u\LxY/ | wq', {'input': 'Xy日\n'.encode()}, False),
+    (r's/日/\Ußıſ/ | wq', {'input': 'XßIS\n'.encode()}, False),
+    (r's/日/\U\é/ | wq', {'input': 'XÃ\n'.encode()}, False),
+    (r's/X/X\r/ | %s/\(X\n日\)/\L&/ | wq', {'input': 'x\n日\n'.encode()}, False),
 ]
 
 

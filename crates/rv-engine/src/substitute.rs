@@ -1,5 +1,6 @@
 use crate::{Editor, OptionValue};
 use rv_core::{ByteText, Edit, MarkPolicy, Pos, Transaction, UndoSave};
+mod case;
 mod multiline;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -26,6 +27,7 @@ pub(super) struct PreviousSubstitute {
 enum ReplacementPart {
     Literal(String),
     Capture(usize),
+    Case(char),
 }
 struct Replacement {
     source: String,
@@ -78,11 +80,17 @@ impl Replacement {
                         literal.push('\x08');
                         None
                     }
-                    Some('u' | 'U' | 'l' | 'L' | 'e' | 'E') => {
-                        return Err("置換内の大小文字変換は未対応です".into());
+                    Some(control @ ('u' | 'U' | 'l' | 'L' | 'e' | 'E')) => {
+                        if !literal.is_empty() {
+                            parts.push(ReplacementPart::Literal(std::mem::take(&mut literal)));
+                        }
+                        parts.push(ReplacementPart::Case(control));
+                        None
                     }
                     Some(c) => {
-                        literal.push(c);
+                        // Native quotes the first UTF-8 byte, then skips the scalar.
+                        let mut encoded = [0; 4];
+                        literal.push(char::from(c.encode_utf8(&mut encoded).as_bytes()[0]));
                         None
                     }
                     None => {
@@ -119,9 +127,13 @@ impl Replacement {
         final_newline: bool,
     ) -> ByteText {
         let mut output = ByteText::from("");
+        let mut state = case::State::default();
         for part in &self.parts {
             match part {
-                ReplacementPart::Literal(text) => output.push_text(&text.as_str().into()),
+                ReplacementPart::Case(control) => state.control(*control),
+                ReplacementPart::Literal(text) => {
+                    state.append(&mut output, &text.as_str().into(), false)
+                }
                 ReplacementPart::Capture(group) => {
                     let text = if final_newline {
                         found.capture_in_buffer(snapshot, *group)
@@ -129,7 +141,7 @@ impl Replacement {
                         found.capture(snapshot, *group)
                     };
                     if let Some(text) = text {
-                        output.push_text(&text);
+                        state.append(&mut output, &text, true);
                     }
                 }
             }

@@ -56,3 +56,5 @@ Exのコマンド名、省略形とbar/comment属性は固定Vim8.2.3995のsrc/e
 生のLF/NULとcollectionの範囲は、固定Vim8.2.3995のruntime/doc/pattern.txt（NL-used-for-Nul）とsrc/regexp_nfa.c（collectionのNL/範囲処理）の文字表現を参照し、SnapshotのNULへ適応した。Native比較のsubmatch(n,1)の各要素内のNLはbuffer内NUL、要素間は行境界として復号し、実際のcaptureとbyte位置へ照合する。元ライセンスはlicenses/Vim.txtに保持する。
 
 構成原子と共有する入力ステップは固定Vim8.2.3995のsrc/regexp_nfa.c（nfa_do_multibyte、NFA_MATCH、NFA_COMPOSING、NFA_ANY、collection、regular characterのclen）を参照し、regex-automataの公開NFAのguard付き実行へ適応した。構成列の長さとArabic結合はsrc/mbyte.c（utfc_ptr2len/utf_composinglike）とsrc/arabic.c（arabic_maycombine/arabic_combine）を参照した。元ライセンスはlicenses/Vim.txtに保持する。fancyのアサーション生成とmeta候補探索に原文のC処理をコピーせず、UTF-8のSnapshot byte位置へ照合する。
+
+`crates/rv-engine/src/substitute/case_data.rs` の大小文字変換区間は、固定Vim 8.2.3995のsrc/mbyte.c（toUpper/toLower）からscripts/generate-substitute-case.pyで生成する。元ソースのSHA-256を生成物へ記録し、--checkで再生成を照合できる。case.rsの一文字/継続変換と、直接書いた結合列・捕捉の改行/CR/backslashの扱いはsrc/regexp.c（vim_regsub_both/do_upper/do_Upper/do_lower/do_Lower）を参照してRustのByteTextへ適応した。元ライセンスはlicenses/Vim.txtに保持する。
