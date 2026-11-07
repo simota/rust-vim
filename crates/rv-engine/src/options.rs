@@ -24,6 +24,14 @@ pub struct OptionDef {
 pub static OPTION_DEFS: LazyLock<Vec<OptionDef>> = LazyLock::new(|| {
     vec![
         OptionDef {
+            name: "ambiwidth",
+            short: Some("ambw"),
+            scope: OptionScope::Global,
+            expands_environment: false,
+            minimum: None,
+            default: OptionValue::Str("single".into()),
+        },
+        OptionDef {
             name: "incsearch",
             short: Some("is"),
             scope: OptionScope::Global,
@@ -169,6 +177,19 @@ impl Default for Options {
     }
 }
 impl super::Editor {
+    pub fn ambiwidth(&self) -> crate::Ambiwidth {
+        if matches!(self.option("ambiwidth"), Some(OptionValue::Str(value)) if value == "double") {
+            crate::Ambiwidth::Double
+        } else {
+            crate::Ambiwidth::Single
+        }
+    }
+    pub fn text_metrics(&self) -> crate::TextMetrics {
+        crate::TextMetrics {
+            columns: self.cols,
+            ambiwidth: self.ambiwidth(),
+        }
+    }
     pub fn option(&self, name: &str) -> Option<&OptionValue> {
         self.options.values.get(option_definition(name)?.name)
     }
@@ -183,6 +204,12 @@ impl super::Editor {
             self.set_option(name, OptionValue::Int(minimum))?;
             return Err(format!("{}は{}以上にしてください", def.name, minimum));
         }
+        if def.name == "ambiwidth"
+            && !matches!(&value, OptionValue::Str(value) if value == "single" || value == "double")
+        {
+            return Err("ambiwidthはsingleまたはdoubleにしてください".into());
+        }
+        let changed_width = def.name == "ambiwidth" && self.option(def.name) != Some(&value);
         match (def.name, &value) {
             ("timeoutlen", OptionValue::Int(value)) => {
                 self.timeoutlen = std::time::Duration::from_millis(*value as u64);
@@ -194,6 +221,16 @@ impl super::Editor {
             _ => {}
         }
         self.options.values.insert(def.name, value);
+        if changed_width {
+            for (_, window) in &mut self.windows {
+                window.top_screen_row = 0;
+            }
+            self.resize_command_line_echo();
+            let width = self.ambiwidth();
+            if let Some(output) = self.history_output.as_mut() {
+                output.set_ambiwidth(width, self.cols, self.rows);
+            }
+        }
         Ok(())
     }
     pub fn set_option_default(&mut self, name: &str, value: OptionValue) -> Result<(), String> {

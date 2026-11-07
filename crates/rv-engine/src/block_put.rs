@@ -1,11 +1,16 @@
 use crate::{Editor, Register};
 use rv_core::{ByteText, Edit, Line, MarkPolicy, Pos, Transaction};
-use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 
 fn head(width: usize, multibyte: bool, column: usize, columns: usize) -> usize {
     usize::from(width == 2 && multibyte && columns > 0 && column % columns == columns - 1)
 }
-fn cells(text: &str, raw: bool, column: usize, columns: usize) -> (usize, usize) {
+fn cells(
+    text: &str,
+    raw: bool,
+    column: usize,
+    columns: usize,
+    ambiwidth: crate::Ambiwidth,
+) -> (usize, usize) {
     let width = if raw {
         4
     } else if text == "\t" {
@@ -15,13 +20,13 @@ fn cells(text: &str, raw: bool, column: usize, columns: usize) -> (usize, usize)
     } else if text.chars().next().is_some_and(char::is_control) {
         4
     } else {
-        text.width().max(1)
+        ambiwidth.width(text).max(1)
     };
     let head = head(width, text.len() > 1, column, columns);
     (width + head, head)
 }
 // Vim 8.2のdo_putは補完幅だけをUTF-8バイトごとに数える。
-fn padding(text: &ByteText, width: usize, columns: usize) -> usize {
+fn padding(text: &ByteText, width: usize, columns: usize, ambiwidth: crate::Ambiwidth) -> usize {
     let mut occupied = 0;
     for (byte, c) in text.as_str().char_indices() {
         if text.raw_byte_at(byte).is_some() {
@@ -38,7 +43,7 @@ fn padding(text: &ByteText, width: usize, columns: usize) -> usize {
             let first = if c.is_control() {
                 4
             } else {
-                let width = c.width().unwrap_or(1).max(1);
+                let width = ambiwidth.width(c.encode_utf8(&mut [0; 4])).max(1);
                 width + head(width, true, 0, columns)
             };
             first + (c.len_utf8() - 1) * 4
@@ -54,7 +59,12 @@ struct Insertion {
     after: usize,
     short: bool,
 }
-fn insertion(line: Line<'_>, target: usize, columns: usize) -> Insertion {
+fn insertion(
+    line: Line<'_>,
+    target: usize,
+    columns: usize,
+    ambiwidth: crate::Ambiwidth,
+) -> Insertion {
     let mut column = 0;
     for (byte, g) in line.graphemes() {
         if column == target {
@@ -66,7 +76,14 @@ fn insertion(line: Line<'_>, target: usize, columns: usize) -> Insertion {
                 short: false,
             };
         }
-        let width = cells(&g, line.raw_byte_at(byte).is_some(), column, columns).0;
+        let width = cells(
+            &g,
+            line.raw_byte_at(byte).is_some(),
+            column,
+            columns,
+            ambiwidth,
+        )
+        .0;
         if column + width > target {
             let tab = g == "\t";
             return Insertion {
@@ -87,15 +104,16 @@ fn insertion(line: Line<'_>, target: usize, columns: usize) -> Insertion {
         short: true,
     }
 }
-fn repeated(
+fn repeated_with_ambiwidth(
     text: &ByteText,
     width: usize,
     count: u32,
     short: bool,
     columns: usize,
     extra: usize,
+    ambiwidth: crate::Ambiwidth,
 ) -> Option<ByteText> {
-    let pad = padding(text, width, columns);
+    let pad = padding(text, width, columns, ambiwidth);
     let maximum = text
         .len()
         .checked_add(pad)?
@@ -117,6 +135,26 @@ fn repeated(
     Some(output)
 }
 
+#[cfg(test)]
+fn repeated(
+    text: &ByteText,
+    width: usize,
+    count: u32,
+    short: bool,
+    columns: usize,
+    extra: usize,
+) -> Option<ByteText> {
+    repeated_with_ambiwidth(
+        text,
+        width,
+        count,
+        short,
+        columns,
+        extra,
+        crate::Ambiwidth::Single,
+    )
+}
+
 impl Editor {
     pub(super) fn put_block(&mut self, before: bool, count: u32, value: Register, width: usize) {
         let pos = self.windows[self.active_window].cursor;
@@ -127,7 +165,13 @@ impl Editor {
             if byte > pos.byte {
                 break;
             }
-            let (width, head) = cells(&g, first.raw_byte_at(byte).is_some(), column, columns);
+            let (width, head) = cells(
+                &g,
+                first.raw_byte_at(byte).is_some(),
+                column,
+                columns,
+                self.ambiwidth(),
+            );
             if byte == pos.byte && before {
                 column += head;
                 break;
@@ -150,7 +194,15 @@ impl Editor {
             let line = pos.line + index;
             if line >= old_count {
                 tail.push('\n');
-                let Some(repeated) = repeated(row, width, count, true, columns, column) else {
+                let Some(repeated) = repeated_with_ambiwidth(
+                    row,
+                    width,
+                    count,
+                    true,
+                    columns,
+                    column,
+                    self.ambiwidth(),
+                ) else {
                     self.message = Some("貼り付け結果のテキストが長すぎます".into());
                     break;
                 };
@@ -163,10 +215,16 @@ impl Editor {
                 continue;
             }
             let content = self.buffer().line_content(line).unwrap();
-            let at = insertion(content, column, columns);
-            let Some(repeated) =
-                repeated(row, width, count, at.short, columns, at.before + at.after)
-            else {
+            let at = insertion(content, column, columns, self.ambiwidth());
+            let Some(repeated) = repeated_with_ambiwidth(
+                row,
+                width,
+                count,
+                at.short,
+                columns,
+                at.before + at.after,
+                self.ambiwidth(),
+            ) else {
                 self.message = Some("貼り付け結果のテキストが長すぎます".into());
                 break;
             };

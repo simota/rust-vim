@@ -1,0 +1,32 @@
+#!/usr/bin/env python3
+"""Native内部screenstringとRootの全本文セル・cursorを比較する。"""
+import fcntl,json,os,pty,select,shutil,struct,subprocess,tempfile,termios,time
+from pathlib import Path
+cases=[]
+for width in ['single','double']:
+ for text,keys in [('·Ωα─é¡®±∞§Ⅷ№XYZ','12l'),('a'*79+'·Z','79l'),('·····\tX\nabcdefghijklmnopqrstuvwxyz','6lj'),('·\u0301Ω\u0301x','ll'),('·'*3000+'Z','$')]:
+  cases.append({'text':text,'steps':[{'width':width,'keys':keys}]})
+for width in ['single','double']:
+ cases.append({'text':'·'*3000+'Z','steps':[{'width':width,'keys':'$'},{'width':'double' if width=='single' else 'single','keys':''}]})
+observations=[];failures=[];output=Path(os.environ.get('RV_AMBIWIDTH_SCREEN_OBSERVATIONS','/tmp/rust-vim-ambiwidth-screen.json'))
+for index,case in enumerate(cases):
+ with tempfile.TemporaryDirectory(prefix='rust-vim-ambiwidth-screen-') as directory:
+  root=Path(directory);source=root/'input';source.write_text(case['text']+'\n');state=root/'state';script=root/'observe.vim'
+  lines=[]
+  for step in case['steps']:lines+=['set ambw='+step['width'],'normal! '+step['keys']] if step['keys'] else ['set ambw='+step['width']]
+  lines+=['redraw!','let screen = map(range(1,23), {_, r -> map(range(1,80), {_, c -> screenstring(r,c)})})',f'call writefile([json_encode({{"grid":screen,"cursor":[wincol()-1,winline()-1]}})],"{state}")','qa!'];script.write_text('\n'.join(lines)+'\n')
+  master,slave=pty.openpty();fcntl.ioctl(slave,termios.TIOCSWINSZ,struct.pack('HHHH',24,80,0,0));before=termios.tcgetattr(slave);process=subprocess.Popen([shutil.which('vim'),'-Nu','NONE','-N','-n','-i','NONE',str(source),'-S',str(script)],stdin=slave,stdout=slave,stderr=slave,env={**os.environ,'TERM':'xterm-256color'});raw=bytearray()
+  try:
+   deadline=time.monotonic()+10
+   while process.poll() is None:
+    assert time.monotonic()<deadline
+    if select.select([master],[],[],.02)[0]:raw.extend(os.read(master,65536))
+   assert process.wait()==0 and termios.tcgetattr(slave)==before
+   native=json.loads(state.read_text());rust=json.loads(subprocess.check_output(['target/debug/examples/ambiwidth-screen'],input=json.dumps(case),text=True,timeout=10));item={'case':index,'input':case,'native':native,'rust':rust,'native_raw':list(raw),'terminal_restored':True};observations.append(item)
+   if native!=rust:failures.append(item)
+   output.write_text(json.dumps({'observations':observations,'failures':failures},ensure_ascii=False));print('ambiwidth screen',index,'matched',native==rust,flush=True)
+  finally:
+   if process.poll() is None:process.kill();process.wait()
+   os.close(master);os.close(slave)
+assert len(observations)==12 and not failures,[i['case'] for i in failures]
+print('ambiwidth: 12 complete body grids/cursors and terminal restoration matched')

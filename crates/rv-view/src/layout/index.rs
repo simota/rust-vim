@@ -1,7 +1,6 @@
 use super::{display, measure};
 use rv_core::{Buffer, Line, Snapshot};
 use std::{borrow::Cow, collections::BTreeMap};
-use unicode_width::UnicodeWidthStr;
 
 const STRIDE: usize = 1024;
 
@@ -24,8 +23,9 @@ impl Point {
             self.col = 0;
         }
     }
-    fn advance(&mut self, text: Line<'_>, grapheme: &str, cols: u16) {
-        let cells = rv_engine::text_cells(text, self.byte, grapheme, self.native_col, cols);
+    fn advance(&mut self, text: Line<'_>, grapheme: &str, metrics: rv_engine::TextMetrics) {
+        let cols = metrics.columns;
+        let cells = metrics.cells(text, self.byte, grapheme, self.native_col);
         self.native_col +=
             if cells.width > usize::from(cols) && !super::expansion(text, self.byte, grapheme) {
                 1
@@ -36,8 +36,9 @@ impl Point {
             let spaces = 8 - self.logical_col % 8;
             self.advance_expansion(spaces, cols);
         } else {
-            let width = display(text, self.byte, Cow::Borrowed(grapheme))
-                .width()
+            let width = metrics
+                .ambiwidth
+                .width(&display(text, self.byte, Cow::Borrowed(grapheme)))
                 .max(1) as u16;
             if super::expansion(text, self.byte, grapheme) {
                 self.advance_expansion(usize::from(width), cols);
@@ -72,7 +73,7 @@ impl Default for LineIndex {
     }
 }
 impl LineIndex {
-    fn extend(&mut self, text: Line<'_>, cols: u16, byte: usize, row: usize) {
+    fn extend(&mut self, text: Line<'_>, metrics: rv_engine::TextMetrics, byte: usize, row: usize) {
         if self.frontier.byte >= byte && self.frontier.row >= row {
             return;
         }
@@ -83,14 +84,14 @@ impl LineIndex {
             if self.frontier.byte >= byte && self.frontier.row >= row {
                 break;
             }
-            self.frontier.advance(text, &grapheme, cols);
+            self.frontier.advance(text, &grapheme, metrics);
             if self.frontier.byte - self.points.last().expect("origin").byte >= STRIDE {
                 self.points.push(self.frontier);
             }
         }
     }
-    fn at_byte(&mut self, text: Line<'_>, cols: u16, byte: usize) -> Point {
-        self.extend(text, cols, byte, 0);
+    fn at_byte(&mut self, text: Line<'_>, metrics: rv_engine::TextMetrics, byte: usize) -> Point {
+        self.extend(text, metrics, byte, 0);
         let point = self
             .points
             .partition_point(|point| point.byte <= byte)
@@ -103,12 +104,12 @@ impl LineIndex {
             if start >= byte {
                 break;
             }
-            point.advance(text, &grapheme, cols);
+            point.advance(text, &grapheme, metrics);
         }
         point
     }
-    fn at_row(&mut self, text: Line<'_>, cols: u16, row: usize) -> Point {
-        self.extend(text, cols, 0, row);
+    fn at_row(&mut self, text: Line<'_>, metrics: rv_engine::TextMetrics, row: usize) -> Point {
+        self.extend(text, metrics, 0, row);
         let index = self
             .points
             .partition_point(|point| point.row < row || (point.row == row && point.col == 0))
@@ -128,13 +129,14 @@ impl LineIndex {
 #[derive(Default)]
 pub(super) struct Index {
     snapshot: Option<Snapshot>,
-    cols: u16,
+    metrics: rv_engine::TextMetrics,
     lines: BTreeMap<usize, LineIndex>,
 }
 impl Index {
-    pub fn sync(&mut self, buffer: &Buffer, cols: u16) {
+    pub fn sync(&mut self, buffer: &Buffer, metrics: impl Into<rv_engine::TextMetrics>) {
+        let metrics = metrics.into();
         let next = buffer.snapshot();
-        if self.cols != cols {
+        if self.metrics != metrics {
             self.lines.clear();
         } else if let Some(before) = &self.snapshot
             && !before.shares_text(&next)
@@ -148,7 +150,7 @@ impl Index {
                 self.lines.clear();
             }
         }
-        self.cols = cols;
+        self.metrics = metrics;
         self.snapshot = Some(next);
     }
     pub fn measure(
@@ -161,27 +163,27 @@ impl Index {
         let text = buffer.line_content(line).expect("layout line");
         let cursor = cursor.map(|byte| text.floor_boundary(byte));
         if text.len_bytes() < STRIDE {
-            return measure(text, self.cols, cursor, tab_end);
+            return measure(text, self.metrics, cursor, tab_end);
         }
         let index = self.lines.entry(line).or_default();
-        let point = index.at_byte(text, self.cols, cursor.unwrap_or(text.len_bytes()));
+        let point = index.at_byte(text, self.metrics, cursor.unwrap_or(text.len_bytes()));
         if let Some(byte) = cursor {
             let offset = text
                 .graphemes_from(byte)
                 .and_then(|mut it| it.next())
                 .map_or(0, |(_, g)| {
-                    let cells = rv_engine::text_cells(text, byte, &g, point.native_col, self.cols);
+                    let cells = self.metrics.cells(text, byte, &g, point.native_col);
                     if g == "\t" && tab_end {
                         cells.width - 1
                     } else {
                         cells.head
                     }
                 });
-            let row = (point.native_col + offset) / usize::from(self.cols);
+            let row = (point.native_col + offset) / usize::from(self.metrics.columns);
             (row + 1, row)
         } else {
             (
-                (point.native_col.saturating_sub(1) / usize::from(self.cols)) + 1,
+                (point.native_col.saturating_sub(1) / usize::from(self.metrics.columns)) + 1,
                 0,
             )
         }
@@ -195,7 +197,7 @@ impl Index {
         self.lines
             .entry(line)
             .or_default()
-            .at_row(text, self.cols, row)
+            .at_row(text, self.metrics, row)
     }
 }
 

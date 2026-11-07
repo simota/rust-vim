@@ -10,6 +10,7 @@ use unicode_width::UnicodeWidthStr;
 struct Painter<'a> {
     frame: &'a mut Frame,
     cols: u16,
+    ambiwidth: rv_engine::Ambiwidth,
     height: usize,
     skip: usize,
     logical_cursor: Option<(u16, usize)>,
@@ -118,6 +119,7 @@ fn render_buffer_with(editor: &Editor, frame: &mut Frame, mut index: Option<&mut
     let mut painter = Painter {
         frame,
         cols,
+        ambiwidth: editor.ambiwidth(),
         height,
         skip: top_screen_row,
         logical_cursor: None,
@@ -257,7 +259,11 @@ fn draw_line_from(
         } else {
             Style::Normal
         };
-        let cells = rv_engine::text_cells(text, byte, &grapheme, native_col, painter.cols);
+        let cells = rv_engine::TextMetrics {
+            columns: painter.cols,
+            ambiwidth: painter.ambiwidth,
+        }
+        .cells(text, byte, &grapheme, native_col);
         if cursor_byte == Some(byte) {
             let offset = if grapheme == "\t" && painter.tab_end {
                 cells.width - 1
@@ -291,7 +297,7 @@ fn draw_line_from(
             } else {
                 let expanded = expansion(text, byte, &grapheme);
                 let display = display(text, byte, grapheme);
-                let width = display.width().max(1) as u16;
+                let width = painter.ambiwidth.width(&display).max(1) as u16;
                 if expanded
                     && (text.overlong_ascii_at(byte).is_some()
                         || width > painter.cols - painter.col)
@@ -403,11 +409,19 @@ fn display<'a>(line: Line<'_>, byte: usize, grapheme: Cow<'a, str>) -> Cow<'a, s
     }
 }
 
-fn measure(text: Line<'_>, cols: u16, cursor: Option<usize>, tab_end: bool) -> (usize, usize) {
+fn measure(
+    text: Line<'_>,
+    metrics: impl Into<rv_engine::TextMetrics>,
+    cursor: Option<usize>,
+    tab_end: bool,
+) -> (usize, usize) {
+    let metrics = metrics.into();
+    let cols = metrics.columns;
     let mut frame = Frame::new(0, 0);
     let mut painter = Painter {
         frame: &mut frame,
         cols,
+        ambiwidth: metrics.ambiwidth,
         height: usize::MAX,
         skip: 0,
         row: 0,
@@ -433,7 +447,7 @@ pub fn ensure_cursor_visible(editor: &mut Editor) {
                 .presentation_buffer()
                 .line_content(line)
                 .expect("layout line"),
-            editor.dimensions().0,
+            editor.text_metrics(),
             cursor,
             tab_end(editor),
         )
@@ -512,6 +526,23 @@ pub fn scroll_substitute_confirmation(
     dimensions: (u16, u16),
     up: bool,
 ) -> (usize, usize) {
+    scroll_substitute_confirmation_with_ambiwidth(
+        snapshot,
+        cursor,
+        viewport,
+        dimensions,
+        up,
+        rv_engine::Ambiwidth::Single,
+    )
+}
+pub fn scroll_substitute_confirmation_with_ambiwidth(
+    snapshot: &rv_core::Snapshot,
+    cursor: rv_core::Pos,
+    viewport: (usize, usize),
+    dimensions: (u16, u16),
+    up: bool,
+    ambiwidth: rv_engine::Ambiwidth,
+) -> (usize, usize) {
     let buffer = rv_core::Buffer::from_snapshot(snapshot.clone());
     let (cols, rows) = dimensions;
     let viewport = ensure_geometry(
@@ -519,7 +550,17 @@ pub fn scroll_substitute_confirmation(
         (cursor.line, cursor.byte),
         viewport,
         false,
-        |line, at| measure(buffer.line_content(line).unwrap(), cols, at, true),
+        |line, at| {
+            measure(
+                buffer.line_content(line).unwrap(),
+                rv_engine::TextMetrics {
+                    columns: cols,
+                    ambiwidth,
+                },
+                at,
+                true,
+            )
+        },
     );
     let (top, _skip) = viewport;
     if cols == 0 || rows <= 1 {
@@ -537,7 +578,16 @@ pub fn scroll_substitute_confirmation(
     }
     let mut height = 0;
     for line in top - 1..=cursor.line {
-        height += measure(buffer.line_content(line).unwrap(), cols, None, true).0;
+        height += measure(
+            buffer.line_content(line).unwrap(),
+            rv_engine::TextMetrics {
+                columns: cols,
+                ambiwidth,
+            },
+            None,
+            true,
+        )
+        .0;
         if height > usize::from(rows - 1) {
             return viewport;
         }
@@ -553,7 +603,7 @@ pub struct Renderer {
 impl Renderer {
     pub fn prepare(&mut self, editor: &mut Editor) {
         self.index
-            .sync(editor.presentation_buffer(), editor.dimensions().0);
+            .sync(editor.presentation_buffer(), editor.text_metrics());
         ensure_with(editor, |editor, line, cursor| {
             self.index
                 .measure(editor.presentation_buffer(), line, cursor, tab_end(editor))
@@ -561,7 +611,7 @@ impl Renderer {
     }
     pub fn render(&mut self, editor: &Editor, frame: &mut Frame) {
         self.index
-            .sync(editor.presentation_buffer(), editor.dimensions().0);
+            .sync(editor.presentation_buffer(), editor.text_metrics());
         let (cols, rows) = editor.dimensions();
         *frame = Frame::new(cols, rows);
         render_buffer_with(editor, frame, Some(&mut self.index));

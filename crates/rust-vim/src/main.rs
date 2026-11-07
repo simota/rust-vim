@@ -38,13 +38,15 @@ fn submit(
             cols,
             rows,
             up,
+            ambiwidth,
         } => {
-            let (topline, top_screen_row) = rv_view::scroll_substitute_confirmation(
+            let (topline, top_screen_row) = rv_view::scroll_substitute_confirmation_with_ambiwidth(
                 &snapshot,
                 cursor,
                 (topline, top_screen_row),
                 (cols, rows),
                 up,
+                ambiwidth,
             );
             let _ = sender.send(Ok(Event::SubstituteConfirmationScrolled {
                 request,

@@ -1164,3 +1164,13 @@ literal高速経路のbyte終端がUTF-8途中/行外となる場合は、以前
 - Native 8.2 main.c:create_windowsは、設定ですでに開いたバッファを再読込しない。独立観測でも設定edit→normal x→writeの後は起動引数へ移動せず、後続Qと保存は設定のファイルへ作用した。初期案の「設定後に必ず起動ファイルを開く」は修正し、旧観測/ptyの期待と失敗も/tmpへ保持した。
 - Nativeでは設定normal iZの後に起動ファイルを割り当てても本文Zを保持し、通常wqで保存できた。名前だけを付ける初回Root案は外部変更として拒否したため、Rootがmetadataを取得しEngineのファイル状態へ渡す。正常な外部変更検出/保存処理は変更しない。編集→undoもNativeは空本文を保持するため、state_versionでなく単調増加versionで初期バッファが使われたことを判定する。
 - 見直す条件は複数起動ファイル/複数window・追加の起動オプションや設定言語を実装するとき。現在は設計の先頭起動ファイルとExサブセットだけを扱い、VimLの評価を導入しない。
+
+
+## ambiwidthの判定と表示状態（2026-11-08）
+
+- unicode-width 0.2.3のwidth_cjkはGeneral_Category Letter/Modifier_Symbolを除く仕様で、固定NativeのGreek Ω/αやéとは異なる。最初の128全状態で12件の実行不一致を観測し、単体でもΩが1になる失敗を保存した。通常の幅は既存unicode-widthに任せ、doubleの加算対象は固定Native mbyte.c:ambiguousの179区間から生成する。基底幅1の対象だけを広げ、結合文字/既存の2セル文字を重ねて加算しない。
+- 幅はプロセス共通状態へ置かず、EditorごとのAmbiwidth/TextMetricsで渡す。Indexのキー、CommandLineEcho/HistoryOutput、確認scroll Effectも幅を保持する。異なるEditorを同時に扱うテストや、非同期処理中の設定に影響を漏らさない。
+- Nativeのscreenpos()は長い折返し行の先頭が表示外になると0,0を返した。独立screenstring/画面位置probeでscreenposの無効値とwinline/wincolの有効位置を同時に観測し、元12入力/全セルを保持してcursorを後者で採取する。旧画面JSON/scriptと失敗は別保存する。
+- doubleからsingleへの切替で古いtop_screen_rowが残ると、Rootだけcursorが画面先頭へ移る。Native全セルと追加先行View testを根拠に、幅変更時だけ折返し内skipを取り消して再計算する。通常のジャンプ/resizeの元期待は変更しない。
+- 矩形初期化のNative setupへliteral Ctrl-Vを打つと、コマンド行の引用入力として消費されてregisterがLinewiseになった。Vim文字列の\<C-v>表記へ訂正し、Root ex-driverへ既存clipboard-driverと同じBlockwise初期化を追加する。元128入力/期待と観測を保持し、不正なoracleを捨てて一致件数へ含めない。従来のV以外をCharwiseとするfallbackも保つ。
+- 見直す条件は固定Nativeの文字幅表を変更するとき、端末の個別幅補正やfillchars/listcharsを実装するとき、追加のNative反例が出るとき。nu/swのローカル定義・値の所有とM4のWindow機能は別に残す。

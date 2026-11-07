@@ -152,7 +152,6 @@ impl Editor {
 
 impl Editor {
     pub fn report_current_line(&mut self, numbered: bool, list: bool) {
-        use unicode_width::UnicodeWidthStr;
         let row = self.cursor().0;
         let line = self.buffer().line_content(row).expect("current line");
         let mut text = String::new();
@@ -178,7 +177,7 @@ impl Editor {
             } else {
                 grapheme.into_owned()
             };
-            column += display.width().max(1);
+            column += self.ambiwidth().width(&display).max(1);
             text.push_str(&display);
         }
         if list {

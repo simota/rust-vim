@@ -401,7 +401,7 @@ pub enum Layout {
 
 画面崩れの主因は、エディタと端末で文字幅の判断が食い違うことです。次の方針で抑えます。
 
-- **幅の計算**: `unicode-width` を基本に、`ambiwidth` オプションで曖昧幅の文字を1セルか2セルか選べるようにします。
+- **幅の計算**: `unicode-width` を基本に、`ambiwidth`（省略形`ambw`、既定`single`）で曖昧幅の文字を1セルか2セルか選びます。`double`の対象は固定Vim 8.2.3995の179区間表から生成します。`unicode-width::width_cjk`はLetterを除外するため、そのままではGreek/アクセント文字のNative幅と一致しません。結合文字の幅は加算せず、既存の通常幅を保ちます。
 - **行末の全角文字**: 最終列に収まらない場合は、その列に `>` を表示して次の画面行へ送ります。幅1セルの端末では全角文字自体を `>` に置き換えて進め、バッファ内容は保持します。
 - **実カーソルの位置**: 端末の実カーソルを常に論理カーソルの位置へ置きます。IMEの変換窓はこの位置に出るためです。
 
@@ -543,7 +543,7 @@ pub struct OptionDef {
 
 Boolは名前だけで有効化、no接頭辞で無効化、inv接頭辞または!で反転、?で照会します。Intは代入・:代入・+=・^=・-=を扱い、^=は乗算です。負号、16進/2進、全桁が0〜7の先頭0付き8進数を受理し、それ以外の先頭0付き数値は10進として解釈します。入力の範囲外はi64端へ飽和し、演算はLinux 64bit基準の折り返しを再現します。設定済みの単語は、後の単語が失敗しても戻しません。minimumを下回ったIntは下限へ補正してエラーにし、後続を止めます。
 
-現在のグローバル定義にはignorecase/ic、smartcase/scs、timeout/to、ttimeout（Bool）とtimeoutlen/tm、ttimeoutlen/ttm（Int）を含みます。timeoutは既定true、他のBoolはfalse、timeoutlenは1000/下限0、ttimeoutlenは-1/下限制限なしです。検索やマッピングでこれらの値を使う機能は、それぞれのM3実装へ接続します。nu/sw等のローカル定義と値、その他のオプションは残件です。
+現在のグローバル定義にはignorecase/ic、smartcase/scs、timeout/to、ttimeout（Bool）とtimeoutlen/tm、ttimeoutlen/ttm（Int）を含みます。timeoutは既定true、他のBoolはfalse、timeoutlenは1000/下限0、ttimeoutlenは-1/下限制限なしです。検索やマッピングでこれらの値を使う機能は、それぞれのM3実装へ接続します。nu/sw等のローカル定義と値、その他のオプションは残件です。ambiwidth/ambwはGlobalの文字列でsingle/doubleだけを受け付け、不正な値は以前の値を保持してエラーにします。
 
 通常のshell展開が起動失敗または非ゼロ終了し、新規名を許す場合は元の名前へ戻します。バッククォートの同じ失敗は現在のファイル操作を省略し、`Event::FilenameExpansionSkipped`を要求ID付きで返して後続Exを再開します。取消・期限切れ・pipe等のI/O失敗はこの省略と区別し、従来どおり後続を中断します。照合済みの省略通知も一度だけ消費し、Ctrl-C後や古い要求の通知では再開しません。
 
@@ -790,3 +790,8 @@ M3が終わると、検索と置換を含めて日常の編集に使える最初
 固定seed `0x5256494D2026` から、空/ASCII/Unicode/Tab/quote/parenの初期状態と事前registerを組み合わせた10,000入力を生成します。入力キュー、Normal/Visual/Insert、count、register、undo、repeat、macro、r、text object、markを10 familyへ各1,000入力ずつ含めます。本文・カーソル・従来全registerと.:/・全小文字/大文字/数字/特殊/PC markを比較します。4つの独立したptyで実行し、入力の順序で最初の失敗を報告します。seedとcanonical入力SHAも出力します。
 
 失敗時は元入力と両実装の全状態を保存し、生成時のatomを削除して同じ不一致fieldを保つ最小入力を自動報告します。文法を壊す文字単位の削除へ暗黙に切り替えず、予算切れ・観測不能・固定suffix付き1-minimalかを報告します。元の10,000入力や比較fieldを縮小しません。nativeのEscapeには端末の無視可能なCPR応答を続け、後続O/QがSS3へ結合することと、短いtimeoutが録画macroへNopを追加することを避けます。
+
+
+### ambiwidthの表示と移動への接続
+
+EditorはAmbiwidthと端末列数をTextMetricsとして供給し、通常/Visual移動、Visualの繰返し幅、矩形貼付、:print相当のタブ展開とViewの本文描画で共有します。既存text_cells APIはsingleの互換入口です。行末に置けない2セル文字の前の`>`と折返しも同じ計算を使います。長い行のIndexは列数とambiwidthをキャッシュキーに含めます。幅変更では古い折返し内のskipを取り消して表示位置を再計算し、コマンド行のechoと診断ページャーの折返しも更新します。確認付き置換のスクロールEffectは発行時のambiwidthを所有値でRootへ渡します。

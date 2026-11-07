@@ -1,7 +1,6 @@
 use crate::Editor;
 use std::borrow::Cow;
 use unicode_segmentation::UnicodeSegmentation;
-use unicode_width::UnicodeWidthStr;
 
 pub struct CommandLineEchoCell {
     pub column: usize,
@@ -14,6 +13,7 @@ pub struct CommandLineEcho {
     pub cells: Vec<CommandLineEchoCell>,
     pub cursor: Option<usize>,
     position: usize,
+    ambiwidth: crate::Ambiwidth,
 }
 fn display_grapheme(text: &str) -> Cow<'_, str> {
     let first = text.chars().next().unwrap_or(' ');
@@ -25,16 +25,16 @@ fn display_grapheme(text: &str) -> Cow<'_, str> {
         Cow::Borrowed(text)
     }
 }
-fn display_width(text: &str) -> usize {
+fn display_width(text: &str, ambiwidth: crate::Ambiwidth) -> usize {
     text.graphemes(true)
-        .map(|glyph| display_grapheme(glyph).width())
+        .map(|glyph| ambiwidth.width(&display_grapheme(glyph)))
         .sum()
 }
 impl CommandLineEcho {
     fn put(&mut self, text: &str, columns: u16) {
         for grapheme in text.graphemes(true) {
             let displayed = display_grapheme(grapheme);
-            let width = displayed.width();
+            let width = self.ambiwidth.width(&displayed);
             if width == 0 {
                 break;
             }
@@ -54,7 +54,18 @@ impl CommandLineEcho {
         self.cells.sort_by_key(|cell| cell.column);
     }
     pub fn snapshot(prompt: &str, text: &str, columns: u16) -> Self {
-        let mut echo = Self::default();
+        Self::snapshot_with_ambiwidth(prompt, text, columns, crate::Ambiwidth::Single)
+    }
+    pub fn snapshot_with_ambiwidth(
+        prompt: &str,
+        text: &str,
+        columns: u16,
+        ambiwidth: crate::Ambiwidth,
+    ) -> Self {
+        let mut echo = Self {
+            ambiwidth,
+            ..Self::default()
+        };
         echo.put(prompt, columns);
         echo.put(text, columns);
         echo.cursor = Some(echo.position);
@@ -72,9 +83,9 @@ impl CommandLineEcho {
             .unwrap_or(start);
         self.position = self
             .position
-            .saturating_sub(display_width(&command[redraw..start]));
+            .saturating_sub(display_width(&command[redraw..start], self.ambiwidth));
         if silent {
-            self.position += display_width(&command[redraw..]);
+            self.position += display_width(&command[redraw..], self.ambiwidth);
         } else {
             self.put(&command[redraw..], columns);
             self.cursor = Some(self.position);
@@ -101,10 +112,11 @@ impl Editor {
     }
     pub(super) fn complete_command_line_echo(&mut self) {
         if self.command_line_echo.is_none() {
-            self.command_line_echo = Some(CommandLineEcho::snapshot(
+            self.command_line_echo = Some(CommandLineEcho::snapshot_with_ambiwidth(
                 self.command_line_prompt(),
                 self.command_line.as_deref().expect("command line"),
                 self.cols,
+                self.ambiwidth(),
             ));
         }
         self.command_line_echo
@@ -115,7 +127,9 @@ impl Editor {
     pub(super) fn start_command_line_echo(&mut self) {
         self.command_line_echo = if self.input_silent {
             let mut echo = self.command_line_echo.take().unwrap_or_default();
-            echo.position = display_width(self.command_line.as_deref().unwrap_or(""));
+            echo.ambiwidth = self.ambiwidth();
+            echo.position =
+                display_width(self.command_line.as_deref().unwrap_or(""), self.ambiwidth());
             echo.cursor = None;
             Some(echo)
         } else {
@@ -127,10 +141,11 @@ impl Editor {
             && self.command_line_echo.is_none()
             && let Some(command) = self.command_line.as_deref()
         {
-            self.command_line_echo = Some(CommandLineEcho::snapshot(
+            self.command_line_echo = Some(CommandLineEcho::snapshot_with_ambiwidth(
                 self.command_line_prompt(),
                 command,
                 self.cols,
+                self.ambiwidth(),
             ));
         }
     }

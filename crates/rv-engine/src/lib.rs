@@ -6,7 +6,7 @@ pub use command_line_echo::{CommandLineEcho, CommandLineEchoCell};
 mod mapping;
 pub use mapping::{MappingMode, MappingOptions, MappingScope};
 mod cells;
-pub use cells::{TextCells, text_cells};
+pub use cells::{Ambiwidth, TextCells, TextMetrics, text_cells};
 use rv_core::{Buffer, Pos};
 pub use rv_regex::HighlightMap;
 mod block_put;
@@ -197,6 +197,7 @@ pub enum Effect {
         cols: u16,
         rows: u16,
         up: bool,
+        ambiwidth: Ambiwidth,
     },
     SearchHighlights(SearchHighlightRequest),
     CancelSearchHighlights,

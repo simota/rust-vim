@@ -7,20 +7,20 @@ pub(super) enum Column {
     End,
 }
 
-pub(super) fn column_of(text: Line<'_>, byte: usize, columns: u16) -> usize {
+pub(super) fn column_of(text: Line<'_>, byte: usize, metrics: crate::TextMetrics) -> usize {
     text.graphemes()
         .take_while(|(start, grapheme)| *start + grapheme.len() <= byte)
         .fold(0, |col, (start, g)| {
-            col + crate::text_cells(text, start, &g, col, columns).total()
+            col + metrics.cells(text, start, &g, col).total()
         })
 }
 
-pub(super) fn cursor_column(text: Line<'_>, byte: usize, columns: u16) -> usize {
-    let column = column_of(text, byte, columns);
+pub(super) fn cursor_column(text: Line<'_>, byte: usize, metrics: crate::TextMetrics) -> usize {
+    let column = column_of(text, byte, metrics);
     text.graphemes_from(byte)
         .and_then(|mut items| items.next())
         .map_or(column, |(_, g)| {
-            let cells = crate::text_cells(text, byte, &g, column, columns);
+            let cells = metrics.cells(text, byte, &g, column);
             column
                 + if g == "\t" {
                     cells.width - 1
@@ -37,7 +37,14 @@ pub(super) fn destination(
     desired: Option<Column>,
     count: u32,
 ) -> Option<(Pos, Option<Column>)> {
-    destination_with_columns(buffer, pos, key, desired, count, 0)
+    destination_with_columns(
+        buffer,
+        pos,
+        key,
+        desired,
+        count,
+        crate::TextMetrics::default(),
+    )
 }
 pub(super) fn destination_with_columns(
     buffer: &Buffer,
@@ -45,9 +52,9 @@ pub(super) fn destination_with_columns(
     key: char,
     desired: Option<Column>,
     count: u32,
-    columns: u16,
+    metrics: crate::TextMetrics,
 ) -> Option<(Pos, Option<Column>)> {
-    destination_in_mode(buffer, pos, key, desired, count, false, columns)
+    destination_in_mode(buffer, pos, key, desired, count, false, metrics)
 }
 fn visual_destination(
     buffer: &Buffer,
@@ -55,9 +62,9 @@ fn visual_destination(
     key: char,
     desired: Option<Column>,
     count: u32,
-    columns: u16,
+    metrics: crate::TextMetrics,
 ) -> Option<(Pos, Option<Column>)> {
-    destination_in_mode(buffer, pos, key, desired, count, true, columns)
+    destination_in_mode(buffer, pos, key, desired, count, true, metrics)
 }
 fn destination_in_mode(
     buffer: &Buffer,
@@ -66,7 +73,7 @@ fn destination_in_mode(
     desired: Option<Column>,
     count: u32,
     visual: bool,
-    columns: u16,
+    metrics: crate::TextMetrics,
 ) -> Option<(Pos, Option<Column>)> {
     let text = buffer.line_content(pos.line)?;
     let last = || text.previous_boundary(text.len_bytes()).unwrap_or(0);
@@ -98,7 +105,7 @@ fn destination_in_mode(
         }
         'j' | 'k' => {
             let column =
-                desired.unwrap_or_else(|| Column::Cells(cursor_column(text, pos.byte, columns)));
+                desired.unwrap_or_else(|| Column::Cells(cursor_column(text, pos.byte, metrics)));
             next.line = if key == 'j' {
                 pos.line
                     .saturating_add(count as usize)
@@ -123,7 +130,7 @@ fn destination_in_mode(
                             break;
                         }
                         next.byte = byte;
-                        cell += crate::text_cells(line, byte, &g, cell, columns).total();
+                        cell += metrics.cells(line, byte, &g, cell).total();
                     }
                     if visual && cell <= target {
                         next.byte = line.len_bytes();
@@ -321,7 +328,7 @@ impl Editor {
                 key,
                 desired,
                 repeats,
-                self.dimensions().0,
+                self.text_metrics(),
             ) {
                 pos = next;
                 desired = column;

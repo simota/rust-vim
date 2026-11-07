@@ -145,6 +145,7 @@ impl Editor {
                 cols: self.cols,
                 rows: self.rows,
                 up: key == Key::Char('\x05'),
+                ambiwidth: self.ambiwidth(),
             };
             self.pending_substitute = Some(task);
             return vec![effect];

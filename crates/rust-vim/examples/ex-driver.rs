@@ -125,14 +125,17 @@ impl Driver {
                     cols,
                     rows,
                     up,
+                    ambiwidth,
                 } => {
-                    let (topline, top_screen_row) = rv_view::scroll_substitute_confirmation(
-                        &snapshot,
-                        cursor,
-                        (topline, top_screen_row),
-                        (cols, rows),
-                        up,
-                    );
+                    let (topline, top_screen_row) =
+                        rv_view::scroll_substitute_confirmation_with_ambiwidth(
+                            &snapshot,
+                            cursor,
+                            (topline, top_screen_row),
+                            (cols, rows),
+                            up,
+                            ambiwidth,
+                        );
                     Event::SubstituteConfirmationScrolled {
                         request,
                         topline,
@@ -213,17 +216,26 @@ fn main() -> io::Result<()> {
                     register[0].as_str().unwrap().chars().next().unwrap(),
                 )
                 .unwrap();
-                assert!(editor.set_register(
-                    name,
-                    rv_engine::Register {
-                        text: register[1].as_str().unwrap().into(),
-                        kind: if register[2] == "V" {
-                            rv_engine::RegisterKind::Linewise
-                        } else {
-                            rv_engine::RegisterKind::Charwise
-                        },
-                    }
-                ));
+                assert!(
+                    editor.set_register(
+                        name,
+                        rv_engine::Register {
+                            text: register[1].as_str().unwrap().into(),
+                            kind: match register[2].as_str().expect("register type") {
+                                "V" => rv_engine::RegisterKind::Linewise,
+                                kind if kind.starts_with('\u{16}') =>
+                                    rv_engine::RegisterKind::Blockwise {
+                                        width: kind
+                                            .strip_prefix('\u{16}')
+                                            .expect("block register type")
+                                            .parse()
+                                            .expect("block width"),
+                                    },
+                                _ => rv_engine::RegisterKind::Charwise,
+                            },
+                        }
+                    )
+                );
             }
         }
         for command in program["commands"].as_array().unwrap() {

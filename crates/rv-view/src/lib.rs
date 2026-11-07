@@ -1,6 +1,9 @@
 //! 端末に依存しない画面モデル。
 mod layout;
-pub use layout::{Renderer, ensure_cursor_visible, scroll_substitute_confirmation};
+pub use layout::{
+    Renderer, ensure_cursor_visible, scroll_substitute_confirmation,
+    scroll_substitute_confirmation_with_ambiwidth,
+};
 
 use rv_engine::{CommandLineEcho, Editor};
 use unicode_segmentation::UnicodeSegmentation;
@@ -133,21 +136,21 @@ fn render_history_output(editor: &Editor, frame: &mut Frame) {
     let start = output.shown().saturating_sub(capacity);
     let first_row = capacity - (output.shown() - start);
     for (index, line) in output.lines()[start..output.shown()].iter().enumerate() {
-        render_history_line(frame, (first_row + index) as u16, line);
+        render_history_line(frame, (first_row + index) as u16, line, editor.ambiwidth());
     }
     let prompt = output.prompt();
-    render_history_line(frame, rows - 1, prompt);
+    render_history_line(frame, rows - 1, prompt, editor.ambiwidth());
     frame.set_cursor(Some(((prompt.width() as u16).min(cols - 1), rows - 1)));
     frame.set_cursor_base_style(Style::Normal);
 }
-fn render_history_line(frame: &mut Frame, row: u16, line: &str) {
+fn render_history_line(frame: &mut Frame, row: u16, line: &str, ambiwidth: rv_engine::Ambiwidth) {
     let (cols, _) = frame.dimensions();
     for col in 0..cols {
         frame.set_cell(col, row, Cell::default());
     }
     let mut col = 0;
     for glyph in line.graphemes(true) {
-        let width = glyph.width() as u16;
+        let width = ambiwidth.width(glyph) as u16;
         if col + width > cols {
             break;
         }
@@ -161,9 +164,14 @@ fn render_history_line(frame: &mut Frame, row: u16, line: &str) {
 
 fn render_status(editor: &Editor, frame: &mut Frame) {
     let (cols, rows) = frame.dimensions();
-    let command_echo = editor
-        .command_line()
-        .map(|text| rv_engine::CommandLineEcho::snapshot(editor.command_line_prompt(), text, cols));
+    let command_echo = editor.command_line().map(|text| {
+        rv_engine::CommandLineEcho::snapshot_with_ambiwidth(
+            editor.command_line_prompt(),
+            text,
+            cols,
+            editor.ambiwidth(),
+        )
+    });
     if let Some(echo) = editor.command_line_echo().or(command_echo.as_ref()) {
         render_command_line_echo(echo, frame);
         return;
@@ -205,7 +213,7 @@ fn render_status(editor: &Editor, frame: &mut Frame) {
             col = 1;
         }
         for grapheme in command.graphemes(true) {
-            let width = grapheme.width() as u16;
+            let width = editor.ambiwidth().width(grapheme) as u16;
             if width == 0 || col + width > cols {
                 break;
             }

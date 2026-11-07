@@ -66,7 +66,7 @@ impl Editor {
                 },
                 self.windows[self.active_window].desired_column,
                 count.unwrap_or(1),
-                self.dimensions().0,
+                self.text_metrics(),
             )
             .expect("resolved vertical motion");
             result.range.start = if (pos.line, pos.byte) <= (next.line, next.byte) {

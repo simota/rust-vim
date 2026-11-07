@@ -1,7 +1,6 @@
 use crate::{CommandLineEcho, Editor, Effect, Key, KeySource, QueuedKey, RequestId};
 use rv_core::{Buffer, IoError, UndoBranch};
 use unicode_segmentation::UnicodeSegmentation;
-use unicode_width::UnicodeWidthStr;
 
 pub(super) struct HistoryBackground {
     pub(super) buffer: Buffer,
@@ -27,6 +26,7 @@ pub struct HistoryOutput {
     shown: usize,
     page_end: usize,
     help: bool,
+    ambiwidth: crate::Ambiwidth,
 }
 impl HistoryOutput {
     pub fn lines(&self) -> &[String] {
@@ -47,14 +47,14 @@ impl HistoryOutput {
     pub fn more(&self) -> bool {
         self.shown < self.lines.len()
     }
-    fn wrap(lines: &[String], columns: u16) -> Vec<String> {
+    fn wrap(lines: &[String], columns: u16, ambiwidth: crate::Ambiwidth) -> Vec<String> {
         let columns = usize::from(columns).max(1);
         let mut output = Vec::new();
         for line in lines {
             let mut row = String::new();
             let mut width = 0;
             for glyph in line.graphemes(true) {
-                let glyph_width = glyph.width();
+                let glyph_width = ambiwidth.width(glyph);
                 if width + glyph_width > columns && !row.is_empty() {
                     output.push(std::mem::take(&mut row));
                     width = 0;
@@ -71,9 +71,15 @@ impl HistoryOutput {
         }
         output
     }
-    fn new(lines: Vec<String>, columns: u16, rows: u16, background: HistoryBackground) -> Self {
+    fn new(
+        lines: Vec<String>,
+        columns: u16,
+        rows: u16,
+        background: HistoryBackground,
+        ambiwidth: crate::Ambiwidth,
+    ) -> Self {
         let page_end = usize::from(rows.saturating_sub(1)).max(1);
-        let wrapped = Self::wrap(&lines, columns);
+        let wrapped = Self::wrap(&lines, columns, ambiwidth);
         let shown = wrapped.len().min(page_end);
         Self {
             background,
@@ -82,16 +88,21 @@ impl HistoryOutput {
             shown,
             page_end,
             help: false,
+            ambiwidth,
         }
     }
     fn append(&mut self, lines: Vec<String>, columns: u16) {
         self.raw_lines.extend(lines);
-        self.lines = Self::wrap(&self.raw_lines, columns);
+        self.lines = Self::wrap(&self.raw_lines, columns, self.ambiwidth);
         self.shown = self.lines.len().min(self.page_end);
+    }
+    pub(super) fn set_ambiwidth(&mut self, width: crate::Ambiwidth, columns: u16, rows: u16) {
+        self.ambiwidth = width;
+        self.resize(columns, rows);
     }
     pub(super) fn resize(&mut self, columns: u16, rows: u16) {
         let at_end = !self.more();
-        self.lines = Self::wrap(&self.raw_lines, columns);
+        self.lines = Self::wrap(&self.raw_lines, columns, self.ambiwidth);
         self.page_end = if at_end {
             self.lines.len()
         } else {
@@ -142,6 +153,7 @@ impl Editor {
             self.cols,
             self.rows,
             HistoryBackground::capture(self),
+            self.ambiwidth(),
         ));
     }
 
@@ -216,6 +228,7 @@ impl Editor {
                     self.cols,
                     self.rows,
                     HistoryBackground::capture(self),
+                    self.ambiwidth(),
                 ));
             } else {
                 let mut echo = CommandLineEcho::snapshot("", "Nothing to undo", self.cols);
@@ -315,6 +328,7 @@ impl Editor {
                 self.cols,
                 self.rows,
                 pending.background,
+                self.ambiwidth(),
             ));
         }
         if !pending.continuation.is_empty() {
