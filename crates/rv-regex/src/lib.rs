@@ -583,7 +583,8 @@ impl Regex {
                     options.keyword,
                     coordinator.guards,
                 )?
-                .with_regstart(regstart),
+                .with_regstart(regstart)
+                .with_native_start(regstart::native_hint(&ast.expr)),
             }
         } else {
             let prefilter = if boundaries || regstart.is_some() {
@@ -597,7 +598,8 @@ impl Regex {
             Engine::Linear {
                 prefilter,
                 matcher: word_nfa::WordNfa::compile(&template, options.keyword, emitter.guards)?
-                    .with_regstart(regstart),
+                    .with_regstart(regstart)
+                    .with_native_start(regstart::native_hint(&ast.expr)),
                 ascii_fast: ast.expr.ascii_candidate_safe(),
             }
         };
@@ -704,7 +706,9 @@ impl Regex {
                 matcher,
                 ascii_fast,
             } => {
-                let start = if let Some(prefilter) = prefilter {
+                let start = if let Some(prefilter) =
+                    prefilter.as_ref().filter(|_| !snapshot.has_raw_bytes())
+                {
                     let input = regex_cursor::Input::new(cursor::SnapshotCursor::new(
                         snapshot,
                         start,
@@ -746,7 +750,8 @@ impl Regex {
                         offset = next;
                         continue;
                     }
-                    if coordinator.has_regstart()
+                    if snapshot.has_raw_bytes()
+                        || coordinator.has_regstart()
                         || self.groups > 0
                         || self.starts > 0
                         || self.ends > 0
@@ -755,7 +760,13 @@ impl Regex {
                             .zip(text.chars().skip(1))
                             .any(|(a, b)| composition::joins(a, b))
                     {
-                        let line = rv_core::Buffer::new(text.clone()).snapshot();
+                        let line = rv_core::Buffer::with_empty_buffer(
+                            snapshot
+                                .text_range(offset..offset + text.len())
+                                .expect("line bytes"),
+                            false,
+                        )
+                        .snapshot();
                         let bounds = visual.as_ref().and_then(|bounds| {
                             (*bounds.end() >= offset && *bounds.start() <= offset + text.len())
                                 .then(|| {

@@ -103,6 +103,7 @@ impl Runtime<'_> {
 #[derive(Clone, Debug)]
 pub(super) struct WordNfa {
     regstart: Option<char>,
+    native_start: Option<char>,
     nfa: NFA,
     keyword: KeywordSet,
     guards: Vec<Option<Guard>>,
@@ -185,6 +186,8 @@ impl Active {
 #[derive(Clone)]
 struct Context<'a> {
     cursor: SnapshotCursor<'a>,
+    snapshot: &'a Snapshot,
+    alias: Option<u8>,
     at: usize,
     length: usize,
     previous_byte: Option<u8>,
@@ -210,13 +213,22 @@ impl<'a> Context<'a> {
         while let Some(at) = position.checked_sub(1) {
             let (text, offset) = snapshot.chunk_at_byte(at).expect("previous chunk");
             let prefix = &text[..position - offset];
-            let character = prefix.chars().next_back().expect("previous character");
+            let alias = position
+                .checked_sub(4)
+                .and_then(|at| snapshot.overlong_ascii_at(at));
+            let character = alias
+                .map(|value| char::from(if value == 10 { 0 } else { value }))
+                .unwrap_or_else(|| prefix.chars().next_back().expect("previous character"));
             if position == start {
                 previous_byte = prefix.as_bytes().last().copied();
                 previous_rune = Some(character);
             }
             before = class(keyword, character);
-            position -= character.len_utf8();
+            position -= if alias.is_some() {
+                4
+            } else {
+                character.len_utf8()
+            };
             if !rv_core::is_composing(character) || position == 0 {
                 break;
             }
@@ -230,6 +242,8 @@ impl<'a> Context<'a> {
         }
         let mut context = Self {
             cursor: SnapshotCursor::new(snapshot, start.min(snapshot.len_bytes()), final_newline),
+            snapshot,
+            alias: None,
             at: start,
             length: snapshot.len_bytes() + usize::from(final_newline),
             previous_byte,
@@ -246,23 +260,39 @@ impl<'a> Context<'a> {
         context
     }
     fn byte(&self) -> Option<u8> {
-        (self.at < self.length).then(|| self.cursor.chunk()[self.at - self.cursor.offset()])
+        if self.at >= self.length {
+            None
+        } else if self.alias == Some(0) {
+            (self.rune_end > self.at).then_some(b'\n')
+        } else if let Some(value) = self.alias {
+            Some(if value == 10 { 0 } else { value })
+        } else {
+            Some(self.cursor.chunk()[self.at - self.cursor.offset()])
+        }
     }
     fn boundary(&self) -> bool {
         self.byte().is_none_or(|b| b & 0xc0 != 0x80)
     }
     fn read_rune(&mut self) {
         if self.at == self.length {
+            self.alias = None;
             self.after = 0;
             self.composing = false;
             self.next_composing = false;
             self.current_rune = None;
             return;
         }
-        let character = self.cursor.text()[self.at - self.cursor.offset()..]
-            .chars()
-            .next()
-            .expect("current character");
+        self.alias = self.snapshot.overlong_ascii_at(self.at);
+        let character = if self.alias == Some(0) {
+            '\n'
+        } else if let Some(value) = self.alias {
+            char::from(if value == 10 { 0 } else { value })
+        } else {
+            self.cursor.text()[self.at - self.cursor.offset()..]
+                .chars()
+                .next()
+                .expect("current character")
+        };
         self.current_rune = Some(character);
         self.next_composing = rv_core::is_composing(character);
         self.composing = self.next_composing && self.at > 0 && self.previous_byte != Some(b'\n');
@@ -271,38 +301,76 @@ impl<'a> Context<'a> {
         } else {
             class(self.keyword, character)
         };
-        self.rune_end = self.at + character.len_utf8();
+        self.rune_end = if self.alias == Some(0) {
+            self.snapshot.next_line_start(self.at).unwrap_or(
+                if self.length > self.snapshot.len_bytes() {
+                    self.length
+                } else {
+                    self.at
+                },
+            )
+        } else {
+            self.at
+                + if self.alias.is_some() {
+                    4
+                } else {
+                    character.len_utf8()
+                }
+        };
     }
     fn advance(&mut self) {
-        self.previous_byte = self.byte();
-        self.at += 1;
-        if self.at < self.length && self.at == self.cursor.offset() + self.cursor.chunk().len() {
+        let width = if self.alias.is_some() {
+            self.rune_end - self.at
+        } else {
+            1
+        };
+        self.advance_source(width);
+    }
+    fn advance_source(&mut self, width: usize) {
+        let alias = self.alias;
+        self.previous_byte = if alias.is_some() && (alias != Some(0) || width == 4) {
+            Some(0x80)
+        } else {
+            self.byte()
+        };
+        self.at += width;
+        while self.at < self.length && self.at >= self.cursor.offset() + self.cursor.chunk().len() {
             assert!(self.cursor.advance(), "next snapshot chunk");
         }
-        if self.at == self.rune_end {
+        if self.at == self.rune_end || alias.is_some() {
             self.before = self.after;
             self.previous_rune = self.current_rune;
             self.read_rune();
         }
     }
     fn cluster_end(&self) -> usize {
+        if self.alias == Some(0) {
+            return self.rune_end;
+        }
         let mut cursor = self.cursor.clone();
         let mut at = self.at;
         let mut previous = None;
         while at < self.length {
-            if at == cursor.offset() + cursor.chunk().len() && !cursor.advance() {
-                break;
+            while at >= cursor.offset() + cursor.chunk().len() {
+                if !cursor.advance() {
+                    return at;
+                }
             }
-            let c = cursor.text()[at - cursor.offset()..]
-                .chars()
-                .next()
-                .expect("cluster scalar");
+            let alias = self.snapshot.overlong_ascii_at(at);
+            let c = alias
+                .map(|value| char::from(if value == 10 { 0 } else { value }))
+                .unwrap_or_else(|| {
+                    cursor.text()[at - cursor.offset()..]
+                        .chars()
+                        .next()
+                        .expect("cluster scalar")
+                });
             if let Some(previous) = previous
                 && !crate::composition::joins(previous, c)
             {
                 break;
             }
-            at += c.len_utf8();
+            at += if alias.is_some() { 4 } else { c.len_utf8() };
             if c == '\n' {
                 break;
             }
@@ -358,13 +426,20 @@ impl<'a> Context<'a> {
             if at >= end {
                 break;
             }
-            if at == cursor.offset() + cursor.chunk().len() && !cursor.advance() {
-                break;
+            while at >= cursor.offset() + cursor.chunk().len() {
+                if !cursor.advance() {
+                    return false;
+                }
             }
-            let c = cursor.text()[at - cursor.offset()..]
-                .chars()
-                .next()
-                .expect("cluster scalar");
+            let alias = self.snapshot.overlong_ascii_at(at);
+            let c = alias
+                .map(|value| char::from(if value == 10 { 0 } else { value }))
+                .unwrap_or_else(|| {
+                    cursor.text()[at - cursor.offset()..]
+                        .chars()
+                        .next()
+                        .expect("cluster scalar")
+                });
             if first {
                 if c == '\n' {
                     return false;
@@ -380,7 +455,7 @@ impl<'a> Context<'a> {
                 }
             }
             previous = c;
-            at += c.len_utf8();
+            at += if alias.is_some() { 4 } else { c.len_utf8() };
         }
         required.iter().all(|c| marks[..count].contains(c))
     }
@@ -517,6 +592,7 @@ impl WordNfa {
             .collect();
         Ok(Self {
             regstart: None,
+            native_start: None,
             source_slots,
             atom_out,
             nfa,
@@ -526,6 +602,10 @@ impl WordNfa {
     }
     pub fn with_regstart(mut self, regstart: Option<char>) -> Self {
         self.regstart = regstart;
+        self
+    }
+    pub fn with_native_start(mut self, start: Option<char>) -> Self {
+        self.native_start = start;
         self
     }
     pub fn has_regstart(&self) -> bool {
@@ -542,6 +622,14 @@ impl WordNfa {
         }
     }
     fn accepts_start(&self, context: &Context<'_>, active: &Active, line_start: usize) -> bool {
+        if context.snapshot.has_raw_bytes()
+            && let Some(first) = self.native_start
+            && first.is_ascii()
+            && context.alias.is_some()
+            && active.threads.is_empty()
+        {
+            return false;
+        }
         let Some(regstart) = self.regstart else {
             return true;
         };
@@ -1057,6 +1145,28 @@ impl WordNfa {
         }
         let mut found = None;
         loop {
+            if context.alias == Some(0) && self.native_start.is_some() && current.threads.is_empty()
+            {
+                context.advance_source(4);
+                step.next_start = context.at;
+                if self.accepts_start(&context, &current, line_start) {
+                    self.closure(
+                        &mut current,
+                        Thread {
+                            state: self.nfa.start_anchored(),
+                            slots: empty.clone(),
+                            scalar_origin: None,
+                            wake: None,
+                            capture_at: None,
+                            pending: None,
+                        },
+                        &context,
+                        &step,
+                        runtime,
+                    )?;
+                }
+                continue;
+            }
             let byte = context.byte();
             if byte.is_some() && context.at == step.next_start {
                 step.short = current

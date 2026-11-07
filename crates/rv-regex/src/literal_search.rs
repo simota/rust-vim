@@ -57,7 +57,10 @@ impl LiteralSearch {
                     matches = false;
                     break;
                 }
-                let (actual, width) = scalar(snapshot, end);
+                let (actual, width) = snapshot
+                    .overlong_ascii_at(end)
+                    .map(|value| (char::from(value), 4))
+                    .unwrap_or_else(|| scalar(snapshot, end));
                 if actual == '\n' || casefold::fold(expected) != casefold::fold(actual) {
                     matches = false;
                     break;

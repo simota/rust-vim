@@ -95,3 +95,7 @@ pub(super) fn hint(expr: &Expr, ignore_case: bool) -> Option<char> {
     // scalar comparison. All other starting characters need no extra condition.
     (c.is_ascii_alphabetic() && crate::casefold::has_non_ascii_equivalent(c)).then_some(c)
 }
+
+pub(super) fn native_hint(expr: &Expr) -> Option<char> {
+    first(vec![Part::Expr(expr)], 0).filter(|c| *c != '\n' && *c != '\0')
+}

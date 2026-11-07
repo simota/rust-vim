@@ -100,6 +100,29 @@ pub struct Snapshot {
 }
 
 impl Snapshot {
+    pub fn next_line_start(&self, byte: usize) -> Option<usize> {
+        if byte > self.len_bytes() {
+            return None;
+        }
+        let next = self.rope.byte_to_line(byte) + 1;
+        self.rope
+            .get_line(next)
+            .map(|_| self.rope.line_to_byte(next))
+    }
+    pub fn has_raw_bytes(&self) -> bool {
+        !self.raw.is_empty()
+    }
+    /// 原byteとして保持された非正規ASCIIと、その格納位置を対応させる。
+    pub fn overlong_ascii_at(&self, byte: usize) -> Option<u8> {
+        if !self.raw.contains(&byte) || !self.raw.contains(&(byte + 2)) {
+            return None;
+        }
+        let character = self.rope.byte_to_char(byte);
+        let first = self.rope.char(character) as u32;
+        let second = self.rope.char(character + 1) as u32;
+        (matches!(first, 0xc0 | 0xc1) && (0x80..=0xbf).contains(&second))
+            .then_some((((first & 1) << 6) | (second & 63)) as u8)
+    }
     /// 行範囲だけを保存するための不変ビュー。末尾LFはFileOptionsで管理する。
     pub fn select_lines(&self, lines: Range<usize>) -> Option<Self> {
         if lines.start >= lines.end || lines.end > self.line_count() {

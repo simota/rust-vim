@@ -67,3 +67,5 @@ Exのコマンド名、省略形とbar/comment属性は固定Vim8.2.3995のsrc/e
 非正規UTF8の描画と希望桁は、固定Vim 8.2.3995のsrc/drawline.c（overlong ASCII/非印字文字の表示）、src/charset.c（getvcol/win_chartabsizeのタブと先行セル）、src/mbyte.c（utf_ptr2cells/utf_char2cells）の挙動と、screenstring/winline/wincolの実画面観測を参照してRustで実装した。元ライセンスはlicenses/Vim.txtに保持する。EngineのTextCellsとViewの2種類の座標は既存Frame/表示索引へ適応し、保存本文や原バイトを置換しない。比較用には既存TUIテストで使うvt100 0.15の公開APIをRootのdev依存からも利用し、実際の端末出力を観測する。新しいpackage/versionは追加していない。
 
 非正規ASCIIのUTF-8候補受理、BOMの棄却時の再読込、BOMだけの空ファイルは、固定Vim 8.2.3995のsrc/fileio.cのreadfileと、元65,792入力および追加1,294入力の実ファイル観測を参照した。Rustの復号はstd::strの検証と既存ByteTextの原バイト保持を組み合わせ、BOMを除去する候補を限定する。元ライセンスはlicenses/Vim.txtに保持する。
+
+非正規ASCIIの検索は、固定Vim 8.2.3995のsrc/regexp_nfa.c（nfa_get_regstart、curcと行末遷移）、src/regexp.c/src/strings.c（ASCII候補のbyte走査）、src/search.cとsrc/evalfunc.c（SEARCH_COLとsearchposのzフラグ）を参照した。NFAは既存RustのContext/Thompson実行へ文字値と格納範囲を適応し、全体の正規化は行わない。元ライセンスはlicenses/Vim.txtに保持する。

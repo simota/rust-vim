@@ -2,7 +2,7 @@
 set -eu
 cargo build --workspace --all-features --locked
 cargo build -p rv-engine --example diff-driver --example mark-driver --example byte-motion-driver --locked
-cargo build -p rust-vim --example codec-driver --example byte-view-driver --locked
+cargo build -p rust-vim --example codec-driver --example byte-view-driver --example byte-regex-driver --locked
 cargo build -p rust-vim --example clipboard-driver --example ex-driver --example filename-driver --example filename-modifier-driver --example environment-driver --example glob-driver --example glob-path-driver --example shell-glob-driver --example filename-selection-driver --example filename-pattern-driver --example shell-option-driver --example regex-driver --example posix-driver --example incsearch-driver --example keyword-driver --locked
 cargo fmt --all --check
 cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
@@ -28,6 +28,7 @@ python3 scripts/differential-codec.py
 python3 scripts/differential-overlong-codec.py
 python3 scripts/differential-overlong-motions.py
 python3 scripts/differential-overlong-view.py
+python3 scripts/differential-overlong-regex.py
 python3 scripts/differential-search-address.py
 python3 scripts/differential-search.py
 python3 scripts/differential-ex-read.py
