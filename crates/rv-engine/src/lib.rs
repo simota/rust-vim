@@ -24,7 +24,7 @@ pub use ex::{ExHandler, ExWarningPolicy, MessageAcknowledgement, ResolvedFilenam
 pub use options::{
     BelowMinimum, OPTION_DEFS, OptionDef, OptionScope, OptionTarget, OptionValue, option_definition,
 };
-pub use shell::{FilterResult, ShellIoMode, shell_status_message};
+pub use shell::{FilterResult, ShellIoMode, ShellIoOptions, shell_status_message};
 mod line_operation;
 mod line_transfer;
 pub use line_transfer::LineTransfer;
@@ -209,6 +209,7 @@ pub enum Effect {
         lines: std::ops::Range<usize>,
         options: rv_core::FileOptions,
         mode: ShellIoMode,
+        shell_io: ShellIoOptions,
     },
     RunShell {
         request: RequestId,

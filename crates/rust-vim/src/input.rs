@@ -132,6 +132,9 @@ impl InputState {
         self.ready.extend(self.decoder.push(bytes));
         self.timer_dirty = true;
     }
+    pub(crate) fn prepend(&mut self, key: DecodedInput) {
+        self.ready.push_front(key);
+    }
     pub fn pop(&mut self) -> Option<DecodedInput> {
         self.ready.pop_front()
     }

@@ -12,6 +12,21 @@ struct PendingFilter {
     lines: std::ops::Range<usize>,
     mode: ShellIoMode,
     cursor: rv_core::Pos,
+    temporary: bool,
+    operation_columns: [usize; 2],
+}
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ShellIoOptions {
+    pub temporary: bool,
+    pub redirect: std::ffi::OsString,
+}
+impl Default for ShellIoOptions {
+    fn default() -> Self {
+        Self {
+            temporary: true,
+            redirect: ">%s 2>&1".into(),
+        }
+    }
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ShellIoMode {
@@ -204,6 +219,16 @@ impl Editor {
             self.pending_shell = None;
             return Ok(Vec::new());
         }
+        let temporary = matches!(
+            self.option("shelltemp"),
+            Some(crate::OptionValue::Bool(true))
+        );
+        let operation_columns = ['[', ']'].map(|name| {
+            self.buffer()
+                .mark(name)
+                .and_then(|pos| self.buffer().native_byte_column(pos))
+                .unwrap_or(0)
+        });
         self.pending_shell.as_mut().expect("shell request").filter = Some(PendingFilter {
             buffer: self.windows[self.active_window].buffer,
             window: self.active_window,
@@ -211,10 +236,16 @@ impl Editor {
             lines: lines.clone(),
             mode,
             cursor: self.windows[self.active_window].cursor,
+            temporary,
+            operation_columns,
         });
         if mode == ShellIoMode::Read {
             let cursor = rv_core::Pos {
-                line: lines.start,
+                line: if temporary {
+                    lines.start
+                } else {
+                    lines.end.saturating_sub(1)
+                },
                 byte: 0,
             };
             self.set_cursor(cursor);
@@ -228,14 +259,14 @@ impl Editor {
         }
         if mode == ShellIoMode::Write {
             let id = self.windows[self.active_window].buffer;
-            self.buffers[id].set_operation_marks(
+            self.buffers[id].set_native_operation_marks(
                 rv_core::Pos {
                     line: lines.start,
-                    byte: 0,
+                    byte: if temporary { 0 } else { operation_columns[0] },
                 },
                 rv_core::Pos {
                     line: lines.end - 1,
-                    byte: 0,
+                    byte: if temporary { 0 } else { operation_columns[1] },
                 },
             );
         }
@@ -257,6 +288,13 @@ impl Editor {
             lines,
             options,
             mode,
+            shell_io: ShellIoOptions {
+                temporary,
+                redirect: match self.option("shellredir").expect("shellredir") {
+                    crate::OptionValue::Str(value) => value.clone(),
+                    _ => unreachable!("string option"),
+                },
+            },
         }])
     }
     pub(super) fn finish_filter(
@@ -346,7 +384,14 @@ impl Editor {
                             inserted,
                         },
                         undo_save: UndoSave::Save,
-                        cursor_before: Pos { line: at, byte: 0 },
+                        cursor_before: Pos {
+                            line: if filter.temporary {
+                                at
+                            } else {
+                                filter.lines.end - 1
+                            },
+                            byte: 0,
+                        },
                         cursor_after: Pos { line: at, byte: 0 },
                     })
                 });
@@ -357,6 +402,23 @@ impl Editor {
                         .checked_sub(1)
                         .map(|line| Pos { line, byte: 0 }),
                 );
+                if !filter.temporary {
+                    self.buffers[id].set_native_operation_marks(
+                        Pos {
+                            line: at,
+                            byte: filter.operation_columns[0],
+                        },
+                        (at + inserted)
+                            .checked_sub(1)
+                            .map_or(Pos::default(), |line| Pos {
+                                line,
+                                byte: filter.operation_columns[1],
+                            }),
+                    );
+                    if at + inserted == 0 {
+                        self.buffers[id].set_operation_marks(Pos { line: at, byte: 0 }, None);
+                    }
+                }
                 self.buffers[id].set_change_mark(Pos { line: at, byte: 0 });
                 self.set_cursor(Pos { line: at, byte: 0 });
                 self.execute_motion(crate::Motion::FirstNonBlank, None);
@@ -384,14 +446,22 @@ impl Editor {
             pending.lines.start
         };
         if pending.mode == ShellIoMode::Write {
-            self.buffers[id].set_operation_marks(
+            self.buffers[id].set_native_operation_marks(
                 Pos {
                     line: after,
-                    byte: 0,
+                    byte: if pending.temporary {
+                        0
+                    } else {
+                        pending.operation_columns[0]
+                    },
                 },
                 Pos {
                     line: pending.lines.end - 1,
-                    byte: 0,
+                    byte: if pending.temporary {
+                        0
+                    } else {
+                        pending.operation_columns[1]
+                    },
                 },
             );
             self.set_cursor(pending.cursor);
@@ -440,6 +510,12 @@ impl Editor {
                 byte: 0,
             });
         }
+        if !pending.temporary && count == 0 {
+            self.buffers[id].set_change_mark(Pos {
+                line: after,
+                byte: 0,
+            });
+        }
         self.buffers[id].clear_operation_marks();
         self.buffers[id].set_operation_marks(
             Pos {
@@ -451,6 +527,18 @@ impl Editor {
                 byte: 0,
             },
         );
+        if !pending.temporary {
+            self.buffers[id].set_native_operation_marks(
+                Pos {
+                    line: after,
+                    byte: pending.operation_columns[0],
+                },
+                Pos {
+                    line: (after + count).saturating_sub(1),
+                    byte: pending.operation_columns[1],
+                },
+            );
+        }
         if after + count == 0 {
             self.buffers[id].clear_operation_marks();
             self.buffers[id].set_mark('[', Pos::default());
@@ -461,6 +549,8 @@ impl Editor {
                 .min(self.buffer().line_count() - 1),
             byte: 0,
         });
-        self.execute_motion(crate::Motion::FirstNonBlank, None);
+        if after + count > 0 {
+            self.execute_motion(crate::Motion::FirstNonBlank, None);
+        }
     }
 }

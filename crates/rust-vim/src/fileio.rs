@@ -1,10 +1,13 @@
 //! ファイルの復号・符号化と保存。
 mod filename;
 mod filter;
+mod pipe;
 pub use filter::{
-    FilterOutput, prepare_filter_command, prepare_shell_io_command, run_filter_command,
-    run_shell_io_command,
+    FilterOutput, ShellIoConfig, prepare_filter_command, prepare_shell_io_command,
+    prepare_shell_io_command_configured, run_filter_command, run_shell_io_command,
+    run_shell_io_command_configured, run_shell_io_command_controlled,
 };
+pub use pipe::PipeInput;
 mod option;
 pub use option::{expand_option_environment, option_user_home};
 mod glob;

@@ -275,6 +275,38 @@ pub fn run_shell_io_snapshot(
     cwd: &std::path::Path,
     mode: rv_engine::ShellIoMode,
 ) -> Result<rv_engine::FilterResult, IoError> {
+    run_shell_io_snapshot_configured(
+        settings,
+        shellquote,
+        script,
+        input,
+        cwd,
+        crate::fileio::ShellIoConfig {
+            mode,
+            options: &rv_engine::ShellIoOptions::default(),
+        },
+    )
+}
+pub fn run_shell_io_snapshot_configured(
+    settings: crate::fileio::ExpansionShell<'_>,
+    shellquote: &OsStr,
+    script: &OsStr,
+    input: FilterInput<'_>,
+    cwd: &std::path::Path,
+    config: crate::fileio::ShellIoConfig<'_>,
+) -> Result<rv_engine::FilterResult, IoError> {
+    run_shell_io_snapshot_controlled(settings, shellquote, script, input, cwd, config, None)
+}
+fn run_shell_io_snapshot_controlled(
+    settings: crate::fileio::ExpansionShell<'_>,
+    shellquote: &OsStr,
+    script: &OsStr,
+    input: FilterInput<'_>,
+    cwd: &std::path::Path,
+    config: crate::fileio::ShellIoConfig<'_>,
+    terminal: Option<crate::fileio::PipeInput<'_>>,
+) -> Result<rv_engine::FilterResult, IoError> {
+    let mode = config.mode;
     let bytes = if mode == rv_engine::ShellIoMode::Read {
         None
     } else {
@@ -284,7 +316,11 @@ pub fn run_shell_io_snapshot(
             .ok_or_else(|| IoError("filterの行範囲が不正です".into()))?;
         let mut options = input.options;
         options.endofline = true;
-        let bytes = if snapshot.is_empty_buffer() {
+        let bytes = if !config.options.temporary {
+            let mut bytes = snapshot.byte_text().to_bytes();
+            bytes.push(b'\n');
+            bytes
+        } else if snapshot.is_empty_buffer() {
             Vec::new()
         } else {
             crate::fileio::encode(snapshot.byte_text(), options)
@@ -292,18 +328,29 @@ pub fn run_shell_io_snapshot(
         };
         Some(bytes)
     };
-    let output = crate::fileio::run_shell_io_command(
+    let output = crate::fileio::run_shell_io_command_controlled(
         settings,
         shellquote,
         script,
         bytes.as_deref(),
         cwd,
-        mode,
+        config,
+        terminal,
     )?;
     let text = if output.output.is_empty() {
         None
-    } else {
+    } else if config.options.temporary {
         Some(crate::fileio::decode(&output.output).text)
+    } else {
+        let mut bytes = Vec::new();
+        for (at, line) in output.output.split_inclusive(|b| *b == b'\n').enumerate() {
+            if at > 0 {
+                bytes.push(b'\n');
+            }
+            let line = line.strip_suffix(b"\n").unwrap_or(line);
+            bytes.extend_from_slice(line.strip_suffix(b"\r").unwrap_or(line));
+        }
+        Some(rv_core::ByteText::from_bytes(&bytes))
     };
     Ok(rv_engine::FilterResult {
         status: output.status,
@@ -351,21 +398,97 @@ pub fn run_shell_io_interactive_with_ack<K>(
     script: &OsStr,
     filter: FilterInput<'_>,
     mode: rv_engine::ShellIoMode,
+    acknowledge: impl FnMut() -> io::Result<Option<K>>,
+) -> io::Result<FilterResponse<K>> {
+    run_shell_io_interactive_configured_with_ack(
+        terminal,
+        settings,
+        shellquote,
+        script,
+        filter,
+        crate::fileio::ShellIoConfig {
+            mode,
+            options: &rv_engine::ShellIoOptions::default(),
+        },
+        acknowledge,
+    )
+}
+pub fn run_shell_io_interactive_configured_with_ack<K>(
+    terminal: &Terminal,
+    settings: crate::fileio::ExpansionShell<'_>,
+    shellquote: &OsStr,
+    script: &OsStr,
+    filter: FilterInput<'_>,
+    config: crate::fileio::ShellIoConfig<'_>,
     mut acknowledge: impl FnMut() -> io::Result<Option<K>>,
 ) -> io::Result<FilterResponse<K>> {
+    let mut read = |_, _| Ok(crate::input::RawRead::Timeout);
+    let mut unread = |_: &[u8]| {};
+    run_shell_io_interactive_configured_with_input(
+        terminal,
+        settings,
+        shellquote,
+        script,
+        filter,
+        config,
+        ShellIoInput {
+            read: &mut read,
+            unread: &mut unread,
+            acknowledge: &mut acknowledge,
+        },
+    )
+}
+pub struct ShellIoInput<'a, K> {
+    pub read:
+        &'a mut dyn FnMut(Option<std::time::Duration>, usize) -> io::Result<crate::input::RawRead>,
+    pub unread: &'a mut dyn FnMut(&[u8]),
+    pub acknowledge: &'a mut dyn FnMut() -> io::Result<Option<K>>,
+}
+pub fn run_shell_io_interactive_configured_with_input<K>(
+    terminal: &Terminal,
+    settings: crate::fileio::ExpansionShell<'_>,
+    shellquote: &OsStr,
+    script: &OsStr,
+    filter: FilterInput<'_>,
+    config: crate::fileio::ShellIoConfig<'_>,
+    input: ShellIoInput<'_, K>,
+) -> io::Result<FilterResponse<K>> {
+    let mode = config.mode;
     let mut signals = ShellSignals::ignore()?;
     let cwd = std::env::current_dir()?;
     let result = terminal.with_cooked_mode(|| {
-        let result = run_shell_io_snapshot(settings, shellquote, script, filter, &cwd, mode);
+        let mut echoed_input = false;
+        let mut read = |wait, maximum| {
+            let packet = (input.read)(wait, maximum)?;
+            echoed_input |=
+                matches!(&packet, crate::input::RawRead::Bytes(bytes) if !bytes.is_empty());
+            Ok(packet)
+        };
+        let result = run_shell_io_snapshot_controlled(
+            settings,
+            shellquote,
+            script,
+            filter,
+            &cwd,
+            config,
+            Some(crate::fileio::PipeInput {
+                read: &mut read,
+                unread: input.unread,
+            }),
+        );
         let message = match &result {
             Ok(result) => rv_engine::shell_status_message(result.status, settings.program),
             Err(error) => Some(error.0.clone()),
         };
-        let needs_ack = message.is_some() || mode == rv_engine::ShellIoMode::Write;
+        let needs_ack = message.is_some() || mode == rv_engine::ShellIoMode::Write || echoed_input;
         if let Some(message) = message {
             writeln!(io::stdout(), "{message}")?;
         }
-        let next_key = if needs_ack { acknowledge()? } else { None };
+        let next_key = if needs_ack {
+            (input.acknowledge)()?
+        } else {
+            None
+        };
         Ok(FilterResponse { result, next_key })
     });
     let restored = signals.restore();

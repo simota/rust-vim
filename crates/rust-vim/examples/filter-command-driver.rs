@@ -6,7 +6,11 @@ use std::{
 };
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut input = String::new();
-    std::io::stdin().read_to_string(&mut input)?;
+    if let Some(path) = std::env::args_os().nth(1) {
+        input = std::fs::read_to_string(path)?;
+    } else {
+        std::io::stdin().read_to_string(&mut input)?;
+    }
     let input: serde_json::Value = serde_json::from_str(&input)?;
     let bytes = |key: &str| -> Result<OsString, serde_json::Error> {
         Ok(OsString::from_vec(serde_json::from_value(
@@ -27,7 +31,30 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         xquote: &quote,
         xescape: &escape,
     };
-    let result = rust_vim::fileio::run_filter_command(settings, &shq, &script, &body, &cwd);
+    let options = rv_engine::ShellIoOptions {
+        temporary: input["temporary"].as_bool().unwrap_or(true),
+        redirect: if input.get("redirect").is_some() {
+            bytes("redirect")?
+        } else {
+            ">%s 2>&1".into()
+        },
+    };
+    let mode = match input["mode"].as_str() {
+        Some("read") => rv_engine::ShellIoMode::Read,
+        Some("write") => rv_engine::ShellIoMode::Write,
+        _ => rv_engine::ShellIoMode::Replace,
+    };
+    let result = rust_vim::fileio::run_shell_io_command_configured(
+        settings,
+        &shq,
+        &script,
+        (mode != rv_engine::ShellIoMode::Read).then_some(body.as_slice()),
+        &cwd,
+        rust_vim::fileio::ShellIoConfig {
+            mode,
+            options: &options,
+        },
+    );
     let value = match result {
         Ok(result) => serde_json::json!({"code":result.status.code(),"output":result.output}),
         Err(error) => serde_json::json!({"error":error.0}),

@@ -24,12 +24,13 @@ impl Driver {
                     lines,
                     options,
                     mode,
+                    shell_io,
                 } => Event::FilterDone {
                     request,
                     result: env::current_dir()
                         .map_err(|error| rv_core::IoError(error.to_string()))
                         .and_then(|cwd| {
-                            rust_vim::shell::run_shell_io_snapshot(
+                            rust_vim::shell::run_shell_io_snapshot_configured(
                                 rust_vim::fileio::ExpansionShell {
                                     program: &shell,
                                     command_flag: &command_flag,
@@ -44,7 +45,10 @@ impl Driver {
                                     options,
                                 },
                                 &cwd,
-                                mode,
+                                rust_vim::fileio::ShellIoConfig {
+                                    mode,
+                                    options: &shell_io,
+                                },
                             )
                         }),
                 },

@@ -31,6 +31,7 @@ fn submit(
             lines,
             options,
             mode,
+            shell_io,
         } => {
             let cwd = std::env::current_dir();
             spawn_worker(sender, move || {
@@ -39,7 +40,7 @@ fn submit(
                     result: cwd
                         .map_err(|error| rv_core::IoError(error.to_string()))
                         .and_then(|cwd| {
-                            crate::shell::run_shell_io_snapshot(
+                            crate::shell::run_shell_io_snapshot_configured(
                                 crate::fileio::ExpansionShell {
                                     program: &shell,
                                     command_flag: &command_flag,
@@ -54,7 +55,10 @@ fn submit(
                                     options,
                                 },
                                 &cwd,
-                                mode,
+                                crate::fileio::ShellIoConfig {
+                                    mode,
+                                    options: &shell_io,
+                                },
                             )
                         }),
                 })
@@ -411,9 +415,7 @@ pub fn run(
             if let Ok((cols, rows)) = rv_tui::size() {
                 let _ = sender.send(Ok(Event::Resize { cols, rows }));
             }
-            if let Some(event) = next_key.and_then(decoded_event) {
-                let _ = sender.send(Ok(event));
-            }
+            input.borrow_mut().resume_after_shell(next_key);
             false
         } else if let Effect::RunFilter {
             request,
@@ -427,9 +429,23 @@ pub fn run(
             lines,
             options,
             mode,
+            shell_io,
         } = effect
         {
-            let response = crate::shell::run_shell_io_interactive_with_ack(
+            let mut acknowledge = || {
+                if mode == rv_engine::ShellIoMode::Write && editor.global_is_active() {
+                    deferred_shell_ack.set(true);
+                    return Ok(None);
+                }
+                let mut input = input.borrow_mut();
+                input.state.refresh(editor);
+                input.acknowledge(editor.terminal_input_timeout())
+            };
+            let mut read = |wait, maximum| input.borrow_mut().raw.read_packet(wait, maximum);
+            // Vim 8.2 restores ui_inchar_undo only in GUI builds. The fixed
+            // Linux terminal reference discards the child's unused raw bytes.
+            let mut unread = |_: &[u8]| {};
+            let response = crate::shell::run_shell_io_interactive_configured_with_input(
                 &terminal,
                 crate::fileio::ExpansionShell {
                     program: &shell,
@@ -444,15 +460,14 @@ pub fn run(
                     lines,
                     options,
                 },
-                mode,
-                || {
-                    if mode == rv_engine::ShellIoMode::Write && editor.global_is_active() {
-                        deferred_shell_ack.set(true);
-                        return Ok(None);
-                    }
-                    let mut input = input.borrow_mut();
-                    input.state.refresh(editor);
-                    input.acknowledge(editor.terminal_input_timeout())
+                crate::fileio::ShellIoConfig {
+                    mode,
+                    options: &shell_io,
+                },
+                crate::shell::ShellIoInput {
+                    read: &mut read,
+                    unread: &mut unread,
+                    acknowledge: &mut acknowledge,
                 },
             );
             let (result, next_key) = match response {
@@ -463,9 +478,7 @@ pub fn run(
             if let Ok((cols, rows)) = rv_tui::size() {
                 let _ = sender.send(Ok(Event::Resize { cols, rows }));
             }
-            if let Some(event) = next_key.and_then(decoded_event) {
-                let _ = sender.send(Ok(event));
-            }
+            input.borrow_mut().resume_after_shell(next_key);
             false
         } else {
             submit(effect, &sender, clipboard.sender(), &expansions, &search)
@@ -519,9 +532,7 @@ pub fn run(
                 input.acknowledge(editor.terminal_input_timeout())
             })?;
             previous = None;
-            if let Some(event) = next_key.and_then(decoded_event) {
-                let _ = sender.send(Ok(event));
-            }
+            input.borrow_mut().resume_after_shell(next_key);
         }
         renderer.prepare(&mut editor);
         renderer.render(&editor, &mut frame);
@@ -572,6 +583,13 @@ struct InputReader {
     prefer_input: bool,
 }
 impl InputReader {
+    fn resume_after_shell(&mut self, key: Option<DecodedInput>) {
+        if let Some(key) = key {
+            self.state.prepend(key);
+        }
+        // Deliver the queued completion before resuming buffered terminal input.
+        self.prefer_input = false;
+    }
     fn key(&mut self) -> Option<Event> {
         while let Some(decoded) = self.state.pop() {
             if let Some(event) = decoded_event(decoded) {
@@ -1096,5 +1114,43 @@ mod input_fairness_tests {
         let second = next_event(&receiver, &sender, &input, &mut editor, false).unwrap();
         assert!([first.clone(), second.clone()].contains(&Some(Event::Key(Key::Char('\x03')))));
         assert!([first, second].contains(&Some(Event::ContinueInput)));
+    }
+}
+
+#[cfg(test)]
+mod shell_resume_tests {
+    use super::*;
+    use std::os::unix::net::UnixStream;
+
+    #[test]
+    fn shell_completion_precedes_the_ack_key_and_its_remaining_input() {
+        let (source, _peer) = UnixStream::pair().unwrap();
+        let mut reader = InputReader {
+            raw: RawInput::from_fd(source).unwrap(),
+            state: InputState::default(),
+            eof: false,
+            prefer_input: true,
+        };
+        reader.state.push(b":wq\r");
+        let colon = reader.state.pop().unwrap();
+        reader.resume_after_shell(Some(colon));
+        let input = RefCell::new(reader);
+        let (sender, receiver) = mpsc::channel();
+        sender
+            .send(Ok(Event::Resize { cols: 80, rows: 24 }))
+            .unwrap();
+        let mut editor = Editor::default();
+        assert!(matches!(
+            next_event(&receiver, &sender, &input, &mut editor, false).unwrap(),
+            Some(Event::Resize { .. })
+        ));
+        assert_eq!(
+            next_event(&receiver, &sender, &input, &mut editor, false).unwrap(),
+            Some(Event::Key(Key::Char(':')))
+        );
+        assert_eq!(
+            next_event(&receiver, &sender, &input, &mut editor, false).unwrap(),
+            Some(Event::Key(Key::Char('w')))
+        );
     }
 }

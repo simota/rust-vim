@@ -1340,3 +1340,14 @@ literal高速経路のbyte終端がUTF-8途中/行外となる場合は、以前
 - Writeは保存通知を流用せず本文/undo/保存状態を保持し、子へ範囲byteを渡す。ACKは実端末の同一readerで扱い、headless比較には回答キーを編集として混ぜない。shelltemp/shellredirと追加codec/UIを接続するときに見直す。
 
 - global内WriteのACKはPTYでNative=2child後1ACK/Root=1child毎ACKという差を確認した。Rootはglobal終了までACKをまとめ、入力readerを増やさず既存Terminalのcooked scopeと親signal保護を再利用する。75状態比較の誤った2回答を実PTYに基づき1回答へ訂正し、PTYにも2child-before-ACK/2度目promptなしのassertを追加する。
+
+
+## 2026-11-08: シェル設定を要求へ所有し、pipeでは同じ端末readerを借りる
+
+- Nativeの24設定/66状態/28byte観測と追加比較を根拠に、ShellIoOptionsをRunFilterへ所有して渡す。従来APIは既定wrapperとして維持し、Rootへ借用ShellIoConfigを渡す。EngineへOS操作を入れず、mutableな設定をワーカー側で読み直さない。
+- srrは起動時shell名で初期化し、runtime set shには追従しない。明示設定を保つ状態を持つ。fish groupingもNativeのraw shell名を使い、argv解除後の名前に置き換えない。
+- noshelltempの全方向でchild stdin/stdoutはpipe、stderrは継承する。Nativeの入力送信/出力転送に合わせ、Rootのnonblocking pollと同じRawInputのcallbackで処理する。低レベルAPIは未消費byteをcallbackへ返すが、Mainは固定Nativeの非GUI条件に合わせて破棄する。Nativeの実syscall traceは子へ1byteだけ送った後の残りを通常編集へ戻さず、新しいACK入力まで待つ。ui_incharでの再利用はFEAT_GUIの条件内にある。物理入力をechoしたReadは成功時もACKする。子の早期終了は部分出力を採用し、一時的なInterruptedは子の失敗にしない。
+- pipeはfileencodingsによる出力再判定をせず、内部原byteとBOMを保ち、末尾CRを除く。tempfileの文字コード比較は設計書のutf-8,cp932,euc-jp,latin1をNativeへ明示する。前turnのvanilla Native byte観測とは条件を分け、上書きや成功の振替をしない。
+- pipe Read/Replaceのundo cursorと操作mark列、空Readの変更markはNative固有の経路として保持する。codec/++/先読み済み入力/画面等を接続するときに追加検証し、M3全体の完了へ広げない。
+
+- shellのexec失敗はpipeの読込/置換にもstatus122と空出力を反映する。Rootのspawnで報告されるENOENT/EACCES等だけをこの終了結果へ変え、pipe生成・fork資源の失敗はIoErrorのままにする。Native実測9全状態/undo/redoとRootの両errno×3modeで固定する。

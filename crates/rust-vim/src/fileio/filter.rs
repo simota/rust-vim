@@ -13,6 +13,11 @@ pub struct FilterOutput {
     pub output: Vec<u8>,
 }
 
+#[derive(Clone, Copy)]
+pub struct ShellIoConfig<'a> {
+    pub mode: rv_engine::ShellIoMode,
+    pub options: &'a rv_engine::ShellIoOptions,
+}
 /// Build Vim's Unix filter redirections before applying shq/sxq/sxe.
 /// Paths must be absolute and shell-safe, as are the runner's private names.
 pub fn prepare_filter_command(
@@ -42,8 +47,41 @@ pub fn prepare_shell_io_command(
     cwd: &Path,
     mode: rv_engine::ShellIoMode,
 ) -> Result<Command, IoError> {
-    let shell = prepare_shell_command(settings, OsStr::new(""), OsStr::new(""), cwd)?;
-    let fish = Path::new(shell.get_program()).file_name() == Some(OsStr::new("fish"));
+    prepare_shell_io_command_configured(
+        settings,
+        shellquote,
+        script,
+        input,
+        output,
+        cwd,
+        ShellIoConfig {
+            mode,
+            options: &rv_engine::ShellIoOptions::default(),
+        },
+    )
+}
+pub fn prepare_shell_io_command_configured(
+    settings: ExpansionShell<'_>,
+    shellquote: &OsStr,
+    script: &OsStr,
+    input: &Path,
+    output: &Path,
+    cwd: &Path,
+    config: ShellIoConfig<'_>,
+) -> Result<Command, IoError> {
+    if !config.options.temporary {
+        return prepare_shell_command(settings, shellquote, script, cwd);
+    }
+    let mode = config.mode;
+    use std::os::unix::ffi::OsStrExt;
+    let first = settings
+        .program
+        .as_os_str()
+        .as_bytes()
+        .split(|b| matches!(b, b' ' | b'\t'))
+        .next()
+        .expect("first shell word");
+    let fish = first.rsplit(|b| *b == b'/').next() == Some(b"fish".as_slice());
     let mut command = OsString::from(if fish { "begin; " } else { "(" });
     command.push(script);
     command.push(if fish { "; end" } else { ")" });
@@ -52,9 +90,7 @@ pub fn prepare_shell_io_command(
         command.push(input);
     }
     if mode != rv_engine::ShellIoMode::Write {
-        command.push(">");
-        command.push(output);
-        command.push(" 2>&1");
+        command.push(redirection(&config.options.redirect, output));
     }
     prepare_shell_command(settings, shellquote, &command, cwd)
 }
@@ -84,6 +120,49 @@ pub fn run_shell_io_command(
     cwd: &Path,
     mode: rv_engine::ShellIoMode,
 ) -> Result<FilterOutput, IoError> {
+    run_shell_io_command_configured(
+        settings,
+        shellquote,
+        script,
+        input,
+        cwd,
+        ShellIoConfig {
+            mode,
+            options: &rv_engine::ShellIoOptions::default(),
+        },
+    )
+}
+pub fn run_shell_io_command_configured(
+    settings: ExpansionShell<'_>,
+    shellquote: &OsStr,
+    script: &OsStr,
+    input: Option<&[u8]>,
+    cwd: &Path,
+    config: ShellIoConfig<'_>,
+) -> Result<FilterOutput, IoError> {
+    run_shell_io_command_controlled(settings, shellquote, script, input, cwd, config, None)
+}
+pub fn run_shell_io_command_controlled(
+    settings: ExpansionShell<'_>,
+    shellquote: &OsStr,
+    script: &OsStr,
+    input: Option<&[u8]>,
+    cwd: &Path,
+    config: ShellIoConfig<'_>,
+    terminal: Option<super::PipeInput<'_>>,
+) -> Result<FilterOutput, IoError> {
+    if !config.options.temporary {
+        return super::pipe::run_pipe_command(
+            settings,
+            shellquote,
+            script,
+            input,
+            cwd,
+            config.mode != rv_engine::ShellIoMode::Write,
+            terminal,
+        );
+    }
+    let mode = config.mode;
     let execute = || -> std::io::Result<FilterOutput> {
         // Native inserts these names without quoting. Keep the directory fixed
         // rather than inheriting a TMPDIR that can contain shell syntax.
@@ -96,14 +175,14 @@ pub fn run_shell_io_command(
             let mut file = std::fs::File::create(&input_path)?;
             file.write_all(input)?;
         }
-        let mut command = prepare_shell_io_command(
+        let mut command = prepare_shell_io_command_configured(
             settings,
             shellquote,
             script,
             &input_path,
             &output_path,
             cwd,
-            mode,
+            config,
         )
         .map_err(|error| std::io::Error::other(error.0))?;
         crate::shell::reset_child_signals(&mut command);
@@ -116,4 +195,52 @@ pub fn run_shell_io_command(
         Ok(FilterOutput { status, output })
     };
     execute().map_err(|error| IoError(error.to_string()))
+}
+
+fn redirection(option: &OsStr, path: &Path) -> OsString {
+    use std::os::unix::ffi::{OsStrExt, OsStringExt};
+    let input = option.as_bytes();
+    let mut at = 0;
+    let mut formatted = false;
+    while at + 1 < input.len() {
+        if input[at] == b'%' {
+            if input[at + 1] == b's' {
+                formatted = true;
+                break;
+            }
+            if input[at + 1] == b'%' {
+                at += 1;
+            }
+        }
+        at += 1;
+    }
+    if !formatted {
+        let mut result = OsString::from(" ");
+        result.push(option);
+        result.push(" ");
+        result.push(path);
+        return result;
+    }
+    let mut result = Vec::new();
+    at = 0;
+    while at < input.len() {
+        if input[at] == b'%' && at + 1 < input.len() {
+            match input[at + 1] {
+                b's' => {
+                    result.extend_from_slice(path.as_os_str().as_bytes());
+                    at += 2;
+                    continue;
+                }
+                b'%' => {
+                    result.push(b'%');
+                    at += 2;
+                    continue;
+                }
+                _ => {}
+            }
+        }
+        result.push(input[at]);
+        at += 1;
+    }
+    OsString::from_vec(result)
 }

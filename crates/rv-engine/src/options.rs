@@ -162,6 +162,24 @@ pub static OPTION_DEFS: LazyLock<Vec<OptionDef>> = LazyLock::new(|| {
             default: OptionValue::Str("/bin/sh".into()),
         },
         OptionDef {
+            name: "shelltemp",
+            short: Some("stmp"),
+            scope: OptionScope::Global,
+            minimum: None,
+            below_minimum: BelowMinimum::Clamp,
+            expands_environment: false,
+            default: OptionValue::Bool(true),
+        },
+        OptionDef {
+            name: "shellredir",
+            short: Some("srr"),
+            scope: OptionScope::Global,
+            minimum: None,
+            below_minimum: BelowMinimum::Clamp,
+            expands_environment: false,
+            default: OptionValue::Str(">%s 2>&1".into()),
+        },
+        OptionDef {
             name: "shellquote",
             short: Some("shq"),
             scope: OptionScope::Global,
@@ -211,6 +229,7 @@ pub(super) type OptionValues = HashMap<&'static str, OptionValue>;
 pub(super) struct Options {
     values: HashMap<&'static str, OptionValue>,
     defaults: HashMap<&'static str, OptionValue>,
+    redirect_was_set: bool,
 }
 impl Default for Options {
     fn default() -> Self {
@@ -221,6 +240,7 @@ impl Default for Options {
         Self {
             values: defaults.clone(),
             defaults,
+            redirect_was_set: false,
         }
     }
 }
@@ -319,6 +339,9 @@ impl super::Editor {
         {
             return Err("ambiwidthはsingleまたはdoubleにしてください".into());
         }
+        if def.name == "shellredir" {
+            self.options.redirect_was_set = true;
+        }
         let changed_width = def.name == "ambiwidth" && self.option(def.name) != Some(&value);
         match (def.name, &value) {
             ("timeoutlen", OptionValue::Int(value)) => {
@@ -375,6 +398,32 @@ impl super::Editor {
     }
     pub fn set_option_default(&mut self, name: &str, value: OptionValue) -> Result<(), String> {
         self.set_option(name, value.clone())?;
+        if option_definition(name).expect("validated option").name == "shell"
+            && !self.options.redirect_was_set
+        {
+            use std::os::unix::ffi::OsStrExt;
+            let OptionValue::Str(shell) = &value else {
+                unreachable!("shell type")
+            };
+            let first = shell
+                .as_bytes()
+                .split(|b| matches!(b, b' ' | b'\t'))
+                .next()
+                .expect("first shell word");
+            let tail = first.rsplit(|b| *b == b'/').next().expect("shell tail");
+            let redirect = match tail {
+                b"csh" | b"tcsh" => ">&",
+                b"sh" | b"ksh" | b"mksh" | b"pdksh" | b"zsh" | b"zsh-beta" | b"bash" | b"fish"
+                | b"ash" | b"dash" | b"pwsh" => ">%s 2>&1",
+                _ => ">",
+            };
+            self.options
+                .values
+                .insert("shellredir", OptionValue::Str(redirect.into()));
+            self.options
+                .defaults
+                .insert("shellredir", OptionValue::Str(redirect.into()));
+        }
         self.options.defaults.insert(
             option_definition(name).expect("validated option").name,
             value,
