@@ -3,7 +3,7 @@ import fcntl,json,os,pty,select,struct,subprocess,time,termios,shutil
 from pathlib import Path
 
 def quote(value):return "'"+str(value).replace("'","''")+"'"
-def native_state(initial,setup,keys,directory,expected_exit=0,time_steps=None,observed_options=None,filter_barriers=None,native_codepoints=False):
+def native_state(initial,setup,keys,directory,expected_exit=0,time_steps=None,observed_options=None,filter_barriers=None,native_codepoints=False,register_bytes=False):
     root=Path(directory);root.mkdir(parents=True,exist_ok=True)
     source=root/'vim-input';source.write_text(initial+('\n' if initial else ''))
     ready,output,request,script=[root/name for name in ['timer-ready','timer-state','timer-request','observer.vim']]
@@ -21,6 +21,9 @@ def native_state(initial,setup,keys,directory,expected_exit=0,time_steps=None,ob
     if time_steps is not None:
         body.insert(1,f"if filereadable({quote(clock_request)}) | call test_settime(str2nr(readfile({quote(clock_request)})[0])) | call delete({quote(clock_request)}) | call writefile(['ok'],{quote(clock_ack)}) | endif")
     for name in registers:body.append(f'let result.registers[{quote(name)}]=[getreg({quote(name)}),getregtype({quote(name)}),getreg({quote(name)},1,1)]')
+    if register_bytes:
+        body.append('let result.register_bytes={}')
+        for name in registers:body.append(f'let result.register_bytes[{quote(name)}]=[ObserverBytes(getreg({quote(name)})),getregtype({quote(name)})]')
     for name in marks:body.append(f'let result.marks[{quote(name)}]=getpos({quote(chr(39)+name)})[1:2]')
     if observed_options is not None:
         body.append('let result.options={}')
@@ -34,6 +37,8 @@ def native_state(initial,setup,keys,directory,expected_exit=0,time_steps=None,ob
         if filter_count.exists():filter_count.unlink()
         body=[line.replace('"error":v:errmsg}', '"error":v:errmsg,"filter_count":g:observer_filter_count}') for line in body]
         body.extend(['let g:observer_filter_count=0', 'augroup RustVimFilterObserver', 'autocmd!', 'autocmd ShellFilterPost * let g:observer_filter_count+=1 | call writefile([string(g:observer_filter_count)],'+quote(filter_count)+')', 'augroup END'])
+    if register_bytes:
+        body=['function! ObserverBytes(text)','let output=[]','if !empty(a:text)','for at in range(strlen(a:text))','call add(output,char2nr(strpart(a:text,at,1),1))','endfor','endif','return output','endfunction']+body
     script.write_text('\n'.join(body)+'\n')
     expression=' . '.join('nr2char('+str(ord(c))+')' if ord(c)<32 else quote(c) for c in 'normal! :'+setup+'\r')
     master,slave=pty.openpty();fcntl.ioctl(slave,termios.TIOCSWINSZ,struct.pack('HHHH',24,80,0,0))

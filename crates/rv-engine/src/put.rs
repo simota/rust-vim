@@ -120,26 +120,7 @@ impl Editor {
                 } else if text.contains('\n') {
                     Pos { byte, ..pos }
                 } else {
-                    let byte = if text.has_raw_bytes() {
-                        let inserted = rv_core::Buffer::with_empty_buffer(text.clone(), false);
-                        let inserted = inserted.line_content(0).unwrap();
-                        let end = inserted
-                            .editing_previous_boundary(inserted.len_bytes())
-                            .unwrap_or(0);
-                        if inserted
-                            .raw_utf8_at(end)
-                            .is_some_and(|(value, _)| value == 0)
-                        {
-                            inserted.editing_previous_boundary(end).map_or_else(
-                                || line.editing_previous_boundary(byte).unwrap_or(0),
-                                |previous| byte + previous,
-                            )
-                        } else {
-                            byte + end
-                        }
-                    } else {
-                        byte + line_end(&text)
-                    };
+                    let byte = byte + last_native_byte(&text);
                     Pos { byte, ..pos }
                 };
                 (start, text, MarkPolicy::Text, after)
@@ -150,6 +131,7 @@ impl Editor {
             }
         };
         let inserted_len = text.len();
+        let single_line_charwise = matches!(policy, MarkPolicy::Text) && !text.contains('\n');
         let operation_start = match policy {
             MarkPolicy::Linewise { at, .. } => Pos { line: at, byte: 0 },
             _ => self.buffer().byte_to_pos(start).unwrap(),
@@ -173,31 +155,37 @@ impl Editor {
                 cursor_after: after,
             })
         });
-        let operation_end = match policy {
-            MarkPolicy::Linewise { at, inserted, .. } => {
-                let row = at + inserted - 1;
-                let byte = self
-                    .buffer()
-                    .line_content(row)
-                    .unwrap()
-                    .char_indices()
-                    .last()
-                    .map_or(0, |(byte, _)| byte);
-                Pos { line: row, byte }
-            }
-            _ => {
-                let mut end = self.buffer().byte_to_pos(start + inserted_len).unwrap();
-                if end.byte > 0 {
-                    end.byte = self
+        let operation_end = if single_line_charwise {
+            let (mark, cursor) = self.single_line_put_end(after);
+            after = cursor;
+            mark
+        } else {
+            match policy {
+                MarkPolicy::Linewise { at, inserted, .. } => {
+                    let row = at + inserted - 1;
+                    let byte = self
                         .buffer()
-                        .line_content(end.line)
+                        .line_content(row)
                         .unwrap()
                         .char_indices()
-                        .take_while(|(byte, _)| *byte < end.byte)
                         .last()
                         .map_or(0, |(byte, _)| byte);
+                    Pos { line: row, byte }
                 }
-                end
+                _ => {
+                    let mut end = self.buffer().byte_to_pos(start + inserted_len).unwrap();
+                    if end.byte > 0 {
+                        end.byte = self
+                            .buffer()
+                            .line_content(end.line)
+                            .unwrap()
+                            .char_indices()
+                            .take_while(|(byte, _)| *byte < end.byte)
+                            .last()
+                            .map_or(0, |(byte, _)| byte);
+                    }
+                    end
+                }
             }
         };
         self.buffers[id].set_operation_marks(operation_start, operation_end);
@@ -226,19 +214,19 @@ impl Editor {
         } else if text.contains('\n') {
             first
         } else {
-            let end = inserted
-                .line_content(0)
-                .unwrap()
-                .editing_previous_boundary(text.len())
-                .unwrap_or(0);
             rv_core::NativePos {
                 line: first.line,
                 column: first.column
                     + inserted
-                        .native_byte_column(Pos { line: 0, byte: end })
-                        .unwrap(),
+                        .native_byte_column(Pos {
+                            line: 0,
+                            byte: text.len(),
+                        })
+                        .unwrap()
+                    - 1,
             }
         };
+        let single_line = !text.contains('\n');
         let last_line = inserted.line_count() - 1;
         let content = inserted.line_content(last_line).unwrap();
         let byte = content.char_indices().last().map_or(0, |(byte, _)| byte);
@@ -268,10 +256,32 @@ impl Editor {
         });
         let start = self.buffer().native_mark_position(first);
         let last = self.buffer().native_mark_position(last);
+        let (last, after) = if single_line {
+            self.single_line_put_end(after)
+        } else {
+            (last, after)
+        };
         let id = self.windows[self.active_window].buffer;
         self.buffers[id].set_operation_marks(start, last);
         self.buffers[id].set_change_mark(start);
         self.set_cursor(after);
+    }
+    fn single_line_put_end(&self, pos: Pos) -> (Pos, Pos) {
+        let line = self.buffer().line_content(pos.line).unwrap();
+        // Vim computes mb_head_off in the final line, then adjusts a NUL cursor.
+        let mark = Pos {
+            byte: line.native_head(pos.byte).unwrap(),
+            ..pos
+        };
+        let mut cursor = mark;
+        if mark.byte > 0
+            && line
+                .native_character(mark.byte)
+                .is_some_and(|(value, _)| value == 0)
+        {
+            cursor.byte = line.native_previous_byte(mark.byte).unwrap_or(0);
+        }
+        (mark, cursor)
     }
 }
 fn line_end(text: &rv_core::ByteText) -> usize {
@@ -287,4 +297,24 @@ fn line_end(text: &rv_core::ByteText) -> usize {
         .grapheme_indices(true)
         .next_back()
         .map_or(0, |(byte, _)| byte)
+}
+
+fn last_native_byte(text: &rv_core::ByteText) -> usize {
+    if !text.has_raw_bytes() {
+        return text.len() - 1;
+    }
+    let buffer = rv_core::Buffer::with_empty_buffer(text.clone(), false);
+    let length = buffer
+        .native_byte_column(Pos {
+            line: 0,
+            byte: text.len(),
+        })
+        .unwrap();
+    buffer
+        .native_storage_position(rv_core::NativePos {
+            line: 0,
+            column: length - 1,
+        })
+        .unwrap()
+        .byte
 }

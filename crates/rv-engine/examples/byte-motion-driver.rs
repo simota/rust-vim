@@ -5,9 +5,19 @@ use std::{env, fs};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let path = env::args().nth(1).ok_or("input JSON path")?;
-    let cases: Vec<(Vec<u8>, String)> = serde_json::from_slice(&fs::read(path)?)?;
+    let cases: Vec<serde_json::Value> = serde_json::from_slice(&fs::read(path)?)?;
     let mut output = Vec::new();
-    for (bytes, keys) in cases {
+    for case in cases {
+        let input = case.as_array().ok_or("case must be an array")?;
+        if !matches!(input.len(), 2 | 3) {
+            return Err("case must contain bytes, keys and optional register a".into());
+        }
+        let bytes: Vec<u8> = serde_json::from_value(input[0].clone())?;
+        let keys: String = serde_json::from_value(input[1].clone())?;
+        let prepared: Option<Vec<u8>> = input
+            .get(2)
+            .map(|value| serde_json::from_value(value.clone()))
+            .transpose()?;
         let mut editor = Editor::default();
         let Effect::LoadFile { request, .. } = editor.open_file("bytes".into())[0] else {
             unreachable!()
@@ -22,6 +32,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 roundtrip_warning: false,
             }),
         });
+        if let Some(bytes) = prepared {
+            editor.set_register(
+                RegisterName::new('a').unwrap(),
+                rv_engine::Register {
+                    text: ByteText::from_bytes(&bytes),
+                    kind: rv_engine::RegisterKind::Charwise,
+                },
+            );
+        }
         for c in keys.chars() {
             editor.handle(Event::Key(match c {
                 '\u{1b}' => Key::Escape,

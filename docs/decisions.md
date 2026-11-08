@@ -1420,3 +1420,7 @@ literal高速経路のbyte終端がUTF-8途中/行外となる場合は、以前
 - Native cursorのEngine接続では、不正な原byteに触れたstep/headだけNative pointerへ切り替え、通常Unicodeの書記素契約を維持する。wordは固定のgrapheme配列でなく方向別stepと現在位置の文字種を使い、途中byteからのbも表す。Normalの位置補正とoperator-pending lの未補正の消費終端を区別する。
 - Insert中は検証済みのNative cursorを保持し、開始位置も原byte列で保存する。断片を合法なEditへ広げた後のstorage位置変化を、追加文字/mark/undoへ漏らさない。マークは物理原byte位置を許可するが、Buffer.applyのEdit範囲は従来どおりUTF8 scalar境界に限定する。
 - 履歴復元では、Native normal.cのcheckpcmark→mb_adjust_cursor順に合わせる。E0/FE/FFの削除redoとFE/FFのappend undoでは、head補正前に同位置かを判定しないと前位置markが変わる。全状態288とE0の36対照が再現根拠で、タイミング差として扱わない。
+
+- 不正な原byteは表示境界の投影で合成文字から分ける。完全な原UTF8値はSome(value)、単独不正byteはNoneとして、後者だけ制御文字相当の境界を作る。Native head補正は方向依存なので、表示の書記素partitionとは別に維持する。
+- Nativeが保持した書記素群内部のcursorは、その群の直後の画面位置を使う。UTF8途中に限定すると2個目の合成文字先頭でずれる。通常Unicodeでは従来の書記素先頭への補正を保つ。
+- Charwise putは最終本文の最後の物理byteからNative headを求めてop_endへ置き、非正規NULならcursorだけを左へ戻す。原byte registerをUnicodeへ変換せず、部分scalarのEdit adapterを維持する。全状態で失われるbyte情報はopt-inのregister byte観測へ追加し、従来の観測経路は既定Falseのまま保持する。

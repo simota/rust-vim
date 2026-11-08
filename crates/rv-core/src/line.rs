@@ -24,16 +24,20 @@ pub(super) struct BoundaryLine {
     logical: Vec<std::ops::Range<usize>>,
 }
 impl BoundaryLine {
-    fn new(slice: RopeSlice<'_>, aliases: &[(usize, u32, usize)]) -> Self {
+    fn new(slice: RopeSlice<'_>, aliases: &[(usize, Option<u32>, usize)]) -> Self {
         let mut text = Rope::from(slice);
         let mut source = Vec::with_capacity(aliases.len());
         let mut logical = Vec::with_capacity(aliases.len());
+        let projected_character = |value: Option<u32>| match value {
+            None => '\u{1}',
+            Some(value) => char::from_u32(value)
+                .filter(|c| !c.is_control())
+                .unwrap_or('A'),
+        };
         let mut removed = 0;
         for &(byte, value, length) in aliases {
             // Native attaches composing marks even to controls and non-scalars.
-            let c = char::from_u32(value)
-                .filter(|c| !c.is_control())
-                .unwrap_or('A');
+            let c = projected_character(value);
             let at = byte - removed;
             source.push(byte..byte + length);
             logical.push(at..at + c.len_utf8());
@@ -43,9 +47,7 @@ impl BoundaryLine {
             let character = text.byte_to_char(byte);
             let end = text.byte_to_char(byte + length);
             text.remove(character..end);
-            let c = char::from_u32(value)
-                .filter(|c| !c.is_control())
-                .unwrap_or('A');
+            let c = projected_character(value);
             debug_assert_eq!(c.len_utf8(), projected.len());
             text.insert(character, c.encode_utf8(&mut [0; 4]));
         }
@@ -106,17 +108,24 @@ impl Buffer {
         let mut line = self.unmapped_line(index)?;
         if !self.raw.is_empty() || !self.c1_controls.is_empty() {
             let views = self.line_views.get_or_init(|| {
-                let mut aliases: BTreeMap<usize, Vec<(usize, u32, usize)>> = BTreeMap::new();
+                let mut aliases: BTreeMap<usize, Vec<(usize, Option<u32>, usize)>> =
+                    BTreeMap::new();
+                let mut covered_until = 0;
                 for &byte in self.raw.iter() {
-                    let first = self.rope.char(self.rope.byte_to_char(byte));
-                    if !(0xc0..=0xfd).contains(&(first as u32)) {
+                    if byte < covered_until {
                         continue;
                     }
                     let row = self.rope.byte_to_line(byte);
                     let source = self.unmapped_line(row).unwrap();
                     let at = byte - source.start;
                     if let Some((value, length)) = source.raw_utf8_at(at) {
-                        aliases.entry(row).or_default().push((at, value, length));
+                        aliases
+                            .entry(row)
+                            .or_default()
+                            .push((at, Some(value), length));
+                        covered_until = byte + length;
+                    } else {
+                        aliases.entry(row).or_default().push((at, None, 2));
                     }
                 }
                 for &at in self.c1_controls.iter() {
@@ -124,7 +133,7 @@ impl Buffer {
                     let c = self.rope.char(self.rope.byte_to_char(at));
                     aliases.entry(row).or_default().push((
                         at - self.rope.line_to_byte(row),
-                        c as u32,
+                        Some(c as u32),
                         c.len_utf8(),
                     ));
                 }

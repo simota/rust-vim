@@ -277,6 +277,7 @@ fn main() -> io::Result<()> {
     let mut observe_file_options = false;
     let mut observe_native_text = false;
     let mut observe_native_codepoints = false;
+    let mut observe_register_bytes = false;
     let mut observe_message = false;
     let mut finish_visual_observation = false;
     let mut physical_keys = false;
@@ -284,6 +285,7 @@ fn main() -> io::Result<()> {
     let keys = if args.get(3).map(|arg| arg.as_os_str()) == Some(std::ffi::OsStr::new("--commands"))
     {
         let program: serde_json::Value = serde_json::from_str(&input)?;
+        observe_register_bytes = program["observe_register_bytes"].as_bool().unwrap_or(false);
         observe_native_text = program["observe_native_text"].as_bool().unwrap_or(false);
         observe_native_codepoints = program["observe_native_codepoints"]
             .as_bool()
@@ -304,32 +306,40 @@ fn main() -> io::Result<()> {
         finish_visual_observation = program["finish_visual_observation"]
             .as_bool()
             .unwrap_or(false);
-        if let Some(registers) = program["registers"].as_array() {
-            for register in registers {
-                let name = rv_engine::RegisterName::new(
-                    register[0].as_str().unwrap().chars().next().unwrap(),
-                )
-                .unwrap();
-                assert!(
-                    editor.set_register(
-                        name,
-                        rv_engine::Register {
-                            text: register[1].as_str().unwrap().into(),
-                            kind: match register[2].as_str().expect("register type") {
-                                "V" => rv_engine::RegisterKind::Linewise,
-                                kind if kind.starts_with('\u{16}') =>
-                                    rv_engine::RegisterKind::Blockwise {
-                                        width: kind
-                                            .strip_prefix('\u{16}')
-                                            .expect("block register type")
-                                            .parse()
-                                            .expect("block width"),
-                                    },
-                                _ => rv_engine::RegisterKind::Charwise,
-                            },
-                        }
+        for (field, bytes) in [("registers", false), ("byte_registers", true)] {
+            if let Some(registers) = program[field].as_array() {
+                for register in registers {
+                    let name = rv_engine::RegisterName::new(
+                        register[0].as_str().unwrap().chars().next().unwrap(),
                     )
-                );
+                    .unwrap();
+                    assert!(
+                        editor.set_register(
+                            name,
+                            rv_engine::Register {
+                                text: if bytes {
+                                    rv_core::ByteText::from_bytes(
+                                        &serde_json::from_value::<Vec<u8>>(register[1].clone())?,
+                                    )
+                                } else {
+                                    register[1].as_str().unwrap().into()
+                                },
+                                kind: match register[2].as_str().expect("register type") {
+                                    "V" => rv_engine::RegisterKind::Linewise,
+                                    kind if kind.starts_with('\u{16}') =>
+                                        rv_engine::RegisterKind::Blockwise {
+                                            width: kind
+                                                .strip_prefix('\u{16}')
+                                                .expect("block register type")
+                                                .parse()
+                                                .expect("block width"),
+                                        },
+                                    _ => rv_engine::RegisterKind::Charwise,
+                                },
+                            }
+                        )
+                    );
+                }
             }
         }
         for command in program["commands"].as_array().unwrap() {
@@ -399,6 +409,22 @@ fn main() -> io::Result<()> {
         "text": editor.buffer().text(), "cursor": [line+1,byte+1],
         "marks": marks, "registers": registers,
     });
+    if observe_register_bytes {
+        let mut bytes = serde_json::Map::new();
+        for name in "\"0123456789-abcdefghijklmnopqrstuvwxyz.:/%#".chars() {
+            let register = editor.register(rv_engine::RegisterName::new(name).unwrap());
+            let kind = state["registers"][name.to_string()][1].clone();
+            let text = register
+                .as_ref()
+                .map_or_else(Vec::new, |reg| reg.text.to_bytes());
+            bytes.insert(name.to_string(), serde_json::json!([text, kind]));
+            if let Some(register) = register {
+                state["registers"][name.to_string()][0] =
+                    serde_json::json!(register.text.buffer_text());
+            }
+        }
+        state["register_bytes"] = serde_json::Value::Object(bytes);
+    }
     if observe_native_text {
         state["text"] = serde_json::json!(editor.buffer().snapshot().byte_text().buffer_text());
     }

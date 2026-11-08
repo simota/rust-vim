@@ -252,7 +252,7 @@
 ### 通過条件
 
 - [ ] MVPのExコマンドが差分一致する(`:b`, `:sp`, `:vs`, `:tabnew` の実体を除く) (仮)
-- [x] パーサのファジングでクラッシュがない（Native cursorのCore/Regex25sourceでASanを1,801秒・5,675,908回実行しartifact0/source/lock不変。Exの純粋parser3source/targetは1,801秒・41,044,596回の同hashを再照合した。runtime fuzzとは区別する）
+- [x] パーサのファジングでクラッシュがない（原byte表示のCore/Regex25sourceでASanを1,801秒・6,375,032回実行しartifact0/source/lock不変。純粋Ex parser3source/targetは1,801秒・41,044,596回の同hashを再照合した。runtime fuzzとは区別する）
 - [ ] 検索と置換を含めて日常の編集に使える
 
 ## M4 ウィンドウ

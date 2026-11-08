@@ -16,6 +16,7 @@ pub(super) fn column_of(text: Line<'_>, byte: usize, metrics: crate::TextMetrics
 }
 
 pub(super) fn cursor_column(text: Line<'_>, byte: usize, metrics: crate::TextMetrics) -> usize {
+    let byte = text.display_boundary(byte);
     let column = column_of(text, byte, metrics);
     text.graphemes_from(byte)
         .and_then(|mut items| items.next())

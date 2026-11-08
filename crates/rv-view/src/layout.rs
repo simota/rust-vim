@@ -266,7 +266,7 @@ fn draw_line_from(
     selection: Option<(usize, usize, bool)>,
     highlights: Option<SearchPaint<'_>>,
 ) {
-    let cursor_byte = cursor_byte.map(|byte| text.floor_boundary(byte));
+    let cursor_byte = cursor_byte.map(|byte| text.display_boundary(byte));
     painter.row += start.row;
     painter.col = start.col;
     let mut logical_col = start.logical_col;

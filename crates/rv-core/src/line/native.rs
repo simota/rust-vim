@@ -17,6 +17,16 @@ fn joins(previous: u32, next: u32) -> bool {
 }
 
 impl Line<'_> {
+    /// Nativeが保持したscalar途中のcursorは、画面の次の単位へ写す。
+    pub fn display_boundary(self, at: usize) -> usize {
+        let floor = self.floor_boundary(at);
+        if at != floor && self.editing_floor_boundary(at) == at {
+            self.next_boundary(floor).unwrap_or(floor)
+        } else {
+            floor
+        }
+    }
+
     /// 合成文字を含めないNative文字値と、その次のstorage byte位置。
     pub fn native_character(self, at: usize) -> Option<(u32, usize)> {
         if at >= self.len_bytes() || !self.source_position(at) {
