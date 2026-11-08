@@ -17,6 +17,7 @@ struct PendingFilter {
 }
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ShellIoOptions {
+    pub file_options: crate::FileIoOptions,
     pub temporary: bool,
     pub redirect: std::ffi::OsString,
 }
@@ -24,6 +25,7 @@ impl Default for ShellIoOptions {
     fn default() -> Self {
         Self {
             temporary: true,
+            file_options: crate::FileIoOptions::default(),
             redirect: ">%s 2>&1".into(),
         }
     }
@@ -289,6 +291,7 @@ impl Editor {
             options,
             mode,
             shell_io: ShellIoOptions {
+                file_options: crate::FileIoOptions::default(),
                 temporary,
                 redirect: match self.option("shellredir").expect("shellredir") {
                     crate::OptionValue::Str(value) => value.clone(),

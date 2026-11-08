@@ -53,6 +53,9 @@ impl fmt::Display for EncodeError {
 impl Error for EncodeError {}
 
 pub fn decode(bytes: &[u8]) -> Decoded {
+    decode_configured(bytes, rv_engine::FileIoOptions::default())
+}
+pub fn decode_configured(bytes: &[u8], overrides: rv_engine::FileIoOptions) -> Decoded {
     let mut bom = bytes.starts_with(b"\xef\xbb\xbf");
     let input = if bom { &bytes[3..] } else { bytes };
     let utf8 = decode_utf8(input, bom);
@@ -80,23 +83,25 @@ pub fn decode(bytes: &[u8]) -> Decoded {
             )
         }
     };
-    let format = if decoded.contains('\n')
-        && decoded
-            .as_str()
-            .as_bytes()
-            .iter()
-            .enumerate()
-            .filter(|(_, byte)| **byte == b'\n')
-            .all(|(i, _)| i > 0 && decoded.as_str().as_bytes()[i - 1] == b'\r')
-    {
-        FileFormat::Dos
-    } else {
-        FileFormat::Unix
-    };
-    let mut text = if format == FileFormat::Dos {
-        normalize_dos(decoded)
-    } else {
-        decoded
+    let format = overrides.format.unwrap_or_else(|| {
+        if decoded.contains('\n')
+            && decoded
+                .as_str()
+                .as_bytes()
+                .iter()
+                .enumerate()
+                .filter(|(_, byte)| **byte == b'\n')
+                .all(|(i, _)| i > 0 && decoded.as_str().as_bytes()[i - 1] == b'\r')
+        {
+            FileFormat::Dos
+        } else {
+            FileFormat::Unix
+        }
+    });
+    let mut text = match format {
+        FileFormat::Dos => normalize_dos(decoded),
+        FileFormat::Mac => normalize_mac(decoded),
+        FileFormat::Unix => decoded,
     };
     let endofline = text.ends_with('\n');
     if endofline {
@@ -121,6 +126,21 @@ pub fn decode(bytes: &[u8]) -> Decoded {
     }
 }
 
+fn normalize_mac(text: rv_core::ByteText) -> rv_core::ByteText {
+    let mut normalized = rv_core::ByteText::from("");
+    let mut start = 0;
+    for (at, c) in text
+        .as_str()
+        .char_indices()
+        .filter(|(_, c)| matches!(c, '\r' | '\n'))
+    {
+        normalized.push_text(&text.slice(start..at));
+        normalized.push(if c == '\r' { '\n' } else { '\r' });
+        start = at + 1;
+    }
+    normalized.push_text(&text.slice(start..text.len()));
+    normalized
+}
 fn normalize_dos(text: rv_core::ByteText) -> rv_core::ByteText {
     if !text.has_raw_bytes() {
         return text.as_str().replace("\r\n", "\n").into();
@@ -304,7 +324,7 @@ fn encode_owned(mut text: rv_core::ByteText, options: FileOptions) -> Result<Vec
     let text = match options.format {
         FileFormat::Unix => text,
         FileFormat::Dos => text.replace('\n', "\r\n"),
-        FileFormat::Mac => text.replace('\n', "\r"),
+        FileFormat::Mac => normalize_mac(text),
     };
     let mut bytes = match options.encoding {
         Encoding::Utf8 => text.into_bytes(),
@@ -340,10 +360,16 @@ fn encode_owned(mut text: rv_core::ByteText, options: FileOptions) -> Result<Vec
     Ok(bytes)
 }
 pub fn load_file(path: &std::path::Path) -> Result<rv_core::Loaded, rv_core::IoError> {
+    load_file_configured(path, rv_engine::FileIoOptions::default())
+}
+pub fn load_file_configured(
+    path: &std::path::Path,
+    overrides: rv_engine::FileIoOptions,
+) -> Result<rv_core::Loaded, rv_core::IoError> {
     use std::io::Read;
     let load = || -> std::io::Result<rv_core::Loaded> {
         if let Some((recovery, bytes)) = recovery::find(path)? {
-            let mut decoded = decode(&bytes);
+            let mut decoded = decode_configured(&bytes, overrides);
             if bytes.is_empty() || (decoded.options.bom && bytes.len() == 3) {
                 decoded.options.endofline = true;
             }
@@ -361,7 +387,10 @@ pub fn load_file(path: &std::path::Path) -> Result<rv_core::Loaded, rv_core::IoE
                 return Ok(rv_core::Loaded {
                     text: String::new().into(),
                     recovery: None,
-                    options: FileOptions::default(),
+                    options: FileOptions {
+                        format: overrides.format.unwrap_or(FileFormat::Unix),
+                        ..FileOptions::default()
+                    },
                     roundtrip_warning: false,
                     meta: None,
                 });
@@ -381,7 +410,7 @@ pub fn load_file(path: &std::path::Path) -> Result<rv_core::Loaded, rv_core::IoE
                 "読み込み中にファイルが変更されました",
             ));
         }
-        let mut decoded = decode(&bytes);
+        let mut decoded = decode_configured(&bytes, overrides);
         if bytes.is_empty() || (decoded.options.bom && bytes.len() == 3) {
             decoded.options.endofline = true;
         }

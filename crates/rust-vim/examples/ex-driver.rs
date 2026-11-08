@@ -162,6 +162,14 @@ impl Driver {
                         .map(|cwd| rust_vim::fileio::absolute_filename(&path, &cwd).into())
                         .map_err(|error| rv_core::IoError(error.to_string())),
                 },
+                Effect::LoadFileConfigured {
+                    request,
+                    path,
+                    options,
+                } => Event::FileLoaded {
+                    request,
+                    result: rust_vim::fileio::load_file_configured(&path, options),
+                },
                 Effect::LoadFile { request, path } => Event::FileLoaded {
                     request,
                     result: rust_vim::fileio::load_file(&path),
@@ -258,6 +266,7 @@ fn main() -> io::Result<()> {
     }
     let input = fs::read_to_string(&args[2])?;
     let mut observed_options: Option<Vec<String>> = None;
+    let mut observe_file_options = false;
     let mut observe_message = false;
     let mut finish_visual_observation = false;
     let mut physical_keys = false;
@@ -266,6 +275,7 @@ fn main() -> io::Result<()> {
     {
         let program: serde_json::Value = serde_json::from_str(&input)?;
         observe_message = program["observe_message"].as_bool().unwrap_or(false);
+        observe_file_options = program["observe_file_options"].as_bool().unwrap_or(false);
         observed_options = program
             .get("observed_options")
             .map(|options| serde_json::from_value(options.clone()))
@@ -375,6 +385,24 @@ fn main() -> io::Result<()> {
         "text": editor.buffer().text(), "cursor": [line+1,byte+1],
         "marks": marks, "registers": registers,
     });
+    if observe_file_options {
+        let options = editor
+            .file_state()
+            .map(|file| file.options)
+            .unwrap_or_default();
+        let ff = match options.format {
+            rv_core::FileFormat::Unix => "unix",
+            rv_core::FileFormat::Dos => "dos",
+            rv_core::FileFormat::Mac => "mac",
+        };
+        let fenc = match options.encoding {
+            rv_core::Encoding::Utf8 => "utf-8",
+            rv_core::Encoding::Cp932 => "cp932",
+            rv_core::Encoding::EucJp => "euc-jp",
+            rv_core::Encoding::Latin1 => "latin1",
+        };
+        state["file_options"] = serde_json::json!({"ff":ff,"fenc":fenc,"eol":i64::from(options.endofline),"bomb":i64::from(options.bom)});
+    }
     if observe_message {
         state["message"] = serde_json::json!(editor.message());
     }

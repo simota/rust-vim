@@ -316,6 +316,9 @@ fn run_shell_io_snapshot_controlled(
             .ok_or_else(|| IoError("filterの行範囲が不正です".into()))?;
         let mut options = input.options;
         options.endofline = true;
+        if let Some(format) = config.options.file_options.format {
+            options.format = format;
+        }
         let bytes = if !config.options.temporary {
             let mut bytes = snapshot.byte_text().to_bytes();
             bytes.push(b'\n');
@@ -340,7 +343,7 @@ fn run_shell_io_snapshot_controlled(
     let text = if output.output.is_empty() {
         None
     } else if config.options.temporary {
-        Some(crate::fileio::decode(&output.output).text)
+        Some(crate::fileio::decode_configured(&output.output, config.options.file_options).text)
     } else {
         let mut bytes = Vec::new();
         for (at, line) in output.output.split_inclusive(|b| *b == b'\n').enumerate() {

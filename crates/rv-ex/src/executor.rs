@@ -1,3 +1,4 @@
+mod file_options;
 mod mapping;
 use std::path::PathBuf;
 
@@ -123,10 +124,18 @@ impl Executor {
                     return Err(error.to_string());
                 }
             };
-            let Some((command, remaining)) = parsed else {
+            let Some((mut command, remaining)) = parsed else {
                 return Ok(Vec::new());
             };
             let name = command.command.name;
+            let original_arguments = command.arguments;
+            let file_options = if matches!(name, "read" | "write" | "wq" | "edit") {
+                let (options, argument) = file_options::parse(command.arguments)?;
+                command.arguments = argument;
+                options
+            } else {
+                rv_engine::FileIoOptions::default()
+            };
             if crate::preliminary_command(input) != Some(name) {
                 crate::address::resolve(editor, &command.range)?;
                 return Err("未対応のExコマンドです".into());
@@ -199,7 +208,13 @@ impl Executor {
                                 range.first.max(1) - 1..range.last.max(1)
                             }
                         };
-                        editor.execute_shell_io_os(&value, lines, mode, diagnostic)
+                        editor.execute_shell_io_os_configured(
+                            &value,
+                            lines,
+                            mode,
+                            diagnostic,
+                            file_options,
+                        )
                     }
                     crate::shell::Expansion::Modify(path, modifiers) => {
                         editor.modify_ex_filename(path, modifiers, input.to_owned(), resolved)
@@ -337,7 +352,7 @@ impl Executor {
                     range.last,
                     name,
                     if command.force { "!" } else { "" },
-                    command.arguments,
+                    original_arguments,
                     if remaining.is_empty() {
                         String::new()
                     } else {
@@ -409,7 +424,7 @@ impl Executor {
                 }
                 _ => return Err(format!("未実装のExコマンドです: {name}")),
             };
-            let effects = editor.execute_file_command(operation)?;
+            let effects = editor.execute_file_command_configured(operation, file_options)?;
             if let Some(request) = effects.iter().find_map(|effect| match effect {
                 Effect::SaveFile { request, .. } | Effect::RecoverFile { request, .. } => {
                     Some(*request)
@@ -419,7 +434,9 @@ impl Executor {
                 editor.defer_ex_after_save(request, remaining.into())?;
             }
             if let Some(request) = effects.iter().find_map(|effect| match effect {
-                Effect::LoadFile { request, .. } => Some(*request),
+                Effect::LoadFile { request, .. } | Effect::LoadFileConfigured { request, .. } => {
+                    Some(*request)
+                }
                 _ => None,
             }) {
                 editor.defer_ex_after_load(request, remaining.into())?;

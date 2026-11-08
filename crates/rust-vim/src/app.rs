@@ -262,6 +262,18 @@ fn submit(
                 })
             });
         }
+        Effect::LoadFileConfigured {
+            request,
+            path,
+            options,
+        } => {
+            spawn_worker(sender, move || {
+                Ok(Event::FileLoaded {
+                    request,
+                    result: crate::fileio::load_file_configured(&path, options),
+                })
+            });
+        }
         Effect::LoadFile { request, path } => {
             spawn_worker(sender, move || {
                 Ok(Event::FileLoaded {

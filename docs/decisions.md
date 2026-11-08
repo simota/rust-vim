@@ -1351,3 +1351,11 @@ literal高速経路のbyte終端がUTF-8途中/行外となる場合は、以前
 - pipe Read/Replaceのundo cursorと操作mark列、空Readの変更markはNative固有の経路として保持する。codec/++/先読み済み入力/画面等を接続するときに追加検証し、M3全体の完了へ広げない。
 
 - shellのexec失敗はpipeの読込/置換にもstatus122と空出力を反映する。Rootのspawnで報告されるENOENT/EACCES等だけをこの終了結果へ変え、pipe生成・fork資源の失敗はIoErrorのままにする。Native実測9全状態/undo/redoとRootの両errno×3modeで固定する。
+
+
+## 2026-11-08: 一時fileformatを永続buffer設定から分ける
+
+- FileIoOptionsはEngineのコマンド実行設定として所有し、既存FileOptionsの保存状態を直接変えない。既定FileCommand/LoadFile APIを残し、configured wrapperとLoadFileConfiguredを追加する。FileFormatをEngineから再公開し、rv-exへCoreのproduction依存を増やさない。
+- Native実測はwrite/readでbuffer ffを保持し、editで指定値を反映した。SaveFileのbyte要求だけを変更し、PendingSaveのbuffer設定は元のままとする。filename継続には元の++付き引数を保持し、bar後続へ一時設定を漏らさない。
+- MacはCR分割だけではLFを持つ本文を復元できないため、原byteを持つByteTextの構造CR/LFを交換し、同じ逆変換で保存する。既定decode/load APIの動作を保つ。
+- 設計書が以前から最終行の改行の有無を保持すると定めるため、Native差分には既存codec/euc-jpと同じnofixeolを明示する。今回vanilla84の10差は全てこの保存byteだけで、元の観測を保持する。追加EOF6件はNative既定の補完結果、nofixeolの原byte保持、Rootの保持を全て検証し、設計由来の差だけを既知の差異へ記録する。未実装のcodec等をここへ含めない。
