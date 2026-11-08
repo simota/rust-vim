@@ -18,10 +18,34 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             _ => Err("unknown encoding"),
         })
         .transpose()?;
+    let format = args
+        .windows(2)
+        .find(|pair| pair[0] == "--format")
+        .map(|pair| match pair[1].as_str() {
+            "unix" => Ok(rv_core::FileFormat::Unix),
+            "dos" => Ok(rv_core::FileFormat::Dos),
+            "mac" => Ok(rv_core::FileFormat::Mac),
+            _ => Err("unknown file format"),
+        })
+        .transpose()?;
+    let bad_char = args
+        .windows(2)
+        .find(|pair| pair[0] == "--bad")
+        .map(|pair| match pair[1].as_str() {
+            "keep" => Ok(rv_engine::BadCharBehavior::Keep),
+            "drop" => Ok(rv_engine::BadCharBehavior::Drop),
+            value if value.len() == 1 && value.is_ascii() => {
+                Ok(rv_engine::BadCharBehavior::Replace(value.as_bytes()[0]))
+            }
+            _ => Err("unknown bad character policy"),
+        })
+        .transpose()?;
     let overrides = rv_engine::FileIoOptions {
         encoding,
-        ..Default::default()
+        bad_char,
+        format,
     };
+    let configured = encoding.is_some() || bad_char.is_some() || format.is_some();
     let roundtrip = args.iter().any(|arg| arg == "--roundtrip");
     let loaded = args.iter().any(|arg| arg == "--loaded");
     let read_state = args.iter().any(|arg| arg == "--read-state");
@@ -29,7 +53,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     for (index, input) in inputs.iter().enumerate() {
         let (text, options, warning, empty) = if loaded {
             let source = Path::new(path).parent().unwrap().join(index.to_string());
-            let (value, empty_buffer) = if encoding.is_some() {
+            let (value, empty_buffer) = if configured {
                 rust_vim::fileio::load_file_configured_state(&source, overrides)
                     .map(|(loaded, empty)| (loaded, Some(empty)))
             } else {
@@ -60,7 +84,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 editor.buffer().is_empty_buffer(),
             )
         } else {
-            let value = if encoding.is_some() {
+            let value = if configured {
                 rust_vim::fileio::decode_configured(input, overrides)
             } else {
                 decode(input)
@@ -78,6 +102,21 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             "format": format!("{:?}", options.format),
             "endofline": options.endofline, "bom": options.bom,
         });
+        if args.iter().any(|arg| arg == "--native-codepoints") {
+            let mut values = Vec::new();
+            let mut at = 0;
+            while at < text.len() {
+                if let Some((value, length)) = text.raw_utf8_at(at) {
+                    values.push(if value == 10 { 0 } else { value });
+                    at += length;
+                } else {
+                    let c = text.as_str()[at..].chars().next().unwrap();
+                    values.push(c as u32);
+                    at += c.len_utf8();
+                }
+            }
+            result["text"] = serde_json::json!(values);
+        }
         if roundtrip {
             let mut saving = options;
             if empty {

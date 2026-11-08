@@ -1,9 +1,16 @@
 use crate::{Editor, Effect, FileCommand, ShellIoMode};
 pub use rv_core::{Encoding, FileFormat};
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BadCharBehavior {
+    Keep,
+    Drop,
+    Replace(u8),
+}
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct FileIoOptions {
     pub encoding: Option<Encoding>,
     pub format: Option<FileFormat>,
+    pub bad_char: Option<BadCharBehavior>,
 }
 impl Editor {
     pub fn execute_file_command_configured(

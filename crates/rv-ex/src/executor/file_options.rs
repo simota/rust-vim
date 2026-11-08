@@ -1,7 +1,7 @@
 pub(super) fn parse(mut argument: &str) -> Result<(rv_engine::FileIoOptions, &str), String> {
     let mut options = rv_engine::FileIoOptions::default();
     while argument.starts_with("++") {
-        let end = argument.find([' ', '\t']).unwrap_or(argument.len());
+        let end = crate::file_option_word_end(argument);
         let word = &argument[2..end];
         if let Some(value) = word
             .strip_prefix("ff=")
@@ -23,6 +23,16 @@ pub(super) fn parse(mut argument: &str) -> Result<(rv_engine::FileIoOptions, &st
                 "euc-jp" | "eucjp" => rv_engine::Encoding::EucJp,
                 "latin1" | "latin-1" | "iso-8859-1" | "iso8859-1" => rv_engine::Encoding::Latin1,
                 _ => return Err("この文字コードにはまだ対応していません".into()),
+            });
+        } else if let Some(value) = word.strip_prefix("bad=") {
+            options.bad_char = Some(if value.eq_ignore_ascii_case("keep") {
+                rv_engine::BadCharBehavior::Keep
+            } else if value.eq_ignore_ascii_case("drop") {
+                rv_engine::BadCharBehavior::Drop
+            } else if value.len() == 1 && value.is_ascii() {
+                rv_engine::BadCharBehavior::Replace(value.as_bytes()[0])
+            } else {
+                return Err("badの値が正しくありません".into());
             });
         } else {
             return Err("この++指定にはまだ対応していません".into());

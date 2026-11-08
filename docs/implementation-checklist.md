@@ -199,6 +199,7 @@
 ### Exコマンド
 
 - [ ] ファイル: `:w`, `:q`, `:wq`, `:e`, `:r`
+- [x] 一時 `++bad=keep/drop/ASCII1byte`（Native16,750復号/保存・構文104・225全状態・36保存保護・36実PTY。CP932私用1880の復号/再符号化と既定codecコーパスも検証。binary/++edit/追加codecはファイル全体の残件）
 - [x] 編集: `:d`, `:m`, `:t`, `:y`
 - [ ] 編集: `:s`
 - [x] 編集: `:g`, `:v` (2パス実行、一時行印の追従、全体で1回のundo。確認付き置換のTyped回答による行ごとの同期はNativeの例外。再帰/Normal/I/O待ち/割込を969全状態で検証し、126ptyと原byte小文字化128実保存も通過)
@@ -252,7 +253,7 @@
 ### 通過条件
 
 - [ ] MVPのExコマンドが差分一致する(`:b`, `:sp`, `:vs`, `:tabnew` の実体を除く) (仮)
-- [x] パーサのファジングでクラッシュがない（原byte表示のCore/Regex25sourceでASanを1,801秒・6,375,032回実行しartifact0/source/lock不変。純粋Ex parser3source/targetは1,801秒・41,044,596回の同hashを再照合した。runtime fuzzとは区別する）
+- [x] パーサのファジングでクラッシュがない（Regex/Core25sourceのASan 1,801秒/6,375,032回/artifact0と同hashを照合。++bad delimiter修正後の純粋Ex3sourceはASan 1,801秒/35,700,938回/artifact0/source/lock不変で再検証。runtime fuzzとは区別する）
 - [ ] 検索と置換を含めて日常の編集に使える
 
 ## M4 ウィンドウ

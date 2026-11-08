@@ -1,0 +1,4 @@
+read ++bad=| source | write output
+edit! ++bad=" source
+write ++bad=" ++ff=unix !printf 'a|b'
+read ++bad=\ source

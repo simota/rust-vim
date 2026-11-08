@@ -58,15 +58,18 @@ pub fn decode(bytes: &[u8]) -> Decoded {
     decode_configured(bytes, rv_engine::FileIoOptions::default())
 }
 pub fn decode_configured(bytes: &[u8], overrides: rv_engine::FileIoOptions) -> Decoded {
+    let bad = overrides
+        .bad_char
+        .unwrap_or(rv_engine::BadCharBehavior::Replace(b'?'));
     let mut bom = bytes.starts_with(b"\xef\xbb\xbf");
     let (decoded, encoding, replaced) = if let Some(encoding) = overrides.encoding {
         bom &= encoding == Encoding::Utf8;
         let input = if bom { &bytes[3..] } else { bytes };
-        let (text, replaced) = forced::decode(input, encoding);
+        let (text, replaced) = forced::decode(input, encoding, bad);
         (text, encoding, replaced)
     } else {
         let input = if bom { &bytes[3..] } else { bytes };
-        let utf8 = decode_utf8(input, bom);
+        let utf8 = decode_utf8(input, bom, bad);
         let utf8_replaced = utf8.as_ref().is_some_and(|(_, replaced)| *replaced);
         let (decoded, encoding) = if let Some((text, _)) = utf8 {
             (text, Encoding::Utf8)
@@ -128,7 +131,7 @@ pub fn decode_configured(bytes: &[u8], overrides: rv_engine::FileIoOptions) -> D
     let roundtrip_warning = replaced
         || (encoding != Encoding::Utf8
             && match encode(&text, options) {
-                Ok(encoded) => encoded != bytes,
+                Ok(encoded) => !empty_buffer && encoded != bytes,
                 Err(_) => true,
             });
     Decoded {
@@ -169,7 +172,11 @@ fn normalize_dos(text: rv_core::ByteText) -> rv_core::ByteText {
     normalized
 }
 
-fn decode_utf8(input: &[u8], bom: bool) -> Option<(rv_core::ByteText, bool)> {
+fn decode_utf8(
+    input: &[u8],
+    bom: bool,
+    bad: rv_engine::BadCharBehavior,
+) -> Option<(rv_core::ByteText, bool)> {
     if let Ok(text) = std::str::from_utf8(input) {
         return Some((text.into(), false));
     }
@@ -186,13 +193,6 @@ fn decode_utf8(input: &[u8], bom: bool) -> Option<(rv_core::ByteText, bool)> {
                 text.push_text(&std::str::from_utf8(&input[at..at + good]).unwrap().into());
                 at += good;
                 let rest = &input[at..];
-                if matches!(rest[0], 0xc0 | 0xc1)
-                    && rest.get(1).is_some_and(|byte| (0x80..=0xbf).contains(byte))
-                {
-                    text.push_bytes(&rest[..2]);
-                    at += 2;
-                    continue;
-                }
                 let width = match rest[0] {
                     0xc0..=0xdf => 2,
                     0xe0..=0xef => 3,
@@ -201,14 +201,22 @@ fn decode_utf8(input: &[u8], bom: bool) -> Option<(rv_core::ByteText, bool)> {
                     0xfc..=0xfd => 6,
                     _ => return None,
                 };
+                if rest
+                    .get(..width)
+                    .is_some_and(|unit| unit[1..].iter().all(|byte| (0x80..=0xbf).contains(byte)))
+                {
+                    text.push_bytes(&rest[..width]);
+                    at += width;
+                    continue;
+                }
                 if (at == 0 && !bom)
                     || rest.len() >= width
                     || !rest[1..].iter().all(|byte| (0x80..=0xbf).contains(byte))
                 {
                     return None;
                 }
-                text.push_text(&"?".repeat(rest.len()).into());
-                return Some((text, true));
+                forced::append_bad(&mut text, rest, bad);
+                return Some((text, bad != rv_engine::BadCharBehavior::Keep));
             }
         }
     }
@@ -345,11 +353,7 @@ fn encode_owned(mut text: rv_core::ByteText, options: FileOptions) -> Result<Vec
             if text.has_raw_bytes() || text.as_str().contains('\u{80}') {
                 return Err(EncodeError);
             }
-            let (bytes, _, errors) = SHIFT_JIS.encode(text.as_str());
-            if errors {
-                return Err(EncodeError);
-            }
-            bytes.into_owned()
+            encode_cp932(text.as_str())?
         }
         Encoding::EucJp => {
             if text.has_raw_bytes() || text.as_str().contains(['\u{ffe0}', '\u{ffe1}', '\u{ffe2}'])
@@ -371,6 +375,33 @@ fn encode_owned(mut text: rv_core::ByteText, options: FileOptions) -> Result<Vec
         bytes = output;
     }
     Ok(bytes)
+}
+
+fn encode_cp932(text: &str) -> Result<Vec<u8>, EncodeError> {
+    let mut output = Vec::new();
+    let mut start = 0;
+    for (at, c) in text
+        .char_indices()
+        .filter(|(_, c)| ('\u{e000}'..='\u{e757}').contains(c))
+    {
+        let (bytes, _, errors) = SHIFT_JIS.encode(&text[start..at]);
+        if errors {
+            return Err(EncodeError);
+        }
+        output.extend_from_slice(&bytes);
+        // WHATWG's encoder omits CP932's 1880 user-defined characters.
+        let index = c as u32 - 0xe000;
+        output.push((0xf0 + index / 188) as u8);
+        let trail = index % 188;
+        output.push((trail + if trail < 63 { 0x40 } else { 0x41 }) as u8);
+        start = at + c.len_utf8();
+    }
+    let (bytes, _, errors) = SHIFT_JIS.encode(&text[start..]);
+    if errors {
+        return Err(EncodeError);
+    }
+    output.extend_from_slice(&bytes);
+    Ok(output)
 }
 pub fn load_file(path: &std::path::Path) -> Result<rv_core::Loaded, rv_core::IoError> {
     load_file_configured(path, rv_engine::FileIoOptions::default())

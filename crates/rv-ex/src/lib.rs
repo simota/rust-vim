@@ -331,12 +331,20 @@ fn substitute_fields_end(text: &str) -> Option<usize> {
 }
 
 fn argument_end(text: &str, definition: &CommandDef) -> (usize, Option<usize>) {
-    if definition.bar_policy == BarPolicy::Keep
-        || (matches!(definition.name, "write" | "read") && text.starts_with('!'))
-    {
+    if definition.bar_policy == BarPolicy::Keep {
         return (text.len(), None);
     }
     let mut start = 0;
+    if matches!(definition.name, "write" | "wq" | "read" | "edit") {
+        // Native consumes ++opt before looking for shell, bar or comment syntax.
+        while text[start..].starts_with("++") {
+            start += file_option_word_end(&text[start..]);
+            start = text.len() - text[start..].trim_start_matches([' ', '\t']).len();
+        }
+        if matches!(definition.name, "write" | "read") && text[start..].starts_with('!') {
+            return (text.len(), None);
+        }
+    }
     if definition.bar_policy == BarPolicy::Substitute
         && text.chars().next().is_some_and(|c| {
             !c.is_alphanumeric() && !c.is_whitespace() && !matches!(c, '\\' | '"' | '|')
@@ -358,6 +366,18 @@ fn argument_end(text: &str, definition: &CommandDef) -> (usize, Option<usize>) {
         }
     }
     (text.len(), None)
+}
+
+fn file_option_word_end(text: &str) -> usize {
+    let mut chars = text.char_indices();
+    while let Some((at, c)) = chars.next() {
+        if c == '\\' {
+            chars.next();
+        } else if matches!(c, ' ' | '\t') {
+            return at;
+        }
+    }
+    text.len()
 }
 
 fn trim_argument(text: &str) -> &str {

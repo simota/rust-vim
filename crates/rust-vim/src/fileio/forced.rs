@@ -1,9 +1,10 @@
 use super::{Encoding, SHIFT_JIS, decode_euc_jp};
 use rv_core::ByteText;
+use rv_engine::BadCharBehavior;
 
-pub(super) fn decode(input: &[u8], encoding: Encoding) -> (ByteText, bool) {
+pub(super) fn decode(input: &[u8], encoding: Encoding, bad: BadCharBehavior) -> (ByteText, bool) {
     if encoding == Encoding::Utf8 {
-        return utf8(input);
+        return utf8(input, bad);
     }
     if encoding == Encoding::Latin1 {
         return (
@@ -36,7 +37,10 @@ pub(super) fn decode(input: &[u8], encoding: Encoding) -> (ByteText, bool) {
                 _ => false,
             };
             if incomplete {
-                // Native's iconv EOF path does not append its pending suffix.
+                // Native's iconv EOF path retains its pending suffix only for keep.
+                if bad == BadCharBehavior::Keep {
+                    text.push_bytes(&input[at..]);
+                }
                 replaced = true;
                 break;
             }
@@ -54,7 +58,7 @@ pub(super) fn decode(input: &[u8], encoding: Encoding) -> (ByteText, bool) {
             at += width;
         } else {
             // Native retries conversion after exactly one bad source byte.
-            text.push('?');
+            append_bad(&mut text, &input[at..at + 1], bad);
             at += 1;
             replaced = true;
         }
@@ -62,7 +66,19 @@ pub(super) fn decode(input: &[u8], encoding: Encoding) -> (ByteText, bool) {
     (text, replaced)
 }
 
-fn utf8(input: &[u8]) -> (ByteText, bool) {
+pub(super) fn append_bad(text: &mut ByteText, bytes: &[u8], bad: BadCharBehavior) {
+    match bad {
+        BadCharBehavior::Keep => text.push_bytes(bytes),
+        BadCharBehavior::Drop => {}
+        BadCharBehavior::Replace(byte) => {
+            for _ in bytes {
+                text.push(char::from(byte));
+            }
+        }
+    }
+}
+
+fn utf8(input: &[u8], bad: BadCharBehavior) -> (ByteText, bool) {
     let mut text = ByteText::from("");
     let mut at = 0;
     let mut replaced = false;
@@ -92,9 +108,9 @@ fn utf8(input: &[u8]) -> (ByteText, bool) {
                     text.push_bytes(&input[at..at + width]);
                     at += width;
                 } else {
-                    text.push('?');
+                    append_bad(&mut text, &input[at..at + 1], bad);
                     at += 1;
-                    replaced = true;
+                    replaced |= bad != BadCharBehavior::Keep;
                 }
             }
         }

@@ -1424,3 +1424,13 @@ literal高速経路のbyte終端がUTF-8途中/行外となる場合は、以前
 - 不正な原byteは表示境界の投影で合成文字から分ける。完全な原UTF8値はSome(value)、単独不正byteはNoneとして、後者だけ制御文字相当の境界を作る。Native head補正は方向依存なので、表示の書記素partitionとは別に維持する。
 - Nativeが保持した書記素群内部のcursorは、その群の直後の画面位置を使う。UTF8途中に限定すると2個目の合成文字先頭でずれる。通常Unicodeでは従来の書記素先頭への補正を保つ。
 - Charwise putは最終本文の最後の物理byteからNative headを求めてop_endへ置き、非正規NULならcursorだけを左へ戻す。原byte registerをUnicodeへ変換せず、部分scalarのEdit adapterを維持する。全状態で失われるbyte情報はopt-inのregister byte観測へ追加し、従来の観測経路は既定Falseのまま保持する。
+
+## 2026-11-09: ++bad と復号境界
+
+- 不正byteの扱いはKeep/Drop/Replace(u8)としてFileIoOptionsへ置き、要求に所有させる。buffer設定へ持ち越さず、writeは構文検証だけ行う。既定Noneは従来の?置換。NativeのKEEP/DROP大小文字とASCII1byteの構文を観測し、Unicode置換や空指定を拒否する。
+- 強制UTF8だけでなく自動UTF8候補もNative形式の完全な2〜6byte単位を受理する。既存のc0/c1限定処理は、3〜6byteを誤って別codecへ回していた既存不具合だった。未完末尾の候補再試行規則は維持し、受理済み末尾だけへbad指定を適用する。
+- CP932の私用1880文字はencoding_rsのWHATWG encoderに符号化先がないため、NativeのF040〜F9FCの割当てを補う。decodeの受理範囲や依存は変えない。全1880のNative復号/保存byteを独立に比較する。
+- Native readonlyと設計書の往復警告を同一視しない。byteが別の符号化先へ変わる有効なCP932にも、既存の設計どおり上書き保護を残す。変換失敗時のNativeの空/部分targetを再現せず、事前符号化による原file保護を維持する。同名非強制保存ではこの上書き保護が符号化に先行する。
+- 見直す条件は固定3995の独立反例、原byte/元file/undoを失う経路、またはcodec対応範囲の変更。binary/++edit/追加codec/readonly実端末遅延は未完の別項目で、人の確認待ちや既知の差異へ移さない。
+
+- ++optのtokenはquote/barの構文より先に消費し、backslashで引用された次文字をtoken境界の探索だけで飛ばす。値のbackslash自体は除去しない。実際のbad値の妥当性は実行層で検査する。shellの!判定も++指定の後で行い、shell本文のbarをEx継続へ分割しない。
