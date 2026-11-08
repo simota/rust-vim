@@ -210,7 +210,10 @@ impl Editor {
                 tail.push_text(&repeated);
                 operation_end = Pos {
                     line,
-                    byte: (column + repeated.len()).saturating_sub(1),
+                    byte: (column
+                        + repeated.len()
+                        + padding(row, width, columns, self.ambiwidth()))
+                    .saturating_sub(1),
                 };
                 continue;
             }
@@ -233,7 +236,14 @@ impl Editor {
             text.push_text(&" ".repeat(at.after).into());
             operation_end = Pos {
                 line,
-                byte: (at.byte + text.len()).saturating_sub(1),
+                byte: (at.byte
+                    + text.len()
+                    + if at.short {
+                        padding(row, width, columns, self.ambiwidth())
+                    } else {
+                        0
+                    })
+                .saturating_sub(1),
             };
             if index == 0 {
                 after.byte = at.byte + at.before;

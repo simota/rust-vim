@@ -1368,3 +1368,9 @@ literal高速経路のbyte終端がUTF-8途中/行外となる場合は、以前
 - 変換により非空の物理fileが0行になるため、物理FileMetaの長さを変えて空状態を推定しない。Decodedのempty_bufferをconfigured-state loader/新しいFileLoadedConfigured通知でEngineへ渡し、旧Loaded/FileLoaded/load_file APIは維持する。shell tempfileも復号後の0行と空の1行を分ける。
 - 変換警告による保護は元ファイルへの上書きに適用し、新規の別名コピーへ持ち出さない。Nativeの16実測と実保存比較で確認する。保存backendの既存file/外部変更/強制条件は変えない。
 - 状態比較には両側でtest clock=1を使う。Nativeのreadonly警告は通常1002msの入力破棄を伴い、公式test_settime(1)だけでこれを無効化できる。変更したのは新しい388比較だけで、旧コーパスのclock1000は保持する。実端末の警告/遅延は別に完了させる。
+
+
+## 2026-11-08: 矩形putの仮想末尾mark
+
+- 元の固定seed10000のcase783は、日x/次行qの幅3の矩形を2pすると]だけがNative[4,7]/Root[4,5]となった。9cf5f99の独立buildでも再現し、今回のUTF8変更より前の不具合と確定した。Native register.cは省略した最後の補完もtotlenへ数えるため、同じ予定byte数を操作markへ残す。
+- 既存単体7入力のうち2つの旧末尾値は生markではなくジャンプ後の位置だった。Native7入力で生mark/ジャンプ/ジャンプ後不変を別々に採取し、旧入力と旧位置はジャンプ検証へ保持し、Nativeの生markと不変も追加する。期待や入力を捨てず、Native契約を強化する。追加192全状態と元10000全件の一致を確認した。

@@ -3109,3 +3109,10 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 
 - 最後の正式regression/session50151は09:09:07Z returncode0、191undolist/809undo/969global/1288normalの全状態/元file bytesが一致した。全run終了後の最終監査はPASSED_FORCED_ENCODING_COMPONENT_GATES/pending=[]を同-forced-encoding-audit.jsonへ保存した。1292 Rust/ignore0、新263168/388/16/UTF8 byte10/11PTY、旧FF84/EOF6/9PTY・shell/filename/Regex/codec65792/1294/17672を成功。source477/35バイナリhash不変、元test/fuzz/script/CI/目標/人の確認待ち5件と既知の差異の不変を確認した。旧拒否ケースの同じ++enc入力は成功/失敗完了と要求/本文/undo/modifiedをassertするケースへ昇格し、元の他入力と全assertを保持した。
 - 本項目は一時encoding入出力経路だけの完了。次のCore非標準unit/非スカラー表示/検索、2byte大小変換後cursor、readonly警告入力遅延、残る++/codec/filename/UI/typeahead、M3/M4/M5/最新commit clone全CI・リリースは未達。今回版の性能/benchは実行しておらず以前版の数値を転用しない。whole_ci_succeeded=false/goal_complete=false、全goal active/PARTIALを維持する。
+
+
+## 矩形putの仮想末尾mark（2026-11-08）
+
+- 固定seed生成M2のcase783で、本文/cursor/registerは一致し]だけがNative[4,7]/Root[4,5]となった。9cf5f99の独立checkoutでも同じ差を再現した。短行で実際には書かない最後の補完もNativeのtotlenへ含まれるため、操作markへ予定byte数を保持する。本文の末尾空白は従来どおり省く。
+- 新しいblock_tail_markは先行失敗を確認してから成功した。旧generated_regressionsの7入力/旧位置は全てNativeのmarkジャンプ結果と一致し、元の位置はその検証へ残してRaw Native markとjump後の不変も追加した。Native7観測と追加192全状態・元10000の組合候補の全件一致を保持する。
+- この単独fixを9cf5f99へ適用したcheckoutの1293 Rust/ignore0、fmt/clippy/workspace全feature test/buildは成功した。最新の組合版も手書き2671+78mark+36prepared+853block+480special+指定差2、元seed10000、repeat2943とmark群を成功し、M2を再検証した。原test入力/期待する移動位置/全Corpus/CIコマンド/目標を保持する。人の確認待ちは既存5件、全M0-M5/最新clone goalは未達のまま。

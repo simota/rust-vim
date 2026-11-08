@@ -312,8 +312,17 @@ fn block_put_records_first_column_last_inserted_byte_and_changed_line() {
         );
         keys(&mut e, input);
         assert_eq!(e.mark('['), Some(start), "{input}");
-        assert_eq!(e.mark(']'), Some(end), "{input}");
+        // Native stores the planned column; jumping aligns to the existing text.
+        let native_end = match initial {
+            "\tabc\nx" => Pos { line: 1, byte: 10 },
+            "" => Pos { line: 1, byte: 8 },
+            _ => end,
+        };
+        assert_eq!(e.mark(']'), Some(native_end), "{input}");
         assert_eq!(e.mark('.'), Some(changed), "{input}");
+        keys(&mut e, "`]");
+        assert_eq!(e.cursor(), (end.line, end.byte), "{input}");
+        assert_eq!(e.mark(']'), Some(native_end), "{input}");
     }
 }
 
