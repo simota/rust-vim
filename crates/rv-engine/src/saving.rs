@@ -30,8 +30,9 @@ pub enum FileCommand {
 }
 
 pub(super) struct PendingSave {
+    pub(super) end_line: usize,
     recovery: bool,
-    request: RequestId,
+    pub(super) request: RequestId,
     buffer: BufferId,
     version: u64,
     state_version: u64,
@@ -44,6 +45,11 @@ pub(super) struct PendingSave {
     force: bool,
 }
 impl Editor {
+    pub(super) fn initialize_file_write(&mut self, request: RequestId) {
+        if let Some(pending) = self.pending_save.as_ref().filter(|p| p.request == request) {
+            self.no_eol_lines.remove(&pending.buffer);
+        }
+    }
     pub(super) fn is_pending_save(&self, request: RequestId) -> bool {
         self.pending_save
             .as_ref()
@@ -142,7 +148,6 @@ impl Editor {
         let count = self.buffer().line_count();
         let lines = lines.unwrap_or(0..count);
         let whole = lines == (0..count);
-        let ends_at_eof = lines.end == count;
         let snapshot = self
             .buffer()
             .snapshot()
@@ -172,6 +177,7 @@ impl Editor {
         }
         let format = self.file_options();
         let mut options = WriteOptions {
+            binary: self.binary(),
             format,
             expected: file
                 .filter(|_| same_path)
@@ -181,6 +187,9 @@ impl Editor {
         };
         if options.roundtrip_warning && !options.force {
             return Err("文字コードの往復変換が一致しません。上書きには :w! が必要です".into());
+        }
+        if options.binary {
+            options.format.format = rv_core::FileFormat::Unix;
         }
         self.next_request = self
             .next_request
@@ -198,9 +207,7 @@ impl Editor {
                 byte: 0,
             },
         );
-        if !ends_at_eof {
-            options.format.endofline = true;
-        }
+        options.format.endofline = self.write_endofline(lines.end, options.binary);
         if snapshot.is_empty_buffer() {
             options.format.endofline = false;
         }
@@ -212,6 +219,7 @@ impl Editor {
         }
         self.pending_save = Some(PendingSave {
             recovery: false,
+            end_line: lines.end,
             request,
             buffer: id,
             state_version: self.buffers[id].state_version(),
@@ -250,6 +258,7 @@ impl Editor {
             .expect("request ID overflow");
         let request = RequestId(self.next_request);
         self.pending_save = Some(PendingSave {
+            end_line: self.buffer().line_count(),
             request,
             buffer: self.windows[self.active_window].buffer,
             version: 0,

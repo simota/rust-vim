@@ -43,7 +43,7 @@ pub(super) fn accepts_quoted_tab(mut input: &str) -> bool {
             input = remaining;
             continue;
         }
-        if command.command.name != "set" {
+        if !matches!(command.command.name, "set" | "setlocal" | "setglobal") {
             return false;
         }
         let words = set_words(command.arguments);
@@ -114,7 +114,13 @@ pub(super) fn execute_set(
     arguments: &str,
     remaining: &str,
     mut messages: Vec<String>,
+    command_name: &str,
 ) -> Result<Option<Vec<rv_engine::Effect>>, String> {
+    let target = match command_name {
+        "setlocal" => rv_engine::OptionTarget::Local,
+        "setglobal" => rv_engine::OptionTarget::Global,
+        _ => rv_engine::OptionTarget::Both,
+    };
     let words = set_words_indexed(arguments);
     let mut start = 0;
     for (word, end) in words {
@@ -142,7 +148,13 @@ pub(super) fn execute_set(
             return Err(format!("不明なオプションです: {raw_name}"));
         };
         let suffix = &word[split..];
-        let old = editor.option(name).expect("declared option").clone();
+        let old = if target == rv_engine::OptionTarget::Global {
+            editor.global_option(name)
+        } else {
+            editor.option(name)
+        }
+        .expect("declared option")
+        .clone();
         if suffix == "?"
             || (suffix.is_empty()
                 && prefix == Prefix::Plain
@@ -160,7 +172,7 @@ pub(super) fn execute_set(
             if prefix != Prefix::Plain && !matches!(old, OptionValue::Bool(_)) {
                 return Err(format!("不正なset構文です: {word}"));
             }
-            editor.reset_option(name)?;
+            editor.reset_option_with_target(name, target)?;
             continue;
         }
         if let OptionValue::Bool(old) = old {
@@ -173,7 +185,7 @@ pub(super) fn execute_set(
                 },
                 _ => return Err(format!("不正なset構文です: {word}")),
             };
-            editor.set_option(name, OptionValue::Bool(value))?;
+            editor.set_option_with_target(name, OptionValue::Bool(value), target)?;
             continue;
         }
         if prefix != Prefix::Plain {
@@ -191,7 +203,7 @@ pub(super) fn execute_set(
             } else {
                 return Err(format!("不正なset構文です: {word}"));
             };
-            editor.set_option(name, OptionValue::Int(value))?;
+            editor.set_option_with_target(name, OptionValue::Int(value), target)?;
             continue;
         }
         let OptionValue::Str(old) = old else {
@@ -227,9 +239,9 @@ pub(super) fn execute_set(
             if value.iter().any(|byte| matches!(byte, b'$' | b'~')) {
                 let rest = arguments[end..].trim_start();
                 let continuation = if remaining.is_empty() {
-                    format!("set {rest}")
+                    format!("{command_name} {rest}")
                 } else {
-                    format!("set {rest} | {remaining}")
+                    format!("{command_name} {rest} | {remaining}")
                 };
                 return editor
                     .expand_ex_option(
@@ -242,7 +254,11 @@ pub(super) fn execute_set(
             }
             value.truncate(4095);
         }
-        editor.set_option(name, OptionValue::Str(std::ffi::OsString::from_vec(value)))?;
+        editor.set_option_with_target(
+            name,
+            OptionValue::Str(std::ffi::OsString::from_vec(value)),
+            target,
+        )?;
     }
     if !messages.is_empty() {
         editor.report_message(messages.join("\n"));

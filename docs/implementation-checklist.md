@@ -199,8 +199,11 @@
 ### Exコマンド
 
 - [ ] ファイル: `:w`, `:q`, `:wq`, `:e`, `:r`
-- [x] `:read ++edit` の設定所有（全1280 decode/保存、undo後1280、388全状態、32失敗条件、24実PTY。無名buffer、元fileの名前/stat保持、tempfile/pipe、EOF/BOM、要求ID付き初期化/遅い応答を検証。binaryと他codec/contextはファイル全体の残件）
-- [x] 一時 `++bad=keep/drop/ASCII1byte`（Native16,750復号/保存・構文104・225全状態・36保存保護・36実PTY。CP932私用1880の復号/再符号化と既定codecコーパスも検証。binary/++edit/追加codecはファイル全体の残件）
+- [ ] 非binary DOS EOFの独立Ctrl-Z行（Native144中32差を保存。既存normalize_dosの残境界。元Unix/binary/A+Ctrl-Z controlを保持）
+- [ ] shellの表現不可codec入力（Native Latin1の0xBF出力とRoot strict拒否の既存差。通常fileの変換保護と分けて検証）
+- [x] binaryのfile/shell要求と空fenc（読込1152/保存576/shell192/空enc288/EOF144/失敗192+7/missing20/reload24/scoped84/構文50/shell起動失敗8/288全状態/48実PTY。++bin/++nobin、設定所有、一時write、BOM/明示ff、no-EOL記録を検証。関連tw/wm/et/mlとファイルMVP全体は別の残件）
+- [x] `:read ++edit` の設定所有（全1280 decode/保存、undo後1280、388全状態、32失敗条件、24実PTY。無名buffer、元fileの名前/stat保持、tempfile/pipe、EOF/BOM、要求ID付き初期化/遅い応答を検証。追加codec/contextはファイル全体の残件）
+- [x] 一時 `++bad=keep/drop/ASCII1byte`（Native16,750復号/保存・構文104・225全状態・36保存保護・36実PTY。CP932私用1880の復号/再符号化と既定codecコーパスも検証。追加codec/contextはファイル全体の残件）
 - [x] 編集: `:d`, `:m`, `:t`, `:y`
 - [ ] 編集: `:s`
 - [x] 編集: `:g`, `:v` (2パス実行、一時行印の追従、全体で1回のundo。確認付き置換のTyped回答による行ごとの同期はNativeの例外。再帰/Normal/I/O待ち/割込を969全状態で検証し、126ptyと原byte小文字化128実保存も通過)
@@ -254,7 +257,7 @@
 ### 通過条件
 
 - [ ] MVPのExコマンドが差分一致する(`:b`, `:sp`, `:vs`, `:tabnew` の実体を除く) (仮)
-- [x] パーサのファジングでクラッシュがない（++edit attached filename追加後の純粋Ex3sourceでASan 1,801秒/50,326,531回/artifact0/source/lock不変。Regex/Core25sourceの1,801秒/6,375,032回の同hashも照合。runtime fuzzとは区別する）
+- [x] パーサのファジングでクラッシュがない（binary/setlocal/setglobal追加後の純粋Ex3sourceでASan 1,801秒/26,750,653回、Regex/Core25sourceで1,801秒/6,881,828回。artifact0/source/lock不変。I/O runtime fuzzとは区別する）
 - [ ] 検索と置換を含めて日常の編集に使える
 
 ## M4 ウィンドウ

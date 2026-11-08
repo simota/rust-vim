@@ -58,6 +58,18 @@ fn check(path: &Path, options: &WriteOptions) -> io::Result<Option<fs::Metadata>
     }
     Ok(current)
 }
+/// Native rejects directories, existing copies and readonly files before buf_write.
+pub fn file_write_initializes(path: &Path, options: &WriteOptions) -> bool {
+    match fs::metadata(path) {
+        Ok(meta) => {
+            meta.is_file()
+                && (options.force
+                    || (!meta.permissions().readonly()
+                        && options.expected.as_ref() == Some(&file_meta(&meta))))
+        }
+        Err(_) => true,
+    }
+}
 pub(super) fn resolve(path: &Path, depth: usize) -> io::Result<PathBuf> {
     if depth > 40 {
         return Err(io::Error::other("シンボリックリンクが循環しています"));
@@ -108,8 +120,8 @@ pub fn save_file_with_hook(
                 "往復変換が一致しません。上書きには :w! が必要です",
             ));
         }
-        let bytes =
-            super::encode_owned(snapshot.byte_text(), options.format).map_err(io::Error::other)?;
+        let bytes = super::encode_output(snapshot.byte_text(), options.format, options.binary)
+            .map_err(io::Error::other)?;
         let target = resolve(path, 0)?;
         if super::recovery::find(&target)?.is_some() {
             return Err(io::Error::other(

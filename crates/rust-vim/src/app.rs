@@ -152,7 +152,11 @@ fn submit(
             snapshot,
             options,
         } => {
+            let initialization_sender = sender.clone();
             spawn_worker(sender, move || {
+                if crate::fileio::file_write_initializes(&path, &options) {
+                    let _ = initialization_sender.send(Ok(Event::FileWriteInitialized { request }));
+                }
                 Ok(Event::FileSaved {
                     request,
                     result: crate::fileio::save_file(&path, &snapshot, &options),

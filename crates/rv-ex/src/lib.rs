@@ -62,6 +62,8 @@ pub const COMMANDS: &[CommandDef] = &[
     command!("vglobal", "v", Keep, literal),
     command!("normal", "norm", Keep, literal),
     command!("set", "se", Split),
+    command!("setlocal", "setl", Split),
+    command!("setglobal", "setg", Split),
     command!("earlier", "ea", Split),
     command!("later", "lat", Split),
     command!("undolist", "undol", Split),
@@ -340,6 +342,8 @@ fn argument_end(text: &str, definition: &CommandDef) -> (usize, Option<usize>) {
         while text[start..].starts_with("++") {
             start += if text[start..].starts_with("++edit") {
                 "++edit".len()
+            } else if let Some((length, _)) = binary_option_prefix(&text[start..]) {
+                length
             } else {
                 file_option_word_end(&text[start..])
             };
@@ -370,6 +374,24 @@ fn argument_end(text: &str, definition: &CommandDef) -> (usize, Option<usize>) {
         }
     }
     (text.len(), None)
+}
+
+fn binary_option_prefix(text: &str) -> Option<(usize, bool)> {
+    let argument = text.strip_prefix("++")?;
+    let (argument, prefix, binary) = argument
+        .strip_prefix("no")
+        .map_or((argument, 2, true), |rest| (rest, 4, false));
+    let matched = argument
+        .bytes()
+        .zip(b"binary")
+        .take_while(|(actual, expected)| actual == *expected)
+        .count();
+    (matched >= 3
+        && !argument
+            .as_bytes()
+            .get(matched)
+            .is_some_and(|byte| byte.is_ascii_alphabetic() || *byte == b'_'))
+    .then_some((prefix + matched, binary))
 }
 
 fn file_option_word_end(text: &str) -> usize {

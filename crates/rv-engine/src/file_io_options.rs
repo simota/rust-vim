@@ -8,39 +8,96 @@ pub enum BadCharBehavior {
 }
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct FileIoOptions {
+    pub binary: Option<bool>,
+    pub default_binary: bool,
     pub encoding: Option<Encoding>,
     pub format: Option<FileFormat>,
     pub bad_char: Option<BadCharBehavior>,
     pub read_edit: bool,
 }
+impl FileIoOptions {
+    pub fn is_binary(self) -> bool {
+        self.binary.unwrap_or(self.default_binary)
+    }
+}
 impl Editor {
+    pub(super) fn record_read_eol(&mut self, buffer: crate::BufferId, line: Option<usize>) {
+        if let Some(line) = line {
+            self.no_eol_lines.insert(buffer, line);
+        } else {
+            self.no_eol_lines.remove(&buffer);
+        }
+    }
+    pub(super) fn write_endofline(&self, end: usize, binary: bool) -> bool {
+        !((end == self.buffer().line_count() && !self.file_options().endofline)
+            || (binary
+                && self
+                    .no_eol_lines
+                    .get(&self.windows[self.active_window].buffer)
+                    == Some(&end)))
+    }
+    pub fn binary(&self) -> bool {
+        self.binary_for(self.windows[self.active_window].buffer)
+    }
+    pub(super) fn binary_for(&self, buffer: crate::BufferId) -> bool {
+        matches!(
+            self.buffer_options
+                .get(&buffer)
+                .and_then(|values| values.get("binary")),
+            Some(crate::OptionValue::Bool(true))
+        )
+    }
+    pub(super) fn set_buffer_binary(&mut self, buffer: crate::BufferId, value: bool) {
+        self.buffer_options
+            .get_mut(&buffer)
+            .expect("buffer options")
+            .insert("binary", crate::OptionValue::Bool(value));
+    }
     pub fn execute_file_command_configured(
         &mut self,
         command: FileCommand,
         overrides: FileIoOptions,
     ) -> Result<Vec<Effect>, String> {
         let mut effects = self.execute_file_command(command)?;
-        if overrides != FileIoOptions::default() {
-            for effect in &mut effects {
-                match effect {
-                    Effect::LoadFile { request, path } => {
-                        self.configure_read_edit(*request, overrides.read_edit);
+        for effect in &mut effects {
+            match effect {
+                Effect::LoadFile { request, path }
+                | Effect::LoadFileConfigured { request, path, .. } => {
+                    let options = self.configure_file_read(*request, overrides);
+                    if options != FileIoOptions::default() {
                         *effect = Effect::LoadFileConfigured {
                             request: *request,
                             path: path.clone(),
-                            options: overrides,
+                            options,
                         };
                     }
-                    Effect::SaveFile { options, .. } => {
-                        if let Some(format) = overrides.format {
-                            options.format.format = format;
-                        }
-                        if let Some(encoding) = overrides.encoding {
-                            options.format.encoding = encoding;
-                        }
-                    }
-                    _ => {}
                 }
+                Effect::SaveFile {
+                    options,
+                    request,
+                    snapshot,
+                    ..
+                } => {
+                    options.binary = overrides.binary.unwrap_or(options.binary);
+                    options.format.format = overrides.format.unwrap_or(if options.binary {
+                        FileFormat::Unix
+                    } else {
+                        self.file_options().format
+                    });
+                    if let Some(encoding) = overrides.encoding {
+                        options.format.encoding = encoding;
+                    }
+                    if let Some(end) = self
+                        .pending_save
+                        .as_ref()
+                        .filter(|p| p.request == *request)
+                        .map(|p| p.end_line)
+                    {
+                        options.format.endofline = self.write_endofline(end, options.binary)
+                            && !snapshot.is_empty_buffer();
+                    }
+                }
+                _ => {}
             }
         }
         Ok(effects)
@@ -56,10 +113,13 @@ impl Editor {
         let mut effects = self.execute_shell_io_os(command, lines, mode, diagnostic)?;
         for effect in &mut effects {
             if let Effect::RunFilter { shell_io, .. } = effect {
-                shell_io.file_options = overrides;
+                shell_io.file_options = FileIoOptions {
+                    default_binary: self.binary(),
+                    ..overrides
+                };
             }
         }
-        self.configure_filter_read_edit(overrides.read_edit);
+        self.configure_filter_options(overrides);
         Ok(effects)
     }
 }

@@ -36,6 +36,15 @@ pub struct OptionDef {
 pub static OPTION_DEFS: LazyLock<Vec<OptionDef>> = LazyLock::new(|| {
     vec![
         OptionDef {
+            name: "binary",
+            short: Some("bin"),
+            scope: OptionScope::Buffer,
+            expands_environment: false,
+            minimum: None,
+            below_minimum: BelowMinimum::Clamp,
+            default: OptionValue::Bool(false),
+        },
+        OptionDef {
             name: "number",
             short: Some("nu"),
             scope: OptionScope::Window,
@@ -431,8 +440,15 @@ impl super::Editor {
         Ok(())
     }
     pub fn reset_option(&mut self, name: &str) -> Result<(), String> {
+        self.reset_option_with_target(name, OptionTarget::Both)
+    }
+    pub fn reset_option_with_target(
+        &mut self,
+        name: &str,
+        target: OptionTarget,
+    ) -> Result<(), String> {
         let def = option_definition(name).ok_or_else(|| format!("不明なオプションです: {name}"))?;
-        self.set_option(name, self.options.defaults[def.name].clone())
+        self.set_option_with_target(name, self.options.defaults[def.name].clone(), target)
     }
     pub fn report_message(&mut self, message: String) {
         self.message = Some(message);

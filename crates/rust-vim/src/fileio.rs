@@ -32,7 +32,7 @@ mod forced;
 mod recovery;
 mod saving;
 pub use recovery::{RecoveryStage, recover_file, recover_file_with_hook};
-pub use saving::{SaveStage, save_file, save_file_with_hook};
+pub use saving::{SaveStage, file_write_initializes, save_file, save_file_with_hook};
 
 use encoding_rs::{EUC_JP, SHIFT_JIS};
 use std::{error::Error, fmt};
@@ -61,9 +61,20 @@ pub fn decode_configured(bytes: &[u8], overrides: rv_engine::FileIoOptions) -> D
     let bad = overrides
         .bad_char
         .unwrap_or(rv_engine::BadCharBehavior::Replace(b'?'));
-    let mut bom = bytes.starts_with(b"\xef\xbb\xbf");
-    let (decoded, encoding, replaced) = if let Some(encoding) = overrides.encoding {
-        bom &= encoding == Encoding::Utf8;
+    let binary = overrides.is_binary();
+    let mut bom = !binary && bytes.starts_with(b"\xef\xbb\xbf");
+    let (decoded, encoding, replaced) = if binary
+        && overrides
+            .encoding
+            .is_none_or(|enc| matches!(enc, Encoding::Utf8 | Encoding::Internal))
+    {
+        (
+            rv_core::ByteText::from_bytes(bytes),
+            overrides.encoding.unwrap_or(Encoding::Internal),
+            false,
+        )
+    } else if let Some(encoding) = overrides.encoding {
+        bom &= matches!(encoding, Encoding::Utf8 | Encoding::Internal);
         let input = if bom { &bytes[3..] } else { bytes };
         let (text, replaced) = forced::decode(input, encoding, bad);
         (text, encoding, replaced)
@@ -97,7 +108,9 @@ pub fn decode_configured(bytes: &[u8], overrides: rv_engine::FileIoOptions) -> D
         (decoded, encoding, utf8_replaced)
     };
     let format = overrides.format.unwrap_or_else(|| {
-        if decoded.contains('\n')
+        if binary {
+            FileFormat::Unix
+        } else if decoded.contains('\n')
             && decoded
                 .as_str()
                 .as_bytes()
@@ -129,8 +142,19 @@ pub fn decode_configured(bytes: &[u8], overrides: rv_engine::FileIoOptions) -> D
         bom,
     };
     let roundtrip_warning = replaced
-        || (encoding != Encoding::Utf8
-            && match encode(&text, options) {
+        || (!matches!(encoding, Encoding::Utf8 | Encoding::Internal)
+            && match encode_output(
+                &text,
+                FileOptions {
+                    format: if binary {
+                        FileFormat::Unix
+                    } else {
+                        options.format
+                    },
+                    ..options
+                },
+                binary,
+            ) {
                 Ok(encoded) => !empty_buffer && encoded != bytes,
                 Err(_) => true,
             });
@@ -338,7 +362,16 @@ fn encode_euc_jp(text: &str) -> Result<Vec<u8>, EncodeError> {
     }
     Ok(output)
 }
-fn encode_owned(mut text: rv_core::ByteText, options: FileOptions) -> Result<Vec<u8>, EncodeError> {
+fn encode_owned(text: rv_core::ByteText, options: FileOptions) -> Result<Vec<u8>, EncodeError> {
+    encode_output(text, options, false)
+}
+/// The caller resolves the effective format; binary independently suppresses BOM.
+pub fn encode_output(
+    text: impl Into<rv_core::ByteText>,
+    options: FileOptions,
+    binary: bool,
+) -> Result<Vec<u8>, EncodeError> {
+    let mut text = text.into();
     if options.endofline {
         text.push('\n');
     }
@@ -348,7 +381,7 @@ fn encode_owned(mut text: rv_core::ByteText, options: FileOptions) -> Result<Vec
         FileFormat::Mac => normalize_mac(text),
     };
     let mut bytes = match options.encoding {
-        Encoding::Utf8 => text.into_bytes(),
+        Encoding::Utf8 | Encoding::Internal => text.into_bytes(),
         Encoding::Cp932 => {
             if text.has_raw_bytes() || text.as_str().contains('\u{80}') {
                 return Err(EncodeError);
@@ -368,7 +401,7 @@ fn encode_owned(mut text: rv_core::ByteText, options: FileOptions) -> Result<Vec
             .map(|c| u8::try_from(c as u32).map_err(|_| EncodeError))
             .collect::<Result<Vec<_>, _>>()?,
     };
-    if options.bom {
+    if options.bom && !binary && matches!(options.encoding, Encoding::Utf8 | Encoding::Internal) {
         let mut output = Vec::with_capacity(bytes.len() + 3);
         output.extend_from_slice(b"\xef\xbb\xbf");
         output.append(&mut bytes);
@@ -429,7 +462,7 @@ pub fn file_read_initial_format(
     options: rv_engine::FileIoOptions,
 ) -> Option<FileFormat> {
     use std::os::unix::{ffi::OsStrExt, fs::FileTypeExt};
-    if !options.read_edit {
+    if !options.read_edit && options.binary.is_none() {
         return None;
     }
     let name = path.as_os_str().as_bytes();
@@ -480,7 +513,7 @@ pub fn load_file_configured_state(
                         recovery: None,
                         options: FileOptions {
                             format: overrides.format.unwrap_or(FileFormat::Unix),
-                            encoding: overrides.encoding.unwrap_or(Encoding::Utf8),
+                            encoding: overrides.encoding.unwrap_or(Encoding::Internal),
                             ..FileOptions::default()
                         },
                         roundtrip_warning: false,

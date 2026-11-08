@@ -2,7 +2,9 @@
 
 ## 現在
 
-`:read ++edit` を要求所有へ接続し、無名bufferの設定保持・元fileの名前/stat/警告保持・tempfile/pipe・open前format初期化を実装した。通常名のcharacter deviceの読込拒否もNativeへ合わせた。1357 Rust/ignore0・fmt/clippy・拡張無効/有効build・alltargets/release/bench no-run成功。source531/39binary固定の新1280 metadata/実保存・undo後1280・388全状態・32失敗条件・24実PTYと、旧I/O388+format84/EOF6/保存16/UTF8 byte10/PTY11+9、旧bad16750/1880/104/36/36PTY、旧shell96/132/60/28/9と14PTYが成功。純粋Ex3sourceのASanは1,801秒/50,326,531回/artifact0/source/lock不変で完走し、Regex/Core25sourceの同hash証拠も再照合した。最新性能100sample×10/Criterionは成功（100MB max270.448ms、入力p99最悪0.519ms、起動max3.458ms）。監査PASSED_READ_EDIT_COMPONENT_GATES/errors=[]/pending=[]。-esと通常Nativeの空行差、fixture不一致48、pre-init差8、device差8、初回clippy失敗はそれぞれ修正後の正式結果と分けて保持した。旧input/assert/依存/閾値/既知差異/人待ち5件は維持し、旧5testfileはFilterResultの任意field Noneを11追加しただけと監査した。全goal/M3-M5/latest clone全CIは未達、active/PARTIAL。次はbinaryを同じM3ファイル項目として実装する。
+binaryのfile/shell要求と空fencを実装した。++bin/++nobinのread時永続化・write時一時性、buffer-local/global所有、明示codec/ff、BOM、no-EOL行記録、保存開始通知を接続した。最新1370 Rust/ignore0・fmt/clippy・全feature/無効/全targets/release/bench no-run成功。source548/binary39固定の読込1152/保存576/shell192/空enc288/EOF144/失敗192+7/missing20/reload24/scoped84/構文50/shell起動失敗8/288全状態/48実PTYと、旧++edit/I/O/codec/bad/shellの正式群が成功した。純粋Ex3source ASan 1,801秒/26,750,653回、Regex/Core25source 1,801秒/6,881,828回でartifact0/source/lock不変。性能100x10/Criterion10も成功（100MB max378.303ms、入力p99最悪1.219ms、起動max5.511ms）。監査PASSED_BINARY_REQUEST_COMPONENT_GATES/errors=[]/pending=[]。初回保存byte120/BOM18/pipeCR6/missing fenc10/構文20/shell失敗後marker2、保存失敗後marker2差とNative fixture誤り、初回PTY timeoutを別記録へ保持した。timeoutは同条件24反復と元48再比較で再現せず、原因未確定とする。旧入力/assert/CI列/依存/閾値/既知差異/人待ち5件は維持する。全goal active/PARTIAL、M3-M5/latest clone全CI/リリースは未達。
+
+前段階（5cdcd2c）: `:read ++edit` を要求所有へ接続し、無名bufferの設定保持・元fileの名前/stat/警告保持・tempfile/pipe・open前format初期化を実装した。通常名のcharacter deviceの読込拒否もNativeへ合わせた。1357 Rust/ignore0・fmt/clippy・拡張無効/有効build・alltargets/release/bench no-run成功。source531/39binary固定の新1280 metadata/実保存・undo後1280・388全状態・32失敗条件・24実PTYと、旧I/O388+format84/EOF6/保存16/UTF8 byte10/PTY11+9、旧bad16750/1880/104/36/36PTY、旧shell96/132/60/28/9と14PTYが成功。純粋Ex3sourceのASanは1,801秒/50,326,531回/artifact0/source/lock不変で完走し、Regex/Core25sourceの同hash証拠も再照合した。最新性能100sample×10/Criterionは成功（100MB max270.448ms、入力p99最悪0.519ms、起動max3.458ms）。監査PASSED_READ_EDIT_COMPONENT_GATES/errors=[]/pending=[]。-esと通常Nativeの空行差、fixture不一致48、pre-init差8、device差8、初回clippy失敗はそれぞれ修正後の正式結果と分けて保持した。旧input/assert/依存/閾値/既知差異/人待ち5件は維持し、旧5testfileはFilterResultの任意field Noneを11追加しただけと監査した。全goal/M3-M5/latest clone全CIは未達、active/PARTIAL。次はbinaryを同じM3ファイル項目として実装する。
 
 前段階: 9bf875c/cleanから次のM3ファイル項目へ進み、binaryに必要なbuffer設定所有の前段として `++edit` を先に実装中。FileIoOptions/PendingLoad/PendingFilterへ要求所有のread_editを追加し、成功したdecode設定だけを現在bufferへ採用する。無名/未load bufferの設定はfallback mapに持ち、save/shellも同じgetterを使う。sourceのfilename/meta/recovery/readonly保護は置き換えない。非binaryの全1280組合せでNativeの本文/metadata/実保存byteは予備成功した。失敗時24観測でmissing/permissionはformatだけをopen前に更新、directoryは不変と確認し、FileReadInitializedの要求ID付き通知を追加中。旧binaryの失敗8件を保存した。Normalと-esの空buffer読込はNative自身で異なり、実PTY2対照で既存RootがNormalへ一致すると確認したため、誤ったtest期待だけ修正して本文編集は変更しない。純粋Ex3sourceはattached filename解析で変わり、新30分ASanをsession66277で実行中。workspace buildはclippy指摘を修正後に予備成功、init通知追加後の正式build/全回帰/性能はこれから。Rootは未コミットでgoal active/PARTIAL。binaryは次の同じM3項目として保持し、++edit完了へ全体目標を縮めない。
 
@@ -43,6 +45,8 @@ M0/M1/M2の既存ローカル通過条件を確認済み。再度開いたM1の�
 全体はM0〜M5とリリース検証。M2の生成反例は先行失敗→最小修正→同じ全コーパスで検証した。M2の全runtime/Cargo154件は当該検証中に固定し、完走後もhash不変を確認済み。外部送信/質問なし、人の確認待ちはCI関連3件と夜間性能/夜間fuzzの計5件。
 
 ## 次の作業
+
+次は非binary DOS EOFの独立Ctrl-Z行を修正する。Native144中32差、独立prototypeの3単体/144一致を同-next-dos-eof-plan.jsonと同-dos-eof-prototype-proof.jsonへ保持した。Rootへ適用し、Auto/BOM/raw/全状態/PTYと元codec/改行/保存・全gateを検証する。その後、既存4codecの追加canonical aliasと利用不能codec fallbackを進める。独立alias prototype101表記/2020一致とNative-only読込/edit480・強制write240・非強制write240を/tmp/rust-vim-next-codec-alias-{native,write-native,unforced-write-native}.jsonへ保持し、同-plan.jsonへ形と未比較を記録した。ms932/windows-31j/sjisはfenc表示と変換を単なるCp932へ丸めない。shell・失敗・全状態/PTYの残観測を追加してから実装する。binary関連tw/wm/et/mlは関連設定導入時の残件、readonly遅延/追加context/typeaheadと他M3/M4/M5/latest clone全CI・リリースも残す。
 
 描画/putの全正式runとASanを元handleでterminalへ追跡し、同-native-display-audit.pyはerrors=[]/pending=[]を通過した。この項目をcommitし、次はM3の++bad指定を実装する。Nativeの15入力×5 encoding×5方針の375は/tmp/rust-vim-next-bad-policy-native.py/.jsonへu32本文/option/保存byte/書込error込みで保持した。UTF8 keepはro0で原byteを保存するが、CP932/EUCのkeepはro1や変換失敗もある。ASCII置換/dropと、CP932/EUCの未完suffixでkeepだけを残す挙動も区別する。コマンド所有FileIoOptionsへ追加し、Auto encodingの候補選択を既存のまま保ち、UTF8採用時の末尾修復にも方針を適用する案を同-next-bad-policy-plan.jsonへ保存する。invalid値/大文字KEEP/DROP、read/shell tempfile/pipe/write無視、fullstate/PTY/保存保護は次の実測が必要。binary/++edit/追加codec/readonly遅延/typeahead/context/M3-M5/latest cloneも残し、目標を縮めない。
 
@@ -3408,3 +3412,50 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - 純粋Ex3sourceは1801秒/50,326,531回/artifact0/source/lock不変で完走し、/tmp/rust-vim-read-edit-parser-fuzz-proof.jsonへRegex/Core25sourceの同hash証拠と分けて保存した。後続のI/O type検査は純粋parser経路外であり、runtime fuzzとはしない。
 - 性能の生100sample×10は/tmp/rust-vim-read-edit-final-performance-samples.json、fresh Criterion10指標は同-read-edit-final-bench-proof.json。100MB open max270.448351ms、入力p99最悪0.519261ms、起動max3.457676ms。全goal/最新cloneの全CI/リリースは未達でgoal activeを継続する。
 - 次のbinary API案は/tmp/rust-vim-binary-api-next-plan.json。binaryをBuffer-scoped OptionDefで所有し、原byte用の空fencとwriteの明示ff優先/BOM抑制を別に扱う。Native読込1152/保存576/shell192/missing20/reload24はRoot未比較のまま保持する。++editのfallback getter/初期化通知を基礎に、同じM3項目の残件を実装する。
+
+### binary の実装（5cdcd2c後、進行中）
+
+- binaryをbuffer-local設定とし、++bin/++nobinの読込時永続化とwrite時の一時性、空fenc、明示ff優先を実装中。Native-only資料1152/576/192/20/24は保持する。setlocal/setglobalも設定所有を区別する。新Rust5testは予備成功したが正式gateは未実行。
+- 最初のRoot読込1152は本文/metadata/binaryが一致し、保存byte120差を検出（/tmp/rust-vim-binary-read-first-failed.json）。Nativeのb_no_eol_lnumは&eolと別に直前読込の末尾行を記録する。write576は準備本文/metadata/binaryのparityを全件assertした上でBOM18差（同-write-first-failed.json）。UTF8/Internal以外のBOM抑制とno-EOL行記録を追加して再検証する。元handle9972/88135はterminal1まで追跡済み。
+- 最新no-EOL追加のcargo checkはRange所有のcompile失敗2箇所。修正後build中。元input/assertを維持し、正式成功/全CI/goal完了へ数えない。
+
+- 予備1152/576とshell192の再比較はterminal0。shell初回の6差はpipeのCR除去がbuffer-local binaryを見ていなかったためで、明示++binはpipeで無視したまま継承bitだけへ接続した。EOF144初回はNative scriptの文字列連結に+を使いedit 0となったfixture誤りで全不一致。元全観測を同-binary-eof-first-fixture-failed.jsonへ保持し、修正後144は全一致。失敗条件192とreload24、空++enc=288も成功。
+- missing20はread10一致/new edit10の空fenc差でterminal1。先行単体失敗を同-native-regex-binary-missing-unit-red.logへ保存後、missing時のdefault Encoding::Internalへ修正し4単体成功。比較binaryはまだ更新しない。fmt/clippy/workspace全feature予備gate/session13919もterminal0。
+- 288全状態/session19975は継続中。48PTY/session75956は37番目pipe/crlf/++bin/localfalseのRoot保存中で10秒deadlineを超えterminal1。全raw/初回JSONを同-binary-pty-first-failed{,-last}.jsonへ保持。同じNative/Root条件の12反復診断/sessionは別名で開始し、原因をまだ成功や既知差異へ振り替えない。
+
+- 48PTYの同じ失敗条件をNative/Root各12反復すると全24回が保存byte/終了/termios一致（診断handle69238 terminal0）。初回timeoutの原因は未確定で、元48を最終binaryで再実行する。288全状態は250件まで差0、setlocal/global追加42を含むscoped84はterminal0。
+- 保存失敗後のno-EOL記録を追加3条件で反証すると、変換失敗と親directory欠落の2差を検出（同-binary-failed-write-marker.json）。directory拒否は記録を残すがbuf_write到達後は失敗でも消去する。保存側I/O helperと要求ID付きFileWriteInitialized通知を追加した。保存成功時の無条件消去は外し、後続readの新記録を古いsave完了で消さない。7条件への拡大scriptを追加し、再build/比較は現全状態run終了後。純粋parser3/25sourceはこの経路外で変更していない。
+
+- 288全状態/session19975は全件一致でterminal0。全状態run完走まで使用中binaryを更新しなかった。最終全build/gateを開始する。追加のsave/read race単体は、read_commandがpending_save中のreadを既に拒否するためfixtureで失敗した。既存I/O guardは緩めず、save完了後の次readへ古い初期化通知を送るシーケンスへ直して同じ最終no-EOL assertを保持し、6test成功。初回logを同-native-regex-binary-save-read-race-unit.logへ保持する。
+
+- 最終build/session83318は1367 Rust/ignore0・fmt/clippy・全feature/無効/全targets/release/bench no-run成功。source546/39binaryを同-binary-frozen-*.jsonへ固定した。新直接比較1152/576/192/144/192/7/20/24/288/84はbinary-direct-final/session26580で全成功。元48PTYの再比較/session63357も全成功し、初回timeoutの原因未確定を保持する。旧codec群/session1128も元handleでterminal0。
+- 正式active/完了handle表は/tmp/rust-vim-binary-runs.json。ASan元19453/81085、新288全状態34325、旧++edit44201、旧I/O72286、旧bad95070、旧shell82134、性能97576を追跡する。性能の生100x10は同-binary-final-performance-samples.jsonで全基準成功（open max428.742628ms、input p99最悪0.956870ms、startup max2.893375ms）。Criterionは同じhandleで継続中。監査同-binary-audit.pyはpendingがなくなるまで正式完了にしない。
+- 待ち時間の次項目Native-only alias480は同-next-codec-alias-native.jsonへ保持し、Root成功へ数えない。初回Native scriptはraw-string/loop構築誤りで0観測、元script/logを保持して修正後480を完走した。4既存codecのcanonical aliasと、ms932/windows-31j/sjisの名前保持、利用不能codecの空fenc fallbackを別課題として同-next-codec-alias-plan.jsonへ残す。
+
+- 最終構文確認で新しい反例を発見。Native getargopt/checkforcmdはbinaryの最小3文字（bina/binarも可）を消費し、直後の非英字・非underscoreをfilename/!shell/bar/commentへ残す。Rootは4つの完全単語しか受け付けなかった。追加30件は20差でterminal1（同-next-binary-syntax-probe.py/.json、native-regex-binary-next-syntax-probe.log）へ全入力/観測を保持する。binary項目は未完了のまま。先のformal I/O群成功だけで閉じず、元ASan19453/81085と既存runをterminalまで追跡してからpure Ex prefix helperを修正し、Ex3sourceのASanを新しい30分runへ更新する。Regex/Core25sourceは変更しない。
+
+- 最終新288全状態/session34325、旧I/O388+改行/保存/PTY/session72286、旧++edit1280/32/388/24PTY/session44201は元handleでterminal0まで追跡した。旧bad/session95070・shell/session82134・性能/Criterion/session97576もterminal0。新syntax30の20差を発見したため、監査にはbinary-syntax-finalの未実行pendingを追加して、現binary項目を閉じない。現在残る実行は元ASan19453/81085だけ（20:03:44Z/20:03:51Z開始）。両方完走後にprefix helperを適用し、最終source/build/凍結/必要回帰とEx新30分を更新する。最新の全goalはactive、commitはまだ5cdcd2c。
+
+- 旧formal全runと最初のASanは元handleでterminal0まで完走。pure Ex3は1801秒/48,403,907回、Regex/Core25は1801秒/6,881,828回、各artifact0/source/lock不変。旧source546/binary39とhandle表を同-binary-before-syntax-*.json/同-binary-runs-before-syntax.jsonへ保持した。Exの旧成功をprefix修正後へ流用しない。
+- prefix helperはNative checkforcmdの最小3文字・直後がASCII英字でもunderscoreでもない境界を共通化した。先行Rust2testは実行時に失敗（同-native-regex-binary-syntax-unit-red.log）、修正後8test成功。新scripts/differential-binary-syntax.pyは元30入力/assertを保持し数字filenameとcommentの20件・実保存byte assertを追加した全50で予備成功（session61042 terminal0）。旧反例30/20差は上書きしない。
+- 現在のactiveは新Ex30分binary-syntax-ex-fuzz-run/session57278と新全build binary-syntax-final-builds/session44334。結果は同-binary-syntax-ex-fuzz.json/logとwrapper metadataへ出す。Regex/Core25は変更していないので最新6881828回の同hashを再照合する。新build成功後にsource/binaryを再凍結し、最終新旧比較/性能を最新binaryで更新する。監査/finalizerもsyntax50と最新1369test/新Exを必須に変更した。全goal active、binaryチェック未完了、HEAD5cdcd2cのまま。
+
+- prefix修正後の全gate/session44334は1369 Rust/ignore0・fmt/clippy・全feature/無効/全targets/release/bench no-run成功。source547/39binaryを再固定した。新構文31764/直接85622/状態57786/PTY31771、旧++edit77558/I/O33056/bad11506/codec21810/shell41064、性能13558を元handleで追跡する。Ex新30分は57278。対応表は同-binary-runs.json、最終監査は同-binary-audit.py、文書確定scriptは同-binary-finalize.py（監査PASSED必須）。source/binaryを固定したのでこれ以後は変更しない。
+
+- 固定版の次課題は/tmp/rust-vim-codec-alias-prototype（別CARGO_TARGET_DIR同名-target）へsource547をコピーして独立試作した。Rootは全hash不変。Nativeで確認した8別名の先行単体はutf_8で失敗、normalization後は単体成功し、8別名×5入力×binary2×edit/read2の160比較が全一致。prototypeの全rv-exテストも成功。差分は同-codec-alias-prototype.patch、証拠は同-proof.json、比較は同-compare.json。Rootへ未適用で正式成功件数へは含めない。新規prefix/ISO variantの全観測、Named SJIS/MS932/windows-31j、利用不能codec fallback、全gate/PTY/CI統合は次項目の残件。
+
+- alias独立試作のcanonical候補101表記×5入力×binary2×edit/read2=2020をNativeへ追加観測した。最初のprototype比較はjapan系だけ120差（Linux NativeはEUC-JP alias）。単体も同じ不足で失敗し、対応表へjapanを足して全2020が一致した。元失敗JSON/単体logを保存し、Rootへは未適用。
+- 次の独立M3境界としてDOS EOFの144観測で32差を検出（同-next-dos-eof-probe.py/.json）。binary有効48件は一致し、非binary/default16と明示nobin16で、Nativeが最後の独立Ctrl-Z行を無視する差だった。normalize_dosは5cdcd2cと関数本文hashが同一で、この境界を既存経路の残件として同-next-dos-eof-plan.jsonへ記録した（旧commitのruntime実行はしていない）。元file MVPは未完了のまま、既知差異/人待ちへ移さない。現在のRoot547固定版も変更しない。
+
+- prefix修正後の全ASanと新旧正式runは元handleで全terminal0（Ex新1801秒/26,750,653回/artifact0/3source/lock不変）。source547/binary39とhandle表を同-binary-before-shell-*.json/同-binary-runs-before-shell.jsonへ保持した。
+- shell I/O失敗後markerの追加4条件はtempfile2差/pipe2一致（同-binary-shell-spawn-failure-probe.json、childは両方未起動）。追加Rust単体も実行時失敗を保存後、RunFilterのno_eol_at_endをcaptureしてtempfile入力でmarkerを消費するよう修正し、完了時の二重消去を外した。原4を先頭にbinary=true4も加えたscripts/differential-binary-shell-spawn.py全8は一致。
+- 現最新all gates/session21112は1370 Rust/ignore0・fmt/clippy・全build成功。source548/39binaryを固定した。Ex3/Regex-Core25は変更せず同hash証拠を照合した。最終spawn8はimmediate terminal0、syntax2192/直接56427/新288状態92897/48PTY27724、旧++edit77276/I/O15015/bad57934/codec99443/shell42337、性能47957を追跡する。対応表同-binary-runs.json、監査/finalizer同-binary-audit.py/同-binary-finalize.pyは1370・spawn8・最新Source548を必須にした。これ以後source/binaryを変更しない。
+- 別の探索4件（同-binary-shell-failed-marker-probe.json）はunrepresentable Latin1入力でNativeが0xBFをchildへ渡し、Rootがstrict encodeでchildを起動しない差も含んだ。元assert/入力を保持して失敗のまま残し、起動失敗4の代わりとして成功へ数えない。Latin1 strict encode armは5cdcd2cと同じ既存処理で、M3 shell codec境界の未解決項目とする。通常fileの表現不可保護は維持し、必要なshell専用policyをNativeと設計から決める。
+
+- 最終監査/tmp/rust-vim-binary-audit.pyはPASSED_BINARY_REQUEST_COMPONENT_GATES/errors=[]/pending=[]。正式全runは元handleでterminalまで追跡し、source548/binary39は固定後不変。追加/既存の全直接比較・全状態・実PTYと全Rust/build、性能100x10/Criterion10が成功。性能生値は同-binary-shell-final-performance-samples.json、Criterion hash/時刻/推定値は同-binary-shell-final-bench-proof.jsonへ保存。open max378.303021ms、input p99最悪1.218586ms、startup max5.511308ms。
+- 新ASanはEx3source 1801秒/26,750,653回、Regex/Core25source 1801秒/6,881,828回、各artifact0/source/lock不変。新I/O runtimeのfuzz成功とは数えない。旧input/assert/CI列/依存/既知差異/人待ちを維持した。新codec Native-only960と独立prototype（alias2020/DOS144）はRoot未適用であり、全goal完了へ振り替えない。
+
+- 最後の最終runは全て元handleでterminal0まで追跡し、監査PASSED_BINARY_REQUEST_COMPONENT_GATES/errors=[]/pending=[]を確認した。Source548/39binaryは固定以後不変。既存shell codec探索4を修正後にも同じassertで再実行すると、marker自体は全4一致、残る2差はNative childへの0xBF入力とRoot strict encode拒否だけになった（同-binary-shell-failed-marker-after-input.json、wrapper binary-shell-codec-residual terminal1）。この残差を成功へ数えずM3 shell codecチェックへ残す。
+- DOS EOFは別コピー/tmp/rust-vim-dos-eof-prototype、別target同名-targetで3単体/144 Native比較が成功した。先行単体失敗とends_with API型間違いのcompile失敗を保存し、Rootへ未適用。次のRoot適用用diffは同-dos-eof-prototype.patch、証拠は同-proof.json。alias prototypeのpatch/2020一致も別に保持し、Rootの新しいshell marker処理をprototype全体で上書きせず、必要なfile単位差分だけを取り込む。
+
+- stage後の再監査では新規testを旧commitへgit showして例外になった。baselineの既存path集合に旧test比較を限定し、新規1370件の実行結果/新規corpusは別の既存gateで検証したまま、再監査をPASSED/errors=[]/pending=[]で完走した。旧testのstrip比較・入力/assert・CI順序のチェックは維持した。

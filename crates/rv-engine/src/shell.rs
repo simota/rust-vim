@@ -15,9 +15,11 @@ struct PendingFilter {
     temporary: bool,
     operation_columns: [usize; 2],
     read_edit: bool,
+    binary_override: Option<bool>,
 }
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ShellIoOptions {
+    pub no_eol_at_end: bool,
     pub file_options: crate::FileIoOptions,
     pub temporary: bool,
     pub redirect: std::ffi::OsString,
@@ -25,6 +27,7 @@ pub struct ShellIoOptions {
 impl Default for ShellIoOptions {
     fn default() -> Self {
         Self {
+            no_eol_at_end: false,
             temporary: true,
             file_options: crate::FileIoOptions::default(),
             redirect: ">%s 2>&1".into(),
@@ -39,6 +42,7 @@ pub enum ShellIoMode {
 }
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct FilterResult {
+    pub no_eol: bool,
     pub status: std::process::ExitStatus,
     pub output: Option<rv_core::ByteText>,
     pub file_options: Option<rv_core::FileOptions>,
@@ -58,13 +62,14 @@ pub fn shell_status_message(
 }
 
 impl Editor {
-    pub(super) fn configure_filter_read_edit(&mut self, read_edit: bool) {
+    pub(super) fn configure_filter_options(&mut self, options: crate::FileIoOptions) {
         if let Some(filter) = self
             .pending_shell
             .as_mut()
             .and_then(|pending| pending.filter.as_mut())
         {
-            filter.read_edit = read_edit;
+            filter.read_edit = options.read_edit;
+            filter.binary_override = options.binary;
         }
     }
     pub fn execute_shell(&mut self, command: &str) -> Result<Vec<Effect>, String> {
@@ -250,6 +255,7 @@ impl Editor {
             temporary,
             operation_columns,
             read_edit: false,
+            binary_override: None,
         });
         if mode == ShellIoMode::Read {
             let cursor = rv_core::Pos {
@@ -288,7 +294,7 @@ impl Editor {
                 byte: 0,
             });
         }
-        Ok(vec![Effect::RunFilter {
+        let effect = Effect::RunFilter {
             request,
             command,
             shell,
@@ -297,18 +303,30 @@ impl Editor {
             xquote,
             xescape,
             snapshot,
-            lines,
+            lines: lines.clone(),
             options,
             mode,
             shell_io: ShellIoOptions {
-                file_options: crate::FileIoOptions::default(),
+                no_eol_at_end: self
+                    .no_eol_lines
+                    .get(&self.windows[self.active_window].buffer)
+                    == Some(&lines.end),
+                file_options: crate::FileIoOptions {
+                    default_binary: self.binary(),
+                    ..Default::default()
+                },
                 temporary,
                 redirect: match self.option("shellredir").expect("shellredir") {
                     crate::OptionValue::Str(value) => value.clone(),
                     _ => unreachable!("string option"),
                 },
             },
-        }])
+        };
+        if temporary && mode != ShellIoMode::Read {
+            self.no_eol_lines
+                .remove(&self.windows[self.active_window].buffer);
+        }
+        Ok(vec![effect])
     }
     pub(super) fn finish_filter(
         &mut self,
@@ -346,6 +364,24 @@ impl Editor {
                 self.message = Some(error.0);
             }
             Ok(result) => {
+                if filter.mode != ShellIoMode::Write {
+                    let count = result.output.as_ref().map_or(0, |t| t.split('\n').count());
+                    let end = if filter.mode == ShellIoMode::Read {
+                        filter.lines.end + count
+                    } else {
+                        filter.lines.start + count
+                    };
+                    self.record_read_eol(
+                        filter.buffer,
+                        (result.no_eol && count > 0).then_some(end),
+                    );
+                }
+                if filter.temporary
+                    && filter.mode == ShellIoMode::Read
+                    && let Some(binary) = filter.binary_override
+                {
+                    self.set_buffer_binary(filter.buffer, binary);
+                }
                 if filter.read_edit
                     && filter.temporary
                     && filter.mode == ShellIoMode::Read

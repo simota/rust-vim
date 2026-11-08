@@ -19,6 +19,7 @@ fn buffer(bytes: &[u8]) -> Buffer {
 }
 fn options(encoding: Encoding, format: FileFormat) -> WriteOptions {
     WriteOptions {
+        binary: false,
         format: FileOptions {
             encoding,
             format,

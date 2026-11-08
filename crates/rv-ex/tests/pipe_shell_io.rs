@@ -19,6 +19,7 @@ fn pipe_read_uses_last_address_for_undo_and_preserves_operation_columns() {
     e.handle(Event::FilterDone {
         request: *request,
         result: Ok(FilterResult {
+            no_eol: false,
             file_options: None,
             status: std::process::ExitStatus::from_raw(0),
             output: Some("X".into()),
@@ -59,6 +60,7 @@ fn an_empty_pipe_read_still_sets_the_change_mark() {
     e.handle(Event::FilterDone {
         request: *request,
         result: Ok(FilterResult {
+            no_eol: false,
             file_options: None,
             status: std::process::ExitStatus::from_raw(0),
             output: None,
@@ -79,6 +81,7 @@ fn pipe_filter_undo_restores_the_last_range_line() {
     e.handle(Event::FilterDone {
         request: *request,
         result: Ok(FilterResult {
+            no_eol: false,
             file_options: None,
             status: std::process::ExitStatus::from_raw(0),
             output: Some("bbb\nccc".into()),
@@ -102,6 +105,7 @@ fn a_zero_address_empty_read_keeps_column_zero_in_both_backends() {
         e.handle(Event::FilterDone {
             request: *request,
             result: Ok(FilterResult {
+                no_eol: false,
                 file_options: None,
                 status: std::process::ExitStatus::from_raw(0),
                 output: None,

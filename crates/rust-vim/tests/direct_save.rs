@@ -10,6 +10,7 @@ use std::{
 fn options(path: &Path) -> WriteOptions {
     let loaded = load_file(path).unwrap();
     WriteOptions {
+        binary: false,
         format: loaded.options,
         expected: loaded.meta,
         force: false,

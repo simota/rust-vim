@@ -80,6 +80,7 @@ fn save_and_recovery_crashes_keep_a_complete_original() {
                 &path,
                 &Buffer::new("new".repeat(100_000)).snapshot(),
                 &WriteOptions {
+                    binary: false,
                     format: loaded.options,
                     expected: loaded.meta,
                     force: false,
@@ -187,6 +188,7 @@ fn live_writer_blocks_loading_and_force_does_not_overwrite_pending_recovery() {
             &path,
             &Buffer::new("other".into()).snapshot(),
             &WriteOptions {
+                binary: false,
                 format: loaded.options,
                 expected: loaded.meta,
                 force: true,

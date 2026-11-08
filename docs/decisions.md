@@ -1443,3 +1443,10 @@ literal高速経路のbyte終端がUTF-8途中/行外となる場合は、以前
 - Normalと-esでは空bufferの:rに残る空行がNative自身で異なる。実PTY2対照で通常のRootが一致したため、編集処理を変えず、追加testの誤ったbatch期待を修正した。全状態の空入力ではNative/Rootへ同じ物理byteを渡すassertを追加し、失敗48件を削らず全388を再検証する。
 - 追加character device境界で旧loaderの成功扱い8差が判明した。Nativeの/dev/fd/数字規則を共有し、不許可のcharをread_to_end前に拒否する。旧24条件を含む32条件の読込直後のerror/metadataと保存byteを検証する。
 - 見直す条件はNative固定版の変更、他OSへ対象を広げる場合、またはfilename/stat/late response/EOF/BOM/保存に独立反例が出た場合。既知の差異と人の確認待ちは増やさない。
+
+### binaryと改行欠落の状態所有（2026-11-09）
+
+- binaryの永続値は既存buffer-local optionだけに置く。FileOptionsやBufferFileへ同じboolを追加しない。要求は明示overrideと継承snapshotを区別する。Native読込1152/保存576/tempfile・pipe192でwriteの一時性とreadの永続化を独立に確認した。
+- 空fencはEncoding::Internalとし、UTF8という表示名へ丸めない。保存のformatは呼出側で解決するため、WriteOptionsへ二重のforce_formatを増やす案は採用しない。BOM抑制はbinaryとcodec双方の条件で決める。
+- Native fileio.cのb_no_eol_lnumは&eolと別であり、普通の編集/undoに追従しない。最初の1152比較で本文/metadataが一致しても120保存byte差が生じたため、Engineに行番号を保持する。EOF144でread/undo/削除/範囲保存/filter/2回目writeを反証する。保存障害時の全境界、関連設定tw/wm/et/mlを追加する場合はこの設計を再検証する。
+- 旧入力/assert/既知差異/人待ち/数値目標を維持する。Native準備の+連結誤りと実PTYの保存終了timeoutは保存し、修正後/診断の成功と混ぜない。

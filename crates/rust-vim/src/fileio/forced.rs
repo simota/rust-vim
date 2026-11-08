@@ -3,7 +3,7 @@ use rv_core::ByteText;
 use rv_engine::BadCharBehavior;
 
 pub(super) fn decode(input: &[u8], encoding: Encoding, bad: BadCharBehavior) -> (ByteText, bool) {
-    if encoding == Encoding::Utf8 {
+    if matches!(encoding, Encoding::Utf8 | Encoding::Internal) {
         return utf8(input, bad);
     }
     if encoding == Encoding::Latin1 {

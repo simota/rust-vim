@@ -204,6 +204,9 @@ pub enum Event {
         request: RequestId,
         format: rv_core::FileFormat,
     },
+    FileWriteInitialized {
+        request: RequestId,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -349,6 +352,7 @@ pub struct Editor {
     macro_active: bool,
     files: std::collections::HashMap<BufferId, BufferFile>,
     unloaded_file_options: std::collections::HashMap<BufferId, rv_core::FileOptions>,
+    no_eol_lines: std::collections::HashMap<BufferId, usize>,
     buffer_names: std::collections::HashMap<BufferId, std::path::PathBuf>,
     buffer_full_names: std::collections::HashMap<BufferId, std::path::PathBuf>,
     buffer_aliases: std::collections::HashMap<std::path::PathBuf, BufferId>,
@@ -457,6 +461,7 @@ impl Default for Editor {
             macro_active: false,
             files: std::collections::HashMap::new(),
             unloaded_file_options: std::collections::HashMap::new(),
+            no_eol_lines: std::collections::HashMap::new(),
             buffer_names: std::collections::HashMap::new(),
             buffer_full_names: std::collections::HashMap::new(),
             buffer_aliases: std::collections::HashMap::new(),
@@ -674,6 +679,10 @@ impl Editor {
             Event::FileLoaded { request, result } => self.finish_load(request, result, None),
             Event::FileReadInitialized { request, format } => {
                 self.initialize_file_read(request, format);
+                Vec::new()
+            }
+            Event::FileWriteInitialized { request } => {
+                self.initialize_file_write(request);
                 Vec::new()
             }
             Event::FileLoadedConfigured {

@@ -3,6 +3,7 @@ use rv_core::{Buffer, WriteOptions};
 fn options(path: &std::path::Path) -> WriteOptions {
     let loaded = load_file(path).unwrap();
     WriteOptions {
+        binary: false,
         format: loaded.options,
         expected: loaded.meta,
         force: false,

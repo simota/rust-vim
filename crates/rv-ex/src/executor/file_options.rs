@@ -1,6 +1,11 @@
 pub(super) fn parse(mut argument: &str) -> Result<(rv_engine::FileIoOptions, &str), String> {
     let mut options = rv_engine::FileIoOptions::default();
     while argument.starts_with("++") {
+        if let Some((length, binary)) = crate::binary_option_prefix(argument) {
+            options.binary = Some(binary);
+            argument = argument[length..].trim_start_matches([' ', '\t']);
+            continue;
+        }
         if let Some(rest) = argument.strip_prefix("++edit") {
             options.read_edit = true;
             argument = rest.trim_start_matches([' ', '\t']);
@@ -23,6 +28,7 @@ pub(super) fn parse(mut argument: &str) -> Result<(rv_engine::FileIoOptions, &st
             .or_else(|| word.strip_prefix("encoding="))
         {
             options.encoding = Some(match value.to_ascii_lowercase().as_str() {
+                "" => rv_engine::Encoding::Internal,
                 "utf-8" | "utf8" => rv_engine::Encoding::Utf8,
                 "cp932" => rv_engine::Encoding::Cp932,
                 "euc-jp" | "eucjp" => rv_engine::Encoding::EucJp,

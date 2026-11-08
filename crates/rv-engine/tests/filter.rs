@@ -24,6 +24,7 @@ fn done(id: RequestId, text: Option<&str>) -> Event {
     Event::FilterDone {
         request: id,
         result: Ok(FilterResult {
+            no_eol: false,
             file_options: None,
             status: status(0),
             output: text.map(Into::into),
@@ -81,6 +82,7 @@ fn nonzero_filter_output_is_applied_but_io_failure_keeps_original_text() {
     e.handle(Event::FilterDone {
         request: id,
         result: Ok(FilterResult {
+            no_eol: false,
             file_options: None,
             status: status(7),
             output: Some("partial".into()),

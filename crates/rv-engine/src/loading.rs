@@ -20,6 +20,8 @@ pub(super) struct PendingLoad {
     edit: bool,
     after: Option<usize>,
     read_edit: bool,
+    binary_override: Option<bool>,
+    effective_binary: bool,
 }
 impl Editor {
     pub fn message(&self) -> Option<&str> {
@@ -45,27 +47,58 @@ impl Editor {
             self.unloaded_file_options.insert(buffer, options);
         }
     }
-    pub(super) fn configure_read_edit(&mut self, request: RequestId, read_edit: bool) {
+    pub(super) fn configure_file_read(
+        &mut self,
+        request: RequestId,
+        mut options: crate::FileIoOptions,
+    ) -> crate::FileIoOptions {
+        let default_binary = self
+            .pending_load
+            .as_ref()
+            .filter(|p| p.request == request)
+            .map(|p| {
+                if p.after.is_some() || !p.edit {
+                    self.binary_for(p.buffer)
+                } else if let Some(target) = self
+                    .find_named_buffer(&p.path)
+                    .filter(|target| self.files.contains_key(target))
+                {
+                    self.binary_for(target)
+                } else {
+                    matches!(
+                        self.global_option("binary"),
+                        Some(crate::OptionValue::Bool(true))
+                    )
+                }
+            })
+            .unwrap_or(false);
+        options.default_binary = default_binary;
         if let Some(pending) = self
             .pending_load
             .as_mut()
             .filter(|pending| pending.request == request)
         {
-            pending.read_edit = read_edit;
+            pending.read_edit = options.read_edit;
+            pending.binary_override = options.binary;
+            pending.effective_binary = options.is_binary();
         }
+        options
     }
     pub(super) fn initialize_file_read(&mut self, request: RequestId, format: rv_core::FileFormat) {
-        if let Some(buffer) = self
+        if let Some((buffer, read_edit, binary)) = self
             .pending_load
             .as_ref()
-            .filter(|pending| {
-                pending.request == request && pending.read_edit && pending.after.is_some()
-            })
-            .map(|pending| pending.buffer)
+            .filter(|pending| pending.request == request && pending.after.is_some())
+            .map(|pending| (pending.buffer, pending.read_edit, pending.binary_override))
         {
-            let mut options = self.file_options_for(buffer);
-            options.format = format;
-            self.set_file_options_for(buffer, options);
+            if read_edit {
+                let mut options = self.file_options_for(buffer);
+                options.format = format;
+                self.set_file_options_for(buffer, options);
+            }
+            if let Some(binary) = binary {
+                self.set_buffer_binary(buffer, binary);
+            }
         }
     }
     pub(super) fn is_pending_load(&self, request: RequestId) -> bool {
@@ -96,7 +129,7 @@ impl Editor {
                     .cloned()
             })
             .ok_or("ファイル名がありません")?;
-        Ok(self.start_load(path, true))
+        Ok(self.start_load(path, true, None))
     }
     pub(super) fn read_command(
         &mut self,
@@ -120,8 +153,7 @@ impl Editor {
         self.windows[self.active_window].alternate = Some(alternate);
         let cursor = self.windows[self.active_window].cursor;
         self.with_context_marks(|buffer| buffer.save_undo_lines(after, 0, cursor));
-        let effects = self.start_load(path, true);
-        self.pending_load.as_mut().unwrap().after = Some(after);
+        let effects = self.start_load(path, true, Some(after));
         Ok(effects)
     }
     fn finish_read(
@@ -151,6 +183,10 @@ impl Editor {
                     loaded.text.split('\n').count()
                 };
                 let before = self.windows[pending.window].cursor;
+                self.record_read_eol(
+                    pending.buffer,
+                    (count > 0 && !loaded.options.endofline).then_some(after + count),
+                );
                 if count > 0 {
                     let buffer = &self.buffers[pending.buffer];
                     let (at, text) = if after == buffer.line_count() {
@@ -239,7 +275,7 @@ impl Editor {
         }
     }
     pub fn open_file(&mut self, path: PathBuf) -> Vec<Effect> {
-        self.start_load(path, false)
+        self.start_load(path, false, None)
     }
     pub fn open_startup_file(&mut self, path: PathBuf, meta: Option<FileMeta>) -> Vec<Effect> {
         let buffer = self.windows[self.active_window].buffer;
@@ -263,7 +299,11 @@ impl Editor {
         }
         self.open_file(path)
     }
-    fn start_load(&mut self, path: PathBuf, edit: bool) -> Vec<Effect> {
+    fn start_load(&mut self, path: PathBuf, edit: bool, after: Option<usize>) -> Vec<Effect> {
+        if after.is_some() {
+            self.no_eol_lines
+                .remove(&self.windows[self.active_window].buffer);
+        }
         self.pending_clipboard = None;
         self.next_request = self
             .next_request
@@ -276,11 +316,22 @@ impl Editor {
             window: self.active_window,
             path: path.clone(),
             edit,
-            after: None,
+            after,
             read_edit: false,
+            binary_override: None,
+            effective_binary: false,
         });
         self.message = Some("読み込み中".into());
-        vec![Effect::LoadFile { request, path }]
+        let options = self.configure_file_read(request, crate::FileIoOptions::default());
+        if options == crate::FileIoOptions::default() {
+            vec![Effect::LoadFile { request, path }]
+        } else {
+            vec![Effect::LoadFileConfigured {
+                request,
+                path,
+                options,
+            }]
+        }
     }
     pub(super) fn finish_load(
         &mut self,
@@ -329,6 +380,11 @@ impl Editor {
                     loaded.text.is_empty() && (!loaded.options.endofline || loaded.is_empty_file())
                 });
                 let old_cursor = self.windows[pending.window].cursor;
+                self.record_read_eol(
+                    target,
+                    (!empty && !loaded.options.endofline)
+                        .then_some(loaded.text.split('\n').count()),
+                );
                 let reload = pending.edit && known.is_some() && self.files.contains_key(&target);
                 let cursor = if reload && target == original {
                     self.buffers[target].set_mark('"', old_cursor);
@@ -397,6 +453,7 @@ impl Editor {
                     self.windows[pending.window].alternate = Some(original);
                 }
                 self.ensure_window_options(pending.window, target);
+                self.set_buffer_binary(target, pending.effective_binary);
                 self.windows[pending.window].buffer = target;
                 self.buffer_names
                     .entry(target)

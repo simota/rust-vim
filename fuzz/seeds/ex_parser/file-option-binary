@@ -1,0 +1,6 @@
+read ++bin ++enc= ++ff=dos source | setlocal nobin | write ++nobinary target
+setglobal bin
+read ++binary!cat bytes
+read ++bina!cat source | cat
+read ++nobinar42|setlocal bin
+read ++binary"comment

@@ -306,7 +306,7 @@ impl Executor {
                 resolved.clear();
                 continue;
             }
-            if name == "set" {
+            if matches!(name, "set" | "setlocal" | "setglobal") {
                 if command.force {
                     return Err("set!は未対応です".into());
                 }
@@ -315,6 +315,7 @@ impl Executor {
                     command.arguments,
                     remaining,
                     std::mem::take(&mut messages),
+                    name,
                 )? {
                     return Ok(effects);
                 }

@@ -963,3 +963,15 @@ Nativeのreadonlyと本実装の往復警告は観測を分けます。Nativeが
 I/O側はNativeのopen前検査の後、既定または指定fileformatをFileReadInitializedで通知します。Engineはrequestとread用途を確認してformatだけを更新します。この段階を通ったmissing/permission失敗ではformat更新が残り、directoryや不許可のcharacter deviceでは更新しません。成功した応答で残りのdecode設定を採用します。完了・失敗・取消後の遅い通知は無視します。通常名のcharacter deviceは読込を拒否し、Nativeが許す/dev/fd/数字（単独0/1/2を除く）だけを例外とします。
 
 Shellのtempfile readは任意のdecode設定をFilterResultへ返し、matching requestの++editだけへ反映します。pipeは内部byte経路を維持して設定を採用しません。空出力/BOMだけでもtempfileの設定は反映します。writeの++editは構文として消費し、buffer設定を変えません。Nativeと同じく++editの後は空白なしのfilename/!も許します。
+
+### binaryの要求とbuffer設定
+
+`binary`/`bin`は既存のBuffer-scoped OptionDefで所有する。`:set`は現在のlocalとglobal、`:setlocal`はlocal、`:setglobal`はglobalを更新する。新しいedit先はglobal、同じ既存fileの再読込はそのbufferのlocalから要求を作る。`FileIoOptions.binary: Option<bool>`は明示された`++bin/++binary/++nobin/++nobinary`（binary部分は最小3文字）だけを保持し、継承値は`default_binary`へsnapshotする。lexerと実行側は同じprefix判定を使い、直後のfilename/!shell/bar/commentを残す。読込のopen前初期化通知は要求IDを検査し、対象file種別の検査後に明示binaryを現在のbufferへ適用する。通常editは成功した先のbufferへ反映し、既存の失敗時buffer保護を維持する。
+
+binaryの自動読込は変換せず、空fencを`Encoding::Internal`で表す。BOMと不正byteは本文に保持し、既定改行はUnix。明示されたencoding/ffは別々に優先する。binaryと明示UTF8の組合せもBOM除去/UTF8修復を行わず、明示legacy codecは変換する。新規のmissing fileは明示codecがなければ空fencから始める。
+
+保存要求の`WriteOptions.binary`は一時的な有効値であり、元buffer設定へ書き戻さない。formatは要求作成時に「明示ff、binaryのUnix、元buffer ff」の順に解決する。binaryはformatにかかわらずBOMを抑制する。非binaryでもBOMを出すcodecはUTF8/Internalだけとする。`:read`で末尾改行を欠いた行番号は`endofline`と別に記録し、binaryの範囲保存でその最終行と一致すると改行を抑制する。この記録は普通の編集/undoで行追従せず、次のreadで初期化し、writeの開始通知で消去する（directory/既存copy/readonly等の事前拒否では保持する）。filterの出力は削除後の位置へ変換して記録する。
+
+tempfile shellでは明示binary/codec/ffを読込・保存に適用し、readの明示binaryを保持する。pipeは明示++設定を無視し、buffer-local binaryが有効なときだけ末尾CRを本文へ残す。pipeの改行欠落は同じ行記録へ伝える。tempfile入力は行末記録を要求snapshotへ移して消費するため、shell起動失敗でも古い行記録を残さない。pipe writeは消費しない。
+
+この項目だけでファイルMVP/M3を完了とはしない。textwidth/wrapmargin/expandtab/modelineは現在OptionDefにも編集機能にも未実装であり、Nativeのbinaryに伴う退避/復元は関連設定の導入時に合わせて実装・差分検証する。既知差異や人の確認待ちへは移さない。追加charset/利用不能codec fallback、readonly遅延、残context/typeaheadとM4/M5も継続する。

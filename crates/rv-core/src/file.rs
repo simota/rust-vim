@@ -2,6 +2,7 @@
 use std::time::SystemTime;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Encoding {
+    Internal,
     Utf8,
     Cp932,
     EucJp,
@@ -59,6 +60,8 @@ pub struct IoError(pub String);
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct WriteOptions {
+    /// Binary serialization suppresses BOM; format is already resolved by the caller.
+    pub binary: bool,
     pub format: FileOptions,
     pub expected: Option<FileMeta>,
     pub force: bool,

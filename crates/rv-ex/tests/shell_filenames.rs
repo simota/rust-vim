@@ -531,6 +531,7 @@ fn filter_keeps_the_filename_regex_diagnostic_after_a_successful_result() {
     e.handle(Event::FilterDone {
         request: *request,
         result: Ok(rv_engine::FilterResult {
+            no_eol: false,
             file_options: None,
             status: std::process::ExitStatus::from_raw(0),
             output: Some("filtered".into()),
@@ -626,6 +627,7 @@ fn shell_and_filter_failures_keep_the_filename_regex_diagnostic() {
                 e.handle(Event::FilterDone {
                     request: *request,
                     result: Ok(rv_engine::FilterResult {
+                        no_eol: false,
                         file_options: None,
                         status,
                         output: Some("filtered".into()),

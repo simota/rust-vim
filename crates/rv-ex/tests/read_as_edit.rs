@@ -153,6 +153,7 @@ fn shell_read_adopts_only_requested_tempfile_metadata() {
             e.handle(Event::FilterDone {
                 request: *request,
                 result: Ok(rv_engine::FilterResult {
+                    no_eol: false,
                     status: std::process::ExitStatus::from_raw(0),
                     output: None,
                     file_options: Some(options()),

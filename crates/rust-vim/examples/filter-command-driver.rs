@@ -32,6 +32,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         xescape: &escape,
     };
     let options = rv_engine::ShellIoOptions {
+        no_eol_at_end: false,
         file_options: rv_engine::FileIoOptions::default(),
         temporary: input["temporary"].as_bool().unwrap_or(true),
         redirect: if input.get("redirect").is_some() {

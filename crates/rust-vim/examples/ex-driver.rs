@@ -192,10 +192,15 @@ impl Driver {
                     path,
                     snapshot,
                     options,
-                } => Event::FileSaved {
-                    request,
-                    result: rust_vim::fileio::save_file(&path, &snapshot, &options),
-                },
+                } => {
+                    if rust_vim::fileio::file_write_initializes(&path, &options) {
+                        pending.extend(editor.handle(Event::FileWriteInitialized { request }));
+                    }
+                    Event::FileSaved {
+                        request,
+                        result: rust_vim::fileio::save_file(&path, &snapshot, &options),
+                    }
+                }
                 Effect::ScrollSubstituteConfirmation {
                     request,
                     snapshot,
@@ -457,6 +462,7 @@ fn main() -> io::Result<()> {
             rv_core::FileFormat::Mac => "mac",
         };
         let fenc = match options.encoding {
+            rv_core::Encoding::Internal => "",
             rv_core::Encoding::Utf8 => "utf-8",
             rv_core::Encoding::Cp932 => "cp932",
             rv_core::Encoding::EucJp => "euc-jp",
