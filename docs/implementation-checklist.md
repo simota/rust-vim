@@ -199,6 +199,8 @@
 ### Exコマンド
 
 - [ ] ファイル: `:w`, `:q`, `:wq`, `:e`, `:r`
+- [x] 4既存codecのcanonical alias（101表記、read/edit2020・一時write3030・shell3636・236全状態・80実PTYで設定所有と保存byteを検証。SJIS/MS932/windows-31jと利用不能codec fallbackは別の残件）
+- [x] 既存bomb有効bufferへのfile/shell/filter読込でBOMを本文へ保持し、++edit/editは再検出する（独立228条件、BOMのundo/redo12状態と追加16実PTYを含む236状態/80PTY）
 - [x] 非binary DOS EOFの独立Ctrl-Z行（元144を先頭に保持した3168比較・144全状態・32実PTY、raw/BOM/logical-empty/Unix/Mac/binary/overlong controlsと元codec/改行/保存を検証）
 - [ ] shellの表現不可codec入力（Native Latin1の0xBF出力とRoot strict拒否の既存差。通常fileの変換保護と分けて検証）
 - [x] binaryのfile/shell要求と空fenc（読込1152/保存576/shell192/空enc288/EOF144/失敗192+7/missing20/reload24/scoped84/構文50/shell起動失敗8/288全状態/48実PTY。++bin/++nobin、設定所有、一時write、BOM/明示ff、no-EOL記録を検証。関連tw/wm/et/mlとファイルMVP全体は別の残件）

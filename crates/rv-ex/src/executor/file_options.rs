@@ -27,12 +27,22 @@ pub(super) fn parse(mut argument: &str) -> Result<(rv_engine::FileIoOptions, &st
             .strip_prefix("enc=")
             .or_else(|| word.strip_prefix("encoding="))
         {
-            options.encoding = Some(match value.to_ascii_lowercase().as_str() {
-                "" => rv_engine::Encoding::Internal,
+            let normalized = value.to_ascii_lowercase().replace('_', "-");
+            let name = normalized
+                .strip_prefix("8bit-")
+                .or_else(|| normalized.strip_prefix("2byte-"))
+                .unwrap_or(&normalized);
+            let name = name
+                .strip_prefix("microsoft-")
+                .filter(|name| name.starts_with("cp"))
+                .unwrap_or(name);
+            options.encoding = Some(match name {
+                "" if value.is_empty() => rv_engine::Encoding::Internal,
                 "utf-8" | "utf8" => rv_engine::Encoding::Utf8,
-                "cp932" => rv_engine::Encoding::Cp932,
-                "euc-jp" | "eucjp" => rv_engine::Encoding::EucJp,
-                "latin1" | "latin-1" | "iso-8859-1" | "iso8859-1" => rv_engine::Encoding::Latin1,
+                "cp932" | "932" => rv_engine::Encoding::Cp932,
+                "euc-jp" | "eucjp" | "ujis" | "unix-jis" | "japan" => rv_engine::Encoding::EucJp,
+                "latin1" | "latin-1" | "ansi" | "iso-8859-1" | "iso8859-1" | "iso88591"
+                | "iso-88591" => rv_engine::Encoding::Latin1,
                 _ => return Err("この文字コードにはまだ対応していません".into()),
             });
         } else if let Some(value) = word.strip_prefix("bad=") {

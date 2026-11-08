@@ -10,6 +10,7 @@ pub enum BadCharBehavior {
 pub struct FileIoOptions {
     pub binary: Option<bool>,
     pub default_binary: bool,
+    pub keep_bom: bool,
     pub encoding: Option<Encoding>,
     pub format: Option<FileFormat>,
     pub bad_char: Option<BadCharBehavior>,

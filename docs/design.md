@@ -907,7 +907,7 @@ Shell Read/Writeも同じ一時formatを要求へ所有します。tempfileで�
 
 ### 一時encoding指定の入出力経路
 
-FileIoOptionsはformatに加えてencodingを要求ごとに所有し、`++enc=`/`++encoding=`をfilename/shell判定の前に処理します。対応codecはUTF8/CP932/EUC-JP/Latin1で、実測したutf8・eucjp・latin-1・iso-8859-1等の同義名だけを正規化します。sjisはCP932と同一視せず、未対応codec・未対応指定は拒否して残件として扱います。read/writeはbuffer encodingを保ち、editは指定encodingを反映します。tempfileのshell入出力も同じcodecを使い、pipeは内部原byte経路を保ちます。
+FileIoOptionsはformatに加えてencodingを要求ごとに所有し、`++enc=`/`++encoding=`をfilename/shell判定の前に処理します。対応codecはUTF8/CP932/EUC-JP/Latin1で、ASCII大小文字・underscoreを正規化し、8bit-/2byte-を1回除いた後、既存4codecへ解決するNativeの別名だけを正規化します。Latin1のANSI/ISO表記、CP932の932/microsoft-cp932、EUC-JPのujis/unix-jis/japanを含み、LinuxのjapanはEUC-JPとします。sjisはCP932と同一視せず、未対応codec・未対応指定は拒否して残件として扱います。read/writeはbuffer encodingを保ち、editは指定encodingを反映します。tempfileのshell入出力も同じcodecを使い、pipeは内部原byte経路を保ちます。
 
 強制復号は不正先頭1byteを`?`にして次byteを再解釈します。Nativeのiconv EOF経路に合わせ、CP932/EUC-JPの未完suffixは出力へ追加せず、変換警告は残します。UTF8ではNative形式の完全な2〜6byte列の原byteを保持します。BOMを除くのはUTF8だけです。auto候補選択は従来の分岐を保ち、強制変換のために候補の判定を変えません。
 
@@ -981,3 +981,7 @@ tempfile shellでは明示binary/codec/ffを読込・保存に適用し、read�
 binaryが無効なDOS読込では、最終の未完行がliteral Ctrl-Zの1文字だけならEOF記号として扱う。CRLFを論理LFへ戻した後でこの最終行を除外し、最後の実データ行の改行とlogical-emptyを区別する。Ctrl-Zのみなら空bufferでendofline true、CRLF+Ctrl-Zなら改行付きの空1行となる。BOMは従来のcodec別条件で保持する。途中のCtrl-Z、同じ行のA+Ctrl-Z、Unix/Mac、binary、過長UTF8で表されたCtrl-Zはこの除外に含めない。ByteTextのstorage文字を判定してraw byteの由来を保持する。
 
 UTF8以外の往復検査は元byteとの比較を維持するため、EOF記号の除外でも保存byteが変わる場合は従来の変換警告が残る。通常fileの表現不可保護は変更しない。これはNative 8.2のfileio.cのEOF判定に合わせるファイル形式の処理であり、pipeのshell出力へDOSの意味を適用しない。
+
+### 既存bufferのBOM状態と追加読込
+
+通常のfile readとshell tempfile read/filterでは、既存bufferのbombが有効なら入力先頭のBOMを本文として残す。file readの要求はkeep_bomへその状態を所有させ、shellはsnapshotのFileOptions.bomを使う。新規editとread ++editは設定を再初期化してBOMを検出する。binary時のBOM保持とpipeの原byte経路は従来どおりとする。追加読込で保持したBOMは本文なので、保存時にbufferのBOMと両方を出力する。

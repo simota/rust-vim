@@ -62,7 +62,7 @@ pub fn decode_configured(bytes: &[u8], overrides: rv_engine::FileIoOptions) -> D
         .bad_char
         .unwrap_or(rv_engine::BadCharBehavior::Replace(b'?'));
     let binary = overrides.is_binary();
-    let mut bom = !binary && bytes.starts_with(b"\xef\xbb\xbf");
+    let mut bom = !binary && !overrides.keep_bom && bytes.starts_with(b"\xef\xbb\xbf");
     let (decoded, encoding, replaced) = if binary
         && overrides
             .encoding

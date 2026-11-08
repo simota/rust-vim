@@ -361,8 +361,9 @@ fn run_shell_io_snapshot_controlled(
     let mut file_options = None;
     let mut no_eol = false;
     let text = if config.options.temporary && (!output.output.is_empty() || adopt_options) {
-        let mut decoded =
-            crate::fileio::decode_configured(&output.output, config.options.file_options);
+        let mut read_options = config.options.file_options;
+        read_options.keep_bom = input.options.bom && !adopt_options;
+        let mut decoded = crate::fileio::decode_configured(&output.output, read_options);
         no_eol = !decoded.empty_buffer && !decoded.options.endofline;
         if adopt_options {
             if output.output.is_empty() || (decoded.options.bom && output.output.len() == 3) {

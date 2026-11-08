@@ -73,6 +73,12 @@ impl Editor {
             })
             .unwrap_or(false);
         options.default_binary = default_binary;
+        options.keep_bom = !options.read_edit
+            && self.pending_load.as_ref().is_some_and(|pending| {
+                pending.request == request
+                    && pending.after.is_some()
+                    && self.file_options_for(pending.buffer).bom
+            });
         if let Some(pending) = self
             .pending_load
             .as_mut()

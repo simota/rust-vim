@@ -1456,3 +1456,9 @@ literal高速経路のbyte終端がUTF-8途中/行外となる場合は、以前
 Nativeのfileio.cはDOSかつ非binaryで、EOFの未完行がCtrl-Z1文字ならその行を追加しない。Coreの文字値26だけで比較すると過長UTF8のCtrl-Zまで落とすため、正規化したByteTextのstorage上のliteralだけを判定する。末尾の記号を除外後に改行を判定し、記号のみの空bufferはendofline trueへ保つ。未完行のA+Ctrl-Z、Ctrl-Z+LF、Unix/Mac、binary、raw/過長表現のcontrolを差分に含める。
 
 元144入力を先頭に保持した3168比較を追加した。最初の16差はNative fencsの準備漏れで本文/保存byteは一致し、設計の候補4codecへ揃えて全一致。全状態初回10差はsetlocal nofixeolだけで新edit先がglobal fixeol=trueを継承したためで、元全観測を保存し、global/localの両方を0にする追加assertを入れた。数値目標/元入力/assertは維持する。
+
+### 既存4codecの別名とBOM読込状態（2026-11-09）
+
+canonical aliasはEx実行層で既存Encoding enumへ変換する。Linux NativeでjapanはEUC-JPであり、CP932へ寄せない。prefixの除去だけで未知名を受理せず、SJIS/MS932/windows-31jの名前保持・利用不能codec fallbackは後続で実装する。既存prototypeのengine/shellやfileio全体をコピーしない。
+
+shell別名3636の12差と独立228条件の14差から、Nativeが既存bombの有効時には追加読込のBOMを検出しないことが分かった。BOMを除いた後で本文へ戻す案は、BOM-onlyの論理空状態や自動codec判定も変えるため採用しない。復号前のkeep_bomを要求snapshotとして渡し、新規edit/++editでは再検出する。file read・shell read/filter・binary・pipeを独立に比較する。見直す条件は固定Nativeの反例、buffer/request所有の変更、または新codec導入時とする。

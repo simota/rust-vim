@@ -2,6 +2,10 @@
 
 ## 現在
 
+4既存codecのcanonical aliasと既存bomb有効bufferへの追加読込を実装した。最新1376 Rust/ignore0・fmt/clippy・全feature/無効/全targets/release/bench no-run成功。Source562/binary39を固定し、Native101表記のread/edit2020・保存3030・shell3636・独立BOM228・236全状態・80実PTYと、旧DOS/binary/I/O/bad/codec/shell/++edit回帰を全て元handleでterminal0へ追跡した。性能100x10/Criterion10も成功（100MB max443.425693ms、入力p99最悪0.872389ms、起動max3.405835ms）。pure Ex3/Regex-Core25の各1801秒は同hashを再照合し、I/O runtime fuzzとは区別する。監査PASSED_CODEC_ALIAS_COMPONENT_GATES/errors=[]/pending=[]。初回shell12差と独立BOM14差を保持し、元input/assert/依存/数値目標/既知差異/人待ち5件を維持した。全goal active/PARTIAL、SJIS/MS932/windows-31j・利用不能codec fallback・shell表現不可codec入力・M3-M5/latest clone全CI・リリースは未達。
+
+前段階（f4ca850）:
+
 DOS EOFの独立Ctrl-Z行を実装した。非binaryかつDOSで、最後の未完行がliteral Ctrl-Z1文字の場合だけ除外し、logical-empty/endofline/raw由来/BOMを保持する。最新1373 Rust/ignore0・fmt/clippy・全feature/無効/全targets/release/bench no-run成功。Source552/binary39固定の元144を含む3168直接比較・144全状態・32実PTYと、既存binary/I/O/bad/codec/shell/++edit群が成功した。性能100x10/Criterion10も成功（100MB max394.392ms、入力p99最悪0.844ms、起動max3.165ms）。pure Ex3/Regex-Core25は変更せず同hashの各1801秒の証拠を再照合した。監査PASSED_DOS_EOF_COMPONENT_GATES/errors=[]/pending=[]。Native fencs準備漏れ16とglobal nofixeol準備漏れ10は元全入力/観測を保持して再検証し、元assertを削除していない。全goal active/PARTIAL、file MVP/M3-M5/latest clone全CI・リリースは未達。
 
 前段階（1538338）: binaryのfile/shell要求と空fencを実装した。++bin/++nobinのread時永続化・write時一時性、buffer-local/global所有、明示codec/ff、BOM、no-EOL行記録、保存開始通知を接続した。最新1370 Rust/ignore0・fmt/clippy・全feature/無効/全targets/release/bench no-run成功。source548/binary39固定の読込1152/保存576/shell192/空enc288/EOF144/失敗192+7/missing20/reload24/scoped84/構文50/shell起動失敗8/288全状態/48実PTYと、旧++edit/I/O/codec/bad/shellの正式群が成功した。純粋Ex3source ASan 1,801秒/26,750,653回、Regex/Core25source 1,801秒/6,881,828回でartifact0/source/lock不変。性能100x10/Criterion10も成功（100MB max378.303ms、入力p99最悪1.219ms、起動max5.511ms）。監査PASSED_BINARY_REQUEST_COMPONENT_GATES/errors=[]/pending=[]。初回保存byte120/BOM18/pipeCR6/missing fenc10/構文20/shell失敗後marker2、保存失敗後marker2差とNative fixture誤り、初回PTY timeoutを別記録へ保持した。timeoutは同条件24反復と元48再比較で再現せず、原因未確定とする。旧入力/assert/CI列/依存/閾値/既知差異/人待ち5件は維持する。全goal active/PARTIAL、M3-M5/latest clone全CI/リリースは未達。
@@ -48,7 +52,7 @@ M0/M1/M2の既存ローカル通過条件を確認済み。再度開いたM1の�
 
 ## 次の作業
 
-次は既存4codecのcanonical aliasをRootへ取り込む。/tmp/rust-vim-codec-alias-prototype.patchと同-prototype/crates/rv-ex/tests/codec_aliases.rsが未適用で、101表記/2020比較は独立prototypeで一致した。古いprototype全体でRootを上書きせず、executor/file_options.rsと新規testだけを適用する。DOS修正と新しいtempfile入力のmarker所有を維持し、Native全状態/PTY・元コーパス/全gate・性能を最新Rootで検証する。利用不能codec fallback、Named SJIS/MS932/windows-31j、shell表現不可codec入力、追加context/typeahead、他M3/M4/M5/latest clone全CI・リリースも残す。
+次はshellの表現不可codec入力をRootへ実装する。/tmp/rust-vim-shell-encode-prototype.patchは現在のSource562から作った独立差分で、Latin1 tempfile入力だけをNativeのbufwrite.cに合わせ、通常fileのstrict保存・CP932/EUC-JPの変換失敗・pipeは保持する。先行単体失敗→成功、実shell runnerのNative960条件・8192byte周辺864条件・prototype clippy成功は同-prototype-proof.jsonにあるがRootへ未適用。純粋parser3/25を変えず、実Ex・全状態/PTY・入力失敗後marker/元file保持を追加検証する。Named SJIS/MS932/windows-31j、利用不能codec fallback、追加context/typeahead、他M3/M4/M5/latest clone全CI・リリースも継続する。
 
 描画/putの全正式runとASanを元handleでterminalへ追跡し、同-native-display-audit.pyはerrors=[]/pending=[]を通過した。この項目をcommitし、次はM3の++bad指定を実装する。Nativeの15入力×5 encoding×5方針の375は/tmp/rust-vim-next-bad-policy-native.py/.jsonへu32本文/option/保存byte/書込error込みで保持した。UTF8 keepはro0で原byteを保存するが、CP932/EUCのkeepはro1や変換失敗もある。ASCII置換/dropと、CP932/EUCの未完suffixでkeepだけを残す挙動も区別する。コマンド所有FileIoOptionsへ追加し、Auto encodingの候補選択を既存のまま保ち、UTF8採用時の末尾修復にも方針を適用する案を同-next-bad-policy-plan.jsonへ保存する。invalid値/大文字KEEP/DROP、read/shell tempfile/pipe/write無視、fullstate/PTY/保存保護は次の実測が必要。binary/++edit/追加codec/readonly遅延/typeahead/context/M3-M5/latest cloneも残し、目標を縮めない。
 
@@ -3476,3 +3480,22 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - dos-eof-final/session1360、144全状態48987、32PTY73049、旧binary77034/bad64135/codec4665/shell57162、性能/Criterion9699は元handleでterminal0まで追跡済み。生100x10は全基準成功（open max394.391977ms、input p99最悪0.844150ms、startup max3.164732ms）。監査同-dos-eof-audit.pyはerrors=[]、pendingは旧I/O58966と旧++edit3774だけ。両方の完走前に項目を完了へしない。
 
 - DOS EOFの最終監査同-dos-eof-audit.pyはPASSED_DOS_EOF_COMPONENT_GATES/errors=[]/pending=[]。全正式runを元handleでterminal0まで追跡し、Source552/binary39は固定後不変。新3168/144全状態/32PTY・旧回帰・1373 Rust/全build・性能100x10/Criterion10が成功した。生性能は同-dos-eof-final-performance-samples.json、Criterion hash/時刻/推定は同-dos-eof-final-bench-proof.json。open max394.391977ms、input p99最悪0.844150ms、startup max3.164732ms。Core/Ex/Regex/parser targets/locks・元tests/scripts/既知差異/人待ちは維持した。
+
+### canonical codec aliasと既存BOM読込の境界（f4ca850後）
+
+- 別名read/edit2020と保存3030は全一致。shell3636の初回は12差でterminal1、元全観測を/tmp/rust-vim-codec-alias-shell-first-failed.jsonへ保持した。UTF8別名・BOM付きの既存buffer・tempfile read・++editなしだけで、canonical utf-8でも失敗する。fileio.cの!b_p_bomb条件を確認し、新しい228 Native/Root条件はfile6/tempfile6/filter2の14差（同-read-bom-context-first-failed.json）でterminal1。既知差異へ移さず修正する。
+- 既存BOM状態を要求のkeep_bomへ所有させ、通常readだけ検出を省略する。edit/++editでは再検出する。shellはsnapshotのFileOptions.bomを使用し、pipeの原byte経路を変えない。先行Rust2単体はそれぞれ実行時失敗を保存後、別targetのgreen/session28521で成功した。RootのMain/ex-driverは実行中の224全状態/session32157のため更新していない。予備64実PTY/session49901は全成功した（BOM修正前binary）。
+- shell wrapperのhandleはcompaction時に失われたが、child PID3104820の実生存を確認し再起動せず追跡し、同-native-regex-codec-alias-shell-first.json/logのterminal1を確認した。保存7116、BOM診断20186、単体2833/28521、PTY49901は元handleでterminalまで追跡した。
+
+- 修正後の別targetで228 BOM条件/session84329とshell3636/session94425は全一致でterminal0。元224全状態/session32157も全一致でterminal0（修正前binaryのalias状態）。元224を保持してBOM状態12を追加した236全状態へ拡大し、最終Root版で検証する。80PTY/session24309は別targetで継続中。Rootの最終全build/session98782を開始した。全正式gateはまだ未達、現HEADはf4ca850。
+
+- 最新最終build/session98782は1376 Rust/ignore0と全gate成功。Source562/39binary固定後は変更しない。正式の新direct59343/BOM19172/236状態31436/80PTY43989、旧DOS75761/binary94916/I/O44200/bad16151/codec77037/shell74458/++edit75786、性能20908を元handleで追跡する。対応表は/tmp/rust-vim-codec-alias-runs.json、監査は同-codec-alias-audit.py。現時点ではBOM228だけterminal0、その他pending。80PTYの予備24309も別targetで継続しており、正式PTY43989完了後のJSONと正式logで最終値を監査する。全goalはactive、HEAD f4ca850、未commit。
+
+- 最終codec回帰/session77037も元handleでterminal0。監査はPENDING/errors=[]でSource562/39binary不変。BOM228と既存codec263168/65792/1294/17672は正式成功、236状態/80PTY・残り回帰/性能は未完了として保持する。
+
+- 最終新direct/session59343（2020/3030/3636）、80PTY43989、旧bad16151/shell74458、性能/Criterion20908は元handleでterminal0。予備80PTY24309もterminal0。生性能は/tmp/rust-vim-codec-alias-final-performance-samples.json、fresh Criterion10指標は同-codec-alias-final-bench-proof.json。100MB open max443.425693ms、入力p99最悪0.872389ms、起動max3.405835ms。残pendingは236状態31436・旧DOS75761/binary94916/I/O44200/++edit75786。
+- 待機中の独立Native調査は/tmp/rust-vim-shell-encode-native.py/.jsonの960条件で、Latin1だけ表現不可Unicodeを0xBFへ置換し、CP932/EUC-JPは変換失敗でchild未起動と確認した。Latin1の原byte/過長/未完suffixをNativeのbufwrite.cの2pass/rest保持でモデル化した240条件と、8192byte周辺の864条件は全一致。最初のboundaryモデルは最終chunkの論理長と割当て容量を混同してIndexErrorとなり、旧source/logを保持後、論理長を固定して容量だけ分けると240/864が一致した。Root正式成功へ数えず、/tmp/rust-vim-shell-encode-prototypeへSource562をコピーして別targetで先行単体を実行中。Root562/39binaryは変更しない。
+
+- 正式236状態31436と旧DOS75761も元handleでterminal0。残pendingは旧binary94916/I/O44200/++edit75786だけ。独立shell Latin1試作は新Rust2単体のうち表現不可入力が実行時失敗後に成功し、専用driverでNative960条件（file I/O APIではなく実shell runner）とboundary864が全一致。wrapper compare/session72349、boundary13757をterminal0まで追跡した。Rootへは未適用。差分は/tmp/rust-vim-shell-encode-prototype.patch、元Root562sourceは全hash不変。
+
+- canonical alias/BOMの正式監査/tmp/rust-vim-codec-alias-audit.pyはPASSED_CODEC_ALIAS_COMPONENT_GATES/errors=[]/pending=[]。全runを元handleでterminal0へ追跡し、固定Source562/39binaryは不変。新2020/3030/3636/228/236全状態/80PTY・旧全回帰・1376 Rust/全build・性能100x10/Criterion10が成功。生性能同-codec-alias-final-performance-samples.json、Criterion同-codec-alias-final-bench-proof.json。100MB max443.425693ms、入力p99最悪0.872389ms、起動max3.405835ms。全goalはactive/PARTIALのまま。次のLatin1 shell prototypeはRootへ未適用で、成功件数を混ぜない。
