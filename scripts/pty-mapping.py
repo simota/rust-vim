@@ -85,6 +85,14 @@ def run(index, setup, steps, native):
                         args += ['-c', r'call setbufvar(bufnr("%"), "&t_\xf2\x89", "\e\t")']
                     else:
                         args += ['-c', 'execute "set <M-'+name+'>=\\e'+quoted+'"']
+        else:
+            # Native's explicit Alt protocol is also given to the production Root loop.
+            codes = [([242, key | 128], [27, key]) for key in (97, 120, 13, 127, 9)
+                     if any(bytes([27, key]) in keys for keys, _ in steps)]
+            if codes:
+                protocol = Path(directory) / 'terminal-codes.json'
+                protocol.write_text(json.dumps(codes))
+                args = ['target/debug/examples/terminal-app-driver', str(protocol)]
         process = subprocess.Popen([*args, str(source)], stdin=slave, stdout=slave, stderr=slave,
                                    env={**os.environ, 'TERM': 'xterm-256color'})
         output = bytearray()

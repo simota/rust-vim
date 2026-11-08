@@ -20,6 +20,7 @@ pub struct InputDecoder {
     codes: Vec<(Vec<u8>, DecodedInput)>,
     pending: Vec<u8>,
     needs_timeout: bool,
+    native_utf8: bool,
 }
 impl Default for InputDecoder {
     fn default() -> Self {
@@ -75,10 +76,20 @@ impl Default for InputDecoder {
             codes,
             pending: Vec::new(),
             needs_timeout: false,
+            native_utf8: false,
         }
     }
 }
 impl InputDecoder {
+    /// Vim vgetc collects the lead byte's full width before validating it.
+    /// The strict default decoder continues to preserve every invalid byte.
+    pub fn native_utf8() -> Self {
+        Self {
+            native_utf8: true,
+            ..Self::default()
+        }
+    }
+
     /// Rebuilds the table by native name. Later entries replace defaults;
     /// empty values remove codes. Pending input is rechecked, never discarded.
     pub fn set_named_codes<'a>(
@@ -196,6 +207,41 @@ impl InputDecoder {
                 consumed += len;
                 output.push(key);
             } else {
+                if self.native_utf8 && (0xc0..=0xfd).contains(&bytes[0]) {
+                    let width = match bytes[0] {
+                        0xc0..=0xdf => 2,
+                        0xe0..=0xef => 3,
+                        0xf0..=0xf7 => 4,
+                        0xf8..=0xfb => 5,
+                        _ => 6,
+                    };
+                    if bytes.len() < width {
+                        break;
+                    }
+                    let mut value = u32::from(bytes[0] & (0x7f >> width));
+                    let valid = bytes[1..width].iter().all(|byte| byte & 0xc0 == 0x80);
+                    for byte in &bytes[1..width] {
+                        value = (value << 6) | u32::from(byte & 63);
+                    }
+                    let key = if valid {
+                        char::from_u32(value).map(|c| {
+                            let code = match c {
+                                '\r' => KeyCode::Enter,
+                                '\x1b' => KeyCode::Esc,
+                                '\t' => KeyCode::Tab,
+                                '\x7f' => KeyCode::Backspace,
+                                c => KeyCode::Char(c),
+                            };
+                            DecodedInput::Key(KeyEvent::new(code, KeyModifiers::NONE))
+                        })
+                    } else {
+                        None
+                    };
+                    output.push(key.unwrap_or(DecodedInput::InvalidByte(bytes[0])));
+                    consumed += width;
+                    expired = false;
+                    continue;
+                }
                 let width = match bytes[0] {
                     0..=0x7f => 1,
                     0xc2..=0xdf => 2,

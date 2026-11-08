@@ -71,3 +71,106 @@ impl AsFd for RawInput {
         self.file.as_fd()
     }
 }
+
+mod profile;
+use rv_engine::{Editor, Effect, TimerId};
+use rv_tui::{DecodedInput, InputDecoder};
+use std::collections::VecDeque;
+
+/// Decoder state owned by the application loop; timers use Engine's ID space.
+pub struct InputState {
+    decoder: InputDecoder,
+    overrides: Vec<([u8; 2], Vec<u8>)>,
+    ready: VecDeque<DecodedInput>,
+    deadline: Option<TimerId>,
+    timer_dirty: bool,
+    timeout: Option<Duration>,
+}
+impl Default for InputState {
+    fn default() -> Self {
+        let mut decoder = InputDecoder::native_utf8();
+        let ready = decoder
+            .set_named_codes(profile::XTERM_CODES.iter().copied())
+            .into();
+        Self {
+            decoder,
+            overrides: Vec::new(),
+            ready,
+            deadline: None,
+            timer_dirty: false,
+            timeout: Some(Duration::from_millis(1000)),
+        }
+    }
+}
+impl InputState {
+    pub fn refresh(&mut self, editor: &Editor) {
+        let timeout = editor.terminal_input_timeout();
+        if timeout != self.timeout {
+            self.timeout = timeout;
+            self.timer_dirty = true;
+        }
+        let codes = editor
+            .terminal_codes()
+            .map(|(name, bytes)| (name, bytes.to_vec()))
+            .collect::<Vec<_>>();
+        if codes == self.overrides {
+            return;
+        }
+        self.overrides = codes;
+        self.ready.extend(
+            self.decoder.set_named_codes(
+                profile::XTERM_CODES.iter().copied().chain(
+                    self.overrides
+                        .iter()
+                        .map(|(name, bytes)| (*name, bytes.as_slice())),
+                ),
+            ),
+        );
+        self.timer_dirty = true;
+    }
+    pub fn push(&mut self, bytes: &[u8]) {
+        self.ready.extend(self.decoder.push(bytes));
+        self.timer_dirty = true;
+    }
+    pub fn pop(&mut self) -> Option<DecodedInput> {
+        self.ready.pop_front()
+    }
+    pub fn timer(&mut self, editor: &mut Editor) -> Option<Effect> {
+        if !self.timer_dirty {
+            return None;
+        }
+        self.timer_dirty = false;
+        self.deadline = None;
+        if !self.decoder.needs_timeout() {
+            return None;
+        }
+        let effect = editor.terminal_input_timer()?;
+        let Effect::SetTimer { id, .. } = effect else {
+            unreachable!("terminal input timer")
+        };
+        self.deadline = Some(id);
+        Some(effect)
+    }
+    pub fn expire(&mut self, id: TimerId) -> bool {
+        if self.deadline != Some(id) {
+            return false;
+        }
+        self.deadline = None;
+        self.ready.extend(self.decoder.expire());
+        self.timer_dirty = true;
+        true
+    }
+    pub(crate) fn needs_timeout(&self) -> bool {
+        self.decoder.needs_timeout()
+    }
+    pub(crate) fn expire_pending(&mut self) {
+        self.deadline = None;
+        self.ready.extend(self.decoder.expire());
+        self.timer_dirty = true;
+    }
+    pub fn finish(&mut self) {
+        self.deadline = None;
+        self.ready.extend(self.decoder.finish());
+        self.timer_dirty = true;
+    }
+}

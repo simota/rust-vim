@@ -112,8 +112,7 @@ class Session:
             if error_type is None:
                 if self.insert:
                     self.key(b'\x1b')
-                    # 既定ttimeoutlenでは未確定Escapeでも1フレーム返る。
-                    self.frame()
+                    # 確定したEscapeの描画を待つ。未確定入力の余分なframeは前提にしない。
                 os.write(self.master, b':q!\r')
                 code = self.process.wait(timeout=30)
                 assert code == 0, code

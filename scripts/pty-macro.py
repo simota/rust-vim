@@ -19,7 +19,12 @@ def run(keys, expected, before_escape, after_escape):
         master, slave = pty.openpty()
         fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack('HHHH', 24, 80, 0, 0))
         before = termios.tcgetattr(slave)
-        process = subprocess.Popen(['target/debug/rust-vim', str(path)], stdin=slave,
+        args = ['target/debug/rust-vim']
+        if '\ue000' in keys:
+            config = Path(directory) / 'input-protocol.vim'
+            config.write_bytes(b'set <M-x>=\x1bx\n')
+            args += ['-u',str(config)]
+        process = subprocess.Popen([*args, str(path)], stdin=slave,
                                    stdout=slave, stderr=slave,
                                    env={**os.environ, 'TERM': 'xterm-256color'})
         data = bytearray()
@@ -68,7 +73,7 @@ if __name__ == '__main__':
             ('qaix\x7fY\rZ\x1bq@a', b'Y\nY\nZZabcdef\n', (2, 2), (2, 1)),
             ('qaw@aq0@aiT\x1b', b'abcdeTf\n', (1, 7), (1, 6)),
             ('qapq@aiT\x1b', b'Tabcdef\n', (1, 2), (1, 1)),
-            ('qai\ue000Q\x1bq@a', b'QQabcdef\n', (1, 2), (1, 1)),
+            ('qai\ue000Q\x1bq@a', 'øøQQabcdef\n'.encode(), (1, 3), (1, 2)),
             ('qaiX\nY\x1bq@a', b'X\nX\nYYabcdef\n', (2, 2), (2, 1)),
             ('qaix\x08Y\rZ\x1bq@a', b'Y\nY\nZZabcdef\n', (2, 2), (2, 1))]:
         def cursor_token(pos):

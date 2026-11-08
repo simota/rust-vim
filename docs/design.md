@@ -414,19 +414,19 @@ pub enum Layout {
 | Kitty keyboard protocol | `<C-i>` と `<Tab>` などを区別する | 従来のキー表現で動く |
 | Focus reporting | 外部変更を照合する契機を受け取る | 保存前の照合だけが働く |
 
-`<Esc>` とAltキー列の区別には `ttimeoutlen` を使います。待ち時間はタイマーの `Effect` で要求し、`handle` を止めません。端末由来の未確定入力は `Event::TerminalKey` とし、確定済みの `Event::Key` は待機しません。`ttimeoutlen` 未指定（Vimの-1相当）では `timeoutlen`（既定1000ms）へ従います。
+`<Esc>` とAltキー列の区別には `ttimeoutlen` を使います。待ち時間はタイマーの `Effect` で要求し、`handle` を止めません。Mainの未確定raw prefixはRootのInputStateが保持し、Engineの一意なIDでタイマーを要求します。確定済みの `Event::Key` は待機しません。従来caller向けの `Event::TerminalKey` と単体テストも保持します。`ttimeoutlen` 未指定（Vimの-1相当）では `timeoutlen`（既定1000ms）へ従います。
 
-現在のRootはcrosstermの分類済みEscape/Altも`Event::TerminalKey`へ渡しています。別々に届くESC+文字をttimeoutlen内でAltへまとめる既存の経路は、既定Escape→160ms→コロンもAltにしてしまいます。一方、crosstermのread境界を確定境界と見なして全キーを`Event::Key`へ渡すだけでは、既存の10ms間隔Alt入力が壊れます。Engineの未確定入力APIと期限の単体検証は維持しますが、生バイト受信・termcode判定・期限を一つの層で扱う実端末の接続を再検証します。Nativeの既定termcodeと明示的に設定したAltコードも区別し、M1の該当チェックを再度開きます。
+従来のRootはcrosstermの分類済みEscape/Altも`Event::TerminalKey`へ渡していました。別々に届くESC+文字をttimeoutlen内でAltへまとめる既存の経路は、既定Escape→160ms→コロンもAltにしてしまいます。一方、crosstermのread境界を確定境界と見なして全キーを`Event::Key`へ渡すだけでは、既存の10ms間隔Alt入力が壊れます。Engineの未確定入力APIと期限の単体検証は維持し、現在のRootは以下の単一readerで生バイト受信・termcode判定・期限を接続します。Nativeの既定termcodeと明示したAltコードを区別します。
 
-rv-tuiのInputDecoderは、後続の接続に使う純粋なストリーム解析器です。pushはread境界を越えてbyteを保持し、登録済みtermcodeのprefixだけがneeds_timeoutを立てます。expireは期限切れの候補を解決し、残りbyteを再解析します。UTF-8の途中入力はtermcode期限と分け、確定した不正byteはInvalidByteとして保持します。finishは終端の未完了列も欠落なく返します。時計・FD・EngineのTimerIdを所有せず、呼出側が期限を調停します。
+rv-tuiのInputDecoderは、後続の接続に使う純粋なストリーム解析器です。pushはread境界を越えてbyteを保持し、登録済みtermcodeのprefixだけがneeds_timeoutを立てます。expireは期限切れの候補を解決し、残りbyteを再解析します。UTF-8の途中入力はtermcode期限と分け、確定した不正byteはInvalidByteとして保持します。finishは終端の未完了列も欠落なく返します。時計・FD・EngineのTimerIdを所有せず、呼出側が期限を調停します。通常のdefaultは不正byteを保持し、実入力ではnative_utf8を選びます。後者はNative vgetcと同じ先頭byteの宣言長を待ち、検証に失敗した列もその長さを消費して先頭byteの文字を返します。Unicode scalarを越える値の最終入力表現は残件です。
 
-既定表は固定Vim 8.2/Linux xterm-256colorの実観測に合わせます。未知のESC+文字は別キーとして返し、Altコードはbindで明示します。候補が重なる場合は表の優先順で最初の完全一致または部分一致を採用します。部分一致の期限切れでは先頭byteを通常入力へ戻し、下位候補へフォールバックしません。Nativeのtermcode名による順序を決めてbindへ渡す責務は呼出側へ残します。KeyEventState::KEYPADで通常Home/Endとテンキー由来を区別します。他TERM/terminfo、パラメータ付きmodifier/mouse等、Exのtermcode設定、OS readerとEngineタイマーの接続は後続であり、旧入力経路はまだ置き換えません。
+既定表は固定Vim 8.2/Linux xterm-256colorの実観測に合わせます。未知のESC+文字は別キーとして返し、Altコードはbindで明示します。候補が重なる場合は表の優先順で最初の完全一致または部分一致を採用します。部分一致の期限切れでは先頭byteを通常入力へ戻し、下位候補へフォールバックしません。Nativeのtermcode名による順序を決めてbindへ渡す責務は呼出側へ残します。KeyEventState::KEYPADで通常Home/Endとテンキー由来を区別します。Rootの現在の既定表は固定Nativeから採取した名前付き67コード（表示名52/非表示alias等15）です。Exの明示値と空値の削除指定を名前順で反映します。他TERM/terminfo、mouseやEngineがまだ表現しないspecial key・modifierの最終正規化は残件です。
 
 入力コードの明示設定はEngineのグローバルなBTreeMapで保持します。名前はNativeと同じ2 byte、値はVec<u8>とし、コード名のunsigned順で列挙します。値の最初のNULで切り、空値も既定コードを無効にする設定として保持します。Exの`:set t_xx=...`/`<t_xx>=...`と基本のキー名・ASCII Meta/Control・Char番号表記から設定できます。termcodeの`+=`/`^=`/`-=`はNativeどおり値を置換し、通常の文字列オプションの演算にしません。元の右辺を参照し、backslash/空白/Tab/Unicode/環境変数表記のbyteを勝手に変えません。
 
 InputDecoderのset_named_codesは、既定値に続けてEngineの明示設定を渡せる名前付きテーブル入口です。同じ名前は後の値で置換し、空値は削除し、同じバイト列を持つ異なる名前は保持したまま名前順へ並べます。設定変更時の途中入力を捨てず、新しい表で再評価した結果を返します。名前付きコードの認識結果はTermcode（2 byte名と修飾子）として返し、未知のキー名も保持します。既知キーのalias/修飾子の正規化とEngineのKeyへの変換は呼出側へ残します。
 
-パターン末尾の`;*X`/`*X`と`@;*X`はNativeのtermcode_star/check_termcodeに従い、修飾子がない形・数値付きの形を認識します。完全なliteral列を先に照合し、その後にパターンを照合します。数値はShift/Alt/Control/Metaへ分解し、途中の数字列は期限まで保持します。K+数字のテンキー名に対して同じliteral列の後続コードがある場合はNativeと同じ後続コードを優先します。これはOS readerへ未接続であり、既定TERMの完全な収集やmouse等の入力全体を完了したとは扱いません。
+パターン末尾の`;*X`/`*X`と`@;*X`はNativeのtermcode_star/check_termcodeに従い、修飾子がない形・数値付きの形を認識します。完全なliteral列を先に照合し、その後にパターンを照合します。数値はShift/Alt/Control/Metaへ分解し、途中の数字列は期限まで保持します。K+数字のテンキー名に対して同じliteral列の後続コードがある場合はNativeと同じ後続コードを優先します。この表はRootのOS readerへ接続します。既定以外のTERMやmouse、入力全体の対応完了へは拡大しません。
 
 この設定はまだInputDecoderへ反映していません。TERM由来の既定値の導入・照会表示・termcapからのreset・追加のキー表記は後続です。Nativeで通常の端末出力オプションとなる84個の`t_xx`は入力コードとして登録しません。既存OptionDefと入力コードを混同せず、M1のチェックを開いたまま接続を進めます。
 
@@ -822,7 +822,7 @@ rv-tuiの`Terminal::with_cooked_mode`は一時的に起動前の端末へ戻し�
 
 通常の範囲なし`:!`ではEngineがRunShellを発行し、commandとshell関連設定を所有値で渡します。ShellDoneは要求IDが一致したときだけ一度消費し、それまで通常入力と`:normal`の生成入力を保留します。空のcommandと未引用の`!`は前回のcommandへ展開し、`\!`はリテラルへ戻します。履歴がないときは実行前にエラーにします。
 
-RootのTerminalInputGateは端末readerのpoll/read区間を排他し、cooked callbackの間は背景readerを停止します。子はstdin/stdout/stderrを継承します。親のSIGINT/SIGQUITは実行スコープ内だけ無視し、子のpre_execでは既定の動作へ戻します。終了後は端末を直接rawにして物理応答を待ち、Enter/Escape/Spaceを消費し、他のキーはShellDone後の編集へ渡します。端末復帰後は全画面を描き直します。headless差分driverは同じargvを実行し、出力を捕捉して終了状態を通知します。
+RootのMainは入力を同一スレッドのRawInputから読み、cooked callbackの間は通常の読み取りを行いません。Enter待ちも同じRawInput/InputStateを使います。従来のTerminalInputGate APIは既存caller向けに残します。子はstdin/stdout/stderrを継承します。親のSIGINT/SIGQUITは実行スコープ内だけ無視し、子のpre_execでは既定の動作へ戻します。終了後は端末を直接rawにして物理応答を待ち、Enter/Escape/Spaceを消費し、他のキーはShellDone後の編集へ渡します。端末復帰後は全画面を描き直します。headless差分driverは同じargvを実行し、出力を捕捉して終了状態を通知します。
 
 外部コマンドのfilename前処理はrv-exで行います。`%`、`#`/`#0`とバッファ番号、既定の`<cfile>`/`<cword>`/`<cWORD>`を展開します。引用符の中でも展開し、直前にbackslashがある認識済みの記号はそのbackslashを一つ除いてliteralへ戻します。挿入したファイル名は再走査せず、含まれる`!`だけを後段の履歴展開から保護します。展開後のコマンドと履歴はOsStringで持ち、元のファイル名のraw bytesを失いません。
 
@@ -846,7 +846,7 @@ Rootのrun_filter_snapshotは選択行を既定fixeol相当の末尾LF付きで�
 
 Engineは非ゼロ終了でも出力を範囲へ適用し、I/O失敗なら本文を保持します。CoreのMarkPolicy::Filterは対応する出力行がある元markの行・列を残し、削除分を無効化し、後続行を移動します。本文は一つのEditで更新し、undoの行記録はNativeの出力挿入→元範囲削除を表す二段階にします。同一本文でもundo nodeを作り、全削除のempty状態とglobalの元行印も更新します。操作markと変更markを設定し、cursorを出力先頭の非空白へ置きます。
 
-mainのrun_filter_interactiveは既存の端末reader排他/cooked mode/親signal無視と子signal復元を使います。成功時は物理応答を待たず復帰し、非ゼロ終了とI/O失敗時は通常`:!`と共有のEnter待ちを行います。既定Escape→160ms後のコロンがAlt入力となる端末テストは未解決です。元の入力と保存期待を保持し、範囲filterと`:!`全体のチェックを開いたままにします。shellredir/shelltemp、`:r !`/`:w !`も後続です。
+mainのrun_filter_interactiveは既存の端末reader排他/cooked mode/親signal無視と子signal復元を使います。成功時は物理応答を待たず復帰し、非ゼロ終了とI/O失敗時は通常`:!`と共有のEnter待ちを行います。単一raw readerへの接続で、既定Escape→160ms後のコロンも別キーとして解決します。元の入力と保存期待を保持し、範囲filterと`:!`全体は他の残件のため開いたままにします。shellredir/shelltemp、`:r !`/`:w !`も後続です。
 
 ### M3の代表的なローカル設定
 
@@ -863,4 +863,13 @@ number有効時は少なくとも4セル（行番号の桁数+1が大きけれ�
 
 RootのRawInputはttyのstdinをCLOEXEC付きで複製し、stdinがttyでなければ/dev/ttyを開きます。stdioの置換や端末属性の変更は行いません。read_packetはpollの待機後に指定上限で一回だけreadし、Timeout/EOF/Bytesを返します。待機のEINTRを含むI/Oエラーは呼出側へ返します。隠れたread bufferは持たず、読んだpacket・未完了termcode・期限・cooked中の読み取り停止は呼出側が管理します。
 
-実ptyのexampleで同一descriptorをcooked child前後に使い、子の継承stdioと読取り、CLOEXEC、終了0/7、raw復帰と起動前termiosの完全復元を検証します。mainへの接続はまだ行っていません。通常端末のNative shellは子の実行中に親が入力を読みません。入力loopへの接続時にこの所有境界とACKの未消費入力も確かめ、既存のfilter/Alt入力失敗を解消するまでM1の端末期限チェックを閉じません。
+実ptyのexampleで同一descriptorをcooked child前後に使い、子の継承stdioと読取り、CLOEXEC、終了0/7、raw復帰と起動前termiosの完全復元を検証します。MainもこのRawInputを使います。通常端末のNative shellは子の実行中に親が入力を読みません。ACK後の未消費入力も同じdescriptorに残し、一括送信したEnterと後続の編集・保存を実ptyで比較します。
+
+
+### Mainの入力イベント集約
+
+Mainと明示設定付きの実pty driverはapp::runを共有します。RootのInputStateは名前付きデコーダーと確定出力を所有し、OS packetの境界でキーを確定しません。期限を必要とするprefixだけがEngineへterminal_input_timerを要求し、mapping/従来Escapeと同じ単調増加IDからSetTimerを得ます。入力・設定変更で古い期限を無効化し、期限通知のIDが現在のものと一致した場合だけexpireします。timeout/ttimeoutが両方無効なら期限を発行せず、ttimeoutlenの負値はtimeoutlenへ従います。
+
+すでにOSで読める続きbyteは期限通知より先に処理します。これによりttimeoutlen=0でも同時に送られた完全なコードを読み取り境界で分割しません。確定したキーはEvent::Keyへ渡し、EngineでEscapeを再び待機させません。UTF-8の途中入力にはtermcode期限を発行しません。EOFは未完了のbyteをfinishで返してから閉鎖を通知します。
+
+メインループはキーの背景readerを持たず、worker/タイマーの同一mpscと端末sizeを確認した後に最大5msのraw pollを行います。この5msはworker通知を処理するためのidle上限であり、termcodeの確定時間ではありません。現段階では一回のreadを1byteに制限し、処理済み設定を次のbyteの前に反映します。子のstdioとsignal/cooked属性の管理は既存shell実行を使い、ACKだけを同じ入力所有者へ差し替えます。

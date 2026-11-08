@@ -1,4 +1,5 @@
 //! 実行ファイル側のI/O境界。
+pub mod app;
 pub mod clipboard;
 pub mod config;
 pub mod fileio;

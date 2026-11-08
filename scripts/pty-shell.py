@@ -53,7 +53,10 @@ def run(case,native):
             if case=='exit122':assert b'Cannot execute shell /bin/sh' in raw
             if case=='interrupt':assert b'Command terminated' in raw
             if case=='missing':assert b'Cannot execute shell /nonexistent/rust-vim-shell' in raw
-            send(b'x' if case=='ack-x' else b'\r');time.sleep(.15);send(b':wq\r' if case=='ack-x' else b'x:wq\r');wait(lambda:proc.poll() is not None)
+            if case=='ack-tail':send(b'\rx:wq\r')
+            else:
+                send(b'x' if case=='ack-x' else b'\r');time.sleep(.15);send(b':wq\r' if case=='ack-x' else b'x:wq\r')
+            wait(lambda:proc.poll() is not None)
             result={'exit':proc.wait(),'saved':list(target.read_bytes()),'termios_restored':termios.tcgetattr(slave)==before,'raw':list(raw)}
             assert result['exit']==0 and bytes(result['saved'])==b'bcdef\n' and result['termios_restored'],result
             return result
@@ -61,7 +64,7 @@ def run(case,native):
             if proc.poll() is None:proc.kill();proc.wait()
             os.close(master);os.close(slave)
 
-for case in os.environ.get('RV_SHELL_PTY_CASES','success,input,exit7,missing,interrupt,ack-x,exit122,exit0,exit1,exit126,exit127,exit255,filename,filename-space,filename-raw,filename-markers').split(','):
+for case in os.environ.get('RV_SHELL_PTY_CASES','success,input,exit7,missing,interrupt,ack-x,exit122,exit0,exit1,exit126,exit127,exit255,filename,filename-space,filename-raw,filename-markers,ack-tail').split(','):
     item={'case':case};observations.append(item)
     errors=[]
     for label,native in [('native',True),('rust',False)]:

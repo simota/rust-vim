@@ -17,6 +17,23 @@ impl Editor {
             .map(|(name, bytes)| (*name, bytes.as_slice()))
     }
 
+    pub fn terminal_input_timeout(&self) -> Option<Duration> {
+        let enabled = ["timeout", "ttimeout"]
+            .into_iter()
+            .any(|name| matches!(self.option(name), Some(crate::OptionValue::Bool(true))));
+        enabled.then_some(self.ttimeoutlen.unwrap_or(self.timeoutlen))
+    }
+
+    /// Allocate a deadline for the caller-owned raw termcode decoder.
+    pub fn terminal_input_timer(&mut self) -> Option<Effect> {
+        let after = self.terminal_input_timeout()?;
+        self.next_timer = self.next_timer.checked_add(1).expect("timer ID overflow");
+        Some(Effect::SetTimer {
+            id: TimerId(self.next_timer),
+            after,
+        })
+    }
+
     pub fn set_ttimeoutlen(&mut self, after: Duration) {
         self.set_option(
             "ttimeoutlen",

@@ -51,9 +51,9 @@ impl Drop for InputPause<'_> {
     }
 }
 
-pub struct ShellResponse {
+pub struct ShellResponse<K = TerminalEvent> {
     pub result: Result<ExitStatus, IoError>,
-    pub next_key: Option<TerminalEvent>,
+    pub next_key: Option<K>,
 }
 
 pub fn run_interactive(
@@ -63,8 +63,18 @@ pub fn run_interactive(
     shellquote: &OsStr,
     script: &OsStr,
 ) -> io::Result<ShellResponse> {
-    let shell_program = settings.program;
     let _input = input.pause();
+    run_interactive_with_ack(terminal, settings, shellquote, script, acknowledge)
+}
+
+pub fn run_interactive_with_ack<K>(
+    terminal: &Terminal,
+    settings: crate::fileio::ExpansionShell<'_>,
+    shellquote: &OsStr,
+    script: &OsStr,
+    mut acknowledge: impl FnMut() -> io::Result<Option<K>>,
+) -> io::Result<ShellResponse<K>> {
+    let shell_program = settings.program;
     let mut signals = ShellSignals::ignore()?;
     let result = terminal.with_cooked_mode(|| {
         use std::os::unix::ffi::OsStrExt;
@@ -271,9 +281,9 @@ pub fn run_filter_snapshot(
         output: text,
     })
 }
-pub struct FilterResponse {
+pub struct FilterResponse<K = TerminalEvent> {
     pub result: Result<rv_engine::FilterResult, IoError>,
-    pub next_key: Option<TerminalEvent>,
+    pub next_key: Option<K>,
 }
 pub fn run_filter_interactive(
     terminal: &Terminal,
@@ -284,6 +294,17 @@ pub fn run_filter_interactive(
     filter: FilterInput<'_>,
 ) -> io::Result<FilterResponse> {
     let _input = input.pause();
+    run_filter_interactive_with_ack(terminal, settings, shellquote, script, filter, acknowledge)
+}
+
+pub fn run_filter_interactive_with_ack<K>(
+    terminal: &Terminal,
+    settings: crate::fileio::ExpansionShell<'_>,
+    shellquote: &OsStr,
+    script: &OsStr,
+    filter: FilterInput<'_>,
+    mut acknowledge: impl FnMut() -> io::Result<Option<K>>,
+) -> io::Result<FilterResponse<K>> {
     let mut signals = ShellSignals::ignore()?;
     let cwd = std::env::current_dir()?;
     let result = terminal.with_cooked_mode(|| {
