@@ -173,6 +173,7 @@ fn invalid_arguments_and_unimplemented_file_forms_do_not_emit_a_save_or_quit() {
             .handle(Event::FilterDone {
                 request: *request,
                 result: Ok(rv_engine::FilterResult {
+                    file_options: None,
                     status: {
                         use std::os::unix::process::ExitStatusExt;
                         std::process::ExitStatus::from_raw(0)
@@ -206,6 +207,7 @@ fn invalid_arguments_and_unimplemented_file_forms_do_not_emit_a_save_or_quit() {
             .handle(Event::FilterDone {
                 request: *request,
                 result: Ok(rv_engine::FilterResult {
+                    file_options: None,
                     status: {
                         use std::os::unix::process::ExitStatusExt;
                         std::process::ExitStatus::from_raw(0)

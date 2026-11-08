@@ -267,7 +267,12 @@ fn submit(
             path,
             options,
         } => {
+            let initialization_sender = sender.clone();
             spawn_worker(sender, move || {
+                if let Some(format) = crate::fileio::file_read_initial_format(&path, options) {
+                    let _ = initialization_sender
+                        .send(Ok(Event::FileReadInitialized { request, format }));
+                }
                 let (result, empty_buffer) =
                     match crate::fileio::load_file_configured_state(&path, options) {
                         Ok((loaded, empty)) => (Ok(loaded), empty),

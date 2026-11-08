@@ -11,6 +11,7 @@ pub struct FileIoOptions {
     pub encoding: Option<Encoding>,
     pub format: Option<FileFormat>,
     pub bad_char: Option<BadCharBehavior>,
+    pub read_edit: bool,
 }
 impl Editor {
     pub fn execute_file_command_configured(
@@ -23,6 +24,7 @@ impl Editor {
             for effect in &mut effects {
                 match effect {
                     Effect::LoadFile { request, path } => {
+                        self.configure_read_edit(*request, overrides.read_edit);
                         *effect = Effect::LoadFileConfigured {
                             request: *request,
                             path: path.clone(),
@@ -57,6 +59,7 @@ impl Editor {
                 shell_io.file_options = overrides;
             }
         }
+        self.configure_filter_read_edit(overrides.read_edit);
         Ok(effects)
     }
 }

@@ -338,7 +338,11 @@ fn argument_end(text: &str, definition: &CommandDef) -> (usize, Option<usize>) {
     if matches!(definition.name, "write" | "wq" | "read" | "edit") {
         // Native consumes ++opt before looking for shell, bar or comment syntax.
         while text[start..].starts_with("++") {
-            start += file_option_word_end(&text[start..]);
+            start += if text[start..].starts_with("++edit") {
+                "++edit".len()
+            } else {
+                file_option_word_end(&text[start..])
+            };
             start = text.len() - text[start..].trim_start_matches([' ', '\t']).len();
         }
         if matches!(definition.name, "write" | "read") && text[start..].starts_with('!') {

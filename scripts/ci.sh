@@ -47,6 +47,10 @@ python3 scripts/differential-file-bad-states.py
 python3 scripts/differential-file-bad-save.py
 python3 scripts/pty-file-bad.py
 python3 scripts/differential-file-encoding.py
+python3 scripts/differential-read-edit-options.py
+python3 scripts/differential-read-edit-failures.py
+python3 scripts/differential-read-edit-states.py
+python3 scripts/pty-read-edit.py
 python3 scripts/differential-forced-encoding-save.py
 python3 scripts/differential-forced-utf8-bytes.py
 python3 scripts/pty-file-encoding.py

@@ -170,7 +170,7 @@ impl Editor {
         if !whole && !force && same_name {
             return Err("バッファの一部を上書きするには ! が必要です".into());
         }
-        let format = file.map_or_else(FileOptions::default, |file| file.options);
+        let format = self.file_options();
         let mut options = WriteOptions {
             format,
             expected: file
@@ -310,6 +310,7 @@ impl Editor {
                                     .is_some_and(|file| file.roundtrip_warning),
                         },
                     );
+                    self.unloaded_file_options.remove(&pending.buffer);
                 }
                 self.message = Some(
                     if pending.recovery {

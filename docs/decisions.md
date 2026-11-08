@@ -1434,3 +1434,12 @@ literal高速経路のbyte終端がUTF-8途中/行外となる場合は、以前
 - 見直す条件は固定3995の独立反例、原byte/元file/undoを失う経路、またはcodec対応範囲の変更。binary/++edit/追加codec/readonly実端末遅延は未完の別項目で、人の確認待ちや既知の差異へ移さない。
 
 - ++optのtokenはquote/barの構文より先に消費し、backslashで引用された次文字をtoken境界の探索だけで飛ばす。値のbackslash自体は除去しない。実際のbad値の妥当性は実行層で検査する。shellの!判定も++指定の後で行い、shell本文のbarをEx継続へ分割しない。
+
+## 2026-11-09: read ++edit のmetadataと初期化段階
+
+- binaryのbuffer設定所有へ進む前段として++editを先に実装する。同じM3ファイル項目の順序分割であり、binary/追加codec/M4/M5を完了範囲から除外しない。
+- FileOptionsの所有は既存BufferFileを維持し、無名/未load bufferだけfallback mapで保持する。架空のpath/metaを持つBufferFileを作る案と、全file stateを移す公開APIの全面変更は棄却した。成功時の設定更新は現在bufferだけで、元fileのstat/recovery/警告を維持する。
+- 失敗では全設定が不変という初案はNative24観測で反証された。missing/permissionはformat初期化が残り、directoryは初期化前に失敗する。request付きの初期化通知をI/O側から送り、EngineでI/Oせずに区別する。遅い応答はrequest lifecycleで除外する。
+- Normalと-esでは空bufferの:rに残る空行がNative自身で異なる。実PTY2対照で通常のRootが一致したため、編集処理を変えず、追加testの誤ったbatch期待を修正した。全状態の空入力ではNative/Rootへ同じ物理byteを渡すassertを追加し、失敗48件を削らず全388を再検証する。
+- 追加character device境界で旧loaderの成功扱い8差が判明した。Nativeの/dev/fd/数字規則を共有し、不許可のcharをread_to_end前に拒否する。旧24条件を含む32条件の読込直後のerror/metadataと保存byteを検証する。
+- 見直す条件はNative固定版の変更、他OSへ対象を広げる場合、またはfilename/stat/late response/EOF/BOM/保存に独立反例が出た場合。既知の差異と人の確認待ちは増やさない。

@@ -199,6 +199,7 @@
 ### Exコマンド
 
 - [ ] ファイル: `:w`, `:q`, `:wq`, `:e`, `:r`
+- [x] `:read ++edit` の設定所有（全1280 decode/保存、undo後1280、388全状態、32失敗条件、24実PTY。無名buffer、元fileの名前/stat保持、tempfile/pipe、EOF/BOM、要求ID付き初期化/遅い応答を検証。binaryと他codec/contextはファイル全体の残件）
 - [x] 一時 `++bad=keep/drop/ASCII1byte`（Native16,750復号/保存・構文104・225全状態・36保存保護・36実PTY。CP932私用1880の復号/再符号化と既定codecコーパスも検証。binary/++edit/追加codecはファイル全体の残件）
 - [x] 編集: `:d`, `:m`, `:t`, `:y`
 - [ ] 編集: `:s`
@@ -253,7 +254,7 @@
 ### 通過条件
 
 - [ ] MVPのExコマンドが差分一致する(`:b`, `:sp`, `:vs`, `:tabnew` の実体を除く) (仮)
-- [x] パーサのファジングでクラッシュがない（Regex/Core25sourceのASan 1,801秒/6,375,032回/artifact0と同hashを照合。++bad delimiter修正後の純粋Ex3sourceはASan 1,801秒/35,700,938回/artifact0/source/lock不変で再検証。runtime fuzzとは区別する）
+- [x] パーサのファジングでクラッシュがない（++edit attached filename追加後の純粋Ex3sourceでASan 1,801秒/50,326,531回/artifact0/source/lock不変。Regex/Core25sourceの1,801秒/6,375,032回の同hashも照合。runtime fuzzとは区別する）
 - [ ] 検索と置換を含めて日常の編集に使える
 
 ## M4 ウィンドウ

@@ -167,6 +167,11 @@ impl Driver {
                     path,
                     options,
                 } => {
+                    if let Some(format) = rust_vim::fileio::file_read_initial_format(&path, options)
+                    {
+                        pending
+                            .extend(editor.handle(Event::FileReadInitialized { request, format }));
+                    }
                     let (result, empty_buffer) =
                         match rust_vim::fileio::load_file_configured_state(&path, options) {
                             Ok((loaded, empty)) => (Ok(loaded), empty),
@@ -445,10 +450,7 @@ fn main() -> io::Result<()> {
         state["text"] = serde_json::json!(values);
     }
     if observe_file_options {
-        let options = editor
-            .file_state()
-            .map(|file| file.options)
-            .unwrap_or_default();
+        let options = editor.file_options();
         let ff = match options.format {
             rv_core::FileFormat::Unix => "unix",
             rv_core::FileFormat::Dos => "dos",

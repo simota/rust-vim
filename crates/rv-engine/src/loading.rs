@@ -19,6 +19,7 @@ pub(super) struct PendingLoad {
     path: PathBuf,
     edit: bool,
     after: Option<usize>,
+    read_edit: bool,
 }
 impl Editor {
     pub fn message(&self) -> Option<&str> {
@@ -26,6 +27,46 @@ impl Editor {
     }
     pub fn file_state(&self) -> Option<&BufferFile> {
         self.files.get(&self.windows[self.active_window].buffer)
+    }
+    pub fn file_options(&self) -> FileOptions {
+        self.file_options_for(self.windows[self.active_window].buffer)
+    }
+    fn file_options_for(&self, buffer: BufferId) -> FileOptions {
+        self.files
+            .get(&buffer)
+            .map(|file| file.options)
+            .or_else(|| self.unloaded_file_options.get(&buffer).copied())
+            .unwrap_or_default()
+    }
+    pub(super) fn set_file_options_for(&mut self, buffer: BufferId, options: FileOptions) {
+        if let Some(file) = self.files.get_mut(&buffer) {
+            file.options = options;
+        } else {
+            self.unloaded_file_options.insert(buffer, options);
+        }
+    }
+    pub(super) fn configure_read_edit(&mut self, request: RequestId, read_edit: bool) {
+        if let Some(pending) = self
+            .pending_load
+            .as_mut()
+            .filter(|pending| pending.request == request)
+        {
+            pending.read_edit = read_edit;
+        }
+    }
+    pub(super) fn initialize_file_read(&mut self, request: RequestId, format: rv_core::FileFormat) {
+        if let Some(buffer) = self
+            .pending_load
+            .as_ref()
+            .filter(|pending| {
+                pending.request == request && pending.read_edit && pending.after.is_some()
+            })
+            .map(|pending| pending.buffer)
+        {
+            let mut options = self.file_options_for(buffer);
+            options.format = format;
+            self.set_file_options_for(buffer, options);
+        }
     }
     pub(super) fn is_pending_load(&self, request: RequestId) -> bool {
         self.pending_load
@@ -101,6 +142,9 @@ impl Editor {
         match result {
             Err(error) => self.message = Some(error.0),
             Ok(loaded) => {
+                if pending.read_edit {
+                    self.set_file_options_for(pending.buffer, loaded.options);
+                }
                 let count = if empty_buffer.unwrap_or_else(|| loaded.is_empty_file()) {
                     0
                 } else {
@@ -209,11 +253,12 @@ impl Editor {
                 BufferFile {
                     recovery: None,
                     path,
-                    options: FileOptions::default(),
+                    options: self.file_options_for(buffer),
                     meta,
                     roundtrip_warning: false,
                 },
             );
+            self.unloaded_file_options.remove(&buffer);
             return Vec::new();
         }
         self.open_file(path)
@@ -232,6 +277,7 @@ impl Editor {
             path: path.clone(),
             edit,
             after: None,
+            read_edit: false,
         });
         self.message = Some("読み込み中".into());
         vec![Effect::LoadFile { request, path }]
@@ -367,6 +413,7 @@ impl Editor {
                         roundtrip_warning: loaded.roundtrip_warning,
                     },
                 );
+                self.unloaded_file_options.remove(&target);
                 let cursor = if pending.edit {
                     let row = cursor.line.min(self.buffers[target].line_count() - 1);
                     crate::motion::destination(

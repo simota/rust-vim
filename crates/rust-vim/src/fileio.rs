@@ -412,6 +412,43 @@ pub fn load_file_configured(
 ) -> Result<rv_core::Loaded, rv_core::IoError> {
     load_file_configured_state(path, overrides).map(|(loaded, _)| loaded)
 }
+fn native_read_descriptor(path: &std::path::Path) -> bool {
+    use std::os::unix::ffi::OsStrExt;
+    path.as_os_str()
+        .as_bytes()
+        .strip_prefix(b"/dev/fd/")
+        .is_some_and(|digits| {
+            !digits.is_empty()
+                && digits.iter().all(u8::is_ascii_digit)
+                && (digits.len() > 1 || digits[0] >= b'3')
+        })
+}
+
+pub fn file_read_initial_format(
+    path: &std::path::Path,
+    options: rv_engine::FileIoOptions,
+) -> Option<FileFormat> {
+    use std::os::unix::{ffi::OsStrExt, fs::FileTypeExt};
+    if !options.read_edit {
+        return None;
+    }
+    let name = path.as_os_str().as_bytes();
+    // Match Native's Linux checks before it changes the read defaults.
+    if name.is_empty() || name.len() >= 4096 || name.ends_with(b"/") {
+        return None;
+    }
+    if let Ok(meta) = std::fs::metadata(path) {
+        let kind = meta.file_type();
+        if !(kind.is_file()
+            || kind.is_fifo()
+            || kind.is_socket()
+            || (kind.is_char_device() && native_read_descriptor(path)))
+        {
+            return None;
+        }
+    }
+    Some(options.format.unwrap_or(FileFormat::Unix))
+}
 pub fn load_file_configured_state(
     path: &std::path::Path,
     overrides: rv_engine::FileIoOptions,
@@ -458,7 +495,13 @@ pub fn load_file_configured_state(
             modified: meta.modified().ok(),
             len: meta.len(),
         };
-        let before = meta(file.metadata()?);
+        let before_meta = file.metadata()?;
+        if std::os::unix::fs::FileTypeExt::is_char_device(&before_meta.file_type())
+            && !native_read_descriptor(path)
+        {
+            return Err(std::io::Error::other("通常ファイルではありません"));
+        }
+        let before = meta(before_meta);
         let mut bytes = Vec::new();
         file.read_to_end(&mut bytes)?;
         let after = meta(file.metadata()?);

@@ -343,11 +343,22 @@ fn run_shell_io_snapshot_controlled(
         config,
         terminal,
     )?;
-    let text = if output.output.is_empty() {
-        None
-    } else if config.options.temporary {
-        let decoded = crate::fileio::decode_configured(&output.output, config.options.file_options);
+    let adopt_options = config.options.temporary
+        && config.options.file_options.read_edit
+        && mode == rv_engine::ShellIoMode::Read;
+    let mut file_options = None;
+    let text = if config.options.temporary && (!output.output.is_empty() || adopt_options) {
+        let mut decoded =
+            crate::fileio::decode_configured(&output.output, config.options.file_options);
+        if adopt_options {
+            if output.output.is_empty() || (decoded.options.bom && output.output.len() == 3) {
+                decoded.options.endofline = true;
+            }
+            file_options = Some(decoded.options);
+        }
         (!decoded.empty_buffer).then_some(decoded.text)
+    } else if output.output.is_empty() {
+        None
     } else {
         let mut bytes = Vec::new();
         for (at, line) in output.output.split_inclusive(|b| *b == b'\n').enumerate() {
@@ -362,6 +373,7 @@ fn run_shell_io_snapshot_controlled(
     Ok(rv_engine::FilterResult {
         status: output.status,
         output: text,
+        file_options,
     })
 }
 pub struct FilterResponse<K = TerminalEvent> {

@@ -14,6 +14,7 @@ fn done(e: &mut Editor, request: RequestId, output: Option<&str>, code: i32) {
     e.handle(Event::FilterDone {
         request,
         result: Ok(FilterResult {
+            file_options: None,
             status: std::process::ExitStatus::from_raw(code << 8),
             output: output.map(Into::into),
         }),

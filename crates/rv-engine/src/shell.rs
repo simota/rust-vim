@@ -14,6 +14,7 @@ struct PendingFilter {
     cursor: rv_core::Pos,
     temporary: bool,
     operation_columns: [usize; 2],
+    read_edit: bool,
 }
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ShellIoOptions {
@@ -40,6 +41,7 @@ pub enum ShellIoMode {
 pub struct FilterResult {
     pub status: std::process::ExitStatus,
     pub output: Option<rv_core::ByteText>,
+    pub file_options: Option<rv_core::FileOptions>,
 }
 
 /// Vim uses 122 as its reserved exec failure status on Unix.
@@ -56,6 +58,15 @@ pub fn shell_status_message(
 }
 
 impl Editor {
+    pub(super) fn configure_filter_read_edit(&mut self, read_edit: bool) {
+        if let Some(filter) = self
+            .pending_shell
+            .as_mut()
+            .and_then(|pending| pending.filter.as_mut())
+        {
+            filter.read_edit = read_edit;
+        }
+    }
     pub fn execute_shell(&mut self, command: &str) -> Result<Vec<Effect>, String> {
         self.execute_shell_os(std::ffi::OsStr::new(command))
     }
@@ -201,9 +212,7 @@ impl Editor {
             return Ok(Vec::new());
         }
         let snapshot = self.buffer().snapshot();
-        let options = self
-            .file_state()
-            .map_or_else(rv_core::FileOptions::default, |file| file.options);
+        let options = self.file_options();
         let mut effects = self.execute_shell_os_with_diagnostic(command, diagnostic)?;
         let Some(Effect::RunShell {
             request,
@@ -240,6 +249,7 @@ impl Editor {
             cursor: self.windows[self.active_window].cursor,
             temporary,
             operation_columns,
+            read_edit: false,
         });
         if mode == ShellIoMode::Read {
             let cursor = rv_core::Pos {
@@ -336,6 +346,13 @@ impl Editor {
                 self.message = Some(error.0);
             }
             Ok(result) => {
+                if filter.read_edit
+                    && filter.temporary
+                    && filter.mode == ShellIoMode::Read
+                    && let Some(options) = result.file_options
+                {
+                    self.set_file_options_for(filter.buffer, options);
+                }
                 if filter.mode != ShellIoMode::Replace {
                     self.finish_shell_io(&filter, result.output);
                     self.message = pending

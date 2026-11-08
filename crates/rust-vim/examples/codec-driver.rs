@@ -44,6 +44,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         encoding,
         bad_char,
         format,
+        ..Default::default()
     };
     let configured = encoding.is_some() || bad_char.is_some() || format.is_some();
     let roundtrip = args.iter().any(|arg| arg == "--roundtrip");

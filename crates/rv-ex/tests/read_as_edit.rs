@@ -1,0 +1,222 @@
+use rv_core::{Encoding, FileFormat, FileMeta, FileOptions, IoError, Loaded};
+use rv_engine::{Editor, Effect, Event};
+use std::rc::Rc;
+
+fn loaded(text: &str, options: FileOptions) -> Loaded {
+    Loaded {
+        text: text.into(),
+        options,
+        recovery: None,
+        roundtrip_warning: false,
+        meta: Some(FileMeta {
+            modified: None,
+            len: 17,
+        }),
+    }
+}
+fn options() -> FileOptions {
+    FileOptions {
+        encoding: Encoding::Latin1,
+        format: FileFormat::Mac,
+        endofline: false,
+        bom: false,
+    }
+}
+fn editor(named: bool) -> Editor {
+    let mut e = Editor::with_text("base".into()).with_ex_handler(Rc::new(rv_ex::Executor));
+    if named {
+        let [Effect::LoadFile { request, .. }] = &e.open_file("current".into())[..] else {
+            panic!()
+        };
+        e.handle(Event::FileLoaded {
+            request: *request,
+            result: Ok(loaded("base", FileOptions::default())),
+        });
+    }
+    e
+}
+
+#[test]
+fn read_as_edit_adopts_settings_without_replacing_file_identity() {
+    for named in [false, true] {
+        let mut e = editor(named);
+        let effects = e.execute_ex("read ++edit source");
+        let [
+            Effect::LoadFileConfigured {
+                request,
+                options: overrides,
+                ..
+            },
+        ] = &effects[..]
+        else {
+            panic!("{effects:?}")
+        };
+        assert!(overrides.read_edit);
+        let mut value = loaded("ÿ", options());
+        value.meta.as_mut().unwrap().len = 999;
+        value.roundtrip_warning = true;
+        e.handle(Event::FileLoadedConfigured {
+            request: *request,
+            result: Ok(value),
+            empty_buffer: false,
+        });
+        assert_eq!(e.buffer().text(), "base\nÿ");
+        assert_eq!(e.file_options(), options());
+        if named {
+            let state = e.file_state().unwrap();
+            assert_eq!(state.path, std::path::Path::new("current"));
+            assert_eq!(state.meta.as_ref().unwrap().len, 17);
+            assert!(!state.roundtrip_warning);
+        } else {
+            assert!(e.file_state().is_none());
+        }
+        let effects = e.execute_ex("write! copy");
+        assert!(
+            matches!(&effects[..], [Effect::SaveFile {options: write, ..}] if write.format == options()),
+            "{effects:?}"
+        );
+    }
+}
+
+#[test]
+fn failed_and_late_read_responses_do_not_adopt_settings() {
+    let mut e = editor(true);
+    let effects = e.execute_ex("read ++edit missing");
+    let [Effect::LoadFileConfigured { request, .. }] = &effects[..] else {
+        panic!()
+    };
+    e.handle(Event::FileLoaded {
+        request: *request,
+        result: Err(IoError("missing".into())),
+    });
+    e.handle(Event::FileLoadedConfigured {
+        request: *request,
+        result: Ok(loaded("late", options())),
+        empty_buffer: false,
+    });
+    assert_eq!(e.file_options(), FileOptions::default());
+    assert_eq!(e.buffer().text(), "base");
+}
+
+#[test]
+fn empty_read_adopts_settings_and_attached_filename_obeys_bar_syntax() {
+    let mut e = editor(false);
+    let effects = e.execute_ex("read ++editsource | write! copy");
+    let [Effect::LoadFileConfigured { request, path, .. }] = &effects[..] else {
+        panic!("{effects:?}")
+    };
+    assert_eq!(path, std::path::Path::new("source"));
+    let effects = e.handle(Event::FileLoadedConfigured {
+        request: *request,
+        result: Ok(loaded("", options())),
+        empty_buffer: true,
+    });
+    assert_eq!(e.buffer().text(), "base");
+    assert!(
+        matches!(&effects[..], [Effect::SaveFile {options: write, ..}] if write.format == options()),
+        "{effects:?}"
+    );
+}
+
+#[test]
+fn normal_read_preserves_the_original_empty_line() {
+    for flag in ["", " ++edit"] {
+        let mut e = Editor::default().with_ex_handler(Rc::new(rv_ex::Executor));
+        let effects = e.execute_ex(&format!("read{flag} source"));
+        let request = match &effects[..] {
+            [Effect::LoadFile { request, .. } | Effect::LoadFileConfigured { request, .. }] => {
+                *request
+            }
+            _ => panic!("{effects:?}"),
+        };
+        e.handle(Event::FileLoadedConfigured {
+            request,
+            result: Ok(loaded("x\ny", options())),
+            empty_buffer: false,
+        });
+        assert_eq!(e.buffer().text(), "\nx\ny");
+        assert_eq!(e.cursor().0, 1);
+    }
+}
+
+#[test]
+fn shell_read_adopts_only_requested_tempfile_metadata() {
+    use std::os::unix::process::ExitStatusExt;
+    for temporary in [false, true] {
+        for flag in ["", " ++edit"] {
+            let mut e = editor(false);
+            e.execute_ex(if temporary { "set stmp" } else { "set nostmp" });
+            let effects = e.execute_ex(&format!("read{flag} !cat"));
+            let [Effect::RunFilter { request, .. }] = &effects[..] else {
+                panic!("{effects:?}")
+            };
+            e.handle(Event::FilterDone {
+                request: *request,
+                result: Ok(rv_engine::FilterResult {
+                    status: std::process::ExitStatus::from_raw(0),
+                    output: None,
+                    file_options: Some(options()),
+                }),
+            });
+            assert_eq!(
+                e.file_options(),
+                if temporary && !flag.is_empty() {
+                    options()
+                } else {
+                    FileOptions::default()
+                }
+            );
+            assert_eq!(e.buffer().text(), "base");
+        }
+    }
+}
+
+#[test]
+fn pre_open_format_changes_are_owned_by_the_pending_read() {
+    let mut e = editor(true);
+    let effects = e.execute_ex("read ++edit source");
+    let [Effect::LoadFileConfigured { request, .. }] = &effects[..] else {
+        panic!()
+    };
+    e.handle(Event::FileLoadedConfigured {
+        request: *request,
+        result: Ok(loaded("", options())),
+        empty_buffer: true,
+    });
+    let effects = e.execute_ex("read ++edit ++ff=dos missing");
+    let [Effect::LoadFileConfigured { request, .. }] = &effects[..] else {
+        panic!()
+    };
+    e.handle(Event::FileReadInitialized {
+        request: *request,
+        format: FileFormat::Dos,
+    });
+    e.handle(Event::FileLoaded {
+        request: *request,
+        result: Err(IoError("missing".into())),
+    });
+    e.handle(Event::FileReadInitialized {
+        request: *request,
+        format: FileFormat::Unix,
+    });
+    assert_eq!(
+        e.file_options(),
+        FileOptions {
+            format: FileFormat::Dos,
+            ..options()
+        }
+    );
+    assert_eq!(
+        e.file_state().unwrap().path,
+        std::path::Path::new("current")
+    );
+    let effects = e.execute_ex("read source");
+    let [Effect::LoadFile { request, .. }] = &effects[..] else {
+        panic!()
+    };
+    e.handle(Event::FileReadInitialized {
+        request: *request,
+        format: FileFormat::Unix,
+    });
+    assert_eq!(e.file_options().format, FileFormat::Dos);
+}

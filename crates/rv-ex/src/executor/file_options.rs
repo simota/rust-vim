@@ -1,6 +1,11 @@
 pub(super) fn parse(mut argument: &str) -> Result<(rv_engine::FileIoOptions, &str), String> {
     let mut options = rv_engine::FileIoOptions::default();
     while argument.starts_with("++") {
+        if let Some(rest) = argument.strip_prefix("++edit") {
+            options.read_edit = true;
+            argument = rest.trim_start_matches([' ', '\t']);
+            continue;
+        }
         let end = crate::file_option_word_end(argument);
         let word = &argument[2..end];
         if let Some(value) = word

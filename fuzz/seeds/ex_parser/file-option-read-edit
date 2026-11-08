@@ -1,0 +1,3 @@
+read ++editfoo | write copy
+read ++edit!printf x|cat
+read ++edit++bad=| other
