@@ -1275,3 +1275,11 @@ literal高速経路のbyte終端がUTF-8途中/行外となる場合は、以前
 - 固定Nativeの全画面getcompletion/getbufvarから136名の値を採取した（output84/input52）。SourceのExpandSettingsは非表示byteの名前をcompletionから除くため、この52だけを完全な既定入力表として採用しない。値にESC O*AやESC[...;*Xが含まれることから、名前付き設定の導入と同時に修飾子パターンも実装する。OS reader/完全TERM表/alias/Engine deadline/cooked typeaheadの接続は未完了として残す。
 - Native termcode_starは末尾が*Xで長さ3以上ならパターンとし、長さ5以上の;*Xではsemicolonも省略できる。@;*Xの@は修飾子付き入力の1に対応する。literalの完全/部分一致を先に調べ、名前順の最初の成立/部分一致で判定を止める。数値のdecode_modifiersはn-1の低4 bitをShift/Alt/Control/Metaにする。Linuxのatoi互換の桁あふれと負数もNativeで比較した。
 - NativeのK+数字のliteral一致は、後続に同じ列がある場合にそのコードを使う。通常名同士の重複では先の名前を維持する。unknownのaa/zzやMeta等の直接対応を使い、Ex設定→Engineの名前順→デコーダー→Native getcharstrを比較する。既定builtinキーすべてのalias正規化まで検証したことにはしない。
+
+
+## RawInputのdescriptor所有（2026-11-08）
+
+- RootがOS入力を所有するRawInputを追加する。ttyのstdinをCLOEXEC付きで複製し、stdinがttyでない場合は/dev/ttyを開く。元のstdioは置換しない。pollと一回の上限付きreadのみを行い、Timeout/EOF/Bytesを区別する。read済みbyteの保持・デコード・期限・読み取りを止める判断は呼出側が所有する。内部BufReaderやtermios変更は入れない。
+- OS socketの未読queueを別descriptorから読むテストで、指定上限を越えた先読みがないことを証明する。実ptyでは同じreaderをcooked childの前後で使い、子のstdio/入力/端末属性、CLOEXEC、終了0/7の後のraw復帰と最終termios完全復元を検証する。mainの旧readerはこの段階では変更しない。
+- Nativeのstdinを単に/dev/nullへ向けると、ui.c:984のEOF fallbackが初回raw mode設定後にstdinをttyへ複製し、端末属性のキャッシュが正しく復元されない。初回の失敗は保存する。比較ではmain.c:1982のvim -を使って先に端末を選択し、子のshellを明示的に< /dev/nullへ向ける。Rootのfallbackと子の実stdioを一致させるためのfixture設定であり、両者の起動argvが同一という主張はしない。
+- Nativeの正常端末shell経路は子の実行中に親が入力を読まない。未読queueにあるbyteと、すでにeditorが読んだtypeaheadを区別する。既存Mainへの垂直接続では、readを要求した主体がbyteを保持し、cooked callbackとACKも同じ所有者を使う必要がある。これを後回しにしたままM1や:!を完了にしない。

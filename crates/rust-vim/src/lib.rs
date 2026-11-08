@@ -3,6 +3,7 @@ pub mod clipboard;
 pub mod config;
 pub mod fileio;
 mod history_time;
+pub mod input;
 pub mod search;
 pub mod shell;
 pub use history_time::format_history_times;
