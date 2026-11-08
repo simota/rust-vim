@@ -1,4 +1,6 @@
 //! crosstermによる端末の境界とFrameの差分出力。
+mod input;
+pub use input::{DecodedInput, InputDecoder};
 use std::io::{self, Write};
 
 use crossterm::{
@@ -12,7 +14,8 @@ use crossterm::{
 use rv_view::{Frame, Style};
 
 pub use crossterm::event::{
-    Event as TerminalEvent, KeyCode, KeyEventKind, KeyModifiers, poll, read,
+    Event as TerminalEvent, KeyCode, KeyEvent, KeyEventKind, KeyEventState, KeyModifiers, poll,
+    read,
 };
 pub use crossterm::terminal::size;
 

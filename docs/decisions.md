@@ -1245,3 +1245,15 @@ literal高速経路のbyte終端がUTF-8途中/行外となる場合は、以前
 - Native既定のESC+コロン/x/a/CRを同時write/10ms/160msの12条件で独立観測した。100ms観測では10ms組の処理未完了のInsert状態を採取した。元の証拠を保存し、1.2s後の安定観測では全組がEscapeと別キーの処理になった。Sourceの25ms分岐は表示の先行処理であり、25msの入力確定期限を導く根拠にしない。
 - 過去のAlt Native比較は端末コードを明示しており、既定のraw ESC+文字がhigh-bit文字を挿入する証拠ではない。既存47マッピングptyはbyteごと10msで送信し、明示ttimeoutlen=20とNativeのAlt termcodeを使う。この入力/期待/期限を弱めず、既定160msの原filter5と双方を満たす設計が必要である。logical Alt/macro表現は変更しない。既存pty-keyのAlt-x無視という期待も今回変更しない。
 - 一律確定化の試行では性能runnerの終了時に2フレームを前提とする待機もtimeoutした。性能の数値未達とは別であるが、runner自体の契約も再検証が必要になる。元scriptは今回変更せず、サンプル数・数値閾値・端末属性assertも保持する。
+
+
+## termcode解析器を先に分離する（2026-11-08）
+
+- T1の最初の実装単位はrv-tuiの純粋なInputDecoderとする。read境界を意味上の確定にしない。I/OをEngineへ入れず、push/needs_timeout/expire/finishでbyte解析と期限の境界を公開する。OS reader、Timer Effect、Exのtermcode設定と既存readerの置換は後続とし、既存API/テストを維持する。予測と除外は/tmp/rust-vim-termcode-plan.txtに先行記録した。対話/外部refuteは作業指示の質問・外部送信禁止に従って行わない。
+- 任意のESC+文字をAltへ合成しない。既定NativeはESCと文字を別々に返し、明示したESC+xコードだけが248（ø）へなるというgetcharstr実観測を基準にする。コードはbyte列→KeyEventの表とし、bind/unbindで明示更新する。優先された完全一致/未完了prefixを分け、未完了の期限切れでは先頭の通常キーから再解析する。
+- 初期の一般的なVT表に含めたESC[H/ESC[Fは、固定Nativeの既定xterm-256colorでは文字列だった。ESC[1~/ESC[4~はHome/Endと区別したkHome/kEndだった。40入力を減らさず、前者を既定表から外し、後者を既存crosstermのKEYPAD stateで保持する。Native raw内部キー列との比較で差を隠さない。他のTERMへの一般化はしない。
+- UTF-8の断片にはtermcode期限を掛けない。InvalidByte(u8)で復号不能な元byteを残し、入力終端の未完了UTF-8もfinishから返す。RootがそれをBufferのraw byte入力へ渡す接続は別に必要で、単に置換文字へ変換して完了としない。
+- Nativeの観測はgetcharstr+str2list(c,1)を使う。最初に使ったkeytransはこの8.2では存在せず、空配列だけの初回runはVOIDとし、原script/JSONを保存した。修正版はError detectedがないこと、結果が非空、終了0、termios復元をassertする。driverはVimのkeymap.hに基づく独立の内部キー表現へ変換し、Nativeの各キーの元byte表現まで比較する。
+
+- 最初の候補表をBTreeMapでbyte順に並べ、長い候補を優先していたが、追加Native反証で誤りが分かった。<M-x>=ESCx/<M-y>=ESCxyではNativeは短いxを先に返す。<M-x>=ESCxy/<M-y>=ESCxでは長いxのprefixが期限切れしても短いyへ戻らず、ESCとxを別に返す。表を順序付きVecへ直し、最初の完全/部分一致で判定を止める。呼出側がNativeのtermcode名順などの優先度でbindし、同じbyteの再登録はその位置を保持する。Ex/TERMからその順序を作る処理はまだ未接続である。
+- 初期の最長一致を期待した新unitの本文と、先行412 source/6バイナリ/40比較の記録は別に保存した。追加4入力で短優先・長優先・期限切れをNativeへ比較し、元40は同順で残す。最初の40だけの成功を重複候補の正しさへ拡大しない。
