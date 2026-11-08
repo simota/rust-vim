@@ -24,7 +24,7 @@ pub use ex::{ExHandler, ExWarningPolicy, MessageAcknowledgement, ResolvedFilenam
 pub use options::{
     BelowMinimum, OPTION_DEFS, OptionDef, OptionScope, OptionTarget, OptionValue, option_definition,
 };
-pub use shell::shell_status_message;
+pub use shell::{FilterResult, shell_status_message};
 mod line_operation;
 mod line_transfer;
 pub use line_transfer::LineTransfer;
@@ -127,6 +127,10 @@ pub enum Key {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Event {
+    FilterDone {
+        request: RequestId,
+        result: Result<FilterResult, rv_core::IoError>,
+    },
     ShellDone {
         request: RequestId,
         result: Result<std::process::ExitStatus, rv_core::IoError>,
@@ -193,6 +197,18 @@ pub enum Event {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Effect {
+    RunFilter {
+        request: RequestId,
+        command: std::ffi::OsString,
+        shell: std::path::PathBuf,
+        command_flag: std::ffi::OsString,
+        shellquote: std::ffi::OsString,
+        xquote: std::ffi::OsString,
+        xescape: std::ffi::OsString,
+        snapshot: rv_core::Snapshot,
+        lines: std::ops::Range<usize>,
+        options: rv_core::FileOptions,
+    },
     RunShell {
         request: RequestId,
         command: std::ffi::OsString,
@@ -549,6 +565,7 @@ impl Editor {
     }
     fn handle_event(&mut self, event: Event) -> Vec<Effect> {
         match event {
+            Event::FilterDone { request, result } => self.finish_filter(request, result),
             Event::ShellDone { request, result } => self.finish_shell(request, result),
             Event::HistoryTimesFormatted { request, result } => {
                 self.finish_history_times(request, result)

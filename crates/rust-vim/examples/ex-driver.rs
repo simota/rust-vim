@@ -12,6 +12,40 @@ impl Driver {
         let mut pending = VecDeque::from(effects);
         while let Some(effect) = pending.pop_front() {
             let event = match effect {
+                Effect::RunFilter {
+                    request,
+                    command,
+                    shell,
+                    command_flag,
+                    shellquote,
+                    xquote,
+                    xescape,
+                    snapshot,
+                    lines,
+                    options,
+                } => Event::FilterDone {
+                    request,
+                    result: env::current_dir()
+                        .map_err(|error| rv_core::IoError(error.to_string()))
+                        .and_then(|cwd| {
+                            rust_vim::shell::run_filter_snapshot(
+                                rust_vim::fileio::ExpansionShell {
+                                    program: &shell,
+                                    command_flag: &command_flag,
+                                    xquote: &xquote,
+                                    xescape: &xescape,
+                                },
+                                &shellquote,
+                                &command,
+                                rust_vim::shell::FilterInput {
+                                    snapshot: &snapshot,
+                                    lines,
+                                    options,
+                                },
+                                &cwd,
+                            )
+                        }),
+                },
                 Effect::RunShell {
                     request,
                     command,

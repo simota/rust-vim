@@ -93,41 +93,47 @@ pub fn run_interactive(
             }
             Err(error) => writeln!(out, "{}", error.0)?,
         }
-        // crossterm's cooked snapshot stays owned by with_cooked_mode.
-        let raw = |tty: &dyn std::os::fd::AsFd| -> io::Result<()> {
-            let mut attrs = rustix::termios::tcgetattr(tty)?;
-            attrs.make_raw();
-            rustix::termios::tcsetattr(tty, rustix::termios::OptionalActions::Now, &attrs)?;
-            Ok(())
-        };
-        if rustix::termios::tcgetattr(io::stdin()).is_ok() {
-            raw(&io::stdin())?;
-        } else {
-            raw(&std::fs::OpenOptions::new()
-                .read(true)
-                .write(true)
-                .open("/dev/tty")?)?;
-        }
-        out.write_all(b"\r\nPress ENTER or type command to continue")?;
-        out.flush()?;
-        loop {
-            let event = rv_tui::read()?;
-            if let TerminalEvent::Key(key) = event {
-                if key.kind == KeyEventKind::Release {
-                    continue;
-                }
-                let next_key =
-                    (!matches!(key.code, KeyCode::Enter | KeyCode::Esc | KeyCode::Char(' ')))
-                        .then_some(event);
-                return Ok(ShellResponse { result, next_key });
-            }
-        }
+        let next_key = acknowledge()?;
+        Ok(ShellResponse { result, next_key })
     });
     let restored = signals.restore();
     match (result, restored) {
         (Ok(value), Ok(())) => Ok(value),
         (Err(error), Ok(())) | (Ok(_), Err(error)) => Err(error),
         (Err(work), Err(restore)) => Err(io::Error::other(format!("{work}; {restore}"))),
+    }
+}
+
+fn acknowledge() -> io::Result<Option<TerminalEvent>> {
+    let mut out = io::stdout();
+    // crossterm's cooked snapshot stays owned by with_cooked_mode.
+    let raw = |tty: &dyn std::os::fd::AsFd| -> io::Result<()> {
+        let mut attrs = rustix::termios::tcgetattr(tty)?;
+        attrs.make_raw();
+        rustix::termios::tcsetattr(tty, rustix::termios::OptionalActions::Now, &attrs)?;
+        Ok(())
+    };
+    if rustix::termios::tcgetattr(io::stdin()).is_ok() {
+        raw(&io::stdin())?;
+    } else {
+        raw(&std::fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .open("/dev/tty")?)?;
+    }
+    out.write_all(b"\r\nPress ENTER or type command to continue")?;
+    out.flush()?;
+    loop {
+        let event = rv_tui::read()?;
+        if let TerminalEvent::Key(key) = event {
+            if key.kind == KeyEventKind::Release {
+                continue;
+            }
+            let next_key =
+                (!matches!(key.code, KeyCode::Enter | KeyCode::Esc | KeyCode::Char(' ')))
+                    .then_some(event);
+            return Ok(next_key);
+        }
     }
 }
 
@@ -191,7 +197,7 @@ impl Drop for ShellSignals {
         }
     }
 }
-fn reset_child_signals(command: &mut Command) {
+pub(crate) fn reset_child_signals(command: &mut Command) {
     // SAFETY: the child callback only calls async-signal-safe sigaction operations.
     unsafe {
         command.pre_exec(|| {
@@ -228,4 +234,76 @@ pub fn run_captured(
         .output()
         .map(|output| output.status)
         .map_err(|_| IoError(format!("Cannot execute shell {}", shell.display())))
+}
+
+pub struct FilterInput<'a> {
+    pub snapshot: &'a rv_core::Snapshot,
+    pub lines: std::ops::Range<usize>,
+    pub options: rv_core::FileOptions,
+}
+pub fn run_filter_snapshot(
+    settings: crate::fileio::ExpansionShell<'_>,
+    shellquote: &OsStr,
+    script: &OsStr,
+    input: FilterInput<'_>,
+    cwd: &std::path::Path,
+) -> Result<rv_engine::FilterResult, IoError> {
+    let snapshot = input
+        .snapshot
+        .select_lines(input.lines)
+        .ok_or_else(|| IoError("filterの行範囲が不正です".into()))?;
+    let mut options = input.options;
+    options.endofline = true;
+    let bytes = if snapshot.is_empty_buffer() {
+        Vec::new()
+    } else {
+        crate::fileio::encode(snapshot.byte_text(), options)
+            .map_err(|error| IoError(error.to_string()))?
+    };
+    let output = crate::fileio::run_filter_command(settings, shellquote, script, &bytes, cwd)?;
+    let text = if output.output.is_empty() {
+        None
+    } else {
+        Some(crate::fileio::decode(&output.output).text)
+    };
+    Ok(rv_engine::FilterResult {
+        status: output.status,
+        output: text,
+    })
+}
+pub struct FilterResponse {
+    pub result: Result<rv_engine::FilterResult, IoError>,
+    pub next_key: Option<TerminalEvent>,
+}
+pub fn run_filter_interactive(
+    terminal: &Terminal,
+    input: &TerminalInputGate,
+    settings: crate::fileio::ExpansionShell<'_>,
+    shellquote: &OsStr,
+    script: &OsStr,
+    filter: FilterInput<'_>,
+) -> io::Result<FilterResponse> {
+    let _input = input.pause();
+    let mut signals = ShellSignals::ignore()?;
+    let cwd = std::env::current_dir()?;
+    let result = terminal.with_cooked_mode(|| {
+        let result = run_filter_snapshot(settings, shellquote, script, filter, &cwd);
+        let message = match &result {
+            Ok(result) => rv_engine::shell_status_message(result.status, settings.program),
+            Err(error) => Some(error.0.clone()),
+        };
+        let next_key = if let Some(message) = message {
+            writeln!(io::stdout(), "{message}")?;
+            acknowledge()?
+        } else {
+            None
+        };
+        Ok(FilterResponse { result, next_key })
+    });
+    let restored = signals.restore();
+    match (result, restored) {
+        (Ok(value), Ok(())) => Ok(value),
+        (Err(error), Ok(())) | (Ok(_), Err(error)) => Err(error),
+        (Err(work), Err(restore)) => Err(io::Error::other(format!("{work}; {restore}"))),
+    }
 }

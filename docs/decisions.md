@@ -1226,3 +1226,13 @@ literal高速経路のbyte終端がUTF-8途中/行外となる場合は、以前
 - Nativeは一時名を無引用で挿入するため、runnerはshell-safeな接頭辞と乱数だけのディレクトリをLinuxの/tmpへ直接作る。TMPDIRの空白やshell構文を無引用のscriptへ混ぜない。依存は既存tempfileのみで追加しない。設定として一時場所を提供する場合は引用方式もNativeと再照合する。
 - 出力ファイルを先に作らない。shellが出力を作らなかったときの読み取りエラーを、空出力と区別するためである。非ゼロ終了でも生成された出力は保持する。端末とシグナル、入力の符号化と出力の復号、Engineの単一undo/mark適用は別の所有者へ残す。
 - ここでは通常の:!、範囲filter、:r !/:w !の全体を完了とせず、既定の入出力tempfile実行を提供する。shellredir/shelltempの接続やpipe側、Engine/mainと失敗時の画面は後続である。
+
+
+## 範囲filterの要求・置換と観測同期（2026-11-08）
+
+- 通常RunShellと範囲RunFilterを区別し、既存pending_shellを共有する。要求にsnapshot/範囲/FileOptionsを所有させ、応答はID/種別とbuffer/window/versionの確認後に一度だけ適用する。空出力と空行はOption<ByteText>で区別する。非ゼロ出力も取り込み、I/O失敗では本文を保持する。
+- Nativeのtempfile読込→元範囲削除に合わせ、Coreのmark変換を通常行置換から分ける。本文Editは一つ、undoの行範囲は二段階で記録する。対応する行のmark保持、空buffer、同一本文のundo、global元行印を独立テストと30全状態比較で確認する。
+- 以前の範囲拒否テストは接続前の暫定guardだった。同じ名前/入力を保ち、Nativeの実動作に沿ったsnapshot/範囲付きRunFilter要求と本文未変更の検証へ強化した。旧版と先行runtime失敗を保存し、拒否の削除を無断のtest緩和として扱わないよう理由を明記する。
+- 出力は既存fileencodings判定へ戻す。入力FFのraw維持と、出力のLatin1再判定後のUTF8保存を別々にassertする。初期の新テストの誤ったFF期待と独立Native証拠も残す。
+- Native比較でfilter実行中に後続undo/redoを送ると4ケースの履歴が一致しなかったため、新filter比較だけShellFilterPostの実完了数を待つ。元のキー列/比較field/10秒期限を保持し、任意引数の既定Noneで旧helper呼出しの挙動は変えない。元の失敗を保存し、完了数も観測JSONに残す。
+- 端末の既定Escape→160ms後のコロンの失敗は今回の実装から切り離して未解決として残す。元5入力と期待を保持し、4成功/1失敗として記録する。待ち時間やtimeout設定で通過へ変更せず、端末入力のNative境界を修正してから再実行する。これは既知差異への追加や人の確認待ちではない。

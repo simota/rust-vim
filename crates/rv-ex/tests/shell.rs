@@ -135,9 +135,23 @@ fn shell_settings_can_change_without_mutating_the_pending_effect() {
 #[test]
 fn ranged_shell_is_not_silently_executed_without_filtering() {
     let mut e = editor();
-    assert!(e.execute_ex("1!cat").is_empty());
-    assert!(e.message().is_some());
-    assert!(!e.command_is_pending());
+    let effects = e.execute_ex("1!cat");
+    let [
+        Effect::RunFilter {
+            snapshot,
+            lines,
+            command,
+            ..
+        },
+    ] = effects.as_slice()
+    else {
+        panic!("{effects:?} {:?}", e.message())
+    };
+    assert_eq!(snapshot.text(), "abcdef");
+    assert_eq!(lines, &(0..1));
+    assert_eq!(command, "cat");
+    assert_eq!(e.message(), None);
+    assert!(e.command_is_pending());
     assert_eq!(e.buffer().text(), "abcdef");
 }
 

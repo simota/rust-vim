@@ -58,6 +58,7 @@ pub fn run_filter_command(
         let mut command =
             prepare_filter_command(settings, shellquote, script, &input_path, &output_path, cwd)
                 .map_err(|error| std::io::Error::other(error.0))?;
+        crate::shell::reset_child_signals(&mut command);
         let status = command.status()?;
         let output = std::fs::read(&output_path)?;
         Ok(FilterOutput { status, output })

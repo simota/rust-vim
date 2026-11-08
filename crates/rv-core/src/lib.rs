@@ -35,6 +35,12 @@ pub enum MarkPolicy {
         deleted: usize,
         inserted: usize,
     },
+    /// 外部filter。対応する出力行があるmarkは元の行・列を保持する。
+    Filter {
+        at: usize,
+        deleted: usize,
+        inserted: usize,
+    },
     Move {
         first: usize,
         end: usize,
@@ -451,6 +457,7 @@ impl Buffer {
             if !matches!(
                 tx.mark_policy,
                 MarkPolicy::Linewise { .. }
+                    | MarkPolicy::Filter { .. }
                     | MarkPolicy::Move { .. }
                     | MarkPolicy::Substitute
                     | MarkPolicy::SubstituteSpan
@@ -540,6 +547,7 @@ impl Buffer {
                         }
                     }
                     MarkPolicy::Linewise { .. }
+                    | MarkPolicy::Filter { .. }
                     | MarkPolicy::SubstituteInsert { .. }
                     | MarkPolicy::Move { .. }
                     | MarkPolicy::Reload { .. } => {}
@@ -643,8 +651,14 @@ impl Buffer {
             at,
             deleted,
             inserted,
+        }
+        | MarkPolicy::Filter {
+            at,
+            deleted,
+            inserted,
         } = tx.mark_policy
         {
+            let filter = matches!(tx.mark_policy, MarkPolicy::Filter { .. });
             assert!(
                 at <= self.line_count() && deleted <= self.line_count() - at,
                 "line change outside buffer"
@@ -659,19 +673,32 @@ impl Buffer {
             } else {
                 inserted
             };
-            lines.push(if deleted == 0 && inserted == 0 && !tx.edits.is_empty() {
-                undo::LineChange {
-                    at: at.saturating_sub(1),
-                    before: 1,
-                    after: 1,
-                }
-            } else {
-                undo::LineChange {
+            if filter {
+                lines.push(undo::LineChange {
+                    at: at + deleted,
+                    before: 0,
+                    after: inserted,
+                });
+                lines.push(undo::LineChange {
                     at,
                     before: deleted,
-                    after,
-                }
-            });
+                    after: usize::from(self.line_count() == deleted && inserted == 0),
+                });
+            } else {
+                lines.push(if deleted == 0 && inserted == 0 && !tx.edits.is_empty() {
+                    undo::LineChange {
+                        at: at.saturating_sub(1),
+                        before: 1,
+                        after: 1,
+                    }
+                } else {
+                    undo::LineChange {
+                        at,
+                        before: deleted,
+                        after,
+                    }
+                });
+            }
             marks.retain(|name, pos| {
                 if *name == '"' && *pos == Pos::default() {
                     return true;
@@ -680,6 +707,9 @@ impl Buffer {
                     return true;
                 }
                 if pos.line >= at && pos.line < at + deleted {
+                    if filter && pos.line < at + inserted {
+                        return true;
+                    }
                     if (matches!(name, '<' | '>')
                         || name.is_ascii_uppercase()
                         || name.is_ascii_digit())
@@ -766,7 +796,7 @@ impl Buffer {
             });
         let empty = if let MarkPolicy::Reload { empty } = tx.mark_policy {
             empty
-        } else if matches!(tx.mark_policy, MarkPolicy::Linewise { at: 0, deleted, inserted: 0 } if deleted == self.line_count())
+        } else if matches!(tx.mark_policy, MarkPolicy::Linewise { at: 0, deleted, inserted: 0 } | MarkPolicy::Filter { at: 0, deleted, inserted: 0 } if deleted == self.line_count())
             && rope.len_bytes() == 0
         {
             true

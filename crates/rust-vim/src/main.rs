@@ -14,6 +14,45 @@ fn submit(
     search: &rust_vim::search::SearchService,
 ) -> bool {
     match effect {
+        Effect::RunFilter {
+            request,
+            command,
+            shell,
+            command_flag,
+            shellquote,
+            xquote,
+            xescape,
+            snapshot,
+            lines,
+            options,
+        } => {
+            let cwd = std::env::current_dir();
+            spawn_worker(sender, move || {
+                Ok(Event::FilterDone {
+                    request,
+                    result: cwd
+                        .map_err(|error| rv_core::IoError(error.to_string()))
+                        .and_then(|cwd| {
+                            rust_vim::shell::run_filter_snapshot(
+                                rust_vim::fileio::ExpansionShell {
+                                    program: &shell,
+                                    command_flag: &command_flag,
+                                    xquote: &xquote,
+                                    xescape: &xescape,
+                                },
+                                &shellquote,
+                                &command,
+                                rust_vim::shell::FilterInput {
+                                    snapshot: &snapshot,
+                                    lines,
+                                    options,
+                                },
+                                &cwd,
+                            )
+                        }),
+                })
+            });
+        }
         Effect::RunShell {
             request,
             command,
@@ -383,6 +422,50 @@ fn main() -> io::Result<()> {
                 let _ = sender.send(Ok(Event::TerminalKey(key)));
             }
             false
+        } else if let Effect::RunFilter {
+            request,
+            command,
+            shell,
+            command_flag,
+            shellquote,
+            xquote,
+            xescape,
+            snapshot,
+            lines,
+            options,
+        } = effect
+        {
+            let response = rust_vim::shell::run_filter_interactive(
+                &terminal,
+                &input_gate,
+                rust_vim::fileio::ExpansionShell {
+                    program: &shell,
+                    command_flag: &command_flag,
+                    xquote: &xquote,
+                    xescape: &xescape,
+                },
+                &shellquote,
+                &command,
+                rust_vim::shell::FilterInput {
+                    snapshot: &snapshot,
+                    lines,
+                    options,
+                },
+            );
+            let (result, next_key) = match response {
+                Ok(response) => (response.result, response.next_key),
+                Err(error) => (Err(rv_core::IoError(error.to_string())), None),
+            };
+            let _ = sender.send(Ok(Event::FilterDone { request, result }));
+            if let Ok((cols, rows)) = rv_tui::size() {
+                let _ = sender.send(Ok(Event::Resize { cols, rows }));
+            }
+            if let Some(TerminalEvent::Key(key)) = next_key
+                && let Some(key) = normalize_key(key.code, key.modifiers)
+            {
+                let _ = sender.send(Ok(Event::TerminalKey(key)));
+            }
+            false
         } else {
             submit(effect, &sender, clipboard.sender(), &expansions, &search)
         }
@@ -407,7 +490,7 @@ fn main() -> io::Result<()> {
             let continuation = event == Event::ContinueInput;
             editor.set_time(rust_vim::unix_time());
             for effect in startup.handle(&mut editor, event) {
-                if matches!(effect, Effect::RunShell { .. }) {
+                if matches!(effect, Effect::RunShell { .. } | Effect::RunFilter { .. }) {
                     previous = None;
                 }
                 if submit(effect) {

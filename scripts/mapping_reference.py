@@ -3,7 +3,7 @@ import fcntl,json,os,pty,select,struct,subprocess,time,termios,shutil
 from pathlib import Path
 
 def quote(value):return "'"+str(value).replace("'","''")+"'"
-def native_state(initial,setup,keys,directory,expected_exit=0,time_steps=None,observed_options=None):
+def native_state(initial,setup,keys,directory,expected_exit=0,time_steps=None,observed_options=None,filter_barriers=None):
     root=Path(directory);root.mkdir(parents=True,exist_ok=True)
     source=root/'vim-input';source.write_text(initial+('\n' if initial else ''))
     ready,output,request,script=[root/name for name in ['timer-ready','timer-state','timer-request','observer.vim']]
@@ -27,6 +27,11 @@ def native_state(initial,setup,keys,directory,expected_exit=0,time_steps=None,ob
             body.append('let result.options['+quote(name)+']={"local":&l:'+name+',"global":&g:'+name+'}')
     if time_steps is not None:body.append("let result.history=undotree()")
     body.extend([f'call writefile([json_encode({{"mode":mode(1),"error":v:errmsg}})],{quote(root / "timer-meta")})',f'call writefile([json_encode(result)],{quote(output)})','call timer_stop(a:timer)','qa!','endfunction','call timer_start(20,function("Observe"),{"repeat":-1})'])
+    filter_count=root/'filter-count'
+    if filter_barriers is not None:
+        if filter_count.exists():filter_count.unlink()
+        body=[line.replace('"error":v:errmsg}', '"error":v:errmsg,"filter_count":g:observer_filter_count}') for line in body]
+        body.extend(['let g:observer_filter_count=0', 'augroup RustVimFilterObserver', 'autocmd!', 'autocmd ShellFilterPost * let g:observer_filter_count+=1 | call writefile([string(g:observer_filter_count)],'+quote(filter_count)+')', 'augroup END'])
     script.write_text('\n'.join(body)+'\n')
     expression=' . '.join('nr2char('+str(ord(c))+')' if ord(c)<32 else quote(c) for c in 'normal! :'+setup+'\r')
     master,slave=pty.openpty();fcntl.ioctl(slave,termios.TIOCSWINSZ,struct.pack('HHHH',24,80,0,0))
@@ -43,6 +48,15 @@ def native_state(initial,setup,keys,directory,expected_exit=0,time_steps=None,ob
     try:
         wait(ready)
         for index,key in enumerate(keys+'\x1b'):
+            if filter_barriers is not None and index in filter_barriers:
+                deadline=time.monotonic()+10
+                while True:
+                    try:
+                        if int(filter_count.read_text())>=filter_barriers[index]:break
+                    except (FileNotFoundError,ValueError):pass
+                    assert process.poll() is None and time.monotonic()<deadline,('filter completion',setup,keys,index)
+                    pump()
+
             if time_steps is not None and index in time_steps:
                 if clock_ack.exists():clock_ack.unlink()
                 clock_pending=clock_request.with_suffix('.pending')

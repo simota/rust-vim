@@ -26,6 +26,8 @@ python3 scripts/pty-number-screen.py
 python3 scripts/pty-number.py
 python3 scripts/differential-shell-command-argv.py
 python3 scripts/differential-filter-command.py
+python3 scripts/differential-filter.py
+python3 scripts/pty-filter.py
 python3 scripts/pty-cooked-terminal.py
 python3 scripts/differential-shell.py
 python3 scripts/differential-shell-filenames.py

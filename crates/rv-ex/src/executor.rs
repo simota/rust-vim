@@ -134,6 +134,7 @@ impl Executor {
             if !matches!(
                 name,
                 "read"
+                    | "!"
                     | "write"
                     | "wq"
                     | "delete"
@@ -174,7 +175,17 @@ impl Executor {
             }
             if name == "!" {
                 return match crate::shell::expand(editor, command.arguments, &resolved)? {
-                    crate::shell::Expansion::Ready(command) => editor.execute_shell_os(&command),
+                    crate::shell::Expansion::Ready(value) => {
+                        if command.range == RangeSpec::Default {
+                            editor.execute_shell_os(&value)
+                        } else {
+                            let range = crate::address::resolve(editor, &command.range)?;
+                            editor.execute_filter_os(
+                                &value,
+                                range.first.max(1) - 1..range.last.max(1),
+                            )
+                        }
+                    }
                     crate::shell::Expansion::Modify(path, modifiers) => {
                         editor.modify_ex_filename(path, modifiers, input.to_owned(), resolved)
                     }

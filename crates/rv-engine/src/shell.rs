@@ -2,6 +2,18 @@ use crate::{Editor, Effect, RequestId};
 pub(super) struct PendingShell {
     request: RequestId,
     shell: std::path::PathBuf,
+    filter: Option<PendingFilter>,
+}
+struct PendingFilter {
+    buffer: crate::BufferId,
+    window: crate::WindowId,
+    version: u64,
+    lines: std::ops::Range<usize>,
+}
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FilterResult {
+    pub status: std::process::ExitStatus,
+    pub output: Option<rv_core::ByteText>,
 }
 
 /// Vim uses 122 as its reserved exec failure status on Unix.
@@ -66,6 +78,7 @@ impl Editor {
         self.pending_shell = Some(PendingShell {
             request,
             shell: self.shell(),
+            filter: None,
         });
         let shellquote = match self.option("shellquote").expect("shellquote") {
             crate::OptionValue::Str(value) => value.clone(),
@@ -86,7 +99,11 @@ impl Editor {
         request: RequestId,
         result: Result<std::process::ExitStatus, rv_core::IoError>,
     ) -> Vec<Effect> {
-        if self.pending_shell.as_ref().map(|pending| pending.request) != Some(request) {
+        if self
+            .pending_shell
+            .as_ref()
+            .is_none_or(|pending| pending.request != request || pending.filter.is_some())
+        {
             return Vec::new();
         }
         let pending = self.pending_shell.take().expect("matching shell request");
@@ -94,6 +111,169 @@ impl Editor {
             Ok(status) => shell_status_message(status, &pending.shell),
             Err(error) => Some(error.0),
         };
+        let message = self.message.clone();
+        let effects = self.drain_input();
+        if self.message.is_none() {
+            self.message = message;
+        }
+        effects
+    }
+}
+
+impl Editor {
+    pub fn execute_filter_os(
+        &mut self,
+        command: &std::ffi::OsStr,
+        lines: std::ops::Range<usize>,
+    ) -> Result<Vec<Effect>, String> {
+        if lines.is_empty() || lines.end > self.buffer().line_count() {
+            return Err("filterの行範囲が不正です".into());
+        }
+        if self.pending_shell.is_some()
+            || self.pending_ex.is_some()
+            || self.pending_load.is_some()
+            || self.pending_save.is_some()
+            || self.pending_clipboard.is_some()
+        {
+            return Err("前のコマンドの完了をお待ちください".into());
+        }
+        if command.is_empty() {
+            self.last_shell_command = Some(std::ffi::OsString::new());
+            return Ok(Vec::new());
+        }
+        let snapshot = self.buffer().snapshot();
+        let options = self
+            .file_state()
+            .map_or_else(rv_core::FileOptions::default, |file| file.options);
+        let mut effects = self.execute_shell_os(command)?;
+        let Some(Effect::RunShell {
+            request,
+            command,
+            shell,
+            command_flag,
+            shellquote,
+            xquote,
+            xescape,
+        }) = effects.pop()
+        else {
+            unreachable!("shell execution request")
+        };
+        if command.is_empty() {
+            self.pending_shell = None;
+            return Ok(Vec::new());
+        }
+        self.pending_shell.as_mut().expect("shell request").filter = Some(PendingFilter {
+            buffer: self.windows[self.active_window].buffer,
+            window: self.active_window,
+            version: snapshot.version(),
+            lines: lines.clone(),
+        });
+        self.set_cursor(rv_core::Pos {
+            line: lines.start,
+            byte: 0,
+        });
+        Ok(vec![Effect::RunFilter {
+            request,
+            command,
+            shell,
+            command_flag,
+            shellquote,
+            xquote,
+            xescape,
+            snapshot,
+            lines,
+            options,
+        }])
+    }
+    pub(super) fn finish_filter(
+        &mut self,
+        request: RequestId,
+        result: Result<FilterResult, rv_core::IoError>,
+    ) -> Vec<Effect> {
+        use rv_core::{ByteText, Edit, MarkPolicy, Pos, Transaction, UndoSave};
+        if self
+            .pending_shell
+            .as_ref()
+            .is_none_or(|pending| pending.request != request || pending.filter.is_none())
+        {
+            return Vec::new();
+        }
+        let pending = self.pending_shell.take().expect("matching filter");
+        let filter = pending.filter.expect("filter request");
+        let result = result.and_then(|result| {
+            if self.active_window != filter.window
+                || self.windows[self.active_window].buffer != filter.buffer
+                || self.buffer().version() != filter.version
+            {
+                return Err(rv_core::IoError(
+                    "filterの実行中にバッファが変更されました".into(),
+                ));
+            }
+            Ok(result)
+        });
+        match result {
+            Err(error) => {
+                self.fail_global();
+                self.flush_generated_input();
+                self.message = Some(error.0);
+            }
+            Ok(result) => {
+                let at = filter.lines.start;
+                let deleted = filter.lines.len();
+                let inserted = result
+                    .output
+                    .as_ref()
+                    .map_or(0, |text| text.split('\n').count());
+                let mut text = result.output.unwrap_or_else(|| ByteText::from(""));
+                let mut start = self
+                    .buffer()
+                    .pos_to_byte(Pos { line: at, byte: 0 })
+                    .expect("filter start");
+                let end = if filter.lines.end == self.buffer().line_count() {
+                    if inserted == 0 && at > 0 {
+                        start -= 1;
+                    }
+                    self.buffer().len_bytes()
+                } else {
+                    if inserted > 0 {
+                        text.push('\n');
+                    }
+                    self.buffer()
+                        .pos_to_byte(Pos {
+                            line: filter.lines.end,
+                            byte: 0,
+                        })
+                        .expect("filter end")
+                };
+                self.with_context_marks(|buffer| {
+                    buffer.apply(Transaction {
+                        edits: vec![Edit {
+                            range: start..end,
+                            text,
+                        }],
+                        mark_policy: MarkPolicy::Filter {
+                            at,
+                            deleted,
+                            inserted,
+                        },
+                        undo_save: UndoSave::Save,
+                        cursor_before: Pos { line: at, byte: 0 },
+                        cursor_after: Pos { line: at, byte: 0 },
+                    })
+                });
+                let id = filter.buffer;
+                self.buffers[id].set_operation_marks(
+                    Pos { line: at, byte: 0 },
+                    (at + inserted)
+                        .checked_sub(1)
+                        .map(|line| Pos { line, byte: 0 }),
+                );
+                self.buffers[id].set_change_mark(Pos { line: at, byte: 0 });
+                self.set_cursor(Pos { line: at, byte: 0 });
+                self.execute_motion(crate::Motion::FirstNonBlank, None);
+                self.message = shell_status_message(result.status, &pending.shell);
+            }
+        }
         let message = self.message.clone();
         let effects = self.drain_input();
         if self.message.is_none() {
