@@ -1315,3 +1315,10 @@ literal高速経路のbyte終端がUTF-8途中/行外となる場合は、以前
 - ExのShell/通常filenameで重複していた修飾子処理を共通pipelineへ集める。置換後にパス修飾子があれば既存のModifyFilename/ResolveFilenameへ戻り、解決済みPathBuf列を元コマンドから分離して再利用する。無名の:p/:h有効性は各置換をまたいで集約する。I/Oや履歴更新をEngineの純粋置換helperへ入れない。
 - 固定Nativeのmodify_fnameはbackslashを見て区切りを飛ばさない。最初の同一byteを使い、閉じ区切り不足ではsuffixをliteralにする。式置換の明示拒否は既存設計に従う。非ASCII区切りや未対応Regex/名前環境は完了を主張しない。Native argv/通常edit/PTYで観測を広げたときに見直す。
 - 新shell比較の不正UTF8 argvでex-driverのenv::argsがpanicした。検証用driverもargs_osを使う。旧入力/期待は変えない。新PTYのeditでは差分描画により既存のeが再送されず、ANSIを除くだけではtargetを見つけられなかった。元失敗を保持し、既存vt100投影driverで画面セルを判定する。同じ入力/期待byte/10秒期限を維持する。
+
+
+## Filename文字列の末尾guard（2026-11-08）
+
+- Native NFA_EOLはdecoded curcがNULであるかを判定する。物理UTF8の末尾assertionだけでは過長C0 80を表現できないため、文字列モードだけStringEnd guardを使い、snapshot末尾または過長NULの現在位置を認める。通常bufferの$は既存のままとする。
+- Guardを含む文字列のlinear検索ではASCII prefilterの一致をそのまま返さず、WordNfaで検証する。元のLFを含む文字列testが、guardを迂回する最初の修正の不一致を検出した。
+- 過長NULの後に実LFがある場合も文字列検索をそこで止める。bufferの行単位処理が使う次行への仮想遷移を文字列へ持ち込まない。置換のglobal進行だけはNativeのmb_ptr2lenに従って過長文字を越え、後続文字列を次の検索開始点にする。無条件のNUL切捨てやsnapshot全体の正規化は行わない。

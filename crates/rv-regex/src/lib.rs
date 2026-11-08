@@ -255,6 +255,7 @@ impl Emitter {
                 self.native_atom(base, body, None, 1)
             }
             Expr::StartLine => "^".into(),
+            Expr::EndLine if self.string_mode => self.guard(Guard::StringEnd),
             Expr::EndLine => "$".into(),
             Expr::WordStart => self
                 .word
@@ -616,7 +617,13 @@ impl Regex {
                 .with_native_start(regstart::native_hint(&ast.expr)),
             }
         } else {
-            let prefilter = if boundaries || regstart.is_some() {
+            let prefilter = if boundaries
+                || regstart.is_some()
+                || emitter
+                    .guards
+                    .iter()
+                    .any(|guard| matches!(guard, Guard::StringEnd))
+            {
                 None
             } else {
                 Some(

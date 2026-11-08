@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 """filename文字列置換を固定Nativeのsubstitute()へbyte単位で比較する。"""
-import json,os,shutil,subprocess,tempfile
+import json,os,shutil,subprocess,sys,tempfile
 from pathlib import Path
 vim=shutil.which('vim');assert subprocess.check_output([vim,'--version'],text=True).startswith('VIM - Vi IMproved 8.2 ')
-output=Path(os.environ.get('RV_FILENAME_SUBSTITUTION_OBSERVATIONS','/tmp/rust-vim-filename-substitution.json'))
+assert sys.argv[1:] in [[],['--bytes']],sys.argv
+byte_survey=sys.argv[1:]==['--bytes']
+output=Path(os.environ.get('RV_FILENAME_SUBSTITUTION_OBSERVATIONS','/tmp/rust-vim-filename-substitution-bytes.json' if byte_survey else '/tmp/rust-vim-filename-substitution.json'))
 cases=[]
 def add(data,pattern,replacement,global_=False,ignore_case=False):cases.append({'bytes':list(data),'pattern':pattern,'replacement':replacement,'global':global_,'ignore_case':ignore_case})
 for data in [b'',b'foo.foo.tar.gz','日本語.foo'.encode(),b'a\nb',b'\xff.foo',b'\xc0\x8a.foo']:
@@ -14,6 +16,13 @@ for replacement in ['~&',r'\r\n',r'\t\b',r'\U&\E',r'\u&',r'\l&',r'\&',r'\\',r'\�
   add(data,r'\(.*\)',replacement)
 for pattern in ['foo','FOO',r'\cFOO',r'\Cfoo']:
  for ignore in [False,True]:add(b'foo.FOO',pattern,'X',True,ignore)
+if byte_survey:
+ for data in [b'A'+bytes([v])+b'B' for v in range(1,256)]+[b'A'+bytes([0xc0+(v>>6),0x80+(v&63)])+b'B' for v in range(128)]:
+  for pattern,replacement in [('foo','X'),('.',r'\u&'),('', 'X'),('a*','X'),('^','X'),('$','X'),(r'\(.\)',r'\1'),(r'[^\n]','X'),(r'[\n]','X'),(r'\n','X'),(r'\(a\n\)\@<=b','X'),(r'\(a\n\)\@!a','X')]:
+   for global_ in [False,True]:add(data,pattern,replacement,global_)
+ for data in [b'A\xc0\x80B',b'A\xc0\x80\nB',b'A\nB',b'ABC',b'',b'\xc0\x80']:
+  for pattern in [r'\($\)\@=',r'\($\)\@!',r'\($\)',r'\(.\)\1\?$',r'\($\)\@<=',r'.*$']:
+   for global_ in [False,True]:add(data,pattern,'X',global_)
 with tempfile.TemporaryDirectory(prefix='rust-vim-filename-substitution-') as directory:
  root=Path(directory);commands=['let rows=[]']
  quote=lambda text:"'"+text.replace("'","''")+"'"

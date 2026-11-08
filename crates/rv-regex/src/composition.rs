@@ -15,6 +15,7 @@ pub(super) struct Atom {
 #[derive(Clone, Debug)]
 pub(super) enum Guard {
     Never,
+    StringEnd,
     Atom(Atom),
     Transition,
     Chance(u8),
@@ -43,6 +44,7 @@ impl Guard {
         match self {
             Self::AtomEnd(_) | Self::Atom(_) | Self::Transition | Self::Never | Self::Visual | Self::Backreference { .. } | Self::Look { .. } => unreachable!("coordinator guard"),
             Self::Scalar(_) | Self::LongStep | Self::Chance(_) => String::new(),
+            Self::StringEnd => r"\z".to_owned(),
             Self::ShortStep => "(?!)".to_owned(),
             Self::ClusterEnd => format!(r"(?-i:(?!{composing})(?!(?<=\x{{644}})[\x{{622}}\x{{623}}\x{{625}}\x{{627}}]))"),
             Self::ArabicTail => r"(?<=\x{644})".to_owned(),

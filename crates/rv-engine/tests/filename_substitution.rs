@@ -101,3 +101,38 @@ fn string_collections_and_empty_match_progress_use_native_overlong_character_bou
         b"\xc0\x8a.foo"
     );
 }
+
+#[test]
+fn string_end_anchor_matches_overlong_nul_before_the_physical_end() {
+    let e = Editor::default();
+    assert_eq!(
+        e.substitute_filename(b"A\xc0\x80B", "$", "X", false)
+            .unwrap(),
+        b"AX\xc0\x80B"
+    );
+    assert_eq!(
+        e.substitute_filename(b"A\xc0\x80B", "$", "X", true)
+            .unwrap(),
+        b"AX\xc0\x80BX"
+    );
+}
+
+#[test]
+fn string_overlong_nul_stops_the_match_even_when_a_real_newline_follows() {
+    let e = Editor::default();
+    assert_eq!(
+        e.substitute_filename(b"A\xc0\x80\nB", ".*$", "X", false)
+            .unwrap(),
+        b"X\xc0\x80\nB"
+    );
+    assert_eq!(
+        e.substitute_filename(b"A\xc0\x80\nB", ".*$", "X", true)
+            .unwrap(),
+        b"XX\xc0\x80X"
+    );
+    assert_eq!(
+        e.substitute_filename(b"A\xc0\x80\nB", r"\($\)\@!", "X", true)
+            .unwrap(),
+        b"XA\xc0\x80\nB"
+    );
+}

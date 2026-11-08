@@ -828,7 +828,7 @@ RootのMainは入力を同一スレッドのRawInputから読み、cooked callba
 
 先頭`:p`と`:./:~/:8`は既存ModifyFilename/要求ID/継続PathBufでRootへ渡し、各応答後に再開します。`:h/:t/:r/:e`は文字列の既存修飾子と同じbyte実装で扱い、既定Unix shellの`:S`で引用します。不明な修飾子はコマンドのliteralとして残します。`<cword>`/`<cWORD>`の後の修飾子表記はNativeと同じliteralで、`<cfile>`だけは名前修飾子を消費します。既定文字クラスの語境界とfallback、filenameのURL・backslash空白・末尾の句読点を区別します。
 
-filenameの`:s区切りpattern区切りreplacement区切り`と`:gs`は共通の修飾子pipelineで処理し、置換後は`:p/:./:~/:8/:h/:t/:r/:e`の順から修飾子を再開します。通常の名前付き`:edit`も同じpipelineを使います。区切りはNative同様に文字列内の最初の同一byteで見つけ、閉じ区切りが不足すればliteralとして残します。文字列置換はignorecaseだけを参照し、smartcase・検索/置換履歴・本文を変更しません。Regexの文字列モードではdot/文字集合がLFを消費でき、行頭/末尾は文字列全体に対して判定します。replacementのtildeはliteral、\r/\nはCR/LFを保ち、buffer用の引用/改行分割を適用しません。未一致部分のraw bytesを保持し、捕捉はNativeの文字列置換と同じ符号化を使います。式置換\=は設計どおり明示拒否します。非ASCII区切りや残る名前環境/構文の対応全体は未完了です。
+filenameの`:s区切りpattern区切りreplacement区切り`と`:gs`は共通の修飾子pipelineで処理し、置換後は`:p/:./:~/:8/:h/:t/:r/:e`の順から修飾子を再開します。通常の名前付き`:edit`も同じpipelineを使います。区切りはNative同様に文字列内の最初の同一byteで見つけ、閉じ区切りが不足すればliteralとして残します。文字列置換はignorecaseだけを参照し、smartcase・検索/置換履歴・本文を変更しません。Regexの文字列モードではdot/文字集合がLFを消費でき、行頭は文字列の先頭に対して判定し、末尾は文字列末尾またはdecoded NULに対して判定します。過長NULで現在の一致の走査を止め、buffer用の次行遷移を行いません。globalの空一致の進行は元の文字境界を使うため、その後方の文字列も別の検索開始位置から扱えます。replacementのtildeはliteral、\r/\nはCR/LFを保ち、buffer用の引用/改行分割を適用しません。未一致部分のraw bytesを保持し、捕捉はNativeの文字列置換と同じ符号化を使います。式置換\=は設計どおり明示拒否します。非ASCII区切りや残る名前環境/構文の対応全体は未完了です。
 
 filename前処理後にbang履歴を展開し、その実行済み文字列を保存します。別ファイルへ移動した後の`!!`でも前回挿入済みの名前を使います。無名の現buffer/番号bufferは、:pと:hを有効な順序で消費した場合に実cwdから展開します。名前なしと存在しないbufferを区別します。legacyの%<と#<はbasenameの最終dot（先頭dotを含む）から切り、後続の通常修飾子はliteralにします。Linuxの:8を:h群の後にも一回消費します。未対応の名前環境/引数リスト/oldfilesの履歴取得、追加の修飾子・shell種別の引用、設定sourceのcontext等は後続です。
 

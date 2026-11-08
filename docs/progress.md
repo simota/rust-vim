@@ -2,9 +2,9 @@
 
 ## 現在
 
-現在はfilenameの`:s/:gs`をShell/通常の名前付き`:edit`へ接続し、追加部分の正式回帰を完走した。1227 Rust/ignore0とfmt/clippy/workspace全feature test/build、新179文字列・250実argv・36edit全状態・8実ptyと既存filename/Shell/filter/起動回帰は正式成功した。既存Regexの33391非線形・全Unicode POSIX・24192過長検索・963本文置換等も通過し、過長置換3920も正式成功した。source442/選択11バイナリを固定した。最新版の性能/bench/runtime fuzzは未実行で、Regex parserの30分fuzzチェックを未完了へ戻した。
+現在はfilename文字列の過長NULを末尾として扱うStringEnd guardと、実LFが後ろにあってもNULで走査を止める処理を修正した。1229 Rust/ignore0、fmt/clippy/workspace全feature test/build、新9443文字列・324実argv・36edit全状態・10実ptyが正式成功。元179と独立byte survey9227の全入力/Native期待を保持し、過長NULの$の2差と追加のNUL+LFの5差を解消した。既存buffer検索162基本/12030制御文字/2049語境界/24192過長検索と旧PTYも成功し、source442/11バイナリを固定した。最新版の性能/bench/parser30分fuzzは未実行。
 
-独立の追加観測では、不正regex診断後の継続・非ASCII区切りのliteral保持と、9227 byte survey中の過長NULへの$一致2件が未対応と判明した。正式成功とは分離して入力/全結果を保持し、次の先行test/修正へ進む。名前環境・arglist/oldfiles/source contextとfilter/UI等、M3全体/M4/M5/最新commit cloneのリリース条件は未完了。人の確認待ち5件を増やさず、全goal active/PARTIAL。
+不正regex診断後の継続と非ASCII区切りのliteral保持は未対応であり、独立Native16観測の入力/全結果を保持して次の修正へ進む。名前環境・arglist/oldfiles/source contextとfilter/UI等、M3全体/M4/M5/最新commit cloneのリリース条件は未完了。Regex最新30分fuzzチェックも未完了のまま。人の確認待ち5件を増やさず、全goal active/PARTIAL。
 
 直前のMain修正ではraw入力・termcode期限・cooked/ACKの同一readerを接続した。確定キーをEngineへ渡し、既定Escape→160ms→コロンの誤Alt解釈と、継続通知による物理Ctrl-Cの飢餓を解消した。1212 Rust/ignore0、fmt/clippy/workspace全feature test/build、Nativeの旧46decoder/625設定/88named/591mapping/25shell/30filter、元filter5・mapping47・追加protocol10・shell17・cooked9・raw4・中断5・macro8・既存端末/画面回帰が正式成功。M1の端末期限チェックを再検証して完了した。release性能とbenchも成功した。:!全体/他M3/M4/M5/最新clone全CI・リリース条件は未完了。次はfilenameの:s/:gs等の追加修飾子と環境・arglist、filter/codec/UI等を進める。他TERM/未表現special keyとmodifier/scalar外入力・追加typeahead境界も残す。
 
@@ -20,7 +20,7 @@ M0/M1/M2の既存ローカル通過条件を確認済み。再度開いたM1の�
 
 ## 次の作業
 
-filenameの過長NULへの$一致2件を先行testから修正し、独立Native16観測の不正regex診断を伴う継続と非ASCII区切りのliteral保持へ進む。計画は/tmp/rust-vim-filename-substitution-followup-plan.txt。元179文字列/250argv/36edit/8ptyと既存コーパスを縮小しない。名前環境/arglist/oldfiles/source context、filter/UI等と他M3/M4/M5/最新clone条件も残す。
+filenameの過長NULの末尾一致とNUL後のLF遷移は正式gateを通過した。次は独立Native16観測の不正regex診断を伴う継続と非ASCII区切りのliteral保持へ進む。計画は/tmp/rust-vim-filename-substitution-followup-plan.txt。元179を包含する9443文字列、元250を包含する324argv、36editと元8を先頭へ維持する10pty、既存コーパスを縮小しない。名前環境/arglist/oldfiles/source context、filter/UI等と他M3/M4/M5/最新clone条件も残す。
 
 時刻suffixと枝の直前の状態表現はb84912dへコミット済み。undolistの一覧/Enter待ち/ページ送りの正式gateを通過した。最終ページj/d/fとBS mappingの固定gateも通過した。bar後続編集時の背景保持と一覧終了時のviewport復元も1068 Rust/164状態/137画面を通過した。:normal生成入力と一覧回答の区別も1070 Rust/173状態/173画面を通過した。Moreのbar継続・中断・global undo同期も1076 Rust/191状態/208画面/54保存を通過した。Nativeの部分描画/長いEx右側残存/resize等は保持する。設定reader11/起動14単体と1102 Rust、設定11実pty/既存54保存/191状態/208画面/性能/benchを通過し、設定3チェックを完了した。OptionDef scope/基本setとambiwidthは末尾の最新gateを通過して該当チェックを完了した。Mainへの接続と原filter5（160ms）・明示Alt/20msの旧mapping47（byte間隔10ms）の同時成功を完了した。無名の%:p:hとlegacy <は完了し、次はM3の:! filename残構文（:s/:gs等の追加修飾子、名前中の環境変数、arglist等）とfilterの残境界へ進む。:!の残filename/画面/設定/codec等も保持する。独立Native6件の保存境界予測は全的中した。時刻suffix/undolist、既存のmap照会/UI/set/ファイル/シェル/置換境界とM4/M5/最新clone条件も残す。
 
@@ -2895,3 +2895,17 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - Regex/session48794は03:47:16Z returncode0。元963本文置換は全本文/cursor/register/mark/原file保持が一致し、元3920過長置換もcursor/実保存byte/undo/redoが一致した。全正式runと追加の失敗probeも同じhandleでterminalまで追跡し、再起動で失敗を消していない。
 - /tmp/rust-vim-audit-filename-substitution.pyはPARTIAL_FILENAME_SUBSTITUTION_WITH_RETAINED_FOLLOWUP_FAILURES、監査JSONは同-filename-substitution-audit.json。1227 Rust/ignore0、新179/250/36/8と旧回帰、source442/11バイナリの固定、元test本文/ignore/allow/CIコマンド/数値閾値/Cargo/lock/人の確認待ち5件の保持を検査した。チェックリストの変更はRegex最新fuzzの再開1件のみ。別観測16中12差（意図的な式置換拒否2を含む）とbyte survey9227中2差も保持し、成功へ振り替えない。
 - M3のfilename/外部コマンド項目全体は閉じない。次は過長NUL文字列の末尾一致、診断付き継続/非ASCII区切り、名前環境・arglist/oldfiles/source context、filter/codec/UI等を続ける。新性能/bench/最新版parser30分fuzzは未実行。以前のfc2f99d性能や旧Regex fuzzを今回版の証拠にしない。他M3/M4/M5/最新commit cloneの全CI・リリース条件は未達、人の確認待ち5件、whole_ci_succeeded=false/goal_complete=false、goal active/PARTIALを維持する。
+
+
+## Filename文字列の過長NULと末尾（2026-11-08、追加部分を検証済み）
+
+- 前goal turnは21ファイルをd8402cf9222680d44122c1a86b3669bc373eb85aへコミットし、clean worktreeを確認した進捗あり。再開後に作業指示/現在/次/末尾を再読し、T1予測を/tmp/rust-vim-string-end-plan.txtへ記録。全goalと質問/外部送信禁止を維持する。
+- 固定Nativeのregexp_nfa.c:NFA_EOLはdecoded curc==NULを判定する。現在の文字列モードの物理$は過長NULの手前で一致せず停止した。先行Engine test string-end-api-redは03:48:50Z returncode101。文字列専用StringEnd guardを追加したfirst/session44931では過長NULは成功したが、元LF testがASCII prefilterのguard迂回を検出した。StringEndを含むlinear経路だけprefilterを使わず、second/session67332は03:49:43Z returncode0で全6成功。
+- 元179を先頭へ維持し、旧byte survey9227の全入力と追加72のcaptured/Look/.*$を含む--bytes9443件をCIへ追加。実shellは旧250を包含する324、実ptyは旧8を先頭へ保持する10へ拡張。
+- bytes-first/session63587は03:51:36Z returncode1、9443中5差。原JSONを/tmp/rust-vim-string-end-bytes-first.jsonへ保持する。すべて過長NUL後に実LFがあるケースで、buffer用Contextが次行へ進むため文字列がNULを越えて一致していた。先行newline-redは03:52:32Z returncode101。文字列modeのalias NULではrune_endをその位置にとどめる最小変更後、newline-firstは03:52:38Z returncode0でEngine7test成功。
+- 初回全checks/session6769は03:51:57Z returncode0、ただしLF遷移修正前の証拠として保持する。修正後の再全checks/9443/324/10ptyと旧回帰はこれから。最新fuzz/性能/benchと全M3/M4/M5/最新clone条件は未達。人の確認待ち5件、goal active/PARTIAL。
+
+- 修正後bytes-second/session49106は03:53:25Z returncode0、同じ9443全byte/エラー有無が一致した。pty-first/session8090も03:53:11Z returncode0、元8+追加過長NUL2の全10が実argv/保存/termios完全復元で一致した。checks-second/session96022は03:54:14Z returncode0、1229 Rust/ignore0とfmt/clippy/workspace全feature test/build/生成器/sh-nが成功。final-buildは03:54:29Z returncode0、全ターゲットを再構築した。
+- source442/11バイナリを固定して正式比較を実行した。bytes-final/session65036は03:55:11Z returncode0、9443一致。pty-final/session67791は03:55:13Z returncode0、新10と元無名5/shell17/filter5/smokeが成功。native-final/session30118は03:57:04Z returncode0、新179/324argv/36editと旧Regex162/制御文字12030/語境界2049/過長検索24192が成功した。全runを同じhandleでterminalまで追跡した。
+- /tmp/rust-vim-audit-string-end.pyはPASSED_STRING_END_AND_OVERLONG_NUL_COMPONENT_GATES、監査JSONは同-string-end-audit.json。1229 Rust/ignore0、元Engine test本文・旧179/byte survey9227の全入力/Native期待・旧25 shell token/250条件と旧CIコマンド/閾値/Cargo/lock・チェックリスト/人の確認待ち/既知差異の保持、source442/11バイナリ不変を確認した。先行red2回、ASCII高速経路の初回失敗、新5差も保持する。Engine/Ex/Root runtimeとAST parser本体を今回変更していない。guardの文字列経路を検証したが、parser fuzzやrelease性能を再実行したという主張はしない。
+- 次は診断付き継続/非ASCII区切り、名前環境・arglist/oldfiles/source context、filter/codec/UI等へ進む。最新Regex parserの両モードを検証する30分fuzzと最新性能/benchは残す。M3全体/M4/M5/最新commit cloneの全CI・リリース条件は未達、人の確認待ち5件、whole_ci_succeeded=false/goal_complete=false、goal active/PARTIALを維持する。

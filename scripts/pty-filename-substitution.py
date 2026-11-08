@@ -5,6 +5,8 @@ from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1];vim=shutil.which('vim');assert subprocess.check_output([vim,'--version'],text=True).startswith('VIM - Vi IMproved 8.2 ')
 output=Path('/tmp/rust-vim-filename-substitution-pty.json');rows=[]
 cases=[('shell',b'foo.foo.txt','%:s/foo/X/:t:S',b'X.foo.txt'),('shell',b'foo.foo.txt','%:gs/foo/X/:t:S',b'X.X.txt'),('shell',b'foo words.txt','%:s/foo/X/:p:t:S',b'X words.txt'),('shell',b'\xff.foo','%:s/foo/X/:t:S',b'\xff.X'),('shell',b'foo.txt','%:s/foo/日本/:t:S','日本.txt'.encode()),('shell',b'foo.txt','%:s/foo/X/:s/X/Y/:t:S',b'Y.txt'),('edit',b'foo.txt','%:s/foo/other/',b'other.txt'),('edit',b'foo.txt','%:s/foo/日本/:p','日本.txt'.encode())]
+cases += [('shell',b'A\xc0\x80B.txt','%:t:s/$/X/:S',b'AX\xc0\x80B.txt'),('shell',b'A\xc0\x80B.txt','%:t:gs/$/X/:S',b'AX\xc0\x80B.txtX')]
+
 def run(native,kind,name,token,expected):
  with tempfile.TemporaryDirectory(prefix='rust-vim-filename-substitution-pty-') as directory:
   base=Path(directory);target=base/os.fsdecode(name);target.write_bytes(b'abcdef\n');changed=base/os.fsdecode(expected)

@@ -320,7 +320,9 @@ impl<'a> Context<'a> {
         } else {
             class(self.keyword, character)
         };
-        self.rune_end = if self.alias == Some(0) {
+        self.rune_end = if self.alias == Some(0) && self.string_mode {
+            self.at
+        } else if self.alias == Some(0) {
             self.snapshot.next_line_start(self.at).unwrap_or(
                 if self.length > self.snapshot.len_bytes() {
                     self.length
@@ -410,6 +412,7 @@ impl<'a> Context<'a> {
             | Guard::Look { .. } => {
                 unreachable!("dynamic guard")
             }
+            Guard::StringEnd => self.at == self.length || self.alias == Some(0),
             Guard::Scalar(regex) => {
                 let Some(c) = self.current_rune else {
                     return false;

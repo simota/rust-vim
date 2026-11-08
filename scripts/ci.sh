@@ -36,6 +36,7 @@ python3 scripts/pty-cooked-terminal.py
 python3 scripts/pty-raw-input.py
 python3 scripts/differential-shell.py
 python3 scripts/differential-filename-substitution.py
+python3 scripts/differential-filename-substitution.py --bytes
 python3 scripts/differential-shell-substitution.py
 python3 scripts/differential-edit-substitution.py
 python3 scripts/differential-shell-filenames.py
