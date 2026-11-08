@@ -1257,3 +1257,12 @@ literal高速経路のbyte終端がUTF-8途中/行外となる場合は、以前
 
 - 最初の候補表をBTreeMapでbyte順に並べ、長い候補を優先していたが、追加Native反証で誤りが分かった。<M-x>=ESCx/<M-y>=ESCxyではNativeは短いxを先に返す。<M-x>=ESCxy/<M-y>=ESCxでは長いxのprefixが期限切れしても短いyへ戻らず、ESCとxを別に返す。表を順序付きVecへ直し、最初の完全/部分一致で判定を止める。呼出側がNativeのtermcode名順などの優先度でbindし、同じbyteの再登録はその位置を保持する。Ex/TERMからその順序を作る処理はまだ未接続である。
 - 初期の最長一致を期待した新unitの本文と、先行412 source/6バイナリ/40比較の記録は別に保存した。追加4入力で短優先・長優先・期限切れをNativeへ比較し、元40は同順で残す。最初の40だけの成功を重複候補の正しさへ拡大しない。
+
+
+## 入力termcodeの設定をEngineへ保持する（2026-11-08）
+
+- T1の範囲/除外/予測は/tmp/rust-vim-terminal-settings-plan.txtへ先行記録した。Engineにcrossterm型を入れず、[u8;2]→Vec<u8>のBTreeMapで所有する。unsignedの名前順がNativeの優先順の基準である。空値の設定も残し、Rootが既定のコードを無効化できるようにする。C文字列としての値は先頭NULで切る。I/Oやデコーダーへの接続は後続である。
+- Native option.c:2135付近のkey code optionは、通常のString optionと違って右辺をadd_termcodeへ直接渡す。+=/^=/-=でも追記・削除でなく置換する。set_words_indexedの復号後のwordだけではbackslashを失うため、同じstart/endを使った元の引数sliceからtermcodeだけを先に処理する。既存OptionDefの処理と非同期オプション展開を維持する。
+- Rawのt_xxと<t_xx>は2 byteを固定位置で読み、記号を一般のset演算子と誤認しない。基本のspecial key、F番号、ASCII Meta/ControlとChar番号をNativeの名前へ変換する。find_special_keyの修飾子がない1文字表記は既知のキー名でなければ拒否する。<a>は無効、<Char-97>/<M-a>は有効というNative観測を基準にした。
+- Native optiondefs.hのp_term 84名は入力コードではなく通常の端末出力オプションであるため、この経路から除く。既存未対応の出力オプションを誤って入力コードへ格納しない。照会/termcap reset/既定TERM表と追加のmodifier表記は未完了として明示する。新しい入力コードを保存できることを、実行ファイルがそれを使用できることへ読み替えない。
+- Native比較はExのsetterを実行し、21個のコード名について格納byteを読み、errorの有無と本文/cursor保持を比較する。-esの未設定code getterは例外になり得るためgetterをtry/catchし、commandの例外とは分ける。初回の診断probeはこのgetter由来でexit1になっており、正式run成功の件数に含めない。正式runは各Native/driver終了0を要求する。照会画面やエラー文言全体の一致の証拠にはしない。

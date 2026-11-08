@@ -422,6 +422,10 @@ rv-tuiのInputDecoderは、後続の接続に使う純粋なストリーム解�
 
 既定表は固定Vim 8.2/Linux xterm-256colorの実観測に合わせます。未知のESC+文字は別キーとして返し、Altコードはbindで明示します。候補が重なる場合は表の優先順で最初の完全一致または部分一致を採用します。部分一致の期限切れでは先頭byteを通常入力へ戻し、下位候補へフォールバックしません。Nativeのtermcode名による順序を決めてbindへ渡す責務は呼出側へ残します。KeyEventState::KEYPADで通常Home/Endとテンキー由来を区別します。他TERM/terminfo、パラメータ付きmodifier/mouse等、Exのtermcode設定、OS readerとEngineタイマーの接続は後続であり、旧入力経路はまだ置き換えません。
 
+入力コードの明示設定はEngineのグローバルなBTreeMapで保持します。名前はNativeと同じ2 byte、値はVec<u8>とし、コード名のunsigned順で列挙します。値の最初のNULで切り、空値も既定コードを無効にする設定として保持します。Exの`:set t_xx=...`/`<t_xx>=...`と基本のキー名・ASCII Meta/Control・Char番号表記から設定できます。termcodeの`+=`/`^=`/`-=`はNativeどおり値を置換し、通常の文字列オプションの演算にしません。元の右辺を参照し、backslash/空白/Tab/Unicode/環境変数表記のbyteを勝手に変えません。
+
+この設定はまだInputDecoderへ反映していません。TERM由来の既定値の導入・照会表示・termcapからのreset・追加のキー表記は後続です。Nativeで通常の端末出力オプションとなる84個の`t_xx`は入力コードとして登録しません。既存OptionDefと入力コードを混同せず、M1のチェックを開いたまま接続を進めます。
+
 ## Ex・検索・設定
 
 Exコマンドは宣言的な表から解決し、検索はVimパターンを自前のASTへ変換してから実行エンジンへ振り分けます。設定ファイルはExのサブセットを実行するだけで、VimLは実装しません。

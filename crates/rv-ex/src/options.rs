@@ -1,3 +1,4 @@
+mod terminal_codes;
 use rv_engine::{Editor, OptionValue, option_definition};
 use std::os::unix::ffi::{OsStrExt, OsStringExt};
 
@@ -49,6 +50,9 @@ pub(super) fn accepts_quoted_tab(mut input: &str) -> bool {
         let Some(word) = words.last() else {
             return false;
         };
+        if terminal_codes::accepts_quoted_tab(word) {
+            return true;
+        }
         let Some(at) = word.find(['=', ':']) else {
             return false;
         };
@@ -112,7 +116,13 @@ pub(super) fn execute_set(
     mut messages: Vec<String>,
 ) -> Result<Option<Vec<rv_engine::Effect>>, String> {
     let words = set_words_indexed(arguments);
+    let mut start = 0;
     for (word, end) in words {
+        let raw = arguments[start..end].trim_start_matches(|c: char| c.is_ascii_whitespace());
+        start = end;
+        if terminal_codes::execute(editor, raw)? {
+            continue;
+        }
         let split = word
             .find(['=', ':', '?', '&', '+', '^', '-', '!'])
             .unwrap_or(word.len());

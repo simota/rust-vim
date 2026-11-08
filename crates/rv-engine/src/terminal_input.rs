@@ -2,6 +2,21 @@ use crate::{Editor, Effect, Event, Key, TimerId};
 use std::time::Duration;
 
 impl Editor {
+    pub fn set_terminal_code(&mut self, name: [u8; 2], mut bytes: Vec<u8>) {
+        if let Some(end) = bytes.iter().position(|byte| *byte == 0) {
+            bytes.truncate(end);
+        }
+        self.terminal_codes.insert(name, bytes);
+    }
+    pub fn terminal_code(&self, name: [u8; 2]) -> Option<&[u8]> {
+        self.terminal_codes.get(&name).map(Vec::as_slice)
+    }
+    pub fn terminal_codes(&self) -> impl Iterator<Item = ([u8; 2], &[u8])> {
+        self.terminal_codes
+            .iter()
+            .map(|(name, bytes)| (*name, bytes.as_slice()))
+    }
+
     pub fn set_ttimeoutlen(&mut self, after: Duration) {
         self.set_option(
             "ttimeoutlen",

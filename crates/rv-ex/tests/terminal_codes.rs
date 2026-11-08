@@ -1,0 +1,102 @@
+use rv_engine::{Editor, OptionValue};
+fn editor() -> Editor {
+    Editor::default().with_ex_handler(std::rc::Rc::new(rv_ex::Executor))
+}
+#[test]
+fn set_meta_code_retains_the_actual_escape_bytes_without_editing_text() {
+    let mut e = editor();
+    assert!(e.execute_ex("set <M-x>=\x1bx").is_empty());
+    assert_eq!(e.message(), None);
+    assert_eq!(e.terminal_code([242, 248]), Some(b"\x1bx".as_slice()));
+    assert_eq!(e.buffer().undo_sequence(), 0);
+}
+#[test]
+fn termcode_operators_replace_and_backslashes_are_not_option_escapes() {
+    for op in ["=", ":", "+=", "^=", "-="] {
+        let mut e = editor();
+        e.execute_ex("set <M-x>=OLD");
+        e.execute_ex(&format!("set <M-x>{op}\\ex"));
+        assert_eq!(e.message(), None);
+        assert_eq!(
+            e.terminal_code([242, 248]),
+            Some(b"\\ex".as_slice()),
+            "{op}"
+        );
+    }
+}
+#[test]
+fn terminal_names_are_parsed_before_punctuation_and_keep_escaped_whitespace() {
+    let mut e = editor();
+    e.execute_ex(r"set number t_?-=a\ b <t_>;>=ABC shiftwidth=3");
+    assert_eq!(e.message(), None);
+    assert_eq!(e.terminal_code(*b"?-"), Some(b"a\\ b".as_slice()));
+    assert_eq!(e.terminal_code(*b">;"), Some(b"ABC".as_slice()));
+    assert_eq!(e.option("number"), Some(&OptionValue::Bool(true)));
+    assert_eq!(e.option("shiftwidth"), Some(&OptionValue::Int(3)));
+}
+#[test]
+fn empty_code_and_failed_later_option_keep_prior_assignments() {
+    let mut e = editor();
+    e.execute_ex("set <M-x>=OK bogus=3 <M-y>=FAIL");
+    assert!(e.message().is_some());
+    assert_eq!(e.terminal_code([242, 248]), Some(b"OK".as_slice()));
+    assert_eq!(e.terminal_code([242, 249]), None);
+    e.execute_ex("set <M-x>=");
+    assert_eq!(e.message(), None);
+    assert_eq!(e.terminal_code([242, 248]), Some([].as_slice()));
+}
+#[test]
+fn control_and_named_special_keys_use_the_native_two_byte_ids() {
+    for (name, id) in [
+        ("<Up>", *b"ku"),
+        ("<S-Tab>", *b"kB"),
+        ("<F12>", *b"F2"),
+        ("<M-Tab>", [242, 137]),
+        ("<M-CR>", [242, 141]),
+        ("<M-Char-127>", [242, 255]),
+        ("<C-X>", [242, 24]),
+        ("<Char-65>", [242, 65]),
+    ] {
+        let mut e = editor();
+        e.execute_ex(&format!("set {name}=ABC"));
+        assert_eq!(e.message(), None, "{name}");
+        assert_eq!(e.terminal_code(id), Some(b"ABC".as_slice()), "{name}");
+    }
+    let mut e = editor();
+    e.execute_ex("set <M-BS>=ABC");
+    assert!(e.message().is_some());
+}
+
+#[test]
+fn a_backslash_quoted_tab_reaches_the_termcode_value_from_typed_input() {
+    use rv_engine::{Event, Key};
+    let mut e = editor();
+    for c in ":set <M-x>=\\".chars() {
+        e.handle(Event::Key(Key::Char(c)));
+    }
+    e.handle(Event::Key(Key::Char('\t')));
+    e.handle(Event::Key(Key::Enter));
+    assert_eq!(e.message(), None);
+    assert_eq!(e.terminal_code([242, 248]), Some(b"\\\t".as_slice()));
+}
+
+#[test]
+fn terminal_output_capabilities_are_not_registered_as_input_keys() {
+    let mut e = editor();
+    e.execute_ex("set t_ce=ABC");
+    assert_eq!(e.terminal_code(*b"ce"), None);
+    assert_eq!(e.terminal_codes().count(), 0);
+}
+
+#[test]
+fn bare_letter_notation_is_rejected_while_explicit_char_notation_is_accepted() {
+    let mut e = editor();
+    for name in ["<a>", "<A>", "<f>", "<F>"] {
+        e.execute_ex(&format!("set {name}=ABC"));
+        assert!(e.message().is_some(), "{name}");
+        assert_eq!(e.terminal_codes().count(), 0);
+    }
+    e.execute_ex("set <Char-97>=ABC");
+    assert_eq!(e.message(), None);
+    assert_eq!(e.terminal_code([242, 97]), Some(b"ABC".as_slice()));
+}
