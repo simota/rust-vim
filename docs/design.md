@@ -828,7 +828,7 @@ RootのMainは入力を同一スレッドのRawInputから読み、cooked callba
 
 先頭`:p`と`:./:~/:8`は既存ModifyFilename/要求ID/継続PathBufでRootへ渡し、各応答後に再開します。`:h/:t/:r/:e`は文字列の既存修飾子と同じbyte実装で扱い、既定Unix shellの`:S`で引用します。不明な修飾子はコマンドのliteralとして残します。`<cword>`/`<cWORD>`の後の修飾子表記はNativeと同じliteralで、`<cfile>`だけは名前修飾子を消費します。既定文字クラスの語境界とfallback、filenameのURL・backslash空白・末尾の句読点を区別します。
 
-filename前処理後にbang履歴を展開し、その実行済み文字列を保存します。別ファイルへ移動した後の`!!`でも前回挿入済みの名前を使います。未対応の名前環境/無名バッファと引数リストの特殊形、追加の修飾子・shell種別の引用、設定sourceのcontext等は後続です。
+filename前処理後にbang履歴を展開し、その実行済み文字列を保存します。別ファイルへ移動した後の`!!`でも前回挿入済みの名前を使います。無名の現buffer/番号bufferは、:pと:hを有効な順序で消費した場合に実cwdから展開します。名前なしと存在しないbufferを区別します。legacyの%<と#<はbasenameの最終dot（先頭dotを含む）から切り、後続の通常修飾子はliteralにします。Linuxの:8を:h群の後にも一回消費します。未対応の名前環境/引数リスト/oldfilesの履歴取得、追加の修飾子・shell種別の引用、設定sourceのcontext等は後続です。
 
 終了診断はEngineの純粋なshell_status_messageをRootと共有します。0では診断せず、通常の非ゼロではshell returnedと数値、シグナル終了ではCommand terminatedを表示します。Unixの122はNativeと同じexec失敗の予約値として、要求時のshell名をCannot execute shellへ付けます。Rootで実際にexecが失敗した場合も同じ名前付きのエラーを通知します。完了前の設定変更が診断へ混ざらないようpending状態でもshell名を保持します。
 
@@ -873,3 +873,6 @@ Mainと明示設定付きの実pty driverはapp::runを共有します。Rootの
 すでにOSで読める続きbyteは期限通知より先に処理します。これによりttimeoutlen=0でも同時に送られた完全なコードを読み取り境界で分割しません。確定したキーはEvent::Keyへ渡し、EngineでEscapeを再び待機させません。UTF-8の途中入力にはtermcode期限を発行しません。EOFは未完了のbyteをfinishで返してから閉鎖を通知します。
 
 メインループはキーの背景readerを持たず、worker/タイマーの同一mpscと端末sizeを確認した後に最大5msのraw pollを行います。この5msはworker通知を処理するためのidle上限であり、termcodeの確定時間ではありません。現段階では一回のreadを1byteに制限し、処理済み設定を次のbyteの前に反映します。子のstdioとsignal/cooked属性の管理は既存shell実行を使い、ACKだけを同じ入力所有者へ差し替えます。
+
+
+最初の:editで無名初期bufferをそのまま使う場合、現在のbuffer番号を維持し、そのbuffer自身を代替名にも記録します。起動fileとして直接openする場合には代替名を作りません。名前の有無とbufferの存在は、公開された番号/記号からのbuffer ID取得で区別します。#<正数のoldfilesが現在ない場合はエラーとし、代替名の切詰めへ混同しません。

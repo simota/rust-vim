@@ -42,6 +42,7 @@ pub(crate) fn expand(
             at += used;
             continue;
         }
+        let mut unnamed = false;
         let mut value = if let Some(name) = token {
             match name {
                 "<cfile>" | "<cword>" | "<cWORD>" => cursor_token(editor, name)?,
@@ -49,6 +50,16 @@ pub(crate) fn expand(
             }
         } else {
             let name = bytes[at] as char;
+            if name == '#'
+                && command[at + 1..].strip_prefix('<').is_some_and(|rest| {
+                    rest.bytes()
+                        .take_while(u8::is_ascii_digit)
+                        .any(|byte| byte != b'0')
+                })
+            {
+                return Err("参照するoldfilesの履歴がありません".into());
+            }
+            let buffer;
             let path = if name == '#' && bytes.get(at + used).is_some_and(u8::is_ascii_digit) {
                 let mut number = 0u32;
                 while let Some(&digit) = bytes.get(at + used).filter(|byte| byte.is_ascii_digit()) {
@@ -59,21 +70,46 @@ pub(crate) fn expand(
                     used += 1;
                 }
                 if number == 0 {
+                    buffer = editor.ex_filename_buffer('#');
                     editor.ex_filename('#')
                 } else {
+                    buffer = editor.buffer_id_by_number(number);
                     editor.buffer_name_by_number(number)
                 }
             } else {
+                buffer = editor.ex_filename_buffer(name);
                 editor.ex_filename(name)
+            };
+            if buffer.is_none() {
+                return Err("展開するファイル名がありません".into());
             }
-            .ok_or("展開するファイル名がありません")?;
-            path.as_os_str().as_bytes().to_vec()
+            unnamed = path.is_none();
+            path.map_or_else(Vec::new, |path| path.as_os_str().as_bytes().to_vec())
         };
         let suffix = if matches!(token, Some("<cword>" | "<cWORD>")) {
             ""
         } else {
             &command[at + used..]
         };
+        if suffix.starts_with('<') {
+            let tail = value
+                .iter()
+                .rposition(|&byte| byte == b'/')
+                .map_or(0, |n| n + 1);
+            if let Some(dot) = value
+                .iter()
+                .rposition(|&byte| byte == b'.')
+                .filter(|&dot| dot >= tail)
+            {
+                value.truncate(dot);
+            }
+            if unnamed || value.is_empty() {
+                return Err("ファイル名の展開結果が空です".into());
+            }
+            append(&mut output, &value);
+            at += used + 1;
+            continue;
+        }
         let mut io_used = usize::from(suffix.starts_with(":p")) * 2;
         while suffix
             .as_bytes()
@@ -81,6 +117,9 @@ pub(crate) fn expand(
             .is_some_and(|pair| pair[0] == b':' && b".~8".contains(&pair[1]))
         {
             io_used += 2;
+        }
+        if unnamed && !(suffix.starts_with(":p") && suffix[io_used..].starts_with(":h")) {
+            return Err("無名バッファのファイル名には:p:hが必要です".into());
         }
         if io_used > 0 {
             let Some(path) = resolved.next() else {
@@ -112,15 +151,19 @@ pub(crate) fn expand(
         if value.is_empty() {
             return Err("ファイル名の展開結果が空です".into());
         }
-        for byte in value {
-            if byte == b'!' {
-                output.push(b'\\');
-            }
-            output.push(byte);
-        }
+        append(&mut output, &value);
         at += used + io_used + lexical_used + quote_used;
     }
     Ok(Expansion::Ready(OsString::from_vec(output)))
+}
+
+fn append(output: &mut Vec<u8>, value: &[u8]) {
+    for &byte in value {
+        if byte == b'!' {
+            output.push(b'\\');
+        }
+        output.push(byte);
+    }
 }
 
 fn cursor_token(editor: &Editor, kind: &str) -> Result<Vec<u8>, String> {

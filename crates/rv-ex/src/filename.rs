@@ -28,6 +28,9 @@ pub(crate) fn lexical_modifiers_bytes(name: &[u8], modifiers: &str) -> (Vec<u8>,
             None => b".".to_vec(),
         };
     }
+    if modifiers[used..].starts_with(":8") {
+        used += 2;
+    }
     let tail = name.iter().rposition(|&b| b == b'/').map_or(0, |at| at + 1);
     let mut start = 0;
     let mut end = name.len();

@@ -340,7 +340,9 @@ impl Editor {
                         crate::visual::initialize_marks(&mut self.buffers[target]);
                     }
                 }
-                if target != original {
+                if target != original
+                    || (pending.edit && !self.buffer_names.contains_key(&original))
+                {
                     let cursor = self.windows[pending.window].cursor;
                     self.buffers[original].set_mark('"', cursor);
                     self.windows[pending.window].alternate = Some(original);

@@ -35,8 +35,10 @@ python3 scripts/pty-cooked-terminal.py
 python3 scripts/pty-raw-input.py
 python3 scripts/differential-shell.py
 python3 scripts/differential-shell-filenames.py
+python3 scripts/differential-shell-name-validity.py
 python3 scripts/differential-shell-cursor.py
 python3 scripts/pty-shell.py
+python3 scripts/pty-shell-unnamed.py
 python3 scripts/pty-undolist-screen.py
 python3 scripts/pty-search.py
 python3 scripts/pty-hlsearch.py

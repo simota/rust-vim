@@ -4,21 +4,26 @@ impl Editor {
     pub fn buffer_number(&self, id: BufferId) -> Option<u32> {
         self.buffer_numbers.get(&id).copied()
     }
-    pub fn buffer_name_by_number(&self, number: u32) -> Option<&std::path::Path> {
-        let id = self
-            .buffer_numbers
+    pub fn buffer_id_by_number(&self, number: u32) -> Option<BufferId> {
+        self.buffer_numbers
             .iter()
             .find(|(_, value)| **value == number)
-            .map(|(&id, _)| id)?;
+            .map(|(&id, _)| id)
+    }
+    pub fn buffer_name_by_number(&self, number: u32) -> Option<&std::path::Path> {
+        let id = self.buffer_id_by_number(number)?;
         self.buffer_names.get(&id).map(PathBuf::as_path)
     }
-    pub fn ex_filename(&self, name: char) -> Option<&std::path::Path> {
+    pub fn ex_filename_buffer(&self, name: char) -> Option<BufferId> {
         let window = &self.windows[self.active_window];
-        let id = match name {
+        Some(match name {
             '%' => window.buffer,
             '#' => window.alternate?,
             _ => return None,
-        };
+        })
+    }
+    pub fn ex_filename(&self, name: char) -> Option<&std::path::Path> {
+        let id = self.ex_filename_buffer(name)?;
         self.buffer_names.get(&id).map(PathBuf::as_path)
     }
     pub fn set_search_pattern(&mut self, pattern: String) {

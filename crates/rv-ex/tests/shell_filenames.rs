@@ -226,3 +226,111 @@ fn cancelled_or_stale_shell_filename_completion_cannot_launch_a_child() {
     assert!(e.handle(completion(request)).is_empty());
     assert_eq!(e.buffer().text(), "foo/path.txt word");
 }
+
+#[test]
+fn an_unnamed_current_or_numbered_buffer_uses_path_and_head_modifiers() {
+    for token in ["%", "#1"] {
+        let mut e = Editor::default().with_ex_handler(Rc::new(rv_ex::Executor));
+        let effects = e.execute_ex(&format!("!printf {token}:p:h"));
+        let [
+            Effect::ModifyFilename {
+                request,
+                path,
+                modifiers,
+            },
+        ] = effects.as_slice()
+        else {
+            panic!("{effects:?} {:?}", e.message())
+        };
+        assert_eq!(path, &PathBuf::new());
+        assert_eq!(modifiers, ":p");
+        let effects = e.handle(Event::FilenameResolved {
+            request: *request,
+            result: Ok(rv_engine::ResolvedFilename {
+                value: "/work/nested/".into(),
+                absolute: "/work/nested/".into(),
+            }),
+        });
+        assert!(
+            matches!(&effects[..],[Effect::RunShell {command,..}] if command=="printf /work/nested")
+        );
+        assert_eq!(e.ex_filename('%'), None);
+    }
+}
+#[test]
+fn incomplete_unnamed_modifiers_and_missing_buffers_never_launch_a_shell() {
+    for token in [
+        "%", "%:p", "%:h", "%:h:p", "%:p:t:h", "%<", "#", "#:p:h", "#999:p:h",
+    ] {
+        let mut e = Editor::default().with_ex_handler(Rc::new(rv_ex::Executor));
+        assert!(
+            e.execute_ex(&format!("!printf {token}")).is_empty(),
+            "{token}"
+        );
+        assert!(e.message().is_some(), "{token}");
+        assert!(!e.command_is_pending(), "{token}");
+    }
+}
+#[test]
+fn legacy_extension_truncation_leaves_later_modifiers_literal() {
+    for (token, expected) in [
+        ("%<", "two !words.tar"),
+        ("%<:p", "two !words.tar:p"),
+        ("%<:S", "two !words.tar:S"),
+        ("#<", "alternate"),
+    ] {
+        let mut e = editor();
+        assert_eq!(
+            shell(&mut e, &format!("!printf {token}")).1,
+            std::ffi::OsString::from(format!("printf {expected}")),
+            "{token}"
+        );
+    }
+    let mut e = editor();
+    load(&mut e, ".hidden".into());
+    assert!(e.execute_ex("!printf %<").is_empty());
+    assert!(e.message().is_some());
+}
+#[test]
+fn linux_short_name_after_heads_is_consumed_once_before_the_tail() {
+    for (token, expected) in [("%:h:8:t", "."), ("%:h:8:8:t", ".:8:t"), ("%:h:8:S", "'.'")] {
+        let mut e = editor();
+        assert_eq!(
+            shell(&mut e, &format!("!printf {token}")).1,
+            std::ffi::OsString::from(format!("printf {expected}")),
+            "{token}"
+        );
+    }
+}
+#[test]
+fn the_first_edit_names_the_initial_buffer_and_records_it_as_the_alternate() {
+    let mut e = Editor::default().with_ex_handler(Rc::new(rv_ex::Executor));
+    let initial = e.ex_filename_buffer('%').unwrap();
+    let effects = e.execute_ex("edit first.txt");
+    let [Effect::LoadFile { request, .. }] = effects.as_slice() else {
+        panic!("{effects:?}")
+    };
+    e.handle(Event::FileLoaded {
+        request: *request,
+        result: Ok(rv_core::Loaded {
+            text: "body".into(),
+            options: Default::default(),
+            meta: None,
+            recovery: None,
+            roundtrip_warning: false,
+        }),
+    });
+    assert_eq!(e.ex_filename_buffer('%'), Some(initial));
+    assert_eq!(e.ex_filename_buffer('#'), Some(initial));
+    assert_eq!(e.ex_filename('#'), Some(std::path::Path::new("first.txt")));
+    let mut startup = Editor::default();
+    load(&mut startup, "first.txt".into());
+    assert_eq!(startup.ex_filename_buffer('#'), None);
+}
+#[test]
+fn an_unavailable_oldfiles_reference_never_falls_back_to_the_alternate() {
+    let mut e = editor();
+    assert!(e.execute_ex("!printf #<1").is_empty());
+    assert!(e.message().is_some());
+    assert!(!e.command_is_pending());
+}

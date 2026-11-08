@@ -242,11 +242,14 @@ fn main() -> io::Result<()> {
             ),
         )
         .expect("shell option");
-    let effects = editor.open_file(rust_vim::fileio::startup_filename(
-        std::path::Path::new(&args[1]),
-        &env::current_dir()?,
-    ));
-    driver.deliver(&mut editor, effects);
+    // 初期名が空なら、実際の無名初期バッファをそのまま使う。
+    if !args[1].is_empty() {
+        let effects = editor.open_file(rust_vim::fileio::startup_filename(
+            std::path::Path::new(&args[1]),
+            &env::current_dir()?,
+        ));
+        driver.deliver(&mut editor, effects);
+    }
     let input = fs::read_to_string(&args[2])?;
     let mut observed_options: Option<Vec<String>> = None;
     let mut observe_message = false;

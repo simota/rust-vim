@@ -1297,3 +1297,13 @@ literal高速経路のbyte終端がUTF-8途中/行外となる場合は、以前
 
 - 正式回帰で再帰macroのCtrl-Cが飢餓になることを観測した。背景readerを除いた後でreceiverを常に先に見ると、ContinueInputが常在する間にOS入力を読まない。現在はRootがraw入力と通知を交互に優先し、片方の連続で片方を塞がない。キーと継続通知が同時に読める新unitを先行失敗させてから修正する。busy中のresize等、入力イベント全体の残境界は別途保持する。
 - pty-macroの旧Alt-x無視期待も独立Nativeで訂正した。全8キー列を残し、Altケースだけ既存Ex設定からESCxを明示する。Nativeの実保存øøQQabcdefとInsert/Normalのvirtcol 3/2を実観測し、保存byteと両カーソルassertを厳密に更新する。他7ケースと、それを使う中断5ケースの入力/期待は変更しない。
+
+
+## Shell filenameの無名bufferとlegacy修飾子（2026-11-08）
+
+- 前turnはMainのraw入力をfc2f99dbbaf027d5fb717c6bd5b3fa455e9f4b6eへcommitし、M1入力期限の再検証を完了した進捗あり。今回はM3のfilename残件へ戻る。T1予測/除外は/tmp/rust-vim-shell-name-validity-plan.txtへ先行記録し、全goal/質問・外部送信禁止を維持する。
+- Native eval_varsは存在する無名bufferの名前を空とし、modify_fnameで:pと:hを消費した場合だけ有効にする。存在しない番号/代替bufferとは区別する。Engineへbuffer_id_by_number/ex_filename_bufferの読取APIを追加し、Exは名前がなくても:p:hの修飾を既存ModifyFilenameへempty PathBufで依頼する。Rootの実cwd/末尾slash処理を再利用し、I/OをEngine/Exへ入れない。
+- legacyの%<と#<は、最後のbasename内のdotから切り、通常の:rと異なり先頭dotも対象にする。<の後の:p等を修飾子として消費しない。<cword>/<cWORD>の後置修飾子は従来通りliteralである。Linuxの:8は初期パス群に加えて:h群の後にも一回だけ消費する。
+- 最初の225比較は18差を捕捉した。Nativeは空初期bufferから:editを実行し、Rootは起動fileとして直接loadしていたため14差が初期化非対称だった。Rootも実際の空初期bufferから同じedit列を実行するようdriverの空名入力を追加した。Nativeは最初の:editで初期bufferを再利用する場合、代替bufferも自分自身とするため、Engineの成功時の代替名更新を合わせる。起動時のopen_fileではこの更新を行わない。
+- 残る4差は#<1を代替名のlegacy拡張子処理と誤認して子へ渡していたこと。oldfilesが未保持の現在は明示的にエラーとし、別のファイル名として実行しない。oldfiles自体の実装・引数リスト・追加修飾子/環境/source context等は依然残件であり、既知の意図的差異へ振り替えない。
+- Native/Rootの各225入力はargv全文/エラー有無/元本文を比較する。実ptyでは無名bufferから:p:h/#1:p:h/親/空白と!を含むcwdの:S、無効な:pでの子非起動と後続Q保存/端末完全復元を比較する。初回Root診断待ちでは文字ごとのANSIを含んだまま連続文字列を探してtimeoutした。原script/logを保存し、ANSIを除いた同じ診断文字列を待つようobserverを訂正する。
