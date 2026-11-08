@@ -134,6 +134,10 @@ python3 scripts/differential-posix-unicode.py
 python3 scripts/differential-regex-composing.py
 python3 scripts/differential-regex-nonlinear.py
 python3 scripts/differential-word-boundaries.py
+python3 scripts/probes/raw-composing-boundaries.py
+python3 scripts/differential-raw-word-boundaries.py
+python3 scripts/differential-raw-word-boundary-states.py
+python3 scripts/pty-raw-word-boundary.py
 python3 scripts/differential-highlights.py
 python3 scripts/differential-incsearch.py
 python3 scripts/differential-shellcmdflags.py

@@ -7,6 +7,7 @@ struct Case {
     bytes: Vec<u8>,
     pattern: String,
     start: usize,
+    keyword: Option<String>,
 }
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let input = env::args().nth(1).ok_or("input JSON path")?;
@@ -23,10 +24,20 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 .collect(),
             pattern: value["pattern"].as_str().unwrap().to_owned(),
             start: value["start"].as_u64().unwrap() as usize,
+            keyword: value["keyword"].as_str().map(str::to_owned),
+        };
+        let options = CompileOptions {
+            keyword: case
+                .keyword
+                .as_deref()
+                .map(str::parse)
+                .transpose()?
+                .unwrap_or_default(),
+            ..CompileOptions::default()
         };
         let regex = patterns
-            .entry(case.pattern.clone())
-            .or_insert_with(|| Regex::compile(&case.pattern, CompileOptions::default()));
+            .entry((case.pattern.clone(), case.keyword.clone()))
+            .or_insert_with(|| Regex::compile(&case.pattern, options));
         let Ok(regex) = regex else {
             output.push(json!({"error": true}));
             continue;

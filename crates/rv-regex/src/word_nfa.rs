@@ -254,6 +254,104 @@ struct Context<'a> {
 fn class(keyword: KeywordSet, c: char) -> u32 {
     if c == '\n' { 0 } else { keyword.class(c) }
 }
+fn source_byte(snapshot: &Snapshot, at: usize) -> u8 {
+    snapshot.raw_byte_at(at).unwrap_or_else(|| {
+        snapshot
+            .chunk_at_byte(at)
+            .and_then(|(text, offset)| text.as_bytes().get(at - offset).copied())
+            .unwrap_or(0)
+    })
+}
+fn source_previous(snapshot: &Snapshot, at: usize) -> Option<usize> {
+    if at >= 2 && snapshot.raw_byte_at(at - 2).is_some() {
+        Some(at - 2)
+    } else {
+        at.checked_sub(1)
+    }
+}
+fn source_next(snapshot: &Snapshot, at: usize) -> usize {
+    at + if snapshot.raw_byte_at(at).is_some() {
+        2
+    } else {
+        1
+    }
+}
+fn source_character(snapshot: &Snapshot, at: usize) -> char {
+    if let Some((value, _)) = snapshot.raw_utf8_at(at) {
+        return char::from_u32(value).unwrap_or('\u{fffd}');
+    }
+    if let Some(byte) = snapshot.raw_byte_at(at) {
+        return char::from(byte);
+    }
+    snapshot
+        .chunk_at_byte(at)
+        .and_then(|(text, offset)| text.get(at - offset..))
+        .and_then(|text| text.chars().next())
+        .unwrap_or_else(|| char::from(source_byte(snapshot, at)))
+}
+// Nativeの後方走査は、先頭の宣言長が実byteの長さと合わなければ末尾byteを使う。
+fn previous_source_class(snapshot: &Snapshot, at: usize, keyword: KeywordSet) -> u32 {
+    let Some(last) = source_previous(snapshot, at) else {
+        return 0;
+    };
+    if source_byte(snapshot, last) < 0x80 {
+        return class(keyword, char::from(source_byte(snapshot, last)));
+    }
+    let mut position = last;
+    let mut distance = 0;
+    loop {
+        let mut end = position;
+        let mut width = 1;
+        while source_byte(snapshot, source_next(snapshot, end)) & 0xc0 == 0x80 {
+            end = source_next(snapshot, end);
+            width += 1;
+        }
+        while source_byte(snapshot, position) & 0xc0 == 0x80 {
+            let Some(previous) = source_previous(snapshot, position) else {
+                break;
+            };
+            if source_byte(snapshot, previous) == b'\n' {
+                break;
+            }
+            position = previous;
+            width += 1;
+            distance += 1;
+        }
+        let declared = match source_byte(snapshot, position) {
+            0xc0..=0xdf => 2,
+            0xe0..=0xef => 3,
+            0xf0..=0xf7 => 4,
+            0xf8..=0xfb => 5,
+            0xfc..=0xfd => 6,
+            _ => 1,
+        };
+        if declared != width && declared != distance + 1 {
+            return class(keyword, char::from(source_byte(snapshot, last)));
+        }
+        let character = source_character(snapshot, position);
+        let Some(previous) = source_previous(snapshot, position) else {
+            return keyword.class(character);
+        };
+        if source_byte(snapshot, previous) == b'\n' {
+            return keyword.class(character);
+        }
+        let mut head = previous;
+        while source_byte(snapshot, head) & 0xc0 == 0x80 {
+            let Some(previous) = source_previous(snapshot, head) else {
+                break;
+            };
+            head = previous;
+        }
+        if !rv_core::is_composing(character)
+            && !crate::composition::arabic_pair(source_character(snapshot, head), character)
+        {
+            return keyword.class(character);
+        }
+        position = previous;
+        distance += 1;
+    }
+}
+
 impl<'a> Context<'a> {
     fn new(
         snapshot: &'a Snapshot,
@@ -569,17 +667,27 @@ impl<'a> Context<'a> {
             .is_none_or(|marks| self.marks(marks, end))
     }
     fn matches(&self, look: Look) -> bool {
+        let before = if self.snapshot.has_raw_bytes()
+            && self.at <= self.snapshot.len_bytes()
+            && matches!(look, Look::WordStartUnicode | Look::WordEndUnicode)
+        {
+            previous_source_class(self.snapshot, self.at, self.keyword)
+        } else {
+            self.before
+        };
+        // 照合用の非正規LF→NUL投影を、単語の文字種には適用しない。
+        let after = self
+            .alias
+            .and_then(|(value, _)| char::from_u32(value))
+            .map(|c| self.keyword.class(c))
+            .unwrap_or_else(|| self.current_rune.map_or(0, |c| class(self.keyword, c)));
         match look {
             Look::Start => self.at == 0,
             Look::End => self.at == self.length,
             Look::StartLF => self.at == 0 || self.previous_byte == Some(b'\n'),
             Look::EndLF => self.at == self.length || self.byte() == Some(b'\n'),
-            Look::WordStartUnicode => {
-                self.boundary() && !self.composing && self.after > 1 && self.before != self.after
-            }
-            Look::WordEndUnicode => {
-                self.boundary() && !self.composing && self.before > 1 && self.before != self.after
-            }
+            Look::WordStartUnicode => self.boundary() && after > 1 && before != after,
+            Look::WordEndUnicode => self.boundary() && before > 1 && before != after,
             _ => false,
         }
     }

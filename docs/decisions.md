@@ -1401,3 +1401,11 @@ literal高速経路のbyte終端がUTF-8途中/行外となる場合は、以前
 - 固定Vim cstrncmp/utf_strnicmpに従い、raw値の大小無視後方参照も同じ原byte予算で比較する。捕捉の出力はNative regsubと同じcanonical化を行い、原byte保持の一般編集とは混同しない。Visual swapcharはASCIIの場合に先頭byteだけを書き換えるため、同じ変換へ統一しない。
 - 新buffer比較のcursor_startはNative cursor()の位置正規化だけに使う。独立3観測と元40差を保持し、直接findや旧24192の入力/比較は変更しない。numeric text observerは不正UnicodeとしてJSONへ出る非スカラーをu32で比較するためのoptional入口で、旧dumpを置換しない。
 - filename空一致の進行は固定Native utfc_ptr2lenを基準にする。原UTF8長だけでなく合成尾と既定LAM-ALEFも含め、不完全な原byteを合成の基底として扱わない。既存12POSIX/unsupported構文の拒否方針は不変とする。
+
+
+## 2026-11-08: 単語位置条件と合成文字直前の一致終端
+
+- 原byte+合成文字の単語境界94差を、固定Vimのreg_prev_class/utf_head_offと同じ物理byteの宣言長/距離検査へ合わせる。Snapshot全体は正規化せず、判定時だけ必要な前byteを読む。不正列を走査した結果が末尾continuation byteなら、そのbyteの文字種を使う。
+- 設計の「合成列の途中には単語境界を置かない」は、ゼロ幅の一致全体と位置条件を混同していた。Nativeは\<.\+など消費を伴うパターンをmarkから開始できる一方、mark直前では一致全体を確定しない。全38768追加観測で位置条件とMatchEdgeを分け、設計の該当文を修正する。
+- CompileOptionsのKeywordSetへ値10を含めると、原C08Aはwordである。文字照合の非正規LF→NUL投影をword分類へ流用せず、前/現在の元値を用いる。8文字表の3840追加を含む42608で検証した。Engineのiskeyword UI/所有はM4のまま残し、未実装set経路の32観測は今回のRegex API証拠へ数えない。
+- 見直す条件は固定参照Vimの変更、または宣言長・文字種・原byteの独立反例が出たとき。既存Corpus/閾値/意図的差異/人の確認待ちは変更しない。
