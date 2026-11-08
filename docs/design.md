@@ -975,3 +975,9 @@ binaryの自動読込は変換せず、空fencを`Encoding::Internal`で表す�
 tempfile shellでは明示binary/codec/ffを読込・保存に適用し、readの明示binaryを保持する。pipeは明示++設定を無視し、buffer-local binaryが有効なときだけ末尾CRを本文へ残す。pipeの改行欠落は同じ行記録へ伝える。tempfile入力は行末記録を要求snapshotへ移して消費するため、shell起動失敗でも古い行記録を残さない。pipe writeは消費しない。
 
 この項目だけでファイルMVP/M3を完了とはしない。textwidth/wrapmargin/expandtab/modelineは現在OptionDefにも編集機能にも未実装であり、Nativeのbinaryに伴う退避/復元は関連設定の導入時に合わせて実装・差分検証する。既知差異や人の確認待ちへは移さない。追加charset/利用不能codec fallback、readonly遅延、残context/typeaheadとM4/M5も継続する。
+
+### DOSのCtrl-Z EOF
+
+binaryが無効なDOS読込では、最終の未完行がliteral Ctrl-Zの1文字だけならEOF記号として扱う。CRLFを論理LFへ戻した後でこの最終行を除外し、最後の実データ行の改行とlogical-emptyを区別する。Ctrl-Zのみなら空bufferでendofline true、CRLF+Ctrl-Zなら改行付きの空1行となる。BOMは従来のcodec別条件で保持する。途中のCtrl-Z、同じ行のA+Ctrl-Z、Unix/Mac、binary、過長UTF8で表されたCtrl-Zはこの除外に含めない。ByteTextのstorage文字を判定してraw byteの由来を保持する。
+
+UTF8以外の往復検査は元byteとの比較を維持するため、EOF記号の除外でも保存byteが変わる場合は従来の変換警告が残る。通常fileの表現不可保護は変更しない。これはNative 8.2のfileio.cのEOF判定に合わせるファイル形式の処理であり、pipeのshell出力へDOSの意味を適用しない。

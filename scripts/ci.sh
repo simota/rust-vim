@@ -39,6 +39,9 @@ python3 scripts/differential-shell-pipe-exec.py
 python3 scripts/differential-filter-pipe.py
 python3 scripts/differential-file-format.py
 python3 scripts/differential-file-format-eof.py
+python3 scripts/differential-dos-eof.py
+python3 scripts/differential-dos-eof-states.py
+python3 scripts/pty-dos-eof.py
 python3 scripts/differential-forced-codec.py
 python3 scripts/differential-file-bad-codec.py
 python3 scripts/differential-file-bad-syntax.py

@@ -199,7 +199,7 @@
 ### Exコマンド
 
 - [ ] ファイル: `:w`, `:q`, `:wq`, `:e`, `:r`
-- [ ] 非binary DOS EOFの独立Ctrl-Z行（Native144中32差を保存。既存normalize_dosの残境界。元Unix/binary/A+Ctrl-Z controlを保持）
+- [x] 非binary DOS EOFの独立Ctrl-Z行（元144を先頭に保持した3168比較・144全状態・32実PTY、raw/BOM/logical-empty/Unix/Mac/binary/overlong controlsと元codec/改行/保存を検証）
 - [ ] shellの表現不可codec入力（Native Latin1の0xBF出力とRoot strict拒否の既存差。通常fileの変換保護と分けて検証）
 - [x] binaryのfile/shell要求と空fenc（読込1152/保存576/shell192/空enc288/EOF144/失敗192+7/missing20/reload24/scoped84/構文50/shell起動失敗8/288全状態/48実PTY。++bin/++nobin、設定所有、一時write、BOM/明示ff、no-EOL記録を検証。関連tw/wm/et/mlとファイルMVP全体は別の残件）
 - [x] `:read ++edit` の設定所有（全1280 decode/保存、undo後1280、388全状態、32失敗条件、24実PTY。無名buffer、元fileの名前/stat保持、tempfile/pipe、EOF/BOM、要求ID付き初期化/遅い応答を検証。追加codec/contextはファイル全体の残件）

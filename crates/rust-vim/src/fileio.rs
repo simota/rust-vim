@@ -129,12 +129,19 @@ pub fn decode_configured(bytes: &[u8], overrides: rv_engine::FileIoOptions) -> D
         FileFormat::Mac => normalize_mac(decoded),
         FileFormat::Unix => decoded,
     };
+    let ignored_dos_eof = !binary
+        && format == FileFormat::Dos
+        && (text.as_str() == "\u{1a}" || text.as_str().ends_with("\n\u{1a}"));
+    if ignored_dos_eof {
+        text.pop();
+    }
     let ended_in_newline = text.ends_with('\n');
     if ended_in_newline {
         text.pop();
     }
     let empty_buffer = text.is_empty() && !ended_in_newline;
-    let endofline = ended_in_newline || (overrides.encoding.is_some() && empty_buffer);
+    let endofline =
+        ended_in_newline || ignored_dos_eof || (overrides.encoding.is_some() && empty_buffer);
     let options = FileOptions {
         encoding,
         format,

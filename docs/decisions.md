@@ -1450,3 +1450,9 @@ literal高速経路のbyte終端がUTF-8途中/行外となる場合は、以前
 - 空fencはEncoding::Internalとし、UTF8という表示名へ丸めない。保存のformatは呼出側で解決するため、WriteOptionsへ二重のforce_formatを増やす案は採用しない。BOM抑制はbinaryとcodec双方の条件で決める。
 - Native fileio.cのb_no_eol_lnumは&eolと別であり、普通の編集/undoに追従しない。最初の1152比較で本文/metadataが一致しても120保存byte差が生じたため、Engineに行番号を保持する。EOF144でread/undo/削除/範囲保存/filter/2回目writeを反証する。保存障害時の全境界、関連設定tw/wm/et/mlを追加する場合はこの設計を再検証する。
 - 旧入力/assert/既知差異/人待ち/数値目標を維持する。Native準備の+連結誤りと実PTYの保存終了timeoutは保存し、修正後/診断の成功と混ぜない。
+
+### DOS EOFのCtrl-Z行（2026-11-09）
+
+Nativeのfileio.cはDOSかつ非binaryで、EOFの未完行がCtrl-Z1文字ならその行を追加しない。Coreの文字値26だけで比較すると過長UTF8のCtrl-Zまで落とすため、正規化したByteTextのstorage上のliteralだけを判定する。末尾の記号を除外後に改行を判定し、記号のみの空bufferはendofline trueへ保つ。未完行のA+Ctrl-Z、Ctrl-Z+LF、Unix/Mac、binary、raw/過長表現のcontrolを差分に含める。
+
+元144入力を先頭に保持した3168比較を追加した。最初の16差はNative fencsの準備漏れで本文/保存byteは一致し、設計の候補4codecへ揃えて全一致。全状態初回10差はsetlocal nofixeolだけで新edit先がglobal fixeol=trueを継承したためで、元全観測を保存し、global/localの両方を0にする追加assertを入れた。数値目標/元入力/assertは維持する。
