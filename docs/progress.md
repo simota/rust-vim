@@ -2,6 +2,10 @@
 
 ## 現在
 
+shellのLatin1 tempfile入力を実装した。Unicodeの表現不可文字を0xBFへ写し、原byte・2〜6byte・未完suffix・8192byte境界をNativeの2pass/remainder/in-place順で処理する。通常fileのstrict符号化/復号/保存・CP932/EUC-JPの変換失敗・pipeは維持した。最新1378 Rust/ignore0・fmt/clippy・全feature/無効/全targets/release/bench no-run成功。Source569/binary39固定で実Ex960・境界864・元4marker・64全状態・64実PTYと、関連する既存shell/保存/binary/alias回帰が成功した。全正式runを元handleでterminal0まで追跡し、監査PASSED_SHELL_ENCODING_COMPONENT_GATES/errors=[]/pending=[]。性能100x10/Criterion10も成功（100MB max356.085437ms、入力p99最悪1.095567ms、起動max2.466709ms）。pure Ex3/Regex-Core25は同hashの各1801秒を再照合し、I/O runtime fuzzとはしない。全goal active/PARTIAL、Named SJIS/MS932/windows-31j・利用不能codec fallback・残context/typeahead・他M3-M5/latest clone全CI・リリースは未達。
+
+前段階（5e620bd）:
+
 4既存codecのcanonical aliasと既存bomb有効bufferへの追加読込を実装した。最新1376 Rust/ignore0・fmt/clippy・全feature/無効/全targets/release/bench no-run成功。Source562/binary39を固定し、Native101表記のread/edit2020・保存3030・shell3636・独立BOM228・236全状態・80実PTYと、旧DOS/binary/I/O/bad/codec/shell/++edit回帰を全て元handleでterminal0へ追跡した。性能100x10/Criterion10も成功（100MB max443.425693ms、入力p99最悪0.872389ms、起動max3.405835ms）。pure Ex3/Regex-Core25の各1801秒は同hashを再照合し、I/O runtime fuzzとは区別する。監査PASSED_CODEC_ALIAS_COMPONENT_GATES/errors=[]/pending=[]。初回shell12差と独立BOM14差を保持し、元input/assert/依存/数値目標/既知差異/人待ち5件を維持した。全goal active/PARTIAL、SJIS/MS932/windows-31j・利用不能codec fallback・shell表現不可codec入力・M3-M5/latest clone全CI・リリースは未達。
 
 前段階（f4ca850）:
@@ -52,7 +56,7 @@ M0/M1/M2の既存ローカル通過条件を確認済み。再度開いたM1の�
 
 ## 次の作業
 
-次はshellの表現不可codec入力をRootへ実装する。/tmp/rust-vim-shell-encode-prototype.patchは現在のSource562から作った独立差分で、Latin1 tempfile入力だけをNativeのbufwrite.cに合わせ、通常fileのstrict保存・CP932/EUC-JPの変換失敗・pipeは保持する。先行単体失敗→成功、実shell runnerのNative960条件・8192byte周辺864条件・prototype clippy成功は同-prototype-proof.jsonにあるがRootへ未適用。純粋parser3/25を変えず、実Ex・全状態/PTY・入力失敗後marker/元file保持を追加検証する。Named SJIS/MS932/windows-31j、利用不能codec fallback、追加context/typeahead、他M3/M4/M5/latest clone全CI・リリースも継続する。
+次はNamed SJIS/MS932/windows-31jの文字変換とfileencoding名の保持を実装する。/tmp/rust-vim-named-japanese-codec-native.jsonの400条件はNative-onlyで、SJISの円記号/overline・JIS0208の対応・vendor拡張拒否がCP932と異なることを確認した。計画は同-named-japanese-codec-next-plan.json。Sjis/Ms932/Windows31jを別のEncoding値として保持し、SJISでは既存EUC-JPの標準JIS0208対応を利用する案を実際の全単位比較で反証する。Core file.rsを変えるとRegex/Core25の証拠を更新する新30分ASanが必要。Ex3の純粋scopeは別に扱う。利用不能codec fallback、追加context/typeahead、他M3/M4/M5/latest clone全CI・リリースも継続する。
 
 描画/putの全正式runとASanを元handleでterminalへ追跡し、同-native-display-audit.pyはerrors=[]/pending=[]を通過した。この項目をcommitし、次はM3の++bad指定を実装する。Nativeの15入力×5 encoding×5方針の375は/tmp/rust-vim-next-bad-policy-native.py/.jsonへu32本文/option/保存byte/書込error込みで保持した。UTF8 keepはro0で原byteを保存するが、CP932/EUCのkeepはro1や変換失敗もある。ASCII置換/dropと、CP932/EUCの未完suffixでkeepだけを残す挙動も区別する。コマンド所有FileIoOptionsへ追加し、Auto encodingの候補選択を既存のまま保ち、UTF8採用時の末尾修復にも方針を適用する案を同-next-bad-policy-plan.jsonへ保存する。invalid値/大文字KEEP/DROP、read/shell tempfile/pipe/write無視、fullstate/PTY/保存保護は次の実測が必要。binary/++edit/追加codec/readonly遅延/typeahead/context/M3-M5/latest cloneも残し、目標を縮めない。
 
@@ -3499,3 +3503,14 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - 正式236状態31436と旧DOS75761も元handleでterminal0。残pendingは旧binary94916/I/O44200/++edit75786だけ。独立shell Latin1試作は新Rust2単体のうち表現不可入力が実行時失敗後に成功し、専用driverでNative960条件（file I/O APIではなく実shell runner）とboundary864が全一致。wrapper compare/session72349、boundary13757をterminal0まで追跡した。Rootへは未適用。差分は/tmp/rust-vim-shell-encode-prototype.patch、元Root562sourceは全hash不変。
 
 - canonical alias/BOMの正式監査/tmp/rust-vim-codec-alias-audit.pyはPASSED_CODEC_ALIAS_COMPONENT_GATES/errors=[]/pending=[]。全runを元handleでterminal0へ追跡し、固定Source562/39binaryは不変。新2020/3030/3636/228/236全状態/80PTY・旧全回帰・1376 Rust/全build・性能100x10/Criterion10が成功。生性能同-codec-alias-final-performance-samples.json、Criterion同-codec-alias-final-bench-proof.json。100MB max443.425693ms、入力p99最悪0.872389ms、起動max3.405835ms。全goalはactive/PARTIALのまま。次のLatin1 shell prototypeはRootへ未適用で、成功件数を混ぜない。
+
+### shell Latin1変換（5e620bd後、進行中）
+
+- Root先行単体/session81322は実行時IoErrorで失敗し、通常fileのstrict単体は成功。patchのruntime3fileだけを適用後の2単体はshell-encode-root-unit-greenで成功。計画は/tmp/rust-vim-shell-encode-root-plan.json。Rootのfileio::encode_outputは変更せず、shell専用encode_shell_outputからLatin1の8192byte/2pass/restを処理する。Ex960はshell-encode-real-ex-first/sessionで実行中。filterの準備はNative/Rootともedit→0read→末尾base削除で行い、旧prototypeのset fencに代わる実装済みの実Ex入口を通す。前後の本文/metadata parity・child入力・物理保存・元file保持を比較する。旧Native960/境界864/元4markerは別証拠として維持する。
+
+- 実Ex960/session10728、境界864/session39816、元4markerはRootで全一致。新960のNativeと旧Native960は全入力/child/本文/metadata/error有無も一致し、同-shell-encoding-native-equivalence.jsonへ保持した（原byte NULの観測表現だけ正規化）。64状態5114と64PTY35937を追跡中。Main/ex-driverは予備比較版で、終了前に全target buildで上書きしない。新CI列は元順序を保持して5scriptを追加した。
+
+- 全build/session74792は1378 Rust/ignore0と全gate成功。予備64状態5114/64PTY35937は元handleでterminal0。Source569/39binaryを固定し、正式direct71811/64状態28430/64PTY15873、旧shell27560/保存46169/binary69526/alias61644、性能50167を追跡する。対応表/tmp/rust-vim-shell-encode-runs.json、監査同-shell-encode-audit.py。旧復号/通常encoder/保存・Core/Engine/Exは同hash/同function本文を照合し、変更したshell経路の実行比較と区別する。これ以後source/binaryを変更しない。
+
+- shell Latin1の最終監査/tmp/rust-vim-shell-encode-audit.pyはPASSED_SHELL_ENCODING_COMPONENT_GATES/errors=[]/pending=[]。全正式runを元handleでterminal0まで追跡し、Source569/39binaryは固定後不変。新960/864/4/64全状態/64PTY・関連回帰・1378 Rust/全build・性能100x10/Criterion10が成功。生性能同-shell-encode-final-performance-samples.json、fresh Criterion同-shell-encode-final-bench-proof.json。open max356.085437ms、入力p99最悪1.095567ms、起動max2.466709ms。旧decoder/通常encoder/CP932 encoder/保存・Core/Engine/Exはbyte/function hashを維持した。全goal active/PARTIAL。
+- 待機中の次項目Native400は/tmp/rust-vim-named-japanese-codec-native.jsonへ保存した。Root成功へ数えず、SJISの5c/7e・波ダッシュ/並行線/マイナス/通貨記号・vendor拡張の変換差、ms932/windows-31jの名前保持、利用不能codecの空fenc/UTF8 bad処理を別に扱う。現計画同-named-japanese-codec-next-plan.json、Rootへ未適用。

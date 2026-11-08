@@ -337,7 +337,7 @@ fn run_shell_io_snapshot_controlled(
         } else if snapshot.is_empty_buffer() {
             Vec::new()
         } else {
-            crate::fileio::encode_output(
+            crate::fileio::encode_shell_output(
                 snapshot.byte_text(),
                 options,
                 config.options.file_options.is_binary(),

@@ -1462,3 +1462,9 @@ Nativeのfileio.cはDOSかつ非binaryで、EOFの未完行がCtrl-Z1文字な�
 canonical aliasはEx実行層で既存Encoding enumへ変換する。Linux NativeでjapanはEUC-JPであり、CP932へ寄せない。prefixの除去だけで未知名を受理せず、SJIS/MS932/windows-31jの名前保持・利用不能codec fallbackは後続で実装する。既存prototypeのengine/shellやfileio全体をコピーしない。
 
 shell別名3636の12差と独立228条件の14差から、Nativeが既存bombの有効時には追加読込のBOMを検出しないことが分かった。BOMを除いた後で本文へ戻す案は、BOM-onlyの論理空状態や自動codec判定も変えるため採用しない。復号前のkeep_bomを要求snapshotとして渡し、新規edit/++editでは再検出する。file read・shell read/filter・binary・pipeを独立に比較する。見直す条件は固定Nativeの反例、buffer/request所有の変更、または新codec導入時とする。
+
+### shell専用Latin1変換と通常file保護（2026-11-09）
+
+Native960条件では、Latin1の表現不可文字だけが0xBFへ置換され、CP932/EUC-JPはiconvの変換失敗でchildを起動しない。共有encode_outputのstrict policyを緩めず、shell入力の呼出側からencode_shell_outputを選ぶ。単にUnicode charを0xBFへ写すだけでは、原UTF8の過長表現や未完suffixの結果が違うため棄却した。Nativeの8192byte chunk、検査pass後にも残るremainder、Latin1のin-place変換を作業用buffer内で再現する。
+
+旧Native960の全入力/child/本文/metadata/error有無と、実Exで準備した新Native960は一致を確認した。元4markerを削らず回帰へ加え、通常fileのstrict保存を別に検証する。見直す条件は固定Nativeの変更、追加codec/別OS、またはchunk境界・範囲・末尾改行に独立反例が出た場合とする。

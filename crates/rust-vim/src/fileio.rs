@@ -1,6 +1,7 @@
 //! ファイルの復号・符号化と保存。
 mod filename;
 mod filter;
+mod latin1_shell;
 mod pipe;
 pub use filter::{
     FilterOutput, ShellIoConfig, prepare_filter_command, prepare_shell_io_command,
@@ -372,6 +373,26 @@ fn encode_euc_jp(text: &str) -> Result<Vec<u8>, EncodeError> {
 fn encode_owned(text: rv_core::ByteText, options: FileOptions) -> Result<Vec<u8>, EncodeError> {
     encode_output(text, options, false)
 }
+pub(crate) fn encode_shell_output(
+    text: impl Into<rv_core::ByteText>,
+    options: FileOptions,
+    binary: bool,
+) -> Result<Vec<u8>, EncodeError> {
+    if options.encoding != Encoding::Latin1 {
+        return encode_output(text, options, binary);
+    }
+    let bytes = encode_output(
+        text,
+        FileOptions {
+            encoding: Encoding::Internal,
+            bom: false,
+            ..options
+        },
+        binary,
+    )?;
+    Ok(latin1_shell::encode(&bytes))
+}
+
 /// The caller resolves the effective format; binary independently suppresses BOM.
 pub fn encode_output(
     text: impl Into<rv_core::ByteText>,
