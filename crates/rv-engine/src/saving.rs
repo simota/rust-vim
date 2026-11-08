@@ -177,7 +177,7 @@ impl Editor {
                 .filter(|_| same_path)
                 .and_then(|file| file.meta.clone()),
             force,
-            roundtrip_warning: file.is_some_and(|file| file.roundtrip_warning),
+            roundtrip_warning: same_path && file.is_some_and(|file| file.roundtrip_warning),
         };
         if options.roundtrip_warning && !options.force {
             return Err("文字コードの往復変換が一致しません。上書きには :w! が必要です".into());

@@ -13,6 +13,7 @@ fn explicit_formats_control_line_splitting_and_roundtrip() {
             input,
             FileIoOptions {
                 format: Some(format),
+                ..Default::default()
             },
         );
         assert_eq!(decoded.text, text.into());

@@ -1,7 +1,8 @@
 use crate::{Editor, Effect, FileCommand, ShellIoMode};
-pub use rv_core::FileFormat;
+pub use rv_core::{Encoding, FileFormat};
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct FileIoOptions {
+    pub encoding: Option<Encoding>,
     pub format: Option<FileFormat>,
 }
 impl Editor {
@@ -11,7 +12,7 @@ impl Editor {
         overrides: FileIoOptions,
     ) -> Result<Vec<Effect>, String> {
         let mut effects = self.execute_file_command(command)?;
-        if let Some(format) = overrides.format {
+        if overrides != FileIoOptions::default() {
             for effect in &mut effects {
                 match effect {
                     Effect::LoadFile { request, path } => {
@@ -21,7 +22,14 @@ impl Editor {
                             options: overrides,
                         };
                     }
-                    Effect::SaveFile { options, .. } => options.format.format = format,
+                    Effect::SaveFile { options, .. } => {
+                        if let Some(format) = overrides.format {
+                            options.format.format = format;
+                        }
+                        if let Some(encoding) = overrides.encoding {
+                            options.format.encoding = encoding;
+                        }
+                    }
                     _ => {}
                 }
             }

@@ -903,3 +903,14 @@ read/edit/write/wqの先頭にある`++ff=unix|dos|mac`と`++fileformat=`を、�
 明示UnixはCRを本文に残し、DosはLF直前のCRを除き、Macは構造上のCRとLFを交換して行を表します。Mac保存も逆の交換を行い、原byteの由来を保ちます。末尾改行の有無は従来の設計どおり保持し、Native byte比較では既存codec比較と同じnofixeolを指定します。Vim既定の改行補完との差は別テストで双方を固定します。
 
 Shell Read/Writeも同じ一時formatを要求へ所有します。tempfileでは復号/符号化へ適用し、pipeではNativeの内部byte経路に従い無視します。`%!++ff=...`は範囲filterのshell scriptの一部として保持します。++enc/binary/bad/read-editはこの実装と分けて継続し、ファイルMVP全体やM3のチェックをこれだけで閉じません。
+
+
+### 一時encoding指定の入出力経路
+
+FileIoOptionsはformatに加えてencodingを要求ごとに所有し、`++enc=`/`++encoding=`をfilename/shell判定の前に処理します。対応codecはUTF8/CP932/EUC-JP/Latin1で、実測したutf8・eucjp・latin-1・iso-8859-1等の同義名だけを正規化します。sjisはCP932と同一視せず、未対応codec・未対応指定は拒否して残件として扱います。read/writeはbuffer encodingを保ち、editは指定encodingを反映します。tempfileのshell入出力も同じcodecを使い、pipeは内部原byte経路を保ちます。
+
+強制復号は不正先頭1byteを`?`にして次byteを再解釈します。Nativeのiconv EOF経路に合わせ、CP932/EUC-JPの未完suffixは出力へ追加せず、変換警告は残します。UTF8ではNative形式の完全な2〜6byte列の原byteを保持します。BOMを除くのはUTF8だけです。auto候補選択は従来の分岐を保ち、強制変換のために候補の判定を変えません。
+
+復号後の論理空状態は実ファイルの長さと別に持ち、Decoded.empty_bufferとconfigured-state loaderからFileLoadedConfiguredでEngineへ渡します。物理FileMetaを空fileへ見せかけず、元APIのLoaded/FileLoadedは保ちます。改行だけの1行、BOM-only、変換結果0行を区別し、0行のshell tempfile出力もNoneとして扱います。変換警告がある元ファイルへの通常保存を拒否し、新規の別名保存は許します。既存の外部変更/既存file/強制保存の条件は維持します。
+
+Coreの既存2byte overlong文字境界と観測投影はこの経路でも使います。ex-driverのobserve_native_textはByteTextの観測用本文を返し、内部代理表現の既定dumpを変更しません。3〜6byteの非標準文字単位・非スカラー値の表示/編集/検索への完全な接続、readonly警告時の実端末遅延、++bad/binary/read-edit、追加のcharset別名と利用不能codecのNative fallbackは引き続き未完了です。今回の復号/保存byte一致をM3/ファイルMVP全体の完了へ広げません。

@@ -88,6 +88,7 @@ impl Editor {
         pending: PendingLoad,
         after: usize,
         result: Result<Loaded, IoError>,
+        empty_buffer: Option<bool>,
     ) -> Vec<Effect> {
         let result = result.and_then(|loaded| {
             if loaded.meta.is_none() {
@@ -100,7 +101,7 @@ impl Editor {
         match result {
             Err(error) => self.message = Some(error.0),
             Ok(loaded) => {
-                let count = if loaded.is_empty_file() {
+                let count = if empty_buffer.unwrap_or_else(|| loaded.is_empty_file()) {
                     0
                 } else {
                     loaded.text.split('\n').count()
@@ -239,6 +240,7 @@ impl Editor {
         &mut self,
         request: RequestId,
         result: Result<Loaded, IoError>,
+        empty_buffer: Option<bool>,
     ) -> Vec<Effect> {
         if self
             .pending_load
@@ -249,7 +251,7 @@ impl Editor {
         }
         let pending = self.pending_load.take().expect("matching load request");
         if let Some(after) = pending.after {
-            return self.finish_read(pending, after, result);
+            return self.finish_read(pending, after, result, empty_buffer);
         }
         let succeeded = result.is_ok();
         match result {
@@ -277,8 +279,9 @@ impl Editor {
                 } else {
                     self.new_buffer(String::new())
                 };
-                let empty =
-                    loaded.text.is_empty() && (!loaded.options.endofline || loaded.is_empty_file());
+                let empty = empty_buffer.unwrap_or_else(|| {
+                    loaded.text.is_empty() && (!loaded.options.endofline || loaded.is_empty_file())
+                });
                 let old_cursor = self.windows[pending.window].cursor;
                 let reload = pending.edit && known.is_some() && self.files.contains_key(&target);
                 let cursor = if reload && target == original {

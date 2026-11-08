@@ -28,6 +28,7 @@ pub use shell::{
     ExpansionShell, expand_filename_candidates, expand_filename_candidates_controlled,
     prepare_shell_command, shell_expand_paths, single_filename,
 };
+mod forced;
 mod recovery;
 mod saving;
 pub use recovery::{RecoveryStage, recover_file, recover_file_with_hook};
@@ -39,6 +40,7 @@ use std::{error::Error, fmt};
 pub use rv_core::{Encoding, FileFormat, FileOptions};
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Decoded {
+    pub empty_buffer: bool,
     pub text: rv_core::ByteText,
     pub options: FileOptions,
     pub roundtrip_warning: bool,
@@ -57,31 +59,39 @@ pub fn decode(bytes: &[u8]) -> Decoded {
 }
 pub fn decode_configured(bytes: &[u8], overrides: rv_engine::FileIoOptions) -> Decoded {
     let mut bom = bytes.starts_with(b"\xef\xbb\xbf");
-    let input = if bom { &bytes[3..] } else { bytes };
-    let utf8 = decode_utf8(input, bom);
-    let utf8_replaced = utf8.as_ref().is_some_and(|(_, replaced)| *replaced);
-    let (decoded, encoding) = if let Some((text, _)) = utf8 {
-        (text, Encoding::Utf8)
+    let (decoded, encoding, replaced) = if let Some(encoding) = overrides.encoding {
+        bom &= encoding == Encoding::Utf8;
+        let input = if bom { &bytes[3..] } else { bytes };
+        let (text, replaced) = forced::decode(input, encoding);
+        (text, encoding, replaced)
     } else {
-        bom = false;
-        let input = bytes;
-        if let Some(text) = SHIFT_JIS
-            .decode_without_bom_handling_and_without_replacement(input)
-            .filter(|text| !text.contains('\u{80}'))
-        {
-            (text.into_owned().into(), Encoding::Cp932)
-        } else if let Some(text) = decode_euc_jp(input) {
-            (text.into(), Encoding::EucJp)
+        let input = if bom { &bytes[3..] } else { bytes };
+        let utf8 = decode_utf8(input, bom);
+        let utf8_replaced = utf8.as_ref().is_some_and(|(_, replaced)| *replaced);
+        let (decoded, encoding) = if let Some((text, _)) = utf8 {
+            (text, Encoding::Utf8)
         } else {
-            (
-                input
-                    .iter()
-                    .map(|&byte| char::from(byte))
-                    .collect::<String>()
-                    .into(),
-                Encoding::Latin1,
-            )
-        }
+            bom = false;
+            let input = bytes;
+            if let Some(text) = SHIFT_JIS
+                .decode_without_bom_handling_and_without_replacement(input)
+                .filter(|text| !text.contains('\u{80}'))
+            {
+                (text.into_owned().into(), Encoding::Cp932)
+            } else if let Some(text) = decode_euc_jp(input) {
+                (text.into(), Encoding::EucJp)
+            } else {
+                (
+                    input
+                        .iter()
+                        .map(|&byte| char::from(byte))
+                        .collect::<String>()
+                        .into(),
+                    Encoding::Latin1,
+                )
+            }
+        };
+        (decoded, encoding, utf8_replaced)
     };
     let format = overrides.format.unwrap_or_else(|| {
         if decoded.contains('\n')
@@ -103,23 +113,26 @@ pub fn decode_configured(bytes: &[u8], overrides: rv_engine::FileIoOptions) -> D
         FileFormat::Mac => normalize_mac(decoded),
         FileFormat::Unix => decoded,
     };
-    let endofline = text.ends_with('\n');
-    if endofline {
+    let ended_in_newline = text.ends_with('\n');
+    if ended_in_newline {
         text.pop();
     }
+    let empty_buffer = text.is_empty() && !ended_in_newline;
+    let endofline = ended_in_newline || (overrides.encoding.is_some() && empty_buffer);
     let options = FileOptions {
         encoding,
         format,
         endofline,
         bom,
     };
-    let roundtrip_warning = utf8_replaced
+    let roundtrip_warning = replaced
         || (encoding != Encoding::Utf8
             && match encode(&text, options) {
                 Ok(encoded) => encoded != bytes,
                 Err(_) => true,
             });
     Decoded {
+        empty_buffer,
         text,
         options,
         roundtrip_warning,
@@ -366,34 +379,47 @@ pub fn load_file_configured(
     path: &std::path::Path,
     overrides: rv_engine::FileIoOptions,
 ) -> Result<rv_core::Loaded, rv_core::IoError> {
+    load_file_configured_state(path, overrides).map(|(loaded, _)| loaded)
+}
+pub fn load_file_configured_state(
+    path: &std::path::Path,
+    overrides: rv_engine::FileIoOptions,
+) -> Result<(rv_core::Loaded, bool), rv_core::IoError> {
     use std::io::Read;
-    let load = || -> std::io::Result<rv_core::Loaded> {
+    let load = || -> std::io::Result<(rv_core::Loaded, bool)> {
         if let Some((recovery, bytes)) = recovery::find(path)? {
             let mut decoded = decode_configured(&bytes, overrides);
             if bytes.is_empty() || (decoded.options.bom && bytes.len() == 3) {
                 decoded.options.endofline = true;
             }
-            return Ok(rv_core::Loaded {
-                text: decoded.text,
-                options: decoded.options,
-                roundtrip_warning: decoded.roundtrip_warning,
-                meta: Some(recovery.expected.clone()),
-                recovery: Some(recovery),
-            });
+            return Ok((
+                rv_core::Loaded {
+                    text: decoded.text,
+                    options: decoded.options,
+                    roundtrip_warning: decoded.roundtrip_warning,
+                    meta: Some(recovery.expected.clone()),
+                    recovery: Some(recovery),
+                },
+                decoded.empty_buffer,
+            ));
         }
         let mut file = match std::fs::File::open(path) {
             Ok(file) => file,
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-                return Ok(rv_core::Loaded {
-                    text: String::new().into(),
-                    recovery: None,
-                    options: FileOptions {
-                        format: overrides.format.unwrap_or(FileFormat::Unix),
-                        ..FileOptions::default()
+                return Ok((
+                    rv_core::Loaded {
+                        text: String::new().into(),
+                        recovery: None,
+                        options: FileOptions {
+                            format: overrides.format.unwrap_or(FileFormat::Unix),
+                            encoding: overrides.encoding.unwrap_or(Encoding::Utf8),
+                            ..FileOptions::default()
+                        },
+                        roundtrip_warning: false,
+                        meta: None,
                     },
-                    roundtrip_warning: false,
-                    meta: None,
-                });
+                    true,
+                ));
             }
             Err(error) => return Err(error),
         };
@@ -414,13 +440,16 @@ pub fn load_file_configured(
         if bytes.is_empty() || (decoded.options.bom && bytes.len() == 3) {
             decoded.options.endofline = true;
         }
-        Ok(rv_core::Loaded {
-            text: decoded.text,
-            recovery: None,
-            options: decoded.options,
-            roundtrip_warning: decoded.roundtrip_warning,
-            meta: Some(after),
-        })
+        Ok((
+            rv_core::Loaded {
+                text: decoded.text,
+                recovery: None,
+                options: decoded.options,
+                roundtrip_warning: decoded.roundtrip_warning,
+                meta: Some(after),
+            },
+            decoded.empty_buffer,
+        ))
     };
     load().map_err(|error| rv_core::IoError(format!("{}: {error}", path.display())))
 }

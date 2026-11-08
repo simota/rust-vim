@@ -1359,3 +1359,12 @@ literal高速経路のbyte終端がUTF-8途中/行外となる場合は、以前
 - Native実測はwrite/readでbuffer ffを保持し、editで指定値を反映した。SaveFileのbyte要求だけを変更し、PendingSaveのbuffer設定は元のままとする。filename継続には元の++付き引数を保持し、bar後続へ一時設定を漏らさない。
 - MacはCR分割だけではLFを持つ本文を復元できないため、原byteを持つByteTextの構造CR/LFを交換し、同じ逆変換で保存する。既定decode/load APIの動作を保つ。
 - 設計書が以前から最終行の改行の有無を保持すると定めるため、Native差分には既存codec/euc-jpと同じnofixeolを明示する。今回vanilla84の10差は全てこの保存byteだけで、元の観測を保持する。追加EOF6件はNative既定の補完結果、nofixeolの原byte保持、Rootの保持を全て検証し、設計由来の差だけを既知の差異へ記録する。未実装のcodec等をここへ含めない。
+
+
+## 2026-11-08: 強制codecと変換後の論理空状態
+
+- FileIoOptionsへEncodingを所有し、既定auto候補選択から強制復号を分ける。型はEngineからCoreの中立型を再公開し、rv-exのproduction依存を増やさない。UTF8だけBOMを除去し、Nativeと同じ2〜6byte形の原byteを保持する。3〜6byteのCore文字単位/表示の拡張は別の必須残件であり、既知の差異へ移さない。
+- Nativeのiconvは不正byteを1byteずつ置換するが、EOFの未完suffixは出力へ追加しない。最初の263168比較で得た30395差を保持し、末尾を全て?へするモデルを棄却した。EUC-JPの8f A1と8f A2の異なるprefix判定も固定する。
+- 変換により非空の物理fileが0行になるため、物理FileMetaの長さを変えて空状態を推定しない。Decodedのempty_bufferをconfigured-state loader/新しいFileLoadedConfigured通知でEngineへ渡し、旧Loaded/FileLoaded/load_file APIは維持する。shell tempfileも復号後の0行と空の1行を分ける。
+- 変換警告による保護は元ファイルへの上書きに適用し、新規の別名コピーへ持ち出さない。Nativeの16実測と実保存比較で確認する。保存backendの既存file/外部変更/強制条件は変えない。
+- 状態比較には両側でtest clock=1を使う。Nativeのreadonly警告は通常1002msの入力破棄を伴い、公式test_settime(1)だけでこれを無効化できる。変更したのは新しい388比較だけで、旧コーパスのclock1000は保持する。実端末の警告/遅延は別に完了させる。

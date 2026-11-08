@@ -268,9 +268,15 @@ fn submit(
             options,
         } => {
             spawn_worker(sender, move || {
-                Ok(Event::FileLoaded {
+                let (result, empty_buffer) =
+                    match crate::fileio::load_file_configured_state(&path, options) {
+                        Ok((loaded, empty)) => (Ok(loaded), empty),
+                        Err(error) => (Err(error), false),
+                    };
+                Ok(Event::FileLoadedConfigured {
                     request,
-                    result: crate::fileio::load_file_configured(&path, options),
+                    result,
+                    empty_buffer,
                 })
             });
         }

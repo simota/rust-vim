@@ -319,6 +319,9 @@ fn run_shell_io_snapshot_controlled(
         if let Some(format) = config.options.file_options.format {
             options.format = format;
         }
+        if let Some(encoding) = config.options.file_options.encoding {
+            options.encoding = encoding;
+        }
         let bytes = if !config.options.temporary {
             let mut bytes = snapshot.byte_text().to_bytes();
             bytes.push(b'\n');
@@ -343,7 +346,8 @@ fn run_shell_io_snapshot_controlled(
     let text = if output.output.is_empty() {
         None
     } else if config.options.temporary {
-        Some(crate::fileio::decode_configured(&output.output, config.options.file_options).text)
+        let decoded = crate::fileio::decode_configured(&output.output, config.options.file_options);
+        (!decoded.empty_buffer).then_some(decoded.text)
     } else {
         let mut bytes = Vec::new();
         for (at, line) in output.output.split_inclusive(|b| *b == b'\n').enumerate() {

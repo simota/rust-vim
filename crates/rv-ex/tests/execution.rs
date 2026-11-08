@@ -218,13 +218,37 @@ fn invalid_arguments_and_unimplemented_file_forms_do_not_emit_a_save_or_quit() {
     assert_eq!(dirty.buffer().text(), "Xabc");
     assert_eq!(dirty.buffer().undo_sequence(), sequence);
     assert!(dirty.is_modified());
-    for command in [
-        "quit! extra",
-        "%quit!",
-        "write >>file",
-        "write ++enc=utf-8 file",
-        "write %:p",
-    ] {
+    for succeeds in [true, false] {
+        let mut configured = editor();
+        let sequence = configured.buffer().undo_sequence();
+        assert!(configured.is_modified());
+        let effects = keys(&mut configured, ":write ++enc=utf-8 file\r");
+        let (id, version) = self::request(&effects, "file", false);
+        let [
+            Effect::SaveFile {
+                options, snapshot, ..
+            },
+        ] = effects.as_slice()
+        else {
+            panic!("{effects:?}")
+        };
+        assert_eq!(options.format.encoding, rv_core::Encoding::Utf8);
+        assert_eq!(snapshot.text(), "Xabc");
+        assert!(configured.is_modified());
+        let event = if succeeds {
+            saved(id, version)
+        } else {
+            Event::FileSaved {
+                request: id,
+                result: Err(IoError("failed".into())),
+            }
+        };
+        assert!(configured.handle(event).is_empty());
+        assert_eq!(configured.buffer().text(), "Xabc");
+        assert_eq!(configured.buffer().undo_sequence(), sequence);
+        assert_eq!(configured.is_modified(), !succeeds);
+    }
+    for command in ["quit! extra", "%quit!", "write >>file", "write %:p"] {
         let mut editor = editor();
         assert!(
             keys(&mut editor, &format!(":{command}\r")).is_empty(),

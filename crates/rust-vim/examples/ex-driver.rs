@@ -166,10 +166,18 @@ impl Driver {
                     request,
                     path,
                     options,
-                } => Event::FileLoaded {
-                    request,
-                    result: rust_vim::fileio::load_file_configured(&path, options),
-                },
+                } => {
+                    let (result, empty_buffer) =
+                        match rust_vim::fileio::load_file_configured_state(&path, options) {
+                            Ok((loaded, empty)) => (Ok(loaded), empty),
+                            Err(error) => (Err(error), false),
+                        };
+                    Event::FileLoadedConfigured {
+                        request,
+                        result,
+                        empty_buffer,
+                    }
+                }
                 Effect::LoadFile { request, path } => Event::FileLoaded {
                     request,
                     result: rust_vim::fileio::load_file(&path),
@@ -267,6 +275,7 @@ fn main() -> io::Result<()> {
     let input = fs::read_to_string(&args[2])?;
     let mut observed_options: Option<Vec<String>> = None;
     let mut observe_file_options = false;
+    let mut observe_native_text = false;
     let mut observe_message = false;
     let mut finish_visual_observation = false;
     let mut physical_keys = false;
@@ -274,6 +283,7 @@ fn main() -> io::Result<()> {
     let keys = if args.get(3).map(|arg| arg.as_os_str()) == Some(std::ffi::OsStr::new("--commands"))
     {
         let program: serde_json::Value = serde_json::from_str(&input)?;
+        observe_native_text = program["observe_native_text"].as_bool().unwrap_or(false);
         observe_message = program["observe_message"].as_bool().unwrap_or(false);
         observe_file_options = program["observe_file_options"].as_bool().unwrap_or(false);
         observed_options = program
@@ -385,6 +395,9 @@ fn main() -> io::Result<()> {
         "text": editor.buffer().text(), "cursor": [line+1,byte+1],
         "marks": marks, "registers": registers,
     });
+    if observe_native_text {
+        state["text"] = serde_json::json!(editor.buffer().snapshot().byte_text().buffer_text());
+    }
     if observe_file_options {
         let options = editor
             .file_state()

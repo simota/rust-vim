@@ -1,6 +1,6 @@
 //! I/Oを行わない同期編集エンジン。
 mod file_io_options;
-pub use file_io_options::{FileFormat, FileIoOptions};
+pub use file_io_options::{Encoding, FileFormat, FileIoOptions};
 mod history_output;
 pub use history_output::HistoryOutput;
 mod command_line_echo;
@@ -194,6 +194,11 @@ pub enum Event {
     FileLoaded {
         request: RequestId,
         result: Result<rv_core::Loaded, rv_core::IoError>,
+    },
+    FileLoadedConfigured {
+        request: RequestId,
+        result: Result<rv_core::Loaded, rv_core::IoError>,
+        empty_buffer: bool,
     },
 }
 
@@ -656,7 +661,12 @@ impl Editor {
             Event::ClipboardWritten { request, result } => {
                 self.finish_clipboard_write(request, result)
             }
-            Event::FileLoaded { request, result } => self.finish_load(request, result),
+            Event::FileLoaded { request, result } => self.finish_load(request, result, None),
+            Event::FileLoadedConfigured {
+                request,
+                result,
+                empty_buffer,
+            } => self.finish_load(request, result, Some(empty_buffer)),
             Event::OptionExpanded { request, result } => {
                 self.finish_option_expansion(request, result)
             }

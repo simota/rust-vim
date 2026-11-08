@@ -38,6 +38,11 @@ python3 scripts/differential-shell-pipe-exec.py
 python3 scripts/differential-filter-pipe.py
 python3 scripts/differential-file-format.py
 python3 scripts/differential-file-format-eof.py
+python3 scripts/differential-forced-codec.py
+python3 scripts/differential-file-encoding.py
+python3 scripts/differential-forced-encoding-save.py
+python3 scripts/differential-forced-utf8-bytes.py
+python3 scripts/pty-file-encoding.py
 python3 scripts/pty-file-format.py
 python3 scripts/differential-shell-pipe-bytes.py
 python3 scripts/pty-shell-io.py

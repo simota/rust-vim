@@ -3,16 +3,30 @@ pub(super) fn parse(mut argument: &str) -> Result<(rv_engine::FileIoOptions, &st
     while argument.starts_with("++") {
         let end = argument.find([' ', '\t']).unwrap_or(argument.len());
         let word = &argument[2..end];
-        let value = word
+        if let Some(value) = word
             .strip_prefix("ff=")
             .or_else(|| word.strip_prefix("fileformat="))
-            .ok_or("この++指定にはまだ対応していません")?;
-        options.format = Some(match value {
-            "unix" => rv_engine::FileFormat::Unix,
-            "dos" => rv_engine::FileFormat::Dos,
-            "mac" => rv_engine::FileFormat::Mac,
-            _ => return Err("fileformatの値が正しくありません".into()),
-        });
+        {
+            options.format = Some(match value {
+                "unix" => rv_engine::FileFormat::Unix,
+                "dos" => rv_engine::FileFormat::Dos,
+                "mac" => rv_engine::FileFormat::Mac,
+                _ => return Err("fileformatの値が正しくありません".into()),
+            });
+        } else if let Some(value) = word
+            .strip_prefix("enc=")
+            .or_else(|| word.strip_prefix("encoding="))
+        {
+            options.encoding = Some(match value.to_ascii_lowercase().as_str() {
+                "utf-8" | "utf8" => rv_engine::Encoding::Utf8,
+                "cp932" => rv_engine::Encoding::Cp932,
+                "euc-jp" | "eucjp" => rv_engine::Encoding::EucJp,
+                "latin1" | "latin-1" | "iso-8859-1" | "iso8859-1" => rv_engine::Encoding::Latin1,
+                _ => return Err("この文字コードにはまだ対応していません".into()),
+            });
+        } else {
+            return Err("この++指定にはまだ対応していません".into());
+        }
         argument = argument[end..].trim_start_matches([' ', '\t']);
     }
     Ok((options, argument))

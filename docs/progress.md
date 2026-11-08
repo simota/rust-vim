@@ -2,13 +2,15 @@
 
 ## 現在
 
-現在はread/edit/write/wqとshell read/writeの一時`++ff`/`++fileformat`を実装した。FileIoOptions/LoadFileConfiguredで要求へ所有し、write/readのbuffer設定保持とeditの指定format反映、非同期filename/無効値/bar継続、MacのCR/LF交換を検証した。1284 Rust/ignore0・fmt/clippy/workspace全feature test/build・全targets buildが成功し、source469/35バイナリを固定した。新84全状態/履歴/保存byte・EOF差固定6・9実PTY、旧shell設定/既定IO/filename/Regex・codec65792/1294/17672と読込/保存PTYは成功。同じ固定版の191undolist/809undo/969global/1288normal長回帰も成功し、最終監査を保留0で通過した。末尾改行の保持は以前からの設計で、Native nofixeol条件を明示し、Vim既定の補完との差も別に固定した。
+現在は`++enc`/`++encoding`を既存FileIoOptionsの要求所有へ接続し、4codecの強制復号・BOM・一byte置換・Native iconv未完suffixと論理空状態を実装した。read/writeのbuffer encoding保持、editの指定値反映、同名上書き保護と新規コピーの区別、tempfile/pipeの異なる実byteも検証した。1292 Rust/ignore0・変更crate全test・fmt/clippy/workspace全feature test/build・全targets buildが成功し、source477/35バイナリを固定した。正式新263168復号/388全状態/保存保護16/追加UTF8 byte10/11実PTYと旧codec/filename/FF/shell/Regex・191undolist/809undo/969global/1288normalの長回帰は全成功。最終監査はPASSED_FORCED_ENCODING_COMPONENT_GATES/pending=[]で、旧test/fuzz/script/CI/目標/人の確認待ち5件と既知の差異を保持した。3〜6byteのCore文字単位/非スカラー表示・readonly警告の実端末遅延等は未達として保持し、復号/保存byte一致をM3全体へ広げない。
+
+直前はread/edit/write/wqとshell read/writeの一時`++ff`/`++fileformat`を実装した。FileIoOptions/LoadFileConfiguredで要求へ所有し、write/readのbuffer設定保持とeditの指定format反映、非同期filename/無効値/bar継続、MacのCR/LF交換を検証した。1284 Rust/ignore0・fmt/clippy/workspace全feature test/build・全targets buildが成功し、source469/35バイナリを固定した。新84全状態/履歴/保存byte・EOF差固定6・9実PTY、旧shell設定/既定IO/filename/Regex・codec65792/1294/17672と読込/保存PTYは成功。同じ固定版の191undolist/809undo/969global/1288normal長回帰も成功し、最終監査を保留0で通過した。末尾改行の保持は以前からの設計で、Native nofixeol条件を明示し、Vim既定の補完との差も別に固定した。
 
 直前はshellredir/srrとshelltemp/stmpを所有した要求へ接続し、tempfileのredirect書式・起動shell別既定値と、noshelltempのstdin/stdout並行pipeを実装した。pipe固有の原byte/BOM/末尾CR、undo cursor・操作mark、空Read/0番地、物理入力/ACK、exec失敗status122を固定Nativeへ合わせた。ACKで返したキーは完了通知の後、残りの入力より先に処理する。1276 Rust/ignore0・fmt/clippy/workspace全feature test/buildと全targets buildが成功し、source462/35バイナリを固定した。正式96redir/132read-write/60filter/28byte/9execと14新PTY、旧75全状態/9PTY・Native/PTY/9443文字列・Regex/入力回帰は成功。同じ固定版で191undolist/809undo/969global/1288normalの長回帰も成功し、最終監査は保留0で通過した。
 
 最新版のRegex buffer/string両Parser fuzzは1801秒・4,310,119回、Ex Parserは1801秒・41,044,596回・artifact0/lock不変で完走し、現targetと純粋parserの呼出経路のhash一致を確認した。今回のCore undo/Engine shell・undo/Ex executorは経路外として分け、runtime fuzzと混同しない。パーサfuzzチェックを完了へ戻した。最新版の性能/benchは未実行。
 
-次は強制codecのNative64観測を++encの先行testへ進める。特殊UTF8 filename区切り、名前環境・arglist/oldfiles/source context、追加codec/++/UI/先読み入力境界、M3全体/M4/M5/最新commit cloneのリリース条件は未完了。人の確認待ち5件を増やさず、全goal active/PARTIAL。
+次は非標準UTF8のCore文字境界/表示と残る++指定へ進める。特殊UTF8 filename区切り、名前環境・arglist/oldfiles/source context、追加codec/++/UI/先読み入力境界、M3全体/M4/M5/最新commit cloneのリリース条件は未完了。人の確認待ち5件を増やさず、全goal active/PARTIAL。
 
 直前のMain修正ではraw入力・termcode期限・cooked/ACKの同一readerを接続した。確定キーをEngineへ渡し、既定Escape→160ms→コロンの誤Alt解釈と、継続通知による物理Ctrl-Cの飢餓を解消した。1212 Rust/ignore0、fmt/clippy/workspace全feature test/build、Nativeの旧46decoder/625設定/88named/591mapping/25shell/30filter、元filter5・mapping47・追加protocol10・shell17・cooked9・raw4・中断5・macro8・既存端末/画面回帰が正式成功。M1の端末期限チェックを再検証して完了した。release性能とbenchも成功した。:!全体/他M3/M4/M5/最新clone全CI・リリース条件は未完了。次はfilenameの:s/:gs等の追加修飾子と環境・arglist、filter/codec/UI等を進める。他TERM/未表現special keyとmodifier/scalar外入力・追加typeahead境界も残す。
 
@@ -24,7 +26,9 @@ M0/M1/M2の既存ローカル通過条件を確認済み。再度開いたM1の�
 
 ## 次の作業
 
-一時fileformatの正式長回帰/session81678は08:06:32Z returncode0で完走し、/tmp/rust-vim-audit-file-format.pyはPASSED_FILE_FORMAT_COMPONENT_GATES/pending=[]。全handleをterminalまで追跡し、元test/fuzz/CI基準とsource469/35バイナリのhashを保持した。次のM3は++enc/++encoding。Native64観測は/tmp/rust-vim-file-encoding-next-native.json、計画は同-next-plan.txt。forced UTF8の不正byteは?へ一byteずつ、CP932/EUCJPも不正先頭を置換して次byteを再解釈する。BOMは指定codecによって扱いを分け、forced UTF8のoverlong byteの由来を保つ。auto decoderの既存65792/1294/17672と初期buffer/EOF/formatを縮小しない。++binary/bad/read-edit、UI/decode済みtypeahead、残filename/他M3/M4/M5/最新clone全CI・リリースと最新性能/benchは未達。
+一時encoding指定の全正式gateと最終監査は完了した。source477/35バイナリを全targets最終build後から保持し、388全状態/session60127は09:05:40Z、191undolist/809undo/969global/1288normal/session50151は09:09:07Zにreturncode0。監査同-audit-forced-encoding.pyはPASSED_FORCED_ENCODING_COMPONENT_GATES/pending=[]。新263168復号/保存保護16/追加UTF8 byte10/11PTYと元FF84/EOF6/9PTY・shell設定/既定IO・codec65792/1294/17672・filename/Regexも成功した。
+
+次のM3はCoreの3〜6byte非標準UTF8文字単位と非スカラーu32の表示/編集/検索への接続。ByteText.buffer_textとLineのBoundaryLine/overlong_ascii_atは現状2byteだけで、UTF8追加10の成功は実load/save byteとfile metadataに限る。まず固定Nativeの文字移動/削除/合成/検索/幅を観測し、raw byte由来と内部offsetの対応を維持する。readonly警告の実端末1002ms遅延、++bad/binary/read-edit、sjis等の追加charsetと利用不能codec fallback、UI/decode済みtypeahead、残filename/他M3/M4/M5/最新clone全CI・リリース、最新性能/benchは未達。既知の差異や人の確認待ちへ振り替えない。
 
 時刻suffixと枝の直前の状態表現はb84912dへコミット済み。undolistの一覧/Enter待ち/ページ送りの正式gateを通過した。最終ページj/d/fとBS mappingの固定gateも通過した。bar後続編集時の背景保持と一覧終了時のviewport復元も1068 Rust/164状態/137画面を通過した。:normal生成入力と一覧回答の区別も1070 Rust/173状態/173画面を通過した。Moreのbar継続・中断・global undo同期も1076 Rust/191状態/208画面/54保存を通過した。Nativeの部分描画/長いEx右側残存/resize等は保持する。設定reader11/起動14単体と1102 Rust、設定11実pty/既存54保存/191状態/208画面/性能/benchを通過し、設定3チェックを完了した。OptionDef scope/基本setとambiwidthは末尾の最新gateを通過して該当チェックを完了した。Mainへの接続と原filter5（160ms）・明示Alt/20msの旧mapping47（byte間隔10ms）の同時成功を完了した。無名の%:p:hとlegacy <は完了し、次はM3の:! filename残構文（:s/:gs等の追加修飾子、名前中の環境変数、arglist等）とfilterの残境界へ進む。:!の残filename/画面/設定/codec等も保持する。独立Native6件の保存境界予測は全的中した。時刻suffix/undolist、既存のmap照会/UI/set/ファイル/シェル/置換境界とM4/M5/最新clone条件も残す。
 
@@ -3060,3 +3064,48 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 
 - 最終release-regression/session81678は08:06:32Z returncode0、191undolist/809undo/969global/1288normalが全状態/元file bytesで一致。全run終了後の最終監査はPASSED_FILE_FORMAT_COMPONENT_GATES/pending=[]を同-file-format-audit.jsonへ保存した。1284 Rust/ignore0、新84/EOF差固定6/9PTYと旧codec65792/1294/17672・全シェル/filename/Regex/undo回帰、元追跡test/fuzz本文・CIコマンド・Cargo/lock/目標/人の確認待ち5件の保持を確認した。既知の差異へ加えたのは既存設計が明示するEOF保持だけで、vanilla84の元10差と双方の出力を残している。source469/35バイナリは最終build後から不変、保留processはない。
 - 今回は++ff/++fileformatと要求の所有境界を実装し、enc/binary/bad/read-editや追加UI/decoded typeahead・残filenameを完了へ振り替えない。最新版性能/bench・全体CI・M3全体/M4/M5/最新commit cloneリリース条件は未達。whole_ci_succeeded=false/goal_complete=false、人の確認待ち5件、全goal active/PARTIALを維持する。
+
+
+## 一時encoding指定（2026-11-08、当該入出力経路は検証済み）
+
+- 前turnは6e27cf4e88e68d6ba059d7bad254f7d461655950へ++ffを実装・正式検証・監査・コミットした進捗あり。再開時に作業指示/現在/次/末尾とclean worktreeを確認した。全M0-M5/最新cloneリリースgoal、人の確認待ち5件、質問/外部送信禁止を維持する。
+- 先のNative64に加え、通常:w/強制:w!×同名/別名×4codecの16を08:08:35Z、charset別名16を08:09:56Z、forcedUTF8追加境界10を08:10:41Zに完走した。各JSONは/tmp/rust-vim-forced-encoding-save-native.json、同-encoding-alias-native.json、同-file-encoding-utf8-boundaries-native.json。Nativeは3..6byte形・surrogate/範囲外u32も保持する。decoderの保存byte対応と、既存Coreの2byte以外の文字境界/表示投影の拡張は分けて進め、後者を未達として維持する。既知の差異へは移さない。
+- T1計画/先行予測は/tmp/rust-vim-forced-encoding-plan.txt。新Root3/Ex2を非衝突の新規testへ作り、未実装のencoding field/reexportで失敗すると予測する。元の上書き保護を保ち、変換警告がある場合も新規の別名保存は許すNativeの区別を含める。
+
+- 新Ex/Rootのredは08:13:07Zにreturncode101。Engine FileIoOptionsにEncodingを所有し、Exの実測済み別名、configured load/save/shellへ接続した。auto decoderは従来分岐を保ち、forced専用の単位変換をRootへ追加した。firstは08:14:00/01ZにEx2/Root3成功、全targets first-build/session50349は08:15:23Z returncode0。最初のunitコマンドのtool表示でsession番号を取り落としたが、recorderのstatus complete/returncode0/child reapとlogを確認し、再起動はしていない。
+- 同名への変換警告guardは維持し、新規の別名コピーにはそのguardを持ち出さないようにした。保存backendの既存ファイル/外部変更/強制条件は維持する。既存file_format_overrideの入力・期待は保ち、新fieldのdefault補完だけを追加した。新forced codecは全1/2byte×4codec=263168をNativeへ比較中で、元65792 auto corpusを置換しない。
+
+- forced-codec-first/session91681は08:16:43Z returncode1、263168観測を完走し30395差を保持した。UTF8/Latin1は0差、CP93212408/EUCJP17987差で、未完suffixの?追加とそれに伴うEOF/空行の差だった。Native fileio.cのiconv EINVAL/conv_restlen経路と全入力の分類から、CP932の未完lead、EUCJPの未完prefixはEOFで出力へ入らないと確定。8f A1は最初のbyteが不正で?、次A1が未完で破棄される一方、8f A2はprefix全体が未完として破棄される。単なる幅不足を全て?へ替える初期モデルを棄却した。元263168を保持して先行testと通知の論理空状態を追加する。
+
+- suffix-redは08:20:46Z returncode101、suffix-first/session53929は08:21:44Zに新Root4成功。CP932/EUCJPの不完全suffixをNativeと同じく出力へ足さず警告は保つ。Decodedの論理空状態とFileLoadedConfigured通知を追加し、物理FileMetaのlen/mtimeを改変せずRootからEngineへ渡す。既存Loaded/FileLoaded/load_file/load_file_configured APIは維持し、新configured-state helperをMain/driverへ接続する。元の空byte/BOM/改行だけの1行と変換後0行を混同しない。
+
+- logical-empty-firstは08:22:55Zに新Root5成功、second-build/session8000は08:23:04Z returncode0。新FileLoadedConfiguredは既存FileLoadedを保った別通知で、論理空stateをOptional引数としてfinish_load/readへ渡す。Core Loaded/物理FileMetaの型を変えず、configured-state loaderをMain/ex/codec driverへ接続した。元263168の入力・期待は維持してforced-codec-second/session85916を実行中。
+
+- file-encoding-native-first/session75887は08:27:28Zに8番目のNative edit/undoケースで保存fileがなく停止。元script/JSONを同-file-encoding-clock1000*へ保持した。Enter待ちとの初期仮説は、mode-probe/undo-probeの実PTY raw出力で棄却した（Press ENTERなし）。Native change.c:change_warningはreadonly警告でui_delay(1002, TRUE)を呼び、送信済み後続打鍵を捨てる。test_settime(1)だけはこの遅延を無効にする公式testing分岐があるため、新しい状態比較のNative/Rootの両fake clockを1へ揃える。入力・状態/byte/履歴の比較・件数388・期限は維持し、readonly警告の実端末タイミングはUI残件として保持する。旧の全コーパス/clock1000を変更しない。
+
+- forced-codec-second/session85916は08:23:54Zに263168全本文/原byte/encoding/format/EOF/BOMで一致。empty-shell-redは08:25:41Z returncode101、修正後empty-shell-firstは08:26:23ZにRoot6成功。復号後0行のtempfile出力をNoneにし、LF一つのSome(empty)と分ける。UTF8 BOM-onlyとCP932未完prefixが対象。third-build/session10545は08:26:27Z成功。
+- clock1の途中比較は保存byte/options/履歴が一致するoverlong2byteの本文dumpだけ4差を検出した。Coreは既存のByteText.buffer_text/行境界でNative文字値を扱うが、ex-driverは内部Buffer.textをそのまま出していた。旧driver出力は保ち、observe_native_textの明示フラグで既存の観測APIへ接続する。既知の不正observerを直すため、実PID/CWD/cmdlineを確認してchild1543933へSIGINTし、Native helperのfinallyでkill/waitまで行った。理由は同-file-encoding-observer-superseded.json、途中結果/scriptは同-internal-text*へ保持。タイムアウトによる再起動ではない。元388の入力・期待・比較は維持し、修正後全件を再実行する。
+
+- Native/Root新11PTYのfirst/session40300は08:40:12Zにcopy後の終了で失敗。fixtureがMVP外の:qa!を使い、Rootは未対応診断を正しく出していた。元script/途中JSONを同-file-encoding-pty-qa-first*へ保持し、同じ1window/未変更bufferを既存MVPの:q!で終了するfixtureへ訂正する。copyの通常保存・元byte保護・比較・10秒期限は保つ。runtimeは変更しない。
+
+- pty-second/session57213は08:42:17ZにMain11組のactual bytes/child input/termios完全復元を成功した。copyは通常保存して元file保持、bad-edit/empty-editはforceで置換結果/0byteを保存、shellはtempfileとpipeで異なる実byteを確認した。新save-firstは08:45:15Zに同名/別名×通常/強制×4codecの16を成功。forced-utf8-bytes-firstは08:46:31Zに追加10形式の実load/saveとfile metadataを成功し、Core表示/非標準unitの残件を範囲外扱いせず維持する。
+- CIに新263168/388/16/10/11PTYを追加し、元コマンド列を保持する。正式checksとfreezeはまだで、debug388の終了後に変更crate全test・fmt/clippy/workspace全feature test/build・全targets buildを終えて固定する。
+
+- file-encoding-native-observed/session31733は08:48:49Z returncode0、新388の本文/全register・mark/cursor/設定/履歴/実file bytes/child inputが全一致した。readonly遅延を無効化した両test clock1、native本文観測flagを明示し、元clock1000と内部dumpの失敗資料は別に保持する。現在から変更crate全testとworkspace fmt/clippy/test/buildへ進む。まだ正式freezeしておらず、このdebug結果を固定版の最終成功へ数えない。
+
+- complete-checks/session3759は08:49:29Zに旧execution testの未対応++enc入力で失敗した。これは実装により保存要求を出せるようになった同じ入力なので、旧のdirty editor()・`:write ++enc=utf-8 file`を保持し、path/force/encoding/snapshot/undo/modifiedと成功・失敗完了までassertするケースへ昇格する。元の他の拒否ケースと全assertは保ち、入力の削除や許容化で通さない。既存test保持監査ではこの昇格部分だけを旧入力との包含/強化として個別確認する。
+
+- checks-secondは08:51:22Zに昇格testのhelper requestと既存pattern binding requestの名前衝突でcompile失敗した。既存のpatternを変えず、新しい呼出だけself::requestへ明示して直す。変更したのはtest helper解決で、runtime/入力/期待は変えない。
+
+- complete-checks-third/session20034は08:52:46Z returncode0、1292 Rust/ignore0・変更Engine/Ex/Root全feature test・fmt/clippy/workspace全feature test/build/生成器/sh-n成功。final-buildは08:53:29Zに全features/全targetsでreturncode0。metadataからsource477/35バイナリを同-forced-encoding-frozen-source.json/同-binaries.jsonへ固定し、以後全正式run終了までCargo build/test/fmtとruntime/script変更をしない。
+- 正式runはrelease-states/60127（388）、new-bytes/78035（263168/16/10/11PTY）、regression/50151、old-native/81545、old-formats/9900（元84/EOF6/9PTY）、shell-settings/95049（元96/132/60/28/9と14PTY）、old-pty/12715、9443bytes/33982、regex/74180、default-io/36756（元75/9PTY）、old-codecs/92200（65792/1294/17672/load-savePTY）。全handleを元のままterminalまで追跡する。
+- new-bytes/78035は08:54:49Z、old-pty/12715は08:55:09Z、9443bytes/33982は08:54:56Z、old-codecs/92200は08:55:03Zに全てreturncode0で完走。同じ固定版での正式成功として保持する。
+
+- 正式old-formats/9900は08:56:47Z、old-native/81545は08:56:52Z、shell-settings/95049は08:58:12Z、regex/74180は08:56:05Z、default-io/36756は08:56:00Zにreturncode0を確認した。再起動せず元recorderの終了を追跡した。依存一覧を同-forced-encoding-dependencies.txtへ保存し、EngineのOS関連参照は既存ExitStatus型だけで、FS/process実行を持ち込んでいない。
+
+- 固定版を変更しない次項目の切り分けとして、同-next-native-units.py/JSONのNative64と同-next-root-units.py/同-next-units-comparison.jsonを/tmpへ保存した。8種×移動/削除/置換/yank-put/大小変換/Visualの8操作で、全process exit0、保存byte/cursorの50差を確認した。3〜6byteは一文字削除でも後続byteが残る。2byteの既存経路でもgg0l~後cursorに1差があり、次のCore/変換課題へ含める。今回263168/388等の合格へ混ぜず、元64入力と双方出力を保持し、既知の差異へは移さない。
+
+- 正式states/session60127は09:05:40Z returncode0、新388全状態/全register・mark/cursor/設定/履歴/実file bytes/child inputが全一致した。外部監査同-audit-forced-encoding.pyはWAITING_FOR_FORMAL_RUNS/pending=[regression]で、旧test/fuzz/script/CI基準・目標・人の確認待ち5件・既知の差異不変とsource477/35バイナリのhash保持を確認した。残る長回帰を同じsession50151で完走まで追う。
+
+- 最後の正式regression/session50151は09:09:07Z returncode0、191undolist/809undo/969global/1288normalの全状態/元file bytesが一致した。全run終了後の最終監査はPASSED_FORCED_ENCODING_COMPONENT_GATES/pending=[]を同-forced-encoding-audit.jsonへ保存した。1292 Rust/ignore0、新263168/388/16/UTF8 byte10/11PTY、旧FF84/EOF6/9PTY・shell/filename/Regex/codec65792/1294/17672を成功。source477/35バイナリhash不変、元test/fuzz/script/CI/目標/人の確認待ち5件と既知の差異の不変を確認した。旧拒否ケースの同じ++enc入力は成功/失敗完了と要求/本文/undo/modifiedをassertするケースへ昇格し、元の他入力と全assertを保持した。
+- 本項目は一時encoding入出力経路だけの完了。次のCore非標準unit/非スカラー表示/検索、2byte大小変換後cursor、readonly警告入力遅延、残る++/codec/filename/UI/typeahead、M3/M4/M5/最新commit clone全CI・リリースは未達。今回版の性能/benchは実行しておらず以前版の数値を転用しない。whole_ci_succeeded=false/goal_complete=false、全goal active/PARTIALを維持する。
