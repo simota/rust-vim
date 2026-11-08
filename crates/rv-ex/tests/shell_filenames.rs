@@ -334,3 +334,89 @@ fn an_unavailable_oldfiles_reference_never_falls_back_to_the_alternate() {
     assert!(e.message().is_some());
     assert!(!e.command_is_pending());
 }
+
+#[test]
+fn shell_filename_substitutions_repeat_modifier_groups_and_keep_history_literal() {
+    for (token, expected) in [
+        ("%:s/words/part/", "two !part.tar.gz"),
+        ("%:gs/a/A/", "two !words.tAr.gz"),
+        ("%:s/words/part/:t:r", "two !part.tar"),
+        ("%:s/words/part/:s/part/changed/:S", "'two !changed.tar.gz'"),
+        ("%:s/words/~/", "two !~.tar.gz"),
+        ("%:s/missing/new/", "two !words.tar.gz"),
+        ("%:s/words/part", "two !words.tar.gz:s/words/part"),
+    ] {
+        let mut e = editor();
+        assert_eq!(
+            shell(&mut e, &format!("!printf {token}")).1,
+            std::ffi::OsString::from(format!("printf {expected}")),
+            "{token}"
+        );
+    }
+}
+#[test]
+fn a_filename_substitution_can_request_path_io_after_lexical_modifiers() {
+    let mut e = editor();
+    let effects = e.execute_ex("!printf %:s/words/new/:p:h:S");
+    let [
+        Effect::ModifyFilename {
+            request,
+            path,
+            modifiers,
+        },
+    ] = effects.as_slice()
+    else {
+        panic!("{effects:?}")
+    };
+    assert_eq!(path, &PathBuf::from("two !new.tar.gz"));
+    assert_eq!(modifiers, ":p");
+    let effects = e.handle(Event::FilenameResolved {
+        request: *request,
+        result: Ok(rv_engine::ResolvedFilename {
+            value: "/work/two !new.tar.gz".into(),
+            absolute: "/work/two !new.tar.gz".into(),
+        }),
+    });
+    assert!(matches!(&effects[..],[Effect::RunShell {command,..}] if command=="printf '/work'"));
+}
+#[test]
+fn unnamed_filename_validity_accumulates_across_substitution_rounds() {
+    let mut e = Editor::default().with_ex_handler(Rc::new(rv_ex::Executor));
+    let effects = e.execute_ex(r"!printf %:h:s/\./foo/:p");
+    let [
+        Effect::ModifyFilename {
+            request,
+            path,
+            modifiers,
+        },
+    ] = effects.as_slice()
+    else {
+        panic!("{effects:?} {:?}", e.message())
+    };
+    assert_eq!(path, &PathBuf::from("foo"));
+    assert_eq!(modifiers, ":p");
+    let effects = e.handle(Event::FilenameResolved {
+        request: *request,
+        result: Ok(rv_engine::ResolvedFilename {
+            value: "/work/foo".into(),
+            absolute: "/work/foo".into(),
+        }),
+    });
+    assert!(matches!(&effects[..],[Effect::RunShell {command,..}] if command=="printf /work/foo"));
+    assert_eq!(e.ex_filename('%'), None);
+}
+#[test]
+fn normal_file_commands_share_the_substitution_modifier_pipeline() {
+    for (token, expected) in [
+        ("%:s/words/part/", "two !part.tar.gz"),
+        ("%:s/words/日/:t", "two !日.tar.gz"),
+    ] {
+        let mut e = editor();
+        let effects = e.execute_ex(&format!("edit {token}"));
+        assert!(
+            matches!(&effects[..],[Effect::LoadFile {path,..}] if path==&PathBuf::from(expected)),
+            "{effects:?} {:?}",
+            e.message()
+        );
+    }
+}

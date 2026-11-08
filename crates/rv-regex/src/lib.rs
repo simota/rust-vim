@@ -76,6 +76,7 @@ enum Engine {
     },
 }
 pub struct Regex {
+    string_mode: bool,
     multiline: bool,
     literal_search: Option<literal_search::LiteralSearch>,
     engine: Engine,
@@ -142,6 +143,7 @@ fn lookbehind_width(expr: &Expr) -> Option<usize> {
     shape(expr).map(|(width, _)| width)
 }
 struct Emitter {
+    string_mode: bool,
     backtracking: bool,
     coordinator: Option<rv_core::KeywordSet>,
     guards: Vec<Guard>,
@@ -201,7 +203,8 @@ impl Emitter {
             };
         }
         let matcher = regex_cursor::engines::meta::Regex::new(&format!(
-            "{}(?:{base})",
+            "{}{}(?:{base})",
+            if self.string_mode { "(?s)" } else { "" },
             if self.ignore_case { "(?i)" } else { "" }
         ))
         .expect("atom matcher");
@@ -225,7 +228,7 @@ impl Emitter {
                 };
                 if self.backtracking {
                     body
-                } else if *c == '\n' {
+                } else if *c == '\n' && !self.string_mode {
                     self.native_atom(&body, body.clone(), None, 99)
                 } else {
                     let matcher = regex_cursor::engines::meta::Regex::new(&format!(
@@ -283,7 +286,7 @@ impl Emitter {
                                 named.push_str(&format!("[:{name}:]"));
                             }
                             // Vim tests file NUL as its internal NL (10).
-                            if name == "space" {
+                            if name == "space" && !self.string_mode {
                                 contents.push_str(r"\x00");
                             }
                         }
@@ -304,6 +307,8 @@ impl Emitter {
                 contents.push_str(&named);
                 let base = if contents.is_empty() && !negated {
                     r"[^\s\S]".to_owned()
+                } else if self.string_mode {
+                    format!("(?-i:[{}{contents}])", if *negated { "^" } else { "" })
                 } else if *negated {
                     format!("(?-i:[^\\n{contents}])")
                 } else {
@@ -380,6 +385,7 @@ impl Emitter {
             Expr::Look { expr, kind } if self.coordinator.is_some() => {
                 let keyword = self.coordinator.expect("coordinator keyword");
                 let mut child = Self {
+                    string_mode: self.string_mode,
                     backtracking: false,
                     coordinator: Some(keyword),
                     guards: Vec::new(),
@@ -395,10 +401,15 @@ impl Emitter {
                 self.ends = child.ends;
                 self.visuals = child.visuals;
                 let program = word_nfa::WordNfa::compile(
-                    &format!("(?m{})(?:{body})", if self.ignore_case { "i" } else { "" }),
+                    &format!(
+                        "(?{}{})(?:{body})",
+                        if self.string_mode { "s" } else { "m" },
+                        if self.ignore_case { "i" } else { "" }
+                    ),
                     keyword,
                     child.guards,
-                )?;
+                )?
+                .with_string_mode(self.string_mode);
                 // Invisible subprograms own captures too. Declare their names in
                 // the parent without executing them on the normal path.
                 let mut declarations = String::new();
@@ -523,8 +534,18 @@ fn fancy(pattern: &str, options: &CompileOptions) -> Result<fancy_regex::Regex, 
 }
 impl Regex {
     pub fn compile(pattern: &str, options: CompileOptions) -> Result<Self, Error> {
-        let ast = parse(pattern)?;
-        if ast.expr.fancy() && ast.expr.multiline() {
+        Self::compile_mode(pattern, options, false)
+    }
+    pub fn compile_string(pattern: &str, options: CompileOptions) -> Result<Self, Error> {
+        Self::compile_mode(pattern, options, true)
+    }
+    fn compile_mode(
+        pattern: &str,
+        options: CompileOptions,
+        string_mode: bool,
+    ) -> Result<Self, Error> {
+        let ast = ast::parse_mode(pattern, string_mode)?;
+        if !string_mode && ast.expr.fancy() && ast.expr.multiline() {
             return Err(Error::Compile(
                 "後方参照・アサーションを含むパターンは行単位で実行します".into(),
             ));
@@ -541,6 +562,7 @@ impl Regex {
             && !ast.expr.multiline();
         let backtracking = ast.expr.fancy() || word_fancy;
         let mut emitter = Emitter {
+            string_mode,
             backtracking,
             coordinator: None,
             guards: Vec::new(),
@@ -559,11 +581,13 @@ impl Regex {
         };
         let end_edge = emitter.guard(Guard::MatchEdge);
         let template = format!(
-            "(?m{}){start_edge}(?:{body}){end_edge}",
+            "(?{}{}){start_edge}(?:{body}){end_edge}",
+            if string_mode { "s" } else { "m" },
             if ignore { "i" } else { "" }
         );
         let engine = if backtracking {
             let mut coordinator = Emitter {
+                string_mode,
                 backtracking: false,
                 coordinator: Some(options.keyword),
                 guards: Vec::new(),
@@ -575,7 +599,11 @@ impl Regex {
             };
             let body = coordinator.emit(&ast.expr)?;
             let edge = coordinator.guard(Guard::MatchEdge);
-            let program = format!("(?m{})(?:{body}){edge}", if ignore { "i" } else { "" });
+            let program = format!(
+                "(?{}{})(?:{body}){edge}",
+                if string_mode { "s" } else { "m" },
+                if ignore { "i" } else { "" }
+            );
             Engine::Backtracking {
                 regex: fancy(&template, &options)?,
                 coordinator: word_nfa::WordNfa::compile(
@@ -583,6 +611,7 @@ impl Regex {
                     options.keyword,
                     coordinator.guards,
                 )?
+                .with_string_mode(string_mode)
                 .with_regstart(regstart)
                 .with_native_start(regstart::native_hint(&ast.expr)),
             }
@@ -598,12 +627,14 @@ impl Regex {
             Engine::Linear {
                 prefilter,
                 matcher: word_nfa::WordNfa::compile(&template, options.keyword, emitter.guards)?
+                    .with_string_mode(string_mode)
                     .with_regstart(regstart)
                     .with_native_start(regstart::native_hint(&ast.expr)),
                 ascii_fast: ast.expr.ascii_candidate_safe(),
             }
         };
         Ok(Self {
+            string_mode,
             literal_search: ignore
                 .then(|| literal_search::LiteralSearch::new(&ast.expr))
                 .flatten(),
@@ -736,6 +767,17 @@ impl Regex {
                 }))
             }
             Engine::Backtracking { regex, coordinator } => {
+                if self.string_mode {
+                    let text = snapshot.text();
+                    return Ok(coordinator
+                        .find_line(snapshot, &text, start, visual, &self.options)?
+                        .map(|slots| {
+                            self.result(
+                                coordinator.group(&slots, None).expect("whole match"),
+                                |name| coordinator.group(&slots, Some(name)),
+                            )
+                        }));
+                }
                 if self.visuals > 0 && visual.is_none() {
                     return Ok(None);
                 }

@@ -1,12 +1,4 @@
 /// Vimの順序制約に従い、文字列だけで解決できる修飾子を消費する。
-pub(crate) fn lexical_modifiers(name: &str, modifiers: &str) -> (String, usize) {
-    let (value, used) = lexical_modifiers_bytes(name.as_bytes(), modifiers);
-    (
-        String::from_utf8(value).expect("ASCII path delimiters preserve UTF-8"),
-        used,
-    )
-}
-
 pub(crate) fn lexical_modifiers_bytes(name: &[u8], modifiers: &str) -> (Vec<u8>, usize) {
     let mut name = name.to_vec();
     let mut used = 0;
@@ -61,4 +53,129 @@ pub(crate) fn lexical_modifiers_bytes(name: &[u8], modifiers: &str) -> (Vec<u8>,
         used += 2;
     }
     (name[start..end].to_vec(), used)
+}
+
+pub(crate) enum Modified {
+    Ready(Vec<u8>, usize),
+    Io(std::path::PathBuf, String),
+}
+struct Substitution<'a> {
+    pattern: &'a str,
+    replacement: &'a str,
+    global: bool,
+    used: usize,
+}
+fn substitution(suffix: &str) -> Result<Option<Substitution<'_>>, String> {
+    let (global, start) = if suffix.starts_with(":gs") {
+        (true, 3)
+    } else if suffix.starts_with(":s") {
+        (false, 2)
+    } else {
+        return Ok(None);
+    };
+    let Some(&separator) = suffix.as_bytes().get(start).filter(|byte| **byte != 0) else {
+        return Ok(None);
+    };
+    if !separator.is_ascii() {
+        return Err("filename置換の区切り文字はASCIIで指定してください".into());
+    }
+    let Some(end_pattern) = suffix.as_bytes()[start + 1..]
+        .iter()
+        .position(|byte| *byte == separator)
+        .map(|at| at + start + 1)
+    else {
+        return Ok(None);
+    };
+    let Some(end_replacement) = suffix.as_bytes()[end_pattern + 1..]
+        .iter()
+        .position(|byte| *byte == separator)
+        .map(|at| at + end_pattern + 1)
+    else {
+        return Ok(None);
+    };
+    Ok(Some(Substitution {
+        pattern: &suffix[start + 1..end_pattern],
+        replacement: &suffix[end_pattern + 1..end_replacement],
+        global,
+        used: end_replacement + 1,
+    }))
+}
+fn path_prefix(suffix: &str) -> usize {
+    let mut used = usize::from(suffix.starts_with(":p")) * 2;
+    while suffix
+        .as_bytes()
+        .get(used..used + 2)
+        .is_some_and(|pair| pair[0] == b':' && b".~8".contains(&pair[1]))
+    {
+        used += 2;
+    }
+    used
+}
+fn valid_unnamed(mut suffix: &str) -> Result<bool, String> {
+    let mut path = false;
+    let mut head = false;
+    loop {
+        path |= suffix.starts_with(":p");
+        let io = path_prefix(suffix);
+        suffix = &suffix[io..];
+        head |= suffix.starts_with(":h");
+        let (_, used) = lexical_modifiers_bytes(b"", suffix);
+        suffix = &suffix[used..];
+        let Some(sub) = substitution(suffix)? else {
+            return Ok(path && head);
+        };
+        suffix = &suffix[sub.used..];
+    }
+}
+pub(crate) fn modify(
+    editor: &rv_engine::Editor,
+    name: &[u8],
+    suffix: &str,
+    resolved: &mut std::slice::Iter<'_, std::path::PathBuf>,
+    unnamed: bool,
+) -> Result<Modified, String> {
+    use std::os::unix::ffi::{OsStrExt, OsStringExt};
+    if unnamed && !valid_unnamed(suffix)? {
+        return Err("無名バッファのファイル名には:p:hが必要です".into());
+    }
+    let mut value = name.to_vec();
+    let mut used = 0;
+    loop {
+        let io = path_prefix(&suffix[used..]);
+        if io > 0 {
+            let Some(path) = resolved.next() else {
+                return Ok(Modified::Io(
+                    std::ffi::OsString::from_vec(value).into(),
+                    suffix[used..used + io].into(),
+                ));
+            };
+            value = path.as_os_str().as_bytes().to_vec();
+            used += io;
+        }
+        let (next, lexical) = lexical_modifiers_bytes(&value, &suffix[used..]);
+        value = next;
+        used += lexical;
+        let Some(sub) = substitution(&suffix[used..])? else {
+            break;
+        };
+        value = editor.substitute_filename(&value, sub.pattern, sub.replacement, sub.global)?;
+        used += sub.used;
+    }
+    if suffix[used..].starts_with(":S") {
+        let mut quoted = vec![b'\''];
+        for byte in value {
+            if byte == b'\'' {
+                quoted.extend_from_slice(b"'\\''");
+            } else {
+                quoted.push(byte);
+            }
+        }
+        quoted.push(b'\'');
+        value = quoted;
+        used += 2;
+    }
+    if value.is_empty() {
+        return Err("ファイル名の展開結果が空です".into());
+    }
+    Ok(Modified::Ready(value, used))
 }

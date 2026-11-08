@@ -1307,3 +1307,11 @@ literal高速経路のbyte終端がUTF-8途中/行外となる場合は、以前
 - 最初の225比較は18差を捕捉した。Nativeは空初期bufferから:editを実行し、Rootは起動fileとして直接loadしていたため14差が初期化非対称だった。Rootも実際の空初期bufferから同じedit列を実行するようdriverの空名入力を追加した。Nativeは最初の:editで初期bufferを再利用する場合、代替bufferも自分自身とするため、Engineの成功時の代替名更新を合わせる。起動時のopen_fileではこの更新を行わない。
 - 残る4差は#<1を代替名のlegacy拡張子処理と誤認して子へ渡していたこと。oldfilesが未保持の現在は明示的にエラーとし、別のファイル名として実行しない。oldfiles自体の実装・引数リスト・追加修飾子/環境/source context等は依然残件であり、既知の意図的差異へ振り替えない。
 - Native/Rootの各225入力はargv全文/エラー有無/元本文を比較する。実ptyでは無名bufferから:p:h/#1:p:h/親/空白と!を含むcwdの:S、無効な:pでの子非起動と後続Q保存/端末完全復元を比較する。初回Root診断待ちでは文字ごとのANSIを含んだまま連続文字列を探してtimeoutした。原script/logを保存し、ANSIを除いた同じ診断文字列を待つようobserverを訂正する。
+
+
+## Filenameの文字列置換と再開する修飾子（2026-11-08）
+
+- Buffer用のRegex/Replacementを文字列へそのまま流用すると、LF/NUL・CR・tilde・行頭/末尾の意味が異なる。既存のbuffer APIを既定のまま維持し、compile_stringとReplacementの文字列モードを追加する。既存のcase変換/捕捉/原byteモデルは共有する。過長LFは文字集合ではLFだがliteral \nでは元byte照合になるNativeの区別を保持する。
+- ExのShell/通常filenameで重複していた修飾子処理を共通pipelineへ集める。置換後にパス修飾子があれば既存のModifyFilename/ResolveFilenameへ戻り、解決済みPathBuf列を元コマンドから分離して再利用する。無名の:p/:h有効性は各置換をまたいで集約する。I/Oや履歴更新をEngineの純粋置換helperへ入れない。
+- 固定Nativeのmodify_fnameはbackslashを見て区切りを飛ばさない。最初の同一byteを使い、閉じ区切り不足ではsuffixをliteralにする。式置換の明示拒否は既存設計に従う。非ASCII区切りや未対応Regex/名前環境は完了を主張しない。Native argv/通常edit/PTYで観測を広げたときに見直す。
+- 新shell比較の不正UTF8 argvでex-driverのenv::argsがpanicした。検証用driverもargs_osを使う。旧入力/期待は変えない。新PTYのeditでは差分描画により既存のeが再送されず、ANSIを除くだけではtargetを見つけられなかった。元失敗を保持し、既存vt100投影driverで画面セルを判定する。同じ入力/期待byte/10秒期限を維持する。

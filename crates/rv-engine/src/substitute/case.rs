@@ -51,6 +51,23 @@ impl State {
         text: &rv_core::ByteText,
         capture: bool,
     ) {
+        self.append_mode(output, text, capture, false);
+    }
+    pub(super) fn append_string(
+        &mut self,
+        output: &mut rv_core::ByteText,
+        text: &rv_core::ByteText,
+        capture: bool,
+    ) {
+        self.append_mode(output, text, capture, true);
+    }
+    fn append_mode(
+        &mut self,
+        output: &mut rv_core::ByteText,
+        text: &rv_core::ByteText,
+        capture: bool,
+        string_mode: bool,
+    ) {
         let mut previous = false;
         let mut characters = text.as_str().char_indices().peekable();
         while let Some((at, c)) = characters.next() {
@@ -72,19 +89,32 @@ impl State {
                     .map_or(c, |mode| mode.convert(c));
                 output.push(converted);
             } else {
-                let skip = if capture {
+                let skip = if capture && !string_mode {
                     matches!(c, '\n' | '\r' | '\\')
                 } else {
                     previous && rv_core::is_composing(c)
                 };
                 if !skip && let Some(mode) = self.one.take().or(self.all) {
-                    write_quoted(output, &mode.convert(c).to_string().into());
+                    write(output, &mode.convert(c).to_string().into(), string_mode);
                 } else {
-                    write_quoted(output, &text.slice(at..at + c.len_utf8()));
+                    let scalar = if capture && string_mode && text.raw_byte_at(at).is_some() {
+                        c.to_string().into()
+                    } else {
+                        text.slice(at..at + c.len_utf8())
+                    };
+                    write(output, &scalar, string_mode);
                 }
             }
             previous = true;
         }
+    }
+}
+
+fn write(output: &mut rv_core::ByteText, text: &rv_core::ByteText, string_mode: bool) {
+    if string_mode {
+        output.push_text(text);
+    } else {
+        write_quoted(output, text);
     }
 }
 

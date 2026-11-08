@@ -110,49 +110,15 @@ pub(crate) fn expand(
             at += used + 1;
             continue;
         }
-        let mut io_used = usize::from(suffix.starts_with(":p")) * 2;
-        while suffix
-            .as_bytes()
-            .get(io_used..io_used + 2)
-            .is_some_and(|pair| pair[0] == b':' && b".~8".contains(&pair[1]))
-        {
-            io_used += 2;
-        }
-        if unnamed && !(suffix.starts_with(":p") && suffix[io_used..].starts_with(":h")) {
-            return Err("無名バッファのファイル名には:p:hが必要です".into());
-        }
-        if io_used > 0 {
-            let Some(path) = resolved.next() else {
-                return Ok(Expansion::Modify(
-                    OsString::from_vec(value).into(),
-                    suffix[..io_used].into(),
-                ));
-            };
-            value = path.as_os_str().as_bytes().to_vec();
-        }
-        let suffix = &suffix[io_used..];
-        let (mut value, lexical_used) = crate::filename::lexical_modifiers_bytes(&value, suffix);
-        let suffix = &suffix[lexical_used..];
-        let quote_used = if suffix.starts_with(":S") {
-            let mut quoted = vec![b'\''];
-            for byte in value {
-                if byte == b'\'' {
-                    quoted.extend_from_slice(b"'\\''");
-                } else {
-                    quoted.push(byte);
+        let (value, modifiers_used) =
+            match crate::filename::modify(editor, &value, suffix, &mut resolved, unnamed)? {
+                crate::filename::Modified::Ready(value, used) => (value, used),
+                crate::filename::Modified::Io(path, modifiers) => {
+                    return Ok(Expansion::Modify(path, modifiers));
                 }
-            }
-            quoted.push(b'\'');
-            value = quoted;
-            2
-        } else {
-            0
-        };
-        if value.is_empty() {
-            return Err("ファイル名の展開結果が空です".into());
-        }
+            };
         append(&mut output, &value);
-        at += used + io_used + lexical_used + quote_used;
+        at += used + modifiers_used;
     }
     Ok(Expansion::Ready(OsString::from_vec(output)))
 }

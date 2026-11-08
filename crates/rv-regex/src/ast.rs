@@ -20,8 +20,12 @@ const POSIX_NAMES: &[&str] = &[
     "keyword",
     "fname",
 ];
-fn buffer_character(character: char) -> char {
-    if character == '\n' { '\0' } else { character }
+fn buffer_character(character: char, string_mode: bool) -> char {
+    if character == '\n' && !string_mode {
+        '\0'
+    } else {
+        character
+    }
 }
 // Fixed Native recognizes only these range spellings as builtin classes.
 fn collection_width(source: &str) -> Option<usize> {
@@ -244,6 +248,7 @@ struct Lexer<'a> {
     mode: Mode,
     case: Case,
     upper: bool,
+    string_mode: bool,
 }
 impl Lexer<'_> {
     fn error(&self, message: &'static str) -> Error {
@@ -424,6 +429,10 @@ impl Lexer<'_> {
                         return Err(self.error("文字クラス内の数値指定は未対応です"));
                     }
                     'n' => {
+                        if self.string_mode {
+                            items.push(ClassItem::Char('\n'));
+                            continue;
+                        }
                         let before_range = items.len() > 1
                             && items.last() == Some(&ClassItem::Char('-'))
                             && !quoted_dashes.contains(&(items.len() - 1));
@@ -458,7 +467,7 @@ impl Lexer<'_> {
             if quoted && c == '-' {
                 quoted_dashes.insert(items.len());
             }
-            items.push(ClassItem::Char(buffer_character(c)));
+            items.push(ClassItem::Char(buffer_character(c, self.string_mode)));
             let mut previous = c;
             while self
                 .peek()
@@ -656,7 +665,7 @@ impl Lexer<'_> {
             '~' | '&' => return Err(self.error("このパターン構文は未対応です")),
             c => {
                 self.upper |= crate::posix::is_upper(c);
-                Token::Atom(Expr::Literal(buffer_character(c)))
+                Token::Atom(Expr::Literal(buffer_character(c, self.string_mode)))
             }
         })
     }
@@ -784,7 +793,7 @@ impl Lexer<'_> {
                     _ => {}
                 }
                 let token = if self.magic(c) {
-                    Token::Atom(Expr::Literal(buffer_character(c)))
+                    Token::Atom(Expr::Literal(buffer_character(c, self.string_mode)))
                 } else {
                     self.special(c)?
                 };
@@ -794,7 +803,7 @@ impl Lexer<'_> {
                     self.special(c)?
                 } else {
                     self.upper |= crate::posix::is_upper(c);
-                    Token::Atom(Expr::Literal(buffer_character(c)))
+                    Token::Atom(Expr::Literal(buffer_character(c, self.string_mode)))
                 };
                 let token = if matches!(token, Token::Star(_)) {
                     Token::Star(true)
@@ -1017,12 +1026,16 @@ fn pack(mut nodes: Vec<Expr>) -> Expr {
     }
 }
 pub fn parse(pattern: &str) -> Result<Ast, Error> {
+    parse_mode(pattern, false)
+}
+pub(super) fn parse_mode(pattern: &str, string_mode: bool) -> Result<Ast, Error> {
     let mut lexer = Lexer {
         text: pattern,
         at: 0,
         mode: Mode::Magic,
         case: Case::Options,
         upper: false,
+        string_mode,
     };
     let (tokens, offsets) = lexer.tokens()?;
     let mut parser = Parser {

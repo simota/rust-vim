@@ -35,13 +35,20 @@ struct Replacement {
 }
 impl Replacement {
     fn compile(source: &str, previous: Option<&str>) -> Result<Self, String> {
+        Self::compile_mode(source, previous, false)
+    }
+    fn compile_mode(
+        source: &str,
+        previous: Option<&str>,
+        string_mode: bool,
+    ) -> Result<Self, String> {
         if source.starts_with(r"\=") {
             return Err("式置換（\\=）は未対応です".into());
         }
         let mut expanded = String::new();
         let mut chars = source.chars();
         while let Some(c) = chars.next() {
-            if c == '~' {
+            if c == '~' && !string_mode {
                 expanded.push_str(previous.unwrap_or(""));
             } else {
                 expanded.push(c);
@@ -65,11 +72,11 @@ impl Replacement {
                 match chars.next() {
                     Some(c @ '0'..='9') => Some(c as usize - '0' as usize),
                     Some('r') => {
-                        literal.push('\n');
+                        literal.push(if string_mode { '\r' } else { '\n' });
                         None
                     }
                     Some('n') => {
-                        literal.push('\0');
+                        literal.push(if string_mode { '\n' } else { '\0' });
                         None
                     }
                     Some('t') => {
@@ -117,6 +124,24 @@ impl Replacement {
             parts,
         })
     }
+    fn render_string(&self, found: &rv_regex::Match, snapshot: &rv_core::Snapshot) -> ByteText {
+        let mut output = ByteText::from("");
+        let mut state = case::State::default();
+        for part in &self.parts {
+            match part {
+                ReplacementPart::Case(control) => state.control(*control),
+                ReplacementPart::Literal(text) => {
+                    state.append_string(&mut output, &text.as_str().into(), false)
+                }
+                ReplacementPart::Capture(group) => {
+                    if let Some(text) = found.capture(snapshot, *group) {
+                        state.append_string(&mut output, &text, true);
+                    }
+                }
+            }
+        }
+        output
+    }
     fn render(&self, found: &rv_regex::Match, snapshot: &rv_core::Snapshot) -> ByteText {
         self.render_capture(found, snapshot, false)
     }
@@ -163,6 +188,71 @@ fn native_offset(text: &ByteText, at: usize) -> usize {
         } else {
             at - boundary
         }
+}
+
+impl Editor {
+    /// filename用の文字列置換。buffer・検索・置換履歴は変更しない。
+    pub fn substitute_filename(
+        &self,
+        name: &[u8],
+        pattern: &str,
+        replacement: &str,
+        global: bool,
+    ) -> Result<Vec<u8>, String> {
+        let name = &name[..name
+            .iter()
+            .position(|byte| *byte == 0)
+            .unwrap_or(name.len())];
+        let text = ByteText::from_bytes(name);
+        let snapshot = rv_core::Buffer::with_empty_buffer(text.clone(), false).snapshot();
+        let regex = rv_regex::Regex::compile_string(
+            pattern,
+            rv_regex::CompileOptions {
+                ignore_case: matches!(self.option("ignorecase"), Some(OptionValue::Bool(true))),
+                ..Default::default()
+            },
+        )
+        .map_err(|error| error.to_string())?;
+        let replacement = Replacement::compile_mode(replacement, None, true)?;
+        let mut output = Vec::new();
+        let mut copied = 0;
+        let mut at = 0;
+        let mut zero_width = None;
+        while let Some(found) = regex
+            .find(&snapshot, at, None)
+            .map_err(|error| error.to_string())?
+        {
+            if found.range.is_empty() {
+                if zero_width == Some(found.range.start) {
+                    let Some(c) = text.as_str()[found.range.end..].chars().next() else {
+                        break;
+                    };
+                    at = found.range.end
+                        + if snapshot.overlong_ascii_at(found.range.end).is_some() {
+                            4
+                        } else {
+                            c.len_utf8()
+                        };
+                    continue;
+                }
+                zero_width = Some(found.range.start);
+            }
+            let begin = native_offset(&text, found.range.start);
+            let end = native_offset(&text, found.range.end);
+            output.extend_from_slice(&name[copied..begin]);
+            output.extend_from_slice(&replacement.render_string(&found, &snapshot).to_bytes());
+            copied = end;
+            at = found.range.end;
+            if !global || at >= text.len() {
+                break;
+            }
+        }
+        output.extend_from_slice(&name[copied..]);
+        if let Some(end) = output.iter().position(|byte| *byte == 0) {
+            output.truncate(end);
+        }
+        Ok(output)
+    }
 }
 
 impl Editor {

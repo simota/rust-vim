@@ -1,0 +1,103 @@
+use rv_engine::{Editor, OptionValue};
+#[test]
+fn string_filename_replacement_has_no_buffer_newline_or_tilde_semantics() {
+    let e = Editor::default();
+    assert_eq!(
+        e.substitute_filename(b"foo.foo", "foo", "~&", false)
+            .unwrap(),
+        b"~foo.foo"
+    );
+    assert_eq!(
+        e.substitute_filename(b"foo.foo", "foo", "X", true).unwrap(),
+        b"X.X"
+    );
+    assert_eq!(
+        e.substitute_filename(b"ab", ".", r"\r\n", false).unwrap(),
+        b"\r\nb"
+    );
+}
+#[test]
+fn string_search_spans_newlines_and_keeps_anchors_at_string_boundaries() {
+    let e = Editor::default();
+    assert_eq!(
+        e.substitute_filename(b"a\nb", ".", "X", true).unwrap(),
+        b"XXX"
+    );
+    assert_eq!(
+        e.substitute_filename(b"a\nb", "^", "X", true).unwrap(),
+        b"Xa\nb"
+    );
+    assert_eq!(
+        e.substitute_filename(b"a\nb", "$", "X", true).unwrap(),
+        b"a\nbX"
+    );
+    assert_eq!(
+        e.substitute_filename(b"a\nb", r"[^\n]", "X", true).unwrap(),
+        b"X\nX"
+    );
+    assert_eq!(
+        e.substitute_filename(b"a\nb", r"[\n]", "X", true).unwrap(),
+        b"aXb"
+    );
+}
+#[test]
+fn filename_substitution_uses_ignorecase_but_never_smartcase_or_editor_history() {
+    let mut e = Editor::with_text("body".into());
+    e.set_search_pattern("kept".into());
+    e.set_option("ignorecase", OptionValue::Bool(true)).unwrap();
+    e.set_option("smartcase", OptionValue::Bool(true)).unwrap();
+    assert_eq!(
+        e.substitute_filename(b"foo", "FOO", "X", false).unwrap(),
+        b"X"
+    );
+    assert_eq!(
+        e.register(rv_engine::RegisterName::new('/').unwrap())
+            .map(|r| r.text.as_str().to_owned()),
+        Some("kept".to_owned())
+    );
+    assert_eq!(e.buffer().text(), "body");
+    assert!(!e.is_modified());
+}
+#[test]
+fn string_replacements_keep_captures_raw_bytes_case_controls_and_zero_width_progress() {
+    let e = Editor::default();
+    assert_eq!(
+        e.substitute_filename(b"ab", r"\(a\)", r"\U\1\E&", false)
+            .unwrap(),
+        b"Aab"
+    );
+    assert_eq!(
+        e.substitute_filename(b"ab", "", "X", true).unwrap(),
+        b"XaXbX"
+    );
+    assert_eq!(
+        e.substitute_filename(b"\xff.txt", "txt", "raw", false)
+            .unwrap(),
+        b"\xff.raw"
+    );
+    assert!(e.substitute_filename(b"foo", ".", r"\=1+1", false).is_err());
+}
+#[test]
+fn string_collections_and_empty_match_progress_use_native_overlong_character_boundaries() {
+    let e = Editor::default();
+    assert_eq!(
+        e.substitute_filename(b"\xc0\x8a.foo", "", "X", true)
+            .unwrap(),
+        b"X\xc0\x8aX.XfXoXoX"
+    );
+    assert_eq!(
+        e.substitute_filename(b"\xc0\x8a.foo", r"[^\n]", "X", false)
+            .unwrap(),
+        b"\xc0\x8aXfoo"
+    );
+    assert_eq!(
+        e.substitute_filename(b"\xc0\x8a.foo", r"[\n]", "X", false)
+            .unwrap(),
+        b"X.foo"
+    );
+    assert_eq!(
+        e.substitute_filename(b"\xc0\x8a.foo", r"\n", "X", false)
+            .unwrap(),
+        b"\xc0\x8a.foo"
+    );
+}

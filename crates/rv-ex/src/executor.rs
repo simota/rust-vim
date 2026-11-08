@@ -460,38 +460,29 @@ fn filename(editor: &Editor, argument: &str, resolved: &[PathBuf]) -> Result<Fil
                         .to_owned()
                 };
                 let suffix: String = chars.clone().collect();
-                let mut io_used = usize::from(suffix.starts_with(":p")) * 2;
-                while suffix
-                    .as_bytes()
-                    .get(io_used..io_used + 2)
-                    .is_some_and(|pair| pair[0] == b':' && b".~8".contains(&pair[1]))
-                {
-                    io_used += 2;
-                }
-                let (value, suffix, absolute_used) = if io_used > 0 {
-                    let Some(path) = resolved.next() else {
-                        return Ok(if &suffix[..io_used] == ":p" {
-                            Filename::Resolve(value.as_str().into())
+                let (value, used) = match crate::filename::modify(
+                    editor,
+                    value.as_bytes(),
+                    &suffix,
+                    &mut resolved,
+                    false,
+                )? {
+                    crate::filename::Modified::Ready(value, used) => (
+                        String::from_utf8(value).map_err(|_| "ファイル名をUTF-8で表せません")?,
+                        used,
+                    ),
+                    crate::filename::Modified::Io(path, modifiers) => {
+                        return Ok(if modifiers == ":p" {
+                            Filename::Resolve(path)
                         } else {
-                            Filename::Modify(value.as_str().into(), suffix[..io_used].into())
+                            Filename::Modify(path, modifiers)
                         });
-                    };
-                    (
-                        path.to_str().ok_or("ファイル名をUTF-8で表せません")?,
-                        &suffix[io_used..],
-                        io_used,
-                    )
-                } else {
-                    (value.as_str(), suffix.as_str(), 0)
+                    }
                 };
-                let (value, used) = crate::filename::lexical_modifiers(value, suffix);
-                if value.is_empty() {
-                    return Err("ファイル名の展開結果が空です".into());
-                }
-                if absolute_used + used == 0 && suffix.starts_with(':') {
+                if used == 0 && suffix.starts_with(':') {
                     return Err("このファイル名の修飾子には未対応です".into());
                 }
-                for _ in 0..absolute_used + used {
+                for _ in suffix[..used].chars() {
                     chars.next();
                 }
                 for (at, c) in value.char_indices() {

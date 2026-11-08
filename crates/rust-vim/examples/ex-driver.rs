@@ -229,7 +229,7 @@ impl Driver {
     }
 }
 fn main() -> io::Result<()> {
-    let args: Vec<_> = env::args().collect();
+    let args: Vec<_> = env::args_os().collect();
     let mut driver = Driver::default();
     let mut key_delay = Duration::ZERO;
     let mut finish_wait = Duration::ZERO;
@@ -256,7 +256,8 @@ fn main() -> io::Result<()> {
     let mut finish_visual_observation = false;
     let mut physical_keys = false;
     let mut time_steps: Option<std::collections::BTreeMap<usize, isize>> = None;
-    let keys = if args.get(3).map(String::as_str) == Some("--commands") {
+    let keys = if args.get(3).map(|arg| arg.as_os_str()) == Some(std::ffi::OsStr::new("--commands"))
+    {
         let program: serde_json::Value = serde_json::from_str(&input)?;
         observe_message = program["observe_message"].as_bool().unwrap_or(false);
         observed_options = program

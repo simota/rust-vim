@@ -3,6 +3,7 @@ set -eu
 cargo build --workspace --all-features --locked
 cargo build -p rv-engine --example diff-driver --example mark-driver --example byte-motion-driver --locked
 cargo build -p rust-vim --example codec-driver --example byte-view-driver --example byte-regex-driver --locked
+cargo build -p rust-vim --example filename-substitution-driver --locked
 cargo build -p rust-vim --example clipboard-driver --example ex-driver --example filename-driver --example filename-modifier-driver --example environment-driver --example glob-driver --example glob-path-driver --example shell-glob-driver --example filename-selection-driver --example filename-pattern-driver --example shell-option-driver --example shell-command-driver --example filter-command-driver --example input-driver --example terminal-settings-driver --example named-input-driver --example raw-input-driver --example terminal-app-driver --example cooked-terminal-driver --example ambiwidth-screen --example command-screen --example history-screen --example history-time-driver --example regex-driver --example posix-driver --example incsearch-driver --example keyword-driver --locked
 cargo fmt --all --check
 cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
@@ -34,10 +35,14 @@ python3 scripts/pty-filter.py
 python3 scripts/pty-cooked-terminal.py
 python3 scripts/pty-raw-input.py
 python3 scripts/differential-shell.py
+python3 scripts/differential-filename-substitution.py
+python3 scripts/differential-shell-substitution.py
+python3 scripts/differential-edit-substitution.py
 python3 scripts/differential-shell-filenames.py
 python3 scripts/differential-shell-name-validity.py
 python3 scripts/differential-shell-cursor.py
 python3 scripts/pty-shell.py
+python3 scripts/pty-filename-substitution.py
 python3 scripts/pty-shell-unnamed.py
 python3 scripts/pty-undolist-screen.py
 python3 scripts/pty-search.py

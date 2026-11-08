@@ -102,6 +102,7 @@ impl Runtime<'_> {
 
 #[derive(Clone, Debug)]
 pub(super) struct WordNfa {
+    string_mode: bool,
     regstart: Option<char>,
     native_start: Option<char>,
     nfa: NFA,
@@ -185,6 +186,7 @@ impl Active {
 }
 #[derive(Clone)]
 struct Context<'a> {
+    string_mode: bool,
     cursor: SnapshotCursor<'a>,
     snapshot: &'a Snapshot,
     alias: Option<u8>,
@@ -204,7 +206,13 @@ fn class(keyword: KeywordSet, c: char) -> u32 {
     if c == '\n' { 0 } else { keyword.class(c) }
 }
 impl<'a> Context<'a> {
-    fn new(snapshot: &'a Snapshot, start: usize, final_newline: bool, keyword: KeywordSet) -> Self {
+    fn new(
+        snapshot: &'a Snapshot,
+        start: usize,
+        final_newline: bool,
+        keyword: KeywordSet,
+        string_mode: bool,
+    ) -> Self {
         let virtual_end = start > snapshot.len_bytes();
         let mut position = if virtual_end { 0 } else { start };
         let mut previous_byte = virtual_end.then_some(b'\n');
@@ -217,7 +225,13 @@ impl<'a> Context<'a> {
                 .checked_sub(4)
                 .and_then(|at| snapshot.overlong_ascii_at(at));
             let character = alias
-                .map(|value| char::from(if value == 10 { 0 } else { value }))
+                .map(|value| {
+                    char::from(if value == 10 && !string_mode {
+                        0
+                    } else {
+                        value
+                    })
+                })
                 .unwrap_or_else(|| prefix.chars().next_back().expect("previous character"));
             if position == start {
                 previous_byte = prefix.as_bytes().last().copied();
@@ -241,6 +255,7 @@ impl<'a> Context<'a> {
             }
         }
         let mut context = Self {
+            string_mode,
             cursor: SnapshotCursor::new(snapshot, start.min(snapshot.len_bytes()), final_newline),
             snapshot,
             alias: None,
@@ -286,7 +301,11 @@ impl<'a> Context<'a> {
         let character = if self.alias == Some(0) {
             '\n'
         } else if let Some(value) = self.alias {
-            char::from(if value == 10 { 0 } else { value })
+            char::from(if value == 10 && !self.string_mode {
+                0
+            } else {
+                value
+            })
         } else {
             self.cursor.text()[self.at - self.cursor.offset()..]
                 .chars()
@@ -591,6 +610,7 @@ impl WordNfa {
             })
             .collect();
         Ok(Self {
+            string_mode: false,
             regstart: None,
             native_start: None,
             source_slots,
@@ -599,6 +619,10 @@ impl WordNfa {
             keyword,
             guards,
         })
+    }
+    pub fn with_string_mode(mut self, string_mode: bool) -> Self {
+        self.string_mode = string_mode;
+        self
     }
     pub fn with_regstart(mut self, regstart: Option<char>) -> Self {
         self.regstart = regstart;
@@ -1116,8 +1140,13 @@ impl WordNfa {
     ) -> Result<Option<Vec<Option<usize>>>, Error> {
         let mut current = Active::new(self.nfa.states().len());
         let mut next = Active::new(self.nfa.states().len());
-        let mut context =
-            Context::new(runtime.snapshot, run.start, run.final_newline, self.keyword);
+        let mut context = Context::new(
+            runtime.snapshot,
+            run.start,
+            run.final_newline,
+            self.keyword,
+            self.string_mode,
+        );
         let mut empty = vec![None; self.nfa.group_info().slot_len()];
         self.seed(&mut empty, &run.bindings);
         let mut step = Step {
