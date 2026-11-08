@@ -238,6 +238,7 @@ struct Context<'a> {
     cursor: SnapshotCursor<'a>,
     snapshot: &'a Snapshot,
     alias: Option<(u32, usize)>,
+    invalid: bool,
     at: usize,
     length: usize,
     previous_byte: Option<u8>,
@@ -307,6 +308,7 @@ impl<'a> Context<'a> {
             cursor: SnapshotCursor::new(snapshot, start.min(snapshot.len_bytes()), final_newline),
             snapshot,
             alias: None,
+            invalid: false,
             at: start,
             length: snapshot.len_bytes() + usize::from(final_newline),
             previous_byte,
@@ -343,6 +345,7 @@ impl<'a> Context<'a> {
     fn read_rune(&mut self) {
         if self.at == self.length {
             self.alias = None;
+            self.invalid = false;
             self.after = 0;
             self.composing = false;
             self.next_composing = false;
@@ -350,6 +353,7 @@ impl<'a> Context<'a> {
             return;
         }
         self.alias = self.snapshot.raw_utf8_at(self.at);
+        self.invalid = self.alias.is_none() && self.snapshot.raw_byte_at(self.at).is_some();
         let character = if self.alias.is_some_and(|(value, _)| value == 0) {
             '\n'
         } else if let Some((value, _)) = self.alias {
@@ -416,7 +420,7 @@ impl<'a> Context<'a> {
         }
     }
     fn cluster_end(&self) -> usize {
-        if self.alias.is_some_and(|(value, _)| value == 0) {
+        if self.invalid || self.alias.is_some_and(|(value, _)| value == 0) {
             return self.rune_end;
         }
         let mut cursor = self.cursor.clone();

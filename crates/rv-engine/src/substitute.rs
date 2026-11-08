@@ -658,31 +658,32 @@ impl Editor {
 }
 
 pub(super) fn lowercase_text(text: &ByteText) -> ByteText {
-    fn scalar(bytes: &[u8], at: usize) -> (char, usize) {
+    fn scalar(bytes: &[u8], at: usize) -> (u32, usize) {
         let first = bytes[at];
-        if matches!(first, 0xc0 | 0xc1)
-            && bytes.get(at + 1).is_some_and(|b| (0x80..=0xbf).contains(b))
-        {
-            return (char::from(((first & 1) << 6) | (bytes[at + 1] & 63)), 2);
-        }
         let width = match first {
-            0xc2..=0xdf => 2,
+            0xc0..=0xdf => 2,
             0xe0..=0xef => 3,
-            0xf0..=0xf4 => 4,
-            _ => 1,
+            0xf0..=0xf7 => 4,
+            0xf8..=0xfb => 5,
+            0xfc..=0xfd => 6,
+            _ => return (u32::from(first), 1),
         };
         if let Some(part) = bytes.get(at..at + width)
-            && let Ok(text) = std::str::from_utf8(part)
+            && part[1..].iter().all(|byte| (0x80..=0xbf).contains(byte))
         {
-            return (text.chars().next().unwrap(), width);
+            let mut value = u32::from(first & (0x7f >> width));
+            for byte in &part[1..] {
+                value = (value << 6) | u32::from(byte & 63);
+            }
+            return (value, width);
         }
-        (char::from(first), 1)
+        (u32::from(first), 1)
     }
     fn composing_width(bytes: &[u8], at: usize) -> usize {
         let mut width = scalar(bytes, at).1;
         while at + width < bytes.len() {
             let (next, length) = scalar(bytes, at + width);
-            if !rv_core::is_composing(next) {
+            if !char::from_u32(next).is_some_and(rv_core::is_composing) {
                 break;
             }
             width += length;
@@ -695,14 +696,20 @@ pub(super) fn lowercase_text(text: &ByteText) -> ByteText {
     while remaining > 0 && at < bytes.len() {
         remaining = remaining.saturating_sub(composing_width(&bytes, at));
         let (before, width) = scalar(&bytes, at);
-        let after = case::Case::Lower.convert(before);
+        let after = char::from_u32(before).map_or(before, |c| case::Case::Lower.convert(c) as u32);
         if before != after {
-            if before < '\u{80}' && after < '\u{80}' {
+            if before < 0x80 && after < 0x80 {
                 // Native swapcharのASCII経路は元の先頭byteだけを書き換える。
                 bytes[at] = after as u8;
             } else {
                 let mut encoded = [0; 4];
-                bytes.splice(at..at + width, after.encode_utf8(&mut encoded).bytes());
+                bytes.splice(
+                    at..at + width,
+                    char::from_u32(after)
+                        .expect("converted scalar")
+                        .encode_utf8(&mut encoded)
+                        .bytes(),
+                );
             }
         }
         at += composing_width(&bytes, at);

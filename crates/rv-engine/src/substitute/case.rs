@@ -89,7 +89,7 @@ impl State {
                 if !skip && let Some(mode) = self.one.take().or(self.all) {
                     write(output, &mode.convert(c).to_string().into(), string_mode);
                 } else {
-                    let scalar = if capture && string_mode && text.raw_byte_at(at).is_some() {
+                    let scalar = if capture && text.raw_byte_at(at).is_some() {
                         c.to_string().into()
                     } else {
                         text.slice(at..at + c.len_utf8())
