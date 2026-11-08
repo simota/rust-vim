@@ -19,46 +19,64 @@ pub struct Line<'a> {
 /// 文字境界用の投影。元ropeと位置集合は保存・検索へそのまま渡す。
 pub(super) struct BoundaryLine {
     text: Rope,
-    source: Vec<usize>,
-    logical: Vec<usize>,
+    source: Vec<std::ops::Range<usize>>,
+    logical: Vec<std::ops::Range<usize>>,
 }
 impl BoundaryLine {
-    fn new(slice: RopeSlice<'_>, aliases: &[(usize, u8)]) -> Self {
+    fn new(slice: RopeSlice<'_>, aliases: &[(usize, u32, usize)]) -> Self {
         let mut text = Rope::from(slice);
-        for &(byte, value) in aliases.iter().rev() {
+        let mut source = Vec::with_capacity(aliases.len());
+        let mut logical = Vec::with_capacity(aliases.len());
+        let mut removed = 0;
+        for &(byte, value, length) in aliases {
+            // Native attaches composing marks even to controls and non-scalars.
+            let c = char::from_u32(value)
+                .filter(|c| !c.is_control())
+                .unwrap_or('A');
+            let at = byte - removed;
+            source.push(byte..byte + length);
+            logical.push(at..at + c.len_utf8());
+            removed += length - c.len_utf8();
+        }
+        for (&(byte, value, length), projected) in aliases.iter().zip(&logical).rev() {
             let character = text.byte_to_char(byte);
-            text.remove(character..character + 2);
-            // Native attaches composing marks even to overlong controls.
-            let boundary_value = if value.is_ascii_control() {
-                b'A'
-            } else {
-                value
-            };
-            text.insert(
-                character,
-                char::from(boundary_value).encode_utf8(&mut [0; 4]),
-            );
+            let end = text.byte_to_char(byte + length);
+            text.remove(character..end);
+            let c = char::from_u32(value)
+                .filter(|c| !c.is_control())
+                .unwrap_or('A');
+            debug_assert_eq!(c.len_utf8(), projected.len());
+            text.insert(character, c.encode_utf8(&mut [0; 4]));
         }
         Self {
             text,
-            source: aliases.iter().map(|&(byte, _)| byte).collect(),
-            logical: aliases
-                .iter()
-                .enumerate()
-                .map(|(n, &(byte, _))| byte - 3 * n)
-                .collect(),
+            source,
+            logical,
         }
     }
     fn logical_offset(&self, source: usize) -> usize {
-        let before = self.source.partition_point(|&byte| byte < source);
-        if before > 0 && source < self.source[before - 1] + 4 {
-            self.logical[before - 1]
+        let before = self.source.partition_point(|range| range.start < source);
+        if before == 0 {
+            return source;
+        }
+        let previous = before - 1;
+        if source < self.source[previous].end {
+            self.logical[previous].start
         } else {
-            source - 3 * before
+            source - self.source[previous].end + self.logical[previous].end
         }
     }
     fn source_offset(&self, logical: usize) -> usize {
-        logical + 3 * self.logical.partition_point(|&byte| byte < logical)
+        let before = self.logical.partition_point(|range| range.start < logical);
+        if before == 0 {
+            return logical;
+        }
+        let previous = before - 1;
+        if logical < self.logical[previous].end {
+            self.source[previous].start
+        } else {
+            logical - self.logical[previous].end + self.source[previous].end
+        }
     }
     fn line(&self) -> Line<'_> {
         static EMPTY: OnceLock<BTreeSet<usize>> = OnceLock::new();
@@ -85,20 +103,32 @@ impl Buffer {
     }
     pub fn line_content(&self, index: usize) -> Option<Line<'_>> {
         let mut line = self.unmapped_line(index)?;
-        if !self.raw.is_empty() {
+        if !self.raw.is_empty() || !self.c1_controls.is_empty() {
             let views = self.line_views.get_or_init(|| {
-                let mut aliases: BTreeMap<usize, Vec<(usize, u8)>> = BTreeMap::new();
+                let mut aliases: BTreeMap<usize, Vec<(usize, u32, usize)>> = BTreeMap::new();
                 for &byte in self.raw.iter() {
                     let first = self.rope.char(self.rope.byte_to_char(byte));
-                    if !matches!(first, 'À' | 'Á') {
+                    if !(0xc0..=0xfd).contains(&(first as u32)) {
                         continue;
                     }
                     let row = self.rope.byte_to_line(byte);
                     let source = self.unmapped_line(row).unwrap();
                     let at = byte - source.start;
-                    if let Some(value) = source.overlong_ascii_at(at) {
-                        aliases.entry(row).or_default().push((at, value));
+                    if let Some((value, length)) = source.raw_utf8_at(at) {
+                        aliases.entry(row).or_default().push((at, value, length));
                     }
+                }
+                for &at in self.c1_controls.iter() {
+                    let row = self.rope.byte_to_line(at);
+                    let c = self.rope.char(self.rope.byte_to_char(at));
+                    aliases.entry(row).or_default().push((
+                        at - self.rope.line_to_byte(row),
+                        c as u32,
+                        c.len_utf8(),
+                    ));
+                }
+                for entries in aliases.values_mut() {
+                    entries.sort_unstable();
                 }
                 aliases
                     .into_iter()
@@ -139,13 +169,24 @@ impl<'a> Line<'a> {
             let c = chars.next()?;
             let byte = offset;
             offset += c.len_utf8();
-            let c = if let Some(value) = self.overlong_ascii_at(byte) {
-                offset += chars.next().unwrap().len_utf8();
-                char::from(value)
+            let c = if let Some((value, length)) = self.raw_utf8_at(byte) {
+                for _ in 1..length / 2 {
+                    chars.next().unwrap();
+                }
+                offset = byte + length;
+                char::from_u32(value).unwrap_or('\u{fffd}')
             } else {
                 c
             };
             Some((byte, c))
+        })
+    }
+    /// 完全な原UTF8列の文字値（非スカラーも含む）と格納byte長。
+    pub fn raw_utf8_at(self, byte: usize) -> Option<(u32, usize)> {
+        crate::byte_text::raw_utf8_at(byte, |at| {
+            (at < self.len_bytes())
+                .then(|| self.raw_byte_at(at))
+                .flatten()
         })
     }
     /// 元の2byteが、位置集合では4byteの代理文字として保持されている場合。
@@ -161,12 +202,30 @@ impl<'a> Line<'a> {
     }
     /// 文字値の投影。元のbyte範囲は入力の書記素が保持する。
     pub fn decoded_grapheme<'text>(self, byte: usize, text: Cow<'text, str>) -> Cow<'text, str> {
-        if let Some(value) = self.overlong_ascii_at(byte) {
-            Cow::Owned(format!("{}{}", char::from(value), &text[4..]))
-        } else {
-            text
+        let end = byte + text.len();
+        if self
+            .raw
+            .range(self.start + byte..self.start + end)
+            .next()
+            .is_none()
+        {
+            return text;
         }
+        let mut output = String::with_capacity(text.len());
+        let mut at = 0;
+        while at < text.len() {
+            if let Some((value, length)) = self.raw_utf8_at(byte + at) {
+                output.push(char::from_u32(value).unwrap_or('\u{fffd}'));
+                at += length;
+            } else {
+                let c = text[at..].chars().next().unwrap();
+                output.push(c);
+                at += c.len_utf8();
+            }
+        }
+        Cow::Owned(output)
     }
+
     pub fn is_char_boundary(self, byte: usize) -> bool {
         self.slice.get_byte_slice(byte..byte).is_some()
     }

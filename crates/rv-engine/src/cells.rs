@@ -77,12 +77,15 @@ fn text_cells_with_metrics(
     metrics: TextMetrics,
 ) -> TextCells {
     let columns = metrics.columns;
-    let alias = line.overlong_ascii_at(byte);
+    let alias = line.raw_utf8_at(byte).map(|(value, _)| value);
     let raw = line.raw_byte_at(byte);
     let width = if let Some(value) = alias {
         match value {
             0 => 4,
             1..=31 | 127 => 2,
+            128..=159 => 4,
+            value if native_unprintable(value) => 6,
+            0x110000.. => 1,
             _ => metrics
                 .ambiwidth
                 .width(&line.decoded_grapheme(byte, text.into()))
@@ -94,10 +97,19 @@ fn text_cells_with_metrics(
         4
     } else if text.chars().next().is_some_and(|c| c.is_ascii_control()) {
         2
+    } else if text
+        .chars()
+        .next()
+        .is_some_and(|c| native_unprintable(c as u32))
+    {
+        6
     } else if text.chars().next().is_some_and(char::is_control) {
         4
     } else {
-        metrics.ambiwidth.width(text).max(1)
+        metrics
+            .ambiwidth
+            .width(&line.decoded_grapheme(byte, text.into()))
+            .max(1)
     };
     let multibyte =
         alias.is_some() || (raw.is_none() && text.chars().next().is_some_and(|c| c.len_utf8() > 1));
@@ -108,4 +120,9 @@ fn text_cells_with_metrics(
             && column % usize::from(columns) == usize::from(columns) - 1,
     );
     TextCells { width, head }
+}
+
+/// 固定Vimのutf_printableにある非表示区間。非スカラーの上限外u32は1セル。
+pub fn native_unprintable(value: u32) -> bool {
+    matches!(value, 0x070f | 0x180b..=0x180e | 0x200b..=0x200f | 0x202a..=0x202e | 0x2060..=0x206f | 0xd800..=0xdfff | 0xfeff | 0xfff9..=0xfffb | 0xfffe..=0xffff)
 }

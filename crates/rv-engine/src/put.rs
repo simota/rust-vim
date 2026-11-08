@@ -97,7 +97,11 @@ impl Editor {
                     self.buffers[id].set_change_mark(changed);
                     return;
                 }
-                let byte = if before || line.overlong_ascii_at(pos.byte) == Some(0) {
+                let byte = if before
+                    || line
+                        .raw_utf8_at(pos.byte)
+                        .is_some_and(|(value, _)| value == 0)
+                {
                     pos.byte
                 } else {
                     line.next_boundary(pos.byte).unwrap_or(pos.byte)
@@ -118,7 +122,10 @@ impl Editor {
                         let end = inserted
                             .previous_boundary(inserted.len_bytes())
                             .unwrap_or(0);
-                        if inserted.overlong_ascii_at(end) == Some(0) {
+                        if inserted
+                            .raw_utf8_at(end)
+                            .is_some_and(|(value, _)| value == 0)
+                        {
                             inserted.previous_boundary(end).map_or_else(
                                 || line.previous_boundary(byte).unwrap_or(0),
                                 |previous| byte + previous,

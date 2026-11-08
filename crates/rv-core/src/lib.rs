@@ -106,6 +106,7 @@ pub struct ChangeNotice {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Snapshot {
     raw: Arc<BTreeSet<usize>>,
+    c1_controls: Arc<BTreeSet<usize>>,
     empty: bool,
     rope: Rope,
     version: u64,
@@ -153,6 +154,12 @@ impl Snapshot {
             rope: Rope::from(self.rope.byte_slice(start..end)),
             raw: Arc::new(
                 self.raw
+                    .range(start..end)
+                    .map(|byte| byte - start)
+                    .collect(),
+            ),
+            c1_controls: Arc::new(
+                self.c1_controls
                     .range(start..end)
                     .map(|byte| byte - start)
                     .collect(),
@@ -215,6 +222,7 @@ pub struct Buffer {
     line_views: std::sync::OnceLock<BTreeMap<usize, line::BoundaryLine>>,
     visual_linewise: bool,
     raw: Arc<BTreeSet<usize>>,
+    c1_controls: Arc<BTreeSet<usize>>,
     empty: bool,
     undo: undo::UndoTree,
     last_change: Option<(Snapshot, Pos)>,
@@ -235,6 +243,7 @@ impl Buffer {
         Self {
             rope: snapshot.rope,
             raw: snapshot.raw,
+            c1_controls: snapshot.c1_controls,
             empty: snapshot.empty,
             ..Self::default()
         }
@@ -358,6 +367,7 @@ impl Buffer {
             global_lines: BTreeSet::new(),
             line_views: std::sync::OnceLock::new(),
             visual_linewise: false,
+            c1_controls: Arc::new(text.c1_controls()),
             raw: Arc::new(text.raw),
             empty,
             undo: undo::UndoTree::default(),
@@ -385,6 +395,7 @@ impl Buffer {
     pub fn snapshot(&self) -> Snapshot {
         Snapshot {
             raw: Arc::clone(&self.raw),
+            c1_controls: Arc::clone(&self.c1_controls),
             empty: self.empty,
             rope: self.rope.clone(),
             version: self.version,
@@ -429,6 +440,7 @@ impl Buffer {
             .expect("buffer version overflow");
         let mut rope = self.rope.clone();
         let mut raw = (*self.raw).clone();
+        let mut c1_controls = (*self.c1_controls).clone();
         let mut marks = self.marks.clone();
         for pos in marks.values_mut() {
             pos.byte = self.native_byte_column(*pos).expect("mark line");
@@ -577,6 +589,24 @@ impl Buffer {
                     }
                 })
                 .collect();
+            c1_controls = c1_controls
+                .into_iter()
+                .filter_map(|at| {
+                    if at < edit.range.start {
+                        Some(at)
+                    } else if at >= edit.range.end {
+                        Some(at - edit.range.len() + edit.text.len())
+                    } else {
+                        None
+                    }
+                })
+                .collect();
+            c1_controls.extend(
+                edit.text
+                    .c1_controls()
+                    .into_iter()
+                    .map(|at| at + edit.range.start),
+            );
             raw.extend(edit.text.raw.iter().map(|at| at + edit.range.start));
             rope.remove(start..end);
             rope.insert(start, edit.text.as_str());
@@ -818,6 +848,7 @@ impl Buffer {
         self.empty = empty;
         self.rope = rope;
         self.raw = Arc::new(raw);
+        self.c1_controls = Arc::new(c1_controls);
         self.line_views.take();
         self.version = version_after;
         (notice, lines)

@@ -1370,6 +1370,13 @@ literal高速経路のbyte終端がUTF-8途中/行外となる場合は、以前
 - 状態比較には両側でtest clock=1を使う。Nativeのreadonly警告は通常1002msの入力破棄を伴い、公式test_settime(1)だけでこれを無効化できる。変更したのは新しい388比較だけで、旧コーパスのclock1000は保持する。実端末の警告/遅延は別に完了させる。
 
 
+## 2026-11-08: 原UTF8単位の可変長座標と非スカラーセル
+
+- 原byteを同じ符号位置の代理文字で保持する既存表現を維持し、2byte専用だった境界投影をsource/logicalの範囲へ拡張する。異なる長さの列と合成文字、undo/redo後の再構築を検証する。リテラルC1制御文字にも合成文字を結ぶ。最初のC2高速skipでも長行末尾p99 18.634msとなったため、Buffer/SnapshotへC1位置集合を共有し、原byte位置と同じくEditで増減・移動する方式へ改める。通常編集で全文を走査しない。
+- Vimはサロゲートをhexで表示する一方、Unicode上限を超えるu32を1セルとしてNative UTF8で端末へ出す。これを通常のRust charへ落とせないため、画面Cellにoptionalの先頭値を保持し、端末境界でbyteへ戻す。Cell.textの置換文字で保存データやレジスタを変更しない。
+- 新motion比較はNative feedkeys xtを使い、移動失敗後も物理打鍵を処理するEngineと条件を揃える。元normal!版5440/169差は保持し、既存6920のnormal!条件や入力を変更しない。新viewはNativeのscreenstringを数値u32列へ変え、不正UnicodeのJSON decodeエラーを回避する。元script/結果を保持し、表示を置換して一致扱いにはしない。
+
+
 ## 2026-11-08: 矩形putの仮想末尾mark
 
 - 元の固定seed10000のcase783は、日x/次行qの幅3の矩形を2pすると]だけがNative[4,7]/Root[4,5]となった。9cf5f99の独立buildでも再現し、今回のUTF8変更より前の不具合と確定した。Native register.cは省略した最後の補完もtotlenへ数えるため、同じ予定byte数を操作markへ残す。

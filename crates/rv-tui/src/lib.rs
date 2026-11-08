@@ -170,7 +170,11 @@ pub fn draw(out: &mut impl Write, previous: Option<&Frame>, frame: &Frame) -> io
                     SetBackgroundColor(Color::Red)
                 )?,
             }
-            queue!(out, Print(&cell.text))?;
+            if cell.native_codepoint.is_some() {
+                out.write_all(&cell.terminal_bytes())?;
+            } else {
+                queue!(out, Print(&cell.text))?;
+            }
         }
     }
     queue!(out, SetAttribute(Attribute::NoReverse), ResetColor)?;

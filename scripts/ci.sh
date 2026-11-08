@@ -1,5 +1,6 @@
 #!/bin/sh
 set -eu
+unset DISPLAY SESSION_MANAGER
 cargo build --workspace --all-features --locked
 cargo build -p rv-engine --example diff-driver --example mark-driver --example byte-motion-driver --locked
 cargo build -p rust-vim --example codec-driver --example byte-view-driver --example byte-regex-driver --locked
@@ -89,6 +90,9 @@ python3 scripts/differential-euc-jp.py
 python3 scripts/differential-codec.py
 python3 scripts/differential-overlong-codec.py
 python3 scripts/differential-overlong-motions.py
+python3 scripts/differential-native-utf8-motions.py
+python3 scripts/differential-native-utf8-view.py
+python3 scripts/pty-native-utf8.py
 python3 scripts/differential-overlong-view.py
 python3 scripts/differential-overlong-regex.py
 python3 scripts/differential-overlong-substitute.py

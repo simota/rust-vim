@@ -78,6 +78,9 @@ impl Painter<'_> {
         }
     }
     fn paint(&mut self, text: &str, width: u16) {
+        self.paint_value(text, width, None);
+    }
+    fn paint_value(&mut self, text: &str, width: u16, native: Option<u32>) {
         if self.row >= self.skip + self.height {
             return;
         }
@@ -85,7 +88,9 @@ impl Painter<'_> {
             self.put(self.col, Cell::new(">", 1));
             self.col += 1;
         } else {
-            self.put(self.col, Cell::new(text, width));
+            let mut cell = Cell::new(text, width);
+            cell.native_codepoint = native;
+            self.put(self.col, cell);
             for offset in 1..width {
                 self.put(self.col + offset, Cell::new("", 0));
             }
@@ -331,8 +336,7 @@ fn draw_line_from(
                 let display = display(text, byte, grapheme);
                 let width = painter.ambiwidth.width(&display).max(1) as u16;
                 if expanded
-                    && (text.overlong_ascii_at(byte).is_some()
-                        || width > painter.cols - painter.col)
+                    && (text.raw_utf8_at(byte).is_some() || width > painter.cols - painter.col)
                 {
                     for character in display.graphemes(true) {
                         painter.prepare(1);
@@ -346,7 +350,11 @@ fn draw_line_from(
                             && painter.col != painter.cols,
                     );
                     painter.prepare(width);
-                    painter.paint(&display, width);
+                    let native = text
+                        .raw_utf8_at(byte)
+                        .map(|(value, _)| value)
+                        .filter(|&value| value > 0x10ffff);
+                    painter.paint_value(&display, width, native);
                     logical_col += usize::from(width) + head;
                 }
             }
@@ -407,17 +415,23 @@ fn draw_line_from(
 }
 
 fn expansion(line: Line<'_>, byte: usize, grapheme: &str) -> bool {
-    if let Some(value) = line.overlong_ascii_at(byte) {
-        value.is_ascii_control()
+    if let Some((value, _)) = line.raw_utf8_at(byte) {
+        value < 32 || (127..=159).contains(&value) || rv_engine::native_unprintable(value)
     } else {
-        line.raw_byte_at(byte).is_some() || grapheme.chars().next().is_some_and(char::is_control)
+        line.raw_byte_at(byte).is_some()
+            || grapheme
+                .chars()
+                .next()
+                .is_some_and(|c| c.is_control() || rv_engine::native_unprintable(c as u32))
     }
 }
 
 fn display<'a>(line: Line<'_>, byte: usize, grapheme: Cow<'a, str>) -> Cow<'a, str> {
-    if let Some(value) = line.overlong_ascii_at(byte) {
-        return if value.is_ascii_control() {
+    if let Some((value, _)) = line.raw_utf8_at(byte) {
+        return if value < 32 || (127..=159).contains(&value) {
             Cow::Owned(format!("<{value:02x}>"))
+        } else if rv_engine::native_unprintable(value) {
+            Cow::Owned(format!("<{value:04x}>"))
         } else {
             line.decoded_grapheme(byte, grapheme)
         };
@@ -432,12 +446,17 @@ fn display<'a>(line: Line<'_>, byte: usize, grapheme: Cow<'a, str>) -> Cow<'a, s
         } else {
             Cow::Owned(format!("^{}", char::from(first as u8 + 64)))
         }
+    } else if rv_engine::native_unprintable(first as u32) {
+        Cow::Owned(format!("<{:04x}>", first as u32))
     } else if first.is_control() {
         Cow::Owned(format!("<{:02x}>", first as u32))
-    } else if grapheme.width() == 0 {
-        Cow::Owned(format!(" {grapheme}"))
     } else {
-        grapheme
+        let grapheme = line.decoded_grapheme(byte, grapheme);
+        if grapheme.width() == 0 {
+            Cow::Owned(format!(" {grapheme}"))
+        } else {
+            grapheme
+        }
     }
 }
 

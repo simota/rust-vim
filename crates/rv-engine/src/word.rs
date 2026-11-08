@@ -50,11 +50,12 @@ impl<'a> Walker<'a> {
         self.items = text
             .graphemes()
             .map(|(byte, g)| {
-                let first = text
-                    .overlong_ascii_at(byte)
-                    .map(char::from)
-                    .unwrap_or_else(|| g.chars().next().expect("grapheme"));
-                (byte, word_class(first))
+                let class = if let Some((value, _)) = text.raw_utf8_at(byte) {
+                    char::from_u32(value).map_or(2, word_class)
+                } else {
+                    word_class(g.chars().next().expect("grapheme"))
+                };
+                (byte, class)
             })
             .collect();
         if text.is_empty() {

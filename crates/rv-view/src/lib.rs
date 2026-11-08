@@ -22,6 +22,7 @@ pub enum Style {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Cell {
     pub text: String,
+    pub native_codepoint: Option<u32>,
     pub width: u16,
     pub style: Style,
 }
@@ -30,9 +31,38 @@ impl Cell {
     pub fn new(text: impl Into<String>, width: u16) -> Self {
         Self {
             text: text.into(),
+            native_codepoint: None,
             width,
             style: Style::Normal,
         }
+    }
+    /// 端末へ送るNative UTF8。非スカラーの先頭値も置換せず保持する。
+    pub fn terminal_bytes(&self) -> Vec<u8> {
+        let Some(mut value) = self.native_codepoint else {
+            return self.text.as_bytes().to_vec();
+        };
+        let width = match value {
+            0..=0x7f => 1,
+            0x80..=0x7ff => 2,
+            0x800..=0xffff => 3,
+            0x10000..=0x1fffff => 4,
+            0x200000..=0x3ffffff => 5,
+            _ => 6,
+        };
+        let mut bytes = vec![0; width];
+        for at in (1..width).rev() {
+            bytes[at] = 0x80 | (value as u8 & 63);
+            value >>= 6;
+        }
+        bytes[0] = if width == 1 {
+            value as u8
+        } else {
+            ((0xffu16 << (8 - width)) as u8) | value as u8
+        };
+        bytes.extend_from_slice(
+            &self.text.as_bytes()[self.text.chars().next().map_or(0, char::len_utf8)..],
+        );
+        bytes
     }
 }
 

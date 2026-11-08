@@ -7,6 +7,14 @@ pub struct ByteText {
     pub(super) raw: BTreeSet<usize>,
 }
 impl ByteText {
+    pub(super) fn c1_controls(&self) -> BTreeSet<usize> {
+        self.utf8
+            .char_indices()
+            .filter_map(|(at, c)| {
+                (('\u{80}'..='\u{9f}').contains(&c) && !self.raw.contains(&at)).then_some(at)
+            })
+            .collect()
+    }
     pub fn from_bytes(bytes: &[u8]) -> Self {
         let mut value = Self {
             utf8: String::new(),
@@ -88,19 +96,17 @@ impl ByteText {
             return Cow::Borrowed(&self.utf8);
         }
         let mut decoded = String::with_capacity(self.utf8.len());
-        let mut characters = self.utf8.char_indices().peekable();
-        while let Some((at, c)) = characters.next() {
-            if self.raw.contains(&at)
-                && matches!(c, 'À' | 'Á')
-                && let Some(&(next, continuation)) = characters.peek()
-                && self.raw.contains(&next)
-                && (0x80..=0xbf).contains(&(continuation as u32))
+        let mut at = 0;
+        while at < self.utf8.len() {
+            if let Some((value, length)) = raw_utf8_at(at, |byte| self.raw_byte_at(byte))
+                && let Some(c) = char::from_u32(value)
             {
-                let value = (((c as u8) & 1) << 6) | ((continuation as u8) & 63);
-                decoded.push(if value == 10 { '\0' } else { char::from(value) });
-                characters.next();
+                decoded.push(if c == '\n' { '\0' } else { c });
+                at += length;
             } else {
+                let c = self.utf8[at..].chars().next().unwrap();
                 decoded.push(c);
+                at += c.len_utf8();
             }
         }
         Cow::Owned(decoded)
@@ -220,4 +226,29 @@ impl From<&String> for ByteText {
     fn from(text: &String) -> Self {
         text.as_str().into()
     }
+}
+
+/// 完全なNative UTF8形を原byteの位置だけから読む。長さは格納表現のbyte数。
+pub(super) fn raw_utf8_at(
+    at: usize,
+    mut raw_byte: impl FnMut(usize) -> Option<u8>,
+) -> Option<(u32, usize)> {
+    let first = raw_byte(at)?;
+    let width = match first {
+        0xc0..=0xdf => 2,
+        0xe0..=0xef => 3,
+        0xf0..=0xf7 => 4,
+        0xf8..=0xfb => 5,
+        0xfc..=0xfd => 6,
+        _ => return None,
+    };
+    let mut value = u32::from(first & (0x7f >> width));
+    for n in 1..width {
+        let next = raw_byte(at + 2 * n)?;
+        if !(0x80..=0xbf).contains(&next) {
+            return None;
+        }
+        value = (value << 6) | u32::from(next & 63);
+    }
+    Some((value, 2 * width))
 }
