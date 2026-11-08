@@ -126,6 +126,28 @@ fn a_one_byte_reader_returns_unconsumed_typeahead() {
 }
 
 #[test]
+fn a_delayed_child_returns_input_still_queued_in_the_kernel() {
+    let mut sent = false;
+    let mut read = |_, _| {
+        if sent {
+            Ok(rust_vim::input::RawRead::Timeout)
+        } else {
+            sent = true;
+            Ok(rust_vim::input::RawRead::Bytes(b"ABC".to_vec()))
+        }
+    };
+    let mut returned = Vec::new();
+    let mut unread = |bytes: &[u8]| returned.extend_from_slice(bytes);
+    let options = ShellIoOptions {
+        temporary: false,
+        ..Default::default()
+    };
+    let result = rust_vim::fileio::run_shell_io_command_controlled(ExpansionShell::from(Path::new("/bin/sh")), OsStr::new(""), OsStr::new("python3 -c 'import sys,time; data=sys.stdin.buffer.read(1);time.sleep(.08);sys.stdout.buffer.write(data)'"), None, Path::new("/tmp"), ShellIoConfig { mode: ShellIoMode::Read, options: &options }, Some(rust_vim::fileio::PipeInput { read: &mut read, unread: &mut unread })).unwrap();
+    assert_eq!(result.output, b"A");
+    assert_eq!(returned, b"BC");
+}
+
+#[test]
 fn shell_exec_failure_is_an_empty_child_result_with_status_122() {
     for shell in ["/nonexistent/rust-vim-shell", "/dev/null"] {
         for mode in [ShellIoMode::Read, ShellIoMode::Write, ShellIoMode::Replace] {
@@ -149,4 +171,11 @@ fn shell_exec_failure_is_an_empty_child_result_with_status_122() {
             assert!(result.output.is_empty());
         }
     }
+}
+
+#[test]
+fn a_child_that_closes_stdout_can_still_read_stdin_to_eof() {
+    let result = run("exec 1>&-; cat >/dev/null", None, ShellIoMode::Read);
+    assert!(result.status.success());
+    assert!(result.output.is_empty());
 }

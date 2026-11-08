@@ -933,3 +933,8 @@ byte-view-driverの既定vt100観測は維持し、--native-codepoints時だけ�
 ### C1制御文字の位置変換
 
 C1制御文字にも後続の結合文字を結び、scalar位置と書記素位置を区別します。例えばU+0080 U+0C81 Xのscalar境界2byteは保持しますが、書記素の次位置は5byteです。Unicode単体のcontrol breakを位置APIの期待にはしません。位置propertyは元の全入力とscalar roundtripを保持し、C1を同じbyte幅の通常文字へ投影した独立segmenterの全境界で往復を検証します。
+
+
+### Pipeの未読typeahead回収
+
+子プロセスへ書き込んだ物理入力も、子が読む前に終了した場合はtypeaheadへ戻します。Linux pipeのFIONREADで送信履歴を未読末尾へ絞り、子終了またはreader閉鎖後の残byteを未送信入力の前へ戻します。stdoutを先に閉じた子がstdin EOFを待つ場合はwrite側を閉じて終了を待ち、まだreaderが生きているbyteを重複して返しません。ファイル本文のpipe送信とは区別します。

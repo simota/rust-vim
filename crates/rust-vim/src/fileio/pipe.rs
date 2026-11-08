@@ -30,6 +30,15 @@ fn nonblocking(fd: RawFd) -> io::Result<()> {
     }
     Ok(())
 }
+fn retain_queued(fd: RawFd, sent: &mut VecDeque<u8>) -> io::Result<()> {
+    let mut queued: libc::c_int = 0;
+    // SAFETY: fd is a live pipe descriptor and queued is writable for one int.
+    if unsafe { libc::ioctl(fd, libc::FIONREAD, &mut queued) } < 0 {
+        return Err(io::Error::last_os_error());
+    }
+    sent.drain(..sent.len().saturating_sub(queued as usize));
+    Ok(())
+}
 pub(super) fn run_pipe_command(
     settings: ExpansionShell<'_>,
     shellquote: &OsStr,
@@ -75,6 +84,7 @@ pub(super) fn run_pipe_command(
         nonblocking(stdout.as_raw_fd())?;
         let mut offset = 0;
         let mut typed = VecDeque::new();
+        let mut sent = VecDeque::new();
         let mut typed_write_after = Instant::now();
         let mut output = Vec::new();
         let mut status = None;
@@ -158,6 +168,8 @@ pub(super) fn run_pipe_command(
                             if input.is_some() {
                                 offset += n;
                             } else {
+                                sent.extend(&bytes[..n]);
+                                retain_queued(pipe.as_raw_fd(), &mut sent)?;
                                 typed.drain(..n);
                                 typed_write_after = Instant::now() + Duration::from_millis(10);
                             }
@@ -168,6 +180,10 @@ pub(super) fn run_pipe_command(
                                 io::ErrorKind::WouldBlock | io::ErrorKind::Interrupted
                             ) => {}
                         Err(e) if e.kind() == io::ErrorKind::BrokenPipe => {
+                            retain_queued(pipe.as_raw_fd(), &mut sent)?;
+                            for byte in sent.drain(..).rev() {
+                                typed.push_front(byte);
+                            }
                             stdin.take();
                         }
                         Err(e) => return Err(e),
@@ -189,6 +205,7 @@ pub(super) fn run_pipe_command(
                     RawRead::Bytes(bytes) => {
                         if bytes == [4] {
                             stdin.take();
+                            sent.clear();
                         }
                         if bytes == [3] {
                             // SAFETY: this matches a terminal interrupt to the foreground group;
@@ -207,18 +224,41 @@ pub(super) fn run_pipe_command(
                 }
             }
         }
+        let status = if let Some(status) = status {
+            status
+        } else {
+            // A child may close stdout before reading stdin to EOF.
+            // Only bytes left after the reader exits can be returned safely.
+            if let Some(pipe) = stdin.as_ref() {
+                let mut fd = libc::pollfd {
+                    fd: pipe.as_raw_fd(),
+                    events: 0,
+                    revents: 0,
+                };
+                // SAFETY: fd borrows the live stdin pipe for this poll only.
+                if unsafe { libc::poll(&mut fd, 1, 0) } < 0 {
+                    return Err(io::Error::last_os_error());
+                }
+                if fd.revents & libc::POLLERR != 0 {
+                    retain_queued(pipe.as_raw_fd(), &mut sent)?;
+                } else {
+                    sent.clear();
+                }
+            }
+            stdin.take();
+            child.wait()?
+        };
+        if let Some(pipe) = stdin.as_ref() {
+            retain_queued(pipe.as_raw_fd(), &mut sent)?;
+        }
+        for byte in sent.into_iter().rev() {
+            typed.push_front(byte);
+        }
         if let Some(terminal) = terminal.as_mut() {
             (terminal.unread)(&typed.into_iter().collect::<Vec<_>>());
         }
         drop(stdin);
-        Ok(FilterOutput {
-            status: if let Some(status) = status {
-                status
-            } else {
-                child.wait()?
-            },
-            output,
-        })
+        Ok(FilterOutput { status, output })
     })();
     if work.is_err() {
         let _ = child.kill();

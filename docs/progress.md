@@ -3177,3 +3177,9 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 
 - 最小反例U+0080 U+0C81をpositions.proptest-regressionsへ保存。310d6cdの別checkout/専用targetで元propertyの失敗を再現した（/tmp/rust-vim-native-regex-positions-baseline.json、returncode101）。独立Vimは合成後のXへ0lがcol6で到達した。
 - 元propertyの入力/全scalar往復/全書記素往復を保持し、NativeのC1例外だけ期待へ反映。固定例の位置2/5とfloorの単体も追加。検索器やpipe修正を含まない別checkoutのpositions-standalone/session89159はfmt/clippy/workspace1302/ignore0/build成功。元のUnicode単体期待へ戻すと保存seedで失敗する。
+
+
+## Pipe未読typeaheadの独立検証（2026-11-08）
+
+- 旧sleep .003のBC期待は不変。追加sleep .08は元実装でBC全欠落を再現し、FIONREADでkernel内の送信済み未読byteを回収する修正後に全9件成功。stdout先行閉鎖/EOF待ちの追加testも成功した。
+- e93f853相当のCore位置契約だけを含む別checkoutへpipe2fileを適用し、pipe-standalone-second/session49223は11:20:36Zにfmt/clippy/workspace1304/ignore0/build成功（/tmp/rust-vim-native-regex-pipe-standalone-second.json）。本体固定済みMainのpipe-pty/session63494も旧14PTYを成功した。NFA/捕捉拡張や全CIの成功へ広げない。

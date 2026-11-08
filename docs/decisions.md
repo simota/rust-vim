@@ -1387,3 +1387,9 @@ literal高速経路のbyte終端がUTF-8途中/行外となる場合は、以前
 
 - 既存proptestはU+0080 U+0C81で失敗した。310d6cdの独立checkoutでも保存seedを再現し、今回の検索器変更より前からある期待モデルの矛盾と確認した。固定Vimで0lは末尾Xのcol6へ進み、C1と合成文字を一単位にする前回実装が正しい。
 - 入力の除外やassert削除は行わず、全scalar往復と全書記素往復を保持する。C1だけ同byte幅の通常文字へ投影したUnicodeSegmentationを期待モデルとし、固定反例のscalar位置/書記素位置/途中floorも個別に検証する。
+
+
+## 2026-11-08: Pipeへ送信済みの未読入力
+
+- workspaceで既存のread-one入力testがBを失った。子のsleepを.08にした固定testでもBC全欠落を再現し、送信成功を消費成功とみなしていたことを確認した。Linuxのwriter fdでも最後のreader閉鎖後のFIONREADが残数2を返すことを独立観測した。
+- 待ち時間や元期待BCは変更しない。送信履歴の未読末尾だけを回収し、未送信typeaheadより前へ戻す。stdoutの先行閉鎖によるstdin EOF待ちを防ぐ単体も追加した。
