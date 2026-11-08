@@ -3,12 +3,13 @@ use rv_core::Snapshot;
 
 pub(super) struct LiteralSearch {
     characters: Vec<char>,
+    pub ignore_case: bool,
 }
 
 // A literal-only NFA uses find_match_text, whose first step has the pattern's
 // byte width. Its reported end can split a scalar or extend past the line.
 impl LiteralSearch {
-    pub fn new(expr: &Expr) -> Option<Self> {
+    pub fn new(expr: &Expr, ignore_case: bool) -> Option<Self> {
         fn append(expr: &Expr, output: &mut Vec<char>) -> Option<()> {
             match expr {
                 Expr::Empty => (),
@@ -24,16 +25,31 @@ impl LiteralSearch {
         }
         let mut characters = Vec::new();
         append(expr, &mut characters)?;
-        (!characters.is_empty()).then_some(Self { characters })
+        (!characters.is_empty()).then_some(Self {
+            characters,
+            ignore_case,
+        })
     }
 
     pub fn find(&self, snapshot: &Snapshot, start: usize) -> Option<Match> {
         let first = self.characters[0];
         let mut at = start;
         while at < snapshot.len_bytes() {
-            let (c, width) = scalar(snapshot, at);
+            let (c, width) = if first.is_ascii() {
+                scalar(snapshot, at)
+            } else {
+                match decoded(snapshot, at) {
+                    Some(unit) => unit,
+                    None => {
+                        at += snapshot.raw_utf8_at(at).expect("non-scalar").1;
+                        continue;
+                    }
+                }
+            };
             // cstrchr compares ASCII regstart against bytes, not Unicode folds.
-            let candidate = if first.is_ascii() {
+            let candidate = if !self.ignore_case {
+                c == first
+            } else if first.is_ascii() {
                 c.is_ascii() && c.eq_ignore_ascii_case(&first)
             } else {
                 casefold::fold(c) == casefold::fold(first)
@@ -42,7 +58,7 @@ impl LiteralSearch {
                 at += width;
                 continue;
             }
-            let mut end = at + first.len_utf8();
+            let mut end = native_advance(snapshot, at, first.len_utf8());
             let mut clipped = end.min(snapshot.len_bytes());
             for byte in at..clipped {
                 let (chunk, offset) = snapshot.chunk_at_byte(byte).expect("literal byte");
@@ -57,11 +73,17 @@ impl LiteralSearch {
                     matches = false;
                     break;
                 }
-                let (actual, width) = snapshot
-                    .overlong_ascii_at(end)
-                    .map(|value| (char::from(value), 4))
-                    .unwrap_or_else(|| scalar(snapshot, end));
-                if actual == '\n' || casefold::fold(expected) != casefold::fold(actual) {
+                let Some((actual, width)) = decoded(snapshot, end) else {
+                    matches = false;
+                    break;
+                };
+                if actual == '\n'
+                    || if self.ignore_case {
+                        casefold::fold(expected) != casefold::fold(actual)
+                    } else {
+                        expected != actual
+                    }
+                {
                     matches = false;
                     break;
                 }
@@ -71,7 +93,7 @@ impl LiteralSearch {
             if matches
                 && (clipped < end
                     || end >= snapshot.len_bytes()
-                    || !rv_core::is_composing(scalar(snapshot, end).0))
+                    || !decoded(snapshot, end).is_some_and(|(c, _)| rv_core::is_composing(c)))
             {
                 return Some(Match {
                     range: at..end,
@@ -79,7 +101,7 @@ impl LiteralSearch {
                     groups: vec![Some(at..clipped)],
                 });
             }
-            at += first.len_utf8();
+            at = native_advance(snapshot, at, first.len_utf8());
         }
         None
     }
@@ -94,4 +116,22 @@ fn scalar(snapshot: &Snapshot, at: usize) -> (char, usize) {
     } else {
         (char::from(chunk.as_bytes()[local]), 1)
     }
+}
+
+fn decoded(snapshot: &Snapshot, at: usize) -> Option<(char, usize)> {
+    if let Some((value, length)) = snapshot.raw_utf8_at(at) {
+        char::from_u32(value).map(|c| (c, length))
+    } else {
+        Some(scalar(snapshot, at))
+    }
+}
+fn native_advance(snapshot: &Snapshot, mut at: usize, width: usize) -> usize {
+    for _ in 0..width {
+        at += if snapshot.raw_byte_at(at).is_some() {
+            2
+        } else {
+            1
+        };
+    }
+    at
 }

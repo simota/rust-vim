@@ -204,6 +204,7 @@ impl Emitter {
         body: String,
         marks: Option<Vec<char>>,
         chance: u8,
+        non_scalar: u8,
     ) -> String {
         if self.backtracking {
             return if let Some(marks) = marks {
@@ -223,6 +224,7 @@ impl Emitter {
             base: matcher,
             marks,
             chance,
+            non_scalar,
         }));
         let end = self.guard(Guard::AtomEnd(id));
         format!("{start}{body}{end}")
@@ -239,7 +241,7 @@ impl Emitter {
                 if self.backtracking {
                     body
                 } else if *c == '\n' && !self.string_mode {
-                    self.native_atom(&body, body.clone(), None, 99)
+                    self.native_atom(&body, body.clone(), None, 99, 0)
                 } else {
                     let matcher = regex_cursor::engines::meta::Regex::new(&format!(
                         "{}{body}",
@@ -253,7 +255,13 @@ impl Emitter {
             Expr::Composed { base, marks, .. } => {
                 let base = base.map_or_else(|| ".".to_owned(), |c| format!("(?-i:{})", literal(c)));
                 let body = self.cluster(base.clone(), !self.backtracking || marks.is_empty());
-                self.native_atom(&base, body, Some(marks.clone()), 95)
+                self.native_atom(
+                    &base,
+                    body,
+                    Some(marks.clone()),
+                    95,
+                    if base == "." { 3 } else { 0 },
+                )
             }
             Expr::Any(newline) => {
                 let cluster = self.cluster(".".into(), true);
@@ -262,7 +270,7 @@ impl Emitter {
                 } else {
                     (".", cluster)
                 };
-                self.native_atom(base, body, None, 1)
+                self.native_atom(base, body, None, 1, 3)
             }
             Expr::StartLine => "^".into(),
             Expr::EndLine if self.string_mode => self.guard(Guard::StringEnd),
@@ -331,7 +339,21 @@ impl Emitter {
                 } else {
                     (base, cluster)
                 };
-                self.native_atom(&base, body, None, 50)
+                self.native_atom(
+                    &base,
+                    body,
+                    None,
+                    50,
+                    if *negated { 3 } else { 0 }
+                        ^ if items
+                            .iter()
+                            .any(|item| matches!(item, ClassItem::Named(name) if name == "print"))
+                        {
+                            2
+                        } else {
+                            0
+                        },
+                )
             }
             Expr::Sequence(nodes) => nodes
                 .iter()
@@ -652,9 +674,7 @@ impl Regex {
         };
         Ok(Self {
             string_mode,
-            literal_search: ignore
-                .then(|| literal_search::LiteralSearch::new(&ast.expr))
-                .flatten(),
+            literal_search: literal_search::LiteralSearch::new(&ast.expr, ignore),
             multiline: ast.expr.multiline(),
             engine,
             template,
@@ -745,7 +765,11 @@ impl Regex {
                 }
             }
         }
-        if let Some(literal) = &self.literal_search {
+        if let Some(literal) = self
+            .literal_search
+            .as_ref()
+            .filter(|literal| literal.ignore_case || snapshot.has_raw_bytes())
+        {
             return Ok(literal.find(snapshot, start));
         }
         match &self.engine {

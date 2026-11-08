@@ -160,3 +160,29 @@ fn recovering_filename_substitution_reports_invalid_patterns_and_rejects_unsuppo
     assert_eq!(e.buffer().text(), "body");
     assert!(!e.is_modified());
 }
+
+#[test]
+fn string_empty_match_progress_skips_complete_native_units_and_their_marks() {
+    let editor = Editor::default();
+    for unit in [
+        b"\xe0\x80\x80".as_slice(),
+        b"\xf8\x88\x80\x80\x80",
+        b"\xfc\x84\x80\x80\x80\x80",
+    ] {
+        let mut expected = b"X".to_vec();
+        expected.extend_from_slice(unit);
+        expected.extend_from_slice("\u{301}X".as_bytes());
+        let mut input = unit.to_vec();
+        input.extend_from_slice("\u{301}".as_bytes());
+        assert_eq!(
+            editor.substitute_filename(&input, "", "X", true).unwrap(),
+            expected
+        );
+    }
+    assert_eq!(
+        editor
+            .substitute_filename(b"A\xc0\x80\xcc\x81B", ".*$", "X", true)
+            .unwrap(),
+        b"XX\xc0\x80\xcc\x81X"
+    );
+}

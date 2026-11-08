@@ -42,3 +42,12 @@
 `scripts/differential-regex-syntax.py`は元2,045件の入力と順序を保ち、現在位置・mark比較・外部捕捉・大文字の未対応クラス・数値付き後読み100件を追加する。計2,145件の内訳は、対応一致1,765件と明示拒否380件。拒否のうちNativeもエラーになるものは47件、Nativeでは認識されるがRustで未対応とするものは333件である。拒否380件をNative一致件数へ加えない。artifactの`cases[].rejected`と両実装の全結果から区別できる。
 
 この監査は、Vimの全正規表現機能の実装完了を意味しない。対応範囲は設計書の表と上記のAST/実行契約であり、未対応はエラーにする。置換文字列とExのコーパス、M3全体の通過条件、M4/M5は別の未完了項目である。過去の30分Parser fuzzはparseだけが対象で、実行エンジンのfuzzとして数えない。
+
+
+## Native UTF8の完全な2〜6byte形
+
+`differential-native-utf8-regex.py`は34,446観測を持ち、24,076件の範囲/物理捕捉、4,845件のbuffer開始位置、5,525件の既存方針による明示拒否を区別します。数値文字・fFiIkKpP・POSIX ident/keyword/fnameは従来の拒否方針のままで、一致件数へ加えません。cursor_start指定はNative cursor()の合成位置正規化だけを比較入口へ反映します。旧24,192の直接検索条件は変更しません。
+
+`differential-native-utf8-substitute.py`は2,890件の保存byte/cursor/undo-redo、同-filename.pyは6,120件の文字列置換byte/error、同-states.pyは566件のu32本文/全register/mark/履歴/file options/実保存byte、pty-native-utf8-regex.pyは36件の実端末保存/undo-redo/端末復元を比較します。参照は従来の固定Vim8.2.3995（patch1-3995）です。追加patchを含むシステムVimは矩形末尾markや非線形で異なるため、固定版の代替に数えません。
+
+この範囲は完全な原UTF8文字単位の評価と捕捉変換です。単独の不正byteをnoshelltemp pipeから取り込んだ捕捉には追加8差、Visual小文字化のASCII先頭書換えには追加4差が残ります。既存の部分捕捉/Native不安定境界等とともに必須残件として扱い、既知の差異や対応一致へ移しません。M3全体の完了ではありません。

@@ -71,23 +71,15 @@ impl State {
         let mut previous = false;
         let mut characters = text.as_str().char_indices().peekable();
         while let Some((at, c)) = characters.next() {
-            let alias = capture
-                && matches!(text.raw_byte_at(at), Some(0xc0 | 0xc1))
-                && characters.peek().is_some_and(|&(next, _)| {
-                    text.raw_byte_at(next)
-                        .is_some_and(|byte| (0x80..=0xbf).contains(&byte))
-                });
-            if alias {
-                let first = text.raw_byte_at(at).unwrap();
-                let (next, _) = characters.next().unwrap();
-                let second = text.raw_byte_at(next).unwrap();
-                let c = char::from(((first & 1) << 6) | (second & 63));
-                let converted = self
-                    .one
-                    .take()
-                    .or(self.all)
-                    .map_or(c, |mode| mode.convert(c));
-                output.push(converted);
+            let alias = capture.then(|| text.raw_utf8_at(at)).flatten();
+            if let Some((value, length)) = alias {
+                for _ in 1..length / 2 {
+                    characters.next().expect("raw UTF8 unit");
+                }
+                let mode = self.one.take().or(self.all);
+                let converted = char::from_u32(value)
+                    .map_or(value, |c| mode.map_or(c, |mode| mode.convert(c)) as u32);
+                append_native(output, converted);
             } else {
                 let skip = if capture && !string_mode {
                     matches!(c, '\n' | '\r' | '\\')
@@ -108,6 +100,26 @@ impl State {
             previous = true;
         }
     }
+}
+
+fn append_native(output: &mut rv_core::ByteText, mut value: u32) {
+    if let Some(c) = char::from_u32(value) {
+        output.push(c);
+        return;
+    }
+    let length = match value {
+        0..=0xffff => 3,
+        0x10000..=0x1fffff => 4,
+        0x200000..=0x3ffffff => 5,
+        _ => 6,
+    };
+    let mut bytes = [0; 6];
+    for at in (1..length).rev() {
+        bytes[at] = 0x80 | (value as u8 & 63);
+        value >>= 6;
+    }
+    bytes[0] = ((0xffu16 << (8 - length)) as u8) | value as u8;
+    output.push_bytes(&bytes[..length]);
 }
 
 fn write(output: &mut rv_core::ByteText, text: &rv_core::ByteText, string_mode: bool) {
@@ -151,4 +163,38 @@ pub(super) fn finish(text: rv_core::ByteText) -> rv_core::ByteText {
         }
     }
     output
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use rv_core::ByteText;
+
+    #[test]
+    fn captured_native_utf8_values_are_reencoded_without_proxy_characters() {
+        for (raw, expected) in [
+            (b"\xe0\x81\x81".as_slice(), b"A".as_slice()),
+            (b"\xf8\x80\x80\x81\x81", b"A"),
+            (b"\xed\xa0\x80", b"\xed\xa0\x80"),
+            (b"\xf8\x84\x90\x80\x80", b"\xf4\x90\x80\x80"),
+        ] {
+            let mut output = ByteText::from("");
+            State::default().append(&mut output, &ByteText::from_bytes(raw), true);
+            assert_eq!(output.to_bytes(), expected, "{raw:?}");
+        }
+    }
+
+    #[test]
+    fn captured_native_values_use_the_fixed_case_table() {
+        for (raw, expected) in [
+            (b"\xe0\x81\x81".as_slice(), b"a".as_slice()),
+            (b"\xe0\x8e\x91", b"\xce\xb1"),
+        ] {
+            let mut state = State::default();
+            state.control('L');
+            let mut output = ByteText::from("");
+            state.append(&mut output, &ByteText::from_bytes(raw), true);
+            assert_eq!(output.to_bytes(), expected);
+        }
+    }
 }

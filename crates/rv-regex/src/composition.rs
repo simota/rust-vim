@@ -11,6 +11,8 @@ pub(super) struct Atom {
     pub base: regex_cursor::engines::meta::Regex,
     pub marks: Option<Vec<char>>,
     pub chance: u8,
+    /// Bit 0: surrogates; bit 1: values above Unicode.
+    pub non_scalar: u8,
 }
 #[derive(Clone, Debug)]
 pub(super) enum Guard {

@@ -39,7 +39,23 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             .chain(std::iter::once(text.len()))
             .find(|&at| text.native_offset(at) == case.start)
             .unwrap();
-        let snapshot = Buffer::with_empty_buffer(text.clone(), false).snapshot();
+        let buffer = Buffer::with_empty_buffer(text.clone(), false);
+        let start = if value["cursor_start"].as_bool() == Some(true) {
+            let mut offset = 0;
+            let mut normalized = start;
+            for row in 0..buffer.line_count() {
+                let line = buffer.line_content(row).unwrap();
+                if start <= offset + line.len_bytes() {
+                    normalized = offset + line.floor_boundary(start - offset);
+                    break;
+                }
+                offset += buffer.line(row).unwrap().len();
+            }
+            normalized
+        } else {
+            start
+        };
+        let snapshot = buffer.snapshot();
         let found = regex.find(&snapshot, start, None);
         if value["buffer_search"].as_bool() == Some(true) {
             output.push(match found {

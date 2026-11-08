@@ -1393,3 +1393,11 @@ literal高速経路のbyte終端がUTF-8途中/行外となる場合は、以前
 
 - workspaceで既存のread-one入力testがBを失った。子のsleepを.08にした固定testでもBC全欠落を再現し、送信成功を消費成功とみなしていたことを確認した。Linuxのwriter fdでも最後のreader閉鎖後のFIONREADが残数2を返すことを独立観測した。
 - 待ち時間や元期待BCは変更しない。送信履歴の未読末尾だけを回収し、未送信typeaheadより前へ戻す。stdoutの先行閉鎖によるstdin EOF待ちを防ぐ単体も追加した。
+
+
+## 2026-11-08: Native UTF8のNFA値と元byte座標
+
+- 原byteの保管表現を変えず、共有readerをByteText/Snapshotへ公開して2〜6byte/u32/格納長を得る。literalの検査と元座標の消費を分け、通常scalarの公開Thompson NFA経路を保持する。サロゲート/上限外値をFFFDの正規表現へ誤同値化しない。
+- 固定Vim cstrncmp/utf_strnicmpに従い、raw値の大小無視後方参照も同じ原byte予算で比較する。捕捉の出力はNative regsubと同じcanonical化を行い、原byte保持の一般編集とは混同しない。Visual swapcharはASCIIの場合に先頭byteだけを書き換えるため、同じ変換へ統一しない。
+- 新buffer比較のcursor_startはNative cursor()の位置正規化だけに使う。独立3観測と元40差を保持し、直接findや旧24192の入力/比較は変更しない。numeric text observerは不正UnicodeとしてJSONへ出る非スカラーをu32で比較するためのoptional入口で、旧dumpを置換しない。
+- filename空一致の進行は固定Native utfc_ptr2lenを基準にする。原UTF8長だけでなく合成尾と既定LAM-ALEFも含め、不完全な原byteを合成の基底として扱わない。既存12POSIX/unsupported構文の拒否方針は不変とする。

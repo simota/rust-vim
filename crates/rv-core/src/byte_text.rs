@@ -154,6 +154,10 @@ impl ByteText {
     pub fn push_bytes(&mut self, bytes: &[u8]) {
         self.push_text(&Self::from_bytes(bytes));
     }
+    /// 完全な原UTF8列の値と格納byte長。原byteの由来がある列だけを読む。
+    pub fn raw_utf8_at(&self, byte: usize) -> Option<(u32, usize)> {
+        raw_utf8_at(byte, |at| self.raw_byte_at(at))
+    }
     pub fn raw_byte_at(&self, byte: usize) -> Option<u8> {
         self.raw
             .contains(&byte)

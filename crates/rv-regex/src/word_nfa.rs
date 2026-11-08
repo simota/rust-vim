@@ -58,6 +58,12 @@ impl Runtime<'_> {
         let Some(range) = range else {
             return Ok(Some(at));
         };
+        if ignore_case
+            && self.snapshot.has_raw_bytes()
+            && let Some(found) = folded_native_reference(self.snapshot, range.clone(), at)
+        {
+            return Ok(found);
+        }
         let start = self.text[..range.start].chars().count();
         let length = self.text[range.clone()].chars().count();
         // Rehydrate the capture from the real line, including captures made by
@@ -98,6 +104,48 @@ impl Runtime<'_> {
             })
             .map(|found| found.end()))
     }
+}
+
+// MB_STRNICMP compares decoded values within equal original byte budgets.
+// Return None only for incomplete raw forms, which use the existing byte path.
+fn folded_native_reference(
+    snapshot: &Snapshot,
+    range: Range<usize>,
+    at: usize,
+) -> Option<Option<usize>> {
+    fn unit(snapshot: &Snapshot, at: usize) -> Option<(u32, usize, usize)> {
+        if let Some((value, stored)) = snapshot.raw_utf8_at(at) {
+            return Some((value, stored, stored / 2));
+        }
+        if snapshot.raw_byte_at(at).is_some() {
+            return None;
+        }
+        let (text, offset) = snapshot.chunk_at_byte(at)?;
+        let c = text.get(at - offset..)?.chars().next()?;
+        Some((c as u32, c.len_utf8(), c.len_utf8()))
+    }
+    fn fold(value: u32) -> u32 {
+        char::from_u32(value).map_or(value, |c| crate::casefold::fold(c) as u32)
+    }
+    let mut left = range.start;
+    let mut right = at;
+    let mut left_bytes = 0;
+    let mut right_bytes = 0;
+    while left < range.end {
+        let (a, a_stored, a_bytes) = unit(snapshot, left)?;
+        if right >= snapshot.len_bytes() {
+            return Some(None);
+        }
+        let (b, b_stored, b_bytes) = unit(snapshot, right)?;
+        if fold(a) != fold(b) {
+            return Some(None);
+        }
+        left += a_stored;
+        right += b_stored;
+        left_bytes += a_bytes;
+        right_bytes += b_bytes;
+    }
+    Some((left == range.end && left_bytes == right_bytes).then_some(right))
 }
 
 #[derive(Clone, Debug)]
@@ -189,7 +237,7 @@ struct Context<'a> {
     string_mode: bool,
     cursor: SnapshotCursor<'a>,
     snapshot: &'a Snapshot,
-    alias: Option<u8>,
+    alias: Option<(u32, usize)>,
     at: usize,
     length: usize,
     previous_byte: Option<u8>,
@@ -221,16 +269,20 @@ impl<'a> Context<'a> {
         while let Some(at) = position.checked_sub(1) {
             let (text, offset) = snapshot.chunk_at_byte(at).expect("previous chunk");
             let prefix = &text[..position - offset];
-            let alias = position
-                .checked_sub(4)
-                .and_then(|at| snapshot.overlong_ascii_at(at));
+            let alias = (2..=6).find_map(|width| {
+                let at = position.checked_sub(width * 2)?;
+                snapshot
+                    .raw_utf8_at(at)
+                    .filter(|&(_, length)| at + length == position)
+            });
             let character = alias
-                .map(|value| {
-                    char::from(if value == 10 && !string_mode {
+                .map(|(value, _)| {
+                    char::from_u32(if value == 10 && !string_mode {
                         0
                     } else {
                         value
                     })
+                    .unwrap_or('\u{fffd}')
                 })
                 .unwrap_or_else(|| prefix.chars().next_back().expect("previous character"));
             if position == start {
@@ -238,11 +290,7 @@ impl<'a> Context<'a> {
                 previous_rune = Some(character);
             }
             before = class(keyword, character);
-            position -= if alias.is_some() {
-                4
-            } else {
-                character.len_utf8()
-            };
+            position -= alias.map_or(character.len_utf8(), |(_, length)| length);
             if !rv_core::is_composing(character) || position == 0 {
                 break;
             }
@@ -277,16 +325,20 @@ impl<'a> Context<'a> {
     fn byte(&self) -> Option<u8> {
         if self.at >= self.length {
             None
-        } else if self.alias == Some(0) {
+        } else if self.alias.is_some_and(|(value, _)| value == 0) {
             (self.rune_end > self.at).then_some(b'\n')
-        } else if let Some(value) = self.alias {
-            Some(if value == 10 { 0 } else { value })
+        } else if let Some((value, _)) = self.alias {
+            Some(if value == 10 {
+                0
+            } else {
+                u8::try_from(value).unwrap_or(0xef)
+            })
         } else {
             Some(self.cursor.chunk()[self.at - self.cursor.offset()])
         }
     }
     fn boundary(&self) -> bool {
-        self.byte().is_none_or(|b| b & 0xc0 != 0x80)
+        self.alias.is_some() || self.byte().is_none_or(|b| b & 0xc0 != 0x80)
     }
     fn read_rune(&mut self) {
         if self.at == self.length {
@@ -297,15 +349,16 @@ impl<'a> Context<'a> {
             self.current_rune = None;
             return;
         }
-        self.alias = self.snapshot.overlong_ascii_at(self.at);
-        let character = if self.alias == Some(0) {
+        self.alias = self.snapshot.raw_utf8_at(self.at);
+        let character = if self.alias.is_some_and(|(value, _)| value == 0) {
             '\n'
-        } else if let Some(value) = self.alias {
-            char::from(if value == 10 && !self.string_mode {
+        } else if let Some((value, _)) = self.alias {
+            char::from_u32(if value == 10 && !self.string_mode {
                 0
             } else {
                 value
             })
+            .unwrap_or('\u{fffd}')
         } else {
             self.cursor.text()[self.at - self.cursor.offset()..]
                 .chars()
@@ -320,9 +373,9 @@ impl<'a> Context<'a> {
         } else {
             class(self.keyword, character)
         };
-        self.rune_end = if self.alias == Some(0) && self.string_mode {
+        self.rune_end = if self.alias.is_some_and(|(value, _)| value == 0) && self.string_mode {
             self.at
-        } else if self.alias == Some(0) {
+        } else if self.alias.is_some_and(|(value, _)| value == 0) {
             self.snapshot.next_line_start(self.at).unwrap_or(
                 if self.length > self.snapshot.len_bytes() {
                     self.length
@@ -332,11 +385,9 @@ impl<'a> Context<'a> {
             )
         } else {
             self.at
-                + if self.alias.is_some() {
-                    4
-                } else {
-                    character.len_utf8()
-                }
+                + self
+                    .alias
+                    .map_or(character.len_utf8(), |(_, length)| length)
         };
     }
     fn advance(&mut self) {
@@ -349,7 +400,7 @@ impl<'a> Context<'a> {
     }
     fn advance_source(&mut self, width: usize) {
         let alias = self.alias;
-        self.previous_byte = if alias.is_some() && (alias != Some(0) || width == 4) {
+        self.previous_byte = if alias.is_some_and(|(value, length)| value != 0 || width == length) {
             Some(0x80)
         } else {
             self.byte()
@@ -365,7 +416,7 @@ impl<'a> Context<'a> {
         }
     }
     fn cluster_end(&self) -> usize {
-        if self.alias == Some(0) {
+        if self.alias.is_some_and(|(value, _)| value == 0) {
             return self.rune_end;
         }
         let mut cursor = self.cursor.clone();
@@ -377,9 +428,11 @@ impl<'a> Context<'a> {
                     return at;
                 }
             }
-            let alias = self.snapshot.overlong_ascii_at(at);
+            let alias = self.snapshot.raw_utf8_at(at);
             let c = alias
-                .map(|value| char::from(if value == 10 { 0 } else { value }))
+                .map(|(value, _)| {
+                    char::from_u32(if value == 10 { 0 } else { value }).unwrap_or('\u{fffd}')
+                })
                 .unwrap_or_else(|| {
                     cursor.text()[at - cursor.offset()..]
                         .chars()
@@ -391,7 +444,7 @@ impl<'a> Context<'a> {
             {
                 break;
             }
-            at += if alias.is_some() { 4 } else { c.len_utf8() };
+            at += alias.map_or(c.len_utf8(), |(_, length)| length);
             if c == '\n' {
                 break;
             }
@@ -412,8 +465,16 @@ impl<'a> Context<'a> {
             | Guard::Look { .. } => {
                 unreachable!("dynamic guard")
             }
-            Guard::StringEnd => self.at == self.length || self.alias == Some(0),
+            Guard::StringEnd => {
+                self.at == self.length || self.alias.is_some_and(|(value, _)| value == 0)
+            }
             Guard::Scalar(regex) => {
+                if self
+                    .alias
+                    .is_some_and(|(value, _)| char::from_u32(value).is_none())
+                {
+                    return false;
+                }
                 let Some(c) = self.current_rune else {
                     return false;
                 };
@@ -453,9 +514,11 @@ impl<'a> Context<'a> {
                     return false;
                 }
             }
-            let alias = self.snapshot.overlong_ascii_at(at);
+            let alias = self.snapshot.raw_utf8_at(at);
             let c = alias
-                .map(|value| char::from(if value == 10 { 0 } else { value }))
+                .map(|(value, _)| {
+                    char::from_u32(if value == 10 { 0 } else { value }).unwrap_or('\u{fffd}')
+                })
                 .unwrap_or_else(|| {
                     cursor.text()[at - cursor.offset()..]
                         .chars()
@@ -477,7 +540,7 @@ impl<'a> Context<'a> {
                 }
             }
             previous = c;
-            at += if alias.is_some() { 4 } else { c.len_utf8() };
+            at += alias.map_or(c.len_utf8(), |(_, length)| length);
         }
         required.iter().all(|c| marks[..count].contains(c))
     }
@@ -486,9 +549,17 @@ impl<'a> Context<'a> {
             return false;
         };
         let mut bytes = [0; 4];
-        atom.base.is_match(regex_cursor::Input::new(
-            c.encode_utf8(&mut bytes).as_bytes(),
-        )) && atom
+        (if self
+            .alias
+            .is_some_and(|(value, _)| char::from_u32(value).is_none())
+        {
+            let value = self.alias.expect("non-scalar unit").0;
+            atom.non_scalar & if value > 0x10ffff { 2 } else { 1 } != 0
+        } else {
+            atom.base.is_match(regex_cursor::Input::new(
+                c.encode_utf8(&mut bytes).as_bytes(),
+            ))
+        }) && atom
             .marks
             .as_ref()
             .is_none_or(|marks| self.marks(marks, end))
@@ -508,6 +579,44 @@ impl<'a> Context<'a> {
             _ => false,
         }
     }
+}
+// Literal bodies contain only byte transitions and epsilon branches. The
+// guard has already checked this scalar; retain its real source coordinates.
+fn scalar_target(nfa: &NFA, start: StateID, c: char) -> StateID {
+    let mut encoded = [0; 4];
+    let bytes = c.encode_utf8(&mut encoded).as_bytes();
+    let mut pending = vec![(start, 0)];
+    let mut seen = HashSet::new();
+    while let Some((state, at)) = pending.pop() {
+        if at == bytes.len() {
+            return state;
+        }
+        if !seen.insert((state, at)) {
+            continue;
+        }
+        match nfa.state(state) {
+            State::Capture { next, .. } => pending.push((*next, at)),
+            State::Union { alternates } => {
+                pending.extend(alternates.iter().map(|&state| (state, at)))
+            }
+            State::BinaryUnion { alt1, alt2 } => pending.extend([(*alt2, at), (*alt1, at)]),
+            State::ByteRange { trans } if trans.matches_byte(bytes[at]) => {
+                pending.push((trans.next, at + 1))
+            }
+            State::Sparse(trans) => {
+                if let Some(next) = trans.matches_byte(bytes[at]) {
+                    pending.push((next, at + 1));
+                }
+            }
+            State::Dense(trans) => {
+                if let Some(next) = trans.matches_byte(bytes[at]) {
+                    pending.push((next, at + 1));
+                }
+            }
+            _ => (),
+        }
+    }
+    unreachable!("validated literal scalar has a byte path")
 }
 fn atom_continuation(nfa: &NFA, start: StateID, end_slot: usize) -> Option<StateID> {
     let mut pending = vec![start];
@@ -1042,6 +1151,22 @@ impl WordNfa {
                     }
                     if matches!(self.guards[slot.as_usize()], Some(Guard::Scalar(_))) {
                         thread.scalar_origin = Some(context.at);
+                        if context
+                            .alias
+                            .is_some_and(|(value, _)| value != 10 || !context.string_mode)
+                        {
+                            thread.state = scalar_target(
+                                &self.nfa,
+                                *next,
+                                context.current_rune.expect("scalar"),
+                            );
+                            thread.wake = Some(Delay {
+                                remaining: context.rune_end - context.at,
+                                prepared: Some((0, context.rune_end)),
+                            });
+                            active.threads.push(thread);
+                            continue;
+                        }
                     }
                     thread.slots[slot.as_usize()] = Some(thread.capture_at.unwrap_or(context.at));
                     thread.state = *next;
@@ -1177,9 +1302,11 @@ impl WordNfa {
         }
         let mut found = None;
         loop {
-            if context.alias == Some(0) && self.native_start.is_some() && current.threads.is_empty()
+            if context.alias.is_some_and(|(value, _)| value == 0)
+                && self.native_start.is_some()
+                && current.threads.is_empty()
             {
-                context.advance_source(4);
+                context.advance_source(context.alias.expect("native NUL").1);
                 step.next_start = context.at;
                 if self.accepts_start(&context, &current, line_start) {
                     self.closure(

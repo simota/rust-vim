@@ -276,6 +276,7 @@ fn main() -> io::Result<()> {
     let mut observed_options: Option<Vec<String>> = None;
     let mut observe_file_options = false;
     let mut observe_native_text = false;
+    let mut observe_native_codepoints = false;
     let mut observe_message = false;
     let mut finish_visual_observation = false;
     let mut physical_keys = false;
@@ -284,6 +285,9 @@ fn main() -> io::Result<()> {
     {
         let program: serde_json::Value = serde_json::from_str(&input)?;
         observe_native_text = program["observe_native_text"].as_bool().unwrap_or(false);
+        observe_native_codepoints = program["observe_native_codepoints"]
+            .as_bool()
+            .unwrap_or(false);
         observe_message = program["observe_message"].as_bool().unwrap_or(false);
         observe_file_options = program["observe_file_options"].as_bool().unwrap_or(false);
         observed_options = program
@@ -397,6 +401,22 @@ fn main() -> io::Result<()> {
     });
     if observe_native_text {
         state["text"] = serde_json::json!(editor.buffer().snapshot().byte_text().buffer_text());
+    }
+    if observe_native_codepoints {
+        let text = editor.buffer().snapshot().byte_text();
+        let mut values = Vec::new();
+        let mut at = 0;
+        while at < text.len() {
+            if let Some((value, length)) = text.raw_utf8_at(at) {
+                values.push(if value == 10 { 0 } else { value });
+                at += length;
+            } else {
+                let c = text.as_str()[at..].chars().next().unwrap();
+                values.push(c as u32);
+                at += c.len_utf8();
+            }
+        }
+        state["text"] = serde_json::json!(values);
     }
     if observe_file_options {
         let options = editor

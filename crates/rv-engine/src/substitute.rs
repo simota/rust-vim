@@ -190,6 +190,33 @@ fn native_offset(text: &ByteText, at: usize) -> usize {
         }
 }
 
+// Native substitute() advances by utfc_ptr2len after a repeated empty match.
+fn native_string_step(text: &ByteText, at: usize) -> Option<usize> {
+    fn unit(text: &ByteText, at: usize) -> Option<(u32, usize, bool)> {
+        if let Some((value, length)) = text.raw_utf8_at(at) {
+            return Some((value, length, true));
+        }
+        let c = text.as_str().get(at..)?.chars().next()?;
+        Some((c as u32, c.len_utf8(), text.raw_byte_at(at).is_none()))
+    }
+    let (mut previous, length, valid) = unit(text, at)?;
+    let mut end = at + length;
+    if !valid {
+        return Some(end);
+    }
+    while let Some((next, length, valid)) = unit(text, end) {
+        if !valid
+            || !(char::from_u32(next).is_some_and(rv_core::is_composing)
+                || previous == 0x644 && matches!(next, 0x622 | 0x623 | 0x625 | 0x627))
+        {
+            break;
+        }
+        previous = next;
+        end += length;
+    }
+    Some(end)
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct FilenameSubstitution {
     pub value: Vec<u8>,
@@ -257,15 +284,10 @@ impl Editor {
         {
             if found.range.is_empty() {
                 if zero_width == Some(found.range.start) {
-                    let Some(c) = text.as_str()[found.range.end..].chars().next() else {
+                    let Some(next) = native_string_step(&text, found.range.end) else {
                         break;
                     };
-                    at = found.range.end
-                        + if snapshot.overlong_ascii_at(found.range.end).is_some() {
-                            4
-                        } else {
-                            c.len_utf8()
-                        };
+                    at = next;
                     continue;
                 }
                 zero_width = Some(found.range.start);

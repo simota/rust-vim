@@ -125,6 +125,15 @@ impl Snapshot {
     pub fn has_raw_bytes(&self) -> bool {
         !self.raw.is_empty()
     }
+    /// 完全な原UTF8列の文字値と格納byte長。非スカラーも値を保つ。
+    pub fn raw_utf8_at(&self, byte: usize) -> Option<(u32, usize)> {
+        byte_text::raw_utf8_at(byte, |at| self.raw_byte_at(at))
+    }
+    pub fn raw_byte_at(&self, byte: usize) -> Option<u8> {
+        self.raw
+            .contains(&byte)
+            .then(|| self.rope.char(self.rope.byte_to_char(byte)) as u8)
+    }
     /// 原byteとして保持された非正規ASCIIと、その格納位置を対応させる。
     pub fn overlong_ascii_at(&self, byte: usize) -> Option<u8> {
         if !self.raw.contains(&byte) || !self.raw.contains(&(byte + 2)) {
