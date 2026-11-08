@@ -416,6 +416,8 @@ pub enum Layout {
 
 `<Esc>` とAltキー列の区別には `ttimeoutlen` を使います。待ち時間はタイマーの `Effect` で要求し、`handle` を止めません。端末由来の未確定入力は `Event::TerminalKey` とし、確定済みの `Event::Key` は待機しません。`ttimeoutlen` 未指定（Vimの-1相当）では `timeoutlen`（既定1000ms）へ従います。
 
+現在のRootはcrosstermの分類済みEscape/Altも`Event::TerminalKey`へ渡しています。別々に届くESC+文字をttimeoutlen内でAltへまとめる既存の経路は、既定Escape→160ms→コロンもAltにしてしまいます。一方、crosstermのread境界を確定境界と見なして全キーを`Event::Key`へ渡すだけでは、既存の10ms間隔Alt入力が壊れます。Engineの未確定入力APIと期限の単体検証は維持しますが、生バイト受信・termcode判定・期限を一つの層で扱う実端末の接続を再検証します。Nativeの既定termcodeと明示的に設定したAltコードも区別し、M1の該当チェックを再度開きます。
+
 ## Ex・検索・設定
 
 Exコマンドは宣言的な表から解決し、検索はVimパターンを自前のASTへ変換してから実行エンジンへ振り分けます。設定ファイルはExのサブセットを実行するだけで、VimLは実装しません。
@@ -832,7 +834,7 @@ Rootのrun_filter_snapshotは選択行を既定fixeol相当の末尾LF付きで�
 
 Engineは非ゼロ終了でも出力を範囲へ適用し、I/O失敗なら本文を保持します。CoreのMarkPolicy::Filterは対応する出力行がある元markの行・列を残し、削除分を無効化し、後続行を移動します。本文は一つのEditで更新し、undoの行記録はNativeの出力挿入→元範囲削除を表す二段階にします。同一本文でもundo nodeを作り、全削除のempty状態とglobalの元行印も更新します。操作markと変更markを設定し、cursorを出力先頭の非空白へ置きます。
 
-mainのrun_filter_interactiveは既存の端末reader排他/cooked mode/親signal無視と子signal復元を使います。成功時は物理応答を待たず復帰し、非ゼロ終了とI/O失敗時は通常`:!`と共有のEnter待ちを行います。現在の既定Escape待機では160ms後のコロンがAlt入力となる端末テストが失敗しており、範囲filterと`:!`全体のチェックは開いたままです。shellredir/shelltemp、`:r !`/`:w !`も後続です。
+mainのrun_filter_interactiveは既存の端末reader排他/cooked mode/親signal無視と子signal復元を使います。成功時は物理応答を待たず復帰し、非ゼロ終了とI/O失敗時は通常`:!`と共有のEnter待ちを行います。既定Escape→160ms後のコロンがAlt入力となる端末テストは未解決です。元の入力と保存期待を保持し、範囲filterと`:!`全体のチェックを開いたままにします。shellredir/shelltemp、`:r !`/`:w !`も後続です。
 
 ### M3の代表的なローカル設定
 

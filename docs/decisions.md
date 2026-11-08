@@ -1236,3 +1236,12 @@ literal高速経路のbyte終端がUTF-8途中/行外となる場合は、以前
 - 出力は既存fileencodings判定へ戻す。入力FFのraw維持と、出力のLatin1再判定後のUTF8保存を別々にassertする。初期の新テストの誤ったFF期待と独立Native証拠も残す。
 - Native比較でfilter実行中に後続undo/redoを送ると4ケースの履歴が一致しなかったため、新filter比較だけShellFilterPostの実完了数を待つ。元のキー列/比較field/10秒期限を保持し、任意引数の既定Noneで旧helper呼出しの挙動は変えない。元の失敗を保存し、完了数も観測JSONに残す。
 - 端末の既定Escape→160ms後のコロンの失敗は今回の実装から切り離して未解決として残す。元5入力と期待を保持し、4成功/1失敗として記録する。待ち時間やtimeout設定で通過へ変更せず、端末入力のNative境界を修正してから再実行する。これは既知差異への追加や人の確認待ちではない。
+
+
+## Escape/Altの確定境界を再検証する（2026-11-08）
+
+- crosstermは同じread bufferのESC+文字へAlt修飾を付け、単独ESCをKeyCode::Escとして返す（採用版のparse_event/UnixInternalEventSourceで確認）。Rootがその結果をTerminalKeyへ渡すと別の1000ms期限で後続コロンへ再結合する。一方、crosstermのread境界は論理的な確定境界ではない。すべてをEvent::Keyへ変える試行は既存の10ms間隔Altマッピングを破壊したため、採用せずコードを元へ戻した。
+- Engineの未確定入力API/既存6testだけでは実端末を検証しきれていない。従来M1チェックを完了済みとした根拠が不足しているため、該当一項目を再度開く。生バイトの受信/termcode解析/期限を同じ層へ統合する接続と、Native既定・明示Altプロトコルの比較を残す。設計の期限要件/既定値は削らず、人の確認待ちにも移さない。
+- Native既定のESC+コロン/x/a/CRを同時write/10ms/160msの12条件で独立観測した。100ms観測では10ms組の処理未完了のInsert状態を採取した。元の証拠を保存し、1.2s後の安定観測では全組がEscapeと別キーの処理になった。Sourceの25ms分岐は表示の先行処理であり、25msの入力確定期限を導く根拠にしない。
+- 過去のAlt Native比較は端末コードを明示しており、既定のraw ESC+文字がhigh-bit文字を挿入する証拠ではない。既存47マッピングptyはbyteごと10msで送信し、明示ttimeoutlen=20とNativeのAlt termcodeを使う。この入力/期待/期限を弱めず、既定160msの原filter5と双方を満たす設計が必要である。logical Alt/macro表現は変更しない。既存pty-keyのAlt-x無視という期待も今回変更しない。
+- 一律確定化の試行では性能runnerの終了時に2フレームを前提とする待機もtimeoutした。性能の数値未達とは別であるが、runner自体の契約も再検証が必要になる。元scriptは今回変更せず、サンプル数・数値閾値・端末属性assertも保持する。
