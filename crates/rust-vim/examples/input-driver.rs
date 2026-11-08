@@ -5,6 +5,9 @@ fn observed(input: DecodedInput) -> Value {
     let key = match input {
         DecodedInput::Key(key) => key,
         DecodedInput::InvalidByte(byte) => return json!({"raw": byte}),
+        DecodedInput::Termcode { name, modifiers } => {
+            return json!({"name":name,"modifiers":modifiers.bits()});
+        }
     };
     if key.modifiers == KeyModifiers::ALT {
         let KeyCode::Char(c) = key.code else {

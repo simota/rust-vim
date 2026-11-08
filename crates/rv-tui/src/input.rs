@@ -1,8 +1,15 @@
+mod pattern;
 use crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyEventState, KeyModifiers};
+use pattern::{CodeMatch, match_code};
+use std::collections::BTreeMap;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DecodedInput {
     Key(KeyEvent),
+    Termcode {
+        name: [u8; 2],
+        modifiers: KeyModifiers,
+    },
     InvalidByte(u8),
 }
 
@@ -10,7 +17,7 @@ pub enum DecodedInput {
 /// The default table follows the fixed Vim 8.2 Linux xterm-256color reference;
 /// other terminal descriptions and Alt codes must be bound explicitly.
 pub struct InputDecoder {
-    codes: Vec<(Vec<u8>, KeyEvent)>,
+    codes: Vec<(Vec<u8>, DecodedInput)>,
     pending: Vec<u8>,
     needs_timeout: bool,
 }
@@ -48,17 +55,20 @@ impl Default for InputDecoder {
             (b"\x1b[23~", KeyCode::F(11)),
             (b"\x1b[24~", KeyCode::F(12)),
         ] {
-            codes.push((bytes.to_vec(), KeyEvent::new(key, KeyModifiers::NONE)));
+            codes.push((
+                bytes.to_vec(),
+                DecodedInput::Key(KeyEvent::new(key, KeyModifiers::NONE)),
+            ));
         }
         for (bytes, code) in [(b"\x1b[1~", KeyCode::Home), (b"\x1b[4~", KeyCode::End)] {
             codes.push((
                 bytes.to_vec(),
-                KeyEvent::new_with_kind_and_state(
+                DecodedInput::Key(KeyEvent::new_with_kind_and_state(
                     code,
                     KeyModifiers::NONE,
                     KeyEventKind::Press,
                     KeyEventState::KEYPAD,
-                ),
+                )),
             ));
         }
         Self {
@@ -69,15 +79,44 @@ impl Default for InputDecoder {
     }
 }
 impl InputDecoder {
+    /// Rebuilds the table by native name. Later entries replace defaults;
+    /// empty values remove codes. Pending input is rechecked, never discarded.
+    pub fn set_named_codes<'a>(
+        &mut self,
+        codes: impl IntoIterator<Item = ([u8; 2], &'a [u8])>,
+    ) -> Vec<DecodedInput> {
+        let mut named = BTreeMap::new();
+        for (name, bytes) in codes {
+            let end = bytes
+                .iter()
+                .position(|byte| *byte == 0)
+                .unwrap_or(bytes.len());
+            named.insert(name, bytes[..end].to_vec());
+        }
+        self.codes = named
+            .into_iter()
+            .filter(|(_, bytes)| !bytes.is_empty())
+            .map(|(name, bytes)| {
+                (
+                    bytes,
+                    DecodedInput::Termcode {
+                        name,
+                        modifiers: KeyModifiers::NONE,
+                    },
+                )
+            })
+            .collect();
+        self.decode(false)
+    }
     /// Appends a code in priority order, or updates its existing priority slot.
     pub fn bind(&mut self, bytes: &[u8], key: KeyEvent) -> Result<(), &'static str> {
         if bytes.is_empty() {
             return Err("terminal code must not be empty");
         }
         if let Some((_, value)) = self.codes.iter_mut().find(|(code, _)| code == bytes) {
-            *value = key;
+            *value = DecodedInput::Key(key);
         } else {
-            self.codes.push((bytes.to_vec(), key));
+            self.codes.push((bytes.to_vec(), DecodedInput::Key(key)));
         }
         Ok(())
     }
@@ -118,13 +157,35 @@ impl InputDecoder {
             let bytes = &self.pending[consumed..];
             let mut complete = None;
             let mut partial = false;
-            for (code, key) in &self.codes {
-                if bytes.starts_with(code) {
-                    complete = Some((code.len(), *key));
-                    break;
-                } else if code.starts_with(bytes) {
-                    partial = true;
-                    break;
+            for (index, (code, key)) in self.codes.iter().enumerate() {
+                match match_code(code, bytes) {
+                    CodeMatch::No => {}
+                    CodeMatch::Partial => {
+                        partial = true;
+                        break;
+                    }
+                    CodeMatch::Full(len, modifiers) => {
+                        let mut key = *key;
+                        if let DecodedInput::Termcode { name, .. } = key
+                            && name[0] == b'K'
+                            && name[1].is_ascii_digit()
+                            && bytes.starts_with(code)
+                            && let Some((_, other)) = self.codes[index + 1..]
+                                .iter()
+                                .find(|(other, _)| other == code)
+                        {
+                            key = *other;
+                        }
+                        match &mut key {
+                            DecodedInput::Key(key) => key.modifiers |= modifiers,
+                            DecodedInput::Termcode {
+                                modifiers: target, ..
+                            } => *target |= modifiers,
+                            DecodedInput::InvalidByte(_) => unreachable!("key binding"),
+                        }
+                        complete = Some((len, key));
+                        break;
+                    }
                 }
             }
             if partial && !expired {
@@ -133,7 +194,7 @@ impl InputDecoder {
             }
             if let Some((len, key)) = complete {
                 consumed += len;
-                output.push(DecodedInput::Key(key));
+                output.push(key);
             } else {
                 let width = match bytes[0] {
                     0..=0x7f => 1,

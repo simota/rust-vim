@@ -1266,3 +1266,12 @@ literal高速経路のbyte終端がUTF-8途中/行外となる場合は、以前
 - Rawのt_xxと<t_xx>は2 byteを固定位置で読み、記号を一般のset演算子と誤認しない。基本のspecial key、F番号、ASCII Meta/ControlとChar番号をNativeの名前へ変換する。find_special_keyの修飾子がない1文字表記は既知のキー名でなければ拒否する。<a>は無効、<Char-97>/<M-a>は有効というNative観測を基準にした。
 - Native optiondefs.hのp_term 84名は入力コードではなく通常の端末出力オプションであるため、この経路から除く。既存未対応の出力オプションを誤って入力コードへ格納しない。照会/termcap reset/既定TERM表と追加のmodifier表記は未完了として明示する。新しい入力コードを保存できることを、実行ファイルがそれを使用できることへ読み替えない。
 - Native比較はExのsetterを実行し、21個のコード名について格納byteを読み、errorの有無と本文/cursor保持を比較する。-esの未設定code getterは例外になり得るためgetterをtry/catchし、commandの例外とは分ける。初回の診断probeはこのgetter由来でexit1になっており、正式run成功の件数に含めない。正式runは各Native/driver終了0を要求する。照会画面やエラー文言全体の一致の証拠にはしない。
+
+
+## 名前付き設定と修飾子パターンをデコーダーへ渡す（2026-11-08）
+
+- T1の範囲/予測は/tmp/rust-vim-named-input-plan.txtへ先行記録した。既存bindのbyte列単位の更新では、異なるNative名に同じ入力列がある場合の優先順を再現できない。set_named_codesで名前単位の最後の設定を採用し、空値を除いてunsigned名順のテーブルを組む。既定値のiteratorへEngine::terminal_codesをchainすることで上書き/削除を適用する。途中byteを保持して再解析し、発生したイベントを返す。
+- キーを早期にcrosstermの汎用キーへ潰さず、DecodedInput::Termcode{name,modifiers}で未知の名前も保持する。aliasや修飾子を含む最終的なNativeキー正規化とEngine Keyへの変換は後続である。従来のbind/defaultの解決済みKeyEventと既存9testは維持する。旧input-driverは新variantの観測分岐だけを追加する。
+- 固定Nativeの全画面getcompletion/getbufvarから136名の値を採取した（output84/input52）。SourceのExpandSettingsは非表示byteの名前をcompletionから除くため、この52だけを完全な既定入力表として採用しない。値にESC O*AやESC[...;*Xが含まれることから、名前付き設定の導入と同時に修飾子パターンも実装する。OS reader/完全TERM表/alias/Engine deadline/cooked typeaheadの接続は未完了として残す。
+- Native termcode_starは末尾が*Xで長さ3以上ならパターンとし、長さ5以上の;*Xではsemicolonも省略できる。@;*Xの@は修飾子付き入力の1に対応する。literalの完全/部分一致を先に調べ、名前順の最初の成立/部分一致で判定を止める。数値のdecode_modifiersはn-1の低4 bitをShift/Alt/Control/Metaにする。Linuxのatoi互換の桁あふれと負数もNativeで比較した。
+- NativeのK+数字のliteral一致は、後続に同じ列がある場合にそのコードを使う。通常名同士の重複では先の名前を維持する。unknownのaa/zzやMeta等の直接対応を使い、Ex設定→Engineの名前順→デコーダー→Native getcharstrを比較する。既定builtinキーすべてのalias正規化まで検証したことにはしない。
