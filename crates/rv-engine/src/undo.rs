@@ -37,11 +37,11 @@ impl Editor {
                     |(byte, _)| byte,
                 )
         };
-        let mut pos = self.buffer().floor_pos(Pos { line: row, byte });
+        let mut pos = Pos { line: row, byte };
         if pos.byte >= line.len_bytes() {
             pos.byte = line.previous_boundary(line.len_bytes()).unwrap_or(0);
         }
-        self.set_cursor(pos);
+        self.windows[self.active_window].cursor = pos;
     }
     pub(super) fn undo_changes(&mut self, redo: bool, count: u32) {
         let id = self.windows[self.active_window].buffer;
@@ -65,6 +65,10 @@ impl Editor {
             };
             self.history_cursor(&notice);
         }
+        // Native checks the previous-context mark before mb_adjust_cursor.
+        self.check_pcmark();
+        let pos = self.windows[self.active_window].cursor;
+        self.set_cursor(pos);
     }
     pub(super) fn move_history(&mut self, later: bool, count: u32) {
         self.execute_ex_history(later, usize::try_from(count).expect("history count"));
@@ -98,5 +102,8 @@ impl Editor {
                 .expect("existing history target");
             self.history_cursor(&change);
         }
+        self.check_pcmark();
+        let pos = self.windows[self.active_window].cursor;
+        self.set_cursor(pos);
     }
 }

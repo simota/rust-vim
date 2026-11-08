@@ -8,86 +8,60 @@ const EMPTY: u32 = u32::MAX;
 struct Walker<'a> {
     buffer: &'a Buffer,
     line: usize,
-    items: Vec<(usize, u32)>,
-    index: usize,
+    byte: usize,
     past_end: bool,
     big: bool,
 }
 impl<'a> Walker<'a> {
     fn new(buffer: &'a Buffer, pos: Pos) -> Self {
-        let mut walker = Self {
+        Self {
             buffer,
             line: pos.line,
-            items: Vec::new(),
-            index: 0,
+            byte: pos.byte,
             past_end: false,
             big: false,
-        };
-        walker.load();
-        walker.index = walker
-            .items
-            .iter()
-            .position(|&(byte, _)| byte >= pos.byte)
-            .unwrap_or(walker.items.len() - 1);
-        walker
+        }
     }
     fn at_operator(buffer: &'a Buffer, pos: Pos) -> Self {
         let mut walker = Self::new(buffer, pos);
         walker.past_end = true;
-        walker.load();
-        walker.index = walker
-            .items
-            .iter()
-            .position(|&(byte, _)| byte >= pos.byte)
-            .unwrap_or(walker.items.len() - 1);
         walker
     }
-    fn load(&mut self) {
-        let text = self
-            .buffer
-            .line_content(self.line)
-            .expect("valid walker line");
-        self.items = text
-            .graphemes()
-            .map(|(byte, g)| {
-                let class = if let Some((value, _)) = text.raw_utf8_at(byte) {
-                    char::from_u32(value).map_or(2, word_class)
-                } else {
-                    word_class(g.chars().next().expect("grapheme"))
-                };
-                (byte, class)
-            })
-            .collect();
-        if text.is_empty() {
-            self.items.push((0, EMPTY));
-        } else if self.past_end || self.line + 1 < self.buffer.line_count() {
-            self.items.push((text.len_bytes(), 0));
-        }
-    }
     fn step(&mut self, forward: bool) -> bool {
+        let text = self.buffer.line_content(self.line).expect("walker line");
         if forward {
-            if self.index + 1 < self.items.len() {
-                self.index += 1;
+            if let Some(next) = text.editing_next_boundary(self.byte) {
+                if next == text.len_bytes()
+                    && !self.past_end
+                    && self.line + 1 == self.buffer.line_count()
+                {
+                    return false;
+                }
+                self.byte = next;
             } else if self.line + 1 < self.buffer.line_count() {
                 self.line += 1;
-                self.load();
-                self.index = 0;
+                self.byte = 0;
             } else {
                 return false;
             }
-        } else if self.index > 0 {
-            self.index -= 1;
+        } else if let Some(previous) = text.editing_previous_boundary(self.byte) {
+            self.byte = previous;
         } else if self.line > 0 {
             self.line -= 1;
-            self.load();
-            self.index = self.items.len() - 1;
+            self.byte = self.buffer.line_content(self.line).unwrap().len_bytes();
         } else {
             return false;
         }
         true
     }
     fn class(&self) -> u32 {
-        let class = self.items[self.index].1;
+        let text = self.buffer.line_content(self.line).expect("walker line");
+        let class = if text.is_empty() {
+            EMPTY
+        } else {
+            text.native_character(self.byte)
+                .map_or(0, |(value, _)| char::from_u32(value).map_or(2, word_class))
+        };
         if self.big && !matches!(class, 0 | EMPTY) {
             1
         } else {
@@ -97,7 +71,7 @@ impl<'a> Walker<'a> {
     fn pos(&self) -> Pos {
         Pos {
             line: self.line,
-            byte: self.items[self.index].0,
+            byte: self.byte,
         }
     }
 }
@@ -264,7 +238,9 @@ pub(super) fn normal_destination(buffer: &Buffer, pos: Pos, key: char, count: u3
         .line_content(pos.line)
         .expect("word destination line");
     if pos.byte >= line.len_bytes() {
-        pos.byte = line.previous_boundary(line.len_bytes()).unwrap_or(0);
+        pos.byte = line
+            .editing_previous_boundary(line.len_bytes())
+            .unwrap_or(0);
     }
     (pos, success)
 }

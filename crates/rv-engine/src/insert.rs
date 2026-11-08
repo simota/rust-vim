@@ -1,12 +1,12 @@
 use crate::{Editor, Key, Mode};
-use rv_core::{Edit, Pos, Transaction};
+use rv_core::{Pos, Transaction};
 
 impl Editor {
     fn previous_pos(&self, pos: Pos) -> Option<Pos> {
         let byte = self
             .buffer()
             .line_content(pos.line)?
-            .previous_boundary(pos.byte)?;
+            .editing_previous_boundary(pos.byte)?;
         Some(Pos { byte, ..pos })
     }
 
@@ -19,7 +19,7 @@ impl Editor {
         let pos = self.windows[self.active_window].cursor;
         let content = self.buffer().line_content(pos.line).expect("cursor line");
         let byte = match entry {
-            'a' => content.next_boundary(pos.byte).unwrap_or(pos.byte),
+            'a' => content.editing_next_boundary(pos.byte).unwrap_or(pos.byte),
             'I' => content
                 .char_indices()
                 .find(|(_, c)| !matches!(c, ' ' | '\t'))
@@ -28,11 +28,11 @@ impl Editor {
             'O' => 0,
             _ => pos.byte,
         };
+        self.mode = Mode::Insert;
         self.set_cursor(Pos {
             line: pos.line,
             byte,
         });
-        self.mode = Mode::Insert;
         if matches!(entry, 'o' | 'O') {
             self.insert_key_with_policy(
                 Key::Enter,
@@ -52,7 +52,7 @@ impl Editor {
         }
         self.insert_undo_saved = false;
         let pos = self.windows[self.active_window].cursor;
-        self.insert_start = self.buffer().pos_to_byte(pos).expect("insert start");
+        self.insert_start = self.buffer().native_position(pos).expect("insert start");
         self.insert_recording = Some(Vec::new());
     }
 
@@ -88,7 +88,7 @@ impl Editor {
             let id = self.windows[self.active_window].buffer;
             let start = self
                 .buffer()
-                .byte_to_pos(self.insert_start)
+                .native_storage_position(self.insert_start)
                 .expect("insert start");
             let end = self.windows[self.active_window].cursor;
             self.buffers[id].set_operation_marks(start, end);
@@ -118,7 +118,7 @@ impl Editor {
         let mark_change = !generated_literal || !self.generated_insert_run;
         self.generated_insert_run = generated_literal;
         let pos = self.windows[self.active_window].cursor;
-        let byte = self.buffer().pos_to_byte(pos).expect("cursor boundary");
+        let native = self.buffer().native_position(pos).expect("cursor position");
         let (range, text) = match key {
             Key::Escape => {
                 self.mode = Mode::Normal;
@@ -128,37 +128,46 @@ impl Editor {
                 return;
             }
             Key::Backspace | Key::Char('\x08') => {
-                if byte <= self.insert_start || pos.byte == 0 {
+                if (native.line, native.column)
+                    <= (self.insert_start.line, self.insert_start.column)
+                    || pos.byte == 0
+                {
                     return;
                 }
                 let start = if let Some(previous) = self.previous_pos(pos) {
                     self.buffer()
-                        .pos_to_byte(previous)
-                        .expect("previous boundary")
+                        .native_position(previous)
+                        .expect("previous position")
                 } else {
                     return;
                 };
-                (start..byte, String::new())
+                (start..native, String::new())
             }
-            Key::Enter => (byte..byte, "\n".to_owned()),
-            Key::Char(c) if !c.is_ascii_control() || c == '\t' => (byte..byte, c.to_string()),
+            Key::Enter => (native..native, "\n".to_owned()),
+            Key::Char(c) if !c.is_ascii_control() || c == '\t' => (native..native, c.to_string()),
             Key::Char(_) | Key::Alt(_) | Key::Control(_) => return,
         };
-        let start = self
-            .buffer()
-            .byte_to_pos(range.start)
-            .expect("edit boundary");
-        let end_byte = range.start + text.len();
+        let start = range.start;
         let after = if text.contains('\n') {
-            Pos {
+            rv_core::NativePos {
                 line: start.line + 1,
-                byte: 0,
+                column: 0,
             }
         } else {
-            Pos {
+            rv_core::NativePos {
                 line: start.line,
-                byte: start.byte + text.len(),
+                column: start.column + text.len(),
             }
+        };
+        let prepared = self
+            .buffer()
+            .prepare_native_edit(range, text.into(), after)
+            .expect("native insert");
+        let after = prepared.cursor_after;
+        let policy = if matches!(policy, rv_core::MarkPolicy::Text) {
+            prepared.mark_policy
+        } else {
+            policy
         };
         let id = self.windows[self.active_window].buffer;
         let undo_save = if self.insert_undo_saved {
@@ -170,22 +179,19 @@ impl Editor {
             buffer.apply(Transaction {
                 undo_save,
                 mark_policy: policy,
-                edits: vec![Edit {
-                    range,
-                    text: text.into(),
-                }],
+                edits: vec![prepared.edit],
                 cursor_before: before.unwrap_or(pos),
                 cursor_after: after,
             })
         });
         self.insert_undo_saved = true;
         if mark_change {
+            let start = self
+                .buffer()
+                .native_storage_position(start)
+                .expect("insert start");
             self.buffers[id].set_change_mark(start);
         }
-        let after = self
-            .buffer()
-            .byte_to_pos(end_byte)
-            .expect("inserted boundary");
         self.set_cursor(after);
     }
 }

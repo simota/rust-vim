@@ -1,5 +1,5 @@
 use crate::{Editor, Operator, Register, RegisterKind, RegisterName};
-use rv_core::{Edit, Pos, Transaction};
+use rv_core::{Pos, Transaction};
 
 impl Editor {
     pub(super) fn delete_char(&mut self, count: u32, register: Option<RegisterName>) {
@@ -8,45 +8,49 @@ impl Editor {
         }
         let pos = self.windows[self.active_window].cursor;
         let line = self.buffer().line_content(pos.line).expect("cursor line");
-        let deleted: String = line
-            .graphemes_from(pos.byte)
-            .into_iter()
-            .flatten()
-            .take(count as usize)
-            .map(|(_, g)| g)
-            .collect();
-        if deleted.is_empty() {
+        let mut end = pos.byte;
+        for _ in 0..count {
+            let Some(next) = line.editing_next_boundary(end) else {
+                break;
+            };
+            end = next;
+        }
+        if end == pos.byte {
             if !self.buffer().is_empty_buffer() {
                 self.with_context_marks(|buffer| buffer.save_undo_lines(pos.line, 1, pos));
             }
             return;
         }
-        let start = self.buffer().pos_to_byte(pos).expect("cursor boundary");
-        let byte = if pos.byte + deleted.len() < line.len_bytes() {
+        let first = self.buffer().native_position(pos).unwrap();
+        let last = self
+            .buffer()
+            .native_position(Pos { byte: end, ..pos })
+            .unwrap();
+        let deleted = self.buffer().native_byte_text(first..last).unwrap();
+        let byte = if end < line.len_bytes() {
             pos.byte
         } else {
-            line.previous_boundary(pos.byte).unwrap_or(0)
+            line.editing_previous_boundary(pos.byte).unwrap_or(0)
         };
-        let after = Pos {
-            line: pos.line,
-            byte,
-        };
-        let deleted = self.buffer().byte_text(start..start + deleted.len());
+        let after = self.buffer().native_position(Pos { byte, ..pos }).unwrap();
+        let prepared = self
+            .buffer()
+            .prepare_native_edit(first..last, "".into(), after)
+            .unwrap();
+        let after = prepared.cursor_after;
         let id = self.windows[self.active_window].buffer;
         self.with_context_marks(|buffer| {
             buffer.apply(Transaction {
                 undo_save: rv_core::UndoSave::Save,
-                mark_policy: rv_core::MarkPolicy::Text,
-                edits: vec![Edit {
-                    range: start..start + deleted.len(),
-                    text: "".into(),
-                }],
+                mark_policy: prepared.mark_policy,
+                edits: vec![prepared.edit],
                 cursor_before: pos,
                 cursor_after: after,
             })
         });
-        self.buffers[id].set_operation_marks(pos, pos);
-        self.buffers[id].set_change_mark(pos);
+        let mark = self.buffer().native_mark_position(first);
+        self.buffers[id].set_operation_marks(mark, mark);
+        self.buffers[id].set_change_mark(mark);
         self.set_cursor(after);
         self.registers.record(
             Operator::Delete,
@@ -65,7 +69,7 @@ impl Editor {
         let line = self.buffer().line_content(pos.line).unwrap();
         let mut end = pos.byte;
         for _ in 0..count {
-            let Some(next) = line.next_boundary(end) else {
+            let Some(next) = line.editing_next_boundary(end) else {
                 self.cancel_change();
                 return;
             };
@@ -77,33 +81,40 @@ impl Editor {
         } else {
             replacement.to_string().repeat(count as usize)
         };
+        let first = self.buffer().native_position(pos).unwrap();
+        let last = self
+            .buffer()
+            .native_position(Pos { byte: end, ..pos })
+            .unwrap();
         let after = if newline {
-            Pos {
+            rv_core::NativePos {
                 line: pos.line + 1,
-                byte: 0,
+                column: 0,
             }
         } else {
-            Pos {
-                byte: pos.byte + text.len() - replacement.len_utf8(),
-                ..pos
+            rv_core::NativePos {
+                line: pos.line,
+                column: first.column + text.len() - replacement.len_utf8(),
             }
         };
-        let start = self.buffer().pos_to_byte(pos).unwrap();
+        let prepared = self
+            .buffer()
+            .prepare_native_edit(first..last, text.into(), after)
+            .unwrap();
+        let after = prepared.cursor_after;
         let id = self.windows[self.active_window].buffer;
         self.with_context_marks(|buffer| {
             buffer.apply(Transaction {
                 undo_save: rv_core::UndoSave::Save,
-                edits: vec![Edit {
-                    range: start..start + end - pos.byte,
-                    text: text.into(),
-                }],
-                mark_policy: rv_core::MarkPolicy::Text,
+                edits: vec![prepared.edit],
+                mark_policy: prepared.mark_policy,
                 cursor_before: pos,
                 cursor_after: after,
             })
         });
-        self.buffers[id].set_operation_marks(pos, after);
-        self.buffers[id].set_change_mark(if newline { pos } else { after });
+        let start = self.buffer().native_mark_position(first);
+        self.buffers[id].set_operation_marks(start, after);
+        self.buffers[id].set_change_mark(if newline { start } else { after });
         self.last_insert = Some(vec![if newline {
             crate::Key::Enter
         } else {

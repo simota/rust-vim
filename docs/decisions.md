@@ -1409,3 +1409,14 @@ literal高速経路のbyte終端がUTF-8途中/行外となる場合は、以前
 - 設計の「合成列の途中には単語境界を置かない」は、ゼロ幅の一致全体と位置条件を混同していた。Nativeは\<.\+など消費を伴うパターンをmarkから開始できる一方、mark直前では一致全体を確定しない。全38768追加観測で位置条件とMatchEdgeを分け、設計の該当文を修正する。
 - CompileOptionsのKeywordSetへ値10を含めると、原C08Aはwordである。文字照合の非正規LF→NUL投影をword分類へ流用せず、前/現在の元値を用いる。8文字表の3840追加を含む42608で検証した。Engineのiskeyword UI/所有はM4のまま残し、未実装set経路の32観測は今回のRegex API証拠へ数えない。
 - 見直す条件は固定参照Vimの変更、または宣言長・文字種・原byteの独立反例が出たとき。既存Corpus/閾値/意図的差異/人の確認待ちは変更しない。
+
+
+## 2026-11-08: Native byte範囲から安全なEditへの変換
+
+- 不正byteの後では固定NativeのcursorがUTF8途中へ残り、xがその1byteだけを消せる。前進の文字単位を直すだけの試作は退行を起こしたため、文字消費・cursor正規化・編集範囲を分ける。
+- Buffer.applyはUTF8境界を要求するままにし、Native範囲は明示的なadapterで完全なstorage scalarへ広げる。範囲外のscalar断片を原byteのByteTextとして戻し、本文の物理byteとundoの逆Editを維持する。行全体の代理化や、黙って範囲を切り捨てる方法は採らない。
+- NativePosは行と原byte列、既存Posは内部storage byteとして区別する。cursorの具体的な接続は後続のNative head/step実装で検証する。見直す条件は部分byteの保存/undo/markに反例が出るか、局所変換で性能条件を満たせない場合。
+
+- Native cursorのEngine接続では、不正な原byteに触れたstep/headだけNative pointerへ切り替え、通常Unicodeの書記素契約を維持する。wordは固定のgrapheme配列でなく方向別stepと現在位置の文字種を使い、途中byteからのbも表す。Normalの位置補正とoperator-pending lの未補正の消費終端を区別する。
+- Insert中は検証済みのNative cursorを保持し、開始位置も原byte列で保存する。断片を合法なEditへ広げた後のstorage位置変化を、追加文字/mark/undoへ漏らさない。マークは物理原byte位置を許可するが、Buffer.applyのEdit範囲は従来どおりUTF8 scalar境界に限定する。
+- 履歴復元では、Native normal.cのcheckpcmark→mb_adjust_cursor順に合わせる。E0/FE/FFの削除redoとFE/FFのappend undoでは、head補正前に同位置かを判定しないと前位置markが変わる。全状態288とE0の36対照が再現根拠で、タイミング差として扱わない。

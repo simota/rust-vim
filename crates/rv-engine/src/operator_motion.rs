@@ -79,7 +79,7 @@ pub fn resolve_operator_motion(
             for _ in 0..repeats {
                 let text = buffer.line_content(next.line)?;
                 if let Some(byte) = text
-                    .next_boundary(next.byte)
+                    .editing_next_boundary(next.byte)
                     .filter(|&byte| byte < text.len_bytes())
                 {
                     next.byte = byte;
@@ -104,9 +104,9 @@ pub fn resolve_operator_motion(
         Motion::Left | Motion::Right => {
             for _ in 0..repeats {
                 let end = if motion == Motion::Left {
-                    line.previous_boundary(next.byte)
+                    line.editing_previous_boundary(next.byte)
                 } else {
-                    line.next_boundary(next.byte)
+                    line.editing_next_boundary(next.byte)
                 };
                 let Some(byte) = end else {
                     break;
@@ -120,7 +120,10 @@ pub fn resolve_operator_motion(
                 .char_indices()
                 .find(|(_, c)| !matches!(c, ' ' | '\t'))
                 .map_or_else(
-                    || line.previous_boundary(line.len_bytes()).unwrap_or(0),
+                    || {
+                        line.editing_previous_boundary(line.len_bytes())
+                            .unwrap_or(0)
+                    },
                     |(byte, _)| byte,
                 )
         }
@@ -133,7 +136,9 @@ pub fn resolve_operator_motion(
                 .saturating_add(repeats as usize - 1)
                 .min(buffer.line_count() - 1);
             let text = buffer.line_content(next.line)?;
-            next.byte = text.previous_boundary(text.len_bytes()).unwrap_or(0);
+            next.byte = text
+                .editing_previous_boundary(text.len_bytes())
+                .unwrap_or(0);
             kind = MotionKind::Inclusive;
         }
         Motion::Up | Motion::Down => {
@@ -168,13 +173,22 @@ pub fn resolve_operator_motion(
                 .char_indices()
                 .find(|(_, c)| !matches!(c, ' ' | '\t'))
                 .map_or_else(
-                    || text.previous_boundary(text.len_bytes()).unwrap_or(0),
+                    || {
+                        text.editing_previous_boundary(text.len_bytes())
+                            .unwrap_or(0)
+                    },
                     |(byte, _)| byte,
                 );
             kind = MotionKind::Linewise;
         }
     }
-    normalize(buffer, pos, buffer.floor_pos(next), kind, op)
+    // Operator-pending l consumes its unit before normal cursor head correction.
+    let next = if matches!(motion, Motion::Left | Motion::Right) {
+        next
+    } else {
+        buffer.editing_floor_pos(next)
+    };
+    normalize(buffer, pos, next, kind, op)
 }
 pub(super) fn normalize(
     buffer: &Buffer,
@@ -202,7 +216,7 @@ pub(super) fn normalize(
     {
         let text = buffer.line_content(end.line)?;
         let byte = if kind == MotionKind::Inclusive {
-            text.next_boundary(end.byte).unwrap_or(end.byte)
+            text.editing_next_boundary(end.byte).unwrap_or(end.byte)
         } else {
             end.byte
         };

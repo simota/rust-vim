@@ -6,6 +6,7 @@ use std::{
     sync::OnceLock,
 };
 use unicode_segmentation::{GraphemeCursor, GraphemeIncomplete};
+mod native;
 
 /// LFを含まない借用行。ropeyの型と可変アクセスは外へ公開しない。
 #[derive(Clone, Copy)]

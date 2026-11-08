@@ -379,7 +379,7 @@ pub struct Editor {
     message: Option<String>,
     message_acknowledgement: Option<MessageAcknowledgement>,
     mode: Mode,
-    insert_start: usize,
+    insert_start: rv_core::NativePos,
     parser: Parser,
     buffers: SlotMap<BufferId, Buffer>,
     windows: SlotMap<WindowId, Window>,
@@ -486,7 +486,7 @@ impl Default for Editor {
             message: None,
             message_acknowledgement: None,
             mode: Mode::Normal,
-            insert_start: 0,
+            insert_start: rv_core::NativePos::default(),
             parser: Parser::default(),
             buffers,
             windows,
@@ -550,7 +550,11 @@ impl Editor {
         (pos.line, pos.byte)
     }
     pub fn set_cursor(&mut self, pos: Pos) {
-        let pos = self.buffer().floor_pos(pos);
+        let pos = if self.mode == Mode::Insert && self.buffer().native_position(pos).is_some() {
+            pos
+        } else {
+            self.buffer().editing_floor_pos(pos)
+        };
         self.windows[self.active_window].cursor = pos;
         self.windows[self.active_window].desired_column = None;
     }

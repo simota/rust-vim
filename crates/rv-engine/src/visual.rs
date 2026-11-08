@@ -30,7 +30,11 @@ impl Editor {
         let end_text = self.buffer().line_content(last.line).unwrap();
         let start = crate::motion::column_of(start_text, first.byte, self.text_metrics());
         let mut end = crate::motion::column_of(end_text, last.byte, self.text_metrics());
-        if let Some((byte, g)) = end_text.graphemes_from(last.byte).unwrap().next() {
+        if let Some((byte, g)) = end_text
+            .graphemes_from(end_text.floor_boundary(last.byte))
+            .unwrap()
+            .next()
+        {
             end += self.text_metrics().cells(end_text, byte, &g, end).total() - 1;
         }
         let columns = if first.line == last.line {
@@ -109,7 +113,7 @@ impl Editor {
         let text = self.buffer().line_content(pos.line).unwrap();
         if pos.byte == text.len_bytes() && pos.byte > 0 {
             self.set_cursor(Pos {
-                byte: text.previous_boundary(pos.byte).unwrap_or(0),
+                byte: text.editing_previous_boundary(pos.byte).unwrap_or(0),
                 ..pos
             });
         }
@@ -226,7 +230,7 @@ impl Editor {
             let mut end = end;
             if kind == VisualKind::Character && motion_kind == MotionKind::Inclusive {
                 let text = self.buffer().line_content(last.line).unwrap();
-                if let Some(next) = text.next_boundary(last.byte) {
+                if let Some(next) = text.editing_next_boundary(last.byte) {
                     end.byte = next - 1;
                 }
             }
@@ -366,7 +370,9 @@ impl Editor {
             last.byte = self.buffer().line_content(last.line).unwrap().len_bytes();
         } else {
             let line = self.buffer().line_content(last.line).unwrap();
-            last.byte = line.next_boundary(last.byte).unwrap_or(line.len_bytes());
+            last.byte = line
+                .editing_next_boundary(last.byte)
+                .unwrap_or(line.len_bytes());
         }
         self.last_visual = self.visual_shape();
         self.leave_visual();

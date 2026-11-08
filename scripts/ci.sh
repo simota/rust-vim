@@ -91,6 +91,9 @@ python3 scripts/differential-codec.py
 python3 scripts/differential-overlong-codec.py
 python3 scripts/differential-overlong-motions.py
 python3 scripts/differential-native-utf8-motions.py
+python3 scripts/differential-native-byte-cursors.py
+python3 scripts/differential-native-byte-cursor-states.py
+python3 scripts/pty-native-byte-cursors.py
 python3 scripts/differential-native-utf8-view.py
 python3 scripts/differential-native-utf8-regex.py
 python3 scripts/differential-native-utf8-filename.py

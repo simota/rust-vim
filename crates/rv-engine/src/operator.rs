@@ -179,7 +179,7 @@ impl Editor {
                 .buffer()
                 .line_content(end.line)
                 .unwrap()
-                .next_boundary(end.byte)
+                .editing_next_boundary(end.byte)
                 .unwrap_or(end.byte);
         }
         let text = selected_text(self.buffer(), start, end);
@@ -207,7 +207,7 @@ impl Editor {
                     .buffer()
                     .line_content(last.line)
                     .unwrap()
-                    .next_boundary(last.byte)
+                    .editing_next_boundary(last.byte)
             {
                 last.byte = next - 1;
             }
@@ -232,8 +232,8 @@ impl Editor {
             }
             return;
         }
-        let first = self.buffer().pos_to_byte(start).unwrap();
-        let last = self.buffer().pos_to_byte(end).unwrap();
+        let first = self.buffer().native_position(start).unwrap();
+        let last = self.buffer().native_position(end).unwrap();
         let mut after = start;
         if op == Operator::Delete
             && end.byte == self.buffer().line_content(end.line).unwrap().len_bytes()
@@ -243,33 +243,38 @@ impl Editor {
                 .buffer()
                 .line_content(start.line)
                 .unwrap()
-                .previous_boundary(start.byte)
+                .editing_previous_boundary(start.byte)
                 .unwrap_or(0);
         }
+        let after_native = self.buffer().native_position(after).unwrap();
+        let prepared = self
+            .buffer()
+            .prepare_native_edit(first..last, "".into(), after_native)
+            .unwrap();
+        let after = prepared.cursor_after;
         let id = self.windows[self.active_window].buffer;
         self.with_context_marks(|buffer| {
             buffer.apply(Transaction {
                 undo_save: rv_core::UndoSave::Save,
-                edits: vec![Edit {
-                    range: first..last,
-                    text: "".into(),
-                }],
-                mark_policy: MarkPolicy::Text,
+                edits: vec![prepared.edit],
+                mark_policy: prepared.mark_policy,
                 cursor_before: start,
                 cursor_after: after,
             })
         });
-        self.buffers[id].set_operation_marks(start, start);
+        let mark_start = self.buffer().native_mark_position(first);
+        self.buffers[id].set_operation_marks(mark_start, mark_start);
         self.buffers[id].set_change_mark(if end.line > start.line {
             Pos {
                 line: start.line + 1,
                 byte: 0,
             }
         } else {
-            start
+            mark_start
         });
         self.set_cursor(after);
         if op == Operator::Change {
+            self.windows[self.active_window].cursor = after;
             self.enter_insert('i');
         }
     }
@@ -475,5 +480,9 @@ impl Editor {
 }
 
 fn selected_text(buffer: &rv_core::Buffer, start: Pos, end: Pos) -> rv_core::ByteText {
-    buffer.byte_text(buffer.pos_to_byte(start).unwrap()..buffer.pos_to_byte(end).unwrap())
+    buffer
+        .native_byte_text(
+            buffer.native_position(start).unwrap()..buffer.native_position(end).unwrap(),
+        )
+        .unwrap()
 }

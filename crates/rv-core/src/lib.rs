@@ -10,7 +10,9 @@ pub use byte_text::ByteText;
 mod file;
 mod global_lines;
 mod line;
+mod native_edit;
 mod positions;
+pub use native_edit::{NativePos, PreparedNativeEdit};
 mod undo;
 pub use file::{
     Encoding, FileFormat, FileMeta, FileOptions, IoError, Loaded, RecoveryInfo, SavedMeta,
@@ -30,6 +32,10 @@ use std::{
 pub enum MarkPolicy {
     #[default]
     Text,
+    /// Native byte編集の元の開始列。合法化で広げた範囲へmarkを丸めない。
+    NativeText {
+        start_column: usize,
+    },
     Linewise {
         at: usize,
         deleted: usize,
@@ -298,11 +304,11 @@ impl Buffer {
         result
     }
     pub fn set_mark(&mut self, name: char, pos: Pos) {
-        assert!(self.pos_to_byte(pos).is_some(), "mark outside buffer");
+        assert!(self.native_position(pos).is_some(), "mark outside buffer");
         self.marks.insert(name, pos);
     }
     pub fn set_visual_marks(&mut self, anchor: Pos, cursor: Pos, linewise: bool) {
-        assert!(self.pos_to_byte(anchor).is_some() && self.pos_to_byte(cursor).is_some());
+        assert!(self.native_position(anchor).is_some() && self.native_position(cursor).is_some());
         self.visual_linewise = linewise;
         self.marks.insert('<', anchor);
         self.marks.insert('>', cursor);
@@ -417,12 +423,18 @@ impl Buffer {
         let undo_save = tx.undo_save;
         let marks = self.marks.clone();
         let before_empty = self.empty;
+        let cursor_native = NativePos {
+            line: tx.cursor_before.line,
+            column: self
+                .native_byte_column(tx.cursor_before)
+                .expect("undo cursor"),
+        };
         let (notice, lines) = self.apply_raw(tx);
         self.undo.record(
             &notice,
             marks,
             lines,
-            (before_empty, self.empty),
+            (before_empty, self.empty, cursor_native),
             self.visual_linewise,
             undo_save,
         );
@@ -490,15 +502,19 @@ impl Buffer {
                     after: inserted + 1,
                 });
             }
-            let start_column = native_column(
-                &rope,
-                &raw,
-                Pos {
-                    line: first,
-                    byte: edit.range.start - rope.line_to_byte(first),
-                },
-            )
-            .unwrap();
+            let start_column = if let MarkPolicy::NativeText { start_column } = tx.mark_policy {
+                start_column
+            } else {
+                native_column(
+                    &rope,
+                    &raw,
+                    Pos {
+                        line: first,
+                        byte: edit.range.start - rope.line_to_byte(first),
+                    },
+                )
+                .unwrap()
+            };
             let end_column = native_column(
                 &rope,
                 &raw,
@@ -536,7 +552,7 @@ impl Buffer {
                             pos.line = pos.line - (last - first) + inserted;
                         }
                     }
-                    MarkPolicy::Text | MarkPolicy::Substitute => {
+                    MarkPolicy::Text | MarkPolicy::NativeText { .. } | MarkPolicy::Substitute => {
                         if first == last && last + 1 == rope.len_lines() && pos.line > last {
                             return true;
                         }

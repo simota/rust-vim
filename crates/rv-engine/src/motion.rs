@@ -76,14 +76,17 @@ fn destination_in_mode(
     metrics: crate::TextMetrics,
 ) -> Option<(Pos, Option<Column>)> {
     let text = buffer.line_content(pos.line)?;
-    let last = || text.previous_boundary(text.len_bytes()).unwrap_or(0);
+    let last = || {
+        text.editing_previous_boundary(text.len_bytes())
+            .unwrap_or(0)
+    };
     let mut next = pos;
     match key {
         'w' | 'b' | 'e' => next = crate::word::destination(buffer, pos, key),
-        'h' => next.byte = text.previous_boundary(pos.byte).unwrap_or(0),
+        'h' => next.byte = text.editing_previous_boundary(pos.byte).unwrap_or(0),
         'l' => {
             next.byte = text
-                .next_boundary(pos.byte)
+                .editing_next_boundary(pos.byte)
                 .filter(|&byte| byte < text.len_bytes())
                 .unwrap_or_else(last)
         }
@@ -120,7 +123,8 @@ fn destination_in_mode(
                     next.byte = if visual {
                         line.len_bytes()
                     } else {
-                        line.previous_boundary(line.len_bytes()).unwrap_or(0)
+                        line.editing_previous_boundary(line.len_bytes())
+                            .unwrap_or(0)
                     }
                 }
                 Column::Cells(target) => {
@@ -150,7 +154,10 @@ fn destination_in_mode(
                 .char_indices()
                 .find(|(_, c)| !matches!(c, ' ' | '\t'))
                 .map_or_else(
-                    || line.previous_boundary(line.len_bytes()).unwrap_or(0),
+                    || {
+                        line.editing_previous_boundary(line.len_bytes())
+                            .unwrap_or(0)
+                    },
                     |(b, _)| b,
                 );
         }
@@ -169,7 +176,7 @@ impl Editor {
             for step in 0..count.unwrap_or(1) {
                 let pos = self.windows[self.active_window].cursor;
                 let line = self.buffer().line_content(pos.line).unwrap();
-                let next = line.next_boundary(pos.byte).filter(|&byte| {
+                let next = line.editing_next_boundary(pos.byte).filter(|&byte| {
                     byte < line.len_bytes() || matches!(self.mode, crate::Mode::Visual { .. })
                 });
                 if let Some(byte) = next {
@@ -214,7 +221,7 @@ impl Editor {
             } else {
                 let text = self.buffer().line_content(pos.line).unwrap();
                 for _ in 0..count.unwrap_or(1) {
-                    let Some(next) = text.next_boundary(pos.byte) else {
+                    let Some(next) = text.editing_next_boundary(pos.byte) else {
                         break;
                     };
                     pos.byte = next;
@@ -360,7 +367,7 @@ pub(super) fn mark_destination(buffer: &Buffer, name: char, linewise: bool) -> O
     mark_destination_at(buffer, buffer.mark(name)?, linewise)
 }
 pub(super) fn mark_destination_at(buffer: &Buffer, pos: Pos, linewise: bool) -> Option<Pos> {
-    let mut pos = buffer.floor_pos(pos);
+    let mut pos = buffer.editing_floor_pos(pos);
     let text = buffer.line_content(pos.line)?;
     if linewise {
         pos.byte = text
@@ -369,7 +376,7 @@ pub(super) fn mark_destination_at(buffer: &Buffer, pos: Pos, linewise: bool) -> 
             .map_or(text.len_bytes(), |(byte, _)| byte);
     }
     if pos.byte == text.len_bytes() && pos.byte > 0 {
-        pos.byte = text.previous_boundary(pos.byte).unwrap_or(0);
+        pos.byte = text.editing_previous_boundary(pos.byte).unwrap_or(0);
     }
     Some(pos)
 }

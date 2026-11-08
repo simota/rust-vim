@@ -77,7 +77,7 @@ impl Editor {
                         pos
                     } else {
                         Pos {
-                            byte: line.next_boundary(pos.byte).unwrap_or(pos.byte),
+                            byte: line.editing_next_boundary(pos.byte).unwrap_or(pos.byte),
                             ..pos
                         }
                     };
@@ -104,13 +104,17 @@ impl Editor {
                 {
                     pos.byte
                 } else {
-                    line.next_boundary(pos.byte).unwrap_or(pos.byte)
+                    line.editing_next_boundary(pos.byte).unwrap_or(pos.byte)
                 };
-                let start = self.buffer().pos_to_byte(Pos { byte, ..pos }).unwrap();
                 let text = value.text.repeat(count as usize);
+                let insertion = Pos { byte, ..pos };
+                let Some(start) = self.buffer().pos_to_byte(insertion) else {
+                    self.put_partial_charwise(insertion, pos, text);
+                    return;
+                };
                 let after = if text.starts_with('\n') {
                     Pos {
-                        byte: line.previous_boundary(byte).unwrap_or(0),
+                        byte: line.editing_previous_boundary(byte).unwrap_or(0),
                         ..pos
                     }
                 } else if text.contains('\n') {
@@ -120,14 +124,14 @@ impl Editor {
                         let inserted = rv_core::Buffer::with_empty_buffer(text.clone(), false);
                         let inserted = inserted.line_content(0).unwrap();
                         let end = inserted
-                            .previous_boundary(inserted.len_bytes())
+                            .editing_previous_boundary(inserted.len_bytes())
                             .unwrap_or(0);
                         if inserted
                             .raw_utf8_at(end)
                             .is_some_and(|(value, _)| value == 0)
                         {
-                            inserted.previous_boundary(end).map_or_else(
-                                || line.previous_boundary(byte).unwrap_or(0),
+                            inserted.editing_previous_boundary(end).map_or_else(
+                                || line.editing_previous_boundary(byte).unwrap_or(0),
                                 |previous| byte + previous,
                             )
                         } else {
@@ -203,8 +207,70 @@ impl Editor {
             .line_content(after.line)
             .expect("put cursor line");
         if after.byte >= line.len_bytes() {
-            after.byte = line.previous_boundary(line.len_bytes()).unwrap_or(0);
+            after.byte = line
+                .editing_previous_boundary(line.len_bytes())
+                .unwrap_or(0);
         }
+        self.set_cursor(after);
+    }
+
+    fn put_partial_charwise(&mut self, insertion: Pos, before: Pos, text: rv_core::ByteText) {
+        let first = self.buffer().native_position(insertion).unwrap();
+        let inserted = rv_core::Buffer::with_empty_buffer(text.clone(), false);
+        let after = if text.starts_with('\n') {
+            let line = self.buffer().line_content(insertion.line).unwrap();
+            let byte = line.editing_previous_boundary(insertion.byte).unwrap_or(0);
+            self.buffer()
+                .native_position(Pos { byte, ..insertion })
+                .unwrap()
+        } else if text.contains('\n') {
+            first
+        } else {
+            let end = inserted
+                .line_content(0)
+                .unwrap()
+                .editing_previous_boundary(text.len())
+                .unwrap_or(0);
+            rv_core::NativePos {
+                line: first.line,
+                column: first.column
+                    + inserted
+                        .native_byte_column(Pos { line: 0, byte: end })
+                        .unwrap(),
+            }
+        };
+        let last_line = inserted.line_count() - 1;
+        let content = inserted.line_content(last_line).unwrap();
+        let byte = content.char_indices().last().map_or(0, |(byte, _)| byte);
+        let last = rv_core::NativePos {
+            line: first.line + last_line,
+            column: usize::from(last_line == 0) * first.column
+                + inserted
+                    .native_byte_column(Pos {
+                        line: last_line,
+                        byte,
+                    })
+                    .unwrap(),
+        };
+        let prepared = self
+            .buffer()
+            .prepare_native_edit(first..first, text, after)
+            .unwrap();
+        let after = prepared.cursor_after;
+        self.with_context_marks(|buffer| {
+            buffer.apply(Transaction {
+                undo_save: rv_core::UndoSave::Save,
+                edits: vec![prepared.edit],
+                mark_policy: prepared.mark_policy,
+                cursor_before: before,
+                cursor_after: after,
+            })
+        });
+        let start = self.buffer().native_mark_position(first);
+        let last = self.buffer().native_mark_position(last);
+        let id = self.windows[self.active_window].buffer;
+        self.buffers[id].set_operation_marks(start, last);
+        self.buffers[id].set_change_mark(start);
         self.set_cursor(after);
     }
 }
@@ -213,7 +279,9 @@ fn line_end(text: &rv_core::ByteText) -> usize {
     if text.has_raw_bytes() {
         let buffer = rv_core::Buffer::with_empty_buffer(text.clone(), false);
         let line = buffer.line_content(0).unwrap();
-        return line.previous_boundary(line.len_bytes()).unwrap_or(0);
+        return line
+            .editing_previous_boundary(line.len_bytes())
+            .unwrap_or(0);
     }
     text.as_str()
         .grapheme_indices(true)

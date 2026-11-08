@@ -54,4 +54,14 @@ impl Buffer {
             .floor_boundary(pos.byte);
         Pos { line, byte }
     }
+
+    /// 不正な原byteに接するNative cursorは、UTF8途中の位置も保持する。
+    pub fn editing_floor_pos(&self, pos: Pos) -> Pos {
+        let line = pos.line.min(self.line_count() - 1);
+        let byte = self
+            .line_content(line)
+            .unwrap()
+            .editing_floor_boundary(pos.byte);
+        Pos { line, byte }
+    }
 }

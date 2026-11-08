@@ -53,6 +53,7 @@ struct Node {
     saved_marks: BTreeMap<char, Pos>,
     saved_visual_linewise: Option<bool>,
     cursor_before: Pos,
+    native_cursor_before: crate::NativePos,
     cursor_before_start: bool,
     cursor_after: Pos,
     state_version: u64,
@@ -147,7 +148,7 @@ impl UndoTree {
         notice: &ChangeNotice,
         marks: BTreeMap<char, Pos>,
         lines: Vec<LineChange>,
-        empty: (bool, bool),
+        empty: (bool, bool, crate::NativePos),
         visual_linewise: bool,
         save: crate::UndoSave,
     ) {
@@ -182,6 +183,7 @@ impl UndoTree {
                 saved_marks: marks,
                 empty_before: empty.0,
                 cursor_before: notice.cursor_before,
+                native_cursor_before: empty.2,
                 ..Node::default()
             });
             self.current = next;
@@ -248,7 +250,14 @@ impl Buffer {
             &notice,
             self.marks.clone(),
             lines,
-            (self.empty, self.empty),
+            (
+                self.empty,
+                self.empty,
+                crate::NativePos {
+                    line: cursor.line,
+                    column: self.native_byte_column(cursor).expect("undo cursor"),
+                },
+            ),
             self.visual_linewise,
             crate::UndoSave::Save,
         );
@@ -627,6 +636,7 @@ impl Buffer {
             node.empty_after
         };
         let saved_cursor = node.cursor_before;
+        let native_cursor_before = node.native_cursor_before;
         let cursor_before_start = node.cursor_before_start;
         let mut cursor_line = saved_cursor.line;
         let mut chosen = None;
@@ -703,6 +713,7 @@ impl Buffer {
             },
         };
         let (notice, _) = self.apply_raw(tx);
+        let saved_cursor = self.native_mark_position(native_cursor_before);
         for pos in marks.values_mut() {
             pos.byte = crate::internal_column(&self.rope, &self.raw, pos.line, pos.byte);
         }
