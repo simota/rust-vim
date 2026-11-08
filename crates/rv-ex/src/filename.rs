@@ -56,7 +56,7 @@ pub(crate) fn lexical_modifiers_bytes(name: &[u8], modifiers: &str) -> (Vec<u8>,
 }
 
 pub(crate) enum Modified {
-    Ready(Vec<u8>, usize),
+    Ready(Vec<u8>, usize, Option<String>),
     Io(std::path::PathBuf, String),
 }
 struct Substitution<'a> {
@@ -76,23 +76,27 @@ fn substitution(suffix: &str) -> Result<Option<Substitution<'_>>, String> {
     let Some(&separator) = suffix.as_bytes().get(start).filter(|byte| **byte != 0) else {
         return Ok(None);
     };
-    if !separator.is_ascii() {
-        return Err("filename置換の区切り文字はASCIIで指定してください".into());
+    let delimiter = char::from(separator);
+    let Some(end_pattern) = suffix
+        .char_indices()
+        .find(|(at, c)| *at > start && *c == delimiter)
+        .map(|(at, _)| at)
+    else {
+        return Ok(None);
+    };
+    let Some(end_replacement) = suffix
+        .char_indices()
+        .find(|(at, c)| *at > end_pattern && *c == delimiter)
+        .map(|(at, _)| at)
+    else {
+        return Ok(None);
+    };
+    if ![start + 1, end_pattern + 1, end_replacement + 1]
+        .iter()
+        .all(|at| suffix.is_char_boundary(*at))
+    {
+        return Err("UTF-8の途中を区切るfilename置換は未対応です".into());
     }
-    let Some(end_pattern) = suffix.as_bytes()[start + 1..]
-        .iter()
-        .position(|byte| *byte == separator)
-        .map(|at| at + start + 1)
-    else {
-        return Ok(None);
-    };
-    let Some(end_replacement) = suffix.as_bytes()[end_pattern + 1..]
-        .iter()
-        .position(|byte| *byte == separator)
-        .map(|at| at + end_pattern + 1)
-    else {
-        return Ok(None);
-    };
     Ok(Some(Substitution {
         pattern: &suffix[start + 1..end_pattern],
         replacement: &suffix[end_pattern + 1..end_replacement],
@@ -139,6 +143,7 @@ pub(crate) fn modify(
         return Err("無名バッファのファイル名には:p:hが必要です".into());
     }
     let mut value = name.to_vec();
+    let mut diagnostic = None;
     let mut used = 0;
     loop {
         let io = path_prefix(&suffix[used..]);
@@ -158,7 +163,14 @@ pub(crate) fn modify(
         let Some(sub) = substitution(&suffix[used..])? else {
             break;
         };
-        value = editor.substitute_filename(&value, sub.pattern, sub.replacement, sub.global)?;
+        let result = editor.substitute_filename_with_diagnostic(
+            &value,
+            sub.pattern,
+            sub.replacement,
+            sub.global,
+        )?;
+        value = result.value;
+        diagnostic = result.diagnostic.or(diagnostic);
         used += sub.used;
     }
     if suffix[used..].starts_with(":S") {
@@ -177,5 +189,5 @@ pub(crate) fn modify(
     if value.is_empty() {
         return Err("ファイル名の展開結果が空です".into());
     }
-    Ok(Modified::Ready(value, used))
+    Ok(Modified::Ready(value, used, diagnostic))
 }

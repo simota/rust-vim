@@ -1,4 +1,4 @@
-use crate::Error;
+use crate::{Error, ParseErrorKind};
 const POSIX_NAMES: &[&str] = &[
     "alnum",
     "alpha",
@@ -255,6 +255,14 @@ impl Lexer<'_> {
         Error::Parse {
             offset: self.at,
             message,
+            kind: ParseErrorKind::Invalid,
+        }
+    }
+    fn unsupported(&self, message: &'static str) -> Error {
+        Error::Parse {
+            offset: self.at,
+            message,
+            kind: ParseErrorKind::Unsupported,
         }
     }
     fn peek(&self) -> Option<char> {
@@ -397,7 +405,11 @@ impl Lexer<'_> {
                 ]
                 .contains(&name)
                 {
-                    return Err(self.error("未対応のPOSIXクラスです"));
+                    return Err(if POSIX_NAMES.contains(&name) {
+                        self.unsupported("未対応のPOSIXクラスです")
+                    } else {
+                        self.error("未対応のPOSIXクラスです")
+                    });
                 }
                 if items.len() > 1
                     && items.last() == Some(&ClassItem::Char('-'))
@@ -416,7 +428,7 @@ impl Lexer<'_> {
                 let marker = inner.next();
                 inner.next();
                 if inner.next() == marker && inner.next() == Some(']') {
-                    return Err(self.error("等価クラスと照合要素は未対応です"));
+                    return Err(self.unsupported("等価クラスと照合要素は未対応です"));
                 }
             }
             let quoted = c == '\\' && self.peek().is_some_and(|c| "]^-n\\rtebdoxuU".contains(c));
@@ -426,7 +438,7 @@ impl Lexer<'_> {
                     .ok_or_else(|| self.error("文字クラスの引用が途中です"))?
                 {
                     'd' | 'o' | 'x' | 'u' | 'U' => {
-                        return Err(self.error("文字クラス内の数値指定は未対応です"));
+                        return Err(self.unsupported("文字クラス内の数値指定は未対応です"));
                     }
                     'n' => {
                         if self.string_mode {
@@ -446,7 +458,7 @@ impl Lexer<'_> {
                             continue;
                         }
                         if before_range || after_range {
-                            return Err(self.error("改行を端点にした文字範囲は未対応です"));
+                            return Err(self.unsupported("改行を端点にした文字範囲は未対応です"));
                         }
                         newline |= !negated;
                         while self.peek().is_some_and(rv_core::is_composing) {
@@ -653,6 +665,9 @@ impl Lexer<'_> {
                         Some('!') => Look::NotBehind,
                         _ => return Err(self.error("未対応の後読みです")),
                     },
+                    Some(c) if c.is_ascii_digit() || c == '>' => {
+                        return Err(self.unsupported("未対応の後置アサーションです"));
+                    }
                     _ => return Err(self.error("未対応の後置アサーションです")),
                 };
                 Token::Look(kind)
@@ -660,9 +675,12 @@ impl Lexer<'_> {
             '%' => match self.take() {
                 Some('(') => Token::Open(false),
                 Some('V') => Token::Atom(Expr::Visual),
+                Some(c) if c.is_ascii_digit() || "doxuU^$#C[<>.'".contains(c) => {
+                    return Err(self.unsupported("未対応の%構文です"));
+                }
                 _ => return Err(self.error("未対応の%構文です")),
             },
-            '~' | '&' => return Err(self.error("このパターン構文は未対応です")),
+            '~' | '&' => return Err(self.unsupported("このパターン構文は未対応です")),
             c => {
                 self.upper |= crate::posix::is_upper(c);
                 Token::Atom(Expr::Literal(buffer_character(c, self.string_mode)))
@@ -718,6 +736,8 @@ impl Lexer<'_> {
                         emit!(Token::Atom(match self.take() {
                             Some('s') => Expr::StartMatch,
                             Some('e') => Expr::EndMatch,
+                            Some('(' | '1'..='9') =>
+                                return Err(self.unsupported("未対応のz構文です")),
                             _ => return Err(self.error("未対応のz構文です")),
                         }));
                         continue;
@@ -733,9 +753,13 @@ impl Lexer<'_> {
                             '[' => self.class(true)?,
                             '^' => Expr::StartLine,
                             '$' => Expr::EndLine,
-                            c => self
-                                .builtin(c, true)
-                                .ok_or_else(|| self.error("未対応の_構文です"))?,
+                            c => self.builtin(c, true).ok_or_else(|| {
+                                if "fFiIkKpPZ".contains(c) {
+                                    self.unsupported("未対応の_構文です")
+                                } else {
+                                    self.error("未対応の_構文です")
+                                }
+                            })?,
                         };
                         emit!(self.composed_token(Token::Atom(atom), false));
                         continue;
@@ -755,7 +779,7 @@ impl Lexer<'_> {
                         continue;
                     }
                     'f' | 'F' | 'i' | 'I' | 'k' | 'K' | 'p' | 'P' | 'Z' => {
-                        return Err(self.error("この文字クラスは未対応です"));
+                        return Err(self.unsupported("この文字クラスは未対応です"));
                     }
                     '\\' => {
                         emit!(Token::Atom(Expr::Literal('\\')));
@@ -819,6 +843,7 @@ impl Lexer<'_> {
                 return Err(Error::Parse {
                     offset: offsets[index],
                     message: "%Vはパターンの先頭か末尾に置いてください",
+                    kind: ParseErrorKind::Unsupported,
                 });
             }
         }
@@ -839,6 +864,14 @@ impl Parser<'_> {
         Error::Parse {
             offset: self.offsets.get(self.at).copied().unwrap_or(self.end),
             message,
+            kind: ParseErrorKind::Invalid,
+        }
+    }
+    fn limit(&self, message: &'static str) -> Error {
+        Error::Parse {
+            offset: self.offsets.get(self.at).copied().unwrap_or(self.end),
+            message,
+            kind: ParseErrorKind::Limit,
         }
     }
     fn compose_literal(&mut self, base: char) -> Expr {
@@ -869,7 +902,7 @@ impl Parser<'_> {
     }
     fn expression(&mut self, nested: bool, depth: usize) -> Result<Expr, Error> {
         if depth > 64 {
-            return Err(self.error("パターンの入れ子が深すぎます"));
+            return Err(self.limit("パターンの入れ子が深すぎます"));
         }
         let mut branches = Vec::new();
         let mut sequence = Vec::new();
@@ -937,7 +970,7 @@ impl Parser<'_> {
                         _ => unreachable!(),
                     };
                     if node.depth() > 128 {
-                        return Err(self.error("パターンの入れ子が深すぎます"));
+                        return Err(self.limit("パターンの入れ子が深すぎます"));
                     }
                     sequence.push(node);
                     continue;
@@ -1006,7 +1039,7 @@ impl Parser<'_> {
                 node = self.compose_literal(base);
             }
             if node.depth() > 128 {
-                return Err(self.error("パターンの入れ子が深すぎます"));
+                return Err(self.limit("パターンの入れ子が深すぎます"));
             }
             sequence.push(node);
         }
@@ -1027,6 +1060,9 @@ fn pack(mut nodes: Vec<Expr>) -> Expr {
 }
 pub fn parse(pattern: &str) -> Result<Ast, Error> {
     parse_mode(pattern, false)
+}
+pub fn parse_string(pattern: &str) -> Result<Ast, Error> {
+    parse_mode(pattern, true)
 }
 pub(super) fn parse_mode(pattern: &str, string_mode: bool) -> Result<Ast, Error> {
     let mut lexer = Lexer {
@@ -1049,7 +1085,7 @@ pub(super) fn parse_mode(pattern: &str, string_mode: bool) -> Result<Ast, Error>
     };
     let expr = parser.expression(false, 0)?;
     if expr.depth() > 128 {
-        return Err(parser.error("パターンの入れ子が深すぎます"));
+        return Err(parser.limit("パターンの入れ子が深すぎます"));
     }
     Ok(Ast {
         expr,

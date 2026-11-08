@@ -10,17 +10,25 @@ mod posix;
 mod regstart;
 mod word_assertions;
 mod word_nfa;
-pub use ast::{Ast, Case, ClassItem, Expr, Look, parse};
+pub use ast::{Ast, Case, ClassItem, Expr, Look, parse, parse_string};
 use composition::{Atom, Guard};
 pub use highlights::HighlightMap;
 use rv_core::Snapshot;
 use std::ops::{Range, RangeInclusive};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ParseErrorKind {
+    Invalid,
+    Unsupported,
+    Limit,
+}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Error {
     Parse {
         offset: usize,
         message: &'static str,
+        kind: ParseErrorKind,
     },
     Compile(String),
     Search(String),
@@ -28,7 +36,9 @@ pub enum Error {
 impl std::fmt::Display for Error {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::Parse { offset, message } => write!(f, "{message} (位置{offset})"),
+            Self::Parse {
+                offset, message, ..
+            } => write!(f, "{message} (位置{offset})"),
             Self::Compile(message) | Self::Search(message) => f.write_str(message),
         }
     }

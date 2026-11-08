@@ -2,9 +2,11 @@
 
 ## 現在
 
-現在はfilename文字列の過長NULを末尾として扱うStringEnd guardと、実LFが後ろにあってもNULで走査を止める処理を修正した。1229 Rust/ignore0、fmt/clippy/workspace全feature test/build、新9443文字列・324実argv・36edit全状態・10実ptyが正式成功。元179と独立byte survey9227の全入力/Native期待を保持し、過長NULの$の2差と追加のNUL+LFの5差を解消した。既存buffer検索162基本/12030制御文字/2049語境界/24192過長検索と旧PTYも成功し、source442/11バイナリを固定した。最新版の性能/bench/parser30分fuzzは未実行。
+現在はfilename置換の不正regex診断を保持した実行継続、非ASCII区切りが見つからない場合のliteral保持、edit/read/writeの後続barとwqのEnter待ち、Shell/filterの診断優先・生成入力中止・global停止を修正した。1245 Rust/ignore0、fmt/clippy/workspace全feature test/build、9443文字列・468実argv・36edit・90実I/O・6bar全状態・4macro/global全状態・17実ptyと既存回帰が正式成功。source446/11バイナリを固定し、旧テスト・入力・閾値・CIコマンドの保持を監査した。Native構文2145件で、正常構文を回復対象Invalidと誤分類した件数は0。最新性能/benchは未実行。
 
-不正regex診断後の継続と非ASCII区切りのliteral保持は未対応であり、独立Native16観測の入力/全結果を保持して次の修正へ進む。名前環境・arglist/oldfiles/source contextとfilter/UI等、M3全体/M4/M5/最新commit cloneのリリース条件は未完了。Regex最新30分fuzzチェックも未完了のまま。人の確認待ち5件を増やさず、全goal active/PARTIAL。
+Ex Parserの最新30分fuzzは1801秒・41,044,596回・artifact0で完走し、現parserのhashも一致した。両モードRegex Parserの初回1801秒・5,197,218回は、その後のPOSIXエラー種別修正前の証拠として保持する。修正後のRegex fuzzは2026-11-08T05:04:36Z起動のsession7396を同じhandleで追跡中。最新版通過チェックは未完了のまま。次は:r !/:w !をNative30全状態/stdio観測に基づき実装する。
+
+UTF8文字の途中を区切る特殊なfilename表記、名前環境・arglist/oldfiles/source contextとfilter/codec/UI等、M3全体/M4/M5/最新commit cloneのリリース条件は未完了。人の確認待ち5件を増やさず、全goal active/PARTIAL。
 
 直前のMain修正ではraw入力・termcode期限・cooked/ACKの同一readerを接続した。確定キーをEngineへ渡し、既定Escape→160ms→コロンの誤Alt解釈と、継続通知による物理Ctrl-Cの飢餓を解消した。1212 Rust/ignore0、fmt/clippy/workspace全feature test/build、Nativeの旧46decoder/625設定/88named/591mapping/25shell/30filter、元filter5・mapping47・追加protocol10・shell17・cooked9・raw4・中断5・macro8・既存端末/画面回帰が正式成功。M1の端末期限チェックを再検証して完了した。release性能とbenchも成功した。:!全体/他M3/M4/M5/最新clone全CI・リリース条件は未完了。次はfilenameの:s/:gs等の追加修飾子と環境・arglist、filter/codec/UI等を進める。他TERM/未表現special keyとmodifier/scalar外入力・追加typeahead境界も残す。
 
@@ -20,7 +22,7 @@ M0/M1/M2の既存ローカル通過条件を確認済み。再度開いたM1の�
 
 ## 次の作業
 
-filenameの過長NULの末尾一致とNUL後のLF遷移は正式gateを通過した。次は独立Native16観測の不正regex診断を伴う継続と非ASCII区切りのliteral保持へ進む。計画は/tmp/rust-vim-filename-substitution-followup-plan.txt。元179を包含する9443文字列、元250を包含する324argv、36editと元8を先頭へ維持する10pty、既存コーパスを縮小しない。名前環境/arglist/oldfiles/source context、filter/UI等と他M3/M4/M5/最新clone条件も残す。
+filename診断付き継続の部分gateは通過した。進行中の最新版Regex fuzz/session7396を同じhandleでterminalまで追跡し、1800秒以上・artifact0・lock/source hash保持を確認する。次のM3は:r !/:w !。/tmp/rust-vim-shell-read-write-native.jsonの30全状態/undo/原file/child stdin・stdio観測を根拠に、先行失敗testから実装する。:r !は最後の新規行へ移動し0 byteでもundo node、:w !はcursor/本文/undoを保持し範囲byteを送る。旧9443文字列/468argv/36edit/90I/O/6bar/4input/17ptyと既存コーパスを縮小しない。特殊UTF8区切り、名前環境/arglist/oldfiles/source context、filter/codec/UI等と他M3/M4/M5/最新clone条件も残す。
 
 時刻suffixと枝の直前の状態表現はb84912dへコミット済み。undolistの一覧/Enter待ち/ページ送りの正式gateを通過した。最終ページj/d/fとBS mappingの固定gateも通過した。bar後続編集時の背景保持と一覧終了時のviewport復元も1068 Rust/164状態/137画面を通過した。:normal生成入力と一覧回答の区別も1070 Rust/173状態/173画面を通過した。Moreのbar継続・中断・global undo同期も1076 Rust/191状態/208画面/54保存を通過した。Nativeの部分描画/長いEx右側残存/resize等は保持する。設定reader11/起動14単体と1102 Rust、設定11実pty/既存54保存/191状態/208画面/性能/benchを通過し、設定3チェックを完了した。OptionDef scope/基本setとambiwidthは末尾の最新gateを通過して該当チェックを完了した。Mainへの接続と原filter5（160ms）・明示Alt/20msの旧mapping47（byte間隔10ms）の同時成功を完了した。無名の%:p:hとlegacy <は完了し、次はM3の:! filename残構文（:s/:gs等の追加修飾子、名前中の環境変数、arglist等）とfilterの残境界へ進む。:!の残filename/画面/設定/codec等も保持する。独立Native6件の保存境界予測は全的中した。時刻suffix/undolist、既存のmap照会/UI/set/ファイル/シェル/置換境界とM4/M5/最新clone条件も残す。
 
@@ -2909,3 +2911,35 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - source442/11バイナリを固定して正式比較を実行した。bytes-final/session65036は03:55:11Z returncode0、9443一致。pty-final/session67791は03:55:13Z returncode0、新10と元無名5/shell17/filter5/smokeが成功。native-final/session30118は03:57:04Z returncode0、新179/324argv/36editと旧Regex162/制御文字12030/語境界2049/過長検索24192が成功した。全runを同じhandleでterminalまで追跡した。
 - /tmp/rust-vim-audit-string-end.pyはPASSED_STRING_END_AND_OVERLONG_NUL_COMPONENT_GATES、監査JSONは同-string-end-audit.json。1229 Rust/ignore0、元Engine test本文・旧179/byte survey9227の全入力/Native期待・旧25 shell token/250条件と旧CIコマンド/閾値/Cargo/lock・チェックリスト/人の確認待ち/既知差異の保持、source442/11バイナリ不変を確認した。先行red2回、ASCII高速経路の初回失敗、新5差も保持する。Engine/Ex/Root runtimeとAST parser本体を今回変更していない。guardの文字列経路を検証したが、parser fuzzやrelease性能を再実行したという主張はしない。
 - 次は診断付き継続/非ASCII区切り、名前環境・arglist/oldfiles/source context、filter/codec/UI等へ進む。最新Regex parserの両モードを検証する30分fuzzと最新性能/benchは残す。M3全体/M4/M5/最新commit cloneの全CI・リリース条件は未達、人の確認待ち5件、whole_ci_succeeded=false/goal_complete=false、goal active/PARTIALを維持する。
+
+
+## Filename置換の診断付き継続（2026-11-08、実装・検証中）
+
+- 前turnは11ファイルを8655cf22cbe277257161c31a67669451dd8c47e4へコミットした進捗あり。再開時に作業指示/現在/次/末尾とclean worktreeを確認し、T1予測を/tmp/rust-vim-filename-diagnostic-plan.txtへ記録した。全goal・質問/外部送信禁止を維持する。
+- Nativeの追加24観測は同-diagnostic-native.jsonへ保持した。通常/silent!ともshellとeditは診断を残して元名/直前の置換結果で実行する。filterのwrapperはリダイレクト出力を作らずE485になるため、本文結果の根拠へ使わず、後続の実/bin/sh filterで確認する。
+- ParseErrorKindをInvalid/Unsupported/Limitに分け、表示文言と位置を維持した。回復するfilename APIはInvalidだけを元名+診断へ変え、未対応・資源上限・式置換は拒否する。strictな旧APIを維持した。kind-redは04:03:06Z returncode101。kind-firstは新depth testがcapture9の制限に先に到達して失敗した。Nativeは129捕捉E872/129非捕捉成功を同-diagnostic-depth-native.jsonで確認した。元の捕捉入力をInvalid検証へ保持し、非捕捉でLimitを確認する新assertを追加後、kind-secondは04:04:59Z成功。
+- Engineの新API先行compile失敗はengine-redへ保持し、engine-first/session59486は04:05:31Z returncode0。新ExテストのLoadedへ実在しないfieldを入れたcompile誤りをex-redへ保持し、既存helper通りへ訂正後ex-runtime-redは04:06:05Z returncode101のruntime先行失敗。Shared filename/Ex/ShellとPendingShell診断、既存Ex warning継続へ接続後、ex-first/session59385は04:07:22Z、新4+旧18成功。ordinary非ASCIIとfilterの追加2もex-expanded/session18756で04:08:55Z成功。
+- 区切りのfirst byteをUnicode文字として探すNative vim_strchrに合わせ、該当文字がない非ASCII区切りは未消費literalへ残す。UTF8文字の途中を実際に区切る特殊な表記は、誤ったliteral扱いやpanicにせず未対応診断とする。この特殊なraw pattern/replacement/suffixの完全対応は残件で、意図的差異一覧へは移さない。
+- shell-first/session16030は04:10:01Z returncode0、元324を保持した468の全argv/診断有無/本文が一致。旧16観測を同-diagnostic-next-current.jsonへ再実行した結果、残る2差は設計上の式置換拒否だけだった。pty-first/session96394は04:12:07Z returncode0、元10+診断後の編集/保存・非ASCII suffixを含む15組が実argv/診断表示/保存byte/termios完全復元で成功した。
+- 新72ファイル比較の初回/session64192は04:11:05Z returncode1、42差を同-diagnostic-files-first.json/原scriptへ保存。Native-esの開始位置と、Rootの保存成功案内を診断と誤認したobserverの2問題を訂正したsecond/session64069も04:13:01Z returncode1、12差だった。Ex mode固有のedit/同名readのcursor遷移をNativeソースで切り分け、通常mode --not-a-termへ揃えたnormal/session16985は04:13:47Z returncode0。同じ72入力/全名前・本文・cursor・診断/成功案内・全file bytesと実filter child argv/inputが一致。旧2失敗を保持し、期待項目・10秒期限は弱めない。
+- Regexのbuffer/stringの両parserを30分fuzzへ渡す公開parse_string入口と新unitを追加した。string-parser-redは04:14:04Z returncode101のAPI先行失敗。旧fuzzのgroups9/depth128 assert、seed/corpus/1800秒を維持し、両モードへ適用する。最新版全checks/正式Native/PTY/fuzzはこれから。人の確認待ち5件、goal active/PARTIAL。
+
+- 初回checks/session96338は04:15:12Z returncode1、Ex filenameの整数比較2箇所をclippy int_plus_oneが検出した。同値な>へ直し、checks-second/session12201は04:17:05Z returncode0、1239 Rust/ignore0とfmt/clippy/workspace全feature test/build/生成器/sh-nが成功した。Regex fuzzのtargetとrv-regex全sourceは変更せず、Ex runtimeだけの差を/tmp/rust-vim-filename-diagnostic-fuzz-scope.jsonへ記録した。
+- parse_stringのunitはkind-final/session14780で04:14:42Z成功。両モードRegex fuzzはfilename-diagnostic-parser-fuzz/session76601（04:15:04Z起動）を継続中。既存Ex証拠の最新候補42,275,422回も現lib.rs hashと一致しなかったため流用せず、Exもfilename-diagnostic-ex-parser-fuzz/session6631（04:19:09Z起動）を新実行した。両childの実稼働をpsで確認済み。30分経過だけで成功にせず、同じhandleでterminalまで追跡する。
+- 04:18:12Z final-buildは全feature/全ターゲットでreturncode0。Source444/11バイナリを同-diagnostic-frozen-source.json/同-frozen-binaries.jsonへ固定した。正式Native/session62850、Regex/session62622を継続中。正式bytes-final/session92461は04:19:30Z returncode0、9443一致。正式PTY/session10532は04:19:42Z returncode0、新15と元無名5/shell17/filter5/起動11/smokeが成功した。
+- 最新parser fuzzが終わるまではチェックを閉じず、他M3/M4/M5/最新clone条件も維持する。人の確認待ち5件は不変。待機中は未実装の:r !/:w !のNative観測を次のM3実装に使い、今回のruntime/binariesを変更しない。
+
+- 正式Native/session62850は04:21:45Z returncode0、新179/468argv/36edit/72実I/Oと元無名225/filename88/shell25/filter30/edit36/scoped42が成功した。Regex/session62622は33391非線形等を通過し、現在963本文置換を継続中。
+- 追加のbar Native6観測を/tmp/rust-vim-filename-diagnostic-bar-native.jsonへ保持した。通常editは後続setを実行するが、read/writeは非silent時に止まり、silent!時には続行する。現在の一律Continueはread/writeの既知の誤り。さらに同-quit-pty.jsonでは、Nativeの診断付きwqは保存後にEnter待ち、Rootは即時終了だった。Nativeの非PTY wq観測は10秒期限でsubprocess.runがkill/wait後TimeoutExpiredとなり、完走証拠へ使わない。実PTYで挙動を確定した。
+- 旧コーパスが同一バイナリで完走するまでruntimeを固定し、その後に新しい先行testでcommand別の継続ポリシーを修正する。parser/fuzz targetのcall pathは変えず、現在の両30分fuzzを維持する。:silent! command modifier自体の対応は今回の実装範囲ではなく、read/writeの通常実行と終了確認を正す。
+- 次のM3 :r !/:w !のNative30全状態/undo/原file/child stdin・stdioを同-shell-read-write-native.jsonへ採取した（next-shell-io-probe/session36280、04:25:37Z returncode0）。:r !は最後の新規行へ移動し、0 byte出力でもundo nodeを作る。:w !は元cursorへ戻り、本文/undoを変更せず子へ範囲byteを送る。読み込みはstdinがTTY・stdout/stderrがregular、書き込みはstdinがregular・stdout/stderrがTTYだった。Raw input/ACK/mark/codecなどを含む次の実装設計の根拠にする。
+
+
+- phase1のRegex/session62622は04:42:38Z returncode0で162基本/2145構文/12030制御文字/全Unicode membership/4178結合文字/33391非線形/2049語境界/24192過長検索/963本文置換/3920過長置換を完走した。後のruntime/policy/POSIX分類修正とは区別し、当時のsource444を同-diagnostic-phase1-source.zip、main/Ex driverを同-phase1-main/同-phase1-ex-driverへhash一致で保存した。
+- 新しい先行4testはboundaries-redで04:44:25Z returncode101。read/writeのStop、editのContinue、wqのEnter待ち、shell/filterの生成入力flush/global停止と診断優先、bar停止時のcolon register保持を実装し、boundaries-firstは04:44:49Z成功。checksは04:48:48Zに1243 Rust/ignore0で成功。新6bar全状態・4macro/global全状態・status7を含む90実I/O・17実ptyも成功した。
+- Native構文2145件の独立kind surveyは、POSIX拡張ident/keyword/fname/tab/escape/return/backspaceの7名×5magicで35件の誤分類を検出した。初回全結果を同-diagnostic-kind-survey-first.jsonへ保持した。新Regex/Ex先行testはposix-kind-red/posix-ex-redで05:01:25/26Zにreturncode101。既知POSIX_NAMESで実装未対応のものはUnsupportedへ分け、未知名はInvalidのままにした。新test成功後、同-diagnostic-kind-survey.jsonは2145件/Native正常をInvalidへ誤分類0。
+- 最終posix-checksは05:03:42Z returncode0、1245 Rust/ignore0とfmt/clippy/workspace全feature test/build/生成器/sh-n成功。posix-final-buildは05:04:38Z returncode0。source446/11バイナリを同-diagnostic-verified-source.json/同-verified-binaries.jsonへ固定した。
+- 最終verified-native/session30957は05:10:02Z returncode0、179文字列/468argv/36edit/90I/O/6bar/4inputと元225無名/88filename/25shell/30filter/36edit/42scopedが成功。verified-regex/session41567は05:08:41Z returncode0、162基本/12030制御文字/2049語境界/24192過長検索成功。verified-bytes/session45838は05:07:32Zに9443一致、verified-pty/session36638は05:07:46Zに新17+元無名5/shell17/filter5/起動11/smoke成功。すべて同じhandleでterminalまで追跡した。
+- Ex fuzz/session6631は04:49:14Z returncode0、1801秒/41,044,596回/artifact0/lock不変。現lib.rs/address.rs/target hash一致で有効と確認した。両モードRegex初回/session76601も04:45:21Zに1801秒/5,197,218回/artifact0で完走したが、POSIX kind修正前なので同-diagnostic-regex-before-posix-result.json/同-run.logへ保存して歴史的証拠へ分けた。最新版Regexはposix-parser-fuzz/session7396、05:04:36Z起動を追跡中。実fuzzer PID1144004とwrapper1143728の稼働、全parser source/target hash一致を確認した。経過時間だけで完走扱いにしない。
+- /tmp/rust-vim-audit-filename-diagnostic.pyはPARTIAL_FILENAME_DIAGNOSTICS_PASSED_LATEST_REGEX_FUZZ_RUNNING、同-filename-diagnostic-audit.jsonへ保存した。1245 Rust/ignore0、9443/468/90/6/4/17と旧179/9227入力・test本文/CI旧コマンド/閾値/Cargo/lock/人の確認待ち/既知差異、現source/バイナリと過去phase1 archiveのhash保持を監査した。依存一覧は同-filename-diagnostic-dependencies.txt、Engine境界検索は同-filename-diagnostic-engine-io.txt。EngineのOS実行はEffect越しを維持する。
+- 次は:r !/:w !と残filename/設定/codec/UI。最新版Regex fuzz/性能/bench、M3全体/M4/M5/最新commit cloneの全CI・リリース条件は未達。fc2f99dの性能値を今回版へ流用しない。人の確認待ち5件、whole_ci_succeeded=false/goal_complete=false、goal active/PARTIALを維持する。

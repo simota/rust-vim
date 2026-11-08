@@ -6,7 +6,7 @@ use std::{
 };
 
 pub(crate) enum Expansion {
-    Ready(OsString),
+    Ready(OsString, Option<String>),
     Modify(PathBuf, String),
 }
 
@@ -18,6 +18,7 @@ pub(crate) fn expand(
     let bytes = command.as_bytes();
     let mut at = 0;
     let mut output = Vec::new();
+    let mut diagnostic = None;
     let mut resolved = resolved.iter();
     while at < bytes.len() {
         let token = match bytes[at] {
@@ -112,7 +113,10 @@ pub(crate) fn expand(
         }
         let (value, modifiers_used) =
             match crate::filename::modify(editor, &value, suffix, &mut resolved, unnamed)? {
-                crate::filename::Modified::Ready(value, used) => (value, used),
+                crate::filename::Modified::Ready(value, used, message) => {
+                    diagnostic = message.or(diagnostic);
+                    (value, used)
+                }
                 crate::filename::Modified::Io(path, modifiers) => {
                     return Ok(Expansion::Modify(path, modifiers));
                 }
@@ -120,7 +124,7 @@ pub(crate) fn expand(
         append(&mut output, &value);
         at += used + modifiers_used;
     }
-    Ok(Expansion::Ready(OsString::from_vec(output)))
+    Ok(Expansion::Ready(OsString::from_vec(output), diagnostic))
 }
 
 fn append(output: &mut Vec<u8>, value: &[u8]) {

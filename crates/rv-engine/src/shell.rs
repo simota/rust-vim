@@ -3,6 +3,7 @@ pub(super) struct PendingShell {
     request: RequestId,
     shell: std::path::PathBuf,
     filter: Option<PendingFilter>,
+    diagnostic: Option<String>,
 }
 struct PendingFilter {
     buffer: crate::BufferId,
@@ -34,6 +35,13 @@ impl Editor {
         self.execute_shell_os(std::ffi::OsStr::new(command))
     }
     pub fn execute_shell_os(&mut self, command: &std::ffi::OsStr) -> Result<Vec<Effect>, String> {
+        self.execute_shell_os_with_diagnostic(command, None)
+    }
+    pub fn execute_shell_os_with_diagnostic(
+        &mut self,
+        command: &std::ffi::OsStr,
+        diagnostic: Option<String>,
+    ) -> Result<Vec<Effect>, String> {
         use std::os::unix::ffi::{OsStrExt, OsStringExt};
         if self.pending_shell.is_some()
             || self.pending_ex.is_some()
@@ -75,10 +83,16 @@ impl Editor {
             .checked_add(1)
             .expect("request ID overflow");
         let request = RequestId(self.next_request);
+        if let Some(message) = &diagnostic {
+            self.fail_global();
+            self.flush_generated_input();
+            self.message = Some(message.clone());
+        }
         self.pending_shell = Some(PendingShell {
             request,
             shell: self.shell(),
             filter: None,
+            diagnostic,
         });
         let shellquote = match self.option("shellquote").expect("shellquote") {
             crate::OptionValue::Str(value) => value.clone(),
@@ -108,7 +122,9 @@ impl Editor {
         }
         let pending = self.pending_shell.take().expect("matching shell request");
         self.message = match result {
-            Ok(status) => shell_status_message(status, &pending.shell),
+            Ok(status) => pending
+                .diagnostic
+                .or_else(|| shell_status_message(status, &pending.shell)),
             Err(error) => Some(error.0),
         };
         let message = self.message.clone();
@@ -125,6 +141,14 @@ impl Editor {
         &mut self,
         command: &std::ffi::OsStr,
         lines: std::ops::Range<usize>,
+    ) -> Result<Vec<Effect>, String> {
+        self.execute_filter_os_with_diagnostic(command, lines, None)
+    }
+    pub fn execute_filter_os_with_diagnostic(
+        &mut self,
+        command: &std::ffi::OsStr,
+        lines: std::ops::Range<usize>,
+        diagnostic: Option<String>,
     ) -> Result<Vec<Effect>, String> {
         if lines.is_empty() || lines.end > self.buffer().line_count() {
             return Err("filterの行範囲が不正です".into());
@@ -145,7 +169,7 @@ impl Editor {
         let options = self
             .file_state()
             .map_or_else(rv_core::FileOptions::default, |file| file.options);
-        let mut effects = self.execute_shell_os(command)?;
+        let mut effects = self.execute_shell_os_with_diagnostic(command, diagnostic)?;
         let Some(Effect::RunShell {
             request,
             command,
@@ -271,7 +295,9 @@ impl Editor {
                 self.buffers[id].set_change_mark(Pos { line: at, byte: 0 });
                 self.set_cursor(Pos { line: at, byte: 0 });
                 self.execute_motion(crate::Motion::FirstNonBlank, None);
-                self.message = shell_status_message(result.status, &pending.shell);
+                self.message = pending
+                    .diagnostic
+                    .or_else(|| shell_status_message(result.status, &pending.shell));
             }
         }
         let message = self.message.clone();

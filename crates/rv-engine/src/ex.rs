@@ -164,6 +164,17 @@ impl Editor {
         }
     }
 
+    pub fn report_ex_diagnostic(&mut self, message: String, policy: ExWarningPolicy) {
+        let previous = self
+            .pending_ex
+            .as_ref()
+            .and_then(|pending| pending.previous_command.clone());
+        self.fail_global();
+        if self.report_ex_warning(message, policy) {
+            self.last_command = previous;
+            self.preserve_ex_command_register();
+        }
+    }
     fn report_ex_warning(&mut self, warning: String, policy: ExWarningPolicy) -> bool {
         self.flush_generated_input();
         let mut stopped_tail = false;

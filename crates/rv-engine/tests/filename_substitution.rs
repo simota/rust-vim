@@ -136,3 +136,27 @@ fn string_overlong_nul_stops_the_match_even_when_a_real_newline_follows() {
         b"XA\xc0\x80\nB"
     );
 }
+
+#[test]
+fn recovering_filename_substitution_reports_invalid_patterns_and_rejects_unsupported_ones() {
+    let e = Editor::with_text("body".into());
+    let result = e
+        .substitute_filename_with_diagnostic(b"name.txt", r"\(", "X", false)
+        .unwrap();
+    assert_eq!(result.value, b"name.txt");
+    assert!(result.diagnostic.is_some());
+    assert!(
+        e.substitute_filename(b"name.txt", r"\(", "X", false)
+            .is_err()
+    );
+    assert!(
+        e.substitute_filename_with_diagnostic(b"name.txt", r"\k", "X", false)
+            .is_err()
+    );
+    assert!(
+        e.substitute_filename_with_diagnostic(b"name.txt", ".", r"\=1+1", false)
+            .is_err()
+    );
+    assert_eq!(e.buffer().text(), "body");
+    assert!(!e.is_modified());
+}

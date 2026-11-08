@@ -175,14 +175,15 @@ impl Executor {
             }
             if name == "!" {
                 return match crate::shell::expand(editor, command.arguments, &resolved)? {
-                    crate::shell::Expansion::Ready(value) => {
+                    crate::shell::Expansion::Ready(value, diagnostic) => {
                         if command.range == RangeSpec::Default {
-                            editor.execute_shell_os(&value)
+                            editor.execute_shell_os_with_diagnostic(&value, diagnostic)
                         } else {
                             let range = crate::address::resolve(editor, &command.range)?;
-                            editor.execute_filter_os(
+                            editor.execute_filter_os_with_diagnostic(
                                 &value,
                                 range.first.max(1) - 1..range.last.max(1),
+                                diagnostic,
                             )
                         }
                     }
@@ -313,12 +314,16 @@ impl Executor {
             } else {
                 input.to_owned()
             };
+            let mut filename_diagnostic = None;
             let path = if matches!(name, "read" | "edit" | "write" | "wq") {
                 if name == "read" && (command.force || command.arguments.starts_with('!')) {
                     return Err("シェル読込は未実装です".into());
                 }
                 match filename(editor, command.arguments, &resolved)? {
-                    Filename::Ready(path) => path,
+                    Filename::Ready(path, diagnostic) => {
+                        filename_diagnostic = diagnostic;
+                        path
+                    }
                     Filename::Resolve(path) => {
                         return editor.resolve_ex_filename_with_history(
                             path,
@@ -389,13 +394,23 @@ impl Executor {
             }) {
                 editor.defer_ex_after_load(request, remaining.into())?;
             }
+            if let Some(message) = filename_diagnostic {
+                editor.report_ex_diagnostic(
+                    message,
+                    if name == "edit" {
+                        rv_engine::ExWarningPolicy::Continue
+                    } else {
+                        rv_engine::ExWarningPolicy::Stop
+                    },
+                );
+            }
             return Ok(effects);
         }
     }
 }
 
 enum Filename {
-    Ready(Option<PathBuf>),
+    Ready(Option<PathBuf>, Option<String>),
     Resolve(PathBuf),
     Modify(PathBuf, String),
     Expand(PathBuf),
@@ -403,8 +418,9 @@ enum Filename {
 
 fn filename(editor: &Editor, argument: &str, resolved: &[PathBuf]) -> Result<Filename, String> {
     let mut resolved = resolved.iter();
+    let mut diagnostic = None;
     if argument.is_empty() {
-        return Ok(Filename::Ready(None));
+        return Ok(Filename::Ready(None, None));
     }
     if argument.starts_with('!') || argument.starts_with("++") || argument.starts_with(">>") {
         return Err("シェル書き込み・追記・++指定には未対応です".into());
@@ -467,10 +483,14 @@ fn filename(editor: &Editor, argument: &str, resolved: &[PathBuf]) -> Result<Fil
                     &mut resolved,
                     false,
                 )? {
-                    crate::filename::Modified::Ready(value, used) => (
-                        String::from_utf8(value).map_err(|_| "ファイル名をUTF-8で表せません")?,
-                        used,
-                    ),
+                    crate::filename::Modified::Ready(value, used, message) => {
+                        diagnostic = message.or(diagnostic);
+                        (
+                            String::from_utf8(value)
+                                .map_err(|_| "ファイル名をUTF-8で表せません")?,
+                            used,
+                        )
+                    }
                     crate::filename::Modified::Io(path, modifiers) => {
                         return Ok(if modifiers == ":p" {
                             Filename::Resolve(path)
@@ -479,7 +499,11 @@ fn filename(editor: &Editor, argument: &str, resolved: &[PathBuf]) -> Result<Fil
                         });
                     }
                 };
-                if used == 0 && suffix.starts_with(':') {
+                if used == 0
+                    && suffix.starts_with(':')
+                    && !suffix.starts_with(":s")
+                    && !suffix.starts_with(":gs")
+                {
                     return Err("このファイル名の修飾子には未対応です".into());
                 }
                 for _ in suffix[..used].chars() {
@@ -502,7 +526,7 @@ fn filename(editor: &Editor, argument: &str, resolved: &[PathBuf]) -> Result<Fil
     }
     if needs_expansion {
         return Ok(match resolved.next() {
-            Some(value) => Filename::Ready(Some(value.clone())),
+            Some(value) => Filename::Ready(Some(value.clone()), diagnostic),
             None => {
                 let mut pattern = String::new();
                 for (at, c) in path.char_indices() {
@@ -517,9 +541,9 @@ fn filename(editor: &Editor, argument: &str, resolved: &[PathBuf]) -> Result<Fil
     }
     if expand_tilde && (path == "~" || path.starts_with("~/")) {
         return Ok(match resolved.next() {
-            Some(value) => Filename::Ready(Some(value.clone())),
+            Some(value) => Filename::Ready(Some(value.clone()), diagnostic),
             None => Filename::Modify(path.into(), ":p".into()),
         });
     }
-    Ok(Filename::Ready(Some(path.into())))
+    Ok(Filename::Ready(Some(path.into()), diagnostic))
 }

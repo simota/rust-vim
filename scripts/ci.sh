@@ -39,6 +39,9 @@ python3 scripts/differential-filename-substitution.py
 python3 scripts/differential-filename-substitution.py --bytes
 python3 scripts/differential-shell-substitution.py
 python3 scripts/differential-edit-substitution.py
+python3 scripts/differential-filename-diagnostics.py
+python3 scripts/differential-filename-diagnostic-bars.py
+python3 scripts/differential-filename-diagnostic-input.py
 python3 scripts/differential-shell-filenames.py
 python3 scripts/differential-shell-name-validity.py
 python3 scripts/differential-shell-cursor.py

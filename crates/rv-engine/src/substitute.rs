@@ -190,6 +190,12 @@ fn native_offset(text: &ByteText, at: usize) -> usize {
         }
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FilenameSubstitution {
+    pub value: Vec<u8>,
+    pub diagnostic: Option<String>,
+}
+
 impl Editor {
     /// filename用の文字列置換。buffer・検索・置換履歴は変更しない。
     pub fn substitute_filename(
@@ -199,20 +205,47 @@ impl Editor {
         replacement: &str,
         global: bool,
     ) -> Result<Vec<u8>, String> {
+        let result =
+            self.substitute_filename_with_diagnostic(name, pattern, replacement, global)?;
+        match result.diagnostic {
+            Some(message) => Err(message),
+            None => Ok(result.value),
+        }
+    }
+    pub fn substitute_filename_with_diagnostic(
+        &self,
+        name: &[u8],
+        pattern: &str,
+        replacement: &str,
+        global: bool,
+    ) -> Result<FilenameSubstitution, String> {
         let name = &name[..name
             .iter()
             .position(|byte| *byte == 0)
             .unwrap_or(name.len())];
         let text = ByteText::from_bytes(name);
         let snapshot = rv_core::Buffer::with_empty_buffer(text.clone(), false).snapshot();
-        let regex = rv_regex::Regex::compile_string(
+        let regex = match rv_regex::Regex::compile_string(
             pattern,
             rv_regex::CompileOptions {
                 ignore_case: matches!(self.option("ignorecase"), Some(OptionValue::Bool(true))),
                 ..Default::default()
             },
-        )
-        .map_err(|error| error.to_string())?;
+        ) {
+            Ok(regex) => regex,
+            Err(
+                error @ rv_regex::Error::Parse {
+                    kind: rv_regex::ParseErrorKind::Invalid,
+                    ..
+                },
+            ) => {
+                return Ok(FilenameSubstitution {
+                    value: name.to_vec(),
+                    diagnostic: Some(error.to_string()),
+                });
+            }
+            Err(error) => return Err(error.to_string()),
+        };
         let replacement = Replacement::compile_mode(replacement, None, true)?;
         let mut output = Vec::new();
         let mut copied = 0;
@@ -251,7 +284,10 @@ impl Editor {
         if let Some(end) = output.iter().position(|byte| *byte == 0) {
             output.truncate(end);
         }
-        Ok(output)
+        Ok(FilenameSubstitution {
+            value: output,
+            diagnostic: None,
+        })
     }
 }
 

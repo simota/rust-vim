@@ -37,7 +37,7 @@ mod put;
 mod register;
 mod repeat;
 mod substitute;
-pub use substitute::SubstituteOptions;
+pub use substitute::{FilenameSubstitution, SubstituteOptions};
 mod search;
 mod search_highlights;
 pub use search_highlights::{

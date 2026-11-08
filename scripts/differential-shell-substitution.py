@@ -6,6 +6,7 @@ vim=shutil.which('vim');assert subprocess.check_output([vim,'--version'],text=Tr
 driver=str(Path('target/debug/examples/ex-driver').resolve());output=Path(os.environ.get('RV_SHELL_SUBSTITUTION_OBSERVATIONS','/tmp/rust-vim-shell-substitution.json'));rows=[];failures=[]
 names=['foo.foo.tar.gz','two foo words.txt','日本.foo','line\nfoo.txt',os.fsdecode(b'\xff.foo'),os.fsdecode(b'A\xc0\x80B.txt')]
 cases=['%:s/foo/X/','%:gs/foo/X/','%:s/FOO/X/','%:s/foo/日本/:t','%:s/foo/X/:s/X/Y/','%:s/foo/X/:p:h','%:s/foo/X/:p:h:S','%:s/foo/X/:r:e','%:r:s/foo/X/:e','%:gs/o/O/:s/O/o/','%:s/foo/~&/','%:s/foo/\\u&/','%:s/./X/','%:s/[^\\n]/X/','%:s/[\\n]/X/','%:s/\\n/X/','%:s/^/X/','%:s/$/X/','%:s//X/','%:gs//X/','%:s/missing//:p:h','%:s/foo/X/:p:h %:gs/o/O/:p:t:S','%:s/foo/X','%:s/foo','%:s#foo#X#:t','%:s/$/X/:p:t','%:gs/$/X/']
+cases += [r'%:s/\(/X/',r'%:s/[z-a]/X/',r'%:s/\%Q/X/',r'%:s/foo/X/:s/\(/Y/',r'%:s/foo/X/:s/\(/Y/:p:t',r'%:s/\(/X/:s/foo/Y/',r'%:s/\(/X/ %:s/[z-a]/X/:p:t','%:s日foo日X日','%:séfooéXé','%:gs😀foo😀X😀',r'%:s/\zQ/X/',r'%:s/a\@Q/X/']
 with tempfile.TemporaryDirectory(prefix='rust-vim-shell-substitution-') as directory:
  root=Path(directory);wrapper=root/'capture-sh';wrapper.write_text('#!/bin/sh\nprintf \'%s\\0\' "$@" > argv\n');wrapper.chmod(0o755)
  for name in names:
@@ -25,5 +26,5 @@ with tempfile.TemporaryDirectory(prefix='rust-vim-shell-substitution-') as direc
     if row['native_exit']!=0 or row['native_argv']!=row['rust_argv'] or bool(row['native_error'])!=bool(row['rust_message']) or result['text']!='body':failures.append(len(rows)-1)
     output.write_text(json.dumps({'observations':rows,'failures':failures},ensure_ascii=True,indent=2))
    print('shell substitution',len(rows),'failures',len(failures),flush=True)
-assert len(rows)==324 and not failures,failures
+assert len(rows)==468 and not failures,failures
 print('Shell filename substitution: Native/Root complete argv, errors and text matched',len(rows))
