@@ -3171,3 +3171,9 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - 最終combined-performance/session5462は10:30:59Z returncode0で全10指標×100sampleとCriterion10指標を成功。起動max3.175/p99 2.717ms、100MB open maxはascii249.259/Unicode272.374/長行260.601ms。入力p99はascii始0.334/末0.368・Unicode始0.234/末0.211・長行始0.661/末0.402msで、最悪0.661ms。今回の修正後固定版の値として記録し、初版18.634ms失敗と区別する。最新commit cloneでの全CI/cargo bench/拡張有無をこれで完了とはしない。
 - combined正式runはnew/23427、old-units/8812、encoding/1173、formats/33712、shell-settings/15430、codecs/1291、default-io/46823、old-native/77059、old-pty/28400、bytes/92650、regex/6698、regression/23975、handwritten/48387、repeat/25321、pty/48022、marks/27934。全handleをterminal returncode0へ追跡した。newは10:33:52Z、old-unitsは10:44:11Z、encodingは10:45:35Z、repeat2943は10:46:05Z、191/809/969/1288は10:47:27Z、手書き2671+78mark+36prepared+853block+480special+指定差2は10:48:19Zに完了した。
 - 最終監査同-audit-native-units-combined.pyはPASSED_NATIVE_UTF8_UNITS_COMPONENT_GATES/pending=[]。旧testの7入力/旧jump位置を保持したNative契約強化以外の旧test/fuzz/Script/Cargo/lock/目標/既知の差異/人の確認待ちは不変、CI旧コマンド列は保持。source484/38binary hashと純粋parser Scope、元固定seed10000のruntime Scope一致を確認した。残るNFA/捕捉/置換/追加filename・++/codec/UI/typeahead、M3/M4/M5/最新clone条件は未達。whole_ci_succeeded=false/goal_complete=falseを維持する。途中の既存quoted filename単発失敗は最終runで再現しなかったが、原因未確定の記録と診断を保持する。
+
+
+## C1位置propertyの独立検証（2026-11-08）
+
+- 最小反例U+0080 U+0C81をpositions.proptest-regressionsへ保存。310d6cdの別checkout/専用targetで元propertyの失敗を再現した（/tmp/rust-vim-native-regex-positions-baseline.json、returncode101）。独立Vimは合成後のXへ0lがcol6で到達した。
+- 元propertyの入力/全scalar往復/全書記素往復を保持し、NativeのC1例外だけ期待へ反映。固定例の位置2/5とfloorの単体も追加。検索器やpipe修正を含まない別checkoutのpositions-standalone/session89159はfmt/clippy/workspace1302/ignore0/build成功。元のUnicode単体期待へ戻すと保存seedで失敗する。

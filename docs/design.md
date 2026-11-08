@@ -928,3 +928,8 @@ byte-view-driverの既定vt100観測は維持し、--native-codepoints時だけ�
 ### 矩形貼付けの操作mark
 
 矩形putの]は、短行で最後の補完空白を書かなかった場合も、Nativeの予定した貼付けbyte数（省略した最後の補完を含む）までを保持します。物理本文は従来どおり末尾の余計な空白を省き、markへジャンプすると実在する最終文字へ整列します。生のmarkとジャンプ後の位置を区別し、ジャンプ後も生のmarkを保ちます。
+
+
+### C1制御文字の位置変換
+
+C1制御文字にも後続の結合文字を結び、scalar位置と書記素位置を区別します。例えばU+0080 U+0C81 Xのscalar境界2byteは保持しますが、書記素の次位置は5byteです。Unicode単体のcontrol breakを位置APIの期待にはしません。位置propertyは元の全入力とscalar roundtripを保持し、C1を同じbyte幅の通常文字へ投影した独立segmenterの全境界で往復を検証します。

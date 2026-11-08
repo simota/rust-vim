@@ -59,11 +59,26 @@ proptest::proptest! {
             proptest::prop_assert_eq!(buffer.pos_to_byte(pos), Some(byte));
         }
         for (line, text) in text.split('\n').enumerate() {
-            for (index, byte) in text.grapheme_indices(true).map(|(i,_)| i).chain(std::iter::once(text.len())).enumerate() {
+            // Native joins marks to C1 controls. A normal character of the same
+            // UTF-8 width lets the independent segmenter retain byte columns.
+            let expected: String = text.chars().map(|c| if ('\u{80}'..='\u{9f}').contains(&c) { '¡' } else { c }).collect();
+            proptest::prop_assert_eq!(expected.len(), text.len());
+            for (index, byte) in expected.grapheme_indices(true).map(|(i,_)| i).chain(std::iter::once(text.len())).enumerate() {
                 let pos = Pos { line, byte };
                 proptest::prop_assert_eq!(buffer.grapheme_to_pos(line, index), Some(pos));
                 proptest::prop_assert_eq!(buffer.pos_to_grapheme(pos), Some(index));
             }
         }
     }
+}
+
+#[test]
+fn native_c1_composing_boundary_keeps_scalar_and_grapheme_positions_distinct() {
+    let buffer = Buffer::new("\u{80}\u{c81}X".into());
+    assert_eq!(buffer.byte_to_char(2), Some(1));
+    assert_eq!(buffer.char_to_byte(1), Some(2));
+    assert_eq!(buffer.grapheme_to_pos(0, 1), Some(Pos { line: 0, byte: 5 }));
+    assert_eq!(buffer.pos_to_grapheme(Pos { line: 0, byte: 2 }), None);
+    assert_eq!(buffer.floor_pos(Pos { line: 0, byte: 2 }), Pos::default());
+    assert_eq!(buffer.pos_to_grapheme(Pos { line: 0, byte: 5 }), Some(1));
 }
