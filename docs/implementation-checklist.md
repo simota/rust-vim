@@ -252,7 +252,7 @@
 ### 通過条件
 
 - [ ] MVPのExコマンドが差分一致する(`:b`, `:sp`, `:vs`, `:tabnew` の実体を除く) (仮)
-- [ ] パーサのファジングでクラッシュがない（正規表現の両モードは1,801秒・5,197,218回を完走したが、後続監査でPOSIX未対応クラスのerror kindを修正したため最新版で再検証する。Exは1,801秒・41,044,596回・artifact0で完走し、targetと実際のparser sourceのhash一致を確認。runtime fuzzとは区別する）
+- [x] パーサのファジングでクラッシュがない（正規表現のbuffer/string両モードは最新版で1,801秒・4,310,119回、Exは1,801秒・41,044,596回・artifact0/lock不変で完走。targetと実際の純粋parserの呼出経路のhash一致を確認し、変更したEngine/Ex executor/Core undoは経路外として区別。runtime fuzzではない）
 - [ ] 検索と置換を含めて日常の編集に使える
 
 ## M4 ウィンドウ

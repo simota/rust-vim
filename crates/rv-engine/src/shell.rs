@@ -10,6 +10,14 @@ struct PendingFilter {
     window: crate::WindowId,
     version: u64,
     lines: std::ops::Range<usize>,
+    mode: ShellIoMode,
+    cursor: rv_core::Pos,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ShellIoMode {
+    Replace,
+    Read,
+    Write,
 }
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct FilterResult {
@@ -150,7 +158,17 @@ impl Editor {
         lines: std::ops::Range<usize>,
         diagnostic: Option<String>,
     ) -> Result<Vec<Effect>, String> {
-        if lines.is_empty() || lines.end > self.buffer().line_count() {
+        self.execute_shell_io_os(command, lines, ShellIoMode::Replace, diagnostic)
+    }
+    pub fn execute_shell_io_os(
+        &mut self,
+        command: &std::ffi::OsStr,
+        lines: std::ops::Range<usize>,
+        mode: ShellIoMode,
+        diagnostic: Option<String>,
+    ) -> Result<Vec<Effect>, String> {
+        if (lines.is_empty() && mode != ShellIoMode::Read) || lines.end > self.buffer().line_count()
+        {
             return Err("filterの行範囲が不正です".into());
         }
         if self.pending_shell.is_some()
@@ -191,11 +209,42 @@ impl Editor {
             window: self.active_window,
             version: snapshot.version(),
             lines: lines.clone(),
+            mode,
+            cursor: self.windows[self.active_window].cursor,
         });
-        self.set_cursor(rv_core::Pos {
-            line: lines.start,
-            byte: 0,
-        });
+        if mode == ShellIoMode::Read {
+            let cursor = rv_core::Pos {
+                line: lines.start,
+                byte: 0,
+            };
+            self.set_cursor(cursor);
+            self.with_context_marks(|buffer| {
+                if lines.end == 0 {
+                    buffer.save_undo_before_start();
+                } else {
+                    buffer.save_undo_lines(lines.end, 0, cursor);
+                }
+            });
+        }
+        if mode == ShellIoMode::Write {
+            let id = self.windows[self.active_window].buffer;
+            self.buffers[id].set_operation_marks(
+                rv_core::Pos {
+                    line: lines.start,
+                    byte: 0,
+                },
+                rv_core::Pos {
+                    line: lines.end - 1,
+                    byte: 0,
+                },
+            );
+        }
+        if mode == ShellIoMode::Replace {
+            self.set_cursor(rv_core::Pos {
+                line: lines.start,
+                byte: 0,
+            });
+        }
         Ok(vec![Effect::RunFilter {
             request,
             command,
@@ -207,6 +256,7 @@ impl Editor {
             snapshot,
             lines,
             options,
+            mode,
         }])
     }
     pub(super) fn finish_filter(
@@ -237,11 +287,26 @@ impl Editor {
         });
         match result {
             Err(error) => {
+                if filter.mode != ShellIoMode::Replace {
+                    self.set_cursor(filter.cursor);
+                }
                 self.fail_global();
                 self.flush_generated_input();
                 self.message = Some(error.0);
             }
             Ok(result) => {
+                if filter.mode != ShellIoMode::Replace {
+                    self.finish_shell_io(&filter, result.output);
+                    self.message = pending
+                        .diagnostic
+                        .or_else(|| shell_status_message(result.status, &pending.shell));
+                    let message = self.message.clone();
+                    let effects = self.drain_input();
+                    if self.message.is_none() {
+                        self.message = message;
+                    }
+                    return effects;
+                }
                 let at = filter.lines.start;
                 let deleted = filter.lines.len();
                 let inserted = result
@@ -306,5 +371,96 @@ impl Editor {
             self.message = message;
         }
         effects
+    }
+}
+
+impl Editor {
+    fn finish_shell_io(&mut self, pending: &PendingFilter, output: Option<rv_core::ByteText>) {
+        use rv_core::{ByteText, Edit, MarkPolicy, Pos, Transaction, UndoSave};
+        let id = pending.buffer;
+        let after = if pending.mode == ShellIoMode::Read {
+            pending.lines.end
+        } else {
+            pending.lines.start
+        };
+        if pending.mode == ShellIoMode::Write {
+            self.buffers[id].set_operation_marks(
+                Pos {
+                    line: after,
+                    byte: 0,
+                },
+                Pos {
+                    line: pending.lines.end - 1,
+                    byte: 0,
+                },
+            );
+            self.set_cursor(pending.cursor);
+            return;
+        }
+        let count = output.as_ref().map_or(0, |text| text.split('\n').count());
+        if let Some(mut text) = output {
+            let buffer = self.buffer();
+            let (at, text) = if after == buffer.line_count() {
+                let mut joined = ByteText::from("\n");
+                joined.push_text(&text);
+                (buffer.len_bytes(), joined)
+            } else {
+                text.push('\n');
+                (
+                    buffer
+                        .pos_to_byte(Pos {
+                            line: after,
+                            byte: 0,
+                        })
+                        .expect("read insertion"),
+                    text,
+                )
+            };
+            self.with_context_marks(|buffer| {
+                buffer.apply(Transaction {
+                    edits: vec![Edit {
+                        range: at..at,
+                        text,
+                    }],
+                    mark_policy: MarkPolicy::Linewise {
+                        at: after,
+                        deleted: 0,
+                        inserted: count,
+                    },
+                    undo_save: UndoSave::Continue,
+                    cursor_before: pending.cursor,
+                    cursor_after: Pos {
+                        line: (after + count).saturating_sub(1),
+                        byte: 0,
+                    },
+                })
+            });
+            self.buffers[id].set_change_mark(Pos {
+                line: after,
+                byte: 0,
+            });
+        }
+        self.buffers[id].clear_operation_marks();
+        self.buffers[id].set_operation_marks(
+            Pos {
+                line: after,
+                byte: 0,
+            },
+            Pos {
+                line: (after + count).saturating_sub(1),
+                byte: 0,
+            },
+        );
+        if after + count == 0 {
+            self.buffers[id].clear_operation_marks();
+            self.buffers[id].set_mark('[', Pos::default());
+        }
+        self.set_cursor(Pos {
+            line: (after + count)
+                .saturating_sub(1)
+                .min(self.buffer().line_count() - 1),
+            byte: 0,
+        });
+        self.execute_motion(crate::Motion::FirstNonBlank, None);
     }
 }

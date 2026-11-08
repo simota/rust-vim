@@ -152,10 +152,75 @@ fn invalid_arguments_and_unimplemented_file_forms_do_not_emit_a_save_or_quit() {
     let (id, version) = request(&effects, "file", false);
     assert!(supported.handle(saved(id, version)).is_empty());
     assert!(!supported.is_modified());
+    let effects = keys(&mut supported, ":write !cat\r");
+    let [
+        Effect::RunFilter {
+            request,
+            mode: rv_engine::ShellIoMode::Write,
+            lines,
+            snapshot,
+            ..
+        },
+    ] = effects.as_slice()
+    else {
+        panic!("{effects:?}")
+    };
+    assert_eq!(lines, &(0..1));
+    assert_eq!(snapshot.text(), "Xabc");
+    let sequence = supported.buffer().undo_sequence();
+    assert!(
+        supported
+            .handle(Event::FilterDone {
+                request: *request,
+                result: Ok(rv_engine::FilterResult {
+                    status: {
+                        use std::os::unix::process::ExitStatusExt;
+                        std::process::ExitStatus::from_raw(0)
+                    },
+                    output: None
+                })
+            })
+            .is_empty()
+    );
+    assert_eq!(supported.buffer().text(), "Xabc");
+    assert_eq!(supported.buffer().undo_sequence(), sequence);
+    assert!(!supported.is_modified());
+    let mut dirty = editor();
+    let sequence = dirty.buffer().undo_sequence();
+    assert!(dirty.is_modified());
+    let effects = keys(&mut dirty, ":write !cat\r");
+    let [
+        Effect::RunFilter {
+            request,
+            mode: rv_engine::ShellIoMode::Write,
+            snapshot,
+            ..
+        },
+    ] = effects.as_slice()
+    else {
+        panic!("{effects:?}")
+    };
+    assert_eq!(snapshot.text(), "Xabc");
+    assert!(
+        dirty
+            .handle(Event::FilterDone {
+                request: *request,
+                result: Ok(rv_engine::FilterResult {
+                    status: {
+                        use std::os::unix::process::ExitStatusExt;
+                        std::process::ExitStatus::from_raw(0)
+                    },
+                    output: None
+                })
+            })
+            .is_empty()
+    );
+    assert_eq!(dirty.buffer().text(), "Xabc");
+    assert_eq!(dirty.buffer().undo_sequence(), sequence);
+    assert!(dirty.is_modified());
     for command in [
         "quit! extra",
         "%quit!",
-        "write !cat",
         "write >>file",
         "write ++enc=utf-8 file",
         "write %:p",

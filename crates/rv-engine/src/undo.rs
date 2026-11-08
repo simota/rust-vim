@@ -20,14 +20,14 @@ impl Editor {
     fn history_cursor(&mut self, change: &HistoryChange) {
         let saved = change.saved_cursor;
         let mut row = change.cursor_line.min(self.buffer().line_count() - 1);
-        if saved.line.checked_add(1) == Some(row) && row > 0 {
+        if !change.cursor_before_start && saved.line.checked_add(1) == Some(row) && row > 0 {
             row -= 1;
         }
         let line = self
             .buffer()
             .line_content(row)
             .expect("history cursor line");
-        let byte = if saved.line == row {
+        let byte = if !change.cursor_before_start && saved.line == row {
             saved.byte
         } else {
             line.char_indices()

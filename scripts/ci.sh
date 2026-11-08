@@ -31,6 +31,8 @@ python3 scripts/differential-input.py
 python3 scripts/differential-terminal-settings.py
 python3 scripts/differential-named-input.py
 python3 scripts/differential-filter.py
+python3 scripts/differential-shell-io.py
+python3 scripts/pty-shell-io.py
 python3 scripts/pty-filter.py
 python3 scripts/pty-cooked-terminal.py
 python3 scripts/pty-raw-input.py

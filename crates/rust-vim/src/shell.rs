@@ -258,19 +258,48 @@ pub fn run_filter_snapshot(
     input: FilterInput<'_>,
     cwd: &std::path::Path,
 ) -> Result<rv_engine::FilterResult, IoError> {
-    let snapshot = input
-        .snapshot
-        .select_lines(input.lines)
-        .ok_or_else(|| IoError("filterの行範囲が不正です".into()))?;
-    let mut options = input.options;
-    options.endofline = true;
-    let bytes = if snapshot.is_empty_buffer() {
-        Vec::new()
+    run_shell_io_snapshot(
+        settings,
+        shellquote,
+        script,
+        input,
+        cwd,
+        rv_engine::ShellIoMode::Replace,
+    )
+}
+pub fn run_shell_io_snapshot(
+    settings: crate::fileio::ExpansionShell<'_>,
+    shellquote: &OsStr,
+    script: &OsStr,
+    input: FilterInput<'_>,
+    cwd: &std::path::Path,
+    mode: rv_engine::ShellIoMode,
+) -> Result<rv_engine::FilterResult, IoError> {
+    let bytes = if mode == rv_engine::ShellIoMode::Read {
+        None
     } else {
-        crate::fileio::encode(snapshot.byte_text(), options)
-            .map_err(|error| IoError(error.to_string()))?
+        let snapshot = input
+            .snapshot
+            .select_lines(input.lines)
+            .ok_or_else(|| IoError("filterの行範囲が不正です".into()))?;
+        let mut options = input.options;
+        options.endofline = true;
+        let bytes = if snapshot.is_empty_buffer() {
+            Vec::new()
+        } else {
+            crate::fileio::encode(snapshot.byte_text(), options)
+                .map_err(|error| IoError(error.to_string()))?
+        };
+        Some(bytes)
     };
-    let output = crate::fileio::run_filter_command(settings, shellquote, script, &bytes, cwd)?;
+    let output = crate::fileio::run_shell_io_command(
+        settings,
+        shellquote,
+        script,
+        bytes.as_deref(),
+        cwd,
+        mode,
+    )?;
     let text = if output.output.is_empty() {
         None
     } else {
@@ -303,24 +332,56 @@ pub fn run_filter_interactive_with_ack<K>(
     shellquote: &OsStr,
     script: &OsStr,
     filter: FilterInput<'_>,
+    acknowledge: impl FnMut() -> io::Result<Option<K>>,
+) -> io::Result<FilterResponse<K>> {
+    run_shell_io_interactive_with_ack(
+        terminal,
+        settings,
+        shellquote,
+        script,
+        filter,
+        rv_engine::ShellIoMode::Replace,
+        acknowledge,
+    )
+}
+pub fn run_shell_io_interactive_with_ack<K>(
+    terminal: &Terminal,
+    settings: crate::fileio::ExpansionShell<'_>,
+    shellquote: &OsStr,
+    script: &OsStr,
+    filter: FilterInput<'_>,
+    mode: rv_engine::ShellIoMode,
     mut acknowledge: impl FnMut() -> io::Result<Option<K>>,
 ) -> io::Result<FilterResponse<K>> {
     let mut signals = ShellSignals::ignore()?;
     let cwd = std::env::current_dir()?;
     let result = terminal.with_cooked_mode(|| {
-        let result = run_filter_snapshot(settings, shellquote, script, filter, &cwd);
+        let result = run_shell_io_snapshot(settings, shellquote, script, filter, &cwd, mode);
         let message = match &result {
             Ok(result) => rv_engine::shell_status_message(result.status, settings.program),
             Err(error) => Some(error.0.clone()),
         };
-        let next_key = if let Some(message) = message {
+        let needs_ack = message.is_some() || mode == rv_engine::ShellIoMode::Write;
+        if let Some(message) = message {
             writeln!(io::stdout(), "{message}")?;
-            acknowledge()?
-        } else {
-            None
-        };
+        }
+        let next_key = if needs_ack { acknowledge()? } else { None };
         Ok(FilterResponse { result, next_key })
     });
+    let restored = signals.restore();
+    match (result, restored) {
+        (Ok(value), Ok(())) => Ok(value),
+        (Err(error), Ok(())) | (Ok(_), Err(error)) => Err(error),
+        (Err(work), Err(restore)) => Err(io::Error::other(format!("{work}; {restore}"))),
+    }
+}
+
+pub fn wait_for_ack_with<K>(
+    terminal: &Terminal,
+    acknowledge: impl FnOnce() -> io::Result<Option<K>>,
+) -> io::Result<Option<K>> {
+    let mut signals = ShellSignals::ignore()?;
+    let result = terminal.with_cooked_mode(acknowledge);
     let restored = signals.restore();
     match (result, restored) {
         (Ok(value), Ok(())) => Ok(value),

@@ -173,6 +173,39 @@ impl Executor {
             if matches!(name, "global" | "vglobal") {
                 return crate::global::execute(editor, &command);
             }
+            if matches!(name, "read" | "write")
+                && (command.arguments.starts_with('!') || (name == "read" && command.force))
+            {
+                let script =
+                    if command.arguments.starts_with('!') && !(name == "read" && command.force) {
+                        &command.arguments[1..]
+                    } else {
+                        command.arguments
+                    };
+                return match crate::shell::expand(editor, script, &resolved)? {
+                    crate::shell::Expansion::Ready(value, diagnostic) => {
+                        let mode = if name == "read" {
+                            rv_engine::ShellIoMode::Read
+                        } else {
+                            rv_engine::ShellIoMode::Write
+                        };
+                        let lines = if name == "write" && command.range == RangeSpec::Default {
+                            0..editor.buffer().line_count()
+                        } else {
+                            let range = crate::address::resolve(editor, &command.range)?;
+                            if name == "read" {
+                                range.first.saturating_sub(1)..range.last
+                            } else {
+                                range.first.max(1) - 1..range.last.max(1)
+                            }
+                        };
+                        editor.execute_shell_io_os(&value, lines, mode, diagnostic)
+                    }
+                    crate::shell::Expansion::Modify(path, modifiers) => {
+                        editor.modify_ex_filename(path, modifiers, input.to_owned(), resolved)
+                    }
+                };
+            }
             if name == "!" {
                 return match crate::shell::expand(editor, command.arguments, &resolved)? {
                     crate::shell::Expansion::Ready(value, diagnostic) => {
@@ -316,9 +349,6 @@ impl Executor {
             };
             let mut filename_diagnostic = None;
             let path = if matches!(name, "read" | "edit" | "write" | "wq") {
-                if name == "read" && (command.force || command.arguments.starts_with('!')) {
-                    return Err("シェル読込は未実装です".into());
-                }
                 match filename(editor, command.arguments, &resolved)? {
                     Filename::Ready(path, diagnostic) => {
                         filename_diagnostic = diagnostic;

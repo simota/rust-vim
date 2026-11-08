@@ -836,7 +836,7 @@ filename前処理後にbang履歴を展開し、その実行済み文字列を�
 
 先読み済みの入力を子へ引き渡す境界、待機画面の全表示とresize/特殊キー、filenameの残構文は未完了です。範囲filterは以下の既定tempfile経路を接続していますが、端末入力と追加の符号化境界が残ります。`:!`全体の実行が完了したとは扱いません。
 
-### 範囲filterの既定tempfile経路
+### 範囲filterとシェルread/writeの既定tempfile経路
 
 Rootのprepare_filter_commandはUnixの既定tempfile filterを組み立てます。まずcommandを括弧（fish名ではbegin/end）で囲み、` < input>output 2>&1`を付け、その結果へ既存のshq/sxq/sxeを適用します。入出力名は呼出側が用意する絶対かつshell-safeなパスです。現在は既定shellredirの形に固定し、shellredir/shelltempのオプション接続は後続です。
 
@@ -848,7 +848,7 @@ Rootのrun_filter_snapshotは選択行を既定fixeol相当の末尾LF付きで�
 
 Engineは非ゼロ終了でも出力を範囲へ適用し、I/O失敗なら本文を保持します。CoreのMarkPolicy::Filterは対応する出力行がある元markの行・列を残し、削除分を無効化し、後続行を移動します。本文は一つのEditで更新し、undoの行記録はNativeの出力挿入→元範囲削除を表す二段階にします。同一本文でもundo nodeを作り、全削除のempty状態とglobalの元行印も更新します。操作markと変更markを設定し、cursorを出力先頭の非空白へ置きます。
 
-mainのrun_filter_interactiveは既存の端末reader排他/cooked mode/親signal無視と子signal復元を使います。成功時は物理応答を待たず復帰し、非ゼロ終了とI/O失敗時は通常`:!`と共有のEnter待ちを行います。単一raw readerへの接続で、既定Escape→160ms後のコロンも別キーとして解決します。元の入力と保存期待を保持し、範囲filterと`:!`全体は他の残件のため開いたままにします。shellredir/shelltemp、`:r !`/`:w !`も後続です。
+mainのrun_filter_interactiveは既存の端末reader排他/cooked mode/親signal無視と子signal復元を使います。成功時は物理応答を待たず復帰し、非ゼロ終了とI/O失敗時は通常`:!`と共有のEnter待ちを行います。単一raw readerへの接続で、既定Escape→160ms後のコロンも別キーとして解決します。元の入力と保存期待を保持し、範囲filterと`:!`全体は他の残件のため開いたままにします。shellredir/shelltempと追加のcodec/UI境界は後続です。
 
 ### M3の代表的なローカル設定
 
@@ -878,3 +878,10 @@ Mainと明示設定付きの実pty driverはapp::runを共有します。Rootの
 
 
 最初の:editで無名初期bufferをそのまま使う場合、現在のbuffer番号を維持し、そのbuffer自身を代替名にも記録します。起動fileとして直接openする場合には代替名を作りません。名前の有無とbufferの存在は、公開された番号/記号からのbuffer ID取得で区別します。#<正数のoldfilesが現在ない場合はエラーとし、代替名の切詰めへ混同しません。
+
+
+### シェルread/writeの既定経路
+
+`:read !command`/`:read! command`と`:write !command`は、通常filterと同じRunFilter/FilterDoneへShellIoModeを所有して渡します。Readはstdout/stderrだけを出力tempfileへ集め、stdinは端末を継承します。Writeは選択行をinput tempfileへ書き、stdout/stderrは端末へ出します。既存のfilter APIはReplaceモードのwrapperとして保持します。Writeは成功時もEnter待ち、Read/Replaceは非ゼロ終了やI/O失敗時にEnterを待ちます。global内のWriteは子ごとの待機を延期し、global終了後に同じraw reader/cooked/親signal制御で一度だけ待ちます。Rootの同じraw reader/cooked mode/signal復元を使用します。
+
+Readは最後のアドレスの後へ挿入し、最後の新規行の先頭非空白へ移動します。undo用cursorは最初のアドレスの列0で保存し、0番地だけはCoreのcursor_before_startとして表してundo/redo先の先頭非空白を選びます。0 byteでもundo headerを予約し、LF一つの出力とは区別します。非ゼロ終了の部分出力も適用し、I/O失敗時は元cursorへ戻します。Writeは既定で全行、指定時はその行範囲を送信し、本文/undo/保存状態/cursorを変更せず、実行前に操作markを設定します。空commandは直前履歴を繰り返さず実行しません。`r!!`のscript先頭bangは履歴展開まで保持します。既定の符号化/復号経路を共用し、shellredir/shelltemp/++/追加codecと画面・先読み入力境界は引き続き未完了です。

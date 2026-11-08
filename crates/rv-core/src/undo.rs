@@ -15,6 +15,7 @@ pub struct HistoryChange {
     pub notice: ChangeNotice,
     pub backwards: bool,
     pub saved_cursor: Pos,
+    pub cursor_before_start: bool,
     pub cursor_line: usize,
 }
 
@@ -52,6 +53,7 @@ struct Node {
     saved_marks: BTreeMap<char, Pos>,
     saved_visual_linewise: Option<bool>,
     cursor_before: Pos,
+    cursor_before_start: bool,
     cursor_after: Pos,
     state_version: u64,
     save_number: usize,
@@ -219,6 +221,14 @@ impl Buffer {
                 after: count,
             }],
         );
+    }
+    /// Exの0番地では保存cursorが先頭行より前にあり、復元列を持たない。
+    pub fn save_undo_before_start(&mut self) {
+        let was_open = self.undo.open;
+        self.save_undo_lines(0, 0, Pos::default());
+        if !was_open {
+            self.undo.nodes[self.undo.current].cursor_before_start = true;
+        }
     }
     /// 行保存前の割り込みで残る、編集entryのないundo header。
     pub fn save_undo_header(&mut self, cursor: Pos) {
@@ -617,12 +627,15 @@ impl Buffer {
             node.empty_after
         };
         let saved_cursor = node.cursor_before;
+        let cursor_before_start = node.cursor_before_start;
         let mut cursor_line = saved_cursor.line;
         let mut chosen = None;
         for (index, change) in lines.iter().enumerate() {
             if change.at < chosen.unwrap_or(usize::MAX) {
-                if saved_cursor.line.saturating_add(1) >= change.at
-                    && saved_cursor.line <= change.at + change.after
+                if (cursor_before_start && change.at == 0)
+                    || (!cursor_before_start
+                        && saved_cursor.line.saturating_add(1) >= change.at
+                        && saved_cursor.line <= change.at + change.after)
                 {
                     cursor_line = saved_cursor.line;
                     chosen = Some(cursor_line);
@@ -728,6 +741,7 @@ impl Buffer {
             notice,
             backwards,
             saved_cursor,
+            cursor_before_start,
             cursor_line,
         }
     }

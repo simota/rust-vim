@@ -4,7 +4,10 @@ use crate::input::{InputState, RawInput, RawRead};
 use rv_engine::{Editor, Effect, Event, Key};
 use rv_tui::{DecodedInput, KeyCode, KeyModifiers, Terminal};
 use rv_view::{Frame, Renderer};
-use std::{cell::RefCell, time::Duration};
+use std::{
+    cell::{Cell, RefCell},
+    time::Duration,
+};
 
 type Message = io::Result<Event>;
 
@@ -27,6 +30,7 @@ fn submit(
             snapshot,
             lines,
             options,
+            mode,
         } => {
             let cwd = std::env::current_dir();
             spawn_worker(sender, move || {
@@ -35,7 +39,7 @@ fn submit(
                     result: cwd
                         .map_err(|error| rv_core::IoError(error.to_string()))
                         .and_then(|cwd| {
-                            crate::shell::run_filter_snapshot(
+                            crate::shell::run_shell_io_snapshot(
                                 crate::fileio::ExpansionShell {
                                     program: &shell,
                                     command_flag: &command_flag,
@@ -50,6 +54,7 @@ fn submit(
                                     options,
                                 },
                                 &cwd,
+                                mode,
                             )
                         }),
                 })
@@ -370,6 +375,7 @@ pub fn run(
     let (cols, rows) = rv_tui::size()?;
     editor.handle(Event::Resize { cols, rows });
     editor.set_time(crate::unix_time());
+    let deferred_shell_ack = Cell::new(false);
     let submit = |effect, editor: &mut Editor| {
         if let Effect::RunShell {
             request,
@@ -420,9 +426,10 @@ pub fn run(
             snapshot,
             lines,
             options,
+            mode,
         } = effect
         {
-            let response = crate::shell::run_filter_interactive_with_ack(
+            let response = crate::shell::run_shell_io_interactive_with_ack(
                 &terminal,
                 crate::fileio::ExpansionShell {
                     program: &shell,
@@ -437,7 +444,12 @@ pub fn run(
                     lines,
                     options,
                 },
+                mode,
                 || {
+                    if mode == rv_engine::ShellIoMode::Write && editor.global_is_active() {
+                        deferred_shell_ack.set(true);
+                        return Ok(None);
+                    }
                     let mut input = input.borrow_mut();
                     input.state.refresh(editor);
                     input.acknowledge(editor.terminal_input_timeout())
@@ -488,12 +500,27 @@ pub fn run(
                 }
             }
             handled += 1;
-            if continuation || handled == 64 {
+            if continuation
+                || handled == 64
+                || (deferred_shell_ack.get() && !editor.global_is_active())
+            {
                 break;
             }
             match next_event(&receiver, &sender, &input, &mut editor, false)? {
                 Some(next) => event = next,
                 None => break,
+            }
+        }
+        if deferred_shell_ack.get() && !editor.global_is_active() && !editor.command_is_pending() {
+            deferred_shell_ack.set(false);
+            let next_key = crate::shell::wait_for_ack_with(&terminal, || {
+                let mut input = input.borrow_mut();
+                input.state.refresh(&editor);
+                input.acknowledge(editor.terminal_input_timeout())
+            })?;
+            previous = None;
+            if let Some(event) = next_key.and_then(decoded_event) {
+                let _ = sender.send(Ok(event));
             }
         }
         renderer.prepare(&mut editor);

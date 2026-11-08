@@ -1331,3 +1331,12 @@ literal高速経路のbyte終端がUTF-8途中/行外となる場合は、以前
 - Nativeの通常editは診断付きでもbar継続するが、read/writeは非silent時に後続を止める。既存ExWarningPolicyを使い、止めた場合は元のcolon registerを保ち、wqは保存後のEnterで終了する。生成入力の破棄とglobalの停止は診断時に行い、Typed入力を破棄しない。macro/globalの全状態と子起動回数、実PTYで保存/確認/termiosを比較する。:silent! command modifier自体の実装完了を主張するものではない。
 - 非ASCII区切りはfirst byteの文字値を探すNative vim_strchrに合わせ、見つからなければsuffixをliteralへ残す。実際にUTF8の途中で区切る特殊な入力はrawなpattern/replacement/suffixを必要とするため未対応を明示し、panicや誤ったliteral展開へ落とさない。この残件を意図的差異一覧へは移さない。
 - 旧Ex fuzzの候補は現lib.rsのhashと一致しなかったため最新版へ流用せず、新しいEx30分runを実行する。Regexはparse_stringを公開し、元のassertを両モードへ適用する。長時間run中に変えたEngine/Ex executor等のruntimeと、変えていないpure parserのcall pathを分けてhashで監査する。parser fuzzをruntime fuzzの証拠にはしない。
+
+
+## 2026-11-08: シェルread/writeをfilterの入出力方向として扱う
+
+- Native8.2.3995のdo_filter/make_filter_cmdと30全状態/stdio、追加の空buffer/1行/履歴/global観測を根拠に、RunFilterへRead/Write/Replaceを付け、既存APIをReplace wrapperとして保持する。Rootで片側のtempfileだけを使い、EngineへOS呼出しを入れない。
+- Readのundoは最初のアドレス、挿入は最後のアドレスを別々に保持する。Native0番地の一時cursorを巨大なPos sentinelにせず、undo headerのcursor_before_startで表し、既存saved_cursorと通常undo挙動を保つ。変更理由は0rのundo/redo差と複数アドレスのNative反例。
+- Writeは保存通知を流用せず本文/undo/保存状態を保持し、子へ範囲byteを渡す。ACKは実端末の同一readerで扱い、headless比較には回答キーを編集として混ぜない。shelltemp/shellredirと追加codec/UIを接続するときに見直す。
+
+- global内WriteのACKはPTYでNative=2child後1ACK/Root=1child毎ACKという差を確認した。Rootはglobal終了までACKをまとめ、入力readerを増やさず既存Terminalのcooked scopeと親signal保護を再利用する。75状態比較の誤った2回答を実PTYに基づき1回答へ訂正し、PTYにも2child-before-ACK/2度目promptなしのassertを追加する。
