@@ -2,6 +2,8 @@
 
 ## 現在
 
+M3 undoコマンドの再検証を完了した（基点34985b4、実行コード未変更）。数値/保存単位490・時刻410・undolist191の全状態/元file、3timezone/DST/境界の時刻書式33、54Main保存/端末復元・42入力208全画面が成功。workspace23389はfmt/clippy/1401 Rust・ignore0成功。全正式群を元handleでterminal0まで追跡し、source597/39binaryの固定hashを確認した。監査/tmp/rust-vim-m3-undo-audit.pyはPASSED_M3_UNDO_COMMAND_GATES/errors=[]/pending=[]。undo Ex項目を完了へ更新した。file MVPのreadonly実端末4観測ではW10表示と150ms後のISIGだけに差があり、入力iX/保存byte/元file/端末復元は一致した。こちらをundo成功へ混ぜず、file MVP/M3全体と全goalはactive/PARTIALのまま。
+
 PTY終了待ち競合を修正した（基点eb0c742）。23待機関数/21scriptを変更し、26実関数/182条件の決定的退行検証が成功。fmt/clippy/1401 Rust・ignore0と変更21scriptの全元PTY corpus（4群88640/28262/28834/84167）が成功。全群を元handleでterminal0まで追跡し、source597と既存39binary hashは固定後不変。待機関数以外のAST、元入力/期待/保存/termios検査と10秒期限、既存CI順序、依存/既知差異/人待ち5件を保持した。監査/tmp/rust-vim-pty-wait-audit.pyはPASSED_PTY_WAIT_RACE_GATES/errors=[]/pending=[]。元の実PTY一過性失敗の原因確定とは分け、正常終了競合の決定的再現だけを修正対象とする。runtime source/binaryはeb0c742と同じで、性能/fuzzを再計測したとは数えない。全goalはactive/PARTIAL、M3-M5/latest clone全CIは未達。
 
 利用不能codec fallbackと任意名所有を実装した（基点f88be385）。Arc所有・Native canonical60/alias61・Root iconv/Unicode builtin・ucs-bom・missing名・通常E213/強制raw・shell/pipeを接続した。正式source596/binary39を固定し、元400を保持した全単位723712・設定28032・名前757・missing48・保存1008・shell1520・128全状態・112MainPTYと既存I/O/codec/bad/++edit/binary/DOS/shell/alias/Japanese/Latin1/意図的保護の回帰が成功。1401 Rust/ignore0・fmt/clippy・全buildも成功。Core25のBOM-only修正後ASan1801秒/8,157,218回、Ex3の同hash1801秒/26,750,653回はartifact0/source/lock不変。I/O runtime fuzzではない。性能100x10/Criterion10は100MB max435.623398ms、input p99最悪1.294201ms、startup max4.056748ms。監査PASSED_UNAVAILABLE_ENCODING_COMPONENT_GATES/errors=[]/pending=[]。全goal active/PARTIAL、file MVP/M3全体・M4/M5/latest clone全CI・リリースは未達。
@@ -66,7 +68,7 @@ M0/M1/M2の既存ローカル通過条件を確認済み。再度開いたM1の�
 
 ## 次の作業
 
-次はfile MVP/M3の残件を設計とチェックリストへ照合する。残context/typeahead・readonly表示・binary関連設定のうち必須の次項目を選ぶ。今回のcodecの検証だけでfile MVP/M3全体を閉じない。M4/M5と最新commitのclean clone全CI・リリース検証も継続する。
+次はreadonlyの欠落を修正する。最初に権限由来のreadonly状態をRootの読込結果からEngineのbuffer設定へ伝える要求所有の経路を決め、先行失敗テストを追加する。その後、最初の変更のW10・Nativeの1002ms待機/SIGINT・生成/物理入力を実PTYで照合する。往復警告とは区別し、観測していない入力破棄を足さない。残context/typeahead・binary関連設定の監査と他M3項目も継続する。今回のcodecの検証だけでfile MVP/M3全体を閉じない。M4/M5と最新commitのclean clone全CI・リリース検証も継続する。
 
 描画/putの全正式runとASanを元handleでterminalへ追跡し、同-native-display-audit.pyはerrors=[]/pending=[]を通過した。この項目をcommitし、次はM3の++bad指定を実装する。Nativeの15入力×5 encoding×5方針の375は/tmp/rust-vim-next-bad-policy-native.py/.jsonへu32本文/option/保存byte/書込error込みで保持した。UTF8 keepはro0で原byteを保存するが、CP932/EUCのkeepはro1や変換失敗もある。ASCII置換/dropと、CP932/EUCの未完suffixでkeepだけを残す挙動も区別する。コマンド所有FileIoOptionsへ追加し、Auto encodingの候補選択を既存のまま保ち、UTF8採用時の末尾修復にも方針を適用する案を同-next-bad-policy-plan.jsonへ保存する。invalid値/大文字KEEP/DROP、read/shell tempfile/pipe/write無視、fullstate/PTY/保存保護は次の実測が必要。binary/++edit/追加codec/readonly遅延/typeahead/context/M3-M5/latest cloneも残し、目標を縮めない。
 
@@ -3622,3 +3624,13 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - PTY待機競合をa04ef64へcommitし、postcommit cleanとPASSED_PTY_WAIT_RACE_GATESを確認した。次の独立したM3チェックとしてパーサのみの:b/:sp/:vs/:tabnewを既存証拠へ照合した。rv-ex/src/lib.rsの71〜74行にコマンド表があり、parse_nextは範囲・名前/省略形・bang・引数・barを共通経路で解析する。rv-ex/tests/parser.rsのnative_command_abbreviations_keep_their_existing_meaningsは4コマンドの短縮形/正式名を明示している。
 - 現在のworkspace gate57872で当該parser.rs全17test/全1401 Rustが成功し、同じ既存binaryの当該単体を別に実行して1passedも確認した（/tmp/rust-vim-m3-parser-existing-test.log）。範囲/bang/Unicode引数/bar/逐次解析は同じ17testで検証済み。pure Ex3 sourceは直近1801秒/26,750,653回/artifact0の検証hashと同一。新たなruntimeやfuzzの成功とは数えない。
 - パーサのみのチェックを完了へ更新し、仮の印を外した。:b/:sp/:vs/:tabnewの実体、分割/複数バッファ/タブのM4チェックと他M3チェックは未完了のまま。新しい実行コード/コーパス/assertの変更はない。全goal active/PARTIAL。
+
+### M3 undo項目の最新コードでの監査（34985b4後）
+
+- 前ターンはPTY競合修正a04ef64とM3パーサ監査34985b4を完了したprogressと分類する。次の未完了file MVPはreadonly実端末と残context/typeahead等の切り分けを必要とするため、独立するundo Ex項目も先行検証する。現在のscriptを読むとnumeric490+timed410であり、過去progressの809を現在の件数へ流用しない。元コーパス/入力/assertは無変更。
+- 設計のundoツリー/:earlier/:later/:undolistを、900数値/時刻全状態、191一覧全状態、33時刻書式、54Main保存と42入力208画面で再検証する。workspace23389はfmt/clippy/1401 Rust/ignore0成功。source597/39binaryは34985b4と同一hashで固定し、正式numeric74194/time39561/list40431/PTY40379を追跡中。完走前にコードと使用中binaryを変更しない。
+- readonlyの独立probe33837は通常0644/readonly0444×Native/Rootで、最初のxから150ms後のW10表示とtermios、続くiX入力、1秒超後の保存byte/元file/端末復元を観測する。Native change.c:change_warningとos_unix.c:mch_delayの1002ms/TMODE_SLEEP経路を読み、Mainの実入力で確認する。任意のdelayをRootへ足す前に、往復警告との既存の意図的な区別を保って原因を決める。
+
+- undoの正式numeric74194/time39561/list40431/PTY40379はすべて元handleでterminal0。最終監査86212はPASSED_M3_UNDO_COMMAND_GATES/errors=[]/pending=[]。900数値/保存/時刻・191一覧全状態、33時刻書式、54Main保存/端末復元、208全画面が現在版で成功し、undo Exチェックを完了へ更新した。元ソース/CI/コーパス/assert/依存/人待ち5件は無変更で、性能/fuzzの再計測とは数えない。
+- readonly probe33837の4観測は端末復元/元file/保存byteで成功したが、双方のparityはreadonly0444のW10表示とISIGの2fieldで失敗（同-m3-readonly-probe-comparison.json）。通常0644は全比較fieldが一致した。Nativeは150ms時にICANON=false/ECHO=false/ISIG=true、RootはISIG=false。入力iXは双方保存Xbcとなり、この入力を一律破棄するとNativeと不一致になる。最初の差を未修正のまま保存し、成功へ数えない。
+- 欠落箇所のread-only調査ではrv-core::Loaded/FileMetaにもEngineのOptionDefにもreadonlyを伝える値がなく、Rootのpermission照合は保存側に限定されていた。Native change_warningはb_p_roと最初の変更/b_did_warnを検査し、ui_delay(1002,TRUE)→mch_delay→TMODE_SLEEPでISIGを有効にする。現時点の証拠は表示/端末状態の差を示し、SIGINT/生成入力・正確な待機時間の全仕様の一致までは証明しない。次の実装へ残す。

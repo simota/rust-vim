@@ -214,7 +214,7 @@
 - [x] 編集: `:normal` (全体で1回のundo。範囲/回数付きInsert/マクロ/I/O待ち/割込を入力キューで処理し、1,288全状態と115ptyで検証。remap属性のマッピング接続はマッピング項目で検証)
 - [ ] 設定: `:set`, `:map` 系
 - [ ] 外部: `:!` (`Effect::RunShell`, `Event::ShellDone`)
-- [ ] undo: `:earlier`, `:later`, `:undolist`
+- [x] undo: `:earlier`, `:later`, `:undolist`（数値/保存単位490・時刻410・一覧191の全状態/元file、3timezoneの時刻書式33、54実保存・42入力208全画面で再検証）
 - [x] パーサのみ: `:b`, `:sp`, `:vs`, `:tabnew`（コマンド表の最小省略形と正式名を既存17 parser test/1401全Rustで検証。実体はM4）
 
 ### マッピング
