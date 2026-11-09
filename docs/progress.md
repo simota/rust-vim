@@ -2,6 +2,10 @@
 
 ## 現在
 
+保存回数指定のEx earlier/laterのW10状態適用を検証完了した（基点9338557）。先行Native56の48差と新Ex2testの実失敗を保持し、Coreの探索失敗と現在headerの完全一致を区別して、解決できたtargetだけ既存History intentへ保留する。新Core2/Ex2込み1464 Rust/失敗0/ignore0・fmt/clippy・全targets/allfeatures/no-default/release成功。source671/binary262を固定した最終Native79439（新140）/legacy74324（元490）/PTY82907（4実Main/Native SIGINT対）は全て元handleでterminal0。140全状態/警告回数/4counter/元file、490全状態、4実保存/ACK後cursor/端末復元が成功した。監査/tmp/rust-vim-w10-file-history-audit.jsonはPASSED_W10_FILE_HISTORY_STATE_COMPONENT_GATES/errors=[]/pending=[]、元193Rust testfile・先頭56入力・元CI列・依存/人待ち/意図的差異を保持した。次は時間指定W10と履歴情報footer/ACK描画。Nativeの警告前時刻を<F12>/<Cmd>から取得するtmp試作は14対で編集状態とcolonを変えないことを確認したが、まだ共有observer/Engineへは接続していない。他W10・M3-M5/latest clone releaseは未完了で、全goalはactive/PARTIAL。今回性能/fuzzの新計測とは数えない。
+
+前段（9338557）:
+
 g-/g+とEx undo/数値履歴のW10状態適用を検証完了した（基点9b600f4）。Native同様、移動先を警告前に解決し、SIGINT時は最初のundoだけを適用してredoは行わない。再読込での欠番/redo予約とbar/globalの継続cancel、bar中断時のcolon保持も接続した。新9test込み1460 Rust/失敗0/ignore0・fmt/clippy・全targets/allfeatures/no-default/release成功。source670/binary262を固定した最終direct23441/history46449/PTY74634/input71101と短いnested91791は全て元handleでterminal0。Normal132/Ex206/旧undo60/置換60、4Main実SIGINT対・元13基本対・54履歴実保存、元undo809/数値保存490/時刻410/undolist191・Normal1288/mapping591/interrupt/silent/待機29関数が成功した。監査/tmp/rust-vim-w10-history-audit.jsonはPASSED_W10_SEQUENCE_HISTORY_STATE_COMPONENT_GATES/errors=[]/pending=[]。元191Rust testfile・元CI列・依存・意図的差異/人待ちを保持した。次は保存単位のW10境界（先行実CTTY56で48差を保持）、続いて時間指定と履歴情報footer/ACK描画。他W10・M3-M5/latest clone releaseは未完了で、全goalはactive/PARTIAL。今回性能/fuzzの新計測とは数えない。
 
 前段（9b600f4）:
@@ -3812,3 +3816,24 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 
 - 最後のhistory46449を元handleでterminal0まで回収し、元undo809・数値/保存490・時刻410・undolist191も修正後のbinaryで全一致した。98227の監査はPASSED_W10_SEQUENCE_HISTORY_STATE_COMPONENT_GATES/errors=[]/pending=[]、source670/binary262固定後不変。元191Rust testfileはreadonly_undoの先頭byteを保持した追加以外は全byte不変、元Ex198入力の先頭保持とnested失敗8→同入力8成功も監査した。
 - 最終reviewでCoreの経路照会が本文/version/branchを変えないこと、virtual番号と次redoの予約、警告中の所有と一回性、Normal/Exの中断分岐と入力cancel、bar中断だけのcolon復元、既定driver出力不変、Engineの同期/I/Oなしと依存方向を確認した。未実装のNative info/footer/ACKは成功scopeから分け、時間/保存回数のW10・他編集境界/M3-M5/latest cloneを残す。チェックリストの追加項目だけを完了にし、ファイルMVP全体の未完了は維持した。
+
+
+### 保存回数指定履歴のW10（9338557後、実装・検証中）
+
+- 前componentを933855794c1f24669ed3ee119832f9a76695bd14へcommitした。postcommit17523はPASSED_W10_SEQUENCE_HISTORY_STATE_COMPONENT_GATES/errors=[]/pending=[]、clean。前turnは実装・全検証・commitを伴う進捗ありと分類し、goal全体をactiveで継続する。
+- 先行Native実CTTY56の48差（65455 terminal1）を保持し、scripts/differential-readonly-file-history.pyへ同56入力を移した。新Ex2件はw10-file-history-engine-redで警告不在の実assertが2失敗/terminal101。Coreの保存回数destinationをOptionへ変え、検索失敗と現在headerの完全一致を区別する。latest保存を超えるlaterは既存の数値探索へ渡し、再読込でheaderがない場合のNoneも表す。Engineは解決したtargetだけ既存ReadonlyIntent::Historyへ渡す。
+- 新Ex2は49130でterminal0、Core新2/元undo_saves/reservations/timesはw10-file-history-core-greenでterminal0。driver build84184を追跡中。元の公開scalar undo_file_targetは互換の現在位置fallbackを保ち、元テストを変えない。
+- 差分corpusは先頭56を保持して再読込4prelude×1f/0f/9f、既存7prelude×9f、bar/globalを追加した140。warning期待はNativeの検索分岐からの予測で、共通実CTTY observerが実W10/ISIGを独立にassertする。失敗した-es fixtureの本文をoracleには使わない。最初の140観測を次に実行する。時間指定/履歴footer/ACKと全W10、M3-M5/latest cloneは未完了。
+
+- 新Native140の54950（w10-file-history-native-first）は元handleでterminal0。先頭56の入力を保持し、追加の再読込48・9f指定28・bar/global8も実W10/ISIG/全状態/4counter/元file byteが全一致した。140全体は予備検証で、正式freezeは未実施。元490の54889を追跡中。新scriptをCIへ1行追加し、Main4実SIGINT対の/tmp観測を準備した。
+
+- 元数値/保存単位490の54889（w10-file-history-legacy-first）を元handleでterminal0まで回収した。新140の同予備成功とは別に、既存の巨大引数/保存/分岐/全register/mark/元fileも成功した。全gate18090を追跡中。今回の変更は保存回数destinationとそのEngine dispatchだけで、時間destination/Root UI/shared observerは変更しない。最終検証は全Rust/build gate、新140、元数値/保存490、Main4実SIGINT対を固定source/binaryで実行する。元のNative132/Ex206/置換等の過去正式証拠を最新binaryの再実行へ振り替えない。
+
+- 最新全gate18090は元handleでterminal0、1464 Rust/失敗0/ignore0・fmt/clippy・全targets/allfeatures/no-default/releaseとMain/examples buildが成功。source671/binary262を/tmp/rust-vim-w10-file-history-frozen.jsonへ固定し、正式Native79439（新140）/legacy74324（元490）/PTY82907（4実Main/Native SIGINT対）を開始した。全正式群完走までsource/binaryを変更しない。以前の広いCI回帰をこの最新binaryで再実行したとは数えない。
+
+- 正式Main4の82907を元handleでterminal0まで確認した。1f/0f/redo/barの実SIGINTで元file/保存byte・ACK後cursor・端末設定/exitが一致し、info/footer/ACK描画の未修正差は状態成功へ含めない。正式Native79439と旧490の74324は継続中。
+- 次の時間指定のfixture準備として、実CTTYでNativeの<F12>/<Cmd>mappingから警告前のundotree/localtime/本文/colonをtmpへ読み出すprototypeを作った。13138（w10-clock-probe-first）は元handleでterminal0。probeなし/ありの3対で全本文/register/mark/cursor/modified/4counterとerrorが一致し、警告前colonはset roを保持した。これは共有observerをまだ変更せず/tmpだけの追加観測であり、時刻history W10の実装や時刻counter一致の証明ではない。再読込を含む既存11preludeも追加した14対を次に照合する。
+
+- 最終Native79439と元490の74324を元handleでterminal0まで回収し、全正式3群が成功した。監査76086はPASSED_W10_FILE_HISTORY_STATE_COMPONENT_GATES/errors=[]/pending=[]で、source671/binary262は固定後不変。元193Rust testfileはCore undo_destinationsとEx readonly_historyの先頭byte保持の追加以外は全byte不変。先頭56の入力・元CI順序と共通observer/lock/依存/人待ち/意図的差異も不変。
+- Reviewでfile destinationのNone/現在header一致、latest保存を超える数値探索への委譲、root/再読込/仮想番号、警告onceの非消費、既存History intentによるSIGINT一段undo/no redoとbar/global所有、Core/EngineのI/Oなしと依存方向を確認した。Native footer/ACKと時間指定のW10を成功scopeへ含めず、今回の保存回数状態適用だけをチェックリストへ追加した。
+- 次の時刻fixtureのexpanded8983（w10-clock-probe-expanded）は元handleでterminal0。probeなし/あり14対が全本文/register/mark/cursor/modified/4counter/errorで一致し、追加11preludeの警告前本文/seq_curも実PTYの既知11条件へ一致した。時刻値そのもののRoot一致は未検証であり、tmpの時刻観測準備だけと扱う。前回-es fixtureのcursor不一致はこの成功で消さず保持する。

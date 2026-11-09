@@ -87,9 +87,11 @@ impl Editor {
     pub fn execute_ex_file_history(&mut self, later: bool, count: usize) {
         let id = self.windows[self.active_window].buffer;
         self.buffers[id].close_undo_group();
-        let target = self.buffers[id].undo_file_destination(later, count);
-        self.move_to_history_target(target.sequence);
-        assert!(self.buffers[id].finish_undo_target(target));
+        if let Some(target) = self.buffers[id].undo_file_destination(later, count)
+            && !self.defer_readonly_history(target)
+        {
+            self.apply_history_target(target);
+        }
     }
     pub fn execute_ex_time_history(&mut self, step: isize) {
         let id = self.windows[self.active_window].buffer;

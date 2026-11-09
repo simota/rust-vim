@@ -82,3 +82,37 @@ fn missing_sequence_reserves_the_other_branch_before_its_first_header() {
     assert_eq!(buffer.undo_sequence(), 4);
     assert_eq!(buffer.text(), "ef");
 }
+
+#[test]
+fn file_destination_distinguishes_a_saved_current_header_from_no_newer_save() {
+    let mut buffer = three_changes();
+    assert!(buffer.record_undo_save(3));
+    let version = buffer.version();
+    assert!(buffer.undo_file_destination(true, 1).is_none());
+    assert!(buffer.undo_file_destination(true, 9).is_none());
+    assert_eq!(buffer.undo_file_destination(false, 0).unwrap().sequence, 3);
+    assert_eq!(buffer.undo_file_destination(true, 0).unwrap().sequence, 3);
+    assert_eq!(buffer.undo_file_destination(false, 1).unwrap().sequence, 0);
+    assert_eq!(buffer.version(), version);
+    assert_eq!(buffer.undo_sequence(), 3);
+    assert_eq!(buffer.text(), "def");
+    buffer.move_to_undo_sequence(0).unwrap();
+    assert_eq!(buffer.undo_file_destination(true, 1).unwrap().sequence, 3);
+}
+
+#[test]
+fn unloaded_file_history_has_no_missing_save_destination() {
+    let mut buffer = three_changes();
+    assert!(buffer.record_undo_save(3));
+    assert!(buffer.record_undo_save(3));
+    let text = buffer.text();
+    edit(&mut buffer, 0..text.len(), &text, UndoSave::Reset);
+    let version = buffer.version();
+    assert!(buffer.undo_file_destination(false, 1).is_none());
+    assert!(buffer.undo_file_destination(true, 1).is_none());
+    assert!(buffer.undo_file_destination(false, 0).is_none());
+    assert!(buffer.undo_file_destination(true, 0).is_none());
+    assert_eq!(buffer.undo_file_destination(false, 9).unwrap().sequence, 3);
+    assert_eq!(buffer.version(), version);
+    assert_eq!(buffer.undo_sequence(), 3);
+}

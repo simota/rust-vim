@@ -139,3 +139,56 @@ fn interrupted_bar_history_preserves_the_previous_colon_register() {
         }
     }
 }
+
+#[test]
+fn file_history_warns_before_undo_and_interrupts_after_one_header() {
+    for interrupted in [false, true] {
+        let mut editor = saved();
+        let request = warning(editor.execute_ex("earlier 1f"));
+        assert_eq!(editor.buffer().text(), "def\nnext");
+        assert_eq!(editor.buffer().undo_sequence(), 3);
+        editor.handle(Event::ReadonlyWarningDone {
+            request,
+            interrupted,
+        });
+        assert_eq!(
+            editor.buffer().text(),
+            if interrupted {
+                "cdef\nnext"
+            } else {
+                "abcdef\nnext"
+            }
+        );
+        assert_eq!(
+            editor.buffer().undo_sequence(),
+            if interrupted { 2 } else { 0 }
+        );
+        assert!(editor.is_modified());
+    }
+}
+
+#[test]
+fn missing_file_redo_does_not_consume_the_readonly_warning() {
+    let mut editor = saved();
+    assert!(
+        !editor
+            .execute_ex("later 1f")
+            .iter()
+            .any(|effect| matches!(effect, Effect::WarnReadonly { .. }))
+    );
+    assert_eq!(editor.buffer().text(), "def\nnext");
+    let request = warning(editor.execute_ex("earlier 0f"));
+    editor.handle(Event::ReadonlyWarningDone {
+        request,
+        interrupted: false,
+    });
+    assert_eq!(editor.buffer().text(), "def\nnext");
+    assert!(!editor.is_modified());
+    assert!(
+        !editor
+            .execute_ex("earlier 1f")
+            .iter()
+            .any(|effect| matches!(effect, Effect::WarnReadonly { .. }))
+    );
+    assert_eq!(editor.buffer().text(), "abcdef\nnext");
+}

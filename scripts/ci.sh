@@ -48,6 +48,7 @@ python3 scripts/differential-readonly-substitute.py
 python3 scripts/differential-readonly-undo.py
 python3 scripts/differential-readonly-history.py
 python3 scripts/differential-readonly-ex-history.py
+python3 scripts/differential-readonly-file-history.py
 python3 scripts/pty-readonly-substitute.py
 python3 scripts/differential-encoding-names.py
 python3 scripts/differential-unavailable-codec-missing.py

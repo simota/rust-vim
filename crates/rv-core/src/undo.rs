@@ -435,9 +435,10 @@ impl Buffer {
     }
     /// 保存回数で指定した履歴位置を返す。未保存の編集全体を一回分と数える。
     pub fn undo_file_target(&self, later: bool, count: usize) -> usize {
-        self.undo_file_destination(later, count).sequence
+        self.undo_file_destination(later, count)
+            .map_or_else(|| self.undo_position(), |target| target.sequence)
     }
-    pub fn undo_file_destination(&self, later: bool, count: usize) -> HistoryTarget {
+    pub fn undo_file_destination(&self, later: bool, count: usize) -> Option<HistoryTarget> {
         let backwards = !later && count != 0;
         let count = count.min(isize::MAX as usize) as isize;
         let target = if backwards {
@@ -446,18 +447,23 @@ impl Buffer {
                 .wrapping_sub(count)
                 .wrapping_add(unsaved);
             if target <= 0 {
-                return self.target_at_index(0);
+                return Some(self.target_at_index(0));
             }
             target
         } else {
             let target = (self.undo.save_current as isize).wrapping_add(count);
             if target > self.undo.save_last as isize {
-                return self.target_at_index(self.undo.nodes.len() - 1);
+                return self.undo_sequence_destination(
+                    true,
+                    self.latest_undo_sequence()
+                        .saturating_sub(self.undo_sequence())
+                        .saturating_add(1),
+                );
             }
             target
         };
         if target == 0 {
-            return self.target_at_index(0);
+            return Some(self.target_at_index(0));
         }
         if let Some(index) = self
             .undo
@@ -465,7 +471,7 @@ impl Buffer {
             .iter()
             .position(|node| node.save_number as isize == target)
         {
-            return self.target_at_index(index);
+            return Some(self.target_at_index(index));
         }
         let current = self.undo_sequence();
         let closest = self
@@ -490,14 +496,12 @@ impl Buffer {
                     closest
                 }
             });
-        let Some(index) = closest else {
-            return self.target_at_index(self.undo.current);
-        };
-        if backwards {
+        let index = closest?;
+        Some(if backwards {
             self.target_before_index(index)
         } else {
             self.target_at_index(index)
-        }
+        })
     }
     /// 変更番号の探索結果。原点は空履歴でも解決し、末端の不一致はNoneとなる。
     pub fn undo_sequence_destination(&self, later: bool, count: usize) -> Option<HistoryTarget> {
