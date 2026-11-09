@@ -1020,3 +1020,12 @@ Ex置換は通常/複数行/確認付きで同じ行taskを使い、コンパイ
 Ex中断はW10/Interrupted/hit-enterを表示し、Enterか次のコマンドで本文へ戻る。既定のreport=2を超える置換報告、および警告直後に終了した確認付き置換もhit-enterを表示する。後続の確認promptへ進んだ場合は再描画して警告を消す。globalの警告は入力済みの外側コマンドを残し、全対象行の置換数を集計する。警告時の本文・highlight・cursor・viewportを一緒に保持し、ACK中の表示位置索引に変更後のcursorを適用しない。起動時のfile loadだけは最初の非空白位置へcursorを置き、低水準のopen_file APIの位置規則は保持する。Nativeの-c初期設定は起動後打鍵と開始位置が違うため、ex-driverは従来の入口を既定にし、起動後打鍵を比較する場合だけstartup_cursor=trueを明示する。
 
 この接続だけでW10全体やファイルMVP/M3を完了とはしない。その他のNormal演算/put/replace/Visual、Exのundo/行操作、置換のprint/report設定や長い画面出力、read/filterの出力等には未接続または未検証の警告境界が残る。生成入力の全経路、resize/他の制御入力、変換失敗時のreadonly状態と往復警告の関係も継続して確認する。変更後にsleepを置く方法は使わない。
+
+
+#### read/filterの保存前警告と匿名作成
+
+通常の`:read`はpath・挿入先・読込オプションを警告待ちへ所有させ、再開後にだけLoad要求を発行する。後続ExはそのLoadへ結び付ける。SIGINTでは0行のundo予約を残して読込を止める。明示した既存buffer名だけはalternateに設定し、新規名は作成しない。引数なしreadはalternateを変更しない。ファイル名置換の診断は警告を跨いで保持し、現在のreadの完了後に後続を取り消す。非同期のファイル名解決を跨ぐ場合も、以前のcolonを警告とLoadへ引き継ぐ。
+
+shell read/filterはcommandとsnapshot/設定を含む準備済み要求を保持し、警告完了後にdispatchする。SIGINTでもshell出力は適用し、保存済み0行予約へ同じundoとして合流する。既定の短いfilter報告は変更前背景でW10と件数を表示し、少数行ならW10 footerを残す。globalのfile readは通常完了時にfilename/行数/byteを報告し、中断時はW10/InterruptedのACKを表示する。tempfile入力の符号化・準備失敗の警告順序、診断を含むMain表示/ACK、長い出力/可変report/resizeは残件であり、この接続だけで完了とはしない。
+
+匿名readの準備には`:enew`（最小省略`:ene`）を使う。引数と範囲を拒否し、未保存の変更は`!`なしでは破棄しない。空の匿名bufferを繰り返し作るときはnamed alternateを保持する。新しい匿名bufferのreadonlyはglobal設定に関係なくfalseとする。buffer/window管理全体の実装はM4に残す。

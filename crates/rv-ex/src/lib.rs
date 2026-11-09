@@ -49,6 +49,7 @@ pub const COMMANDS: &[CommandDef] = &[
     command!("quit", "q", Split),
     command!("wq", "wq", Split),
     command!("edit", "e", Split),
+    command!("enew", "ene", Split),
     command!("read", "r", Split),
     command!("delete", "d", Split),
     command!("move", "m", Split),

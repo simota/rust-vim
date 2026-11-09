@@ -73,6 +73,12 @@ impl Editor {
         overrides: FileIoOptions,
     ) -> Result<Vec<Effect>, String> {
         let mut effects = self.execute_file_command(command)?;
+        if effects
+            .iter()
+            .any(|effect| matches!(effect, Effect::WarnReadonly { .. }))
+        {
+            self.configure_readonly_io(overrides.clone());
+        }
         for effect in &mut effects {
             match effect {
                 Effect::LoadFile { request, path }
@@ -133,6 +139,10 @@ impl Editor {
                 };
             }
         }
+        self.configure_readonly_io(FileIoOptions {
+            default_binary: self.binary(),
+            ..overrides.clone()
+        });
         self.configure_filter_options(overrides);
         Ok(effects)
     }

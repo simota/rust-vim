@@ -16,6 +16,8 @@ struct PendingFilter {
     operation_columns: [usize; 2],
     read_edit: bool,
     binary_override: Option<bool>,
+    readonly_undo_reserved: bool,
+    readonly_background: Option<crate::readonly_warning::ReadonlyPreview>,
 }
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ShellIoOptions {
@@ -256,7 +258,12 @@ impl Editor {
             operation_columns,
             read_edit: false,
             binary_override: None,
+            readonly_undo_reserved: false,
+            readonly_background: None,
         });
+        let readonly_request = (mode != ShellIoMode::Write)
+            .then(|| self.readonly_warning_request())
+            .flatten();
         if mode == ShellIoMode::Read {
             let cursor = rv_core::Pos {
                 line: if temporary {
@@ -267,13 +274,15 @@ impl Editor {
                 byte: 0,
             };
             self.set_cursor(cursor);
-            self.with_context_marks(|buffer| {
-                if lines.end == 0 {
-                    buffer.save_undo_before_start();
-                } else {
-                    buffer.save_undo_lines(lines.end, 0, cursor);
-                }
-            });
+            if readonly_request.is_none() {
+                self.with_context_marks(|buffer| {
+                    if lines.end == 0 {
+                        buffer.save_undo_before_start();
+                    } else {
+                        buffer.save_undo_lines(lines.end, 0, cursor);
+                    }
+                });
+            }
         }
         if mode == ShellIoMode::Write {
             let id = self.windows[self.active_window].buffer;
@@ -326,7 +335,43 @@ impl Editor {
             self.no_eol_lines
                 .remove(&self.windows[self.active_window].buffer);
         }
-        Ok(vec![effect])
+        if let Some(request) = readonly_request {
+            let background = self.capture_readonly_background();
+            self.pending_shell
+                .as_mut()
+                .and_then(|pending| pending.filter.as_mut())
+                .expect("prepared filter")
+                .readonly_background = Some(background);
+            self.suspend_readonly(
+                request,
+                crate::readonly_warning::ReadonlyIntent::ShellFilter(Box::new(effect)),
+                true,
+            );
+            Ok(vec![Effect::WarnReadonly { request }])
+        } else {
+            Ok(vec![effect])
+        }
+    }
+    pub(super) fn reserve_readonly_filter_undo(&mut self) {
+        let filter = self
+            .pending_shell
+            .as_ref()
+            .and_then(|shell| shell.filter.as_ref())
+            .expect("prepared readonly filter");
+        let after = filter.lines.end;
+        let cursor = self.windows[self.active_window].cursor;
+        self.with_context_marks(|buffer| {
+            if after == 0 {
+                buffer.save_undo_before_start();
+            } else {
+                buffer.save_undo_lines(after, 0, cursor);
+            }
+        });
+        self.pending_shell
+            .as_mut()
+            .and_then(|shell| shell.filter.as_mut())
+            .expect("prepared readonly filter")
+            .readonly_undo_reserved = true;
     }
     pub(super) fn finish_filter(
         &mut self,
@@ -342,7 +387,7 @@ impl Editor {
             return Vec::new();
         }
         let pending = self.pending_shell.take().expect("matching filter");
-        let filter = pending.filter.expect("filter request");
+        let mut filter = pending.filter.expect("filter request");
         let result = result.and_then(|result| {
             if self.active_window != filter.window
                 || self.windows[self.active_window].buffer != filter.buffer
@@ -439,7 +484,11 @@ impl Editor {
                             deleted,
                             inserted,
                         },
-                        undo_save: UndoSave::Save,
+                        undo_save: if filter.readonly_undo_reserved {
+                            UndoSave::Continue
+                        } else {
+                            UndoSave::Save
+                        },
                         cursor_before: Pos {
                             line: if filter.temporary {
                                 at
@@ -481,6 +530,18 @@ impl Editor {
                 self.message = pending
                     .diagnostic
                     .or_else(|| shell_status_message(result.status, &pending.shell));
+                if self.message.is_none()
+                    && let Some(background) = filter.readonly_background.take()
+                {
+                    if filter.lines.len() > 2 {
+                        self.show_readonly_history_messages(
+                            background,
+                            vec![format!("{} lines filtered", filter.lines.len())],
+                        );
+                    } else {
+                        self.message = Some(crate::READONLY_WARNING.into());
+                    }
+                }
             }
         }
         let message = self.message.clone();

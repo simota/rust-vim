@@ -52,7 +52,7 @@ pub(super) struct PendingEx {
     filename_source: Option<std::path::PathBuf>,
     resolved: Vec<std::path::PathBuf>,
     warning: Option<PendingWarning>,
-    previous_command: Option<String>,
+    pub(super) previous_command: Option<String>,
 }
 
 impl PendingEx {
@@ -509,6 +509,9 @@ impl Editor {
                 handler.resume_filenames(self, &pending.command, pending.resolved)
             }
         });
+        if let Some(task) = self.pending_readonly.as_mut() {
+            task.previous_command = previous_command.clone();
+        }
         if let Some(pending) = self.pending_ex.as_mut() {
             pending.previous_command = previous_command;
         }

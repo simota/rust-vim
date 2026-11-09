@@ -22,7 +22,8 @@ pub(super) struct PendingReadonly {
     buffer: BufferId,
     intent: ReadonlyIntent,
     after: String,
-    previous_command: Option<String>,
+    file_diagnostic: Option<String>,
+    pub(super) previous_command: Option<String>,
     announced: bool,
     input: Option<QueuedKey>,
     silent: bool,
@@ -69,6 +70,12 @@ pub(super) enum ReadonlyIntent {
         destination: usize,
         print: Option<(bool, bool)>,
     },
+    ReadFile {
+        path: Option<std::path::PathBuf>,
+        after: usize,
+        options: crate::FileIoOptions,
+    },
+    ShellFilter(Box<Effect>),
     Put {
         before: bool,
         count: u32,
@@ -241,6 +248,7 @@ impl Editor {
             buffer: self.windows[self.active_window].buffer,
             intent,
             after: String::new(),
+            file_diagnostic: None,
             previous_command: self.last_command.clone(),
             announced,
             input: self.current_input,
@@ -274,6 +282,34 @@ impl Editor {
         }
     }
 
+    pub fn defer_ex_after_readonly(
+        &mut self,
+        request: RequestId,
+        after: String,
+        diagnostic: Option<String>,
+    ) -> Result<(), String> {
+        let task = self
+            .pending_readonly
+            .as_mut()
+            .filter(|task| task.request == request)
+            .ok_or("警告の継続要求が一致しません")?;
+        task.after = after;
+        task.file_diagnostic = diagnostic;
+        Ok(())
+    }
+    pub(super) fn configure_readonly_io(&mut self, options: crate::FileIoOptions) {
+        if let Some(task) = self.pending_readonly.as_mut() {
+            match &mut task.intent {
+                ReadonlyIntent::ReadFile { options: saved, .. } => *saved = options,
+                ReadonlyIntent::ShellFilter(effect) => {
+                    if let Effect::RunFilter { shell_io, .. } = effect.as_mut() {
+                        shell_io.file_options = options;
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
     pub(super) fn defer_readonly_ex_undo(&mut self) -> bool {
         let Some(request) = self.readonly_warning_request() else {
             return false;
@@ -345,6 +381,23 @@ impl Editor {
         if self.windows[self.active_window].buffer != task.buffer {
             return self.interrupt_input();
         }
+        if let ReadonlyIntent::ShellFilter(effect) = task.intent {
+            self.current_input = task.input;
+            self.input_silent = task.silent;
+            let mut effects = if interrupted {
+                let shell = self.pending_shell.take();
+                let effects = self.interrupt_input();
+                self.pending_shell = shell;
+                self.message = Some(READONLY_WARNING.into());
+                effects
+            } else {
+                Vec::new()
+            };
+            self.reserve_readonly_filter_undo();
+            effects.push(*effect);
+            return effects;
+        }
+        let file_read = matches!(task.intent, ReadonlyIntent::ReadFile { .. });
         let report_command = matches!(
             task.intent,
             ReadonlyIntent::ExUndo
@@ -367,6 +420,8 @@ impl Editor {
             matches!(task.intent, ReadonlyIntent::Transfer { print: Some(_), .. });
         let print_background = printed_transfer.then(|| self.capture_readonly_background());
         let in_global = self.global.is_some();
+        let mut read_background =
+            (file_read && in_global).then(|| self.capture_readonly_background());
         let mut report_background =
             (report_command && ex_command).then(|| self.capture_readonly_background());
         if interrupted {
@@ -374,18 +429,20 @@ impl Editor {
                 task.intent,
                 ReadonlyIntent::ExUndo | ReadonlyIntent::History { normal: false, .. }
             );
-            let needs_ack = !matches!(
-                task.intent,
-                ReadonlyIntent::Normal(_)
-                    | ReadonlyIntent::Delete { .. }
-                    | ReadonlyIntent::CaseRange { .. }
-                    | ReadonlyIntent::OperateRange { .. }
-                    | ReadonlyIntent::OperateLines { .. }
-                    | ReadonlyIntent::Put { .. }
-                    | ReadonlyIntent::ExDelete { .. }
-                    | ReadonlyIntent::Transfer { .. }
-                    | ReadonlyIntent::History { normal: true, .. }
-            );
+            let needs_ack = (file_read && in_global)
+                || (!file_read
+                    && !matches!(
+                        task.intent,
+                        ReadonlyIntent::Normal(_)
+                            | ReadonlyIntent::Delete { .. }
+                            | ReadonlyIntent::CaseRange { .. }
+                            | ReadonlyIntent::OperateRange { .. }
+                            | ReadonlyIntent::OperateLines { .. }
+                            | ReadonlyIntent::Put { .. }
+                            | ReadonlyIntent::ExDelete { .. }
+                            | ReadonlyIntent::Transfer { .. }
+                            | ReadonlyIntent::History { normal: true, .. }
+                    ));
             let interrupted_print = match task.intent {
                 ReadonlyIntent::Transfer {
                     operation: crate::LineTransfer::Copy,
@@ -394,7 +451,7 @@ impl Editor {
                 } => Some(numbered),
                 _ => None,
             };
-            let mut preview = report_background.take();
+            let mut preview = report_background.take().or_else(|| read_background.take());
             let insert_entry = matches!(
                 task.intent,
                 ReadonlyIntent::Normal(Command::EnterInsert { .. })
@@ -483,6 +540,17 @@ impl Editor {
                 } => {
                     self.interrupt_readonly_transfer(operation, source, destination);
                 }
+                ReadonlyIntent::ReadFile { path, after, .. } => {
+                    let cursor = self.windows[self.active_window].cursor;
+                    self.with_context_marks(|buffer| buffer.save_undo_lines(after, 0, cursor));
+                    if let Some(id) = path
+                        .as_deref()
+                        .and_then(|path| self.find_named_buffer(path))
+                    {
+                        self.windows[self.active_window].alternate = Some(id);
+                    }
+                }
+                ReadonlyIntent::ShellFilter(_) => unreachable!("prepared filter handled above"),
                 ReadonlyIntent::ExUndo => self.undo_changes(false, 1, true),
                 ReadonlyIntent::History {
                     target,
@@ -523,7 +591,7 @@ impl Editor {
             let mut effects = action_effects;
             effects.extend(self.interrupt_input());
             self.history_report = report;
-            if (history || line_command) && !task.after.is_empty() {
+            if (history || line_command || file_read) && !task.after.is_empty() {
                 self.last_command = task.previous_command;
             }
             self.buffers[task.buffer].close_undo_group();
@@ -568,6 +636,9 @@ impl Editor {
         }
         self.current_input = task.input;
         self.input_silent = task.silent;
+        if let Some(background) = read_background {
+            self.record_global_read_background(background);
+        }
         let result = match task.intent {
             ReadonlyIntent::Normal(command) => Ok(self.execute_normal_command(command)),
             ReadonlyIntent::ExUndo => {
@@ -670,6 +741,13 @@ impl Editor {
                     }
                     Vec::new()
                 }),
+            ReadonlyIntent::ReadFile {
+                path,
+                after,
+                options,
+            } => self
+                .execute_file_command_configured(crate::FileCommand::Read { path, after }, options),
+            ReadonlyIntent::ShellFilter(_) => unreachable!("prepared filter handled above"),
             ReadonlyIntent::Join { lines, flags } => self
                 .run_prepared_substitute_join(lines, &flags)
                 .map(|()| Vec::new()),
@@ -686,6 +764,24 @@ impl Editor {
                 return self.drain_input();
             }
         };
+        if file_read
+            && let Some(request) = effects.iter().find_map(|effect| match effect {
+                Effect::LoadFile { request, .. } | Effect::LoadFileConfigured { request, .. } => {
+                    Some(*request)
+                }
+                _ => None,
+            })
+        {
+            self.defer_ex_after_load(request, task.after.clone())
+                .expect("prepared readonly read");
+            self.pending_ex
+                .as_mut()
+                .expect("readonly read continuation")
+                .previous_command = task.previous_command;
+            if let Some(message) = task.file_diagnostic {
+                self.report_ex_diagnostic(message, crate::ExWarningPolicy::Stop);
+            }
+        }
         if let Some(background) = print_background {
             let text = self.message.clone().unwrap_or_default();
             self.show_readonly_history_messages(background, vec![text]);
@@ -701,7 +797,7 @@ impl Editor {
             effects.push(effect);
         } else if let Some(effect) = self.take_history_report_effect(&task.after) {
             effects.push(effect);
-        } else if self.pending_readonly.is_none() && !task.after.is_empty() {
+        } else if !file_read && self.pending_readonly.is_none() && !task.after.is_empty() {
             effects.extend(self.execute_ex(&task.after));
         }
         effects.extend(self.drain_input());

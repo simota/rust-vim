@@ -73,7 +73,7 @@ fn read_and_read_edit_preserve_destination_access() {
                     request,
                     result: Ok(loaded(destination)),
                 });
-                let effects = editor
+                let mut effects = editor
                     .execute_file_command_configured(
                         FileCommand::Read {
                             path: Some("other".into()),
@@ -85,6 +85,15 @@ fn read_and_read_edit_preserve_destination_access() {
                         },
                     )
                     .unwrap();
+                if let [Effect::WarnReadonly { request }] = effects.as_slice() {
+                    assert!(destination);
+                    effects = editor.handle(Event::ReadonlyWarningDone {
+                        request: *request,
+                        interrupted: false,
+                    });
+                } else {
+                    assert!(!destination);
+                }
                 let request = match effects[0] {
                     Effect::LoadFile { request, .. }
                     | Effect::LoadFileConfigured { request, .. } => request,

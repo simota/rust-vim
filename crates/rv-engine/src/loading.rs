@@ -138,6 +138,47 @@ impl Editor {
             .ok_or("ファイル名がありません")?;
         Ok(self.start_load(path, true, None))
     }
+    pub fn execute_empty_file(&mut self, force: bool) -> Result<Vec<Effect>, String> {
+        if self.pending_load.is_some()
+            || self.pending_save.is_some()
+            || self.pending_shell.is_some()
+            || self.pending_readonly.is_some()
+        {
+            return Err("前のコマンドの完了をお待ちください".into());
+        }
+        if !force && self.is_modified() {
+            return Err("未保存の変更があります".into());
+        }
+        let original = self.windows[self.active_window].buffer;
+        let cursor = self.windows[self.active_window].cursor;
+        let reuse = !self.buffer_names.contains_key(&original) && self.buffer().is_empty_buffer();
+        let target = if reuse {
+            self.buffers[original] = Buffer::default();
+            self.saved_versions.remove(&original);
+            original
+        } else {
+            self.buffers[original].set_mark('"', cursor);
+            self.new_buffer(String::new())
+        };
+        self.set_buffer_readonly(target, false);
+        self.buffers[target].set_mark('"', Pos::default());
+        self.ensure_window_options(self.active_window, target);
+        let window = &mut self.windows[self.active_window];
+        if !reuse {
+            window.alternate = Some(original);
+        }
+        window.buffer = target;
+        window.cursor = Pos::default();
+        window.topline = 0;
+        window.top_screen_row = 0;
+        window.desired_column = None;
+        window.context_marks = [Some(Pos::default()), Some(Pos::default())];
+        self.mode = Mode::Normal;
+        self.insert_recording = None;
+        self.pending_change = None;
+        self.message = None;
+        Ok(Vec::new())
+    }
     pub(super) fn read_command(
         &mut self,
         path: Option<PathBuf>,
@@ -149,6 +190,24 @@ impl Editor {
         if after > self.buffer().line_count() {
             return Err("行番号が範囲外です".into());
         }
+        if let Some(request) = self.readonly_warning_request() {
+            self.suspend_readonly(
+                request,
+                crate::readonly_warning::ReadonlyIntent::ReadFile {
+                    path,
+                    after,
+                    options: crate::FileIoOptions::default(),
+                },
+                true,
+            );
+            return Ok(vec![Effect::WarnReadonly { request }]);
+        }
+        let cursor = self.windows[self.active_window].cursor;
+        self.with_context_marks(|buffer| buffer.save_undo_lines(after, 0, cursor));
+        if let Some(path) = path.as_ref() {
+            let alternate = self.name_buffer(path.clone());
+            self.windows[self.active_window].alternate = Some(alternate);
+        }
         let path = path
             .or_else(|| {
                 self.buffer_names
@@ -156,10 +215,6 @@ impl Editor {
                     .cloned()
             })
             .ok_or("ファイル名がありません")?;
-        let alternate = self.name_buffer(path.clone());
-        self.windows[self.active_window].alternate = Some(alternate);
-        let cursor = self.windows[self.active_window].cursor;
-        self.with_context_marks(|buffer| buffer.save_undo_lines(after, 0, cursor));
         let effects = self.start_load(path, true, Some(after));
         Ok(effects)
     }
@@ -189,6 +244,15 @@ impl Editor {
                 } else {
                     loaded.text.split('\n').count()
                 };
+                let read_report = self.global_read_report_active().then(|| {
+                    format!(
+                        "\"{}\"{} {}L, {}B",
+                        pending.path.display(),
+                        if self.readonly() { " [readonly]" } else { "" },
+                        count,
+                        loaded.meta.as_ref().map_or(0, |meta| meta.len)
+                    )
+                });
                 let before = self.windows[pending.window].cursor;
                 self.record_read_eol(
                     pending.buffer,
@@ -266,6 +330,9 @@ impl Editor {
                 .0;
                 self.set_cursor(cursor);
                 self.message = None;
+                if let Some(report) = read_report {
+                    self.record_global_history_message(report);
+                }
             }
         }
         if self

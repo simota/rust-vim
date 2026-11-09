@@ -162,6 +162,19 @@ impl Executor {
             {
                 return Err("このコマンドの範囲指定はまだ実行できません".into());
             }
+            if name == "enew" {
+                if !command.arguments.is_empty() {
+                    return Err("enewにファイル名は指定できません".into());
+                }
+                editor.execute_empty_file(command.force).inspect_err(|_| {
+                    if !remaining.is_empty() {
+                        editor.preserve_ex_command_register();
+                    }
+                })?;
+                input = remaining;
+                resolved.clear();
+                continue;
+            }
             if name == "print" {
                 if command.force || !command.arguments.is_empty() {
                     return Err("printの余分な引数には未対応です".into());
@@ -459,6 +472,13 @@ impl Executor {
                 _ => return Err(format!("未実装のExコマンドです: {name}")),
             };
             let effects = editor.execute_file_command_configured(operation, file_options)?;
+            if let Some(request) = effects.iter().find_map(|effect| match effect {
+                Effect::WarnReadonly { request } => Some(*request),
+                _ => None,
+            }) {
+                editor.defer_ex_after_readonly(request, remaining.into(), filename_diagnostic)?;
+                return Ok(effects);
+            }
             if let Some(request) = effects.iter().find_map(|effect| match effect {
                 Effect::SaveFile { request, .. } | Effect::RecoverFile { request, .. } => {
                     Some(*request)

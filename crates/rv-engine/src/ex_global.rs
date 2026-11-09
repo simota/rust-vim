@@ -193,6 +193,21 @@ impl Editor {
             self.message = Some(message);
         }
     }
+    pub(super) fn record_global_read_background(
+        &mut self,
+        background: crate::readonly_warning::ReadonlyPreview,
+    ) {
+        if let Some(frame) = self.global.as_mut()
+            && frame.history_background.is_none()
+        {
+            frame.history_background = Some(background);
+        }
+    }
+    pub(super) fn global_read_report_active(&self) -> bool {
+        self.global
+            .as_ref()
+            .is_some_and(|frame| frame.history_background.is_some())
+    }
     pub(super) fn record_global_history_warning(
         &mut self,
         background: crate::readonly_warning::ReadonlyPreview,
