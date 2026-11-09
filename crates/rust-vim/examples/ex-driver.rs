@@ -461,13 +461,7 @@ fn main() -> io::Result<()> {
             rv_core::FileFormat::Dos => "dos",
             rv_core::FileFormat::Mac => "mac",
         };
-        let fenc = match options.encoding {
-            rv_core::Encoding::Internal => "",
-            rv_core::Encoding::Utf8 => "utf-8",
-            rv_core::Encoding::Cp932 => "cp932",
-            rv_core::Encoding::EucJp => "euc-jp",
-            rv_core::Encoding::Latin1 => "latin1",
-        };
+        let fenc = options.encoding.name();
         state["file_options"] = serde_json::json!({"ff":ff,"fenc":fenc,"eol":i64::from(options.endofline),"bomb":i64::from(options.bom)});
     }
     if observe_message {

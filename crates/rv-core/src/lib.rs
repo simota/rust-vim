@@ -15,8 +15,8 @@ mod positions;
 pub use native_edit::{NativePos, PreparedNativeEdit};
 mod undo;
 pub use file::{
-    Encoding, FileFormat, FileMeta, FileOptions, IoError, Loaded, RecoveryInfo, SavedMeta,
-    WriteOptions,
+    Encoding, EncodingPrefix, FileFormat, FileMeta, FileOptions, IoError, Loaded, RecoveryInfo,
+    SavedMeta, WriteOptions,
 };
 pub use line::{Graphemes, Line};
 pub use undo::{HistoryChange, HistoryTarget, UndoBranch};

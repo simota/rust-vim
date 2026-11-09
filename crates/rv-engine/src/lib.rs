@@ -1,6 +1,6 @@
 //! I/Oを行わない同期編集エンジン。
 mod file_io_options;
-pub use file_io_options::{BadCharBehavior, Encoding, FileFormat, FileIoOptions};
+pub use file_io_options::{BadCharBehavior, Encoding, EncodingPrefix, FileFormat, FileIoOptions};
 mod history_output;
 pub use history_output::HistoryOutput;
 mod command_line_echo;

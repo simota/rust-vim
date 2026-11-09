@@ -13,6 +13,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .map(|pair| match pair[1].as_str() {
             "utf-8" => Ok(rv_core::Encoding::Utf8),
             "cp932" => Ok(rv_core::Encoding::Cp932),
+            "sjis" => Ok(rv_core::Encoding::Sjis),
+            "ms932" => Ok(rv_core::Encoding::Ms932(rv_core::EncodingPrefix::None)),
+            "windows-31j" => Ok(rv_core::Encoding::Windows31j(rv_core::EncodingPrefix::None)),
+            "8bit-ms932" => Ok(rv_core::Encoding::Ms932(rv_core::EncodingPrefix::Bit8)),
+            "2byte-ms932" => Ok(rv_core::Encoding::Ms932(rv_core::EncodingPrefix::Byte2)),
+            "8bit-windows-31j" => Ok(rv_core::Encoding::Windows31j(rv_core::EncodingPrefix::Bit8)),
+            "2byte-windows-31j" => Ok(rv_core::Encoding::Windows31j(
+                rv_core::EncodingPrefix::Byte2,
+            )),
             "euc-jp" => Ok(rv_core::Encoding::EucJp),
             "latin1" => Ok(rv_core::Encoding::Latin1),
             _ => Err("unknown encoding"),
@@ -50,6 +59,19 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let roundtrip = args.iter().any(|arg| arg == "--roundtrip");
     let loaded = args.iter().any(|arg| arg == "--loaded");
     let read_state = args.iter().any(|arg| arg == "--read-state");
+    if args.iter().any(|arg| arg == "--encode") {
+        let options = rv_core::FileOptions {
+            encoding: encoding.ok_or("--encode needs --encoding")?,
+            format: format.unwrap_or(rv_core::FileFormat::Unix),
+            endofline: false,
+            bom: false,
+        };
+        let results: Vec<_> = inputs.iter().map(|input| {
+            serde_json::json!({"bytes": encode(rv_core::ByteText::from_bytes(input), options).ok()})
+        }).collect();
+        println!("{}", serde_json::to_string(&results)?);
+        return Ok(());
+    }
     let mut results = Vec::new();
     for (index, input) in inputs.iter().enumerate() {
         let (text, options, warning, empty) = if loaded {

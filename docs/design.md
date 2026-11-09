@@ -907,7 +907,7 @@ Shell Read/Writeも同じ一時formatを要求へ所有します。tempfileで�
 
 ### 一時encoding指定の入出力経路
 
-FileIoOptionsはformatに加えてencodingを要求ごとに所有し、`++enc=`/`++encoding=`をfilename/shell判定の前に処理します。対応codecはUTF8/CP932/EUC-JP/Latin1で、ASCII大小文字・underscoreを正規化し、8bit-/2byte-を1回除いた後、既存4codecへ解決するNativeの別名だけを正規化します。Latin1のANSI/ISO表記、CP932の932/microsoft-cp932、EUC-JPのujis/unix-jis/japanを含み、LinuxのjapanはEUC-JPとします。sjisはCP932と同一視せず、未対応codec・未対応指定は拒否して残件として扱います。read/writeはbuffer encodingを保ち、editは指定encodingを反映します。tempfileのshell入出力も同じcodecを使い、pipeは内部原byte経路を保ちます。
+FileIoOptionsはformatに加えてencodingを要求ごとに所有し、`++enc=`/`++encoding=`をfilename/shell判定の前に処理します。自動判定の既定codecはUTF8/CP932/EUC-JP/Latin1とし、明示encodingにはSJIS/MS932/Windows-31Jも対応します。既存4codecではASCII大小文字・underscoreを正規化し、8bit-/2byte-を1回除いた後、既存4codecへ解決するNativeの別名だけを正規化します。Latin1のANSI/ISO表記、CP932の932/microsoft-cp932、EUC-JPのujis/unix-jis/japanを含み、LinuxのjapanはEUC-JPとします。SJISはCP932と区別し、MS932/Windows-31JはCP932の変換と別の表示名を持ちます。未対応codec・未対応指定のfallbackは残件として扱います。read/writeはbuffer encodingを保ち、editは指定encodingを反映します。tempfileのshell入出力も同じcodecを使い、pipeは内部原byte経路を保ちます。
 
 強制復号は不正先頭1byteを`?`にして次byteを再解釈します。Nativeのiconv EOF経路に合わせ、CP932/EUC-JPの未完suffixは出力へ追加せず、変換警告は残します。UTF8ではNative形式の完全な2〜6byte列の原byteを保持します。BOMを除くのはUTF8だけです。auto候補選択は従来の分岐を保ち、強制変換のために候補の判定を変えません。
 
@@ -991,3 +991,11 @@ UTF8以外の往復検査は元byteとの比較を維持するため、EOF記号
 通常fileの事前符号化と上書き保護を保ち、shellのtempfile入力だけLatin1専用の変換を使う。UnicodeでLatin1へ表現できない文字は0xBFへ置き換え、原byteと2〜6byteのNative文字単位も変換する。CP932/EUC-JPの表現不可入力は従来どおり変換失敗でchildを起動せず、pipeは内部原byte経路を使う。
 
 固定Nativeのbufwrite.cと同じ8192byte単位で検査passと書込passを通し、未完UTF8のremainderをpass間でも保持する。Latin1の変換は作業用buffer内で行い、末尾の未完列を含む場合のNativeの上書き順も再現する。snapshotやbuffer本文を変換済みbyteへ書き換えない。BOM/改行/末尾改行は既存の要求snapshotから先に解決する。
+
+### Named Japanese encodingの変換と名前
+
+EncodingはSJISと、prefixを所有するMS932/Windows31jを区別する。標準SJISはJIS Romanの5C/7Eを円記号/overlineへ変換し、JIS0208の区点を既存の標準EUC-JP対応へ写す。leadは81〜9F/E0〜EAとし、CP932のvendor/私用拡張を標準SJISへ混ぜない。通常の不正byteと未完EOFを分け、bad指定を既存の共通経路へ渡す。
+
+Vimのcanonical tableにあるSJIS/shift-jis/pckでは8bit-/2byte-を除く。非canonicalのMS932/Windows-31Jではそのprefixをfileencoding名へ残すため、EncodingPrefixを同じ値へ所有し、Encoding::nameから表示名を得る。Copyでの要求snapshotを維持し、名前用の別mapを増やさない。
+
+符号化はNativeのone-way aliasも受理する。CP932/MS932/Windows-31Jの¢/£/¬/‖/〜とSJISの全角通貨記号3種を、実測したbyteへ写す。Unicode全体の正規化は行わない。表現不可と原byteの通常file保護は従来どおり維持する。未対応codec fallbackは別の残件である。

@@ -28,6 +28,13 @@ pub(super) fn parse(mut argument: &str) -> Result<(rv_engine::FileIoOptions, &st
             .or_else(|| word.strip_prefix("encoding="))
         {
             let normalized = value.to_ascii_lowercase().replace('_', "-");
+            let prefix = if normalized.starts_with("8bit-") {
+                rv_engine::EncodingPrefix::Bit8
+            } else if normalized.starts_with("2byte-") {
+                rv_engine::EncodingPrefix::Byte2
+            } else {
+                rv_engine::EncodingPrefix::None
+            };
             let name = normalized
                 .strip_prefix("8bit-")
                 .or_else(|| normalized.strip_prefix("2byte-"))
@@ -40,6 +47,9 @@ pub(super) fn parse(mut argument: &str) -> Result<(rv_engine::FileIoOptions, &st
                 "" if value.is_empty() => rv_engine::Encoding::Internal,
                 "utf-8" | "utf8" => rv_engine::Encoding::Utf8,
                 "cp932" | "932" => rv_engine::Encoding::Cp932,
+                "sjis" | "shift-jis" | "pck" => rv_engine::Encoding::Sjis,
+                "ms932" => rv_engine::Encoding::Ms932(prefix),
+                "windows-31j" => rv_engine::Encoding::Windows31j(prefix),
                 "euc-jp" | "eucjp" | "ujis" | "unix-jis" | "japan" => rv_engine::Encoding::EucJp,
                 "latin1" | "latin-1" | "ansi" | "iso-8859-1" | "iso8859-1" | "iso88591"
                 | "iso-88591" => rv_engine::Encoding::Latin1,

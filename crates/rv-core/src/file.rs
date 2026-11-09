@@ -5,8 +5,35 @@ pub enum Encoding {
     Internal,
     Utf8,
     Cp932,
+    Sjis,
+    Ms932(EncodingPrefix),
+    Windows31j(EncodingPrefix),
     EucJp,
     Latin1,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum EncodingPrefix {
+    None,
+    Bit8,
+    Byte2,
+}
+impl Encoding {
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Internal => "",
+            Self::Utf8 => "utf-8",
+            Self::Cp932 => "cp932",
+            Self::Sjis => "sjis",
+            Self::Ms932(EncodingPrefix::None) => "ms932",
+            Self::Ms932(EncodingPrefix::Bit8) => "8bit-ms932",
+            Self::Ms932(EncodingPrefix::Byte2) => "2byte-ms932",
+            Self::Windows31j(EncodingPrefix::None) => "windows-31j",
+            Self::Windows31j(EncodingPrefix::Bit8) => "8bit-windows-31j",
+            Self::Windows31j(EncodingPrefix::Byte2) => "2byte-windows-31j",
+            Self::EucJp => "euc-jp",
+            Self::Latin1 => "latin1",
+        }
+    }
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FileFormat {

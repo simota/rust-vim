@@ -199,6 +199,7 @@
 ### Exコマンド
 
 - [ ] ファイル: `:w`, `:q`, `:wq`, `:e`, `:r`
+- [x] Named SJIS/MS932/Windows-31J（全単位197376・名前/option8640・符号化81952・保存2160・shell1080・64全状態・32実PTYでJIS Roman/JIS0208、vendor差、prefix名、one-way alias、undo/保護を検証）
 - [x] 4既存codecのcanonical alias（101表記、read/edit2020・一時write3030・shell3636・236全状態・80実PTYで設定所有と保存byteを検証。SJIS/MS932/windows-31jと利用不能codec fallbackは別の残件）
 - [x] 既存bomb有効bufferへのfile/shell/filter読込でBOMを本文へ保持し、++edit/editは再検出する（独立228条件、BOMのundo/redo12状態と追加16実PTYを含む236状態/80PTY）
 - [x] 非binary DOS EOFの独立Ctrl-Z行（元144を先頭に保持した3168比較・144全状態・32実PTY、raw/BOM/logical-empty/Unix/Mac/binary/overlong controlsと元codec/改行/保存を検証）
@@ -259,7 +260,7 @@
 ### 通過条件
 
 - [ ] MVPのExコマンドが差分一致する(`:b`, `:sp`, `:vs`, `:tabnew` の実体を除く) (仮)
-- [x] パーサのファジングでクラッシュがない（binary/setlocal/setglobal追加後の純粋Ex3sourceでASan 1,801秒/26,750,653回、Regex/Core25sourceで1,801秒/6,881,828回。artifact0/source/lock不変。I/O runtime fuzzとは区別する）
+- [x] パーサのファジングでクラッシュがない（Ex3は同hashの1801秒/26,750,653回、Named encoding/prefix型変更後のRegex/Core25は新ASan1801秒/8,645,012回。artifact0/source/lock不変。I/O runtime fuzzとは区別する）
 - [ ] 検索と置換を含めて日常の編集に使える
 
 ## M4 ウィンドウ

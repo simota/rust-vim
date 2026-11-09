@@ -2,6 +2,10 @@
 
 ## 現在
 
+Named SJIS/MS932/windows-31jを実装した（基点d147cfb）。SJISのJIS Roman/JIS0208とCP932系vendor拡張を区別し、MS932/Windows31jはEncodingPrefixを所有して8bit-/2byte-名を保持する。Source579/binary39を固定し、正式197376復号/8640 option/81952符号化/2160保存/1080 shell/64全状態/32実PTYと既存codec/bad/I/O/++edit/binary/DOS/shell/alias/Latin1回帰が成功。1383 Rust/ignore0・fmt/clippy・全feature/無効/全targets/release/bench no-runも成功。Regex/Core25の新ASan1801秒/8,645,012回・Ex3の同hash1801秒/26,750,653回は各artifact0/source/lock不変（I/O runtime fuzzではない）。性能100x10/Criterion10はopen max443.077937ms、input p99最悪0.848179ms、startup max5.311660ms。監査PASSED_NAMED_JAPANESE_CODEC_COMPONENT_GATES/errors=[]/pending=[]。元compile/変換/fixture/UTF8回帰の失敗は保持した。旧Native PTY終了待ちの初回失敗も保持し、同全群と24組の再比較は成功したが原因は未確定とする。全goal active/PARTIAL。利用不能codec fallback80と二重prefix2、残context/typeahead、他M3-M5/latest clone全CI・リリースは未達。
+
+前段階（d147cfb）:
+
 shellのLatin1 tempfile入力を実装した。Unicodeの表現不可文字を0xBFへ写し、原byte・2〜6byte・未完suffix・8192byte境界をNativeの2pass/remainder/in-place順で処理する。通常fileのstrict符号化/復号/保存・CP932/EUC-JPの変換失敗・pipeは維持した。最新1378 Rust/ignore0・fmt/clippy・全feature/無効/全targets/release/bench no-run成功。Source569/binary39固定で実Ex960・境界864・元4marker・64全状態・64実PTYと、関連する既存shell/保存/binary/alias回帰が成功した。全正式runを元handleでterminal0まで追跡し、監査PASSED_SHELL_ENCODING_COMPONENT_GATES/errors=[]/pending=[]。性能100x10/Criterion10も成功（100MB max356.085437ms、入力p99最悪1.095567ms、起動max2.466709ms）。pure Ex3/Regex-Core25は同hashの各1801秒を再照合し、I/O runtime fuzzとはしない。全goal active/PARTIAL、Named SJIS/MS932/windows-31j・利用不能codec fallback・残context/typeahead・他M3-M5/latest clone全CI・リリースは未達。
 
 前段階（5e620bd）:
@@ -56,7 +60,7 @@ M0/M1/M2の既存ローカル通過条件を確認済み。再度開いたM1の�
 
 ## 次の作業
 
-次はNamed SJIS/MS932/windows-31jの文字変換とfileencoding名の保持を実装する。/tmp/rust-vim-named-japanese-codec-native.jsonの400条件はNative-onlyで、SJISの円記号/overline・JIS0208の対応・vendor拡張拒否がCP932と異なることを確認した。計画は同-named-japanese-codec-next-plan.json。Sjis/Ms932/Windows31jを別のEncoding値として保持し、SJISでは既存EUC-JPの標準JIS0208対応を利用する案を実際の全単位比較で反証する。Core file.rsを変えるとRegex/Core25の証拠を更新する新30分ASanが必要。Ex3の純粋scopeは別に扱う。利用不能codec fallback、追加context/typeahead、他M3/M4/M5/latest clone全CI・リリースも継続する。
+次は利用不能codec fallbackを実装する。元80失敗と二重prefix2を保持し、独立Native availability400/missing30と旧read480/forced-write240/unforced-write240を基準にする。read/edit/++edit、BOM、bad、binary、missing新bufferでの任意名保持、通常保存E213/強制保存raw、shellを別に検証する。未知の名を一括して利用不能にせず、任意名の所有を設計する。計画/tmp/rust-vim-japanese-codec-fallback-next-plan.json。追加context/typeahead、他M3/M4/M5/latest clone全CI・リリースも継続する。
 
 描画/putの全正式runとASanを元handleでterminalへ追跡し、同-native-display-audit.pyはerrors=[]/pending=[]を通過した。この項目をcommitし、次はM3の++bad指定を実装する。Nativeの15入力×5 encoding×5方針の375は/tmp/rust-vim-next-bad-policy-native.py/.jsonへu32本文/option/保存byte/書込error込みで保持した。UTF8 keepはro0で原byteを保存するが、CP932/EUCのkeepはro1や変換失敗もある。ASCII置換/dropと、CP932/EUCの未完suffixでkeepだけを残す挙動も区別する。コマンド所有FileIoOptionsへ追加し、Auto encodingの候補選択を既存のまま保ち、UTF8採用時の末尾修復にも方針を適用する案を同-next-bad-policy-plan.jsonへ保存する。invalid値/大文字KEEP/DROP、read/shell tempfile/pipe/write無視、fullstate/PTY/保存保護は次の実測が必要。binary/++edit/追加codec/readonly遅延/typeahead/context/M3-M5/latest cloneも残し、目標を縮めない。
 
@@ -3514,3 +3518,42 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 
 - shell Latin1の最終監査/tmp/rust-vim-shell-encode-audit.pyはPASSED_SHELL_ENCODING_COMPONENT_GATES/errors=[]/pending=[]。全正式runを元handleでterminal0まで追跡し、Source569/39binaryは固定後不変。新960/864/4/64全状態/64PTY・関連回帰・1378 Rust/全build・性能100x10/Criterion10が成功。生性能同-shell-encode-final-performance-samples.json、fresh Criterion同-shell-encode-final-bench-proof.json。open max356.085437ms、入力p99最悪1.095567ms、起動max2.466709ms。旧decoder/通常encoder/CP932 encoder/保存・Core/Engine/Exはbyte/function hashを維持した。全goal active/PARTIAL。
 - 待機中の次項目Native400は/tmp/rust-vim-named-japanese-codec-native.jsonへ保存した。Root成功へ数えず、SJISの5c/7e・波ダッシュ/並行線/マイナス/通貨記号・vendor拡張の変換差、ms932/windows-31jの名前保持、利用不能codecの空fenc/UTF8 bad処理を別に扱う。現計画同-named-japanese-codec-next-plan.json、Rootへ未適用。
+
+### Named Japanese codecs（d147cfb後、進行中）
+
+- 計画/tmp/rust-vim-named-japanese-codec-root-plan.json。先行Ex japanese-codec-unit-redはeffects=[]でterminal101、typed enum Sjis/Ms932/Windows31jとEx同義名を追加後のgreen/session81072はterminal0。新IOの最初68521はcompile101、次77568はSJIS offset差で実行時101、修正後japanese-codec-io-units-thirdは3test成功。Native400は元のまま保持し、利用不能80件は次のfallback残件であり成功へ振り替えない。新197376全1/2byte scriptは旧263168と同じ65792入力/観測fieldを3codecへ適用する。元script/test/assertは変更しない。Core file.rsを変更したため旧Regex/Core25の同hash証拠を今回の証拠へ流用せず、新ASan30分を実行する。
+
+- 新197376の初回/session40852は1110差でterminal1（同-japanese-codec-units-first-failed.jsonへ全観測保持）。全差はSJISでEB〜EFを有効leadとして未完EOFへ残したことに由来し、NativeはEAまでをleadとする。byte単位の反例を追加し、width/単位判定をEAへ合わせて再build中。旧Native400のRoot比較/session71234は名前対応320が全一致、利用不能2名80だけ不一致でterminal1。その80を削らず同-japanese-codec-400-compare.jsonへ保持し、fallback残件へ残す。
+- Core file.rsのenumは固定し、Regex/Core25をASanで新30分実行中。元handle68136、結果/tmp/rust-vim-japanese-codec-regex-fuzz.json/log、wrapper japanese-codec-regex-fuzz-run。Ex3の旧1801秒は同hashを別に照合する。実行中にCore/Regexの25sourceを変更しない。I/O runtimeはfuzzの対象外。
+
+- Nativeのprefix追加確認11条件で、sjisのprefixはcanonical化される一方、ms932/windows-31jの8bit-/2byte-はfenc名に残ることを確認した。旧Rootは6差（名前保持4と利用不能2）で同-japanese-codec-prefix-root-before.jsonへ保存。単純なunit variantでは名前を失うため、Named2種だけEncodingPrefix(None/Bit8/Byte2)を所有し、Encoding::nameでNative名を返す形へ変更した。Copy/要求所有は維持する。新type再exportをengine/libへ出し忘れたcompile失敗14936を保存し、修正後のIO単体24839は成功。
+- Regex/Core25の古い型のASanは対象PID3322772のcmdline/生存を確認してSIGTERMし、元handle68136でterminal1まで追跡した。理由は同-japanese-codec-regex-superseded.json。Core型を直す必要があることをNative反例で確認したためで、観測timeoutによる再起動ではない。途中のrunを30分成功へ数えず、prefix型を固定してから新しい名前のrunを開始する。
+- EA lead境界修正後の全197376/session39900は全一致でterminal0。ただしprefix型の変更でDebug表示が変わるため、同一65792入力を再検証する。最初の1110差は保持した。
+
+- prefix型の新しいRegex/Core25 ASanをjapanese-codec-prefix-regex-fuzz-run/session10284で開始した。結果/tmp/rust-vim-japanese-codec-prefix-regex-fuzz.json/log。Core/Regex25sourceはこれ以後変更しない。新build83058はterminal0。
+- prefix型の全197376/session7300は全一致でterminal0。最初の8640/session75760は5328差でterminal1、全観測を同-japanese-codec-options-first-failed.jsonへ保持した。Nativeがcurrentを再利用してbin/metadataを持ち越し、-esのcursor末尾から読んだためRootの新規processと前提が違った。%bwipeoutとcursor(1,1)を明示し、全ケースで初期UTF8/BOM/DOS本文/cursorをassertして同8640をsession30395で再比較中。入力/観測fieldは減らさず、Sourceを個別の小directoryへ置いてrecovery scanの二乗コストを避けるfixture変更だけも加えた。
+- 符号化比較はNative復号197376から得た全文字とLatin/Greek/Cyrillic・境界の文字を7つのNamed encodingへ渡す新script/session40796で開始。codec-driverの新--encode分岐は既定の旧出力を変えず、Nativeの実file writeへ比較する。前後の実Ex保存/全状態/PTY・正式全gateはこれから。
+
+- Native初期状態を揃えた8640/session30395は全一致でterminal0。名prefixを含むbyte/metadata/保存の全fieldを維持した。最初の5328はfixtureの前提差でありRootの本文処理を変更していない。preliminary clippy/session55295も成功。
+- 10244文字×7codecの符号化71708/session40796は8236失敗でterminal1。うち8203はv:errmsgのfilename付きE513を認識しなかった検査側の誤りで、実際のbyte差は33件。SJISのFFE0/FFE1/FFE2とMS932/Windows31jの¢/£/¬/‖/〜のNative one-way aliasが不足していた。元全観測を同-japanese-codec-encode-first-failed.jsonへ保持し、先行追加単体の実行時失敗後にSJIS3alias/共有CP9325aliasを実装する。エラー判定はE513のままfilename prefixも認識し、元文字集合を保持してplain CP932も追加した81952を再検証する。Core/Regex25は変更しない。
+
+- filename付きE513を正しく認識し、SJIS3alias/共有CP9325aliasを追加後の全81952符号化/session91184は全一致でterminal0。先行alias単体は実行時失敗後に成功。追加plain CP932を含み、元71708の文字集合/入力は保持した。実Ex2160保存/session3037も表現不可時の既存target維持・一時binary/encoding/ff・元file保持が全一致でterminal0。
+- shell read/write/++edit/tempfile/pipe1080/session74030と64全状態/session53983が全一致でterminal0。32実PTY/session56692を追跡中。Core/Regex25 sourceは新ASan10284の開始以後変更していない。予備比較後にworkspace全gate・必要回帰/性能・formal source/binary固定を行う。未commitで全goal active/PARTIAL。
+
+- 予備197376/8640/81952/2160/1080/64全状態は成功した。32PTY56692のみ継続中。CIへ元の全行順序を保ってNamed7scriptを追加した。prefix型を固定したRegex/Core25の新ASan10284を追跡し、scope25のCore/Regexファイルは変更しない。Regex target以外のI/O runtimeをfuzzしたとは数えない。
+
+- 新Regex/Core25 ASan/session10284は元handleでterminal0まで完走し、source25/lock不変・artifact0を確認した。結果同-japanese-codec-prefix-regex-fuzz.json/log。I/O runtime fuzzではない。
+- 最初の全build/session3552は既存file_encoding_overrideの完全原UTF8保持テストで失敗しterminal1。SJISのEA lead修正を全置換した際に、別のUTF8関数のE0〜EFまでEAへ変えていた。差分レビューと既存テストのEDA080反例で原因を確認し、UTF8側だけ元のEFへ戻す。元test/assertは変えずに再実行し、全gateは新版で再実行する。Core/Regex25は変更せずASan証拠のscope外。
+
+- 最新全build第二run/session9198は1383 Rust/ignore0・fmt/clippy・全build成功。予備32PTY56692もterminal0。Source579/binary39を固定して正式direct23400/64状態96115/32PTY34226、旧codec63373/bad17688/I/O77847/++edit47809/binary37157/DOS45950/shell23189/alias90107/Latin1 99484、性能25774を元handleで追跡する。対応表は/tmp/rust-vim-japanese-codec-runs.json。新Regex/Core25 ASan10284は1801秒/8,645,012回/artifact0/source25/lock不変。これ以後source/binaryを変更しない。
+
+- 正式回帰old-bad/session17688は既存36PTYの9番目、Native edit/euc-jp/Xのq!終了待ちでterminal1。元JSON/last/rawを同-japanese-codec-old-bad-first-failed*.jsonへ保持した。終了predicateとassertがproc.pollを続けて呼ぶ競合が疑われるが未確定とし、固定binary/同入力/assert/timeoutの全旧bad群をold-bad-second/session89658で再検証する。Rootを変えず、元失敗を成功へ数えない。
+- 待機中の独立Native400は同-fallback-availability-native.json。利用不能3名/二重prefix2は各40で空fenc、default/DEFAULTは各40でutf-8、8bit-default40は空fenc、utf-16le/koi8-rは各40で利用可能。次のfallbackで未知名を一括して利用不能にしない。Root未実装で今回の成功件数へ混ぜない。計画同-japanese-codec-fallback-next-plan.json。
+
+- 新正式direct/session23400は197376復号/8640 option/81952符号化/2160保存/1080 shellすべて一致しterminal0。64状態96115/32PTY34226と旧codec63373/shell23189/性能25774も元handleでterminal0。性能100x10はopen max443.077937ms、input p99最悪0.848179ms、startup max5.311660ms、fresh Criterion10も成功。監査同-japanese-codec-audit.pyはerrors=[]で残る旧状態群をpendingへ保持する。
+- 元旧bad全群の第二run89658は36PTYを含め全成功。追加診断59515は同Native edit/euc-jp/XとRootの24組を元predicate/assert/timeoutで反復し全成功した。元失敗は保持し原因は未確定、成功へ振り替えない。
+- 次fallbackの独立Native missing30（同-fallback-missing-native.json）で、edit! absentは任意の利用不能名/二重prefixをfencへ保持し、read/read ++editのE484では元fencを保持すると確認した。空名を返す単一Unavailable enumだけでは表現できない。Root未実装、次計画へ残す。
+
+- 正式新direct/64状態/32PTY、旧codec/bad第二群/shell/DOS/Latin1/IO/binary/++editと性能は元handleでterminal0まで追跡済み。監査同-japanese-codec-audit.pyはerrors=[]、pendingは旧alias90107の80PTYだけ。これを完走するまでNamed項目を完了にしない。
+
+- Named Japanese codecの最終監査/tmp/rust-vim-japanese-codec-audit.pyはPASSED_NAMED_JAPANESE_CODEC_COMPONENT_GATES/errors=[]/pending=[]。全正式runを元handleでterminalまで追跡し、Source579/binary39は固定後不変。新197376/8640/81952/2160/1080/64全状態/32PTY・旧関連回帰・1383 Rust/全build・100x10性能/Criterion10が成功した。生性能同-japanese-codec-final-performance-samples.json、fresh Criterion同-japanese-codec-final-bench-proof.json。元old-badの失敗runは成功へ数えず保持し、同全群の第二run89658と追加24組59515の成功を別記した。旧input/assert/CI順序/依存/既知差異/人待ち5件は維持した。全goal active/PARTIAL。

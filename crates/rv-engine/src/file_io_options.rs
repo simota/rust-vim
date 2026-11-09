@@ -1,5 +1,5 @@
 use crate::{Editor, Effect, FileCommand, ShellIoMode};
-pub use rv_core::{Encoding, FileFormat};
+pub use rv_core::{Encoding, EncodingPrefix, FileFormat};
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BadCharBehavior {
     Keep,

@@ -3,6 +3,7 @@ mod filename;
 mod filter;
 mod latin1_shell;
 mod pipe;
+mod sjis;
 pub use filter::{
     FilterOutput, ShellIoConfig, prepare_filter_command, prepare_shell_io_command,
     prepare_shell_io_command_configured, run_filter_command, run_shell_io_command,
@@ -410,11 +411,17 @@ pub fn encode_output(
     };
     let mut bytes = match options.encoding {
         Encoding::Utf8 | Encoding::Internal => text.into_bytes(),
-        Encoding::Cp932 => {
+        Encoding::Cp932 | Encoding::Ms932(_) | Encoding::Windows31j(_) => {
             if text.has_raw_bytes() || text.as_str().contains('\u{80}') {
                 return Err(EncodeError);
             }
             encode_cp932(text.as_str())?
+        }
+        Encoding::Sjis => {
+            if text.has_raw_bytes() {
+                return Err(EncodeError);
+            }
+            sjis::encode(text.as_str())?
         }
         Encoding::EucJp => {
             if text.has_raw_bytes() || text.as_str().contains(['\u{ffe0}', '\u{ffe1}', '\u{ffe2}'])
@@ -441,15 +448,27 @@ pub fn encode_output(
 fn encode_cp932(text: &str) -> Result<Vec<u8>, EncodeError> {
     let mut output = Vec::new();
     let mut start = 0;
-    for (at, c) in text
-        .char_indices()
-        .filter(|(_, c)| ('\u{e000}'..='\u{e757}').contains(c))
-    {
+    for (at, c) in text.char_indices().filter(|(_, c)| {
+        ('\u{e000}'..='\u{e757}').contains(c) || matches!(*c, '¢' | '£' | '¬' | '‖' | '〜')
+    }) {
         let (bytes, _, errors) = SHIFT_JIS.encode(&text[start..at]);
         if errors {
             return Err(EncodeError);
         }
         output.extend_from_slice(&bytes);
+        let alias = match c {
+            '¢' => Some(0x91),
+            '£' => Some(0x92),
+            '¬' => Some(0xca),
+            '‖' => Some(0x61),
+            '〜' => Some(0x60),
+            _ => None,
+        };
+        if let Some(trail) = alias {
+            output.extend_from_slice(&[0x81, trail]);
+            start = at + c.len_utf8();
+            continue;
+        }
         // WHATWG's encoder omits CP932's 1880 user-defined characters.
         let index = c as u32 - 0xe000;
         output.push((0xf0 + index / 188) as u8);

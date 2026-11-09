@@ -22,14 +22,19 @@ pub(super) fn decode(input: &[u8], encoding: Encoding, bad: BadCharBehavior) -> 
     while at < input.len() {
         let first = input[at];
         let width = match encoding {
-            Encoding::Cp932 if matches!(first, 0x81..=0x9f | 0xe0..=0xfc) => 2,
+            Encoding::Cp932 | Encoding::Ms932(_) | Encoding::Windows31j(_) if matches!(first, 0x81..=0x9f | 0xe0..=0xfc) => {
+                2
+            }
+            Encoding::Sjis if matches!(first, 0x81..=0x9f | 0xe0..=0xea) => 2,
             Encoding::EucJp if first == 0x8f => 3,
             Encoding::EucJp if matches!(first, 0x8e | 0xa0..=0xff) => 2,
             _ => 1,
         };
         if input.len() - at < width {
             let incomplete = match encoding {
-                Encoding::Cp932 => width == 2,
+                Encoding::Cp932 | Encoding::Ms932(_) | Encoding::Windows31j(_) | Encoding::Sjis => {
+                    width == 2
+                }
                 Encoding::EucJp if first == 0x8f => {
                     input.len() - at == 1 || matches!(input[at + 1], 0xa2..=0xed)
                 }
@@ -46,10 +51,11 @@ pub(super) fn decode(input: &[u8], encoding: Encoding, bad: BadCharBehavior) -> 
             }
         }
         let value = input.get(at..at + width).and_then(|unit| match encoding {
-            Encoding::Cp932 => SHIFT_JIS
+            Encoding::Cp932 | Encoding::Ms932(_) | Encoding::Windows31j(_) => SHIFT_JIS
                 .decode_without_bom_handling_and_without_replacement(unit)
                 .filter(|text| !text.contains('\u{80}'))
                 .map(|text| text.into_owned()),
+            Encoding::Sjis => super::sjis::decode_unit(unit),
             Encoding::EucJp => decode_euc_jp(unit),
             _ => unreachable!("single-byte and UTF8 encodings handled above"),
         });

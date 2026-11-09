@@ -39,6 +39,13 @@ python3 scripts/differential-shell-pipe-exec.py
 python3 scripts/differential-filter-pipe.py
 python3 scripts/differential-file-format.py
 python3 scripts/differential-file-format-eof.py
+python3 scripts/differential-japanese-codec-units.py
+python3 scripts/differential-japanese-codec-options.py
+python3 scripts/differential-japanese-codec-encode.py
+python3 scripts/differential-japanese-codec-write.py
+python3 scripts/differential-japanese-codec-shell.py
+python3 scripts/differential-japanese-codec-states.py
+python3 scripts/pty-japanese-codecs.py
 python3 scripts/differential-shell-encoding.py
 python3 scripts/differential-shell-encoding-boundary.py
 python3 scripts/differential-shell-encoding-marker.py
