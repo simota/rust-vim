@@ -88,6 +88,7 @@ impl Editor {
                     .as_ref()
                     .map(|preview| &preview.buffer)
             })
+            .or_else(|| self.unreported_move_background().map(|view| &view.buffer))
             .or_else(|| {
                 self.history_output
                     .as_ref()

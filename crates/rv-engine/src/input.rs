@@ -311,6 +311,10 @@ impl Editor {
             return Vec::new();
         }
         if self.mode == Mode::Normal && self.command_line.is_none() && key == Key::Char('\x0c') {
+            self.unreported_move = None;
+            if self.message.as_deref() == Some(crate::READONLY_WARNING) {
+                self.message = None;
+            }
             self.command_line_echo = None;
         }
         let key = if self.command_line.is_some() {

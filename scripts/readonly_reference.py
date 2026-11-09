@@ -9,7 +9,7 @@ assert VERSION.startswith('VIM - Vi IMproved 8.2 ')
 MARKS='ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789[]^.\'`"<>'
 REGISTERS='"0123456789-abcdefghijklmnopqrstuvwxyz.:/%#'
 
-def native(initial,prelude,command,answer,after,interrupted,root,normal=False,warning_expected=True,capture_setup=False):
+def native(initial,prelude,command,answer,after,interrupted,root,normal=False,warning_expected=True,capture_setup=False,after_interrupt=''):
  source=root/'source';source.write_text(initial+'\n');master,slave=pty.openpty();fcntl.ioctl(slave,termios.TIOCSWINSZ,struct.pack('HHHH',24,80,0,0));before=termios.tcgetattr(slave);raw=bytearray()
  def own():os.setsid();fcntl.ioctl(0,termios.TIOCSCTTY,0)
  args=[shutil.which('vim'),'-Nu','NONE','-N','-n','-i','NONE']
@@ -43,6 +43,7 @@ def native(initial,prelude,command,answer,after,interrupted,root,normal=False,wa
    pump(.2)
    assert b'W10: Warning:' not in raw[offset:] and not termios.tcgetattr(slave)[3]&termios.ISIG, (command,bytes(raw[-1000:]))
   if after and not interrupted:os.write(master,after.encode());pump(.15)
+  if after_interrupt and interrupted:os.write(master,after_interrupt.encode());pump(.2)
   post_screen=json.loads(subprocess.check_output([str(ROOT/'target/debug/examples/command-screen'),'--full'],input=bytes(raw)))
   result=root/'native.json';expression="{'raw_lines':getline(1,'$'),'cursor':getpos('.')[1:2],'registers':{},'marks':{},'error':v:errmsg,'modified':(&modified ? v:true : v:false),'history':undotree()}"
   query=':let g:state='+expression

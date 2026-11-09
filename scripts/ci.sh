@@ -53,6 +53,8 @@ python3 scripts/differential-readonly-clock-observer.py
 python3 scripts/differential-readonly-time-history.py
 python3 scripts/differential-readonly-normal-edits.py
 python3 scripts/pty-readonly-normal-edits.py
+python3 scripts/differential-readonly-ex-lines.py
+python3 scripts/pty-readonly-ex-lines.py
 python3 scripts/differential-normal-join.py
 python3 scripts/differential-normal-case.py
 python3 scripts/pty-readonly-substitute.py

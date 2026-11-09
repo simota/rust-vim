@@ -36,6 +36,9 @@ impl Editor {
             before,
             crate::operator::OperatorContext::Ex,
         );
+        if self.pending_readonly.is_some() {
+            return Ok(());
+        }
         if op == Operator::Delete && !empty {
             let id = self.windows[self.active_window].buffer;
             let start = Pos {
@@ -46,5 +49,28 @@ impl Editor {
         }
         self.check_pcmark();
         Ok(())
+    }
+    pub(super) fn resume_ex_delete(
+        &mut self,
+        first: usize,
+        end: usize,
+        register: Option<RegisterName>,
+        undo_start: Pos,
+    ) {
+        self.operate_line_range_record(
+            Operator::Delete,
+            first,
+            end,
+            register,
+            undo_start,
+            crate::operator::OperatorContext::Resume,
+        );
+        let id = self.windows[self.active_window].buffer;
+        let start = Pos {
+            line: first,
+            byte: 0,
+        };
+        self.buffers[id].set_operation_marks(start, start);
+        self.check_pcmark();
     }
 }

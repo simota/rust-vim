@@ -11,6 +11,12 @@ pub(super) struct ReadonlyPreview {
     pub(super) command: Option<String>,
 }
 
+pub(super) struct UnreportedMove {
+    pub(super) owner: BufferId,
+    pub(super) version: u64,
+    pub(super) background: ReadonlyPreview,
+}
+
 pub(super) struct PendingReadonly {
     pub(super) request: RequestId,
     buffer: BufferId,
@@ -51,6 +57,18 @@ pub(super) enum ReadonlyIntent {
         register: Option<crate::RegisterName>,
         undo_start: rv_core::Pos,
     },
+    ExDelete {
+        first: usize,
+        end: usize,
+        register: Option<crate::RegisterName>,
+        undo_start: rv_core::Pos,
+    },
+    Transfer {
+        operation: crate::LineTransfer,
+        source: Range<usize>,
+        destination: usize,
+        print: Option<(bool, bool)>,
+    },
     Put {
         before: bool,
         count: u32,
@@ -64,6 +82,17 @@ pub(super) enum ReadonlyIntent {
 }
 
 impl Editor {
+    pub(super) fn unreported_move_background(&self) -> Option<&ReadonlyPreview> {
+        let view = self.unreported_move.as_ref()?;
+        (view.owner == self.windows[self.active_window].buffer
+            && view.version == self.buffer().version()
+            && view.background.viewport == self.presentation_viewport())
+        .then_some(&view.background)
+    }
+    pub fn unreported_move_is_visible(&self) -> bool {
+        self.unreported_move_background().is_some()
+    }
+
     pub(crate) fn readonly_confirmation(
         &self,
     ) -> Option<&crate::substitute::confirm::PendingSubstitute> {
@@ -232,6 +261,19 @@ impl Editor {
         })
     }
 
+    pub fn defer_readonly_line_print(&mut self, numbered: bool, list: bool) -> bool {
+        if let Some(PendingReadonly {
+            intent: ReadonlyIntent::Transfer { print, .. },
+            ..
+        }) = self.pending_readonly.as_mut()
+        {
+            *print = Some((numbered, list));
+            true
+        } else {
+            false
+        }
+    }
+
     pub(super) fn defer_readonly_ex_undo(&mut self) -> bool {
         let Some(request) = self.readonly_warning_request() else {
             return false;
@@ -317,8 +359,13 @@ impl Editor {
                 | ReadonlyIntent::OperateRange { .. }
                 | ReadonlyIntent::OperateLines { .. }
                 | ReadonlyIntent::Put { .. }
+                | ReadonlyIntent::ExDelete { .. }
+                | ReadonlyIntent::Transfer { .. }
                 | ReadonlyIntent::History { normal: true, .. }
         );
+        let printed_transfer =
+            matches!(task.intent, ReadonlyIntent::Transfer { print: Some(_), .. });
+        let print_background = printed_transfer.then(|| self.capture_readonly_background());
         let in_global = self.global.is_some();
         let mut report_background =
             (report_command && ex_command).then(|| self.capture_readonly_background());
@@ -327,7 +374,7 @@ impl Editor {
                 task.intent,
                 ReadonlyIntent::ExUndo | ReadonlyIntent::History { normal: false, .. }
             );
-            let ex = !matches!(
+            let needs_ack = !matches!(
                 task.intent,
                 ReadonlyIntent::Normal(_)
                     | ReadonlyIntent::Delete { .. }
@@ -335,8 +382,18 @@ impl Editor {
                     | ReadonlyIntent::OperateRange { .. }
                     | ReadonlyIntent::OperateLines { .. }
                     | ReadonlyIntent::Put { .. }
+                    | ReadonlyIntent::ExDelete { .. }
+                    | ReadonlyIntent::Transfer { .. }
                     | ReadonlyIntent::History { normal: true, .. }
             );
+            let interrupted_print = match task.intent {
+                ReadonlyIntent::Transfer {
+                    operation: crate::LineTransfer::Copy,
+                    print: Some((numbered, _)),
+                    ..
+                } => Some(numbered),
+                _ => None,
+            };
             let mut preview = report_background.take();
             let insert_entry = matches!(
                 task.intent,
@@ -344,6 +401,10 @@ impl Editor {
             );
             let put = matches!(task.intent, ReadonlyIntent::Put { .. });
             let old_line_count = self.buffer().line_count();
+            let line_command = matches!(
+                task.intent,
+                ReadonlyIntent::ExDelete { .. } | ReadonlyIntent::Transfer { .. }
+            );
             let keep_redo = matches!(
                 task.intent,
                 ReadonlyIntent::Normal(Command::Join { .. } | Command::SwapCase { .. })
@@ -402,6 +463,26 @@ impl Editor {
                         self.buffers[id].set_operation_marks(start, start);
                     }
                 }
+                ReadonlyIntent::ExDelete {
+                    first, undo_start, ..
+                } => {
+                    self.with_context_marks(|buffer| buffer.save_undo_header(undo_start));
+                    let id = self.windows[self.active_window].buffer;
+                    let start = rv_core::Pos {
+                        line: first,
+                        byte: 0,
+                    };
+                    self.buffers[id].set_operation_marks(start, start);
+                    self.check_pcmark();
+                }
+                ReadonlyIntent::Transfer {
+                    operation,
+                    source,
+                    destination,
+                    ..
+                } => {
+                    self.interrupt_readonly_transfer(operation, source, destination);
+                }
                 ReadonlyIntent::ExUndo => self.undo_changes(false, 1, true),
                 ReadonlyIntent::History {
                     target,
@@ -442,16 +523,16 @@ impl Editor {
             let mut effects = action_effects;
             effects.extend(self.interrupt_input());
             self.history_report = report;
-            if history && !task.after.is_empty() {
+            if (history || line_command) && !task.after.is_empty() {
                 self.last_command = task.previous_command;
             }
             self.buffers[task.buffer].close_undo_group();
-            if ex && report_command && self.history_report.is_some() && !in_global {
+            if needs_ack && report_command && self.history_report.is_some() && !in_global {
                 self.attach_readonly_history_report(preview.expect("history background"), true);
                 self.message = Some(READONLY_WARNING.into());
                 self.restore_history_report_message();
                 self.activate_history_report();
-            } else if ex {
+            } else if needs_ack {
                 self.readonly_message_preview = preview;
                 self.message = Some("Interrupted".into());
                 if !global_messages.is_empty() {
@@ -466,6 +547,19 @@ impl Editor {
                 if report_command {
                     self.restore_history_report_message();
                 }
+            }
+            if let Some(numbered) = interrupted_print {
+                let text = if numbered {
+                    format!("{:>3}", self.cursor().0 + 1)
+                } else {
+                    String::new()
+                };
+                self.show_readonly_history_messages(
+                    print_background.expect("printed copy background"),
+                    vec![text],
+                );
+                self.message_acknowledgement =
+                    Some(crate::MessageAcknowledgement::ReadonlyInterrupt);
             }
             if let Some(effect) = self.take_history_report_effect("") {
                 effects.push(effect);
@@ -554,6 +648,28 @@ impl Editor {
                 self.finish_change();
                 Ok(Vec::new())
             }
+            ReadonlyIntent::ExDelete {
+                first,
+                end,
+                register,
+                undo_start,
+            } => {
+                self.resume_ex_delete(first, end, register, undo_start);
+                Ok(Vec::new())
+            }
+            ReadonlyIntent::Transfer {
+                operation,
+                source,
+                destination,
+                print,
+            } => self
+                .transfer_lines(operation, source, destination)
+                .map(|()| {
+                    if let Some((numbered, list)) = print {
+                        self.report_current_line(numbered, list);
+                    }
+                    Vec::new()
+                }),
             ReadonlyIntent::Join { lines, flags } => self
                 .run_prepared_substitute_join(lines, &flags)
                 .map(|()| Vec::new()),
@@ -570,6 +686,10 @@ impl Editor {
                 return self.drain_input();
             }
         };
+        if let Some(background) = print_background {
+            let text = self.message.clone().unwrap_or_default();
+            self.show_readonly_history_messages(background, vec![text]);
+        }
         if let Some(background) = report_background {
             if in_global {
                 self.record_global_history_warning(background);

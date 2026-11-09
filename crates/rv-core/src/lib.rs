@@ -52,6 +52,12 @@ pub enum MarkPolicy {
         end: usize,
         destination: usize,
     },
+    /// 移動先への複写とmark追従だけを完了し、元行の削除前で止まった移動。
+    MoveInsert {
+        first: usize,
+        end: usize,
+        destination: usize,
+    },
     /// 行内置換。改行は元行の前へ挿入し、最後に元行を置換したundo範囲を保つ。
     Substitute,
     /// 複数行置換。挿入、元の先頭行の置換、後続行削除の順で履歴を残す。
@@ -492,6 +498,7 @@ impl Buffer {
                 MarkPolicy::Linewise { .. }
                     | MarkPolicy::Filter { .. }
                     | MarkPolicy::Move { .. }
+                    | MarkPolicy::MoveInsert { .. }
                     | MarkPolicy::Substitute
                     | MarkPolicy::SubstituteSpan
                     | MarkPolicy::SubstituteInsert { .. }
@@ -587,6 +594,7 @@ impl Buffer {
                     | MarkPolicy::Filter { .. }
                     | MarkPolicy::SubstituteInsert { .. }
                     | MarkPolicy::Move { .. }
+                    | MarkPolicy::MoveInsert { .. }
                     | MarkPolicy::Reload { .. } => {}
                 }
                 true
@@ -784,8 +792,14 @@ impl Buffer {
             first,
             end,
             destination,
+        }
+        | MarkPolicy::MoveInsert {
+            first,
+            end,
+            destination,
         } = tx.mark_policy
         {
+            let insert_only = matches!(tx.mark_policy, MarkPolicy::MoveInsert { .. });
             assert!(
                 first < end && end <= self.line_count() && destination <= self.line_count(),
                 "move outside buffer"
@@ -796,7 +810,7 @@ impl Buffer {
             );
             assert_eq!(
                 rope.len_lines(),
-                self.line_count(),
+                self.line_count() + usize::from(insert_only) * (end - first),
                 "move changes line count"
             );
             let count = end - first;
@@ -824,11 +838,13 @@ impl Buffer {
                 before: 0,
                 after: count,
             });
-            lines.push(undo::LineChange {
-                at: first + if destination < first { count } else { 0 },
-                before: count,
-                after: 0,
-            });
+            if !insert_only {
+                lines.push(undo::LineChange {
+                    at: first + if destination < first { count } else { 0 },
+                    before: count,
+                    after: 0,
+                });
+            }
         }
         for pos in marks.values_mut() {
             pos.byte = internal_column(&rope, &raw, pos.line, pos.byte);

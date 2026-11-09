@@ -37,7 +37,7 @@ pub(super) fn execute(
         range.first.max(1) - 1..range.last.max(1),
         destination,
     )?;
-    if print {
+    if print && !editor.defer_readonly_line_print(numbered, list) {
         editor.report_current_line(numbered, list);
     }
     Ok(())

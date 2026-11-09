@@ -335,6 +335,7 @@ pub struct Editor {
     history_report: Option<history_report::HistoryReport>,
     readonly_history_lines: Option<Vec<String>>,
     readonly_insert_warning: bool,
+    unreported_move: Option<readonly_warning::UnreportedMove>,
     readonly_warned: std::collections::HashSet<BufferId>,
     pending_ex: Option<ex::PendingEx>,
     pending_shell: Option<shell::PendingShell>,
@@ -446,6 +447,7 @@ impl Default for Editor {
             history_report: None,
             readonly_history_lines: None,
             readonly_insert_warning: false,
+            unreported_move: None,
             readonly_warned: std::collections::HashSet::new(),
             pending_ex: None,
             pending_shell: None,
@@ -612,6 +614,9 @@ impl Editor {
         self.sync_undo_time();
         let mode = self.mode;
         let mut effects = self.handle_event(event);
+        if self.unreported_move.is_some() && !self.unreported_move_is_visible() {
+            self.unreported_move = None;
+        }
         if let Some(effect) = self.take_readonly_warning_effect("") {
             effects.push(effect);
         }
@@ -688,6 +693,7 @@ impl Editor {
                 self.drain_input()
             }
             Event::Resize { cols, rows } => {
+                self.unreported_move = None;
                 self.resize_command_line_echo();
                 self.cols = cols;
                 self.rows = rows;

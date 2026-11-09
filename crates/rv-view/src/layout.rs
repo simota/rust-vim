@@ -230,6 +230,20 @@ fn render_buffer_with(editor: &Editor, frame: &mut Frame, mut index: Option<&mut
         line += 1;
     }
     while painter.row < painter.skip + height {
+        if editor.unreported_move_is_visible() && cursor.0 == line {
+            let text = editor
+                .buffer()
+                .line_content(line)
+                .expect("unreported move cursor");
+            if let (_, Some((column, offset))) = measure_line(
+                text,
+                editor.presentation_text_metrics(),
+                Some(cursor.1),
+                tab_end(editor),
+            ) {
+                painter.cursor(column, painter.row + offset, Style::EndOfBuffer);
+            }
+        }
         let mut cell = Cell::new("~", 1);
         cell.style = Style::EndOfBuffer;
         if painter.row >= painter.skip {
@@ -238,6 +252,7 @@ fn render_buffer_with(editor: &Editor, frame: &mut Frame, mut index: Option<&mut
                 .set_cell(0, (painter.row - painter.skip) as u16, cell);
         }
         painter.row += 1;
+        line += 1;
     }
 }
 
@@ -466,6 +481,18 @@ fn measure(
     cursor: Option<usize>,
     tab_end: bool,
 ) -> (usize, usize) {
+    let (native_row, cursor) = measure_line(text, metrics, cursor, tab_end);
+    (
+        cursor.map_or(native_row, |(_, row)| row + 1),
+        cursor.map_or(0, |(_, row)| row),
+    )
+}
+fn measure_line(
+    text: Line<'_>,
+    metrics: impl Into<rv_engine::TextMetrics>,
+    cursor: Option<usize>,
+    tab_end: bool,
+) -> (usize, Option<(u16, usize)>) {
     let metrics = metrics.into();
     let cols = metrics.columns;
     let mut frame = Frame::new(0, 0);
@@ -484,12 +511,7 @@ fn measure(
         tab_end,
     };
     draw_line(&mut painter, text, cursor, cursor.is_some());
-    (
-        painter
-            .logical_cursor
-            .map_or(painter.native_row, |(_, row)| row + 1),
-        painter.logical_cursor.map_or(0, |(_, row)| row),
-    )
+    (painter.native_row, painter.logical_cursor)
 }
 
 pub fn ensure_cursor_visible(editor: &mut Editor) {
@@ -498,6 +520,7 @@ pub fn ensure_cursor_visible(editor: &mut Editor) {
             editor
                 .presentation_buffer()
                 .line_content(line)
+                .or_else(|| editor.buffer().line_content(line))
                 .expect("layout line"),
             editor.presentation_text_metrics(),
             cursor,
@@ -659,8 +682,20 @@ impl Renderer {
             editor.presentation_text_metrics(),
         );
         ensure_with(editor, |editor, line, cursor| {
-            self.index
-                .measure(editor.presentation_buffer(), line, cursor, tab_end(editor))
+            if editor.presentation_buffer().line_content(line).is_some() {
+                self.index
+                    .measure(editor.presentation_buffer(), line, cursor, tab_end(editor))
+            } else {
+                measure(
+                    editor
+                        .buffer()
+                        .line_content(line)
+                        .expect("unreported move line"),
+                    editor.presentation_text_metrics(),
+                    cursor,
+                    tab_end(editor),
+                )
+            }
         });
     }
     pub fn render(&mut self, editor: &Editor, frame: &mut Frame) {

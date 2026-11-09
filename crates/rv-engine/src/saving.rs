@@ -83,8 +83,8 @@ impl Editor {
         self.files
             .get(&id)
             .is_some_and(|file| file.recovery.is_some())
-            || self.buffers[id].state_version()
-                != self.saved_versions.get(&id).copied().unwrap_or(0)
+            || !self.buffers[id]
+                .matches_saved_state(self.saved_versions.get(&id).copied().unwrap_or(0))
     }
     pub(super) fn file_command(&mut self, command: &str) -> Vec<Effect> {
         let command = command.trim();

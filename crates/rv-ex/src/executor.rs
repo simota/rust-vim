@@ -352,12 +352,18 @@ impl Executor {
             }
             if matches!(name, "delete" | "yank") {
                 crate::line_operation::execute(editor, &command)?;
+                if let Some(effect) = editor.take_readonly_warning_effect(remaining) {
+                    return Ok(vec![effect]);
+                }
                 input = remaining;
                 resolved.clear();
                 continue;
             }
             if matches!(name, "move" | "copy" | "t") {
                 crate::line_transfer::execute(editor, &command)?;
+                if let Some(effect) = editor.take_readonly_warning_effect(remaining) {
+                    return Ok(vec![effect]);
+                }
                 input = remaining;
                 resolved.clear();
                 continue;

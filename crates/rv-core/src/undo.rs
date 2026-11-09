@@ -66,6 +66,8 @@ struct Node {
     cursor_before_start: bool,
     cursor_after: Pos,
     state_version: u64,
+    unreported_state: Option<u64>,
+    force_modified: bool,
     save_number: usize,
     timestamp: isize,
     empty_before: bool,
@@ -187,6 +189,10 @@ impl UndoTree {
             self.select_child(self.current, next);
             self.nodes.push(Node {
                 parent: self.current,
+                force_modified: self.nodes[self.current].force_modified,
+                unreported_state: (notice.version_before == notice.version_after)
+                    .then_some(self.nodes[self.current].unreported_state)
+                    .flatten(),
                 timestamp: self.clock,
                 saved_visual_linewise: marks.contains_key(&'<').then_some(visual_linewise),
                 saved_marks: marks,
@@ -239,11 +245,28 @@ impl UndoTree {
         }
         node.cursor_after = notice.cursor_after;
         node.state_version = notice.version_after;
+        if notice.version_before != notice.version_after {
+            node.unreported_state = None;
+        }
         node.empty_after = empty.1;
     }
 }
 
 impl Buffer {
+    /// 本文とundoを更新し、保存までは直前の保存状態も未変更として扱う。
+    pub fn apply_unreported(&mut self, tx: Transaction) -> ChangeNotice {
+        let state_version = self.undo.nodes[self.undo.current]
+            .unreported_state
+            .unwrap_or(self.state_version());
+        let notice = self.apply(tx);
+        self.undo.nodes[self.undo.current].unreported_state = Some(state_version);
+        notice
+    }
+    pub fn matches_saved_state(&self, saved: u64) -> bool {
+        let node = &self.undo.nodes[self.undo.current];
+        !node.force_modified
+            && (node.state_version == saved || node.unreported_state == Some(saved))
+    }
     pub fn save_undo_lines(&mut self, at: usize, count: usize, cursor: Pos) {
         self.save_undo_record(
             cursor,
@@ -467,6 +490,10 @@ impl Buffer {
         let Some(saved) = self.undo_index(sequence) else {
             return false;
         };
+        for (index, node) in self.undo.nodes.iter_mut().enumerate() {
+            node.unreported_state = None;
+            node.force_modified = index != saved;
+        }
         self.undo.save_last = self.undo.save_last.saturating_add(1);
         if saved != 0 {
             self.undo.nodes[saved].save_number = self.undo.save_last;

@@ -27,6 +27,76 @@ fn line_text(buffer: &Buffer, first: usize, end: usize) -> ByteText {
     text
 }
 impl Editor {
+    pub(super) fn interrupt_readonly_transfer(
+        &mut self,
+        operation: LineTransfer,
+        source: std::ops::Range<usize>,
+        destination: usize,
+    ) {
+        if operation == LineTransfer::Copy {
+            self.transfer_lines(operation, source, destination)
+                .expect("resolved copy");
+            return;
+        }
+        let background = self.capture_readonly_background();
+        let original = self.windows[self.active_window].cursor;
+        let count = source.len();
+        let mut text = line_text(self.buffer(), source.start, source.end);
+        let insertion = if destination == self.buffer().line_count() {
+            text = text.slice(0..text.len() - 1);
+            let mut appended = ByteText::from("\n");
+            appended.push_text(&text);
+            text = appended;
+            self.buffer().len_bytes()
+        } else {
+            self.buffer()
+                .pos_to_byte(Pos {
+                    line: destination,
+                    byte: 0,
+                })
+                .unwrap()
+        };
+        self.with_context_marks(|buffer| {
+            buffer.save_undo_lines(destination, 0, original);
+            buffer.apply_unreported(Transaction {
+                edits: vec![Edit {
+                    range: insertion..insertion,
+                    text,
+                }],
+                mark_policy: MarkPolicy::MoveInsert {
+                    first: source.start,
+                    end: source.end,
+                    destination,
+                },
+                undo_save: UndoSave::Continue,
+                cursor_before: original,
+                cursor_after: original,
+            })
+        });
+        let target = if destination >= source.end {
+            destination - count
+        } else {
+            destination
+        };
+        let id = self.windows[self.active_window].buffer;
+        self.buffers[id].set_operation_marks(
+            Pos {
+                line: target,
+                byte: 0,
+            },
+            Pos {
+                line: target + count - 1,
+                byte: 0,
+            },
+        );
+        self.set_cursor(original);
+        self.unreported_move = Some(crate::readonly_warning::UnreportedMove {
+            owner: id,
+            version: self.buffer().version(),
+            background,
+        });
+    }
+
     pub fn transfer_lines(
         &mut self,
         operation: LineTransfer,
@@ -56,6 +126,32 @@ impl Editor {
         {
             self.set_cursor(after);
             self.execute_motion(crate::Motion::FirstNonBlank, None);
+            return Ok(());
+        }
+        if let Some(request) = self.readonly_warning_request() {
+            if operation == LineTransfer::Copy {
+                let id = self.windows[self.active_window].buffer;
+                self.buffers[id].set_operation_marks(
+                    Pos {
+                        line: destination,
+                        byte: 0,
+                    },
+                    Pos {
+                        line: destination + count - 1,
+                        byte: 0,
+                    },
+                );
+            }
+            self.suspend_readonly(
+                request,
+                crate::readonly_warning::ReadonlyIntent::Transfer {
+                    operation,
+                    source,
+                    destination,
+                    print: None,
+                },
+                false,
+            );
             return Ok(());
         }
         let original = self.windows[self.active_window].cursor;

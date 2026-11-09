@@ -497,6 +497,25 @@ impl Editor {
             self.buffers[id].set_linewise_operation_marks(first, end - 1);
             return;
         }
+        if context == OperatorContext::Ex
+            && let Some(request) = self.readonly_warning_request()
+        {
+            if register.is_none_or(|name| name.as_char() != '_') {
+                let id = self.windows[self.active_window].buffer;
+                self.buffers[id].set_linewise_operation_marks(first, end - 1);
+            }
+            self.suspend_readonly(
+                request,
+                crate::readonly_warning::ReadonlyIntent::ExDelete {
+                    first,
+                    end,
+                    register,
+                    undo_start,
+                },
+                false,
+            );
+            return;
+        }
         if context == OperatorContext::Normal
             && let Some(request) = self.readonly_warning_request()
         {

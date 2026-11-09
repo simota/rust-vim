@@ -184,6 +184,7 @@ impl Editor {
         if self.pending_substitute.is_some()
             || self.readonly_confirmation().is_some()
             || self.readonly_message_preview.is_some()
+            || self.unreported_move_is_visible()
         {
             return None;
         }
@@ -204,6 +205,9 @@ impl Editor {
         if let Some(preview) = self.readonly_message_preview.as_ref() {
             return preview.highlight.as_ref();
         }
+        if let Some(view) = self.unreported_move_background() {
+            return view.highlight.as_ref();
+        }
         self.current_search_result()?.preview.as_ref()
     }
     fn current_search_result(&self) -> Option<&SearchHighlightResult> {
@@ -217,6 +221,7 @@ impl Editor {
         if self.pending_substitute.is_some()
             || self.readonly_confirmation().is_some()
             || self.readonly_message_preview.is_some()
+            || self.unreported_move_is_visible()
         {
             return Vec::new();
         }
