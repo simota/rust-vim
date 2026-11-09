@@ -3743,3 +3743,11 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 
 - 最後のglobal/bytes75363を元handleでterminal0まで追跡し、原byte3920も全一致した。最終監査92600はPASSED_W10_SUBSTITUTE_COMPONENT_GATES/errors=[]/pending=[]。最新6正式run（gate92624/direct32733/normal11785/Ex54549/global-bytes75363/typeahead79645）は全てterminal0。旧189testfile・元CI全列・人待ち/意図的差異・Core/Regex/純粋Ex Parser/lockを維持した。新23Rust（Ex15/Engine2/View5/load1）、CIの新2script、全実装sourceを実行検証に結び付け、選択scopeに未検証fileを残していない。
 - source差分のreviewで要求token/owner、once消費、compiled stateとbar継続の一回性、SIGINTの空header/prefix保持、表示本文と位置の所有、ACK後の復帰、依存方向とEngine同期/I/Oなしを確認した。既存のNormal保存済みu/g-中断2差と、他W10/print/report設定/長い出力/resize・M3-M5/latest cloneは残件として保持する。今回のチェックをW10全体やgoalの完了へ拡大しない。
+
+
+### W10 Native観測の共有化（05cde39後）
+
+- Ex置換componentは05cde39dbeb58083bf378fce93b16d4e8e12c399へcommitし、postcommit96549でcleanとPASSED_W10_SUBSTITUTE_COMPONENT_GATESを確認した。全goalはactive/PARTIALのまま。
+- 次のNormal undo/redoの中断では、Native u_doのcount loopにgot_intの停止条件がなく、保存済み変更を指定回数適用する。先行新2Engine testはw10-normal-undo-engine-redで本文の実assertが2失敗、Native60は22986（w10-normal-undo-native-red）で15差/terminal1。全60資料は/tmp/rust-vim-w10-normal-undo-first-failed60.jsonへ保持した。Normal u/redoだけを中断時にも実行する試作後、2testと旧readonly16が29724で成功し、新Native60も82869でterminal0。この段階では状態だけの検証で、undo情報footer、g-/g+、Ex undo/historyの適用規則は残る。
+- Native実CTTY/SIGINT・全register/mark観測をscripts/readonly_reference.pyへ移し、既存置換60と新undo60から同じ関数を使う。観測関数・定数/importのASTと既存60 corpus全byteを保持した。共有化前の正式direct32733と後の49061（w10-reference-extraction-native60）が同60入力でterminal0。/tmp/rust-vim-w10-reference-extraction-audit.jsonはPASSED_READONLY_OBSERVER_EXTRACTION。文字列split/execによる新fixtureの仮loaderを除くための構造変更で、観測方法やassertを変更しない。
+- 共有化はPython2fileとこの記録だけを独立commitし、Normal undo/redoの挙動修正と新2test/新60 scriptは次の差分へ残す。Rust codeはこの共有化commitでは05cde39と同一で、元1449test/gatesのscopeを保持する。試作を含むworktree全gate8830はfmt/clippy/1451 Rust/失敗0/ignore0・全buildでterminal0だが、これを共有化commitに1451testが存在するという証拠にはしない。
