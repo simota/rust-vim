@@ -71,6 +71,17 @@ impl Editor {
             key => key,
         };
         if key == Key::Escape {
+            if self.message.as_deref() == Some(crate::READONLY_WARNING)
+                && self.global.is_none()
+                && self.normal_frames.is_empty()
+                && (self
+                    .current_input
+                    .is_none_or(|input| input.source == crate::KeySource::Typed)
+                    || self.queued_keys().next().is_none())
+            {
+                self.message = None;
+                self.readonly_insert_warning = false;
+            }
             self.generated_insert_run = false;
             if let Some(record) = self.insert_recording.take() {
                 self.save_insert_change(&record);
@@ -106,6 +117,13 @@ impl Editor {
                 && let Some(record) = self.insert_recording.as_mut()
             {
                 record.push(key);
+            }
+            if self.buffer().version() != version
+                && self.message.as_deref() == Some(crate::READONLY_WARNING)
+                && !self.readonly_insert_warning_visible()
+            {
+                self.message = None;
+                self.command_line_echo = None;
             }
         }
     }

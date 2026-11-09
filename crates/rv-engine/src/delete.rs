@@ -65,7 +65,9 @@ impl Editor {
             let start = self.buffer().native_mark_position(first);
             let end = self.buffer().native_mark_position(last);
             let id = self.windows[self.active_window].buffer;
-            self.buffers[id].set_operation_marks(start, end);
+            if register.is_none_or(|name| name.as_char() != '_') {
+                self.buffers[id].set_operation_marks(start, end);
+            }
             self.suspend_readonly(
                 request,
                 crate::readonly_warning::ReadonlyIntent::Delete { count, register },
@@ -117,6 +119,17 @@ impl Editor {
                 return;
             };
             end = next;
+        }
+        if let Some(request) = self.readonly_warning_request() {
+            self.suspend_readonly(
+                request,
+                crate::readonly_warning::ReadonlyIntent::Normal(crate::Command::Replace {
+                    replacement,
+                    count: Some(count),
+                }),
+                false,
+            );
+            return;
         }
         let newline = matches!(replacement, '\r' | '\n');
         let text = if newline {

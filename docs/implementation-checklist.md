@@ -207,6 +207,7 @@
 - [x] 保存回数指定のearlier/laterのW10状態適用（新4Rust・Native140全状態/警告回数/元file・既存数値/保存単位490・4Main/Native実SIGINT対。1f/0f/9f、欠番/再読込、bar/global、警告不要時のonce保持を検証。Main cursorはACK後。履歴情報footer/ACK描画、他W10とファイルMVP全体は未完了）
 - [x] 時間指定のearlier/laterのW10状態適用（新4Rust・Native176全状態/警告回数/5履歴値/元file・既存時刻410・4Main/Native実SIGINT対。s/m/h/d、0秒、同時刻/欠番/再読込、bar/globalを検証。Nativeの警告前/後clockを注入し、採取の非変更もNative14対で独立検証。Main cursorはACK後。履歴情報footer/ACK描画、他W10とファイルMVP全体は未完了）
 - [x] 履歴情報footerとW10後の基本ACK表示（80×24。Nativeのentry件数/header/相対秒・Root日時、Normal最新/Ex連続/global境界、背景保持とACK復帰を新18Rust・44Main/Native対で検証。:undo番号は248全状態/4履歴値/元fileで完全一致・原点・不在・分岐/再読込を検証し、既存の履歴/Normal/mapping/global/置換/readonly corpusも固定binaryで再検証。長いreadonly出力/ページング/resize・任意Ex出力混在、他W10とファイルMVP全体は未完了）
+- [x] Normal編集のW10保存境界（範囲/行d・c、s/C/S、r、文字/行Put、J/gJ、gu/gU/g~/~。新33Rust・184全状態/警告回数/4履歴値/元file・72Main/Native実端末対・通常J84/大小文字108が成功。register/markの警告前記録、SIGINT後の空header/Put分岐/dot、SIGQUIT後のraw typeahead、Insert/W10 footerを検証。特殊「.」Put・ブロック全条件、他Ex/read/filter、長い出力/resize、W10全体とファイルMVPは未完了）
 - [x] 利用不能codec fallbackと任意名の要求所有（全単位723712・設定28032・名前757・missing48・保存1008・shell1520・128全状態・112MainPTY。Unicode/変換可否/名前/EOF/BOM/binary/bad・通常/強制保存・既存設計の保護を検証）
 - [x] Named SJIS/MS932/Windows-31J（全単位197376・名前/option8640・符号化81952・保存2160・shell1080・64全状態・32実PTYでJIS Roman/JIS0208、vendor差、prefix名、one-way alias、undo/保護を検証）
 - [x] 4既存codecのcanonical alias（101表記、read/edit2020・一時write3030・shell3636・236全状態・80実PTYで設定所有と保存byteを検証。SJIS/MS932/windows-31jと利用不能codec fallbackは別の残件）

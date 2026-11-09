@@ -34,6 +34,14 @@ pub enum Operator {
     Delete,
     Change,
     Yank,
+    Lowercase,
+    Uppercase,
+    SwapCase,
+}
+impl Operator {
+    pub(super) fn is_case(self) -> bool {
+        matches!(self, Self::Lowercase | Self::Uppercase | Self::SwapCase)
+    }
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TextObject {
@@ -89,6 +97,13 @@ pub enum Command {
     },
     EnterInsert {
         entry: InsertEntry,
+        count: Option<u32>,
+    },
+    SwapCase {
+        count: Option<u32>,
+    },
+    Join {
+        spaces: bool,
         count: Option<u32>,
     },
     LowercaseVisual {
@@ -279,6 +294,25 @@ impl Parser {
             Prefix::G => {
                 return if c == 'g' {
                     self.target(Target::Motion(Motion::FirstLine))
+                } else if !visual && matches!(c, 'u' | 'U' | '~') {
+                    let op = match c {
+                        'u' => Operator::Lowercase,
+                        'U' => Operator::Uppercase,
+                        _ => Operator::SwapCase,
+                    };
+                    if self.operator == Some(op) {
+                        self.target(Target::Line)
+                    } else if self.operator.is_none() {
+                        self.operator = Some(op);
+                        Parse::NeedMore
+                    } else {
+                        Parse::Invalid
+                    }
+                } else if c == 'J' && !visual && self.operator.is_none() {
+                    Parse::Done(Command::Join {
+                        spaces: false,
+                        count: self.count(),
+                    })
                 } else if !visual && self.operator.is_none() && matches!(c, '-' | '+') {
                     Parse::Done(if c == '-' {
                         Command::EarlierChange {
@@ -370,13 +404,29 @@ impl Parser {
             self.prefix = Prefix::Object(c == 'a');
             return Parse::NeedMore;
         }
-        if c == 'D' && !visual && self.operator.is_none() {
+        if matches!(c, 'D' | 'C' | 'S') && !visual && self.operator.is_none() {
             return Parse::Done(Command::Operate {
-                op: Operator::Delete,
-                target: Target::Motion(Motion::LineEnd),
+                op: if c == 'D' {
+                    Operator::Delete
+                } else {
+                    Operator::Change
+                },
+                target: if c == 'S' {
+                    Target::Line
+                } else {
+                    Target::Motion(Motion::LineEnd)
+                },
                 register: self.register,
                 count: self.count(),
             });
+        }
+        if self.operator.is_some_and(|op| {
+            matches!(
+                (op, c),
+                (Operator::Lowercase, 'u') | (Operator::Uppercase, 'U') | (Operator::SwapCase, '~')
+            )
+        }) {
+            return self.target(Target::Line);
         }
         if let Some(op) = match c {
             'd' => Some(Operator::Delete),
@@ -463,6 +513,11 @@ impl Parser {
                 count,
             },
             'x' => Command::DeleteChar { register, count },
+            '~' => Command::SwapCase { count },
+            'J' => Command::Join {
+                spaces: true,
+                count,
+            },
             'Y' => Command::Operate {
                 op: Operator::Yank,
                 target: Target::Line,

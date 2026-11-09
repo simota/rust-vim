@@ -482,6 +482,8 @@ impl Editor {
             Command::SetMark { name } => {
                 self.set_mark(name, self.windows[self.active_window].cursor);
             }
+            Command::SwapCase { count } => self.swap_case_chars(count.unwrap_or(1)),
+            Command::Join { spaces, count } => self.join_normal(spaces, count),
             Command::Replace { replacement, count } => {
                 self.replace_char(replacement, count.unwrap_or(1))
             }

@@ -6,6 +6,7 @@ use crate::{
 pub(super) struct Change {
     command: Command,
     insert: Vec<Key>,
+    insert_complete: bool,
     search: Option<String>,
     visual: Option<crate::visual::Shape>,
 }
@@ -32,24 +33,44 @@ impl Editor {
         };
         self.pending_change = match command {
             Command::OperateVisual {
-                op: Operator::Delete | Operator::Change,
+                op:
+                    Operator::Delete
+                    | Operator::Change
+                    | Operator::Lowercase
+                    | Operator::Uppercase
+                    | Operator::SwapCase,
                 ..
             }
             | Command::StartSearch {
-                op: Some(Operator::Delete | Operator::Change),
+                op:
+                    Some(
+                        Operator::Delete
+                        | Operator::Change
+                        | Operator::Lowercase
+                        | Operator::Uppercase
+                        | Operator::SwapCase,
+                    ),
                 ..
             }
             | Command::LowercaseVisual { .. }
             | Command::EnterInsert { .. }
             | Command::DeleteChar { .. }
             | Command::Replace { .. }
+            | Command::Join { .. }
+            | Command::SwapCase { .. }
             | Command::Put { .. }
             | Command::Operate {
-                op: Operator::Delete | Operator::Change,
+                op:
+                    Operator::Delete
+                    | Operator::Change
+                    | Operator::Lowercase
+                    | Operator::Uppercase
+                    | Operator::SwapCase,
                 ..
             } => Some(Change {
                 command,
                 insert: Vec::new(),
+                insert_complete: false,
                 search: None,
                 visual: if matches!(self.mode, Mode::Visual { replay: true, .. }) {
                     self.last_change.as_ref().and_then(|change| change.visual)
@@ -60,12 +81,20 @@ impl Editor {
             _ => None,
         };
     }
+    pub(super) fn set_join_redo_count(&mut self, count: u32) {
+        if let Some(change) = self.pending_change.as_mut()
+            && let Command::Join { count: saved, .. } = &mut change.command
+        {
+            *saved = Some(count);
+        }
+    }
     pub(super) fn cancel_change(&mut self) {
         self.pending_change = None;
         self.flush_generated_input();
     }
     pub(super) fn finish_change(&mut self) {
         if self.mode == Mode::Normal
+            && self.pending_readonly.is_none()
             && self.command_line.is_none()
             && let Some(change) = self.pending_change.take()
         {
@@ -111,6 +140,7 @@ impl Editor {
     pub(super) fn save_insert_change(&mut self, keys: &[Key]) {
         if let Some(change) = self.pending_change.as_mut() {
             change.insert = keys.to_vec();
+            change.insert_complete = true;
         }
     }
     pub(super) fn prepend_script(&mut self, keys: Vec<Key>) {
@@ -136,6 +166,8 @@ impl Editor {
             | Command::EnterInsert { count: old, .. }
             | Command::DeleteChar { count: old, .. }
             | Command::Replace { count: old, .. }
+            | Command::Join { count: old, .. }
+            | Command::SwapCase { count: old }
             | Command::Operate { count: old, .. }
             | Command::Put { count: old, .. }
             | Command::StartSearch { count: old, .. } => {
@@ -156,6 +188,7 @@ impl Editor {
             *register = RegisterName::new(char::from(name.as_char() as u8 + 1));
         }
         let insert = change.insert.clone();
+        let insert_complete = change.insert_complete;
         let search = change.search.clone();
         let visual = change.visual;
         let mut keys = if let Command::LowercaseVisual { .. } = command {
@@ -172,6 +205,9 @@ impl Editor {
                 Operator::Delete => 'd',
                 Operator::Change => 'c',
                 Operator::Yank => 'y',
+                Operator::Lowercase | Operator::Uppercase | Operator::SwapCase => {
+                    unreachable!("case operators use their prefix")
+                }
             }));
             keys
         } else {
@@ -192,7 +228,8 @@ impl Editor {
                     op: Operator::Change,
                     ..
                 }
-        ) {
+        ) && insert_complete
+        {
             keys.extend_from_slice(&insert);
             keys.push(Key::Escape);
         }
@@ -211,7 +248,10 @@ fn command_keys(command: Command, search: Option<&str>) -> Vec<Key> {
         | Command::StartSearch {
             register, count, ..
         } => (register, count),
-        Command::EnterInsert { count, .. } | Command::Replace { count, .. } => (None, count),
+        Command::EnterInsert { count, .. }
+        | Command::Replace { count, .. }
+        | Command::Join { count, .. }
+        | Command::SwapCase { count } => (None, count),
         _ => unreachable!("change command"),
     };
     let mut text = String::new();
@@ -225,10 +265,13 @@ fn command_keys(command: Command, search: Option<&str>) -> Vec<Key> {
     match command {
         Command::StartSearch { forward, op, .. } => {
             if let Some(op) = op {
-                text.push(match op {
-                    Operator::Delete => 'd',
-                    Operator::Change => 'c',
-                    Operator::Yank => 'y',
+                text.push_str(match op {
+                    Operator::Delete => "d",
+                    Operator::Change => "c",
+                    Operator::Yank => "y",
+                    Operator::Lowercase => "gu",
+                    Operator::Uppercase => "gU",
+                    Operator::SwapCase => "g~",
                 });
             }
             text.push(if forward { '/' } else { '?' });
@@ -241,18 +284,23 @@ fn command_keys(command: Command, search: Option<&str>) -> Vec<Key> {
             text.push('r');
             text.push(replacement);
         }
+        Command::SwapCase { .. } => text.push('~'),
+        Command::Join { spaces, .. } => text.push_str(if spaces { "J" } else { "gJ" }),
         Command::DeleteChar { .. } => text.push('x'),
         Command::Put { before, .. } => text.push(if before { 'P' } else { 'p' }),
         Command::EnterInsert { entry, .. } => text.push(entry.key()),
         Command::Operate { op, target, .. } => {
-            let op = match op {
-                Operator::Delete => 'd',
-                Operator::Change => 'c',
-                Operator::Yank => 'y',
+            let (prefix, line_key) = match op {
+                Operator::Delete => ("d", 'd'),
+                Operator::Change => ("c", 'c'),
+                Operator::Yank => ("y", 'y'),
+                Operator::Lowercase => ("gu", 'u'),
+                Operator::Uppercase => ("gU", 'U'),
+                Operator::SwapCase => ("g~", '~'),
             };
-            text.push(op);
+            text.push_str(prefix);
             match target {
-                Target::Line => text.push(op),
+                Target::Line => text.push(line_key),
                 Target::Motion(Motion::Mark { name, linewise }) => {
                     text.push(if linewise { '\'' } else { '`' });
                     text.push(name);

@@ -263,6 +263,9 @@ fn render_status(editor: &Editor, frame: &mut Frame) {
     }
     let status = editor.message().map(|message| {
         let mut text: String = message.chars().filter(|c| !c.is_control()).collect();
+        if editor.readonly_insert_warning_visible() {
+            text.insert_str(0, "-- INSERT -- ");
+        }
         match editor.message_acknowledgement() {
             Some(rv_engine::MessageAcknowledgement::Continue) => text.push_str("（Enterで続行）"),
             Some(rv_engine::MessageAcknowledgement::Quit) => text.push_str("（Enterで終了）"),
@@ -278,6 +281,7 @@ fn render_status(editor: &Editor, frame: &mut Frame) {
     let recording = editor
         .recording_register()
         .map(|name| format!("recording @{name}"));
+    let insert = (editor.mode() == rv_engine::Mode::Insert).then_some("-- INSERT --");
     let visual = editor.visual_selection().map(|(_, _, kind)| {
         let mode = if kind == rv_engine::VisualKind::Line {
             "-- VISUAL LINE --"
@@ -297,6 +301,7 @@ fn render_status(editor: &Editor, frame: &mut Frame) {
                 .as_deref()
                 .map(|text| ("", text, !editor.message_keeps_text_cursor()))
         })
+        .or_else(|| insert.map(|text| ("", text, false)))
         .or_else(|| visual.as_deref().map(|text| ("", text, false)))
         .or_else(|| recording.as_deref().map(|text| ("", text, false)));
     if let Some((prompt, command, cursor_at_status)) = content.filter(|_| cols > 0 && rows > 0) {

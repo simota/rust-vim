@@ -28,7 +28,14 @@ impl Editor {
             self.execute_motion(crate::Motion::FirstNonBlank, None);
         }
         let before = self.windows[self.active_window].cursor;
-        self.operate_line_range(op, lines.start, lines.end, register, before);
+        self.operate_line_range_record(
+            op,
+            lines.start,
+            lines.end,
+            register,
+            before,
+            crate::operator::OperatorContext::Ex,
+        );
         if op == Operator::Delete && !empty {
             let id = self.windows[self.active_window].buffer;
             let start = Pos {

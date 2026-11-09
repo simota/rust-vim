@@ -2,6 +2,10 @@
 
 ## 現在
 
+Normal編集のW10保存境界を検証完了した（基点154b23a、commit準備中）。範囲/行d・c、s/C/S、r、文字/行Putの保存前待機と中断後のdot、J/gJ・gu/gU/g~/~、Rootのraw typeahead保持、Insert/W10 footerを実装した。先行40/136/184・J80/84・case96・Main60/72の失敗を保持し、元corpusを削らず正式184全状態/警告回数/4履歴値/元file、J84/case108、72Main/Native全phase/保存/ISIG/端末復元が一致。最新全gate80494は1519 Rust/失敗0/ignore0・fmt/clippy・全targets/拡張有効無効/releaseでterminal0。source690/binary262を固定した正式7群native75781/pty47628/input26355/history3247/editing65493/readonly47813/case-raw6794は全て元handleでterminal0。最終監査53781はPASSED_NORMAL_READONLY_EDITS_COMPONENT_GATES/errors=[]/pending=[]、旧197testfile・旧Root assert・元CI全行/順序・既存全Python corpus・依存・人待ち/意図的差異を保持。次はEx行d/m/tのW10境界（独立Native16と同条件baseline16の12差を/tmpへ保持）。特殊「.」Put・ブロック全条件、他W10/read/filter・長い出力/resize、ファイルMVP/M3-M5/latest clone releaseは未完了で全goal active/PARTIAL。今回性能/fuzzの新計測とは数えない。
+
+前段（154b23a）:
+
 履歴情報footer/Ex ACKの80×24基本表示と:undo番号を検証完了した（基点1bee474）。Nativeのentry件数/header/日時とEx/Normal別の連続報告、W10後の背景/ACK/globalを実装した。先行Main44のACK後2差・番号248のcolon8差を保持して修正し、元入力を削らず正式44実端末対/248全状態が一致した。全gate67039は1486 Rust/失敗0/ignore0・fmt/clippy・全targets/拡張有効無効/release成功。source680/binary262を固定した正式6群UI22089/history97341/input70325/editing60009/readonly64101/input-state91534は全て元handleでterminal0、旧履歴490/410/191・undo809/Normal1288/mapping591・global969/置換963/確認480・readonly60/132/206/140/176/60・履歴54保存/置換30PTY/日時33と入力/silentを検証した。/tmp/rust-vim-history-report-audit.jsonはPASSED_HISTORY_REPORT_COMPONENT_GATES/errors=[]/pending=[]、旧193testfileはNative画面に基づくACK期待値1箇所の訂正と追加以外を保持し、元CI全列/依存/人待ち/意図的差異も保持。次はNormal編集のW10保存境界で、Native20操作×通常/実SIGINTの40観測を/tmpへ用意した。readonly長出力/折返し/resize、他W10・M3-M5/latest clone releaseは未完了、全goal active/PARTIAL。今回性能/fuzzの新計測とは数えない。
 
 前段（1bee474）:
@@ -3901,3 +3905,44 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 
 - 正式input70325/editing60009/readonly64101/input-state91534も元handleでterminal0まで回収し、全6正式群が完走した。最終監査26404はPASSED_HISTORY_REPORT_COMPONENT_GATES/errors=[]/pending=[]、source680/binary262固定後不変。元193Rust testfile・既存全Python corpus/入力/assert、CIの既存全行/順序、依存、既知差異/人待ちを保持した。Readonly historyの通常完了ACKだけは、保存済みNative206と独立composition/Main44が示す期待へ訂正し、元の本文/履歴/!pending/stale assertをACK後に全て保持した。
 - 最終reviewでCoreの中立metadata/10entry再利用、実headerと仮想番号の区別、absoluteの0原点/完全一致/不在、Ex連続とNormal最新表示、W10背景とglobal抑制/境界、要求ID/現在buffer/入力所有/日時error/stale、ACK時のmessage解除とbar cancel時のcolon保持を確認した。Engineへ時計I/Oは追加せず既存Root formatterを使用する。長いreadonly出力/resize/任意Ex出力混在は今回完了範囲へ含めない。
+
+
+### Normal編集のW10境界（154b23a後、実装中）
+
+- coding-exploreで既存operator.rsのregister記録→Buffer::apply、delete.rsのrのcount検査→apply、put.rsの最初のundo保存を確認した。xのReadonlyIntent::Deleteを先例に、再開時にregister記録を二重にせず、結果範囲と入力/要求IDを保持して保存直前へ戻す。replaceはcount不成立では警告せず、putはNative同様SIGINTでも適用する。Nativeのu_save失敗はentryなしheaderを残すため、save_undo_linesではなく既存save_undo_headerを使う。
+- 新scripts/differential-readonly-normal-edits.pyはNative40と同じ20操作×通常/SIGINTを使い、全register/mark/cursor/modified/4履歴値/警告回数/元fileを比較する。先行46833は全40中38不一致でterminal1、dot2例だけ既存x経路で一致した。元40入力とassertを保持し、未実装J/大小文字変換を既知差異や人待ちへ移さない。
+
+- 新Engine4testはw10-normal-edits-engine-redで全4実失敗/terminal101。operate_range/line_rangeのNormal/Ex/Resume contextを明示し、register記録後から既存範囲を保留して再開時に二重記録しない。既存Ex行APIはEx contextのままにし、未接続のEx待機をNormalの途中状態として扱わない。rはcountの成立後、putは最初のundo保存前で待つ。finish_changeは待機中のoperator/Insert/dot情報を消費しない。
+- 11944/23074（Engine新4/5+旧16）と38493（Driver build）はterminal0。C/Sの先行alias testはterminal101→c$/cc経路へ接続してgreen。99029（同じ元40）はterminal1だが28状態/警告回数は全一致し、12差はJ/2J/~/guw/gUw/g~~の未実装だけになった。/tmp/rust-vim-w10-normal-edits-second-failed40.jsonへ保持。Clippy3957はterminal0、workspace53850は新5込み1491 Rustでterminal0だった。
+- 同じ40を先頭に保持し、インデント/日本語/空行/空bufferと逆向き範囲の96を追加した136へ拡張した。36998（expanded-first）はterminal1で24差、/tmp/rust-vim-w10-normal-edits-expanded-failed136.jsonへ全資料を保持。うち12は元の未実装操作、12は末尾UTF8 byteのmark、空行d$の不要保存/警告、空ciwのregister、空buffer p/P中断の差。新mark/empty delete/empty put testの先行実失敗を保持し、Inclusive markは終端書記素の末尾byte、空行のInclusive deleteは保存不要、putはBUFEMPTY/レジスタ種別で2回目の保存失敗を分けるよう修正した。
+- 79123（Native文字/行レジスタp/P8観測）はterminal0、文字単位p/PのSIGINTは本文を変えず、非空bufferへの行単位pは実行する。空bufferも同じ規則だと推測せずNative C register.c/do_putのu_save分岐と元136の失敗で確認した。Readonly putの操作marksは警告前に記録する。
+- :enew後のNative空buffer changeの初回22107はInsert未終了のため観測queryが本文へ入りterminal1。fixtureのcommand末尾へEscapeを追加し、20879はcc/cw/c$/ciw×通常/SIGINTの8観測でterminal0。全てseq1/未変更、registerは未設定、成功時操作markは先頭、中断時は未設定を確認した。先行Engine testを実失敗にし、低水準Editorの論理emptyでもChangeは警告/undo保存するよう修正。83183は新10+旧16でterminal0。
+- 38959（同136の再比較）は継続中で、現時点77観測まで元の未実装12以外に差なし。最新ソースの全workspace42620とClippy thirdを追跡中。正式freeze/CI追加/監査/commitは未実施。元136入力を削らず、J/大小文字変換の実装、文字/ブロック/特別registerのput境界、Visual/検索演算/空範囲/生成入力・実Mainの追加照合も続ける。全goal active/PARTIAL。
+
+- 38959（expanded-second）は元handleでterminal1、136中124全状態一致・未実装6操作の通常/SIGINT12差だけになった。/tmp/rust-vim-w10-normal-edits-expanded-second-failed136.jsonへ全観測を保持し、先行136の入力リストと同一である。新規空buffer変更前のDriver build-secondによる予備照合であり、最新ソースの正式全136成功とは扱わない。
+- 最新sourceの42620（全workspace）は元handleでterminal0、1496 Rust/失敗0/ignore0。52336（Clippy third）もterminal0、fmt/diff whitespace検査も成功。:enewのcc/cw/c$/ciwの警告とentryなし/ありheaderを新Engine10の一部で検証した。正式Main build、全build gate、旧corpusの固定binary再実行、CI追加、監査/commitはまだ行っていない。
+- 前turnで新機能をcommitした場合と違い、今回は12件の未実装を含むWIPを保持する。J/大小文字変換を既知差異/人待ちへ移さず、元40/拡張136のassertは削除しない。現在はlive processなし。次の実装前にdocs/codex-goal.md作業指示と本progressを再読し、154b23aを基点に進める。
+
+- 前turnは範囲演算/r/putの保存前待機とNative124一致まで実装を進めたため進捗あり。J/gJはNative normal.c/nv_join・ops.c/do_joinを読み、count/indent/句末空白・dot・MarkPolicy::Joinを接続した。Engine先行3testはw10-normal-join-redでterminal101、Line.as_str未対応のcompile失敗をchars()へ訂正した後の4494は新3/旧10でterminal0。Native80の28936は12差/terminal1、/tmp/rust-vim-normal-join-first-failed80.jsonへ保持。空結合後のcursor丸めと末尾行への大きなcountでの無変更だがmodified/元cursor/.markを追加先行testで再現して修正、23785新5/旧10はterminal0。98380（同80）は全状態/履歴4値/元fileでterminal0。
+- 大小文字変換は既存のNative case table/原byte decoderを再利用し、Lower/Upper/Swapの範囲演算と単独~を追加した。caseにはregisterを書き換えず、無変更でもundoを保存し、~だけは次文字へ進む。先行3test実失敗→43655 green。検索付きcaseのdotは旧prefix分岐がpanicしたため新testで実失敗を保持し、gu/gU/g~を保存して29053 green。Case96の93585は10差/terminal1、/tmp/rust-vim-normal-case-first-failed96.jsonへ保持。UTF8 ß→SS、Exclusive終端の前文字先頭、行単位case後cursor0とPC markを先行testで再現して修正。53582は元96を先頭に検索/dot12を加えた108で全状態/履歴4値/元file terminal0。unused importのClippy失敗65532も保持、83839は修正後terminal0。workspace64832は1507 Rust/失敗0/ignore0でterminal0。
+- 98789（同じ元136）は全状態/警告回数/4履歴値/元fileでterminal0。文字/名前付き/黒穴register、Visual d/c、検索演算、:normal!/global/mappingを48追加した184の6636は5差でterminal1。/tmp/rust-vim-w10-normal-edits-expanded-first-failed184.jsonへ保持。検索演算はEnter経路で保留した警告Effectの取り出しがなく、黒穴xはyankしないのにmarkを記録していた。新test2の実失敗→Editor::handle出口で未配送warningを一度だけ取り出し、_xのyank mark記録を抑止して13658 green。88226の同184は全状態/警告回数/履歴4値/元fileがterminal0。
+- Main60の61345は26差/terminal1で、6観測はSIGQUIT後のchange入力が失われ保存へ進まないtimeoutだった。/tmp/rust-vim-w10-normal-edits-main-first-failed60.jsonへ全60/raw/errorを保持。22110の実FIONREAD probeはNativeの警告中tty queue0/Main2で、後続Z<Esc>がMainの1byte readerに残りSIGQUITで消えることを証明した。red log w10-quit-prefetch-probeはqueue0/2・保存Z/空を保持する。新Root testは最初--bin指定で0testのvoidだったため成功扱いせず、--lib-redで未実装APIのcompile失敗を確認した。警告前に既存raw typeaheadだけを保持して1byteずつ後でdecodeし、SIGINTは破棄/SIGQUITは保持する。Root4213は新1を含む31test terminal0、35835のgreen実probeはqueue0/0・保存Z/双方となった。EOF時も未完UTF8を配送する新testは17415で実失敗、1214の修正後32testがterminal0。
+- Main60の表示差は行数変化の報告/Insert文字入力でW10が消えることと、全行削除のNo lines footerだった。新先行testを実失敗にし、変更箇所でfooterを置き換え、実際に完了したSIGINTのlinewise putでも末尾でW10を戻さないよう修正した。Native bare Escapeの既定1000ms timeout中の中間Frameを完了Frameと混同しないため、同じ入力/信号/ISIG時間assert/10秒期限を保持したまま、Escapeを含む通常/QUITだけframe前に1.1秒待つ。失敗60は消さず保持した。
+- 8216の同60Main/Native対は全during/post/ACK後screen/cursor・save/source・1002ms/実SIGINT/QUIT・端末復元でterminal0。20715の既存基本13もterminal0。最新Root EOF変更前の予備Main buildであり正式freezeとは分ける。全gate/旧corpus再実行/CI追加/監査/commitは未実施で全goal active/PARTIAL。
+
+- 10059（all-gates-first）は元handleでterminal0。1513 Rust/失敗0/ignore0・fmt/clippy・alltargets/allfeatures/no-default/release・Main/examples全buildが成功。Core/EngineへのI/O追加や依存追加はない。Root prefetchは警告を待つ前のraw byteだけを保存し、以降のterminal option更新を尊重するため後で1byteずつdecodeする。NOFLSH等の端末flagは変えない。
+- 入力途中のInsert footerを閉じてから正式freezeする。新View testはw10-insert-footer-view-redで実assert失敗（空footerとNative -- INSERT -- の差）→greenでterminal0。既存messageの優先度は保ち、message/commandがなければInsert footerを表示する。元Main60を全て先頭に保持し、i/a/o/OのX入力後のInsert画面と、その後のEscape復帰を12対追加して72にした。元の入力/信号/時間/画面/保存assertを削除しない。最新全gate secondを実行し、新Mainを用いて72を予備照合する。
+
+- 最新Insert footerの予備Main72の53845は元handleでterminal0。先行72の8差はNative edit.cのshowmode/change_warningと実画面に従い、typed i/aは待機前から文字入力中まで「-- INSERT -- W10...」を保持、o/Oは通常Insert footer、SIGINT時はmode/footerを消すよう修正した。新規View oracleの訂正であり、既存committed testは変更しない。workspace31717は1516/ignore0、Clippy32995もterminal0。
+- Jのcount補正後のdotを4例追加し、元80を先頭に保持した84の29890は4差/terminal1。Native nv_joinはremainingへ補正してからredoを準備するため、保留Commandには元countを保ち、redoには有効countを保存した。新単体testを実失敗→green、88141（w10-normal-join-clamped-green）は同84全状態/4履歴値/元fileでterminal0。先行84失敗は/tmp/rust-vim-normal-join-clamped-first-failed84.jsonへ保持する。
+- 中断後の新しいdotを独立Native8+4観測で確認した。dd/dw/J/~/gu/gUは中断したCommandをredoへ残すがrは以前のredoを保つ。cc/cw/sの中断後dotは新しいInsert入力を待つ。新Engine2testを実失敗にし、変更記録にInsert完了flagを加え、中断Commandを入力cancel前に確定する。46458（w10-interrupted-redo-green）は新17/Join6/Case6/旧16がterminal0、2359（最新Driver/Main build）もterminal0。
+- 80494（w10-normal-edits-all-gates-final）は元handleでterminal0。1519 Rust/失敗0/ignore0、fmt/clippyと全8build/test gateが成功した。CIへ新Normal編集差分/実端末/J/Caseの4行だけを追加し、source690/binary262を固定した正式7群を開始。旧test/corpus/assert/閾値は削らず、完走・監査前には成功と扱わない。
+
+- 正式freeze中に、次の未接続Ex行境界の独立Native16を/tmpだけで採取した。27086（w10-ex-line-native-first）は元handleでterminal0。deleteはSIGINTで本文を変えず空headerを残し、copyは実行、moveは最初の0行保存と複製を実行してから2回目の元行保存で停止し、複製が残る。yank/no-op moveは警告不要。Native ex_cmds.c do_move/ex_copyのu_save分岐も一致した。この観測をEngine実装成功とは扱わず、正式Normal7群が終わるまでsource/binaryは変更しない。
+
+- 正式Native75781は元handleでterminal0。184全状態/警告回数/4履歴値/元file、J84・case108も全一致した。Main新72も同じ固定binaryで全phase/実保存/ISIG時間/端末復元が成功し、PTY群は旧corpusを続行中。
+- 次component用/tmpのEx16 baseline先行比較は、NativeとDriverに別file pathを使ったため% registerだけの差を無警告4にも作っていた。全失敗資料を/tmp/rust-vim-w10-ex-line-baseline-first-invalid-path16.jsonへ保持し、Native観測の元pathをDriverへ同一条件で渡した。% registerのassertは除かず、訂正fixtureの再比較もterminal1となることを確認した。Normal正式7群のcorpus/ソースには変更していない。
+
+- 正式全7群を元handleでterminal0まで回収した。184/J84/case108、新72/旧基本13/旧置換30/旧履歴表示44/旧undo7、undo809/Normal1288/mapping591・input47/mapping/silent、absolute248/数値保存490/時刻410/undolist191・日時33/実保存54、global969/置換963/確認480/Visual原byte128、readonly60/132/206/140/176/60、拡張UTF8置換2890/原byte全状態120/原bytePTY48/大小文字12buffer・10save・既存意図的拒否2が成功した。
+- 最終監査53781はPASSED_NORMAL_READONLY_EDITS_COMPONENT_GATES/errors=[]/pending=[]。source690/binary262は固定後不変、旧197Rust testfile・Root内の全既存assertを保持（新field初期化だけを追加）、既存全Python script・元CI全行/順序・Cargo/lock・人待ち/意図的差異も保持した。33新RustはEngine17+Join6+Case6+View2+Root2。先行失敗と元入力のprefix一致、独立FIONREADと中断後dotのNative8+4も監査した。
+- 最終reviewで、警告前register/markと再開時の非重複、Normal/Ex context、stale request/buffer、空範囲/UTF8終端byte、0行保存と正サイズ保存の中断差、Jの有効countと元再開Command、未完了Insertとdot、SIGINT破棄/SIGQUIT保持とraw decode/EOF、mode/footerの寿命を確認した。依存やEngine内I/Oを追加せず、テスト/閾値を弱めない。完了scopeは今回の選定Normal状態/80x24表示であり、W10全体/M3全体/latest clone releaseの達成へ広げない。

@@ -31,6 +31,8 @@ pub use shell::{FilterResult, ShellIoMode, ShellIoOptions, shell_status_message}
 mod line_operation;
 mod line_transfer;
 pub use line_transfer::LineTransfer;
+mod normal_case;
+mod normal_join;
 mod operator;
 mod operator_motion;
 mod text_object;
@@ -332,6 +334,7 @@ pub struct Editor {
     readonly_message_preview: Option<readonly_warning::ReadonlyPreview>,
     history_report: Option<history_report::HistoryReport>,
     readonly_history_lines: Option<Vec<String>>,
+    readonly_insert_warning: bool,
     readonly_warned: std::collections::HashSet<BufferId>,
     pending_ex: Option<ex::PendingEx>,
     pending_shell: Option<shell::PendingShell>,
@@ -442,6 +445,7 @@ impl Default for Editor {
             readonly_message_preview: None,
             history_report: None,
             readonly_history_lines: None,
+            readonly_insert_warning: false,
             readonly_warned: std::collections::HashSet::new(),
             pending_ex: None,
             pending_shell: None,
@@ -608,6 +612,9 @@ impl Editor {
         self.sync_undo_time();
         let mode = self.mode;
         let mut effects = self.handle_event(event);
+        if let Some(effect) = self.take_readonly_warning_effect("") {
+            effects.push(effect);
+        }
         self.activate_history_report();
         if let Some(effect) = self.take_history_report_effect("") {
             effects.push(effect);

@@ -1553,3 +1553,12 @@ Rootの待機は通常入力を読まずに1002ms待ち、一時的なSIGINT/SIG
 - Ex連続undoは複数行の報告とACKを持ち、normal!やtypedの連続undoは最後の報告を残す。Readonly warningが先行する場合はnormal!後もACKを保持する。背景は最初の報告前のbuffer/cursor/viewportを所有し、ACK後には現在の本文へ戻す。Nativeの実CTTY composition観測に従う。
 - :undo {番号}は0を原点、正数を完全一致で探索し、不在をE830とする。earlier/laterの近傍探索へ置き換えない。番号指定時のafter header優先もNative u_undo_endのabsolute規則へ合わせる。不在かつbarありの入力は後続を取り消し、直前のcolon registerを保持する。
 - この変更の実端末比較は80x24である。長いreadonly出力の折返し/ページング/resize、任意のEx出力混在を検証済みと扱わない。見直し条件はそれらのNative画面の追加反例。
+
+
+### Normal編集のW10保存境界とredo
+
+- 範囲演算は警告前にregisterと操作markを記録し、解決済み範囲を所有して再開する。再開時はregisterを二重記録しない。Ex行APIは別contextを保ち、未接続のEx警告をNormal待機として扱わない。rはcount成立後に警告し、空行d$は保存不要。Native u_save失敗が残すentryなしheaderを保持する。
+- Putの中断はregister種別と保存箇所で分ける。非空bufferへの行単位Putは適用し、文字/ブロック/空bufferへのPutは2回目の正サイズ保存で停止する。特殊「.」の経路とブロック全条件は今回の新184の検証scopeへ含めず、後続の独立比較で確認する。
+- 中断したdd/dw/J/~/gu/gUはredoへ残す一方、rは以前のredoを保つ。未完了のChangeをdotしたら新しいInsert入力を待つため、完了した空Insertと未完了Insertをflagで区別する。JのredoはNative nv_joinで補正した有効countを記録するが、警告後の元Command再開には補正前のcountを使う。
+- Rootは警告前に既に到着したraw typeaheadだけを先読みし、SIGINT時に捨て、SIGQUIT時に保つ。待機中は読み進めず、後続の:setによるdecode規則を尊重するため再開後は1byteずつ渡す。FIONREAD独立probeのNative0/Main2とSIGQUIT保存差、および修正後双方0/保存一致に基づく。端末NOFLSHは変更しない。
+- typed i/aのshowmodeとW10を併記し、行数変化/Insert入力/終了によるfooter寿命をNative実画面へ合わせる。比較は80x24の選定72対で、長い出力/resize/他Ex/read/filter・W10全体の完了ではない。見直し条件は未検証経路からの新しいNative反例。

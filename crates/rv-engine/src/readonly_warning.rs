@@ -34,6 +34,28 @@ pub(super) enum ReadonlyIntent {
         count: u32,
         register: Option<crate::RegisterName>,
     },
+    CaseRange {
+        op: crate::Operator,
+        result: crate::MotionResult,
+    },
+    OperateRange {
+        op: crate::Operator,
+        result: crate::MotionResult,
+        register: Option<crate::RegisterName>,
+        numbered: bool,
+    },
+    OperateLines {
+        op: crate::Operator,
+        first: usize,
+        end: usize,
+        register: Option<crate::RegisterName>,
+        undo_start: rv_core::Pos,
+    },
+    Put {
+        before: bool,
+        count: u32,
+        register: Option<crate::RegisterName>,
+    },
     Join {
         lines: Range<usize>,
         flags: String,
@@ -85,10 +107,24 @@ impl Editor {
         }
     }
 
+    pub(super) fn clear_readonly_after_line_change(&mut self, before: usize) {
+        if before != self.buffer().line_count() && self.message.as_deref() == Some(READONLY_WARNING)
+        {
+            self.message = self
+                .buffer()
+                .is_empty_buffer()
+                .then(|| "--No lines in buffer--".into());
+            self.command_line_echo = None;
+        }
+    }
+    pub fn readonly_insert_warning_visible(&self) -> bool {
+        self.readonly_insert_warning && self.message.as_deref() == Some(READONLY_WARNING)
+    }
     pub fn message_keeps_text_cursor(&self) -> bool {
         self.pending_readonly.is_none()
             && (self.history_message_keeps_text_cursor()
-                || self.message.as_deref() == Some(READONLY_WARNING))
+                || self.message.as_deref() == Some(READONLY_WARNING)
+                || self.message.as_deref() == Some("--No lines in buffer--"))
     }
 
     pub(super) fn defer_normal_readonly(&mut self, command: Command) -> Option<Vec<Effect>> {
@@ -121,6 +157,21 @@ impl Editor {
             return None;
         }
         let request = self.readonly_warning_request()?;
+        self.readonly_insert_warning = matches!(
+            command,
+            Command::EnterInsert {
+                entry: crate::InsertEntry::Insert
+                    | crate::InsertEntry::Append
+                    | crate::InsertEntry::FirstNonBlank
+                    | crate::InsertEntry::End,
+                ..
+            }
+        ) && self.global.is_none()
+            && self.normal_frames.is_empty()
+            && (self
+                .current_input
+                .is_none_or(|input| input.source == crate::KeySource::Typed)
+                || self.input.iter().next().is_none());
         self.suspend_readonly(request, ReadonlyIntent::Normal(command), true);
         Some(vec![Effect::WarnReadonly { request }])
     }
@@ -145,6 +196,7 @@ impl Editor {
             .next_request
             .checked_add(1)
             .expect("request ID overflow");
+        self.readonly_insert_warning = false;
         self.message = Some(READONLY_WARNING.into());
         Some(RequestId(self.next_request))
     }
@@ -261,6 +313,10 @@ impl Editor {
             task.intent,
             ReadonlyIntent::Normal(_)
                 | ReadonlyIntent::Delete { .. }
+                | ReadonlyIntent::CaseRange { .. }
+                | ReadonlyIntent::OperateRange { .. }
+                | ReadonlyIntent::OperateLines { .. }
+                | ReadonlyIntent::Put { .. }
                 | ReadonlyIntent::History { normal: true, .. }
         );
         let in_global = self.global.is_some();
@@ -275,9 +331,28 @@ impl Editor {
                 task.intent,
                 ReadonlyIntent::Normal(_)
                     | ReadonlyIntent::Delete { .. }
+                    | ReadonlyIntent::CaseRange { .. }
+                    | ReadonlyIntent::OperateRange { .. }
+                    | ReadonlyIntent::OperateLines { .. }
+                    | ReadonlyIntent::Put { .. }
                     | ReadonlyIntent::History { normal: true, .. }
             );
             let mut preview = report_background.take();
+            let insert_entry = matches!(
+                task.intent,
+                ReadonlyIntent::Normal(Command::EnterInsert { .. })
+            );
+            let put = matches!(task.intent, ReadonlyIntent::Put { .. });
+            let old_line_count = self.buffer().line_count();
+            let keep_redo = matches!(
+                task.intent,
+                ReadonlyIntent::Normal(Command::Join { .. } | Command::SwapCase { .. })
+                    | ReadonlyIntent::Delete { .. }
+                    | ReadonlyIntent::Put { .. }
+                    | ReadonlyIntent::CaseRange { .. }
+                    | ReadonlyIntent::OperateRange { .. }
+                    | ReadonlyIntent::OperateLines { .. }
+            );
             let mut action_effects = Vec::new();
             match task.intent {
                 ReadonlyIntent::Normal(command) => {
@@ -286,6 +361,45 @@ impl Editor {
                         Command::EnterInsert { .. } | Command::Undo { .. } | Command::Redo { .. }
                     ) {
                         action_effects.extend(self.execute_normal_command(command));
+                    } else if matches!(
+                        command,
+                        Command::Replace { .. } | Command::Join { .. } | Command::SwapCase { .. }
+                    ) {
+                        let cursor = self.windows[self.active_window].cursor;
+                        self.with_context_marks(|buffer| buffer.save_undo_header(cursor));
+                    }
+                }
+                ReadonlyIntent::Put {
+                    before,
+                    count,
+                    register,
+                } => {
+                    self.interrupt_readonly_put(before, count, register);
+                    self.check_pcmark();
+                    self.finish_change();
+                }
+                ReadonlyIntent::CaseRange { .. } => {
+                    let cursor = self.windows[self.active_window].cursor;
+                    self.with_context_marks(|buffer| buffer.save_undo_header(cursor));
+                }
+                ReadonlyIntent::OperateRange { .. } => {
+                    let cursor = self.windows[self.active_window].cursor;
+                    self.with_context_marks(|buffer| buffer.save_undo_header(cursor));
+                }
+                ReadonlyIntent::OperateLines {
+                    op,
+                    first,
+                    undo_start,
+                    ..
+                } => {
+                    self.with_context_marks(|buffer| buffer.save_undo_header(undo_start));
+                    if op == crate::Operator::Delete {
+                        let id = self.windows[self.active_window].buffer;
+                        let start = rv_core::Pos {
+                            line: first,
+                            byte: undo_start.byte,
+                        };
+                        self.buffers[id].set_operation_marks(start, start);
                     }
                 }
                 ReadonlyIntent::ExUndo => self.undo_changes(false, 1, true),
@@ -307,6 +421,14 @@ impl Editor {
                     preview = Some(self.interrupt_readonly_substitute_confirmation(*task));
                 }
             }
+            if keep_redo {
+                self.finish_change();
+            }
+            let line_message = if insert_entry {
+                Some(None)
+            } else {
+                (put && old_line_count != self.buffer().line_count()).then(|| self.message.clone())
+            };
             let report = if report_command {
                 self.history_report.take()
             } else {
@@ -340,7 +462,7 @@ impl Editor {
                 self.message_acknowledgement =
                     Some(crate::MessageAcknowledgement::ReadonlyInterrupt);
             } else {
-                self.message = Some(READONLY_WARNING.into());
+                self.message = line_message.unwrap_or_else(|| Some(READONLY_WARNING.into()));
                 if report_command {
                     self.restore_history_report_message();
                 }
@@ -376,6 +498,58 @@ impl Editor {
             }
             ReadonlyIntent::Delete { count, register } => {
                 self.resume_delete_char(count, register);
+                self.check_pcmark();
+                self.finish_change();
+                Ok(Vec::new())
+            }
+            ReadonlyIntent::CaseRange { op, result } => {
+                self.case_range(op, result);
+                self.check_pcmark();
+                self.finish_change();
+                Ok(Vec::new())
+            }
+            ReadonlyIntent::OperateRange {
+                op,
+                result,
+                register,
+                numbered,
+            } => {
+                self.operate_range_record(
+                    op,
+                    result,
+                    register,
+                    numbered,
+                    crate::operator::OperatorContext::Resume,
+                );
+                self.check_pcmark();
+                self.finish_change();
+                Ok(Vec::new())
+            }
+            ReadonlyIntent::OperateLines {
+                op,
+                first,
+                end,
+                register,
+                undo_start,
+            } => {
+                self.operate_line_range_record(
+                    op,
+                    first,
+                    end,
+                    register,
+                    undo_start,
+                    crate::operator::OperatorContext::Resume,
+                );
+                self.check_pcmark();
+                self.finish_change();
+                Ok(Vec::new())
+            }
+            ReadonlyIntent::Put {
+                before,
+                count,
+                register,
+            } => {
+                self.put(before, count, register);
                 self.check_pcmark();
                 self.finish_change();
                 Ok(Vec::new())

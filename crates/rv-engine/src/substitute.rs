@@ -671,6 +671,30 @@ impl Editor {
 }
 
 pub(super) fn lowercase_text(text: &ByteText) -> ByteText {
+    convert_case_text(text, |c| case::Case::Lower.convert(c), false)
+}
+pub(super) fn operator_case_text(text: &ByteText, op: crate::Operator) -> ByteText {
+    convert_case_text(
+        text,
+        |c| {
+            let upper = case::Case::Upper.convert(c);
+            let lower = case::Case::Lower.convert(c);
+            if upper != c || c == '\u{df}' {
+                if op == crate::Operator::Lowercase {
+                    c
+                } else {
+                    upper
+                }
+            } else if lower != c && op != crate::Operator::Uppercase {
+                lower
+            } else {
+                c
+            }
+        },
+        op == crate::Operator::Uppercase,
+    )
+}
+fn convert_case_text(text: &ByteText, convert: impl Fn(char) -> char, sharp_s: bool) -> ByteText {
     fn scalar(bytes: &[u8], at: usize) -> (u32, usize) {
         let first = bytes[at];
         let width = match first {
@@ -709,7 +733,12 @@ pub(super) fn lowercase_text(text: &ByteText) -> ByteText {
     while remaining > 0 && at < bytes.len() {
         remaining = remaining.saturating_sub(composing_width(&bytes, at));
         let (before, width) = scalar(&bytes, at);
-        let after = char::from_u32(before).map_or(before, |c| case::Case::Lower.convert(c) as u32);
+        if sharp_s && before == 0xdf {
+            bytes.splice(at..at + width, b"SS".iter().copied());
+            at += 2;
+            continue;
+        }
+        let after = char::from_u32(before).map_or(before, |c| convert(c) as u32);
         if before != after {
             if before < 0x80 && after < 0x80 {
                 // Native swapcharのASCII経路は元の先頭byteだけを書き換える。

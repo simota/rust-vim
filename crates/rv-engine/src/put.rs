@@ -1,15 +1,51 @@
 use crate::{Editor, RegisterKind, RegisterName};
 use rv_core::{Edit, MarkPolicy, Pos, Transaction};
 impl Editor {
+    pub(super) fn interrupt_readonly_put(
+        &mut self,
+        before: bool,
+        count: u32,
+        register: Option<RegisterName>,
+    ) {
+        let name = register.unwrap_or_else(|| RegisterName::new('"').unwrap());
+        let empty =
+            self.buffer().line_count() == 1 && self.buffer().line_content(0).unwrap().is_empty();
+        let stop = if name.as_char() == '_' {
+            true
+        } else if let Some(value) = self.register(name) {
+            value.kind != RegisterKind::Linewise || empty
+        } else {
+            false
+        };
+        if stop {
+            let pos = self.windows[self.active_window].cursor;
+            self.with_context_marks(|buffer| buffer.save_undo_lines(pos.line + 1, 0, pos));
+        } else {
+            self.put(before, count, register);
+        }
+    }
     pub(super) fn put(&mut self, before: bool, count: u32, register: Option<RegisterName>) {
         let name = register.unwrap_or_else(|| RegisterName::new('"').unwrap());
         if name.as_char() == '.' {
             self.put_last_insert(before, count);
             return;
         }
+        let old_line_count = self.buffer().line_count();
         let pos = self.windows[self.active_window].cursor;
         let id = self.windows[self.active_window].buffer;
         self.buffers[id].set_operation_marks(pos, pos);
+        if let Some(request) = self.readonly_warning_request() {
+            self.suspend_readonly(
+                request,
+                crate::readonly_warning::ReadonlyIntent::Put {
+                    before,
+                    count,
+                    register,
+                },
+                false,
+            );
+            return;
+        }
         self.with_context_marks(|buffer| buffer.save_undo_lines(pos.line + 1, 0, pos));
         let value = if name.as_char() == '_' {
             Some(crate::Register {
@@ -110,6 +146,7 @@ impl Editor {
                 let insertion = Pos { byte, ..pos };
                 let Some(start) = self.buffer().pos_to_byte(insertion) else {
                     self.put_partial_charwise(insertion, pos, text);
+                    self.clear_readonly_after_line_change(old_line_count);
                     return;
                 };
                 let after = if text.starts_with('\n') {
@@ -127,6 +164,7 @@ impl Editor {
             }
             RegisterKind::Blockwise { width } => {
                 self.put_block(before, count, value, width);
+                self.clear_readonly_after_line_change(old_line_count);
                 return;
             }
         };
@@ -200,6 +238,7 @@ impl Editor {
                 .unwrap_or(0);
         }
         self.set_cursor(after);
+        self.clear_readonly_after_line_change(old_line_count);
     }
 
     fn put_partial_charwise(&mut self, insertion: Pos, before: Pos, text: rv_core::ByteText) {

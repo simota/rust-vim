@@ -395,6 +395,7 @@ pub fn run(
     let input = RefCell::new(InputReader {
         raw: RawInput::open()?,
         state: InputState::default(),
+        readonly_typeahead: Default::default(),
         eof: false,
         prefer_input: true,
     });
@@ -422,7 +423,13 @@ pub fn run(
                 let mut frame = Frame::new(cols, rows);
                 Renderer::default().render(editor, &mut frame);
                 rv_tui::draw(&mut io::stdout(), None, &frame)?;
-                crate::readonly_warning::wait(&input.borrow().raw, Duration::from_millis(1002))
+                input.borrow_mut().prefetch_readonly_typeahead()?;
+                let interrupted = crate::readonly_warning::wait(
+                    &input.borrow().raw,
+                    Duration::from_millis(1002),
+                )?;
+                input.borrow_mut().finish_readonly_typeahead(interrupted);
+                Ok(interrupted)
             })();
             let _ = sender.send(result.map(|interrupted| Event::ReadonlyWarningDone {
                 request,
@@ -633,10 +640,25 @@ fn decoded_event(decoded: DecodedInput) -> Option<Event> {
 struct InputReader {
     raw: RawInput,
     state: InputState,
+    readonly_typeahead: std::collections::VecDeque<u8>,
     eof: bool,
     prefer_input: bool,
 }
 impl InputReader {
+    fn prefetch_readonly_typeahead(&mut self) -> io::Result<()> {
+        match self.raw.read_packet(Some(Duration::ZERO), 4096) {
+            Ok(RawRead::Bytes(bytes)) => self.readonly_typeahead.extend(bytes),
+            Ok(RawRead::Eof | RawRead::Timeout) => {}
+            Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
+            Err(error) => return Err(error),
+        }
+        Ok(())
+    }
+    fn finish_readonly_typeahead(&mut self, interrupted: bool) {
+        if interrupted {
+            self.readonly_typeahead.clear();
+        }
+    }
     fn resume_after_shell(&mut self, key: Option<DecodedInput>) {
         if let Some(key) = key {
             self.state.prepend(key);
@@ -653,6 +675,11 @@ impl InputReader {
         None
     }
     fn read(&mut self, wait: Option<Duration>) -> io::Result<bool> {
+        if let Some(byte) = self.readonly_typeahead.pop_front() {
+            // 後続の:setで入力規則が変わるため、保存中のbyteはまだdecodeしない。
+            self.state.push(&[byte]);
+            return Ok(true);
+        }
         if self.eof {
             return Err(io::Error::new(
                 io::ErrorKind::UnexpectedEof,
@@ -1130,6 +1157,7 @@ mod raw_tests {
         let mut reader = InputReader {
             raw: RawInput::from_fd(source).unwrap(),
             state: InputState::default(),
+            readonly_typeahead: Default::default(),
             eof: false,
             prefer_input: true,
         };
@@ -1156,6 +1184,7 @@ mod input_fairness_tests {
         let input = RefCell::new(InputReader {
             raw: RawInput::from_fd(source).unwrap(),
             state: InputState::default(),
+            readonly_typeahead: Default::default(),
             eof: false,
             prefer_input: true,
         });
@@ -1182,6 +1211,7 @@ mod shell_resume_tests {
         let mut reader = InputReader {
             raw: RawInput::from_fd(source).unwrap(),
             state: InputState::default(),
+            readonly_typeahead: Default::default(),
             eof: false,
             prefer_input: true,
         };
@@ -1206,5 +1236,63 @@ mod shell_resume_tests {
             next_event(&receiver, &sender, &input, &mut editor, false).unwrap(),
             Some(Event::Key(Key::Char('w')))
         );
+    }
+}
+
+#[cfg(test)]
+mod readonly_typeahead_tests {
+    use super::*;
+    use std::{io::Write, os::unix::net::UnixStream};
+
+    #[test]
+    fn readonly_wait_retains_raw_typeahead_for_resume_but_drops_it_on_interrupt() {
+        for interrupted in [false, true] {
+            let (source, mut peer) = UnixStream::pair().unwrap();
+            let mut reader = InputReader {
+                raw: RawInput::from_fd(source).unwrap(),
+                state: InputState::default(),
+                readonly_typeahead: Default::default(),
+                eof: false,
+                prefer_input: true,
+            };
+            peer.write_all(b"Z\x1b").unwrap();
+            reader.prefetch_readonly_typeahead().unwrap();
+            assert_eq!(
+                reader.raw.read_packet(Some(Duration::ZERO), 1).unwrap(),
+                RawRead::Timeout
+            );
+            reader.finish_readonly_typeahead(interrupted);
+            if interrupted {
+                assert!(!reader.read(Some(Duration::ZERO)).unwrap());
+                assert!(reader.key().is_none());
+            } else {
+                assert!(reader.read(Some(Duration::ZERO)).unwrap());
+                assert_eq!(reader.key(), Some(Event::Key(Key::Char('Z'))));
+                assert!(reader.read(Some(Duration::ZERO)).unwrap());
+                assert!(reader.key().is_none());
+                reader.state.expire_pending();
+                assert_eq!(reader.key(), Some(Event::Key(Key::Escape)));
+            }
+        }
+    }
+    #[test]
+    fn prefetched_eof_still_delivers_an_incomplete_character_before_closing() {
+        let (source, mut peer) = UnixStream::pair().unwrap();
+        let mut reader = InputReader {
+            raw: RawInput::from_fd(source).unwrap(),
+            state: InputState::default(),
+            readonly_typeahead: Default::default(),
+            eof: false,
+            prefer_input: true,
+        };
+        peer.write_all(&[0xc3]).unwrap();
+        drop(peer);
+        reader.prefetch_readonly_typeahead().unwrap();
+        reader.prefetch_readonly_typeahead().unwrap();
+        reader.finish_readonly_typeahead(false);
+        assert!(reader.read(Some(Duration::ZERO)).unwrap());
+        assert!(reader.state.pop().is_none());
+        assert!(reader.read(Some(Duration::ZERO)).unwrap());
+        assert_eq!(reader.state.pop(), Some(DecodedInput::InvalidByte(195)));
     }
 }

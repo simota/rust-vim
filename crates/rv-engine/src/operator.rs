@@ -1,6 +1,13 @@
 use crate::{Editor, Operator, Register, RegisterKind, RegisterName};
 use rv_core::{Edit, MarkPolicy, Pos, Transaction};
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum OperatorContext {
+    Normal,
+    Ex,
+    Resume,
+}
+
 impl Editor {
     pub(super) fn operate_motion(
         &mut self,
@@ -154,13 +161,29 @@ impl Editor {
         register: Option<RegisterName>,
         numbered: bool,
     ) {
+        if op.is_case() {
+            self.case_range(op, result);
+            return;
+        }
+        self.operate_range_record(op, result, register, numbered, OperatorContext::Normal);
+    }
+    pub(super) fn operate_range_record(
+        &mut self,
+        op: Operator,
+        result: crate::MotionResult,
+        register: Option<RegisterName>,
+        numbered: bool,
+        context: OperatorContext,
+    ) {
+        let record = context != OperatorContext::Resume;
         if result.kind == crate::MotionKind::Linewise {
-            self.operate_line_range(
+            self.operate_line_range_record(
                 op,
                 result.range.start.line,
                 result.range.end.line + 1,
                 register,
                 result.range.start,
+                context,
             );
             return;
         }
@@ -184,11 +207,12 @@ impl Editor {
         }
         let text = selected_text(self.buffer(), start, end);
         let empty = text.is_empty();
-        if op == Operator::Yank
-            || !empty
-            || (op == Operator::Change
-                && result.kind == crate::MotionKind::Inclusive
-                && self.buffer().len_bytes() > 0)
+        if record
+            && (op == Operator::Yank
+                || !empty
+                || (op == Operator::Change
+                    && result.kind == crate::MotionKind::Inclusive
+                    && !self.buffer().is_empty_buffer()))
         {
             self.registers.record_with_numbered(
                 op,
@@ -222,8 +246,51 @@ impl Editor {
             self.set_cursor(start);
             return;
         }
+        if empty && op == Operator::Delete && result.kind == crate::MotionKind::Inclusive {
+            self.set_cursor(start);
+            return;
+        }
+        if context == OperatorContext::Normal
+            && (op == Operator::Change || !empty || !self.buffer().is_empty_buffer())
+            && let Some(request) = self.readonly_warning_request()
+        {
+            if register.is_none_or(|name| name.as_char() != '_')
+                && (!empty
+                    || (op == Operator::Change
+                        && result.kind == crate::MotionKind::Inclusive
+                        && !self.buffer().is_empty_buffer()))
+            {
+                let mut last = result.range.end;
+                if result.kind == crate::MotionKind::Inclusive {
+                    last.byte = self
+                        .buffer()
+                        .line_content(last.line)
+                        .unwrap()
+                        .editing_next_boundary(last.byte)
+                        .map_or(last.byte, |byte| byte - 1);
+                }
+                let len = self.buffer().line_content(last.line).unwrap().len_bytes();
+                if last.byte == len && len > 0 {
+                    last.byte -= 1;
+                }
+                let id = self.windows[self.active_window].buffer;
+                self.buffers[id].set_operation_marks(start, last);
+            }
+            self.set_cursor(start);
+            self.suspend_readonly(
+                request,
+                crate::readonly_warning::ReadonlyIntent::OperateRange {
+                    op,
+                    result,
+                    register,
+                    numbered,
+                },
+                false,
+            );
+            return;
+        }
         if empty {
-            if !self.buffer().is_empty_buffer() {
+            if op == Operator::Change || !self.buffer().is_empty_buffer() {
                 self.with_context_marks(|buffer| buffer.save_undo_lines(start.line, 1, start));
             }
             self.set_cursor(start);
@@ -232,6 +299,7 @@ impl Editor {
             }
             return;
         }
+        let old_line_count = self.buffer().line_count();
         let first = self.buffer().native_position(start).unwrap();
         let last = self.buffer().native_position(end).unwrap();
         let mut after = start;
@@ -273,6 +341,7 @@ impl Editor {
             mark_start
         });
         self.set_cursor(after);
+        self.clear_readonly_after_line_change(old_line_count);
         if op == Operator::Change {
             self.windows[self.active_window].cursor = after;
             self.enter_insert('i');
@@ -325,6 +394,41 @@ impl Editor {
         register: Option<RegisterName>,
         undo_start: Pos,
     ) {
+        self.operate_line_range_record(
+            op,
+            first,
+            end,
+            register,
+            undo_start,
+            OperatorContext::Normal,
+        );
+    }
+    pub(super) fn operate_line_range_record(
+        &mut self,
+        op: Operator,
+        first: usize,
+        end: usize,
+        register: Option<RegisterName>,
+        undo_start: Pos,
+        context: OperatorContext,
+    ) {
+        if op.is_case() {
+            self.case_range(
+                op,
+                crate::MotionResult {
+                    range: Pos {
+                        line: first,
+                        byte: 0,
+                    }..Pos {
+                        line: end - 1,
+                        byte: 0,
+                    },
+                    kind: crate::MotionKind::Linewise,
+                },
+            );
+            return;
+        }
+        let record = context != OperatorContext::Resume;
         if !self.writable_register(register) {
             if op != Operator::Yank {
                 self.set_cursor(undo_start);
@@ -336,6 +440,23 @@ impl Editor {
         }
         if op != Operator::Yank && self.buffer().is_empty_buffer() {
             if op == Operator::Change {
+                if context == OperatorContext::Normal
+                    && let Some(request) = self.readonly_warning_request()
+                {
+                    self.suspend_readonly(
+                        request,
+                        crate::readonly_warning::ReadonlyIntent::OperateLines {
+                            op,
+                            first,
+                            end,
+                            register,
+                            undo_start,
+                        },
+                        false,
+                    );
+                    return;
+                }
+                self.with_context_marks(|buffer| buffer.save_undo_lines(first, 1, undo_start));
                 self.enter_insert('i');
             }
             return;
@@ -358,20 +479,46 @@ impl Editor {
         if end == self.buffer().line_count() {
             text.push('\n');
         }
-        self.registers.record(
-            op,
-            register,
-            Register {
-                text,
-                kind: RegisterKind::Linewise,
-            },
-        );
+        if record {
+            self.registers.record(
+                op,
+                register,
+                Register {
+                    text,
+                    kind: RegisterKind::Linewise,
+                },
+            );
+        }
         if op == Operator::Yank {
             if register.is_some_and(|name| name.as_char() == '_') {
                 return;
             }
             let id = self.windows[self.active_window].buffer;
             self.buffers[id].set_linewise_operation_marks(first, end - 1);
+            return;
+        }
+        if context == OperatorContext::Normal
+            && let Some(request) = self.readonly_warning_request()
+        {
+            if register.is_none_or(|name| name.as_char() != '_') {
+                let id = self.windows[self.active_window].buffer;
+                self.buffers[id].set_linewise_operation_marks(first, end - 1);
+            }
+            self.set_cursor(Pos {
+                line: first,
+                byte: undo_start.byte,
+            });
+            self.suspend_readonly(
+                request,
+                crate::readonly_warning::ReadonlyIntent::OperateLines {
+                    op,
+                    first,
+                    end,
+                    register,
+                    undo_start,
+                },
+                false,
+            );
             return;
         }
         let start = self
@@ -440,6 +587,7 @@ impl Editor {
                 Pos { line, byte },
             )
         };
+        let old_line_count = self.buffer().line_count();
         let operation_start = Pos {
             byte: self.buffer().native_byte_column(undo_start).unwrap(),
             ..undo_start
@@ -473,6 +621,9 @@ impl Editor {
             byte: 0,
         });
         self.set_cursor(after);
+        if context != OperatorContext::Ex {
+            self.clear_readonly_after_line_change(old_line_count);
+        }
         if op == Operator::Change {
             self.enter_insert('i');
         }
