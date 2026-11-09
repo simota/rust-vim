@@ -6,6 +6,7 @@ use std::{collections::VecDeque, env, fs, io, rc::Rc, time::Duration};
 struct Driver {
     interrupt_readonly: bool,
     readonly_warnings: usize,
+    readonly_warning_time: Option<isize>,
     now: Duration,
     timers: Vec<(Duration, TimerId)>,
 }
@@ -15,6 +16,9 @@ impl Driver {
         while let Some(effect) = pending.pop_front() {
             let event = match effect {
                 Effect::WarnReadonly { request } => {
+                    if let Some(time) = self.readonly_warning_time {
+                        editor.set_time(time);
+                    }
                     self.readonly_warnings += 1;
                     Event::ReadonlyWarningDone {
                         request,
@@ -325,6 +329,9 @@ fn main() -> io::Result<()> {
         driver.interrupt_readonly = program["interrupt_readonly_warning"]
             .as_bool()
             .unwrap_or(false);
+        driver.readonly_warning_time = program["readonly_warning_time"]
+            .as_i64()
+            .map(|time| isize::try_from(time).expect("readonly warning time"));
         observe_register_bytes = program["observe_register_bytes"].as_bool().unwrap_or(false);
         observe_native_text = program["observe_native_text"].as_bool().unwrap_or(false);
         observe_native_codepoints = program["observe_native_codepoints"]

@@ -192,3 +192,48 @@ fn missing_file_redo_does_not_consume_the_readonly_warning() {
     );
     assert_eq!(editor.buffer().text(), "abcdef\nnext");
 }
+
+#[test]
+fn time_history_warns_before_replaying_the_first_interrupted_header() {
+    for interrupted in [false, true] {
+        let mut editor = saved();
+        editor.set_time(1000);
+        let request = warning(editor.execute_ex("earlier 1s"));
+        assert_eq!(editor.buffer().text(), "def\nnext");
+        editor.handle(Event::ReadonlyWarningDone {
+            request,
+            interrupted,
+        });
+        assert_eq!(
+            editor.buffer().text(),
+            if interrupted {
+                "cdef\nnext"
+            } else {
+                "abcdef\nnext"
+            }
+        );
+        assert_eq!(
+            editor.buffer().undo_sequence(),
+            if interrupted { 2 } else { 0 }
+        );
+    }
+}
+
+#[test]
+fn absent_time_destination_keeps_the_warning_for_a_later_undo() {
+    let mut editor = saved();
+    editor.set_time(1000);
+    assert!(
+        !editor
+            .execute_ex("earlier 0s")
+            .iter()
+            .any(|effect| matches!(effect, Effect::WarnReadonly { .. }))
+    );
+    assert_eq!(editor.buffer().text(), "def\nnext");
+    let request = warning(editor.execute_ex("earlier 1s"));
+    editor.handle(Event::ReadonlyWarningDone {
+        request,
+        interrupted: false,
+    });
+    assert_eq!(editor.buffer().text(), "abcdef\nnext");
+}

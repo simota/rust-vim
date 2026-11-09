@@ -352,6 +352,11 @@ impl Buffer {
         self.undo_time_destination(step).sequence
     }
     pub fn undo_time_destination(&self, step: isize) -> HistoryTarget {
+        self.find_undo_time_destination(step)
+            .unwrap_or_else(|| self.target_at_index(self.undo.current))
+    }
+    /// 時刻の探索が見つからなかった場合と、原点/現在headerの一致を区別する。
+    pub fn find_undo_time_destination(&self, step: isize) -> Option<HistoryTarget> {
         let backwards = step < 0;
         let closest_start = if backwards {
             -1
@@ -365,7 +370,7 @@ impl Buffer {
             target = closest_start.wrapping_sub(1);
         }
         if target == 0 {
-            return self.target_at_index(0);
+            return Some(self.target_at_index(0));
         }
         let current = self.undo_sequence();
         let mut closest = closest_start;
@@ -398,13 +403,13 @@ impl Buffer {
             }
         }
         if closest == closest_start {
-            return self.target_at_index(self.undo.current);
+            return None;
         }
-        if backwards {
+        Some(if backwards {
             self.target_before_index(closest_index)
         } else {
             self.target_at_index(closest_index)
-        }
+        })
     }
     pub fn undo_save_number(&self) -> usize {
         self.undo.save_current

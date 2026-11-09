@@ -116,3 +116,43 @@ fn unloaded_file_history_has_no_missing_save_destination() {
     assert_eq!(buffer.version(), version);
     assert_eq!(buffer.undo_sequence(), 3);
 }
+
+#[test]
+fn time_destination_resolves_equal_timestamps_without_mutating_the_history() {
+    let mut buffer = Buffer::new("abcdef".into());
+    buffer.set_undo_time(1000);
+    for _ in 0..3 {
+        edit(&mut buffer, 0..1, "", UndoSave::Save);
+    }
+    let version = buffer.version();
+    assert!(buffer.find_undo_time_destination(0).is_none());
+    assert!(buffer.find_undo_time_destination(1).is_none());
+    assert_eq!(buffer.find_undo_time_destination(-1).unwrap().sequence, 0);
+    assert_eq!(buffer.version(), version);
+    assert_eq!(buffer.undo_sequence(), 3);
+    assert_eq!(buffer.text(), "def");
+    buffer.move_to_undo_sequence(0).unwrap();
+    assert_eq!(buffer.find_undo_time_destination(0).unwrap().sequence, 3);
+}
+
+#[test]
+fn unloaded_time_history_distinguishes_no_candidate_from_the_origin() {
+    let mut buffer = Buffer::new("abcdef".into());
+    buffer.set_undo_time(1000);
+    for _ in 0..3 {
+        edit(&mut buffer, 0..1, "", UndoSave::Save);
+    }
+    let text = buffer.text();
+    edit(&mut buffer, 0..text.len(), &text, UndoSave::Reset);
+    let version = buffer.version();
+    assert!(buffer.find_undo_time_destination(-1).is_none());
+    assert!(buffer.find_undo_time_destination(0).is_none());
+    assert!(buffer.find_undo_time_destination(9).is_none());
+    assert_eq!(
+        buffer.find_undo_time_destination(-2000).unwrap().sequence,
+        3
+    );
+    assert_eq!(buffer.version(), version);
+    assert_eq!(buffer.undo_sequence(), 3);
+    assert_eq!(buffer.undo_time(), 1001);
+}

@@ -9,10 +9,14 @@ assert VERSION.startswith('VIM - Vi IMproved 8.2 ')
 MARKS='ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789[]^.\'`"<>'
 REGISTERS='"0123456789-abcdefghijklmnopqrstuvwxyz.:/%#'
 
-def native(initial,prelude,command,answer,after,interrupted,root,normal=False,warning_expected=True):
+def native(initial,prelude,command,answer,after,interrupted,root,normal=False,warning_expected=True,capture_setup=False):
  source=root/'source';source.write_text(initial+'\n');master,slave=pty.openpty();fcntl.ioctl(slave,termios.TIOCSWINSZ,struct.pack('HHHH',24,80,0,0));before=termios.tcgetattr(slave);raw=bytearray()
  def own():os.setsid();fcntl.ioctl(0,termios.TIOCSCTTY,0)
- p=subprocess.Popen([shutil.which('vim'),'-Nu','NONE','-N','-n','-i','NONE',str(source)],stdin=slave,stdout=slave,stderr=slave,preexec_fn=own,env={**os.environ,'TERM':'xterm-256color'})
+ args=[shutil.which('vim'),'-Nu','NONE','-N','-n','-i','NONE']
+ if capture_setup:
+  probe='nnoremap <F12> <Cmd>call writefile([json_encode({"history":undotree(),"now":localtime(),"text":getline(1,"$"),"colon":getreg(":")})], '+json.dumps(str(root/'setup-history.json'))+')<CR>'
+  args.extend(['-c',probe])
+ p=subprocess.Popen(args+[str(source)],stdin=slave,stdout=slave,stderr=slave,preexec_fn=own,env={**os.environ,'TERM':'xterm-256color'})
  def pump(seconds):
   end=time.monotonic()+seconds
   while time.monotonic()<end:
@@ -23,8 +27,13 @@ def native(initial,prelude,command,answer,after,interrupted,root,normal=False,wa
    if p.poll() is not None:assert predicate(),bytes(raw[-1000:]);return
    assert time.monotonic()<end,bytes(raw[-1000:]);pump(.02)
  try:
-  wait(lambda: initial.split('\n')[0].strip().encode() in re.sub(rb'\x1b\[[0-?]*[ -/]*[@-~]',b'',raw) and not (termios.tcgetattr(slave)[3]&termios.ISIG));os.write(master,b':set ro\r');pump(.08);os.write(master,prelude.encode());pump(.08);offset=len(raw);os.write(master,command.encode() if normal else b':'+command.encode()+b'\r');pump(.08)
+  wait(lambda: initial.split('\n')[0].strip().encode() in re.sub(rb'\x1b\[[0-?]*[ -/]*[@-~]',b'',raw) and not (termios.tcgetattr(slave)[3]&termios.ISIG));os.write(master,b':set ro\r');pump(.08);os.write(master,prelude.encode());pump(.08)
+  if capture_setup:
+   os.write(master,b'\x1b[24~');wait(lambda:(root/'setup-history.json').exists() and (root/'setup-history.json').read_bytes().endswith(b'\n'))
+  offset=len(raw);os.write(master,command.encode() if normal else b':'+command.encode()+b'\r');pump(.08)
   if answer:os.write(master,answer.encode())
+  if warning_expected is None:
+   pump(.12);warning_expected=b'W10: Warning:' in raw[offset:]
   if warning_expected:
    wait(lambda:b'W10: Warning:' in raw[offset:]);pump(.12)
    assert termios.tcgetattr(slave)[3]&termios.ISIG
@@ -45,6 +54,7 @@ def native(initial,prelude,command,answer,after,interrupted,root,normal=False,wa
    if reg not in '.:/%#':text='\n'.join(line.replace('\n','\0') for line in lines)+ ('\n' if kind=='V' else '')
    state['registers'][reg]=[text,kind]
   assert warning_expected == (b'W10: Warning:' in raw[offset:]), (command,warning_expected,bytes(raw[-1000:]))
+  if capture_setup:state['setup']=json.loads((root/'setup-history.json').read_text())
   error=state.pop('error');os.write(master,b':qa!\r');wait(lambda:p.poll() is not None);assert p.wait()==0 and termios.tcgetattr(slave)==before
   return state,error,post_screen,list(raw)
  finally:

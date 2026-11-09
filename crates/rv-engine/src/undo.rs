@@ -96,9 +96,11 @@ impl Editor {
     pub fn execute_ex_time_history(&mut self, step: isize) {
         let id = self.windows[self.active_window].buffer;
         self.buffers[id].close_undo_group();
-        let target = self.buffers[id].undo_time_destination(step);
-        self.move_to_history_target(target.sequence);
-        assert!(self.buffers[id].finish_undo_target(target));
+        if let Some(target) = self.buffers[id].find_undo_time_destination(step)
+            && !self.defer_readonly_history(target)
+        {
+            self.apply_history_target(target);
+        }
     }
     pub(super) fn apply_history_target(&mut self, target: rv_core::HistoryTarget) {
         self.move_to_history_target(target.sequence);
