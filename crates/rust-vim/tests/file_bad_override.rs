@@ -33,7 +33,7 @@ fn bad_policy_does_not_change_automatic_encoding_selection() {
             bad_char: Some(policy),
             ..Default::default()
         };
-        let decoded = decode_configured(b"A\x80B", options);
+        let decoded = decode_configured(b"A\x80B", options.clone());
         assert_eq!(decoded.options.encoding, Encoding::EucJp);
         assert_eq!(decoded.text, "A\u{80}B".into());
         assert!(!decoded.roundtrip_warning);
@@ -63,7 +63,7 @@ fn iconv_pending_suffix_is_retained_only_by_keep_and_still_warns() {
             let decoded = decode_configured(
                 bytes,
                 FileIoOptions {
-                    encoding: Some(encoding),
+                    encoding: Some(encoding.clone()),
                     bad_char: Some(policy),
                     ..Default::default()
                 },
@@ -96,7 +96,7 @@ fn forcing_a_codec_on_an_empty_file_does_not_report_a_conversion_warning() {
         let decoded = decode_configured(
             b"",
             FileIoOptions {
-                encoding: Some(encoding),
+                encoding: Some(encoding.clone()),
                 ..Default::default()
             },
         );

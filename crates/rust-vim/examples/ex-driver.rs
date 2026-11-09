@@ -167,7 +167,8 @@ impl Driver {
                     path,
                     options,
                 } => {
-                    if let Some(format) = rust_vim::fileio::file_read_initial_format(&path, options)
+                    if let Some(format) =
+                        rust_vim::fileio::file_read_initial_format(&path, options.clone())
                     {
                         pending
                             .extend(editor.handle(Event::FileReadInitialized { request, format }));
@@ -289,6 +290,8 @@ fn main() -> io::Result<()> {
     let mut observe_native_codepoints = false;
     let mut observe_register_bytes = false;
     let mut observe_message = false;
+    let mut command_messages = None;
+    let mut observe_roundtrip_warning = false;
     let mut finish_visual_observation = false;
     let mut physical_keys = false;
     let mut time_steps: Option<std::collections::BTreeMap<usize, isize>> = None;
@@ -301,6 +304,15 @@ fn main() -> io::Result<()> {
             .as_bool()
             .unwrap_or(false);
         observe_message = program["observe_message"].as_bool().unwrap_or(false);
+        if program["observe_command_messages"]
+            .as_bool()
+            .unwrap_or(false)
+        {
+            command_messages = Some(Vec::new());
+        }
+        observe_roundtrip_warning = program["observe_roundtrip_warning"]
+            .as_bool()
+            .unwrap_or(false);
         observe_file_options = program["observe_file_options"].as_bool().unwrap_or(false);
         observed_options = program
             .get("observed_options")
@@ -362,6 +374,9 @@ fn main() -> io::Result<()> {
                 editor.execute_ex(command)
             };
             driver.deliver(&mut editor, effects);
+            if let Some(messages) = &mut command_messages {
+                messages.push(editor.message().map(str::to_owned));
+            }
         }
         program["keys"].as_str().unwrap_or("").to_owned()
     } else {
@@ -464,8 +479,18 @@ fn main() -> io::Result<()> {
         let fenc = options.encoding.name();
         state["file_options"] = serde_json::json!({"ff":ff,"fenc":fenc,"eol":i64::from(options.endofline),"bomb":i64::from(options.bom)});
     }
+    if observe_roundtrip_warning {
+        state["roundtrip_warning"] = serde_json::json!(
+            editor
+                .file_state()
+                .is_some_and(|file| file.roundtrip_warning)
+        );
+    }
     if observe_message {
         state["message"] = serde_json::json!(editor.message());
+    }
+    if let Some(messages) = command_messages {
+        state["command_messages"] = serde_json::json!(messages);
     }
     if let Some(names) = observed_options {
         let value = |value: &rv_engine::OptionValue| match value {

@@ -4,7 +4,7 @@ fn forced(bytes: &[u8], encoding: Encoding) -> rust_vim::fileio::Decoded {
     decode_configured(
         bytes,
         FileIoOptions {
-            encoding: Some(encoding),
+            encoding: Some(encoding.clone()),
             ..Default::default()
         },
     )
@@ -18,7 +18,7 @@ fn forced_codecs_replace_one_invalid_byte_and_keep_the_next_unit() {
         (Encoding::EucJp, b"A\xe3\x81", "A?\u{81}"),
         (Encoding::Latin1, b"A\xffB\n", "AÿB"),
     ] {
-        let value = forced(input, encoding);
+        let value = forced(input, encoding.clone());
         assert_eq!(value.text, text.into());
         assert_eq!(value.options.encoding, encoding);
         assert_eq!(value.roundtrip_warning, encoding != Encoding::Latin1);
@@ -62,7 +62,7 @@ fn incomplete_iconv_suffixes_do_not_create_a_line_or_a_replacement() {
         (Encoding::EucJp, b"\x8f\xa1", b"?", false),
         (Encoding::EucJp, b"A\xe3", b"A", false),
     ] {
-        let decoded = forced(input, encoding);
+        let decoded = forced(input, encoding.clone());
         assert_eq!(decoded.text.to_bytes(), expected, "{encoding:?} {input:?}");
         assert_eq!(decoded.options.endofline, eol, "{encoding:?} {input:?}");
         assert!(decoded.roundtrip_warning);
@@ -78,7 +78,8 @@ fn a_conversion_to_empty_keeps_physical_metadata_and_saves_zero_bytes() {
         encoding: Some(Encoding::Cp932),
         ..Default::default()
     };
-    let (loaded, empty) = rust_vim::fileio::load_file_configured_state(&source, overrides).unwrap();
+    let (loaded, empty) =
+        rust_vim::fileio::load_file_configured_state(&source, overrides.clone()).unwrap();
     assert!(empty);
     assert_eq!(loaded.meta.as_ref().unwrap().len, 1);
     assert!(loaded.options.endofline);
@@ -103,7 +104,7 @@ fn a_conversion_to_empty_keeps_physical_metadata_and_saves_zero_bytes() {
     };
     assert!(snapshot.is_empty_buffer());
     assert!(
-        encode(snapshot.byte_text(), options.format)
+        encode(snapshot.byte_text(), options.format.clone())
             .unwrap()
             .is_empty()
     );
@@ -112,7 +113,8 @@ fn a_conversion_to_empty_keeps_physical_metadata_and_saves_zero_bytes() {
     let [Effect::LoadFileConfigured { request, .. }] = &effects[..] else {
         panic!("{effects:?}")
     };
-    let (loaded, empty) = rust_vim::fileio::load_file_configured_state(&source, overrides).unwrap();
+    let (loaded, empty) =
+        rust_vim::fileio::load_file_configured_state(&source, overrides.clone()).unwrap();
     e.handle(Event::FileLoadedConfigured {
         request: *request,
         result: Ok(loaded),
@@ -133,7 +135,7 @@ fn shell_output_that_decodes_to_no_lines_is_not_one_empty_line() {
         let snapshot = buffer.snapshot();
         let options = rv_engine::ShellIoOptions {
             file_options: FileIoOptions {
-                encoding: Some(encoding),
+                encoding: Some(encoding.clone()),
                 ..Default::default()
             },
             ..Default::default()

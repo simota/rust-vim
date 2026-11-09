@@ -216,7 +216,7 @@ undoの区切りは入力の出所で決めます。Insertモード外で「ユ�
 
 - **クラッシュ復旧**: `ChangeNotice` を `Effect::AppendJournal` で追記専用のジャーナルへ書き出し、起動時に残ったジャーナルから復元を提案します。形式は独自で、Vimの `.swp` とは互換性がありません。
 
-保存はByteTextの由来を保ったまま改行形式とEOFを反映します。UTF-8は未復号バイトもそのまま、Latin1は対応する1バイトへ書きます。CP932はU+E000〜U+E757の1880私用文字もF040〜F9FCの元byteへ符号化します。CP932/EUC-JPで未復号バイトを変換できない場合は元ファイルを変更する前に拒否します。Linuxの基準Vimに合わせ、CP932ではUnicode U+0080も拒否し、EUC-JPではUnicode C1のうちSS2/SS3に当たるU+008E/U+008Fを拒否し、他30値を対応する1バイトへ変換します。`:w!` でも文字コードによる表現不可は上書きしません。
+保存はByteTextの由来を保ったまま改行形式とEOFを反映します。UTF-8は未復号バイトもそのまま、Latin1は対応する1バイトへ書きます。CP932はU+E000〜U+E757の1880私用文字もF040〜F9FCの元byteへ符号化します。CP932/EUC-JPで未復号バイトを変換できない場合は元ファイルを変更する前に拒否します。Linuxの基準Vimに合わせ、CP932ではUnicode U+0080も拒否し、EUC-JPではUnicode C1のうちSS2/SS3に当たるU+008E/U+008Fを拒否し、他30値を対応する1バイトへ変換します。`:w!` でも文字コードによる表現不可は上書きしません。 この拒否はUCS-2の上限を超える値にも適用します。Latin1への変換では、完全なNative UTF8列はその文字値が0〜255の場合だけ対応する1byteへ写し、未復号の単独byteはその1byteへ写します。通常fileの変換で、未完列のために直前のASCII文字を別byteへ変えたり、入力にないNULを加えたりはしません。shell tempfileのLatin1には別途定めたNativeの2pass/in-place変換を適用します。
 
 ## モーダル編集エンジン
 
@@ -907,13 +907,13 @@ Shell Read/Writeも同じ一時formatを要求へ所有します。tempfileで�
 
 ### 一時encoding指定の入出力経路
 
-FileIoOptionsはformatに加えてencodingを要求ごとに所有し、`++enc=`/`++encoding=`をfilename/shell判定の前に処理します。自動判定の既定codecはUTF8/CP932/EUC-JP/Latin1とし、明示encodingにはSJIS/MS932/Windows-31Jも対応します。既存4codecではASCII大小文字・underscoreを正規化し、8bit-/2byte-を1回除いた後、既存4codecへ解決するNativeの別名だけを正規化します。Latin1のANSI/ISO表記、CP932の932/microsoft-cp932、EUC-JPのujis/unix-jis/japanを含み、LinuxのjapanはEUC-JPとします。SJISはCP932と区別し、MS932/Windows-31JはCP932の変換と別の表示名を持ちます。未対応codec・未対応指定のfallbackは残件として扱います。read/writeはbuffer encodingを保ち、editは指定encodingを反映します。tempfileのshell入出力も同じcodecを使い、pipeは内部原byte経路を保ちます。
+FileIoOptionsはformatに加えてencodingを要求ごとに所有し、`++enc=`/`++encoding=`をfilename/shell判定の前に処理します。自動判定の既定codecはUTF8/CP932/EUC-JP/Latin1とし、明示encodingにはSJIS/MS932/Windows-31Jも対応します。既存4codecではASCII大小文字・underscoreを正規化し、8bit-/2byte-を1回除いた後、既存4codecへ解決するNativeの別名だけを正規化します。Latin1のANSI/ISO表記、CP932の932/microsoft-cp932、EUC-JPのujis/unix-jis/japanを含み、LinuxのjapanはEUC-JPとします。SJISはCP932と区別し、MS932/Windows-31JはCP932の変換と別の表示名を持ちます。任意のcanonical名はEncoding::Named(Arc<str>)として要求・buffer・snapshotへ所有し、変換器の利用可否はRootのLinux iconvで解決します。利用不能readは空fencと内部UTF8のbad処理へfallbackし、binaryでは原byteを保ちます。新規missing bufferには要求名を残します。通常writeはE213、write!はBOMなしの内部byteへfallbackします。shellのtempfile入力は空bufferでも変換可否を検査し、write!でもforceへはしません。pipeは一時encodingを無視します。Unicode builtinのBE既定・2/4byte BOM・surrogate/UCS値・変換suffixを別に処理し、ucs-bomはBOMに従ってcodecを選びます。read/writeはbuffer encodingを保ち、editは指定encodingを反映します。tempfileのshell入出力も同じcodecを使い、pipeは内部原byte経路を保ちます。
 
-強制復号は不正先頭1byteを`?`にして次byteを再解釈します。Nativeのiconv EOF経路に合わせ、CP932/EUC-JPの未完suffixは出力へ追加せず、変換警告は残します。UTF8ではNative形式の完全な2〜6byte列の原byteを保持します。BOMを除くのはUTF8だけです。auto候補選択は従来の分岐を保ち、強制変換のために候補の判定を変えません。
+強制復号は不正先頭1byteを`?`にして次byteを再解釈します。Nativeのiconv EOF経路に合わせ、CP932/EUC-JPの未完suffixは出力へ追加せず、変換警告は残します。UTF8ではNative形式の完全な2〜6byte列の原byteを保持します。既存7codecではBOMを除くのはUTF8だけです。追加Unicodeでは宣言した幅とendianのBOMを除き、ucs-bomはUTF8/UTF16/UCS4のBOMを検出します。auto候補選択は従来の分岐を保ち、強制変換のために候補の判定を変えません。
 
 復号後の論理空状態は実ファイルの長さと別に持ち、Decoded.empty_bufferとconfigured-state loaderからFileLoadedConfiguredでEngineへ渡します。物理FileMetaを空fileへ見せかけず、元APIのLoaded/FileLoadedは保ちます。改行だけの1行、BOM-only、変換結果0行を区別し、0行のshell tempfile出力もNoneとして扱います。変換警告がある元ファイルへの通常保存を拒否し、新規の別名保存は許します。既存の外部変更/既存file/強制保存の条件は維持します。
 
-Coreの原byte文字境界と観測投影はこの経路でも使います。ex-driverのobserve_native_textはByteTextの観測用本文を返し、内部代理表現の既定dumpを変更しません。3〜6byteの非標準文字単位と非スカラー値の幅/描画は後述の経路へ接続し、正規表現/捕捉/置換への完全な接続、readonly警告時の実端末遅延、++bad/binary/read-edit、追加のcharset別名と利用不能codecのNative fallbackは引き続き未完了です。今回の復号/保存byte一致をM3/ファイルMVP全体の完了へ広げません。
+Coreの原byte文字境界と観測投影はこの経路でも使います。ex-driverのobserve_native_textはByteTextの観測用本文を返し、内部代理表現の既定dumpを変更しません。3〜6byteの非標準文字単位と非スカラー値の幅/描画は後述の経路へ接続し、正規表現/捕捉/置換への完全な接続、readonly警告時の実端末遅延や残context/typeahead境界は引き続き未完了です。今回の復号/保存byte一致をM3/ファイルMVP全体の完了へ広げません。
 
 
 ### Native UTF8文字単位の境界と表示

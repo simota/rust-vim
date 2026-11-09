@@ -1,6 +1,6 @@
 //! I/Oを持たないファイルの状態と通知用の型。
-use std::time::SystemTime;
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+use std::{sync::Arc, time::SystemTime};
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Encoding {
     Internal,
     Utf8,
@@ -10,6 +10,7 @@ pub enum Encoding {
     Windows31j(EncodingPrefix),
     EucJp,
     Latin1,
+    Named(Arc<str>),
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum EncodingPrefix {
@@ -18,7 +19,7 @@ pub enum EncodingPrefix {
     Byte2,
 }
 impl Encoding {
-    pub const fn name(self) -> &'static str {
+    pub fn name(&self) -> &str {
         match self {
             Self::Internal => "",
             Self::Utf8 => "utf-8",
@@ -32,6 +33,7 @@ impl Encoding {
             Self::Windows31j(EncodingPrefix::Byte2) => "2byte-windows-31j",
             Self::EucJp => "euc-jp",
             Self::Latin1 => "latin1",
+            Self::Named(name) => name,
         }
     }
 }
@@ -41,7 +43,7 @@ pub enum FileFormat {
     Dos,
     Mac,
 }
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct FileOptions {
     pub encoding: Encoding,
     pub format: FileFormat,
@@ -76,10 +78,18 @@ impl Loaded {
     /// BOMだけのファイルも、本文のない空ファイルとして扱う。
     pub fn is_empty_file(&self) -> bool {
         self.text.is_empty()
-            && self
-                .meta
-                .as_ref()
-                .is_none_or(|meta| meta.len == if self.options.bom { 3 } else { 0 })
+            && self.meta.as_ref().is_none_or(|meta| {
+                let bom_len = if self.options.bom {
+                    match self.options.encoding.name() {
+                        "utf-16" | "utf-16le" | "ucs-2" | "ucs-2le" => 2,
+                        "ucs-4" | "ucs-4le" => 4,
+                        _ => 3,
+                    }
+                } else {
+                    0
+                };
+                meta.len == bom_len
+            })
     }
 }
 #[derive(Clone, Debug, PartialEq, Eq)]

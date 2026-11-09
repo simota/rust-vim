@@ -46,7 +46,10 @@ fn encode_keeps_loaded_byte_origins_through_format_conversion() {
         format: FileFormat::Dos,
         ..Default::default()
     };
-    assert_eq!(encode(&text, options).unwrap(), b"A\x80\r\nB\xc2\x80\r\n");
+    assert_eq!(
+        encode(&text, options.clone()).unwrap(),
+        b"A\x80\r\nB\xc2\x80\r\n"
+    );
     assert_eq!(
         encode(text.clone(), options).unwrap(),
         b"A\x80\r\nB\xc2\x80\r\n"

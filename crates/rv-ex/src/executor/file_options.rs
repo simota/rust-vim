@@ -1,3 +1,5 @@
+mod encoding_name;
+
 pub(super) fn parse(mut argument: &str) -> Result<(rv_engine::FileIoOptions, &str), String> {
     let mut options = rv_engine::FileIoOptions::default();
     while argument.starts_with("++") {
@@ -27,7 +29,7 @@ pub(super) fn parse(mut argument: &str) -> Result<(rv_engine::FileIoOptions, &st
             .strip_prefix("enc=")
             .or_else(|| word.strip_prefix("encoding="))
         {
-            let normalized = value.to_ascii_lowercase().replace('_', "-");
+            let normalized = encoding_name::canonical(value);
             let prefix = if normalized.starts_with("8bit-") {
                 rv_engine::EncodingPrefix::Bit8
             } else if normalized.starts_with("2byte-") {
@@ -39,21 +41,16 @@ pub(super) fn parse(mut argument: &str) -> Result<(rv_engine::FileIoOptions, &st
                 .strip_prefix("8bit-")
                 .or_else(|| normalized.strip_prefix("2byte-"))
                 .unwrap_or(&normalized);
-            let name = name
-                .strip_prefix("microsoft-")
-                .filter(|name| name.starts_with("cp"))
-                .unwrap_or(name);
             options.encoding = Some(match name {
                 "" if value.is_empty() => rv_engine::Encoding::Internal,
-                "utf-8" | "utf8" => rv_engine::Encoding::Utf8,
-                "cp932" | "932" => rv_engine::Encoding::Cp932,
-                "sjis" | "shift-jis" | "pck" => rv_engine::Encoding::Sjis,
+                "utf-8" => rv_engine::Encoding::Utf8,
+                "cp932" => rv_engine::Encoding::Cp932,
+                "sjis" => rv_engine::Encoding::Sjis,
                 "ms932" => rv_engine::Encoding::Ms932(prefix),
                 "windows-31j" => rv_engine::Encoding::Windows31j(prefix),
-                "euc-jp" | "eucjp" | "ujis" | "unix-jis" | "japan" => rv_engine::Encoding::EucJp,
-                "latin1" | "latin-1" | "ansi" | "iso-8859-1" | "iso8859-1" | "iso88591"
-                | "iso-88591" => rv_engine::Encoding::Latin1,
-                _ => return Err("この文字コードにはまだ対応していません".into()),
+                "euc-jp" => rv_engine::Encoding::EucJp,
+                "latin1" => rv_engine::Encoding::Latin1,
+                _ => rv_engine::Encoding::Named(normalized.into()),
             });
         } else if let Some(value) = word.strip_prefix("bad=") {
             options.bad_char = Some(if value.eq_ignore_ascii_case("keep") {

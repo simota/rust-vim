@@ -273,7 +273,9 @@ fn submit(
         } => {
             let initialization_sender = sender.clone();
             spawn_worker(sender, move || {
-                if let Some(format) = crate::fileio::file_read_initial_format(&path, options) {
+                if let Some(format) =
+                    crate::fileio::file_read_initial_format(&path, options.clone())
+                {
                     let _ = initialization_sender
                         .send(Ok(Event::FileReadInitialized { request, format }));
                 }

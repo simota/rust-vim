@@ -20,7 +20,7 @@ fn japanese_codec_requests_keep_distinct_canonical_names() {
             panic!("{name}: {effects:?}");
         };
         assert_eq!(
-            options.encoding.map(Encoding::name),
+            options.encoding.as_ref().map(Encoding::name),
             Some(expected),
             "{name}"
         );

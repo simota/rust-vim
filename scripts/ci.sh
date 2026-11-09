@@ -39,6 +39,15 @@ python3 scripts/differential-shell-pipe-exec.py
 python3 scripts/differential-filter-pipe.py
 python3 scripts/differential-file-format.py
 python3 scripts/differential-file-format-eof.py
+python3 scripts/differential-encoding-names.py
+python3 scripts/differential-unavailable-codec-missing.py
+python3 scripts/differential-named-codec-units.py
+python3 scripts/differential-named-codec-options.py
+python3 scripts/differential-named-codec-write.py
+python3 scripts/differential-unavailable-codec-shell.py
+python3 scripts/differential-named-codec-states.py
+python3 scripts/pty-named-codecs.py
+python3 scripts/pty-unavailable-codec-write.py
 python3 scripts/differential-japanese-codec-units.py
 python3 scripts/differential-japanese-codec-options.py
 python3 scripts/differential-japanese-codec-encode.py

@@ -82,7 +82,7 @@ fn euc_jp_uses_standard_currency_and_rejects_vendor_rows() {
     }
     let options = decode(b"\xa1\xf1").options;
     for text in ["￠", "￡", "￢"] {
-        assert!(encode(text, options).is_err());
+        assert!(encode(text, options.clone()).is_err());
     }
 }
 

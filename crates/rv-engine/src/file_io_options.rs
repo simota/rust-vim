@@ -6,7 +6,7 @@ pub enum BadCharBehavior {
     Drop,
     Replace(u8),
 }
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct FileIoOptions {
     pub binary: Option<bool>,
     pub default_binary: bool,
@@ -17,7 +17,7 @@ pub struct FileIoOptions {
     pub read_edit: bool,
 }
 impl FileIoOptions {
-    pub fn is_binary(self) -> bool {
+    pub fn is_binary(&self) -> bool {
         self.binary.unwrap_or(self.default_binary)
     }
 }
@@ -64,7 +64,7 @@ impl Editor {
             match effect {
                 Effect::LoadFile { request, path }
                 | Effect::LoadFileConfigured { request, path, .. } => {
-                    let options = self.configure_file_read(*request, overrides);
+                    let options = self.configure_file_read(*request, overrides.clone());
                     if options != FileIoOptions::default() {
                         *effect = Effect::LoadFileConfigured {
                             request: *request,
@@ -85,7 +85,7 @@ impl Editor {
                     } else {
                         self.file_options().format
                     });
-                    if let Some(encoding) = overrides.encoding {
+                    if let Some(encoding) = overrides.encoding.clone() {
                         options.format.encoding = encoding;
                     }
                     if let Some(end) = self
@@ -116,7 +116,7 @@ impl Editor {
             if let Effect::RunFilter { shell_io, .. } = effect {
                 shell_io.file_options = FileIoOptions {
                     default_binary: self.binary(),
-                    ..overrides
+                    ..overrides.clone()
                 };
             }
         }

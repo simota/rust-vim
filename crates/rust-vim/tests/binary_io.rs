@@ -54,11 +54,11 @@ fn binary_suppresses_bom_while_explicit_dos_format_still_applies() {
         bom: true,
     };
     assert_eq!(
-        rust_vim::fileio::encode_output(&text, options, true).unwrap(),
+        rust_vim::fileio::encode_output(&text, options.clone(), true).unwrap(),
         b"A\r\nB\r\n"
     );
     assert_eq!(
-        rust_vim::fileio::encode_output(&text, options, false).unwrap(),
+        rust_vim::fileio::encode_output(&text, options.clone(), false).unwrap(),
         b"\xef\xbb\xbfA\r\nB\r\n"
     );
     for encoding in [Encoding::Cp932, Encoding::Latin1] {

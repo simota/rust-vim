@@ -314,7 +314,7 @@ fn run_shell_io_snapshot_controlled(
             .snapshot
             .select_lines(input.lines.clone())
             .ok_or_else(|| IoError("filterの行範囲が不正です".into()))?;
-        let mut options = input.options;
+        let mut options = input.options.clone();
         options.endofline = !((input.lines.end == input.snapshot.line_count()
             && !input.options.endofline)
             || (config.options.file_options.is_binary() && config.options.no_eol_at_end));
@@ -323,7 +323,7 @@ fn run_shell_io_snapshot_controlled(
         } else if config.options.file_options.is_binary() {
             options.format = crate::fileio::FileFormat::Unix;
         }
-        if let Some(encoding) = config.options.file_options.encoding {
+        if let Some(encoding) = config.options.file_options.encoding.clone() {
             options.encoding = encoding;
         }
         let bytes = if !config.options.temporary {
@@ -334,9 +334,11 @@ fn run_shell_io_snapshot_controlled(
                 bytes.push(b'\n');
             }
             bytes
-        } else if snapshot.is_empty_buffer() {
-            Vec::new()
         } else {
+            if snapshot.is_empty_buffer() {
+                options.endofline = false;
+                options.bom = false;
+            }
             crate::fileio::encode_shell_output(
                 snapshot.byte_text(),
                 options,
@@ -361,7 +363,7 @@ fn run_shell_io_snapshot_controlled(
     let mut file_options = None;
     let mut no_eol = false;
     let text = if config.options.temporary && (!output.output.is_empty() || adopt_options) {
-        let mut read_options = config.options.file_options;
+        let mut read_options = config.options.file_options.clone();
         read_options.keep_bom = input.options.bom && !adopt_options;
         let mut decoded = crate::fileio::decode_configured(&output.output, read_options);
         no_eol = !decoded.empty_buffer && !decoded.options.endofline;

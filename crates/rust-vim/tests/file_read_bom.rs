@@ -49,7 +49,7 @@ fn read_owns_existing_bom_context_but_edit_and_read_edit_reset_detection() {
                     )
                     .unwrap();
                 let options = match effects.as_slice() {
-                    [Effect::LoadFileConfigured { options, .. }] => *options,
+                    [Effect::LoadFileConfigured { options, .. }] => options.clone(),
                     [Effect::LoadFile { .. }] => FileIoOptions::default(),
                     _ => panic!("{effects:?}"),
                 };

@@ -178,7 +178,7 @@ impl Editor {
         let format = self.file_options();
         let mut options = WriteOptions {
             binary: self.binary(),
-            format,
+            format: format.clone(),
             expected: file
                 .filter(|_| same_path)
                 .and_then(|file| file.meta.clone()),
@@ -251,7 +251,7 @@ impl Editor {
             return Err("復元するバックアップがありません".into());
         };
         let path = file.path.clone();
-        let options = file.options;
+        let options = file.options.clone();
         self.next_request = self
             .next_request
             .checked_add(1)

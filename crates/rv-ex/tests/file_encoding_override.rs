@@ -15,7 +15,7 @@ fn file_encoding_aliases_are_owned_by_file_and_shell_requests() {
             let mut e = editor();
             let effects = e.execute_ex(&format!("{verb} ++encoding={name} source"));
             assert!(
-                matches!(&effects[..],[Effect::LoadFileConfigured{options,..}] if options.encoding==Some(encoding)),
+                matches!(&effects[..],[Effect::LoadFileConfigured{options,..}] if options.encoding==Some(encoding.clone())),
                 "{effects:?}"
             );
         }
@@ -28,7 +28,7 @@ fn file_encoding_aliases_are_owned_by_file_and_shell_requests() {
         let mut e = editor();
         let effects = e.execute_ex(&format!("read ++enc={name} !cat"));
         assert!(
-            matches!(&effects[..],[Effect::RunFilter{shell_io,..}] if shell_io.file_options.encoding==Some(encoding)),
+            matches!(&effects[..],[Effect::RunFilter{shell_io,..}] if shell_io.file_options.encoding==Some(encoding.clone())),
             "{effects:?}"
         );
     }

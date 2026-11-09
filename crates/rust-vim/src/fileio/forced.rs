@@ -2,23 +2,44 @@ use super::{Encoding, SHIFT_JIS, decode_euc_jp};
 use rv_core::ByteText;
 use rv_engine::BadCharBehavior;
 
-pub(super) fn decode(input: &[u8], encoding: Encoding, bad: BadCharBehavior) -> (ByteText, bool) {
-    if matches!(encoding, Encoding::Utf8 | Encoding::Internal) {
-        return utf8(input, bad);
+pub(super) struct Decoded {
+    pub(super) text: ByteText,
+    pub(super) replaced: bool,
+    pub(super) format_prefix_len: usize,
+}
+impl Decoded {
+    pub(super) fn complete((text, replaced): (ByteText, bool)) -> Self {
+        let format_prefix_len = text.len();
+        Self {
+            text,
+            replaced,
+            format_prefix_len,
+        }
     }
-    if encoding == Encoding::Latin1 {
-        return (
+}
+
+pub(super) fn decode(input: &[u8], encoding: &Encoding, bad: BadCharBehavior) -> Decoded {
+    if matches!(encoding, Encoding::Utf8 | Encoding::Internal) {
+        return Decoded::complete(utf8(input, bad));
+    }
+    if *encoding == Encoding::Latin1 {
+        return Decoded::complete((
             input
                 .iter()
                 .map(|&byte| char::from(byte))
                 .collect::<String>()
                 .into(),
             false,
-        );
+        ));
+    }
+    if let Encoding::Named(name) = encoding {
+        return super::named::decode(input, name, bad)
+            .unwrap_or_else(|| Decoded::complete(utf8(input, bad)));
     }
     let mut text = ByteText::from("");
     let mut at = 0;
     let mut replaced = false;
+    let mut format_prefix_len = None;
     while at < input.len() {
         let first = input[at];
         let width = match encoding {
@@ -42,6 +63,7 @@ pub(super) fn decode(input: &[u8], encoding: Encoding, bad: BadCharBehavior) -> 
                 _ => false,
             };
             if incomplete {
+                format_prefix_len = Some(text.len());
                 // Native's iconv EOF path retains its pending suffix only for keep.
                 if bad == BadCharBehavior::Keep {
                     text.push_bytes(&input[at..]);
@@ -69,7 +91,11 @@ pub(super) fn decode(input: &[u8], encoding: Encoding, bad: BadCharBehavior) -> 
             replaced = true;
         }
     }
-    (text, replaced)
+    Decoded {
+        format_prefix_len: format_prefix_len.unwrap_or(text.len()),
+        text,
+        replaced,
+    }
 }
 
 pub(super) fn append_bad(text: &mut ByteText, bytes: &[u8], bad: BadCharBehavior) {

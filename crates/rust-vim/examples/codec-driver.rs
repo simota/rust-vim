@@ -11,7 +11,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .windows(2)
         .find(|pair| pair[0] == "--encoding")
         .map(|pair| match pair[1].as_str() {
-            "utf-8" => Ok(rv_core::Encoding::Utf8),
+            "utf-8" => Ok::<_, &'static str>(rv_core::Encoding::Utf8),
             "cp932" => Ok(rv_core::Encoding::Cp932),
             "sjis" => Ok(rv_core::Encoding::Sjis),
             "ms932" => Ok(rv_core::Encoding::Ms932(rv_core::EncodingPrefix::None)),
@@ -24,7 +24,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             )),
             "euc-jp" => Ok(rv_core::Encoding::EucJp),
             "latin1" => Ok(rv_core::Encoding::Latin1),
-            _ => Err("unknown encoding"),
+            name => Ok(rv_core::Encoding::Named(name.into())),
         })
         .transpose()?;
     let format = args
@@ -50,7 +50,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         })
         .transpose()?;
     let overrides = rv_engine::FileIoOptions {
-        encoding,
+        encoding: encoding.clone(),
         bad_char,
         format,
         ..Default::default()
@@ -67,7 +67,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             bom: false,
         };
         let results: Vec<_> = inputs.iter().map(|input| {
-            serde_json::json!({"bytes": encode(rv_core::ByteText::from_bytes(input), options).ok()})
+            serde_json::json!({"bytes": encode(rv_core::ByteText::from_bytes(input), options.clone()).ok()})
         }).collect();
         println!("{}", serde_json::to_string(&results)?);
         return Ok(());
@@ -77,7 +77,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let (text, options, warning, empty) = if loaded {
             let source = Path::new(path).parent().unwrap().join(index.to_string());
             let (value, empty_buffer) = if configured {
-                rust_vim::fileio::load_file_configured_state(&source, overrides)
+                rust_vim::fileio::load_file_configured_state(&source, overrides.clone())
                     .map(|(loaded, empty)| (loaded, Some(empty)))
             } else {
                 load_file(&source).map(|loaded| (loaded, None))
@@ -102,13 +102,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             let state = editor.file_state().unwrap();
             (
                 editor.buffer().snapshot().byte_text(),
-                state.options,
+                state.options.clone(),
                 state.roundtrip_warning,
                 editor.buffer().is_empty_buffer(),
             )
         } else {
             let value = if configured {
-                rust_vim::fileio::decode_configured(input, overrides)
+                rust_vim::fileio::decode_configured(input, overrides.clone())
             } else {
                 decode(input)
             };

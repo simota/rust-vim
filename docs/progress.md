@@ -2,6 +2,10 @@
 
 ## 現在
 
+利用不能codec fallbackと任意名所有を実装した（基点f88be385）。Arc所有・Native canonical60/alias61・Root iconv/Unicode builtin・ucs-bom・missing名・通常E213/強制raw・shell/pipeを接続した。正式source596/binary39を固定し、元400を保持した全単位723712・設定28032・名前757・missing48・保存1008・shell1520・128全状態・112MainPTYと既存I/O/codec/bad/++edit/binary/DOS/shell/alias/Japanese/Latin1/意図的保護の回帰が成功。1401 Rust/ignore0・fmt/clippy・全buildも成功。Core25のBOM-only修正後ASan1801秒/8,157,218回、Ex3の同hash1801秒/26,750,653回はartifact0/source/lock不変。I/O runtime fuzzではない。性能100x10/Criterion10は100MB max435.623398ms、input p99最悪1.294201ms、startup max4.056748ms。監査PASSED_UNAVAILABLE_ENCODING_COMPONENT_GATES/errors=[]/pending=[]。全goal active/PARTIAL、file MVP/M3全体・M4/M5/latest clone全CI・リリースは未達。
+
+前段階（f88be385）:
+
 Named SJIS/MS932/windows-31jを実装した（基点d147cfb）。SJISのJIS Roman/JIS0208とCP932系vendor拡張を区別し、MS932/Windows31jはEncodingPrefixを所有して8bit-/2byte-名を保持する。Source579/binary39を固定し、正式197376復号/8640 option/81952符号化/2160保存/1080 shell/64全状態/32実PTYと既存codec/bad/I/O/++edit/binary/DOS/shell/alias/Latin1回帰が成功。1383 Rust/ignore0・fmt/clippy・全feature/無効/全targets/release/bench no-runも成功。Regex/Core25の新ASan1801秒/8,645,012回・Ex3の同hash1801秒/26,750,653回は各artifact0/source/lock不変（I/O runtime fuzzではない）。性能100x10/Criterion10はopen max443.077937ms、input p99最悪0.848179ms、startup max5.311660ms。監査PASSED_NAMED_JAPANESE_CODEC_COMPONENT_GATES/errors=[]/pending=[]。元compile/変換/fixture/UTF8回帰の失敗は保持した。旧Native PTY終了待ちの初回失敗も保持し、同全群と24組の再比較は成功したが原因は未確定とする。全goal active/PARTIAL。利用不能codec fallback80と二重prefix2、残context/typeahead、他M3-M5/latest clone全CI・リリースは未達。
 
 前段階（d147cfb）:
@@ -60,7 +64,7 @@ M0/M1/M2の既存ローカル通過条件を確認済み。再度開いたM1の�
 
 ## 次の作業
 
-次は利用不能codec fallbackを実装する。元80失敗と二重prefix2を保持し、独立Native availability400/missing30と旧read480/forced-write240/unforced-write240を基準にする。read/edit/++edit、BOM、bad、binary、missing新bufferでの任意名保持、通常保存E213/強制保存raw、shellを別に検証する。未知の名を一括して利用不能にせず、任意名の所有を設計する。計画/tmp/rust-vim-japanese-codec-fallback-next-plan.json。追加context/typeahead、他M3/M4/M5/latest clone全CI・リリースも継続する。
+次は独立に再現したPTY終了待ち競合（同-pty-wait-race-next-plan.json）を退行検証付きで修正する。その後file MVP/M3の残件を設計とチェックリストへ照合し、残context/typeahead・readonly表示・binary関連設定のうち必須の次項目を選ぶ。今回のcodecの検証だけでfile MVP/M3全体を閉じない。M4/M5と最新commitのclean clone全CI・リリース検証も継続する。
 
 描画/putの全正式runとASanを元handleでterminalへ追跡し、同-native-display-audit.pyはerrors=[]/pending=[]を通過した。この項目をcommitし、次はM3の++bad指定を実装する。Nativeの15入力×5 encoding×5方針の375は/tmp/rust-vim-next-bad-policy-native.py/.jsonへu32本文/option/保存byte/書込error込みで保持した。UTF8 keepはro0で原byteを保存するが、CP932/EUCのkeepはro1や変換失敗もある。ASCII置換/dropと、CP932/EUCの未完suffixでkeepだけを残す挙動も区別する。コマンド所有FileIoOptionsへ追加し、Auto encodingの候補選択を既存のまま保ち、UTF8採用時の末尾修復にも方針を適用する案を同-next-bad-policy-plan.jsonへ保存する。invalid値/大文字KEEP/DROP、read/shell tempfile/pipe/write無視、fullstate/PTY/保存保護は次の実測が必要。binary/++edit/追加codec/readonly遅延/typeahead/context/M3-M5/latest cloneも残し、目標を縮めない。
 
@@ -3557,3 +3561,48 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - 正式新direct/64状態/32PTY、旧codec/bad第二群/shell/DOS/Latin1/IO/binary/++editと性能は元handleでterminal0まで追跡済み。監査同-japanese-codec-audit.pyはerrors=[]、pendingは旧alias90107の80PTYだけ。これを完走するまでNamed項目を完了にしない。
 
 - Named Japanese codecの最終監査/tmp/rust-vim-japanese-codec-audit.pyはPASSED_NAMED_JAPANESE_CODEC_COMPONENT_GATES/errors=[]/pending=[]。全正式runを元handleでterminalまで追跡し、Source579/binary39は固定後不変。新197376/8640/81952/2160/1080/64全状態/32PTY・旧関連回帰・1383 Rust/全build・100x10性能/Criterion10が成功した。生性能同-japanese-codec-final-performance-samples.json、fresh Criterion同-japanese-codec-final-bench-proof.json。元old-badの失敗runは成功へ数えず保持し、同全群の第二run89658と追加24組59515の成功を別記した。旧input/assert/CI順序/依存/既知差異/人待ち5件は維持した。全goal active/PARTIAL。
+
+### 利用不能codec fallback（f88be385後、進行中）
+
+- 計画/tmp/rust-vim-unavailable-codec-root-plan.json。前ターンはprogressと分類する（Named実装/検証/commitでauthoritative stateを変更）。新Ex test unavailable-codec-ex-redは実行時effects=[]でterminal101。任意名をArc<str>で所有するEncoding::Namedを追加後、同-ex-greenはterminal0。空名のunit variant、global interning/固定長文字列、別buffer名map、全未知名を利用不能へ分類する案は棄却した。Core/Engine/ExへI/O/変換器依存を入れずRootで解決する。
+- 所有型移行のcheck1〜6のcompile出力は同-native-regex-unavailable-codec-owned-types-check.logと同-unavailable-owned-check2〜6.logへ保持した。Copy消去後のborrow/moveを各call siteで診断し、読み取りはborrow、要求/snapshotを二つへ渡す箇所だけcloneへ置換した。既存testのinput/assertは維持し、.clone()とname参照取得だけを変更した。全workspace/alltargets/allfeatures/locked check7はterminal0。
+- 新I/O5testの同-io-red/session36842は、fallback後のNamed残存2とE213/forced raw未実装1の計3実行時失敗。新fileio/named.rsはRAIIのiconv descriptorで名前の利用可否/一般変換をRootへ置く。利用不能readはInternalへ解決して既存UTF8/binary/bad処理を使い、missing newfileはまだ変換しないので要求名を保持する。saveは利用不能の非forceをE213、forceをInternal/BOMなしで既存transactionへ接続した。同-io-greenは5test全成功。これは一般codecの完全なNative互換を証明していない。
+- Root driver build unavailable-codec-drivers-buildはterminal0。元400比較はunavailable-original400-first/session35430（同-unavailable-original400.json）へ、追加availability400はunavailable-availability400-first/session7888（同-unavailable-availability400.json）へ開始した。元80失敗資料同-japanese-codec-400-compare.jsonを上書きしない。prefix2、missing30、通常/force保存240ずつ、拡大bad/binary/BOM/ff/read-edit/shell/状態/PTYと全gateは未完了。
+
+- 予備Core所有移行後のunavailable-codec-preliminary-gates/session83076は1389 Rust/ignore0・全gate成功。Core25の新ASan build27018はterminal0、run15395を開始しchild3511759の実cmdlineを複数回確認した（同-unavailable-codec-regex-fuzz.json/log、開始00:59:04 UTC）。対象Core/Regex25sourceはこれ以後変更しない。I/O runtime fuzzではない。
+- 原400/追加availability400第二49143は全一致。初回availability400はdefault/DEFAULTだけ80差でterminal1、元全観測を同-unavailable-availability400-first-failed.jsonへ保持し、先行Ex default単体失敗後にUTF8へ解決して修正した。元prefix11/missing30の初回はobserve_message flagを指定せずKeyErrorでterminal1。元scriptを.first-failedへ残し、flag追加だけで同全件が第二runで一致した。
+- 一般codec読込の新Native480/Root first55401は156差（UTF16/UCSの既定endian・BOM・不正列、UTF7のBOM）。同-named-generic-compare480-first-failed.jsonへ全観測保持。Unicode先行3testは実行時失敗。専用unicode.rsを入れた最初36925はBOM出力のpatchが元blockへ適用されず1失敗、実blockを確認してNamed BOM出力を追加した第二38011は3test成功。全480の第二85642は全一致。Unicodeの逆方向変換とNative UTF8の非スカラー保持を扱う。chunk境界/追加encodeの検証はまだ必要。
+- 元force240/unforced240を合わせた保存480の最初はro観測に未実装optionを指定して失敗。roundtrip_warning専用の任意観測flagをex-driverへ追加した第二33597は、成功メッセージ「保存しました」をerrorへ数えた382件とLatin1の24件で失敗。元全観測同-unavailable-write480-first-results-with-message-fixture-error.jsonを保持し、正しい成功メッセージ分類後の第三88748は24差。これは既存known-differencesに記録されたLatin1表現不可拒否だった。一時的に通常saveへshellのBF policyを接続して第四80763では480一致したが、この一時版は設計違反であり正式成功へ数えない。
+- Latin1通常fileの一時共通化は撤回した。元encode_shell_outputのbodyと通常saveのstrict呼出を戻し、誤った新testの期待も設計の拒否/既存target保持/新target未作成へ訂正した。原保護単体49814は成功。撤回はNative一致のために既存の意図的保護を失った誤りを訂正するもので、既存181testのassertを変更していない。追加strict Native-unit単体はD800のproxy3byteを誤ってLatin1へ通す反例で失敗後、ByteTextの完全Native UTF8の値を検査するencode_latin1で第二48524が成功した。旧通常APIの表現不可拒否とshell BF policyは維持する。
+- canonical60/alias61のLinuxデータをExへ置いた。追加Ex単体encoding-name-canonical-unit-redはUTF16で実行時失敗、green2538は成功。Native751表記（同-encoding-canonical-native.json）へRootを比較した15224は全一致。既存101別名と7codec全単位の正式回帰はこれから。
+- 追加保存Native528（同-named-write-native528.json）は通常/force・binary・6Unicode/UTF7/ISO2022/KOI8/L1/unknown・Unicode/raw/未完/BOMを含む。Root第一83370は32差を同-named-write528-first-failed.jsonへ保持。stateful encoderの先行単体失敗後、iconv descriptorのshift stateと未完suffixを検査pass/実write passで共有し、green94519で成功。第二36134は44差（UCS2 8、UTF7/ISO2022/KOI8各4、Latin1 24）を同-named-write528-second-before-designed-protection-oracle.jsonへ保持。NativeのE513でtargetが空に壊れる例と、UCS2切捨て/Latin1 BFの例を、設計の表現不可拒否/原子的保存/ByteText由来の保持と照合する必要がある。未完8件を安易に既知差異へ移さない。現在Rootはその後のLatin1 strict Native-unit修正版。
+- 拡大途中の全gate43266は1393 Rust/ignore0・fmt/clippy・全build成功。現最新gate17105（同-native-regex-unavailable-codec-current-gates.json/log）と既存Latin1意図的保護82872（scripts/differential-substitute-case-bytes.py）を実行中。結果を元handleで追跡し、終了前に使用中driverを再buildしない。正式source/binary固定・性能・CI追加・component commitは未実施。
+
+- 現最新gate17105と既存Latin1意図的保護82872は元handleでterminal0まで追跡した。最新1395 Rust/ignore0・fmt/clippy・全feature/無効/全targets/release/bench no-run成功。Core25の15395は同じchild3511759の生存と実cmdlineを再確認し、開始後25source/lock不変。予備source checkpointは同-unavailable-codec-current-preliminary-source.json（正式freezeではない）。未commitのまま、次は追加保存528の設計に基づくoracleの切分け、shellのforce/error/read-edit、durable CI脚本、全状態/PTY/旧回帰/性能を進める。fallback/M3/全goalを完了へしない。
+
+- 今回の前ターンは実装/1395 gate/Native比較のprogressと分類する。継続時に同Core ASan15395を元handleで追跡し、1801秒/8,118,820回・artifact0/source25/lock不変でterminal0を確認した。純粋Ex3は同hashの1801秒/26,750,653回を再照合した。
+- 保存528のoracleを既存設計へ照合した。Literal一致ではなく、表現不可拒否（L1/UCS2）、変換errorで保存先を変えない原子的保存、Latin1の単独原byteへの1byte対応を独立した期待値へした。Nativeの全byte/error/本文/設定を保持し、具体的codec/値/元byteが該当する条件だけに適用する。通常fileのNative BF policyへの共通化は撤回したまま。原480+追加528を保持したscripts/differential-named-codec-write.py全1008/session90781は成功（厳密Native940、L1拒否40、UCS2拒否8、変換error保護12、単独byte保持8）。docs/design.mdの既存規則を明文化し、同じ設計理由の再現をknown-differencesへ追加した。未実装の容認ではない。
+- shellの新1520/session13478は40差でterminal1、同-unavailable-codec-shell-first-failed.jsonへ保持。空bufferでもtempfileの利用不能codecを検査する24件と、ucs-bomのUTF8/UTF16 BOM認識16件だった。新2単体は実行時失敗後、空bufferもBOM/EOLなしで既存encoderへ通し、ucs-bomは実際のBOMでcodecを選び、親BOM状態にかかわらず検出するよう直した。green84388成功、同1520の第二22135は全一致。Nativeのbuf_writeではwrite!でもtempfileのforceはFALSEであり、bang用の別flagは追加していない。
+- 新UnicodeのLoaded APIでBOM-onlyを論理空と判定しない不具合を先行単体で再現した。Core Loaded::is_empty_fileのBOM長をUTF16/UCS2は2、UCS4は4、既存UTF8等は3として物理Meta.lenを保持したまま修正し、green47479で成功。Core25 sourceが変わるため、直前の成功30分を新版へ流用しない。新build38473はterminal0、新run50412（同-unavailable-codec-bom-regex-fuzz.json/log、child3571963）は実生存/実cmdlineを確認して継続中。この開始後Core/Regex25を変更しない。
+- scripts/differential-named-codec-units.pyのUnicode6/KOI8/UTF7/ISO2022/unknown/ucs-bom各65792、計723712/session69434は全1/2byteの本文u32/原byte/encoding/format/EOL/BOMが一致した。元の既存263168/197376 scriptは維持した。codec-driverの任意名受付を追加し、非スカラーも元の任意観測flagで数値化した。
+- scripts/differential-encoding-names.pyは元751+ucs-bom6の757/session40824が一致し、missing scriptは元30を先頭に追加18を含む48が一致。追加の128全状態/session86190と48MainPTY89950も、全register/mark/history/設定/実保存byte/元file/termiosで成功。scripts/pty-unavailable-codec-write.pyの64MainPTY44038はempty/nonempty・write/write!・tempfile/pipe・binaryでchild未起動/入力byte・ACK復帰・保存・termiosが一致した。
+- canonical60+任意名13の73名×16入力×bin2×bad4×edit/read/read-edit3、scripts/differential-named-codec-options.py全28032/session35935はUCS4 keepの6差でterminal1（同-named-codec-options-first-failed.jsonへ全観測保持）。末尾の未変換raw CRLFまでauto改行判定へ混ぜたためで、Nativeは変換済みprefixだけで判定していた。先行単体unicode-pending-format-unit-redは実行時失敗後、private ForcedDecodedへformat_prefix_lenを持たせUnicode/iconvのpending suffixを判定から除外した。Coreは変更せず、明示++ffは維持する。green7106は変更/既存6+7単体を含め成功。全28032の第二を実行中。
+- CIへ新9scriptを追加し、f88be385の元CI全行/順序が残ることとPython構文を確認した。正式全gate・source/binary固定・全新旧正式比較・性能・component commitは未完了。newCore30分run50412を元handleで継続し、全goal/M3を完了へしない。
+
+- 最新Rootへの保存1008のNative equivalenceを監査した最初は、元cp-932の列挙順だけが違っていた。データは削っていない。元順序へ戻した第二7403は全1008成功し、原480/追加528の全input/本文/設定/readonly/物理保存/error codeを元資料へ順序込みで照合した（同-named-codec-write-native-equivalence.json）。最初の誤った順序一致の仮定は保持する。現在clippy7399もterminal0。Native options第二51829、Core ASan50412はそれぞれ既存handle/childで継続し、restartしない。
+
+- options全28032の第二51829は元handleでterminal0、全条件一致を確認した。Core BOM-only修正版のASan50412も元handleでterminal0、1801秒/8,157,218回・artifact0/source25/lock不変。新版だけを最新Core証拠へ使い、旧8118820回を流用しない。これで新直接/全状態/実PTYの予備は成功し、unavailable-codec-final-buildsで最終workspace/buildを開始した。終了後にSource/binaryを固定する。
+
+- 最終workspace/build14740は元handleでterminal0、1401 Rust/ignore0と全gate成功。Source596/39binaryを固定し、正式direct72256/128状態24389/112PTY1953、旧codec47182/bad64175/I/O79072/++edit51407/binary31926/DOS74294/shell88470/alias17218/Latin1 9835/Japanese83212/意図的保護82271、性能81007を元handleで追跡する。監査同-unavailable-codec-audit.pyはPENDING/errors=[]。元CI列/旧181testのownership以外/既存codec関数/auto順序/pure parser証拠/依存/人待ちは保持した。これ以後source/binaryを変更しない。
+
+- 正式128状態24389/112MainPTY1953と旧bad64175/shell88470、性能81007は元handleでterminal0まで追跡した。100x10/Criterion10は100MB max435.623398ms、入力p99最悪1.294201ms、起動max4.056748msで成功。監査同-unavailable-codec-audit.pyはerrors=[]、残pendingは直接28032を含む72256と旧I/O/++edit/binary/DOS/alias/Latin1/Japanese。source596/binary39は不変。
+
+- 正式旧alias17218は236全状態まで全一致後、80PTYの30番目（Root/edit/JAPAN/nobin）の終了待ちでterminal1。元JSON/last/raw/log/metadataを同-unavailable-codec-old-alias-first-failed*へ保持した。raw末尾は正常なalternate-screen終了列で、predicateのproc.poll直後に同pollをassertする競合が疑われるが原因は未確定。Source596/binary39と元入力/assert/10秒timeoutを変えず、同じ旧alias全群を第二50423へ開始し、同一run関数のNative/Root16対照45954も追跡する。初回失敗を成功へ数えない。旧IO79072/++edit51407/binary31926/Japanese83212は元handleでterminal0。直接72256も継続し、component未完了のまま。
+
+- 別名PTY失敗の同一run関数/入力/assert/timeoutで行ったNative8+Root8の16対照45954はterminal0、保存byte/元file/termiosが成功。初回原因は未確定のまま保持する。正式直接72256の設定28032も全一致し、現在保存1008以降を継続中。旧alias全群第二50423は元handleで追跡し、まだ成功へ数えない。監査に初回terminal1とraw保持・16対照の独立assertを加えた。
+
+- 終了待ち競合をRoot未変更の決定的なfake processで再現した（同-unavailable-codec-alias-wait-race-proof.json）。元関数はpredicateのpoll(None)からassertのpoll(0)で正常終了を失敗とし、終了後にpredicateを再確認する候補は成功した。実PTY初回の原因確定とは分ける。正式freeze/第二全群を終える前に元scriptを変えず、component後にこの待機関数を退行検証付きで修正する候補へ残す。
+
+- 利用不能encodingの最終監査/tmp/rust-vim-unavailable-codec-audit.pyはPASSED_UNAVAILABLE_ENCODING_COMPONENT_GATES/errors=[]/pending=[]。全正式runを元handleでterminalまで追跡しSource596/binary39は固定後不変。新全単位723712/設定28032/名前757/missing48/保存1008/shell1520/128全状態/112MainPTY・関連旧回帰・1401 Rust/全build・100x10性能/Criterion10が成功。原Native480+528は順序と全fieldを保持した。保存の940一致と68設計保護を分け、初回の失敗・一時的な設計違反BF policyは成功へ振り替えていない。生性能同-unavailable-codec-final-performance-samples.json、Criterion同-unavailable-codec-final-bench-proof.json。100MB max435.623398ms、input p99最悪1.294201ms、startup max4.056748ms。旧181testの変更は10fileのownershipだけでinput/assert/コーパス/元CI順序/依存/人待ち5件は維持した。全goal active/PARTIAL。
+
+- 正式旧alias全群の第二50423は元handleでterminal0。読込2020/保存3030/shell3636/BOM228/236全状態/80PTYが通過し、初回と同じedit/JAPAN/nobinも成功した。初回17218は別資料へ保持したまま。最終監査と文書finalizer77864はPASSED/errors=[]/pending=[]でterminal0。次のPTY待機競合修正はこのcodec componentへ混ぜず、component commit後に進める。

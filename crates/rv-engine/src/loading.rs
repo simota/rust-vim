@@ -36,8 +36,8 @@ impl Editor {
     fn file_options_for(&self, buffer: BufferId) -> FileOptions {
         self.files
             .get(&buffer)
-            .map(|file| file.options)
-            .or_else(|| self.unloaded_file_options.get(&buffer).copied())
+            .map(|file| file.options.clone())
+            .or_else(|| self.unloaded_file_options.get(&buffer).cloned())
             .unwrap_or_default()
     }
     pub(super) fn set_file_options_for(&mut self, buffer: BufferId, options: FileOptions) {
@@ -181,7 +181,7 @@ impl Editor {
             Err(error) => self.message = Some(error.0),
             Ok(loaded) => {
                 if pending.read_edit {
-                    self.set_file_options_for(pending.buffer, loaded.options);
+                    self.set_file_options_for(pending.buffer, loaded.options.clone());
                 }
                 let count = if empty_buffer.unwrap_or_else(|| loaded.is_empty_file()) {
                     0

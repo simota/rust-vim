@@ -35,7 +35,7 @@ fn ms932_and_windows31j_keep_names_and_cp932_extensions() {
         let decoded = decode_configured(
             source,
             FileIoOptions {
-                encoding: Some(encoding),
+                encoding: Some(encoding.clone()),
                 ..Default::default()
             },
         );

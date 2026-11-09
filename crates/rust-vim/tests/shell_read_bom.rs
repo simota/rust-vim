@@ -19,7 +19,7 @@ fn tempfile_read_detects_bom_only_when_buffer_has_no_bom_or_read_edit_resets_it(
                     let adopt = mode == ShellIoMode::Read && read_edit;
                     let options = ShellIoOptions {
                         file_options: FileIoOptions {
-                            encoding,
+                            encoding: encoding.clone(),
                             read_edit,
                             ..Default::default()
                         },
