@@ -1,3 +1,5 @@
+#[path = "../../rv-engine/tests/support/filter_protocol.rs"]
+mod filter_protocol;
 use rv_core::{Encoding, FileFormat, FileMeta, FileOptions, IoError, Loaded};
 use rv_engine::{Editor, Effect, Event};
 use std::rc::Rc;
@@ -148,6 +150,7 @@ fn shell_read_adopts_only_requested_tempfile_metadata() {
             let mut e = editor(false);
             e.execute_ex(if temporary { "set stmp" } else { "set nostmp" });
             let effects = e.execute_ex(&format!("read{flag} !cat"));
+            let effects = filter_protocol::complete(&mut e, effects);
             let [Effect::RunFilter { request, .. }] = &effects[..] else {
                 panic!("{effects:?}")
             };

@@ -1,3 +1,5 @@
+#[path = "../../rv-engine/tests/support/filter_protocol.rs"]
+mod filter_protocol;
 use std::rc::Rc;
 
 use rv_core::{FileMeta, FileOptions, IoError, Loaded, RecoveryInfo, SavedMeta};
@@ -153,6 +155,7 @@ fn invalid_arguments_and_unimplemented_file_forms_do_not_emit_a_save_or_quit() {
     assert!(supported.handle(saved(id, version)).is_empty());
     assert!(!supported.is_modified());
     let effects = keys(&mut supported, ":write !cat\r");
+    let effects = filter_protocol::complete(&mut supported, effects);
     let [
         Effect::RunFilter {
             request,
@@ -191,6 +194,7 @@ fn invalid_arguments_and_unimplemented_file_forms_do_not_emit_a_save_or_quit() {
     let sequence = dirty.buffer().undo_sequence();
     assert!(dirty.is_modified());
     let effects = keys(&mut dirty, ":write !cat\r");
+    let effects = filter_protocol::complete(&mut dirty, effects);
     let [
         Effect::RunFilter {
             request,

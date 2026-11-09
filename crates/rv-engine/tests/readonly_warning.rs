@@ -249,7 +249,7 @@ fn interrupted_warning_consumes_once_state_without_modification() {
 }
 
 #[test]
-fn silent_mapping_consumes_warning_once_without_waiting() {
+fn silent_mapping_waits_for_one_warning_without_a_later_duplicate() {
     let mut e = editor();
     e.set_mapping_with_options(
         &[rv_engine::MappingMode::Normal],
@@ -261,7 +261,15 @@ fn silent_mapping_consumes_warning_once_without_waiting() {
         },
     )
     .unwrap();
-    assert!(keys(&mut e, "Q").is_empty());
+    let request = warning(&keys(&mut e, "Q"));
+    assert_eq!(e.buffer().text(), "abc\nnext");
+    assert!(
+        e.handle(Event::ReadonlyWarningDone {
+            request,
+            interrupted: false,
+        })
+        .is_empty()
+    );
     assert_eq!(e.buffer().text(), "abc\nnext");
     assert!(keys(&mut e, "i\x1b").is_empty());
     assert!(!e.command_is_pending());

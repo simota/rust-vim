@@ -1,3 +1,5 @@
+#[path = "../../rv-engine/tests/support/filter_protocol.rs"]
+mod filter_protocol;
 use rv_engine::{Editor, Effect, Event, FileFormat, OptionValue};
 use std::rc::Rc;
 fn editor() -> Editor {
@@ -243,6 +245,7 @@ fn binary_prefix_keeps_shell_pipeline_after_attached_bang() {
     ] {
         let mut e = editor();
         let effects = e.execute_ex(&format!("read ++{flag}!cat source | cat"));
+        let effects = filter_protocol::complete(&mut e, effects);
         assert!(
             matches!(&effects[..], [Effect::RunFilter { command, shell_io, .. }]
             if command == "cat source | cat" && shell_io.file_options.binary == Some(!flag.starts_with("no"))),
@@ -285,6 +288,7 @@ fn tempfile_input_consumes_read_marker_even_when_shell_start_fails() {
                 "setlocal nobin"
             });
             let effects = e.execute_ex("2write !cat");
+            let effects = filter_protocol::complete(&mut e, effects);
             let [
                 Effect::RunFilter {
                     request, shell_io, ..

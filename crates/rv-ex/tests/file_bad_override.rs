@@ -1,3 +1,5 @@
+#[path = "../../rv-engine/tests/support/filter_protocol.rs"]
+mod filter_protocol;
 use rv_engine::{BadCharBehavior, Editor, Effect};
 use std::rc::Rc;
 
@@ -24,7 +26,9 @@ fn bad_policy_is_owned_by_each_read_request_and_ignored_by_write() {
                 "{effects:?}"
             );
         }
-        let effects = editor().execute_ex(&format!("read ++bad={value} !cat"));
+        let mut filter_editor = editor();
+        let effects = filter_editor.execute_ex(&format!("read ++bad={value} !cat"));
+        let effects = filter_protocol::complete(&mut filter_editor, effects);
         assert!(
             matches!(&effects[..], [Effect::RunFilter {shell_io, ..}] if shell_io.file_options.bad_char == Some(policy)),
             "{effects:?}"
@@ -70,7 +74,9 @@ fn file_options_precede_filename_bar_comment_and_shell_parsing() {
         let line = format!("{verb} ++bad=\" ++ff=unix !printf 'a|b'");
         let commands = rv_ex::parse_line(&line).unwrap();
         assert_eq!(commands.len(), 1);
-        let effects = editor().execute_ex(&line);
+        let mut filter_editor = editor();
+        let effects = filter_editor.execute_ex(&line);
+        let effects = filter_protocol::complete(&mut filter_editor, effects);
         assert!(
             matches!(&effects[..], [Effect::RunFilter {command, ..}] if command == "printf 'a|b'"),
             "{effects:?}"

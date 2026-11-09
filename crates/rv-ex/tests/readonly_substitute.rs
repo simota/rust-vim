@@ -258,16 +258,26 @@ fn mapped_tail_waits_for_the_prepared_substitution() {
     }
 }
 #[test]
-fn silent_mapping_completes_without_a_wait_or_a_later_duplicate_warning() {
+fn silent_mapping_waits_for_one_warning_without_a_later_duplicate() {
     let mut e = editor();
     e.execute_ex("nnoremap <silent> Q :%s/a/A/g<CR>");
-    let effects = e.handle(Event::Key(Key::Char('Q')));
+    let request = warning(e.handle(Event::Key(Key::Char('Q'))));
+    assert_eq!(e.buffer().text(), "aba\nba");
+    let effects = e.handle(Event::ReadonlyWarningDone {
+        request,
+        interrupted: false,
+    });
     assert!(
         !effects
             .iter()
             .any(|e| matches!(e, Effect::WarnReadonly { .. }))
     );
     assert_eq!(e.buffer().text(), "AbA\nbA");
+    assert_eq!(
+        e.message_acknowledgement(),
+        Some(rv_engine::MessageAcknowledgement::ReadonlySubstitute)
+    );
+    assert!(e.handle(Event::Key(Key::Enter)).is_empty());
     assert!(!e.command_is_pending());
 }
 

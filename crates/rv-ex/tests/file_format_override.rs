@@ -1,3 +1,5 @@
+#[path = "../../rv-engine/tests/support/filter_protocol.rs"]
+mod filter_protocol;
 use rv_core::FileFormat;
 use rv_engine::{Editor, Effect};
 use std::rc::Rc;
@@ -34,6 +36,7 @@ fn shell_requests_own_format_and_filter_script_keeps_its_prefix() {
     ] {
         let mut e = editor();
         let effects = e.execute_ex(command);
+        let effects = filter_protocol::complete(&mut e, effects);
         assert!(
             matches!(&effects[..], [Effect::RunFilter { shell_io, .. }] if shell_io.file_options.format == Some(FileFormat::Dos)),
             "{effects:?}"
@@ -41,6 +44,7 @@ fn shell_requests_own_format_and_filter_script_keeps_its_prefix() {
     }
     let mut e = editor();
     let effects = e.execute_ex("%!++ff=dos cat");
+    let effects = filter_protocol::complete(&mut e, effects);
     assert!(
         matches!(&effects[..], [Effect::RunFilter { command, shell_io, .. }] if command == "++ff=dos cat" && shell_io.file_options.format.is_none()),
         "{effects:?}"

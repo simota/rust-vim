@@ -306,6 +306,23 @@ fn run_shell_io_snapshot_controlled(
     config: crate::fileio::ShellIoConfig<'_>,
     terminal: Option<crate::fileio::PipeInput<'_>>,
 ) -> Result<rv_engine::FilterResult, IoError> {
+    let bytes = encode_filter_input(&input, config)?;
+    let output = crate::fileio::run_shell_io_command_controlled(
+        settings,
+        shellquote,
+        script,
+        bytes.as_deref(),
+        cwd,
+        config,
+        terminal,
+    )?;
+    decode_filter_output(output, &input.options, config)
+}
+
+fn encode_filter_input(
+    input: &FilterInput<'_>,
+    config: crate::fileio::ShellIoConfig<'_>,
+) -> Result<Option<Vec<u8>>, IoError> {
     let mode = config.mode;
     let bytes = if mode == rv_engine::ShellIoMode::Read {
         None
@@ -348,15 +365,14 @@ fn run_shell_io_snapshot_controlled(
         };
         Some(bytes)
     };
-    let output = crate::fileio::run_shell_io_command_controlled(
-        settings,
-        shellquote,
-        script,
-        bytes.as_deref(),
-        cwd,
-        config,
-        terminal,
-    )?;
+    Ok(bytes)
+}
+fn decode_filter_output(
+    output: crate::fileio::FilterOutput,
+    options: &rv_core::FileOptions,
+    config: crate::fileio::ShellIoConfig<'_>,
+) -> Result<rv_engine::FilterResult, IoError> {
+    let mode = config.mode;
     let adopt_options = config.options.temporary
         && config.options.file_options.read_edit
         && mode == rv_engine::ShellIoMode::Read;
@@ -364,7 +380,7 @@ fn run_shell_io_snapshot_controlled(
     let mut no_eol = false;
     let text = if config.options.temporary && (!output.output.is_empty() || adopt_options) {
         let mut read_options = config.options.file_options.clone();
-        read_options.keep_bom = input.options.bom && !adopt_options;
+        read_options.keep_bom = options.bom && !adopt_options;
         let mut decoded = crate::fileio::decode_configured(&output.output, read_options);
         no_eol = !decoded.empty_buffer && !decoded.options.endofline;
         if adopt_options {
@@ -399,6 +415,113 @@ fn run_shell_io_snapshot_controlled(
         file_options,
     })
 }
+
+pub struct PreparedFilter {
+    files: crate::fileio::PreparedShellIo,
+    options: rv_core::FileOptions,
+    shell_io: rv_engine::ShellIoOptions,
+    mode: rv_engine::ShellIoMode,
+    shell: std::path::PathBuf,
+}
+impl PreparedFilter {
+    pub fn run(self) -> Result<rv_engine::FilterResult, IoError> {
+        decode_filter_output(
+            self.files.run()?,
+            &self.options,
+            crate::fileio::ShellIoConfig {
+                mode: self.mode,
+                options: &self.shell_io,
+            },
+        )
+    }
+}
+#[derive(Default)]
+pub struct PreparedFilters {
+    values: std::cell::RefCell<std::collections::BTreeMap<u64, PreparedFilter>>,
+}
+impl PreparedFilters {
+    pub fn prepare(
+        &self,
+        request: rv_engine::RequestId,
+        effect: &rv_engine::Effect,
+    ) -> Result<(), rv_engine::FilterPreparationError> {
+        if self.values.borrow().contains_key(&request.0) {
+            return Ok(());
+        }
+        let rv_engine::Effect::RunFilter {
+            request: id,
+            command,
+            shell,
+            command_flag,
+            shellquote,
+            xquote,
+            xescape,
+            snapshot,
+            lines,
+            options,
+            mode,
+            shell_io,
+        } = effect
+        else {
+            return Err(IoError("filterの準備内容が不正です".into()).into());
+        };
+        if *id != request {
+            return Err(IoError("filterの準備要求が一致しません".into()).into());
+        }
+        let input = FilterInput {
+            snapshot,
+            lines: lines.clone(),
+            options: options.clone(),
+        };
+        let config = crate::fileio::ShellIoConfig {
+            mode: *mode,
+            options: shell_io,
+        };
+        let directory = crate::fileio::filter_temp_directory()?;
+        let during_input = |error| rv_engine::FilterPreparationError {
+            error,
+            input_attempted: *mode != rv_engine::ShellIoMode::Read,
+        };
+        let bytes = encode_filter_input(&input, config).map_err(during_input)?;
+        let settings = crate::fileio::ExpansionShell {
+            program: shell,
+            command_flag,
+            xquote,
+            xescape,
+        };
+        let cwd = std::env::current_dir().map_err(|error| IoError(error.to_string()))?;
+        let files = crate::fileio::prepare_shell_io_files_in(
+            directory,
+            settings,
+            shellquote,
+            command,
+            bytes.as_deref(),
+            &cwd,
+            config,
+        )
+        .map_err(during_input)?;
+        self.values.borrow_mut().insert(
+            request.0,
+            PreparedFilter {
+                files,
+                options: options.clone(),
+                shell_io: shell_io.clone(),
+                mode: *mode,
+                shell: shell.clone(),
+            },
+        );
+        Ok(())
+    }
+    pub fn take(&self, request: rv_engine::RequestId) -> Option<PreparedFilter> {
+        self.values.borrow_mut().remove(&request.0)
+    }
+    pub fn retain_pending(&self, editor: &rv_engine::Editor) {
+        self.values
+            .borrow_mut()
+            .retain(|id, _| editor.filter_request_is_pending(rv_engine::RequestId(*id)));
+    }
+}
+
 pub struct FilterResponse<K = TerminalEvent> {
     pub result: Result<rv_engine::FilterResult, IoError>,
     pub next_key: Option<K>,
@@ -495,9 +618,35 @@ pub fn run_shell_io_interactive_configured_with_input<K>(
     config: crate::fileio::ShellIoConfig<'_>,
     input: ShellIoInput<'_, K>,
 ) -> io::Result<FilterResponse<K>> {
-    let mode = config.mode;
-    let mut signals = ShellSignals::ignore()?;
     let cwd = std::env::current_dir()?;
+    run_shell_io_interactive_work(terminal, settings.program, config.mode, input, |terminal| {
+        run_shell_io_snapshot_controlled(
+            settings,
+            shellquote,
+            script,
+            filter,
+            &cwd,
+            config,
+            Some(terminal),
+        )
+    })
+}
+pub fn run_prepared_filter_interactive<K>(
+    terminal: &Terminal,
+    prepared: PreparedFilter,
+    input: ShellIoInput<'_, K>,
+) -> io::Result<FilterResponse<K>> {
+    let shell = prepared.shell.clone();
+    run_shell_io_interactive_work(terminal, &shell, prepared.mode, input, |_| prepared.run())
+}
+fn run_shell_io_interactive_work<K>(
+    terminal: &Terminal,
+    shell: &std::path::Path,
+    mode: rv_engine::ShellIoMode,
+    input: ShellIoInput<'_, K>,
+    run: impl FnOnce(crate::fileio::PipeInput<'_>) -> Result<rv_engine::FilterResult, IoError>,
+) -> io::Result<FilterResponse<K>> {
+    let mut signals = ShellSignals::ignore()?;
     let result = terminal.with_cooked_mode(|| {
         let mut echoed_input = false;
         let mut read = |wait, maximum| {
@@ -506,23 +655,18 @@ pub fn run_shell_io_interactive_configured_with_input<K>(
                 matches!(&packet, crate::input::RawRead::Bytes(bytes) if !bytes.is_empty());
             Ok(packet)
         };
-        let result = run_shell_io_snapshot_controlled(
-            settings,
-            shellquote,
-            script,
-            filter,
-            &cwd,
-            config,
-            Some(crate::fileio::PipeInput {
-                read: &mut read,
-                unread: input.unread,
-            }),
-        );
+        let result = run(crate::fileio::PipeInput {
+            read: &mut read,
+            unread: input.unread,
+        });
+        let editor_report = matches!(&result, Err(error) if error.0.lines().count() > 1);
         let message = match &result {
-            Ok(result) => rv_engine::shell_status_message(result.status, settings.program),
+            Ok(result) => rv_engine::shell_status_message(result.status, shell),
+            Err(_) if editor_report => None,
             Err(error) => Some(error.0.clone()),
         };
-        let needs_ack = message.is_some() || mode == rv_engine::ShellIoMode::Write || echoed_input;
+        let needs_ack = !editor_report
+            && (message.is_some() || mode == rv_engine::ShellIoMode::Write || echoed_input);
         if let Some(message) = message {
             writeln!(io::stdout(), "{message}")?;
         }
@@ -552,5 +696,52 @@ pub fn wait_for_ack_with<K>(
         (Ok(value), Ok(())) => Ok(value),
         (Err(error), Ok(())) | (Ok(_), Err(error)) => Err(error),
         (Err(work), Err(restore)) => Err(io::Error::other(format!("{work}; {restore}"))),
+    }
+}
+
+#[cfg(test)]
+mod preparation_tests {
+    use super::*;
+    use rv_engine::{Editor, Effect, Event, OptionValue};
+    fn request(e: &mut Editor, command: &str) -> (rv_engine::RequestId, Box<Effect>) {
+        e.set_option("ro", OptionValue::Bool(true)).unwrap();
+        let effects = e.execute_filter_os(command.as_ref(), 0..1).unwrap();
+        let [Effect::PrepareFilter { request, filter }] = effects.as_slice() else {
+            panic!("{effects:?}")
+        };
+        (*request, filter.clone())
+    }
+    #[test]
+    fn duplicate_preparation_executes_no_child_and_yields_one_owned_command() {
+        let temp = tempfile::tempdir().unwrap();
+        let marker = temp.path().join("executed");
+        let mut e = Editor::with_text("abcdef\nnext".into());
+        let (id, effect) = request(&mut e, &format!("touch {}; cat", marker.display()));
+        let prepared = PreparedFilters::default();
+        prepared.prepare(id, &effect).unwrap();
+        prepared.prepare(id, &effect).unwrap();
+        assert!(!marker.exists());
+        let ready = prepared.take(id).unwrap();
+        assert!(prepared.take(id).is_none());
+        let result = ready.run().unwrap();
+        assert!(marker.exists());
+        assert!(result.status.success());
+        assert_eq!(result.output.unwrap().to_bytes(), b"abcdef");
+    }
+    #[test]
+    fn stale_preparation_is_removed_from_the_host_pool_without_execution() {
+        let temp = tempfile::tempdir().unwrap();
+        let marker = temp.path().join("executed");
+        let mut e = Editor::with_text("abcdef\nnext".into());
+        let (id, effect) = request(&mut e, &format!("touch {}; cat", marker.display()));
+        let prepared = PreparedFilters::default();
+        prepared.prepare(id, &effect).unwrap();
+        e.handle(Event::FilterPrepared {
+            request: id,
+            result: Err(IoError("cancelled".into()).into()),
+        });
+        prepared.retain_pending(&e);
+        assert!(prepared.take(id).is_none());
+        assert!(!marker.exists());
     }
 }

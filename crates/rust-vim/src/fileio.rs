@@ -7,8 +7,9 @@ mod pipe;
 mod sjis;
 mod unicode;
 pub use filter::{
-    FilterOutput, ShellIoConfig, prepare_filter_command, prepare_shell_io_command,
-    prepare_shell_io_command_configured, run_filter_command, run_shell_io_command,
+    FilterOutput, PreparedShellIo, ShellIoConfig, filter_temp_directory, prepare_filter_command,
+    prepare_shell_io_command, prepare_shell_io_command_configured, prepare_shell_io_files,
+    prepare_shell_io_files_in, run_filter_command, run_shell_io_command,
     run_shell_io_command_configured, run_shell_io_command_controlled,
 };
 pub use pipe::PipeInput;

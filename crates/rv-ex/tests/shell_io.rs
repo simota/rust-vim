@@ -1,3 +1,5 @@
+#[path = "../../rv-engine/tests/support/filter_protocol.rs"]
+mod filter_protocol;
 use rv_engine::{Editor, Effect, Event, FilterResult, Key, RequestId};
 use std::{os::unix::process::ExitStatusExt, rc::Rc};
 fn editor() -> Editor {
@@ -5,6 +7,7 @@ fn editor() -> Editor {
 }
 fn request(e: &mut Editor, command: &str) -> RequestId {
     let effects = e.execute_ex(command);
+    let effects = filter_protocol::complete(e, effects);
     let [Effect::RunFilter { request, .. }] = effects.as_slice() else {
         panic!("{effects:?} {:?}", e.message());
     };
@@ -109,6 +112,7 @@ fn read_force_spelling_keeps_a_leading_history_bang_in_its_script() {
     let id = request(&mut e, "r !printf first");
     done(&mut e, id, None, 0);
     let effects = e.execute_ex("r!!");
+    let effects = filter_protocol::complete(&mut e, effects);
     assert!(
         matches!(&effects[..], [Effect::RunFilter { command, .. }] if command == "printf first")
     );

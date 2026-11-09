@@ -17,8 +17,13 @@ fn submit(
     clipboard: &mpsc::Sender<Effect>,
     expansions: &crate::fileio::ExpansionRegistry,
     search: &crate::search::SearchService,
+    prepared: &crate::shell::PreparedFilters,
 ) -> bool {
     match effect {
+        Effect::PrepareFilter { request, filter } => {
+            let result = prepared.prepare(request, &filter);
+            let _ = sender.send(Ok(Event::FilterPrepared { request, result }));
+        }
         Effect::WarnReadonly { request } => {
             let _ = sender.send(Ok(Event::ReadonlyWarningDone {
                 request,
@@ -40,33 +45,37 @@ fn submit(
             shell_io,
         } => {
             let cwd = std::env::current_dir();
+            let ready = prepared.take(request);
             spawn_worker(sender, move || {
                 Ok(Event::FilterDone {
                     request,
-                    result: cwd
-                        .map_err(|error| rv_core::IoError(error.to_string()))
-                        .and_then(|cwd| {
-                            crate::shell::run_shell_io_snapshot_configured(
-                                crate::fileio::ExpansionShell {
-                                    program: &shell,
-                                    command_flag: &command_flag,
-                                    xquote: &xquote,
-                                    xescape: &xescape,
-                                },
-                                &shellquote,
-                                &command,
-                                crate::shell::FilterInput {
-                                    snapshot: &snapshot,
-                                    lines,
-                                    options,
-                                },
-                                &cwd,
-                                crate::fileio::ShellIoConfig {
-                                    mode,
-                                    options: &shell_io,
-                                },
-                            )
-                        }),
+                    result: if let Some(ready) = ready {
+                        ready.run()
+                    } else {
+                        cwd.map_err(|error| rv_core::IoError(error.to_string()))
+                            .and_then(|cwd| {
+                                crate::shell::run_shell_io_snapshot_configured(
+                                    crate::fileio::ExpansionShell {
+                                        program: &shell,
+                                        command_flag: &command_flag,
+                                        xquote: &xquote,
+                                        xescape: &xescape,
+                                    },
+                                    &shellquote,
+                                    &command,
+                                    crate::shell::FilterInput {
+                                        snapshot: &snapshot,
+                                        lines,
+                                        options,
+                                    },
+                                    &cwd,
+                                    crate::fileio::ShellIoConfig {
+                                        mode,
+                                        options: &shell_io,
+                                    },
+                                )
+                            })
+                    },
                 })
             });
         }
@@ -416,6 +425,7 @@ pub fn run(
     editor.handle(Event::Resize { cols, rows });
     editor.set_time(crate::unix_time());
     let deferred_shell_ack = Cell::new(false);
+    let prepared = crate::shell::PreparedFilters::default();
     let submit = |effect, editor: &mut Editor| {
         if let Effect::WarnReadonly { request } = effect {
             let result = (|| {
@@ -507,31 +517,43 @@ pub fn run(
             // Vim 8.2 restores ui_inchar_undo only in GUI builds. The fixed
             // Linux terminal reference discards the child's unused raw bytes.
             let mut unread = |_: &[u8]| {};
-            let response = crate::shell::run_shell_io_interactive_configured_with_input(
-                &terminal,
-                crate::fileio::ExpansionShell {
-                    program: &shell,
-                    command_flag: &command_flag,
-                    xquote: &xquote,
-                    xescape: &xescape,
-                },
-                &shellquote,
-                &command,
-                crate::shell::FilterInput {
-                    snapshot: &snapshot,
-                    lines,
-                    options,
-                },
-                crate::fileio::ShellIoConfig {
-                    mode,
-                    options: &shell_io,
-                },
-                crate::shell::ShellIoInput {
-                    read: &mut read,
-                    unread: &mut unread,
-                    acknowledge: &mut acknowledge,
-                },
-            );
+            let response = if let Some(ready) = prepared.take(request) {
+                crate::shell::run_prepared_filter_interactive(
+                    &terminal,
+                    ready,
+                    crate::shell::ShellIoInput {
+                        read: &mut read,
+                        unread: &mut unread,
+                        acknowledge: &mut acknowledge,
+                    },
+                )
+            } else {
+                crate::shell::run_shell_io_interactive_configured_with_input(
+                    &terminal,
+                    crate::fileio::ExpansionShell {
+                        program: &shell,
+                        command_flag: &command_flag,
+                        xquote: &xquote,
+                        xescape: &xescape,
+                    },
+                    &shellquote,
+                    &command,
+                    crate::shell::FilterInput {
+                        snapshot: &snapshot,
+                        lines,
+                        options,
+                    },
+                    crate::fileio::ShellIoConfig {
+                        mode,
+                        options: &shell_io,
+                    },
+                    crate::shell::ShellIoInput {
+                        read: &mut read,
+                        unread: &mut unread,
+                        acknowledge: &mut acknowledge,
+                    },
+                )
+            };
             let (result, next_key) = match response {
                 Ok(response) => (response.result, response.next_key),
                 Err(error) => (Err(rv_core::IoError(error.to_string())), None),
@@ -543,7 +565,14 @@ pub fn run(
             input.borrow_mut().resume_after_shell(next_key);
             false
         } else {
-            submit(effect, &sender, clipboard.sender(), &expansions, &search)
+            submit(
+                effect,
+                &sender,
+                clipboard.sender(),
+                &expansions,
+                &search,
+                &prepared,
+            )
         }
     };
     for effect in startup.poll(&mut editor) {
@@ -555,6 +584,7 @@ pub fn run(
     let mut previous = None;
     let mut frame = Frame::new(cols, rows);
     let mut out = io::stdout();
+    prepared.retain_pending(&editor);
     renderer.prepare(&mut editor);
     renderer.render(&editor, &mut frame);
     rv_tui::draw(&mut out, previous.as_ref(), &frame)?;
@@ -601,6 +631,7 @@ pub fn run(
             previous = None;
             input.borrow_mut().resume_after_shell(next_key);
         }
+        prepared.retain_pending(&editor);
         renderer.prepare(&mut editor);
         renderer.render(&editor, &mut frame);
         rv_tui::draw(&mut out, previous.as_ref(), &frame)?;
@@ -873,6 +904,7 @@ mod tests {
             &clipboard,
             &crate::fileio::ExpansionRegistry::default(),
             &crate::search::SearchService::new(sender.clone()),
+            &crate::shell::PreparedFilters::default(),
         )
     }
     use super::*;
@@ -933,7 +965,8 @@ mod tests {
                 &sender,
                 &clipboard,
                 &expansions,
-                &search
+                &search,
+                &crate::shell::PreparedFilters::default(),
             ));
         }
         let result = receiver
@@ -947,7 +980,8 @@ mod tests {
             &sender,
             &clipboard,
             &expansions,
-            &search
+            &search,
+            &crate::shell::PreparedFilters::default(),
         ));
     }
 
@@ -1062,14 +1096,16 @@ mod tests {
             &sender,
             &clipboard,
             &crate::fileio::ExpansionRegistry::default(),
-            &crate::search::SearchService::new(sender.clone())
+            &crate::search::SearchService::new(sender.clone()),
+            &crate::shell::PreparedFilters::default(),
         ));
         assert!(!super::submit(
             write.clone(),
             &sender,
             &clipboard,
             &crate::fileio::ExpansionRegistry::default(),
-            &crate::search::SearchService::new(sender.clone())
+            &crate::search::SearchService::new(sender.clone()),
+            &crate::shell::PreparedFilters::default(),
         ));
         assert_eq!(requests.recv().unwrap(), read);
         assert_eq!(requests.recv().unwrap(), write);
@@ -1101,7 +1137,8 @@ mod tests {
             &sender,
             &clipboard,
             &expansions,
-            &crate::search::SearchService::new(sender.clone())
+            &crate::search::SearchService::new(sender.clone()),
+            &crate::shell::PreparedFilters::default(),
         ));
         let before = std::time::Instant::now();
         while !started.exists() {
@@ -1113,7 +1150,8 @@ mod tests {
             &sender,
             &clipboard,
             &expansions,
-            &crate::search::SearchService::new(sender.clone())
+            &crate::search::SearchService::new(sender.clone()),
+            &crate::shell::PreparedFilters::default(),
         ));
         let event = receiver
             .recv_timeout(Duration::from_secs(2))

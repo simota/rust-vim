@@ -7,6 +7,7 @@ struct Driver {
     interrupt_readonly: bool,
     readonly_warnings: usize,
     readonly_warning_time: Option<isize>,
+    prepared: rust_vim::shell::PreparedFilters,
     now: Duration,
     timers: Vec<(Duration, TimerId)>,
 }
@@ -15,6 +16,10 @@ impl Driver {
         let mut pending = VecDeque::from(effects);
         while let Some(effect) = pending.pop_front() {
             let event = match effect {
+                Effect::PrepareFilter { request, filter } => Event::FilterPrepared {
+                    request,
+                    result: self.prepared.prepare(request, &filter),
+                },
                 Effect::WarnReadonly { request } => {
                     if let Some(time) = self.readonly_warning_time {
                         editor.set_time(time);
@@ -40,30 +45,34 @@ impl Driver {
                     shell_io,
                 } => Event::FilterDone {
                     request,
-                    result: env::current_dir()
-                        .map_err(|error| rv_core::IoError(error.to_string()))
-                        .and_then(|cwd| {
-                            rust_vim::shell::run_shell_io_snapshot_configured(
-                                rust_vim::fileio::ExpansionShell {
-                                    program: &shell,
-                                    command_flag: &command_flag,
-                                    xquote: &xquote,
-                                    xescape: &xescape,
-                                },
-                                &shellquote,
-                                &command,
-                                rust_vim::shell::FilterInput {
-                                    snapshot: &snapshot,
-                                    lines,
-                                    options,
-                                },
-                                &cwd,
-                                rust_vim::fileio::ShellIoConfig {
-                                    mode,
-                                    options: &shell_io,
-                                },
-                            )
-                        }),
+                    result: if let Some(ready) = self.prepared.take(request) {
+                        ready.run()
+                    } else {
+                        env::current_dir()
+                            .map_err(|error| rv_core::IoError(error.to_string()))
+                            .and_then(|cwd| {
+                                rust_vim::shell::run_shell_io_snapshot_configured(
+                                    rust_vim::fileio::ExpansionShell {
+                                        program: &shell,
+                                        command_flag: &command_flag,
+                                        xquote: &xquote,
+                                        xescape: &xescape,
+                                    },
+                                    &shellquote,
+                                    &command,
+                                    rust_vim::shell::FilterInput {
+                                        snapshot: &snapshot,
+                                        lines,
+                                        options,
+                                    },
+                                    &cwd,
+                                    rust_vim::fileio::ShellIoConfig {
+                                        mode,
+                                        options: &shell_io,
+                                    },
+                                )
+                            })
+                    },
                 },
                 Effect::RunShell {
                     request,
@@ -259,6 +268,7 @@ impl Driver {
                 effect => panic!("unexpected Ex fixture effect: {effect:?}"),
             };
             pending.extend(editor.handle(event));
+            self.prepared.retain_pending(editor);
         }
     }
     fn advance(&mut self, editor: &mut Editor, elapsed: Duration) {

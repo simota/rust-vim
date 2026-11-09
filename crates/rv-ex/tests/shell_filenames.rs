@@ -1,3 +1,5 @@
+#[path = "../../rv-engine/tests/support/filter_protocol.rs"]
+mod filter_protocol;
 use rv_engine::{Editor, Effect, Event, RequestId};
 use std::{path::PathBuf, rc::Rc};
 fn load(e: &mut Editor, path: PathBuf) {
@@ -523,6 +525,7 @@ fn filter_keeps_the_filename_regex_diagnostic_after_a_successful_result() {
     use std::os::unix::process::ExitStatusExt;
     let mut e = editor();
     let effects = e.execute_ex(r"%!cat %:s/\(/X/");
+    let effects = filter_protocol::complete(&mut e, effects);
     let [
         Effect::RunFilter {
             request, command, ..
@@ -620,6 +623,7 @@ fn shell_and_filter_failures_keep_the_filename_regex_diagnostic() {
         } else {
             r"!true %:s/\(/X/"
         });
+        let effects = filter_protocol::complete(&mut e, effects);
         let status = std::process::ExitStatus::from_raw(7 << 8);
         match effects.as_slice() {
             [Effect::RunShell { request, .. }] => {

@@ -1,3 +1,5 @@
+#[path = "../../rv-engine/tests/support/filter_protocol.rs"]
+mod filter_protocol;
 use rv_engine::{Editor, Effect, Encoding};
 use std::rc::Rc;
 fn editor() -> Editor {
@@ -27,6 +29,7 @@ fn file_encoding_aliases_are_owned_by_file_and_shell_requests() {
         );
         let mut e = editor();
         let effects = e.execute_ex(&format!("read ++enc={name} !cat"));
+        let effects = filter_protocol::complete(&mut e, effects);
         assert!(
             matches!(&effects[..],[Effect::RunFilter{shell_io,..}] if shell_io.file_options.encoding==Some(encoding.clone())),
             "{effects:?}"

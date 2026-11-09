@@ -196,6 +196,7 @@ impl Editor {
         if let Some(request) = self.pending_readonly.as_ref().map(|task| task.request) {
             return self.finish_readonly_warning(request, true);
         }
+        self.cancel_filter_preparation();
         self.clear_history_report();
         self.cancel_mapping();
         self.input_silent = false;

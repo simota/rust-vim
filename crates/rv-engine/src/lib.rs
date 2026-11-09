@@ -29,7 +29,9 @@ pub use ex::{
 pub use options::{
     BelowMinimum, OPTION_DEFS, OptionDef, OptionScope, OptionTarget, OptionValue, option_definition,
 };
-pub use shell::{FilterResult, ShellIoMode, ShellIoOptions, shell_status_message};
+pub use shell::{
+    FilterPreparationError, FilterResult, ShellIoMode, ShellIoOptions, shell_status_message,
+};
 mod line_operation;
 mod line_transfer;
 pub use line_transfer::LineTransfer;
@@ -136,6 +138,10 @@ pub enum Key {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Event {
+    FilterPrepared {
+        request: RequestId,
+        result: Result<(), FilterPreparationError>,
+    },
     ReadonlyWarningDone {
         request: RequestId,
         interrupted: bool,
@@ -222,6 +228,10 @@ pub enum Event {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Effect {
+    PrepareFilter {
+        request: RequestId,
+        filter: Box<Effect>,
+    },
     WarnReadonly {
         request: RequestId,
     },
@@ -342,6 +352,7 @@ pub struct Editor {
     readonly_warned: std::collections::HashSet<BufferId>,
     pending_ex: Option<ex::PendingEx>,
     pending_shell: Option<shell::PendingShell>,
+    filter_preparation_message: Option<String>,
     last_shell_command: Option<std::ffi::OsString>,
     pending_escape: Option<TimerId>,
     terminal_codes: std::collections::BTreeMap<[u8; 2], Vec<u8>>,
@@ -455,6 +466,7 @@ impl Default for Editor {
             readonly_warned: std::collections::HashSet::new(),
             pending_ex: None,
             pending_shell: None,
+            filter_preparation_message: None,
             last_shell_command: None,
             pending_escape: None,
             terminal_codes: std::collections::BTreeMap::new(),
@@ -640,6 +652,9 @@ impl Editor {
                 request,
                 interrupted,
             } => self.finish_readonly_warning(request, interrupted),
+            Event::FilterPrepared { request, result } => {
+                self.finish_filter_preparation(request, result)
+            }
             Event::FilterDone { request, result } => self.finish_filter(request, result),
             Event::ShellDone { request, result } => self.finish_shell(request, result),
             Event::HistoryTimesFormatted { request, result } => {

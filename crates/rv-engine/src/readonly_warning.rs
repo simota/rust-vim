@@ -163,7 +163,11 @@ impl Editor {
     }
     pub fn message_keeps_text_cursor(&self) -> bool {
         self.pending_readonly.is_none()
-            && (self.history_message_keeps_text_cursor()
+            && (self
+                .filter_preparation_message
+                .as_ref()
+                .is_some_and(|message| self.message.as_ref() == Some(message))
+                || self.history_message_keeps_text_cursor()
                 || self.message.as_deref() == Some(READONLY_WARNING)
                 || self.message.as_deref() == Some("--No lines in buffer--"))
     }
@@ -228,9 +232,6 @@ impl Editor {
     pub(super) fn readonly_warning_request(&mut self) -> Option<RequestId> {
         let buffer = self.windows[self.active_window].buffer;
         if !self.readonly() || self.is_modified() || !self.readonly_warned.insert(buffer) {
-            return None;
-        }
-        if self.input_silent {
             return None;
         }
         self.next_request = self
@@ -408,11 +409,21 @@ impl Editor {
             .take()
             .expect("matching readonly warning");
         if self.windows[self.active_window].buffer != task.buffer {
+            if matches!(&task.intent, ReadonlyIntent::ShellFilter(_)) {
+                self.pending_shell = None;
+            }
             self.readonly_read_report = None;
             self.readonly_message_preview = None;
             return self.interrupt_input();
         }
         if let ReadonlyIntent::ShellFilter(effect) = task.intent {
+            let Effect::RunFilter { request, .. } = effect.as_ref() else {
+                unreachable!("prepared readonly filter")
+            };
+            if !self.filter_request_is_pending(*request) {
+                self.pending_shell = None;
+                return self.interrupt_input();
+            }
             self.current_input = task.input;
             self.input_silent = task.silent;
             let mut effects = if interrupted {

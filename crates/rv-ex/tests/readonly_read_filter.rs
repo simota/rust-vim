@@ -82,7 +82,15 @@ fn shell_read_and_filter_run_after_an_interrupted_warning_and_keep_one_undo_head
         ("1,2!printf added", "added\nlast"),
     ] {
         let mut e = editor();
-        let request = warning(e.execute_ex(command));
+        let mut effects = e.execute_ex(command);
+        if let [Effect::PrepareFilter { request, .. }] = effects.as_slice() {
+            assert_eq!(e.buffer().undo_sequence(), 0);
+            effects = e.handle(Event::FilterPrepared {
+                request: *request,
+                result: Ok(()),
+            });
+        }
+        let request = warning(effects);
         assert_eq!(e.buffer().undo_sequence(), 0);
         let effects = e.handle(Event::ReadonlyWarningDone {
             request,
@@ -116,7 +124,15 @@ fn readonly_filter_reports_keep_the_warning_and_background() {
         ("1!printf added", None),
     ] {
         let mut e = editor();
-        let request = warning(e.execute_ex(command));
+        let mut effects = e.execute_ex(command);
+        if let [Effect::PrepareFilter { request, .. }] = effects.as_slice() {
+            assert_eq!(e.buffer().undo_sequence(), 0);
+            effects = e.handle(Event::FilterPrepared {
+                request: *request,
+                result: Ok(()),
+            });
+        }
+        let request = warning(effects);
         let effects = e.handle(Event::ReadonlyWarningDone {
             request,
             interrupted: false,

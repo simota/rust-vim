@@ -1,3 +1,5 @@
+#[path = "support/filter_protocol.rs"]
+mod filter_protocol;
 use rv_engine::{Editor, Effect, Event, FilterResult, Key, RequestId};
 use std::{ffi::OsStr, os::unix::process::ExitStatusExt};
 fn status(code: i32) -> std::process::ExitStatus {
@@ -5,6 +7,7 @@ fn status(code: i32) -> std::process::ExitStatus {
 }
 fn request(e: &mut Editor) -> RequestId {
     let effects = e.execute_filter_os(OsStr::new("cat"), 1..3).unwrap();
+    let effects = filter_protocol::complete(e, effects);
     let [
         Effect::RunFilter {
             request,
@@ -91,6 +94,7 @@ fn nonzero_filter_output_is_applied_but_io_failure_keeps_original_text() {
     assert_eq!(e.buffer().text(), "aaa\npartial\nddd");
     assert_eq!(e.message(), Some("shell returned 7"));
     let effects = e.execute_filter_os(OsStr::new("cat"), 1..2).unwrap();
+    let effects = filter_protocol::complete(&mut e, effects);
     let Effect::RunFilter { request, .. } = effects[0] else {
         panic!("filter")
     };
@@ -106,6 +110,7 @@ fn empty_result_at_eof_removes_the_preceding_separator_and_whole_filter_becomes_
     for (lines, expected) in [(2..4, "aaa\nbbb"), (0..4, "")] {
         let mut e = Editor::with_text("aaa\nbbb\nccc\nddd".into());
         let effects = e.execute_filter_os(OsStr::new("true"), lines).unwrap();
+        let effects = filter_protocol::complete(&mut e, effects);
         let Effect::RunFilter { request, .. } = effects[0] else {
             panic!("filter")
         };

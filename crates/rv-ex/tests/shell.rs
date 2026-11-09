@@ -1,3 +1,5 @@
+#[path = "../../rv-engine/tests/support/filter_protocol.rs"]
+mod filter_protocol;
 use rv_engine::{Editor, Effect, Event, Key, OptionValue, RequestId};
 use std::rc::Rc;
 fn editor() -> Editor {
@@ -136,6 +138,7 @@ fn shell_settings_can_change_without_mutating_the_pending_effect() {
 fn ranged_shell_is_not_silently_executed_without_filtering() {
     let mut e = editor();
     let effects = e.execute_ex("1!cat");
+    let effects = filter_protocol::complete(&mut e, effects);
     let [
         Effect::RunFilter {
             snapshot,

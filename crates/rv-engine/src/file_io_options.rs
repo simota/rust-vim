@@ -132,6 +132,10 @@ impl Editor {
     ) -> Result<Vec<Effect>, String> {
         let mut effects = self.execute_shell_io_os(command, lines, mode, diagnostic)?;
         for effect in &mut effects {
+            let effect = match effect {
+                Effect::PrepareFilter { filter, .. } => filter.as_mut(),
+                effect => effect,
+            };
             if let Effect::RunFilter { shell_io, .. } = effect {
                 shell_io.file_options = FileIoOptions {
                     default_binary: self.binary(),

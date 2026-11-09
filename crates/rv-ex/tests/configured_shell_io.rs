@@ -1,3 +1,5 @@
+#[path = "../../rv-engine/tests/support/filter_protocol.rs"]
+mod filter_protocol;
 use rv_engine::{Editor, Effect, OptionValue};
 use std::rc::Rc;
 #[test]
@@ -6,6 +8,7 @@ fn shell_redirection_is_typed_resettable_and_owned_by_the_request() {
     assert_eq!(e.option("srr"), Some(&OptionValue::Str(">%s 2>&1".into())));
     e.execute_ex(r"set srr=>\ %s\ 2>&1");
     let effects = e.execute_ex("%!cat");
+    let effects = filter_protocol::complete(&mut e, effects);
     let [Effect::RunFilter { shell_io, .. }] = &effects[..] else {
         panic!("{effects:?}")
     };

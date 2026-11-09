@@ -1,3 +1,5 @@
+#[path = "../../rv-engine/tests/support/filter_protocol.rs"]
+mod filter_protocol;
 use rv_engine::{Editor, Effect, Event, FilterResult, Key, OptionValue};
 use std::{os::unix::process::ExitStatusExt, rc::Rc};
 #[test]
@@ -99,6 +101,7 @@ fn a_zero_address_empty_read_keeps_column_zero_in_both_backends() {
             Editor::with_text("  aaa\nbbb".into()).with_ex_handler(Rc::new(rv_ex::Executor));
         e.set_option("stmp", OptionValue::Bool(temporary)).unwrap();
         let effects = e.execute_ex("0r !true");
+        let effects = filter_protocol::complete(&mut e, effects);
         let [Effect::RunFilter { request, .. }] = &effects[..] else {
             panic!("{effects:?}")
         };

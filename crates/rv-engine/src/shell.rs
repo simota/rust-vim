@@ -17,7 +17,28 @@ struct PendingFilter {
     read_edit: bool,
     binary_override: Option<bool>,
     readonly_undo_reserved: bool,
+    waiting_readonly: bool,
     readonly_background: Option<crate::readonly_warning::ReadonlyPreview>,
+    preparation: Option<PendingFilterPreparation>,
+}
+struct PendingFilterPreparation {
+    effect: Box<Effect>,
+    input: Option<crate::QueuedKey>,
+    silent: bool,
+    previous_command: Option<String>,
+}
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FilterPreparationError {
+    pub error: rv_core::IoError,
+    pub input_attempted: bool,
+}
+impl From<rv_core::IoError> for FilterPreparationError {
+    fn from(error: rv_core::IoError) -> Self {
+        Self {
+            error,
+            input_attempted: false,
+        }
+    }
 }
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ShellIoOptions {
@@ -72,6 +93,14 @@ impl Editor {
         {
             filter.read_edit = options.read_edit;
             filter.binary_override = options.binary;
+            if let Some(preparation) = filter.preparation.as_mut()
+                && let Effect::RunFilter { shell_io, .. } = preparation.effect.as_mut()
+            {
+                shell_io.file_options = crate::FileIoOptions {
+                    default_binary: shell_io.file_options.default_binary,
+                    ..options
+                };
+            }
         }
     }
     pub fn execute_shell(&mut self, command: &str) -> Result<Vec<Effect>, String> {
@@ -259,9 +288,12 @@ impl Editor {
             read_edit: false,
             binary_override: None,
             readonly_undo_reserved: false,
+            waiting_readonly: false,
             readonly_background: None,
+            preparation: None,
         });
-        let readonly_request = (mode != ShellIoMode::Write)
+        let prepare_temporary = temporary;
+        let readonly_request = (mode != ShellIoMode::Write && !prepare_temporary)
             .then(|| self.readonly_warning_request())
             .flatten();
         if mode == ShellIoMode::Read {
@@ -274,7 +306,7 @@ impl Editor {
                 byte: 0,
             };
             self.set_cursor(cursor);
-            if readonly_request.is_none() {
+            if readonly_request.is_none() && !prepare_temporary {
                 self.with_context_marks(|buffer| {
                     if lines.end == 0 {
                         buffer.save_undo_before_start();
@@ -284,7 +316,7 @@ impl Editor {
                 });
             }
         }
-        if mode == ShellIoMode::Write {
+        if mode == ShellIoMode::Write && !temporary {
             let id = self.windows[self.active_window].buffer;
             self.buffers[id].set_native_operation_marks(
                 rv_core::Pos {
@@ -331,25 +363,154 @@ impl Editor {
                 },
             },
         };
+        if prepare_temporary {
+            let task = PendingFilterPreparation {
+                effect: Box::new(effect.clone()),
+                input: self.current_input,
+                silent: self.input_silent,
+                previous_command: self.last_command.clone(),
+            };
+            self.pending_shell
+                .as_mut()
+                .and_then(|shell| shell.filter.as_mut())
+                .expect("filter preparation")
+                .preparation = Some(task);
+            return Ok(vec![Effect::PrepareFilter {
+                request,
+                filter: Box::new(effect),
+            }]);
+        }
         if temporary && mode != ShellIoMode::Read {
             self.no_eol_lines
                 .remove(&self.windows[self.active_window].buffer);
         }
         if let Some(request) = readonly_request {
-            let background = self.capture_readonly_background();
-            self.pending_shell
-                .as_mut()
-                .and_then(|pending| pending.filter.as_mut())
-                .expect("prepared filter")
-                .readonly_background = Some(background);
-            self.suspend_readonly(
-                request,
-                crate::readonly_warning::ReadonlyIntent::ShellFilter(Box::new(effect)),
-                true,
-            );
-            Ok(vec![Effect::WarnReadonly { request }])
+            Ok(self.warn_before_filter(request, effect))
         } else {
             Ok(vec![effect])
+        }
+    }
+    fn warn_before_filter(&mut self, request: RequestId, effect: Effect) -> Vec<Effect> {
+        let background = self.capture_readonly_background();
+        self.pending_shell
+            .as_mut()
+            .and_then(|pending| pending.filter.as_mut())
+            .expect("prepared filter")
+            .readonly_background = Some(background);
+        self.pending_shell
+            .as_mut()
+            .and_then(|shell| shell.filter.as_mut())
+            .expect("prepared filter")
+            .waiting_readonly = true;
+        self.suspend_readonly(
+            request,
+            crate::readonly_warning::ReadonlyIntent::ShellFilter(Box::new(effect)),
+            true,
+        );
+        vec![Effect::WarnReadonly { request }]
+    }
+    pub(super) fn cancel_filter_preparation(&mut self) {
+        if self
+            .pending_shell
+            .as_ref()
+            .and_then(|shell| shell.filter.as_ref())
+            .is_some_and(|filter| filter.preparation.is_some())
+        {
+            self.pending_shell = None;
+        }
+    }
+    pub fn filter_request_is_pending(&self, request: RequestId) -> bool {
+        self.pending_shell
+            .as_ref()
+            .filter(|shell| shell.request == request)
+            .and_then(|shell| shell.filter.as_ref())
+            .is_some_and(|filter| {
+                self.active_window == filter.window
+                    && self.windows[self.active_window].buffer == filter.buffer
+                    && self.buffer().version() == filter.version
+            })
+    }
+    pub(super) fn finish_filter_preparation(
+        &mut self,
+        request: RequestId,
+        result: Result<(), FilterPreparationError>,
+    ) -> Vec<Effect> {
+        let Some(preparation) = self
+            .pending_shell
+            .as_mut()
+            .filter(|shell| shell.request == request)
+            .and_then(|shell| shell.filter.as_mut())
+            .and_then(|filter| filter.preparation.take())
+        else {
+            return Vec::new();
+        };
+        self.current_input = preparation.input;
+        self.input_silent = preparation.silent;
+        if !self.filter_request_is_pending(request) {
+            return self.finish_filter(
+                request,
+                Err(rv_core::IoError(
+                    "filterの準備中にバッファが変更されました".into(),
+                )),
+            );
+        }
+        let input_attempted = result
+            .as_ref()
+            .map_or_else(|error| error.input_attempted, |()| true);
+        if input_attempted {
+            let filter = self
+                .pending_shell
+                .as_ref()
+                .and_then(|shell| shell.filter.as_ref())
+                .expect("prepared filter");
+            if filter.mode != ShellIoMode::Read {
+                let lines = filter.lines.clone();
+                self.buffers[filter.buffer].set_native_operation_marks(
+                    rv_core::Pos {
+                        line: lines.start,
+                        byte: 0,
+                    },
+                    rv_core::Pos {
+                        line: lines.end - 1,
+                        byte: 0,
+                    },
+                );
+            }
+        }
+        if let Err(error) = result {
+            if !error.input_attempted {
+                self.filter_preparation_message = Some(error.error.0.clone());
+                self.record_global_history_message(error.error.0.clone());
+            }
+            return self.finish_filter(request, Err(error.error));
+        }
+        if !matches!(
+            preparation.effect.as_ref(),
+            Effect::RunFilter {
+                mode: ShellIoMode::Read,
+                ..
+            }
+        ) {
+            self.no_eol_lines
+                .remove(&self.windows[self.active_window].buffer);
+        }
+        let writable = self
+            .pending_shell
+            .as_ref()
+            .and_then(|shell| shell.filter.as_ref())
+            .is_some_and(|filter| filter.mode != ShellIoMode::Write);
+        if let Some(warning) = writable.then(|| self.readonly_warning_request()).flatten() {
+            let effects = self.warn_before_filter(warning, *preparation.effect);
+            self.pending_readonly
+                .as_mut()
+                .expect("prepared filter warning")
+                .previous_command = preparation.previous_command;
+            effects
+        } else {
+            if writable {
+                self.reserve_readonly_filter_undo();
+            }
+            vec![*preparation.effect]
         }
     }
     pub(super) fn reserve_readonly_filter_undo(&mut self) {
@@ -367,11 +528,13 @@ impl Editor {
                 buffer.save_undo_lines(after, 0, cursor);
             }
         });
-        self.pending_shell
+        let filter = self
+            .pending_shell
             .as_mut()
             .and_then(|shell| shell.filter.as_mut())
-            .expect("prepared readonly filter")
-            .readonly_undo_reserved = true;
+            .expect("prepared readonly filter");
+        filter.readonly_undo_reserved = true;
+        filter.waiting_readonly = false;
     }
     pub(super) fn finish_filter(
         &mut self,
@@ -379,11 +542,13 @@ impl Editor {
         result: Result<FilterResult, rv_core::IoError>,
     ) -> Vec<Effect> {
         use rv_core::{ByteText, Edit, MarkPolicy, Pos, Transaction, UndoSave};
-        if self
-            .pending_shell
-            .as_ref()
-            .is_none_or(|pending| pending.request != request || pending.filter.is_none())
-        {
+        if self.pending_shell.as_ref().is_none_or(|pending| {
+            pending.request != request
+                || pending
+                    .filter
+                    .as_ref()
+                    .is_none_or(|filter| filter.preparation.is_some() || filter.waiting_readonly)
+        }) {
             return Vec::new();
         }
         let pending = self.pending_shell.take().expect("matching filter");
@@ -404,9 +569,20 @@ impl Editor {
                 if filter.mode != ShellIoMode::Replace {
                     self.set_cursor(filter.cursor);
                 }
+                let messages: Vec<String> = error.0.lines().map(str::to_owned).collect();
+                let background = self.capture_readonly_background();
                 self.fail_global();
                 self.flush_generated_input();
                 self.message = Some(error.0);
+                if messages.len() > 1 {
+                    if self.global.is_some() {
+                        for message in messages {
+                            self.record_global_history_message(message);
+                        }
+                    } else {
+                        self.show_history_messages(background, messages);
+                    }
+                }
             }
             Ok(result) => {
                 if filter.mode != ShellIoMode::Write {
@@ -441,7 +617,7 @@ impl Editor {
                         .or_else(|| shell_status_message(result.status, &pending.shell));
                     let message = self.message.clone();
                     let effects = self.drain_input();
-                    if self.message.is_none() {
+                    if self.message.is_none() && self.history_output.is_none() {
                         self.message = message;
                     }
                     return effects;
@@ -546,7 +722,7 @@ impl Editor {
         }
         let message = self.message.clone();
         let effects = self.drain_input();
-        if self.message.is_none() {
+        if self.message.is_none() && self.history_output.is_none() {
             self.message = message;
         }
         effects

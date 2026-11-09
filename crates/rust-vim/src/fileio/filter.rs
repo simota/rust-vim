@@ -162,39 +162,90 @@ pub fn run_shell_io_command_controlled(
             terminal,
         );
     }
-    let mode = config.mode;
-    let execute = || -> std::io::Result<FilterOutput> {
-        // Native inserts these names without quoting. Keep the directory fixed
-        // rather than inheriting a TMPDIR that can contain shell syntax.
-        let directory = tempfile::Builder::new()
-            .prefix("rust-vim-filter-")
-            .tempdir_in("/tmp")?;
-        let input_path = directory.path().join("input");
-        let output_path = directory.path().join("output");
-        if let Some(input) = input {
-            let mut file = std::fs::File::create(&input_path)?;
-            file.write_all(input)?;
-        }
-        let mut command = prepare_shell_io_command_configured(
-            settings,
-            shellquote,
-            script,
-            &input_path,
-            &output_path,
-            cwd,
-            config,
-        )
-        .map_err(|error| std::io::Error::other(error.0))?;
-        crate::shell::reset_child_signals(&mut command);
-        let status = command.status()?;
-        let output = if mode == rv_engine::ShellIoMode::Write {
+    prepare_shell_io_files(settings, shellquote, script, input, cwd, config)?.run()
+}
+
+#[derive(Debug)]
+pub struct PreparedShellIo {
+    _directory: tempfile::TempDir,
+    command: Command,
+    output_path: std::path::PathBuf,
+    mode: rv_engine::ShellIoMode,
+}
+impl PreparedShellIo {
+    pub fn run(mut self) -> Result<FilterOutput, IoError> {
+        let status = self
+            .command
+            .status()
+            .map_err(|error| IoError(error.to_string()))?;
+        let output = if self.mode == rv_engine::ShellIoMode::Write {
             Vec::new()
         } else {
-            std::fs::read(&output_path)?
+            std::fs::read(&self.output_path).map_err(|error| IoError(error.to_string()))?
         };
         Ok(FilterOutput { status, output })
-    };
-    execute().map_err(|error| IoError(error.to_string()))
+    }
+}
+pub fn prepare_shell_io_files(
+    settings: ExpansionShell<'_>,
+    shellquote: &OsStr,
+    script: &OsStr,
+    input: Option<&[u8]>,
+    cwd: &Path,
+    config: ShellIoConfig<'_>,
+) -> Result<PreparedShellIo, IoError> {
+    if !config.options.temporary {
+        return Err(IoError("pipeは一時fileの準備を必要としません".into()));
+    }
+    // Native inserts these names without quoting. Keep the directory fixed
+    // rather than inheriting a TMPDIR that can contain shell syntax.
+    let directory = filter_temp_directory()?;
+    prepare_shell_io_files_in(directory, settings, shellquote, script, input, cwd, config)
+}
+pub fn filter_temp_directory() -> Result<tempfile::TempDir, IoError> {
+    tempfile::Builder::new()
+        .prefix("rust-vim-filter-")
+        .tempdir_in("/tmp")
+        .map_err(|_| IoError("E483: Can't get temp file name".into()))
+}
+pub fn prepare_shell_io_files_in(
+    directory: tempfile::TempDir,
+    settings: ExpansionShell<'_>,
+    shellquote: &OsStr,
+    script: &OsStr,
+    input: Option<&[u8]>,
+    cwd: &Path,
+    config: ShellIoConfig<'_>,
+) -> Result<PreparedShellIo, IoError> {
+    let input_path = directory.path().join("input");
+    let output_path = directory.path().join("output");
+    if let Some(input) = input {
+        let mut file = std::fs::File::create(&input_path).map_err(|_| {
+            IoError(format!(
+                "\"{}\" E212: Can't open file for writing\nE482: Can't create file {}",
+                input_path.display(),
+                input_path.display()
+            ))
+        })?;
+        file.write_all(input)
+            .map_err(|error| IoError(error.to_string()))?;
+    }
+    let mut command = prepare_shell_io_command_configured(
+        settings,
+        shellquote,
+        script,
+        &input_path,
+        &output_path,
+        cwd,
+        config,
+    )?;
+    crate::shell::reset_child_signals(&mut command);
+    Ok(PreparedShellIo {
+        _directory: directory,
+        command,
+        output_path,
+        mode: config.mode,
+    })
 }
 
 fn redirection(option: &OsStr, path: &Path) -> OsString {
@@ -243,4 +294,50 @@ fn redirection(option: &OsStr, path: &Path) -> OsString {
         at += 1;
     }
     OsString::from_vec(result)
+}
+
+#[cfg(test)]
+mod preparation_tests {
+    use super::*;
+    use std::os::unix::fs::PermissionsExt;
+    fn prepare(input: &[u8]) -> PreparedShellIo {
+        prepare_shell_io_files(
+            ExpansionShell {
+                program: Path::new("/bin/sh"),
+                command_flag: OsStr::new("-c"),
+                xquote: OsStr::new(""),
+                xescape: OsStr::new(""),
+            },
+            OsStr::new(""),
+            OsStr::new("cat"),
+            Some(input),
+            Path::new("/tmp"),
+            ShellIoConfig {
+                mode: rv_engine::ShellIoMode::Replace,
+                options: &rv_engine::ShellIoOptions::default(),
+            },
+        )
+        .unwrap()
+    }
+    #[test]
+    fn prepared_input_is_reused_without_being_opened_for_writing_again() {
+        let prepared = prepare(b"original bytes\n");
+        let directory = prepared._directory.path().to_owned();
+        let input = directory.join("input");
+        std::fs::write(&input, b"prepared on disk\n").unwrap();
+        std::fs::set_permissions(&input, std::fs::Permissions::from_mode(0o400)).unwrap();
+        let output = prepared.run().unwrap();
+        assert!(output.status.success());
+        assert_eq!(output.output, b"prepared on disk\n");
+        assert!(!directory.exists());
+    }
+    #[test]
+    fn dropping_a_prepared_command_removes_its_input_without_running_it() {
+        let prepared = prepare(b"unused bytes\n");
+        let directory = prepared._directory.path().to_owned();
+        assert!(directory.join("input").exists());
+        assert!(!directory.join("output").exists());
+        drop(prepared);
+        assert!(!directory.exists());
+    }
 }
