@@ -436,112 +436,7 @@ impl Editor {
                 }
                 return Vec::new();
             };
-            self.begin_change(command);
-            match command {
-                Command::SelectVisualObject { object, count } => {
-                    self.select_visual_object(object, count.unwrap_or(1))
-                }
-                Command::EnterVisual { linewise, count } => self.enter_visual(linewise, count),
-                Command::OperateVisual { op, register, .. } => self.operate_visual(op, register),
-                Command::SetMark { name } => {
-                    self.set_mark(name, self.windows[self.active_window].cursor);
-                }
-                Command::Replace { replacement, count } => {
-                    self.replace_char(replacement, count.unwrap_or(1))
-                }
-                Command::Record => self.toggle_recording(),
-                Command::ExecuteRegister { register, count } => {
-                    return self.execute_register(register, count.unwrap_or(1));
-                }
-                Command::NextLine { count } => {
-                    let before = self.cursor().0;
-                    self.execute_motion(crate::Motion::Down, count);
-                    if self.cursor().0 != before {
-                        self.execute_motion(crate::Motion::FirstNonBlank, None);
-                    }
-                }
-                Command::Move { motion, count } => self.execute_motion(motion, count),
-                Command::DeleteChar { register, count } => {
-                    self.delete_char(count.unwrap_or(1), register)
-                }
-                Command::Operate {
-                    op,
-                    target: crate::Target::Line,
-                    register,
-                    count,
-                } => self.operate_lines(op, count.unwrap_or(1), register),
-                Command::Operate {
-                    op,
-                    target: crate::Target::Motion(motion),
-                    register,
-                    count,
-                } => self.operate_motion(op, motion, count, register),
-                Command::Operate {
-                    op,
-                    target: crate::Target::TextObject(object),
-                    register,
-                    count,
-                } => self.operate_object(op, object, count.unwrap_or(1), register),
-                Command::Put {
-                    before,
-                    register,
-                    count,
-                } => {
-                    if let Some(clipboard) = register.and_then(crate::Clipboard::from_register) {
-                        self.check_pcmark();
-                        self.finish_change();
-                        return self.read_clipboard(clipboard, before, count.unwrap_or(1));
-                    }
-                    self.put(before, count.unwrap_or(1), register);
-                }
-                Command::EnterInsert { entry, count } => {
-                    self.enter_insert(entry.key());
-                    self.insert_count = count.unwrap_or(1);
-                }
-                Command::Repeat { count } => self.repeat_change(count),
-                Command::LowercaseVisual { .. } => self.lowercase_visual(),
-                Command::Undo { count } => self.undo_changes(false, count.unwrap_or(1)),
-                Command::Redo { count } => self.undo_changes(true, count.unwrap_or(1)),
-                Command::EarlierChange { count } => self.move_history(false, count.unwrap_or(1)),
-                Command::LaterChange { count } => self.move_history(true, count.unwrap_or(1)),
-                Command::StartSearch {
-                    forward,
-                    op,
-                    register,
-                    count,
-                } => {
-                    self.search_input = Some(crate::search::SearchInput {
-                        forward,
-                        op,
-                        register,
-                        count,
-                        origin: self.windows[self.active_window].cursor,
-                        topline: self.windows[self.active_window].topline,
-                        top_screen_row: self.windows[self.active_window].top_screen_row,
-                        desired_column: self.windows[self.active_window].desired_column,
-                        preview_started: false,
-                    });
-                    self.command_line = Some(String::new());
-                    self.start_command_line_echo();
-                    self.command_line_typed = false;
-                    self.command_line_register = false;
-                }
-                Command::StartEx => {
-                    let range = if matches!(self.mode, Mode::Visual { .. }) {
-                        self.leave_visual();
-                        "'<,'>"
-                    } else {
-                        ""
-                    };
-                    self.search_input = None;
-                    self.command_line = Some(range.into());
-                    self.start_command_line_echo();
-                    self.command_line_typed = false;
-                    self.command_line_register = false;
-                }
-            }
-            self.check_pcmark();
-            self.finish_change();
+            return self.execute_normal_command(command);
         }
         if let Some(start) = echo_append {
             self.append_command_line_echo(start);
@@ -549,6 +444,115 @@ impl Editor {
         if echo_redraw {
             self.redraw_command_line_echo();
         }
+        Vec::new()
+    }
+    pub(super) fn execute_normal_command(&mut self, command: Command) -> Vec<Effect> {
+        self.begin_change(command);
+        match command {
+            Command::SelectVisualObject { object, count } => {
+                self.select_visual_object(object, count.unwrap_or(1))
+            }
+            Command::EnterVisual { linewise, count } => self.enter_visual(linewise, count),
+            Command::OperateVisual { op, register, .. } => self.operate_visual(op, register),
+            Command::SetMark { name } => {
+                self.set_mark(name, self.windows[self.active_window].cursor);
+            }
+            Command::Replace { replacement, count } => {
+                self.replace_char(replacement, count.unwrap_or(1))
+            }
+            Command::Record => self.toggle_recording(),
+            Command::ExecuteRegister { register, count } => {
+                return self.execute_register(register, count.unwrap_or(1));
+            }
+            Command::NextLine { count } => {
+                let before = self.cursor().0;
+                self.execute_motion(crate::Motion::Down, count);
+                if self.cursor().0 != before {
+                    self.execute_motion(crate::Motion::FirstNonBlank, None);
+                }
+            }
+            Command::Move { motion, count } => self.execute_motion(motion, count),
+            Command::DeleteChar { register, count } => {
+                self.delete_char(count.unwrap_or(1), register)
+            }
+            Command::Operate {
+                op,
+                target: crate::Target::Line,
+                register,
+                count,
+            } => self.operate_lines(op, count.unwrap_or(1), register),
+            Command::Operate {
+                op,
+                target: crate::Target::Motion(motion),
+                register,
+                count,
+            } => self.operate_motion(op, motion, count, register),
+            Command::Operate {
+                op,
+                target: crate::Target::TextObject(object),
+                register,
+                count,
+            } => self.operate_object(op, object, count.unwrap_or(1), register),
+            Command::Put {
+                before,
+                register,
+                count,
+            } => {
+                if let Some(clipboard) = register.and_then(crate::Clipboard::from_register) {
+                    self.check_pcmark();
+                    self.finish_change();
+                    return self.read_clipboard(clipboard, before, count.unwrap_or(1));
+                }
+                self.put(before, count.unwrap_or(1), register);
+            }
+            Command::EnterInsert { entry, count } => {
+                self.enter_insert(entry.key());
+                self.insert_count = count.unwrap_or(1);
+            }
+            Command::Repeat { count } => self.repeat_change(count),
+            Command::LowercaseVisual { .. } => self.lowercase_visual(),
+            Command::Undo { count } => self.undo_changes(false, count.unwrap_or(1)),
+            Command::Redo { count } => self.undo_changes(true, count.unwrap_or(1)),
+            Command::EarlierChange { count } => self.move_history(false, count.unwrap_or(1)),
+            Command::LaterChange { count } => self.move_history(true, count.unwrap_or(1)),
+            Command::StartSearch {
+                forward,
+                op,
+                register,
+                count,
+            } => {
+                self.search_input = Some(crate::search::SearchInput {
+                    forward,
+                    op,
+                    register,
+                    count,
+                    origin: self.windows[self.active_window].cursor,
+                    topline: self.windows[self.active_window].topline,
+                    top_screen_row: self.windows[self.active_window].top_screen_row,
+                    desired_column: self.windows[self.active_window].desired_column,
+                    preview_started: false,
+                });
+                self.command_line = Some(String::new());
+                self.start_command_line_echo();
+                self.command_line_typed = false;
+                self.command_line_register = false;
+            }
+            Command::StartEx => {
+                let range = if matches!(self.mode, Mode::Visual { .. }) {
+                    self.leave_visual();
+                    "'<,'>"
+                } else {
+                    ""
+                };
+                self.search_input = None;
+                self.command_line = Some(range.into());
+                self.start_command_line_echo();
+                self.command_line_typed = false;
+                self.command_line_register = false;
+            }
+        }
+        self.check_pcmark();
+        self.finish_change();
         Vec::new()
     }
 }
