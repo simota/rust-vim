@@ -86,6 +86,7 @@ fn normal_waits_for_a_save_before_resuming_the_body_and_completing_undo() {
     e.handle(Event::FileLoaded {
         request,
         result: Ok(Loaded {
+            readonly: false,
             text: "abc".into(),
             options: FileOptions::default(),
             meta: Some(FileMeta {

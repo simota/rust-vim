@@ -460,6 +460,7 @@ impl Editor {
                 }
                 self.ensure_window_options(pending.window, target);
                 self.set_buffer_binary(target, pending.effective_binary);
+                self.set_buffer_readonly(target, loaded.readonly);
                 self.windows[pending.window].buffer = target;
                 self.buffer_names
                     .entry(target)
@@ -581,6 +582,7 @@ mod first_load_tests {
         editor.handle(crate::Event::FileLoaded {
             request,
             result: Ok(Loaded {
+                readonly: false,
                 text: "def".into(),
                 options: FileOptions::default(),
                 recovery: None,

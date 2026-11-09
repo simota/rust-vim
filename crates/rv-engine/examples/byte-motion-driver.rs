@@ -25,6 +25,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         editor.handle(Event::FileLoaded {
             request,
             result: Ok(Loaded {
+                readonly: false,
                 text: ByteText::from_bytes(&bytes),
                 options: FileOptions::default(),
                 recovery: None,

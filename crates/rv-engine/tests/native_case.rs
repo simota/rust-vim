@@ -15,6 +15,7 @@ fn with_bytes(bytes: &[u8]) -> Editor {
     editor.handle(Event::FileLoaded {
         request,
         result: Ok(rv_core::Loaded {
+            readonly: false,
             text: ByteText::from_bytes(bytes),
             options: Default::default(),
             recovery: None,

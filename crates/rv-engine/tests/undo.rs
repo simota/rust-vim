@@ -244,6 +244,7 @@ fn undo_to_the_initial_empty_state_allows_reusing_the_unnamed_buffer() {
     editor.handle(Event::FileLoaded {
         request: *request,
         result: Ok(rv_core::Loaded {
+            readonly: false,
             text: "a".into(),
             options: rv_core::FileOptions::default(),
             meta: None,

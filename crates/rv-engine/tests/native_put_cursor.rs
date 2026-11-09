@@ -9,6 +9,7 @@ fn check(register: &[u8], keys: &str, expected: &[u8], column: usize) {
     editor.handle(Event::FileLoaded {
         request,
         result: Ok(Loaded {
+            readonly: false,
             text: ByteText::from_bytes(b"A\x80\xcc\x81B"),
             options: Default::default(),
             recovery: None,

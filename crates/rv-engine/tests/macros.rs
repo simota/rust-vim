@@ -195,6 +195,7 @@ fn a_loading_pause_does_not_lose_raw_recording_or_batch_boundaries() {
         e.handle(Event::FileLoaded {
             request,
             result: Ok(Loaded {
+                readonly: false,
                 text: "abc".into(),
                 options: FileOptions::default(),
                 roundtrip_warning: false,

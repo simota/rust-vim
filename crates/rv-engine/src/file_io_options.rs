@@ -22,6 +22,18 @@ impl FileIoOptions {
     }
 }
 impl Editor {
+    pub fn readonly(&self) -> bool {
+        matches!(
+            self.option("readonly"),
+            Some(crate::OptionValue::Bool(true))
+        )
+    }
+    pub(super) fn set_buffer_readonly(&mut self, buffer: crate::BufferId, value: bool) {
+        self.buffer_options
+            .get_mut(&buffer)
+            .expect("buffer options")
+            .insert("readonly", crate::OptionValue::Bool(value));
+    }
     pub(super) fn record_read_eol(&mut self, buffer: crate::BufferId, line: Option<usize>) {
         if let Some(line) = line {
             self.no_eol_lines.insert(buffer, line);

@@ -95,6 +95,7 @@ fn open(e: &mut Editor, name: &str, text: &str) {
     e.handle(Event::FileLoaded {
         request,
         result: Ok(rv_core::Loaded {
+            readonly: false,
             recovery: None,
             text: text.into(),
             options: rv_core::FileOptions::default(),

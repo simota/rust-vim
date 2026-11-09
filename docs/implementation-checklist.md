@@ -199,6 +199,7 @@
 ### Exコマンド
 
 - [ ] ファイル: `:w`, `:q`, `:wq`, `:e`, `:r`
+- [x] readonly権限の読込結果への所有とbuffer-local設定（109読込/52保存/8MainPTY、新10Rust。E45/コピー/強制解除・失敗/古い要求・物理save guardを検証。W10/待機/SIGINTはファイル全体の残件）
 - [x] 利用不能codec fallbackと任意名の要求所有（全単位723712・設定28032・名前757・missing48・保存1008・shell1520・128全状態・112MainPTY。Unicode/変換可否/名前/EOF/BOM/binary/bad・通常/強制保存・既存設計の保護を検証）
 - [x] Named SJIS/MS932/Windows-31J（全単位197376・名前/option8640・符号化81952・保存2160・shell1080・64全状態・32実PTYでJIS Roman/JIS0208、vendor差、prefix名、one-way alias、undo/保護を検証）
 - [x] 4既存codecのcanonical alias（101表記、read/edit2020・一時write3030・shell3636・236全状態・80実PTYで設定所有と保存byteを検証。SJIS/MS932/windows-31jと利用不能codec fallbackは別の残件）

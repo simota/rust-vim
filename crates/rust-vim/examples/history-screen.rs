@@ -67,6 +67,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     editor.handle(Event::FileLoaded {
         request,
         result: Ok(rv_core::Loaded {
+            readonly: false,
             recovery: None,
             text: "abcdef\nnext\nthird\nfourth\nfifth".into(),
             options: rv_core::FileOptions::default(),

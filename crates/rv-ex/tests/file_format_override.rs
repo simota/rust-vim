@@ -135,6 +135,7 @@ fn a_read_override_does_not_leak_into_the_bar_continuation() {
     let effects = e.handle(rv_engine::Event::FileLoaded {
         request: *request,
         result: Ok(rv_core::Loaded {
+            readonly: false,
             recovery: None,
             text: "X".into(),
             options: rv_core::FileOptions {
@@ -164,6 +165,7 @@ fn a_missing_read_source_stops_the_bar_continuation() {
     let effects = e.handle(rv_engine::Event::FileLoaded {
         request: *request,
         result: Ok(rv_core::Loaded {
+            readonly: false,
             recovery: None,
             text: "X".into(),
             options: rv_core::FileOptions {

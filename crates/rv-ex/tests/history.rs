@@ -113,6 +113,7 @@ fn named_editor() -> Editor {
     editor.handle(Event::FileLoaded {
         request,
         result: Ok(rv_core::Loaded {
+            readonly: false,
             recovery: None,
             text: "abcdef\nnext".into(),
             options: rv_core::FileOptions::default(),

@@ -999,3 +999,12 @@ EncodingはSJISと、prefixを所有するMS932/Windows31jを区別する。標�
 Vimのcanonical tableにあるSJIS/shift-jis/pckでは8bit-/2byte-を除く。非canonicalのMS932/Windows-31Jではそのprefixをfileencoding名へ残すため、EncodingPrefixを同じ値へ所有し、Encoding::nameから表示名を得る。Copyでの要求snapshotを維持し、名前用の別mapを増やさない。
 
 符号化はNativeのone-way aliasも受理する。CP932/MS932/Windows-31Jの¢/£/¬/‖/〜とSJISの全角通貨記号3種を、実測したbyteへ写す。Unicode全体の正規化は行わない。表現不可と原byteの通常file保護は従来どおり維持する。未対応codec fallbackは別の残件である。
+
+
+### readonly権限とバッファ状態
+
+Rootは成功した読込のfile handleからmodeを取得し、write bitとLinux access(W_OK)で判定したreadonlyをLoaded.readonlyへ所有する。Coreには中立なboolだけを置き、既存のLoaded/FileLoaded/FileLoadedConfiguredとload APIの結果に含める。Engineは成功したedit/reloadの対象bufferのreadonly/ro（Buffer scope）だけを更新する。global値はOptionTargetで所有し、read/read ++editでは現在bufferのreadonlyを保持する。失敗/古いrequestでは既存状態を変えない。往復変換警告とは別に管理する。
+
+現在名への通常保存はE45で拒否し、部分保存の制約より先に検査する。コピーは元bufferの論理readonlyでは拒否しない。forceによる現在file保存の開始でlocal readonlyを解除し、copy/古い通知では解除しない。既存callerが開始通知なしで成功を返した場合も同じ解除を行う。論理readonlyをset noroで解除しても、Rootの物理save guardと保存開始判定はmode+accessで実際のwrite権限を照合する。mode0464の可否は実行actorに依存する。表現不可/往復/原子的保存の保護は維持する。
+
+この段階は権限と保存制約の接続である。W10表示、1002msの待機/SIGINT、編集前の中断、入力の出所と警告状態の再開は引き続き未完了とする。NativeではInsert開始や履歴のないundoでも警告し、警告中のCtrl-Cでは削除/置換/normal/mappingを未変更で中止するため、変更後にsleepを置く方法は使わない。

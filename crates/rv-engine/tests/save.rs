@@ -19,6 +19,7 @@ fn editor() -> Editor {
     editor.handle(Event::FileLoaded {
         request,
         result: Ok(Loaded {
+            readonly: false,
             recovery: None,
             text: "old".into(),
             options: FileOptions::default(),

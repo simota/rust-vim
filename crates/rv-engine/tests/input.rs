@@ -21,6 +21,7 @@ fn one_queue_preserves_order_source_and_remap_across_loading() {
     editor.handle(Event::FileLoaded {
         request,
         result: Ok(Loaded {
+            readonly: false,
             text: "file".into(),
             options: FileOptions::default(),
             roundtrip_warning: false,
@@ -74,6 +75,7 @@ fn loading_a_new_buffer_resets_a_partially_parsed_command() {
     editor.handle(Event::FileLoaded {
         request,
         result: Ok(Loaded {
+            readonly: false,
             text: "abcdef".into(),
             options: FileOptions::default(),
             roundtrip_warning: false,

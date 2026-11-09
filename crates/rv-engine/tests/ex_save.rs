@@ -267,6 +267,7 @@ fn recovery_completion_can_resume_the_command_after_the_recovery_flag_is_cleared
     editor.handle(Event::FileLoaded {
         request,
         result: Ok(Loaded {
+            readonly: false,
             text: "abc".into(),
             options: FileOptions::default(),
             roundtrip_warning: false,

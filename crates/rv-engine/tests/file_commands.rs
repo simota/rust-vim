@@ -18,6 +18,7 @@ fn loaded(warning: bool, recovery: Option<RecoveryInfo>) -> Editor {
     editor.handle(Event::FileLoaded {
         request,
         result: Ok(Loaded {
+            readonly: false,
             text: "old".into(),
             options: FileOptions {
                 encoding: Encoding::Cp932,

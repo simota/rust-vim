@@ -4,6 +4,7 @@ use std::rc::Rc;
 
 fn loaded(text: &str, options: FileOptions) -> Loaded {
     Loaded {
+        readonly: false,
         text: text.into(),
         options,
         recovery: None,

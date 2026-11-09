@@ -588,6 +588,7 @@ pub fn load_file_configured_state(
             }
             return Ok((
                 rv_core::Loaded {
+                    readonly: false,
                     text: decoded.text,
                     options: decoded.options,
                     roundtrip_warning: decoded.roundtrip_warning,
@@ -602,6 +603,7 @@ pub fn load_file_configured_state(
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
                 return Ok((
                     rv_core::Loaded {
+                        readonly: false,
                         text: String::new().into(),
                         recovery: None,
                         options: FileOptions {
@@ -627,6 +629,7 @@ pub fn load_file_configured_state(
         {
             return Err(std::io::Error::other("通常ファイルではありません"));
         }
+        let readonly = file_readonly(path, &before_meta);
         let before = meta(before_meta);
         let mut bytes = Vec::new();
         file.read_to_end(&mut bytes)?;
@@ -642,6 +645,7 @@ pub fn load_file_configured_state(
         }
         Ok((
             rv_core::Loaded {
+                readonly,
                 text: decoded.text,
                 recovery: None,
                 options: decoded.options,
@@ -652,4 +656,15 @@ pub fn load_file_configured_state(
         ))
     };
     load().map_err(|error| rv_core::IoError(format!("{}: {error}", path.display())))
+}
+
+fn file_readonly(path: &std::path::Path, metadata: &std::fs::Metadata) -> bool {
+    use std::os::unix::ffi::OsStrExt;
+    if metadata.permissions().readonly() {
+        return true;
+    }
+    let path = std::ffi::CString::new(path.as_os_str().as_bytes())
+        .expect("an opened file path cannot contain NUL");
+    // SAFETY: path is a live NUL-terminated string. access only reads it.
+    unsafe { libc::access(path.as_ptr(), libc::W_OK) != 0 }
 }

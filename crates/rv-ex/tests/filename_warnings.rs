@@ -124,6 +124,7 @@ fn edit_warning_allows_the_following_ex_after_load() {
     let effects = e.handle(Event::FileLoaded {
         request: *request,
         result: Ok(Loaded {
+            readonly: false,
             text: "Z".into(),
             options: FileOptions::default(),
             meta: None,
@@ -259,6 +260,7 @@ fn edit_warning_acknowledgement_survives_following_save() {
     let effects = e.handle(Event::FileLoaded {
         request: *request,
         result: Ok(Loaded {
+            readonly: false,
             text: "A\nB".into(),
             options: FileOptions::default(),
             meta: None,

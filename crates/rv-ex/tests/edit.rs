@@ -37,6 +37,7 @@ fn complete(editor: &mut Editor, request: RequestId, text: &str) -> Vec<Effect> 
     editor.handle(Event::FileLoaded {
         request,
         result: Ok(Loaded {
+            readonly: false,
             text: text.into(),
             options: FileOptions::default(),
             meta: None,
@@ -265,6 +266,7 @@ fn empty_reloads_distinguish_existing_and_nonexistent_files_in_read_marks() {
         editor.handle(Event::FileLoaded {
             request: id,
             result: Ok(Loaded {
+                readonly: false,
                 text: String::new().into(),
                 options: FileOptions::default(),
                 meta: exists.then_some(rv_core::FileMeta {
@@ -318,6 +320,7 @@ fn reload_detects_byte_origin_changes_and_restores_them_with_undo() {
     let effects = e.open_file("bytes".into());
     let id = request(&effects, "bytes");
     let mut original = Loaded {
+        readonly: false,
         text: rv_core::ByteText::from_bytes(b"\x80\nlast"),
         options: FileOptions::default(),
         meta: None,

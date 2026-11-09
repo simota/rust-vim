@@ -312,6 +312,7 @@ fn recover_uses_the_original_recovery_state_before_running_the_tail() {
     editor.handle(Event::FileLoaded {
         request,
         result: Ok(Loaded {
+            readonly: false,
             text: "abc".into(),
             options: FileOptions::default(),
             roundtrip_warning: false,

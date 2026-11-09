@@ -48,6 +48,9 @@ impl Editor {
     pub(super) fn initialize_file_write(&mut self, request: RequestId) {
         if let Some(pending) = self.pending_save.as_ref().filter(|p| p.request == request) {
             self.no_eol_lines.remove(&pending.buffer);
+            if pending.force && pending.associate {
+                self.set_buffer_readonly(pending.buffer, false);
+            }
         }
     }
     pub(super) fn is_pending_save(&self, request: RequestId) -> bool {
@@ -172,6 +175,9 @@ impl Editor {
             .buffer_names
             .get(&self.windows[self.active_window].buffer);
         let associate = current_name.is_none() || same_name;
+        if same_name && !force && self.readonly() {
+            return Err("E45: 'readonly' が設定されています（!で強制保存）".into());
+        }
         if !whole && !force && same_name {
             return Err("バッファの一部を上書きするには ! が必要です".into());
         }
@@ -297,6 +303,9 @@ impl Editor {
         match result {
             Ok(saved) if saved.version == pending.version => {
                 succeeded = true;
+                if pending.force && pending.associate {
+                    self.set_buffer_readonly(pending.buffer, false);
+                }
                 if pending.associate {
                     if pending.whole {
                         if !pending.recovery {

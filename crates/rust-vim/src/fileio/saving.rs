@@ -52,7 +52,7 @@ fn check(path: &Path, options: &WriteOptions) -> io::Result<Option<fs::Metadata>
         if !meta.is_file() {
             return Err(io::Error::other("通常ファイルではありません"));
         }
-        if meta.permissions().readonly() && !options.force {
+        if !options.force && super::file_readonly(path, meta) {
             return Err(io::Error::other("読み取り専用ファイルです"));
         }
     }
@@ -64,7 +64,7 @@ pub fn file_write_initializes(path: &Path, options: &WriteOptions) -> bool {
         Ok(meta) => {
             meta.is_file()
                 && (options.force
-                    || (!meta.permissions().readonly()
+                    || (!super::file_readonly(path, &meta)
                         && options.expected.as_ref() == Some(&file_meta(&meta))))
         }
         Err(_) => true,

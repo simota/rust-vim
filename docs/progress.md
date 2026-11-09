@@ -2,6 +2,8 @@
 
 ## 現在
 
+readonlyの権限状態と物理save guardを実装した（基点574192d）。Loaded.readonlyを既存の読込結果へ所有し、EngineのBuffer-scoped readonly/roとE45・copy・強制開始時の解除へ接続した。Rootはloadとsave/startでmode+accessを照合し、set noroでも実権限を迂回しない。最新source603/39binaryを固定し、109読込・元48+4保存・8MainPTY、新10単体込み1411 Rust/ignore0・fmt/clippy・全build・関連save/error回帰・100x10性能/Criterion10が成功。初版の広いI/O/codec回帰は完走資料を保持し、最終access guard修正後の全CI実行とは区別する。Core/Regex25は新ASan1801秒/8,281,203回/artifact0/source/lock不変、Ex3は同hashの1801秒/26,750,653回を再照合した。I/O runtime fuzzではない。性能は100MB max340.095006ms、input p99最悪1.174656ms、startup max3.097705ms。監査PASSED_READONLY_ACCESS_STATE_COMPONENT_GATES/errors=[]/pending=[]。W10/1002ms/SIGINTとfile MVP/M3全体、M4/M5/latest clone全CI・リリースは未完了、全goal active/PARTIAL。
+
 M3 undoコマンドの再検証を完了した（基点34985b4、実行コード未変更）。数値/保存単位490・時刻410・undolist191の全状態/元file、3timezone/DST/境界の時刻書式33、54Main保存/端末復元・42入力208全画面が成功。workspace23389はfmt/clippy/1401 Rust・ignore0成功。全正式群を元handleでterminal0まで追跡し、source597/39binaryの固定hashを確認した。監査/tmp/rust-vim-m3-undo-audit.pyはPASSED_M3_UNDO_COMMAND_GATES/errors=[]/pending=[]。undo Ex項目を完了へ更新した。file MVPのreadonly実端末4観測ではW10表示と150ms後のISIGだけに差があり、入力iX/保存byte/元file/端末復元は一致した。こちらをundo成功へ混ぜず、file MVP/M3全体と全goalはactive/PARTIALのまま。
 
 PTY終了待ち競合を修正した（基点eb0c742）。23待機関数/21scriptを変更し、26実関数/182条件の決定的退行検証が成功。fmt/clippy/1401 Rust・ignore0と変更21scriptの全元PTY corpus（4群88640/28262/28834/84167）が成功。全群を元handleでterminal0まで追跡し、source597と既存39binary hashは固定後不変。待機関数以外のAST、元入力/期待/保存/termios検査と10秒期限、既存CI順序、依存/既知差異/人待ち5件を保持した。監査/tmp/rust-vim-pty-wait-audit.pyはPASSED_PTY_WAIT_RACE_GATES/errors=[]/pending=[]。元の実PTY一過性失敗の原因確定とは分け、正常終了競合の決定的再現だけを修正対象とする。runtime source/binaryはeb0c742と同じで、性能/fuzzを再計測したとは数えない。全goalはactive/PARTIAL、M3-M5/latest clone全CIは未達。
@@ -68,7 +70,7 @@ M0/M1/M2の既存ローカル通過条件を確認済み。再度開いたM1の�
 
 ## 次の作業
 
-次はreadonlyの欠落を修正する。最初に権限由来のreadonly状態をRootの読込結果からEngineのbuffer設定へ伝える要求所有の経路を決め、先行失敗テストを追加する。その後、最初の変更のW10・Nativeの1002ms待機/SIGINT・生成/物理入力を実PTYで照合する。往復警告とは区別し、観測していない入力破棄を足さない。残context/typeahead・binary関連設定の監査と他M3項目も継続する。今回のcodecの検証だけでfile MVP/M3全体を閉じない。M4/M5と最新commitのclean clone全CI・リリース検証も継続する。
+次はW10の編集前警告を実装する。Native16観測（/tmp/rust-vim-readonly-warning-native.json/同-next-plan.json）を正として、警告中のCtrl-Cが編集を未変更で中止できるdeferred commandとRootの表示/一時ISIG/待機完了通知を設計する。変更後sleepは使わない。readonlyと往復警告、物理入力と生成入力を区別し、no-op Insert/undo、未一致置換、silent、再警告と再読込もNativeへ照合する。他M3残件、M4/M5、最新commit clean clone全CI・リリースのscopeを維持する。
 
 描画/putの全正式runとASanを元handleでterminalへ追跡し、同-native-display-audit.pyはerrors=[]/pending=[]を通過した。この項目をcommitし、次はM3の++bad指定を実装する。Nativeの15入力×5 encoding×5方針の375は/tmp/rust-vim-next-bad-policy-native.py/.jsonへu32本文/option/保存byte/書込error込みで保持した。UTF8 keepはro0で原byteを保存するが、CP932/EUCのkeepはro1や変換失敗もある。ASCII置換/dropと、CP932/EUCの未完suffixでkeepだけを残す挙動も区別する。コマンド所有FileIoOptionsへ追加し、Auto encodingの候補選択を既存のまま保ち、UTF8採用時の末尾修復にも方針を適用する案を同-next-bad-policy-plan.jsonへ保存する。invalid値/大文字KEEP/DROP、read/shell tempfile/pipe/write無視、fullstate/PTY/保存保護は次の実測が必要。binary/++edit/追加codec/readonly遅延/typeahead/context/M3-M5/latest cloneも残し、目標を縮めない。
 
@@ -3634,3 +3636,30 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - undoの正式numeric74194/time39561/list40431/PTY40379はすべて元handleでterminal0。最終監査86212はPASSED_M3_UNDO_COMMAND_GATES/errors=[]/pending=[]。900数値/保存/時刻・191一覧全状態、33時刻書式、54Main保存/端末復元、208全画面が現在版で成功し、undo Exチェックを完了へ更新した。元ソース/CI/コーパス/assert/依存/人待ち5件は無変更で、性能/fuzzの再計測とは数えない。
 - readonly probe33837の4観測は端末復元/元file/保存byteで成功したが、双方のparityはreadonly0444のW10表示とISIGの2fieldで失敗（同-m3-readonly-probe-comparison.json）。通常0644は全比較fieldが一致した。Nativeは150ms時にICANON=false/ECHO=false/ISIG=true、RootはISIG=false。入力iXは双方保存Xbcとなり、この入力を一律破棄するとNativeと不一致になる。最初の差を未修正のまま保存し、成功へ数えない。
 - 欠落箇所のread-only調査ではrv-core::Loaded/FileMetaにもEngineのOptionDefにもreadonlyを伝える値がなく、Rootのpermission照合は保存側に限定されていた。Native change_warningはb_p_roと最初の変更/b_did_warnを検査し、ui_delay(1002,TRUE)→mch_delay→TMODE_SLEEPでISIGを有効にする。現時点の証拠は表示/端末状態の差を示し、SIGINT/生成入力・正確な待機時間の全仕様の一致までは証明しない。次の実装へ残す。
+
+### readonly権限の要求所有（574192d後、実装中）
+
+- 前ターンはundo監査/commit574192dとreadonly4実観測のprogressと分類する。coding-planでRootの権限情報とEngineのbuffer所有を調べた。別通知/event variant追加案は、通知順序と失敗/古いrequestの二重管理を増やすため棄却した。既存Loadedにpure dataのreadonly:boolを加え、既存FileLoaded/FileLoadedConfiguredとRootのload APIを通して一つの成功結果に所有する。FileMeta/FileOptionsと往復警告は変更しない。
+- Nativeのset/local/global・rw/ro/missing・edit/read/++edit・reload67（同-readonly-state-native.json）で権限によるlocal上書きとreadでの保持を確定し、Native保存48（同-readonly-write-native.json）でE45/コピー/force解除を確認した。追加の無名force2条件では初回保存でもforceがlocal readonlyを解除することを確認し、既存のassociate判定を使う。
+- 先行Ex readonly単体はro定義なし/不明optionで2実行時失敗（同-readonly-ex-red.log）。Loadedへboolを加えた後のloader単体は0444をfalseとする実行時失敗（同-readonly-loader-red.log）。Rootはfile handleのmodeの書込bitとaccess(W_OK)を読み、権限をLoadedへ格納する。Core/EngineへI/Oを入れず、missingはfalse、既存recoveryの上書き保護は維持する。新9Rust単体はload/reload/read/++edit・古いrequest/失敗・local/global・保存先/強制開始/failureを検証する。
+- 最初のallgateは1409 Rustで成功したが、Native ex_cmds.cのreadonly検査が部分保存制約より先と確認した。追加の先行partial単体は部分保存errorで実行時失敗（同-readonly-partial-red.log）、E45 guardを先へ移した第二は成功。最新全gate77072は1410 Rust/ignore0・fmt/clippy・全feature/無効/全targets/release/bench no-run成功。
+- durable scripts differential-file-readonly.pyは元67を先頭へ保持し、owner mode0464/symlinkを追加した109の本文/ro local/global/error有無/元byteが全一致。differential-file-readonly-write.py全48はro local/global/E45/保存byte/元byteを比較し、既存のLatin1拒否とEUC-JP変換error時の原子的保護を独立oracleとして保持した。Main8PTYはmode/明示setro/forceでE45と解除・保存byte・termiosが一致。W10の待機はこのscriptのscope外で、未実装の許容へ振り替えない。
+- Loadedの58literal/38fileにfalseを機械追加した。旧186testfileの本文を厳密比較し、31fileのfalse行以外の入力/assertは不変（同-readonly-existing-test-proof.json）。新Core25のASan build88689はterminal0、run55598を開始してchild3857372の生存/cmdline/source25不変を追跡する。pure parserの30分検証であってreadonly I/O/runtime fuzzではない。
+- 新3scriptを旧CI列の順序を保って追加した。新PTY waitも既存退行testと同じpump .02へ揃え、27実関数/189条件が成功。Source602の予備checkpointは同-readonly-state-frozen-source-pre-pty.jsonへ残し、正式Source603と39binaryを固定した。現在direct/旧関連回帰/性能・ASanを元handleで追跡し、どれも完走前に使用中source/binaryを更新しない。
+
+- CIのDockerfileにUSER指定がないため、正式freeze後の次の検査として新規loader単体の0464ケースの期待値を実行actorへ照合する。0444はNativeがwrite bitなしとして常にreadonlyだが、0464は実UID/権限によってwritableになる。現在のUID1000ではNative/Rootともreadonlyで109比較が通過した。unitの4入力は維持し、rootでも同じPOSIX権限を検証できる独立した非破壊write-open観測で期待値を決める予定。Source603の全正式runがterminalになる前は変更しない。この検査が済むまでcomponentをcommit/完了にしない。
+
+- 正式direct53781（109読込/48保存/8MainPTY）、旧bad70726、性能28125は元handleでterminal0。100x10性能は100MB max499.988992ms、入力p99最悪0.909619ms、起動max3.118072ms、fresh Criterion10も成功。全I/O回帰とCore25 ASan55598は継続し、ソース603/39binaryを維持する。監査/tmp/rust-vim-readonly-state-audit.pyは、全runとactorに依存する0464単体oracleの検証を完了条件に含める。まだcommitせず、W10/全goal未完了を維持する。
+
+- 正式全群は元handleでterminal0を確認した。新Core25 ASan55598は1801秒/8,281,203回/artifact0/source25/lock不変で完走し、旧I/O47315/++edit31297/binary15558/alias63221/codecs75442/Japanese28417/bad70726も成功。W10の独立Native16観測48820は保存/元file/termios成功。Ctrl-Cは約0.140秒で待機を止めて削除/置換/normal/マップを未変更で中止し、通常は約1.006秒だった。iEscと履歴なしundoでも警告し、yank/未一致置換では警告しない。変更後sleep方式は棄却する（同-readonly-warning-next-plan.json）。
+- 全正式run終端後に、新規loader単体の4入力を保ったまま、0444は常にreadonly、0464等は非破壊write-openの可否による独立oracleへ更新した。実行コードと39binaryは変更しない。actor-workspace-gatesの最初は新規2行のfmtだけでterminal1（同-native-regex-readonly-state-actor-workspace-gates.log）。指摘どおり折返しを整え、actor-workspace-secondを開始した。元失敗は保持し成功へ数えない。
+
+- actor単体の修正後のworkspace第二45222は1410 Rust/ignore0とfmt/clippyでterminal0。ただし境界監査で、保存側check/file_write_initializesがmodeのwrite bitだけを見ており、0464でsetnoro後の物理書込不可を上書きし得る既存経路を発見した。追加の先行writer単体は0464で実行時失敗（同-readonly-physical-save-red.log）。両検査にも既存のfile_readonly（mode+access）を適用し、同-green.logは3単体成功。入力4モードを削らず、readonly時は開始通知なし/元byte保持、writable時は正しい新byteを検証する。
+- 新workspace/allbuild47475は1411 Rust/ignore0・fmt/clippy・全feature/無効/全targets/release/bench no-run成功。保存scriptは元48のNative観測を保持し、0464のsetnoro/setro×force2を4件追加した52へ拡大。最新direct69555は109/52/8MainPTY成功。Source603初版の広い回帰完走資料は同-readonly-state-original-completed-audit.jsonとbefore-accessの109/48/8JSONへ保持し、後続修正後の全CI成功とは言わない。
+- 現在の603source/39binaryを同-readonly-state-access-frozen-*.jsonへ固定し、最新の関連save/binary失敗回帰44726と100x10性能/Criterion95959を追跡する。初版からの変更はRootの保存guard、新規testのactor-aware oracle+writer追加、新規保存scriptの4条件追加だけ。Core/Regex25は変更せず新ASanの1801秒/8,281,203回を再照合した。最終監査は同-readonly-state-access-audit.pyへ切り替え、元監査も保持する。
+
+- 最終版のsource603/39binaryはaccess-frozenのv2へ固定した。新Native109読込/52保存/8MainPTYは最新69555で全成功。旧48保存のNative case/結果/byteを先頭へ保持し、0464のsetnoro/setro×forceの4件を追加した。workspace47475は新writer単体込み1411 Rust/ignore0で全build成功。v2監査67112はPENDING/errors=[]、pendingは関連回帰44726と最新性能95959だけ。従来全Corpusの成功は修正前のv1として保持し、最新全CIの成功とは主張しない。
+
+- 最新性能95959は元handleでterminal0、100x10/Criterion10が成功。100MB max340.095006ms、input p99最悪1.174656ms、startup max3.097705ms。残る最新関連回帰44726は388全状態の後半まで不一致なし。current run対応表は同-readonly-state-access-runs.json、guard付き文書finalizerは同-readonly-state-access-finalize.py。成功したNative16観測のコードと生rawは同-readonly-warning-native.py/.jsonへ保存し、W10実装の代用とはしない。
+
+- readonly access最終監査はPASSED_READONLY_ACCESS_STATE_COMPONENT_GATES/errors=[]/pending=[]。v2のsource603/39binaryは固定後不変。109読込/52保存/8MainPTY・1411 Rust/全build・関連save/error回帰・100x10/Criterion10が成功した。性能生値は同-readonly-state-access-performance-samples.json、Criterionは同-readonly-state-access-bench-proof.json。100MB max340.095006ms、input p99最悪1.174656ms、startup max3.097705ms。初版の広い全I/O回帰はbefore-access資料へ保持し、v2全CIを主張しない。旧186testfileは31fileのfalse追加だけ、全旧入力/assert/CI列/依存/人待ち5件を保持した。Native16のW10観測は次実装の仕様証拠にとどめ、現在のW10成功へ数えない。全goal active/PARTIAL。

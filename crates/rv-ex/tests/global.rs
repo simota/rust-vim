@@ -268,6 +268,7 @@ fn visual_lowercase_preserves_raw_bytes_and_native_ascii_alias_overwrite() {
         e.handle(Event::FileLoaded {
             request,
             result: Ok(rv_core::Loaded {
+                readonly: false,
                 text: rv_core::ByteText::from_bytes(&original),
                 options: rv_core::FileOptions::default(),
                 meta: None,

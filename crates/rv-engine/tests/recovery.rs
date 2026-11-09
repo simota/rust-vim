@@ -19,6 +19,7 @@ fn pending() -> Editor {
     editor.handle(Event::FileLoaded {
         request,
         result: Ok(Loaded {
+            readonly: false,
             text: "original".into(),
             options: FileOptions::default(),
             roundtrip_warning: true,

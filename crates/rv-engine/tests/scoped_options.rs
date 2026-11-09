@@ -13,6 +13,7 @@ fn open(e: &mut Editor, path: &str) {
     e.handle(Event::FileLoaded {
         request,
         result: Ok(Loaded {
+            readonly: false,
             text: "abc".into(),
             options: FileOptions::default(),
             recovery: None,
@@ -76,6 +77,7 @@ fn startup_load_keeps_the_existing_initial_local_value() {
     e.handle(Event::FileLoaded {
         request,
         result: Ok(Loaded {
+            readonly: false,
             text: "abc".into(),
             options: FileOptions::default(),
             recovery: None,

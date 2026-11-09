@@ -126,6 +126,7 @@ fn reloading_different_text_at_the_same_version_invalidates_the_request() {
     let effects = editor.handle(Event::FileLoaded {
         request: load,
         result: Ok(rv_core::Loaded {
+            readonly: false,
             text: "bar".into(),
             options: rv_core::FileOptions::default(),
             recovery: None,

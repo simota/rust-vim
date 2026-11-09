@@ -77,6 +77,7 @@ fn binary_range_write_uses_last_read_line_even_with_endofline_set() {
     e.handle(Event::FileLoaded {
         request: *request,
         result: Ok(rv_core::Loaded {
+            readonly: false,
             text: "tail".into(),
             options: rv_core::FileOptions {
                 endofline: false,
@@ -132,6 +133,7 @@ fn read_without_final_newline_does_not_change_nonbinary_range_write() {
     e.handle(Event::FileLoaded {
         request: *request,
         result: Ok(rv_core::Loaded {
+            readonly: false,
             text: "tail".into(),
             options: rv_core::FileOptions {
                 endofline: false,
@@ -159,6 +161,7 @@ fn stale_save_initialization_cannot_clear_a_subsequent_read_marker() {
         e.handle(Event::FileLoaded {
             request: *request,
             result: Ok(rv_core::Loaded {
+                readonly: false,
                 text: "tail".into(),
                 options: rv_core::FileOptions {
                     endofline: false,
@@ -261,6 +264,7 @@ fn tempfile_input_consumes_read_marker_even_when_shell_start_fails() {
             e.handle(Event::FileLoaded {
                 request: *request,
                 result: Ok(rv_core::Loaded {
+                    readonly: false,
                     text: "tail".into(),
                     options: rv_core::FileOptions {
                         endofline: false,

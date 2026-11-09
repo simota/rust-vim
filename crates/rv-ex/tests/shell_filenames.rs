@@ -7,6 +7,7 @@ fn load(e: &mut Editor, path: PathBuf) {
     e.handle(Event::FileLoaded {
         request,
         result: Ok(rv_core::Loaded {
+            readonly: false,
             text: "foo/path.txt word".into(),
             options: Default::default(),
             meta: None,
@@ -187,6 +188,7 @@ fn shell_cursor_tokens_follow_native_character_classes_and_filename_punctuation(
         e.handle(Event::FileLoaded {
             request,
             result: Ok(rv_core::Loaded {
+                readonly: false,
                 text: text.into(),
                 options: Default::default(),
                 meta: None,
@@ -313,6 +315,7 @@ fn the_first_edit_names_the_initial_buffer_and_records_it_as_the_alternate() {
     e.handle(Event::FileLoaded {
         request: *request,
         result: Ok(rv_core::Loaded {
+            readonly: false,
             text: "body".into(),
             options: Default::default(),
             meta: None,
@@ -494,6 +497,7 @@ fn ordinary_edit_preserves_the_filename_regex_diagnostic_after_loading() {
     let effects = e.handle(Event::FileLoaded {
         request: *request,
         result: Ok(rv_core::Loaded {
+            readonly: false,
             text: "target".into(),
             options: Default::default(),
             meta: None,
@@ -563,6 +567,7 @@ fn filename_diagnostic_stops_read_write_tails_but_keeps_the_edit_tail() {
             e.handle(Event::FileLoaded {
                 request,
                 result: Ok(rv_core::Loaded {
+                    readonly: false,
                     text: "R".into(),
                     options: Default::default(),
                     meta: Some(meta),

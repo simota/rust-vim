@@ -26,6 +26,7 @@ fn load(editor: &mut Editor, path: &str, text: &str) -> BufferId {
     editor.handle(Event::FileLoaded {
         request: *request,
         result: Ok(Loaded {
+            readonly: false,
             text: text.into(),
             options: FileOptions::default(),
             meta: None,

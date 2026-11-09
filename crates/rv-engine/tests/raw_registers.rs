@@ -81,6 +81,7 @@ fn every_overlong_ascii_moves_deletes_and_yanks_as_one_character() {
             e.handle(Event::FileLoaded {
                 request,
                 result: Ok(rv_core::Loaded {
+                    readonly: false,
                     text: rv_core::ByteText::from_bytes(&[b'A', first, second, b'B']),
                     recovery: None,
                     meta: None,

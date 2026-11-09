@@ -68,6 +68,7 @@ pub struct FileMeta {
 }
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Loaded {
+    pub readonly: bool,
     pub recovery: Option<RecoveryInfo>,
     pub text: crate::ByteText,
     pub options: FileOptions,

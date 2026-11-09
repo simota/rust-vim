@@ -17,6 +17,7 @@ fn read_inserts_at_resolved_address_and_keeps_original_buffer() {
         e.handle(Event::FileLoaded {
             request: *request,
             result: Ok(Loaded {
+                readonly: false,
                 text: "X\nY".into(),
                 options: FileOptions::default(),
                 meta: Some(FileMeta {
@@ -63,6 +64,7 @@ fn empty_read_before_first_line_leaves_end_mark_unset() {
     e.handle(Event::FileLoaded {
         request: *request,
         result: Ok(Loaded {
+            readonly: false,
             text: String::new().into(),
             options: FileOptions::default(),
             meta: Some(FileMeta {
@@ -89,6 +91,7 @@ fn interrupt_ignores_late_read_result_and_aborts_quit() {
     let effects = e.handle(Event::FileLoaded {
         request: *request,
         result: Ok(Loaded {
+            readonly: false,
             text: "late".into(),
             options: FileOptions::default(),
             meta: Some(FileMeta {
@@ -114,6 +117,7 @@ fn undo_after_semicolon_read_matches_native_changed_line() {
     e.handle(Event::FileLoaded {
         request: *request,
         result: Ok(Loaded {
+            readonly: false,
             text: "X".into(),
             options: FileOptions::default(),
             meta: Some(FileMeta {
@@ -143,6 +147,7 @@ fn read_preserves_raw_and_literal_unicode_bytes_before_middle_and_after_lines() 
         e.handle(Event::FileLoaded {
             request: *request,
             result: Ok(Loaded {
+                readonly: false,
                 text: rv_core::ByteText::from_bytes(b"\x80\xc2\x80"),
                 options: FileOptions::default(),
                 meta: Some(FileMeta {
@@ -179,6 +184,7 @@ fn reading_a_bom_only_file_does_not_insert_an_empty_line() {
     e.handle(Event::FileLoaded {
         request: *request,
         result: Ok(Loaded {
+            readonly: false,
             text: "".into(),
             options: FileOptions {
                 bom: true,

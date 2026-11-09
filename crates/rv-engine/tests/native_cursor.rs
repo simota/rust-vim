@@ -9,6 +9,7 @@ fn editor(bytes: &[u8]) -> Editor {
     editor.handle(Event::FileLoaded {
         request,
         result: Ok(Loaded {
+            readonly: false,
             text: ByteText::from_bytes(bytes),
             options: Default::default(),
             recovery: None,

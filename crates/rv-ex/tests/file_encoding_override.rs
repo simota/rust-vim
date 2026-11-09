@@ -45,6 +45,7 @@ fn a_conversion_warning_blocks_source_overwrite_but_allows_a_new_copy() {
         e.handle(Event::FileLoaded {
             request: *request,
             result: Ok(rv_core::Loaded {
+                readonly: false,
                 recovery: None,
                 text: "A?B".into(),
                 options: Default::default(),

@@ -2,6 +2,7 @@ use rv_core::{FileOptions, IoError, Loaded};
 use rv_engine::{Editor, Effect, Event, Key};
 fn loaded(text: &str) -> Loaded {
     Loaded {
+        readonly: false,
         recovery: None,
         text: text.into(),
         options: FileOptions::default(),

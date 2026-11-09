@@ -10,6 +10,7 @@ fn editor() -> Editor {
     e.handle(Event::FileLoaded {
         request,
         result: Ok(Loaded {
+            readonly: false,
             text: "a\nb\nc".into(),
             options: FileOptions {
                 endofline: false,

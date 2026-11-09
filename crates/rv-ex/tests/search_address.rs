@@ -111,6 +111,7 @@ fn read_uses_the_search_address_for_the_insertion_point() {
     e.handle(Event::FileLoaded {
         request: *request,
         result: Ok(rv_core::Loaded {
+            readonly: false,
             text: "inserted".into(),
             options: Default::default(),
             meta: Some(rv_core::FileMeta {
