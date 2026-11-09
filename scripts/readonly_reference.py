@@ -45,4 +45,3 @@ def native(initial,prelude,command,answer,after,interrupted,root,normal=False):
  finally:
   if p.poll() is None:p.kill();p.wait()
   os.close(master);os.close(slave)
-
