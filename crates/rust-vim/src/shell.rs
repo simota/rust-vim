@@ -307,22 +307,35 @@ fn run_shell_io_snapshot_controlled(
     terminal: Option<crate::fileio::PipeInput<'_>>,
 ) -> Result<rv_engine::FilterResult, IoError> {
     let bytes = encode_filter_input(&input, config)?;
-    let output = crate::fileio::run_shell_io_command_controlled(
-        settings,
-        shellquote,
-        script,
-        bytes.as_deref(),
-        cwd,
-        config,
-        terminal,
-    )?;
+    let output = if config.options.temporary {
+        crate::fileio::prepare_shell_io_plan_in(
+            crate::fileio::filter_temp_directory()?,
+            settings,
+            shellquote,
+            script,
+            bytes.as_ref(),
+            cwd,
+            config,
+        )?
+        .run()?
+    } else {
+        crate::fileio::run_shell_io_command_controlled(
+            settings,
+            shellquote,
+            script,
+            bytes.as_ref().map(|input| input.bytes.as_slice()),
+            cwd,
+            config,
+            terminal,
+        )?
+    };
     decode_filter_output(output, &input.options, config)
 }
 
 fn encode_filter_input(
     input: &FilterInput<'_>,
     config: crate::fileio::ShellIoConfig<'_>,
-) -> Result<Option<Vec<u8>>, IoError> {
+) -> Result<Option<crate::fileio::ShellInput>, IoError> {
     let mode = config.mode;
     let bytes = if mode == rv_engine::ShellIoMode::Read {
         None
@@ -350,13 +363,13 @@ fn encode_filter_input(
             {
                 bytes.push(b'\n');
             }
-            bytes
+            crate::fileio::ShellInput::single(bytes)
         } else {
             if snapshot.is_empty_buffer() {
                 options.endofline = false;
                 options.bom = false;
             }
-            crate::fileio::encode_shell_output(
+            crate::fileio::encode_shell_input(
                 snapshot.byte_text(),
                 options,
                 config.options.file_options.is_binary(),
@@ -490,12 +503,12 @@ impl PreparedFilters {
             xescape,
         };
         let cwd = std::env::current_dir().map_err(|error| IoError(error.to_string()))?;
-        let files = crate::fileio::prepare_shell_io_files_in(
+        let files = crate::fileio::prepare_shell_io_plan_in(
             directory,
             settings,
             shellquote,
             command,
-            bytes.as_deref(),
+            bytes.as_ref(),
             &cwd,
             config,
         )

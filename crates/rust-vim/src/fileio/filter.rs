@@ -217,6 +217,46 @@ pub fn prepare_shell_io_files_in(
     cwd: &Path,
     config: ShellIoConfig<'_>,
 ) -> Result<PreparedShellIo, IoError> {
+    prepare_shell_io_files_with(
+        directory,
+        settings,
+        shellquote,
+        script,
+        input.map(|input| move |file: &mut std::fs::File| file.write_all(input)),
+        cwd,
+        config,
+    )
+}
+pub(crate) fn prepare_shell_io_plan_in(
+    directory: tempfile::TempDir,
+    settings: ExpansionShell<'_>,
+    shellquote: &OsStr,
+    script: &OsStr,
+    input: Option<&super::ShellInput>,
+    cwd: &Path,
+    config: ShellIoConfig<'_>,
+) -> Result<PreparedShellIo, IoError> {
+    prepare_shell_io_files_with(
+        directory,
+        settings,
+        shellquote,
+        script,
+        input.map(|input| {
+            move |file: &mut std::fs::File| input.write_to(file, || false).map(|_| ())
+        }),
+        cwd,
+        config,
+    )
+}
+fn prepare_shell_io_files_with(
+    directory: tempfile::TempDir,
+    settings: ExpansionShell<'_>,
+    shellquote: &OsStr,
+    script: &OsStr,
+    input: Option<impl FnOnce(&mut std::fs::File) -> std::io::Result<()>>,
+    cwd: &Path,
+    config: ShellIoConfig<'_>,
+) -> Result<PreparedShellIo, IoError> {
     let input_path = directory.path().join("input");
     let output_path = directory.path().join("output");
     if let Some(input) = input {
@@ -228,7 +268,7 @@ pub fn prepare_shell_io_files_in(
             ))
         })?;
         use std::os::fd::IntoRawFd;
-        let write_failed = file.write_all(input).is_err();
+        let write_failed = input(&mut file).is_err();
         let sync_failed = file.sync_all().is_err();
         let fd = file.into_raw_fd();
         // SAFETY: into_raw_fd transfers ownership; close is called exactly once.

@@ -179,9 +179,16 @@ fn unit(bytes: &[u8]) -> (usize, u32) {
     (length, value)
 }
 pub(super) fn encode(name: &str, bytes: &[u8]) -> Option<Result<Vec<u8>, EncodeError>> {
+    encode_chunked(name, bytes).map(|result| result.map(|chunks| chunks.bytes))
+}
+pub(super) fn encode_chunked(
+    name: &str,
+    bytes: &[u8],
+) -> Option<Result<super::shell_input::Converted, EncodeError>> {
     let form = Form::named(name)?;
     Some((|| {
         let mut output = Vec::new();
+        let mut ends = Vec::new();
         let mut rest = Vec::new();
         for checking in [true, false] {
             for chunk in bytes.chunks(8192) {
@@ -217,9 +224,13 @@ pub(super) fn encode(name: &str, bytes: &[u8]) -> Option<Result<Vec<u8>, EncodeE
                 }
                 if !checking {
                     output.extend_from_slice(&converted);
+                    ends.push(output.len());
                 }
             }
         }
-        Ok(output)
+        Ok(super::shell_input::Converted {
+            bytes: output,
+            ends,
+        })
     })())
 }

@@ -91,8 +91,18 @@ pub(super) fn encode(name: &str, input: &[u8]) -> Result<Vec<u8>, EncodeError> {
     if let Some(encoded) = super::unicode::encode(name, input) {
         return encoded;
     }
+    encode_chunked(name, input).map(|chunks| chunks.bytes)
+}
+pub(super) fn encode_chunked(
+    name: &str,
+    input: &[u8],
+) -> Result<super::shell_input::Converted, EncodeError> {
+    if let Some(encoded) = super::unicode::encode_chunked(name, input) {
+        return encoded;
+    }
     let mut converter = Converter::open(backend_name(name), "utf-8").ok_or(EncodeError)?;
     let mut bytes = Vec::new();
+    let mut ends = Vec::new();
     let mut rest = Vec::new();
     // Native keeps both shift state and an incomplete suffix between its
     // conversion-checking pass and its actual write pass.
@@ -116,7 +126,10 @@ pub(super) fn encode(name: &str, input: &[u8]) -> Result<Vec<u8>, EncodeError> {
                     Some(_) => return Err(EncodeError),
                 }
             }
+            if !checking {
+                ends.push(bytes.len());
+            }
         }
     }
-    Ok(bytes)
+    Ok(super::shell_input::Converted { bytes, ends })
 }

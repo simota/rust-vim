@@ -2,6 +2,9 @@
 mod filename;
 mod filter;
 mod latin1_shell;
+mod shell_input;
+pub(crate) use filter::prepare_shell_io_plan_in;
+pub(crate) use shell_input::{ShellInput, encode as encode_shell_input};
 mod named;
 mod pipe;
 mod sjis;
@@ -140,9 +143,14 @@ pub fn decode_configured(bytes: &[u8], mut overrides: rv_engine::FileIoOptions) 
     };
     let format_text = &decoded.as_str()[..format_prefix_len.unwrap_or(decoded.len())];
     let format = overrides.format.unwrap_or_else(|| {
+        // Native chooses a default if its first 64KiB UTF8 read has no LF;
+        // later CRLF pairs cannot change that decision. BOM occupies read space.
+        let initial_newline = !matches!(&encoding, Encoding::Utf8 | Encoding::Internal)
+            || bytes[..bytes.len().min(0x10000)].contains(&b'\n');
         if binary {
             FileFormat::Unix
-        } else if format_text.contains('\n')
+        } else if initial_newline
+            && format_text.contains('\n')
             && format_text
                 .as_bytes()
                 .iter()
