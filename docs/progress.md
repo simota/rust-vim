@@ -2,6 +2,10 @@
 
 ## 現在
 
+保存済みNormal u/Ctrl-RのW10中断後の状態適用を検証完了した（基点6c95e8e）。Native同様、Ctrl-Cでも指定回数を実行してから入力の残りを捨てる。新2Engineの先行2失敗/Native60の15差を保持し、修正後の同60が全state/register/mark/cursor/modified/undo counters/実保存byteで一致した。最新全gate8830は1451 Rust/失敗0/ignore0・fmt/clippy・全targets/allfeatures/no-default/release成功。source666/binary262を固定したformal direct16489/history76981/PTY11602は全て元handleでterminal0。新60/旧置換60/元13Main対/2実SIGINT Main状態対、既存undo809・数値/保存490・時刻410・undolist191・履歴54保存/割込/silent等が成功。監査/tmp/rust-vim-w10-normal-undo-audit.jsonはPASSED_W10_NORMAL_UNDO_STATE_COMPONENT_GATES/errors=[]/pending=[]であり、footer2差を別欄へ明記した。Nativeの履歴情報footerとRootのW10には未修正の差がある。次はg-/g+とEx undo/historyの保存済み中断規則、履歴情報表示を失敗goldenから接続する。W10全体/file MVP/M3-M5/latest clone releaseの全goalはactive/PARTIAL、性能/fuzzの新計測とは数えない。
+
+前段（05cde39）:
+
 W10のEx置換の保存前停止を検証完了した（基点c5bebe4）。通常/複数行/結合/確認付き、bar/global/mappingの再開と中断、ExのInterrupted/既定件数報告のACKを接続した。Nativeの反例に基づきNormal xの警告前register/mark、Insert中断の位置/空行、Main起動cursorも訂正した。最新全gate92624は1449 Rust/失敗0/ignore0・fmt/clippy・全targets/allfeatures/no-default/release成功。source663/binary262を固定し、新60全状態/30Main-PTY対、元13対/4typeahead/readonly109読込・52保存・8Main-PTY、旧置換963/確認480/global969/Normal1288/mapping591/確認145実保存/拡張UTF8置換2890/原byte3920の全formal群が元handleでterminal0。監査/tmp/rust-vim-w10-substitute-audit.jsonはPASSED_W10_SUBSTITUTE_COMPONENT_GATES/errors=[]/pending=[]。初版driverの開始位置によるmapping14/global12の失敗資料は保持し、Native-cと起動後打鍵の条件差を明示して旧corpusを変更せず解消した。W10全境界・file MVP/M3全体・M4/M5/最新clone releaseは未達、全goal active/PARTIAL。次は保存済みNormal u/g-とEx undo/historyのSIGINT適用順序を、記録済みの2実差/34Native観測から直す。今回性能/fuzzを新計測したとは扱わない。
 
 Normalの基本経路（x、Insert開始、u/Ctrl-R/g-）にW10の編集前停止を実装した（基点d6c27c1）。要求ID付きの再開/中断、入力源/silentの保持、bufferごとの警告済み状態、local ro/再読込でのreset、Mainの1002ms待機とSIGINT/SIGQUIT・端末復元、警告表示と本文cursorの保持を接続した。最終main gate17083は新14Engine+1View込み1426 Rust/ignore0・fmt/clippy・全targets/allfeatures/no-default/release成功。13Main/Native PTY対・6画面対・4typeahead観測、既存readonly109読込/52保存/8MainPTY、normal1288/mapping591・割込/silentの元corpusが元handleでterminal0。監査/tmp/rust-vim-w10-main-audit.jsonはPASSED_W10_NORMAL_BASIC_COMPONENT_GATES。旧187testfileの入力/assertと元CI列を保持した。初回の既存quoted expansion 1失敗は原因未確定のまま記録し、後続全workspace成功と分ける。W10の他のNormal/Ex/read/filter等、file MVP/M3、M4/M5/latest clone全CI・リリースは未完了、全goal active/PARTIAL。今回性能/fuzzを新たに計測したとは扱わない。
@@ -3753,3 +3757,16 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - 共有化はPython2fileとこの記録だけを独立commitし、Normal undo/redoの挙動修正と新2test/新60 scriptは次の差分へ残す。Rust codeはこの共有化commitでは05cde39と同一で、元1449test/gatesのscopeを保持する。試作を含むworktree全gate8830はfmt/clippy/1451 Rust/失敗0/ignore0・全buildでterminal0だが、これを共有化commitに1451testが存在するという証拠にはしない。
 
 - 共有化を8a2090cへcommitした際、git diff --cached --checkの末尾空行指摘をcommit前の停止条件へ反映できていなかった。履歴は書き換えず、新moduleのEOF空行だけを除く追加commitで訂正する。AST/compileが不変であることと、修正後のdiff --check成功を確認する。
+
+### 保存済みNormal undo/redoのW10中断（6c95e8e後、検証中）
+
+- 現在の実装scopeはNormal u/Ctrl-Rの本文・履歴・markと入力cancelであり、g-/g+、Ex undo/history、履歴情報footerは次の段階へ残す。Native u_doのcount loopはgot_intで停止せず、u_undoredo本体にも割込停止がない。中断通知時にこのCommandを実行してから残りの入力を捨てる。入力源/警告済みの所有を別経路へ増やさず、既存Normal再開口を使う。
+- 先行Native60は15差でterminal1、追加Engine2testは2実assert失敗でterminal101。修正後29724の新2/旧readonly16が成功し、82869の同60が本文/全register/mark/cursor/modified/undo counters/実保存byteで全一致した。空履歴・保存済み1/3変更・最古位置からredo・保存済み中間位置と、通常/中断×1/2/9回を元corpusとして保持する。
+- 共有化refactorを8a2090c、末尾空行だけの訂正を6c95e8eへcommitし、機能差分と分離した。試作全gate8830は1451 Rust/失敗0/ignore0・fmt/clippy・全targets/allfeatures/no-default/releaseと最後のMain/examples buildがterminal0。
+- 実Mainの9u/9Ctrl-R中断2Native/Main対は最初53383でready raw byteのANSI非投影によりtimeoutした。元script/logを保持し、待機条件だけをANSI投影後の同文字列へ直した第二16744（w10-normal-undo-main-state-second）はterminal0。実SIGINT/ISIG復元、保存byte/元file、本文cursor/端末復元を確認した。footerはNativeの履歴情報とRootのW10に既知の実差があり、今回はstate検証へ限定して明示記録する。意図的差異リストや人待ちには移さない。
+- 新Native undo60をCIへ1行追加し、source666/binary262を/tmp/rust-vim-w10-normal-undo-frozen.jsonへ固定した。最終formal direct/history/PTY群を元handleで追跡する。Source/binaryを完走前に変更しない。全goal active/PARTIAL。
+
+- 新formal direct16489（w10-normal-undo-formal-direct）は新undo60/旧置換60・元13Main対/待機29関数と9u/9Ctrl-Rの2実SIGINT Native/Main状態対を元handleでterminal0まで確認した。PTY11602（同-formal-pty）も元undo/割込/silent/Ex履歴54保存・端末復元でterminal0。history76981は元undo差分、数値/保存単位490、時刻410、undolist191を追跡中で、最後のterminalとhash監査前にcommitしない。
+
+- 最終history76981を元handleでterminal0まで確認し、既存undo809・数値/保存単位490・時刻410・undolist191の全状態/保存byteが成功した。50987の監査はPASSED_W10_NORMAL_UNDO_STATE_COMPONENT_GATES/errors=[]/pending=[]、source666/binary262が固定後不変。旧190Rust testfileは全byte不変、元CI列は新undo60の1行以外同じ。Core/Regex/Ex・lock・人待ち/意図的差異を変更しない。Native info footer2差をunimplemented_ui_footer_commandsへ明示し、状態成功で消さない。
+- 挙動差分のreviewはNormal中断分岐のUndo/Redo追加だけで、履歴の既存count/group/mark適用へ委譲すること、入力flushとstale requestの一回性を確認した。新2testとNative60/実Main2対で実行証拠を結び、g-/g+/Ex/history情報表示をこのscopeの成功へ含めない。

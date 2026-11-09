@@ -194,7 +194,10 @@ impl Editor {
             let mut preview = None;
             match task.intent {
                 ReadonlyIntent::Normal(command) => {
-                    if matches!(command, Command::EnterInsert { .. }) {
+                    if matches!(
+                        command,
+                        Command::EnterInsert { .. } | Command::Undo { .. } | Command::Redo { .. }
+                    ) {
                         self.execute_normal_command(command);
                     }
                 }

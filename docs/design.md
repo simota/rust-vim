@@ -1009,7 +1009,9 @@ Rootは成功した読込のfile handleからmodeを取得し、write bitとLinu
 
 権限と保存制約に加え、Normalのx、Insert開始（i/a/I/A/o/O）、u/Ctrl-R/g-のW10を編集前に接続した。パース済みCommand、要求ID、対象buffer、入力源とsilent状態を保持し、undo保存直前で警告を待つ。xは警告前に削除対象をregisterと操作markへ記録し、本文削除を完了後へ保留する。Ctrl-Cではxの空undo headerと記録済みregister/操作markを残し、入力の継続を中止する。Insert開始の中断は開始位置と終了markを反映し、o/Oは挿入した空行を残す。通常完了では保持したCommandと入力順を再開する。警告済み状態はbufferが所有し、未変更時のlocal readonly=true設定と再読込で再警告を有効にする。global-only設定は既存bufferの警告済み状態を変更しない。
 
-MainはW10を表示して1002ms待ち、一時的にISIGを有効にする。通常入力は読み捨てず、Ctrl-Cは編集を中断し、Ctrl-\は待機を終了して編集を続ける。SIGINT/SIGQUITのハンドラと端末設定を保存・復元する。Normalの完了/中断後はW10表示を保持したままcursorを本文へ戻す。Engine内では時計待ちやI/Oを行わず、headless driverは待機完了を明示通知する。
+Normal u/Ctrl-Rは保存済み履歴の警告中断でも元のcountを適用し、その後で残りの入力を破棄する。Native u_doはこのloopをgot_intで停止しないため、一律に編集を中止する操作とは区別する。履歴情報footerと、g-/g+/Ex undo/historyの中断規則は引き続き実装・検証する。
+
+MainはW10を表示して1002ms待ち、一時的にISIGを有効にする。通常入力は読み捨てず、Ctrl-Cは中断をEngineへ通知し、Ctrl-\は待機を終了して編集を続ける。SIGINT/SIGQUITのハンドラと端末設定を保存・復元する。Normalのx/Insert基本経路ではW10表示を保持したままcursorを本文へ戻す。undo/redoの履歴情報footerは引き続き接続する。Engine内では時計待ちやI/Oを行わず、headless driverは待機完了を明示通知する。
 
 Ex置換は通常/複数行/確認付きで同じ行taskを使い、コンパイルしたRegex/Replacementと未実行のEx末尾を所有してPrefix/Rowのundo保存直前で停止する。count-only/未一致/確認の拒否だけでは警告しない。確認のyはまずpreviewに反映し、行確定時に警告する。改行prefixの保存は対象0行なので、Native同様Ctrl-C後もprefixだけを挿入し、行本体は捨てる。結合fast pathも保存直前から再開する。global/mapping/barは入力源と継続を保持する。
 

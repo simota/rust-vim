@@ -1539,3 +1539,9 @@ Rootの待機は通常入力を読まずに1002ms待ち、一時的なSIGINT/SIG
 - ACK画面は本文だけでなくcursor/viewport/highlightと外側globalコマンドも一緒に保持する。通常の本文へ表示用位置を上書きしない。既定report=2の警告後報告を対象とし、print/可変report/長い出力・resizeをW10全体の完了として扱わない。見直し条件はこれらを実装する際にNativeのメッセージ行数・保持規則が増えること。
 
 - Nativeの-c setupと起動後打鍵の開始位置差を独立PTYで確認したため、ex-driverの既定入口は変更しない。新しいW10実SIGINT全状態比較だけstartup_cursor=trueを指定し、Mainと同じ起動条件を選ぶ。旧mapping/globalの初期位置・入力・期待値は保持する。
+
+
+### Normal undo/redoのW10中断
+
+- Native u_doは警告後にgot_intが立ってもcount loopを完了するため、Normal u/Ctrl-Rだけは中断時にも保持Commandを実行してから入力の残りを捨てる。新しい履歴再生器や回数の書き換えは導入しない。空履歴・保存済み1/3変更・最古/中間位置、1/2/9回の60全状態を固定し、保存byteも比べる。
+- この状態修正を履歴情報表示の完了とはしない。NativeのNormal footerは履歴情報に置き換わり、現在のRootはW10を保持する。g-/g+とEx undo/historyは移動方向やtarget探索で割込停止規則が異なるため、別の失敗goldenから実装する。見直し条件は複数header・枝・時刻/保存境界の新しいNative反例。
