@@ -232,7 +232,11 @@ fn render_status(editor: &Editor, frame: &mut Frame) {
     let content = editor
         .command_line()
         .map(|text| (editor.command_line_prompt(), text, true))
-        .or_else(|| status.as_deref().map(|text| ("", text, true)))
+        .or_else(|| {
+            status
+                .as_deref()
+                .map(|text| ("", text, !editor.message_keeps_text_cursor()))
+        })
         .or_else(|| visual.as_deref().map(|text| ("", text, false)))
         .or_else(|| recording.as_deref().map(|text| ("", text, false)));
     if let Some((prompt, command, cursor_at_status)) = content.filter(|_| cols > 0 && rows > 0) {

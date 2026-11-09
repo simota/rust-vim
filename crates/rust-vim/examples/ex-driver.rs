@@ -12,6 +12,10 @@ impl Driver {
         let mut pending = VecDeque::from(effects);
         while let Some(effect) = pending.pop_front() {
             let event = match effect {
+                Effect::WarnReadonly { request } => Event::ReadonlyWarningDone {
+                    request,
+                    interrupted: false,
+                },
                 Effect::RunFilter {
                     request,
                     command,

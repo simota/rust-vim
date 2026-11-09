@@ -360,6 +360,13 @@ impl super::Editor {
         if def.name == "shellredir" {
             self.options.redirect_was_set = true;
         }
+        if def.name == "readonly"
+            && value == OptionValue::Bool(true)
+            && target != OptionTarget::Global
+        {
+            self.readonly_warned
+                .remove(&self.windows[self.active_window].buffer);
+        }
         let changed_width = def.name == "ambiwidth" && self.option(def.name) != Some(&value);
         match (def.name, &value) {
             ("timeoutlen", OptionValue::Int(value)) => {

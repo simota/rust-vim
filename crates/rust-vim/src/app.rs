@@ -19,6 +19,12 @@ fn submit(
     search: &crate::search::SearchService,
 ) -> bool {
     match effect {
+        Effect::WarnReadonly { request } => {
+            let _ = sender.send(Ok(Event::ReadonlyWarningDone {
+                request,
+                interrupted: false,
+            }));
+        }
         Effect::RunFilter {
             request,
             command,
@@ -410,7 +416,21 @@ pub fn run(
     editor.set_time(crate::unix_time());
     let deferred_shell_ack = Cell::new(false);
     let submit = |effect, editor: &mut Editor| {
-        if let Effect::RunShell {
+        if let Effect::WarnReadonly { request } = effect {
+            let result = (|| {
+                let (cols, rows) = rv_tui::size()?;
+                let mut frame = Frame::new(cols, rows);
+                Renderer::default().render(editor, &mut frame);
+                rv_tui::draw(&mut io::stdout(), None, &frame)?;
+                crate::readonly_warning::wait(&input.borrow().raw, Duration::from_millis(1002))
+            })();
+            let _ = sender.send(result.map(|interrupted| Event::ReadonlyWarningDone {
+                request,
+                interrupted,
+            }));
+            input.borrow_mut().prefer_input = false;
+            false
+        } else if let Effect::RunShell {
             request,
             command,
             shell,
@@ -534,7 +554,12 @@ pub fn run(
             let continuation = event == Event::ContinueInput;
             editor.set_time(crate::unix_time());
             for effect in startup.handle(&mut editor, event) {
-                if matches!(effect, Effect::RunShell { .. } | Effect::RunFilter { .. }) {
+                if matches!(
+                    effect,
+                    Effect::RunShell { .. }
+                        | Effect::RunFilter { .. }
+                        | Effect::WarnReadonly { .. }
+                ) {
                     previous = None;
                 }
                 if submit(effect, &mut editor) {

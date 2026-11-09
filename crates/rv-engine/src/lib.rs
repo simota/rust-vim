@@ -53,6 +53,7 @@ mod input;
 mod input_queue;
 mod macros;
 mod parser;
+mod readonly_warning;
 pub use input::{KeySource, QueuedKey};
 pub use parser::{
     Command, InsertEntry, Motion, Operator, Parse, Parser, RegisterName, Target, TextObject,
@@ -129,6 +130,10 @@ pub enum Key {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Event {
+    ReadonlyWarningDone {
+        request: RequestId,
+        interrupted: bool,
+    },
     FilterDone {
         request: RequestId,
         result: Result<FilterResult, rv_core::IoError>,
@@ -211,6 +216,9 @@ pub enum Event {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Effect {
+    WarnReadonly {
+        request: RequestId,
+    },
     RunFilter {
         request: RequestId,
         command: std::ffi::OsString,
@@ -318,6 +326,8 @@ pub struct Editor {
     options: options::Options,
     buffer_options: std::collections::HashMap<BufferId, options::OptionValues>,
     ex_handler: Option<std::rc::Rc<dyn ExHandler>>,
+    pending_readonly: Option<readonly_warning::PendingReadonly>,
+    readonly_warned: std::collections::HashSet<BufferId>,
     pending_ex: Option<ex::PendingEx>,
     pending_shell: Option<shell::PendingShell>,
     last_shell_command: Option<std::ffi::OsString>,
@@ -423,6 +433,8 @@ impl Default for Editor {
         });
         Self {
             ex_handler: None,
+            pending_readonly: None,
+            readonly_warned: std::collections::HashSet::new(),
             pending_ex: None,
             pending_shell: None,
             last_shell_command: None,
@@ -596,6 +608,10 @@ impl Editor {
     }
     fn handle_event(&mut self, event: Event) -> Vec<Effect> {
         match event {
+            Event::ReadonlyWarningDone {
+                request,
+                interrupted,
+            } => self.finish_readonly_warning(request, interrupted),
             Event::FilterDone { request, result } => self.finish_filter(request, result),
             Event::ShellDone { request, result } => self.finish_shell(request, result),
             Event::HistoryTimesFormatted { request, result } => {
@@ -632,7 +648,8 @@ impl Editor {
                 self.drain_input()
             }
             Event::Input(keys) => {
-                let busy = !self.input.is_empty()
+                let busy = self.pending_readonly.is_some()
+                    || !self.input.is_empty()
                     || self.pending_clipboard.is_some()
                     || self.pending_ex.is_some()
                     || self.pending_substitute.is_some()

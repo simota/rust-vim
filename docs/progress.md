@@ -2,7 +2,7 @@
 
 ## 現在
 
-W10の前提としてNormal dispatchを動作変更なしで切り出した（基点1b0cc95）。変更前/後とも1411 Rust/ignore0、変更後fmt/clippy・全targets/allfeatures/no-default/releaseが成功。元block外と移動bodyのtoken一致、元282入力/test/scriptのhashを確認し、Native normal1288/mapping591/割込・map/silentの元PTY corpus/M2生成10000も全て元handleでterminal0。監査/tmp/rust-vim-readonly-dispatch-proof.jsonはPASSED_NORMAL_DISPATCH_REFACTOR_GATES。別worktree /tmp/rust-vim-w10-work（専用target /tmp/rust-vim-w10-target）に編集前停止の試作を保持する。最新14Engine+1View test、Native/Main12PTY対と警告後4画面対が成功したが、全workspace最新初回30128は既存filename_pathsのquoted expansion 1件で失敗し未完了。元main/試作treeの同全25testは両方成功し、原因は未確定。失敗を保存し、全gate第二を追跡する。通常演算/put/replace/Visual、Ex置換/read/filter等の未接続経路も残り、試作をmainへ統合しない。W10全体・M3-M5/latest clone全CI・リリースは未完了、全goal active/PARTIAL。
+Normalの基本経路（x、Insert開始、u/Ctrl-R/g-）にW10の編集前停止を実装した（基点d6c27c1）。要求ID付きの再開/中断、入力源/silentの保持、bufferごとの警告済み状態、local ro/再読込でのreset、Mainの1002ms待機とSIGINT/SIGQUIT・端末復元、警告表示と本文cursorの保持を接続した。最終main gate17083は新14Engine+1View込み1426 Rust/ignore0・fmt/clippy・全targets/allfeatures/no-default/release成功。13Main/Native PTY対・6画面対・4typeahead観測、既存readonly109読込/52保存/8MainPTY、normal1288/mapping591・割込/silentの元corpusが元handleでterminal0。監査/tmp/rust-vim-w10-main-audit.jsonはPASSED_W10_NORMAL_BASIC_COMPONENT_GATES。旧187testfileの入力/assertと元CI列を保持した。初回の既存quoted expansion 1失敗は原因未確定のまま記録し、後続全workspace成功と分ける。W10の他のNormal/Ex/read/filter等、file MVP/M3、M4/M5/latest clone全CI・リリースは未完了、全goal active/PARTIAL。今回性能/fuzzを新たに計測したとは扱わない。
 
 readonlyの権限状態と物理save guardを実装した（基点574192d）。Loaded.readonlyを既存の読込結果へ所有し、EngineのBuffer-scoped readonly/roとE45・copy・強制開始時の解除へ接続した。Rootはloadとsave/startでmode+accessを照合し、set noroでも実権限を迂回しない。最新source603/39binaryを固定し、109読込・元48+4保存・8MainPTY、新10単体込み1411 Rust/ignore0・fmt/clippy・全build・関連save/error回帰・100x10性能/Criterion10が成功。初版の広いI/O/codec回帰は完走資料を保持し、最終access guard修正後の全CI実行とは区別する。Core/Regex25は新ASan1801秒/8,281,203回/artifact0/source/lock不変、Ex3は同hashの1801秒/26,750,653回を再照合した。I/O runtime fuzzではない。性能は100MB max340.095006ms、input p99最悪1.174656ms、startup max3.097705ms。監査PASSED_READONLY_ACCESS_STATE_COMPONENT_GATES/errors=[]/pending=[]。W10/1002ms/SIGINTとfile MVP/M3全体、M4/M5/latest clone全CI・リリースは未完了、全goal active/PARTIAL。
 
@@ -72,7 +72,7 @@ M0/M1/M2の既存ローカル通過条件を確認済み。再度開いたM1の�
 
 ## 次の作業
 
-次はW10の編集前警告を実装する。Native16観測（/tmp/rust-vim-readonly-warning-native.json/同-next-plan.json）を正として、警告中のCtrl-Cが編集を未変更で中止できるdeferred commandとRootの表示/一時ISIG/待機完了通知を設計する。変更後sleepは使わない。readonlyと往復警告、物理入力と生成入力を区別し、no-op Insert/undo、未一致置換、silent、再警告と再読込もNativeへ照合する。他M3残件、M4/M5、最新commit clean clone全CI・リリースのscopeを維持する。
+W10のNormal基本経路を出発点として、残る演算/put/replace/VisualとEx置換・undo/行操作、read/filter出力の編集前停止へ広げる。Nativeの空/無効操作、未一致・同文置換・count-only、silent、生成入力と警告済みresetを先に観測し、失敗testから接続する。低層の検証済み編集意図を保持し、raw Ex文字列の再実行で検索/置換履歴や範囲を二重更新しない。現在の主作業はmainで、一時treeは過去の試作checkpoint（SIGQUIT対応前）として保持する。readonlyと往復警告/変換失敗時のreadonlyを区別し、他M3残件、M4/M5、最新commit clean clone全CI・リリースのscopeを維持する。
 
 描画/putの全正式runとASanを元handleでterminalへ追跡し、同-native-display-audit.pyはerrors=[]/pending=[]を通過した。この項目をcommitし、次はM3の++bad指定を実装する。Nativeの15入力×5 encoding×5方針の375は/tmp/rust-vim-next-bad-policy-native.py/.jsonへu32本文/option/保存byte/書込error込みで保持した。UTF8 keepはro0で原byteを保存するが、CP932/EUCのkeepはro1や変換失敗もある。ASCII置換/dropと、CP932/EUCの未完suffixでkeepだけを残す挙動も区別する。コマンド所有FileIoOptionsへ追加し、Auto encodingの候補選択を既存のまま保ち、UTF8採用時の末尾修復にも方針を適用する案を同-next-bad-policy-plan.jsonへ保存する。invalid値/大文字KEEP/DROP、read/shell tempfile/pipe/write無視、fullstate/PTY/保存保護は次の実測が必要。binary/++edit/追加codec/readonly遅延/typeahead/context/M3-M5/latest cloneも残し、目標を縮めない。
 
@@ -3682,3 +3682,15 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - 試作の表示寿命の先行Engine追加1件は実行時失敗（同-w10-message-red.log）→W10だけを通常入力で保持して13件成功。同-footer-after-message比較41749はfooter一致だがcursor2差でterminal1。先行View testも実行時失敗（同-w10-cursor-red.log）。Native/Rootの中断有無の独立probe81715では、Nativeは中断後も警告を残し本文cursorへ戻すのに対し、Rootは通常時status cursor/中断時message消去だった。
 - Engineのmessage_keeps_text_cursorで完了後のW10を識別し、Viewはmessageを描画して本文cursorを保持する。中断で生成入力を捨てるときもW10を保持し、Mainの一時描画後は描画cacheを無効にする。新Engine14+View1は同-display-*-green.logで成功。durable scriptへ削除の完了/中断×警告後/yy後の4画面対を追加し、45288（w10-basic-display-pty）は元12Main/Native対とfooter/cursorの全比較でterminal0。元の失敗と初版の12対は保持した。
 - 試作の最新15source/scriptを同-w10-basic-display-checkpoint.jsonへ固定した。全gate初回30128はfmt/clippy後、filename_paths.rs:509 quoted_expansion_reads_and_removes_its_temporary_outputのOption::unwrapでterminal101（同-native-regex-w10-basic-display-gates.log）。当該I/O実行sourceと旧testは変更していないが、W10が無関係と断定せず原因未確定とする。元main45714/試作48114で同じfilename_paths全25testを比較し両方terminal0。失敗は成功へ振り替えず、全gate第二（label w10-basic-display-gates-second）を元handleで追跡する。
+
+### W10のNormal基本経路のmain統合（d6c27c1後）
+
+- 試作の全gate第二95090は1426 Rust/ignore0・fmt/clippy・全targets/allfeatures/no-default/releaseでterminal0。固定15fileをmainへ同hashで移し、main全gate72235もterminal0。元main/試作で再現しなかったquoted expansionの初回失敗30128は原因未確定のまま保存した。旧test/assert/入力、依存、既知差異、人待ち5件は変更しない。
+- Native os_unix.c:mch_delay/deathtrapを確認し、SIGQUIT観測67882でNativeは約0.140秒で待機終了後に編集/保存/端末復元するが、SIGINTだけを扱う試作は途中終了する実行時失敗を保存した（同-native-regex-w10-sigquit-before.log）。Core dumpは観測の子で無効にした。MainではSIGINTとSIGQUITの元handlerを保存し、SIGINTはabort、SIGQUITはwakeのみとして復元する。wakeのRelease/Acquireでworker上のhandlerから中断値を公開する。
+- main SIGQUIT gate34394と最終gate17083は共にterminal0。最終版は1426 Rust/ignore0・fmt/clippy・全targets/allfeatures/no-default/release、最後にallfeatures Mainをbuildした。657source/scriptと261binary（未使用の旧hash付きexampleも含む）を/tmp/rust-vim-w10-main-final-frozen.jsonへ固定し、その後build/source編集なしで正式比較を行う。
+- 正式direct37177（w10-main-direct）はterminal0。元12Native/Main対を維持しSIGQUITの1対を追加した13PTY対、削除の完了/SIGINT/SIGQUIT×警告後/yy後の6画面対、旧readonly109読込/52保存/8MainPTY、待機退行28関数/196条件が成功した。通常警告のMain実測は約1.0063〜1.0068秒、SIGINTは約0.1406〜0.1412秒、SIGQUITは約0.1411秒。保存byte/元file/exit/端末復元を比較した。
+- 正式typeahead48519（w10-main-typeahead）はterminal0。元の4観測scriptを別出力へ派生させ、ANSI投影後のW10・ICANON/ECHO/ISIG・保存byte/元file/端末復元をNativeへ比較した。警告中に届いたiXも含め、通常/readonlyの双方で保存は独立期待値Xbc\nと一致した。元の過去の不一致資料は上書きしない。
+- 正式normal/mapping/割込/silentの元corpusは67258（label w10-main-normal-mapping）で追跡中。MainのSource/binaryをこのrunの完走前に変更しない。M2生成10000の成功は直前のrefactor d6c27c1の証拠として保持し、今回のW10 runtimeで再実行したとは扱わない。性能/最新clone全CIは今回未実行、Core/Regex/Ex parserとそのfuzz sourceは変更しない。全goal active/PARTIAL。
+
+- 正式normal/mapping67258は元handleでterminal0。1288全状態/保存byte・591mapping全状態・既存5割込PTYと18silent-mapping条件が成功した。全4正式run（final gate17083/direct37177/normal-mapping67258/typeahead48519）がterminal0で、監査/tmp/rust-vim-w10-main-audit.jsonはPASSED_W10_NORMAL_BASIC_COMPONENT_GATES。旧187testfileの全byteはd6c27c1と同一、CIの元全列は新script1行を除いて同一。657source/scriptと261binaryは固定後不変を17095で確認した。
+- 今回の完了範囲はNormal基本経路だけ。警告後のInsert/Visual/showmode・検索/Exの表示遷移、その他の演算/put/replace、Ex置換/undo/行操作、read/filter、他の制御入力/resizeと全生成入力の警告境界は未完了または未監査とする。最新commit clean clone全CI、性能の再実測とM4/M5も残る。旧pure parserのfuzz sourceは不変だが、今回のUI/I/O runtime fuzzの成功として数えない。

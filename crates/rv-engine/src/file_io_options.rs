@@ -29,6 +29,7 @@ impl Editor {
         )
     }
     pub(super) fn set_buffer_readonly(&mut self, buffer: crate::BufferId, value: bool) {
+        self.readonly_warned.remove(&buffer);
         self.buffer_options
             .get_mut(&buffer)
             .expect("buffer options")

@@ -40,6 +40,7 @@ impl Editor {
         let mut effects = Vec::new();
         let mut consumed = 0;
         while consumed < INPUT_QUANTUM
+            && self.pending_readonly.is_none()
             && self.pending_shell.is_none()
             && self.pending_load.is_none()
             && self.pending_clipboard.is_none()
@@ -136,6 +137,7 @@ impl Editor {
             }
         }
         if self.input.is_empty()
+            && self.pending_readonly.is_none()
             && self.pending_clipboard.is_none()
             && self.pending_ex.is_none()
             && self.pending_history_output.is_none()
@@ -154,6 +156,7 @@ impl Editor {
             !self.mapping_is_waiting() && !self.input.is_empty()
         };
         if runnable
+            && self.pending_readonly.is_none()
             && self.pending_shell.is_none()
             && self.pending_load.is_none()
             && self.pending_clipboard.is_none()
@@ -182,9 +185,10 @@ impl Editor {
         }
     }
     pub(super) fn interrupt_input(&mut self) -> Vec<Effect> {
+        let warning = self.pending_readonly.take().is_some();
         self.cancel_mapping();
         self.input_silent = false;
-        self.message = None;
+        self.message = warning.then(|| crate::readonly_warning::MESSAGE.into());
         if self.command_line.is_none() {
             // Vim's main loop reads the interrupt again while flushing got_int.
             self.record_typed_key(Key::Char('\x03'));
@@ -255,7 +259,9 @@ impl Editor {
         if self.message_acknowledgement.is_some() {
             return self.acknowledge_message(key);
         }
-        self.message = None;
+        if self.message.as_deref() != Some(crate::readonly_warning::MESSAGE) {
+            self.message = None;
+        }
         if key == Key::Char('\x03') {
             if self
                 .current_input
@@ -447,6 +453,9 @@ impl Editor {
         Vec::new()
     }
     pub(super) fn execute_normal_command(&mut self, command: Command) -> Vec<Effect> {
+        if let Some(effects) = self.defer_normal_readonly(command) {
+            return effects;
+        }
         self.begin_change(command);
         match command {
             Command::SelectVisualObject { object, count } => {

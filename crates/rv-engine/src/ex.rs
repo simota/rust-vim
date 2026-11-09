@@ -104,7 +104,8 @@ pub trait ExHandler {
 impl Editor {
     /// A sourced command must finish before its caller submits the next line.
     pub fn command_is_pending(&self) -> bool {
-        self.pending_shell.is_some()
+        self.pending_readonly.is_some()
+            || self.pending_shell.is_some()
             || self.pending_load.is_some()
             || self.pending_save.is_some()
             || self.pending_clipboard.is_some()
