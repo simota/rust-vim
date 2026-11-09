@@ -1029,3 +1029,10 @@ Ex中断はW10/Interrupted/hit-enterを表示し、Enterか次のコマンドで
 shell read/filterはcommandとsnapshot/設定を含む準備済み要求を保持し、警告完了後にdispatchする。SIGINTでもshell出力は適用し、保存済み0行予約へ同じundoとして合流する。既定の短いfilter報告は変更前背景でW10と件数を表示し、少数行ならW10 footerを残す。globalのfile readは通常完了時にfilename/行数/byteを報告し、中断時はW10/InterruptedのACKを表示する。tempfile入力の符号化・準備失敗の警告順序、診断を含むMain表示/ACK、長い出力/可変report/resizeは残件であり、この接続だけで完了とはしない。
 
 匿名readの準備には`:enew`（最小省略`:ene`）を使う。引数と範囲を拒否し、未保存の変更は`!`なしでは破棄しない。空の匿名bufferを繰り返し作るときはnamed alternateを保持する。新しい匿名bufferのreadonlyはglobal設定に関係なくfalseとする。buffer/window管理全体の実装はM4に残す。
+
+
+#### filename診断付きreadの報告
+
+既存のエラーmessageは保持し、描画用Native messageを別に所有する。未閉じ捕捉/非捕捉グループは、元tokenのescape有無を使ってE54/E53を選ぶ。診断付きreadonly readは警告前の本文・viewport・commandを保持し、診断→W10を表示する。通常完了時はW10を消してfilename/行数/byteとACKを出し、中断時は診断/W10/Interruptを残す。globalでは外側commandも保持し、中断時にInterrupted行、通常時に既定reportを超える行数増減を加え、global集計が終わってから1回のACKへ進む。ACKまたは異なるbufferへ切り替わった要求の完了で表示所有を解除する。
+
+Rootの既存WarnReadonly待機は、診断付きfile readが非中断の場合にだけ1006msのfile報告待機を続ける。通常の1002ms警告待機をSIGQUITが終えても追加待機へ進み、SIGINTならreadを止める。Engineへsleep/I/Oを入れない。今回確認したE53/E54以外の診断、長い表示/codec報告/可変report/resize、tempfile準備失敗の警告順序は引き続き確認する。

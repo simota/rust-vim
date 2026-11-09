@@ -22,6 +22,25 @@ impl From<&str> for ResolvedFilename {
     }
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FilenameDiagnostic {
+    pub message: String,
+    pub display: Option<String>,
+}
+impl From<String> for FilenameDiagnostic {
+    fn from(message: String) -> Self {
+        Self {
+            message,
+            display: None,
+        }
+    }
+}
+impl From<&str> for FilenameDiagnostic {
+    fn from(message: &str) -> Self {
+        message.to_owned().into()
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ExWarningPolicy {
     Continue,

@@ -497,7 +497,7 @@ impl Executor {
             }
             if let Some(message) = filename_diagnostic {
                 editor.report_ex_diagnostic(
-                    message,
+                    message.message,
                     if name == "edit" {
                         rv_engine::ExWarningPolicy::Continue
                     } else {
@@ -511,7 +511,7 @@ impl Executor {
 }
 
 enum Filename {
-    Ready(Option<PathBuf>, Option<String>),
+    Ready(Option<PathBuf>, Option<rv_engine::FilenameDiagnostic>),
     Resolve(PathBuf),
     Modify(PathBuf, String),
     Expand(PathBuf),

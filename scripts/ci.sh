@@ -57,6 +57,7 @@ python3 scripts/differential-readonly-ex-lines.py
 python3 scripts/pty-readonly-ex-lines.py
 python3 scripts/differential-readonly-read-filter.py
 python3 scripts/pty-readonly-read-filter.py
+python3 scripts/pty-readonly-read-report.py
 python3 scripts/differential-empty-file.py
 python3 scripts/differential-normal-join.py
 python3 scripts/differential-normal-case.py

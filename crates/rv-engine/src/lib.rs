@@ -23,7 +23,9 @@ mod ex_global;
 mod ex_normal;
 mod options;
 mod shell;
-pub use ex::{ExHandler, ExWarningPolicy, MessageAcknowledgement, ResolvedFilename};
+pub use ex::{
+    ExHandler, ExWarningPolicy, FilenameDiagnostic, MessageAcknowledgement, ResolvedFilename,
+};
 pub use options::{
     BelowMinimum, OPTION_DEFS, OptionDef, OptionScope, OptionTarget, OptionValue, option_definition,
 };
@@ -334,6 +336,7 @@ pub struct Editor {
     readonly_message_preview: Option<readonly_warning::ReadonlyPreview>,
     history_report: Option<history_report::HistoryReport>,
     readonly_history_lines: Option<Vec<String>>,
+    readonly_read_report: Option<readonly_warning::ReadonlyReadReport>,
     readonly_insert_warning: bool,
     unreported_move: Option<readonly_warning::UnreportedMove>,
     readonly_warned: std::collections::HashSet<BufferId>,
@@ -446,6 +449,7 @@ impl Default for Editor {
             readonly_message_preview: None,
             history_report: None,
             readonly_history_lines: None,
+            readonly_read_report: None,
             readonly_insert_warning: false,
             unreported_move: None,
             readonly_warned: std::collections::HashSet::new(),

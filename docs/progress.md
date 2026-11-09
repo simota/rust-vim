@@ -2,6 +2,10 @@
 
 ## 現在
 
+filename診断付きreadonly readのE53/E54表示・追加待機を検証完了（基点6cba9f1）。元messageを保持してcapture/noncapture・通常/very-magicのNative情報を所有し、診断/W10/filename報告とACK、globalの行数増減/Interrupted・一度のACK、stale buffer解除を実装した。先行View2/stale1/Ex2/global6の失敗を保持し、新6Rust・元12/30を先頭にした36Main/Native対が全phase/保存/ISIG/端末復元で一致。最新全gate1351は1546Rust/失敗0/ignore0、fmt/clippyと全8build gateでterminal0。source704/binary266固定の正式UI9503/native58802/filename37233/regex70625は全て元handle terminal0。既存102/enew36/read87/global969、旧read24/基本13/置換30/履歴44/filename実端末、文字列/原byte置換・診断/bar/入力/shell/NativeUTF8 filename、regex syntax/controls/composing/nonlinear33391/NativeUTF8/overlongを保持して再検証した。最終監査21737はPASSED_READ_DIAGNOSTIC_REPORT_COMPONENT_GATES/errors=[]/pending=[]、/tmp/rust-vim-read-report-audit.json。旧206Rust testfile/旧Python251本は全byte不変、Rootは追加待機8行だけ、元CI行/順序・依存・人待ち/意図的差異も保持。次はfilter input準備失敗のW10順序。Native2のE482/0警告/seq0と、実際のRoot input作成へEACCESを注入した2の1警告/seq1の差を/tmpへ保持済み。TMPDIRを使った最初のRoot fixtureは不適切と判明し、成功/失敗証拠には混ぜない。その他の診断・長い表示/codec報告/resize・M3-M5/latest clean clone releaseは未完了で全goal active/PARTIAL。性能/fuzzの新計測とは数えない。
+
+前段（6cba9f1、read/filter基本境界）:
+
 read/filterのW10基本保存境界と匿名read準備のenewを検証完了（基点a563f4d）。通常fileは中断停止、準備済みshellは中断後も適用し0行undoを一度だけ予約する。options/後続/filename診断と非同期path解決前のcolonを保持し、明示/暗黙名のalternateをNativeへ合わせた。先行16/82/Main24/enew24/追加20の失敗を保持し、元入力を削らず新102全状態/4履歴値/警告回数/元file・24Main全phase/保存/ISIG/端末復元・匿名36・旧read87が一致。最新全gate12399は1540Rust/失敗0/ignore0、fmt/clippyと全8build gateでterminal0。変更前source700/binary262固定の正式8群は全てterminal0、追加診断修正後の差は6fileに限定して再固定し36720/14564で関係する差分を再検証した。前8群と修正後gate/差分を別phaseに記録し、前8群が最新binaryで実行されたとは主張しない。最終監査11931はPASSED_READ_FILTER_READONLY_COMPONENT_GATES/errors=[]/pending=[]、/tmp/rust-vim-read-filter-audit.json。旧204Rust testfileは警告完了protocol追加だけ、旧Python248本・Root・元CI行/順序・依存・人待ち/意図的差異を保持。次はfile名診断付きreadのMain表示/ACK（独立12の6失敗を/tmpへ保持）。SIGQUITのNative待機条件、tempfile準備失敗順序・長い出力/codec報告・M3-M5/latest clean clone releaseは未完了で全goal active/PARTIAL。性能/fuzzの新計測とは数えない。
 
 前段（a563f4d）:
@@ -4013,3 +4017,32 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - 49122（独立20）と19267（元82を先頭にした102）は元handleでterminal0。12差→同20全一致を確認し、102の元入力/全state/4履歴値/警告回数/元fileを保持した。全gate12399は1540Rust/失敗0/ignore0と全8build gateでterminal0。source700/binary262を再固定し、前freezeとの差はEngine ex/loading/readonly・Ex executor・新unit・新差分の6fileだけ。正式再検証36720（102/enew36/旧ex-read）と14564（基本Main24）を開始。前8群の凍結監査と後修正の証拠を別phaseとして記録し、前8群が最新binaryで実行されたとは主張しない。監査は/tmp/rust-vim-read-filter-post-diagnostic-audit.py。
 
 - 36720（102/enew36/旧read87）と14564（Main24）は元handleでterminal0。最終監査11931もterminal0で、source700/binary262固定後不変、1540Rust、旧204testfile（warning完了protocol追加だけ）/旧Python248/Root/元CI行/順序/依存/人待ち/意図的差異の保持、先行失敗と全入力の保持がerrors=[]/pending=[]。前8群と追加修正後の検証を明示的に分けた。新12Rustはread/filter6・enew6。設計/判断/チェックリストへ今回の限定scopeと残件を反映した。次は未一致のfilename診断付きMain表示/ACK、Native SIGQUIT待機条件を切り分ける。
+
+
+### filename診断付きreadのMain表示（6cba9f1後、調査中）
+
+- read/filter componentを6cba9f19f93b86889091da0e7cb6ceaea94c1038へcommit。postcommit21462もPASSED_READ_FILTER_READONLY_COMPONENT_GATES/errors=[]/pending=[]でterminal0、作業treeはcleanだった。全goalはactiveのまま。
+- 次は/tmp/rust-vim-read-diagnostic-pty.jsonの12対/6失敗に基づく。通常のread/currentと明示selfの6対は成功。診断付き2kindはW10前のE54、完了後のfilename/件数とACK、中断後のE54/W10/InterruptがMainに欠ける。SIGQUIT2観測はNative自体の1.168s待機が基本<.8s仮定に合わず観測assert失敗であり、正常と数えない。
+- 独立Native12観測81717（w10-read-diagnostic-signal-native）を開始。元の比較script/閾値を変更せず、別の観測専用tmpで秒数を判定せず採取し、Nativeのsignal条件を切り分ける。現時点のrepo source/binaryは6cba9f1から未変更。Native change_warningはmsg_end後にui_delay(1002,TRUE)、SIGQUIT handlerはmch_delay中にreturnする。MainはWarnReadonlyへ一律1002msとSIGINT/SIGQUIT wakeを使う。原因はまだ確定していない。
+
+- 81717は元handleでterminal0、Native12を/tmp/rust-vim-w10-read-diagnostic-signal-native.jsonへ保持。通常readは無signal約1.016s/INT約0.164s/QUIT約0.165s、診断付きは約2.009s/INT約0.164s/QUIT約1.158s。元比較script/閾値は不変。fileio.c filemessはmsg_scroll=false時にcheck_for_delay(FALSE)を呼び、screen.cは未消去errorにui_delay(1006,TRUE)を行う。警告後に続くfile報告の追加待機という仮説を立て、次に呼出し順/実端末phaseを観測して確定する。Rootへの追加待機はまだ未実装であり、Engine同期/I/Oなしのルールを守るためEffect/Eventの形を決めてから接続する。
+
+- 新View2 test（w10-read-report-view-red）は診断行欠落の実assertでterminal101。FilenameDiagnosticで既存messageとNative displayを分け、RegexのParseに任意Native情報を加えてE53/E54（capture/noncapture・通常/very-magic）を渡す。既存の日本語message assertは変更しない。ReadReportが警告前背景/診断/完了phaseを所有し、描画は診断→W10/またはfilename報告→ACKへ接続。Root既存WarnReadonly待機の中だけで、診断付きfile readの非中断時に1006msの追加待機を行う。新Effect/EventやEngineでのsleep/I/Oは追加しない。
+- Native filenameエラー4の独立観測w10-read-native-error-kindsは期待するE53/E54と元source保持を示した。18014の新View2、62872のEngine/Ex/Regex/View全crate、83901のMain/Native12全phase/cursor/保存/ISIG/端末復元は全て元handle terminal0。元12の成功は/tmp/rust-vim-read-report-first-matched12.json。102の75894は継続中。
+- 新Viewのstale buffer切替testはw10-read-report-stale-redで古い背景(next)が残る実assert失敗。異なるbufferで警告要求が完了したら診断reportと背景を解除する最小修正を入れ、74026で新3testを確認中。新PTYscriptは元12を先頭にE53/very-magicを足した30へ拡張し、元read-filter24のscript/入力/assert/閾値は変更しない。新scriptのdiagnostic時間範囲はNative独立12観測に基づき、normal1.8–2.5s/QUIT0.8–1.8s/INT<0.8sを検証する。基本caseは元閾値のまま。
+
+- 74026（stale修正後の新3View）と75894（既存102）は元handleでterminal0。最新全gate44489は1544Rust/失敗0/ignore0と全8gateでterminal0。CIへ新PTYscript1行だけを追加した。元12を先頭にE53/very-magicを足した30実端末対（w10-read-report-pty-expanded）を開始、正式freeze/広域回帰/監査/commitはまだ。
+
+- 拡張30の43026は元handleでterminal0、/tmp/rust-vim-read-report-first-matched30.jsonへ保持。追加でglobal診断2kind×3signalの26685を観測すると6対全てterminal1。通常は3 more linesの欠落/外側commandの重複と二重ACK、中断はInterrupted行だけ欠落した。/tmp/rust-vim-read-report-global-first-failed6.jsonへ保持。
+- 新Ex2 testのw10-read-report-global-redはfilename報告後の3 more linesと中断行の実assertでterminal101。GlobalFrameへ開始時行数を保持し、診断read報告が完了していれば差分件数を追加して専用ACKへ終え、汎用history報告を重ねない。中断時はglobalの場合だけInterrupted行を保持する。55146（新Ex2）は元handle terminal0。Native/Main6の再確認用に97509でMain/Driverをbuild中。新PTYscriptは元30を先頭にglobal6を足して36へ拡張した。
+
+- 15931（global6）と1351（全gate）は元handleでterminal0。最新全gateは1546Rust/失敗0/ignore0・fmt/clippy・全8build gate。source704/binary266を/tmp/rust-vim-read-report-frozen.jsonへ固定した。正式UI/native/filename/regexの4群を開始し、完走までsource/binaryを変更しない。UIは新36と旧read24/基本13/置換30/履歴44/filename実端末、nativeは既存102/enew36/旧read87/global969、filenameは文字列/原byte置換・診断/診断bar/入力/shell/NativeUTF8、regexは既存syntax/controls/composing/nonlinear/NativeUTF8/overlongを保持する。
+
+- 正式4群の元handleはUI9503/native58802/filename37233/regex70625。全て同じsource704/binary266を使用する。監査/tmp/rust-vim-read-report-audit.pyを準備し、旧Rust testfile/旧Pythonを全byte保持し、Rootの変更は追加待機8行だけ、CIは新1行だけ、依存/人待ち/意図的差異と先行12/30/global6の入力/失敗資料を照合する。
+
+- 凍結中に次のfilter準備失敗をtmpだけで観測。30868（w10-filter-preflight-native）は2件でterminal0。Nativeは起動時tempname()で確保した私有dirを書込不可にすると%!cat/1!catがE482になり、W10なし・undo seq0・modified=false。/tmp/rust-vim-filter-preflight-native.jsonへ保持。
+- TMPDIRを0500にしたRoot baselineはterminal1で履歴/mark/modified/警告回数に差を観測したが、fileio/filter.rsは安全な無引用名のため/tmpへ直接tempdir_inする（既存decisionsの方針）。このbaselineはRootに同じ失敗を注入しておらず、fixture不一致と判明。実装不具合の成功/失敗証拠へ混ぜない。/tmp/rust-vim-filter-preflight-baseline.jsonを保持し、次は実際のfilter入力作成へ同じEACCESを注入する観測へ直す。現在のread診断reportの成功scopeには含めず、source/binaryは固定のまま。
+
+- 次のfixtureを修正し、/tmp/rust-vim-filter-preflight-deny.{c,so}でRootの実際の/tmp/rust-vim-filter-*/inputのopen/open64/openat/openat64だけEACCESにする局所fault shimを用意した。ローカルgccで構築し、注入先2パスを/tmp/rust-vim-filter-preflight-root-trace.txtへ記録。w10-filter-preflight-injected-redはterminal1で、%!catはhistory/警告回数、1!catはhistory/mark/警告回数がNativeと異なる。本文/modified=falseは双方保持。Native0警告/seq0に対しRoot1警告/seq1なので、警告・undo予約が実際のinput準備失敗より先になる境界を再現した。全資料は/tmp/rust-vim-filter-preflight-injected-baseline.json。これは前のTMPDIR fixture不一致とは別の有効な失敗であり、次componentで準備→警告のEffect/Event境界を修正する。現在のsource/binaryは正式4群完走まで固定のまま。
+
+- 正式4群UI9503/native58802/filename37233/regex70625を全て元handleでterminal0まで回収した。21737の最終監査はPASSED_READ_DIAGNOSTIC_REPORT_COMPONENT_GATES/errors=[]/pending=[]、source704/binary266固定後不変、1546Rust、旧206testfile/旧Python251本の全byte不変・元CI行/順序・依存/人待ち/意図的差異保持、Root変更が追加待機8行だけで旧flow/assert全保持、先行12/30/global6の入力/失敗資料の保持を検査した。新6RustはEngine1/Ex2/View3。設計/判断/チェックリストへ今回のscopeと残件を反映。全goalは未完了で、次は有効なEACCES注入2を使ってfilter input準備→警告/undoの境界を移す。

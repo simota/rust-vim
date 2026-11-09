@@ -198,7 +198,12 @@ fn render_readonly_messages(editor: &Editor, frame: &mut Frame) {
     if let Some(command) = editor.readonly_warning_command() {
         lines.push(command);
     }
-    lines.push(rv_engine::READONLY_WARNING);
+    if let Some(diagnostic) = editor.readonly_read_diagnostic() {
+        lines.push(diagnostic);
+    }
+    if !editor.readonly_read_report_complete() {
+        lines.push(rv_engine::READONLY_WARNING);
+    }
     if let Some(ack) = editor.message_acknowledgement() {
         if let Some(messages) = editor.readonly_history_messages() {
             lines.extend(messages.iter().map(String::as_str));

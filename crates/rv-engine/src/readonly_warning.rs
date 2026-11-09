@@ -11,6 +11,11 @@ pub(super) struct ReadonlyPreview {
     pub(super) command: Option<String>,
 }
 
+pub(super) struct ReadonlyReadReport {
+    pub(super) diagnostic: String,
+    pub(super) complete: bool,
+}
+
 pub(super) struct UnreportedMove {
     pub(super) owner: BufferId,
     pub(super) version: u64,
@@ -22,7 +27,7 @@ pub(super) struct PendingReadonly {
     buffer: BufferId,
     intent: ReadonlyIntent,
     after: String,
-    file_diagnostic: Option<String>,
+    file_diagnostic: Option<crate::FilenameDiagnostic>,
     pub(super) previous_command: Option<String>,
     announced: bool,
     input: Option<QueuedKey>,
@@ -286,7 +291,7 @@ impl Editor {
         &mut self,
         request: RequestId,
         after: String,
-        diagnostic: Option<String>,
+        diagnostic: Option<crate::FilenameDiagnostic>,
     ) -> Result<(), String> {
         let task = self
             .pending_readonly
@@ -294,8 +299,32 @@ impl Editor {
             .filter(|task| task.request == request)
             .ok_or("警告の継続要求が一致しません")?;
         task.after = after;
-        task.file_diagnostic = diagnostic;
+        task.file_diagnostic = diagnostic.clone();
+        if let Some(diagnostic) = diagnostic {
+            self.readonly_message_preview = Some(self.capture_readonly_background());
+            self.readonly_read_report = Some(ReadonlyReadReport {
+                diagnostic: diagnostic.display.unwrap_or(diagnostic.message),
+                complete: false,
+            });
+        }
         Ok(())
+    }
+    pub fn readonly_read_diagnostic(&self) -> Option<&str> {
+        self.readonly_read_report
+            .as_ref()
+            .map(|report| report.diagnostic.as_str())
+    }
+    pub fn readonly_read_report_complete(&self) -> bool {
+        self.readonly_read_report
+            .as_ref()
+            .is_some_and(|report| report.complete)
+    }
+    pub fn readonly_read_report_delay(&self, request: RequestId) -> bool {
+        self.pending_readonly.as_ref().is_some_and(|task| {
+            task.request == request
+                && task.file_diagnostic.is_some()
+                && matches!(task.intent, ReadonlyIntent::ReadFile { .. })
+        })
     }
     pub(super) fn configure_readonly_io(&mut self, options: crate::FileIoOptions) {
         if let Some(task) = self.pending_readonly.as_mut() {
@@ -379,6 +408,8 @@ impl Editor {
             .take()
             .expect("matching readonly warning");
         if self.windows[self.active_window].buffer != task.buffer {
+            self.readonly_read_report = None;
+            self.readonly_message_preview = None;
             return self.interrupt_input();
         }
         if let ReadonlyIntent::ShellFilter(effect) = task.intent {
@@ -420,8 +451,8 @@ impl Editor {
             matches!(task.intent, ReadonlyIntent::Transfer { print: Some(_), .. });
         let print_background = printed_transfer.then(|| self.capture_readonly_background());
         let in_global = self.global.is_some();
-        let mut read_background =
-            (file_read && in_global).then(|| self.capture_readonly_background());
+        let mut read_background = (file_read && (in_global || self.readonly_read_report.is_some()))
+            .then(|| self.capture_readonly_background());
         let mut report_background =
             (report_command && ex_command).then(|| self.capture_readonly_background());
         if interrupted {
@@ -429,7 +460,7 @@ impl Editor {
                 task.intent,
                 ReadonlyIntent::ExUndo | ReadonlyIntent::History { normal: false, .. }
             );
-            let needs_ack = (file_read && in_global)
+            let needs_ack = (file_read && (in_global || self.readonly_read_report.is_some()))
                 || (!file_read
                     && !matches!(
                         task.intent,
@@ -603,6 +634,13 @@ impl Editor {
             } else if needs_ack {
                 self.readonly_message_preview = preview;
                 self.message = Some("Interrupted".into());
+                if file_read && self.readonly_read_report.is_some() {
+                    self.readonly_history_lines = Some(if in_global {
+                        vec!["Interrupted".into()]
+                    } else {
+                        Vec::new()
+                    });
+                }
                 if !global_messages.is_empty() {
                     let mut messages = global_messages;
                     messages.push("Interrupted".into());
@@ -779,7 +817,7 @@ impl Editor {
                 .expect("readonly read continuation")
                 .previous_command = task.previous_command;
             if let Some(message) = task.file_diagnostic {
-                self.report_ex_diagnostic(message, crate::ExWarningPolicy::Stop);
+                self.report_ex_diagnostic(message.message, crate::ExWarningPolicy::Stop);
             }
         }
         if let Some(background) = print_background {

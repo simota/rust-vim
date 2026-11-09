@@ -424,10 +424,16 @@ pub fn run(
                 Renderer::default().render(editor, &mut frame);
                 rv_tui::draw(&mut io::stdout(), None, &frame)?;
                 input.borrow_mut().prefetch_readonly_typeahead()?;
-                let interrupted = crate::readonly_warning::wait(
+                let mut interrupted = crate::readonly_warning::wait(
                     &input.borrow().raw,
                     Duration::from_millis(1002),
                 )?;
+                if !interrupted && editor.readonly_read_report_delay(request) {
+                    interrupted = crate::readonly_warning::wait(
+                        &input.borrow().raw,
+                        Duration::from_millis(1006),
+                    )?;
+                }
                 input.borrow_mut().finish_readonly_typeahead(interrupted);
                 Ok(interrupted)
             })();

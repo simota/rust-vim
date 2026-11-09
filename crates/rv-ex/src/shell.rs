@@ -114,7 +114,7 @@ pub(crate) fn expand(
         let (value, modifiers_used) =
             match crate::filename::modify(editor, &value, suffix, &mut resolved, unnamed)? {
                 crate::filename::Modified::Ready(value, used, message) => {
-                    diagnostic = message.or(diagnostic);
+                    diagnostic = message.map(|diagnostic| diagnostic.message).or(diagnostic);
                     (value, used)
                 }
                 crate::filename::Modified::Io(path, modifiers) => {

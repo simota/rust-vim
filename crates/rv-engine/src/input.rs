@@ -249,6 +249,7 @@ impl Editor {
         }
         self.clear_history_report();
         self.readonly_message_preview = None;
+        self.readonly_read_report = None;
         self.message = None;
         if matches!(key, Key::Enter | Key::Char('\r' | '\n' | ' ' | '\x03')) {
             return Vec::new();

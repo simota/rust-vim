@@ -56,7 +56,7 @@ pub(crate) fn lexical_modifiers_bytes(name: &[u8], modifiers: &str) -> (Vec<u8>,
 }
 
 pub(crate) enum Modified {
-    Ready(Vec<u8>, usize, Option<String>),
+    Ready(Vec<u8>, usize, Option<rv_engine::FilenameDiagnostic>),
     Io(std::path::PathBuf, String),
 }
 struct Substitution<'a> {
@@ -170,7 +170,13 @@ pub(crate) fn modify(
             sub.global,
         )?;
         value = result.value;
-        diagnostic = result.diagnostic.or(diagnostic);
+        diagnostic = result
+            .diagnostic
+            .map(|message| rv_engine::FilenameDiagnostic {
+                message,
+                display: result.native_diagnostic,
+            })
+            .or(diagnostic);
         used += sub.used;
     }
     if suffix[used..].starts_with(":S") {

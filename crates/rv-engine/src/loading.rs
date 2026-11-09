@@ -244,7 +244,9 @@ impl Editor {
                 } else {
                     loaded.text.split('\n').count()
                 };
-                let read_report = self.global_read_report_active().then(|| {
+                let read_report = (self.global_read_report_active()
+                    || self.readonly_read_report.is_some())
+                .then(|| {
                     format!(
                         "\"{}\"{} {}L, {}B",
                         pending.path.display(),
@@ -331,7 +333,12 @@ impl Editor {
                 self.set_cursor(cursor);
                 self.message = None;
                 if let Some(report) = read_report {
-                    self.record_global_history_message(report);
+                    if let Some(readonly) = self.readonly_read_report.as_mut() {
+                        readonly.complete = true;
+                        self.readonly_history_lines = Some(vec![report]);
+                    } else {
+                        self.record_global_history_message(report);
+                    }
                 }
             }
         }

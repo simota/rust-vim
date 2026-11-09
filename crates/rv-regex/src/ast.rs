@@ -255,6 +255,7 @@ impl Lexer<'_> {
         Error::Parse {
             offset: self.at,
             message,
+            native_message: None,
             kind: ParseErrorKind::Invalid,
         }
     }
@@ -262,6 +263,7 @@ impl Lexer<'_> {
         Error::Parse {
             offset: self.at,
             message,
+            native_message: None,
             kind: ParseErrorKind::Unsupported,
         }
     }
@@ -843,6 +845,7 @@ impl Lexer<'_> {
                 return Err(Error::Parse {
                     offset: offsets[index],
                     message: "%Vはパターンの先頭か末尾に置いてください",
+                    native_message: None,
                     kind: ParseErrorKind::Unsupported,
                 });
             }
@@ -864,6 +867,7 @@ impl Parser<'_> {
         Error::Parse {
             offset: self.offsets.get(self.at).copied().unwrap_or(self.end),
             message,
+            native_message: None,
             kind: ParseErrorKind::Invalid,
         }
     }
@@ -871,6 +875,7 @@ impl Parser<'_> {
         Error::Parse {
             offset: self.offsets.get(self.at).copied().unwrap_or(self.end),
             message,
+            native_message: None,
             kind: ParseErrorKind::Limit,
         }
     }
@@ -980,6 +985,8 @@ impl Parser<'_> {
             self.at += 1;
             let mut node = match token {
                 Token::Open(capture) => {
+                    let escaped =
+                        self.source.as_bytes().get(self.offsets[self.at - 1]) == Some(&b'\\');
                     let id = if capture {
                         self.groups += 1;
                         if self.groups > 9 {
@@ -991,7 +998,16 @@ impl Parser<'_> {
                     };
                     let expr = self.expression(true, depth + 1)?;
                     if !matches!(self.tokens.get(self.at), Some(Token::Close)) {
-                        return Err(self.error("括弧が閉じられていません"));
+                        let mut error = self.error("括弧が閉じられていません");
+                        if let Error::Parse { native_message, .. } = &mut error {
+                            *native_message = Some(match (capture, escaped) {
+                                (true, true) => "E54: Unmatched \\(",
+                                (true, false) => "E54: Unmatched (",
+                                (false, true) => "E53: Unmatched \\%(",
+                                (false, false) => "E53: Unmatched %(",
+                            });
+                        }
+                        return Err(error);
                     }
                     self.at += 1;
                     if let Some(id) = id {

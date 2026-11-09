@@ -380,15 +380,17 @@ impl Editor {
         effects
     }
     pub fn readonly_messages_active(&self) -> bool {
-        matches!(
-            self.message_acknowledgement,
-            Some(
-                MessageAcknowledgement::ReadonlyInterrupt
-                    | MessageAcknowledgement::ReadonlySubstitute
-                    | MessageAcknowledgement::ReadonlyHistory
+        self.readonly_read_report.is_some()
+            || matches!(
+                self.message_acknowledgement,
+                Some(
+                    MessageAcknowledgement::ReadonlyInterrupt
+                        | MessageAcknowledgement::ReadonlySubstitute
+                        | MessageAcknowledgement::ReadonlyHistory
+                )
             )
-        ) || (self.message.as_deref() == Some(crate::READONLY_WARNING)
-            && self.readonly_warning_command().is_some())
+            || (self.message.as_deref() == Some(crate::READONLY_WARNING)
+                && self.readonly_warning_command().is_some())
             || self
                 .history_report
                 .as_ref()

@@ -8,6 +8,7 @@ pub(super) struct GlobalFrame {
     parent: Option<QueuedKey>,
     failed: bool,
     beginline: bool,
+    original_lines: usize,
     pub(super) warning_command: Option<String>,
     warning_background: Option<crate::readonly_warning::ReadonlyPreview>,
     substitutions: usize,
@@ -107,6 +108,7 @@ impl Editor {
             parent: self.current_input,
             failed: false,
             beginline: false,
+            original_lines: self.buffers[buffer].line_count(),
             warning_command: self
                 .completed_command_line_echo()
                 .map(|echo| echo.cells.iter().map(|cell| cell.text.as_str()).collect()),
@@ -162,7 +164,26 @@ impl Editor {
                 std::mem::take(&mut frame.history_messages),
                 frame.history_warning,
             );
+            let line_delta =
+                self.buffers[frame.buffer].line_count() as isize - frame.original_lines as isize;
+            let read_report = self
+                .readonly_read_report
+                .as_ref()
+                .is_some_and(|report| report.complete);
             self.cancel_global();
+            if read_report {
+                if line_delta.unsigned_abs() > 2 {
+                    self.readonly_history_lines
+                        .get_or_insert_with(Vec::new)
+                        .push(format!(
+                            "{} {} lines",
+                            line_delta.unsigned_abs(),
+                            if line_delta > 0 { "more" } else { "fewer" }
+                        ));
+                }
+                self.message_acknowledgement = Some(crate::MessageAcknowledgement::Continue);
+                return Vec::new();
+            }
             if let Some((Some(background), changes, lines)) = report {
                 self.show_readonly_substitute_report(background, changes, lines, false);
             }

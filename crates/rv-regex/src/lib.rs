@@ -29,6 +29,7 @@ pub enum Error {
         offset: usize,
         message: &'static str,
         kind: ParseErrorKind,
+        native_message: Option<&'static str>,
     },
     Compile(String),
     Search(String),
@@ -40,6 +41,14 @@ impl std::fmt::Display for Error {
                 offset, message, ..
             } => write!(f, "{message} (位置{offset})"),
             Self::Compile(message) | Self::Search(message) => f.write_str(message),
+        }
+    }
+}
+impl Error {
+    pub fn native_message(&self) -> Option<&str> {
+        match self {
+            Self::Parse { native_message, .. } => *native_message,
+            _ => None,
         }
     }
 }

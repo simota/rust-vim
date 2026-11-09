@@ -221,6 +221,7 @@ fn native_string_step(text: &ByteText, at: usize) -> Option<usize> {
 pub struct FilenameSubstitution {
     pub value: Vec<u8>,
     pub diagnostic: Option<String>,
+    pub native_diagnostic: Option<String>,
 }
 
 impl Editor {
@@ -269,6 +270,7 @@ impl Editor {
                 return Ok(FilenameSubstitution {
                     value: name.to_vec(),
                     diagnostic: Some(error.to_string()),
+                    native_diagnostic: error.native_message().map(str::to_owned),
                 });
             }
             Err(error) => return Err(error.to_string()),
@@ -309,6 +311,7 @@ impl Editor {
         Ok(FilenameSubstitution {
             value: output,
             diagnostic: None,
+            native_diagnostic: None,
         })
     }
 }
