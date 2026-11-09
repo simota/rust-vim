@@ -66,7 +66,7 @@ M0/M1/M2の既存ローカル通過条件を確認済み。再度開いたM1の�
 
 ## 次の作業
 
-次はM3の実装済みパーサ項目を既存テスト証拠へ照合して記録し、file MVP/M3の残件を設計とチェックリストへ照合する。残context/typeahead・readonly表示・binary関連設定のうち必須の次項目を選ぶ。今回のcodecの検証だけでfile MVP/M3全体を閉じない。M4/M5と最新commitのclean clone全CI・リリース検証も継続する。
+次はfile MVP/M3の残件を設計とチェックリストへ照合する。残context/typeahead・readonly表示・binary関連設定のうち必須の次項目を選ぶ。今回のcodecの検証だけでfile MVP/M3全体を閉じない。M4/M5と最新commitのclean clone全CI・リリース検証も継続する。
 
 描画/putの全正式runとASanを元handleでterminalへ追跡し、同-native-display-audit.pyはerrors=[]/pending=[]を通過した。この項目をcommitし、次はM3の++bad指定を実装する。Nativeの15入力×5 encoding×5方針の375は/tmp/rust-vim-next-bad-policy-native.py/.jsonへu32本文/option/保存byte/書込error込みで保持した。UTF8 keepはro0で原byteを保存するが、CP932/EUCのkeepはro1や変換失敗もある。ASCII置換/dropと、CP932/EUCの未完suffixでkeepだけを残す挙動も区別する。コマンド所有FileIoOptionsへ追加し、Auto encodingの候補選択を既存のまま保ち、UTF8採用時の末尾修復にも方針を適用する案を同-next-bad-policy-plan.jsonへ保存する。invalid値/大文字KEEP/DROP、read/shell tempfile/pipe/write無視、fullstate/PTY/保存保護は次の実測が必要。binary/++edit/追加codec/readonly遅延/typeahead/context/M3-M5/latest cloneも残し、目標を縮めない。
 
@@ -3616,3 +3616,9 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - workspace gates57872はfmt/clippy/1401 Rust/ignore0でterminal0。実行コードと39binaryは不変、pure parser/fuzz/性能を新しいruntime検証へ振り替えない。source597を固定し、元の全21PTY scriptを4群88640/28262/28834/84167で追跡する。完走前にsource/binaryを変更しない。
 
 - PTY待機の全4群88640/28262/28834/84167を元handleでterminal0まで追跡した。元21scriptの全corpusは成功し、ソース597/39実行ファイルは不変。最終監査84214はPASSED_PTY_WAIT_RACE_GATES/errors=[]/pending=[]。23関数の外のAST・元コーパス/assert・10秒期限・CI列・依存/人待ちを維持し、現在のruntime/perf/pure parser scopeはeb0c742のhashと同一。以前の実一過性失敗は保持し原因未確定のままとする。
+
+### M3バッファ/ウィンドウコマンドのパーサ監査
+
+- PTY待機競合をa04ef64へcommitし、postcommit cleanとPASSED_PTY_WAIT_RACE_GATESを確認した。次の独立したM3チェックとしてパーサのみの:b/:sp/:vs/:tabnewを既存証拠へ照合した。rv-ex/src/lib.rsの71〜74行にコマンド表があり、parse_nextは範囲・名前/省略形・bang・引数・barを共通経路で解析する。rv-ex/tests/parser.rsのnative_command_abbreviations_keep_their_existing_meaningsは4コマンドの短縮形/正式名を明示している。
+- 現在のworkspace gate57872で当該parser.rs全17test/全1401 Rustが成功し、同じ既存binaryの当該単体を別に実行して1passedも確認した（/tmp/rust-vim-m3-parser-existing-test.log）。範囲/bang/Unicode引数/bar/逐次解析は同じ17testで検証済み。pure Ex3 sourceは直近1801秒/26,750,653回/artifact0の検証hashと同一。新たなruntimeやfuzzの成功とは数えない。
+- パーサのみのチェックを完了へ更新し、仮の印を外した。:b/:sp/:vs/:tabnewの実体、分割/複数バッファ/タブのM4チェックと他M3チェックは未完了のまま。新しい実行コード/コーパス/assertの変更はない。全goal active/PARTIAL。

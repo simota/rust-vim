@@ -215,7 +215,7 @@
 - [ ] 設定: `:set`, `:map` 系
 - [ ] 外部: `:!` (`Effect::RunShell`, `Event::ShellDone`)
 - [ ] undo: `:earlier`, `:later`, `:undolist`
-- [ ] パーサのみ: `:b`, `:sp`, `:vs`, `:tabnew` (実体はM4) (仮)
+- [x] パーサのみ: `:b`, `:sp`, `:vs`, `:tabnew`（コマンド表の最小省略形と正式名を既存17 parser test/1401全Rustで検証。実体はM4）
 
 ### マッピング
 
