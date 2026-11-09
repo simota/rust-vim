@@ -164,7 +164,7 @@ impl Editor {
     pub fn message_keeps_text_cursor(&self) -> bool {
         self.pending_readonly.is_none()
             && (self
-                .filter_preparation_message
+                .filter_text_cursor_message
                 .as_ref()
                 .is_some_and(|message| self.message.as_ref() == Some(message))
                 || self.history_message_keeps_text_cursor()

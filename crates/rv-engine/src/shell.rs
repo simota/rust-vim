@@ -482,7 +482,7 @@ impl Editor {
                 self.no_eol_lines
                     .remove(&self.windows[self.active_window].buffer);
             } else {
-                self.filter_preparation_message = Some(error.error.0.clone());
+                self.filter_text_cursor_message = Some(error.error.0.clone());
                 self.record_global_history_message(error.error.0.clone());
             }
             return self.finish_filter(request, Err(error.error));
@@ -720,6 +720,22 @@ impl Editor {
                     } else {
                         self.message = Some(crate::READONLY_WARNING.into());
                     }
+                } else if self.message.is_none() && filter.lines.len() > 2 {
+                    self.filter_text_cursor_message =
+                        Some(format!("{} lines filtered", filter.lines.len()));
+                    self.message = self.filter_text_cursor_message.clone();
+                } else if self.message.is_none()
+                    && let Some(echo) = self.completed_command_line_echo()
+                {
+                    let mut text = String::new();
+                    let mut column = 0;
+                    for cell in &echo.cells {
+                        text.push_str(&" ".repeat(cell.column - column));
+                        text.push_str(&cell.text);
+                        column = cell.column + cell.width;
+                    }
+                    self.filter_text_cursor_message = Some(text);
+                    self.message = self.filter_text_cursor_message.clone();
                 }
             }
         }

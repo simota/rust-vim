@@ -1617,3 +1617,16 @@ Rootの待機は通常入力を読まずに1002ms待ち、一時的なSIGINT/SIG
 - Nativeはinputのwrite失敗後もsync/closeを行う。bufwrite.cのerrmsg代入順と実注入の48条件から、close E512、sync E667、write E514の順で失敗診断を優先する。Rust FileのDropはcloseエラーを返さないため、inputはinto_raw_fdで所有権を移し、Rootが一度だけcloseして結果を検査する。通常/複合失敗の実呼出し順序をC shimで比較し、子起動marker・元file・私有dir cleanupも独立に検査する。
 - エラー文字列はNativeのfilename付き診断・損傷注意2行・E482を一つのbundleにする。既存の多行history/global出力へ渡すことで、Rootの先行印字/ACKを増やさずに表示する。closeの診断をE514とした最初のtest前提はNative観測に反したのでE512へ訂正し、後段が優先する複合失敗も検証する。
 - 入力writeを試みた後の失敗はno-EOL read印を消費する。Native4保存対でRootだけLFを省く差と、有効な新Ex1の失敗を根拠にする。既存input_attemptedの中立な段階情報を使い、診断文字列から判定しない。create/tempdir対照4も観測し、入力作成を試みる前の失敗は印を保持することを確認した。
+
+
+### input準備workerとNative割込位置（0ee9ec7後、設計）
+
+- 固定条件はCore/Engineの同期・I/Oなし、RootだけのOS資源所有、Vim 8.2の観測、既存byte/codec/pipe/readonly corpusの保持。前ターンは2commitと4実Ctrl-C観測によるprogressであり、全goalはactive。質問/外部送信をせず、既存方針と参照実装から判断する。
+- Native bufwrite.cは8192byteのbufferを用い、通常データ中のflushではなく、行末追加でbufferが満ちたflushの後にui_breakcheckする。最後の短いflushはpollしない。したがって、Root MainがCtrl-Cを先に解釈して一律cancelする案は短い入力の子起動を壊す。準備workerがこのチェック位置でraw fdをpollし、通常入力を保持して完了後へ戻す案を選ぶ。文字コード変換のchunk境界も既存実装から保持し、単にencoded byteの任意間隔へ置き換えない。
+- Mainは準備中に同じfdを読まず、完了/resize等のイベントを受ける。workerはprivateな完了courierでPreparedFilterを返し、Mainの既存poolへ収める。Engine EventへFile/Command/Threadを入れる案、pool全体を共有して所有を曖昧にする案は採らない。古いbuffer/requestでは取消して資源を破棄し、終了時は取消・joinする。
+- 割込を消費した準備は、子/W10/undoへ進まず、NativeのInterrupted/損傷注意/空行/Interrupt ACKを表示する。中立な割込結果でno-EOL印の消費を区別し、文字列から判定しない。短い入力の未消費Ctrl-Cは次のW10/child/通常入力へ同じ順で渡す。
+- build順は(1)先読みCtrl-CとW10後報告の先行test、(2)入力writerのchunk/checkpoint計画とcontrolled API、(3)workerとraw入力所有/終了回収、(4)neutral interrupted完了と表示、(5)Native 4対を先頭に境界/codec/NoEOL/global/typeaheadを拡張して全gate/回帰/監査。短入力が中止する、codec byteが変わる、二重read/未回収workerが残るならこの設計を見直す。これは全goalの縮小ではなく、M3の残るinput割込を進める実装順である。
+
+- 短入力の無入力対照を追加すると、writable時はCtrl-Cに関係なく元範囲の件数報告が未実装だった。先の「Ctrl-Cだけが報告を消す」という仮説を訂正し、既定report=2の通常成功報告をEngineへ接続する。Rootの子終了後先読み消費とは別の責務で、新Engine testはtempfile/pipe×1〜4行、出力1行を使って元範囲の件数・本文・undo・ACKなしを検証する。可変reportや他の長い報告は残件のまま。既存corpus/期待値を弱めず、12Main対の元10入力を保持する。
+
+- 18Mainの追加境界では、noro1/2行だけNativeが入力済みコマンドをfooterへ残す。元12とro境界・noro4行の報告は一致する。新たに打鍵から文字列を組み直すのでなく、既存completed_command_line_echoの表示済みセルを保存する方針とする。silent・制御文字表記・全角幅・セル間の空白は既存echoの結果を使い、元本文cursorを保持する。Engine直接APIのように入力済みechoがない場合は何も作らない。既存3群を凍結phaseで完走した後、新先行typed-key testを加えてこの2差が消えると予測する。

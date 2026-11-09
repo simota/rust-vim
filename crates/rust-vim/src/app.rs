@@ -433,11 +433,12 @@ pub fn run(
                 let mut frame = Frame::new(cols, rows);
                 Renderer::default().render(editor, &mut frame);
                 rv_tui::draw(&mut io::stdout(), None, &frame)?;
-                input.borrow_mut().prefetch_readonly_typeahead()?;
-                let mut interrupted = crate::readonly_warning::wait(
-                    &input.borrow().raw,
-                    Duration::from_millis(1002),
-                )?;
+                let prefetched_interrupt = input.borrow_mut().prefetch_readonly_typeahead()?;
+                let mut interrupted = prefetched_interrupt
+                    || crate::readonly_warning::wait(
+                        &input.borrow().raw,
+                        Duration::from_millis(1002),
+                    )?;
                 if !interrupted && editor.readonly_read_report_delay(request) {
                     interrupted = crate::readonly_warning::wait(
                         &input.borrow().raw,
@@ -558,6 +559,12 @@ pub fn run(
                 Ok(response) => (response.result, response.next_key),
                 Err(error) => (Err(rv_core::IoError(error.to_string())), None),
             };
+            // Native checks for interrupts after the child, before reading its
+            // output, then clears got_int so the result can still be applied.
+            if let Err(error) = input.borrow_mut().prefetch_readonly_typeahead() {
+                let _ = sender.send(Err(error));
+                return false;
+            }
             let _ = sender.send(Ok(Event::FilterDone { request, result }));
             if let Ok((cols, rows)) = rv_tui::size() {
                 let _ = sender.send(Ok(Event::Resize { cols, rows }));
@@ -682,14 +689,27 @@ struct InputReader {
     prefer_input: bool,
 }
 impl InputReader {
-    fn prefetch_readonly_typeahead(&mut self) -> io::Result<()> {
+    fn prefetch_readonly_typeahead(&mut self) -> io::Result<bool> {
         match self.raw.read_packet(Some(Duration::ZERO), 4096) {
             Ok(RawRead::Bytes(bytes)) => self.readonly_typeahead.extend(bytes),
             Ok(RawRead::Eof | RawRead::Timeout) => {}
             Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
             Err(error) => return Err(error),
         }
-        Ok(())
+        let bytes = self.readonly_typeahead.make_contiguous();
+        let interrupted = [
+            b"\x03".as_slice(),
+            b"\x1b[27;5;99~",
+            b"\x1b[27;5;67~",
+            b"\x1b[99;5u",
+            b"\x1b[67;5u",
+        ]
+        .iter()
+        .any(|sequence| bytes.windows(sequence.len()).any(|part| part == *sequence));
+        if interrupted {
+            self.readonly_typeahead.clear();
+        }
+        Ok(interrupted)
     }
     fn finish_readonly_typeahead(&mut self, interrupted: bool) {
         if interrupted {
@@ -1317,6 +1337,45 @@ mod readonly_typeahead_tests {
                 reader.state.expire_pending();
                 assert_eq!(reader.key(), Some(Event::Key(Key::Escape)));
             }
+        }
+    }
+    #[test]
+    fn prefetched_interrupt_is_not_replayed_after_the_readonly_warning() {
+        let (source, mut peer) = UnixStream::pair().unwrap();
+        let mut reader = InputReader {
+            raw: RawInput::from_fd(source).unwrap(),
+            state: InputState::default(),
+            readonly_typeahead: Default::default(),
+            eof: false,
+            prefer_input: true,
+        };
+        peer.write_all(b"j\x03x").unwrap();
+        reader.prefetch_readonly_typeahead().unwrap();
+        assert!(reader.readonly_typeahead.is_empty());
+        assert!(!reader.read(Some(Duration::ZERO)).unwrap());
+        assert!(reader.key().is_none());
+    }
+    #[test]
+    fn prefetched_modified_ctrl_c_interrupts_the_readonly_warning() {
+        for sequence in [
+            b"\x1b[27;5;99~".as_slice(),
+            b"\x1b[27;5;67~",
+            b"\x1b[99;5u",
+            b"\x1b[67;5u",
+        ] {
+            let (source, mut peer) = UnixStream::pair().unwrap();
+            let mut reader = InputReader {
+                raw: RawInput::from_fd(source).unwrap(),
+                state: InputState::default(),
+                readonly_typeahead: Default::default(),
+                eof: false,
+                prefer_input: true,
+            };
+            peer.write_all(sequence).unwrap();
+            assert!(reader.prefetch_readonly_typeahead().unwrap());
+            assert!(reader.readonly_typeahead.is_empty());
+            assert!(!reader.read(Some(Duration::ZERO)).unwrap());
+            assert!(reader.key().is_none());
         }
     }
     #[test]
