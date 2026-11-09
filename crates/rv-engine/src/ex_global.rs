@@ -8,6 +8,10 @@ pub(super) struct GlobalFrame {
     parent: Option<QueuedKey>,
     failed: bool,
     beginline: bool,
+    pub(super) warning_command: Option<String>,
+    warning_background: Option<crate::readonly_warning::ReadonlyPreview>,
+    substitutions: usize,
+    substituted_lines: usize,
 }
 impl Editor {
     pub fn global_is_active(&self) -> bool {
@@ -100,6 +104,12 @@ impl Editor {
             parent: self.current_input,
             failed: false,
             beginline: false,
+            warning_command: self
+                .completed_command_line_echo()
+                .map(|echo| echo.cells.iter().map(|cell| cell.text.as_str()).collect()),
+            warning_background: None,
+            substitutions: 0,
+            substituted_lines: 0,
         });
         self.input.prepend_action(InputAction::GlobalStep);
         self.input_scheduled = true;
@@ -133,8 +143,36 @@ impl Editor {
             self.input.prepend_action(InputAction::GlobalStep);
             self.execute_global_command(&command)
         } else {
+            let frame = self.global.as_mut().unwrap();
+            let report = (!frame.failed).then(|| {
+                (
+                    frame.warning_background.take(),
+                    frame.substitutions,
+                    frame.substituted_lines,
+                )
+            });
             self.cancel_global();
+            if let Some((Some(background), changes, lines)) = report {
+                self.show_readonly_substitute_report(background, changes, lines, false);
+            }
             Vec::new()
+        }
+    }
+    pub(super) fn record_global_substitute(
+        &mut self,
+        changes: usize,
+        lines: usize,
+        background: Option<crate::readonly_warning::ReadonlyPreview>,
+    ) {
+        if let Some(frame) = self.global.as_mut() {
+            frame.substitutions += changes;
+            frame.substituted_lines += lines;
+            if background.is_some() {
+                frame.warning_background = background;
+            }
+            if frame.warning_background.is_some() {
+                self.message = Some(crate::READONLY_WARNING.into());
+            }
         }
     }
     pub(super) fn global_beginline(&mut self) {

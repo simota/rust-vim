@@ -44,6 +44,8 @@ python3 scripts/differential-file-readonly.py
 python3 scripts/differential-file-readonly-write.py
 python3 scripts/pty-file-readonly.py
 python3 scripts/pty-readonly-warning-basic.py
+python3 scripts/differential-readonly-substitute.py
+python3 scripts/pty-readonly-substitute.py
 python3 scripts/differential-encoding-names.py
 python3 scripts/differential-unavailable-codec-missing.py
 python3 scripts/differential-named-codec-units.py

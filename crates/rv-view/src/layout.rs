@@ -509,7 +509,15 @@ fn ensure_with(
     editor: &mut Editor,
     mut measure: impl FnMut(&Editor, usize, Option<usize>) -> (usize, usize),
 ) {
-    if editor.history_output().is_some() {
+    if editor.history_output().is_some()
+        || matches!(
+            editor.message_acknowledgement(),
+            Some(
+                rv_engine::MessageAcknowledgement::ReadonlyInterrupt
+                    | rv_engine::MessageAcknowledgement::ReadonlySubstitute
+            )
+        )
+    {
         return;
     }
     let window = editor

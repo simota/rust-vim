@@ -126,7 +126,9 @@ impl Editor {
             } else {
                 self.consume_key(input.key)
             };
-            next.extend(self.clipboard_write_effects());
+            let mut clipboard = self.clipboard_write_effects();
+            clipboard.append(&mut next);
+            let next = clipboard;
             let quit = next.contains(&Effect::Quit);
             effects.extend(next);
             if quit {
@@ -185,10 +187,12 @@ impl Editor {
         }
     }
     pub(super) fn interrupt_input(&mut self) -> Vec<Effect> {
-        let warning = self.pending_readonly.take().is_some();
+        if let Some(request) = self.pending_readonly.as_ref().map(|task| task.request) {
+            return self.finish_readonly_warning(request, true);
+        }
         self.cancel_mapping();
         self.input_silent = false;
-        self.message = warning.then(|| crate::readonly_warning::MESSAGE.into());
+        self.message = None;
         if self.command_line.is_none() {
             // Vim's main loop reads the interrupt again while flushing got_int.
             self.record_typed_key(Key::Char('\x03'));
@@ -236,6 +240,7 @@ impl Editor {
             self.input.clear();
             return vec![Effect::Quit];
         }
+        self.readonly_message_preview = None;
         self.message = None;
         if matches!(key, Key::Enter | Key::Char('\r' | '\n' | ' ' | '\x03')) {
             return Vec::new();
@@ -259,7 +264,7 @@ impl Editor {
         if self.message_acknowledgement.is_some() {
             return self.acknowledge_message(key);
         }
-        if self.message.as_deref() != Some(crate::readonly_warning::MESSAGE) {
+        if self.message.as_deref() != Some(crate::READONLY_WARNING) {
             self.message = None;
         }
         if key == Key::Char('\x03') {
@@ -559,6 +564,9 @@ impl Editor {
                 self.command_line_typed = false;
                 self.command_line_register = false;
             }
+        }
+        if let Some(effect) = self.take_readonly_warning_effect("") {
+            return vec![effect];
         }
         self.check_pcmark();
         self.finish_change();

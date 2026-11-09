@@ -327,6 +327,14 @@ impl Editor {
         self.prepare_substitute(Some(""), options)?;
         self.substitute_pattern = Some(r"\n".into());
         self.set_search_pattern(r"\n".into());
+        self.run_prepared_substitute_join(lines, flags)
+    }
+
+    pub(super) fn run_prepared_substitute_join(
+        &mut self,
+        lines: std::ops::Range<usize>,
+        flags: &str,
+    ) -> Result<(), String> {
         let first = lines.start;
         let count = (lines.end + 1).min(self.buffer().line_count()) - first;
         let (_, byte) = self.cursor();
@@ -337,6 +345,9 @@ impl Editor {
                 let byte = content.previous_boundary(content.len_bytes()).unwrap_or(0);
                 self.set_cursor(Pos { line: first, byte });
             }
+            return Ok(());
+        }
+        if self.defer_readonly_join(lines, flags) {
             return Ok(());
         }
         let before = Pos { line: first, byte };
@@ -489,7 +500,7 @@ impl Editor {
         .map_err(|e| e.to_string())?;
         let replacement = Replacement::compile(&source, self.previous_replacement.as_deref())?;
         self.previous_replacement = Some(replacement.source.clone());
-        if options.confirm && !options.count_only {
+        if !options.count_only && (options.confirm || self.readonly_warning_expected()) {
             return self.start_substitute_confirmation(lines, regex, replacement, options);
         }
         if regex.may_match_newline() {
@@ -597,6 +608,7 @@ impl Editor {
             line: planned[0].0,
             byte: 0,
         };
+        let substituted_lines = planned.len();
         let mut added = 0;
         let mut last = lines.start;
         for (line, text) in planned {
@@ -649,6 +661,7 @@ impl Editor {
             byte: 0,
         });
         self.execute_motion(crate::Motion::FirstNonBlank, None);
+        self.record_global_substitute(matches, substituted_lines, None);
         if options.print {
             self.report_current_line(options.numbered, options.list);
         }

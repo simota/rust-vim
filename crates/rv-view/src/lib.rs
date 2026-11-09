@@ -192,7 +192,64 @@ fn render_history_line(frame: &mut Frame, row: u16, line: &str, ambiwidth: rv_en
     }
 }
 
+fn render_readonly_messages(editor: &Editor, frame: &mut Frame) {
+    let (cols, rows) = frame.dimensions();
+    let mut lines = Vec::new();
+    if let Some(command) = editor.readonly_warning_command() {
+        lines.push(command);
+    }
+    lines.push(rv_engine::READONLY_WARNING);
+    if let Some(ack) = editor.message_acknowledgement() {
+        lines.push(editor.message().unwrap_or(""));
+        lines.push(
+            if ack == rv_engine::MessageAcknowledgement::ReadonlyInterrupt {
+                "Interrupt: Press ENTER or type command to continue"
+            } else {
+                "Press ENTER or type command to continue"
+            },
+        );
+    }
+    let shift = rows.min(lines.len() as u16 - 1);
+    for row in 0..rows {
+        for col in 0..cols {
+            let cell = if row + shift < rows {
+                frame.cell(col, row + shift).cloned().unwrap_or_default()
+            } else {
+                Cell::default()
+            };
+            frame.set_cell(col, row, cell);
+        }
+    }
+    let shown = usize::from(rows).min(lines.len());
+    for (index, line) in lines[lines.len() - shown..].iter().enumerate() {
+        render_history_line(
+            frame,
+            rows - shown as u16 + index as u16,
+            line,
+            editor.ambiwidth(),
+        );
+    }
+    if cols > 0 && rows > 0 {
+        frame.set_cursor(Some((
+            (lines.last().unwrap().len() as u16).min(cols - 1),
+            rows - 1,
+        )));
+    }
+}
+
 fn render_status(editor: &Editor, frame: &mut Frame) {
+    if matches!(
+        editor.message_acknowledgement(),
+        Some(
+            rv_engine::MessageAcknowledgement::ReadonlyInterrupt
+                | rv_engine::MessageAcknowledgement::ReadonlySubstitute
+        )
+    ) || (editor.message() == Some(rv_engine::READONLY_WARNING)
+        && editor.readonly_warning_command().is_some())
+    {
+        render_readonly_messages(editor, frame);
+        return;
+    }
     let (cols, rows) = frame.dimensions();
     let command_echo = editor.command_line().map(|text| {
         rv_engine::CommandLineEcho::snapshot_with_ambiwidth(
@@ -211,7 +268,11 @@ fn render_status(editor: &Editor, frame: &mut Frame) {
         match editor.message_acknowledgement() {
             Some(rv_engine::MessageAcknowledgement::Continue) => text.push_str("（Enterで続行）"),
             Some(rv_engine::MessageAcknowledgement::Quit) => text.push_str("（Enterで終了）"),
-            None => {}
+            None
+            | Some(
+                rv_engine::MessageAcknowledgement::ReadonlyInterrupt
+                | rv_engine::MessageAcknowledgement::ReadonlySubstitute,
+            ) => {}
         }
         text
     });

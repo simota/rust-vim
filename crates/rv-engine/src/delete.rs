@@ -3,6 +3,19 @@ use rv_core::{Pos, Transaction};
 
 impl Editor {
     pub(super) fn delete_char(&mut self, count: u32, register: Option<RegisterName>) {
+        self.delete_char_with_register(count, register, true);
+    }
+
+    pub(super) fn resume_delete_char(&mut self, count: u32, register: Option<RegisterName>) {
+        self.delete_char_with_register(count, register, false);
+    }
+
+    fn delete_char_with_register(
+        &mut self,
+        count: u32,
+        register: Option<RegisterName>,
+        record: bool,
+    ) {
         if !self.writable_register(register) {
             return;
         }
@@ -17,6 +30,14 @@ impl Editor {
         }
         if end == pos.byte {
             if !self.buffer().is_empty_buffer() {
+                if record && let Some(request) = self.readonly_warning_request() {
+                    self.suspend_readonly(
+                        request,
+                        crate::readonly_warning::ReadonlyIntent::Delete { count, register },
+                        false,
+                    );
+                    return;
+                }
                 self.with_context_marks(|buffer| buffer.save_undo_lines(pos.line, 1, pos));
             }
             return;
@@ -32,6 +53,26 @@ impl Editor {
         } else {
             line.editing_previous_boundary(pos.byte).unwrap_or(0)
         };
+        if record && let Some(request) = self.readonly_warning_request() {
+            self.registers.record(
+                Operator::Delete,
+                register,
+                Register {
+                    text: deleted,
+                    kind: RegisterKind::Charwise,
+                },
+            );
+            let start = self.buffer().native_mark_position(first);
+            let end = self.buffer().native_mark_position(last);
+            let id = self.windows[self.active_window].buffer;
+            self.buffers[id].set_operation_marks(start, end);
+            self.suspend_readonly(
+                request,
+                crate::readonly_warning::ReadonlyIntent::Delete { count, register },
+                false,
+            );
+            return;
+        }
         let after = self.buffer().native_position(Pos { byte, ..pos }).unwrap();
         let prepared = self
             .buffer()
@@ -52,14 +93,16 @@ impl Editor {
         self.buffers[id].set_operation_marks(mark, mark);
         self.buffers[id].set_change_mark(mark);
         self.set_cursor(after);
-        self.registers.record(
-            Operator::Delete,
-            register,
-            Register {
-                text: deleted,
-                kind: RegisterKind::Charwise,
-            },
-        );
+        if record {
+            self.registers.record(
+                Operator::Delete,
+                register,
+                Register {
+                    text: deleted,
+                    kind: RegisterKind::Charwise,
+                },
+            );
+        }
     }
 }
 

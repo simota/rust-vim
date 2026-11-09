@@ -18,6 +18,7 @@ pub(super) struct PendingLoad {
     window: WindowId,
     path: PathBuf,
     edit: bool,
+    startup: bool,
     after: Option<usize>,
     read_edit: bool,
     binary_override: Option<bool>,
@@ -303,7 +304,9 @@ impl Editor {
             self.unloaded_file_options.remove(&buffer);
             return Vec::new();
         }
-        self.open_file(path)
+        let effects = self.open_file(path);
+        self.pending_load.as_mut().expect("startup load").startup = true;
+        effects
     }
     fn start_load(&mut self, path: PathBuf, edit: bool, after: Option<usize>) -> Vec<Effect> {
         if after.is_some() {
@@ -322,6 +325,7 @@ impl Editor {
             window: self.active_window,
             path: path.clone(),
             edit,
+            startup: false,
             after,
             read_edit: false,
             binary_override: None,
@@ -489,6 +493,10 @@ impl Editor {
                     )
                     .unwrap()
                     .0
+                } else if pending.startup {
+                    crate::motion::destination(&self.buffers[target], Pos::default(), '^', None, 1)
+                        .unwrap()
+                        .0
                 } else {
                     Pos::default()
                 };

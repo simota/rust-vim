@@ -181,7 +181,10 @@ impl HighlightState {
 }
 impl Editor {
     pub fn search_highlights(&self) -> Option<&HighlightMap> {
-        if self.pending_substitute.is_some() {
+        if self.pending_substitute.is_some()
+            || self.readonly_confirmation().is_some()
+            || self.readonly_message_preview.is_some()
+        {
             return None;
         }
         if !enabled(self, "hlsearch") {
@@ -191,8 +194,15 @@ impl Editor {
         result.show_all.then_some(&result.map)
     }
     pub fn search_preview(&self) -> Option<&SearchPreviewMatch> {
-        if let Some(task) = self.pending_substitute.as_ref() {
+        if let Some(task) = self
+            .pending_substitute
+            .as_ref()
+            .or_else(|| self.readonly_confirmation())
+        {
             return task.highlight.as_ref();
+        }
+        if let Some(preview) = self.readonly_message_preview.as_ref() {
+            return preview.highlight.as_ref();
         }
         self.current_search_result()?.preview.as_ref()
     }
@@ -204,7 +214,10 @@ impl Editor {
             .as_deref()
     }
     pub(super) fn refresh_search_highlights(&mut self) -> Vec<Effect> {
-        if self.pending_substitute.is_some() {
+        if self.pending_substitute.is_some()
+            || self.readonly_confirmation().is_some()
+            || self.readonly_message_preview.is_some()
+        {
             return Vec::new();
         }
         if self

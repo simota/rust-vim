@@ -3,7 +3,14 @@ use crate::{BufferId, Editor, Effect, Key, QueuedKey, RequestId, SearchPreviewMa
 use rv_core::{Buffer, ByteText, Edit, MarkPolicy, Pos, Snapshot, Transaction, UndoSave};
 use std::ops::Range;
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ReadonlyWrite {
+    Prefix,
+    Row,
+}
+
 pub(crate) struct PendingSubstitute {
+    readonly_write: Option<(RequestId, ReadonlyWrite)>,
     buffer: BufferId,
     regex: rv_regex::Regex,
     replacement: Replacement,
@@ -14,10 +21,12 @@ pub(crate) struct PendingSubstitute {
     resume: Option<usize>,
     row: Option<Row>,
     found: Option<rv_regex::Match>,
-    preview: Option<Buffer>,
+    pub(crate) preview: Option<Buffer>,
     pub(crate) highlight: Option<SearchPreviewMatch>,
     got_match: bool,
     changes: usize,
+    changed_lines: usize,
+    warning_background: Option<crate::readonly_warning::ReadonlyPreview>,
     changed: Option<Pos>,
     cursor: Pos,
     stop: bool,
@@ -72,7 +81,13 @@ impl Editor {
     pub fn presentation_buffer(&self) -> &Buffer {
         self.pending_substitute
             .as_ref()
+            .or_else(|| self.readonly_confirmation())
             .and_then(|task| task.preview.as_ref())
+            .or_else(|| {
+                self.readonly_message_preview
+                    .as_ref()
+                    .map(|preview| &preview.buffer)
+            })
             .or_else(|| {
                 self.history_output
                     .as_ref()
@@ -94,6 +109,7 @@ impl Editor {
         options: SubstituteOptions,
     ) -> Result<(), String> {
         let mut task = PendingSubstitute {
+            readonly_write: None,
             buffer: self.windows[self.active_window].buffer,
             regex,
             replacement,
@@ -108,6 +124,8 @@ impl Editor {
             highlight: None,
             got_match: false,
             changes: 0,
+            changed_lines: 0,
+            warning_background: None,
             changed: None,
             cursor: self.windows[self.active_window].cursor,
             stop: false,
@@ -116,7 +134,15 @@ impl Editor {
             scroll: None,
         };
         if self.advance_substitute(&mut task)? {
-            self.pending_substitute = Some(task);
+            if let Some((request, _)) = task.readonly_write {
+                self.suspend_readonly(
+                    request,
+                    crate::readonly_warning::ReadonlyIntent::Confirmation(Box::new(task)),
+                    false,
+                );
+            } else {
+                self.pending_substitute = Some(task);
+            }
         } else {
             self.finish_substitute(task, false);
         }
@@ -180,13 +206,95 @@ impl Editor {
                 return effects;
             }
         }
+        self.continue_substitute_confirmation(task)
+    }
+
+    pub(crate) fn interrupt_readonly_substitute_confirmation(
+        &mut self,
+        mut task: PendingSubstitute,
+    ) -> crate::readonly_warning::ReadonlyPreview {
+        let preview = task
+            .preview
+            .take()
+            .unwrap_or_else(|| Buffer::from_snapshot(self.buffers[task.buffer].snapshot()));
+        let highlight = task.highlight.take();
+        let cursor = (task.cursor.line, task.cursor.byte);
+        let viewport = self.presentation_viewport();
+        let command = self.readonly_warning_command().map(str::to_owned);
+        if task
+            .readonly_write
+            .take()
+            .expect("readonly substitute write")
+            .1
+            == ReadonlyWrite::Prefix
+        {
+            self.insert_substitute_prefix(&mut task);
+        }
+        self.pending_substitute = Some(task);
+        self.cancel_substitute_confirmation();
+        crate::readonly_warning::ReadonlyPreview {
+            buffer: preview,
+            highlight,
+            cursor,
+            viewport,
+            command,
+        }
+    }
+
+    pub(crate) fn resume_readonly_substitute_confirmation(
+        &mut self,
+        mut task: PendingSubstitute,
+    ) -> Vec<Effect> {
+        task.warning_background = Some(crate::readonly_warning::ReadonlyPreview {
+            buffer: task.preview.as_ref().map_or_else(
+                || Buffer::from_snapshot(self.buffers[task.buffer].snapshot()),
+                |preview| Buffer::from_snapshot(preview.snapshot()),
+            ),
+            highlight: task.highlight.clone(),
+            cursor: (task.cursor.line, task.cursor.byte),
+            viewport: self.presentation_viewport(),
+            command: self.readonly_warning_command().map(str::to_owned),
+        });
+        let (_, step) = task
+            .readonly_write
+            .take()
+            .expect("readonly substitute write");
+        let result = match step {
+            ReadonlyWrite::Prefix => {
+                self.insert_substitute_prefix(&mut task);
+                Ok(())
+            }
+            ReadonlyWrite::Row => self.commit_substitute_row(&mut task),
+        };
+        if let Err(error) = result {
+            task.warning_background = None;
+            self.fail_global();
+            let effects = self.finish_substitute(task, false);
+            self.message = Some(error);
+            return effects;
+        }
+        self.continue_substitute_confirmation(task)
+    }
+
+    fn continue_substitute_confirmation(&mut self, mut task: PendingSubstitute) -> Vec<Effect> {
         match self.advance_substitute(&mut task) {
             Ok(true) => {
-                self.pending_substitute = Some(task);
-                Vec::new()
+                if let Some((request, _)) = task.readonly_write {
+                    self.suspend_readonly(
+                        request,
+                        crate::readonly_warning::ReadonlyIntent::Confirmation(Box::new(task)),
+                        true,
+                    );
+                    vec![Effect::WarnReadonly { request }]
+                } else {
+                    task.warning_background = None;
+                    self.pending_substitute = Some(task);
+                    Vec::new()
+                }
             }
             Ok(false) => self.finish_substitute(task, true),
             Err(error) => {
+                task.warning_background = None;
                 self.fail_global();
                 let effects = self.finish_substitute(task, false);
                 self.message = Some(error);
@@ -245,7 +353,7 @@ impl Editor {
                 line: first.line,
                 byte: 0,
             };
-            self.insert_substitute_prefix(task)?;
+            self.insert_substitute_prefix(task);
         }
         let row = task.row.as_mut().unwrap();
         row.finish = task.stop || !task.options.global || row.virtual_end || crossed;
@@ -257,11 +365,15 @@ impl Editor {
         }
         Ok(())
     }
-    fn insert_substitute_prefix(&mut self, task: &mut PendingSubstitute) -> Result<(), String> {
+    fn insert_substitute_prefix(&mut self, task: &mut PendingSubstitute) {
         let row = task.row.as_mut().unwrap();
         let Some(at) = row.output.as_str().rfind('\n') else {
-            return Ok(());
+            return;
         };
+        if let Some(request) = self.readonly_warning_request() {
+            task.readonly_write = Some((request, ReadonlyWrite::Prefix));
+            return;
+        }
         let mut prefix = row.output.slice(0..at + 1);
         let count = prefix.as_str().bytes().filter(|b| *b == b'\n').count();
         let start = self.buffers[task.buffer]
@@ -304,7 +416,14 @@ impl Editor {
                 },
             })
         });
-        task.changed.get_or_insert(before);
+        if task.options.confirm {
+            task.changed = Some(Pos {
+                line: origin.line + count - 1,
+                byte: 0,
+            });
+        } else {
+            task.changed.get_or_insert(before);
+        }
         task.end += count as isize;
         task.cursor.line += count;
         row.row += count;
@@ -316,13 +435,15 @@ impl Editor {
         row.start = row.start.map(|start| start + prefix.len());
         row.output = row.output.slice(at + 1..row.output.len());
         row.snapshot = self.buffers[task.buffer].snapshot();
-        Ok(())
     }
     fn advance_substitute(&mut self, task: &mut PendingSubstitute) -> Result<bool, String> {
         loop {
+            if task.readonly_write.is_some() {
+                return Ok(true);
+            }
             if task.stop {
                 self.commit_substitute_row(task)?;
-                return Ok(false);
+                return Ok(task.readonly_write.is_some());
             }
             if task.row.is_none() {
                 if task.next as isize >= task.end
@@ -431,12 +552,21 @@ impl Editor {
             task.found = Some(found);
             return Ok(true);
         }
+        if task.readonly_write.is_some() {
+            return Ok(true);
+        }
         if !task.got_match && !task.options.suppress_error && self.global.is_none() {
             return Err("置換パターンが見つかりません".into());
         }
         Ok(false)
     }
     fn commit_substitute_row(&mut self, task: &mut PendingSubstitute) -> Result<(), String> {
+        if task.row.as_ref().is_some_and(|row| row.start.is_some())
+            && let Some(request) = self.readonly_warning_request()
+        {
+            task.readonly_write = Some((request, ReadonlyWrite::Row));
+            return Ok(());
+        }
         let Some(mut row) = task.row.take() else {
             return Ok(());
         };
@@ -444,6 +574,7 @@ impl Editor {
             task.next = row.row + 1;
             return Ok(());
         };
+        task.changed_lines += 1;
         let end_start = self.buffers[task.buffer]
             .pos_to_byte(Pos {
                 line: row.last,
@@ -581,7 +712,23 @@ impl Editor {
         }
         self.check_pcmark();
         self.current_input = task.parent;
-        self.message = None;
+        if self.message_acknowledgement != Some(crate::MessageAcknowledgement::ReadonlySubstitute) {
+            self.message = None;
+        }
+        if self.global.is_some() {
+            self.record_global_substitute(
+                task.changes,
+                task.changed_lines,
+                task.warning_background,
+            );
+        } else if let Some(background) = task.warning_background {
+            self.show_readonly_substitute_report(
+                background,
+                task.changes,
+                task.changed_lines,
+                task.options.confirm,
+            );
+        }
         if task.options.print && task.changes > 0 {
             self.report_current_line(task.options.numbered, task.options.list);
         }
@@ -610,7 +757,7 @@ impl Editor {
     }
     pub(crate) fn cancel_substitute_confirmation(&mut self) {
         if let Some(task) = self.pending_substitute.take() {
-            // Nativeのu_savesubは実割り込み中に失敗し、空headerを残してprefixを捨てる。
+            // 行本体のu_savesubは割り込み時に空headerだけを残す。
             if task.row.as_ref().is_some_and(|row| row.start.is_some()) {
                 self.with_context_marks(|buffer| buffer.save_undo_header(task.cursor));
             }

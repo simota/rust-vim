@@ -29,9 +29,11 @@ fn warning(effects: &[Effect]) -> RequestId {
         .expect("a readonly edit must suspend before changing state")
 }
 #[test]
-fn deletion_waits_before_text_registers_and_undo_change() {
+fn deletion_records_registers_but_waits_before_text_and_undo_change() {
     let mut e = editor();
-    let registers = e.registers();
+    let mut registers = e.registers();
+    registers.insert("\"".into(), ["a".into(), "v".into()]);
+    registers.insert("-".into(), ["a".into(), "v".into()]);
     let version = e.buffer().version();
     let request = warning(&keys(&mut e, "xx"));
     assert_eq!(e.buffer().text(), "abc\nnext");
@@ -52,24 +54,37 @@ fn deletion_waits_before_text_registers_and_undo_change() {
 }
 #[test]
 fn interrupted_warning_cancels_all_queued_edits_and_stale_completion() {
-    for command in ["xxx", "iX\x1bx", "oX\x1bx", "uix\x1b"] {
+    for (command, undo_sequence) in [("xxx", 1), ("iX\x1bx", 0), ("oX\x1bx", 1), ("uix\x1b", 0)] {
         let mut e = editor();
-        let registers = e.registers();
+        let mut registers = e.registers();
+        if command.starts_with('x') {
+            registers.insert("\"".into(), ["a".into(), "v".into()]);
+            registers.insert("-".into(), ["a".into(), "v".into()]);
+        }
         let request = warning(&keys(&mut e, command));
         e.handle(Event::ReadonlyWarningDone {
             request,
             interrupted: true,
         });
-        assert_eq!(e.buffer().text(), "abc\nnext", "{command:?}");
+        assert_eq!(
+            e.buffer().text(),
+            if command.starts_with('o') {
+                "abc\n\nnext"
+            } else {
+                "abc\nnext"
+            },
+            "{command:?}"
+        );
         assert_eq!(e.registers(), registers);
-        assert_eq!(e.buffer().undo_sequence(), 0);
+        assert_eq!(e.buffer().undo_sequence(), undo_sequence);
         assert_eq!(e.mode(), Mode::Normal);
         assert_eq!(e.queued_keys().count(), 0);
+        let interrupted_text = e.buffer().text();
         e.handle(Event::ReadonlyWarningDone {
             request,
             interrupted: false,
         });
-        assert_eq!(e.buffer().text(), "abc\nnext");
+        assert_eq!(e.buffer().text(), interrupted_text);
     }
 }
 #[test]
@@ -281,5 +296,76 @@ fn interrupt_preserves_warning_and_returns_cursor_to_text() {
         assert!(e.message_keeps_text_cursor());
         assert_eq!(e.buffer().text(), "abc\nnext");
         assert_eq!(e.queued_keys().count(), 0);
+    }
+}
+
+#[test]
+fn interrupted_entry_keeps_native_undo_header_and_opened_line() {
+    for (command, sequence) in [
+        ("x", 1),
+        ("o", 1),
+        ("O", 1),
+        ("i", 0),
+        ("a", 0),
+        ("I", 0),
+        ("A", 0),
+        ("u", 0),
+        ("\x12", 0),
+        ("g-", 0),
+    ] {
+        let mut e = editor();
+        let version = e.buffer().version();
+        let request = warning(&keys(&mut e, command));
+        assert_eq!(e.buffer().undo_sequence(), 0);
+        e.handle(Event::ReadonlyWarningDone {
+            request,
+            interrupted: true,
+        });
+        assert_eq!(e.buffer().undo_sequence(), sequence, "{command}");
+        assert_eq!(e.buffer().latest_undo_sequence(), sequence);
+        let expected = match command {
+            "o" => "abc\n\nnext",
+            "O" => "\nabc\nnext",
+            _ => "abc\nnext",
+        };
+        let changed = matches!(command, "o" | "O");
+        assert_eq!(e.buffer().version() == version, !changed);
+        assert_eq!(e.buffer().text(), expected);
+        assert_eq!(e.is_modified(), changed);
+        if changed {
+            assert_eq!(
+                e.mark('.'),
+                Some(rv_core::Pos {
+                    line: usize::from(command == "o"),
+                    byte: 0,
+                })
+            );
+        }
+        if sequence == 1 {
+            keys(&mut e, "u");
+            assert_eq!(e.buffer().undo_sequence(), 0);
+            assert_eq!(e.buffer().text(), "abc\nnext");
+            keys(&mut e, "\x12");
+            assert_eq!(e.buffer().undo_sequence(), 1);
+            assert_eq!(e.buffer().text(), expected);
+            assert_eq!(e.is_modified(), changed);
+        }
+    }
+}
+
+#[test]
+fn interrupted_delete_keeps_native_registers_and_exclusive_operation_end() {
+    let mut e = editor();
+    let request = warning(&keys(&mut e, "x"));
+    {
+        e.handle(Event::ReadonlyWarningDone {
+            request,
+            interrupted: true,
+        });
+        assert_eq!(e.registers()["\""], ["a", "v"]);
+        assert_eq!(e.registers()["-"], ["a", "v"]);
+        assert_eq!(e.mark('['), Some(rv_core::Pos { line: 0, byte: 0 }));
+        assert_eq!(e.mark(']'), Some(rv_core::Pos { line: 0, byte: 1 }));
+        assert_eq!(e.buffer().text(), "abc\nnext");
     }
 }

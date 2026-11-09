@@ -58,6 +58,7 @@ pub use input::{KeySource, QueuedKey};
 pub use parser::{
     Command, InsertEntry, Motion, Operator, Parse, Parser, RegisterName, Target, TextObject,
 };
+pub use readonly_warning::READONLY_WARNING;
 mod loading;
 mod saving;
 pub use saving::FileCommand;
@@ -327,6 +328,7 @@ pub struct Editor {
     buffer_options: std::collections::HashMap<BufferId, options::OptionValues>,
     ex_handler: Option<std::rc::Rc<dyn ExHandler>>,
     pending_readonly: Option<readonly_warning::PendingReadonly>,
+    readonly_message_preview: Option<readonly_warning::ReadonlyPreview>,
     readonly_warned: std::collections::HashSet<BufferId>,
     pending_ex: Option<ex::PendingEx>,
     pending_shell: Option<shell::PendingShell>,
@@ -434,6 +436,7 @@ impl Default for Editor {
         Self {
             ex_handler: None,
             pending_readonly: None,
+            readonly_message_preview: None,
             readonly_warned: std::collections::HashSet::new(),
             pending_ex: None,
             pending_shell: None,

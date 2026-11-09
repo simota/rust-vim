@@ -30,6 +30,8 @@ pub enum ExWarningPolicy {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MessageAcknowledgement {
+    ReadonlyInterrupt,
+    ReadonlySubstitute,
     Continue,
     Quit,
 }
@@ -209,7 +211,9 @@ impl Editor {
             self.message = Some("前のExコマンドのI/O完了をお待ちください".into());
             return Vec::new();
         }
-        self.message = None;
+        if self.message_acknowledgement != Some(MessageAcknowledgement::ReadonlySubstitute) {
+            self.message = None;
+        }
         let mut effects = if let Some(handler) = self.ex_handler.clone() {
             // take()では、再入したExから同じハンドラーを呼べなくなる。
             match handler.execute(self, command) {

@@ -115,3 +115,19 @@ fn load_keeps_byte_origins_through_queued_edits_and_save_snapshot() {
         b"A\xc1\x80\n\x80Z"
     );
 }
+
+#[test]
+fn initial_file_cursor_and_previous_context_start_on_first_nonblank() {
+    let mut editor = Editor::default();
+    let Effect::LoadFile { request, .. } = editor.open_startup_file("indented".into(), None)[0]
+    else {
+        panic!("load");
+    };
+    editor.handle(Event::FileLoaded {
+        request,
+        result: Ok(loaded("  aba\nba")),
+    });
+    assert_eq!(editor.cursor(), (0, 2));
+    editor.handle(Event::Key(Key::Char('G')));
+    assert_eq!(editor.mark('\''), Some(rv_core::Pos { line: 0, byte: 2 }));
+}

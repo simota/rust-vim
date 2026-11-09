@@ -1530,3 +1530,12 @@ Normalのx/Insert開始/u/Ctrl-R/g-はbegin_changeより前で停止し、パー
 Rootの待機は通常入力を読まずに1002ms待ち、一時的なSIGINT/SIGQUIT handlerとISIGだけを所有する。Nativeのos_unix.c:mch_delay/deathtrapと実PTYではCtrl-\が待機を終了するが編集を中止しない。SIGINTだけを中断として扱い、別のwake flagでSIGQUITの待機終了を伝える。worker上のhandlerからの中断値はwakeのRelease/Acquireで公開する。新しい外部依存は加えない。
 
 試作の最新初回workspaceでは、変更していないfilename_pathsのquoted expansion testが1回失敗した。元mainと試作の同25test、および後続の全workspaceは成功したが、元の失敗原因は未確定とする。fixture/assertを変更せず、初回logを保持する。Normal基本経路の成功をW10の全編集経路、file MVP/M3、実I/Oのfuzzや最新cloneリリース検証の達成へ広げない。
+
+
+### W10置換の保存境界と表示状態
+
+- 通常置換のreadonly初回も既存の確認付き行taskへ通す。Regex/Replacementの再コンパイルやraw Exの再実行では、置換履歴の~展開やpcmarkを二重更新するため、実際のPrefix/Row保存段階を所有して再開する。既に警告済み/変更済み/書込可能な通常置換は元のbulk経路を保持する。
+- Native8.2.3995の実SIGINTは一律の無変更rollbackではない。xはregisterと空undo header、o/Oは空行、u_inssubの対象0行保存は改行prefixを残す。確認のyは実保存までpreviewだけである。入力を保った差分testでこれらを区別し、古い期待値がNativeと違う場合は独立した実PTY oracleに基づいて訂正する。
+- ACK画面は本文だけでなくcursor/viewport/highlightと外側globalコマンドも一緒に保持する。通常の本文へ表示用位置を上書きしない。既定report=2の警告後報告を対象とし、print/可変report/長い出力・resizeをW10全体の完了として扱わない。見直し条件はこれらを実装する際にNativeのメッセージ行数・保持規則が増えること。
+
+- Nativeの-c setupと起動後打鍵の開始位置差を独立PTYで確認したため、ex-driverの既定入口は変更しない。新しいW10実SIGINT全状態比較だけstartup_cursor=trueを指定し、Mainと同じ起動条件を選ぶ。旧mapping/globalの初期位置・入力・期待値は保持する。

@@ -196,11 +196,17 @@ impl Editor {
         self.history_restore_viewport.take()
     }
     pub fn presentation_cursor(&self) -> (usize, usize) {
+        if let Some(preview) = self.readonly_message_preview.as_ref() {
+            return preview.cursor;
+        }
         self.history_output
             .as_ref()
             .map_or_else(|| self.cursor(), |output| output.background.cursor)
     }
     pub fn presentation_viewport(&self) -> (usize, usize) {
+        if let Some(preview) = self.readonly_message_preview.as_ref() {
+            return preview.viewport;
+        }
         self.history_output.as_ref().map_or_else(
             || {
                 let window = self.window(self.active_window_id()).expect("active window");

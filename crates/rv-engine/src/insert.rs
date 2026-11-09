@@ -50,6 +50,10 @@ impl Editor {
                 });
             }
         }
+        if matches!(entry, 'o' | 'O') {
+            let id = self.windows[self.active_window].buffer;
+            self.buffers[id].set_change_mark(self.windows[self.active_window].cursor);
+        }
         self.insert_undo_saved = false;
         let pos = self.windows[self.active_window].cursor;
         self.insert_start = self.buffer().native_position(pos).expect("insert start");

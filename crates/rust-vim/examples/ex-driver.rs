@@ -4,6 +4,7 @@ use std::{collections::VecDeque, env, fs, io, rc::Rc, time::Duration};
 
 #[derive(Default)]
 struct Driver {
+    interrupt_readonly: bool,
     now: Duration,
     timers: Vec<(Duration, TimerId)>,
 }
@@ -14,7 +15,7 @@ impl Driver {
             let event = match effect {
                 Effect::WarnReadonly { request } => Event::ReadonlyWarningDone {
                     request,
-                    interrupted: false,
+                    interrupted: self.interrupt_readonly,
                 },
                 Effect::RunFilter {
                     request,
@@ -267,6 +268,16 @@ impl Driver {
 }
 fn main() -> io::Result<()> {
     let args: Vec<_> = env::args_os().collect();
+    let input = fs::read_to_string(&args[2])?;
+    let program: Option<serde_json::Value> =
+        if args.get(3).map(|arg| arg.as_os_str()) == Some(std::ffi::OsStr::new("--commands")) {
+            Some(serde_json::from_str(&input)?)
+        } else {
+            None
+        };
+    let startup_cursor = program
+        .as_ref()
+        .is_some_and(|program| program["startup_cursor"].as_bool().unwrap_or(false));
     let mut driver = Driver::default();
     let mut key_delay = Duration::ZERO;
     let mut finish_wait = Duration::ZERO;
@@ -281,19 +292,24 @@ fn main() -> io::Result<()> {
         .expect("shell option");
     // 初期名が空なら、実際の無名初期バッファをそのまま使う。
     if !args[1].is_empty() {
-        let effects = editor.open_file(rust_vim::fileio::startup_filename(
+        let path = rust_vim::fileio::startup_filename(
             std::path::Path::new(&args[1]),
             &env::current_dir()?,
-        ));
+        );
+        let effects = if startup_cursor {
+            editor.open_startup_file(path, None)
+        } else {
+            editor.open_file(path)
+        };
         driver.deliver(&mut editor, effects);
     }
-    let input = fs::read_to_string(&args[2])?;
     let mut observed_options: Option<Vec<String>> = None;
     let mut observe_file_options = false;
     let mut observe_native_text = false;
     let mut observe_native_codepoints = false;
     let mut observe_register_bytes = false;
     let mut observe_message = false;
+    let mut observe_modified = false;
     let mut command_messages = None;
     let mut observe_roundtrip_warning = false;
     let mut finish_visual_observation = false;
@@ -301,13 +317,17 @@ fn main() -> io::Result<()> {
     let mut time_steps: Option<std::collections::BTreeMap<usize, isize>> = None;
     let keys = if args.get(3).map(|arg| arg.as_os_str()) == Some(std::ffi::OsStr::new("--commands"))
     {
-        let program: serde_json::Value = serde_json::from_str(&input)?;
+        let program = program.as_ref().expect("command program");
+        driver.interrupt_readonly = program["interrupt_readonly_warning"]
+            .as_bool()
+            .unwrap_or(false);
         observe_register_bytes = program["observe_register_bytes"].as_bool().unwrap_or(false);
         observe_native_text = program["observe_native_text"].as_bool().unwrap_or(false);
         observe_native_codepoints = program["observe_native_codepoints"]
             .as_bool()
             .unwrap_or(false);
         observe_message = program["observe_message"].as_bool().unwrap_or(false);
+        observe_modified = program["observe_modified"].as_bool().unwrap_or(false);
         if program["observe_command_messages"]
             .as_bool()
             .unwrap_or(false)
@@ -489,6 +509,9 @@ fn main() -> io::Result<()> {
                 .file_state()
                 .is_some_and(|file| file.roundtrip_warning)
         );
+    }
+    if observe_modified {
+        state["modified"] = serde_json::json!(editor.is_modified());
     }
     if observe_message {
         state["message"] = serde_json::json!(editor.message());

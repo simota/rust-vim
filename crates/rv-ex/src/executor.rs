@@ -248,6 +248,9 @@ impl Executor {
             }
             if matches!(name, "substitute" | "&" | "~") {
                 crate::substitute::execute(editor, &command)?;
+                if let Some(effect) = editor.take_readonly_warning_effect(remaining) {
+                    return Ok(vec![effect]);
+                }
                 if editor.substitution_is_waiting() {
                     editor.defer_substitute(remaining);
                     return Ok(vec![Effect::ContinueInput]);
