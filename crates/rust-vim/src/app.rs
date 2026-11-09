@@ -426,8 +426,24 @@ pub fn run(
     editor.set_time(crate::unix_time());
     let deferred_shell_ack = Cell::new(false);
     let prepared = crate::shell::PreparedFilters::default();
+    let preparations = RefCell::new(crate::preparation::PreparationTasks::default());
     let submit = |effect, editor: &mut Editor| {
-        if let Effect::WarnReadonly { request } = effect {
+        if let Effect::PrepareFilter { request, filter } = effect {
+            let result = (|| {
+                let mut input = input.borrow_mut();
+                let raw = RawInput::from_fd(&input.raw)?;
+                let buffered = input.readonly_typeahead.drain(..).collect();
+                preparations
+                    .borrow_mut()
+                    .start(request, filter, raw, buffered, &sender)?;
+                input.prefer_input = false;
+                Ok(())
+            })();
+            if let Err(error) = result {
+                let _ = sender.send(Err(error));
+            }
+            false
+        } else if let Effect::WarnReadonly { request } = effect {
             let result = (|| {
                 let (cols, rows) = rv_tui::size()?;
                 let mut frame = Frame::new(cols, rows);
@@ -597,8 +613,16 @@ pub fn run(
     rv_tui::draw(&mut out, previous.as_ref(), &frame)?;
     previous = Some(frame.clone());
     loop {
-        let mut event =
-            next_event(&receiver, &sender, &input, &mut editor, true)?.expect("blocking input");
+        let mut event = next_event_with_preparation(
+            &receiver,
+            &sender,
+            &input,
+            &mut editor,
+            true,
+            &preparations,
+            &prepared,
+        )?
+        .expect("blocking input");
         let mut handled = 0;
         loop {
             let continuation = event == Event::ContinueInput;
@@ -623,7 +647,15 @@ pub fn run(
             {
                 break;
             }
-            match next_event(&receiver, &sender, &input, &mut editor, false)? {
+            match next_event_with_preparation(
+                &receiver,
+                &sender,
+                &input,
+                &mut editor,
+                false,
+                &preparations,
+                &prepared,
+            )? {
                 Some(next) => event = next,
                 None => break,
             }
@@ -638,6 +670,7 @@ pub fn run(
             previous = None;
             input.borrow_mut().resume_after_shell(next_key);
         }
+        preparations.borrow_mut().retain_pending(&editor);
         prepared.retain_pending(&editor);
         renderer.prepare(&mut editor);
         renderer.render(&editor, &mut frame);
@@ -697,15 +730,7 @@ impl InputReader {
             Err(error) => return Err(error),
         }
         let bytes = self.readonly_typeahead.make_contiguous();
-        let interrupted = [
-            b"\x03".as_slice(),
-            b"\x1b[27;5;99~",
-            b"\x1b[27;5;67~",
-            b"\x1b[99;5u",
-            b"\x1b[67;5u",
-        ]
-        .iter()
-        .any(|sequence| bytes.windows(sequence.len()).any(|part| part == *sequence));
+        let interrupted = crate::input::contains_interrupt(bytes);
         if interrupted {
             self.readonly_typeahead.clear();
         }
@@ -787,6 +812,68 @@ impl InputReader {
                 self.state.expire_pending();
             }
         }
+    }
+}
+
+fn next_event_with_preparation(
+    receiver: &mpsc::Receiver<Message>,
+    sender: &mpsc::Sender<Message>,
+    input: &RefCell<InputReader>,
+    editor: &mut Editor,
+    blocking: bool,
+    preparations: &RefCell<crate::preparation::PreparationTasks>,
+    prepared: &crate::shell::PreparedFilters,
+) -> io::Result<Option<Event>> {
+    loop {
+        preparations.borrow_mut().retain_pending(editor);
+        if !preparations.borrow().busy() {
+            return next_event(receiver, sender, input, editor, blocking);
+        }
+        let mut input = input.borrow_mut();
+        input.state.refresh(editor);
+        if let Some(Effect::SetTimer { id, after }) = input.state.timer(editor) {
+            spawn_worker(sender, move || {
+                thread::sleep(after);
+                Ok(Event::Timer(id))
+            });
+        }
+        match receiver.try_recv() {
+            Ok(result) => {
+                let event = result?;
+                let request = match &event {
+                    Event::FilterPrepared { request, .. }
+                    | Event::FilterPreparationInterrupted { request, .. } => Some(*request),
+                    _ => None,
+                };
+                if let Some(request) = request
+                    && let Some(buffered) = preparations
+                        .borrow_mut()
+                        .finish(request, editor, prepared)?
+                {
+                    input.readonly_typeahead.extend(buffered);
+                }
+                if let Event::Timer(id) = event
+                    && input.state.expire(id)
+                {
+                    continue;
+                }
+                input.prefer_input = false;
+                return Ok(Some(event));
+            }
+            Err(mpsc::TryRecvError::Empty) => {}
+            Err(mpsc::TryRecvError::Disconnected) => {
+                return Err(io::Error::other("event channel closed"));
+            }
+        }
+        let (cols, rows) = rv_tui::size()?;
+        if (cols, rows) != editor.dimensions() {
+            return Ok(Some(Event::Resize { cols, rows }));
+        }
+        if !blocking {
+            return Ok(None);
+        }
+        drop(input);
+        thread::sleep(Duration::from_millis(5));
     }
 }
 

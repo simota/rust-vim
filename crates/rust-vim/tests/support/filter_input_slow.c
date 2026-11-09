@@ -2,16 +2,17 @@
 #include <dlfcn.h>
 #include <fcntl.h>
 #include <stdio.h>
+#include <stdatomic.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/syscall.h>
 #include <time.h>
 #include <unistd.h>
 
-static int slowed;
+static atomic_int slowed;
 
 ssize_t write(int fd, const void *data, size_t length) {
-    if (!slowed && length && getenv("RV_TEST_INPUT_SLOW")) {
+    if (!atomic_load(&slowed) && length && getenv("RV_TEST_INPUT_SLOW")) {
         char link[64], path[4096];
         snprintf(link, sizeof(link), "/proc/self/fd/%d", fd);
         ssize_t size = syscall(SYS_readlinkat, AT_FDCWD, link, path, sizeof(path) - 1);
@@ -25,8 +26,7 @@ ssize_t write(int fd, const void *data, size_t length) {
             int native_input = prefix && pid && atol(pid) == (long)getpid()
                 && (size_t)size > prefix && !strncmp(path, native, prefix)
                 && path[prefix] == '/';
-            if (root_input || native_input) {
-                slowed = 1;
+            if ((root_input || native_input) && !atomic_exchange(&slowed, 1)) {
                 const char *trace = getenv("RV_TEST_INPUT_SLOW_TRACE");
                 if (trace) {
                     int log = syscall(SYS_openat, AT_FDCWD, trace,

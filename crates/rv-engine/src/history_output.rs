@@ -26,6 +26,7 @@ pub struct HistoryOutput {
     shown: usize,
     page_end: usize,
     help: bool,
+    interrupted: bool,
     ambiwidth: crate::Ambiwidth,
 }
 impl HistoryOutput {
@@ -33,7 +34,9 @@ impl HistoryOutput {
         &self.lines
     }
     pub fn prompt(&self) -> &'static str {
-        if !self.more() {
+        if !self.more() && self.interrupted {
+            "Interrupt: Press ENTER or type command to continue"
+        } else if !self.more() {
             "Press ENTER or type command to continue"
         } else if self.help {
             "-- More -- SPACE/d/j: screen/page/line down, b/u/k: up, q: quit "
@@ -88,6 +91,7 @@ impl HistoryOutput {
             shown,
             page_end,
             help: false,
+            interrupted: false,
             ambiwidth,
         }
     }
@@ -272,6 +276,13 @@ impl Editor {
             now: self.clock,
             timestamps,
         }]
+    }
+    pub(super) fn mark_history_interrupted(&mut self) {
+        if let Some(output) = self.history_output.as_mut() {
+            output.interrupted = true;
+        } else {
+            self.mark_global_history_interrupted();
+        }
     }
     pub(super) fn show_history_messages(
         &mut self,

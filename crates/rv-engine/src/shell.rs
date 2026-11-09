@@ -419,6 +419,12 @@ impl Editor {
             self.pending_shell = None;
         }
     }
+    pub fn filter_preparation_is_pending(&self) -> bool {
+        self.pending_shell
+            .as_ref()
+            .and_then(|shell| shell.filter.as_ref())
+            .is_some_and(|filter| filter.preparation.is_some())
+    }
     pub fn filter_request_is_pending(&self, request: RequestId) -> bool {
         self.pending_shell
             .as_ref()
@@ -434,6 +440,21 @@ impl Editor {
         &mut self,
         request: RequestId,
         result: Result<(), FilterPreparationError>,
+    ) -> Vec<Effect> {
+        self.finish_filter_preparation_result(request, result, false)
+    }
+    pub(super) fn finish_interrupted_filter_preparation(
+        &mut self,
+        request: RequestId,
+        error: FilterPreparationError,
+    ) -> Vec<Effect> {
+        self.finish_filter_preparation_result(request, Err(error), true)
+    }
+    fn finish_filter_preparation_result(
+        &mut self,
+        request: RequestId,
+        result: Result<(), FilterPreparationError>,
+        interrupted: bool,
     ) -> Vec<Effect> {
         let Some(preparation) = self
             .pending_shell
@@ -477,15 +498,24 @@ impl Editor {
                 );
             }
         }
-        if let Err(error) = result {
+        if let Err(mut error) = result {
+            if interrupted && self.global.is_some() {
+                error.error.0 = format!("{}\nInterrupted", error.error.0.trim_end_matches('\n'));
+            }
             if error.input_attempted {
-                self.no_eol_lines
-                    .remove(&self.windows[self.active_window].buffer);
+                if !interrupted {
+                    self.no_eol_lines
+                        .remove(&self.windows[self.active_window].buffer);
+                }
             } else {
                 self.filter_text_cursor_message = Some(error.error.0.clone());
                 self.record_global_history_message(error.error.0.clone());
             }
-            return self.finish_filter(request, Err(error.error));
+            let effects = self.finish_filter(request, Err(error.error));
+            if interrupted {
+                self.mark_history_interrupted();
+            }
+            return effects;
         }
         if !matches!(
             preparation.effect.as_ref(),

@@ -177,3 +177,15 @@ impl InputState {
         self.timer_dirty = true;
     }
 }
+
+pub(crate) fn contains_interrupt(bytes: &[u8]) -> bool {
+    [
+        b"\x03".as_slice(),
+        b"\x1b[27;5;99~",
+        b"\x1b[27;5;67~",
+        b"\x1b[99;5u",
+        b"\x1b[67;5u",
+    ]
+    .iter()
+    .any(|sequence| bytes.windows(sequence.len()).any(|part| part == *sequence))
+}

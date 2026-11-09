@@ -461,69 +461,15 @@ impl PreparedFilters {
         if self.values.borrow().contains_key(&request.0) {
             return Ok(());
         }
-        let rv_engine::Effect::RunFilter {
-            request: id,
-            command,
-            shell,
-            command_flag,
-            shellquote,
-            xquote,
-            xescape,
-            snapshot,
-            lines,
-            options,
-            mode,
-            shell_io,
-        } = effect
-        else {
-            return Err(IoError("filterの準備内容が不正です".into()).into());
-        };
-        if *id != request {
-            return Err(IoError("filterの準備要求が一致しません".into()).into());
-        }
-        let input = FilterInput {
-            snapshot,
-            lines: lines.clone(),
-            options: options.clone(),
-        };
-        let config = crate::fileio::ShellIoConfig {
-            mode: *mode,
-            options: shell_io,
-        };
-        let directory = crate::fileio::filter_temp_directory()?;
-        let during_input = |error| rv_engine::FilterPreparationError {
-            error,
-            input_attempted: *mode != rv_engine::ShellIoMode::Read,
-        };
-        let bytes = encode_filter_input(&input, config).map_err(during_input)?;
-        let settings = crate::fileio::ExpansionShell {
-            program: shell,
-            command_flag,
-            xquote,
-            xescape,
-        };
-        let cwd = std::env::current_dir().map_err(|error| IoError(error.to_string()))?;
-        let files = crate::fileio::prepare_shell_io_plan_in(
-            directory,
-            settings,
-            shellquote,
-            command,
-            bytes.as_ref(),
-            &cwd,
-            config,
-        )
-        .map_err(during_input)?;
-        self.values.borrow_mut().insert(
-            request.0,
-            PreparedFilter {
-                files,
-                options: options.clone(),
-                shell_io: shell_io.clone(),
-                mode: *mode,
-                shell: shell.clone(),
-            },
-        );
+        let ready = prepare_filter_controlled(request, effect, || false).map_err(|failure| {
+            debug_assert!(!failure.interrupted);
+            failure.error
+        })?;
+        self.insert(request, ready);
         Ok(())
+    }
+    pub(crate) fn insert(&self, request: rv_engine::RequestId, ready: PreparedFilter) {
+        self.values.borrow_mut().insert(request.0, ready);
     }
     pub fn take(&self, request: rv_engine::RequestId) -> Option<PreparedFilter> {
         self.values.borrow_mut().remove(&request.0)
@@ -533,6 +479,97 @@ impl PreparedFilters {
             .borrow_mut()
             .retain(|id, _| editor.filter_request_is_pending(rv_engine::RequestId(*id)));
     }
+}
+
+#[derive(Debug)]
+pub(crate) struct PreparationFailure {
+    pub error: rv_engine::FilterPreparationError,
+    pub interrupted: bool,
+}
+impl From<IoError> for PreparationFailure {
+    fn from(error: IoError) -> Self {
+        Self {
+            error: error.into(),
+            interrupted: false,
+        }
+    }
+}
+pub(crate) fn prepare_filter_controlled(
+    request: rv_engine::RequestId,
+    effect: &rv_engine::Effect,
+    mut check: impl FnMut() -> bool,
+) -> Result<PreparedFilter, PreparationFailure> {
+    let rv_engine::Effect::RunFilter {
+        request: id,
+        command,
+        shell,
+        command_flag,
+        shellquote,
+        xquote,
+        xescape,
+        snapshot,
+        lines,
+        options,
+        mode,
+        shell_io,
+    } = effect
+    else {
+        return Err(IoError("filterの準備内容が不正です".into()).into());
+    };
+    if *id != request {
+        return Err(IoError("filterの準備要求が一致しません".into()).into());
+    }
+    let input = FilterInput {
+        snapshot,
+        lines: lines.clone(),
+        options: options.clone(),
+    };
+    let config = crate::fileio::ShellIoConfig {
+        mode: *mode,
+        options: shell_io,
+    };
+    let directory = crate::fileio::filter_temp_directory()?;
+    let during_input = |error| PreparationFailure {
+        error: rv_engine::FilterPreparationError {
+            error,
+            input_attempted: *mode != rv_engine::ShellIoMode::Read,
+        },
+        interrupted: false,
+    };
+    let bytes = encode_filter_input(&input, config).map_err(during_input)?;
+    let settings = crate::fileio::ExpansionShell {
+        program: shell,
+        command_flag,
+        xquote,
+        xescape,
+    };
+    let cwd = std::env::current_dir().map_err(|error| IoError(error.to_string()))?;
+    let files = crate::fileio::prepare_shell_io_controlled_in(
+        directory,
+        settings,
+        shellquote,
+        command,
+        bytes.as_ref().map(|plan| crate::fileio::ControlledInput {
+            plan,
+            check: &mut check,
+        }),
+        &cwd,
+        config,
+    )
+    .map_err(|failure| PreparationFailure {
+        error: rv_engine::FilterPreparationError {
+            error: failure.error,
+            input_attempted: *mode != rv_engine::ShellIoMode::Read,
+        },
+        interrupted: failure.interrupted,
+    })?;
+    Ok(PreparedFilter {
+        files,
+        options: options.clone(),
+        shell_io: shell_io.clone(),
+        mode: *mode,
+        shell: shell.clone(),
+    })
 }
 
 pub struct FilterResponse<K = TerminalEvent> {
@@ -756,5 +793,44 @@ mod preparation_tests {
         prepared.retain_pending(&e);
         assert!(prepared.take(id).is_none());
         assert!(!marker.exists());
+    }
+}
+
+#[cfg(test)]
+mod owned_preparation_worker_tests {
+    use super::*;
+    use rv_engine::{Editor, Effect, OptionValue};
+    #[test]
+    fn a_preparation_worker_transfers_one_command_without_executing_the_child() {
+        let directory = tempfile::tempdir().unwrap();
+        let child = directory.path().join("child");
+        let mut editor = Editor::with_text("abcdef\nnext".into());
+        editor.set_option("ro", OptionValue::Bool(true)).unwrap();
+        let effects = editor
+            .execute_filter_os(format!("touch {}; cat", child.display()).as_ref(), 0..1)
+            .unwrap();
+        let [Effect::PrepareFilter { request, filter }] = effects.as_slice() else {
+            panic!("{effects:?}")
+        };
+        let request = *request;
+        let filter = filter.clone();
+        let (sender, receiver) = std::sync::mpsc::sync_channel(1);
+        let worker = std::thread::spawn(move || {
+            let result = prepare_filter_controlled(request, &filter, || false);
+            assert!(sender.send(result).is_ok());
+        });
+        let ready = receiver
+            .recv_timeout(std::time::Duration::from_secs(5))
+            .unwrap()
+            .unwrap();
+        worker.join().unwrap();
+        assert!(!child.exists());
+        let pool = PreparedFilters::default();
+        pool.insert(request, ready);
+        let ready = pool.take(request).unwrap();
+        assert!(pool.take(request).is_none());
+        let result = ready.run().unwrap();
+        assert!(child.exists());
+        assert_eq!(result.output.unwrap().to_bytes(), b"abcdef");
     }
 }

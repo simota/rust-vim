@@ -16,6 +16,7 @@ pub(super) struct GlobalFrame {
     history_messages: Vec<String>,
     history_background: Option<crate::readonly_warning::ReadonlyPreview>,
     history_warning: bool,
+    history_interrupted: bool,
 }
 impl Editor {
     pub fn global_is_active(&self) -> bool {
@@ -118,6 +119,7 @@ impl Editor {
             history_messages: Vec::new(),
             history_background: None,
             history_warning: false,
+            history_interrupted: false,
         });
         self.input.prepend_action(InputAction::GlobalStep);
         self.input_scheduled = true;
@@ -163,6 +165,7 @@ impl Editor {
                 frame.history_background.take(),
                 std::mem::take(&mut frame.history_messages),
                 frame.history_warning,
+                frame.history_interrupted,
             );
             let line_delta =
                 self.buffers[frame.buffer].line_count() as isize - frame.original_lines as isize;
@@ -187,7 +190,7 @@ impl Editor {
             if let Some((Some(background), changes, lines)) = report {
                 self.show_readonly_substitute_report(background, changes, lines, false);
             }
-            if let (Some(background), messages, warning) = history
+            if let (Some(background), messages, warning, interrupted) = history
                 && !self.append_history_report_messages(&messages)
             {
                 if warning {
@@ -195,8 +198,16 @@ impl Editor {
                 } else {
                     self.show_history_messages(background, messages);
                 }
+                if interrupted {
+                    self.mark_history_interrupted();
+                }
             }
             Vec::new()
+        }
+    }
+    pub(super) fn mark_global_history_interrupted(&mut self) {
+        if let Some(frame) = self.global.as_mut() {
+            frame.history_interrupted = true;
         }
     }
     pub(super) fn take_global_history_messages(&mut self) -> Vec<String> {

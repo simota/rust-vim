@@ -68,6 +68,7 @@ python3 scripts/pty-filter-tempname.py
 python3 scripts/differential-filter-input-failures.py
 python3 scripts/pty-filter-input-failures.py
 python3 scripts/pty-filter-pending-interrupt.py
+python3 scripts/pty-filter-preparation-interrupt.py
 python3 scripts/differential-filter-input-chunks.py
 python3 scripts/differential-utf8-first-read-format.py
 python3 scripts/differential-empty-file.py

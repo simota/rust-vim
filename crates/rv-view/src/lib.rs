@@ -333,6 +333,9 @@ fn render_status(editor: &Editor, frame: &mut Frame) {
     } else if let Some(echo) = editor.completed_command_line_echo() {
         render_command_line_echo(echo, frame);
     }
+    if editor.filter_preparation_is_pending() && cols > 0 && rows > 0 {
+        frame.set_cursor(Some((0, rows - 1)));
+    }
 }
 
 fn render_command_line_echo(echo: &CommandLineEcho, frame: &mut Frame) {

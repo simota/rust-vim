@@ -222,10 +222,11 @@ pub fn prepare_shell_io_files_in(
         settings,
         shellquote,
         script,
-        input.map(|input| move |file: &mut std::fs::File| file.write_all(input)),
+        input.map(|input| move |file: &mut std::fs::File| file.write_all(input).map(|()| false)),
         cwd,
         config,
     )
+    .map_err(|error| error.error)
 }
 pub(crate) fn prepare_shell_io_plan_in(
     directory: tempfile::TempDir,
@@ -236,14 +237,56 @@ pub(crate) fn prepare_shell_io_plan_in(
     cwd: &Path,
     config: ShellIoConfig<'_>,
 ) -> Result<PreparedShellIo, IoError> {
+    let mut check = || false;
+    prepare_shell_io_controlled_in(
+        directory,
+        settings,
+        shellquote,
+        script,
+        input.map(|plan| ControlledInput {
+            plan,
+            check: &mut check,
+        }),
+        cwd,
+        config,
+    )
+    .map_err(|error| {
+        debug_assert!(!error.interrupted);
+        error.error
+    })
+}
+pub(crate) struct ControlledInput<'a> {
+    pub plan: &'a super::ShellInput,
+    pub check: &'a mut dyn FnMut() -> bool,
+}
+#[derive(Debug)]
+pub(crate) struct InputPreparationError {
+    pub error: IoError,
+    pub interrupted: bool,
+}
+impl From<IoError> for InputPreparationError {
+    fn from(error: IoError) -> Self {
+        Self {
+            error,
+            interrupted: false,
+        }
+    }
+}
+pub(crate) fn prepare_shell_io_controlled_in(
+    directory: tempfile::TempDir,
+    settings: ExpansionShell<'_>,
+    shellquote: &OsStr,
+    script: &OsStr,
+    input: Option<ControlledInput<'_>>,
+    cwd: &Path,
+    config: ShellIoConfig<'_>,
+) -> Result<PreparedShellIo, InputPreparationError> {
     prepare_shell_io_files_with(
         directory,
         settings,
         shellquote,
         script,
-        input.map(|input| {
-            move |file: &mut std::fs::File| input.write_to(file, || false).map(|_| ())
-        }),
+        input.map(|input| move |file: &mut std::fs::File| input.plan.write_to(file, input.check)),
         cwd,
         config,
     )
@@ -253,10 +296,10 @@ fn prepare_shell_io_files_with(
     settings: ExpansionShell<'_>,
     shellquote: &OsStr,
     script: &OsStr,
-    input: Option<impl FnOnce(&mut std::fs::File) -> std::io::Result<()>>,
+    input: Option<impl FnOnce(&mut std::fs::File) -> std::io::Result<bool>>,
     cwd: &Path,
     config: ShellIoConfig<'_>,
-) -> Result<PreparedShellIo, IoError> {
+) -> Result<PreparedShellIo, InputPreparationError> {
     let input_path = directory.path().join("input");
     let output_path = directory.path().join("output");
     if let Some(input) = input {
@@ -268,7 +311,9 @@ fn prepare_shell_io_files_with(
             ))
         })?;
         use std::os::fd::IntoRawFd;
-        let write_failed = input(&mut file).is_err();
+        let outcome = input(&mut file);
+        let write_failed = outcome.is_err();
+        let interrupted = outcome.unwrap_or(false);
         let sync_failed = file.sync_all().is_err();
         let fd = file.into_raw_fd();
         // SAFETY: into_raw_fd transfers ownership; close is called exactly once.
@@ -279,15 +324,24 @@ fn prepare_shell_io_files_with(
             Some("E667: Fsync failed")
         } else if write_failed {
             Some("E514: write error (file system full?)")
+        } else if interrupted {
+            Some("Interrupted")
         } else {
             None
         };
         if let Some(diagnostic) = diagnostic {
-            return Err(IoError(format!(
-                "\"{}\" {diagnostic}\nWARNING: Original file may be lost or damaged\ndon't quit the editor until the file is successfully written!\nE482: Can't create file {}",
-                input_path.display(),
-                input_path.display()
-            )));
+            let footer = if interrupted {
+                "\n\n".to_owned()
+            } else {
+                format!("\nE482: Can't create file {}", input_path.display())
+            };
+            return Err(InputPreparationError {
+                error: IoError(format!(
+                    "\"{}\" {diagnostic}\nWARNING: Original file may be lost or damaged\ndon't quit the editor until the file is successfully written!{footer}",
+                    input_path.display()
+                )),
+                interrupted,
+            });
         }
     }
     let mut command = prepare_shell_io_command_configured(
@@ -399,5 +453,63 @@ mod preparation_tests {
         assert!(!directory.join("output").exists());
         drop(prepared);
         assert!(!directory.exists());
+    }
+}
+
+#[cfg(test)]
+mod controlled_preparation_tests {
+    use super::*;
+    #[test]
+    fn an_input_interrupt_closes_and_discards_the_directory_before_any_child() {
+        let location = tempfile::tempdir().unwrap();
+        let child = location.path().join("child");
+        let directory = filter_temp_directory().unwrap();
+        let path = directory.path().to_owned();
+        let input = super::super::encode_shell_input(
+            "A".repeat(8191).into(),
+            super::super::FileOptions::default(),
+            false,
+        )
+        .unwrap();
+        let settings = ExpansionShell {
+            program: Path::new("/bin/sh"),
+            command_flag: OsStr::new("-c"),
+            xquote: OsStr::new(""),
+            xescape: OsStr::new(""),
+        };
+        let mut calls = 0;
+        let mut check = || {
+            calls += 1;
+            true
+        };
+        let options = rv_engine::ShellIoOptions::default();
+        let error = prepare_shell_io_controlled_in(
+            directory,
+            settings,
+            OsStr::new(""),
+            OsStr::new(&format!("touch {}; cat", child.display())),
+            Some(ControlledInput {
+                plan: &input,
+                check: &mut check,
+            }),
+            location.path(),
+            ShellIoConfig {
+                mode: rv_engine::ShellIoMode::Replace,
+                options: &options,
+            },
+        )
+        .unwrap_err();
+        assert!(error.interrupted);
+        assert_eq!(calls, 1);
+        assert!(
+            error
+                .error
+                .0
+                .starts_with(&format!("\"{}/input\" Interrupted\n", path.display()))
+        );
+        assert!(error.error.0.ends_with("successfully written!\n\n"));
+        assert!(!error.error.0.contains("E482"));
+        assert!(!child.exists());
+        assert!(!path.exists());
     }
 }

@@ -138,6 +138,10 @@ pub enum Key {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Event {
+    FilterPreparationInterrupted {
+        request: RequestId,
+        error: FilterPreparationError,
+    },
     FilterPrepared {
         request: RequestId,
         result: Result<(), FilterPreparationError>,
@@ -654,6 +658,9 @@ impl Editor {
             } => self.finish_readonly_warning(request, interrupted),
             Event::FilterPrepared { request, result } => {
                 self.finish_filter_preparation(request, result)
+            }
+            Event::FilterPreparationInterrupted { request, error } => {
+                self.finish_interrupted_filter_preparation(request, error)
             }
             Event::FilterDone { request, result } => self.finish_filter(request, result),
             Event::ShellDone { request, result } => self.finish_shell(request, result),

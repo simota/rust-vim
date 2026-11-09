@@ -3,7 +3,9 @@ mod filename;
 mod filter;
 mod latin1_shell;
 mod shell_input;
-pub(crate) use filter::prepare_shell_io_plan_in;
+pub(crate) use filter::{
+    ControlledInput, prepare_shell_io_controlled_in, prepare_shell_io_plan_in,
+};
 pub(crate) use shell_input::{ShellInput, encode as encode_shell_input};
 mod named;
 mod pipe;
