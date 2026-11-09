@@ -100,3 +100,67 @@ fn interrupted_redo_applies_the_native_count_from_the_saved_oldest_state() {
         assert_eq!(editor.queued_keys().count(), 0);
     }
 }
+
+#[test]
+fn earlier_interruption_only_applies_the_first_parent_step() {
+    let mut editor = Editor::with_text("abcdef\nnext".into());
+    keys(&mut editor, "xxx");
+    save(&mut editor);
+    editor.set_option("ro", OptionValue::Bool(true)).unwrap();
+    let request = warning(keys(&mut editor, "9g-"));
+    assert_eq!(editor.buffer().text(), "def\nnext");
+    editor.handle(Event::ReadonlyWarningDone {
+        request,
+        interrupted: true,
+    });
+    assert_eq!(editor.buffer().text(), "cdef\nnext");
+    assert_eq!(editor.buffer().undo_sequence(), 2);
+    assert_eq!(editor.buffer().latest_undo_sequence(), 3);
+    assert!(editor.is_modified());
+    assert_eq!(editor.queued_keys().count(), 0);
+}
+
+#[test]
+fn later_interruption_does_not_redo_into_a_child() {
+    let mut editor = Editor::with_text("abcdef\nnext".into());
+    keys(&mut editor, "xxx3u");
+    save(&mut editor);
+    editor.set_option("ro", OptionValue::Bool(true)).unwrap();
+    let request = warning(keys(&mut editor, "2g+"));
+    assert_eq!(editor.buffer().text(), "abcdef\nnext");
+    editor.handle(Event::ReadonlyWarningDone {
+        request,
+        interrupted: true,
+    });
+    assert_eq!(editor.buffer().text(), "abcdef\nnext");
+    assert_eq!(editor.buffer().undo_sequence(), 0);
+    assert_eq!(editor.buffer().latest_undo_sequence(), 3);
+    assert!(!editor.is_modified());
+    assert!(
+        !keys(&mut editor, "x")
+            .iter()
+            .any(|e| matches!(e, Effect::WarnReadonly { .. }))
+    );
+    assert_eq!(editor.buffer().text(), "bcdef\nnext");
+}
+
+#[test]
+fn later_interruption_can_undo_when_the_target_is_on_another_branch() {
+    let mut editor = Editor::with_text("abcdef\nnext".into());
+    keys(&mut editor, "xxxuux");
+    save(&mut editor);
+    keys(&mut editor, "2g-");
+    save(&mut editor);
+    editor.set_option("ro", OptionValue::Bool(true)).unwrap();
+    let request = warning(keys(&mut editor, "2g+"));
+    assert_eq!(editor.buffer().text(), "cdef\nnext");
+    assert_eq!(editor.buffer().undo_sequence(), 2);
+    editor.handle(Event::ReadonlyWarningDone {
+        request,
+        interrupted: true,
+    });
+    assert_eq!(editor.buffer().text(), "bcdef\nnext");
+    assert_eq!(editor.buffer().undo_sequence(), 1);
+    assert_eq!(editor.buffer().latest_undo_sequence(), 4);
+    assert!(editor.is_modified());
+}

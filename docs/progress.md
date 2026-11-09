@@ -2,6 +2,10 @@
 
 ## 現在
 
+g-/g+とEx undo/数値履歴のW10状態適用を検証完了した（基点9b600f4）。Native同様、移動先を警告前に解決し、SIGINT時は最初のundoだけを適用してredoは行わない。再読込での欠番/redo予約とbar/globalの継続cancel、bar中断時のcolon保持も接続した。新9test込み1460 Rust/失敗0/ignore0・fmt/clippy・全targets/allfeatures/no-default/release成功。source670/binary262を固定した最終direct23441/history46449/PTY74634/input71101と短いnested91791は全て元handleでterminal0。Normal132/Ex206/旧undo60/置換60、4Main実SIGINT対・元13基本対・54履歴実保存、元undo809/数値保存490/時刻410/undolist191・Normal1288/mapping591/interrupt/silent/待機29関数が成功した。監査/tmp/rust-vim-w10-history-audit.jsonはPASSED_W10_SEQUENCE_HISTORY_STATE_COMPONENT_GATES/errors=[]/pending=[]。元191Rust testfile・元CI列・依存・意図的差異/人待ちを保持した。次は保存単位のW10境界（先行実CTTY56で48差を保持）、続いて時間指定と履歴情報footer/ACK描画。他W10・M3-M5/latest clone releaseは未完了で、全goalはactive/PARTIAL。今回性能/fuzzの新計測とは数えない。
+
+前段（9b600f4）:
+
 保存済みNormal u/Ctrl-RのW10中断後の状態適用を検証完了した（基点6c95e8e）。Native同様、Ctrl-Cでも指定回数を実行してから入力の残りを捨てる。新2Engineの先行2失敗/Native60の15差を保持し、修正後の同60が全state/register/mark/cursor/modified/undo counters/実保存byteで一致した。最新全gate8830は1451 Rust/失敗0/ignore0・fmt/clippy・全targets/allfeatures/no-default/release成功。source666/binary262を固定したformal direct16489/history76981/PTY11602は全て元handleでterminal0。新60/旧置換60/元13Main対/2実SIGINT Main状態対、既存undo809・数値/保存490・時刻410・undolist191・履歴54保存/割込/silent等が成功。監査/tmp/rust-vim-w10-normal-undo-audit.jsonはPASSED_W10_NORMAL_UNDO_STATE_COMPONENT_GATES/errors=[]/pending=[]であり、footer2差を別欄へ明記した。Nativeの履歴情報footerとRootのW10には未修正の差がある。次はg-/g+とEx undo/historyの保存済み中断規則、履歴情報表示を失敗goldenから接続する。W10全体/file MVP/M3-M5/latest clone releaseの全goalはactive/PARTIAL、性能/fuzzの新計測とは数えない。
 
 前段（05cde39）:
@@ -3770,3 +3774,41 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 
 - 最終history76981を元handleでterminal0まで確認し、既存undo809・数値/保存単位490・時刻410・undolist191の全状態/保存byteが成功した。50987の監査はPASSED_W10_NORMAL_UNDO_STATE_COMPONENT_GATES/errors=[]/pending=[]、source666/binary262が固定後不変。旧190Rust testfileは全byte不変、元CI列は新undo60の1行以外同じ。Core/Regex/Ex・lock・人待ち/意図的差異を変更しない。Native info footer2差をunimplemented_ui_footer_commandsへ明示し、状態成功で消さない。
 - 挙動差分のreviewはNormal中断分岐のUndo/Redo追加だけで、履歴の既存count/group/mark適用へ委譲すること、入力flushとstale requestの一回性を確認した。新2testとNative60/実Main2対で実行証拠を結び、g-/g+/Ex/history情報表示をこのscopeの成功へ含めない。
+
+
+### g-/g+とEx履歴のW10状態（9b600f4後、実装・検証中）
+
+- Normal u/Ctrl-R componentを9b600f4へcommitし、postcommit98196はterminal0/clean。履歴footerの既知の実差は残る。
+- Normal g-/g+の先行84件は33差、展開132件は56差でterminal1。失敗資料を/tmp/rust-vim-w10-normal-history-first-failed84.jsonと同-first-failed132.jsonへ保持した。Native undo_timeはSIGINT時も最初の上向きundoを実行するが、下向きredoは実行しない。laterでも別branchへ渡る場合は最初にundoするため、要求targetへの経路をCoreで純粋に照会する。
+- CoreにOption付きの数値destinationと方向照会を追加し、再読込で欠番ができたbranchの仮想番号/redo予約も保持する。新Core3・Engine3の局所testが成功。Native Normal132（16194）、Ex数値176（98267）、元数値/保存単位490（81041）は元handleでterminal0を回収した。これらは予備検証で、最新全gate/正式freezeは未実施。
+- Ex数値のhookは専用Ex corpusより先に実装してしまった。Normal132の失敗証拠とは区別し、Ex176の初回成功を先行失敗とは扱わない。Ex undo/barの新2testではundoの警告不在が実assert失敗、barは成功（w10-ex-history-engine-red、wrapper returncode101）。Native bar4観測はwrapper returncode0。これら2runの元PTY handleは圧縮前出力から回収できず、wrapper終端記録であり元handle追跡済みとは表記しない。
+- Ex undoの専用保留intentとExecutorのbar所有を追加し、同じcount1を完了/中断の両方で適用してから中断入力を捨てる。Ex corpusは既存176を先頭に保持しundo22を追加した198件。局所green85128を元handleで追跡する。時間/保存回数の警告境界と情報footer、他W10、M3-M5/latest clone releaseは未完了で、全goalはactive/PARTIALのまま。
+
+- 局所Ex green85128はterminal0。新undo/barの2testは同じ入力を保持し、bar testはNative4観測に基づきundoの通常/中断も追加した。1459 Rustのworkspace66004とfmt/clippy/全build94639は元handleでterminal0。Main予備87459も4対全てterminal0。
+- source/binary固定後の正式direct43362を開始。history/PTYは生成scriptの書込完了前に起動してファイル不在でterminal2となったため記録を保持し、生成完了確認後の別labelでhistory33889/PTY58522を開始した。runtime failureやparity失敗ではなく、実行順序の誤り。今後の正式run中はsource/binaryを変更しない。
+
+- Ex拡張予備198件78230は元handleでterminal0。既存176件の後にundo22件を追加し、警告0/1回・全本文/register/mark/cursor/modified/4履歴counter・元file byteが一致した。正式directではこの全198を固定binaryで再実行する。最初の監査42114は進行中corpusを読んだためerrorsに未完の2corpus、pendingに3正式群を返すPARTIAL。失敗caseの検出とは区別し、完走後に監査する。
+
+- 正式PTY58522は元handleでterminal0。新4Main/Native実SIGINT対（Ex cursorはACK後）、元13基本対・undo PTY・Ex履歴54実保存・待機29関数/203条件が成功した。正式history33889は既存undo809を通過して数値/保存490へ進行中。入力回帰69768を追加し、Normal1288/mapping591とinterrupt/silentを固定binaryで検証中。
+
+- 追加のbar/global実Native8全状態比較48312（w10-history-nested-first）はterminal1。通常/中断のundo/earlier barとglobalを保持し、bar中断2件だけがcolon registerで不一致。Nativeは直前set ro、Engineは中断したfull bar commandを残していた。他の全register/mark/本文/履歴/元fileは一致。/tmp/rust-vim-w10-history-nested-differential.jsonを失敗証拠として保持する。この失敗を無視してcomponent成功/commitにはしない。
+- 正式direct43362は元handleでterminal0。Normal132/Ex198/undo60/置換60が成功したが、追加nested8の2差は別の未修正結果として保持する。現在のfreezeの全群完走後に専用退行testを追加し、bar中断だけのcolon復元を直す。
+
+- 最初のfreezeの全正式群を元handleでterminal0まで回収した（direct43362/history33889/PTY58522/input69768）。元undo809・数値/保存490・時刻410・undolist191・Normal1288・mapping591・割込/silentを全て成功。ただしnested8のbar中断colon2差があるためこの段階をcomponent成功とはしない。旧freezeを/tmp/rust-vim-w10-history-before-colon-frozen.jsonへ保持した。
+- barの有無×通常/中断×undo/earlierの新1Rust testはw10-history-colon-engine-redで実assert失敗/terminal101。PendingReadonlyで警告前のcolonを所有し、Ex履歴中断かつ未実行tailがある場合だけ復元する修正を追加した。Normal/他のEx intentの処理はこの復元条件に含めない。Native nested8入力を既存198の末尾へ追加した206へ拡張し、失敗corpusを削らず保持する。新gateと修正後の全状態検証を実行中。
+
+- 修正後Ex green35299、全workspace51281（1460 Rust/失敗0/ignore0）、fmt/clippy/全build41614を元handleでterminal0まで確認した。source670/binary262を再固定し、最終formal direct23441/history46449/PTY74634/input71101を開始した。/tmp/rust-vim-w10-history-before-colon-198.jsonに元198入力/全観測を保持し、最終206の先頭との一致を照合する。最終群完走までsource/binary変更を行わない。
+
+- 修正後の追加nested8比較91791（w10-history-nested-after-colon）は元handleでterminal0。同じ全8入力を保持し、bar中断2差が解消、globalの通常/中断も全register/mark/本文/modified/履歴/元file byteで一致した。失敗8資料は上書きせず別JSONへ保持した。最終4正式群は継続中で、全完走/hash監査前にはcommitしない。
+
+- 修正後の最終PTY74634を元handleでterminal0まで回収した。新4実SIGINT対（ExはACK後cursor）・元13基本/undo/Ex履歴54実保存/待機29関数が成功。最終direct23441/history46449/input71101は継続中。
+- 次の時間/保存回数の候補境界をNative -es/feedkeysで110観測した（62304 terminal0）が、初回は起動cursorが末尾で本文が実PTY preludeと異なった。初期gg0追加後35976は再読込後も末尾へ戻る違いをbefore本文assertで検出してterminal1。両資料は/tmp/rust-vim-w10-history-next-candidates-before-cursor-fixture.jsonと同-next-candidates.jsonへ保持する。2回連続でfixtureの予測が外れたためこのbatch方式の再試行を止めた。110件を現在の実PTYと同じ入力の成功/期待値とは扱わず、後続の時間/保存回数は共通の実CTTY observerで調べる。現在の206/132やruntime source/binaryは変更していない。
+
+- 現在のfinal source/binaryを変えず、次の保存回数指定だけを共通の実CTTY observerへ接続した56件を/tmpへ用意し、65455（w10-next-file-history-red）を開始した。対象は既存198と同じ最初の7prelude×earlier/laterの1f/0f×通常/中断。予測は、次の未実装経路のため48件でWarnReadonlyの0/1回が不一致となり、中断で本文/履歴も一部不一致になる。共有observerの実W10/ISIG/全状態で検証し、-esのcursor不一致資料から期待本文を移さない。これは現在の数値履歴componentの正式成功へ含めない。
+
+- 次の保存回数指定65455は元handleでterminal1。実CTTYの全56を完走し、予測通り48件でwarning回数が不一致、一部のSIGINTは本文/履歴にも差がある。入力/Native全状態/全rawを/tmp/rust-vim-w10-next-file-history-red.jsonへ保持した。実装前の失敗証拠であり、parity成功ではない。これを次のcomponentの先行goldenへ接続し、現在の数値履歴/undoとは成功scopeを分ける。
+
+- 修正後の正式direct23441と入力71101を元handleでterminal0まで回収した。Normal132/Ex206/undo60/置換60と、元Normal1288/mapping591・interrupt/silentが成功。最終history46449はundo809/数値保存490が成功し時刻410を継続中。残る終端とhash監査の前にはcommitしない。
+
+- 最後のhistory46449を元handleでterminal0まで回収し、元undo809・数値/保存490・時刻410・undolist191も修正後のbinaryで全一致した。98227の監査はPASSED_W10_SEQUENCE_HISTORY_STATE_COMPONENT_GATES/errors=[]/pending=[]、source670/binary262固定後不変。元191Rust testfileはreadonly_undoの先頭byteを保持した追加以外は全byte不変、元Ex198入力の先頭保持とnested失敗8→同入力8成功も監査した。
+- 最終reviewでCoreの経路照会が本文/version/branchを変えないこと、virtual番号と次redoの予約、警告中の所有と一回性、Normal/Exの中断分岐と入力cancel、bar中断だけのcolon復元、既定driver出力不変、Engineの同期/I/Oなしと依存方向を確認した。未実装のNative info/footer/ACKは成功scopeから分け、時間/保存回数のW10・他編集境界/M3-M5/latest cloneを残す。チェックリストの追加項目だけを完了にし、ファイルMVP全体の未完了は維持した。

@@ -5,6 +5,7 @@ use std::{collections::VecDeque, env, fs, io, rc::Rc, time::Duration};
 #[derive(Default)]
 struct Driver {
     interrupt_readonly: bool,
+    readonly_warnings: usize,
     now: Duration,
     timers: Vec<(Duration, TimerId)>,
 }
@@ -13,10 +14,13 @@ impl Driver {
         let mut pending = VecDeque::from(effects);
         while let Some(effect) = pending.pop_front() {
             let event = match effect {
-                Effect::WarnReadonly { request } => Event::ReadonlyWarningDone {
-                    request,
-                    interrupted: self.interrupt_readonly,
-                },
+                Effect::WarnReadonly { request } => {
+                    self.readonly_warnings += 1;
+                    Event::ReadonlyWarningDone {
+                        request,
+                        interrupted: self.interrupt_readonly,
+                    }
+                }
                 Effect::RunFilter {
                     request,
                     command,
@@ -509,6 +513,13 @@ fn main() -> io::Result<()> {
                 .file_state()
                 .is_some_and(|file| file.roundtrip_warning)
         );
+    }
+    if program.as_ref().is_some_and(|program| {
+        program["observe_readonly_warnings"]
+            .as_bool()
+            .unwrap_or(false)
+    }) {
+        state["readonly_warnings"] = serde_json::json!(driver.readonly_warnings);
     }
     if observe_modified {
         state["modified"] = serde_json::json!(editor.is_modified());

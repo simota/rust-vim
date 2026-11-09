@@ -16,6 +16,7 @@ pub(super) struct PendingReadonly {
     buffer: BufferId,
     intent: ReadonlyIntent,
     after: String,
+    previous_command: Option<String>,
     announced: bool,
     input: Option<QueuedKey>,
     silent: bool,
@@ -23,6 +24,11 @@ pub(super) struct PendingReadonly {
 
 pub(super) enum ReadonlyIntent {
     Normal(Command),
+    ExUndo,
+    History {
+        target: rv_core::HistoryTarget,
+        normal: bool,
+    },
     Delete {
         count: u32,
         register: Option<crate::RegisterName>,
@@ -83,12 +89,29 @@ impl Editor {
     }
 
     pub(super) fn defer_normal_readonly(&mut self, command: Command) -> Option<Vec<Effect>> {
+        if let Command::EarlierChange { count } | Command::LaterChange { count } = command {
+            if !self.readonly_warning_expected() {
+                return None;
+            }
+            let id = self.windows[self.active_window].buffer;
+            self.buffers[id].close_undo_group();
+            let later = matches!(command, Command::LaterChange { .. });
+            let target =
+                self.buffers[id].undo_sequence_destination(later, count.unwrap_or(1) as usize)?;
+            let request = self.readonly_warning_request()?;
+            self.suspend_readonly(
+                request,
+                ReadonlyIntent::History {
+                    target,
+                    normal: true,
+                },
+                true,
+            );
+            return Some(vec![Effect::WarnReadonly { request }]);
+        }
         let saves_undo = matches!(
             command,
-            Command::EnterInsert { .. }
-                | Command::Undo { .. }
-                | Command::Redo { .. }
-                | Command::EarlierChange { .. }
+            Command::EnterInsert { .. } | Command::Undo { .. } | Command::Redo { .. }
         );
         if !saves_undo {
             return None;
@@ -133,6 +156,7 @@ impl Editor {
             buffer: self.windows[self.active_window].buffer,
             intent,
             after: String::new(),
+            previous_command: self.last_command.clone(),
             announced,
             input: self.current_input,
             silent: self.input_silent,
@@ -150,6 +174,29 @@ impl Editor {
         Some(Effect::WarnReadonly {
             request: task.request,
         })
+    }
+
+    pub(super) fn defer_readonly_ex_undo(&mut self) -> bool {
+        let Some(request) = self.readonly_warning_request() else {
+            return false;
+        };
+        self.suspend_readonly(request, ReadonlyIntent::ExUndo, false);
+        true
+    }
+
+    pub(super) fn defer_readonly_history(&mut self, target: rv_core::HistoryTarget) -> bool {
+        let Some(request) = self.readonly_warning_request() else {
+            return false;
+        };
+        self.suspend_readonly(
+            request,
+            ReadonlyIntent::History {
+                target,
+                normal: false,
+            },
+            false,
+        );
+        true
     }
 
     pub(super) fn defer_readonly_join(&mut self, lines: Range<usize>, flags: &str) -> bool {
@@ -187,9 +234,15 @@ impl Editor {
             return self.interrupt_input();
         }
         if interrupted {
+            let history = matches!(
+                task.intent,
+                ReadonlyIntent::ExUndo | ReadonlyIntent::History { normal: false, .. }
+            );
             let ex = !matches!(
                 task.intent,
-                ReadonlyIntent::Normal(_) | ReadonlyIntent::Delete { .. }
+                ReadonlyIntent::Normal(_)
+                    | ReadonlyIntent::Delete { .. }
+                    | ReadonlyIntent::History { normal: true, .. }
             );
             let mut preview = None;
             match task.intent {
@@ -201,6 +254,13 @@ impl Editor {
                         self.execute_normal_command(command);
                     }
                 }
+                ReadonlyIntent::ExUndo => self.undo_changes(false, 1),
+                ReadonlyIntent::History { target, normal } => {
+                    self.interrupt_history_target(target);
+                    if normal {
+                        self.finish_change();
+                    }
+                }
                 ReadonlyIntent::Delete { .. } | ReadonlyIntent::Join { .. } => {
                     let cursor = self.windows[self.active_window].cursor;
                     self.with_context_marks(|buffer| buffer.save_undo_header(cursor));
@@ -210,6 +270,9 @@ impl Editor {
                 }
             }
             let effects = self.interrupt_input();
+            if history && !task.after.is_empty() {
+                self.last_command = task.previous_command;
+            }
             self.buffers[task.buffer].close_undo_group();
             if ex {
                 self.readonly_message_preview = preview;
@@ -225,6 +288,18 @@ impl Editor {
         self.input_silent = task.silent;
         let result = match task.intent {
             ReadonlyIntent::Normal(command) => Ok(self.execute_normal_command(command)),
+            ReadonlyIntent::ExUndo => {
+                self.undo_changes(false, 1);
+                Ok(Vec::new())
+            }
+            ReadonlyIntent::History { target, normal } => {
+                self.apply_history_target(target);
+                if normal {
+                    self.check_pcmark();
+                    self.finish_change();
+                }
+                Ok(Vec::new())
+            }
             ReadonlyIntent::Delete { count, register } => {
                 self.resume_delete_char(count, register);
                 self.check_pcmark();

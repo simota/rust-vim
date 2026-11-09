@@ -499,36 +499,64 @@ impl Buffer {
             self.target_at_index(index)
         }
     }
-    /// unload後の履歴に存在しない変更番号を飛び越して移動先を返す。
-    pub fn undo_sequence_target(&self, later: bool, count: usize) -> usize {
-        if self.undo.nodes.len() == 1 {
-            return self.undo_sequence();
-        }
-        if later {
-            let current = self.undo_sequence();
-            let count = count.min(isize::MAX as usize);
-            let signed_target = (current as isize).wrapping_add(count as isize);
-            if signed_target < 0 {
-                return if current < self.latest_undo_sequence() {
-                    (current + 1).max(self.undo.base + 1)
-                } else {
-                    current
-                };
-            }
-            let target = (signed_target as usize).min(self.latest_undo_sequence());
-            if target > self.undo.root_sequence && target <= self.undo.base {
-                self.undo.base + 1
-            } else {
-                target
-            }
+    /// 変更番号の探索結果。原点は空履歴でも解決し、末端の不一致はNoneとなる。
+    pub fn undo_sequence_destination(&self, later: bool, count: usize) -> Option<HistoryTarget> {
+        let backwards = !later && count != 0;
+        let current = self.undo_sequence();
+        let count = count.min(isize::MAX as usize) as isize;
+        let closest_start = if backwards {
+            -1
         } else {
-            let target = self.undo_sequence().saturating_sub(count);
-            if target <= self.undo.base {
-                self.undo.root_sequence
-            } else {
-                target
-            }
+            (self.latest_undo_sequence() as isize).wrapping_add(2)
+        };
+        let mut target = if backwards {
+            (current as isize).wrapping_sub(count).max(0)
+        } else {
+            (current as isize).wrapping_add(count)
+        };
+        if !backwards && target >= closest_start {
+            target = closest_start.wrapping_sub(1);
         }
+        if target == 0 {
+            return Some(self.target_at_index(0));
+        }
+        if target > 0
+            && let Some(index) = self.undo_index(target as usize).filter(|&index| index > 0)
+        {
+            return Some(self.target_at_index(index));
+        }
+        let closest = self
+            .undo
+            .walk()
+            .into_iter()
+            .filter(|&index| {
+                let sequence = self.index_sequence(index);
+                if backwards {
+                    sequence <= current
+                } else {
+                    sequence > current
+                }
+            })
+            .fold(None, |closest: Option<usize>, index| {
+                if closest.is_none_or(|previous| {
+                    history_distance(self.index_sequence(index) as isize, target)
+                        <= history_distance(self.index_sequence(previous) as isize, target)
+                }) {
+                    Some(index)
+                } else {
+                    closest
+                }
+            })?;
+        Some(if backwards {
+            self.target_before_index(closest)
+        } else {
+            self.target_at_index(closest)
+        })
+    }
+    /// unload後の履歴に存在しない変更番号を飛び越して本文の移動先を返す。
+    pub fn undo_sequence_target(&self, later: bool, count: usize) -> usize {
+        self.undo_sequence_destination(later, count)
+            .map_or_else(|| self.undo_position(), |target| target.sequence)
     }
     fn undo_index(&self, sequence: usize) -> Option<usize> {
         if sequence == self.undo.root_sequence {
@@ -586,8 +614,11 @@ impl Buffer {
         }
         Some(notices)
     }
-    /// 指定した履歴へ向かう経路を一段だけ進む。移動できない場合は変更しない。
-    pub fn step_to_undo_sequence(&mut self, target: usize) -> Option<HistoryChange> {
+    /// 次の履歴操作の方向を状態を変えずに調べる。現在地/無効な移動先はNone。
+    pub fn undo_step_is_backwards(&self, target: usize) -> Option<bool> {
+        self.undo_step_index(target).map(|index| index == 0)
+    }
+    fn undo_step_index(&self, target: usize) -> Option<usize> {
         let target = self.undo_index(target)?;
         if target >= self.undo.nodes.len() || target == self.undo.current {
             return None;
@@ -596,6 +627,11 @@ impl Buffer {
         while next != 0 && self.undo.nodes[next].parent != self.undo.current {
             next = self.undo.nodes[next].parent;
         }
+        Some(next)
+    }
+    /// 指定した履歴へ向かう経路を一段だけ進む。移動できない場合は変更しない。
+    pub fn step_to_undo_sequence(&mut self, target: usize) -> Option<HistoryChange> {
+        let next = self.undo_step_index(target)?;
         if next == 0 {
             self.undo()
         } else {
