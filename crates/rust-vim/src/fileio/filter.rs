@@ -227,8 +227,28 @@ pub fn prepare_shell_io_files_in(
                 input_path.display()
             ))
         })?;
-        file.write_all(input)
-            .map_err(|error| IoError(error.to_string()))?;
+        use std::os::fd::IntoRawFd;
+        let write_failed = file.write_all(input).is_err();
+        let sync_failed = file.sync_all().is_err();
+        let fd = file.into_raw_fd();
+        // SAFETY: into_raw_fd transfers ownership; close is called exactly once.
+        let close_failed = unsafe { libc::close(fd) } != 0;
+        let diagnostic = if close_failed {
+            Some("E512: Close failed")
+        } else if sync_failed {
+            Some("E667: Fsync failed")
+        } else if write_failed {
+            Some("E514: write error (file system full?)")
+        } else {
+            None
+        };
+        if let Some(diagnostic) = diagnostic {
+            return Err(IoError(format!(
+                "\"{}\" {diagnostic}\nWARNING: Original file may be lost or damaged\ndon't quit the editor until the file is successfully written!\nE482: Can't create file {}",
+                input_path.display(),
+                input_path.display()
+            )));
+        }
     }
     let mut command = prepare_shell_io_command_configured(
         settings,

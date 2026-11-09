@@ -64,6 +64,8 @@ python3 scripts/differential-readonly-silent-mapping.py
 python3 scripts/pty-readonly-silent-mapping.py
 python3 scripts/differential-filter-tempname.py
 python3 scripts/pty-filter-tempname.py
+python3 scripts/differential-filter-input-failures.py
+python3 scripts/pty-filter-input-failures.py
 python3 scripts/differential-empty-file.py
 python3 scripts/differential-normal-join.py
 python3 scripts/differential-normal-case.py

@@ -478,7 +478,10 @@ impl Editor {
             }
         }
         if let Err(error) = result {
-            if !error.input_attempted {
+            if error.input_attempted {
+                self.no_eol_lines
+                    .remove(&self.windows[self.active_window].buffer);
+            } else {
                 self.filter_preparation_message = Some(error.error.0.clone());
                 self.record_global_history_message(error.error.0.clone());
             }
