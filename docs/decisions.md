@@ -1545,3 +1545,11 @@ Rootの待機は通常入力を読まずに1002ms待ち、一時的なSIGINT/SIG
 
 - Native u_doは警告後にgot_intが立ってもcount loopを完了するため、Normal u/Ctrl-Rだけは中断時にも保持Commandを実行してから入力の残りを捨てる。新しい履歴再生器や回数の書き換えは導入しない。空履歴・保存済み1/3変更・最古/中間位置、1/2/9回の60全状態を固定し、保存byteも比べる。
 - この状態修正を履歴情報表示の完了とはしない。NativeのNormal footerは履歴情報に置き換わり、現在のRootはW10を保持する。g-/g+とEx undo/historyは移動方向やtarget探索で割込停止規則が異なるため、別の失敗goldenから実装する。見直し条件は複数header・枝・時刻/保存境界の新しいNative反例。
+
+
+### 履歴情報とEx ACKの表示所有
+
+- undoの情報件数は編集キー数やTransaction数ではなく、Native u_savecommon/u_undoredoの行保存entry数を使う。Coreは直近10entryの単一行再利用と再生後の中立な行件数/header情報だけを提供し、英語報告・相対秒・日時整形要求はEngineへ置く。Root既存formatterに古い日時のlocal time変換を委譲し、Engineに時計/locale I/Oを追加しない。
+- Ex連続undoは複数行の報告とACKを持ち、normal!やtypedの連続undoは最後の報告を残す。Readonly warningが先行する場合はnormal!後もACKを保持する。背景は最初の報告前のbuffer/cursor/viewportを所有し、ACK後には現在の本文へ戻す。Nativeの実CTTY composition観測に従う。
+- :undo {番号}は0を原点、正数を完全一致で探索し、不在をE830とする。earlier/laterの近傍探索へ置き換えない。番号指定時のafter header優先もNative u_undo_endのabsolute規則へ合わせる。不在かつbarありの入力は後続を取り消し、直前のcolon registerを保持する。
+- この変更の実端末比較は80x24である。長いreadonly出力の折返し/ページング/resize、任意のEx出力混在を検証済みと扱わない。見直し条件はそれらのNative画面の追加反例。

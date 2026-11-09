@@ -52,6 +52,7 @@ python3 scripts/differential-readonly-file-history.py
 python3 scripts/differential-readonly-clock-observer.py
 python3 scripts/differential-readonly-time-history.py
 python3 scripts/pty-readonly-substitute.py
+python3 scripts/pty-history-report.py
 python3 scripts/differential-encoding-names.py
 python3 scripts/differential-unavailable-codec-missing.py
 python3 scripts/differential-named-codec-units.py
@@ -146,6 +147,7 @@ python3 scripts/differential-ex-normal.py
 python3 scripts/differential-global.py
 python3 scripts/differential-mapping.py
 python3 scripts/differential-ex-history.py
+python3 scripts/differential-absolute-history.py
 python3 scripts/differential-ex-history-time.py
 python3 scripts/differential-undolist.py
 python3 scripts/differential-history-time-format.py

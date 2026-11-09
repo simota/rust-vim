@@ -272,11 +272,26 @@ impl Executor {
                 return Ok(editor.execute_undolist(remaining));
             }
             if name == "undo" {
-                if command.force || !command.arguments.is_empty() {
-                    return Err("undoの!と履歴番号はまだ扱えません".into());
+                if command.force {
+                    return Err("undoに!は指定できません".into());
                 }
-                editor.execute_ex_undo();
+                if command.arguments.is_empty() {
+                    editor.execute_ex_undo();
+                } else {
+                    let sequence = command
+                        .arguments
+                        .parse::<usize>()
+                        .map_err(|_| "E488: Trailing characters".to_owned())?;
+                    editor.execute_ex_absolute_undo(sequence).inspect_err(|_| {
+                        if !remaining.is_empty() {
+                            editor.preserve_ex_command_register();
+                        }
+                    })?;
+                }
                 if let Some(effect) = editor.take_readonly_warning_effect(remaining) {
+                    return Ok(vec![effect]);
+                }
+                if let Some(effect) = editor.take_history_report_effect(remaining) {
                     return Ok(vec![effect]);
                 }
                 input = remaining;
@@ -309,6 +324,9 @@ impl Executor {
                     }
                 }
                 if let Some(effect) = editor.take_readonly_warning_effect(remaining) {
+                    return Ok(vec![effect]);
+                }
+                if let Some(effect) = editor.take_history_report_effect(remaining) {
                     return Ok(vec![effect]);
                 }
                 input = remaining;

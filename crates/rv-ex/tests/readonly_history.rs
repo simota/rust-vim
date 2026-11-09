@@ -79,9 +79,8 @@ fn numeric_history_keeps_the_bar_tail_behind_its_warning() {
                 if interrupted { "cdef\nnext" } else { completed }
             );
             assert_eq!(e.buffer().undo_sequence(), if interrupted { 2 } else { 4 });
-            if interrupted {
-                e.handle(Event::Key(Key::Enter));
-            }
+            assert!(e.message_acknowledgement().is_some());
+            e.handle(Event::Key(Key::Enter));
             assert!(!e.command_is_pending());
             e.handle(Event::ReadonlyWarningDone {
                 request,
@@ -236,4 +235,39 @@ fn absent_time_destination_keeps_the_warning_for_a_later_undo() {
         interrupted: false,
     });
     assert_eq!(editor.buffer().text(), "abcdef\nnext");
+}
+
+#[test]
+fn absolute_undo_holds_the_target_and_reports_the_interrupted_header() {
+    for interrupted in [false, true] {
+        let mut e = saved();
+        e.set_time(0);
+        let request = warning(e.execute_ex("undo 0"));
+        assert_eq!(e.buffer().text(), "def\nnext");
+        assert_eq!(e.buffer().undo_sequence(), 3);
+        e.handle(Event::ReadonlyWarningDone {
+            request,
+            interrupted,
+        });
+        assert_eq!(
+            e.buffer().text(),
+            if interrupted {
+                "cdef\nnext"
+            } else {
+                "abcdef\nnext"
+            }
+        );
+        assert_eq!(e.buffer().undo_sequence(), if interrupted { 2 } else { 0 });
+        assert_eq!(
+            e.message(),
+            Some(if interrupted {
+                "1 change; after #2  0 seconds ago"
+            } else {
+                "3 changes; before #1  0 seconds ago"
+            })
+        );
+        assert!(e.message_acknowledgement().is_some());
+        e.handle(Event::Key(Key::Enter));
+        assert!(!e.command_is_pending());
+    }
 }

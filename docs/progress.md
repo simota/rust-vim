@@ -2,6 +2,10 @@
 
 ## 現在
 
+履歴情報footer/Ex ACKの80×24基本表示と:undo番号を検証完了した（基点1bee474）。Nativeのentry件数/header/日時とEx/Normal別の連続報告、W10後の背景/ACK/globalを実装した。先行Main44のACK後2差・番号248のcolon8差を保持して修正し、元入力を削らず正式44実端末対/248全状態が一致した。全gate67039は1486 Rust/失敗0/ignore0・fmt/clippy・全targets/拡張有効無効/release成功。source680/binary262を固定した正式6群UI22089/history97341/input70325/editing60009/readonly64101/input-state91534は全て元handleでterminal0、旧履歴490/410/191・undo809/Normal1288/mapping591・global969/置換963/確認480・readonly60/132/206/140/176/60・履歴54保存/置換30PTY/日時33と入力/silentを検証した。/tmp/rust-vim-history-report-audit.jsonはPASSED_HISTORY_REPORT_COMPONENT_GATES/errors=[]/pending=[]、旧193testfileはNative画面に基づくACK期待値1箇所の訂正と追加以外を保持し、元CI全列/依存/人待ち/意図的差異も保持。次はNormal編集のW10保存境界で、Native20操作×通常/実SIGINTの40観測を/tmpへ用意した。readonly長出力/折返し/resize、他W10・M3-M5/latest clone releaseは未完了、全goal active/PARTIAL。今回性能/fuzzの新計測とは数えない。
+
+前段（1bee474）:
+
 時間指定のEx earlier/laterのW10状態適用を検証完了した（基点9b45837）。Coreの探索失敗と原点/現在headerへの一致を分け、解決したtargetだけ既存History intentへ保留する。先行Ex新2testの失敗とNative176の91差を保持し、待機後clockのfixture不足1差はNativeの前/後header timestampをDriverへ注入して修正した。元176入力と全5counterのassertは保持した。新Core2/Ex2込み1468 Rust/失敗0/ignore0・fmt/clippy・全targets/allfeatures/no-default/release成功。source673/binary262を固定した最終Native99329（176）/legacy13032（元410）/observer58448（観測14対・元置換60）/Main6232（4実SIGINT対）は全て元handleでterminal0。監査/tmp/rust-vim-w10-time-history-audit.jsonはPASSED_W10_TIME_HISTORY_STATE_COMPONENT_GATES/errors=[]/pending=[]で、元193Rust testfile・既存差分corpus/CI順序・依存/人待ち/意図的差異を保持した。次はNormal/Ex undo/historyのNative情報footerとEx ACK描画。その他W10・M3-M5/latest clone releaseは未完了で、全goalはactive/PARTIAL。今回性能/fuzzの新計測とは数えない。
 
 前段（9b45837）:
@@ -3864,3 +3868,36 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - 正式全4群を元handleでterminal0まで回収した。176は本文/全register/mark/cursor/modified/警告回数/保存byteとtime_curを含む5counterが全一致、旧410・観測14対/旧置換60・4Main実保存/ACK後cursor/端末復元も成功した。監査86629はPASSED_W10_TIME_HISTORY_STATE_COMPONENT_GATES/errors=[]/pending=[]、source673/binary262固定後不変、元193testfileはCore/Exへの先頭byteを保持した追加以外全byte不変、既存全Python差分scriptも共通observer以外不変。
 - 最終reviewで時刻探索のNone/target一致と旧scalar/API互換、警告前のtarget所有と待機後clock更新、SIGINTの一段undo/no redo/入力cancel、Native clock採取のcolon/編集状態非変更、既定observer/Driver入力の互換と独立Native oracle、Engineの時計I/Oなしと依存方向を確認した。既存corpus/5counterの削除・ignore・閾値緩和は行わず、時間指定の状態適用だけをチェックリストへ追加した。
 - 次のUI残件はNative u_undo_endの件数/header/timestampと、Normalの本文cursor保持・Ex W10後のinfo/ACKと背景表示。CoreのNode.lines/empty_before/empty_afterは既存の中立な行保存記録なので、報告値を実編集数だけから推測せず、Nativeのentry数規則と実画面の失敗goldenを確認してから接続する。W10全体やM3全体の完了へは広げない。
+
+
+### 履歴情報footer/ACK（1bee474後、実装中）
+
+- 前componentを1bee474982f0f490db98ec50537d98671e91a3ebへcommitした。postcommit25024はPASSED_W10_TIME_HISTORY_STATE_COMPONENT_GATES/errors=[]/pending=[]、clean。前turnは実装/正式検証/commitによる進捗あり。全goalはactiveで継続。
+- Native Cのu_undo_endはundo/redoのentryのoldsize/newsizeを合計し、最初と最後のML_EMPTYを補正する。headerはundoでは次のredo先、redoでは現在地、leafではnewheadを使う。u_savecommonは単一行Saveなら直近10entryまで探索し、行数変化やその行を含む複数行entryで探索を止めて再利用entryを最新へ移す。CoreはこのSave再利用を実装し、既存Continueの範囲内更新は保持する。HistoryChangeへlines_before/after、UndoHeaderとundo_header方向照会を追加した。
+- Native実CTTY84731（history-report-native-counts）は15観測、66400（同-native-expanded）はxjxkxを加えた16観測で元handle terminal0。/tmp/rust-vim-history-report-native*.jsonへ全状態/画面/rawを保持。3typed xの9uは3changes、:normal! xxxのuは1change、xjxkxは2changes、2ddのuは2morelines、空bufferでoのundoは2fewerlines、文字挿入のundoは1line less。Core新2test98292はterminal0。
+- 新Engine2testはhistory-report-engine-redで実assert失敗/terminal101→55255（同-engine-first）でterminal0。Nativeの境界文言と#header、before/after/件数、本文cursor保持を検証する。新View2test87578もterminal0でNormal W10後の情報/本文cursor、ExのW10/info/ACK、prepareを通す背景/復帰を局所確認した。初期View fixtureの変更行は先頭でscroll範囲内のため、背景保持をさらに可視な下方行でも検証する必要がある。
+- history_report moduleを追加し、100秒未満は注入clockの純粋な差分から書式化、古い時刻は既存Effect::FormatHistoryTimes/Event::HistoryTimesFormattedへ委譲する。request/現在buffer/継続/入力源を所有し、Ex W10のinfoは既存ReadonlyPreviewを保持する。global中の通常undo情報は抑制し、境界メッセージとW10を集計する経路も接続中。Inputの生成キーは情報を保持し、通常Typedキー/割込/ACKで古いreportを破棄する。
+- 全workspace32323は既存quoted_expansion_reads_and_removes_its_temporary_outputのNone unwrap（filename_paths.rs:509）でterminal101。Rootのfilename/process sourceは今回不変で、このtestはEngineを実行しない直接I/Oテスト。46829（history-report-filename-flake-trace）は元binaryをstraceで100回観測しfailureなし、terminal0。元workspace失敗は保持し、原因未確定のまま成功へ読み替えない。想像だけでfixtureやproductionのretryを変えない。
+- Rootを除くpure workspace32138もterminal101。旧Ex readonly_historyの通常完了bar testがACK不要と仮定していたためcommand_is_pending assertで失敗。Nativeの保存済み206画面と50365/98324の追加composition観測で、正常完了でもW10+info+Promptが出ることを確認し、ACKありを明示assertしてEnter後に元の!command_is_pending/stale request/body/履歴assertを全て保持する訂正を行った。入力の削除やignoreではない。
+- Native50365/32505/98324のcompositionは元handleで追跡（32505以外はterminal0回収済み）。Ex undo|undoは2報告を並べACK、normal! uu/typed uuは最後の報告だけ、undo|normal! uも最後だけだがW10が先行していればACKは残る。/tmp/rust-vim-history-report-native-composition*.jsonへ保持した。Ex新2testのredは通常normal!のContinueInput未配送というfixture不足も含み、そこは配送を追加して同じ期待値を維持する。Ex連続情報のstreamは新HistoryReport.before/backgroundと呼出種別を使って実装中（72302）。
+- 次はstream/古い日時/stale response/globalとMain実画面を失敗goldenで照合し、Core Save再利用がmark順序にも関わるため既存undo809/Normal1288/mapping591も検証する。まだ正式freeze/全gate/commitを行っていない。M3-M5/latest cloneを含む全goalはactive/PARTIAL。
+
+- Date応答の所有messageを保持し、同一barの前報告と別操作のmessageを区別する。stale/duplicate応答、invalid日時のrequest解除、readonly日時待機を追加検証。Engine3415（新5）/Ex60421（新3+旧7）はterminal0。Viewの下方可視行と日時待ちを追加し、初回のLine.to_stringコンパイル失敗をtext経由の同じ行assertへ直した。View第3回は新4/terminal0。全workspace80514もterminal0。初回のquoted expansion flakeの原因確定とは分ける。
+- 新scripts/pty-history-report.pyの初回83467はNormal5種とEx undoの通常/実SIGINT12対まで全画面/保存/端末設定一致後、:undo 0が既存の番号拒否で失敗した。失敗rawは/tmp/rust-vim-history-report-first-unexpected.jsonへ保持。全caseの失敗を集計する版56967はterminal1、元30中28対が全一致、番号指定2対だけ失敗である。元入力や画面assertを削除しない。
+- 番号指定を新Ex test33567で実失敗にした後、Coreのundo_absolute_destinationで完全一致/0原点/不在を分け、Engineの既存History intentへabsolute種別を追加した。Nativeのu_undo_end absolute時のheader優先も接続。Native33495の6実CTTY観測はterminal0、現在headerではbefore/afterがleafかどうかでも変わることを確認した。Ex41016新4、続く追加現在header/readonly中断を含む13testもterminal0。番号不在はE830で本文を変えない。
+- 初回Clippy57164は新規collapsible_if2件でterminal101、構造を畳み28601はterminal0。absolute追加後のworkspace13836/Clippy97152を追跡中。Main57271はterminal0で再buildし、元30入力に通常/境界/entry再利用/globalの14入力を追加した44実端末対14742を実行中。正式freezeではなく予備検証である。
+- Coreのentry再利用に関わる旧回帰18489はundo809の全状態一致まで成功し、Normal1288/mapping591へ継続中。終端前のため全群成功とは記録しない。Main44・追加番号指定の広い分岐/再読込照合・既存履歴corpusの再実行、全gateと正式freeze/監査/commitは残る。全goal active/PARTIAL。
+
+- 新番号248の88356はterminal1、全8差は不在番号+barでのcolon registerのみ。全本文/cursor/履歴4値/fileは一致していた。/tmp/rust-vim-history-report-absolute-failed248.jsonに全入力/失敗を保持。新testの実失敗→inspect_errで既存bar cancel時のcolon保持を適用しgreen。3964で同248全入力/状態/counter/元fileはterminal0。
+- Main44の14742はterminal1、ordinary-bar/global-zero-timeのACK後だけmessage/cursorが残る2差だった。/tmp/rust-vim-history-report-second-failed44.jsonに保持。新ACK後messageNone assertが実失敗し、show_history_messagesで既存show_output同様にcommand_line_echo/messageを解除してgreen。80160の同44はterminal0、全phase画面/cursor/save/source/ISIG/端末復元が一致した。
+- 67039の全gateはterminal0、1486 Rust/失敗0/ignore0・fmt/clippy・alltargets/allfeatures/no-default/release・全examplesが成功。番号Native6もterminal0。旧再生18489は809/1288/591全群terminal0だが予備群中にabsolute追加とexamples再buildが入ったため、固定binaryの正式証拠は次の再実行で別に確保する。
+- scripts/ci.shへ新44/248の2行だけを追加し、source680/binary262を固定した。正式UI22089は44/undo7/履歴54/date33/旧W10置換30、history97341は新248/旧490/410/191、input70325は元809/1288/591、editing60009は元global969/置換963/確認480、readonly64101は元60/132/206/140/176/60を実行中。全て元handleの終端とsource/binary不変を確認してから成功判定する。今回性能/fuzzの新計測とは数えない。
+
+- 正式固定群の待機中に、次のNormal編集W10をNativeだけ/tmpで独立観測した。88708（w10-normal-edits-native-probe）は20操作×完了/実SIGINTの40観測でterminal0、/tmp/rust-vim-w10-normal-edits-probe.jsonへ画面/全状態/rawを保持。dd/dw/d$/dG/cc/cw/c$/s/C/S/J/2J/rX/~/guw/gUw/g~~/p/P/dotを対象にした。特にp/PはSIGINTでも貼付を完了し、delete/join/replaceは本文を変えずに止まるため、一律Command cancelでは合わせられない。今回のfooter正式群には混ぜず、次componentの先行Native資料とする。runtime source/binaryは変更していない。
+
+- 正式UI22089は元handleでterminal0。新44Main/Native全phase、旧undo7、履歴54実保存/端末復元、3timezone日時33、旧置換30対が成功した。source680の再照合はchanged=[]、旧Rust testfile193の全assert保持を検査した。例外はNative実画面で証明済みの通常完了ACK期待値1箇所の訂正と新testの追加だけ。残る正式4群の終端とbinary262の最終照合は未完了。
+
+- 正式history97341を元handleでterminal0まで回収した。新絶対番号248、元数値/保存490、時刻410、undolist191の全状態/counter/元fileが成功。追加の入力待機/マッピング/silent実端末をhistory-report-final-input-stateとして固定binaryで実行し、message suppressionとACK待機が既存入力の再開を妨げないことも確認する。元CIにはこれらが既にあり、corpusや入力は変えない。
+
+- 正式input70325/editing60009/readonly64101/input-state91534も元handleでterminal0まで回収し、全6正式群が完走した。最終監査26404はPASSED_HISTORY_REPORT_COMPONENT_GATES/errors=[]/pending=[]、source680/binary262固定後不変。元193Rust testfile・既存全Python corpus/入力/assert、CIの既存全行/順序、依存、既知差異/人待ちを保持した。Readonly historyの通常完了ACKだけは、保存済みNative206と独立composition/Main44が示す期待へ訂正し、元の本文/履歴/!pending/stale assertをACK後に全て保持した。
+- 最終reviewでCoreの中立metadata/10entry再利用、実headerと仮想番号の区別、absoluteの0原点/完全一致/不在、Ex連続とNormal最新表示、W10背景とglobal抑制/境界、要求ID/現在buffer/入力所有/日時error/stale、ACK時のmessage解除とbar cancel時のcolon保持を確認した。Engineへ時計I/Oは追加せず既存Root formatterを使用する。長いreadonly出力/resize/任意Ex出力混在は今回完了範囲へ含めない。

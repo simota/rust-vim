@@ -37,9 +37,11 @@ impl Editor {
         self.current_input
     }
     pub(super) fn drain_input(&mut self) -> Vec<Effect> {
+        self.activate_history_report();
         let mut effects = Vec::new();
         let mut consumed = 0;
         while consumed < INPUT_QUANTUM
+            && !self.history_report_blocks_input()
             && self.pending_readonly.is_none()
             && self.pending_shell.is_none()
             && self.pending_load.is_none()
@@ -49,6 +51,7 @@ impl Editor {
         {
             consumed += 1;
             self.sync_undo_time();
+            self.activate_history_report();
             let confirming = self.pending_substitute.is_some();
             let reporting = self.history_output.is_some()
                 && !self
@@ -139,6 +142,7 @@ impl Editor {
             }
         }
         if self.input.is_empty()
+            && !self.history_report_blocks_input()
             && self.pending_readonly.is_none()
             && self.pending_clipboard.is_none()
             && self.pending_ex.is_none()
@@ -158,6 +162,7 @@ impl Editor {
             !self.mapping_is_waiting() && !self.input.is_empty()
         };
         if runnable
+            && !self.history_report_blocks_input()
             && self.pending_readonly.is_none()
             && self.pending_shell.is_none()
             && self.pending_load.is_none()
@@ -169,6 +174,7 @@ impl Editor {
             self.input_scheduled = true;
             effects.push(Effect::ContinueInput);
         }
+        self.activate_history_report();
         effects
     }
     pub(crate) fn note_input_source(&mut self, input: QueuedKey) {
@@ -190,6 +196,7 @@ impl Editor {
         if let Some(request) = self.pending_readonly.as_ref().map(|task| task.request) {
             return self.finish_readonly_warning(request, true);
         }
+        self.clear_history_report();
         self.cancel_mapping();
         self.input_silent = false;
         self.message = None;
@@ -240,6 +247,7 @@ impl Editor {
             self.input.clear();
             return vec![Effect::Quit];
         }
+        self.clear_history_report();
         self.readonly_message_preview = None;
         self.message = None;
         if matches!(key, Key::Enter | Key::Char('\r' | '\n' | ' ' | '\x03')) {
@@ -264,8 +272,11 @@ impl Editor {
         if self.message_acknowledgement.is_some() {
             return self.acknowledge_message(key);
         }
-        if self.message.as_deref() != Some(crate::READONLY_WARNING) {
-            self.message = None;
+        if !self.retain_history_message() {
+            self.clear_history_report();
+            if self.message.as_deref() != Some(crate::READONLY_WARNING) {
+                self.message = None;
+            }
         }
         if key == Key::Char('\x03') {
             if self
@@ -525,8 +536,8 @@ impl Editor {
             }
             Command::Repeat { count } => self.repeat_change(count),
             Command::LowercaseVisual { .. } => self.lowercase_visual(),
-            Command::Undo { count } => self.undo_changes(false, count.unwrap_or(1)),
-            Command::Redo { count } => self.undo_changes(true, count.unwrap_or(1)),
+            Command::Undo { count } => self.undo_changes(false, count.unwrap_or(1), false),
+            Command::Redo { count } => self.undo_changes(true, count.unwrap_or(1), false),
             Command::EarlierChange { count } => self.move_history(false, count.unwrap_or(1)),
             Command::LaterChange { count } => self.move_history(true, count.unwrap_or(1)),
             Command::StartSearch {
@@ -570,6 +581,6 @@ impl Editor {
         }
         self.check_pcmark();
         self.finish_change();
-        Vec::new()
+        self.take_history_report_effect("").into_iter().collect()
     }
 }

@@ -17,6 +17,15 @@ pub struct HistoryChange {
     pub saved_cursor: Pos,
     pub cursor_before_start: bool,
     pub cursor_line: usize,
+    pub lines_before: usize,
+    pub lines_after: usize,
+}
+
+/// 適用位置に隣接する実headerの中立な識別情報。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct UndoHeader {
+    pub sequence: usize,
+    pub timestamp: isize,
 }
 
 /// undolistに載せるleafの中立な履歴情報。書式とlocal time変換は呼出側で扱う。
@@ -197,7 +206,28 @@ impl UndoTree {
             node.inverse.push_front(edit.clone());
         }
         for change in lines {
-            if save == crate::UndoSave::Continue
+            let reuse = (save == crate::UndoSave::Save && change.before == 1)
+                .then(|| {
+                    node.lines
+                        .iter()
+                        .enumerate()
+                        .rev()
+                        .take(10)
+                        .take_while(|(_, entry)| {
+                            entry.before == entry.after
+                                && !(entry.before > 1
+                                    && change.at >= entry.at
+                                    && change.at < entry.at + entry.before)
+                        })
+                        .find(|(_, entry)| entry.before == 1 && entry.at == change.at)
+                        .map(|(index, _)| index)
+                })
+                .flatten();
+            if let Some(index) = reuse {
+                let mut entry = node.lines.remove(index);
+                entry.after = change.after;
+                node.lines.push(entry);
+            } else if save == crate::UndoSave::Continue
                 && let Some(previous) = node.lines.last_mut()
                 && change.at >= previous.at
                 && change.at + change.before <= previous.at + previous.after
@@ -280,6 +310,20 @@ impl Buffer {
         self.undo
             .sequence_current
             .unwrap_or_else(|| self.undo_position())
+    }
+    /// undo後は次のredo先、redo後は現在のheaderを返す。leafでは現在地を使う。
+    pub fn undo_header(&self, backwards: bool) -> Option<UndoHeader> {
+        let index = if backwards {
+            self.undo.nodes[self.undo.current]
+                .selected
+                .unwrap_or(self.undo.current)
+        } else {
+            self.undo.current
+        };
+        (index != 0).then(|| UndoHeader {
+            sequence: self.index_sequence(index),
+            timestamp: self.undo.nodes[index].timestamp,
+        })
     }
     /// 現在の本文を作ったheaderの位置。
     pub fn undo_position(&self) -> usize {
@@ -508,6 +552,15 @@ impl Buffer {
             self.target_at_index(index)
         })
     }
+    /// 存在する変更番号だけを解決する。0は再読込後も履歴の原点を指す。
+    pub fn undo_absolute_destination(&self, sequence: usize) -> Option<HistoryTarget> {
+        let index = if sequence == 0 {
+            0
+        } else {
+            self.undo_index(sequence).filter(|&index| index != 0)?
+        };
+        Some(self.target_at_index(index))
+    }
     /// 変更番号の探索結果。原点は空履歴でも解決し、末端の不一致はNoneとなる。
     pub fn undo_sequence_destination(&self, later: bool, count: usize) -> Option<HistoryTarget> {
         let backwards = !later && count != 0;
@@ -675,6 +728,8 @@ impl Buffer {
                 std::mem::swap(&mut change.before, &mut change.after);
             }
         }
+        let lines_before = lines.iter().map(|entry| entry.before).sum();
+        let lines_after = lines.iter().map(|entry| entry.after).sum();
         let empty = if backwards {
             node.empty_before
         } else {
@@ -799,6 +854,8 @@ impl Buffer {
             saved_cursor,
             cursor_before_start,
             cursor_line,
+            lines_before,
+            lines_after,
         }
     }
 }

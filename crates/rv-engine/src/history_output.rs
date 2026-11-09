@@ -273,11 +273,39 @@ impl Editor {
             timestamps,
         }]
     }
+    pub(super) fn show_history_messages(
+        &mut self,
+        preview: crate::readonly_warning::ReadonlyPreview,
+        messages: Vec<String>,
+    ) {
+        self.command_line_echo = None;
+        self.message = None;
+        let mut lines = Vec::new();
+        if let Some(command) = preview.command {
+            lines.push(command);
+        }
+        lines.extend(messages);
+        let background = HistoryBackground {
+            buffer: preview.buffer,
+            cursor: preview.cursor,
+            viewport: preview.viewport,
+        };
+        self.history_output = Some(HistoryOutput::new(
+            lines,
+            self.dimensions().0,
+            self.dimensions().1,
+            background,
+            self.ambiwidth(),
+        ));
+    }
     pub(super) fn finish_history_times(
         &mut self,
         request: RequestId,
         result: Result<Vec<String>, IoError>,
     ) -> Vec<Effect> {
+        if self.history_report_is_request(request) {
+            return self.finish_history_report_time(request, result);
+        }
         if self
             .pending_history_output
             .as_ref()

@@ -2,6 +2,7 @@
 mod file_io_options;
 pub use file_io_options::{BadCharBehavior, Encoding, EncodingPrefix, FileFormat, FileIoOptions};
 mod history_output;
+mod history_report;
 pub use history_output::HistoryOutput;
 mod command_line_echo;
 pub use command_line_echo::{CommandLineEcho, CommandLineEchoCell};
@@ -329,6 +330,8 @@ pub struct Editor {
     ex_handler: Option<std::rc::Rc<dyn ExHandler>>,
     pending_readonly: Option<readonly_warning::PendingReadonly>,
     readonly_message_preview: Option<readonly_warning::ReadonlyPreview>,
+    history_report: Option<history_report::HistoryReport>,
+    readonly_history_lines: Option<Vec<String>>,
     readonly_warned: std::collections::HashSet<BufferId>,
     pending_ex: Option<ex::PendingEx>,
     pending_shell: Option<shell::PendingShell>,
@@ -437,6 +440,8 @@ impl Default for Editor {
             ex_handler: None,
             pending_readonly: None,
             readonly_message_preview: None,
+            history_report: None,
+            readonly_history_lines: None,
             readonly_warned: std::collections::HashSet::new(),
             pending_ex: None,
             pending_shell: None,
@@ -603,6 +608,10 @@ impl Editor {
         self.sync_undo_time();
         let mode = self.mode;
         let mut effects = self.handle_event(event);
+        self.activate_history_report();
+        if let Some(effect) = self.take_history_report_effect("") {
+            effects.push(effect);
+        }
         if self.command_line.is_none() && (self.mode != mode || self.message.is_some()) {
             self.command_line_echo = None;
         }

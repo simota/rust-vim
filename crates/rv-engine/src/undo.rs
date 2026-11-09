@@ -1,4 +1,4 @@
-use crate::Editor;
+use crate::{Editor, history_report::HistoryCounts};
 use rv_core::{HistoryChange, Pos};
 impl Editor {
     /// wall clockは実行ファイルから注入し、engine内で時刻を取得しない。
@@ -15,10 +15,28 @@ impl Editor {
 
     pub fn execute_ex_undo(&mut self) {
         if !self.defer_readonly_ex_undo() {
-            self.undo_changes(false, 1);
+            self.undo_changes(false, 1, true);
         }
     }
 
+    pub fn execute_ex_absolute_undo(&mut self, sequence: usize) -> Result<(), String> {
+        let id = self.windows[self.active_window].buffer;
+        self.buffers[id].close_undo_group();
+        let target = self.buffers[id]
+            .undo_absolute_destination(sequence)
+            .ok_or_else(|| format!("E830: Undo number {sequence} not found"))?;
+        if !self.defer_readonly_absolute_history(target) {
+            self.apply_absolute_history_target(target);
+        }
+        Ok(())
+    }
+    pub(super) fn apply_absolute_history_target(&mut self, target: rv_core::HistoryTarget) {
+        let mut counts = self.move_to_history_target(target.sequence, true);
+        let id = self.windows[self.active_window].buffer;
+        assert!(self.buffers[id].finish_undo_target(target));
+        counts.prefer_absolute_header(self);
+        self.show_history_counts(counts);
+    }
     fn history_cursor(&mut self, change: &HistoryChange) {
         let saved = change.saved_cursor;
         let mut row = change.cursor_line.min(self.buffer().line_count() - 1);
@@ -45,13 +63,15 @@ impl Editor {
         }
         self.windows[self.active_window].cursor = pos;
     }
-    pub(super) fn undo_changes(&mut self, redo: bool, count: u32) {
+    pub(super) fn undo_changes(&mut self, redo: bool, count: u32, ex: bool) {
         let id = self.windows[self.active_window].buffer;
         let count = if !redo && self.buffers[id].undo_group_is_open() {
             1
         } else {
             count
         };
+        let mut counts = HistoryCounts::new(self, ex);
+        let mut applied = false;
         for _ in 0..count {
             let previous = self.windows[self.active_window].context_marks;
             self.set_pcmark();
@@ -62,10 +82,17 @@ impl Editor {
             };
             let Some(notice) = notice else {
                 self.windows[self.active_window].context_marks = previous;
-                self.message = Some("履歴の端です".into());
+                if !applied {
+                    self.report_history_boundary(!redo, ex);
+                }
                 break;
             };
+            counts.add(&notice);
+            applied = true;
             self.history_cursor(&notice);
+        }
+        if applied {
+            self.show_history_counts(counts);
         }
         // Native checks the previous-context mark before mb_adjust_cursor.
         self.check_pcmark();
@@ -73,62 +100,85 @@ impl Editor {
         self.set_cursor(pos);
     }
     pub(super) fn move_history(&mut self, later: bool, count: u32) {
-        self.execute_ex_history(later, usize::try_from(count).expect("history count"));
+        self.execute_history(later, usize::try_from(count).expect("history count"), false);
     }
     pub fn execute_ex_history(&mut self, later: bool, count: usize) {
+        self.execute_history(later, count, true);
+    }
+    fn execute_history(&mut self, later: bool, count: usize, ex: bool) {
         let id = self.windows[self.active_window].buffer;
         self.buffers[id].close_undo_group();
-        if let Some(target) = self.buffers[id].undo_sequence_destination(later, count)
-            && !self.defer_readonly_history(target)
-        {
-            self.apply_history_target(target);
+        if let Some(target) = self.buffers[id].undo_sequence_destination(later, count) {
+            if !self.defer_readonly_history(target) {
+                self.apply_history_target(target, ex);
+            }
+        } else {
+            self.report_history_boundary(!later && count != 0, ex);
         }
     }
     pub fn execute_ex_file_history(&mut self, later: bool, count: usize) {
         let id = self.windows[self.active_window].buffer;
         self.buffers[id].close_undo_group();
-        if let Some(target) = self.buffers[id].undo_file_destination(later, count)
-            && !self.defer_readonly_history(target)
-        {
-            self.apply_history_target(target);
+        if let Some(target) = self.buffers[id].undo_file_destination(later, count) {
+            if !self.defer_readonly_history(target) {
+                self.apply_history_target(target, true);
+            }
+        } else {
+            self.report_history_boundary(!later && count != 0, true);
         }
     }
     pub fn execute_ex_time_history(&mut self, step: isize) {
         let id = self.windows[self.active_window].buffer;
         self.buffers[id].close_undo_group();
-        if let Some(target) = self.buffers[id].find_undo_time_destination(step)
-            && !self.defer_readonly_history(target)
-        {
-            self.apply_history_target(target);
+        if let Some(target) = self.buffers[id].find_undo_time_destination(step) {
+            if !self.defer_readonly_history(target) {
+                self.apply_history_target(target, true);
+            }
+        } else {
+            self.report_history_boundary(step < 0, true);
         }
     }
-    pub(super) fn apply_history_target(&mut self, target: rv_core::HistoryTarget) {
-        self.move_to_history_target(target.sequence);
+    pub(super) fn apply_history_target(&mut self, target: rv_core::HistoryTarget, ex: bool) {
+        let counts = self.move_to_history_target(target.sequence, ex);
         let id = self.windows[self.active_window].buffer;
         assert!(self.buffers[id].finish_undo_target(target));
+        self.show_history_counts(counts);
     }
-    pub(super) fn interrupt_history_target(&mut self, target: rv_core::HistoryTarget) {
+    pub(super) fn interrupt_history_target(
+        &mut self,
+        target: rv_core::HistoryTarget,
+        ex: bool,
+        absolute: bool,
+    ) {
+        let mut counts = HistoryCounts::new(self, ex);
         if self.buffer().undo_step_is_backwards(target.sequence) == Some(true) {
-            self.step_history_target(target.sequence);
+            counts.add(&self.step_history_target(target.sequence));
             self.check_pcmark();
             let pos = self.windows[self.active_window].cursor;
             self.set_cursor(pos);
         }
+        if absolute {
+            counts.prefer_absolute_header(self);
+        }
+        self.show_history_counts(counts);
     }
-    fn step_history_target(&mut self, target: usize) {
+    fn step_history_target(&mut self, target: usize) -> HistoryChange {
         self.set_pcmark();
         let change = self
             .with_context_marks(|buffer| buffer.step_to_undo_sequence(target))
             .expect("existing history target");
         self.history_cursor(&change);
+        change
     }
-    fn move_to_history_target(&mut self, target: usize) {
+    fn move_to_history_target(&mut self, target: usize, ex: bool) -> HistoryCounts {
         let id = self.windows[self.active_window].buffer;
+        let mut counts = HistoryCounts::new(self, ex);
         while self.buffers[id].undo_position() != target {
-            self.step_history_target(target);
+            counts.add(&self.step_history_target(target));
         }
         self.check_pcmark();
         let pos = self.windows[self.active_window].cursor;
         self.set_cursor(pos);
+        counts
     }
 }

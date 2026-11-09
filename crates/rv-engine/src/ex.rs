@@ -32,6 +32,7 @@ pub enum ExWarningPolicy {
 pub enum MessageAcknowledgement {
     ReadonlyInterrupt,
     ReadonlySubstitute,
+    ReadonlyHistory,
     Continue,
     Quit,
 }
@@ -112,6 +113,7 @@ impl Editor {
             || self.pending_save.is_some()
             || self.pending_clipboard.is_some()
             || self.pending_ex.is_some()
+            || self.history_report_is_pending()
             || self.pending_history_output.is_some()
             || self.pending_history_continuation.is_some()
             || self.pending_substitute.is_some()
@@ -211,7 +213,15 @@ impl Editor {
             self.message = Some("前のExコマンドのI/O完了をお待ちください".into());
             return Vec::new();
         }
-        if self.message_acknowledgement != Some(MessageAcknowledgement::ReadonlySubstitute) {
+        if !matches!(
+            self.message_acknowledgement,
+            Some(
+                MessageAcknowledgement::ReadonlySubstitute
+                    | MessageAcknowledgement::ReadonlyHistory
+            )
+        ) && !self.retain_history_message()
+        {
+            self.clear_history_report();
             self.message = None;
         }
         let mut effects = if let Some(handler) = self.ex_handler.clone() {
@@ -236,6 +246,7 @@ impl Editor {
             self.command_line_echo = None;
         }
         effects.splice(0..0, self.clipboard_write_effects());
+        self.activate_history_report();
         effects
     }
 

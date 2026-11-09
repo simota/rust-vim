@@ -200,7 +200,11 @@ fn render_readonly_messages(editor: &Editor, frame: &mut Frame) {
     }
     lines.push(rv_engine::READONLY_WARNING);
     if let Some(ack) = editor.message_acknowledgement() {
-        lines.push(editor.message().unwrap_or(""));
+        if let Some(messages) = editor.readonly_history_messages() {
+            lines.extend(messages.iter().map(String::as_str));
+        } else {
+            lines.push(editor.message().unwrap_or(""));
+        }
         lines.push(
             if ack == rv_engine::MessageAcknowledgement::ReadonlyInterrupt {
                 "Interrupt: Press ENTER or type command to continue"
@@ -208,6 +212,8 @@ fn render_readonly_messages(editor: &Editor, frame: &mut Frame) {
                 "Press ENTER or type command to continue"
             },
         );
+    } else if let Some(messages) = editor.pending_readonly_history_messages() {
+        lines.extend(messages);
     }
     let shift = rows.min(lines.len() as u16 - 1);
     for row in 0..rows {
@@ -238,15 +244,7 @@ fn render_readonly_messages(editor: &Editor, frame: &mut Frame) {
 }
 
 fn render_status(editor: &Editor, frame: &mut Frame) {
-    if matches!(
-        editor.message_acknowledgement(),
-        Some(
-            rv_engine::MessageAcknowledgement::ReadonlyInterrupt
-                | rv_engine::MessageAcknowledgement::ReadonlySubstitute
-        )
-    ) || (editor.message() == Some(rv_engine::READONLY_WARNING)
-        && editor.readonly_warning_command().is_some())
-    {
+    if editor.readonly_messages_active() {
         render_readonly_messages(editor, frame);
         return;
     }
@@ -271,7 +269,8 @@ fn render_status(editor: &Editor, frame: &mut Frame) {
             None
             | Some(
                 rv_engine::MessageAcknowledgement::ReadonlyInterrupt
-                | rv_engine::MessageAcknowledgement::ReadonlySubstitute,
+                | rv_engine::MessageAcknowledgement::ReadonlySubstitute
+                | rv_engine::MessageAcknowledgement::ReadonlyHistory,
             ) => {}
         }
         text

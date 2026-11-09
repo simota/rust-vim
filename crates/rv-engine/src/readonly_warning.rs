@@ -28,6 +28,7 @@ pub(super) enum ReadonlyIntent {
     History {
         target: rv_core::HistoryTarget,
         normal: bool,
+        absolute: bool,
     },
     Delete {
         count: u32,
@@ -85,7 +86,9 @@ impl Editor {
     }
 
     pub fn message_keeps_text_cursor(&self) -> bool {
-        self.pending_readonly.is_none() && self.message.as_deref() == Some(READONLY_WARNING)
+        self.pending_readonly.is_none()
+            && (self.history_message_keeps_text_cursor()
+                || self.message.as_deref() == Some(READONLY_WARNING))
     }
 
     pub(super) fn defer_normal_readonly(&mut self, command: Command) -> Option<Vec<Effect>> {
@@ -104,6 +107,7 @@ impl Editor {
                 ReadonlyIntent::History {
                     target,
                     normal: true,
+                    absolute: false,
                 },
                 true,
             );
@@ -185,6 +189,19 @@ impl Editor {
     }
 
     pub(super) fn defer_readonly_history(&mut self, target: rv_core::HistoryTarget) -> bool {
+        self.defer_readonly_history_kind(target, false)
+    }
+    pub(super) fn defer_readonly_absolute_history(
+        &mut self,
+        target: rv_core::HistoryTarget,
+    ) -> bool {
+        self.defer_readonly_history_kind(target, true)
+    }
+    fn defer_readonly_history_kind(
+        &mut self,
+        target: rv_core::HistoryTarget,
+        absolute: bool,
+    ) -> bool {
         let Some(request) = self.readonly_warning_request() else {
             return false;
         };
@@ -193,6 +210,7 @@ impl Editor {
             ReadonlyIntent::History {
                 target,
                 normal: false,
+                absolute,
             },
             false,
         );
@@ -233,6 +251,21 @@ impl Editor {
         if self.windows[self.active_window].buffer != task.buffer {
             return self.interrupt_input();
         }
+        let report_command = matches!(
+            task.intent,
+            ReadonlyIntent::ExUndo
+                | ReadonlyIntent::History { .. }
+                | ReadonlyIntent::Normal(Command::Undo { .. } | Command::Redo { .. })
+        );
+        let ex_command = !matches!(
+            task.intent,
+            ReadonlyIntent::Normal(_)
+                | ReadonlyIntent::Delete { .. }
+                | ReadonlyIntent::History { normal: true, .. }
+        );
+        let in_global = self.global.is_some();
+        let mut report_background =
+            (report_command && ex_command).then(|| self.capture_readonly_background());
         if interrupted {
             let history = matches!(
                 task.intent,
@@ -244,19 +277,24 @@ impl Editor {
                     | ReadonlyIntent::Delete { .. }
                     | ReadonlyIntent::History { normal: true, .. }
             );
-            let mut preview = None;
+            let mut preview = report_background.take();
+            let mut action_effects = Vec::new();
             match task.intent {
                 ReadonlyIntent::Normal(command) => {
                     if matches!(
                         command,
                         Command::EnterInsert { .. } | Command::Undo { .. } | Command::Redo { .. }
                     ) {
-                        self.execute_normal_command(command);
+                        action_effects.extend(self.execute_normal_command(command));
                     }
                 }
-                ReadonlyIntent::ExUndo => self.undo_changes(false, 1),
-                ReadonlyIntent::History { target, normal } => {
-                    self.interrupt_history_target(target);
+                ReadonlyIntent::ExUndo => self.undo_changes(false, 1, true),
+                ReadonlyIntent::History {
+                    target,
+                    normal,
+                    absolute,
+                } => {
+                    self.interrupt_history_target(target, !normal, absolute);
                     if normal {
                         self.finish_change();
                     }
@@ -269,18 +307,46 @@ impl Editor {
                     preview = Some(self.interrupt_readonly_substitute_confirmation(*task));
                 }
             }
-            let effects = self.interrupt_input();
+            let report = if report_command {
+                self.history_report.take()
+            } else {
+                None
+            };
+            let global_messages = if report_command {
+                self.take_global_history_messages()
+            } else {
+                Vec::new()
+            };
+            let mut effects = action_effects;
+            effects.extend(self.interrupt_input());
+            self.history_report = report;
             if history && !task.after.is_empty() {
                 self.last_command = task.previous_command;
             }
             self.buffers[task.buffer].close_undo_group();
-            if ex {
+            if ex && report_command && self.history_report.is_some() && !in_global {
+                self.attach_readonly_history_report(preview.expect("history background"), true);
+                self.message = Some(READONLY_WARNING.into());
+                self.restore_history_report_message();
+                self.activate_history_report();
+            } else if ex {
                 self.readonly_message_preview = preview;
                 self.message = Some("Interrupted".into());
+                if !global_messages.is_empty() {
+                    let mut messages = global_messages;
+                    messages.push("Interrupted".into());
+                    self.readonly_history_lines = Some(messages);
+                }
                 self.message_acknowledgement =
                     Some(crate::MessageAcknowledgement::ReadonlyInterrupt);
             } else {
                 self.message = Some(READONLY_WARNING.into());
+                if report_command {
+                    self.restore_history_report_message();
+                }
+            }
+            if let Some(effect) = self.take_history_report_effect("") {
+                effects.push(effect);
             }
             return effects;
         }
@@ -289,11 +355,19 @@ impl Editor {
         let result = match task.intent {
             ReadonlyIntent::Normal(command) => Ok(self.execute_normal_command(command)),
             ReadonlyIntent::ExUndo => {
-                self.undo_changes(false, 1);
+                self.undo_changes(false, 1, true);
                 Ok(Vec::new())
             }
-            ReadonlyIntent::History { target, normal } => {
-                self.apply_history_target(target);
+            ReadonlyIntent::History {
+                target,
+                normal,
+                absolute,
+            } => {
+                if absolute {
+                    self.apply_absolute_history_target(target);
+                } else {
+                    self.apply_history_target(target, !normal);
+                }
                 if normal {
                     self.check_pcmark();
                     self.finish_change();
@@ -322,7 +396,16 @@ impl Editor {
                 return self.drain_input();
             }
         };
+        if let Some(background) = report_background {
+            if in_global {
+                self.record_global_history_warning(background);
+            } else {
+                self.attach_readonly_history_report(background, false);
+            }
+        }
         if let Some(effect) = self.take_readonly_warning_effect(&task.after) {
+            effects.push(effect);
+        } else if let Some(effect) = self.take_history_report_effect(&task.after) {
             effects.push(effect);
         } else if self.pending_readonly.is_none() && !task.after.is_empty() {
             effects.extend(self.execute_ex(&task.after));

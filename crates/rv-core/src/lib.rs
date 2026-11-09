@@ -19,7 +19,7 @@ pub use file::{
     SavedMeta, WriteOptions,
 };
 pub use line::{Graphemes, Line};
-pub use undo::{HistoryChange, HistoryTarget, UndoBranch};
+pub use undo::{HistoryChange, HistoryTarget, UndoBranch, UndoHeader};
 
 use ropey::Rope;
 use std::{

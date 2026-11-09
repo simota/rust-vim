@@ -12,6 +12,9 @@ pub(super) struct GlobalFrame {
     warning_background: Option<crate::readonly_warning::ReadonlyPreview>,
     substitutions: usize,
     substituted_lines: usize,
+    history_messages: Vec<String>,
+    history_background: Option<crate::readonly_warning::ReadonlyPreview>,
+    history_warning: bool,
 }
 impl Editor {
     pub fn global_is_active(&self) -> bool {
@@ -110,6 +113,9 @@ impl Editor {
             warning_background: None,
             substitutions: 0,
             substituted_lines: 0,
+            history_messages: Vec::new(),
+            history_background: None,
+            history_warning: false,
         });
         self.input.prepend_action(InputAction::GlobalStep);
         self.input_scheduled = true;
@@ -151,11 +157,52 @@ impl Editor {
                     frame.substituted_lines,
                 )
             });
+            let history = (
+                frame.history_background.take(),
+                std::mem::take(&mut frame.history_messages),
+                frame.history_warning,
+            );
             self.cancel_global();
             if let Some((Some(background), changes, lines)) = report {
                 self.show_readonly_substitute_report(background, changes, lines, false);
             }
+            if let (Some(background), messages, warning) = history
+                && !self.append_history_report_messages(&messages)
+            {
+                if warning {
+                    self.show_readonly_history_messages(background, messages);
+                } else {
+                    self.show_history_messages(background, messages);
+                }
+            }
             Vec::new()
+        }
+    }
+    pub(super) fn take_global_history_messages(&mut self) -> Vec<String> {
+        self.global.as_mut().map_or_else(Vec::new, |frame| {
+            std::mem::take(&mut frame.history_messages)
+        })
+    }
+    pub(super) fn record_global_history_message(&mut self, message: String) {
+        let background = self.capture_readonly_background();
+        if let Some(frame) = self.global.as_mut() {
+            frame.history_messages.push(message.clone());
+            if frame.history_background.is_none() {
+                frame.history_background = Some(background);
+            }
+            self.message = Some(message);
+        }
+    }
+    pub(super) fn record_global_history_warning(
+        &mut self,
+        background: crate::readonly_warning::ReadonlyPreview,
+    ) {
+        if let Some(frame) = self.global.as_mut() {
+            frame.history_warning = true;
+            if frame.history_background.is_none() {
+                frame.history_background = Some(background);
+            }
+            self.message = Some(crate::READONLY_WARNING.into());
         }
     }
     pub(super) fn record_global_substitute(
