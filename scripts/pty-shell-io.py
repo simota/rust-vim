@@ -21,7 +21,10 @@ def run(mode,command,data,status,expected,native):
   def wait(predicate):
    end=time.monotonic()+10
    while not predicate():
-    assert proc.poll() is None and time.monotonic()<end,(native,mode,command,proc.poll(),bytes(raw[-2000:]))
+    if proc.poll() is not None:
+     assert predicate(),(native,mode,command,proc.poll(),bytes(raw[-2000:]))
+     return
+    assert time.monotonic()<end,(native,mode,command,proc.poll(),bytes(raw[-2000:]))
     pump(.02)
   try:
    wait(lambda:b'aaa' in re.sub(rb'\x1b\[[0-?]*[ -/]*[@-~]',b'',raw));os.write(master,(':'+command+' !/usr/bin/python3 '+str(child)+'\r').encode());wait(state.exists)
@@ -64,7 +67,10 @@ for native in [True,False]:
   def wait(p):
    end=time.monotonic()+10
    while not p():
-    assert proc.poll() is None and time.monotonic()<end,bytes(raw[-1500:]);pump(.02)
+    if proc.poll() is not None:
+     assert p(),bytes(raw[-1500:])
+     return
+    assert time.monotonic()<end,bytes(raw[-1500:]);pump(.02)
   try:
    wait(lambda:b'aaa' in re.sub(rb'\x1b\[[0-?]*[ -/]*[@-~]',b'',raw));os.write(master,(':g/[ac]/.w !/usr/bin/python3 '+str(child)+'\r').encode());wait(lambda:b'Press ENTER or type command to continue' in raw);pump(.15);row['calls_before_first_ack']=len(count.read_bytes());row['raw_before']=list(raw);raw.clear();os.write(master,b'\r');pump(.3);row['calls_after_first_ack']=len(count.read_bytes());row['second_prompt']=b'Press ENTER or type command to continue' in raw;row['raw_after']=list(raw)
    if row['second_prompt']:os.write(master,b'\r');pump(.2)

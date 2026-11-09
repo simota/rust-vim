@@ -2,6 +2,8 @@
 
 ## 現在
 
+PTY終了待ち競合を修正した（基点eb0c742）。23待機関数/21scriptを変更し、26実関数/182条件の決定的退行検証が成功。fmt/clippy/1401 Rust・ignore0と変更21scriptの全元PTY corpus（4群88640/28262/28834/84167）が成功。全群を元handleでterminal0まで追跡し、source597と既存39binary hashは固定後不変。待機関数以外のAST、元入力/期待/保存/termios検査と10秒期限、既存CI順序、依存/既知差異/人待ち5件を保持した。監査/tmp/rust-vim-pty-wait-audit.pyはPASSED_PTY_WAIT_RACE_GATES/errors=[]/pending=[]。元の実PTY一過性失敗の原因確定とは分け、正常終了競合の決定的再現だけを修正対象とする。runtime source/binaryはeb0c742と同じで、性能/fuzzを再計測したとは数えない。全goalはactive/PARTIAL、M3-M5/latest clone全CIは未達。
+
 利用不能codec fallbackと任意名所有を実装した（基点f88be385）。Arc所有・Native canonical60/alias61・Root iconv/Unicode builtin・ucs-bom・missing名・通常E213/強制raw・shell/pipeを接続した。正式source596/binary39を固定し、元400を保持した全単位723712・設定28032・名前757・missing48・保存1008・shell1520・128全状態・112MainPTYと既存I/O/codec/bad/++edit/binary/DOS/shell/alias/Japanese/Latin1/意図的保護の回帰が成功。1401 Rust/ignore0・fmt/clippy・全buildも成功。Core25のBOM-only修正後ASan1801秒/8,157,218回、Ex3の同hash1801秒/26,750,653回はartifact0/source/lock不変。I/O runtime fuzzではない。性能100x10/Criterion10は100MB max435.623398ms、input p99最悪1.294201ms、startup max4.056748ms。監査PASSED_UNAVAILABLE_ENCODING_COMPONENT_GATES/errors=[]/pending=[]。全goal active/PARTIAL、file MVP/M3全体・M4/M5/latest clone全CI・リリースは未達。
 
 前段階（f88be385）:
@@ -64,7 +66,7 @@ M0/M1/M2の既存ローカル通過条件を確認済み。再度開いたM1の�
 
 ## 次の作業
 
-次は独立に再現したPTY終了待ち競合（同-pty-wait-race-next-plan.json）を退行検証付きで修正する。その後file MVP/M3の残件を設計とチェックリストへ照合し、残context/typeahead・readonly表示・binary関連設定のうち必須の次項目を選ぶ。今回のcodecの検証だけでfile MVP/M3全体を閉じない。M4/M5と最新commitのclean clone全CI・リリース検証も継続する。
+次はM3の実装済みパーサ項目を既存テスト証拠へ照合して記録し、file MVP/M3の残件を設計とチェックリストへ照合する。残context/typeahead・readonly表示・binary関連設定のうち必須の次項目を選ぶ。今回のcodecの検証だけでfile MVP/M3全体を閉じない。M4/M5と最新commitのclean clone全CI・リリース検証も継続する。
 
 描画/putの全正式runとASanを元handleでterminalへ追跡し、同-native-display-audit.pyはerrors=[]/pending=[]を通過した。この項目をcommitし、次はM3の++bad指定を実装する。Nativeの15入力×5 encoding×5方針の375は/tmp/rust-vim-next-bad-policy-native.py/.jsonへu32本文/option/保存byte/書込error込みで保持した。UTF8 keepはro0で原byteを保存するが、CP932/EUCのkeepはro1や変換失敗もある。ASCII置換/dropと、CP932/EUCの未完suffixでkeepだけを残す挙動も区別する。コマンド所有FileIoOptionsへ追加し、Auto encodingの候補選択を既存のまま保ち、UTF8採用時の末尾修復にも方針を適用する案を同-next-bad-policy-plan.jsonへ保存する。invalid値/大文字KEEP/DROP、read/shell tempfile/pipe/write無視、fullstate/PTY/保存保護は次の実測が必要。binary/++edit/追加codec/readonly遅延/typeahead/context/M3-M5/latest cloneも残し、目標を縮めない。
 
@@ -3606,3 +3608,11 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - 利用不能encodingの最終監査/tmp/rust-vim-unavailable-codec-audit.pyはPASSED_UNAVAILABLE_ENCODING_COMPONENT_GATES/errors=[]/pending=[]。全正式runを元handleでterminalまで追跡しSource596/binary39は固定後不変。新全単位723712/設定28032/名前757/missing48/保存1008/shell1520/128全状態/112MainPTY・関連旧回帰・1401 Rust/全build・100x10性能/Criterion10が成功。原Native480+528は順序と全fieldを保持した。保存の940一致と68設計保護を分け、初回の失敗・一時的な設計違反BF policyは成功へ振り替えていない。生性能同-unavailable-codec-final-performance-samples.json、Criterion同-unavailable-codec-final-bench-proof.json。100MB max435.623398ms、input p99最悪1.294201ms、startup max4.056748ms。旧181testの変更は10fileのownershipだけでinput/assert/コーパス/元CI順序/依存/人待ち5件は維持した。全goal active/PARTIAL。
 
 - 正式旧alias全群の第二50423は元handleでterminal0。読込2020/保存3030/shell3636/BOM228/236全状態/80PTYが通過し、初回と同じedit/JAPAN/nobinも成功した。初回17218は別資料へ保持したまま。最終監査と文書finalizer77864はPASSED/errors=[]/pending=[]でterminal0。次のPTY待機競合修正はこのcodec componentへ混ぜず、component commit後に進める。
+
+### PTY終了待ち競合（eb0c742後）
+
+- 前ターンはcodec対応commit/正式検証を完了したprogressと分類する。coding-debugで同じ原因を検索し、26 callable待機関数中23関数/21scriptで、predicate直後の生存確認が正常終了を拒否する競合を再現した。修正前退行testの最初は46失敗+select stub不足7error（同-pty-wait-red.log）、fixtureだけ修正した第二は46失敗/error0（同-red-second.log）。入力/timeout/既存assertは削っていない。
+- 終了を観測したらpredicateを再確認してからreturnし、条件未成立の終了/10秒期限は引き続きassertする。初回greenは既存1行whileの機械置換でSyntaxErrorとなった（同-green.log）。当該1関数のindentを直した第二は5test/26関数/182条件が成功（同-green-second.log）。終了code0/7の競合、予期しないcode0/7終了、期限切れ、生存中のpump、初期成立を独立に検査する。全21scriptはwait以外のASTがeb0c742と同一。元CI全列に退行test1行だけ追加した。
+- workspace gates57872はfmt/clippy/1401 Rust/ignore0でterminal0。実行コードと39binaryは不変、pure parser/fuzz/性能を新しいruntime検証へ振り替えない。source597を固定し、元の全21PTY scriptを4群88640/28262/28834/84167で追跡する。完走前にsource/binaryを変更しない。
+
+- PTY待機の全4群88640/28262/28834/84167を元handleでterminal0まで追跡した。元21scriptの全corpusは成功し、ソース597/39実行ファイルは不変。最終監査84214はPASSED_PTY_WAIT_RACE_GATES/errors=[]/pending=[]。23関数の外のAST・元コーパス/assert・10秒期限・CI列・依存/人待ちを維持し、現在のruntime/perf/pure parser scopeはeb0c742のhashと同一。以前の実一過性失敗は保持し原因未確定のままとする。

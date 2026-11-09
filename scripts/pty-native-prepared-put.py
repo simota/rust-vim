@@ -20,7 +20,10 @@ def run(family,unit,command,suffix,native):
   def wait(predicate):
    end=time.monotonic()+10
    while not predicate():
-    assert process.poll() is None and time.monotonic()<end,(native,unit,command,process.poll(),bytes(trace[-1000:]));pump(.02)
+    if process.poll() is not None:
+     assert predicate(),(native,unit,command,process.poll(),bytes(trace[-1000:]))
+     return
+    assert time.monotonic()<end,(native,unit,command,process.poll(),bytes(trace[-1000:]));pump(.02)
   try:
    clean=lambda:re.sub(rb'\x1b\[[0-?]*[ -/]*[@-~]',b'',trace)
    wait(lambda:b'base' in clean());trace.clear()

@@ -19,7 +19,10 @@ def run(unit,glyph,suffix,native):
   def wait(predicate):
    end=time.monotonic()+10
    while not predicate():
-    assert proc.poll() is None and time.monotonic()<end,(native,unit,proc.poll(),bytes(trace[-1000:]));pump(.02)
+    if proc.poll() is not None:
+     assert predicate(),(native,unit,proc.poll(),bytes(trace[-1000:]))
+     return
+    assert time.monotonic()<end,(native,unit,proc.poll(),bytes(trace[-1000:]));pump(.02)
   try:
    wait(lambda:b'base' in re.sub(rb'\x1b\[[0-?]*[ -/]*[@-~]',b'',trace));trace.clear();os.write(master,(':edit! ++enc=utf-8 '+str(other)+'\r').encode());wait(lambda:glyph in re.sub(rb'\x1b\[[0-?]*[ -/]*[@-~]',b'',trace));pump(.1)
    rendered=list(trace);os.write(master,b'0lx:wq\r');wait(lambda:proc.poll() is not None)

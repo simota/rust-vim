@@ -19,7 +19,10 @@ def run(kind,profile,binary,native):
   def wait(predicate):
    end=time.monotonic()+10
    while not predicate():
-    assert proc.poll() is None and time.monotonic()<end,(result,bytes(raw[-1500:]));pump(.02)
+    if proc.poll() is not None:
+     assert predicate(),(result,bytes(raw[-1500:]))
+     return
+    assert time.monotonic()<end,(result,bytes(raw[-1500:]));pump(.02)
   try:
    wait(lambda:b'base' in re.sub(rb'\x1b\[[0-?]*[ -/]*[@-~]',b'',raw))
    setup='set shell=/bin/sh '+('nostmp' if kind=='pipe' else 'stmp')+(' nofixeol fileencodings=utf-8,cp932,euc-jp,latin1' if native else '')

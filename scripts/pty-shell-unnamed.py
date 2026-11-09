@@ -19,7 +19,11 @@ def run(native,token,spaces,valid):
     if select.select([master],[],[],min(.02,max(0,end-time.monotonic())))[0]:raw.extend(os.read(master,65536))
   def wait(test):
    end=time.monotonic()+10
-   while not test():assert proc.poll() is None and time.monotonic()<end,(native,token,bytes(raw[-2000:]));pump(.02)
+   while not test():
+    if proc.poll() is not None:
+     assert test(),(native,token,bytes(raw[-2000:]))
+     return
+    assert time.monotonic()<end,(native,token,bytes(raw[-2000:]));pump(.02)
   try:
    wait(lambda:b'~' in raw);os.write(master,(':!/usr/bin/python3 '+str(child)+' '+token+'\r').encode())
    if valid:

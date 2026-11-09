@@ -28,7 +28,10 @@ def run(kind,native):
   def wait(p):
    end=time.monotonic()+10
    while not p():
-    assert proc.poll() is None and time.monotonic()<end,(kind,native,proc.poll(),bytes(raw[-2000:]));pump(.02)
+    if proc.poll() is not None:
+     assert p(),(kind,native,proc.poll(),bytes(raw[-2000:]))
+     return
+    assert time.monotonic()<end,(kind,native,proc.poll(),bytes(raw[-2000:]));pump(.02)
   try:
    wait(lambda:b'aaa' in re.sub(rb'\x1b\[[0-?]*[ -/]*[@-~]',b'',raw));os.write(master,b':set nostmp\r');pump(.15)
    command='w !' if kind=='write-discard' else '%!' if kind=='filter-typeahead' else 'r !'

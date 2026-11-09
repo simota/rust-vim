@@ -22,7 +22,10 @@ def run(kind,encoding,temporary,native):
   def wait(p):
    end=time.monotonic()+10
    while not p():
-    assert proc.poll() is None and time.monotonic()<end,(kind,native,proc.poll(),bytes(raw[-1200:]));pump(.02)
+    if proc.poll() is not None:
+     assert p(),(kind,native,proc.poll(),bytes(raw[-1200:]))
+     return
+    assert time.monotonic()<end,(kind,native,proc.poll(),bytes(raw[-1200:]));pump(.02)
   try:
    wait(lambda:b'base' in re.sub(rb'\x1b\[[0-?]*[ -/]*[@-~]',b'',raw));setup='set shell=/bin/sh '+('stmp' if temporary else 'nostmp')+(' nofixeol fileencodings=utf-8,cp932,euc-jp,latin1' if native else '');os.write(master,(':'+setup+'\r').encode());pump(.15)
    command=('write' if kind=='shell-write' else 'read')+' ++enc='+encoding+' !/usr/bin/python3 '+str(child) if kind.startswith('shell') else 'edit! ++enc='+encoding+' '+str(other)

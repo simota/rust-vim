@@ -18,7 +18,10 @@ def run(case,command,expected,native):
   def wait(predicate):
    end=time.monotonic()+10
    while not predicate():
-    assert proc.poll() is None and time.monotonic()<end,(case,native,proc.poll(),bytes(raw[-3000:]))
+    if proc.poll() is not None:
+     assert predicate(),(case,native,proc.poll(),bytes(raw[-3000:]))
+     return
+    assert time.monotonic()<end,(case,native,proc.poll(),bytes(raw[-3000:]))
     if select.select([master],[],[],.02)[0]:raw.extend(os.read(master,65536))
   def pump_for(duration):
    end=time.monotonic()+duration

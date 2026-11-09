@@ -20,7 +20,10 @@ def run(kind,temporary,native):
   def wait(p):
    end=time.monotonic()+10
    while not p():
-    assert proc.poll() is None and time.monotonic()<end,(kind,native,proc.poll(),bytes(raw[-1000:]));pump(.02)
+    if proc.poll() is not None:
+     assert p(),(kind,native,proc.poll(),bytes(raw[-1000:]))
+     return
+    assert time.monotonic()<end,(kind,native,proc.poll(),bytes(raw[-1000:]));pump(.02)
   try:
    wait(lambda:b'aaa' in re.sub(rb'\x1b\[[0-?]*[ -/]*[@-~]',b'',raw));setup='set shell=/bin/sh '+('stmp' if temporary else 'nostmp')+(' nofixeol' if native else '');os.write(master,(':'+setup+'\r').encode());pump(.15)
    os.write(master,(':'+commands[kind]+'\r').encode())

@@ -28,7 +28,10 @@ def run(native,kind,name,token,expected):
   def wait(test):
    end=time.monotonic()+10
    while not test():
-    assert proc.poll() is None and time.monotonic()<end,(native,kind,token,bytes(raw[-2000:]))
+    if proc.poll() is not None:
+     assert test(),(native,kind,token,bytes(raw[-2000:]))
+     return
+    assert time.monotonic()<end,(native,kind,token,bytes(raw[-2000:]))
     if select.select([master],[],[],.02)[0]:raw.extend(os.read(master,65536))
   try:
    wait(lambda:b'abcdef' in re.sub(rb'\x1b\[[0-?]*[ -/]*[@-~]',b'',raw))
