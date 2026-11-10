@@ -62,6 +62,8 @@ impl Editor {
             return;
         }
         if let Some(mut recording) = self.recording.take() {
+            self.command_line_redraw_generation =
+                self.command_line_redraw_generation.wrapping_add(1);
             self.command_line_echo = None;
             if let Some(start) = self.current_record_start {
                 recording.keys = recording.keys.slice(0..start);

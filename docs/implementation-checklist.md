@@ -213,7 +213,9 @@
 ### Exコマンド
 
 - [ ] ファイル: `:w`, `:q`, `:wq`, `:e`, `:r`
-- [x] 正常editのfile報告（元の通常/負semicolon復帰2を前置に保ち、形式・空/BOM・noeol・readonly解除/access・未作成fileの追加10、幅40/20/同80のresize3、計15Main/Native対。filename/flag/行数/元byte数・本文cursor・省略/消去と保存/元file/端末復元を比較。新Engine10を含む1773Rust/全8gate、803file/実entry41本固定の24群成功と、実時刻だけ固定した旧UI群の成功を照合。初回UIの経過秒数0対1のredを保存し、旧44条件/全画面/400ms遅延assertを保持。初期openや他の待機/resizeとfile MVP/M3全体は未完了）
+- [x] 正常editのfile報告（元の通常/負semicolon復帰2を前置に保ち、形式・空/BOM・noeol・readonly解除/access・未作成fileの追加10、幅40/20/同80のresize3、計15Main/Native対。filename/flag/行数/元byte数・本文cursor・省略/消去と保存/元file/端末復元を比較。新Engine10を含む1773Rust/全8gate、803file/実entry41本固定の24群成功と、実時刻だけ固定した旧UI群の成功を照合。初回UIの経過秒数0対1のredを保存し、旧44条件/全画面/400ms遅延assertを保持。設定で本文/名前を作る起動経路や他の待機/resizeとfile MVP/M3全体は未完了）
+- [x] 初期file loadの成功報告（新Engine11/View2、元の形式・HOME/cwd・幅/同寸法WINCH15に記録終了2を追加した17Main/Native対。buffer名/実pathと報告の引数元表記を分離し、低水準openの無表示・診断優先・件数/本文cursor・保存/元file/復元を検証。記録終了の再描画世代でbatch中の古い報告復活を修正。1786Rust/全8gate、807hash/実entry41本固定で25群成功と、完了prompt待ちを追加したread15成功を照合。旧本体baseline15/最初のmacro赤1・採取競合赤1・保存通知Timeout2回も原記録へ保持。設定で本文/名前を作る起動経路・Esc直後の既存表示差・file MVP/M3全体は未完了）
+- [ ] 初期open後のi+Esc直後のモード表示（追加lifetime観測の150ms時点でNative空footer対Root -- INSERT --。旧464c55c本体でも同差を再現したため、報告追加の回帰とは分ける。保存/元file/端末復元は一致し、時間経路の診断は未完了）
 - [x] readonly権限の読込結果への所有とbuffer-local設定（109読込/52保存/8MainPTY、新10Rust。E45/コピー/強制解除・失敗/古い要求・物理save guardを検証。W10の全編集境界はファイル全体の残件）
 - [x] Normal基本経路のW10編集前停止（x/Insert開始/u/Ctrl-R/g-。新14Engine+1View、13Main/Native PTY対・6画面対・4typeahead観測。1002ms待機、SIGINT中断/SIGQUIT再開、警告済み/reset・入力源・表示/cursorを検証。空履歴のu/Ctrl-R/g-を検証し、保存済みg-/g+のSIGINTは下の状態適用項目で検証し、u/redoの履歴情報footerは残件。他のNormal/Ex/read/filter等とファイルMVP全体は未完了）
 - [x] Ex置換のW10保存前停止（通常/複数行/結合/確認付き、bar/global/mapping、既定reportと80×24のACK表示。新23Rust・60全状態・30Main/Native PTY対、元置換963/確認480/global969/Normal1288/mapping591、拡張UTF8置換2890/原byte3920を検証。print/可変report/長い出力/resizeとW10全体は未完了）

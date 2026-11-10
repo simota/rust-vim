@@ -11,10 +11,10 @@ for ro, label, resize, response in [(False,'wider',(24,120),b'q'),(False,'shorte
  def ack(screen):return b'\r' if 'Press ENTER' in screen['rows'][-1] else b'q' if '-- More --' in screen['rows'][-1] else b''
  steps=[resize]+ ([(30,80)] if label=='repeat-height-j' else [(24,120)] if label=='repeat-width-j' else [])+[response,ack,b'\x0c']
  if label=='resize-after-j':steps=[resize,response,(24,80),b'q',b'\x0c']
- row={'label':label}
- for k,n in [('native',True),('rust',False)]:row[k]=r.observe(case,b'',n,following=steps,ready=lambda screen:'-- More --' in screen['rows'][-1])
- row['differences']=[k for k in ['saved','source','exit','restored','during','post','acknowledged','following'] if row['native'][k]!=row['rust'][k]]
  completed=min(40,23-int(ro)+(resize[0]-1 if response==b' ' else 1 if response==b'j' else 0))
+ row={'label':label}
+ for k,n in [('native',True),('rust',False)]:row[k]=r.observe(case,b'',n,following=steps,ready=lambda screen:'-- More --' in screen['rows'][-1],following_ready={b' ':lambda screen:'Press ENTER' in screen['rows'][-1]} if response==b' ' and completed==40 else None)
+ row['differences']=[k for k in ['saved','source','exit','restored','during','post','acknowledged','following'] if row['native'][k]!=row['rust'][k]]
  expected=b''.join(f'a{i:02}\n'.encode()+(b'added\n' if i<completed else b'') for i in range(40))
  for key in ['native','rust']:
   assert bytes(row[key]['saved'])==expected and bytes(row[key]['source'])==original

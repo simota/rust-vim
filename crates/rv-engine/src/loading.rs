@@ -25,7 +25,15 @@ pub(super) struct PendingLoad {
     effective_binary: bool,
 }
 impl Editor {
-    /// 通常editの成功情報が現在のmessageを所有しているか。
+    /// Rootが取得したHOMEを、表示するfile名の短縮に使う。
+    pub fn set_home_directory(&mut self, home: Option<PathBuf>) {
+        self.home_directory = home;
+    }
+    /// 起動引数の元表記を、buffer名とは別に成功報告へ渡す。
+    pub fn set_startup_file_report_name(&mut self, name: Option<PathBuf>) {
+        self.startup_file_report_name = name;
+    }
+    /// editまたは初期openの成功情報が現在のmessageを所有しているか。
     pub fn edit_file_report_visible(&self) -> bool {
         self.edit_file_report
             .as_ref()
@@ -479,9 +487,29 @@ impl Editor {
         let succeeded = result.is_ok();
         match result {
             Ok(loaded) => {
-                let edit_report = pending.edit.then(|| {
+                let edit_report = (pending.edit || pending.startup).then(|| {
+                    let report_path = if pending.startup {
+                        self.startup_file_report_name
+                            .as_ref()
+                            .unwrap_or(&pending.path)
+                    } else {
+                        &pending.path
+                    };
+                    let name = self
+                        .home_directory
+                        .as_ref()
+                        .filter(|home| !home.as_os_str().is_empty())
+                        .and_then(|home| report_path.strip_prefix(home).ok())
+                        .map(|tail| {
+                            if tail.as_os_str().is_empty() {
+                                "~".into()
+                            } else {
+                                format!("~/{}", tail.display())
+                            }
+                        })
+                        .unwrap_or_else(|| report_path.display().to_string());
                     let Some(meta) = loaded.meta.as_ref() else {
-                        return format!("\"{}\" [New]", pending.path.display());
+                        return format!("\"{name}\" [New]");
                     };
                     let empty = loaded.is_empty_file();
                     let count = if empty {
@@ -504,13 +532,7 @@ impl Editor {
                     if !flags.is_empty() {
                         flags.push(' ');
                     }
-                    format!(
-                        "\"{}\" {}{}L, {}B",
-                        pending.path.display(),
-                        flags,
-                        count,
-                        meta.len
-                    )
+                    format!("\"{}\" {}{}L, {}B", name, flags, count, meta.len)
                 });
                 let original = pending.buffer;
                 let known = self.find_named_buffer(&pending.path);

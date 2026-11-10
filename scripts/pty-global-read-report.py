@@ -30,7 +30,7 @@ def plain(raw):
     return re.sub(rb'\x1b\[[0-?]*[ -/]*[@-~]', b'', raw)
 
 
-def observe(case, signal_byte, native, following=(), ready=None, startup_ready=None, terminal_codes=()):
+def observe(case, signal_byte, native, following=(), ready=None, startup_ready=None, terminal_codes=(), following_ready=None):
     label, original, prelude, command = case[:4]
     warning_expected = len(case) == 4 or case[4]
     answers = after = b''
@@ -173,6 +173,8 @@ def observe(case, signal_byte, native, following=(), ready=None, startup_ready=N
                     keys = keys(screen())
                 os.write(master, keys)
                 pump(.25)
+                if following_ready is not None and keys in following_ready:
+                    wait(lambda: following_ready[keys](screen()))
                 subsequent.append({'keys': list(keys), 'screen': screen()})
             os.write(master, (':wq! ++enc=utf-8 ' + str(saved) + '\r').encode())
             wait(lambda: process.poll() is not None)
