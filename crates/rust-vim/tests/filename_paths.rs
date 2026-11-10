@@ -1,6 +1,30 @@
 use rust_vim::fileio::absolute_filename;
 use std::{fs, path::Path};
 
+fn write_executable_fixture(path: &Path, bytes: &[u8]) {
+    use std::{
+        io::Write,
+        process::{Command, Stdio},
+    };
+    // Parallel Command::spawn calls can inherit a parent's writable script FD
+    // before exec closes it. Keep the writer in its own process to avoid ETXTBSY.
+    let mut writer = Command::new("/bin/sh")
+        .args(["-c", "cat > \"$1\" && chmod 755 \"$1\"", "fixture"])
+        .arg(path)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    writer.stdin.take().unwrap().write_all(bytes).unwrap();
+    let output = writer.wait_with_output().unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+}
+
 #[test]
 fn absolute_names_follow_existing_parents_but_preserve_missing_components() {
     let temp = tempfile::tempdir().unwrap();
@@ -417,18 +441,13 @@ fn configured_command_flags_preserve_argument_boundaries_and_raw_bytes() {
     use rust_vim::fileio::{
         ExpansionControl, ExpansionShell, resolve_ex_filename_pattern_with_shell,
     };
-    use std::{
-        ffi::OsStr,
-        os::unix::{ffi::OsStrExt, fs::PermissionsExt},
-    };
+    use std::{ffi::OsStr, os::unix::ffi::OsStrExt};
     let temp = tempfile::tempdir().unwrap();
     let shell = temp.path().join("record-sh");
-    fs::write(
+    write_executable_fixture(
         &shell,
         b"#!/bin/sh\nprintf '%s\\0' \"$@\" > argv\nprintf 'candidate\\n'\n",
-    )
-    .unwrap();
-    fs::set_permissions(&shell, fs::Permissions::from_mode(0o755)).unwrap();
+    );
     for (flags, expected) in [
         (
             b"-c  -e".as_slice(),
@@ -470,10 +489,8 @@ fn configured_command_flags_preserve_argument_boundaries_and_raw_bytes() {
 }
 
 fn quoted_shell_recorder(directory: &Path) -> std::path::PathBuf {
-    use std::os::unix::fs::PermissionsExt;
     let program = directory.join("quote-wrapper-sh");
-    fs::write(&program, b"#!/bin/sh\nfor argument in \"$@\"; do last=$argument; done\nprintf '%s' \"$last\" > command\nexec /bin/sh \"$@\"\n").unwrap();
-    fs::set_permissions(&program, fs::Permissions::from_mode(0o755)).unwrap();
+    write_executable_fixture(&program, b"#!/bin/sh\nfor argument in \"$@\"; do last=$argument; done\nprintf '%s' \"$last\" > command\nexec /bin/sh \"$@\"\n");
     program
 }
 fn assert_quoted_temporary_output_removed(directory: &Path) {
@@ -560,15 +577,13 @@ fn shell_option_parses_quoted_executable_and_extra_arguments() {
     use rust_vim::fileio::{
         ExpansionControl, ExpansionShell, resolve_ex_filename_pattern_with_shell,
     };
-    use std::{ffi::OsString, os::unix::fs::PermissionsExt};
+    use std::ffi::OsString;
     let temp = tempfile::tempdir().unwrap();
     let executable = temp.path().join("shell with space-sh");
-    fs::write(
+    write_executable_fixture(
         &executable,
         b"#!/bin/sh\nprintf '%s\\0' \"$@\" > argv\nprintf 'candidate\\n'\n",
-    )
-    .unwrap();
-    fs::set_permissions(&executable, fs::Permissions::from_mode(0o755)).unwrap();
+    );
     let mut command = OsString::from("\"");
     command.push(&executable);
     command.push("\" -e \"argument with space\"");
