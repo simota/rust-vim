@@ -65,3 +65,28 @@ fn interactive_jumps_match_native_valid_screen_viewports() {
         );
     }
 }
+
+#[test]
+fn quitting_a_full_message_page_uses_native_jump_geometry() {
+    let mut editor = Editor::with_text(
+        (0..53)
+            .map(|row| format!("L{row:02}"))
+            .collect::<Vec<_>>()
+            .join("\n"),
+    );
+    editor.handle(Event::Resize { cols: 80, rows: 24 });
+    let mut renderer = Renderer::default();
+    renderer.prepare_interactive(&mut editor);
+    let mut frame = Frame::new(80, 24);
+    renderer.render(&editor, &mut frame);
+    editor.show_output(vec!["message".into(); 24]);
+    editor.set_cursor(rv_core::Pos { line: 45, byte: 0 });
+    renderer.prepare_interactive(&mut editor);
+    renderer.render(&editor, &mut frame);
+    assert!(editor.history_output().unwrap().more());
+    editor.handle(Event::Key(Key::Char('q')));
+    renderer.prepare_interactive(&mut editor);
+    renderer.render(&editor, &mut frame);
+    assert_eq!(editor.presentation_viewport(), (30, 0));
+    assert_eq!(frame.cursor(), Some((0, 15)));
+}

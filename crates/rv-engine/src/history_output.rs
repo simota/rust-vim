@@ -28,6 +28,7 @@ pub struct HistoryOutput {
     page_end: usize,
     help: bool,
     interrupted: bool,
+    streaming: bool,
     ambiwidth: crate::Ambiwidth,
 }
 impl HistoryOutput {
@@ -38,7 +39,9 @@ impl HistoryOutput {
         &self.lines
     }
     pub fn prompt(&self) -> &'static str {
-        if !self.more() && self.interrupted {
+        if self.streaming && !self.more() {
+            ""
+        } else if !self.more() && self.interrupted {
             "Interrupt: Press ENTER or type command to continue"
         } else if !self.more() {
             "Press ENTER or type command to continue"
@@ -97,6 +100,7 @@ impl HistoryOutput {
             page_end,
             help: false,
             interrupted: false,
+            streaming: false,
             ambiwidth,
         }
     }
@@ -104,6 +108,40 @@ impl HistoryOutput {
         self.raw_lines.extend(lines);
         self.lines = Self::wrap(&self.raw_lines, columns, self.ambiwidth);
         self.shown = self.lines.len().min(self.page_end);
+    }
+    pub(super) fn for_read_messages(
+        preview: &crate::readonly_warning::ReadonlyPreview,
+        messages: &[String],
+        columns: u16,
+        rows: u16,
+        ambiwidth: crate::Ambiwidth,
+    ) -> Self {
+        let background = HistoryBackground {
+            buffer: Buffer::from_snapshot(preview.buffer.snapshot()),
+            cursor: preview.cursor,
+            viewport: preview.viewport,
+        };
+        let lines = preview.command.iter().chain(messages).cloned().collect();
+        let mut output = Self::new(lines, columns, rows, background, ambiwidth);
+        output.reuse_read_screen = true;
+        output.streaming = true;
+        output
+    }
+    pub(super) fn update_read_messages(
+        &mut self,
+        command: Option<&str>,
+        messages: &[String],
+        columns: u16,
+        complete: bool,
+    ) {
+        self.raw_lines = command
+            .into_iter()
+            .map(str::to_owned)
+            .chain(messages.iter().cloned())
+            .collect();
+        self.lines = Self::wrap(&self.raw_lines, columns, self.ambiwidth);
+        self.shown = self.lines.len().min(self.page_end);
+        self.streaming = !complete;
     }
     pub(super) fn set_ambiwidth(&mut self, width: crate::Ambiwidth, columns: u16, rows: u16) {
         self.ambiwidth = width;
@@ -137,6 +175,24 @@ pub(super) struct HistoryContinuation {
     previous_command: Option<String>,
 }
 impl Editor {
+    pub fn defer_paged_ex(&mut self, command: &str) -> bool {
+        if !self
+            .history_output
+            .as_ref()
+            .is_some_and(|output| output.more())
+        {
+            return false;
+        }
+        if !command.is_empty() {
+            self.pending_history_continuation = Some(HistoryContinuation {
+                command: command.into(),
+                input: self.current_input,
+                silent: self.input_silent,
+                previous_command: self.last_command.clone(),
+            });
+        }
+        true
+    }
     pub fn show_output(&mut self, lines: Vec<String>) {
         let lines = lines
             .iter()
@@ -439,7 +495,8 @@ impl Editor {
                 };
             }
             if matches!(key, Key::Char('q' | ':' | '\x03') | Key::Escape) {
-                self.history_restore_viewport = Some(output.background.viewport);
+                self.history_restore_viewport = None;
+                self.set_viewport(output.background.viewport.0, output.background.viewport.1);
                 self.cancel_history_command();
                 self.cancel_normal();
                 self.cancel_global();

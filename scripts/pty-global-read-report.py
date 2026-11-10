@@ -125,6 +125,8 @@ def observe(case, signal_byte, native, following=(), ready=None):
             acknowledged = screen()
             subsequent = []
             for keys in following:
+                if callable(keys):
+                    keys = keys(screen())
                 os.write(master, keys)
                 pump(.25)
                 subsequent.append({'keys': list(keys), 'screen': screen()})

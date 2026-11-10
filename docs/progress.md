@@ -2,6 +2,10 @@
 
 ## 現在
 
+短いglobal read/printの協調ページングを検証完了（基点27a7bac）。file/printの出力種別を追跡し、物理ページ超過時に次のGlobalStepとEx continuationを保留する。q/Ctrl-Cは残りを取消し、SPACEは現在のページ位置から再開する。More取消はACK用の最小scroll復帰を使わず、対話用jump規則でcursor/EOFを表示する。新Ex2/16条件・View1、元24+後続delete4+undo6のMain/Native34対77515が成功。最新全8gate17688は1616Rust/失敗0/ignore0。旧UI104対27726・read系60対/意味1071条件89057・undolist42入力/208全画面21399も全て元handle terminal0。合計Main/Native198対と別undolist描画42入力が一致した。監査はPASSED_GLOBAL_READ_PAGING_COMPONENT_GATES/errors=[]/pending=[]、旧oracle/CI行順序・Core/View/Main本体/依存を保持。別観測でOS SIGINT時にRootがexit=-2となる未修正問題を発見し、明示[ ]へ追加した。Nativeは信号直後Moreを保ち次のq/SPACEで残りglobalを止めるため、次は通常signalの所有と入力時の中断消費を修正する。任意幅/resize/長い行/その他混在・M3-M5/latest clean clone releaseも未完了で全goal active/PARTIAL。性能/fuzzの新計測とは数えない。
+
+前段（27a7bac、連続readの既定上書き）:
+
 連続global file readの既定message上書きとnoroの正味件数ACKを検証完了（基点d852b08）。成功file報告を区別して連続分だけを上書きし、noroは変更前背景と最後のfilenameから正味件数付きACKを作る。新Ex1/18条件は本文・警告回数・一度のundoとreport境界を検証。最新全8gate32391は1613Rust/失敗0/ignore0、固定binaryの新Main/Native18対40921と旧UI102対・意味1071条件の77698は全て元handle terminal0。全24行/cursor・ACK/Ctrl-L/undo・元file/保存/端末復元が一致した。旧observerの任意ready以外のASTと旧CI行順序を保ち、新18対をCI登録した。監査はPASSED_REPEATED_READ_COMPONENT_GATES/errors=[]、source676/主要binary3の固定hash一致。More必須という最初の仮説と完了待機fixtureの誤りは下記へ保存した。一般のMore中断/混在/任意幅/resize・M3-M5/latest clean clone releaseは未完了、全goal active/PARTIAL。性能/fuzzの新計測とは数えない。
 
 前段（d852b08、後続表示キャッシュ）:
@@ -4359,3 +4363,21 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - 回帰runner77698は元strict15・cache25・通常undo2・診断read36・read/filter24のUI102対とread/filter意味102・global969を全て元handle terminal0で完走した。final18の40921もterminal0。全8gate32391/1613Rustと合わせ、今回の固定binaryで実端末120対・意味1071条件を検証した。正味件数の旧Ex96条件も全Rust内で成功。最初のfixture/compile/parse誤りは失敗記録のまま残す。
 - /tmp/rust-vim-repeated-read-frozen.json・audit.py/.jsonと各PTY archiveへsource676/主要binary3・全観測・元runner metadataを保存。監査はPASSED_REPEATED_READ_COMPONENT_GATES/errors=[]。旧testfile/旧observerのAST・元CI行順序・Core/View/Main・依存・人待ち/既知差異を保持した。Native sourceの既定shortmessとmsgmoreを設計書へ反映し、過去のACK4差の記述を実装済みの表示キャッシュへ更新した。AST parse/bash -n/diff --check成功、hooksPath未設定/有効default hookなし/既存identityを確認し、hooks/configは変更しない。確認済みの連続read項目だけ[x]へ追加する。
 - 次はfile readとprint等の混在で、本物のMoreが発生する最小入力を固定Native実端末で確定する。成立を観測する前にページングを仮定せず、More中q/SIGINT/resizeが残りのglobal実行・保存本文・一度のundoへどう作用するかを確認する。今回の既定shortmess/80×24/純粋な連続file read18条件を一般化しない。M3-M5/latest clean clone releaseを含む全goalはactive/PARTIAL、性能/fuzzの新計測とは数えない。
+
+### global read/printの協調ページング（作業中）
+
+- 基点27a7bac、前goal turnは修正commitと全gate/回帰を完了したprogress。read-print-probe4（45217 terminal0）は`:g/^a/read other|p`で本物のMoreを再現した。30行から開始しMoreへqを入力すると、Native保存はnoro53行/ro52行（23/22回read）、Rootは両方60行。Rootはprintをhistoryへ記録せずfile報告を最後にまとめるため、Moreも途中停止も起きない。/tmp/rust-vim-global-read-print-probe.jsonへ全frame/保存/入力を保持。
+- Native単独read-print-native12（5362 terminal0）はro/noro×1/2/22/23/24/30回を観測。最後のprintは次のfile報告に上書きされるが、それ以前のfile報告は残る。noro23/ro22回readの後、次のprintの改行で23表示行を超え、本文適用済みの状態で停止する。noro22回は全read後、printを含む23行に正味件数報告を加える時点でMoreとなる。固定fileio.cのmsg_scroll保存/復元とglobal終端msgmoreを根拠に、file/printの実際の出力種別を追跡する。command文字列の判定では分岐しない。
+- 新Ex global_read_pagingのread-paging-unit-redは2回read時のprint付きhistory_output欠落で有効red。30回のread数23/22とq後本文/一度のundoも同じテストへ含めた。次はFrameでfile/printの末尾種別とページ開始を持ち、23物理行を超えた出力時点で既存HistoryOutputへ接続する。次のGlobalStepとprint後のEx continuationを保留し、既存More応答で継続/取消する。SPACE後はページ位置を保持して出力を更新し、global終端で正味件数を追加する。本文のTransactionとundo、W10待機、既存純粋read18条件は保つ。混在/幅/resize一般とM3-M5/latest clean clone releaseは未完了のまま検証を続ける。
+
+- read-print-responses4（4424 terminal0）はSPACEで全30read/ACK、Ctrl-Cでqと同じ23/22readで停止することを確認。read-print-delete-native4（79489 terminal0）は`read|p|d`のMore中qで現在の追加1行だけが残り、SPACEで後続deleteと残りのglobalが再開して元30行へ戻ることを確認した。Ex continuationの保留は新Ex2本目へ常設した。
+- 初回実装の新Ex1/純粋read18/旧正味96はread-paging-unit-green（90763 terminal0）、応答12条件は41034 terminal0、後続delete4条件は51148 terminal0。初回全8gate36838もterminal0。ただし候補PTY24の94220は4条件（ro/noroの30行×q/Ctrl-C）の中断後表示位置だけが異なりterminal1。全24組の独立保存byte/元file/復元と中断read数は一致した。/tmp/rust-vim-global-read-paging-candidate24.jsonへ保存する。失敗を通過へ書き換えない。
+- 表示差はNative top30/cursor15に対してRoot top23/cursor22（noro）で、Ctrl-L後も残る。Native move.cのscroll_cursor_bot/halfwayと既存Viewのinteractive_viewportが持つ遠距離jump規則に対応する。More取消にACK用のhistory_restore_viewportを使うため、その規則を迂回していた。新Viewのmore-quit-viewport-redは同じ30対23の有効red。More取消は元viewportを設定して通常の対話jump規則へ返し、ACKの最小scroll復帰を保持する。more-quit-viewport-green（97714 terminal0）は既存interactive全条件と新1件で成功した。全8gate followupと元24+後続delete4+undo6の34対を再検証する。
+
+- 追加のread-paging-sigint-probe2（3837 terminal1）は、More中へOS SIGINTを直接送信した。Native noroはMoreを表示したままで次のqへ応答し53行を保存したが、Rootはsignal 2で終了（exit=-2）しsavedが作られない。これは今回のCtrl-Cキー入力34対の成功と区別する。/tmp/rust-vim-read-paging-sigint-unexpected.jsonへRootの元raw/exit、/tmp/rust-vim-read-paging-sigint-probe2.jsonへ採取済みNative観測を保存。今回の新34対/8gateの成功へ振り替えず、OS SIGINTの所有と既存signal待機の範囲を切り分ける次の優先残件とする。RootのI/O/signal処理は現componentでは変更していない。
+
+- read-paging-sigint-native4（90961 terminal0）はro/noro×SIGINT後q/SPACEの4Native観測を追加した。OS SIGINT直後はMore画面が残るが、次のqだけでなくSPACEでも残りglobalを再開せず、23/22readで停止しACKなしで本文へ戻る。Ctrl-Cキーを即時注入するだけでは信号直後のMore保持を再現できない。/tmp/rust-vim-read-paging-sigint-native4.jsonへ各phase/保存byteを保存。次のRoot修正は待機中のシグナル所有と次の入力時の中断消費をこの証拠へ合わせ、単純なSIG_IGNやSPACEで全readを再開する挙動で回避しない。
+
+- 最終followup全8gate17688は1616Rust/失敗0/ignore0、最終34対77515は元24の全入力/phase/24行/cursorを保持して後続delete4・undo6も一致。旧UI27726は純粋read18・strict15・cache25・通常undo2・history44の104Main/Native対、read回帰89057は診断read36・read/filter24の60対と意味102/global969の1071条件を全て元handle terminal0で完走。既存undolistの21399は42入力/208全画面と端末復元が一致した。全8gateとこれらは修正後の固定source/binaryで検証し、途中のPTY24失敗は別archiveへ保持する。
+- /tmp/rust-vim-read-paging-frozen.json・audit.py/.jsonは旧observerへのcallable応答2行以外のAST、旧interactive_viewport全oracle、既存CI行順序、Core/View/Main本体・依存・人待ち/既知差異を保持した。最終監査はPASSED_GLOBAL_READ_PAGING_COMPONENT_GATES/errors=[]/pending=[]。OS SIGINTのRoot exit=-2とNative4の証拠をresidualsへ明示し、この未修正を成功へ混ぜない。AST parse/bash -n/diff --check成功、hooksPath未設定/有効default hookなし/既存identityを確認。hooks/configは変更しない。新34対をCI登録し、短いキー入力Moreの項目だけ[x]、OS SIGINTは[ ]へ追加した。
+- 次の優先項目はMore中のOS SIGINT。Rootの既存readonly_warning.rsとshell.rsのsigaction所有を調査し、Nativeの「信号直後はMoreを保ち、次の入力でglobalを中断」を再現する。W10のINT/QUIT待機とshell子の既存signal境界を保つ。signal 2を無視してSPACEで全readを再開したり、Ctrl-Cキーの成功で置き換えたりしない。残る幅/resize・長い行・その他混在、M3-M5とlatest clean clone releaseを含め全goal active/PARTIAL。

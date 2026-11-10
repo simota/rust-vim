@@ -282,6 +282,8 @@ impl Editor {
         if numbered {
             text = format!("{:>3} {text}", row + 1);
         }
-        self.report_message(text);
+        if !self.record_global_read_print(&text) {
+            self.report_message(text);
+        }
     }
 }

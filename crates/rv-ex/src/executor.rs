@@ -188,6 +188,9 @@ impl Executor {
                 cursor.byte = 0;
                 editor.set_cursor(cursor);
                 editor.report_current_line(false, false);
+                if editor.defer_paged_ex(remaining) {
+                    return Ok(Vec::new());
+                }
                 input = remaining;
                 resolved.clear();
                 continue;

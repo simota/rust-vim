@@ -2,6 +2,12 @@ use crate::{
     BufferId, Editor, Effect, Key, KeySource, OptionValue, QueuedKey, input_queue::InputAction,
 };
 use rv_core::Pos;
+#[derive(Clone, Copy)]
+enum GlobalHistoryTail {
+    Other,
+    FileRead,
+    ReadPrint,
+}
 pub(super) struct GlobalFrame {
     buffer: BufferId,
     command: String,
@@ -20,7 +26,8 @@ pub(super) struct GlobalFrame {
     file_read_complete: bool,
     file_read_background: Option<crate::readonly_warning::ReadonlyPreview>,
     file_read_message: Option<String>,
-    last_history_was_file_read: bool,
+    history_tail: GlobalHistoryTail,
+    paging_started: bool,
 }
 impl Editor {
     pub fn global_is_active(&self) -> bool {
@@ -127,7 +134,8 @@ impl Editor {
             file_read_complete: false,
             file_read_background: None,
             file_read_message: None,
-            last_history_was_file_read: false,
+            history_tail: GlobalHistoryTail::Other,
+            paging_started: false,
         });
         self.input.prepend_action(InputAction::GlobalStep);
         self.input_scheduled = true;
@@ -178,6 +186,7 @@ impl Editor {
             let line_delta =
                 self.buffers[frame.buffer].line_count() as isize - frame.original_lines as isize;
             let file_read_complete = frame.file_read_complete;
+            let paging_started = frame.paging_started;
             let read_report = self
                 .readonly_read_report
                 .as_ref()
@@ -219,15 +228,24 @@ impl Editor {
                 self.message_acknowledgement =
                     Some(crate::MessageAcknowledgement::ReadonlySubstitute);
             }
-            if let (Some(background), messages, warning, interrupted) = history
-                && !self.append_history_report_messages(&messages)
-            {
-                if warning {
-                    self.show_readonly_history_messages(background, messages);
-                } else {
-                    self.show_history_messages(background, messages);
+            if let (Some(background), messages, warning, interrupted) = history {
+                if paging_started {
                     if let Some(output) = self.history_output.as_mut() {
-                        output.reuse_read_screen = file_read_complete;
+                        output.update_read_messages(
+                            background.command.as_deref(),
+                            &messages,
+                            self.cols,
+                            true,
+                        );
+                    }
+                } else if !self.append_history_report_messages(&messages) {
+                    if warning {
+                        self.show_readonly_history_messages(background, messages);
+                    } else {
+                        self.show_history_messages(background, messages);
+                        if let Some(output) = self.history_output.as_mut() {
+                            output.reuse_read_screen = file_read_complete;
+                        }
                     }
                 }
                 if interrupted {
@@ -244,14 +262,14 @@ impl Editor {
     }
     pub(super) fn take_global_history_messages(&mut self) -> Vec<String> {
         self.global.as_mut().map_or_else(Vec::new, |frame| {
-            frame.last_history_was_file_read = false;
+            frame.history_tail = GlobalHistoryTail::Other;
             std::mem::take(&mut frame.history_messages)
         })
     }
     pub(super) fn record_global_history_message(&mut self, message: String) {
         let background = self.capture_readonly_background();
         if let Some(frame) = self.global.as_mut() {
-            frame.last_history_was_file_read = false;
+            frame.history_tail = GlobalHistoryTail::Other;
             frame.history_messages.push(message.clone());
             if frame.history_background.is_none() {
                 frame.history_background = Some(background);
@@ -271,14 +289,70 @@ impl Editor {
     pub(super) fn record_global_file_read_message(&mut self, message: String) {
         if let Some(frame) = self.global.as_mut() {
             if frame.history_background.is_some() {
-                if frame.last_history_was_file_read {
+                if matches!(
+                    frame.history_tail,
+                    GlobalHistoryTail::FileRead | GlobalHistoryTail::ReadPrint
+                ) {
                     frame.history_messages.pop();
                 }
                 frame.history_messages.push(message.clone());
-                frame.last_history_was_file_read = true;
+                frame.history_tail = GlobalHistoryTail::FileRead;
                 self.message = Some(message);
             } else {
                 frame.file_read_message = Some(message);
+            }
+        }
+        self.update_global_read_page(false);
+    }
+    pub(super) fn record_global_read_print(&mut self, message: &str) -> bool {
+        let Some(frame) = self
+            .global
+            .as_mut()
+            .filter(|frame| frame.file_read_complete)
+        else {
+            return false;
+        };
+        if frame.history_background.is_none() {
+            frame.history_background = frame.file_read_background.take();
+            if let Some(message) = frame.file_read_message.take() {
+                frame.history_messages.push(message);
+            }
+        }
+        frame.history_messages.push(message.into());
+        frame.history_tail = GlobalHistoryTail::ReadPrint;
+        self.update_global_read_page(true);
+        true
+    }
+    fn update_global_read_page(&mut self, start: bool) {
+        let ambiwidth = self.ambiwidth();
+        let Some(frame) = self.global.as_mut() else {
+            return;
+        };
+        let Some(background) = frame.history_background.as_ref() else {
+            return;
+        };
+        if frame.paging_started {
+            if let Some(output) = self.history_output.as_mut() {
+                output.update_read_messages(
+                    background.command.as_deref(),
+                    &frame.history_messages,
+                    self.cols,
+                    false,
+                );
+            }
+        } else if start {
+            let output = crate::history_output::HistoryOutput::for_read_messages(
+                background,
+                &frame.history_messages,
+                self.cols,
+                self.rows,
+                ambiwidth,
+            );
+            if output.more() {
+                self.history_output = Some(output);
+                self.global.as_mut().unwrap().paging_started = true;
+                self.command_line_echo = None;
+                self.message = None;
             }
         }
     }
