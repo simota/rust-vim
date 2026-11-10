@@ -271,12 +271,14 @@ fn render_status(editor: &Editor, frame: &mut Frame) {
         frame.set_cursor(Some((x, y)));
     }
     let command_echo = editor.command_line().map(|text| {
-        rv_engine::CommandLineEcho::snapshot_with_ambiwidth(
+        let mut echo = rv_engine::CommandLineEcho::snapshot_with_ambiwidth(
             editor.command_line_prompt(),
             text,
             cols,
             editor.ambiwidth(),
-        )
+        );
+        echo.cursor = Some(editor.command_line_cursor_column());
+        echo
     });
     if let Some(echo) = editor.command_line_echo().or(command_echo.as_ref()) {
         render_command_line_echo(echo, frame);

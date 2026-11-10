@@ -44,10 +44,10 @@ for label, original, enter, expected, cursor in fixtures:
             if n['screen'] != a['screen']:
                 differences.append(f'following.{index}')
         observations.append({'label': case[0], 'native': native, 'rust': actual, 'differences': differences})
-        (REPORT.ROOT / 'target/insert-escape-preview-pty.json').write_text(json.dumps({
+        (REPORT.ROOT / 'target/insert-escape-arrow-pty.json').write_text(json.dumps({
             'vim_version': REPORT.VERSION, 'observations': observations}))
         print(case[0], differences, flush=True)
 assert len(observations) == 12
 assert not any(row['differences'] for row in observations), [
     (row['label'], row['differences']) for row in observations if row['differences']]
-print('Insert Escape preview: 12 Main/Native PTY pairs matched', flush=True)
+print('Insert Escape arrows: 12 Main/Native PTY pairs matched', flush=True)

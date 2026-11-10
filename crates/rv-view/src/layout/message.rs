@@ -7,7 +7,7 @@ struct Message {
     viewport: (usize, usize),
     buffer: BufferId,
     metrics: TextMetrics,
-    generation: u64,
+    generation: (u64, u64),
 }
 #[derive(Default)]
 pub(super) struct MessageCache(Option<Message>);
@@ -21,7 +21,10 @@ impl MessageCache {
             .buffer_id();
         let metrics = editor.presentation_text_metrics();
         let viewport = editor.presentation_viewport();
-        let generation = editor.screen_redraw_generation();
+        let generation = (
+            editor.screen_redraw_generation(),
+            editor.command_line_redraw_generation(),
+        );
         if cols == 0
             || rows == 0
             || editor.history_output().is_some()

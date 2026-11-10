@@ -25,6 +25,10 @@ impl Editor {
         if matches!(
             key,
             Key::Backspace
+                | Key::Left
+                | Key::Right
+                | Key::Up
+                | Key::Down
                 | Key::Alt(_)
                 | Key::Control(_)
                 | Key::Char('\0' | '\x1b' | '\r' | '\x7f')
@@ -38,6 +42,10 @@ impl Editor {
             Key::Escape => recording.keys.push('\x1b'),
             Key::Enter => recording.keys.push('\r'),
             Key::Backspace => recording.keys.push_bytes(b"\x80kb"),
+            Key::Left => recording.keys.push_bytes(b"\x80kl"),
+            Key::Right => recording.keys.push_bytes(b"\x80kr"),
+            Key::Up => recording.keys.push_bytes(b"\x80ku"),
+            Key::Down => recording.keys.push_bytes(b"\x80kd"),
             Key::Alt(c) => {
                 recording.keys.push('\x1b');
                 recording.keys.push(c);
@@ -173,7 +181,9 @@ pub(super) fn decode(
     while let Some((byte, c)) = chars.next() {
         if let Some(&key) = special_keys.get(&byte) {
             let length = match key {
-                Key::Backspace | Key::Char('\0') => 3,
+                Key::Backspace | Key::Left | Key::Right | Key::Up | Key::Down | Key::Char('\0') => {
+                    3
+                }
                 Key::Alt(_) => 2,
                 Key::Control(_) => 4,
                 Key::Char(_) => 1,
@@ -187,10 +197,20 @@ pub(super) fn decode(
         }
         if text.raw_byte_at(byte) == Some(0x80) {
             let suffix: Vec<_> = chars.clone().take(2).collect();
-            if suffix.len() == 2 && suffix[0].1 == 'k' && suffix[1].1 == 'b' {
+            if suffix.len() == 2
+                && suffix[0].1 == 'k'
+                && let Some(key) = match suffix[1].1 {
+                    'b' => Some(Key::Backspace),
+                    'l' => Some(Key::Left),
+                    'r' => Some(Key::Right),
+                    'u' => Some(Key::Up),
+                    'd' => Some(Key::Down),
+                    _ => None,
+                }
+            {
                 chars.next();
                 chars.next();
-                keys.push(Key::Backspace);
+                keys.push(key);
                 continue;
             }
             if suffix.len() == 2

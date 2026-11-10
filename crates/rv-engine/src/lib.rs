@@ -134,6 +134,10 @@ pub enum Key {
     Escape,
     Enter,
     Backspace,
+    Left,
+    Right,
+    Up,
+    Down,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -344,6 +348,7 @@ pub enum Effect {
 
 pub struct Editor {
     screen_redraw_generation: u64,
+    command_line_redraw_generation: u64,
     screen_geometry_generation: u64,
     options: options::Options,
     buffer_options: std::collections::HashMap<BufferId, options::OptionValues>,
@@ -408,6 +413,7 @@ pub struct Editor {
     insert_undo_saved: bool,
     last_insert: Option<Vec<Key>>,
     insert_recording: Option<Vec<Key>>,
+    insert_arrow_used: bool,
     generated_insert_run: bool,
     last_command: Option<String>,
     preserve_ex_command_register: bool,
@@ -438,6 +444,7 @@ pub struct Editor {
     cols: u16,
     rows: u16,
     command_line: Option<String>,
+    command_line_cursor: Option<usize>,
     command_line_typed: bool,
     command_line_register: bool,
 }
@@ -464,6 +471,7 @@ impl Default for Editor {
         });
         Self {
             screen_redraw_generation: 0,
+            command_line_redraw_generation: 0,
             screen_geometry_generation: 0,
             ex_handler: None,
             pending_readonly: None,
@@ -530,6 +538,7 @@ impl Default for Editor {
             insert_undo_saved: false,
             last_insert: None,
             insert_recording: None,
+            insert_arrow_used: false,
             generated_insert_run: false,
             last_command: None,
             preserve_ex_command_register: false,
@@ -560,6 +569,7 @@ impl Default for Editor {
             cols: 80,
             rows: 24,
             command_line: None,
+            command_line_cursor: None,
             command_line_typed: false,
             command_line_register: false,
         }
@@ -622,6 +632,9 @@ impl Editor {
         };
         self.windows[self.active_window].cursor = pos;
         self.windows[self.active_window].desired_column = None;
+    }
+    pub fn command_line_redraw_generation(&self) -> u64 {
+        self.command_line_redraw_generation
     }
     pub fn screen_geometry_generation(&self) -> u64 {
         self.screen_geometry_generation

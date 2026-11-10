@@ -102,6 +102,28 @@ impl CommandLineEcho {
     }
 }
 impl Editor {
+    pub fn command_line_cursor_column(&self) -> usize {
+        self.command_line.as_ref().map_or(0, |command| {
+            let byte = self
+                .command_line_cursor
+                .unwrap_or(command.len())
+                .min(command.len());
+            display_width(self.command_line_prompt(), self.ambiwidth())
+                + display_width(&command[..byte], self.ambiwidth())
+        })
+    }
+    pub(super) fn sync_command_line_cursor(&mut self) {
+        if self.command_line.is_some() && self.command_line_cursor.is_some() {
+            let column = self.command_line_cursor_column();
+            if let Some(echo) = self.command_line_echo.as_mut() {
+                echo.position = column;
+                if !self.input_silent {
+                    echo.cursor = Some(column);
+                }
+            }
+        }
+    }
+
     pub fn command_line_echo(&self) -> Option<&CommandLineEcho> {
         self.command_line.as_ref()?;
         self.command_line_echo.as_ref()

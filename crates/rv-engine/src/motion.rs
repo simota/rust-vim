@@ -57,7 +57,7 @@ pub(super) fn destination_with_columns(
 ) -> Option<(Pos, Option<Column>)> {
     destination_in_mode(buffer, pos, key, desired, count, false, metrics)
 }
-fn visual_destination(
+pub(super) fn visual_destination(
     buffer: &Buffer,
     pos: Pos,
     key: char,

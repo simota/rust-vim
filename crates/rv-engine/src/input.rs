@@ -1,4 +1,5 @@
 use crate::{Command, Editor, Effect, Key, Mode, Parse};
+use unicode_segmentation::UnicodeSegmentation;
 const INPUT_QUANTUM: usize = 256;
 const CLEAN_INTERRUPT_HINT: &str = "Type  :qa  and press <Enter> to exit Vim";
 const MODIFIED_INTERRUPT_HINT: &str =
@@ -465,12 +466,23 @@ impl Editor {
                     .and_then(|name| self.register(name))
                     .map(|r| r.text.as_str().to_owned());
                 if let Some(text) = text {
-                    let start = self.command_line.as_ref().unwrap().len();
-                    self.command_line
-                        .as_mut()
-                        .expect("register input")
-                        .push_str(text.trim_end_matches('\n'));
-                    self.append_command_line_echo(start);
+                    let command = self.command_line.as_mut().expect("register input");
+                    let start = self
+                        .command_line_cursor
+                        .unwrap_or(command.len())
+                        .min(command.len());
+                    let tail = start == command.len();
+                    let text = text.trim_end_matches('\n');
+                    command.insert_str(start, text);
+                    if self.command_line_cursor.is_some() {
+                        self.command_line_cursor = Some(start + text.len());
+                    }
+                    if tail {
+                        self.append_command_line_echo(start);
+                    } else {
+                        self.redraw_command_line_echo();
+                    }
+                    self.sync_command_line_cursor();
                 }
             }
             return Vec::new();
@@ -498,6 +510,16 @@ impl Editor {
         if self.command_line.is_some() && key == Key::Char('\x12') {
             self.command_line_register_echo();
         }
+        let mut command_cursor = self
+            .command_line
+            .as_ref()
+            .map(|command| {
+                self.command_line_cursor
+                    .unwrap_or(command.len())
+                    .min(command.len())
+            })
+            .unwrap_or(0);
+        let mut cursor_changed = self.command_line_cursor.is_some();
         let mut echo_append = None;
         let mut echo_redraw = false;
         if let Some(command) = self.command_line.as_mut() {
@@ -508,6 +530,26 @@ impl Editor {
                 self.command_line_typed = true;
             }
             match key {
+                Key::Left => {
+                    command_cursor = command
+                        .grapheme_indices(true)
+                        .map(|(byte, _)| byte)
+                        .take_while(|&byte| byte < command_cursor)
+                        .last()
+                        .unwrap_or(0);
+                    cursor_changed = true;
+                }
+                Key::Right => {
+                    command_cursor = command
+                        .grapheme_indices(true)
+                        .map(|(byte, _)| byte)
+                        .find(|&byte| byte > command_cursor)
+                        .unwrap_or(command.len());
+                    cursor_changed = true;
+                }
+                Key::Up | Key::Down => {
+                    // TODO(agent): DEFERRED: command-line history; pty-command-arrow-history.py.
+                }
                 Key::Escape => {
                     self.restore_search_origin();
                     self.command_line = None;
@@ -541,14 +583,30 @@ impl Editor {
                         self.command_line_echo = None;
                         self.search_input = None;
                         self.pending_change = None;
-                    } else {
+                    } else if self.command_line_cursor.is_none() {
                         command.pop();
+                        command_cursor = command.len();
+                        echo_redraw = true;
+                    } else if command_cursor > 0 {
+                        let start = command
+                            .grapheme_indices(true)
+                            .map(|(byte, _)| byte)
+                            .take_while(|&byte| byte < command_cursor)
+                            .last()
+                            .unwrap_or(0);
+                        command.replace_range(start..command_cursor, "");
+                        command_cursor = start;
                         echo_redraw = true;
                     }
                 }
                 Key::Char(c) if !c.is_ascii_control() || literal_tab => {
-                    echo_append = Some(command.len());
-                    command.push(c);
+                    if command_cursor == command.len() {
+                        echo_append = Some(command_cursor);
+                    } else {
+                        echo_redraw = true;
+                    }
+                    command.insert(command_cursor, c);
+                    command_cursor += c.len_utf8();
                 }
                 _ => {}
             }
@@ -588,12 +646,16 @@ impl Editor {
             };
             return self.execute_normal_command(command);
         }
+        if cursor_changed && self.command_line.is_some() {
+            self.command_line_cursor = Some(command_cursor);
+        }
         if let Some(start) = echo_append {
             self.append_command_line_echo(start);
         }
         if echo_redraw {
             self.redraw_command_line_echo();
         }
+        self.sync_command_line_cursor();
         Vec::new()
     }
     pub(super) fn execute_normal_command(&mut self, command: Command) -> Vec<Effect> {
@@ -688,6 +750,7 @@ impl Editor {
                     desired_column: self.windows[self.active_window].desired_column,
                     preview_started: false,
                 });
+                self.command_line_cursor = None;
                 self.command_line = Some(String::new());
                 self.start_command_line_echo();
                 self.command_line_typed = false;
@@ -701,6 +764,7 @@ impl Editor {
                     ""
                 };
                 self.search_input = None;
+                self.command_line_cursor = None;
                 self.command_line = Some(range.into());
                 self.start_command_line_echo();
                 self.command_line_typed = false;

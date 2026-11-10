@@ -226,7 +226,9 @@ fn validate_lhs(keys: &[Key]) -> Result<(), String> {
         .iter()
         .map(|key| {
             let (prefix, c) = match key {
-                Key::Char('\0') | Key::Backspace => return 3,
+                Key::Char('\0') | Key::Backspace | Key::Left | Key::Right | Key::Up | Key::Down => {
+                    return 3;
+                }
                 Key::Char(c) => (0, *c),
                 Key::Alt(c) | Key::Control(c) => (3, *c),
                 Key::Enter | Key::Escape => return 1,

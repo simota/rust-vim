@@ -11,6 +11,13 @@ impl Editor {
     }
 
     pub(super) fn enter_insert(&mut self, entry: char) {
+        self.insert_arrow_used = false;
+        self.command_line_redraw_generation = self.command_line_redraw_generation.wrapping_add(1);
+        self.command_line_echo = None;
+        if self.history_message_keeps_text_cursor() {
+            self.clear_history_report();
+            self.message = None;
+        }
         self.begin_insert_change(entry);
         self.generated_insert_run = false;
         self.insert_undo_saved = false;
@@ -60,7 +67,68 @@ impl Editor {
         self.insert_recording = Some(Vec::new());
     }
 
+    fn insert_arrow(&mut self, key: Key) {
+        let pos = self.windows[self.active_window].cursor;
+        let line = self.buffer().line_content(pos.line).expect("cursor line");
+        let desired = self.windows[self.active_window].desired_column;
+        let (next, desired) = match key {
+            Key::Left => (
+                Pos {
+                    byte: line.editing_previous_boundary(pos.byte).unwrap_or(pos.byte),
+                    ..pos
+                },
+                None,
+            ),
+            Key::Right => (
+                Pos {
+                    byte: line.editing_next_boundary(pos.byte).unwrap_or(pos.byte),
+                    ..pos
+                },
+                None,
+            ),
+            Key::Up | Key::Down => {
+                if (key == Key::Up && pos.line == 0)
+                    || (key == Key::Down && pos.line + 1 == self.buffer().line_count())
+                {
+                    return;
+                }
+                crate::motion::visual_destination(
+                    self.buffer(),
+                    pos,
+                    if key == Key::Up { 'k' } else { 'j' },
+                    desired,
+                    1,
+                    self.text_metrics(),
+                )
+                .expect("cursor destination")
+            }
+            _ => unreachable!("arrow key"),
+        };
+        if next != pos {
+            if let Some(record) = self.insert_recording.take() {
+                let id = self.windows[self.active_window].buffer;
+                let start = self
+                    .buffer()
+                    .native_storage_position(self.insert_start)
+                    .expect("insert start");
+                self.buffers[id].set_operation_marks(start, pos);
+                self.finish_insert_segment(&record);
+                self.last_insert = Some(record);
+            }
+            self.insert_arrow_used = true;
+            self.insert_count = 1;
+            self.insert_open_line = false;
+            self.generated_insert_run = false;
+            self.set_cursor(next);
+            self.windows[self.active_window].desired_column = desired;
+        }
+    }
+
     pub(super) fn insert_key(&mut self, key: Key) {
+        if matches!(key, Key::Left | Key::Right | Key::Up | Key::Down) {
+            self.insert_arrow(key);
+            return;
+        }
         let key = match key {
             Key::Control(c) => Key::Char(c),
             Key::Alt(c) => Key::Char(if c.is_ascii() {
@@ -70,7 +138,27 @@ impl Editor {
             }),
             key => key,
         };
+        if self.insert_arrow_used && matches!(key, Key::Backspace | Key::Char('\x08')) {
+            return;
+        }
+        if self.insert_arrow_used
+            && (matches!(key, Key::Enter)
+                || matches!(key, Key::Char(c) if !c.is_ascii_control() || c == '\t'))
+        {
+            self.insert_arrow_used = false;
+            let id = self.windows[self.active_window].buffer;
+            self.buffers[id].close_undo_group();
+            self.insert_undo_saved = false;
+            self.insert_start = self
+                .buffer()
+                .native_position(self.windows[self.active_window].cursor)
+                .expect("insert start");
+            self.begin_insert_change('i');
+            self.insert_recording = Some(Vec::new());
+        }
         if key == Key::Escape {
+            let arrow_used = self.insert_arrow_used;
+            self.insert_arrow_used = false;
             if self.message.as_deref() == Some(crate::READONLY_WARNING)
                 && self.global.is_none()
                 && self.normal_frames.is_empty()
@@ -106,7 +194,9 @@ impl Editor {
                 .native_storage_position(self.insert_start)
                 .expect("insert start");
             let end = self.windows[self.active_window].cursor;
-            self.buffers[id].set_operation_marks(start, end);
+            if !arrow_used {
+                self.buffers[id].set_operation_marks(start, end);
+            }
             self.buffers[id].set_mark('^', end);
             self.insert_key_with_policy(key, rv_core::MarkPolicy::Text, None);
             self.finish_change();
@@ -167,7 +257,13 @@ impl Editor {
             }
             Key::Enter => (native..native, "\n".to_owned()),
             Key::Char(c) if !c.is_ascii_control() || c == '\t' => (native..native, c.to_string()),
-            Key::Char(_) | Key::Alt(_) | Key::Control(_) => return,
+            Key::Char(_)
+            | Key::Alt(_)
+            | Key::Control(_)
+            | Key::Left
+            | Key::Right
+            | Key::Up
+            | Key::Down => return,
         };
         let start = range.start;
         let after = if text.contains('\n') {

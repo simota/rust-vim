@@ -143,6 +143,12 @@ impl Editor {
             change.insert_complete = true;
         }
     }
+    pub(super) fn finish_insert_segment(&mut self, keys: &[Key]) {
+        self.save_insert_change(keys);
+        if let Some(change) = self.pending_change.take() {
+            self.last_change = Some(change);
+        }
+    }
     pub(super) fn prepend_script(&mut self, keys: Vec<Key>) {
         self.prepend_keys(
             keys.into_iter()

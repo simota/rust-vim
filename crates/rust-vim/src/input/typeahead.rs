@@ -30,7 +30,7 @@ fn key_width(key: Key) -> usize {
     match key {
         Key::Char(c) => bytes(c),
         Key::Enter | Key::Escape => 1,
-        Key::Backspace => 3,
+        Key::Backspace | Key::Left | Key::Right | Key::Up | Key::Down => 3,
         Key::Alt(c) if c.is_ascii() => bytes(char::from(c as u8 | 0x80)),
         Key::Alt(c) => 3 + bytes(c),
         Key::Control(c) if c.is_ascii() => bytes(char::from(c as u8 & 0x1f)),

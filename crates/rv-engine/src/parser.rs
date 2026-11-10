@@ -250,6 +250,15 @@ impl Parser {
     }
     fn advance(&mut self, key: Key, visual: bool) -> Parse {
         let c = match key {
+            Key::Left | Key::Right | Key::Up | Key::Down if matches!(self.prefix, Prefix::None) => {
+                return self.target(Target::Motion(match key {
+                    Key::Left => Motion::Left,
+                    Key::Right => Motion::Right,
+                    Key::Up => Motion::Up,
+                    Key::Down => Motion::Down,
+                    _ => unreachable!(),
+                }));
+            }
             Key::Control(' ') if matches!(self.prefix, Prefix::None) => {
                 return self.target(Target::Motion(Motion::WordForwardBig));
             }

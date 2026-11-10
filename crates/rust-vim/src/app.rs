@@ -339,6 +339,10 @@ fn normalize_key(code: KeyCode, modifiers: KeyModifiers) -> Option<Key> {
         KeyCode::Enter => Key::Enter,
         KeyCode::Backspace => Key::Backspace,
         KeyCode::Tab => Key::Char('\t'),
+        KeyCode::Left if modifiers.is_empty() => Key::Left,
+        KeyCode::Right if modifiers.is_empty() => Key::Right,
+        KeyCode::Up if modifiers.is_empty() => Key::Up,
+        KeyCode::Down if modifiers.is_empty() => Key::Down,
         KeyCode::Char(c)
             if modifiers.contains(KeyModifiers::CONTROL)
                 && !modifiers.contains(KeyModifiers::ALT) =>
@@ -729,6 +733,13 @@ fn decoded_event(decoded: DecodedInput) -> Option<Event> {
             name: [b'k', b'b'],
             modifiers,
         } => normalize_key(KeyCode::Backspace, modifiers)?,
+        DecodedInput::Termcode { name, modifiers } if modifiers.is_empty() => match &name {
+            b"kl" => Key::Left,
+            b"kr" => Key::Right,
+            b"ku" => Key::Up,
+            b"kd" => Key::Down,
+            _ => return None,
+        },
         DecodedInput::Termcode { .. } => return None,
     };
     Some(Event::Key(key))
@@ -1785,5 +1796,32 @@ mod generated_typeahead_tests {
         assert!(reader.read(Some(Duration::ZERO)).unwrap());
         assert_eq!(reader.key(), Some(Event::Key(Key::Char('\x03'))));
         assert_eq!(editor.buffer().text(), "a".repeat(1000));
+    }
+}
+
+#[cfg(test)]
+mod named_arrow_tests {
+    use super::*;
+    #[test]
+    fn named_arrows_reach_the_editor_as_keys() {
+        for (name, key, bytes) in [
+            (*b"kl", Key::Left, b"\x1bOD"),
+            (*b"kr", Key::Right, b"\x1bOC"),
+            (*b"ku", Key::Up, b"\x1bOA"),
+            (*b"kd", Key::Down, b"\x1bOB"),
+        ] {
+            assert_eq!(
+                decoded_event(DecodedInput::Termcode {
+                    name,
+                    modifiers: KeyModifiers::NONE
+                }),
+                Some(Event::Key(key))
+            );
+            let mut input = InputState::default();
+            input.push(&bytes[..1]);
+            assert!(input.pop().is_none());
+            input.push(&bytes[1..]);
+            assert_eq!(decoded_event(input.pop().unwrap()), Some(Event::Key(key)));
+        }
     }
 }
