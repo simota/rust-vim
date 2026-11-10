@@ -515,7 +515,7 @@ fn measure_line(
 }
 
 pub fn ensure_cursor_visible(editor: &mut Editor) {
-    ensure_with(editor, |editor, line, cursor| {
+    ensure_with(editor, false, |editor, line, cursor| {
         measure(
             editor
                 .presentation_buffer()
@@ -530,9 +530,13 @@ pub fn ensure_cursor_visible(editor: &mut Editor) {
 }
 fn ensure_with(
     editor: &mut Editor,
+    screen_valid: bool,
     mut measure: impl FnMut(&Editor, usize, Option<usize>) -> (usize, usize),
 ) {
-    if editor.history_output().is_some() || editor.readonly_messages_active() {
+    if editor.history_output().is_some()
+        || editor.readonly_messages_active()
+        || editor.filter_preparation_is_pending()
+    {
         return;
     }
     let window = editor
@@ -540,14 +544,135 @@ fn ensure_with(
         .expect("active window");
     let viewport = (window.topline(), window.top_screen_row());
     let restore = editor.take_history_restore_viewport();
+    let viewport = if screen_valid && restore.is_none() {
+        interactive_viewport(
+            editor.dimensions(),
+            editor.presentation_cursor(),
+            viewport,
+            editor.presentation_buffer().line_count() - 1,
+            |line, cursor| measure(editor, line, cursor),
+        )
+    } else {
+        restore.unwrap_or(viewport)
+    };
     let (top, skip) = ensure_geometry(
         editor.dimensions(),
         editor.presentation_cursor(),
-        restore.unwrap_or(viewport),
+        viewport,
         restore.is_some(),
         |line, cursor| measure(editor, line, cursor),
     );
     editor.set_viewport(top, skip);
+}
+fn interactive_viewport(
+    dimensions: (u16, u16),
+    cursor: (usize, usize),
+    viewport: (usize, usize),
+    last_line: usize,
+    mut measure: impl FnMut(usize, Option<usize>) -> (usize, usize),
+) -> (usize, usize) {
+    let (cols, rows) = dimensions;
+    let height = usize::from(rows.saturating_sub(1));
+    let (line, byte) = cursor;
+    let (top, skip) = viewport;
+    if cols == 0 || height == 0 || line == top {
+        return viewport;
+    }
+    let halfway = if line < top {
+        if top - line < (height / 2).saturating_sub(1).max(2) {
+            return (line, 0);
+        }
+        true
+    } else {
+        let mut before = 0usize;
+        let mut old_bottom = top;
+        if line - top > height * 2 {
+            before = height * 2 + skip;
+        } else {
+            for current in top..line {
+                before = before.saturating_add(measure(current, None).0);
+                if before.saturating_sub(skip) <= height {
+                    old_bottom = current + 1;
+                }
+                if before >= height * 2 + skip {
+                    break;
+                }
+            }
+        }
+        if before
+            .saturating_add(measure(line, Some(byte)).1)
+            .saturating_sub(skip)
+            < height
+        {
+            return viewport;
+        }
+        let mut used = measure(line, None).0;
+        let mut halfway = before
+            .saturating_add(used)
+            .saturating_sub(skip)
+            .saturating_sub(height)
+            >= height;
+        let mut upper = line;
+        let mut lower = line;
+        // scroll_cursor_bot counts both sides while finding the overflow.
+        while !halfway && upper > old_bottom {
+            upper -= 1;
+            used = used.saturating_add(measure(upper, None).0);
+            if used > height {
+                halfway = true;
+                break;
+            }
+            if lower < last_line {
+                lower += 1;
+                used = used.saturating_add(measure(lower, None).0);
+                halfway = used > height;
+            }
+        }
+        halfway
+    };
+    let mut top = line;
+    let mut used = measure(line, None).0;
+    if halfway {
+        let mut bottom = line;
+        let mut above = 0usize;
+        let mut below = 0usize;
+        // Native scroll_cursor_halfway(FALSE) fills real rows. Beyond EOF,
+        // virtual tilde rows balance the walk without consuming window space.
+        while top > 0 {
+            if below <= above {
+                if bottom < last_line {
+                    bottom += 1;
+                    let size = measure(bottom, None).0;
+                    used = used.saturating_add(size);
+                    if used > height {
+                        break;
+                    }
+                    below += size;
+                } else {
+                    below += 1;
+                }
+            }
+            if below > above {
+                let size = measure(top - 1, None).0;
+                used = used.saturating_add(size);
+                if used > height {
+                    break;
+                }
+                above += size;
+                top -= 1;
+            }
+        }
+    } else {
+        while top > 0 {
+            let size = measure(top - 1, None).0;
+            if used.saturating_add(size) > height {
+                break;
+            }
+            used += size;
+            top -= 1;
+        }
+    }
+    (top, 0)
 }
 fn ensure_geometry(
     dimensions: (u16, u16),
@@ -676,12 +801,19 @@ pub struct Renderer {
     index: Index,
 }
 impl Renderer {
+    /// 端末画面が有効なときのスクロール規則で表示位置を確定する。
+    pub fn prepare_interactive(&mut self, editor: &mut Editor) {
+        self.prepare_for_screen(editor, true);
+    }
     pub fn prepare(&mut self, editor: &mut Editor) {
+        self.prepare_for_screen(editor, false);
+    }
+    fn prepare_for_screen(&mut self, editor: &mut Editor, screen_valid: bool) {
         self.index.sync(
             editor.presentation_buffer(),
             editor.presentation_text_metrics(),
         );
-        ensure_with(editor, |editor, line, cursor| {
+        ensure_with(editor, screen_valid, |editor, line, cursor| {
             if editor.presentation_buffer().line_content(line).is_some() {
                 self.index
                     .measure(editor.presentation_buffer(), line, cursor, tab_end(editor))

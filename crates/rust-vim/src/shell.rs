@@ -336,6 +336,16 @@ fn encode_filter_input(
     input: &FilterInput<'_>,
     config: crate::fileio::ShellIoConfig<'_>,
 ) -> Result<Option<crate::fileio::ShellInput>, IoError> {
+    encode_filter_input_controlled(input, config, None).map_err(|failure| {
+        debug_assert!(!failure.interrupted);
+        failure.error.error
+    })
+}
+fn encode_filter_input_controlled(
+    input: &FilterInput<'_>,
+    config: crate::fileio::ShellIoConfig<'_>,
+    check: Option<&mut dyn FnMut() -> bool>,
+) -> Result<Option<crate::fileio::ShellInput>, PreparationFailure> {
     let mode = config.mode;
     let bytes = if mode == rv_engine::ShellIoMode::Read {
         None
@@ -369,12 +379,26 @@ fn encode_filter_input(
                 options.endofline = false;
                 options.bom = false;
             }
-            crate::fileio::encode_shell_input(
-                snapshot.byte_text(),
-                options,
-                config.options.file_options.is_binary(),
-            )
-            .map_err(|error| IoError(error.to_string()))?
+            if let Some(check) = check {
+                crate::fileio::encode_shell_input_controlled(
+                    snapshot.byte_text(),
+                    options,
+                    config.options.file_options.is_binary(),
+                    check,
+                )
+                .map_err(|error| IoError(error.to_string()))?
+                .ok_or_else(|| PreparationFailure {
+                    error: IoError("Interrupted".into()).into(),
+                    interrupted: true,
+                })?
+            } else {
+                crate::fileio::encode_shell_input(
+                    snapshot.byte_text(),
+                    options,
+                    config.options.file_options.is_binary(),
+                )
+                .map_err(|error| IoError(error.to_string()))?
+            }
         };
         Some(bytes)
     };
@@ -529,14 +553,20 @@ pub(crate) fn prepare_filter_controlled(
         options: shell_io,
     };
     let directory = crate::fileio::filter_temp_directory()?;
-    let during_input = |error| PreparationFailure {
-        error: rv_engine::FilterPreparationError {
-            error,
-            input_attempted: *mode != rv_engine::ShellIoMode::Read,
-        },
-        interrupted: false,
-    };
-    let bytes = encode_filter_input(&input, config).map_err(during_input)?;
+    let bytes =
+        encode_filter_input_controlled(&input, config, Some(&mut check)).map_err(|failure| {
+            PreparationFailure {
+                error: rv_engine::FilterPreparationError {
+                    error: if failure.interrupted {
+                        crate::fileio::interrupted_input_diagnostic(&directory.path().join("input"))
+                    } else {
+                        failure.error.error
+                    },
+                    input_attempted: *mode != rv_engine::ShellIoMode::Read,
+                },
+                interrupted: failure.interrupted,
+            }
+        })?;
     let settings = crate::fileio::ExpansionShell {
         program: shell,
         command_flag,

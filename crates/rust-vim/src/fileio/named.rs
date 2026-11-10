@@ -97,7 +97,14 @@ pub(super) fn encode_chunked(
     name: &str,
     input: &[u8],
 ) -> Result<super::shell_input::Converted, EncodeError> {
-    if let Some(encoded) = super::unicode::encode_chunked(name, input) {
+    encode_chunked_controlled(name, input, |_| Ok(()))
+}
+pub(super) fn encode_chunked_controlled(
+    name: &str,
+    input: &[u8],
+    mut check: impl FnMut(usize) -> Result<(), EncodeError>,
+) -> Result<super::shell_input::Converted, EncodeError> {
+    if let Some(encoded) = super::unicode::encode_chunked_controlled(name, input, &mut check) {
         return encoded;
     }
     let mut converter = Converter::open(backend_name(name), "utf-8").ok_or(EncodeError)?;
@@ -107,7 +114,7 @@ pub(super) fn encode_chunked(
     // Native keeps both shift state and an incomplete suffix between its
     // conversion-checking pass and its actual write pass.
     for checking in [true, false] {
-        for chunk in input.chunks(8192) {
+        for (index, chunk) in input.chunks(8192).enumerate() {
             let mut combined = std::mem::take(&mut rest);
             combined.extend_from_slice(chunk);
             let mut remaining = combined.as_slice();
@@ -126,7 +133,9 @@ pub(super) fn encode_chunked(
                     Some(_) => return Err(EncodeError),
                 }
             }
-            if !checking {
+            if checking {
+                check(index)?;
+            } else {
                 ends.push(bytes.len());
             }
         }

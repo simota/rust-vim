@@ -185,13 +185,20 @@ pub(super) fn encode_chunked(
     name: &str,
     bytes: &[u8],
 ) -> Option<Result<super::shell_input::Converted, EncodeError>> {
+    encode_chunked_controlled(name, bytes, |_| Ok(()))
+}
+pub(super) fn encode_chunked_controlled(
+    name: &str,
+    bytes: &[u8],
+    mut check: impl FnMut(usize) -> Result<(), EncodeError>,
+) -> Option<Result<super::shell_input::Converted, EncodeError>> {
     let form = Form::named(name)?;
     Some((|| {
         let mut output = Vec::new();
         let mut ends = Vec::new();
         let mut rest = Vec::new();
         for checking in [true, false] {
-            for chunk in bytes.chunks(8192) {
+            for (index, chunk) in bytes.chunks(8192).enumerate() {
                 let mut at = 0;
                 let mut converted = Vec::new();
                 while at < chunk.len() {
@@ -222,7 +229,9 @@ pub(super) fn encode_chunked(
                     form.write(value, &mut converted)?;
                     at += consumed;
                 }
-                if !checking {
+                if checking {
+                    check(index)?;
+                } else {
                     output.extend_from_slice(&converted);
                     ends.push(output.len());
                 }

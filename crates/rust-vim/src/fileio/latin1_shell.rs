@@ -4,11 +4,17 @@ pub(super) fn encode(bytes: &[u8]) -> Vec<u8> {
     encode_chunked(bytes).bytes
 }
 pub(super) fn encode_chunked(bytes: &[u8]) -> super::shell_input::Converted {
+    encode_chunked_controlled(bytes, |_| Ok(())).expect("uninterrupted Latin1 conversion")
+}
+pub(super) fn encode_chunked_controlled(
+    bytes: &[u8],
+    mut check: impl FnMut(usize) -> Result<(), super::EncodeError>,
+) -> Result<super::shell_input::Converted, super::EncodeError> {
     let mut ends = Vec::new();
     let mut rest = Vec::new();
     let mut output = Vec::with_capacity(bytes.len());
     for checking in [true, false] {
-        for chunk in bytes.chunks(8192) {
+        for (index, chunk) in bytes.chunks(8192).enumerate() {
             let length = chunk.len();
             let mut buffer = chunk.to_vec();
             buffer.resize(length + 30, 0);
@@ -43,16 +49,18 @@ pub(super) fn encode_chunked(bytes: &[u8]) -> super::shell_input::Converted {
                 to += 1;
                 at += consumed;
             }
-            if !checking {
+            if checking {
+                check(index)?;
+            } else {
                 output.extend_from_slice(&buffer[..to]);
                 ends.push(output.len());
             }
         }
     }
-    super::shell_input::Converted {
+    Ok(super::shell_input::Converted {
         bytes: output,
         ends,
-    }
+    })
 }
 
 fn unit(bytes: &[u8]) -> (usize, u32) {

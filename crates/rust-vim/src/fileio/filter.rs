@@ -291,6 +291,20 @@ pub(crate) fn prepare_shell_io_controlled_in(
         config,
     )
 }
+pub(crate) fn interrupted_input_diagnostic(path: &Path) -> IoError {
+    input_diagnostic(path, "Interrupted", true)
+}
+fn input_diagnostic(path: &Path, diagnostic: &str, interrupted: bool) -> IoError {
+    let footer = if interrupted {
+        "\n\n".to_owned()
+    } else {
+        format!("\nE482: Can't create file {}", path.display())
+    };
+    IoError(format!(
+        "\"{}\" {diagnostic}\nWARNING: Original file may be lost or damaged\ndon't quit the editor until the file is successfully written!{footer}",
+        path.display()
+    ))
+}
 fn prepare_shell_io_files_with(
     directory: tempfile::TempDir,
     settings: ExpansionShell<'_>,
@@ -330,16 +344,8 @@ fn prepare_shell_io_files_with(
             None
         };
         if let Some(diagnostic) = diagnostic {
-            let footer = if interrupted {
-                "\n\n".to_owned()
-            } else {
-                format!("\nE482: Can't create file {}", input_path.display())
-            };
             return Err(InputPreparationError {
-                error: IoError(format!(
-                    "\"{}\" {diagnostic}\nWARNING: Original file may be lost or damaged\ndon't quit the editor until the file is successfully written!{footer}",
-                    input_path.display()
-                )),
+                error: input_diagnostic(&input_path, diagnostic, interrupted),
                 interrupted,
             });
         }

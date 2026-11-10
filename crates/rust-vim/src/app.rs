@@ -430,6 +430,10 @@ pub fn run(
     let submit = |effect, editor: &mut Editor| {
         if let Effect::PrepareFilter { request, filter } = effect {
             let result = (|| {
+                let (cols, rows) = rv_tui::size()?;
+                let mut frame = Frame::new(cols, rows);
+                Renderer::default().render(editor, &mut frame);
+                rv_tui::draw(&mut io::stdout(), None, &frame)?;
                 let mut input = input.borrow_mut();
                 let raw = RawInput::from_fd(&input.raw)?;
                 let buffered = input.readonly_typeahead.drain(..).collect();
@@ -608,7 +612,7 @@ pub fn run(
     let mut frame = Frame::new(cols, rows);
     let mut out = io::stdout();
     prepared.retain_pending(&editor);
-    renderer.prepare(&mut editor);
+    renderer.prepare_interactive(&mut editor);
     renderer.render(&editor, &mut frame);
     rv_tui::draw(&mut out, previous.as_ref(), &frame)?;
     previous = Some(frame.clone());
@@ -627,7 +631,9 @@ pub fn run(
         loop {
             let continuation = event == Event::ContinueInput;
             editor.set_time(crate::unix_time());
-            for effect in startup.handle(&mut editor, event) {
+            let effects = startup.handle(&mut editor, event);
+            renderer.prepare_interactive(&mut editor);
+            for effect in effects {
                 if matches!(
                     effect,
                     Effect::RunShell { .. }
@@ -672,7 +678,7 @@ pub fn run(
         }
         preparations.borrow_mut().retain_pending(&editor);
         prepared.retain_pending(&editor);
-        renderer.prepare(&mut editor);
+        renderer.prepare_interactive(&mut editor);
         renderer.render(&editor, &mut frame);
         rv_tui::draw(&mut out, previous.as_ref(), &frame)?;
         previous = Some(frame.clone());
