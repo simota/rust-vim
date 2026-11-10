@@ -281,6 +281,7 @@ impl Editor {
         let mut position = before;
         let mut query = raw;
         let mut forward = input.forward;
+        let mut wrapped = None;
         let result = loop {
             let delimiter = if forward { '/' } else { '?' };
             let end = crate::search_pattern_end(query, 0, delimiter);
@@ -302,7 +303,12 @@ impl Editor {
                 ""
             };
             match self.find_search_position(position, forward, input.count.unwrap_or(1)) {
-                Ok((next, _)) => position = next,
+                Ok((next, did_wrap)) => {
+                    position = next;
+                    if did_wrap {
+                        wrapped = Some(forward);
+                    }
+                }
                 Err(error) => break Err(error),
             }
             if let Some(next) = rest.strip_prefix(';') {
@@ -315,6 +321,11 @@ impl Editor {
                 break Ok(position);
             }
         };
+        if result.is_ok()
+            && let Some(forward) = wrapped
+        {
+            self.report_search_wrap(forward);
+        }
         self.commit_search_result(before, result, input.op, input.register);
         self.check_pcmark();
         self.finish_change();
@@ -345,7 +356,20 @@ impl Editor {
             result =
                 self.find_search_position(before, forward, count.unwrap_or(1).saturating_add(1));
         }
+        if matches!(result, Ok((_, true))) {
+            self.report_search_wrap(forward);
+        }
         self.commit_search_result(before, result.map(|(next, _)| next), op, register);
+    }
+    fn report_search_wrap(&mut self, forward: bool) {
+        self.report_text_cursor_message(
+            if forward {
+                "search hit BOTTOM, continuing at TOP"
+            } else {
+                "search hit TOP, continuing at BOTTOM"
+            }
+            .into(),
+        );
     }
     pub(super) fn normal_search_position(&self, mut pos: Pos) -> Pos {
         let line = self.buffer().line_content(pos.line).expect("match line");

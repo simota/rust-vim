@@ -4,6 +4,7 @@ pub use file_io_options::{BadCharBehavior, Encoding, EncodingPrefix, FileFormat,
 mod history_output;
 mod history_report;
 pub use history_output::HistoryOutput;
+mod command_history;
 mod command_line_echo;
 pub use command_line_echo::{CommandLineEcho, CommandLineEchoCell};
 mod mapping;
@@ -364,6 +365,7 @@ pub struct Editor {
     pending_ex: Option<ex::PendingEx>,
     pending_shell: Option<shell::PendingShell>,
     filter_text_cursor_message: Option<String>,
+    text_cursor_message: Option<String>,
     last_shell_command: Option<std::ffi::OsString>,
     insert_escape_preview: bool,
     pending_escape: Option<TimerId>,
@@ -445,6 +447,7 @@ pub struct Editor {
     rows: u16,
     command_line: Option<String>,
     command_line_cursor: Option<usize>,
+    command_history: command_history::History,
     command_line_typed: bool,
     command_line_register: bool,
 }
@@ -485,6 +488,7 @@ impl Default for Editor {
             pending_ex: None,
             pending_shell: None,
             filter_text_cursor_message: None,
+            text_cursor_message: None,
             last_shell_command: None,
             insert_escape_preview: false,
             pending_escape: None,
@@ -570,6 +574,7 @@ impl Default for Editor {
             rows: 24,
             command_line: None,
             command_line_cursor: None,
+            command_history: Default::default(),
             command_line_typed: false,
             command_line_register: false,
         }

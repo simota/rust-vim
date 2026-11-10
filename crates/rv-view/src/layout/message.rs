@@ -31,7 +31,8 @@ impl MessageCache {
             || editor.readonly_messages_active()
         {
             self.0 = None;
-        } else if editor.history_message_keeps_text_cursor()
+        } else if editor.text_cursor_message_visible()
+            || editor.history_message_keeps_text_cursor()
             || editor.normal_interrupt_hint_visible()
         {
             self.0 = Some(Message {

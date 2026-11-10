@@ -37,6 +37,15 @@ pub struct OptionDef {
 pub static OPTION_DEFS: LazyLock<Vec<OptionDef>> = LazyLock::new(|| {
     vec![
         OptionDef {
+            name: "history",
+            short: Some("hi"),
+            scope: OptionScope::Global,
+            expands_environment: false,
+            minimum: Some(0),
+            below_minimum: BelowMinimum::Clamp,
+            default: OptionValue::Int(50),
+        },
+        OptionDef {
             name: "report",
             short: None,
             scope: OptionScope::Global,
@@ -378,6 +387,10 @@ impl super::Editor {
             self.set_option_with_target(name, fallback, target)?;
             return Err(format!("{}は{}以上にしてください", def.name, minimum));
         }
+        if def.name == "history" && matches!(value, OptionValue::Int(n) if n > 10000) {
+            self.set_option_with_target(name, OptionValue::Int(10000), target)?;
+            return Err("historyは10000以下にしてください".into());
+        }
         if def.name == "ambiwidth"
             && !matches!(&value, OptionValue::Str(value) if value == "single" || value == "double")
         {
@@ -491,6 +504,15 @@ impl super::Editor {
     ) -> Result<(), String> {
         let def = option_definition(name).ok_or_else(|| format!("不明なオプションです: {name}"))?;
         self.set_option_with_target(name, self.options.defaults[def.name].clone(), target)
+    }
+    pub fn report_text_cursor_message(&mut self, message: String) {
+        self.text_cursor_message = Some(message.clone());
+        self.message = Some(message);
+    }
+    pub fn text_cursor_message_visible(&self) -> bool {
+        self.text_cursor_message
+            .as_ref()
+            .is_some_and(|message| self.message.as_ref() == Some(message))
     }
     pub fn report_message(&mut self, message: String) {
         self.message = Some(message);

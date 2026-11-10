@@ -86,7 +86,8 @@
 - [x] 通常NormalモードのCtrl-C終了案内（固定Native nv_escへ合わせ、pending operator/count/register等では直前echoを保ち、通常時は全bufferの変更有無でqa/qa!を選ぶ。新Engine3/View2、実本体40対で物理/通常・silent mapping/保存macro/後続17操作/全24行/cursor/独立保存/端末復元を検証。共通の内部取消処理を保持）
 - [x] Insert単独Escapeの仮表示（25ms後にINSERT表示だけを隠して物理cursorを補正し、論理mode/cursor/本文は保つ。その後も設定された全timeoutを待ち、遅着Alt端末codeで表示を復帰する。新Root3/View、明示code付きproduction app loopのNative12対で先頭/ASCII/タブ/全角/折返し/記録中を検証。名前付き矢印の実操作は別項の未完了回帰へ分離）
 - [x] 物理入力packet内のCtrl-C優先（短いpacket前後破棄40対、現在mode/local/unmap/prefix/修飾5形式のmapping例外55対、ui/typebuf境界12対が一致。RootのUI rawと未decode typeaheadを分け、固定Nativeの容量265/off54・消費/termcode正規化幅・mapping/macro拡張後の容量を追跡し、転送直後にも割込を走査する。元4095/4096/8191入力を保持し、10,000文字行の既定66byte/拡張後71byteの境界9条件を追加してCI登録。新Root5/TUI2/Engine2、旧I/O・More SIGINT・mapping回帰も検証）
-- [ ] 名前付き矢印端末コードのEngine接続（独立Left/Right/Up/Downを通常/Visual/Operator/Insertとmapping・macroへ渡し、基本編集を実装・検証済み。Insertのundo/dot/count/mark・既定Ctrl-H/DEL拒否、コマンド行左右編集/cursor表示、生成Insertのfooter再描画を元12+追加33の45Native対と新13Rust/既存回帰で検証しCI登録。コマンド行のUp/Down履歴呼出しは未実装で、scripts/pty-command-arrow-history.pyのNative呼出し/Down復帰1条件を未通過回帰として保持するためcheckboxは[ ]を維持）
+- [x] 名前付き矢印端末コードのEngine接続（独立Left/Right/Up/Downを通常/Visual/Operator/Insertとmapping・macroへ渡す。基本編集45Native対に加え、コマンド行のUp/Down・Ctrl-P/N履歴、prefix/cursor・取消/重複・history=0〜10000/vi reset・入力源/search区切り・設定照会/診断/wrap案内・履歴端の生成tail破棄とTyped tail保持/容量0を元1+追加35の36Native対と新Engine11/Ex3で検証しCI登録。通常OS SIGINTの所有は別項）
+- [ ] 通常対話時のOS SIGINT所有（Normalで外部SIGINT後、Nativeは生存/保存/端末復元するがRootはexit=-2。More中のhandler接続とは別の残件。最小再現と全rawは進捗のcommand-history-next-normal-sigintへ保存し、次に恒久化して修正する）
 
 ### ファイルI/O
 

@@ -172,7 +172,11 @@ pub(super) fn execute_set(
             if prefix != Prefix::Plain && !matches!(old, OptionValue::Bool(_)) {
                 return Err(format!("不正なset構文です: {word}"));
             }
-            editor.reset_option_with_target(name, target)?;
+            if def.name == "history" && suffix == "&vi" {
+                editor.set_option_with_target(name, OptionValue::Int(0), target)?;
+            } else {
+                editor.reset_option_with_target(name, target)?;
+            }
             continue;
         }
         if let OptionValue::Bool(old) = old {
@@ -203,7 +207,19 @@ pub(super) fn execute_set(
             } else {
                 return Err(format!("不正なset構文です: {word}"));
             };
-            editor.set_option_with_target(name, OptionValue::Int(value), target)?;
+            if let Err(error) = editor.set_option_with_target(name, OptionValue::Int(value), target)
+            {
+                if def.name == "history" {
+                    let message = if value < 0 {
+                        format!("E487: Argument must be positive: {word}")
+                    } else {
+                        format!("E474: Invalid argument: {word}")
+                    };
+                    editor.report_text_cursor_message(message.clone());
+                    return Err(message);
+                }
+                return Err(error);
+            }
             continue;
         }
         let OptionValue::Str(old) = old else {
@@ -261,7 +277,7 @@ pub(super) fn execute_set(
         )?;
     }
     if !messages.is_empty() {
-        editor.report_message(messages.join("\n"));
+        editor.report_text_cursor_message(messages.join("\n"));
     }
     Ok(None)
 }

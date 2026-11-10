@@ -281,6 +281,7 @@ impl Editor {
             self.buffers[id].close_undo_group();
         }
         if input.source == KeySource::Typed {
+            self.command_history.typed();
             self.macro_active = false;
             if self.message_acknowledgement.is_none() && self.history_output.is_none() {
                 self.record_typed_key(input.key);
@@ -288,6 +289,8 @@ impl Editor {
         }
     }
     pub(super) fn interrupt_key(&mut self) -> Vec<Effect> {
+        self.command_history.typed();
+        self.remember_command_history(true);
         let hint = self.normal_interrupt_hint();
         let echo = if self.interrupt_keeps_command_echo() {
             self.command_line_echo.take()
@@ -405,6 +408,10 @@ impl Editor {
                 if self.mode == Mode::Insert {
                     self.insert_key(Key::Escape);
                 } else {
+                    self.remember_command_history(
+                        self.current_input
+                            .is_some_and(|input| input.source == KeySource::Typed),
+                    );
                     if matches!(self.mode, Mode::Visual { .. }) {
                         self.leave_visual();
                     }
@@ -456,6 +463,9 @@ impl Editor {
             key
         };
         self.prepare_command_line_echo();
+        if self.command_line.is_some() {
+            self.command_history.edit(key);
+        }
         if self.command_line.is_some() && self.command_line_register {
             self.command_line_register = false;
             self.remove_command_line_register_echo();
@@ -510,6 +520,21 @@ impl Editor {
         if self.command_line.is_some() && key == Key::Char('\x12') {
             self.command_line_register_echo();
         }
+        if self.command_line.is_some() {
+            if self
+                .current_input
+                .is_some_and(|input| input.source == KeySource::Typed)
+            {
+                self.command_line_typed = true;
+            }
+            if matches!(key, Key::Up | Key::Down | Key::Char('\x10' | '\x0e')) {
+                self.browse_command_history(key);
+                return Vec::new();
+            }
+            if matches!(key, Key::Enter | Key::Escape | Key::Char('\n')) {
+                self.remember_command_history(false);
+            }
+        }
         let mut command_cursor = self
             .command_line
             .as_ref()
@@ -546,9 +571,6 @@ impl Editor {
                         .find(|&byte| byte > command_cursor)
                         .unwrap_or(command.len());
                     cursor_changed = true;
-                }
-                Key::Up | Key::Down => {
-                    // TODO(agent): DEFERRED: command-line history; pty-command-arrow-history.py.
                 }
                 Key::Escape => {
                     self.restore_search_origin();
@@ -752,6 +774,7 @@ impl Editor {
                 });
                 self.command_line_cursor = None;
                 self.command_line = Some(String::new());
+                self.begin_command_history();
                 self.start_command_line_echo();
                 self.command_line_typed = false;
                 self.command_line_register = false;
@@ -766,6 +789,7 @@ impl Editor {
                 self.search_input = None;
                 self.command_line_cursor = None;
                 self.command_line = Some(range.into());
+                self.begin_command_history();
                 self.start_command_line_echo();
                 self.command_line_typed = false;
                 self.command_line_register = false;
