@@ -176,6 +176,17 @@ impl InputState {
         self.ready.extend(self.decoder.finish());
         self.timer_dirty = true;
     }
+    pub(crate) fn interrupt_packet(&mut self) {
+        drop(self.decoder.finish());
+        self.ready.clear();
+        self.deadline = None;
+        self.timer_dirty = true;
+        self.ready
+            .push_back(DecodedInput::Key(rv_tui::KeyEvent::new(
+                rv_tui::KeyCode::Esc,
+                rv_tui::KeyModifiers::NONE,
+            )));
+    }
 }
 
 pub(crate) fn contains_interrupt(bytes: &[u8]) -> bool {
@@ -188,4 +199,40 @@ pub(crate) fn contains_interrupt(bytes: &[u8]) -> bool {
     ]
     .iter()
     .any(|sequence| bytes.windows(sequence.len()).any(|part| part == *sequence))
+}
+
+#[cfg(test)]
+mod interrupt_tests {
+    use super::*;
+    #[test]
+    fn interrupt_discards_decoded_keys_partial_codes_and_the_old_deadline() {
+        let mut editor = Editor::default();
+        editor.set_terminal_code(*b"zz", b"\x1b[999~".to_vec());
+        let mut input = InputState::default();
+        input.refresh(&editor);
+        input.push(b"jk\x1b[99");
+        let Some(Effect::SetTimer { id, .. }) = input.timer(&mut editor) else {
+            panic!("pending code")
+        };
+        input.interrupt_packet();
+        assert_eq!(
+            input.pop(),
+            Some(DecodedInput::Key(rv_tui::KeyEvent::new(
+                rv_tui::KeyCode::Esc,
+                rv_tui::KeyModifiers::NONE
+            )))
+        );
+        assert_eq!(input.pop(), None);
+        assert!(!input.expire(id));
+        assert!(!input.needs_timeout());
+        assert!(input.timer(&mut editor).is_none());
+        input.push(b"\x1b[999~");
+        assert_eq!(
+            input.pop(),
+            Some(DecodedInput::Termcode {
+                name: *b"zz",
+                modifiers: rv_tui::KeyModifiers::NONE
+            })
+        );
+    }
 }

@@ -1,0 +1,123 @@
+use std::{
+    io,
+    sync::atomic::{AtomicBool, Ordering},
+};
+
+static INTERRUPTED: AtomicBool = AtomicBool::new(false);
+
+extern "C" fn interrupt(_: libc::c_int) {
+    INTERRUPTED.store(true, Ordering::Release);
+}
+
+#[derive(Default)]
+pub(crate) struct MessageSignals {
+    previous: Option<libc::sigaction>,
+}
+impl MessageSignals {
+    pub(crate) fn sync(&mut self, more: bool) -> io::Result<()> {
+        if more && self.previous.is_none() {
+            INTERRUPTED.store(false, Ordering::Release);
+            // SAFETY: both initialized actions remain live for sigaction; the
+            // handler only stores to a lock-free atomic and never touches I/O.
+            unsafe {
+                let mut action: libc::sigaction = std::mem::zeroed();
+                action.sa_sigaction = interrupt as *const () as usize;
+                libc::sigemptyset(&mut action.sa_mask);
+                let mut previous = std::mem::MaybeUninit::uninit();
+                if libc::sigaction(libc::SIGINT, &action, previous.as_mut_ptr()) != 0 {
+                    return Err(io::Error::last_os_error());
+                }
+                self.previous = Some(previous.assume_init());
+            }
+        } else if !more {
+            self.restore()?;
+        }
+        Ok(())
+    }
+    pub(crate) fn pending(&self) -> bool {
+        self.previous.is_some() && INTERRUPTED.load(Ordering::Acquire)
+    }
+    pub(crate) fn take(&self) -> bool {
+        self.previous.is_some() && INTERRUPTED.swap(false, Ordering::AcqRel)
+    }
+    fn restore(&mut self) -> io::Result<()> {
+        if let Some(previous) = self.previous.take() {
+            // SAFETY: previous was initialized by a successful sigaction call.
+            if unsafe { libc::sigaction(libc::SIGINT, &previous, std::ptr::null_mut()) } != 0 {
+                return Err(io::Error::last_os_error());
+            }
+            INTERRUPTED.store(false, Ordering::Release);
+        }
+        Ok(())
+    }
+}
+impl Drop for MessageSignals {
+    fn drop(&mut self) {
+        if let Err(error) = self.restore() {
+            eprintln!("シグナル設定の復元に失敗しました: {error}");
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::atomic::AtomicUsize;
+    static PREVIOUS_CALLS: AtomicUsize = AtomicUsize::new(0);
+    extern "C" fn previous(_: libc::c_int) {
+        PREVIOUS_CALLS.fetch_add(1, Ordering::Relaxed);
+    }
+    #[test]
+    fn more_waits_coalesce_interrupts_and_restore_the_previous_handler() {
+        const CHILD: &str = "RV_MORE_SIGNAL_TEST_CHILD";
+        if std::env::var_os(CHILD).is_none() {
+            let output = std::process::Command::new(std::env::current_exe().unwrap())
+                .args(["--exact", "message_signals::tests::more_waits_coalesce_interrupts_and_restore_the_previous_handler"])
+                .env(CHILD, "1").output().unwrap();
+            assert!(
+                output.status.success(),
+                "{}{}",
+                String::from_utf8_lossy(&output.stdout),
+                String::from_utf8_lossy(&output.stderr)
+            );
+            return;
+        }
+        // SAFETY: this isolated test process installs a signal-safe counter and
+        // sends SIGINT only to its own thread, with no other tests running.
+        unsafe {
+            let mut original: libc::sigaction = std::mem::zeroed();
+            let mut action: libc::sigaction = std::mem::zeroed();
+            action.sa_sigaction = previous as *const () as usize;
+            libc::sigemptyset(&mut action.sa_mask);
+            assert_eq!(libc::sigaction(libc::SIGINT, &action, &mut original), 0);
+            for _ in 0..2 {
+                let mut signals = MessageSignals::default();
+                signals.sync(true).unwrap();
+                assert!(!signals.pending());
+                assert_eq!(libc::raise(libc::SIGINT), 0);
+                assert_eq!(libc::raise(libc::SIGINT), 0);
+                assert!(signals.pending());
+                signals.sync(true).unwrap();
+                assert!(signals.take());
+                assert!(!signals.take());
+                signals.sync(false).unwrap();
+                assert!(!signals.pending());
+                assert_eq!(libc::raise(libc::SIGINT), 0);
+                drop(signals);
+            }
+            assert_eq!(PREVIOUS_CALLS.load(Ordering::Relaxed), 2);
+            {
+                let mut signals = MessageSignals::default();
+                signals.sync(true).unwrap();
+                assert_eq!(libc::raise(libc::SIGINT), 0);
+                assert!(signals.pending());
+            }
+            assert_eq!(libc::raise(libc::SIGINT), 0);
+            assert_eq!(PREVIOUS_CALLS.load(Ordering::Relaxed), 3);
+            assert_eq!(
+                libc::sigaction(libc::SIGINT, &original, std::ptr::null_mut()),
+                0
+            );
+        }
+    }
+}

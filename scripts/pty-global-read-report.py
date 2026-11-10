@@ -125,6 +125,12 @@ def observe(case, signal_byte, native, following=(), ready=None):
             acknowledged = screen()
             subsequent = []
             for keys in following:
+                if isinstance(keys, int):
+                    process.send_signal(keys)
+                    pump(.25)
+                    assert process.poll() is None, (keys, process.returncode, bytes(raw[-1500:]))
+                    subsequent.append({'signal': int(keys), 'keys': [], 'screen': screen()})
+                    continue
                 if callable(keys):
                     keys = keys(screen())
                 os.write(master, keys)

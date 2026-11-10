@@ -407,6 +407,7 @@ pub fn run(
         readonly_typeahead: Default::default(),
         eof: false,
         prefer_input: true,
+        message_signals: Default::default(),
     });
     let (sender, receiver) = mpsc::channel::<Message>();
     let clipboard = crate::clipboard::ClipboardService::new(sender.clone());
@@ -612,6 +613,10 @@ pub fn run(
     let mut frame = Frame::new(cols, rows);
     let mut out = io::stdout();
     prepared.retain_pending(&editor);
+    input
+        .borrow_mut()
+        .message_signals
+        .sync(editor.history_output().is_some_and(|output| output.more()))?;
     renderer.prepare_interactive(&mut editor);
     renderer.render(&editor, &mut frame);
     rv_tui::draw(&mut out, previous.as_ref(), &frame)?;
@@ -632,6 +637,10 @@ pub fn run(
             let continuation = event == Event::ContinueInput;
             editor.set_time(crate::unix_time());
             let effects = startup.handle(&mut editor, event);
+            input
+                .borrow_mut()
+                .message_signals
+                .sync(editor.history_output().is_some_and(|output| output.more()))?;
             renderer.prepare_interactive(&mut editor);
             for effect in effects {
                 if matches!(
@@ -726,6 +735,7 @@ struct InputReader {
     readonly_typeahead: std::collections::VecDeque<u8>,
     eof: bool,
     prefer_input: bool,
+    message_signals: crate::message_signals::MessageSignals,
 }
 impl InputReader {
     fn prefetch_readonly_typeahead(&mut self) -> io::Result<bool> {
@@ -774,9 +784,30 @@ impl InputReader {
                 "terminal input closed",
             ));
         }
-        match self.raw.read_packet(wait, 1) {
+        let maximum = if self.message_signals.pending() {
+            4096
+        } else {
+            1
+        };
+        match self.raw.read_packet(wait, maximum) {
             Ok(RawRead::Bytes(bytes)) => {
-                self.state.push(&bytes);
+                if self.message_signals.take() {
+                    if maximum == 1 {
+                        loop {
+                            match self.raw.read_packet(Some(Duration::ZERO), 4095) {
+                                Err(error) if error.kind() == io::ErrorKind::Interrupted => {
+                                    continue;
+                                }
+                                Err(error) => return Err(error),
+                                Ok(_) => break,
+                            }
+                        }
+                    }
+                    self.readonly_typeahead.clear();
+                    self.state.interrupt_packet();
+                } else {
+                    self.state.push(&bytes);
+                }
                 Ok(true)
             }
             Ok(RawRead::Timeout) => Ok(false),
@@ -1317,6 +1348,7 @@ mod raw_tests {
             readonly_typeahead: Default::default(),
             eof: false,
             prefer_input: true,
+            message_signals: Default::default(),
         };
         peer.write_all(&[0xc3]).unwrap();
         drop(peer);
@@ -1344,6 +1376,7 @@ mod input_fairness_tests {
             readonly_typeahead: Default::default(),
             eof: false,
             prefer_input: true,
+            message_signals: Default::default(),
         });
         let (sender, receiver) = mpsc::channel();
         sender.send(Ok(Event::ContinueInput)).unwrap();
@@ -1371,6 +1404,7 @@ mod shell_resume_tests {
             readonly_typeahead: Default::default(),
             eof: false,
             prefer_input: true,
+            message_signals: Default::default(),
         };
         reader.state.push(b":wq\r");
         let colon = reader.state.pop().unwrap();
@@ -1411,6 +1445,7 @@ mod readonly_typeahead_tests {
                 readonly_typeahead: Default::default(),
                 eof: false,
                 prefer_input: true,
+                message_signals: Default::default(),
             };
             peer.write_all(b"Z\x1b").unwrap();
             reader.prefetch_readonly_typeahead().unwrap();
@@ -1441,6 +1476,7 @@ mod readonly_typeahead_tests {
             readonly_typeahead: Default::default(),
             eof: false,
             prefer_input: true,
+            message_signals: Default::default(),
         };
         peer.write_all(b"j\x03x").unwrap();
         reader.prefetch_readonly_typeahead().unwrap();
@@ -1463,6 +1499,7 @@ mod readonly_typeahead_tests {
                 readonly_typeahead: Default::default(),
                 eof: false,
                 prefer_input: true,
+                message_signals: Default::default(),
             };
             peer.write_all(sequence).unwrap();
             assert!(reader.prefetch_readonly_typeahead().unwrap());
@@ -1480,6 +1517,7 @@ mod readonly_typeahead_tests {
             readonly_typeahead: Default::default(),
             eof: false,
             prefer_input: true,
+            message_signals: Default::default(),
         };
         peer.write_all(&[0xc3]).unwrap();
         drop(peer);

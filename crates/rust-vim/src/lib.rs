@@ -5,6 +5,7 @@ pub mod config;
 pub mod fileio;
 mod history_time;
 pub mod input;
+mod message_signals;
 mod preparation;
 mod readonly_warning;
 pub mod search;

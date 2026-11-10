@@ -2,6 +2,10 @@
 
 ## 現在
 
+More待機中のOS SIGINTを検証完了（基点553d1b1、fixture修正4947ab8）。Root InputReaderがMore中だけhandlerを所有し、信号直後はMoreを保ち、次のraw packet/decoder候補/deadlineを破棄してESCを渡す。通常入力1byteと既存readonly/shell所有を保持する。新Root2と最終28対51049、旧198対（paging9638/UI70151/read67700）・意味1071条件67700・undolist42入力/208画面67192は全て元handle terminal0。最新全8gate82310は1618Rust/失敗0/ignore0。filenameの断続的Noneは診断でETXTBSYを捕捉し、並列forkの書込みFD継承を制御再現、3fixtureのwriterを別processへ分けた。全旧assert/入力/timeout/並列設定を保ち、25件×100回の92244もterminal0。最初のgate83122/診断61817/追加fixture誤り20778の失敗は保持。最終監査はPASSED_MORE_SIGINT_COMPONENT_GATES/errors=[]/pending=[]。次は別観測で発見した通常Normal Ctrl-Cのqa/qa!案内footerをNativeへ合わせる。その他signal文脈・幅/resize/長い出力/混在・M3-M5/latest clean clone releaseは未完了、全goal active/PARTIAL。性能/fuzzの新計測とは数えない。
+
+前段（553d1b1、協調ページング）:
+
 短いglobal read/printの協調ページングを検証完了（基点27a7bac）。file/printの出力種別を追跡し、物理ページ超過時に次のGlobalStepとEx continuationを保留する。q/Ctrl-Cは残りを取消し、SPACEは現在のページ位置から再開する。More取消はACK用の最小scroll復帰を使わず、対話用jump規則でcursor/EOFを表示する。新Ex2/16条件・View1、元24+後続delete4+undo6のMain/Native34対77515が成功。最新全8gate17688は1616Rust/失敗0/ignore0。旧UI104対27726・read系60対/意味1071条件89057・undolist42入力/208全画面21399も全て元handle terminal0。合計Main/Native198対と別undolist描画42入力が一致した。監査はPASSED_GLOBAL_READ_PAGING_COMPONENT_GATES/errors=[]/pending=[]、旧oracle/CI行順序・Core/View/Main本体/依存を保持。別観測でOS SIGINT時にRootがexit=-2となる未修正問題を発見し、明示[ ]へ追加した。Nativeは信号直後Moreを保ち次のq/SPACEで残りglobalを止めるため、次は通常signalの所有と入力時の中断消費を修正する。任意幅/resize/長い行/その他混在・M3-M5/latest clean clone releaseも未完了で全goal active/PARTIAL。性能/fuzzの新計測とは数えない。
 
 前段（27a7bac、連続readの既定上書き）:
@@ -4394,3 +4398,12 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - /tmp/rust-vim-executable-fixture-fork-proof.pyは、親が書込み中のO_CLOEXEC script FDを別forkが継承すると、親がcloseしてもexecがETXTBSYとなり、保持child終了後に成功することを確定再現した。別writer processだけがfileを開く構成では、別forkを保持したままでもwriter終了後に同じscriptを実行できる。今回のNoneはbacktick spawn失敗をSkippedへ返す既存仕様であり、productionへretryを加えない。filename_paths内の同じ作り方の3箇所を調べ、scriptのbytesとmode755を同じまま単一writer childへ所有させるfixture helperへ変更した。test本文の全assert/入力/並列設定/timeoutを保持し、シリアライズや閾値緩和で回避しない。既存25件のfocused55269がterminal0。次は同じ100回の診断条件と全gateを再検証する。
 
 - writer分離後の既存25件×100回（92244 terminal0、2500条件）は全件成功。test名/関数順序・全byte入力・既存assert列を元553d1b1へ比較し保持を確認した。fixture準備以外の実装/timeout/並列設定は保持し、production process.rs/shell.rsは元byteと一致。一時診断も削除済み。more-sigint-gates-recheck（82310 terminal0）は全8gate/1618Rust/失敗0/ignore0で成功した。最初の83122/61817の失敗を消さず、原因の証拠と制御再現に基づくfixture修正として別commitへ分ける。
+
+- 新しいW10連携2条件を含む最初のfinal28（20778 terminal1）は、26条件成功後に追加fixtureの保存期待で失敗した。warning-probe2（57288 terminal1）で原観測を保存すると、Native/Rootともundo後のxが適用され、W10待機へ入っていなかった。Native change.cはundo後もb_did_warnを保ち、option.cはreadonlyの再指定でだけその警告済み状態を戻す。これは追加fixtureの前提誤りで、Root SIGINTの有効redではない。/tmp/rust-vim-more-sigint-warning-probe.jsonへ元の全frame/保存を保持する。
+- 追加fixtureは`:set ro`→`:read`→実Ctrl-Cへ修正し、既に確定したread中断の本文未適用を独立期待値にした。warning-read2（81095 terminal0）は2条件の全assert/全24行が一致した（subset scriptのstdout件数28は継承した表示であり、実行したのは2条件として数える）。元26条件は保持し、verified28（51049）で全28を検証する。production/Rust sourceとbinaryは変えず、freezeは新scriptだけ更新した。
+- 誤ったfixtureがNormalモードのCtrl-Cへ進んだ原観測では、NativeだけにType :qa! ...の終了案内がありRootにはなかった。normal.c:nv_escはoperator/count/register/Visual等を持たないCtrl-C時に変更済みbufferの有無でqa/qa!を選ぶ。これはMore/readonlyの外の別残件として記録し、今回のMore SIGINT成功へ混ぜず、次の独立したNative観測/回帰で扱う。
+
+- 最終verified28（51049 terminal0）は元18+境界4+undolist4を保持し、正しいW10/read連携2を含む全28の全phase/24行/cursor・独立部分保存/元file/端末復元が一致した。誤ったfinal28/20778とwarning-probe2/57288はfixture前提違いとして失敗のまま保持し、成功の証拠に数えない。production/Rust sourceとbinaryは変更せず、最後のscript差分だけfreezeへ更新した。
+- 最新全8gate82310は1618Rust/失敗0/ignore0。固定後の旧paging34対9638、UI104対70151、read系60対と意味102/global969の67700、undolist42入力/208画面67192は全て元handle terminal0。新28と合わせMain/Native226対、別undolist描画42入力が成功した。fixture修正後の25×100回/2500実行92244も成功。fixture修正を4947ab8へ分け、product fileioのspawn失敗の仕様やretryは変えていない。
+- /tmp/rust-vim-more-sigint-frozen.json・audit.py/.jsonはPASSED_MORE_SIGINT_COMPONENT_GATES/errors=[]/pending=[]。旧observerのint signal分岐以外のAST、旧Root inline test（新guardのdefault field以外）・旧InputState API、filename全byte corpus/関数順序/旧assert列、CI旧行順序とCore/Engine/Ex/View/Tui・依存/人待ち/既知差異を保持する。diagnostic codeがMain binaryに残らないこととproduction fileioの元hashも確認した。新28対をCI登録する。Normal Ctrl-Cの終了案内は明示[ ]で別残件にし、More OS SIGINT項目だけ[x]へ更新した。
+- 次は固定Native normal.c:nv_escのno_reason/変更済みbufferによるCtrl-C終了案内を独立観測し、誤ったW10 fixtureが露出した通常Normalの差を直す。別signal文脈・任意幅/resize・長い出力/その他混在、M3-M5/latest clean clone releaseを含む全goalはactive/PARTIALのまま。性能/fuzzの新計測とは数えない。
