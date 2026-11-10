@@ -2,6 +2,10 @@
 
 ## 現在
 
+物理Ctrl-C優先の短いpacket/mapping例外部分を実装・検証（基点a133601、全体は未完了）。最終全8gate94491は1638Rust/失敗0/ignore0。固定706fileの短packet40対36125/mapping55対44106、旧hint・protocol・物理mapping99対53543/UI104対27839/read60対+意味1071条件58644/paging・SIGINT62対+undolist42入力208画面76929/Normal1288・mapping591条件77945/IO4script32916は元handle terminal0。全95の独立保存・元file・全24行/cursor・端末復元が一致した。rawの遅延decode、mapping時のIRQ例外、修飾5形式のfallback、Ctrl-C案内前後の継続/描画、mapped行変更時のecho破棄を実装。内部interrupt_input・旧oracle・依存を保持する。一方4095/4096byte境界ではRootの先頭x適用が残り、恒久boundary3入力の最初でterminal1。元のCtrl-C優先checkboxは[ ]を維持し、次はNative ui/typebuf二層の先読み/消費を合わせる。監査はVERIFIED_SHORT_RAW_INTERRUPTS_WITH_BOUNDARY_PENDING/errors=[]/実行中jobなし。前段W10観測1失敗は原因未確定のまま保存し、診断10と最終元44条件は成功しても修正済みと扱わない。名前付き矢印・その他signal/幅/resize/長い出力、M3-M5/latest clean clone releaseも未完了、全goal active/PARTIAL。性能/fuzzの新計測とは数えない。
+
+前段（a133601、Normal終了案内/Insert ESC仮表示）:
+
 通常Normal Ctrl-Cの終了案内とInsert単独ESCの仮表示を検証完了（基点e51b253）。最新全8gate10708は1626Rust/失敗0/ignore0。固定後の案内40対55605と明示Alt端末code付きproduction app loop12対98040、旧UI104対96039/read60対と意味1071条件27713/paging・SIGINT62対とundolist42入力208画面39922/Normal1288・mapping591条件4270/物理mapping47対67174は全て元handle terminal0。prefix取消echo、全bufferの変更判定、案内の保持/消去、25msの表示だけの仮解除とその後の全timeout、遅着codeでの復帰、記録中表示を合わせた。内部interrupt_input・旧oracle・依存を保持し、source/binary701fileを固定、最終監査PASSED_NORMAL_INTERRUPT_HINT_COMPONENT_GATES/errors=[]/pending=[]。次は同packet Ctrl-C以前の入力破棄を優先する。名前付き矢印のEngine接続は元12条件を未通過回帰として残す。その他signal・幅/resize/長い出力、M3-M5/latest clean clone releaseも未完了、全goal active/PARTIAL。性能/fuzzの新計測とは数えない。
 
 前段（e51b253、More中のOS SIGINT）:
@@ -4444,3 +4448,39 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - 最終read27713も元handle terminal0で完走した。診断read36/read-filter24の60対と意味read-filter102/global969の1071条件が成功。Normal1288/mapping591と合わせ意味2950条件、旧PTY226+物理mapping47の273対、新40+明示protocol12の52対、別undolist42入力/208画面を区別して記録する。最終コードの8gate1626Rust/失敗0/ignore0と全source/binary701fileのhash一致を再確認した。
 - 最終audit.py/.jsonはPASSED_NORMAL_INTERRUPT_HINT_COMPONENT_GATES/errors=[]/pending=[]。任意startup_ready/terminal_codes以外の共通observer ASTと旧timeout/assert、旧CI行順序、旧testfileとRoot inline test、既存のgeneric interrupt_inputを保持する。新40/明示protocol12をCI登録し、名前付き矢印12は元入力/期待/全phaseを保持した未通過回帰でCI未登録。Ctrl-C先行packet破棄と矢印を人待ち/意図的差異へ移さない。hooksPath未設定/default有効hookなし/既存identityを確認し、hooks/configは変更しない。
 - /tmp/rust-vim-normal-hint-final-e51b253へ成功/失敗runner metadata/log、新旧の全画面観測、701file固定hashと監査をarchiveする。初回の内部取消誤用/stale readonlyの失敗、startup raw predicateの失敗、ESC表示4差、fixture型/termcode/対話rawESC設定の誤り、記録中2差、未修正矢印を成功へ書き換えず、上の証拠と診断を保つ。次はNative ui.c:1034以降のCtrl-C scan（4096byte read内の最後のinterruptより前を破棄し、後続byteは保持）をRootのdecoder/raw queue・shell/readonlyの先読み所有へ接続する。今回のNormal案内の表示修正とは別の未完了項目として進める。全goal active/PARTIAL、M3-M5と最新clean clone releaseも未達。
+
+### 同packet内のCtrl-C優先（作業中）
+
+- 基点a133601。前goal turnはNormal案内/ESC仮表示をcommitし全gate/最終回帰/監査を通したprogress。作業指示と最新進捗を再読。調査の問いは「物理readのどこでinterrupt以前を破棄し、残りをいつdecodeするか」。Native ui.c:1034以降は最大4096byteを走査して最後のCtrl-C以前を捨てるが、Root InputReader::readは1byteごとに適用するためx/Ctrl-CとiZ/Ctrl-Cの保存本文を変えてしまう。設計のI/O境界に従いRootのraw queue/decode所有を対象とし、Core本文/Engineの取消意味、未実装矢印、M3-M5を同時変更しない。
+- 受入条件は元2入力と追加packet前後/複数interrupt/5表現をNative全画面・独立保存byteへ照合し、read-only/shell先読み/More OS SIGINT/設定変更前の未decodeを保つこと。まずNativeの後続byteとgot_intの消費範囲を採取する。通常readを4096へ増やすだけで全bytesを直ちにdecodeすると、同packetの後続:setで規則を変える既存仕様を破るため、rawのまま1byteずつ渡す必要がある。既に保存された誤編集の履歴は自動修復できない。全goal active/PARTIAL。
+
+- Native25（73282 terminal0）は5表現×5packet全て、先行x/iZだけでなく後続x/iY/複数Ctrl-Cも破棄し元本文/qa案内へ戻ることを確定した。ui.cの最後のCtrl-C以後保持は中間状態であり、getchar.c:3031/3577のgot_intがinchar/flush_buffersで残りを捨てる。前turnの次手記述の「後続保持」を最終Engine動作と混同しない。
+- Root新1/60条件43072は最初のx対Ctrl-Cで有効red、常設PTY40の92840も元x/Ctrl-CでNative元本文/Root先行x適用の保存byte不一致となりterminal1。元観測を/tmp/rust-vim-raw-interrupt-red.jsonへ保持。4096の先読みとraw deque、割込時のdecoder/ready/timer破棄・typeahead flushを実装したRoot全58件10287は成功、続くraw queue2の67744も成功。Core/Engine取消処理はまだ保持している。
+- Native ui_incharは現在modeのCtrl-C開始mappingがある場合だけctrl_c_interruptsをfalseにする例外がある。mapped4（38583）で通常/Insert/Visual/長いprefix mappingを採取し、Nativeはl/Ctrl-Cでb削除、InsertでZQ、Visualでab削除、prefix完了でddとなる。Rootは従来から強制取消していた。通常ケースだけを完了扱いにせず、現在modeのmapping有無をEngineからRootへ渡し、既存mapping機構へ物理Ctrl-Cを渡す例外を追加する。新Engine3を先にredとして実行する。raw packetはNativeと同じread開始時のmodeで走査し、decodeは後続mode/設定変更後まで保留する。I/O/More/global等の実行中割込は既存所有を優先する。
+
+- Engine mapping3のredは全3欠落でterminal101、修正後35491は全3成功。mode/local/unmap/IO優先の4本目も追加した。最初の全8gate25345はclippyで旧MessageSignals::pendingが未使用となりterminal1。新raw queueでもpending信号は4096byteで次のpacketを破棄し、既に保持した入力にも優先して適用する必要があるため、この判定を維持する。警告抑制/削除で隠さず、More SIGINT28を再検証する。
+
+- 再check8gate13104は1633Rust/失敗0/ignore0でterminal0。ただしprefix-missの追加検証で、<C-C>xへ<C-C>jを送るとNativeはqa案内後にjで次行へ移るがRootはjを取消すことを新Engine redとNative/Main probe2（85084）で確定した。Root packetはmappingによりIRQを立てていないため、Engineのliteral Ctrl-C fallbackも内部queueをflushしない必要がある。consume_keyのTyped分岐にも同じinterrupt判定を追加し、既存の非typed Ctrl-Cのtail保持経路へ渡す。新Engine5へ増やし、mapping50の全条件を保ってprefix-miss5も追加する。最終gate/95対と既存回帰で検証する。
+
+- 最初のfinal-gates30753はprefix-missのcursor修正後、続くhint期待で失敗した。NativeはCtrl-Cを即時表示してからjへ進むが、Engineが同じdrain内でjまで処理しmessageを消すため、Rootに描画機会がない。既存のContinueInput経路で物理Ctrl-C案内直後にyieldし、Rootもその案内を描画してから次のeventへ進める。新Engine testは入力/最終cursor/本文/hint assertを保持し、hint表示→ContinueInput要求→続行後cursorという既存非同期APIの順序へ強化したrender-redも同じhint欠落で失敗を確認した。生成Ctrl-Cの既存tailは同期実行を保持し、共通interrupt_inputは変更しない。
+
+- render-final-gates20846は全8gate/1634Rust/失敗0/ignore0でterminal0、704fileを固定した。初回final40（62139）は全40/全画面/cursor/独立保存/復元が一致。mapped-final55（10197 terminal1）はliteral Ctrl-Cの11条件が一致した後、最初のmodifyOtherKeys形式でRootがaBCDEFを保存して失敗した。Nativeはmapped-native5/75604で全5表現をCtrl-Cとしてmappingへ渡す。IRQ scannerが有効なときはdecoder欠落が隠れていたが、mapping例外ではrv-tuiの名前付き表にない4形式がESCと通常文字へ分解される。失敗全画面を/tmp/rust-vim-raw-interrupt-mapped-candidate-failed.jsonへ保持した。
+- named codeはfallbackより優先し、named table更新中のpartial codeも失わない必要があるため、InputDecoderへ独立したfallback bindingを持たせ、Rootが5表現を登録する。既存bindの上書きやprofileへ偽のNative名を割り当てる実装は避ける。まずbytewise/一括の新Root testで認識欠落をredにする。旧6群は既に起動した固定binaryのまま完走を待ち、新Main buildを途中で混ぜない。IO62422は旧binaryでterminal0。これらの旧段階の成功をcodec追加後の最終証拠へ転用しない。
+
+- codec-red17393は修飾Ctrl-CがEscへ分解される有効red。fallback実装後の95544は新Root1（5形式×一括/bytewise）/TUI2（named優先・partial中のtable更新保持・削除後復帰・timeout時literal）が成功した。前段704固定binaryの旧6群はhint47889/UI27252/read95008/paging18332/Normal60832/IO62422が全て元handle terminal0、最初のraw40/62139も成功した。最後までMain/command-screen/terminal-app-driver/releaseの元hashを保持し、新旧binaryを同一runnerへ混ぜていない。これらを前段証拠へ保存してから、codec込み全8gateと固定後95対/旧6群を再実行する。
+
+- codec-final-gates85899は全8gate/1637Rust/失敗0/ignore0でterminal0。Fallbackを持つRootだけが5表現を登録し、generic InputDecoderの既存default table/名前付きcodeの優先順を保持する。修正後705source/script/manifest/主要binaryを/tmp/rust-vim-raw-interrupt-verified-frozen.jsonへ固定し、verified40/55と旧6群を開始した。旧literal成功・修飾形式失敗と前段の705未固定結果を最終成功へ混ぜず、元入力/期待/全phaseをそのまま再検証する。
+
+- codec込みverified55/35937は全55を採取し保存/意味とprefix-missは全て一致したが、longerの5条件でNative空footer/Root前の:nmap echo保持だけが不一致となりterminal1。Mapped ddも通常の行変更でcompleted Ex echoを消す必要がある。新Engine6のline-echo-redで独立再現し、execute_normal_commandの行数変更時にcompleted echoを破棄する。元55の入力/期待/全phaseを保持し、再検証する。
+- 境界probe3（41484 terminal0、採取）はx4095/4096/Ctrl-CでNative元本文/Root先頭x適用、8191では両者先頭行削除を示した。Nativeは4096のui bufferに加えてgetcharのtypebufへ先読みし、最初のcommand実行前にも再度ui_breakcheckする。Rootの単一raw dequeではこの先読み境界を再現できない。短い40とmapping例外だけで元のCtrl-C優先項目を完了へ変えず、元3入力を恒久未通過回帰へ保持する。次は二層bufferとtypebufの実容量/消費に基づく先読みを調査する。Core undoで先行編集を後から戻す回避はしない。
+- codec込みverified6群はhint19242/read77379/paging74507/Normal86419/IO17393が元handle terminal0、UI8121はex-time/Ctrl-CのRoot観測中のbare assert1件でterminal1。他43条件を成功へ振り替えない。元rawと失敗をhistory-failed/unexpectedへ保存した。失敗時rawの末尾はW10で、初期観測はattributes/source比較のどれで落ちたか未記録のため原因は未確定。全assert/timeoutを保つ位相timestamp付き診断10（65878 terminal0）は各0.164〜0.168秒で成功したが、旧1件を修正済み/負荷だけの問題とはしない。行echo修正後の最終UIでも元44全条件を検証し、再発時は位相とterminal属性/sourceを採る。
+
+- echo-final-gates8909はold_line_countの宣言追加が既存readonly preambleを持つ関数に適用されず、参照だけが入りcompile errorとなってterminal1。文字列置換の未確認を修正し、関数先頭への宣言を実sourceで確認してからgateを再実行する。既存assertやwarningは緩和しない。
+
+- echo-final-gates-recheck94491は全8gate/1638Rust/失敗0/ignore0でterminal0。最終706file固定後のshort40/36125とmapped55/44106は元handle terminal0、全95の全phase/24行/cursor/独立保存/元file/復元が一致した。元40と元50+prefix-miss5の入力/期待/timeoutを保ち、5形式全てでIRQを立てないmappingを認識した。Root RawInput descriptor APIは保持し、raw dequeだけを後続:set/Mode変化後まで未decodeで渡す。内部interrupt_inputと旧test/CI順序/依存を保持する。
+- 恒久boundary-red88418は4095の最初の条件でNative元本文/Root先頭x適用の保存assertによりterminal1となり、元3入力をscriptへ保持した。full採取のboundary-probe3/41484とともに失敗のままarchiveし、元のCtrl-C優先checkboxは[ ]を維持する。RootにDEFERRED TODOを残した。短い95成功に合わせて要件を狭めたり、undoで先行編集を戻したり、意図的差異/人待ちへ移したりしない。残る先読みを次の優先項目とする。
+
+- 最終6群はhint53543/UI27839/read58644/paging76929/Normal77945/IO32916が全て元handle terminal0。元の全UI44も行echo修正後は成功した。元assert/入力/timeout/並列設定を保ち、最終history-reportだけ/tmpのtrace wrapperでassert例外発生時の行/経過/属性/sourceを記録するように実行したが、例外は発生しなかった。最初のbare assert失敗は消さず、原因UNVERIFIEDとして残す。待機時間を延ばして隠したり、診断10の成功を原因確定に使ったりしない。
+- 最終監査/tmp/rust-vim-raw-interrupt-audit.py/.jsonはVERIFIED_SHORT_RAW_INTERRUPTS_WITH_BOUNDARY_PENDING/errors=[]/pending jobs=[]、Rust1638/0fail/0ignore、source/scripts/binary706fileの固定hash一致。旧testfile/Root inline oracle/CI行順序、Engineの共通interrupt_input、Core/Ex/View/依存/人待ち/意図的差異を保持した。新短40とmapped55だけをCI追加する。未通過boundary3と既存矢印12はそれぞれ元条件を保持してCI未登録の未完了回帰とし、元Ctrl-C項目は未完了のまま。DEFERRED marker1件をRoot入力先読みに残し、sweepはmarker1/対応するopen1、変更全fileは最新gate/実端末/AST・文書readbackで根拠を持つ。
+- hooksPath未設定/default有効hookなし/既存identityを確認し、hooks/configは変更しない。/tmp/rust-vim-raw-interrupt-final-a133601へ成功/失敗metadata/log/全画面と固定hash・監査をarchiveする。既に保存された誤編集はこの修正で自動復元されない。未公開のlocal commitとして部分実装を残し、全goal active/PARTIALを維持する。
+- 次の問いはNativeが最初のcommand適用前にどれだけrawをtypebufへ移し、再度ui_breakcheckするか。固定getchar.cはTYPELEN_INIT=5*(MAXMAPLEN+3)、初期tb_off=MAXMAPLEN+4、incharは残りmaxlen/3だけui_incharへ渡す。offset/lenはdel_typebufやmappingで変わるため単にRootのread上限を増やすだけでは合わない。またui.cはCtrl-C mapping時のctrl_c_interrupts=falseをblocking/100ms超のwait中だけに適用し、return時にtrueへ戻す。これらの実消費/先読みと割込走査時の所有をNative実測で固定し、元95を保った二層bufferへ進める。境界をRoot undoで巻き戻す方式は取らない。残るM3-M5/最新clean clone releaseと性能/fuzzの完了条件は未達。

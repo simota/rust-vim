@@ -176,6 +176,12 @@ impl Editor {
                 self.input.clear();
                 break;
             }
+            if input.source == KeySource::Typed
+                && input.key == Key::Char('\x03')
+                && self.normal_interrupt_hint_visible()
+            {
+                break;
+            }
         }
         if self.input.is_empty()
             && !self.history_report_blocks_input()
@@ -337,6 +343,7 @@ impl Editor {
             if self
                 .current_input
                 .is_some_and(|input| input.source == KeySource::Typed)
+                && self.physical_ctrl_c_interrupts()
             {
                 return self.interrupt_key();
             } else {
@@ -538,6 +545,7 @@ impl Editor {
         Vec::new()
     }
     pub(super) fn execute_normal_command(&mut self, command: Command) -> Vec<Effect> {
+        let old_line_count = self.buffer().line_count();
         if let Some(effects) = self.defer_normal_readonly(command) {
             return effects;
         }
@@ -646,6 +654,9 @@ impl Editor {
                 self.command_line_typed = false;
                 self.command_line_register = false;
             }
+        }
+        if old_line_count != self.buffer().line_count() {
+            self.command_line_echo = None;
         }
         if let Some(effect) = self.take_readonly_warning_effect("") {
             return vec![effect];

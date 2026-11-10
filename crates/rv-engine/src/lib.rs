@@ -711,7 +711,7 @@ impl Editor {
                     self.input.push_back(QueuedKey::typed(key));
                     return self.drain_input();
                 }
-                if key == Key::Char('\x03') {
+                if key == Key::Char('\x03') && self.physical_ctrl_c_interrupts() {
                     self.current_input = Some(QueuedKey::typed(key));
                     self.record_typed_key(key);
                     return self.interrupt_key();
@@ -728,14 +728,14 @@ impl Editor {
                     || self.pending_history_output.is_some()
                     || self.history_output.is_some();
                 self.input.extend(keys);
-                if busy && self.input.has_typed_interrupt() {
+                if busy && self.physical_ctrl_c_interrupts() && self.input.has_typed_interrupt() {
                     return self.handle(Event::Key(Key::Char('\x03')));
                 }
                 self.drain_input()
             }
             Event::ContinueInput => {
                 self.input_scheduled = false;
-                if self.input.has_typed_interrupt() {
+                if self.physical_ctrl_c_interrupts() && self.input.has_typed_interrupt() {
                     return self.handle(Event::Key(Key::Char('\x03')));
                 }
                 self.drain_input()

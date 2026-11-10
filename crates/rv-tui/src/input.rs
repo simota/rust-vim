@@ -18,6 +18,7 @@ pub enum DecodedInput {
 /// other terminal descriptions and Alt codes must be bound explicitly.
 pub struct InputDecoder {
     codes: Vec<(Vec<u8>, DecodedInput)>,
+    fallback_codes: Vec<(Vec<u8>, DecodedInput)>,
     pending: Vec<u8>,
     needs_timeout: bool,
     native_utf8: bool,
@@ -74,6 +75,7 @@ impl Default for InputDecoder {
         }
         Self {
             codes,
+            fallback_codes: Vec::new(),
             pending: Vec::new(),
             needs_timeout: false,
             native_utf8: false,
@@ -131,6 +133,23 @@ impl InputDecoder {
         }
         Ok(())
     }
+    /// Protocol keys considered after named codes; retained across table updates.
+    pub fn bind_fallback(&mut self, bytes: &[u8], key: KeyEvent) -> Result<(), &'static str> {
+        if bytes.is_empty() {
+            return Err("terminal code must not be empty");
+        }
+        if let Some((_, value)) = self
+            .fallback_codes
+            .iter_mut()
+            .find(|(code, _)| code == bytes)
+        {
+            *value = DecodedInput::Key(key);
+        } else {
+            self.fallback_codes
+                .push((bytes.to_vec(), DecodedInput::Key(key)));
+        }
+        Ok(())
+    }
     pub fn unbind(&mut self, bytes: &[u8]) -> bool {
         let Some(at) = self.codes.iter().position(|(code, _)| code == bytes) else {
             return false;
@@ -171,7 +190,7 @@ impl InputDecoder {
             let bytes = &self.pending[consumed..];
             let mut complete = None;
             let mut partial = false;
-            for (index, (code, key)) in self.codes.iter().enumerate() {
+            for (index, (code, key)) in self.codes.iter().chain(&self.fallback_codes).enumerate() {
                 match match_code(code, bytes) {
                     CodeMatch::No => {}
                     CodeMatch::Partial => {

@@ -657,6 +657,7 @@ pub fn run(
             }
             handled += 1;
             if continuation
+                || editor.normal_interrupt_hint_visible()
                 || handled == 64
                 || (deferred_shell_ack.get() && !editor.global_is_active())
             {
@@ -773,51 +774,75 @@ impl InputReader {
         None
     }
     fn read(&mut self, wait: Option<Duration>) -> io::Result<bool> {
-        if let Some(byte) = self.readonly_typeahead.pop_front() {
-            // 後続の:setで入力規則が変わるため、保存中のbyteはまだdecodeしない。
-            self.state.push(&[byte]);
-            return Ok(true);
-        }
-        if self.eof {
+        let buffered = !self.readonly_typeahead.is_empty();
+        if self.eof && !buffered {
             return Err(io::Error::new(
                 io::ErrorKind::UnexpectedEof,
                 "terminal input closed",
             ));
         }
+        // TODO(agent): DEFERRED: Native can prefetch across this read boundary
+        // before applying the first key; see pty-raw-interrupt-boundary.py.
         let maximum = if self.message_signals.pending() {
             4096
         } else {
-            1
+            4096usize.saturating_sub(self.readonly_typeahead.len())
         };
-        match self.raw.read_packet(wait, maximum) {
-            Ok(RawRead::Bytes(bytes)) => {
+        let incoming = if maximum == 0 {
+            RawRead::Timeout
+        } else {
+            match self
+                .raw
+                .read_packet(if buffered { Some(Duration::ZERO) } else { wait }, maximum)
+            {
+                Ok(packet) => packet,
+                Err(error) if error.kind() == io::ErrorKind::Interrupted => RawRead::Timeout,
+                Err(error) => return Err(error),
+            }
+        };
+        match incoming {
+            RawRead::Bytes(bytes) => {
                 if self.message_signals.take() {
-                    if maximum == 1 {
-                        loop {
-                            match self.raw.read_packet(Some(Duration::ZERO), 4095) {
-                                Err(error) if error.kind() == io::ErrorKind::Interrupted => {
-                                    continue;
-                                }
-                                Err(error) => return Err(error),
-                                Ok(_) => break,
-                            }
-                        }
-                    }
                     self.readonly_typeahead.clear();
                     self.state.interrupt_packet();
-                } else {
-                    self.state.push(&bytes);
+                    return Ok(true);
                 }
-                Ok(true)
+                if self.state.physical_ctrl_c_interrupts()
+                    && crate::input::contains_interrupt(&bytes)
+                {
+                    self.readonly_typeahead.clear();
+                    self.state.typed_interrupt_packet();
+                    // Native vgetc flushes all available typeahead after got_int.
+                    loop {
+                        match self.raw.read_packet(Some(Duration::ZERO), 4096) {
+                            Ok(RawRead::Bytes(_)) => {}
+                            Ok(RawRead::Timeout | RawRead::Eof) => break,
+                            Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
+                            Err(error) => return Err(error),
+                        }
+                    }
+                    return Ok(true);
+                }
+                self.readonly_typeahead.extend(bytes);
             }
-            Ok(RawRead::Timeout) => Ok(false),
-            Ok(RawRead::Eof) => {
+            RawRead::Eof if !buffered => {
                 self.state.finish();
                 self.eof = true;
-                Ok(true)
+                return Ok(true);
             }
-            Err(error) if error.kind() == io::ErrorKind::Interrupted => Ok(false),
-            Err(error) => Err(error),
+            RawRead::Eof | RawRead::Timeout => {}
+        }
+        if buffered && self.message_signals.take() {
+            self.readonly_typeahead.clear();
+            self.state.interrupt_packet();
+            return Ok(true);
+        }
+        if let Some(byte) = self.readonly_typeahead.pop_front() {
+            // 後続の:setで入力規則が変わるため、保存中のbyteはまだdecodeしない。
+            self.state.push(&[byte]);
+            Ok(true)
+        } else {
+            Ok(false)
         }
     }
     fn acknowledge(&mut self, timeout: Option<Duration>) -> io::Result<Option<DecodedInput>> {
@@ -1538,5 +1563,94 @@ mod readonly_typeahead_tests {
         assert!(reader.state.pop().is_none());
         assert!(reader.read(Some(Duration::ZERO)).unwrap());
         assert_eq!(reader.state.pop(), Some(DecodedInput::InvalidByte(195)));
+    }
+}
+
+#[cfg(test)]
+mod packet_interrupt_tests {
+    use super::*;
+    use std::{io::Write, os::unix::net::UnixStream};
+    #[test]
+    fn a_physical_interrupt_discards_both_sides_of_its_raw_packet() {
+        for code in [
+            b"\x03".as_slice(),
+            b"\x1b[27;5;99~",
+            b"\x1b[27;5;67~",
+            b"\x1b[99;5u",
+            b"\x1b[67;5u",
+        ] {
+            for prefix in [b"x".as_slice(), b"iZ", b"xx", b":s/a/Z/\r"] {
+                for suffix in [b"".as_slice(), b"x", b"iY\x1b"] {
+                    let (source, mut peer) = UnixStream::pair().unwrap();
+                    let mut reader = InputReader {
+                        raw: RawInput::from_fd(source).unwrap(),
+                        state: InputState::default(),
+                        readonly_typeahead: Default::default(),
+                        eof: false,
+                        prefer_input: true,
+                        message_signals: Default::default(),
+                    };
+                    peer.write_all(&[prefix, code, suffix].concat()).unwrap();
+                    assert!(reader.read(Some(Duration::ZERO)).unwrap());
+                    assert_eq!(
+                        reader.key(),
+                        Some(Event::Key(Key::Char('\x03'))),
+                        "{prefix:?}/{code:?}/{suffix:?}"
+                    );
+                    assert!(!reader.read(Some(Duration::ZERO)).unwrap());
+                    assert!(reader.key().is_none());
+                }
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod raw_packet_queue_tests {
+    use super::*;
+    use std::{io::Write, os::unix::net::UnixStream};
+    fn reader(source: UnixStream) -> InputReader {
+        InputReader {
+            raw: RawInput::from_fd(source).unwrap(),
+            state: InputState::default(),
+            readonly_typeahead: Default::default(),
+            eof: false,
+            prefer_input: true,
+            message_signals: Default::default(),
+        }
+    }
+    #[test]
+    fn a_later_interrupt_preempts_both_raw_and_decoded_typeahead() {
+        let (source, mut peer) = UnixStream::pair().unwrap();
+        let mut reader = reader(source);
+        peer.write_all(b"xy").unwrap();
+        assert!(reader.read(Some(Duration::ZERO)).unwrap());
+        peer.write_all(b"z\x03iZ").unwrap();
+        assert!(reader.read(Some(Duration::ZERO)).unwrap());
+        assert_eq!(reader.key(), Some(Event::Key(Key::Char('\x03'))));
+        assert!(reader.key().is_none());
+        assert!(!reader.read(Some(Duration::ZERO)).unwrap());
+    }
+    #[test]
+    fn buffered_bytes_are_decoded_only_after_terminal_settings_are_refreshed() {
+        let (source, mut peer) = UnixStream::pair().unwrap();
+        let mut reader = reader(source);
+        peer.write_all(b"q\x1b[999~").unwrap();
+        assert!(reader.read(Some(Duration::ZERO)).unwrap());
+        assert_eq!(reader.key(), Some(Event::Key(Key::Char('q'))));
+        let mut editor = Editor::default();
+        editor.set_terminal_code(*b"zz", b"\x1b[999~".to_vec());
+        reader.state.refresh(&editor);
+        for _ in 0..6 {
+            assert!(reader.read(Some(Duration::ZERO)).unwrap());
+        }
+        assert!(matches!(
+            reader.state.pop(),
+            Some(DecodedInput::Termcode {
+                name: [b'z', b'z'],
+                ..
+            })
+        ));
+        assert!(reader.state.pop().is_none());
     }
 }

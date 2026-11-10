@@ -86,11 +86,23 @@ pub struct InputState {
     escape_preview_timer: Option<TimerId>,
     escape_preview_visible: bool,
     timer_dirty: bool,
+    physical_ctrl_c_interrupts: bool,
     timeout: Option<Duration>,
 }
 impl Default for InputState {
     fn default() -> Self {
         let mut decoder = InputDecoder::native_utf8();
+        for code in INTERRUPT_CODES {
+            decoder
+                .bind_fallback(
+                    code,
+                    rv_tui::KeyEvent::new(
+                        rv_tui::KeyCode::Char('\x03'),
+                        rv_tui::KeyModifiers::NONE,
+                    ),
+                )
+                .expect("nonempty interrupt code");
+        }
         let ready = decoder
             .set_named_codes(profile::XTERM_CODES.iter().copied())
             .into();
@@ -102,12 +114,14 @@ impl Default for InputState {
             escape_preview_timer: None,
             escape_preview_visible: false,
             timer_dirty: false,
+            physical_ctrl_c_interrupts: true,
             timeout: Some(Duration::from_millis(1000)),
         }
     }
 }
 impl InputState {
     pub fn refresh(&mut self, editor: &Editor) {
+        self.physical_ctrl_c_interrupts = editor.physical_ctrl_c_interrupts();
         if !editor.insert_escape_preview_allowed()
             && (self.escape_preview_timer.is_some() || self.escape_preview_visible)
         {
@@ -138,6 +152,9 @@ impl InputState {
             ),
         );
         self.timer_dirty = true;
+    }
+    pub(crate) fn physical_ctrl_c_interrupts(&self) -> bool {
+        self.physical_ctrl_c_interrupts
     }
     pub fn push(&mut self, bytes: &[u8]) {
         self.ready.extend(self.decoder.push(bytes));
@@ -216,6 +233,12 @@ impl InputState {
         self.timer_dirty = true;
     }
     pub(crate) fn interrupt_packet(&mut self) {
+        self.replace_packet(rv_tui::KeyCode::Esc);
+    }
+    pub(crate) fn typed_interrupt_packet(&mut self) {
+        self.replace_packet(rv_tui::KeyCode::Char('\x03'));
+    }
+    fn replace_packet(&mut self, code: rv_tui::KeyCode) {
         drop(self.decoder.finish());
         self.ready.clear();
         self.escape_preview_timer = None;
@@ -224,22 +247,23 @@ impl InputState {
         self.timer_dirty = true;
         self.ready
             .push_back(DecodedInput::Key(rv_tui::KeyEvent::new(
-                rv_tui::KeyCode::Esc,
+                code,
                 rv_tui::KeyModifiers::NONE,
             )));
     }
 }
 
+const INTERRUPT_CODES: [&[u8]; 5] = [
+    b"\x03",
+    b"\x1b[27;5;99~",
+    b"\x1b[27;5;67~",
+    b"\x1b[99;5u",
+    b"\x1b[67;5u",
+];
 pub(crate) fn contains_interrupt(bytes: &[u8]) -> bool {
-    [
-        b"\x03".as_slice(),
-        b"\x1b[27;5;99~",
-        b"\x1b[27;5;67~",
-        b"\x1b[99;5u",
-        b"\x1b[67;5u",
-    ]
-    .iter()
-    .any(|sequence| bytes.windows(sequence.len()).any(|part| part == *sequence))
+    INTERRUPT_CODES
+        .iter()
+        .any(|sequence| bytes.windows(sequence.len()).any(|part| part == *sequence))
 }
 
 #[cfg(test)]
@@ -381,5 +405,41 @@ mod escape_preview_cancellation_tests {
         assert!(!input.escape_preview_visible());
         assert!(!input.expire(id));
         assert!(matches!(input.pop(), Some(DecodedInput::Key(_))));
+    }
+}
+
+#[cfg(test)]
+mod raw_interrupt_protocol_tests {
+    use super::*;
+    #[test]
+    fn modified_ctrl_c_decodes_as_one_key_even_without_an_os_interrupt() {
+        for bytes in [
+            b"\x03".as_slice(),
+            b"\x1b[27;5;99~",
+            b"\x1b[27;5;67~",
+            b"\x1b[99;5u",
+            b"\x1b[67;5u",
+        ] {
+            for bytewise in [false, true] {
+                let mut input = InputState::default();
+                if bytewise {
+                    for byte in bytes {
+                        input.push(&[*byte]);
+                    }
+                } else {
+                    input.push(bytes);
+                }
+                assert_eq!(
+                    input.pop(),
+                    Some(DecodedInput::Key(rv_tui::KeyEvent::new(
+                        rv_tui::KeyCode::Char('\x03'),
+                        rv_tui::KeyModifiers::NONE
+                    ))),
+                    "{bytes:?}/{bytewise}"
+                );
+                assert_eq!(input.pop(), None);
+                assert!(!input.needs_timeout());
+            }
+        }
     }
 }

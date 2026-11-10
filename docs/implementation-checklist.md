@@ -85,7 +85,7 @@
 - [x] `rv-engine`: `x` を拡張書記素クラスタ単位で削除
 - [x] 通常NormalモードのCtrl-C終了案内（固定Native nv_escへ合わせ、pending operator/count/register等では直前echoを保ち、通常時は全bufferの変更有無でqa/qa!を選ぶ。新Engine3/View2、実本体40対で物理/通常・silent mapping/保存macro/後続17操作/全24行/cursor/独立保存/端末復元を検証。共通の内部取消処理を保持）
 - [x] Insert単独Escapeの仮表示（25ms後にINSERT表示だけを隠して物理cursorを補正し、論理mode/cursor/本文は保つ。その後も設定された全timeoutを待ち、遅着Alt端末codeで表示を復帰する。新Root3/View、明示code付きproduction app loopのNative12対で先頭/ASCII/タブ/全角/折返し/記録中を検証。名前付き矢印の実操作は別項の未完了回帰へ分離）
-- [ ] 物理入力packet内のCtrl-C優先（同packetのx/Ctrl-CとiZ/Ctrl-CでNativeは先行編集を捨てるがRootは適用する。raw reader/decode/typeahead所有を修正し、独立した保存byteと画面の恒久回帰で確認する）
+- [ ] 物理入力packet内のCtrl-C優先（短いpacketの前後破棄40対と、現在mode/local/unmap/prefix/修飾5形式のmapping例外55対は実装・検証済み。全体は未完了。4095/4096byte付近ではNative ui/typebufの先読みが最初のxより前に割込を見つける一方、Rootはxを1回適用する。scripts/pty-raw-interrupt-boundary.pyの元3入力を未通過回帰として保持し、二層bufferの容量/消費と先読みを合わせる。境界scriptはCI未登録）
 - [ ] 名前付き矢印端末コードのEngine接続（Root decoded_eventはkl等を破棄する。新scripts/pty-insert-escape-arrow.pyの12条件を保持し、単独ESC仮表示後の遅着Leftでの表示復帰/実移動/保存をNativeへ合わせる。現在CI未登録の未通過回帰）
 
 ### ファイルI/O

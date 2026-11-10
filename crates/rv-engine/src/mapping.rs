@@ -511,6 +511,43 @@ impl Editor {
             }
         }
     }
+    /// Whether a physical Ctrl-C sets the terminal interrupt flag in this state.
+    pub fn physical_ctrl_c_interrupts(&self) -> bool {
+        if self.message_acknowledgement.is_some()
+            || self.history_output.is_some()
+            || self.pending_readonly.is_some()
+            || self.pending_shell.is_some()
+            || self.pending_load.is_some()
+            || self.pending_save.is_some()
+            || self.pending_clipboard.is_some()
+            || self.pending_ex.is_some()
+            || self.pending_substitute.is_some()
+            || self.pending_history_output.is_some()
+            || !self.normal_frames.is_empty()
+            || self.global.is_some()
+            || self.macro_active
+        {
+            return true;
+        }
+        let mode = if self.command_line.is_some() {
+            MappingMode::Command
+        } else {
+            match self.mode {
+                Mode::Insert => MappingMode::Insert,
+                Mode::Visual { .. } => MappingMode::Visual,
+                Mode::Normal if self.parser.operator_pending() => MappingMode::Operator,
+                Mode::Normal => MappingMode::Normal,
+            }
+        };
+        !std::iter::once(&self.mappings)
+            .chain(self.mapping_table(MappingScope::Buffer))
+            .any(|table| {
+                table.roots[mode as usize]
+                    .children
+                    .iter()
+                    .any(|(key, _)| *key == Key::Char('\x03'))
+            })
+    }
     fn mapping_mode(&self) -> Option<MappingMode> {
         if self.message_acknowledgement.is_some()
             || self.pending_substitute.is_some()
