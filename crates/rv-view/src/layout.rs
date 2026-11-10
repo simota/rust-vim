@@ -1,3 +1,4 @@
+mod acknowledgement;
 mod index;
 mod message;
 mod screen_cache;
@@ -810,6 +811,7 @@ pub struct Renderer {
     index: Index,
     screen_cache: screen_cache::ScreenCache,
     message_cache: message::MessageCache,
+    acknowledgement: acknowledgement::Screen,
     rendered_lines: Option<(rv_engine::BufferId, usize)>,
     cleared_filter_message: Option<(rv_engine::BufferId, u64)>,
 }
@@ -884,5 +886,6 @@ impl Renderer {
             // This is edit_putchar/putcmdline's temporary cell, not buffer text.
             frame.set_cell(col, row, Cell::new(c.to_string(), 1));
         }
+        self.acknowledgement.paint(editor, frame);
     }
 }

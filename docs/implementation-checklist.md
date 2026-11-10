@@ -203,6 +203,8 @@
 - [x] M1の仮の入口をExパーサへ置き換える
 - [x] 長いExコマンド行の折返し（元の80×24 `:set `+80空白+`report=2`は両者cursor13/23で一致。79/80/81/93/159/160cell、編集/履歴、全角/結合文字、画面超過とLeft、silent、成功/取消、短長E518/E492/print/read、20/40/120列/実SIGWINCH/高さ変更をMain/Native37対の全画面/cursor/保存/元file/端末復元で検証。Engine9/Ex3/View9、1707Rust/全8gateと旧15群が同一の固定本体で成功。任意の長い出力とread/filter混在・幅/resize全組合せは下記のファイルMVP等で引き続き未完了）
 
+- [x] Ex出力ページャーのEnter待ち中の表示済み画面のresize（新View2/TUI1、長いquery/E518・ASCII/全角/結合文字・奇/偶幅・高さ縮小/拡大/連続変更のMain/Native13対。表示済みcellのclipと拡大領域の空cell、cursor、新出力の同文置換・Enter復帰を検証。切れた全角の半セルは端末に保持させ、解除時は全描画へ戻す。1710Rust/全8gate、前回37対と旧15群も固定本体で成功。More/readonly/shell待機のresize、任意read/filter出力混在は引き続き未完了）
+
 ### Exコマンド
 
 - [ ] ファイル: `:w`, `:q`, `:wq`, `:e`, `:r`

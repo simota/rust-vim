@@ -123,7 +123,19 @@ impl Drop for Terminal {
 
 pub fn draw(out: &mut impl Write, previous: Option<&Frame>, frame: &Frame) -> io::Result<()> {
     let (cols, rows) = frame.dimensions();
-    let previous = previous.filter(|old| old.dimensions() == frame.dimensions());
+    if frame.preserve_on_resize()
+        && previous.is_some_and(|old| old.dimensions() != frame.dimensions())
+    {
+        // 端末自身が切り取った全角文字の半セルは、再出力では復元できない。
+        if let Some((col, row)) = frame.cursor() {
+            queue!(out, MoveTo(col, row), Show)?;
+        }
+        return out.flush();
+    }
+    let previous = previous.filter(|old| {
+        old.dimensions() == frame.dimensions()
+            && (!old.preserve_on_resize() || frame.preserve_on_resize())
+    });
     queue!(out, Hide)?;
     if previous.is_none() {
         queue!(

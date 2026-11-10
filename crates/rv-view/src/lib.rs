@@ -79,6 +79,7 @@ pub struct Frame {
     cells: Vec<Cell>,
     cursor: Option<(u16, u16)>,
     cursor_base_style: Style,
+    preserve_on_resize: bool,
 }
 
 impl Frame {
@@ -89,9 +90,16 @@ impl Frame {
             cells: vec![Cell::default(); usize::from(cols) * usize::from(rows)],
             cursor: None,
             cursor_base_style: Style::Normal,
+            preserve_on_resize: false,
         }
     }
 
+    pub fn preserve_on_resize(&self) -> bool {
+        self.preserve_on_resize
+    }
+    pub fn set_preserve_on_resize(&mut self, preserve: bool) {
+        self.preserve_on_resize = preserve;
+    }
     pub fn dimensions(&self) -> (u16, u16) {
         (self.cols, self.rows)
     }

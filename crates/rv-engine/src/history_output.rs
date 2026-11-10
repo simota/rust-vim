@@ -1,5 +1,6 @@
 use crate::{CommandLineEcho, Editor, Effect, Key, KeySource, QueuedKey, RequestId};
 use rv_core::{Buffer, IoError, UndoBranch};
+use std::rc::{Rc, Weak};
 use unicode_segmentation::UnicodeSegmentation;
 
 pub(super) struct HistoryBackground {
@@ -20,6 +21,7 @@ impl HistoryBackground {
     }
 }
 pub struct HistoryOutput {
+    display_identity: Rc<()>,
     pub(super) reuse_read_screen: bool,
     pub(super) command_line_scroll: usize,
     pub(super) background: HistoryBackground,
@@ -33,6 +35,9 @@ pub struct HistoryOutput {
     ambiwidth: crate::Ambiwidth,
 }
 impl HistoryOutput {
+    pub fn display_identity(&self) -> Weak<()> {
+        Rc::downgrade(&self.display_identity)
+    }
     pub fn minimum_scroll(&self) -> usize {
         self.command_line_scroll
     }
@@ -96,6 +101,7 @@ impl HistoryOutput {
         let wrapped = Self::wrap(&lines, columns, ambiwidth);
         let shown = wrapped.len().min(page_end);
         Self {
+            display_identity: Rc::new(()),
             reuse_read_screen: false,
             command_line_scroll: 0,
             background,
@@ -110,6 +116,7 @@ impl HistoryOutput {
         }
     }
     fn append(&mut self, lines: Vec<String>, columns: u16) {
+        self.display_identity = Rc::new(());
         self.raw_lines.extend(lines);
         self.lines = Self::wrap(&self.raw_lines, columns, self.ambiwidth);
         self.shown = self.lines.len().min(self.page_end);
@@ -139,6 +146,7 @@ impl HistoryOutput {
         columns: u16,
         complete: bool,
     ) {
+        self.display_identity = Rc::new(());
         self.raw_lines = command
             .into_iter()
             .map(str::to_owned)
@@ -149,6 +157,7 @@ impl HistoryOutput {
         self.streaming = !complete;
     }
     pub(super) fn set_ambiwidth(&mut self, width: crate::Ambiwidth, columns: u16, rows: u16) {
+        self.display_identity = Rc::new(());
         self.ambiwidth = width;
         self.resize(columns, rows);
     }
@@ -346,6 +355,7 @@ impl Editor {
     pub(super) fn mark_history_interrupted(&mut self) {
         if let Some(output) = self.history_output.as_mut() {
             output.interrupted = true;
+            output.display_identity = Rc::new(());
         } else {
             self.mark_global_history_interrupted();
         }

@@ -72,6 +72,7 @@ python3 scripts/pty-arrow-keys.py
 python3 scripts/pty-command-arrow-history.py
 python3 scripts/pty-command-line-wrap.py
 python3 scripts/pty-command-line-wrap-resize.py
+python3 scripts/pty-acknowledgement-resize.py
 python3 scripts/pty-raw-interrupt.py
 python3 scripts/pty-ctrl-c-mapping.py
 python3 scripts/pty-raw-interrupt-boundary.py
