@@ -32,11 +32,21 @@ fn resolve_with_mode(
     range: &RangeSpec<'_>,
     jump: bool,
 ) -> Result<ResolvedRange, String> {
-    let mut current = editor.cursor().0 + 1;
+    let mut current = editor.ex_current_line();
+    let inherited_context = current <= 0;
     let last = editor.buffer().line_count();
-    let mut lookup = |address: &crate::Address<'_>, current| {
-        let result = lookup(editor, &address.base, current).map_err(|error| {
-            if jump
+    let mut lookup = |address: &crate::Address<'_>, current: i64| {
+        let result = match &address.base {
+            AddressBase::Search { pattern, forward } if jump => editor
+                .search_address_with_messages(
+                    &rv_engine::normalize_search_pattern(pattern, *forward),
+                    *forward,
+                    current,
+                ),
+            _ => lookup(editor, &address.base, current.max(0) as usize),
+        }
+        .map_err(|error| {
+            if (jump || inherited_context)
                 && error == "検索パターンが見つかりません"
                 && let crate::AddressBase::Search { pattern, .. } = &address.base
             {
@@ -51,23 +61,22 @@ fn resolve_with_mode(
     };
     let result = if jump {
         crate::range::resolve_jump_addresses(range, &mut current, last, &mut lookup)
+    } else if inherited_context {
+        crate::range::resolve_context_addresses(range, &mut current, last, true, &mut lookup)
     } else {
-        crate::range::resolve_range_addresses(range, &mut current, last, &mut lookup)
+        let mut unsigned = current as usize;
+        let result =
+            crate::range::resolve_range_addresses(range, &mut unsigned, last, |address, line| {
+                lookup(address, line as i64)
+            });
+        current = unsigned as i64;
+        result
     };
-    if current != editor.cursor().0 + 1 {
-        let mut cursor = editor
-            .window(editor.active_window_id())
-            .expect("active window")
-            .cursor();
-        cursor.line = current.max(1) - 1;
-        let content = editor
-            .buffer()
-            .line_content(cursor.line)
-            .expect("resolved current line");
-        cursor.byte = cursor
-            .byte
-            .min(content.previous_boundary(content.len_bytes()).unwrap_or(0));
-        editor.set_cursor(cursor);
+    if current != editor.ex_current_line() {
+        editor.set_ex_current_line(current);
+    }
+    if inherited_context && let Err(message) = &result {
+        editor.report_text_cursor_message(message.clone());
     }
     result
 }

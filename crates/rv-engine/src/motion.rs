@@ -169,6 +169,35 @@ fn destination_in_mode(
 
 impl Editor {
     pub(super) fn execute_motion(&mut self, motion: Motion, count: Option<u32>) {
+        if let Some(line) = self.windows[self.active_window].ex_line_context {
+            if motion == Motion::Up {
+                self.flush_generated_input();
+                return;
+            }
+            if motion == Motion::Down {
+                let line = line
+                    .saturating_add(i64::from(count.unwrap_or(1)))
+                    .min(self.buffer().line_count() as i64);
+                let window = &self.windows[self.active_window];
+                let (pos, desired) = destination_with_columns(
+                    self.buffer(),
+                    window.cursor,
+                    'j',
+                    window.desired_column,
+                    line.max(1) as u32 - 1,
+                    self.text_metrics(),
+                )
+                .expect("projected cursor line");
+                self.set_cursor(pos);
+                let window = &mut self.windows[self.active_window];
+                window.ex_line_context = (line <= 0).then_some(line);
+                window.desired_column = desired;
+                return;
+            }
+            if matches!(motion, Motion::FirstLine | Motion::LastLine) {
+                self.clear_ex_line_context();
+            }
+        }
         if let Motion::SearchRepeat { reverse } = motion {
             self.repeat_search(reverse, count, None, None);
             return;

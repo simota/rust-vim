@@ -396,7 +396,7 @@ pub enum Layout {
 }
 ```
 
-`Window` はバッファID、カーソル、`topline`、ジャンプリスト、ウィンドウローカルのオプションを持ちます。マークはバッファ側に置きます。同じバッファを複数のウィンドウで開いても、カーソルは独立し、マークは共有されます。
+`Window` はバッファID、カーソル、`topline`、ジャンプリスト、ウィンドウローカルのオプションを持ちます。Exの例外後にVimが残す0/負の現在行は補助的なsigned contextに保持し、本文用のカーソルPosをbuffer外へ出しません。マークはバッファ側に置きます。同じバッファを複数のウィンドウで開いても、カーソルは独立し、マークは共有されます。
 
 ### 描画パイプライン
 
@@ -1121,7 +1121,7 @@ filename報告を所有するfile readが正常に完了したことを、その
 
 本文のscrollによるcmdline再描画では、完了したEx入力の表示を消す。Rendererが最後に描画した同bufferのviewportと比較し、対話表示のviewportが変わったときEngineの完了済みechoを消す。入力中のコマンド、Moreやreadonlyの待機中には適用しない。画面内に収まる通常移動では保持し、短いscroll、画面より大きい折返し行や遠方Gへの移動では消し、再描画で復活させない。
 
-コマンド名を省略したEx範囲は、末尾番地の最初の非空白へ移動し、行の表示や前位置markの更新を行わない。0は先頭行、EOFより後は末尾行へ移り、逆順の範囲や途中の負数も最終番地で判断する。semicolonは次の番地の現在行を更新し、正のEOF超過はそこでclampする。末尾barがある場合は従来の暗黙printを行う。公開パーサーの巨大数値拒否を保ち、実行時のliteral番地は飽和してNativeのLONG_MAX sentinelを現在行として扱う。通常17条件と境界12条件の全画面/保存を検証する。一方、負semicolonで失敗した後の不正な現在行を次のEx/Normal操作へ継承する挙動は未実装で、別の9条件を失敗のまま保持する。CoreのPosの境界を緩めて再現してはならない。
+コマンド名を省略したEx範囲は、末尾番地の最初の非空白へ移動し、行の表示や前位置markの更新を行わない。0は先頭行、EOFより後は末尾行へ移り、逆順の範囲や途中の負数も最終番地で判断する。semicolonは次の番地の現在行を更新し、正のEOF超過はそこでclampする。末尾barがある場合は従来の暗黙printを行う。公開パーサーの巨大数値拒否を保ち、実行時のliteral番地は飽和してNativeのLONG_MAX sentinelを現在行として扱う。通常17条件と境界12条件の全画面/保存を検証する。負semicolonで失敗した後の現在行はWindowのsigned Ex contextへ保持し、Core Posはbuffer内へ投影する。jはそのsigned行から数え、kは先頭以前で拒否し、横移動・取消・空Insertは文脈を保つ。正のsemicolonでは従来通り最終文字へbyteを収める。絶対移動・明示print・正常load/enew・Normal undo・検索成功で通常の現在行へ復帰し、検索取消は入力開始時の文脈を戻す。負の既定番地を使うEx undoは編集前に拒否する。bare検索番地は正/負起点ともwrapを本文cursorのまま報告し、従来のquiet検索APIと公開strict range APIの契約を保つ。元9+追加21の全30条件で全画面/cursor/独立保存を検証する。
 
 通常の範囲付き`:print`は解決した全行を順に表示する。単一の短い行はfooterへ出して本文cursorを保ち、複数行と折返し行はHistoryOutputへ渡す。最終cursorは範囲末尾の最初の非空白、前位置は実行前のcursorとする。出力行が端末右端を満たした場合は改行後の空行も保持し、全角が右端の1cellへ収まらない場合は`>`を置いて次行へ送る。空bufferは`E749: empty buffer`を報告する。More中はbarの後続を保留し、qで取消、SPACEで残りを表示してから再開する。More中のresizeは既表示行と未出力raw位置を分けて扱う。任意のglobal出力集約・read/filter混在の位置追跡は引き続き検証を要する。
 
@@ -1152,3 +1152,5 @@ ro/noroのglobal途中・完了後と静的undolist、SIGINT後のq/SPACE/Enter/
 More取消後は元viewportから通常の対話用jump規則で表示位置を決める。ACK用の最小scroll復帰を使わず、遠いcursorの位置と実際のEOFを考慮する。80×24の短いread/printで、ro/noro・ページ境界・q/SPACE/Ctrl-C・後続delete・undoを34実端末対で検証する。
 
 ACK直後のNativeの部分再描画はビューの表示行キャッシュで再現し、欠けたセルを保存本文へ反映しない。80×24の元15条件と後続操作25対に加え、ro/noro・1/2/30回・report0/2/100の連続read18対で全画面とcursorを検証する。SIGINT以外のsignalと他の待機文脈、任意幅とresize、長い行、置換や他の出力との混在、shortmess変更は引き続き検証を要し、global read全体を完了とはしない。
+
+正常な`:edit! %`のfile報告が消える表示差は残件とする。通常の対照と負contextからの復帰2条件で、Nativeはfilename/行数/byteを本文cursorのまま出すがRootはfooterを空にする。読み込んだ本文と、その後のprint・保存・端末復元は一致する。ファイルMVP全体を閉じる前にこの報告を実装する。

@@ -32,15 +32,28 @@ pub fn resolve_range_with_current(
 }
 pub(super) fn resolve_jump_addresses(
     range: &RangeSpec<'_>,
-    current: &mut usize,
+    current: &mut i64,
     last: usize,
-    mut lookup: impl FnMut(&crate::Address<'_>, usize) -> Result<usize, String>,
+    lookup: impl FnMut(&crate::Address<'_>, i64) -> Result<usize, String>,
 ) -> Result<ResolvedRange, String> {
-    let mut context = *current as i64;
+    resolve_context_addresses(range, current, last, false, lookup)
+}
+pub(super) fn resolve_context_addresses(
+    range: &RangeSpec<'_>,
+    current: &mut i64,
+    last: usize,
+    strict: bool,
+    mut lookup: impl FnMut(&crate::Address<'_>, i64) -> Result<usize, String>,
+) -> Result<ResolvedRange, String> {
+    let mut context = *current;
+    let mut first = context;
     let mut destination = context;
     match range {
         RangeSpec::Default => {}
-        RangeSpec::Whole => destination = last as i64,
+        RangeSpec::Whole => {
+            first = 1;
+            destination = last as i64;
+        }
         RangeSpec::Addresses {
             addresses,
             separators,
@@ -48,15 +61,16 @@ pub(super) fn resolve_jump_addresses(
             for (index, address) in addresses.iter().enumerate() {
                 if index > 0 && separators[index - 1] == Separator::Semicolon {
                     context = destination.min(last as i64);
-                    *current = context.max(0) as usize;
+                    *current = context;
                 }
+                let previous = destination;
                 let base = match &address.base {
                     AddressBase::Current => context,
                     AddressBase::Last => last as i64,
                     // Native getdigits saturates at LONG_MAX, also the no-address sentinel.
                     AddressBase::Line(line) if *line >= i64::MAX as u64 => context,
                     AddressBase::Line(line) => *line as i64,
-                    _ => lookup(address, context.max(0) as usize)? as i64,
+                    _ => lookup(address, context)? as i64,
                 };
                 destination = if let Some(initial) = address.search_offset {
                     let found = base.saturating_add(initial).clamp(1, last as i64);
@@ -69,17 +83,23 @@ pub(super) fn resolve_jump_addresses(
                     }
                     base.saturating_add(address.offset)
                 };
+                first = if index == 0 { destination } else { previous };
             }
         }
+    }
+    if strict
+        && (first < 0 || first > destination || first > last as i64 || destination > last as i64)
+    {
+        return Err("E16: Invalid range".into());
     }
     if destination < 0 {
         return Err("E16: Invalid range".into());
     }
     let destination = (destination as usize).min(last);
     Ok(ResolvedRange {
-        first: destination,
+        first: if strict { first as usize } else { destination },
         last: destination,
-        current: *current,
+        current: (*current).max(0) as usize,
     })
 }
 

@@ -62,6 +62,7 @@ impl Editor {
             pos.byte = line.previous_boundary(line.len_bytes()).unwrap_or(0);
         }
         self.windows[self.active_window].cursor = pos;
+        self.clear_ex_line_context();
     }
     pub(super) fn undo_changes(&mut self, redo: bool, count: u32, ex: bool) {
         let id = self.windows[self.active_window].buffer;

@@ -111,6 +111,29 @@ impl Editor {
         forward: bool,
         current: usize,
     ) -> Result<usize, String> {
+        self.search_line_address(
+            pattern,
+            forward,
+            current.min(i64::MAX as usize) as i64,
+            false,
+        )
+    }
+    /// bare Ex検索番地では、検索のwrap情報を本文cursorのまま表示する。
+    pub fn search_address_with_messages(
+        &mut self,
+        pattern: &str,
+        forward: bool,
+        current: i64,
+    ) -> Result<usize, String> {
+        self.search_line_address(pattern, forward, current, true)
+    }
+    fn search_line_address(
+        &mut self,
+        pattern: &str,
+        forward: bool,
+        current: i64,
+        messages: bool,
+    ) -> Result<usize, String> {
         self.search_forward = forward;
         self.search_offset = Default::default();
         if !pattern.is_empty() {
@@ -132,7 +155,7 @@ impl Editor {
         .map_err(|error| error.to_string())?;
         let snapshot = self.buffer().snapshot();
         let total = self.buffer().line_count();
-        let origin = current.saturating_sub(1).min(total - 1);
+        let origin = (current.saturating_sub(1).max(0) as usize).min(total - 1);
         let wrap = enabled("wrapscan");
         let visual = self.search_visual_range();
         let mut start = 0;
@@ -151,30 +174,31 @@ impl Editor {
                 .byte_to_pos(found.range.start)
                 .expect("reported start")
                 .line;
-            let rank = if forward && current == 0 {
-                Some(consumed)
+            let candidate = if forward && current <= 0 {
+                (current == 0 || wrap).then_some((consumed, current < 0))
             } else if forward {
                 if consumed == origin && reported > origin {
-                    Some(0)
+                    Some((0, false))
                 } else if consumed > origin {
-                    Some(consumed - origin)
+                    Some((consumed - origin, false))
                 } else if wrap {
-                    Some(total - origin + consumed)
+                    Some((total - origin + consumed, true))
                 } else {
                     None
                 }
             } else if consumed <= origin && reported < origin {
-                Some(origin - consumed)
+                Some((origin - consumed, false))
             } else if wrap && consumed >= origin {
-                Some(origin + total - consumed)
+                Some((origin + total - consumed, true))
             } else {
                 None
             };
-            if let Some(rank) = rank
-                && best
-                    .is_none_or(|(previous, _)| rank < previous || (!forward && rank == previous))
+            if let Some((rank, wrapped)) = candidate
+                && best.is_none_or(|(previous, _, _)| {
+                    rank < previous || (!forward && rank == previous)
+                })
             {
-                best = Some((rank, reported + 1));
+                best = Some((rank, reported + 1, wrapped));
             }
             // 後方検索は同じ行の最後の一致を使う。前方の初行では、
             // 通常の一致を飛ばした後に別の一致が\zsで次行へ届く場合がある。
@@ -199,8 +223,11 @@ impl Editor {
                 })
                 .expect("next line");
         }
-        best.map(|(_, line)| line)
-            .ok_or_else(|| "検索パターンが見つかりません".into())
+        let (_, line, wrapped) = best.ok_or_else(|| "検索パターンが見つかりません".to_owned())?;
+        if messages && wrapped {
+            self.report_search_wrap(forward);
+        }
+        Ok(line)
     }
     pub fn remember_search_line_offset(&mut self, offset: Option<i64>) {
         self.search_offset = offset.map_or_else(SearchOffset::default, |amount| SearchOffset {
@@ -258,6 +285,7 @@ pub(super) struct SearchInput {
     pub register: Option<crate::RegisterName>,
     pub count: Option<u32>,
     pub origin: Pos,
+    pub ex_line_context: Option<i64>,
     pub topline: usize,
     pub top_screen_row: usize,
     pub desired_column: Option<crate::motion::Column>,
@@ -269,6 +297,7 @@ impl Editor {
             let pos = self.buffer().floor_pos(input.origin);
             let window = &mut self.windows[self.active_window];
             window.cursor = pos;
+            window.ex_line_context = input.ex_line_context;
             window.topline = input.topline;
             window.top_screen_row = input.top_screen_row;
             window.desired_column = input.desired_column;
@@ -321,6 +350,9 @@ impl Editor {
                 break Ok(position);
             }
         };
+        if result.is_ok() && input.forward && input.ex_line_context.is_some_and(|line| line < 0) {
+            wrapped = Some(true);
+        }
         if result.is_ok()
             && let Some(forward) = wrapped
         {
@@ -348,6 +380,9 @@ impl Editor {
     ) {
         let before = self.windows[self.active_window].cursor;
         let mut result = self.find_search_position(before, forward, count.unwrap_or(1));
+        if forward && self.ex_current_line() < 0 {
+            result = result.map(|(pos, _)| (pos, true));
+        }
         if let Ok((next, false)) = result
             && !self.search_offset.line
             && self.normal_search_position(next) == before
@@ -391,6 +426,7 @@ impl Editor {
                 self.cancel_change();
             }
             Ok(mut next) => {
+                self.clear_ex_line_context();
                 self.set_pcmark();
                 if let Some(op) = op {
                     if let Some(result) = crate::operator_motion::normalize(

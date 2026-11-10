@@ -2,6 +2,24 @@
 
 ## 現在
 
+負semicolon例外後の現在行とbare検索の報告を実装・検証（基点fd3b476、全体は未完了）。Windowのsigned Ex contextでCore Posをbuffer内へ保ち、j/k・横移動/取消、正semicolonのbyte clamp、Normal uとEx undoの区別、load/enew・検索の入力/復帰を実装した。bare検索は正/負の起点ともwrap情報を本文cursorのまま表示する。従来quiet API/公開strict range APIとCore・Root・共通interrupt_input/旧assertを保持する。最終3の全8gate41173は1763Rust/失敗0/ignore0。802file/実entry41本固定でaddress29/31466・context30/4867と旧22群、計24群が元handle terminal0。元9のNative全画面/入力も前回と一致し、旧9/26を前置に保った30と新13Rustの証拠を監査した。
+
+正常editのfile報告2/19772は予測通りterminal1で、filename/行数/byteがRootに出ない別の未実装としてscript/marker/checkbox[ ]に保持する。本文・その後のprint/保存/元file・端末復元は一致し、負contextの復帰は成功している。監査PASSED_ADDRESS_CONTEXT_COMPONENT_GATES/verification_errors=[]/running=[]、全goal active/PARTIAL。次は正常editのfile報告を実装する。一般の待機resize/任意read-filter混在、M3-M5/latest clean clone release/性能/fuzzは未達。旧filter2/W10/EOF、~/.viminfo更新違反・未復元、More同寸法signal初回red JSON未保存も記録を保持する。
+
+前段（最終3、検証中の記録）:
+
+負semicolon例外後の現在行とbare検索の報告を実装・最終3検証中（基点fd3b476、全体は未完了）。Windowのsigned Ex contextとCore Posの安全な投影、j/k・水平移動/取消、Normal uとEx undoの区別、検索入力/復帰、正のsemicolonのbyte clampを実装した。初回全8gateの元clamp回帰を旧assertを変えず修正した。前回最終2の802hashでは旧23群+context26が全24群terminal0だったが、別のbare検索対照4でwrap情報の欠落を発見したため、従来quiet APIを保つ情報表示APIを追加した。
+
+最終3の全8gate41173は1763Rust/失敗0/ignore0でterminal0。元9・元26を前置に保った30が候補成功し、改めて802file/実entry41本を固定して旧23群+context30とpending edit2を25handleで実行中。元handle一覧は/tmp/rust-vim-ex-context-final3-handles.json、runner metadata/logは/tmp/rust-vim-native-regex-ex-context-final3-*、固定hashは/tmp/rust-vim-ex-context-final3-frozen.json。全て終わるまでsource編集/再buildしない。範囲移動checkboxはこの最終回帰まで[ ]を保つ。正常editのfile報告2条件は別の未実装でありterminal1を予測して保持する。一般の待機resize/任意read-filter混在、M3-M5/latest clean clone release/性能/fuzzは未達、全goal active/PARTIAL。旧filter2/W10/EOF、~/.viminfo更新違反・未復元、More同寸法signal初回red JSON未保存も記録を保持する。
+
+前段（最終2、signed context26）:
+
+負semicolon例外後の現在行を実装・検証中（基点fd3b476、全体は未完了）。Windowにsigned Ex現在行を保持し、Core Posはbuffer内へ投影する。新Ex11と元9+追加17のNative26対が候補成功。最初の全8gate90939で元semicolonの末尾文字clampを失う回帰を発見し、旧assertを変えず修正した。再検証41454は1761Rust/失敗0/ignore0・全8gateがterminal0。802file（観測helper/固定Native込み）と実entry41本を固定して、旧23群+新context26の24群を実行中。元handle一覧は/tmp/rust-vim-ex-context-final2-handles.json、runner metadata/logは/tmp/rust-vim-native-regex-ex-context-final2-*、固定hashは/tmp/rust-vim-ex-context-final2-frozen.json。全jobが終わるまでsource編集/再buildしない。
+
+別の未実装として、通常:edit! %のfile報告がNativeには出るがRootで消える対照/例外後2条件を保持し、同じ本体でterminal1を予測して検証中。負contextの復帰自体と保存本文は一致する。範囲Ex checkboxは最終回帰まで[ ]、file MVP/一般待機resize/任意read-filter混在、M3-M5/latest clean clone release/性能/fuzzも未達、全goal active/PARTIAL。旧filter2/W10/EOFの未確定記録、~/.viminfo更新違反・未復元、More同寸法signal初回red JSON未保存も保持する。
+
+前段（fd3b476、範囲だけのEx基本経路）:
+
 範囲だけのEx移動の基本経路を実装・検証（基点e3783cd、項目と全体は未完了）。最終全8gate7647は1750Rust/失敗0/ignore0。793file/実entry binary41本を固定し、新address29/92639・footer7/26467と旧21群が成功した。初回IO74755のNative post観測失敗と外部traceのJSON化失敗を保存し、故障処理400ms遅延でNative/Root双方の早過ぎる採取を証明。旧44の全assert/キー/10秒wait/並列を保持したACK画面の前置条件と遅延2を追加し、最終IO26898を同じruntime41本で全4script成功へ検証した。
 
 範囲Exの負semicolon例外後はNativeの不正な現在行が次のprint/Normalへ残る。永久context9/45818は8失敗・1G対照1成功のterminal1で、その失敗を隠さず項目[ ]/CI未登録/未実装markerを保持する。監査はPARTIAL_ADDRESS_ONLY_CONTEXT_PENDING、verification_errors=[]/running=[]だがremaining_failures=8。次はCore Posの安全な境界とは別にsigned Ex contextを保持し、例外後の現在行とNormal復帰を一致させる。一般の待機resize/任意read-filter混在、M3-M5/latest clean clone release/性能/fuzzも未達、全goal active/PARTIAL。旧filter2/W10/EOFの未確定記録、~/.viminfo更新違反・未復元、同寸法signal初回red JSON未保存の記録も保持し、今回の成功で相殺しない。
@@ -4835,3 +4853,28 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - IO修正候補25463は元handle terminal0、全8gate7647も1750Rust/失敗0/ignore0でterminal0。元freezeとの比較で変わったのはfilter observerとC supportの2fileだけで、runtime Rustと実entry41本は不変。しかしbuild中の中間profileを25463が使った可能性は記録し、これだけで最終固定本体の成功とはしない。最終793hash（pending context script1追加）を改めて固定し、IO全4script/26898と永久context9/45818を実行中。旧成功22群は同じruntime/entry41とそのままのscriptを使った証拠として保持し、変更した2fileを参照するIOだけを再検証する。新9は未修正なので8失敗/1対照成功を予測し、成功へ書き換えず最終レポートの残件にする。
 
 - 最終2のIO26898は元handle terminal0、永久context9/45818は予測通り8失敗/1G対照成功のterminal1。全jobを回収済みで実行中なし。792→793の差は未実装context script1追加だけ、元runtime41本は全23群と同じhashで不変。初回IOから変更した2fileはfilter observer/C supportに限り、他22群が参照するsource/entryは不変。最終監査はPARTIAL_ADDRESS_ONLY_CONTEXT_PENDING/verification_errors=[]/running=[]、残件8を別fieldに明示した。全8gate/1738独立footer/1750統合Rust・各初回失敗/void・同一snapshotの成功を照合し、未完了の項目を[x]へ変えずに基本実装の進捗をlocal commitする。
+
+### 負semicolon例外後の現在行（作業中）
+
+- 基点fd3b476。前turnは進捗あり（表示消去と範囲Ex基本経路を別commit、1750Rust/全8gate/通常29+footer7+旧21群、未修正context9の8redを保存）。作業指示/progressとcleanを再確認。Native edit.c:cursor_downはsigned行番号へcountを加え、cursor_upはlnum<=1なら拒否する。semicolonのsigned現在行をwindowに別保持し、Core Posは先頭行へ安全に投影する。横移動/取消/空Insertはその文脈を保ち、絶対移動・正のprint/読込では解除する。公開strict範囲APIの契約は保つ。新Ex6（直接print・j・横/取消・4j・相対・絶対復帰）を先にredへ固定する。
+
+- 新Ex6は5失敗/1成功の有効red。windowにsigned Ex現在行を別保持し、Core Posはbuffer内へ投影した。jはsigned countから移動、kはlnum<=1で拒否し、横/取消/空Insertは文脈を保持する。絶対移動・print・load/newは解除する。初回7に追加したwhole範囲1は有効redで、明示%のfirst=1を直してgreen。Ex7+旧12+range4は成功、Main build81039成功。
+- Native元9/4107・追加12/49779は全phase/保存/元file/端末復元でterminal0。file追加2の初回36925はfollowingの<other>がobserverで展開されずliteral fileを開くfixture void（失敗行のfull row未保存）。%へ直したvalid2/73856はenew成功、editのfile報告だけ不一致。対照edit-control1/96076もpost/footer不一致で、loading.rsは元から正常file報告をmessageへ入れていない。これは新しいcontext処理の回帰でなく別の未実装表示として、元file MVPを閉じず新scriptの対照/例外後2条件へ保持する。
+- search/undo追加4/64779はsearch-cancel一致、search成功のNative wrap報告とNormal u後の文脈解除に差。最後のEx undoは独立期待をNormal undoと同じにしてしまい観測不能だったため、別ex-undo1/80786でfull rowを先に保存した。Native :undoはADDR_OTHERの負の既定番地をE16で拒否し、Rootがundoしてしまう保存本文差を確認。追加Rust3も全て有効red。検索の入力snapshotに文脈を保持し、成功時の解除/負起点のwrap報告、Normal undoの解除とEx undoの先行検証を追加してRust10をgreen、enew復帰1を加えた11も成功。公開strict resolver/Core/元assertは保持する。元9+追加12+enew1+search/undo4の永久26と、別edit報告2を検証中。Normal undoの相対秒数だけ既存observerと同じ形式で正規化し、全行/cursor/件数/キー/保存byteを保つ。
+
+- 永久26/97261は元handle terminal0、元9の全キー・全phase・保存/元file・端末復元を保持し追加17も一致した。Rustは新11の成功を確認。通常edit対照/例外後の永久2/88209は予測通りfile報告だけ不一致のterminal1（保存と次printによる復帰は一致）。このfile MVPの残件を別script/markerへ保持し、context26はCIへ追加した。全8gateは予測1761Rustで実行し、その後に実際のentry本体を固定して前回23群+新context26を検証する。既存のNative-i NONE、Root/Core/共通interrupt_input、旧assert/閾値/並列/人待ちは保つ。
+
+- 最初の全8gate90939はfmt/clippy成功後、元line_operatorsのsemicolon_cursor_is_clamped_to_a_character_before_success_or_errorが1;2yでbyte5対期待4となりterminal1。新setterがset_cursorのEOL許可をそのまま使い、以前Ex address.rsにあった「正のsemicolonでは最終文字へclamp」を失っていた。旧assertを一切変えず、正の現在行だけ元のprevious_boundary(len)制限をEngine helperへ戻す。負/0ではNative同様に文脈を保ち、Coreの投影は安全なままとする。この修正後に元11と新11、旧address12/range4を確認し、全8gateを新labelでやり直す。
+
+- 修正後の全8gate41454は1761Rust/失敗0/ignore0でterminal0。最終2の旧23群+context26+pending edit2を25handleで開始した。旧aggregateと同じ実test/キー/assertを保ち、外部filter traceだけtermios内bytesをlistへJSON化できるv2へ直して、失敗時の元snapshotを失わないようにした。6つの観測/gate helperと固定Nativeのhashも最終802へ含める。進捗を前段の失敗8件と混同せず、永久26/旧全群の最終結果を待つ。
+
+- 最終2のcontext26/58706・address29/95319・IO/11254等が同じ802hashで成功し、pending edit2/14580だけ予測通りterminal1。補助ex-search2/33093は負起点の:/third/と:?third?でNativeのwrap報告に対してRootがcommand echoを残す有効red。さらに普通の正の起点からの対照positive-search2/35096も同じ表示差でterminal1となり、signed状態だけでなくbare Ex検索番地のwrap情報が未接続と診断した。全Root/Nativeのraw/全phase/保存を別JSONへ保持する。実行中の旧read/Normal等が終わるまでsourceを変えず、全25handleを回収してから、新しい失敗Rust2とbare検索のwrap報告を直し、元26へこの4条件を追加する。Engineの従来search_addressのquiet契約と公開strict range APIは保持する。
+
+- 最終2の全25handleを元handleで回収し、802hashは前後一致。旧23群+context26の24群がterminal0、pending edit2だけterminal1。全metadata/固定hash/collectedと変更source・Root debug binary・context26/追加検索4のraw/JSONを/tmp/rust-vim-ex-context-before-searchへ80fileのSHA検証付きで保存した。source変更は全ての完走後である。
+- bare Ex検索のwrap情報はEngine search_addressが行番号だけを返すため失われていた。新Rust2は既存11成功/2失敗の有効red。従来のusize/quiet APIを残し、signed起点とwrap flagを扱う情報表示用APIを追加した。goto resolverのlookupだけi64を受け、bare検索だけこのAPIを使う。通常strict APIは旧quiet経路/旧検証のまま保持する。Ex全crate testsとMain build59872が成功。元26を前置のまま保ち、負起点の:/third/・:?third?と正起点の対照2を加えた永久30/69330を別段階で確認中。最終全8gate/実entry固定はこの結果の後に新しいlabelで行う。
+
+- bare検索の情報接続後、Ex全crate testsとMain build59872は成功。新2Rustは修正前11成功/2失敗から13成功へ変わった。元26+負/正起点4の永久30/69330は全対terminal0。元9と元26をそれぞれ処理した時点のcount/画面assertも残し、追加した4で既存corpusを置き換えない。これから最終3の全8gate（予測1763Rust）を行い、その完了後に新しい実entryをfreezeして旧23群/context30/pending edit2を検証する。従来のquiet API/公開strict APIとCoreは保持する。
+
+- 最終3の全8gate41173は1763Rust/失敗0/ignore0でterminal0。Native30候補69330の後、802hashを再固定し、同じ旧23群+context30/pending edit2を25handleで開始した。root41本/6補助script/固定Nativeを固定し、pending edit2を範囲context成功へ混ぜない。仕様と未完了file報告項目を文書へ反映し、[x]への変更は最終結果まで待つ。
+
+- 最終3: 新context30/4867・address29/31466・footer7/75783、more26/61761・read15/42627・print21/45169・ACK13/19290・wrap30/69034+resize7/66374、生成22/65434・準備8/31645・interactive20/22227・history36/19174・矢印12/38823+33/16159・raw40/34464・mapped55/53199・境界12/93605・hint/3933・UI/34834・read/36701・paging/53159・Normal/13434・IO/15562が全24群terminal0。pending edit2/19772は別残件としてterminal1。全25handleを回収済み、802hashは前後で一致。最終監査はPASSED_ADDRESS_CONTEXT_COMPONENT_GATES/verification_errors=[]/running=[]で、元9Native oracleの全phase・キーと59対/旧全群、新13Rust/全8gate、未解決のedit報告2だけを照合した。範囲移動項目だけ[x]にし、file MVP/goal全体を完了にはしない。

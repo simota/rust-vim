@@ -103,6 +103,7 @@ pub struct Window {
     buffer: BufferId,
     alternate: Option<BufferId>,
     cursor: Pos,
+    ex_line_context: Option<i64>,
     topline: usize,
     top_screen_row: usize,
     desired_column: Option<motion::Column>,
@@ -472,6 +473,7 @@ impl Default for Editor {
             buffer,
             alternate: None,
             cursor: Pos::default(),
+            ex_line_context: None,
             topline: 0,
             top_screen_row: 0,
             desired_column: None,
@@ -643,6 +645,9 @@ impl Editor {
         } else {
             self.buffer().editing_floor_pos(pos)
         };
+        if self.windows[self.active_window].cursor.line != pos.line {
+            self.windows[self.active_window].ex_line_context = None;
+        }
         self.windows[self.active_window].cursor = pos;
         self.windows[self.active_window].desired_column = None;
     }

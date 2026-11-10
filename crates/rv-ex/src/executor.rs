@@ -297,6 +297,9 @@ impl Executor {
                 return Ok(editor.execute_undolist(remaining));
             }
             if name == "undo" {
+                if command.arguments.is_empty() && editor.ex_current_line() < 0 {
+                    crate::address::resolve(editor, &command.range)?;
+                }
                 if command.force {
                     return Err("undoに!は指定できません".into());
                 }

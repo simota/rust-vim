@@ -169,6 +169,7 @@ impl Editor {
         }
         window.buffer = target;
         window.cursor = Pos::default();
+        window.ex_line_context = None;
         window.topline = 0;
         window.top_screen_row = 0;
         window.desired_column = None;
@@ -601,6 +602,7 @@ impl Editor {
                     .filter(|(_, window)| window.buffer == target)
                 {
                     window.cursor = cursor;
+                    window.ex_line_context = None;
                     if !pending.edit || target != original {
                         window.context_marks = [
                             Some(if pending.edit {

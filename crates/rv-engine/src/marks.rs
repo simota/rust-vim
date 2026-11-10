@@ -2,7 +2,33 @@ use crate::{Editor, Mode};
 use rv_core::Pos;
 
 impl Editor {
+    /// Exのsemicolonは0/負の現在行を残せるが、CoreのPosは常にbuffer内に保つ。
+    pub fn ex_current_line(&self) -> i64 {
+        self.windows[self.active_window]
+            .ex_line_context
+            .unwrap_or(self.cursor().0 as i64 + 1)
+    }
+    pub fn set_ex_current_line(&mut self, line: i64) {
+        let row = (line.max(1) as usize - 1).min(self.buffer().line_count() - 1);
+        let byte = if line > 0 {
+            let content = self
+                .buffer()
+                .line_content(row)
+                .expect("resolved current line");
+            self.cursor()
+                .1
+                .min(content.previous_boundary(content.len_bytes()).unwrap_or(0))
+        } else {
+            self.cursor().1
+        };
+        self.set_cursor(Pos { line: row, byte });
+        self.windows[self.active_window].ex_line_context = (line <= 0).then_some(line);
+    }
+    pub(super) fn clear_ex_line_context(&mut self) {
+        self.windows[self.active_window].ex_line_context = None;
+    }
     pub fn execute_address_jump(&mut self, line: usize) {
+        self.clear_ex_line_context();
         self.set_cursor(Pos {
             line: line.saturating_sub(1).min(self.buffer().line_count() - 1),
             byte: 0,
@@ -82,6 +108,7 @@ impl Editor {
                 .is_some_and(|line| pos.byte < line.len_bytes())
             && self.buffer().pos_to_byte(pos).is_none();
         if let Some(pos) = crate::motion::mark_destination_at(self.buffer(), pos, linewise) {
+            self.clear_ex_line_context();
             self.set_cursor(pos);
             self.windows[self.active_window].desired_column = None;
             if unaligned {

@@ -774,6 +774,7 @@ impl Editor {
                     register,
                     count,
                     origin: self.windows[self.active_window].cursor,
+                    ex_line_context: self.windows[self.active_window].ex_line_context,
                     topline: self.windows[self.active_window].topline,
                     top_screen_row: self.windows[self.active_window].top_screen_row,
                     desired_column: self.windows[self.active_window].desired_column,

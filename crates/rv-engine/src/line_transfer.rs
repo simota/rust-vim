@@ -298,6 +298,7 @@ impl Editor {
         if range.is_empty() {
             return Ok(());
         }
+        self.clear_ex_line_context();
         let print_cursor = self.cursor();
         self.set_pcmark();
         self.set_cursor(Pos {
