@@ -25,6 +25,30 @@ pub(super) struct PendingLoad {
     effective_binary: bool,
 }
 impl Editor {
+    /// 通常editの成功情報が現在のmessageを所有しているか。
+    pub fn edit_file_report_visible(&self) -> bool {
+        self.edit_file_report
+            .as_ref()
+            .is_some_and(|report| self.message.as_ref() == Some(report))
+    }
+    pub(super) fn file_message_for_width(&self, mut message: String) -> String {
+        let room = usize::from(self.cols.saturating_sub(1));
+        if self.ambiwidth().width(&message) > room {
+            use unicode_segmentation::UnicodeSegmentation;
+            let mut width = 0;
+            let mut start = message.len();
+            for (byte, glyph) in message.grapheme_indices(true).rev() {
+                let next = width + self.ambiwidth().width(glyph);
+                if next >= room {
+                    break;
+                }
+                start = byte;
+                width = next;
+            }
+            message = format!("<{}", &message[start..]);
+        }
+        message
+    }
     pub fn message(&self) -> Option<&str> {
         self.message.as_deref()
     }
@@ -455,6 +479,39 @@ impl Editor {
         let succeeded = result.is_ok();
         match result {
             Ok(loaded) => {
+                let edit_report = pending.edit.then(|| {
+                    let Some(meta) = loaded.meta.as_ref() else {
+                        return format!("\"{}\" [New]", pending.path.display());
+                    };
+                    let empty = loaded.is_empty_file();
+                    let count = if empty {
+                        0
+                    } else {
+                        loaded.text.split('\n').count()
+                    };
+                    let mut flags = String::new();
+                    if loaded.readonly {
+                        flags.push_str("[readonly]");
+                    }
+                    if !empty && !loaded.options.endofline {
+                        flags.push_str("[noeol]");
+                    }
+                    match loaded.options.format {
+                        rv_core::FileFormat::Dos => flags.push_str("[dos]"),
+                        rv_core::FileFormat::Mac => flags.push_str("[mac]"),
+                        rv_core::FileFormat::Unix => {}
+                    }
+                    if !flags.is_empty() {
+                        flags.push(' ');
+                    }
+                    format!(
+                        "\"{}\" {}{}L, {}B",
+                        pending.path.display(),
+                        flags,
+                        count,
+                        meta.len
+                    )
+                });
                 let original = pending.buffer;
                 let known = self.find_named_buffer(&pending.path);
                 let target = if let Some(id) = known {
@@ -631,6 +688,12 @@ impl Editor {
                         "文字コードの往復変換が一致しません。上書きには :w! が必要です".into()
                     })
                 };
+                if self.message.is_none()
+                    && let Some(report) = edit_report
+                {
+                    self.report_text_cursor_message(self.file_message_for_width(report));
+                    self.edit_file_report = self.message.clone();
+                }
             }
             Err(error) => self.message = Some(error.0),
         }

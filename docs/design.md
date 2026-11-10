@@ -1153,4 +1153,4 @@ More取消後は元viewportから通常の対話用jump規則で表示位置を�
 
 ACK直後のNativeの部分再描画はビューの表示行キャッシュで再現し、欠けたセルを保存本文へ反映しない。80×24の元15条件と後続操作25対に加え、ro/noro・1/2/30回・report0/2/100の連続read18対で全画面とcursorを検証する。SIGINT以外のsignalと他の待機文脈、任意幅とresize、長い行、置換や他の出力との混在、shortmess変更は引き続き検証を要し、global read全体を完了とはしない。
 
-正常な`:edit! %`のfile報告が消える表示差は残件とする。通常の対照と負contextからの復帰2条件で、Nativeはfilename/行数/byteを本文cursorのまま出すがRootはfooterを空にする。読み込んだ本文と、その後のprint・保存・端末復元は一致する。ファイルMVP全体を閉じる前にこの報告を実装する。
+正常に完了した手動`:edit`はfilename・readonly/noeol/dos/macのflag・行数・元fileのbyte数を本文cursorのまま報告する。byte数はdecoded本文でなくLoadedのFileMetaを使い、空fileとBOMのみは0行、未作成fileは既定shortmessの[New]とする。既存の回復/往復変換診断を優先し、成功情報を設定sourceのpath:line診断へ集約しない。報告を所有する文字列を保持し、後続data出力では所有を解除する。同寸法を含むresizeではその成功情報だけを消し、狭い幅で再editした場合は右下1cellを予約して<と末尾件数を残す。元の対照/負context復帰2に形式・access等10とresize3を加えた15条件で全画面/cursor・保存/元file・端末復元を比較する。初期openやreadの経路は従来のままで、file MVP全体と他の待機/resizeは未完了のまま扱う。

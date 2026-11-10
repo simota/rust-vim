@@ -292,21 +292,7 @@ impl Editor {
             .as_ref()
             .is_some_and(|output| !output.screen_changes().is_empty())
         {
-            let room = usize::from(self.cols.saturating_sub(1));
-            if self.ambiwidth().width(&message) > room {
-                use unicode_segmentation::UnicodeSegmentation;
-                let mut width = 0;
-                let mut start = message.len();
-                for (byte, glyph) in message.grapheme_indices(true).rev() {
-                    let next = width + self.ambiwidth().width(glyph);
-                    if next >= room {
-                        break;
-                    }
-                    start = byte;
-                    width = next;
-                }
-                message = format!("<{}", &message[start..]);
-            }
+            message = self.file_message_for_width(message);
         }
         if let Some(frame) = self.global.as_mut() {
             if frame.history_background.is_some() {

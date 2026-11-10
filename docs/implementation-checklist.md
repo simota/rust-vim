@@ -207,13 +207,13 @@
 
 - [x] 通常の範囲printとMoreへの移行（新Ex8、Main/Native21対。:%pの全行、単一行の本文cursor、字下げ/前位置、満杯行後の空行、全角の右端marker、E749、barのq取消/SPACE継続を検証。1718Rust/全8gate、新21を含む全19群を782file/実entry binary41本固定で成功。Moreのresize・任意global集約/ストリーム出力は引き続き未完了）
 - [x] More中のresizeと出力継続（元23+同寸法WINCH1+高さclip2の静的26対、global read/printの元8+幅/readonly/連続resize7の15対。Engine raw位置/所有行のjournal、View物理画面/window fraction/print開始cursor、TUI clip/実scroll/pending-wrap、file報告の省略とRoot SIGWINCHを検証。kernel通知と明示通知の二重送信を除き同寸法条件は保持。1736Rust/全8gate、788file/実binary41本固定で新41・旧19群の全21群成功。ほかの待機・任意read/filter混在は別の未完了項目に保持）
-- [x] 範囲だけを入力したExの移動（通常17+境界12と、元9+追加21のsigned文脈/検索30、計59Main/Native対。負semicolon例外後の現在行を安全なCore Posと別に保持し、j/k・横/取消/空Insert、絶対移動・Normal uとEx undo・load/enew・検索の復帰を検証。正semicolonの最終文字clampと従来quiet/公開strict APIを保持し、bare検索の正/負起点のwrap報告を追加。新Rust13を含む1763Rust/全8gate、802file/実entry41本固定で旧23群+新30の全24群成功。正常editのfile報告2は別の未完了項目に保持し、file MVP/M3全体は閉じない）
+- [x] 範囲だけを入力したExの移動（通常17+境界12と、元9+追加21のsigned文脈/検索30、計59Main/Native対。負semicolon例外後の現在行を安全なCore Posと別に保持し、j/k・横/取消/空Insert、絶対移動・Normal uとEx undo・load/enew・検索の復帰を検証。正semicolonの最終文字clampと従来quiet/公開strict APIを保持し、bare検索の正/負起点のwrap報告を追加。新Rust13を含む1763Rust/全8gate、802file/実entry41本固定で旧23群+新30の全24群成功。正常editのfile報告2は下記の独立した15条件へ拡張して検証し、file MVP/M3全体は閉じない）
 - [x] 大きい折返し行へ通常jで移動した後のfooter消去（完了済みEx入力を、同bufferの本文viewportが変わる再描画で消し、後続描画でも復活させない。1600/1760字の非scroll保持、1840/1841/4000字のscroll、遠方G、長い先頭行からの移動を新View2・Main/Native7対で検証。b019f24へ表示修正だけを入れた独立sourceで1738Rust/全8gateと新7対成功。Ex移動と統合後の全回帰は別の検証として保持）
 
 ### Exコマンド
 
 - [ ] ファイル: `:w`, `:q`, `:wq`, `:e`, `:r`
-- [ ] 正常editのfile報告（通常`:edit! %`と負semicolon例外後の復帰2条件でNativeのfilename/行数/byte表示に対してRootがfooterを空にする。本文・次print・保存/元file/端末復元は一致。scripts/pty-edit-file-report.pyに2対の有効redを保持し、file MVPの残件とする）
+- [x] 正常editのfile報告（元の通常/負semicolon復帰2を前置に保ち、形式・空/BOM・noeol・readonly解除/access・未作成fileの追加10、幅40/20/同80のresize3、計15Main/Native対。filename/flag/行数/元byte数・本文cursor・省略/消去と保存/元file/端末復元を比較。新Engine10を含む1773Rust/全8gate、803file/実entry41本固定の24群成功と、実時刻だけ固定した旧UI群の成功を照合。初回UIの経過秒数0対1のredを保存し、旧44条件/全画面/400ms遅延assertを保持。初期openや他の待機/resizeとfile MVP/M3全体は未完了）
 - [x] readonly権限の読込結果への所有とbuffer-local設定（109読込/52保存/8MainPTY、新10Rust。E45/コピー/強制解除・失敗/古い要求・物理save guardを検証。W10の全編集境界はファイル全体の残件）
 - [x] Normal基本経路のW10編集前停止（x/Insert開始/u/Ctrl-R/g-。新14Engine+1View、13Main/Native PTY対・6画面対・4typeahead観測。1002ms待機、SIGINT中断/SIGQUIT再開、警告済み/reset・入力源・表示/cursorを検証。空履歴のu/Ctrl-R/g-を検証し、保存済みg-/g+のSIGINTは下の状態適用項目で検証し、u/redoの履歴情報footerは残件。他のNormal/Ex/read/filter等とファイルMVP全体は未完了）
 - [x] Ex置換のW10保存前停止（通常/複数行/結合/確認付き、bar/global/mapping、既定reportと80×24のACK表示。新23Rust・60全状態・30Main/Native PTY対、元置換963/確認480/global969/Normal1288/mapping591、拡張UTF8置換2890/原byte3920を検証。print/可変report/長い出力/resizeとW10全体は未完了）

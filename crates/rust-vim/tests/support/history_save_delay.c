@@ -10,6 +10,20 @@
 #include <time.h>
 #include <unistd.h>
 static atomic_int delayed;
+/* 履歴の経過秒数だけを固定する。警告待機と400ms遅延の単調時計は実時間を使う。 */
+time_t time(time_t *result) {
+    time_t fixed = 1800000000;
+    if (result) *result = fixed;
+    return fixed;
+}
+int clock_gettime(clockid_t clock, struct timespec *result) {
+    if (clock == CLOCK_REALTIME) {
+        result->tv_sec = 1800000000;
+        result->tv_nsec = 0;
+        return 0;
+    }
+    return syscall(SYS_clock_gettime, clock, result);
+}
 static void trace(const char *stage, const char *path) {
     const char *target = getenv("RV_TEST_HISTORY_SAVE_DELAY_TRACE");
     if (!target) return;

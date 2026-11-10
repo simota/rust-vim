@@ -506,6 +506,7 @@ impl super::Editor {
         self.set_option_with_target(name, self.options.defaults[def.name].clone(), target)
     }
     pub fn report_text_cursor_message(&mut self, message: String) {
+        self.edit_file_report = None;
         self.text_cursor_message = Some(message.clone());
         self.message = Some(message);
     }
@@ -515,6 +516,7 @@ impl super::Editor {
             .is_some_and(|message| self.message.as_ref() == Some(message))
     }
     pub fn report_message(&mut self, message: String) {
+        self.edit_file_report = None;
         self.message = Some(message);
     }
     pub(super) fn shell_xquote(&self) -> OsString {

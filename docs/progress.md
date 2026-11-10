@@ -2,6 +2,14 @@
 
 ## 現在
 
+正常editのfile報告を実装・検証済み（基点bcdc4df、全体未完了）。手動editの成功情報にfilename/flags/行数/元byte数を表示し、幅末尾の省略とresizeでの消去、設定source診断との区別を実装した。新Engine10を含む1773Rust/失敗0/ignore0、全8gateは初回修正後95088と時計fixture修正後3117で成功。803file/実entry41本を固定し、元2を含むedit15と旧23群が初回terminal0。旧UI群だけ保存遅延条件の経過秒数0対1でterminal1となったため、初回全結果と本体を920fileのSHA付きで保存した。旧44条件/全画面/400ms実遅延/時間閾値を保ち、テスト用time/CLOCK_REALTIMEだけ固定して、単調時計の実時間一致を追加検証した。UI群46366と独立の固定時計条件32554がterminal0。Rust sourceと実entry41本は初回25群/最終全8gateを通して同一であり、fixture2file以外の801hashも同一。正常edit報告だけ[x]とし、初期open・一般の待機resize/任意read-filter混在・file MVP/M3-M5/latest clean clone release/性能/fuzzは未達。全goal active/PARTIAL。旧filter2/W10/EOF、~/.viminfo更新違反・未復元、More同寸法signal初回red JSON未保存も記録を保持する。次はfile MVPの初期open/残る報告経路をNativeから確認する。
+
+前段（正常edit検証中）:
+
+正常editのfile報告を実装・検証中（基点bcdc4df、全体未完了）。成功した手動editにfilename/flags/行数/元byte数を表示し、狭い幅では末尾を保ち、resizeで消す。設定読込時の成功情報と診断の区別も追加した。新Engine10を含む1773Rust/全8gate95088は成功。803file/実entry41本固定で初回25群を回収し、edit15と旧23群がterminal0、UI群だけ末尾の保存遅延条件の経過秒数0対1でterminal1。これは実時刻の秒境界をまたぐ比較で、画面assertを保持したまま専用shimのtime/CLOCK_REALTIMEを固定する。単調時計と400ms遅延は維持し、そのAPIも独立に検証する。変更前920fileをSHA保存後にfixture2fileだけを変更、同じ本体でUI群46366を検証中。全8gateのRust source/実entry41本は不変。旧25の失敗を成功へ置換せず、正常edit[ ]も最終結果まで保つ。M3-M5/latest clean clone release/性能/fuzzは未達、goal active/PARTIAL。
+
+前段（範囲Ex完了時）:
+
 負semicolon例外後の現在行とbare検索の報告を実装・検証（基点fd3b476、全体は未完了）。Windowのsigned Ex contextでCore Posをbuffer内へ保ち、j/k・横移動/取消、正semicolonのbyte clamp、Normal uとEx undoの区別、load/enew・検索の入力/復帰を実装した。bare検索は正/負の起点ともwrap情報を本文cursorのまま表示する。従来quiet API/公開strict range APIとCore・Root・共通interrupt_input/旧assertを保持する。最終3の全8gate41173は1763Rust/失敗0/ignore0。802file/実entry41本固定でaddress29/31466・context30/4867と旧22群、計24群が元handle terminal0。元9のNative全画面/入力も前回と一致し、旧9/26を前置に保った30と新13Rustの証拠を監査した。
 
 正常editのfile報告2/19772は予測通りterminal1で、filename/行数/byteがRootに出ない別の未実装としてscript/marker/checkbox[ ]に保持する。本文・その後のprint/保存/元file・端末復元は一致し、負contextの復帰は成功している。監査PASSED_ADDRESS_CONTEXT_COMPONENT_GATES/verification_errors=[]/running=[]、全goal active/PARTIAL。次は正常editのfile報告を実装する。一般の待機resize/任意read-filter混在、M3-M5/latest clean clone release/性能/fuzzは未達。旧filter2/W10/EOF、~/.viminfo更新違反・未復元、More同寸法signal初回red JSON未保存も記録を保持する。
@@ -4878,3 +4886,26 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - 最終3の全8gate41173は1763Rust/失敗0/ignore0でterminal0。Native30候補69330の後、802hashを再固定し、同じ旧23群+context30/pending edit2を25handleで開始した。root41本/6補助script/固定Nativeを固定し、pending edit2を範囲context成功へ混ぜない。仕様と未完了file報告項目を文書へ反映し、[x]への変更は最終結果まで待つ。
 
 - 最終3: 新context30/4867・address29/31466・footer7/75783、more26/61761・read15/42627・print21/45169・ACK13/19290・wrap30/69034+resize7/66374、生成22/65434・準備8/31645・interactive20/22227・history36/19174・矢印12/38823+33/16159・raw40/34464・mapped55/53199・境界12/93605・hint/3933・UI/34834・read/36701・paging/53159・Normal/13434・IO/15562が全24群terminal0。pending edit2/19772は別残件としてterminal1。全25handleを回収済み、802hashは前後で一致。最終監査はPASSED_ADDRESS_CONTEXT_COMPONENT_GATES/verification_errors=[]/running=[]で、元9Native oracleの全phase・キーと59対/旧全群、新13Rust/全8gate、未解決のedit報告2だけを照合した。範囲移動項目だけ[x]にし、file MVP/goal全体を完了にはしない。
+
+### 正常editのfile報告（作業中）
+
+- 基点bcdc4df。前turnは進捗あり（範囲Exのsigned文脈/検索報告、新13Rustと59Main対/全24群をcommit）。作業指示/progressとcleanを再確認。loading.rsの正常Load分岐はrecovery/roundtrip warning以外をmessageへ入れていなかった。既存の永久edit2の有効redを保持し、Native fileio.cのmsg_add_fname/lines/eol/formatを参照する。
+- 追加6の初回29475はnoeolの保存でVim既定の末尾改行補完を誤って無視したfixture void（失敗観測のfull row未保存）。本文報告を採取してからこの条件だけ:set binで保存する別valid6/39195は全6のpost/ACK/following報告差を採取しterminal1。以後は各観測を独立期待のassert前にもpartial JSONへ保存する。Nativeの報告はascii2L12B、noeol[noeol]2L11B、empty0L0B、dos[dos]2L14B、BOM2L15B、setro後のedit!はreadonly解除。保存/元file/復元は一致。
+- 新Engine6は正常報告5件が失敗、既存roundtrip診断優先1件が成功の有効red。成功した手動editだけfilename/flag/行数/元fileのmeta byteを本文cursorで報告する接続を追加する。初期openとreadの既存経路や診断優先は保持し、startupの同種報告をこの2対だけで完了とはしない。
+
+- 復帰後の元2/4841、形式6/18321、BOMのみ1/86838とmac/OS readonly2/53402は全phase/保存/元file/端末復元でterminal0。BOMのみはNativeも0L/3B。missing1/60764はNative既定[New]に対してRoot[New File]の表示差を有効redへ固定し、新Rust1も有効red→短い既定名へ修正してgreen。Engine7/19590が成功した。元2の全assert/入力を前置のまま保ち、追加10を永久12へまとめる。独立期待の前にもpartialを保存し、readonlyのchmodは必ずfinallyで戻す。初期open/readや診断優先は変えず、通常editの報告項目を全体file MVPと混同しない。
+
+- 永久12/98067は全対terminal0。追加width40の初回32557はobserver隔離ROOT配下にgeometry decoderがないFileNotFoundのfixture voidで、unexpected rawを別保存した。実decoderを参照するvalid1/23868はresize後の古い報告の残存と、再edit後に末尾件数が切れる2画面の有効red。新Rust2も7成功/2失敗で固定。normal edit報告の所有Stringを保持し、Resizeでその報告だけを消す。Native msg_may_truncの右下1cell予約と先頭<+末尾保持を実装するため、既存global reportの同じ処理を共通helperへ抽出し、globalの適用条件は保持する。元12/各byte期待/閾値を縮めずwidth条件を追加する。
+
+- width40修正56628と同寸法WINCH1/50850は全phaseでterminal0。永久15/40308も、元2/形式10/幅40・20・同80のresize3を全て一致させた。正規化は既存geometry observerのnonce処理だけを使い、原file/保存/全行/cursor/閾値を保つ。Engine9は全成功。CIへ追加し、全8gate（予測1772Rust）の後に実entryを固定して旧24群と新15を同じ本体で検証する。初期openは従来経路を保ち、startup/任意長出力や他のfile MVPをこの15対だけで閉じない。
+
+- 最初の全8gate44598はfmt/clippy後、元config_startupのtyped_keys_wait_for_configured_normal_commands_and_asynchronous_loadでbcdef対cdefとなりterminal1。Startup.capture_messageが成功editの情報までpath:line診断へ入れ、ACKで保持Qの再開を止めていた。旧assert/キーは変えず、Engineのedit報告所有を問い合わせるAPIでこの情報だけを診断集約から除く。warning/errorのmessageは従来通り集約し、手動edit表示は保つ。元14とEngine9を確認し、その後に全8gateを新labelで行う。
+
+- 元config_startup14/71121は期待を保持して全成功。情報/診断の分類に使う所有情報を、同じ本文を持つ後続print等が継承しないことも新Rust1で有効redへ固定した。generic report APIで所有を解除し、正常editの発行時だけ所有し直す。診断内容の文字列だけで成功情報と取り違えない。これを含めたEngine10と元startup14を確認後、最終全8gate（予測1773Rust）へ進む。
+
+- 最終2の全8gate95088は1773Rust/失敗0/ignore0でterminal0。803file/実entry41本の固定で元24群+edit15を25handleで開始・全て回収。more26/53111・read15/76802・print21/53542・ACK13/59445・wrap30/3428+resize7/17240・生成22/56372・準備8/23536・interactive20/68070・history36/66483・矢印12/85259+33/22256・raw40/98832・mapped55/33687・境界12/71457・hint/47818・paging/70145・Normal/45000・IO/54395・address29/34051・footer7/26287・context30/29176・edit15/20740・read/37593が24群terminal0。UI/23612は元44対まで一致した後、保存遅延条件のpost経過秒数だけNative0対Root1でterminal1。全803hashは前後一致。初回全結果/source/実binaryを/tmp/rust-vim-edit-report-before-clockへ920fileのSHA検証付きで保存した。
+- 保存遅延shimは400ms遅延を与える一方、履歴のtime/CLOCK_REALTIMEを制御しておらず秒境界でrawなpost比較が変わった。専用shimでこの実時刻だけ固定し、CLOCK_MONOTONICはSYS_clock_gettimeの実時計へ渡す。timeの戻り値/pointerとCLOCK_REALTIME固定・単調時計の実時間一致を追加検証し、旧比較/キー/閾値/400ms実遅延は不変。同じ41entryでUI/46366を実行中、他24群とRust全8gateが参照する本体は変更しない。
+
+- 時計fixture修正後のUI46366は連続read18/件数15/画面cache25/報告寿命2/履歴44+遅延条件を元handle terminal0で回収。固定時計の独立32554もliteral「1 change; after #2  0 seconds ago」・元全phase・実遅延assertで成功。最終全8gate3117は1773Rust/失敗0/ignore0でterminal0。初回803と最終803で差はhistory保存遅延のfixture2fileだけ、実entry41本とRust sourceは同一。Native原本の元edit2は全画面/入力列/保存/元file/exit/復元を前回archiveと照合して一致した（実経過秒とnonceを含むraw byteはcross-run oracle比較から分け、原本へ保存する）。正常edit15の項目だけ[x]にし、初期open/file MVP/M3全体を閉じない。
+- 最終監査PASSED_EDIT_REPORT_COMPONENT_GATES/verification_errors=[]/running=[]。13fileだけの変更、旧Core/Ex/Root入力/既存Rust assert・CI順序・依存/人待ち不変、新Engine10/全8gate、元2Nativeと新15、初回24成功/時計修正後UI成功・803hash/41entryを照合した。監査初回は12件assertが複合式のため単純文字列検出だけが失敗し、red JSONを保存してASTのAssert/Compare検査へ修正した（元script/assert不変）。証拠は/tmp/rust-vim-edit-report-final-bcdc4dfへ変更前920fileを含むSHA付きarchiveに保存する。全goalはactive/PARTIALのまま、次は初期openをNativeから確認する。
+- archiveは1,925file/5,147,928,583bytesを全SHA照合して保存完了（progressへの本行追記分はmanifestを更新する）。自動監査の全件成功は局所componentに限り、最新commitのclean clone release/性能/fuzz・M3-M5の完了を表さない。

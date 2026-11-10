@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """履歴情報/ACKの実待機・signal・画面・保存・端末復元をNative/Mainで照合する。"""
 import fcntl
+import ctypes
 import json
 import os
 from pathlib import Path
@@ -222,6 +223,19 @@ with tempfile.TemporaryDirectory(prefix='rv-history-prelude-shim-') as shim_dire
     subprocess.run(['cc', '-shared', '-fPIC', '-Wall', '-Wextra', '-Werror',
                     str(ROOT / 'crates/rust-vim/tests/support/history_save_delay.c'),
                     '-ldl', '-o', str(library)], check=True)
+    # Nativeのtime()とRustのCLOCK_REALTIMEを同じ入力にし、単調時計は進める。
+    clock = ctypes.CDLL(str(library))
+    class Timespec(ctypes.Structure):
+        _fields_ = [('seconds', ctypes.c_long), ('nanoseconds', ctypes.c_long)]
+    clock.time.restype = ctypes.c_long
+    epoch = ctypes.c_long()
+    assert clock.time(ctypes.byref(epoch)) == epoch.value == 1800000000
+    realtime = Timespec()
+    assert clock.clock_gettime(time.CLOCK_REALTIME, ctypes.byref(realtime)) == 0
+    assert (realtime.seconds, realtime.nanoseconds) == (1800000000, 0)
+    monotonic = Timespec()
+    assert clock.clock_gettime(time.CLOCK_MONOTONIC, ctypes.byref(monotonic)) == 0
+    assert abs(monotonic.seconds + monotonic.nanoseconds / 1e9 - time.monotonic()) < 1
     controlled = {}
     controlled_output = ROOT / 'target/history-report-prelude-pty.json'
     environment_keys = ['LD_PRELOAD', 'RV_TEST_HISTORY_SAVE_DELAY_TRACE']

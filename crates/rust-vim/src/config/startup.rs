@@ -34,6 +34,7 @@ impl Startup {
     fn capture_message(&mut self, editor: &Editor) {
         if self.active_line.is_some()
             && (!editor.command_is_pending() || editor.command_needs_response())
+            && !editor.edit_file_report_visible()
             && let Some(message) = editor.message()
             && self.messages.last().is_none_or(|last| last != message)
         {

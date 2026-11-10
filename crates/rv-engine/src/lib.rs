@@ -371,6 +371,7 @@ pub struct Editor {
     pending_shell: Option<shell::PendingShell>,
     filter_text_cursor_message: Option<String>,
     text_cursor_message: Option<String>,
+    edit_file_report: Option<String>,
     last_shell_command: Option<std::ffi::OsString>,
     insert_escape_preview: bool,
     mapping_wait_preview: bool,
@@ -498,6 +499,7 @@ impl Default for Editor {
             pending_shell: None,
             filter_text_cursor_message: None,
             text_cursor_message: None,
+            edit_file_report: None,
             last_shell_command: None,
             insert_escape_preview: false,
             mapping_wait_preview: false,
@@ -815,6 +817,13 @@ impl Editor {
                 self.drain_input()
             }
             Event::Resize { cols, rows } => {
+                if self
+                    .edit_file_report
+                    .take()
+                    .is_some_and(|report| self.message.as_ref() == Some(&report))
+                {
+                    self.message = None;
+                }
                 self.screen_geometry_generation = self.screen_geometry_generation.wrapping_add(1);
                 self.screen_redraw_generation = self.screen_redraw_generation.wrapping_add(1);
                 self.unreported_move = None;
