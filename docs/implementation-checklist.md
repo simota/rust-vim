@@ -88,7 +88,7 @@
 - [x] 物理入力packet内のCtrl-C優先（短いpacket前後破棄40対、現在mode/local/unmap/prefix/修飾5形式のmapping例外55対、ui/typebuf境界12対が一致。RootのUI rawと未decode typeaheadを分け、固定Nativeの容量265/off54・消費/termcode正規化幅・mapping/macro拡張後の容量を追跡し、転送直後にも割込を走査する。元4095/4096/8191入力を保持し、10,000文字行の既定66byte/拡張後71byteの境界9条件を追加してCI登録。新Root5/TUI2/Engine2、旧I/O・More SIGINT・mapping回帰も検証）
 - [x] 名前付き矢印端末コードのEngine接続（独立Left/Right/Up/Downを通常/Visual/Operator/Insertとmapping・macroへ渡す。基本編集45Native対に加え、コマンド行のUp/Down・Ctrl-P/N履歴、prefix/cursor・取消/重複・history=0〜10000/vi reset・入力源/search区切り・設定照会/診断/wrap案内・履歴端の生成tail破棄とTyped tail保持/容量0を元1+追加35の36Native対と新Engine11/Ex3で検証しCI登録。通常OS SIGINTの所有は別項）
 - [x] 通常対話時のOS SIGINT所有（Native20対と1677Rust・全8gate・旧回帰を通過。通常/Insert/Command/Visual/operator/記録中、mapping迂回、4095〜8192byte破棄、重複signal、Normal macro中断、readonly/pipe/shell ACK後の復帰、起動設定の取消を検証。基底handlerを対話全期間で保持し、More ESCと共通interrupt_inputを保つ。生成Insert/Command・準備worker等は次項）
-- [ ] 生成Insert/Commandおよび準備worker中のOS SIGINT（固定Nativeはmapped typebufを持つInsert/CommandでESCを選ぶ。上の通常手入力/Normal macroと分け、実信号・mapping/記録・後続入力/保存を比較する。準備workerと他の待機文脈も未検証）
+- [x] 生成Insert/Commandおよび準備worker中のOS SIGINT（生成22対・準備8対、1686Rust/全8gate・旧回帰が一致。mapping待機・ESC/C-C mapping迂回・重複/期限・typed/生成Ex履歴/echo・Insert/Command macroのESC→C-C記録、未確定decoderの次read/期限・同slice編集のESC再描画と別packet25ms、準備checkpointの中断/子未起動と短writeの子終了後flag消費を検証。新Root3/Engine3/View3を追加しCIへ新2行を登録。他のsignal/wait・幅/resize等は引き続き残件）
 
 ### ファイルI/O
 
@@ -201,6 +201,7 @@
 - [x] `rv-ex`: `|` で分割できるかをコマンドごとに表で持つ
 - [x] `rv-engine`: `ExHandler` traitの定義と、実行ファイルからの注入
 - [x] M1の仮の入口をExパーサへ置き換える
+- [ ] 長いExコマンド行の折返し（80列で`:set `+80空白+`report=2`を入力するとNativeは2行でcursor13/23、Rootは1行でcursor79/23。取消/保存/端末復元は成功するが入力画面が不一致。進捗のnext-long-commandへ実本体観測を保存。M3の通常入力/実行・編集/履歴・Unicode/width/resizeを検証して修正する）
 
 ### Exコマンド
 

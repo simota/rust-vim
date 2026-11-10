@@ -90,6 +90,8 @@ pub struct InputState {
     timer_dirty: bool,
     physical_ctrl_c_interrupts: bool,
     timeout: Option<Duration>,
+    editor_signature: Option<(rv_engine::BufferId, u64)>,
+    native_read_signature: Option<(rv_engine::BufferId, u64)>,
 }
 impl Default for InputState {
     fn default() -> Self {
@@ -120,11 +122,20 @@ impl Default for InputState {
             timer_dirty: false,
             physical_ctrl_c_interrupts: true,
             timeout: Some(Duration::from_millis(1000)),
+            editor_signature: None,
+            native_read_signature: None,
         }
     }
 }
 impl InputState {
     pub fn refresh(&mut self, editor: &Editor) {
+        self.editor_signature = Some((
+            editor
+                .window(editor.active_window_id())
+                .expect("active window")
+                .buffer_id(),
+            editor.buffer().version(),
+        ));
         self.physical_ctrl_c_interrupts = editor.physical_ctrl_c_interrupts();
         if !editor.insert_escape_preview_allowed()
             && (self.escape_preview_timer.is_some() || self.escape_preview_visible)
@@ -174,6 +185,15 @@ impl InputState {
         self.ready.extend(decoded);
         self.ready_widths.extend(widths);
     }
+    pub(crate) fn begin_native_read(&mut self) {
+        self.native_read_signature = self.editor_signature;
+    }
+    pub(crate) fn has_ready(&self) -> bool {
+        !self.ready.is_empty()
+    }
+    pub(crate) fn input_timer_is_waiting(&self, id: TimerId) -> bool {
+        self.deadline == Some(id)
+    }
     pub(crate) fn native_pending_len(&self) -> usize {
         self.decoder.native_pending_len() + self.ready_widths.iter().sum::<usize>()
     }
@@ -204,6 +224,10 @@ impl InputState {
         };
         if self.decoder.waiting_for_escape()
             && editor.insert_escape_preview_allowed()
+            // update_screen restores Insert after the short preview when this
+            // native typebuf slice has changed text that was not redrawn yet.
+            && self.native_read_signature.zip(self.editor_signature)
+                .is_none_or(|(read, current)| read == current)
             && !self.escape_preview_visible
         {
             self.escape_preview_timer = Some(id);
@@ -463,5 +487,45 @@ mod raw_interrupt_protocol_tests {
                 assert!(!input.needs_timeout());
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod escape_redraw_tests {
+    use super::*;
+    #[test]
+    fn text_changed_within_one_native_read_keeps_insert_visible_during_escape_wait() {
+        let mut editor = Editor::with_text("abc".into());
+        editor.set_timeoutlen(Duration::from_secs(6));
+        let mut input = InputState::default();
+        input.refresh(&editor);
+        input.begin_native_read();
+        editor.handle(rv_engine::Event::Key(rv_engine::Key::Char('i')));
+        editor.handle(rv_engine::Event::Key(rv_engine::Key::Char('A')));
+        input.refresh(&editor);
+        input.push(b"\x1b");
+        let Some(Effect::SetTimer { after, .. }) = input.timer(&mut editor) else {
+            panic!("escape wait")
+        };
+        assert_eq!(after, Duration::from_secs(6));
+        assert!(!input.escape_preview_visible());
+        assert_eq!(editor.buffer().text(), "Aabc");
+        assert_eq!(editor.mode(), rv_engine::Mode::Insert);
+    }
+    #[test]
+    fn an_escape_read_after_the_edit_still_uses_the_short_display_deadline() {
+        let mut editor = Editor::with_text("abc".into());
+        for key in ['i', 'A'] {
+            editor.handle(rv_engine::Event::Key(rv_engine::Key::Char(key)));
+        }
+        let mut input = InputState::default();
+        input.refresh(&editor);
+        input.begin_native_read();
+        input.push(b"\x1b");
+        let Some(Effect::SetTimer { after, .. }) = input.timer(&mut editor) else {
+            panic!("escape wait")
+        };
+        assert_eq!(after, Duration::from_millis(25));
+        assert_eq!(editor.buffer().text(), "Aabc");
     }
 }

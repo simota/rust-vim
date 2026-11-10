@@ -702,6 +702,30 @@ impl Editor {
         wait.expired = true;
         Some(self.drain_input())
     }
+    pub fn mapping_timer_is_waiting(&self, id: TimerId) -> bool {
+        self.pending_mapping
+            .as_ref()
+            .is_some_and(|wait| wait.id == id && !wait.expired)
+    }
+    /// Display the temporary character while a mapping read is blocked.
+    pub fn set_mapping_wait_preview(&mut self, enabled: bool) -> bool {
+        let visible = enabled
+            && self.mapping_is_waiting()
+            && (self.mode == Mode::Insert || self.command_line.is_some());
+        let changed = self.mapping_wait_preview != visible;
+        self.mapping_wait_preview = visible;
+        changed
+    }
+    pub fn mapping_wait_preview(&self) -> Option<char> {
+        if !self.mapping_wait_preview {
+            return None;
+        }
+        let wait = self.pending_mapping.as_ref().filter(|wait| !wait.expired)?;
+        let Key::Char(c) = wait.keys.last()?.key else {
+            return None;
+        };
+        (c.is_ascii() && !c.is_ascii_control()).then_some(c)
+    }
     pub(crate) fn mapping_is_waiting(&self) -> bool {
         self.pending_mapping
             .as_ref()

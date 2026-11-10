@@ -593,6 +593,7 @@ pub fn run(
             };
             // Native checks for interrupts after the child, before reading its
             // output, then clears got_int so the result can still be applied.
+            input.borrow().message_signals.take();
             if let Err(error) = input.borrow_mut().prefetch_readonly_typeahead() {
                 let _ = sender.send(Err(error));
                 return false;
@@ -874,7 +875,13 @@ impl InputReader {
             || !self.typeahead.ui.is_empty()
             || self.state.native_pending_len() > 0
             || self.typeahead.pending() > 0;
-        if buffered && self.message_signals.take() {
+        // Incomplete decoder bytes belong to a blocked inchar. Wait for its
+        // next read or deadline; ready typebuf and runnable input can break now.
+        let runnable = !self.input_needed;
+        let decoded = self.state.has_ready()
+            || !self.readonly_typeahead.is_empty()
+            || !self.typeahead.ui.is_empty();
+        if (decoded || (buffered && runnable)) && self.message_signals.take() {
             self.interrupt_packet(true)?;
             return Ok(true);
         }
@@ -904,6 +911,9 @@ impl InputReader {
                 }
             }
             let limit = self.typeahead.limit(self.state.native_pending_len());
+            if limit > 0 && !self.typeahead.ui.is_empty() {
+                self.state.begin_native_read();
+            }
             self.readonly_typeahead.extend(
                 self.typeahead
                     .ui
@@ -1057,6 +1067,15 @@ fn next_event(
             Ok(result) => {
                 let event = result?;
                 if let Event::Timer(id) = event
+                    && (editor.mapping_timer_is_waiting(id)
+                        || input.state.input_timer_is_waiting(id))
+                    && input.message_signals.take()
+                {
+                    input.interrupt_packet(true)?;
+                    input.prefer_input = false;
+                    return Ok(input.key());
+                }
+                if let Event::Timer(id) = event
                     && input.state.expire(id)
                 {
                     if input.state.escape_preview_visible() {
@@ -1089,8 +1108,13 @@ fn next_event(
         } else {
             Duration::ZERO
         };
-        if !input.read(Some(wait))? && !blocking {
-            return Ok(None);
+        if !input.read(Some(wait))? {
+            if editor.set_mapping_wait_preview(true) {
+                return Ok(Some(Event::ContinueInput));
+            }
+            if !blocking {
+                return Ok(None);
+            }
         }
     }
 }
@@ -1771,6 +1795,11 @@ pub(crate) mod raw_packet_queue_tests {
             panic!("pending Escape")
         };
         signal();
+        assert!(!reader.read(Some(Duration::ZERO)).unwrap());
+        assert!(reader.key().is_none());
+        assert!(reader.message_signals.pending());
+        assert!(reader.state.input_timer_is_waiting(id));
+        peer.write_all(b"j").unwrap();
         assert!(reader.read(Some(Duration::ZERO)).unwrap());
         assert_eq!(reader.key(), Some(Event::Interrupt));
         assert!(!reader.state.expire(id));
@@ -1798,6 +1827,136 @@ pub(crate) mod raw_packet_queue_tests {
         assert_eq!(editor.queued_keys().count(), 0);
         assert_eq!(reader.typeahead.pending(), 0);
         assert!(!reader.read(Some(Duration::ZERO)).unwrap());
+    }
+    pub(crate) fn verify_generated_signal_input() {
+        let (source, mut peer) = UnixStream::pair().unwrap();
+        let mut reader = reader(source);
+        let mut editor = Editor::with_text("abc".into());
+        editor.observe_input_buffer();
+        for (lhs, rhs) in [("Q", "Z"), ("ZX", "M")] {
+            editor
+                .set_mapping(
+                    &[rv_engine::MappingMode::Insert],
+                    lhs.chars().map(Key::Char).collect(),
+                    rhs.chars().map(Key::Char).collect(),
+                    true,
+                )
+                .unwrap();
+        }
+        for key in "3iAQ".chars() {
+            reader.typeahead.delivered(1);
+            editor.handle(Event::Key(Key::Char(key)));
+            reader.refresh(&mut editor);
+        }
+        assert!(reader.input_needed);
+        assert!(reader.typeahead.pending() > 0);
+        reader.message_signals.sync(true).unwrap();
+        // SAFETY: the existing signal test calls this helper only inside its
+        // isolated child process, after restoring its previous test handler.
+        assert_eq!(unsafe { libc::raise(libc::SIGINT) }, 0);
+        assert!(!reader.read(Some(Duration::ZERO)).unwrap());
+        assert!(reader.message_signals.pending());
+        assert!(reader.key().is_none());
+        assert!(editor.set_mapping_wait_preview(true));
+        peer.write_all(b"j").unwrap();
+        assert!(reader.read(Some(Duration::ZERO)).unwrap());
+        assert_eq!(reader.key(), Some(Event::Interrupt));
+        editor.handle(Event::Interrupt);
+        reader.refresh(&mut editor);
+        assert_eq!(editor.buffer().text(), "Aabc");
+        assert_eq!(editor.cursor(), (0, 0));
+        assert_eq!(editor.queued_keys().count(), 0);
+        assert!(!reader.read(Some(Duration::ZERO)).unwrap());
+        assert!(reader.key().is_none());
+    }
+    pub(crate) fn verify_generated_signal_timer() {
+        let (source, mut peer) = UnixStream::pair().unwrap();
+        let mut reader = reader(source);
+        let mut editor = Editor::with_text("abc\nnext".into());
+        editor.observe_input_buffer();
+        for (lhs, rhs) in [("Q", "Z"), ("ZX", "M")] {
+            editor
+                .set_mapping(
+                    &[rv_engine::MappingMode::Insert],
+                    lhs.chars().map(Key::Char).collect(),
+                    rhs.chars().map(Key::Char).collect(),
+                    true,
+                )
+                .unwrap();
+        }
+        let mut deadline = None;
+        for key in "3iAQ".chars() {
+            reader.typeahead.delivered(1);
+            for effect in editor.handle(Event::Key(Key::Char(key))) {
+                if let Effect::SetTimer { id, .. } = effect {
+                    deadline = Some(id);
+                }
+            }
+            reader.refresh(&mut editor);
+        }
+        let deadline = deadline.expect("mapping wait deadline");
+        reader.message_signals.sync(true).unwrap();
+        // SAFETY: the existing isolated signal child owns the installed handler.
+        assert_eq!(unsafe { libc::raise(libc::SIGINT) }, 0);
+        let input = RefCell::new(reader);
+        let (sender, receiver) = mpsc::channel();
+        let preview = next_event(&receiver, &sender, &input, &mut editor, false)
+            .unwrap()
+            .unwrap();
+        assert_eq!(preview, Event::ContinueInput);
+        editor.handle(preview);
+        let stale = Event::Timer(rv_engine::TimerId(deadline.0 + 1));
+        sender.send(Ok(stale.clone())).unwrap();
+        assert_eq!(
+            next_event(&receiver, &sender, &input, &mut editor, false).unwrap(),
+            Some(stale.clone())
+        );
+        editor.handle(stale);
+        assert!(input.borrow().message_signals.pending());
+        sender.send(Ok(Event::Timer(deadline))).unwrap();
+        assert_eq!(
+            next_event(&receiver, &sender, &input, &mut editor, false).unwrap(),
+            Some(Event::Interrupt)
+        );
+        editor.handle(Event::Interrupt);
+        assert_eq!(editor.buffer().text(), "Aabc\nnext");
+        assert_eq!(editor.queued_keys().count(), 0);
+        peer.write_all(b"j").unwrap();
+        let event = next_event(&receiver, &sender, &input, &mut editor, false)
+            .unwrap()
+            .unwrap();
+        assert_eq!(event, Event::Key(Key::Char('j')));
+        editor.handle(event);
+        assert_eq!(editor.cursor(), (1, 0));
+    }
+    #[test]
+    fn ready_mapping_suffix_precedes_a_temporary_wait_preview() {
+        let (source, mut peer) = UnixStream::pair().unwrap();
+        let reader = RefCell::new(reader(source));
+        let mut editor = Editor::with_text("abc".into());
+        for (lhs, rhs) in [("Q", "Z"), ("ZX", "M")] {
+            editor
+                .set_mapping(
+                    &[rv_engine::MappingMode::Insert],
+                    lhs.chars().map(Key::Char).collect(),
+                    rhs.chars().map(Key::Char).collect(),
+                    true,
+                )
+                .unwrap();
+        }
+        for key in "iAQ".chars() {
+            editor.handle(Event::Key(Key::Char(key)));
+        }
+        assert!(editor.input_buffer_needs_key());
+        peer.write_all(b"X").unwrap();
+        let (sender, receiver) = mpsc::channel();
+        let event = next_event(&receiver, &sender, &reader, &mut editor, false)
+            .unwrap()
+            .unwrap();
+        assert_eq!(event, Event::Key(Key::Char('X')));
+        assert_eq!(editor.mapping_wait_preview(), None);
+        editor.handle(event);
+        assert_eq!(editor.buffer().text(), "AMabc");
     }
     #[test]
     fn a_later_interrupt_preempts_both_raw_and_decoded_typeahead() {

@@ -878,5 +878,11 @@ impl Renderer {
             .paint(editor, frame, self.screen_cache.redraws_command_line());
         self.rendered_lines = Some((buffer, lines));
         super::render_history_output(editor, frame);
+        if let Some(c) = editor.mapping_wait_preview()
+            && let Some((col, row)) = frame.cursor()
+        {
+            // This is edit_putchar/putcmdline's temporary cell, not buffer text.
+            frame.set_cell(col, row, Cell::new(c.to_string(), 1));
+        }
     }
 }

@@ -9,6 +9,12 @@ extern "C" fn interrupt(_: libc::c_int) {
     INTERRUPTED.store(true, Ordering::Release);
 }
 
+// The preparation worker borrows terminal input while the interactive guard
+// remains installed. It consumes the same coalesced interrupt at its checkpoint.
+pub(crate) fn take_interrupt() -> bool {
+    INTERRUPTED.swap(false, Ordering::AcqRel)
+}
+
 #[derive(Default)]
 pub(crate) struct MessageSignals {
     previous: Option<libc::sigaction>,
@@ -38,7 +44,7 @@ impl MessageSignals {
         self.previous.is_some() && INTERRUPTED.load(Ordering::Acquire)
     }
     pub(crate) fn take(&self) -> bool {
-        self.previous.is_some() && INTERRUPTED.swap(false, Ordering::AcqRel)
+        self.previous.is_some() && take_interrupt()
     }
     fn restore(&mut self) -> io::Result<()> {
         if let Some(previous) = self.previous.take() {
@@ -122,5 +128,8 @@ mod tests {
         // Reuse this isolated signal-owning process rather than forking from
         // another parallel fd test: CLOEXEC fds still exist before exec.
         crate::app::raw_packet_queue_tests::verify_os_signal_input();
+        crate::app::raw_packet_queue_tests::verify_generated_signal_input();
+        crate::app::raw_packet_queue_tests::verify_generated_signal_timer();
+        crate::preparation::tests::verify_os_signal_checkpoint();
     }
 }

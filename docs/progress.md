@@ -2,6 +2,10 @@
 
 ## 現在
 
+生成入力・準備workerのOS SIGINTを実装・検証（基点42fb463、全体は未完了）。最終全8gate34164は1686Rust/失敗0/ignore0。C support込み731file固定後、新22対17996/準備8対8724、旧interactive20対93104/history36対25278/arrow45対18669・86876/raw40対7290/mapped55対20236/境界12対18916/hint99対2889/UI104対57542/read60対+意味1071条件13445/paging・SIGINT62対+undolist42入力208画面63334/Normal1288・mapping591条件28003/IO4script95943は全て元handle terminal0。生成prefixのESC→C-C記録と非Typed履歴/echo、mapping/decoder待機の次read/期限・一時cell、同slice編集後ESCの再描画と別packet25ms、準備checkpointのOS flag消費/子未起動と短write後の子終了時消費をNativeへ合わせた。共通interrupt_input/Core/旧oracle/依存/人待ちを保持し、生成/準備SIGINT項目を[x]へ更新。次は長いExコマンド行の折返し（独立68556 terminal1、Native2行/cursor13対Root1行/cursor79、通常の取消/保存/復元は成功）。旧W10/EOF singletonの実原因・継承者はUNVERIFIEDのまま保持する。他signal/wait・幅/resize/長い出力、M3-M5/latest clean clone releaseは未完了、全goal active/PARTIAL。性能/fuzzの新計測とは数えない。
+
+前段（42fb463、通常対話のOS SIGINT）:
+
 通常対話のOS SIGINT所有を実装・検証（基点4868f40、全体は未完了）。最終全8gate78288は1677Rust/失敗0/ignore0。720file固定後の新SIGINT20対27906・履歴36対57816・矢印45対87369/62112・raw40対82550/mapped55対16485/境界12対69934/hint99対7229/UI104対25288/read60対+意味1071条件11964/paging・SIGINT62対+undolist42入力208画面80757/Normal1288・mapping591条件37264/IO4script69389は全て元handle terminal0。基底handlerを対話全期間で保ち、idleでは次packetと残りrawを捨て、mappingを迂回するInterrupt eventで適用済み本文を保って中断する。MoreのESC・readonly/shellの既存所有・共通interrupt_input/旧oracle/依存を保持し、起動設定の残りも取り消す。通常SIGINT項目を[x]へ更新する。次は生成Insert/CommandのESC選択と準備worker等のSIGINT。candidate EOF singletonの実所有者と旧W10 singletonはUNVERIFIEDで、初回失敗/制御fd継承probeを保存した。一般signal/幅/resize/長い出力、M3-M5/latest clean clone releaseは未完了、全goal active/PARTIAL。性能/fuzzの新計測とは数えない。
 
 前段（4868f40、コマンド行履歴）:
@@ -4605,3 +4609,42 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - 通常SIGINTのcheckboxを[x]へ更新し、生成Insert/Command（Native getchar.cのmaplen+StateでESCを選ぶ条件）/準備workerと他待機を次の[ ]へ残す。人待ちや意図的差異へは移さない。旧W10とcandidate EOFの未捕捉継承者はUNVERIFIEDのまま記録し、最終成功だけで原因解明とは扱わない。全goal active/PARTIAL、latest clone release/性能/fuzzは未達のまま。
 
 - 最終監査/tmp/rust-vim-interactive-sigint-audit.py/.jsonはPASSED_INTERACTIVE_SIGINT_COMPONENT_GATES/errors=[]/pending=[]。720固定fileの全hash、新20と元12のNative全位相・旧Root inline/guardの元assert/CI順序・共通interrupt_input/Core/依存/人待ち/意図的差異の保持を確認した。11変更fileの根拠をreview済み。Git既存identityとhooksPath未設定/default有効hookなしを確認し、config/hooksを変更せずConventional Commitでlocal commitする。資料は/tmp/rust-vim-interactive-sigint-final-4868f40へ元失敗を含めてarchiveし、commit後にHEAD/hash/cleanを再照合する。
+
+
+### 生成入力・準備worker中のOS SIGINT（作業中）
+
+- 基点42fb463。前turnは進捗あり（通常SIGINT/全gateをcommit）。作業指示・最新progress/checklistとcleanを再確認。coding-explore/debugで、generated Insert/Commandと準備workerのSIGINTをNative実測から進める。共通observer/旧assert/並列設定を保ち、別ROOTと/tmpの観測を用いる。外部送信/agent委譲/質問は行わない。
+- 最初のprobeはOTHER初期化漏れで起動前NameError（first-probe terminal1、観測void）。修正fixtureは:set noro timeoutlen=6000、imap Q Z / imap ZX M、3iAQ、SIGINT/j/C-L。NativeがESCでAAAを残す予測はmissで、valid73226 terminal1。Nativeは信号直後Insertの表示を残してZの部分描画を出し、次jを捨ててAだけを保存した。Rootは信号直後に即時取消し、次jを実行してcursorが次行となった。本文最終は双方Aabcdefだが位相が違うため、単にEscapeへ切り替える修正はしない。getchar.cのgot_int入口とmapping待機中incharの差をGDBで診断する。両者raw/全画面/保存はfirst-probe.jsonへ保持。
+- GDB最初のprobeは最適化済みretescをprintfして起動中に停止した観測void（terminal1）。globalsのみの条件付きbreakへ直したgdb-valid23040はterminal0で、SIGINT時State=16/maplen=1/len=1、次readでSELECT c=27(State16/maplen1)、続くSELECT c=3(State1/maplen0)を確認した。tty上の一時Zはgetchar.c:3317以降のedit_putchar/putcmdlineで、本文へ入れない。
+- phases4/51844は全rawを採取したterminal1。Insert macroを"apで本文へ取り出すとNativeは3iAQ+ESC+C-C+C-L、Rootは3iAQ+C-C+C-C+j+C-L。Command側のUpをCSI[Aで送った初版は、Root既定xtermのSS3(OA)と異なり長timeout待ちにもなっていたため、元資料を保持しCtrl-P/C-Cへ置き換えたcontrols4/86192で履歴差も有効確認した。生成Exの:set reをNativeは追加せずRootは追加する。
+- 新Engine2は両方有効red（記録3iAQ03 03対3iAQ1b03、履歴set re対seed）、修正後72095は新2/旧OS2/履歴11が成功。生成prefix+Insert/Commandの場合だけESCを記録し、remember(false)でtyped履歴を汚さず、生成Exのechoを保持する。共通interrupt_inputは保持する。Rootの生成mapping待機はrunnable生成入力と分けて次のraw readを待つ。隔離guardの既存childへ新helperを加え余分なforkを作らず、86439がhelper/旧guard全assertと本体buildを成功した。View新3も成功。
+- 恒久新4のred39145は基点のmain binaryでterminal1。候補4/49123は最終保存/macro/履歴/信号後の全位相が一致したが、post/acknowledgedの一時Zだけが欠けterminal1。元first-probeのNative postを再確認するとAZbcdefで、信号で初めて表示されるという解釈が誤りだった。getchar.cのblocking read前の表示へ合わせ、mapping待機開始時に一時cellを描くAPIへ直し、candidate4-failed.jsonを別保存した。待機timeout後に新打鍵なしでgot_intを処理する境界を独立2条件93396で検証中。本体/fixtureはまだ最終固定していない。
+
+- timeout2/93396は有効red。信号後に新打鍵を送らずmapping timeoutを待つと、Nativeは取消してAを保つがRootはZを実挿入し、その後のjを割込として捨てていた。mapping timerが同じ期限のときだけpending SIGINTを先に消費するRoot分岐を追加し、古い/別timerは信号を消費しないことを既存隔離childの新helperで検証した61854はterminal0。本体buildも成功。元恒久4を保持し、無打鍵timeoutのInsert/Command2を追加した6対を検証する。
+
+- candidate6/49898は元4+timeout2の全6対一致。準備worker独立first56313はNativeのchild未起動/140000byte保持対Rootのchild起動で有効red、外部SIGINTを最初のinput writeで保持して送るshimと両者の全画面/保存を採取した。既存guardのcoalesced AtomicBoolをworkerのNative書出しcheckpointでも消費し、75038の隔離helper（重複信号/子なし/undo0/Interrupt案内）とbuildを成功した。candidate95848は子未起動/全24行/cursor/ACK/保存で一致し、恒久Replace/Write×ro/noroの4対72949も全成功。
+- short3/27551はshortを採取後、長い初行全体をstartup oracleに要求してtimeoutした観測void。短い環境変数RV_C/RV_Dでcommandの折返しを避け、見えている先頭cellをstartup_readyで確認したvalid3/5740は、shortと8193byte長行で双方child起動、8192byteのEOLで双方child未起動。ただしshort/長行ではNativeが子終了後got_intを消す一方Rootは次のC-Lを捨てqa!案内を出す有効redになった。Native ex_cmds.c:1215のui_breakcheck/got_int=FALSEへ合わせ、既存の子終了後prefetch境界でOS flagも消費する。元恒久4を保持し、short/EOL8192の単長行・複数行/8193長行を追加した恒久8へ進む。元の長い初行8192条件もstartup_readyを直して保持する。
+- 生成側は元6を保持し、ESC/C-CにmappingがあるInsert/Command2と重複SIGINT2を追加した10へ強化する。CIへ新2行だけを加え、旧20/旧gate・旧oracleは保持する。全体の最終固定/全gate/旧回帰は未実行で、該当checkboxは[ ]のまま。
+
+- candidate10/22892とpreparation-candidate8/47334は全18対成功。生成側は元6+ESC/C-C mapping例外2+重複2、準備側は元4+短4境界を全画面/cursor/保存/元file/端末復元まで検証した。shortのcommand長による折返し差は短いRV_C/RV_Dへ分けて信号消費と混同しない。既存の長いcommand4入力も保持する。未確定terminal decoderをSIGINTでどう扱うかも、前turnのunitだけの仮定をNative PTY2/61594で独立確認中。
+
+- decoder2/61594は未確定Insert ESCとNormal CSIで、Nativeは次のpacketまで待つのにRootが即時取消していた有効red。前turnのhelperにはNative未実測の即時取消仮定があったため、has_readyと未確定decoderを分け、該当full timeoutでだけ新打鍵なしの取消を行い、Insert ESCの仮表示はSIGINT時に復帰させる。旧helperの正のassertを残したまま、その前へ「read false/keyなし/signal保持/期限保持」の負のassertと次packetを加え、即時取消という誤った順序をNativeへ直した29091は成功。元10を保持しdecoderの次packet2/timeout2、Unicode prefix2、Commandのmacro記録1へ拡張した17を検証中。
+
+- candidate17/44963は最初の16条件の位相が一致したが、Command記録のNative期待値へC-Cを入れ忘れたためterminal1。実際はNativeもCommand取消後にESC→C-Cを記録し、RootだけESC1個だった。ログへ両者を保存したが、期待assertがJSON保存より前で最後のrow rawを保存できていなかったことも記録し、以後は全rowを書いてからassertする。新Engine第3testでESC対ESC03の有効redを確認し、生成CommandでもNormal flushのC-C記録を足した39487は新3/旧OS2/履歴11とbuildで成功。元17を保持しC-A接頭辞のInsert/CommandとTab接頭辞のCommandを加えた20対を検証中。
+
+- candidate20/16263はmacro記録・Unicode/C-A/Tab・信号後の全位相が一致したが、同じpacketのiA ESCでのpost/acknowledgedだけNative INSERT/cursor1対Root仮解除/cursor0となりterminal1。decoder-gdb86694はadvance=1/no_mapping=0/maplen0で25ms仮表示を通ること、redraw-gdb63396はその直後のgetchar.c:3298 update_screen/setcursor経路を通ってから6000ms待機することを確認し、本文変更の未描画が仮表示を上書きする機構を確定した。単なるsignal条件や25ms値の変更では直さない。
+- Nativeのtypebuf slice開始時のbuffer ID/本文versionと現在をInputStateで比べ、同じslice内の変更後は仮解除を抑える。新Root2の74544は同packet変更で25ms対6sの有効redと別packetの25ms成功、修正後45972でRoot lib全体と本体buildを検証中。既存の単独ESC/矢印/明示Altのassertは保持する。元20を保持し、無変更i ESCと編集後に別packetでESCを送る2を追加した22へ進む。まだ最終全gate/固定/旧回帰は未実行。
+
+- candidate22/38010は本文/記録/履歴・同slice変更ESCのpostを含む元20が一致したが、追加の無変更i ESC/別packet ESC後のsignal位相2でterminal1。Nativeは仮表示をSIGINTで復帰させず保持していた。元iA ESCのINSERTは信号で復帰したのではなく、上記本文再描画ですでに復帰していたため、当初のpending SIGINT→set_insert_escape_preview(false)分岐は誤りだった。これを除去し、仮表示の保持と本文再描画の条件を分けて再検証する。元22は削除せず全assertを保持する。preparation-rechecked8/39008は全8対成功。
+
+- 仮表示をsignalで復帰させる誤った分岐を外したretained22/23722は元22全条件が成功し、無変更/同slice編集/別packet ESCとdeadlineを区別できた。coding-reviewで、mapping接頭辞の続きがすでにraw側にある場合に早すぎる一時描画を挟む点も見つけ、新Root1/12297を有効red（ContinueInput対Key X）へ固定した。可能な入力を先に読み、実際に待つ場合だけmapping仮表示を有効にする位置へ移す。これは元22や旧assertを削る修正ではなく、不要な中間描画を防ぐプロトコル境界である。期待Rust1686（基点1677+Engine3+View3+Root3）。
+
+- final-gates34164は全8gate/1686Rust/失敗0/ignore0でterminal0。Root70の最終green69408（前段45972の69へ新1追加）を含む。Native mapping suffix先取の正のtestも成功した。C supportも含めた全source/scripts/manifest/主要4binaryを固定し、新22/準備8・旧interactive20/history36/arrow45/raw40/mapped55/boundary12と旧6群を最終実行する。以後の本体/script/C変更・再buildを混ぜず、元handleを完走させる。
+
+- 最終固定はC supportを含む731file。新22/17996・準備8/8724、旧interactive20/93104・history36/25278・arrow12/18669+33/86876・boundary12/18916・IO4script95943は元handle terminal0。raw40/7290・mapped55/20236・hint99/2889も完走した。元4のNative位相、旧Root/InputState/guard/preparationのassertとCI旧行を監査しerrors=[]、Main/target環境も固定したworkspace pathと一致。残るUI57542/read13445/paging63334/Normal28003を同じ本体で待つ。
+
+- 最終UI104/57542・paging/SIGINT62とundolist42入力208画面/63334・Normal1288+mapping591/28003も元handle terminal0。残るread13445はPTY60対とread/filter意味102を通過しglobal969の後半を実行中。旧W10/EOF singletonは今回の成功で原因確定扱いにしない。既存identity/hooksPath未設定/default有効hookなしを再確認し、config/hooksを変更せずlocal commitする準備を進める。
+
+- 最終read13445も元handle terminal0で、全15群と全8gateを731固定fileの同一本体で完走した。最終監査はPASSED_GENERATED_AND_PREPARATION_SIGINT_COMPONENT_GATES/errors=[]/pending=[]。Native元4位相、旧Rootの正assert/追加したdecoder負assertとpacket境界、InputState/guard/preparationの旧assert、共通interrupt_input/Core/旧corpus/CI順序・依存/人待ちを保持した。新Root3/Engine3/View3が根拠で、途中の予測missやfixture不備/未保存raw/候補差を成功へ書き換えない。
+- 最終固定の待機中に別のM3残件を独立観測したnext-long-command68556はterminal1。80×24で:set+80空白+report=2を未確定入力すると、Nativeはrow22/23へ折り返しcursor13/23、Rootはrow23の先頭だけでcursor79/23。両者ともC-C/C-L後の保存/元file/exit/端末復元は成功している。SIGINTやC shimを使わない別観測であり、生成/準備の成功へ混ぜず、全raw/recipeを/tmp/rust-vim-generated-sigint-next-long-command.py/.jsonとrunner metadata/logへ保存した。M3の[ ]として残し、次に恒久化して同packet/Unicode/履歴/実行・取消/width/resizeを調べる。人待ち/意図的差異へは移さない。
+- 生成/準備SIGINTのcheckboxを[x]へ更新し、16変更fileをreview済み。初回red/GDB/短write/期待漏れ/仮表示訂正の資料と最終一式を/tmp/rust-vim-generated-sigint-final-42fb463へarchiveする。既存identity/hooksPath未設定/default有効hookなしを確認し、config/hooksは変更せずlocal commitする。全goal active/PARTIALで、latest clone releaseは未達。commit後にHEAD/hash/cleanを再照合する。

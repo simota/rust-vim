@@ -101,6 +101,10 @@ impl PreparationTasks {
                             if cancel.load(Ordering::Acquire) {
                                 return true;
                             }
+                            if crate::message_signals::take_interrupt() {
+                                pending.buffered.clear();
+                                return true;
+                            }
                             if contains_interrupt(&pending.buffered) {
                                 pending.buffered.clear();
                                 return true;
@@ -237,7 +241,7 @@ impl Drop for PreparationTasks {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use std::{io::Write, os::unix::net::UnixStream};
     fn effect(editor: &mut Editor, command: &str) -> (RequestId, Box<Effect>) {
@@ -296,6 +300,56 @@ mod tests {
         assert!(pool.take(id).is_none());
         ready.run().unwrap();
         assert!(child.exists());
+    }
+    pub(crate) fn verify_os_signal_checkpoint() {
+        let directory = tempfile::tempdir().unwrap();
+        let child = directory.path().join("child");
+        let body = "abcdef\n".repeat(20000);
+        let mut editor = Editor::with_text(body.trim_end_matches('\n').into());
+        let original = editor.buffer().text();
+        let (id, filter) = effect(&mut editor, &format!("touch {}; cat", child.display()));
+        let (source, _peer) = UnixStream::pair().unwrap();
+        let (sender, receiver) = mpsc::channel();
+        let mut signals = crate::message_signals::MessageSignals::default();
+        signals.sync(true).unwrap();
+        // SAFETY: invoked only by the existing isolated signal child. The
+        // worker sees the coalesced flag at its next write checkpoint.
+        assert_eq!(unsafe { libc::raise(libc::SIGINT) }, 0);
+        assert_eq!(unsafe { libc::raise(libc::SIGINT) }, 0);
+        let mut tasks = PreparationTasks::default();
+        tasks
+            .start(
+                id,
+                filter,
+                RawInput::from_fd(&source).unwrap(),
+                Vec::new(),
+                &sender,
+            )
+            .unwrap();
+        let event = notification(&receiver);
+        assert!(
+            matches!(&event, Event::FilterPreparationInterrupted { error, .. } if error.input_attempted && error.error.0.contains("Interrupted"))
+        );
+        assert!(!signals.pending());
+        let pool = PreparedFilters::default();
+        assert_eq!(tasks.finish(id, &editor, &pool).unwrap(), Some(Vec::new()));
+        assert!(pool.take(id).is_none());
+        assert!(!tasks.busy());
+        assert!(!child.exists());
+        let effects = editor.handle(event);
+        assert!(!effects.iter().any(|effect| matches!(
+            effect,
+            Effect::RunFilter { .. } | Effect::WarnReadonly { .. }
+        )));
+        assert_eq!(editor.buffer().text(), original);
+        assert_eq!(editor.buffer().undo_sequence(), 0);
+        assert!(
+            editor
+                .history_output()
+                .unwrap()
+                .prompt()
+                .starts_with("Interrupt:")
+        );
     }
     #[test]
     fn the_worker_consumes_an_interrupt_at_the_native_long_input_checkpoint() {

@@ -370,6 +370,7 @@ pub struct Editor {
     text_cursor_message: Option<String>,
     last_shell_command: Option<std::ffi::OsString>,
     insert_escape_preview: bool,
+    mapping_wait_preview: bool,
     pending_escape: Option<TimerId>,
     terminal_codes: std::collections::BTreeMap<[u8; 2], Vec<u8>>,
     mappings: mapping::Mappings,
@@ -493,6 +494,7 @@ impl Default for Editor {
             text_cursor_message: None,
             last_shell_command: None,
             insert_escape_preview: false,
+            mapping_wait_preview: false,
             pending_escape: None,
             terminal_codes: std::collections::BTreeMap::new(),
             mappings: mapping::Mappings::default(),
@@ -675,6 +677,7 @@ impl Editor {
             Event::Interrupt | Event::Key(_) | Event::TerminalKey(_) | Event::Input(_)
         ) {
             self.insert_escape_preview = false;
+            self.mapping_wait_preview = false;
         }
         let mode = self.mode;
         let mut effects = self.handle_event(event);
@@ -730,11 +733,36 @@ impl Editor {
             Event::TerminalKey(key) => self.terminal_key(key),
             Event::Interrupt => {
                 let macro_active = self.macro_active;
-                let key = Key::Char('\x03');
+                let escape = (self.mode == Mode::Insert || self.command_line.is_some())
+                    && self.input.iter().next().is_some_and(|input| {
+                        matches!(input.source, KeySource::Mapped | KeySource::Macro)
+                    });
+                let key = if escape {
+                    Key::Escape
+                } else {
+                    Key::Char('\x03')
+                };
                 self.input_buffer_event(InputBufferEvent::Consume(QueuedKey::typed(key)));
                 self.current_input = Some(QueuedKey::typed(key));
                 self.record_typed_key(key);
-                let effects = self.interrupt_key();
+                let effects = if escape {
+                    let command = self.command_line.is_some();
+                    self.remember_command_history(false);
+                    let echo = if self.command_line.is_some() && !self.command_line_typed {
+                        self.complete_command_line_echo();
+                        self.command_line_echo.take()
+                    } else {
+                        None
+                    };
+                    let effects = self.interrupt_input();
+                    if command {
+                        self.record_typed_key(Key::Char('\x03'));
+                    }
+                    self.command_line_echo = echo;
+                    effects
+                } else {
+                    self.interrupt_key()
+                };
                 // A signal aborts the executing register command; it is not an
                 // idle Normal command to which nv_esc would add the exit hint.
                 if macro_active && self.normal_interrupt_hint_visible() {
