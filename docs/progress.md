@@ -2,6 +2,10 @@
 
 ## 現在
 
+通常の範囲printを実装・検証（基点1fb3508、全体は未完了）。最終全8gate16489は1718Rust/失敗0/ignore0。実entry binary41本を含む782file固定で、新21/73385・前回ACK13/12279・wrap30/45533+resize7/47618・旧15群の全19群が元handle terminal0。Exの解決範囲を全行表示し、短い単一行の本文cursor/字下げ/前位置、満杯行後の空行、全角右端marker、E749、Moreのbar継続/取消をNativeへ合わせた。監査PASSED_PRINT_RANGE_COMPONENT_GATES/errors=[]/pending=[]。共通formatterの既存変換/旧oracle/assert・corpus/CI順序/依存/人待ちを保持する。More resizeは恒久4/29642で対照のみ一致し、幅/高さ変更3件のsnapshot差を[ ]として保持。表示済みphysical行と未出力raw位置の分離が次の項目。旧filter2/W10/EOF未確定と~/.viminfo更新違反・未復元も記録を保持。M3-M5/latest clean clone releaseは未達、全goal active/PARTIALで、性能/fuzzの新計測とは数えない。
+
+前段（1fb3508、Enter待ちresize）:
+
 Ex出力ページャーのEnter待ち中のresizeを実装・検証（基点81bf3c3、全体は未完了）。最終全8gate87198は1710Rust/失敗0/ignore0。実際に起動するentry binary41本を含む779file固定で、新13/33254・前回30/18172+resize7/39543・旧生成22/準備8/interactive20/history36/arrow45/raw40/mapped55/境界12/hint99/UI104+遅延注入2/read60+意味1071/paging・SIGINT62+undolist42入力208画面/Normal1288+mapping591/IO4scriptの全18群が元handle terminal0。Rendererが出力ごとの物理Frameを保持し、clipと空領域・cursorを追跡する。TUIはresize中に半分切れた全角を再出力せず、解除/新出力では通常描画へ戻す。Engineの論理折返し・Moreの経路を保ち、出力内容/割込promptの更新は別のidentityで表示する。元Native6位相/Core/Root/共通interrupt_input/旧assert・corpus/CI順序・依存・人待ちを保持し、出力resize項目を[x]へ更新した。監査PASSED_ACKNOWLEDGEMENT_RESIZE_COMPONENT_GATES/errors=[]/pending=[]。旧filter2/W10/EOFの未確定記録と、前turnの~/.viminfo更新違反・未復元記録は保持する。次はMore/readonly/shell待機のresizeと長いread/filter出力混在。M3-M5/latest clean clone releaseは未達、全goal active/PARTIALで、性能/fuzzの新計測とは数えない。
 
 前段（81bf3c3、長いExコマンド行の折返し）:
@@ -4703,3 +4707,26 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - 固定後の新13/33254・前回30/18172+resize7/39543・生成22/50465・準備8/46314・interactive20/55191・history36/15067・矢印12/3645+33/2880・raw40/70553・境界12/95262・IO4script/19417は元handle terminal0。残るmapped/hint/UI/read/paging/Normalを同じ固定本体で待つ。元のhistory前置事前条件/遅延注入とfilter例外捕捉も維持し、未確定記録を成功結果で上書きしない。
 
 - 最終mapped55/98000・hint99/94571・UI104+遅延注入2/36540・read60+意味1071/84934・paging62+undolist42入力208画面/9124・Normal1288+mapping591/35127も元handle terminal0。65019の最終監査はPASSED_ACKNOWLEDGEMENT_RESIZE_COMPONENT_GATES/errors=[]/pending=[]、1710Rust/8gate/779hashを確認した。12変更fileをreviewし全て実行された検証へ対応させ、出力resize項目を[x]へ更新した。旧oracle/threshold/並列/人待ちは保持し、新たな意図的差異や人待ちへ移していない。最終一式は/tmp/rust-vim-acknowledgement-resize-final-81bf3c3へ元redを含めてarchiveしてSHAを検証する。既存identity/hooks/signing設定を再確認し、config/hooksを変えずlocal commit後にHEAD/clean/hashを再照合する。
+
+### Moreのresizeと範囲printの前提（作業中）
+
+- 基点1fb3508。前turnは進捗あり（Enter待ちresize/1710Rust/新13と旧18群をcommit）。作業指示・progress先頭末尾・checklist・cleanを再確認し、coding-explore/debugでMore待機のresizeをNativeから進める。外部送信/質問/agent委譲/追加のhome書込みは行わず、全Nativeは-i NONEを指定する。
+- first4/74656は全採取terminal1。:%pで40行を出すとNativeは23行+MoreだがRootは最後のL39だけを出し、qをmacro開始として処理する。従ってresize前の対照も不一致であり、先に範囲printの欠落を修正する。Native source ex_docmd.c:6286の全行print/最終cursor/BL_SOLと、message.cのMore制御を確認した。
+- 新Ex3の初回はLine.as_refが無くcompile error（fixture void）。text().lines()へ直したvalid-redは範囲2/40行の2件がhistory_outputなしの有効red、single1はgreen。既存の1行formatterをprivate関数へ分け、Exの解決済み全範囲をEngineへ渡す。file-read globalの既存print集約は行ごとに通し、通常の複数行はshow_output/defer_paged_exへ進む。新3はgreen。print-fixed4/74118は対照が一致し、残るresize3だけsnapshot差になった。幅/高さ変更でNativeは既表示cellをclipし、Moreのhelp suffixを新下端へ出すがRootは本文を再構成し、高さ拡大では出力件数も進めている。
+- 通常print9/4750は8対一致し、singleの本文cursorだけが違った。元9を保存し、79/80/81cellと全角80cellを加えた13/48249でもsingle cursorと満杯行の差を採取した。Nativeの1行短文はfooterを残して本文cursorを保ち、正確な80cellも空行+Enter待ちへ進む。追加Ex1とsingleの強化assertを有効redへ固定し、report_text_cursor_message/満杯行の空行を接続した。4Rustはgreen、print-fixed13/90457は全13対一致。元red/candidate JSONは/tmp/rust-vim-print-range-*へ別保存し、再実行で上書きしない。
+- Moreのresizeは未解決。既表示行と未出力のraw位置を分ける必要があり、単にresizeで全行再折返し/件数増加/全再描画する実装へは合わせない。まず範囲printの対照とbar継続・default cursorをNativeへ揃え、通常printの前提を検証してからMoreのphysical画面と継続位置を進める。全goalはactive/PARTIAL、最新clean clone release/性能/fuzzは未達。まだこの項目を[x]にしない。
+
+- 単一行79/80/81/全角80のNative13は、本文cursor、79字footerの保持、正確な80cellの空行+ACKを確認した。対応後fixed13/90457は全一致。Native ex_docmd.c:6286のBL_SOL/pcmarkも確認し、既定の字下げcursorと前位置、空buffer E749の新2を有効redへ固定した。cursor/pcmarkをEngineのexecute_print_rangeへ集約して新6Rustはgreen。通常13に字下げ/非ゼロ前位置を追加した15と、empty/bar継続の3対を確認中（3589）。
+- More resizeの元4条件を削らずscripts/pty-more-resize.pyへ恒久化した。これは未解決でCIへ完了扱いに登録せず、[ ]と独立した失敗corpusとして保持する。通常printの欠落修正はMore resizeの必要な前提であり、More対応の成功には数えない。既表示の行をphysicalに保持し、未出力のraw位置から新幅で続ける設計が必要で、印刷済み行まで再折返しする案やresizeで表示済み件数を増やす案はNativeに反する。
+
+- empty/barを含む18対23068は測定した小文字E749への修正後に全一致、terminal0。追加reviewで右端79cell+全角の2条件を採取したwide-edge76494はmarker/満杯行末の差を再現し、2倍満杯ASCIIの対照は一致した。Native message.c:2023 screen_puts_mbyteが余った最終1cellへ `>` を置くことを確認。新Ex2は有効red（6成功/2失敗）、HistoryOutput共通wrapにmarkerを追加し、その実際の最終行幅でprintの空行を判断する。新8Rustはgreen、旧15+3を保持して新3を追加した21対を検証する。More resizeは未解決のまま保持。
+
+- 最終全8gate16489は1718Rust/失敗0/ignore0でterminal0。freeze9218を元handle terminal0で回収し、実際のentry binary41本を含む782fileを固定した。新21/73385は旧18とwide端境界3の全画面/cursor/保存/元file/端末復元が一致してterminal0。More恒久4/29642は対照のみ一致、resize3はsnapshotのみ不一致のterminal1で、保存/元file/exit/復元は全一致。この残件を成功扱いにせず[ ]に保持する。以後の19群は同一本体・旧assert/閾値/並列/元history事前条件・遅延注入・filter例外捕捉で確認中。
+
+- 新21に続きACK13/12279、前回wrap30/45533・resize7/47618、生成22/15303・準備8/86591・interactive20/38705・history36/24373・矢印12/89146+33/78168・raw40/11980・mapped55/84322・境界12/5694・hint99/93045・IO4script/53925は全て元handle terminal0。paging62+undolist42入力208画面/25754もterminal0。予備監査11747はerrors=[]で残jobのみpendingのPARTIAL。旧history44の前置事前条件/遅延注入2とfilter例外捕捉を保持しており、過去の未確定filter2/W10/EOFや~/.viminfo違反の記録も成功で上書きしない。
+
+- 最終UI104+遅延注入2/43435とNormal1288+mapping591/1615も元handle terminal0。最後のread60+意味1071のうち実端末/readonly意味102は成功し、同じ固定binaryのglobal969を継続中。閾値やcorpusを減らさず元handleを待ち、この間はsource/script/Cを編集・再buildしない。
+
+- 最後のread60+意味1071/91628も元handle terminal0。全19群/全8gateを完走した。10変更fileのproduction/新Ex8/新21/失敗More4/CI追加/設計・checklist・progressをreviewし、通常printの前提項目だけ[x]へ更新する。全体M3-M5とMore resizeの未完了checkboxは残す。最終監査でsource/C/scripts/manifest/実binaryの782hash、旧corpus/assert/CI順序・人待ち、1718Rust/失敗0/ignore0を再照合する。元red/診断/候補/最終JSONとlogを/tmp/rust-vim-print-range-final-1fb3508へarchiveしてSHAを検証し、既存identity/hooks/signing設定を変えずlocal commit後にHEAD/clean/hashを再確認する。
+
+- 最終監査30918はPASSED_PRINT_RANGE_COMPONENT_GATES/errors=[]/pending=[]。1718Rust/全8gate/全19群/782hashを照合し、保留は診断済みのMore resizeと既記録の全goal残件のみ。変更した10fileを証拠へ対応させ、人の確認待ち・意図的差異や旧assertを増減していない。

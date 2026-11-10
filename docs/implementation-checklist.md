@@ -205,6 +205,9 @@
 
 - [x] Ex出力ページャーのEnter待ち中の表示済み画面のresize（新View2/TUI1、長いquery/E518・ASCII/全角/結合文字・奇/偶幅・高さ縮小/拡大/連続変更のMain/Native13対。表示済みcellのclipと拡大領域の空cell、cursor、新出力の同文置換・Enter復帰を検証。切れた全角の半セルは端末に保持させ、解除時は全描画へ戻す。1710Rust/全8gate、前回37対と旧15群も固定本体で成功。More/readonly/shell待機のresize、任意read/filter出力混在は引き続き未完了）
 
+- [x] 通常の範囲printとMoreへの移行（新Ex8、Main/Native21対。:%pの全行、単一行の本文cursor、字下げ/前位置、満杯行後の空行、全角の右端marker、E749、barのq取消/SPACE継続を検証。1718Rust/全8gate、新21を含む全19群を782file/実entry binary41本固定で成功。Moreのresize・任意global集約/ストリーム出力は引き続き未完了）
+- [ ] More中のresizeと出力継続（通常printの対照を含む4条件をscripts/pty-more-resize.pyへ保持。表示済み行/未出力位置/More help/新高さの行数を追跡する）
+
 ### Exコマンド
 
 - [ ] ファイル: `:w`, `:q`, `:wq`, `:e`, `:r`

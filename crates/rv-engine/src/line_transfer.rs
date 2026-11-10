@@ -1,4 +1,4 @@
-use crate::Editor;
+use crate::{Editor, history_output::HistoryOutput};
 use rv_core::{Buffer, ByteText, Edit, MarkPolicy, Pos, Transaction, UndoSave};
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LineTransfer {
@@ -247,8 +247,7 @@ impl Editor {
 }
 
 impl Editor {
-    pub fn report_current_line(&mut self, numbered: bool, list: bool) {
-        let row = self.cursor().0;
+    fn formatted_report_line(&self, row: usize, numbered: bool, list: bool) -> String {
         let line = self.buffer().line_content(row).expect("current line");
         let mut text = String::new();
         let mut column = 0;
@@ -282,8 +281,55 @@ impl Editor {
         if numbered {
             text = format!("{:>3} {text}", row + 1);
         }
+        text
+    }
+    pub fn report_current_line(&mut self, numbered: bool, list: bool) {
+        let text = self.formatted_report_line(self.cursor().0, numbered, list);
         if !self.record_global_read_print(&text) {
             self.report_message(text);
         }
+    }
+    pub fn execute_print_range(&mut self, range: std::ops::Range<usize>) -> Result<(), String> {
+        if self.buffer().is_empty_buffer() {
+            let message = "E749: empty buffer".to_owned();
+            self.report_text_cursor_message(message.clone());
+            return Err(message);
+        }
+        if range.is_empty() {
+            return Ok(());
+        }
+        self.set_pcmark();
+        self.set_cursor(Pos {
+            line: range.end - 1,
+            byte: 0,
+        });
+        self.execute_motion(crate::Motion::FirstNonBlank, None);
+        let columns = usize::from(self.cols).max(1);
+        let mut output = Vec::new();
+        for row in range {
+            let line = self.formatted_report_line(row, false, false);
+            let wrapped =
+                HistoryOutput::wrap(std::slice::from_ref(&line), self.cols, self.ambiwidth());
+            let full_row = wrapped
+                .last()
+                .is_some_and(|row| self.ambiwidth().width(row) == columns);
+            if self.record_global_read_print(&line) {
+                if full_row {
+                    self.record_global_read_print("");
+                }
+            } else {
+                output.push(line);
+                if full_row {
+                    output.push(String::new());
+                }
+            }
+        }
+        if output.len() == 1 && self.ambiwidth().width(&output[0]) < columns {
+            self.report_text_cursor_message(output.pop().unwrap());
+        } else if !output.is_empty() {
+            self.show_output(output);
+        }
+        self.check_pcmark();
+        Ok(())
     }
 }

@@ -185,14 +185,7 @@ impl Executor {
                     return Err("printの余分な引数には未対応です".into());
                 }
                 let range = crate::address::resolve(editor, &command.range)?;
-                let mut cursor = editor
-                    .window(editor.active_window_id())
-                    .expect("active window")
-                    .cursor();
-                cursor.line = range.last.max(1) - 1;
-                cursor.byte = 0;
-                editor.set_cursor(cursor);
-                editor.report_current_line(false, false);
+                editor.execute_print_range(range.first.max(1) - 1..range.last.max(1))?;
                 if editor.defer_paged_ex(remaining) {
                     return Ok(Vec::new());
                 }

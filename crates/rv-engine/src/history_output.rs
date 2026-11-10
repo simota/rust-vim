@@ -66,7 +66,7 @@ impl HistoryOutput {
     pub fn more(&self) -> bool {
         self.shown < self.lines.len()
     }
-    fn wrap(lines: &[String], columns: u16, ambiwidth: crate::Ambiwidth) -> Vec<String> {
+    pub(super) fn wrap(lines: &[String], columns: u16, ambiwidth: crate::Ambiwidth) -> Vec<String> {
         let columns = usize::from(columns).max(1);
         let mut output = Vec::new();
         for line in lines {
@@ -75,6 +75,9 @@ impl HistoryOutput {
             for glyph in line.graphemes(true) {
                 let glyph_width = ambiwidth.width(glyph);
                 if width + glyph_width > columns && !row.is_empty() {
+                    if glyph_width > 1 && width < columns {
+                        row.push('>');
+                    }
                     output.push(std::mem::take(&mut row));
                     width = 0;
                 }
