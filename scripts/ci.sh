@@ -76,6 +76,7 @@ python3 scripts/pty-acknowledgement-resize.py
 python3 scripts/pty-print-range.py
 python3 scripts/pty-more-resize.py
 python3 scripts/pty-more-resize-read.py
+python3 scripts/pty-completed-command-scroll.py
 python3 scripts/pty-raw-interrupt.py
 python3 scripts/pty-ctrl-c-mapping.py
 python3 scripts/pty-raw-interrupt-boundary.py

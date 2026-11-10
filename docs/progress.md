@@ -2,6 +2,10 @@
 
 ## 現在
 
+本文scroll時の完了済みEx入力の消去を先行実装・検証（基点b019f24、全体は未完了）。HEAD archiveにEngine/Viewの表示修正2source・新View2・新PTY7だけを入れた独立sourceで、全8gate/83345は1738Rust/失敗0/ignore0、新7対/20795も全phase・保存/元file/端末復元でterminal0。範囲だけのEx移動は12RustとMain/Native16+12が候補成功だが未コミット、永久29対と統合全回帰は実行前/検証中で、checkbox[ ]を保持する。前回Moreの全21群成功はb019f24の証拠であり、この表示修正の旧全群成功へ流用しない。M3-M5/latest clean clone release/性能/fuzzは未達、全goal active/PARTIAL。旧filter2/W10/EOF未確定、~/.viminfo更新違反・未復元、同寸法signal初回red JSON未保存の記録を保持する。
+
+前段（b019f24、More resize）:
+
 More中のresizeを実装・検証（基点c9358bb、全体は未完了）。最終2の全8gate21388は1736Rust/失敗0/ignore0。実entry binary41本を含む788fileを固定し、新26/22950・global15/29712・旧19群の全21群が元handle terminal0。Engineの既表示行/raw位置/所有行journalとfile報告更新、Viewの物理Frame/window fraction/範囲print開始cursor、TUIの実scroll/clip/pending-wrapを実装した。Rootが同寸法SIGWINCHも受け、旧SIGINT handler/共通interrupt_input/Coreを保持。observerはforeground groupを確認して実寸法変更のkernel通知と明示signalを重ねず、同寸法条件は保持する。監査PASSED_MORE_RESIZE_COMPONENT_GATES/errors=[]/pending=[]。旧assert/corpus/閾値/並列/人待ちを保持し、More項目だけ[x]へ更新した。次は範囲だけのEx移動と大きい行への通常j後footer差。ほかの待機/任意read-filter混在、M3-M5/latest clean clone release/性能/fuzzは未達で全goal active/PARTIAL。旧filter2/W10/EOF未確定と~/.viminfo更新違反・未復元、同寸法signal初回red JSONの上書きと別release-redの記録も保持し、成功で相殺しない。
 
 前段（c9358bb、通常範囲print）:
@@ -4794,3 +4798,21 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 
 - 最終2: 新more26/22950・read15/29712、print21/10494・ACK13/35220・wrap30/80935+resize7/46524、生成22/13964・準備8/34078・interactive20/10817・history36/11597・矢印12/39102+33/84175・raw40/76904・mapped55/70067・境界12/50667・hint99/20518・UI104+遅延注入2/71803・read60+意味1071/83441・paging62+undolist42入力208画面/89452・Normal1288+mapping591/9874・IO4script/55291が全て元handle terminal0。全21群を787+新guard1の788hashで保持し、48048の最終監査はPASSED_MORE_RESIZE_COMPONENT_GATES/errors=[]/pending=[]、1736Rust/全8gateを照合した。旧二重signalが1/2受付になる原本と修正後1受付の対照、初回red JSON未保存と別release-redを含む診断も保持する。
 - 24変更fileをreviewし、変更したproduction/API/各tests/新41/old corpus保持/2CI追加/設計・checklist・progressへ証拠を対応させた。元SIGINT handlerとassertは新WINCHの隔離検証call以外は全文保持し、Core/旧Rust tests/依存/人待ちも不変。More checkboxだけ閉じ、M3全体やリリースを完了にはしない。全一式を/tmp/rust-vim-more-resize-final-c9358bbへSHA検証付きで保存し、既存identity・hooks・署名設定を変更せずlocal Conventional Commit後にHEAD/clean/hashを再照合する。
+
+### 範囲だけのEx移動（作業中）
+
+- 基点b019f24。前turnは進捗あり（More resize/1736Rust/全21群をcommit）。作業指示/progressとcleanを再確認し、Native ex_docmd.c:2671のcommandless rangeを調査。外部送信/質問/agent委譲/home書込みを行わずNativeは-i NONEを保持。
+- 初回PTY16/70731は単一/複数/whole/0/EOF超過/逆順/相対/コメント/前位置/長い行/semicolon/空bufferを採取してterminal1。明示barの2対だけ一致、default barはRoot未対応。Nativeはbarならprint、それ以外は末尾番地へ移動し、EOF超過をclamp・逆順も末尾を使い、PC markを更新しない。新Ex8は7失敗/1成功の有効red（明示printの範囲検証は旧通り成功）。
+- parserの旧name=print契約は保持し、implicit flagを追加。goto専用の範囲検証でEOF超過/逆順を受け、既存の明示commandのstrict検証を保つ。最初の実装93730はEngine execute_motionがprivateでcompile errorのvoid。Engineのexecute_address_jumpを追加して境界を保ち、81650で新8と旧parserをgreen/main build成功にした。旧assert/corpus/閾値は変更していない。次は同じ16対を別JSONで比較し、残る長行footerを切り分ける。
+
+- compaction復帰時、fixed16/97703はrunner metadata/logでterminal1を確認、同handleは既に回収済み（Unknown process id）。14一致、コメントと長行footerの2件を残す。boundary初回12のmetadataはterminal0だが0.036秒/log空/JSONなしで観測不能のvoidとし、成功へ数えない。valid12/15372は負semicolon後の保存時Native E16でterminal1、unexpected rawを別保存。cursor復旧:1を全12の最後に追加した別recovered12/72717で全post/followingを採取しterminal1。負の途中番地・巨大literal sentinel・検索失敗diagnosticの差を確認した。
+- headless補助はEx modeが複数bare範囲をprint扱いにし、1callは観測前にcursorを変えるためgoto semanticsのoracleには使わない。Nativeは全て-i NONE、元のscript/log/JSONを残す。新Rust4は8成功/4失敗の有効red、独立goto resolverへsigned途中番地/semicolon context/最終clampを分離し、strict resolverをHEAD全文のまま保持。公開parse_nextの巨大数字拒否assertも保ち、実行時のliteralだけu64飽和を使う。コメント/検索失敗の表示もgoto分岐で修正し、新12/旧parser17/range4はgreen。
+
+- boundary-fixed12/49544は全post/acknowledged/following・保存/元file/exit/端末復元でterminal0。footer新View2は1失敗/1成功の有効redからgreen。Native drawscreen/screen.cのwin_do_linesはscroll時clear_cmdlineを設定するため、Rendererが直前に描いた同bufferのviewportから変化したとき完了済みcommand echoだけを消す。非scrollの1600/1760字では保持、1840/1841/4000字と遠方G/gotoでは消去。footer-first8/48522は7採取後、長い先頭行の起動判定が全4000字を待ってvoid（その条件の差の証拠にしない）。先頭物理行で起動確認するfixed8/97076は全8成功、address-complete16/34354も全16成功。
+- 表示修正を先行する別項目commitにするため、HEADのarchiveへEngine/Viewの2source・新Rust2・新PTY8だけを入れた独立source 828fileを固定。footer-isolated-valid-gates/83345はこの独立cwdで全8gateを実行中。初回label footer-isolated-gates/5357は誤って元cwdで開始したため独立検証とは数えず、実際にはEx側のclippy collapsible_ifでterminal1（警告抑制せずlet-chainへ修正）。副次比較で元assert/閾値/corpusを減らさず、新永久scriptsの28対と8対へ全条件を保持した。
+
+- commit境界の整理: footer初回8のうちfar-goto(:50)はEx移動の実装へ依存するため、永久corpusではaddress側へ移した。address29（元16+far-goto1+boundary12）とfooter7（元8から移した1以外）の和集合は36条件/全キー/全assertを保持し、削除や縮小による通過にはしない。独立footer sourceで新Ex実装を混ぜずに確認するための配分である。元first8/fixed8と16/12のJSONは保持する。
+
+- 独立footerの全8gate/83345は1738Rust/失敗0/ignore0でterminal0。元source828hashは検証前後で一致。次のcopy処理はcwdを独立先にしたためSameFileErrorとなり、7条件版のcopyが実行されなかった（fixture準備のvoid）。その後のfooter-isolated-valid7/37717は名前に反して旧8条件版で実行中のため、7条件成功の根拠にはしない。元handleを回収してから正しいsource差分をcopyし、検証する。元cwdの統合最終全8gate/17282も開始した。
+
+- footer独立7/20795は元handle terminal0。source828hashのうちscriptだけを8→7へ更新し、Rustは全8gateから不変、移したfar-gotoはaddress29へ保持する。旧8のisolated-valid7/37717はfar-goto1だけ不一致でterminal1、元JSONを別保存した。最終828hashと独立sourceの2Rustsource/新Rust2/新PTY7をworkspaceへ照合し、表示項目だけ[x]・CI追加と仕様を更新して先行commitする。統合全8gate17282と旧21群は表示commitの成功証拠として流用しない。

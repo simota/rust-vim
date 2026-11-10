@@ -882,6 +882,7 @@ pub struct Renderer {
     message_cache: message::MessageCache,
     acknowledgement: acknowledgement::Screen,
     rendered_lines: Option<(rv_engine::BufferId, usize)>,
+    rendered_viewport: Option<(rv_engine::BufferId, (usize, usize))>,
     cleared_filter_message: Option<(rv_engine::BufferId, u64)>,
     prepared_dimensions: Option<(u16, u16)>,
     history_viewport_identity: std::rc::Weak<()>,
@@ -918,25 +919,37 @@ impl Renderer {
             editor.presentation_buffer(),
             editor.presentation_text_metrics(),
         );
-        if retain_viewport {
-            return;
+        if !retain_viewport {
+            ensure_with(editor, screen_valid, |editor, line, cursor| {
+                if editor.presentation_buffer().line_content(line).is_some() {
+                    self.index
+                        .measure(editor.presentation_buffer(), line, cursor, tab_end(editor))
+                } else {
+                    measure(
+                        editor
+                            .buffer()
+                            .line_content(line)
+                            .expect("unreported move line"),
+                        editor.presentation_text_metrics(),
+                        cursor,
+                        tab_end(editor),
+                    )
+                }
+            });
         }
-        ensure_with(editor, screen_valid, |editor, line, cursor| {
-            if editor.presentation_buffer().line_content(line).is_some() {
-                self.index
-                    .measure(editor.presentation_buffer(), line, cursor, tab_end(editor))
-            } else {
-                measure(
-                    editor
-                        .buffer()
-                        .line_content(line)
-                        .expect("unreported move line"),
-                    editor.presentation_text_metrics(),
-                    cursor,
-                    tab_end(editor),
-                )
-            }
-        });
+        let buffer = editor
+            .window(editor.active_window_id())
+            .expect("active window")
+            .buffer_id();
+        if screen_valid
+            && editor.history_output().is_none()
+            && !editor.readonly_messages_active()
+            && self.rendered_viewport.is_some_and(|(previous, viewport)| {
+                previous == buffer && viewport != editor.presentation_viewport()
+            })
+        {
+            editor.clear_completed_command_line_echo();
+        }
     }
     pub fn render(&mut self, editor: &Editor, frame: &mut Frame) {
         self.index.sync(
@@ -968,6 +981,7 @@ impl Renderer {
         self.message_cache
             .paint(editor, frame, self.screen_cache.redraws_command_line());
         self.rendered_lines = Some((buffer, lines));
+        self.rendered_viewport = Some((buffer, editor.presentation_viewport()));
         super::render_history_output(editor, frame);
         if let Some(c) = editor.mapping_wait_preview()
             && let Some((col, row)) = frame.cursor()

@@ -232,6 +232,12 @@ impl Editor {
         self.command_line.is_none().then_some(())?;
         self.command_line_echo.as_ref()
     }
+    /// 本文スクロールによるcmdline再描画では、完了済みの入力表示を消す。
+    pub fn clear_completed_command_line_echo(&mut self) {
+        if self.command_line.is_none() {
+            self.command_line_echo = None;
+        }
+    }
     pub(super) fn finish_wrapped_command_line(&mut self, scroll: usize) {
         if scroll == 0 {
             return;
