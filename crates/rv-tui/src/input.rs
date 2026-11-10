@@ -142,6 +142,9 @@ impl InputDecoder {
         self.pending.extend_from_slice(bytes);
         self.decode(false)
     }
+    pub fn waiting_for_escape(&self) -> bool {
+        self.needs_timeout && self.pending == [0x1b]
+    }
     pub fn needs_timeout(&self) -> bool {
         self.needs_timeout
     }

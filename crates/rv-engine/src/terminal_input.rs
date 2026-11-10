@@ -2,6 +2,20 @@ use crate::{Editor, Effect, Event, Key, TimerId};
 use std::time::Duration;
 
 impl Editor {
+    /// Native vgetc temporarily hides Insert while a lone Escape remains undecided.
+    pub fn insert_escape_preview_allowed(&self) -> bool {
+        self.mode() == crate::Mode::Insert
+            && self.normal_frames.is_empty()
+            && !self.macro_active
+            && self.terminal_input_timeout().is_some()
+    }
+    pub fn insert_escape_preview(&self) -> bool {
+        self.insert_escape_preview && self.insert_escape_preview_allowed()
+    }
+    pub fn set_insert_escape_preview(&mut self, visible: bool) {
+        self.insert_escape_preview = visible && self.insert_escape_preview_allowed();
+    }
+
     pub fn set_terminal_code(&mut self, name: [u8; 2], mut bytes: Vec<u8>) {
         if let Some(end) = bytes.iter().position(|byte| *byte == 0) {
             bytes.truncate(end);

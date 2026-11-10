@@ -80,6 +80,12 @@ impl Editor {
     }
     pub fn is_modified(&self) -> bool {
         let id = self.windows[self.active_window].buffer;
+        self.buffer_is_modified(id)
+    }
+    pub(super) fn any_buffer_is_modified(&self) -> bool {
+        self.buffers.keys().any(|id| self.buffer_is_modified(id))
+    }
+    fn buffer_is_modified(&self, id: crate::BufferId) -> bool {
         self.files
             .get(&id)
             .is_some_and(|file| file.recovery.is_some())

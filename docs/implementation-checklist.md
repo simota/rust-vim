@@ -83,7 +83,10 @@
 - [x] `rv-engine`: `h`, `j`, `k`, `l`, `0`, `^`, `$`, `gg`, `G`, `w`, `b`, `e`
 - [x] `rv-engine`: 文字クラスの分類 `word_class(char)` (ひらがな、漢字、カタカナを区別)
 - [x] `rv-engine`: `x` を拡張書記素クラスタ単位で削除
-- [ ] 通常NormalモードのCtrl-C終了案内（pending operator/count/register/Visual等のないとき、固定Native normal.c:nv_escは変更済みbufferの有無でType :qa / :qa! ...を出す。More後のundo/x/Ctrl-C観測ではNativeだけに案内がありRootは無表示。独立したNative観測と恒久回帰を追加し、既存の中断処理を保ってfooterを合わせる）
+- [x] 通常NormalモードのCtrl-C終了案内（固定Native nv_escへ合わせ、pending operator/count/register等では直前echoを保ち、通常時は全bufferの変更有無でqa/qa!を選ぶ。新Engine3/View2、実本体40対で物理/通常・silent mapping/保存macro/後続17操作/全24行/cursor/独立保存/端末復元を検証。共通の内部取消処理を保持）
+- [x] Insert単独Escapeの仮表示（25ms後にINSERT表示だけを隠して物理cursorを補正し、論理mode/cursor/本文は保つ。その後も設定された全timeoutを待ち、遅着Alt端末codeで表示を復帰する。新Root3/View、明示code付きproduction app loopのNative12対で先頭/ASCII/タブ/全角/折返し/記録中を検証。名前付き矢印の実操作は別項の未完了回帰へ分離）
+- [ ] 物理入力packet内のCtrl-C優先（同packetのx/Ctrl-CとiZ/Ctrl-CでNativeは先行編集を捨てるがRootは適用する。raw reader/decode/typeahead所有を修正し、独立した保存byteと画面の恒久回帰で確認する）
+- [ ] 名前付き矢印端末コードのEngine接続（Root decoded_eventはkl等を破棄する。新scripts/pty-insert-escape-arrow.pyの12条件を保持し、単独ESC仮表示後の遅着Leftでの表示復帰/実移動/保存をNativeへ合わせる。現在CI未登録の未通過回帰）
 
 ### ファイルI/O
 

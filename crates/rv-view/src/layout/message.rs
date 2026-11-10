@@ -28,7 +28,9 @@ impl MessageCache {
             || editor.readonly_messages_active()
         {
             self.0 = None;
-        } else if editor.history_message_keeps_text_cursor() {
+        } else if editor.history_message_keeps_text_cursor()
+            || editor.normal_interrupt_hint_visible()
+        {
             self.0 = Some(Message {
                 cells: (0..cols)
                     .map(|col| frame.cell(col, rows - 1).unwrap().clone())

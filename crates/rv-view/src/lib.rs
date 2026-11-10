@@ -254,6 +254,22 @@ fn render_status(editor: &Editor, frame: &mut Frame) {
         return;
     }
     let (cols, rows) = frame.dimensions();
+    if editor.insert_escape_preview()
+        && editor.cursor().1 > 0
+        && cols > 0
+        && let Some((mut x, mut y)) = frame.cursor()
+    {
+        if x > 0 {
+            x -= 1;
+        } else if y > 0 {
+            y -= 1;
+            x = cols - 1;
+        }
+        if x > 0 && frame.cell(x, y).is_some_and(|cell| cell.width == 0) {
+            x -= 1;
+        }
+        frame.set_cursor(Some((x, y)));
+    }
     let command_echo = editor.command_line().map(|text| {
         rv_engine::CommandLineEcho::snapshot_with_ambiwidth(
             editor.command_line_prompt(),
@@ -286,7 +302,8 @@ fn render_status(editor: &Editor, frame: &mut Frame) {
     let recording = editor
         .recording_register()
         .map(|name| format!("recording @{name}"));
-    let insert = (editor.mode() == rv_engine::Mode::Insert).then_some("-- INSERT --");
+    let insert = (editor.mode() == rv_engine::Mode::Insert && !editor.insert_escape_preview())
+        .then(|| format!("-- INSERT --{}", recording.as_deref().unwrap_or("")));
     let visual = editor.visual_selection().map(|(_, _, kind)| {
         let mode = if kind == rv_engine::VisualKind::Line {
             "-- VISUAL LINE --"
@@ -306,7 +323,7 @@ fn render_status(editor: &Editor, frame: &mut Frame) {
                 .as_deref()
                 .map(|text| ("", text, !editor.message_keeps_text_cursor()))
         })
-        .or_else(|| insert.map(|text| ("", text, false)))
+        .or_else(|| insert.as_deref().map(|text| ("", text, false)))
         .or_else(|| visual.as_deref().map(|text| ("", text, false)))
         .or_else(|| recording.as_deref().map(|text| ("", text, false)));
     if let Some((prompt, command, cursor_at_status)) = content.filter(|_| cols > 0 && rows > 0) {

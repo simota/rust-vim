@@ -193,6 +193,12 @@ pub struct Parser {
     prefix: Prefix,
 }
 impl Parser {
+    pub(super) fn is_idle(&self) -> bool {
+        self.register.is_none()
+            && self.count().is_none()
+            && self.operator.is_none()
+            && matches!(self.prefix, Prefix::None)
+    }
     pub(super) fn mapping_allowed(&self) -> bool {
         matches!(self.prefix, Prefix::None)
     }

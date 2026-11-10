@@ -2,6 +2,10 @@
 
 ## 現在
 
+通常Normal Ctrl-Cの終了案内とInsert単独ESCの仮表示を検証完了（基点e51b253）。最新全8gate10708は1626Rust/失敗0/ignore0。固定後の案内40対55605と明示Alt端末code付きproduction app loop12対98040、旧UI104対96039/read60対と意味1071条件27713/paging・SIGINT62対とundolist42入力208画面39922/Normal1288・mapping591条件4270/物理mapping47対67174は全て元handle terminal0。prefix取消echo、全bufferの変更判定、案内の保持/消去、25msの表示だけの仮解除とその後の全timeout、遅着codeでの復帰、記録中表示を合わせた。内部interrupt_input・旧oracle・依存を保持し、source/binary701fileを固定、最終監査PASSED_NORMAL_INTERRUPT_HINT_COMPONENT_GATES/errors=[]/pending=[]。次は同packet Ctrl-C以前の入力破棄を優先する。名前付き矢印のEngine接続は元12条件を未通過回帰として残す。その他signal・幅/resize/長い出力、M3-M5/latest clean clone releaseも未完了、全goal active/PARTIAL。性能/fuzzの新計測とは数えない。
+
+前段（e51b253、More中のOS SIGINT）:
+
 More待機中のOS SIGINTを検証完了（基点553d1b1、fixture修正4947ab8）。Root InputReaderがMore中だけhandlerを所有し、信号直後はMoreを保ち、次のraw packet/decoder候補/deadlineを破棄してESCを渡す。通常入力1byteと既存readonly/shell所有を保持する。新Root2と最終28対51049、旧198対（paging9638/UI70151/read67700）・意味1071条件67700・undolist42入力/208画面67192は全て元handle terminal0。最新全8gate82310は1618Rust/失敗0/ignore0。filenameの断続的Noneは診断でETXTBSYを捕捉し、並列forkの書込みFD継承を制御再現、3fixtureのwriterを別processへ分けた。全旧assert/入力/timeout/並列設定を保ち、25件×100回の92244もterminal0。最初のgate83122/診断61817/追加fixture誤り20778の失敗は保持。最終監査はPASSED_MORE_SIGINT_COMPONENT_GATES/errors=[]/pending=[]。次は別観測で発見した通常Normal Ctrl-Cのqa/qa!案内footerをNativeへ合わせる。その他signal文脈・幅/resize/長い出力/混在・M3-M5/latest clean clone releaseは未完了、全goal active/PARTIAL。性能/fuzzの新計測とは数えない。
 
 前段（553d1b1、協調ページング）:
@@ -4407,3 +4411,36 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - 最新全8gate82310は1618Rust/失敗0/ignore0。固定後の旧paging34対9638、UI104対70151、read系60対と意味102/global969の67700、undolist42入力/208画面67192は全て元handle terminal0。新28と合わせMain/Native226対、別undolist描画42入力が成功した。fixture修正後の25×100回/2500実行92244も成功。fixture修正を4947ab8へ分け、product fileioのspawn失敗の仕様やretryは変えていない。
 - /tmp/rust-vim-more-sigint-frozen.json・audit.py/.jsonはPASSED_MORE_SIGINT_COMPONENT_GATES/errors=[]/pending=[]。旧observerのint signal分岐以外のAST、旧Root inline test（新guardのdefault field以外）・旧InputState API、filename全byte corpus/関数順序/旧assert列、CI旧行順序とCore/Engine/Ex/View/Tui・依存/人待ち/既知差異を保持する。diagnostic codeがMain binaryに残らないこととproduction fileioの元hashも確認した。新28対をCI登録する。Normal Ctrl-Cの終了案内は明示[ ]で別残件にし、More OS SIGINT項目だけ[x]へ更新した。
 - 次は固定Native normal.c:nv_escのno_reason/変更済みbufferによるCtrl-C終了案内を独立観測し、誤ったW10 fixtureが露出した通常Normalの差を直す。別signal文脈・任意幅/resize・長い出力/その他混在、M3-M5/latest clean clone releaseを含む全goalはactive/PARTIALのまま。性能/fuzzの新計測とは数えない。
+
+### 通常Normal Ctrl-Cの終了案内（作業中）
+
+- 基点e51b253、前goal turnはMore SIGINT/fixtureの修正commitと検証を完了したprogress。作業指示/進捗/設計の入力と表示を再読し、Native normal.c:nv_escのno_reasonとanyBufIsChangedを確認。normal-ctrl-c-probe16（20685 terminal0）は通常/変更済みでqa/qa!を出し、count/operator/register/g/r/m/q/@等の待ちでは出さず直前:set noroのechoを保持することを示す。Rootはどちらも消していた。/tmp/rust-vim-normal-ctrl-c-probe.jsonへ原観測を保存。
+- context-probe8（34677 terminal0）は通常/silent mappingからのCtrl-Cも案内を出す。一方、raw Ctrl-Cを含む前置きを一括送信したmacro fixtureはNative ui.cのpacket走査でCtrl-C以前が捨てられ、modified準備が成立しなかった。Rootは先行xを適用しており、これは別の物理入力packet優先順の残件として追跡する。Root未実装の:sourceもScript Ctrl-Cの有効なMain比較には数えない。正しいmacroは前置きqaと物理Ctrl-Cを別packetにし、q/Ctrl-L/@aで再生して確認する。
+- Native lifetime-probe4（22594 terminal0）は3/30行×変更有無の4条件で、j/k/文字編集後の案内保持、viewport移動/J/dd/Insert/Ctrl-Lでの消去を確定した。EngineのmessageをTyped入力で消す既存仕様は保ち、表示済みセルのキャッシュへ新しい案内を加える。parserの待ち状態、record register、コマンド/検索/IO待ちを区別し、取消時のechoと案内の可否を決める。既存の物理/保存Ctrl-Cの取消・macro記録回数・undoは保つ。
+- 新Engine3のnormal-hint-unit-redは通常/生成入力/非active変更bufferの全3件でmessage欠落の有効red。新View1でNative4条件と後続17操作・二重prepareを追加し、同じfooter欠落を検証する。Script入力はEngineのexecute_normal APIとNative nv_escの規則へ合わせ、:source実体の実装へ拡大しない。全goal active/PARTIAL、チェックリスト未完了。
+
+- macro-probe2（96089 terminal0）は前置きqaと物理Ctrl-Cを別packetにし、q/Ctrl-L/@aで再生した正しいfixtureで、変更有無のqa/qa!と保存本文の一致を確認した。生成Ctrl-Cの案内だけがRootで欠落していた。新Engine3/新View1の初回green69134は全件成功。Engine生成入力テストへ後続xの実行も加え、既存の物理割込と異なり生成キーのtailを取り消さないことを確認する。
+- 最初の全8gate normal-hint-gates（54682 terminal1）は、旧View stale_readonly_warning_cannot_keep_the_previous_file_report_visibleの空footer期待で失敗した。新しい案内を共通interrupt_inputへ置いたため、Ctrl-Cではない古いreadonly応答の破棄にも案内が出たことをsourceで切り分けた。新interrupt_keyへ案内/取消echoの判断を移し、既存の内部interrupt_inputは元の取消処理へ戻した。旧assertは変更しない。cancellation-regressionとengine-recheck（1022 terminal0）は旧read報告3+新View1/新Engine3が成功した。型付きキー側に移した全gate20914を検証中。
+
+- normal-hint-pty40（40529 terminal1）は最初の36対が全phase一致した後、lifetime-3-FalseのRoot起動待機で停止。起動waitの既存raw連続文字列条件は、空白セルを再出力しない差分描画では成立しない。/tmp/rust-vim-normal-hint-startup-predicate-diagnostic.jsonはraw_first_line_present=false/decoded_first_line="L00 abcdef"/cursor[0,0]を保存する。productは読込完了しており、timeoutを延ばさず新lifetime4条件だけにdecoded rowの起動判定を追加した。旧observerの既定predicate/timeout/assertは保持する。元36対を/tmp/rust-vim-normal-hint-candidate36.jsonへ保存し、元40をscreen-startup40（31125）で再検証する。
+- より小さいnormal-ctrl-c-packet-probe2（89952 terminal0、採取完了）は同packetのx/Ctrl-CとiZ/Ctrl-Cで、Native保存が元本文、Root保存がそれぞれbcdef.../Zabcdef...になることを独立に再現した。Native ui.c:fill_input_bufはCtrl-Cより前のpacket内容を落とす。Rootの1byte読込/即実行では先行編集が適用される。この既知の未修正を通常案内の成功へ混ぜず、M2の明示残件とし、次の優先修正でraw reader/decode/入力キューとshell先読み所有を合わせて扱う。
+
+- screen-startup40（31125 terminal1）は全40を採取し、lifetime4のfollowing.15（Insert後の単独ESC）だけがNative空footer/Root INSERT表示で不一致。他のphaseとcursor/保存は一致した。Native getchar.c:3106以降は単独ESCで25ms後に表示だけを仮解除し、その後も設定された全timeoutを待つ。早期のNormal移行や待機延長で隠さず、入力確定と独立した表示を実装する。旧回帰UI94151/read10467/paging51621/Normal68029は全て元handle terminal0、最新1622Rust全8gate20914も成功。これらは新しいESC表示修正前の証拠として区別する。
+
+- ESC表示の最初の--bin指定は0件で証拠外、続く--libは新testのString型誤りでcompile failure。修正後のvalid-red65331は元InputStateで1s対25msのassert failureを確認した。初回green2の遅着Leftはxterm既定がODなのに[Dを使ったfixture誤り、ViewのKey::Leftも存在しないためcompile failureとして保持。既定codeを正し、表示復帰unitは対応済み文字キーで確認したfocused2349はRoot2/View2/build全target成功。
+- 最初の遅着矢印PTY12/15082はRoot decoded_eventがklを破棄する未実装を露出した。zero条件のNative/Root両結果はescape-recovery-diagnostic61114で保存し、NativeはINSERT復帰/Rootは空footerのまま。元12条件をscripts/pty-insert-escape-arrow.pyへ全て保持し、明示[ ]の未通過回帰（CI未登録）とする。Ctrl-C案内40の修正とは分け、意味のない待機延長や期待緩和をしない。
+- 対応済みAlt端末codeの別12条件を追加した。最初のalt12/97831は対話:setへrawESCを送って取消してしまうfixture誤りでNative保存がcになり失敗。既存pty-mappingと同じ、Native起動時のsetbufvar/Rootのterminal-app-driverへの明示設定へ修正した。共通observerの既存既定経路/timeout/assertを保ち、任意terminal_codes引数だけを加えた。
+- normal-hint-preview40（73490 terminal0）は元40/全17後続操作/全24行/cursor/保存/元file/復元が成功。1622Rust全8gate20914と旧回帰4群はESC修正前の証拠と区別し、最終sourceの全8gateと回帰を改めて検証する。遅着矢印未対応、同packet Ctrl-C先行破棄、その他signal/幅/resize/長い出力、M3-M5/latest releaseを含め全goal active/PARTIAL。
+
+- configured-alt12（11697 terminal1）は元12を全採取し、通常10条件は成功、recording2条件のpost/復帰後表示が不一致。Native screen.c:showmodeはINSERT直後へrecording_modeを空白なしで連結するがRootはINSERTだけを優先していた。新Viewの独立期待を追加したrecording-mode-redは有効な欠落assert失敗。Insertとrecordingの併記を修正し、全12の入力/保存期待/phase/assertを保持したまま再検証する。仮表示中のrecording単独表示は両者一致している。
+- ESC追加後の中間8gate98477はterminal0（1626Rust/失敗0/ignore0）。その実行後にrecording表示修正を追加したため、最終通過証拠には使わずfinal-gates10708を開始した。新Root3は25msと本timeoutを分離し、遅着code・期限無効化・timeout無効時・中断時を検証する。
+
+- final-gates10708は全8gate/1626Rust/失敗0/ignore0でterminal0。修正後のsource/scripts/manifestとdebug本体・command-screen・terminal-app-driver・release本体の計701fileを/tmp/rust-vim-normal-hint-final-frozen.jsonへ固定した。final-preview12（98040 terminal0）は元12の全画面/cursor/独立保存/元file/復元が一致し、記録中の併記も成功。Native起動時の明示codeと同じcodeをproduction app::runへ渡す既存driverで比較し、実本体の無設定40対と区別する。最終40/旧4群は現在実行中で、観測timeoutでは再起動しない。
+
+- 最終旧UI96039（純粋read18/strict15/cache25/通常undo2/history44の104対）とpaging39922（global paging34/More SIGINT28の62対、別undolist42入力/208画面）は元handle terminal0で完走した。最終40/52の既存phaseは保持し、Core/依存/人待ち/既知差異は変更しない。意味比較のmappingログ0/591を一度完了と読み違えた進捗説明は直ちに訂正した。Native比較は実際のterminal結果だけで計上し、read/global・Normal/mapping・物理mappingの残りを同じhandleで待つ。
+
+- 物理mapping67174は47組の保存byte/端末復元が一致しterminal0。Normal/mapping4270も元handle terminal0で、Normal1288・mapping591の全意味比較が成功した。残るread27713のglobal969も完走するまで待ち、未完了の開始/途中表示を成功へ読み替えない。
+
+- 最終read27713も元handle terminal0で完走した。診断read36/read-filter24の60対と意味read-filter102/global969の1071条件が成功。Normal1288/mapping591と合わせ意味2950条件、旧PTY226+物理mapping47の273対、新40+明示protocol12の52対、別undolist42入力/208画面を区別して記録する。最終コードの8gate1626Rust/失敗0/ignore0と全source/binary701fileのhash一致を再確認した。
+- 最終audit.py/.jsonはPASSED_NORMAL_INTERRUPT_HINT_COMPONENT_GATES/errors=[]/pending=[]。任意startup_ready/terminal_codes以外の共通observer ASTと旧timeout/assert、旧CI行順序、旧testfileとRoot inline test、既存のgeneric interrupt_inputを保持する。新40/明示protocol12をCI登録し、名前付き矢印12は元入力/期待/全phaseを保持した未通過回帰でCI未登録。Ctrl-C先行packet破棄と矢印を人待ち/意図的差異へ移さない。hooksPath未設定/default有効hookなし/既存identityを確認し、hooks/configは変更しない。
+- /tmp/rust-vim-normal-hint-final-e51b253へ成功/失敗runner metadata/log、新旧の全画面観測、701file固定hashと監査をarchiveする。初回の内部取消誤用/stale readonlyの失敗、startup raw predicateの失敗、ESC表示4差、fixture型/termcode/対話rawESC設定の誤り、記録中2差、未修正矢印を成功へ書き換えず、上の証拠と診断を保つ。次はNative ui.c:1034以降のCtrl-C scan（4096byte read内の最後のinterruptより前を破棄し、後続byteは保持）をRootのdecoder/raw queue・shell/readonlyの先読み所有へ接続する。今回のNormal案内の表示修正とは別の未完了項目として進める。全goal active/PARTIAL、M3-M5と最新clean clone releaseも未達。

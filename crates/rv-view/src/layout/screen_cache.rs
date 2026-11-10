@@ -566,7 +566,7 @@ impl ScreenCache {
             }
         }
         if self.active.is_none()
-            && e.history_message_keeps_text_cursor()
+            && (e.history_message_keeps_text_cursor() || e.normal_interrupt_hint_visible())
             && e.mode() == rv_engine::Mode::Normal
             && !e.readonly_messages_active()
             && !e.unreported_move_is_visible()

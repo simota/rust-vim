@@ -29,7 +29,7 @@ def plain(raw):
     return re.sub(rb'\x1b\[[0-?]*[ -/]*[@-~]', b'', raw)
 
 
-def observe(case, signal_byte, native, following=(), ready=None):
+def observe(case, signal_byte, native, following=(), ready=None, startup_ready=None, terminal_codes=()):
     label, original, prelude, command = case[:4]
     warning_expected = len(case) == 4 or case[4]
     answers = after = b''
@@ -51,6 +51,15 @@ def observe(case, signal_byte, native, following=(), ready=None):
             fcntl.ioctl(0, termios.TIOCSCTTY, 0)
 
         args = [VIM, '-Nu', 'NONE', '-N', '-n', '-i', 'NONE'] if native else [BINARY]
+        if terminal_codes:
+            if native:
+                quoted = lambda data: '"' + ''.join('\\x%02x' % byte for byte in data) + '"'
+                for name, value in terminal_codes:
+                    args += ['-c', 'call setbufvar(bufnr("%"),' + quoted(b'&t_' + bytes(name)) + ',' + quoted(value) + ')']
+            else:
+                protocol = Path(directory) / 'terminal-codes.json'
+                protocol.write_text(json.dumps(terminal_codes))
+                args = [str(ROOT / 'target/debug/examples/terminal-app-driver'), str(protocol)]
         process = subprocess.Popen(args + [str(source)], stdin=slave, stdout=slave,
                                    stderr=slave, preexec_fn=own_terminal,
                                    env={**os.environ, 'TERM': 'xterm-256color'})
@@ -76,7 +85,8 @@ def observe(case, signal_byte, native, following=(), ready=None):
                     'rows': [''.join(row).rstrip().replace(directory, '<root>') for row in full['grid']]}
 
         try:
-            wait(lambda: original.split(b'\n')[0] in plain(raw) and not termios.tcgetattr(slave)[3] & termios.ISIG)
+            wait(lambda: (original.split(b'\n')[0] in plain(raw) if startup_ready is None else startup_ready(screen()))
+                 and not termios.tcgetattr(slave)[3] & termios.ISIG)
             os.write(master, prelude)
             pump(.2)
             original = source.read_bytes()

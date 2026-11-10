@@ -83,6 +83,8 @@ pub struct InputState {
     overrides: Vec<([u8; 2], Vec<u8>)>,
     ready: VecDeque<DecodedInput>,
     deadline: Option<TimerId>,
+    escape_preview_timer: Option<TimerId>,
+    escape_preview_visible: bool,
     timer_dirty: bool,
     timeout: Option<Duration>,
 }
@@ -97,6 +99,8 @@ impl Default for InputState {
             overrides: Vec::new(),
             ready,
             deadline: None,
+            escape_preview_timer: None,
+            escape_preview_visible: false,
             timer_dirty: false,
             timeout: Some(Duration::from_millis(1000)),
         }
@@ -104,6 +108,13 @@ impl Default for InputState {
 }
 impl InputState {
     pub fn refresh(&mut self, editor: &Editor) {
+        if !editor.insert_escape_preview_allowed()
+            && (self.escape_preview_timer.is_some() || self.escape_preview_visible)
+        {
+            self.escape_preview_timer = None;
+            self.escape_preview_visible = false;
+            self.timer_dirty = true;
+        }
         let timeout = editor.terminal_input_timeout();
         if timeout != self.timeout {
             self.timeout = timeout;
@@ -136,7 +147,12 @@ impl InputState {
         self.ready.push_front(key);
     }
     pub fn pop(&mut self) -> Option<DecodedInput> {
-        self.ready.pop_front()
+        let key = self.ready.pop_front();
+        if key.is_some() {
+            self.escape_preview_timer = None;
+            self.escape_preview_visible = false;
+        }
+        key
     }
     pub fn timer(&mut self, editor: &mut Editor) -> Option<Effect> {
         if !self.timer_dirty {
@@ -144,6 +160,7 @@ impl InputState {
         }
         self.timer_dirty = false;
         self.deadline = None;
+        self.escape_preview_timer = None;
         if !self.decoder.needs_timeout() {
             return None;
         }
@@ -151,10 +168,29 @@ impl InputState {
         let Effect::SetTimer { id, .. } = effect else {
             unreachable!("terminal input timer")
         };
+        if self.decoder.waiting_for_escape()
+            && editor.insert_escape_preview_allowed()
+            && !self.escape_preview_visible
+        {
+            self.escape_preview_timer = Some(id);
+            return Some(Effect::SetTimer {
+                id,
+                after: Duration::from_millis(25),
+            });
+        }
         self.deadline = Some(id);
         Some(effect)
     }
+    pub(crate) fn escape_preview_visible(&self) -> bool {
+        self.escape_preview_visible
+    }
     pub fn expire(&mut self, id: TimerId) -> bool {
+        if self.escape_preview_timer == Some(id) {
+            self.escape_preview_timer = None;
+            self.escape_preview_visible = true;
+            self.timer_dirty = true;
+            return true;
+        }
         if self.deadline != Some(id) {
             return false;
         }
@@ -167,11 +203,14 @@ impl InputState {
         self.decoder.needs_timeout()
     }
     pub(crate) fn expire_pending(&mut self) {
+        self.escape_preview_timer = None;
         self.deadline = None;
         self.ready.extend(self.decoder.expire());
         self.timer_dirty = true;
     }
     pub fn finish(&mut self) {
+        self.escape_preview_timer = None;
+        self.escape_preview_visible = false;
         self.deadline = None;
         self.ready.extend(self.decoder.finish());
         self.timer_dirty = true;
@@ -179,6 +218,8 @@ impl InputState {
     pub(crate) fn interrupt_packet(&mut self) {
         drop(self.decoder.finish());
         self.ready.clear();
+        self.escape_preview_timer = None;
+        self.escape_preview_visible = false;
         self.deadline = None;
         self.timer_dirty = true;
         self.ready
@@ -234,5 +275,111 @@ mod interrupt_tests {
                 modifiers: rv_tui::KeyModifiers::NONE
             })
         );
+    }
+}
+
+#[cfg(test)]
+mod escape_preview_tests {
+    use super::*;
+    #[test]
+    fn insert_escape_first_waits_only_for_the_native_display_preview() {
+        let mut editor = Editor::with_text("abc".into());
+        editor.handle(rv_engine::Event::Key(rv_engine::Key::Char('a')));
+        let mut input = InputState::default();
+        input.push(b"\x1b");
+        let Some(Effect::SetTimer { id, after }) = input.timer(&mut editor) else {
+            panic!("escape wait");
+        };
+        assert_eq!(after, Duration::from_millis(25));
+        assert_eq!(input.pop(), None);
+        assert_eq!(editor.mode(), rv_engine::Mode::Insert);
+        assert!(input.expire(id));
+        assert!(input.escape_preview_visible());
+        assert_eq!(input.pop(), None);
+        let Some(Effect::SetTimer { id: full, after }) = input.timer(&mut editor) else {
+            panic!("full decoder timeout after display preview");
+        };
+        assert_eq!(after, Duration::from_millis(1000));
+        assert!(!input.expire(id));
+        input.push(b"OD");
+        assert!(input.escape_preview_visible());
+        assert!(matches!(
+            input.pop(),
+            Some(DecodedInput::Termcode {
+                name: [b'k', b'l'],
+                ..
+            })
+        ));
+        assert!(!input.escape_preview_visible());
+        input.timer(&mut editor);
+        assert!(!input.expire(full));
+        assert_eq!(editor.cursor(), (0, 1));
+        assert_eq!(editor.buffer().text(), "abc");
+    }
+    #[test]
+    fn normal_escape_and_insert_without_timeouts_do_not_preview() {
+        let mut editor = Editor::default();
+        let mut input = InputState::default();
+        input.push(b"\x1b");
+        let Some(Effect::SetTimer { id, after }) = input.timer(&mut editor) else {
+            panic!("normal timeout")
+        };
+        assert_eq!(after, Duration::from_millis(1000));
+        assert!(input.expire(id));
+        assert!(!input.escape_preview_visible());
+        assert!(input.pop().is_some());
+        editor.handle(rv_engine::Event::Key(rv_engine::Key::Char('i')));
+        editor
+            .set_option("timeout", rv_engine::OptionValue::Bool(false))
+            .unwrap();
+        editor
+            .set_option("ttimeout", rv_engine::OptionValue::Bool(false))
+            .unwrap();
+        input.refresh(&editor);
+        input.push(b"\x1b");
+        assert!(input.timer(&mut editor).is_none());
+        assert_eq!(input.pop(), None);
+        assert!(!input.escape_preview_visible());
+    }
+}
+
+#[cfg(test)]
+mod escape_preview_cancellation_tests {
+    use super::*;
+    #[test]
+    fn continuation_before_preview_invalidates_the_short_timer() {
+        let mut editor = Editor::with_text("abc".into());
+        editor.handle(rv_engine::Event::Key(rv_engine::Key::Char('i')));
+        let mut input = InputState::default();
+        input.push(b"\x1b");
+        let Some(Effect::SetTimer { id: short, .. }) = input.timer(&mut editor) else {
+            panic!("preview timer")
+        };
+        input.push(b"O");
+        let Some(Effect::SetTimer { id: partial, after }) = input.timer(&mut editor) else {
+            panic!("partial code timer")
+        };
+        assert_eq!(after, Duration::from_millis(1000));
+        assert!(!input.expire(short));
+        assert!(!input.escape_preview_visible());
+        input.push(b"D");
+        assert!(matches!(
+            input.pop(),
+            Some(DecodedInput::Termcode {
+                name: [b'k', b'l'],
+                ..
+            })
+        ));
+        input.timer(&mut editor);
+        assert!(!input.expire(partial));
+        input.push(b"\x1b");
+        let Some(Effect::SetTimer { id, .. }) = input.timer(&mut editor) else {
+            panic!("new preview")
+        };
+        assert!(input.expire(id));
+        input.interrupt_packet();
+        assert!(!input.escape_preview_visible());
+        assert!(!input.expire(id));
+        assert!(matches!(input.pop(), Some(DecodedInput::Key(_))));
     }
 }

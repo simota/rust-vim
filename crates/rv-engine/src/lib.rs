@@ -360,6 +360,7 @@ pub struct Editor {
     pending_shell: Option<shell::PendingShell>,
     filter_text_cursor_message: Option<String>,
     last_shell_command: Option<std::ffi::OsString>,
+    insert_escape_preview: bool,
     pending_escape: Option<TimerId>,
     terminal_codes: std::collections::BTreeMap<[u8; 2], Vec<u8>>,
     mappings: mapping::Mappings,
@@ -476,6 +477,7 @@ impl Default for Editor {
             pending_shell: None,
             filter_text_cursor_message: None,
             last_shell_command: None,
+            insert_escape_preview: false,
             pending_escape: None,
             terminal_codes: std::collections::BTreeMap::new(),
             mappings: mapping::Mappings::default(),
@@ -646,6 +648,12 @@ impl Editor {
 
     pub fn handle(&mut self, event: Event) -> Vec<Effect> {
         self.sync_undo_time();
+        if matches!(
+            event,
+            Event::Key(_) | Event::TerminalKey(_) | Event::Input(_)
+        ) {
+            self.insert_escape_preview = false;
+        }
         let mode = self.mode;
         let mut effects = self.handle_event(event);
         if self.unreported_move.is_some() && !self.unreported_move_is_visible() {
@@ -706,7 +714,7 @@ impl Editor {
                 if key == Key::Char('\x03') {
                     self.current_input = Some(QueuedKey::typed(key));
                     self.record_typed_key(key);
-                    return self.interrupt_input();
+                    return self.interrupt_key();
                 }
                 self.input.push_back(QueuedKey::typed(key));
                 self.drain_input()

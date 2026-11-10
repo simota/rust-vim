@@ -1,5 +1,8 @@
 use crate::{Command, Editor, Effect, Key, Mode, Parse};
 const INPUT_QUANTUM: usize = 256;
+const CLEAN_INTERRUPT_HINT: &str = "Type  :qa  and press <Enter> to exit Vim";
+const MODIFIED_INTERRUPT_HINT: &str =
+    "Type  :qa!  and press <Enter> to abandon all changes and exit Vim";
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum KeySource {
     Typed,
@@ -23,6 +26,39 @@ impl QueuedKey {
     }
 }
 impl Editor {
+    pub fn normal_interrupt_hint_visible(&self) -> bool {
+        matches!(
+            self.message.as_deref(),
+            Some(CLEAN_INTERRUPT_HINT | MODIFIED_INTERRUPT_HINT)
+        )
+    }
+    fn normal_interrupt_hint(&self) -> Option<&'static str> {
+        (self.mode == Mode::Normal
+            && self.command_line.is_none()
+            && self.search_input.is_none()
+            && self.parser.is_idle()
+            && !self.record_register_pending
+            && self.pending_readonly.is_none()
+            && self.pending_shell.is_none()
+            && self.pending_load.is_none()
+            && self.pending_save.is_none()
+            && self.pending_clipboard.is_none()
+            && self.pending_ex.is_none()
+            && self.pending_substitute.is_none()
+            && self.pending_history_output.is_none())
+        .then(|| {
+            if self.any_buffer_is_modified() {
+                MODIFIED_INTERRUPT_HINT
+            } else {
+                CLEAN_INTERRUPT_HINT
+            }
+        })
+    }
+    fn interrupt_keeps_command_echo(&self) -> bool {
+        self.mode == Mode::Normal
+            && self.command_line.is_none()
+            && (!self.parser.is_idle() || self.record_register_pending)
+    }
     pub fn prepend_keys(&mut self, keys: Vec<QueuedKey>) {
         self.input.prepend_with_silence(keys, 1, self.input_silent);
     }
@@ -192,6 +228,23 @@ impl Editor {
             }
         }
     }
+    pub(super) fn interrupt_key(&mut self) -> Vec<Effect> {
+        let hint = self.normal_interrupt_hint();
+        let echo = if self.interrupt_keeps_command_echo() {
+            self.command_line_echo.take()
+        } else {
+            None
+        };
+        let effects = self.interrupt_input();
+        if let Some(hint) = hint {
+            self.message = Some(hint.into());
+        } else if let Some(echo) = echo
+            && self.message.is_none()
+        {
+            self.command_line_echo = Some(echo);
+        }
+        effects
+    }
     pub(super) fn interrupt_input(&mut self) -> Vec<Effect> {
         if let Some(request) = self.pending_readonly.as_ref().map(|task| task.request) {
             return self.finish_readonly_warning(request, true);
@@ -285,18 +338,27 @@ impl Editor {
                 .current_input
                 .is_some_and(|input| input.source == KeySource::Typed)
             {
-                return self.interrupt_input();
-            } else if self.mode == Mode::Insert {
-                self.insert_key(Key::Escape);
+                return self.interrupt_key();
             } else {
-                if matches!(self.mode, Mode::Visual { .. }) {
-                    self.leave_visual();
+                let hint = self.normal_interrupt_hint();
+                let keep_echo = self.interrupt_keeps_command_echo();
+                if self.mode == Mode::Insert {
+                    self.insert_key(Key::Escape);
+                } else {
+                    if matches!(self.mode, Mode::Visual { .. }) {
+                        self.leave_visual();
+                    }
+                    self.restore_search_origin();
+                    self.command_line = None;
+                    if !keep_echo {
+                        self.command_line_echo = None;
+                    }
+                    self.search_input = None;
+                    self.parser.reset();
                 }
-                self.restore_search_origin();
-                self.command_line = None;
-                self.command_line_echo = None;
-                self.search_input = None;
-                self.parser.reset();
+                if let Some(hint) = hint {
+                    self.message = Some(hint.into());
+                }
             }
             return Vec::new();
         }

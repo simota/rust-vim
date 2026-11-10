@@ -195,6 +195,7 @@ impl Editor {
                 .as_ref()
                 .is_some_and(|message| self.message.as_ref() == Some(message))
                 || self.history_message_keeps_text_cursor()
+                || self.normal_interrupt_hint_visible()
                 || self.message.as_deref() == Some(READONLY_WARNING)
                 || self.message.as_deref() == Some("--No lines in buffer--"))
     }

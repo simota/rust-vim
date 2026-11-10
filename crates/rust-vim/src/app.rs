@@ -892,6 +892,11 @@ fn next_event_with_preparation(
                 if let Event::Timer(id) = event
                     && input.state.expire(id)
                 {
+                    if input.state.escape_preview_visible() {
+                        editor.set_insert_escape_preview(true);
+                        input.prefer_input = true;
+                        return Ok(Some(event));
+                    }
                     continue;
                 }
                 input.prefer_input = false;
@@ -951,6 +956,11 @@ fn next_event(
                 if let Event::Timer(id) = event
                     && input.state.expire(id)
                 {
+                    if input.state.escape_preview_visible() {
+                        editor.set_insert_escape_preview(true);
+                        input.prefer_input = true;
+                        return Ok(Some(event));
+                    }
                     continue;
                 }
                 input.prefer_input = true;
