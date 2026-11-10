@@ -2,6 +2,10 @@
 
 ## 現在
 
+ACK後の表示キャッシュ用の変更通知を追加（基点3d472f8、表示状態の接続は未完了）。CoreのLineChangesは現在座標の変更範囲と行編集entryの行数差を固定サイズで蓄積し、take_line_changesで消費する。新Core3で行挿入後の文字編集の合成/no-op/削除時の座標移動/undoを検証した。本文・Snapshot・既存changed_from・undo処理は保ち、View/Engineにはまだ接続していない。全8gate初回37802は既存filename_paths quoted expansionのNoneでterminal1、単独90202とtrace付き全25は成功したが原因は未確定として保存。全8gate再check4272は1600Rust/失敗0/ignore0でterminal0。新binaryの厳密15対77966も同じACK4差だけでterminal1となり、表示を直したとはしない。source689/binary40の監査はVERIFIED_LINE_CHANGE_API_WITH_SCREEN_CACHE_PENDING/errors=[]、既存496testfileとEngine/View/Main・依存/CI/人待ち/既知差異/チェックリストを保持した。Native8条件2199と後続キー94484、30行の小刻みscroll29891を保存し、Core通知だけでなくw_lines/近似botlineを含む表示位置の有効範囲とセル再利用を合わせて扱う方針をdocs/native-screen-cache-plan.mdへ記録した。次はEngine/Viewの復元状態を接続し、元15条件/全phaseと追加条件を通してCI登録する。全goal active/PARTIAL、M3-M5/latest clean clone releaseは未完了。性能/fuzzの新計測とは数えない。
+
+前段（3d472f8、readonly global readの正味件数）:
+
 readonly global file readの件数報告を修正（基点08da5cc、ACK表示は未完了）。通常のfilename報告付きreadの成功をGlobalFrameへbuffer付きで記録し、global終端で正味行数とreportから報告を選ぶ。診断付きも同じ閾値/単複数形を使う。新Ex1は通常/診断付き×閾値6値×挿入1〜4行×後続delete有無の96条件で成功。全8gate37043は1597Rust/失敗0/ignore0、元15対29707・正味15対51888・旧意味回帰4本74741・旧描画3本24266は全て元handle terminal0。元15のduring/postは全て一致し、正味15は全phaseが一致。元の全15条件/全phaseをassertするscripts/pty-global-read-report.pyを追加し、93701は予測どおり1行read/報告省略のACK後4条件でterminal1。Native送信列の欠落は独立ANSI再生23本文行とCtrl-L復元67911で確認し、Core本文/保存は変えない。監査はVERIFIED_GLOBAL_READ_LINE_REPORT_WITH_ACK_RESIDUAL/errors=[]/running=[]、residual_ack=4。source688/binary40、旧494testfile、Core/View/Main、依存/既存CI/人待ち/既知差異/既存checklistを保持した。新scriptのCI登録と4条件の表示状態を含む未完了項目を[ ]で1件追加。global read全体・混在コマンド/途中中断・readonlyでないread・長い出力/resize・その他report/診断・ファイルMVP/M3-M5/latest clean clone releaseは未完了。全goal active/PARTIAL、性能/fuzzの新計測とは数えない。
 
 前段（08da5cc、通常readonly置換の可変report）:
@@ -4281,3 +4285,14 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - 新scripts/pty-global-read-report.pyは元の15設定/入力と全phase比較を保持し、保存本文も独立にassertする。93701 terminal1はreport=1/2/3/10かつ1行readのacknowledged.rowsだけの4差。assertを外さず、CI登録と表示状態の再現を未完了として残す。strict scriptを追加した後のfreeze追記は新しい未解決回帰のhashだけで、全8gateと回帰が使ったcompiled source/binaryは不変。
 - /tmp/rust-vim-global-read-ansi-replay.py/.jsonはvt100とは独立にNativeの制御列を再生し、全23本文行が一致した。NativeはACK後のCSI 2 Lからabcdef/addedだけを描き、nextを送らない。global-read-redraw-probe（67911 terminal0）ではCtrl-LでNative/Rootともabcdef/added/next/lastへ戻る。保存は最初から一致しており、Coreへ見かけの欠落を反映しない。
 - /tmp/rust-vim-global-read-report-frozen.jsonとaudit.py/.jsonはsource688/binary40・旧494testfile・Core/View/Main/依存/既存CI/人待ち/既知差異・既存checklist全行を保持する。監査statusはVERIFIED_GLOBAL_READ_LINE_REPORT_WITH_ACK_RESIDUALであり、global read全体の完了ではない。次は厳密15条件のACK4差と後続操作/再描画の表示状態を解決し、このscriptをCIへ追加する。全goal active/PARTIAL。
+
+- 表示キャッシュの観測: global-read-followup-probe（94484 terminal0）でj/lは欠落を維持し、欠けた行でのx/u/Ctrl-Lで回復。global-read-cache-matrix（2199 terminal0）は8対とgg/x/u/G/Ctrl-L、global-read-small-scroll（29891 terminal0）は30行/21j/j/k/Ctrl-Lを保存した。/tmp/rust-vim-global-read-{followup-probe,cache-matrix,small-scroll}.jsonが生frame/cursor/保存を保持する。
+- Core通知APIの初回testは型/メソッド不在でcompile error（/tmp/rust-vim-line-changes-api-red.log）。LineChangesとtake_line_changesを実装後、global-read-line-changes-coreの新3件とscreen-cache-core-exactが成功。既存changed_fromとSnapshotデータは維持する。
+- screen-cache-core-gates（37802 terminal1）はRoot filename_paths.rs:509の既存quoted_expansion_reads_and_removes_its_temporary_outputがNoneで失敗した。screen-cache-filename-diagnostic（90202 terminal0）の単独とscreen-cache-filename-traceの全25は成功。process/file traceにEAGAIN/ETXTBSY/EMFILE/ENOMEMはなく、今回の原因は未確定。過去の同一失敗記録も参照し、test/実行条件/timeout/並列設定/Root実装を変更せず、成功へ振り替えない。再checkは別label/handle4272で継続する。
+
+
+### 変更通知基盤の検証記録
+
+- 新Core3はglobal-read-line-changes-coreとscreen-cache-core-exactで成功。LineChangesは行編集entryから生成し、no-opでも変更行を通知する。takeは本文・Snapshot・undoへ介入しない。既存のCoreコード行は順序も含め保持した。
+- screen-cache-core-gates初回37802のfilename失敗は失敗のまま保存し、修正済みや再現原因確定とは記さない。Rootの直接I/O経路と既存test/期待/timeout/並列条件は変更していない。単独/trace成功後の正式recheck4272は全8gate terminal0、1600Rust/失敗0/ignore0。strict15の77966は全15設定/全phaseを保ってACK4差のterminal1。まだRendererの修正ではない。
+- /tmp/rust-vim-screen-cache-core-frozen.jsonとaudit.py/.jsonはsource689/binary40と既存496Rust/Python testfile、Engine/View/Main/依存/CI/人待ち/既知差異/チェックリストを保持する。監査はVERIFIED_LINE_CHANGE_API_WITH_SCREEN_CACHE_PENDING/errors=[]、renderer_connected=false、ACK4残存で全goal active/PARTIAL。表示セル・cursor/viewport・full redraw世代の実装と厳密scriptのCI登録を続ける。

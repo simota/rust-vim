@@ -105,6 +105,29 @@ pub struct Transaction {
     pub cursor_after: Pos,
 }
 
+/// 未消費の行編集領域。first/endは現在の0始まり行座標で、削除境界では等しくなり得る。
+/// line_deltaは行編集entryの追加/削除差で、空bufferの予約行とは分ける。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct LineChanges {
+    pub first: usize,
+    pub end: usize,
+    pub line_delta: isize,
+}
+impl LineChanges {
+    /// 後続編集の座標系へ既存の下端を移し、再計算する領域をまとめる。
+    pub fn merge(&mut self, later: Self) {
+        self.first = self.first.min(later.first);
+        if later.first < self.end {
+            self.end = self
+                .end
+                .saturating_add_signed(later.line_delta)
+                .max(later.first);
+        }
+        self.end = self.end.max(later.end);
+        self.line_delta += later.line_delta;
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct ChangeNotice {
     pub version_before: u64,
@@ -247,6 +270,7 @@ pub struct Buffer {
     empty: bool,
     undo: undo::UndoTree,
     last_change: Option<(Snapshot, Pos)>,
+    line_changes: Option<LineChanges>,
     marks: BTreeMap<char, Pos>,
     rope: Rope,
     version: u64,
@@ -284,6 +308,10 @@ impl Buffer {
     }
     pub fn is_empty_buffer(&self) -> bool {
         self.empty
+    }
+    /// 前回取り出した後の行編集領域を返す。本文・Snapshot・undo履歴は変えない。
+    pub fn take_line_changes(&mut self) -> Option<LineChanges> {
+        self.line_changes.take()
     }
     /// 直前の版とつながる場合だけ、書記素の結合も考慮した再計算位置を返す。
     pub fn changed_from(&self, before: &Snapshot) -> Option<Pos> {
@@ -393,6 +421,7 @@ impl Buffer {
             empty,
             undo: undo::UndoTree::default(),
             last_change: None,
+            line_changes: None,
             marks: BTreeMap::new(),
             rope: Rope::from_str(&text.utf8),
             version: 0,
@@ -884,6 +913,18 @@ impl Buffer {
             cursor_before: tx.cursor_before,
             cursor_after: tx.cursor_after,
         };
+        for change in &lines {
+            let later = LineChanges {
+                first: change.at,
+                end: change.at + change.after,
+                line_delta: change.after as isize - change.before as isize,
+            };
+            if let Some(region) = self.line_changes.as_mut() {
+                region.merge(later);
+            } else {
+                self.line_changes = Some(later);
+            }
+        }
         self.last_change = last_change;
         self.marks = marks;
         self.empty = empty;
