@@ -298,6 +298,7 @@ impl Editor {
         if range.is_empty() {
             return Ok(());
         }
+        let print_cursor = self.cursor();
         self.set_pcmark();
         self.set_cursor(Pos {
             line: range.end - 1,
@@ -319,15 +320,12 @@ impl Editor {
                 }
             } else {
                 output.push(line);
-                if full_row {
-                    output.push(String::new());
-                }
             }
         }
         if output.len() == 1 && self.ambiwidth().width(&output[0]) < columns {
             self.report_text_cursor_message(output.pop().unwrap());
         } else if !output.is_empty() {
-            self.show_output(output);
+            self.show_print_output(output, print_cursor);
         }
         self.check_pcmark();
         Ok(())

@@ -1,45 +1,178 @@
-use crate::Frame;
-use rv_engine::Editor;
+use crate::{Cell, Frame};
+use rv_engine::{Editor, HistoryScreenChange};
 use std::rc::Weak;
 
 #[derive(Default)]
 pub(super) struct Screen {
     identity: Weak<()>,
     frame: Option<Frame>,
+    seen: usize,
+    prompt: String,
+    more: bool,
+}
+fn clip(previous: &Frame, cols: u16, rows: u16) -> Frame {
+    let mut frame = Frame::new(cols, rows);
+    frame.set_preserve_on_resize(
+        previous.preserve_on_resize() || previous.dimensions() != (cols, rows),
+    );
+    for y in 0..rows.min(previous.dimensions().1) {
+        for x in 0..cols.min(previous.dimensions().0) {
+            frame.set_cell(x, y, previous.cell(x, y).unwrap().clone());
+        }
+    }
+    frame.set_cursor(
+        previous
+            .cursor()
+            .filter(|_| cols > 0 && rows > 0)
+            .map(|(x, y)| (x.min(cols - 1), y.min(rows - 1))),
+    );
+    if previous.cursor_pending_wrap()
+        && (cols, rows) == previous.dimensions()
+        && let Some((_, row)) = frame.cursor()
+    {
+        frame.set_pending_wrap_cursor(row);
+    }
+    frame
+}
+fn clear_last(frame: &mut Frame) {
+    let (cols, rows) = frame.dimensions();
+    if rows > 0 {
+        for x in 0..cols {
+            frame.set_cell(x, rows - 1, Cell::default());
+        }
+    }
+}
+fn prompt(frame: &mut Frame, text: &str, previous: &str) {
+    let (cols, rows) = frame.dimensions();
+    if rows == 0 || cols == 0 {
+        return;
+    }
+    let mut last = None;
+    for (x, ch) in text.chars().enumerate().take(usize::from(cols)) {
+        if previous.as_bytes().get(x) != Some(&(ch as u8)) {
+            frame.set_cell(x as u16, rows - 1, Cell::new(ch.to_string(), 1));
+            last = Some(x + 1);
+        }
+    }
+    if let Some(last) = last {
+        if last == usize::from(cols) {
+            frame.set_pending_wrap_cursor(rows - 1);
+        } else {
+            frame.set_cursor(Some((last as u16, rows - 1)));
+        }
+    }
 }
 impl Screen {
     pub(super) fn paint(&mut self, editor: &Editor, frame: &mut Frame) {
         let Some(output) = editor
             .history_output()
-            .filter(|output| !output.more() && !output.prompt().is_empty())
+            .filter(|o| o.more() || !o.prompt().is_empty() || !o.screen_changes().is_empty())
         else {
-            self.identity = Weak::new();
-            self.frame = None;
+            *self = Self::default();
             return;
         };
         let identity = output.display_identity();
         if self.identity.ptr_eq(&identity)
             && let Some(previous) = &self.frame
         {
-            // Nativeのhit-enterはresize中も表示済みセルを保つ。
-            let (cols, rows) = frame.dimensions();
-            *frame = Frame::new(cols, rows);
-            frame.set_preserve_on_resize(
-                previous.preserve_on_resize() || previous.dimensions() != (cols, rows),
-            );
-            for y in 0..rows.min(previous.dimensions().1) {
-                for x in 0..cols.min(previous.dimensions().0) {
-                    frame.set_cell(x, y, previous.cell(x, y).unwrap().clone());
+            if !output.screen_changes().is_empty() {
+                *frame = previous.clone();
+                frame.clear_terminal_scrolls();
+                for change in &output.screen_changes()[self.seen..] {
+                    match change {
+                        HistoryScreenChange::Resize { cols, rows, more } => {
+                            *frame = clip(frame, *cols, *rows);
+                            if *more {
+                                let text = "-- More -- SPACE/d/j: screen/page/line down, b/u/k: up, q: quit ";
+                                prompt(frame, text, &self.prompt);
+                                self.prompt = text.into();
+                            }
+                        }
+                        HistoryScreenChange::Forward {
+                            lines,
+                            prompt: text,
+                        } => {
+                            clear_last(frame);
+                            for line in lines {
+                                frame.scroll_rows(1);
+                                if frame.dimensions().1 >= 2 {
+                                    super::super::render_history_line(
+                                        frame,
+                                        frame.dimensions().1 - 2,
+                                        line,
+                                        editor.ambiwidth(),
+                                    );
+                                }
+                            }
+                            prompt(frame, text, "");
+                            self.prompt = (*text).into();
+                        }
+                        HistoryScreenChange::Backward {
+                            lines,
+                            insert,
+                            moved,
+                        } => {
+                            if *moved {
+                                if *insert {
+                                    frame.scroll_rows(-1);
+                                    super::super::render_history_line(
+                                        frame,
+                                        0,
+                                        &lines[0],
+                                        editor.ambiwidth(),
+                                    );
+                                } else {
+                                    *frame = Frame::new(frame.dimensions().0, frame.dimensions().1);
+                                    frame.set_preserve_on_resize(true);
+                                    for (y, line) in lines.iter().enumerate() {
+                                        super::super::render_history_line(
+                                            frame,
+                                            y as u16,
+                                            line,
+                                            editor.ambiwidth(),
+                                        );
+                                    }
+                                }
+                            }
+                            clear_last(frame);
+                            prompt(frame, "-- More --", "");
+                            self.prompt = "-- More --".into();
+                        }
+                        HistoryScreenChange::Replace { rows_back, lines } => {
+                            let first =
+                                usize::from(frame.dimensions().1).saturating_sub(1 + rows_back);
+                            for (offset, line) in lines.iter().enumerate() {
+                                let row = first + offset;
+                                if row < usize::from(frame.dimensions().1.saturating_sub(1)) {
+                                    super::super::render_history_line(
+                                        frame,
+                                        row as u16,
+                                        line,
+                                        editor.ambiwidth(),
+                                    );
+                                }
+                            }
+                        }
+                        HistoryScreenChange::Prompt { text, clear } => {
+                            if *clear {
+                                clear_last(frame);
+                                prompt(frame, text, "");
+                            } else {
+                                prompt(frame, text, &self.prompt);
+                            }
+                            self.prompt = (*text).into();
+                        }
+                    }
                 }
+            } else if !output.more() && !self.more {
+                *frame = clip(previous, frame.dimensions().0, frame.dimensions().1);
             }
-            frame.set_cursor(
-                previous
-                    .cursor()
-                    .filter(|_| cols > 0 && rows > 0)
-                    .map(|(x, y)| (x.min(cols - 1), y.min(rows - 1))),
-            );
         }
+        self.more = output.more();
         self.identity = identity;
+        self.seen = output.screen_changes().len();
+        let text = output.prompt();
+        self.prompt = text[..text.len().min(usize::from(frame.dimensions().0))].into();
         self.frame = Some(frame.clone());
     }
 }

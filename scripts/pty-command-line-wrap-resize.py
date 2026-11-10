@@ -10,7 +10,7 @@ def observe(label,native,initial,command,steps):
   fcntl.ioctl(slave,termios.TIOCSWINSZ,struct.pack('HHHH',rows,cols,0,0));before=termios.tcgetattr(slave)
   raw=bytearray();geometry=[(0,rows,cols)]
   def own_terminal():
-   resource.setrlimit(resource.RLIMIT_CORE,(0,0));os.setsid();fcntl.ioctl(0,termios.TIOCSCTTY,0)
+   resource.setrlimit(resource.RLIMIT_CORE,(0,0));os.setsid();fcntl.ioctl(0,termios.TIOCSCTTY,0);assert os.tcgetpgrp(0)==os.getpgrp()
   args=[VIM,'-Nu','NONE','-N','-n','-i','NONE'] if native else [BINARY]
   process=subprocess.Popen(args+[str(source)],stdin=slave,stdout=slave,stderr=slave,preexec_fn=own_terminal,env={**os.environ,'TERM':'xterm-256color'})
   def pump(seconds):
@@ -32,7 +32,10 @@ def observe(label,native,initial,command,steps):
    snapshots=[screen()]
    for step in steps:
     if isinstance(step,tuple):
-     rows,cols=step;geometry.append((len(raw),rows,cols));fcntl.ioctl(slave,termios.TIOCSWINSZ,struct.pack('HHHH',rows,cols,0,0));process.send_signal(signal.SIGWINCH)
+     # 実変更はkernelがforeground pgrpへ通知し、同寸法時だけ明示signalを補う。
+     changed=(rows,cols)!=step
+     rows,cols=step;geometry.append((len(raw),rows,cols));fcntl.ioctl(slave,termios.TIOCSWINSZ,struct.pack('HHHH',rows,cols,0,0))
+     if not changed:process.send_signal(signal.SIGWINCH)
     else:os.write(master,step)
     pump(.3);snapshots.append(screen())
    os.write(master,(':wq! ++enc=utf-8 '+str(saved)+'\r').encode());wait(lambda:process.poll() is not None)

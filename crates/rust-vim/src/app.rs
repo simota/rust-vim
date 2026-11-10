@@ -406,6 +406,7 @@ pub fn run(
         .transpose()?;
     let mut startup = crate::config::Startup::new(config.unwrap_or_default(), entries, file);
     let terminal = Terminal::enter()?;
+    let _resize_signals = crate::resize_signals::ResizeSignals::install()?;
     let input = RefCell::new(InputReader {
         raw: RawInput::open()?,
         state: InputState::default(),
@@ -1020,8 +1021,13 @@ fn next_event_with_preparation(
                 return Err(io::Error::other("event channel closed"));
             }
         }
+        // The installed handler owns resize notifications; geometry polling
+        // must not turn the same signal into a second resize event.
+        let resize_notified = crate::resize_signals::take();
         let (cols, rows) = rv_tui::size()?;
-        if (cols, rows) != editor.dimensions() {
+        if resize_notified
+            || (!crate::resize_signals::active() && (cols, rows) != editor.dimensions())
+        {
             return Ok(Some(Event::Resize { cols, rows }));
         }
         if !blocking {
@@ -1097,8 +1103,13 @@ fn next_event(
             input.prefer_input = false;
             return Ok(Some(event));
         }
+        // The installed handler owns resize notifications; geometry polling
+        // must not turn the same signal into a second resize event.
+        let resize_notified = crate::resize_signals::take();
         let (cols, rows) = rv_tui::size()?;
-        if (cols, rows) != editor.dimensions() {
+        if resize_notified
+            || (!crate::resize_signals::active() && (cols, rows) != editor.dimensions())
+        {
             return Ok(Some(Event::Resize { cols, rows }));
         }
         // A bounded idle poll lets worker completions join the same event loop.

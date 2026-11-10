@@ -20,12 +20,43 @@ impl HistoryBackground {
         }
     }
 }
+#[derive(Clone, Debug)]
+pub enum HistoryScreenChange {
+    Resize {
+        cols: u16,
+        rows: u16,
+        more: bool,
+    },
+    Forward {
+        lines: Vec<String>,
+        prompt: &'static str,
+    },
+    Replace {
+        rows_back: usize,
+        lines: Vec<String>,
+    },
+    Backward {
+        lines: Vec<String>,
+        insert: bool,
+        moved: bool,
+    },
+    Prompt {
+        text: &'static str,
+        clear: bool,
+    },
+}
+
 pub struct HistoryOutput {
     display_identity: Rc<()>,
     pub(super) reuse_read_screen: bool,
     pub(super) command_line_scroll: usize,
     pub(super) background: HistoryBackground,
     raw_lines: Vec<String>,
+    positions: Vec<(usize, usize)>,
+    printed: usize,
+    print_newlines: bool,
+    print_cursor: Option<(usize, usize)>,
+    screen_changes: Vec<HistoryScreenChange>,
     lines: Vec<String>,
     shown: usize,
     page_end: usize,
@@ -37,6 +68,9 @@ pub struct HistoryOutput {
 impl HistoryOutput {
     pub fn display_identity(&self) -> Weak<()> {
         Rc::downgrade(&self.display_identity)
+    }
+    pub fn cursor_before_print(&self) -> Option<(usize, usize)> {
+        self.print_cursor.filter(|_| self.more())
     }
     pub fn minimum_scroll(&self) -> usize {
         self.command_line_scroll
@@ -66,19 +100,34 @@ impl HistoryOutput {
     pub fn more(&self) -> bool {
         self.shown < self.lines.len()
     }
+    pub fn screen_changes(&self) -> &[HistoryScreenChange] {
+        &self.screen_changes
+    }
     pub(super) fn wrap(lines: &[String], columns: u16, ambiwidth: crate::Ambiwidth) -> Vec<String> {
+        Self::wrap_from(lines, (0, 0), columns, ambiwidth, false).0
+    }
+    fn wrap_from(
+        lines: &[String],
+        start: (usize, usize),
+        columns: u16,
+        ambiwidth: crate::Ambiwidth,
+        print_newlines: bool,
+    ) -> (Vec<String>, Vec<(usize, usize)>) {
         let columns = usize::from(columns).max(1);
         let mut output = Vec::new();
-        for line in lines {
+        let mut positions = Vec::new();
+        for (index, line) in lines.iter().enumerate().skip(start.0) {
+            let offset = if index == start.0 { start.1 } else { 0 };
             let mut row = String::new();
             let mut width = 0;
-            for glyph in line.graphemes(true) {
+            for (byte, glyph) in line[offset..].grapheme_indices(true) {
                 let glyph_width = ambiwidth.width(glyph);
                 if width + glyph_width > columns && !row.is_empty() {
                     if glyph_width > 1 && width < columns {
                         row.push('>');
                     }
                     output.push(std::mem::take(&mut row));
+                    positions.push((index, offset + byte));
                     width = 0;
                 }
                 if glyph_width > columns {
@@ -90,8 +139,32 @@ impl HistoryOutput {
                 }
             }
             output.push(row);
+            if print_newlines && width == columns {
+                positions.push((index, line.len()));
+                output.push(String::new());
+            }
+            positions.push((index + 1, 0));
         }
-        output
+        (output, positions)
+    }
+    fn rewrap(&mut self, columns: u16) {
+        let (lines, positions) = Self::wrap_from(
+            &self.raw_lines,
+            (0, 0),
+            columns,
+            self.ambiwidth,
+            self.print_newlines,
+        );
+        self.lines = lines;
+        self.positions = positions;
+        self.shown = self.lines.len().min(self.page_end);
+        self.printed = self.shown;
+        self.screen_changes.clear();
+    }
+    fn record_screen_change(&mut self, change: HistoryScreenChange) {
+        if !self.screen_changes.is_empty() {
+            self.screen_changes.push(change);
+        }
     }
     fn new(
         lines: Vec<String>,
@@ -101,7 +174,7 @@ impl HistoryOutput {
         ambiwidth: crate::Ambiwidth,
     ) -> Self {
         let page_end = usize::from(rows.saturating_sub(1)).max(1);
-        let wrapped = Self::wrap(&lines, columns, ambiwidth);
+        let (wrapped, positions) = Self::wrap_from(&lines, (0, 0), columns, ambiwidth, false);
         let shown = wrapped.len().min(page_end);
         Self {
             display_identity: Rc::new(()),
@@ -109,6 +182,11 @@ impl HistoryOutput {
             command_line_scroll: 0,
             background,
             raw_lines: lines,
+            positions,
+            printed: shown,
+            print_newlines: false,
+            print_cursor: None,
+            screen_changes: Vec::new(),
             lines: wrapped,
             shown,
             page_end,
@@ -119,10 +197,70 @@ impl HistoryOutput {
         }
     }
     fn append(&mut self, lines: Vec<String>, columns: u16) {
-        self.display_identity = Rc::new(());
-        self.raw_lines.extend(lines);
-        self.lines = Self::wrap(&self.raw_lines, columns, self.ambiwidth);
+        let mut raw = self.raw_lines.clone();
+        raw.extend(lines);
+        self.replace_raw(raw, columns);
+    }
+    fn replace_raw(&mut self, raw: Vec<String>, columns: u16) {
+        if self.screen_changes.is_empty() {
+            self.display_identity = Rc::new(());
+            self.raw_lines = raw;
+            self.rewrap(columns);
+            return;
+        }
+        let common = self
+            .raw_lines
+            .iter()
+            .zip(&raw)
+            .take_while(|(a, b)| a == b)
+            .count();
+        let first = (0..self.printed)
+            .find(|&n| {
+                let start = if n == 0 {
+                    (0, 0)
+                } else {
+                    self.positions[n - 1]
+                };
+                start.0 >= common
+            })
+            .unwrap_or(self.printed);
+        let start = if first == 0 {
+            (0, 0)
+        } else {
+            self.positions[first - 1]
+        };
+        let before = self.shown;
+        self.raw_lines = raw;
+        self.lines.truncate(first);
+        self.positions.truncate(first);
+        let (lines, positions) = Self::wrap_from(
+            &self.raw_lines,
+            start,
+            columns,
+            self.ambiwidth,
+            self.print_newlines,
+        );
+        self.lines.extend(lines);
+        self.positions.extend(positions);
         self.shown = self.lines.len().min(self.page_end);
+        self.printed = self.shown;
+        if first < before {
+            self.screen_changes.push(HistoryScreenChange::Replace {
+                rows_back: before - first,
+                lines: self.lines[first..before.min(self.shown)].to_vec(),
+            });
+        }
+        if self.shown > before {
+            self.screen_changes.push(HistoryScreenChange::Forward {
+                lines: self.lines[before..self.shown].to_vec(),
+                prompt: self.prompt(),
+            });
+        } else {
+            self.screen_changes.push(HistoryScreenChange::Prompt {
+                text: self.prompt(),
+                clear: true,
+            });
+        }
     }
     pub(super) fn for_read_messages(
         preview: &crate::readonly_warning::ReadonlyPreview,
@@ -149,15 +287,13 @@ impl HistoryOutput {
         columns: u16,
         complete: bool,
     ) {
-        self.display_identity = Rc::new(());
-        self.raw_lines = command
+        let raw = command
             .into_iter()
             .map(str::to_owned)
             .chain(messages.iter().cloned())
             .collect();
-        self.lines = Self::wrap(&self.raw_lines, columns, self.ambiwidth);
-        self.shown = self.lines.len().min(self.page_end);
         self.streaming = !complete;
+        self.replace_raw(raw, columns);
     }
     pub(super) fn set_ambiwidth(&mut self, width: crate::Ambiwidth, columns: u16, rows: u16) {
         self.display_identity = Rc::new(());
@@ -165,15 +301,40 @@ impl HistoryOutput {
         self.resize(columns, rows);
     }
     pub(super) fn resize(&mut self, columns: u16, rows: u16) {
-        let at_end = !self.more();
-        self.lines = Self::wrap(&self.raw_lines, columns, self.ambiwidth);
-        self.page_end = if at_end {
-            self.lines.len()
+        if self.more() {
+            let position = self
+                .printed
+                .checked_sub(1)
+                .map_or((0, 0), |n| self.positions[n]);
+            self.lines.truncate(self.printed);
+            self.positions.truncate(self.printed);
+            let (lines, positions) = Self::wrap_from(
+                &self.raw_lines,
+                position,
+                columns,
+                self.ambiwidth,
+                self.print_newlines,
+            );
+            self.lines.extend(lines);
+            self.positions.extend(positions);
+            self.help = true;
+            self.screen_changes.push(HistoryScreenChange::Resize {
+                cols: columns,
+                rows,
+                more: true,
+            });
+        } else if !self.screen_changes.is_empty() {
+            self.screen_changes.push(HistoryScreenChange::Resize {
+                cols: columns,
+                rows,
+                more: false,
+            });
         } else {
-            self.page_end
-                .max(usize::from(rows.saturating_sub(1)).max(1))
-        };
-        self.shown = self.lines.len().min(self.page_end);
+            self.rewrap(columns);
+            self.page_end = self.lines.len();
+            self.shown = self.lines.len();
+            self.printed = self.shown;
+        }
     }
 }
 pub(super) struct PendingHistoryOutput {
@@ -211,6 +372,15 @@ impl Editor {
         true
     }
     pub fn show_output(&mut self, lines: Vec<String>) {
+        self.show_output_with_newlines(lines, false);
+    }
+    pub(super) fn show_print_output(&mut self, lines: Vec<String>, cursor: (usize, usize)) {
+        self.show_output_with_newlines(lines, true);
+        if let Some(output) = self.history_output.as_mut() {
+            output.print_cursor = Some(cursor);
+        }
+    }
+    fn show_output_with_newlines(&mut self, lines: Vec<String>, print: bool) {
         let lines = lines
             .iter()
             .flat_map(|line| line.split('\n'))
@@ -237,6 +407,11 @@ impl Editor {
             HistoryBackground::capture(self),
             self.ambiwidth(),
         ));
+        if print {
+            let output = self.history_output.as_mut().unwrap();
+            output.print_newlines = true;
+            output.rewrap(self.cols);
+        }
     }
 
     pub(super) fn cancel_history_command(&mut self) {
@@ -281,9 +456,14 @@ impl Editor {
         if let Some(preview) = self.readonly_message_preview.as_ref() {
             return preview.cursor;
         }
-        self.history_output
-            .as_ref()
-            .map_or_else(|| self.cursor(), |output| output.background.cursor)
+        self.history_output.as_ref().map_or_else(
+            || self.cursor(),
+            |output| {
+                output
+                    .cursor_before_print()
+                    .unwrap_or(output.background.cursor)
+            },
+        )
     }
     pub fn presentation_viewport(&self) -> (usize, usize) {
         if let Some(preview) = self.readonly_message_preview.as_ref() {
@@ -488,8 +668,18 @@ impl Editor {
             _ => None,
         };
         if let Some(count) = back {
-            output.page_end = output.shown.saturating_sub(count).max(page);
+            let before = output.shown;
+            output.page_end = output
+                .shown
+                .saturating_sub(count)
+                .max(page)
+                .min(output.shown);
             output.shown = output.lines.len().min(output.page_end);
+            output.record_screen_change(HistoryScreenChange::Backward {
+                lines: output.lines[output.shown.saturating_sub(page)..output.shown].to_vec(),
+                insert: count == 1,
+                moved: before != output.shown,
+            });
             self.history_output = Some(output);
             return Vec::new();
         }
@@ -502,9 +692,15 @@ impl Editor {
                 _ => None,
             };
             if let Some(count) = advance {
+                let first = output.shown;
                 output.page_end = output.shown.saturating_add(count);
                 output.shown = output.lines.len().min(output.page_end);
+                output.printed = output.printed.max(output.shown);
                 let complete = !output.more();
+                output.record_screen_change(HistoryScreenChange::Forward {
+                    lines: output.lines[first..output.shown].to_vec(),
+                    prompt: output.prompt(),
+                });
                 self.history_output = Some(output);
                 return if complete {
                     self.resume_history_continuation()
@@ -514,7 +710,9 @@ impl Editor {
             }
             if matches!(key, Key::Char('q' | ':' | '\x03') | Key::Escape) {
                 self.history_restore_viewport = None;
-                self.set_viewport(output.background.viewport.0, output.background.viewport.1);
+                if output.screen_changes.is_empty() {
+                    self.set_viewport(output.background.viewport.0, output.background.viewport.1);
+                }
                 self.cancel_history_command();
                 self.cancel_normal();
                 self.cancel_global();
@@ -527,6 +725,10 @@ impl Editor {
             }
             if key != Key::Char(':') {
                 output.help = true;
+                output.record_screen_change(HistoryScreenChange::Prompt {
+                    text: output.prompt(),
+                    clear: false,
+                });
                 self.history_output = Some(output);
                 return Vec::new();
             }

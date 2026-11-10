@@ -7,6 +7,7 @@ from pathlib import Path
 import pty
 import re
 import resource
+import signal
 import select
 import shutil
 import struct
@@ -44,11 +45,13 @@ def observe(case, signal_byte, native, following=(), ready=None, startup_ready=N
         fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack('HHHH', 24, 80, 0, 0))
         before = termios.tcgetattr(slave)
         raw = bytearray()
+        geometry = [(0, 24, 80)]
 
         def own_terminal():
             resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
             os.setsid()
             fcntl.ioctl(0, termios.TIOCSCTTY, 0)
+            assert os.tcgetpgrp(0) == os.getpgrp()
 
         args = [VIM, '-Nu', 'NONE', '-N', '-n', '-i', 'NONE'] if native else [BINARY]
         if terminal_codes:
@@ -79,10 +82,24 @@ def observe(case, signal_byte, native, following=(), ready=None, startup_ready=N
                 assert time.monotonic() < end, bytes(raw[-1500:])
                 pump(.02)
 
+        def normalize_row(row):
+            text = ''.join(row).rstrip().replace(directory, '<root>')
+            if len(geometry) > 1:
+                nonce = Path(directory).name[-8:]
+                for length in range(8, 0, -1):
+                    for filename in ['other', 'source']:
+                        text = text.replace(nonce[-length:] + '/' + filename,
+                                            'TMPID000'[-length:] + '/' + filename)
+            return text
+
         def screen():
-            full = json.loads(subprocess.check_output([SCREEN, '--full'], input=bytes(raw), timeout=10))
+            if len(geometry) == 1:
+                full = json.loads(subprocess.check_output([SCREEN, '--full'], input=bytes(raw), timeout=10))
+            else:
+                driver = str(ROOT / 'target/debug/examples/command-wrap-screen')
+                full = json.loads(subprocess.check_output([driver], input=json.dumps([list(raw),geometry]).encode(), timeout=10))
             return {'cursor': full['cursor'],
-                    'rows': [''.join(row).rstrip().replace(directory, '<root>') for row in full['grid']]}
+                    'rows': [normalize_row(row) for row in full['grid']]}
 
         try:
             wait(lambda: (original.split(b'\n')[0] in plain(raw) if startup_ready is None else startup_ready(screen()))
@@ -135,6 +152,17 @@ def observe(case, signal_byte, native, following=(), ready=None, startup_ready=N
             acknowledged = screen()
             subsequent = []
             for keys in following:
+                if isinstance(keys, tuple):
+                    # 実変更のkernel通知と明示signalを重ねない。
+                    changed = tuple(geometry[-1][1:]) != keys
+                    rows, cols = keys
+                    geometry.append((len(raw), rows, cols))
+                    fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack('HHHH', rows, cols, 0, 0))
+                    if not changed:
+                        process.send_signal(signal.SIGWINCH)
+                    pump(.25)
+                    subsequent.append({'resize': [rows,cols], 'screen': screen()})
+                    continue
                 if isinstance(keys, int):
                     process.send_signal(keys)
                     pump(.25)

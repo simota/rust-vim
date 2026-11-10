@@ -79,7 +79,9 @@ pub struct Frame {
     cells: Vec<Cell>,
     cursor: Option<(u16, u16)>,
     cursor_base_style: Style,
+    cursor_pending_wrap: bool,
     preserve_on_resize: bool,
+    terminal_scrolls: Vec<i32>,
 }
 
 impl Frame {
@@ -90,10 +92,31 @@ impl Frame {
             cells: vec![Cell::default(); usize::from(cols) * usize::from(rows)],
             cursor: None,
             cursor_base_style: Style::Normal,
+            cursor_pending_wrap: false,
             preserve_on_resize: false,
+            terminal_scrolls: Vec::new(),
         }
     }
 
+    pub fn terminal_scrolls(&self) -> &[i32] {
+        &self.terminal_scrolls
+    }
+    pub fn clear_terminal_scrolls(&mut self) {
+        self.terminal_scrolls.clear();
+    }
+    pub fn scroll_rows(&mut self, amount: i32) {
+        let count = amount.unsigned_abs().min(u32::from(self.rows)) as usize;
+        let cells = count * usize::from(self.cols);
+        if amount > 0 {
+            self.cells.rotate_left(cells);
+            let end = self.cells.len();
+            self.cells[end - cells..].fill(Cell::default());
+        } else if amount < 0 {
+            self.cells.rotate_right(cells);
+            self.cells[..cells].fill(Cell::default());
+        }
+        self.terminal_scrolls.push(amount);
+    }
     pub fn preserve_on_resize(&self) -> bool {
         self.preserve_on_resize
     }
@@ -124,6 +147,14 @@ impl Frame {
 
     pub fn set_cursor(&mut self, cursor: Option<(u16, u16)>) {
         self.cursor = cursor.filter(|&(col, row)| col < self.cols && row < self.rows);
+        self.cursor_pending_wrap = false;
+    }
+    pub fn cursor_pending_wrap(&self) -> bool {
+        self.cursor_pending_wrap
+    }
+    pub fn set_pending_wrap_cursor(&mut self, row: u16) {
+        self.set_cursor(self.cols.checked_sub(1).map(|col| (col, row)));
+        self.cursor_pending_wrap = self.cursor.is_some();
     }
     pub fn set_cursor_base_style(&mut self, style: Style) {
         self.cursor_base_style = style;

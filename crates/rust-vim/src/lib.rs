@@ -8,6 +8,7 @@ pub mod input;
 mod message_signals;
 mod preparation;
 mod readonly_warning;
+mod resize_signals;
 pub mod search;
 pub mod shell;
 pub use history_time::format_history_times;

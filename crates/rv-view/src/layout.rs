@@ -574,6 +574,69 @@ fn ensure_with(
     );
     editor.set_viewport(top, skip);
 }
+fn resize_history_viewport(
+    editor: &Editor,
+    old: (u16, u16),
+    viewport: (usize, usize),
+) -> (usize, usize) {
+    let dimensions = editor.dimensions();
+    let cursor = editor
+        .history_output()
+        .and_then(|output| output.cursor_before_print())
+        .unwrap_or_else(|| editor.cursor());
+    let last = editor.buffer().line_count() - 1;
+    let old_height = usize::from(old.1.saturating_sub(1)).max(1);
+    let height = usize::from(dimensions.1.saturating_sub(1)).max(1);
+    let old_measure = |line, at| {
+        measure(
+            editor
+                .buffer()
+                .line_content(line)
+                .expect("history cursor line"),
+            rv_engine::TextMetrics {
+                columns: old.0,
+                ambiwidth: editor.ambiwidth(),
+            },
+            at,
+            tab_end(editor),
+        )
+    };
+    let viewport = interactive_viewport(old, cursor, viewport, last, old_measure);
+    let (top, skip) = ensure_geometry(old, cursor, viewport, false, old_measure);
+    let row = (top..cursor.0)
+        .fold(old_measure(cursor.0, Some(cursor.1)).1, |rows, line| {
+            rows.saturating_add(old_measure(line, None).0)
+        })
+        .saturating_sub(skip);
+    let fraction = (row * 16384 + 8192) / old_height;
+    let target = (fraction * height).saturating_sub(1) / 16384;
+    let new_measure = |line, at| {
+        measure(
+            editor
+                .buffer()
+                .line_content(line)
+                .expect("history cursor line"),
+            editor.presentation_text_metrics(),
+            at,
+            tab_end(editor),
+        )
+    };
+    let cursor_row = new_measure(cursor.0, Some(cursor.1)).1;
+    if cursor_row > target {
+        return (cursor.0, cursor_row.saturating_sub(height - 1));
+    }
+    let mut room = (target - cursor_row).min(height.saturating_sub(new_measure(cursor.0, None).0));
+    let mut top = cursor.0;
+    while top > 0 {
+        let size = new_measure(top - 1, None).0;
+        if size > room {
+            break;
+        }
+        room -= size;
+        top -= 1;
+    }
+    (top, 0)
+}
 fn interactive_viewport(
     dimensions: (u16, u16),
     cursor: (usize, usize),
@@ -583,7 +646,7 @@ fn interactive_viewport(
 ) -> (usize, usize) {
     let (cols, rows) = dimensions;
     let height = usize::from(rows.saturating_sub(1));
-    let (line, byte) = cursor;
+    let line = cursor.0;
     let (top, skip) = viewport;
     if cols == 0 || height == 0 || line == top {
         return viewport;
@@ -610,9 +673,9 @@ fn interactive_viewport(
             }
         }
         if before
-            .saturating_add(measure(line, Some(byte)).1)
+            .saturating_add(measure(line, None).0)
             .saturating_sub(skip)
-            < height
+            <= height
         {
             return viewport;
         }
@@ -709,7 +772,13 @@ fn ensure_geometry(
         };
         skip = 0;
     }
-    let mut row = measure(line, Some(byte)).1;
+    let cursor_row = measure(line, Some(byte)).1;
+    let mut row = if restore_history {
+        let line_height = measure(line, None).0;
+        cursor_row.max(line_height.min(height).saturating_sub(1))
+    } else {
+        cursor_row
+    };
     for current in top..line {
         row += measure(current, None).0;
     }
@@ -814,6 +883,8 @@ pub struct Renderer {
     acknowledgement: acknowledgement::Screen,
     rendered_lines: Option<(rv_engine::BufferId, usize)>,
     cleared_filter_message: Option<(rv_engine::BufferId, u64)>,
+    prepared_dimensions: Option<(u16, u16)>,
+    history_viewport_identity: std::rc::Weak<()>,
 }
 impl Renderer {
     /// 端末画面が有効なときのスクロール規則で表示位置を確定する。
@@ -824,6 +895,24 @@ impl Renderer {
         self.prepare_for_screen(editor, false);
     }
     fn prepare_for_screen(&mut self, editor: &mut Editor, screen_valid: bool) {
+        if let Some(old) = self.prepared_dimensions.replace(editor.dimensions())
+            && old != editor.dimensions()
+            && screen_valid
+            && editor.history_output().is_some_and(|o| o.more())
+        {
+            let identity = editor.history_output().unwrap().display_identity();
+            let viewport = if self.history_viewport_identity.ptr_eq(&identity) {
+                let window = editor
+                    .window(editor.active_window_id())
+                    .expect("active window");
+                (window.topline(), window.top_screen_row())
+            } else {
+                editor.presentation_viewport()
+            };
+            self.history_viewport_identity = identity;
+            let (top, skip) = resize_history_viewport(editor, old, viewport);
+            editor.set_viewport(top, skip);
+        }
         let retain_viewport = self.screen_cache.prepare(editor);
         self.index.sync(
             editor.presentation_buffer(),

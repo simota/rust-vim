@@ -2,6 +2,10 @@
 
 ## 現在
 
+More中のresizeを実装・検証（基点c9358bb、全体は未完了）。最終2の全8gate21388は1736Rust/失敗0/ignore0。実entry binary41本を含む788fileを固定し、新26/22950・global15/29712・旧19群の全21群が元handle terminal0。Engineの既表示行/raw位置/所有行journalとfile報告更新、Viewの物理Frame/window fraction/範囲print開始cursor、TUIの実scroll/clip/pending-wrapを実装した。Rootが同寸法SIGWINCHも受け、旧SIGINT handler/共通interrupt_input/Coreを保持。observerはforeground groupを確認して実寸法変更のkernel通知と明示signalを重ねず、同寸法条件は保持する。監査PASSED_MORE_RESIZE_COMPONENT_GATES/errors=[]/pending=[]。旧assert/corpus/閾値/並列/人待ちを保持し、More項目だけ[x]へ更新した。次は範囲だけのEx移動と大きい行への通常j後footer差。ほかの待機/任意read-filter混在、M3-M5/latest clean clone release/性能/fuzzは未達で全goal active/PARTIAL。旧filter2/W10/EOF未確定と~/.viminfo更新違反・未復元、同寸法signal初回red JSONの上書きと別release-redの記録も保持し、成功で相殺しない。
+
+前段（c9358bb、通常範囲print）:
+
 通常の範囲printを実装・検証（基点1fb3508、全体は未完了）。最終全8gate16489は1718Rust/失敗0/ignore0。実entry binary41本を含む782file固定で、新21/73385・前回ACK13/12279・wrap30/45533+resize7/47618・旧15群の全19群が元handle terminal0。Exの解決範囲を全行表示し、短い単一行の本文cursor/字下げ/前位置、満杯行後の空行、全角右端marker、E749、Moreのbar継続/取消をNativeへ合わせた。監査PASSED_PRINT_RANGE_COMPONENT_GATES/errors=[]/pending=[]。共通formatterの既存変換/旧oracle/assert・corpus/CI順序/依存/人待ちを保持する。More resizeは恒久4/29642で対照のみ一致し、幅/高さ変更3件のsnapshot差を[ ]として保持。表示済みphysical行と未出力raw位置の分離が次の項目。旧filter2/W10/EOF未確定と~/.viminfo更新違反・未復元も記録を保持。M3-M5/latest clean clone releaseは未達、全goal active/PARTIALで、性能/fuzzの新計測とは数えない。
 
 前段（1fb3508、Enter待ちresize）:
@@ -4730,3 +4734,63 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - 最後のread60+意味1071/91628も元handle terminal0。全19群/全8gateを完走した。10変更fileのproduction/新Ex8/新21/失敗More4/CI追加/設計・checklist・progressをreviewし、通常printの前提項目だけ[x]へ更新する。全体M3-M5とMore resizeの未完了checkboxは残す。最終監査でsource/C/scripts/manifest/実binaryの782hash、旧corpus/assert/CI順序・人待ち、1718Rust/失敗0/ignore0を再照合する。元red/診断/候補/最終JSONとlogを/tmp/rust-vim-print-range-final-1fb3508へarchiveしてSHAを検証し、既存identity/hooks/signing設定を変えずlocal commit後にHEAD/clean/hashを再確認する。
 
 - 最終監査30918はPASSED_PRINT_RANGE_COMPONENT_GATES/errors=[]/pending=[]。1718Rust/全8gate/全19群/782hashを照合し、保留は診断済みのMore resizeと既記録の全goal残件のみ。変更した10fileを証拠へ対応させ、人の確認待ち・意図的差異や旧assertを増減していない。
+
+### Moreの物理画面・未出力位置（作業中）
+
+- 基点c9358bb。前turnは進捗あり（通常範囲print/1718Rust/全19群をcommit）。作業指示とprogress先頭末尾・cleanを再確認。coding-explore/debugでMore resize後の継続をNativeから観測する。旧corpus/assert/閾値/並列/人待ちと未確定記録を保持し、外部送信/質問/agent委譲/追加home書込みを行わない。全Nativeは-i NONE。
+- continuation-first61112はshort-j/tall-j/short-spaceの3対を採取してsnapshot差。short-jは実画面を1行scrollしてL23を追加し、高さ変更で隠れたL11..22を再表示しない。tall-jも拡大した空白や旧Moreを含む実画面をscrollする。4条件目のtall-spaceは60行なのに23+29行表示後のMoreを抜けず保存へ進むfixture誤りでvoid（元log/最初3対JSONを保持）。残り7だけqでMoreを終了して別JSONへ採取する。これはproductionの修正成功や失敗の再試行と数えない。
+
+- T1設計: Engineが既表示のwrapped行とraw位置を分け、resizeでは未出力suffixだけを新幅で折返す。More以降のresize/forward/back/promptの表示操作を出力寿命内のjournalへ残し、Viewは表示済みFrameへ順番に適用する（Rootが1描画前に最大64event処理するため最後の状態だけでは不足）。TUIのresize保持はclip済み旧Frameとの差分だけを出し、切れた全角の半セルを再出力しない。まずEngine2/View1を有効redへ固定し、short/tallのj/SPACE・k/bと長い行の新幅継続を、元4対を保った全画面corpusで確認する。任意global/read出力混在も未検証のまま閉じず、全goalの範囲を保持する。
+
+- 新Engine2/View1は有効red、Engineのraw位置/既表示行を分離し、Viewへresize後の表示操作journalを渡した。printの満杯行後の改行は印刷時の幅で判断するため、通常printのrawへ事前に空行を埋め込む処理をやめ、HistoryOutputのprint専用newline扱いへ移した（旧8assertは保持してgreen）。TUI新1は幅41の切れた全角を再出力してvt100がpanicする有効red。clip済み旧Frameとの差分と実際の端末scrollを対応させ、旧ACK/TUIと新1はgreen。Rootの64eventまとめ処理や共通interrupt_input/Coreは変更していない。最初のNative修正候補4対/47147と継続10対/14602を別JSONへ検証中。
+
+- Native修正候補4/47147と継続10/14602は全対terminal0。追加9/66858は5対一致、連続resizeのcursor/width復帰helpと長い行のMore解除後viewportに差を採取。prompt新View2は有効red、Nativeは同じhelpを再出力しなければhardware cursorも保持し、以前clipされたsuffixだけ幅拡大時に出す。修正後View3はgreen。長い行のpartial/finish-allはresize・ページ操作中が一致し、q/ACK後だけのviewport差として切り分け中。独立:2比較53734はNativeが移動のみ、RootがprintしてMoreへ進む別の不一致を発見し、この対照はviewport原因の証拠には使わない（raw/JSONを保持、範囲だけのEx移動は残件として記録）。通常jから改めて比較する。
+
+- 長い行の追加View3は有効red。旧measure(cursorあり)の第1値は行全高でなくcursorまでの高さだったため、最初のviewport候補11378はACK復帰1件だけ失敗。行全高はmeasure(None)から別に取得して4358でView全testが成功。More取消後/通常jでは下端に収まらない論理行をtoplineへ、ACK復帰ではcursor行の折返し末尾をfooterより上へ置く。partial-normal-fixed73370はcursor/本文/viewport/C-L後は一致するが、移動直後のfooter :set noro保持だけ不一致でterminal1（成功へ書き換えず別残件）。追加9/5239は全対terminal0。
+- global-first8/60458は6対一致、short-jとtall-spaceのfollowingだけ不一致。全8対の保存本文はNative/Rootそれぞれ23/23/23/24/34/40/22/33回のreadが一致し、元file/exit/復元も一致。short-jのMore画面まで一致し、q後だけNative top=a20/cursor7対Root top=a21/cursor5。tall-spaceは旧Moreと拡大空白をNativeがscrollして残すのに、Rootがfile報告で埋め直す。content更新のidentity/rewrapとglobalのviewport復帰を次に診断する。恒久read8はこの全8/全phase/元条件を保持し、保存内容の独立期待値も追加する。
+- 永続化: 元scripts/pty-more-resize.pyの4条件・assertを保ち、継続10と追加9を足した23へ拡張。新scripts/pty-more-resize-read.pyは8条件と独立保存期待を保持する。旧pty-global-read-report.pyへresize tuple時だけの分岐とgeometry対応decoderを追加し、通常経路/全assert/待機閾値は保持する。未解決なのでCI登録と[x]への変更は行わない。現sourceのfmt/clippy3971は成功。全Rust37518/恒久23の36115/恒久read8の69454を確認中で、これらを最後まで同じhandleで回収する。
+
+- チェックポイント: 全Rust37518は1727成功/失敗0/ignore0、恒久23/36115は全対terminal0。恒久read8/69454は元8/独立保存期待/全phaseを通して同じshort-j・tall-spaceの画面差だけterminal1。元handleをすべて回収済み、再試行で通過扱いにしていない。fmt/clippyは成功するが、残る2件と旧19群/全8gateの未検証を残しているため未コミット・More checkbox[ ]・全goal active/PARTIALを保つ。
+- 次の実装入口: update_read_messages/appendがdisplay_identityを更新してrewrapしjournalを消すため、globalの続きでViewの物理画面を継承できない。静的出力だけをMore全体の成功へ縮めず、差分のあるraw末尾（直前printをfile報告が上書き）と新しい行をjournalへ渡す必要がある。short-j後qのviewportは静的qと異なり、resize前からcursorを動かしたglobal文脈でNativeの復帰位置を切り分ける。現在の保存本文は全8一致しており、表示修正で編集・undo・中断を変えない。元first8と恒久read8の両JSONを保持する。
+
+- 作業checkpoint19227はPARTIAL_MORE_RESIZE_WORK_IN_PROGRESS/errors=[]、1727Rust/静的23/未解決global2/変更15fileを照合した（完了監査ではない）。元4条件/assertと旧CI/依存/人待ち/既存Rustテストを保持する。147fileを/tmp/rust-vim-more-resize-work-c9358bbへSHA検証付きで保存。現在のglobal原因説明はsourceからの診断仮説で、修正検証前である。全jobは元handleでterminalを回収済み、実行中jobなし。次は新たな同条件の再実行より先に、content更新の差分とglobal復帰を新しい失敗テストへ固定する。未コミット15fileを保ち、More/全goalは未完了のまま継続する。
+
+### Moreのglobal出力継承（作業中）
+
+- 前turnは進捗あり（Engine/View/TUIのMore resize実装と静的23対一致、global2失敗の恒久化）。c9358bbからの15file未コミットを保って作業指示/progress/差分を再確認。外部送信/質問/agent委譲/home書込みをせずNativeは-i NONE。
+- 新Ex global_read_resize1はidentityが継続で変わる有効red。resize済みoutputは既表示のwrap/raw位置とidentityを保ち、rawの共通prefixより後の変更をReplace/Forwardへ渡す。表示操作は後続のraw更新でも意味が変わらないよう行文字列とその時点のpromptを所有する。旧global_read_paging/printのassertは保持。78926で新1・旧paging/View6・main buildが成功し、global旧8の全phaseを別JSONのdelta-fixed8で確認する。
+
+- global-delta-fixed8/13171はtall-spaceを含む7対一致、残るshort-jは元と同じq後viewport差のみterminal1。新identity1のred→green、全8の保存/元file/復元不変とtall-spaceの全phase一致により、出力内容更新で物理画面を失う原因と修正を確認した。次はshort-jだけをNativeのresize後・j後・q後のwindow geometry/fractionから診断し、同じ8条件の再試行は修正まで行わない。
+
+- Native GDB49247/60512は、More開始時topline=1/cursor=46/height23（w_wrow未検証）、resize後topline41/height11/fraction8192/cursor46、j後cursor48、q後topline41/cursor48/w_wrow7を記録。従ってresize時の背景viewportからNativeのvalidate_cursor→fractionを計算し、その後のglobal移動が画面内なら維持する。Root内部でprepareだけが進んだviewportを初期値にすると背景とずれ、拡張14ではq後の複数差となった。初回は表示背景、同じ出力の再resizeは調整済みwindowのviewportを使うよう分ける。
+- View新1の最初のassertはpresentation_viewportがMore背景を返すことを見落としていたため、実window getterへ訂正（Nativeのw_toplineを検証する意図は保持）。resize調整hookを外したactual-redは同じ40対0の有効red、戻したactual-greenは成功。静的範囲printはNative ex_printが全行表示後にcursorを移すため、開始cursorをMore中のpresentationとして保持する新Ex1も有効red→green。旧8print/旧paging/View7を保持する。静的23で発見したlong-wide/narrowの回帰を除去するために必要な区別であり、失敗corpusを削っていない。
+
+- tracked14/8384は元8・拡大継続/readonly j/連続resizeを含む12対が一致し、新しい幅40のnoro/ro2だけfollowingのfile報告差でterminal1。静的23/38074は全対terminal0、3gate4259は1731Rust/失敗0/ignore0でterminal0。幅40ではNative msg_may_truncが39cellへ先頭`<`+末尾を残す（message.c:944）。新Exのliteral期待1を有効redへ固定し、resize済みMoreのfile報告へ同じ省略を入れてgreen。編集回数は各24回で不変。
+- 幅40のNative報告は一時directoryの先頭が欠けてnonceが画面へ残るため、observerの新resize経路だけnonceの末尾部分を同じ長さのTMPID000へ正規化する。`<`、省略した位置、cell数、cursor、数量、保存/元file/復元と旧assert・閾値は保持し、画面行を無視しない。旧通常経路は同じfullpath→<root>だけである。新14を別JSONのtrunc-fixed14で測定する。
+
+- file-report省略後のtrunc-fixed14/72713は全14対terminal0。新しい15番目（jの後で再resize）の最初83688はNativeのhelpがsuffixだけの画面でobserverがMoreを判定できずqを送らないfixture誤りでvoid。元Native raw/unexpectedを別保存し、この条件は編集回数24<40で確実にMore中と分かるため明示qへ直す。旧14の入力/期待/assertは変更せず、15番目だけ別JSONで検証する。
+
+- jの後で再resizeするvalid1/98842も全phase/保存/復元でterminal0。Native/Rootともq後top=a16、cursor0/15で一致し、元14へこの1を足した恒久15をCIへ追加する。静的23もCI登録し、旧順序を保つ。新Ex4/Engine2/View7/TUI1込みの予測は1732Rust。ここまでの候補23/14/追加1だけで項目を閉じず、全8gateの後に実際のentry binaryを固定し、元print21/ACK13/wrap37/旧15群と新38対を検証する。
+
+- 最終全8gate27942は1732Rust/失敗0/ignore0でterminal0。freeze27170は787file/実entry binary41本を固定して元handle terminal0で回収した。新more23/27954・read15/62090、print21/75411・ACK13/35609・wrap30/59139+resize7/33565、生成22/11782・準備8/65513・interactive20/78967・history36/49768・矢印12/71251+33/12108・raw40/97269・mapped55/4270・境界12/61149・hint99/1263・UI104+遅延注入2/73206・read60+意味1071/25443・paging62+undolist42入力208画面/4943・Normal1288+mapping591/44950・IO4script/42573を同じ固定本体で実行中。source編集や再buildを混ぜず、元handleをすべて回収する。
+
+- 最終候補1はread15/62090と入力/ACK/command wrap群が成功したが、print21/75411・IO/42573・paging/4943がterminal1。resizeなしのMore→ACKでcacheが旧More Frameを保持する共通経路を確認（print40SPACE、startup many-errors、global22SPACE）。静的more23/27954もNativeが操作後にhelpを再出力した4snapshotでterminal1。元log/raw/JSONは/tmp/rust-vim-more-final-candidate1-failuresへ別保存した。生存中のUI73206/read25443/Normal44950を止めず、最後まで同じ787hashで完走するまでsource編集・再buildしない。
+- 新しい同寸法SIGWINCHの独立probe11920は、resize→j→同じ寸法の明示SIGWINCHでNativeがhelpを出し直すのにRootは出さない有効red。Rootは寸法pollしか見ておらず同寸法signalを失う。初期のioctlが発生させるSIGWINCHと明示signalが別の受付時点になる可能性も含め、既存のsignal/input所有を保ってRootへ届ける必要がある。Nativeの再表示をobserverから消す対応にはせず、元23/15と新しい同寸法条件を保持する。
+
+- 最後のUI73206/Normal44950/read25443も元handle terminal0。候補1の全21群/全8gateは全てterminalとなり、787hashが実行前と不変であることを再照合。4群（more23/print21/paging/IO）が失敗、他17群は成功。完走済みの全metadata/log/JSONをcandidate1-failuresへ更新保存した。以後はこの候補を成功扱いに再実行せず、More→ACK cache遷移とSIGWINCH受付の新しい有効redを直してから新candidateへ進む。
+
+- More→ACK cacheの新View1とpending-wrapの新TUI1を有効redへ固定。前フレームもACKの場合だけ保持し、Moreから進んだACKは新しい表示を使う。右端のFrame cursorは従来の範囲内契約を保ってpending-wrapを別flagにし、TUIは最後のcellを必要に応じて出してcursorを可視に保つ。初回greenは空白差分を省略してcol39対40となり失敗したため、末尾cellを確実に出す方式へ修正してgreen。
+- Rootは専用ResizeSignals guardでSIGWINCHをAtomicBoolへcoalesceし、既存の2入力poll地点から同寸法でもEvent::Resizeを返す。旧SIGINT handler/共通interrupt_inputは変更せず、既設の隔離signal childへWINCHのcoalesce/Drop復元/SIGINT action不変の検証だけを追加。新guardunitとsame-size-signal-fixed26967は成功。旧print/startup/paging回帰を候補2、元23+同寸法1の24を別JSONへ確認中。
+- 証拠保存の誤り: same-size-signal初回11920のJSON出力先をfixed probeで再使用し、copy前に上書きしてしまった。初回full rawは未保存で、元runner log/metadata・toolで採取したsnapshot3のNative64/11対Root10/11は残る。before-fixedというcopyも実際はgreenデータでありredとは数えない。candidate1のrelease binaryは787freezeと同じSHAで未変更のため、これを使う追加redを別名へ採取するが、初回原本の復元や同じ実行とは扱わない。
+
+- 候補2のregression85694はprint21/startup11/global paging34の全3scriptがterminal0。新same-size signal26967もterminal0。一方静的24/98293はtall-kとpartial-lineの操作後のNative help再表示だけsnapshot差でterminal1。他22は一致し、保存/元file/exit/復元も一致。候補1での4件とは異なる出現であり、同じ静的24を再試行して通過扱いにせず、Native sig_winchの実際の受付と出力時刻をLD_PRELOADのsignal-safeなlogから調べる。追加release-red97106はcandidate1のSHA固定release binaryで同寸法SIGWINCH差を再採取した別実行のred。初回JSON未保存の事実を解消したことにはしない。
+
+- Native phase診断84803はsignal() hookでは0recordだったため信号の根拠には使わない（Native binaryのsig_winchをobjdumpし、実際にはsigset@pltを呼ぶことを確認）。sigset hook付きv2/86832の8runは、同じioctl+明示SIGWINCHでも7runが1回、1runが2回のhandler受付で、入力としてのsignal数が固定されていないことを実測。Nativeの低負荷8runはすべてk後cursor10で、これ自体をproduction成功とは数えない。kernelのforeground groupへioctlが送るsignalだけを使う診断を別途実行し、元fixture/全assert/待機閾値を保ったままsignal入力を固定できるか検証する。同寸法でioctlがsignalを出さない場合は明示signalを保持する。
+
+- kernel-only診断の初回は親sessionからtcgetpgrp(slave)を呼んでENOTTYとなるfixture void（判定には使わない）。自子の/proc statでforeground groupを確認したonce-valid98473は8runすべてSIGWINCH1回/k後cursor10で、二重の明示通知をなくせば入力signal数を固定できた。permanent observerでは子のTIOCSCTTY直後に自身がforeground groupであることをassertし、実寸法変更時はkernel通知、同寸法時は明示signal1回にする。全fixture/key列/画面assert/閾値を保持し、同寸法を後段へ送る追加1条件も保持する。
+- Rootはsignal guard稼働中に寸法pollをresize事由にしない。flagを取得してから寸法を読むことで、同じ1回の変更をgeometry pollとhandlerの2eventへ重複させず、新たな通知は次pollへ残す。guardを使わない既存の内部test経路は従来のpollを保つ。隔離signal unitはactive/DropとSIGINT不変を含めgreen。候補3 static24/72952・read15/70174とpending cursorの追加高さ2対を別JSONへ確認中。元23/旧7/ACK13のoracle変更ではなく、曖昧だったsignal入力の回数を制御し、弱めたassert/削除したfixtureはない。
+
+- 候補3はsignal入力を固定した静的24/72952・global15/70174が全対terminal0。追加pending-height2/47253はNativeがheight clipでpending-wrapを解除しcol39へ戻すのにRootが40を保つ有効red。新View1をredへ固定し、同じgeometryの場合だけpending-wrapを保持するよう修正して73907のView10がgreen。元23+同寸法1+高さclip2の恒久26とglobal15を保持し、最終2の全8gate（予測1736Rust）から再固定する。candidate1 release binaryもSHA確認付きでfailure archiveへ保存済み。
+
+- 最終2: 新more26/22950・read15/29712、print21/10494・ACK13/35220・wrap30/80935+resize7/46524、生成22/13964・準備8/34078・interactive20/10817・history36/11597・矢印12/39102+33/84175・raw40/76904・mapped55/70067・境界12/50667・hint99/20518・UI104+遅延注入2/71803・read60+意味1071/83441・paging62+undolist42入力208画面/89452・Normal1288+mapping591/9874・IO4script/55291が全て元handle terminal0。全21群を787+新guard1の788hashで保持し、48048の最終監査はPASSED_MORE_RESIZE_COMPONENT_GATES/errors=[]/pending=[]、1736Rust/全8gateを照合した。旧二重signalが1/2受付になる原本と修正後1受付の対照、初回red JSON未保存と別release-redを含む診断も保持する。
+- 24変更fileをreviewし、変更したproduction/API/各tests/新41/old corpus保持/2CI追加/設計・checklist・progressへ証拠を対応させた。元SIGINT handlerとassertは新WINCHの隔離検証call以外は全文保持し、Core/旧Rust tests/依存/人待ちも不変。More checkboxだけ閉じ、M3全体やリリースを完了にはしない。全一式を/tmp/rust-vim-more-resize-final-c9358bbへSHA検証付きで保存し、既存identity・hooks・署名設定を変更せずlocal Conventional Commit後にHEAD/clean/hashを再照合する。

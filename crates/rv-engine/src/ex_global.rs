@@ -286,7 +286,28 @@ impl Editor {
             self.global.as_mut().unwrap().file_read_background = Some(background);
         }
     }
-    pub(super) fn record_global_file_read_message(&mut self, message: String) {
+    pub(super) fn record_global_file_read_message(&mut self, mut message: String) {
+        if self
+            .history_output
+            .as_ref()
+            .is_some_and(|output| !output.screen_changes().is_empty())
+        {
+            let room = usize::from(self.cols.saturating_sub(1));
+            if self.ambiwidth().width(&message) > room {
+                use unicode_segmentation::UnicodeSegmentation;
+                let mut width = 0;
+                let mut start = message.len();
+                for (byte, glyph) in message.grapheme_indices(true).rev() {
+                    let next = width + self.ambiwidth().width(glyph);
+                    if next >= room {
+                        break;
+                    }
+                    start = byte;
+                    width = next;
+                }
+                message = format!("<{}", &message[start..]);
+            }
+        }
         if let Some(frame) = self.global.as_mut() {
             if frame.history_background.is_some() {
                 if matches!(

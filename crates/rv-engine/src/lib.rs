@@ -3,7 +3,7 @@ mod file_io_options;
 pub use file_io_options::{BadCharBehavior, Encoding, EncodingPrefix, FileFormat, FileIoOptions};
 mod history_output;
 mod history_report;
-pub use history_output::HistoryOutput;
+pub use history_output::{HistoryOutput, HistoryScreenChange};
 mod command_history;
 mod command_line_echo;
 pub use command_line_echo::{CommandLineEcho, CommandLineEchoCell};

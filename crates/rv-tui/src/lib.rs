@@ -9,7 +9,9 @@ use crossterm::{
     style::{
         Attribute, Color, Print, ResetColor, SetAttribute, SetBackgroundColor, SetForegroundColor,
     },
-    terminal::{self, Clear, ClearType, EnterAlternateScreen, LeaveAlternateScreen},
+    terminal::{
+        self, Clear, ClearType, EnterAlternateScreen, LeaveAlternateScreen, ScrollDown, ScrollUp,
+    },
 };
 use rv_view::{Frame, Style};
 
@@ -123,15 +125,39 @@ impl Drop for Terminal {
 
 pub fn draw(out: &mut impl Write, previous: Option<&Frame>, frame: &Frame) -> io::Result<()> {
     let (cols, rows) = frame.dimensions();
-    if frame.preserve_on_resize()
-        && previous.is_some_and(|old| old.dimensions() != frame.dimensions())
-    {
-        // 端末自身が切り取った全角文字の半セルは、再出力では復元できない。
-        if let Some((col, row)) = frame.cursor() {
-            queue!(out, MoveTo(col, row), Show)?;
+    let mut adjusted = previous
+        .filter(|old| {
+            (frame.preserve_on_resize() && old.dimensions() != frame.dimensions())
+                || !frame.terminal_scrolls().is_empty()
+        })
+        .map(|old| {
+            let mut clipped = Frame::new(cols, rows);
+            clipped.set_preserve_on_resize(true);
+            for y in 0..rows.min(old.dimensions().1) {
+                for x in 0..cols.min(old.dimensions().0) {
+                    clipped.set_cell(x, y, old.cell(x, y).unwrap().clone());
+                }
+            }
+            clipped
+        });
+    if let Some(old) = adjusted.as_mut() {
+        for &amount in frame.terminal_scrolls() {
+            queue!(
+                out,
+                SetAttribute(Attribute::NoReverse),
+                ResetColor,
+                MoveTo(0, 0)
+            )?;
+            let count = amount.unsigned_abs().min(u32::from(rows)) as u16;
+            if amount > 0 {
+                queue!(out, ScrollUp(count))?;
+            } else if amount < 0 {
+                queue!(out, ScrollDown(count))?;
+            }
+            old.scroll_rows(amount);
         }
-        return out.flush();
     }
+    let previous = adjusted.as_ref().or(previous);
     let previous = previous.filter(|old| {
         old.dimensions() == frame.dimensions()
             && (!old.preserve_on_resize() || frame.preserve_on_resize())
@@ -191,7 +217,16 @@ pub fn draw(out: &mut impl Write, previous: Option<&Frame>, frame: &Frame) -> io
     }
     queue!(out, SetAttribute(Attribute::NoReverse), ResetColor)?;
     if let Some((col, row)) = frame.cursor() {
-        queue!(out, MoveTo(col, row), Show)?;
+        queue!(out, MoveTo(col, row))?;
+        if frame.cursor_pending_wrap() {
+            out.write_all(
+                &frame
+                    .cell(col, row)
+                    .expect("pending-wrap cursor cell")
+                    .terminal_bytes(),
+            )?;
+        }
+        queue!(out, Show)?;
     }
     out.flush()
 }
