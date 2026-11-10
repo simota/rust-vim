@@ -73,6 +73,7 @@ impl AsFd for RawInput {
 }
 
 mod profile;
+pub(crate) mod typeahead;
 use rv_engine::{Editor, Effect, TimerId};
 use rv_tui::{DecodedInput, InputDecoder};
 use std::collections::VecDeque;
@@ -82,6 +83,7 @@ pub struct InputState {
     decoder: InputDecoder,
     overrides: Vec<([u8; 2], Vec<u8>)>,
     ready: VecDeque<DecodedInput>,
+    ready_widths: VecDeque<usize>,
     deadline: Option<TimerId>,
     escape_preview_timer: Option<TimerId>,
     escape_preview_visible: bool,
@@ -106,10 +108,12 @@ impl Default for InputState {
         let ready = decoder
             .set_named_codes(profile::XTERM_CODES.iter().copied())
             .into();
+        let ready_widths = decoder.take_native_widths().into();
         Self {
             decoder,
             overrides: Vec::new(),
             ready,
+            ready_widths,
             deadline: None,
             escape_preview_timer: None,
             escape_preview_visible: false,
@@ -142,34 +146,47 @@ impl InputState {
             return;
         }
         self.overrides = codes;
-        self.ready.extend(
-            self.decoder.set_named_codes(
-                profile::XTERM_CODES.iter().copied().chain(
-                    self.overrides
-                        .iter()
-                        .map(|(name, bytes)| (*name, bytes.as_slice())),
-                ),
+        let decoded = self.decoder.set_named_codes(
+            profile::XTERM_CODES.iter().copied().chain(
+                self.overrides
+                    .iter()
+                    .map(|(name, bytes)| (*name, bytes.as_slice())),
             ),
         );
+        self.enqueue(decoded);
         self.timer_dirty = true;
     }
     pub(crate) fn physical_ctrl_c_interrupts(&self) -> bool {
         self.physical_ctrl_c_interrupts
     }
     pub fn push(&mut self, bytes: &[u8]) {
-        self.ready.extend(self.decoder.push(bytes));
+        let decoded = self.decoder.push(bytes);
+        self.enqueue(decoded);
         self.timer_dirty = true;
     }
     pub(crate) fn prepend(&mut self, key: DecodedInput) {
         self.ready.push_front(key);
+        self.ready_widths.push_front(0);
+    }
+    fn enqueue(&mut self, decoded: Vec<DecodedInput>) {
+        let widths = self.decoder.take_native_widths();
+        assert_eq!(decoded.len(), widths.len());
+        self.ready.extend(decoded);
+        self.ready_widths.extend(widths);
+    }
+    pub(crate) fn native_pending_len(&self) -> usize {
+        self.decoder.native_pending_len() + self.ready_widths.iter().sum::<usize>()
     }
     pub fn pop(&mut self) -> Option<DecodedInput> {
+        self.pop_native().map(|(key, _)| key)
+    }
+    pub(crate) fn pop_native(&mut self) -> Option<(DecodedInput, usize)> {
         let key = self.ready.pop_front();
         if key.is_some() {
             self.escape_preview_timer = None;
             self.escape_preview_visible = false;
         }
-        key
+        key.map(|key| (key, self.ready_widths.pop_front().expect("decoded width")))
     }
     pub fn timer(&mut self, editor: &mut Editor) -> Option<Effect> {
         if !self.timer_dirty {
@@ -212,7 +229,8 @@ impl InputState {
             return false;
         }
         self.deadline = None;
-        self.ready.extend(self.decoder.expire());
+        let decoded = self.decoder.expire();
+        self.enqueue(decoded);
         self.timer_dirty = true;
         true
     }
@@ -222,14 +240,16 @@ impl InputState {
     pub(crate) fn expire_pending(&mut self) {
         self.escape_preview_timer = None;
         self.deadline = None;
-        self.ready.extend(self.decoder.expire());
+        let decoded = self.decoder.expire();
+        self.enqueue(decoded);
         self.timer_dirty = true;
     }
     pub fn finish(&mut self) {
         self.escape_preview_timer = None;
         self.escape_preview_visible = false;
         self.deadline = None;
-        self.ready.extend(self.decoder.finish());
+        let decoded = self.decoder.finish();
+        self.enqueue(decoded);
         self.timer_dirty = true;
     }
     pub(crate) fn interrupt_packet(&mut self) {
@@ -241,6 +261,7 @@ impl InputState {
     fn replace_packet(&mut self, code: rv_tui::KeyCode) {
         drop(self.decoder.finish());
         self.ready.clear();
+        self.ready_widths.clear();
         self.escape_preview_timer = None;
         self.escape_preview_visible = false;
         self.deadline = None;
@@ -250,6 +271,7 @@ impl InputState {
                 code,
                 rv_tui::KeyModifiers::NONE,
             )));
+        self.ready_widths.push_back(0);
     }
 }
 

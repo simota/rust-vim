@@ -61,7 +61,7 @@ mod input_queue;
 mod macros;
 mod parser;
 mod readonly_warning;
-pub use input::{KeySource, QueuedKey};
+pub use input::{InputBufferEvent, KeySource, QueuedKey};
 pub use parser::{
     Command, InsertEntry, Motion, Operator, Parse, Parser, RegisterName, Target, TextObject,
 };
@@ -384,6 +384,7 @@ pub struct Editor {
     input: input_queue::InputQueue,
     input_scheduled: bool,
     current_input: Option<QueuedKey>,
+    input_buffer_events: Option<Vec<InputBufferEvent>>,
     input_silent: bool,
     command_line_echo: Option<CommandLineEcho>,
     recording: Option<macros::Recording>,
@@ -505,6 +506,7 @@ impl Default for Editor {
             input: input_queue::InputQueue::default(),
             input_scheduled: false,
             current_input: None,
+            input_buffer_events: None,
             input_silent: false,
             command_line_echo: None,
             recording: None,
@@ -712,6 +714,7 @@ impl Editor {
                     return self.drain_input();
                 }
                 if key == Key::Char('\x03') && self.physical_ctrl_c_interrupts() {
+                    self.input_buffer_event(InputBufferEvent::Consume(QueuedKey::typed(key)));
                     self.current_input = Some(QueuedKey::typed(key));
                     self.record_typed_key(key);
                     return self.interrupt_key();

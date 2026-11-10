@@ -2,6 +2,10 @@
 
 ## 現在
 
+物理Ctrl-Cのui/typebuf先読み境界を実装・検証（基点a5d3983、全体は未完了）。最終全8gate61458は1647Rust/失敗0/ignore0。固定709fileの境界12対78980・短40対40205・mapping55対77880と旧hint99対60678/UI104対74091/read60対+意味1071条件50170/paging・SIGINT62対+undolist42入力208画面10698/Normal1288・mapping591条件96247/IO4script18534は全て元handle terminal0。全107対の保存・元file・全画面/cursor・端末復元が一致した。UI rawと未decode typeaheadを分け、転送直後の割込走査、実消費/termcode幅、mapping/macro挿入後の容量を追跡し、生成入力がrunnableの間はUIを転送しない。元境界3を保ち長い行9を追加してCI登録、Ctrl-C優先項目を[x]へ更新する。内部interrupt_input・旧oracle・依存を保持。前段W10観測1失敗は今回も再発しないが原因UNVERIFIED、旧large6失敗の全raw JSON上書きと候補wrapper143も記録を残す。次は未通過の名前付き矢印12条件。その他signal/幅/resize/長い出力、M3-M5/latest clean clone releaseは未完了、全goal active/PARTIAL。性能/fuzzの新計測とは数えない。
+
+前段（a5d3983、短packet/mapping例外）:
+
 物理Ctrl-C優先の短いpacket/mapping例外部分を実装・検証（基点a133601、全体は未完了）。最終全8gate94491は1638Rust/失敗0/ignore0。固定706fileの短packet40対36125/mapping55対44106、旧hint・protocol・物理mapping99対53543/UI104対27839/read60対+意味1071条件58644/paging・SIGINT62対+undolist42入力208画面76929/Normal1288・mapping591条件77945/IO4script32916は元handle terminal0。全95の独立保存・元file・全24行/cursor・端末復元が一致した。rawの遅延decode、mapping時のIRQ例外、修飾5形式のfallback、Ctrl-C案内前後の継続/描画、mapped行変更時のecho破棄を実装。内部interrupt_input・旧oracle・依存を保持する。一方4095/4096byte境界ではRootの先頭x適用が残り、恒久boundary3入力の最初でterminal1。元のCtrl-C優先checkboxは[ ]を維持し、次はNative ui/typebuf二層の先読み/消費を合わせる。監査はVERIFIED_SHORT_RAW_INTERRUPTS_WITH_BOUNDARY_PENDING/errors=[]/実行中jobなし。前段W10観測1失敗は原因未確定のまま保存し、診断10と最終元44条件は成功しても修正済みと扱わない。名前付き矢印・その他signal/幅/resize/長い出力、M3-M5/latest clean clone releaseも未完了、全goal active/PARTIAL。性能/fuzzの新計測とは数えない。
 
 前段（a133601、Normal終了案内/Insert ESC仮表示）:
@@ -4484,3 +4488,31 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - 最終監査/tmp/rust-vim-raw-interrupt-audit.py/.jsonはVERIFIED_SHORT_RAW_INTERRUPTS_WITH_BOUNDARY_PENDING/errors=[]/pending jobs=[]、Rust1638/0fail/0ignore、source/scripts/binary706fileの固定hash一致。旧testfile/Root inline oracle/CI行順序、Engineの共通interrupt_input、Core/Ex/View/依存/人待ち/意図的差異を保持した。新短40とmapped55だけをCI追加する。未通過boundary3と既存矢印12はそれぞれ元条件を保持してCI未登録の未完了回帰とし、元Ctrl-C項目は未完了のまま。DEFERRED marker1件をRoot入力先読みに残し、sweepはmarker1/対応するopen1、変更全fileは最新gate/実端末/AST・文書readbackで根拠を持つ。
 - hooksPath未設定/default有効hookなし/既存identityを確認し、hooks/configは変更しない。/tmp/rust-vim-raw-interrupt-final-a133601へ成功/失敗metadata/log/全画面と固定hash・監査をarchiveする。既に保存された誤編集はこの修正で自動復元されない。未公開のlocal commitとして部分実装を残し、全goal active/PARTIALを維持する。
 - 次の問いはNativeが最初のcommand適用前にどれだけrawをtypebufへ移し、再度ui_breakcheckするか。固定getchar.cはTYPELEN_INIT=5*(MAXMAPLEN+3)、初期tb_off=MAXMAPLEN+4、incharは残りmaxlen/3だけui_incharへ渡す。offset/lenはdel_typebufやmappingで変わるため単にRootのread上限を増やすだけでは合わない。またui.cはCtrl-C mapping時のctrl_c_interrupts=falseをblocking/100ms超のwait中だけに適用し、return時にtrueへ戻す。これらの実消費/先読みと割込走査時の所有をNative実測で固定し、元95を保った二層bufferへ進める。境界をRoot undoで巻き戻す方式は取らない。残るM3-M5/最新clean clone releaseと性能/fuzzの完了条件は未達。
+
+### ui/typebufの先読み境界
+
+- 基点a5d3983。前goal turnは短packet/mapping例外の実装と95対/全gateをcommitしたprogress。作業指示/進捗を再読しcleanを確認した。次の問いは「4095/4096byteの入力でNativeが最初のx適用前にどれだけUIからtypebufへ移し、追加readをどのIRQ設定で走査するか」。固定Nativeのdebug symbolsを使いinchar/fill_input_bufの出入口とnv_abbrev適用数をGDBで採取する。4096は適用0で元本文、8191は適用済みで空の先頭行になる予測を登録。生bufferを大きくする/先行編集をundoする回避や元95/境界3入力の緩和はしない。Core/Ex/View/依存の変更は除外し、Rootのbuffer所有を対象に進める。全goal active/PARTIAL。
+
+- GDB初回82746は4096のIRQ検出後、flush完了前のqa表示を見て:wqを送り、その入力もflushされて診断runnerがterminal1になった。idle inchar(wait=-1,got_int=0)を確認する診断へ修正した81617は4096/保存元本文/適用0を採取。8191はnv_abbrevの大量breakpointで30秒の診断上限に達しterminal1（Native不正終了とは分類しない）。そのtraceでも最初の3適用と、転送量66→65→65→64→64→63・offset64→67→69→71→72→73を確認した。固定vim.hのMAXMAPLENは50であり、容量265/初期off54/入力固定後off64という実測値と一致する。
+- RootはUI raw bufferと未decode typeaheadを分ける。転送上限をNativeの残り空間/3から求め、転送直後のui_breakcheck相当pollを最初のkey適用前に行う。termcode正規化や特殊byteでoffsetがずれないよう、decoderからNative表現幅も渡し、mapping待ちのtyped keyはEngine queueから消費された時点で解放する。元境界scriptを同turnでもredとして実行し、元95と幅/設定更新/割込後の状態を保つ。
+
+- 初回metadata実装のfmtはmatch式の括弧不足で失敗し修正、Root unit86586は新geometry testの二重mutable borrowでcompile failureとなりlocalへ分離した。typeahead-units33594は旧Root全63（新geometry2込み）とTUI幅2が成功。Native幅はNUL/K_SPECIALのescape、legacy UTF-8 atom、named/modifier codeの正規化、fallback Ctrl-C、EOF/期限切れを保持する。Rootのshell/readonly準備にもUI raw残りを引き渡し、mode/設定変更前の未decodeと旧descriptor APIを保持した。
+
+- typeahead-gates62503はMessageSignals::pending未使用のclippyでterminal1。新しいfill_uiでもpending signalがあるreadはUI空き容量に制限せずpacket全体を消費してESCへ置換する境界を維持し、既存method/検証を削除せず接続した。新Root2/TUI2は先行unitで成功済み。次は同一sourceの8gateと実Mainの元境界3/95を検証する。
+
+- 最初の二層candidateは元boundary3/63003と短40/13937・mapped55/54853が全て元handle terminal0。10,000文字の行を使うlarge-probe6/66461は既定状態で削除数0/66/66が一致したが、300文字mapping RHSの実行後はNative0/71/71対Root0/68/68となった。これは転送前のmappingによるtypebuf拡張が固定容量モデルへ反映されていないため。元6観測とsourceは保持し、65/66等の値をテストへ合わせて変更しない。
+- Engineへopt-inの論理入力消費/Mapping rewrite/Macro insertの観測を追加する。I/O・Core本文・効果の意味は変えず、RootがNativeのins_typebuf条件から容量/offsetを再現する。観測offの既存callerはpayloadをcloneしない。繰返しmacroはNative挿入cycleを算術でまとめ、count数ぶんの配列やループへ展開しない。初回20680はDiscardGeneratedのsum型推論でcompile failure、usizeへ明示した。新Rootの拡張後71byte/繰返しmacroと新Engineの観測順序を実行検証する。
+
+- observation-units44680はRoot全65（geometry4込み）とEngine観測2が成功。観測はmapping prefix除去→RHS挿入→生成key消費、register key消費→macro挿入→再生の順に出る。大きいcountはvirtual runとして保持する。observation-gates49942は新testのDefault後field代入をclippyが検出してterminal1、initializerへ直しassert/入力は保持した。Native ins_typebufの単回/繰返し挿入・MINIMAL flushをgeometryへ反映し、再gate後に元3/95と拡張後の長い行の削除数を再測定する。
+
+- 拡張後のexpanded-probe9/37504は既定0/66/66、300文字RHS後0/71/71、2文字macroを50回再生後0/71/71の削除数が全て一致した。前段large-probe6の失敗時JSONは同じ診断出力pathを後段で上書きしてしまったため、前段の全raw保持とは扱わない。元6のsource/runner metadata/logの削除数差71対68は保持し、後段9観測のJSONを別archiveへ固定する。
+- 再生中のUIをtypebufへ早く移す経路も切り分けた。新macro-refill-red56502のpreconditionはQuantumのregister key/prepare stepを数えず256としたfixture誤り（実254）。再生途中という前提をremaining macroとcursor範囲で確認し、最終300のoracleを保つvalid-red26393はUI満杯前の早い転送で失敗。Rootは生成入力がrunnable/IO待ちの間UIだけを割込走査し、mapping等が入力待ちとなるまで転送しない。ACKは明示的に入力待ちへ戻す。Coreの非同期編集APIは変更せず、Rootの受取り順だけを制御する。
+
+- 最終typeahead-final-gates61458は全8gate/1647Rust/失敗0/ignore0でterminal0。Root新5/TUI幅2/Engine観測2を含む。source/scripts/manifests/主要4binaryの709fileを/tmp/rust-vim-typeahead-final-frozen.jsonへ固定し、境界12・短40・mapped55と旧6群を同じbinaryで開始した。元境界3に、10,000文字行の既定/300文字mapping RHS後/2文字macro50回後×4096/4176/4224の9条件を追加し、元入力/期待を保持したままCIへ1行追加した。先行expanded9の実測も既定0/66/66・拡張後0/71/71で一致する。
+- 元handle回収で前段mapped-after-observation15495はterminal143と判明した。logは55対一致まで記録するがwrapper metadataはrunningのまま、child2824321も既に存在しない。終了原因は未確定で、これを成功や現在実行中jobとして数えない。metadata/logを変更せず、回収結果を/tmp/rust-vim-typeahead-session-collections.jsonへ別記する。最終固定後mapped55/77880は元handle terminal0。追加live-macro2はrecording1+replay512の513削除と全post画面が一致しrunner metadata complete/0、ただしcompactionでnumeric handleを取得できなくなったため元handle回収済みとは記さない。source/JSON/log/metadataを保存し、再実行で置き換えない。
+- 最終境界12/78980・短40/40205・mapped55/77880は全て元handle terminal0で全107対の全phase/保存/元file/端末復元が一致した。旧hint99対60678/UI104対74091/paging62対とundolist42入力208画面10698/Normal1288・mapping591条件96247/IO4script18534も元handle terminal0。UIは元history44全てを例外時だけ記録する同じtrace wrapperで実行し、例外は発生せずtrace fileも未作成。以前のW10 singletonは原因UNVERIFIEDのまま保持する。read60対+意味1071条件50170の完走待ちに他の成功を流用しない。
+
+- 最終read50170も元handle terminal0で、60PTY対とread/filter102・global969の全状態/保存byteが一致した。全8gate・全107新PTY対・旧6群を同じ709file固定binaryで完走し、再buildや再試行で結果を置き換えていない。監査/tmp/rust-vim-typeahead-audit.py/.jsonで既存testfile/Root inline oracle（新field初期値だけ除外）/元境界3/CI行順序/共通interrupt_input・Core/Ex/View/依存/人待ち/既知差異の保持を検証する。新DEFERRED marker0、旧境界TODOを削除し、Ctrl-C優先checkboxだけ[x]へ更新する。
+- 成功/失敗metadata/log/GDB trace/先行6のsourceと削除数差/拡張9の全raw/追加macro/最終全画面・固定hash・監査を/tmp/rust-vim-typeahead-final-a5d3983へarchiveする。元6の失敗全raw JSONは上書きで残っていないことを明記し、再採取を元証拠と扱わない。hooksPath未設定/default有効hookなし/既存identityを確認し、Git config/hooksを変更せずlocal commitする。今回の実測はASCII mapping/macroとcodec幅の記載条件を証明し、任意の特殊register列でNative内部配置が常に等しいという主張へ広げない。
+- 次はscripts/pty-insert-escape-arrow.pyの元12条件と入力/assert/timeoutを保ち、名前付きkl等をEngineへ接続する。一般signal・幅/resize/長い出力・M3-M5・最新clean cloneの全release条件は未達であり、全goal active/PARTIALを維持する。
+- 最終監査はPASSED_TYPEAHEAD_BOUNDARY_COMPONENT_GATES/errors=[]/pending=[]、Rust1647/0fail/0ignoreと709fileの固定hashが一致。archive123file（commit後manifest更新予定）へ検証資料を保存した。最終9群の元handleを回収済み、追加macro診断だけは上記のnumeric handle欠落を区別した。

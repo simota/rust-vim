@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""未完了回帰: Nativeのui/typebuf先読みがphysical read境界を跨ぐ場合。"""
+"""Nativeのui/typebuf先読み、mapping/macro拡張後のphysical read境界を比較する。"""
 import importlib.util
 import json
 from pathlib import Path
@@ -8,19 +8,32 @@ REPORT = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(REPORT)
 REPORT.OTHER = b'unused\n'
 observations = []
-for count in [4095, 4096, 8191]:
-    case = (str(count), REPORT.TEXT, b':set noro\r', b'x' * count + b'\x03', False)
-    native = REPORT.observe(case, b'', True)
-    actual = REPORT.observe(case, b'', False)
-    expected = REPORT.TEXT if count < 8191 else b'\nnext\nlast\n'
+cases = [(str(count), count, REPORT.TEXT, b':set noro\r',
+          REPORT.TEXT if count < 8191 else b'\nnext\nlast\n', None)
+         for count in [4095, 4096, 8191]]
+for profile, prelude, deleted in [
+    ('literal', b':set noro\r', 66),
+    ('mapping', b':set noro\r:nmap Q ' + b'l' * 300 + b'\rQ\x0c', 71),
+    ('macro', b':set noro\rqallq50@a\x0c', 71),
+]:
+    original = b'a' * 10000 + b'\nnext\nlast\n'
+    for count in [4096, 4176, 4224]:
+        expected = b'a' * (10000 - (0 if count == 4096 else deleted)) + b'\nnext\nlast\n'
+        cases.append((profile + '-' + str(count), count, original, prelude, expected,
+                      lambda screen: screen['rows'][0] == 'a' * 80))
+for label, count, original, prelude, expected, ready in cases:
+    case = (label, original, prelude, b'x' * count + b'\x03', False)
+    native = REPORT.observe(case, b'', True, startup_ready=ready)
+    actual = REPORT.observe(case, b'', False, startup_ready=ready)
     differences = [key for key in ['saved', 'source', 'exit', 'restored', 'post', 'acknowledged']
                    if native[key] != actual[key]]
-    observations.append({'count': count, 'native': native, 'rust': actual, 'differences': differences})
+    observations.append({'label': label, 'count': count, 'native': native, 'rust': actual, 'differences': differences})
     (REPORT.ROOT / 'target/raw-interrupt-boundary-pty.json').write_text(json.dumps({
         'vim_version': REPORT.VERSION, 'observations': observations}))
     for result in [native, actual]:
         assert bytes(result['saved']) == expected, (count, result['native'], result['saved'])
-        assert bytes(result['source']) == REPORT.TEXT
+        assert bytes(result['source']) == original
     print(count, differences, flush=True)
-assert len(observations) == 3
+assert len(observations) == 12
 assert not any(row['differences'] for row in observations)
+print('Raw interrupt boundaries: 12 Main/Native PTY pairs matched', flush=True)

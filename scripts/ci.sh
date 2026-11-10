@@ -67,6 +67,7 @@ python3 scripts/pty-normal-interrupt-hint.py
 python3 scripts/pty-insert-escape-preview.py
 python3 scripts/pty-raw-interrupt.py
 python3 scripts/pty-ctrl-c-mapping.py
+python3 scripts/pty-raw-interrupt-boundary.py
 python3 scripts/pty-read-screen-cache.py
 python3 scripts/pty-history-message-lifetime.py
 python3 scripts/pty-readonly-read-report.py

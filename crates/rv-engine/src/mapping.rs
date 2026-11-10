@@ -635,6 +635,15 @@ impl Editor {
             .any(|key| key.source == KeySource::Typed)
             .then(|| self.recording_length())
             .flatten();
+        let observed_prefix = self
+            .input_buffer_events
+            .as_ref()
+            .filter(|_| {
+                !keys[..length]
+                    .iter()
+                    .any(|key| key.source == KeySource::Script)
+            })
+            .map(|_| keys[..length].to_vec());
         let inherited_silent = self.input.front_is_silent();
         let mut lhs = Vec::new();
         for _ in 0..length {
@@ -654,10 +663,22 @@ impl Editor {
             _ => 1000,
         };
         if self.mapping_depth >= maximum {
+            if let Some(prefix) = observed_prefix {
+                self.input_buffer_event(crate::InputBufferEvent::Mapping {
+                    prefix,
+                    replacement: Vec::new(),
+                });
+            }
             self.fail_global();
             self.flush_generated_input();
             self.message = Some("マッピングの再帰が深すぎます".into());
             return MappingStep::Expanded;
+        }
+        if let Some(prefix) = observed_prefix {
+            self.input_buffer_event(crate::InputBufferEvent::Mapping {
+                prefix,
+                replacement: definition.rhs.clone(),
+            });
         }
         let skip_first = definition.remap && definition.rhs.starts_with(&lhs);
         let rhs = definition

@@ -22,6 +22,7 @@ pub struct InputDecoder {
     pending: Vec<u8>,
     needs_timeout: bool,
     native_utf8: bool,
+    native_widths: Vec<usize>,
 }
 impl Default for InputDecoder {
     fn default() -> Self {
@@ -79,6 +80,7 @@ impl Default for InputDecoder {
             pending: Vec::new(),
             needs_timeout: false,
             native_utf8: false,
+            native_widths: Vec::new(),
         }
     }
 }
@@ -161,6 +163,20 @@ impl InputDecoder {
         self.pending.extend_from_slice(bytes);
         self.decode(false)
     }
+    /// Encoded raw width in the fixed non-GUI reference's typeahead buffer.
+    pub fn native_bytes_len(bytes: &[u8]) -> usize {
+        bytes
+            .iter()
+            .map(|byte| if matches!(*byte, 0 | 0x80) { 3 } else { 1 })
+            .sum()
+    }
+    pub fn native_pending_len(&self) -> usize {
+        Self::native_bytes_len(&self.pending)
+    }
+    /// Widths corresponding to the most recent decoding result, after termcodes.
+    pub fn take_native_widths(&mut self) -> Vec<usize> {
+        std::mem::take(&mut self.native_widths)
+    }
     pub fn waiting_for_escape(&self) -> bool {
         self.needs_timeout && self.pending == [0x1b]
     }
@@ -172,19 +188,25 @@ impl InputDecoder {
     }
     pub fn finish(&mut self) -> Vec<DecodedInput> {
         let mut output = Vec::new();
+        let mut widths = Vec::new();
         while !self.pending.is_empty() {
             let before = self.pending.len();
             output.extend(self.decode(true));
+            widths.append(&mut self.native_widths);
             if self.pending.len() == before {
-                output.push(DecodedInput::InvalidByte(self.pending.remove(0)));
+                let byte = self.pending.remove(0);
+                output.push(DecodedInput::InvalidByte(byte));
+                widths.push(Self::native_bytes_len(&[byte]));
             }
         }
         self.needs_timeout = false;
+        self.native_widths = widths;
         output
     }
     fn decode(&mut self, mut expired: bool) -> Vec<DecodedInput> {
         let mut output = Vec::new();
         let mut consumed = 0;
+        let mut widths = Vec::new();
         self.needs_timeout = false;
         while consumed < self.pending.len() {
             let bytes = &self.pending[consumed..];
@@ -227,6 +249,21 @@ impl InputDecoder {
             }
             if let Some((len, key)) = complete {
                 consumed += len;
+                widths.push(match key {
+                    DecodedInput::Termcode { modifiers, .. } => {
+                        3 + usize::from(!modifiers.is_empty()) * 3
+                    }
+                    DecodedInput::Key(key) => {
+                        (match key.code {
+                            KeyCode::Char(c) => {
+                                Self::native_bytes_len(c.encode_utf8(&mut [0; 4]).as_bytes())
+                            }
+                            KeyCode::Enter | KeyCode::Esc | KeyCode::Backspace | KeyCode::Tab => 1,
+                            _ => 3,
+                        }) + usize::from(!key.modifiers.is_empty()) * 3
+                    }
+                    DecodedInput::InvalidByte(_) => unreachable!("binding"),
+                });
                 output.push(key);
             } else {
                 if self.native_utf8 && (0xc0..=0xfd).contains(&bytes[0]) {
@@ -260,6 +297,7 @@ impl InputDecoder {
                         None
                     };
                     output.push(key.unwrap_or(DecodedInput::InvalidByte(bytes[0])));
+                    widths.push(Self::native_bytes_len(&bytes[..width]));
                     consumed += width;
                     expired = false;
                     continue;
@@ -271,6 +309,7 @@ impl InputDecoder {
                     0xf0..=0xf4 => 4,
                     _ => {
                         output.push(DecodedInput::InvalidByte(bytes[0]));
+                        widths.push(Self::native_bytes_len(&bytes[..1]));
                         consumed += 1;
                         expired = false;
                         continue;
@@ -287,11 +326,13 @@ impl InputDecoder {
                             _ => KeyCode::Char(text.chars().next().expect("nonempty input")),
                         };
                         output.push(DecodedInput::Key(KeyEvent::new(code, KeyModifiers::NONE)));
+                        widths.push(Self::native_bytes_len(&bytes[..width]));
                         consumed += width;
                     }
                     Err(error) if error.error_len().is_none() => break,
                     Err(_) => {
                         output.push(DecodedInput::InvalidByte(bytes[0]));
+                        widths.push(Self::native_bytes_len(&bytes[..1]));
                         consumed += 1;
                     }
                 }
@@ -299,6 +340,7 @@ impl InputDecoder {
             expired = false;
         }
         self.pending.drain(..consumed);
+        self.native_widths = widths;
         output
     }
 }

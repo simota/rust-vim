@@ -143,6 +143,16 @@ impl Editor {
         if keys.is_empty() {
             return;
         }
+        if self.input_buffer_events.is_some()
+            && self
+                .input_context()
+                .is_none_or(|key| key.source != KeySource::Script)
+        {
+            self.input_buffer_event(crate::InputBufferEvent::Macro {
+                keys: keys.clone(),
+                count,
+            });
+        }
         let input = keys
             .iter()
             .map(|&key| QueuedKey {

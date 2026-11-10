@@ -387,6 +387,7 @@ pub fn run(
     args: impl IntoIterator<Item = std::ffi::OsString>,
     mut editor: Editor,
 ) -> io::Result<()> {
+    editor.observe_input_buffer();
     let (config, file) = startup_paths(args, std::env::var_os("HOME"))?;
     let entries = match config.as_deref().map(crate::config::read_config) {
         Some(Ok(Some(entries))) => entries,
@@ -405,8 +406,10 @@ pub fn run(
         raw: RawInput::open()?,
         state: InputState::default(),
         readonly_typeahead: Default::default(),
+        typeahead: Default::default(),
         eof: false,
         prefer_input: true,
+        input_needed: true,
         message_signals: Default::default(),
     });
     let (sender, receiver) = mpsc::channel::<Message>();
@@ -437,7 +440,8 @@ pub fn run(
                 rv_tui::draw(&mut io::stdout(), None, &frame)?;
                 let mut input = input.borrow_mut();
                 let raw = RawInput::from_fd(&input.raw)?;
-                let buffered = input.readonly_typeahead.drain(..).collect();
+                input.refresh(editor);
+                let buffered = input.drain_typeahead();
                 preparations
                     .borrow_mut()
                     .start(request, filter, raw, buffered, &sender)?;
@@ -497,7 +501,7 @@ pub fn run(
                 std::ffi::OsStr::new(&command),
                 || {
                     let mut input = input.borrow_mut();
-                    input.state.refresh(editor);
+                    input.refresh(editor);
                     input.acknowledge(editor.terminal_input_timeout())
                 },
             );
@@ -532,7 +536,7 @@ pub fn run(
                     return Ok(None);
                 }
                 let mut input = input.borrow_mut();
-                input.state.refresh(editor);
+                input.refresh(editor);
                 input.acknowledge(editor.terminal_input_timeout())
             };
             let mut read = |wait, maximum| input.borrow_mut().raw.read_packet(wait, maximum);
@@ -680,7 +684,7 @@ pub fn run(
             deferred_shell_ack.set(false);
             let next_key = crate::shell::wait_for_ack_with(&terminal, || {
                 let mut input = input.borrow_mut();
-                input.state.refresh(&editor);
+                input.refresh(&mut editor);
                 input.acknowledge(editor.terminal_input_timeout())
             })?;
             previous = None;
@@ -734,28 +738,54 @@ struct InputReader {
     raw: RawInput,
     state: InputState,
     readonly_typeahead: std::collections::VecDeque<u8>,
+    typeahead: crate::input::typeahead::Typeahead,
     eof: bool,
     prefer_input: bool,
+    input_needed: bool,
     message_signals: crate::message_signals::MessageSignals,
 }
 impl InputReader {
-    fn prefetch_readonly_typeahead(&mut self) -> io::Result<bool> {
-        match self.raw.read_packet(Some(Duration::ZERO), 4096) {
-            Ok(RawRead::Bytes(bytes)) => self.readonly_typeahead.extend(bytes),
-            Ok(RawRead::Eof | RawRead::Timeout) => {}
-            Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
-            Err(error) => return Err(error),
+    fn refresh(&mut self, editor: &mut Editor) {
+        let queued =
+            rv_tui::InputDecoder::native_bytes_len(self.readonly_typeahead.make_contiguous())
+                + self.state.native_pending_len();
+        if let Some(events) = editor.take_input_buffer_events() {
+            self.typeahead.observe(events, queued);
+        } else {
+            self.typeahead.settle(editor);
         }
-        let bytes = self.readonly_typeahead.make_contiguous();
-        let interrupted = crate::input::contains_interrupt(bytes);
+        self.input_needed = editor.input_buffer_needs_key();
+        self.state.refresh(editor);
+    }
+    fn drain_typeahead(&mut self) -> Vec<u8> {
+        self.readonly_typeahead
+            .drain(..)
+            .chain(self.typeahead.ui.drain(..))
+            .collect()
+    }
+    fn prefetch_readonly_typeahead(&mut self) -> io::Result<bool> {
+        let maximum = 4096usize.saturating_sub(self.typeahead.ui.len());
+        if maximum > 0 {
+            match self.raw.read_packet(Some(Duration::ZERO), maximum) {
+                Ok(RawRead::Bytes(bytes)) => self.typeahead.ui.extend(bytes),
+                Ok(RawRead::Eof | RawRead::Timeout) => {}
+                Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
+                Err(error) => return Err(error),
+            }
+        }
+        let interrupted =
+            crate::input::contains_interrupt(self.readonly_typeahead.make_contiguous())
+                || crate::input::contains_interrupt(self.typeahead.ui.make_contiguous());
         if interrupted {
             self.readonly_typeahead.clear();
+            self.typeahead.interrupt();
         }
         Ok(interrupted)
     }
     fn finish_readonly_typeahead(&mut self, interrupted: bool) {
         if interrupted {
             self.readonly_typeahead.clear();
+            self.typeahead.interrupt();
         }
     }
     fn resume_after_shell(&mut self, key: Option<DecodedInput>) {
@@ -766,79 +796,111 @@ impl InputReader {
         self.prefer_input = false;
     }
     fn key(&mut self) -> Option<Event> {
-        while let Some(decoded) = self.state.pop() {
+        while let Some((decoded, width)) = self.state.pop_native() {
             if let Some(event) = decoded_event(decoded) {
+                self.typeahead.delivered(width);
                 return Some(event);
             }
+            self.typeahead.consume_key(width);
         }
         None
     }
+    fn interrupt_packet(&mut self, signal: bool) -> io::Result<()> {
+        self.readonly_typeahead.clear();
+        self.typeahead.interrupt();
+        if signal {
+            self.state.interrupt_packet();
+        } else {
+            self.state.typed_interrupt_packet();
+        }
+        if !signal {
+            loop {
+                match self.raw.read_packet(Some(Duration::ZERO), 4096) {
+                    Ok(RawRead::Bytes(_)) => {}
+                    Ok(RawRead::Timeout | RawRead::Eof) => break,
+                    Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
+                    Err(error) => return Err(error),
+                }
+            }
+        }
+        Ok(())
+    }
+    fn fill_ui(&mut self, wait: Option<Duration>, interrupts: bool) -> io::Result<(bool, bool)> {
+        let maximum = if self.message_signals.pending() {
+            4096
+        } else {
+            4096usize.saturating_sub(self.typeahead.ui.len())
+        };
+        if maximum == 0 {
+            return Ok((false, false));
+        }
+        match self.raw.read_packet(wait, maximum) {
+            Ok(RawRead::Bytes(bytes)) => {
+                if self.message_signals.take() {
+                    self.interrupt_packet(true)?;
+                    return Ok((true, false));
+                }
+                if interrupts && crate::input::contains_interrupt(&bytes) {
+                    self.interrupt_packet(false)?;
+                    return Ok((true, false));
+                }
+                self.typeahead.ui.extend(bytes);
+                Ok((false, false))
+            }
+            Ok(RawRead::Eof) => Ok((false, true)),
+            Ok(RawRead::Timeout) => Ok((false, false)),
+            Err(error) if error.kind() == io::ErrorKind::Interrupted => Ok((false, false)),
+            Err(error) => Err(error),
+        }
+    }
     fn read(&mut self, wait: Option<Duration>) -> io::Result<bool> {
-        let buffered = !self.readonly_typeahead.is_empty();
+        if !self.input_needed {
+            return self.fill_ui(wait, true).map(|(interrupted, _)| interrupted);
+        }
+        let buffered = !self.readonly_typeahead.is_empty()
+            || !self.typeahead.ui.is_empty()
+            || self.state.native_pending_len() > 0
+            || self.typeahead.pending() > 0;
         if self.eof && !buffered {
             return Err(io::Error::new(
                 io::ErrorKind::UnexpectedEof,
                 "terminal input closed",
             ));
         }
-        // TODO(agent): DEFERRED: Native can prefetch across this read boundary
-        // before applying the first key; see pty-raw-interrupt-boundary.py.
-        let maximum = if self.message_signals.pending() {
-            4096
-        } else {
-            4096usize.saturating_sub(self.readonly_typeahead.len())
-        };
-        let incoming = if maximum == 0 {
-            RawRead::Timeout
-        } else {
-            match self
-                .raw
-                .read_packet(if buffered { Some(Duration::ZERO) } else { wait }, maximum)
-            {
-                Ok(packet) => packet,
-                Err(error) if error.kind() == io::ErrorKind::Interrupted => RawRead::Timeout,
-                Err(error) => return Err(error),
-            }
-        };
-        match incoming {
-            RawRead::Bytes(bytes) => {
-                if self.message_signals.take() {
-                    self.readonly_typeahead.clear();
-                    self.state.interrupt_packet();
-                    return Ok(true);
-                }
-                if self.state.physical_ctrl_c_interrupts()
-                    && crate::input::contains_interrupt(&bytes)
-                {
-                    self.readonly_typeahead.clear();
-                    self.state.typed_interrupt_packet();
-                    // Native vgetc flushes all available typeahead after got_int.
-                    loop {
-                        match self.raw.read_packet(Some(Duration::ZERO), 4096) {
-                            Ok(RawRead::Bytes(_)) => {}
-                            Ok(RawRead::Timeout | RawRead::Eof) => break,
-                            Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
-                            Err(error) => return Err(error),
-                        }
-                    }
-                    return Ok(true);
-                }
-                self.readonly_typeahead.extend(bytes);
-            }
-            RawRead::Eof if !buffered => {
-                self.state.finish();
-                self.eof = true;
+        if buffered {
+            if self.message_signals.take() {
+                self.interrupt_packet(true)?;
                 return Ok(true);
             }
-            RawRead::Eof | RawRead::Timeout => {}
+            if self.fill_ui(Some(Duration::ZERO), true)?.0 {
+                return Ok(true);
+            }
         }
-        if buffered && self.message_signals.take() {
-            self.readonly_typeahead.clear();
-            self.state.interrupt_packet();
-            return Ok(true);
+        if self.readonly_typeahead.is_empty() {
+            if self.typeahead.ui.is_empty() {
+                let (interrupted, eof) =
+                    self.fill_ui(wait, self.state.physical_ctrl_c_interrupts())?;
+                if interrupted {
+                    return Ok(true);
+                }
+                if eof {
+                    self.state.finish();
+                    self.eof = true;
+                    return Ok(true);
+                }
+            }
+            let limit = self.typeahead.limit(self.state.native_pending_len());
+            self.readonly_typeahead.extend(
+                self.typeahead
+                    .ui
+                    .drain(..limit.min(self.typeahead.ui.len())),
+            );
+            // vgetorpeek calls ui_breakcheck again after inchar fills typebuf.
+            if !self.readonly_typeahead.is_empty() && self.fill_ui(Some(Duration::ZERO), true)?.0 {
+                return Ok(true);
+            }
         }
         if let Some(byte) = self.readonly_typeahead.pop_front() {
-            // 後続の:setで入力規則が変わるため、保存中のbyteはまだdecodeしない。
             self.state.push(&[byte]);
             Ok(true)
         } else {
@@ -846,6 +908,7 @@ impl InputReader {
         }
     }
     fn acknowledge(&mut self, timeout: Option<Duration>) -> io::Result<Option<DecodedInput>> {
+        self.input_needed = true;
         use std::io::Write;
         let mut attributes = rustix::termios::tcgetattr(&self.raw)?;
         attributes.make_raw();
@@ -858,7 +921,8 @@ impl InputReader {
         out.write_all(b"\r\nPress ENTER or type command to continue")?;
         out.flush()?;
         loop {
-            if let Some(key) = self.state.pop() {
+            if let Some((key, width)) = self.state.pop_native() {
+                self.typeahead.consume_key(width);
                 let consumed = matches!(
                     decoded_event(key),
                     Some(Event::Key(Key::Enter | Key::Escape | Key::Char(' ')))
@@ -892,7 +956,7 @@ fn next_event_with_preparation(
             return next_event(receiver, sender, input, editor, blocking);
         }
         let mut input = input.borrow_mut();
-        input.state.refresh(editor);
+        input.refresh(editor);
         if let Some(Effect::SetTimer { id, after }) = input.state.timer(editor) {
             spawn_worker(sender, move || {
                 thread::sleep(after);
@@ -953,7 +1017,7 @@ fn next_event(
 ) -> io::Result<Option<Event>> {
     loop {
         let mut input = input.borrow_mut();
-        input.state.refresh(editor);
+        input.refresh(editor);
         if (input.prefer_input || input.state.needs_timeout())
             && input.read(Some(Duration::ZERO))?
             && input.state.needs_timeout()
@@ -1381,8 +1445,10 @@ mod raw_tests {
             raw: RawInput::from_fd(source).unwrap(),
             state: InputState::default(),
             readonly_typeahead: Default::default(),
+            typeahead: Default::default(),
             eof: false,
             prefer_input: true,
+            input_needed: true,
             message_signals: Default::default(),
         };
         peer.write_all(&[0xc3]).unwrap();
@@ -1409,8 +1475,10 @@ mod input_fairness_tests {
             raw: RawInput::from_fd(source).unwrap(),
             state: InputState::default(),
             readonly_typeahead: Default::default(),
+            typeahead: Default::default(),
             eof: false,
             prefer_input: true,
+            input_needed: true,
             message_signals: Default::default(),
         });
         let (sender, receiver) = mpsc::channel();
@@ -1437,8 +1505,10 @@ mod shell_resume_tests {
             raw: RawInput::from_fd(source).unwrap(),
             state: InputState::default(),
             readonly_typeahead: Default::default(),
+            typeahead: Default::default(),
             eof: false,
             prefer_input: true,
+            input_needed: true,
             message_signals: Default::default(),
         };
         reader.state.push(b":wq\r");
@@ -1478,8 +1548,10 @@ mod readonly_typeahead_tests {
                 raw: RawInput::from_fd(source).unwrap(),
                 state: InputState::default(),
                 readonly_typeahead: Default::default(),
+                typeahead: Default::default(),
                 eof: false,
                 prefer_input: true,
+                input_needed: true,
                 message_signals: Default::default(),
             };
             peer.write_all(b"Z\x1b").unwrap();
@@ -1509,8 +1581,10 @@ mod readonly_typeahead_tests {
             raw: RawInput::from_fd(source).unwrap(),
             state: InputState::default(),
             readonly_typeahead: Default::default(),
+            typeahead: Default::default(),
             eof: false,
             prefer_input: true,
+            input_needed: true,
             message_signals: Default::default(),
         };
         peer.write_all(b"j\x03x").unwrap();
@@ -1532,8 +1606,10 @@ mod readonly_typeahead_tests {
                 raw: RawInput::from_fd(source).unwrap(),
                 state: InputState::default(),
                 readonly_typeahead: Default::default(),
+                typeahead: Default::default(),
                 eof: false,
                 prefer_input: true,
+                input_needed: true,
                 message_signals: Default::default(),
             };
             peer.write_all(sequence).unwrap();
@@ -1550,8 +1626,10 @@ mod readonly_typeahead_tests {
             raw: RawInput::from_fd(source).unwrap(),
             state: InputState::default(),
             readonly_typeahead: Default::default(),
+            typeahead: Default::default(),
             eof: false,
             prefer_input: true,
+            input_needed: true,
             message_signals: Default::default(),
         };
         peer.write_all(&[0xc3]).unwrap();
@@ -1586,8 +1664,10 @@ mod packet_interrupt_tests {
                         raw: RawInput::from_fd(source).unwrap(),
                         state: InputState::default(),
                         readonly_typeahead: Default::default(),
+                        typeahead: Default::default(),
                         eof: false,
                         prefer_input: true,
+                        input_needed: true,
                         message_signals: Default::default(),
                     };
                     peer.write_all(&[prefix, code, suffix].concat()).unwrap();
@@ -1614,8 +1694,10 @@ mod raw_packet_queue_tests {
             raw: RawInput::from_fd(source).unwrap(),
             state: InputState::default(),
             readonly_typeahead: Default::default(),
+            typeahead: Default::default(),
             eof: false,
             prefer_input: true,
+            input_needed: true,
             message_signals: Default::default(),
         }
     }
@@ -1652,5 +1734,56 @@ mod raw_packet_queue_tests {
             })
         ));
         assert!(reader.state.pop().is_none());
+    }
+}
+
+#[cfg(test)]
+mod generated_typeahead_tests {
+    use super::*;
+    use std::{io::Write, os::unix::net::UnixStream};
+    #[test]
+    fn runnable_macro_input_keeps_the_ui_buffer_full_until_vgetc_needs_more() {
+        let (source, mut peer) = UnixStream::pair().unwrap();
+        let mut reader = InputReader {
+            raw: RawInput::from_fd(source).unwrap(),
+            state: InputState::default(),
+            readonly_typeahead: Default::default(),
+            typeahead: Default::default(),
+            eof: false,
+            prefer_input: true,
+            input_needed: true,
+            message_signals: Default::default(),
+        };
+        let mut editor = Editor::with_text("a".repeat(1000));
+        editor.observe_input_buffer();
+        editor.set_register(
+            rv_engine::RegisterName::new('a').unwrap(),
+            rv_engine::Register {
+                text: "l".repeat(300).into(),
+                kind: rv_engine::RegisterKind::Charwise,
+            },
+        );
+        for key in ['@', 'a'] {
+            reader.typeahead.delivered(1);
+            editor.handle(Event::Key(Key::Char(key)));
+            reader.refresh(&mut editor);
+        }
+        assert!(editor.cursor().1 > 0 && editor.cursor().1 < 300);
+        assert!(
+            editor
+                .queued_keys()
+                .any(|key| key.source == rv_engine::KeySource::Macro)
+        );
+        peer.write_all(&[vec![b'x'; 4096], vec![3]].concat())
+            .unwrap();
+        assert!(!reader.read(Some(Duration::ZERO)).unwrap());
+        assert!(reader.key().is_none());
+        assert_eq!(reader.typeahead.ui.len(), 4096);
+        editor.handle(Event::ContinueInput);
+        reader.refresh(&mut editor);
+        assert_eq!(editor.cursor(), (0, 300));
+        assert!(reader.read(Some(Duration::ZERO)).unwrap());
+        assert_eq!(reader.key(), Some(Event::Key(Key::Char('\x03'))));
+        assert_eq!(editor.buffer().text(), "a".repeat(1000));
     }
 }

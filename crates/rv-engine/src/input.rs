@@ -25,7 +25,55 @@ impl QueuedKey {
         }
     }
 }
+#[derive(Clone, Debug)]
+pub enum InputBufferEvent {
+    Consume(QueuedKey),
+    Mapping {
+        prefix: Vec<QueuedKey>,
+        replacement: Vec<Key>,
+    },
+    Macro {
+        keys: Vec<Key>,
+        count: u32,
+    },
+    DiscardGenerated,
+}
 impl Editor {
+    pub fn input_buffer_needs_key(&self) -> bool {
+        if self.message_acknowledgement.is_some()
+            || self
+                .history_output
+                .as_ref()
+                .is_some_and(|output| output.more())
+            || self.pending_substitute.is_some()
+        {
+            return true;
+        }
+        if self.pending_readonly.is_some()
+            || self.pending_shell.is_some()
+            || self.pending_load.is_some()
+            || self.pending_save.is_some()
+            || self.pending_clipboard.is_some()
+            || self.pending_ex.is_some()
+            || self.pending_history_output.is_some()
+        {
+            return false;
+        }
+        self.input.is_empty() || self.mapping_is_waiting()
+    }
+    pub fn observe_input_buffer(&mut self) {
+        self.input_buffer_events = Some(Vec::new());
+    }
+    pub fn take_input_buffer_events(&mut self) -> Option<Vec<InputBufferEvent>> {
+        self.input_buffer_events.as_mut().map(std::mem::take)
+    }
+    pub(super) fn input_buffer_event(&mut self, event: InputBufferEvent) {
+        if self.normal_frames.is_empty()
+            && let Some(events) = self.input_buffer_events.as_mut()
+        {
+            events.push(event);
+        }
+    }
     pub fn normal_interrupt_hint_visible(&self) -> bool {
         matches!(
             self.message.as_deref(),
@@ -65,6 +113,7 @@ impl Editor {
     pub(super) fn flush_generated_input(&mut self) {
         self.cancel_mapping();
         self.input.discard_generated();
+        self.input_buffer_event(InputBufferEvent::DiscardGenerated);
     }
     pub fn queued_keys(&self) -> impl Iterator<Item = &QueuedKey> {
         self.input.iter()
@@ -150,6 +199,9 @@ impl Editor {
             let Some((input, silent)) = next_input else {
                 break;
             };
+            if input.source != KeySource::Script {
+                self.input_buffer_event(InputBufferEvent::Consume(input));
+            }
             self.input_silent = silent;
             let recorded_start = self.pending_record_start.take();
             self.current_record_start = recorded_start;
