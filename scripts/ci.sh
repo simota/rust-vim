@@ -63,6 +63,7 @@ python3 scripts/pty-global-read-report.py
 python3 scripts/pty-global-repeated-read.py
 python3 scripts/pty-global-read-paging.py
 python3 scripts/pty-more-sigint.py
+python3 scripts/pty-interactive-sigint.py
 python3 scripts/pty-normal-interrupt-hint.py
 python3 scripts/pty-insert-escape-preview.py
 python3 scripts/pty-insert-escape-arrow.py

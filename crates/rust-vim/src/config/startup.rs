@@ -142,7 +142,9 @@ impl Startup {
     pub fn handle(&mut self, editor: &mut Editor, event: Event) -> Vec<Effect> {
         if !self.complete {
             match event {
-                Event::TerminalKey(Key::Char('\x03')) | Event::Key(Key::Char('\x03')) => {
+                Event::Interrupt
+                | Event::TerminalKey(Key::Char('\x03'))
+                | Event::Key(Key::Char('\x03')) => {
                     self.entries.clear();
                     if let Some(line) = self.active_line {
                         self.reports.push(format!(

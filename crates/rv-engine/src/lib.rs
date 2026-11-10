@@ -176,6 +176,8 @@ pub enum Event {
         request: RequestId,
         result: Result<std::sync::Arc<SearchHighlightResult>, String>,
     },
+    /// An operating-system interrupt, independent of keyboard mappings.
+    Interrupt,
     TerminalKey(Key),
     Key(Key),
     Input(Vec<QueuedKey>),
@@ -670,7 +672,7 @@ impl Editor {
         self.sync_undo_time();
         if matches!(
             event,
-            Event::Key(_) | Event::TerminalKey(_) | Event::Input(_)
+            Event::Interrupt | Event::Key(_) | Event::TerminalKey(_) | Event::Input(_)
         ) {
             self.insert_escape_preview = false;
         }
@@ -726,6 +728,20 @@ impl Editor {
                 self.handle(Event::Key(key))
             }
             Event::TerminalKey(key) => self.terminal_key(key),
+            Event::Interrupt => {
+                let macro_active = self.macro_active;
+                let key = Key::Char('\x03');
+                self.input_buffer_event(InputBufferEvent::Consume(QueuedKey::typed(key)));
+                self.current_input = Some(QueuedKey::typed(key));
+                self.record_typed_key(key);
+                let effects = self.interrupt_key();
+                // A signal aborts the executing register command; it is not an
+                // idle Normal command to which nv_esc would add the exit hint.
+                if macro_active && self.normal_interrupt_hint_visible() {
+                    self.message = None;
+                }
+                effects
+            }
             Event::Key(key) => {
                 if self.message_acknowledgement.is_some() || self.history_output.is_some() {
                     self.input.push_back(QueuedKey::typed(key));

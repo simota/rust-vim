@@ -14,8 +14,8 @@ pub(crate) struct MessageSignals {
     previous: Option<libc::sigaction>,
 }
 impl MessageSignals {
-    pub(crate) fn sync(&mut self, more: bool) -> io::Result<()> {
-        if more && self.previous.is_none() {
+    pub(crate) fn sync(&mut self, active: bool) -> io::Result<()> {
+        if active && self.previous.is_none() {
             INTERRUPTED.store(false, Ordering::Release);
             // SAFETY: both initialized actions remain live for sigaction; the
             // handler only stores to a lock-free atomic and never touches I/O.
@@ -29,7 +29,7 @@ impl MessageSignals {
                 }
                 self.previous = Some(previous.assume_init());
             }
-        } else if !more {
+        } else if !active {
             self.restore()?;
         }
         Ok(())
@@ -119,5 +119,8 @@ mod tests {
                 0
             );
         }
+        // Reuse this isolated signal-owning process rather than forking from
+        // another parallel fd test: CLOEXEC fds still exist before exec.
+        crate::app::raw_packet_queue_tests::verify_os_signal_input();
     }
 }

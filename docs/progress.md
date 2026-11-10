@@ -2,6 +2,10 @@
 
 ## 現在
 
+通常対話のOS SIGINT所有を実装・検証（基点4868f40、全体は未完了）。最終全8gate78288は1677Rust/失敗0/ignore0。720file固定後の新SIGINT20対27906・履歴36対57816・矢印45対87369/62112・raw40対82550/mapped55対16485/境界12対69934/hint99対7229/UI104対25288/read60対+意味1071条件11964/paging・SIGINT62対+undolist42入力208画面80757/Normal1288・mapping591条件37264/IO4script69389は全て元handle terminal0。基底handlerを対話全期間で保ち、idleでは次packetと残りrawを捨て、mappingを迂回するInterrupt eventで適用済み本文を保って中断する。MoreのESC・readonly/shellの既存所有・共通interrupt_input/旧oracle/依存を保持し、起動設定の残りも取り消す。通常SIGINT項目を[x]へ更新する。次は生成Insert/CommandのESC選択と準備worker等のSIGINT。candidate EOF singletonの実所有者と旧W10 singletonはUNVERIFIEDで、初回失敗/制御fd継承probeを保存した。一般signal/幅/resize/長い出力、M3-M5/latest clean clone releaseは未完了、全goal active/PARTIAL。性能/fuzzの新計測とは数えない。
+
+前段（4868f40、コマンド行履歴）:
+
 コマンド行履歴を実装・検証（基点84dd6ce、全体は未完了）。境界を含む最終全8gate36943は1674Rust/失敗0/ignore0。717file固定後の新history36対53311・旧矢印45対19754/80976・raw40対16885/mapped55対83630/境界12対22853/hint99対27390/UI104対33475/read60対+意味1071条件48125/paging・SIGINT62対+undolist42入力208画面65501/Normal1288・mapping591条件3704/IO4script38840は全て元handle terminal0。prefix/取消/重複・容量0〜10000・vi reset・入力源/search区切り/同一mappingの置換をNativeへ合わせ、query/診断/wrap案内の本文cursorとfooter保持、履歴端の生成tail破棄とTyped tail保持を実装。元history1のAST/assertを保持し35を追加、矢印/履歴項目を[x]へ更新した。Root/Core/共通interrupt_input・旧oracle/依存/人待ちを保持。次は通常Normalの外部OS SIGINT（Native生存/Root exit=-2、独立観測26168 terminal1）を恒久化してhandler所有と次のpacketの割込消費を修正する。旧W10 singletonは原因UNVERIFIED。一般signal/幅/resize/長い出力、M3-M5/latest clean clone releaseは未完了、全goal active/PARTIAL。性能/fuzzの新計測とは数えない。
 
 前段（84dd6ce、矢印の基本編集）:
@@ -4572,3 +4576,32 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - 境界修正後の最終12群が全て元handle terminal0で完走した。history36/53311、arrow12/19754・arrow33/80976・raw40/16885・mapped55/83630・boundary12/22853・hint27390・UI33475・read48125・paging65501・Normal3704・IO38840と、全8gate36943/1674Rustを最終の根拠とする。最初の33成功/境界redはfirst-finalへ別保存し、修正後の36と混ぜない。既存assert/入力/timeout/並列設定を保持し、Root/共通interrupt_input/Core/依存・人待ち/意図的差異を保持した。
 - history TODOを削除し本件のproduction marker0、元矢印checkboxを[x]へ更新する。新OS SIGINT残件はRoot未変更の別checkbox[ ]と隔離した診断へ残し、成功に数えない。旧W10観測の原因未確定も保持する。設計書の履歴規則とNative観測を対応づけ、15変更fileの根拠を監査してlocal commitする。全goal active/PARTIALであり、M3-M5と最新cloneでのrelease条件は未達。
 - 最終監査はPASSED_COMMAND_HISTORY_COMPONENT_GATES/errors=[]/pending jobs=[]、717固定fileのhash一致・旧oracle/AST保持・15変更fileのscopeを確認した。archive147fileのmanifestを保存し、commit後にHEAD/全hash/clean worktreeを再確認する。Git config/hooksは以前のgoal turnから変更なし、既存identityを利用する。
+
+### 通常対話のOS SIGINT（作業中）
+
+- 基点4868f40、前turnは進捗あり（履歴/全gateをcommit）。作業指示/最新progressとclean worktreeを再確認。coding-explore/debug/plan/implementのT2として「通常NormalでSIGINT後に生存し、次のraw packetを捨ててNativeのCtrl-C位相へ進むか」を解く。最初の恒久12条件は元Normal/l/SIGINT/j/Ctrl-Lを保持し、複数byte/重複signal・C-C mapping例外・Insert/変更済み/Command/Visual/operator/記録中を追加した。まずNative12全状態を採取し、Rootの最初の条件がexit=-2で失敗する予測で実行する。旧observer/timeout/assertは変更せず、unexpected出力は別ROOTへ分離する。
+- 現状はMessageSignals::sync(more)がMoreだけでsigactionを所有する。readonly_warning/shellは同期scopeで既存handlerを保存/復元するため、基底guardを維持してもその所有を重ねられる。OS signalはCtrl-C mappingの有無で無効化してはいけないので、keyboardのEvent::Keyへ単に置換せず、Engineへのmappingを迂回する入力中断eventを設計する。Moreの既存ESC応答・単体テストと共通interrupt_inputは保持し、Rootの通常readと合成eventに接続する。外部送信/agent委譲/人への質問は行わず、Native12の結果を根拠に形を確定する。
+
+- 恒久12のred36269はNative12を全採取した後、Root最初Normalがexit=-2でterminal1。Engineの新Event::Interruptを一旦Key(C-C)へ委譲した有効redはmapped Normal本文acdef対abcdefとなった（その前のenum名CommandLine/実名Commandのcompile誤りも保持）。mappingを迂回し既存interrupt_keyへ接続した候補12/76505は全phase一致した。Root新isolated signal test29423はidleの重複signal保持・次packet破棄、未確定ESCのdeadline無効化、runnable macroの中断を成功した（最初のmutable ref不足compileは修正）。共通interrupt_inputは未変更。
+- readonly/shell追加3観測99637はreadonly終了後だけ成功し、:!trueのpost画面差でterminal1。observerはfooterのPress ENTERだけへ自動応答するため、row2に出るshell ACKを終えていなかった。shell pipe3/86121は全成功、通常shellへEnterを明示した2条件79443も全画面/保存一致した。失敗資料を保存し、ACK前の通常shell全画面まで修正済みとは扱わない。恒久化はreadonly警告終了後・pipe終了後・通常shell ACK終了後の3条件を追加する。
+- 独立large4/3615は4095/4096byteで一致、4097/8192byteはNative本文17byte対Root15/11byteとなりterminal1。通常SIGINTで4096byteの最初のreadだけを捨て、残りxを処理したためである。固定getchar.c got_intのdrainへ合わせ通常signalもrawが空になるまで破棄し、Moreの既存ESC境界を保つ。元12を保持し境界4とhandler復帰3を加え恒久19へ強化、CIへ1行を追加する。最終gate/旧回帰はこれからであり、checkboxは[ ]のまま。
+
+- candidate19/79278は全19対一致。candidate-gates23006はclippyのcollapsible_ifでterminal1となり、二段のifを同じ条件の一段へ直す（warning抑制なし）。追加のcounted Normal macro probe80866はNativeがSIGINT時に新打鍵を待たず取消し、終了案内を出さないのにRootはqa案内を出す差でterminal1。parserのcountを既に消費したmacroの実行状態をidleと区別する必要がある。新Engine redを追加したが、最初のassertが巨大lazy queueへcount()を使い全件走査になったため、元handle12219を実行中として保持し、以後のfixtureはnext().is_some()へ直す。再起動/killはしない。
+- macro Engine red12219は全件走査の19.38秒後に元handle terminal101で採取し、期待None対qa案内の有効redを確認した。next()へ直した恒久fixtureを保持し、OS Interrupt時に実行中macroだった場合だけidle終了案内を消す（物理Ctrl-C/保存macro内のC-Cと共通interrupt_inputは保持）。新Engine2のgreenは成功、元19を保持しcounted Normal macroを追加した恒久20へ進む。
+- final-gates8266はfmt/clippy成功後、旧prefetched_eof_still_delivers_an_incomplete_character_before_closingの2回目readがfalseでterminal1。同じassert/入力/timeoutを変えず調査し、CLOEXEC writerがfork〜exec間は子に残り、親でdrop済みでも零待機pollがTimeoutを返す機構を/tmpの制御probeで再現した（retained_before_exec=true/eof_after_exec=true）。失敗実行で継承者のfdは未捕捉なので、そのsingletonの所有者はUNVERIFIEDとする。新signal fixtureの独立forkを取り除き、既存MessageSignalsテストの隔離childへ新Reader検証helperを追加し、signal所有/全assertを同じchildで検証する。旧test並列度/EOF assert/信号guardの元assertと復元手順は保持。これは再試行だけではなく新fixtureのprocess構造変更であり、verified-gates9246で全8gateを検証中。期待Rust1676（新Engine2、Root helperは既存1test内）。
+
+- verified-gates9246は全8gate/1676Rust/失敗0/ignore0でterminal0。新Root signal helperは既存の隔離handlerテスト内で全境界を通過し、旧EOF fixtureのassert/timeout/並列設定も保持して成功した。ただし先のsingletonの継承者は未捕捉のため、制御probeの機構と区別した記録を残す。
+- coding-reviewで新Eventの消費者を横断し、Startupが物理C-Cだけを設定取消としていた点を発見。新Root integration43102はInterrupt後に後続set icを実行してtrueとなる有効red。既存2パターンへEvent::Interruptを加え、新1testを保持する。旧startup/configのassertは変更しない。これを含む最終gateを再実行し、期待1677Rustと全20PTY/旧回帰を検証する。
+
+- startup-final-gates78288は全8gate/1677Rust/失敗0/ignore0でterminal0。Root integration新1を含み、fmt/clippy・workspace全test/alltarget build/no-default/allfeatures/examples/releaseを通過した。source/scripts/manifest/主要4binaryを720fileで固定し、最終20/27906・history36/57816・arrow12/87369・arrow33/62112・raw40/82550・mapped55/16485・boundary12/69934・hint/7229・UI/25288・read/11964・paging/80757・Normal/37264・IO/69389を開始した。以後の本体/script変更や再buildを混ぜず元handleを完走させる。
+- 最終20/27906・arrow12/87369・boundary12/69934は元handle terminal0。新20は元12の入力/期待を保持し、全phase（W10 duringも含む）・全24行/cursor・保存/元file・exit/端末復元、idle signal直後の画面保持/重複signal/4096byte超のdrain/Normal macroの新打鍵前取消が一致した。旧回帰の残りは完走待ち。監査の現時点errors=[]、pendingだけを保持する。
+- 固定Native getchar.c:3040以降はgenerated maplenがあるInsert/CommandではESCを選ぶ。今回は手入力12とNormal macroを対象にし、その生成Insert/Command条件、準備worker実行中、他のsignal/wait文脈を未検証残件として分ける。通常shellのACK前echo差を見た初回context3はprotocol修正後の成功へ書き換えず資料に保持する。旧W10 singletonとcandidate EOF singletonの実際の継承者未捕捉もUNVERIFIEDのまま残す。
+
+- 最終history36/57816・arrow33/62112・raw40/82550・mapped55/16485・hint99/7229・UI104/25288・paging/SIGINT62とundolist42入力208画面/80757・IO4script/69389も全て元handle terminal0。新20/27906、元arrow12/87369、境界12/69934と同じ720file固定の本体で完走した。元history44は今回も全成功だが旧W10 singletonの原因特定とは扱わない。残るread11964とNormal37264を待つ。
+
+- 最終Normal1288+mapping591/37264も元handle terminal0。残るread11964はPTY60対とread/filter意味102を通過し、global969条件の後半を実行中。監査用の旧assert保持・新Native元12位相保持・720file hash一致を確認し、本体やoracleを編集せず完走を待つ。
+
+- 最終read11964も元handle terminal0で、PTY60対とread/filter102+global969の意味1071条件を完走した。全13群と全8gateを同じ720file固定の本体で成功したことを最終の根拠とする。候補12/19・初回large4失敗・macro red・startup red・clippy/EOF失敗を最終成功へ上書きせず保存し、元12のNative全位相と既存Root inline/guard/CI旧行を監査する。
+- 通常SIGINTのcheckboxを[x]へ更新し、生成Insert/Command（Native getchar.cのmaplen+StateでESCを選ぶ条件）/準備workerと他待機を次の[ ]へ残す。人待ちや意図的差異へは移さない。旧W10とcandidate EOFの未捕捉継承者はUNVERIFIEDのまま記録し、最終成功だけで原因解明とは扱わない。全goal active/PARTIAL、latest clone release/性能/fuzzは未達のまま。
+
+- 最終監査/tmp/rust-vim-interactive-sigint-audit.py/.jsonはPASSED_INTERACTIVE_SIGINT_COMPONENT_GATES/errors=[]/pending=[]。720固定fileの全hash、新20と元12のNative全位相・旧Root inline/guardの元assert/CI順序・共通interrupt_input/Core/依存/人待ち/意図的差異の保持を確認した。11変更fileの根拠をreview済み。Git既存identityとhooksPath未設定/default有効hookなしを確認し、config/hooksを変更せずConventional Commitでlocal commitする。資料は/tmp/rust-vim-interactive-sigint-final-4868f40へ元失敗を含めてarchiveし、commit後にHEAD/hash/cleanを再照合する。
