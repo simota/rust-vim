@@ -2,6 +2,12 @@
 
 ## 現在
 
+範囲だけのEx移動の基本経路を実装・検証（基点e3783cd、項目と全体は未完了）。最終全8gate7647は1750Rust/失敗0/ignore0。793file/実entry binary41本を固定し、新address29/92639・footer7/26467と旧21群が成功した。初回IO74755のNative post観測失敗と外部traceのJSON化失敗を保存し、故障処理400ms遅延でNative/Root双方の早過ぎる採取を証明。旧44の全assert/キー/10秒wait/並列を保持したACK画面の前置条件と遅延2を追加し、最終IO26898を同じruntime41本で全4script成功へ検証した。
+
+範囲Exの負semicolon例外後はNativeの不正な現在行が次のprint/Normalへ残る。永久context9/45818は8失敗・1G対照1成功のterminal1で、その失敗を隠さず項目[ ]/CI未登録/未実装markerを保持する。監査はPARTIAL_ADDRESS_ONLY_CONTEXT_PENDING、verification_errors=[]/running=[]だがremaining_failures=8。次はCore Posの安全な境界とは別にsigned Ex contextを保持し、例外後の現在行とNormal復帰を一致させる。一般の待機resize/任意read-filter混在、M3-M5/latest clean clone release/性能/fuzzも未達、全goal active/PARTIAL。旧filter2/W10/EOFの未確定記録、~/.viminfo更新違反・未復元、同寸法signal初回red JSON未保存の記録も保持し、今回の成功で相殺しない。
+
+前段（e3783cd、本文scroll後の完了済みEx入力）:
+
 本文scroll時の完了済みEx入力の消去を先行実装・検証（基点b019f24、全体は未完了）。HEAD archiveにEngine/Viewの表示修正2source・新View2・新PTY7だけを入れた独立sourceで、全8gate/83345は1738Rust/失敗0/ignore0、新7対/20795も全phase・保存/元file/端末復元でterminal0。範囲だけのEx移動は12RustとMain/Native16+12が候補成功だが未コミット、永久29対と統合全回帰は実行前/検証中で、checkbox[ ]を保持する。前回Moreの全21群成功はb019f24の証拠であり、この表示修正の旧全群成功へ流用しない。M3-M5/latest clean clone release/性能/fuzzは未達、全goal active/PARTIAL。旧filter2/W10/EOF未確定、~/.viminfo更新違反・未復元、同寸法signal初回red JSON未保存の記録を保持する。
 
 前段（b019f24、More resize）:
@@ -4816,3 +4822,16 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - 独立footerの全8gate/83345は1738Rust/失敗0/ignore0でterminal0。元source828hashは検証前後で一致。次のcopy処理はcwdを独立先にしたためSameFileErrorとなり、7条件版のcopyが実行されなかった（fixture準備のvoid）。その後のfooter-isolated-valid7/37717は名前に反して旧8条件版で実行中のため、7条件成功の根拠にはしない。元handleを回収してから正しいsource差分をcopyし、検証する。元cwdの統合最終全8gate/17282も開始した。
 
 - footer独立7/20795は元handle terminal0。source828hashのうちscriptだけを8→7へ更新し、Rustは全8gateから不変、移したfar-gotoはaddress29へ保持する。旧8のisolated-valid7/37717はfar-goto1だけ不一致でterminal1、元JSONを別保存した。最終828hashと独立sourceの2Rustsource/新Rust2/新PTY7をworkspaceへ照合し、表示項目だけ[x]・CI追加と仕様を更新して先行commitする。統合全8gate17282と旧21群は表示commitの成功証拠として流用しない。
+
+- 表示先行commit e3783cd（8files）。範囲Exの統合全8gate17282は1750Rust/失敗0/ignore0・全8gateがterminal0。旧assert/依存/閾値/並列を保ち、永久29/7をCIへ追加した後、Source/C/scripts/manifestsと実entry41本の計792hashを固定。新address29/92639・footer7/26467と前回の全21群を元23handleで検証中。全て終わるまでproduction source編集・再buildを混ぜず、元handleを回収する。
+
+- 固定23群のうちIO/74755がterminal1。filter-input-failuresのNative g/^a/1!cat-noro|writeでpost診断assert(158)に失敗し、外部traceのbefore(termios内bytes)のJSON化がTypeErrorで失敗した。unexpected raw/metadata/logを別保存したが元post snapshotは未保存。raw全体には正しいE514→WARNING→E482→ACKがあり、遅い完了の仮説を調査する。元44を再試行して成功へ書き換えない。
+- supplemental遅延診断5161は、0msのNative/Rootとも成功、write故障処理へ400msを入れると両者とも元postに診断がなく同じassertで失敗。raw文字列ACK待ち案はNative成功/Root失敗（Rootはcell差分を出すためplain(raw)に句全体が連続しない）。画面decoderの最下行を検査するv2/20821は同じ400msのNative/Root双方で成功。旧10秒wait/全assert/全44/全キー/並列を保ち、画面位相の前置条件を足す候補44+遅延2を別script/別JSON/17751で検証中。workspace本体と旧source792hashはまだ不変。
+- 負semicolon例外の追加調査: :set noroを後続する1/71833は一致したが、:printの最初のfixtureはpreludeまで置換してfunctionをcommandへ渡すvoid。修正valid1/34052ではfollowingだけ差があり、NativeはE1247後の不正な現在行を次の範囲省略printへ継承してE16、Rootは安全に先頭行へ正規化してabcdefを表示する。通常29の成功へ含めず、範囲のみExの完了checkboxはまだ[ ]のままにし、以後のNormal操作による復帰を追加8/23013で確認する。Vimの不正cursorをCoreのPosへ直接入れず、Ex用の一時contextで継承を表現する方針を検討する。
+
+- 元23handleをすべて回収し、792hashは実行前後で不変。22群成功/IOだけ失敗。負context追加8/23013は1G対照だけ一致、j/k/h/l/Esc/C-L/空Insert後もNativeは負の現在行を継承してprintをE16にする。jの物理cursorもRootと異なる。CoreのPosを負数へ緩めて直すことはせず、追加直接print1を含めた永久9条件のscripts/pty-address-context.pyへ有効redを保持する（未実装marker、CI未登録、範囲移動checkbox[ ]は維持）。
+- IO候補17751は元44全対と遅延Native/Main2観測がterminal0。最終版observerとC supportは候補と等価な処理をworkspaceへ適用した。旧assert/元44/10秒wait/既存0.2秒pump/全数とキーを保持し、postの前に画面上のACK到達を待つ条件だけを加える。外部trace wrapperのJSON化失敗自体は修正せず記録を保持する。全8gate7647とIO修正候補25463を並行起動したため、25463はbuild中のdebug artifact混在を排除できず、最終固定本体での回帰成功としては数えない。元handleを完走回収した後に改めてfreezeし、IOだけを最終検証する。
+
+- IO修正候補25463は元handle terminal0、全8gate7647も1750Rust/失敗0/ignore0でterminal0。元freezeとの比較で変わったのはfilter observerとC supportの2fileだけで、runtime Rustと実entry41本は不変。しかしbuild中の中間profileを25463が使った可能性は記録し、これだけで最終固定本体の成功とはしない。最終793hash（pending context script1追加）を改めて固定し、IO全4script/26898と永久context9/45818を実行中。旧成功22群は同じruntime/entry41とそのままのscriptを使った証拠として保持し、変更した2fileを参照するIOだけを再検証する。新9は未修正なので8失敗/1対照成功を予測し、成功へ書き換えず最終レポートの残件にする。
+
+- 最終2のIO26898は元handle terminal0、永久context9/45818は予測通り8失敗/1G対照成功のterminal1。全jobを回収済みで実行中なし。792→793の差は未実装context script1追加だけ、元runtime41本は全23群と同じhashで不変。初回IOから変更した2fileはfilter observer/C supportに限り、他22群が参照するsource/entryは不変。最終監査はPARTIAL_ADDRESS_ONLY_CONTEXT_PENDING/verification_errors=[]/running=[]、残件8を別fieldに明示した。全8gate/1738独立footer/1750統合Rust・各初回失敗/void・同一snapshotの成功を照合し、未完了の項目を[x]へ変えずに基本実装の進捗をlocal commitする。

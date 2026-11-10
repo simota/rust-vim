@@ -4,7 +4,7 @@ use std::path::PathBuf;
 
 use rv_engine::{Editor, Effect, ExHandler, FileCommand, RegisterName};
 
-use crate::{RangeSpec, parse_next};
+use crate::{RangeSpec, parse_next_for_execution as parse_next};
 
 enum HistoryCount {
     Changes(usize),
@@ -176,6 +176,17 @@ impl Executor {
                         editor.preserve_ex_command_register();
                     }
                 })?;
+                input = remaining;
+                resolved.clear();
+                continue;
+            }
+            if command.implicit && command.arguments.is_empty() && command.terminator != Some('|') {
+                let range = crate::address::resolve_jump(editor, &command.range).inspect_err(
+                    |message| {
+                        editor.report_text_cursor_message(message.clone());
+                    },
+                )?;
+                editor.execute_address_jump(range.last);
                 input = remaining;
                 resolved.clear();
                 continue;

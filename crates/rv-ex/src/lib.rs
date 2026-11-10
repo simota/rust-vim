@@ -149,6 +149,8 @@ pub enum RangeSpec<'a> {
 pub struct ParsedCommand<'a> {
     pub range: RangeSpec<'a>,
     pub command: &'static CommandDef,
+    /// コマンド名の省略を、既定printの定義と区別する。
+    pub implicit: bool,
     pub force: bool,
     pub arguments: &'a str,
     /// 引数を切った文字。:sの特別結合はbar/commentがある場合は選ばない。
@@ -171,6 +173,7 @@ impl std::error::Error for ParseError {}
 struct Cursor<'a> {
     text: &'a str,
     at: usize,
+    saturate_line_numbers: bool,
 }
 impl<'a> Cursor<'a> {
     fn peek(&self) -> Option<char> {
@@ -213,7 +216,21 @@ impl<'a> Cursor<'a> {
                 self.take();
                 AddressBase::Last
             }
-            Some(c) if c.is_ascii_digit() => AddressBase::Line(self.number()?),
+            Some(c) if c.is_ascii_digit() => {
+                let line = if self.saturate_line_numbers {
+                    let mut line = 0u64;
+                    while let Some(c) = self.peek().filter(char::is_ascii_digit) {
+                        line = line
+                            .saturating_mul(10)
+                            .saturating_add(u64::from(c as u8 - b'0'));
+                        self.take();
+                    }
+                    line
+                } else {
+                    self.number()?
+                };
+                AddressBase::Line(line)
+            }
             Some('\'') => {
                 self.take();
                 let name = self
@@ -461,14 +478,18 @@ fn preliminary_command(input: &str) -> Option<&'static str> {
     } else {
         rest.bytes().take_while(u8::is_ascii_alphabetic).count()
     };
-    if rest.is_empty() || rest.starts_with('|') {
+    if rest.is_empty() || rest.starts_with(['|', '"']) {
         Some("print")
     } else {
         resolve_command(&rest[..end]).map(|command| command.name)
     }
 }
 fn range_prefix(input: &str) -> Result<RangeSpec<'_>, ParseError> {
-    let mut cursor = Cursor { text: input, at: 0 };
+    let mut cursor = Cursor {
+        text: input,
+        at: 0,
+        saturate_line_numbers: false,
+    };
     cursor.spaces();
     if cursor.peek() == Some(':') {
         cursor.take();
@@ -479,7 +500,22 @@ fn range_prefix(input: &str) -> Result<RangeSpec<'_>, ParseError> {
 
 /// 一つずつ解析できるため、後続コマンドのエラー前に成功した編集を保てる。
 pub fn parse_next(input: &str) -> Result<Option<(ParsedCommand<'_>, &str)>, ParseError> {
-    let mut cursor = Cursor { text: input, at: 0 };
+    parse_next_with_mode(input, false)
+}
+pub(crate) fn parse_next_for_execution(
+    input: &str,
+) -> Result<Option<(ParsedCommand<'_>, &str)>, ParseError> {
+    parse_next_with_mode(input, true)
+}
+fn parse_next_with_mode(
+    input: &str,
+    saturate_line_numbers: bool,
+) -> Result<Option<(ParsedCommand<'_>, &str)>, ParseError> {
+    let mut cursor = Cursor {
+        text: input,
+        at: 0,
+        saturate_line_numbers,
+    };
     cursor.spaces();
     if cursor.peek() == Some(':') {
         cursor.take();
@@ -499,7 +535,8 @@ pub fn parse_next(input: &str) -> Result<Option<(ParsedCommand<'_>, &str)>, Pars
         }
     }
     let name = &input[name_at..cursor.at];
-    let command = if name.is_empty() && range != RangeSpec::Default {
+    let implicit = name.is_empty();
+    let command = if implicit && (range != RangeSpec::Default || cursor.peek() == Some('|')) {
         resolve_command("print").expect("print definition")
     } else {
         resolve_command(name).ok_or(ParseError {
@@ -536,6 +573,7 @@ pub fn parse_next(input: &str) -> Result<Option<(ParsedCommand<'_>, &str)>, Pars
         ParsedCommand {
             range,
             command,
+            implicit,
             force,
             arguments,
             terminator,
@@ -546,7 +584,11 @@ pub fn parse_next(input: &str) -> Result<Option<(ParsedCommand<'_>, &str)>, Pars
 
 /// コマンド引数中の単一アドレスを解析し、未消費部分を返す。
 pub fn parse_address(input: &str) -> Result<(Address<'_>, &str), ParseError> {
-    let mut cursor = Cursor { text: input, at: 0 };
+    let mut cursor = Cursor {
+        text: input,
+        at: 0,
+        saturate_line_numbers: false,
+    };
     cursor.spaces();
     let address = cursor
         .address()?

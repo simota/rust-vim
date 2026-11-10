@@ -43,6 +43,8 @@ ssize_t write(int fd, const void *data, size_t length) {
         }
         if (strstr(mode, "write") || strstr(mode, "partial")) {
             record("write", "fail", length, path);
+            const char *delay = getenv("RV_TEST_FILTER_INPUT_DELAY_US");
+            if (delay && atoi(delay) > 0) usleep((useconds_t)atoi(delay));
             errno = ENOSPC;
             return -1;
         }

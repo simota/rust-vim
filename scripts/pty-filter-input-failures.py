@@ -45,7 +45,7 @@ def plain(raw):
     return re.sub(rb'\x1b\[[0-?]*[ -/]*[@-~]', b'', raw)
 
 
-def observe(case, signal_byte, native):
+def observe(case, signal_byte, native, input_delay_us=0):
     label, original, prelude, command = case[:4]
     fault = label.rsplit('|', 1)[1]
     warning_expected = len(case) == 4 or case[4]
@@ -73,7 +73,7 @@ def observe(case, signal_byte, native):
         process = subprocess.Popen(args + [str(source)], stdin=slave, stdout=slave,
                                    stderr=slave, preexec_fn=own_terminal,
                                    env={**os.environ, 'TERM': 'xterm-256color', 'LD_PRELOAD': str(LIBRARY),
-                                        'RV_TEST_FILTER_INPUT_FAULT': fault, 'RV_TEST_FILTER_INPUT_TRACE': str(Path(directory) / 'trace')})
+                                        'RV_TEST_FILTER_INPUT_FAULT': fault, 'RV_TEST_FILTER_INPUT_DELAY_US': str(input_delay_us), 'RV_TEST_FILTER_INPUT_TRACE': str(Path(directory) / 'trace')})
 
         def pump(duration):
             end = time.monotonic() + duration
@@ -134,6 +134,8 @@ def observe(case, signal_byte, native):
             if len(case) > 5 and case[5]:
                 os.write(master, case[5])
                 pump(1.1 if b'\x1b' in case[5] else .2)
+            # 故障処理はworker/OSの完了を待つ。固定時間だけで途中画面を採取しない。
+            wait(lambda: screen()['rows'][-1] == 'Press ENTER or type command to continue')
             post = screen()
             # hit-enterだけに応答し、通常状態へ余計な移動キーを入れない。
             if 'Press ENTER' in post['rows'][-1]:
@@ -217,4 +219,16 @@ assert len(rows) == 44
 assert not failures, failures
 print('Filter input: 44 Main/Native PTY pairs matched', flush=True)
 
+
+# 元44条件を保ち、書込み失敗の完了が遅いNative/Mainの観測も検証する。
+delayed = {}
+case = next(case for case in CASES if case[0] == 'g/^a/1!cat-noro|write')
+for key, native in [('native', True), ('rust', False)]:
+    delayed[key] = observe(case, b'', native, input_delay_us=400000)
+    assert bytes(delayed[key]['saved']) == TEXT and bytes(delayed[key]['source']) == TEXT
+for phase in ['post', 'acknowledged']:
+    assert delayed['native'][phase]['cursor'] == delayed['rust'][phase]['cursor']
+    assert normalized_rows(delayed['native'][phase], False, delayed['native']['calls']) == normalized_rows(delayed['rust'][phase], False, delayed['rust']['calls'])
+(ROOT / 'target/filter-input-failures-delayed-pty.json').write_text(json.dumps(delayed))
+print('Filter input: delayed Native/Main 2 observations matched', flush=True)
 _shim_directory.cleanup()

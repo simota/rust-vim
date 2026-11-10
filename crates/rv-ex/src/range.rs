@@ -30,6 +30,59 @@ pub fn resolve_range_with_current(
         lookup(&address.base, current)
     })
 }
+pub(super) fn resolve_jump_addresses(
+    range: &RangeSpec<'_>,
+    current: &mut usize,
+    last: usize,
+    mut lookup: impl FnMut(&crate::Address<'_>, usize) -> Result<usize, String>,
+) -> Result<ResolvedRange, String> {
+    let mut context = *current as i64;
+    let mut destination = context;
+    match range {
+        RangeSpec::Default => {}
+        RangeSpec::Whole => destination = last as i64,
+        RangeSpec::Addresses {
+            addresses,
+            separators,
+        } => {
+            for (index, address) in addresses.iter().enumerate() {
+                if index > 0 && separators[index - 1] == Separator::Semicolon {
+                    context = destination.min(last as i64);
+                    *current = context.max(0) as usize;
+                }
+                let base = match &address.base {
+                    AddressBase::Current => context,
+                    AddressBase::Last => last as i64,
+                    // Native getdigits saturates at LONG_MAX, also the no-address sentinel.
+                    AddressBase::Line(line) if *line >= i64::MAX as u64 => context,
+                    AddressBase::Line(line) => *line as i64,
+                    _ => lookup(address, context.max(0) as usize)? as i64,
+                };
+                destination = if let Some(initial) = address.search_offset {
+                    let found = base.saturating_add(initial).clamp(1, last as i64);
+                    found.saturating_add(address.offset.saturating_sub(initial))
+                } else {
+                    // Vim's signed LONG_MAX-lnum check also rejects positive offsets
+                    // from a negative semicolon context on the reference Linux build.
+                    if address.offset > 0 && address.offset >= i64::MAX.wrapping_sub(base) {
+                        return Err("E1247: Line number out of range".into());
+                    }
+                    base.saturating_add(address.offset)
+                };
+            }
+        }
+    }
+    if destination < 0 {
+        return Err("E16: Invalid range".into());
+    }
+    let destination = (destination as usize).min(last);
+    Ok(ResolvedRange {
+        first: destination,
+        last: destination,
+        current: *current,
+    })
+}
+
 pub(super) fn resolve_range_addresses(
     range: &RangeSpec<'_>,
     current: &mut usize,

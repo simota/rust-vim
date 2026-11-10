@@ -207,7 +207,7 @@
 
 - [x] 通常の範囲printとMoreへの移行（新Ex8、Main/Native21対。:%pの全行、単一行の本文cursor、字下げ/前位置、満杯行後の空行、全角の右端marker、E749、barのq取消/SPACE継続を検証。1718Rust/全8gate、新21を含む全19群を782file/実entry binary41本固定で成功。Moreのresize・任意global集約/ストリーム出力は引き続き未完了）
 - [x] More中のresizeと出力継続（元23+同寸法WINCH1+高さclip2の静的26対、global read/printの元8+幅/readonly/連続resize7の15対。Engine raw位置/所有行のjournal、View物理画面/window fraction/print開始cursor、TUI clip/実scroll/pending-wrap、file報告の省略とRoot SIGWINCHを検証。kernel通知と明示通知の二重送信を除き同寸法条件は保持。1736Rust/全8gate、788file/実binary41本固定で新41・旧19群の全21群成功。ほかの待機・任意read/filter混在は別の未完了項目に保持）
-- [ ] 範囲だけを入力したExの移動（Native :2は行移動だけ、Rootはprintと解釈して長い行でMoreになる。c9358bb後の診断で発見、Native ex_docmd.c:1962/ex_range_without_commandを参照）
+- [ ] 範囲だけを入力したExの移動（通常17+境界12のMain/Native29対と新Rust12は成功。単一/全体/逆順/EOF超過/0/semicolon/mark/search/comment、前位置mark保持とbarのprintを実装。ただし負semicolonのE1247後、次のprintやj/k/h/l/Esc/C-L/空InsertへNativeの不正な現在行が残る挙動は未実装。scripts/pty-address-context.pyの9対中8対が失敗し、1G対照だけ一致する有効redを保持。安全なCore Posとは別のEx contextでの継承が次の作業であり、この項目は閉じない）
 - [x] 大きい折返し行へ通常jで移動した後のfooter消去（完了済みEx入力を、同bufferの本文viewportが変わる再描画で消し、後続描画でも復活させない。1600/1760字の非scroll保持、1840/1841/4000字のscroll、遠方G、長い先頭行からの移動を新View2・Main/Native7対で検証。b019f24へ表示修正だけを入れた独立sourceで1738Rust/全8gateと新7対成功。Ex移動と統合後の全回帰は別の検証として保持）
 
 ### Exコマンド

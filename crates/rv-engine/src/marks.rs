@@ -2,6 +2,13 @@ use crate::{Editor, Mode};
 use rv_core::Pos;
 
 impl Editor {
+    pub fn execute_address_jump(&mut self, line: usize) {
+        self.set_cursor(Pos {
+            line: line.saturating_sub(1).min(self.buffer().line_count() - 1),
+            byte: 0,
+        });
+        self.execute_motion(crate::Motion::FirstNonBlank, None);
+    }
     pub fn mark(&self, name: char) -> Option<Pos> {
         if matches!(name, '\'' | '`') {
             return self.windows[self.active_window].context_marks[0];
