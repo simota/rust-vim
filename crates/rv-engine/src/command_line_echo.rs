@@ -21,6 +21,8 @@ fn display_grapheme(text: &str) -> Cow<'_, str> {
         Cow::Owned(format!("^{}", char::from(first as u8 ^ 0x40)))
     } else if ('\u{80}'..='\u{9f}').contains(&first) {
         Cow::Owned(format!("<{:02x}>", u32::from(first)))
+    } else if crate::Ambiwidth::Single.width(text) == 0 {
+        Cow::Owned(format!(" {text}"))
     } else {
         Cow::Borrowed(text)
     }
@@ -30,6 +32,23 @@ fn display_width(text: &str, ambiwidth: crate::Ambiwidth) -> usize {
         .map(|glyph| ambiwidth.width(&display_grapheme(glyph)))
         .sum()
 }
+fn display_position(
+    text: &str,
+    mut position: usize,
+    columns: u16,
+    ambiwidth: crate::Ambiwidth,
+) -> usize {
+    let columns = usize::from(columns).max(1);
+    for grapheme in text.graphemes(true) {
+        let displayed = display_grapheme(grapheme);
+        let width = ambiwidth.width(&displayed);
+        if position % columns + width > columns && matches!(displayed, Cow::Borrowed(_)) {
+            position += 1;
+        }
+        position += width;
+    }
+    position
+}
 impl CommandLineEcho {
     fn put(&mut self, text: &str, columns: u16) {
         for grapheme in text.graphemes(true) {
@@ -38,20 +57,65 @@ impl CommandLineEcho {
             if width == 0 {
                 break;
             }
+            let columns = usize::from(columns).max(1);
+            if self.position % columns + width > columns {
+                if matches!(displayed, Cow::Owned(_)) {
+                    for c in displayed.chars() {
+                        self.put(c.encode_utf8(&mut [0; 4]), columns as u16);
+                    }
+                    continue;
+                }
+                let column = self.position;
+                if self
+                    .cells
+                    .last()
+                    .is_some_and(|cell| cell.column + cell.width > column)
+                {
+                    self.cells
+                        .retain(|cell| cell.column + cell.width <= column || cell.column > column);
+                }
+                let needs_sort = self.cells.last().is_some_and(|cell| cell.column > column);
+                self.cells.push(CommandLineEchoCell {
+                    column,
+                    text: ">".into(),
+                    width: 1,
+                });
+                if needs_sort {
+                    self.cells.sort_by_key(|cell| cell.column);
+                }
+                self.position += 1;
+            }
             let start = self.position;
             let end = start + width;
-            if end <= usize::from(columns) {
+            if self
+                .cells
+                .last()
+                .is_some_and(|cell| cell.column + cell.width > start)
+            {
                 self.cells
                     .retain(|cell| cell.column + cell.width <= start || cell.column >= end);
-                self.cells.push(CommandLineEchoCell {
-                    column: start,
-                    text: displayed.into_owned(),
-                    width,
-                });
+            }
+            let needs_sort = self.cells.last().is_some_and(|cell| cell.column > start);
+            self.cells.push(CommandLineEchoCell {
+                column: start,
+                text: displayed.into_owned(),
+                width,
+            });
+            if needs_sort {
+                self.cells.sort_by_key(|cell| cell.column);
             }
             self.position = end;
         }
-        self.cells.sort_by_key(|cell| cell.column);
+    }
+    pub fn rows(&self, columns: u16) -> usize {
+        let last = self
+            .cells
+            .iter()
+            .map(|cell| cell.column + cell.width)
+            .max()
+            .unwrap_or(0)
+            .saturating_sub(1);
+        self.cursor.unwrap_or(0).max(last) / usize::from(columns).max(1) + 1
     }
     pub fn snapshot(prompt: &str, text: &str, columns: u16) -> Self {
         Self::snapshot_with_ambiwidth(prompt, text, columns, crate::Ambiwidth::Single)
@@ -85,7 +149,8 @@ impl CommandLineEcho {
             .position
             .saturating_sub(display_width(&command[redraw..start], self.ambiwidth));
         if silent {
-            self.position += display_width(&command[redraw..], self.ambiwidth);
+            self.position = (self.position + display_width(&command[redraw..], self.ambiwidth))
+                % usize::from(columns).max(1);
         } else {
             self.put(&command[redraw..], columns);
             self.cursor = Some(self.position);
@@ -108,9 +173,43 @@ impl Editor {
                 .command_line_cursor
                 .unwrap_or(command.len())
                 .min(command.len());
-            display_width(self.command_line_prompt(), self.ambiwidth())
-                + display_width(&command[..byte], self.ambiwidth())
+            display_position(
+                &command[..byte],
+                display_width(self.command_line_prompt(), self.ambiwidth()),
+                self.cols,
+                self.ambiwidth(),
+            )
         })
+    }
+    fn current_command_line_rows(&self) -> usize {
+        let Some(command) = self.command_line.as_ref() else {
+            return 1;
+        };
+        self.command_line_echo.as_ref().map_or_else(
+            || {
+                display_position(
+                    command,
+                    display_width(self.command_line_prompt(), self.ambiwidth()),
+                    self.cols,
+                    self.ambiwidth(),
+                ) / usize::from(self.cols).max(1)
+                    + 1
+            },
+            |echo| echo.rows(self.cols),
+        )
+    }
+    pub fn command_line_display_rows(&self) -> usize {
+        if self.command_line.is_none() {
+            return 1;
+        }
+        self.command_line_rows
+            .max(self.current_command_line_rows())
+            .min(usize::from(self.rows).max(1))
+    }
+    fn update_command_line_rows(&mut self) {
+        if self.command_line.is_some() {
+            self.command_line_rows = self.command_line_display_rows();
+        }
     }
     pub(super) fn sync_command_line_cursor(&mut self) {
         if self.command_line.is_some() && self.command_line_cursor.is_some() {
@@ -122,6 +221,7 @@ impl Editor {
                 }
             }
         }
+        self.update_command_line_rows();
     }
 
     pub fn command_line_echo(&self) -> Option<&CommandLineEcho> {
@@ -132,7 +232,31 @@ impl Editor {
         self.command_line.is_none().then_some(())?;
         self.command_line_echo.as_ref()
     }
+    pub(super) fn finish_wrapped_command_line(&mut self, scroll: usize) {
+        if scroll == 0 {
+            return;
+        }
+        self.command_line_echo = None;
+        self.mark_wrapped_file_read(scroll);
+        if self.history_output.is_none()
+            && self.pending_load.is_none()
+            && self.pending_save.is_none()
+            && self.pending_shell.is_none()
+            && self.pending_readonly.is_none()
+            && self.pending_ex.is_none()
+            && let Some(message) = self.message.clone()
+        {
+            self.show_output(vec![message]);
+        }
+        if let Some(output) = self.history_output.as_mut() {
+            output.command_line_scroll = scroll;
+        }
+    }
     pub(super) fn complete_command_line_echo(&mut self) {
+        if self.command_line_display_rows() > 1 {
+            self.command_line_echo = None;
+            return;
+        }
         if self.command_line_echo.is_none() {
             self.command_line_echo = Some(CommandLineEcho::snapshot_with_ambiwidth(
                 self.command_line_prompt(),
@@ -157,6 +281,7 @@ impl Editor {
         } else {
             None
         };
+        self.update_command_line_rows();
     }
     pub(super) fn prepare_command_line_echo(&mut self) {
         if self.input_silent
@@ -177,6 +302,7 @@ impl Editor {
         }
     }
     pub(super) fn resize_command_line_echo(&mut self) {
+        self.command_line_rows = 1;
         if self.input_silent {
             if let Some(echo) = self.command_line_echo.as_mut() {
                 echo.cells.clear();
@@ -203,6 +329,31 @@ impl Editor {
             && let Some(echo) = self.command_line_echo.as_mut()
         {
             echo.remove_register_prompt();
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::CommandLineEcho;
+
+    #[test]
+    fn overwriting_stale_cells_at_a_wide_boundary_keeps_one_cell_per_position() {
+        let mut echo = CommandLineEcho::snapshot(":", &"x".repeat(100), 80);
+        echo.position = 79;
+        echo.put("界Y", 80);
+        assert!(
+            echo.cells
+                .windows(2)
+                .all(|pair| pair[0].column + pair[0].width <= pair[1].column)
+        );
+        for (column, text, width) in [(79, ">", 1), (80, "界", 2), (82, "Y", 1), (83, "x", 1)] {
+            let cell = echo
+                .cells
+                .iter()
+                .find(|cell| cell.column == column)
+                .unwrap();
+            assert_eq!((cell.text.as_str(), cell.width), (text, width));
         }
     }
 }

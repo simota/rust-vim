@@ -581,14 +581,17 @@ impl Editor {
                     }
                 }
                 Key::Enter | Key::Char('\n') => {
+                    let scroll = self.command_line_display_rows().saturating_sub(1);
                     self.restore_search_origin();
                     self.complete_command_line_echo();
                     let command = self.command_line.take().expect("command line");
                     if let Some(input) = self.search_input.take() {
                         self.complete_search_input(&command, input);
+                        self.finish_wrapped_command_line(scroll);
                         return Vec::new();
                     }
-                    let effects = self.execute_ex(&command);
+                    let effects = self.execute_ex(command.trim_start_matches([' ', '\t']));
+                    self.finish_wrapped_command_line(scroll);
                     if !command.is_empty()
                         && self.command_line_typed
                         && !self.preserve_ex_command_register
@@ -606,7 +609,11 @@ impl Editor {
                         self.search_input = None;
                         self.pending_change = None;
                     } else if self.command_line_cursor.is_none() {
-                        command.pop();
+                        let start = command
+                            .grapheme_indices(true)
+                            .next_back()
+                            .map_or(0, |(byte, _)| byte);
+                        command.truncate(start);
                         command_cursor = command.len();
                         echo_redraw = true;
                     } else if command_cursor > 0 {

@@ -145,7 +145,9 @@ pub(super) fn execute_set(
         {
             (prefix, name, def)
         } else {
-            return Err(format!("不明なオプションです: {raw_name}"));
+            let message = format!("E518: Unknown option: {raw}");
+            editor.report_text_cursor_message(message.clone());
+            return Err(message);
         };
         let suffix = &word[split..];
         let old = if target == rv_engine::OptionTarget::Global {

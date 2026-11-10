@@ -110,6 +110,15 @@ def observe(case, signal_byte, native):
             wait(lambda: original.split(b'\n')[0] in plain(raw) and not termios.tcgetattr(slave)[3] & termios.ISIG)
             os.write(master, prelude)
             pump(.2)
+            prepared_source = original
+            if b':w\r' in prelude:
+                assert prelude in (PRELUDE, b'3jxxx:w\r:set ro\r')
+                prepared_lines = original.splitlines(keepends=True)
+                prepared_row = 3 if prelude.startswith(b'3j') else 0
+                prepared_lines[prepared_row] = prepared_lines[prepared_row][3:]
+                prepared_source = b''.join(prepared_lines)
+            wait(lambda: source.read_bytes() == prepared_source)
+            assert source.read_bytes() == prepared_source
             original = source.read_bytes()
             offset = len(raw)
             start = time.monotonic()
@@ -206,3 +215,39 @@ for case in CASES:
 assert len(rows) == 44
 assert not failures, failures
 print('History report: 44 Main/Native PTY pairs matched', flush=True)
+
+# 前置saveを遅らせても、元のreadonly観測区間と全画面を保つ。
+with tempfile.TemporaryDirectory(prefix='rv-history-prelude-shim-') as shim_directory:
+    library = Path(shim_directory) / 'delay.so'
+    subprocess.run(['cc', '-shared', '-fPIC', '-Wall', '-Wextra', '-Werror',
+                    str(ROOT / 'crates/rust-vim/tests/support/history_save_delay.c'),
+                    '-ldl', '-o', str(library)], check=True)
+    controlled = {}
+    controlled_output = ROOT / 'target/history-report-prelude-pty.json'
+    environment_keys = ['LD_PRELOAD', 'RV_TEST_HISTORY_SAVE_DELAY_TRACE']
+    previous_environment = {key: os.environ.get(key) for key in environment_keys}
+    case = next(case for case in CASES if case[0] == 'ex-number')
+    try:
+        os.environ['LD_PRELOAD'] = str(library)
+        for name, native in [('native', True), ('rust', False)]:
+            trace_path = Path(shim_directory) / (name + '.trace')
+            os.environ['RV_TEST_HISTORY_SAVE_DELAY_TRACE'] = str(trace_path)
+            controlled[name] = observe(case, b'\x03', native)
+            controlled[name]['delay_trace'] = trace_path.read_text()
+            controlled_output.write_text(json.dumps(controlled))
+            stages = [line.split(maxsplit=3) for line in controlled[name]['delay_trace'].splitlines()]
+            assert [row[0] for row in stages] == ['begin', 'end']
+            assert stages[0][1] == stages[1][1]
+            assert float(stages[1][2]) - float(stages[0][2]) >= .35
+            assert bytes(controlled[name]['source']) == b'def\nnext\n'
+        controlled['differences'] = [key for key in ['during', 'post', 'acknowledged', 'saved', 'source', 'exit', 'restored']
+                                     if controlled['native'][key] != controlled['rust'][key]]
+        controlled_output.write_text(json.dumps(controlled))
+        assert not controlled['differences'], controlled['differences']
+        print('History report prelude: 2 delayed saves, full screens and terminal restorations matched', flush=True)
+    finally:
+        for key, value in previous_environment.items():
+            if value is None:
+                os.environ.pop(key, None)
+            else:
+                os.environ[key] = value

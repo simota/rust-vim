@@ -201,7 +201,7 @@
 - [x] `rv-ex`: `|` で分割できるかをコマンドごとに表で持つ
 - [x] `rv-engine`: `ExHandler` traitの定義と、実行ファイルからの注入
 - [x] M1の仮の入口をExパーサへ置き換える
-- [ ] 長いExコマンド行の折返し（80列で`:set `+80空白+`report=2`を入力するとNativeは2行でcursor13/23、Rootは1行でcursor79/23。取消/保存/端末復元は成功するが入力画面が不一致。進捗のnext-long-commandへ実本体観測を保存。M3の通常入力/実行・編集/履歴・Unicode/width/resizeを検証して修正する）
+- [x] 長いExコマンド行の折返し（元の80×24 `:set `+80空白+`report=2`は両者cursor13/23で一致。79/80/81/93/159/160cell、編集/履歴、全角/結合文字、画面超過とLeft、silent、成功/取消、短長E518/E492/print/read、20/40/120列/実SIGWINCH/高さ変更をMain/Native37対の全画面/cursor/保存/元file/端末復元で検証。Engine9/Ex3/View9、1707Rust/全8gateと旧15群が同一の固定本体で成功。任意の長い出力とread/filter混在・幅/resize全組合せは下記のファイルMVP等で引き続き未完了）
 
 ### Exコマンド
 

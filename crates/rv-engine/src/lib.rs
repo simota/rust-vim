@@ -352,6 +352,8 @@ pub enum Effect {
 pub struct Editor {
     screen_redraw_generation: u64,
     command_line_redraw_generation: u64,
+    command_line_rows: usize,
+    wrapped_file_read_scroll: usize,
     screen_geometry_generation: u64,
     options: options::Options,
     buffer_options: std::collections::HashMap<BufferId, options::OptionValues>,
@@ -478,6 +480,8 @@ impl Default for Editor {
         Self {
             screen_redraw_generation: 0,
             command_line_redraw_generation: 0,
+            command_line_rows: 1,
+            wrapped_file_read_scroll: 0,
             screen_geometry_generation: 0,
             ex_handler: None,
             pending_readonly: None,

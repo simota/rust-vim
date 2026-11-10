@@ -148,7 +148,12 @@ fn render_history_output(editor: &Editor, frame: &mut Frame) {
     if cols == 0 || rows == 0 {
         return;
     }
-    let shift = output.shown().min(usize::from(rows));
+    let padding = output
+        .minimum_scroll()
+        .min(usize::from(rows - 1))
+        .saturating_sub(output.shown());
+    let prompt_row = rows - 1 - padding as u16;
+    let shift = (output.shown() + padding).min(usize::from(rows));
     for row in 0..usize::from(rows) {
         for col in 0..cols {
             let cell = if row + shift < usize::from(rows) {
@@ -162,15 +167,15 @@ fn render_history_output(editor: &Editor, frame: &mut Frame) {
             frame.set_cell(col, row as u16, cell);
         }
     }
-    let capacity = usize::from(rows.saturating_sub(1));
+    let capacity = usize::from(prompt_row);
     let start = output.shown().saturating_sub(capacity);
     let first_row = capacity - (output.shown() - start);
     for (index, line) in output.lines()[start..output.shown()].iter().enumerate() {
         render_history_line(frame, (first_row + index) as u16, line, editor.ambiwidth());
     }
     let prompt = output.prompt();
-    render_history_line(frame, rows - 1, prompt, editor.ambiwidth());
-    frame.set_cursor(Some(((prompt.width() as u16).min(cols - 1), rows - 1)));
+    render_history_line(frame, prompt_row, prompt, editor.ambiwidth());
+    frame.set_cursor(Some(((prompt.width() as u16).min(cols - 1), prompt_row)));
     frame.set_cursor_base_style(Style::Normal);
 }
 fn render_history_line(frame: &mut Frame, row: u16, line: &str, ambiwidth: rv_engine::Ambiwidth) {
@@ -281,7 +286,7 @@ fn render_status(editor: &Editor, frame: &mut Frame) {
         echo
     });
     if let Some(echo) = editor.command_line_echo().or(command_echo.as_ref()) {
-        render_command_line_echo(echo, frame);
+        render_command_line_echo(echo, frame, editor.command_line_display_rows());
         return;
     }
     let status = editor.message().map(|message| {
@@ -350,28 +355,53 @@ fn render_status(editor: &Editor, frame: &mut Frame) {
             frame.set_cursor(Some((col.min(cols - 1), row)));
         }
     } else if let Some(echo) = editor.completed_command_line_echo() {
-        render_command_line_echo(echo, frame);
+        render_command_line_echo(echo, frame, 1);
     }
     if editor.filter_preparation_is_pending() && cols > 0 && rows > 0 {
         frame.set_cursor(Some((0, rows - 1)));
     }
 }
 
-fn render_command_line_echo(echo: &CommandLineEcho, frame: &mut Frame) {
+fn render_command_line_echo(echo: &CommandLineEcho, frame: &mut Frame, reserved: usize) {
     let (cols, rows) = frame.dimensions();
-    if cols > 0 && rows > 0 {
-        let row = rows - 1;
-        for cell in &echo.cells {
-            if cell.column + cell.width <= usize::from(cols) {
-                let col = cell.column as u16;
-                frame.set_cell(col, row, Cell::new(&cell.text, cell.width as u16));
-                for offset in 1..cell.width {
-                    frame.set_cell(col + offset as u16, row, Cell::new("", 0));
-                }
+    if cols == 0 || rows == 0 {
+        return;
+    }
+    let reserved = reserved.min(usize::from(rows)).max(1);
+    let shift = reserved - 1;
+    if shift > 0 {
+        for row in 0..usize::from(rows) {
+            for col in 0..cols {
+                let cell = if row + shift < usize::from(rows) {
+                    frame
+                        .cell(col, (row + shift) as u16)
+                        .cloned()
+                        .unwrap_or_default()
+                } else {
+                    Cell::default()
+                };
+                frame.set_cell(col, row as u16, cell);
             }
         }
-        if let Some(column) = echo.cursor {
-            frame.set_cursor(Some((column.min(usize::from(cols - 1)) as u16, row)));
+    }
+    let start_row = usize::from(rows) - reserved;
+    let capacity = reserved * usize::from(cols);
+    for cell in &echo.cells {
+        if cell.column + cell.width >= capacity {
+            continue;
         }
+        let row = start_row + cell.column / usize::from(cols);
+        let col = (cell.column % usize::from(cols)) as u16;
+        if row < usize::from(rows) && usize::from(col) + cell.width <= usize::from(cols) {
+            frame.set_cell(col, row as u16, Cell::new(&cell.text, cell.width as u16));
+            for offset in 1..cell.width {
+                frame.set_cell(col + offset as u16, row as u16, Cell::new("", 0));
+            }
+        }
+    }
+    if let Some(column) = echo.cursor {
+        let column = column.min(capacity - 1);
+        let row = start_row + column / usize::from(cols);
+        frame.set_cursor(Some(((column % usize::from(cols)) as u16, row as u16)));
     }
 }

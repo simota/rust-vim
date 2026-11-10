@@ -13,6 +13,15 @@ struct Pending {
     buffer: BufferId,
     epoch: u64,
 }
+struct CommandScreen {
+    body: Frame,
+    before: Buffer,
+    scroll: usize,
+    viewport: (usize, usize),
+    metrics: TextMetrics,
+    buffer: BufferId,
+    epoch: u64,
+}
 struct Active {
     body: Frame,
     logical: Frame,
@@ -312,6 +321,7 @@ pub(super) struct ScreenCache {
     changes: Option<LineChanges>,
     buffer: Option<BufferId>,
     pending: Option<Pending>,
+    command: Option<CommandScreen>,
     active: Option<Active>,
 }
 fn buffer_id(e: &Editor) -> BufferId {
@@ -431,6 +441,47 @@ impl ScreenCache {
             return;
         }
         let changes = self.changes.take();
+        if e.command_line().is_some() {
+            let scroll = e.command_line_display_rows() - 1;
+            if scroll == 0 {
+                self.command = None;
+            } else if self.command.as_ref().is_none_or(|command| {
+                command.scroll != scroll
+                    || command.viewport != viewport
+                    || command.metrics != metrics
+                    || command.buffer != id
+                    || command.epoch != epoch
+                    || command.body.dimensions() != frame.dimensions()
+                    || command.before.version() != e.presentation_buffer().version()
+            }) {
+                // cmdlineのscrollはviewportを変えないが、後続readはこの行対応を使う。
+                self.command = Some(CommandScreen {
+                    body: frame.clone(),
+                    before: Buffer::from_snapshot(e.presentation_buffer().snapshot()),
+                    scroll,
+                    viewport,
+                    metrics,
+                    buffer: id,
+                    epoch,
+                });
+            }
+        } else if e.wrapped_file_read_scroll() == 0 {
+            self.command = None;
+        } else if let Some(changes) = changes
+            && let Some(command) = self.command.take()
+            && command.scroll == e.wrapped_file_read_scroll()
+        {
+            self.pending = Some(Pending {
+                body: command.body,
+                before: command.before,
+                changes,
+                scroll: command.scroll,
+                viewport: command.viewport,
+                metrics: command.metrics,
+                buffer: command.buffer,
+                epoch: command.epoch,
+            });
+        }
         if let Some(pending) = self.pending.take() {
             self.active = None;
             if pending.buffer == id

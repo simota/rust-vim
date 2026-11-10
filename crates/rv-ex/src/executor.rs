@@ -121,6 +121,11 @@ impl Executor {
                     if let Ok(range) = crate::range_prefix(input) {
                         crate::address::resolve(editor, &range)?;
                     }
+                    if error.message == "未対応のExコマンドです" {
+                        let message = format!("E492: Not an editor command: {input}");
+                        editor.report_text_cursor_message(message.clone());
+                        return Err(message);
+                    }
                     return Err(error.to_string());
                 }
             };

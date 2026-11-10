@@ -179,6 +179,18 @@ impl Editor {
         self.message = None;
         Ok(Vec::new())
     }
+    pub fn wrapped_file_read_scroll(&self) -> usize {
+        self.wrapped_file_read_scroll
+    }
+    pub(super) fn mark_wrapped_file_read(&mut self, scroll: usize) {
+        if self
+            .pending_load
+            .as_ref()
+            .is_some_and(|pending| pending.after.is_some())
+        {
+            self.wrapped_file_read_scroll = scroll;
+        }
+    }
     pub(super) fn read_command(
         &mut self,
         path: Option<PathBuf>,
@@ -245,16 +257,17 @@ impl Editor {
                     loaded.text.split('\n').count()
                 };
                 let read_report = (self.global_read_report_active()
-                    || self.readonly_read_report.is_some())
-                .then(|| {
-                    format!(
-                        "\"{}\"{} {}L, {}B",
-                        pending.path.display(),
-                        if self.readonly() { " [readonly]" } else { "" },
-                        count,
-                        loaded.meta.as_ref().map_or(0, |meta| meta.len)
-                    )
-                });
+                    || self.readonly_read_report.is_some()
+                    || self.wrapped_file_read_scroll > 0)
+                    .then(|| {
+                        format!(
+                            "\"{}\"{} {}L, {}B",
+                            pending.path.display(),
+                            if self.readonly() { " [readonly]" } else { "" },
+                            count,
+                            loaded.meta.as_ref().map_or(0, |meta| meta.len)
+                        )
+                    });
                 self.prepare_global_file_read();
                 let before = self.windows[pending.window].cursor;
                 self.record_read_eol(
@@ -338,6 +351,8 @@ impl Editor {
                     if let Some(readonly) = self.readonly_read_report.as_mut() {
                         readonly.complete = true;
                         self.readonly_history_lines = Some(vec![report]);
+                    } else if self.wrapped_file_read_scroll > 0 && self.global.is_none() {
+                        self.report_text_cursor_message(report);
                     } else {
                         self.record_global_file_read_message(report);
                     }
