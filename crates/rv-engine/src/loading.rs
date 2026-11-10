@@ -333,6 +333,7 @@ impl Editor {
                 self.set_cursor(cursor);
                 self.message = None;
                 if let Some(report) = read_report {
+                    self.record_global_file_read_complete(pending.buffer);
                     if let Some(readonly) = self.readonly_read_report.as_mut() {
                         readonly.complete = true;
                         self.readonly_history_lines = Some(vec![report]);

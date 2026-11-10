@@ -2,6 +2,10 @@
 
 ## 現在
 
+readonly global file readの件数報告を修正（基点08da5cc、ACK表示は未完了）。通常のfilename報告付きreadの成功をGlobalFrameへbuffer付きで記録し、global終端で正味行数とreportから報告を選ぶ。診断付きも同じ閾値/単複数形を使う。新Ex1は通常/診断付き×閾値6値×挿入1〜4行×後続delete有無の96条件で成功。全8gate37043は1597Rust/失敗0/ignore0、元15対29707・正味15対51888・旧意味回帰4本74741・旧描画3本24266は全て元handle terminal0。元15のduring/postは全て一致し、正味15は全phaseが一致。元の全15条件/全phaseをassertするscripts/pty-global-read-report.pyを追加し、93701は予測どおり1行read/報告省略のACK後4条件でterminal1。Native送信列の欠落は独立ANSI再生23本文行とCtrl-L復元67911で確認し、Core本文/保存は変えない。監査はVERIFIED_GLOBAL_READ_LINE_REPORT_WITH_ACK_RESIDUAL/errors=[]/running=[]、residual_ack=4。source688/binary40、旧494testfile、Core/View/Main、依存/既存CI/人待ち/既知差異/既存checklistを保持した。新scriptのCI登録と4条件の表示状態を含む未完了項目を[ ]で1件追加。global read全体・混在コマンド/途中中断・readonlyでないread・長い出力/resize・その他report/診断・ファイルMVP/M3-M5/latest clean clone releaseは未完了。全goal active/PARTIAL、性能/fuzzの新計測とは数えない。
+
+前段（08da5cc、通常readonly置換の可変report）:
+
 通常readonly置換の可変reportを検証完了（基点cf11c7c）。閾値だけでなく手入力/生成入力・変更行数で判定し、単複数形、globalの報告省略時ACKと外側command、SIGINT時の本文未適用先頭行の件数を修正した。元Main180対/83差を保存し、同じ180対は通常/INT/QUITのduring/post/ACK全rows/cursor・保存/元file/端末復元が一致した。新Rust2は通常72+中断72の144条件で成功。source686/binary40固定の最新全8gate51466は1596Rust/失敗0/ignore0、新180の62002、意味回帰8本17990、描画回帰6本49803は全て元handle terminal0。旧readonly60/置換963/確認480/global969/Normal1288/mapping591/silent14、旧置換30/filter80/read-filter24/history44等を再確認した。最終監査はPASSED_READONLY_SUBSTITUTE_REPORT_COMPONENT_GATES/errors=[]/pending=[]。既存492testfile・Core/View/Main全source・option inline・依存/人待ち/既知差異/CI元行順序/既存checklist項目を保持し、確認済みの通常readonly置換項目だけを1件追加した。確認付き/改行置換/join/print/bar等の可変report・readonlyでない置換・global read/shell read・長い出力/resize・その他診断/ファイルMVP/M3-M5/latest clean clone releaseは未完了。global readの独立15対には10画面差があり、次の残件として保持した。全goal active/PARTIAL。性能/fuzzの新計測とは数えない。
 
 前段（cf11c7c、短い置換filterの可変report）:
@@ -4266,3 +4270,14 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - 3751の基点Main180対はterminal1、83対で差があり、/tmp/rust-vim-readonly-sub-report-red180.jsonへ保存した。実行中のMain hashはcf11c7cの保存済みbinaryと完全一致し、Rust package testだけを先に進め、Mainのbuildは180完走後に行った。最新62002は同じ全入力の180対を保ってterminal0。本文の期待値も通常/QUITはa→A、INTは原文のままと独立にassertする。
 - 最新gate51466は全8gate/1596Rust、正式semantic17990は8本（readonly置換60、置換963、確認480、global969、Normal1288、mapping591、silent14、report設定35）、ui49803は6本（旧置換30、確認、silent21、filter80、read/filter24、history44）を全て元handle terminal0で完走。監査対象source686/binary40は/tmp/rust-vim-readonly-sub-report-frozen.json、監査は/tmp/rust-vim-readonly-sub-report-audit.py/.json。errors=[]/pending=[]、旧492testfile全byte、Core/View/Mainとoption inline、依存/人待ち/既知差異、CI元行順序と既存checklist全行を保持する。
 - bash -n scripts/ci.shと新PythonのAST parseも成功。local/effective hooksPath未設定、有効default hookなし、既存identityを確認し、hooks/configは変更しない。次は上記15対で見つけたglobal readの件数報告とACK後画面を切り分ける。全goalはactive/PARTIALのまま。
+
+- global readの新unit最初の48条件はglobal-read-report-unit-redで通常report=0/count1のfilenameのみ対1 more lineを有効redとして保存し、unit-greenで成功。追加後のunit96はE54のbar取消を期待していないfixtureで失敗した。global-read-diag-tailのsilent! headlessは後続deleteを実行するが、global-read-diag-tail-ptyは通常入力で両者ともreadのみ/6行保存となり、E54でbarを止める既存仕様を確認した。全96入力を保持し、診断付きの正味件数と本文をこの実端末観測へ合わせたunit96-native-fixedはterminal0。
+
+
+### readonly global read件数報告と残るACK表示
+
+- /tmp/rust-vim-global-read-report-red15.jsonに元15/10画面差を保持した。global-read-report-unit-redは通常read/report0/count1でfilenameのみ対1 more lineの有効red（51296 terminal101）。unit96-native-fixedは96条件terminal0。診断付きのbar取消は19668 terminal0の実端末を正とし、silent! headlessの後続実行とは区別する。
+- 最新全8gate37043は1597Rust。元15の29707はduring/post全一致・ACK4差、正味15の51888は全phase一致。正式semantic74741はreadonly read/filter102・global969・filename診断bar・readonly置換60の4本、ui24266は旧read/filter24・診断read36・readonly置換report180の3本を全て元handle terminal0で完走した。
+- 新scripts/pty-global-read-report.pyは元の15設定/入力と全phase比較を保持し、保存本文も独立にassertする。93701 terminal1はreport=1/2/3/10かつ1行readのacknowledged.rowsだけの4差。assertを外さず、CI登録と表示状態の再現を未完了として残す。strict scriptを追加した後のfreeze追記は新しい未解決回帰のhashだけで、全8gateと回帰が使ったcompiled source/binaryは不変。
+- /tmp/rust-vim-global-read-ansi-replay.py/.jsonはvt100とは独立にNativeの制御列を再生し、全23本文行が一致した。NativeはACK後のCSI 2 Lからabcdef/addedだけを描き、nextを送らない。global-read-redraw-probe（67911 terminal0）ではCtrl-LでNative/Rootともabcdef/added/next/lastへ戻る。保存は最初から一致しており、Coreへ見かけの欠落を反映しない。
+- /tmp/rust-vim-global-read-report-frozen.jsonとaudit.py/.jsonはsource688/binary40・旧494testfile・Core/View/Main/依存/既存CI/人待ち/既知差異・既存checklist全行を保持する。監査statusはVERIFIED_GLOBAL_READ_LINE_REPORT_WITH_ACK_RESIDUALであり、global read全体の完了ではない。次は厳密15条件のACK4差と後続操作/再描画の表示状態を解決し、このscriptをCIへ追加する。全goal active/PARTIAL。

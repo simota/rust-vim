@@ -17,6 +17,7 @@ pub(super) struct GlobalFrame {
     history_background: Option<crate::readonly_warning::ReadonlyPreview>,
     history_warning: bool,
     history_interrupted: bool,
+    file_read_complete: bool,
 }
 impl Editor {
     pub fn global_is_active(&self) -> bool {
@@ -120,6 +121,7 @@ impl Editor {
             history_background: None,
             history_warning: false,
             history_interrupted: false,
+            file_read_complete: false,
         });
         self.input.prepend_action(InputAction::GlobalStep);
         self.input_scheduled = true;
@@ -161,7 +163,7 @@ impl Editor {
                     frame.substituted_lines,
                 )
             });
-            let history = (
+            let mut history = (
                 frame.history_background.take(),
                 std::mem::take(&mut frame.history_messages),
                 frame.history_warning,
@@ -169,23 +171,30 @@ impl Editor {
             );
             let line_delta =
                 self.buffers[frame.buffer].line_count() as isize - frame.original_lines as isize;
+            let file_read_complete = frame.file_read_complete;
             let read_report = self
                 .readonly_read_report
                 .as_ref()
                 .is_some_and(|report| report.complete);
+            let line_report = (file_read_complete
+                && !report.as_ref().is_some_and(|(_, changes, lines)| {
+                    self.substitute_report_message(*changes, *lines, false, false)
+                        .is_some()
+                }))
+            .then(|| self.global_read_line_delta_report(line_delta))
+            .flatten();
             self.cancel_global();
             if read_report {
-                if line_delta.unsigned_abs() > 2 {
+                if let Some(message) = line_report {
                     self.readonly_history_lines
                         .get_or_insert_with(Vec::new)
-                        .push(format!(
-                            "{} {} lines",
-                            line_delta.unsigned_abs(),
-                            if line_delta > 0 { "more" } else { "fewer" }
-                        ));
+                        .push(message);
                 }
                 self.message_acknowledgement = Some(crate::MessageAcknowledgement::Continue);
                 return Vec::new();
+            }
+            if let Some(message) = line_report {
+                history.1.push(message);
             }
             if let Some((Some(background), changes, lines)) = report {
                 if let Some(message) = self.substitute_report_message(changes, lines, false, false)
@@ -232,6 +241,20 @@ impl Editor {
             }
             self.message = Some(message);
         }
+    }
+    pub(super) fn record_global_file_read_complete(&mut self, buffer: BufferId) {
+        if let Some(frame) = self.global.as_mut().filter(|frame| frame.buffer == buffer) {
+            frame.file_read_complete = true;
+        }
+    }
+    fn global_read_line_delta_report(&self, delta: isize) -> Option<String> {
+        let count = delta.unsigned_abs();
+        (count > self.report_threshold()).then(|| match (delta > 0, count) {
+            (true, 1) => "1 more line".into(),
+            (true, _) => format!("{count} more lines"),
+            (false, 1) => "1 line less".into(),
+            (false, _) => format!("{count} fewer lines"),
+        })
     }
     pub(super) fn record_global_read_background(
         &mut self,
