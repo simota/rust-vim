@@ -92,3 +92,27 @@ fn malformed_numbers_and_nonboolean_prefix_assignments_preserve_values() {
     e.execute_ex("set sh=x | set nosh?");
     assert_eq!(e.message(), Some("  shell=x"));
 }
+
+#[test]
+fn report_is_global_and_negative_values_fall_back_to_one() {
+    let mut e = editor();
+    assert_eq!(e.option("report"), Some(&OptionValue::Int(2)));
+    for (command, expected) in [
+        ("set report=0", 0),
+        ("setlocal report=3", 3),
+        ("setglobal report+=2", 5),
+        ("set report&vi", 2),
+        ("set report=9223372036854775807", i64::MAX),
+    ] {
+        e.execute_ex(command);
+        assert_eq!(e.message(), None, "{command}");
+        assert_eq!(e.option("report"), Some(&OptionValue::Int(expected)));
+        assert_eq!(e.global_option("report"), Some(&OptionValue::Int(expected)));
+    }
+    e.execute_ex("set report=-1 ic");
+    assert!(e.message().is_some());
+    assert_eq!(e.option("report"), Some(&OptionValue::Int(1)));
+    assert_eq!(e.option("ic"), Some(&OptionValue::Bool(false)));
+    e.execute_ex("set report&vim | set report?");
+    assert_eq!(e.message(), Some("  report=2"));
+}

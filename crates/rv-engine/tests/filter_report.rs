@@ -99,3 +99,48 @@ fn a_short_typed_filter_preserves_its_displayed_command_without_moving_the_curso
         }
     }
 }
+
+#[test]
+fn writable_filter_uses_the_current_report_threshold_and_original_range() {
+    for temporary in [true, false] {
+        for report in [0, 1, 2, 3, 10, i64::MAX] {
+            for count in 1..=4 {
+                let mut editor = Editor::with_text("abcdef\nnext\nlast\nend".into());
+                editor
+                    .set_option("shelltemp", OptionValue::Bool(temporary))
+                    .unwrap();
+                editor
+                    .set_option("report", OptionValue::Int(report))
+                    .unwrap();
+                let mut effects = editor.execute_filter_os("cat".as_ref(), 0..count).unwrap();
+                if let [Effect::PrepareFilter { request, .. }] = effects.as_slice() {
+                    effects = editor.handle(Event::FilterPrepared {
+                        request: *request,
+                        result: Ok(()),
+                    });
+                }
+                let [Effect::RunFilter { request, .. }] = effects.as_slice() else {
+                    panic!("{effects:?}")
+                };
+                editor.handle(Event::FilterDone {
+                    request: *request,
+                    result: Ok(FilterResult {
+                        no_eol: false,
+                        status: std::process::ExitStatus::from_raw(0),
+                        output: Some("replacement".into()),
+                        file_options: None,
+                    }),
+                });
+                let expected = ((count as i64) > report).then(|| format!("{count} lines filtered"));
+                assert_eq!(
+                    editor.message(),
+                    expected.as_deref(),
+                    "temporary={temporary} report={report} count={count}"
+                );
+                assert!(editor.message_acknowledgement().is_none());
+                assert_eq!(editor.buffer().undo_sequence(), 1);
+                assert!(!editor.command_is_pending());
+            }
+        }
+    }
+}

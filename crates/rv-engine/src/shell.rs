@@ -1,4 +1,4 @@
-use crate::{Editor, Effect, RequestId};
+use crate::{Editor, Effect, OptionValue, RequestId};
 pub(super) struct PendingShell {
     request: RequestId,
     shell: std::path::PathBuf,
@@ -739,18 +739,23 @@ impl Editor {
                 self.message = pending
                     .diagnostic
                     .or_else(|| shell_status_message(result.status, &pending.shell));
+                let report = match self.option("report") {
+                    Some(OptionValue::Int(value)) => usize::try_from(*value).unwrap_or(usize::MAX),
+                    _ => unreachable!("report is an integer option"),
+                };
                 if self.message.is_none()
                     && let Some(background) = filter.readonly_background.take()
                 {
-                    if filter.lines.len() > 2 {
+                    if filter.lines.len() > report {
                         self.show_readonly_history_messages(
                             background,
                             vec![format!("{} lines filtered", filter.lines.len())],
                         );
                     } else {
                         self.message = Some(crate::READONLY_WARNING.into());
+                        self.filter_text_cursor_message = self.message.clone();
                     }
-                } else if self.message.is_none() && filter.lines.len() > 2 {
+                } else if self.message.is_none() && filter.lines.len() > report {
                     self.filter_text_cursor_message =
                         Some(format!("{} lines filtered", filter.lines.len()));
                     self.message = self.filter_text_cursor_message.clone();

@@ -799,6 +799,8 @@ pub fn scroll_substitute_confirmation_with_ambiwidth(
 #[derive(Default)]
 pub struct Renderer {
     index: Index,
+    rendered_lines: Option<(rv_engine::BufferId, usize)>,
+    cleared_filter_message: Option<(rv_engine::BufferId, u64)>,
 }
 impl Renderer {
     /// 端末画面が有効なときのスクロール規則で表示位置を確定する。
@@ -838,7 +840,25 @@ impl Renderer {
         let (cols, rows) = editor.dimensions();
         *frame = Frame::new(cols, rows);
         render_buffer_with(editor, frame, Some(&mut self.index));
-        super::render_status(editor, frame);
+        let buffer = editor
+            .window(editor.active_window_id())
+            .expect("active window")
+            .buffer_id();
+        let generation = (buffer, editor.buffer().version());
+        let lines = editor.presentation_buffer().line_count();
+        if editor.filter_message_is_ephemeral()
+            && self
+                .rendered_lines
+                .is_some_and(|(previous, count)| previous == buffer && count != lines)
+        {
+            // Native's line insertion/deletion redraw clears an unkept Ex footer.
+            self.cleared_filter_message = Some(generation);
+        }
+        if !editor.filter_message_is_ephemeral() || self.cleared_filter_message != Some(generation)
+        {
+            super::render_status(editor, frame);
+        }
+        self.rendered_lines = Some((buffer, lines));
         super::render_history_output(editor, frame);
     }
 }

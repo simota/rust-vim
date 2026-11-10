@@ -22,6 +22,7 @@ pub enum OptionTarget {
 pub enum BelowMinimum {
     Clamp,
     Default,
+    Value(i64),
 }
 #[derive(Clone, Debug)]
 pub struct OptionDef {
@@ -35,6 +36,15 @@ pub struct OptionDef {
 }
 pub static OPTION_DEFS: LazyLock<Vec<OptionDef>> = LazyLock::new(|| {
     vec![
+        OptionDef {
+            name: "report",
+            short: None,
+            scope: OptionScope::Global,
+            expands_environment: false,
+            minimum: Some(0),
+            below_minimum: BelowMinimum::Value(1),
+            default: OptionValue::Int(2),
+        },
         OptionDef {
             name: "joinspaces",
             short: Some("js"),
@@ -357,6 +367,7 @@ impl super::Editor {
             let fallback = match def.below_minimum {
                 BelowMinimum::Clamp => OptionValue::Int(minimum),
                 BelowMinimum::Default => def.default.clone(),
+                BelowMinimum::Value(value) => OptionValue::Int(value),
             };
             self.set_option_with_target(name, fallback, target)?;
             return Err(format!("{}は{}以上にしてください", def.name, minimum));

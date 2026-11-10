@@ -69,6 +69,7 @@ python3 scripts/pty-filter-tempname.py
 python3 scripts/differential-filter-input-failures.py
 python3 scripts/pty-filter-input-failures.py
 python3 scripts/pty-filter-pending-interrupt.py
+python3 scripts/pty-filter-report.py
 python3 scripts/pty-filter-preparation-interrupt.py
 python3 scripts/differential-interactive-viewport.py
 python3 scripts/pty-filter-conversion-interrupt.py
@@ -227,6 +228,7 @@ python3 scripts/differential-filename-selection.py
 python3 scripts/differential-filename-patterns.py
 python3 scripts/differential-shell-options.py
 python3 scripts/differential-typed-options.py
+python3 scripts/differential-report-option.py
 python3 scripts/differential-keyword.py
 python3 scripts/differential-keyword-motions.py
 python3 scripts/differential-regex.py

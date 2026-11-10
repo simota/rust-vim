@@ -2,6 +2,10 @@
 
 ## 現在
 
+短い置換filterの可変reportを検証完了（基点da87433）。global整数option/既定2/負値fallback1を登録し、成功報告は完了時の設定値と元範囲件数で判定する。Native設定35条件、新Engine1（48組）/Ex1/View1が成功。設定未登録・固定>2・描画の独立した有効redを保存した。縮小40対に出た14footer差はNativeのmsg_scroll=1/keep_msg=NULLをgdbで立証し、Engineのmessageを保ってRendererの行数変更時に一時footerを消す最小修正で解消。元40を先頭に保った恒久80Main/Native対の全frame/cursor/ACK/保存/元file/警告/端末復元が一致した。監査対象source681/主要binary3を固定し、最新全8gate51190は1594Rust/失敗0/ignore0、Native80の74392・旧変換36の71385・描画4本43341・正式回帰10本21053は全て元handle terminal0。最終監査はPASSED_SHORT_FILTER_REPORT_COMPONENT_GATES/errors=[]/pending=[]で、旧489testfile・既存inline tests・CI元行順序・依存/人待ち/既知差異/既存checklist項目を保持した。チェックリストには確認済みの短い置換filter項目だけを1件追加した。折返し/長い出力/resize・global集計/shell read/置換等の他のreport参照・その他の診断・ファイルMVP/M3-M5/latest clean clone releaseは未完了で、全goal active/PARTIAL。性能/fuzzの新計測とは数えない。
+
+前段（da87433、変換検査中の割込）:
+
 filter入力のCPU変換検査中の実Ctrl-C受付を検証完了（基点2ca0c06）。Latin1/Unicode/named/Japaneseの検査chunk完了後、Nativeと同じphysical EOL満杯位置でだけ制御を確認する。中断なら入力create/write/fsync/closeへ進まず、既存のneutral interrupt/NoEOL保持/一度のACKへ返す。元pass/rest/shift state、同chunk errorと後方errorの順序、通常file/public API/pipeを保つ。最初のNative4対の大入力2差（Native write0対Root7×8192）と新Root2の有効redを保存し、新Root4と恒久36Main/Nativeで実I/O/画面/保存/資源/端末復元を確認した。Go/末尾の変換不能文字/global/EOF成功の追加比較から見つかった背景の差は、準備中のviewport保持と有効画面用prepareで修正。元24を保ったNative150条件、新View3と旧headless API/testを通した。仮のCore背景snapshotは不要と立証して除き、Core/worker/inputの既存状態は全byte不変。最新全8gate6337は1591Rust/失敗0/ignore0。source742/binary359固定の正式recheck-native10902/errors-ui11628/encoding92794/view56499も元handle terminal0、予定63本を全て完走。14168の最終監査はPASSED_FILTER_CONVERSION_INTERRUPT_COMPONENT_GATES/errors=[]/pending=[]、旧220Rust testfile/264Python・Root inline・元CI行順序・依存/チェックリスト/人待ち/意図的差異と元red入力を保持した。ローカルcommitへ進む。その他の診断/長い出力・可変report/resize・ファイルMVP/M3-M5/latest clean clone releaseは未完了で全goal active/PARTIAL。性能/fuzzの新計測とは数えない。
 
 前段（2ca0c06、準備worker/write中の割込）:
@@ -4236,3 +4240,11 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 
 - 最新source742/binary359の正式recheck-native10902/encoding92794/view56499に続きerrors-ui11628も元handle terminal0。予定63本を元順序で全て完走した。最新gateは1591Rust/失敗0/ignore0。Native150と元30を先頭にした36実I/O/Main、旧write中断28・短入力18・障害64/44・E21220/8/E48314/8・readonly102/24・history44・Normal1288/global969/mapping591・codec960/境界864/状態128/alias3636等と追加view14本を再確認した。14168の最終監査はPASSED_FILTER_CONVERSION_INTERRUPT_COMPONENT_GATES/errors=[]/pending=[]、旧220Rust testfiles/264Python、Root inline tests、Core全source/既存worker/input、元CI全行順序・Cargo/lock/チェックリスト/人待ち/既知差異を保持。仮のCore3fileは基点と完全一致へ戻しており、Native2差を消した最小guardだけを採用した。coding-review各passで確定した欠陥はなく、新ignore/allow/TODO/debug出力もなし。local commitへ進む。その他の診断/長い報告・可変report/resize/ファイルMVP・M3-M5/latest clean clone releaseは未完了、full goal active/PARTIALのまま。
 - ステージ後のdiff --checkで新36fixture末尾の空行だけを検出し、old.rstrip()==new.rstrip()をassertして除去した。処理/入力/assert/timeoutは不変で、最終freezeへbefore/after hashとformat_only理由を記録。9450の再監査もPASSED_FILTER_CONVERSION_INTERRUPT_COMPONENT_GATES/errors=[]/pending=[]。ステージ済みとcommit後も対象にするため監査のwhitespace checkは基点からの差分全体へ合わせた。最新1591Rust/63本とsource742/binary359の検証済みコードをlocal commitする。
+
+
+### 短い置換filterの可変report検証記録
+
+- /tmp/rust-vim-native-regex-filter-report-unit-red.log（未登録）、filter-report-threshold-red.log（report=0/1行でNone対報告）、filter-report-option-red.log、filter-report-view-valid-red.log（3 lines filtered対空）が実行時の有効red。初回Viewのborrow lifetimeエラーとPTY起動待ちのANSI除去不足は有効redと分け、修正後の実行を採用した。
+- /tmp/rust-vim-filter-report-threshold-only-red40.jsonに元40/14footer差を保持。/tmp/rust-vim-report-gdb.logとfilter-report-native-gdbのmetadataはNativeの非保持を示す。新80は元縮小40の入力順序を保持し、行数を保つ40も比較した。
+- 最新はfilter-report-final-gates（全8gate/1594Rust）、filter-report-render-pty80（80）、filter-report-option-green（35）、filter-report-final-regressions（設定/範囲filter/readonly/短入力18/通常filter/global969の10本）、filter-report-view-regressions（smoke/readonly Normal/Ex行/history44の4本）、filter-report-conversion36（既存36）で全てterminal0。途中で描画修正を挟んだ最初の10本filter-report-regressionsもterminal0だが、正式結果には固定後のfinal-regressionsだけを使う。
+- /tmp/rust-vim-filter-report-frozen.jsonと/tmp/rust-vim-filter-report-audit.py/.jsonがsource681/主要3binaryと保持監査を記録する。最終監査はerrors=[]/pending=[]。新CI行を2本加え、元の全行/順序、既存489Rust/Python testfile、option inline tests、Cargo/lock、人待ち/既知差異と既存checklist全行を保持した。bash -nと新Python2本のAST parseも成功。local hooksPath未設定/有効default hookなし/既存identityを確認し、hooks/configを変更しない。全goalはactive/PARTIALのまま。

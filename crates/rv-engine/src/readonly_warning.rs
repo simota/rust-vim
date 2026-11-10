@@ -161,6 +161,14 @@ impl Editor {
     pub fn readonly_insert_warning_visible(&self) -> bool {
         self.readonly_insert_warning && self.message.as_deref() == Some(READONLY_WARNING)
     }
+    pub fn filter_message_is_ephemeral(&self) -> bool {
+        self.message_acknowledgement.is_none()
+            && self.command_line().is_none()
+            && self
+                .filter_text_cursor_message
+                .as_ref()
+                .is_some_and(|message| self.message.as_ref() == Some(message))
+    }
     pub fn message_keeps_text_cursor(&self) -> bool {
         self.pending_readonly.is_none()
             && (self
