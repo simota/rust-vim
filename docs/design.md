@@ -1094,3 +1094,9 @@ Nativeのmove.cは有効な端末画面とheadlessでviewport更新を分ける�
 `report` はglobalな整数optionとして登録し、既定値を2、下限を0とする。負値の指定はエラーとし、Native Vim 8.2と同じく1へ戻す。`setlocal`/`setglobal`も同じglobal値を更新する。置換filterの成功報告は完了時の設定値と元の対象行数を比較し、出力行数では判定しない。readonlyの警告背景とACKは既存の経路を使う。
 
 通常のEx filter報告と少数行のcommand echo/W10は、Nativeの`msg_scroll`により再表示用messageとして保持されない。Rendererは直前に描画したbufferの行数が変わる再描画で、そのfilter footerを消し、同じbuffer/versionの後続描画でも復活させない。Engineのmessageと履歴・保存結果は変えず、ACK待ちの報告には適用しない。この境界は80×24の短い行で検証する。折返しによる物理行数変化、長い報告、resize、globalの集計とshell read、置換など他のreport参照箇所は引き続き残件とする。
+
+### 通常readonly置換の可変report
+
+短い通常置換のW10後報告は、`report`を超え、かつ手入力・変更行数が複数・`report=0`のいずれかを満たす場合に表示する。mappingとglobal内部は生成入力として扱う。globalでは件数報告を省く場合にも、外側commandとW10を保持して一度のACKを要求する。件数・行数の単数形と複数形を分ける。
+
+W10中のSIGINTでは、Nativeが警告前に数えた未適用の先頭行の置換数・行数を報告に使う。条件を満たす場合は`(Interrupted)`付きの件数、満たさなければ既存の`Interrupted`を表示する。件数のために置換を適用せず、警告背景・本文・register・undo予約の処理は既存の境界を保つ。ここでの追加比較は短い通常置換の手入力/mapping/global/mapped-globalと通常/INT/QUITを対象とする。確認付き・改行置換・join最適化・print/barと他の生成入力の可変report、readonlyでない置換、global行数増減・shell read、長い出力・resizeは引き続き検証を要する。

@@ -79,6 +79,7 @@ python3 scripts/differential-empty-file.py
 python3 scripts/differential-normal-join.py
 python3 scripts/differential-normal-case.py
 python3 scripts/pty-readonly-substitute.py
+python3 scripts/pty-readonly-substitute-report.py
 python3 scripts/pty-history-report.py
 python3 scripts/differential-encoding-names.py
 python3 scripts/differential-unavailable-codec-missing.py

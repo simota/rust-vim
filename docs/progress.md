@@ -2,6 +2,10 @@
 
 ## 現在
 
+通常readonly置換の可変reportを検証完了（基点cf11c7c）。閾値だけでなく手入力/生成入力・変更行数で判定し、単複数形、globalの報告省略時ACKと外側command、SIGINT時の本文未適用先頭行の件数を修正した。元Main180対/83差を保存し、同じ180対は通常/INT/QUITのduring/post/ACK全rows/cursor・保存/元file/端末復元が一致した。新Rust2は通常72+中断72の144条件で成功。source686/binary40固定の最新全8gate51466は1596Rust/失敗0/ignore0、新180の62002、意味回帰8本17990、描画回帰6本49803は全て元handle terminal0。旧readonly60/置換963/確認480/global969/Normal1288/mapping591/silent14、旧置換30/filter80/read-filter24/history44等を再確認した。最終監査はPASSED_READONLY_SUBSTITUTE_REPORT_COMPONENT_GATES/errors=[]/pending=[]。既存492testfile・Core/View/Main全source・option inline・依存/人待ち/既知差異/CI元行順序/既存checklist項目を保持し、確認済みの通常readonly置換項目だけを1件追加した。確認付き/改行置換/join/print/bar等の可変report・readonlyでない置換・global read/shell read・長い出力/resize・その他診断/ファイルMVP/M3-M5/latest clean clone releaseは未完了。global readの独立15対には10画面差があり、次の残件として保持した。全goal active/PARTIAL。性能/fuzzの新計測とは数えない。
+
+前段（cf11c7c、短い置換filterの可変report）:
+
 短い置換filterの可変reportを検証完了（基点da87433）。global整数option/既定2/負値fallback1を登録し、成功報告は完了時の設定値と元範囲件数で判定する。Native設定35条件、新Engine1（48組）/Ex1/View1が成功。設定未登録・固定>2・描画の独立した有効redを保存した。縮小40対に出た14footer差はNativeのmsg_scroll=1/keep_msg=NULLをgdbで立証し、Engineのmessageを保ってRendererの行数変更時に一時footerを消す最小修正で解消。元40を先頭に保った恒久80Main/Native対の全frame/cursor/ACK/保存/元file/警告/端末復元が一致した。監査対象source681/主要binary3を固定し、最新全8gate51190は1594Rust/失敗0/ignore0、Native80の74392・旧変換36の71385・描画4本43341・正式回帰10本21053は全て元handle terminal0。最終監査はPASSED_SHORT_FILTER_REPORT_COMPONENT_GATES/errors=[]/pending=[]で、旧489testfile・既存inline tests・CI元行順序・依存/人待ち/既知差異/既存checklist項目を保持した。チェックリストには確認済みの短い置換filter項目だけを1件追加した。折返し/長い出力/resize・global集計/shell read/置換等の他のreport参照・その他の診断・ファイルMVP/M3-M5/latest clean clone releaseは未完了で、全goal active/PARTIAL。性能/fuzzの新計測とは数えない。
 
 前段（da87433、変換検査中の割込）:
@@ -4248,3 +4252,17 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - /tmp/rust-vim-filter-report-threshold-only-red40.jsonに元40/14footer差を保持。/tmp/rust-vim-report-gdb.logとfilter-report-native-gdbのmetadataはNativeの非保持を示す。新80は元縮小40の入力順序を保持し、行数を保つ40も比較した。
 - 最新はfilter-report-final-gates（全8gate/1594Rust）、filter-report-render-pty80（80）、filter-report-option-green（35）、filter-report-final-regressions（設定/範囲filter/readonly/短入力18/通常filter/global969の10本）、filter-report-view-regressions（smoke/readonly Normal/Ex行/history44の4本）、filter-report-conversion36（既存36）で全てterminal0。途中で描画修正を挟んだ最初の10本filter-report-regressionsもterminal0だが、正式結果には固定後のfinal-regressionsだけを使う。
 - /tmp/rust-vim-filter-report-frozen.jsonと/tmp/rust-vim-filter-report-audit.py/.jsonがsource681/主要3binaryと保持監査を記録する。最終監査はerrors=[]/pending=[]。新CI行を2本加え、元の全行/順序、既存489Rust/Python testfile、option inline tests、Cargo/lock、人待ち/既知差異と既存checklist全行を保持した。bash -nと新Python2本のAST parseも成功。local hooksPath未設定/有効default hookなし/既存identityを確認し、hooks/configを変更しない。全goalはactive/PARTIALのまま。
+
+- readonly置換の最初の72条件prototypeはglobalも外側手入力として判定していたが、Nativeのsingle-many-global/report1でW10のみ+ACKを観測し、生成入力扱いへ修正した。valid-expanded-redは通常のglobal無報告ACKなしと、中断時Interrupted対(Interrupted) 1 substitution on 1 lineの2有効red。元の全入力条件を保持して期待値をNativeへ合わせた。初回fixtureのContinueInput併存と文字列置換precondition失敗はproductのredと分けて記録する。
+
+- 次の残件の独立観測として、既存read/filter observerを一時scriptで再利用したglobal-read-report-probe（17506 terminal0）を実行。report=0/1/2/3/10×挿入1/2/3行の15対で、本文保存/元fileは一致し、10対に画面差がある。/tmp/rust-vim-global-read-report-probe.py/.jsonと対応Native metadataへ保存した。report=2/3行ではNativeに3 more linesがあるがRootはfilename報告のみで、単に既存>2を置換するだけでは通常のglobal file readへ届かないことを確認。現在のreadonly置換修正は固定したままであり、このread経路は次の残件とする。
+
+- global readの次回切分け: 通常file readの報告はloading.rsのread_report（global_read_report_active）からrecord_global_history_messageへ入り、ex_global.rsの件数分岐はreadonly_read_report.complete（診断付き）だけを扱っている。通常global readの集計経路も必要。加えて1行readではACK後のNative frameからnext行が消える一方、両者の保存byteはabcdef/added/next/lastで一致している。描画/observerの切分け前にCoreの本文を変えない。
+
+
+### 通常readonly置換の可変report検証記録
+
+- /tmp/rust-vim-native-regex-readonly-sub-report-unit-red.logとreadonly-sub-report-valid-expanded-red.logは実行時の有効red。後者はglobal無報告時のACK不足と、中断時のInterrupted対(Interrupted) 1 substitution on 1 lineを示す。最初のprototype72はNative追加観測前のglobal期待値が不正確だったため、通常の全72入力を保持してNativeの生成入力扱い/ACKを取り込み、中断72も追加した。最新readonly-sub-report-unit144はRust2/144条件でterminal0。
+- 3751の基点Main180対はterminal1、83対で差があり、/tmp/rust-vim-readonly-sub-report-red180.jsonへ保存した。実行中のMain hashはcf11c7cの保存済みbinaryと完全一致し、Rust package testだけを先に進め、Mainのbuildは180完走後に行った。最新62002は同じ全入力の180対を保ってterminal0。本文の期待値も通常/QUITはa→A、INTは原文のままと独立にassertする。
+- 最新gate51466は全8gate/1596Rust、正式semantic17990は8本（readonly置換60、置換963、確認480、global969、Normal1288、mapping591、silent14、report設定35）、ui49803は6本（旧置換30、確認、silent21、filter80、read/filter24、history44）を全て元handle terminal0で完走。監査対象source686/binary40は/tmp/rust-vim-readonly-sub-report-frozen.json、監査は/tmp/rust-vim-readonly-sub-report-audit.py/.json。errors=[]/pending=[]、旧492testfile全byte、Core/View/Mainとoption inline、依存/人待ち/既知差異、CI元行順序と既存checklist全行を保持する。
+- bash -n scripts/ci.shと新PythonのAST parseも成功。local/effective hooksPath未設定、有効default hookなし、既存identityを確認し、hooks/configは変更しない。次は上記15対で見つけたglobal readの件数報告とACK後画面を切り分ける。全goalはactive/PARTIALのまま。

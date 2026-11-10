@@ -291,6 +291,12 @@ impl Options {
     }
 }
 impl super::Editor {
+    pub(super) fn report_threshold(&self) -> usize {
+        match self.option("report") {
+            Some(OptionValue::Int(value)) => usize::try_from(*value).unwrap_or(usize::MAX),
+            _ => unreachable!("report is an integer option"),
+        }
+    }
     pub fn ambiwidth(&self) -> crate::Ambiwidth {
         if matches!(self.option("ambiwidth"), Some(OptionValue::Str(value)) if value == "double") {
             crate::Ambiwidth::Double

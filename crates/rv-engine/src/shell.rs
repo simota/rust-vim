@@ -1,4 +1,4 @@
-use crate::{Editor, Effect, OptionValue, RequestId};
+use crate::{Editor, Effect, RequestId};
 pub(super) struct PendingShell {
     request: RequestId,
     shell: std::path::PathBuf,
@@ -739,10 +739,7 @@ impl Editor {
                 self.message = pending
                     .diagnostic
                     .or_else(|| shell_status_message(result.status, &pending.shell));
-                let report = match self.option("report") {
-                    Some(OptionValue::Int(value)) => usize::try_from(*value).unwrap_or(usize::MAX),
-                    _ => unreachable!("report is an integer option"),
-                };
+                let report = self.report_threshold();
                 if self.message.is_none()
                     && let Some(background) = filter.readonly_background.take()
                 {

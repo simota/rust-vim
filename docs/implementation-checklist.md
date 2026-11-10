@@ -202,6 +202,7 @@
 - [x] readonly権限の読込結果への所有とbuffer-local設定（109読込/52保存/8MainPTY、新10Rust。E45/コピー/強制解除・失敗/古い要求・物理save guardを検証。W10の全編集境界はファイル全体の残件）
 - [x] Normal基本経路のW10編集前停止（x/Insert開始/u/Ctrl-R/g-。新14Engine+1View、13Main/Native PTY対・6画面対・4typeahead観測。1002ms待機、SIGINT中断/SIGQUIT再開、警告済み/reset・入力源・表示/cursorを検証。空履歴のu/Ctrl-R/g-を検証し、保存済みg-/g+のSIGINTは下の状態適用項目で検証し、u/redoの履歴情報footerは残件。他のNormal/Ex/read/filter等とファイルMVP全体は未完了）
 - [x] Ex置換のW10保存前停止（通常/複数行/結合/確認付き、bar/global/mapping、既定reportと80×24のACK表示。新23Rust・60全状態・30Main/Native PTY対、元置換963/確認480/global969/Normal1288/mapping591、拡張UTF8置換2890/原byte3920を検証。print/可変report/長い出力/resizeとW10全体は未完了）
+- [x] 通常readonly置換の可変report（新Rust2/通常72+中断72条件、Main/Native180対。短い通常置換の閾値・手入力/mapping/global/mapped-global・単複数形、global無報告時のW10/外側command/ACK、SIGINTで本文未適用の先頭行件数、通常/INT/QUIT・保存/元file/端末復元を検証。確認付き/改行置換/join/print/bar/他の生成入力の可変report、readonlyでない置換、global行数増減/shell read・長い出力/resizeとファイルMVP全体は未完了）
 - [x] 保存済みNormal u/Ctrl-RのW10中断後の状態適用（新2Rust、回数/保存位置を変えたNative60全状態、実SIGINTの9u/9Ctrl-Rで2Main対。本文・履歴・mark・保存byteと継続cancelを検証。履歴情報footerとW10全体は未完了）
 - [x] g-/g+とEx undo/数値履歴のW10状態適用（新9Rust、Normal132/Ex206全状態、4Main/Native実SIGINT対。移動先の解決、分岐/再読込の欠番とredo予約、最初のundoだけを中断後も適用する規則、bar/globalの継続cancelとcolon保持を検証。Ex cursorはACK後を比較。履歴情報footer/ACK描画、他編集境界とファイルMVP全体は未完了）
 - [x] 保存回数指定のearlier/laterのW10状態適用（新4Rust・Native140全状態/警告回数/元file・既存数値/保存単位490・4Main/Native実SIGINT対。1f/0f/9f、欠番/再読込、bar/global、警告不要時のonce保持を検証。Main cursorはACK後。履歴情報footer/ACK描画、他W10とファイルMVP全体は未完了）

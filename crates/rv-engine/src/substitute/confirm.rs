@@ -213,7 +213,15 @@ impl Editor {
     pub(crate) fn interrupt_readonly_substitute_confirmation(
         &mut self,
         mut task: PendingSubstitute,
-    ) -> crate::readonly_warning::ReadonlyPreview {
+    ) -> (crate::readonly_warning::ReadonlyPreview, Option<String>) {
+        let report = self.substitute_report_message(
+            task.changes,
+            task.changed_lines
+                + usize::from(task.row.as_ref().is_some_and(|row| row.start.is_some())),
+            task.parent
+                .is_some_and(|input| input.source == crate::KeySource::Typed),
+            true,
+        );
         let preview = task
             .preview
             .take()
@@ -233,13 +241,16 @@ impl Editor {
         }
         self.pending_substitute = Some(task);
         self.cancel_substitute_confirmation();
-        crate::readonly_warning::ReadonlyPreview {
-            buffer: preview,
-            highlight,
-            cursor,
-            viewport,
-            command,
-        }
+        (
+            crate::readonly_warning::ReadonlyPreview {
+                buffer: preview,
+                highlight,
+                cursor,
+                viewport,
+                command,
+            },
+            report,
+        )
     }
 
     pub(crate) fn resume_readonly_substitute_confirmation(

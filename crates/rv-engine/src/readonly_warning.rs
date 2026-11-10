@@ -132,20 +132,39 @@ impl Editor {
         lines: usize,
         confirm: bool,
     ) {
-        if confirm || changes > 2 {
+        let typed = self
+            .current_input
+            .is_some_and(|input| input.source == crate::KeySource::Typed);
+        let report = self.substitute_report_message(changes, lines, typed, false);
+        if confirm || report.is_some() {
             self.readonly_message_preview = Some(background);
-            self.message = Some(if changes > 2 {
-                format!(
-                    "{changes} substitutions on {lines} {}",
-                    if lines == 1 { "line" } else { "lines" }
-                )
-            } else {
-                String::new()
-            });
+            self.message = Some(report.unwrap_or_default());
             self.message_acknowledgement = Some(crate::MessageAcknowledgement::ReadonlySubstitute);
         } else {
             self.message = Some(READONLY_WARNING.into());
         }
+    }
+
+    pub(super) fn substitute_report_message(
+        &self,
+        changes: usize,
+        lines: usize,
+        typed: bool,
+        interrupted: bool,
+    ) -> Option<String> {
+        let threshold = self.report_threshold();
+        (changes > threshold && (typed || lines > 1 || threshold == 0)).then(|| {
+            format!(
+                "{}{changes} {} on {lines} {}",
+                if interrupted { "(Interrupted) " } else { "" },
+                if changes == 1 {
+                    "substitution"
+                } else {
+                    "substitutions"
+                },
+                if lines == 1 { "line" } else { "lines" }
+            )
+        })
     }
 
     pub(super) fn clear_readonly_after_line_change(&mut self, before: usize) {
@@ -522,6 +541,7 @@ impl Editor {
                     | ReadonlyIntent::OperateLines { .. }
             );
             let mut action_effects = Vec::new();
+            let mut interrupted_substitute_report = None;
             match task.intent {
                 ReadonlyIntent::Normal(command) => {
                     if matches!(
@@ -617,7 +637,10 @@ impl Editor {
                     self.with_context_marks(|buffer| buffer.save_undo_header(cursor));
                 }
                 ReadonlyIntent::Confirmation(task) => {
-                    preview = Some(self.interrupt_readonly_substitute_confirmation(*task));
+                    let (background, message) =
+                        self.interrupt_readonly_substitute_confirmation(*task);
+                    preview = Some(background);
+                    interrupted_substitute_report = message;
                 }
             }
             if keep_redo {
@@ -652,7 +675,7 @@ impl Editor {
                 self.activate_history_report();
             } else if needs_ack {
                 self.readonly_message_preview = preview;
-                self.message = Some("Interrupted".into());
+                self.message = interrupted_substitute_report.or_else(|| Some("Interrupted".into()));
                 if file_read && self.readonly_read_report.is_some() {
                     self.readonly_history_lines = Some(if in_global {
                         vec!["Interrupted".into()]

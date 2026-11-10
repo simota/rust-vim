@@ -188,7 +188,15 @@ impl Editor {
                 return Vec::new();
             }
             if let Some((Some(background), changes, lines)) = report {
-                self.show_readonly_substitute_report(background, changes, lines, false);
+                if let Some(message) = self.substitute_report_message(changes, lines, false, false)
+                {
+                    self.readonly_message_preview = Some(background);
+                    self.message = Some(message);
+                } else {
+                    self.show_readonly_history_messages(background, Vec::new());
+                }
+                self.message_acknowledgement =
+                    Some(crate::MessageAcknowledgement::ReadonlySubstitute);
             }
             if let (Some(background), messages, warning, interrupted) = history
                 && !self.append_history_report_messages(&messages)
