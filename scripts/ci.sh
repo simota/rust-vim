@@ -60,6 +60,7 @@ python3 scripts/pty-readonly-ex-lines.py
 python3 scripts/differential-readonly-read-filter.py
 python3 scripts/pty-readonly-read-filter.py
 python3 scripts/pty-global-read-report.py
+python3 scripts/pty-global-repeated-read.py
 python3 scripts/pty-read-screen-cache.py
 python3 scripts/pty-history-message-lifetime.py
 python3 scripts/pty-readonly-read-report.py

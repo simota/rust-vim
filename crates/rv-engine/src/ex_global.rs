@@ -18,6 +18,9 @@ pub(super) struct GlobalFrame {
     history_warning: bool,
     history_interrupted: bool,
     file_read_complete: bool,
+    file_read_background: Option<crate::readonly_warning::ReadonlyPreview>,
+    file_read_message: Option<String>,
+    last_history_was_file_read: bool,
 }
 impl Editor {
     pub fn global_is_active(&self) -> bool {
@@ -122,6 +125,9 @@ impl Editor {
             history_warning: false,
             history_interrupted: false,
             file_read_complete: false,
+            file_read_background: None,
+            file_read_message: None,
+            last_history_was_file_read: false,
         });
         self.input.prepend_action(InputAction::GlobalStep);
         self.input_scheduled = true;
@@ -183,6 +189,12 @@ impl Editor {
                 }))
             .then(|| self.global_read_line_delta_report(line_delta))
             .flatten();
+            if history.0.is_none() && line_report.is_some() {
+                history.0 = self.global.as_mut().unwrap().file_read_background.take();
+                if let Some(message) = self.global.as_mut().unwrap().file_read_message.take() {
+                    history.1.push(message);
+                }
+            }
             self.cancel_global();
             if read_report {
                 if let Some(message) = line_report {
@@ -232,17 +244,42 @@ impl Editor {
     }
     pub(super) fn take_global_history_messages(&mut self) -> Vec<String> {
         self.global.as_mut().map_or_else(Vec::new, |frame| {
+            frame.last_history_was_file_read = false;
             std::mem::take(&mut frame.history_messages)
         })
     }
     pub(super) fn record_global_history_message(&mut self, message: String) {
         let background = self.capture_readonly_background();
         if let Some(frame) = self.global.as_mut() {
+            frame.last_history_was_file_read = false;
             frame.history_messages.push(message.clone());
             if frame.history_background.is_none() {
                 frame.history_background = Some(background);
             }
             self.message = Some(message);
+        }
+    }
+    pub(super) fn prepare_global_file_read(&mut self) {
+        if self.global.as_ref().is_some_and(|frame| {
+            frame.history_background.is_none() && frame.file_read_background.is_none()
+        }) {
+            let mut background = self.capture_readonly_background();
+            background.command = None;
+            self.global.as_mut().unwrap().file_read_background = Some(background);
+        }
+    }
+    pub(super) fn record_global_file_read_message(&mut self, message: String) {
+        if let Some(frame) = self.global.as_mut() {
+            if frame.history_background.is_some() {
+                if frame.last_history_was_file_read {
+                    frame.history_messages.pop();
+                }
+                frame.history_messages.push(message.clone());
+                frame.last_history_was_file_read = true;
+                self.message = Some(message);
+            } else {
+                frame.file_read_message = Some(message);
+            }
         }
     }
     pub(super) fn record_global_file_read_complete(&mut self, buffer: BufferId) {
@@ -270,9 +307,7 @@ impl Editor {
         }
     }
     pub(super) fn global_read_report_active(&self) -> bool {
-        self.global
-            .as_ref()
-            .is_some_and(|frame| frame.history_background.is_some())
+        self.global.is_some()
     }
     pub(super) fn record_global_history_warning(
         &mut self,

@@ -1105,8 +1105,10 @@ Nativeのmove.cは有効な端末画面とheadlessでviewport更新を分ける�
 
 W10中のSIGINTでは、Nativeが警告前に数えた未適用の先頭行の置換数・行数を報告に使う。条件を満たす場合は`(Interrupted)`付きの件数、満たさなければ既存の`Interrupted`を表示する。件数のために置換を適用せず、警告背景・本文・register・undo予約の処理は既存の境界を保つ。ここでの追加比較は短い通常置換の手入力/mapping/global/mapped-globalと通常/INT/QUITを対象とする。確認付き・改行置換・join最適化・print/barと他の生成入力の可変report、readonlyでない置換、global行数増減・shell read、長い出力・resizeは引き続き検証を要する。
 
-### readonly global file readの正味件数報告（表示に残件）
+### global file readの正味件数報告と連続message
 
 filename報告を所有するfile readが正常に完了したことを、そのbufferを所有するGlobalFrameへ記録する。global完了時に開始時からの正味行数を求め、reportを超える場合にfilename報告の後へ追加する。診断付きのreadも同じ閾値と単複数形を使う。後続deleteを実行した通常readは挿入数から削除数を差し引き、E54で後続を止めたreadは読込分だけを数える。置換の件数報告が選ばれる場合は行数報告を追加しない。
 
-1行readを報告しない場合、Native 8.2のACK直後の部分再描画には本文の1行が欠ける状態があり、Rootとの4画面差が残る。Nativeの保存byteは欠けず、Ctrl-Lで画面も復元する。独立したANSI制御列再生でもNativeが送った欠落を確認した。Coreの本文は変更せず、厳密な全15条件/全phaseの比較を残して表示状態の未完了として追跡する。条件やassertを除外せず、既知の差異にも追加しない。この4条件とCI登録、複数read/置換混在/途中中断、readonlyでないread、長い出力/resizeを解決するまでglobal read全体を完了とはしない。
+既定shortmessの`o`/`O`に合わせ、連続した成功file報告は同じmessage行を上書きする。読み取り専用の警告背景がある場合は、直前の履歴がfile報告であることを保持し、他の履歴を上書きしない。readonlyでないreadでは最初の変更前の背景と最後のfile報告を保持し、正味件数がreportを超える場合にfile報告と件数を一度のACKへまとめる。この場合、外側のcommand行はfile報告に上書きされる。
+
+ACK直後のNativeの部分再描画はビューの表示行キャッシュで再現し、欠けたセルを保存本文へ反映しない。80×24の元15条件と後続操作25対に加え、ro/noro・1/2/30回・report0/2/100の連続read18対で全画面とcursorを検証する。一般のMore中断、任意幅とresize、置換や他の出力との混在、shortmess変更は引き続き検証を要し、global read全体を完了とはしない。

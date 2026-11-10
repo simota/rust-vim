@@ -2,6 +2,10 @@
 
 ## 現在
 
+連続global file readの既定message上書きとnoroの正味件数ACKを検証完了（基点d852b08）。成功file報告を区別して連続分だけを上書きし、noroは変更前背景と最後のfilenameから正味件数付きACKを作る。新Ex1/18条件は本文・警告回数・一度のundoとreport境界を検証。最新全8gate32391は1613Rust/失敗0/ignore0、固定binaryの新Main/Native18対40921と旧UI102対・意味1071条件の77698は全て元handle terminal0。全24行/cursor・ACK/Ctrl-L/undo・元file/保存/端末復元が一致した。旧observerの任意ready以外のASTと旧CI行順序を保ち、新18対をCI登録した。監査はPASSED_REPEATED_READ_COMPONENT_GATES/errors=[]、source676/主要binary3の固定hash一致。More必須という最初の仮説と完了待機fixtureの誤りは下記へ保存した。一般のMore中断/混在/任意幅/resize・M3-M5/latest clean clone releaseは未完了、全goal active/PARTIAL。性能/fuzzの新計測とは数えない。
+
+前段（d852b08、後続表示キャッシュ）:
+
 後続操作の表示行対応と履歴footerを検証完了（基点46d205c）。Nativeの行番号/行高/有効性、変更下端のanchor、近似bottomと再帰scroll、2回prepareの冪等性をViewへ実装した。セルとgeometryの世代を分け、Ctrl-Lは確定位置を保ちResizeは位置も破棄する。通常履歴は本文の論理描画を保って行対応をfooter判定だけに使い、行末挿入の仮想cursorで本文を押し下げない。新View8を既存4へ追加した最新全8gate35259は1612Rust/失敗0/ignore0でterminal0。固定source694/binary40の最終25対56484・元strict1552958・通常undo2の90632は全て元handle terminal0、全phase/全24行/cursor/保存/元file/端末復元が一致した。元8・元15・各拡張時の入力/assert/timeoutを保持しCIに新2scriptを追加した。後続操作項目だけ[x]へ更新した。既存描画5群42947（history44/read-filter24/filter80/Normal72/Ex行48）も全て元handle terminal0。最終監査はPASSED_READ_SCREEN_CACHE_FOLLOWUP_COMPONENT_GATES/errors=[]/pending=[]。Core/Main/依存/人待ち/既知差異は保持。長い出力/ページング/任意width/resize/他の混在、M3-M5/latest clean clone releaseは未完了で全goal active/PARTIAL。性能/fuzzの新計測とは数えない。
 
 前段（46d205c、ACK接続）:
@@ -4343,3 +4347,15 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - final25の56484/元strict1552958/通常undo290632は全て元handle terminal0。ro20+noro5を含む25対は全phase・全24行・cursor・独立saved期待値・source保持・端末復元を検証し、旧8の全キー/条件、旧strict15、各拡張時の既存caseを削らない。noroの警告なしも明示assertする。元4Rust test関数のoracleと他497testfile全byteを保持し、新8を加えた12Viewで各有効red→greenを確認した。
 - 固定後の描画回帰42947はhistory44・read/filter24・filter80・Normal readonly72・Ex readonly行48の5script全てをterminal0で完走した。最新1612Rust/8gateとsource694/binary40は/tmp/rust-vim-screen-cache-followups-final25-frozen.jsonへ固定。final25-audit.py/.jsonはPASSED_READ_SCREEN_CACHE_FOLLOWUP_COMPONENT_GATES/errors=[]/pending=[]、旧499testfile・Core/Main/依存・人待ち/既知差異とCI元行順序を保持する。後続操作の1項目だけ[x]、他65項目は[ ]のまま。AST parse/bash -n/diff --checkも成功。local/effective hooksPath未設定・有効default hookなし・既存identityを確認し、hooks/configを変更しない。debug print/allow/ignoreは追加しない。
 - 次は長いglobal file read出力のMore/ACK/resizeをNative実端末で観測する。特にMore中のq/SIGINTが残りのglobal実行・保存本文・一度のundoへどう作用するかを先に確認する。任意幅・他の混在・ファイルMVP全体、M3-M5/latest clean clone releaseは未完了。全goal active/PARTIALで、性能/fuzzの新計測とは数えない。
+
+### 連続global file readの既定message上書き（作業中）
+
+- 基点d852b08。Moreを予想した最初の30回read観測global-read-more-probe6（58173 terminal1）は、Native既定shortmess=filnxtToOSで成功file報告を上書きするため待機条件が誤りだった。repeated-probe6（51261 terminal0）はRootの非同期read完了前を採取しており最終画面の証拠としない。stable-probe6（48019 terminal1）もnoroの正味件数付きACKをEOF本文だけで待ったfixture誤り。timeoutを延ばさず最終promptまたは全read後の末尾本文を待つfinal-phase-probe6（35573 terminal0）でro/noro×report0/2/100の6対を採取した。全て保存60行/source保持は一致。Nativeはroでも連続file報告を1行へ上書きし、noroでも件数>reportならfile報告・正味30行・ACKを出す。Rootはroで不要なMore、noroで件数報告/ACK欠落。/tmp/rust-vim-global-read-final-phase-probe.jsonへ原観測を保存した。
+- 根拠は固定Native fileio.c:filemess/SHM_OVER/SHM_OVERALLとex_cmds.c:global終端msgmore、misc1.c:msgmore。長いglobal readは必ずMoreになるという仮説を棄却した。本物のMore中q/SIGINT/resizeは未検証のまま残す。
+- 新Ex回帰の最初のrepeated-read-unit-redはtemporary借用のE0716であり有効redに数えない。binding修正後のrepeated-read-unit-red-fixedはnoroのhistory_output欠落で有効red。連続file報告だけを上書きし、noroの最初のread前背景/最後のfile報告を保持して正味件数付きの場合に既存履歴へ接続した。最初のgreenは編集用置換がtupleへ混入したparse errorであり成功に数えない。修正後green-fixed（46964 terminal0）はro/noro×1/2/30回×report0/2/100の18条件、本文・一度のundo・警告数・ACK/Moreを検証した。現在全8gateと常設PTY18対を検証中。全goal active/PARTIAL、チェックリスト完了はまだ増やさない。
+
+- repeated-read-gates（32391 terminal0）は全8gate、1613Rust/失敗0/ignore0。candidate18（56300 terminal0）と全build完了後の固定binaryによるfinal18（40921 terminal0）はどちらも18対の全phase/24行/cursorが一致した。各対はundo前の可視本文を独立した挿入期待値で確認し、一度のundo後の保存byteを元本文と比較する。元file/端末復元も検証。既存strict15・cache25・通常undo2は回帰runner内で成功し、診断read36/read-filter24/意味102/global969を継続中。新scriptをCIへ追加、元observerへの任意ready待機以外のASTと既存CI行順序を監査する。
+
+- 回帰runner77698は元strict15・cache25・通常undo2・診断read36・read/filter24のUI102対とread/filter意味102・global969を全て元handle terminal0で完走した。final18の40921もterminal0。全8gate32391/1613Rustと合わせ、今回の固定binaryで実端末120対・意味1071条件を検証した。正味件数の旧Ex96条件も全Rust内で成功。最初のfixture/compile/parse誤りは失敗記録のまま残す。
+- /tmp/rust-vim-repeated-read-frozen.json・audit.py/.jsonと各PTY archiveへsource676/主要binary3・全観測・元runner metadataを保存。監査はPASSED_REPEATED_READ_COMPONENT_GATES/errors=[]。旧testfile/旧observerのAST・元CI行順序・Core/View/Main・依存・人待ち/既知差異を保持した。Native sourceの既定shortmessとmsgmoreを設計書へ反映し、過去のACK4差の記述を実装済みの表示キャッシュへ更新した。AST parse/bash -n/diff --check成功、hooksPath未設定/有効default hookなし/既存identityを確認し、hooks/configは変更しない。確認済みの連続read項目だけ[x]へ追加する。
+- 次はfile readとprint等の混在で、本物のMoreが発生する最小入力を固定Native実端末で確定する。成立を観測する前にページングを仮定せず、More中q/SIGINT/resizeが残りのglobal実行・保存本文・一度のundoへどう作用するかを確認する。今回の既定shortmess/80×24/純粋な連続file read18条件を一般化しない。M3-M5/latest clean clone releaseを含む全goalはactive/PARTIAL、性能/fuzzの新計測とは数えない。

@@ -29,7 +29,7 @@ def plain(raw):
     return re.sub(rb'\x1b\[[0-?]*[ -/]*[@-~]', b'', raw)
 
 
-def observe(case, signal_byte, native, following=()):
+def observe(case, signal_byte, native, following=(), ready=None):
     label, original, prelude, command = case[:4]
     warning_expected = len(case) == 4 or case[4]
     answers = after = b''
@@ -114,6 +114,9 @@ def observe(case, signal_byte, native, following=()):
             if len(case) > 5 and case[5]:
                 os.write(master, case[5])
                 pump(1.1 if b'\x1b' in case[5] else .2)
+            if ready is not None:
+                wait(lambda: ready(screen()))
+                pump(.1)
             post = screen()
             # hit-enterだけに応答し、通常状態へ余計な移動キーを入れない。
             if 'Press ENTER' in post['rows'][-1]:

@@ -255,6 +255,7 @@ impl Editor {
                         loaded.meta.as_ref().map_or(0, |meta| meta.len)
                     )
                 });
+                self.prepare_global_file_read();
                 let before = self.windows[pending.window].cursor;
                 self.record_read_eol(
                     pending.buffer,
@@ -338,7 +339,7 @@ impl Editor {
                         readonly.complete = true;
                         self.readonly_history_lines = Some(vec![report]);
                     } else {
-                        self.record_global_history_message(report);
+                        self.record_global_file_read_message(report);
                     }
                 }
             }
