@@ -343,6 +343,7 @@ pub enum Effect {
 }
 
 pub struct Editor {
+    screen_redraw_generation: u64,
     options: options::Options,
     buffer_options: std::collections::HashMap<BufferId, options::OptionValues>,
     ex_handler: Option<std::rc::Rc<dyn ExHandler>>,
@@ -459,6 +460,7 @@ impl Default for Editor {
             context_marks: [Some(Pos::default()), None],
         });
         Self {
+            screen_redraw_generation: 0,
             ex_handler: None,
             pending_readonly: None,
             readonly_message_preview: None,
@@ -615,6 +617,13 @@ impl Editor {
         self.windows[self.active_window].cursor = pos;
         self.windows[self.active_window].desired_column = None;
     }
+    pub fn screen_redraw_generation(&self) -> u64 {
+        self.screen_redraw_generation
+    }
+    pub fn take_line_changes(&mut self) -> Option<rv_core::LineChanges> {
+        let id = self.windows[self.active_window].buffer;
+        self.buffers[id].take_line_changes()
+    }
     pub fn dimensions(&self) -> (u16, u16) {
         (self.cols, self.rows)
     }
@@ -719,6 +728,7 @@ impl Editor {
                 self.drain_input()
             }
             Event::Resize { cols, rows } => {
+                self.screen_redraw_generation = self.screen_redraw_generation.wrapping_add(1);
                 self.unreported_move = None;
                 self.resize_command_line_echo();
                 self.cols = cols;

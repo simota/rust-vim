@@ -20,6 +20,7 @@ impl HistoryBackground {
     }
 }
 pub struct HistoryOutput {
+    pub(super) reuse_read_screen: bool,
     pub(super) background: HistoryBackground,
     raw_lines: Vec<String>,
     lines: Vec<String>,
@@ -30,6 +31,9 @@ pub struct HistoryOutput {
     ambiwidth: crate::Ambiwidth,
 }
 impl HistoryOutput {
+    pub fn reuses_read_screen(&self) -> bool {
+        self.reuse_read_screen
+    }
     pub fn lines(&self) -> &[String] {
         &self.lines
     }
@@ -85,6 +89,7 @@ impl HistoryOutput {
         let wrapped = Self::wrap(&lines, columns, ambiwidth);
         let shown = wrapped.len().min(page_end);
         Self {
+            reuse_read_screen: false,
             background,
             raw_lines: lines,
             lines: wrapped,

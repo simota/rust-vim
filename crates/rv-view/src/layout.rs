@@ -1,4 +1,5 @@
 mod index;
+mod screen_cache;
 use crate::{Cell, Frame, Style};
 use index::{Index, Point};
 use rv_core::Line;
@@ -799,6 +800,7 @@ pub fn scroll_substitute_confirmation_with_ambiwidth(
 #[derive(Default)]
 pub struct Renderer {
     index: Index,
+    screen_cache: screen_cache::ScreenCache,
     rendered_lines: Option<(rv_engine::BufferId, usize)>,
     cleared_filter_message: Option<(rv_engine::BufferId, u64)>,
 }
@@ -811,10 +813,14 @@ impl Renderer {
         self.prepare_for_screen(editor, false);
     }
     fn prepare_for_screen(&mut self, editor: &mut Editor, screen_valid: bool) {
+        let retain_viewport = self.screen_cache.prepare(editor);
         self.index.sync(
             editor.presentation_buffer(),
             editor.presentation_text_metrics(),
         );
+        if retain_viewport {
+            return;
+        }
         ensure_with(editor, screen_valid, |editor, line, cursor| {
             if editor.presentation_buffer().line_content(line).is_some() {
                 self.index
@@ -840,6 +846,7 @@ impl Renderer {
         let (cols, rows) = editor.dimensions();
         *frame = Frame::new(cols, rows);
         render_buffer_with(editor, frame, Some(&mut self.index));
+        self.screen_cache.paint(editor, frame);
         let buffer = editor
             .window(editor.active_window_id())
             .expect("active window")

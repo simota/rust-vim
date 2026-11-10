@@ -313,6 +313,7 @@ impl Editor {
             return Vec::new();
         }
         if self.mode == Mode::Normal && self.command_line.is_none() && key == Key::Char('\x0c') {
+            self.screen_redraw_generation = self.screen_redraw_generation.wrapping_add(1);
             self.unreported_move = None;
             if self.message.as_deref() == Some(crate::READONLY_WARNING) {
                 self.message = None;

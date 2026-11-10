@@ -17,6 +17,16 @@ Coreの通知は表示内容そのものを変えず、固定サイズの領域�
 
 ## 追加の反証と現在の実装
 
-CoreのLineChangesはfirst/end（現在の行座標、削除境界では同値可）と行編集entryの行数差を固定サイズで保持し、後続の挿入/削除で以前の下端を移す。take_line_changesで取り出す。本文/Snapshot/undoは変更せず、no-opの行編集も通知する。3テストで挿入後の別行編集、通知消費、no-op、削除による座標移動とundoを検証した。Viewへの接続はまだ行っていない。
+CoreのLineChangesはfirst/end（現在の行座標、削除境界では同値可）と行編集entryの行数差を固定サイズで保持し、後続の挿入/削除で以前の下端を移す。take_line_changesで取り出す。本文/Snapshot/undoは変更せず、no-opの行編集も通知する。3テストで挿入後の別行編集、通知消費、no-op、削除による座標移動とundoを検証した。Engine経由でViewへ接続した。
 
 30行の追加観測では、ACK後に21j/jを入力するとNativeのcursorがrow23へ進むがtoplineは移動せず、欠落が残った。Ctrl-Lで元の行が復元する。したがって、通常のensure_cursor_visibleで位置を確定してからセルだけを重ねる案も十分ではない。次の実装ではNativeのw_lines/近似botlineを含む表示位置の有効範囲と、セルの再利用を一緒に扱う。上端の文字編集/undoで下方の欠落を全て消す案は採らない。
+
+
+## Engine/View接続の検証
+
+Engineはglobal file read完了のhistory出力へセル再利用方針を付け、Ctrl-L/resizeの世代を公開する。Viewは変更通知を取り出し、history中の背景・行高・出力によるscroll量を保持する。ACK時に上端と変更範囲を描いたセルへ、元画面の未更新行を合成する。後続の部分編集では変更行だけ更新し、表示位置変更/全再描画で破棄する。Snapshotから作った測定用Bufferのversionは0になるため、実versionは別に保持する。
+
+元15条件の全phase/保存/復元はscreen-cache-candidate-strict15で一致。Native8条件と小刻みscrollもACK/本文セル/cursorが一致した。ただし元8条件の短い3/6行の3条件では、undo後Gの最下行にNativeだけ履歴報告が残る。常設scripts/pty-read-screen-cache.pyはG/Ctrl-Lを含む全入力/全phase比較を保持し、この3差で失敗する。ここを既知差異へ移さず別の未完了項目として扱う。message表示の寿命の修正前に、このscriptをCIへ登録しない。
+
+
+次の反証2対では、undo後x/rZでもNativeは履歴messageを残した。footerをbuffer version変化だけで消す案は不十分。JではNativeが本文の欠落も修復する一方、現候補は下方のセルを再利用する差が残る。/tmp/rust-vim-screen-cache-footer-invalidation.py/.jsonとmetadataを保持し、ACK15の完了と後続操作全体の未完了を分ける。行数変更の再描画契機も次の項目で調べる。

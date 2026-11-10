@@ -29,7 +29,7 @@ def plain(raw):
     return re.sub(rb'\x1b\[[0-?]*[ -/]*[@-~]', b'', raw)
 
 
-def observe(case, signal_byte, native):
+def observe(case, signal_byte, native, following=()):
     label, original, prelude, command = case[:4]
     warning_expected = len(case) == 4 or case[4]
     answers = after = b''
@@ -120,10 +120,16 @@ def observe(case, signal_byte, native):
                 os.write(master, b'\r')
                 pump(.2)
             acknowledged = screen()
+            subsequent = []
+            for keys in following:
+                os.write(master, keys)
+                pump(.25)
+                subsequent.append({'keys': list(keys), 'screen': screen()})
             os.write(master, (':wq! ++enc=utf-8 ' + str(saved) + '\r').encode())
             wait(lambda: process.poll() is not None)
             row = {'native': native, 'label': label, 'signal': list(signal_byte),
                    'during': during, 'post': post, 'acknowledged': acknowledged,
+                   'following': subsequent,
                    'seconds': resumed, 'saved': list(saved.read_bytes()),
                    'source': list(source.read_bytes()), 'exit': process.wait(),
                    'restored': termios.tcgetattr(slave) == before, 'raw': list(raw)}
@@ -150,26 +156,33 @@ def normalized_rows(screen, during):
     return rows
 
 
-rows = []
-output = ROOT / 'target/global-read-report-pty.json'
-for report in [0, 1, 2, 3, 10]:
-    for count in [1, 2, 3]:
-        OTHER = b'added\n' * count
-        case = (f'global-read-report{report}-lines{count}', TEXT,
-                f':set ro report={report}\r'.encode(), b':g/^a/read <other>\r', True)
-        native = observe(case, b'', True)
-        actual = observe(case, b'', False)
-        expected = b'abcdef\n' + OTHER + b'next\nlast\n'
-        assert bytes(native['saved']) == expected and bytes(actual['saved']) == expected
-        differences = [key for key in ['saved', 'source', 'exit', 'restored'] if native[key] != actual[key]]
-        for phase in ['during', 'post', 'acknowledged']:
-            if native[phase]['cursor'] != actual[phase]['cursor']:
-                differences.append(phase + '.cursor')
-            if normalized_rows(native[phase], phase == 'during') != normalized_rows(actual[phase], phase == 'during'):
-                differences.append(phase + '.rows')
-        rows.append({'report': report, 'count': count, 'native': native, 'rust': actual, 'differences': differences})
-        output.write_text(json.dumps({'vim_version': VERSION, 'observations': rows}))
-        print(report, count, differences, flush=True)
-assert len(rows) == 15
-assert not any(row['differences'] for row in rows), [(row['report'], row['count'], row['differences']) for row in rows if row['differences']]
-print('Global read report: 15 Main/Native PTY pairs matched', flush=True)
+
+def main():
+    global OTHER
+    rows = []
+    output = ROOT / 'target/global-read-report-pty.json'
+    for report in [0, 1, 2, 3, 10]:
+        for count in [1, 2, 3]:
+            OTHER = b'added\n' * count
+            case = (f'global-read-report{report}-lines{count}', TEXT,
+                    f':set ro report={report}\r'.encode(), b':g/^a/read <other>\r', True)
+            native = observe(case, b'', True)
+            actual = observe(case, b'', False)
+            expected = b'abcdef\n' + OTHER + b'next\nlast\n'
+            assert bytes(native['saved']) == expected and bytes(actual['saved']) == expected
+            differences = [key for key in ['saved', 'source', 'exit', 'restored'] if native[key] != actual[key]]
+            for phase in ['during', 'post', 'acknowledged']:
+                if native[phase]['cursor'] != actual[phase]['cursor']:
+                    differences.append(phase + '.cursor')
+                if normalized_rows(native[phase], phase == 'during') != normalized_rows(actual[phase], phase == 'during'):
+                    differences.append(phase + '.rows')
+            rows.append({'report': report, 'count': count, 'native': native, 'rust': actual, 'differences': differences})
+            output.write_text(json.dumps({'vim_version': VERSION, 'observations': rows}))
+            print(report, count, differences, flush=True)
+    assert len(rows) == 15
+    assert not any(row['differences'] for row in rows), [(row['report'], row['count'], row['differences']) for row in rows if row['differences']]
+    print('Global read report: 15 Main/Native PTY pairs matched', flush=True)
+
+
+if __name__ == '__main__':
+    main()

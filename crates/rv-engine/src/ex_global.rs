@@ -214,6 +214,9 @@ impl Editor {
                     self.show_readonly_history_messages(background, messages);
                 } else {
                     self.show_history_messages(background, messages);
+                    if let Some(output) = self.history_output.as_mut() {
+                        output.reuse_read_screen = file_read_complete;
+                    }
                 }
                 if interrupted {
                     self.mark_history_interrupted();

@@ -2,6 +2,10 @@
 
 ## 現在
 
+ACK後のNative部分再描画をEngine/Viewへ接続（基点64248b2）。historyの元画面・変更範囲・出力scroll・近似下端位置をViewに保持し、通常移動/変更行だけを更新、Ctrl-L/resize/表示位置変更で破棄する。Core本文/保存/undoは保持。Buffer::from_snapshotのversion初期化による誤破棄を実versionの別保持で修正した。新View4込み最終全8gate72768は1604Rust/失敗0/ignore0でterminal0。元15全phaseはcandidate8262と共通observer化後1244でterminal0、同じ入力/assert本体のAST保持を確認しCIへ登録した。source692/binary40をfreezeし、最終strict1538684、既存描画5群96214（24/36/44/80/180対）・Normal1288/mapping591の59528を全て元handle terminal0で完走した。read/filter102/global969も一致したが、その後のランナーのfile名誤りで31080はterminal1として保持する。監査はVERIFIED_ACK_SCREEN_CACHE_WITH_FOLLOWUP_RESIDUALS/errors=[]/pending=[]。追加8対はACK/本文セル/cursorが一致するが短い3/6行のundo後Gのfooter3差を新常設scriptへ保持（49376 terminal1、CI未登録）。この残件を新[ ]として分け、元15条件を通したACK項目のみ[x]にした。Native2対のj/k/l/h/G/ggでも同じfooter保持を観測した。全goal active/PARTIAL、M3-M5/latest clean clone releaseと長い出力/混在/resize全組合せは未完了。性能/fuzzの新計測とは数えない。
+
+前段（64248b2、Core通知）:
+
 ACK後の表示キャッシュ用の変更通知を追加（基点3d472f8、表示状態の接続は未完了）。CoreのLineChangesは現在座標の変更範囲と行編集entryの行数差を固定サイズで蓄積し、take_line_changesで消費する。新Core3で行挿入後の文字編集の合成/no-op/削除時の座標移動/undoを検証した。本文・Snapshot・既存changed_from・undo処理は保ち、View/Engineにはまだ接続していない。全8gate初回37802は既存filename_paths quoted expansionのNoneでterminal1、単独90202とtrace付き全25は成功したが原因は未確定として保存。全8gate再check4272は1600Rust/失敗0/ignore0でterminal0。新binaryの厳密15対77966も同じACK4差だけでterminal1となり、表示を直したとはしない。source689/binary40の監査はVERIFIED_LINE_CHANGE_API_WITH_SCREEN_CACHE_PENDING/errors=[]、既存496testfileとEngine/View/Main・依存/CI/人待ち/既知差異/チェックリストを保持した。Native8条件2199と後続キー94484、30行の小刻みscroll29891を保存し、Core通知だけでなくw_lines/近似botlineを含む表示位置の有効範囲とセル再利用を合わせて扱う方針をdocs/native-screen-cache-plan.mdへ記録した。次はEngine/Viewの復元状態を接続し、元15条件/全phaseと追加条件を通してCI登録する。全goal active/PARTIAL、M3-M5/latest clean clone releaseは未完了。性能/fuzzの新計測とは数えない。
 
 前段（3d472f8、readonly global readの正味件数）:
@@ -4296,3 +4300,20 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - 新Core3はglobal-read-line-changes-coreとscreen-cache-core-exactで成功。LineChangesは行編集entryから生成し、no-opでも変更行を通知する。takeは本文・Snapshot・undoへ介入しない。既存のCoreコード行は順序も含め保持した。
 - screen-cache-core-gates初回37802のfilename失敗は失敗のまま保存し、修正済みや再現原因確定とは記さない。Rootの直接I/O経路と既存test/期待/timeout/並列条件は変更していない。単独/trace成功後の正式recheck4272は全8gate terminal0、1600Rust/失敗0/ignore0。strict15の77966は全15設定/全phaseを保ってACK4差のterminal1。まだRendererの修正ではない。
 - /tmp/rust-vim-screen-cache-core-frozen.jsonとaudit.py/.jsonはsource689/binary40と既存496Rust/Python testfile、Engine/View/Main/依存/CI/人待ち/既知差異/チェックリストを保持する。監査はVERIFIED_LINE_CHANGE_API_WITH_SCREEN_CACHE_PENDING/errors=[]、renderer_connected=false、ACK4残存で全goal active/PARTIAL。表示セル・cursor/viewport・full redraw世代の実装と厳密scriptのCI登録を続ける。
+
+
+### Engine/Viewのmessage後キャッシュ接続
+
+- 有効redのscreen-cache-view-green-compile-fixed/condition/cell/undoはACK後のggでversion比較が不一致となることを示した。ACK直後のセル再利用自体は既に成功していた。Loaded.meta=Noneの最初のfixtureとSnapshot::line_content不在のcompile errorは有効redに数えない。実versionを別に保持したversion-fixedはterminal0。新View4は先頭編集/undo/Ctrl-L、近似botlineとrow23のcursor、同寸resize、0幅中のhistory/ACKを検証する。zero-width-redというlabelの実行は予測に反して成功した追加境界観測であり、失敗の証拠には数えない。
+- screen-cache-clippyのcollapsible_if2/needless_borrow1を指示どおり修正し、allowは追加しない。screen-cache-full-gates68828は1603Rust、zero-width test追加後のscreen-cache-final-gates72768は1604Rust/失敗0/ignore0で全8gate terminal0。途中のコンパイル/fixture誤りを成功結果へ振り替えない。
+- scripts/pty-global-read-report.pyはobserverへ任意の後続キーを追加し、元の全15設定/phase/保存/復元の検査をmainへ移した。ASTで元の検査bodyと一致を確認。元observerのwait/timeout/端末属性/本文assertは保つ。scripts/pty-read-screen-cache.pyは元の追加8対の入力/後続gg/x/u/G/Ctrl-Lを保持し、保存本文も独立にassertする。49376 terminal1は短いfileのfollowing.3.rowsだけの3差。Nativeとの差はfooter23であり、本文行やcursorの差ではない。
+- screen-cache-footer-motion84835 terminal0の2対は、undo後のj/k/l/hでもNativeだけmessageが残り、viewport変更のGとCtrl-Lで消えることを保存した。これはNative drawscreen.cのclear_cmdline/redraw_cmdline/showmodeの寿命に関係する残件。今回のACK修正を意図的差異や全体完了として扱わない。
+
+- screen-cache-semantic-regressions31080はread/filter102・global969を完走後、存在しないdifferential-normal-edits.pyをランナーへ指定した誤りでterminal1。product失敗とは扱わず、元logを保存する。正しいdifferential-ex-normal.pyとmappingは別label/59528で実行する。誤ったコマンドを成功扱いへ書き換えない。
+- 次の残件の反証としてscreen-cache-footer-invalidation45011 terminal0の2対を保存した。undo後のx/rZでもNativeは履歴messageを保持するため、単にbuffer version変化でfooterを消す設計は棄却する。またJでNativeは欠落本文を修復するが候補の行scroll再利用は修復しない。Ctrl-Lで両者一致する。/tmp/rust-vim-screen-cache-footer-invalidation.py/.jsonへ全入力/全frame/保存を保持し、後続操作項目にJの再描画も残す。元15条件/新View4の範囲だけを確認済みとし、行数変更を含む後続操作全体が完成したとはしない。
+
+- screen-cache-delete-invalidation65090 terminal0の追加2対でddも観測した。短いfileの本文は一致し、30行ではrow22にNative L23/Root L22の差があり、Ctrl-Lで一致する。既存observerの常設status除外を後続操作テストへ流用するとこの本文差を隠すため、新scripts/pty-read-screen-cache.pyはageだけを正規化し、row22も含む全24行へ比較を強化した。元15の既存assert/正規化は変更しない。全8条件/全phase/全キーは保持し、別labelで確認する。ddの下端セル差も未完了の後続操作に記録する。
+
+- 最終全8gate72768は1604Rust/失敗0/ignore0、最終strict1538684は全15設定/全phase/保存/復元が一致した。描画回帰96214は旧read/filter24・診断read36・history44・filter80・readonly置換report180の5本を全て元handle terminal0で完走。Normal1288/mapping591の59528もterminal0。read/filter102/global969の31080は両script成功後にランナーの存在しないfile指定で失敗し、残りは59528で補完した。全runner成功と偽らず元terminal1を保つ。
+- 全24行に強化した常設matrix8の34173も同じfooter3差だけのterminal1。追加J/ddの本文差は別観測として残し、確認済みACKの範囲を拡張しない。/tmp/rust-vim-screen-cache-view-frozen.json・audit.py/.jsonはsource692/binary40、旧497testfile（strict15のobserver/main共通化だけAST同一性を確認）・Core/Main・依存/人待ち/既知差異・CI元全行/順序と既存checklistを保持する。元observerも任意following追加だけを除いたASTが一致し、wait/timeout/端末操作/assert/正規化を保持した。AST parse/bash -n/ステージ後diff --checkも成功。監査はVERIFIED_ACK_SCREEN_CACHE_WITH_FOLLOWUP_RESIDUALS/errors=[]/pending=[]。15変更fileを検査し、debug print/allow/ignore/TODO追加なし。local/effective hooksPath未設定・有効default hookなし・既存identityを確認し、hooks/configを変更しない。
+- 次はundo後の最下行message寿命とJ/ddを含む後続行変更のキャッシュ有効範囲をNativeで切り分け、未完了の全24行8対と追加J/ddを修正・CIへ登録する。Core本文の変更や比較phase/入力削減で回避しない。M3-M5/latest clean clone releaseを含む全goalはactive/PARTIALのまま。性能/fuzzの新計測とは数えない。
