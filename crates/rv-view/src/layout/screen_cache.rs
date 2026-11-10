@@ -1,5 +1,5 @@
 use super::{measure_line, tab_end};
-use crate::{Cell, Frame};
+use crate::{Cell, Frame, Style};
 use rv_core::{Buffer, LineChanges};
 use rv_engine::{BufferId, Editor, TextMetrics};
 
@@ -16,17 +16,299 @@ struct Pending {
 struct Active {
     body: Frame,
     logical: Frame,
-    snapshot: Buffer,
     version: u64,
     viewport: (usize, usize),
     metrics: TextMetrics,
     buffer: BufferId,
     epoch: u64,
-    valid_end: usize,
+    lines: Vec<CachedLine>,
+    cursor: (usize, usize),
+    geometry_generation: u64,
+    full_redraw: bool,
+    // 通常履歴の行対応はcmdline判定だけに使い、本文は論理描画する。
+    retains_body: bool,
     bottom: usize,
+}
+#[derive(Clone)]
+struct CachedLine {
+    line: Option<usize>,
+    rows: usize,
+}
+impl CachedLine {
+    fn apply(&mut self, changes: LineChanges) {
+        let old_end = changes.end.saturating_add_signed(-changes.line_delta);
+        if let Some(line) = self.line {
+            if line >= changes.first && line < old_end {
+                self.line = None;
+            } else if line >= old_end {
+                self.line = Some(line.saturating_add_signed(changes.line_delta));
+            }
+        }
+    }
+}
+fn cached_lines(
+    buffer: &Buffer,
+    view: (usize, usize),
+    metrics: TextMetrics,
+    height: usize,
+) -> Vec<CachedLine> {
+    let mut result = Vec::new();
+    let mut used = 0;
+    for line in view.0..buffer.line_count() {
+        if used >= height {
+            break;
+        }
+        let rows = measure_line(buffer.line_content(line).unwrap(), metrics, None, false)
+            .0
+            .saturating_sub(if line == view.0 { view.1 } else { 0 });
+        used += rows;
+        result.push(CachedLine {
+            line: Some(line),
+            rows,
+        });
+    }
+    result
+}
+fn paint_at(editor: &Editor, body: &mut Frame, line: usize, row: usize, count: usize) {
+    let height = usize::from(body.dimensions().1.saturating_sub(1));
+    let count = count.min(height.saturating_sub(row));
+    let mut source = Frame::new(body.dimensions().0, count as u16 + 1);
+    super::render_buffer_at(editor, &mut source, None, (line, 0));
+    for offset in 0..count {
+        for col in 0..body.dimensions().0 {
+            body.set_cell(
+                col,
+                (row + offset) as u16,
+                source.cell(col, offset as u16).unwrap().clone(),
+            );
+        }
+    }
+}
+impl Active {
+    fn scroll(&mut self, editor: &mut Editor) -> bool {
+        let height = usize::from(self.body.dimensions().1.saturating_sub(1));
+        let cursor = editor.cursor().0;
+        if cursor.saturating_sub(self.bottom) > height {
+            return false;
+        }
+        for _ in 0..2 {
+            let scrolled = (self.bottom..=cursor)
+                .map(|line| {
+                    measure_line(
+                        editor.buffer().line_content(line).unwrap(),
+                        self.metrics,
+                        None,
+                        false,
+                    )
+                    .0
+                })
+                .sum::<usize>();
+            if scrolled >= height.saturating_sub(2) {
+                return false;
+            }
+            let old_top = self.viewport.0;
+            let mut top = old_top;
+            let mut used = 0;
+            while used < scrolled && top < editor.buffer().line_count() {
+                used += measure_line(
+                    editor.buffer().line_content(top).unwrap(),
+                    self.metrics,
+                    None,
+                    false,
+                )
+                .0;
+                top += 1;
+            }
+            if top == old_top {
+                return false;
+            }
+            let approximate_bottom = self.bottom.saturating_add(top - old_top);
+            self.scroll_to(editor, top, height);
+            editor.set_viewport(top, 0);
+            if self.bottom == approximate_bottom || cursor < self.bottom {
+                return true;
+            }
+        }
+        true
+    }
+    fn scroll_to(&mut self, editor: &Editor, top: usize, height: usize) {
+        let mut used = 0;
+        let anchor = self.lines.iter().enumerate().find_map(|(index, entry)| {
+            if entry.line == Some(top) {
+                Some((index, used))
+            } else {
+                used += entry.rows;
+                None
+            }
+        });
+        let mut row = 0;
+        let mut line = top;
+        if let Some((anchor, shift)) = anchor {
+            let old = self.body.clone();
+            for y in 0..height.saturating_sub(shift) {
+                for x in 0..self.body.dimensions().0 {
+                    self.body.set_cell(
+                        x,
+                        y as u16,
+                        old.cell(x, (y + shift) as u16).unwrap().clone(),
+                    );
+                }
+            }
+            self.lines.drain(..anchor);
+            let count = self
+                .lines
+                .iter()
+                .take_while(|entry| {
+                    if row + shift + entry.rows > height {
+                        false
+                    } else {
+                        row += entry.rows;
+                        line = entry.line.unwrap() + 1;
+                        true
+                    }
+                })
+                .count();
+            self.lines.truncate(count);
+        } else {
+            self.lines.clear();
+        }
+        while row < height && line < editor.buffer().line_count() {
+            let rows = measure_line(
+                editor.buffer().line_content(line).unwrap(),
+                self.metrics,
+                None,
+                false,
+            )
+            .0;
+            paint_at(editor, &mut self.body, line, row, rows);
+            self.lines.push(CachedLine {
+                line: Some(line),
+                rows,
+            });
+            row += rows;
+            line += 1;
+        }
+        self.viewport = (top, 0);
+        self.bottom = line;
+        let mut logical = Frame::new(self.body.dimensions().0, self.body.dimensions().1);
+        super::render_buffer_at(editor, &mut logical, None, self.viewport);
+        if line >= editor.buffer().line_count() {
+            copy_rows(&logical, &mut self.body, row, height);
+        }
+        self.logical = logical;
+    }
+    fn update(&mut self, editor: &Editor, changes: LineChanges, height: usize) -> bool {
+        let mut scrolled = false;
+        for entry in &mut self.lines {
+            entry.apply(changes);
+        }
+        let mut index = 0;
+        let mut row = 0;
+        let mut line = self.viewport.0;
+        let mut redraw_tail = false;
+        let mut bottom_start = height;
+        while row < height && line < editor.buffer().line_count() {
+            let dirty = line == changes.first || (line >= changes.first && line < changes.end);
+            if dirty && line == changes.first {
+                if let Some(anchor) =
+                    (index..self.lines.len()).find(|&i| self.lines[i].line == Some(changes.end))
+                {
+                    let old_rows: usize = self.lines[index..anchor]
+                        .iter()
+                        .map(|entry| entry.rows)
+                        .sum();
+                    let replacement =
+                        cached_lines(editor.buffer(), (line, 0), self.metrics, height + 1)
+                            .into_iter()
+                            .take(changes.end.saturating_sub(line))
+                            .collect::<Vec<_>>();
+                    let new_rows: usize = replacement.iter().map(|entry| entry.rows).sum();
+                    let delta = new_rows as isize - old_rows as isize;
+                    if row + delta.unsigned_abs() >= height.saturating_sub(2) {
+                        redraw_tail = true;
+                    } else {
+                        if delta != 0 {
+                            scrolled = true;
+                            let previous = self.body.clone();
+                            for y in row..height {
+                                for x in 0..self.body.dimensions().0 {
+                                    let source = (y as isize - delta) as usize;
+                                    self.body.set_cell(
+                                        x,
+                                        y as u16,
+                                        if source >= row && source < height {
+                                            previous.cell(x, source as u16).unwrap().clone()
+                                        } else {
+                                            Cell::default()
+                                        },
+                                    );
+                                }
+                            }
+                            if delta < 0 {
+                                bottom_start = height.saturating_sub(delta.unsigned_abs());
+                            }
+                        }
+                        self.lines.splice(index..anchor, replacement);
+                    }
+                } else {
+                    redraw_tail = true;
+                }
+            }
+            let entry = self.lines.get(index);
+            let repaint = dirty
+                || redraw_tail
+                || row >= bottom_start
+                || entry.is_none_or(|entry| entry.line.is_none());
+            if repaint {
+                let rows = measure_line(
+                    editor.buffer().line_content(line).unwrap(),
+                    self.metrics,
+                    None,
+                    false,
+                )
+                .0;
+                paint_at(editor, &mut self.body, line, row, rows);
+                let entry = CachedLine {
+                    line: Some(line),
+                    rows,
+                };
+                if index < self.lines.len() {
+                    self.lines[index] = entry;
+                } else {
+                    self.lines.push(entry);
+                }
+                row += rows;
+                line += 1;
+            } else {
+                let entry = &self.lines[index];
+                row += entry.rows;
+                line = entry.line.unwrap() + 1;
+            }
+            index += 1;
+        }
+        self.lines.truncate(index);
+        if line >= editor.buffer().line_count() {
+            for y in row..height {
+                for x in 0..self.body.dimensions().0 {
+                    let mut cell = if x == 0 {
+                        Cell::new("~", 1)
+                    } else {
+                        Cell::default()
+                    };
+                    if x == 0 {
+                        cell.style = Style::EndOfBuffer;
+                    }
+                    self.body.set_cell(x, y as u16, cell);
+                }
+            }
+        }
+        self.bottom = line;
+        scrolled
+    }
 }
 #[derive(Default)]
 pub(super) struct ScreenCache {
+    redraws_command_line: bool,
     changes: Option<LineChanges>,
     buffer: Option<BufferId>,
     pending: Option<Pending>,
@@ -69,6 +351,9 @@ fn copy_rows(from: &Frame, to: &mut Frame, start: usize, end: usize) {
     }
 }
 impl ScreenCache {
+    pub(super) fn redraws_command_line(&self) -> bool {
+        self.redraws_command_line
+    }
     pub(super) fn prepare(&mut self, e: &mut Editor) -> bool {
         let id = buffer_id(e);
         if self.buffer != Some(id) {
@@ -85,21 +370,41 @@ impl ScreenCache {
             }
         }
         if let Some(active) = self.active.as_ref()
-            && (active.epoch != e.screen_redraw_generation()
+            && (active.geometry_generation != e.screen_geometry_generation()
                 || active.metrics != e.presentation_text_metrics()
                 || active.body.dimensions() != e.dimensions())
         {
             self.active = None;
         }
-        self.active.as_ref().is_some_and(|active| {
-            let cursor = e.cursor().0;
-            e.history_output().is_none()
-                && cursor >= active.viewport.0
-                && cursor < active.bottom
-                && e.presentation_viewport() == active.viewport
-        })
+        if let Some(active) = self.active.as_mut() {
+            if active.epoch != e.screen_redraw_generation() {
+                active.epoch = e.screen_redraw_generation();
+                active.full_redraw = true;
+            }
+            if !active.retains_body {
+                return false;
+            }
+            if e.history_output().is_none() && e.presentation_viewport() == active.viewport {
+                let cursor = e.cursor().0;
+                if e.cursor() == active.cursor
+                    || (cursor >= active.viewport.0 && cursor < active.bottom)
+                {
+                    active.cursor = e.cursor();
+                    return true;
+                }
+                if cursor >= active.bottom {
+                    let prepared = active.scroll(e);
+                    if prepared {
+                        active.cursor = e.cursor();
+                    }
+                    return prepared;
+                }
+            }
+        }
+        false
     }
     pub(super) fn paint(&mut self, e: &Editor, frame: &mut Frame) {
+        self.redraws_command_line = false;
         let id = buffer_id(e);
         let metrics = e.presentation_text_metrics();
         let viewport = e.presentation_viewport();
@@ -147,6 +452,10 @@ impl ScreenCache {
                 let start = row(before, pending.changes.first, viewport, metrics, height + 1);
                 let end =
                     row(&current, pending.changes.end, viewport, metrics, height + 1).max(top);
+                let end = cached_lines(&current, viewport, metrics, end)
+                    .iter()
+                    .map(|entry| entry.rows)
+                    .sum::<usize>();
                 let old_end =
                     row(before, before.line_count(), viewport, metrics, height + 1).min(height);
                 let new_end = row(
@@ -160,20 +469,48 @@ impl ScreenCache {
                 if start < top && end < old_end && end < new_end {
                     let logical = frame.clone();
                     copy_rows(&pending.body, frame, end, height);
-                    let visible_end = (viewport.0..before.line_count())
-                        .find(|&n| row(before, n, viewport, metrics, height + 1) >= height)
-                        .unwrap_or(before.line_count());
+                    let mut lines = cached_lines(before, viewport, metrics, height);
+                    for entry in &mut lines {
+                        entry.apply(pending.changes);
+                    }
+                    let mut used = 0;
+                    for (index, entry) in cached_lines(&current, viewport, metrics, end)
+                        .into_iter()
+                        .enumerate()
+                    {
+                        used += entry.rows;
+                        if index < lines.len() {
+                            lines[index] = entry;
+                        } else {
+                            lines.push(entry);
+                        }
+                        if used >= end {
+                            break;
+                        }
+                    }
+                    let mut used = 0;
+                    let mut bottom = viewport.0;
+                    for entry in &lines {
+                        if used >= height {
+                            break;
+                        }
+                        used += entry.rows;
+                        bottom = entry.line.map_or(bottom, |line| line + 1);
+                    }
                     self.active = Some(Active {
                         body: frame.clone(),
                         logical,
-                        snapshot: current,
                         version: e.buffer().version(),
                         viewport,
                         metrics,
                         buffer: id,
                         epoch,
-                        valid_end: visible_end,
-                        bottom: visible_end.saturating_add_signed(pending.changes.line_delta),
+                        lines,
+                        cursor: e.cursor(),
+                        geometry_generation: e.screen_geometry_generation(),
+                        full_redraw: false,
+                        retains_body: true,
+                        bottom,
                     });
                 }
             }
@@ -186,66 +523,85 @@ impl ScreenCache {
         {
             let logical = frame.clone();
             let mut retain = true;
-            if let Some(changes) = changes {
-                if changes.end >= active.valid_end {
-                    retain = false;
-                } else {
-                    let old_end = changes.end.saturating_add_signed(-changes.line_delta);
-                    let first = row(
-                        &active.snapshot,
-                        changes.first,
-                        viewport,
-                        metrics,
-                        height + 1,
-                    )
-                    .min(height);
-                    let before =
-                        row(&active.snapshot, old_end, viewport, metrics, height + 1).min(height);
-                    let after =
-                        row(e.buffer(), changes.end, viewport, metrics, height + 1).min(height);
-                    let difference = after as isize - before as isize;
-                    if difference != 0 {
-                        let previous = active.body.clone();
-                        for y in first..height {
-                            for x in 0..frame.dimensions().0 {
-                                let source = (y as isize - difference) as usize;
-                                let cell = if source >= first && source < height {
-                                    previous.cell(x, source as u16).cloned().unwrap_or_default()
-                                } else {
-                                    Cell::default()
-                                };
-                                active.body.set_cell(x, y as u16, cell);
-                            }
-                        }
-                        let bottom_start = height.saturating_sub(difference.unsigned_abs());
-                        copy_rows(&logical, &mut active.body, bottom_start, height);
-                    }
-                    copy_rows(&logical, &mut active.body, first, after.max(first + 1));
-                    active.valid_end = active.valid_end.saturating_add_signed(changes.line_delta);
-                    active.bottom = active.bottom.saturating_add_signed(changes.line_delta);
-                }
+            if active.full_redraw {
+                active.body = logical.clone();
+                active.lines = cached_lines(e.buffer(), viewport, metrics, height);
+                active.bottom = active
+                    .lines
+                    .last()
+                    .and_then(|entry| entry.line)
+                    .map_or(viewport.0, |line| line + 1);
+                active.full_redraw = false;
+            } else if let Some(changes) = changes {
+                self.redraws_command_line = active.update(e, changes, height);
             } else if e.buffer().version() != active.version {
                 retain = false;
             }
             if retain {
-                for y in 0..height {
-                    if (0..frame.dimensions().0)
-                        .any(|x| logical.cell(x, y as u16) != active.logical.cell(x, y as u16))
-                    {
-                        // 変更通知のない行は、表示styleの更新だけを反映する。
-                        if changes.is_none() {
-                            copy_rows(&logical, &mut active.body, y, y + 1);
+                if active.retains_body {
+                    for y in 0..height {
+                        if (0..frame.dimensions().0)
+                            .any(|x| logical.cell(x, y as u16) != active.logical.cell(x, y as u16))
+                        {
+                            // 変更通知のない行は、表示styleの更新だけを反映する。
+                            if changes.is_none() {
+                                copy_rows(&logical, &mut active.body, y, y + 1);
+                            }
                         }
                     }
+                    copy_rows(&active.body, frame, 0, height);
+                } else {
+                    active.body = logical.clone();
+                    active.lines = cached_lines(e.buffer(), viewport, metrics, height);
+                    active.bottom = active
+                        .lines
+                        .last()
+                        .and_then(|entry| entry.line)
+                        .map_or(viewport.0, |line| line + 1);
                 }
-                copy_rows(&active.body, frame, 0, height);
                 active.logical = logical;
-                active.snapshot = Buffer::from_snapshot(e.buffer().snapshot());
                 active.version = e.buffer().version();
+                active.cursor = e.cursor();
                 self.active = Some(active);
             }
         }
-        if self.active.is_some() && frame.cursor().is_none() {
+        if self.active.is_none()
+            && e.history_message_keeps_text_cursor()
+            && e.mode() == rv_engine::Mode::Normal
+            && !e.readonly_messages_active()
+            && !e.unreported_move_is_visible()
+            && !e.filter_preparation_is_pending()
+            && e.presentation_number_gutter_width() == 0
+            && height > 0
+            && metrics.columns > 0
+        {
+            let lines = cached_lines(e.buffer(), viewport, metrics, height);
+            let bottom = lines
+                .last()
+                .and_then(|entry| entry.line)
+                .map_or(viewport.0, |line| line + 1);
+            self.active = Some(Active {
+                body: frame.clone(),
+                logical: frame.clone(),
+                version: e.buffer().version(),
+                viewport,
+                metrics,
+                buffer: id,
+                epoch,
+                lines,
+                cursor: e.cursor(),
+                geometry_generation: e.screen_geometry_generation(),
+                full_redraw: false,
+                retains_body: false,
+                bottom,
+            });
+        }
+        if self
+            .active
+            .as_ref()
+            .is_some_and(|active| active.retains_body)
+            && frame.cursor().is_none()
+        {
             let cursor = e.cursor();
             let snapshot = e.buffer();
             if let Some(text) = snapshot.line_content(cursor.0)

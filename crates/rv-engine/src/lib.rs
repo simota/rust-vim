@@ -344,6 +344,7 @@ pub enum Effect {
 
 pub struct Editor {
     screen_redraw_generation: u64,
+    screen_geometry_generation: u64,
     options: options::Options,
     buffer_options: std::collections::HashMap<BufferId, options::OptionValues>,
     ex_handler: Option<std::rc::Rc<dyn ExHandler>>,
@@ -461,6 +462,7 @@ impl Default for Editor {
         });
         Self {
             screen_redraw_generation: 0,
+            screen_geometry_generation: 0,
             ex_handler: None,
             pending_readonly: None,
             readonly_message_preview: None,
@@ -617,6 +619,9 @@ impl Editor {
         self.windows[self.active_window].cursor = pos;
         self.windows[self.active_window].desired_column = None;
     }
+    pub fn screen_geometry_generation(&self) -> u64 {
+        self.screen_geometry_generation
+    }
     pub fn screen_redraw_generation(&self) -> u64 {
         self.screen_redraw_generation
     }
@@ -728,6 +733,7 @@ impl Editor {
                 self.drain_input()
             }
             Event::Resize { cols, rows } => {
+                self.screen_geometry_generation = self.screen_geometry_generation.wrapping_add(1);
                 self.screen_redraw_generation = self.screen_redraw_generation.wrapping_add(1);
                 self.unreported_move = None;
                 self.resize_command_line_echo();

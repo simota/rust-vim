@@ -1675,3 +1675,10 @@ Nativeのdo_sub_msgに合わせ、通常の手入力かどうかを件数判定�
 ## message後のNative部分再描画
 
 Native Vim 8.2.3995のdrawscreen.c/update_screen・win_updateと実端末観測に合わせ、global file readのACK後は表示セルと近似botlineをViewへ保持する。Core本文へ画面上の行欠落を反映しない。CoreのLineChangesは通知用、Engineの世代とhistory方針は中立データ、セルはViewが所有する。状態を持たないrender APIは保つ。厳密15条件/追加8条件とCtrl-Lで反証し、保持条件が異なるNative観測が出れば見直す。undo後motionの報告保持は別の未完了項目であり、この決定による意図的差異にはしない。
+
+
+## 履歴messageと表示位置の有効性
+
+Nativeのscreen.cは実際の行scroll時にcmdline再描画を要求し、単なる本文再描画では表示済みの履歴messageを消さない。messageをbuffer versionだけで消す案はro/noroのx/r/J観測で棄却した。Viewに履歴footerを保持し、行対応からscroll有無を判定する。通常のundo時はこの行対応をfooter判定だけに使い、本文の論理描画を保つ。
+
+Ctrl-Lとresizeはセル破棄が共通でも、Nativeの位置有効性が異なる。gdbで採取したw_lines/topline/botline/cursorを根拠に、Engineのcell世代とgeometry世代を分ける。Viewは近似bottomと実bottomの差で一度だけ再スクロールし、2回prepareの呼出しでも確定位置を保つ。行末の挿入カーソルは本文行を延長しない。見直しは既存全phase/24行比較や追加Native観測で別の有効性遷移が確認された場合。

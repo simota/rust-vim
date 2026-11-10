@@ -411,7 +411,7 @@ impl Editor {
         lines.extend(report.extra.iter().map(String::as_str));
         Some(lines)
     }
-    pub(super) fn history_message_keeps_text_cursor(&self) -> bool {
+    pub fn history_message_keeps_text_cursor(&self) -> bool {
         self.history_report.as_ref().is_some_and(|report| {
             report.readonly.is_none()
                 && report

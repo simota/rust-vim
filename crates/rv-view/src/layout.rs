@@ -1,4 +1,5 @@
 mod index;
+mod message;
 mod screen_cache;
 use crate::{Cell, Frame, Style};
 use index::{Index, Point};
@@ -116,7 +117,15 @@ fn tab_end(editor: &Editor) -> bool {
 pub(super) fn render_buffer(editor: &Editor, frame: &mut Frame) {
     render_buffer_with(editor, frame, None);
 }
-fn render_buffer_with(editor: &Editor, frame: &mut Frame, mut index: Option<&mut Index>) {
+fn render_buffer_with(editor: &Editor, frame: &mut Frame, index: Option<&mut Index>) {
+    render_buffer_at(editor, frame, index, editor.presentation_viewport());
+}
+fn render_buffer_at(
+    editor: &Editor,
+    frame: &mut Frame,
+    mut index: Option<&mut Index>,
+    viewport: (usize, usize),
+) {
     let (cols, rows) = frame.dimensions();
     let height = usize::from(rows.saturating_sub(1));
     if cols == 0 || height == 0 {
@@ -125,7 +134,7 @@ fn render_buffer_with(editor: &Editor, frame: &mut Frame, mut index: Option<&mut
     let left = editor.presentation_number_gutter_width();
     let cols = cols - left;
     let cursor = editor.presentation_cursor();
-    let (topline, top_screen_row) = editor.presentation_viewport();
+    let (topline, top_screen_row) = viewport;
     let mut painter = Painter {
         frame,
         cols,
@@ -384,7 +393,6 @@ fn draw_line_from(
     painter.native_row =
         native_origin + native_col.saturating_sub(1) / usize::from(painter.cols) + 1;
     if cursor_byte == Some(text.len_bytes()) {
-        painter.prepare(1);
         painter.cursor(
             (native_col % usize::from(painter.cols)) as u16,
             native_origin + native_col / usize::from(painter.cols),
@@ -801,6 +809,7 @@ pub fn scroll_substitute_confirmation_with_ambiwidth(
 pub struct Renderer {
     index: Index,
     screen_cache: screen_cache::ScreenCache,
+    message_cache: message::MessageCache,
     rendered_lines: Option<(rv_engine::BufferId, usize)>,
     cleared_filter_message: Option<(rv_engine::BufferId, u64)>,
 }
@@ -865,6 +874,8 @@ impl Renderer {
         {
             super::render_status(editor, frame);
         }
+        self.message_cache
+            .paint(editor, frame, self.screen_cache.redraws_command_line());
         self.rendered_lines = Some((buffer, lines));
         super::render_history_output(editor, frame);
     }
