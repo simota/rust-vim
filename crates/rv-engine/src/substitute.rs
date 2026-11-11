@@ -106,7 +106,7 @@ impl Replacement {
                     }
                 }
             } else {
-                literal.push(c);
+                literal.push(if c == '\r' && !string_mode { '\n' } else { c });
                 None
             };
             if let Some(group) = capture {

@@ -287,6 +287,7 @@
 - [x] `hlsearch`, `incsearch` の全文走査をワーカーで実行（固定Vimの行末/byte途中プレビュー、確定/取消と表示位置の復元も検証）
 - [x] `rv-view`: 検索一致のスタイル
 - [ ] 置換文字列 `&`, `\1`〜`\9`, `\r`, `~`
+- [x] literal CRと引用/捕捉CRの区別（bufferのordinary CRだけを行分割し、履歴source/引用CR/捕捉CR/filename string modeは保持。先行Ex unit＋対照/undo/redo、元60履歴と各capture6件を保った新126全状態・保存6、旧963/確認480/filename179/PTY145/Main2で検証。1912Rust/全8gate成功。Native UB10/区切り等の残件があり、置換文字列全体は未完了）
 - [x] `\=` を未対応としてエラーにする（本文/式を実行しない先行単体で検証）
 
 ### オプションと設定ファイル

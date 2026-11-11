@@ -310,3 +310,16 @@ fn bare_repeat_followed_by_a_bar_executes_its_tail() {
         Some(&rv_engine::OptionValue::Bool(true))
     );
 }
+
+#[test]
+fn literal_carriage_return_splits_lines_but_quoted_carriage_return_stays_in_the_line() {
+    for (replacement, expected) in [("\r", "a\nc"), ("\\\r", "a\rc"), ("\\r", "a\nc")] {
+        let mut e = editor("abc");
+        e.execute_ex(&format!("s/b/{replacement}/"));
+        assert_eq!(e.buffer().text(), expected, "{replacement:?}");
+        e.handle(Event::Key(Key::Char('u')));
+        assert_eq!(e.buffer().text(), "abc");
+        e.handle(Event::Key(Key::Char('\x12')));
+        assert_eq!(e.buffer().text(), expected);
+    }
+}

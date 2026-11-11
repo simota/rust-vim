@@ -2,6 +2,7 @@
 """実端末で確認待ちを観測し、回答・保存byte・端末復元を固定Vimへ照合する。"""
 import errno
 import fcntl
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -17,7 +18,10 @@ import time
 
 vim = shutil.which('vim')
 assert subprocess.check_output([vim, '--version'], text=True).startswith('VIM - Vi IMproved 8.2 ')
-binary = Path('target/debug/rust-vim').resolve()
+binary = Path(os.environ.get('RV_CONFIRM_PTY_BIN', 'target/debug/rust-vim')).resolve()
+screen_binary = Path(os.environ.get('RV_CONFIRM_PTY_SCREEN', 'target/debug/examples/command-screen')).resolve()
+evidence = Path(os.environ.get('RV_CONFIRM_PTY_EVIDENCE', 'target/substitute-confirm-pty-evidence'))
+evidence.mkdir(parents=True, exist_ok=True)
 fixtures = [
     (b'xx\nxx\n', '%s/x/ZZ/gc', 'yyyy', '', b'ZZZZ\nZZZZ\n'),
     (b'xx\nxx\n', '%s/x/ZZ/gc', 'nnnn', '', b'xx\nxx\n'),
@@ -43,6 +47,7 @@ for value in range(128):
 observations = []
 for index, (initial, command, answers, tail, expected) in enumerate(fixtures):
     results = []
+    runs = []
     for native in [True, False]:
         with tempfile.TemporaryDirectory(prefix='rust-vim-confirm-pty-') as directory:
             root = Path(directory)
@@ -56,16 +61,33 @@ for index, (initial, command, answers, tail, expected) in enumerate(fixtures):
             process = subprocess.Popen(args, stdin=slave, stdout=slave, stderr=slave,
                 env={**os.environ, 'TERM': 'xterm-256color', 'XDG_CONFIG_HOME': str(root)})
             data = bytearray()
+            raw = bytearray()
+            question_frames = []
             def receive():
                 if select.select([master], [], [], .02)[0]:
                     try:
-                        data.extend(os.read(master, 65536))
+                        chunk = os.read(master, 65536)
+                        data.extend(chunk)
+                        raw.extend(chunk)
                     except OSError as error:
                         if error.errno != errno.EIO or process.poll() is None:
                             raise
+            def frame():
+                return json.loads(subprocess.check_output([str(screen_binary), '--full'], input=raw, timeout=10))
             def token(value):
                 deadline = time.monotonic() + 10
-                while value not in data and value not in re.sub(rb'\x1b\[[0-?]*[ -/]*[@-~]', b'', data):
+                while True:
+                    if value == b'(y/n/a/q/l/^E/^Y)':
+                        # A diff may reuse existing cells; inspect the full terminal.
+                        current = frame() if b'\x1b[?25h' in data else None
+                        rows = [] if current is None else [''.join(row) for row in current['grid']]
+                        matched = any(value.decode() in row for row in rows)
+                        if matched:
+                            question_frames.append({'raw_offset': len(raw), 'rows': rows, 'cursor': current['cursor']})
+                    else:
+                        matched = value in data or value in re.sub(rb'\x1b\[[0-?]*[ -/]*[@-~]', b'', data)
+                    if matched:
+                        return
                     assert process.poll() is None and time.monotonic() < deadline, (index, native, data[-1200:])
                     receive()
             try:
@@ -94,6 +116,12 @@ for index, (initial, command, answers, tail, expected) in enumerate(fixtures):
                     assert saved == expected, (index, native, saved, expected)
                 assert termios.tcgetattr(slave) == before, (index, native, 'termios')
                 results.append(list(saved))
+                record = evidence / f'{index}-{"native" if native else "rust"}.json'
+                record.write_text(json.dumps({'native': native, 'binary_sha256': hashlib.sha256(Path(vim if native else binary).read_bytes()).hexdigest(), 'raw': list(raw), 'question_frames': question_frames, 'saved': list(saved), 'terminal_restored': True}))
+                runs.append(str(record.resolve()))
+            except BaseException:
+                (evidence / 'unexpected.json').write_text(json.dumps({'case': index, 'native': native, 'initial': list(initial), 'command': command, 'answers': answers, 'tail': tail, 'raw': list(raw), 'fragment': list(data), 'frame': frame(), 'exit': process.poll(), 'question_frames': question_frames, 'previous': observations}))
+                raise
             finally:
                 if process.poll() is None:
                     process.kill()
@@ -102,7 +130,8 @@ for index, (initial, command, answers, tail, expected) in enumerate(fixtures):
                 os.close(slave)
     assert results[0] == results[1], (index, results)
     observations.append({'case': index, 'input': list(initial), 'command': command,
-                         'answers': answers, 'tail': tail, 'native': results[0], 'rust': results[1]})
+                         'answers': answers, 'tail': tail, 'native': results[0], 'rust': results[1], 'runs': runs})
+    Path('target/substitute-confirm-pty-partial.json').write_text(json.dumps(observations, ensure_ascii=False, indent=2))
 assert len(observations) == 145
 Path('target/substitute-confirm-pty.json').write_text(json.dumps(observations, ensure_ascii=False, indent=2))
 print('pty substitute confirmation: 145 saves matched; pending prompts and terminal restoration verified')

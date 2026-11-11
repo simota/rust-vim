@@ -2,7 +2,9 @@
 
 ## 現在
 
-最新の追加修正（基点697f845）: 複数起動確認の次質問/最終ACKでsizeを再取得し、実frameは左上、論理cacheは下端を保持する。NonText空白属性と物理出力終端を共有し、cooked echo/途中file名prefixを消さず差分で描く。確認中SIGINTの診断ACKはraw scopeで完成キーをMainへ渡し、改行はCR/LFを明示する。新16 Native比較/resize View回帰、全8gate/1911Rust/失敗0/ignore0/source867不変が成功。gate後Native103＋設定11も成功し、元継続15/EOF16/36/resize8/ACK11と新corpus前置12 Nativeの全比較fieldが不変。原本/各失敗source/runtime/logは/tmp/rust-vim-startup-multi-resize-697f845。全goal active/PARTIAL。
+最新の追加修正（基点bb9da0b）: buffer置換のliteral CRを行分割へcompileし、引用/捕捉CRとfilename string modeのCR保持を維持する。Ex先行unitでa\rc対a\ncの差を再現し、undo/redoと対照を検証。元60の履歴/引用＋全9捕捉各6＋CR6/実保存6の新126全状態、既存963/確認480、filename179、PTY145と独立CLI2が成功。全8gate/1912Rust/失敗0/ignore0、observer修正後の最終source868不変。PTYの差分cell再利用によるraw token欠落は前版でも再現し、元145の入力/期待/期限/保存/復元を保って全frameの質問判定とraw保存へ修正した。原本/失敗source/runtime/logは/tmp/rust-vim-replacement-history-bb9da0b。Native UB10と:s/置換全体、M3-M5/clone CI/性能/fuzz・全goalはactive/PARTIAL。
+
+前段の追加修正（bb9da0bへcommit済み、基点697f845）: 複数起動確認の次質問/最終ACKでsizeを再取得し、実frameは左上、論理cacheは下端を保持する。NonText空白属性と物理出力終端を共有し、cooked echo/途中file名prefixを消さず差分で描く。確認中SIGINTの診断ACKはraw scopeで完成キーをMainへ渡し、改行はCR/LFを明示する。新16 Native比較/resize View回帰、全8gate/1911Rust/失敗0/ignore0/source867不変が成功。gate後Native103＋設定11も成功し、元継続15/EOF16/36/resize8/ACK11と新corpus前置12 Nativeの全比較fieldが不変。原本/各失敗source/runtime/logは/tmp/rust-vim-startup-multi-resize-697f845。全goal active/PARTIAL。
 
 前段の追加修正（697f845へcommit済み、基点dfaf8cf）: canonical回答recordの残byte/改行を保持し、次の確認とEOF後ACK/通常InputStateへ一度だけ渡す。後続Sourceの通常read報告はRead variantで保持し、次質問で消費した報告をACKへ再利用しない。論理本文cacheと実frameの差分/途中report scrollを分け、単独Quitは全画面開始前に終了する。新15 Native比較とView回帰1、全8gate/1910Rust/失敗0/ignore0/source866不変、gate後Native87＋設定11が成功。元16/36/8/11の全比較fieldと新corpusの前置8 Native goldenも不変。原本/段階別source/runtime/logは/tmp/rust-vim-startup-eof-continuation-dfaf8cf。全goal active/PARTIAL。
 
@@ -5615,3 +5617,34 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - 最終新16/4921・継続15/10086・EOF16/30959・既存36/35193・resize8/31877・ACK11/94899・FIFO1/45300・設定11/50902を全て同handle terminal0回収。Native103対/設定11保存と復元が成功。前697f845時点の5群（継続15/EOF16/36/resize8/ACK11）の全比較field、fixture/config/answer/expectedも不変。探索12のNative全比較fieldとplan/入力/期待byteは末尾へ4条件を追加した16の前置として保持した。
 - audit.jsonはPARTIAL_STARTUP_MULTIPLE_CONFIRM_RESIZE_INTERRUPT/errors=[]。修正10観測と最終各観測のbinary_sha256を保存元runtimeへ直接照合し、新16のclock SHAも実objectへ照合した。設定11は観測内SHAなしのため、gate後から全terminalまで実行前後同SHAの窓へ対応付ける。final-ptyに最終log/meta16file、各JSONにraw/各phaseの画面・属性/イベント/保存/終了/復元を保持する。初回探索の予測未登録、途中のecho/file prefix/消去開始位置・raw改行のmiss、clippy失敗もsource/logとともに残す。
 - gate後に変更するのは検証済み項目/進捗/決定の文書だけ。ACK待機中のresize、長い名前/本文/質問、複数Load/codec/警告の全交差、初期I/O割込みのraw ACK、永続EOF診断/回復、部分読込/worker停止等は未完了。現在の16で発見した差は解消したため、これらを検証済みとせず残件へ保持し、次はM3内の置換文字列（チェックリストの&, backreference, \r, ~）とEx差分コーパスの未完了項目へ戻る。ファイル/設定MVP・M3通過条件を閉じず、M4/M5や最新全29差分群/clean clone CI/性能/fuzzと全goalも未達のまま継続する。
+
+### 置換文字列の履歴と引用（基点bb9da0b）
+
+- 前turnはresize/診断ACKをbb9da0bへcommitし、1911Rust/全8gate・Native103＋設定11/前golden不変を確定した進捗あり。M3の置換文字列/Exコーパス未完了項目へ戻る。基本replacementは実装済みだが、前置換6種×現置換10種×次回tildeの履歴を独立60件で全本文/cursor/43register/71mark/元file bytes比較する。予測はNative regtildeと同じ引用skip/非再帰展開により、既定magicの60全状態が一致すること。実行前source/driver/oracleを/tmp/rust-vim-replacement-history-bb9da0bへ保存した。過去44byte診断のNative UB10件は未解決/非0のまま保持し、この60へ置換して閉じない。
+
+- history-before69182は同handle terminal0回収、60全状態と元file bytes一致（予測hit）。実際のgroup/captureの文字長とNative本文変化も確認し、空一致や未一致だけで通ったとは扱わない。Native regexp.cのordinary character分岐はliteral CRを引用せずコピーし、捕捉/引用したCRだけはbackslashを加える一方、現Replacementはliteral CRも一律引用する。次の独立6条件はliteral/引用CR、前後literal、case制御、tilde履歴、捕捉CRをheadless Nativeの同じEx command argvとdriver commandsへ渡し、全43register/71mark/本文/cursorを比較する。予測はliteral CR4条件で行分割の有効差、引用CR/捕捉CR2対照は一致。
+
+- CR独立6のbeforeはterminal1回収、literal CR4条件にNativeの行分割対Rootの行内CRの有効差を確認。引用CR/捕捉CRは本文/cursorが一致したが、headless Nativeの初期前位置markが未定義でRoot既定(1,1)と異なり、2対照全field一致予測は一部missだった。元6/source/logを保存し、明示normal m'を両実装へ先行させて全71mark比較を維持する。予測は4有効red/2対照green。literal/引用/backslash-rの3経路とundo/redoの先行unitも追加し、literal CRだけで失敗することを予測する。
+
+- pcmark-beforeはterminal1、4有効red/引用と捕捉2対照green（予測hit）。先行unitもliteral CRのa\nc期待に対してa\rcで実行失敗101を確認。compileのordinary literalだけ、buffer modeではCRを行分割用の内部LFへ変換し、引用CR/捕捉CRとstring modeはそのまま保持する。filename置換のliteral CR保持も既存テストへ追加。予測は新unit3経路/undo/redoとfilename回帰成功、同じ6全状態の4差解消。
+
+- 新Ex全30/filename全回帰とdriver build93263はterminal0、同じ6のpcmark-fixedもterminal0で全field一致（予測hit）。元60を前置し、全9捕捉×6変種（case/改行/undo/redo）54と元CR6/実保存6の計126を永久corpusへ追加した。後方参照ごとの5件下限を自動assertし、全43register/71mark/本文/cursor/物理file bytesを比較する。元の引用/捕捉CR2対照を残す。予測は126全状態/保存一致、元60と6のNative/Root結果もパス正規化後に不変。
+
+- expanded29800は同handle terminal0回収、126全状態/全file bytes一致（予測hit）。原60とCR6の全Native/Root fieldは動的なsource名register %だけをcross-run照合時に正規化して不変、各run内はパスを含む全辞書をそのまま比較した。capture1〜9は各6件を自動assertし、6実保存もNativeと一致した。expanded-audit.json/errors=[]へ記録。新corpusはCI登録、元963/確認480/byte診断44等は保持する。これから全8gateと影響する既存置換/確認差分を実行する。Native UB10/区切り等の残件があるため:s/置換文字列の全体行は閉じず、M3-M5/clone CI/性能/fuzzと全goalも未完了。
+
+- all-gates44219は同handle terminal0回収、全8gate/1912Rust/失敗0/ignore0とsource868 SHA不変を確定。gates/results.jsonへlog/meta/debug/release/screen/ex-driver/filename-driverをSHA保存した。gate後の新126/11704・既存置換963/9351・確認480/6471・実PTY145/32413を固定runtimeで実行中。filename179はterminal0でbytes/error一致。全handle回収までsource/observer/runtimeを固定する。
+
+- 既存PTY145/32413は同handle terminal1回収、case17のRoot質問token待ちで停止。現observerはdata.clear後のraw/CSI除去列だけを探し、差分で既存cellと同じlが出力されなかったため(y/n/a/q/l/...)が連続しない。失敗script/log/runtimeは保持するが、元observerは全rawや先頭17の観測を途中保存せず、stderrの末尾1200byteしか残さなかった範囲も明示する。source/runtimeを固定したまま、独立case17診断ではtmp名の4文字目をlにして、前bb9da0b実行物と今回実行物の両方で同じraw token欠落と実frameの質問を記録する。予測は両方で古いraw観測が失敗し、端末frameには完全な質問があること。元145の入力/field/期限を縮小した正式検査とは扱わない。
+
+- 独立old/newの最初の診断はともにterminal0で終了し、raw欠落予測はmiss。強制したl位置が質問cellと合っていなかった。Root質問のlは0始まりcol28、file名の先頭引用符を含む/tmp/rust-vim-confirm-pty-の後の2文字目であり、4文字目ではなかった。誤ったdiagnosis sourceと両成功ログは保持し、2文字目をlへ固定した同じ独立case17で、rawの非連続と完全frameを観測する。期限10秒/元の入力とraw判定は維持する。
+
+- 正しいcell位置のold/new診断は両方terminal1回収、古いraw判定はfalseだが完全frameには(y/n/a/q/l/^E/^Y)が存在し、元file未変更/確認待ちを維持した（訂正予測hit）。今回literal CRの変更前にも起きるobserver不具合と証明したため、production描画は変更しない。元145のtokenを全履歴のvt100 frameで判定し、受信fragmentのcursor-showも要求して古い画面だけでは進まない。元入力/期待/保存byte/全termios比較/10秒期限は維持する。各runの全raw/質問frame/実行物SHAと失敗時frameも保存する。予測は同じ強制位置のold/new独立対照と元145が成功すること。
+
+- 元963/9351・確認480/6471・新126/11704は全て同handle terminal0回収、全状態/file bytes一致。old/newのframe診断もterminal0で、強制したcell再利用下で保存/端末復元まで一致（予測hit）。元145のfixture factory/入力/期待はAST実行値で完全不変を確認。修正observerの145/12572は保存済みCLI/端末parserのimmutableコピーを明示して実行中で、通常CIの既定引数は従来実行物を使う。observer変更後の全sourceで標準8gateも再実行し、観測中コピーはbuild対象にしない。
+
+- observer変更後の全8gate21894も同handle terminal0、1912Rust/失敗0/ignore0/source868不変。元145/12572はimmutable CLI/端末parserを使って同handle terminal0回収、全保存/確認待ち/復元一致。最終gateのCLI/両driver/parser SHAも前gateの観測実行物と同一を確認する。最後に独立CLI2条件で起動設定のliteral/引用CR置換から実保存を比較し、前bb9da0bはliteralだけa\rcとなり、Native/今回版はa\nc、引用対照は全てa\rcであることを予測する。全rawと元file不変/終了/復元も記録する。
+
+- 最終gate21894と新126/11704・置換963/9351・確認480/6471・filename179・PTY145/12572・CLI2/86193は全てterminal0回収。1912Rust/失敗0/ignore0、1569全状態とfile bytes、filename179のbytes/error、145確認待ち/保存/全TTY属性復元、Mainのliteral/引用CR2対が成功した。Mainの前版対照はliteralだけa\rcを保持し、Native/今回版はa\ncへ分割、引用CRは全てa\rcで一致（予測hit）。Nativeの期待をRootへ寄せる変更はしていない。
+- audit.jsonはPARTIAL_REPLACEMENT_LITERAL_CR/errors=[]。最初/最後のgateのCLI/release/ex-driver/filename-driver/両端末parserの6実行物SHAは同一で、観測中immutableコピーも直接照合。126のdriver SHA、PTY290runのCLI SHA/全raw/質問frame/復元、旧963/480/179の全結果を保存した。元60とSource CR6のfieldはregister %の動的temp名だけをcross-run照合時に正規化して不変、各run内の全辞書/実byte比較は無加工。元145 fixtureはAST生成値145件の完全一致で監査した。
+- 旧PTY最初の失敗は先頭17件/全rawを途中保存していないため、stderr末尾1200byte以外を復元済みとは扱わない。old/newの強制位置診断の最初の誤った位置/予測missと、その後のraw false/frame trueの両証拠を保持する。修正後は290runの全rawと質問画面を保存し、途中失敗もevidence/unexpected.jsonへ記録する。全比較field/元入力/10秒期限/保存byte/端末復元を削らず、retry/ignore/allow/既知差異追加は行わない。
+- 純粋Parser/Regex/Coreのsource、依存/lock、既存corpus963/480/44、既知差異とhuman-verificationは変更していない。修正はReplacementのordinary CRのbuffer modeだけで、sourceのCR履歴とstring modeを保つ。既存のNative未定義動作10件は未解決のまま残し、新126へ置き換えて:s/置換全体を閉じない。次は置換の区切り・履歴の残件と、MVP Ex各コマンド5件/合計100件以上のcoverageを監査する。ファイル/設定MVP、M3通過条件、M4/M5と最新clone CI/性能/fuzz・全goalは未達のまま継続する。

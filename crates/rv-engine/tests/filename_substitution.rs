@@ -3,6 +3,10 @@ use rv_engine::{Editor, OptionValue};
 fn string_filename_replacement_has_no_buffer_newline_or_tilde_semantics() {
     let e = Editor::default();
     assert_eq!(
+        e.substitute_filename(b"abc", "b", "\r", false).unwrap(),
+        b"a\rc"
+    );
+    assert_eq!(
         e.substitute_filename(b"foo.foo", "foo", "~&", false)
             .unwrap(),
         b"~foo.foo"
