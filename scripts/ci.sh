@@ -21,6 +21,7 @@ python3 scripts/pty-ex.py
 python3 scripts/pty-substitute-confirm.py
 python3 scripts/pty-mapping.py
 python3 scripts/pty-special-keys.py
+python3 scripts/pty-home-end.py
 python3 scripts/pty-silent-mapping.py
 python3 scripts/pty-ex-history.py
 python3 scripts/pty-config-startup.py
@@ -219,6 +220,7 @@ python3 scripts/differential-ex-normal.py
 python3 scripts/differential-global.py
 python3 scripts/differential-mapping.py
 python3 scripts/differential-special-key-mapping.py
+python3 scripts/differential-home-end.py
 python3 scripts/test-history-observer.py
 python3 scripts/differential-ex-history.py
 python3 scripts/differential-absolute-history.py

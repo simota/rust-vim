@@ -169,6 +169,11 @@ fn destination_in_mode(
 
 impl Editor {
     pub(super) fn execute_motion(&mut self, motion: Motion, count: Option<u32>) {
+        if motion == Motion::LastLineEnd {
+            self.execute_motion(Motion::LastLine, count);
+            self.execute_motion(Motion::LineEnd, None);
+            return;
+        }
         if let Some(line) = self.windows[self.active_window].ex_line_context {
             if motion == Motion::Up {
                 self.flush_generated_input();
@@ -285,6 +290,7 @@ impl Editor {
             Motion::LineEnd => '$',
             Motion::FirstLine => 'g',
             Motion::LastLine => 'G',
+            Motion::LastLineEnd => unreachable!("handled file-end motion"),
             Motion::WordForward => 'w',
             Motion::WordForwardBig => 'W',
             Motion::WordBack => 'b',

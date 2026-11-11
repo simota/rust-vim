@@ -3,7 +3,7 @@ import fcntl,json,os,pty,select,struct,subprocess,time,termios,shutil
 from pathlib import Path
 
 def quote(value):return "'"+str(value).replace("'","''")+"'"
-def native_state(initial,setup,keys,directory,expected_exit=0,time_steps=None,observed_options=None,filter_barriers=None,native_codepoints=False,register_bytes=False,finish_normal_observation=False):
+def native_state(initial,setup,keys,directory,expected_exit=0,time_steps=None,observed_options=None,filter_barriers=None,native_codepoints=False,register_bytes=False,finish_normal_observation=False,key_steps=None,terminal_commands=None):
     root=Path(directory);root.mkdir(parents=True,exist_ok=True)
     source=root/'vim-input';source.write_text(initial+('\n' if initial else ''))
     ready,output,request,script=[root/name for name in ['timer-ready','timer-state','timer-request','observer.vim']]
@@ -41,6 +41,8 @@ def native_state(initial,setup,keys,directory,expected_exit=0,time_steps=None,ob
         body.extend(['let g:observer_filter_count=0', 'augroup RustVimFilterObserver', 'autocmd!', 'autocmd ShellFilterPost * let g:observer_filter_count+=1 | call writefile([string(g:observer_filter_count)],'+quote(filter_count)+')', 'augroup END'])
     if register_bytes:
         body=['function! ObserverBytes(text)','let output=[]','if !empty(a:text)','for at in range(strlen(a:text))','call add(output,char2nr(strpart(a:text,at,1),1))','endfor','endif','return output','endfunction']+body
+    if terminal_commands:
+        body=['execute '+quote(command) for command in terminal_commands]+body
     script.write_text('\n'.join(body)+'\n')
     expression=' . '.join('nr2char('+str(ord(c))+')' if ord(c)<32 else quote(c) for c in 'normal! :'+setup+'\r')
     master,slave=pty.openpty();fcntl.ioctl(slave,termios.TIOCSWINSZ,struct.pack('HHHH',24,80,0,0))
@@ -70,7 +72,8 @@ def native_state(initial,setup,keys,directory,expected_exit=0,time_steps=None,ob
                 if clock_ack.exists():clock_ack.unlink()
                 clock_pending=clock_request.with_suffix('.pending')
                 clock_pending.write_text(str(time_steps[index])+'\n');clock_pending.replace(clock_request);wait(clock_ack)
-            os.write(master,b'\x1b\x1b[0;0R' if key=='\x1b' else key.encode());time.sleep(.01)
+            data=key_steps[index] if key_steps is not None and index in key_steps else b'\x1b\x1b[0;0R' if key=='\x1b' else key.encode()
+            os.write(master,data);time.sleep(.01)
         request.write_text('observe\n');wait(output)
         state=json.loads(output.read_text())
         lines=state.pop('raw_lines')

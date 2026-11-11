@@ -56,7 +56,10 @@ impl Editor {
         };
         if matches!(
             motion,
-            crate::Motion::FirstLine | crate::Motion::LastLine | crate::Motion::Mark { .. }
+            crate::Motion::FirstLine
+                | crate::Motion::LastLine
+                | crate::Motion::LastLineEnd
+                | crate::Motion::Mark { .. }
         ) {
             self.set_pcmark();
         }

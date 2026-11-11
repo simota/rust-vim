@@ -556,6 +556,16 @@ impl Editor {
                 self.command_line_typed = true;
             }
             match key {
+                key if key == Key::Char('\x02')
+                    || key.line_edge().is_some_and(|edge| !edge.end) =>
+                {
+                    command_cursor = 0;
+                    cursor_changed = true;
+                }
+                key if key == Key::Char('\x05') || key.line_edge().is_some_and(|edge| edge.end) => {
+                    command_cursor = command.len();
+                    cursor_changed = true;
+                }
                 Key::Left => {
                     command_cursor = command
                         .grapheme_indices(true)

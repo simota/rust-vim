@@ -22,6 +22,7 @@ pub enum Motion {
     LineEnd,
     FirstLine,
     LastLine,
+    LastLineEnd,
     WordForward,
     WordForwardBig,
     WordBack,
@@ -261,6 +262,19 @@ impl Parser {
                     Key::Down => Motion::Down,
                     _ => unreachable!(),
                 }));
+            }
+            Key::Special { .. } if matches!(self.prefix, Prefix::None) => {
+                let Some(edge) = key.line_edge() else {
+                    return Parse::Invalid;
+                };
+                let jump = edge.control || edge.modifiers & 4 != 0;
+                let motion = match (edge.end, jump) {
+                    (false, false) => Motion::LineStart,
+                    (true, false) => Motion::LineEnd,
+                    (false, true) => Motion::FirstLine,
+                    (true, true) => Motion::LastLineEnd,
+                };
+                return self.target(Target::Motion(motion));
             }
             Key::Control(' ') if matches!(self.prefix, Prefix::None) => {
                 return self.target(Target::Motion(Motion::WordForwardBig));

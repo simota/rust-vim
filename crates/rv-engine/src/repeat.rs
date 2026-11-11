@@ -29,6 +29,36 @@ impl Editor {
                     count,
                 }
             }
+            Command::Operate {
+                op,
+                target: Target::Motion(Motion::FirstLine | Motion::LastLineEnd),
+                register,
+                count,
+            } if self.current_input.is_some_and(|input| {
+                input
+                    .key
+                    .line_edge()
+                    .is_some_and(|edge| !edge.control && edge.modifiers & 4 != 0)
+            }) =>
+            {
+                // Native prep_redo records cmdchar, without the residual mod_mask.
+                let edge = self
+                    .current_input
+                    .expect("line-edge input")
+                    .key
+                    .line_edge()
+                    .expect("line-edge key");
+                Command::Operate {
+                    op,
+                    target: Target::Motion(if edge.end {
+                        Motion::LineEnd
+                    } else {
+                        Motion::LineStart
+                    }),
+                    register,
+                    count,
+                }
+            }
             command => command,
         };
         self.pending_change = match command {
@@ -311,6 +341,11 @@ fn command_keys(command: Command, search: Option<&str>) -> Vec<Key> {
                     text.push(if linewise { '\'' } else { '`' });
                     text.push(name);
                 }
+                Target::Motion(Motion::LastLineEnd) => {
+                    let mut keys: Vec<_> = text.chars().map(Key::Char).collect();
+                    keys.push(Key::from_terminal_code(*b"@7", 4));
+                    return keys;
+                }
                 Target::Motion(motion) => text.push_str(match motion {
                     Motion::SearchRepeat { reverse: false } => "n",
                     Motion::SearchRepeat { reverse: true } => "N",
@@ -325,6 +360,7 @@ fn command_keys(command: Command, search: Option<&str>) -> Vec<Key> {
                     Motion::LineEnd => "$",
                     Motion::FirstLine => "gg",
                     Motion::LastLine => "G",
+                    Motion::LastLineEnd => unreachable!("handled file-end motion"),
                     Motion::WordForward => "w",
                     Motion::WordForwardBig => "W",
                     Motion::WordBack => "b",

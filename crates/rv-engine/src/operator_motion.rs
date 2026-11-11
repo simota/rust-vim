@@ -127,14 +127,19 @@ pub fn resolve_operator_motion(
                     |(byte, _)| byte,
                 )
         }
-        Motion::LineEnd => {
-            if repeats > 1 && pos.line == buffer.line_count() - 1 {
+        Motion::LineEnd | Motion::LastLineEnd => {
+            if motion == Motion::LineEnd && repeats > 1 && pos.line == buffer.line_count() - 1 {
                 return None;
             }
-            next.line = pos
-                .line
-                .saturating_add(repeats as usize - 1)
-                .min(buffer.line_count() - 1);
+            next.line = if motion == Motion::LastLineEnd {
+                count
+                    .map_or(buffer.line_count() - 1, |n| n as usize - 1)
+                    .min(buffer.line_count() - 1)
+            } else {
+                pos.line
+                    .saturating_add(repeats as usize - 1)
+                    .min(buffer.line_count() - 1)
+            };
             let text = buffer.line_content(next.line)?;
             next.byte = text
                 .editing_previous_boundary(text.len_bytes())

@@ -86,6 +86,32 @@ impl Editor {
                 },
                 None,
             ),
+            Key::Special { .. } if key.line_edge().is_some() => {
+                let edge = key.line_edge().expect("line-edge key");
+                let line = if edge.control {
+                    if edge.end {
+                        self.buffer().line_count() - 1
+                    } else {
+                        0
+                    }
+                } else {
+                    pos.line
+                };
+                let byte = if edge.end {
+                    self.buffer()
+                        .line_content(line)
+                        .expect("edge line")
+                        .len_bytes()
+                } else {
+                    0
+                };
+                let column = if edge.end {
+                    crate::motion::Column::End
+                } else {
+                    crate::motion::Column::Cells(0)
+                };
+                (Pos { line, byte }, Some(column))
+            }
             Key::Up | Key::Down => {
                 if (key == Key::Up && pos.line == 0)
                     || (key == Key::Down && pos.line + 1 == self.buffer().line_count())
@@ -104,7 +130,7 @@ impl Editor {
             }
             _ => unreachable!("arrow key"),
         };
-        if next != pos {
+        if next != pos || key.line_edge().is_some() {
             if let Some(record) = self.insert_recording.take() {
                 let id = self.windows[self.active_window].buffer;
                 let start = self
@@ -125,7 +151,8 @@ impl Editor {
     }
 
     pub(super) fn insert_key(&mut self, key: Key) {
-        if matches!(key, Key::Left | Key::Right | Key::Up | Key::Down) {
+        if matches!(key, Key::Left | Key::Right | Key::Up | Key::Down) || key.line_edge().is_some()
+        {
             self.insert_arrow(key);
             return;
         }

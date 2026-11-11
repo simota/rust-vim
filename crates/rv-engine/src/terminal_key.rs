@@ -116,3 +116,28 @@ const MODIFIED: &[(u8, [u8; 2], [u8; 2])] = &[
     (2, [70, 82], [253, 42]),
     (2, [253, 54], [107, 66]),
 ];
+
+pub(super) struct LineEdge {
+    pub(super) end: bool,
+    pub(super) control: bool,
+    pub(super) modifiers: u8,
+}
+impl Key {
+    pub(super) fn line_edge(self) -> Option<LineEdge> {
+        let Self::Special { name, modifiers } = self else {
+            return None;
+        };
+        let (end, control) = match &name {
+            b"kh" | b"K1" | b"#2" => (false, false),
+            b"@7" | b"K4" | b"*7" => (true, false),
+            [253, 87] => (false, true),
+            [253, 88] => (true, true),
+            _ => return None,
+        };
+        Some(LineEdge {
+            end,
+            control,
+            modifiers,
+        })
+    }
+}
