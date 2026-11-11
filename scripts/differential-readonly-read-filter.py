@@ -49,7 +49,7 @@ for index, case in enumerate(CASES):
         }[kind]
         prelude = ':set nostmp\r' if kind.startswith('pipe-') else (':enew\r:set ro\r' if kind == 'anonymous' else '')
         native, error, screen, raw = native_warning_state(
-            initial, prelude, command, '', '', case['interrupted'], root, normal=False, warning_expected=None,
+            initial, prelude, command, '', '', case['interrupted'], root, normal=False, warning_expected=(kind != 'read-global' or any(line.startswith('a') for line in initial.split('\n'))),
             after_interrupt=case.get('after_interrupt', ''))
         source = root / 'source'
         native_file = list(source.read_bytes())

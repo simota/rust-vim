@@ -6,6 +6,7 @@ use rv_core::{
 use std::path::PathBuf;
 
 mod startup_read;
+mod startup_substitute;
 
 pub struct BufferFile {
     pub recovery: Option<rv_core::RecoveryInfo>,
@@ -25,6 +26,7 @@ pub(super) struct PendingLoad {
     read_edit: bool,
     binary_override: Option<bool>,
     effective_binary: bool,
+    startup_substitute: Option<startup_substitute::StartupSubstitute>,
     startup_insert: Option<StartupInsert>,
     startup_read: Option<Box<startup_read::StartupRead>>,
     read_undo: Option<rv_core::PreparedLineUndo>,
@@ -32,7 +34,9 @@ pub(super) struct PendingLoad {
 }
 impl PendingLoad {
     fn is_startup_argument(&self) -> bool {
-        self.startup_insert.is_some() || self.startup_read.is_some()
+        self.startup_insert.is_some()
+            || self.startup_read.is_some()
+            || self.startup_substitute.is_some()
     }
 }
 struct StartupInsert {
@@ -751,6 +755,7 @@ impl Editor {
             read_edit: false,
             binary_override: None,
             effective_binary: false,
+            startup_substitute: None,
             startup_insert: None,
             startup_read: None,
             read_undo: None,
@@ -806,6 +811,9 @@ impl Editor {
         }
         if let Some(read) = pending.startup_read.take() {
             return self.finish_startup_read(pending, *read, result, empty_buffer);
+        }
+        if let Some(task) = pending.startup_substitute.take() {
+            return self.finish_startup_substitute(pending, task, result);
         }
         let succeeded = result.is_ok();
         match result {

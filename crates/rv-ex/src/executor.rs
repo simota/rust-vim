@@ -276,6 +276,9 @@ impl Executor {
                 if let Some(effect) = editor.take_readonly_warning_effect(remaining) {
                     return Ok(vec![effect]);
                 }
+                if let Some(effects) = editor.take_startup_substitute_load(remaining)? {
+                    return Ok(effects);
+                }
                 if editor.substitution_is_waiting() {
                     editor.defer_substitute(remaining);
                     return Ok(vec![Effect::ContinueInput]);

@@ -1,6 +1,6 @@
 # 起動argumentの遅延読込
 
-状態: PARTIAL。基点6a7f976。保存済み行範囲APIをEngine/Rootの起動readへ接続し、元read結果とEx継続を所有した二段Load、空/失敗時の後置open、初期報告/ACK、変更/操作終端markを新Engine10/Root3と通常PTY40で検証済み。最終1850Rust/全8gateは成功。初回27群は26成功/UI1観測競合失敗、marks修正後27群は26成功/read1観測競合失敗で全handleを回収・保存した。完了待ちの修正後に履歴44＋遅延6と影響read全体（元36/遅延8/PTY24/状態102/global969）が全成功し、819hash/実entry41の監査はverification_errors=[]。永久10はread8全field一致/置換2redでUNVERIFIED維持。globalの未読込時実行、nonbinary fixendofline、permission readonly/W10、暗黙write/他の最初の行操作、file MVPと全goalは未完了。次段置換の隔離6は4red/2controlでmain未統合。以下の各単位と試作は経緯として残す。
+状態: PARTIAL。基点2d52440。起動置換の通常行経路をPendingLoadへ接続し、plain/split/空置換・bar/undo、警告と取消/失敗/重複応答、cursor/marks/複数prefixを新Ex14/Core追加1で検証した。Nativeの元10は保存/初期画面/ACK/終了/復元の全field一致でCI登録済み。既存40も全field一致、最終1865Rust/全8gate成功。822hash/実entry41を固定した既存27＋新10の28群は全回収済みで27成功/Native観測1失敗。警告の自動判定を明示期待へ直した影響read群は全成功し、統合監査はerrors=[]。最終原本保存とcommitを仕上げる。確認付き・改行を跨ぐregex/特殊join等の別置換経路、print/codec/回復の全組合せ、未読込global/nonbinary fixendofline・permission/W10・他の最初の行操作/暗黙write、file MVPと全goalは未完了。以下は各段階の経緯として残す。
 
 ## 確認した契約
 
@@ -89,3 +89,11 @@ read対象のLoadedが非空のときだけ、その最初のappend前にargumen
 Rootはreadの成功報告をsource診断と分離し、空read後に通常openが報告するargument情報をACK後へ保つ。未作成readはmeta不在の型付き結果からsource path/line付きE484へ組み立て、一般Engineの診断文字列契約は維持する。元29を前置にread8＋ArgDOS/OtherDOS/OtherNoeolを加えた40は全画面/cursor/ACK/保存/元file/終了/復元を比較し、CIの既存呼出しで実行する。Nativeのread/0read後の変更markと操作終端は、ネストしたargumentの追加行数も含むため通常appendだけの範囲と分ける。
 
 残件: 未読込globalはNativeがbodyを実行しないが旧Rootと現Rootは実行する。nonbinary noeolはNativeの既定fixendoflineと保存byteが異なり、config空の旧CLIでも差がある。置換はplainとsplitでundo範囲が異なる。Native8状態と隔離Ex6の4red/2controlは保存したがmainへ実装していない。これらを意図的差異や人待ちへ移さず、file全体は未完了とする。
+
+## 置換の継続を接続する境界（2d52440、実装前）
+
+`Executor`のsubstitute分岐は戻り値がResult<()>なのでLoad effectをそのまま返せない。readonly effectを取り出す既存境界の直後に、準備済み置換のLoad effectを一度だけ取り出し、`defer_ex_after_load(request, remaining)`で元barを結ぶ境界が必要になる。count-onlyと抑制nonmatchはこの境界へ到達させず、検索/置換履歴は既存prepareの順序を保つ。
+
+所有する値は、対象BufferId/WindowId、準備した行とByteText、元範囲/変更件数/変更行数、SubstituteOptions、保存済みundo予約である。regexを読込後のargumentへ再実行してはいけない。最初の物理操作は未読込の空行へ既に計画したものだからである。plainは0..1/new_end=1を保存し、splitは0..0/new_end=prefix行数を保存してLoaded＋prefixを適用し、読込後の先頭行を通常Saveでtailへ置換する。後者はCore新1/既存13の14件でundo/redoが検証済み。
+
+通常finish_loadを先に呼んでから置換する案は採らない。通常経路はLoadedをUndoSave::Save/Resetで適用し、undo groupを閉じ、operation marksを初期化するため、準備済み予約と同じheaderを保持できない。startup_readと同様に通常本文適用より前で所有付き継続へ分岐し、metadata/codec/readonly/reportを確定した後に置換本文とmarks/reportを完了し、最後に元requestのfinish_ex_ioへ返す。失敗/取消/古い応答は元Exの残りを実行せず、argument再読込を防ぐ名前の所有を保持する。これらは実装前の契約であり、現在のEx4redをgreenとはしない。

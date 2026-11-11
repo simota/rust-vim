@@ -1742,3 +1742,11 @@ Nativeの最初のread/0read/置換は、u_savecommonのtop/bot/newbotにより�
 
 
 readonly readのPTY観測も、警告のISIG解除だけでは非同期Loadの完了としない。元12×3条件/打鍵/警告の時間境界/全比較を保ち、診断付きreadはhit-enter、通常readは本文cursor復帰まで既存10秒のwaitで待つ。二度目のsource readだけを700ms遅らせ、通常read・診断付き通常/QUIT・診断によるbar取消の4対/8観測で、全画面/ACK/独立保存byte/元file/終了/復元を照合する。Native/旧6a/現CLIで完了前の採取を再現し、単なる再試行や長い固定sleepにしない。最終27のread1失敗と未到達後段も原本に保持する。
+
+
+## 2026-11-11 起動置換の準備済み本文の所有
+
+通常行置換のplanned行をPendingLoadへ所有し、Ex executorがLoad effectを一度取り出してdefer_ex_after_loadへ元barを結ぶ。元の空行へ準備した置換をLoaded本文へ再検索せず、plain/splitのNativeで異なるundo範囲を保持する。Core productionの変更は不要で、prefixの保存と読込後tailの通常Saveを組み合わせる。prefixをSubstitute通知へ通すと元行境界assertを満たさないため、物理読込/prefixと行全体の置換を区別する。Native marks8/multi10状態でcursorと操作範囲を固定した。成功報告は元Loadedの情報を使って既存Root経路でACKし、取消/失敗/遅着時にbarを再開しない。1865Rust/全8gate・通常PTY10/旧40は通過したが、固定28群/最終監査は未了。確認付き/複数行regex/特殊join等の別経路とcodec/print/回復の組合せは引き続き残件とする。見直し条件はこれらの反例であり、局所成功でfile MVPや全goalを閉じない。
+
+
+read/filterの差分観測では、W10の有無を80+120msのrawから推測せず、固定caseの期待として渡す。現102条件ではread-globalの/^a/がどの行にも一致しない6条件だけが警告なしで、他96条件は警告ありである。この規則は前commitのNative全102状態と照合する。Nativeをcommand投入直前から300ms停止する対照で、自動判定がFalseになった後のW10到着によるassert失敗と、明示Trueによる元10秒waitでの成功を確認した。共通helper・入力/corpus・全比較・警告なしassert・deadlineは保ち、callerの期待値だけを明示する。初回失敗の末尾rawと後続対照の完全rawを区別し、原本の未保存を後の採取で補ったとはしない。

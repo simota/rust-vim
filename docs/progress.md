@@ -2,6 +2,10 @@
 
 ## 現在
 
+起動置換の遅延Loadを局所検証済み（基点2d52440、全goal active/PARTIAL）。準備済み本文/undo/元Ex継続をPendingLoadへ所有させ、plainとsplitの保存範囲を分けた。Ex14/Core追加1・通常PTY10/既存40が成功し、往復警告/取消/失敗/重複応答・cursor/marks・複数prefixを検証した。通常PTY10を元の全比較のままCIへ登録済み。最終全8gate/12839は1865Rust/失敗0/ignore0でterminal0。822hash/実entry41を固定した28群は全terminal回収済みで27成功/readNative観測1失敗。自動warning判定の競合を独立対照で診断し、期待値だけを明示した影響read群/78586が全成功。統合監査PARTIAL_STARTUP_SUBSTITUTE_INTEGRATIONはerrors=[]。最終文書/原本保存とcommitを仕上げる。下記1850Rust等は前commitの実績として区別する。
+
+前段（2d52440 commit時）:
+
 起動readの遅延読込・undo・報告をEngine/Rootへ接続して局所検証済み（基点6a7f976、全体active/PARTIAL）。元read要求/Loaded/PreparedLineUndoを第二Loadへ所有させ、argument読込後にCoreの物理Load＋appendを適用し、元Ex継続へ戻す。空/失敗readは予約と空headerを保ち、後置argument報告をACK後へ保持する。変更/操作終端mark、codec/meta/readonly、警告優先と二段の取消/遅着も検証した。新Engine10/Root3、最終1850Rust/失敗0/ignore0・全8gateがterminal0。元29を完全な前置に保った通常PTY40は全画面/cursor/ACK/独立保存byte/元file/終了/復元が一致し、CIの既存呼出しで実行する。
 
 初回818hashの27群は26成功/UI1失敗、marks修正後の818hash/実entry41の27群も全handle回収済みで26成功/read1失敗。どちらも完了前の画面採取をNative/旧6a/現CLIの遅延対照で診断した。元の入力・corpus・全比較・時間閾値・10秒deadlineを維持して完了待ちを加え、履歴44/従来遅延2/新directory遅延4と、影響read群全体（元36/新遅延8/実PTY24/状態102/global969）が全成功。初回の失敗・未到達後段とfixture/oracleの誤りは別保存し、成功へ置き換えない。最終819hash/実entry41の監査はPARTIAL_STARTUP_READ_INTEGRATION/verification_errors=[]。原本/runtime/前後JSON/metadata/log/trace/次段prototypeを/tmp/rust-vim-startup-read-integration-6a7f976へSHA付きで保存する。
@@ -5128,3 +5132,80 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - 次段置換のsandboxは基点6aの全tracked source＋新read2/Ex6testの848fileをSHA付きで保存し、4red/2control・Native8状態と実test binary/patchを保持した。置換2/未読込global/nonbinary fixendofline/permission等を本単位の成功へ含めず、file項目[ ]/計画PARTIAL/全goal activeを維持する。実runtime二世代とobserver overlay、各失敗/訂正の原本・全metadata/log/前後JSONと前archive manifest参照を同archiveへ保存し、局所read単位だけをcommitする。
 
 - archive初回保存は3660file/8,922,487,529bytesを全SHA照合して完了。最初のruntime818/2,428,070,342bytes、marks後のruntime818/2,428,109,919bytesと最終observer overlay、変更前176/各段の変更後JSON、2回の27群全handle/metadata/log/raw、read有効red/追加control/marks red、40成功・未実装置換2、遅延probe各版/fixture void/ANSI oracle失敗/追加bar gold誤り、次段置換848sourceと4red/2controlのbinary/Native8状態を含む。本追記・最終commit metadataを加えてmanifestを更新する。古いtrace/preludeの時刻別provenanceと前archive参照を保持し、過去の原本喪失や~/.viminfo未復元/未回収assertを復元したとは扱わない。次は置換の準備済み物理操作の再開へ進み、全goal active/PARTIALを維持する。
+
+
+### 起動置換の準備済み物理操作（作業中）
+
+- 基点2d52440。前turnは起動readの実装/1850Rust/8gate・観測競合診断と影響群成功・3661file/8,922,489,477bytesの最終archive/commitまで進み、進捗ありと分類。作業指示とprogress先頭/末尾を再確認した。隔離Ex6回帰を現mainへ導入し、rustfmt後にstartup-substitute-main-red-2d52440を一度実行。build成功/4失敗・2対照成功/terminal101で、plain/bar/undo・split undo・空置換がargument Loadを要求しない差を現HEADでも固定した。count-onlyと抑制nonmatchは未読込/undo header0のまま成功。productionは未変更で、修正成功や全体完了へ数えない。新testは未commitの有効redとして保持する。次はsubstituteのplanned行操作とEx継続の所有をPendingLoadへ接続し、plainの固定先頭範囲とsplitのprefix追加/読込後tail保存を分ける。全goal active/PARTIAL。
+
+- split置換のCore契約を新1件で独立検証した。prepare(0..0,Some(1))でLoaded＋prefix Z改行を適用し、読込後のabcをUndoSave::SaveでYへ置換する。同じ履歴でundoはargument元4行、redoはZ/Y/後続3行へ戻る予測はhit。startup-substitute-core-split-contractは既存13＋新1の14全成功/terminal0。Core production変更は不要と確認できた。Engine/Exの4redはまだ未修正で、次はprepared置換をPendingLoadへ所有し、既存defer_ex_after_load/finish_ex_ioで元barへ戻す。plainは固定先頭範囲、splitはこのprefix＋tail保存を使う。全goalはactive/PARTIALのまま。
+
+- 継続境界を実sourceで確認した。Ex substituteはResult<()>でeffectを返せず、既存readonly取り出し直後にLoad取り出し＋defer_ex_after_loadを置く必要がある。通常finish_loadを先行利用する案は、UndoSave::Save/Reset・close_undo_group・marks初期化が準備済み予約のheaderを壊すため不採用。planned ByteText/範囲/件数/options/予約を所有し通常本文適用前に分岐する契約をstartup-lazy-load-planへ追記した。読込後にregexを再実行する案もNativeの未読込行への準備済み操作と異なるため採らない。production未変更、4redは未解決、全goal active/PARTIALを維持する。
+
+- 遅延読込後にregexを再実行せず準備済み行を適用するため、coding-refactorを適用し、通常置換の適用/marks/cursor/report部分をapply_substitute_plan(lines, planned, matches, options)へ切り出した。事前/事後のrv-engine --libはともにterminal0。count-only/抑制nonmatchとreadonly/確認分岐は元位置を保持する。新しい適用関数を将来のLoad継続から呼べる構造にしただけで、現時点では通常経路だけが呼ぶ。起動置換の4redはまだ未修正で全goal active/PARTIAL。全workspace gateは未実施、未commit。
+
+- 起動置換の初回統合を作業treeへ実装。PendingLoadに準備済みByteText/undo予約/元range/options/件数とLoad effectを保持し、Ex executorが一度取り出してdefer_ex_after_loadへ接続する。finish_loadの通常本文適用前で分岐し、plainはLoaded＋固定先頭置換、splitはLoaded＋prefixと通常Saveのtail置換を実行し、元Exへ戻す。初回検証startup-substitute-first-integrationを開始。まだreport/marks/警告/複数prefix・取消/失敗の全契約を完成とせず、既存6と広域gateの結果確認が必要。未commit、全goal active/PARTIAL。
+- 初回統合はdefer_startup_substituteのpub(super)がloading内までしか公開せず、sibling substituteから呼べないE0624でbuild失敗（挙動redではない）。pub(crate)へ訂正して別metadataで検証した。最終結果はstartup-substitute-integration-visibility.logを参照し、単体6だけで全体成功とはしない。
+
+- visibility訂正後の実行は5成功/1失敗/terminal101。splitだけCoreの「substitute ends at the original row boundary」（0対3）で失敗した。初回実装のtx helperがLoaded/prefix追加にもMarkPolicy::Substituteを付け、挿入を元行全体の置換として通知していたためである。Loaded/prefixをText、plain/tail置換だけSubstituteへ分け、Coreのassertは維持した。startup-substitute-prefix-policyで6全成功/terminal0（予測hit）。Core productionに変更は不要。表示/marks/警告・複数prefix・stale/取消・既存全体の回帰はまだ未検証、未commit、全goal active/PARTIAL。
+- 新6が通ったため、変更crateのEngine/Ex全features回帰をstartup-substitute-engine-ex-regressionとして開始した。numeric handle67386を同じwrite_stdinでterminalまで回収すること。新6の成功を全workspace gateや通常PTY成功へ広げない。
+
+- Engine/Ex回帰67386を同handleでterminal0まで回収し、全featuresの件数は[1091, 0, 0]。続いて往復変換警告の追加1を有効red（既存6成功/新1失敗）で固定した。完了時の無条件message=Noneが原因であり、readと同じ回復優先/往復警告の所有へ修正。startup-substitute-warning-greenは7全成功/terminal0。回復分岐は実装したが新testで直接検証したのはroundtripだけであり、回復/print重畳や通常PTY・marks等は未検証として残す。未commit、全goal active/PARTIAL。
+
+- CLI build/81960はterminal0。通常PTY first-pty/28847を同handleでterminal1まで回収した。元10全件のNative独立保存goldとMain保存byteが初めて全一致し、read8は全field一致を維持したが、置換2はinitial/ACK（undoはbefore_saveも）に表示差が残る。Nativeはargumentの「~/source 4L,18B」をblank originでACKし、undo報告はその末尾とACK後footerへ保持する。現Rootは成功file_read_reportを受け取らず、単純置換はACKなし、undoはinit.vim:2の一般診断＋通常originへ誤分類した。原本/tmp/rust-vim-startup-substitute-first-pty.jsonとwrapper metadata/logを保持。次はfinish_startup_substituteのLoaded取得時に元fileのreport（原行数/bytes/flags/HOME短縮）を組み立て、警告優先を保ってshow_file_read_reportへ渡す。Root既存のread_report/kept_message分岐で初期blank/ACK後footerを共有し、通常PTY10の全fieldを再確認する。全goal active/PARTIAL。
+
+- 起動置換のfile成功報告をLoaded本文適用前に元行数/元bytes/readonly/noeol/format/HOME短縮から所有し、回復/往復警告がない場合に既存show_file_read_reportへ渡した。report-build/11055はterminal0。通常PTY report-pty/32930を同handleでterminal0まで回収し、元10全件で初期画面/全ACK/before_save・cursor/独立保存byte/元file/終了/復元が初めて全一致した（予測hit）。Root側の新たな特例は不要で、既存read_report/kept_message経路がundo報告とblank originを保持する。前段first-ptyの表示差原本は別出力のまま維持する。まだmarks・複数prefix・回復/print・取消/失敗の追加境界、全workspace gate/既存27群とCI登録は未実施で、UNVERIFIEDやfile項目を閉じない。未commit、全goal active/PARTIAL。
+
+- 起動置換のLoad所有に対する追加3（取消＋遅着/Ex tail取消、Load失敗/再読込防止/遅着、成功後の重複応答）を加え、load-controlsは10全成功/terminal0。保存済みNative8状態のsplit cursor=[0,2,1,0,1]を読み、追加cursor testは10成功/1失敗の有効red。完了時に常にPos::default()へ戻していたため、準備済みtextの追加行数を末尾cursorにし既存FirstNonBlankへ通した。split-cursor-greenは11全成功/terminal0。通常plainのcursor0は維持する。marks/複数prefix/codec等と広域gateは残り、未commit、全goal active/PARTIAL。
+
+- Native通常PTY8状態へdot/start/endを追加採取したmarks-stateはterminal0（全exit0/復元/元file保持）。plain/空置換はdot/start/endがすべて(1,1)、splitはdot/start=(1,1)、end=(2,1)。この3条件を新1testへ固定したmarks-redは11成功/1失敗で変更mark欠落を再現。完了時に変更markと元range＋追加行数のoperation marksを設定し、不要だったrangeの破棄を除いた。marks-greenは12全成功/terminal0。Native原本/tmp/rust-vim-startup-substitute-marks-state.jsonを保持。複数prefix/codec/print/回復と全gate等はまだ未検証、未commit、全goal active/PARTIAL。
+
+- 全8gate/71486を開始し、fmt/clippyは成功、workspace testへ進んだことを実logで確認。同write_stdin/71486は実行中である。timeoutや観測終了をterminalと扱わず、このhandleを回収する。gate実行中はproduction変更/再buildを行わない。現在欄に未commit置換実装と前commitの検証値を区別して記載した。
+
+- 再開後71486を同handleで再観測し、terminalではなくworkspace testが継続中と確認した。production/既存testsは実行中に変更しない。独立Native採取multi-state/71578は元8を前置にmulti-prefix/undoの2を追加した10状態でterminal0。複数prefix A/B/Cの本文はA,B,C,next,last,end、cursor=(3,1)、seq_cur=1、undoは元abc,next,last,end・cursor=(1,1)・seq_cur=0だった。Native全exit0/復元/元fileを保持する。次はgate回収後、この2状態をEx回帰へ追加してprefix一般化を確認する。全goal active/PARTIAL。
+
+- 全8gate/71486を元handleでterminal0まで回収。Rust件数は[1863, 0, 0]、fmt/clippy/全test/all-target/default切替/examples/releaseの8gateが成功。以後、Native複数prefix2状態をEx新2へ固定し、multiple-prefix-controlsは14全成功/terminal0、本体の追加変更は不要（予測hit）。この2追加testは全8gateの実行後なので全workspace件数へ未算入。次は同じ本体でmarks/cursor修正後の通常PTY10と旧40を再確認し、CI登録/既存27群と原本保存へ進む。全goal active/PARTIAL。
+- 再比較current-pty/90833とold40/17779を別出力で開始。両方とも元handleをwrite_stdinでterminalまで回収すること。観測中はsource/observer変更・再buildを行わない。CI登録はまだ行っていない。
+
+- 修正後current-pty/90833とold40/17779を元handleで全terminal0まで回収。通常PTY10と既存40は全field/独立gold/終了/復元が一致した。全回収後、元10の入力/観測/assertは不変のまま、解消済みUNVERIFIEDコメント1だけを除きscripts/ci.shの既存40呼出しの直後へ10を追加した。file全体やglobal/fixendofline/permission等の残件は閉じない。複数prefix2の追加後を含む最終gateを別metadataで再実行し、その後に既存27群の固定本体検証と証跡保存を行う。未commit、全goal active/PARTIAL。
+- 最終全8gateはstartup-substitute-final-gates/12839として実行中。同write_stdinでterminalまで回収する。実行中は本体変更/再buildを行わない。前段1863Rustの結果へ追加2を推測で算入しない。
+
+- 最終gate/12839は同handleで実行継続を確認した。待機中に前段の初回build失敗/5成功1失敗・各有効red/green・Native marks8/multi10状態とCLI/PTY原本・wrapper metadata/logをinitial-evidenceへ66file/17,115,698bytesのSHA照合付きで保全した。実行中final-gatesのmetadata/logはこのsnapshotへ含めず、完了後に別途保存する。保全先/tmp/rust-vim-startup-substitute-integration-2d52440。全goal active/PARTIAL。
+- 最終全8gate/12839を元handleでterminal0まで回収し1865Rust/失敗0/ignore0・8gate成功を確定した。822hash/実entry41とclock hookをfrozen.jsonへ固定、変更前178JSONを保存し、元27＋CI追加firstline10の計28群をstartup-substitute-final-*として開始。jobs/handlesを/tmp/rust-vim-startup-substitute-integration-2d52440へ保存した。全handle回収までmain source/observer変更・再buildを行わず、各numeric handleを同write_stdinでterminalまで回収する。全goal active/PARTIAL。
+
+- 28群の元handleを初回回収し、preparation8/boundary12/footer7/startup17/firstline10の5群がterminal0、残り23群は実行継続を確認。collected.jsonとJS store startup_substitute_resultsへ保存した。固定本体のCI追加10も全field成功した。runtime822のコピーと全SHA照合は別numeric handle15728で実施したため、そのterminal結果/runtime-summary.jsonを確認すること。全28回収まではsource/observer変更・再buildをしない。全goal active/PARTIAL。
+
+- 回帰の二回目回収は12群terminal0/残り16群実行中、失敗は現時点なし。runtime-summaryは822file/2,431,472,837bytes/全SHA照合成功を確認した。計画の現在状態とdesign/decisionsへ実装した通常行置換と未実装の別経路（確認付き/複数行regex/特殊join等）を区別して反映し、検証範囲を全置換対応へ広げない。全28回収まで本体/observerは不変、全goal active/PARTIAL。
+
+- 28群の三回目回収は21群terminal0/7群実行中、現時点失敗なし。独立source監査PARTIAL_SOURCE_AUDIT/verification_errors=[]は変更12fileを限定し、その他の全tracked source/旧tests/依存/CIを不変、Core旧13の完全前置、CI追加は10呼出しの一行だけ、firstline10の全corpus/observerは解消済みmarker除去だけと確認した。これはsource保持だけの監査であり、実行中7群や全目標の成功を含めない。最終結果とruntime SHA再照合は別に実施する。全goal active/PARTIAL。
+
+- 28群の残り7は同handleで現在も実行中と確認。完了済み40/10へ独立golden監査PARTIAL_GOLDEN_AUDIT/verification_errors=[]を実施した。前2d52440の40はcase/config/独立期待とNative/Mainの全fieldが不変、旧10のNative期待/全画面/ACK/byte等も全不変、read8のMain全fieldも不変。新しい成功判定がgoldや比較項目の変更によるものではないと確認した。これは完了済みcorpusの証拠であり、実行中7群を成功と扱わない。全goal active/PARTIAL。
+
+- 次回回収でraw40がterminal0となり、22群成功/残り6群実行中。Normalは1000/1288時点で失敗0、UIは履歴44のscriptへ進んだことを実logで確認した。source/observerは固定のまま。最終統合監査helperを/tmp/rust-vim-startup-substitute-final-audit.pyへ準備したが、実行中群を成功へ数えないためまだ実行していない。全28terminal回収後にsource/golden監査、822SHA前後照合、全handle/metadata/Native pin、1865Rust/8gate、file項目未完を一緒に確認する。全goal active/PARTIAL。
+
+- 回収は24群成功/read1失敗/3群実行中となった。read群は元36/新遅延8/PTY24が成功後、differential-readonly-read-filterのNative %!true（readonly、warning=False条件）でW10を検出しterminal1。71/102までは差なし、global969は未到達。Native helperのassertなので製品回帰とは断定せず、read-first-failureへlog/metadata/helper source/既存readonly JSONとmtime provenanceを別保存した。helperの完全rawが保存されているかは未確認で、traceback末尾1000bytesを完全原本とは呼ばない。再試行せず診断し、残るUI/paging/normalの3群回収まで本体/observerを変更しない。全goal active/PARTIAL。
+
+- 回収は26群成功/read1失敗/Normal1実行中へ進んだ。readonly_reference.nativeはwarning_expected=None時に固定80+120msのrawから有無を推測し、Falseなら200ms後に「警告なし」をassertするため、準備が200msを越えるとW10が遅れて検出される。Nativeの同じ%!trueをcommand投入直前から300ms SIGSTOPし、元helperの自動判定はFalse→遅着W10で失敗、明示Trueは同じ停止/元10秒waitで成功する対照を実施した。probeのfull raw/eventsと両結果は/tmp/rust-vim-readonly-warning-detection-probeへ保存。wrapper readonly-warning-detection-probeのterminal結果を確認する。これは対照再現であり元失敗の失われたfull rawを復元したものではない。Normal回収前にobserverを変更しない。全goal active/PARTIAL。
+
+- 旧2d52440 archiveのreadonly-read-filter全102/失敗0を一次Native基準へ照合した。W10がないのはread-globalの/^a/がどの行にも一致しない6条件だけで、他96はW10あり。kindとinitialの固定入力から「read-global以外、または^aが一行以上一致」を期待値とする規則は全102のNative readonly_warningsへ一致した。warning-expectation-audit.jsonに旧原本SHA/全102入力/期待/Native値を保存。共通helperのassert/deadline/corpusを変えず、このcallerのwarning_expected=Noneを明示boolへ置くのが修正方針。Native停止対照は明示Trueで同じ300ms停止下に成功（wrapper terminal0回収済み）。Normalはmapping580/591・失敗0まで進んでおり、まだterminal未確認なら同75321を回収してからobserver変更へ進む。全goal active/PARTIAL。
+- 最後のNormal/75321を同handleでterminal0まで回収した。全28は27成功/read1失敗で全terminal回収済み、collected.jsonも更新した。次は822hashの前後照合とafter JSON保存を行ってから、read caller1行だけを明示warning期待へ修正し、影響read群を別metadataで全実行する。初回readのNative失敗/未到達globalとfull raw未保存は保持する。全goal active/PARTIAL。
+
+- 全28回収後の822hashが全て元freezeと一致し、after178JSONを保存した（43753 terminal0）。その後にdifferential-readonly-read-filterのcaller1箇所だけをNative102で照合した明示boolへ変更。共通readonly_referenceの全assert/時間/corpusは不変で、再試行や期限緩和を入れていない。after-observer/frozen.jsonの822hashと変更1source overlayを保存し、影響read群全体をstartup-substitute-read-explicit-warning/78586として実行中。同handleをwrite_stdinで回収する。本体/実entry41は1865Rust gate後から不変。初回28の27成功/readNative1失敗と完全raw未保存・未到達globalはそのまま保持する。全goal active/PARTIAL。
+
+- 影響read/78586は同handleで実行継続を確認、元36対の非capture条件まで比較差なし。明示warning修正後のsource監査もverification_errors=[]で、共通helperは不変・callerは期待値引数のみ変更とbyte照合した。統合監査helperを初回28の27成功/read1失敗を保持し影響read成功を別条件にする形へ更新したが、影響群はまだ実行中なので未実行。design/decisionsにNative102照合と300ms停止対照、完全raw未保存の区別を反映した。全goal active/PARTIAL。
+
+- 影響read/78586を同handleで再観測し、元36対/遅延8観測が全成功し実read/filter24へ進んだ。待機中のsource監査を追加強化し、substituteから切り出した通常適用のTransaction/marks/cursor/report本体が前2d52440とbyte単位で同一であることを確認（verification_errors=[]）。この確認は通常処理の構造保持の証拠であり、起動時の別経路すべての動作を証明するものではない。全goal active/PARTIAL。
+
+- 影響read/78586は同handleで継続中、元36/遅延8/PTY24は成功し102状態へ進んだ（11/102まで差なし）。最終archive helperを/tmp/rust-vim-startup-substitute-archive.pyへ準備し、影響readのterminal0を実行前assertして、完了前のmetadata/途中JSONを最終成功原本へ取り込まない設計にした。runtime822/overlay、初回失敗と対照全raw、前後JSON、実test binary、差分/最終source、前archive SHA参照をmanifestへ結び全SHA再照合する。まだ実行しておらず、現在の実行物を成功扱いしない。全goal active/PARTIAL。
+
+- 影響read/78586は同handleで継続中、102状態の76件まで差なしで、初回失敗のfilter-empty付近も通過した。最終監査helperへ「修正後の全102で入力から導いた明示W10期待とNative実値が一致し、Native/Mainの警告回数も一致する」条件を追加した。成功条件を警告有無の推測へ戻さず、初回28のNative失敗と影響群成功を別に扱う。全goal active/PARTIAL。
+
+- 影響read/78586は同handleで継続中、元36/遅延8/実PTY24に続いて102全状態/履歴/保存byteが全成功し、最後のglobal969へ進んだ（100件まで差なし）。完了した修正後102へ明示W10期待とNative/Main回数の実照合を行い、96警告あり/6警告なし、全一致・errors=[]をwarning-after-fix-audit.jsonに原本SHA付きで保存した。全read群成功はglobal完了とterminal回収まで未確定。全goal active/PARTIAL。
+
+- 最後の影響read/78586を同handleで30秒観測し、まだ実行継続（timeoutはterminalでない）を確認した。再起動せず、本体/observerは固定を維持する。最終統合監査/保存処理は成功終了確認後に実行する。全goal active/PARTIAL。
+
+- 最後の影響read/78586を同handleでterminal0まで回収した。元36/遅延8/実PTY24/102状態/global969が全成功。初回28の27成功/Native観測1失敗を残したまま影響群成功を確定し、統合監査を実行した（numeric handle4850のterminal結果/audit.jsonを確認）。本体は1865Rust/全8gateと822freeze以後不変。次は監査結果を確認し、最終文書/チェックリストとarchiveへ反映して局所置換単位をcommitする。全goal active/PARTIAL。
+
+- 統合監査/4850はterminal0、PARTIAL_STARTUP_SUBSTITUTE_INTEGRATION/verification_errors=[]。検証済みの通常行置換だけを[x]へ反映し、設定全体/file項目[ ]と他の置換経路・global/fixendofline/permission等を残した。初回28のNative失敗（完全raw未保存）と影響read成功を区別する。最終文書更新後に監査とSHA付きarchiveを更新し、局所単位をcommitする。全goal active/PARTIAL。
+
+- 最終文書後の統合監査/95248もerrors=[]でterminal0。archive/31124は1632file/5,658,316,062bytesを全SHA照合して完了。runtime822/実entry41・before/after各178JSON・全28のhandles/metadata/log・初回read失敗・Native停止対照full rawと警告期待102の原本SHA・各red/green/最終gate・通常10/旧40/Native marks/multi・最終source/test binary/patchを含む。初回失敗の完全raw未保存と過去の原本喪失/~/.viminfo未復元を補ったとは扱わない。本追記とcommit metadataを加えてmanifestを更新する。局所通常行置換だけをcommitし、別経路/全goalは未完了のまま次へ進む。

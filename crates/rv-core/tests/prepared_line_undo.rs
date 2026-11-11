@@ -260,3 +260,25 @@ fn branches_keep_the_saved_entry_and_its_unrecorded_tail() {
     buffer.move_to_undo_sequence(2).unwrap();
     assert_eq!(buffer.text(), "Y\nnext");
 }
+
+#[test]
+fn a_split_substitution_saves_its_loaded_tail_after_the_prepared_prefix() {
+    let mut buffer = Buffer::default();
+    let saved = buffer.prepare_line_undo(0..0, Some(1), Pos::default());
+    buffer.apply_with_line_undo(
+        saved,
+        vec![
+            transaction(0..0, "abc\nnext\nlast\nend"),
+            transaction(0..0, "Z\n"),
+        ],
+    );
+    buffer.apply(Transaction {
+        undo_save: UndoSave::Save,
+        ..transaction(2..5, "Y")
+    });
+    assert_eq!(buffer.text(), "Z\nY\nnext\nlast\nend");
+    buffer.undo().unwrap();
+    assert_eq!(buffer.text(), "abc\nnext\nlast\nend");
+    buffer.redo().unwrap();
+    assert_eq!(buffer.text(), "Z\nY\nnext\nlast\nend");
+}

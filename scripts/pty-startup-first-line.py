@@ -36,7 +36,6 @@ NATIVE_ONLY = argparse.ArgumentParser()
 NATIVE_ONLY.add_argument('--native-only', action='store_true')
 NATIVE_ONLY = NATIVE_ONLY.parse_args().native_only
 TEXT = b'abc\nnext\nlast\nend\n'
-# TODO(agent): UNVERIFIED — startup read/substitute physical edits and undo remain unmatched.
 CASES = [
     ('read-other', TEXT, b'read @OTHER@\n', b'abc\nother\nsecond\nnext\nlast\nend\n'),
     ('read-zero', TEXT, b'0read @OTHER@\n', b'other\nsecond\nabc\nnext\nlast\nend\n'),

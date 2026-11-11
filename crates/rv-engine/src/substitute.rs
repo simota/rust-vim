@@ -607,6 +607,20 @@ impl Editor {
             self.check_pcmark();
             return Ok(());
         }
+        if self.defer_startup_substitute(lines.clone(), &planned, matches, options.clone()) {
+            return Ok(());
+        }
+        self.apply_substitute_plan(lines, planned, matches, &options);
+        Ok(())
+    }
+
+    pub(super) fn apply_substitute_plan(
+        &mut self,
+        lines: std::ops::Range<usize>,
+        planned: Vec<(usize, ByteText)>,
+        matches: usize,
+        options: &SubstituteOptions,
+    ) {
         let before = Pos {
             line: planned[0].0,
             byte: 0,
@@ -669,7 +683,6 @@ impl Editor {
             self.report_current_line(options.numbered, options.list);
         }
         self.check_pcmark();
-        Ok(())
     }
 }
 
