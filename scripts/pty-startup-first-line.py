@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""起動設定中のread・置換・globalの遅延読込とundoをNative/Mainで比較する。"""
+"""起動設定中のread・置換・global・putの遅延読込とundoをNative/Mainで比較する。"""
 import argparse
 import fcntl
 import hashlib
@@ -53,6 +53,20 @@ CASES = [
     ('inverse-read', TEXT, b'v/x/read @OTHER@\n', TEXT),
 ]
 
+CASES += [
+    ('put-filename', TEXT, b'normal! "%p\n', b'source\nnext\nlast\nend\n'),
+    ('put-filename-before', TEXT, b'normal! "%P\n', b'source\nnext\nlast\nend\n'),
+    ('put-filename-undo', TEXT, b'normal! "%p\nnormal! u\n', b''),
+]
+CASES += [
+    ('put-yanked-blank', TEXT, b'normal! yy\nnormal! p\n', b'abc\n\nnext\nlast\nend\n'),
+    ('put-yanked-blank-before', TEXT, b'normal! yy\nnormal! P\n', b'\nabc\nnext\nlast\nend\n'),
+    ('put-yanked-blank-undo', TEXT, b'normal! yy\nnormal! p\nnormal! u\n', b''),
+    ('put-dos', b'abc\r\nnext\r\nlast\r\nend\r\n', b'normal! "%p\n', b'source\r\nnext\r\nlast\r\nend\r\n'),
+    ('put-binary-noeol', b'abc', b'set bin\nnormal! "%p\n', b'source'),
+    ('put-yanked-binary-noeol', b'abc', b'set bin\nnormal! yy\nnormal! p\n', b'abc\n'),
+]
+
 observations = []
 for label, original, config, expected in CASES:
     row = {'label': label, 'config': list(config), 'expected': list(expected)}
@@ -69,7 +83,7 @@ for label, original, config, expected in CASES:
             before = termios.tcgetattr(slave)
             raw = bytearray()
             args = [VIM, '-Nu', str(rc), '-N', '-n', '-i', 'NONE'] if native else [BINARY, '-u', str(rc)]
-            process = subprocess.Popen(args+[str(source)], stdin=slave, stdout=slave, stderr=slave,
+            process = subprocess.Popen(args+(['source'] if label.startswith('put-') else [str(source)]), cwd=root if label.startswith('put-') else None, stdin=slave, stdout=slave, stderr=slave,
                                        env={**os.environ, 'HOME': str(root), 'TERM': 'xterm-256color', 'LD_PRELOAD': str(CLOCK)})
             def pump(seconds):
                 end = time.monotonic() + seconds
@@ -116,7 +130,7 @@ for label, original, config, expected in CASES:
     observations.append(row)
     OUTPUT.write_text(json.dumps({'vim_version': VERSION, 'native_only': NATIVE_ONLY, 'wall_clock': 1000, 'clock_sha256': CLOCK_SHA, 'observations': observations}))
     print(label, row['differences'], flush=True)
-assert len(CASES) == len(observations) == 14
+assert len(CASES) == len(observations) == 23
 
 assert not any(row['differences'] for row in observations)
-print('Startup first-line edits: 14 Native goldens' + ('' if NATIVE_ONLY else ' and Root frame/ACK/saved-byte comparisons') + ' passed', flush=True)
+print('Startup first-line edits: 23 Native goldens' + ('' if NATIVE_ONLY else ' and Root frame/ACK/saved-byte comparisons') + ' passed', flush=True)

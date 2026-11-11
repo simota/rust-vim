@@ -38,6 +38,14 @@ for name,prelude,clock,setup in cases:
    while b'abcdef' not in data:assert time.monotonic()<end;pump(.02)
    send(':set ttimeout ttimeoutlen=20\r'+setup+prelude)
    if clock is not None:send(':call test_settime('+str(clock)+')\r')
+   if name=='saved':
+    deadline=time.monotonic()+10
+    while True:
+     complete=json.loads(subprocess.check_output(['target/debug/examples/command-screen','--full'],input=bytes(data)))
+     if b'5L, 29B written' in data and complete['cursor']==[0,0]:break
+     assert time.monotonic()<deadline,complete
+     pump(.02)
+    assert source.read_bytes()==b'cdef\nnext\nthird\nfourth\nfifth\n'
    send('\x0c');pump(.1);snapshot('before');query=next((query for label,_,query,_ in extra if label==name),':undolist\r');steps=next((steps for label,_,_,steps in extra if label==name),[]);send('Q' if setup else query);snapshot('listed')
    if name=='paged':send(' ');snapshot('page-space')
    for index,keys in enumerate(steps):send(keys);snapshot('step-'+str(index))

@@ -5,6 +5,7 @@ use rv_core::{
 };
 use std::path::PathBuf;
 
+mod startup_put;
 mod startup_read;
 mod startup_substitute;
 
@@ -27,6 +28,7 @@ pub(super) struct PendingLoad {
     binary_override: Option<bool>,
     effective_binary: bool,
     startup_substitute: Option<startup_substitute::StartupSubstitute>,
+    startup_put: Option<crate::put::PutPlan>,
     startup_insert: Option<StartupInsert>,
     startup_read: Option<Box<startup_read::StartupRead>>,
     read_undo: Option<rv_core::PreparedLineUndo>,
@@ -34,7 +36,8 @@ pub(super) struct PendingLoad {
 }
 impl PendingLoad {
     fn is_startup_argument(&self) -> bool {
-        self.startup_insert.is_some()
+        self.startup_put.is_some()
+            || self.startup_insert.is_some()
             || self.startup_read.is_some()
             || self.startup_substitute.is_some()
     }
@@ -756,6 +759,7 @@ impl Editor {
             binary_override: None,
             effective_binary: false,
             startup_substitute: None,
+            startup_put: None,
             startup_insert: None,
             startup_read: None,
             read_undo: None,
@@ -856,6 +860,9 @@ impl Editor {
                     }
                     format!("\"{}\" {}{}L, {}B", name, flags, count, meta.len)
                 });
+                if let Some(put) = pending.startup_put.take() {
+                    return self.finish_startup_put(pending, put, loaded, edit_report);
+                }
                 if let Some(insert) = pending.startup_insert.take() {
                     return self.finish_startup_insert(pending, insert, loaded, edit_report);
                 }
@@ -1042,7 +1049,7 @@ impl Editor {
                 }
             }
             Err(error) => {
-                if pending.startup_insert.is_some() {
+                if pending.startup_insert.is_some() || pending.startup_put.is_some() {
                     self.buffer_names
                         .entry(pending.buffer)
                         .or_insert_with(|| pending.path.clone());

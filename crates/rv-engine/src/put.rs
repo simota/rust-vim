@@ -1,5 +1,13 @@
 use crate::{Editor, RegisterKind, RegisterName};
 use rv_core::{Edit, MarkPolicy, Pos, Transaction};
+#[derive(Clone)]
+pub(super) struct PutPlan {
+    pub start: usize,
+    pub text: rv_core::ByteText,
+    pub policy: MarkPolicy,
+    pub before: Pos,
+    pub after: Pos,
+}
 impl Editor {
     pub(super) fn interrupt_readonly_put(
         &mut self,
@@ -65,7 +73,7 @@ impl Editor {
         }
         let pos = self.windows[self.active_window].cursor;
         let line = self.buffer().line_content(pos.line).expect("cursor line");
-        let (start, text, policy, mut after) = match value.kind {
+        let (start, text, policy, after) = match value.kind {
             RegisterKind::Linewise => {
                 let target = pos.line + usize::from(!before);
                 let lines =
@@ -168,12 +176,16 @@ impl Editor {
                 return;
             }
         };
-        let inserted_len = text.len();
-        let single_line_charwise = matches!(policy, MarkPolicy::Text) && !text.contains('\n');
-        let operation_start = match policy {
-            MarkPolicy::Linewise { at, .. } => Pos { line: at, byte: 0 },
-            _ => self.buffer().byte_to_pos(start).unwrap(),
+        let plan = PutPlan {
+            start,
+            text,
+            policy,
+            before: pos,
+            after,
         };
+        if self.defer_startup_put(&plan) {
+            return;
+        }
         let undo_save =
             if matches!(policy, MarkPolicy::Linewise { .. }) && self.buffer().is_empty_buffer() {
                 self.with_context_marks(|buffer| buffer.save_undo_lines(0, 1, pos));
@@ -181,11 +193,35 @@ impl Editor {
             } else {
                 rv_core::UndoSave::Save
             };
+        self.apply_put_plan(plan, start, undo_save);
+    }
+
+    pub(super) fn apply_put_plan(
+        &mut self,
+        plan: PutPlan,
+        end: usize,
+        undo_save: rv_core::UndoSave,
+    ) {
+        let PutPlan {
+            start,
+            text,
+            policy,
+            before: pos,
+            mut after,
+        } = plan;
+        let id = self.windows[self.active_window].buffer;
+        let old_line_count = self.buffer().line_count();
+        let inserted_len = text.len();
+        let single_line_charwise = matches!(policy, MarkPolicy::Text) && !text.contains('\n');
+        let operation_start = match policy {
+            MarkPolicy::Linewise { at, .. } => Pos { line: at, byte: 0 },
+            _ => self.buffer().byte_to_pos(start).unwrap(),
+        };
         self.with_context_marks(|buffer| {
             buffer.apply(Transaction {
                 undo_save,
                 edits: vec![Edit {
-                    range: start..start,
+                    range: start..end,
                     text,
                 }],
                 mark_policy: policy,
