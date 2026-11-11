@@ -115,6 +115,23 @@ fixtures += [
 ]
 
 
+# Quit uses window addresses and a positive count, rather than buffer line ranges.
+# These cases also verify that a rejected/forced quit never executes a write tail.
+quit_fixtures = [
+    (command, {'input': original}, False)
+    for command in ['0q!', '1quit!', '.q!', '$q!', '-q!', '0,1q!', '1;1q!',
+                    'q! 1', 'quit! 2', 'q! 01', 'q! 18446744073709551616',
+                    '0q! 2', 'quit! | write', 'normal! u\r:q']
+]
+quit_fixtures += [
+    (command, {'input': original}, True)
+    for command in ['quit', 'q | write', 'qui | write', '2q!', '100q!', '+q!',
+                    '%q!', "'aq!", '/日/q!', 'q! 0', 'q! 00', 'q! 1x',
+                    'q! 1 2', 'quit! ignored', '2q! 1', '1q', 'q 2']
+]
+fixtures += quit_fixtures
+
+
 def run(command, expected, failure, native, relative=False, initial=None, ready=None, after=None):
     with tempfile.TemporaryDirectory(prefix='rust-vim-ex-pty-') as directory:
         root = Path(directory)

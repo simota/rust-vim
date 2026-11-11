@@ -351,3 +351,63 @@ fn reload_detects_byte_origin_changes_and_restores_them_with_undo() {
         "\u{80}\nlast".as_bytes()
     );
 }
+
+#[test]
+fn quit_accepts_single_window_addresses_and_positive_trailing_counts() {
+    for command in [
+        "0q!",
+        "1quit!",
+        ".q!",
+        "$q!",
+        "-q!",
+        "0,1q!",
+        "1;1q!",
+        "q! 1",
+        "quit! 2",
+        "q! 01",
+        "q! 18446744073709551616",
+        "0q! 2",
+    ] {
+        let mut e = editor();
+        keys(&mut e, "GiX\x1b");
+        let text = e.buffer().text();
+        let cursor = e.cursor();
+        assert_eq!(e.execute_ex(command), vec![Effect::Quit], "{command}");
+        assert_eq!(e.buffer().text(), text, "{command}");
+        assert_eq!(e.cursor(), cursor, "{command}");
+        assert!(e.is_modified());
+    }
+}
+
+#[test]
+fn quit_validates_window_addresses_and_counts_before_discarding_changes() {
+    for command in [
+        "2q!",
+        "100q!",
+        "+q!",
+        "%q!",
+        "'aq!",
+        "/abc/q!",
+        "q! 0",
+        "q! 00",
+        "q! 1x",
+        "q! 1 2",
+        "q! ignored",
+        "2q! 1",
+        "1q",
+        "q 2",
+    ] {
+        let mut e = editor();
+        keys(&mut e, "iX\x1b");
+        let text = e.buffer().text();
+        let cursor = e.cursor();
+        assert!(
+            e.execute_ex(&format!("{command} | w")).is_empty(),
+            "{command}"
+        );
+        assert!(e.message().is_some(), "{command}");
+        assert_eq!(e.buffer().text(), text, "{command}");
+        assert_eq!(e.cursor(), cursor, "{command}");
+        assert!(e.is_modified());
+    }
+}

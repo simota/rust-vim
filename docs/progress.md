@@ -2,6 +2,8 @@
 
 ## 現在
 
+quit修正（基点79cedcc）: Nativeが受理する単一windowの先頭番号と後置正countを実装。先行Ex red101から新2test/1914Rust・標準8gate成功、元126を保持したquit31追加の157PTYも全terminal0で保存/終了/全TTY復元を確認した（既存Latin1の意図的拒否1を維持）。source/runtime不変、原本と予測miss/入力誤りは/tmp/rust-vim-ex-exit-79cedccへ保存。Ex全体/M3-M5と最新clone CI/性能/fuzz・全goalはactive/PARTIAL。次はg/v/normalの各コマンド監査と未完了の置換/設定等を進める。
+
 Exコーパス監査（基点8165766）: 既存の行操作170・移動/複写194・edit36・read87・範囲write27の計514fixtureを変更せず再実行し全成功。7コマンドの下限と物理byte比較の有無をdocs/ex-coverage.mdへ記録。read87には物理保存byteのassertがなく、成功を保存へ広げない。各コマンドの集計・最新実行が未確定のためExコーパス/M3全体は未完了。次はq/wqの終了・拒否・保存/TTY復元を監査する。証跡は/tmp/rust-vim-ex-coverage-8165766。
 
 最新の追加修正（基点bb9da0b）: buffer置換のliteral CRを行分割へcompileし、引用/捕捉CRとfilename string modeのCR保持を維持する。Ex先行unitでa\rc対a\ncの差を再現し、undo/redoと対照を検証。元60の履歴/引用＋全9捕捉各6＋CR6/実保存6の新126全状態、既存963/確認480、filename179、PTY145と独立CLI2が成功。全8gate/1912Rust/失敗0/ignore0、observer修正後の最終source868不変。PTYの差分cell再利用によるraw token欠落は前版でも再現し、元145の入力/期待/期限/保存/復元を保って全frameの質問判定とraw保存へ修正した。原本/失敗source/runtime/logは/tmp/rust-vim-replacement-history-bb9da0b。Native UB10と:s/置換全体、M3-M5/clone CI/性能/fuzz・全goalはactive/PARTIAL。
@@ -5655,3 +5657,13 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 
 - 前turnはliteral CR修正を8165766へcommit、1912Rust/全8gateと1569状態/filename179/PTY145/Main2を確定した進捗あり。今回の対象は設計のMVP表と各コマンド5件/総100件の対応。既存5群を無変更で再実行し、lines71739・transfer99858・file群99786は全て同handle terminal0回収。170+194+36+87+27=514fixture成功、実行前後のobserver/5source/ex-driver SHA不変。全状態JSONの永続保存がない旧scriptの制限も明記する。
 - docs/ex-coverage.mdに7コマンドの保守的下限と、q/wq/s/g/v/normal/history/set/map/shellの未確定範囲を整理。AST集計の初回はscriptsのimport path未設定で失敗し、pathを明示して生成部分だけを評価。総514を各MVP下限の証明とせず、Ex差分コーパス/M3通過のcheckboxは未完了を維持する。今回production/test/CIコードは変更せず、新Rust gateは不要。次はq/wqの既存fixtureを特定して終了・未保存拒否・保存/TTY復元を実測する。Native UB10、M3-M5/最新clean clone CI/性能/fuzzと全goalはactive/PARTIAL。
+
+### quitのウィンドウ番号とcount（基点79cedcc）
+
+- 前turnはEx5群514fixtureを再実行し、コマンド別監査を79cedccへcommitした進捗あり。元pty-ex全体79606は同handle terminal0、126条件の保存/全TTY復元が成功。独立quit7/57522は1quit!のNative受理でterminal1となり、先頭番号は行でなくwindow番号であることをNative ex_cmds.h/ex_docmd.cから確認した。source869/元CLIと各観測を/tmp/rust-vim-ex-exit-79cedccへ保存。前CLI単独27036もterminal1で1quit!拒否を再現した。
+- 独立controls67369はnormal! u | quitがbarもNormalへ渡す検査誤りでterminal1。改行で別Exへ分けた36119は両実装でterminal0。Native headless19+18の探索はsilent!による逆順range交換を含むため、Typedの逆順受理とは扱わない。予測miss/入力誤りのsource/logを保持する。
+- 先行Ex testは0q!でQuit期待に対して空effectsとなりterminal101。fmt前の追加test sourceの完全な別copyは保存していないため、red時点sourceを保存済みとは扱わない。実際のred logとfmt後の同case/期待を保持する。Quit rangeを単一window(現在/最終1)で解決し、%/mark/検索を拒否、後置正countを本文から独立して受理する。未保存/force/継続の既存経路は共有。新2testを含むrv-exと標準8gate6813は全terminal0、1914Rust/失敗0/ignore0、gate source869不変。
+- 元86main fixtureと後段40を保持し、quit31(受理14/拒否17)をmain末尾へ追加した。AST実生成値で元86の完全一致を確認。新157条件のMain/Native PTY43123をgate後runtimeで実行中。予測は先頭番号と後置countの新差が解消し、保存byte/終了/全termiosと元126も全て維持されること。全handle terminalまで本体/source/observer/runtimeは固定する。M3-M5/最新clean clone CI/性能/fuzzと全goalは未達。
+
+- 最終157/43123は同handle terminal0回収。主要118と後段39、保存/終了/全termiosが成功し、元86fixtureと後段40の入力/期待/期限は維持。wqはindex11/12/55/56/57/58の6fixtureを保守的下限として特定し、quit31と混ぜて全状態fixture数とは呼ばない。既存Latin1のNative保存/Root拒否1も元の別期待を保持した。予測はhit。CLI/release/ex-driverと文書以外のgate source SHAが実行前後同一、全8gate/1914Rust/失敗0/ignore0を確定した。
+- auditはPARTIAL_QUIT_WINDOW_ADDRESS_COUNT。成功時の全raw/各fixtureの全stateを保存しない元observerの制限と、fmt前red testの完全copy欠測は残す。全frame/診断文字列の完全一致とは扱わない。新Native仕様を設計/決定へ記録し、M4でwindowドメインを実一覧へ置き換える。Ex全体/M3通過・他のfile MVP/置換/設定・M4/M5/最新全CI/clean clone性能/fuzzと全goalは未達。人待ち/既知差異へ未完了を移さず、次はg/v/normalのコマンド別監査と残実装へ進む。

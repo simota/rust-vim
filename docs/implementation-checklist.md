@@ -213,6 +213,7 @@
 ### Exコマンド
 
 - [ ] ファイル: `:w`, `:q`, `:wq`, `:e`, `:r`
+- [x] 単一windowのquit番号/count（先頭0/1/current/last/offsetと後置正countを本文cursorから分離。新Ex2test、quit31と既存126を保持した157PTYで未保存拒否/force/引数/range/後続write停止/undo後終了・byte・全termiosを検証。wqも既存6条件以上の下限を確認。1914Rust/全8gate成功。複数window選択はM4、逆順rangeの対話確認とファイルMVP全体は未完了）
 - [x] 正常editのfile報告（元の通常/負semicolon復帰2を前置に保ち、形式・空/BOM・noeol・readonly解除/access・未作成fileの追加10、幅40/20/同80のresize3、計15Main/Native対。filename/flag/行数/元byte数・本文cursor・省略/消去と保存/元file/端末復元を比較。新Engine10を含む1773Rust/全8gate、803file/実entry41本固定の24群成功と、実時刻だけ固定した旧UI群の成功を照合。初回UIの経過秒数0対1のredを保存し、旧44条件/全画面/400ms遅延assertを保持。設定で本文/名前を作る起動経路や他の待機/resizeとfile MVP/M3全体は未完了）
 - [x] 初期file loadの成功報告（新Engine11/View2、元の形式・HOME/cwd・幅/同寸法WINCH15に記録終了2を追加した17Main/Native対。buffer名/実pathと報告の引数元表記を分離し、低水準openの無表示・診断優先・件数/本文cursor・保存/元file/復元を検証。記録終了の再描画世代でbatch中の古い報告復活を修正。1786Rust/全8gate、807hash/実entry41本固定で25群成功と、完了prompt待ちを追加したread15成功を照合。旧本体baseline15/最初のmacro赤1・採取競合赤1・保存通知Timeout2回も原記録へ保持。設定で本文/名前を作る起動経路・Esc直後の既存表示差・file MVP/M3全体は未完了）
 - [x] 初期open後のi+Esc直後のモード表示（Rootの単独ESC+readyキーの期限判断を先行キー処理後へ遅らせる。新Root4/旧含むlib74、既定CLIの150ms red/green、元12を完全な前置に保った同一packet14追加の計26Main/Native対で表示/cursor・遅着codeによるInsert復帰/確定・本文/保存/元file/復元を検証。部分CSI/本文変更sliceの既存規則とold assertを保持。1790Rust/全8gate、807hash/実entry41本固定で全26群成功。最初の追加fixtureの誤った1.1秒待機とNative即確定の説明をvoid/訂正として保持し、file MVP/M3全体は閉じない）

@@ -148,6 +148,7 @@ impl Executor {
             if !matches!(
                 name,
                 "read"
+                    | "quit"
                     | "!"
                     | "write"
                     | "wq"
@@ -166,6 +167,19 @@ impl Executor {
             ) && command.range != RangeSpec::Default
             {
                 return Err("このコマンドの範囲指定はまだ実行できません".into());
+            }
+            if name == "quit" {
+                // Quit addresses select windows, independently of the buffer cursor.
+                // M3 has a single window; M4 will supply the window domain here.
+                if command.range == RangeSpec::Whole {
+                    return Err("E16: Invalid range".into());
+                }
+                crate::resolve_range(
+                    &command.range,
+                    1,
+                    1,
+                    |_, _| Err("E16: Invalid range".into()),
+                )?;
             }
             if name == "enew" {
                 if !command.arguments.is_empty() {
@@ -474,9 +488,16 @@ impl Executor {
                     }
                 }
                 "quit" => {
-                    if !command.arguments.is_empty() {
+                    let arguments = command.arguments;
+                    let digits = arguments.bytes().take_while(u8::is_ascii_digit).count();
+                    if digits > 0 && arguments[..digits].bytes().all(|byte| byte == b'0') {
+                        return Err("E939: Positive count required".into());
+                    }
+                    if !arguments[digits..].trim_matches([' ', '\t']).is_empty() {
                         return Err("quitに余分な引数があります".into());
                     }
+                    // A positive count selects the last window when it exceeds
+                    // the window count. Every positive count selects our one window.
                     FileCommand::Quit {
                         force: command.force,
                     }
