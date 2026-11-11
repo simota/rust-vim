@@ -2,7 +2,11 @@
 
 ## 現在
 
-起動置換の遅延Loadを局所検証済み（基点2d52440、全goal active/PARTIAL）。準備済み本文/undo/元Ex継続をPendingLoadへ所有させ、plainとsplitの保存範囲を分けた。Ex14/Core追加1・通常PTY10/既存40が成功し、往復警告/取消/失敗/重複応答・cursor/marks・複数prefixを検証した。通常PTY10を元の全比較のままCIへ登録済み。最終全8gate/12839は1865Rust/失敗0/ignore0でterminal0。822hash/実entry41を固定した28群は全terminal回収済みで27成功/readNative観測1失敗。自動warning判定の競合を独立対照で診断し、期待値だけを明示した影響read群/78586が全成功。統合監査PARTIAL_STARTUP_SUBSTITUTE_INTEGRATIONはerrors=[]。最終文書/原本保存とcommitを仕上げる。下記1850Rust等は前commitの実績として区別する。
+未読込起動引数のglobalを実装・検証済み（基点b445cd8、全goal active/PARTIAL）。Coreのdummy空行をglobal第一passから除きg/vの本文を未実行にし、情報報告を設定エラーへ蓄積せず後置file報告を維持する。新Ex2/Root1・読込済み空buffer対照、Native13状態、元10を完全前置に保った通常PTY14が全比較成功。全8gateは1868Rust/失敗0/ignore0でterminal0、823hash/実entry41固定の既存28群は全handleをterminal0回収した。旧10/40のNative/Main全fieldが不変で、最終統合監査errors=[]、原本/runtimeを/tmp/rust-vim-startup-global-integration-b445cd8へSHA付き保存済み。局所global単位をローカルcommitする。EOF7条件は既存設計の保持規定へ照合し、Native既定値との差は別原本に残した。初回時計fixtureの訂正前source未保存・過去の原本喪失等と他の起動操作/M3-M5/最新clone性能/fuzzは未完了のまま保持する。
+
+前段（b445cd8 commit時）:
+
+起動置換の遅延Loadを局所検証済み（基点2d52440、全goal active/PARTIAL）。準備済み本文/undo/元Ex継続をPendingLoadへ所有させ、plainとsplitの保存範囲を分けた。Ex14/Core追加1・通常PTY10/既存40が成功し、往復警告/取消/失敗/重複応答・cursor/marks・複数prefixを検証した。通常PTY10を元の全比較のままCIへ登録済み。最終全8gate/12839は1865Rust/失敗0/ignore0でterminal0。822hash/実entry41を固定した28群は全terminal回収済みで27成功/readNative観測1失敗。自動warning判定の競合を独立対照で診断し、期待値だけを明示した影響read群/78586が全成功。統合監査PARTIAL_STARTUP_SUBSTITUTE_INTEGRATIONはerrors=[]。最終文書/原本保存を完了しb445cd8へcommit済み。下記1850Rust等は前commitの実績として区別する。
 
 前段（2d52440 commit時）:
 
@@ -5209,3 +5213,35 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - 統合監査/4850はterminal0、PARTIAL_STARTUP_SUBSTITUTE_INTEGRATION/verification_errors=[]。検証済みの通常行置換だけを[x]へ反映し、設定全体/file項目[ ]と他の置換経路・global/fixendofline/permission等を残した。初回28のNative失敗（完全raw未保存）と影響read成功を区別する。最終文書更新後に監査とSHA付きarchiveを更新し、局所単位をcommitする。全goal active/PARTIAL。
 
 - 最終文書後の統合監査/95248もerrors=[]でterminal0。archive/31124は1632file/5,658,316,062bytesを全SHA照合して完了。runtime822/実entry41・before/after各178JSON・全28のhandles/metadata/log・初回read失敗・Native停止対照full rawと警告期待102の原本SHA・各red/green/最終gate・通常10/旧40/Native marks/multi・最終source/test binary/patchを含む。初回失敗の完全raw未保存と過去の原本喪失/~/.viminfo未復元を補ったとは扱わない。本追記とcommit metadataを加えてmanifestを更新する。局所通常行置換だけをcommitし、別経路/全goalは未完了のまま次へ進む。
+
+### 未読込argumentに対するglobal（作業中）
+
+- 基点b445cd8。前turnは通常行置換のcommit/1865Rust/8gateと原本保存まで進み、進捗あり。archive更新/94383を同handleでterminal0まで回収し、最終1633file/5,658,317,517bytesの全SHA照合を確認。clean treeから次の残件へ進む。
+- Native marks8を前置にglobal-insert/global-read2を追加した10状態を採取し、両globalは設定内getline=[]/undo seq_last=0でbody未実行、全exit0/端末復元を確認した。g/^/で空行一致を明示したNative期待に従い、main Exへ新1test（2body条件）を追加。startup-global-main-redの結果を同handle39959/logで確認する。productionはまだ変更していない。全goal active/PARTIAL。
+- 新global回帰は0成功/1失敗の有効redでg/^/normal! iZがargument Loadを要求した。Native ex_globalの第一passはeap->line1..line2だけを走査し、未読込時の論理行数0では行を選ばない。一方Coreの編集用dummy空行はline_count=1なのでRootが一致させていた。予約が現bufferを所有しversion0/emptyである間だけglobalの走査終端を開始行へ揃えて空範囲とし、pattern compile/履歴更新・通常bufferの既存走査・空選択の既存報告は維持した。startup-global-main-greenは新1（2body条件）成功/terminal0。本体修正の局所段階であり、Native表示/global逆選択/対照・広域回帰は未検証、未commit、全goal active/PARTIAL。
+
+- Native controls-stateは13状態でexit0/復元、逆選択2もlines=[]/undo0、明示edit後の空bufferはlines=[Z]/undo1だった。新Exへ逆選択2とloaded-emptyのg/v対照を追加し、startup_lazy_global2＋既存global17は全成功（予測hit）。通常PTYは元10を完全前置にglobal4を加えた一時variantを作ったが、件数の広すぎる文字列置換が時計assertも1000→1400へ変えたため、最初のstartup-global-ptyは製品起動前にterminal1。原本logを保持し時計だけ1000へ復元、別名で実行する。この失敗を製品差または成功と扱わない。全goal active/PARTIAL。
+
+- 時計を戻したPTY14は元10すべて成功、追加global4は保存/source/exit/復元成功・initial/ACK/before_save不一致でterminal1。NativeはACK0/通常file報告、Rootは「globalの対象行がありません」を設定行エラーに蓄積しACK1となった。Rootの独立回帰1（2条件）も有効red（terminal101）。Nativeのsmsgは非エラーで後続file報告に上書きされるため、未読込globalの報告だけEnglishへ合わせ、現在messageとの所有照合APIを追加してStartupのエラー蓄積から除いた。新Root1＋既存26/Ex新2＋既存17は全成功（予測hit）。通常bufferの既存報告は不変。report-fixedのPTY14を別原本で実行中、全goal active/PARTIAL。
+
+- report-fixedのPTY14/61099を同handleでterminal0回収し、元10/追加4の全比較が一致。恒久scripts/pty-startup-first-line.pyへ既存10を前置に4条件だけ追加し、時計1000/全observer/assert/deadlineは保持した。全8gateをstartup-global-all-gates/51266で実行中。最初の時計fixture失敗と修正後の表示red原本は別名のまま保持し、成功へ置き換えない。全goal active/PARTIAL。
+
+- 最終全8gate/51266を同handleでterminal0回収し、1868Rust/失敗0/ignore0・全8gate成功を確定した。source監査は変更8file/旧Root26完全前置/旧PTY10のcorpus・全observer・時計保持でerrors=[]。823hash/実entry41とbefore178JSONを/tmp/rust-vim-startup-global-integration-b445cd8へ固定し、元28群（firstlineは10完全前置+4の14へ拡張）をstartup-global-final-*として開始。全handle回収まで本体/observer/実行物を変更・再buildしない。全goal active/PARTIAL。
+
+- 28群を元handleで初回回収し、resize7/preparation8/boundary12/footer7/startup17/firstline14の6群がterminal0、残り22群は実行継続を確認。全handles/collectedを/tmp/rust-vim-startup-global-integration-b445cd8へ保存し、JS store global_resultsにも保持する。runtime copy/33766は同handleでterminal0回収、823file/2,431,604,903bytesを全SHA照合した。旧b445cd8の通常PTY10と新14の先頭10について、入力/独立期待/Native/Mainの全画面・ACK・保存等をgolden監査しerrors=[]。全28terminal回収まで本体/observer/実行物を変更しない。未commit、全goal active/PARTIAL。
+
+- 28群を再回収し21群terminal0/残り7群実行中（raw40/mapped55/hint/ui/read/paging/normal）を確認した。正確な残数はcollected.jsonの実handle状態を正とする。既存cfg40も前b445cd8とNative/Main両方の全画面/cursor/ACK/独立保存等が不変でerrors=[]。全28terminal0・823hash前後・1868Rust/8gateと旧10/40保持を検証するfinal-audit helper、および原本/runtime/test binary/差分を全SHA照合するarchive helperを/tmpへ準備したが、実行中群を成功扱いしないため未実行。全goal active/PARTIAL。
+
+- 同handleでraw40/mapped55もterminal0回収し23群成功/残り5群（hint/ui/read/paging/normal）実行中。検証本体は固定を維持する。次残件のEOFについて、既存known-differences/designには「末尾改行有無を保持、Nativeにはnofixeol」と既に規定があることを確認。元7条件をそのまま現CLIで別出力へ採取するとarg-noeol/plain-noeolのsavedだけが差で、Native nofixeolの独立対照7は全field一致。独立literal保存byte/元file/exit/復元もeof-control-audit.jsonで検証しerrors=[]（Native14観測、両wrapperを同12897/29330でterminal0回収）。元のvanilla差を削除せず原本SHAを保持する。この7条件は既存設計のEOF保持に整合するという範囲の証拠で、fixendoflineオプション全般の実装や未検証経路の完了へ広げない。新helper/原本を最終archiveへ含める。全goal active/PARTIAL。
+
+- hint/ui/pagingを同handleでterminal0回収し、26群成功/残りread93746とnormal46036が実行中。global969は500件/mapping591は420件まで差なしというlogを確認したが、完了とは数えない。全8gateと通常PTY14で検証済みの未読込globalだけをチェックリストへ反映し、設定全体/file項目[ ]・他操作/M3-M5/最新clone性能/fuzzは維持。designの古い「未読込global残件」を更新し、EOF7条件と既存保持規定の整合はfixendofline全対応と区別した。文書追加後のsource監査は変更10file/errors=[]、本体/observer/823freezeは不変。全goal active/PARTIAL。
+
+- Normal46036も同handleでterminal0回収し、27群成功/最後のread93746だけ実行中（global969は800件まで失敗0）。823hash再照合はpreterminal-hash-audit/87114を同handleでterminal0回収しerrors=[]。これはsource/runtime不変の監査だけで、未終了readの成功へは広げない。最後のreadを再起動せず同handleで回収し、その後final-audit/archive/commitへ進む。全goal active/PARTIAL。
+
+- 原本provenanceを再確認し、初回startup-global-ptyの誤った時計assert1400を含む一時sourceは訂正前のfileを別保存せず上書きしていたことを記録した。保持しているのは1400を明示したtraceback/log/metadataで、現在の一時scriptを初回失敗の正確なsourceと呼ばない。initial-clock-fixture-provenance.jsonへlog SHAと未保存範囲を明記した（このrunではNative起動前に失敗）。後続成功でこの欠落や過去の原本喪失を相殺しない。最後のread93746は同handleで実行継続を確認、再起動しない。全goal active/PARTIAL。
+
+- 最後のread93746を同handleでterminal0回収し全28群成功を確定。元36/遅延8/実PTY24/readonly102/global969もすべて成功。collected.jsonへterminal結果を保存し、final-audit/47421を実行した。結果を同handleで確認後、最終文書とarchiveへ反映する。全goal active/PARTIAL。
+
+- 統合監査47421は同handleでterminal0、PARTIAL_STARTUP_GLOBAL_INTEGRATION/errors=[]。823source/runtime SHA、全28terminal0/Native pin、1868Rust/全8gate、旧10/40全field保持とfile項目未完を照合した。最終文書後に監査を再実行し、SHA付きarchiveを作成する。初回時計fixtureの訂正前source未保存はprovenanceで明示し、後続成功で補ったとは扱わない。局所global単位だけをcommitし、全goalはactive/PARTIALのまま次へ進む。
+
+- 最終文書後の監査55967も同handleでterminal0/errors=[]。archive42460を同handleでterminal0回収し1327file/4,763,581,799bytesを全SHA照合した。runtime823/実entry41、前後178JSON、全28handles/metadata/log、Native13状態、失敗/成功のPTY、独立EOF7×2とliteral監査、test binary/source/patch、前archive manifest参照を保存した。初回時計fixtureの訂正前source未保存と過去の原本喪失を補ったとは扱わない。本追記とcommit metadataを加えてmanifestを更新する。全goal active/PARTIAL。

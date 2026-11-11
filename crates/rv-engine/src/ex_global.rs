@@ -30,6 +30,12 @@ pub(super) struct GlobalFrame {
     paging_started: bool,
 }
 impl Editor {
+    /// 未読込globalの情報報告は後続の起動file報告に上書きされる。
+    pub fn startup_global_report_visible(&self) -> bool {
+        self.startup_global_report
+            .as_ref()
+            .is_some_and(|report| self.message.as_ref() == Some(report))
+    }
     pub fn global_is_active(&self) -> bool {
         self.global.is_some()
     }
@@ -94,7 +100,13 @@ impl Editor {
         let mut selected = Vec::new();
         let mut next_match = None;
         let mut searched = false;
-        for line in lines {
+        let unread = self.startup_argument.as_ref().is_some_and(|(buffer, _)| {
+            *buffer == self.windows[self.active_window].buffer
+                && self.buffer().version() == 0
+                && self.buffer().is_empty_buffer()
+        });
+        let end = if unread { lines.start } else { lines.end };
+        for line in lines.start..end {
             // findは後続行まで探すため、不一致の各行で残り全文を再走査しない。
             if !searched || next_match.is_some_and(|row| row < line) {
                 next_match = match_row(line)?;
@@ -105,7 +117,17 @@ impl Editor {
             }
         }
         if selected.is_empty() {
-            self.message = Some("globalの対象行がありません".into());
+            self.message = Some(if unread {
+                let report = if invert {
+                    format!("Pattern found in every line: {pattern}")
+                } else {
+                    format!("Pattern not found: {pattern}")
+                };
+                self.startup_global_report = Some(report.clone());
+                report
+            } else {
+                "globalの対象行がありません".into()
+            });
             return Ok(Vec::new());
         }
         self.set_pcmark();

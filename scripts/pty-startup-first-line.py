@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""起動設定中のread・置換の遅延読込とundoをNative/Mainで比較する。"""
+"""起動設定中のread・置換・globalの遅延読込とundoをNative/Mainで比較する。"""
 import argparse
 import fcntl
 import hashlib
@@ -47,6 +47,10 @@ CASES = [
     ('read-zero-undo', TEXT, b'0read @OTHER@\nnormal! u\n', b'end\n'),
     ('substitute', TEXT, b's/^/Z/\n', b'Z\nnext\nlast\nend\n'),
     ('substitute-undo', TEXT, b's/^/Z/\nnormal! u\n', b'\nnext\nlast\nend\n'),
+    ('global-insert', TEXT, b'g/^/normal! iZ\n', TEXT),
+    ('global-read', TEXT, b'g/^/read @OTHER@\n', TEXT),
+    ('inverse-insert', TEXT, b'v/x/normal! iZ\n', TEXT),
+    ('inverse-read', TEXT, b'v/x/read @OTHER@\n', TEXT),
 ]
 
 observations = []
@@ -112,7 +116,7 @@ for label, original, config, expected in CASES:
     observations.append(row)
     OUTPUT.write_text(json.dumps({'vim_version': VERSION, 'native_only': NATIVE_ONLY, 'wall_clock': 1000, 'clock_sha256': CLOCK_SHA, 'observations': observations}))
     print(label, row['differences'], flush=True)
-assert len(CASES) == len(observations) == 10
+assert len(CASES) == len(observations) == 14
 
 assert not any(row['differences'] for row in observations)
-print('Startup first-line edits: 10 Native goldens' + ('' if NATIVE_ONLY else ' and Root frame/ACK/saved-byte comparisons') + ' passed', flush=True)
+print('Startup first-line edits: 14 Native goldens' + ('' if NATIVE_ONLY else ' and Root frame/ACK/saved-byte comparisons') + ' passed', flush=True)

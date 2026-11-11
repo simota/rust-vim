@@ -782,3 +782,43 @@ fn a_missing_startup_read_uses_its_source_line_and_keeps_the_later_file_report()
         Some(format!("\"{}\" 4L, 18B", path.display()).as_str())
     );
 }
+
+#[test]
+fn an_unread_global_report_does_not_turn_into_a_startup_error() {
+    for command in ["g/^/normal! iZ", "v/x/read other"] {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("argument");
+        std::fs::write(&path, b"abc\nnext\nlast\nend\n").unwrap();
+        let mut editor = Editor::default().with_ex_handler(Rc::new(rv_ex::Executor));
+        let mut source = Startup::new(
+            "init.vim".into(),
+            rust_vim::config::parse_config(format!("{command}\n").as_bytes()),
+            Some(path.clone()),
+        );
+        let effects = source.poll(&mut editor);
+        let request = effects
+            .iter()
+            .find_map(|effect| match effect {
+                Effect::LoadFile {
+                    request,
+                    path: loaded,
+                } if *loaded == path => Some(*request),
+                _ => None,
+            })
+            .unwrap();
+        source.handle(
+            &mut editor,
+            Event::FileLoaded {
+                request,
+                result: rust_vim::fileio::load_file(&path),
+            },
+        );
+        assert!(source.is_complete());
+        assert!(editor.history_output().is_none(), "{command}");
+        assert_eq!(editor.buffer().text(), "abc\nnext\nlast\nend", "{command}");
+        assert_eq!(
+            editor.message(),
+            Some(format!("\"{}\" 4L, 18B", path.display()).as_str())
+        );
+    }
+}
