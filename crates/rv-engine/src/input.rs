@@ -218,6 +218,7 @@ impl Editor {
             } else {
                 self.consume_key(input.key)
             };
+            next.extend(self.take_startup_load_effects());
             let mut clipboard = self.clipboard_write_effects();
             clipboard.append(&mut next);
             let next = clipboard;

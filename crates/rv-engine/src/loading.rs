@@ -1,4 +1,4 @@
-use crate::{BufferId, Editor, Effect, Mode, RequestId, WindowId};
+use crate::{BufferId, Editor, Effect, Key, Mode, RequestId, WindowId};
 use rv_core::{
     Buffer, ByteText, Edit, FileMeta, FileOptions, IoError, Loaded, MarkPolicy, Pos, Transaction,
     UndoSave,
@@ -23,8 +23,192 @@ pub(super) struct PendingLoad {
     read_edit: bool,
     binary_override: Option<bool>,
     effective_binary: bool,
+    startup_insert: Option<StartupInsert>,
+}
+struct StartupInsert {
+    line: ByteText,
+    append_at: Option<usize>,
+    cursor: Pos,
+    policy: MarkPolicy,
+    record: Option<Key>,
+    open_line: bool,
+    mark_change: bool,
 }
 impl Editor {
+    /// 設定内の最初の行操作に起動argumentの読込を接続する。
+    pub fn arm_startup_argument(&mut self, path: PathBuf) {
+        let buffer = self.windows[self.active_window].buffer;
+        if self.buffers[buffer].version() == 0
+            && self.buffers[buffer].is_empty_buffer()
+            && !self.buffer_names.contains_key(&buffer)
+        {
+            self.startup_argument = Some((buffer, path));
+        }
+    }
+
+    pub fn disarm_startup_argument(&mut self) {
+        self.startup_argument = None;
+    }
+    pub fn cancel_startup_argument(&mut self) {
+        self.disarm_startup_argument();
+        if self
+            .pending_load
+            .as_ref()
+            .is_some_and(|load| load.startup_insert.is_some())
+        {
+            self.pending_load = None;
+        }
+        self.startup_load_effects.clear();
+    }
+    pub(super) fn take_startup_load_effects(&mut self) -> Vec<Effect> {
+        std::mem::take(&mut self.startup_load_effects)
+    }
+    pub(super) fn defer_startup_insert(
+        &mut self,
+        key: Key,
+        prepared: &rv_core::PreparedNativeEdit,
+        policy: MarkPolicy,
+        mark_change: bool,
+    ) -> bool {
+        let Some((buffer, _)) = self.startup_argument.as_ref() else {
+            return false;
+        };
+        if *buffer != self.windows[self.active_window].buffer
+            || !self.buffer().is_empty_buffer()
+            || self.buffer().version() != 0
+            || self.buffer_names.contains_key(buffer)
+        {
+            self.disarm_startup_argument();
+            return false;
+        }
+        let (_, path) = self.startup_argument.take().expect("armed argument");
+        let append_at = match policy {
+            MarkPolicy::Linewise { at, .. } => Some(at),
+            _ => None,
+        };
+        let open_line = matches!(policy, MarkPolicy::Linewise { .. });
+        let cursor = if open_line {
+            Pos {
+                line: append_at.expect("open line"),
+                byte: 0,
+            }
+        } else {
+            prepared.cursor_after
+        };
+        let record = self.insert_recording.as_ref().map(|_| key);
+        self.startup_load_effects = self.start_load(path, false, None);
+        let pending = self.pending_load.as_mut().expect("startup load");
+        pending.startup = true;
+        pending.startup_insert = Some(StartupInsert {
+            line: prepared.edit.text.clone(),
+            append_at,
+            cursor,
+            policy: if matches!(policy, MarkPolicy::Text) {
+                prepared.mark_policy
+            } else {
+                policy
+            },
+            record,
+            open_line,
+            mark_change,
+        });
+        true
+    }
+    fn finish_startup_insert(
+        &mut self,
+        pending: PendingLoad,
+        insert: StartupInsert,
+        loaded: Loaded,
+        report: Option<String>,
+    ) -> Vec<Effect> {
+        let target = pending.buffer;
+        let first_end = loaded.text.split('\n').next().expect("first line").len();
+        // 読込前の空bufferを最初の変更と同じundo履歴へ残す。
+        self.with_context_marks(|buffer| {
+            buffer.apply(Transaction {
+                edits: vec![Edit {
+                    range: 0..0,
+                    text: loaded.text.clone(),
+                }],
+                mark_policy: MarkPolicy::Text,
+                undo_save: UndoSave::Save,
+                cursor_before: Pos::default(),
+                cursor_after: Pos::default(),
+            })
+        });
+        let edit = if let Some(at) = insert.append_at {
+            let byte = if at == 0 { 0 } else { first_end };
+            Edit {
+                range: byte..byte,
+                text: "\n".into(),
+            }
+        } else {
+            Edit {
+                range: 0..first_end,
+                text: insert.line,
+            }
+        };
+        self.with_context_marks(|buffer| {
+            buffer.apply(Transaction {
+                edits: vec![edit],
+                mark_policy: insert.policy,
+                undo_save: UndoSave::Continue,
+                cursor_before: Pos::default(),
+                cursor_after: insert.cursor,
+            })
+        });
+        self.set_buffer_binary(target, pending.effective_binary);
+        self.set_buffer_readonly(target, loaded.readonly);
+        self.record_read_eol(
+            target,
+            (!loaded.is_empty_file() && !loaded.options.endofline)
+                .then_some(loaded.text.split('\n').count()),
+        );
+        self.buffer_names.insert(target, pending.path.clone());
+        self.files.insert(
+            target,
+            BufferFile {
+                path: pending.path,
+                options: loaded.options,
+                meta: loaded.meta,
+                recovery: loaded.recovery.clone(),
+                roundtrip_warning: loaded.roundtrip_warning,
+            },
+        );
+        self.unloaded_file_options.remove(&target);
+        self.set_cursor(insert.cursor);
+        if insert.open_line {
+            self.insert_start = self
+                .buffer()
+                .native_position(insert.cursor)
+                .expect("open line");
+            self.buffers[target].set_change_mark(insert.cursor);
+        } else {
+            self.insert_undo_saved = true;
+            if insert.mark_change {
+                self.buffers[target].set_change_mark(Pos::default());
+            }
+        }
+        if let Some(key) = insert.record
+            && let Some(record) = self.insert_recording.as_mut()
+        {
+            record.push(key);
+        }
+        self.message = if loaded.recovery.is_some() {
+            Some("未完了の保存を検出しました。保存前の内容です。:recover で元ファイルを復元してください".into())
+        } else {
+            loaded
+                .roundtrip_warning
+                .then(|| "文字コードの往復変換が一致しません。上書きには :w! が必要です".into())
+        };
+        if self.message.is_none()
+            && let Some(report) = report
+        {
+            self.report_text_cursor_message(self.file_message_for_width(report));
+            self.edit_file_report = self.message.clone();
+        }
+        self.drain_input()
+    }
     /// Rootが取得したHOMEを、表示するfile名の短縮に使う。
     pub fn set_home_directory(&mut self, home: Option<PathBuf>) {
         self.home_directory = home;
@@ -181,6 +365,7 @@ impl Editor {
         if !force && self.is_modified() {
             return Err("未保存の変更があります".into());
         }
+        self.disarm_startup_argument();
         let original = self.windows[self.active_window].buffer;
         let cursor = self.windows[self.active_window].cursor;
         let reuse = !self.buffer_names.contains_key(&original) && self.buffer().is_empty_buffer();
@@ -433,6 +618,9 @@ impl Editor {
         effects
     }
     fn start_load(&mut self, path: PathBuf, edit: bool, after: Option<usize>) -> Vec<Effect> {
+        if edit {
+            self.disarm_startup_argument();
+        }
         if after.is_some() {
             self.no_eol_lines
                 .remove(&self.windows[self.active_window].buffer);
@@ -454,6 +642,7 @@ impl Editor {
             read_edit: false,
             binary_override: None,
             effective_binary: false,
+            startup_insert: None,
         });
         self.message = Some("読み込み中".into());
         let options = self.configure_file_read(request, crate::FileIoOptions::default());
@@ -480,7 +669,7 @@ impl Editor {
         {
             return Vec::new();
         }
-        let pending = self.pending_load.take().expect("matching load request");
+        let mut pending = self.pending_load.take().expect("matching load request");
         if let Some(after) = pending.after {
             return self.finish_read(pending, after, result, empty_buffer);
         }
@@ -534,6 +723,9 @@ impl Editor {
                     }
                     format!("\"{}\" {}{}L, {}B", name, flags, count, meta.len)
                 });
+                if let Some(insert) = pending.startup_insert.take() {
+                    return self.finish_startup_insert(pending, insert, loaded, edit_report);
+                }
                 let original = pending.buffer;
                 let known = self.find_named_buffer(&pending.path);
                 let target = if let Some(id) = known {
@@ -717,7 +909,12 @@ impl Editor {
                     self.edit_file_report = self.message.clone();
                 }
             }
-            Err(error) => self.message = Some(error.0),
+            Err(error) => {
+                if pending.startup_insert.is_some() {
+                    self.flush_generated_input();
+                }
+                self.message = Some(error.0);
+            }
         }
         if pending.edit
             && self

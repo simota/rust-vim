@@ -281,6 +281,9 @@ impl Editor {
             .buffer()
             .prepare_native_edit(range, text.into(), after)
             .expect("native insert");
+        if self.defer_startup_insert(key, &prepared, policy, mark_change) {
+            return;
+        }
         let after = prepared.cursor_after;
         let policy = if matches!(policy, rv_core::MarkPolicy::Text) {
             prepared.mark_policy
