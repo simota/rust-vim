@@ -11,6 +11,7 @@ mod startup_substitute;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum StartupConfirmationReadReport {
+    Read(String),
     Existing(String),
     New(String),
 }

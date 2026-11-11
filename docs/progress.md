@@ -2,7 +2,9 @@
 
 ## 現在
 
-最新の追加修正（基点19d59d9）: EOF受諾後のraw ACKで完成キーを読み、解釈済みInputStateを通常readerへ所有して渡す。単独キー・分割UTF8・後続burst11条件と通常Ctrl-D8条件をNative比較し、半画面のcount/末尾・下端の@表示・EOF失敗時macro停止も修正。最終全8gate/1909Rust/失敗0/ignore0、source865 SHA不変。gate後の新11＋8/EOF16/既存36/resize8/FIFO1/通常wrap7の87 Native比較と設定起動11の保存/復元が成功し、元16/36/8の全比較fieldも不変。原本・失敗source/runtime/logは/tmp/rust-vim-startup-ack-key-19d59d9。全goal active/PARTIAL。
+最新の追加修正（基点dfaf8cf）: canonical回答recordの残byte/改行を保持し、次の確認とEOF後ACK/通常InputStateへ一度だけ渡す。後続Sourceの通常read報告はRead variantで保持し、次質問で消費した報告をACKへ再利用しない。論理本文cacheと実frameの差分/途中report scrollを分け、単独Quitは全画面開始前に終了する。新15 Native比較とView回帰1、全8gate/1910Rust/失敗0/ignore0/source866不変、gate後Native87＋設定11が成功。元16/36/8/11の全比較fieldと新corpusの前置8 Native goldenも不変。原本/段階別source/runtime/logは/tmp/rust-vim-startup-eof-continuation-dfaf8cf。全goal active/PARTIAL。
+
+前段の追加修正（dfaf8cfへcommit済み、基点19d59d9）: EOF受諾後のraw ACKで完成キーを読み、解釈済みInputStateを通常readerへ所有して渡す。単独キー・分割UTF8・後続burst11条件と通常Ctrl-D8条件をNative比較し、半画面のcount/末尾・下端の@表示・EOF失敗時macro停止も修正。最終全8gate/1909Rust/失敗0/ignore0、source865 SHA不変。gate後の新11＋8/EOF16/既存36/resize8/FIFO1/通常wrap7の87 Native比較と設定起動11の保存/復元が成功し、元16/36/8の全比較fieldも不変。原本・失敗source/runtime/logは/tmp/rust-vim-startup-ack-key-19d59d9。全goal active/PARTIAL。
 
 前段の追加修正（19d59d9へcommit済み、基点4f80eb7）: 起動確認のcanonical VEOFをrecord単位で処理し、空VEOFの継続と改行なし受諾のraw ACKを実装。確認付きLoadの報告をExisting/Newの型付き所有値で受け取り、同期missing完了の前に応答状態を準備する。新16 Native比較・隔離2と既存3のRoot回帰、全8gate/1906Rust/失敗0/ignore0、source861 SHA不変が成功。gate後の16/既存36/resize8/FIFO1も全比較成功し、元36/8の全比較fieldも不変。原本/失敗source/runtime/Native ui.cとSHAは/tmp/rust-vim-startup-eof-4f80eb7へ保存する。全goal active/PARTIAL。
 
@@ -5559,3 +5561,31 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - 最終11/60828・8/29370・16/30015・36/88560・resize8/81495・FIFO1/31191・wrap7/85216・設定11/36830を全て同handle terminal0回収。Native87対の全比較と設定11保存/復元が成功。元19d59d9時点の16/36/8 goldenの全比較field/fixture/config/answer/expectedも不変。最終raw/結果/log/metaをfinal-ptyと各final JSONへ保存し、観測SHAはfinal-gatesの元実行物へ直接照合した。Normal8/wrap7/設定11は観測内SHAなしのため、gate後の実行前後SHA不変の窓へ対応付ける。audit.jsonはPARTIAL_STARTUP_ACK_KEY/errors=[]。
 - 元7のred/fixedと拡張11のred、bottom11の4runは各元runtimeへ直接SHA照合した。途中のhalfpage追加直後1637のACK11 raw JSONは次のbottom観測で上書きされ、原本を残せなかった。ログ/metaとその後の完全な11条件は保持するが、後の成功で1637の原本があるとは扱わない。clippy失敗、通常8の折返し差、EOF macroのredと各sourceも保持する。
 - gate固定865のうち、検証後は文書だけを更新する。余剰canonical回答byte/後続Source/EOFとresize・signal/searchの交差、Ctrl-Uと通常Ctrl-Dの全状態、全codec/警告・部分読込等、最新全29差分群/clean clone CI/性能/fuzzとM3-M5/全goalは未完了。今回の検証済みACK11/Normal8だけをチェックリストへ記録し、次はEOF後のSource継続と余剰回答byteの境界を検証する。
+
+### EOF受諾後の設定継続と余剰byte（基点dfaf8cf）
+
+- 前turnは単独ACK/通常半画面移動をdfaf8cfへcommit、1909Rust/全8gateと最終Native87＋設定11/前golden不変を確定した進捗あり。Startup.pollは回答直後に後続Sourceを進め、startup_terminalは置換待機が終わると同recordの残りbyteを捨てる。独立8条件でempty/edit後の後続normal、skip、yxと後続normal、同recordの次確認回答を比較する。Nativeの保存内容は探索段階で未確定のためここでは値を記録し、Rootと同入力/全既存fieldを比較する。予測はyxの余剰キー欠落と、後続Sourceに伴うACK/初期画面差の検出。実行前source/runtime/observerを/tmp/rust-vim-startup-eof-continuation-dfaf8cfへ保存。
+
+- red1980は同handle terminal1回収、8条件中3一致/5有効差。yxの3条件はNativeがACKへ渡して通常xを実行しRootが捨てて保存byteに差。empty skip後のnormalは通常引数report不足、同recordの次確認yyは再描画不足でafter_eofに差。Source後続normalの順序自体は先に実行される点で一致。recordの残りをVecDequeで保持し、次確認へ1byteずつ渡し、最終ACKでは既存InputStateへ残byteを一度だけ入れる。改行付き余剰は改行も保持する。まず余剰xの3差解消を予測し、報告/後続質問の表示2差は別に診断する。
+
+- buffer-buildはterminal0、buffer-fixed24993は同handle terminal1回収、余剰xの3差は全解消し保存byteも一致（予測hit）。残るempty skip→normalは、確認後の遅延Insertが出す通常read reportをEOF ACKへ所有せず二重ACKになるためだった。opening_fileの通常引数報告は従来通り除外し、設定中のread reportだけをEOF ACKへ移す。New/Existingは文字列で判定せず現在fileのmeta有無から型付き値へ変える。予測はreportの1差解消、次確認の描画1差のみ残ること。
+
+- report-buildはterminal0、report-fixed70420は同handle terminal1回収。empty skip→normalのafter_eof/二重ACKは解消したが、ACK後footerにRootだけread reportを残したため全field解消予測はmiss。原本report.json/report-sourceを保持し、EOF ACKへ移した報告の通常file messageもclearする。次は同じ8条件でそのfooter1差解消と他条件維持を予測する。
+
+- clear-buildはterminal0、clear-fixed61749は同handle terminal1回収、empty skip→normalは全field一致（予測hit）、残るのはyy次確認のafter_eofだけ。Native message.c::msg_clr_eos_forceとmsg_use_printf、ex_getln.c::gotocmdlineはtermcap開始前に実出力cursorから下を消す。論理screen cacheは残るため、2回目updateは変化したZabcだけを出し、その後ろから下が空白になる。Viewに前本文cacheと実frameを分けた更新を追加し、Rootは次質問を下端に置いて本文差分を重ねる。初回の報告＋本文合成は維持する。予測は元8全比較一致と新View回帰成功。
+
+- View回帰/buildはterminal0、view-fixed58780も同handle terminal0回収、元8全比較一致（予測hit）。view build45001のterminal回収前に観測準備を進めた手順上の不備があった。後から同handle terminal0を回収し、build完了時刻と保存CLI/現在CLI/各Root観測SHAの一致を確認して対応付けるが、事前terminal確認済みとは扱わない。元8のNative保存byteを固定期待へ昇格し、改行付き余剰/次recordで次確認/empty次確認/missing後続Insert/分割UTF8余剰/quitを加えた15を作成。比較fieldと前置8の入力/期限は維持し、終了済みprocessへは後続入力や保存を送らない。予測は余剰/次質問の継続一致、終了経路ではQuit前ACK待機の差が検出される可能性。
+
+- expanded50708は同handle terminal1回収、15中12一致。追加のempty次確認/新規file後続Insert/quitの3だけに有効差。empty次確認では初回Loadの専用reportを次質問でも消費せずACK時に再scrollした。新規file後続Insertでは確認のNew消去と通常読込のNew保持を混同した。通常readはRead variantとして起点から保持し、文字列や現buffer meta判定を除く。次質問へ進むと専用reportをtakeし、最後のACKへ再使用しない。予測は報告2差解消と終了前ACK1差のみ残ること。quitはNativeがcookedのまま即終了する一方Rootはraw ACKで待機する。
+
+- owned-build35473は同handle terminal0、owned-fixed74561は同handle terminal1回収。新規file通常readのRead保持は一致。empty次確認では再scrollは除けたがrow0の旧質問suffixが残り、報告2差解消予測は一部miss。Native rawは途中Load報告のCR/LFで1行scrollしてからZ/next/last/endの差分を出す。Rootは報告を消費しただけで実frameのscrollをしなかった。前論理cacheは保ち、途中reportがある次質問で実frameを1行scrollしてから差分を重ねる。次はempty次確認1差解消、quit1差だけ残ることを予測する。
+
+- scroll-buildはterminal0、scroll-fixed94664は同handle terminal1回収。empty次確認のafter_eofが一致し、元15中14一致/quitだけ有効差（予測hit）。単独Quit Effectはcanonical起動を終える結果なので、startup pollではACKを作らず質問行を消して返す。Mainも単独QuitならTerminal::enter前に返し、alternate screenを往復しない。予測は元15全比較一致、特にafter_eofでNative/Mainともexit0/canonical/echo復元・cursor下端0となること。
+
+- quit-buildはterminal0、quit-fixed75920も同handle terminal0回収、元8を前置した永久15の全比較一致（予測hit）。通常readの新規報告、余剰x/改行/分割UTF8、次record/同recordの次確認、Source後続normal/quitと保存/端末復元を確認した。新15をCIへ追加し、既存呼出しは維持する。Root/Viewの前本文cacheと実frameの所有を設計書へ反映。これからsource/runtimeを固定して全8gateへ進む。後続Sourceの全Effect・signal/resize/長い本文・部分読込・全codec/警告、最新全29差分群/clone CI/性能/fuzzと全goalは未完了。
+
+- all-gates77811は同handle terminal0回収、全8gate/1910Rust/失敗0/ignore0、source866 SHA不変を確定。gates/results.jsonへdebug/release/screen/log/metaをSHA保存した。gate後の新15/26859・EOF16/79087・既存36/23408・resize8/95286・ACK11/25063・FIFO1/38549・設定11/83259を実行中。source/observer/runtimeは全terminal回収まで固定する。修正段階9runの観測SHAも各保存元runtimeへ直接照合した。
+
+- 最終15/26859・EOF16/79087・既存36/23408・resize8/95286・ACK11/25063・FIFO1/38549・設定11/83259をすべて同handle terminal0回収。Native87対/設定11の保存と復元が成功。dfaf8cf時点の16/36/8/11 goldenの全比較fieldとfixture/config/answer/expectedも不変。探索red8のNative全field/入力を前置8に保持し、未確定だった保存期待は観測したNative値で固定した。
+- audit.jsonはPARTIAL_STARTUP_EOF_CONTINUATION/errors=[]。修正9runと最終各観測のbinary_sha256は保存した実runtimeへ直接照合。設定11は観測内SHAなしのため、gate後の実行前後同SHAの窓へ対応付ける。初回red8、報告/次質問の各途中差、新15の3差、view-buildの遅いterminal確認を消さず記録する。final-ptyへ最終log/meta14file、各JSONへraw/画面/入力/保存/終了/復元を保持。新15はCI登録し、既存呼出しを削らない。
+- gate後の変更は検証済み項目/進捗/決定の文書だけ。EOFとsignal/resize/後続Sourceの複数Load/他Effect/長い質問の交差、永続EOFのNative診断/回復、部分読込/worker自身の停止、全codec/警告、M3-M5/最新全29差分群/clean clone CI/性能/fuzzと全goalは未完了。次は複数質問とEOF/resize・割込みの交差を検証し、起動設定の残る通過条件へ進む。

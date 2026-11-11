@@ -74,3 +74,24 @@ fn a_narrow_startup_prompt_wraps_before_acknowledgement() {
     assert_eq!(row(&frame, 23), "");
     assert_eq!(frame.cursor(), Some((0, 0)));
 }
+
+#[test]
+fn later_startup_questions_keep_the_logical_cache_after_cooked_erase() {
+    let mut editor = Editor::with_text("abc\nnext".into());
+    editor.handle(Event::Resize { cols: 80, rows: 24 });
+    let mut frame = Frame::new(80, 24);
+    let previous = rv_view::render_startup_buffer_update(&editor, &mut frame, None);
+    for c in "iZ\x1b".chars() {
+        editor.handle(Event::Key(if c == '\x1b' {
+            Key::Escape
+        } else {
+            Key::Char(c)
+        }));
+    }
+    let cached = rv_view::render_startup_buffer_update(&editor, &mut frame, Some(&previous));
+    assert_eq!(row(&frame, 0), "Zabc");
+    assert_eq!(row(&frame, 1), "");
+    assert_eq!(row(&cached, 1), "next");
+    rv_view::render_startup_buffer_update(&editor, &mut frame, Some(&cached));
+    assert_eq!(row(&frame, 1), "");
+}

@@ -300,6 +300,7 @@
 - [x] 起動確認後の端末サイズ再取得（待機中は切取られた表示を保持し、回答後の通常画面を新寸法で初期化。empty/edit後×縮小/拡大/縮小→拡大/元サイズの8 Native比較で各resize直後/Enter前/ACK前後/保存/復元を検証。1904Rust/全8gate成功。後続質問・ACK/割込みとの交差・EOF等は未検証）
 - [x] 起動確認の一時的canonical VEOFと改行なし応答（空read上限100、record単位の受諾/skipとraw ACK。Existing/New報告・同期missing完了の所有を16 Native比較で確認し、隔離2で永続readの有限終了と成功/エラー/panic後のTTY復元を検証。1906Rust/全8gate、既存36/resize8/FIFO1と前golden不変。永続EOFのNative診断/回復、余剰byte・単独非Enter ACK・後続Source/resize/signal等は未完了）
 - [x] EOF受諾後の単独キーACKと通常入力への引継ぎ（完成InputStateを所有し、未完UTF8・x/Space/Esc/:/k/Ctrl-Cとburst/Ctrl-Dの11 Native比較。Normal Ctrl-Dのcount継続/末尾/折返し・番号/Tab/Unicode/制御文字8比較、Engine2/View1回帰。1909Rust/全8gate、最終87 Native対と設定11保存/復元成功。SIGINT側ACK・後続Source/余剰canonical byte・resize/search等の全交差と全goalは未完了）
+- [x] 確認回答recordの残byteと後続設定の継続（元8を前置した新15 Native比較で余剰x/改行/分割UTF8、同record/別recordの次回答、後続normal/read報告、missingとquitを検証。Viewの論理cacheと実frame、途中report scroll、通常Readと確認Newの区別を保持。1910Rust/全8gate、gate後Native87＋設定11と前16/36/8/11 golden不変。signal/resize/他Effect・複数Load/部分読込と設定全体は未完了）
 - [x] エラーを行番号付きで報告して続行（設定パス/行番号と多ページ診断を保持。不正UTF-8/読込エラーも実ptyで検証）
 - [x] `if`〜`endif` と `function`〜`endfunction` をブロックごと読み飛ばして報告（reader11単体と起動時の実ptyで検証）
 

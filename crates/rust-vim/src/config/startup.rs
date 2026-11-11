@@ -50,6 +50,9 @@ impl Startup {
         self.initial_confirmation_needs_ack = !newline;
         self.initial_confirmation_eof_report = None;
     }
+    pub(crate) fn require_initial_confirmation_ack(&mut self) {
+        self.initial_confirmation_needs_ack = true;
+    }
     pub(crate) fn take_initial_confirmation_ack(
         &mut self,
     ) -> Option<Option<rv_engine::StartupConfirmationReadReport>> {
@@ -77,7 +80,14 @@ impl Startup {
         effects
     }
     pub(crate) fn take_initial_confirmation_report(&mut self) -> Option<String> {
-        self.read_report.take()
+        self.initial_confirmation_eof_report
+            .take()
+            .map(|report| match report {
+                rv_engine::StartupConfirmationReadReport::Read(text)
+                | rv_engine::StartupConfirmationReadReport::Existing(text)
+                | rv_engine::StartupConfirmationReadReport::New(text) => text,
+            })
+            .or_else(|| self.read_report.take())
     }
     pub fn is_complete(&self) -> bool {
         self.complete
@@ -135,7 +145,13 @@ impl Startup {
         }
         if let Some(report) = editor.take_file_read_report() {
             if !self.opening_file {
-                self.read_report = Some(report);
+                if self.initial_confirmation_needs_ack {
+                    self.initial_confirmation_eof_report =
+                        Some(rv_engine::StartupConfirmationReadReport::Read(report));
+                    editor.clear_file_report();
+                } else {
+                    self.read_report = Some(report);
+                }
                 self.kept_message = None;
             } else if self.read_report.is_some()
                 || self.missing_read_line.is_some()

@@ -49,7 +49,10 @@ fn poll_with_input(
     signals.sync(true)?;
     let mut effects = startup.poll(editor);
     let mut pending_input = None;
+    let mut response = std::collections::VecDeque::new();
+    let mut response_newline = false;
     let mut displayed_report = None;
+    let mut previous_question: Option<(Frame, Frame)> = None;
     loop {
         if !editor.substitution_is_waiting() && signals.take() {
             effects.extend(startup.handle(editor, Event::Interrupt));
@@ -72,12 +75,25 @@ fn poll_with_input(
                 _ => None,
             });
             let Some((request, path, options)) = load else {
+                if matches!(effects.as_slice(), [Effect::Quit]) {
+                    if previous_question.is_some() {
+                        rv_tui::finish_startup_confirmation(&mut io::stdout())?;
+                    }
+                    break;
+                }
+                if startup.is_complete() && !response.is_empty() {
+                    startup.require_initial_confirmation_ack();
+                    if response_newline {
+                        response.push_back(b'\n');
+                    }
+                }
                 if startup.is_complete()
                     && let Some(report) = startup.take_initial_confirmation_ack()
                 {
                     pending_input = Some(rv_tui::with_raw_input(|| {
                         let (text, new_file) = match report.as_ref() {
-                            Some(rv_engine::StartupConfirmationReadReport::Existing(text)) => {
+                            Some(rv_engine::StartupConfirmationReadReport::Read(text))
+                            | Some(rv_engine::StartupConfirmationReadReport::Existing(text)) => {
                                 (Some(text.as_str()), false)
                             }
                             Some(rv_engine::StartupConfirmationReadReport::New(text)) => {
@@ -86,7 +102,7 @@ fn poll_with_input(
                             None => (None, false),
                         };
                         rv_tui::startup_confirmation_ack(&mut io::stdout(), text, new_file)?;
-                        read_acknowledgement_key(&mut input, editor)
+                        read_acknowledgement_key(&mut input, editor, response.make_contiguous())
                     })?);
                 }
                 break;
@@ -149,12 +165,38 @@ fn poll_with_input(
             continue;
         };
         let prompt = truncate_question(&prompt, cols, editor.ambiwidth());
-        let mut frame = Frame::new(cols, rows);
+        let previous = previous_question.take();
+        let mut frame = previous
+            .as_ref()
+            .map_or_else(|| Frame::new(cols, rows), |(frame, _)| frame.clone());
+        for col in 0..cols {
+            frame.set_cell(col, rows.saturating_sub(1), Cell::default());
+        }
         if let Some(report) = startup.take_initial_confirmation_report() {
+            if previous.is_some() {
+                let mut shifted = Frame::new(cols, rows);
+                for row in 0..rows.saturating_sub(1) {
+                    for col in 0..cols {
+                        shifted.set_cell(col, row, frame.cell(col, row + 1).unwrap().clone());
+                    }
+                }
+                frame = shifted;
+            }
             displayed_report = Some(report);
         }
-        let display = format!("{}{prompt}", displayed_report.as_deref().unwrap_or(""));
-        let (mut col, mut row) = (0, 0);
+        let display = if previous.is_some() {
+            prompt.clone()
+        } else {
+            format!("{}{prompt}", displayed_report.as_deref().unwrap_or(""))
+        };
+        let (mut col, mut row) = (
+            0,
+            if previous.is_some() {
+                rows.saturating_sub(1)
+            } else {
+                0
+            },
+        );
         for text in display.graphemes(true) {
             let width = UnicodeWidthStr::width(text) as u16;
             if col + width > cols {
@@ -170,9 +212,15 @@ fn poll_with_input(
             }
             col += width;
         }
-        rv_view::render_startup_buffer(editor, &mut frame);
-        for col in 0..cols {
-            frame.set_cell(col, rows.saturating_sub(1), Cell::default());
+        let body = rv_view::render_startup_buffer_update(
+            editor,
+            &mut frame,
+            previous.as_ref().map(|(_, body)| body),
+        );
+        if previous.is_none() {
+            for col in 0..cols {
+                frame.set_cell(col, rows.saturating_sub(1), Cell::default());
+            }
         }
         frame.set_cursor(Some((
             // Before termcap, Native counts each UTF-8 byte in msg_puts_printf.
@@ -180,39 +228,45 @@ fn poll_with_input(
             rows.saturating_sub(1),
         )));
         rv_tui::draw(&mut io::stdout(), None, &frame)?;
+        previous_question = Some((frame, body));
         if input.is_none() {
             input = Some(RawInput::open()?);
         }
         let mut interrupted = false;
-        let mut empty_reads = 0;
-        let mut line = loop {
-            interrupted |= signals.take();
-            // Linux canonical reads return one complete record (at most 4096 bytes).
-            let packet = match input.as_mut().unwrap().read_packet(None, 4096) {
-                Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
-                result => result?,
-            };
-            match packet {
-                RawRead::Bytes(bytes) => break bytes,
-                RawRead::Eof => {
-                    empty_reads += 1;
-                    if empty_reads == MAX_EMPTY_READS {
-                        return Err(io::Error::new(
-                            io::ErrorKind::UnexpectedEof,
-                            "起動時の確認入力が終了しました",
-                        ));
+        if response.is_empty() {
+            let mut empty_reads = 0;
+            let mut line = loop {
+                interrupted |= signals.take();
+                // Linux canonical reads return one complete record (at most 4096 bytes).
+                let packet = match input.as_mut().unwrap().read_packet(None, 4096) {
+                    Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
+                    result => result?,
+                };
+                match packet {
+                    RawRead::Bytes(bytes) => break bytes,
+                    RawRead::Eof => {
+                        empty_reads += 1;
+                        if empty_reads == MAX_EMPTY_READS {
+                            return Err(io::Error::new(
+                                io::ErrorKind::UnexpectedEof,
+                                "起動時の確認入力が終了しました",
+                            ));
+                        }
                     }
+                    RawRead::Timeout => unreachable!("blocking confirmation input"),
                 }
-                RawRead::Timeout => unreachable!("blocking confirmation input"),
+            };
+            response_newline = line
+                .last()
+                .is_some_and(|byte| matches!(byte, b'\n' | b'\r'));
+            if response_newline {
+                line.pop();
             }
-        };
-        let newline = line
-            .last()
-            .is_some_and(|byte| matches!(byte, b'\n' | b'\r'));
-        if newline {
-            line.pop();
+            startup.prepare_initial_confirmation_response(response_newline);
+            response.extend(line);
         }
         if interrupted || signals.take() {
+            response.clear();
             let (source, line) = startup.initial_confirmation_location();
             rv_tui::startup_interrupt(&mut io::stdout(), source, line)?;
             let acknowledgement = read_acknowledgement(&mut input)?;
@@ -224,11 +278,7 @@ fn poll_with_input(
             ));
             continue;
         }
-        startup.prepare_initial_confirmation_response(newline);
-        for byte in line {
-            if !editor.substitution_is_waiting() {
-                break;
-            }
+        if let Some(byte) = response.pop_front() {
             let key = if byte == 27 {
                 Key::Escape
             } else {
@@ -274,12 +324,14 @@ fn truncate_question(prompt: &str, cols: u16, ambiwidth: rv_engine::Ambiwidth) -
 fn read_acknowledgement_key(
     input: &mut Option<RawInput>,
     editor: &Editor,
+    buffered: &[u8],
 ) -> io::Result<crate::input::InputState> {
     if input.is_none() {
         *input = Some(RawInput::open()?);
     }
     let mut state = crate::input::InputState::default();
     state.refresh(editor);
+    state.push(buffered);
     let mut deadline = None;
     let mut empty_reads = 0;
     loop {

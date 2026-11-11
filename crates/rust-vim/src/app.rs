@@ -426,6 +426,9 @@ pub fn run(
     let startup_output =
         crate::startup_terminal::poll(&mut startup, &mut editor, cols, rows, &sender, &receiver)?;
     let startup_effects = startup_output.effects;
+    if matches!(startup_effects.as_slice(), [Effect::Quit]) {
+        return Ok(());
+    }
     let (cols, rows) = rv_tui::size()?;
     if editor.dimensions() != (cols, rows) {
         editor.handle(Event::Resize { cols, rows });

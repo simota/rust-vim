@@ -181,9 +181,40 @@ pub fn render(editor: &Editor, frame: &mut Frame) {
 }
 /// Paint initial buffer cells over cooked output, preserving text-line suffixes.
 pub fn render_startup_buffer(editor: &Editor, frame: &mut Frame) {
+    render_startup_buffer_update(editor, frame, None);
+}
+/// Keep Native's logical screen cache separate from the cooked terminal contents.
+pub fn render_startup_buffer_update(
+    editor: &Editor,
+    frame: &mut Frame,
+    previous_body: Option<&Frame>,
+) -> Frame {
     let (cols, rows) = frame.dimensions();
     let mut body = Frame::new(cols, rows);
     layout::render_buffer(editor, &mut body);
+    if let Some(previous) = previous_body {
+        let mut end = None;
+        for row in 0..rows.saturating_sub(1) {
+            for col in 0..cols {
+                let cell = body.cell(col, row).unwrap();
+                if previous.cell(col, row) != Some(cell) {
+                    frame.set_cell(col, row, cell.clone());
+                    if cell.width > 0 {
+                        end = Some((col + cell.width, row));
+                    }
+                }
+            }
+        }
+        // Before termcap, msg_clr_eos clears at the last physical output cursor.
+        if let Some((column, first)) = end {
+            for row in first..rows {
+                for col in if row == first { column } else { 0 }..cols {
+                    frame.set_cell(col, row, Cell::default());
+                }
+            }
+        }
+        return body;
+    }
     let gutter = editor.presentation_number_gutter_width();
     let mut output_cursor = None;
     for row in 0..rows.saturating_sub(1) {
@@ -222,6 +253,7 @@ pub fn render_startup_buffer(editor: &Editor, frame: &mut Frame) {
         }
     }
     frame.set_cursor(body.cursor());
+    body
 }
 
 fn render_history_output(editor: &Editor, frame: &mut Frame) {

@@ -159,6 +159,18 @@ impl Drop for RawModeRestore {
     }
 }
 
+/// Finish an initial confirmation when the sourced command exits before termcap.
+pub fn finish_startup_confirmation(out: &mut impl Write) -> io::Result<()> {
+    queue!(
+        out,
+        Print("\r"),
+        Clear(ClearType::FromCursorDown),
+        ResetColor,
+        Show
+    )?;
+    out.flush()
+}
+
 /// A cooked response without a newline leaves Native's hit-return pending.
 pub fn startup_confirmation_ack(
     out: &mut impl Write,
