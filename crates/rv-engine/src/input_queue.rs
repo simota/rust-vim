@@ -114,6 +114,11 @@ impl InputQueue {
             silent: false,
         });
     }
+    pub(super) fn has_terminal_front(&self) -> bool {
+        self.0
+            .front()
+            .is_some_and(|segment| segment.next == 0 && segment.termcode.is_some())
+    }
     pub(super) fn convert_terminal_front(
         &mut self,
         confirming: bool,

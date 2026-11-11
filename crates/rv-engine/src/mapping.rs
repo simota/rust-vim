@@ -123,6 +123,19 @@ impl Node {
             child.partial_candidates(scope, candidates);
         }
     }
+    fn failed_prefix_length(&self, input: &[QueuedKey]) -> usize {
+        let mut node = self;
+        for (index, key) in input.iter().enumerate() {
+            if node.children.is_empty() {
+                return 0;
+            }
+            let Some((_, child)) = node.children.iter().find(|(k, _)| same_key(k, &key.key)) else {
+                return index;
+            };
+            node = child;
+        }
+        0
+    }
     fn candidates<'a>(
         &'a self,
         input: &[QueuedKey],
@@ -640,6 +653,18 @@ impl Editor {
                         Vec::new()
                     };
                 return MappingStep::Waiting(effects);
+            }
+        }
+        if !expired && self.input.has_terminal_front() {
+            let failed = local_root
+                .into_iter()
+                .chain(std::iter::once(root))
+                .map(|root| root.failed_prefix_length(&keys))
+                .max()
+                .unwrap_or(0);
+            if best.as_ref().is_some_and(|(length, _)| failed >= *length) {
+                self.pending_mapping = None;
+                return MappingStep::Literal;
             }
         }
         self.pending_mapping = None;

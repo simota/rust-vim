@@ -242,7 +242,7 @@ pub struct QueuedKey {
 }
 ```
 
-`Event::TerminalInput` は完成したtermcodeのraw列と候補Keyを一緒に保持します。raw mappingが不成立なら候補へ変換して再mapし、rawの一部が消費された場合は候補を破棄します。timeoutしたその回は変換しません。文字の残modifierは `Key::Modified` に保持し、Ex定義の簡約と物理受信後の簡約を分けます。物理文字はmap不成立後にCtrl/Metaを折り込み、記録とtypeahead幅を選択された表現へ合わせます。完成前prefixと生成termcodeの全境界は実装継続中です。
+`Event::TerminalInput` は完成したtermcodeのraw列と候補Keyを一緒に保持します。raw mappingが不成立なら候補へ変換して再mapします。長いmappingの不一致prefixが短い完全一致以上なら、その完全一致より先に候補を確認します。rawの一部が消費された場合は候補を破棄します。timeoutしたその回は変換しません。文字の残modifierは `Key::Modified` に保持し、Ex定義の簡約と物理受信後の簡約を分けます。物理文字はmap不成立後にCtrl/Metaを折り込み、記録とtypeahead幅を選択された表現へ合わせます。完成前prefixと生成termcodeの全境界は実装継続中です。
 
 `Event::Key` はTypedとして末尾へ投入し、`Event::Input` は出所付きのキー列を末尾へ投入します。`prepend_keys` は再生列の順序を保って先頭へ追加し、次のイベントまたは読み込み完了で同じキューを処理します。読み込み中は配送を止め、Quitが出たら末尾を破棄します。`input_context` は直近に消費したQueuedKeyを返します。
 

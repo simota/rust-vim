@@ -13,6 +13,21 @@ cases=[
  {'name':'full raw mapping','config':b'set <Left>=al\nnnoremap al x\nnnoremap <Left> 2x\n','keys':b'al','expected':b'cdef'},
  {'name':'raw macro put','config':b'nnoremap <BS> 2x\nnnoremap <C-?> x\n','keys':b'qa\x7fq@a"ap','expected':b'c\x7fdef'},
 ]
+for name, code, commands, expected in [
+ ('short', 'al', 'nnoremap a x', 'bcdef'),
+ ('failed longer', 'al', 'nnoremap a x\nnnoremap az x', 'cdef'),
+ ('unrelated', 'al', 'nnoremap a x\nnnoremap bz x', 'bcdef'),
+ ('local failed', 'al', 'nnoremap a x\nnnoremap <buffer> az x', 'cdef'),
+ ('global failed', 'al', 'nnoremap <buffer> a x\nnnoremap az x', 'cdef'),
+ ('nowait whole', 'al', 'nnoremap az x\nnnoremap <nowait> a x', 'cdef'),
+ ('longer common', 'abc', 'nnoremap ab x\nnnoremap abz x', 'cdef'),
+ ('shorter common', 'abc', 'nnoremap ab x\nnnoremap axz x', 'bcdef'),
+ ('unicode failed', 'λl', 'nnoremap λ x\nnnoremap λz x', 'cdef'),
+ ('unicode short', 'λl', 'nnoremap λ x', 'bcdef'),
+]:
+ cases.append({'name':name, 'config':('set <Left>='+code+'\nnnoremap <Left> 2x\n'+commands+'\n').encode(),
+               'keys':(code+'\x1b').encode(), 'expected':expected.encode()})
+assert len(cases)==17
 for index,case in enumerate(cases):
  item={key:list(value) if isinstance(value,bytes) else value for key,value in case.items()};observations.append(item)
  expected=case['expected']+b'\nnext\n'

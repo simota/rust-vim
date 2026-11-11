@@ -99,3 +99,21 @@ fn received_visual_object_prefix_keeps_the_selection_marks() {
         Some(rv_core::Pos { line: 0, byte: 0 })
     );
 }
+
+#[test]
+fn failed_longer_raw_mapping_checks_termcode_before_shorter_complete_mapping() {
+    let mut e = Editor::with_text("abcdef".into());
+    map(&mut e, vec![Key::Char('a')], vec![Key::Char('x')]);
+    map(
+        &mut e,
+        vec![Key::Char('a'), Key::Char('z')],
+        vec![Key::Char('x')],
+    );
+    map(
+        &mut e,
+        vec![Key::Left],
+        vec![Key::Char('2'), Key::Char('x')],
+    );
+    e.handle(terminal("al", Key::Left));
+    assert_eq!(e.buffer().text(), "cdef");
+}

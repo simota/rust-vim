@@ -2,6 +2,8 @@
 
 ## 現在
 
+完成termcode候補と短いraw mappingの再比較を修正・検証（基点8a1bee8）: a→xとaz→xの共存時に、完成alをNativeがLeftへ変換する差をCore/実Mainの先行redで固定し、不一致prefix長との比較を追加した。標準8gate/1960Rust・失敗0/ignore0、mapping591、新完成候補10＋旧raw7/文字12/幅4の33PTY対が成功。恒久raw17対も成功。別の分割a→l/300ms位相ではNativeが先に編集しRootが保留する差を再現し、未修正。Pending候補/tokenによるqueue所有の設計を記録した。全goalはactive/PARTIAL。次はその部分到着の所有を実装する。M3-M5・最新clone全CI/release性能/fuzz等は未達。証跡/tmp/rust-vim-partial-raw-8a1bee8。
+
 生成modifierの幅と非再マップ右辺を修正・検証（基点ee88c75）: Native4byteのControl-minusをRootが1byteと数える容量差、star付き右辺の誤った簡約抑止、残Shift付きSpaceのword motion、Insert Ctrl-LのFF破棄を各先行redから修正。標準8gate/1959Rust・失敗0/ignore0、元768を保った新872＋旧591/raw336/特殊2628の4群4427全状態、生成幅4/旧境界12/Main raw7/文字12と追加Insert8対が成功。恒久Insert8対も成功。全goalはactive/PARTIAL。次は部分raw到着時の短いmapping優先と生成termcodeへ進む。診断448のVisual A既存mark残差、M3-M5・最新clone全CI/release性能/fuzzは未達。証跡/tmp/rust-vim-generated-width-ee88c75。
 
 文字modifier/raw候補の定義・配送を追加実装（基点92beb11、commit前）: Exの残suffix全一致のtermcode置換、物理char/modifierの保持とmap不成立後のmerge、Command Ctrl-Aの修飾fallbackを実装し、前段の新2redを解消した。最新標準8gate/1955Rust・失敗0/ignore0、新旧4群4323全状態、恒久Main raw7/文字12対と旧特殊28/raw名20/Home45/矢印33・mappingPTY47、入力buffer境界12対が成功。診断448条件は447成功・Visual Aの既存mark差1を残し、全448成功とは扱わない。全goalはactive/PARTIAL。次は生成Control/Altのtypeahead幅、部分到着時raw優先と生成termcodeを診断する。M3-M5・最新clone全CI/release性能/fuzzは未達。証跡/tmp/rust-vim-map-definition-92beb11。
@@ -5870,3 +5872,21 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - 恒久Insert8/85413も同handle terminal0で成功。最終は標準1959、差分4群4427状態、PTYは幅4+既存境界12+raw7+文字12+恒久Insert8の43対である。permanent snapshot894は補助cache1を含むためsourceのみでは893。gate/validation892はcacheを含まず、permanentとの差は新恒久observer1と補助cache1である。cache原物をarchiveして除去した。全processをterminal回収済み。今後の部分raw到着/生成termcode、448のVisual A mark残差等を全goalの残件に維持する。新規人待ち/見直し要求はない。
 
 - 最終auditはerrors=[]。gate後の全crates/Cargo sourceと6runtime SHA不変、4群4427の全辞書/元byte、恒久幅4/Insert8と旧12/7/12の43PTY対、元768入力の保持を直接照合した。sh -n、git diff --check、新Python3本のAST parseも成功。final source893/6runtimeを保存し、生成cacheを含めない明示13pathでlocal commitする。全goalはPARTIAL、前段の448/Visual A残差は今回再実行しておらず未解消のまま保持する。
+
+### raw prefixの分割到着と完成候補の優先（基点8a1bee8）
+
+- 前turnは4修正と標準1959/4群4427/PTY43を8a1bee8へcommit済みで、今回はclean treeと作業指示/進捗を確認した。coding-debug/planを適用し、Root decoderが未完成codeを保持してEngineへrawを渡さない仮説を立てた。before source893/6runtimeと外部observerの実行前SHA/予測を保存した。
+- split al probe74591はterminal0。set <Left>=al、nnoremap a x、nnoremap <Left> 2xの後にaを送り300ms観測すると、Native部分画面bcdef/Root abcdef。l到着後は両者の全frame/cursor/独立保存bcdef/exit0/全TTY復元が一致した。予測hitだが、部分位相は不一致なので互換成功とは呼ばない。
+- 8条件matrix34672はshort/local/no-rawの先頭3対で最終frame/save/TTYが一致し、short/localは部分画面差を再現。index3のa/az共存ではNative保存cdef対予測bcdefでterminal1。Rootはその条件で未実行であり全8成功とはしない。最初の期待を原本へ保持。Native handle_mappingのmax_mlen >= mp_match_lenでtermcodeを先行する条件を読み、長い不一致mappingの共通prefixを短い完全一致と比較する機構を確認した。simple短いmapだけならrawを先行させる対照は保持する。
+- Core新回帰failed_longer_raw_mapping_checks_termcode_before_shorter_complete_mappingは期待cdef/実bcdefでred101。Nodeに不一致prefix長の検査を加え、未消費の完成候補があり、timeoutでなく、失敗prefixがbest以上なら先に候補へ戻して再mapする。Core5回帰がgreen。定義のmap/unmap、待ち/nowait探索順は既存probeを使い、候補のない通常mappingでは変更しない。確認済み完成候補の修正であり、分割aを早期投入する実装はまだない。
+- 部分到着の次案は決定文書へ記録。Rootにmapping探索を複製する局所案は、az待ちとttimeoutlen、既存queue prefixとの連結やtimeout後のfallbackを失うため採らない。既存segmentへPending候補とtokenを持たせ、Rootが早期rawを渡し、消費通知でdecoderの保持prefixを破棄する形を検討・実装する。UTF8/記録/ACK/幅も同時に検証する。この案を実装済み/全goal完了とは呼ばない。
+- 現在標準8gate23729を実行中。終了まではsource/runtimeを変えず、次に完成候補の新10Main対（short/failed/unrelated/local/global/nowait/長いprefix/Unicode）と旧raw7等を固定snapshotで実行する。全goal/M3-M5・最新clone全CI/release性能/fuzz、Visual A既存mark残差は未達。人待ちは既存CI/夜間/端末だけで、新規判断待ちはない。
+
+- 標準23729は同handle terminal0、8gate/1960Rust/失敗0/ignore0。validation source893/6runtime固定後、完成候補10Main/80866は全frame/cursor/独立保存byte/exit0/全TTY復元が一致。短いmappingだけならraw、長い失敗prefixが同じ以上ならtermcode、短い失敗prefixはrawという対照と、local/global/nowait/Unicodeを含む。旧raw7/文字12/生成幅4のpipeline94639もterminal0で全元比較が成功。旧mapping591/43816は実行中。
+- 保存済みbefore CLIを同じ新Main observerで実行したcompleted-beforeは、case0成功後case1/Root保存bcdef対独立期待cdefで予測どおりterminal1。Nativeは同じcdef、両exit0/TTY復元で、変更前の実Main redも固定できた。observer SHAと旧runtime/sourceの事前snapshotを保持する。これは修正後成功の10対へ足さない。
+- 分割8条件のNative-only19763はterminal0。partialの独立期待はshort/local/nowait/visual=bcdef、no-raw/long-prefix=abcdef、count=def、Insert=Zabcdef。全8の最終画面/保存/exit0/TTY復元も確認した。index3期待をcdefへ訂正した新observerであり、前段matrixの失敗原本を置換しない。Native-only8をRoot8対の成功と呼ばない。Rootの部分到着は未修正で、新完成候補10対はこの残件を閉じる証拠ではない。
+
+- mapping591/43816も同handle terminal0で全状態/元byte/終了/復元が成功。新完成10対を既存raw observerの先頭7条件を保った後ろへ追加し、恒久17対へ拡張した。CIscriptの既存呼出しから全17を実行する。permanent source893/6runtimeを固定して99068を実行中。追加はPython/docのみで、Rust source/runtimeのgate後変更はない。部分到着のNative-only8は候補所有の実装前oracleであり、Rootの成功数へ足さない。
+
+- 恒久17/99068も同handle terminal0。全processをterminal回収済み。最終audit/errors=[]で、全crates/Cargoのgate後不変、6runtime SHA不変、mapping591の全状態/元byte、新Main10/恒久17/旧文字12/幅4の各全比較、修正前Main redと分割位相の未解消差、元7入力の保持を直接照合した。PTYの重複を除いた今回の比較条件は17+12+4=33対。Native本体のSHA/完全patch表示はaudit時に追加採取したもので実行前digestとは呼ばない。実行前固定6runtimeはRoot/例driverのものである。
+- sh -n、git diff --check、Python observer AST parseが成功。最終source893/6runtimeとpatch/manifestを保存して9fileを明示stageする。完成候補の修正はコミットするが、部分到着の未修正差は消さず次のPending/token実装へ引き継ぐ。全goal/M3-M5と最新clone全CI/release性能/fuzzはactive/PARTIAL、人待ちは既存CI/夜間/主要端末のみ、新規見直し依頼はない。

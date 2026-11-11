@@ -260,6 +260,7 @@
 - [x] 編集: `:g`, `:v` (2パス実行、一時行印の追従、全体で1回のundo。確認付き置換のTyped回答による行ごとの同期はNativeの例外。再帰/Normal/I/O待ち/割込を969全状態で検証し、126ptyと原byte小文字化128実保存も通過)
 - [x] 編集: `:normal` (全体で1回のundo。範囲/回数付きInsert/マクロ/I/O待ち/割込を入力キューで処理し、1,288全状態と115ptyで検証。remap属性のマッピング接続はマッピング項目で検証)
 - [ ] 設定: `:set`, `:map` 系
+- [x] 完成termcode候補と短いraw mappingの再比較（長い不一致prefixとの比較をCore先行redから修正。1960Rust/全8gate、short/長短prefix/local/global/nowait/Unicodeの新10実Main対と旧raw7/文字12/幅4、mapping591が成功。部分到着時のraw優先・Pending候補と生成termcodeは未完了）
 - [x] 生成文字modifierの挿入幅と非再マップ右辺（Control/Altの残prefix幅、固定3995のstar表記、Shift-Spaceのword/WORD、Insert Ctrl-LのFFを4先行redから修正。1959Rust/全8gate、新872＋旧591/raw336/特殊2628の4427状態、新幅4・旧境界12・Main raw7/文字12が成功。部分raw到着と生成termcode、set/map全体は未完了）
 - [x] 固定xtermのtermcode初期値照会とreset（Rootから初期67/reset188の別所有表をStartup前に注入。明示空値で初期値を無効化し、&/&vi/&vimで復元、未知E522は値を保持。新Engine2/Ex3/Root1、1922Rust/全8gate、実PTY1302と元1122/625/322、Main5対の全grid/cursor/起動設定reset/物理Up/保存/全TTY復元が成功。modifier表示75変換とalias15表記も補完。他TERM・動的term変更・追加キー表記とset全体は未完了）
 - [x] 設定済み入力termcodeの照会（bare/?と通常optionとの順序、canonical名/17 byte欄・制御/不可視文字・空/未設定E846、C-Space/Char-0の拒否とC-@/Nulの受理。先行Ex2 redから1916Rust/全8gate、1122照会/成否/byte状態、元設定625と通常option322、Main/Native3対の全frame/cursor/編集保存/全TTY復元が成功。TERM既定値の照会・resetとset全体は未完了）
