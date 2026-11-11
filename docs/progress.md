@@ -2,6 +2,8 @@
 
 ## 現在
 
+MVP Ex基本下限の確認（基点37360a4）: undolist191/set42全状態・typed set322値袋・shell argv17/実PTY17、置換963とfile/line514を全terminal0回収。19コマンド各5件以上、重複なし170fixtureで合計100件以上を確認し、その下限だけをチェック済みにした。source870/4実行物は実行前後同SHAで、q/wqと前段3338のsource/runtime同一も直接照合した。全MVP/既存診断/最新全CI/M3-M5・clone性能/fuzzは未達。次はM3で明示未対応の挙動をNativeで再現し、置換/設定等の残実装と通過条件を詰める。証跡は/tmp/rust-vim-ex-remaining-37360a4。
+
 Ex追加監査とobserver修正（基点3604e40、2026-11-12）: global969/normal1288/mapping591/history490の3338状態・file bytesが一致。コマンド別下限を生成値から確認し、globalを使わないVisual81を除外。履歴初回の4差はNative mode=cの途中採取と証明し、history専用のNormal/入力queue空待ちとcallback同期の永久回帰をCIへ追加した。全8gate/1914Rust/失敗0/ignore0/source870不変、Root490とNative未差486/mapping591の前後状態も不変。原本/初回失敗/最終結果は/tmp/rust-vim-ex-global-normal-3604e40。Ex全体/M3-M5/最新clone CI/性能/fuzzと全goalはactive/PARTIAL。次はundolist/set/外部コマンドの監査と、置換/設定の残実装へ進む。
 
 quit修正（基点79cedcc）: Nativeが受理する単一windowの先頭番号と後置正countを実装。先行Ex red101から新2test/1914Rust・標準8gate成功、元126を保持したquit31追加の157PTYも全terminal0で保存/終了/全TTY復元を確認した（既存Latin1の意図的拒否1を維持）。source/runtime不変、原本と予測miss/入力誤りは/tmp/rust-vim-ex-exit-79cedccへ保存。Ex全体/M3-M5と最新clone CI/性能/fuzz・全goalはactive/PARTIAL。次はg/v/normalの各コマンド監査と未完了の置換/設定等を進める。
@@ -5680,3 +5682,10 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - 修正後history490/98504とmapping591/92239は全て同handle terminal0回収、全43register/71mark/本文/cursor/物理file bytes、mapping補助file bagsとNative終了値/TTY復元が成功。初回global969/63477・normal1288/74596も成功しており、そのobserver/fixture/Rust sourceとex-driverは修正後も同SHA。4群3338状態のauditはPARTIAL_EX_CORPUS_OBSERVER_COMPLETION/errors=[]。全8gate/1914Rust/失敗0/ignore0も成功。予測は修正後hit、初回履歴4差はmissとして原本/全観測/terminal1を保持する。
 - mapping591全観測、履歴Root490とNative未差486は修正前後でfixture directory文字列だけをcross-run照合時に正規化して不変。run内の全辞書/byteは無加工で比較した。callback marker同期の永久回帰も成功し、入力途中と完了状態の双方を同じ保留byteで確認した。最初の独立診断は意図的な250ms保留で観測し、永久回帰はmarker同期へ置き換えた。履歴の既定false以外のmode観測へ完了条件を広げず、本体Rust/依存/既存corpusを変更しない。
 - 検証済み下限をEx監査へ反映したが、Ex全体のcheckboxは未完了を維持する。undolist/set/外部コマンドの最新集計、置換/設定等の残実装、Native UB10、M3-M5/最新全CI/clean clone性能/fuzzと全goalは未達。既存のCI/夜間/端末以外へ人待ちを追加しない。
+
+### Ex基本下限の残項目（基点37360a4）
+
+- 前turnはobserver修正37360a4・全8gate/1914Rustと3338状態成功を確定した進捗あり。今回source870とCLI/ex-driver/shell-option-driver/shell-command-driverを保存し、undolist191/34108、typed set322/70549、実shell17/65708、scoped set42/66482とargv17即時終了を全terminal0回収した。物理file状態とoption値袋/argv/実TTYの比較範囲を区別する。
+- 追加で置換963/61220と5群file/line514/2828を全terminal0回収、元入力/期待/期限・全比較項目を維持して成功。初回保存から全終了までsource870と4実行物は同SHAで、今回Rust/CI/test sourceは変更していない。各コマンドの基本下限と合計100以上を、19コマンド別のfixtureおよび重複なし170組から確認した。q/wq CLIと前段3338の全source同一も直接照合した。予測を登録した当初5群はhit、追加群は通常の再検証として扱う。
+- auditはPARTIAL_EX_BASIC_LOWER_BOUNDS/errors=[]。undolist/scoped/substitute全Native/Root状態とbyte、履歴5値、shell argv/cwd・保存/終了/全TTY復元を監査した。補助audit初回はsubstituteだけNative欄名がvimであるschema差によるKeyErrorで停止し、観測原本を変更せず再監査した。typed set322とfile/line514の成功時全JSON欠測は元scriptの制限として保持し、保存済みと偽らない。
+- 基本コーパス下限のみ[x]へ反映し、Ex全体/M3通過/:s/set-map/外部等の全体行は未完了を維持。Native UB10や明示未対応のtermcode照会等を含む残件は既知差異/人待ちへ移さない。今回docsだけを更新するためRust gateは再実行せず、直近37360a4の全8gate/1914Rustと同一sourceを確認した。次は監査だけを続けず、M3の未対応分をNativeで再現して実装または範囲の根拠を確定し、通過条件を詰める。全goal active/PARTIAL。

@@ -26,10 +26,10 @@
 | --- | --- | --- |
 | `:s` | differential-substitute.py / differential-replacement-history.py / differential-substitute-confirm.py | 前段で963/126/480成功。区切り・履歴の残件とNative UB10を解決し、全体を再検証 |
 | `:earlier`, `:later`の時刻指定 | differential-ex-history-time.py | 数値/保存単位は下記で監査。時刻指定の最新再実行は未検証 |
-| `:undolist` | differential-undolist.py / pty-ex-history.py | 全状態と一覧表示を区別して再検証 |
-| `:set` | differential-typed-options.py / differential-scoped-options.py / pty-ex.py | 値袋/照会/失敗と実Ex入口の全状態を区別して再検証 |
+| `:undolist`の実端末表示 | pty-ex-history.py | 下記191状態は成功。実端末の一覧表示の最新検証は別契約として扱う |
+| `:set`全体 | differential-typed-options.py / differential-scoped-options.py / pty-ex.py | 下記322値袋と42実Ex状態が成功。未対応のtermcode照会等は残件として確認する |
 | `:map`系の照会/表示等 | differential-mapping.py / pty-mapping.py / pty-silent-mapping.py | 下記で32形各5件の下限を確認。照会/特殊キー/表示の残実装と実端末比較は別途継続 |
-| `:!` | differential-shell-command-argv.py / pty-shell.py | argv比較だけでなく実TTY/子入力/割込/復帰・保存を再検証 |
+| `:!`全体 | differential-shell-command-argv.py / pty-shell.py | 下記argv17と実TTY17が成功。基本下限を全外部コマンド機能の通過としない |
 | `:b`, `:sp`, `:vs`, `:tabnew` | rv-exのparser tests | M3は解析だけ。実体の差分成功には数えず、M4で検証 |
 
 総数514だけでは各MVPコマンドの下限を証明できないため、チェックリストの「Exコマンドの差分コーパス」とM3通過条件は未完了のまま保持する。`:q`/`:wq`は下記の追加検証で下限を確認した。`:g`/`:v`と`:normal`の下限は下記で確認した。残るundolist/set/外部コマンドの監査と、未完了の置換/設定等の実装を継続する。置換の残件も継続し、未検証の全交差を新たに完了条件へ追加することはしない。
@@ -74,3 +74,24 @@ mappingの各5件はfixtureのcommand metadataを分類し、生成コードも�
 実行前source/runtime・fixture全生成値・全観測JSON・原4差・独立診断・回帰テスト結果・標準8gateのログとSHAを`/tmp/rust-vim-ex-global-normal-3604e40/`へ保存した。Rust1914/全8gateは成功し、ex-driverは初回と同SHAである。今回の追加で最新全CI/clean clone/性能/fuzzやM3全体を完了とはしない。
 
 修正前後のcross-run監査ではfixture directoryの文字列だけを正規化し、mapping591の全観測、履歴のRoot490状態、初回に差のなかったNative486の全観測が不変であることも確認した。run内のNative/Root辞書と実byteは無加工で比較する。global/Normalが使うobserver/fixture/Rust sourceとex-driverも実行前後同SHAである。履歴初回4差と失敗終了値1は別保存し、最終成功へ置き換えない。
+
+
+## 残る基本コーパス下限（基点37360a4、2026-11-12）
+
+入力・期待・期限を変えず、undolist191、scoped option42、typed option322、shell argv/cwd17、実shell PTY17が全terminal0で成功した。置換963と既存ファイル/行操作5群514も現行実行物で再検証し全成功。実行前後のsource870と4実行物のSHAは不変である。
+
+| 検査 | コマンド別下限 | 比較契約 |
+| --- | ---: | --- |
+| undolist191 | 先頭の通常入力行列120 | 本文/cursor/43register/71mark、履歴seq_cur/seq_last/save_cur/save_last/time_cur、source bytes。Native test_settimeとRootの時刻eventを使用 |
+| scoped option42 | setを含む42fixture | 同じ基本状態とnu/sw/icのlocal/global値、元/別file bytes |
+| typed option322 | setを含む322fixture | 8 optionの値袋・成功時の照会文字列・エラー有無。エラー文面の一致ではない |
+| shell argv17 | 外部コマンド17 | 実argv/cwdのbyte配列 |
+| shell PTY17 | 外部コマンド17 | 子のTTY/入力/終了診断token、ACK後の編集/保存byte、親exit0、全termios復元。全frame比較ではない |
+| substitute963 | 先頭の通常置換48 | 本文/cursor/43register/71mark/source bytes |
+| file/line514 | 初回表の下限を現行実行物で再検証 | 各スクリプトの従来契約。read87に保存byte比較は追加していない |
+
+これでM3実体対象の19コマンド（w/q/wq/e/r/s/g/v/d/m/t/y/normal/earlier/later/undolist/set/map系/!）について各5件以上の基本fixtureを特定・検証した。map系は別途32形それぞれ5件。合計100件以上はex-linesの170組が初期本文/打鍵の組としても全て異なることを確認して証明し、コマンドが重複するfixtureの加算には頼らない。b/sp/vs/tabnewの実体はM4であり、ここへ含めない。
+
+q/wqの保存・終了と前段3338状態については既存証跡を参照し、前段のfinal-source870が今回実行前の全sourceと同SHA、q/wqを実行したCLIも今回と同SHAであることを直接確認した。記録するのは基本コーパス下限の完了であり、全Vim挙動やMVP通過条件の完了ではない。Native UB10、置換/設定/外部コマンド等の残件は引き続き保持する。
+
+証跡は`/tmp/rust-vim-ex-remaining-37360a4/`。undolist/scoped/substituteとshellの全観測を保存した。typed option322とfile/line514は従来scriptが全観測JSONを保存しないため、成功ログ・実行source・fixture生成値の契約として扱い、全JSONを保存したとはしない。補助auditの初回はsubstituteのNative欄がnativeではなくvimというschemaの違いで停止し、元結果を変えずschemaに合わせて再監査した。Rust/CI/test sourceは今回変更していない。
