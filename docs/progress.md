@@ -5847,3 +5847,5 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - 編集用PythonがAssertionErrorとなった後も未変更のold buildを走らせた手順ミスがあり、原logを保持した。以後の複数処理shellはset -eを先頭に置き、編集失敗時に後続検査へ進まない。
 
 - 最終auditはerrors=[]。gate時からの全crates/Cargo sourceとvalidationの6runtime SHA不変、4群4323の全辞書/元byte、恒久Main7/12と旧28/20/45、boundary12/矢印33/mappingPTY47、診断447成功+1残差をJSONから再集計した。source891（恒久2本込み）を固定して全process terminalを回収済み。sh -n scripts/ci.sh・git diff --checkも成功。生成Control/Alt幅の仮説は未解消として次項へ残す。このcommit対象の新配送は標準gateと実Mainで検証済みだが、全goalはPARTIALである。
+
+- local commit80b790dへ新配送をまとめた際、boundary検査で再生成されたscripts/__pycache__/pty-global-read-report.cpython-310.pycを誤ってstageした。sourceではない生成cacheをarchiveへcopy2で保持した上で、履歴を書き換えず次commitで追跡から除く。今後はstage前の全pathを確認し、既存のsource snapshotへcacheが混じった場合もその欠点を明記する。最終snapshot891にはこのcache1を含むため、厳密なsourceのみの件数は890、gate889にはこの再生成cacheが含まれない。検証したRust/runtimeのSHAと結果は変わらない。
