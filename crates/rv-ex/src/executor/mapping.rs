@@ -70,29 +70,21 @@ fn key(c: char) -> Key {
 }
 fn keys(editor: &mut Editor, text: &str, simplify: bool) -> Result<Vec<Key>, String> {
     let mut out = Vec::new();
-    let mut chars = text.chars().peekable();
+    let mut chars = text.chars();
     while let Some(c) = chars.next() {
         if c == '\x16' {
             out.push(key(chars.next().unwrap_or(c)));
             continue;
         }
-        if c == '\\' && chars.peek() == Some(&'|') {
+        if c == '\\' && chars.clone().next() == Some('|') {
             chars.next();
             out.push(Key::Char('|'));
             continue;
         }
         if c == '<' {
-            let mut look = chars.clone();
-            let mut name = String::new();
-            let mut closed = false;
-            for next in look.by_ref() {
-                if next == '>' {
-                    closed = true;
-                    break;
-                }
-                name.push(next);
-            }
-            if closed {
+            let tail = chars.as_str();
+            let raw = &text[text.len() - tail.len() - 1..];
+            if let Some((name, suffix)) = crate::options::mapping_key_name(raw) {
                 let lower = name.to_ascii_lowercase();
                 let special = match lower.as_str() {
                     "esc" => Some(Key::Escape),
@@ -132,11 +124,11 @@ fn keys(editor: &mut Editor, text: &str, simplify: bool) -> Result<Vec<Key>, Str
                             Key::Alt(c)
                         })
                     }
-                    _ => crate::options::mapping_special_key(editor, &name),
+                    _ => crate::options::mapping_special_key(editor, name),
                 };
                 if let Some(key) = special {
                     out.push(key);
-                    chars = look;
+                    chars = suffix.chars();
                     continue;
                 }
                 if matches!(

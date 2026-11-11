@@ -341,7 +341,7 @@ fn terminal_modifiers(modifiers: KeyModifiers) -> u8 {
         (KeyModifiers::SHIFT, 2),
         (KeyModifiers::CONTROL, 4),
         (KeyModifiers::ALT, 8),
-        (KeyModifiers::META, 128),
+        (KeyModifiers::META, 16),
     ] {
         if modifiers.contains(flag) {
             mask |= bit;
@@ -2231,7 +2231,7 @@ mod special_protocol_normalization_tests {
             (KeyCode::Left, KeyModifiers::CONTROL, [253, 85], 0),
             (KeyCode::Up, KeyModifiers::ALT, *b"ku", 8),
             (KeyCode::F(13), KeyModifiers::NONE, *b"F3", 0),
-            (KeyCode::F(1), KeyModifiers::META, *b"k1", 128),
+            (KeyCode::F(1), KeyModifiers::META, *b"k1", 16),
             (KeyCode::BackTab, KeyModifiers::SHIFT, *b"kB", 0),
         ] {
             assert_eq!(

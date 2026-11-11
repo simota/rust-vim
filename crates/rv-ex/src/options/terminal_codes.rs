@@ -5,7 +5,7 @@ use rv_engine::Editor;
 
 // The lexer also skips a literal '>' or '-' after a modifier and the two
 // arbitrary bytes of t_xx, as Native find_special_key does.
-fn bracket(raw: &str) -> Option<(&str, &str, u8)> {
+fn bracket(raw: &str, set_boundary: bool) -> Option<(&str, &str, u8)> {
     let inner = raw.strip_prefix('<')?;
     let inner = inner.strip_prefix('*').unwrap_or(inner);
     let mut offset = 0;
@@ -44,7 +44,7 @@ fn bracket(raw: &str) -> Option<(&str, &str, u8)> {
             b'S' => 2,
             b'C' => 4,
             b'M' | b'A' => 8,
-            b'T' => 128,
+            b'T' => 16,
             b'2' => 32,
             b'3' => 64,
             b'4' => 96,
@@ -54,7 +54,11 @@ fn bracket(raw: &str) -> Option<(&str, &str, u8)> {
     // :set keeps its first closing bracket as the option-value boundary.
     Some((
         &inner[base..offset],
-        &inner[inner.find('>')? + 1..],
+        &inner[if set_boundary {
+            inner.find('>')?
+        } else {
+            offset
+        } + 1..],
         modifiers,
     ))
 }
@@ -151,7 +155,7 @@ fn split(raw: &str, load: impl FnMut([u8; 2]) -> bool) -> Option<([u8; 2], &str)
     if bytes.starts_with(b"<t_") && bytes.get(5) == Some(&b'>') {
         return Some(([bytes[3], bytes[4]], raw.get(6..)?));
     }
-    let (name, suffix, modifiers) = bracket(raw)?;
+    let (name, suffix, modifiers) = bracket(raw, true)?;
     Some((name_id(name, modifiers, load)?, suffix))
 }
 fn assignment_value(suffix: &str) -> Option<&str> {
@@ -303,9 +307,15 @@ fn display_code(bytes: &[u8]) -> String {
     text
 }
 
+pub(super) fn mapping_name(text: &str) -> Option<(&str, &str)> {
+    let (_, suffix, _) = bracket(text, false)?;
+    let end = text.len() - suffix.len();
+    Some((&text[1..end - 1], suffix))
+}
+
 pub(super) fn mapping_special(editor: &mut Editor, name: &str) -> Option<rv_engine::Key> {
     let text = format!("<{name}>");
-    let (base, _, modifiers) = bracket(&text)?;
+    let (base, _, modifiers) = bracket(&text, false)?;
     let name = if base.starts_with("t_") && base.len() == 4 {
         let name = [base.as_bytes()[2], base.as_bytes()[3]];
         if editor
@@ -335,7 +345,7 @@ pub(super) fn display_special(mut name: [u8; 2], mut modifiers: u8) -> String {
         name = base;
     }
     let mut text = String::from("<");
-    for (mask, prefix) in [(8, "M-"), (128, "T-"), (4, "C-"), (2, "S-")] {
+    for (mask, prefix) in [(8, "M-"), (16, "T-"), (4, "C-"), (2, "S-")] {
         if modifiers & mask != 0 {
             text.push_str(prefix);
         }

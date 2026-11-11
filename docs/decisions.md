@@ -1856,3 +1856,9 @@ Ctrl-EndはG$の文字列へ置き換えず、LastLineEndというinclusive moti
 InsertのHome/Endはcursorが同じでもstart_arrowが記録を終了する。既存の矢印処理を共有し、Home/Endだけ無移動でも区切る。CommandのHome/End群はCtrl-B/Eと同じcmdpos更新を共有する。g-prefix/keymodel等の残挙動は未達のまま検証を続ける。
 
 Nativeへ一括feedkeysした文字列と、Rootの逐次EventはInsertのまとめ書きが異なる。新Core fixtureは既存native_stateの10ms/キー物理入力とRoot key_delay_ms=10を対応付ける。helperの追加SGR step/初期termcodeはoptionalで、既存None経路を維持する。一括入力と実アプリburstの変更マーク対応は別の残件であり、このタイミングを全入力へ一般化しない。
+
+## 2026-11-12 mapの閉じ括弧とNative修飾値
+
+mapの特殊キー名はtermcodeの2 byte中にある>を越えて読み、2 byte後の閉じ>までを消費する。setのoption-value境界は従来どおり最初の>であり、共通bracket解析へ境界選択を渡す。通常文字・Ctrl-V引用・\|は既存経路を維持する。
+
+T-は固定Linux NativeのMOD_MASK_METAに当たる16としてEx parse/displayとRootの配送を統一する。以前の128はExとRootの双方で同じ誤値を使っていたためmapping/物理入力の往復比較では見えず、Nativeのmacro生バイトとの比較で検出した。端末SGRのparameter9は変えず、Root内部値と観測driverのT-値を16に訂正する。Crossterm側のMETAフラグの内部bit値とNativeのmaskは混ぜない。

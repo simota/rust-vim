@@ -14,7 +14,7 @@ cases=[]
 for initial in initials:
  for name in names:
   code=-lookup[name.lower()];pair=[code&255,(code>>8)&255]
-  for prefix,mask in [('',0),('S-',2),('C-',4),('M-',8),('C-S-',6),('T-',128)]:
+  for prefix,mask in [('',0),('S-',2),('C-',4),('M-',8),('C-S-',6),('T-',16)]:
    for mode,typed in templates:
     cases.append({'name':prefix+name,'mode':mode,'initial':initial,'commands':[],'keys':typed+'\x1b','pair':pair,'mask':mask})
 assert len(cases)==1728
@@ -39,7 +39,7 @@ with output.open('w') as log:
  for index,case in enumerate(cases):
   with tempfile.TemporaryDirectory(prefix='rv-special-map-') as directory:
    root=Path(directory);file=root/'vim-input';text=case['keys']
-   mask=case['mask'];parameter=1+bool(mask&2)+2*bool(mask&8)+4*bool(mask&4)+8*bool(mask&128)
+   mask=case['mask'];parameter=1+bool(mask&2)+2*bool(mask&8)+4*bool(mask&4)+8*bool(mask&16)
    physical=b'\x1b[777;'+str(parameter).encode()+b'~'
    steps={index:physical if char=='~' else b'\x1bOB' for index,char in enumerate(text) if char in '~`'}
    base=case['name'].split('-')[-1]

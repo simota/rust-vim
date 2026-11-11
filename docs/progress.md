@@ -2,6 +2,8 @@
 
 ## 現在
 
+mapのraw名境界とMeta修飾（基点178343b）: termcode名の2 byteに含む>を越えてmap左右辺/unmapを解釈し、set固有の最初の>境界は維持。Nativeの記録値からT/Meta=16へEx/Rootを訂正。先行2回帰redから1942Rust/標準8gate・失敗0/ignore0、新336＋旧11318の10群11654状態、新Main20対と旧28/45/33対・mappingPTY47が成功。source886/6runtime不変、audit/errors=[]、旧Home2640のNative全状態も不変。証跡/tmp/rust-vim-map-lexer-178343b。全goalはactive/PARTIAL。次は独立に再現したnnoremap <S-a> xの不発を含む文字modifierへ進む。g-prefix/keymodel・burst変更マーク・他TERM/Native UB10・M3-M5・最新clone全CI/性能/fuzzは未達。
+
 未マップHome/End（基点8336cb9）: Normal/Insert/Commandの行頭・行末、Ctrlのモード別file jump、count/operator/Visual、無移動Insertのundo境界とdot再生を実装。新2640＋既存8678の9群11318状態、Main45対と既存特殊キー28/矢印33/mapping47、history observer回帰が成功。標準8gate/1940Rust/失敗0/ignore0、source884/6runtime不変、audit/errors=[]。新state/実PTYをCIへ追加。証跡/tmp/rust-vim-home-end-8336cb9。g-prefix/keymodel/他特殊キー、burst入力の変更マーク、map字句/文字modifier、M3-M5・最新clone CI/性能/fuzzと全goalはactive/PARTIAL。次は残る標準キー動作と入力単位の差をNativeで再現して進める。
 
 名前付き特殊キーの配送（基点56fc818）: Key::Specialで識別子/修飾を保持し、x alias→共有75変換・Root named/protocol・map左右辺/表示・typeahead・マクロ記録/再生へ接続。コード内LFは生バイトを維持し、register_for_bufferで貼付時だけ行内NULへ変換する。新2628＋既存591/5459の8群8678条件、Main28・既存矢印33・mapping47が成功。標準8gate/1936Rust/失敗0/ignore0、最終source881/6runtime不変、audit/errors=[]。新state/実PTY28をCIへ追加。証跡/tmp/rust-vim-special-key-input-56fc818。未マップ特殊キーの標準動作、追加の文字modifier/raw名字句、他TERM/set-map全体/Native UB10/M3-M5・最新clone CI/性能/fuzzと全goalはactive/PARTIAL。次はHome/End等の各モード標準動作をNativeで再現して実装する。
@@ -5772,3 +5774,20 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - 最終標準8gate31632は同handle terminal0、1940Rust/失敗0/ignore0。新Main45/31446は全grid/cursor・独立期待保存byte・exit0・全TTY属性復元が成功。最終Home2640/80131、特殊キー2628/54767、mapping591/21949、名前1372/29955、raw716/29463、query1122/55707、defaults1302/96980、設定625/9503、通常option322/96141は全て同handle terminal0で、9群11318を確定。旧矢印33/72745・特殊キー28/11597も全画面等が一致、旧mapping47/62193は保存/復元が成功（47を全画面比較とは呼ばない）。history observer回帰もterminal0。
 - source884/6runtimeは最終検証前後で不変。auditはterminal0/PARTIAL_DEFAULT_HOME_END/errors=[]、Native-only45 goldenの全frame/保存、元1728/2160入力の前置保持、先行物理2448のNative全状態（cross-run fixture pathだけ正規化）も保持を確認。sh -nとdiff --check成功。途中の失敗・欠測・observer診断は原本と区別して残した。17fileの変更を文書/実行証拠へ対応付け、新4Rustと2恒久コーパスを追加した。
 - 未達はg-prefix/keymodelと他特殊キー、map lexerのraw t_>;等と文字modifier、他TERM、burst投入の変更マーク、Native置換UB10・set/map全体・M3-M5、最新全CI/clean clone/release性能/fuzz。既知差異や人待ちへ移さない。人待ちは既存CI/夜間/主要端末のみ、新規の判断/見直し待ちはない。
+
+### mapのraw名境界とT修飾（基点178343b、作業中）
+
+- 前turnはHome/Endを178343bへcommitした進捗あり。作業指示/進捗とclean HEADを再確認し、mapが最初の>で名前を切る経路を調査。固定Nativeのmapargは<t_>;>/<t_;>>/<M-t_>;>を特殊キーとして保持するが、Rootは発火しない。先行Ex回帰はterminal101、期待Xabc対実abc。原対象source/driver SHA、Native source/mapargとredは/tmp/rust-vim-map-lexer-178343bへ保存。共通bracket lexerにsetの最初の>境界とmappingの実際の閉じ括弧境界を分け、既存名前解決へ接続した。元3回帰＋raw境界の新回帰は成功。
+- 新336コーパスは8raw名×6修飾×7経路。最初のcase40/T-t_>; macroでterminal1、生register modifierだけNative16/Root128だった。固定Nativeの独立str2listでT-F1=[128,252,16,128,107,49]、M-/A-は8、LinuxのD-はliteralを確認。既存Ex/Root双方が128を使っていたため、物理mappingの成功だけでは生値の誤りを検出できなかった。新Ex回帰は最初テストAPIの型でcompile101、その訂正後も実行101で差を再現。TのEx parse/display・Root配送を16へ修正した。Homeコーパスも意味上同じT入力をNative値16へ訂正し、SGR parameter9と全2640条件を維持する。最初の336入力/41全観測は保存し、削除や比較項目の省略はしない。candidate2を検証中。
+
+- candidate2/11744は同handle terminal0、全336状態・43register/71mark/raw register bytes・元file bytes一致。標準8gate13598は同handle terminal0、1942Rust/失敗0/ignore0。gate後のMain20/68850はterminal0で全frame/cursor/独立期待保存byte/exit0/全TTY復元が一致し、T-F1とT-t_>;のmacro putでも生modifier16を確認。新336/84165もterminal0。Main observer初版は実行前にSGRの修飾parameterを付ける形へ直し、gate時と最終snapshotのnon-doc差はこのPython observerだけ。Rust sourceのgate後変更はない。
+- gate後の旧特殊2628/9001、mapping591/68721、名前1372/93995、raw716/48264、query1122/23836、defaults1302/12550、設定625/17753、typed322/37474は同handle terminal0。旧Main特殊28/19591・Home45/37825・矢印33/45581も成功、mappingPTY47/53078は保存/復元成功。typedの最初の起動は誤ったscript名differential-set.pyでexit2、実際のdifferential-typed-options.pyを確認して実行したもので、テスト失敗の再試行ではない。logを保持。名前JSONを実行中に読んだ独立集計は途中書込でJSONDecodeErrorとなり、実検査の失敗やterminalとは扱わず同じhandleを回収した。
+- 最終Home2640/43319は実行中。元のT-名/SGR9を維持し、driver maskだけ128からNative16へ訂正した影響を全状態で検査する。source886/6runtimeはvalidation snapshotに固定。新規source2は恒久state/PTY observer。既存helper importの生成__pycache__はsourceへ混ぜず原物をarchive後に除く。
+- 次の文字modifier調査としてNative maparg12例を保存し、S-aはA、C-S-aは生modifier6+大文字A、M-S-aはmodifier8+Aと確認。これらの文字キー全体は今回のraw名/T特殊キーの修正へ成功を一般化せず、残件として継続する。g-prefix/keymodel・burst変更マーク・他TERM/Native UB10・set/map全体/M3-M5・最新clone全CI/性能/fuzzも未達。新規の人判断/見直し待ちはない。
+
+- 証跡の限界: 初回336の41状態とobserver原文は修正前に保存したが、そこで使った再build後driverの実行前SHA/copyは欠測。beforeのdriverは起点178343bのものであり、初回候補の実行物原本とは呼ばない。candidate2のsource/runtime完全snapshotも実行前には採っておらず、厳密な不変証拠はgate前と最終validationからのものに限定する。最終の全検査は実行前source886/6runtime固定で行っている。
+
+- 次項の独立再現: nnoremap <S-a> xの後にA/Escを送ると、固定Native本文bcに対し現driverはabc（両exit0）。実行前prediction/source/runtime digest、Native text/cursorとRoot全出力をnext-characterへ保存した。予測hitで、これは今回修正範囲外として放置する意図的差異ではなく、次に直す文字modifierの既知の不具合である。全goal完了を妨げる残件として維持する。
+
+- 最終Home2640/43319は同handle terminal0回収。全10群11654状態を確定した。audit25638は同handle terminal0/PARTIAL_MAPPING_KEY_LEXER_META/errors=[]で、source886/6runtime不変、新Main20と旧28/45/33の全frame/保存/exit0/復元、旧mapping47の保存/復元、元Home2640の入力保持（T maskだけ16へ訂正）とNative全状態不変を確認。新コーパス初回41のNative状態もfixture pathだけをcross-run正規化して不変。run内の全辞書とbyteは無加工で比較した。予測はhit、初回T記録miss/証跡欠測は消さない。
+- 新2Rust回帰、state336/実Main20の恒久2コーパスをCIへ接続した13fileの変更を文書と実行証拠へ対応付けた。テスト削除/ignore/allow/比較縮小/再試行による成功扱いはない。sh -nとdiff --checkも成功。未完了の文字modifier（S-aでNative bc対Root abcを再現済み）/その他入力/set-map全体、M3-M5、最新全CI/clean clone/release性能/fuzzを引き続き実装する。人待ちは既存CI/夜間/主要端末のみ、新規の判断/見直し待ちはない。

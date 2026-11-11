@@ -89,3 +89,5 @@ Visual小文字化の消費byte数・ASCII先頭byte書換とUTF8置換の区別
 `crates/rv-engine/src/terminal_key.rs` は固定Vim 8.2.3995のsrc/misc2.cのmodifier_keys_table(75変換)とhandle_x_keys、src/term.cのcheck_termcode/modifiers2keycodeの順序を参照する。ExのKEEP_X_KEYを保ちながらEngineとRootで変換を共有する。記録コード内LFのレジスタ行表現とputは同じVimの実観測で検証し、元ライセンスを `licenses/Vim.txt` に保持する。
 
 Home/End群のモード別動作は固定Vim 8.2.3995のsrc/normal.cのnv_home/nv_end/nv_goto、src/edit.cのins_home/ins_end/start_arrow_common、src/ex_getln.cのHome/EndおよびCtrl-B/E、src/ops.cのprep_redo呼出しを参照する。未マップキーの識別子と残modifierを保持してRustの既存motion/insert/command-lineへ適応し、元ライセンスを `licenses/Vim.txt` に保持する。
+
+mapのraw名に含む>の字句境界とT-修飾は、固定Vim 8.2.3995のmaparg/str2listと実PTYから検証した。setのoption-value境界を維持し、mappingはキー名の実際の閉じ括弧を使う。T-の記録バイト16をEx/Rootへ適用し、Nativeと同じ生register byteを保持する。

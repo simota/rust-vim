@@ -284,6 +284,9 @@ pub(super) fn execute_set(
     Ok(None)
 }
 
+pub(crate) fn mapping_key_name(text: &str) -> Option<(&str, &str)> {
+    terminal_codes::mapping_name(text)
+}
 pub(crate) fn mapping_special_key(editor: &mut Editor, name: &str) -> Option<rv_engine::Key> {
     terminal_codes::mapping_special(editor, name)
 }

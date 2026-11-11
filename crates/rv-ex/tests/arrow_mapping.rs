@@ -48,3 +48,52 @@ fn special_names_are_canonical_in_mapping_reports_and_raw_codes_load_conditional
     e.handle(Event::Key(Key::from_terminal_code(*b"zz", 8)));
     assert_eq!(e.buffer().text(), "Z");
 }
+
+#[test]
+fn raw_termcode_brackets_are_part_of_the_mapping_name() {
+    for name in [">;", ";>", ">>"] {
+        for prefix in ["", "M-", "C-S-"] {
+            let mut e = Editor::with_text("abc".into()).with_ex_handler(Rc::new(rv_ex::Executor));
+            e.execute_ex(&format!("set t_{name}=CODE"));
+            e.execute_ex(&format!("nnoremap <{prefix}t_{name}> iX<Esc>"));
+            let mask = match prefix {
+                "M-" => 8,
+                "C-S-" => 6,
+                _ => 0,
+            };
+            e.handle(Event::Key(Key::from_terminal_code(
+                [name.as_bytes()[0], name.as_bytes()[1]],
+                mask,
+            )));
+            assert_eq!(e.buffer().text(), "Xabc", "{prefix}t_{name}");
+            e.execute_ex(&format!("nunmap <{prefix}t_{name}>"));
+            assert_eq!(e.message(), None, "unmap {prefix}t_{name}");
+            e.execute_ex(&format!("nmap Q <{prefix}t_{name}>"));
+            e.execute_ex(&format!("nnoremap <{prefix}t_{name}> x"));
+            e.handle(Event::Key(Key::Char('Q')));
+            assert_eq!(e.buffer().text(), "abc", "rhs {prefix}t_{name}");
+        }
+    }
+}
+
+#[test]
+fn meta_mapping_uses_the_native_recorded_modifier_byte() {
+    let mut e = Editor::with_text("abc".into()).with_ex_handler(Rc::new(rv_ex::Executor));
+    e.execute_ex("nnoremap <T-F1> x");
+    for key in [
+        Key::Char('q'),
+        Key::Char('a'),
+        Key::from_terminal_code(*b"k1", 16),
+        Key::Char('q'),
+    ] {
+        e.handle(Event::Key(key));
+    }
+    assert_eq!(e.buffer().text(), "bc");
+    assert_eq!(
+        e.register(rv_engine::RegisterName::new('a').unwrap())
+            .unwrap()
+            .text
+            .to_bytes(),
+        &[128, 252, 16, 128, 107, 49]
+    );
+}
