@@ -1,6 +1,6 @@
 # 起動argumentの遅延読込
 
-状態: PARTIAL。基点2d4d8eb。Engineの準備済み行操作とLoad待機・再開を実装し、13件の局所テストと最終全8gate（1803Rust、失敗0/ignore0）を通した。RootのStartupはまだarm APIを呼ばないので、CLIで確認した6件の保存差は未修正。file MVPは未完了のままにする。
+状態: PARTIAL。基点508a263。Rootの読込/初期報告/ACKを統合し、新旧1820Rust/全8gateと通常PTY25の全画面・ACK・独立byteを検証済み。812hash/実entry41固定の最終27群は26成功/終了待ちobserver1失敗を全回収し、observerだけの修正後に影響する4群が全成功。他811hashは不変。初回失敗の未回収assertとrawを保持する。Directory NOTDONE・hard failureの再読込防止・取消/遅着通知を含む局所実装をcommitする。permissionのreadonly/W10と同じnormal内の失敗後入力、早期filename、Ex置換/readの最初の行操作等は残件で、file MVPと全goalは未完了。以下のEngine単位と次段試作は508a263時点の経緯として残す。
 
 ## 確認した契約
 

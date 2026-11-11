@@ -300,3 +300,273 @@ fn undo_in_configuration_keeps_the_created_empty_buffer_instead_of_reading_the_a
     assert!(source.is_complete());
     assert_eq!(editor.buffer().text(), "");
 }
+
+#[test]
+fn argument_loading_suspends_the_first_configured_insertion() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("argument");
+    std::fs::write(&path, b"abc\nnext\nlast\n").unwrap();
+    let mut editor = Editor::default().with_ex_handler(Rc::new(rv_ex::Executor));
+    let mut source = Startup::new(
+        "init.vim".into(),
+        rust_vim::config::parse_config(b"normal! iZ\x1bGx\nset ic\n"),
+        Some(path.clone()),
+    );
+    source.poll(&mut editor);
+    let effects = source.handle(&mut editor, Event::ContinueInput);
+    let request = effects
+        .iter()
+        .find_map(|effect| match effect {
+            Effect::LoadFile {
+                request,
+                path: target,
+            } if target == &path => Some(*request),
+            _ => None,
+        })
+        .expect("first configured mutation must read the argument");
+    assert_eq!(editor.buffer().text(), "");
+    assert!(!source.is_complete());
+    assert_eq!(editor.option("ic"), Some(&OptionValue::Bool(false)));
+    source.handle(
+        &mut editor,
+        Event::FileLoaded {
+            request,
+            result: rust_vim::fileio::load_file(&path),
+        },
+    );
+    assert!(source.is_complete());
+    assert_eq!(editor.buffer().text(), "Z\nnext\nast");
+    assert_eq!(editor.option("ic"), Some(&OptionValue::Bool(true)));
+    assert_eq!(editor.file_state().unwrap().path, path);
+}
+
+#[test]
+fn another_configured_normal_command_uses_the_loaded_argument_tail() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("argument");
+    std::fs::write(&path, b"abc\nnext\nlast\n").unwrap();
+    let mut editor = Editor::default().with_ex_handler(Rc::new(rv_ex::Executor));
+    let mut source = Startup::new(
+        "init.vim".into(),
+        rust_vim::config::parse_config(b"normal! iZ\nnormal! oY\n"),
+        Some(path.clone()),
+    );
+    source.poll(&mut editor);
+    let effects = source.handle(&mut editor, Event::ContinueInput);
+    let request = effects
+        .iter()
+        .find_map(|effect| match effect {
+            Effect::LoadFile { request, .. } => Some(*request),
+            _ => None,
+        })
+        .expect("first configured mutation must suspend before next source line");
+    source.handle(
+        &mut editor,
+        Event::FileLoaded {
+            request,
+            result: rust_vim::fileio::load_file(&path),
+        },
+    );
+    source.handle(&mut editor, Event::ContinueInput);
+    assert!(source.is_complete());
+    assert_eq!(editor.buffer().text(), "Z\nY\nnext\nlast");
+    assert_eq!(std::fs::read(&path).unwrap(), b"abc\nnext\nlast\n");
+}
+
+fn configured_argument(text: &[u8]) -> (Editor, Startup, tempfile::TempDir, PathBuf) {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("argument");
+    std::fs::write(&path, b"abc\nnext\nlast\nend\n").unwrap();
+    let mut editor = Editor::default().with_ex_handler(Rc::new(rv_ex::Executor));
+    editor.set_time(1000);
+    let mut source = Startup::new(
+        "init.vim".into(),
+        rust_vim::config::parse_config(text),
+        Some(path.clone()),
+    );
+    source.poll(&mut editor);
+    let effects = source.handle(&mut editor, Event::ContinueInput);
+    let request = effects
+        .iter()
+        .find_map(|effect| match effect {
+            Effect::LoadFile { request, .. } => Some(*request),
+            _ => None,
+        })
+        .expect("argument read");
+    source.handle(
+        &mut editor,
+        Event::FileLoaded {
+            request,
+            result: rust_vim::fileio::load_file(&path),
+        },
+    );
+    for _ in 0..8 {
+        if source.is_complete() {
+            break;
+        }
+        source.handle(&mut editor, Event::ContinueInput);
+    }
+    assert!(source.is_complete());
+    (editor, source, directory, path)
+}
+
+#[test]
+fn configured_argument_read_information_waits_for_startup_acknowledgement() {
+    let (mut editor, mut source, _directory, path) = configured_argument(b"normal! iZ\n");
+    assert!(editor.command_needs_response());
+    assert_eq!(
+        editor.history_output().unwrap().lines(),
+        [format!("\"{}\" 4L, 18B", path.display())]
+    );
+    source.handle(&mut editor, Event::Key(Key::Enter));
+    assert!(!editor.command_needs_response());
+    assert_eq!(editor.message(), None);
+    assert_eq!(editor.buffer().text(), "Z\nnext\nlast\nend");
+}
+
+#[test]
+fn empty_configured_insert_does_not_keep_later_file_information() {
+    let (editor, _source, _directory, _path) = configured_argument(b"normal! i\n");
+    assert!(!editor.command_needs_response());
+    assert_eq!(editor.message(), None);
+    assert_eq!(editor.buffer().text(), "abc\nnext\nlast\nend");
+}
+
+#[test]
+fn configured_undo_follows_file_information_and_survives_acknowledgement() {
+    let (mut editor, mut source, _directory, path) =
+        configured_argument(b"normal! iZ\nnormal! u\n");
+    let undo = "4 fewer lines; before #1  0 seconds ago";
+    assert_eq!(
+        editor.history_output().unwrap().lines(),
+        [format!("\"{}\" 4L, 18B{undo}", path.display())]
+    );
+    source.handle(&mut editor, Event::Key(Key::Enter));
+    assert_eq!(editor.message(), Some(undo));
+    assert!(editor.buffer().is_empty_buffer());
+}
+
+#[test]
+fn a_failed_startup_argument_read_is_not_retried_after_configuration() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("argument");
+    std::fs::write(&path, b"original\n").unwrap();
+    let mut editor = Editor::default().with_ex_handler(Rc::new(rv_ex::Executor));
+    let mut source = Startup::new(
+        "init.vim".into(),
+        rust_vim::config::parse_config(b"normal! iZ\nset ic\n"),
+        Some(path.clone()),
+    );
+    source.poll(&mut editor);
+    let effects = source.handle(&mut editor, Event::ContinueInput);
+    let request = effects
+        .iter()
+        .find_map(|effect| match effect {
+            Effect::LoadFile { request, .. } => Some(*request),
+            _ => None,
+        })
+        .unwrap();
+    let effects = source.handle(
+        &mut editor,
+        Event::FileLoaded {
+            request,
+            result: Err(rv_core::IoError("read failed".into())),
+        },
+    );
+    assert!(!effects.iter().any(|effect| matches!(
+        effect,
+        Effect::LoadFile { .. } | Effect::LoadFileConfigured { .. }
+    )));
+    assert!(source.is_complete());
+    assert_eq!(editor.buffer().text(), "");
+    assert_eq!(editor.option("ic"), Some(&OptionValue::Bool(true)));
+    assert_eq!(
+        editor.buffer_name_by_number(
+            editor
+                .buffer_number(
+                    editor
+                        .window(editor.active_window_id())
+                        .unwrap()
+                        .buffer_id()
+                )
+                .unwrap()
+        ),
+        Some(path.as_path())
+    );
+}
+
+#[test]
+fn interrupt_discards_the_prepared_argument_operation_and_late_notifications() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("argument");
+    std::fs::write(&path, b"abc\nnext\n").unwrap();
+    let mut editor = Editor::default().with_ex_handler(Rc::new(rv_ex::Executor));
+    let mut source = Startup::new(
+        "init.vim".into(),
+        rust_vim::config::parse_config(b"normal! iZ\nset ic\n"),
+        Some(path.clone()),
+    );
+    source.poll(&mut editor);
+    let first = source
+        .handle(&mut editor, Event::ContinueInput)
+        .iter()
+        .find_map(|effect| match effect {
+            Effect::LoadFile { request, .. } => Some(*request),
+            _ => None,
+        })
+        .unwrap();
+    let effects = source.handle(&mut editor, Event::Interrupt);
+    let second = effects
+        .iter()
+        .find_map(|effect| match effect {
+            Effect::LoadFile { request, .. } => Some(*request),
+            _ => None,
+        })
+        .expect("ordinary argument read after cancelled configuration");
+    assert_ne!(first, second);
+    source.handle(
+        &mut editor,
+        Event::StartupFileReadSkipped {
+            request: first,
+            diagnostic: "is a directory".into(),
+        },
+    );
+    source.handle(
+        &mut editor,
+        Event::FileLoaded {
+            request: first,
+            result: Ok(rv_core::Loaded {
+                text: "stale".into(),
+                options: Default::default(),
+                readonly: false,
+                recovery: None,
+                roundtrip_warning: false,
+                meta: None,
+            }),
+        },
+    );
+    assert_eq!(editor.buffer().text(), "");
+    assert!(!source.is_complete());
+    source.handle(
+        &mut editor,
+        Event::FileLoaded {
+            request: second,
+            result: rust_vim::fileio::load_file(&path),
+        },
+    );
+    assert!(source.is_complete());
+    assert_eq!(editor.buffer().text(), "abc\nnext");
+    assert_eq!(editor.option("ic"), Some(&OptionValue::Bool(false)));
+}
+
+#[test]
+fn an_os_interrupt_during_the_initial_acknowledgement_keeps_it_visible() {
+    let (mut editor, mut source, _directory, _path) = configured_argument(b"normal! iZ\n");
+    let lines = editor.history_output().unwrap().lines().to_vec();
+    source.handle(&mut editor, Event::Interrupt);
+    assert!(editor.command_needs_response());
+    assert_eq!(editor.history_output().unwrap().lines(), lines);
+    source.handle(&mut editor, Event::Key(Key::Enter));
+    assert!(!editor.command_needs_response());
+    assert_eq!(editor.buffer().text(), "Z\nnext\nlast\nend");
+}

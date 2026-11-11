@@ -26,6 +26,11 @@ def observe(label,native,initial,command,steps):
     assert process.poll() is None,(process.returncode,list(raw))
     assert time.monotonic()<end,list(raw)
     pump(.02)
+  def wait_exit():
+   end=time.monotonic()+10
+   while process.poll() is None:
+    assert time.monotonic()<end,list(raw)
+    pump(.02)
   try:
    wait(lambda: screen()['rows'][0]=='abcdef' and not termios.tcgetattr(slave)[3]&termios.ISIG)
    os.write(master,b':set noro\r');pump(.2);os.write(master,command);pump(.3)
@@ -38,12 +43,12 @@ def observe(label,native,initial,command,steps):
      if not changed:process.send_signal(signal.SIGWINCH)
     else:os.write(master,step)
     pump(.3);snapshots.append(screen())
-   os.write(master,(':wq! ++enc=utf-8 '+str(saved)+'\r').encode());wait(lambda:process.poll() is not None)
+   os.write(master,(':wq! ++enc=utf-8 '+str(saved)+'\r').encode());wait_exit()
    result={'label':label,'native':native,'snapshots':snapshots,'raw':list(raw),'geometry':geometry,'saved':list(saved.read_bytes()),'source':list(source.read_bytes()),'exit':process.wait(),'restored':termios.tcgetattr(slave)==before}
    assert bytes(result['saved'])==TEXT and bytes(result['source'])==TEXT and result['exit']==0 and result['restored']
    return result
   except BaseException:
-   ROOT.joinpath('target/command-line-wrap-resize-unexpected.json').write_text(json.dumps({'label':label,'native':native,'raw':list(raw),'geometry':geometry,'exit':process.poll()}));raise
+   ROOT.joinpath('target/command-line-wrap-resize-unexpected.json').write_text(json.dumps({'label':label,'native':native,'raw':list(raw),'geometry':geometry,'exit':process.poll(),'saved':list(saved.read_bytes()) if saved.is_file() else None,'source':list(source.read_bytes()),'restored':termios.tcgetattr(slave)==before}));raise
   finally:
    if process.poll() is None:process.kill();process.wait()
    os.close(master);os.close(slave)

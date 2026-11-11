@@ -187,6 +187,29 @@ fn render_history_output(editor: &Editor, frame: &mut Frame) {
     if cols == 0 || rows == 0 {
         return;
     }
+    if output.starts_on_blank_screen() {
+        *frame = Frame::new(cols, rows);
+        let prompt = output.wrapped_prompt(cols);
+        let count = output.shown() + prompt.len();
+        let start = count.saturating_sub(usize::from(rows));
+        for (row, line) in output.lines()[..output.shown()]
+            .iter()
+            .chain(prompt.iter())
+            .skip(start)
+            .enumerate()
+        {
+            render_history_line(frame, row as u16, line, editor.ambiwidth());
+        }
+        let column = prompt
+            .last()
+            .map_or(0, |line| editor.ambiwidth().width(line));
+        frame.set_cursor(Some((
+            column.min(usize::from(cols - 1)) as u16,
+            (count - start - 1) as u16,
+        )));
+        frame.set_cursor_base_style(Style::Normal);
+        return;
+    }
     let padding = output
         .minimum_scroll()
         .min(usize::from(rows - 1))

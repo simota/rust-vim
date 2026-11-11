@@ -46,6 +46,11 @@ impl Editor {
         }
     }
 
+    pub fn is_startup_argument_load(&self, request: RequestId) -> bool {
+        self.pending_load
+            .as_ref()
+            .is_some_and(|load| load.request == request && load.startup_insert.is_some())
+    }
     pub fn disarm_startup_argument(&mut self) {
         self.startup_argument = None;
     }
@@ -204,10 +209,24 @@ impl Editor {
         if self.message.is_none()
             && let Some(report) = report
         {
-            self.report_text_cursor_message(self.file_message_for_width(report));
-            self.edit_file_report = self.message.clone();
+            self.show_file_read_report(report);
         }
         self.drain_input()
+    }
+    pub fn take_file_read_report(&mut self) -> Option<String> {
+        self.file_read_report.take()
+    }
+    pub fn clear_file_report(&mut self) {
+        if self.edit_file_report_visible() {
+            self.message = None;
+        }
+        self.edit_file_report = None;
+    }
+    fn show_file_read_report(&mut self, report: String) {
+        let report = self.file_message_for_width(report);
+        self.file_read_report = Some(report.clone());
+        self.report_text_cursor_message(report);
+        self.edit_file_report = self.message.clone();
     }
     /// Rootが取得したHOMEを、表示するfile名の短縮に使う。
     pub fn set_home_directory(&mut self, home: Option<PathBuf>) {
@@ -656,11 +675,30 @@ impl Editor {
             }]
         }
     }
+    pub(super) fn finish_startup_read_skipped(
+        &mut self,
+        request: RequestId,
+        diagnostic: String,
+    ) -> Vec<Effect> {
+        if !self.is_startup_argument_load(request) {
+            return Vec::new();
+        }
+        let loaded = Loaded {
+            text: String::new().into(),
+            options: self.file_options(),
+            readonly: self.readonly(),
+            recovery: None,
+            roundtrip_warning: false,
+            meta: None,
+        };
+        self.finish_load(request, Ok(loaded), Some(true), Some(diagnostic))
+    }
     pub(super) fn finish_load(
         &mut self,
         request: RequestId,
         result: Result<Loaded, IoError>,
         empty_buffer: Option<bool>,
+        diagnostic: Option<String>,
     ) -> Vec<Effect> {
         if self
             .pending_load
@@ -697,6 +735,9 @@ impl Editor {
                             }
                         })
                         .unwrap_or_else(|| report_path.display().to_string());
+                    if let Some(diagnostic) = diagnostic {
+                        return format!("\"{name}\" {diagnostic}");
+                    }
                     let Some(meta) = loaded.meta.as_ref() else {
                         return format!("\"{name}\" [New]");
                     };
@@ -905,12 +946,14 @@ impl Editor {
                 if self.message.is_none()
                     && let Some(report) = edit_report
                 {
-                    self.report_text_cursor_message(self.file_message_for_width(report));
-                    self.edit_file_report = self.message.clone();
+                    self.show_file_read_report(report);
                 }
             }
             Err(error) => {
                 if pending.startup_insert.is_some() {
+                    self.buffer_names
+                        .entry(pending.buffer)
+                        .or_insert_with(|| pending.path.clone());
                     self.flush_generated_input();
                 }
                 self.message = Some(error.0);

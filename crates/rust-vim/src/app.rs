@@ -419,6 +419,7 @@ pub fn run(
         input_needed: true,
         message_signals: Default::default(),
         signal_as_escape: true,
+        ignore_startup_signal: false,
         signal_event: false,
     });
     input.borrow_mut().message_signals.sync(true)?;
@@ -442,7 +443,29 @@ pub fn run(
     let prepared = crate::shell::PreparedFilters::default();
     let preparations = RefCell::new(crate::preparation::PreparationTasks::default());
     let submit = |effect, editor: &mut Editor| {
-        if let Effect::PrepareFilter { request, filter } = effect {
+        let startup_load = match &effect {
+            Effect::LoadFile { request, .. } | Effect::LoadFileConfigured { request, .. } => {
+                editor.is_startup_argument_load(*request)
+            }
+            _ => false,
+        };
+        if startup_load {
+            let (request, path, options) = match effect {
+                Effect::LoadFile { request, path } => (request, path, Default::default()),
+                Effect::LoadFileConfigured {
+                    request,
+                    path,
+                    options,
+                } => (request, path, options),
+                _ => unreachable!("startup load effect"),
+            };
+            spawn_worker(&sender, move || {
+                Ok(crate::fileio::load_startup_argument_event(
+                    request, &path, options,
+                ))
+            });
+            false
+        } else if let Effect::PrepareFilter { request, filter } = effect {
             let result = (|| {
                 let (cols, rows) = rv_tui::size()?;
                 let mut frame = Frame::new(cols, rows);
@@ -754,6 +777,7 @@ struct InputReader {
     input_needed: bool,
     message_signals: crate::message_signals::MessageSignals,
     signal_as_escape: bool,
+    ignore_startup_signal: bool,
     signal_event: bool,
 }
 impl InputReader {
@@ -767,6 +791,9 @@ impl InputReader {
             self.typeahead.settle(editor);
         }
         self.signal_as_escape = editor.history_output().is_some_and(|output| output.more());
+        self.ignore_startup_signal = editor
+            .history_output()
+            .is_some_and(|output| output.starts_on_blank_screen() && !output.more());
         self.input_needed = editor.input_buffer_needs_key();
         self.state.refresh(editor);
     }
@@ -845,8 +872,11 @@ impl InputReader {
         }
         Ok(())
     }
+    fn take_interrupt_signal(&self) -> bool {
+        self.message_signals.take() && !self.ignore_startup_signal
+    }
     fn fill_ui(&mut self, wait: Option<Duration>, interrupts: bool) -> io::Result<(bool, bool)> {
-        let maximum = if self.message_signals.pending() {
+        let maximum = if self.message_signals.pending() && !self.ignore_startup_signal {
             4096
         } else {
             4096usize.saturating_sub(self.typeahead.ui.len())
@@ -856,7 +886,7 @@ impl InputReader {
         }
         match self.raw.read_packet(wait, maximum) {
             Ok(RawRead::Bytes(bytes)) => {
-                if self.message_signals.take() {
+                if self.take_interrupt_signal() {
                     self.interrupt_packet(true)?;
                     return Ok((true, false));
                 }
@@ -884,7 +914,7 @@ impl InputReader {
         let decoded = self.state.has_ready()
             || !self.readonly_typeahead.is_empty()
             || !self.typeahead.ui.is_empty();
-        if (decoded || (buffered && runnable)) && self.message_signals.take() {
+        if (decoded || (buffered && runnable)) && self.take_interrupt_signal() {
             self.interrupt_packet(true)?;
             return Ok(true);
         }
@@ -1502,6 +1532,7 @@ mod raw_tests {
             input_needed: true,
             message_signals: Default::default(),
             signal_as_escape: true,
+            ignore_startup_signal: false,
             signal_event: false,
         };
         peer.write_all(&[0xc3]).unwrap();
@@ -1534,6 +1565,7 @@ mod input_fairness_tests {
             input_needed: true,
             message_signals: Default::default(),
             signal_as_escape: true,
+            ignore_startup_signal: false,
             signal_event: false,
         });
         let (sender, receiver) = mpsc::channel();
@@ -1566,6 +1598,7 @@ mod shell_resume_tests {
             input_needed: true,
             message_signals: Default::default(),
             signal_as_escape: true,
+            ignore_startup_signal: false,
             signal_event: false,
         };
         reader.state.push(b":wq\r");
@@ -1611,6 +1644,7 @@ mod readonly_typeahead_tests {
                 input_needed: true,
                 message_signals: Default::default(),
                 signal_as_escape: true,
+                ignore_startup_signal: false,
                 signal_event: false,
             };
             peer.write_all(b"Z\x1b").unwrap();
@@ -1646,6 +1680,7 @@ mod readonly_typeahead_tests {
             input_needed: true,
             message_signals: Default::default(),
             signal_as_escape: true,
+            ignore_startup_signal: false,
             signal_event: false,
         };
         peer.write_all(b"j\x03x").unwrap();
@@ -1673,6 +1708,7 @@ mod readonly_typeahead_tests {
                 input_needed: true,
                 message_signals: Default::default(),
                 signal_as_escape: true,
+                ignore_startup_signal: false,
                 signal_event: false,
             };
             peer.write_all(sequence).unwrap();
@@ -1695,6 +1731,7 @@ mod readonly_typeahead_tests {
             input_needed: true,
             message_signals: Default::default(),
             signal_as_escape: true,
+            ignore_startup_signal: false,
             signal_event: false,
         };
         peer.write_all(&[0xc3]).unwrap();
@@ -1735,6 +1772,7 @@ mod packet_interrupt_tests {
                         input_needed: true,
                         message_signals: Default::default(),
                         signal_as_escape: true,
+                        ignore_startup_signal: false,
                         signal_event: false,
                     };
                     peer.write_all(&[prefix, code, suffix].concat()).unwrap();
@@ -1767,8 +1805,23 @@ pub(crate) mod raw_packet_queue_tests {
             input_needed: true,
             message_signals: Default::default(),
             signal_as_escape: true,
+            ignore_startup_signal: false,
             signal_event: false,
         }
+    }
+    pub(crate) fn verify_startup_signal_wait() {
+        let (source, mut peer) = UnixStream::pair().unwrap();
+        let mut reader = reader(source);
+        let mut editor = Editor::default();
+        editor.show_startup_output(vec!["file information".into()], None);
+        reader.refresh(&mut editor);
+        reader.message_signals.sync(true).unwrap();
+        // SAFETY: this isolated test owns the SIGINT handler; no other test runs here.
+        assert_eq!(unsafe { libc::raise(libc::SIGINT) }, 0);
+        peer.write_all(b"\r").unwrap();
+        assert!(reader.read(Some(Duration::ZERO)).unwrap());
+        assert_eq!(reader.key(), Some(Event::Key(Key::Enter)));
+        assert!(!reader.message_signals.pending());
     }
     pub(crate) fn verify_os_signal_input() {
         let (source, mut peer) = UnixStream::pair().unwrap();
@@ -2024,6 +2077,7 @@ mod generated_typeahead_tests {
             input_needed: true,
             message_signals: Default::default(),
             signal_as_escape: true,
+            ignore_startup_signal: false,
             signal_event: false,
         };
         let mut editor = Editor::with_text("a".repeat(1000));

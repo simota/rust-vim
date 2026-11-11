@@ -12,6 +12,9 @@ pub struct Startup {
     file: Option<PathBuf>,
     opening_file: bool,
     complete: bool,
+    initial_command_line_generation: Option<u64>,
+    read_report: Option<String>,
+    kept_message: Option<String>,
     held_input: VecDeque<Event>,
 }
 impl Startup {
@@ -25,6 +28,9 @@ impl Startup {
             file,
             opening_file: false,
             complete: false,
+            initial_command_line_generation: None,
+            read_report: None,
+            kept_message: None,
             held_input: VecDeque::new(),
         }
     }
@@ -32,6 +38,13 @@ impl Startup {
         self.complete
     }
     fn capture_message(&mut self, editor: &Editor) {
+        if self.active_line.is_some()
+            && self.read_report.is_some()
+            && editor.history_message_keeps_text_cursor()
+        {
+            self.kept_message = editor.message().map(str::to_owned);
+            return;
+        }
         if self.active_line.is_some()
             && (!editor.command_is_pending() || editor.command_needs_response())
             && !editor.edit_file_report_visible()
@@ -44,6 +57,23 @@ impl Startup {
     pub fn poll(&mut self, editor: &mut Editor) -> Vec<Effect> {
         if self.complete {
             return Vec::new();
+        }
+        if self.initial_command_line_generation.is_none() {
+            self.initial_command_line_generation = Some(editor.command_line_redraw_generation());
+            if let Some(path) = self.file.as_ref() {
+                editor.arm_startup_argument(path.clone());
+            }
+        }
+        if let Some(report) = editor.take_file_read_report() {
+            if !self.opening_file {
+                self.read_report = Some(report);
+                self.kept_message = None;
+            } else if self.reports.is_empty()
+                && self.initial_command_line_generation
+                    != Some(editor.command_line_redraw_generation())
+            {
+                editor.clear_file_report();
+            }
         }
         self.capture_message(editor);
         if editor.command_is_pending() {
@@ -72,6 +102,7 @@ impl Startup {
                     effects.extend(next);
                     self.capture_message(editor);
                     if quit {
+                        editor.disarm_startup_argument();
                         self.complete = true;
                         return effects;
                     }
@@ -80,6 +111,7 @@ impl Startup {
                     }
                 }
                 None => {
+                    editor.disarm_startup_argument();
                     if let Some(path) = self.file.take() {
                         let buffer = editor
                             .window(editor.active_window_id())
@@ -118,7 +150,18 @@ impl Startup {
                         self.opening_file = false;
                     }
                     self.complete = true;
-                    editor.show_output(std::mem::take(&mut self.reports));
+                    if let Some(mut report) = self.read_report.take() {
+                        if let Some(kept) = self.kept_message.as_ref() {
+                            report.push_str(kept);
+                        }
+                        self.reports.insert(0, report);
+                        editor.show_startup_output(
+                            std::mem::take(&mut self.reports),
+                            self.kept_message.take(),
+                        );
+                    } else {
+                        editor.show_output(std::mem::take(&mut self.reports));
+                    }
                     effects.extend(self.release_input(editor));
                     return effects;
                 }
@@ -127,9 +170,40 @@ impl Startup {
         effects.push(Effect::ContinueInput);
         effects
     }
+    fn resolve_missing_argument(&self, editor: &mut Editor, effects: Vec<Effect>) -> Vec<Effect> {
+        let mut result = Vec::new();
+        for effect in effects {
+            let load = match &effect {
+                Effect::LoadFile { request, path } => Some((*request, path, Default::default())),
+                Effect::LoadFileConfigured {
+                    request,
+                    path,
+                    options,
+                } => Some((*request, path, options.clone())),
+                _ => None,
+            };
+            if let Some((request, path, options)) = load
+                && editor.is_startup_argument_load(request)
+                && let Some(loaded) = crate::fileio::missing_startup_file(path, options)
+            {
+                result.extend(editor.handle(Event::FileLoadedConfigured {
+                    request,
+                    result: Ok(loaded),
+                    empty_buffer: true,
+                }));
+            } else {
+                result.push(effect);
+            }
+        }
+        result
+    }
     fn release_input(&mut self, editor: &mut Editor) -> Vec<Effect> {
         let mut effects = Vec::new();
-        while !editor.command_needs_response() {
+        while !editor.command_needs_response()
+            || editor
+                .history_output()
+                .is_some_and(|output| output.starts_on_blank_screen())
+        {
             let Some(event) = self.held_input.pop_front() else {
                 break;
             };
@@ -141,11 +215,20 @@ impl Startup {
         effects
     }
     pub fn handle(&mut self, editor: &mut Editor, event: Event) -> Vec<Effect> {
+        if self.complete
+            && event == Event::Interrupt
+            && editor
+                .history_output()
+                .is_some_and(|output| output.starts_on_blank_screen() && !output.more())
+        {
+            return Vec::new();
+        }
         if !self.complete {
             match event {
                 Event::Interrupt
                 | Event::TerminalKey(Key::Char('\x03'))
                 | Event::Key(Key::Char('\x03')) => {
+                    editor.cancel_startup_argument();
                     self.entries.clear();
                     if let Some(line) = self.active_line {
                         self.reports.push(format!(
@@ -161,8 +244,10 @@ impl Startup {
                 _ => {}
             }
         }
-        let mut effects = editor.handle(event);
+        let next = editor.handle(event);
+        let mut effects = self.resolve_missing_argument(editor, next);
         if effects.contains(&Effect::Quit) {
+            editor.disarm_startup_argument();
             self.complete = true;
             return effects;
         }

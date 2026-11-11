@@ -229,6 +229,10 @@ pub enum Event {
         result: Result<rv_core::Loaded, rv_core::IoError>,
         empty_buffer: bool,
     },
+    StartupFileReadSkipped {
+        request: RequestId,
+        diagnostic: String,
+    },
     FileReadInitialized {
         request: RequestId,
         format: rv_core::FileFormat,
@@ -372,6 +376,7 @@ pub struct Editor {
     filter_text_cursor_message: Option<String>,
     text_cursor_message: Option<String>,
     edit_file_report: Option<String>,
+    file_read_report: Option<String>,
     home_directory: Option<std::path::PathBuf>,
     startup_file_report_name: Option<std::path::PathBuf>,
     last_shell_command: Option<std::ffi::OsString>,
@@ -504,6 +509,7 @@ impl Default for Editor {
             filter_text_cursor_message: None,
             text_cursor_message: None,
             edit_file_report: None,
+            file_read_report: None,
             home_directory: None,
             startup_file_report_name: None,
             last_shell_command: None,
@@ -859,7 +865,11 @@ impl Editor {
             Event::ClipboardWritten { request, result } => {
                 self.finish_clipboard_write(request, result)
             }
-            Event::FileLoaded { request, result } => self.finish_load(request, result, None),
+            Event::FileLoaded { request, result } => self.finish_load(request, result, None, None),
+            Event::StartupFileReadSkipped {
+                request,
+                diagnostic,
+            } => self.finish_startup_read_skipped(request, diagnostic),
             Event::FileReadInitialized { request, format } => {
                 self.initialize_file_read(request, format);
                 Vec::new()
@@ -872,7 +882,7 @@ impl Editor {
                 request,
                 result,
                 empty_buffer,
-            } => self.finish_load(request, result, Some(empty_buffer)),
+            } => self.finish_load(request, result, Some(empty_buffer), None),
             Event::OptionExpanded { request, result } => {
                 self.finish_option_expansion(request, result)
             }

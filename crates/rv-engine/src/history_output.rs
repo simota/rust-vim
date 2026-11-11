@@ -48,6 +48,8 @@ pub enum HistoryScreenChange {
 
 pub struct HistoryOutput {
     display_identity: Rc<()>,
+    starts_on_blank_screen: bool,
+    kept_startup_message: Option<String>,
     pub(super) reuse_read_screen: bool,
     pub(super) command_line_scroll: usize,
     pub(super) background: HistoryBackground,
@@ -66,6 +68,9 @@ pub struct HistoryOutput {
     ambiwidth: crate::Ambiwidth,
 }
 impl HistoryOutput {
+    pub fn starts_on_blank_screen(&self) -> bool {
+        self.starts_on_blank_screen
+    }
     pub fn display_identity(&self) -> Weak<()> {
         Rc::downgrade(&self.display_identity)
     }
@@ -93,6 +98,9 @@ impl HistoryOutput {
         } else {
             "-- More --"
         }
+    }
+    pub fn wrapped_prompt(&self, columns: u16) -> Vec<String> {
+        Self::wrap(&[self.prompt().into()], columns, self.ambiwidth)
     }
     pub fn shown(&self) -> usize {
         self.shown
@@ -178,6 +186,8 @@ impl HistoryOutput {
         let shown = wrapped.len().min(page_end);
         Self {
             display_identity: Rc::new(()),
+            starts_on_blank_screen: false,
+            kept_startup_message: None,
             reuse_read_screen: false,
             command_line_scroll: 0,
             background,
@@ -370,6 +380,14 @@ impl Editor {
             });
         }
         true
+    }
+    /// 初期画面の描画前に出た情報を、空の画面上で確認する。
+    pub fn show_startup_output(&mut self, lines: Vec<String>, kept_message: Option<String>) {
+        self.show_output(lines);
+        if let Some(output) = self.history_output.as_mut() {
+            output.starts_on_blank_screen = true;
+            output.kept_startup_message = kept_message;
+        }
     }
     pub fn show_output(&mut self, lines: Vec<String>) {
         self.show_output_with_newlines(lines, false);
@@ -740,6 +758,14 @@ impl Editor {
             return Vec::new();
         }
         self.history_restore_viewport = Some(output.background.viewport);
+        if output.starts_on_blank_screen {
+            if let Some(message) = output.kept_startup_message.take() {
+                self.report_text_cursor_message(message);
+            } else {
+                self.clear_file_report();
+                self.message = None;
+            }
+        }
         self.command_line_echo = None;
         if matches!(
             key,

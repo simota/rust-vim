@@ -132,5 +132,6 @@ mod tests {
         crate::app::raw_packet_queue_tests::verify_generated_signal_timer();
         crate::preparation::tests::verify_os_signal_checkpoint();
         crate::resize_signals::tests::verify_os_resize();
+        crate::app::raw_packet_queue_tests::verify_startup_signal_wait();
     }
 }

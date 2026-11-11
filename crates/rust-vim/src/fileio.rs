@@ -589,6 +589,57 @@ pub fn file_read_initial_format(
     }
     Some(options.format.unwrap_or(FileFormat::Unix))
 }
+fn empty_loaded_file(overrides: rv_engine::FileIoOptions) -> (rv_core::Loaded, bool) {
+    (
+        rv_core::Loaded {
+            readonly: false,
+            text: String::new().into(),
+            recovery: None,
+            options: FileOptions {
+                format: overrides.format.unwrap_or(FileFormat::Unix),
+                encoding: overrides.encoding.clone().unwrap_or(Encoding::Internal),
+                ..FileOptions::default()
+            },
+            roundtrip_warning: false,
+            meta: None,
+        },
+        true,
+    )
+}
+pub(crate) fn missing_startup_file(
+    path: &std::path::Path,
+    options: rv_engine::FileIoOptions,
+) -> Option<rv_core::Loaded> {
+    let error = std::fs::metadata(path).err()?;
+    if error.kind() != std::io::ErrorKind::NotFound || recovery::has_candidate(path).ok()? {
+        return None;
+    }
+    Some(empty_loaded_file(options).0)
+}
+// TODO(agent): DEFERRED — permission失敗のreadonly/W10と後続入力の所有を実装・検証する。
+pub(crate) fn load_startup_argument_event(
+    request: rv_engine::RequestId,
+    path: &std::path::Path,
+    options: rv_engine::FileIoOptions,
+) -> rv_engine::Event {
+    if std::fs::metadata(path).is_ok_and(|meta| meta.is_dir())
+        && matches!(recovery::has_candidate(path), Ok(false))
+    {
+        return rv_engine::Event::StartupFileReadSkipped {
+            request,
+            diagnostic: "is a directory".into(),
+        };
+    }
+    let (result, empty_buffer) = match load_file_configured_state(path, options) {
+        Ok((loaded, empty)) => (Ok(loaded), empty),
+        Err(error) => (Err(error), false),
+    };
+    rv_engine::Event::FileLoadedConfigured {
+        request,
+        result,
+        empty_buffer,
+    }
+}
 pub fn load_file_configured_state(
     path: &std::path::Path,
     overrides: rv_engine::FileIoOptions,
@@ -615,21 +666,7 @@ pub fn load_file_configured_state(
         let mut file = match std::fs::File::open(path) {
             Ok(file) => file,
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-                return Ok((
-                    rv_core::Loaded {
-                        readonly: false,
-                        text: String::new().into(),
-                        recovery: None,
-                        options: FileOptions {
-                            format: overrides.format.unwrap_or(FileFormat::Unix),
-                            encoding: overrides.encoding.clone().unwrap_or(Encoding::Internal),
-                            ..FileOptions::default()
-                        },
-                        roundtrip_warning: false,
-                        meta: None,
-                    },
-                    true,
-                ));
+                return Ok(empty_loaded_file(overrides));
             }
             Err(error) => return Err(error),
         };
@@ -681,4 +718,56 @@ fn file_readonly(path: &std::path::Path, metadata: &std::fs::Metadata) -> bool {
         .expect("an opened file path cannot contain NUL");
     // SAFETY: path is a live NUL-terminated string. access only reads it.
     unsafe { libc::access(path.as_ptr(), libc::W_OK) != 0 }
+}
+
+#[cfg(test)]
+mod startup_read_tests {
+    use super::*;
+    use rv_engine::{Event, FileIoOptions, RequestId};
+    use std::os::unix::{ffi::OsStrExt, fs::PermissionsExt};
+
+    #[test]
+    fn directory_read_is_skipped_with_a_diagnostic() {
+        let root = tempfile::tempdir().unwrap();
+        assert!(matches!(
+            load_startup_argument_event(RequestId(7), root.path(), FileIoOptions::default()),
+            Event::StartupFileReadSkipped {
+                request: RequestId(7),
+                ..
+            }
+        ));
+    }
+    #[test]
+    fn directory_read_does_not_bypass_a_recovery_candidate() {
+        let root = tempfile::tempdir().unwrap();
+        let path = root.path().join("argument");
+        std::fs::create_dir(&path).unwrap();
+        let backup = tempfile::Builder::new()
+            .prefix(".rust-vim-backup-")
+            .permissions(std::fs::Permissions::from_mode(0o700))
+            .tempdir_in(root.path())
+            .unwrap();
+        std::fs::write(backup.path().join("target"), path.as_os_str().as_bytes()).unwrap();
+        std::fs::write(backup.path().join("ready"), b"").unwrap();
+        assert!(matches!(
+            load_startup_argument_event(RequestId(7), &path, FileIoOptions::default()),
+            Event::FileLoadedConfigured { result: Err(_), .. }
+        ));
+    }
+    #[test]
+    fn a_regular_startup_argument_still_uses_the_configured_reader() {
+        let root = tempfile::tempdir().unwrap();
+        let path = root.path().join("argument");
+        std::fs::write(&path, b"abc\n").unwrap();
+        let Event::FileLoadedConfigured {
+            result: Ok(loaded),
+            empty_buffer,
+            ..
+        } = load_startup_argument_event(RequestId(7), &path, FileIoOptions::default())
+        else {
+            panic!("regular read");
+        };
+        assert_eq!(loaded.text.as_str(), "abc");
+        assert!(!empty_buffer);
+    }
 }

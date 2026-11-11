@@ -239,3 +239,32 @@ fn native_startup_cursor_and_line_operations_are_preserved() {
         assert!(!editor.command_is_pending(), "{body:?}");
     }
 }
+
+#[test]
+fn a_skipped_directory_read_keeps_the_prepared_insertion_and_its_diagnostic() {
+    let (mut editor, request) = begin("iZ");
+    editor.handle(Event::StartupFileReadSkipped {
+        request,
+        diagnostic: "is a directory".into(),
+    });
+    assert_eq!(editor.buffer().text(), "Z");
+    assert_eq!(editor.message(), Some("\"argument\" is a directory"));
+    assert!(!editor.command_is_pending());
+}
+
+#[test]
+fn a_stale_skipped_read_cannot_consume_the_pending_operation() {
+    let (mut editor, request) = begin("oZ");
+    editor.handle(Event::StartupFileReadSkipped {
+        request: RequestId(request.0 + 1),
+        diagnostic: "is a directory".into(),
+    });
+    assert_eq!(editor.buffer().text(), "");
+    assert!(editor.command_is_pending());
+    editor.handle(Event::StartupFileReadSkipped {
+        request,
+        diagnostic: "is a directory".into(),
+    });
+    assert_eq!(editor.buffer().text(), "\nZ");
+    assert!(!editor.command_is_pending());
+}

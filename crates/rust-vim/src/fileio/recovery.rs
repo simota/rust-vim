@@ -143,10 +143,13 @@ fn read_backup(directory: &Path, target: &Path) -> io::Result<Backup> {
         bytes,
     })
 }
-pub(super) fn find(path: &Path) -> io::Result<Option<(RecoveryInfo, Vec<u8>)>> {
+fn visit_candidates(
+    path: &Path,
+    mut visit: impl FnMut(&Path, &Path) -> io::Result<bool>,
+) -> io::Result<()> {
     let target = match resolve(path, 0) {
         Ok(target) => target,
-        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
         Err(error) => return Err(error),
     };
     let temp = std::env::temp_dir();
@@ -154,7 +157,6 @@ pub(super) fn find(path: &Path) -> io::Result<Option<(RecoveryInfo, Vec<u8>)>> {
     if !roots.contains(&temp) {
         roots.push(temp);
     }
-    let mut found = None;
     let owner = fs::metadata("/proc/self")?.uid();
     for root in roots {
         for entry in fs::read_dir(root)? {
@@ -196,22 +198,40 @@ pub(super) fn find(path: &Path) -> io::Result<Option<(RecoveryInfo, Vec<u8>)>> {
                     directory.join("original").display()
                 )));
             }
-            let backup = read_backup(&directory, &target)
-                .map_err(|error| io::Error::other(format!("{}: {error}", directory.display())))?;
-            if found.is_some() {
-                return Err(io::Error::other(
-                    "複数の保存バックアップがあります。復元元を特定できません",
-                ));
+            if visit(&directory, &target)? {
+                return Ok(());
             }
-            found = Some((
-                RecoveryInfo {
-                    backup: directory,
-                    expected: file_meta(&fs::metadata(&target)?),
-                },
-                backup.bytes,
-            ));
         }
     }
+    Ok(())
+}
+pub(super) fn has_candidate(path: &Path) -> io::Result<bool> {
+    let mut found = false;
+    visit_candidates(path, |_, _| {
+        found = true;
+        Ok(true)
+    })?;
+    Ok(found)
+}
+pub(super) fn find(path: &Path) -> io::Result<Option<(RecoveryInfo, Vec<u8>)>> {
+    let mut found = None;
+    visit_candidates(path, |directory, target| {
+        let backup = read_backup(directory, target)
+            .map_err(|error| io::Error::other(format!("{}: {error}", directory.display())))?;
+        if found.is_some() {
+            return Err(io::Error::other(
+                "複数の保存バックアップがあります。復元元を特定できません",
+            ));
+        }
+        found = Some((
+            RecoveryInfo {
+                backup: directory.to_owned(),
+                expected: file_meta(&fs::metadata(target)?),
+            },
+            backup.bytes,
+        ));
+        Ok(false)
+    })?;
     Ok(found)
 }
 pub fn recover_file(
@@ -260,4 +280,25 @@ pub fn recover_file_with_hook(
     };
     let mut restore = restore;
     restore().map_err(|error| IoError(format!("{}: {error}", path.display())))
+}
+
+#[cfg(test)]
+mod candidate_tests {
+    use super::*;
+
+    #[test]
+    fn a_candidate_can_be_detected_without_opening_original_data() {
+        let root = tempfile::tempdir().unwrap();
+        let target = root.path().join("argument");
+        let backup = tempfile::Builder::new()
+            .prefix(".rust-vim-backup-")
+            .permissions(fs::Permissions::from_mode(0o700))
+            .tempdir_in(root.path())
+            .unwrap();
+        fs::write(backup.path().join("target"), target.as_os_str().as_bytes()).unwrap();
+        fs::write(backup.path().join("ready"), b"").unwrap();
+        fs::create_dir(backup.path().join("original")).unwrap();
+        assert!(has_candidate(&target).unwrap());
+        assert!(find(&target).is_err());
+    }
 }
