@@ -25,16 +25,14 @@
 | MVPコマンド | 既存の入口 | 次に必要な証拠 |
 | --- | --- | --- |
 | `:s` | differential-substitute.py / differential-replacement-history.py / differential-substitute-confirm.py | 前段で963/126/480成功。区切り・履歴の残件とNative UB10を解決し、全体を再検証 |
-| `:g`, `:v` | differential-global.py | 969件の生成形から両コマンドの件数を分離し、全状態/byteを再検証 |
-| `:normal` | differential-ex-normal.py | 1288件の全入力キュー/範囲/undo比較を再検証 |
-| `:earlier`, `:later` | differential-ex-history.py / differential-ex-history-time.py | 数値/保存単位/時刻の件数をコマンド別に確認して再実行 |
+| `:earlier`, `:later`の時刻指定 | differential-ex-history-time.py | 数値/保存単位は下記で監査。時刻指定の最新再実行は未検証 |
 | `:undolist` | differential-undolist.py / pty-ex-history.py | 全状態と一覧表示を区別して再検証 |
 | `:set` | differential-typed-options.py / differential-scoped-options.py / pty-ex.py | 値袋/照会/失敗と実Ex入口の全状態を区別して再検証 |
-| `:map`系 | differential-mapping.py / pty-mapping.py / pty-silent-mapping.py | mode別map/noremap/unmap/mapclear各5件の生成を確認。照会/特殊キー/表示の残件を含めて再検証 |
+| `:map`系の照会/表示等 | differential-mapping.py / pty-mapping.py / pty-silent-mapping.py | 下記で32形各5件の下限を確認。照会/特殊キー/表示の残実装と実端末比較は別途継続 |
 | `:!` | differential-shell-command-argv.py / pty-shell.py | argv比較だけでなく実TTY/子入力/割込/復帰・保存を再検証 |
 | `:b`, `:sp`, `:vs`, `:tabnew` | rv-exのparser tests | M3は解析だけ。実体の差分成功には数えず、M4で検証 |
 
-総数514だけでは各MVPコマンドの下限を証明できないため、チェックリストの「Exコマンドの差分コーパス」とM3通過条件は未完了のまま保持する。`:q`/`:wq`は下記の追加検証で下限を確認した。次は`:g`/`:v`と`:normal`の各コマンドの件数・比較範囲を監査し、未完了の置換/設定等の実装も継続する。置換の残件も継続し、未検証の全交差を新たに完了条件へ追加することはしない。
+総数514だけでは各MVPコマンドの下限を証明できないため、チェックリストの「Exコマンドの差分コーパス」とM3通過条件は未完了のまま保持する。`:q`/`:wq`は下記の追加検証で下限を確認した。`:g`/`:v`と`:normal`の下限は下記で確認した。残るundolist/set/外部コマンドの監査と、未完了の置換/設定等の実装を継続する。置換の残件も継続し、未検証の全交差を新たに完了条件へ追加することはしない。
 
 ## 証跡
 
@@ -50,3 +48,29 @@ quit31は受理14/拒否17。0/1/current/last/offset・正count/巨大count・�
 PTYは終了・保存byte・拒否時の継続停止・全TTY属性を比較し、全register/mark・全frame・エラー文面の完全一致を証明しない。既存の設計上のLatin1拒否1条件も別の期待のまま維持する。最新全MVP/CIの成功へ広げず、M3の各コマンド監査は継続する。複数windowの選択はM4、逆順rangeの対話確認は未検証である。
 
 追加検証のsource/runtime/SHA・原126と最終157のログ・終了値・Native sourceと探索結果は`/tmp/rust-vim-ex-exit-79cedcc/`へ保存した。実行中runtimeと文書以外のsourceは不変。元observerは成功時の全raw/各fixtureの状態を永続保存しないため、157条件の全rawを保存したとは扱わない。
+
+
+## global/Normal/マッピング/履歴（基点3604e40）
+
+2026-11-11開始、11-12まで継続。既存4群の入力は変更せず、生成値とコマンド別下限を監査した。
+
+| 対象 | fixture総数 | コマンド別の保守的下限 | 比較する状態とファイル |
+| --- | ---: | --- | --- |
+| global | 969 | `g`/`global`各144で合計288、`v`/`vglobal`各144で合計288。`g!`144は別枠 | 本文/cursor/43register/71mark、実source bytes |
+| Normal | 1288 | `normal`/`norm`/`normal!`/`norm!`各297で合計1188 | 同上 |
+| mapping | 591 | 空/n/v/x/o/i/cの7prefix×map/noremap/unmap/mapclear、bang4形の計32形について各5 | 同上と補助file bags、Native observer終了値/全TTY復元 |
+| earlier/later | 490 | `earlier`366、`later`238。両方を含むfixtureは重複するため合算しない | 本文/cursor/43register/71mark、実source bytes、Native observer終了値/全TTY復元 |
+
+global/Normal/mapping初回はterminal0、履歴初回は4差でterminal1。履歴の観測完了待ち修正後の490と、既定falseのmapping591もterminal0で成功し、4群3338状態と実file bytesが一致した。
+
+globalの先頭720の綴りを抽出して各144を確認した。後段81はglobalを使わないVisual対照であり、969全てをg/vの下限へ加算しない。Normalの先頭1188は実際に内側のEx normalを呼ぶ行列で、後段のNormal wrapperだけのcaseを下限から除外した。SourceのNormal wrapperと、その後にTypedで送るundo/redoの境界も元のまま維持する。
+
+mappingの各5件はfixtureのcommand metadataを分類し、生成コードも確認した。履歴は各fixtureの入力に含まれる正式名を数え、同じfixture内で何度も実行しても1件とする。件数には拒否/未完の操作の対照を含むため、全てが本文を変更する成功操作という意味ではない。全体件数だけから下限を推定しない。
+
+履歴初回のcase301/382/383/385は全てNative mode=cで、colon registerが最後の履歴Exでなく前のwriteだった。最終Enterを保留する独立対照では、旧timerは入力途中を採取し、Normalかつgetchar(1)==0を待つtimerは最終履歴を実行した後に採取した。回帰テストはNative callback実行のmarkerを待ってから同じ保留byteを配送し、旧誤観測/修正後の完了状態を両方assertする。history490だけ完了待ちを指定し、他の観測の最終modeを一律に変えない。10秒期限、入力490、全状態/byte比較は維持する。
+
+これらのRoot側はex-driverであり、実アプリの全画面・診断文・全option/history metadataまでを今回の比較範囲には含めない。数値/保存単位の履歴を時刻指定の再検証として扱わない。Nativeのtimer終了値は別に保存する。mappingの既存case19はNative observer終了値1を明示期待する入力であり、検査プロセスの失敗を無視しているのではない。
+
+実行前source/runtime・fixture全生成値・全観測JSON・原4差・独立診断・回帰テスト結果・標準8gateのログとSHAを`/tmp/rust-vim-ex-global-normal-3604e40/`へ保存した。Rust1914/全8gateは成功し、ex-driverは初回と同SHAである。今回の追加で最新全CI/clean clone/性能/fuzzやM3全体を完了とはしない。
+
+修正前後のcross-run監査ではfixture directoryの文字列だけを正規化し、mapping591の全観測、履歴のRoot490状態、初回に差のなかったNative486の全観測が不変であることも確認した。run内のNative/Root辞書と実byteは無加工で比較する。global/Normalが使うobserver/fixture/Rust sourceとex-driverも実行前後同SHAである。履歴初回4差と失敗終了値1は別保存し、最終成功へ置き換えない。

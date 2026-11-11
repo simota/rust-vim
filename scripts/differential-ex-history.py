@@ -57,7 +57,7 @@ assert len(cases)==490
 out=[];failures=[];output=Path(os.environ.get('RV_HISTORY_OBSERVATIONS','/tmp/rust-vim-ex-history-differential.json'))
 for index,case in enumerate(cases):
  with tempfile.TemporaryDirectory(prefix='rust-vim-history-diff-') as directory:
-  root=Path(directory);native=native_state(case['initial'],'',case['keys'],root,expected_exit=0)
+  root=Path(directory);native=native_state(case['initial'],'',case['keys'],root,expected_exit=0,finish_normal_observation=True)
   source=root/'vim-input';native_file=list(source.read_bytes());source.write_text(case['initial']+('\n' if case['initial'] else ''))
   program={'commands':[],'keys':case['keys']+'\x1b','physical_keys':True,'setup_as_keys':True,'key_delay_ms':10};(root/'program.json').write_text(json.dumps(program))
   result=subprocess.run(['target/debug/examples/ex-driver',str(source),str(root/'program.json'),'--commands'],capture_output=True,text=True,timeout=10)

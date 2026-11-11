@@ -2,6 +2,8 @@
 
 ## 現在
 
+Ex追加監査とobserver修正（基点3604e40、2026-11-12）: global969/normal1288/mapping591/history490の3338状態・file bytesが一致。コマンド別下限を生成値から確認し、globalを使わないVisual81を除外。履歴初回の4差はNative mode=cの途中採取と証明し、history専用のNormal/入力queue空待ちとcallback同期の永久回帰をCIへ追加した。全8gate/1914Rust/失敗0/ignore0/source870不変、Root490とNative未差486/mapping591の前後状態も不変。原本/初回失敗/最終結果は/tmp/rust-vim-ex-global-normal-3604e40。Ex全体/M3-M5/最新clone CI/性能/fuzzと全goalはactive/PARTIAL。次はundolist/set/外部コマンドの監査と、置換/設定の残実装へ進む。
+
 quit修正（基点79cedcc）: Nativeが受理する単一windowの先頭番号と後置正countを実装。先行Ex red101から新2test/1914Rust・標準8gate成功、元126を保持したquit31追加の157PTYも全terminal0で保存/終了/全TTY復元を確認した（既存Latin1の意図的拒否1を維持）。source/runtime不変、原本と予測miss/入力誤りは/tmp/rust-vim-ex-exit-79cedccへ保存。Ex全体/M3-M5と最新clone CI/性能/fuzz・全goalはactive/PARTIAL。次はg/v/normalの各コマンド監査と未完了の置換/設定等を進める。
 
 Exコーパス監査（基点8165766）: 既存の行操作170・移動/複写194・edit36・read87・範囲write27の計514fixtureを変更せず再実行し全成功。7コマンドの下限と物理byte比較の有無をdocs/ex-coverage.mdへ記録。read87には物理保存byteのassertがなく、成功を保存へ広げない。各コマンドの集計・最新実行が未確定のためExコーパス/M3全体は未完了。次はq/wqの終了・拒否・保存/TTY復元を監査する。証跡は/tmp/rust-vim-ex-coverage-8165766。
@@ -5667,3 +5669,14 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 
 - 最終157/43123は同handle terminal0回収。主要118と後段39、保存/終了/全termiosが成功し、元86fixtureと後段40の入力/期待/期限は維持。wqはindex11/12/55/56/57/58の6fixtureを保守的下限として特定し、quit31と混ぜて全状態fixture数とは呼ばない。既存Latin1のNative保存/Root拒否1も元の別期待を保持した。予測はhit。CLI/release/ex-driverと文書以外のgate source SHAが実行前後同一、全8gate/1914Rust/失敗0/ignore0を確定した。
 - auditはPARTIAL_QUIT_WINDOW_ADDRESS_COUNT。成功時の全raw/各fixtureの全stateを保存しない元observerの制限と、fmt前red testの完全copy欠測は残す。全frame/診断文字列の完全一致とは扱わない。新Native仕様を設計/決定へ記録し、M4でwindowドメインを実一覧へ置き換える。Ex全体/M3通過・他のfile MVP/置換/設定・M4/M5/最新全CI/clean clone性能/fuzzと全goalは未達。人待ち/既知差異へ未完了を移さず、次はg/v/normalのコマンド別監査と残実装へ進む。
+
+### global/Normal/マッピング/履歴のコマンド別監査（基点3604e40）
+
+- 前turnはquit修正を3604e40へcommit、1914Rust/全8gateと157PTY成功を確定した進捗あり。source869/実ex-driverと全fixture生成値を/tmp/rust-vim-ex-global-normal-3604e40へ実行前保存し、元global969/normal1288/mapping591/history490を無変更で並行再検証した。63477/74596/25494は同handle terminal0、59563は同handle terminal1で490中4差(case301/382/383/385)。全JSONとlogを保持し、成功へ置き換えない。
+- globalの先頭720はg/global/g!/v/vglobal各144、後段81はglobalを使わないVisual対照であり、969全てをglobal成功数へ加算しない。g/global下限288、v/vglobal下限288、g!144は別。normalの先頭1188はnormal/norm/normal!/norm!各297。mappingは7prefix×map/noremap/unmap/mapclearとbang4形の32形についてmetadata各5を確認。履歴はearlier366/later238の独立fixtureがあり、両方を含むfixtureが重なるため合算しない。最初の補助auditはglobalの各144が連続配置という誤ったindex仮定でassert失敗し、生成bodyの綴りから再集計して同下限を確認した。fixture/本体/期待は変更していない。
+- 初回履歴4差はNative mode=c/colon register=wで、最後の履歴Exが未完了だった。Native最終Enterと末尾Escを保留する独立診断85332はterminal0で、旧timerはmode=c/text=def/colon=w、新guardはmode=n/text=cdef/colon=earlier 1fと再現。新regressionはcallbackのmarkerで実行を確認してから同じ保留byteを配送し、10秒期限/Nativeの全TTY復元を維持する。42500と最終版はterminal0。固定sleepの延長/再試行で通さず、旧誤観測の対照もassertする。
+- mapping_referenceへ既定falseのfinish_normal_observationを追加し、history490だけtrueを指定。Native timerはmode(1)==nかつgetchar(1)==0になるまで状態採取を待つ。getchar(1)は入力を消費しない。既存のmode意図を持つ他のmapping/filter観測は既定を保持する。全43register/71mark/本文/cursor/file bytes・入力490/期待・10秒期限は不変。test-history-observer.pyをCIへ追加し、標準8gate35416はterminal0、1914Rust/失敗0/ignore0/source870不変、ex-driver SHAも初回から同一。修正後history490/98504と既定falseのmapping591/92239を全体で再検証中。全handle terminalまで本体/observer/runtimeは固定し、文書だけ更新する。全goalはactive/PARTIAL。
+
+- 修正後history490/98504とmapping591/92239は全て同handle terminal0回収、全43register/71mark/本文/cursor/物理file bytes、mapping補助file bagsとNative終了値/TTY復元が成功。初回global969/63477・normal1288/74596も成功しており、そのobserver/fixture/Rust sourceとex-driverは修正後も同SHA。4群3338状態のauditはPARTIAL_EX_CORPUS_OBSERVER_COMPLETION/errors=[]。全8gate/1914Rust/失敗0/ignore0も成功。予測は修正後hit、初回履歴4差はmissとして原本/全観測/terminal1を保持する。
+- mapping591全観測、履歴Root490とNative未差486は修正前後でfixture directory文字列だけをcross-run照合時に正規化して不変。run内の全辞書/byteは無加工で比較した。callback marker同期の永久回帰も成功し、入力途中と完了状態の双方を同じ保留byteで確認した。最初の独立診断は意図的な250ms保留で観測し、永久回帰はmarker同期へ置き換えた。履歴の既定false以外のmode観測へ完了条件を広げず、本体Rust/依存/既存corpusを変更しない。
+- 検証済み下限をEx監査へ反映したが、Ex全体のcheckboxは未完了を維持する。undolist/set/外部コマンドの最新集計、置換/設定等の残実装、Native UB10、M3-M5/最新全CI/clean clone性能/fuzzと全goalは未達。既存のCI/夜間/端末以外へ人待ちを追加しない。

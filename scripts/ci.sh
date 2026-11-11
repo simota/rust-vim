@@ -213,6 +213,7 @@ python3 scripts/differential-ex-transfer.py
 python3 scripts/differential-ex-normal.py
 python3 scripts/differential-global.py
 python3 scripts/differential-mapping.py
+python3 scripts/test-history-observer.py
 python3 scripts/differential-ex-history.py
 python3 scripts/differential-absolute-history.py
 python3 scripts/differential-ex-history-time.py

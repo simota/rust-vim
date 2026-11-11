@@ -3,7 +3,7 @@ import fcntl,json,os,pty,select,struct,subprocess,time,termios,shutil
 from pathlib import Path
 
 def quote(value):return "'"+str(value).replace("'","''")+"'"
-def native_state(initial,setup,keys,directory,expected_exit=0,time_steps=None,observed_options=None,filter_barriers=None,native_codepoints=False,register_bytes=False):
+def native_state(initial,setup,keys,directory,expected_exit=0,time_steps=None,observed_options=None,filter_barriers=None,native_codepoints=False,register_bytes=False,finish_normal_observation=False):
     root=Path(directory);root.mkdir(parents=True,exist_ok=True)
     source=root/'vim-input';source.write_text(initial+('\n' if initial else ''))
     ready,output,request,script=[root/name for name in ['timer-ready','timer-state','timer-request','observer.vim']]
@@ -18,6 +18,8 @@ def native_state(initial,setup,keys,directory,expected_exit=0,time_steps=None,ob
     body=["function! Observe(timer)",f"if !filereadable({quote(request)}) | return | endif", "let result={'raw_lines':getline(1,'$'),'cursor':getpos('.')[1:2],'registers':{},'marks':{}}"]
     if native_codepoints:
         body[2]=body[2].replace("getline(1,'$')", "map(getline(1,'$'),'str2list(v:val,1)')")
+    if finish_normal_observation:
+        body.insert(2,"if mode(1) !=# 'n' || getchar(1) != 0 | return | endif")
     if time_steps is not None:
         body.insert(1,f"if filereadable({quote(clock_request)}) | call test_settime(str2nr(readfile({quote(clock_request)})[0])) | call delete({quote(clock_request)}) | call writefile(['ok'],{quote(clock_ack)}) | endif")
     for name in registers:body.append(f'let result.registers[{quote(name)}]=[getreg({quote(name)}),getregtype({quote(name)}),getreg({quote(name)},1,1)]')
