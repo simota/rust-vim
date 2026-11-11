@@ -1814,3 +1814,10 @@ NativeのquitはEX_RANGE/EX_COUNT・ADDR_WINDOWSであり、先頭の2q!は単�
 ## 2026-11-12 履歴timer observerの入力完了条件
 
 Native timerはキーの配送完了だけでは、最後のExが実行された後に呼ばれるとは限らない。履歴490の4条件でmode=cの途中を採取し、最後のcolon registerも前のwriteだった。最終Enterを保留する対照で、旧observerの途中採取と、Normal/入力queue空を待つobserverの完了状態を同じbyte列で確認した。履歴の観測だけfinish_normal_observationを指定し、既存modeを観測するmapping/filter等へ一律のNormal制約を広げない。期限10秒/元490fixtureと全比較項目は保つ。複数modeや生成入力完了を対象にこのflagを使うときは、最終modeの契約を確認する。見直し条件は通常modeでも完了前にtimerが状態を採取する反例、またはgetchar(1)のpeekがmapping解決へ影響する反例が出ること。
+
+
+## 2026-11-12 設定済み入力termcodeの照会
+
+入力codeの照会を通常optionのmessagesへ蓄積し、既存の報告経路と順序を共有する。Native show_one_termcodeは先頭4 byteのt_xxまたは空白、canonicalキー名、最少17 byteの欄を出すため、表示セル幅でpaddingを置き換えない。canonical名は固定Vimのkey_names_tableの先頭名を取得し、文字値/非表示文字には既存の固定Native分類を使う。格納byte・本文/undo・入力decoderを照会で変更しない。Native比較で既存の<C-Space>/<Char-0>受理の誤りも判明したため、C-@/Nulと区別して修正する。
+
+TERM既定値は現在Rootのinput/profile.rsにあり、Editorの表はoverrideだけである。今回は設定済みの照会を接続し、TERM既定値の照会/resetを完了扱いにしない。次はこの既定表をEditorへ所有して渡す経路を検討し、既定とoverrideを混同せずNativeで検証する。見直し条件はTERM既定値の導入、raw非正規UTF列や追加のキー表記、複数行出力の実端末比較で反例が出ること。

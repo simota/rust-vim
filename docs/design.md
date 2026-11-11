@@ -445,7 +445,7 @@ InputDecoderのset_named_codesは、既定値に続けてEngineの明示設定�
 
 パターン末尾の`;*X`/`*X`と`@;*X`はNativeのtermcode_star/check_termcodeに従い、修飾子がない形・数値付きの形を認識します。完全なliteral列を先に照合し、その後にパターンを照合します。数値はShift/Alt/Control/Metaへ分解し、途中の数字列は期限まで保持します。K+数字のテンキー名に対して同じliteral列の後続コードがある場合はNativeと同じ後続コードを優先します。この表はRootのOS readerへ接続します。既定以外のTERMやmouse、入力全体の対応完了へは拡大しません。
 
-この設定はまだInputDecoderへ反映していません。TERM由来の既定値の導入・照会表示・termcapからのreset・追加のキー表記は後続です。Nativeで通常の端末出力オプションとなる84個の`t_xx`は入力コードとして登録しません。既存OptionDefと入力コードを混同せず、M1のチェックを開いたまま接続を進めます。
+この入力コード表はRootのInputStateからInputDecoderへ接続済みです。設定済みコードはbare名または`?`で照会し、固定Vimのcanonicalキー名と17 byteの見出し欄、制御/不可視文字の表示を通常option照会の順序へ集約します。空値と未設定値はE846で拒否します。`<C-Space>`/`<Char-0>`は設定名として拒否し、`<C-@>`/`<Nul>`は受理します。TERM由来の既定値の照会・termcapからのreset・追加のキー表記は後続です。Nativeで通常の端末出力オプションとなる84個の`t_xx`は入力コードとして登録しません。既存OptionDefと入力コードを混同せず、M1のチェックを開いたまま接続を進めます。
 
 ## Ex・検索・設定
 

@@ -91,7 +91,7 @@ fn terminal_output_capabilities_are_not_registered_as_input_keys() {
 #[test]
 fn bare_letter_notation_is_rejected_while_explicit_char_notation_is_accepted() {
     let mut e = editor();
-    for name in ["<a>", "<A>", "<f>", "<F>"] {
+    for name in ["<a>", "<A>", "<f>", "<F>", "<C-Space>", "<Char-0>"] {
         e.execute_ex(&format!("set {name}=ABC"));
         assert!(e.message().is_some(), "{name}");
         assert_eq!(e.terminal_codes().count(), 0);
@@ -99,4 +99,29 @@ fn bare_letter_notation_is_rejected_while_explicit_char_notation_is_accepted() {
     e.execute_ex("set <Char-97>=ABC");
     assert_eq!(e.message(), None);
     assert_eq!(e.terminal_code([242, 97]), Some(b"ABC".as_slice()));
+}
+
+#[test]
+fn assigned_termcode_queries_share_the_option_message_order() {
+    let mut e = editor();
+    e.execute_ex("set t_zz=ABC <Up>=\x1bOA");
+    e.execute_ex("set nu? t_zz? <Up>? sw?");
+    assert_eq!(
+        e.message(),
+        Some("nonumber\nt_zz             ABC\nt_ku <Up>        ^[OA\n  shiftwidth=8")
+    );
+    assert_eq!(e.terminal_code(*b"zz"), Some(b"ABC".as_slice()));
+    assert_eq!(e.buffer().undo_sequence(), 0);
+    e.execute_ex("set <t_zz>");
+    assert_eq!(e.message(), Some("t_zz             ABC"));
+}
+
+#[test]
+fn empty_and_unset_termcode_queries_fail_without_changing_the_code() {
+    for setup in ["set t_zz=", "set number"] {
+        let mut e = editor();
+        e.execute_ex(setup);
+        e.execute_ex("set t_zz?");
+        assert_eq!(e.message(), Some("E846: Key code not set"));
+    }
 }

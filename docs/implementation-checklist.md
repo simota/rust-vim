@@ -260,6 +260,7 @@
 - [x] 編集: `:g`, `:v` (2パス実行、一時行印の追従、全体で1回のundo。確認付き置換のTyped回答による行ごとの同期はNativeの例外。再帰/Normal/I/O待ち/割込を969全状態で検証し、126ptyと原byte小文字化128実保存も通過)
 - [x] 編集: `:normal` (全体で1回のundo。範囲/回数付きInsert/マクロ/I/O待ち/割込を入力キューで処理し、1,288全状態と115ptyで検証。remap属性のマッピング接続はマッピング項目で検証)
 - [ ] 設定: `:set`, `:map` 系
+- [x] 設定済み入力termcodeの照会（bare/?と通常optionとの順序、canonical名/17 byte欄・制御/不可視文字・空/未設定E846、C-Space/Char-0の拒否とC-@/Nulの受理。先行Ex2 redから1916Rust/全8gate、1122照会/成否/byte状態、元設定625と通常option322、Main/Native3対の全frame/cursor/編集保存/全TTY復元が成功。TERM既定値の照会・resetとset全体は未完了）
 - [ ] 外部: `:!` (`Effect::RunShell`, `Event::ShellDone`)
 - [x] undo: `:earlier`, `:later`, `:undolist`（数値/保存単位490・時刻410・一覧191の全状態/元file、3timezoneの時刻書式33、54実保存・42入力208全画面で再検証）
 - [x] パーサのみ: `:b`, `:sp`, `:vs`, `:tabnew`（コマンド表の最小省略形と正式名を既存17 parser test/1401全Rustで検証。実体はM4）

@@ -2,6 +2,8 @@
 
 ## 現在
 
+設定済みtermcode照会（基点fceb9cc）: bare/?を通常optionの表示列へ接続し、Native canonical名/17 byte欄・可視化、空/未設定E846を実装。既存C-Space/Char-0の誤受理もC-@/Nulと区別して修正。先行Ex2 red後、全8gate/1916Rust/失敗0/ignore0/source872不変、新1122と元設定625/通常option322・Main3対が成功した。PTYのraw初期待ちと途中描画の観測誤りは原記録を保持し、frame/cursor-showで完了を待って全画面/保存/復元を確認。証跡/tmp/rust-vim-termcode-query-fceb9cc。TERM既定値/reset・set/M3-M5/最新CI/clone性能/fuzzと全goalはactive/PARTIAL。次は既存Root XTERM_CODESの既定表を照会/resetへ接続する。
+
 MVP Ex基本下限の確認（基点37360a4）: undolist191/set42全状態・typed set322値袋・shell argv17/実PTY17、置換963とfile/line514を全terminal0回収。19コマンド各5件以上、重複なし170fixtureで合計100件以上を確認し、その下限だけをチェック済みにした。source870/4実行物は実行前後同SHAで、q/wqと前段3338のsource/runtime同一も直接照合した。全MVP/既存診断/最新全CI/M3-M5・clone性能/fuzzは未達。次はM3で明示未対応の挙動をNativeで再現し、置換/設定等の残実装と通過条件を詰める。証跡は/tmp/rust-vim-ex-remaining-37360a4。
 
 Ex追加監査とobserver修正（基点3604e40、2026-11-12）: global969/normal1288/mapping591/history490の3338状態・file bytesが一致。コマンド別下限を生成値から確認し、globalを使わないVisual81を除外。履歴初回の4差はNative mode=cの途中採取と証明し、history専用のNormal/入力queue空待ちとcallback同期の永久回帰をCIへ追加した。全8gate/1914Rust/失敗0/ignore0/source870不変、Root490とNative未差486/mapping591の前後状態も不変。原本/初回失敗/最終結果は/tmp/rust-vim-ex-global-normal-3604e40。Ex全体/M3-M5/最新clone CI/性能/fuzzと全goalはactive/PARTIAL。次はundolist/set/外部コマンドの監査と、置換/設定の残実装へ進む。
@@ -5689,3 +5691,11 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - 追加で置換963/61220と5群file/line514/2828を全terminal0回収、元入力/期待/期限・全比較項目を維持して成功。初回保存から全終了までsource870と4実行物は同SHAで、今回Rust/CI/test sourceは変更していない。各コマンドの基本下限と合計100以上を、19コマンド別のfixtureおよび重複なし170組から確認した。q/wq CLIと前段3338の全source同一も直接照合した。予測を登録した当初5群はhit、追加群は通常の再検証として扱う。
 - auditはPARTIAL_EX_BASIC_LOWER_BOUNDS/errors=[]。undolist/scoped/substitute全Native/Root状態とbyte、履歴5値、shell argv/cwd・保存/終了/全TTY復元を監査した。補助audit初回はsubstituteだけNative欄名がvimであるschema差によるKeyErrorで停止し、観測原本を変更せず再監査した。typed set322とfile/line514の成功時全JSON欠測は元scriptの制限として保持し、保存済みと偽らない。
 - 基本コーパス下限のみ[x]へ反映し、Ex全体/M3通過/:s/set-map/外部等の全体行は未完了を維持。Native UB10や明示未対応のtermcode照会等を含む残件は既知差異/人待ちへ移さない。今回docsだけを更新するためRust gateは再実行せず、直近37360a4の全8gate/1914Rustと同一sourceを確認した。次は監査だけを続けず、M3の未対応分をNativeで再現して実装または範囲の根拠を確定し、通過条件を詰める。全goal active/PARTIAL。
+
+### 設定済みtermcodeの照会（基点fceb9cc）
+
+- 前turnはEx基本下限をfceb9ccへcommitした進捗あり。source870/旧CLIとsettings-driverを実行前保存し、Nativeのbare/?、空値/未設定E846、通常optionとの順序を探索した。先行Ex2は同期待に対し旧未対応messageでterminal101(8成功/2失敗)、red-test.rsとlogを保持。照会は既存messagesへ積み、固定Nativeのcanonicalキー名データと17 byteの欄、既存不可視分類を使用する。ライセンス/出典はthird-partyへ記録した。
+- 最初の差分18901はterminal1、case144のC-SpaceでNative拒否/Root受理を検出した。Nativeの別名12条件からC-SpaceとChar-0の拒否、C-@/Nulの受理を確認し、既存のzero名を区別して修正した。旧1063 distinct入力は全て新1105 distinct入力へ保持し、総1122観測を維持(重複17は追加のsuffix対照)。初回prototype実装の完全source snapshotは別copyを取り損ねた範囲があり、完全保存済みとはしない。元baseline全source、red unit source、失敗observer/全JSONと最終gate sourceは保存済み。
+- 修正後1122/65075とrv-ex全30792はterminal0、最終8gate67709もterminal0/1916Rust/失敗0/ignore0/source872不変。CIへ新コーパスを追加し、gate後1122/17070・元設定625/69811・通常option322/78779も全terminal0回収。driverは明示reports入力のときだけ実Ex成否とmessageを報告し、従来settings出力schemaを維持する。新式で成功messageをerrorと誤認しない。
+- Main独立96501はRoot初期本文をrawのabcで探してterminal1。セル別ANSI出力に連続abcがなく、最初のRoot全rawは保存し損ねたためstderr末尾以外を保存済みとはしない。初期frame待ちに修正した独立対照も描画途中の旧file報告suffix/cursorを採ってterminal1。期限/入力/全frame/byte比較を保ち、report表示かつ最後のcursor-showがcursor-hideより後になるまで待つ観測へ修正し、最終Main3対はterminal0、全grid/cursor・編集後bc改行保存/exit0/全TTY復元が一致した。production描画は変更しない。二つの失敗source/log/採取できた観測と、最終全rawを保持する。
+- auditはPARTIAL_CONFIGURED_TERMCODE_QUERY/errors=[]。1122報告/成否/格納byte/本文/cursor、元625設定、通常322、Main3の全比較を確認。CLI/release/settings-driver/screenの4実行物SHAと文書以外のsourceを全観測中固定した。TERM既定値はRoot input/profile.rsに既に存在するがEditorはoverrideだけなので、未設定の既定キー照会/resetを完了にしない。InputStateとの接続済み事実に合わせdesignの古い未接続記述を訂正した。次はこの既定表の所有と照会/resetを実装する。set/map全体・Native UB10・M3-M5/最新全CI/clone性能/fuzzと全goalは未達で、人待ちへ移さない。

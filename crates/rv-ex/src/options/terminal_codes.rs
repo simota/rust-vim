@@ -1,3 +1,4 @@
+mod names;
 use rv_engine::Editor;
 
 fn character(name: &str) -> Option<u32> {
@@ -22,6 +23,7 @@ fn character(name: &str) -> Option<u32> {
 fn name_id(name: &str) -> Option<[u8; 2]> {
     let lower = name.to_ascii_lowercase();
     let code = match lower.as_str() {
+        "nul" => [255, b'X'],
         "up" => *b"ku",
         "down" => *b"kd",
         "left" => *b"kl",
@@ -57,7 +59,6 @@ fn name_id(name: &str) -> Option<[u8; 2]> {
             let c = char::from_u32(character(&name[2..])?)?.to_ascii_uppercase();
             let value = match c {
                 '@'..='_' => c as u8 & 31,
-                ' ' => 0,
                 '?' => 127,
                 _ => return None,
             };
@@ -72,7 +73,10 @@ fn name_id(name: &str) -> Option<[u8; 2]> {
                 return None;
             }
             let c = character(name)?;
-            if c == 0 { [255, b'X'] } else { [242, c as u8] }
+            if c == 0 {
+                return None;
+            }
+            [242, c as u8]
         }
     };
     Some(code)
@@ -102,16 +106,61 @@ pub(super) fn accepts_quoted_tab(raw: &str) -> bool {
         !OUTPUT_CODES.contains(&name) && assignment_value(suffix).is_some()
     })
 }
-pub(super) fn execute(editor: &mut Editor, raw: &str) -> Result<bool, String> {
+pub(super) fn execute(
+    editor: &mut Editor,
+    raw: &str,
+    messages: &mut Vec<String>,
+) -> Result<bool, String> {
     let Some((name, suffix)) = split(raw) else {
         return Ok(false);
     };
     if OUTPUT_CODES.contains(&name) {
         return Ok(false);
     }
+    if matches!(suffix, "" | "?") {
+        let code = editor
+            .terminal_code(name)
+            .filter(|code| !code.is_empty())
+            .ok_or("E846: Key code not set")?;
+        let mut label = if name[0] > b'~' {
+            "     ".to_owned()
+        } else {
+            format!("t_{}{} ", char::from(name[0]), char::from(name[1]))
+        };
+        let key_name = if name[0] == 242 {
+            Some(
+                names::character(name[1])
+                    .map(str::to_owned)
+                    .unwrap_or_else(|| match name[1] {
+                        0..=31 => format!("C-{}", char::from(name[1] + b'@')),
+                        127 => "^?".into(),
+                        value => char::from(value).to_string(),
+                    }),
+            )
+        } else {
+            names::special(name).map(str::to_owned)
+        };
+        if let Some(key_name) = key_name {
+            label.push('<');
+            label.push_str(&key_name);
+            label.push('>');
+        }
+        label.push(' ');
+        while label.len() < 17 {
+            label.push(' ');
+        }
+        label.push_str(&display_code(code));
+        messages.push(label);
+        return Ok(true);
+    }
     let value = assignment_value(suffix);
     let Some(value) = value else {
-        return Err("termcodeの照会・termcap既定値への復帰は未対応です".into());
+        return Err(if suffix.starts_with('&') {
+            "termcap既定値への復帰は未対応です"
+        } else {
+            "E488: Trailing characters"
+        }
+        .into());
     };
     editor.set_terminal_code(name, value.as_bytes().to_vec());
     Ok(true)
@@ -127,3 +176,39 @@ const OUTPUT_CODES: &[[u8; 2]] = &[
     *b"te", *b"TE", *b"ti", *b"TI", *b"Ts", *b"ts", *b"u7", *b"ue", *b"us", *b"ut", *b"vb", *b"ve",
     *b"vi", *b"VS", *b"vs", *b"WP", *b"WS", *b"xn", *b"xs", *b"ZH", *b"ZR", *b"8f", *b"8b", *b"8u",
 ];
+
+fn display_code(bytes: &[u8]) -> String {
+    let mut text = String::new();
+    let mut offset = 0;
+    while offset < bytes.len() {
+        let remaining = &bytes[offset..];
+        let valid = match std::str::from_utf8(remaining) {
+            Ok(value) => value,
+            Err(error) if error.valid_up_to() > 0 => {
+                std::str::from_utf8(&remaining[..error.valid_up_to()]).expect("valid prefix")
+            }
+            Err(_) => {
+                text.push_str(&format!("<{:02x}>", remaining[0]));
+                offset += 1;
+                continue;
+            }
+        };
+        for c in valid.chars() {
+            match c {
+                '\n' => text.push_str("^@"),
+                '\0'..='\u{1f}' => {
+                    text.push('^');
+                    text.push(char::from(c as u8 + b'@'));
+                }
+                '\u{7f}' => text.push_str("^?"),
+                '\u{80}'..='\u{9f}' => text.push_str(&format!("<{:02x}>", c as u32)),
+                _ if rv_engine::native_unprintable(c as u32) => {
+                    text.push_str(&format!("<{:04x}>", c as u32));
+                }
+                _ => text.push(c),
+            }
+        }
+        offset += valid.len();
+    }
+    text
+}

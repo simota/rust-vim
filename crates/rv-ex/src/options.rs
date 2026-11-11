@@ -126,7 +126,7 @@ pub(super) fn execute_set(
     for (word, end) in words {
         let raw = arguments[start..end].trim_start_matches(|c: char| c.is_ascii_whitespace());
         start = end;
-        if terminal_codes::execute(editor, raw)? {
+        if terminal_codes::execute(editor, raw, &mut messages)? {
             continue;
         }
         let split = word

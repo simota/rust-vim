@@ -79,3 +79,5 @@ Exのコマンド名、省略形とbar/comment属性は固定Vim8.2.3995のsrc/e
 Visual小文字化の消費byte数・ASCII先頭byte書換とUTF8置換の区別は、固定Vim 8.2.3995のsrc/ops.cのop_tilde/swapchars/swapcharを参照した。大小文字表は既存の固定Native表を共用し、一時行印と異なり元byteの由来を保持する。
 
 確認付き置換の元行保持・暫定表示・回答/改行挿入/undo同期は、固定Vim 8.2.3995のsrc/ex_cmds.cのdo_subとsrc/getchar.cの入力時undo同期を参照した。Ctrl-E/Ctrl-Yの表示制限はsrc/move.cのscrollup_clamp/scrolldown_clampを参照し、engineの保留状態と要求ID、viewの行高計測へ適応した。元ライセンスはlicenses/Vim.txtに保持する。
+
+`crates/rv-ex/src/options/terminal_codes/names.rs` の2 byteキー名は、同じ固定Vimの `src/misc2.c` のkey_names_tableからcanonicalな先頭名を取得した。show_one_termcodeの17 byte欄と既存の非表示文字分類を使い、設定済みコードの照会をRustで実装する。元のライセンス文は `licenses/Vim.txt` に保持する。

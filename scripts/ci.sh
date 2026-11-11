@@ -33,6 +33,7 @@ python3 scripts/differential-shell-command-argv.py
 python3 scripts/differential-filter-command.py
 python3 scripts/differential-input.py
 python3 scripts/differential-terminal-settings.py
+python3 scripts/differential-termcode-query.py
 python3 scripts/differential-named-input.py
 python3 scripts/differential-filter.py
 python3 scripts/differential-shell-io.py
