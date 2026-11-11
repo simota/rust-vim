@@ -2,6 +2,12 @@
 
 ## 現在
 
+RootのPending fragment配送を実装・検証（基点d6ebcc7、commit前）: token付き早期配送、消費通知集約、複数連続tokenの残raw再解析、実byte span、幅/timer所有、シェルACKへの所有返却を接続した。先行Root redと実Main ACK停止を解消。Visual cacheとshell echo画面境界も先行redから修正。最新標準8gate/1991Rust・失敗0/ignore0、旧4群4427全状態、新分割8/ACK3と旧raw17/文字12/幅4/shell17/生成SIGINT22/More SIGINT28の111PTY対が成功。最終audit515項目/errors=[]。local commitへ進む。生成ACK全交差/非terminal barrier/不正byte/Visual A mark残差、M3-M5・最新clone全CI/release性能/fuzzは未達。全goal active/PARTIAL。証跡/tmp/rust-vim-root-fragments-d6ebcc7。
+
+Pending候補の再構成と元byte保持を実装中（基点d6ebcc7、未commit WIP継続）: Coreに未消費rawと一致する複数pieceへの再構成を追加し、不一致/重複/他token衝突を原queue保持で拒否する。完成候補の部分消費後は再解析まで止め、Pending候補も短いmapとの優先比較へ含めた。TUIから実消費byte長を取得し、Rootでdecode済み/未完成の元byteを保持する経路を追加。Root単体は91成功/既知早期投入1失敗、InputState統合7成功。Core/Ex/TUI1226test・clippy・全target build、現在debug実行物の旧PTY21対が成功。Rootのfragment早期配送・消費通知適用・幅/timer所有はまだ未接続で、標準8gate/全実Main/commitは未完了。全goal active/PARTIAL、証跡/tmp/rust-vim-reparse-pending-d6ebcc7。
+
+Pending termcode候補の所有を実装中（基点d6ebcc7、未commit）: 前turnは完成候補の再比較/1960Rust・mapping591/PTY33対をd6ebcc7へcommitした進捗あり。Rootの新早期投入回帰は期待bcdef/実abcdefでred。Coreにtoken付きPending/Complete/Literal fragment、同segmentへの追加/rebase、待ち・timeout・消費通知を追加し、新7/既存5と確認応答通知1を検証した。TUIに保留byte参照/消費prefix破棄と残り再解析を追加し、新2を含む36test成功。Core/Ex1182、workspace全対象check/clippyも成功。ただしRoot配送と消費通知の処理、残りが複数単位へ分かれる時のqueue再構成、幅の二重計上防止は未実装。Root redを保持し、標準8gate/実Main/commitは未完了。全goal active/PARTIAL、証跡/tmp/rust-vim-pending-candidate-d6ebcc7。
+
 完成termcode候補と短いraw mappingの再比較を修正・検証（基点8a1bee8）: a→xとaz→xの共存時に、完成alをNativeがLeftへ変換する差をCore/実Mainの先行redで固定し、不一致prefix長との比較を追加した。標準8gate/1960Rust・失敗0/ignore0、mapping591、新完成候補10＋旧raw7/文字12/幅4の33PTY対が成功。恒久raw17対も成功。別の分割a→l/300ms位相ではNativeが先に編集しRootが保留する差を再現し、未修正。Pending候補/tokenによるqueue所有の設計を記録した。全goalはactive/PARTIAL。次はその部分到着の所有を実装する。M3-M5・最新clone全CI/release性能/fuzz等は未達。証跡/tmp/rust-vim-partial-raw-8a1bee8。
 
 生成modifierの幅と非再マップ右辺を修正・検証（基点ee88c75）: Native4byteのControl-minusをRootが1byteと数える容量差、star付き右辺の誤った簡約抑止、残Shift付きSpaceのword motion、Insert Ctrl-LのFF破棄を各先行redから修正。標準8gate/1959Rust・失敗0/ignore0、元768を保った新872＋旧591/raw336/特殊2628の4群4427全状態、生成幅4/旧境界12/Main raw7/文字12と追加Insert8対が成功。恒久Insert8対も成功。全goalはactive/PARTIAL。次は部分raw到着時の短いmapping優先と生成termcodeへ進む。診断448のVisual A既存mark残差、M3-M5・最新clone全CI/release性能/fuzzは未達。証跡/tmp/rust-vim-generated-width-ee88c75。
@@ -5890,3 +5896,56 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 
 - 恒久17/99068も同handle terminal0。全processをterminal回収済み。最終audit/errors=[]で、全crates/Cargoのgate後不変、6runtime SHA不変、mapping591の全状態/元byte、新Main10/恒久17/旧文字12/幅4の各全比較、修正前Main redと分割位相の未解消差、元7入力の保持を直接照合した。PTYの重複を除いた今回の比較条件は17+12+4=33対。Native本体のSHA/完全patch表示はaudit時に追加採取したもので実行前digestとは呼ばない。実行前固定6runtimeはRoot/例driverのものである。
 - sh -n、git diff --check、Python observer AST parseが成功。最終source893/6runtimeとpatch/manifestを保存して9fileを明示stageする。完成候補の修正はコミットするが、部分到着の未修正差は消さず次のPending/token実装へ引き継ぐ。全goal/M3-M5と最新clone全CI/release性能/fuzzはactive/PARTIAL、人待ちは既存CI/夜間/主要端末のみ、新規見直し依頼はない。
+
+### Pending候補のCore受け口とdecoder再解析（基点d6ebcc7、作業中）
+
+- 前turnは完成候補の再比較をd6ebcc7へcommit済みで、今回はclean treeと作業指示/進捗を再確認。coding-implementでT2の所有変更を継続。before source893/6runtimeを事前保存した。Root早期投入回帰short_raw_mapping_runs_before_the_terminal_code_is_complete/67861は同handle terminal101、Native独立期待bcdefに対し実abcdefで失敗し、残したままである。
+- Event::TerminalFragment{id,raw,candidate}とTerminalCandidate::{Pending,Complete,Literal}を追加。idはcallerが所有し、rawは既存tokenへ追加する新しいキーだけを渡す。InputQueueは同segmentへ追加し、既消費prefixをrebaseして完成候補へ更新できる。mapが一致しなければPendingのliteral消費を保留し、input_buffer_needs_key=true/ContinueInputの空回りなしとする。mapping prefix待ちは既存timerを使い、timeoutしたその回はPendingを飛ばしてrawを消費する。
+- tokenのraw消費をTerminalConsumed{id,count}でRootへ通知する受け口を追加した。mapによるraw消費と候補変換によるraw置換を区別して通知し、normal frame中でもこの所有通知だけは観測へ出す。Root typeaheadではこの通知自体のgeometry変更はなく、既存Consume/Mapping/Normalizeが幅を更新する。Rootがdecoderへ通知を適用する処理はまだ未接続であり、このno-opを配送完了とは呼ばない。
+- 新Core7は短いmap即時実行/消費通知、nomap Pending待ち/空回り抑止、長いmap待ちから候補へ更新、mapping timeout、部分消費後の単一候補rebase、termcode timeoutのLiteral更新、macro記録の選択表現を検査した。既存5と合わせて成功。確認応答のprivate queue回帰は最初の38286で期待[(9,1)]/実[]のred101。token付き先頭Typed応答を通常pop経路へ戻して通知を保持し、後の全Engine検査でgreenになった。既存tokenなしの応答再構成経路は維持する。
+- TUIのpending_bytes/discard_pending_prefixを追加。保留byteの参照、mappingが消費したprefixの破棄、残りのdecodeを同じdecoderで行う。追加2回帰はASCII/Unicode/不正FF byteのprefix破棄後に古いal/λl等の候補を再利用しないこと、abcd候補のa消費後にliteral bと別候補cxの未完成cへ分かれ、x到着でcxが完成することを確認。初回interface redは未実装methodのcompile101であり、挙動のredと呼ばない。後のTUI36testはfailed0/ignored0。
+- 検査28117は同handle terminal0でCore/Ex1182test/failed0/ignored0とworkspace全対象all-features check/clippy成功。TUI追加後の8650も同handle terminal0でTUI36test/failed0/ignored0と最終check/clippy成功。fmtも成功。Rootのredはこの後に再実行しておらず、未接続のまま保持する。全workspace test/標準8gateは通過していない。新MainやNative対の実行はなく、既存CLIをこのWIPの実Main検証済みとは扱わない。
+- 次はRootのtoken配送を接続する前に、消費後の残りがliteral b＋Pending c等の複数単位へ分かれる場合のqueue再構成を具体化する。新Core rebaseは現時点で単一候補のみを扱い、複数単位の実装完了とはしない。Rootはdecoderの実byte spanを保持し、不正byteをchar.len_utf8から再構成しない。すでにEngineへ渡したbyteをnative_pending_lenから除いて二重計上を防ぎ、再解析で既に渡したrawを重複投入しない。prefix mappingのtimerとtermcode timerを同時に走らせない。ACK/confirm、割込clear、macro/global/UTF8/partial消費を含めて実PTYへ戻す。
+- 現在はCore/TUIの準備実装だけがgreenで、Rootの早期投入・通知適用は未実装。未commit WIPを保持する。新たなチェックリストの[x]は付けない。生成termcode/Visual A既存mark残差、M3-M5、最新clone全CI/release性能/fuzzと全goalはactive/PARTIAL。人待ちは既存CI/夜間/主要端末のみ、新規判断/見直し待ちはない。
+
+### 未消費rawの再構成とRootの実byte span（基点d6ebcc7 WIP継続）
+
+- 前turnはPending fragment/消費通知とTUI prefix破棄を実装した準備段階の進捗あり。再開時に作業指示/進捗と11path WIPを再確認し、coding-implementで継続。before source894/6runtimeを保存した。Root早期配送は未接続のままであり、このturnの準備実装で全goalを縮めない。
+- TerminalInputPieceとEvent::ReparseTerminalInputを追加し、一つの未消費tokenを複数segmentへ置き換える。rawの連結が元の未消費キー列と完全一致し、各pieceが非空、idが一意で、他のlive tokenと衝突しない場合だけ確定する。不正な再構成は元queue/消費通知を変更せず拒否し、Editorは診断messageを出す。最初のinterface test73234は未定義APIのcompile101であり挙動redとは呼ばない。既消費aの後のbc→literal b/Pending cと後続zの順序保持、6種の不正再構成拒否をprivate unitで検査し、公開Eventでもrawの重複投入なし・macroがab+Leftを記録することを検証した。
+- TUIにtake_raw_lengthsを追加し、decode/expire/finishが各出力に実際に消費した元byte数を返す。overlong C1 A1→文字aでも2byte、不正FD列のまとめ消費は6byte、未完C3のfinishは1byteという回帰と、al→Leftのraw2対正規化幅3を区別する回帰が成功。Rootはundecoded/ready_rawで同じ実byte列を保持し、pop/interrupt/reset時の対応を維持する。これはbyte span保持の検査であり、不正byteのmapping互換性全体を検証したものではない。
+- Root物理span回帰は単独成功。Root全単体は91成功/1失敗/ignore0で、失敗は既存short_raw_mapping_runs_before_the_terminal_code_is_completeの期待bcdef/実abcdefだけ。根本原因はRootのfragment配送未接続と既に診断済みであり、greenになるまでの再試行ではなく、新しい元byte保持による追加の破壊がないかを調べた。公開InputState統合7testも成功した。
+- completed tokenのraw先頭aだけがmapで消費された時、残るlをcallback前に消費していた。先行回帰27943は期待[Char(l)]/実[]でred101。token付き残りをPendingへ戻して、Rootによる再解析まで保持するよう修正した。tokenなし既存入力の経路は変更しない。
+- さらに再解析前の残りbcをb/bzのmappingへ渡すと、別termcodeになり得るbcを見ずにbが先に実行される欠落があった。別のPending abとa/az共存も、未完成候補を優先比較から外してaを先行させていた。phase-red13846は1成功/新2失敗で、本文cdef対bcdef、bcdef対abcdefを確認。再解析待ちを追加入力待ちと別のprivate状態にし、mapping判定より前で止める。Rootからreparse/候補更新が来た時だけ再開する。またPending候補も不一致prefix長との比較へ含め、termcode待ちが短いmapより先になる条件を保持する。
+- 現在最終Core/Ex/TUI・clippy・全target build92946を実行中。旧24442等は同handle terminal0回収済み。終了後に実行前snapshotを取り、現在debug実行物で既存raw17/幅4のPTY退行検査を行う。Root fragment配送自体はまだなく、このMain検査を早期配送の成功へ読み替えない。
+- 次はRootのfragment配送、消費通知適用とdecoder巻戻し、複数tokenを跨ぐ残りの再解析、すでにEngineへ渡したraw幅の二重計上防止、mapping/termcode timerの所有を接続する。現reparse APIは一tokenの未消費spanだけを置換し、複数token全体の再解析まで対応済みとはしない。Root redと全M3/M4/M5・最新clone CI/release性能/fuzzは未達のまま維持。新規の[x]/人待ち/見直し要求はない。
+
+- 最終92946は同handle terminal0。Core/Ex/TUI1226test/failed0/ignored0、workspace全target/all-features clippyと全target buildが成功。Root libの91成功/既知red1とInputState統合7は直前の結果であり、最後のCore専用phase修正後にRoot lib全体を再実行してはいない。Rootの配送コード未接続という原因は変わっておらず、全workspace成功とはしない。
+- validation source894/6runtimeとNative本体SHA/完全version、3observer SHA、予測を実行前に保存し、旧raw17/93182と生成幅4/33012が同handle terminal0。全frame/cursor/独立保存byte/exit0/全TTY復元が一致し、予測hit。これは現在debug実行物の既存配送経路の退行検査であり、Rootの早期投入や新Reparse Eventを実Mainへ接続した成功ではない。releaseのこのWIP再build/性能計測も未実施。
+- 全processをterminal回収済み。fmt/diff checkと最終source/runtime不変照合を行い、未commitのpatch/manifestを保存する。Root fragment配送と消費通知適用、複数tokenを跨ぐ再解析、幅/timer所有、標準8gate/新Native分割PTYが必要であり、先行Root redを削除/skip/期待緩和しない。全goalはactive/PARTIAL、新規の[x]・人待ち・見直し要求はない。
+
+### Root fragment配送の接続（基点d6ebcc7 WIP継続）
+
+- 前turnはCore再構成と実byte保持まで進捗あり。作業指示/進捗・11path WIPを確認し、coding-implementでRootへ接続した。before source894/6runtimeを保存。新input/terminal_bridge.rsがforwarded tokenを保持し、Mainのkeyはpop_event_nativeを使う。InputReader.refreshは先に設定を反映し、CoreのTerminalConsumedをtoken単位に集約してdecoder保持prefixを除去する。残りとRoot未配送byteを再decodeし、既所有rawを重複投入せず再構成する。
+- Coreに複数の連続token＋追加rawを一度に検証/置換するReparseTerminalSpanを追加した。間の非terminal segmentをbarrierとして拒否し、追加rawのSplitTerminalは検証成功後だけ通知する。Rootは実byte spanの長さで通知を適用し、既にEngineへ移ったpending raw幅をnative_pending_lenから除く。新しいrawだけをdeliveredへ計上する。mapping待ち中はRoot側のtermcode timerを無効化し、同時に期限を走らせない。割込packetはRoot追跡をclearし、More向けEscapeではtag付きCore入力の破棄イベントを先行する。
+- 早期投入回帰48864は同handle terminal0、期待bcdefが初めてgreenになった。往復5/28920はraw aの即時mapと次byte前のdecoder破棄、型ahead幅の一度だけの移管、完了/部分消費後の再解析、別code bcの優先、ttimeoutlen1対mapping timeout1000の所有を検査して成功。
+- 仮想ACKキー（rawなし）をretained physical spanへ混ぜてpanicする先行回帰76875を確認し、通常Event::Keyで渡すよう修正した。Root全体6311は96成功/2失敗。旧テストは保留ESCでreader.key=Noneを期待していたが、新配送ではPendingが返るため、入力/最終期待を保ち、raw ESC/候補/期限切れ再構成の全値とCoreの待ち/消費/幅を追加して検証する形へ更新した。signal待ちもPendingをEngineへ渡し、受信後に実Main同様Interruptをhandleしてqueueを確認する。元assertの削除による成功扱いではない。更新後36693はRoot98全成功。
+- 標準94543は同handle terminal0、8gate/1988Rust/failed0/ignored0。validation snapshot source895/6runtimeとNative本体の事前SHA/versionを固定し、分割8/27290と旧raw17/幅4のpipeline22852を実行。旧21対は成功。新分割8の全本文/cursor/独立保存byte/exit0/TTY復元と先頭7の部分全frameは一致したが、VisualだけNative空footer/Root起動file情報で最終assertがterminal1。部分frameではexact temp root文字だけを同じ長さのplaceholderへ置き換え、他の全field/cursorを保持して比較した。
+- Visual差はbare vdでもbefore/currentの両CLIへ独立再現し、partial footerだけが違い最終frame/save/TTYは一致。現在CLIの3対照（起動file情報、set照会、通常set command echo）ではNativeはすべて空footer、Rootは前二者だけ旧messageを残した。Vim normal.c/n_start_visual_modeとscreen.c/showmodeのcmdline再描画を確認。最初のCore単体2回は普通のreport_message/report_text_cursor_messageを消せてgreenであり、誤った準備で挙動redを再現したものではない。実際はView MessageCacheが、vとdを次描画までに処理するとVisual frameを見ずに旧Normal footerを復元するのが原因だった。
+- View先行visual-cache-redは論理message=None/本文bcdefなのにfooter previous file information対期待空でterminal101。enter_visualでcommand_line_redraw_generationを進め、Mode表示が次のNormal frameのcacheも無効にする形へ修正した。View history_screen_cache13とCore terminal_mapping17が成功し、1242の全target buildもterminal0。Coreの既にgreenだった対照unitは保持し、その失敗logを証拠へ数えない。
+- visual2 source895/6runtimeを再固定して、分割8-v2/90777・Visual対照3-v2/80582・shell2/72742を実行中。shell2はcode abcdのa→:!trueにaだけ/abcを送り、Core側に残るraw suffixをACKが扱えるかの診断であり、partial shell画面の独立期待をまだ置いていない。成功を主張しない。Root normal配送の接続だけで外部ACK/More/複数token全体を閉じず、これらと最終全gate/旧state差分を続ける。新規の[x]/人待ち/見直し要求はない。
+
+- 分割8-v2/90777とVisual対照3-v2/80582は同handle terminal0で全比較成功。visual2のsource数は895であり、前記896を訂正した。shell2/72742はterminal1、a単独は保存/終了/TTY成功、abcではNative成功に対しRootがACKから戻らずqueryをInsert本文へ入れた。2対成功とは扱わない。途中画面は診断採取だけで比較未実装だった。
+- ACK直前にCoreの未消費tag付きterminal入力を回収し、typeahead deliveredからoffsetを進めずRoot側へ戻し、保持元byteをdecoderへ再投入する経路を追加。単体acknowledgement_reclaims_suffix_bytes_without_advancing_typeahead_twiceは1成功。Root全体のroot-ack.logは98成功/失敗0/ignore0。handle82693/1367は再取得時unknownでありterminal exitを直接観測したとは言わないが、root-ack/build-ack logは完了を示す。
+- ack-only source/runtimeとobserver SHA/予測を固定後、94176は同handle terminal0。shell2の2条件が独立保存byte/exit0/TTY復元まで成功し、残suffixの待ち停止は解消した。partialはa単独だけ不一致、abcは一致。厳密なpartial/final全frame比較を追加した別observer shell2-strict-redはcase0でexit1を確認、失敗原本を保持する。これは検査強化であり先の診断を画面互換成功へ読み替えない。
+- Native ex_cmds.cは:!のechoをstoptermcap前に行うが、Root run_interactive_with_ackはwith_cooked_mode内でechoし通常画面へ残していた。echoをalternate screenのcommand行へ出し、cooked移行後は改行だけにする修正を追加、build39649を実行中。最終標準gate/旧差分/恒久PTY追加/commitは未完了、全goal active/PARTIAL。
+
+- shell echo修正後build39649とstrict shell2/78024は同handle terminal0。2条件のpartial/final全frame/cursor、独立保存、exit0/TTY復元が一致し予測hit。分割8をscripts/pty-partial-termcode-mapping.py、ACK2＋直接typed shellの対照をscripts/pty-termcode-shell-ack.pyへ恒久化し、既存CIのraw termcode直後へ追加した。比較/300ms/元8入力を維持し、ACK側は診断からpartial/final全frame assertへ強化した。
+- 最新標準71863は同handle terminal0、8gate/1991Rust/failed0/ignored0。fmt/clippy/workspace test/全target build/拡張なし・あり/examples/release buildが成功。これは全scripts/ci.shやrelease性能の達成を意味しない。permanent source/runtime、observer SHAと予測を固定し、新11PTY＋旧shell/generated SIGINT、旧raw17/received12/生成幅4/More SIGINT、591/872/2628/336状態の各pipelineを実行中。source/runtimeは実行完了まで固定する。
+
+- 恒久PTY pipeline83089は同handle terminal0。新分割8/ACK3の全frame/cursor/独立保存/exit0/TTY復元、旧shell17、生成SIGINT22が成功。旧配送pipeline88463も同handle terminal0、raw17/received12/生成幅4とMore SIGINT28の元比較が成功。More28は既存入力の退行検査であり、PendingとMoreの全交差を検証し終えたとはしない。
+- 旧state pipeline38573ではmapping591とmodifier872が成功し、特殊2628とraw名字句336を継続中。人待ちは既存CI/夜間/主要端末のみ。生成mapping右辺からのACK、非terminal segmentを跨ぐ再解析、不正byteの全mapping意味論、Visual A既存mark残差、M3-M5と最新clone CI/release性能/fuzzは未達のまま残す。
+
+- state pipeline38573も同handle terminal0。mapping591＋modifier872＋特殊2628＋raw名字句336の4427全状態/記録byte/元file比較が成功。全processをterminal回収済み。最新PTYの重複しない条件は8+3+17+12+4+17+22+28=111対であり、標準gateのRust1991とは別集計である。
+
+- 最終audit515項目/errors=[]。gate前から全crates/Cargo source不変、permanent実行前から6runtime/9observer SHA不変、Native本体も事前SHAと一致。4群4427の全辞書/元byte、恒久8/3/17の全frameとpartial全frame、元分割8/ACK2入力の保持を直接照合した。旧12/4/22/28/17のJSONもarchiveへcopy2し差分なしを確認。sh -n、git diff --check、新observer2本のAST parseは成功。生成pycacheはstageせず除去した。
+- 今回の対象はPending配送と残rawの所有。新恒久Main比較を通すために必要だったVisual cacheとshell echo境界も含めてlocal Conventional Commitする。全チェックリストの完了とはせず、新規[x]を付けない。次は生成入力からのACK、非terminal barrierとPending/More/割込の交差をNativeで先行再現し、残るM3要件を詰める。人待ち/見直し依頼は追加しない。

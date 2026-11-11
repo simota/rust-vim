@@ -148,8 +148,39 @@ pub enum Key {
     Special { name: [u8; 2], modifiers: u8 },
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TerminalCandidate {
+    Pending,
+    Complete(Key),
+    Literal,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TerminalInputPiece {
+    pub id: u64,
+    pub raw: Vec<Key>,
+    pub candidate: TerminalCandidate,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Event {
+    DiscardTerminalInput {
+        ids: Vec<u64>,
+    },
+    ReparseTerminalSpan {
+        ids: Vec<u64>,
+        raw: Vec<Key>,
+        pieces: Vec<TerminalInputPiece>,
+    },
+    ReparseTerminalInput {
+        id: u64,
+        pieces: Vec<TerminalInputPiece>,
+    },
+    TerminalFragment {
+        id: u64,
+        raw: Vec<Key>,
+        candidate: TerminalCandidate,
+    },
     TerminalInput {
         raw: Vec<Key>,
         key: Key,
@@ -815,6 +846,34 @@ impl Editor {
                     self.message = None;
                 }
                 effects
+            }
+            Event::DiscardTerminalInput { ids } => {
+                self.input.discard_terminal(&ids);
+                self.drain_input()
+            }
+            Event::ReparseTerminalSpan { ids, raw, pieces } => {
+                if !self.input.reparse_terminal_span(&ids, raw.clone(), pieces) {
+                    self.report_message("端末入力の再解析範囲が一致しません".into());
+                    return Vec::new();
+                }
+                if !raw.is_empty() {
+                    self.input_buffer_event(InputBufferEvent::SplitTerminal(raw));
+                }
+                self.drain_input()
+            }
+            Event::ReparseTerminalInput { id, pieces } => {
+                if !self.input.reparse_terminal(id, pieces) {
+                    self.report_message("端末入力の再解析範囲が一致しません".into());
+                    return Vec::new();
+                }
+                self.drain_input()
+            }
+            Event::TerminalFragment { id, raw, candidate } => {
+                if !raw.is_empty() {
+                    self.input_buffer_event(InputBufferEvent::SplitTerminal(raw.clone()));
+                }
+                self.input.extend_terminal(id, raw, candidate);
+                self.drain_input()
             }
             Event::TerminalInput { raw, key } => {
                 self.input_buffer_event(InputBufferEvent::SplitTerminal(raw.clone()));

@@ -769,7 +769,7 @@ impl Editor {
         };
         (c.is_ascii() && !c.is_ascii_control()).then_some(c)
     }
-    pub(crate) fn mapping_is_waiting(&self) -> bool {
+    pub fn mapping_is_waiting(&self) -> bool {
         self.pending_mapping
             .as_ref()
             .is_some_and(|wait| !wait.expired)

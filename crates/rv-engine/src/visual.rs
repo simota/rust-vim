@@ -53,6 +53,7 @@ impl Editor {
         })
     }
     pub(super) fn enter_visual(&mut self, linewise: bool, count: Option<u32>) {
+        self.command_line_redraw_generation = self.command_line_redraw_generation.wrapping_add(1);
         let kind = if linewise {
             VisualKind::Line
         } else {

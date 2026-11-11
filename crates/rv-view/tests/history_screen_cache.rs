@@ -370,3 +370,23 @@ fn ordinary_history_geometry_preserves_logical_rendering_during_insert() {
     assert_eq!(screen_row(&actual, 2), "next");
     assert_eq!(actual, expected);
 }
+
+#[test]
+fn batched_visual_operation_invalidates_the_retained_text_cursor_message() {
+    let mut editor = Editor::with_text("abcdef".into());
+    let mut renderer = Renderer::default();
+    editor.report_text_cursor_message("previous file information".into());
+    let frame = draw(&mut renderer, &mut editor);
+    let footer = |frame: &Frame| {
+        (0..80)
+            .map(|column| frame.cell(column, 23).unwrap().text.as_str())
+            .collect::<String>()
+    };
+    assert_eq!(footer(&frame).trim_end(), "previous file information");
+    editor.handle(Event::Key(Key::Char('v')));
+    editor.handle(Event::Key(Key::Char('d')));
+    assert_eq!(editor.message(), None);
+    assert_eq!(editor.buffer().text(), "bcdef");
+    let frame = draw(&mut renderer, &mut editor);
+    assert_eq!(footer(&frame).trim_end(), "");
+}

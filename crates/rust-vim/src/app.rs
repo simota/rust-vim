@@ -599,7 +599,7 @@ pub fn run(
                 || {
                     let mut input = input.borrow_mut();
                     input.refresh(editor);
-                    input.acknowledge(editor.terminal_input_timeout())
+                    input.acknowledge(editor)
                 },
             );
             let (result, next_key) = match response {
@@ -634,7 +634,7 @@ pub fn run(
                 }
                 let mut input = input.borrow_mut();
                 input.refresh(editor);
-                input.acknowledge(editor.terminal_input_timeout())
+                input.acknowledge(editor)
             };
             let mut read = |wait, maximum| input.borrow_mut().raw.read_packet(wait, maximum);
             // Vim 8.2 restores ui_inchar_undo only in GUI builds. The fixed
@@ -788,7 +788,7 @@ pub fn run(
             let next_key = crate::shell::wait_for_ack_with(&terminal, || {
                 let mut input = input.borrow_mut();
                 input.refresh(&mut editor);
-                input.acknowledge(editor.terminal_input_timeout())
+                input.acknowledge(&mut editor)
             })?;
             previous = None;
             input.borrow_mut().resume_after_shell(next_key);
@@ -867,10 +867,12 @@ struct InputReader {
 }
 impl InputReader {
     fn refresh(&mut self, editor: &mut Editor) {
-        let queued =
-            rv_tui::InputDecoder::native_bytes_len(self.readonly_typeahead.make_contiguous())
-                + self.state.native_pending_len();
+        self.state.refresh(editor);
         if let Some(events) = editor.take_input_buffer_events() {
+            self.state.apply_terminal_events(&events);
+            let queued =
+                rv_tui::InputDecoder::native_bytes_len(self.readonly_typeahead.make_contiguous())
+                    + self.state.native_pending_len();
             self.typeahead.observe(events, queued);
         } else {
             self.typeahead.settle(editor);
@@ -880,7 +882,6 @@ impl InputReader {
             .history_output()
             .is_some_and(|output| output.starts_on_blank_screen() && !output.more());
         self.input_needed = editor.input_buffer_needs_key();
-        self.state.refresh(editor);
     }
     fn drain_typeahead(&mut self) -> Vec<u8> {
         self.readonly_typeahead
@@ -921,18 +922,13 @@ impl InputReader {
         self.prefer_input = false;
     }
     fn key(&mut self) -> Option<Event> {
-        while let Some((decoded, width)) = self.state.pop_native() {
-            if let Some(event) = decoded_event(decoded) {
-                self.typeahead.delivered(width);
-                return Some(if std::mem::take(&mut self.signal_event) {
-                    Event::Interrupt
-                } else {
-                    event
-                });
-            }
-            self.typeahead.consume_key(width);
-        }
-        None
+        let (event, width) = self.state.pop_event_native()?;
+        self.typeahead.delivered(width);
+        Some(if std::mem::take(&mut self.signal_event) {
+            Event::Interrupt
+        } else {
+            event
+        })
     }
     fn interrupt_packet(&mut self, signal: bool) -> io::Result<()> {
         self.readonly_typeahead.clear();
@@ -1049,7 +1045,11 @@ impl InputReader {
             Ok(false)
         }
     }
-    fn acknowledge(&mut self, timeout: Option<Duration>) -> io::Result<Option<DecodedInput>> {
+    fn acknowledge(&mut self, editor: &mut Editor) -> io::Result<Option<DecodedInput>> {
+        let count = editor.reclaim_terminal_input();
+        self.typeahead.reclaim_terminal(count);
+        self.state.reclaim_terminal_bytes();
+        let timeout = editor.terminal_input_timeout();
         self.input_needed = true;
         use std::io::Write;
         let mut attributes = rustix::termios::tcgetattr(&self.raw)?;
@@ -1743,12 +1743,47 @@ mod readonly_typeahead_tests {
                 assert!(!reader.read(Some(Duration::ZERO)).unwrap());
                 assert!(reader.key().is_none());
             } else {
+                let mut editor = Editor::with_text("abc".into());
+                editor.observe_input_buffer();
+                reader.refresh(&mut editor);
                 assert!(reader.read(Some(Duration::ZERO)).unwrap());
-                assert_eq!(reader.key(), Some(Event::Key(Key::Char('Z'))));
+                let key = reader.key().unwrap();
+                assert_eq!(key, Event::Key(Key::Char('Z')));
+                editor.handle(key);
+                reader.refresh(&mut editor);
                 assert!(reader.read(Some(Duration::ZERO)).unwrap());
-                assert!(reader.key().is_none());
+                let pending = reader.key().unwrap();
+                assert_eq!(
+                    pending,
+                    Event::TerminalFragment {
+                        id: 1,
+                        raw: vec![Key::Escape],
+                        candidate: rv_engine::TerminalCandidate::Pending
+                    }
+                );
+                editor.handle(pending);
+                reader.refresh(&mut editor);
+                assert_eq!(editor.buffer().text(), "abc");
+                assert_eq!(editor.queued_keys().count(), 1);
                 reader.state.expire_pending();
-                assert_eq!(reader.key(), Some(Event::Key(Key::Escape)));
+                let key = reader.key().unwrap();
+                assert_eq!(
+                    key,
+                    Event::ReparseTerminalSpan {
+                        ids: vec![1],
+                        raw: vec![],
+                        pieces: vec![rv_engine::TerminalInputPiece {
+                            id: 2,
+                            raw: vec![Key::Escape],
+                            candidate: rv_engine::TerminalCandidate::Literal
+                        }]
+                    }
+                );
+                editor.handle(key);
+                reader.refresh(&mut editor);
+                assert!(editor.queued_keys().next().is_none());
+                assert_eq!(editor.buffer().text(), "abc");
+                assert_eq!(reader.typeahead.pending(), 0);
             }
         }
     }
@@ -1947,12 +1982,21 @@ pub(crate) mod raw_packet_queue_tests {
         };
         signal();
         assert!(!reader.read(Some(Duration::ZERO)).unwrap());
-        assert!(reader.key().is_none());
+        let pending = reader.key().unwrap();
+        assert!(
+            matches!(&pending, Event::TerminalFragment { raw, candidate: rv_engine::TerminalCandidate::Pending, .. } if raw == &vec![Key::Escape])
+        );
+        editor.handle(pending);
+        reader.refresh(&mut editor);
+        assert_eq!(editor.queued_keys().count(), 1);
         assert!(reader.message_signals.pending());
         assert!(reader.state.input_timer_is_waiting(id));
         peer.write_all(b"j").unwrap();
         assert!(reader.read(Some(Duration::ZERO)).unwrap());
         assert_eq!(reader.key(), Some(Event::Interrupt));
+        editor.handle(Event::Interrupt);
+        reader.refresh(&mut editor);
+        assert!(editor.queued_keys().next().is_none());
         assert!(!reader.state.expire(id));
         assert!(reader.key().is_none());
 

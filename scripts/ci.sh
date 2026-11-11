@@ -24,6 +24,8 @@ python3 scripts/pty-special-keys.py
 python3 scripts/pty-mapping-key-lexer.py
 python3 scripts/pty-home-end.py
 python3 scripts/pty-raw-termcode-mapping.py
+python3 scripts/pty-partial-termcode-mapping.py
+python3 scripts/pty-termcode-shell-ack.py
 python3 scripts/pty-received-characters.py
 python3 scripts/pty-silent-mapping.py
 python3 scripts/pty-ex-history.py

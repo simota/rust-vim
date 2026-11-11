@@ -1,4 +1,4 @@
-use crate::{Key, KeySource, QueuedKey};
+use crate::{Key, KeySource, QueuedKey, TerminalCandidate};
 use std::collections::VecDeque;
 
 pub(super) enum InputAction {
@@ -8,6 +8,9 @@ pub(super) enum InputAction {
 
 struct Segment {
     termcode: Option<Key>,
+    terminal_id: Option<u64>,
+    terminal_pending: bool,
+    terminal_reparse: bool,
     action: Option<InputAction>,
     keys: Vec<QueuedKey>,
     next: usize,
@@ -16,11 +19,14 @@ struct Segment {
     silent: bool,
 }
 #[derive(Default)]
-pub(super) struct InputQueue(VecDeque<Segment>);
+pub(super) struct InputQueue(VecDeque<Segment>, Vec<(u64, usize)>);
 impl InputQueue {
     pub(super) fn prepend_action(&mut self, action: InputAction) {
         self.0.push_front(Segment {
             termcode: None,
+            terminal_id: None,
+            terminal_pending: false,
+            terminal_reparse: false,
             action: Some(action),
             keys: Vec::new(),
             next: 0,
@@ -51,6 +57,9 @@ impl InputQueue {
         if !keys.is_empty() && repetitions > 0 {
             self.0.push_front(Segment {
                 termcode: None,
+                terminal_id: None,
+                terminal_pending: false,
+                terminal_reparse: false,
                 action: None,
                 keys,
                 next: 0,
@@ -90,6 +99,9 @@ impl InputQueue {
         if !keys.is_empty() {
             self.0.push_back(Segment {
                 termcode: None,
+                terminal_id: None,
+                terminal_pending: false,
+                terminal_reparse: false,
                 action: None,
                 keys,
                 next: 0,
@@ -106,6 +118,9 @@ impl InputQueue {
         }
         self.0.push_back(Segment {
             termcode: Some(key),
+            terminal_id: None,
+            terminal_pending: false,
+            terminal_reparse: false,
             action: None,
             keys: raw.into_iter().map(QueuedKey::typed).collect(),
             next: 0,
@@ -114,36 +129,173 @@ impl InputQueue {
             silent: false,
         });
     }
-    pub(super) fn has_terminal_front(&self) -> bool {
+    pub(super) fn extend_terminal(&mut self, id: u64, raw: Vec<Key>, candidate: TerminalCandidate) {
+        let existing = self
+            .0
+            .iter()
+            .position(|segment| segment.terminal_id == Some(id));
+        let index = if let Some(index) = existing {
+            let segment = &mut self.0[index];
+            segment.keys.drain(..segment.next);
+            segment.next = 0;
+            segment.keys.extend(raw.into_iter().map(QueuedKey::typed));
+            index
+        } else {
+            if raw.is_empty() {
+                return;
+            }
+            self.extend(raw.into_iter().map(QueuedKey::typed).collect());
+            self.0.len() - 1
+        };
+        let segment = &mut self.0[index];
+        segment.terminal_id = Some(id);
+        segment.terminal_pending = candidate == TerminalCandidate::Pending;
+        segment.terminal_reparse = false;
+        segment.termcode = match candidate {
+            TerminalCandidate::Complete(key) => Some(key),
+            _ => None,
+        };
+    }
+    pub(super) fn reparse_terminal(
+        &mut self,
+        id: u64,
+        pieces: Vec<crate::TerminalInputPiece>,
+    ) -> bool {
+        self.reparse_terminal_span(&[id], Vec::new(), pieces)
+    }
+    pub(super) fn reclaim_terminal(&mut self) -> usize {
+        let count = self
+            .0
+            .iter()
+            .filter(|segment| segment.terminal_id.is_some())
+            .map(|segment| segment.keys.len() - segment.next)
+            .sum();
+        self.0.retain(|segment| segment.terminal_id.is_none());
+        count
+    }
+    pub(super) fn discard_terminal(&mut self, ids: &[u64]) {
         self.0
-            .front()
-            .is_some_and(|segment| segment.next == 0 && segment.termcode.is_some())
+            .retain(|segment| !segment.terminal_id.is_some_and(|id| ids.contains(&id)));
+    }
+    pub(super) fn reparse_terminal_span(
+        &mut self,
+        ids: &[u64],
+        raw: Vec<Key>,
+        pieces: Vec<crate::TerminalInputPiece>,
+    ) -> bool {
+        let Some(first) = ids.first().and_then(|id| {
+            self.0
+                .iter()
+                .position(|segment| segment.terminal_id == Some(*id))
+        }) else {
+            return false;
+        };
+        if first + ids.len() > self.0.len()
+            || ids
+                .iter()
+                .enumerate()
+                .any(|(offset, id)| self.0[first + offset].terminal_id != Some(*id))
+        {
+            return false;
+        }
+        let end = first + ids.len();
+        let expected: Vec<Key> = self
+            .0
+            .iter()
+            .skip(first)
+            .take(ids.len())
+            .flat_map(|segment| segment.keys[segment.next..].iter().map(|key| key.key))
+            .chain(raw)
+            .collect();
+        let actual: Vec<Key> = pieces
+            .iter()
+            .flat_map(|piece| piece.raw.iter().copied())
+            .collect();
+        let mut unique = std::collections::BTreeSet::new();
+        if expected != actual
+            || pieces.iter().any(|piece| {
+                piece.raw.is_empty()
+                    || !unique.insert(piece.id)
+                    || self.0.iter().enumerate().any(|(index, segment)| {
+                        (index < first || index >= end) && segment.terminal_id == Some(piece.id)
+                    })
+            })
+        {
+            return false;
+        }
+        let silent = self.0[first].silent;
+        self.0.drain(first..end);
+        for (offset, piece) in pieces.into_iter().enumerate() {
+            self.0.insert(
+                first + offset,
+                Segment {
+                    termcode: match piece.candidate {
+                        TerminalCandidate::Complete(key) => Some(key),
+                        _ => None,
+                    },
+                    terminal_id: Some(piece.id),
+                    terminal_pending: piece.candidate == TerminalCandidate::Pending,
+                    terminal_reparse: false,
+                    action: None,
+                    keys: piece.raw.into_iter().map(QueuedKey::typed).collect(),
+                    next: 0,
+                    repetitions: 1,
+                    preparing: 0,
+                    silent,
+                },
+            );
+        }
+        true
+    }
+    fn terminal_index(&self, confirming: bool, paging: bool) -> Option<usize> {
+        if paging {
+            return Some(self.message_response_position()?.0);
+        }
+        let index = if confirming {
+            self.0
+                .iter()
+                .position(|segment| !matches!(segment.action, Some(InputAction::GlobalStep)))?
+        } else {
+            0
+        };
+        self.0
+            .get(index)
+            .filter(|segment| segment.action.is_none())
+            .map(|_| index)
+    }
+    pub(super) fn terminal_is_pending(&self, confirming: bool, paging: bool) -> bool {
+        self.terminal_index(confirming, paging)
+            .is_some_and(|index| self.0[index].terminal_pending)
+    }
+    pub(super) fn terminal_needs_reparse(&self, confirming: bool, paging: bool) -> bool {
+        self.terminal_index(confirming, paging)
+            .is_some_and(|index| self.0[index].terminal_reparse)
+    }
+    pub(super) fn take_terminal_consumed(&mut self) -> Vec<(u64, usize)> {
+        std::mem::take(&mut self.1)
+    }
+    pub(super) fn has_terminal_front(&self) -> bool {
+        self.0.front().is_some_and(|segment| {
+            segment.next == 0
+                && !segment.terminal_reparse
+                && (segment.termcode.is_some() || segment.terminal_pending)
+        })
     }
     pub(super) fn convert_terminal_front(
         &mut self,
         confirming: bool,
         paging: bool,
     ) -> Option<(usize, Key)> {
-        let index = if paging {
-            self.message_response_position()?.0
-        } else if confirming {
-            let index = self
-                .0
-                .iter()
-                .position(|segment| !matches!(segment.action, Some(InputAction::GlobalStep)))?;
-            if self.0[index].action.is_some() {
-                return None;
-            }
-            index
-        } else {
-            0
-        };
+        let index = self.terminal_index(confirming, paging)?;
         let segment = self.0.get_mut(index)?;
         let key = segment.termcode.take()?;
         if segment.next != 0 {
             return None;
         }
         let count = segment.keys.len();
+        if let Some(id) = segment.terminal_id.take() {
+            self.1.push((id, count));
+        }
         segment.keys = vec![QueuedKey::typed(key)];
         Some((count, key))
     }
@@ -173,6 +325,10 @@ impl InputQueue {
             return None;
         }
         let key = segment.keys[segment.next];
+        if let Some(id) = segment.terminal_id {
+            self.1.push((id, 1));
+        }
+
         let silent = segment.silent && key.source != KeySource::Typed;
         segment.next += 1;
         if segment.next == segment.keys.len() {
@@ -181,6 +337,10 @@ impl InputQueue {
             if segment.repetitions == 0 {
                 self.0.remove(index);
             }
+        } else if segment.terminal_id.is_some() {
+            segment.termcode = None;
+            segment.terminal_pending = true;
+            segment.terminal_reparse = true;
         }
         Some((key, silent))
     }
@@ -211,6 +371,9 @@ impl InputQueue {
     }
     pub(super) fn pop_message_response(&mut self) -> Option<(QueuedKey, bool)> {
         let (index, offset, cycle) = self.message_response_position()?;
+        if cycle == 0 && offset == self.0[index].next && self.0[index].terminal_id.is_some() {
+            return self.pop_at(index);
+        }
         let segment = self.0.remove(index).expect("message response segment");
         let response = segment.keys[offset];
         let mut prefix = if cycle == 0 {
@@ -227,6 +390,9 @@ impl InputQueue {
             if !keys.is_empty() && repetitions > 0 {
                 remaining.push_back(Segment {
                     termcode: None,
+                    terminal_id: None,
+                    terminal_pending: false,
+                    terminal_reparse: false,
                     action: None,
                     keys,
                     next: 0,
@@ -440,5 +606,140 @@ mod tests {
         let mut queue = InputQueue::default();
         queue.prepend(vec![pattern[0]], u32::MAX);
         assert!(!queue.has_message_response());
+    }
+}
+
+#[cfg(test)]
+mod terminal_token_tests {
+    use super::*;
+    #[test]
+    fn literal_message_response_acknowledges_its_terminal_token() {
+        let mut input = InputQueue::default();
+        input.extend_terminal(9, vec![Key::Char('x')], TerminalCandidate::Literal);
+        assert_eq!(input.pop_message_response().unwrap().0.key, Key::Char('x'));
+        assert_eq!(input.take_terminal_consumed(), vec![(9, 1)]);
+    }
+}
+
+#[cfg(test)]
+mod terminal_reparse_tests {
+    use super::*;
+    #[test]
+    fn retained_terminal_span_splits_without_duplication_or_reordering() {
+        let mut input = InputQueue::default();
+        input.extend_terminal(
+            1,
+            "abc".chars().map(Key::Char).collect(),
+            TerminalCandidate::Pending,
+        );
+        input.pop_front();
+        input.push_back(QueuedKey::typed(Key::Char('z')));
+        assert!(input.reparse_terminal(
+            1,
+            vec![
+                crate::TerminalInputPiece {
+                    id: 2,
+                    raw: vec![Key::Char('b')],
+                    candidate: TerminalCandidate::Literal
+                },
+                crate::TerminalInputPiece {
+                    id: 3,
+                    raw: vec![Key::Char('c')],
+                    candidate: TerminalCandidate::Pending
+                },
+            ]
+        ));
+        assert_eq!(
+            input.iter().map(|key| key.key).collect::<Vec<_>>(),
+            vec![Key::Char('b'), Key::Char('c'), Key::Char('z')]
+        );
+        assert!(!input.terminal_is_pending(false, false));
+        input.pop_front();
+        assert!(input.terminal_is_pending(false, false));
+        assert_eq!(input.take_terminal_consumed(), vec![(1, 1), (2, 1)]);
+    }
+}
+
+#[cfg(test)]
+mod terminal_reparse_validation_tests {
+    use super::*;
+    use crate::TerminalInputPiece;
+    #[test]
+    fn invalid_reparse_preserves_raw_keys_and_other_live_tokens() {
+        let piece = |id, text: &str| TerminalInputPiece {
+            id,
+            raw: text.chars().map(Key::Char).collect(),
+            candidate: TerminalCandidate::Pending,
+        };
+        for pieces in [
+            vec![],
+            vec![piece(2, "b")],
+            vec![piece(2, "bbc")],
+            vec![piece(2, ""), piece(3, "bc")],
+            vec![piece(2, "b"), piece(2, "c")],
+            vec![piece(9, "bc")],
+        ] {
+            let mut input = InputQueue::default();
+            input.extend_terminal(
+                1,
+                "abc".chars().map(Key::Char).collect(),
+                TerminalCandidate::Pending,
+            );
+            input.pop_front();
+            input.extend_terminal(9, vec![Key::Char('z')], TerminalCandidate::Pending);
+            assert!(!input.reparse_terminal(1, pieces));
+            assert!(input.terminal_is_pending(false, false));
+            assert_eq!(
+                input.iter().map(|key| key.key).collect::<Vec<_>>(),
+                vec![Key::Char('b'), Key::Char('c'), Key::Char('z')]
+            );
+            assert_eq!(input.take_terminal_consumed(), vec![(1, 1)]);
+        }
+    }
+}
+
+#[cfg(test)]
+mod terminal_span_tests {
+    use super::*;
+    #[test]
+    fn multiple_terminal_tokens_and_new_raw_are_replaced_atomically() {
+        let mut input = InputQueue::default();
+        input.extend_terminal(1, vec![Key::Char('a')], TerminalCandidate::Pending);
+        input.extend_terminal(2, vec![Key::Char('b')], TerminalCandidate::Pending);
+        input.push_back(QueuedKey::typed(Key::Char('z')));
+        assert!(input.reparse_terminal_span(
+            &[1, 2],
+            vec![Key::Char('c')],
+            vec![crate::TerminalInputPiece {
+                id: 3,
+                raw: "abc".chars().map(Key::Char).collect(),
+                candidate: TerminalCandidate::Pending,
+            }]
+        ));
+        assert_eq!(
+            input.iter().map(|key| key.key).collect::<Vec<_>>(),
+            "abcz".chars().map(Key::Char).collect::<Vec<_>>()
+        );
+        assert!(input.take_terminal_consumed().is_empty());
+    }
+    #[test]
+    fn a_nonterminal_segment_is_a_reparse_barrier() {
+        let mut input = InputQueue::default();
+        input.extend_terminal(1, vec![Key::Char('a')], TerminalCandidate::Pending);
+        input.push_back(QueuedKey::typed(Key::Char('x')));
+        input.extend_terminal(2, vec![Key::Char('b')], TerminalCandidate::Pending);
+        assert!(!input.reparse_terminal_span(
+            &[1, 2],
+            vec![],
+            vec![crate::TerminalInputPiece {
+                id: 3,
+                raw: "ab".chars().map(Key::Char).collect(),
+                candidate: TerminalCandidate::Pending,
+            }]
+        ));
+        assert_eq!(
+            input.iter().map(|key| key.key).collect::<Vec<_>>(),
+            "axb".chars().map(Key::Char).collect::<Vec<_>>()
+        );
     }
 }

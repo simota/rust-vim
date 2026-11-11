@@ -57,6 +57,8 @@ pub fn render(editor: &Editor, frame: &mut Frame);
 pub enum Event {
     Key(Key),
     TerminalInput { raw: Vec<Key>, key: Key },
+    TerminalFragment { id: u64, raw: Vec<Key>, candidate: TerminalCandidate },
+    ReparseTerminalInput { id: u64, pieces: Vec<TerminalInputPiece> },
     ContinueInput,
     Resize { cols: u16, rows: u16 },
     Paste(String),
@@ -242,7 +244,7 @@ pub struct QueuedKey {
 }
 ```
 
-`Event::TerminalInput` は完成したtermcodeのraw列と候補Keyを一緒に保持します。raw mappingが不成立なら候補へ変換して再mapします。長いmappingの不一致prefixが短い完全一致以上なら、その完全一致より先に候補を確認します。rawの一部が消費された場合は候補を破棄します。timeoutしたその回は変換しません。文字の残modifierは `Key::Modified` に保持し、Ex定義の簡約と物理受信後の簡約を分けます。物理文字はmap不成立後にCtrl/Metaを折り込み、記録とtypeahead幅を選択された表現へ合わせます。完成前prefixと生成termcodeの全境界は実装継続中です。
+`Event::TerminalInput` は完成したtermcodeのraw列と候補Keyを一緒に保持します。raw mappingが不成立なら候補へ変換して再mapします。長いmappingの不一致prefixが短い完全一致以上なら、その完全一致より先に候補を確認します。rawの一部が消費された場合は候補を破棄します。timeoutしたその回は変換しません。文字の残modifierは `Key::Modified` に保持し、Ex定義の簡約と物理受信後の簡約を分けます。物理文字はmap不成立後にCtrl/Metaを折り込み、記録とtypeahead幅を選択された表現へ合わせます。完成前prefixと生成termcodeの全境界は実装継続中です。Coreはtoken付きTerminalFragmentで追加rawとPending/Complete/Literal候補を受け、消費通知を返す準備経路を持ちます。未消費rawの連結とidを検証して複数pieceへ再構成でき、部分消費後は再解析までmapping探索も保留します。TUIの実消費byte長を用いてRootが元byte列を保持し、TerminalBridgeからPendingを早期投入します。消費通知をtokenごとに集約し、残った連続tokenと追加rawをReparseTerminalSpanで再構成します。間の非terminal segmentは置換のbarrierです。mapping待ち中はtermcode timerを停止し、Coreへ渡したraw幅をRootの未配送幅から除きます。シェルACK直前は未消費terminal入力をCoreから回収し、typeahead offsetを進めずRootへ戻して同じ元byteを再decodeします。生成入力との全交差、不正byteのmapping互換性、More/割込の全PTY検証は継続中です。
 
 `Event::Key` はTypedとして末尾へ投入し、`Event::Input` は出所付きのキー列を末尾へ投入します。`prepend_keys` は再生列の順序を保って先頭へ追加し、次のイベントまたは読み込み完了で同じキューを処理します。読み込み中は配送を止め、Quitが出たら末尾を破棄します。`input_context` は直近に消費したQueuedKeyを返します。
 

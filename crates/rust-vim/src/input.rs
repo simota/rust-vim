@@ -82,6 +82,7 @@ pub fn configure_terminal_profile(editor: &mut rv_engine::Editor) {
         reset_profile::XTERM_RESETS.iter().copied(),
     );
 }
+mod terminal_bridge;
 pub(crate) mod typeahead;
 use rv_engine::{Editor, Effect, TimerId};
 use rv_tui::{DecodedInput, InputDecoder};
@@ -90,9 +91,12 @@ use std::collections::VecDeque;
 /// Decoder state owned by the application loop; timers use Engine's ID space.
 pub struct InputState {
     decoder: InputDecoder,
+    bridge: terminal_bridge::TerminalBridge,
     overrides: Vec<([u8; 2], Vec<u8>)>,
     ready: VecDeque<DecodedInput>,
     ready_widths: VecDeque<usize>,
+    ready_raw: VecDeque<Vec<u8>>,
+    undecoded: VecDeque<u8>,
     deadline: Option<TimerId>,
     escape_preview_timer: Option<TimerId>,
     escape_preview_visible: bool,
@@ -123,9 +127,12 @@ impl Default for InputState {
         let ready_widths = decoder.take_native_widths().into();
         Self {
             decoder,
+            bridge: Default::default(),
             overrides: Vec::new(),
             ready,
             ready_widths,
+            ready_raw: VecDeque::new(),
+            undecoded: VecDeque::new(),
             deadline: None,
             escape_preview_timer: None,
             escape_preview_visible: false,
@@ -181,6 +188,7 @@ impl InputState {
         self.physical_ctrl_c_interrupts
     }
     pub fn push(&mut self, bytes: &[u8]) {
+        self.undecoded.extend(bytes);
         let decoded = self.decoder.push(bytes);
         self.enqueue(decoded);
         self.timer_dirty = true;
@@ -188,10 +196,18 @@ impl InputState {
     pub(crate) fn prepend(&mut self, key: DecodedInput) {
         self.ready.push_front(key);
         self.ready_widths.push_front(0);
+        self.ready_raw.push_front(Vec::new());
     }
     fn enqueue(&mut self, decoded: Vec<DecodedInput>) {
         let widths = self.decoder.take_native_widths();
         assert_eq!(decoded.len(), widths.len());
+        let lengths = self.decoder.take_raw_lengths();
+        assert_eq!(decoded.len(), lengths.len());
+        for length in lengths {
+            self.ready_raw
+                .push_back(self.undecoded.drain(..length).collect());
+        }
+
         self.ready.extend(decoded);
         self.ready_widths.extend(widths);
     }
@@ -199,13 +215,20 @@ impl InputState {
         self.native_read_signature = self.editor_signature;
     }
     pub(crate) fn has_ready(&self) -> bool {
-        !self.ready.is_empty()
+        !self.ready.is_empty() || !self.bridge.events.is_empty()
     }
     pub(crate) fn input_timer_is_waiting(&self, id: TimerId) -> bool {
         self.deadline == Some(id)
     }
     pub(crate) fn native_pending_len(&self) -> usize {
-        self.decoder.native_pending_len() + self.ready_widths.iter().sum::<usize>()
+        (self.decoder.native_pending_len() + self.ready_widths.iter().sum::<usize>())
+            .saturating_sub(self.borrowed_terminal_width())
+            + self
+                .bridge
+                .events
+                .iter()
+                .map(|(_, width)| width)
+                .sum::<usize>()
     }
     pub(crate) fn peek(&self) -> Option<&DecodedInput> {
         self.ready.front()
@@ -216,12 +239,21 @@ impl InputState {
     pub(crate) fn pop_native(&mut self) -> Option<(DecodedInput, usize)> {
         let key = self.ready.pop_front();
         if key.is_some() {
+            self.ready_raw.pop_front().expect("decoded raw span");
             self.escape_preview_timer = None;
             self.escape_preview_visible = false;
         }
         key.map(|key| (key, self.ready_widths.pop_front().expect("decoded width")))
     }
     pub fn timer(&mut self, editor: &mut Editor) -> Option<Effect> {
+        if !self.bridge.events.is_empty()
+            || (!self.bridge.forwarded.is_empty() && editor.mapping_is_waiting())
+        {
+            self.deadline = None;
+            self.escape_preview_timer = None;
+            self.timer_dirty = true;
+            return None;
+        }
         if !self.timer_dirty {
             return None;
         }
@@ -299,9 +331,20 @@ impl InputState {
         self.replace_packet(rv_tui::KeyCode::Char('\x03'));
     }
     fn replace_packet(&mut self, code: rv_tui::KeyCode) {
+        let ids = self.bridge.forwarded.keys().copied().collect::<Vec<_>>();
+        self.bridge.forwarded.clear();
+        self.bridge.pending = None;
+        self.bridge.events.clear();
+        if code == rv_tui::KeyCode::Esc && !ids.is_empty() {
+            self.bridge
+                .events
+                .push_back((rv_engine::Event::DiscardTerminalInput { ids }, 0));
+        }
         drop(self.decoder.finish());
         self.ready.clear();
         self.ready_widths.clear();
+        self.ready_raw.clear();
+        self.undecoded.clear();
         self.escape_preview_timer = None;
         self.escape_preview_visible = false;
         self.deadline = None;
@@ -312,6 +355,7 @@ impl InputState {
                 rv_tui::KeyModifiers::NONE,
             )));
         self.ready_widths.push_back(0);
+        self.ready_raw.push_back(Vec::new());
     }
 }
 
@@ -735,5 +779,50 @@ mod character_termcode_shape_tests {
         }
         assert_eq!(editor.buffer().text(), "abcdef");
         assert_eq!(editor.mode(), rv_engine::Mode::Insert);
+    }
+}
+
+#[cfg(test)]
+mod partial_raw_mapping_tests {
+    use super::*;
+    use std::rc::Rc;
+    #[test]
+    fn short_raw_mapping_runs_before_the_terminal_code_is_complete() {
+        let mut editor =
+            Editor::with_text("abcdef".into()).with_ex_handler(Rc::new(rv_ex::Executor));
+        configure_terminal_profile(&mut editor);
+        editor.execute_ex("set <Left>=al");
+        editor.execute_ex("nnoremap a x");
+        let mut input = InputState::default();
+        input.refresh(&editor);
+        input.push(b"a");
+        while let Some(event) = input.pop_event() {
+            editor.handle(event);
+        }
+        assert_eq!(editor.buffer().text(), "bcdef");
+    }
+}
+
+#[cfg(test)]
+mod physical_raw_span_tests {
+    use super::*;
+    #[test]
+    fn ready_and_unfinished_input_retain_the_actual_physical_bytes() {
+        let mut input = InputState::default();
+        input.push(&[0xc1, 0xa1, 0xff, 0xc3]);
+        assert_eq!(
+            input.ready_raw.iter().cloned().collect::<Vec<_>>(),
+            vec![vec![0xc1, 0xa1], vec![0xff]]
+        );
+        assert_eq!(
+            input.undecoded.iter().copied().collect::<Vec<_>>(),
+            vec![0xc3]
+        );
+        input.finish();
+        assert!(input.undecoded.is_empty());
+        assert_eq!(input.ready_raw.back(), Some(&vec![0xc3]));
+        assert_eq!(input.ready_raw.len(), input.ready.len());
+        while input.pop().is_some() {}
+        assert!(input.ready_raw.is_empty());
     }
 }

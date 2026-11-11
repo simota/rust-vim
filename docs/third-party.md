@@ -101,3 +101,6 @@ raw termcode候補の保持とtimeout差は固定Vim 8.2.3995のsrc/getchar.cの
 生成文字の幅修正は同3995のsrc/getchar.c/ins_typebuf・del_typebuf、star表記はsrc/misc2.c/find_special_keyとsrc/term.c/replace_termcodes、残modifier付きSpaceはsrc/normal.c/nv_rightを参照した。固定3995 debug Nativeのins_typebufをGDBで観測して簡約済みCtrl-Lと未簡約Ctrl-minusの実挿入byteを確かめた。元ライセンスはlicenses/Vim.txtへ保持する。
 
 完成termcode候補と短いmappingの再比較は同3995のsrc/getchar.c/handle_mapping（max_mlen、mp_match_len、KEYLEN_PART_MAPとtimedoutの条件）を参照し、Rust trieの不一致prefix長へ適応した。ASCII/Unicodeとlocal/global/nowaitの実Main対で検証する。部分到着の候補所有は未実装である。元ライセンスはlicenses/Vim.txtへ保持する。
+
+
+Visual開始時のcommand-line再描画世代は固定Vim 8.2.3995のsrc/normal.c（n_start_visual_mode）とsrc/screen.c（showmode）を参照し、RustのView MessageCache無効化へ適応した。シェルechoのalternate screen切替前後の順序はsrc/ex_cmds.c（do_bang/do_shell）を参照し、Rootのwith_cooked_mode境界へ適応した。元ライセンスはlicenses/Vim.txtへ保持する。

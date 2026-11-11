@@ -76,11 +76,17 @@ pub fn run_interactive_with_ack<K>(
 ) -> io::Result<ShellResponse<K>> {
     let shell_program = settings.program;
     let mut signals = ShellSignals::ignore()?;
-    let result = terminal.with_cooked_mode(|| {
+    {
         use std::os::unix::ffi::OsStrExt;
         let mut out = io::stdout();
-        out.write_all(b":!")?;
+        let (_, rows) = rv_tui::size()?;
+        write!(out, "\x1b[{};1H:!", rows.max(1))?;
         out.write_all(script.as_bytes())?;
+        out.write_all(b"\x1b[K\r")?;
+        out.flush()?;
+    }
+    let result = terminal.with_cooked_mode(|| {
+        let mut out = io::stdout();
         out.write_all(b"\n")?;
         out.flush()?;
         let result = (|| {

@@ -28,6 +28,10 @@ impl QueuedKey {
 }
 #[derive(Clone, Debug)]
 pub enum InputBufferEvent {
+    TerminalConsumed {
+        id: u64,
+        count: usize,
+    },
     MergeModifier {
         input: QueuedKey,
         key: Key,
@@ -69,7 +73,9 @@ impl Editor {
         {
             return false;
         }
-        self.input.is_empty() || self.mapping_is_waiting()
+        self.input.is_empty()
+            || self.mapping_is_waiting()
+            || self.input.terminal_is_pending(false, false)
     }
     pub fn observe_input_buffer(&mut self) {
         self.input_buffer_events = Some(Vec::new());
@@ -78,7 +84,8 @@ impl Editor {
         self.input_buffer_events.as_mut().map(std::mem::take)
     }
     pub(super) fn input_buffer_event(&mut self, event: InputBufferEvent) {
-        if self.normal_frames.is_empty()
+        if (self.normal_frames.is_empty()
+            || matches!(event, InputBufferEvent::TerminalConsumed { .. }))
             && let Some(events) = self.input_buffer_events.as_mut()
         {
             events.push(event);
@@ -124,6 +131,11 @@ impl Editor {
         self.cancel_mapping();
         self.input.discard_generated();
         self.input_buffer_event(InputBufferEvent::DiscardGenerated);
+    }
+    /// Return physical terminal input to the caller for an external acknowledgement.
+    pub fn reclaim_terminal_input(&mut self) -> usize {
+        self.cancel_mapping();
+        self.input.reclaim_terminal()
     }
     pub fn queued_keys(&self) -> impl Iterator<Item = &QueuedKey> {
         self.input.iter()
@@ -189,6 +201,9 @@ impl Editor {
             if !confirming && !paging && self.input.prepare_front() {
                 continue;
             }
+            if self.input.terminal_needs_reparse(confirming, paging) {
+                break;
+            }
             let mut mapping_timed_out = false;
             if !confirming && !reporting {
                 match self.prepare_mapping() {
@@ -213,6 +228,9 @@ impl Editor {
                     self.input_buffer_event(InputBufferEvent::MergeModifier { input, key });
                     continue;
                 }
+            }
+            if !mapping_timed_out && self.input.terminal_is_pending(confirming, paging) {
+                break;
             }
             let next_input = if confirming {
                 self.input.pop_substitute_response()
@@ -282,6 +300,12 @@ impl Editor {
             !self.mapping_is_waiting() && !self.input.is_empty()
         };
         if runnable
+            && !self.input.terminal_is_pending(
+                self.pending_substitute.is_some(),
+                self.history_output
+                    .as_ref()
+                    .is_some_and(|output| output.more()),
+            )
             && !self.history_report_blocks_input()
             && self.pending_readonly.is_none()
             && self.pending_shell.is_none()
@@ -293,6 +317,9 @@ impl Editor {
         {
             self.input_scheduled = true;
             effects.push(Effect::ContinueInput);
+        }
+        for (id, count) in self.input.take_terminal_consumed() {
+            self.input_buffer_event(InputBufferEvent::TerminalConsumed { id, count });
         }
         self.activate_history_report();
         effects

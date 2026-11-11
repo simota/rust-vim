@@ -58,6 +58,8 @@ impl Typeahead {
     pub(crate) fn observe(&mut self, events: Vec<InputBufferEvent>, queued: usize) {
         for event in events {
             match event {
+                // Ownership acknowledgements do not change typebuf geometry.
+                InputBufferEvent::TerminalConsumed { .. } => {}
                 InputBufferEvent::MergeModifier { input, key } => {
                     let before = self.take_width(input.source);
                     if before == 0 {
@@ -228,6 +230,13 @@ impl Typeahead {
         self.capacity
             .saturating_sub(self.offset + queued + self.pending() + 1)
             / 3
+    }
+    pub(crate) fn reclaim_terminal(&mut self, count: usize) {
+        assert!(
+            count <= self.delivered.len(),
+            "reclaimed terminal keys exceed delivered input"
+        );
+        self.delivered.drain(..count);
     }
     pub(crate) fn delivered(&mut self, width: usize) {
         if width != 0 {
