@@ -2,6 +2,12 @@
 
 ## 現在
 
+起動設定が作る本文と既存argumentの遅延読込を診断・回帰固定（基点bf9ac28、production未修正/全体未完了）。Nativeは最初の準備済み行操作からopen_bufferへ入り、Rootは設定終了後に変更済みbufferへname/metaだけを付ける。GDBでml_replace_len/ins_strとml_append_flags/open_lineの実スタックを採取した。通常PTYの11条件を新scriptへ独立期待byte付きで固定し、valid11/22543はNative全11成功・Rootの保存6不一致/5対照一致（元file/終了/復元は全一致）。--native-only/67926は全11を別実行してterminal0。初回のheadless由来の後続コマンド期待は通常PTYとcursor位置が異なるためvoidとして訂正し、partialと両モードの原本を保持した。
+
+docs/startup-lazy-load-plan.mdはPARTIAL。準備済み行操作＋継続を既存の非同期Loadへ接続する方向だが、停止境界/undo/ASCII batch/表示/早期名参照は未検証で、単純な後置合成や先行openを実装済みとはしない。新scriptはTODO(agent): UNVERIFIEDの有効redでCI未登録、当該checkbox/file MVPは[ ]のまま。production/既存test/CI/全26のobserver sourceは一切変更していない。既存全8gate9991は1790Rust/失敗0/ignore0でterminal0、前commitの807hash/実entry41本と一致を監査する。全goal active/PARTIAL。次は準備済みNative行置換/行追加を止めてLoad応答後へ再開するEngineテストと実装へ進む。M3-M5/latest clean clone release/性能/fuzz・既存の保存Timeout/原本喪失/~/.viminfo未復元等は保持する。
+
+前段（Esc修正完了時）:
+
 同一raw readのInsert開始と単独ESCを修正・検証済み（基点129e5df、全体未完了）。Root InputState.timerは未確定単独ESC+readyキーに限って旧期限を無効化し、timer_dirtyを保って先行キーの処理後へ判断を回す。Insert開始後の25ms仮表示と、同じsliceの本文変更時の通常期限を既存規則で選ぶ。部分CSI/旧Root test・Engine/decoder/Core・中断処理は保持する。新Root4は全redから全greenへ、lib74/既定CLI150ms red→green各1/元12を前置に残す永久26が成功。Root CLI/terminal-app-driver双方の現本体を使用し、新packet14だけ追加ESC settleをFalse、他のobserver既定Trueは従来の1.1秒待機のままとする。
 
 最終全8gate74253は1790Rust/失敗0/ignore0でterminal0。807hash（current806+旧129e5df CLI1）/実entry41本固定の全26群を元handleでterminal0まで回収し、Native元12の全phase/keysと既定CLIの元oracleも保持した。Esc表示項目だけ[x]とし、file MVP/M3-M5/latest clean clone release/性能/fuzzは未達、goal active/PARTIAL。新fixture初回の1.1秒追加待機見落としはvoidで、Native即確定の説明を訂正し、partial/raw・GDB最適化値取得のvoidも保持する。前回の保存Timeout/同期trace・red raw喪失/上書き・~/.viminfo未復元等も消していない。別の次診断v2/67061では、起動設定normal! iZ+既存2行fileでNative保存Z\nlast\n対Root Z\nを確認した。これはEsc成功へ含めず新[ ]に記録し、次はこの既存argumentの後続行読込を診断する。
@@ -4973,3 +4979,13 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - 最終26群: more26/90470・read15/17476・print21/63615・ACK13/61062・wrap30/73001+resize7/75167・生成22/71145・準備8/34427・interactive20/37450・history36/20949・矢印12/24290+33/84093・raw40/64291・mapped55/20668・境界12/45480・hint/45903（新preview26含む）・UI/90230・paging/29589・Normal/44857・read/39022・IO/53688・address29/25104・footer7/8523・context30/22056・edit15/53427・startup17/89784が全て元handle terminal0。全807hashは検証開始時と一致、実行中なし。最終監査では新Root4/全8gate・1790Rust、CLI150ms元Native oracleと旧preview12全phase/キーを保持した26、旧全群、Root timer以外の既存方法/全assert・helper既定/CI/依存不変を照合する。次のcfg-created既存file末尾欠落1は別の有効redに保持し、file MVP全体を閉じない。
 - 最終監査PASSED_ESCAPE_PACKET_COMPONENT_GATES/verification_errors=[]/running=[]。7fileのみ変更、新Root4/旧lib70の保持・元12source完全前置・Native元12/CLI元oracle・Root timer以外/Engine/decoder/Core/旧assert/CI/依存不変を確認。807hash/実entry41本と26群terminal0を照合した。証拠は/tmp/rust-vim-escape-packet-final-129e5dfへSHA付きで保存し、初回追加fixture voidとGDB void、別のcfg-created有効redも成功証拠と分けて保持する。全goalはactive/PARTIAL、次は既存argumentの後続行読込の差を診断する。
 - archiveは979file/2,674,374,077bytesを全SHA照合して保存完了（progressへの本追記分はmanifestへ反映する）。Esc項目だけ[x]、cfg-createdの既存file末尾欠落とfile MVP/M3-M5/latest clean clone release/性能/fuzzは[ ]/未達のまま。CI/夜間/端末の既存人待ち以外に人待ちは追加しない。
+
+### 設定作成bufferと既存起動argumentの遅延読込（診断中）
+
+- 基点bf9ac28。前turnはEsc修正をcommitし1790Rust/全8gate・26群を完走したため進捗あり。作業指示/progress/cleanを再確認。Native -i NONEのheadless6/追加9を実行し、単純な設定終了後の末尾合成では複数設定コマンド/undoを再現できないと確認した。GDBのNative2条件は文字挿入がml_replace_len、oがml_append_flagsからopen_bufferを呼ぶ実スタックを採取。最初の準備済み行操作の途中に読込が入る。Rootは設定終了後にversion!=0ならpath/metaだけを関連付けるため、既存fileの後続行を一切読まない。
+- 永久PTY11の最初30212はplain対照成功、insert/openの保存差を採取後、two-commandsのNative期待byteで停止。headlessはfileio.cのexmode_active分岐で読込後cursorが末尾になるため、通常端末の後続コマンド位置へ流用したfixture voidだった。partial全原本を/tmp/rust-vim-config-tail-first11-partial.jsonへ保存し、headless期待はそのまま別JSONへ保持する。通常端末ではcursor先頭となる契約に合わせ、two-commands/101ASCII/Unicode後続のPTY期待を別に固定してvalid11/22543を実行中。既存test/corpus/productionは変更しない。
+- docs/startup-lazy-load-plan.mdへ実スタックと既存コードに基づく設計の未検証点を記録した。設定前の単純openや設定後の末尾合成を実装せず、準備済みNative行操作と非同期Loadの停止/再開を先に設計する。Native11の独立byte条件を新scriptへ固定し、Rootの有効redを保持する。現在のscriptはTODO(agent): UNVERIFIEDの未実装回帰で、CIへは未登録。file MVPと当該checkboxは[ ]、goal active/PARTIAL。
+
+- valid11/22543はNative全11の独立期待・元file/終了/復元を通し、Rootはinsert/open/two-commands/repeat-open/ascii-101/unicodeのsavedだけ6不一致、残る5対照は一致してterminal1。追加--native-only/67926は全11を別出力先で通してterminal0。これは未修正の差の固定であり、Root11成功や画面一致へ広げない。既存全8gate9991は1790Rust/失敗0/ignore0でterminal0、production/旧assert/CI/Native旧群のsourceは不変。新scriptのmarker1は遅延読込未実装と対応し、CIへ隠して登録したりcheckboxを[x]へ変えたりしない。
+- 診断監査PARTIAL_STARTUP_LAZY_LOAD_CHARACTERIZATION/verification_errors=[]。5fileの診断/回帰/計画だけを変更し、既存全source/test/CIと前commitの807hash/実entry41本は同一。Native11の独立byteと再実行gold、Root6保存差/5対照、全22終了/端末復元・元file不変、Native実stackを照合した。marker1と計画のUNVERIFIEDは未実装6件/停止境界の未確定へ対応する。Root実装の成功として扱わず、証拠を/tmp/rust-vim-config-tail-characterization-bf9ac28へSHA付きで保存する。
+- 診断archiveは53file/111,676,872bytesを全SHA照合して保存完了（本progress追記分はmanifestを更新する）。production未修正、Native11/Root6不一致・5対照と設計の未検証点を残して局所的な診断/回帰固定をcommitする。次は計画の最初の実装単位である準備済み行置換/行追加とLoad停止・再開へ進む。全goal active/PARTIAL。
