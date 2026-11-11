@@ -52,3 +52,42 @@ assert len(observations) == 12
 assert not any(row['differences'] for row in observations), [
     (row['label'], row['differences']) for row in observations if row['differences']]
 print('Insert Escape preview: 12 Main/Native PTY pairs matched', flush=True)
+
+# 元12対を前置に保ち、Insert開始とESCを同じraw readへ入れる。
+packet_fixtures = fixtures + [('changed', b'abc\n', b'iZ', b'ZZZabc\n', (1, 0))]
+for label, original, enter, expected, cursor in packet_fixtures:
+    for recovery in [True, False]:
+        name = f'packet-{label}-{recovery}'
+        prelude = b':set noro\r:imap <M-x> Z\r'
+        if label == 'changed':
+            prelude += b':set timeoutlen=6000\r'
+        case = (name, original, prelude, enter + b'\x1b', False)
+        following = ([b'x', b'Z', b'\x1b', b'\x0c'] if recovery else
+                     [b'', b'', b'', b'', b'', b'\x0c'])
+        pair = {'label': name}
+        for who, native in [('native', True), ('rust', False)]:
+            result = REPORT.observe(case, b'', native, following=following,
+                                    startup_ready=lambda screen: screen['rows'][0] != '',
+                                    terminal_codes=[([242, 248], [27, 120])],
+                                    settle_command_escape=False)
+            pair[who] = result
+            (REPORT.ROOT / 'target/insert-escape-preview-partial-pty.json').write_text(json.dumps({
+                'previous': observations, 'current': pair}))
+            unchanged = b'Zabc\n' if label == 'changed' else original
+            assert bytes(result['saved']) == (expected if recovery else unchanged)
+            assert bytes(result['source']) == original
+            assert result['post']['cursor'] == list(cursor), (name, who, result['post'])
+            footer = ('-- INSERT --' if label == 'changed' else
+                      'recording @a' if label == 'recording' else '')
+            assert result['post']['rows'][-1] == footer, (name, who, result['post'])
+        native, actual = pair['native'], pair['rust']
+        differences = [key for key in ['post', 'acknowledged', 'following', 'saved', 'source', 'exit', 'restored']
+                       if native[key] != actual[key]]
+        pair['differences'] = differences
+        observations.append(pair)
+        (REPORT.ROOT / 'target/insert-escape-preview-pty.json').write_text(json.dumps({
+            'vim_version': REPORT.VERSION, 'observations': observations}))
+        print(name, differences, flush=True)
+assert len(packet_fixtures) == 7 and len(observations) == 26
+assert not any(row['differences'] for row in observations)
+print('Insert Escape preview: original12 plus same-packet14 Main/Native pairs matched', flush=True)

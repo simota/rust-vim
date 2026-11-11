@@ -212,9 +212,12 @@ impl InputState {
         if !self.timer_dirty {
             return None;
         }
-        self.timer_dirty = false;
         self.deadline = None;
         self.escape_preview_timer = None;
+        if self.decoder.waiting_for_escape() && self.has_ready() {
+            return None;
+        }
+        self.timer_dirty = false;
         if !self.decoder.needs_timeout() {
             return None;
         }
@@ -527,5 +530,105 @@ mod escape_redraw_tests {
         };
         assert_eq!(after, Duration::from_millis(25));
         assert_eq!(editor.buffer().text(), "Aabc");
+    }
+}
+
+#[cfg(test)]
+mod same_packet_escape_tests {
+    use super::*;
+    fn typed(input: &mut InputState, editor: &mut Editor, ch: char) {
+        assert_eq!(
+            input.pop(),
+            Some(DecodedInput::Key(rv_tui::KeyEvent::new(
+                rv_tui::KeyCode::Char(ch),
+                rv_tui::KeyModifiers::NONE
+            )))
+        );
+        editor.handle(rv_engine::Event::TerminalKey(rv_engine::Key::Char(ch)));
+        input.refresh(editor);
+    }
+    #[test]
+    fn a_queued_insert_entry_precedes_the_escape_display_deadline() {
+        let mut editor = Editor::with_text("abc".into());
+        let mut input = InputState::default();
+        input.refresh(&editor);
+        input.begin_native_read();
+        input.push(b"i\x1b");
+        assert!(input.timer(&mut editor).is_none());
+        typed(&mut input, &mut editor, 'i');
+        let Some(Effect::SetTimer { id, after }) = input.timer(&mut editor) else {
+            panic!("preview deadline")
+        };
+        assert_eq!(after, Duration::from_millis(25));
+        assert!(input.expire(id));
+        assert!(input.escape_preview_visible());
+        assert_eq!(editor.mode(), rv_engine::Mode::Insert);
+        assert_eq!(editor.buffer().text(), "abc");
+    }
+    #[test]
+    fn text_in_the_same_packet_is_consumed_before_deciding_whether_to_preview() {
+        let mut editor = Editor::with_text("abc".into());
+        let mut input = InputState::default();
+        input.refresh(&editor);
+        input.begin_native_read();
+        input.push(b"iZ\x1b");
+        assert!(input.timer(&mut editor).is_none());
+        typed(&mut input, &mut editor, 'i');
+        assert!(input.timer(&mut editor).is_none());
+        typed(&mut input, &mut editor, 'Z');
+        let Some(Effect::SetTimer { id, after }) = input.timer(&mut editor) else {
+            panic!("full decoder deadline")
+        };
+        assert_eq!(after, Duration::from_millis(1000));
+        assert!(!input.escape_preview_visible());
+        assert_eq!(editor.buffer().text(), "Zabc");
+        assert!(input.expire(id));
+        assert!(!input.escape_preview_visible());
+        assert_eq!(
+            input.pop(),
+            Some(DecodedInput::Key(rv_tui::KeyEvent::new(
+                rv_tui::KeyCode::Esc,
+                rv_tui::KeyModifiers::NONE
+            )))
+        );
+    }
+    #[test]
+    fn queued_normal_motion_keeps_the_full_escape_deadline() {
+        let mut editor = Editor::with_text("abc".into());
+        let mut input = InputState::default();
+        input.refresh(&editor);
+        input.begin_native_read();
+        input.push(b"l\x1b");
+        assert!(input.timer(&mut editor).is_none());
+        typed(&mut input, &mut editor, 'l');
+        let Some(Effect::SetTimer { id, after }) = input.timer(&mut editor) else {
+            panic!("normal deadline")
+        };
+        assert_eq!(after, Duration::from_millis(1000));
+        assert!(input.expire(id));
+        assert!(!input.escape_preview_visible());
+        assert_eq!(editor.cursor(), (0, 1));
+    }
+    #[test]
+    fn a_complete_delayed_termcode_is_delivered_without_expiring_escape() {
+        let mut editor = Editor::with_text("abc".into());
+        let mut input = InputState::default();
+        input.refresh(&editor);
+        input.begin_native_read();
+        input.push(b"i\x1b");
+        assert!(input.timer(&mut editor).is_none());
+        input.push(b"OD");
+        typed(&mut input, &mut editor, 'i');
+        assert!(input.timer(&mut editor).is_none());
+        assert!(matches!(
+            input.pop(),
+            Some(DecodedInput::Termcode {
+                name: [b'k', b'l'],
+                ..
+            })
+        ));
+        assert!(input.timer(&mut editor).is_none());
+        assert!(!input.escape_preview_visible());
+        assert_eq!(editor.mode(), rv_engine::Mode::Insert);
     }
 }
