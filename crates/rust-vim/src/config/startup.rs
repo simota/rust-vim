@@ -15,6 +15,8 @@ pub struct Startup {
     initial_command_line_generation: Option<u64>,
     read_report: Option<String>,
     kept_message: Option<String>,
+    late_file_report: Option<String>,
+    missing_read_line: Option<usize>,
     held_input: VecDeque<Event>,
 }
 impl Startup {
@@ -31,6 +33,8 @@ impl Startup {
             initial_command_line_generation: None,
             read_report: None,
             kept_message: None,
+            late_file_report: None,
+            missing_read_line: None,
             held_input: VecDeque::new(),
         }
     }
@@ -38,6 +42,9 @@ impl Startup {
         self.complete
     }
     fn capture_message(&mut self, editor: &Editor) {
+        if self.missing_read_line.is_some() && self.active_line == self.missing_read_line {
+            return;
+        }
         if self.active_line.is_some()
             && self.read_report.is_some()
             && editor.history_message_keeps_text_cursor()
@@ -64,10 +71,25 @@ impl Startup {
                 editor.arm_startup_argument(path.clone());
             }
         }
+        if let Some(path) = editor.take_startup_read_missing() {
+            if self.missing_read_line.is_none() {
+                self.reports.push(format!(
+                    "Error detected while processing {}:",
+                    self.path.display()
+                ));
+            }
+            self.missing_read_line = self.active_line;
+            self.reports
+                .push(format!("line {:4}:", self.active_line.unwrap_or(0)));
+            self.reports
+                .push(format!("E484: Can't open file {}", path.display()));
+        }
         if let Some(report) = editor.take_file_read_report() {
             if !self.opening_file {
                 self.read_report = Some(report);
                 self.kept_message = None;
+            } else if self.read_report.is_some() || self.missing_read_line.is_some() {
+                self.late_file_report = Some(report);
             } else if self.reports.is_empty()
                 && self.initial_command_line_generation
                     != Some(editor.command_line_redraw_generation())
@@ -143,7 +165,10 @@ impl Startup {
                             return effects;
                         }
                     }
-                    if self.opening_file && !self.reports.is_empty() {
+                    if self.opening_file
+                        && !self.reports.is_empty()
+                        && self.missing_read_line.is_none()
+                    {
                         if let Some(message) = editor.message() {
                             self.reports.push(message.into());
                         }
@@ -157,7 +182,14 @@ impl Startup {
                         self.reports.insert(0, report);
                         editor.show_startup_output(
                             std::mem::take(&mut self.reports),
-                            self.kept_message.take(),
+                            self.late_file_report
+                                .take()
+                                .or_else(|| self.kept_message.take()),
+                        );
+                    } else if self.missing_read_line.is_some() {
+                        editor.show_startup_output(
+                            std::mem::take(&mut self.reports),
+                            self.late_file_report.take(),
                         );
                     } else {
                         editor.show_output(std::mem::take(&mut self.reports));

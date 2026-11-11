@@ -43,7 +43,8 @@ ssize_t write(int fd, const void *data, size_t count) {
         real_write = dlsym(RTLD_NEXT, "write");
         atomic_store(&resolved_write, real_write);
     }
-    if (count == 9 && memcmp(data, "def\nnext\n", 9) == 0) {
+    if (!getenv("RV_TEST_HISTORY_SAVE_DIRECTORY_DELAY")
+            && count == 9 && memcmp(data, "def\nnext\n", 9) == 0) {
         char link[64], path[4096]; snprintf(link, sizeof(link), "/proc/self/fd/%d", fd);
         ssize_t n = readlink(link, path, sizeof(path)-1);
         if (n >= 0) {
@@ -54,4 +55,18 @@ ssize_t write(int fd, const void *data, size_t count) {
         }
     }
     return real_write(fd, data, count);
+}
+int fsync(int fd) {
+    if (getenv("RV_TEST_HISTORY_SAVE_DIRECTORY_DELAY")) {
+        char link[64], path[4096]; snprintf(link, sizeof(link), "/proc/self/fd/%d", fd);
+        ssize_t n = readlink(link, path, sizeof(path)-1);
+        if (n >= 0) {
+            path[n] = 0;
+            char *prefix = strstr(path, "/rv-w10-sub-pty-");
+            if (prefix && !strchr(prefix + 1, '/') && !atomic_exchange(&delayed, 1)) {
+                trace("begin", path); usleep(700000); trace("end", path);
+            }
+        }
+    }
+    return syscall(SYS_fsync, fd);
 }

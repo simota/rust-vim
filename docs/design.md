@@ -1164,3 +1164,11 @@ ACK直後のNativeの部分再描画はビューの表示行キャッシュで�
 
 
 PTYのMore/read観測では、SPACEで既存の件数計算上40件すべてを完了する場合だけ、応答後の固定pumpに続いてEnter待ちpromptを待つ。上限は既存の10秒のままとし、完了前の画面から次のACKキーを選ばない。Rootを400ms停止/再開する制御実験で、固定250ms採取の競合と、完了待ちによる全画面・独立保存byteの一致を検証する。元の15条件/キー列/全phase比較・件数式/byte期待と、他のobserver呼出しの既定動作は保つ。
+
+
+起動readは対象fileを取得後、最初の非空appendで未読込argumentのLoadを要求する。元readのPendingLoad/Loaded/保存済みundo行範囲/Ex継続を第二Loadへ所有させ、応答後にCoreへ純粋な物理Transaction群を適用して元read要求へ戻る。argumentは通常readのtargetのcodec/meta/readonlyとなり、read ++editだけが取得側optionを上書きする。空/失敗readはargumentを先行読込せず、後置openの報告を初期ACK後へ保つ。未作成readのsource位置付きE484はRootが型付き結果から組み立てる。変更markはappend開始位置、操作終端と行数報告はnested argumentの追加行も含める。globalの未読込時実行・nonbinary fixendofline・置換/put等の最初の行操作とpermission/暗黙writeは引き続き残件とする。
+
+履歴PTYの前置saveは、保存byteの可視化に加えて本文cursorへの入力再開まで同じ10秒以内で待つ。atomic rename後もdirectory syncとFileSaved処理は未完了になり得るためである。元44ケース/打鍵/比較を保ち、従来の400ms書込前遅延と700ms directory sync遅延下のex-number/global-zero-timeで、警告区間・全画面/ACK・保存/元file/終了/復元を比較する。
+
+
+readonly readのPTY観測も、警告のISIG解除だけでは非同期Loadの完了としない。元12×3条件/打鍵/警告の時間境界/全比較を保ち、診断付きreadはhit-enter、通常readは本文cursor復帰まで既存10秒のwaitで待つ。二度目のsource readだけを700ms遅らせ、通常read・診断付き通常/QUIT・診断によるbar取消の4対/8観測で、全画面/ACK/独立保存byte/元file/終了/復元を照合する。Native/旧6a/現CLIで完了前の採取を再現し、単なる再試行や長い固定sleepにしない。最終27のread1失敗と未到達後段も原本に保持する。

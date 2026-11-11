@@ -610,3 +610,175 @@ fn an_explicit_edit_can_refer_to_the_unread_argument_by_name_or_number() {
         assert_eq!(std::fs::read(&path).unwrap(), b"abc\nnext\n");
     }
 }
+
+#[test]
+fn startup_read_rejoins_its_original_ex_continuation_and_following_source_line() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("argument");
+    let other = directory.path().join("other");
+    std::fs::write(&path, b"abc\nnext\nlast\nend\n").unwrap();
+    std::fs::write(&other, b"other\nsecond\n").unwrap();
+    let mut editor = Editor::default().with_ex_handler(Rc::new(rv_ex::Executor));
+    let mut source = Startup::new(
+        "init.vim".into(),
+        rust_vim::config::parse_config(
+            format!("read {} | normal! Gx\nset ic\n", other.display()).as_bytes(),
+        ),
+        Some(path.clone()),
+    );
+    let effects = source.poll(&mut editor);
+    let first = effects
+        .iter()
+        .find_map(|e| match e {
+            Effect::LoadFile { request, path } if path == &other => Some(*request),
+            _ => None,
+        })
+        .unwrap();
+    let effects = source.handle(
+        &mut editor,
+        Event::FileLoaded {
+            request: first,
+            result: rust_vim::fileio::load_file(&other),
+        },
+    );
+    let second = effects
+        .iter()
+        .find_map(|e| match e {
+            Effect::LoadFile {
+                request,
+                path: target,
+            } if target == &path => Some(*request),
+            _ => None,
+        })
+        .unwrap();
+    assert!(!source.is_complete());
+    assert_eq!(editor.buffer().text(), "");
+    source.handle(
+        &mut editor,
+        Event::FileLoaded {
+            request: second,
+            result: rust_vim::fileio::load_file(&path),
+        },
+    );
+    for _ in 0..8 {
+        if source.is_complete() {
+            break;
+        }
+        source.handle(&mut editor, Event::ContinueInput);
+    }
+    assert!(source.is_complete());
+    assert_eq!(editor.buffer().text(), "abc\nother\nsecond\nnext\nlast\nnd");
+    assert_eq!(editor.option("ic"), Some(&OptionValue::Bool(true)));
+}
+
+#[test]
+fn empty_startup_read_keeps_the_later_argument_report_after_acknowledgement() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("argument");
+    let other = directory.path().join("other");
+    std::fs::write(&path, b"abc\nnext\nlast\nend\n").unwrap();
+    std::fs::write(&other, b"").unwrap();
+    let mut editor = Editor::default().with_ex_handler(Rc::new(rv_ex::Executor));
+    let mut source = Startup::new(
+        "init.vim".into(),
+        rust_vim::config::parse_config(format!("read {}\n", other.display()).as_bytes()),
+        Some(path.clone()),
+    );
+    let first = source
+        .poll(&mut editor)
+        .iter()
+        .find_map(|e| match e {
+            Effect::LoadFile { request, .. } => Some(*request),
+            _ => None,
+        })
+        .unwrap();
+    let second = source
+        .handle(
+            &mut editor,
+            Event::FileLoaded {
+                request: first,
+                result: rust_vim::fileio::load_file(&other),
+            },
+        )
+        .iter()
+        .find_map(|e| match e {
+            Effect::LoadFile { request, .. } => Some(*request),
+            _ => None,
+        })
+        .unwrap();
+    source.handle(
+        &mut editor,
+        Event::FileLoaded {
+            request: second,
+            result: rust_vim::fileio::load_file(&path),
+        },
+    );
+    assert!(source.is_complete());
+    assert_eq!(
+        editor.history_output().unwrap().lines(),
+        [format!("\"{}\" 0L, 0B", other.display())]
+    );
+    source.handle(&mut editor, Event::Key(Key::Enter));
+    assert_eq!(
+        editor.message(),
+        Some(format!("\"{}\" 4L, 18B", path.display()).as_str())
+    );
+}
+
+#[test]
+fn a_missing_startup_read_uses_its_source_line_and_keeps_the_later_file_report() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("argument");
+    let other = directory.path().join("missing");
+    std::fs::write(&path, b"abc\nnext\nlast\nend\n").unwrap();
+    let mut editor = Editor::default().with_ex_handler(Rc::new(rv_ex::Executor));
+    let mut source = Startup::new(
+        "init.vim".into(),
+        rust_vim::config::parse_config(format!("read {}\n", other.display()).as_bytes()),
+        Some(path.clone()),
+    );
+    let first = source
+        .poll(&mut editor)
+        .iter()
+        .find_map(|e| match e {
+            Effect::LoadFile { request, .. } => Some(*request),
+            _ => None,
+        })
+        .unwrap();
+    let second = source
+        .handle(
+            &mut editor,
+            Event::FileLoaded {
+                request: first,
+                result: rust_vim::fileio::load_file(&other),
+            },
+        )
+        .iter()
+        .find_map(|e| match e {
+            Effect::LoadFile { request, .. } => Some(*request),
+            _ => None,
+        })
+        .unwrap();
+    source.handle(
+        &mut editor,
+        Event::FileLoaded {
+            request: second,
+            result: rust_vim::fileio::load_file(&path),
+        },
+    );
+    assert!(source.is_complete());
+    assert_eq!(
+        editor.history_output().unwrap().lines(),
+        [
+            "Error detected while processing init.vim:".to_owned(),
+            "line    1:".to_owned(),
+            format!("E484: Can't open file {}", other.display())
+        ]
+    );
+    assert!(editor.history_output().unwrap().starts_on_blank_screen());
+    source.handle(&mut editor, Event::Key(Key::Enter));
+    assert_eq!(
+        editor.message(),
+        Some(format!("\"{}\" 4L, 18B", path.display()).as_str())
+    );
+}

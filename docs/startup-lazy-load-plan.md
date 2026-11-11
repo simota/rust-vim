@@ -1,6 +1,6 @@
 # 起動argumentの遅延読込
 
-状態: PARTIAL。基点5a454f2。保存済み行範囲を扱うCore APIを新13/1837Rust/全8gate・816hash固定の既存全27群で検証済み。通常Core apply/UndoTree/replayとRoot/Engine/旧assertは不変で、production API callerは0。永久29は前段と全field一致、未修正の永久10は従来と同じ8保存差/2表示差を保持する。別workspaceの次段Engine4はread/0readのargument Load要求欠落2・空/失敗readの予約名消失2を有効redで固定した未統合prototype。次はPreparedLineUndoと元read/Ex継続の所有をEngineへ接続する。permission readonly/W10、暗黙read/write/他の最初の行操作、file MVPと全goalは未完了。以下の各単位と試作は経緯として残す。
+状態: PARTIAL。基点6a7f976。保存済み行範囲APIをEngine/Rootの起動readへ接続し、元read結果とEx継続を所有した二段Load、空/失敗時の後置open、初期報告/ACK、変更/操作終端markを新Engine10/Root3と通常PTY40で検証済み。最終1850Rust/全8gateは成功。初回27群は26成功/UI1観測競合失敗、marks修正後27群は26成功/read1観測競合失敗で全handleを回収・保存した。完了待ちの修正後に履歴44＋遅延6と影響read全体（元36/遅延8/PTY24/状態102/global969）が全成功し、819hash/実entry41の監査はverification_errors=[]。永久10はread8全field一致/置換2redでUNVERIFIED維持。globalの未読込時実行、nonbinary fixendofline、permission readonly/W10、暗黙write/他の最初の行操作、file MVPと全goalは未完了。次段置換の隔離6は4red/2controlでmain未統合。以下の各単位と試作は経緯として残す。
 
 ## 確認した契約
 
@@ -80,3 +80,12 @@ apply_with_line_undoは、読込と準備済み操作のTransaction群（undo_sa
 新6件は通常applyへそのまま渡すだけのstubで全有効red（read/0read/置換のundo、原byte、batchのatomic性、古い予約）を確認した。実装後は全6成功、複数保存行/marks・保存した原byteの復元・不正範囲/終端・破棄した空header・後続group/分岐の7件も加えて13成功。Root/EngineはまだこのAPIを呼ばないため、永久10の8保存差/2表示差は未修正のまま。実装順はこのCore契約の全検証後、read結果/元PendingLoad/Ex継続を所有したEngineの待機・再開へ接続し、最後にRootの報告/ACK/失敗を合わせる。Insertの既存undoを同じ保存範囲へ変更することや、成功条件を名前参照29だけへ縮めることはしない。
 
 Coreの予約は同じbufferへ返す契約であり、Root/Engineは要求ID・BufferId・WindowIdの所有を照合してから適用する。Coreの版/Snapshot/header検査をEditorの要求所有照合の代用にはしない。非同期I/O中の取消・buffer移動・明示editと古い応答は、次段Engineのpending状態で区別する。
+
+
+## 起動readの二段Loadと元要求への復帰
+
+read対象のLoadedが非空のときだけ、その最初のappend前にargumentを開く。元PendingLoad/Ex request/Loaded/empty属性/PreparedLineUndoを所有した継続を、別requestのPendingLoadへ入れる。argument応答をwindow/bufferへ照合し、Loaded全文の物理追加とreadの物理appendをCoreの保存済み行範囲APIへ渡してから元read要求を再開する。空/失敗readは予約と空headerを保持し、後置openに任せる。cancelは第一readと第二argumentのどちらも捨て、遅着を無視する。read ++edit以外はargumentのcodec/meta/readonlyを保持し、回復/往復警告を成功報告より優先する。
+
+Rootはreadの成功報告をsource診断と分離し、空read後に通常openが報告するargument情報をACK後へ保つ。未作成readはmeta不在の型付き結果からsource path/line付きE484へ組み立て、一般Engineの診断文字列契約は維持する。元29を前置にread8＋ArgDOS/OtherDOS/OtherNoeolを加えた40は全画面/cursor/ACK/保存/元file/終了/復元を比較し、CIの既存呼出しで実行する。Nativeのread/0read後の変更markと操作終端は、ネストしたargumentの追加行数も含むため通常appendだけの範囲と分ける。
+
+残件: 未読込globalはNativeがbodyを実行しないが旧Rootと現Rootは実行する。nonbinary noeolはNativeの既定fixendoflineと保存byteが異なり、config空の旧CLIでも差がある。置換はplainとsplitでundo範囲が異なる。Native8状態と隔離Ex6の4red/2controlは保存したがmainへ実装していない。これらを意図的差異や人待ちへ移さず、file全体は未完了とする。

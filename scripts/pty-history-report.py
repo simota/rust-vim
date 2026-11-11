@@ -120,6 +120,9 @@ def observe(case, signal_byte, native):
                 prepared_source = b''.join(prepared_lines)
             wait(lambda: source.read_bytes() == prepared_source)
             assert source.read_bytes() == prepared_source
+            if b':w\r' in prelude:
+                # rename後もdirectory syncと入力再開は未完了になり得る。
+                wait(lambda: screen()['cursor'][1] < 22)
             original = source.read_bytes()
             offset = len(raw)
             start = time.monotonic()
@@ -238,7 +241,7 @@ with tempfile.TemporaryDirectory(prefix='rv-history-prelude-shim-') as shim_dire
     assert abs(monotonic.seconds + monotonic.nanoseconds / 1e9 - time.monotonic()) < 1
     controlled = {}
     controlled_output = ROOT / 'target/history-report-prelude-pty.json'
-    environment_keys = ['LD_PRELOAD', 'RV_TEST_HISTORY_SAVE_DELAY_TRACE']
+    environment_keys = ['LD_PRELOAD', 'RV_TEST_HISTORY_SAVE_DELAY_TRACE', 'RV_TEST_HISTORY_SAVE_DIRECTORY_DELAY']
     previous_environment = {key: os.environ.get(key) for key in environment_keys}
     case = next(case for case in CASES if case[0] == 'ex-number')
     try:
@@ -259,6 +262,31 @@ with tempfile.TemporaryDirectory(prefix='rv-history-prelude-shim-') as shim_dire
         controlled_output.write_text(json.dumps(controlled))
         assert not controlled['differences'], controlled['differences']
         print('History report prelude: 2 delayed saves, full screens and terminal restorations matched', flush=True)
+        os.environ['RV_TEST_HISTORY_SAVE_DIRECTORY_DELAY'] = '1'
+        directory_controls = []
+        directory_output = ROOT / 'target/history-report-directory-pty.json'
+        for label, signal_byte in [('ex-number', b'\x03'), ('global-zero-time', b'')]:
+            case = next(case for case in CASES if case[0] == label)
+            pair = {}
+            for name, native in [('native', True), ('rust', False)]:
+                trace_path = Path(shim_directory) / (label + '-' + name + '.trace')
+                os.environ['RV_TEST_HISTORY_SAVE_DELAY_TRACE'] = str(trace_path)
+                pair[name] = observe(case, signal_byte, native)
+                pair[name]['delay_trace'] = trace_path.read_text() if trace_path.exists() else ''
+                directory_output.write_text(json.dumps(directory_controls + [pair]))
+                if not native:
+                    stages = [line.split(maxsplit=3) for line in pair[name]['delay_trace'].splitlines()]
+                    assert [row[0] for row in stages] == ['begin', 'end']
+                    assert stages[0][1] == stages[1][1]
+                    assert float(stages[1][2]) - float(stages[0][2]) >= .65
+                assert bytes(pair[name]['source']) == b'def\nnext\n'
+            pair['differences'] = [key for key in ['during', 'post', 'acknowledged', 'saved', 'source', 'exit', 'restored']
+                                   if pair['native'][key] != pair['rust'][key]]
+            directory_controls.append(pair)
+            directory_output.write_text(json.dumps(directory_controls))
+            assert not pair['differences'], pair['differences']
+        assert len(directory_controls) == 2
+        print('History report directory: 4 saves, full screens and terminal restorations matched', flush=True)
     finally:
         for key, value in previous_environment.items():
             if value is None:

@@ -5,6 +5,8 @@ use rv_core::{
 };
 use std::path::PathBuf;
 
+mod startup_read;
+
 pub struct BufferFile {
     pub recovery: Option<rv_core::RecoveryInfo>,
     pub path: PathBuf,
@@ -24,6 +26,14 @@ pub(super) struct PendingLoad {
     binary_override: Option<bool>,
     effective_binary: bool,
     startup_insert: Option<StartupInsert>,
+    startup_read: Option<Box<startup_read::StartupRead>>,
+    read_undo: Option<rv_core::PreparedLineUndo>,
+    startup_read_done: Option<startup_read::StartupReadDone>,
+}
+impl PendingLoad {
+    fn is_startup_argument(&self) -> bool {
+        self.startup_insert.is_some() || self.startup_read.is_some()
+    }
 }
 struct StartupInsert {
     line: ByteText,
@@ -49,7 +59,7 @@ impl Editor {
     pub fn is_startup_argument_load(&self, request: RequestId) -> bool {
         self.pending_load
             .as_ref()
-            .is_some_and(|load| load.request == request && load.startup_insert.is_some())
+            .is_some_and(|load| load.request == request && load.is_startup_argument())
     }
     pub(super) fn startup_buffer_name(&self, buffer: BufferId) -> Option<&std::path::Path> {
         self.startup_argument
@@ -59,7 +69,7 @@ impl Editor {
             .or_else(|| {
                 self.pending_load
                     .as_ref()
-                    .filter(|load| load.buffer == buffer && load.startup_insert.is_some())
+                    .filter(|load| load.buffer == buffer && load.is_startup_argument())
                     .map(|load| load.path.as_path())
             })
     }
@@ -71,7 +81,7 @@ impl Editor {
         if self
             .pending_load
             .as_ref()
-            .is_some_and(|load| load.startup_insert.is_some())
+            .is_some_and(|load| load.is_startup_argument() || load.read_undo.is_some())
         {
             self.pending_load = None;
         }
@@ -460,19 +470,28 @@ impl Editor {
             return Ok(vec![Effect::WarnReadonly { request }]);
         }
         let cursor = self.windows[self.active_window].cursor;
-        self.with_context_marks(|buffer| buffer.save_undo_lines(after, 0, cursor));
+        let read_undo =
+            if self.startup_argument.as_ref().is_some_and(|(buffer, _)| {
+                *buffer == self.windows[self.active_window].buffer
+                    && self.buffer().is_empty_buffer()
+                    && self.buffer().version() == 0
+            }) {
+                Some(self.with_context_marks(|buffer| {
+                    buffer.prepare_line_undo(after..after, None, cursor)
+                }))
+            } else {
+                self.with_context_marks(|buffer| buffer.save_undo_lines(after, 0, cursor));
+                None
+            };
         if let Some(path) = path.as_ref() {
             let alternate = self.name_buffer(path.clone());
             self.windows[self.active_window].alternate = Some(alternate);
         }
         let path = path
-            .or_else(|| {
-                self.buffer_names
-                    .get(&self.windows[self.active_window].buffer)
-                    .cloned()
-            })
+            .or_else(|| self.ex_filename('%').map(std::path::Path::to_path_buf))
             .ok_or("ファイル名がありません")?;
         let effects = self.start_load(path, true, Some(after));
+        self.pending_load.as_mut().expect("read load").read_undo = read_undo;
         Ok(effects)
     }
     fn finish_read(
@@ -484,11 +503,29 @@ impl Editor {
     ) -> Vec<Effect> {
         let result = result.and_then(|loaded| {
             if loaded.meta.is_none() {
+                if pending.read_undo.is_some() {
+                    self.startup_read_missing = Some(pending.path.clone());
+                }
                 Err(IoError("ファイルを開けません".into()))
             } else {
                 Ok(loaded)
             }
         });
+        if pending.read_undo.is_some()
+            && result
+                .as_ref()
+                .is_ok_and(|loaded| !empty_buffer.unwrap_or_else(|| loaded.is_empty_file()))
+            && self
+                .startup_argument
+                .as_ref()
+                .is_some_and(|(buffer, _)| *buffer == pending.buffer)
+        {
+            return self.defer_startup_read(
+                pending,
+                result.expect("successful read"),
+                empty_buffer,
+            );
+        }
         let succeeded = result.is_ok();
         match result {
             Err(error) => self.message = Some(error.0),
@@ -501,6 +538,35 @@ impl Editor {
                 } else {
                     loaded.text.split('\n').count()
                 };
+                let startup = pending.read_undo.is_some() || pending.startup_read_done.is_some();
+                let startup_report = startup.then(|| {
+                    let mut flags = String::new();
+                    if self.readonly() {
+                        flags.push_str("[readonly]");
+                    }
+                    if !loaded.is_empty_file() && !loaded.options.endofline {
+                        flags.push_str("[noeol]");
+                    }
+                    match loaded.options.format {
+                        rv_core::FileFormat::Dos => flags.push_str("[dos]"),
+                        rv_core::FileFormat::Mac => flags.push_str("[mac]"),
+                        rv_core::FileFormat::Unix => {}
+                    }
+                    if !flags.is_empty() {
+                        flags.push(' ');
+                    }
+                    format!(
+                        "\"{}\" {}{}L, {}B",
+                        self.file_report_name(&pending.path),
+                        flags,
+                        count
+                            + pending
+                                .startup_read_done
+                                .as_ref()
+                                .map_or(0, |done| done.additional_lines),
+                        loaded.meta.as_ref().map_or(0, |meta| meta.len)
+                    )
+                });
                 let read_report = (self.global_read_report_active()
                     || self.readonly_read_report.is_some()
                     || self.wrapped_file_read_scroll > 0)
@@ -519,7 +585,7 @@ impl Editor {
                     pending.buffer,
                     (count > 0 && !loaded.options.endofline).then_some(after + count),
                 );
-                if count > 0 {
+                if count > 0 && pending.startup_read_done.is_none() {
                     let buffer = &self.buffers[pending.buffer];
                     let (at, text) = if after == buffer.line_count() {
                         let mut text = ByteText::from("\n");
@@ -559,6 +625,8 @@ impl Editor {
                             },
                         })
                     });
+                }
+                if count > 0 {
                     self.buffers[pending.buffer].set_change_mark(Pos {
                         line: after,
                         byte: 0,
@@ -571,7 +639,13 @@ impl Editor {
                         byte: 0,
                     },
                     Pos {
-                        line: (after + count).saturating_sub(1),
+                        line: (after
+                            + count
+                            + pending
+                                .startup_read_done
+                                .as_ref()
+                                .map_or(0, |done| done.additional_lines))
+                        .saturating_sub(1),
                         byte: 0,
                     },
                 );
@@ -590,7 +664,15 @@ impl Editor {
                 .unwrap()
                 .0;
                 self.set_cursor(cursor);
-                self.message = None;
+                self.message = pending
+                    .startup_read_done
+                    .as_ref()
+                    .and_then(|done| done.warning.clone());
+                if self.message.is_none()
+                    && let Some(report) = startup_report
+                {
+                    self.show_file_read_report(report);
+                }
                 if let Some(report) = read_report {
                     self.record_global_file_read_complete(pending.buffer);
                     if let Some(readonly) = self.readonly_read_report.as_mut() {
@@ -645,7 +727,7 @@ impl Editor {
         effects
     }
     fn start_load(&mut self, path: PathBuf, edit: bool, after: Option<usize>) -> Vec<Effect> {
-        if edit {
+        if edit && after.is_none() {
             self.disarm_startup_argument();
         }
         if after.is_some() {
@@ -670,6 +752,9 @@ impl Editor {
             binary_override: None,
             effective_binary: false,
             startup_insert: None,
+            startup_read: None,
+            read_undo: None,
+            startup_read_done: None,
         });
         self.message = Some("読み込み中".into());
         let options = self.configure_file_read(request, crate::FileIoOptions::default());
@@ -719,6 +804,9 @@ impl Editor {
         if let Some(after) = pending.after {
             return self.finish_read(pending, after, result, empty_buffer);
         }
+        if let Some(read) = pending.startup_read.take() {
+            return self.finish_startup_read(pending, *read, result, empty_buffer);
+        }
         let succeeded = result.is_ok();
         match result {
             Ok(loaded) => {
@@ -730,19 +818,7 @@ impl Editor {
                     } else {
                         &pending.path
                     };
-                    let name = self
-                        .home_directory
-                        .as_ref()
-                        .filter(|home| !home.as_os_str().is_empty())
-                        .and_then(|home| report_path.strip_prefix(home).ok())
-                        .map(|tail| {
-                            if tail.as_os_str().is_empty() {
-                                "~".into()
-                            } else {
-                                format!("~/{}", tail.display())
-                            }
-                        })
-                        .unwrap_or_else(|| report_path.display().to_string());
+                    let name = self.file_report_name(report_path);
                     if let Some(diagnostic) = diagnostic {
                         return format!("\"{name}\" {diagnostic}");
                     }

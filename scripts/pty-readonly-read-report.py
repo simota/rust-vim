@@ -130,6 +130,10 @@ def observe(case, signal_byte, native):
             if len(case) > 5 and case[5]:
                 os.write(master, case[5])
                 pump(1.1 if b'\x1b' in case[5] else .2)
+            if b'%:s/' in command:
+                wait(lambda: 'Press ENTER' in screen()['rows'][-1])
+            elif signal_byte != b'\x03':
+                wait(lambda: screen()['cursor'][1] == 1)
             post = screen()
             # hit-enterだけに応答し、通常状態へ余計な移動キーを入れない。
             if 'Press ENTER' in post['rows'][-1]:
@@ -196,3 +200,46 @@ for case in CASES:
 assert len(rows) == 36
 assert not failures, failures
 print('Readonly read reports: 36 Main/Native PTY pairs matched', flush=True)
+
+
+# 警告のISIG解除と非同期readの完了は別の境界。
+with tempfile.TemporaryDirectory(prefix='rv-read-report-delay-') as directory:
+    library = Path(directory) / 'delay.so'
+    subprocess.run(['cc', '-Wall', '-Wextra', '-Werror', '-shared', '-fPIC',
+                    str(ROOT / 'crates/rust-vim/tests/support/readonly_read_delay.c'),
+                    '-ldl', '-o', str(library)], check=True)
+    delayed = []
+    delayed_output = ROOT / 'target/readonly-read-report-delayed-pty.json'
+    previous = {key: os.environ.get(key) for key in ['LD_PRELOAD', 'RV_TEST_READ_DELAY_TRACE']}
+    try:
+        os.environ['LD_PRELOAD'] = str(library)
+        for label, signal_byte in [('read-current', b'\x1c'), ('noncapture', b''),
+                                   ('noncapture', b'\x1c'), ('noncapture-bar', b'\x1c')]:
+            case = next(case for case in CASES if case[0] == label)
+            pair = {}
+            for name, native in [('native', True), ('rust', False)]:
+                trace_path = Path(directory) / (label + '-' + str(list(signal_byte)) + '-' + name + '.trace')
+                os.environ['RV_TEST_READ_DELAY_TRACE'] = str(trace_path)
+                pair[name] = observe(case, signal_byte, native)
+                pair[name]['delay_trace'] = trace_path.read_text()
+                delayed_output.write_text(json.dumps(delayed + [pair]))
+                stages = [line.split(maxsplit=3) for line in pair[name]['delay_trace'].splitlines()]
+                assert [row[0] for row in stages] == ['begin', 'end']
+                assert stages[0][1] == stages[1][1]
+                assert float(stages[1][2]) - float(stages[0][2]) >= .65
+                assert bytes(pair[name]['source']) == TEXT
+                expected = b'abcdef\nabcdef\nnext\nlast\nnext\nlast\n'
+                assert bytes(pair[name]['saved']) == expected
+            pair['differences'] = [key for key in ['during', 'post', 'acknowledged', 'saved', 'source', 'exit', 'restored']
+                                   if pair['native'][key] != pair['rust'][key]]
+            delayed.append(pair)
+            delayed_output.write_text(json.dumps(delayed))
+            assert not pair['differences'], pair['differences']
+        assert len(delayed) == 4
+        print('Readonly read report delayed: 8 full-screen, saved-byte and restoration observations matched', flush=True)
+    finally:
+        for key, value in previous.items():
+            if value is None:
+                os.environ.pop(key, None)
+            else:
+                os.environ[key] = value

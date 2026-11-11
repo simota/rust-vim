@@ -89,6 +89,21 @@ CASES += [
     ('edit-default', TEXT, b'edit\n', TEXT),
 ]
 
+assert len(CASES) == 29
+CASES += [
+    ('startup-read-other', TEXT, b'read @OTHER@\n', b'abc\nother\nsecond\nnext\nlast\nend\n'),
+    ('startup-read-zero', TEXT, b'0read @OTHER@\n', b'other\nsecond\nabc\nnext\nlast\nend\n'),
+    ('startup-read-undo', TEXT, b'read @OTHER@\nnormal! u\n', b'abc\n'),
+    ('startup-read-empty', TEXT, b'read @OTHER@\n', b'abc\nnext\nlast\nend\n'),
+    ('startup-read-missing', TEXT, b'read @OTHER@.missing\n', b'abc\nnext\nlast\nend\n'),
+    ('startup-read-other-then-open', TEXT, b'read @OTHER@\nnormal! oY\n', b'abc\nother\nY\nsecond\nnext\nlast\nend\n'),
+    ('startup-read-self', TEXT, b'read %\n', b'abc\nabc\nnext\nlast\nend\nnext\nlast\nend\n'),
+    ('startup-read-zero-undo', TEXT, b'0read @OTHER@\nnormal! u\n', b'end\n'),
+    ('startup-arg-dos', b'abc\r\nnext\r\nlast\r\nend\r\n', b'read @OTHER@\n', b'abc\r\nother\r\nsecond\r\nnext\r\nlast\r\nend\r\n'),
+    ('startup-other-dos', TEXT, b'read @OTHER@\n', b'abc\nother\nsecond\nnext\nlast\nend\n'),
+    ('startup-other-noeol', TEXT, b'read @OTHER@\n', b'abc\nother\nsecond\nnext\nlast\nend\n'),
+]
+
 observations = []
 for label, original, config, expected in CASES:
     row = {'label': label, 'config': list(config), 'expected': list(expected)}
@@ -102,7 +117,7 @@ for label, original, config, expected in CASES:
             elif original is not None:
                 source.write_bytes(original)
             other = root / 'other'
-            other.write_bytes(b'other\nsecond\n')
+            other.write_bytes({'startup-read-empty': b'', 'startup-other-dos': b'other\r\nsecond\r\n', 'startup-other-noeol': b'other\nsecond'}.get(label, b'other\nsecond\n'))
             runtime_config = config.replace(b'@SRC@', str(source).encode()).replace(b'@OTHER@', str(other).encode())
             rc.write_bytes(runtime_config)
             cols = int(label.rsplit('-',1)[1]) if label.startswith(('width-', 'long-name-')) else 80
@@ -166,6 +181,6 @@ for label, original, config, expected in CASES:
     observations.append(row)
     OUTPUT.write_text(json.dumps({'vim_version': VERSION, 'native_only': NATIVE_ONLY, 'wall_clock': 1000, 'clock_sha256': CLOCK_SHA, 'observations': observations}))
     print(label, row['differences'], flush=True)
-assert len(CASES) == len(observations) == 29
+assert len(CASES) == len(observations) == 40
 assert not any(row['differences'] for row in observations)
-print('Config-created file: 29 Native goldens' + ('' if NATIVE_ONLY else ' and Root frame/ACK/saved-byte comparisons') + ' passed', flush=True)
+print('Config-created file: 40 Native goldens' + ('' if NATIVE_ONLY else ' and Root frame/ACK/saved-byte comparisons') + ' passed', flush=True)

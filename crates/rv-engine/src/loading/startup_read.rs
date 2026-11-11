@@ -1,0 +1,161 @@
+use super::*;
+
+pub(super) struct StartupRead {
+    pending: PendingLoad,
+    loaded: Loaded,
+    empty_buffer: Option<bool>,
+}
+
+pub(super) struct StartupReadDone {
+    pub(super) additional_lines: usize,
+    pub(super) warning: Option<String>,
+}
+
+impl Editor {
+    pub fn take_startup_read_missing(&mut self) -> Option<PathBuf> {
+        self.startup_read_missing.take()
+    }
+    pub(super) fn defer_startup_read(
+        &mut self,
+        pending: PendingLoad,
+        loaded: Loaded,
+        empty_buffer: Option<bool>,
+    ) -> Vec<Effect> {
+        let (_, path) = self.startup_argument.take().expect("reserved argument");
+        let effects = self.start_load(path, false, None);
+        let load = self.pending_load.as_mut().expect("argument load");
+        load.startup = true;
+        load.startup_read = Some(Box::new(StartupRead {
+            pending,
+            loaded,
+            empty_buffer,
+        }));
+        effects
+    }
+
+    pub(super) fn finish_startup_read(
+        &mut self,
+        argument: PendingLoad,
+        mut read: StartupRead,
+        result: Result<Loaded, IoError>,
+        empty: Option<bool>,
+    ) -> Vec<Effect> {
+        let target = read.pending.buffer;
+        if self.active_window != read.pending.window
+            || self
+                .windows
+                .get(read.pending.window)
+                .is_none_or(|window| window.buffer != target)
+        {
+            return self.finish_ex_io(read.pending.request, false, Vec::new());
+        }
+        let loaded = match result {
+            Ok(loaded) => loaded,
+            Err(error) => {
+                self.buffer_names.entry(target).or_insert(argument.path);
+                let after = read.pending.after.expect("read address");
+                return self.finish_read(read.pending, after, Err(error), read.empty_buffer);
+            }
+        };
+        let after = read.pending.after.expect("read address");
+        let count = read.loaded.text.split('\n').count();
+        assert!(
+            !empty.unwrap_or_else(|| loaded.is_empty_file()) || loaded.text.is_empty(),
+            "empty buffer contains text"
+        );
+        let argument_lines = loaded
+            .text
+            .as_str()
+            .bytes()
+            .filter(|&byte| byte == b'\n')
+            .count()
+            + 1;
+        let first_end = loaded.text.as_str().find('\n').unwrap_or(loaded.text.len());
+        let (at, text) = if after == argument_lines {
+            let mut text = ByteText::from("\n");
+            text.push_text(&read.loaded.text);
+            (loaded.text.len(), text)
+        } else {
+            let mut text = read.loaded.text.clone();
+            text.push('\n');
+            (if after == 0 { 0 } else { first_end + 1 }, text)
+        };
+        let cursor = self.windows[read.pending.window].cursor;
+        let saved = read.pending.read_undo.take().expect("saved read lines");
+        self.with_context_marks(|buffer| {
+            buffer.apply_with_line_undo(
+                saved,
+                vec![
+                    Transaction {
+                        edits: vec![Edit {
+                            range: 0..0,
+                            text: loaded.text,
+                        }],
+                        mark_policy: MarkPolicy::Text,
+                        undo_save: UndoSave::Continue,
+                        cursor_before: cursor,
+                        cursor_after: Pos::default(),
+                    },
+                    Transaction {
+                        edits: vec![Edit {
+                            range: at..at,
+                            text,
+                        }],
+                        mark_policy: MarkPolicy::Linewise {
+                            at: after,
+                            deleted: 0,
+                            inserted: count,
+                        },
+                        undo_save: UndoSave::Continue,
+                        cursor_before: cursor,
+                        cursor_after: Pos {
+                            line: after,
+                            byte: 0,
+                        },
+                    },
+                ],
+            )
+        });
+        self.set_buffer_binary(target, argument.effective_binary);
+        self.set_buffer_readonly(target, loaded.readonly);
+        self.buffer_names.insert(target, argument.path.clone());
+        let warning = if loaded.recovery.is_some() {
+            Some("未完了の保存を検出しました。保存前の内容です。:recover で元ファイルを復元してください".into())
+        } else {
+            loaded
+                .roundtrip_warning
+                .then(|| "文字コードの往復変換が一致しません。上書きには :w! が必要です".into())
+        };
+        self.files.insert(
+            target,
+            BufferFile {
+                path: argument.path,
+                options: loaded.options,
+                meta: loaded.meta,
+                recovery: loaded.recovery,
+                roundtrip_warning: loaded.roundtrip_warning,
+            },
+        );
+        self.unloaded_file_options.remove(&target);
+        read.pending.startup_read_done = Some(StartupReadDone {
+            additional_lines: argument_lines - 1,
+            warning,
+        });
+        self.finish_read(read.pending, after, Ok(read.loaded), read.empty_buffer)
+    }
+
+    pub(super) fn file_report_name(&self, path: &std::path::Path) -> String {
+        self.home_directory
+            .as_ref()
+            .filter(|home| !home.as_os_str().is_empty())
+            .and_then(|home| path.strip_prefix(home).ok())
+            .map(|tail| {
+                if tail.as_os_str().is_empty() {
+                    "~".into()
+                } else {
+                    format!("~/{}", tail.display())
+                }
+            })
+            .unwrap_or_else(|| path.display().to_string())
+    }
+}
