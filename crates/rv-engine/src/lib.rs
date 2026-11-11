@@ -63,7 +63,7 @@ mod input_queue;
 mod macros;
 mod parser;
 mod readonly_warning;
-pub use input::{InputBufferEvent, KeySource, QueuedKey};
+pub use input::{ExternalAcknowledgement, InputBufferEvent, KeySource, QueuedKey};
 pub use parser::{
     Command, InsertEntry, Motion, Operator, Parse, Parser, RegisterName, Target, TextObject,
 };

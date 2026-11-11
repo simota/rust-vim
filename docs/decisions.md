@@ -1935,3 +1935,13 @@ Coreがmappingを待つ間はRootのtermcode期限を止める。再解析event�
 vとdが同じ描画までに完了するとViewはVisual frameを観測しない。開始時にcommand-line再描画世代を更新し、旧Normalのmessage cacheを次のNormalへ復元しない。論理messageを消すだけでは直らないことをViewの先行redで確認した。
 
 :!のechoはalternate screenにいる間のcommand行へ出し、通常画面へ戻ってから改行する。Nativeのdo_bang/do_shellと同じ順序にすることで、外部commandの出力とACK promptの画面に:!trueが残らない。直接入力とmapping起動の双方を実PTYで比較する。見直し条件は出力を伴うcommand、resize、生成入力や非terminal segmentを跨ぐACKでの反例とする。
+
+
+## 生成入力と外部シェルACK（ac349e0後、実装中）
+
+Native wait_returnはno_mapping下でsafe_vgetcし、改行/space/Ctrl-C以外をins_char_typebufで元KeyTyped/KeyNoremap/cmd_silentを保って戻す。Rootだけで生成キーを仮想Typedとして再配送するとremap/記録/幅を変えるため採らない。Coreに生成queueのACK判定を設け、応答をそのまま再実行するキーは位置・source/remap/silentを変えず保持し、消費だけの応答は既存Consume通知で幅を進める。既存message ACK同様、古いメッセージへのscrollキーは読み飛ばして次を待つ。action barrierを越えて後続キーを取り出さず、物理terminalの返却は既存経路を使う。シェル出力そのもののscrollbackや特殊キー/全入力源との交差は別に検証を続ける。
+
+この変更はCore queueとRoot ACKのT2。受け入れ条件は:!true右辺に続くx/改行/space、再map可否、scrollキー待ちがNativeの途中/最終全画面と独立保存に一致し、通知とqueue順序を単体でも検査すること。全M3/M4/M5・最終clone/性能/fuzzをこの局所条件へ縮めない。未決の利用者判断はない。
+
+
+Up/PageUpの先行redは生成/物理の両方で再現したため、応答のConsume/Ignore/ReplayをKeyの共通判定へまとめ、Core生成、Root物理、旧standalone readerへ適用した。既定のbkug/Up/PageUpはIgnore、改行/space/Ctrl-CはConsume、EscapeなどはReplayとする。元3を保った16恒久PTYで、新9生成・記録・残byte条件と特殊2/物理2が一致した。旧standalone API単独の直接PTYは未検証だが、同じ判定への配線は読んで確認し、全target build/clippy/testで検査した。長いshell出力のscrollback、more optionの交差と、未消費action barrier/生成termcode再解析の全入力源をこの結果で完了としない。

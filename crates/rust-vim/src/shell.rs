@@ -1,5 +1,5 @@
 use rv_core::IoError;
-use rv_tui::{KeyCode, KeyEventKind, Terminal, TerminalEvent};
+use rv_tui::{KeyEventKind, Terminal, TerminalEvent};
 use std::{
     ffi::OsStr,
     io::{self, Write},
@@ -145,10 +145,13 @@ fn acknowledge() -> io::Result<Option<TerminalEvent>> {
             if key.kind == KeyEventKind::Release {
                 continue;
             }
-            let next_key =
-                (!matches!(key.code, KeyCode::Enter | KeyCode::Esc | KeyCode::Char(' ')))
-                    .then_some(event);
-            return Ok(next_key);
+            match crate::app::decoded_key(rv_tui::DecodedInput::Key(key))
+                .map(rv_engine::Key::external_acknowledgement)
+            {
+                Some(rv_engine::ExternalAcknowledgement::Ignore) | None => continue,
+                Some(rv_engine::ExternalAcknowledgement::Consume) => return Ok(None),
+                Some(rv_engine::ExternalAcknowledgement::Replay) => return Ok(Some(event)),
+            }
         }
     }
 }

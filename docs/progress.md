@@ -2,7 +2,9 @@
 
 ## 現在
 
-RootのPending fragment配送を実装・検証（基点d6ebcc7、commit前）: token付き早期配送、消費通知集約、複数連続tokenの残raw再解析、実byte span、幅/timer所有、シェルACKへの所有返却を接続した。先行Root redと実Main ACK停止を解消。Visual cacheとshell echo画面境界も先行redから修正。最新標準8gate/1991Rust・失敗0/ignore0、旧4群4427全状態、新分割8/ACK3と旧raw17/文字12/幅4/shell17/生成SIGINT22/More SIGINT28の111PTY対が成功。最終audit515項目/errors=[]。local commitへ進む。生成ACK全交差/非terminal barrier/不正byte/Visual A mark残差、M3-M5・最新clone全CI/release性能/fuzzは未達。全goal active/PARTIAL。証跡/tmp/rust-vim-root-fragments-d6ebcc7。
+生成入力からの外部ACKを実装・検証（基点ac349e0、commit対象）: Coreの生成入力を先に確認し、再実行キーのsource/remap/silent/queue順序を保った。消費応答のみ幅通知を出す。Up/PageUpとEscapeの物理入力にも先行redを確認し、生成/物理/旧readerの判定を共有した。最新標準8gate/1994Rust・失敗0/ignore0、恒久ACK16と旧shell17/IO9/pipe9/pipe-input5/raw17/分割8の81PTY条件が成功。audit514項目/errors=[]。全goal active/PARTIAL。長いshell出力のscrollback/全入力源、Visual A mark残差、M3-M5と最新clone全CI/release性能/fuzzは未達。次はM3チェックリストの未完了要件と現在の証拠を照合して、通過条件に必要な残実装を選ぶ。証跡/tmp/rust-vim-generated-ack-ac349e0。
+
+RootのPending fragment配送を実装・検証（ac349e0へcommit済み）: token付き早期配送、消費通知集約、複数連続tokenの残raw再解析、実byte span、幅/timer所有、シェルACKへの所有返却を接続した。先行Root redと実Main ACK停止を解消。Visual cacheとshell echo画面境界も先行redから修正。最新標準8gate/1991Rust・失敗0/ignore0、旧4群4427全状態、新分割8/ACK3と旧raw17/文字12/幅4/shell17/生成SIGINT22/More SIGINT28の111PTY対が成功。最終audit515項目/errors=[]。ac349e0へlocal commit済み。生成ACK全交差/非terminal barrier/不正byte/Visual A mark残差、M3-M5・最新clone全CI/release性能/fuzzは未達。全goal active/PARTIAL。証跡/tmp/rust-vim-root-fragments-d6ebcc7。
 
 Pending候補の再構成と元byte保持を実装中（基点d6ebcc7、未commit WIP継続）: Coreに未消費rawと一致する複数pieceへの再構成を追加し、不一致/重複/他token衝突を原queue保持で拒否する。完成候補の部分消費後は再解析まで止め、Pending候補も短いmapとの優先比較へ含めた。TUIから実消費byte長を取得し、Rootでdecode済み/未完成の元byteを保持する経路を追加。Root単体は91成功/既知早期投入1失敗、InputState統合7成功。Core/Ex/TUI1226test・clippy・全target build、現在debug実行物の旧PTY21対が成功。Rootのfragment早期配送・消費通知適用・幅/timer所有はまだ未接続で、標準8gate/全実Main/commitは未完了。全goal active/PARTIAL、証跡/tmp/rust-vim-reparse-pending-d6ebcc7。
 
@@ -5949,3 +5951,23 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 
 - 最終audit515項目/errors=[]。gate前から全crates/Cargo source不変、permanent実行前から6runtime/9observer SHA不変、Native本体も事前SHAと一致。4群4427の全辞書/元byte、恒久8/3/17の全frameとpartial全frame、元分割8/ACK2入力の保持を直接照合した。旧12/4/22/28/17のJSONもarchiveへcopy2し差分なしを確認。sh -n、git diff --check、新observer2本のAST parseは成功。生成pycacheはstageせず除去した。
 - 今回の対象はPending配送と残rawの所有。新恒久Main比較を通すために必要だったVisual cacheとshell echo境界も含めてlocal Conventional Commitする。全チェックリストの完了とはせず、新規[x]を付けない。次は生成入力からのACK、非terminal barrierとPending/More/割込の交差をNativeで先行再現し、残るM3要件を詰める。人待ち/見直し依頼は追加しない。
+
+
+### 生成入力からの外部ACK（ac349e0後、作業中）
+
+- 前turnはRoot fragment配送・111PTY/4427状態・標準1991をac349e0へcommitし進捗あり。再開時に作業指示/進捗とclean treeを確認した。coding-debug/plan/implementを適用し、生成suffixをACKが読めない仮説を事前登録、before source/runtimeとNative SHA/versionを保存した。証跡/tmp/rust-vim-generated-ack-ac349e0。
+- 新Main probe66785は同handle terminal1。nnoremap a :!true<CR>xにaを送って300ms後、NativeはNormal/bcdef/cursor0,0、Rootは通常画面のACK prompt/cursor39,2。Escape後の最終全frame/独立保存/exit0/TTY復元は一致したが、途中全frame assertで失敗。予測hit。Native message.c/wait_returnはno_mapping下でsafe_vgetcし、非消費応答をgetchar.c/ins_char_typebufでKeyTyped/KeyNoremap/cmd_silentを保って戻していた。
+- Coreに生成ACKの先頭判定を追加。通常再実行するキーはqueue位置/source/remap/silentを変えず保持し、改行/space/Ctrl-CはConsume通知だけを出して消費、既存message ACK同様のbkugは消費して次応答を待つ。Typedとaction barrierへは進まない。Root ACKがprompt後にこのAPIを呼び、refreshで幅通知を反映してから必要な場合だけ物理入力を読む。生成キーを仮想Typedへ移す案は採らない。
+- external_acknowledgementの初回redは未定義APIのcompile101であり挙動redとは呼ばない。実装後のCore新2unit（3source×2remapの保存、消費通知/二重消費なし、scroll待ち/Typed保持）は成功。Root全体99も成功。44768は全target buildを実行中で、最新全gate/Native6対は未実行。全goal/M3-M5/最終clone全CI/release性能/fuzzはactive/PARTIAL、新規[x]/人待ちなし。
+
+- 44768は同handle terminal0で全target build成功。candidate source/runtime固定後、Native6/86322も同handle terminal0。生成x/Enter/remap Q/noremap l/Space+x/scroll bkugの全partial/final frame/cursor/独立保存/exit0/TTY復元が一致、予測hit。noremap対照ではl→xの定義があるのにlだけの移動を保つことを確認した。
+- 追加9/65113を実行中。元6に物理abcの未消費bc＋生成x、qra記録後のregister put（独立保存bacdef）、生成Ctrl-Cを追加。生成sourceの全境界を6成功だけで完了と扱わない。実行中はsource/runtime/observerを固定する。
+
+- Native9/65113は同handle terminal0。元6＋物理suffix bc＋記録register put＋生成Ctrl-Cで全比較成功、予測hit。生成Up/PageUpを追加したup2はcase0 partial frameでterminal1、物理Upにも同じ差をphysical2でterminal1再現した（両者case1は失敗停止で未実行）。この2redは記録を保持する。
+- Nativeのwait_returnはUp/PageUpもscroll応答として読み飛ばし、Escapeはins_char_typebufで再実行する。ExternalAcknowledgement::{Consume,Ignore,Replay}とKeyの共有判定を追加し、Core生成/Root物理/旧standalone shell readerへ適用。生成再実行キーのsource/remap/silentを保つ設計は維持する。Core追加unit込み3、Root99が成功。special build66492を実行中。恒久ACK corpusは元3を保って生成9/特殊2/物理2を追加する16条件へ拡張した。元9を特殊キーまで検証済みとは言わない。
+
+- special build66492は同handle terminal0、unused import警告を除去した後の標準90654も同handle terminal0。8gate/1994Rust/failed0/ignored0、fmt/clippy/workspace test/全target・拡張なし/あり/examples/release buildが成功。warningを抑制せず不要importを取り除いた。
+- validation source/runtimeと7observer SHA/予測を事前固定後、恒久16＋旧shell17/5065、shell IO/pipe/inputの68328、raw17/分割8の94170がすべて同handle terminal0。計81条件の各元比較が成功。新16とraw17/分割8は全frame/cursor/独立保存/exit0/TTY復元、新16の全partial frameも一致した。旧IO/pipeのglobal対照は各8通常＋1globalで9対と数え、Native/Root個々の2processを2対へ水増ししない。
+- before CLIのescape-beforeはterminal1、Native保存bcdef対Root abcdef、両exit0/TTY復元。ACK Escapeを旧Rootが消費し、mappingを失うredを独立期待で確認した。新physical Escape条件ではpartial/final/saveまで成功。元生成x/Up/物理Upの失敗原本も保持する。
+- audit514項目/errors=[]。gate前から全crates/Cargo source不変、validation前から6runtime/7observer SHA不変、Native本体も事前SHAと一致。新16/raw17/分割8の全比較と元3入力の前置保持を直接照合し、旧17/8/8/5とglobal JSONをcopy2で保存した。sh -n/git diff --check/更新observer AST parseも成功。全processはterminal回収済み。旧4427状態はac349e0時点の結果であり、今回の最新コードで再実行済みとはしない。
+- 新Core3test・Root99と全workspace、およびMain16の実測で今回の配線を検証した。旧standalone APIの直接PTY、長いshell出力のscrollback、more切替・action barrier・生成termcodeと全入力源はUNVERIFIEDとして残す。未検証を既知の意図的差異や人待ちへ移さない。新規[x]/人待ち/見直し依頼なし。M3-M5・全CI/最新clone/release性能/fuzzと全goalはactive/PARTIALのまま、今回の外部ACK修正をlocal Conventional Commitする。

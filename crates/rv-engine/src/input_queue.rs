@@ -313,6 +313,13 @@ impl InputQueue {
     pub(super) fn push_back(&mut self, key: QueuedKey) {
         self.extend(vec![key]);
     }
+    pub(super) fn front_key(&self) -> Option<QueuedKey> {
+        let segment = self.0.front()?;
+        if segment.action.is_some() {
+            return None;
+        }
+        segment.keys.get(segment.next).copied()
+    }
     pub(super) fn pop_front(&mut self) -> Option<QueuedKey> {
         self.pop_front_context().map(|(key, _)| key)
     }

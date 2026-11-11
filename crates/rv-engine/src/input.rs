@@ -52,6 +52,26 @@ pub enum InputBufferEvent {
     },
     DiscardGenerated,
 }
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ExternalAcknowledgement {
+    Consume,
+    Ignore,
+    Replay,
+}
+impl Key {
+    pub fn external_acknowledgement(self) -> ExternalAcknowledgement {
+        match self {
+            Key::Enter | Key::Char('\r' | '\n' | ' ' | '\x03') => ExternalAcknowledgement::Consume,
+            Key::Char('b' | 'k' | 'u' | 'g')
+            | Key::Up
+            | Key::Special {
+                name: [b'k', b'P'],
+                modifiers: 0,
+            } => ExternalAcknowledgement::Ignore,
+            _ => ExternalAcknowledgement::Replay,
+        }
+    }
+}
 impl Editor {
     pub fn input_buffer_needs_key(&self) -> bool {
         if self.message_acknowledgement.is_some()
@@ -136,6 +156,28 @@ impl Editor {
     pub fn reclaim_terminal_input(&mut self) -> usize {
         self.cancel_mapping();
         self.input.reclaim_terminal()
+    }
+    /// Acknowledge an external command without remapping or recording its response.
+    pub fn acknowledge_generated_input(&mut self) -> bool {
+        while let Some(input) = self.input.front_key() {
+            if input.source == KeySource::Typed {
+                return false;
+            }
+            match input.key.external_acknowledgement() {
+                ExternalAcknowledgement::Replay => {
+                    // Preserve the original remap and silence flags when replaying.
+                    return true;
+                }
+                response => {
+                    self.input.pop_front();
+                    self.input_buffer_event(InputBufferEvent::Consume(input));
+                    if response == ExternalAcknowledgement::Consume {
+                        return true;
+                    }
+                }
+            }
+        }
+        false
     }
     pub fn queued_keys(&self) -> impl Iterator<Item = &QueuedKey> {
         self.input.iter()

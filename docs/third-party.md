@@ -104,3 +104,6 @@ raw termcode候補の保持とtimeout差は固定Vim 8.2.3995のsrc/getchar.cの
 
 
 Visual開始時のcommand-line再描画世代は固定Vim 8.2.3995のsrc/normal.c（n_start_visual_mode）とsrc/screen.c（showmode）を参照し、RustのView MessageCache無効化へ適応した。シェルechoのalternate screen切替前後の順序はsrc/ex_cmds.c（do_bang/do_shell）を参照し、Rootのwith_cooked_mode境界へ適応した。元ライセンスはlicenses/Vim.txtへ保持する。
+
+
+外部ACKの生成/物理応答と再実行は固定Vim 8.2.3995のsrc/message.c（wait_return/no_mapping/allow_keys/safe_vgetc）とsrc/getchar.c（ins_char_typebuf）のKeyTyped/KeyNoremap/cmd_silent保持を参照し、Coreの既存queueとRootのACK境界へ適応した。元ライセンスはlicenses/Vim.txtへ保持する。

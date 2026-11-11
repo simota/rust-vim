@@ -1062,14 +1062,20 @@ impl InputReader {
         let mut out = io::stdout();
         out.write_all(b"\r\nPress ENTER or type command to continue")?;
         out.flush()?;
+        let acknowledged = editor.acknowledge_generated_input();
+        self.refresh(editor);
+        self.input_needed = true;
+        if acknowledged {
+            return Ok(None);
+        }
         loop {
             if let Some((key, width)) = self.state.pop_native() {
                 self.typeahead.consume_key(width);
-                let consumed = matches!(
-                    decoded_key(key.clone()),
-                    Some(Key::Enter | Key::Escape | Key::Char(' '))
-                );
-                return Ok((!consumed).then_some(key));
+                match decoded_key(key.clone()).map(Key::external_acknowledgement) {
+                    Some(rv_engine::ExternalAcknowledgement::Ignore) | None => continue,
+                    Some(rv_engine::ExternalAcknowledgement::Consume) => return Ok(None),
+                    Some(rv_engine::ExternalAcknowledgement::Replay) => return Ok(Some(key)),
+                }
             }
             let wait = if self.state.needs_timeout() {
                 timeout
