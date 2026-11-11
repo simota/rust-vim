@@ -2,11 +2,13 @@
 
 ## 現在
 
+最新の追加実装（基点28789a2、未commit）: 読込報告＋長い質問の複数行合成を実装し、Viewの既存本文layoutとNative初期blank cacheの差分出力を共有した。番号欄/Tab/先頭・内部・次行空白のcost対照を加えた36の全比較が成功。全8gate/1904Rust/失敗0/ignore0、tracked859file SHA不変を確認済み。原本/source/runtimeは/tmp/rust-vim-startup-report-question-28789a2へ保存。gate後の最終36/FIFO1/通常35/生成40も全比較成功。
+
 起動端末のcanonical入力・質問/割込み診断・ACK command引継ぎを実装し、全8gate/1904Rust/失敗0/ignore0を検証済み（基点99a800e、全goal active/PARTIAL）。初期Loadと生成入力を全画面開始前に既存worker/量子処理へ接続し、取消した要求の遅着を無視する。質問は結合文字を保持し、長い質問をNative既定の中央省略へ合わせ、初期cursorはNativeのUTF-8 byte計算へ合わせる。
 
 最新gate後の起動確認24＋FIFO割込み1＋通常起動35のNative全field比較、設定起動11が成功。保存原本・source・runtimeとSHAは/tmp/rust-vim-startup-confirm-width-99a800e、前段の初期端末red/greenは/tmp/rust-vim-startup-terminal-prototype-99a800eと/tmp/rust-vim-startup-terminal-io-gates-99a800eへ保持する。既存設定内生成40条件も全比較成功。
 
-未完了: 既読込file報告＋長い質問の合成、初期本文のTab/制御文字/番号欄、resize/EOF/その他ACK/他Effect、部分読込/既読込bufferの取消とworker自体の停止、readonly/W10/undo失敗のNative直接比較・codec/回復全組合せ。最新全29差分群・clean clone CI/release性能/fuzz、M3-M5と全goalは未達。今回成功を未検証の範囲へ広げず、人待ちへ移さない。
+未完了: 初期本文の制御文字・長い本文折返しと報告/質問の全組合せ、resize/EOF/その他ACK/他Effect、部分読込/既読込bufferの取消とworker自体の停止、readonly/W10/undo失敗のNative直接比較・codec/回復全組合せ。最新全29差分群・clean clone CI/release性能/fuzz、M3-M5と全goalは未達。今回成功を未検証の範囲へ広げず、人待ちへ移さない。
 
 ### 前段（99a800e commitおよび初期端末の途中時点）
 
@@ -5468,3 +5470,26 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - width-all-gates15451を同handle terminal0回収、12source SHA不変/全8gate/1904Rust/失敗0/ignore0を確定。gates/results.jsonへlog/metadata/debug/release/screen実行物をSHA保存した。gate後の最終24/91524・FIFO/21305・通常起動35/42994・設定11/38749も全て同handle terminal0回収。Native比較24＋1＋35は全field一致、設定11は全保存/端末復元成功。gates/final-pty-results.jsonから保存原本12fileと同SHA runtimeを参照する。設計書へ初期端末とcanonical入力所有、Unicode/中央省略/byte cursorと非空ACKの引継ぎを追記した。既読込file＋長い質問の合成・resize/EOF/他Effect等を全達成とはしない。
 
 - 追加の既存設定内生成40条件/cfg40の15134を同handle terminal0回収し、全Native/Main比較成功。全12sourceとCLI SHAが固定時から不変であることを再照合。24とFIFOは各観測内binary_sha256を保存runtimeと直接照合し、通常35/設定11/生成40は観測にbinary SHA fieldがないため、実行前後の同SHA固定と再buildなしの実行窓で対応付ける。file単位原本とmetadata/logをfinal-ptyへ追加保存した。Core/Engine内filesystem I/Oの検索は該当なし、元CI呼出しを保持、diff --check成功。今回の検証済み境界をチェックリストに別項目で記載し、設定全体/M3-M5の未達は閉じない。次は既読込file報告と長い質問の合成、resize/EOF、その他Effect/I/O段階を検証する。
+
+### 読込報告と起動質問の合成（基点28789a2）
+
+- 前turnは起動canonical/Unicode表示を28789a2へcommitし、全8gate/1904Rustと24＋FIFO1＋35/設定11/生成40の検証・原本保存を確定した進捗あり。既存24を完全な前置にした新26（edit読込後の長いASCII/全角質問）を/tmp/rust-vim-startup-report-question-28789a2/probe.pyへ作成し、実行前source/runtime/screenをbeforeへSHA保存した。
+- 初回red29144は同handle terminal1。元24は全一致だが、新ASCIIのNativeが質問検出でtimeoutしたためRoot有効redとして数えない。Native画面は報告＋中央省略質問が2行へ渡り、row0の本文abc/row1のnextが質問の前半を上書きする。旧observerの(y/n/a/q/lという連続文字列は隠れる一方、/q/l/^E/^Y)?の末尾は残る。訂正前source/全raw/画面/logをfirst-observerへ保持し、質問検出だけを残存する回答候補末尾へ変更する。元の入力/全比較/時間閾値/10秒deadlineは保持し、Nativeの完了後に同入力のRootを測定する。
+
+- 訂正後red-detected24896も同handle terminal1回収。元24は全一致、新ASCIIはNativeの質問/回答/保存が完了し、Rootだけ先頭80セル打切りで末尾候補が欠け質問待機timeoutした有効red。旧実装は本文を全描画した後で報告＋質問の先頭行だけを描き、本文第1行だけを推測幅で戻していた。Nativeは生の報告＋質問を端末折返しで出し、その上へ本文の実セルを描いていた。
+- Rootが報告＋質問を複数行へ置いた後、新しいrv_view::render_startup_bufferが既存layout::render_bufferを共有して本文セルを重ねる。本文の行末側は先行表示を保持し、~の行は残りを空にする。第1行幅の重複計算を除いた。観測は末尾候補検出/同じ期限/全fieldを保持する。build1805を同handle terminal0回収、fmt後source/runtime/screenをfixed-sourceへ保存した。予測は新ASCIIのRoottimeout解消と新26全比較一致。fixed12807を実行中、source/observer/runtimeは固定する。
+
+- fixed12807を同handle terminal0回収、新26の全比較一致（予測hit）。本文の行末側に残る報告＋質問、2行目へ渡る末尾候補、cursor/ACK/保存を検証した。元26を保持し、Tab/番号欄/両方の3を追加した29を実行。old runtimeの新3だけを使う独立診断body-before78429は同handle terminal1/3有効redで、原本の永久26/29を縮小した検証とは扱わない。新29expanded40956も同handle terminal1、元26と番号欄は一致、Tab2だけinitial/before_enterに差が残った（新29全一致の仮説はmiss）。
+- Native Tabのrawは空白を出力せず1;9Hまたは8Cのカーソル移動で報告上を飛び越えていた。初期画面cacheはblankで、cooked報告がcacheへ反映されず、blankの本文cellは通常diffとしては再出力されない。screen.c::char_needs_redrawとwindgotoにより、同一行の前進とCR/LF＋前進のcostが7未満ならcached空白を再出力、7以上は移動だけになることを確認。新View初期描画も既存layoutの本文cellをblank cacheからの差分として合成し、番号欄は属性付き出力、~行は全clearを保持する。
+- Tab差のsource/runtimeをtab-redへ保存、cache-build62436を同handle terminal0回収。fmt後source/runtime/screenをcache-sourceへ保存し、元29＋先頭空白/同一行gap6・7/次行先頭4・5の5を追加した34を固定。独立cache-before11420は旧Tab修正前runtimeに対して新5のみを診断し、3差/2対照を予測。cache-fixed49217は全34比較一致を予測して実行中。source/observer/runtimeを固定し、元handleをterminalまで回収する。
+
+- cache-before11420を同handle terminal1回収。実際は2差/3対照で、予測3差/2対照はmiss。先頭空白とgap7にinitial/before_enterの有効差、gap6/次行4/次行5は画面一致だった。Native rawはgap6を実空白、gap7を7C、次行4をCR/LF＋空白、次行5を絶対2;6Hで出し、costの規則は直接確認できた。次行の下地がblankだったため5空白の出力省略を画面差にできていない。codeを変更せず、全34の回収後に長い質問を下地に持つ別の次行4/5対照を追加する。元34を削除/置換して成功へ寄せない。
+
+- cache-fixed49217を同handle terminal0回収、元29＋blank対照5の全34が一致。元34を保持し、実際に下地を持つ長い質問で次行先頭4/5を追加した36を保存。新2では本文のXnextが従来検出markerのq/l部分も隠すため、残存する末尾の^E/^Y)?で質問を検出する。前置34の全field/入力/時計/期限は維持し、末尾検出は比較を削る変更ではない。長い質問の旧Tab runtime診断long-row-before68874を同handle terminal1回収、4空白は一致/5空白だけinitial/before_enterに有効redとなり、予測1差/1対照にhitした。新36のlong-row-fixed79049を実行中、同handle回収までsource/observer/runtimeを固定する。
+
+- long-row-fixed79049を同handle terminal0回収、新36の全比較一致（予測hit）。各Root観測binary_sha256をlong-row-sourceに保存した元runtime実体へ照合した。初期報告＋質問の複数行合成・番号欄・Tab・先頭/内部/次行空白とNative cost境界を確認できた。元24/26/29/34を全て前置として保持する。現tracked sourceをSHA固定して全8gateへ進む。resize/EOF/他Effect・I/O途中等と全goalは未完了、active/PARTIAL。
+
+- all-gates86180を同handle terminal0回収、tracked859 SHA不変/全8gate/1904Rust/失敗0/ignore0を確認。gates/results.jsonへlog/meta/debug/release/screenをSHA保存。gate後の最終36/60527、FIFO1/68781、通常35/6520、生成40/42067を実行中。source/observer/runtimeは全handle回収まで固定する。Native screen.c/message.cも直接観測した規則のsourceとしてnative-sourceへ保存する。
+
+- 最終36/60527・FIFO1/68781・通常35/6520・生成40/42067を全て同handle terminal0回収し、全Native/Main比較成功。元28789a2の24 goldenのNative/Main全比較fieldとfixtureラベル/設定/入力/期待byteも不変。各修正段階/旧runtime診断の7runは観測SHAと保存した実runtimeを直接照合し、最終36/FIFOもgate保存runtimeへ直接照合した。通常35/生成40はruntime SHA fieldを持たないため、再buildなし・実行前後同SHAの窓へ対応付ける。audit.jsonはPARTIAL_STARTUP_REPORT_QUESTION/errors=[]、原本JSON/log/metadata12fileと実行物をfinal-pty-results.jsonから参照する。
+- gate前tracked859のうちgate後に変わったのは進捗と検証済み項目の文書2fileだけで、他857はSHA不変。新APIの呼出しは初期質問の1箇所だけ、通常Renderer/Layoutの既存経路・Core/Engine I/O境界は維持。今回の検証済み表示合成をチェックリストへ別項目で記録する。制御文字/長い本文折返し全組合せ・resize/EOF/他Effect/部分読込等、最新全29差分群/clean clone CI/性能/fuzzと全goalは未完了。次は初期質問中のresize/EOFと制御文字/本文折返しを検証する。

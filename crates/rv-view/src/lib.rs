@@ -179,6 +179,51 @@ pub fn render(editor: &Editor, frame: &mut Frame) {
     render_status(editor, frame);
     render_history_output(editor, frame);
 }
+/// Paint initial buffer cells over cooked output, preserving text-line suffixes.
+pub fn render_startup_buffer(editor: &Editor, frame: &mut Frame) {
+    let (cols, rows) = frame.dimensions();
+    let mut body = Frame::new(cols, rows);
+    layout::render_buffer(editor, &mut body);
+    let gutter = editor.presentation_number_gutter_width();
+    let mut output_cursor = None;
+    for row in 0..rows.saturating_sub(1) {
+        if body
+            .cell(0, row)
+            .is_some_and(|cell| cell.style == Style::EndOfBuffer)
+        {
+            for col in 0..cols {
+                frame.set_cell(col, row, body.cell(col, row).unwrap().clone());
+            }
+            output_cursor = Some((cols, row));
+            continue;
+        }
+        for col in 0..cols {
+            let cell = body.cell(col, row).unwrap();
+            if col >= gutter && *cell == Cell::default() {
+                continue;
+            }
+            if cell.width > 0 {
+                if let Some((previous_col, previous_row)) = output_cursor
+                    && previous_col < cols
+                {
+                    let from = if previous_row == row { previous_col } else { 0 };
+                    let movement = usize::from(row - previous_row) * 2;
+                    // Native's blank initial screen cache is unaware of cooked output.
+                    // windgoto writes cached blanks only when its cost is below 7.
+                    if movement + usize::from(col.saturating_sub(from)) < 7 {
+                        for gap in from..col {
+                            frame.set_cell(gap, row, Cell::default());
+                        }
+                    }
+                }
+                output_cursor = Some((col + cell.width, row));
+            }
+            frame.set_cell(col, row, cell.clone());
+        }
+    }
+    frame.set_cursor(body.cursor());
+}
+
 fn render_history_output(editor: &Editor, frame: &mut Frame) {
     let Some(output) = editor.history_output() else {
         return;

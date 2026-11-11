@@ -59,6 +59,20 @@ for label, prefix, replacement in [
     ('replacement-wrap-ambiguous-double', 'set ambw=double\n', 'Ω'*60),
 ]:
     CASES.append((label, (prefix+'s/^/'+replacement+'/c\n').encode(), b'y', (replacement+'\nnext\nlast\nend\n').encode()))
+for label, replacement in [('io-long-question', 'X'*60), ('io-long-question-wide', '界'*30)]:
+    CASES.append((label, ('edit! @SOURCE@\ns/^/'+replacement+'/c\n').encode(), b'y', (replacement+'abc\nnext\nlast\nend\n').encode()))
+CASES += [
+    ('io-tab-question', b'edit! @SOURCE@\nnormal! i\tX\ns/^/Z/c\n', b'y', b'Z\tXabc\nnext\nlast\nend\n'),
+    ('io-number-question', b'edit! @SOURCE@\nset nu\ns/^/Z/c\n', b'y', b'Zabc\nnext\nlast\nend\n'),
+    ('io-tab-number-question', b'edit! @SOURCE@\nnormal! i\tX\nset nu\ns/^/Z/c\n', b'y', b'Z\tXabc\nnext\nlast\nend\n'),
+]
+for label, inserted in [('io-leading-space', ' X'), ('io-space-gap-six', 'X'+' '*6+'Y'), ('io-space-gap-seven', 'X'+' '*7+'Y')]:
+    CASES.append((label, ('edit! @SOURCE@\nnormal! i'+inserted+'\n1s/^/Z/c\n').encode(), b'y', ('Z'+inserted+'abc\nnext\nlast\nend\n').encode()))
+for spaces in [4, 5]:
+    CASES.append(('io-next-row-spaces-'+str(spaces), ('edit! @SOURCE@\nnormal! j0i'+' '*spaces+'X\n1s/^/Z/c\n').encode(), b'y', ('Zabc\n'+' '*spaces+'Xnext\nlast\nend\n').encode()))
+for spaces in [4, 5]:
+    replacement = 'X'*60
+    CASES.append(('io-long-next-row-spaces-'+str(spaces), ('edit! @SOURCE@\nnormal! j0i'+' '*spaces+'X\n1s/^/'+replacement+'/c\n').encode(), b'y', (replacement+'abc\n'+' '*spaces+'Xnext\nlast\nend\n').encode()))
 observations = []
 for label, config, answer, expected in CASES:
     row = {'label': label, 'config': list(config), 'answer': list(answer), 'expected': list(expected)}
@@ -83,7 +97,7 @@ for label, config, answer, expected in CASES:
                 data = json.loads(subprocess.check_output([SCREEN], input=json.dumps([list(raw), [[0, 24, 80]]]).encode(), timeout=10))
                 return {'cursor': data['cursor'], 'rows': [''.join(line).rstrip().replace(directory, '<root>') for line in data['grid']]}
             def question(frame):
-                return any('(y/n/a/q/l' in line for line in frame['rows'])
+                return any('^E/^Y)?' in line for line in frame['rows'])
             try:
                 deadline = time.monotonic() + 10
                 while not question(screen()):
@@ -146,6 +160,6 @@ for label, config, answer, expected in CASES:
     observations.append(row)
     OUTPUT.write_text(json.dumps({'vim_version': VERSION, 'clock_sha256': hashlib.sha256(CLOCK.read_bytes()).hexdigest(), 'observations': observations}))
     print(label, row['differences'], flush=True)
-assert len(observations) == 24
+assert len(observations) == 36
 assert not any(row['differences'] for row in observations)
-print('Startup confirmations: 24 complete Native/Main comparisons passed', flush=True)
+print('Startup confirmations: 36 complete Native/Main comparisons passed', flush=True)

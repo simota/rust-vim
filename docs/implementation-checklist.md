@@ -296,6 +296,7 @@
 - [x] `ambiwidth` オプション（single/doubleの型付きGlobal設定。固定Native179区間、移動/Visual/矩形貼付/本文/コマンド行/ページャー/長行Index/確認scroll。128全状態・追加8矩形補完・12全本文画面・2実端末保存で検証）
 - [x] `~/.config/rust-vim/init.vim` をExサブセットとして行ごとに実行（非同期I/O/normal/確認応答の完了待ちと起動ファイル順序を14単体・11実ptyで検証）
 - [x] 起動確認の初期端末・canonical回答/診断ACKの所有（全画面開始前に既存Load worker/生成入力へ接続。Native比較24条件で質問/Enter前/ACK前後/保存byte/終了/復元、Unicode書記素と中央省略を検証。初期empty bufferのFIFO open取消/遅着無視は隔離2＋Native PTY1で確認。1904Rust/全8gate成功。resize/EOF/他Effect/部分読込/既読込buffer/worker自体の停止等は未完了）
+- [x] 起動読込報告と確認質問の表示合成（既存View本文layoutを重ね、番号欄/Tab/空白とNative初期blank cache・移動cost7を共有。元24＋新12の36 Native比較、旧runtimeの3差とcost境界の独立対照を保存。1904Rust/全8gate成功。制御文字/長い本文の全組合せ・resize/EOF等は未完了）
 - [x] エラーを行番号付きで報告して続行（設定パス/行番号と多ページ診断を保持。不正UTF-8/読込エラーも実ptyで検証）
 - [x] `if`〜`endif` と `function`〜`endfunction` をブロックごと読み飛ばして報告（reader11単体と起動時の実ptyで検証）
 

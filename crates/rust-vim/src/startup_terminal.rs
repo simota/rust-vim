@@ -3,7 +3,7 @@ use crate::{
     input::{RawInput, RawRead},
 };
 use rv_engine::{Editor, Effect, Event, Key};
-use rv_view::{Cell, Frame, Renderer};
+use rv_view::{Cell, Frame};
 use std::io;
 use unicode_segmentation::UnicodeSegmentation;
 use unicode_width::UnicodeWidthStr;
@@ -116,38 +116,29 @@ fn poll_with_input(
         };
         let prompt = truncate_question(&prompt, cols, editor.ambiwidth());
         let mut frame = Frame::new(cols, rows);
-        Renderer::default().render(editor, &mut frame);
-        for col in 0..cols {
-            frame.set_cell(col, rows.saturating_sub(1), Cell::new(" ", 1));
-        }
         if let Some(report) = startup.take_initial_confirmation_report() {
             displayed_report = Some(report);
         }
-        let background = frame.clone();
         let display = format!("{}{prompt}", displayed_report.as_deref().unwrap_or(""));
-        let mut col = 0;
+        let (mut col, mut row) = (0, 0);
         for text in display.graphemes(true) {
             let width = UnicodeWidthStr::width(text) as u16;
             if col + width > cols {
+                col = 0;
+                row += 1;
+            }
+            if row >= rows {
                 break;
             }
-            frame.set_cell(col, 0, Cell::new(text, width));
+            frame.set_cell(col, row, Cell::new(text, width));
             for offset in 1..width {
-                frame.set_cell(col + offset, 0, Cell::new("", 0));
+                frame.set_cell(col + offset, row, Cell::new("", 0));
             }
             col += width;
         }
-        let first_line = editor.presentation_buffer().line_content(0).unwrap();
-        let mut content_width = 0;
-        for (_, grapheme) in first_line.graphemes() {
-            content_width += UnicodeWidthStr::width(grapheme.as_ref());
-            if content_width >= usize::from(cols) {
-                content_width = usize::from(cols);
-                break;
-            }
-        }
-        for column in 0..content_width as u16 {
-            frame.set_cell(column, 0, background.cell(column, 0).unwrap().clone());
+        rv_view::render_startup_buffer(editor, &mut frame);
+        for col in 0..cols {
+            frame.set_cell(col, rows.saturating_sub(1), Cell::default());
         }
         frame.set_cursor(Some((
             // Before termcap, Native counts each UTF-8 byte in msg_puts_printf.
