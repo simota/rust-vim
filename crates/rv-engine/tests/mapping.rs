@@ -142,3 +142,29 @@ fn notimeout_keeps_the_prefix_until_another_key_arrives() {
     assert_eq!(e.buffer().text(), "bc");
     assert_eq!(e.queued_keys().count(), 0);
 }
+
+#[test]
+fn special_key_lhs_limits_count_the_modifier_and_key_bytes() {
+    for (modifiers, accepted, rejected) in [(0, 16, 17), (8, 8, 9)] {
+        let mut e = Editor::default();
+        let key = Key::from_terminal_code(*b"k1", modifiers);
+        assert!(
+            e.set_mapping(
+                &[MappingMode::Normal],
+                vec![key; accepted],
+                keys("x"),
+                false
+            )
+            .is_ok()
+        );
+        assert!(
+            e.set_mapping(
+                &[MappingMode::Normal],
+                vec![key; rejected],
+                keys("x"),
+                false
+            )
+            .is_err()
+        );
+    }
+}

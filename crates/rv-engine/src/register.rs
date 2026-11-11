@@ -146,6 +146,43 @@ impl Registers {
         };
         self.values.get(&name)
     }
+    fn buffer_register(&self, name: char) -> Option<Cow<'_, Register>> {
+        let value = self.get(name)?;
+        let key = if name == '"' {
+            self.unnamed
+        } else {
+            name.to_ascii_lowercase()
+        };
+        let Some(codes) = self.special_keys.get(&key) else {
+            return Some(Cow::Borrowed(value));
+        };
+        let mut nuls = std::collections::BTreeSet::new();
+        for (&start, key) in codes {
+            if let crate::Key::Special { modifiers, .. } = key {
+                let length = if *modifiers == 0 { 3 } else { 6 };
+                for (offset, c) in value.text.as_str()[start..].char_indices().take(length) {
+                    if c == '\n' {
+                        nuls.insert(start + offset);
+                    }
+                }
+            }
+        }
+        if nuls.is_empty() {
+            return Some(Cow::Borrowed(value));
+        }
+        let mut text: ByteText = "".into();
+        let mut from = 0;
+        for at in nuls {
+            text.push_text(&value.text.slice(from..at));
+            text.push('\0');
+            from = at + 1;
+        }
+        text.push_text(&value.text.slice(from..value.text.len()));
+        Some(Cow::Owned(Register {
+            text,
+            kind: value.kind,
+        }))
+    }
     fn write(&mut self, name: char, value: Register, style: WriteStyle) {
         let key = if matches!(name, '"' | '#') {
             '0'
@@ -222,6 +259,15 @@ impl Editor {
             self.registers.get(name.as_char()).map(Cow::Borrowed)
         }
     }
+    /// Buffer form of a register; recorded key-code LF bytes are inline NUL.
+    /// `register()` retains the original bytes for macro replay and inspection.
+    pub fn register_for_buffer(&self, name: RegisterName) -> Option<Cow<'_, Register>> {
+        if ".:/%#".contains(name.as_char()) {
+            self.register(name)
+        } else {
+            self.registers.buffer_register(name.as_char())
+        }
+    }
     pub fn special_registers(&self) -> BTreeMap<String, [String; 2]> {
         ".:/%#"
             .chars()
@@ -265,7 +311,7 @@ impl Editor {
         "\"0123456789-abcdefghijklmnopqrstuvwxyz"
             .chars()
             .map(|name| {
-                let value = self.registers.get(name).map_or_else(
+                let value = self.registers.buffer_register(name).map_or_else(
                     || [String::new(), String::new()],
                     |reg| [reg.text.as_str().to_owned(), reg.vim_kind()],
                 );

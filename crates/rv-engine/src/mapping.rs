@@ -229,6 +229,7 @@ fn validate_lhs(keys: &[Key]) -> Result<(), String> {
                 Key::Char('\0') | Key::Backspace | Key::Left | Key::Right | Key::Up | Key::Down => {
                     return 3;
                 }
+                Key::Special { modifiers, .. } => return if *modifiers == 0 { 3 } else { 6 },
                 Key::Char(c) => (0, *c),
                 Key::Alt(c) | Key::Control(c) => (3, *c),
                 Key::Enter | Key::Escape => return 1,

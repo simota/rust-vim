@@ -68,7 +68,7 @@ fn key(c: char) -> Key {
         _ => Key::Char(c),
     }
 }
-fn keys(text: &str, simplify: bool) -> Result<Vec<Key>, String> {
+fn keys(editor: &mut Editor, text: &str, simplify: bool) -> Result<Vec<Key>, String> {
     let mut out = Vec::new();
     let mut chars = text.chars().peekable();
     while let Some(c) = chars.next() {
@@ -132,7 +132,7 @@ fn keys(text: &str, simplify: bool) -> Result<Vec<Key>, String> {
                             Key::Alt(c)
                         })
                     }
-                    _ => None,
+                    _ => crate::options::mapping_special_key(editor, &name),
                 };
                 if let Some(key) = special {
                     out.push(key);
@@ -177,6 +177,9 @@ fn display(keys: &[Key]) -> String {
             Key::Right => "<Right>".into(),
             Key::Up => "<Up>".into(),
             Key::Down => "<Down>".into(),
+            Key::Special { name, modifiers } => {
+                crate::options::display_special_key(*name, *modifiers)
+            }
             Key::Alt(c) => format!("<M-{c}>"),
             Key::Control(c) => format!("<C-{c}>"),
             Key::Char(' ') => "<Space>".into(),
@@ -240,8 +243,8 @@ pub(super) fn execute(
         if text.is_empty() {
             return Err("unmapには左辺が必要です".into());
         }
-        let simplified = keys(text, true)?;
-        let primary = keys(text, false)?;
+        let simplified = keys(editor, text, true)?;
+        let primary = keys(editor, text, false)?;
         let first = editor.remove_mapping_in_scope(options.scope, &modes, &simplified);
         return if primary == simplified {
             first
@@ -260,7 +263,7 @@ pub(super) fn execute(
             break;
         }
     }
-    let lhs = keys(&text[..end], false)?;
+    let lhs = keys(editor, &text[..end], false)?;
     let rhs = text[end..].trim_start_matches([' ', '\t']);
     if lhs.is_empty() || rhs.is_empty() {
         let mut lines = Vec::new();
@@ -309,7 +312,8 @@ pub(super) fn execute(
     let rhs = if rhs.eq_ignore_ascii_case("<nop>") {
         Vec::new()
     } else {
-        keys(rhs, true)?
+        keys(editor, rhs, true)?
     };
-    editor.set_mapping_pair_with_options(&modes, keys(&text[..end], true)?, lhs, rhs, options)
+    let simplified = keys(editor, &text[..end], true)?;
+    editor.set_mapping_pair_with_options(&modes, simplified, lhs, rhs, options)
 }

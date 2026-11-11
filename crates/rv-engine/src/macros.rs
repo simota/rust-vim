@@ -31,6 +31,7 @@ impl Editor {
                 | Key::Down
                 | Key::Alt(_)
                 | Key::Control(_)
+                | Key::Special { .. }
                 | Key::Char('\0' | '\x1b' | '\r' | '\x7f')
         ) {
             recording.special_keys.insert(recording.keys.len(), key);
@@ -46,6 +47,12 @@ impl Editor {
             Key::Right => recording.keys.push_bytes(b"\x80kr"),
             Key::Up => recording.keys.push_bytes(b"\x80ku"),
             Key::Down => recording.keys.push_bytes(b"\x80kd"),
+            Key::Special { name, modifiers } => {
+                if modifiers != 0 {
+                    recording.keys.push_bytes(&[128, 252, modifiers]);
+                }
+                recording.keys.push_bytes(&[128, name[0], name[1]]);
+            }
             Key::Alt(c) => {
                 recording.keys.push('\x1b');
                 recording.keys.push(c);
@@ -185,6 +192,13 @@ pub(super) fn decode(
             let length = match key {
                 Key::Backspace | Key::Left | Key::Right | Key::Up | Key::Down | Key::Char('\0') => {
                     3
+                }
+                Key::Special { modifiers, .. } => {
+                    if modifiers == 0 {
+                        3
+                    } else {
+                        6
+                    }
                 }
                 Key::Alt(_) => 2,
                 Key::Control(_) => 4,

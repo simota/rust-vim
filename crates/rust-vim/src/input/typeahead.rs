@@ -28,6 +28,13 @@ fn key_width(key: Key) -> usize {
     let bytes =
         |c: char| rv_tui::InputDecoder::native_bytes_len(c.encode_utf8(&mut [0; 4]).as_bytes());
     match key {
+        Key::Special { modifiers, .. } => {
+            if modifiers == 0 {
+                3
+            } else {
+                6
+            }
+        }
         Key::Char(c) => bytes(c),
         Key::Enter | Key::Escape => 1,
         Key::Backspace | Key::Left | Key::Right | Key::Up | Key::Down => 3,

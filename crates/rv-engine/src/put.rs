@@ -61,7 +61,8 @@ impl Editor {
                 kind: RegisterKind::Charwise,
             })
         } else {
-            self.register(name).map(std::borrow::Cow::into_owned)
+            self.register_for_buffer(name)
+                .map(std::borrow::Cow::into_owned)
         };
         let Some(mut value) = value else {
             self.flush_generated_input();

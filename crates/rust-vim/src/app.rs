@@ -335,7 +335,50 @@ pub(crate) fn spawn_worker(
     });
 }
 
+fn terminal_modifiers(modifiers: KeyModifiers) -> u8 {
+    let mut mask = 0;
+    for (flag, bit) in [
+        (KeyModifiers::SHIFT, 2),
+        (KeyModifiers::CONTROL, 4),
+        (KeyModifiers::ALT, 8),
+        (KeyModifiers::META, 128),
+    ] {
+        if modifiers.contains(flag) {
+            mask |= bit;
+        }
+    }
+    mask
+}
 fn normalize_key(code: KeyCode, modifiers: KeyModifiers) -> Option<Key> {
+    let special = match code {
+        KeyCode::Left if !modifiers.is_empty() => Some(*b"kl"),
+        KeyCode::Right if !modifiers.is_empty() => Some(*b"kr"),
+        KeyCode::Up if !modifiers.is_empty() => Some(*b"ku"),
+        KeyCode::Down if !modifiers.is_empty() => Some(*b"kd"),
+        KeyCode::Home => Some(*b"kh"),
+        KeyCode::End => Some(*b"@7"),
+        KeyCode::PageUp => Some(*b"kP"),
+        KeyCode::PageDown => Some(*b"kN"),
+        KeyCode::Insert => Some(*b"kI"),
+        KeyCode::Delete => Some(*b"kD"),
+        KeyCode::BackTab => Some(*b"kB"),
+        KeyCode::F(n @ 1..=9) => Some([b'k', b'0' + n]),
+        KeyCode::F(10) => Some(*b"k;"),
+        KeyCode::F(n @ 11..=19) => Some([b'F', b'0' + n - 10]),
+        KeyCode::F(n @ 20..=37) => Some([b'F', b'A' + n - 20]),
+        _ => None,
+    };
+    if let Some(name) = special {
+        let mask = terminal_modifiers(modifiers);
+        return Some(Key::from_terminal_code(
+            name,
+            if code == KeyCode::BackTab {
+                mask & !2
+            } else {
+                mask
+            },
+        ));
+    }
     let alt = modifiers.contains(KeyModifiers::ALT);
     let key = match code {
         KeyCode::Esc => Key::Escape,
@@ -778,18 +821,9 @@ pub(crate) fn decoded_event(decoded: DecodedInput) -> Option<Event> {
             name: [255, b'X'],
             modifiers,
         } => normalize_key(KeyCode::Char('\0'), modifiers)?,
-        DecodedInput::Termcode {
-            name: [b'k', b'b'],
-            modifiers,
-        } => normalize_key(KeyCode::Backspace, modifiers)?,
-        DecodedInput::Termcode { name, modifiers } if modifiers.is_empty() => match &name {
-            b"kl" => Key::Left,
-            b"kr" => Key::Right,
-            b"ku" => Key::Up,
-            b"kd" => Key::Down,
-            _ => return None,
-        },
-        DecodedInput::Termcode { .. } => return None,
+        DecodedInput::Termcode { name, modifiers } => {
+            Key::from_terminal_code(name, terminal_modifiers(modifiers))
+        }
     };
     Some(Event::Key(key))
 }
@@ -2165,5 +2199,65 @@ mod named_arrow_tests {
             input.push(&bytes[1..]);
             assert_eq!(decoded_event(input.pop().unwrap()), Some(Event::Key(key)));
         }
+    }
+}
+
+#[cfg(test)]
+mod special_key_transport_tests {
+    use super::*;
+    #[test]
+    fn named_special_keys_are_delivered_instead_of_discarded() {
+        for (name, modifiers) in [
+            (*b"k1", KeyModifiers::NONE),
+            (*b"#2", KeyModifiers::NONE),
+            (*b"ku", KeyModifiers::ALT),
+            (*b"kh", KeyModifiers::SHIFT),
+        ] {
+            assert!(
+                decoded_event(DecodedInput::Termcode { name, modifiers }).is_some(),
+                "{name:?}"
+            );
+        }
+    }
+}
+
+#[cfg(test)]
+mod special_protocol_normalization_tests {
+    use super::*;
+    #[test]
+    fn protocol_and_named_keys_use_the_same_special_identity() {
+        for (code, modifiers, name, mask) in [
+            (KeyCode::Home, KeyModifiers::SHIFT, *b"#2", 0),
+            (KeyCode::Left, KeyModifiers::CONTROL, [253, 85], 0),
+            (KeyCode::Up, KeyModifiers::ALT, *b"ku", 8),
+            (KeyCode::F(13), KeyModifiers::NONE, *b"F3", 0),
+            (KeyCode::F(1), KeyModifiers::META, *b"k1", 128),
+            (KeyCode::BackTab, KeyModifiers::SHIFT, *b"kB", 0),
+        ] {
+            assert_eq!(
+                normalize_key(code, modifiers),
+                Some(Key::Special {
+                    name,
+                    modifiers: mask
+                })
+            );
+        }
+        assert_eq!(
+            decoded_event(DecodedInput::Termcode {
+                name: *b"kb",
+                modifiers: KeyModifiers::CONTROL
+            }),
+            Some(Event::Key(Key::Special {
+                name: *b"kb",
+                modifiers: 4
+            }))
+        );
+        assert_eq!(
+            decoded_event(DecodedInput::Termcode {
+                name: [253, 65],
+                modifiers: KeyModifiers::NONE
+            }),
+            Some(Event::Key(Key::Up))
+        );
     }
 }

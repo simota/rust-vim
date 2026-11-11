@@ -375,3 +375,60 @@ fn a_recorded_nul_key_keeps_vims_zero_key_encoding() {
     input(&mut e, "@a");
     assert_eq!(e.buffer().text(), "abc");
 }
+
+#[test]
+fn terminal_special_keys_record_native_bytes_and_replay_the_same_mapping() {
+    for (name, modifiers, encoded) in [
+        (*b"k1", 0, vec![128, 107, 49]),
+        (*b"ku", 8, vec![128, 252, 8, 128, 107, 117]),
+        (*b"kh", 2, vec![128, 35, 50]),
+    ] {
+        let mut e = Editor::with_text("abcdef".into());
+        let key = Key::from_terminal_code(name, modifiers);
+        e.set_mapping(
+            &[rv_engine::MappingMode::Normal],
+            vec![key],
+            vec![Key::Char('x')],
+            false,
+        )
+        .unwrap();
+        input(&mut e, "qa");
+        e.handle(Event::Key(key));
+        input(&mut e, "q");
+        assert_eq!(register(&e, 'a').unwrap().text.to_bytes(), encoded);
+        input(&mut e, "@a");
+        assert_eq!(e.buffer().text(), "cdef");
+    }
+}
+
+#[test]
+fn newline_inside_a_recorded_special_key_is_inline_nul_when_put() {
+    let mut e = Editor::with_text("abc def\nnext".into());
+    let key = Key::from_terminal_code(*b"k5", 2);
+    e.set_mapping(
+        &[rv_engine::MappingMode::Normal],
+        vec![key],
+        vec![Key::Char('x')],
+        false,
+    )
+    .unwrap();
+    input(&mut e, "qa");
+    e.handle(Event::Key(key));
+    input(&mut e, "q@a\"ap");
+    assert_eq!(
+        register(&e, 'a').unwrap().text.to_bytes(),
+        vec![128, 253, 10]
+    );
+    assert_eq!(
+        e.buffer().snapshot().byte_text().to_bytes(),
+        b"c\x80\xfd\0 def\nnext"
+    );
+    assert_eq!(e.buffer().line_count(), 2);
+    input(&mut e, "u");
+    assert_eq!(e.buffer().text(), "c def\nnext");
+    input(&mut e, "\x12");
+    assert_eq!(
+        e.buffer().snapshot().byte_text().to_bytes(),
+        b"c\x80\xfd\0 def\nnext"
+    );
+}

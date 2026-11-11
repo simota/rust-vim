@@ -302,3 +302,55 @@ fn display_code(bytes: &[u8]) -> String {
     }
     text
 }
+
+pub(super) fn mapping_special(editor: &mut Editor, name: &str) -> Option<rv_engine::Key> {
+    let text = format!("<{name}>");
+    let (base, _, modifiers) = bracket(&text)?;
+    let name = if base.starts_with("t_") && base.len() == 4 {
+        let name = [base.as_bytes()[2], base.as_bytes()[3]];
+        if editor
+            .terminal_code(name)
+            .is_none_or(|code| code.is_empty())
+            && editor.reset_terminal_code(name).is_err()
+        {
+            return None;
+        }
+        name
+    } else {
+        let code = lookup::named(base)?;
+        if code == 9 && modifiers & 2 != 0 {
+            return Some(rv_engine::Key::from_terminal_code(*b"kB", modifiers & !2));
+        }
+        if code >= 0 {
+            return None;
+        }
+        let code = code.unsigned_abs();
+        [code as u8, (code >> 8) as u8]
+    };
+    Some(rv_engine::Key::from_terminal_code(name, modifiers))
+}
+pub(super) fn display_special(mut name: [u8; 2], mut modifiers: u8) -> String {
+    if let Some((prefix, base)) = modifiers::alias(name) {
+        modifiers |= if prefix == "S-" { 2 } else { 4 };
+        name = base;
+    }
+    let mut text = String::from("<");
+    for (mask, prefix) in [(8, "M-"), (128, "T-"), (4, "C-"), (2, "S-")] {
+        if modifiers & mask != 0 {
+            text.push_str(prefix);
+        }
+    }
+    match modifiers & 96 {
+        32 => text.push_str("2-"),
+        64 => text.push_str("3-"),
+        96 => text.push_str("4-"),
+        _ => {}
+    }
+    if let Some(base) = names::special(name) {
+        text.push_str(base);
+    } else {
+        text.push_str(&format!("t_{}{}", char::from(name[0]), char::from(name[1])));
+    }
+    text.push('>');
+    text
+}

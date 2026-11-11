@@ -72,6 +72,8 @@ mod loading;
 mod saving;
 pub use saving::FileCommand;
 mod terminal_input;
+mod terminal_key;
+pub use terminal_key::simplify_terminal_code;
 mod undo;
 pub use loading::{BufferFile, StartupConfirmationReadReport};
 
@@ -142,6 +144,7 @@ pub enum Key {
     Right,
     Up,
     Down,
+    Special { name: [u8; 2], modifiers: u8 },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

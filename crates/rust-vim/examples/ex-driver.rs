@@ -433,6 +433,12 @@ fn main() -> io::Result<()> {
     } else {
         input
     };
+    let terminal_keys: std::collections::BTreeMap<usize, ([u8; 2], u8)> = program
+        .as_ref()
+        .and_then(|input| input.get("terminal_keys"))
+        .map(|keys| serde_json::from_value(keys.clone()))
+        .transpose()?
+        .unwrap_or_default();
     for (index, c) in keys.chars().enumerate() {
         driver.advance(&mut editor, key_delay);
         if let Some(steps) = &time_steps {
@@ -442,13 +448,19 @@ fn main() -> io::Result<()> {
         } else {
             editor.set_time(rust_vim::unix_time());
         }
-        let effects = editor.handle(Event::Key(match c {
+        let typed = match c {
             '\x1b' => Key::Escape,
             '\r' => Key::Enter,
             '\n' if !physical_keys => Key::Enter,
             '\x7f' if physical_keys => Key::Backspace,
             c => Key::Char(c),
-        }));
+        };
+        let typed = terminal_keys
+            .get(&index)
+            .map_or(typed, |&(name, modifiers)| {
+                Key::from_terminal_code(name, modifiers)
+            });
+        let effects = editor.handle(Event::Key(typed));
         driver.deliver(&mut editor, effects);
     }
     driver.advance(&mut editor, finish_wait);
@@ -494,7 +506,9 @@ fn main() -> io::Result<()> {
                 .as_ref()
                 .map_or_else(Vec::new, |reg| reg.text.to_bytes());
             bytes.insert(name.to_string(), serde_json::json!([text, kind]));
-            if let Some(register) = register {
+            if let Some(register) =
+                editor.register_for_buffer(rv_engine::RegisterName::new(name).unwrap())
+            {
                 state["registers"][name.to_string()][0] =
                     serde_json::json!(register.text.buffer_text());
             }

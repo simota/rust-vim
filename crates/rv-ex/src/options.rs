@@ -283,3 +283,10 @@ pub(super) fn execute_set(
     }
     Ok(None)
 }
+
+pub(crate) fn mapping_special_key(editor: &mut Editor, name: &str) -> Option<rv_engine::Key> {
+    terminal_codes::mapping_special(editor, name)
+}
+pub(crate) fn display_special_key(name: [u8; 2], modifiers: u8) -> String {
+    terminal_codes::display_special(name, modifiers)
+}

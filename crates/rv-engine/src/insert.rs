@@ -263,7 +263,8 @@ impl Editor {
             | Key::Left
             | Key::Right
             | Key::Up
-            | Key::Down => return,
+            | Key::Down
+            | Key::Special { .. } => return,
         };
         let start = range.start;
         let after = if text.contains('\n') {
