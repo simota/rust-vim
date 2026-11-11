@@ -84,6 +84,7 @@ python3 scripts/pty-startup-file-report.py
 python3 scripts/pty-config-created-file.py
 python3 scripts/pty-startup-first-line.py
 python3 scripts/pty-startup-confirm.py
+python3 scripts/pty-startup-confirm-resize.py
 python3 scripts/pty-startup-io-interrupt.py
 python3 scripts/differential-startup-block-put.py
 python3 scripts/pty-raw-interrupt.py

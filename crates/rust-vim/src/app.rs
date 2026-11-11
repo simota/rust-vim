@@ -425,6 +425,10 @@ pub fn run(
     let (sender, receiver) = mpsc::channel::<Message>();
     let startup_effects =
         crate::startup_terminal::poll(&mut startup, &mut editor, cols, rows, &sender, &receiver)?;
+    let (cols, rows) = rv_tui::size()?;
+    if editor.dimensions() != (cols, rows) {
+        editor.handle(Event::Resize { cols, rows });
+    }
     let terminal = Terminal::enter()?;
     let _resize_signals = crate::resize_signals::ResizeSignals::install()?;
     let input = RefCell::new(InputReader {

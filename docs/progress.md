@@ -2,7 +2,9 @@
 
 ## 現在
 
-最新の追加実装（基点28789a2、未commit）: 読込報告＋長い質問の複数行合成を実装し、Viewの既存本文layoutとNative初期blank cacheの差分出力を共有した。番号欄/Tab/先頭・内部・次行空白のcost対照を加えた36の全比較が成功。全8gate/1904Rust/失敗0/ignore0、tracked859file SHA不変を確認済み。原本/source/runtimeは/tmp/rust-vim-startup-report-question-28789a2へ保存。gate後の最終36/FIFO1/通常35/生成40も全比較成功。
+最新の追加修正（基点4debc3d）: 起動質問中のresize後、初期poll完了時に実端末サイズを再取得し、通常画面のEditor/Frameへ反映する。縮小・拡大・縮小→拡大・縮小→元サイズをempty/edit後の8条件でNativeと比較し全一致。全8gate/1904Rust/失敗0/ignore0、tracked/untracked860source SHA不変を確認済み。gate後の新8/既存36/通常resize7/ACK resize13も全比較成功。原本/source/runtimeは/tmp/rust-vim-startup-resize-4debc3dへ保存する。
+
+前段の追加実装（4debc3dへcommit済み、基点28789a2）: 読込報告＋長い質問の複数行合成を実装し、Viewの既存本文layoutとNative初期blank cacheの差分出力を共有した。番号欄/Tab/先頭・内部・次行空白のcost対照を加えた36の全比較が成功。全8gate/1904Rust/失敗0/ignore0、tracked859file SHA不変を確認済み。原本/source/runtimeは/tmp/rust-vim-startup-report-question-28789a2へ保存。gate後の最終36/FIFO1/通常35/生成40も全比較成功。
 
 起動端末のcanonical入力・質問/割込み診断・ACK command引継ぎを実装し、全8gate/1904Rust/失敗0/ignore0を検証済み（基点99a800e、全goal active/PARTIAL）。初期Loadと生成入力を全画面開始前に既存worker/量子処理へ接続し、取消した要求の遅着を無視する。質問は結合文字を保持し、長い質問をNative既定の中央省略へ合わせ、初期cursorはNativeのUTF-8 byte計算へ合わせる。
 
@@ -5493,3 +5495,17 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 
 - 最終36/60527・FIFO1/68781・通常35/6520・生成40/42067を全て同handle terminal0回収し、全Native/Main比較成功。元28789a2の24 goldenのNative/Main全比較fieldとfixtureラベル/設定/入力/期待byteも不変。各修正段階/旧runtime診断の7runは観測SHAと保存した実runtimeを直接照合し、最終36/FIFOもgate保存runtimeへ直接照合した。通常35/生成40はruntime SHA fieldを持たないため、再buildなし・実行前後同SHAの窓へ対応付ける。audit.jsonはPARTIAL_STARTUP_REPORT_QUESTION/errors=[]、原本JSON/log/metadata12fileと実行物をfinal-pty-results.jsonから参照する。
 - gate前tracked859のうちgate後に変わったのは進捗と検証済み項目の文書2fileだけで、他857はSHA不変。新APIの呼出しは初期質問の1箇所だけ、通常Renderer/Layoutの既存経路・Core/Engine I/O境界は維持。今回の検証済み表示合成をチェックリストへ別項目で記録する。制御文字/長い本文折返し全組合せ・resize/EOF/他Effect/部分読込等、最新全29差分群/clean clone CI/性能/fuzzと全goalは未完了。次は初期質問中のresize/EOFと制御文字/本文折返しを検証する。
+
+### 起動確認中のresize（基点4debc3d）
+
+- 前turnは報告/質問合成とblank cacheの表示を4debc3dへcommitし、1904Rust/全8gate・36＋FIFO1＋35＋生成40と元24 golden不変を確定した進捗あり。起動質問表示後に同じSIGWINCHとPTY resizeを送る独立4条件（empty/edit読込後×24x80から12x40/30x100）を作り、before source/runtime/screenを/tmp/rust-vim-startup-resize-4debc3dへSHA保存した。画面parserへraw offset付きresizeを与え、initial/resize直後/Enter前/ACK前後/保存/復元を比較する。既存永久36は維持する。
+- resize-red94947を同handle terminal1回収。縮小2条件は全一致、拡大2条件はready/before_acknowledgementのrow23～28がNativeの~に対してRoot空白の有効red。初期画面・resize直後・Enter前・canonical/echo/保存/終了/復元は全4で一致。Nativeは質問中に再描画せず、回答後の通常画面を新しい端末サイズで描く。Rootは初期poll前の24x80を通常画面へ持ち越していた。
+- 初期pollの完了後、Terminal::enterより前に実端末サイズを再取得し、変更時だけEditorへResizeを渡す。既存の通常resize handler/readerは維持する。予測は拡大2の~欠落が消え、元4の全比較が一致すること。
+
+- resize-build80417を同handle terminal0、resize-fixed95443も同handle terminal0回収。元4の全比較一致（予測hit）。同じ4を前置に縮小→拡大と縮小→元サイズをempty/edit後それぞれ加えたrepo版8を作り、各resize直後のresize_framesも比較へ追加した。canonical/echo・Enter前の質問有無・ACK前後・保存/元file/終了/復元の比較は保持。resizeで質問の一部が実端末から切れるため、通常36と異なり質問の可視性をNative単独のmust-trueにはせず、双方の値を比較する。
+- resize-expanded90942を同handle terminal0回収、全8比較一致。fixed4/expanded8の全観測SHAをfix-sourceに保存した元runtime実体へ照合した。scripts/ci.shの既存36直後へ新8を追加、元呼出しは保持、bash -n成功。設計書へ初期表示の保持と通常画面へ移る際のsize再取得を追記する。回答後の後続質問・resizeとACK/割込みの交差・EOF/制御文字等は未検証のまま残す。全tracked/untracked sourceを固定して全8gateへ進む。
+
+- resize-all-gates64974を同handle terminal0回収、source860 SHA不変/全8gate/1904Rust/失敗0/ignore0を確定。gates/results.jsonへlog/meta/debug/release/screenをSHA保存。gate後の新8/69301、元36/32121、通常Ex resize7/27377、ACK resize13/81548を実行中。既存target観測を上書きする前にprior-targetへ保存し、元のscript/corpus/全比較を使う。最終8/69301と通常7/27377は同handle terminal0回収済み、他2handleは継続回収する。
+
+- 最終8/69301・既存36/32121・通常resize7/27377・ACK resize13/81548をすべて同handle terminal0回収し、全Native/Main比較成功。元4debc3dの36 goldenのNative/Main全比較fieldとfixtureラベル/設定/入力/期待byteも不変。red4/fixed4/expanded8/final8/既存36は各観測のruntime SHAを保存実体へ直接照合、通常7/ACK13はSHA fieldがないため、実行前後の同SHAと再buildなしの窓に対応付ける。audit.jsonはPARTIAL_STARTUP_RESIZE/errors=[]、最終4群の原本JSON/log/meta12fileをfinal-pty-results.jsonから参照する。gate後のsource860の変更は進捗とチェックリスト2文書だけで、他858はSHA不変。
+- 追加したチェック項目は初期確認後の寸法再取得と検証した8条件に限定し、resize全体は閉じない。後続質問・ACK/割込みとの交差、EOF/制御文字・本文折返し、他Effect/I/O段階と最新全29差分群/clean clone CI/性能/fuzz・M3-M5/全goalは未完了。次は初期確認のEOFと、resize後も設定が続く場合の境界を検証する。
