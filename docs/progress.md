@@ -2,6 +2,8 @@
 
 ## 現在
 
+生成modifierの幅と非再マップ右辺を修正・検証（基点ee88c75）: Native4byteのControl-minusをRootが1byteと数える容量差、star付き右辺の誤った簡約抑止、残Shift付きSpaceのword motion、Insert Ctrl-LのFF破棄を各先行redから修正。標準8gate/1959Rust・失敗0/ignore0、元768を保った新872＋旧591/raw336/特殊2628の4群4427全状態、生成幅4/旧境界12/Main raw7/文字12と追加Insert8対が成功。恒久Insert8対も成功。全goalはactive/PARTIAL。次は部分raw到着時の短いmapping優先と生成termcodeへ進む。診断448のVisual A既存mark残差、M3-M5・最新clone全CI/release性能/fuzzは未達。証跡/tmp/rust-vim-generated-width-ee88c75。
+
 文字modifier/raw候補の定義・配送を追加実装（基点92beb11、commit前）: Exの残suffix全一致のtermcode置換、物理char/modifierの保持とmap不成立後のmerge、Command Ctrl-Aの修飾fallbackを実装し、前段の新2redを解消した。最新標準8gate/1955Rust・失敗0/ignore0、新旧4群4323全状態、恒久Main raw7/文字12対と旧特殊28/raw名20/Home45/矢印33・mappingPTY47、入力buffer境界12対が成功。診断448条件は447成功・Visual Aの既存mark差1を残し、全448成功とは扱わない。全goalはactive/PARTIAL。次は生成Control/Altのtypeahead幅、部分到着時raw優先と生成termcodeを診断する。M3-M5・最新clone全CI/release性能/fuzzは未達。証跡/tmp/rust-vim-map-definition-92beb11。
 
 raw termcode候補を保持する経路を実装中（92beb11以降、未commit）: raw mapping不成立後の変換/再map、部分消費時の候補破棄、記録/typeahead幅の更新を接続。標準8gate/1950Rust・新旧4群4323状態は一つ前の固定候補で成功。その後Nativeでtimeout時は変換を飛ばすと確認して修正し、Core3/Root88とMain先頭5条件・独立macro put1条件が成功。新たにEx定義のraw termcode置換と物理文字modifierの先行簡約がNativeと異なると判明し、Ex/Rootの新2回帰はred。次はこの2経路と、部分到着時のraw mapping優先を実装する。最新全検証/commitは未完了、最後のcommit92beb11。全goalはactive/PARTIAL。証跡/tmp/rust-vim-raw-termcode-stage-92beb11。
@@ -5849,3 +5851,22 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - 最終auditはerrors=[]。gate時からの全crates/Cargo sourceとvalidationの6runtime SHA不変、4群4323の全辞書/元byte、恒久Main7/12と旧28/20/45、boundary12/矢印33/mappingPTY47、診断447成功+1残差をJSONから再集計した。source891（恒久2本込み）を固定して全process terminalを回収済み。sh -n scripts/ci.sh・git diff --checkも成功。生成Control/Alt幅の仮説は未解消として次項へ残す。このcommit対象の新配送は標準gateと実Mainで検証済みだが、全goalはPARTIALである。
 
 - local commit80b790dへ新配送をまとめた際、boundary検査で再生成されたscripts/__pycache__/pty-global-read-report.cpython-310.pycを誤ってstageした。sourceではない生成cacheをarchiveへcopy2で保持した上で、履歴を書き換えず次commitで追跡から除く。今後はstage前の全pathを確認し、既存のsource snapshotへcacheが混じった場合もその欠点を明記する。snapshotの直接照合ではgate/validation889・permanent/boundary891はcacheを含まず、final892だけがcache1を含む。sourceのみの最終件数は891である。検証したRust/runtimeのSHAと結果は変わらない。
+
+### 生成文字modifierの挿入幅（基点ee88c75）
+
+- 前turnの配送実装/8gate1955/4群4323/新Main19対等は80b790dへcommitし、誤stageしたPython生成cacheの除去とsnapshot件数訂正をed42942/ee88c75へ記録済み。再開時clean treeと作業指示/進捗を確認した。coding-debugで、生成Control/Altの先取り幅をT2として調査する。質問/外部送信/範囲縮小は行わず、実NativeとRootの全比較で反証する。
+- beforeのsource891/6runtimeを保存。最初のC-l/M-l×展開1/15/20/60の8PTY対はすべて一致し、「容量境界で差が出る」予測はmiss。固定3995 debug Nativeのins_typebufをGDB観測すると、nmap Q <*C-l>×3は12,12,12の3byteを挿入していた。misc2.cのstarは名前から読み飛ばすだけで、FSK_SIMPLIFYは呼出側のフラグに従う。Rootのstarによる簡約抑止は根拠のない実装だった。
+- Native/Root独立8状態のNormal C-a/C-l/M-a/M-lではC-aだけ本文差。Normal Ctrl-AはRootの既存未実装でありstar差の根拠に一般化しない。別のInsert C-h/M-a×imap/inoremapの4全状態では、inoremap Q <*C-h>でNative abc/Root XHabcを再現した。Ex先行unitは期待Char8/実ControlHでred101、star抑止を除いてgreen。記録/再マップ可否による簡約のタイミングを混同しない。
+- 元論理768の入力/順序/比較をそのまま前置し、star非再マップRHS96とC-h/C-lのInsert8を追加した872条件を作成。candidate1/52540は0..839一致後case840/S-Spaceでcursor Native[1,5]/Root[1,2]となりterminal1。Native normal.c/nv_rightは残Shiftでword、CtrlでWORDへ分岐する。先行unitのredを確認し、ParserのModified spaceで残maskをmotionへ渡してgreenとした。
+- candidate2/51765は0..867一致後case868/imap Q <C-l>でNative本文X+FF+abc/Root Xabc・register/mark差となりterminal1。Insertの制御文字除外がFFを捨てていた。先行unitの初版はByteText比較の型不一致compile101で、型を直したred2で実Xabc対期待X+FF+abcを確認。Insertの挿入可能文字と矢印後の新undo開始判定へFFを追加した。単独FFとstar/spaceを含むEx13unit、Root typeahead13がgreen。
+- 別のControl-minus（<*C-->）展開1/15/20/60対では20だけ保存差、Native9940byte/Root9946byte（元10011byte、削除71対65）を再現した。最初のC-l/M-lは定義時に簡約される対照であり、Control-minusはmergeでも変わらずprefix4byteを保つ。GDB挿入列128,252,4,45を確認し、key_width(Control('-'))の先行unitは期待4/実1でred101。初回--bin指定は0testで検証にならず、--libへ訂正したred2を根拠とする。Control/Alt型の幅は3+文字のNative byte幅へ統一し、簡約後の幅更新は既存MergeModifierへ任せた。
+- 診断用外部observer原文は実行前に保存したが、probe/star-probe/unmerged-probeの独立observer SHAを実行前manifestへ記録しておらず欠測。before/candidate1/2のsource/runtimeは事前固定している。恒久4PTY observerをscripts/pty-generated-modifier-widths.pyとして追加し、Nativeの独立削除期待61/54/71/71・全post/ack画面・cursor・保存/元byte/exit0/全TTY復元を固定、CIへ接続した。これはまだ実行前で、成功とは記載しない。
+- 現在の標準8gate88792は実行中。全PTY/stateの既存handleはterminal回収後に編集/buildした。gate終了まではsource/runtimeを固定し、次に最終snapshotで新872/幅4対/旧boundary12/Main raw7/文字12とmapping591等を再実行する。診断448のVisual A既存mark残差、部分raw到着/生成termcode等とM3-M5、最新clone全CI/release性能/fuzzは引き続き未達。人待ちは既存CI/夜間/端末のみ、新規判断/見直し待ちはない。
+
+- 最終標準88792は同handle terminal0、8gate/1959Rust/失敗0/ignore0。validation source892/6runtimeを事前固定し、chars872/84857・mapping591/32317・raw336/83436・special2628/95414の4群4427はすべてterminal0。旧768のinput辞書が変更後先頭768と同一であることも直接照合した。case840/868の前段失敗を削除せず、双方の原全辞書を保持する。
+- Main pipeline80121は同handle terminal0。新生成幅4対は独立削除期待61/54/71/71と全画面/保存/元file/exit0/TTY復元が一致し、修正前20個だけの71対65のredがgreenとなった。旧buffer境界12、Main raw7/文字12も元比較のまま全成功。FF/starの外部Main8/19944も全frame/cursor/独立期待保存byte/exit0/全TTY復元が一致した。元raw観測とassertを保持する。
+- FF/star Main8をscripts/pty-character-mapping-rhs.pyへ恒久化してCIへ追加。permanent snapshot固定後の85413で検査中であり、外部8対の成功を恒久版の実行成功へ読み替えない。Source Rustのgate後変更はなく、追加はPython observerとCI/docのみ。診断補助のmapping_reference pycacheが未追跡で再生成されているため、全process終了後に原物をarchiveして除き、今回のstageは全pathを確認した明示指定にする。
+
+- 恒久Insert8/85413も同handle terminal0で成功。最終は標準1959、差分4群4427状態、PTYは幅4+既存境界12+raw7+文字12+恒久Insert8の43対である。permanent snapshot894は補助cache1を含むためsourceのみでは893。gate/validation892はcacheを含まず、permanentとの差は新恒久observer1と補助cache1である。cache原物をarchiveして除去した。全processをterminal回収済み。今後の部分raw到着/生成termcode、448のVisual A mark残差等を全goalの残件に維持する。新規人待ち/見直し要求はない。
+
+- 最終auditはerrors=[]。gate後の全crates/Cargo sourceと6runtime SHA不変、4群4427の全辞書/元byte、恒久幅4/Insert8と旧12/7/12の43PTY対、元768入力の保持を直接照合した。sh -n、git diff --check、新Python3本のAST parseも成功。final source893/6runtimeを保存し、生成cacheを含めない明示13pathでlocal commitする。全goalはPARTIAL、前段の448/Visual A残差は今回再実行しておらず未解消のまま保持する。

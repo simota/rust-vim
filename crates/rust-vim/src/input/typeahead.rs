@@ -38,10 +38,7 @@ fn key_width(key: Key) -> usize {
         Key::Char(c) => bytes(c),
         Key::Enter | Key::Escape => 1,
         Key::Backspace | Key::Left | Key::Right | Key::Up | Key::Down => 3,
-        Key::Alt(c) if c.is_ascii() => bytes(char::from(c as u8 | 0x80)),
-        Key::Alt(c) => 3 + bytes(c),
-        Key::Control(c) if c.is_ascii() => bytes(char::from(c as u8 & 0x1f)),
-        Key::Control(c) | Key::Modified { character: c, .. } => 3 + bytes(c),
+        Key::Alt(c) | Key::Control(c) | Key::Modified { character: c, .. } => 3 + bytes(c),
     }
 }
 const MAP_LEN: usize = 50;
@@ -420,5 +417,16 @@ mod terminal_conversion_tests {
         );
         assert_eq!(state.offset, 57);
         assert_eq!(state.pending(), 0);
+    }
+}
+
+#[cfg(test)]
+mod character_modifier_width_tests {
+    use super::*;
+    #[test]
+    fn unmerged_ascii_modifier_prefix_is_counted_before_insertion() {
+        assert_eq!(key_width(Key::Control('-')), 4);
+        assert_eq!(key_width(Key::Control(' ')), 4);
+        assert_eq!(key_width(Key::Alt('a')), 4);
     }
 }

@@ -276,6 +276,16 @@ impl Parser {
                 };
                 return self.target(Target::Motion(motion));
             }
+            Key::Modified {
+                character: ' ',
+                modifiers,
+            } if modifiers & 6 != 0 && matches!(self.prefix, Prefix::None) => {
+                return self.target(Target::Motion(if modifiers & 4 != 0 {
+                    Motion::WordForwardBig
+                } else {
+                    Motion::WordForward
+                }));
+            }
             Key::Control(' ') if matches!(self.prefix, Prefix::None) => {
                 return self.target(Target::Motion(Motion::WordForwardBig));
             }

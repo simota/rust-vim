@@ -1888,3 +1888,11 @@ Ex定義中のraw termcode置換はprefix lookupではなく、残るsuffix全�
 受信文字はKey::received_characterで元char/maskを持ち、Exのfrom_characterとは分離する。Control/Alt単独の既存型とModifiedの同じmaskはmapping identityでだけ共有する。map不成立後のmergeは固定Linux NativeのCtrl範囲とMeta/Alt ASCII折込を使い、Shiftを先に大文字へ変換しない。mergeで変化した幅を型付きイベントでRootへ伝える。timeout/報告/確認のその回はこの変換を行わない。
 
 前段の「未完了」はEx raw定義変換と受信文字先行簡約の2回帰について解消した。ただし完成前raw prefixの優先、生成termcodeとgenerated Control/Alt幅は残件であり、raw mapping全体やM3完了とはしない。診断448のVisual A mark残差も保持する。見直し条件はNativeの別入力境界/全状態でこの順序と幅が反証された場合で、新たな人判断は要求しない。
+
+## 生成文字の幅と固定Nativeのstar表記
+
+Vim 8.2.3995のfind_special_keyは<*...>のstarを読み飛ばすが、それだけでFSK_SIMPLIFYを除去しない。replace_termcodesの呼出側が渡す簡約フラグに従う。Rootでname.starts_with('*')を簡約抑止に使っていた判断を撤回し、Exの左右辺で通常名と同じ処理を使う。inoremap Q <*C-h>がXを削除するNative実観測と、定義値Char8/実編集の回帰で確かめる。
+
+Control/AltがKeyとしてまだ残っている時点では、ASCIIであってもmodifier prefix3byteを幅へ含める。定義時/受信後の簡約が済んだKey::Charだけを文字幅で数える。幅計算で先にfoldすると、簡約しないCtrl-minus等を展開した時のins_typebuf容量が変わり、次のread/割込で本文の削除数が変わる。Native4byte挿入と20個展開後の71対65文字削除を根拠に、記録やmap判定と幅計算の簡約時点を分けない。
+
+残Shift/Ctrl付きSpaceの標準motionはNative nv_rightに従ってword/WORDへ分岐する。InsertのCtrl-Lは通常のFF文字として本文/last-insertへ保存し、矢印後は他の挿入文字と同じundo開始判定へ入れる。その他の未実装Control動作をこの観測から一般化しない。見直し条件は固定Nativeの別source/typebuf境界で反証された場合で、人の追加判断は不要。

@@ -170,7 +170,7 @@ impl Editor {
         }
         if self.insert_arrow_used
             && (matches!(key, Key::Enter)
-                || matches!(key, Key::Char(c) if !c.is_ascii_control() || c == '\t'))
+                || matches!(key, Key::Char(c) if !c.is_ascii_control() || matches!(c, '\t' | '\x0c')))
         {
             self.insert_arrow_used = false;
             let id = self.windows[self.active_window].buffer;
@@ -283,7 +283,9 @@ impl Editor {
                 (start..native, String::new())
             }
             Key::Enter => (native..native, "\n".to_owned()),
-            Key::Char(c) if !c.is_ascii_control() || c == '\t' => (native..native, c.to_string()),
+            Key::Char(c) if !c.is_ascii_control() || matches!(c, '\t' | '\x0c') => {
+                (native..native, c.to_string())
+            }
             Key::Char(_)
             | Key::Alt(_)
             | Key::Control(_)

@@ -16,6 +16,15 @@ for base,character in bases:
    if mode in ['rhs','star rhs']:commands.append('nmap Q <'+('*' if mode=='star rhs' else '')+name+'>')
    cases.append({'name':name,'mode':mode,'commands':commands,'keys':typed+'\x1b','character':character,'mask':mask})
 assert len(cases)==768
+for case in list(cases):
+ if case['mode']=='star rhs':
+  commands=list(case['commands']);commands[-1]=commands[-1].replace('nmap Q ', 'nnoremap Q ', 1)
+  cases.append({**case,'mode':'star noremap rhs','commands':commands})
+for name,character,mask in [('C-h','h',4),('C-l','l',4)]:
+ for mode in ['imap','inoremap']:
+  for star in ['', '*']:
+   cases.append({'name':name,'mode':mode+' '+star+' rhs','commands':[mode+' Q <'+star+name+'>'],'keys':'iXQ\x1b','character':character,'mask':mask})
+assert len(cases)==872
 registers='"0123456789-abcdefghijklmnopqrstuvwxyz.:/%#'
 marks='abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789[]^.\'`"<>'
 with output.open('w') as log:

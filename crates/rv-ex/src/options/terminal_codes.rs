@@ -348,7 +348,7 @@ pub(super) fn mapping_special(
             return Some(rv_engine::Key::from_character(
                 char::from_u32(code as u32)?,
                 modifiers,
-                simplify && !name.starts_with('*'),
+                simplify,
             ));
         }
         let code = code.unsigned_abs();

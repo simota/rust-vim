@@ -198,3 +198,43 @@ fn received_shift_control_a_uses_the_native_command_line_fallback_name() {
     e.handle(Event::Key(Key::Enter));
     assert_eq!(e.buffer().text(), "<C-S-A>bc def\nnext");
 }
+
+#[test]
+fn starred_character_rhs_is_simplified_even_without_remapping() {
+    for name in ["C-h", "*C-h"] {
+        let mut e = Editor::with_text("abc".into()).with_ex_handler(Rc::new(rv_ex::Executor));
+        e.execute_ex(&format!("inoremap Q <{name}>"));
+        let definitions = e.mapping_definitions(rv_engine::MappingMode::Insert);
+        assert_eq!(definitions[0].1, vec![Key::Char('\x08')], "{name}");
+        for key in [Key::Char('i'), Key::Char('X'), Key::Char('Q'), Key::Escape] {
+            e.handle(Event::Key(key));
+        }
+        assert_eq!(e.buffer().text(), "abc", "{name}");
+    }
+}
+
+#[test]
+fn nonremapped_shift_space_uses_the_native_word_motion() {
+    for name in ["S-Space", "*S-Space", "C-S-Space", "*C-S-Space"] {
+        let mut e = Editor::with_text("abc def".into()).with_ex_handler(Rc::new(rv_ex::Executor));
+        e.execute_ex(&format!("nnoremap Q <{name}>"));
+        e.handle(Event::Key(Key::Char('Q')));
+        assert_eq!(e.cursor(), (0, 4), "{name}");
+    }
+}
+
+#[test]
+fn insert_form_feed_rhs_is_inserted_and_recorded() {
+    let mut e = Editor::with_text("abc".into()).with_ex_handler(Rc::new(rv_ex::Executor));
+    e.execute_ex("inoremap Q <C-l>");
+    for key in [Key::Char('i'), Key::Char('X'), Key::Char('Q'), Key::Escape] {
+        e.handle(Event::Key(key));
+    }
+    assert_eq!(e.buffer().text(), "X\x0cabc");
+    assert_eq!(
+        e.register(rv_engine::RegisterName::new('.').unwrap())
+            .unwrap()
+            .text,
+        "X\x0c".into()
+    );
+}

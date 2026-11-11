@@ -97,3 +97,5 @@ mapのraw名に含む>の字句境界とT-修飾は、固定Vim 8.2.3995のmapar
 raw termcode候補の保持とtimeout差は固定Vim 8.2.3995のsrc/getchar.cのhandle_mapping、src/term.cのput_string_in_typebufを参照してRustのInputQueue/Typeaheadへ適応した。定義中のraw列のreplace_termcodesと、物理文字のcheck_simplify_modifier/merge_modifyOtherKeysへの適応は未完了で先行回帰を保持する。元ライセンスはlicenses/Vim.txtへ保持する。
 
 定義時raw置換は同3995のsrc/misc2.c/find_term_bykeys・replace_termcodesを、受信文字の遅延簡約はsrc/getchar.c/check_simplify_modifier・merge_modifyOtherKeysを参照し、RustのEx parser/InputQueueへ適応した。前段で未完了としたこの2経路は回帰と実PTYで確認済み。部分到着/生成termcode等は引き続き未完了である。元ライセンスはlicenses/Vim.txtへ保持する。
+
+生成文字の幅修正は同3995のsrc/getchar.c/ins_typebuf・del_typebuf、star表記はsrc/misc2.c/find_special_keyとsrc/term.c/replace_termcodes、残modifier付きSpaceはsrc/normal.c/nv_rightを参照した。固定3995 debug Nativeのins_typebufをGDBで観測して簡約済みCtrl-Lと未簡約Ctrl-minusの実挿入byteを確かめた。元ライセンスはlicenses/Vim.txtへ保持する。

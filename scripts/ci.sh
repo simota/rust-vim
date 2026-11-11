@@ -104,6 +104,8 @@ python3 scripts/differential-startup-block-put.py
 python3 scripts/pty-raw-interrupt.py
 python3 scripts/pty-ctrl-c-mapping.py
 python3 scripts/pty-raw-interrupt-boundary.py
+python3 scripts/pty-generated-modifier-widths.py
+python3 scripts/pty-character-mapping-rhs.py
 python3 scripts/pty-read-screen-cache.py
 python3 scripts/pty-history-message-lifetime.py
 python3 scripts/pty-readonly-read-report.py
