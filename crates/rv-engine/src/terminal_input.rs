@@ -16,6 +16,32 @@ impl Editor {
         self.insert_escape_preview = visible && self.insert_escape_preview_allowed();
     }
 
+    /// Install caller-owned terminal data without overwriting explicit codes.
+    pub fn set_terminal_code_profile<'a>(
+        &mut self,
+        initial: impl IntoIterator<Item = ([u8; 2], &'a [u8])>,
+        resets: impl IntoIterator<Item = ([u8; 2], &'a [u8])>,
+    ) {
+        let own = |(name, bytes): ([u8; 2], &[u8])| {
+            let end = bytes
+                .iter()
+                .position(|byte| *byte == 0)
+                .unwrap_or(bytes.len());
+            (name, bytes[..end].to_vec())
+        };
+        self.initial_terminal_codes = initial.into_iter().map(own).collect();
+        self.reset_terminal_codes = resets.into_iter().map(own).collect();
+    }
+    pub fn reset_terminal_code(&mut self, name: [u8; 2]) -> Result<(), String> {
+        let bytes = self
+            .reset_terminal_codes
+            .get(&name)
+            .ok_or("E522: Not found in termcap")?
+            .clone();
+        self.set_terminal_code(name, bytes);
+        Ok(())
+    }
+
     pub fn set_terminal_code(&mut self, name: [u8; 2], mut bytes: Vec<u8>) {
         if let Some(end) = bytes.iter().position(|byte| *byte == 0) {
             bytes.truncate(end);
@@ -23,7 +49,10 @@ impl Editor {
         self.terminal_codes.insert(name, bytes);
     }
     pub fn terminal_code(&self, name: [u8; 2]) -> Option<&[u8]> {
-        self.terminal_codes.get(&name).map(Vec::as_slice)
+        self.terminal_codes
+            .get(&name)
+            .or_else(|| self.initial_terminal_codes.get(&name))
+            .map(Vec::as_slice)
     }
     pub fn terminal_codes(&self) -> impl Iterator<Item = ([u8; 2], &[u8])> {
         self.terminal_codes

@@ -125,3 +125,55 @@ fn empty_and_unset_termcode_queries_fail_without_changing_the_code() {
         assert_eq!(e.message(), Some("E846: Key code not set"));
     }
 }
+
+#[test]
+fn unknown_termcap_reset_reports_e522_and_preserves_the_override() {
+    let mut e = editor();
+    e.execute_ex("set <M-x>=ABC");
+    e.execute_ex("set <M-x>&");
+    assert_eq!(e.message(), Some("E522: Not found in termcap"));
+    assert_eq!(e.terminal_code([242, 248]), Some(b"ABC".as_slice()));
+    e.execute_ex("set <M-x>&bad");
+    assert_eq!(e.message(), Some("E488: Trailing characters"));
+    assert_eq!(e.terminal_code([242, 248]), Some(b"ABC".as_slice()));
+}
+
+#[test]
+fn termcap_reset_uses_its_own_defaults_and_shares_query_continuations() {
+    for suffix in ["&", "&vi", "&vim"] {
+        let mut e = editor();
+        e.set_terminal_code_profile(
+            [(*b"ku", b"INITIAL".as_slice())],
+            [
+                (*b"ku", b"\x1bO*A".as_slice()),
+                (*b"F3", b"EXTRA".as_slice()),
+            ],
+        );
+        e.execute_ex("set t_ku?");
+        assert_eq!(e.message(), Some("t_ku <Up>        INITIAL"));
+        e.execute_ex("set <Up>=");
+        e.execute_ex("set <Up>?");
+        assert_eq!(e.message(), Some("E846: Key code not set"));
+        e.execute_ex(&format!("set <Up>{suffix} | set <Up>?"));
+        assert_eq!(e.message(), Some("t_ku <Up>        ^[O*A"));
+        assert_eq!(e.terminal_code(*b"ku"), Some(b"\x1bO*A".as_slice()));
+        e.execute_ex("set t_F3?");
+        assert_eq!(e.message(), Some("E846: Key code not set"));
+        e.execute_ex(&format!("set t_F3{suffix} | set t_F3?"));
+        assert_eq!(e.message(), Some("t_F3 <F13>       EXTRA"));
+        assert_eq!(e.buffer().undo_sequence(), 0);
+    }
+}
+
+#[test]
+fn modified_termcode_names_preserve_native_unknown_base_spelling() {
+    let mut e = editor();
+    for (name, expected) in [
+        ("<t_#2>", "t_#2 <S-Home>    ABC"),
+        ("<t_%c>", "t_%c <S-t_%5>    ABC"),
+    ] {
+        e.execute_ex(&format!("set {name}=ABC"));
+        e.execute_ex(&format!("set {name}?"));
+        assert_eq!(e.message(), Some(expected));
+    }
+}

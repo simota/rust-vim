@@ -1,3 +1,4 @@
+mod modifiers;
 mod names;
 use rv_engine::Editor;
 
@@ -24,6 +25,21 @@ fn name_id(name: &str) -> Option<[u8; 2]> {
     let lower = name.to_ascii_lowercase();
     let code = match lower.as_str() {
         "nul" => [255, b'X'],
+        "xup" => [253, 65],
+        "xdown" => [253, 66],
+        "xleft" => [253, 67],
+        "xright" => [253, 68],
+        "xf1" => [253, 57],
+        "xf2" => [253, 58],
+        "xf3" => [253, 59],
+        "xf4" => [253, 60],
+        "xend" => [253, 61],
+        "zend" => [253, 62],
+        "xhome" => [253, 63],
+        "zhome" => [253, 64],
+        "kdel" => [253, 80],
+        "focusgained" => [253, 98],
+        "focuslost" => [253, 99],
         "up" => *b"ku",
         "down" => *b"kd",
         "left" => *b"kl",
@@ -117,6 +133,10 @@ pub(super) fn execute(
     if OUTPUT_CODES.contains(&name) {
         return Ok(false);
     }
+    if matches!(suffix, "&" | "&vi" | "&vim") {
+        editor.reset_terminal_code(name)?;
+        return Ok(true);
+    }
     if matches!(suffix, "" | "?") {
         let code = editor
             .terminal_code(name)
@@ -127,9 +147,10 @@ pub(super) fn execute(
         } else {
             format!("t_{}{} ", char::from(name[0]), char::from(name[1]))
         };
-        let key_name = if name[0] == 242 {
+        let (prefix, display_name) = modifiers::alias(name).unwrap_or(("", name));
+        let key_name = if display_name[0] == 242 {
             Some(
-                names::character(name[1])
+                names::character(display_name[1])
                     .map(str::to_owned)
                     .unwrap_or_else(|| match name[1] {
                         0..=31 => format!("C-{}", char::from(name[1] + b'@')),
@@ -138,10 +159,20 @@ pub(super) fn execute(
                     }),
             )
         } else {
-            names::special(name).map(str::to_owned)
+            names::special(display_name).map(str::to_owned)
         };
+        let key_name = key_name.or_else(|| {
+            (!prefix.is_empty()).then(|| {
+                format!(
+                    "t_{}{}",
+                    char::from(display_name[0]),
+                    char::from(display_name[1])
+                )
+            })
+        });
         if let Some(key_name) = key_name {
             label.push('<');
+            label.push_str(prefix);
             label.push_str(&key_name);
             label.push('>');
         }
@@ -155,12 +186,7 @@ pub(super) fn execute(
     }
     let value = assignment_value(suffix);
     let Some(value) = value else {
-        return Err(if suffix.starts_with('&') {
-            "termcap既定値への復帰は未対応です"
-        } else {
-            "E488: Trailing characters"
-        }
-        .into());
+        return Err("E488: Trailing characters".into());
     };
     editor.set_terminal_code(name, value.as_bytes().to_vec());
     Ok(true)

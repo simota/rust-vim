@@ -20,6 +20,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut reports = Vec::new();
     let mut editor =
         Editor::with_text("abc".into()).with_ex_handler(Rc::new(ObservedExecutor(failed.clone())));
+    if input["terminal_profile"].as_bool().unwrap_or(false) {
+        rust_vim::input::configure_terminal_profile(&mut editor);
+    }
     for command in commands {
         let effects = editor.execute_ex(&command);
         assert!(effects.is_empty(), "{effects:?}");

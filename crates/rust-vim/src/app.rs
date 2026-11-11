@@ -410,6 +410,7 @@ pub fn run(
         .map(|path| std::env::current_dir().map(|cwd| crate::fileio::startup_filename(&path, &cwd)))
         .transpose()?;
     editor = editor.with_ex_handler(std::rc::Rc::new(rv_ex::Executor));
+    crate::input::configure_terminal_profile(&mut editor);
     editor
         .set_option_default(
             "shell",

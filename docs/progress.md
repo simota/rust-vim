@@ -2,6 +2,8 @@
 
 ## 現在
 
+termcodeの初期値/reset（基点6a5fdc3）: 固定xtermの初期67/reset188をRootからEditorへ別所有表として注入し、照会・空override・&/&vi/&vim・未知E522の保持とdecoder更新を実装。Native起動/vimrcの67値、実PTY1302、元1122/625/322、Main5対の全grid/cursor/設定内reset/物理Up/保存/復元が成功。先行red101から新6Rust、全8gate/1922Rust/失敗0/ignore0/source875不変。2つのmodifier表示差はNative実装を読んで75変換と未知基底名の表示を補完し、原1242入力を保持。証跡/tmp/rust-vim-termcode-defaults-6a5fdc3。追加キー表記/他TERM/set全体/M3-M5・最新CI/clone性能/fuzzと全goalはactive/PARTIAL。次はS-Home等のmodifier付きキー表記をNativeで再現して対応する。
+
 設定済みtermcode照会（基点fceb9cc）: bare/?を通常optionの表示列へ接続し、Native canonical名/17 byte欄・可視化、空/未設定E846を実装。既存C-Space/Char-0の誤受理もC-@/Nulと区別して修正。先行Ex2 red後、全8gate/1916Rust/失敗0/ignore0/source872不変、新1122と元設定625/通常option322・Main3対が成功した。PTYのraw初期待ちと途中描画の観測誤りは原記録を保持し、frame/cursor-showで完了を待って全画面/保存/復元を確認。証跡/tmp/rust-vim-termcode-query-fceb9cc。TERM既定値/reset・set/M3-M5/最新CI/clone性能/fuzzと全goalはactive/PARTIAL。次は既存Root XTERM_CODESの既定表を照会/resetへ接続する。
 
 MVP Ex基本下限の確認（基点37360a4）: undolist191/set42全状態・typed set322値袋・shell argv17/実PTY17、置換963とfile/line514を全terminal0回収。19コマンド各5件以上、重複なし170fixtureで合計100件以上を確認し、その下限だけをチェック済みにした。source870/4実行物は実行前後同SHAで、q/wqと前段3338のsource/runtime同一も直接照合した。全MVP/既存診断/最新全CI/M3-M5・clone性能/fuzzは未達。次はM3で明示未対応の挙動をNativeで再現し、置換/設定等の残実装と通過条件を詰める。証跡は/tmp/rust-vim-ex-remaining-37360a4。
@@ -5699,3 +5701,12 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - 修正後1122/65075とrv-ex全30792はterminal0、最終8gate67709もterminal0/1916Rust/失敗0/ignore0/source872不変。CIへ新コーパスを追加し、gate後1122/17070・元設定625/69811・通常option322/78779も全terminal0回収。driverは明示reports入力のときだけ実Ex成否とmessageを報告し、従来settings出力schemaを維持する。新式で成功messageをerrorと誤認しない。
 - Main独立96501はRoot初期本文をrawのabcで探してterminal1。セル別ANSI出力に連続abcがなく、最初のRoot全rawは保存し損ねたためstderr末尾以外を保存済みとはしない。初期frame待ちに修正した独立対照も描画途中の旧file報告suffix/cursorを採ってterminal1。期限/入力/全frame/byte比較を保ち、report表示かつ最後のcursor-showがcursor-hideより後になるまで待つ観測へ修正し、最終Main3対はterminal0、全grid/cursor・編集後bc改行保存/exit0/全TTY復元が一致した。production描画は変更しない。二つの失敗source/log/採取できた観測と、最終全rawを保持する。
 - auditはPARTIAL_CONFIGURED_TERMCODE_QUERY/errors=[]。1122報告/成否/格納byte/本文/cursor、元625設定、通常322、Main3の全比較を確認。CLI/release/settings-driver/screenの4実行物SHAと文書以外のsourceを全観測中固定した。TERM既定値はRoot input/profile.rsに既に存在するがEditorはoverrideだけなので、未設定の既定キー照会/resetを完了にしない。InputStateとの接続済み事実に合わせdesignの古い未接続記述を訂正した。次はこの既定表の所有と照会/resetを実装する。set/map全体・Native UB10・M3-M5/最新全CI/clone性能/fuzzと全goalは未達で、人待ちへ移さない。
+
+### termcodeの初期値とreset（基点6a5fdc3）
+
+- 前turnは設定済み照会6a5fdc3・1916Rust/全8gateと1122/625/322・Main3対を確定した進捗あり。全source872/旧CLI/settings-driverを保存してNativeを探索。最初のEx-mode(-es/-Tのみ)はterm名未初期化でreset失敗、term名設定後は初期表が空のままreset可能と判明。これは通常PTYの期待として使わず、実PTY初期化とvimrcで67値を別途採取し、Root既存表と完全一致を確認した。
+- reset用はASCII175と追加alias13の188入力コードをNativeから採取。Rootに固定profileのreset表を置き、Editorには初期/復元/明示overrideの別所有値を持たせた。空値は初期をmaskし、未存在resetはE522で元値を保持する。未知resetの先行Exは旧未対応messageでterminal101、red-test.rs/logを保存。Engine所有/不変性2、Ex reset/修飾表示3、Root decoder1を追加し、単体・構築71950/74105/20836は全terminal0。Plain Editorにprofileを無条件で付けず、Root appと明示profile観測だけに注入する。
+- 初回実PTY差分はcase1/#2の表示でterminal1。候補全source/観測を保存し、Native modifier_keys_tableの75変換を導入した。次18672はcase29/%cの未知基底名表示でterminal1、Nativeのget_special_key_name/show_one_termcodeからS-t_%5を表示する規則を確認し、近似せず汎用fallbackを追加した。同じ表示領域で二つの差を出したため、再試行ではなくNative実装の分岐を診断して修正した。input/期待/全報告・格納byte・本文/cursor・10秒期限は変更せず、原1242件を前置に保持してalias15表記の60件を追加した。
+- 改修後1302/49730は同handle terminal0。標準8gate5452もterminal0、1922Rust/失敗0/ignore0/source875不変。gate後1302/33268・旧照会1122/32990・元設定625/78120・通常option322/12033は全同handle terminal0。候補/失敗sourceと全観測、Native capture/helperとtermcap版、gates/source/runtime SHAを保存した。C helperの最初のcompileは抽出範囲外のMOD_KEYS_ENTRY_SIZE不足で失敗し、元定義5を読み加えて取得した。プロダクトのtest失敗と混同しない。
+- Main5/69304も同handle terminal0、初期既定照会、Up reset、F13 reset追加、空値の復元、起動設定resetで全grid/cursorが一致した。line2から物理ESC OAでUpへ戻る3条件を含み、保存bc/def改行・exit0・全TTY復元が一致。Native vimrcの全67値も通常起動と一致し、Rootの注入順序を裏付けた。全raw/各frameを保存し、前turnのraw連続token/途中描画の問題を避けて既存のframe/cursor-show完了待ちを使う。
+- auditはPARTIAL_XTERM_PROFILE_AND_RESET/errors=[]。初期67とreset188の全値、1302報告/成否/格納値/本文/cursorとNative終了/復元、旧1122/625・322ログとMain5を監査した。CLI/release/settings-driver/screenの4実行物SHAはgate後全観測まで不変。初期表とreset表を混ぜず、Focusのreset失敗/追加F13も比較した。残る追加キー表記(例S-Home)、他TERM/動的term変更、set/mapやファイル/置換の残件・Native UB10・M3-M5/最新全CI/clone性能/fuzzと全goalは未達。人待ちへ移さず次の実装を進める。

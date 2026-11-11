@@ -73,6 +73,15 @@ impl AsFd for RawInput {
 }
 
 mod profile;
+mod reset_profile;
+
+/// Install the fixed terminal profile before startup configuration is executed.
+pub fn configure_terminal_profile(editor: &mut rv_engine::Editor) {
+    editor.set_terminal_code_profile(
+        profile::XTERM_CODES.iter().copied(),
+        reset_profile::XTERM_RESETS.iter().copied(),
+    );
+}
 pub(crate) mod typeahead;
 use rv_engine::{Editor, Effect, TimerId};
 use rv_tui::{DecodedInput, InputDecoder};
@@ -633,5 +642,38 @@ mod same_packet_escape_tests {
         assert!(input.timer(&mut editor).is_none());
         assert!(!input.escape_preview_visible());
         assert_eq!(editor.mode(), rv_engine::Mode::Insert);
+    }
+}
+
+#[cfg(test)]
+mod terminal_profile_tests {
+    use super::*;
+
+    #[test]
+    fn reset_codes_reach_the_decoder_after_an_explicit_override() {
+        let mut editor = Editor::default();
+        configure_terminal_profile(&mut editor);
+        let mut input = InputState::default();
+        for (replacement, packet) in [
+            (Some(b"ZZZ".as_slice()), b"ZZZ".as_slice()),
+            (None, b"\x1bOA".as_slice()),
+        ] {
+            if let Some(value) = replacement {
+                editor.set_terminal_code(*b"ku", value.to_vec());
+            } else {
+                editor.reset_terminal_code(*b"ku").unwrap();
+            }
+            input.refresh(&editor);
+            input.push(packet);
+            assert_eq!(
+                input.pop(),
+                Some(DecodedInput::Termcode {
+                    name: *b"ku",
+                    modifiers: rv_tui::KeyModifiers::NONE,
+                })
+            );
+            assert_eq!(input.pop(), None);
+        }
+        assert_eq!(editor.buffer().undo_sequence(), 0);
     }
 }
