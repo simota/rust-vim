@@ -83,6 +83,31 @@ impl Editor {
     pub fn disarm_startup_argument(&mut self) {
         self.startup_argument = None;
     }
+    pub fn startup_edit_read_name(&self, request: RequestId) -> Option<String> {
+        self.pending_load
+            .as_ref()
+            .filter(|load| load.request == request && load.edit && load.after.is_none())
+            .map(|load| self.file_report_name(&load.path))
+    }
+    /// Cancel only the initial read owned by this request; its result may arrive later.
+    pub fn cancel_startup_file_read(&mut self, request: RequestId) -> bool {
+        if self
+            .pending_load
+            .as_ref()
+            .is_none_or(|load| load.request != request)
+        {
+            return false;
+        }
+        let pending = self.pending_load.take().expect("matching startup read");
+        if pending.after.is_none() {
+            self.buffer_names
+                .entry(pending.buffer)
+                .or_insert(pending.path);
+        }
+        self.disarm_startup_argument();
+        self.startup_load_effects.clear();
+        true
+    }
     pub fn cancel_startup_argument(&mut self) {
         self.disarm_startup_argument();
         if self

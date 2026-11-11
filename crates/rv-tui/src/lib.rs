@@ -123,6 +123,54 @@ impl Drop for Terminal {
     }
 }
 
+/// Append an interrupted source diagnostic to the cooked startup screen.
+pub fn startup_interrupt(
+    out: &mut impl Write,
+    source: &std::path::Path,
+    line: usize,
+) -> io::Result<()> {
+    write!(out, "Error detected while processing {}:", source.display())?;
+    queue!(
+        out,
+        Hide,
+        Clear(ClearType::FromCursorDown),
+        Print("\r"),
+        Clear(ClearType::FromCursorDown),
+        Print(format!(
+            "\r\nline {line:4}:\r\nInterrupted\r\nInterrupted\nInterrupt: Press ENTER or type command to continue"
+        )),
+        Show
+    )?;
+    out.flush()
+}
+
+/// Show an interrupted initial open before entering the alternate screen.
+pub fn startup_read_interrupt(
+    out: &mut impl Write,
+    name: &str,
+    source: &std::path::Path,
+    line: usize,
+) -> io::Result<()> {
+    write!(out, "\"{name}\" [Permission Denied]")?;
+    queue!(
+        out,
+        Hide,
+        Clear(ClearType::FromCursorDown),
+        Print(format!(
+            "\r\nError detected while processing {}:",
+            source.display()
+        )),
+        Clear(ClearType::FromCursorDown),
+        Print(format!("\r\nline {line:4}:")),
+        Clear(ClearType::FromCursorDown),
+        Print("\r\nInterrupted"),
+        Clear(ClearType::FromCursorDown),
+        Print("\nInterrupt: Press ENTER or type command to continue"),
+        Show
+    )?;
+    out.flush()
+}
+
 pub fn draw(out: &mut impl Write, previous: Option<&Frame>, frame: &Frame) -> io::Result<()> {
     let (cols, rows) = frame.dimensions();
     let mut adjusted = previous

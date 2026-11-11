@@ -2,11 +2,23 @@
 
 ## 現在
 
-起動確認付き置換・通常複数行置換のargument読込継続を実装・検証し、ローカルcommitへまとめる（基点4c3aa34、全goal active/PARTIAL）。受諾前の空行で確定した本文とundo範囲、確認task、元Exのafter/parentをLoadへ所有する。Loaded本文をregexで再検索せず、metadata/readonly/警告を引き継いで元Exへ戻す。n/q・count-only・特殊join最適化は未読込を保持し、barで最適化を無効にした通常置換はLoadを経る。
+起動端末のcanonical入力・質問/割込み診断・ACK command引継ぎを実装し、全8gate/1904Rust/失敗0/ignore0を検証済み（基点99a800e、全goal active/PARTIAL）。初期Loadと生成入力を全画面開始前に既存worker/量子処理へ接続し、取消した要求の遅着を無視する。質問は結合文字を保持し、長い質問をNative既定の中央省略へ合わせ、初期cursorはNativeのUTF-8 byte計算へ合わせる。
+
+最新gate後の起動確認24＋FIFO割込み1＋通常起動35のNative全field比較、設定起動11が成功。保存原本・source・runtimeとSHAは/tmp/rust-vim-startup-confirm-width-99a800e、前段の初期端末red/greenは/tmp/rust-vim-startup-terminal-prototype-99a800eと/tmp/rust-vim-startup-terminal-io-gates-99a800eへ保持する。既存設定内生成40条件も全比較成功。
+
+未完了: 既読込file報告＋長い質問の合成、初期本文のTab/制御文字/番号欄、resize/EOF/その他ACK/他Effect、部分読込/既読込bufferの取消とworker自体の停止、readonly/W10/undo失敗のNative直接比較・codec/回復全組合せ。最新全29差分群・clean clone CI/release性能/fuzz、M3-M5と全goalは未達。今回成功を未検証の範囲へ広げず、人待ちへ移さない。
+
+### 前段（99a800e commitおよび初期端末の途中時点）
+
+起動確認付き置換・通常複数行置換のargument読込継続を実装・検証し、99a800eへローカルcommit済み（基点4c3aa34、全goal active/PARTIAL）。受諾前の空行で確定した本文とundo範囲、確認task、元Exのafter/parentをLoadへ所有する。Loaded本文をregexで再検索せず、metadata/readonly/警告を引き継いで元Exへ戻す。n/q・count-only・特殊join最適化は未読込を保持し、barで最適化を無効にした通常置換はLoadを経る。
 
 Native44状態、新確認Ex14＋通常Ex追加2・既存14＋既存確認16の46件、Engine600を検証。最新全8gateは1901Rust/失敗0/ignore0で成功。起動PTYは元23＋通常multiline12の35すべての全画面/cursor/ACK/保存byte/元file/終了/端末復元が一致し、元23の前goldenも不変。確認付きPTY単独でも受諾後画面/保存/ACK0が一致した。原本・失敗source/binary・Native44・実行物とSHAは/tmp/rust-vim-startup-confirm-prototype-4c3aa34と/tmp/rust-vim-startup-confirm-expanded-gates-4c3aa34へ保存。初回失敗/訂正前source未保存の明示範囲と過去の原本喪失等は保持する。
 
 未完了: 初期確認はNativeがcanonical/全画面開始前の英語質問、Rootがraw/最下行の日本語質問であり、全画面一致ではない。起動readonly/W10のNative直接比較・I/O失敗時undoのNative直接実測・codec/回復全組合せ・今回の全29差分群は未検証。File MVP/設定全体・M3-M5/最新clean clone CI/release性能/fuzzと全goalは未完了で、チェックリストの設定読込項目は閉じない。次は初期質問の端末所有と入力reader開始の境界を実装する。
+
+最新追記: 起動端末試作の全8gateは1904Rust/失敗0/ignore0、最終確認15＋FIFO1＋通常35のNative比較と設定11が成功。下記の13条件/1902等は途中時点の履歴であり、末尾に最新結果と証跡を記録する。部分読込/既読込buffer/worker自身の停止/resize/EOF/幅/他Effect等と全goalは未完了。
+
+試作の最新状態（99a800e以降、未commit）: 起動質問をTerminal::enterより前に処理し、Loadは既存worker/共通Event channel、ContinueInputは既存量子処理へ渡す。質問待機中SIGINTをcanonical line末尾まで保持してから中断し、ACK後の読込報告を保持する。元8＋I/O後1＋生成入力後1＋SIGINT2＋controlling ttyのCtrl-C byte1の13条件で、従来の比較field（canonical/echo/同一入力・初期/Enter前/ACK後/保存/端末復元）は全一致。ACK直前の診断画面まで比較して割込み3条件の差を再現・修正し、現在は13条件の全比較が一致。全体は未達。Root108/clippyは成功、通常PTY35もContinue処理追加後まで成功。I/O待機割込み/resize/EOF/幅/他Effectなどは未検証。
 
 前段（4c3aa34 commit時）:
 
@@ -5374,3 +5386,85 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - startup-multiline-firstline35/12379を同handle terminal0回収し、全35条件の画面/cursor/ACK/saved/source/exit/termios比較が全成功。前回firstline23のnative/rust全観測field（raw除く）を新35の先頭23へ照合しerrors=[]、初期questionの未解決差とは分離する。固定source/observer SHAも不変。全35原本と監査結果をexpanded-gates archiveへ保存する。全goal active/PARTIAL、未commit。
 
 - 今turnはcoding-review/coding-shipで変更本体4/Root test1/Ex test2/observer1と記録を確認。確認taskと元PendingExの所有、Load失敗/取消のdrop、warning優先、通常multilineの最初の物理apply前境界と既存非startup経路の維持を確認した。新たに確定した欠陥はなし。初期質問差など既知の未達は上の現在欄へ明記し、全体DONEとはしない。全8gate/PTY35/Native44に対応するsource SHA不変を最終照合して局所単位をcommitする。リモート操作なし、全goal active/PARTIAL。
+
+### 起動確認の端末境界（基点99a800e）
+
+- 前turnは局所実装を99a800eへcommitしてcleanを確認した進捗あり。新たなscripts/pty-startup-confirm.pyでy/n/q/a/l/plain undo/split/split undoの8条件を同一の回答文字→150ms観測→CRで比較する。Nativeは必ず-i NONE、時計1000/10秒deadline、全画面/cursor/ACKとcanonical/echo・Enter前の質問維持・保存byte/元file/exit/termiosを比較し、途中で比較差を消さず全8を採取して末尾assertで失敗させる。元の成功35条件とは別回帰であり、CIへは修正前のこの失敗呼出しをまだ追加していない。
+- 初回startup-terminal-main-redはtempfileのimport漏れでterminal1、first-source.pyとlogを保存。importを訂正した別sourceを実行前保存し、main-red-runtime59460を同handle terminal1回収。全8のNative/Root実保存・元file保持/exit0/termios復元は成功し、全8でinitial/before_enter/canonical/echo/question_before_enter/readyが異なる有効redだった。Nativeは全8canonical/echo=trueでEnter前は質問維持、Rootはfalse/質問終了。y/n/q/a/lではNative ready cursor(0,0)に対しRoot(0,1)、splitではNative(0,1)/Root(0,2)。undoではcursorは一致するがecho/ready画面の差が残る。先の単独PTYが端末属性に応じてRootへCRを送らなかったのに対し、今回の同一入力はCRが通常modeへ漏れる実害も示した。
+- 新script/訂正前source・全8full raw/events/画面とwrapper/clock shim・実行binary/screen helperを/tmp/rust-vim-startup-terminal-prototype-99a800eへSHA保存する。本体は99a800eから未変更。次は起動質問中の端末属性・回答lineの所有と、回答後のreader開始を切り分けて修正する。全goal active/PARTIAL、初期端末差は未解決。
+
+- 今turnは前turnの全8有効redを進捗ありと分類し、最初のStartup.pollをTerminal::enter/通常reader作成より前へ移動。新startup_terminal::pollが初期質問のframeを描画し、canonicalの回答行を読み切って回答だけをStartupへ渡し、残るEffectは既存submitへ返す薄い初期経路を実装した。元質問の置換sourceはEngineの型付きtaskから取得し、通常対話の日本語messageは維持する。初回implementation55190は同handle terminal1、y/n/q/a/l/splitの6条件は全比較一致し、undo2だけready/ACK差が残った。sourceと当該実行binaryをfirst-implementationへ保存した。
+- undo差はStartupが履歴報告を設定診断へ収集する経路。confirmation_seenを所有し、既存read報告と同じhistory_message_keeps_text_cursor分岐を確認後にも使う修正で、history-pty67649を同handle terminal0回収、同じ全8のinitial/before_enter/canonical/echo/question保持/ready/ACK/saved/source/exit/termiosが全一致した（予測hit）。観測側の8条件/入力/時計/期限/全比較は初回redから不変。Root config18412も同handle terminal0/29成功、全workspace clippy52874も同handle terminal0。
+- 局所試作の残件: 初期pollがI/O/生成入力へ一度戻った後の追加質問は現通常loopのままであり未修正。Ctrl-C/SIGINT、resize、非ASCII/制御文字・折返す質問、複数回答・余分な回答byteのNative消費境界、EOF/中断後の端末所有は未検証。最初の8成功で起動確認全体を閉じない。最新全8gate1901は99a800eの結果で本試作には未適用。広域回帰startup-terminal-firstline35を実行中で、実handleを次の記録へ残す。全goal active/PARTIAL、未commit。
+
+- 通常起動PTY35の実handleは60333。同handleのwrite_stdinでterminalまで回収する。実行中は本体/observer/実行物を変更・再buildしない。
+
+- 通常PTY35/60333を同handle terminal0回収、全比較成功。I/O後の質問を追加した新9条件はio-first-red28939同handle terminal1、元8は一致・追加1は初期画面/端末属性/Enter前維持で失敗。実行前observerと本体/binaryを保存した。
+- 初期pollが返したLoad/LoadConfiguredも処理してから質問へ戻す試作のio-first-load-pty37819はterminal1、追加1のcanonical/echo/Enter待機は一致したがinitial/before_enter/ACK差が残った。Native rawは読込報告を印字後に質問を連続出力し、本文先頭部分だけで上書きしていた。Startupのread_reportを初期質問側へ移譲し、表示後のACKへ再送しない。frameはreport＋promptの上へ既存本文の有効部分だけを描画し、質問幅の位置へcursorを置く。
+- 初回report-build26549はLine::as_str誤用でterminal101。その終了結果を確認せず始めたreport-pty61271は古いbinaryでterminal1となり、新修正の検証には数えない。失敗source/API修正前snapshot/旧binary/logを保存。Line::graphemesを使って画面幅までの計算へ直したreport-build-fixed85407はterminal0、その後report-fixed-pty78406は同handle terminal0/新9全比較一致。
+- 設計書のI/O worker規定に従い、直接読込の試作を既存app::spawn_workerと、run開始時に作った共通sender/receiverへ戻した。io-worker-build22948はterminal0、io-worker-pty21837も同handle terminal0/新9全比較一致。Root lib＋config58166は描画修正時点で107成功/失敗0/ignore0、worker接続後clippy4152は同handle terminal0。割込み待機中の受理などは未検証で残す。
+- worker接続後の通常PTY35は26888で実行中。同handle回収まで本体/実行物/observerを固定する。最新全8gate1901は前commit99a800eの結果で本試作には未適用。全goal active/PARTIAL、未commit。
+
+- 通常PTY35/26888も同handle terminal0回収、全35比較成功。前99a800eの全35goldenのnative/rust全観測field（raw除く）も不変/errors=[]。新9全比較と併せfinal-audit.jsonへ記録。新9・通常35成功は試作の限定範囲であり、生成入力/割込み/resize等と全goalは未完了、active/PARTIAL。
+
+- 今turnは前turnのI/O質問9/通常35成功を進捗ありと分類。元9を前置にnormal! iX→s/^/Z/cの1を追加したPTY10を実行し、generated-red57283を同handle terminal1回収、元9は一致・追加1はcanonical/echo/initial/before_enter/question維持で差があった。Native rawのX＋読込報告＋質問の合成順序を確認し、実行前sourceとred binaryをgenerated-redへ保存。
+- startup_terminal::pollでEffect::ContinueInputも既存Startup.handleへ渡し、量子間でMessageSignalsの実SIGINTフラグを確認する。Guardは初期経路全体で保持し、drop時に元handlerへ戻す。canonical read中のEINTRは再確認へ戻す。generated-build88010はterminal0、generated-pty32959も同handle terminal0/新10全比較一致（予測hit）。元9の入力/時計/比較を弱めていない。
+- 新隔離Root回帰はRegister a=@a、normal! @a→set icを初期pollへ渡し、guard導入をsigactionで確認した別threadから実SIGINTを送る。source終了/本文abc保持/後続ic=false/生成queue空/handler復元を検証。generated-signal64642を同handle terminal0回収、新1成功。初期I/O待機中SIGINTや実Ctrl-C byte/resizeの証明には拡張しない。
+- Root lib+config69227も同handle terminal0/108成功/失敗0/ignore0、workspace clippy9181も同handle terminal0。新Continue経路が通常起動へ及ぼす影響を通常PTY35/66989で実行中。同handleの回収まで本体/observer/実行物を固定する。最新全8gate1901は99a800eの結果で本試作には未適用。割込み/resize/EOFと他Effect/非ASCII・折返し等の未達を残し、全goal active/PARTIAL、未commit。
+
+- 通常PTY35/66989を同handle terminal0回収、全35比較成功。前turnは生成入力後の質問10/実SIGINT隔離回帰を確定した進捗ありと分類した。
+- 元10を前置に質問中SIGINTを追加した初回question-signal-red7031はNativeが割込み後のcanonical入力待機を残し、解放前に送った保存コマンドが割込み応答へ入り込んでtimeout/terminal1。これは有効Root redとは扱わず、full raw/イベント/訂正前observerを保存。SIGINT後に150ms観測してCRを送る同一手順のrelease71583は全11を採取してterminal1、元10一致・追加1のready/ACKだけ不一致。Native ACK1/最終読込報告保持、Root ACK0/最終報告消失。本文/保存/元file/exit0/端末復元と端末属性は両者一致だった。
+- 原因はRootがEINTRですぐStartupへ割込みを渡し、canonical lineを解放するCRを通常reader/ACKへ流していたこと。質問中のSIGINTは行末までlatchedし、CRを消費した後に専用interrupt_initial_confirmationへ渡す。Startupがその後の読込報告をlate_file_reportへ所有し、show_startup_outputのkept_messageとしてACK後へ戻す。通常Event::Interruptの経路は維持する。question-signal-build11275はterminal0、fixed3723も同handle terminal0/新11全比較一致。
+- 元11に割込み後のnormal! iBADを加えた12条件を実行前source保存後に実行。tail66370は同handle terminal0/全12比較一致で保存byteからも後続編集の中止を検証。Root35907も同handle terminal0/108成功/失敗0/ignore0、clippy10016も同handle terminal0。SIGINT＋CRの待機を確認したが、実Ctrl-C byteをcontrolling terminalから送る経路・I/O待機割込み/resize/EOF/幅等の未検証は残す。最新全8gate1901は99a800e時点で本試作には未適用、全goal active/PARTIAL、未commit。
+
+- 元12を前置にcontrolling terminal（子でsetsid＋TIOCSCTTY成功）からCtrl-C byteを送る条件を追加。ctrl-c-byte38813は同handle terminal0、従来fieldの13条件が全比較一致し、normal! iBAD後続を実行せず元保存byte・exit0/端末復元も一致した。OS SIGINTだけを実Ctrl-C byteの証明へ流用していない。
+- 観測範囲を監査し、既存acknowledgementsは送ったEnterの後だけを採取していたため、ACK直前の画面before_acknowledgementを新たに全13へ追加。初期入力/時計/pump/期限/旧比較は保持。interrupt-diagnostics26482は同handle terminal1、元10は全一致・SIGINT2/実Ctrl-C1の3だけbefore_acknowledgementが異なる有効red。Nativeは下方にline 1/Interrupted×2/Interrupt: Press ENTER…を置き、旧本文の~やCtrl-C echoをスクロールして残す。Rootはblank startup outputの上端に日本語source診断・読込報告・Press ENTERを表示。初期画面・端末属性・ACK数・ACK後画面・保存等の旧fieldは全13一致だが、診断表示全体が一致したとは扱わない。
+- 十三条件の旧green source/強い新red source・全raw/events/画面、現本体/binaryとRoot/clippy証拠をquestion-signal-currentへ追加保存。次は専用初期中断の出力順と、診断ACKをargument読込/全画面開始より前に所有する境界を修正する。失敗比較を削らず、全goal active/PARTIAL、未commit。
+
+- 今turnは前turnの診断画面3差を進捗ありと分類。Native rawはcanonical line解放後、source headerを印字/消去し、line番号・Interrupted×2・Interrupt: Press ENTER…を既存画面へ追記してスクロールし、ACK後にargument読込/通常画面へ移る。初期中断の専用経路は汎用Startup.handleの日本語診断/blank outputへ変換せず、source位置を型付きで取得し、rv-tui::startup_interruptでこの端末出力を行う。canonical ACKを初期readerが消費してから専用中断のEditor取消/Ex tail破棄/argument Loadへ戻す。通常Event::Interruptの処理は保持する。
+- 実行前の本体/失敗binaryをdiagnostic-order-before、修正sourceをdiagnostic-order-sourceへ保存。diagnostic-order-build3826は同handle terminal0、diagnostic-order-pty99975も同handle terminal0で、観測を弱めず新13の全field（before_acknowledgement含む）一致を確定。SIGINT2/controlling tty Ctrl-C1は診断位置/本文の~・echoの残り/カーソル/ACK後の読込報告・保存byte/復元まで一致した（予測hit）。原本とruntime/source SHAをdiagnostic-order-evidenceへ保存した。
+- 最新7fileを/tmp/rust-vim-startup-terminal-gates-99a800eへSHA固定し、startup-terminal-all-gates12919で全8gateを実行中。同handleでterminalまで回収する。ACKでのEnter以外のcommand受渡し、I/O待機割込み/resize/EOF、非ASCII/折返し等の残件をこの13成功で閉じない。全goal active/PARTIAL、未commit。
+
+- 今turnは前turnの診断13全比較一致を進捗ありと分類。startup-terminal-all-gates12919を同handle terminal0回収、全8gate/1902Rust/失敗0/ignore0を確定し、固定7SHA不変を照合。/tmp/rust-vim-startup-terminal-gates-99a800e/gate-results.jsonへlog/meta/debug/release/screen/Root test binaryをSHA付き保存した。これは以下ACK command修正前の結果であり修正後へ流用しない。
+- gate待機中の独立ACK commandプローブは、保存コピーの実行権限を考慮せずscreen helperを起動しPermissionError/terminal1。例外経路も同じscreen helperを呼んだため画面JSONは取得できず、有効Native/Root差分として数えない。first source/logを保持し、元の証跡を変えず同SHAの実行用copyを/tmp/rust-vim-startup-terminal-ack-command-runtimeへ作った。訂正版probe58578は同handle terminal1、NativeはACKの:normal! iQを引継いでQabcを保存、Rootは入力行を捨ててabcを保存した有効red（元13は一致）。unexpected JSONに双方の全raw/画面/保存byteを保存。
+- ACKの非空行を既存InputState::native_utf8/端末code設定とapp::decoded_eventへ通し、既存Startup.handle/held_inputへ渡す。中断後のLoad完了を待ってから通常入力として実行し、空ACKのCRは通常入力へ漏らさない。実行前sourceをack-command-sourceへ保存、build3372はterminal0、ack-command-pty79479も同handle terminal0/新14全比較一致。元13の入力/時計/全比較を保持した。
+- 元14を前置にUTF-8 ACK command（:normal! i界）を1追加し、ack-unicode-pty5988を同handle terminal0回収、新15の全field/実保存byte/終了/復元が一致。Root31718も同handle terminal0/108成功/失敗0/ignore0、clippy10138も同handle terminal0。各原本/source/runtimeをack-command-evidenceへSHA保存する。ACK命令の全種類、I/O待機割込み/resize/EOF、幅/他Effect等は未完了。全goal active/PARTIAL、未commit。
+
+- ack-command-evidenceの最初のruntime照合はassertで停止した。Root回帰後のtarget/debug/rust-vimはPTY15記録のSHAと異なっており、現在binaryを検証済みoriginalとして保存してはいけないことを監査で検出した。target/debug/deps/rust_vim-260a9ff77b33838fに観測SHA7598825704f8aa28d4cc316d8ed928f4eb919e5474fd60f4090c313519077432と完全一致する元ビルド成果物が残っていたため、その実体を別copyへ保存して照合する。再ビルドで原本を再現したとは扱わない。
+
+### 起動I/O待機の取消（基点99a800e、未commit）
+
+- 前turnはACK command引継ぎ/新15比較を検証した進捗あり。別FIFOプローブでNative/Root両方のworker/mainがwait_for_partnerで実際に読込開始を待つことを/procで確認してからSIGINTを送り、300ms後の画面/wchanを採取、その後に送信側を接続してworker tailを返した。初回probe27849は採取自体terminal0だが比較差ready/ACK/savedあり。Nativeは送信側の完了前に入力待機へ戻り空本文を保存、Rootはfutexでworker待ちを継続して遅着worker tailを適用した。プローブのterminal0は一致成功を意味しない。
+- 隔離Root回帰1は実SIGINTとFIFOを使い、producerを解放する前に初期pollが戻ること/後続ic=false/対象名保持/遅着無視を検証。unit-red57350を同handle terminal101回収、producerを待ったという有効redでsource/test binaryをio-interrupt-redへ保存。recv_timeoutで信号を確認し、Editor::cancel_startup_file_read(request)でmatching Loadだけを取り消して初期対象名を保持し、既存Startup.handle(Event::Interrupt)でEx tailとpending Exを中止する。unit-green73112は同handle terminal0/新1成功。
+- 明示editのFIFOを使う実行ファイルのbuild90287/修正後probe8278も同handle terminal0。ready/ACK/saved/source/exit/termiosの旧fieldは一致したが、producer解放前の診断画面は比較fieldに入れていなかったため表示全体の成功とはしない。取消後もworker自身はproducerが来るまでブロックしており、要求から切り離して遅着を無視することと、OS上のworker停止は区別する。
+- 共通channelへ先に無関係なFileLoaded(request0)を入れる別回帰も追加し、unrelated-unit-red1212は同handle terminal101、既存1成功/新1失敗（初期pollがpending readを残して早期return）を再現。source/test binary保存後、現在requestに対応する完了まで待ち、完了適用直前もSIGINTを再確認するよう修正。unit-green24959は同handle terminal0/2成功。既存の取消要求以外を無関係な応答で上書きしない。
+- Root69259は同handle terminal0/110成功、Engine39850も同handle terminal0/600成功、clippy89798も同handle terminal0。最終buildはterminal0で実行binaryをテスト前にio-interrupt-current/tested-rust-vimへ保存。新15/95935も同handle terminal0/全比較一致。FIFO current70238は比較を強めてinterrupted.screenも対象へ追加しterminal1、ready/ACK/saved/source/exit/termiosは一致し、差はinterrupt_screenだけの有効red。NativeはPermission Denied付き対象名/source header/line/Interrupted/ACKを上から5行に出す一方、Rootは下方の日本語source診断。次はI/O割込み時の表示/ACK所有を修正する。
+- 名前保持を検証したI/O取消は初期empty bufferからの明示editの条件であり、既読込buffer/全codec/途中読込やworker自身の中断へ一般化しない。全8gate1902はACK command/このI/O修正より前のsourceの結果。resize/EOF/幅等と全goalは未完了、active/PARTIAL。
+
+- 今turnは前turnのI/O取消/画面差の特定を進捗ありと分類。Native FIFO open中断rawは対象名[Permission Denied]→source header→line→Interrupted→ACKの5行を全画面開始前に出し、ACK後に通常画面へ移る。保留edit要求の表示名とsource位置を取得し、要求を取消後、rv-tui::startup_read_interruptで初期診断を出して既存canonical ACK/command引継ぎを共有する。sourceの汎用日本語診断へ変換しない。
+- 初期pollの実装を入力口付きprivate helperへ分け、隔離I/O試験では実際のACK行をtemp fdから渡す。cfg(test)で診断を省略せず、I/O待機解除・名前保持/Ex tail中止・遅着無視の元assertを保つ。実行前source/binaryをio-diagnostic-before、修正sourceをio-diagnostic-sourceへ保存した。
+- io-diagnostic-build52585を同handle terminal0、FIFO diagnostic56463も同handle terminal0/interrupt_screenを含む全比較一致。新15/9232も同handle terminal0/全比較一致。Root28331も同handle terminal0/110成功/失敗0/ignore0。今回Nativeで確認したのは初期empty bufferからのFIFO open中断であり、open完了後の部分読込・既読込buffer・全read種類の診断まで一般化しない。worker自身のopenブロックはproducer解放まで残り、要求の取消/遅着無視と区別する。
+- FIFO helperをscripts/pty-startup-io-interrupt.pyへ移し、repo root/RV_BIN/出力env/固定Vim8.2判定を使うようにした。レポジトリ版39186も同handle terminal0/全比較一致。scripts/ci.shの元起動35の直後へ新15とFIFOを追加し、元呼出しは保持、bash -n成功。CI全体を実行したとは扱わない。
+- runtime保存の最初の照合は、15とRoot回帰後のrepo FIFOが別SHAの実行物だったためassertで停止。複数runを単一runtimeとして扱わず、観測SHAに一致する元成果物をtarget/debug/depsから別copyへ保存し、3run/2SHAをそれぞれ照合した。元runtimeを再ビルドで復元したとは主張しない。io-diagnostic-current/manifest.jsonへper-run参照と全原本SHAを保存した。
+- 最新10fileを/tmp/rust-vim-startup-terminal-io-gates-99a800eへSHA固定し、startup-terminal-io-all-gates20112を実行中。fmt/clippy成功、workspace test継続中で、同handleをterminalまで回収する。全goal active/PARTIAL、未commit。resize/EOF/幅と他Effect/部分読込等は未完了。
+
+- 再開後に20112を同handleで回収要求したところUnknown process idとなった。前turn末尾の出力はコンテキスト切詰めで未読だが、wrapper完了metadata（returncode=0、finished=2026-11-11T10:04:04Z）と全logを確認し、8gate/1904Rust/失敗0/ignore0を確定。元handleの出力を今回再取得できたとは扱わない。固定10sourceのSHA不変を照合し、gate-results.jsonへlog/meta/debug/release/screen実行物を保存した。
+- 最終gate後の実行物を固定して起動確認15（96823）、FIFO割込み（53416）、通常起動35（96075）を実行中。元handleがterminalになるまでsource/observer/runtimeの変更・再buildを行わない。全goal active/PARTIAL。
+
+- 最終gate後の確認15/96823、FIFO/53416、通常起動35/96075、設定起動11/50730をすべて同handle terminal0回収した。Native比較の15＋1＋35は全field一致、設定11は全保存・端末復元成功。gate保存runtimeと現binaryのSHA同一を確認し、全runの原本JSON/log/metadataをfinal-ptyへ保存、final-pty-results.jsonに参照/SHAを記録した。source/observer/runtimeは実行中に変更していない。最新clean clone CI・全広域29群・release性能/fuzzは未実行であり、これらの成功へ流用しない。
+
+### 起動質問のUnicode表示（基点99a800e、未commit）
+
+- 前turnは全8gate/1904Rustと起動PTY原本・runtime照合を確定した進捗あり。既存15を完全な前置に保持し、置換本文の全角・結合文字・曖昧幅single/doubleの4条件を追加した。実行前source/binaryを/tmp/rust-vim-startup-confirm-width-99a800e/beforeへ保存し、width-red38578を同handle terminal1回収。元15は全一致、新4はinitial/before_enterに有効差。結合文字はéのアクセントが欠落し、Native質問cursorは全角35/結合35/曖昧single/double34に対しRoot34/33/33/33だった。保存byte/ACK/終了/復元は全19で一致。
+- Native8.2のmessage.c::msg_puts_printfはtermcap開始前にUTF-8の各byteをmsg_colへ加算する。新Root質問はcharsで0幅の結合文字を別cellへ置き後続空白で上書きし、cursorを表示幅で数えていた。質問の描画を書記素単位、cursorをNative同様のbyte長へ変更する。既存固定版unicode-segmentation=1.13.3をRootへ追加。build59728を同handle terminal0回収し、fmt後source/runtimeをfix-sourceへ保存。予測は新4のinitial/before_enterが一致し元15不変。fixed86928を実行中、同handle terminalまでsource/observer/runtimeを固定する。
+
+- fixed86928を同handle terminal0回収、新19の全比較一致を確定（予測hit）。元15を保持し、全角/結合/曖昧single/doubleの4条件の欠落・cursor差が解消した。さらに質問の折返しを調べるため同じ19を前置に60文字置換を1追加した独立wrap-probe.pyを保存して実行する。19成功を折返し/resize/EOFへ一般化しない。
+
+- wrap-red27037を同handle terminal1回収。前置19は全一致、追加ASCII60のNativeは初期質問を79セルへ中央省略し、末尾の全回答候補を残す。Rootは先頭80セルで打ち切り末尾を欠いたため、質問待機の同じ10秒deadlineでtimeoutした有効red。Native観測とRoot途中raw/画面はwrap-red-unexpected.jsonに保持、期限や検出条件を弱めない。これは実際の折返し画面ではなくNativeの既定中央省略規則だった。message.c::msg_strtrunc/trunc_stringと照合した。
+- 幅cols-1を超える質問をNative同様に中央の...で省略し、prefixを残余幅の半分、suffixを残りの幅へ配分する。分割は書記素境界、幅判定は既存Ambiwidth、初期端末へ描くセルとcursorのbyte計算は先の修正を保つ。元19＋ASCII60＋長い全角/結合/曖昧single/doubleの24条件を固定。build99007は同handle terminal0、fmt後source/lock/runtimeをtruncate-sourceへ保存。予測はASCII60の質問検出timeoutが消え新24の全比較が一致すること。truncate-fixed8949を実行中、source/observer/runtimeを固定する。
+
+- truncate-fixed8949を同handle terminal0回収、新24の全比較一致（予測hit）。ASCII/全角/結合/曖昧single/doubleの長い質問もNativeと一致し、元19/15の全fieldを保持。実観測のruntime SHAを保存したtruncate-source実体と全24で照合した。12fileをgates/source.jsonへ固定し全8gateへ進む。初期内容のTab/制御文字・番号欄・resize/EOF/他Effect/部分読込等は未検証であり全goal active/PARTIAL。
+
+- width-all-gates15451を同handle terminal0回収、12source SHA不変/全8gate/1904Rust/失敗0/ignore0を確定。gates/results.jsonへlog/metadata/debug/release/screen実行物をSHA保存した。gate後の最終24/91524・FIFO/21305・通常起動35/42994・設定11/38749も全て同handle terminal0回収。Native比較24＋1＋35は全field一致、設定11は全保存/端末復元成功。gates/final-pty-results.jsonから保存原本12fileと同SHA runtimeを参照する。設計書へ初期端末とcanonical入力所有、Unicode/中央省略/byte cursorと非空ACKの引継ぎを追記した。既読込file＋長い質問の合成・resize/EOF/他Effect等を全達成とはしない。
+
+- 追加の既存設定内生成40条件/cfg40の15134を同handle terminal0回収し、全Native/Main比較成功。全12sourceとCLI SHAが固定時から不変であることを再照合。24とFIFOは各観測内binary_sha256を保存runtimeと直接照合し、通常35/設定11/生成40は観測にbinary SHA fieldがないため、実行前後の同SHA固定と再buildなしの実行窓で対応付ける。file単位原本とmetadata/logをfinal-ptyへ追加保存した。Core/Engine内filesystem I/Oの検索は該当なし、元CI呼出しを保持、diff --check成功。今回の検証済み境界をチェックリストに別項目で記載し、設定全体/M3-M5の未達は閉じない。次は既読込file報告と長い質問の合成、resize/EOF、その他Effect/I/O段階を検証する。

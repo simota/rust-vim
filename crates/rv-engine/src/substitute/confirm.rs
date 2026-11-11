@@ -76,6 +76,14 @@ fn slice(snapshot: &Snapshot, range: Range<usize>) -> ByteText {
     )
 }
 impl Editor {
+    pub fn startup_substitution_prompt(&self) -> Option<String> {
+        self.pending_substitute.as_ref().map(|task| {
+            format!(
+                "replace with {} (y/n/a/q/l/^E/^Y)?",
+                task.replacement.source
+            )
+        })
+    }
     pub fn substitution_is_waiting(&self) -> bool {
         self.pending_substitute.is_some()
     }

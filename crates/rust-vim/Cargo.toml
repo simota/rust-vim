@@ -16,6 +16,7 @@ rv-script = { path = "../rv-script" }
 encoding_rs = "=0.8.44"
 x11rb = { version = "=0.13.2", default-features = false }
 unicode-width = "=0.2.3"
+unicode-segmentation = "=1.13.3"
 libc = "=0.2.191"
 
 tempfile = "3"

@@ -45,3 +45,5 @@ mod clock_tests {
         }
     }
 }
+
+mod startup_terminal;

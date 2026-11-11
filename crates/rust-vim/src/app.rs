@@ -324,7 +324,10 @@ fn submit(
     false
 }
 
-fn spawn_worker(sender: &mpsc::Sender<Message>, work: impl FnOnce() -> Message + Send + 'static) {
+pub(crate) fn spawn_worker(
+    sender: &mpsc::Sender<Message>,
+    work: impl FnOnce() -> Message + Send + 'static,
+) {
     let sender = sender.clone();
     thread::spawn(move || {
         // 終了済みのエディタには通知先がない。
@@ -406,7 +409,22 @@ pub fn run(
     let file = file
         .map(|path| std::env::current_dir().map(|cwd| crate::fileio::startup_filename(&path, &cwd)))
         .transpose()?;
+    editor = editor.with_ex_handler(std::rc::Rc::new(rv_ex::Executor));
+    editor
+        .set_option_default(
+            "shell",
+            rv_engine::OptionValue::Str(
+                std::env::var_os("SHELL").unwrap_or_else(|| "/bin/sh".into()),
+            ),
+        )
+        .expect("shell option");
+    let (cols, rows) = rv_tui::size()?;
+    editor.handle(Event::Resize { cols, rows });
+    editor.set_time(crate::unix_time());
     let mut startup = crate::config::Startup::new(config.unwrap_or_default(), entries, file);
+    let (sender, receiver) = mpsc::channel::<Message>();
+    let startup_effects =
+        crate::startup_terminal::poll(&mut startup, &mut editor, cols, rows, &sender, &receiver)?;
     let terminal = Terminal::enter()?;
     let _resize_signals = crate::resize_signals::ResizeSignals::install()?;
     let input = RefCell::new(InputReader {
@@ -423,22 +441,9 @@ pub fn run(
         signal_event: false,
     });
     input.borrow_mut().message_signals.sync(true)?;
-    let (sender, receiver) = mpsc::channel::<Message>();
     let clipboard = crate::clipboard::ClipboardService::new(sender.clone());
     let search = crate::search::SearchService::new(sender.clone());
     let expansions = crate::fileio::ExpansionRegistry::default();
-    editor = editor.with_ex_handler(std::rc::Rc::new(rv_ex::Executor));
-    editor
-        .set_option_default(
-            "shell",
-            rv_engine::OptionValue::Str(
-                std::env::var_os("SHELL").unwrap_or_else(|| "/bin/sh".into()),
-            ),
-        )
-        .expect("shell option");
-    let (cols, rows) = rv_tui::size()?;
-    editor.handle(Event::Resize { cols, rows });
-    editor.set_time(crate::unix_time());
     let deferred_shell_ack = Cell::new(false);
     let prepared = crate::shell::PreparedFilters::default();
     let preparations = RefCell::new(crate::preparation::PreparationTasks::default());
@@ -641,7 +646,7 @@ pub fn run(
             )
         }
     };
-    for effect in startup.poll(&mut editor) {
+    for effect in startup_effects {
         if submit(effect, &mut editor) {
             return Ok(());
         }
@@ -725,7 +730,7 @@ pub fn run(
     }
 }
 
-fn decoded_event(decoded: DecodedInput) -> Option<Event> {
+pub(crate) fn decoded_event(decoded: DecodedInput) -> Option<Event> {
     let key = match decoded {
         DecodedInput::Key(key) => normalize_key(key.code, key.modifiers)?,
         DecodedInput::InvalidByte(byte) => Key::Char(char::from(byte)),

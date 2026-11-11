@@ -12,6 +12,8 @@ pub struct Startup {
     file: Option<PathBuf>,
     opening_file: bool,
     complete: bool,
+    confirmation_seen: bool,
+    initial_confirmation_interrupted: bool,
     initial_command_line_generation: Option<u64>,
     read_report: Option<String>,
     kept_message: Option<String>,
@@ -30,6 +32,8 @@ impl Startup {
             file,
             opening_file: false,
             complete: false,
+            confirmation_seen: false,
+            initial_confirmation_interrupted: false,
             initial_command_line_generation: None,
             read_report: None,
             kept_message: None,
@@ -38,15 +42,37 @@ impl Startup {
             held_input: VecDeque::new(),
         }
     }
+    pub(crate) fn initial_read_location(&self) -> Option<(&std::path::Path, usize)> {
+        self.active_line.map(|line| (self.path.as_path(), line))
+    }
+    pub(crate) fn initial_confirmation_location(&self) -> (&std::path::Path, usize) {
+        (
+            &self.path,
+            self.active_line.expect("sourced confirmation line"),
+        )
+    }
+    pub(crate) fn interrupt_initial_confirmation(&mut self, editor: &mut Editor) -> Vec<Effect> {
+        self.initial_confirmation_interrupted = true;
+        editor.cancel_startup_argument();
+        self.entries.clear();
+        self.active_line = None;
+        let mut effects = editor.handle(Event::Interrupt);
+        effects.extend(self.poll(editor));
+        effects
+    }
+    pub(crate) fn take_initial_confirmation_report(&mut self) -> Option<String> {
+        self.read_report.take()
+    }
     pub fn is_complete(&self) -> bool {
         self.complete
     }
     fn capture_message(&mut self, editor: &Editor) {
+        self.confirmation_seen |= editor.substitution_is_waiting();
         if self.missing_read_line.is_some() && self.active_line == self.missing_read_line {
             return;
         }
         if self.active_line.is_some()
-            && self.read_report.is_some()
+            && (self.read_report.is_some() || self.confirmation_seen)
             && editor.history_message_keeps_text_cursor()
         {
             self.kept_message = editor.message().map(str::to_owned);
@@ -90,7 +116,10 @@ impl Startup {
             if !self.opening_file {
                 self.read_report = Some(report);
                 self.kept_message = None;
-            } else if self.read_report.is_some() || self.missing_read_line.is_some() {
+            } else if self.read_report.is_some()
+                || self.missing_read_line.is_some()
+                || self.initial_confirmation_interrupted
+            {
                 self.late_file_report = Some(report);
             } else if self.reports.is_empty()
                 && self.initial_command_line_generation
@@ -188,7 +217,9 @@ impl Startup {
                                 .take()
                                 .or_else(|| self.kept_message.take()),
                         );
-                    } else if self.missing_read_line.is_some() {
+                    } else if self.missing_read_line.is_some()
+                        || self.initial_confirmation_interrupted
+                    {
                         editor.show_startup_output(
                             std::mem::take(&mut self.reports),
                             self.late_file_report.take(),
