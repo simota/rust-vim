@@ -90,6 +90,12 @@ impl Editor {
     pub fn disarm_startup_argument(&mut self) {
         self.startup_argument = None;
     }
+    pub fn startup_read_name(&self, request: RequestId) -> Option<String> {
+        self.pending_load
+            .as_ref()
+            .filter(|load| load.request == request)
+            .map(|load| self.file_report_name(&load.path))
+    }
     pub fn startup_edit_read_name(&self, request: RequestId) -> Option<String> {
         self.pending_load
             .as_ref()

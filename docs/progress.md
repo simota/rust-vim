@@ -2,7 +2,9 @@
 
 ## 現在
 
-最新の追加修正（基点dfaf8cf）: canonical回答recordの残byte/改行を保持し、次の確認とEOF後ACK/通常InputStateへ一度だけ渡す。後続Sourceの通常read報告はRead variantで保持し、次質問で消費した報告をACKへ再利用しない。論理本文cacheと実frameの差分/途中report scrollを分け、単独Quitは全画面開始前に終了する。新15 Native比較とView回帰1、全8gate/1910Rust/失敗0/ignore0/source866不変、gate後Native87＋設定11が成功。元16/36/8/11の全比較fieldと新corpusの前置8 Native goldenも不変。原本/段階別source/runtime/logは/tmp/rust-vim-startup-eof-continuation-dfaf8cf。全goal active/PARTIAL。
+最新の追加修正（基点697f845）: 複数起動確認の次質問/最終ACKでsizeを再取得し、実frameは左上、論理cacheは下端を保持する。NonText空白属性と物理出力終端を共有し、cooked echo/途中file名prefixを消さず差分で描く。確認中SIGINTの診断ACKはraw scopeで完成キーをMainへ渡し、改行はCR/LFを明示する。新16 Native比較/resize View回帰、全8gate/1911Rust/失敗0/ignore0/source867不変が成功。gate後Native103＋設定11も成功し、元継続15/EOF16/36/resize8/ACK11と新corpus前置12 Nativeの全比較fieldが不変。原本/各失敗source/runtime/logは/tmp/rust-vim-startup-multi-resize-697f845。全goal active/PARTIAL。
+
+前段の追加修正（697f845へcommit済み、基点dfaf8cf）: canonical回答recordの残byte/改行を保持し、次の確認とEOF後ACK/通常InputStateへ一度だけ渡す。後続Sourceの通常read報告はRead variantで保持し、次質問で消費した報告をACKへ再利用しない。論理本文cacheと実frameの差分/途中report scrollを分け、単独Quitは全画面開始前に終了する。新15 Native比較とView回帰1、全8gate/1910Rust/失敗0/ignore0/source866不変、gate後Native87＋設定11が成功。元16/36/8/11の全比較fieldと新corpusの前置8 Native goldenも不変。原本/段階別source/runtime/logは/tmp/rust-vim-startup-eof-continuation-dfaf8cf。全goal active/PARTIAL。
 
 前段の追加修正（dfaf8cfへcommit済み、基点19d59d9）: EOF受諾後のraw ACKで完成キーを読み、解釈済みInputStateを通常readerへ所有して渡す。単独キー・分割UTF8・後続burst11条件と通常Ctrl-D8条件をNative比較し、半画面のcount/末尾・下端の@表示・EOF失敗時macro停止も修正。最終全8gate/1909Rust/失敗0/ignore0、source865 SHA不変。gate後の新11＋8/EOF16/既存36/resize8/FIFO1/通常wrap7の87 Native比較と設定起動11の保存/復元が成功し、元16/36/8の全比較fieldも不変。原本・失敗source/runtime/logは/tmp/rust-vim-startup-ack-key-19d59d9。全goal active/PARTIAL。
 
@@ -5589,3 +5591,27 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - 最終15/26859・EOF16/79087・既存36/23408・resize8/95286・ACK11/25063・FIFO1/38549・設定11/83259をすべて同handle terminal0回収。Native87対/設定11の保存と復元が成功。dfaf8cf時点の16/36/8/11 goldenの全比較fieldとfixture/config/answer/expectedも不変。探索red8のNative全field/入力を前置8に保持し、未確定だった保存期待は観測したNative値で固定した。
 - audit.jsonはPARTIAL_STARTUP_EOF_CONTINUATION/errors=[]。修正9runと最終各観測のbinary_sha256は保存した実runtimeへ直接照合。設定11は観測内SHAなしのため、gate後の実行前後同SHAの窓へ対応付ける。初回red8、報告/次質問の各途中差、新15の3差、view-buildの遅いterminal確認を消さず記録する。final-ptyへ最終log/meta14file、各JSONへraw/画面/入力/保存/終了/復元を保持。新15はCI登録し、既存呼出しを削らない。
 - gate後の変更は検証済み項目/進捗/決定の文書だけ。EOFとsignal/resize/後続Sourceの複数Load/他Effect/長い質問の交差、永続EOFのNative診断/回復、部分読込/worker自身の停止、全codec/警告、M3-M5/最新全29差分群/clean clone CI/性能/fuzzと全goalは未完了。次は複数質問とEOF/resize・割込みの交差を検証し、起動設定の残る通過条件へ進む。
+
+### 複数確認とEOF/resize/割込み（基点697f845）
+
+- 前turnは回答record/後続Source/次質問/quitを697f845へcommitし、1910Rust/全8gateとNative87＋設定11/旧golden不変を確定した進捗あり。empty/edit後×最初/次の質問前の縮小/拡大、次質問中SIGINTと縮小後SIGINTの独立12を作成し、各phaseの全画面/cursor/canonical/echo/exit、保存/元file/復元とACK列を比較する。実行前全source866/runtime/screenを/tmp/rust-vim-startup-multi-resize-697f845/beforeへ保存。初回探索71351は実行前に具体的な成否予測を文書へ記録していなかったため、探索の観測として扱い、後付けの予測hitとはしない。既存全corpusと期限は維持し、source/observer/runtimeを固定してterminalまで回収する。
+
+- 探索71351は同handle terminal1回収、12中3一致/9にframesだけの有効差。保存/ACK列/終了/復元は全条件一致。Native screen.c::screenallocはdoclear=falseのcacheをold_row=new_row+(old_rows-new_rows)で下端揃えし、NonTextの空白属性も保持する一方、実端末は左上を切り取る。質問境界と最終ACK前にサイズを再取得し、Editor/新frameとcache座標を更新する。Nativeの縮小時に先頭4行を再出力し、拡大時に下側のtildeを出力しない規則を共有する。予測は質問/ACKのcursorとshrinkの3差解消、拡大時のecho/途中file名残存とSIGINTのraw待機差は残る。初回の成否を後付けhitとせず、ここから予測を登録する。
+
+- cache-build78162は同handle terminal0、cache-fixed99696は同handle terminal1回収。12中6一致となり、縮小/質問とACKのcursorは一致、拡大2条件のecho/途中report残存とSIGINT4条件のraw属性だけ残った（登録した残差予測にhit）。Nativeはcooked echoとLoad開始時のfile名prefixを実端末へ残し、次質問を差分で出す。Rootは全Frame再送でそれらを消していた。Loadのprefixと型付き途中reportをTUIへ出し、次質問は前frameからの差分＋実出力位置からの消去にする。予測は拡大2差解消と元15の維持、SIGINT4の端末属性だけが残る。
+
+- live-build71335は同handle terminal0、live-fixed51459はterminal1、前置継続15/14802はterminal0回収。拡大2差は解消したが、縮小emptyでrow9にecho/file prefixが残る新差が出て、raw属性4差のみ残る予測はmiss。Nativeの消去開始は論理本文の最後の出力位置で、Rootは合成frameの余分な空白消去後の位置を使っていた。Viewの共通差分走査から物理出力終端を返し、TUIはその位置へ戻ってから下を消す。予測はempty縮小1差解消、SIGINT4のcanonical属性だけ残り、継続15は維持。
+
+- cursor-build37528と参照整理buildはterminal0、cursor-fixed14042は同handle terminal1、継続15/77588はterminal0回収。新12のresize8は全一致し、SIGINT4条件のcanonicalだけが残った（予測hit）。canonical応答後の診断表示とACK readerをwith_raw_inputで所有し、完成キーのInputStateをMainへ渡す。読込中I/O中断の旧readerは別経路として今回は維持する。Viewには縮小/拡大のcache下端揃え・実frame左上保持・物理出力終端の回帰を追加。予測は元12全比較一致、前回15と既存36のSIGINT command引継ぎも維持すること。
+
+- View5件とsignal-buildはterminal0、新16/45755と既存36/89785は同handle terminal1回収。raw属性とx/commandによるACK解除・保存は一致したが、rawへ移った診断の最後のLFがOPOSTに変換されず、Interrupt行に11空白が残った。新16の8 signal条件/既存36のsignal5条件で同じbefore-ACK表示差となり、元12全比較成功予測はmiss。TUIの診断最後の改行を明示CR/LFにし、他のcooked read診断helperは維持する。予測は新16と既存36の全field一致。
+
+- newline-buildはterminal0、新16/85146・既存36/76380も同handle terminal0回収し全field一致（予測hit）。単独x/command ACK4を末尾へ追加して元12を前置に保持し、新scripts/pty-startup-multiple-confirm.pyをCIへ登録した。observerは各入力/resize/signal、phaseごとの画面/cursor/canonical/echo/exit、ACK列/保存/元file/終了/復元を保持し、clock SHAも出力する。これから全sourceを固定して8gateへ進む。ACK待機そのもののresize、長い名前/本文/質問・複数Loadの全交差、I/O割込みraw ACKと永続EOF/worker停止等、M3-M5/最新全29差分群/clone CI/性能/fuzzと全goalは未完了。
+
+- 初回all-gates63828は同handle terminal1回収、clippyのunnecessary_unwrapで停止。is_some直後のexpectをif letで借用する形へ修正する。失敗source867/log/metaはgates-clippy-failedへ保存し、警告抑制/検査省略はしない。予測は同じ全8gateが成功すること。
+
+- 修正後all-gates58835は同handle terminal0回収、全8gate/1911Rust/失敗0/ignore0とsource867 SHA不変を確定（予測hit）。gates/results.jsonへlog/meta/debug/release/screenをSHA保存した。新16/4921・継続15/10086・EOF16/30959・既存36/35193・resize8/31877・ACK11/94899・FIFO1/45300・設定11/50902を固定runtimeで最終実行中。source/observer/runtimeは全handle terminalまで固定する。修正10観測のbinary_sha256も各保存元runtimeへ直接照合した。
+
+- 最終新16/4921・継続15/10086・EOF16/30959・既存36/35193・resize8/31877・ACK11/94899・FIFO1/45300・設定11/50902を全て同handle terminal0回収。Native103対/設定11保存と復元が成功。前697f845時点の5群（継続15/EOF16/36/resize8/ACK11）の全比較field、fixture/config/answer/expectedも不変。探索12のNative全比較fieldとplan/入力/期待byteは末尾へ4条件を追加した16の前置として保持した。
+- audit.jsonはPARTIAL_STARTUP_MULTIPLE_CONFIRM_RESIZE_INTERRUPT/errors=[]。修正10観測と最終各観測のbinary_sha256を保存元runtimeへ直接照合し、新16のclock SHAも実objectへ照合した。設定11は観測内SHAなしのため、gate後から全terminalまで実行前後同SHAの窓へ対応付ける。final-ptyに最終log/meta16file、各JSONにraw/各phaseの画面・属性/イベント/保存/終了/復元を保持する。初回探索の予測未登録、途中のecho/file prefix/消去開始位置・raw改行のmiss、clippy失敗もsource/logとともに残す。
+- gate後に変更するのは検証済み項目/進捗/決定の文書だけ。ACK待機中のresize、長い名前/本文/質問、複数Load/codec/警告の全交差、初期I/O割込みのraw ACK、永続EOF診断/回復、部分読込/worker停止等は未完了。現在の16で発見した差は解消したため、これらを検証済みとせず残件へ保持し、次はM3内の置換文字列（チェックリストの&, backreference, \r, ~）とEx差分コーパスの未完了項目へ戻る。ファイル/設定MVP・M3通過条件を閉じず、M4/M5や最新全29差分群/clean clone CI/性能/fuzzと全goalも未達のまま継続する。

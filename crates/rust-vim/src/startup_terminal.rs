@@ -39,8 +39,8 @@ pub(crate) fn poll(
 fn poll_with_input(
     startup: &mut Startup,
     editor: &mut Editor,
-    cols: u16,
-    rows: u16,
+    mut cols: u16,
+    mut rows: u16,
     sender: &std::sync::mpsc::Sender<io::Result<Event>>,
     receiver: &std::sync::mpsc::Receiver<io::Result<Event>>,
     mut input: Option<RawInput>,
@@ -81,6 +81,9 @@ fn poll_with_input(
                     }
                     break;
                 }
+                if previous_question.is_some() && sync_dimensions(editor, &mut cols, &mut rows) {
+                    rv_tui::position_startup_prompt(&mut io::stdout(), rows)?;
+                }
                 if startup.is_complete() && !response.is_empty() {
                     startup.require_initial_confirmation_ack();
                     if response_newline {
@@ -109,6 +112,12 @@ fn poll_with_input(
             };
             effects.remove(0);
             let startup_argument = editor.is_startup_argument_load(request);
+            if startup_argument
+                && previous_question.is_some()
+                && let Some(name) = editor.startup_read_name(request)
+            {
+                rv_tui::startup_read_prefix(&mut io::stdout(), &name)?;
+            }
             crate::app::spawn_worker(sender, move || {
                 Ok(if startup_argument {
                     crate::fileio::load_startup_argument_event(request, &path, options)
@@ -164,16 +173,32 @@ fn poll_with_input(
             }
             continue;
         };
+        sync_dimensions(editor, &mut cols, &mut rows);
+        if previous_question.is_some() {
+            rv_tui::position_startup_prompt(&mut io::stdout(), rows)?;
+        }
         let prompt = truncate_question(&prompt, cols, editor.ambiwidth());
         let previous = previous_question.take();
-        let mut frame = previous
-            .as_ref()
-            .map_or_else(|| Frame::new(cols, rows), |(frame, _)| frame.clone());
+        let mut frame = Frame::new(cols, rows);
+        if let Some((old, _)) = previous.as_ref() {
+            for row in 0..rows.min(old.dimensions().1) {
+                for col in 0..cols.min(old.dimensions().0) {
+                    frame.set_cell(col, row, old.cell(col, row).unwrap().clone());
+                }
+            }
+        }
         for col in 0..cols {
             frame.set_cell(col, rows.saturating_sub(1), Cell::default());
         }
+        let previous_display = frame.clone();
         if let Some(report) = startup.take_initial_confirmation_report() {
+            let (report, clear) = match report {
+                rv_engine::StartupConfirmationReadReport::Read(text)
+                | rv_engine::StartupConfirmationReadReport::Existing(text) => (text, false),
+                rv_engine::StartupConfirmationReadReport::New(text) => (text, true),
+            };
             if previous.is_some() {
+                rv_tui::startup_read_report(&mut io::stdout(), &report, clear)?;
                 let mut shifted = Frame::new(cols, rows);
                 for row in 0..rows.saturating_sub(1) {
                     for col in 0..cols {
@@ -227,7 +252,16 @@ fn poll_with_input(
             prompt.len().min(usize::from(cols.saturating_sub(1))) as u16,
             rows.saturating_sub(1),
         )));
-        rv_tui::draw(&mut io::stdout(), None, &frame)?;
+        if let Some((_, previous_body)) = previous.as_ref() {
+            let cursor = frame.cursor().expect("startup question cursor");
+            frame.set_cursor(None);
+            rv_tui::draw(&mut io::stdout(), Some(&previous_display), &frame)?;
+            let clear_from = rv_view::startup_body_output_end(&body, previous_body);
+            rv_tui::finish_startup_redraw(&mut io::stdout(), clear_from, cursor)?;
+            frame.set_cursor(Some(cursor));
+        } else {
+            rv_tui::draw(&mut io::stdout(), None, &frame)?;
+        }
         previous_question = Some((frame, body));
         if input.is_none() {
             input = Some(RawInput::open()?);
@@ -268,14 +302,12 @@ fn poll_with_input(
         if interrupted || signals.take() {
             response.clear();
             let (source, line) = startup.initial_confirmation_location();
-            rv_tui::startup_interrupt(&mut io::stdout(), source, line)?;
-            let acknowledgement = read_acknowledgement(&mut input)?;
+            pending_input = Some(rv_tui::with_raw_input(|| {
+                rv_tui::startup_interrupt(&mut io::stdout(), source, line)?;
+                read_acknowledgement_key(&mut input, editor, &[])
+            })?);
             signals.take();
-            effects.extend(resume_after_acknowledgement(
-                startup,
-                editor,
-                acknowledgement,
-            ));
+            effects.extend(startup.interrupt_initial_confirmation(editor));
             continue;
         }
         if let Some(byte) = response.pop_front() {
@@ -291,6 +323,22 @@ fn poll_with_input(
         effects,
         input: pending_input,
     })
+}
+
+fn sync_dimensions(editor: &mut Editor, cols: &mut u16, rows: &mut u16) -> bool {
+    let Ok((new_cols, new_rows)) = rv_tui::size() else {
+        return false;
+    };
+    if (*cols, *rows) == (new_cols, new_rows) {
+        return false;
+    }
+    *cols = new_cols;
+    *rows = new_rows;
+    editor.handle(Event::Resize {
+        cols: *cols,
+        rows: *rows,
+    });
+    true
 }
 
 fn truncate_question(prompt: &str, cols: u16, ambiwidth: rv_engine::Ambiwidth) -> String {

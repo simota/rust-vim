@@ -79,15 +79,14 @@ impl Startup {
         effects.extend(self.poll(editor));
         effects
     }
-    pub(crate) fn take_initial_confirmation_report(&mut self) -> Option<String> {
-        self.initial_confirmation_eof_report
-            .take()
-            .map(|report| match report {
-                rv_engine::StartupConfirmationReadReport::Read(text)
-                | rv_engine::StartupConfirmationReadReport::Existing(text)
-                | rv_engine::StartupConfirmationReadReport::New(text) => text,
-            })
-            .or_else(|| self.read_report.take())
+    pub(crate) fn take_initial_confirmation_report(
+        &mut self,
+    ) -> Option<rv_engine::StartupConfirmationReadReport> {
+        self.initial_confirmation_eof_report.take().or_else(|| {
+            self.read_report
+                .take()
+                .map(rv_engine::StartupConfirmationReadReport::Read)
+        })
     }
     pub fn is_complete(&self) -> bool {
         self.complete

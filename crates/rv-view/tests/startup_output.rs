@@ -95,3 +95,38 @@ fn later_startup_questions_keep_the_logical_cache_after_cooked_erase() {
     rv_view::render_startup_buffer_update(&editor, &mut frame, Some(&cached));
     assert_eq!(row(&frame, 1), "");
 }
+
+#[test]
+fn startup_resize_keeps_the_cache_at_the_bottom_and_the_terminal_at_the_top() {
+    for (cols, rows, end) in [(40, 12, (40, 3)), (100, 30, (100, 28))] {
+        let mut editor = Editor::with_text("abc\nnext\nlast\nend".into());
+        editor.handle(Event::Resize { cols: 80, rows: 24 });
+        let mut old = Frame::new(80, 24);
+        let cache = rv_view::render_startup_buffer_update(&editor, &mut old, None);
+        for c in "iZ\x1b".chars() {
+            editor.handle(Event::Key(if c == '\x1b' {
+                Key::Escape
+            } else {
+                Key::Char(c)
+            }));
+        }
+        editor.handle(Event::Resize { cols, rows });
+        let mut actual = Frame::new(cols, rows);
+        for y in 0..rows.min(24) {
+            for x in 0..cols.min(80) {
+                actual.set_cell(x, y, old.cell(x, y).unwrap().clone());
+            }
+        }
+        let body = rv_view::render_startup_buffer_update(&editor, &mut actual, Some(&cache));
+        assert_eq!(row(&actual, 0), "Zabc");
+        assert_eq!(row(&actual, 1), "next");
+        assert_eq!(rv_view::startup_body_output_end(&body, &cache), Some(end));
+        assert_eq!(row(&actual, rows - 2), "");
+        if rows == 30 {
+            assert_eq!(row(&actual, 4), "~");
+            assert_eq!(row(&actual, 23), "");
+        } else {
+            assert_eq!(row(&actual, 4), "");
+        }
+    }
+}

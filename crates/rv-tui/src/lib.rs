@@ -159,6 +159,56 @@ impl Drop for RawModeRestore {
     }
 }
 
+/// The opening filename is printed before the deferred terminal codes are flushed.
+pub fn startup_read_prefix(out: &mut impl Write, name: &str) -> io::Result<()> {
+    write!(out, "\"{name}\" ")?;
+    out.flush()
+}
+
+pub fn startup_read_report(out: &mut impl Write, report: &str, clear: bool) -> io::Result<()> {
+    queue!(out, Hide, Print(report))?;
+    if clear {
+        queue!(
+            out,
+            Clear(ClearType::FromCursorDown),
+            Print("\r"),
+            Clear(ClearType::FromCursorDown)
+        )?;
+    }
+    queue!(out, Print("\r\n"), Clear(ClearType::FromCursorDown))?;
+    out.flush()
+}
+
+pub fn finish_startup_redraw(
+    out: &mut impl Write,
+    clear_from: Option<(u16, u16)>,
+    cursor: (u16, u16),
+) -> io::Result<()> {
+    if let Some((col, row)) = clear_from {
+        queue!(out, MoveTo(col, row))?;
+    }
+    queue!(
+        out,
+        Clear(ClearType::FromCursorDown),
+        MoveTo(cursor.0, cursor.1),
+        Show
+    )?;
+    out.flush()
+}
+
+/// Reposition after a cooked read observes a new terminal size.
+pub fn position_startup_prompt(out: &mut impl Write, rows: u16) -> io::Result<()> {
+    queue!(
+        out,
+        Hide,
+        Clear(ClearType::FromCursorDown),
+        MoveTo(0, rows.saturating_sub(1)),
+        Clear(ClearType::FromCursorDown),
+        Show
+    )?;
+    out.flush()
+}
+
 /// Finish an initial confirmation when the sourced command exits before termcap.
 pub fn finish_startup_confirmation(out: &mut impl Write) -> io::Result<()> {
     queue!(
@@ -206,7 +256,7 @@ pub fn startup_interrupt(
         Print("\r"),
         Clear(ClearType::FromCursorDown),
         Print(format!(
-            "\r\nline {line:4}:\r\nInterrupted\r\nInterrupted\nInterrupt: Press ENTER or type command to continue"
+            "\r\nline {line:4}:\r\nInterrupted\r\nInterrupted\r\nInterrupt: Press ENTER or type command to continue"
         )),
         Show
     )?;

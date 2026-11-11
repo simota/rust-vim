@@ -193,18 +193,9 @@ pub fn render_startup_buffer_update(
     let mut body = Frame::new(cols, rows);
     layout::render_buffer(editor, &mut body);
     if let Some(previous) = previous_body {
-        let mut end = None;
-        for row in 0..rows.saturating_sub(1) {
-            for col in 0..cols {
-                let cell = body.cell(col, row).unwrap();
-                if previous.cell(col, row) != Some(cell) {
-                    frame.set_cell(col, row, cell.clone());
-                    if cell.width > 0 {
-                        end = Some((col + cell.width, row));
-                    }
-                }
-            }
-        }
+        let end = startup_body_changes(&body, previous, |col, row, cell| {
+            frame.set_cell(col, row, cell);
+        });
         // Before termcap, msg_clr_eos clears at the last physical output cursor.
         if let Some((column, first)) = end {
             for row in first..rows {
@@ -254,6 +245,51 @@ pub fn render_startup_buffer_update(
     }
     frame.set_cursor(body.cursor());
     body
+}
+
+/// Physical end of the last body write, before cooked message erasure.
+pub fn startup_body_output_end(body: &Frame, previous: &Frame) -> Option<(u16, u16)> {
+    startup_body_changes(body, previous, |_, _, _| {})
+}
+fn startup_body_changes(
+    body: &Frame,
+    previous: &Frame,
+    mut changed: impl FnMut(u16, u16, Cell),
+) -> Option<(u16, u16)> {
+    let (cols, rows) = body.dimensions();
+    let mut end = None;
+    let old_rows = previous.dimensions().1;
+    for row in 0..rows.saturating_sub(1) {
+        let old_row = i32::from(row) + i32::from(old_rows) - i32::from(rows);
+        for col in 0..cols {
+            let cell = startup_cached_cell(body, col, row);
+            let old = if old_row >= 0 {
+                startup_cached_cell(previous, col, old_row as u16)
+            } else {
+                Cell::default()
+            };
+            if old != cell {
+                if cell.width > 0 {
+                    end = Some((col + cell.width, row));
+                }
+                changed(col, row, cell);
+            }
+        }
+    }
+    end
+}
+
+fn startup_cached_cell(frame: &Frame, col: u16, row: u16) -> Cell {
+    let Some(mut cell) = frame.cell(col, row).cloned() else {
+        return Cell::default();
+    };
+    if frame
+        .cell(0, row)
+        .is_some_and(|cell| cell.style == Style::EndOfBuffer)
+    {
+        cell.style = Style::EndOfBuffer;
+    }
+    cell
 }
 
 fn render_history_output(editor: &Editor, frame: &mut Frame) {

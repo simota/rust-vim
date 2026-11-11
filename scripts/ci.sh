@@ -89,6 +89,7 @@ python3 scripts/pty-startup-confirm-resize.py
 python3 scripts/pty-startup-confirm-eof.py
 python3 scripts/pty-startup-ack-key.py
 python3 scripts/pty-startup-eof-continuation.py
+python3 scripts/pty-startup-multiple-confirm.py
 python3 scripts/pty-startup-io-interrupt.py
 python3 scripts/differential-startup-block-put.py
 python3 scripts/pty-raw-interrupt.py
