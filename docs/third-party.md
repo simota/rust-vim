@@ -83,3 +83,5 @@ Visual小文字化の消費byte数・ASCII先頭byte書換とUTF8置換の区別
 `crates/rv-ex/src/options/terminal_codes/names.rs` の2 byteキー名は、同じ固定Vimの `src/misc2.c` のkey_names_tableからcanonicalな先頭名を取得した。show_one_termcodeの17 byte欄と既存の非表示文字分類を使い、設定済みコードの照会をRustで実装する。元のライセンス文は `licenses/Vim.txt` に保持する。
 
 `crates/rust-vim/src/input/reset_profile.rs` は固定Vim 8.2 Linux xterm-256colorのtermcap reset結果(入力188コード)を、組み込みtermcap優先・ローカルtermcapのfallbackを含めて取得した。`crates/rv-ex/src/options/terminal_codes/modifiers.rs` は同じVimの `src/misc2.c` のmodifier_keys_tableから得た75変換を使用する。既存キー名表にない基底名もNativeどおり修飾付きt_xx表記で表示する。元ライセンスは `licenses/Vim.txt`、再検証は実PTYのNative差分を使う。
+
+`crates/rv-ex/src/options/terminal_codes/lookup.rs` は同じ固定Vim 8.2.3995のsrc/misc2.cのkey_names_table(別名の先頭一致)とmodifier_keys_table(順序を保持した75変換)を用いる。find_special_key/simplify_key/extract_modifiersの修飾名・数値・字句解析をRustの所有termcodeへ適応した。元ライセンスは `licenses/Vim.txt` に保持する。

@@ -292,3 +292,17 @@ fn incomplete_bottom_line_uses_at_markers_but_top_line_still_shows_text() {
     assert_eq!(frame.cell(0, 0).unwrap().text, "x");
     assert_eq!(frame.cell(0, 2).unwrap().text, "x");
 }
+
+#[test]
+fn c1_in_a_termcode_label_keeps_native_message_columns_and_text_cursor() {
+    let mut editor = Editor::default();
+    editor.handle(Event::Resize { cols: 80, rows: 24 });
+    editor.report_text_cursor_message("     <\u{81}>        ABC".into());
+    let mut frame = Frame::new(80, 24);
+    render(&editor, &mut frame);
+    let row: String = (0..80)
+        .map(|col| frame.cell(col, 23).unwrap().text.as_str())
+        .collect();
+    assert_eq!(row.trim_end(), "     <  >        ABC");
+    assert_eq!(frame.cursor(), Some((0, 0)));
+}

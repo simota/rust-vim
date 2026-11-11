@@ -1830,3 +1830,11 @@ NativeのExモードでは初期コード表が空でもterm名を設定する�
 Nativeの通常PTY初期化とvimrc内の両方で初期67値を確認できたため、RootもStartupより前にprofileを渡す。実Main5対で初期照会・起動設定内reset・F13追加・空値からの復元と物理Up/保存を確認した。resetデータは固定Vimとncurses 6.3.20211021のローカルtermcapのfallbackを含む。他TERMや動的なterm切替へ、この固定表の検証を拡大しない。見直し条件は対象terminal profileやtermcap環境の変更、動的TERM変更を実装するときに現在の境界で不足すること。
 
 表示ではmodifier_keys_tableの変換も必要だった。#2のS-Homeと、%cのS-t_%5という未知の基底名をNativeに合わせ、未知名を近似した名前へ置き換えない。追加したxF/xHome等15表記もNativeで確認したが、S-Home等の一般modifier入力構文や追加キー名全体は次の検証で扱う。
+
+## 2026-11-12 termcodeの修飾キー名解決
+
+固定Vimのfind_special_key / simplify_key / extract_modifiers / find_key_optionの順序へ合わせる。key_names_tableはcanonical表示とは別に、最初の別名一致を維持した名前lookupを持つ。S-HomeやC-Leftは専用コードへ、SC-aやM-C-aは文字値へ変換する。C-S-Home/M-Up/C-Space等の残りmodifierは拒否する。Ctrl数字を一般入力のmay_adjust_key_for_ctrlで変換しない。
+
+修飾付きt_xxは既存の非空codeを優先し、なければ所有するreset表から読む。後続modifierが残って拒否されてもロード済み基底codeは保持する。直接t_xx/無修飾<t_xx>は従来どおりロードなしで識別する。他TERM/動的term変更は未達のままで、set全体やM3を閉じる根拠にはしない。Native全状態差分と全gateが今回の確定条件。
+
+実Mainの全画面比較で、キー名に含まれるraw C1文字をViewが削除して後続値を2列左へ詰める差が判明した。128/129/159のNativeは2つの空白cellを予約し、155はCSIの名前になる。report文字列自体はEx差分どおり保持し、描画時だけC1の2cellを空白として確保する。C0等の既存除去規則を拡大変更しない。独立実PTYとViewの先行redで検証し、S-Home等の特殊キー最終正規化の未達とは区別する。

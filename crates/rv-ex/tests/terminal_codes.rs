@@ -177,3 +177,86 @@ fn modified_termcode_names_preserve_native_unknown_base_spelling() {
         assert_eq!(e.message(), Some(expected));
     }
 }
+
+#[test]
+fn modified_special_names_and_character_modifiers_resolve_without_editing_text() {
+    let mut e = editor();
+    for (name, code) in [
+        ("S-Home", [35, 50]),
+        ("C-Left", [253, 85]),
+        ("S-F1", [253, 6]),
+        ("SC-a", [242, 1]),
+        ("M-C-a", [242, 129]),
+        ("Help", [37, 49]),
+        ("CSI", [242, 155]),
+    ] {
+        e.execute_ex(&format!("set <{name}>=ABC"));
+        assert_eq!(e.message(), None, "{name}");
+        assert_eq!(e.terminal_code(code), Some(b"ABC".as_slice()), "{name}");
+    }
+    assert_eq!(e.buffer().undo_sequence(), 0);
+}
+
+#[test]
+fn unconsumed_modifiers_reject_without_mutating_text_or_codes() {
+    let mut e = editor();
+    for name in [
+        "C-S-Home", "S-C-Home", "M-Up", "S-1", "C-Space", "C-2", "C-6", "C--", "S-Space", "T-a",
+    ] {
+        e.execute_ex(&format!("set <{name}>=ABC"));
+        assert!(e.message().unwrap().starts_with("E518:"), "{name}");
+    }
+    assert_eq!(e.terminal_codes().count(), 0);
+    assert_eq!(e.buffer().undo_sequence(), 0);
+}
+
+#[test]
+fn raw_modified_name_loads_the_base_even_when_a_modifier_is_rejected() {
+    let mut e = editor();
+    e.set_terminal_code_profile([], [(*b"kh", b"HOME".as_slice())]);
+    e.execute_ex("set <C-S-t_kh>=ABC");
+    assert!(e.message().unwrap().starts_with("E518:"));
+    assert_eq!(e.terminal_code(*b"kh"), Some(b"HOME".as_slice()));
+    assert_eq!(e.terminal_code(*b"#2"), None);
+    e.execute_ex("set <S-t_kh>=ABC");
+    assert_eq!(e.message(), None);
+    assert_eq!(e.terminal_code(*b"#2"), Some(b"ABC".as_slice()));
+}
+
+#[test]
+fn control_question_mark_and_numeric_char_syntax_keep_native_ids() {
+    let mut e = editor();
+    for (name, code) in [
+        ("C-?", [242, 127]),
+        ("C-a", [242, 1]),
+        ("Char-0o101", [242, 65]),
+        ("Char-4294967295", [1, 0]),
+        ("*S-Home", [35, 50]),
+        ("M-Char-62", [242, 190]),
+    ] {
+        e.execute_ex(&format!("set <{name}>=ABC"));
+        assert_eq!(e.message(), None, "{name}");
+        assert_eq!(e.terminal_code(code), Some(b"ABC".as_slice()), "{name}");
+    }
+}
+
+#[test]
+fn set_uses_the_first_closing_bracket_even_when_key_resolution_skips_it() {
+    let mut e = editor();
+    e.execute_ex("set <M->>=ABC");
+    assert_eq!(e.message(), Some("E846: Key code not set"));
+    assert_eq!(e.terminal_code([242, 190]), None);
+    e.execute_ex("set <M-Char-62>=KEEP");
+    e.execute_ex("set <M->>=ABC");
+    assert_eq!(e.message(), Some("E488: Trailing characters"));
+    assert_eq!(e.terminal_code([242, 190]), Some(b"KEEP".as_slice()));
+}
+
+#[test]
+fn numeric_special_id_with_nul_keeps_the_native_query_label() {
+    let mut e = editor();
+    e.execute_ex("set <Char-2147483648>=ABC");
+    assert_eq!(e.terminal_code([0, 0]), Some(b"ABC".as_slice()));
+    e.execute_ex("set <Char-2147483648>?");
+    assert_eq!(e.message(), Some("t_               ABC"));
+}

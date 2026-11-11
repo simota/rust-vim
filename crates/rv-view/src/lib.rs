@@ -465,7 +465,15 @@ fn render_status(editor: &Editor, frame: &mut Frame) {
         return;
     }
     let status = editor.message().map(|message| {
-        let mut text: String = message.chars().filter(|c| !c.is_control()).collect();
+        let mut text = String::new();
+        for c in message.chars() {
+            match c {
+                // Native's raw C1 termcode labels occupy two blank cells.
+                '\u{80}'..='\u{9f}' => text.push_str("  "),
+                c if !c.is_control() => text.push(c),
+                _ => {}
+            }
+        }
         if editor.readonly_insert_warning_visible() {
             text.insert_str(0, "-- INSERT -- ");
         }

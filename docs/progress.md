@@ -2,6 +2,8 @@
 
 ## 現在
 
+修飾付きtermcode名（基点1440962）: 固定Nativeの名前/別名lookup、75変換順、Shift/Control/Altの文字値への変換、raw基底のロード副作用、数値/最初の>境界を実装。全8gate/1929Rust/失敗0/ignore0、新1372＋raw716・元1122/1302/625/322の6群5459条件が成功。Main8＋C1表示4対の全grid/cursor/保存/終了/復元と、S-aの物理入力2条件も一致。C-?・外側>境界・NUL名の表示/観測・C1描画の失敗を保存して診断/回帰を追加した。最終source878/5runtime不変、audit/errors=[]、証跡/tmp/rust-vim-termcode-names-1440962。S-Home等のEngine最終正規化、他TERM/set-map全体/Native UB10/M3-M5・最新clone CI/性能/fuzzと全goalはactive/PARTIAL。次は新名で設定した特殊キーの実入力をRootからEngineへ接続する。
+
 termcodeの初期値/reset（基点6a5fdc3）: 固定xtermの初期67/reset188をRootからEditorへ別所有表として注入し、照会・空override・&/&vi/&vim・未知E522の保持とdecoder更新を実装。Native起動/vimrcの67値、実PTY1302、元1122/625/322、Main5対の全grid/cursor/設定内reset/物理Up/保存/復元が成功。先行red101から新6Rust、全8gate/1922Rust/失敗0/ignore0/source875不変。2つのmodifier表示差はNative実装を読んで75変換と未知基底名の表示を補完し、原1242入力を保持。証跡/tmp/rust-vim-termcode-defaults-6a5fdc3。追加キー表記/他TERM/set全体/M3-M5・最新CI/clone性能/fuzzと全goalはactive/PARTIAL。次はS-Home等のmodifier付きキー表記をNativeで再現して対応する。
 
 設定済みtermcode照会（基点fceb9cc）: bare/?を通常optionの表示列へ接続し、Native canonical名/17 byte欄・可視化、空/未設定E846を実装。既存C-Space/Char-0の誤受理もC-@/Nulと区別して修正。先行Ex2 red後、全8gate/1916Rust/失敗0/ignore0/source872不変、新1122と元設定625/通常option322・Main3対が成功した。PTYのraw初期待ちと途中描画の観測誤りは原記録を保持し、frame/cursor-showで完了を待って全画面/保存/復元を確認。証跡/tmp/rust-vim-termcode-query-fceb9cc。TERM既定値/reset・set/M3-M5/最新CI/clone性能/fuzzと全goalはactive/PARTIAL。次は既存Root XTERM_CODESの既定表を照会/resetへ接続する。
@@ -5710,3 +5712,24 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - 改修後1302/49730は同handle terminal0。標準8gate5452もterminal0、1922Rust/失敗0/ignore0/source875不変。gate後1302/33268・旧照会1122/32990・元設定625/78120・通常option322/12033は全同handle terminal0。候補/失敗sourceと全観測、Native capture/helperとtermcap版、gates/source/runtime SHAを保存した。C helperの最初のcompileは抽出範囲外のMOD_KEYS_ENTRY_SIZE不足で失敗し、元定義5を読み加えて取得した。プロダクトのtest失敗と混同しない。
 - Main5/69304も同handle terminal0、初期既定照会、Up reset、F13 reset追加、空値の復元、起動設定resetで全grid/cursorが一致した。line2から物理ESC OAでUpへ戻る3条件を含み、保存bc/def改行・exit0・全TTY復元が一致。Native vimrcの全67値も通常起動と一致し、Rootの注入順序を裏付けた。全raw/各frameを保存し、前turnのraw連続token/途中描画の問題を避けて既存のframe/cursor-show完了待ちを使う。
 - auditはPARTIAL_XTERM_PROFILE_AND_RESET/errors=[]。初期67とreset188の全値、1302報告/成否/格納値/本文/cursorとNative終了/復元、旧1122/625・322ログとMain5を監査した。CLI/release/settings-driver/screenの4実行物SHAはgate後全観測まで不変。初期表とreset表を混ぜず、Focusのreset失敗/追加F13も比較した。残る追加キー表記(例S-Home)、他TERM/動的term変更、set/mapやファイル/置換の残件・Native UB10・M3-M5/最新全CI/clone性能/fuzzと全goalは未達。人待ちへ移さず次の実装を進める。
+
+### 修飾付きtermcode名（基点1440962、検証中）
+
+- 前turnは初期67/reset188を1440962へcommitした進捗あり。今回のS-Home先行testはE518対Noneで失敗し、red-test.rs/red.logを保存した。再開時にlogの失敗を確認したが、その最初のexec handleのterminal101応答は今回の記憶に欠測のため、回収済みとは追加断定しない。Native25の受理/拒否・結合先probeと元source875/旧driverは/tmp/rust-vim-termcode-names-1440962へ保持する。
+- Nativeのキー名lookup/75変換順/通常文字の修飾を実装し、rv-ex単体は成功。最初の全名前差分94258は同handle terminal1、case1178/C-?で31対127となった。candidate-sourceとcandidate-driver/原1366入力・全1179観測・logを保存。Ctrl_chrマクロはuppercase XOR 0x40であり、誤った&31を修正して永久回帰へ追加した。初回のdriver SHAは差分途中の採取で、実行前digestとしては扱わない。
+- candidate2はsource/runtimeを実行前保存し、予測は新1372全値袋/報告/本文/cursorとraw名716実PTY/終了/全TTY復元がNative一致、既存1122/1302も維持。1366入力を前置に保持しstar表記6を追加。現時点で旧1122/39759だけterminal0回収、新35794/34344・既存2399は検証中でsource/observer/runtimeを固定する。全goal・set/M3-M5/最新clone CI/性能/fuzz・Native UB10は未達を維持する。
+
+- candidate2のraw名716/34344・既存1302/2399も同handle terminal0回収。名前35794はterminal1、case1210/M->でNative拒否/Root受理。二つのmiss後は再試行せずNative option.cの外側解析を読み、値境界は最初の>、find_special_keyはliteral>を越えると診断した。Native独立対照はM->/starがE846、M-Char-62とM--/star S-Homeは成功。candidate2-source/driverと全1211観測を保持する。最初の新unitでM->を受理とした期待自体がNativeに反したため、Char-62の受理と未設定E846/既設定E488・値保持の回帰へ訂正した。元1372差分入力は削らない。
+- candidate3の末尾172件だけの独立診断52007はterminal1、case1316/Char-2147483648でNUL名の表示と値観測に差が出た。Native show_one_termcodeのC文字列は名前内NULで欄を切るため、labelのNUL終端を修正した。またgetbufvar(&t_xx)はNULを含む名前へ到達できず空を返すことを同じNativeの数値名query=ABCから確認。元の全観測欄を保持し、NULの3codeだけNativeの数値名queryから17byte欄後の値を採取する。値が空かASCII ABCであることをNative assertionで検査し、displayがraw byteとして使える今回の入力範囲を明示。NULを含む追加code[1,0]も全1372袋へ加え、取得不能な空値と実格納を混ぜない。原tail117観測/logとsource/runtimeは保存。
+- candidate4の末尾172/36618は同handle terminal0。診断scriptの最終文はcases全長1372を表示するが、実際の比較範囲はindex1200..1371の172であり、全体成功とは扱わない。rv-ex全体も成功。標準8gate83728を実行中で、次にgate後runtimeで新1372/716・元1122/1302/625/322とMain8対を全体検証する。特殊キーS-Home等のRootからEngineへの最終正規化は既存の別残件であり、今回の名前設定成功を物理S-Home動作へ拡大しない。
+
+- 標準8gate83728は同handle terminal0、1928Rust/失敗0/ignore0。gate後の旧1122/9312・設定625/81554・通常option322/15233とraw名716/98779は同handle terminal0。1372/54382と1302/3901はなお実行中。gate後4実行物は全検証前にSHA/copyを保存した。typedが使うshell-option-driverと独立Main observerのdigestは検証開始後の採取であり、実行前digestとは呼ばない。
+- Main8対64624は同handle terminal1、前4対は全grid/cursor/保存/TTY復元成功。5対目M-C-aのNative C1名は画面上に2空白を伴うため、未加工reportのsubstring待ちがtimeout。全raw/未完了frameとsource/logを保持した。新たな独立診断では10秒期限・全frame/cursor/保存/復元を維持して完成した報告行を待ったが、Nativeの<  >に対しRootの<>でABCが2列左へずれる実際のView差を検出。続く128/129/155/159の4対診断は3差/CSI一致で再現し、Rustのmessage.chars().filter(!is_control)がC1を除去していた。診断log中の各対のmatched文はframe assertionを末尾へ移したため保存/復元までの通過にすぎず、最後の総assertは失敗しており全画面成功とは扱わない。
+
+- 最初のgate後1372/54382と1302/3901も同handle terminal0で、全6群の全体差分が成功した。source878/4runtimeのSHA不変を確認し、全終了後にView修正へ進んだ。View先行testはterminal101でABCの2列差を再現し、red source/logを保持。C1を削除せず2空白cellを描く変更を加え、rv-view全体と標準8gate73154を実行中。Main待機はASCII報告を維持し、C1だけNativeの2空白cellへ表示変換して完全reportを探す。10秒期限/全grid/cursor/入力8条件/保存/復元は維持する。最初のMainと4対診断の失敗/全rawは上書きしない。
+
+- View修正後の標準8gate73154は同handle terminal0、1929Rust/失敗0/ignore0。Main8/16405とC1独立4対はterminal0で全grid/cursor/保存/exit0/全TTY復元が成功。8対のうちS-aは設定直後とstartup設定の2条件で物理ABC列がAへ解決し、Zの追記後bcZ/def改行を保存した。残る6対は名前設定・照会/本文保持を検証しており、logのphysical key表記を全特殊キー実入力成功へ拡大しない。C1の4対は128/129/159の2blank列とCSIの対照が一致。
+- final2実行前に全878source、CLI/release/settings-driver/screen/shell-option-driverの5実行物と2独立Main observerのSHA/copyを固定した。旧1122/38013・設定625/58658・通常322/5612はterminal0。新1372/99002・raw716/65464・旧1302/56791を終了まで回収中。予測はこの最終runtimeで全新旧の比較が維持されること。source/observer/runtimeは固定し、docsのみ更新する。
+
+- 最終1372/99002・raw716/65464・旧1302/56791は全て同handle terminal0回収。全6群5459条件の報告/成否/値袋/本文/cursorと、適用群のNative終了/TTY復元が成功した。Main12対と既存322の成功も確定。最終audit39486はterminal0、PARTIAL_MODIFIED_TERMCODE_NAMES/errors=[]。source878/5runtimeと独立Main observerのdigest不変、元1366のコマンドと全name pairが順序も含めて保持され、初回/二回目のNative報告とアクセス可能な全値も不変であることを監査した。予測は最終版hit、途中miss/欠測と診断専用の部分実行範囲は上記のまま保存する。
+- 今回の差分はEx名前解決/追加2コーパス/CI接続、付随するC1表示修正と回帰、設計/決定/出典/進捗。新Ex6/View1の7test、全8gate/1929Rust/失敗0/ignore0を証拠とし、全MVP/set/M3のcheckboxは閉じない。S-Home/C-Left等のRoot decoded_eventの最終正規化、他TERM/動的term、Native置換UB10・M3-M5と最新全CI/clean clone/release性能/fuzzは未達。人待ちは既存のCI/夜間/主要端末のみで、新規の判断/見直し待ちはない。次は特殊キーの実入力をEngineへ近似せず接続し、set/mapの残件を進める。

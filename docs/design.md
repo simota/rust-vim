@@ -439,7 +439,7 @@ rv-tuiのInputDecoderは、後続の接続に使う純粋なストリーム解�
 
 既定表は固定Vim 8.2/Linux xterm-256colorの実観測に合わせます。未知のESC+文字は別キーとして返し、Altコードはbindで明示します。候補が重なる場合は表の優先順で最初の完全一致または部分一致を採用します。部分一致の期限切れでは先頭byteを通常入力へ戻し、下位候補へフォールバックしません。Nativeのtermcode名による順序を決めてbindへ渡す責務は呼出側へ残します。KeyEventState::KEYPADで通常Home/Endとテンキー由来を区別します。Rootの現在の既定表は固定Nativeから採取した名前付き67コード（表示名52/非表示alias等15）です。Exの明示値と空値の削除指定を名前順で反映します。他TERM/terminfo、mouseやEngineがまだ表現しないspecial key・modifierの最終正規化は残件です。
 
-入力コードの明示設定はEngineのグローバルなBTreeMapで保持します。名前はNativeと同じ2 byte、値はVec<u8>とし、コード名のunsigned順で列挙します。値の最初のNULで切り、空値も既定コードを無効にする設定として保持します。Exの`:set t_xx=...`/`<t_xx>=...`と基本のキー名・ASCII Meta/Control・Char番号表記から設定できます。termcodeの`+=`/`^=`/`-=`はNativeどおり値を置換し、通常の文字列オプションの演算にしません。元の右辺を参照し、backslash/空白/Tab/Unicode/環境変数表記のbyteを勝手に変えません。
+入力コードの明示設定はEngineのグローバルなBTreeMapで保持します。名前はNativeと同じ2 byte、値はVec<u8>とし、コード名のunsigned順で列挙します。値の最初のNULで切り、空値も既定コードを無効にする設定として保持します。Exの`:set t_xx=...`/`<t_xx>=...`と固定Nativeのキー名・別名とShift/Control/Alt等の修飾表記・Char番号表記から設定できます。特殊キーはmodifier_keys_tableの順で一つの修飾を専用コードへ畳み込み、通常文字はShift英字・Control・Altの順に変換します。残った修飾は設定名として拒否します。修飾付きt_xxは基底コードをtermcapから必要に応じて読み込むため、最終的な修飾を拒否してもその読み込みは残ります。termcodeの`+=`/`^=`/`-=`はNativeどおり値を置換し、通常の文字列オプションの演算にしません。元の右辺を参照し、backslash/空白/Tab/Unicode/環境変数表記のbyteを勝手に変えません。
 
 InputDecoderのset_named_codesは、既定値に続けてEngineの明示設定を渡せる名前付きテーブル入口です。同じ名前は後の値で置換し、空値は削除し、同じバイト列を持つ異なる名前は保持したまま名前順へ並べます。設定変更時の途中入力を捨てず、新しい表で再評価した結果を返します。名前付きコードの認識結果はTermcode（2 byte名と修飾子）として返し、未知のキー名も保持します。既知キーのalias/修飾子の正規化とEngineのKeyへの変換は呼出側へ残します。
 
