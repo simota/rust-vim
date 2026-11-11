@@ -9,6 +9,12 @@ mod startup_put;
 mod startup_read;
 mod startup_substitute;
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum StartupConfirmationReadReport {
+    Existing(String),
+    New(String),
+}
+
 pub struct BufferFile {
     pub recovery: Option<rv_core::RecoveryInfo>,
     pub path: PathBuf,

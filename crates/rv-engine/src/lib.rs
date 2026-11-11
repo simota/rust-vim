@@ -72,7 +72,7 @@ mod saving;
 pub use saving::FileCommand;
 mod terminal_input;
 mod undo;
-pub use loading::BufferFile;
+pub use loading::{BufferFile, StartupConfirmationReadReport};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct RequestId(pub u64);
@@ -378,6 +378,7 @@ pub struct Editor {
     edit_file_report: Option<String>,
     startup_global_report: Option<String>,
     file_read_report: Option<String>,
+    startup_confirmation_read_report: Option<StartupConfirmationReadReport>,
     startup_read_missing: Option<std::path::PathBuf>,
     home_directory: Option<std::path::PathBuf>,
     startup_file_report_name: Option<std::path::PathBuf>,
@@ -513,6 +514,7 @@ impl Default for Editor {
             edit_file_report: None,
             startup_global_report: None,
             file_read_report: None,
+            startup_confirmation_read_report: None,
             startup_read_missing: None,
             home_directory: None,
             startup_file_report_name: None,

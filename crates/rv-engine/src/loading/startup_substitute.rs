@@ -87,6 +87,11 @@ impl Editor {
         self.defer_ex_after_load(request, after.into())?;
         Ok(Some(effects))
     }
+    pub fn take_startup_confirmation_read_report(
+        &mut self,
+    ) -> Option<StartupConfirmationReadReport> {
+        self.startup_confirmation_read_report.take()
+    }
     pub(super) fn finish_startup_substitute(
         &mut self,
         pending: PendingLoad,
@@ -106,6 +111,7 @@ impl Editor {
         {
             return self.finish_ex_io(pending.request, false, Vec::new());
         }
+        let is_new_file = loaded.meta.is_none();
         let name = self.file_report_name(&pending.path);
         let report = if let Some(meta) = loaded.meta.as_ref() {
             let mut flags = String::new();
@@ -191,6 +197,13 @@ impl Editor {
         );
         self.unloaded_file_options.remove(&pending.buffer);
         self.message = warning;
+        if task.confirmation.is_some() {
+            self.startup_confirmation_read_report = Some(if is_new_file {
+                StartupConfirmationReadReport::New(report.clone())
+            } else {
+                StartupConfirmationReadReport::Existing(report.clone())
+            });
+        }
         if self.message.is_none() && task.confirmation.is_none() {
             self.show_file_read_report(report);
         }

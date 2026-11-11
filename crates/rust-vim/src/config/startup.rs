@@ -13,6 +13,8 @@ pub struct Startup {
     opening_file: bool,
     complete: bool,
     confirmation_seen: bool,
+    initial_confirmation_needs_ack: bool,
+    initial_confirmation_eof_report: Option<rv_engine::StartupConfirmationReadReport>,
     initial_confirmation_interrupted: bool,
     initial_command_line_generation: Option<u64>,
     read_report: Option<String>,
@@ -33,6 +35,8 @@ impl Startup {
             opening_file: false,
             complete: false,
             confirmation_seen: false,
+            initial_confirmation_needs_ack: false,
+            initial_confirmation_eof_report: None,
             initial_confirmation_interrupted: false,
             initial_command_line_generation: None,
             read_report: None,
@@ -41,6 +45,16 @@ impl Startup {
             missing_read_line: None,
             held_input: VecDeque::new(),
         }
+    }
+    pub(crate) fn prepare_initial_confirmation_response(&mut self, newline: bool) {
+        self.initial_confirmation_needs_ack = !newline;
+        self.initial_confirmation_eof_report = None;
+    }
+    pub(crate) fn take_initial_confirmation_ack(
+        &mut self,
+    ) -> Option<Option<rv_engine::StartupConfirmationReadReport>> {
+        std::mem::take(&mut self.initial_confirmation_needs_ack)
+            .then(|| self.initial_confirmation_eof_report.take())
     }
     pub(crate) fn initial_read_location(&self) -> Option<(&std::path::Path, usize)> {
         self.active_line.map(|line| (self.path.as_path(), line))
@@ -53,6 +67,8 @@ impl Startup {
     }
     pub(crate) fn interrupt_initial_confirmation(&mut self, editor: &mut Editor) -> Vec<Effect> {
         self.initial_confirmation_interrupted = true;
+        self.initial_confirmation_needs_ack = false;
+        self.initial_confirmation_eof_report = None;
         editor.cancel_startup_argument();
         self.entries.clear();
         self.active_line = None;
@@ -111,6 +127,11 @@ impl Startup {
                 .push(format!("line {:4}:", self.active_line.unwrap_or(0)));
             self.reports
                 .push(format!("E484: Can't open file {}", path.display()));
+        }
+        if let Some(report) = editor.take_startup_confirmation_read_report()
+            && self.initial_confirmation_needs_ack
+        {
+            self.initial_confirmation_eof_report = Some(report);
         }
         if let Some(report) = editor.take_file_read_report() {
             if !self.opening_file {

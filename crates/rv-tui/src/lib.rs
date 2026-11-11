@@ -123,6 +123,63 @@ impl Drop for Terminal {
     }
 }
 
+/// Use raw input without entering or clearing the alternate screen.
+pub fn with_raw_input<T>(work: impl FnOnce() -> io::Result<T>) -> io::Result<T> {
+    if terminal::is_raw_mode_enabled()? {
+        return work();
+    }
+    terminal::enable_raw_mode()?;
+    let mut guard = RawModeRestore { pending: true };
+    let result = work();
+    let restored = guard.restore();
+    match (result, restored) {
+        (Ok(value), Ok(())) => Ok(value),
+        (Err(error), Ok(())) | (Ok(_), Err(error)) => Err(error),
+        (Err(work), Err(restore)) => Err(io::Error::other(format!(
+            "{work}; 端末入力の復元にも失敗しました: {restore}"
+        ))),
+    }
+}
+struct RawModeRestore {
+    pending: bool,
+}
+impl RawModeRestore {
+    fn restore(&mut self) -> io::Result<()> {
+        self.pending = false;
+        terminal::disable_raw_mode()
+    }
+}
+impl Drop for RawModeRestore {
+    fn drop(&mut self) {
+        if self.pending
+            && let Err(error) = self.restore()
+        {
+            eprintln!("端末入力の復元に失敗しました: {error}");
+        }
+    }
+}
+
+/// A cooked response without a newline leaves Native's hit-return pending.
+pub fn startup_confirmation_ack(
+    out: &mut impl Write,
+    report: Option<&str>,
+    new_file: bool,
+) -> io::Result<()> {
+    queue!(out, Hide)?;
+    if new_file && let Some(report) = report {
+        queue!(out, Print(report), Clear(ClearType::FromCursorDown))?;
+    }
+    queue!(out, Print("\r"), Clear(ClearType::FromCursorDown))?;
+    if let Some(report) = report {
+        if !new_file {
+            queue!(out, Print(report))?;
+        }
+        queue!(out, Print("\r\n"), Clear(ClearType::FromCursorDown))?;
+    }
+    queue!(out, Print("Press ENTER or type command to continue"), Show)?;
+    out.flush()
+}
+
 /// Append an interrupted source diagnostic to the cooked startup screen.
 pub fn startup_interrupt(
     out: &mut impl Write,

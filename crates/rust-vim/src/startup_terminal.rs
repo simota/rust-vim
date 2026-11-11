@@ -8,6 +8,9 @@ use std::io;
 use unicode_segmentation::UnicodeSegmentation;
 use unicode_width::UnicodeWidthStr;
 
+// Native fill_input_buf gives up after 100 consecutive empty reads.
+const MAX_EMPTY_READS: usize = 100;
+
 /// The initial question owns its cooked input line before the normal reader starts.
 pub(crate) fn poll(
     startup: &mut Startup,
@@ -55,6 +58,24 @@ fn poll_with_input(
                 _ => None,
             });
             let Some((request, path, options)) = load else {
+                if startup.is_complete()
+                    && let Some(report) = startup.take_initial_confirmation_ack()
+                {
+                    let acknowledgement = rv_tui::with_raw_input(|| {
+                        let (text, new_file) = match report.as_ref() {
+                            Some(rv_engine::StartupConfirmationReadReport::Existing(text)) => {
+                                (Some(text.as_str()), false)
+                            }
+                            Some(rv_engine::StartupConfirmationReadReport::New(text)) => {
+                                (Some(text.as_str()), true)
+                            }
+                            None => (None, false),
+                        };
+                        rv_tui::startup_confirmation_ack(&mut io::stdout(), text, new_file)?;
+                        read_acknowledgement(&mut input)
+                    })?;
+                    effects.extend(apply_acknowledgement(startup, editor, acknowledgement));
+                }
                 break;
             };
             effects.remove(0);
@@ -149,25 +170,34 @@ fn poll_with_input(
         if input.is_none() {
             input = Some(RawInput::open()?);
         }
-        let mut line = Vec::new();
         let mut interrupted = false;
-        loop {
+        let mut empty_reads = 0;
+        let mut line = loop {
             interrupted |= signals.take();
-            let packet = match input.as_mut().unwrap().read_packet(None, 1) {
+            // Linux canonical reads return one complete record (at most 4096 bytes).
+            let packet = match input.as_mut().unwrap().read_packet(None, 4096) {
                 Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
                 result => result?,
             };
             match packet {
-                RawRead::Bytes(bytes) if bytes == b"\n" || bytes == b"\r" => break,
-                RawRead::Bytes(bytes) => line.extend(bytes),
+                RawRead::Bytes(bytes) => break bytes,
                 RawRead::Eof => {
-                    return Err(io::Error::new(
-                        io::ErrorKind::UnexpectedEof,
-                        "起動時の確認入力が終了しました",
-                    ));
+                    empty_reads += 1;
+                    if empty_reads == MAX_EMPTY_READS {
+                        return Err(io::Error::new(
+                            io::ErrorKind::UnexpectedEof,
+                            "起動時の確認入力が終了しました",
+                        ));
+                    }
                 }
                 RawRead::Timeout => unreachable!("blocking confirmation input"),
             }
+        };
+        let newline = line
+            .last()
+            .is_some_and(|byte| matches!(byte, b'\n' | b'\r'));
+        if newline {
+            line.pop();
         }
         if interrupted || signals.take() {
             let (source, line) = startup.initial_confirmation_location();
@@ -181,6 +211,7 @@ fn poll_with_input(
             ));
             continue;
         }
+        startup.prepare_initial_confirmation_response(newline);
         for byte in line {
             if !editor.substitution_is_waiting() {
                 break;
@@ -229,17 +260,24 @@ fn read_acknowledgement(input: &mut Option<RawInput>) -> io::Result<Vec<u8>> {
         *input = Some(RawInput::open()?);
     }
     let mut acknowledgement = Vec::new();
+    let mut empty_reads = 0;
     loop {
         match input.as_mut().unwrap().read_packet(None, 1) {
             Ok(RawRead::Bytes(bytes)) if bytes == b"\n" || bytes == b"\r" => {
                 return Ok(acknowledgement);
             }
-            Ok(RawRead::Bytes(bytes)) => acknowledgement.extend(bytes),
+            Ok(RawRead::Bytes(bytes)) => {
+                empty_reads = 0;
+                acknowledgement.extend(bytes);
+            }
             Ok(RawRead::Eof) => {
-                return Err(io::Error::new(
-                    io::ErrorKind::UnexpectedEof,
-                    "起動診断の確認入力が終了しました",
-                ));
+                empty_reads += 1;
+                if empty_reads == MAX_EMPTY_READS {
+                    return Err(io::Error::new(
+                        io::ErrorKind::UnexpectedEof,
+                        "起動診断の確認入力が終了しました",
+                    ));
+                }
             }
             Ok(RawRead::Timeout) => unreachable!("blocking diagnostic input"),
             Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
@@ -250,9 +288,18 @@ fn read_acknowledgement(input: &mut Option<RawInput>) -> io::Result<Vec<u8>> {
 fn resume_after_acknowledgement(
     startup: &mut Startup,
     editor: &mut Editor,
-    mut acknowledgement: Vec<u8>,
+    acknowledgement: Vec<u8>,
 ) -> Vec<Effect> {
     let mut effects = startup.interrupt_initial_confirmation(editor);
+    effects.extend(apply_acknowledgement(startup, editor, acknowledgement));
+    effects
+}
+fn apply_acknowledgement(
+    startup: &mut Startup,
+    editor: &mut Editor,
+    mut acknowledgement: Vec<u8>,
+) -> Vec<Effect> {
+    let mut effects = Vec::new();
     if !acknowledgement.is_empty() {
         acknowledgement.push(b'\r');
         let mut decoder = crate::input::InputState::default();
@@ -514,5 +561,148 @@ mod io_interrupt_tests {
             editor.option("ic"),
             Some(&rv_engine::OptionValue::Bool(false))
         );
+    }
+}
+
+#[cfg(test)]
+mod eof_tests {
+    fn isolated(name: &str, marker: &str) -> bool {
+        if std::env::var_os(marker).is_some() {
+            return false;
+        }
+        let output = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", name])
+            .env(marker, "1")
+            .output()
+            .unwrap();
+        assert!(
+            output.status.success(),
+            "{}{}",
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr)
+        );
+        true
+    }
+    #[test]
+    fn a_permanently_closed_initial_input_returns_without_running_the_source_tail() {
+        if isolated(
+            "startup_terminal::eof_tests::a_permanently_closed_initial_input_returns_without_running_the_source_tail",
+            "RV_INITIAL_EOF_CHILD",
+        ) {
+            return;
+        }
+        let (done, finished) = std::sync::mpsc::channel();
+        let watchdog = std::thread::spawn(move || {
+            if finished
+                .recv_timeout(std::time::Duration::from_secs(10))
+                .is_err()
+            {
+                std::process::exit(74);
+            }
+        });
+        let file = tempfile::tempfile().unwrap();
+        let input = crate::input::RawInput::from_fd(&file).unwrap();
+        let mut editor =
+            rv_engine::Editor::default().with_ex_handler(std::rc::Rc::new(rv_ex::Executor));
+        let mut startup = crate::config::Startup::new(
+            "init.vim".into(),
+            crate::config::parse_config(b"s/^/Z/c\nset ic\n"),
+            None,
+        );
+        let (sender, receiver) = std::sync::mpsc::channel();
+        let error = super::poll_with_input(
+            &mut startup,
+            &mut editor,
+            80,
+            24,
+            &sender,
+            &receiver,
+            Some(input),
+        )
+        .unwrap_err();
+        done.send(()).unwrap();
+        watchdog.join().unwrap();
+        assert_eq!(error.kind(), std::io::ErrorKind::UnexpectedEof);
+        assert_eq!(editor.buffer().text(), "");
+        assert_eq!(
+            editor.option("ic"),
+            Some(&rv_engine::OptionValue::Bool(false))
+        );
+        assert!(!startup.is_complete());
+    }
+    #[test]
+    fn initial_raw_input_restores_the_tty_after_success_error_and_panic() {
+        if isolated(
+            "startup_terminal::eof_tests::initial_raw_input_restores_the_tty_after_success_error_and_panic",
+            "RV_INITIAL_RAW_RESTORE_CHILD",
+        ) {
+            return;
+        }
+        use std::os::fd::{AsRawFd, FromRawFd};
+        let (mut master, mut slave) = (-1, -1);
+        // The isolated child owns stdin and both private PTY descriptors.
+        assert_eq!(
+            unsafe {
+                libc::openpty(
+                    &mut master,
+                    &mut slave,
+                    std::ptr::null_mut(),
+                    std::ptr::null(),
+                    std::ptr::null(),
+                )
+            },
+            0
+        );
+        let _master = unsafe { std::fs::File::from_raw_fd(master) };
+        let slave = unsafe { std::fs::File::from_raw_fd(slave) };
+        assert_eq!(unsafe { libc::dup2(slave.as_raw_fd(), 0) }, 0);
+        let control_codes = || {
+            let mut attributes = std::mem::MaybeUninit::<libc::termios>::uninit();
+            assert_eq!(unsafe { libc::tcgetattr(0, attributes.as_mut_ptr()) }, 0);
+            unsafe { attributes.assume_init() }.c_cc
+        };
+        let before_codes = control_codes();
+        let before = rustix::termios::tcgetattr(std::io::stdin()).unwrap();
+        assert!(
+            before
+                .local_modes
+                .contains(rustix::termios::LocalModes::ICANON)
+        );
+        for mode in 0..3 {
+            if mode == 2 {
+                let panic = std::panic::catch_unwind(|| {
+                    let _ = rv_tui::with_raw_input(|| -> std::io::Result<()> {
+                        panic!("injected ACK panic")
+                    });
+                });
+                assert!(panic.is_err());
+            } else {
+                let result = rv_tui::with_raw_input(|| {
+                    let raw = rustix::termios::tcgetattr(std::io::stdin())?;
+                    assert!(!raw.local_modes.intersects(
+                        rustix::termios::LocalModes::ICANON | rustix::termios::LocalModes::ECHO
+                    ));
+                    if mode == 1 {
+                        Err(std::io::Error::other("injected ACK error"))
+                    } else {
+                        Ok(42)
+                    }
+                });
+                if mode == 1 {
+                    assert_eq!(result.unwrap_err().to_string(), "injected ACK error");
+                } else {
+                    assert_eq!(result.unwrap(), 42);
+                }
+            }
+            let after = rustix::termios::tcgetattr(std::io::stdin()).unwrap();
+            assert_eq!(before.input_modes, after.input_modes);
+            assert_eq!(before.output_modes, after.output_modes);
+            assert_eq!(before.control_modes, after.control_modes);
+            assert_eq!(before.local_modes, after.local_modes);
+            assert_eq!(before_codes, control_codes());
+            assert_eq!(before.line_discipline, after.line_discipline);
+            assert_eq!(before.input_speed(), after.input_speed());
+            assert_eq!(before.output_speed(), after.output_speed());
+        }
     }
 }

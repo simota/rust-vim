@@ -2,7 +2,9 @@
 
 ## 現在
 
-最新の追加修正（基点4debc3d）: 起動質問中のresize後、初期poll完了時に実端末サイズを再取得し、通常画面のEditor/Frameへ反映する。縮小・拡大・縮小→拡大・縮小→元サイズをempty/edit後の8条件でNativeと比較し全一致。全8gate/1904Rust/失敗0/ignore0、tracked/untracked860source SHA不変を確認済み。gate後の新8/既存36/通常resize7/ACK resize13も全比較成功。原本/source/runtimeは/tmp/rust-vim-startup-resize-4debc3dへ保存する。
+最新の追加修正（基点4f80eb7）: 起動確認のcanonical VEOFをrecord単位で処理し、空VEOFの継続と改行なし受諾のraw ACKを実装。確認付きLoadの報告をExisting/Newの型付き所有値で受け取り、同期missing完了の前に応答状態を準備する。新16 Native比較・隔離2と既存3のRoot回帰、全8gate/1906Rust/失敗0/ignore0、source861 SHA不変が成功。gate後の16/既存36/resize8/FIFO1も全比較成功し、元36/8の全比較fieldも不変。原本/失敗source/runtime/Native ui.cとSHAは/tmp/rust-vim-startup-eof-4f80eb7へ保存する。全goal active/PARTIAL。
+
+前段の追加修正（4f80eb7へcommit済み、基点4debc3d）: 起動質問中のresize後、初期poll完了時に実端末サイズを再取得し、通常画面のEditor/Frameへ反映する。縮小・拡大・縮小→拡大・縮小→元サイズをempty/edit後の8条件でNativeと比較し全一致。全8gate/1904Rust/失敗0/ignore0、tracked/untracked860source SHA不変を確認済み。gate後の新8/既存36/通常resize7/ACK resize13も全比較成功。原本/source/runtimeは/tmp/rust-vim-startup-resize-4debc3dへ保存する。
 
 前段の追加実装（4debc3dへcommit済み、基点28789a2）: 読込報告＋長い質問の複数行合成を実装し、Viewの既存本文layoutとNative初期blank cacheの差分出力を共有した。番号欄/Tab/先頭・内部・次行空白のcost対照を加えた36の全比較が成功。全8gate/1904Rust/失敗0/ignore0、tracked859file SHA不変を確認済み。原本/source/runtimeは/tmp/rust-vim-startup-report-question-28789a2へ保存。gate後の最終36/FIFO1/通常35/生成40も全比較成功。
 
@@ -10,7 +12,7 @@
 
 最新gate後の起動確認24＋FIFO割込み1＋通常起動35のNative全field比較、設定起動11が成功。保存原本・source・runtimeとSHAは/tmp/rust-vim-startup-confirm-width-99a800e、前段の初期端末red/greenは/tmp/rust-vim-startup-terminal-prototype-99a800eと/tmp/rust-vim-startup-terminal-io-gates-99a800eへ保持する。既存設定内生成40条件も全比較成功。
 
-未完了: 初期本文の制御文字・長い本文折返しと報告/質問の全組合せ、resize/EOF/その他ACK/他Effect、部分読込/既読込bufferの取消とworker自体の停止、readonly/W10/undo失敗のNative直接比較・codec/回復全組合せ。最新全29差分群・clean clone CI/release性能/fuzz、M3-M5と全goalは未達。今回成功を未検証の範囲へ広げず、人待ちへ移さない。
+未完了: 初期本文の制御文字・長い本文折返しと報告/質問の全組合せ、resize/EOFと後続Source・ACK・signalの交差、永続EOFのNative終了診断/回復、余剰応答byte・単独非Enter ACK・他Effect、部分読込/既読込bufferの取消とworker自体の停止、readonly/W10/undo失敗のNative直接比較・codec/回復全組合せ。最新全29差分群・clean clone CI/release性能/fuzz、M3-M5と全goalは未達。今回成功を未検証の範囲へ広げず、人待ちへ移さない。
 
 ### 前段（99a800e commitおよび初期端末の途中時点）
 
@@ -5509,3 +5511,26 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 
 - 最終8/69301・既存36/32121・通常resize7/27377・ACK resize13/81548をすべて同handle terminal0回収し、全Native/Main比較成功。元4debc3dの36 goldenのNative/Main全比較fieldとfixtureラベル/設定/入力/期待byteも不変。red4/fixed4/expanded8/final8/既存36は各観測のruntime SHAを保存実体へ直接照合、通常7/ACK13はSHA fieldがないため、実行前後の同SHAと再buildなしの窓に対応付ける。audit.jsonはPARTIAL_STARTUP_RESIZE/errors=[]、最終4群の原本JSON/log/meta12fileをfinal-pty-results.jsonから参照する。gate後のsource860の変更は進捗とチェックリスト2文書だけで、他858はSHA不変。
 - 追加したチェック項目は初期確認後の寸法再取得と検証した8条件に限定し、resize全体は閉じない。後続質問・ACK/割込みとの交差、EOF/制御文字・本文折返し、他Effect/I/O段階と最新全29差分群/clean clone CI/性能/fuzz・M3-M5/全goalは未完了。次は初期確認のEOFと、resize後も設定が続く場合の境界を検証する。
+
+### 起動確認のcanonical EOF（基点4f80eb7）
+
+- 前turnはresize後の通常画面を4f80eb7へcommitし、1904Rust/全8gate・8/36/通常7/ACK13と元36 golden不変を確定した進捗あり。Native ui.c::fill_input_bufは空readを最大100回繰り返し、1回のcanonical VEOFを永続EOFと扱わない。empty/edit読込後×空Ctrl-D/y+Ctrl-Dの独立4条件を作り、同じ後続byte（y+CR/CR）を送り、EOF直後の画面/終了/canonical/echoも比較した。実行前source/runtime/screenとobserverを/tmp/rust-vim-startup-eof-4f80eb7へ保存。eof-red28116は同handle terminal1、空EOF2はRoot exit1/Native待機、回答EOF2はNativeがrawのACKへ進みRootだけcanonical回答待機の有効redだった。
+- Linux canonicalの最大4096 byte recordを一回で取得し、改行あり/なしを区別する。空readはNativeと同じ上限100で継続する。改行なしの受諾は初期ACKを所有し、通常画面/alternate screenへ移る前にraw入力だけを有効にし、cooked既存表示の上へ読込報告とACKを出す。既存非空ACKのdecoder/Startup経路を共有。build13954を同handle terminal0、fixed57770は同handle terminal1、空EOF2/読込済み回答EOF1は全一致、未読込回答EOF1だけafter_eofの読込報告/1行scrollが不足した（全4一致予測はmiss）。first-sourceと実binary/失敗rawを保持する。
+- 読込再開のfinish_startup_substituteはconfirmation taskの報告を表示抑制していた。準備済み確認の報告をEngineからtakeできる所有値として残し、Root StartupがEOF ACKを必要とする場合だけ受け取る。元の通常表示抑制・warning所有は維持する。raw入力guardは成功/エラー双方で復元し、復元自体のエラーも呼出側へ返す。予測は未読込回答EOFのreport/scrollが一致し元4全比較成功となること。
+
+- report-build15309とreport-fixed21767をともに同handle terminal0回収、元4の全比較一致（予測hit）。empty/edit後の空VEOFは継続、改行なし受諾は読込報告/scrollを含むraw ACKへ進み、同じ後続CRから通常画面・保存まで一致した。
+- 回帰へn/q/a/lのEOF回答8と空VEOF×3の2を追加し、元4を前置にした14条件をrepoへ保存、CIへ追加。永続FD EOFが有限で返ることとSource tail未実行、隔離PTYでwith_raw_inputの成功/エラー/panic後に端末全flag/control code/速度/line disciplineが復元される2 Rust回帰を追加した。初回unitはSpecialCodesにPartialEqがないAPI誤用でcompile101、実行失敗のredとは数えない。失敗source/logをfailed-unit-sourceへ保存し、libc tcgetattrのc_cc全配列を直接比較して検証範囲を保った。unit-fixed41719を同handle terminal0回収、新2＋既存3の5成功/失敗0/ignore0、実test binaryをtested-root-unitへ保存。
+
+- expanded-build32421を同handle terminal0回収し、source/runtime/screenをexpanded-sourceへ保存。expanded88902は同handle terminal1、新14のうち12一致、empty n/qの2だけafter_eofの不要なread report/1行scrollが有効差。Native rawでn/qはACKのみ、a/lは受諾済み置換に伴うread report＋ACKを確認した。一般のopening_file報告までEOF ACKへ捕捉していたことが原因。新しい確認付きLoad専用の所有reportだけを使用し、通常起動引数の報告はこのACKへ混ぜない。変更前source/log/runtimeはskip-report-beforeとexpanded-sourceへ保持する。予測はn/qの2差解消と新14全比較一致。
+
+- skip-build78559とskip-fixed28856を同handle terminal0回収、新14全比較一致（予測hit）。n/qの報告抑制、a/l受諾、空VEOF×3、EOF直後のraw/canonical/echo・画面と最終保存が一致した。同期missing_startup_fileはStartup.handle内で読込完了まで進むため、EOF ACK状態が受諾後に設定される現実装でreportを落とす可能性をcodeで確認。元14を前置に、元fileが存在しない空EOF/回答EOFの2をmissing-probe.pyへ追加し、先にNative/Main差を測定する。新16実行中もruntime/source/observerを固定する。
+
+- missing-red74236を同handle terminal1回収、前置14とmissing空EOFは一致、missing回答EOFだけafter_eofの[New]報告/scrollが不足する有効red。同期missing完了が回答処理の中で走り、EOF ACK flagの設定前に専用reportをtakeして破棄していたことを確認。回答recordのnewline属性をEngine入力前にStartupへ準備し、report受信を同期/非同期で共通化する。中断はこの応答待ち状態を破棄する。元14＋missing2の16を永久observerへ反映。予測はmissing回答EOFの1差解消と新16の全比較一致。
+
+- sync-build26184を同handle terminal0回収、sync-fixed74009は同handle terminal1。元15は一致、missing回答EOFではreport受渡しとscrollは直ったがrow22に[New]文字を残す1差が判明した。Native rawは[New]を印字→CR/消去→空行scroll→ACKで、既存fileのreport保持とは異なる。同じmissing条件の2回の失敗を受け、追加retryはせずrawとmetadata分岐を診断し、単なるreport欠落と新規fileの消去規則を分けた。同期応答前準備は保持し、Engineの所有reportをExisting/Newの型付き値にして文字列末尾判定を避ける。Root/TUIがNewだけを消去してscrollする。予測は残るrow22差解消と元16全比較一致。変更前source/runtime/rawはnew-report-before/sync-sourceへ保存。
+
+- new-report-build41551とnew-report-fixed1021を同handle terminal0回収。新16の全比較一致（予測hit）、全Root観測SHAをnew-report-sourceに保存した元runtime実体へ照合した。loading.rsの型追加前sourceは今回直前copyではなく、前phaseの実保存物/tmp/rust-vim-startup-resize-4debc3d/gates/sourceから基点4f80eb7と同SHAを確認してbefore-reportへ保存し、loading-origin.jsonへ出所を明示した。Native ui.cの100空read規則、canonical record/EOF ACK/Existing-Newの表示所有を設計書へ反映する。全sourceを固定して8gateへ進む。永続EOFのNative終了診断/回復、単独の非Enter ACK、EOFとsignal/resize・後続Sourceの交差、全codec/warning/他Effect等と全goalは未完了。
+
+- eof-all-gates2812を同handle terminal0回収、全8gate/1906Rust/失敗0/ignore0とsource861 SHA不変を確定。gates/results.jsonへlog/meta/debug/release/screen/全feature Root unit実行物をSHA保存。最終EOF16/81419・既存36/65979・resize8/20083・FIFO1/96571も全て同handle terminal0回収、全Native/Main比較一致。元4f80eb7時点の36/8 goldenのNative/Main全比較fieldとfixtureラベル/設定/入力/期待byteも不変。
+- 失敗/修正の8runは観測runtime SHAを保存した各元binaryへ直接照合し、最終4runもgate保存CLIへ直接照合。audit.jsonはPARTIAL_STARTUP_CANONICAL_EOF/errors=[]、全861 source不変を監査した。最終原本JSON/log/meta12fileと実行物はfinal-pty-results.jsonから参照する。最初のunit compile失敗、4/14/16の各有効差と段階別source/observer/runtimeを成功へ置き換えず保持する。Source/Core/EngineにI/Oは追加せず、既存CI呼出しを維持し、新16を追加した。
+- 検証済みの一時的VEOFと受諾後ACKだけをチェックリストへ記録する。永続EOFのNative終了診断/回復・余剰応答byte・単独非Enter ACK・EOFとsignal/resize/後続Source・全codec/warning/他Effect等、最新全29差分群/clean clone CI/性能/fuzzとM3-M5/全goalは未完了。次は非Enter ACKとEOF後の設定継続・終了の境界を検証する。
