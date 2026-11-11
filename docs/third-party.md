@@ -91,3 +91,9 @@ Visual小文字化の消費byte数・ASCII先頭byte書換とUTF8置換の区別
 Home/End群のモード別動作は固定Vim 8.2.3995のsrc/normal.cのnv_home/nv_end/nv_goto、src/edit.cのins_home/ins_end/start_arrow_common、src/ex_getln.cのHome/EndおよびCtrl-B/E、src/ops.cのprep_redo呼出しを参照する。未マップキーの識別子と残modifierを保持してRustの既存motion/insert/command-lineへ適応し、元ライセンスを `licenses/Vim.txt` に保持する。
 
 mapのraw名に含む>の字句境界とT-修飾は、固定Vim 8.2.3995のmaparg/str2listと実PTYから検証した。setのoption-value境界を維持し、mappingはキー名の実際の閉じ括弧を使う。T-の記録バイト16をEx/Rootへ適用し、Nativeと同じ生register byteを保持する。
+
+作業中の文字modifierの主表現/簡約表現は固定Vim 8.2.3995のsrc/misc2.cのextract_modifiers/find_special_keyと、Native maparg/str2list/raw register bytesを参照する。Key::Modifiedは残るmodifierとUnicode文字を保持し、macroのNative modifier prefixへ接続する。raw mapping先行順序は同版src/getchar.cのhandle_mappingを参照し、Rootへの適応は未完了。元ライセンスはlicenses/Vim.txtへ保持する。
+
+raw termcode候補の保持とtimeout差は固定Vim 8.2.3995のsrc/getchar.cのhandle_mapping、src/term.cのput_string_in_typebufを参照してRustのInputQueue/Typeaheadへ適応した。定義中のraw列のreplace_termcodesと、物理文字のcheck_simplify_modifier/merge_modifyOtherKeysへの適応は未完了で先行回帰を保持する。元ライセンスはlicenses/Vim.txtへ保持する。
+
+定義時raw置換は同3995のsrc/misc2.c/find_term_bykeys・replace_termcodesを、受信文字の遅延簡約はsrc/getchar.c/check_simplify_modifier・merge_modifyOtherKeysを参照し、RustのEx parser/InputQueueへ適応した。前段で未完了としたこの2経路は回帰と実PTYで確認済み。部分到着/生成termcode等は引き続き未完了である。元ライセンスはlicenses/Vim.txtへ保持する。

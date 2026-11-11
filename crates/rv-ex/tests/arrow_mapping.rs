@@ -97,3 +97,104 @@ fn meta_mapping_uses_the_native_recorded_modifier_byte() {
         &[128, 252, 16, 128, 107, 49]
     );
 }
+
+#[test]
+fn shifted_letters_and_numeric_char_names_resolve_in_mappings() {
+    for name in ["S-a", "S-A", "S-Char-97", "Char-65"] {
+        let mut e = Editor::with_text("abc".into()).with_ex_handler(Rc::new(rv_ex::Executor));
+        e.execute_ex(&format!("nnoremap <{name}> x"));
+        e.handle(Event::Key(Key::Char('A')));
+        assert_eq!(e.buffer().text(), "bc", "{name}");
+    }
+}
+
+#[test]
+fn modified_characters_preserve_mapping_reports_and_literal_del_identity() {
+    for name in ["S-Space", "S-λ", "T-a", "C-S-λ", "M-S-λ"] {
+        let mut e = Editor::default().with_ex_handler(Rc::new(rv_ex::Executor));
+        e.execute_ex(&format!("nmap <{name}> x"));
+        e.execute_ex(&format!("nmap <{name}>"));
+        assert!(
+            e.message().unwrap().contains(&format!("<{name}>")),
+            "{name}: {:?}",
+            e.message()
+        );
+    }
+    for (key, expected) in [
+        (Key::Backspace, "bcdef"),
+        (Key::from_character('?', 4, true), "cdef"),
+    ] {
+        let mut e = Editor::with_text("abcdef".into()).with_ex_handler(Rc::new(rv_ex::Executor));
+        e.execute_ex("nnoremap <BS> x");
+        e.execute_ex("nnoremap <C-?> 2x");
+        e.handle(Event::Key(key));
+        assert_eq!(e.buffer().text(), expected);
+    }
+}
+
+#[test]
+fn raw_terminal_strings_in_mapping_definitions_share_the_named_key() {
+    let mut e = Editor::with_text("abcdef".into()).with_ex_handler(Rc::new(rv_ex::Executor));
+    e.execute_ex("set t_kl=al");
+    e.execute_ex("nnoremap al x");
+    e.execute_ex("nnoremap <Left> 2x");
+    e.handle(Event::TerminalInput {
+        raw: vec![Key::Char('a'), Key::Char('l')],
+        key: Key::Left,
+    });
+    assert_eq!(e.buffer().text(), "cdef");
+}
+
+#[test]
+fn raw_termcodes_replace_only_the_unquoted_remaining_suffix_on_both_sides() {
+    let cases = [
+        ("al", vec![Key::Left]),
+        ("alx", vec![Key::Char('a'), Key::Char('l'), Key::Char('x')]),
+        ("xal", vec![Key::Char('x'), Key::Left]),
+        ("alal", vec![Key::Char('a'), Key::Char('l'), Key::Left]),
+        ("\x16al", vec![Key::Char('a'), Key::Char('l')]),
+        ("a\x16l", vec![Key::Char('a'), Key::Char('l')]),
+        ("<lt>al", vec![Key::Char('<'), Key::Left]),
+        ("<Left>al", vec![Key::Left, Key::Left]),
+        ("\x7f", vec![Key::Backspace]),
+        ("x\x7f", vec![Key::Char('x'), Key::Backspace]),
+    ];
+    for (text, expected) in cases {
+        for lhs in [true, false] {
+            let mut e = Editor::default().with_ex_handler(Rc::new(rv_ex::Executor));
+            e.execute_ex("set t_kl=al t_kb=\x7f");
+            e.execute_ex(&if lhs {
+                format!("nnoremap {text} x")
+            } else {
+                format!("nnoremap Q {text}")
+            });
+            let definitions = e.mapping_definitions(rv_engine::MappingMode::Normal);
+            assert_eq!(definitions.len(), 1, "{text:?}/{lhs}");
+            assert_eq!(
+                if lhs {
+                    &definitions[0].0
+                } else {
+                    &definitions[0].1
+                },
+                &expected,
+                "{text:?}/{lhs}"
+            );
+        }
+    }
+}
+
+#[test]
+fn received_shift_control_a_uses_the_native_command_line_fallback_name() {
+    let mut e = Editor::with_text("abc def\nnext".into()).with_ex_handler(Rc::new(rv_ex::Executor));
+    e.execute_ex("cnoremap <C-S-a> x");
+    for c in ":s/a/".chars() {
+        e.handle(Event::Key(Key::Char(c)));
+    }
+    e.handle(Event::TerminalInput {
+        raw: vec![Key::Escape, Key::Char('X')],
+        key: Key::received_character('a', 6),
+    });
+    e.handle(Event::Key(Key::Char('/')));
+    e.handle(Event::Key(Key::Enter));
+    assert_eq!(e.buffer().text(), "<C-S-A>bc def\nnext");
+}

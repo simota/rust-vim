@@ -280,7 +280,7 @@ impl Parser {
                 return self.target(Target::Motion(Motion::WordForwardBig));
             }
             Key::Enter => '\r',
-            Key::Char(c) | Key::Control(c) => c,
+            Key::Char(c) | Key::Control(c) | Key::Modified { character: c, .. } => c,
             Key::Alt(c) if !c.is_ascii() => c,
             _ => return Parse::Invalid,
         };

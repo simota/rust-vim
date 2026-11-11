@@ -41,7 +41,7 @@ fn key_width(key: Key) -> usize {
         Key::Alt(c) if c.is_ascii() => bytes(char::from(c as u8 | 0x80)),
         Key::Alt(c) => 3 + bytes(c),
         Key::Control(c) if c.is_ascii() => bytes(char::from(c as u8 & 0x1f)),
-        Key::Control(c) => 3 + bytes(c),
+        Key::Control(c) | Key::Modified { character: c, .. } => 3 + bytes(c),
     }
 }
 const MAP_LEN: usize = 50;
@@ -61,6 +61,42 @@ impl Typeahead {
     pub(crate) fn observe(&mut self, events: Vec<InputBufferEvent>, queued: usize) {
         for event in events {
             match event {
+                InputBufferEvent::MergeModifier { input, key } => {
+                    let before = self.take_width(input.source);
+                    if before == 0 {
+                        continue;
+                    }
+                    let after = key_width(key);
+                    self.replace_width(before, after, queued);
+                    if input.source == KeySource::Typed {
+                        self.delivered.push_front(after);
+                    } else {
+                        self.generated.push_front(Generated {
+                            source: input.source,
+                            widths: vec![after],
+                            index: 0,
+                            count: 1,
+                        });
+                    }
+                }
+
+                InputBufferEvent::SplitTerminal(keys) => {
+                    if self.delivered.pop_back().is_some() {
+                        self.delivered.extend(keys.into_iter().map(key_width));
+                    }
+                }
+                InputBufferEvent::NormalizeTerminal { count, key } => {
+                    let before: usize = (0..count)
+                        .map(|_| self.delivered.pop_front().unwrap_or(0))
+                        .sum();
+                    if before == 0 {
+                        continue;
+                    }
+                    let after = key_width(key);
+                    self.replace_width(before, after, queued);
+                    self.delivered.push_front(after);
+                }
+
                 InputBufferEvent::Consume(input) => {
                     let width = self.take_width(input.source);
                     self.consume_key(width);
@@ -85,6 +121,19 @@ impl Typeahead {
                     self.offset += width;
                 }
             }
+        }
+    }
+    fn replace_width(&mut self, before: usize, after: usize, queued: usize) {
+        if after > before {
+            let extra = after - before;
+            if self.offset >= extra {
+                self.offset -= extra;
+            } else {
+                self.offset = MAP_LEN + 4;
+                self.capacity = queued + self.pending() + before + extra + 5 * (MAP_LEN + 4);
+            }
+        } else {
+            self.consume(before - after);
         }
     }
     fn take_width(&mut self, source: KeySource) -> usize {
@@ -329,5 +378,47 @@ mod observation_tests {
         );
         assert_eq!(large.generated.len(), 1);
         assert_eq!(large.pending(), u32::MAX as usize);
+    }
+}
+
+#[cfg(test)]
+mod terminal_conversion_tests {
+    use super::*;
+    use rv_engine::QueuedKey;
+    #[test]
+    fn conversion_expands_only_the_selected_delivered_slice() {
+        let mut state = Typeahead::default();
+        state.delivered(1);
+        state.delivered(2);
+        state.observe(
+            vec![InputBufferEvent::SplitTerminal(vec![
+                Key::Char('a'),
+                Key::Char('b'),
+            ])],
+            0,
+        );
+        assert_eq!(
+            state.delivered.iter().copied().collect::<Vec<_>>(),
+            vec![1, 1, 1]
+        );
+        state.observe(
+            vec![InputBufferEvent::Consume(QueuedKey::typed(Key::Char('x')))],
+            0,
+        );
+        state.observe(
+            vec![InputBufferEvent::NormalizeTerminal {
+                count: 2,
+                key: Key::Left,
+            }],
+            0,
+        );
+        assert_eq!(state.delivered.iter().copied().collect::<Vec<_>>(), vec![3]);
+        assert_eq!(state.offset, 54);
+        state.observe(
+            vec![InputBufferEvent::Consume(QueuedKey::typed(Key::Left))],
+            0,
+        );
+        assert_eq!(state.offset, 57);
+        assert_eq!(state.pending(), 0);
     }
 }

@@ -40,9 +40,12 @@ fn explicit_alt_and_pending_setting_removal_use_the_actual_code_table() {
     assert!(input.timer(&mut editor).is_none());
     assert_eq!(
         input.pop(),
-        Some(DecodedInput::Termcode {
-            name: [242, 248],
-            modifiers: KeyModifiers::NONE
+        Some(DecodedInput::RawTermcode {
+            bytes: b"\x1bx".to_vec(),
+            decoded: Box::new(DecodedInput::Termcode {
+                name: [242, 248],
+                modifiers: KeyModifiers::NONE
+            })
         })
     );
     assert!(!input.expire(id));

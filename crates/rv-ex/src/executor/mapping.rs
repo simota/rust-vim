@@ -64,7 +64,6 @@ fn key(c: char) -> Key {
     match c {
         '\r' => Key::Enter,
         '\x1b' => Key::Escape,
-        '\x7f' => Key::Backspace,
         _ => Key::Char(c),
     }
 }
@@ -105,11 +104,11 @@ fn keys(editor: &mut Editor, text: &str, simplify: bool) -> Result<Vec<Key>, Str
                     _ if lower.starts_with("c-") && name[2..].chars().count() == 1 => {
                         let c = name[2..].chars().next().unwrap();
                         if simplify && (c.is_ascii_alphabetic() || ('?'..='_').contains(&c)) {
-                            Some(key(if c == '?' {
-                                '\x7f'
+                            Some(if c == '?' {
+                                Key::Char('\x7f')
                             } else {
-                                ((c.to_ascii_uppercase() as u8) & 0x1f) as char
-                            }))
+                                key(((c.to_ascii_uppercase() as u8) & 0x1f) as char)
+                            })
                         } else {
                             Some(Key::Control(c.to_ascii_uppercase()))
                         }
@@ -124,7 +123,7 @@ fn keys(editor: &mut Editor, text: &str, simplify: bool) -> Result<Vec<Key>, Str
                             Key::Alt(c)
                         })
                     }
-                    _ => crate::options::mapping_special_key(editor, name),
+                    _ => crate::options::mapping_special_key(editor, name, simplify),
                 };
                 if let Some(key) = special {
                     out.push(key);
@@ -152,6 +151,23 @@ fn keys(editor: &mut Editor, text: &str, simplify: bool) -> Result<Vec<Key>, Str
                 }
             }
         }
+        let raw = &text[text.len() - chars.as_str().len() - c.len_utf8()..];
+        if let Some((name, _)) = editor
+            .effective_terminal_codes()
+            .filter(|(_, bytes)| !bytes.is_empty() && *bytes == raw.as_bytes())
+            .min_by_key(|(name, _)| *name)
+        {
+            out.push(match &name {
+                b"kb" => Key::Backspace,
+                b"kl" => Key::Left,
+                b"kr" => Key::Right,
+                b"ku" => Key::Up,
+                b"kd" => Key::Down,
+                [255, 88] => Key::Char('\0'),
+                _ => Key::Special { name, modifiers: 0 },
+            });
+            break;
+        }
         out.push(key(c));
     }
     Ok(out)
@@ -171,6 +187,36 @@ fn display(keys: &[Key]) -> String {
             Key::Down => "<Down>".into(),
             Key::Special { name, modifiers } => {
                 crate::options::display_special_key(*name, *modifiers)
+            }
+            Key::Modified {
+                character,
+                modifiers,
+            } => {
+                let mut prefix = String::new();
+                for (bit, name) in [(8, "M-"), (16, "T-"), (4, "C-"), (2, "S-")] {
+                    if modifiers & bit != 0 {
+                        prefix.push_str(name);
+                    }
+                }
+                match modifiers & 96 {
+                    32 => prefix.push_str("2-"),
+                    64 => prefix.push_str("3-"),
+                    96 => prefix.push_str("4-"),
+                    _ => {}
+                }
+                let name = match *character {
+                    ' ' => "Space".into(),
+                    '\t' => "Tab".into(),
+                    '\n' => "NL".into(),
+                    '\r' => "CR".into(),
+                    '\x1b' => "Esc".into(),
+                    '<' => "lt".into(),
+                    '\\' => "Bslash".into(),
+                    '|' => "Bar".into(),
+                    c if c.is_ascii_control() => format!("C-{}", char::from(c as u8 ^ 64)),
+                    c => c.to_string(),
+                };
+                format!("<{prefix}{name}>")
             }
             Key::Alt(c) => format!("<M-{c}>"),
             Key::Control(c) => format!("<C-{c}>"),

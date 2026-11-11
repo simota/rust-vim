@@ -439,6 +439,18 @@ fn main() -> io::Result<()> {
         .map(|keys| serde_json::from_value(keys.clone()))
         .transpose()?
         .unwrap_or_default();
+    let modified_keys: std::collections::BTreeMap<usize, (char, u8)> = program
+        .as_ref()
+        .and_then(|input| input.get("modified_keys"))
+        .map(|keys| serde_json::from_value(keys.clone()))
+        .transpose()?
+        .unwrap_or_default();
+    let received_character_keys: std::collections::BTreeMap<usize, (char, u8)> = program
+        .as_ref()
+        .and_then(|input| input.get("received_character_keys"))
+        .map(|keys| serde_json::from_value(keys.clone()))
+        .transpose()?
+        .unwrap_or_default();
     for (index, c) in keys.chars().enumerate() {
         driver.advance(&mut editor, key_delay);
         if let Some(steps) = &time_steps {
@@ -460,7 +472,30 @@ fn main() -> io::Result<()> {
             .map_or(typed, |&(name, modifiers)| {
                 Key::from_terminal_code(name, modifiers)
             });
-        let effects = editor.handle(Event::Key(typed));
+        let typed = modified_keys
+            .get(&index)
+            .map_or(typed, |&(character, modifiers)| {
+                Key::from_character(character, modifiers, true)
+            });
+        let typed = received_character_keys
+            .get(&index)
+            .map_or(typed, |&(character, modifiers)| {
+                Key::received_character(character, modifiers)
+            });
+        let event = if c == '\x7f'
+            && physical_keys
+            && !terminal_keys.contains_key(&index)
+            && !modified_keys.contains_key(&index)
+            && !received_character_keys.contains_key(&index)
+        {
+            Event::TerminalInput {
+                raw: vec![Key::Char(c)],
+                key: typed,
+            }
+        } else {
+            Event::Key(typed)
+        };
+        let effects = editor.handle(event);
         driver.deliver(&mut editor, effects);
     }
     driver.advance(&mut editor, finish_wait);

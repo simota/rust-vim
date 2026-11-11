@@ -34,3 +34,22 @@ fn named_and_protocol_keys_use_normalized_native_widths() {
     assert_eq!(decoder.expire().len(), 4);
     assert_eq!(decoder.take_native_widths(), [1, 1, 1, 1]);
 }
+
+#[test]
+fn raw_termcode_staging_preserves_bytes_and_defers_expansion_width() {
+    let mut decoder = InputDecoder::native_utf8();
+    decoder.preserve_raw_termcodes();
+    decoder.set_named_codes([(*b"kb", b"\x7f".as_slice())]);
+    let output = decoder.push(b"\x7f");
+    assert_eq!(
+        output,
+        vec![DecodedInput::RawTermcode {
+            bytes: vec![127],
+            decoded: Box::new(DecodedInput::Termcode {
+                name: *b"kb",
+                modifiers: rv_tui::KeyModifiers::NONE
+            }),
+        }]
+    );
+    assert_eq!(decoder.take_native_widths(), vec![1]);
+}

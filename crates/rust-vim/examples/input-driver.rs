@@ -3,6 +3,7 @@ use serde_json::{Value, json};
 use std::io::Read;
 fn observed(input: DecodedInput) -> Value {
     let key = match input {
+        DecodedInput::RawTermcode { decoded, .. } => return observed(*decoded),
         DecodedInput::Key(key) => key,
         DecodedInput::InvalidByte(byte) => return json!({"raw": byte}),
         DecodedInput::Termcode { name, modifiers } => {

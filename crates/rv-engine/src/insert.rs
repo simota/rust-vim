@@ -157,7 +157,7 @@ impl Editor {
             return;
         }
         let key = match key {
-            Key::Control(c) => Key::Char(c),
+            Key::Control(c) | Key::Modified { character: c, .. } => Key::Char(c),
             Key::Alt(c) => Key::Char(if c.is_ascii() {
                 char::from(c as u8 | 0x80)
             } else {
@@ -287,6 +287,7 @@ impl Editor {
             Key::Char(_)
             | Key::Alt(_)
             | Key::Control(_)
+            | Key::Modified { .. }
             | Key::Left
             | Key::Right
             | Key::Up

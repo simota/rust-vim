@@ -60,6 +60,14 @@ impl Editor {
             .map(|(name, bytes)| (*name, bytes.as_slice()))
     }
 
+    pub fn effective_terminal_codes(&self) -> impl Iterator<Item = ([u8; 2], &[u8])> {
+        self.initial_terminal_codes
+            .iter()
+            .filter(|(name, _)| !self.terminal_codes.contains_key(*name))
+            .chain(self.terminal_codes.iter())
+            .map(|(name, bytes)| (*name, bytes.as_slice()))
+    }
+
     pub fn terminal_input_timeout(&self) -> Option<Duration> {
         let enabled = ["timeout", "ttimeout"]
             .into_iter()

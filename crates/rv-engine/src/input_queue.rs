@@ -1,4 +1,4 @@
-use crate::{KeySource, QueuedKey};
+use crate::{Key, KeySource, QueuedKey};
 use std::collections::VecDeque;
 
 pub(super) enum InputAction {
@@ -7,6 +7,7 @@ pub(super) enum InputAction {
 }
 
 struct Segment {
+    termcode: Option<Key>,
     action: Option<InputAction>,
     keys: Vec<QueuedKey>,
     next: usize,
@@ -19,6 +20,7 @@ pub(super) struct InputQueue(VecDeque<Segment>);
 impl InputQueue {
     pub(super) fn prepend_action(&mut self, action: InputAction) {
         self.0.push_front(Segment {
+            termcode: None,
             action: Some(action),
             keys: Vec::new(),
             next: 0,
@@ -48,6 +50,7 @@ impl InputQueue {
     ) {
         if !keys.is_empty() && repetitions > 0 {
             self.0.push_front(Segment {
+                termcode: None,
                 action: None,
                 keys,
                 next: 0,
@@ -86,6 +89,7 @@ impl InputQueue {
     pub(super) fn extend(&mut self, keys: Vec<QueuedKey>) {
         if !keys.is_empty() {
             self.0.push_back(Segment {
+                termcode: None,
                 action: None,
                 keys,
                 next: 0,
@@ -94,6 +98,60 @@ impl InputQueue {
                 silent: false,
             });
         }
+    }
+    pub(super) fn push_terminal(&mut self, raw: Vec<Key>, key: Key) {
+        if raw.is_empty() {
+            self.push_back(QueuedKey::typed(key));
+            return;
+        }
+        self.0.push_back(Segment {
+            termcode: Some(key),
+            action: None,
+            keys: raw.into_iter().map(QueuedKey::typed).collect(),
+            next: 0,
+            repetitions: 1,
+            preparing: 0,
+            silent: false,
+        });
+    }
+    pub(super) fn convert_terminal_front(
+        &mut self,
+        confirming: bool,
+        paging: bool,
+    ) -> Option<(usize, Key)> {
+        let index = if paging {
+            self.message_response_position()?.0
+        } else if confirming {
+            let index = self
+                .0
+                .iter()
+                .position(|segment| !matches!(segment.action, Some(InputAction::GlobalStep)))?;
+            if self.0[index].action.is_some() {
+                return None;
+            }
+            index
+        } else {
+            0
+        };
+        let segment = self.0.get_mut(index)?;
+        let key = segment.termcode.take()?;
+        if segment.next != 0 {
+            return None;
+        }
+        let count = segment.keys.len();
+        segment.keys = vec![QueuedKey::typed(key)];
+        Some((count, key))
+    }
+    pub(super) fn merge_modifier_front(&mut self, remap: bool) -> Option<(QueuedKey, Key)> {
+        let segment = self.0.front_mut()?;
+        let input = segment.keys.get_mut(segment.next)?;
+        if input.source != KeySource::Typed && (!input.remap || !remap) {
+            return None;
+        }
+        let key = input.key.merge_character_modifier()?;
+        let before = *input;
+        input.key = key;
+        Some((before, key))
     }
     pub(super) fn push_back(&mut self, key: QueuedKey) {
         self.extend(vec![key]);
@@ -163,6 +221,7 @@ impl InputQueue {
         let mut add = |keys: Vec<QueuedKey>, repetitions| {
             if !keys.is_empty() && repetitions > 0 {
                 remaining.push_back(Segment {
+                    termcode: None,
                     action: None,
                     keys,
                     next: 0,

@@ -287,8 +287,12 @@ pub(super) fn execute_set(
 pub(crate) fn mapping_key_name(text: &str) -> Option<(&str, &str)> {
     terminal_codes::mapping_name(text)
 }
-pub(crate) fn mapping_special_key(editor: &mut Editor, name: &str) -> Option<rv_engine::Key> {
-    terminal_codes::mapping_special(editor, name)
+pub(crate) fn mapping_special_key(
+    editor: &mut Editor,
+    name: &str,
+    simplify: bool,
+) -> Option<rv_engine::Key> {
+    terminal_codes::mapping_special(editor, name, simplify)
 }
 pub(crate) fn display_special_key(name: [u8; 2], modifiers: u8) -> String {
     terminal_codes::display_special(name, modifiers)

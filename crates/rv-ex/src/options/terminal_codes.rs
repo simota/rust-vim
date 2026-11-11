@@ -313,7 +313,11 @@ pub(super) fn mapping_name(text: &str) -> Option<(&str, &str)> {
     Some((&text[1..end - 1], suffix))
 }
 
-pub(super) fn mapping_special(editor: &mut Editor, name: &str) -> Option<rv_engine::Key> {
+pub(super) fn mapping_special(
+    editor: &mut Editor,
+    name: &str,
+    simplify: bool,
+) -> Option<rv_engine::Key> {
     let text = format!("<{name}>");
     let (base, _, modifiers) = bracket(&text, false)?;
     let name = if base.starts_with("t_") && base.len() == 4 {
@@ -327,12 +331,25 @@ pub(super) fn mapping_special(editor: &mut Editor, name: &str) -> Option<rv_engi
         }
         name
     } else {
-        let code = lookup::named(base)?;
+        let code = if base.to_ascii_lowercase().starts_with("char-") {
+            char_number(&base[5..])?
+        } else if modifiers != 0 && base.chars().count() == 1 {
+            base.chars().next()? as i32
+        } else {
+            lookup::named(base)?
+        };
         if code == 9 && modifiers & 2 != 0 {
             return Some(rv_engine::Key::from_terminal_code(*b"kB", modifiers & !2));
         }
         if code >= 0 {
-            return None;
+            if code == 0 {
+                return None;
+            }
+            return Some(rv_engine::Key::from_character(
+                char::from_u32(code as u32)?,
+                modifiers,
+                simplify && !name.starts_with('*'),
+            ));
         }
         let code = code.unsigned_abs();
         [code as u8, (code >> 8) as u8]

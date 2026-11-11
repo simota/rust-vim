@@ -379,6 +379,13 @@ fn normalize_key(code: KeyCode, modifiers: KeyModifiers) -> Option<Key> {
             },
         ));
     }
+    if let KeyCode::Char(c) = code
+        && (modifiers.intersects(KeyModifiers::SHIFT | KeyModifiers::META)
+            || modifiers.contains(KeyModifiers::CONTROL | KeyModifiers::ALT)
+            || ((!c.is_ascii() || c == '?') && modifiers.contains(KeyModifiers::CONTROL)))
+    {
+        return Some(Key::from_character(c, terminal_modifiers(modifiers), true));
+    }
     let alt = modifiers.contains(KeyModifiers::ALT);
     let key = match code {
         KeyCode::Esc => Key::Escape,
@@ -795,28 +802,45 @@ pub fn run(
     }
 }
 
+pub(crate) fn decoded_key(decoded: DecodedInput) -> Option<Key> {
+    match decoded_event(decoded)? {
+        Event::Key(key) | Event::TerminalInput { key, .. } => Some(key),
+        _ => None,
+    }
+}
 pub(crate) fn decoded_event(decoded: DecodedInput) -> Option<Event> {
+    if let DecodedInput::RawTermcode { bytes, decoded } = decoded {
+        let Event::Key(key) = decoded_event(*decoded)? else {
+            unreachable!("terminal candidate")
+        };
+        let raw = match std::str::from_utf8(&bytes) {
+            Ok(text) => text
+                .chars()
+                .map(|c| match c {
+                    '\x1b' => Key::Escape,
+                    '\r' => Key::Enter,
+                    c => Key::Char(c),
+                })
+                .collect(),
+            Err(_) => bytes
+                .into_iter()
+                .map(|byte| match byte {
+                    27 => Key::Escape,
+                    13 => Key::Enter,
+                    byte => Key::Char(char::from(byte)),
+                })
+                .collect(),
+        };
+        return Some(Event::TerminalInput { raw, key });
+    }
     let key = match decoded {
+        DecodedInput::RawTermcode { .. } => unreachable!("unwrapped terminal candidate"),
         DecodedInput::Key(key) => normalize_key(key.code, key.modifiers)?,
         DecodedInput::InvalidByte(byte) => Key::Char(char::from(byte)),
         DecodedInput::Termcode {
             name: [242, byte],
             modifiers,
-        } => {
-            let (c, modifiers) = if byte >= 128 {
-                (char::from(byte & 127), modifiers | KeyModifiers::ALT)
-            } else {
-                (char::from(byte), modifiers)
-            };
-            let code = match c {
-                '\r' => KeyCode::Enter,
-                '\x1b' => KeyCode::Esc,
-                '\x7f' => KeyCode::Backspace,
-                '\t' => KeyCode::Tab,
-                c => KeyCode::Char(c),
-            };
-            normalize_key(code, modifiers)?
-        }
+        } => Key::received_character(char::from(byte), terminal_modifiers(modifiers)),
         DecodedInput::Termcode {
             name: [255, b'X'],
             modifiers,
@@ -1042,8 +1066,8 @@ impl InputReader {
             if let Some((key, width)) = self.state.pop_native() {
                 self.typeahead.consume_key(width);
                 let consumed = matches!(
-                    decoded_event(key),
-                    Some(Event::Key(Key::Enter | Key::Escape | Key::Char(' ')))
+                    decoded_key(key.clone()),
+                    Some(Key::Enter | Key::Escape | Key::Char(' '))
                 );
                 return Ok((!consumed).then_some(key));
             }
@@ -1317,7 +1341,7 @@ mod tests {
         for (c, expected) in [
             ('m', Key::Enter),
             ('[', Key::Escape),
-            ('?', Key::Backspace),
+            ('?', Key::Char('\x7f')),
             ('h', Key::Char('\x08')),
             ('j', Key::Char('\n')),
         ] {
@@ -2110,13 +2134,12 @@ pub(crate) mod raw_packet_queue_tests {
         for _ in 0..6 {
             assert!(reader.read(Some(Duration::ZERO)).unwrap());
         }
-        assert!(matches!(
-            reader.state.pop(),
-            Some(DecodedInput::Termcode {
+        assert!(
+            matches!(reader.state.pop(), Some(DecodedInput::RawTermcode { decoded, .. }) if matches!(*decoded, DecodedInput::Termcode {
                 name: [b'z', b'z'],
                 ..
-            })
-        ));
+            }))
+        );
         assert!(reader.state.pop().is_none());
     }
 }
@@ -2197,7 +2220,20 @@ mod named_arrow_tests {
             input.push(&bytes[..1]);
             assert!(input.pop().is_none());
             input.push(&bytes[1..]);
-            assert_eq!(decoded_event(input.pop().unwrap()), Some(Event::Key(key)));
+            assert_eq!(
+                decoded_event(input.pop().unwrap()),
+                Some(Event::TerminalInput {
+                    raw: bytes
+                        .iter()
+                        .map(|byte| if *byte == 27 {
+                            Key::Escape
+                        } else {
+                            Key::Char(char::from(*byte))
+                        })
+                        .collect(),
+                    key
+                })
+            );
         }
     }
 }

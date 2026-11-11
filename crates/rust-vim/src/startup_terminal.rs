@@ -384,14 +384,12 @@ fn read_acknowledgement_key(
     let mut empty_reads = 0;
     loop {
         while let Some(decoded) = state.peek() {
-            match crate::app::decoded_event(*decoded) {
-                Some(Event::Key(
-                    Key::Enter | Key::Char(' ' | '\n' | '\r' | '\x03') | Key::Control('c'),
-                )) => {
+            match crate::app::decoded_key(decoded.clone()) {
+                Some(Key::Enter | Key::Char(' ' | '\n' | '\r' | '\x03') | Key::Control('c')) => {
                     state.pop();
                     return Ok(state);
                 }
-                Some(Event::Key(Key::Up | Key::Char('b' | 'k' | 'u' | 'g'))) | None => {
+                Some(Key::Up | Key::Char('b' | 'k' | 'u' | 'g')) | None => {
                     state.pop();
                 }
                 Some(_) => return Ok(state),

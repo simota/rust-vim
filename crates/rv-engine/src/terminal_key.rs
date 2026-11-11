@@ -11,6 +11,111 @@ pub fn simplify_terminal_code(name: [u8; 2], modifiers: &mut u8) -> [u8; 2] {
     name
 }
 impl Key {
+    pub fn received_character(character: char, modifiers: u8) -> Self {
+        if modifiers != 0 {
+            return Self::Modified {
+                character,
+                modifiers,
+            };
+        }
+        match character {
+            '\r' => Self::Enter,
+            '\x1b' => Self::Escape,
+            c => Self::Char(c),
+        }
+    }
+    pub(super) fn mapping_identity(self) -> Self {
+        match self {
+            Self::Modified {
+                character,
+                modifiers: 4,
+            } => Self::Control(character),
+            Self::Modified {
+                character,
+                modifiers: 8,
+            } => Self::Alt(character),
+            key => key,
+        }
+    }
+    pub(super) fn merge_character_modifier(self) -> Option<Self> {
+        let (character, mut modifiers) = match self {
+            Self::Modified {
+                character,
+                modifiers,
+            } => (character, modifiers),
+            Self::Control(c) => (c, 4),
+            Self::Alt(c) => (c, 8),
+            _ => return None,
+        };
+        let mut code = character as u32;
+        if modifiers & 4 != 0 {
+            if (96..=127).contains(&code) || (64..=95).contains(&code) {
+                code &= 31;
+            } else if code == u32::from(b'6') {
+                code = 30;
+            }
+            if code != character as u32 {
+                modifiers &= !4;
+            }
+        }
+        if modifiers & 24 != 0 && code <= 127 {
+            code += 128;
+            modifiers &= !24;
+        }
+        (code != character as u32).then(|| {
+            Self::received_character(
+                char::from_u32(code).expect("merged ASCII modifier"),
+                modifiers,
+            )
+        })
+    }
+
+    pub fn from_character(mut character: char, mut modifiers: u8, simplify: bool) -> Self {
+        if character == '\t' && modifiers & 2 != 0 {
+            return Self::from_terminal_code(*b"kB", modifiers & !2);
+        }
+        if modifiers & 2 != 0 && character.is_ascii_alphabetic() {
+            character = character.to_ascii_uppercase();
+            if simplify || matches!(modifiers, 2 | 10 | 18) {
+                modifiers &= !2;
+            }
+        }
+        if modifiers & 4 != 0 && character.is_ascii_alphabetic() {
+            character = character.to_ascii_uppercase();
+        }
+        if simplify
+            && modifiers & 4 != 0
+            && (character.is_ascii_alphabetic() || ('?'..='_').contains(&character))
+        {
+            character = if character == '?' {
+                '\x7f'
+            } else {
+                char::from(character as u8 & 31)
+            };
+            modifiers &= !4;
+            if character == '\0' {
+                return Self::from_terminal_code([255, 88], modifiers);
+            }
+        }
+        if simplify && modifiers & 8 != 0 && character.is_ascii() {
+            character = char::from(character as u8 | 128);
+            modifiers &= !8;
+        }
+        match modifiers {
+            0 => match character {
+                '\r' => Self::Enter,
+                '\x1b' => Self::Escape,
+                _ => Self::Char(character),
+            },
+            4 => Self::Control(character),
+            8 => Self::Alt(character),
+            _ => Self::Modified {
+                character,
+                modifiers,
+            },
+        }
+    }
+
     pub fn from_terminal_code(name: [u8; 2], mut modifiers: u8) -> Self {
         // check_termcode canonicalizes x aliases before folding modifiers.
         let name = match name {

@@ -31,6 +31,7 @@ impl Editor {
                 | Key::Down
                 | Key::Alt(_)
                 | Key::Control(_)
+                | Key::Modified { .. }
                 | Key::Special { .. }
                 | Key::Char('\0' | '\x1b' | '\r' | '\x7f')
         ) {
@@ -54,8 +55,15 @@ impl Editor {
                 recording.keys.push_bytes(&[128, name[0], name[1]]);
             }
             Key::Alt(c) => {
-                recording.keys.push('\x1b');
+                recording.keys.push_bytes(b"\x80\xfc\x08");
                 recording.keys.push(c);
+            }
+            Key::Modified {
+                character,
+                modifiers,
+            } => {
+                recording.keys.push_bytes(&[128, 252, modifiers]);
+                recording.keys.push(character);
             }
             Key::Control(c) => {
                 recording.keys.push_bytes(b"\x80\xfc\x04");
@@ -89,7 +97,7 @@ impl Editor {
     }
     pub(super) fn start_recording(&mut self, key: Key) {
         let key = match key {
-            Key::Control(c) => Key::Char(c),
+            Key::Control(c) | Key::Modified { character: c, .. } => Key::Char(c),
             Key::Alt(c) if !c.is_ascii() => Key::Char(c),
             key => key,
         };
@@ -200,7 +208,7 @@ pub(super) fn decode(
                         6
                     }
                 }
-                Key::Alt(_) => 2,
+                Key::Alt(_) | Key::Modified { .. } => 4,
                 Key::Control(_) => 4,
                 Key::Char(_) => 1,
                 _ => unreachable!("encoded macro key"),

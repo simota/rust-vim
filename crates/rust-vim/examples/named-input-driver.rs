@@ -4,6 +4,7 @@ use serde_json::{Value, json};
 use std::io::Read;
 fn observe(input: DecodedInput) -> Value {
     let chars = match input {
+        DecodedInput::RawTermcode { decoded, .. } => return observe(*decoded),
         DecodedInput::Termcode { name, modifiers } => {
             let mut values = Vec::new();
             let mut mask = 0;

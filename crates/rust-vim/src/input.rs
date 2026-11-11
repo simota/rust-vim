@@ -105,6 +105,7 @@ pub struct InputState {
 impl Default for InputState {
     fn default() -> Self {
         let mut decoder = InputDecoder::native_utf8();
+        decoder.preserve_raw_termcodes();
         for code in INTERRUPT_CODES {
             decoder
                 .bind_fallback(
@@ -355,9 +356,12 @@ mod interrupt_tests {
         input.push(b"\x1b[999~");
         assert_eq!(
             input.pop(),
-            Some(DecodedInput::Termcode {
-                name: *b"zz",
-                modifiers: rv_tui::KeyModifiers::NONE
+            Some(DecodedInput::RawTermcode {
+                bytes: b"\x1b[999~".to_vec(),
+                decoded: Box::new(DecodedInput::Termcode {
+                    name: *b"zz",
+                    modifiers: rv_tui::KeyModifiers::NONE
+                })
             })
         );
     }
@@ -388,13 +392,12 @@ mod escape_preview_tests {
         assert!(!input.expire(id));
         input.push(b"OD");
         assert!(input.escape_preview_visible());
-        assert!(matches!(
-            input.pop(),
-            Some(DecodedInput::Termcode {
+        assert!(
+            matches!(input.pop(), Some(DecodedInput::RawTermcode { decoded, .. }) if matches!(*decoded, DecodedInput::Termcode {
                 name: [b'k', b'l'],
                 ..
-            })
-        ));
+            }))
+        );
         assert!(!input.escape_preview_visible());
         input.timer(&mut editor);
         assert!(!input.expire(full));
@@ -448,13 +451,12 @@ mod escape_preview_cancellation_tests {
         assert!(!input.expire(short));
         assert!(!input.escape_preview_visible());
         input.push(b"D");
-        assert!(matches!(
-            input.pop(),
-            Some(DecodedInput::Termcode {
+        assert!(
+            matches!(input.pop(), Some(DecodedInput::RawTermcode { decoded, .. }) if matches!(*decoded, DecodedInput::Termcode {
                 name: [b'k', b'l'],
                 ..
-            })
-        ));
+            }))
+        );
         input.timer(&mut editor);
         assert!(!input.expire(partial));
         input.push(b"\x1b");
@@ -492,10 +494,13 @@ mod raw_interrupt_protocol_tests {
                 }
                 assert_eq!(
                     input.pop(),
-                    Some(DecodedInput::Key(rv_tui::KeyEvent::new(
-                        rv_tui::KeyCode::Char('\x03'),
-                        rv_tui::KeyModifiers::NONE
-                    ))),
+                    Some(DecodedInput::RawTermcode {
+                        bytes: bytes.to_vec(),
+                        decoded: Box::new(DecodedInput::Key(rv_tui::KeyEvent::new(
+                            rv_tui::KeyCode::Char('\x03'),
+                            rv_tui::KeyModifiers::NONE
+                        )))
+                    }),
                     "{bytes:?}/{bytewise}"
                 );
                 assert_eq!(input.pop(), None);
@@ -632,13 +637,12 @@ mod same_packet_escape_tests {
         input.push(b"OD");
         typed(&mut input, &mut editor, 'i');
         assert!(input.timer(&mut editor).is_none());
-        assert!(matches!(
-            input.pop(),
-            Some(DecodedInput::Termcode {
+        assert!(
+            matches!(input.pop(), Some(DecodedInput::RawTermcode { decoded, .. }) if matches!(*decoded, DecodedInput::Termcode {
                 name: [b'k', b'l'],
                 ..
-            })
-        ));
+            }))
+        );
         assert!(input.timer(&mut editor).is_none());
         assert!(!input.escape_preview_visible());
         assert_eq!(editor.mode(), rv_engine::Mode::Insert);
@@ -667,13 +671,69 @@ mod terminal_profile_tests {
             input.push(packet);
             assert_eq!(
                 input.pop(),
-                Some(DecodedInput::Termcode {
-                    name: *b"ku",
-                    modifiers: rv_tui::KeyModifiers::NONE,
+                Some(DecodedInput::RawTermcode {
+                    bytes: packet.to_vec(),
+                    decoded: Box::new(DecodedInput::Termcode {
+                        name: *b"ku",
+                        modifiers: rv_tui::KeyModifiers::NONE,
+                    })
                 })
             );
             assert_eq!(input.pop(), None);
         }
         assert_eq!(editor.buffer().undo_sequence(), 0);
+    }
+}
+
+#[cfg(test)]
+mod raw_mapping_order_tests {
+    use super::*;
+    use rv_engine::{Event, Key};
+    use std::rc::Rc;
+
+    #[test]
+    fn literal_del_mapping_precedes_the_terminal_backspace_binding() {
+        let mut editor =
+            Editor::with_text("abcdef".into()).with_ex_handler(Rc::new(rv_ex::Executor));
+        configure_terminal_profile(&mut editor);
+        editor.execute_ex("nnoremap <BS> x");
+        editor.execute_ex("nnoremap <C-?> 2x");
+        let mut input = InputState::default();
+        input.refresh(&editor);
+        input.push(b"\x7f");
+        while let Some(decoded) = input.pop() {
+            if let Some(event) = crate::app::decoded_event(decoded) {
+                editor.handle(event);
+            }
+            input.refresh(&editor);
+        }
+        assert_eq!(editor.buffer().text(), "cdef");
+        editor.handle(Event::Key(Key::Char('u')));
+        assert_eq!(editor.buffer().text(), "abcdef");
+    }
+}
+
+#[cfg(test)]
+mod character_termcode_shape_tests {
+    use super::*;
+    use std::rc::Rc;
+    #[test]
+    fn configured_character_preserves_the_received_shift_shape_before_mapping() {
+        let mut editor =
+            Editor::with_text("abcdef".into()).with_ex_handler(Rc::new(rv_ex::Executor));
+        configure_terminal_profile(&mut editor);
+        editor.set_terminal_code([242, 97], b"\x1b[999;*~".to_vec());
+        editor.execute_ex("nnoremap <S-a> x");
+        let mut input = InputState::default();
+        input.refresh(&editor);
+        input.push(b"\x1b[999;2~");
+        while let Some(decoded) = input.pop() {
+            if let Some(event) = crate::app::decoded_event(decoded) {
+                editor.handle(event);
+            }
+            input.refresh(&editor);
+        }
+        assert_eq!(editor.buffer().text(), "abcdef");
+        assert_eq!(editor.mode(), rv_engine::Mode::Insert);
     }
 }

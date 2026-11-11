@@ -158,12 +158,20 @@ impl Registers {
         };
         let mut nuls = std::collections::BTreeSet::new();
         for (&start, key) in codes {
-            if let crate::Key::Special { modifiers, .. } = key {
-                let length = if *modifiers == 0 { 3 } else { 6 };
-                for (offset, c) in value.text.as_str()[start..].char_indices().take(length) {
-                    if c == '\n' {
-                        nuls.insert(start + offset);
+            let length = match key {
+                crate::Key::Special { modifiers, .. } => {
+                    if *modifiers == 0 {
+                        3
+                    } else {
+                        6
                     }
+                }
+                crate::Key::Modified { .. } | crate::Key::Control(_) | crate::Key::Alt(_) => 4,
+                _ => continue,
+            };
+            for (offset, c) in value.text.as_str()[start..].char_indices().take(length) {
+                if c == '\n' {
+                    nuls.insert(start + offset);
                 }
             }
         }

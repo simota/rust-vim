@@ -1,5 +1,5 @@
 """マッピングで観測用入力が変わらないようtimer callbackでNativeの状態を採取する。"""
-import fcntl,json,os,pty,select,struct,subprocess,time,termios,shutil
+import fcntl,json,os,pty,select,struct,subprocess,time,termios,shutil,tempfile
 from pathlib import Path
 
 def quote(value):return "'"+str(value).replace("'","''")+"'"
@@ -49,8 +49,12 @@ def native_state(initial,setup,keys,directory,expected_exit=0,time_steps=None,ob
     args=[shutil.which('vim'),'-Nu','NONE','-N','-n','-i','NONE','-c','set encoding=utf-8','-S',str(script),'-c','execute '+expression,'-c',f'call writefile(["ready"],{quote(ready)})',str(source)]
     original_termios = termios.tcgetattr(slave)
     process=subprocess.Popen(args,stdin=slave,stdout=slave,stderr=slave,env={**os.environ,'TERM':'xterm-256color'})
+    artifact_root=os.environ.get('RV_MAPPING_FAILURE_ARTIFACTS')
+    raw=bytearray() if artifact_root else None
     def pump():
-        if select.select([master],[],[],.01)[0]:os.read(master,65536)
+        if select.select([master],[],[],.01)[0]:
+            chunk=os.read(master,65536)
+            if raw is not None:raw.extend(chunk)
     def wait(path):
         deadline=time.monotonic()+10
         while not path.exists() or not path.read_bytes().endswith(b'\n'):
@@ -98,7 +102,15 @@ def native_state(initial,setup,keys,directory,expected_exit=0,time_steps=None,ob
         (root/'observer-exit.json').write_text(json.dumps({'setup':setup,'keys':keys,'exit':code,'expected_exit':expected_exit,**metadata,'state':state},ensure_ascii=False,indent=2))
         assert termios.tcgetattr(slave) == original_termios, 'Nativeの端末属性が復元されていない'
         assert code==expected_exit, (code,expected_exit,metadata)
+        if raw is not None:(root/'observer.raw').write_bytes(raw)
         return state
+    except BaseException as error:
+        if artifact_root:
+            Path(artifact_root).mkdir(parents=True,exist_ok=True)
+            (root/'observer.raw').write_bytes(raw)
+            (root/'observer-failure.json').write_text(json.dumps({'error_type':type(error).__name__,'error':str(error),'process_exit':process.poll(),'termios_restored':termios.tcgetattr(slave)==original_termios,'setup':setup,'keys':keys},ensure_ascii=False,indent=2))
+            shutil.copytree(root,Path(tempfile.mkdtemp(prefix='native-failure-',dir=artifact_root)),dirs_exist_ok=True)
+        raise
     finally:
         if process.poll() is None:process.kill();process.wait()
         os.close(master);os.close(slave)

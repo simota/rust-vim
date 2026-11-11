@@ -137,6 +137,7 @@ pub enum Key {
     Char(char),
     Alt(char),
     Control(char),
+    Modified { character: char, modifiers: u8 },
     Escape,
     Enter,
     Backspace,
@@ -149,6 +150,10 @@ pub enum Key {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Event {
+    TerminalInput {
+        raw: Vec<Key>,
+        key: Key,
+    },
     FilterPreparationInterrupted {
         request: RequestId,
         error: FilterPreparationError,
@@ -810,6 +815,11 @@ impl Editor {
                     self.message = None;
                 }
                 effects
+            }
+            Event::TerminalInput { raw, key } => {
+                self.input_buffer_event(InputBufferEvent::SplitTerminal(raw.clone()));
+                self.input.push_terminal(raw, key);
+                self.drain_input()
             }
             Event::Key(key) => {
                 if self.message_acknowledgement.is_some() || self.history_output.is_some() {

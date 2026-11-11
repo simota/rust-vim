@@ -3,8 +3,12 @@ use crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyEventState, KeyModifi
 use pattern::{CodeMatch, match_code};
 use std::collections::BTreeMap;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum DecodedInput {
+    RawTermcode {
+        bytes: Vec<u8>,
+        decoded: Box<DecodedInput>,
+    },
     Key(KeyEvent),
     Termcode {
         name: [u8; 2],
@@ -17,6 +21,7 @@ pub enum DecodedInput {
 /// The default table follows the fixed Vim 8.2 Linux xterm-256color reference;
 /// other terminal descriptions and Alt codes must be bound explicitly.
 pub struct InputDecoder {
+    preserve_raw: bool,
     codes: Vec<(Vec<u8>, DecodedInput)>,
     fallback_codes: Vec<(Vec<u8>, DecodedInput)>,
     pending: Vec<u8>,
@@ -75,6 +80,7 @@ impl Default for InputDecoder {
             ));
         }
         Self {
+            preserve_raw: false,
             codes,
             fallback_codes: Vec::new(),
             pending: Vec::new(),
@@ -159,6 +165,9 @@ impl InputDecoder {
         self.codes.remove(at);
         true
     }
+    pub fn preserve_raw_termcodes(&mut self) {
+        self.preserve_raw = true;
+    }
     pub fn push(&mut self, bytes: &[u8]) -> Vec<DecodedInput> {
         self.pending.extend_from_slice(bytes);
         self.decode(false)
@@ -220,7 +229,7 @@ impl InputDecoder {
                         break;
                     }
                     CodeMatch::Full(len, modifiers) => {
-                        let mut key = *key;
+                        let mut key = key.clone();
                         if let DecodedInput::Termcode { name, .. } = key
                             && name[0] == b'K'
                             && name[1].is_ascii_digit()
@@ -229,14 +238,16 @@ impl InputDecoder {
                                 .iter()
                                 .find(|(other, _)| other == code)
                         {
-                            key = *other;
+                            key = other.clone();
                         }
                         match &mut key {
                             DecodedInput::Key(key) => key.modifiers |= modifiers,
                             DecodedInput::Termcode {
                                 modifiers: target, ..
                             } => *target |= modifiers,
-                            DecodedInput::InvalidByte(_) => unreachable!("key binding"),
+                            DecodedInput::InvalidByte(_) | DecodedInput::RawTermcode { .. } => {
+                                unreachable!("key binding")
+                            }
                         }
                         complete = Some((len, key));
                         break;
@@ -262,9 +273,19 @@ impl InputDecoder {
                             _ => 3,
                         }) + usize::from(!key.modifiers.is_empty()) * 3
                     }
-                    DecodedInput::InvalidByte(_) => unreachable!("binding"),
+                    DecodedInput::InvalidByte(_) | DecodedInput::RawTermcode { .. } => {
+                        unreachable!("binding")
+                    }
                 });
-                output.push(key);
+                if self.preserve_raw {
+                    *widths.last_mut().expect("code width") = Self::native_bytes_len(&bytes[..len]);
+                    output.push(DecodedInput::RawTermcode {
+                        bytes: bytes[..len].to_vec(),
+                        decoded: Box::new(key),
+                    });
+                } else {
+                    output.push(key);
+                }
             } else {
                 if self.native_utf8 && (0xc0..=0xfd).contains(&bytes[0]) {
                     let width = match bytes[0] {

@@ -28,6 +28,15 @@ impl QueuedKey {
 }
 #[derive(Clone, Debug)]
 pub enum InputBufferEvent {
+    MergeModifier {
+        input: QueuedKey,
+        key: Key,
+    },
+    SplitTerminal(Vec<Key>),
+    NormalizeTerminal {
+        count: usize,
+        key: Key,
+    },
     Consume(QueuedKey),
     Mapping {
         prefix: Vec<QueuedKey>,
@@ -180,6 +189,7 @@ impl Editor {
             if !confirming && !paging && self.input.prepare_front() {
                 continue;
             }
+            let mut mapping_timed_out = false;
             if !confirming && !reporting {
                 match self.prepare_mapping() {
                     crate::mapping::MappingStep::Expanded => continue,
@@ -188,6 +198,20 @@ impl Editor {
                         break;
                     }
                     crate::mapping::MappingStep::Literal => {}
+                    crate::mapping::MappingStep::TimedOut => mapping_timed_out = true,
+                }
+            }
+            if !mapping_timed_out
+                && let Some((count, key)) = self.input.convert_terminal_front(confirming, paging)
+            {
+                self.input_buffer_event(InputBufferEvent::NormalizeTerminal { count, key });
+                continue;
+            }
+            if !mapping_timed_out && !confirming && !reporting {
+                let remap = !matches!(self.option("remap"), Some(crate::OptionValue::Bool(false)));
+                if let Some((input, key)) = self.input.merge_modifier_front(remap) {
+                    self.input_buffer_event(InputBufferEvent::MergeModifier { input, key });
+                    continue;
                 }
             }
             let next_input = if confirming {
@@ -450,9 +474,22 @@ impl Editor {
             }
             self.command_line_echo = None;
         }
+        let command_ctrl_a_modifiers = if self.command_line.is_some() {
+            match key {
+                Key::Modified {
+                    character: '\x01',
+                    modifiers,
+                } => modifiers,
+                Key::Control('\x01') => 4,
+                Key::Alt('\x01') => 8,
+                _ => 0,
+            }
+        } else {
+            0
+        };
         let key = if self.command_line.is_some() {
             match key {
-                Key::Control(c) => Key::Char(c),
+                Key::Control(c) | Key::Modified { character: c, .. } => Key::Char(c),
                 Key::Alt(c) => Key::Char(if c.is_ascii() {
                     char::from(c as u8 | 0x80)
                 } else {
@@ -638,6 +675,34 @@ impl Editor {
                         command_cursor = start;
                         echo_redraw = true;
                     }
+                }
+                Key::Char('\x01') => {
+                    let text = if command_ctrl_a_modifiers == 0 {
+                        "\x01".to_owned()
+                    } else {
+                        let modifiers = command_ctrl_a_modifiers | 4;
+                        let mut name = String::from("<");
+                        for (mask, prefix) in [(8, "M-"), (16, "T-"), (4, "C-"), (2, "S-")] {
+                            if modifiers & mask != 0 {
+                                name.push_str(prefix);
+                            }
+                        }
+                        match modifiers & 96 {
+                            32 => name.push_str("2-"),
+                            64 => name.push_str("3-"),
+                            96 => name.push_str("4-"),
+                            _ => {}
+                        }
+                        name.push_str("A>");
+                        name
+                    };
+                    if command_cursor == command.len() {
+                        echo_append = Some(command_cursor);
+                    } else {
+                        echo_redraw = true;
+                    }
+                    command.insert_str(command_cursor, &text);
+                    command_cursor += text.len();
                 }
                 Key::Char(c) if !c.is_ascii_control() || literal_tab => {
                     if command_cursor == command.len() {

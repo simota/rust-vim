@@ -1,4 +1,7 @@
 use crate::{Editor, Effect, Key, KeySource, Mode, QueuedKey, TimerId};
+fn same_key(left: &Key, right: &Key) -> bool {
+    left.mapping_identity() == right.mapping_identity()
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MappingMode {
@@ -58,7 +61,7 @@ impl Node {
             let index = node
                 .children
                 .iter()
-                .position(|(k, _)| k == key)
+                .position(|(k, _)| same_key(k, key))
                 .unwrap_or_else(|| {
                     node.children.push((*key, Node::default()));
                     node.children.len() - 1
@@ -70,13 +73,17 @@ impl Node {
     fn get(&self, lhs: &[Key]) -> Option<&Definition> {
         let mut node = self;
         for key in lhs {
-            node = &node.children.iter().find(|(k, _)| k == key)?.1;
+            node = &node.children.iter().find(|(k, _)| same_key(k, key))?.1;
         }
         node.definition.as_ref()
     }
     fn remove(&mut self, lhs: &[Key]) {
         if let Some((first, rest)) = lhs.split_first() {
-            if let Some(index) = self.children.iter().position(|(key, _)| key == first) {
+            if let Some(index) = self
+                .children
+                .iter()
+                .position(|(key, _)| same_key(key, first))
+            {
                 let child = &mut self.children[index].1;
                 child.remove(rest);
                 if child.children.is_empty() && child.definition.is_none() {
@@ -127,7 +134,7 @@ impl Node {
             if !key.remap {
                 return None;
             }
-            let (_, child) = node.children.iter().find(|(k, _)| *k == key.key)?;
+            let (_, child) = node.children.iter().find(|(k, _)| same_key(k, &key.key))?;
             node = child;
             if let Some(definition) = &node.definition {
                 out.push(Candidate {
@@ -218,6 +225,7 @@ pub(crate) struct PendingMapping {
 }
 pub(crate) enum MappingStep {
     Literal,
+    TimedOut,
     Expanded,
     Waiting(Vec<Effect>),
 }
@@ -231,7 +239,7 @@ fn validate_lhs(keys: &[Key]) -> Result<(), String> {
                 }
                 Key::Special { modifiers, .. } => return if *modifiers == 0 { 3 } else { 6 },
                 Key::Char(c) => (0, *c),
-                Key::Alt(c) | Key::Control(c) => (3, *c),
+                Key::Alt(c) | Key::Control(c) | Key::Modified { character: c, .. } => (3, *c),
                 Key::Enter | Key::Escape => return 1,
             };
             let mut bytes = [0; 4];
@@ -402,7 +410,12 @@ impl Editor {
             for mode in modes {
                 let mut node = &mut table.roots[*mode as usize];
                 for key in &simplified {
-                    node = &mut node.children.iter_mut().find(|(k, _)| k == key).unwrap().1;
+                    node = &mut node
+                        .children
+                        .iter_mut()
+                        .find(|(k, _)| same_key(k, key))
+                        .unwrap()
+                        .1;
                 }
                 node.definition.as_mut().unwrap().simplified = true;
             }
@@ -631,7 +644,11 @@ impl Editor {
         }
         self.pending_mapping = None;
         let Some((length, definition)) = best else {
-            return MappingStep::Literal;
+            return if expired {
+                MappingStep::TimedOut
+            } else {
+                MappingStep::Literal
+            };
         };
         let recorded_start = keys[..length]
             .iter()
