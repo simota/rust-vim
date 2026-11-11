@@ -760,6 +760,7 @@ impl Editor {
             Command::Repeat { count } => self.repeat_change(count),
             Command::LowercaseVisual { .. } => self.lowercase_visual(),
             Command::Undo { count } => self.undo_changes(false, count.unwrap_or(1), false),
+            Command::HalfPageDown { count } => self.half_page_down(count),
             Command::Redo { count } => self.undo_changes(true, count.unwrap_or(1), false),
             Command::EarlierChange { count } => self.move_history(false, count.unwrap_or(1)),
             Command::LaterChange { count } => self.move_history(true, count.unwrap_or(1)),

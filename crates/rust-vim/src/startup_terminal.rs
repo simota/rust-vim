@@ -11,6 +11,19 @@ use unicode_width::UnicodeWidthStr;
 // Native fill_input_buf gives up after 100 consecutive empty reads.
 const MAX_EMPTY_READS: usize = 100;
 
+pub(crate) struct StartupOutput {
+    pub effects: Vec<Effect>,
+    pub input: Option<crate::input::InputState>,
+}
+impl std::fmt::Debug for StartupOutput {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("StartupOutput")
+            .field("effects", &self.effects)
+            .field("has_input", &self.input.is_some())
+            .finish()
+    }
+}
+
 /// The initial question owns its cooked input line before the normal reader starts.
 pub(crate) fn poll(
     startup: &mut Startup,
@@ -19,7 +32,7 @@ pub(crate) fn poll(
     rows: u16,
     sender: &std::sync::mpsc::Sender<io::Result<Event>>,
     receiver: &std::sync::mpsc::Receiver<io::Result<Event>>,
-) -> io::Result<Vec<Effect>> {
+) -> io::Result<StartupOutput> {
     poll_with_input(startup, editor, cols, rows, sender, receiver, None)
 }
 
@@ -31,10 +44,11 @@ fn poll_with_input(
     sender: &std::sync::mpsc::Sender<io::Result<Event>>,
     receiver: &std::sync::mpsc::Receiver<io::Result<Event>>,
     mut input: Option<RawInput>,
-) -> io::Result<Vec<Effect>> {
+) -> io::Result<StartupOutput> {
     let mut signals = crate::message_signals::MessageSignals::default();
     signals.sync(true)?;
     let mut effects = startup.poll(editor);
+    let mut pending_input = None;
     let mut displayed_report = None;
     loop {
         if !editor.substitution_is_waiting() && signals.take() {
@@ -61,7 +75,7 @@ fn poll_with_input(
                 if startup.is_complete()
                     && let Some(report) = startup.take_initial_confirmation_ack()
                 {
-                    let acknowledgement = rv_tui::with_raw_input(|| {
+                    pending_input = Some(rv_tui::with_raw_input(|| {
                         let (text, new_file) = match report.as_ref() {
                             Some(rv_engine::StartupConfirmationReadReport::Existing(text)) => {
                                 (Some(text.as_str()), false)
@@ -72,9 +86,8 @@ fn poll_with_input(
                             None => (None, false),
                         };
                         rv_tui::startup_confirmation_ack(&mut io::stdout(), text, new_file)?;
-                        read_acknowledgement(&mut input)
-                    })?;
-                    effects.extend(apply_acknowledgement(startup, editor, acknowledgement));
+                        read_acknowledgement_key(&mut input, editor)
+                    })?);
                 }
                 break;
             };
@@ -224,7 +237,10 @@ fn poll_with_input(
             effects.extend(startup.handle(editor, Event::Key(key)));
         }
     }
-    Ok(effects)
+    Ok(StartupOutput {
+        effects,
+        input: pending_input,
+    })
 }
 
 fn truncate_question(prompt: &str, cols: u16, ambiwidth: rv_engine::Ambiwidth) -> String {
@@ -253,6 +269,63 @@ fn truncate_question(prompt: &str, cols: u16, ambiwidth: rv_engine::Ambiwidth) -
         suffix = byte;
     }
     format!("{}...{}", &prompt[..prefix], &prompt[suffix..])
+}
+
+fn read_acknowledgement_key(
+    input: &mut Option<RawInput>,
+    editor: &Editor,
+) -> io::Result<crate::input::InputState> {
+    if input.is_none() {
+        *input = Some(RawInput::open()?);
+    }
+    let mut state = crate::input::InputState::default();
+    state.refresh(editor);
+    let mut deadline = None;
+    let mut empty_reads = 0;
+    loop {
+        while let Some(decoded) = state.peek() {
+            match crate::app::decoded_event(*decoded) {
+                Some(Event::Key(
+                    Key::Enter | Key::Char(' ' | '\n' | '\r' | '\x03') | Key::Control('c'),
+                )) => {
+                    state.pop();
+                    return Ok(state);
+                }
+                Some(Event::Key(Key::Up | Key::Char('b' | 'k' | 'u' | 'g'))) | None => {
+                    state.pop();
+                }
+                Some(_) => return Ok(state),
+            }
+        }
+        if deadline.is_none() && state.needs_timeout() {
+            deadline = editor
+                .terminal_input_timeout()
+                .map(|wait| std::time::Instant::now() + wait);
+        }
+        let wait = deadline.map(|end| end.saturating_duration_since(std::time::Instant::now()));
+        match input.as_mut().unwrap().read_packet(wait, 1) {
+            Ok(RawRead::Bytes(bytes)) => {
+                empty_reads = 0;
+                state.push(&bytes);
+                deadline = None;
+            }
+            Ok(RawRead::Timeout) => {
+                state.expire_pending();
+                deadline = None;
+            }
+            Ok(RawRead::Eof) => {
+                empty_reads += 1;
+                if empty_reads == MAX_EMPTY_READS {
+                    return Err(io::Error::new(
+                        io::ErrorKind::UnexpectedEof,
+                        "起動ACKの入力が終了しました",
+                    ));
+                }
+            }
+            Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
+            Err(error) => return Err(error),
+        }
+    }
 }
 
 fn read_acknowledgement(input: &mut Option<RawInput>) -> io::Result<Vec<u8>> {

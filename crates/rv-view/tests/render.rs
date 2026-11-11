@@ -274,3 +274,21 @@ fn search_prompts_show_the_direction_and_disappear_on_cancel() {
         assert_eq!(frame.cursor(), Some((0, 0)));
     }
 }
+
+#[test]
+fn incomplete_bottom_line_uses_at_markers_but_top_line_still_shows_text() {
+    let mut editor = Editor::with_text(
+        "abcdef\nxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n".into(),
+    );
+    editor.handle(Event::Resize { cols: 20, rows: 4 });
+    let mut frame = Frame::new(20, 4);
+    render(&editor, &mut frame);
+    for row in 1..3 {
+        assert_eq!(frame.cell(0, row).unwrap().text, "@");
+        assert_eq!(frame.cell(1, row).unwrap().text, " ");
+    }
+    editor.set_viewport(1, 0);
+    render(&editor, &mut frame);
+    assert_eq!(frame.cell(0, 0).unwrap().text, "x");
+    assert_eq!(frame.cell(0, 2).unwrap().text, "x");
+}

@@ -36,6 +36,7 @@ pub use shell::{
 mod line_operation;
 mod line_transfer;
 pub use line_transfer::LineTransfer;
+mod half_page;
 mod normal_case;
 mod normal_join;
 mod operator;
@@ -107,6 +108,7 @@ pub struct Window {
     topline: usize,
     top_screen_row: usize,
     desired_column: Option<motion::Column>,
+    half_page_lines: Option<usize>,
     context_marks: [Option<Pos>; 2],
 }
 impl Window {
@@ -490,6 +492,7 @@ impl Default for Editor {
             topline: 0,
             top_screen_row: 0,
             desired_column: None,
+            half_page_lines: None,
             context_marks: [Some(Pos::default()), None],
         });
         Self {
@@ -848,6 +851,11 @@ impl Editor {
                 self.screen_redraw_generation = self.screen_redraw_generation.wrapping_add(1);
                 self.unreported_move = None;
                 self.resize_command_line_echo();
+                if self.rows != rows {
+                    for window in self.windows.values_mut() {
+                        window.half_page_lines = None;
+                    }
+                }
                 self.cols = cols;
                 self.rows = rows;
                 if let Some(output) = self.history_output.as_mut() {

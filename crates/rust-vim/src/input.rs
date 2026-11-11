@@ -197,6 +197,9 @@ impl InputState {
     pub(crate) fn native_pending_len(&self) -> usize {
         self.decoder.native_pending_len() + self.ready_widths.iter().sum::<usize>()
     }
+    pub(crate) fn peek(&self) -> Option<&DecodedInput> {
+        self.ready.front()
+    }
     pub fn pop(&mut self) -> Option<DecodedInput> {
         self.pop_native().map(|(key, _)| key)
     }

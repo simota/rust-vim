@@ -72,6 +72,7 @@ python3 scripts/pty-arrow-keys.py
 python3 scripts/pty-command-arrow-history.py
 python3 scripts/pty-command-line-wrap.py
 python3 scripts/pty-command-line-wrap-resize.py
+python3 scripts/pty-half-page.py
 python3 scripts/pty-acknowledgement-resize.py
 python3 scripts/pty-print-range.py
 python3 scripts/pty-more-resize.py
@@ -86,6 +87,7 @@ python3 scripts/pty-startup-first-line.py
 python3 scripts/pty-startup-confirm.py
 python3 scripts/pty-startup-confirm-resize.py
 python3 scripts/pty-startup-confirm-eof.py
+python3 scripts/pty-startup-ack-key.py
 python3 scripts/pty-startup-io-interrupt.py
 python3 scripts/differential-startup-block-put.py
 python3 scripts/pty-raw-interrupt.py

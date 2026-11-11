@@ -1774,3 +1774,10 @@ Nativeの起動設定内では、文字単位putは準備した文字で読込�
 文字/行単位putの計画だけでは、矩形の後続行を取得した本文へ挿入するNativeの挙動を表せない。BlockPutPlanを独立variantとし、register/count/方向/幅とcolumns/ambiwidthを所有する。開始時の空先頭行を同じ入力で扱い、後続行はLoaded本文へ適用する。通常のpadding/insertion/overflow/marks/cursor計算は共有し、Core/View/Root I/Oへ例外を入れない。元36を前置した39/41/43状態と新Ex9で空・Tab・count・Unicode幅、待機中のregister/ambiwidth変更、取消/遅着/失敗、metadata/readonly/回復警告の優先を検証した。
 
 実file差分12の初回ではundo後の終端markだけがNative2行目/Root3行目となった。読込後に通常blockの行保存を行うとmin(rows+1,loaded line_count)=3が追加され、CoreのLineChange集計へ入るためだった。読込前に元bufferの保存を行い、再開時に重複保存をしないことで、元通常呼出しの保存とNative markを両立する。初回full raw/全12/sourceを残し、修正後12とredoを追加した13が本文/cursor/marks/modified/options/実保存byteで一致した。差分13はCI登録し、ex-driverの新入口は任意trueだけに限定する。全codec組合せ・他の起動操作/M3-M5の完了へは広げない。見直し条件は複雑な原byte/幅境界、複数buffer/取消の反例である。
+
+
+## 2026-11-11 EOF後ACKの完成キーと通常半画面移動
+
+改行なし受諾後のraw ACKを行末待ちで読むと単独キーの解除が遅れ、再解釈や自動Enter挿入は分割UTF8と後続入力を変える。既存InputStateが完成キーまで所有し、ACKで消費しないキーは状態ごとMainへ渡す。Native11条件で:直後は空本文、分割UTF8は完成までACK保持、その後のmappingとburst継続を確認した。SIGINT側のcanonical ACKへの適用は今回の検証範囲に含めない。
+
+ACKから渡ったCtrl-Dは通常モードで未実装だったため、ケースを外さずWindowの半画面countとNative move.cの画面行数消費を実装した。Native8条件で論理行と折返し、番号/Tab/Unicode/制御文字、末尾のcursor移動を比較し、未完下端行の@表示とEOFで後続macroを止める独立回帰も追加した。Ctrl-U、skip行/resize/Source等の全交差は未完了。見直し条件は長い行・別buffer・特殊幅や初期ACKの検索/resizeとの交差で反例が出ること。

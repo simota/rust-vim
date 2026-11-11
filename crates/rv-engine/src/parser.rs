@@ -112,6 +112,9 @@ pub enum Command {
     Undo {
         count: Option<u32>,
     },
+    HalfPageDown {
+        count: Option<u32>,
+    },
     Redo {
         count: Option<u32>,
     },
@@ -553,6 +556,7 @@ impl Parser {
             '.' => Command::Repeat { count },
             'u' => Command::Undo { count },
             '\u{12}' => Command::Redo { count },
+            '\x04' => Command::HalfPageDown { count },
             ':' => Command::StartEx,
             'i' | 'a' | 'I' | 'A' | 'o' | 'O' => Command::EnterInsert {
                 entry: match c {

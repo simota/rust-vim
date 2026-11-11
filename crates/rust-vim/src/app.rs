@@ -423,8 +423,9 @@ pub fn run(
     editor.set_time(crate::unix_time());
     let mut startup = crate::config::Startup::new(config.unwrap_or_default(), entries, file);
     let (sender, receiver) = mpsc::channel::<Message>();
-    let startup_effects =
+    let startup_output =
         crate::startup_terminal::poll(&mut startup, &mut editor, cols, rows, &sender, &receiver)?;
+    let startup_effects = startup_output.effects;
     let (cols, rows) = rv_tui::size()?;
     if editor.dimensions() != (cols, rows) {
         editor.handle(Event::Resize { cols, rows });
@@ -433,7 +434,7 @@ pub fn run(
     let _resize_signals = crate::resize_signals::ResizeSignals::install()?;
     let input = RefCell::new(InputReader {
         raw: RawInput::open()?,
-        state: InputState::default(),
+        state: startup_output.input.unwrap_or_default(),
         readonly_typeahead: Default::default(),
         typeahead: Default::default(),
         eof: false,
@@ -655,7 +656,20 @@ pub fn run(
             return Ok(());
         }
     }
+    input.borrow_mut().refresh(&mut editor);
+    let first = input.borrow_mut().key();
+    let initial_command_line = matches!(first, Some(Event::Key(Key::Char(':' | '/' | '?'))));
+    if let Some(event) = first {
+        for effect in startup.handle(&mut editor, event) {
+            if submit(effect, &mut editor) {
+                return Ok(());
+            }
+        }
+    }
     let mut renderer = Renderer::default();
+    if initial_command_line {
+        renderer.begin_startup_command_line();
+    }
     let mut previous = None;
     let mut frame = Frame::new(cols, rows);
     let mut out = io::stdout();

@@ -2,7 +2,9 @@
 
 ## 現在
 
-最新の追加修正（基点4f80eb7）: 起動確認のcanonical VEOFをrecord単位で処理し、空VEOFの継続と改行なし受諾のraw ACKを実装。確認付きLoadの報告をExisting/Newの型付き所有値で受け取り、同期missing完了の前に応答状態を準備する。新16 Native比較・隔離2と既存3のRoot回帰、全8gate/1906Rust/失敗0/ignore0、source861 SHA不変が成功。gate後の16/既存36/resize8/FIFO1も全比較成功し、元36/8の全比較fieldも不変。原本/失敗source/runtime/Native ui.cとSHAは/tmp/rust-vim-startup-eof-4f80eb7へ保存する。全goal active/PARTIAL。
+最新の追加修正（基点19d59d9）: EOF受諾後のraw ACKで完成キーを読み、解釈済みInputStateを通常readerへ所有して渡す。単独キー・分割UTF8・後続burst11条件と通常Ctrl-D8条件をNative比較し、半画面のcount/末尾・下端の@表示・EOF失敗時macro停止も修正。最終全8gate/1909Rust/失敗0/ignore0、source865 SHA不変。gate後の新11＋8/EOF16/既存36/resize8/FIFO1/通常wrap7の87 Native比較と設定起動11の保存/復元が成功し、元16/36/8の全比較fieldも不変。原本・失敗source/runtime/logは/tmp/rust-vim-startup-ack-key-19d59d9。全goal active/PARTIAL。
+
+前段の追加修正（19d59d9へcommit済み、基点4f80eb7）: 起動確認のcanonical VEOFをrecord単位で処理し、空VEOFの継続と改行なし受諾のraw ACKを実装。確認付きLoadの報告をExisting/Newの型付き所有値で受け取り、同期missing完了の前に応答状態を準備する。新16 Native比較・隔離2と既存3のRoot回帰、全8gate/1906Rust/失敗0/ignore0、source861 SHA不変が成功。gate後の16/既存36/resize8/FIFO1も全比較成功し、元36/8の全比較fieldも不変。原本/失敗source/runtime/Native ui.cとSHAは/tmp/rust-vim-startup-eof-4f80eb7へ保存する。全goal active/PARTIAL。
 
 前段の追加修正（4f80eb7へcommit済み、基点4debc3d）: 起動質問中のresize後、初期poll完了時に実端末サイズを再取得し、通常画面のEditor/Frameへ反映する。縮小・拡大・縮小→拡大・縮小→元サイズをempty/edit後の8条件でNativeと比較し全一致。全8gate/1904Rust/失敗0/ignore0、tracked/untracked860source SHA不変を確認済み。gate後の新8/既存36/通常resize7/ACK resize13も全比較成功。原本/source/runtimeは/tmp/rust-vim-startup-resize-4debc3dへ保存する。
 
@@ -5534,3 +5536,26 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - eof-all-gates2812を同handle terminal0回収、全8gate/1906Rust/失敗0/ignore0とsource861 SHA不変を確定。gates/results.jsonへlog/meta/debug/release/screen/全feature Root unit実行物をSHA保存。最終EOF16/81419・既存36/65979・resize8/20083・FIFO1/96571も全て同handle terminal0回収、全Native/Main比較一致。元4f80eb7時点の36/8 goldenのNative/Main全比較fieldとfixtureラベル/設定/入力/期待byteも不変。
 - 失敗/修正の8runは観測runtime SHAを保存した各元binaryへ直接照合し、最終4runもgate保存CLIへ直接照合。audit.jsonはPARTIAL_STARTUP_CANONICAL_EOF/errors=[]、全861 source不変を監査した。最終原本JSON/log/meta12fileと実行物はfinal-pty-results.jsonから参照する。最初のunit compile失敗、4/14/16の各有効差と段階別source/observer/runtimeを成功へ置き換えず保持する。Source/Core/EngineにI/Oは追加せず、既存CI呼出しを維持し、新16を追加した。
 - 検証済みの一時的VEOFと受諾後ACKだけをチェックリストへ記録する。永続EOFのNative終了診断/回復・余剰応答byte・単独非Enter ACK・EOFとsignal/resize/後続Source・全codec/warning/他Effect等、最新全29差分群/clean clone CI/性能/fuzzとM3-M5/全goalは未完了。次は非Enter ACKとEOF後の設定継続・終了の境界を検証する。
+
+### EOF ACKの単独キー（基点19d59d9）
+
+- 前turnは一時的canonical EOFと改行なし受諾を19d59d9へcommit、1906Rust/全8gate・16/既存36/resize8/FIFO1と前golden不変を確定した進捗あり。raw ACKでx/Space/Esc/:/分割UTF8 mapping/k/Ctrl-Cを単独送信し、各part直後のack_framesと同じ後続入力の保存を比較する独立7を作成。実行前source/runtime/screenを/tmp/rust-vim-startup-ack-key-19d59d9へSHA保存。ack-key-red76397を同handle terminal1回収、Esc対照1は一致、他6はACK解除の遅れまたはkを通常操作へ渡す差が有効red。UTF8先頭byteだけの段階ではNativeもACKを保持し、完成後にmappingを実行した。Nativeの:直後は通常本文を描かず、alternate screenの空画面でcommand lineを始めることも確認。
+- raw ACKで完成キーまで既存InputStateを使い、CR/Space/Ctrl-Cを消費、短い出力のb/k/u/g/UpはACK内で消費、通常キーは解釈済みInputStateごとMainへ返す。raw byteをfinishや再解釈で壊さず、UTF8途中/termcode期限と後続keyを通常readerが引き継ぐ。自動CRを挿入しない。StartupOutputでeffectsと任意のInputStateを所有し、Mainは最初のready keyを最初の描画前に処理する。:等の最初のcommand lineはViewが本文描画を保留し、終了またはsearch previewで通常描画へ戻る。build70425を同handle terminal0回収、first-sourceへfmt後source/実行物を保存。予測は新7全比較一致（Esc対照維持、UTF8途中で早期ACK解除せず、:は空本文）。
+
+- ack-key-fixed14373を同handle terminal0回収、元7の全比較一致（予測hit）。:は空本文とcommand line、UTF8先頭byte時点ではACK保持・完成後mapping実行、kはACK内消費が一致した。元7を前置にxj/:normal! iQ+CR/界jのburst3とraw Ctrl-Dの1を追加した永久11を作り、CIへ追加。元Source/入力/期限/全比較は保持し、各stageのack_framesで通常入力の早期実行とUTF8完了境界を確認する。新11実行中はsource/observer/runtimeを固定する。
+
+- expanded21677は同handle terminal1回収。元7＋burst3の10は全一致、raw Ctrl-DだけACK通過後の通常半画面移動が未実装でack_frames/readyに差。ケースを削らず、Engineの独立unit-redは期待(3,0)に対して(0,0)で失敗101を確認。通常Ctrl-Dの短文/長文count/小窓/折返し/番号/Tab/全角結合/制御文字の8条件を別途固定し、normal-red57146を同handle terminal1回収、全8でsnapshotsの有効差、保存/終了/復元は一致。原本source/runtime/observerは/tmp/rust-vim-startup-ack-key-19d59d9/normal-red-sourceへ保存。Native move.cの半画面移動に従い、画面行数を消費しつつ論理行をscrollし、全末尾可視後はcursorだけ移動、countをwindowへ保存しheight変更でresetする。予測はEngine unitと通常8/ACK11のCtrl-D差が解消すること。
+
+- halfpage unit10842/build95368はterminal0。通常8のfixed76644はterminal1で7一致、折返し1だけ下端の@と本文の差（予測一部miss）。ACK11の1637はterminal0/全比較一致。NativeとRootのcursor/上端/保存は一致し、通常Viewに未完の下端行を@で示す処理がないことが原因。独立View unitはred101を保存後、既存描画が下端を越えた非先頭行だけを@で消去する処理を追加し、render全18件はterminal0。元8を永久scripts/pty-half-page.pyへ保存してCIへ追加。次の予測は通常8の残り1差解消とACK11維持。
+
+- bottom-buildはterminal0、通常8の19836/ACK11の64632も同handle terminal0回収、全比較一致（予測hit）。通常8のraw/snapshots/保存/終了/復元はhalf-page-pty.jsonへ原本copy。全source/runtimeはbottom-sourceへ保存済み。新たなNormal Commandとwindow内countを追加し、CoreへI/Oは追加していない。これから全8gateを実行する。Ctrl-U、初期ACKとresize/search/割込み等の全交差、最新全29群/clone CI/性能/fuzzと全goalは未完了。
+
+- 初回all-gates83458は同handle terminal1回収、clippyがCopyなDecodedInputへのcloneを検出して停止。失敗source865/log/metaをgates-clippy-failedへ保存し、cloneを参照のdereferenceへ訂正する。警告抑制やgate省略はしない。
+
+- 2回目の全8gate11467はterminal0、1908Rust/失敗0/ignore0、source865不変をgates/results.jsonへSHA保存。ただし追加レビューのEOFでのCtrl-D失敗がgenerated inputを止める規則は未確認だったため、最終とはしない。Nativeの独立script（-i NONE）ではCtrl-D→xのmacroがabcdefを保持する。新Engine unitはbcdefになってred101、失敗sourceをmacro-red-sourceへ保存。EOFで既存flush_generated_inputを呼び、後続macroを止める。予測は新unit成功と既存通常8/ACK11維持。
+
+- macro追加unit-fixedはterminal0、最終全8gate33925も同handle terminal0回収。1909Rust/失敗0/ignore0、source865 SHA不変をfinal-gates/results.jsonへ保存した。final ACK11/60828・Normal8/29370・EOF16/30015・既存36/88560・resize8/81495・FIFO1/31191と通常command wrap resize7/設定起動11を固定runtimeで実行中。全handle terminal回収までsource/observer/runtimeを固定する。
+
+- 最終11/60828・8/29370・16/30015・36/88560・resize8/81495・FIFO1/31191・wrap7/85216・設定11/36830を全て同handle terminal0回収。Native87対の全比較と設定11保存/復元が成功。元19d59d9時点の16/36/8 goldenの全比較field/fixture/config/answer/expectedも不変。最終raw/結果/log/metaをfinal-ptyと各final JSONへ保存し、観測SHAはfinal-gatesの元実行物へ直接照合した。Normal8/wrap7/設定11は観測内SHAなしのため、gate後の実行前後SHA不変の窓へ対応付ける。audit.jsonはPARTIAL_STARTUP_ACK_KEY/errors=[]。
+- 元7のred/fixedと拡張11のred、bottom11の4runは各元runtimeへ直接SHA照合した。途中のhalfpage追加直後1637のACK11 raw JSONは次のbottom観測で上書きされ、原本を残せなかった。ログ/metaとその後の完全な11条件は保持するが、後の成功で1637の原本があるとは扱わない。clippy失敗、通常8の折返し差、EOF macroのredと各sourceも保持する。
+- gate固定865のうち、検証後は文書だけを更新する。余剰canonical回答byte/後続Source/EOFとresize・signal/searchの交差、Ctrl-Uと通常Ctrl-Dの全状態、全codec/警告・部分読込等、最新全29差分群/clean clone CI/性能/fuzzとM3-M5/全goalは未完了。今回の検証済みACK11/Normal8だけをチェックリストへ記録し、次はEOF後のSource継続と余剰回答byteの境界を検証する。

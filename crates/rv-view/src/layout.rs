@@ -220,6 +220,7 @@ fn render_buffer_at(
                     full,
                 ))
             });
+        let first_row = painter.row;
         draw_line_from(
             &mut painter,
             text,
@@ -236,6 +237,14 @@ fn render_buffer_at(
                     .expect("painted line"),
             }),
         );
+        if line != topline && painter.row >= painter.skip + height {
+            for row in first_row.saturating_sub(painter.skip)..height {
+                for col in 0..cols + left {
+                    painter.frame.set_cell(col, row as u16, Cell::new(" ", 1));
+                }
+                painter.frame.set_cell(0, row as u16, Cell::new("@", 1));
+            }
+        }
         painter.style = Style::Normal;
         painter.row += 1;
         line += 1;
@@ -885,9 +894,14 @@ pub struct Renderer {
     rendered_viewport: Option<(rv_engine::BufferId, (usize, usize))>,
     cleared_filter_message: Option<(rv_engine::BufferId, u64)>,
     prepared_dimensions: Option<(u16, u16)>,
+    startup_command_line: bool,
     history_viewport_identity: std::rc::Weak<()>,
 }
 impl Renderer {
+    /// The first command typed at an initial hit-return starts on a blank screen.
+    pub fn begin_startup_command_line(&mut self) {
+        self.startup_command_line = true;
+    }
     /// 端末画面が有効なときのスクロール規則で表示位置を確定する。
     pub fn prepare_interactive(&mut self, editor: &mut Editor) {
         self.prepare_for_screen(editor, true);
@@ -958,6 +972,15 @@ impl Renderer {
         );
         let (cols, rows) = editor.dimensions();
         *frame = Frame::new(cols, rows);
+        if self.startup_command_line
+            && editor.command_line().is_some()
+            && editor.search_preview().is_none()
+        {
+            super::render_status(editor, frame);
+            super::render_history_output(editor, frame);
+            return;
+        }
+        self.startup_command_line = false;
         render_buffer_with(editor, frame, Some(&mut self.index));
         self.screen_cache.paint(editor, frame);
         let buffer = editor
