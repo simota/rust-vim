@@ -1,6 +1,9 @@
 use crate::{Buffer, ChangeNotice, Edit, MarkPolicy, Pos, Transaction};
 use std::collections::{BTreeMap, VecDeque};
 
+mod prepared_lines;
+pub use prepared_lines::PreparedLineUndo;
+
 // LinuxのNative longと同じwrapを、巨大な履歴引数の距離にも適用する。
 fn history_distance(value: isize, target: isize) -> isize {
     if value > target {

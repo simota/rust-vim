@@ -1,6 +1,6 @@
 # 起動argumentの遅延読込
 
-状態: PARTIAL。基点1bd3824。Root統合の1820Rust/8gateを前段として保持し、今回は未読込のargument名参照API/明示editを新Root1/Engine3と永久29・1824Rust/全8gate/813hash固定の全27群で検証済み。旧1bd3824 CLIは元25一致/名前参照4の初期画面だけ赤。read/置換の最初の物理行操作はNative10期待/Root8保存差・2表示差の永久回帰として未実装のまま保持し、CIへ未登録。Native状態10とGDB3は操作ごとにundo保存範囲が異なることを確認した。permission readonly/W10、暗黙read/write/put等とfile MVP/全goalは未完了。以下の過去の単位と試作は経緯として残す。
+状態: PARTIAL。基点5a454f2。保存済み行範囲を扱うCore APIを新13/1837Rust/全8gate・816hash固定の既存全27群で検証済み。通常Core apply/UndoTree/replayとRoot/Engine/旧assertは不変で、production API callerは0。永久29は前段と全field一致、未修正の永久10は従来と同じ8保存差/2表示差を保持する。別workspaceの次段Engine4はread/0readのargument Load要求欠落2・空/失敗readの予約名消失2を有効redで固定した未統合prototype。次はPreparedLineUndoと元read/Ex継続の所有をEngineへ接続する。permission readonly/W10、暗黙read/write/他の最初の行操作、file MVPと全goalは未完了。以下の各単位と試作は経緯として残す。
 
 ## 確認した契約
 
@@ -70,3 +70,13 @@ readの追加7条件をNative/Rootで実行した結果、read-other/0read/read-
 Native状態10とGDBの3条件を追加採取した。read undoはabc、0read undoはendで、ともにmodified=0/seq_cur=0。read redoは6行でmodified=1/seq_cur=1。置換undoは空の先頭行とnext/last/endを保持しmodified=0。空/失敗readは設定中getline=[]/fenc空のままundo header#1を持つ。GDBはreadのu_savecommon(top=1,bot=2,newbot=0)、0readの(0,1,0)、置換のu_savesubから(0,2,2)を、最初のml_append_flags/ml_replace_lenより前に記録した。Coreの単純なbyte inverseとNativeの保存済み行範囲を区別することが次の設計点である。Loaded全体を一律Saveへ入れる案は不採用で、純粋なCore履歴APIへ必要な保存範囲を渡す形を先に検証する（I/OはRoot）。
 
 Native undo.cのue_bot規則まで追った。readのbot=2は初期line_count=1より下なのでue_bot=0（末尾まで）を保存し、最終6行の2〜6行をundoで取り除いてabcを残す。0readはbot=1なので後置u_getbotがextra=6-1=5からue_bot=0+0+1+5=6を計算し、1〜5行だけを取り除いてendを残す。置換はnewbot=2固定なので、先頭1行だけを保存済み空行に戻し、後続3行を残す。次のCore検証では、準備済みundo entryへtop/bot/newbot・保存時line_count・保存行内容を渡し、I/Oと独立したphysical transaction適用後にこの範囲だけをundo inverseへ結ぶAPIを候補とする。単にundoの最終結果を文字列へ合成する実装や、NativeのundoをInsertと同じ空へ変更するテストは採らない。
+
+## 保存済み行範囲のCore実装（基点5a454f2、作業中）
+
+対象は最初の物理行操作前にNativeが保存したundo entryであり、CoreへI/Oやfile名/codecは入れない。既存の全byte編集を記録するapplyは保持する。prepare_line_undo(range,new_end,cursor)は0始まりの行内容と保存時line_count、Snapshot/版/headerを保持し、空headerを作る。new_end=Someは固定の終端、Noneは保存時の末尾ならEOF、それ以外は物理編集後の行数差で終端を確定する。予約を破棄しても、Nativeの空/失敗readと同様にheaderは残る。
+
+apply_with_line_undoは、読込と準備済み操作のTransaction群（undo_save=Continue）を共有Ropeの作業bufferへ適用する。全physical編集と終端が合法なときだけ、保存行範囲に対するinverse/redoと行数情報を既存headerへ結び、本文/marks/通知を公開する。物理ChangeNoticeはそのまま返し、履歴用Noticeとは分ける。履歴全体を複製せず、保存範囲外のLoaded後続行をundoへ加えない。古い版/Snapshot/header、すでにbyte編集されたentry、不正な後続Transaction/終端は公開前に拒否する。NativeのEMPTYは復元した本文も空のときだけ戻す。
+
+新6件は通常applyへそのまま渡すだけのstubで全有効red（read/0read/置換のundo、原byte、batchのatomic性、古い予約）を確認した。実装後は全6成功、複数保存行/marks・保存した原byteの復元・不正範囲/終端・破棄した空header・後続group/分岐の7件も加えて13成功。Root/EngineはまだこのAPIを呼ばないため、永久10の8保存差/2表示差は未修正のまま。実装順はこのCore契約の全検証後、read結果/元PendingLoad/Ex継続を所有したEngineの待機・再開へ接続し、最後にRootの報告/ACK/失敗を合わせる。Insertの既存undoを同じ保存範囲へ変更することや、成功条件を名前参照29だけへ縮めることはしない。
+
+Coreの予約は同じbufferへ返す契約であり、Root/Engineは要求ID・BufferId・WindowIdの所有を照合してから適用する。Coreの版/Snapshot/header検査をEditorの要求所有照合の代用にはしない。非同期I/O中の取消・buffer移動・明示editと古い応答は、次段Engineのpending状態で区別する。

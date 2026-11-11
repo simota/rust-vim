@@ -2,6 +2,14 @@
 
 ## 現在
 
+読込前に保存した行範囲をundoへ結ぶCore APIを実装・検証済み（基点5a454f2、Root/Engine未接続・全体未完了）。前turnは名前参照のcommit/1824Rust/全27成功と原本保存まで進捗あり。prepare_line_undoは保存行・固定/動的終端・line_count・版/Snapshot/headerを所有し、apply_with_line_undoは共有Ropeの作業bufferで物理Transaction群を検証してから、保存範囲だけのundo/redoと本文/marksを公開する。通常apply/undo replay・既存tests・I/O境界は保持する。新6は全有効redからgreen、新7を含む13でNativeのread undo=abc、0read=end、置換=空先頭行+後続行、原byte・marks/redo/分岐・古い予約/不正batch/終端・空headerを検証した。
+
+全8gateは1837Rust/失敗0/ignore0でterminal0。816hash/実entry41/clock hookを固定した既存全27群を元handleで全terminal0まで回収し、runtime816/2,423,916,024bytesを全SHA照合保存した。永久29は前段5a454f2とNative/Main双方の全fieldが一致。新APIのproduction callerは0で、永久10は従来と同じ8保存差/2表示差のまま（Native期待・全画面/cursor/ACK/元file/終了/復元を保持）。このCore単位でRootのread/置換成功やfile MVPの完了へ広げない。
+
+次段は別のgit archive workspaceへCore4fileだけをコピーし、Engineの4新回帰を有効redで固定した。通常read/0readは最初のappendでargument Loadを要求しない2差、空/失敗readは予約名を消す2差で、main Engineは未変更。846source hash・正確なtest patch/source/binary/logを保存済み。次は元read結果・PendingLoad・Ex継続とPreparedLineUndoを所有したEngineの待機/再開を実装し、CoreへI/Oを入れずRoot報告/ACKを合わせる。permission readonly/W10、暗黙read/write/他の物理操作・M3-M5/latest clean clone release性能/fuzzと全goalは未完了/active。既存のraw喪失/~/.viminfo未復元/保存Timeout/未確定EOF/終了待ち競合と未回収assertも保持する。
+
+前段（5a454f2 commit時）:
+
 未読込の起動argument名の参照APIと明示editを修正・検証済み（基点1bd3824、全体未完了）。前turnはRoot統合のcommit/証跡保存まで進捗あり。今回は予約中・InsertのLoad待機中のpathを、buffer番号・%/#特殊register・名前lookupとeditの既定名へ公開する。名前の参照だけで本文/version/metaを変えず、実名table・I/O要求の寿命とcancel/disarmを維持する。新Root1/Engine3は旧22/15を前置に有効redからgreen。全8gateは1824Rust/失敗0/ignore0でterminal0。
 
 元25を前置にedit %/#1/%:p/省略の4条件を加えた永久29はNative/Mainの全画面/cursor/ACK・独立保存byte/元file/両終了/復元で全一致。保存済み1bd3824 CLIは元25全一致/追加4のinitialだけ不一致。813hash/実entry41/clock hook/旧CLIを固定した最終全27群を元handleで全terminal0まで回収し、runtime813/2,420,632,581bytesを全SHA照合保存した。Core/View/Root controller/入力/CI/依存/旧assertと既存26群のobserverは不変。
@@ -5069,3 +5077,14 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - 最終全27を元handleでterminal0まで回収し、813hash/実entry41の前後一致とruntime SHA保存を確認。名前参照29は全field一致、旧1bd3824 baseline29は追加4のinitialだけ赤/元25一致。新10回帰は独立candidateと初回永久版もNative期待10/Root8保存差・2表示差の全記録を保持した。未使用の幅/Directory/割込分岐を新observerから除いた最終版を別出力で再実行し、Native-only10のterminal0とRootの予測red terminal1を元handleで回収した。既存29/旧26のobserverやcorpus・比較/assertは変更しない。新10はCI未登録の未実装回帰のままであり、[x]は名前参照API/明示editだけとし、file全体やread/置換を閉じない。
 - 最終監査PARTIAL_STARTUP_ARGUMENT_NAMES/verification_errors=[]。変更10fileを限定し、Core/View/Root production/一般入力・割込/CI/依存と他のtracked source/testを不変、Root旧22/Engine旧15を完全な前置、元PTY25の全データとobserver本体の全入力/deadline/比較/assertを不変と照合。新29/旧CLI29/前段Native25は全goldとNativeの全fieldを照合し、813の全SHA/実entry41・1824Rust/8gate・最終全27の全terminal0を確認。新10の最終Native-onlyとRoot red、未使用observer分岐を除く前後の両者全field、Native状態10/GDB3も照合した。新scriptだけを足した最終freezeは814hash。UNVERIFIED1は新10の未修正差へ対応し、permission DEFERRED1とfile項目[ ]/計画PARTIAL/全goal activeを保持する。全runtime/metadata/log/raw/制御・診断と旧archive manifest参照を同archiveへSHA付きで保存する。
 - archive初回保存は1329file/4,393,450,817bytesを全SHA照合して完了。実runtime813＋新回帰1、前後176JSON、最終27全handle/metadata/log/raw、旧CLI29の4red、新10のcandidate/初回永久/最終のNative-onlyとRoot red、Native状態10/GDB3と次段のundo範囲設計を含む。本追記と最終commit metadataを加えてmanifestを更新する。Root統合の前archiveはmanifest SHAで参照し、過去に失われたrawや未復元の~/.viminfo、未回収assertを復元したとは扱わない。今回の名前参照API/明示editだけをcommitし、read/置換10差・暗黙read/write・permission/W10と全goal active/PARTIALを維持する。
+
+
+### 最初の物理行操作に対する保存済みundo行範囲（作業中）
+
+- 基点5a454f2。前turnは名前参照のcommit/1824Rust/全27成功・新10回帰と1330file/4,393,451,667bytesのarchiveまで進んだため進捗ありと分類。作業指示/progress/Nativeの保存範囲計画と現在のclean treeを確認し、Coreの既存UndoTree/byte inverseとNative undo.cのue_bot/EMPTY条件を読み直した。Core単位でI/Oを入れず、Root/Engineの10差を修正済みとはしない。
+- prepare_line_undo(range,new_end,cursor)とapply_with_line_undo(saved,transactions)の契約を先に定め、13件のうち最初の6件をstubで実行。prepared-lines-core-redはbuild成功/0成功・6失敗で、read undo=abc、0read=end、置換=空先頭行+後続行、原byte保持、後続編集失敗のatomic性、古い予約の全有効redを再現した。undoを空へ合わせるテスト変更は行わない。
+- 保存済み行内容/line_count/固定・動的終端・版/Snapshot/headerを所有し、物理Transactionを共有Ropeの作業bufferへ適用後、保存範囲だけを既存headerのinverse/redoへ結ぶ実装は最初の6成功。新7（複数行/marks、保存した原byte、不正range/end、破棄header、後続group、分岐）を追加し13全成功。Root production/Engine/一般Core apply・undo replay/旧tests/CI/依存は保持する。次は全8gateと固定した実本体の既存群・永久10の未修正差を確認し、Core単位だけを検証する。
+- 全8gate/50221は1837Rust/失敗0/ignore0でterminal0。816hash/実entry41とclock hookを固定し、新29を含む既存27群を実行中。元handles/frozen/jobs/collectedと上書き前176JSON/972,344,259bytesは/tmp/rust-vim-prepared-lines-core-5a454f2へ保存した。全回収までmain source/observer変更・再buildをしない。永久10/6454は予測どおり8保存差/2表示差でterminal1、Native期待10・元file/全終了/復元を保持しCore成功へ混ぜない。
+- この待機中、別のgit archive 5a454f2 workspaceへ現在のCore4fileだけをコピーして、次段Engineの新4回帰を先に書いた。prototype/4020はbuild成功/0成功4失敗。通常read/0readは最初のappendでargumentを要求しない2red、空/失敗readは未読込名の予約を消す2redである。main Engine/Rootは変更しない。sandbox846 source hash、exactなnext-engine-tests.patchとtest source/binary・logを同archiveへ保存し、試作を修正成功とは扱わない。
+- 最終全27を元handleで全terminal0まで回収し、816hash/実entry41とruntime816/2,423,916,024bytesの前後SHAを照合した。新29はNative/Mainとも前段5a454f2の全fieldと一致。永久10のNative期待・Root8保存差/2表示差も全fieldが前段と一致し、未修正のまま保持する。Core/旧sourceの監査PARTIAL_PREPARED_LINE_UNDO_CORE_COMPONENT/verification_errors=[]は変更9fileだけ、lib公開名とundo module宣言以外の通常Core apply/UndoTree/replay、Root/Engine/全旧tests/observer/CI/依存を不変と確認。新13/1837Rust/全8gate/27群、次段Engine4redの隔離prototypeと846source SHAを照合し、production caller0とfile項目[ ]/計画PARTIAL/全goal activeを維持する。
+- archive初回保存は2110file/4,441,896,034bytesを全SHA照合して完了。main runtime816・前後176JSON・最終全27のhandles/metadata/log/raw、新13のred/green/boundary/全gate、未修正10の全field、次段sandbox846 source/test patchと実binaryを含む。本追記と最終commit metadataを加えmanifestを更新する。前archiveはmanifest SHAで参照し、過去の原本喪失/~/.viminfo未復元/未回収assertを復元したとは扱わない。Core単位だけをcommitし、次は隔離4redをmainへ導入して、元read結果・要求/buffer/window・Ex継続と新APIをEngineへ接続する。全goal active/PARTIALを維持する。
