@@ -155,11 +155,41 @@ fn repeated(
     )
 }
 
+#[derive(Clone)]
+pub(super) struct BlockPutPlan {
+    before: bool,
+    count: u32,
+    value: Register,
+    width: usize,
+    columns: usize,
+    ambiwidth: crate::Ambiwidth,
+}
+
 impl Editor {
     pub(super) fn put_block(&mut self, before: bool, count: u32, value: Register, width: usize) {
+        self.apply_block_put(
+            BlockPutPlan {
+                before,
+                count,
+                value,
+                width,
+                columns: usize::from(self.text_metrics().columns),
+                ambiwidth: self.ambiwidth(),
+            },
+            false,
+        );
+    }
+    pub(super) fn apply_block_put(&mut self, plan: BlockPutPlan, undo_prepared: bool) {
+        let BlockPutPlan {
+            before,
+            count,
+            ref value,
+            width,
+            columns,
+            ambiwidth,
+        } = plan;
         let pos = self.windows[self.active_window].cursor;
         let first = self.buffer().line_content(pos.line).expect("cursor line");
-        let columns = usize::from(self.text_metrics().columns);
         let mut column = 0;
         for (byte, g) in first.graphemes() {
             if byte > pos.byte {
@@ -170,7 +200,7 @@ impl Editor {
                 first.raw_byte_at(byte).is_some(),
                 column,
                 columns,
-                self.ambiwidth(),
+                ambiwidth,
             );
             if byte == pos.byte && before {
                 column += head;
@@ -194,15 +224,9 @@ impl Editor {
             let line = pos.line + index;
             if line >= old_count {
                 tail.push('\n');
-                let Some(repeated) = repeated_with_ambiwidth(
-                    row,
-                    width,
-                    count,
-                    true,
-                    columns,
-                    column,
-                    self.ambiwidth(),
-                ) else {
+                let Some(repeated) =
+                    repeated_with_ambiwidth(row, width, count, true, columns, column, ambiwidth)
+                else {
                     self.message = Some("貼り付け結果のテキストが長すぎます".into());
                     break;
                 };
@@ -210,15 +234,13 @@ impl Editor {
                 tail.push_text(&repeated);
                 operation_end = Pos {
                     line,
-                    byte: (column
-                        + repeated.len()
-                        + padding(row, width, columns, self.ambiwidth()))
-                    .saturating_sub(1),
+                    byte: (column + repeated.len() + padding(row, width, columns, ambiwidth))
+                        .saturating_sub(1),
                 };
                 continue;
             }
             let content = self.buffer().line_content(line).unwrap();
-            let at = insertion(content, column, columns, self.ambiwidth());
+            let at = insertion(content, column, columns, ambiwidth);
             let Some(repeated) = repeated_with_ambiwidth(
                 row,
                 width,
@@ -226,7 +248,7 @@ impl Editor {
                 at.short,
                 columns,
                 at.before + at.after,
-                self.ambiwidth(),
+                ambiwidth,
             ) else {
                 self.message = Some("貼り付け結果のテキストが長すぎます".into());
                 break;
@@ -239,7 +261,7 @@ impl Editor {
                 byte: (at.byte
                     + text.len()
                     + if at.short {
-                        padding(row, width, columns, self.ambiwidth())
+                        padding(row, width, columns, ambiwidth)
                     } else {
                         0
                     })
@@ -280,8 +302,13 @@ impl Editor {
                 },
             );
         }
-        let saved_lines = (rows.len() + 1).min(old_count - pos.line);
-        self.with_context_marks(|buffer| buffer.save_undo_lines(pos.line, saved_lines, pos));
+        if !undo_prepared {
+            let saved_lines = (rows.len() + 1).min(old_count - pos.line);
+            self.with_context_marks(|buffer| buffer.save_undo_lines(pos.line, saved_lines, pos));
+            if !edits.is_empty() && self.defer_startup_block_put(&plan) {
+                return;
+            }
+        }
         self.with_context_marks(|buffer| {
             buffer.apply(Transaction {
                 undo_save: rv_core::UndoSave::Continue,

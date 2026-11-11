@@ -293,6 +293,9 @@ fn main() -> io::Result<()> {
         } else {
             None
         };
+    let defer_startup_argument = program
+        .as_ref()
+        .is_some_and(|program| program["defer_startup_argument"].as_bool().unwrap_or(false));
     let startup_cursor = program
         .as_ref()
         .is_some_and(|program| program["startup_cursor"].as_bool().unwrap_or(false));
@@ -314,7 +317,10 @@ fn main() -> io::Result<()> {
             std::path::Path::new(&args[1]),
             &env::current_dir()?,
         );
-        let effects = if startup_cursor {
+        let effects = if defer_startup_argument {
+            editor.arm_startup_argument(path);
+            Vec::new()
+        } else if startup_cursor {
             editor.open_startup_file(path, None)
         } else {
             editor.open_file(path)

@@ -83,6 +83,7 @@ python3 scripts/pty-edit-file-report.py
 python3 scripts/pty-startup-file-report.py
 python3 scripts/pty-config-created-file.py
 python3 scripts/pty-startup-first-line.py
+python3 scripts/differential-startup-block-put.py
 python3 scripts/pty-raw-interrupt.py
 python3 scripts/pty-ctrl-c-mapping.py
 python3 scripts/pty-raw-interrupt-boundary.py

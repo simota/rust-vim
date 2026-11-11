@@ -1767,3 +1767,10 @@ Nativeの起動設定内では、文字単位putは準備した文字で読込�
 
 
 起動putの初回28差分群は27成功/undolistのsaved/before1失敗だった。完全Native rawを保全し、Native第二fsyncだけを600ms遅らせた独立対照で、元の固定採取ではfile名表示の途中となり、保存完了＋本文cursor復帰後はRoot全画面へ一致すると確認した。従って製品のputや履歴処理を変更せず、undolist observerのsavedだけに既知の保存完了報告/本文cursorを待つ処理と保存byteの独立assertを追加する。元42/全比較/時間閾値を維持し、元の失敗と修正後の影響群・遅延対照を別原本に残す。
+
+
+## 2026-11-11 起動矩形putの入力所有と読込前の行保存
+
+文字/行単位putの計画だけでは、矩形の後続行を取得した本文へ挿入するNativeの挙動を表せない。BlockPutPlanを独立variantとし、register/count/方向/幅とcolumns/ambiwidthを所有する。開始時の空先頭行を同じ入力で扱い、後続行はLoaded本文へ適用する。通常のpadding/insertion/overflow/marks/cursor計算は共有し、Core/View/Root I/Oへ例外を入れない。元36を前置した39/41/43状態と新Ex9で空・Tab・count・Unicode幅、待機中のregister/ambiwidth変更、取消/遅着/失敗、metadata/readonly/回復警告の優先を検証した。
+
+実file差分12の初回ではundo後の終端markだけがNative2行目/Root3行目となった。読込後に通常blockの行保存を行うとmin(rows+1,loaded line_count)=3が追加され、CoreのLineChange集計へ入るためだった。読込前に元bufferの保存を行い、再開時に重複保存をしないことで、元通常呼出しの保存とNative markを両立する。初回full raw/全12/sourceを残し、修正後12とredoを追加した13が本文/cursor/marks/modified/options/実保存byteで一致した。差分13はCI登録し、ex-driverの新入口は任意trueだけに限定する。全codec組合せ・他の起動操作/M3-M5の完了へは広げない。見直し条件は複雑な原byte/幅境界、複数buffer/取消の反例である。

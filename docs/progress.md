@@ -2,7 +2,11 @@
 
 ## 現在
 
-起動文字/行単位putの遅延Loadと全buffer undoを実装・検証済み（基点2d0df2c、全goal active/PARTIAL）。PutPlanへ本文/位置/policy/cursorを所有し、LoadedのSaveとputのContinueを連結して元Normalへ戻す。新Ex6で基本7条件/空・欠損register/取消/失敗/遅着/重複/待機中register変更/cursor・marks/options・meta・readonly・往復警告、通常PTY元14＋put9の23が全比較成功。1874Rust/失敗0/ignore0と全8gateが成功。825hash/実entry41固定の初回28群は27成功/paging Native途中採取1失敗で全回収済み。第二fsync600ms対照からsavedだけに保存完了待ちを加え、元42/全比較を保持した影響paging群全体・遅延42/208画面が成功した。統合監査PARTIAL_STARTUP_PUT_INTEGRATION/errors=[]。原本/runtimeを/tmp/rust-vim-startup-put-integration-2d0df2cへSHA付き保存し、局所単位をローカルcommitする。矩形putは別workspaceで有効redを保存し未実装。回復/codec全組合せ・他の起動操作/M3-M5/最新clone性能/fuzzと全goalは未完了。過去と今回の未保存source/stdout範囲も保持する。
+起動矩形putの遅延Loadを実装・検証済み（基点094be83、全goal active/PARTIAL）。前段文字/行単位putはcommit/1874Rust/8gateと初回28＋観測競合修正後の影響群・原本保存まで完了。Native元36＋空のみ/巨大count/Tabの3を加えた39状態から、先頭行は読込前の空行として処理し後続行には取得した本文を使う。BlockPutPlanへregister/count/方向/幅/columns/ambiwidthを所有し、既存矩形適用を共有、Loaded＋空先頭行＋block編集を同じundoへ結ぶ。新Ex9と既存起動put6が成功し、Engine全600も成功。Native43状態と実ファイル差分13条件で本文/cursor/marks/modified/options・保存byteを検証済み。undo後markの有効redを保存し読込前の範囲保存へ修正。全8gateは1883Rust/失敗0/ignore0で成功。827hash/実entry41を固定した元28＋新13の29差分群は全てterminal0を回収済み、統合監査errors=[]。原本/runtimeを/tmp/rust-vim-startup-block-put-integration-094be83へSHA付き保存済み。局所単位をローカルcommitする。全goalと他の起動操作/M3-M5/最新clone性能/fuzzは未完了。
+
+前段（094be83 commit時）:
+
+起動文字/行単位putの遅延Loadと全buffer undoを実装・検証済み（基点2d0df2c、全goal active/PARTIAL）。PutPlanへ本文/位置/policy/cursorを所有し、LoadedのSaveとputのContinueを連結して元Normalへ戻す。新Ex6で基本7条件/空・欠損register/取消/失敗/遅着/重複/待機中register変更/cursor・marks/options・meta・readonly・往復警告、通常PTY元14＋put9の23が全比較成功。1874Rust/失敗0/ignore0と全8gateが成功。825hash/実entry41固定の初回28群は27成功/paging Native途中採取1失敗で全回収済み。第二fsync600ms対照からsavedだけに保存完了待ちを加え、元42/全比較を保持した影響paging群全体・遅延42/208画面が成功した。統合監査PARTIAL_STARTUP_PUT_INTEGRATION/errors=[]。原本/runtimeを/tmp/rust-vim-startup-put-integration-2d0df2cへSHA付き保存し、094be83へローカルcommit済み、metadata追加後のarchive62082もterminal0/1612file/5,603,648,635bytes全SHA照合済み。矩形putは別workspaceで有効redを保存し未実装。回復/codec全組合せ・他の起動操作/M3-M5/最新clone性能/fuzzと全goalは未完了。過去と今回の未保存source/stdout範囲も保持する。
 
 前段（2d0df2c commit時）:
 
@@ -5283,3 +5287,28 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - 最終統合監査26570を同handleでterminal0回収しerrors=[]。初回28の27成功/paging1失敗、修正後影響paging成功、600ms全42対照、825SHA overlay1fileだけ/Native pin/1874Rust/8gate/旧40・14保持/file項目未完を照合した。最終文書へ影響群成功を反映し、監査再実行とSHA付きarchiveを作成する。全goal active/PARTIAL。
 
 - 最終文書後の監査7871も同handleでterminal0/errors=[]。archive77353を同handleでterminal0回収し1611file/5,603,646,903bytesの全SHAを照合した。runtime825/overlay1、before/after-initial/修正後JSON、全28handle/metadata/log、初回paging完全raw/全42/全比較、独立fsync対照full raw/shim/events、Native31/36と次段block隔離redのhead tar/overlay/test binary、初回put red snapshot/現test binary/source/patchと前archive参照を含む。今回明示した追加testの訂正前source/stdout未保存や過去の原本喪失を補ったとは扱わない。本追記とcommit metadataを含めmanifestを更新する。全goal active/PARTIAL。
+
+### 起動矩形put（作業中）
+
+- 前turnは文字/行単位put commitと原本保存まで進捗あり。clean treeから開始し、隔離redと同じNative36期待からmain Ex回帰1を作成。main-red43117を同handleでterminal101回収し、最初のblock pでLoad要求なしの有効red（後続4未到達）を確認した。red時test sourceとwrapperログを別保存した。
+- blockの通常処理をBlockPutPlan＋共有適用へ分け、非空edit計画がある時だけstartup要求へ保存する。巨大countの拒否は先行Loadを出さない。planはregister/count/方向/width/columns/ambiwidthを保持し、成功時はLoaded Save＋空先頭行 Continue＋元block適用を連結する。Nativeで最初の空行を準備したのと同じ入力で先頭行を扱い、後続行はLoaded本文へ挿入する。初回green82079は新1（基本5条件/marks/cursor/undo）＋旧起動put6全成功、Engine全4952は600成功/失敗0/ignore0。
+- Native元36を完全前置に空のみ/巨大count/Tab3を加えた39状態は34799同handle terminal0/全exit0/復元。空のみは[空,next,last,end]、巨大countは論理未読込/modified1/header1、Tabは[Tab,Y＋空白7＋next,last,end]であった。新境界2を含む3testは18835同handle terminal0。所有/無関係・重複応答/取消＋遅着/読込失敗＋名前保持の追加3を含む新6＋既存6もcontrols48154同handle terminal0。全source snapshotと原本を/tmp/rust-vim-startup-block-put-prototype-094be83へ保存し、次は幅設定/codec/回復と全体検証を進める。未commit、全goal active/PARTIAL。
+
+- Native39を完全前置に幅2のsingle/double2を足した41状態では同じ結果だった。paddingはUTF-8継続byteも数えるため幅2では差が飽和するとsourceから診断し、既存41を前置に幅6の2を足した43状態を採取。singleは[中点＋空白＋中点,Y＋空白5＋Y＋空白5＋next,last,end]、doubleは[中点2つ,同後続行]と分かれた。待機中にambiwidthを反転しても開始時設定を使う追加testが成功。options/meta/readonly/回復＋往復警告の優先も追加し、width-options8908は新8＋旧6でterminal0。
+- 既存ex-driverにdefer_startup_argumentの任意設定だけを追加し、既定の初期load経路を維持した。Native setregとRoot Register APIを同じ入力に使い、実file load/saveまで比較する新差分12を作成。初回は11一致/undoのmarks1差でterminal1。本文・cursor・modified/options/保存byteは一致、undo後']がNative2行目/Root3行目だった。first-differential-failureへ完全JSON/Native raw/source/logを保存し、Core undoのLineChange集計と、読込後にblockが3行分を追加保存していた因果を確認した。
+- blockの行保存を読込前に行い、再開時はその保存を使って重複保存しないよう修正した。元の通常block呼出しはundo_prepared=falseで従来の保存を維持。undo-mark91989は12全条件が一致（予測hit）。独立Native値のundo mark回帰1とredo条件を追加した新差分13も30722同handleでterminal0（本文/cursor/marks/modified/optionsとNative/Root実保存byte/元file/復元を比較）。同handleの新Ex9＋既存6も全成功。差分13をCIの既存起動PTY23呼出し直後へ追加し、全8gateを実行する。未commit、全goal active/PARTIAL。
+
+- 新差分13/Native43/undo mark修正後sourceとtest・初回失敗原本をprototype/current-ioへSHA付き保存した。全8gateはstartup-block-put-all-gates/97551で実行中、同handleをwrite_stdinで回収する。未終了を成功と扱わず、全goal active/PARTIAL。
+
+- 全8gate97551を同handleでterminal0回収し1883Rust/失敗0/ignore0・8gate成功。source監査は通常blockのplanner/padding/Transaction/marks/cursor/旧helper tests・put共通metadata/report/既存ex-driver既定経路とCI既存呼出し保持でerrors=[]。827hash/実entry41とbefore179JSONを/tmp/rust-vim-startup-block-put-integration-094be83へ固定し、既存28＋新block13の29群をstartup-block-put-final-*で開始した。全handle回収まで本体/observer/実行物を変更・再buildしない。全goal active/PARTIAL。
+
+- 29群の初回同handle回収はack13/resize7/preparation8/boundary12/footer7/startup17/firstline23/block13の8群terminal0、残り21群は実行継続、失敗なし。handles/collectedとJS store block_put_resultsへ保存した。runtime copy98180も同handleでterminal0回収し827file/2,433,489,729bytesの全SHA照合成功。CI新13と既存23も全比較成功。全29回収まで本体/observer/実行物は固定、全goal active/PARTIAL。
+
+- 29群を元handleで再回収し24群terminal0/残り5群（hint/ui/read/paging/normal）実行中となり、失敗なし。文書へ検証済みの起動矩形put/読込前のundo保存を反映し、File MVP/設定全体・他操作・全codec組合せ/M3-M5/最新clone性能/fuzzは未完了を維持。source監査は意図した11file/errors=[]。既存40/23を前094be83とNative/Mainの全画面/cursor/全ACK/独立保存等でgolden監査し不変/errors=[]。全29terminal0と827SHA/1883Rust/8gate/新13state保存比較等を照合するfinal-auditと、原本/失敗source/full raw/runtime/test binaryを保存するarchive helperを/tmpへ準備したが、未完了群を成功扱いしないためまだ実行しない。全goal active/PARTIAL。
+
+- 最後のui/read/paging/Normalも同handleでterminal0回収し全29群成功を確定した。collected.jsonへ全terminal結果を保存し、最終統合監査を実行する。本体/observer/実行物は1883Rust gateと827freezeから不変、全goal active/PARTIAL。
+- 待機中の次段確認付き置換のNative採取は、初回yで単独文字を送って10秒タイムアウト/terminal1となり、完全raw/イベント/訂正前sourceを保存した。rawのy echoと未完了から端末属性を診断し、Vimrc中は全8条件でcanonical/echo有効（lflag35387）と確認。属性に応じて回答へCRを添えた別helperは8状態/全exit0/復元/元file保持でterminal0だった。y/a/lは[Z,next,last,end]、n/qは未読込[]/undo0、plain undoは[空,next,last,end]、splitは[Z,Y,next,last,end]、split undoは元argumentに戻った。入力規則の誤りと対照成功を分けてnext-confirmへSHA保存し、現在のblock成功へ含めない。次段Root/Engineは未変更。全goal active/PARTIAL。
+
+- 最終統合監査61703を同handleでterminal0回収しPARTIAL_STARTUP_BLOCK_PUT_INTEGRATION/errors=[]。827SHA/全29terminal/Native pin/1883Rust/全8gate/既存40・23保持と新13全state・保存比較を照合した。最終文書後に監査を再実行し、SHA付きarchiveへ全原本と次段Native対照も保存する。全goal active/PARTIAL。
+
+- 最終文書後の監査82435も同handleでterminal0/errors=[]。archive7777を同handleでterminal0回収し1420file/4,524,718,695bytesを全SHA照合した。runtime827/実entry41、before/after179JSON、全29handles/metadata/log、新13全状態＋Native raw/実保存比較、Native43、初回main red/undo mark差の全12原本/source snapshot/test binary/patch、次段確認付き置換の初回timeout/属性診断/成功8状態、前archive manifest参照を含む。本追記とcommit metadataを加えてmanifestを更新する。過去の原本喪失/未保存source/未確定EOF等を後続成功で補ったとは扱わない。全goal active/PARTIAL。

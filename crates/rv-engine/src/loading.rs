@@ -28,7 +28,7 @@ pub(super) struct PendingLoad {
     binary_override: Option<bool>,
     effective_binary: bool,
     startup_substitute: Option<startup_substitute::StartupSubstitute>,
-    startup_put: Option<crate::put::PutPlan>,
+    startup_put: Option<startup_put::StartupPut>,
     startup_insert: Option<StartupInsert>,
     startup_read: Option<Box<startup_read::StartupRead>>,
     read_undo: Option<rv_core::PreparedLineUndo>,
