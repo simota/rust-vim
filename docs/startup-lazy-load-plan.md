@@ -1,6 +1,6 @@
 # 起動argumentの遅延読込
 
-状態: PARTIAL。基点508a263。Rootの読込/初期報告/ACKを統合し、新旧1820Rust/全8gateと通常PTY25の全画面・ACK・独立byteを検証済み。812hash/実entry41固定の最終27群は26成功/終了待ちobserver1失敗を全回収し、observerだけの修正後に影響する4群が全成功。他811hashは不変。初回失敗の未回収assertとrawを保持する。Directory NOTDONE・hard failureの再読込防止・取消/遅着通知を含む局所実装をcommitする。permissionのreadonly/W10と同じnormal内の失敗後入力、早期filename、Ex置換/readの最初の行操作等は残件で、file MVPと全goalは未完了。以下のEngine単位と次段試作は508a263時点の経緯として残す。
+状態: PARTIAL。基点1bd3824。Root統合の1820Rust/8gateを前段として保持し、今回は未読込のargument名参照API/明示editを新Root1/Engine3と永久29・1824Rust/全8gate/813hash固定の全27群で検証済み。旧1bd3824 CLIは元25一致/名前参照4の初期画面だけ赤。read/置換の最初の物理行操作はNative10期待/Root8保存差・2表示差の永久回帰として未実装のまま保持し、CIへ未登録。Native状態10とGDB3は操作ごとにundo保存範囲が異なることを確認した。permission readonly/W10、暗黙read/write/put等とfile MVP/全goalは未完了。以下の過去の単位と試作は経緯として残す。
 
 ## 確認した契約
 
@@ -54,3 +54,19 @@ mainの最終検証待ちの間にlocal cloneで試作した。Rootで一度だ�
 recovery::visit_candidatesは従来findの走査順・対象判定を共用し、has_candidateは候補で止まってbackup本文を開かない。metadata NotFoundかつ候補なしの場合だけ空LoadedをRootStartup内で返し、明示edit等のLoadを要求IDの所有で区別する。誤った元データ型を持つbackupでも候補だけは検出でき、完全findはエラーになる対照1を実行した。最初のfixtureはmode700でなく候補対象外のvoidで、既存の保存実装と同じ権限を付けてassert不変で訂正した。
 
 Root16/load5/recovery7/候補検出1、all-features CLI build、Native/Main通常PTY11の独立保存byte・元file/終了/復元は試作で成功した。764hashをmainの809hashとは別に固定し、exactな5file差分をnext-root-missing-prototype.patchとして保存した。画面/ACKはrawを保存しただけで未比較。mainへはまだ移さず、一般の設定中名前参照/明示edit/置換/put、エラー継続、codec/marks/入力バッチ、file報告の所有を詰めてからRootの実装単位として検証する。この試作の成功をmainの6保存差修正やMVP完成へ数えない。
+
+## 次段: 早期名前参照とExの物理行追加（基点1bd3824、作業中）
+
+調査の問いは、未読込のargumentがExの名前参照から見えない理由と、read/substituteの準備済み行操作をどこで止めるか。範囲はstartupの名前所有と最初のEx行操作で、M4/M5や既存の未解決permission/W10を本段階の局所成功へ含めない。open_questionsはなし、通常PTYのNativeを正として実測から決める。
+
+名前は予約中および準備済み操作の読込待機中にも見える必要がある。通常bufferの実name/file stateと混ぜて先行loadを起こすのではなく、既存startup予約/要求が所有するpathをgetter・特殊registerのfallbackへ渡す。名前の取得だけでは本文/version/metadataを変更せず、明示editや設定終了/取消で既存予約の寿命を守る。Root旧22/Engine旧15を前置にした新Root1/Engine3が有効redからgreenになった。Nativeのedit %/#1/%:pとreadの既定名/%/#1を通常PTYで採取し、最初の観測は保存3差/明示edit3表示差。名前getterだけの変更後は明示edit3の全field一致と、read3の行追加差が残ることを予測して比較する。
+
+readはreadfileで別fileの本文を取得してから最初のml_append_flagsでargumentのopen_bufferへ入る。start_load(edit=true, after=Some)の無条件disarmと、finish_readの即時transactionが現在の停止境界に合わない。単純にreadの前へargumentのopenを移すと、読込前の範囲/undo/名前解決や失敗/空readを変えるので採らない。保持対象は、最初の読込済みread結果・解決済みafter・元PendingLoad/Ex継続とする。実際に追加行がある時だけargument Loadを新しい所有付き要求で待ち、完了後にLoadedを空bufferへ同じundo履歴で入れ、準備済みread appendを再開する。空/失敗readはargumentの早期loadを要求しない。request取消/遅着・codec/options/meta・行数報告は別に検証する。
+
+UNVERIFIED: substitute/put/他の最初の物理行操作の停止と継続、暗黙writeの早期名と関連付け、permission失敗時のreadonly/W10。これらを名前getterやreadの局所検証で閉じない。
+
+readの追加7条件をNative/Rootで実行した結果、read-other/0read/read-self/read後oは保存差、空readは保存一致/表示差、missing readは保存一致/エラー表示差だった。read-other後のundoはNativeがabc一行を残す一方Rootは空へ戻る。従って上記案の「Loadedを空bufferへ同じundo履歴で入れる」は、Insertと同じSaveで適用するとundoの契約に反するため未採用。readの既存u_save範囲（after,0）と、nested open_bufferの最初の行置換/後続appendの履歴を別に診断する。現在このread再開実装は行わず、名前参照のgreenをread成功へ広げない。次の実装前に、0read/undo/modified・空/失敗時のundo header・report/optionsをNative状態とEngineへ固定する。
+
+Native状態10とGDBの3条件を追加採取した。read undoはabc、0read undoはendで、ともにmodified=0/seq_cur=0。read redoは6行でmodified=1/seq_cur=1。置換undoは空の先頭行とnext/last/endを保持しmodified=0。空/失敗readは設定中getline=[]/fenc空のままundo header#1を持つ。GDBはreadのu_savecommon(top=1,bot=2,newbot=0)、0readの(0,1,0)、置換のu_savesubから(0,2,2)を、最初のml_append_flags/ml_replace_lenより前に記録した。Coreの単純なbyte inverseとNativeの保存済み行範囲を区別することが次の設計点である。Loaded全体を一律Saveへ入れる案は不採用で、純粋なCore履歴APIへ必要な保存範囲を渡す形を先に検証する（I/OはRoot）。
+
+Native undo.cのue_bot規則まで追った。readのbot=2は初期line_count=1より下なのでue_bot=0（末尾まで）を保存し、最終6行の2〜6行をundoで取り除いてabcを残す。0readはbot=1なので後置u_getbotがextra=6-1=5からue_bot=0+0+1+5=6を計算し、1〜5行だけを取り除いてendを残す。置換はnewbot=2固定なので、先頭1行だけを保存済み空行に戻し、後続3行を残す。次のCore検証では、準備済みundo entryへtop/bot/newbot・保存時line_count・保存行内容を渡し、I/Oと独立したphysical transaction適用後にこの範囲だけをundo inverseへ結ぶAPIを候補とする。単にundoの最終結果を文字列へ合成する実装や、NativeのundoをInsertと同じ空へ変更するテストは採らない。

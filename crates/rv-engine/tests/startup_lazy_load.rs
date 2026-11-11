@@ -268,3 +268,66 @@ fn a_stale_skipped_read_cannot_consume_the_pending_operation() {
     assert_eq!(editor.buffer().text(), "\nZ");
     assert!(!editor.command_is_pending());
 }
+
+#[test]
+fn the_reserved_argument_is_visible_before_its_contents_are_read() {
+    let mut editor = Editor::default();
+    editor.arm_startup_argument("argument".into());
+    assert_eq!(
+        editor.ex_filename('%'),
+        Some(std::path::Path::new("argument"))
+    );
+    assert_eq!(editor.buffer_name_by_number(1), editor.ex_filename('%'));
+    assert_eq!(
+        editor
+            .register(rv_engine::RegisterName::new('%').unwrap())
+            .unwrap()
+            .text
+            .as_str(),
+        "argument"
+    );
+    assert!(editor.file_state().is_none());
+    assert!(editor.buffer().is_empty_buffer());
+    assert!(!editor.is_modified());
+    assert!(!editor.command_is_pending());
+}
+
+#[test]
+fn the_argument_name_survives_while_the_prepared_insertion_waits() {
+    let (mut editor, request) = begin("iZ");
+    assert_eq!(
+        editor.ex_filename('%'),
+        Some(std::path::Path::new("argument"))
+    );
+    assert!(editor.file_state().is_none());
+    editor.handle(Event::FileLoaded {
+        request,
+        result: Ok(loaded()),
+    });
+    assert_eq!(
+        editor.ex_filename('%'),
+        Some(std::path::Path::new("argument"))
+    );
+    assert_eq!(editor.buffer_name_by_number(1), editor.ex_filename('%'));
+}
+
+#[test]
+fn cancelling_or_disarming_an_unread_argument_clears_its_reserved_name() {
+    for cancel in [false, true] {
+        let mut editor = Editor::default();
+        editor.arm_startup_argument("argument".into());
+        assert!(editor.ex_filename('%').is_some());
+        if cancel {
+            editor.cancel_startup_argument();
+        } else {
+            editor.disarm_startup_argument();
+        }
+        assert!(editor.ex_filename('%').is_none());
+        assert!(editor.buffer_name_by_number(1).is_none());
+        assert!(
+            editor
+                .register(rv_engine::RegisterName::new('%').unwrap())
+                .is_none()
+        );
+    }
+}

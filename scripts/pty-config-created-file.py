@@ -80,6 +80,15 @@ CASES += [
     ('long-name-20', TEXT, b'normal! iZ\n', b'Z\nnext\nlast\nend\n'),
 ]
 
+
+assert len(CASES) == 25
+CASES += [
+    ('edit-current', TEXT, b'edit %\n', TEXT),
+    ('edit-number', TEXT, b'edit #1\n', TEXT),
+    ('edit-absolute', TEXT, b'edit %:p\n', TEXT),
+    ('edit-default', TEXT, b'edit\n', TEXT),
+]
+
 observations = []
 for label, original, config, expected in CASES:
     row = {'label': label, 'config': list(config), 'expected': list(expected)}
@@ -157,6 +166,6 @@ for label, original, config, expected in CASES:
     observations.append(row)
     OUTPUT.write_text(json.dumps({'vim_version': VERSION, 'native_only': NATIVE_ONLY, 'wall_clock': 1000, 'clock_sha256': CLOCK_SHA, 'observations': observations}))
     print(label, row['differences'], flush=True)
-assert len(CASES) == len(observations) == 25
+assert len(CASES) == len(observations) == 29
 assert not any(row['differences'] for row in observations)
-print('Config-created file: 25 Native goldens' + ('' if NATIVE_ONLY else ' and Root frame/ACK/saved-byte comparisons') + ' passed', flush=True)
+print('Config-created file: 29 Native goldens' + ('' if NATIVE_ONLY else ' and Root frame/ACK/saved-byte comparisons') + ' passed', flush=True)

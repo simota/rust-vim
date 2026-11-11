@@ -12,7 +12,10 @@ impl Editor {
     }
     pub fn buffer_name_by_number(&self, number: u32) -> Option<&std::path::Path> {
         let id = self.buffer_id_by_number(number)?;
-        self.buffer_names.get(&id).map(PathBuf::as_path)
+        self.buffer_names
+            .get(&id)
+            .map(PathBuf::as_path)
+            .or_else(|| self.startup_buffer_name(id))
     }
     pub fn ex_filename_buffer(&self, name: char) -> Option<BufferId> {
         let window = &self.windows[self.active_window];
@@ -24,7 +27,8 @@ impl Editor {
     }
     pub fn ex_filename(&self, name: char) -> Option<&std::path::Path> {
         let id = self.ex_filename_buffer(name)?;
-        self.buffer_names.get(&id).map(PathBuf::as_path)
+        self.buffer_number(id)
+            .and_then(|number| self.buffer_name_by_number(number))
     }
     pub fn set_search_pattern(&mut self, pattern: String) {
         self.search_pattern = (!pattern.is_empty()).then(|| pattern.into());
@@ -47,6 +51,12 @@ impl Editor {
             .find(|(_, name)| name.as_path() == path)
             .map(|(&id, _)| id)
             .or_else(|| self.buffer_aliases.get(path).copied())
+            .or_else(|| {
+                self.buffer_numbers
+                    .keys()
+                    .find(|&&id| self.startup_buffer_name(id) == Some(path))
+                    .copied()
+            })
     }
     pub(super) fn name_buffer(&mut self, path: PathBuf) -> BufferId {
         if let Some(id) = self.find_named_buffer(&path) {
@@ -83,15 +93,8 @@ impl Editor {
             '.' => insert_register_text(self.last_insert.as_ref()?),
             ':' => self.last_command.clone()?.into(),
             '/' => self.search_pattern.clone()?,
-            '%' => self
-                .buffer_names
-                .get(&self.windows[self.active_window].buffer)?
-                .to_string_lossy()
-                .into_owned()
-                .into(),
-            '#' => self
-                .buffer_names
-                .get(&self.windows[self.active_window].alternate?)?
+            '%' | '#' => self
+                .ex_filename(name)?
                 .to_string_lossy()
                 .into_owned()
                 .into(),

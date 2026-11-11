@@ -51,6 +51,18 @@ impl Editor {
             .as_ref()
             .is_some_and(|load| load.request == request && load.startup_insert.is_some())
     }
+    pub(super) fn startup_buffer_name(&self, buffer: BufferId) -> Option<&std::path::Path> {
+        self.startup_argument
+            .as_ref()
+            .filter(|(id, _)| *id == buffer)
+            .map(|(_, path)| path.as_path())
+            .or_else(|| {
+                self.pending_load
+                    .as_ref()
+                    .filter(|load| load.buffer == buffer && load.startup_insert.is_some())
+                    .map(|load| load.path.as_path())
+            })
+    }
     pub fn disarm_startup_argument(&mut self) {
         self.startup_argument = None;
     }
@@ -365,11 +377,7 @@ impl Editor {
             return Err("未保存の変更があります。保存するか :e! で破棄してください".into());
         }
         let path = path
-            .or_else(|| {
-                self.buffer_names
-                    .get(&self.windows[self.active_window].buffer)
-                    .cloned()
-            })
+            .or_else(|| self.ex_filename('%').map(std::path::Path::to_path_buf))
             .ok_or("ファイル名がありません")?;
         Ok(self.start_load(path, true, None))
     }

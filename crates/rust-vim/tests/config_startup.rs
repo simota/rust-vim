@@ -570,3 +570,43 @@ fn an_os_interrupt_during_the_initial_acknowledgement_keeps_it_visible() {
     assert!(!editor.command_needs_response());
     assert_eq!(editor.buffer().text(), "Z\nnext\nlast\nend");
 }
+
+#[test]
+fn an_explicit_edit_can_refer_to_the_unread_argument_by_name_or_number() {
+    for command in ["edit %\n", "edit #1\n", "edit\n"] {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("argument");
+        std::fs::write(&path, b"abc\nnext\n").unwrap();
+        let mut editor = Editor::default().with_ex_handler(Rc::new(rv_ex::Executor));
+        let mut source = Startup::new(
+            "init.vim".into(),
+            rust_vim::config::parse_config(command.as_bytes()),
+            Some(path.clone()),
+        );
+        let effects = source.poll(&mut editor);
+        let request = effects
+            .iter()
+            .find_map(|effect| match effect {
+                Effect::LoadFile {
+                    request,
+                    path: target,
+                } if target == &path => Some(*request),
+                _ => None,
+            })
+            .expect("explicit edit requests the argument");
+        source.handle(
+            &mut editor,
+            Event::FileLoaded {
+                request,
+                result: rust_vim::fileio::load_file(&path),
+            },
+        );
+        assert!(source.is_complete());
+        assert_eq!(editor.buffer().text(), "abc\nnext");
+        assert_eq!(
+            editor.history_output().unwrap().lines(),
+            [format!("\"{}\" 2L, 9B", path.display())]
+        );
+        assert_eq!(std::fs::read(&path).unwrap(), b"abc\nnext\n");
+    }
+}
