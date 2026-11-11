@@ -2,6 +2,8 @@
 
 ## 現在
 
+Exコーパス監査（基点8165766）: 既存の行操作170・移動/複写194・edit36・read87・範囲write27の計514fixtureを変更せず再実行し全成功。7コマンドの下限と物理byte比較の有無をdocs/ex-coverage.mdへ記録。read87には物理保存byteのassertがなく、成功を保存へ広げない。各コマンドの集計・最新実行が未確定のためExコーパス/M3全体は未完了。次はq/wqの終了・拒否・保存/TTY復元を監査する。証跡は/tmp/rust-vim-ex-coverage-8165766。
+
 最新の追加修正（基点bb9da0b）: buffer置換のliteral CRを行分割へcompileし、引用/捕捉CRとfilename string modeのCR保持を維持する。Ex先行unitでa\rc対a\ncの差を再現し、undo/redoと対照を検証。元60の履歴/引用＋全9捕捉各6＋CR6/実保存6の新126全状態、既存963/確認480、filename179、PTY145と独立CLI2が成功。全8gate/1912Rust/失敗0/ignore0、observer修正後の最終source868不変。PTYの差分cell再利用によるraw token欠落は前版でも再現し、元145の入力/期待/期限/保存/復元を保って全frameの質問判定とraw保存へ修正した。原本/失敗source/runtime/logは/tmp/rust-vim-replacement-history-bb9da0b。Native UB10と:s/置換全体、M3-M5/clone CI/性能/fuzz・全goalはactive/PARTIAL。
 
 前段の追加修正（bb9da0bへcommit済み、基点697f845）: 複数起動確認の次質問/最終ACKでsizeを再取得し、実frameは左上、論理cacheは下端を保持する。NonText空白属性と物理出力終端を共有し、cooked echo/途中file名prefixを消さず差分で描く。確認中SIGINTの診断ACKはraw scopeで完成キーをMainへ渡し、改行はCR/LFを明示する。新16 Native比較/resize View回帰、全8gate/1911Rust/失敗0/ignore0/source867不変が成功。gate後Native103＋設定11も成功し、元継続15/EOF16/36/resize8/ACK11と新corpus前置12 Nativeの全比較fieldが不変。原本/各失敗source/runtime/logは/tmp/rust-vim-startup-multi-resize-697f845。全goal active/PARTIAL。
@@ -5648,3 +5650,8 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - audit.jsonはPARTIAL_REPLACEMENT_LITERAL_CR/errors=[]。最初/最後のgateのCLI/release/ex-driver/filename-driver/両端末parserの6実行物SHAは同一で、観測中immutableコピーも直接照合。126のdriver SHA、PTY290runのCLI SHA/全raw/質問frame/復元、旧963/480/179の全結果を保存した。元60とSource CR6のfieldはregister %の動的temp名だけをcross-run照合時に正規化して不変、各run内の全辞書/実byte比較は無加工。元145 fixtureはAST生成値145件の完全一致で監査した。
 - 旧PTY最初の失敗は先頭17件/全rawを途中保存していないため、stderr末尾1200byte以外を復元済みとは扱わない。old/newの強制位置診断の最初の誤った位置/予測missと、その後のraw false/frame trueの両証拠を保持する。修正後は290runの全rawと質問画面を保存し、途中失敗もevidence/unexpected.jsonへ記録する。全比較field/元入力/10秒期限/保存byte/端末復元を削らず、retry/ignore/allow/既知差異追加は行わない。
 - 純粋Parser/Regex/Coreのsource、依存/lock、既存corpus963/480/44、既知差異とhuman-verificationは変更していない。修正はReplacementのordinary CRのbuffer modeだけで、sourceのCR履歴とstring modeを保つ。既存のNative未定義動作10件は未解決のまま残し、新126へ置き換えて:s/置換全体を閉じない。次は置換の区切り・履歴の残件と、MVP Ex各コマンド5件/合計100件以上のcoverageを監査する。ファイル/設定MVP、M3通過条件、M4/M5と最新clone CI/性能/fuzz・全goalは未達のまま継続する。
+
+### Exコーパスのコマンド別監査（基点8165766）
+
+- 前turnはliteral CR修正を8165766へcommit、1912Rust/全8gateと1569状態/filename179/PTY145/Main2を確定した進捗あり。今回の対象は設計のMVP表と各コマンド5件/総100件の対応。既存5群を無変更で再実行し、lines71739・transfer99858・file群99786は全て同handle terminal0回収。170+194+36+87+27=514fixture成功、実行前後のobserver/5source/ex-driver SHA不変。全状態JSONの永続保存がない旧scriptの制限も明記する。
+- docs/ex-coverage.mdに7コマンドの保守的下限と、q/wq/s/g/v/normal/history/set/map/shellの未確定範囲を整理。AST集計の初回はscriptsのimport path未設定で失敗し、pathを明示して生成部分だけを評価。総514を各MVP下限の証明とせず、Ex差分コーパス/M3通過のcheckboxは未完了を維持する。今回production/test/CIコードは変更せず、新Rust gateは不要。次はq/wqの既存fixtureを特定して終了・未保存拒否・保存/TTY復元を実測する。Native UB10、M3-M5/最新clean clone CI/性能/fuzzと全goalはactive/PARTIAL。
