@@ -11,6 +11,7 @@ enum ReadonlyWrite {
 
 pub(crate) struct PendingSubstitute {
     readonly_write: Option<(RequestId, ReadonlyWrite)>,
+    startup_load: bool,
     buffer: BufferId,
     regex: rv_regex::Regex,
     replacement: Replacement,
@@ -111,6 +112,7 @@ impl Editor {
     ) -> Result<(), String> {
         let mut task = PendingSubstitute {
             readonly_write: None,
+            startup_load: false,
             buffer: self.windows[self.active_window].buffer,
             regex,
             replacement,
@@ -291,6 +293,11 @@ impl Editor {
     fn continue_substitute_confirmation(&mut self, mut task: PendingSubstitute) -> Vec<Effect> {
         match self.advance_substitute(&mut task) {
             Ok(true) => {
+                if task.startup_load {
+                    let after = std::mem::take(&mut task.after);
+                    self.current_input = task.parent;
+                    return self.suspend_startup_confirmation(task, after);
+                }
                 if let Some((request, _)) = task.readonly_write {
                     self.suspend_readonly(
                         request,
@@ -386,6 +393,11 @@ impl Editor {
             task.readonly_write = Some((request, ReadonlyWrite::Prefix));
             return;
         }
+        let output = row.output.clone();
+        if self.defer_startup_confirmed_row(task, output) {
+            return;
+        }
+        let row = task.row.as_mut().unwrap();
         let mut prefix = row.output.slice(0..at + 1);
         let count = prefix.as_str().bytes().filter(|b| *b == b'\n').count();
         let start = self.buffers[task.buffer]
@@ -450,12 +462,12 @@ impl Editor {
     }
     fn advance_substitute(&mut self, task: &mut PendingSubstitute) -> Result<bool, String> {
         loop {
-            if task.readonly_write.is_some() {
+            if task.readonly_write.is_some() || task.startup_load {
                 return Ok(true);
             }
             if task.stop {
                 self.commit_substitute_row(task)?;
-                return Ok(task.readonly_write.is_some());
+                return Ok(task.readonly_write.is_some() || task.startup_load);
             }
             if task.row.is_none() {
                 if task.next as isize >= task.end
@@ -600,6 +612,9 @@ impl Editor {
                 .len_bytes();
         let prefix = row.output.len();
         row.output.push_text(&slice(&row.snapshot, row.copied..end));
+        if self.defer_startup_confirmed_row(task, row.output.clone()) {
+            return Ok(());
+        }
         let inserted = row.output.as_str().bytes().filter(|b| *b == b'\n').count();
         let deleted = row.last - row.row;
         let before = task.cursor;
@@ -700,6 +715,37 @@ impl Editor {
         ));
         Ok(())
     }
+    fn defer_startup_confirmed_row(
+        &mut self,
+        task: &mut PendingSubstitute,
+        text: ByteText,
+    ) -> bool {
+        if self.defer_startup_substitute(
+            task.first..task.first + 1,
+            &[(task.first, text)],
+            task.changes,
+            task.options.clone(),
+        ) {
+            task.startup_load = true;
+            true
+        } else {
+            false
+        }
+    }
+    pub(crate) fn finish_startup_confirmation(
+        &mut self,
+        mut task: PendingSubstitute,
+        inserted: usize,
+    ) {
+        task.changed_lines = 1;
+        task.end += inserted as isize;
+        task.cursor = Pos {
+            line: inserted,
+            byte: 0,
+        };
+        task.changed = Some(task.cursor);
+        self.finish_substitute(task, false);
+    }
     fn finish_substitute(&mut self, task: PendingSubstitute, run_after: bool) -> Vec<Effect> {
         let id = task.buffer;
         if task.changes > 0 {
@@ -769,6 +815,9 @@ impl Editor {
     }
     pub(crate) fn cancel_substitute_confirmation(&mut self) {
         if let Some(task) = self.pending_substitute.take() {
+            if task.startup_load {
+                self.cancel_startup_argument();
+            }
             // 行本体のu_savesubは割り込み時に空headerだけを残す。
             if task.row.as_ref().is_some_and(|row| row.start.is_some()) {
                 self.with_context_marks(|buffer| buffer.save_undo_header(task.cursor));

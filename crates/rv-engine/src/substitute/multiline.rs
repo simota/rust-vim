@@ -149,6 +149,14 @@ impl Editor {
             let tail = self.buffer().byte_text(copied..end);
             output.extend_from_slice(&tail.to_bytes());
             let text = ByteText::from_bytes(&output);
+            if self.defer_startup_substitute(
+                row..end_row + 1,
+                &[(row, text.clone())],
+                matches,
+                options.clone(),
+            ) {
+                return Ok(());
+            }
             let inserted = text.as_str().bytes().filter(|&b| b == b'\n').count();
             let deleted = end_row - row;
             let before = *changed.get_or_insert(Pos { line: row, byte: 0 });

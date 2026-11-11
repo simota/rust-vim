@@ -822,3 +822,67 @@ fn an_unread_global_report_does_not_turn_into_a_startup_error() {
         );
     }
 }
+
+#[test]
+fn a_substitution_question_is_not_a_startup_diagnostic() {
+    for answer in ['y', 'n', 'q', 'a', 'l'] {
+        let mut editor = editor();
+        let mut source = startup("s/^/Z/c\n");
+        source.poll(&mut editor);
+        assert!(editor.substitution_is_waiting());
+        source.handle(&mut editor, Event::Key(Key::Char(answer)));
+        for _ in 0..16 {
+            if source.is_complete() {
+                break;
+            }
+            source.handle(&mut editor, Event::ContinueInput);
+        }
+        assert!(source.is_complete());
+        assert!(editor.history_output().is_none(), "{answer}");
+        assert_eq!(
+            editor.buffer().text(),
+            if ['n', 'q'].contains(&answer) {
+                "abcdef"
+            } else {
+                "Zabcdef"
+            }
+        );
+    }
+}
+
+#[test]
+fn an_accepted_startup_confirmation_does_not_require_a_second_acknowledgement() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("argument");
+    std::fs::write(&path, b"abc\nnext\nlast\nend\n").unwrap();
+    let mut editor = Editor::default().with_ex_handler(Rc::new(rv_ex::Executor));
+    let mut source = Startup::new(
+        "init.vim".into(),
+        rust_vim::config::parse_config(b"s/^/Z/c\n"),
+        Some(path.clone()),
+    );
+    source.poll(&mut editor);
+    let mut effects = source.handle(&mut editor, Event::Key(Key::Char('y')));
+    let mut request = None;
+    for _ in 0..16 {
+        request = effects.iter().find_map(|effect| match effect {
+            Effect::LoadFile { request, .. } => Some(*request),
+            _ => None,
+        });
+        if request.is_some() {
+            break;
+        }
+        effects.extend(source.handle(&mut editor, Event::ContinueInput));
+    }
+    source.handle(
+        &mut editor,
+        Event::FileLoaded {
+            request: request.unwrap(),
+            result: rust_vim::fileio::load_file(&path),
+        },
+    );
+    assert!(source.is_complete());
+    assert_eq!(editor.buffer().text(), "Z\nnext\nlast\nend");
+    assert!(editor.history_output().is_none());
+    assert_eq!(editor.message(), None);
+}

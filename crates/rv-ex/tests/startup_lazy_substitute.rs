@@ -229,3 +229,70 @@ fn undoing_multiple_prefix_rows_restores_the_original_argument() {
     );
     assert!(!editor.is_modified());
 }
+
+#[test]
+fn startup_multiline_plans_keep_native_marks_and_undo_ranges() {
+    for pattern in [r"\_.*", r"\_s*", r"\n\?"] {
+        for (replacement, expected, undo, last) in [
+            ("Z", "Z\nnext\nlast\nend", "\nnext\nlast\nend", 0),
+            (r"Z\rY", "Z\nY\nnext\nlast\nend", "abc\nnext\nlast\nend", 1),
+        ] {
+            let mut editor = apply(&format!("s/{pattern}/{replacement}/"));
+            assert_eq!(editor.buffer().text(), expected);
+            assert_eq!(editor.cursor(), (last, 0));
+            assert_eq!(editor.mark('.'), Some(rv_core::Pos::default()));
+            assert_eq!(editor.mark('['), Some(rv_core::Pos::default()));
+            assert_eq!(
+                editor.mark(']'),
+                Some(rv_core::Pos {
+                    line: last,
+                    byte: 0
+                })
+            );
+            editor.execute_script_ex("normal! u");
+            for _ in 0..16 {
+                if !editor.command_is_pending() {
+                    break;
+                }
+                editor.handle(Event::ContinueInput);
+            }
+            assert_eq!(editor.buffer().text(), undo);
+            assert!(!editor.is_modified());
+            assert_eq!(editor.cursor(), (0, 0));
+            for mark in ['.', '[', ']'] {
+                assert_eq!(editor.mark(mark), Some(rv_core::Pos::default()));
+            }
+        }
+    }
+}
+
+#[test]
+fn startup_multiline_cancellation_or_failure_drops_the_tail_and_late_response() {
+    for fail in [false, true] {
+        for command in [r"s/\_s*/Z/ | set ic", r"s/\_s*/Z\rY/ | set ic"] {
+            let mut editor = editor();
+            let effects = editor.execute_script_ex(command);
+            let request = request(&effects);
+            if fail {
+                editor.handle(Event::FileLoaded {
+                    request,
+                    result: Err(rv_core::IoError("argument failed".into())),
+                });
+                assert_eq!(editor.message(), Some("argument failed"));
+                assert!(editor.open_startup_file("argument".into(), None).is_empty());
+            } else {
+                editor.cancel_startup_argument();
+                editor.handle(Event::Interrupt);
+            }
+            editor.handle(Event::FileLoaded {
+                request,
+                result: Ok(argument()),
+            });
+            assert_eq!(editor.buffer().text(), "");
+            assert_eq!(editor.buffer().version(), 0);
+            assert_eq!(editor.buffer().undo_sequence(), 1);
+            assert_eq!(editor.option("ic"), Some(&OptionValue::Bool(false)));
+            assert!(!editor.command_is_pending());
+        }
+    }
+}

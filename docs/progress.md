@@ -2,7 +2,15 @@
 
 ## 現在
 
-起動矩形putの遅延Loadを実装・検証済み（基点094be83、全goal active/PARTIAL）。前段文字/行単位putはcommit/1874Rust/8gateと初回28＋観測競合修正後の影響群・原本保存まで完了。Native元36＋空のみ/巨大count/Tabの3を加えた39状態から、先頭行は読込前の空行として処理し後続行には取得した本文を使う。BlockPutPlanへregister/count/方向/幅/columns/ambiwidthを所有し、既存矩形適用を共有、Loaded＋空先頭行＋block編集を同じundoへ結ぶ。新Ex9と既存起動put6が成功し、Engine全600も成功。Native43状態と実ファイル差分13条件で本文/cursor/marks/modified/options・保存byteを検証済み。undo後markの有効redを保存し読込前の範囲保存へ修正。全8gateは1883Rust/失敗0/ignore0で成功。827hash/実entry41を固定した元28＋新13の29差分群は全てterminal0を回収済み、統合監査errors=[]。原本/runtimeを/tmp/rust-vim-startup-block-put-integration-094be83へSHA付き保存済み。局所単位をローカルcommitする。全goalと他の起動操作/M3-M5/最新clone性能/fuzzは未完了。
+起動確認付き置換・通常複数行置換のargument読込継続を実装・検証し、ローカルcommitへまとめる（基点4c3aa34、全goal active/PARTIAL）。受諾前の空行で確定した本文とundo範囲、確認task、元Exのafter/parentをLoadへ所有する。Loaded本文をregexで再検索せず、metadata/readonly/警告を引き継いで元Exへ戻す。n/q・count-only・特殊join最適化は未読込を保持し、barで最適化を無効にした通常置換はLoadを経る。
+
+Native44状態、新確認Ex14＋通常Ex追加2・既存14＋既存確認16の46件、Engine600を検証。最新全8gateは1901Rust/失敗0/ignore0で成功。起動PTYは元23＋通常multiline12の35すべての全画面/cursor/ACK/保存byte/元file/終了/端末復元が一致し、元23の前goldenも不変。確認付きPTY単独でも受諾後画面/保存/ACK0が一致した。原本・失敗source/binary・Native44・実行物とSHAは/tmp/rust-vim-startup-confirm-prototype-4c3aa34と/tmp/rust-vim-startup-confirm-expanded-gates-4c3aa34へ保存。初回失敗/訂正前source未保存の明示範囲と過去の原本喪失等は保持する。
+
+未完了: 初期確認はNativeがcanonical/全画面開始前の英語質問、Rootがraw/最下行の日本語質問であり、全画面一致ではない。起動readonly/W10のNative直接比較・I/O失敗時undoのNative直接実測・codec/回復全組合せ・今回の全29差分群は未検証。File MVP/設定全体・M3-M5/最新clean clone CI/release性能/fuzzと全goalは未完了で、チェックリストの設定読込項目は閉じない。次は初期質問の端末所有と入力reader開始の境界を実装する。
+
+前段（4c3aa34 commit時）:
+
+起動矩形putの遅延Loadを実装・検証済み（基点094be83、全goal active/PARTIAL）。前段文字/行単位putはcommit/1874Rust/8gateと初回28＋観測競合修正後の影響群・原本保存まで完了。Native元36＋空のみ/巨大count/Tabの3を加えた39状態から、先頭行は読込前の空行として処理し後続行には取得した本文を使う。BlockPutPlanへregister/count/方向/幅/columns/ambiwidthを所有し、既存矩形適用を共有、Loaded＋空先頭行＋block編集を同じundoへ結ぶ。新Ex9と既存起動put6が成功し、Engine全600も成功。Native43状態と実ファイル差分13条件で本文/cursor/marks/modified/options・保存byteを検証済み。undo後markの有効redを保存し読込前の範囲保存へ修正。全8gateは1883Rust/失敗0/ignore0で成功。827hash/実entry41を固定した元28＋新13の29差分群は全てterminal0を回収済み、統合監査errors=[]。原本/runtimeを/tmp/rust-vim-startup-block-put-integration-094be83へSHA付き保存済み。4c3aa34へcommit済み。commit metadata追加後のarchive46372もterminal0/1421file/4,524,720,400bytes全SHA照合済み。全goalと他の起動操作/M3-M5/最新clone性能/fuzzは未完了。
 
 前段（094be83 commit時）:
 
@@ -5312,3 +5320,57 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - 最終統合監査61703を同handleでterminal0回収しPARTIAL_STARTUP_BLOCK_PUT_INTEGRATION/errors=[]。827SHA/全29terminal/Native pin/1883Rust/全8gate/既存40・23保持と新13全state・保存比較を照合した。最終文書後に監査を再実行し、SHA付きarchiveへ全原本と次段Native対照も保存する。全goal active/PARTIAL。
 
 - 最終文書後の監査82435も同handleでterminal0/errors=[]。archive7777を同handleでterminal0回収し1420file/4,524,718,695bytesを全SHA照合した。runtime827/実entry41、before/after179JSON、全29handles/metadata/log、新13全状態＋Native raw/実保存比較、Native43、初回main red/undo mark差の全12原本/source snapshot/test binary/patch、次段確認付き置換の初回timeout/属性診断/成功8状態、前archive manifest参照を含む。本追記とcommit metadataを加えてmanifestを更新する。過去の原本喪失/未保存source/未確定EOF等を後続成功で補ったとは扱わない。全goal active/PARTIAL。
+
+### 起動確認付き置換（作業中）
+
+- 前turnは矩形put commitと全検証/原本保存まで進捗あり。clean treeから確認経路を読み、通常置換のStartupSubstituteとは別にconfirm::insert_substitute_prefix/commit_substitute_rowが直接Coreへ適用し、finish_substituteがtask.after/parentを継続することを確認した。初期QuestionでEx executorへ戻った後の受諾には、元Ex/確認Taskの所有とI/O継続を接続する必要がある。
+- Native8の独立期待から新Ex2を追加しmain-red45104を同handleでterminal101回収。1成功/1失敗でn/qの2対照は未読込/undo0を保ち、positiveは最初のyでLoad要求なしの有効red、a/lは未到達。red source/test binary/log/metadata・Native8 source/JSONを/tmp/rust-vim-startup-confirm-prototype-4c3aa34へSHA保存した。本体は未変更。次は受諾済み本文とPreparedLineUndo/確認TaskをLoadへ所有し、既存通常置換のplain/split保存と、確認後の元after/parent・警告/報告をどう再開するかを実装する。通常confirmのreadonly prefix/row待機と初期TUI canonical差も区別して検証する。全goal active/PARTIAL。
+
+- prefix/rowのreadonly警告判定の後へ起動deferralを接続し、startup_loadを確認task内で受け渡した後、task本体をStartupSubstituteへBox所有する。元task.afterは対応LoadのPendingExへ結び、parentを復元して初期commandの継続として再開する。Loaded時は既存の準備済みplain/split適用を使い、確認用の件数/cursor/変更markを完了してから元Exへ戻す。警告/成功file報告の保持とcancel時の未発行load破棄も追加した。main-green64013は新2（y/a/l待機とn/q）＋通常置換14/確認16がterminal0。
+- Native8の独立期待からLoaded後の本文/Ex tail・split cursor/marks・plain/split undo範囲の3を追加。loaded-controls29646は新5＋旧30の35成功/失敗0/ignore0でterminal0。既存readonly関連2targetは17成功、Engine全53988も同handleで600成功/失敗0/ignore0を確定した。新sourceとtest/logをprototype/currentへSHA保存し、次は取消/遅着/失敗/metadata・Root初期確認入力/表示と残るregex別経路を検証する。全goal active/PARTIAL。
+
+- lifecycle追加3を実行前source保存後に検証。初回startup-confirm-lifecycleはterminal101、8件中6成功/2失敗で、取消・読込失敗時のundo_sequence期待0に対し1だった。source/test binary/log/metaをprototype/lifecycle-failureとlifecycle-sourceへ保持。Core prepare_line_undoがI/O前にsave_undo_headerを実行し、予約破棄後も空headerを残すAPI契約と既存dropping_the_saved_entry_keeps_an_empty_undo_headerを確認した。Native ex_cmds.cもu_savesubの後にml_replaceを呼ぶが、失敗・取消PTYの直接実測は未実施で一致とは断定しない。テストの誤った事前期待を厳密な1へ訂正し、本文不変/Ex tail中止/名前保持/遅着・重複無視のassertを維持した。訂正前失敗を成功で置換しない。
+- 訂正後sourceをlifecycle-corrected-sourceへ先に保存し、startup-confirm-lifecycle-corrected/77411を同handleでterminal0回収。新8＋通常14＋既存確認16の38成功/失敗0/ignore0。今回は本体変更なし。wrapperに--helpだけを渡した調査呼出しはcommand欠落IndexError/terminal1で、検証として数えない（/tmp/rust-vim-native-regex---help.logを保持）。metadata/警告優先・Root初期PTY/canonical差・別regex経路と広域8gate/29群は未検証、全goal active/PARTIAL。
+
+- file-state追加1の初回startup-confirm-file-state/73834はterminal101、新9中8成功/1失敗。metadata/options/readonlyは通り、後続set ic後の警告保持期待だけ失敗した。失敗source/binary/log/metaをprototype/file-state-source・file-state-failureへ保存。execute_exが新command開始時にmessage=Noneとしfinish_ex_ioが元barをexecute_exへ戻す因果を確認。後続有無×回復有無の4対照へ拡張し、tail無しは往復警告/回復優先、tail有りはmessage=None/ic=trueを厳密に検証した。file-state-controls/66705は同handle terminal0、新9＋旧30の39成功/失敗0/ignore0（予測hit）。本体は今回未変更。
+- startup-confirm-build/81575を同handle terminal0回収後、初期確認PTYプローブを実行。初回52377はNative y+CR成功、Rootの質問が画面にあるがNative固有raw文字列待ちでtimeout/terminal1。完全raw/screen/Native成功JSON/訂正前sourceを/tmp/rust-vim-startup-confirm-pty-probe-first*とunexpectedへ保持。両方の質問の共通部分を復号済み画面で検出する別outputのcommon/9816は同handle terminal0。Nativeはlflag35387/canonicalで[y,CR]、Rootは2608/rawで[y]。両者の保存byte Z\nnext\nlast\nend\n・元file保持/exit0/termios復元/受諾後ready全画面は一致。初期画面はNative質問が先頭行/英語、Root最終行/日本語で異なり、Native ACK0/Root ACK1の実差を保存。全画面一致とは扱わない。次は初期startup表示/受諾後ACKの原因を診断する。複数行regex/特殊join・Native失敗undo直接実測と全8gate/29群は未完了、全goal active/PARTIAL。
+
+- 今turnはcoding-debugでACK差を診断。Startup.capture_messageがcommand_needs_response中の確認質問を設定診断として収集する経路を確認し、fileを伴わない新Root回帰でstartup-confirm-question-red/19685同handle terminal101（最初のyでhistory_outputが存在、後続未到達）を再現。実行前sourceをstartup-question-redへ保存。確認待ちを診断収集から除外しquestion-green terminal0/Root28件成功。readonly確認は別所有経路で既存の警告収集を維持する。再build37815 terminal0後のPTY78326 terminal0でもACK1は残ったため、質問だけが全原因とはしない。
+- 残るACKは受諾時にfinish_startup_substituteがshow_file_read_reportを呼び、Startupがread_reportをblank-screen出力へまとめる経路だった。新Root起動argument回帰startup-confirm-report-red/43155を同handle terminal101回収（history_output無し期待で失敗）。確認付きtaskに限り成功read報告を出さず、warning/metadataと通常置換報告は保持する最小修正後、report-green16942同handle terminal0/Root29成功。report-build terminal0後の独立PTY report-fixedはterminal0、Native/Root ACK0・ready全画面・saved/source byte・exit0/termios復元が一致、残差はinitialのみ。Native canonical+英語先頭行、Root raw+日本語最終行の表示/入力mode差は未修正で残す。report-exもterminal0、新Ex9/通常14/確認16/readonly17の56成功。予測は質問修正後の無file5回答でhit、全ACK解消はreport修正後にhit。
+- 今回のred/green source・ログ/metadata・各PTY全raw/events/JSONをprototypeへ保存する。red test binaryは上書き前の別copyを作っておらず、原本が保存されたとは主張しない。広域8gate/29群・初期質問表示・Native失敗undo実測・複数行regex/特殊joinと全goalは未完了。全goal active/PARTIAL、未commit。
+
+- 今turnは前turnを進捗ありと分類し、初期表示経路を追跡。app.rsはStartup.poll前にTerminal::enterでraw/alternate screenへ移り、初回Rendererが確認質問を通常の最下行messageへ描画する。Nativeの起動vimrc確認はcanonical/先頭行であり、単なる文言差だけではない。描画だけを合わせて入力差を隠さず、この残差を未解決として保持する。
+- 現本体5fileを/tmp/rust-vim-startup-confirm-gates-4c3aa34/source.jsonとcopyへSHA固定し、startup-confirm-all-gates/42570で全8gateを開始。fmt/clippyは成功、workspace全testを実行継続中で同handleを回収する。最新確認時に本体5SHA不変。全体未完了/未commit、全goal active/PARTIAL。
+
+- startup-confirm-all-gates42570を同handleでterminal0回収し、8gate/290完了test group、1894Rust/失敗0/ignore0を確定。本体5SHAは固定source.jsonから不変。gate-results.jsonへmetadata/log・debug/release binary・screen helper・対応新Ex/Root test binaryの7原本をSHA付き保存した。最新cloneの完了条件を満たしたとは扱わない。
+- 影響回帰の既存起動PTY23/30975を同handle terminal0で回収し、全画面/cursor/ACK/saved/source/exit/termios比較が全成功。設定起動40/93147は実行継続中で同handle回収を続ける。別outputの全raw/JSONへ保存し、前goldenを上書きしない。初期質問表示/入力mode差・Native失敗undo直接実測・複数行regex/特殊join・残り広域差分と全goalは未完了、active/PARTIAL、未commit。
+
+- 設定起動40/93147も同handle terminal0回収。既存23/40両群は各differences=0であり、前4c3aa34時のgoldenの全観測field（rawを除くnative/rust全key、保存/ACK/画面/cursor等）を比較して両方errors=[]。初期質問差をこの旧コーパス成功で閉じない。原本とgate結果を同archiveへSHA保存し、本体source固定を再確認する。全goal active/PARTIAL、未commit。
+
+- 今turnは前turnを全8gate/既存63比較を確定した進捗ありと分類。初期質問rawのNative先頭はescape前のreplace with Zであり、RootはTerminal::enterのalternate screen/raw後に通常messageとして描画することを再確認した。with_cooked_modeはalternate screenも退出/再入するため、そのまま質問へ流用する案では画面を保持できない。初期端末の所有とReaderの開始を分ける必要があり、本体は今回は変更していない。
+- Native入力境界4の初回helperは全4状態/exit0/復元を採取した後、元helperの末尾assert len(rows)==8を残したためterminal1だった。/tmp/rust-vim-startup-confirm-input-boundaries-first.py/.jsonとwrapper logを保存。別helperでは元8条件を完全前置し境界4を追加した12と件数を明示し、startup-confirm-input-boundaries-expandedはterminal0/全12exit0/復元/元file保持。ynとxyとCR+yはZ+後続行/undo1、qnは未読込/undo0。これは最終状態の証拠であり、余分な入力を全て消費した証拠とは扱わない。
+- このNative状態と既存Engine answer_substituteの無効回答分岐に基づく新Ex1を追加。x/EnterではLoad無し/質問保持/version0/undo0/ic=false、その後yで実Load・本文/Ex tail再開を検証。実行前sourceをprototype/input-boundaries-sourceへ保存し、startup-confirm-input-controls22900を同handle terminal0回収、新Ex10＋既存確認16の26成功/失敗0/ignore0（予測hit）。直前8gate1894は追加前source、今回test追加後の全workspaceは未実行と区別する。初期表示/canonical modeの本体修正・全広域群・Native失敗undo実測・別regex経路は未完了、全goal active/PARTIAL、未commit。
+
+- 今turnは前turnのNative入力境界/新回帰を進捗ありと分類。残る初期端末差と独立に、may_match_newlineを理由に確認付きstartup deferralを一律拒否していた経路を調査。Native元12を完全前置に\_.* / \_s* / \n\? ×plain/splitの6を加えた18状態を採取し全terminal0/復元/元file保持。全6で空行の受諾済み計画を最初の物理変更に使い、Loaded本文を再検索せず後続行を保持する。
+- 新Ex1をsource保存後に実行しnewline-red63224を同handle terminal101回収、最初の\_.*でLoad要求無しの有効red（後続5未到達）。red sourceとtest binaryを上書き前にprototype/newline-red-sourceへ保存した。除外条件3行を削除し既存の型付き計画/undo/Ex所有付きLoadへ渡す。newline-green36729同handle terminal0、新Ex11/通常14/確認16/readonly17の58成功。通常のLoaded本文へのregex再実行を追加していない。
+- Native18を完全前置に同6undoを加えた24状態はnewline-undo terminal0/全復元/元file保持、plainは空先頭＋tail、splitは元argument、cursor/marks先頭行/modified0だった。これらの独立期待を同testへ追加してsource保存後に実行し、newline-undo-controls31354を同handle terminal0回収、新11＋旧通常14/確認16の41成功（直前commentaryの42は誤記で実ログは41）。Engine全体はstartup-confirm-newline-engineの次のhandleで実行中。初期質問/canonical差・特殊join・Native失敗undo直接実測・広域差分/最新8gateは未完了、全goal active/PARTIAL、未commit。
+
+- Engine全体33390も同handle terminal0回収、600成功/失敗0/ignore0。本体guard削除後の局所検証は完了、全8gate1894は削除前の結果として保持する。今回commentaryの関連42件は41件へ訂正。全goal active/PARTIAL。
+
+- 今turnは特殊joinを切り分け。Native24を前置に通常/g/c/ce/nの5を追加した初回special-join95905は、cが質問無しという仮説に反して質問を出しtimeout/terminal1。raw/状態/訂正前sourceを保持。c/ceにもyを返す別helper special-join-answeredは29状態terminal0、通常/g/nは未読込/undo0、c/ceは空先頭＋tail/undo1/modified1だった。
+- 新Ex2の最初のcontrols93300は12成功/1失敗。対照にbar/set icを足したためNative採取条件と違い、Exがterminator付きではjoin最適化を選ばないことを確認。原sourceとtest binaryを保存。元29にbar付き通常/g/nの3を足したNative32を別outputへ採取しterminal0。bar付き通常/gは空先頭＋tail/undo1、nは未読込/undo0。最適化対照をNativeと同じbar無しへ分け、bar付き元入力も正しい期待で別testへ保持した。
+- bar付き新回帰67032は同handle terminal101、最初の通常形でLoad無しの有効red（red source/test binary保存）。substitute/multiline.rsは最初の受諾済み行outputから物理applyへ直接進んでいたため、既存defer_startup_substituteへ計画/範囲/件数/optionsを渡す境界を追加。join-bar-green48570は同handle terminal0、新Ex14＋通常14/確認16の44成功。green sourceは実行前別copyを作り忘れ実行後に保存したため、事前snapshotとは主張しない。fmt/diff checkも成功。Engine全体73468は実行中。初期端末表示/canonicalと失敗undo直接実測・全8gate/広域差分は未完了、全goal active/PARTIAL、未commit。
+
+- Engine73468を同handle terminal0回収、600成功/失敗0/ignore0。全goal active/PARTIAL、未commit。
+
+- 今turnは前turnをbar付き通常置換の有効red/本体修正で進捗ありと分類。Native32を完全前置し、確認なし\_.* / \_s* / \n\? ×plain/split×undo有無の12を加えた44状態を採取。startup-multiline-lifecycle-native99989同handle terminal0、全exit0/復元/元file保持。splitの変更markは確認付きと違い先頭行に残る。
+- 新Ex2で上記6本文/mark/undoと、plain/splitの取消/失敗後Ex tail中止・名前保持/遅着無視/空header1を検証。実行前sourceをprototype/multiline-lifecycle-sourceへ保存し、controls80155を同handle terminal0回収。新確認14＋通常16＋既存確認16の46成功/失敗0/ignore0（予測hit）。
+- 本体とtest7fileを/tmp/rust-vim-startup-confirm-expanded-gates-4c3aa34へSHA固定し、expanded-all-gates79109で最新全8gate実行中。fmt/clippy成功、workspace test継続中。同handleを回収し、未終了を成功に数えない。
+- 既存起動PTY23を完全前置し、通常multilineの3構文×plain/split×undo有無の12を追加して35へ拡張。比較field/元23期待/時計/deadline/ACK/保存byte比較は保持し、追加Native44から独立期待を指定。observer before/afterをprototype/multiline-pty-sourceへ保存。syntax検証成功（py_compileが作った唯一のpycは内容を確認して除去）。全gate終了後に35を実行し、それまで実行物は使わない。初期質問表示/canonical差・失敗undoNative直接実測/広域差分と全goalは未完了、active/PARTIAL、未commit。
+
+- expanded-all-gates79109を同handle terminal0回収、全8gate/1901Rust/失敗0/ignore0を確定。gate-results.jsonへlog/meta/debug・release実行物/screen helper/対応Ex2・Root test binaryの8原本をSHA付き保存。固定7SHA不変とobserver元23前置・全比較ループ不変をobserver-audit.jsonへ記録した。最新cloneの完了条件を達成したとは扱わない。
+- 全gate終了後、startup-multiline-firstline35/12379で拡張PTY35を別outputへ実行中。同handleで回収するまで本体/実行物/observerを変更・再buildしない。初期質問差と全広域群/Native失敗undo直接実測は未完了、全goal active/PARTIAL。
+
+- startup-multiline-firstline35/12379を同handle terminal0回収し、全35条件の画面/cursor/ACK/saved/source/exit/termios比較が全成功。前回firstline23のnative/rust全観測field（raw除く）を新35の先頭23へ照合しerrors=[]、初期questionの未解決差とは分離する。固定source/observer SHAも不変。全35原本と監査結果をexpanded-gates archiveへ保存する。全goal active/PARTIAL、未commit。
+
+- 今turnはcoding-review/coding-shipで変更本体4/Root test1/Ex test2/observer1と記録を確認。確認taskと元PendingExの所有、Load失敗/取消のdrop、warning優先、通常multilineの最初の物理apply前境界と既存非startup経路の維持を確認した。新たに確定した欠陥はなし。初期質問差など既知の未達は上の現在欄へ明記し、全体DONEとはしない。全8gate/PTY35/Native44に対応するsource SHA不変を最終照合して局所単位をcommitする。リモート操作なし、全goal active/PARTIAL。

@@ -4,6 +4,7 @@ use std::ops::Range;
 
 pub(super) struct StartupSubstitute {
     effects: Vec<Effect>,
+    confirmation: Option<Box<crate::substitute::confirm::PendingSubstitute>>,
     saved: rv_core::PreparedLineUndo,
     lines: Range<usize>,
     planned: Vec<(usize, ByteText)>,
@@ -41,6 +42,7 @@ impl Editor {
         let effects = self.start_load(path, false, None);
         self.pending_load.as_mut().unwrap().startup_substitute = Some(StartupSubstitute {
             effects,
+            confirmation: None,
             saved,
             lines,
             planned: planned.to_vec(),
@@ -48,6 +50,27 @@ impl Editor {
             options,
         });
         true
+    }
+    pub(crate) fn suspend_startup_confirmation(
+        &mut self,
+        task: crate::substitute::confirm::PendingSubstitute,
+        after: String,
+    ) -> Vec<Effect> {
+        let (request, effects) = {
+            let load = self
+                .pending_load
+                .as_mut()
+                .expect("prepared confirmation load");
+            let prepared = load
+                .startup_substitute
+                .as_mut()
+                .expect("prepared confirmed substitution");
+            prepared.confirmation = Some(Box::new(task));
+            (load.request, std::mem::take(&mut prepared.effects))
+        };
+        self.defer_ex_after_load(request, after)
+            .expect("confirmation owns its original Ex continuation");
+        effects
     }
     pub fn take_startup_substitute_load(
         &mut self,
@@ -67,7 +90,7 @@ impl Editor {
     pub(super) fn finish_startup_substitute(
         &mut self,
         pending: PendingLoad,
-        task: StartupSubstitute,
+        mut task: StartupSubstitute,
         result: Result<Loaded, IoError>,
     ) -> Vec<Effect> {
         let loaded = match result {
@@ -155,6 +178,7 @@ impl Editor {
                 .roundtrip_warning
                 .then(|| "文字コードの往復変換が一致しません。上書きには :w! が必要です".into())
         };
+        let confirmation_priority = loaded.roundtrip_warning || loaded.recovery.is_some();
         self.files.insert(
             pending.buffer,
             BufferFile {
@@ -167,8 +191,18 @@ impl Editor {
         );
         self.unloaded_file_options.remove(&pending.buffer);
         self.message = warning;
-        if self.message.is_none() {
+        if self.message.is_none() && task.confirmation.is_none() {
             self.show_file_read_report(report);
+        }
+        if let Some(confirmation) = task.confirmation.take() {
+            let kept = self.message.clone();
+            let priority = confirmation_priority;
+            let inserted = text.as_str().bytes().filter(|&byte| byte == b'\n').count();
+            self.finish_startup_confirmation(*confirmation, inserted);
+            if priority || self.message.is_none() {
+                self.message = kept;
+            }
+            return self.finish_ex_io(pending.request, true, Vec::new());
         }
         self.record_global_substitute(task.matches, task.planned.len(), None);
         let last = text.as_str().bytes().filter(|&byte| byte == b'\n').count();

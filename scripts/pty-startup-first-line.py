@@ -67,6 +67,15 @@ CASES += [
     ('put-yanked-binary-noeol', b'abc', b'set bin\nnormal! yy\nnormal! p\n', b'abc\n'),
 ]
 
+for pattern_name, pattern in [('any', br'\_.*'), ('space', br'\_s*'), ('optional-newline', br'\n\?')]:
+    for split, replacement in [(False, b'Z'), (True, br'Z\rY')]:
+        for undo in [False, True]:
+            config = b's/' + pattern + b'/' + replacement + b'/\n'
+            if undo:
+                config += b'normal! u\n'
+            expected = (TEXT if split else b'\nnext\nlast\nend\n') if undo else (b'Z\nY\nnext\nlast\nend\n' if split else b'Z\nnext\nlast\nend\n')
+            CASES.append((f'multiline-{pattern_name}-{split}-{undo}', TEXT, config, expected))
+
 observations = []
 for label, original, config, expected in CASES:
     row = {'label': label, 'config': list(config), 'expected': list(expected)}
@@ -130,7 +139,7 @@ for label, original, config, expected in CASES:
     observations.append(row)
     OUTPUT.write_text(json.dumps({'vim_version': VERSION, 'native_only': NATIVE_ONLY, 'wall_clock': 1000, 'clock_sha256': CLOCK_SHA, 'observations': observations}))
     print(label, row['differences'], flush=True)
-assert len(CASES) == len(observations) == 23
+assert len(CASES) == len(observations) == 35
 
 assert not any(row['differences'] for row in observations)
-print('Startup first-line edits: 23 Native goldens' + ('' if NATIVE_ONLY else ' and Root frame/ACK/saved-byte comparisons') + ' passed', flush=True)
+print('Startup first-line edits: 35 Native goldens' + ('' if NATIVE_ONLY else ' and Root frame/ACK/saved-byte comparisons') + ' passed', flush=True)
