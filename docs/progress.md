@@ -2,6 +2,8 @@
 
 ## 現在
 
+MVPの禁止bangと番地検証順序を実装・検証（基点1097533）: Native EX_BANG/EX_RANGEと全CommandDefが一致。元380+mark51/前後検索4の435で全出力byte・43register/71mark/options/cursor/text/元fileが一致。E477/E481/E16/E20/E486の優先、先行set照会とwrapのbyte/画面投影を新Ex3で回帰化。元48+新6のMain54と旧88の142PTY、2047Rust/標準8gate・失敗0/ignore0、旧7412/mapping591を含む8438比較、audit12913/errors=[]。source/8runtime/observer/Native SHA不変、全process terminal回収済み。元Source-mode380/Ex-mode24差は別観測保持。全goal active/PARTIAL、bangなしrangeとfile option順序・M3-M5/巨大数値28差・Native UB10/最新clone全CI/性能/fuzzは未達。証跡/tmp/rust-vim-command-bang-1097533/final。
+
 宣言済みoptionのGlobal値復元`<`を実装・検証（基点f759ec0）: 元72入力を保ち、通常Nativeの8組Local/Global値・照会/診断byteが一致。set/setlocal/setglobalの対象、Bool no/invと他型/後続文字の拒否を新Ex3で検証。元42+追加6のMain48と旧86/補足2の136PTY、2044Rust/標準8gate・失敗0/ignore0、旧7340を含む7412比較、audit9595/errors=[]。source/8runtime/observer/Native SHA不変、全process terminal回収済み。Ex-mode観測72の24追加LF差は削除せず別記録。全goal active/PARTIAL、set親/M3-M5/巨大数値28差・Native UB10/最新clone全CI/性能/fuzzは未達。証跡/tmp/rust-vim-option-restore-f759ec0/final。
 
 set失敗前の照会・診断所有を実装・検証（基点67d2966）: 元14を先頭に保つ63が観測6設定値/照会/診断byte一致。bar/同set/環境展開の停止と改行のbyte/表示投影、非同期error画面起動を新Ex5で回帰化。元37+追加5のMain42とbar後続2・旧86の130PTY、2041Rust/標準8gate・失敗0/ignore0、旧7277を含む7340比較（補足HOME108も成功）、audit9491/errors=[]。source/8runtime/observer/Native SHA不変、全process terminal回収済み。全goal active/PARTIAL、一般silent!混在・set親/M3-M5/巨大数値28差・Native UB10/最新clone全CI/性能/fuzzは未達。証跡/tmp/rust-vim-set-errors-67d2966/final。
@@ -6308,3 +6310,26 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - 10014も同handle terminal0だが、内側の元-es比較はexit1をes72.exitへ明示保持した。元72すべてを再採取して値/例外は通常modeおよびRustと全一致、照会byteだけ24差の予測どおり。元red72/candidate72/context72/ex72のNative全fieldはこの元-es観測と同一であり、通常modeとの差は24件の各1追加LFと監査した。通常mode72の元全fieldと実Mainの連続scoped照会6でも解釈を確かめ、失敗観測の削除や成功比較への集計は行っていない。
 - final/auditは9595照合/errors=[]。全source（docs除く）/8runtime(mode保持)/全Python observer/helper/固定Nativeの前後SHA、gate時source不変、元72の全inputとmode別oracle、候補Main6/元Main42・旧5523/63等のNative全field、全保存/元file/終了/TTYを照合した。sh -n/Python構文/git diff --checkも成功。active hooksなし/hooksPath未設定/既存identityありを読取確認した。
 - 検証済みのGlobal復元子項目だけを完了とし、未宣言option/複数buffer-window管理・一般silent!/global/長出力/resize混在、set/map親/M3/全goalは未完了。新規人待ち/見直し依頼なし。次はM3の残る設定・ファイル・置換の具体的要件を進める。
+
+### MVPコマンドのbang拒否と検証順序（基点1097533、作業中）
+
+- 前turnはoption<を実装・検証・commitしたためprogress。再開時に作業指示/progressとclean worktreeを確認。silent修飾子を調査したがMVP表外のため新規追加せず、設計で明記したコマンド固有range/bang検証を選んだ。Native ex_cmds.hで全宣言済みcommandのEX_BANGを確認し、行操作/print/undo/履歴/繰返し置換/vglobalとmode付きmappingの禁止を確認した。新Ex1は実装前exit101。
+- /tmp/rust-vim-command-bang-1097533へsource/8runtime/全observer/helper/Native SHA・予測を固定。source内execute/try方式の380は74283 terminal1で全件を採取した。行操作等の日本語診断・99番地の検証先行・vglobal!の誤実行等を確認した。NativeのDOCMD_VERBOSE時append_commandによりsource実行だけ診断に入力末尾が付き、NativeとRootのcwdも異なるため%が相対/絶対となった。これらの元Native/Rootの全fieldと初期helperをobserver-sourced.py/red380.jsonへ保持した。
+- Native feedkeysの小実験はexit0でE477の入力末尾を消したが、sourceのfile/line情報はredirへ残った。元source・stdout/stderr/exit/native.jsonをfeedへ保存した。物理打鍵の既存mapping_referenceに省略可能なcapture_messagesを追加し、default=falseの元契約は維持する。timerは要求を受けてからredirを止めて全byteを採る。ex-driverへ省略可能observe_outputを追加し、Enter完了時のMessageLine byte/通常messageを保存する。既存flag/状態の出力は維持する。
+- NativeとRootを同じcwdと原fileで実行し、同じTypedキーと末尾Esc、全register/mark/options/cursor/text/診断全文byte/元fileを比較する380へ接続した。元380全入力を保持する。18712で最初のTyped7を検証中。productのbang処理はまだ未変更。最新全gate/全380/実Main/監査/commitは未完了、全goal active/PARTIAL。
+
+- 18712は同handle terminal1でTyped7全件を採取し、source由来の診断追記がない全出力を確認した。Rootだけcwdをcase dirへ変えていたため%は逆にrelativeとなっていた。RootもNativeと同じrepo cwdで実行し、実際のstartup_filenameによる表記を一致させた。値を書き換えたり%を比較から外していない。元Typed7の全fieldは保持し、同じliteral fixture pathを再利用する。
+- CommandDefへNativeのbang/range可否を追加し、禁止bangはhandler到達前にE477へ統一した。検索/mark/semicolonを先に評価し、NoRangeのE481はbangより先、最終的な数値範囲の境界エラーはbangより後とする。先行set照会と検索wrap情報をMessageLineで保持し、vglobal!やmode付きmappingの誤実行を止める。新Ex3を含むrv-ex全testは成功した。
+- 76239は同handle terminal0で同Typed7の全出力byte/全register・mark/options/cursor/text/元fileが一致。元380入力を先頭に保ち、未設定mark51と前後検索等4を加え435へ拡張した。89686（435）と15425（新Main4）で候補比較中。source/8runtime/observer/helper/Native SHA・予測はcandidate2へ固定し、観測中は変更・rebuildしない。最新全gate/最終全corpus/監査/commitは未完了。
+
+- 候補89686は同handle terminal1、435全件を採取して108差。NativeではADDR_NONEの検索/markを評価せずE481、undoのADDR_OTHERではE16となり、Rootだけ検索slotを書き換えていた。15425も同handle terminal1でMain4全件を採取し、検索失敗1件だけ差。redirにはwrap情報が残るが画面はE486で上書きされてACKを増やさないことを確認した。元435/4とsource/runtime/予測は保持した。
+- rangeの通常解決は維持し、validation専用に最終負数境界を後回しにする評価を追加した。address側はlookup可否をcommand domainで検査し、禁止lookupのE16と数値境界由来のE16を混同しない。validationは既存preliminary_commandの照合後へ置いた。wrap記録は最終エラーのMessageLine byteへ含め、displayは最終エラー行だけにした。新Ex3は成功。
+- 元380を保つ435は7500で再比較中、現時点300/435差0。86483は同handle terminal0、元Main4+成功wrap前後2の6件が全phase/cursor/保存/元file/終了/TTY一致した。source/8runtime/observer/helper/Native SHA・予測をcandidate3へ固定し、観測中は変更/rebuildしない。最新標準8gate/最終Native/監査/commitは未完了。
+
+- 7500は同handle terminal0、435全出力byte/全43register・71mark/options/cursor/text/元fileが一致。元入力380を先頭に維持し、mark51/前後検索4を追加した。既存範囲解決の呼出は元の負数境界規則のまま、新validationだけを分離した。Nativeの全宣言コマンドEX_BANG/EX_RANGEと新CommandDef可否も全件一致した。Native mode=n/errmsgありを追加assertし、既存語彙や比較fieldを落とさずobserverの未使用変数だけを除いた。
+- 93037は同handle terminal0、最新標準8gate/2047Rust・失敗0/ignore0。全build後source/8runtime/modeと全Python observer/helper/固定Native/header/flag表のSHA・予測を固定して最終比較を開始。1719（新435）、32261（旧7412）、53277（旧mapping591）、90702（Main54/Raw9/mapping15/bar後続2）、28146（旧range21/resize26/read15）。元Ex-mode72は別実行し、内側exit1をes72.exitへ明示保持した（tool wrapperはterminal0、既知24byte差の診断で成功比較へ集計しない）。全てterminalになるまでsource/runtime/observerを変更・rebuildしない。
+- 今回のCommandDefによるE481等はbang拒否経路の検証である。bangなしの非許可rangeには既存の日本語エラー枝が残るため、MVP全体を完了扱いにしない。次の具体的残件はこのbangなしrange検証とfile option前処理の順序をNativeへ合わせること。一般silent!/長出力/属性/resize、巨大数値28差・Native UB10とM3-M5/最終clone全CI/性能/fuzzも未完了。
+
+- 最終1719/32261/53277/90702/28146は全て同handle terminal0。新435+旧7412+mapping591の8438比較、Main54+Raw9+mapping15/range21/resize26/read15+bar後続2の142PTYが全件成功した。旧mapping591はobserverのcapture_messages既定falseで全状態/元file/Native終了/TTY復元が成功し、defaultの元契約も保った。補足Ex-mode72は比較exit1のまま24出力差を保持し、成功件数へ含めない。
+- final/auditは12913照合/errors=[]。全source（docs除く）/8runtime(mode保持)/全Python observer/helper/固定Native/header/flag表の前後SHA、gate時source不変、現sourceから再抽出したbang/range可否とNative全定義・禁止bangの番地領域、元380入力とSource-modeのraw全field、元Typed7/候補435のNative全field・108差の解消、元Main4/6と旧Main48の入力/Native全7field・検索失敗1差の解消、旧各corpusと独立保存/元file/終了/TTYを照合した。
+- sh -n/Python構文/git diff --checkも成功。active hooksなし/hooksPath未設定/既存identityありを読取確認した。検証済みの禁止bang子項目だけを完了とし、bangなしrangeとfile option前処理順序、一般silent!/長出力/属性/resize・MVP親/M3/全goalは未完了。新規人待ち/見直し依頼なし。次はbangなしの非許可rangeをNativeの検証順序へ合わせる。

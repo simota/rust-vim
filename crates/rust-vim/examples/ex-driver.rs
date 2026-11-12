@@ -340,6 +340,8 @@ fn main() -> io::Result<()> {
     let mut observe_native_codepoints = false;
     let mut observe_register_bytes = false;
     let mut observe_message = false;
+    let mut observe_output = false;
+    let mut observed_output = None;
     let mut observe_modified = false;
     let mut command_messages = None;
     let mut observe_roundtrip_warning = false;
@@ -361,6 +363,7 @@ fn main() -> io::Result<()> {
             .as_bool()
             .unwrap_or(false);
         observe_message = program["observe_message"].as_bool().unwrap_or(false);
+        observe_output = program["observe_output"].as_bool().unwrap_or(false);
         observe_modified = program["observe_modified"].as_bool().unwrap_or(false);
         if program["observe_command_messages"]
             .as_bool()
@@ -504,6 +507,27 @@ fn main() -> io::Result<()> {
         };
         let effects = editor.handle(event);
         driver.deliver(&mut editor, effects);
+        if observe_output && matches!(c, '\r' | '\n') {
+            observed_output =
+                if let Some(output) = editor.history_output() {
+                    if let Some(lines) = output.message_lines() {
+                        Some(lines.iter().enumerate().fold(
+                            Vec::new(),
+                            |mut bytes, (index, line)| {
+                                if index > 0 {
+                                    bytes.push(b'\n');
+                                }
+                                bytes.extend_from_slice(line.bytes());
+                                bytes
+                            },
+                        ))
+                    } else {
+                        Some(output.raw_lines().join("\n").into_bytes())
+                    }
+                } else {
+                    editor.message_bytes().map(<[u8]>::to_vec)
+                };
+        }
     }
     driver.advance(&mut editor, finish_wait);
     if finish_visual_observation && matches!(editor.mode(), rv_engine::Mode::Visual { .. }) {
@@ -602,6 +626,9 @@ fn main() -> io::Result<()> {
     }
     if observe_modified {
         state["modified"] = serde_json::json!(editor.is_modified());
+    }
+    if observe_output {
+        state["output"] = serde_json::json!(observed_output.unwrap_or_default());
     }
     if observe_message {
         state["message"] = serde_json::json!(editor.message());

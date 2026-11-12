@@ -217,6 +217,7 @@
 
 - [x] 置換の引用区切りと式slotの選択（:s\/・\?・\&、r、検索/置換履歴とbarを新465件で検証。旧963/126/480/global969を含む3003状態、実Main8・global More3・既存read15の26条件が一致。global printの先頭非空白/蓄積、:normal非scroll、確認終了時Normal cursorとACK後echoも検証。標準8gate/2000Rust成功。任意出力/resize/混在と置換全体・M3全体は未完了）
 
+- [x] MVPの禁止bangと先行番地評価（Native EX_BANG/EX_RANGEと全宣言CommandDefが一致。元380+mark51/前後検索4の435 Typed入力で全出力byte・43register/71mark/options/cursor/text/元file一致。NoRangeのE481、undo領域のE16、行領域のE20/E486、数値境界より前のE477・semicolon・先行set照会とwrap投影を新Ex3で検証。元48+新6のMain54と旧88の142PTY、2047Rust/標準8gate、旧7412とmapping591を含む8438比較、audit12913/source/8runtime成功。bangなしrange/file option順序・一般silent!/長出力/属性/resizeとMVP親は未完了）
 - [ ] ファイル: `:w`, `:q`, `:wq`, `:e`, `:r`
 - [x] 単一windowのquit番号/count（先頭0/1/current/last/offsetと後置正countを本文cursorから分離。新Ex2test、quit31と既存126を保持した157PTYで未保存拒否/force/引数/range/後続write停止/undo後終了・byte・全termiosを検証。wqも既存6条件以上の下限を確認。1914Rust/全8gate成功。複数window選択はM4、逆順rangeの対話確認とファイルMVP全体は未完了）
 - [x] 正常editのfile報告（元の通常/負semicolon復帰2を前置に保ち、形式・空/BOM・noeol・readonly解除/access・未作成fileの追加10、幅40/20/同80のresize3、計15Main/Native対。filename/flag/行数/元byte数・本文cursor・省略/消去と保存/元file/端末復元を比較。新Engine10を含む1773Rust/全8gate、803file/実entry41本固定の24群成功と、実時刻だけ固定した旧UI群の成功を照合。初回UIの経過秒数0対1のredを保存し、旧44条件/全画面/400ms遅延assertを保持。設定で本文/名前を作る起動経路や他の待機/resizeとfile MVP/M3全体は未完了）

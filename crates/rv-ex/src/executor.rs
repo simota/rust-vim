@@ -155,6 +155,52 @@ impl Executor {
                 crate::address::resolve(editor, &command.range)?;
                 return Err("未対応のExコマンドです".into());
             }
+            if command.force && !command.command.accepts_bang() {
+                // 番地の検索/semicolonは先行するが、最終的な範囲境界検証はbang拒否より後。
+                let prepared =
+                    crate::address::resolve_validation(editor, &command.range, command.command);
+                let wrap = editor
+                    .message()
+                    .filter(|message| message.starts_with("search hit "))
+                    .map(str::to_owned);
+                let mut prefix = wrap.into_iter().collect::<Vec<_>>();
+                let error = match prepared {
+                    Err(error) => {
+                        if error.starts_with("E486:")
+                            && editor.option("wrapscan")
+                                == Some(&rv_engine::OptionValue::Bool(true))
+                        {
+                            prefix.push(if editor.search_forward() {
+                                "search hit BOTTOM, continuing at TOP".to_owned()
+                            } else {
+                                "search hit TOP, continuing at BOTTOM".to_owned()
+                            });
+                        }
+                        if error == "マークがありません" {
+                            "E20: Mark not set".to_owned()
+                        } else {
+                            error
+                        }
+                    }
+                    _ if command.range != RangeSpec::Default
+                        && !command.command.accepts_range() =>
+                    {
+                        "E481: No range allowed".to_owned()
+                    }
+                    _ => "E477: No ! allowed".to_owned(),
+                };
+                let mut bytes = prefix.join("\n").into_bytes();
+                if !bytes.is_empty() {
+                    bytes.push(b'\n');
+                }
+                bytes.extend_from_slice(error.as_bytes());
+                messages.push(rv_engine::MessageLine::new(bytes, error));
+                editor.report_text_cursor_message_lines(messages.clone());
+                return Err(editor
+                    .message()
+                    .expect("command validation error")
+                    .to_owned());
+            }
             if !matches!(
                 name,
                 "read"

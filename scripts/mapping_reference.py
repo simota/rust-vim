@@ -3,7 +3,7 @@ import fcntl,json,os,pty,select,struct,subprocess,time,termios,shutil,tempfile
 from pathlib import Path
 
 def quote(value):return "'"+str(value).replace("'","''")+"'"
-def native_state(initial,setup,keys,directory,expected_exit=0,time_steps=None,observed_options=None,filter_barriers=None,native_codepoints=False,register_bytes=False,finish_normal_observation=False,key_steps=None,terminal_commands=None):
+def native_state(initial,setup,keys,directory,expected_exit=0,time_steps=None,observed_options=None,filter_barriers=None,native_codepoints=False,register_bytes=False,finish_normal_observation=False,key_steps=None,terminal_commands=None,capture_messages=False):
     root=Path(directory);root.mkdir(parents=True,exist_ok=True)
     source=root/'vim-input';source.write_text(initial+('\n' if initial else ''))
     ready,output,request,script=[root/name for name in ['timer-ready','timer-state','timer-request','observer.vim']]
@@ -34,6 +34,11 @@ def native_state(initial,setup,keys,directory,expected_exit=0,time_steps=None,ob
             body.append('let result.options['+quote(name)+']={"local":&l:'+name+',"global":&g:'+name+'}')
     if time_steps is not None:body.append("let result.history=undotree()")
     body.extend([f'call writefile([json_encode({{"mode":mode(1),"error":v:errmsg}})],{quote(root / "timer-meta")})',f'call writefile([json_encode(result)],{quote(output)})','call timer_stop(a:timer)','qa!','endfunction','call timer_start(20,function("Observe"),{"repeat":-1})'])
+    if capture_messages:
+        body.insert(2, 'redir END')
+        body.insert(4, "let captured=trim(g:observer_captured, \"\\n\")")
+        body.insert(5, "let result.output=map(range(strlen(captured)), 'char2nr(strpart(captured,v:val,1))')")
+        body=[line.replace('"error":v:errmsg}', '"error":v:errmsg,"captured":g:observer_captured}') for line in body]
     filter_count=root/'filter-count'
     if filter_barriers is not None:
         if filter_count.exists():filter_count.unlink()
@@ -46,7 +51,7 @@ def native_state(initial,setup,keys,directory,expected_exit=0,time_steps=None,ob
     script.write_text('\n'.join(body)+'\n')
     expression=' . '.join('nr2char('+str(ord(c))+')' if ord(c)<32 else quote(c) for c in 'normal! :'+setup+'\r')
     master,slave=pty.openpty();fcntl.ioctl(slave,termios.TIOCSWINSZ,struct.pack('HHHH',24,80,0,0))
-    args=[shutil.which('vim'),'-Nu','NONE','-N','-n','-i','NONE','-c','set encoding=utf-8','-S',str(script),'-c','execute '+expression,'-c',f'call writefile(["ready"],{quote(ready)})',str(source)]
+    args=[shutil.which('vim'),'-Nu','NONE','-N','-n','-i','NONE','-c','set encoding=utf-8','-S',str(script),'-c','execute '+expression,*(['-c','redir => g:observer_captured'] if capture_messages else []),'-c',f'call writefile(["ready"],{quote(ready)})',str(source)]
     original_termios = termios.tcgetattr(slave)
     process=subprocess.Popen(args,stdin=slave,stdout=slave,stderr=slave,env={**os.environ,'TERM':'xterm-256color'})
     artifact_root=os.environ.get('RV_MAPPING_FAILURE_ARTIFACTS')

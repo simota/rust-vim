@@ -27,6 +27,63 @@ pub struct CommandDef {
     pub trailing_comment: bool,
 }
 
+impl CommandDef {
+    /// NativeのEX_BANG。substituteの!区切りはforceとして解析しない。
+    pub fn accepts_bang(&self) -> bool {
+        matches!(
+            self.name,
+            "write"
+                | "quit"
+                | "wq"
+                | "edit"
+                | "enew"
+                | "read"
+                | "global"
+                | "normal"
+                | "set"
+                | "setlocal"
+                | "setglobal"
+                | "buffer"
+                | "split"
+                | "vsplit"
+                | "tabnew"
+                | "recover"
+                | "!"
+                | "map"
+                | "noremap"
+                | "unmap"
+                | "mapclear"
+        )
+    }
+    fn accepts_range(&self) -> bool {
+        matches!(
+            self.name,
+            "write"
+                | "quit"
+                | "wq"
+                | "read"
+                | "delete"
+                | "move"
+                | "copy"
+                | "t"
+                | "yank"
+                | "substitute"
+                | "&"
+                | "~"
+                | "global"
+                | "vglobal"
+                | "normal"
+                | "undo"
+                | "buffer"
+                | "split"
+                | "vsplit"
+                | "tabnew"
+                | "print"
+                | "!"
+        )
+    }
+}
+
 macro_rules! command {
     ($name:literal, $minimum:literal, $policy:ident) => {
         CommandDef {

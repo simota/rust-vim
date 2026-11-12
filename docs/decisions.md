@@ -2052,3 +2052,10 @@ ACKだけを変更する案はnomoreでも通常出力がMoreで停止するた�
 - 宣言済みoptionの`<`は現在のGlobal値を指定先へコピーする。`&`の既定値とは区別し、既存OptionTarget/型付き値を使う。Boolのno/inv接頭辞は復元値を反転せず、他の型の接頭辞や不正suffixはNativeのE474/E488で拒否する。
 - binary/report等で既にsetlocal/setglobal入口が動いているため、設計の古い入口未追加の一文を現在の契約へ訂正した。M4の本格的なbuffer/window管理を追加済みとはしない。
 - NativeのExモードは非tty stdinでもsilent_modeとなり、do_set完了時に追加LFを出す。`:silent`や-eへ替えるだけでは消えない。新しい復元照会の全byteは通常モードの-S/--not-a-termで採り、実PTYのscoped連続照会でも確認する。元-es/-eの72全入力/Native値/例外/出力と24byte差は別観測へそのまま保持し、observer由来の出力をRustの対話表示へ追加しない。Rust側へExバッチモードを追加するときは別の出力契約として見直す。
+
+### MVPのbang拒否と番地領域（2026-11-12）
+
+- Native ex_cmds.hのEX_BANG/EX_RANGEをCommandDefの可否へ対応付け、禁止bangは実行handlerより前に拒否する。g!・normal!・generic map!等の許可は維持し、vglobal!とmode付きmapping!は拒否する。:silent自体の新規追加はMVP表にないため今回行わない。
+- 範囲構文の評価と境界検証を区別する。数値・semicolonは評価するが、最終負数/行末超過はbang拒否より後。ADDR_NONEは検索/markを評価せずE481、undoのADDR_OTHERも検索/markを評価せずE16とする。行番地で検索失敗/未設定markならE486/E20が先行する。通常range解決の規則は変更しない。
+- 検索wrapのbyteはredirに残るが、失敗時の端末は最終エラー行で上書きする。MessageLineのbytesへ記録を保持し、displayは最終行へ投影する。先行するset照会は別行として保持する。
+- Sourcing時のappend_commandとcwd差を含む初回380は別観測として全文保持した。恒久比較は既存timer observerの省略可能capture_messagesを使って物理打鍵を採り、Rootも同じcwd・実file・キーで実行する。全byteと43register/71mark等を比較し、%や診断の一部を除外しない。observer既定falseの元契約は保つ。

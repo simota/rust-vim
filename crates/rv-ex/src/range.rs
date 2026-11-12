@@ -43,6 +43,24 @@ pub(super) fn resolve_context_addresses(
     current: &mut i64,
     last: usize,
     strict: bool,
+    lookup: impl FnMut(&crate::Address<'_>, i64) -> Result<usize, String>,
+) -> Result<ResolvedRange, String> {
+    resolve_context_addresses_impl(range, current, last, strict, false, lookup)
+}
+pub(super) fn resolve_validation_addresses(
+    range: &RangeSpec<'_>,
+    current: &mut i64,
+    last: usize,
+    lookup: impl FnMut(&crate::Address<'_>, i64) -> Result<usize, String>,
+) -> Result<ResolvedRange, String> {
+    resolve_context_addresses_impl(range, current, last, false, true, lookup)
+}
+fn resolve_context_addresses_impl(
+    range: &RangeSpec<'_>,
+    current: &mut i64,
+    last: usize,
+    strict: bool,
+    allow_negative: bool,
     mut lookup: impl FnMut(&crate::Address<'_>, i64) -> Result<usize, String>,
 ) -> Result<ResolvedRange, String> {
     let mut context = *current;
@@ -92,10 +110,10 @@ pub(super) fn resolve_context_addresses(
     {
         return Err("E16: Invalid range".into());
     }
-    if destination < 0 {
+    if destination < 0 && !allow_negative {
         return Err("E16: Invalid range".into());
     }
-    let destination = (destination as usize).min(last);
+    let destination = (destination.max(0) as usize).min(last);
     Ok(ResolvedRange {
         first: if strict { first as usize } else { destination },
         last: destination,

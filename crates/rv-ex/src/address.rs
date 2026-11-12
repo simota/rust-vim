@@ -19,23 +19,39 @@ pub(super) fn lookup(
     }
 }
 pub(super) fn resolve(editor: &mut Editor, range: &RangeSpec<'_>) -> Result<ResolvedRange, String> {
-    resolve_with_mode(editor, range, false)
+    resolve_with_mode(editor, range, false, None)
 }
 pub(super) fn resolve_jump(
     editor: &mut Editor,
     range: &RangeSpec<'_>,
 ) -> Result<ResolvedRange, String> {
-    resolve_with_mode(editor, range, true)
+    resolve_with_mode(editor, range, true, None)
+}
+pub(super) fn resolve_validation(
+    editor: &mut Editor,
+    range: &RangeSpec<'_>,
+    command: &crate::CommandDef,
+) -> Result<ResolvedRange, String> {
+    resolve_with_mode(editor, range, true, Some(command))
 }
 fn resolve_with_mode(
     editor: &mut Editor,
     range: &RangeSpec<'_>,
     jump: bool,
+    validation: Option<&crate::CommandDef>,
 ) -> Result<ResolvedRange, String> {
     let mut current = editor.ex_current_line();
     let inherited_context = current <= 0;
     let last = editor.buffer().line_count();
     let mut lookup = |address: &crate::Address<'_>, current: i64| {
+        if let Some(command) = validation {
+            if !command.accepts_range() {
+                return Err("E481: No range allowed".into());
+            }
+            if command.name == "undo" {
+                return Err("E16: Invalid range".into());
+            }
+        }
         let result = match &address.base {
             AddressBase::Search { pattern, forward } if jump => editor
                 .search_address_with_messages(
@@ -59,7 +75,9 @@ fn resolve_with_mode(
         }
         result
     };
-    let result = if jump {
+    let result = if validation.is_some() {
+        crate::range::resolve_validation_addresses(range, &mut current, last, &mut lookup)
+    } else if jump {
         crate::range::resolve_jump_addresses(range, &mut current, last, &mut lookup)
     } else if inherited_context {
         crate::range::resolve_context_addresses(range, &mut current, last, true, &mut lookup)
