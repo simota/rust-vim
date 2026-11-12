@@ -31,7 +31,7 @@ pub(crate) struct PendingSubstitute {
     changed: Option<Pos>,
     cursor: Pos,
     stop: bool,
-    after: String,
+    after: ByteText,
     parent: Option<QueuedKey>,
     pub(crate) scroll: Option<RequestId>,
 }
@@ -106,6 +106,9 @@ impl Editor {
             .unwrap_or_else(|| self.buffer())
     }
     pub fn defer_substitute(&mut self, after: &str) {
+        self.defer_substitute_text(&after.into());
+    }
+    pub fn defer_substitute_text(&mut self, after: &ByteText) {
         self.input_scheduled = true;
         if let Some(task) = self.pending_substitute.as_mut() {
             task.after = after.into();
@@ -140,7 +143,7 @@ impl Editor {
             changed: None,
             cursor: self.windows[self.active_window].cursor,
             stop: false,
-            after: String::new(),
+            after: "".into(),
             parent: self.current_input,
             scroll: None,
         };
@@ -799,7 +802,7 @@ impl Editor {
             self.report_current_line(task.options.numbered, task.options.list);
         }
         if run_after && !task.after.is_empty() {
-            self.execute_ex(&task.after)
+            self.execute_ex_text(&task.after)
         } else {
             Vec::new()
         }

@@ -34,8 +34,12 @@ fn editor() -> (Editor, rv_engine::RequestId) {
         panic!("{effects:?}")
     };
     let request = *request;
-    e.defer_ex_after_readonly(request, String::new(), Some("E54: Unmatched \\(".into()))
-        .unwrap();
+    e.defer_ex_after_readonly(
+        request,
+        String::new().into(),
+        Some("E54: Unmatched \\(".into()),
+    )
+    .unwrap();
     (e, request)
 }
 fn row(frame: &Frame, line: u16) -> String {

@@ -3,6 +3,7 @@ use rv_engine::{Editor, Effect, search_pattern_end};
 pub(super) fn execute(
     editor: &mut Editor,
     command: &ParsedCommand<'_>,
+    source: &rv_engine::ByteText,
 ) -> Result<Vec<Effect>, String> {
     if command.command.name == "vglobal" && command.force {
         return Err("vglobalは!を受け付けません".into());
@@ -40,11 +41,14 @@ pub(super) fn execute(
             false,
         )
     };
-    editor.execute_global(
+    if crate::text_part(source, pattern).has_raw_bytes() {
+        return Err("globalの原バイト検索式は未対応です".into());
+    }
+    editor.execute_global_text(
         range.first.max(1) - 1..range.last.max(1),
         pattern,
         previous_substitute,
         command.command.name == "vglobal" || command.force,
-        body,
+        &crate::text_part(source, body),
     )
 }

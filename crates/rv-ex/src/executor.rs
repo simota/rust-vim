@@ -109,6 +109,14 @@ impl ExHandler for Executor {
         let effects = self.execute_resolved(editor, input, paths)?;
         Ok((effects, policy))
     }
+    fn resume_range_text(
+        &self,
+        editor: &mut Editor,
+        input: &ByteText,
+        messages: Vec<rv_engine::MessageLine>,
+    ) -> Result<Vec<Effect>, String> {
+        self.execute_resolved_with_messages(editor, input, Vec::new(), messages, false)
+    }
     fn resume_range(
         &self,
         editor: &mut Editor,
@@ -204,7 +212,18 @@ impl Executor {
                 return Ok(Vec::new());
             };
             let name = command.command.name;
-            if source.has_raw_bytes() && !matches!(name, "set" | "setlocal" | "setglobal") {
+            if source.has_raw_bytes() && !command.arguments.is_empty() {
+                let start = command.arguments.as_ptr() as usize - input.as_ptr() as usize;
+                if crate::text_part(source, &input[..start]).has_raw_bytes() {
+                    return Err("番地またはコマンド名の原バイト処理は未対応です".into());
+                }
+            }
+            if source.has_raw_bytes()
+                && !matches!(
+                    name,
+                    "set" | "setlocal" | "setglobal" | "global" | "vglobal"
+                )
+            {
                 let end = input.len() - remaining.len();
                 if crate::text_part(source, &input[..end]).has_raw_bytes() {
                     return Err("このEx引数の原バイト処理は未対応です".into());
@@ -257,19 +276,18 @@ impl Executor {
                                 "E493: Backwards range given".into(),
                             ));
                         }
-                        let pending = format!(
-                            "{},{}{}{} {}{}",
+                        let mut pending = ByteText::from(format!(
+                            "{},{}{}{} ",
                             absolute_address(last),
                             absolute_address(first),
                             name,
-                            if command.force { "!" } else { "" },
-                            original_arguments,
-                            if remaining.is_empty() {
-                                String::new()
-                            } else {
-                                format!(" | {remaining}")
-                            }
-                        );
+                            if command.force { "!" } else { "" }
+                        ));
+                        pending.push_text(&crate::text_part(source, original_arguments));
+                        if !remaining.is_empty() {
+                            pending.push_text(&" | ".into());
+                            pending.push_text(&crate::text_part(source, remaining));
+                        }
                         editor.begin_range_confirmation(pending, messages);
                         return Ok(Vec::new());
                     }
@@ -399,7 +417,7 @@ impl Executor {
                 continue;
             }
             if matches!(name, "global" | "vglobal") {
-                return crate::global::execute(editor, &command);
+                return crate::global::execute(editor, &command, source);
             }
             if matches!(name, "read" | "write")
                 && (command.arguments.starts_with('!') || (name == "read" && command.force))
@@ -459,18 +477,27 @@ impl Executor {
                 let resolved = crate::address::resolve(editor, &command.range)?;
                 let lines = (command.range != RangeSpec::Default)
                     .then_some(resolved.first.max(1) - 1..resolved.last.max(1));
-                return editor.execute_normal(command.arguments, lines, !command.force, remaining);
+                return editor.execute_normal_text(
+                    command.arguments,
+                    lines,
+                    !command.force,
+                    &crate::text_part(source, remaining),
+                );
             }
             if matches!(name, "substitute" | "&" | "~") {
                 crate::substitute::execute(editor, &command)?;
-                if let Some(effect) = editor.take_readonly_warning_effect(remaining) {
+                if let Some(effect) =
+                    editor.take_readonly_warning_effect_text(&crate::text_part(source, remaining))
+                {
                     return Ok(vec![effect]);
                 }
-                if let Some(effects) = editor.take_startup_substitute_load(remaining)? {
+                if let Some(effects) = editor
+                    .take_startup_substitute_load_text(&crate::text_part(source, remaining))?
+                {
                     return Ok(effects);
                 }
                 if editor.substitution_is_waiting() {
-                    editor.defer_substitute(remaining);
+                    editor.defer_substitute_text(&crate::text_part(source, remaining));
                     return Ok(vec![Effect::ContinueInput]);
                 }
                 input = remaining;
@@ -512,10 +539,14 @@ impl Executor {
                         }
                     })?;
                 }
-                if let Some(effect) = editor.take_readonly_warning_effect(remaining) {
+                if let Some(effect) =
+                    editor.take_readonly_warning_effect_text(&crate::text_part(source, remaining))
+                {
                     return Ok(vec![effect]);
                 }
-                if let Some(effect) = editor.take_history_report_effect(remaining) {
+                if let Some(effect) =
+                    editor.take_history_report_effect_text(&crate::text_part(source, remaining))
+                {
                     return Ok(vec![effect]);
                 }
                 input = remaining;
@@ -547,10 +578,14 @@ impl Executor {
                         editor.execute_ex_time_history(step);
                     }
                 }
-                if let Some(effect) = editor.take_readonly_warning_effect(remaining) {
+                if let Some(effect) =
+                    editor.take_readonly_warning_effect_text(&crate::text_part(source, remaining))
+                {
                     return Ok(vec![effect]);
                 }
-                if let Some(effect) = editor.take_history_report_effect(remaining) {
+                if let Some(effect) =
+                    editor.take_history_report_effect_text(&crate::text_part(source, remaining))
+                {
                     return Ok(vec![effect]);
                 }
                 input = remaining;
@@ -580,7 +615,9 @@ impl Executor {
             }
             if matches!(name, "delete" | "yank") {
                 crate::line_operation::execute(editor, &command)?;
-                if let Some(effect) = editor.take_readonly_warning_effect(remaining) {
+                if let Some(effect) =
+                    editor.take_readonly_warning_effect_text(&crate::text_part(source, remaining))
+                {
                     return Ok(vec![effect]);
                 }
                 input = remaining;
@@ -589,7 +626,9 @@ impl Executor {
             }
             if matches!(name, "move" | "copy" | "t") {
                 crate::line_transfer::execute(editor, &command)?;
-                if let Some(effect) = editor.take_readonly_warning_effect(remaining) {
+                if let Some(effect) =
+                    editor.take_readonly_warning_effect_text(&crate::text_part(source, remaining))
+                {
                     return Ok(vec![effect]);
                 }
                 input = remaining;
@@ -670,7 +709,11 @@ impl Executor {
                 Effect::WarnReadonly { request } => Some(*request),
                 _ => None,
             }) {
-                editor.defer_ex_after_readonly(request, remaining.into(), filename_diagnostic)?;
+                editor.defer_ex_after_readonly(
+                    request,
+                    crate::text_part(source, remaining),
+                    filename_diagnostic,
+                )?;
                 return Ok(effects);
             }
             if let Some(request) = effects.iter().find_map(|effect| match effect {

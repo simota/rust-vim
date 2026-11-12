@@ -105,6 +105,17 @@ pub trait ExHandler {
         self.execute(editor, command.as_str())
     }
 
+    fn resume_range_text(
+        &self,
+        editor: &mut Editor,
+        command: &rv_core::ByteText,
+        messages: Vec<crate::MessageLine>,
+    ) -> Result<Vec<Effect>, String> {
+        if command.has_raw_bytes() {
+            return self.execute_text(editor, command);
+        }
+        self.resume_range(editor, command.as_str(), messages)
+    }
     fn resume_range(
         &self,
         editor: &mut Editor,

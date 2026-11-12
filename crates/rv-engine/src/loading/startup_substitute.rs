@@ -54,7 +54,7 @@ impl Editor {
     pub(crate) fn suspend_startup_confirmation(
         &mut self,
         task: crate::substitute::confirm::PendingSubstitute,
-        after: String,
+        after: ByteText,
     ) -> Vec<Effect> {
         let (request, effects) = {
             let load = self
@@ -68,13 +68,19 @@ impl Editor {
             prepared.confirmation = Some(Box::new(task));
             (load.request, std::mem::take(&mut prepared.effects))
         };
-        self.defer_ex_after_load(request, after.into())
+        self.defer_ex_after_load(request, after)
             .expect("confirmation owns its original Ex continuation");
         effects
     }
     pub fn take_startup_substitute_load(
         &mut self,
         after: &str,
+    ) -> Result<Option<Vec<Effect>>, String> {
+        self.take_startup_substitute_load_text(&after.into())
+    }
+    pub fn take_startup_substitute_load_text(
+        &mut self,
+        after: &ByteText,
     ) -> Result<Option<Vec<Effect>>, String> {
         let Some(load) = self.pending_load.as_mut() else {
             return Ok(None);

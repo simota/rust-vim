@@ -26,7 +26,7 @@ pub(super) struct PendingReadonly {
     pub(super) request: RequestId,
     buffer: BufferId,
     intent: ReadonlyIntent,
-    after: String,
+    after: rv_core::ByteText,
     file_diagnostic: Option<crate::FilenameDiagnostic>,
     pub(super) previous_command: Option<rv_core::ByteText>,
     announced: bool,
@@ -285,7 +285,7 @@ impl Editor {
             request,
             buffer: self.windows[self.active_window].buffer,
             intent,
-            after: String::new(),
+            after: "".into(),
             file_diagnostic: None,
             previous_command: self.last_command.clone(),
             announced,
@@ -296,6 +296,12 @@ impl Editor {
 
     /// 同期編集APIが保留した警告を取り出し、未実行のEx末尾を結び付ける。
     pub fn take_readonly_warning_effect(&mut self, after: &str) -> Option<Effect> {
+        self.take_readonly_warning_effect_text(&after.into())
+    }
+    pub fn take_readonly_warning_effect_text(
+        &mut self,
+        after: &rv_core::ByteText,
+    ) -> Option<Effect> {
         let task = self.pending_readonly.as_mut()?;
         if task.announced {
             return None;
@@ -323,7 +329,7 @@ impl Editor {
     pub fn defer_ex_after_readonly(
         &mut self,
         request: RequestId,
-        after: String,
+        after: rv_core::ByteText,
         diagnostic: Option<crate::FilenameDiagnostic>,
     ) -> Result<(), String> {
         let task = self
@@ -857,7 +863,7 @@ impl Editor {
                 _ => None,
             })
         {
-            self.defer_ex_after_load(request, task.after.clone().into())
+            self.defer_ex_after_load(request, task.after.clone())
                 .expect("prepared readonly read");
             self.pending_ex
                 .as_mut()
@@ -878,12 +884,12 @@ impl Editor {
                 self.attach_readonly_history_report(background, false);
             }
         }
-        if let Some(effect) = self.take_readonly_warning_effect(&task.after) {
+        if let Some(effect) = self.take_readonly_warning_effect_text(&task.after) {
             effects.push(effect);
-        } else if let Some(effect) = self.take_history_report_effect(&task.after) {
+        } else if let Some(effect) = self.take_history_report_effect_text(&task.after) {
             effects.push(effect);
         } else if !file_read && self.pending_readonly.is_none() && !task.after.is_empty() {
-            effects.extend(self.execute_ex(&task.after));
+            effects.extend(self.execute_ex_text(&task.after));
         }
         effects.extend(self.drain_input());
         effects

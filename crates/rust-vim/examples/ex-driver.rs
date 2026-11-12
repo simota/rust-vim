@@ -450,7 +450,14 @@ fn main() -> io::Result<()> {
         }
         if let Some(commands) = program["byte_commands"].as_array() {
             let mut outputs = Vec::new();
-            for command in commands {
+            for (index, command) in commands.iter().enumerate() {
+                if let Some(time) = program["byte_times"]
+                    .get(index)
+                    .and_then(serde_json::Value::as_i64)
+                {
+                    editor.set_time(isize::try_from(time).expect("byte command time"));
+                }
+                let warnings_before = driver.readonly_warnings;
                 let bytes: Vec<u8> = serde_json::from_value(command.clone())?;
                 let effects = editor.execute_ex_text(&rv_core::ByteText::from_bytes(&bytes));
                 driver.deliver(&mut editor, effects);
@@ -473,6 +480,12 @@ fn main() -> io::Result<()> {
                 } else {
                     editor.message_bytes().map_or_else(Vec::new, <[u8]>::to_vec)
                 });
+                if driver.readonly_warnings > warnings_before {
+                    let output = outputs.last_mut().expect("byte command output");
+                    if output.is_empty() {
+                        output.extend_from_slice(rv_engine::READONLY_WARNING.as_bytes());
+                    }
+                }
             }
             byte_command_output = Some(outputs);
         }

@@ -2,6 +2,10 @@
 
 ## 現在
 
+Exの残る継続所有をByteTextへ移行・検証（基点899b75f）。range確認/readonly警告/dated history報告/確認置換/startup load/normal後続/global bodyへ元byteを渡す。新Ex10、最新2156Rust/標準8gate・失敗0/ignore0。最新8runtime/Big参照で新31×2+旧302=364観測状態、旧264PTY（247frame対+実childTTY/save17）、保護24/marker7が成功。新62はRoot/Nativeのbyte実行API比較で、Native側だけ実PTY終了/復元も検証し、Main同士の62PTY比較とは数えない。43register byte/type・71mark・8local/global option・cursor/本文/各command報告byte/独立fileを比較。監査12309/errors=[]、全process終了済み。元9unit loss/API compile/global報告1/readonly観測境界2と全失敗を保持。shell等の残るproducer/全継続、raw番地/他引数/global検索式/normal本文/termcode、raw combining frame/全入力由来は未検証でraw現在値補完guardを維持。過去direct_save 5秒timeout原因は未確定（今回3test/47.78秒成功）。file MVP親/M3-M5/最新clone全CI/性能/fuzzは未達、全goal active/PARTIAL。新規人待ち/判断見直し依頼なし。証跡/tmp/rust-vim-ex-tail-bytes-899b75f。
+
+### 過去の中間状態（以下は当時の記録）
+
 Ex option引数と展開/ページ継続のbyte由来を実装・検証（基点0757de3）。元ByteTextの引数spanと引用解除を保持し、値/+=/^=/-=とerror_argumentの原byteを扱う。PendingEx/HistoryContinuation/PendingHistoryOutputをByteText所有へ移し、option/filename/pager/undolistのtext再開入口を追加。新Ex7、最新2146Rust/標準8gate・失敗0/ignore0。最新8runtime/Big参照で新21×2+旧302=344観測状態、旧264PTY（247frame対+実childTTY/save17）、保護24/marker7が成功。新42はRootのbyte実行APIとNative実行APIの状態比較で、Native側だけ実PTYの終了/復元も検証し、Main同士の42PTY比較とは数えない。7local/global option・43register byte/type・71marks・cursor/本文/各command報告byte/独立fileを比較。監査10149/errors=[]、全process終了済み。元-es初期状態差/診断context差、4raw診断差、pager lossと全失敗を保持。range/readonly/history/substitute/startup/global/normal/shell等の残るproducer/全継続、raw番地/他引数/termcode、raw combining frame/全入力由来は未検証でraw現在値補完guardを維持。過去direct_save 5秒timeout原因は未確定（今回3test/61.57秒成功）。file MVP親/M3-M5/最新clone全CI/性能/fuzzは未達、全goal active/PARTIAL。新規人待ち/判断見直し依頼なし。証跡/tmp/rust-vim-ex-option-bytes-0757de3。
 
 ### 過去の中間状態（以下は当時の記録）
@@ -6850,3 +6854,21 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - 初回-esの全20でcursorとjump markが3対1だった差とscript path/行番号付き診断を保持。execute(...,"silent!")/v:errmsgの成否別境界をexit0で測った上で、通常pty起動の初期状態へそろえた。旧-esの値/本文/register/optionは一致し、4診断は元wrapper付き全文の末尾と新Nativeのbody一致を照合。旧-esを新しい成功へ読み替えず、元Native20のcommand/報告body/他fieldはすべて保存・監査した。
 - pty20で残った4errorはFFがC3BFになる本当の製品差として新1unitを先行失敗し、Raw error_argumentと既存Native表示変換で修正。pagerのFF→C3BFも新1unitの先行失敗後にtyped継続へ移行。編集helperの件数assert停止後にtestを動かしたミスでは同じ失敗2回で停止し、sourceの実数3/未変更を診断してからassert付き実変更を行った。元failed helper出力・全logは保持。既存View testの空String→空ByteText変更はAPI型適応だけで入力/期待/断言を変えていない。
 - 新7unitは原byteとliteral Unicodeの区別、演算子/引用/bar、展開後の同set/後続barとstale/duplicate、4error報告byte、printページ待ち後のraw setを検証。共通PendingEx所有・明示再開APIは型で保持するが、range/readonly/history/substitute/startup/global/normal/shellの残りのproducerを通過としない。raw番地/非set引数やtermcode等をproxy文字として一般実行する機能は追加せず、全入力由来/複雑なraw frameも残件。raw値補完guardとoption値補完全体/M3親の未完了を維持した。依存はengineのByteText再exportを使い既存表の向きを維持、CoreへのI/O追加なし。新規人待ち/判断見直し/外部送信なし。コミット前にidentity/有効hook・署名設定とconfig/hooks SHA/modeを確認する。
+
+### 残るEx継続のbyte由来を実装中（基点899b75f）
+
+- 指示/progressを再読。range確認・readonly警告・dated history報告・確認置換・startup load・normal後続・global bodyの所有をByteTextへ移し、既存str wrapperと明示text再開入口を使う。range再構築も元引数/remainingのspanを連結し、global検索式と他raw引数は未対応として拒否する。証跡/tmp/rust-vim-ex-tail-bytes-899b75f。raw補完guardと親項目は未完了のまま。
+- 先行7testは1成功/6失敗、normal入口追加後のAPI compile失敗、nested readonlyの型不一致2を保存し、修正後9成功。新テストはrange y・readonly受諾/取消・置換a/n/Interrupt・時刻付きundo報告・startup置換load/確認後load・globalのinput quantum・normal frame後続を検証。
+- source970/実8runtime/helper/Big SHAと予測を保存した31比較は全件採取後assert失敗（83417の終了後再pollはUnknown process、baseline31.log/jsonに全31とAssertionError保存）。元21を変更せず10条件とro local/globalを追加し、本文/cursor/43register/71mark/8option/原file/exit/Native復元は全31一致。global無対象の日本語報告1、readonly警告2の報告byteだけが相違した。全入力/field/10秒deadlineと元結果は保持。
+- global無対象は新unitが9成功/1失敗し、Nativeと同じpattern付き報告へ修正後10成功。readonlyはNative通常PTYでv:warningmsgがW10本文、capturedにはscript/行番号contextが付くと観測（exit0/TTY復元）。-esでは警告自体が出ず、通常PTYの結果へ一般化しない。比較側はerrorと同様にwarning本文を観測し、captured全文/warningを追加保存する。Root byte driverもWarnReadonlyの実effectを処理した場合の警告本文を記録する。元3差を製品のbyte lossとして扱わない。
+- 最初の全gateは既存View testのdefer_ex_after_readonlyへ渡す空String1で型不一致。全呼出し検索後に空ByteTextへ変換し、入力/期待/断言を維持。gates-firstへ元失敗を保存し、最新全8gate/予測2156Rustを再実行中。全goal active/PARTIAL、新規人待ち/判断見直し/外部送信なし。
+
+- 最新gate79027は同handle terminal0、2156Rust/全8gate・失敗0/ignore0。direct_save3は47.78秒で成功したが過去5秒timeoutの原因は未確定。最新source970/実8runtimeと全helper/Big/Normal Native SHA/mode・予測をfinalへ保存後、89252/8525/44061/13608で比較中。新31×2は全field/報告byte/原file/exit/Native復元が一致しexit0、旧suiteは実行中。全handle terminalまでsource/helper/observer/runtime変更とrebuildは禁止、docsだけを更新する。
+
+### 残るEx継続byte由来の最終検証
+
+- 最新全8gate/2156Rust・失敗0/ignore0は79027 terminal0。final-source970/実8runtimeコピーとSHA/mode、全helper/Big/元Normal Native SHA/modeと予測を固定後、89252/8525/44061/13608はすべて同handle terminal0。新31×2と旧302全状態・264PTY・保護24/marker7が成功した。合計364観測状態、247frame対+childTTY/save17=264端末条件。新62のNative-only TTYをMain同士のPTY比較へ加算していない。
+- 元21の入力/全field/10秒deadlineを残し、global選択/反転/再帰/先頭bar/無対象、readonly delete/substitute、通常substitute、dated undo/readonly undoの10条件とro local/globalを追加。時刻は両側1000/2000・TZ UTC0へ固定し、全43register/71mark/8option・cursor/本文/報告byte・原fileと全exit/Native復元を比較。元21と旧fixtureのNative全観測fieldも前oracleへ再照合した。
+- baseline31で本文等は全一致、global無対象の報告1とreadonly警告2だけが差。globalは新unitの先行失敗後にpattern付きNative文面へ修正。readonlyの元captured全文（script/行番号context付き）を保存し、v:warningmsg本文とRootの実WarnReadonly effectが発行した報告を照合する。-esで警告が出なかった別境界のprobeも保持し、通常PTYの成功へ読み替えない。現在のhelperはcaptured全文とwarning本文を追加保存するため、contextを捨てて成功を装っていない。
+- 52874は同handle terminal0、監査12309項目/errors=[]。全snapshot・gate/current非docs source・8runtime mode/SHA・全helper/Native・元Native state/frame/cursor/source/save/exit/TTY・全suite exit・先行失敗保存を確認。初回gateの既存View test空String1は型だけを適応し、入力/期待/断言を維持した。全Native実行中のsource/helper/observer/runtime変更とrebuildは0。
+- 新10unitではrange y、readonly受諾/取消、確認置換a/n/Interrupt、時刻付きformatter再開、startup load/確認後load、global input quantum、明示normal frame後続、global無対象のbody非実行を検証。normal本文のraw入力や物理的な確認置換PTY比較まで通過したとは扱わない。rawの番地/他引数/global patternは拒否し、shellなど残るproducer、複雑なraw frameと全入力由来、raw補完有効化、option値補完全体/M3親/M4-M5/最新clone全CI/性能/fuzzは未達。依存方向/CoreへのI/O追加なし。新規人待ち/判断見直し/外部送信なし。コミット前にidentity/有効hook・署名設定とconfig/hooks SHA/modeを確認する。

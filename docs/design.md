@@ -1297,7 +1297,9 @@ rv-exは構文解析用のstrと元のByteTextを分け、parserが借用した�
 
 PendingEx.command、HistoryContinuation.command、PendingHistoryOutput.continuationはByteTextで所有する。環境展開後の同set/後続bar、共通のsave/load完了、ファイル名の解決/省略/警告付き再開、ページャー/undolistには明示的なtext入口を使う。既存str用入口は通常UTF-8のwrapperとして残す。workerの通知ID照合と失敗/取消の所有規則は維持する。
 
-全producer/継続の移行が完了したという意味ではない。range/readonly/history/substitute/startup/global/normal/shell等から渡す残りのstr経路、rawの番地/他コマンド引数・termcode、表示と全入力由来は未完了である。rawの非set引数をproxy文字として実行せず拒否し、製品のraw現在値補完guardは残す。段階的な移行中の拒否を意図的な既知差異として扱わず、M3の残件とする。
+range質問、readonly警告、時刻付きhistory報告、確認置換とstartup load、normal frameの後続、global bodyもByteTextで所有する。逆順rangeの再構築では確定した数字のprefixへ元引数とremainingを連結する。globalは通常UTF-8の検索式とbyte由来を持つbodyを分け、各選択行と再帰実行でも同じtext入口を使う。globalの対象行がない場合はpatternを含むNativeの報告を使う。
+
+全producer/継続の移行が完了したという意味ではない。shell等の残る経路、rawの番地/他コマンド引数・global検索式・normal本文・termcode、表示と全入力由来は未完了である。rawの未対応引数をproxy文字として実行せず拒否し、製品のraw現在値補完guardは残す。段階的な移行中の拒否を意図的な既知差異として扱わず、M3の残件とする。
 
 ### 範囲writeから外部shellへの報告所有
 

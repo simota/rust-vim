@@ -8,7 +8,7 @@ enum CompletionReport {
 }
 
 pub(super) struct PendingRangeConfirmation {
-    command: String,
+    command: rv_core::ByteText,
     input: Option<QueuedKey>,
     buffer: BufferId,
     window: WindowId,
@@ -205,7 +205,11 @@ impl Editor {
     pub fn range_confirmation_is_pending(&self) -> bool {
         self.pending_range_confirmation.is_some()
     }
-    pub fn begin_range_confirmation(&mut self, command: String, mut messages: Vec<MessageLine>) {
+    pub fn begin_range_confirmation(
+        &mut self,
+        command: rv_core::ByteText,
+        mut messages: Vec<MessageLine>,
+    ) {
         let questions = messages
             .iter()
             .flat_map(|line| line.display().split('\n').map(str::to_owned))
@@ -305,7 +309,7 @@ impl Editor {
         let mut failed = false;
         pending.questions.push(format!("{PROMPT}y"));
         let repeated = self.range_questions_span_rows(&pending.questions);
-        let effects = match handler.resume_range(self, &pending.command, Vec::new()) {
+        let effects = match handler.resume_range_text(self, &pending.command, Vec::new()) {
             Ok(effects) => effects,
             Err(message) => {
                 failed = true;

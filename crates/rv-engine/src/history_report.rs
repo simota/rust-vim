@@ -46,7 +46,7 @@ pub(super) struct HistoryReport {
     request: Option<RequestId>,
     announced: bool,
     buffer: BufferId,
-    after: String,
+    after: rv_core::ByteText,
     input: Option<QueuedKey>,
     silent: bool,
     readonly: Option<bool>,
@@ -162,7 +162,7 @@ impl Editor {
             request,
             announced: false,
             buffer: self.windows[self.active_window].buffer,
-            after: String::new(),
+            after: "".into(),
             input: self.current_input,
             silent: self.input_silent,
             readonly,
@@ -175,6 +175,9 @@ impl Editor {
     }
     /// 古い時刻だけRootへ委ね、bar末尾の所有をformatterの応答まで保持する。
     pub fn take_history_report_effect(&mut self, after: &str) -> Option<Effect> {
+        self.take_history_report_effect_text(&after.into())
+    }
+    pub fn take_history_report_effect_text(&mut self, after: &rv_core::ByteText) -> Option<Effect> {
         let report = self.history_report.as_mut()?;
         let request = report.request?;
         if report.announced {
@@ -340,7 +343,7 @@ impl Editor {
         let text = match value {
             Ok(time) => format!("{}{time}", report.prefix),
             Err(error) => {
-                report.after.clear();
+                report.after.truncate(0);
                 error.0
             }
         };
@@ -370,7 +373,7 @@ impl Editor {
         let mut effects = if after.is_empty() {
             Vec::new()
         } else {
-            self.execute_ex(&after)
+            self.execute_ex_text(&after)
         };
         if let Some(report) = self.history_report.as_mut() {
             report.continuing = false;

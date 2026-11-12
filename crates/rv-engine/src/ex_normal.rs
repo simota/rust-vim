@@ -7,7 +7,7 @@ pub(super) struct NormalFrame {
     lines: Option<Range<usize>>,
     buffer: BufferId,
     parent: Option<QueuedKey>,
-    after: String,
+    after: rv_core::ByteText,
 }
 impl Editor {
     pub fn execute_normal(
@@ -16,6 +16,15 @@ impl Editor {
         lines: Option<Range<usize>>,
         remap: bool,
         after: &str,
+    ) -> Result<Vec<Effect>, String> {
+        self.execute_normal_text(command, lines, remap, &after.into())
+    }
+    pub fn execute_normal_text(
+        &mut self,
+        command: &str,
+        lines: Option<Range<usize>>,
+        remap: bool,
+        after: &rv_core::ByteText,
     ) -> Result<Vec<Effect>, String> {
         if command.is_empty() {
             return Err("normalにはキー列が必要です".into());
@@ -104,7 +113,7 @@ impl Editor {
             self.buffers[current].close_undo_group();
         }
         if !frame.after.is_empty() {
-            effects.extend(self.execute_ex(&frame.after));
+            effects.extend(self.execute_ex_text(&frame.after));
         }
         effects
     }

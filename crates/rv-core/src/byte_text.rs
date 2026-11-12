@@ -1,7 +1,7 @@
 use std::{borrow::Cow, collections::BTreeSet, ops::Range};
 
 /// UTF-8 text plus the positions of bytes that could not be decoded.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ByteText {
     pub(super) utf8: String,
     pub(super) raw: BTreeSet<usize>,

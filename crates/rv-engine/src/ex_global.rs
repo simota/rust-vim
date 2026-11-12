@@ -10,7 +10,7 @@ enum GlobalHistoryTail {
 }
 pub(super) struct GlobalFrame {
     buffer: BufferId,
-    command: String,
+    command: rv_core::ByteText,
     parent: Option<QueuedKey>,
     failed: bool,
     beginline: bool,
@@ -48,6 +48,16 @@ impl Editor {
         previous_substitute: bool,
         invert: bool,
         command: &str,
+    ) -> Result<Vec<Effect>, String> {
+        self.execute_global_text(lines, pattern, previous_substitute, invert, &command.into())
+    }
+    pub fn execute_global_text(
+        &mut self,
+        lines: std::ops::Range<usize>,
+        pattern: &str,
+        previous_substitute: bool,
+        invert: bool,
+        command: &rv_core::ByteText,
     ) -> Result<Vec<Effect>, String> {
         if lines.is_empty() || lines.end > self.buffer().line_count() {
             return Err("globalの行範囲が不正です".into());
@@ -92,10 +102,11 @@ impl Editor {
                     .map(|pos| pos.line)
             }))
         };
-        let command = command.trim_start_matches([' ', '\t', ':']);
+        let start = command.len() - command.as_str().trim_start_matches([' ', '\t', ':']).len();
+        let command = command.slice(start..command.len());
         if self.global.is_some() {
             if (match_row(self.cursor().0)? == Some(self.cursor().0)) != invert {
-                return Ok(self.execute_global_command(command));
+                return Ok(self.execute_global_command(&command));
             }
             return Ok(Vec::new());
         }
@@ -119,17 +130,15 @@ impl Editor {
             }
         }
         if selected.is_empty() {
-            self.message = Some(if unread {
-                let report = if invert {
-                    format!("Pattern found in every line: {pattern}")
-                } else {
-                    format!("Pattern not found: {pattern}")
-                };
-                self.startup_global_report = Some(report.clone());
-                report
+            let report = if invert {
+                format!("Pattern found in every line: {pattern}")
             } else {
-                "globalの対象行がありません".into()
-            });
+                format!("Pattern not found: {pattern}")
+            };
+            if unread {
+                self.startup_global_report = Some(report.clone());
+            }
+            self.message = Some(report);
             return Ok(Vec::new());
         }
         self.set_pcmark();
@@ -144,7 +153,7 @@ impl Editor {
             .map(|echo| echo.cells.iter().map(|cell| cell.text.as_str()).collect());
         self.global = Some(GlobalFrame {
             buffer,
-            command: command.into(),
+            command,
             parent: self.current_input,
             failed: false,
             beginline: false,
@@ -171,15 +180,17 @@ impl Editor {
         self.input_scheduled = true;
         Ok(vec![Effect::ContinueInput])
     }
-    fn execute_global_command(&mut self, command: &str) -> Vec<Effect> {
+    fn execute_global_command(&mut self, command: &rv_core::ByteText) -> Vec<Effect> {
         if command.starts_with('|') {
-            self.execute_ex(&format!("print {command}"))
-        } else if command.is_empty() || command == "p" || command == "print" {
+            let mut print = rv_core::ByteText::from("print ");
+            print.push_text(command);
+            self.execute_ex_text(&print)
+        } else if command.is_empty() || command.as_str() == "p" || command.as_str() == "print" {
             self.execute_motion(crate::Motion::FirstNonBlank, None);
             self.report_current_line(false, false);
             Vec::new()
         } else {
-            self.execute_ex(command)
+            self.execute_ex_text(command)
         }
     }
     pub(super) fn advance_global(&mut self) -> Vec<Effect> {

@@ -42,15 +42,27 @@ cases += [
     ('error-bool', [b'set nu=\xff']),
 ]
 cases.append(('pager', [b'%print | set srr=\xff']))
-assert len(cases) == 21
+cases += [
+    ('global-select', [b'global/a/set srr=\xff']),
+    ('global-invert', [b'vglobal/a/set srr=\xff']),
+    ('global-nested', [b'global/a/global/a/set srr=\xff']),
+    ('global-pipe', [b'global/a/|set srr=\xff']),
+    ('global-skip', [b'global/absent/set srr=\xff']),
+    ('readonly-delete', [b'set ro | 1delete | set srr=\xff']),
+    ('readonly-substitute', [b'set ro | s/alpha/ALPHA/ | set srr=\xff']),
+    ('substitute', [b's/alpha/ALPHA/ | set srr=\xff']),
+    ('history', [b'normal! x', b'undo | set srr=\xff']),
+    ('readonly-history', [b'normal! x', b'set ro | undo | set srr=\xff']),
+]
+assert len(cases) == 31
 registers = '"0123456789-abcdefghijklmnopqrstuvwxyz.:/%#'
 marks = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789[]^.\'`"<>'
-options = ['srr', 'shq', 'sh', 'sw', 'report', 'nu', 'ambw']
+options = ['srr', 'shq', 'sh', 'sw', 'report', 'nu', 'ambw', 'ro']
 initial = b'alpha\nnext\nlast\n'
 rows = []
 quote = lambda value: "'" + str(value).replace("'", "''") + "'"
 hex_string = lambda value: '"' + ''.join('\\x%02x' % byte for byte in value) + '"'
-environment = {**os.environ, 'RV_EX_RAW_TEST': os.fsdecode(b'/tmp/ex-raw-\xfe')}
+environment = {**os.environ, 'TZ': 'UTC0', 'RV_EX_RAW_TEST': os.fsdecode(b'/tmp/ex-raw-\xfe')}
 with tempfile.TemporaryDirectory(prefix='rv-ex-option-bytes-') as directory:
     fixture = Path(os.environ.get('RV_EX_OPTION_BYTES_FIXTURE', directory)).resolve()
     fixture.mkdir(parents=True, exist_ok=True)
@@ -63,10 +75,13 @@ with tempfile.TemporaryDirectory(prefix='rv-ex-option-bytes-') as directory:
             source.write_bytes(case_initial)
             body = ['set encoding=utf-8', 'function! Bytes(text)', 'let bytes=[]',
                 'for at in range(strlen(a:text)) | call add(bytes,char2nr(strpart(a:text,at,1),1)) | endfor',
-                'return bytes', 'endfunction', 'let reports=[]', 'let errors=[]']
-            for command in commands:
-                body += ['let v:errmsg=""', 'let captured=execute(' + hex_string(command) + ',"silent!")',
-                    'call add(reports,Bytes(empty(v:errmsg) ? trim(captured,"\\n") : v:errmsg))', 'call add(errors,v:errmsg)']
+                'return bytes', 'endfunction', 'let reports=[]', 'let errors=[]', 'let captures=[]', 'let warnings=[]']
+            times = [1000, 2000] if name in ['history', 'readonly-history'] else []
+            for command_index, command in enumerate(commands):
+                if times:
+                    body += ['call test_settime(' + str(times[command_index]) + ')']
+                body += ['let v:errmsg=""', 'let v:warningmsg=""', 'let captured=execute(' + hex_string(command) + ',"silent!")',
+                    'call add(reports,Bytes(!empty(v:errmsg) ? v:errmsg : !empty(v:warningmsg) ? v:warningmsg : trim(captured,"\\n")))', 'call add(errors,v:errmsg)', 'call add(captures,Bytes(captured))', 'call add(warnings,v:warningmsg)']
             body += ['let result={"text":join(getline(1,"$"),"\\n"),"cursor":getpos(".")[1:2],"register_bytes":{},"marks":{},"options":{},"byte_command_output":reports}']
             for register in registers:
                 body += ['let result.register_bytes[' + quote(register) + ']=[Bytes(getreg(' + quote(register) + ')),getregtype(' + quote(register) + ')]']
@@ -76,7 +91,8 @@ with tempfile.TemporaryDirectory(prefix='rv-ex-option-bytes-') as directory:
                 value = lambda scope: ('Bytes(&' + scope + ':' + option + ')' if option in ['srr', 'shq', 'sh', 'ambw'] else '&' + scope + ':' + option)
                 body += ['let result.options[' + quote(option) + ']={"local":' + value('l') + ',"global":' + value('g') + '}']
             body += ['call writefile([json_encode(result)],' + quote(result) + ')',
-                'call writefile([json_encode(errors)],' + quote(case / 'native-errors.json') + ')', 'qa!']
+                'call writefile([json_encode(errors)],' + quote(case / 'native-errors.json') + ')',
+                'call writefile([json_encode({"captures":captures,"warnings":warnings})],' + quote(case / 'native-reports.json') + ')', 'qa!']
             script.write_text('\n'.join(body) + '\n')
             master, slave = pty.openpty()
             fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack('HHHH', 24, 80, 0, 0))
@@ -104,7 +120,7 @@ with tempfile.TemporaryDirectory(prefix='rv-ex-option-bytes-') as directory:
             native_file = list(source.read_bytes())
             source.write_bytes(case_initial)
             program.write_text(json.dumps({'commands': [], 'keys': ' ' if name == 'pager' else '', 'byte_commands': [list(command) for command in commands],
-                'observed_options': options, 'observe_option_bytes': True, 'observe_register_bytes': True}))
+                'observed_options': options, 'observe_option_bytes': True, 'observe_register_bytes': True, 'byte_times': times}))
             rust_run = subprocess.run([str(root / 'target/debug/examples/ex-driver'), str(source), str(program), '--commands'],
                                       capture_output=True, text=True, timeout=10, env=environment)
             (case / 'rust-stdout').write_text(rust_run.stdout)
@@ -117,6 +133,7 @@ with tempfile.TemporaryDirectory(prefix='rv-ex-option-bytes-') as directory:
                 differences.append('file')
             rows.append({'name': name, 'commands': [list(command) for command in commands], 'native': native, 'rust': rust,
                 'native_file': native_file, 'rust_file': rust_file, 'native_exit': native_run.returncode, 'native_restored': native_restored, 'native_raw': list(native_raw),
+                'native_reports': json.loads((case / 'native-reports.json').read_text()),
                 'rust_exit': rust_run.returncode, 'native_errors': json.loads((case / 'native-errors.json').read_text()), 'differences': differences})
             output.write_text(json.dumps(rows))
             print(name, differences, flush=True)
