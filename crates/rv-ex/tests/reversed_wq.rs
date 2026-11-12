@@ -47,6 +47,7 @@ fn a_saved_copy_keeps_the_modified_source_and_reports_both_quit_errors() {
         let effects = editor.handle(Event::FileSaved {
             request,
             result: Ok(SavedMeta {
+                report: None,
                 new_file: true,
                 meta: FileMeta {
                     modified: None,

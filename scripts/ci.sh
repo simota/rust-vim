@@ -242,6 +242,7 @@ python3 scripts/differential-option-restore.py
 python3 scripts/differential-command-bang.py
 python3 scripts/differential-reversed-range.py
 python3 scripts/differential-write-errors.py
+python3 scripts/differential-save-conversion.py
 python3 scripts/pty-reversed-wq.py
 python3 scripts/pty-option-string-raw.py
 python3 scripts/differential-special-key-mapping.py

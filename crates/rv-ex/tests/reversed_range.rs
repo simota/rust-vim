@@ -499,6 +499,7 @@ fn confirmed_writes_report_completion_and_acknowledge_earlier_questions() {
         editor.handle(Event::FileSaved {
             request,
             result: Ok(rv_core::SavedMeta {
+                report: None,
                 new_file,
                 meta: rv_core::FileMeta {
                     modified: None,

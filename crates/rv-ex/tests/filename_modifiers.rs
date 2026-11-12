@@ -17,6 +17,7 @@ fn expand(name: &str, argument: &str) -> Result<String, String> {
     editor.handle(Event::FileSaved {
         request: *request,
         result: Ok(SavedMeta {
+            report: None,
             new_file: false,
             version: snapshot.version(),
             meta: FileMeta {

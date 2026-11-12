@@ -114,6 +114,7 @@ fn normal_waits_for_a_save_before_resuming_the_body_and_completing_undo() {
     let mut effects = e.handle(Event::FileSaved {
         request,
         result: Ok(SavedMeta {
+            report: None,
             new_file: false,
             meta: FileMeta {
                 modified: None,

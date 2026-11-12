@@ -341,6 +341,16 @@ impl Editor {
                     None
                 } else {
                     let mut flags = String::new();
+                    if let Some(report) = saved.report {
+                        match report.conversion {
+                            rv_core::WriteConversion::Unchanged => {}
+                            rv_core::WriteConversion::Converted => flags.push_str("[converted]"),
+                            rv_core::WriteConversion::NotConverted => {
+                                flags.push_str("[NOT converted]")
+                            }
+                        }
+                    }
+                    let bytes = saved.report.map_or(saved.meta.len, |report| report.bytes);
                     if saved.new_file {
                         flags.push_str("[New]");
                     }
@@ -361,7 +371,7 @@ impl Editor {
                             self.file_report_name(&pending.path),
                             flags,
                             pending.written_lines,
-                            saved.meta.len
+                            bytes
                         ),
                         self.range_completion_message_rows(),
                     ))

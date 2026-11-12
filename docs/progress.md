@@ -2,6 +2,12 @@
 
 ## 現在
 
+保存変換の報告を実装・検証（基点8fef4a8）。WriteReportで変換flags/表示byte数をactual meta.lenと分離し、E213の型付き表示を修正。通常fileの厳密符号化/target保護を維持。長いcommandのrange質問を余分ACKへ変えず、空行/cursor/n後ACKを修正。新3を含む2105Rust/最新全8gate・失敗0/ignore0、最新8runtimeで通常36+旧139=175全状態、独立保護24、新18+旧57+追加旧20=95PTY、marker7が成功。600ms遅延で元wq helper全15失敗/修正全15成功。最終監査10288/errors=[]。全process終了済み。先行red・元Native差・UI不一致・helper出力先不足を保持。過去のdirect_save 5秒timeoutは原因未確定、file MVP親/M3-M5/最新clone全CI/性能/fuzzは未達、全goal active/PARTIAL。新規人待ち/判断見直し依頼なし。証跡/tmp/rust-vim-save-conversion-8fef4a8。
+
+### 過去の中間状態（以下は当時の記録）
+
+前turnは8fef4a8へ実I/O失敗修正をcommitし2102Rust/全8gate・139状態/57PTY/保存7を検証したためprogress。指示/progressを再読。保存変換18で通常12のうち承認8に診断差、保護6は設計997/1029の意図的差を全保持。SavedMetaへoptional WriteReport（変換結果enum/報告byte数）を追加し、46literal/32fileをreport:Noneへ移行。新Root1/Ex1の先行red後、Rootの原子的/直接保存で報告メタデータを確定、Coreのflags/countとE213表示を修正。Root9/Core41成功。最新全8gate/新Main/Native・UI/監査/commitは未完了。全goal active/PARTIAL、証跡/tmp/rust-vim-save-conversion-8fef4a8。
+
 逆順wqのcopy/directory/open失敗を実装・検証（基点a719e6b）。Ex preflightのE13/E17と開始後のE502/E212をRootの型付き内部診断で区別し、低レベル保存のE213優先と安全性を保持。開始名のbyte/画面履歴と、失敗したbarの元':'を保持。新Root1/既存codec7・関連Core40、最新標準8gate/2102Rust・失敗0/ignore0。最新全8実行物で元29+別fixture29+旧81の139全観測状態、UI27+旧wq30の57PTY、保存marker7が全一致（30276/11507 terminal0）。監査9049/errors=[]。元16診断/2colon差・UI10差・低レベルAPI順序の先行失敗/編集helperエラーは保持。恒久write-errors29をCIへ追加。UID0 helper分岐はローカルUID1000では未実行と区別し、既存CI/container確認内で残る。全process終了済み。file MVP親/M3-M5/最新clone全CI/性能/fuzzは未達、全goal active/PARTIAL。次は実OS I/O中Native取消、他の保存段階/全入力由来・Tab・任意形式/幅/属性。新規人待ち/判断見直し依頼なし。証跡/tmp/rust-vim-write-errors-a719e6b。
 
 ### 過去の中間状態（以下は当時の記録）
@@ -6668,3 +6674,40 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - 既存FileWriteInitializedで開始名を一度だけbyte記録とdeferred質問履歴へ追加し、成功時は開始名を外して完了報告へ置換、失敗時はE502/E212の前に残す。新Core1は2回答×4stageと重複初期化・':'/bar保持を検証。質問開始時のprevious_commandを要求へ渡し、非空bar継続のI/O失敗では元':'へ戻す。通常Exとglobal bodyの2条件も全状態を比較し、outer/globalの履歴を壊さないことを確認した。
 - 恒久scripts/differential-write-errors.pyは29条件/全field/独立file/dir/mode/10秒期限を保持し、元fixtureと別tempfixtureで実走。CIのreversed-range直後へ追加しAST/bash構文確認済み。UID0時の非特権子プロセス分岐はローカルUID1000では実走していないため、Docker/CI成功へ読み替えない。既存CI/containerの人手順へ確認点だけ追記し、新規人待ち項目は作らない。
 - 他の書込/同期/close失敗、実OS I/O中Native取消、任意形式/幅/属性/特殊file・全入力由来/Tab、file MVP親/M3-M5/最新clone全CI/性能/fuzzは未完了。過去のdirect_save 5秒timeoutも原因未確定で保持し、今回の2102通過を原因解決とは呼ばない。新規判断見直し依頼/外部送信なし。コミット前にidentity/有効hookとconfig/hooks SHA/modeを読み取り確認する。
+
+
+### 保存変換の報告と保存保護
+
+- 前turnは8fef4a8の実I/O失敗をcommit/全検証したためprogress。指示/progressと設計997/1029を再読。通常fileの表現不可はNativeがlossy/部分fileを作っても事前符号化で拒否する既定を保ち、shellのLatin1経路と混同しない。新規targetのE213、force unavailable fallback、Latin1/CP932の表現可能2種を通常比較12、Latin1/CP932の表現不可を独立保護6として全18を観測。
+- baselineへsource/8runtimeコピーmode/SHA・helper/observer/固定Native SHAと予測を保存。57590は同handle terminal1、全18をprobe.json/red18.jsonへ保持。通常12はnの4だけ一致し承認8はoutput差、全実保存byte/本文/他43register/71mark/options(nu)/cursor/元fileは一致。E213はname+colon表示形式、成功時はconverted/NOT convertedと報告byte数の不足。NativeはCP932/Latin1の実byte数ではなく変換前UTF8+物理改行/BOMを報告することをbufwrite.cのnchars加算位置でも確認。
+- 保護6の承認4は意図的差として全Native状態/診断/targetbyteを保持。Latin1はNativeが0xBFを保存しconversion error成功報告、Rootは拒否して未作成。CP932 emojiはNative E513/警告、Rootは事前拒否して未作成。どちらも通常Native一致へ数えず、設計どおりRootのsource/target保護を独立判定する。
+- SavedMetaへreport:Option<WriteReport>を追加。WriteConversionはUnchanged/Converted/NotConverted、bytesは表示用内部byte数で、meta.lenの実ファイル長とは別。46literal/32fileへreport:Noneを機械追加し、struct宣言と戻り型SavedMetaのfn本体は除外。migration-before/manifestへ元source/SHA/literal数を保存。recovery/既存fake backendのNoneは従来meta.len表示fallbackを保つ。
+- 新Root1は最初Buffer::from_byte_textが無いE0599でcompile失敗。既存with_empty_bufferへ直すとroot-red2でreport None対Someの先行red。新Ex1はcore-redでconverted/New・17B対旧16Bを先行失敗。Rootは同じByteTextを一度だけ作り、native_offsetと改行/BOMから報告数を作ってatomic/direct両結果へ付与、E213を型付きname付き診断にした。Coreは完了reportのflags/bytesを使い、actual meta.lenは保存状態へそのまま保持。82754は同handle terminal0、Root9/Core41成功。
+- さらにforceのLatin1/CP932保護を既存sentinel targetで各3追加してcorpus24（通常12+保護12）へ拡張する。既存18/全fieldを保持し、保護をNative一致に正規化しない。これ以降のNative/新全8build/監査は未実施。M3-M5/最新clone全CI/性能/fuzz、変換errorの任意形式/幅/属性やその他保存段階/実OS取消は未完了、新規人待ち/外部送信なし。
+
+- 36680は同handle terminal0、candidate24は通常12の全観測状態/診断/保存byteが一致。保護12は新規target未作成/既存sentinel保持を独立確認し、Nativeのoutput/destination差を全保持。恒久save-conversionへ同24とUTF16 BOM/DOS改行各3を追加し30条件（通常18/保護12）を準備。新30比較と全8gateは未完了。
+
+- 4959は同handle terminal0、恒久30は通常18の全状態/診断/独立byteが一致、保護12は元のNative差を保持して独立保護成功。追加BOM/DOSも一致。次に最新標準8gateを実行する。
+
+- 機械移行監査は32file/46literalのうちRoot savingの振る舞い変更1fileを除く31fileが、report:None除去後のrustfmtで元byte/SHAと完全一致。最初の監査assertはEngine savingもmanifestにあると誤って30fileを期待したため失敗したが、31の比較自体は全成功。manifestにEngineがないことを確定しverdictへ訂正理由を保存。失敗結果も保持する。
+
+- 65705は同handle terminal0、最新標準8gate/2104Rust・失敗0/ignore0。全8build後finalへsource/runtime/helper/Native SHAを固定し、通常36状態+保護24（元/別fixture各30）・新18PTYと旧139状態/57PTY/marker7を比較する。全terminal回収までdocs以外の変更/rebuild禁止。
+
+- finalの50458/92259/99615は全て同handle terminal1。通常36状態/保護24は成功したが新UI18は長いcommandの質問が余分なACKへなり失敗。旧UI27もhelperのfixture誤指定で元より/final分長くしてしまい同問題3を観測（元の入力とは区別し保持）。旧wq15は2条件で両sideが保存中のまま.35秒後採取され独立exitedチェック失敗。全process終了を確認し診断へ移る。finish_wrapped_command_lineの未完了I/Oガードにpending_range質問がなく、show_outputが質問をACKへ変える経路を特定。先行unitと全failureを保持する。
+
+- wrapped UI85121は同handle terminal1、余分ACKは消えたが初回質問の下の空行とn後ACKが不一致。元18/全phaseを保持。commandのmessage_rows分の空行を質問へ反映し、nは複数行commandでも履歴ACKへ進める。新View1の先行layout-red後、末尾空行を常にfullwidth扱いしたcursor仮定も失敗し、直前行が実際にfullの場合だけpending wrapとするよう訂正。79464 terminal0でView6成功。wq helperは元.35秒pump/10秒waitを保ち、承認後は期待終了またはE162+ACKの完了を待つ。全元corpus/入力/比較fieldを維持。標準8gate2を開始する。
+
+- 73288は同handle terminal0、修正後の標準8gate/2105Rust・失敗0/ignore0。全8build後final2へsource/runtimeと全helper/Native/遅延libraryのSHAを固定。通常36+旧139=175状態、意図的保護24、新18+旧57=75PTY、marker7に加え600ms遅延の元helper失敗/修正helper成功を同全15で予測。全terminalまでdocs以外変更/rebuild禁止。
+
+- final2のprimary17742は同handle terminal1。original29/portable29は成功、UI27は元fixtureへ戻したがB変更に対し出力がfinal/ui27.jsonのままで親directory不足となった。1組観測後の記録FileNotFoundErrorで、製品の比較不一致ではない。元log/exitsを保持し、出力directoryだけ作成、helper/入力/比較field/SHAを変えず53157で同全27を再実行。ほか49523/39745もまだ実行中、source/runtime/helper変更禁止を維持する。
+
+- 49523/39745/53157は全て同handle terminal0。final2は通常36+旧139=175全状態/診断/独立file、保護24の独立判定、新18+旧57=75PTYとmarker7が成功。600ms遅延も元全15が失敗/修正全15が成功。UI27記録先不足は元exitsを保持しretry exit0を別記録。同一最新8runtimeのまま、質問の行数変更に関係する既存bar/read UI18+位置2を出力先だけ変更したhelperで追加回帰する。全source/runtime/helperは固定のまま。
+
+### 保存変換報告の最終検証
+
+- extra20の35481/86652も同handle terminal0。元bar/read UI18と挿入位置2の全phase/cursor/元file/独立保存byte/終了/TTYが一致し、元Native oracleも保持。Rust/source/最新8runtimeは2105gate以後不変。通常36+旧139=175観測状態、保護24を別判定、Main実端末は新18+旧57+追加20=95対、marker7を検証した。遅延対照の元/修正各15は95へ混ぜず別計上する。
+- 600ms fsync遅延で元wq helperの.35秒採取は全15corpus中で失敗し、修正helperは同15/同入力/同field/同10秒期限で成功。元.35秒pumpは残し、承認後に期待終了またはE162+Enter確認まで待つ。既存direct_saveの5秒timeout原因を解決したとは扱わない。
+- 最終監査10288/errors=[]。baseline/candidate/candidate30/final/wrapped/final2のsource/8runtimeコピーSHA・実行bit、最新runtime SHA/mode・2105gate source、全helper/固定Native/遅延library、元18のNative oracleと8診断差の解消、表現不可の全Native差/独立保護、元29/UI27/range81/wq15と追加UI20のoracle、mechanical migration・新Root9/Core41/View6・先行red/compile失敗/全UI失敗/出力先準備エラーの保持を確認した。
+- 最初の機械移行31fileの監査後、うちView range_confirmationへ新testを追加したため、最終形の純粋な機械移行は30file。残る1fileは既存部分が元migration結果と完全一致し、末尾の新testだけを追加したことも監査した。46literal/32fileの移行自体は変更していない。
+- 最初のfinal UI27は誤って長くしたfixtureとして保持し、final2は元fixtureへ戻して比較した。final2の出力directory不足は元primary exit1/logを保持し、directoryのみ準備した同SHA helperの全27 retry成功を別exit記録とする。失敗を成功へ書き換えていない。
+- 通常fileの表現不可保護は設計997の既定のまま。NativeのLatin1 lossy書込/CP932診断差を通常一致へ正規化しない。source/target保護と全その他状態を別検証した。任意codec/幅/属性・特殊file、他の保存段階失敗・実OS取消・全入力由来/Tab、file MVP親/M3-M5/最新clone全CI/性能/fuzzは未完了。新規人待ち/判断見直し依頼/外部送信なし。コミット前にidentity/有効hook・署名設定とconfig/hooks SHA/modeを確認する。

@@ -116,6 +116,7 @@ pub(super) fn save(
     backup_parent.sync_all()?;
     hook(SaveStage::DirectCompleted)?;
     Ok(SavedMeta {
+        report: None,
         new_file: false,
         meta,
         version,

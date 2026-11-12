@@ -251,6 +251,7 @@ impl Editor {
             && self.pending_shell.is_none()
             && self.pending_readonly.is_none()
             && self.pending_ex.is_none()
+            && !self.range_confirmation_is_pending()
             && let Some(message) = self.message.clone()
         {
             self.show_output(vec![message]);

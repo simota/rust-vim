@@ -132,6 +132,7 @@ fn asynchronous_save_tracks_content_identity_across_undo_and_redo() {
     editor.handle(Event::FileSaved {
         request: *request,
         result: Ok(SavedMeta {
+            report: None,
             new_file: false,
             version: snapshot.version(),
             meta: FileMeta {
@@ -323,6 +324,7 @@ fn repeated_empty_saves_and_undo_of_a_saved_insert_keep_zero_byte_contents() {
         editor.handle(Event::FileSaved {
             request: *request,
             result: Ok(SavedMeta {
+                report: None,
                 new_file: false,
                 version: snapshot.version(),
                 meta: FileMeta {

@@ -565,6 +565,7 @@ fn filename_diagnostic_stops_read_write_tails_but_keeps_the_edit_tail() {
             e.handle(Event::FileSaved {
                 request,
                 result: Ok(rv_core::SavedMeta {
+                    report: None,
                     new_file: false,
                     meta,
                     version,
@@ -600,6 +601,7 @@ fn filename_diagnostic_defers_quit_until_acknowledgement() {
     let effects = e.handle(Event::FileSaved {
         request: *request,
         result: Ok(rv_core::SavedMeta {
+            report: None,
             new_file: false,
             meta: rv_core::FileMeta {
                 modified: None,

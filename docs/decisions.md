@@ -2073,3 +2073,7 @@ ACKだけを変更する案はnomoreでも通常出力がMoreで停止するた�
 - canonical E13/E17/E502/E212はRoot内の型付きio error payloadとして区別する。public IoError型の大量移行や、Coreによるエラー文字列の解析/ファイル検査は追加しない。注入エラー・rollback・既存metadata不一致の扱いは保つ。
 - 開始名のbyteと画面行は既存FileWriteInitialized/要求IDで一度だけ保持し、成功報告が置換、失敗が継続する。':'の保存タイミングはNative do_cmdlineに合わせ、非同期質問より前の値と実行中commandを分ける。
 - 元29+別fixture29と既存81、UI27+既存30PTY、2102Rust/全8gateで検証。新しい保存入口を追加する場合、または他の保存段階/codec/特殊fileで優先順位が異なると実測された場合は、入口とstageの対応を見直す。人への判断見直し依頼はなし。
+
+### 保存完了の表示用変換メタデータ
+
+SavedMetaへoptional WriteReportを追加し、Rootで確定した変換結果と表示byte数をCoreへ渡す。Nativeは変換後のstat長ではなく内部byte数と物理改行/出力BOMを報告するため、実ファイル長を表示数へ書き換えない。Noneは既存のfake backend/recoveryに追加情報がない場合のfallbackとする。通常fileの厳密符号化と既存target保護は維持し、Nativeのlossy/部分書込との差を全保持して独立判定する。新たな意図的差異は追加しない。見直す条件は追加codec/特殊fileの実測で報告メタデータが不足すると判明した場合。

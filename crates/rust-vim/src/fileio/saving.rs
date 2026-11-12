@@ -1,6 +1,6 @@
 mod direct;
 
-use rv_core::{FileMeta, IoError, SavedMeta, Snapshot, WriteOptions};
+use rv_core::{FileMeta, IoError, SavedMeta, Snapshot, WriteConversion, WriteOptions, WriteReport};
 use std::os::unix::fs::MetadataExt;
 use std::{
     fs::{self, File},
@@ -165,6 +165,32 @@ pub fn save_file(
     save_file_with_hook(path, snapshot, options, |_| Ok(()))
 }
 
+fn write_report(
+    text: &rv_core::ByteText,
+    format: &rv_core::FileOptions,
+    binary: bool,
+    conversion: WriteConversion,
+) -> WriteReport {
+    let trailing = usize::from(format.endofline);
+    let mut bytes = text.native_offset(text.len()).saturating_add(trailing);
+    if format.format == rv_core::FileFormat::Dos {
+        bytes = bytes
+            .saturating_add(text.as_str().bytes().filter(|&byte| byte == b'\n').count())
+            .saturating_add(trailing);
+    }
+    if format.bom && !binary {
+        bytes = bytes.saturating_add(match &format.encoding {
+            rv_core::Encoding::Utf8 | rv_core::Encoding::Internal => 3,
+            rv_core::Encoding::Named(name) => super::unicode::bom(name).map_or(0, |bom| bom.len()),
+            _ => 0,
+        });
+    }
+    WriteReport {
+        conversion,
+        bytes: bytes as u64,
+    }
+}
+
 /// 各段階のフックはエラー注入と、子プロセス強制終了の検証に使う。
 pub fn save_file_with_hook(
     path: &Path,
@@ -172,6 +198,7 @@ pub fn save_file_with_hook(
     options: &WriteOptions,
     mut hook: impl FnMut(SaveStage) -> io::Result<()>,
 ) -> Result<SavedMeta, IoError> {
+    let mut report = None;
     let mut save = || -> io::Result<SavedMeta> {
         if options.roundtrip_warning && !options.force {
             return Err(io::Error::other(
@@ -179,19 +206,27 @@ pub fn save_file_with_hook(
             ));
         }
         let mut format = options.format.clone();
+        let mut conversion = if matches!(format.encoding.name(), "" | "utf-8") {
+            WriteConversion::Unchanged
+        } else {
+            WriteConversion::Converted
+        };
         if let rv_core::Encoding::Named(name) = &format.encoding
             && !super::named::can_encode(name)
         {
             if !options.force {
-                return Err(io::Error::other(
-                    "E213: Cannot convert (add ! to write without conversion)",
-                ));
+                return Err(write_diagnostic(format!(
+                    "\"{}\" E213: Cannot convert (add ! to write without conversion)",
+                    path.display()
+                )));
             }
             format.encoding = rv_core::Encoding::Internal;
             format.bom = false;
+            conversion = WriteConversion::NotConverted;
         }
-        let bytes = super::encode_output(snapshot.byte_text(), format, options.binary)
-            .map_err(io::Error::other)?;
+        let text = snapshot.byte_text();
+        report = Some(write_report(&text, &format, options.binary, conversion));
+        let bytes = super::encode_output(text, format, options.binary).map_err(io::Error::other)?;
         check_copy_overwrite(path, options)?;
         let target = resolve(path, 0).map_err(|error| opening_error(path, error))?;
         if super::recovery::find(&target)?.is_some() {
@@ -251,10 +286,16 @@ pub fn save_file_with_hook(
         directory.sync_all()?;
         hook(SaveStage::DirectorySynced)?;
         Ok(SavedMeta {
+            report: None,
             new_file,
             meta: file_meta(&file.metadata()?),
             version: snapshot.version(),
         })
     };
-    save().map_err(|error| write_error(path, error))
+    save()
+        .map(|mut saved| {
+            saved.report = report;
+            saved
+        })
+        .map_err(|error| write_error(path, error))
 }

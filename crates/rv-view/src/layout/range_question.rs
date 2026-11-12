@@ -68,7 +68,10 @@ pub(super) fn paint(editor: &Editor, frame: &mut Frame) {
             frame.set_cell(col as u16, row, cell.clone());
         }
     }
-    if wrapped.last().is_some_and(Vec::is_empty) && wrapped.len() > 1 {
+    if wrapped.last().is_some_and(Vec::is_empty)
+        && wrapped.len() > 1
+        && wrapped[wrapped.len() - 2].len() == usize::from(cols)
+    {
         frame.set_pending_wrap_cursor(rows.saturating_sub(2));
     } else {
         let column = wrapped

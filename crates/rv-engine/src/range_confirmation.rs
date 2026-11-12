@@ -196,6 +196,10 @@ impl Editor {
         let pending = self.pending_range_confirmation.as_ref()?;
         let mut lines = pending.questions.clone();
         lines.push(PROMPT.to_owned());
+        lines.resize(
+            lines.len() + pending.message_rows.saturating_sub(1),
+            String::new(),
+        );
         Some(lines)
     }
     pub fn range_confirmation_is_pending(&self) -> bool {
@@ -280,7 +284,7 @@ impl Editor {
         };
         if !answer {
             pending.questions.push(format!("{PROMPT}n"));
-            if self.range_questions_span_rows(&pending.questions) {
+            if pending.message_rows > 1 || self.range_questions_span_rows(&pending.questions) {
                 self.show_range_question_history(pending.questions, None, pending.background);
             } else {
                 self.report_text_cursor_message(format!("{PROMPT}n"));

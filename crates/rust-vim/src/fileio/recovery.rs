@@ -277,6 +277,7 @@ pub fn recover_file_with_hook(
         File::open(recovery.backup.parent().expect("backup parent"))?.sync_all()?;
         hook(RecoveryStage::Completed)?;
         Ok(SavedMeta {
+            report: None,
             new_file: false,
             meta,
             version,

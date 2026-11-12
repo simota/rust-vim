@@ -30,6 +30,7 @@ fn complete_write_to(path: &str, tail: &str) -> (Editor, Vec<Effect>) {
     let effects = editor.handle(Event::FileSaved {
         request,
         result: Ok(SavedMeta {
+            report: None,
             new_file: true,
             meta: FileMeta {
                 modified: None,
@@ -148,6 +149,7 @@ fn an_api_tail_with_literal_tabs_is_dispatched_without_losing_its_command() {
         editor.handle(Event::FileSaved {
             request,
             result: Ok(SavedMeta {
+                report: None,
                 new_file: true,
                 meta: FileMeta {
                     modified: None,

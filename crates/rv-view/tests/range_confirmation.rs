@@ -173,6 +173,7 @@ fn number_changes_after_a_write_are_visible_only_after_the_question_ack() {
     editor.handle(Event::FileSaved {
         request,
         result: Ok(rv_core::SavedMeta {
+            report: None,
             new_file: true,
             meta: rv_core::FileMeta {
                 modified: None,
@@ -267,4 +268,27 @@ fn acknowledged_reads_reuse_the_native_partial_body_until_full_redraw() {
     renderer.render(&editor, &mut frame);
     assert_eq!(row(&frame, 2), "next");
     assert_eq!(row(&frame, 3), "last");
+}
+
+#[test]
+fn a_wrapped_command_keeps_the_range_question_as_its_only_wait() {
+    let mut editor =
+        Editor::with_text("alpha\n beta\nlast".into()).with_ex_handler(Rc::new(Question));
+    editor.handle(Event::Resize { cols: 80, rows: 24 });
+    for ch in format!(":ask {}", "x".repeat(100)).chars() {
+        editor.handle(Event::Key(Key::Char(ch)));
+    }
+    editor.handle(Event::Key(Key::Enter));
+    assert!(editor.range_confirmation_is_pending());
+    assert!(editor.history_output().is_none());
+    let mut renderer = Renderer::default();
+    let mut frame = Frame::new(80, 24);
+    renderer.prepare_interactive(&mut editor);
+    renderer.render(&editor, &mut frame);
+    assert_eq!(row(&frame, 0), " beta");
+    assert_eq!(row(&frame, 22), "Backwards range given, OK to swap (y/n)?");
+    assert_eq!(row(&frame, 23), "");
+    assert_eq!(frame.cursor(), Some((0, 23)));
+    editor.handle(Event::Key(Key::Char('n')));
+    assert!(editor.history_output().is_some());
 }

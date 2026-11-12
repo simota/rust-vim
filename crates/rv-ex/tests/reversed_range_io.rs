@@ -22,6 +22,7 @@ fn saved(request: RequestId, version: u64) -> Event {
     Event::FileSaved {
         request,
         result: Ok(SavedMeta {
+            report: None,
             new_file: true,
             meta: FileMeta {
                 modified: None,

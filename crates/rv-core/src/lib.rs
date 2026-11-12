@@ -16,7 +16,7 @@ pub use native_edit::{NativePos, PreparedNativeEdit};
 mod undo;
 pub use file::{
     Encoding, EncodingPrefix, FileFormat, FileMeta, FileOptions, IoError, Loaded, RecoveryInfo,
-    SavedMeta, WriteOptions,
+    SavedMeta, WriteConversion, WriteOptions, WriteReport,
 };
 pub use line::{Graphemes, Line};
 pub use undo::{HistoryChange, HistoryTarget, PreparedLineUndo, UndoBranch, UndoHeader};

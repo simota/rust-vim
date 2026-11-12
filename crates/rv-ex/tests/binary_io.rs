@@ -113,6 +113,7 @@ fn binary_range_write_uses_last_read_line_even_with_endofline_set() {
     e.handle(Event::FileSaved {
         request: *request,
         result: Ok(rv_core::SavedMeta {
+            report: None,
             new_file: false,
             version: snapshot.version(),
             meta: rv_core::FileMeta {
@@ -194,6 +195,7 @@ fn stale_save_initialization_cannot_clear_a_subsequent_read_marker() {
     e.handle(Event::FileSaved {
         request: *request,
         result: Ok(rv_core::SavedMeta {
+            report: None,
             new_file: false,
             version: snapshot.version(),
             meta: rv_core::FileMeta {

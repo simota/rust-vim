@@ -67,6 +67,7 @@ fn a_resolved_filename_retains_the_override_and_a_save_keeps_buffer_options() {
     e.handle(Event::FileSaved {
         request: *request,
         result: Ok(rv_core::SavedMeta {
+            report: None,
             new_file: false,
             version: snapshot.version(),
             meta: rv_core::FileMeta {
@@ -101,6 +102,7 @@ fn a_resolved_filename_retains_the_override_and_a_save_keeps_buffer_options() {
     e.handle(Event::FileSaved {
         request: *request,
         result: Ok(rv_core::SavedMeta {
+            report: None,
             new_file: false,
             version: snapshot.version(),
             meta: rv_core::FileMeta {

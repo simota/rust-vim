@@ -39,6 +39,11 @@ def observe(command,answer,native,modified):
   if modified:os.write(master,b'iX\x1b');pump(1.1)
   os.write(master,(':'+command+'\r').encode());wait(lambda:any('Backwards range given' in line for line in screen()['rows']));pump(.1);question=screen()
   os.write(master,answer);pump(.35)
+  if answer in [b'y',b'Yy']:
+   if not modified or 'wq!' in command:
+    wait(lambda:process.poll() is not None)
+   else:
+    wait(lambda:any('E162:' in line for line in screen()['rows']) and any('Press ENTER' in line for line in screen()['rows'][-3:]))
   response=None;ack=False
   if process.poll() is None:
    response=screen()

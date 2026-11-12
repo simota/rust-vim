@@ -105,8 +105,22 @@ pub struct WriteOptions {
     pub force: bool,
     pub roundtrip_warning: bool,
 }
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum WriteConversion {
+    Unchanged,
+    Converted,
+    NotConverted,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct WriteReport {
+    pub conversion: WriteConversion,
+    /// 変換前の本文byte数。物理改行と出力BOMを含む。
+    pub bytes: u64,
+}
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SavedMeta {
+    /// Noneは追加の報告情報を持たない完了通知。
+    pub report: Option<WriteReport>,
     pub new_file: bool,
     pub meta: FileMeta,
     pub version: u64,
