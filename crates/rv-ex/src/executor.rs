@@ -394,6 +394,9 @@ impl Executor {
                 )? {
                     return Ok(effects);
                 }
+                if editor.defer_paged_ex(remaining) {
+                    return Ok(Vec::new());
+                }
                 input = remaining;
                 resolved.clear();
                 continue;

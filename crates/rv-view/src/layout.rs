@@ -897,6 +897,7 @@ pub struct Renderer {
     screen_cache: screen_cache::ScreenCache,
     message_cache: message::MessageCache,
     acknowledgement: acknowledgement::Screen,
+    message_background: acknowledgement::Background,
     rendered_lines: Option<(rv_engine::BufferId, usize)>,
     rendered_viewport: Option<(rv_engine::BufferId, (usize, usize))>,
     cleared_filter_message: Option<(rv_engine::BufferId, u64)>,
@@ -1012,6 +1013,7 @@ impl Renderer {
             .paint(editor, frame, self.screen_cache.redraws_command_line());
         self.rendered_lines = Some((buffer, lines));
         self.rendered_viewport = Some((buffer, editor.presentation_viewport()));
+        self.message_background.paint(editor, frame);
         super::render_history_output(editor, frame);
         if let Some(c) = editor.mapping_wait_preview()
             && let Some((col, row)) = frame.cursor()
@@ -1020,5 +1022,6 @@ impl Renderer {
             frame.set_cell(col, row, Cell::new(c.to_string(), 1));
         }
         self.acknowledgement.paint(editor, frame);
+        self.message_background.remember(frame);
     }
 }

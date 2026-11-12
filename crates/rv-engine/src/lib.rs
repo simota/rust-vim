@@ -398,6 +398,7 @@ pub enum Effect {
 
 struct TextCursorMessage {
     text: String,
+    lines: Option<Vec<String>>,
     echo: Option<Vec<CommandLineEchoCell>>,
 }
 

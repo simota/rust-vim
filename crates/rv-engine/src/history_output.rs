@@ -55,6 +55,7 @@ pub struct HistoryOutput {
     pub(super) background: HistoryBackground,
     raw_lines: Vec<String>,
     message_echo: Option<Vec<crate::CommandLineEchoCell>>,
+    retains_visible_body: bool,
     positions: Vec<(usize, usize)>,
     printed: usize,
     print_newlines: bool,
@@ -87,6 +88,9 @@ impl HistoryOutput {
     }
     pub fn raw_lines(&self) -> &[String] {
         &self.raw_lines
+    }
+    pub fn retains_visible_body(&self) -> bool {
+        self.retains_visible_body
     }
     pub fn message_echo(&self) -> Option<&[crate::CommandLineEchoCell]> {
         self.message_echo.as_deref()
@@ -208,6 +212,7 @@ impl HistoryOutput {
             background,
             raw_lines: lines,
             message_echo: None,
+            retains_visible_body: false,
             positions,
             printed: shown,
             print_newlines: false,
@@ -414,6 +419,7 @@ pub(super) struct HistoryContinuation {
 }
 impl Editor {
     pub fn defer_paged_ex(&mut self, command: &str) -> bool {
+        self.activate_text_cursor_lines();
         if !self
             .history_output
             .as_ref()
@@ -430,6 +436,33 @@ impl Editor {
             });
         }
         true
+    }
+    pub(super) fn activate_text_cursor_lines(&mut self) {
+        if self.current_input.is_none()
+            || self.command_line.is_some()
+            || !self.text_cursor_message_visible()
+        {
+            return;
+        }
+        let Some(lines) = self
+            .text_cursor_message
+            .as_mut()
+            .and_then(|message| message.lines.take())
+        else {
+            return;
+        };
+        if lines.len() == 1
+            && HistoryOutput::wrap_from(&lines, (0, 0), self.cols, self.ambiwidth(), true)
+                .0
+                .len()
+                == 1
+        {
+            return;
+        }
+        self.show_output_with_newlines(lines, true, true);
+        if let Some(output) = self.history_output.as_mut() {
+            output.retains_visible_body = true;
+        }
     }
     /// 初期画面の描画前に出た情報を、空の画面上で確認する。
     pub fn show_startup_output(&mut self, lines: Vec<String>, kept_message: Option<String>) {

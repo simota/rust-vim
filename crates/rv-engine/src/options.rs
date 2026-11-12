@@ -541,9 +541,17 @@ impl super::Editor {
             .flatten();
         self.text_cursor_message = Some(crate::TextCursorMessage {
             text: message.clone(),
+            lines: None,
             echo,
         });
         self.message = Some(message);
+    }
+    pub fn report_text_cursor_lines(&mut self, lines: Vec<String>) {
+        if lines.is_empty() {
+            return;
+        }
+        self.report_text_cursor_message(lines.join("\n"));
+        self.text_cursor_message.as_mut().unwrap().lines = Some(lines);
     }
     pub fn text_cursor_message_visible(&self) -> bool {
         self.text_cursor_message

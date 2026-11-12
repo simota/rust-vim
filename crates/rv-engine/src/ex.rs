@@ -261,6 +261,7 @@ impl Editor {
             }
             effects
         };
+        self.activate_text_cursor_lines();
         if self.command_line.is_none() && self.message.is_some() {
             self.command_line_echo = None;
         }

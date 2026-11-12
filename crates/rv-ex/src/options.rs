@@ -281,7 +281,7 @@ pub(super) fn execute_set(
         )?;
     }
     if !messages.is_empty() {
-        editor.report_text_cursor_message(messages.join("\n"));
+        editor.report_text_cursor_lines(messages);
     }
     Ok(None)
 }

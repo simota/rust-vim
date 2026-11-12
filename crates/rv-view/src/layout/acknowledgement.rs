@@ -176,3 +176,38 @@ impl Screen {
         self.frame = Some(frame.clone());
     }
 }
+
+/// Message output scrolls the cells already visible before option updates.
+#[derive(Default)]
+pub(super) struct Background {
+    previous: Option<Frame>,
+    initial: Option<Frame>,
+    identity: Weak<()>,
+}
+impl Background {
+    pub(super) fn paint(&mut self, editor: &Editor, frame: &mut Frame) {
+        let Some(output) = editor.history_output().filter(|o| o.retains_visible_body()) else {
+            self.initial = None;
+            self.identity = Weak::new();
+            return;
+        };
+        let identity = output.display_identity();
+        if !self.identity.ptr_eq(&identity) {
+            self.initial = self.previous.clone();
+            self.identity = identity;
+        }
+        if let Some(initial) = &self.initial
+            && initial.dimensions() == frame.dimensions()
+        {
+            let (cols, rows) = frame.dimensions();
+            for y in 0..rows.saturating_sub(1) {
+                for x in 0..cols {
+                    frame.set_cell(x, y, initial.cell(x, y).unwrap().clone());
+                }
+            }
+        }
+    }
+    pub(super) fn remember(&mut self, frame: &Frame) {
+        self.previous = Some(frame.clone());
+    }
+}

@@ -2,6 +2,8 @@
 
 ## 現在
 
+set照会の複数行/幅境界と確認待ち背景を実装・検証（基点0b1fe75）: 元7を保持する16実Main条件の全phase/cursor/独立保存/TTYが一致。More-qは同一setの更新を保持しbar後続だけ取消、Gでbar再開。number更新前の可視bodyを確認中に保持する。標準8gate/2023Rust・失敗0/ignore0、旧listing90/typed322/scoped42/termcode1122とMain15/range21/resize26/read15が成功。PTY計93、audit3080/errors=[]、source/8runtime/observer/Native SHA不変、全process terminal回収済み。全goal active/PARTIAL、M3-M5/巨大数値28差・Native UB10/最新clone全CI/性能/fuzzは未達。証跡/tmp/rust-vim-set-output-0b1fe75/final。
+
 Mapping照会の書式・順序・ページング/C1を実装・検証（基点52cd80f）: 元88を保つ90全文字列と元4/幅80/C1反例を保つ15実Main条件が一致。短行の本文cursor保持、Moreのbar取消/再開、nomore、79/80/81桁、raw/翻訳済みC1を検証した。旧Select36/mapping591/termcode1122と旧PTY47/range21/resize26も全件成功。最新標準8gate/2019Rust・失敗0/ignore0、PTY計109、audit3565/errors=[]。8runtime/observer/Native SHA不変、全process terminal回収済み。全goalはactive/PARTIAL、M3-M5/巨大数値28差・Native UB10/最新clone全CI/性能/fuzzは未達。証跡/tmp/rust-vim-mapping-list-52cd80f/final。
 
 確認終了後の仮想行末とCtrl-C診断を修正・検証（基点f4de1a9）: 上流3995の元480状態は全件一致し、終了cursor14/undo前位置10の元24差を修正した。新Main4の終了直後/後続query全frame/cursor・独立保存/TTYと、既存145の質問到達/保存/TTY・W10 30の元phase比較が成功。最終標準8gate/2002Rust/失敗0/ignore0、audit954項目/errors=[]。全processはterminal回収済み。Native UB10は上流でも非決定的かつASan範囲外read、112診断の28差とM3-M5/最新clone全CI/性能/fuzzは未達。全goal active/PARTIAL。証跡/tmp/rust-vim-confirm-canonical-f4de1a9/final。
@@ -6186,3 +6188,17 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - 最終18716/72966も同handle terminal0で、旧591/PTY47/range21/resize26は全件成功。最終90/Select36/591/termcode1122とMain15/旧47/range21/resize26のPTY計109条件を区別して集計する。全Nativeの比較項目/期限/元inputは保持した。47対は元の保存/TTY契約であり、全画面比較とは呼ばない。
 - final/auditは3565照合/errors=[]。全source（docs除く）・8runtime（modeも保持）・全Python observer/helper・Nativeの前後SHA、原88のinput/Native原文と元88差の修正、元4/10/C1全反例の入力保持と全修正、旧各observer/helperのHEAD同byte、全90/36/591/1122状態と109PTYの元判定/独立byte/退出を照合した。全失敗smoke/原fixture/最初のfinalを保持し、sh -n/git diff --checkも成功した。
 - 完了にするのは検証済みの照会子項目だけで、set/map全体、任意のUnicode長出力/resize・silent/global/I/O混在、属性色の一致とM3全体を達成扱いにしない。新規人待ち/見直し依頼なし。次はM3残件の具体的経路を進める。
+
+### set照会の行出力（基点0b1fe75、作業中）
+
+- 短い`:set sw? nu?`がfooterへ連結される原差を5条件/7条件の実Main比較と新Ex3回帰で固定した。直接APIの論理文字列は維持し、入力中の明示的な行出力だけHistoryOutputへ公開する。bar後続は既存defer_paged_exへ接続した。候補7は全件一致した。
+- 最初の「More-qが同一set内の後続nuも取り消す」という予測はmiss。固定Native option.cのdo_setは出力後もword処理を続け、同一setのnuは適用する。bar後続だけがqで取消、Gで再開となる。各原JSON/予測/失敗logは/tmp/rust-vim-set-output-0b1fe75へ保存し、条件を弱めずこの契約をunitへ固定した。
+- 元7を保ち79/80/81桁・nomore・C1・全角境界・number更新を追加した16条件は14成功/2差。二行出力の同一set/barでnumberを変更すると確認待ち背景のNativeはlast、Rootは「  3 last」。新View回帰は同じ値でexit101。ACK後は両者numberを表示する。現在は出力に可視body保持の所有を明示し、Rendererに直前の物理cellを保持させる候補を検証中。標準8gate/最終Native/commitはまだ未実施、全goal active/PARTIAL。
+
+- 可視bodyのView先行red（期待last/実「  3 last」）は修正後green。同一identityの初期cellを再利用し、繰返しrenderの二重scrollを避ける。候補43774は同handle terminal0、元16の全phase/cursor/独立保存/元file/exit0/TTYが一致した。新16をCIへ登録した。
+- 最終86424は同handle terminal0、8gate/2023Rust/失敗0/ignore0。全build終了後にsource/8runtimeをcopy2/SHA固定し、全Python observer/helper・固定Native SHA/予測を登録した。55172（参照/新16/旧Main15）、40345（旧listing90/typed322/scoped42/termcode1122）、58848（旧range21/resize26/read15）を開始した。現在Native観測中でsource/runtime/observerを編集・rebuildしない。元16/旧90/322/42は成功し、残る処理はliveのため総成功へ加算しない。
+
+
+- 最終55172/40345/76601は同handle terminal0、新16/旧Main15、旧90/typed322/scoped42/termcode1122、旧read15が成功。58848は元range21/resize26全件成功の後、収集先の存在しないmore-resize-continuations.jsonをcopyしてterminal1。元observerは26を単一more-resize-pty.jsonへ書くため、その元26をresize26.jsonへ保全した。試験の再実行や結果生成で補っていない。read15は別handle76601で独立に完走した。
+- final/auditは3080照合/errors=[]。source（docs除く）・8runtime（mode保持）・全Python observer/helper・上流Nativeの前後SHA、原7/16の全入力と元比較7field、元2画面差の修正、旧全observerのHEAD同byteと各元比較/保存/終了/TTYを確認した。元の失敗/候補/予測/fixtureは保持する。最初の監査はNative辞書全体を異なる実行間で比較して46失敗した。差はsecondsと一時file pathを含むrawであり、監査を元observerと同じpost/acknowledged/following/source/saved/exit/restoredの全7fieldへ訂正した。原監査source/log/JSONをaudit-initialへ保持し、実行ごとのraw/secondsも削除しない。元Native/Rustの比較や期限を変更していない。
+- 今回は新Ex3/View1を含む2023Rust/標準8gate、90+322+42+1122の状態比較、Main16+旧15/range21/resize26/read15の93PTY条件を区別して集計する。sh -n/git diff --check成功。検証済みのset照会行出力の子項目だけを完了とし、連続bar照会の集約・任意Unicode/resize/silent/global/I/O混在・set/map全体/M3は未完了。新規人待ち/見直し依頼なし。次は残るM3経路を進める。
