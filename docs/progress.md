@@ -2,7 +2,7 @@
 
 ## 現在
 
-Moreの矢印/Pageキーを実装・検証（基点7b7c7fa）: pending/完了ACKの元8画面差を既存移動・抑止matchへのキー追加で修正した。readonly長nomore read5を追加し元15を保った全20、旧resize26/range21/global print3/read paging34が一致。最終標準8gate/2009Rust・失敗0/ignore0、112PTY条件、audit1886/errors=[]。全process terminal回収済み。全goalはactive/PARTIAL、長い任意readonly混在/全resize、巨大数値28差・Native UB10、M3-M5と最新clone全CI/性能/fuzzは未達。証跡/tmp/rust-vim-nomore-readonly-7b7c7fa/final。
+外部shellの長出力ACKを検証・恒久化（基点3ebad39）: 元短出力18を先頭に保ちseq60行18を加えた36条件の全frame/cursor・独立保存/TTYが一致。旧ACK16/shell17と実argv17、参照preflightも成功。標準8gate/2009Rust・失敗0/ignore0、69PTY条件、audit2173/errors=[]。全process terminal回収済み、Rust/Cargoと6実行物は基点から不変。子の長出力だけを理由とする内部scrollback追加はNativeで裏付けられないため不要と判断した。全goalはactive/PARTIAL、巨大数値28差・Native UB10、M3-M5/最新clone全CI/性能/fuzzは未達。証跡/tmp/rust-vim-shell-long-3ebad39/final。
 
 確認終了後の仮想行末とCtrl-C診断を修正・検証（基点f4de1a9）: 上流3995の元480状態は全件一致し、終了cursor14/undo前位置10の元24差を修正した。新Main4の終了直後/後続query全frame/cursor・独立保存/TTYと、既存145の質問到達/保存/TTY・W10 30の元phase比較が成功。最終標準8gate/2002Rust/失敗0/ignore0、audit954項目/errors=[]。全processはterminal回収済み。Native UB10は上流でも非決定的かつASan範囲外read、112診断の28差とM3-M5/最新clone全CI/性能/fuzzは未達。全goal active/PARTIAL。証跡/tmp/rust-vim-confirm-canonical-f4de1a9/final。
 
@@ -6135,3 +6135,15 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 
 - 39952/46617も同handle terminal0。元More resize26、範囲print18+追加3、global print3/read paging34が全件一致した。新8+20を含め112PTY条件の全元比較/独立保存/元file/終了/TTYが成功。最終source・6runtime・全Python observer/helper・NativeのSHAが不変、元navigation8全入力/原following差と元nomore15入力/保存期待の保持を照合し、audit1886項目/errors=[]。sh -n/git diff --checkも成功した。元失敗Native/Unit/準備compile/OTHER errorを別名archiveに保持し、元条件を落としたり期限・比較を弱めていない。
 - 実装はHistoryOutputの既存matchにUp/Down/kP/kNを接続しただけで、通常入力の解釈・queue/通知/viewport契約は維持する。検証済み子項目のみ完了とし、:set/:!/ファイルMVP/M3は未完了。新規人待ち/見直し依頼なし。次はM3の残件を進める。
+
+### 外部shell長出力のACK（基点3ebad39）
+
+- 前turnは3ebad39の実装/2009Rust/112PTY/1886監査を完了したprogress。開始時worktree clean/全process terminalを確認した。巨大件数の再調査では固定charset.c:getdigitsがatol、ex_cmds.cがlong加算を使うと再確認したが、未定義入力の決定的契約を与える証拠は得られなかった。既存の模倣しない決定を保ち、その調査だけで残28差を閉じない。
+- 別の未完了外部項目として長いshell出力を選んだ。ex_cmds.c:1428のcall_shell後はmsg_rowを最終行へ置くが、子の行数をmsg_scrolledへ反映するコードではない。従って「長出力なら内部ページャーと同じscrollbackを実装する必要がある」は未検証の仮説である。既存ACK18の全入力源/more設定/応答を保ってchildをseq 1 60へ変え、独立保存期待/全frame/TTYを同じ条件で83140へ事前予測・source/6runtime/observer/Native SHA付きで開始した。観測中Rust/observerを変更しない。証跡/tmp/rust-vim-shell-long-3ebad39。
+
+- 83140は同handle terminal0。60行出力のmore/nomore×typed/map/noremap×b/k/Up全18条件で、全frame/cursor・独立保存/終了/TTYが一致した。実行前の予測はhit。長い子出力だけからNative内部scrollbackを要求する仮説は支持されない。元ACK18を先頭に保ちlong複製18を追加した36条件を既存CI呼出へ恒久化する。production Rustの変更は不要であり、元の全比較/期限を維持する。全標準gate/最終36/関連shell回帰/監査/commitはまだ未実施。
+
+- 最終42422は同handle terminal0、8gate/2009Rust/失敗0/ignore0。全build終了後source/6runtimeと全Python observer/helper/上流Native SHA/予測を固定した。61207（ACK36）、6335（旧ACK16）、38947（参照preflight/argv17/旧shell17）を開始した。観測中source/runtime/observerを編集・rebuildしない。preflightとargv17は成功し、PTY全体の完走はまだである。
+
+- 61207/6335/38947は全て同handle terminal0。新36/旧ACK16は元の全final/partial frame/cursor・独立保存/exit0/TTYが一致。旧shell17は元の子TTY/input/終了別診断/保存/復元assertを保ち、実argv17も全byte/cwdが一致した。preflightは上流patch範囲/4保存対照を成功し、Native SHA不変を確認した。
+- final/auditは2173照合/errors=[]。元短18のname/config/keys/suffix/expectedとlong probe18の全入力属性を最終36へ直接照合し、元18を削除/弱化していない。全source/observerと6runtimeの前後SHAが一致し、全Rust/Cargoと6runtimeは基点beforeからも不変だった。比較/期限を変えず全終了を回収し、sh -n/git diff --checkも成功した。今回の成果は実装追加ではなく、未検証だった長出力ACKのNative実測・永久回帰と不要な内部scrollback仮説の訂正である。親:!/M3と全goalは開いたまま、新規人待ち/見直し依頼なし。次は残るM3の具体的な未実装経路を選ぶ。

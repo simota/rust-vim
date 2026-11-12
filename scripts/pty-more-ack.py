@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""more/nomoreのACKを物理・生成入力の全画面と独立保存で比較する。"""
+"""短/長出力のmore/nomore ACKを物理・生成入力の全画面と独立保存で比較する。"""
 import os,pty,fcntl,termios,struct,subprocess,tempfile,select,time,json,errno
 from pathlib import Path
 output=Path(os.environ.get('RV_MORE_ACK_OBSERVATIONS','target/more-ack-pty.json'));binary=str(Path('target/debug/rust-vim').resolve());screen=str(Path('target/debug/examples/command-screen').resolve());observations=[]
@@ -16,6 +16,14 @@ for more in [True,False]:
     keys=b'Ga'
    cases.append({'name':str(more)+'-'+source+'-'+name,'config':config,'keys':keys,'suffix':b'x','expected':b'abcdef\next\n' if more else b'bcdef\nnext\n'})
 assert len(cases)==18
+# 元18入力を先頭に保持し、子が端末へ直接60行出す交差を追加する。
+for original in list(cases):
+ case=dict(original)
+ case['name']='long-'+case['name']
+ case['config']=case['config'].replace(b':!true',b':!seq 1 60')
+ case['keys']=case['keys'].replace(b':!true',b':!seq 1 60')
+ cases.append(case)
+assert len(cases)==36
 for index,case in enumerate(cases):
  item={key:list(value) if isinstance(value,bytes) else value for key,value in case.items()};observations.append(item)
  expected=case['expected']

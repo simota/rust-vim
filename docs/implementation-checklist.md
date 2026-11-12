@@ -272,6 +272,7 @@
 - [x] 固定xtermのtermcode初期値照会とreset（Rootから初期67/reset188の別所有表をStartup前に注入。明示空値で初期値を無効化し、&/&vi/&vimで復元、未知E522は値を保持。新Engine2/Ex3/Root1、1922Rust/全8gate、実PTY1302と元1122/625/322、Main5対の全grid/cursor/起動設定reset/物理Up/保存/全TTY復元が成功。modifier表示75変換とalias15表記も補完。他TERM・動的term変更・追加キー表記とset全体は未完了）
 - [x] 設定済み入力termcodeの照会（bare/?と通常optionとの順序、canonical名/17 byte欄・制御/不可視文字・空/未設定E846、C-Space/Char-0の拒否とC-@/Nulの受理。先行Ex2 redから1916Rust/全8gate、1122照会/成否/byte状態、元設定625と通常option322、Main/Native3対の全frame/cursor/編集保存/全TTY復元が成功。TERM既定値の照会・resetとset全体は未完了）
 - [ ] 外部: `:!` (`Effect::RunShell`, `Event::ShellDone`)
+- [x] 外部shellの長出力ACK（元短18を保った短/seq60行36条件でmore/nomore×typed/map/noremap×b/k/Upの全frame・独立保存/TTYが一致。旧ACK16/shell17とargv17・参照4保存対照、2009Rust/標準8gate・audit2173が成功。子出力の行数を内部履歴へ捕捉する仕様はNativeで支持されず追加不要と訂正。任意の外部コマンド/入力源/terminal全体と:!親項目は未完了）
 - [x] undo: `:earlier`, `:later`, `:undolist`（数値/保存単位490・時刻410・一覧191の全状態/元file、3timezoneの時刻書式33、54実保存・42入力208全画面で再検証）
 - [x] パーサのみ: `:b`, `:sp`, `:vs`, `:tabnew`（コマンド表の最小省略形と正式名を既存17 parser test/1401全Rustで検証。実体はM4）
 

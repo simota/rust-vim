@@ -106,3 +106,5 @@ q/wqの保存・終了と前段3338状態については既存証跡を参照し
 more/nomore: pty-more-ack.pyの18条件はtyped/map/noremapとb/k/Upの全画面・独立保存・TTYを比較する。pty-nomore-output.pyの15条件はrange/global print/global readとEnter/k/Up/dd/Ctrl-Dの全phase・保存/元file・TTYを比較する。長いreadonly混在/resizeの全組合せは未検証。
 
 Moreナビゲーション: pty-more-navigation.pyはpending/完了ACK×Up/Down/PageUp/PageDownの8条件を比較し、元のfollowing差8件を修正した。pty-nomore-output.pyは元15条件を保持してreadonly30回read×応答5を加えた20条件。全phase・保存/元file・終了/TTYが一致しCIへ登録した。
+
+外部長出力ACK: pty-more-ack.pyは元18入力を先頭に保持し、seq 1 60の長出力18を追加した36条件。more/nomore×typed/map/noremap×b/k/Upの全partial/final frame・独立保存/TTYが一致する。基点3ebad39のRust/Cargoと6runtimeは不変で、旧ACK16/shell17・実argv17も再検証した。69PTY条件のうちshell17は元のTTY/保存/診断契約であり、全frame比較52条件とは区別する。
