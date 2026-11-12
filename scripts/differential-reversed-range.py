@@ -28,13 +28,15 @@ with tempfile.TemporaryDirectory(prefix='rv-reversed-') as directory:
                     f'3,1read {payload} | set nu', f'3,1read {payload} | 1print']
     ownership = [f'2,1read {payload}', f'3,1read {payload}*',
                  f'set nu? | 3,1read {payload}', '?.?;?.?delete', f'3,1write {destination}']
+    continued = [f'3,1write {destination} | {tail}' for tail in ['set nu', 'set nu?', '1print', '1,2print', 'bogus', f'read {payload}']]
     cases = [(group, command, answer)
              for group, commands, answers in [
                  ('original', original, ['y', 'n', '\x1b', '\x03', 'Yn']),
                  ('async', asynchronous, ['y', 'n', 'Yn']),
-                 ('ownership', ownership, ['y', 'n', 'Yy'])]
+                 ('ownership', ownership, ['y', 'n', 'Yy']),
+                 ('continued', continued, ['y', 'n', 'Yy'])]
              for command in commands for answer in answers]
-    assert len(cases) == 63
+    assert len(cases) == 81
     try:
         for index, (group, command, answer) in enumerate(cases):
             case_root = root / str(index)
@@ -42,7 +44,7 @@ with tempfile.TemporaryDirectory(prefix='rv-reversed-') as directory:
             keys = ':' + command + '\r' + answer
             destination.unlink(missing_ok=True)
             native = native_state(initial.decode().rstrip('\n'), '', keys, case_root,
-                                  observed_options=['nu'], capture_messages=True)
+                                  observed_options=['nu'], capture_messages=True, finish_normal_observation=True)
             metadata = json.loads((case_root / 'observer-exit.json').read_text())
             native_file = list((case_root / 'vim-input').read_bytes())
             native_destination = list(destination.read_bytes()) if destination.exists() else None
@@ -61,7 +63,8 @@ with tempfile.TemporaryDirectory(prefix='rv-reversed-') as directory:
             rust = json.loads(run.stdout)
             rust_file = list(source.read_bytes())
             rust_destination = list(destination.read_bytes()) if destination.exists() else None
-            expected_destination = list(initial) if command == f'3,1write {destination}' and answer in ['y', 'Yy'] else None
+            writes_destination = command == f'3,1write {destination}' or command.startswith(f'3,1write {destination} | ')
+            expected_destination = list(initial) if writes_destination and answer in ['y', 'Yy'] else None
             differences = [key for key in native if native[key] != rust.get(key)]
             if native_file != rust_file or native_file != list(initial):
                 differences.append('file')
@@ -81,4 +84,4 @@ with tempfile.TemporaryDirectory(prefix='rv-reversed-') as directory:
         raise
     finally:
         output.write_text(json.dumps(rows))
-print('Reversed range: 63 complete states/diagnostics/original and destination files matched Vim 8.2', flush=True)
+print('Reversed range: 81 complete states/diagnostics/original and destination files matched Vim 8.2', flush=True)

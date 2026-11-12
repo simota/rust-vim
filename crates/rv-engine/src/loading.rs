@@ -319,8 +319,13 @@ impl Editor {
             .as_ref()
             .is_some_and(|report| self.message.as_ref() == Some(report))
     }
-    pub(super) fn file_message_for_width(&self, mut message: String) -> String {
-        let room = usize::from(self.cols.saturating_sub(1));
+    pub(super) fn file_message_for_width(&self, message: String) -> String {
+        self.file_message_for_rows(message, 1)
+    }
+    pub(super) fn file_message_for_rows(&self, mut message: String, rows: usize) -> String {
+        let room = usize::from(self.cols)
+            .saturating_mul(rows)
+            .saturating_sub(1);
         if self.ambiwidth().width(&message) > room {
             use unicode_segmentation::UnicodeSegmentation;
             let mut width = 0;

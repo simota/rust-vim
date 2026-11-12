@@ -87,3 +87,21 @@
 - completion-finalの全processは同handle terminal0、1573状態/診断byte/元file・225PTY/独立保存/TTYが全一致。最終監査16644/errors=[]。初回監査16642中1誤判定は、formatterの元構文エラーを後続のE0624ログから探した記録先の誤り。初回audit-initialを残し、元tool出力と明示的な別再現を区別して保存した。
 - scripts/differential-reversed-range.pyへ元30/async18/ownership15の63条件を恒久化し、scripts/ci.shへ追加。別の短いfixtureでも全Native状態/metadata・診断byte・元file/独立書込先が一致。AST/bash構文確認と追加監査1952/errors=[]。Rust/実行物は2087gate時から不変で、以後のcode差は恒久Python1本とCIの1行だけ。CI全体の最新clone実行はまだ行っていない。
 - チェックリストはこの基本子項目だけ[x]とし、file MVP/M3/M4/M5と全goalはactive/PARTIALを保つ。残要件は上記のままで、次はwq/同一行barと取消・古い通知、任意形式/幅/属性と全入力由来をNativeで再現する。
+
+
+## write後bar継続の候補（基点0ae8a91）
+
+- 成功writeのkept report再表示はFileSaved到着時ではなくbar継続完了時に決める。後続query/print/errorは履歴を所有し、別readは型付きCompletionReportを置換する。quiet setだけ元write footerと通常復帰時の再表示を保持する。wqの未検証をこの結果で閉じない。
+- 非同期bar再開の先頭space/tab/colonはdispatch前に読み飛ばす。直接ExHandler APIは元入力を保持する。typed物理Tab補完およびCtrl-V Tab履歴は別の未解決差として保持する。
+- HistoryBackgroundへnumber値を保存し、ACK中は保存背景のgutterを使う。実buffer/motionの設定値は現在値を使う。read reportでACKすると既存ScreenCacheの部分画面再利用を有効にし、Ctrl-L後は全bodyを再描画する。
+- Native observerはcapture_messagesと正常mode待ちの併用時にresult生成後へoutput代入する。併用の元E121/10秒timeoutとmode r部分観測を保持し、既定observer script/stateはbyte一致を確認した。
+- 元63と継続18の恒久81、UI18/位置2/状態18/元63、対象Core31/View5は成功。標準8gateと全8build後の最終広域比較・記録監査・commitは別途必要。詳細の全失敗/段階/証跡はdocs/progress.mdと/tmp/rust-vim-write-tail-0ae8a91に記録。親機能・M3-M5・全goalは未完了。
+
+
+## write継続の確定した契約と検証
+
+- 完了報告はRead/Writeのenumで所有し、writeの通常復帰時再表示をbar継続完了へ延期する。quiet setは保持、query/print/errorは後続出力へ所有を移し、readは完了reportを置換する。
+- 長い保存先は既存file省略処理を使う。質問開始時の表示済みcommand行数を保持し、再質問で1行へ戻す。単一承認の折返しcommandには複数行のmessage領域が残る。write報告が端末幅ちょうどで終わる場合、次readの先頭CRを追加しない。元長fixture81/14差→一律省略候補1差→最終0差でNative oracleを保持して検証した。任意幅/属性・shortmess全体を検証したとは扱わない。
+- ACK背景は元number値を保持し、readのACK解除は既存部分画面cacheを再利用、Ctrl-Lで全再描画する。Native observerのcapture_messagesと正常mode待ちの併用を修正し、既定生成script/stateはbyte同一を確認。
+- 最新標準8gate/2096Rust、最新全8実行物の恒久81状態/診断byte/独立fileとUI18/read位置2が全成功、監査20398/errors=[]。元1510/旧176PTYは幅修正前候補で全成功。保存障害注入の先行5秒timeoutは未確定残件として保持し、最新workspace成功や同実行物trace3成功で元失敗を消さない。
+- 物理Tab補完/literal Ctrl-V Tabは各15観測中6件で残存差を保持。wq・取消/古い通知・全入力由来・任意形式/幅/属性、file MVP親/M3-M5/全goalは未完了。

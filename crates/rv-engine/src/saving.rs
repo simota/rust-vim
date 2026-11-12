@@ -337,12 +337,15 @@ impl Editor {
                     if !flags.is_empty() {
                         flags.push(' ');
                     }
-                    Some(format!(
-                        "\"{}\" {}{}L, {}B written",
-                        self.file_report_name(&pending.path),
-                        flags,
-                        pending.written_lines,
-                        saved.meta.len
+                    Some(self.file_message_for_rows(
+                        format!(
+                            "\"{}\" {}{}L, {}B written",
+                            self.file_report_name(&pending.path),
+                            flags,
+                            pending.written_lines,
+                            saved.meta.len
+                        ),
+                        self.range_completion_message_rows(),
                     ))
                 };
                 if let Some(report) = report.as_ref() {

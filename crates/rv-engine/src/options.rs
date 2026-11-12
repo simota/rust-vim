@@ -328,18 +328,25 @@ impl super::Editor {
             ambiwidth: self.ambiwidth(),
         }
     }
-    fn gutter_for_lines(&self, lines: usize) -> u16 {
-        if self.option("number") != Some(&OptionValue::Bool(true)) {
+    fn gutter_for_lines(&self, lines: usize, number: bool) -> u16 {
+        if !number {
             return 0;
         }
         let digits = lines.max(1).ilog10() as u16 + 1;
         (digits + 1).max(4).min(self.cols.saturating_sub(1))
     }
     pub fn number_gutter_width(&self) -> u16 {
-        self.gutter_for_lines(self.buffer().line_count())
+        self.gutter_for_lines(
+            self.buffer().line_count(),
+            self.option("number") == Some(&OptionValue::Bool(true)),
+        )
     }
     pub fn presentation_number_gutter_width(&self) -> u16 {
-        self.gutter_for_lines(self.presentation_buffer().line_count())
+        let number = self.history_output.as_ref().map_or_else(
+            || self.option("number") == Some(&OptionValue::Bool(true)),
+            |output| output.background.number,
+        );
+        self.gutter_for_lines(self.presentation_buffer().line_count(), number)
     }
     pub fn presentation_text_metrics(&self) -> crate::TextMetrics {
         crate::TextMetrics {

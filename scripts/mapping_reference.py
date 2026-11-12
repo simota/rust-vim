@@ -35,9 +35,10 @@ def native_state(initial,setup,keys,directory,expected_exit=0,time_steps=None,ob
     if time_steps is not None:body.append("let result.history=undotree()")
     body.extend([f'call writefile([json_encode({{"mode":mode(1),"error":v:errmsg}})],{quote(root / "timer-meta")})',f'call writefile([json_encode(result)],{quote(output)})','call timer_stop(a:timer)','qa!','endfunction','call timer_start(20,function("Observe"),{"repeat":-1})'])
     if capture_messages:
-        body.insert(2, 'redir END')
-        body.insert(4, "let captured=trim(g:observer_captured, \"\\n\")")
-        body.insert(5, "let result.output=map(range(strlen(captured)), 'char2nr(strpart(captured,v:val,1))')")
+        result_at=next(index for index,line in enumerate(body) if line.startswith('let result='))
+        body.insert(result_at, 'redir END')
+        body.insert(result_at+2, "let captured=trim(g:observer_captured, \"\\n\")")
+        body.insert(result_at+3, "let result.output=map(range(strlen(captured)), 'char2nr(strpart(captured,v:val,1))')")
         body=[line.replace('"error":v:errmsg}', '"error":v:errmsg,"captured":g:observer_captured}') for line in body]
     filter_count=root/'filter-count'
     if filter_barriers is not None:

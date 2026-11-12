@@ -2,6 +2,11 @@ use crate::{BufferId, Editor, Effect, Key, MessageLine, QueuedKey, WindowId};
 
 const PROMPT: &str = "Backwards range given, OK to swap (y/n)?";
 
+enum CompletionReport {
+    Read(String),
+    Write { text: String, quit: bool },
+}
+
 pub(super) struct PendingRangeConfirmation {
     command: String,
     input: Option<QueuedKey>,
@@ -9,17 +14,27 @@ pub(super) struct PendingRangeConfirmation {
     window: WindowId,
     version: u64,
     questions: Vec<String>,
-    completion_report: Option<String>,
+    completion_report: Option<CompletionReport>,
+    message_rows: usize,
     background: crate::history_output::HistoryBackground,
 }
 
 impl Editor {
+    pub(super) fn range_completion_message_rows(&self) -> usize {
+        self.range_confirmation_deferred
+            .as_ref()
+            .map_or(1, |pending| pending.message_rows)
+    }
     pub(super) fn show_deferred_range_report(&mut self) {
         let Some(mut pending) = self.range_confirmation_deferred.take() else {
             return;
         };
-        let Some(report) = pending.completion_report.take() else {
+        let Some(completion) = pending.completion_report.take() else {
             return;
+        };
+        let (report, read, redisplay) = match completion {
+            CompletionReport::Read(text) => (text, true, false),
+            CompletionReport::Write { text, quit } => (text, false, !quit),
         };
         pending.questions.pop();
         pending.questions.push(report.clone());
@@ -32,6 +47,12 @@ impl Editor {
         }
         if self.range_questions_span_rows(&pending.questions) {
             self.show_range_question_history(pending.questions, None, pending.background);
+            if read && let Some(output) = self.history_output.as_mut() {
+                output.reuse_read_screen = true;
+            }
+        } else if redisplay {
+            self.append_range_completion(report.as_bytes());
+            self.report_text_cursor_message(report);
         }
     }
 
@@ -83,9 +104,17 @@ impl Editor {
         report: &str,
     ) {
         if self.range_confirmation_io == Some(request) {
-            self.append_range_completion(format!("\r\"{name}\" \r\n{report}").as_bytes());
+            let wrapped = self
+                .range_confirmation_deferred
+                .as_ref()
+                .is_some_and(|pending| {
+                    matches!(&pending.completion_report, Some(CompletionReport::Write { text, .. })
+                    if self.ambiwidth().width(text).is_multiple_of(usize::from(self.cols).max(1)))
+                });
+            let carriage = if wrapped { "" } else { "\r" };
+            self.append_range_completion(format!("{carriage}\"{name}\" \r\n{report}").as_bytes());
             if let Some(pending) = self.range_confirmation_deferred.as_mut() {
-                pending.completion_report = Some(report.to_owned());
+                pending.completion_report = Some(CompletionReport::Read(report.to_owned()));
             }
         }
     }
@@ -102,13 +131,10 @@ impl Editor {
         }
         self.append_range_completion(format!("\r\"{name}\" \n{report}").as_bytes());
         if let Some(pending) = self.range_confirmation_deferred.as_mut() {
-            pending.completion_report = Some(report.to_owned());
-            let mut lines = pending.questions.clone();
-            lines.pop();
-            lines.push(report.to_owned());
-            if !quit && !self.range_questions_span_rows(&lines) {
-                self.append_range_completion(report.as_bytes());
-            }
+            pending.completion_report = Some(CompletionReport::Write {
+                text: report.to_owned(),
+                quit,
+            });
         }
     }
 
@@ -186,6 +212,7 @@ impl Editor {
             version: self.buffer().version(),
             questions,
             completion_report: None,
+            message_rows: self.command_line_rows.max(1),
             background: crate::history_output::HistoryBackground::capture(self),
         });
         self.message = Some(PROMPT.to_owned());
@@ -211,6 +238,7 @@ impl Editor {
             Key::Char('y') => true,
             Key::Char('n' | '\x03') | Key::Escape => false,
             _ => {
+                pending.message_rows = 1;
                 let bytes = self
                     .range_confirmation_output
                     .as_mut()

@@ -383,6 +383,7 @@ impl Editor {
         true
     }
     fn update_global_read_page(&mut self, start: bool) {
+        let number = self.option("number") == Some(&crate::OptionValue::Bool(true));
         let ambiwidth = self.ambiwidth();
         let paging = self.message_paging_enabled();
         let Some(frame) = self.global.as_mut() else {
@@ -408,6 +409,7 @@ impl Editor {
                     self.cols,
                     self.rows,
                     ambiwidth,
+                    number,
                     paging,
                 )
             } else {
@@ -417,6 +419,7 @@ impl Editor {
                     self.cols,
                     self.rows,
                     ambiwidth,
+                    number,
                     paging,
                 )
             };

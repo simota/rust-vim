@@ -113,3 +113,158 @@ fn confirmed_edits_keep_the_old_body_until_ack_and_then_show_the_kept_message() 
         assert_eq!(frame.cursor(), Some((0, 0)));
     }
 }
+
+struct WriteThenNumber;
+impl ExHandler for WriteThenNumber {
+    fn execute(&self, editor: &mut Editor, command: &str) -> Result<Vec<Effect>, String> {
+        if command == "set nu" {
+            editor.set_option("number", rv_engine::OptionValue::Bool(true))?;
+        } else {
+            editor.begin_range_confirmation("write".into(), Vec::new());
+        }
+        Ok(Vec::new())
+    }
+    fn resume_range(
+        &self,
+        editor: &mut Editor,
+        _: &str,
+        _: Vec<rv_engine::MessageLine>,
+    ) -> Result<Vec<Effect>, String> {
+        let effects = editor.execute_file_command(rv_engine::FileCommand::Write {
+            path: Some("other".into()),
+            force: false,
+            quit: false,
+        })?;
+        for effect in &effects {
+            if let Effect::SaveFile { request, .. } = effect {
+                editor.defer_ex_after_save(*request, "set nu".into())?;
+            }
+        }
+        Ok(effects)
+    }
+}
+
+#[test]
+fn number_changes_after_a_write_are_visible_only_after_the_question_ack() {
+    let mut editor =
+        Editor::with_text("abcdef\nnext\nlast".into()).with_ex_handler(Rc::new(WriteThenNumber));
+    editor.handle(Event::Resize { cols: 80, rows: 24 });
+    let mut renderer = Renderer::default();
+    let mut frame = Frame::new(80, 24);
+    renderer.prepare_interactive(&mut editor);
+    renderer.render(&editor, &mut frame);
+    for ch in ":ask".chars() {
+        editor.handle(Event::Key(Key::Char(ch)));
+    }
+    editor.handle(Event::Key(Key::Enter));
+    renderer.prepare_interactive(&mut editor);
+    renderer.render(&editor, &mut frame);
+    editor.handle(Event::Key(Key::Char('Y')));
+    let effects = editor.handle(Event::Key(Key::Char('y')));
+    let (request, version) = effects
+        .iter()
+        .find_map(|effect| match effect {
+            Effect::SaveFile {
+                request, snapshot, ..
+            } => Some((*request, snapshot.version())),
+            _ => None,
+        })
+        .expect("write");
+    editor.handle(Event::FileSaved {
+        request,
+        result: Ok(rv_core::SavedMeta {
+            new_file: true,
+            meta: rv_core::FileMeta {
+                modified: None,
+                len: 17,
+            },
+            version,
+        }),
+    });
+    renderer.prepare_interactive(&mut editor);
+    renderer.render(&editor, &mut frame);
+    assert_eq!(row(&frame, 0), "last");
+    editor.handle(Event::Key(Key::Enter));
+    renderer.prepare_interactive(&mut editor);
+    renderer.render(&editor, &mut frame);
+    assert_eq!(row(&frame, 0), "  1 abcdef");
+}
+
+struct ReadAfterFirst;
+impl ExHandler for ReadAfterFirst {
+    fn execute(&self, editor: &mut Editor, _: &str) -> Result<Vec<Effect>, String> {
+        editor.begin_range_confirmation("read".into(), Vec::new());
+        Ok(Vec::new())
+    }
+    fn resume_range(
+        &self,
+        editor: &mut Editor,
+        _: &str,
+        _: Vec<rv_engine::MessageLine>,
+    ) -> Result<Vec<Effect>, String> {
+        let effects = editor.execute_file_command(rv_engine::FileCommand::Read {
+            path: Some("payload".into()),
+            after: 1,
+        })?;
+        for effect in &effects {
+            if let Effect::LoadFile { request, .. } = effect {
+                editor.defer_ex_after_load(*request, String::new())?;
+            }
+        }
+        Ok(effects)
+    }
+}
+
+#[test]
+fn acknowledged_reads_reuse_the_native_partial_body_until_full_redraw() {
+    let mut editor =
+        Editor::with_text("abcdef\nnext\nlast".into()).with_ex_handler(Rc::new(ReadAfterFirst));
+    editor.handle(Event::Resize { cols: 80, rows: 24 });
+    let mut renderer = Renderer::default();
+    let mut frame = Frame::new(80, 24);
+    renderer.prepare_interactive(&mut editor);
+    renderer.render(&editor, &mut frame);
+    for ch in ":ask".chars() {
+        editor.handle(Event::Key(Key::Char(ch)));
+    }
+    editor.handle(Event::Key(Key::Enter));
+    renderer.prepare_interactive(&mut editor);
+    renderer.render(&editor, &mut frame);
+    editor.handle(Event::Key(Key::Char('Y')));
+    let effects = editor.handle(Event::Key(Key::Char('y')));
+    let request = effects
+        .iter()
+        .find_map(|effect| match effect {
+            Effect::LoadFile { request, .. } => Some(*request),
+            _ => None,
+        })
+        .expect("read");
+    editor.handle(Event::FileLoaded {
+        request,
+        result: Ok(rv_core::Loaded {
+            text: "added".into(),
+            readonly: false,
+            options: rv_core::FileOptions::default(),
+            meta: Some(rv_core::FileMeta {
+                modified: None,
+                len: 6,
+            }),
+            recovery: None,
+            roundtrip_warning: false,
+        }),
+    });
+    renderer.prepare_interactive(&mut editor);
+    renderer.render(&editor, &mut frame);
+    editor.handle(Event::Key(Key::Enter));
+    renderer.prepare_interactive(&mut editor);
+    renderer.render(&editor, &mut frame);
+    assert_eq!(editor.buffer().text(), "abcdef\nadded\nnext\nlast");
+    assert_eq!(row(&frame, 1), "added");
+    assert_eq!(row(&frame, 2), "last");
+    assert_eq!(row(&frame, 3), "~");
+    editor.handle(Event::Key(Key::Char('\x0c')));
+    renderer.prepare_interactive(&mut editor);
+    renderer.render(&editor, &mut frame);
+    assert_eq!(row(&frame, 2), "next");
+    assert_eq!(row(&frame, 3), "last");
+}

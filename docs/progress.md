@@ -2,6 +2,22 @@
 
 ## 現在
 
+逆順rangeのwrite後bar継続と確認背景/read ACKを実装・検証（基点0ae8a91）。最新標準8gate/2096Rust・失敗0/ignore0、最新全8実行物で恒久81状態/診断byte/独立file・20PTYが全一致、30342同handle terminal0。追加監査20398/errors=[]。元1510状態/旧176PTYは幅/メッセージ行数追加前の候補で全成功し、最新実行物で再実行したとは扱わない。元長fixture81の14→1→0差と全Native oracleを保持。物理Tab補完/literal Ctrl-V Tabは各15観測中6差、direct_saveの既存5秒timeoutは原因未確定の残件として保持（同実行物診断3成功/2.56秒・最新workspace成功と区別）。全process終了済み。次はwq・取消/古い通知・入力由来とTab、任意形式/幅/属性。file MVP親/M3-M5/最新clone全CI/性能/fuzzは未達、全goal active/PARTIAL。新規人待ち/判断見直し依頼なし。証跡/tmp/rust-vim-write-tail-0ae8a91。
+
+### 過去の中間状態（以下は当時の記録）
+
+最新標準8gate/2096Rust・失敗0/ignore0成功（45065 terminal0）。先行wrapped-gates2のdirect_save 5秒timeoutは原因未確定で保持し、同実行物strace3/2.56秒成功と分けて記録。wrapped-finalへsource/最新全8runtime/helper/Native SHAを固定し、30342で元長fixture81とUI18/位置2を最終比較中。terminal回収までsource/runtime/observer/helper変更・rebuild禁止。元1510/旧176PTYは幅/command message_rows追加前の候補で成功しており、最新実行物で成功したとは呼ばない。全goal active/PARTIAL。
+
+66897は同handle terminal1、長fixture81の14output差→case78の1差（全Native oracle不変）。UI18/位置2はfail-fastで未実行。幅省略を常に1行とした候補では折返したcommandの複数行message領域を失った。新wrapped write/read1を先行red後、質問開始時のcommand_line_rows保存・再質問時1行復帰・次read前のCRをwrite末尾表示columnに従って処理する修正を追加。対象Core33成功、最新全8gate/Nativeはまだ未実施。全goal active/PARTIAL。
+
+長いwrite報告の幅処理を既存file_message_for_widthへ接続。標準8gate/2095Rust・失敗0/ignore0成功（63464 terminal0、先行fmt整形差は保持）。long-finalへ最新source/8runtime/全helper/Native SHAを固定、66897で元と同じ長fixture81+UI18/read位置2を実行中。terminal回収までsource/runtime/observer/helper変更・rebuild禁止。元1510/旧176PTYは幅修正前候補で全成功、最新差分はsaving幅処理と新1test。元長81の14output差とTab両15観測の各6差は削除しない。全goal active/PARTIAL。
+
+最終追加suite57139は同handle terminal1: 恒久81のうち14件でoutput差、他state/元file/独立書込先一致。長いfixture81パスのwrite成功報告をNativeが先頭<で省略し、Rustは全文のままなので単一承認の再表示/ACK判定も変わる。短fixtureの先行81成功を任意幅/パス長へ一般化しない。UI18/位置2はsuiteが先行失敗で未実行。50134/41635は実行中、変更/rebuild禁止を維持。
+
+最新標準8gate/2094Rust・失敗0/ignore0が成功（handle68189 terminal0）。全8実行物をfinalへ固定し、50134=元1510、41635=旧176PTY、57139=恒久81/UI18/read位置2を比較中。全handle terminal回収までsource/runtime/observer/helper変更・rebuild禁止。予測1591状態/196PTYで、未完了は通過へ数えない。証跡/tmp/rust-vim-write-tail-0ae8a91/final。全goal active/PARTIAL。
+
+逆順rangeのwrite後bar継続を未commit WIPで修正（基点0ae8a91）。恒久81状態/全診断byte/独立file、追加UI18・read位置2・状態18、元63が一致。新Core5/View2を含む対象Core31/View5成功。全観測process終了をprocess一覧と最終logで確認。最新標準8gate/全8runtime再build・広域最終回帰/監査/commitは未実施。物理Tab補完とCtrl-V Tabの履歴差は各15観測中6件の実際の未解決差として保持し、既知の意図的差へ移さない。file MVP親/M3-M5/最新clone CI/性能/fuzzは未完了、全goal active/PARTIAL。証跡/tmp/rust-vim-write-tail-0ae8a91。
+
 逆順行rangeの基本対話とread/write報告の子項目を実装・検証（基点260bd96）。最新標準8gate/2087Rust・失敗0/ignore0、1573状態/診断byte・225PTY、監査16644/errors=[]。恒久63比較も全状態/元file/独立書込先一致、CIへ追加しAST/bash構文と追加監査1952/errors=[]。全process terminal回収済み。基本子項目だけ[x]、file MVP/M3-M5/最新clone CI/性能/fuzzは未完了で全goal active/PARTIAL。次はwq/bar継続と取消・古い通知、任意形式/幅/属性・全入力由来。新規人待ち/判断見直し依頼なし。証跡/tmp/rust-vim-reversed-range-260bd96/completion-final、詳細docs/reversed-range-plan.md。
 
 
@@ -6497,3 +6513,43 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - 監査は追加6stageのsource/8runtimeコピーSHA/mode・現在source/runtime・全helper/observer/固定Native SHA、gate source、全suite exit、元1573全Native oracle/全state/byte・独立元file/書込先、UI225の元oracle/全比較field/geometry寸法・保存/終了/TTY、元UI失敗・readiness timeout・unit red/初期compile失敗・旧保存timeoutの保持を確認。型移行26fileはnew_file:falseと整形以外不変と照合した。
 - scripts/differential-reversed-range.pyへ63条件を恒久化し、CIの元command-bang比較の直後へ追加。既存1510/他scriptを変更・縮小しない。ASTとbash -nを確認し、portableへ全source/8runtime/helper/Native SHA・予測を固定。4763は同handle terminal0、別fixtureの全63状態/43register/71mark/options/cursor/text/診断byte・元file・独立書込先が一致。追加監査1952/errors=[]。Rust/sourceと8実行物は2087gateから不変、code差は新PythonとCIの1行だけ。scripts/ci.sh全体を最新cloneで実行したとは扱わない。
 - 基本子項目だけを[x]へ反映し、designとplanに契約/残要件を記録。wq/bar/形式/幅/属性/readonly混在、取消/古い通知/全入力由来、file MVP親/M3-M5/全goalは未完了。新規人待ち/見直し依頼なし。git identity設定済み、core.hooksPath/commit.gpgsignの追加設定なし、.git/hooksはsampleだけで有効hookなしと読み取り確認。config/hooksは変更しない。
+
+
+### write後bar継続・確認背景・read ACK更新（基点0ae8a91、未commit）
+
+- 元18状態は全state/file一致・6出力差、元UI18は5画面差を保持。kept write reportの再表示を継続完了まで延期し、後続出力/readが所有を置換する。再開コマンドだけ先頭space/tab/colonを処理し、直接ExHandler APIの元診断契約を保持。新Core5は先行red後成功。
+- observerのcapture_messagesとfinish_normal_observation併用時、result宣言前の代入でNative E121と10秒timeoutを再現。宣言位置から挿入位置を求めるよう修正し、併用成功・既定observer生成scriptと状態のbyte完全一致を確認。旧mode rの3件部分観測と元timeoutは保持し、正常終了へ読み替えない。
+- ACK背景へnumber値を保存して後続set nuの早期反映を防止。型変更時のE0063失敗logも保持。read完了reportを型付きenumで分類し、既存の部分画面再利用を有効にした。新View2はそれぞれ先行redを保持し、ACK後の部分bodyとCtrl-L全再描画を確認。最新対象View5/Core31とMain/ex-driver buildは成功。他6実行物は旧候補なので全8build済みとは扱わない。
+- UI18は5→4→2→1→0差、read挿入位置2は1→0差。read-cache-ui18/position2/state18/original63の各log/jsonは全成功。各段階のsource/8実行物コピーのSHA/mode、observer/helper/固定Native SHAと事前予測を保存。元の独立保存byte/TTY/終了/43register/71mark/options/cursor/text/診断byteを削除せず比較。
+- 物理Tabのprefix15では6件で補完/履歴差。別のliteral-prefix15ではCtrl-V Tabの6件でreg ':'のliteral TabがRust側から失われる。両者は別経路で、元15件すべてと全差分を保持。直接APIのliteral Tab dispatchテスト成功でtyped入力の未実装を隠さない。
+- 恒久回帰は元30/async18/ownership15を全保持してbar継続18を追加、合計81。permanent81.log最終行は全81状態/診断/元file/独立書込先一致。最後のtool応答は切り詰められてsession番号を回収できなかったため、再起動せずprocess一覧で実行終了と最終artifactを確認した。exit code自体は未回収で、terminal0と推測しない。初回temp helperの実行物path誤り、先行unit red、observer失敗、旧direct_save timeoutも残す。
+- 次は最新標準8gate、全8実行物固定後の広域比較と監査。wq/取消/古い通知/任意形式・幅・属性/全入力由来、file MVP親/M3-M5/最終clone CI/性能/fuzzは未完了。新規人待ち・判断見直し依頼なし。
+
+- handle68189は同handle terminal0、標準8gate/2094Rust・失敗0/ignore0。全8build後finalへsource/runtimeのコピーSHA/mode・全helper/observer/固定Native SHAと予測を固定した。50134（元1510）、41635（旧176PTY）、57139（恒久81/UI18/read位置2）は実行中。Native稼働中はdocsだけ更新可能、同handleで回収してから監査/commitへ進む。
+
+- 最終57139は同handle terminal1。permanent81全81を保持しcase60/62/63/65/66/68/69/71/72/74/75/77/78/80のoutputだけ不一致。例case60 Nativeは`<tmp/rust-vim-write-tail-0ae8a91/final/fixture81/written" [New] 3L, 17B written`で先頭省略、Rustは引用符付きfull path。この長いreportでRustは行超過ACK扱いになりyの通常復帰再表示も欠落する。幅/path長の未解決として診断し、fixture短縮・field削除・期待正規化で通さない。new-suiteはfail-fastでUI18/位置2未実行。50134/41635は継続しterminalまでsource/実行物/helperを固定。
+
+- 50134/41635は同handle terminal0、元1510全状態/診断byteと旧176PTY全成功。57139だけterminal1の全81/14output差を保持。全Native終了を確認してからlong_write_reports回帰を先行red（5成功/1失敗）で追加。Native bufwrite.c:2413のmsg_trunc_attrとmessage.c:916のmsg_may_trunc、実79cell出力を照合した。既存file_message_for_widthをsaving成功報告へ適用し、全出力所有/ACK判定前に省略する。対象test名の指定誤りでlong-report-unit.logは実行前失敗、訂正版long-report-unit2.logはCore32成功。次の標準8gateと同じ長fixture81を含む再比較が必要。
+
+- long-gates初回は新testのfmt折返しだけでterminal1。cargo fmt後のlong-gates2は63464同handle terminal0、全8gate/2095Rust・失敗0/ignore0。long-finalへ全8build後source/runtimeコピー・mode/SHA・全helper/observer/固定Native SHAと予測を保存し、66897で同じfinal/fixture81の81状態+UI18/位置2を比較中。元14差を含む元oracleをそのまま保持して照合する。
+
+- 66897は同handle terminal1。全Native oracleは元final/permanent81と81件すべて同一で、差は14→1（78）へ減少。case78は元からwrite報告全文80cellと次read前CRなし。先頭省略だけを一律適用する案では不十分。Nativeのroom=(Rows-cmdline_row-1)*Columns+sc_col-1、折返し入力の残るcmdline_rowと再質問後の復帰を照合。新wrapped_write_then_readを先行redで保存し、PendingRangeConfirmationにmessage_rowsを保存、再質問で1へ戻す。file幅helperをrows指定へ共有し、write報告が端末幅ちょうどに達した次readはCRを付加しない。対象Core33成功、44110でMain/ex-driver build中。最新標準8gate/全8build後Nativeと監査/commitは未完了。
+
+- 62835は同handle terminal0、同じ長fixture81が全state/diagnostic byte/元file/独立書込先で一致、UI18とread位置2も全field/保存/TTY一致。元Native oracleは不変で14→1→0差。Main/ex-driverだけ新buildの候補なので最新全8gateとは呼ばず、wrapped-gatesで全8gate/全8buildを開始する。
+
+- 47344は同handle terminal1、wrapped-gatesのclippyが剰余==0をis_multiple_ofへ置換するよう指摘。警告抑制は使わず等価な標準methodへ変更した。wrapped-gates2を21908で実行中。先行81/UI20候補の成功とclippy失敗を混ぜず保持する。
+
+- 21908は同handle terminal1。wrapped-gates2はfmt/clippy成功後、direct_save_crashes_leave_a_complete_old_copy_in_a_durable_backupの既存5秒SAVE-STAGE待ちでtimeout（2成功/1失敗、21.99秒）。最新全8gate成功とは扱わない。期限/並列/テストを変更せず19220でstrace -ff -ttt -T付きの同direct_save全3testを診断中。元wrapped-gates2/gates.logと過去の同timeoutは保持する。今回Ex修正との因果は未確定。
+
+- 19220は同handle terminal0、crate単独allfeaturesは3成功/20.32秒。ただしworkspaceとfeature統合が異なりtest実行物が913ce948bcc446ffであったため、元失敗実行物9d1ac60889efcf27をそのまま97441でstrace診断し、同handle terminal0、同3test/元5秒/元並列で3成功/2.56秒。SAVE-STAGEの到達経路は成立、timeout原因は未確定。元21.99秒の失敗を成功に読み替えず、ソース/期限/並列不変でwrapped-gates3の全検証を1回実施する。再発した場合は反復せず診断へ戻る。
+
+- 45065は同handle terminal0、wrapped-gates3標準8gate/2096Rust・失敗0/ignore0。先行timeout/単独feature実行物の差/同実行物trace成功を保持したまま、元条件の最新workspace全testも成功。wrapped-finalへsource/最新8runtime・全helper/observer/固定Native SHAを固定し30342で同じfinal/fixture81全81+UI18/位置2を最終比較中。元1510/176は先行幅修正前candidateの実測として区別する。
+
+
+### write継続の検証完了
+
+- 30342は同handle terminal0。最新2096Rust/全8gate後の全8実行物で、元と同じ長fixture81の全状態/43register/71mark/options/cursor/text/診断byte/元file/独立書込先、およびUI18/read位置2の全phase/cursor/保存/TTYが一致。元長81の14output差は一律1行省略候補で1差になり、折返しcommandのmessage_rowsと次read開始columnの保持で0差。Native oracleは81件すべて元のまま。
+- 48041は同handle terminal0、監査20398/errors=[]。各stageのsource/8runtimeコピーSHA・実行bit、最新全8runtime SHA/mode・最新gate source、observer/helper/固定Native SHA、元18の6→2→0差・UI18の5→4→2→1→0差の元Native oracleと独立保存、元長81/14差・次候補1差・最終81/20PTY、Tab両15の各6差・先行unit/compile/observer/path失敗、最新8gate/2096を照合。既定observer script/stateのbyte一致も確認。
+- 元1510/旧176PTYは直前の候補で全成功。最新との差はsavingの幅処理、message_rows保持とCR列判定、新2test、clippyの等価method化であり、1510/176を最新実行物の成功へ付け替えない。全8gateと最終81/20PTYは最新実行物で実施済み。CI全体の最新clone実行は未実施。
+- direct_saveは最新workspace再実行で成功したが、元5秒timeoutの根本原因は未確定。元同実行物strace全3test/2.56秒成功と別feature単独3test/20.32秒成功を別記録で保持。テスト/並列/期限/障害注入段階は変更していない。
+- この範囲の継続子項目だけ完了へ反映。Tab入力・wq・取消/古い通知・normal/macro/source由来・任意形式/幅/属性、file MVP親/M3-M5/最終clone CI/性能/fuzzは未完了。新規人待ち/判断見直し依頼なし。identity設定済み、有効hookなし、config/hooksのSHA/mode不変をコミット直前にも確認する。

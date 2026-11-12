@@ -5,6 +5,7 @@ use unicode_segmentation::UnicodeSegmentation;
 
 pub(super) struct HistoryBackground {
     pub(super) buffer: Buffer,
+    pub(super) number: bool,
     cursor: (usize, usize),
     viewport: (usize, usize),
 }
@@ -15,6 +16,7 @@ impl HistoryBackground {
             .expect("active window");
         Self {
             buffer: Buffer::from_snapshot(editor.presentation_buffer().snapshot()),
+            number: editor.option("number") == Some(&crate::OptionValue::Bool(true)),
             cursor: editor.cursor(),
             viewport: (window.topline(), window.top_screen_row()),
         }
@@ -358,10 +360,12 @@ impl HistoryOutput {
         columns: u16,
         rows: u16,
         ambiwidth: crate::Ambiwidth,
+        number: bool,
         paging: bool,
     ) -> Self {
         let background = HistoryBackground {
             buffer: Buffer::from_snapshot(preview.buffer.snapshot()),
+            number,
             cursor: preview.cursor,
             viewport: preview.viewport,
         };
@@ -377,10 +381,11 @@ impl HistoryOutput {
         columns: u16,
         rows: u16,
         ambiwidth: crate::Ambiwidth,
+        number: bool,
         paging: bool,
     ) -> Self {
         let mut output =
-            Self::for_read_messages(preview, messages, columns, rows, ambiwidth, paging);
+            Self::for_read_messages(preview, messages, columns, rows, ambiwidth, number, paging);
         output.reuse_read_screen = false;
         output.print_newlines = true;
         output.print_cursor = Some(preview.cursor);
@@ -744,6 +749,7 @@ impl Editor {
             self.cols,
             self.rows,
             self.ambiwidth(),
+            self.option("number") == Some(&crate::OptionValue::Bool(true)),
             self.message_paging_enabled(),
         );
         output.streaming = false;
@@ -763,6 +769,7 @@ impl Editor {
         lines.extend(messages);
         let background = HistoryBackground {
             buffer: preview.buffer,
+            number: self.option("number") == Some(&crate::OptionValue::Bool(true)),
             cursor: preview.cursor,
             viewport: preview.viewport,
         };

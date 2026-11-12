@@ -635,7 +635,7 @@ impl Editor {
             let range_context = range_completion
                 .then(|| self.range_confirmation_deferred.take())
                 .flatten();
-            effects.extend(self.execute_ex(&pending.command));
+            effects.extend(self.execute_ex(pending.command.trim_start_matches([' ', '\t', ':'])));
             if range_completion && self.range_confirmation_deferred.is_none() {
                 self.range_confirmation_deferred = range_context;
             }
