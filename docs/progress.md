@@ -6776,3 +6776,10 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - 既存typed testの元5入力は削らず、物理Tab2条件は固定Nativeの!補完/127報告へ合わせた。literal空白/colonを読む元の目的は引用Tabの全5を追加して保持。元test source/失敗logを保存し、誤ったTab無視の期待を黙って削除していない。getcompletion cmdlineのbar後照会が実打鍵のoracleにならない制限、primary row2を末尾3行predicateで見逃した10秒観測失敗と正しい再生、unique1は修正前も成功という予測missも記録に残す。
 - Normal/Big別buildの初回X11 header不足、削除style helperの実行前auto-review拒否は保持し、既存dev include/libとfresh cacheで安全に解決した。E0753のfmt/compile、inline edit不一致の同じunit失敗2回、shell helperの3箇所needle assert、ACK event追加前のAPI-redも保持。2回同失敗時は再試行を止めsource/置換不一致を診断し、実変更をassertした後に検証した。
 - ファイル名/option値・動的termcode/user command・modifier/global body・一般wildmode・検索/全入力由来は補完全体の残件。実OS I/O中Native取消、他保存段階/任意形式・幅・属性、過去direct_save 5秒timeout原因、file MVP親/M3-M5/最新clone全CI/性能/fuzzは未完了。既存CI/夜間/手動幅の人待ちを除く新規人待ち・判断見直し依頼・外部送信はない。コミット前にidentity/有効hook・署名設定とconfig/hooks SHA/modeを確認する。
+
+### option値補完の事前調査（基点a0daed3）
+
+- 作業指示/progressを再読し、coding-exploreで入口を調査。Big固定Nativeへ単一commandのgetcompletion照会25条件を実行しexit0。source962ファイルと全8runtimeを事前copy/SHA/mode固定し、probe/helper/NativeのSHA/mode・予測を保存、終了後監査errors=[]。証跡/tmp/rust-vim-option-completion-a0daed3。照会は実Tab/PTY/bar後contextの代用にしない。
+- tsのlocal5/global7を設定し、set ts=とsetlocal ts=は5、setglobal ts=は7。空値の:、+=、^=、-=も現在値5、非空数値/boolean/未知option/no/invは候補なし。statuslineと短縮stlは空白・backslash・quote・barをbackslash escape。filetype/backspaceは空文字の1候補、wildcharは<Tab>、wildcharmは0。pathの通常/globalは既定値、localは空文字。全25の元JSON/予測を保持。
+- source確認: Native option.cのset_context_in_set_cmd/ExpandOldSetting/option_value2string（約6280/6570/6630）とglobals.h escape_chars。Rust completion.rsのsettingsは値を未対応として返し、engine/options.rsのoption/global_optionで値を取得できる。ただし現在のCore option定義は名前catalog359全体を実装したものではない。Buffer/Windowのlocal-global fallback一般化は今回未検証。option値OsStringとcommand_line/MatchesのStringの間で無効UTF-8を損失なく運ぶ設計が必要で、ByteTextをas_strだけへ落とす実装は採用していない。
+- 製品コード/テスト/チェックリストの変更なし。今回25照会は既存2124Rust/262状態/168PTY等の再実行ではなく、値補完の通過を示さない。次はraw byteとscope/特殊キー表示の境界を設計し、実打鍵の先行失敗を固定して実装する。ファイル名の非同期I/O/cancel境界も未着手。file MVP親/M3-M5/最新clone全CI/性能/fuzzは未達で全goal active。新規人待ち/判断見直し/外部送信なし。
