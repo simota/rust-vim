@@ -305,7 +305,7 @@ fn execute_set_words(
             continue;
         }
         let split = word
-            .find(['=', ':', '?', '&', '+', '^', '-', '!'])
+            .find(['=', ':', '?', '&', '<', '+', '^', '-', '!'])
             .unwrap_or(word.len());
         let raw_name = &word[..split];
         let (prefix, name, def) = if let Some(def) = option_definition(raw_name) {
@@ -323,8 +323,8 @@ fn execute_set_words(
             return Err("E518: Unknown option".into());
         };
         let suffix = &word[split..];
-        if matches!(suffix.as_bytes().first(), Some(b'?' | b'!' | b'&'))
-            && !matches!(suffix, "?" | "!" | "&" | "&vi" | "&vim")
+        if matches!(suffix.as_bytes().first(), Some(b'?' | b'!' | b'&' | b'<'))
+            && !matches!(suffix, "?" | "!" | "&" | "&vi" | "&vim" | "<")
         {
             return Err("E488: Trailing characters".into());
         }
@@ -359,6 +359,16 @@ fn execute_set_words(
                     .with_prefix(&format!("  {}=", def.name))
                 }
             });
+            continue;
+        }
+        if suffix == "<" {
+            if prefix != Prefix::Plain && !matches!(old, OptionValue::Bool(_)) {
+                return Err("E474: Invalid argument".into());
+            }
+            let value = editor.global_option(name).expect("declared option").clone();
+            editor
+                .set_option_with_target(name, value, target)
+                .map_err(|_| "E474: Invalid argument")?;
             continue;
         }
         if matches!(suffix, "&" | "&vi" | "&vim") {

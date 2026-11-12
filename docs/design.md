@@ -886,7 +886,7 @@ mainのrun_filter_interactiveは既存の端末reader排他/cooked mode/親signa
 
 M3の`:set nu/nonu/nu!`と`sw=4/sw+=2`を実行するため、numberとshiftwidthの所有・継承を実装します。M4のジャンプリスト、Window分割やローカルオプション全体の接続は後段のままです。OptionDefを参照するExの共通パーサは変更せず、型とscopeに従って値を更新します。
 
-EditorのOptionsはGlobal値と新しい所有者へ渡す既定値、リセット先を持ちます。BufferIdごとの値はEngineが所有し、WindowはBufferIdごとにWindow-local値を保持します。`:set`は現在のLocal値とGlobalの新規用既定値を更新します。EngineのOptionTarget Local/Global/Both APIは更新先を分け、`global_option`は新規用既定値を返します。`:setlocal`/`:setglobal`のEx入口はこのM3範囲には追加しません。
+EditorのOptionsはGlobal値と新しい所有者へ渡す既定値、リセット先を持ちます。BufferIdごとの値はEngineが所有し、WindowはBufferIdごとにWindow-local値を保持します。`:set`は現在のLocal値とGlobalの新規用既定値を更新します。EngineのOptionTarget Local/Global/Both APIは更新先を分け、`global_option`は新規用既定値を返します。ファイルMVPで追加した`:setlocal`/`:setglobal`の入口も、宣言済みoptionに対してこの更新先を使います。`option<`はリセット先ではなく現在のGlobal値をコピーし、setlocalはLocal、setglobalはGlobal、setは両方を対象にします。boolのno/inv接頭辞はこの復元では無視し、他の型の接頭辞は拒否します。未宣言optionと本格的なbuffer/window管理はM4以降に残します。
 
 設定後の最初の起動ファイルは初期バッファのLocal値を保持します。手動`:edit`が未使用の初期バッファを使う場合はGlobal値を継承します。すでに読んだバッファを再び開くとLocal値を復元します。名前だけ作った未読込バッファは初回読込時にGlobal値を継承し、初期markもそこで作ります。ファイルマークによる移動も対象バッファのWindow-local値を選びます。
 

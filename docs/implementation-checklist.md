@@ -265,6 +265,7 @@
 - [x] 編集: `:g`, `:v` (2パス実行、一時行印の追従、全体で1回のundo。確認付き置換のTyped回答による行ごとの同期はNativeの例外。再帰/Normal/I/O待ち/割込を969全状態で検証し、126ptyと原byte小文字化128実保存も通過)
 - [x] 編集: `:normal` (全体で1回のundo。範囲/回数付きInsert/マクロ/I/O待ち/割込を入力キューで処理し、1,288全状態と115ptyで検証。remap属性のマッピング接続はマッピング項目で検証)
 - [ ] 設定: `:set`, `:map` 系
+- [x] 宣言済みoptionの`<`による現在Global値への復元（set/setlocal/setglobalの更新先、Bool no/invと他型の拒否、後続文字E488・値保持を新Ex3/通常Native72の8組Local/Global値・照会/診断byteで検証。元42+追加6のMain48と旧86/補足2の136PTY、2044Rust/標準8gate、旧7340を含む7412比較、audit9595/source/8runtimeが成功。元Ex-mode72の24追加LF差は別観測として保持。未宣言option・複数buffer/window管理・一般silent!/global/resize混在とset/map親は未完了）
 - [x] set失敗前の照会・診断所有（元14を先頭に保つ63条件で観測6設定値/照会/全診断byteが一致。問題引数と区切りwhite、同set/bar/環境展開の停止と改行投影を新Ex5で検証。元37+追加5のMain42、bar後続2、旧86を含む130PTYの全field/独立保存/TTYが一致。2041Rust/標準8gate、旧7277を含む7340比較、audit9491/source/8runtimeが成功。silent!実行と通常/try実行のbar停止差は別観測で保持。一般silent!/global混在・長い診断/属性色/resizeとset/map親は未完了）
 - [x] 文字列option照会のbyte・表示投影と継続所有（元18を保つ5523の設定値byte/成否/照会全文、元25+追加7のMain32、実SHELL元byteのRaw9が一致。C0/DEL/C1・Mac CR・非表示Unicode/composing・不正/overlong/範囲外UTF8を検証し、MessageLineでbyte/UTF8投影/表示を所有。環境展開・More後30行・同一投影の別エラーも回帰化。新Rust8を含む2034件/標準8gate・旧1646比較/旧77PTYを合わせ7169比較/118PTY・audit30305/8runtimeが成功。任意長/ambiwidth/resize/他TERM・属性色・全raw入力decode・他Ex混在とset/map親は未完了）
 - [x] 展開対象option照会のHOME短縮（元10の7差を修正し、実HOME/symlink/末尾slash/相対/空/未設定/不存在/root・space/comma/tab境界の108値byte/成否/全文が一致。Rootの実HOME metadataでExのI/Oを避け、stored値と非展開optionを保持。元32+追加5のMain37と新Ex2、最新2036Rust/標準8gate・旧7169比較を含む7277比較/123PTY・audit8736/8runtimeが成功。HOME先頭~や実行中の環境変更・任意長/他TERMとset親は未完了）

@@ -96,7 +96,25 @@ fn main() {
             OptionValue::Int(value) => serde_json::json!(value),
         }
     }
-    let value = if name == "set-errors" {
+    let value = if name == "option-restore" {
+        [
+            "number",
+            "shiftwidth",
+            "ignorecase",
+            "readonly",
+            "binary",
+            "shell",
+            "history",
+            "more",
+        ]
+        .map(|name| {
+            [
+                json_value(editor.option(name).expect("local option")),
+                json_value(editor.global_option(name).expect("global option")),
+            ]
+        })
+        .into()
+    } else if name == "set-errors" {
         [
             "shiftwidth",
             "number",

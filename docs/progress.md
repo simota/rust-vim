@@ -2,6 +2,8 @@
 
 ## 現在
 
+宣言済みoptionのGlobal値復元`<`を実装・検証（基点f759ec0）: 元72入力を保ち、通常Nativeの8組Local/Global値・照会/診断byteが一致。set/setlocal/setglobalの対象、Bool no/invと他型/後続文字の拒否を新Ex3で検証。元42+追加6のMain48と旧86/補足2の136PTY、2044Rust/標準8gate・失敗0/ignore0、旧7340を含む7412比較、audit9595/errors=[]。source/8runtime/observer/Native SHA不変、全process terminal回収済み。Ex-mode観測72の24追加LF差は削除せず別記録。全goal active/PARTIAL、set親/M3-M5/巨大数値28差・Native UB10/最新clone全CI/性能/fuzzは未達。証跡/tmp/rust-vim-option-restore-f759ec0/final。
+
 set失敗前の照会・診断所有を実装・検証（基点67d2966）: 元14を先頭に保つ63が観測6設定値/照会/診断byte一致。bar/同set/環境展開の停止と改行のbyte/表示投影、非同期error画面起動を新Ex5で回帰化。元37+追加5のMain42とbar後続2・旧86の130PTY、2041Rust/標準8gate・失敗0/ignore0、旧7277を含む7340比較（補足HOME108も成功）、audit9491/errors=[]。source/8runtime/observer/Native SHA不変、全process terminal回収済み。全goal active/PARTIAL、一般silent!混在・set親/M3-M5/巨大数値28差・Native UB10/最新clone全CI/性能/fuzzは未達。証跡/tmp/rust-vim-set-errors-67d2966/final。
 
 展開対象option照会のHOME短縮を実装・検証（基点006cf24）: 元10の7差を修正し、HOME実path/symlink/末尾slash/相対/空/未設定/不存在/root・区切りの108が全値byte/成否/全文一致。Rootのcanonical HOME metadataを追加し、元値と既存file報告を保持。元32+追加5のMain37、新Ex2を含む2036Rust/標準8gate・失敗0/ignore0、旧7169を含む7277比較/123PTY、audit8736/errors=[]。source/8runtime/observer/Native SHA不変、全process terminal回収済み。全goal active/PARTIAL、HOME先頭~等・M3-M5/巨大数値28差・Native UB10/最新clone全CI/性能/fuzzは未達。証跡/tmp/rust-vim-option-home-006cf24/final。
@@ -6291,3 +6293,18 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - 初回final/auditは9108照合中1差。元14はsilent! execute、新63はtry/catchで、bar後続nuの実行有無だけが違うと分かった。原audit.py/json/logをaudit-initialへ保全し、source/runtimeを変更せず99497で通常execute14とTyped実Main2（bar/同set失敗後のnu）を追加採取した。全process同handle terminal0。通常execute14はNative exit1をそのまま保存し、全5観測値/診断が新63と同一。実Main2も全phase/cursor/独立保存/TTYが一致した。silent!だけnu=1、通常/try/Typedはnu=0であり、元silentの診断・値を捨てずモード差も明示照合した。
 - 修正auditは9491照合/errors=[]。全source（docs除く）/8runtimeとmode/全observer/helper/Nativeの前後SHA、gate時source不変、元14/候補63の全input/oracle、元Main5の全Native fieldと3差の解消、旧corpus/保存/元file/終了/TTYを照合した。PTYは補足2を加え130、主値比較7340と補足HOME108を区別する。sh -n/Python構文/git diff --checkも成功し、active hooksなし/hooksPath未設定/既存identityありを読取確認した。
 - 完了扱いは検証済みのset失敗出力子項目だけ。一般silent!/global混在・長い診断/属性色/resize、set/map親/M3/全goalは未完了で、新規人待ち/見直し依頼なし。次は残る設定・ファイル・置換の具体的要件を進める。
+
+### option<による現在のGlobal値への復元（基点f759ec0、作業中）
+
+- 前turnはset失敗出力を実装・検証・commitしたためprogress。再開時に作業指示/progressとclean worktreeを確認。既存OptionTargetとglobal_optionを調べ、<がlexerにないため未知optionとなる経路を選んだ。新Ex1は実装前exit101。driverにoption-restoreの8組Local/Global観測を加え、既存protocolは維持した。全72入力/Native raw/例外/出力とsource/8runtime/observer/Native SHA・予測を/tmp/rust-vim-option-restore-f759ec0へ固定し、red33946は同handle terminal1で72全差を採取した。
+- <を構文へ追加し、現在Global値を既存set_option_with_targetで指定先へコピーする。boolのno/invは無視し、他の型はE474、<bad等はE488とする。新Ex3は成功。候補11787は同handle terminal1、全Local/Global値と成否は72一致だが24件の照会間newlineが不一致だった。元source/Native/値・全出力をcandidate72へ保持した。
+- 固定option.c:theendのsilent_mode末尾改行を調査。:silentだけで消えると仮定した95390もterminal1で同24差、-eだけのobserver-exもterminal1で同24差となった。原helper/source/全72結果と予測を保持した。main.c:check_ttyを本文まで読んで、Exモードではstdinが非ttyなら-sがなくてもsilent_mode=TRUEになると確定した。2つの仮定は誤りであり、成功へ読み替えない。
+- 同じ72コマンドを通常モードの-S/--not-a-term（-i NONE保持）で実行すると、元Local/Global値と例外を保ち、全照会byteも一致した。通常モード観測を永続scriptへ使い、元-es/-eの出力は削除/正規化せず別観測として保持する。実Mainに元42を保持した追加6を用意し、64606で全frame/cursor/ACK/保存/TTYを比較中。scoped照会の連続も含めてmode差の解釈を独立検証する。
+- 設計の古い「setlocal/setglobal入口はM3へ追加しない」は、既にあるbinary/reportの入口と矛盾していたため、宣言済みoptionの更新先を使う現在の契約へ訂正した。本格的なbuffer/window管理・未宣言optionとM4は完了扱いにしない。最新全gate/最終Native/監査/commitは未完了、全goal active/PARTIAL。
+
+- 64606は同handle terminal0、追加Main6の全phase/cursor/独立保存/元file/終了/TTYが一致。82779も同handle terminal0、最新標準8gate/2044Rust・失敗0/ignore0。全build後source/8runtime(mode保持)と全observer/helper/固定Native SHA・予測を固定し、34013（通常72+旧7340）、79618（Main48/Raw9/mapping15/旧bar後続2）、49428（旧range21/resize26/read15）で最終比較を開始した。10014は元-es helperの全72を別名採取し、内側exit1をes72.exitへ保持する診断であり、成功比較へ集計しない。元-esの24出力差と全値/例外の保持を予測した。観測中source/実行物/observerの編集・rebuildはしない。
+
+- 最終34013/79618/49428はすべて同handle terminal0。通常72+旧7340の7412値・照会比較、Main48+Raw9+mapping15/range21/resize26/read15とbar後続2の136PTYが全件成功した。元42は全入力・Native全7fieldを保持し、追加6も候補Nativeの全fieldを保持した。独立保存/元file/終了/TTYを照合した。
+- 10014も同handle terminal0だが、内側の元-es比較はexit1をes72.exitへ明示保持した。元72すべてを再採取して値/例外は通常modeおよびRustと全一致、照会byteだけ24差の予測どおり。元red72/candidate72/context72/ex72のNative全fieldはこの元-es観測と同一であり、通常modeとの差は24件の各1追加LFと監査した。通常mode72の元全fieldと実Mainの連続scoped照会6でも解釈を確かめ、失敗観測の削除や成功比較への集計は行っていない。
+- final/auditは9595照合/errors=[]。全source（docs除く）/8runtime(mode保持)/全Python observer/helper/固定Nativeの前後SHA、gate時source不変、元72の全inputとmode別oracle、候補Main6/元Main42・旧5523/63等のNative全field、全保存/元file/終了/TTYを照合した。sh -n/Python構文/git diff --checkも成功。active hooksなし/hooksPath未設定/既存identityありを読取確認した。
+- 検証済みのGlobal復元子項目だけを完了とし、未宣言option/複数buffer-window管理・一般silent!/global/長出力/resize混在、set/map親/M3/全goalは未完了。新規人待ち/見直し依頼なし。次はM3の残る設定・ファイル・置換の具体的要件を進める。

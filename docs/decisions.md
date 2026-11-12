@@ -2046,3 +2046,9 @@ ACKだけを変更する案はnomoreでも通常出力がMoreで停止するた�
 - `:set`の失敗はそれまでの設定と照会を保持し、失敗した引数と残る区切りwhiteを含むNative診断を一度だけ報告して、後続の設定/barを止める。MessageLineの元byteと表示を維持した合流結果をExのErr投影にも返し、Engineの失敗処理で所有を失わないようにする。
 - bar後のerrorと未設定termcodeの照会はredirへ追加改行を出すが、実端末ではその分の空行を増やさない。追加改行をMessageLine.bytesへ、実表示をdisplayへ別々に保持する。非同期option展開から同じsetへ戻る場合はbar境界と区別する。finish_option_expansionのerrorも同期Exと同じ出力画面有効化へ進める。
 - スクリプトのsilent!実行に付くfile/line診断は元14観測へ全文保持した。永続差分テストはtry/catchの元v:exceptionとNative raw JSONを保持し、catch内で診断本文をechoして照会と全診断byteを照合する。実Mainのfile/lineなし診断画面を独立PTYで確認する。診断本文や既存コーパスを切り落として一致扱いにしない。
+
+### option<の復元先とNative観測モード（2026-11-12）
+
+- 宣言済みoptionの`<`は現在のGlobal値を指定先へコピーする。`&`の既定値とは区別し、既存OptionTarget/型付き値を使う。Boolのno/inv接頭辞は復元値を反転せず、他の型の接頭辞や不正suffixはNativeのE474/E488で拒否する。
+- binary/report等で既にsetlocal/setglobal入口が動いているため、設計の古い入口未追加の一文を現在の契約へ訂正した。M4の本格的なbuffer/window管理を追加済みとはしない。
+- NativeのExモードは非tty stdinでもsilent_modeとなり、do_set完了時に追加LFを出す。`:silent`や-eへ替えるだけでは消えない。新しい復元照会の全byteは通常モードの-S/--not-a-termで採り、実PTYのscoped連続照会でも確認する。元-es/-eの72全入力/Native値/例外/出力と24byte差は別観測へそのまま保持し、observer由来の出力をRustの対話表示へ追加しない。Rust側へExバッチモードを追加するときは別の出力契約として見直す。
