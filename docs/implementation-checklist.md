@@ -32,6 +32,7 @@
 
 - [x] workspaceと各crateの雛形
 - [ ] CIイメージでVim 8.2を固定
+- [x] 差分検証入口の参照同一性（Dockerfileの上流8.2.3995、patch範囲1-3995と4保存byte対照をpreflightで要求。Ubuntu修正版の拒否/上流版の成功と、誤ったINT_MAX制限を検出する先行red→35置換unit/全2001Rustを検証。上流版の18全状態/実保存が一致。実CI実行と基準版の全CI再検証は別項目のまま）
 - [ ] 毎コミットの `cargo test` をCIで実行
 - [x] 既知の差異リストのファイルを用意
 

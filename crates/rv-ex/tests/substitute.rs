@@ -395,3 +395,22 @@ fn ending_confirmation_clamps_the_virtual_match_cursor_only_after_the_answer() {
     assert_eq!(e.cursor(), (1, 0));
     assert_eq!(e.buffer().text(), "ab-\nc");
 }
+
+#[test]
+fn counts_crossing_the_signed_int_boundary_clip_at_eof() {
+    for (prefix, expected) in [
+        ("s/a/X/", "X a\nX a\nX a\nend"),
+        ("2s/a/X/", "a a\nX a\nX a\nend"),
+        ("1,2s/a/X/", "a a\nX a\nX a\nend"),
+    ] {
+        for flags in ["", "e"] {
+            for count in [2147483646_u64, 2147483647, 2147483648] {
+                let mut e = editor("a a\na a\na a\nend");
+                e.execute_ex(&format!("{prefix}{flags} {count}"));
+                assert_eq!(e.buffer().text(), expected, "{prefix}{flags} {count}");
+                e.handle(Event::Key(Key::Char('u')));
+                assert_eq!(e.buffer().text(), "a a\na a\na a\nend");
+            }
+        }
+    }
+}

@@ -1216,3 +1216,6 @@ undolistの通常PTYで前置saveを二度行う条件は、二度目の保存�
 ### global printの表示とNormal復帰
 
 通常global printは開始時snapshotとcommand行を保持して各行を既存出力へ蓄積し、Moreで停止・継続・取消を扱う。:normal内部はNativeのmsg_scroll=FALSEに従い、通常printを非scrollの報告へ渡す。read/error/readonlyのACK所有は保つ。ACKから入ったcommandの間は本文復元を保留し、入力完了の再描画で完了echoを消す。printは既定の先頭非空白へ移動し、確認置換の仮想EOL cursorは候補表示中だけ保持して完了/取消時にNormal位置へ戻す。
+
+
+差分検証の基準はDockerfileがSHA固定する上流Vim 8.2.3995です。CI開始時にcheck-vim-reference.pyでpatch範囲1-3995と4保存byte対照を確認し、security patch付きの別挙動を同じoracleへ混ぜません。ローカルでは同じ版をPATHへ選びます。実行物のversion/SHAと診断を記録し、異なる実行物での成功は基準版の成功へ読み替えません。

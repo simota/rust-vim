@@ -2,7 +2,9 @@
 
 ## 現在
 
-置換の引用区切り・検索slotとglobal printを実装・検証（支持修正72ee9df、引用区切りは後続commit）: :s\/・\?・\&とr flagを受理し、last-used/実検索/置換の式を分離した。最新標準8gate・Rust2000件/失敗0/ignore0、Native状態比較465+963+126+480+969=3003件、実Main8+More3+read15=26条件がすべて一致。audit1166項目/errors=[]。支持部分は独立checkoutで8gate/1998RustとMore3も成功した。全goal active/PARTIAL、Native UB10・M3-M5/最新clone全CI/release性能/fuzzは未達。証跡/tmp/rust-vim-substitute-delimiters-395784c。
+基準Vimの参照同一性を修正中（基点fa3538b、未commit）: 件数制限はUbuntu修正版に固有で、固定上流3995では受理されることを2実行物で確認し、誤った置換制限候補を撤回した。productionの置換コードはHEADと同一。元112入力は未解決診断として全件保持し、上流版の正しい32bit境界/undoを新unitで固定。新preflightはUbuntu版を拒否し3995で4保存対照が成功。最終標準8gate/2001Rust成功。上流3995をPATHへ固定した91312（18保存/112診断）、88967（旧963/126/480）、4282（旧969/465/PTY26）を実行中。source/runtime/observerを固定し、全goal/M3-M5/最新clone全CI/性能/fuzzはactive/PARTIAL。証跡/tmp/rust-vim-substitute-count-fa3538b/canonical。
+
+置換の引用区切り・検索slotとglobal printを実装・検証（支持修正72ee9df、引用区切りfa3538b）: :s\/・\?・\&とr flagを受理し、last-used/実検索/置換の式を分離した。最新標準8gate・Rust2000件/失敗0/ignore0、Native状態比較465+963+126+480+969=3003件、実Main8+More3+read15=26条件がすべて一致。audit1166項目/errors=[]。支持部分は独立checkoutで8gate/1998RustとMore3も成功した。全goal active/PARTIAL、Native UB10・M3-M5/最新clone全CI/release性能/fuzzは未達。証跡/tmp/rust-vim-substitute-delimiters-395784c。
 
 生成入力からの外部ACKを実装・検証（395784cへcommit済み）: Coreの生成入力を先に確認し、再実行キーのsource/remap/silent/queue順序を保った。消費応答のみ幅通知を出す。Up/PageUpとEscapeの物理入力にも先行redを確認し、生成/物理/旧readerの判定を共有した。最新標準8gate/1994Rust・失敗0/ignore0、恒久ACK16と旧shell17/IO9/pipe9/pipe-input5/raw17/分割8の81PTY条件が成功。audit514項目/errors=[]。全goal active/PARTIAL。長いshell出力のscrollback/全入力源、Visual A mark残差、M3-M5と最新clone全CI/release性能/fuzzは未達。次はM3チェックリストの未完了要件と現在の証拠を照合して、通過条件に必要な残実装を選ぶ。証跡/tmp/rust-vim-generated-ack-ac349e0。
 
@@ -6033,3 +6035,46 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - 最終状態比較は465+963+126+480+969=3003件。本文/cursor/register/marks/optionsの元比較と保存byteを保持し、初回465の6差、旧480の24差、global969の8差を修正後の同入力で全件検証した。実Main8、More3、既存read15の26条件は全phase/全frame/cursor・元file/独立保存・終了/TTY復元まで一致。独立支持More3の再実行はこの26条件へ水増ししない。
 - audit.py/audit.jsonは1166照合/errors=[]。初回auditのKeyErrorは旧963のstate keyがnativeでなくvimであるschema読取を訂正したもの。失敗原本や入力/比較条件の変更ではない。元3の原JSONをgreenで上書きした過失は既述のとおりであり、baseline再現を原本の復元とは呼ばない。その他のred/誤仮説/観測修正の原本は保存した。
 - shell構文/git diff検査とobserver AST parseも最終確認する。新規人待ち/見直し依頼はない。CI/夜間/主要端末の既存人待ち以外は未実装として残す。M3全体や最新commitのclean clone全CI、release性能/fuzzは完了していない。次はチェックリストとNative UB10を照合してM3の残件を選ぶ。
+
+
+### 置換件数・再実行フラグの境界調査（基点fa3538b）
+
+- 前turnは72ee9df/fa3538bの2commitと全検証を完了したprogressである。最新作業treeは開始時clean、全goalはactive/PARTIAL。coding-exploreでNative UB10の意味を追い、元44入力の0–3/8–11/17/18がNative自身の非決定的な保存byteである記録とscripts/probe-substitute-bytes.pyを確認した。既知差異へ移さず未解決のまま保持する。
+- 次の対象はM3未完了:sの末尾件数。現実装とNative ex_cmds.c/ex_substituteの範囲/flags/countを読み、3range×件数0/2×e有無の12条件を事前予測/observer・Native・ex-driver SHAとcopy2実行物付きで比較した。71010は同handle terminal0、全状態・保存byteが一致。再実行の単独n/l/#・gn/nl/n#/&n/&l/&#/g#等12条件の76513も同handle terminal0。n/lはNativeでもE146、#は区切り文字であり、flagsだけという先入観で実装を変えない。
+- 同じ12件を前置に保ち、3range×4flags×負数/桁あふれ/余分文字/後続barの5形を追加した72条件を91282で実行中。観測中はsource/runtime/observerを変更せず、結果を/tmp/rust-vim-substitute-count-fa3538bへ保存する。初期2群は一致という予測hit。新72群はまだ未判定であり:s全体を閉じない。
+
+- 72件の91282は同handle terminal0、全件一致。続いてusizeとNative longの差を反証する2^63/usize::MAXの12条件を事前予測した35710は同handle terminal1、全12でNative E1510/本文不変に対しRootが末尾まで置換し、本文/cursor/marks/registersが異なった。予測hit。失敗原本signed-red.jsonl/logとbefore実行物は保存する。
+- 新unitは同じ12形へ後続barを付け、本文不変と件数診断を要求する。先行unit-redはexit101（本文Xへ変化）、parse::<usize>をparse::<isize>へ変更すると置換全35unitが成功した。入力はASCII数字のみなので負数castは起こらない。LinuxのNative longと同じ符号付き上限を既存エラーへ渡し、suppress_errorでもoverflowは拒否する。既にこの巨大件数で保存したfileへの自動修復はない。
+- 恒久observerは元72/再実行12/overflow12を保持し、後続barのoverflow12と第一行からの上限内対照4を加える112条件。各元全状態/元file比較、独立本文期待、observer exit/metaを保ち、CIへ登録する。coding-debugの原因は「usizeが符号付きlongの上限外を受理する」であり、同じ型のparseを置換実行/address/line_operationで検索した。今回の確証は置換件数に限る。他コマンドの数値境界はUNVERIFIEDであり、証明なしに一括変更しない。
+- 標準8gate/25920を実行中。最新Native実行前にgate完了とsource/runtime/observer SHA snapshotを完了まで待つ。112と旧置換群はまだ今回の候補で未実行。ユーザー指定の非目標や人待ちを増やさず、全goal/M3全体はPARTIAL。
+
+- 25920は同handle terminal0、標準8gate/2001Rust/失敗0/ignore0。validation snapshotはterminal0まで完了してから、6runtime・10observerとNative本体/versionのSHAと予測を固定した。Native bundle69717（新112→旧465→Main8）、34868（旧963→126→480）、28612（旧969→More3→read15）を起動し、source/runtime/observerは固定する。
+- 69717は同handle terminal1。新112の先頭108は全状態/元fileが一致したが、case108（LONG_MAX-1）はNativeがE1510で本文を保持し、「上限内なら置換する」という独立期待が外れた。この候補で全112成功とはしない。原log/先頭108JSONと事前observer source/runtimeを保存する。失敗case108は独立assertがJSON追記より先のため全文rowは欠測であり、原本として復元したことにしない。後続465/Main8はこのbundleでは未実行。旧2bundleはまだliveなので編集/rebuildしない。
+- 正確な境界は未確定。保存参照src/charset.c/getdigits_quotedはLONG_MAX/10-10以上のprefixを保守的にLONG_MAXへ飽和させるが、インストールされたVimはUbuntu security patch付きでE1510を出す。上流3995のgetdigits(atol)と実行物を同一ソースだと扱わない。次は旧bundle terminal回収後、保守的飽和閾値の直下/直上とsigned上限をNativeで独立採取し、112の元入力を保ったまま期待/実装を正す。1回の予測missであり、機構の仮説を診断中。isize修正だけを完成扱いしてcommitしない。
+
+- 継続turn開始時、34868/28612を同handleでpollしliveを確認したためsource/runtime/observerを固定した。待機中は既存observerを変更せず、tool内の独立Native -es呼出しで保存byte/診断を採取した。threshold-nativeの対照2は初期cursorを先頭へ動かさずE486になったため成功対照として無効。上流quotedの閾値仮説も支持されず、同仮説の編集は行わない。
+- gg0を明示したlimit-width-nativeは件数2/2^30/2147483646で置換し、2147483647以上でE1510/本文不変。line-limit-nativeの3開始行×4数値は2147483646までは各開始行から末尾へ置換し、2147483647は開始行に関わらず拒否した。「範囲末尾＋件数」依存の仮説はmissで、実測上は固定のINT_MAX未満が受理範囲である。long飽和/行範囲の2仮説を否定し、実行物と同一でない上流Cから決め打ちしない。
+- 28612は同handle terminal0。候補isizeの旧global969/More3/read15が全件一致した。34868は旧963を継続中。既存mapping_reference/現在driverで上記境界18全状態の独立診断27459を追加し、予測は受理6一致/拒否12差。既存observerのfileは編集せず、入力/予測とdriver SHAをint-limit-prediction.jsonへ事前固定した。全bundleがterminalになるまでRust/observerを変更しない。
+
+- 27459は同handle terminal0、18全状態を採取し受理6一致/拒否12差を確認した。拒否12の全Native errorはE1510、入力/元file比較も保持した。独立width/line採取と通常physical観測の両方で固定INT_MAX未満が受理される。最新候補はこの境界をまだ実装していない。検索でline_operationの件数もusize飽和として見つかったが、同じNative境界か未検証であるため今回の置換拒否だけから無断で変更しない。
+
+- 旧963は同じ34868のbundleで全件成功し、現在126→480を続行している。旧global969/More3/read15はterminal0回収済み。candidate963/969/More3/read15をcopy2でarchiveへ保存し、6runtime/10observerのSHA不変も確認した。これらはisize候補での結果であり、次のINT_MAX修正の最新結果とはしない。
+- 次の実装手順は確定した。34868のterminal回収後、置換countをusizeへ読み、count < i32::MAXを検査して既存の件数診断へ渡す。数値加算/range解決は変えない。境界2147483646の受理と2147483647の拒否を先行unitで固定し、signed上限の旧12を残す。observerの元112入力を保ち、Nativeが拒否する元case108–111の独立期待を実測の本文不変へ訂正し、新たに32bit境界24入力を追加する。元の失敗observer/log/sourceは保存したまま、独立期待不一致もrow保存後に失敗へ集約して欠測を防ぐ。比較field/保存byte/期限を減らさず最新候補で全検証する。
+
+- 4932は同handle terminal0。delete/yankの2147483646/2147483647/2147483648各3条件はNativeも全て受理し、Rootと全状態一致した。置換だけから他のcountへ共通上限を導入する案は反証された。
+- 重要な基準の矛盾を発見した。DockerfileはSHA固定した上流v8.2.3995をビルドするが、/usr/bin/vimはUbuntu2.36 security patch付きであり、E1510制限は上流3995のコードにない。reference-predictionを事前固定し、/usr/bin/vimと手元の3995実行物2本をcount2/2147483646/2147483647/2147483648の同じ保存操作で比較した。両3995は全数値で置換し、Ubuntu版だけがINT_MAX以上を拒否した。全version/SHA/保存byte/診断をreference-native.jsonへ保持した。これはUB10の非決定的byteとは別の、基準版・patch差である。
+- 作業指示は設計を正としCI基準をDockerfileで固定しているため、Ubuntu専用のINT_MAX拒否をそのまま実装すると要求を満たさない。先の「上限チェックへ直す」方針を撤回し、候補を完成/commitしない。34868が終わったら候補のsource/unit/CIを証跡へ保存し、誤った版にだけ合わせた変更を戻す。全112入力は診断として保持し、基準版の未定義な巨大long加算を決定的な期待へ変えない。通常の定義された件数の検証と、基準版を明示する再現方法を残す。これは通すための失敗削除ではなく、独立した2実行物と固定Dockerfileが既存oracleを否定したための訂正であり、元のred/unit/observerと失敗した候補を破棄しない。
+
+- 34868は同handle terminal0。候補isizeで旧963/126/480が全件成功し、全実行handleは回収済み。以後、拒否候補のdiff/unit/observerをrejected-candidate.patch/rejected-count-observer.pyと既存snapshotへ保存してから元の置換実装へ戻した。これは未検証コードを良いものとして残すのではなく、固定基準と矛盾する候補全体の撤回である。
+- 最終変更の対象を、正しい参照を選ぶpreflightと、32bit境界でEOFへ切り詰める基準版の回帰へ変更した。新unitは3range×e有無×2147483646/2147483647/2147483648の18形とundoを検証する。一時的なINT_MAX拒否でcanonical-unit-redがexit101/本文不変となり、元parseへ戻すと全35置換unitが成功した。元の誤oracle unit12入力は削除して通したのではなく、候補snapshotと元112診断へ全件保持している。既存HEADのテストは削除/変更しない。
+- check-vim-referenceはUbuntu実行物で版/保存byte対照2条件を拒否しexit1、PATHへ上流3995を選ぶと版と全4保存byteで成功した。新probe-substitute-counts.pyは元112のinitial/keysを維持し、全field/元file差を失敗へ集約する。元の仮説期待はprior_expectationとして版の不適合を明記し、原失敗observerも保持する。全row保存後に差を非0で報告し、診断をCI成功や置換全体の完了に混ぜない。
+
+- 元112のcase辞書（expectedを含む）をASTで生成して新probeと照合し、全件同一と確認した。単に入力を落として成功数へ変えない。新2scriptのAST、sh -n、git diff --checkも成功。canonical/gates.pyの1395で最終8gateを実行中であり、事前checkは未固定版を自動で無視/許容しない。
+
+- 最終標準1395は同handle terminal0、8gate/2001Rust/失敗0/ignore0。snapshotをterminal0まで完了後、11observer/helperと上流Native SHA/予測を事前固定した。debug/release本体はfa3538b検証時と同SHAで、4examplesはfeature構成等で異なるため同一本として過去証拠を流用しない。元production sourceもHEADと一致し、新Rust変更は正しい基準版の回帰unitだけである。
+- 上流3995をローカルな一時PATHで明示選択し、91312（preflight→18 physical状態/実保存→112診断）、88967（旧963/126/480）、4282（旧969/465/Main8/More3/read15）を実行中。通常の/usr/bin/vimや環境設定ファイルは変更せず、観測中のsource/runtime/observerも変更しない。CI全体を上流版で再実行したとは扱わない。
+
+- canonical/saved18は全18rowの全状態と独立本文/実保存byteが一致し、preflightのpatch範囲/4保存byteも成功した。新preflightのチェックリスト子項目のみ[x]とし、CI上の実行やM3:sの主項目は閉じない。112診断と旧3003/PTY26は同じ3bundleで継続中なので、その完走と最終監査/commitは未完了である。
+
+- 91312は同handle terminal0。上流preflight/4保存対照と18全状態/実保存は成功した。診断112は112全rowを保存し28差を残してexit1、wrapperはその終了を記録してterminal0で回収した。28差は超長数字12と第2アドレスからの2^63以上16であり、成功コーパスへ読み替えない。元case108–111も上流版では元の独立本文期待どおりである。先のUbuntu由来の拒否期待を製品へ入れなくてよかったことを直接確認した。
+- 6runtime/11observerのSHA不変を再確認。最終Rust2001/8gate、新参照checkのred→green、18保存と元112保持の検査を根拠に、参照同一性の変更をlocal commitする。productionコードはHEADと同じであり、旧3003/PTY26の追加canonical監査は88967/4282で進行中のまま明記する。全goal/最新clone全CI/性能/fuzzは未達、新規人待ち/見直し依頼なし。

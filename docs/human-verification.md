@@ -10,6 +10,8 @@
 
 代替検証: ローカルのVim 8.2で `sh scripts/ci.sh` が成功。ビルド・fmt・clippy・全テスト・pty smoke・差分3件を含む。DockerfileはVim v8.2.3995のソースをSHA-256で固定し、同じスクリプトを実行する。Docker上の結果はprogressに記録する。
 
+参照版の補足: 旧ローカル実行の/usr/bin/vimはUbuntu security patch付きだった。上流3995と件数境界が異なるため、現在はscripts/ci.shの先頭でcheck-vim-reference.pyがpatch範囲1-3995と保存byte対照を要求する。Dockerfileと同じSHAのソースからビルドしたvimをPATHへ選ぶ。Ubuntu版の過去の成功はその版での証拠として残し、上流版の全CI成功へ読み替えない。上流版での全CI再検証はローカルで行う残作業であり、新たな人待ち項目ではない。
+
 人の手順: GitHub ActionsのCIワークフローを実行し、docker buildとdocker runの成功、Vimバージョンと差分3件の成功をログで確認する。自動実行の確認には以後の各コミットで同じジョブが起動することも確認する。この作業ではpush・外部公開は行わない。
 
 主要端末の手動確認と夜間ファジングは、対応する実装とローカル検証が済んだ時点で追記する。

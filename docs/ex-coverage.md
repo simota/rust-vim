@@ -24,7 +24,7 @@
 
 | MVPコマンド | 既存の入口 | 次に必要な証拠 |
 | --- | --- | --- |
-| `:s` | differential-substitute.py / differential-replacement-history.py / differential-substitute-confirm.py | 前段で963/126/480成功。区切り・履歴の残件とNative UB10を解決し、全体を再検証 |
+| `:s` | differential-substitute.py / differential-replacement-history.py / differential-substitute-confirm.py | fa3538bで引用区切り465と旧963/126/480・実Main8が成功（Ubuntu修正版）。Dockerfileの上流3995との件数差を確認し参照preflightを追加。112件数入力は未解決診断として全件保持。Native UB10/基準版での全MVP再検証は未完了 |
 | `:earlier`, `:later`の時刻指定 | differential-ex-history-time.py | 数値/保存単位は下記で監査。時刻指定の最新再実行は未検証 |
 | `:undolist`の実端末表示 | pty-ex-history.py | 下記191状態は成功。実端末の一覧表示の最新検証は別契約として扱う |
 | `:set`全体 | differential-typed-options.py / differential-scoped-options.py / pty-ex.py | 下記322値袋と42実Ex状態が成功。未対応のtermcode照会等は残件として確認する |

@@ -1,6 +1,7 @@
 #!/bin/sh
 set -eu
 unset DISPLAY SESSION_MANAGER
+python3 scripts/check-vim-reference.py
 cargo build --workspace --all-features --locked
 cargo build -p rv-engine --example diff-driver --example mark-driver --example byte-motion-driver --locked
 cargo build -p rust-vim --example codec-driver --example byte-view-driver --example byte-regex-driver --locked
