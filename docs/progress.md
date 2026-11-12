@@ -2,7 +2,7 @@
 
 ## 現在
 
-基準Vimの参照同一性を修正中（基点fa3538b、未commit）: 件数制限はUbuntu修正版に固有で、固定上流3995では受理されることを2実行物で確認し、誤った置換制限候補を撤回した。productionの置換コードはHEADと同一。元112入力は未解決診断として全件保持し、上流版の正しい32bit境界/undoを新unitで固定。新preflightはUbuntu版を拒否し3995で4保存対照が成功。最終標準8gate/2001Rust成功。上流3995をPATHへ固定した91312（18保存/112診断）、88967（旧963/126/480）、4282（旧969/465/PTY26）を実行中。source/runtime/observerを固定し、全goal/M3-M5/最新clone全CI/性能/fuzzはactive/PARTIAL。証跡/tmp/rust-vim-substitute-count-fa3538b/canonical。
+確認終了後の仮想行末とCtrl-C診断を修正・検証（基点f4de1a9）: 上流3995の元480状態は全件一致し、終了cursor14/undo前位置10の元24差を修正した。新Main4の終了直後/後続query全frame/cursor・独立保存/TTYと、既存145の質問到達/保存/TTY・W10 30の元phase比較が成功。最終標準8gate/2002Rust/失敗0/ignore0、audit954項目/errors=[]。全processはterminal回収済み。Native UB10は上流でも非決定的かつASan範囲外read、112診断の28差とM3-M5/最新clone全CI/性能/fuzzは未達。全goal active/PARTIAL。証跡/tmp/rust-vim-confirm-canonical-f4de1a9/final。
 
 置換の引用区切り・検索slotとglobal printを実装・検証（支持修正72ee9df、引用区切りfa3538b）: :s\/・\?・\&とr flagを受理し、last-used/実検索/置換の式を分離した。最新標準8gate・Rust2000件/失敗0/ignore0、Native状態比較465+963+126+480+969=3003件、実Main8+More3+read15=26条件がすべて一致。audit1166項目/errors=[]。支持部分は独立checkoutで8gate/1998RustとMore3も成功した。全goal active/PARTIAL、Native UB10・M3-M5/最新clone全CI/release性能/fuzzは未達。証跡/tmp/rust-vim-substitute-delimiters-395784c。
 
@@ -6078,3 +6078,24 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 
 - 91312は同handle terminal0。上流preflight/4保存対照と18全状態/実保存は成功した。診断112は112全rowを保存し28差を残してexit1、wrapperはその終了を記録してterminal0で回収した。28差は超長数字12と第2アドレスからの2^63以上16であり、成功コーパスへ読み替えない。元case108–111も上流版では元の独立本文期待どおりである。先のUbuntu由来の拒否期待を製品へ入れなくてよかったことを直接確認した。
 - 6runtime/11observerのSHA不変を再確認。最終Rust2001/8gate、新参照checkのred→green、18保存と元112保持の検査を根拠に、参照同一性の変更をlocal commitする。productionコードはHEADと同じであり、旧3003/PTY26の追加canonical監査は88967/4282で進行中のまま明記する。全goal/最新clone全CI/性能/fuzzは未達、新規人待ち/見直し依頼なし。
+
+- 継続turn開始時の88967/4282は同handle pollでlive確認し、source/runtime/observerを固定した。前turnはf4de1a9のlocal commitでprogress。今回も既存44byte診断を上流3995で2回、observer/Native SHAと反復数を事前固定して73781で実行した。同handle terminal0（wrapper）で回収し、各診断は差を残してexit1、44row全てを別名archiveへ保持した。既存target結果も上書き前に保存した。Native UB10をUbuntu版だけの問題として消してはいけないことを直接確認する検査であり、通るまでのretryではない。
+
+- 上流版44診断の2回ともcase0–3/8–11/17/18の同じ10差が残り、Native保存byteはその全10で反復間に変わった。34件の一致は維持するが全44成功とはしない。73781の各原log/JSON/exitはcanonical/byte44-{0,1}へ保存済み。
+- 既存ASan3995実行物を事前SHA/予測付きでcase0（kを%s/K/X/gi）へ使うとexit-6、heap-buffer-overflow/READ1をutf_ptr2char(mbyte.c:1788)→find_match_text(regexp_nfa.c:5673)で検出した。byte-asan-stderr.log/json/source.jsonへ保持する。未定義なメモリ内容をRootの期待値へ模倣せず、Native UB10の残件を維持する。参照版の変更や例外登録で無理に一致へ変えない。
+
+- 88967は同handle terminal1。上流963/126は全件成功し、480の24差を原JSON/log付きで回収した。4282は同handle terminal0、上流969/465とMain8/More3/read15の26条件が全件一致。全processは回収済みで、source編集前に停止を確認した。
+- 24差はcursor単独とundo後の前位置mark（'と`）である。初期の準備assertで「全24がcursor単独」とした仮説が失敗したため、原JSONを読み、後続undoが前位置を保存する10条件を識別した。準備のassertであってRust/Nativeの実行失敗ではなく、この時点ではsourceを編集していない。本文/register/options/操作・変更markは一致していた。
+- 別timerで通常モードn、q/Escape/Ctrl-Cは[1,3]、yqは[2,2]を確認した。既存unit2件の元入力/検証数を保ち期待をこの位置へ戻すと、先行unit-redがexit101。finish_substituteのclamp1行を除去すると、置換35/確認16の51unitが成功した。clamp追加前の既存確認unitの名前/期待も元の仮想列へ戻した。旧480入力/field/閾値は不変であり、次の検証で元24が直ることを要求する。
+
+- 最初の標準44257は同handle terminal0、8gate/2001Rust成功。その後、新Main4を追加して確認終了直後の全frame/cursorを比較した。14409はterminal1、q/Escapeは成功したがCtrl-CはNativeのInterruptedに対しRootが空footer。cursorは両者[2,0]だった。raw/全frame/保存/TTY原本をmain4-smokeへ保持する。
+- Ctrl-C診断の追加unitはexit101/None対Some(Interrupted)。cancel_substitute_confirmationでfinish後にmessageを設定するとunitが成功し、Main4の58027は文字が全一致するようになったがcursorがNative[2,0]対Root[11,23]でterminal1。これは同じ結果へのretryではなく、footer欠落を直した後の別の意味付けの差である。原本main4-interruptを保持した。
+- 既存Engineのreport_text_cursor_messageとmessage_keeps_text_cursorを読み、同unitへ本文cursor保持のassertを追加してexit101を確認した。直接message代入を既存報告APIへ置き換えると置換35/確認17の52unitが成功し、Source/runtimeを事前copy2/SHA固定後の50703/Main4は同handle terminal0。q/Escape/Ctrl-C/yqの全終了後frame/cursor・後続query frame・独立保存byte・exit0/TTY復元が一致した。質問frameは到達証跡として保存するが、その全等値を検証したとはしない。
+- 新Main4は既存145の質問到達/保存/TTYと検証範囲を区別し、CIへ追加した。元の質問/保存条件や期限は変更していない。最終新構成の標準8gate、元480、既存Main145をこの後実行する。前の2001/8gateをInterrupted追加後の結果へ流用しない。
+
+- Interruptedの追加を含む最終標準42027は同handle terminal0、8gate/2002Rust/失敗0/ignore0。final/validation snapshotはterminal0まで待ってから使用し、7observer/helperと上流NativeのSHA/version/予測を事前固定した。元480の82317、既存145の8511、新Main4と既存W10 30の53551を実行中。Native観測中にsource/runtime/observerを編集・rebuildしない。
+- 新Main4の終了直後/後続queryの全frame比較は、既存145の質問到達/保存/TTY検証と別である。W10 30も既存のstatus行の扱いを含む全元比較をそのまま使い、今回弱めたり追加除外を設けたりしない。新メッセージ報告APIの影響を、同じ取消helperを使うreadonly経路でも確かめる。
+
+- 最終82317/8511/53551は全て同handle terminal0。元480の全状態/元fileが一致し、元24差が全て修正された。新Main4はq/Escape/Ctrl-C/yqの全終了後frame/cursorと後続query frame・独立保存/exit0/TTYが一致。既存145は元の質問到達/保存/exit/TTY、W10 30はstatus行を含む元の判定規則で全条件が一致した。計179PTY条件であり、Native/Root各processや途中phaseを別条件へ水増ししない。
+- final/audit.pyは954照合/errors=[]。全crates/Cargo、6runtime、7observer/helperと上流Native SHAを検証前後で一致させ、全480のcase/initial/keys/script/観測Escapeが原redと同一と直接照合した。全state/file、新Main4、145各2runのbinary SHA/保存/TTY、W10 30を元JSONと照合し、snapshot/原red/全失敗smokeを保持した。sh -n/git diff --checkも成功。今回の原redは準備誤assertとMain失敗も区別して記録し、成功で上書きしていない。
+- 実装は確認終了時のclamp1行の撤回と、実Ctrl-Cの取消に既存report_text_cursor_messageを追加したもの。Viewへ特別な文字列判定や新しい状態を増やしていない。新しい検証済み子項目だけ[x]とし、:s/置換文字列・ファイルMVP/M3全体は開いたまま。新規人待ち/見直し依頼なし。次はM3の残件を固定上流版の証拠と照合し、Nativeの未定義な結果を模倣せず、依存しない未実装項目を進める。

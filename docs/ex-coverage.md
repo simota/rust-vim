@@ -95,3 +95,10 @@ mappingの各5件はfixtureのcommand metadataを分類し、生成コードも�
 q/wqの保存・終了と前段3338状態については既存証跡を参照し、前段のfinal-source870が今回実行前の全sourceと同SHA、q/wqを実行したCLIも今回と同SHAであることを直接確認した。記録するのは基本コーパス下限の完了であり、全Vim挙動やMVP通過条件の完了ではない。Native UB10、置換/設定/外部コマンド等の残件は引き続き保持する。
 
 証跡は`/tmp/rust-vim-ex-remaining-37360a4/`。undolist/scoped/substituteとshellの全観測を保存した。typed option322とfile/line514は従来scriptが全観測JSONを保存しないため、成功ログ・実行source・fixture生成値の契約として扱い、全JSONを保存したとはしない。補助auditの初回はsubstituteのNative欄がnativeではなくvimというschemaの違いで停止し、元結果を変えずschemaに合わせて再監査した。Rust/CI/test sourceは今回変更していない。
+
+
+## 上流3995への参照固定後の確認置換
+
+基点f4de1a9で上流3995の旧963/126/969/引用区切り465とPTY26は成功したが、確認480には終了cursor14・undo後の前位置mark10の24差があった。終了時のclampはUbuntu修正版に合わせたものだった。独立timerのq/Escape/Ctrl-C/yqを根拠に仮想EOLを保持し、Typed Ctrl-CのInterruptedは既存の本文cursor報告APIへ渡す。
+
+修正後の同じ480入力/全state/file比較は全件一致した。新Main4は終了直後と後続queryの全24行/cursor・独立保存/終了/TTY、既存145は質問到達/保存/TTY、W10 30は既存の全phase比較が一致した。Rust2002件/標準8gate、最終audit954項目/errors=[]。証跡は/tmp/rust-vim-confirm-canonical-f4de1a9/final。先の2523状態は修正前の上流結果であり、全3003を最終実行物で再実行したとはしない。Native UB10、112件数診断の28差、全MVP/最新clone全CI/性能/fuzzの残件は維持する。

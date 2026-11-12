@@ -94,10 +94,10 @@ fn last_limits_operation_marks_and_confirmed_rows_update_change_mark() {
 }
 
 #[test]
-fn quitting_at_a_line_end_restores_a_normal_cursor_column() {
+fn quitting_at_a_line_end_preserves_the_confirmation_column() {
     let mut e = editor("ab\nc");
     input(&mut e, ":%s/$/-/gc\rq");
-    assert_eq!(e.cursor(), (0, 1));
+    assert_eq!(e.cursor(), (0, 2));
 }
 #[test]
 fn inserted_prefix_lines_keep_context_marks_on_the_first_part() {
@@ -208,4 +208,15 @@ fn repeat_aliases_reject_bang_without_changing_text_or_saved_flags() {
         assert_eq!(e.buffer().text(), "Zx", "{alias}");
         assert!(e.message().is_some());
     }
+}
+
+#[test]
+fn interrupting_a_confirmation_keeps_the_interrupted_diagnostic() {
+    let mut e = editor("ab\nc");
+    input(&mut e, ":%s/$/-/gc\r\x03");
+    assert_eq!(e.buffer().text(), "ab\nc");
+    assert_eq!(e.cursor(), (0, 2));
+    assert!(!e.substitution_is_waiting());
+    assert_eq!(e.message(), Some("Interrupted"));
+    assert!(e.message_keeps_text_cursor());
 }

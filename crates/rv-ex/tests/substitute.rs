@@ -378,13 +378,13 @@ fn global_print_positions_the_cursor_before_the_next_substitution_saves_context(
 }
 
 #[test]
-fn ending_confirmation_clamps_the_virtual_match_cursor_only_after_the_answer() {
+fn ending_confirmation_preserves_the_virtual_match_cursor_after_the_answer() {
     for answer in [Key::Char('q'), Key::Escape, Key::Char('\x03')] {
         let mut e = editor("ab\nc");
         e.execute_ex("%s/$/-/gc");
         assert_eq!(e.cursor(), (0, 2));
         e.handle(Event::Key(answer));
-        assert_eq!(e.cursor(), (0, 1), "{answer:?}");
+        assert_eq!(e.cursor(), (0, 2), "{answer:?}");
         assert_eq!(e.buffer().text(), "ab\nc");
     }
     let mut e = editor("ab\nc");
@@ -392,7 +392,7 @@ fn ending_confirmation_clamps_the_virtual_match_cursor_only_after_the_answer() {
     e.handle(Event::Key(Key::Char('y')));
     assert_eq!(e.cursor(), (1, 1));
     e.handle(Event::Key(Key::Char('q')));
-    assert_eq!(e.cursor(), (1, 0));
+    assert_eq!(e.cursor(), (1, 1));
     assert_eq!(e.buffer().text(), "ab-\nc");
 }
 
