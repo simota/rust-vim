@@ -19,26 +19,33 @@ pub(super) fn lookup(
     }
 }
 pub(super) fn resolve(editor: &mut Editor, range: &RangeSpec<'_>) -> Result<ResolvedRange, String> {
-    resolve_with_mode(editor, range, false, None)
+    resolve_with_mode(editor, range, false, None, false)
 }
 pub(super) fn resolve_jump(
     editor: &mut Editor,
     range: &RangeSpec<'_>,
 ) -> Result<ResolvedRange, String> {
-    resolve_with_mode(editor, range, true, None)
+    resolve_with_mode(editor, range, true, None, true)
 }
 pub(super) fn resolve_validation(
     editor: &mut Editor,
     range: &RangeSpec<'_>,
     command: &crate::CommandDef,
 ) -> Result<ResolvedRange, String> {
-    resolve_with_mode(editor, range, true, Some(command))
+    resolve_with_mode(editor, range, true, Some(command), true)
+}
+pub(super) fn resolve_file_error(
+    editor: &mut Editor,
+    range: &RangeSpec<'_>,
+) -> Result<ResolvedRange, String> {
+    resolve_with_mode(editor, range, false, None, true)
 }
 fn resolve_with_mode(
     editor: &mut Editor,
     range: &RangeSpec<'_>,
     jump: bool,
     validation: Option<&crate::CommandDef>,
+    messages: bool,
 ) -> Result<ResolvedRange, String> {
     let mut current = editor.ex_current_line();
     let inherited_context = current <= 0;
@@ -53,7 +60,7 @@ fn resolve_with_mode(
             }
         }
         let result = match &address.base {
-            AddressBase::Search { pattern, forward } if jump => editor
+            AddressBase::Search { pattern, forward } if messages => editor
                 .search_address_with_messages(
                     &rv_engine::normalize_search_pattern(pattern, *forward),
                     *forward,
@@ -62,7 +69,7 @@ fn resolve_with_mode(
             _ => lookup(editor, &address.base, current.max(0) as usize),
         }
         .map_err(|error| {
-            if (jump || inherited_context)
+            if (messages || inherited_context)
                 && error == "検索パターンが見つかりません"
                 && let crate::AddressBase::Search { pattern, .. } = &address.base
             {
@@ -79,7 +86,7 @@ fn resolve_with_mode(
         crate::range::resolve_validation_addresses(range, &mut current, last, &mut lookup)
     } else if jump {
         crate::range::resolve_jump_addresses(range, &mut current, last, &mut lookup)
-    } else if inherited_context {
+    } else if inherited_context || messages {
         crate::range::resolve_context_addresses(range, &mut current, last, true, &mut lookup)
     } else {
         let mut unsigned = current as usize;

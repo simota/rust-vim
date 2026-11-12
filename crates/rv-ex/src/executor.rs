@@ -144,44 +144,18 @@ impl Executor {
             };
             let name = command.command.name;
             let original_arguments = command.arguments;
-            let file_options = if matches!(name, "read" | "write" | "wq" | "edit") {
-                let (options, argument) = file_options::parse(command.arguments)?;
-                command.arguments = argument;
-                options
-            } else {
-                rv_engine::FileIoOptions::default()
-            };
             if crate::preliminary_command(input) != Some(name) {
                 crate::address::resolve(editor, &command.range)?;
                 return Err("未対応のExコマンドです".into());
             }
-            if command.force && !command.command.accepts_bang() {
+            if (command.force && !command.command.accepts_bang())
+                || (command.range != RangeSpec::Default && !command.command.accepts_range())
+            {
                 // 番地の検索/semicolonは先行するが、最終的な範囲境界検証はbang拒否より後。
                 let prepared =
                     crate::address::resolve_validation(editor, &command.range, command.command);
-                let wrap = editor
-                    .message()
-                    .filter(|message| message.starts_with("search hit "))
-                    .map(str::to_owned);
-                let mut prefix = wrap.into_iter().collect::<Vec<_>>();
                 let error = match prepared {
-                    Err(error) => {
-                        if error.starts_with("E486:")
-                            && editor.option("wrapscan")
-                                == Some(&rv_engine::OptionValue::Bool(true))
-                        {
-                            prefix.push(if editor.search_forward() {
-                                "search hit BOTTOM, continuing at TOP".to_owned()
-                            } else {
-                                "search hit TOP, continuing at BOTTOM".to_owned()
-                            });
-                        }
-                        if error == "マークがありません" {
-                            "E20: Mark not set".to_owned()
-                        } else {
-                            error
-                        }
-                    }
+                    Err(error) => error,
                     _ if command.range != RangeSpec::Default
                         && !command.command.accepts_range() =>
                     {
@@ -189,18 +163,36 @@ impl Executor {
                     }
                     _ => "E477: No ! allowed".to_owned(),
                 };
-                let mut bytes = prefix.join("\n").into_bytes();
-                if !bytes.is_empty() {
-                    bytes.push(b'\n');
-                }
-                bytes.extend_from_slice(error.as_bytes());
-                messages.push(rv_engine::MessageLine::new(bytes, error));
-                editor.report_text_cursor_message_lines(messages.clone());
-                return Err(editor
-                    .message()
-                    .expect("command validation error")
-                    .to_owned());
+                return Err(report_command_error(editor, &mut messages, error));
             }
+            let file_options = if matches!(name, "read" | "write" | "wq" | "edit") {
+                match file_options::parse(command.arguments) {
+                    Ok((options, argument)) => {
+                        command.arguments = argument;
+                        options
+                    }
+                    Err(_) => {
+                        // ++の解析は純粋。失敗報告より先に番地の効果と境界を確定する。
+                        let range = if matches!(name, "write" | "wq")
+                            && command.range == RangeSpec::Default
+                        {
+                            &RangeSpec::Whole
+                        } else {
+                            &command.range
+                        };
+                        let error = if name == "edit" {
+                            "E474: Invalid argument".to_owned()
+                        } else {
+                            crate::address::resolve_file_error(editor, range)
+                                .err()
+                                .unwrap_or_else(|| "E474: Invalid argument".to_owned())
+                        };
+                        return Err(report_command_error(editor, &mut messages, error));
+                    }
+                }
+            } else {
+                rv_engine::FileIoOptions::default()
+            };
             if !matches!(
                 name,
                 "read"
@@ -610,6 +602,46 @@ impl Executor {
             return Ok(effects);
         }
     }
+}
+
+fn report_command_error(
+    editor: &mut Editor,
+    messages: &mut Vec<rv_engine::MessageLine>,
+    error: String,
+) -> String {
+    let wrap = editor
+        .message()
+        .filter(|message| message.starts_with("search hit "))
+        .map(str::to_owned);
+    let mut prefix = wrap.into_iter().collect::<Vec<_>>();
+    if error.starts_with("E486:")
+        && editor.option("wrapscan") == Some(&rv_engine::OptionValue::Bool(true))
+    {
+        prefix.push(
+            if editor.search_forward() {
+                "search hit BOTTOM, continuing at TOP"
+            } else {
+                "search hit TOP, continuing at BOTTOM"
+            }
+            .to_owned(),
+        );
+    }
+    let error = match error.as_str() {
+        "マークがありません" => "E20: Mark not set".to_owned(),
+        "行番号が範囲外です" => "E16: Invalid range".to_owned(),
+        _ => error,
+    };
+    let mut bytes = prefix.join("\n").into_bytes();
+    if !bytes.is_empty() {
+        bytes.push(b'\n');
+    }
+    bytes.extend_from_slice(error.as_bytes());
+    messages.push(rv_engine::MessageLine::new(bytes, error));
+    editor.report_text_cursor_message_lines(messages.clone());
+    editor
+        .message()
+        .expect("command validation error")
+        .to_owned()
 }
 
 enum Filename {

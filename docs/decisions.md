@@ -2059,3 +2059,9 @@ ACKだけを変更する案はnomoreでも通常出力がMoreで停止するた�
 - 範囲構文の評価と境界検証を区別する。数値・semicolonは評価するが、最終負数/行末超過はbang拒否より後。ADDR_NONEは検索/markを評価せずE481、undoのADDR_OTHERも検索/markを評価せずE16とする。行番地で検索失敗/未設定markならE486/E20が先行する。通常range解決の規則は変更しない。
 - 検索wrapのbyteはredirに残るが、失敗時の端末は最終エラー行で上書きする。MessageLineのbytesへ記録を保持し、displayは最終行へ投影する。先行するset照会は別行として保持する。
 - Sourcing時のappend_commandとcwd差を含む初回380は別観測として全文保持した。恒久比較は既存timer observerの省略可能capture_messagesを使って物理打鍵を採り、Rootも同じcwd・実file・キーで実行する。全byteと43register/71mark等を比較し、%や診断の一部を除外しない。observer既定falseの元契約は保つ。
+
+### bangなしNoRangeとfile option失敗の優先順位（2026-11-12）
+
+- CommandDefのNoRange拒否はbangの有無にかかわらず行い、file optionやhandlerの前にE481で止める。検索/markを受け付けない領域はlookupを実行せず、数値/semicolonの先行効果は維持する。先行queryと診断のbyte/表示は共通report helperで保持する。
+- ++解析は純粋なので、有効な値の既存I/O経路は維持する。解析失敗時はエラー報告を遅らせ、read/write/wqの番地評価・境界・検索/markエラーを先行させる。これらが成功したときだけE474を報告し、I/O要求や途中の++bin等の適用を行わない。
+- この失敗経路では、既存のsigned resolverで全番地を読んだ後に境界を検査する。途中の99より後続の検索E486/mark E20が先行し、99;ではcursorを実行中bufferの最終行へ切り詰めてからlookupする。元8の反例と1190成功後の追加8を保持し、通常のunsigned範囲解決をこの修正で一律変更しない。

@@ -21,11 +21,13 @@ cases += [('error-same',[],'set sw? badoption=x'),('error-bar',[],'set sw? | set
 cases += [('restore-number',['setglobal nu','setlocal nonu'],'setlocal nu< | set nu?'),('restore-global-number',['setglobal nu','setlocal nonu'],'setglobal nu< | set nu?'),('restore-width',['setglobal sw=3','setlocal sw=7'],'setlocal sw< | set sw?'),('restore-prefix',['setglobal nu','setlocal nonu'],'setlocal invnu< | set nu?'),('restore-diagnostic',['setglobal sw=3','setlocal sw=7'],'set sw? | setlocal sw<bad | set nu'),('restore-scoped-queries',['setglobal sw=3','setlocal sw=7'],'setlocal sw< | setlocal sw? | setglobal sw?')]
 cases += [('bang-line',[],'delete!'),('bang-range',[],'99delete!'),('bang-lookup',[],'/missing/delete!'),('bang-bar',[],'set sw? | delete! | set nu')]
 cases += [('bang-forward-wrap',[],'/abcdef/delete!'),('bang-backward-wrap',[],'?next?delete!')]
+cases += [('range-set',[],'1set nu'),('range-edit-options',[],'99edit ++ff=bad missing'),('file-range-options',[],'99read ++ff=bad missing'),('file-lookup-options',[],'/missing/read ++ff=bad missing'),('file-query-options',[],'set sw? | read ++ff=bad missing | set nu'),('file-wrap-options',[],'/abcdef/read ++ff=bad missing')]
+cases += [('file-compound-lookup',[],'99;/missing/read ++ff=bad missing'),('file-compound-mark',[],"99,'aread ++ff=bad missing")]
 output=Path(os.environ.get('RV_OPTION_OUTPUT_OBSERVATIONS','target/option-output-pty.json'));rows=[]
 for name,commands,query in cases:
     prelude=b''.join((':'+command+'\r').encode() for command in commands)
     case=(name,original,prelude,(':'+query+'\r').encode(),False)
-    def ready(screen):return any('shiftwidth=' in row or 'number' in row or 'noignorecase' in row or 'E477:' in row or 'E486:' in row or 'E518:' in row or 'E521:' in row or 'E846:' in row or 'shell=' in row or 'shellcmdflag=' in row or ('CUSTOM' in row and '   ' in row) or '-- More --' in row for row in screen['rows'])
+    def ready(screen):return any('shiftwidth=' in row or 'number' in row or 'noignorecase' in row or 'E20:' in row or 'E481:' in row or 'E16:' in row or 'E474:' in row or 'E477:' in row or 'E486:' in row or 'E518:' in row or 'E521:' in row or 'E846:' in row or 'shell=' in row or 'shellcmdflag=' in row or ('CUSTOM' in row and '   ' in row) or '-- More --' in row for row in screen['rows'])
     def finish(screen):return b'q' if '-- More --' in screen['rows'][-1] else (b'\r' if 'Press ENTER' in screen['rows'][-1] else b'')
     following=([b'G'] if name in ['many-finish','many-bar-finish','bar-many-finish','bar-many-tail-finish'] else [])+[finish,b'\x0c']
     native=report.observe(case,b'',True,following=following,ready=ready)
@@ -35,4 +37,4 @@ for name,commands,query in cases:
     expected=original
     for value in [native,rust]:assert bytes(value['source'])==original and bytes(value['saved'])==expected and value['exit']==0 and value['restored']
     print(name,differences,flush=True)
-assert len(rows)==54 and not any(row['differences'] for row in rows)
+assert len(rows)==62 and not any(row['differences'] for row in rows)
