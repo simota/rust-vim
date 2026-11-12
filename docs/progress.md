@@ -2,6 +2,16 @@
 
 ## 現在
 
+逆順wqの別名保存後の終了拒否を実装・検証（基点245593b）。成功write報告を質問の後へ残し、変更済み元bufferのE37/E162を表示する。新Core1/関連36、最新標準8gate/2097Rust・失敗0/ignore0、最新全8実行物の元15+別fixture15の30PTYと元range81全状態/診断byte/独立fileが全一致。97540 terminal0、監査6946/errors=[]。恒久scripts/pty-reversed-wq.pyをCIへ追加しAST/bash構文確認済み。先行direct_saveの元5秒timeout（31.14秒）は原因未確定で保持し、同workspace/同実行物trace全2097成功・20通知最大0.108秒と区別。全process終了済み、作業範囲の基本子項目だけ完了。次は取消/古い通知・入力由来/Tab・wqの実I/O失敗と任意形式/幅/属性。file MVP親/M3-M5/最新clone全CI/性能/fuzzは未達、全goal active/PARTIAL。新規人待ち/判断見直し依頼なし。証跡/tmp/rust-vim-reversed-wq-245593b。
+
+### 過去の中間状態（以下は当時の記録）
+
+逆順wqの別名保存後の終了拒否を修正。元15PTYの応答2差→0、新Core1/関連36成功。最新標準8gate/2097Rust・失敗0/ignore0成功（2862 terminal0）。最新全8実行物/source/helper/固定Native SHAをfinalへ固定し、97540で元wq15・portable別fixture15・元range81を最終比較中。terminal回収までsource/runtime/helper/observer変更・rebuild禁止。先行direct_saveの5秒timeout（31.14秒）は原因未確定で保持、同workspace/同実行物traceでは20通知が最大0.108秒で到達し全2097成功。原因解決とは扱わない。全goal active/PARTIAL。
+
+逆順wqの15実端末対を観測し、13一致/変更済みbufferを別名へwqするy/Yyの応答画面2差を再現。保存/終了/TTY/後続画面は全一致。Nativeは成功write報告+E37+E162、Rustは元日本語1診断。新1testを先行red後、成功write報告の履歴保持と終了拒否診断を修正。関連Core36成功、Main/ex-driverだけbuildし13597で同15を再比較中。terminal回収までsource/runtime/helper変更・rebuild禁止。最新全8gate/全8build後比較/監査/commitは未完了。全goal active/PARTIAL。
+
+前turnは245593bへbar継続修正をcommitし2096Rust/全8gate・81状態/20PTYを検証したためprogress。指示/progressを再読し、逆順wqの実端末経路を調査中。全source/8runtime/helper/固定Native SHAを/tmp/rust-vim-reversed-wq-245593bへ保存し、69049でwq/wq!/bar後続×y/n/Yy/Esc/CtrlCの15対を観測。terminal回収までsource/runtime/helper変更・rebuild禁止。保存/終了/TTYだけでなく質問・応答・後続画面も全保持する。全goal active/PARTIAL。
+
 逆順rangeのwrite後bar継続と確認背景/read ACKを実装・検証（基点0ae8a91）。最新標準8gate/2096Rust・失敗0/ignore0、最新全8実行物で恒久81状態/診断byte/独立file・20PTYが全一致、30342同handle terminal0。追加監査20398/errors=[]。元1510状態/旧176PTYは幅/メッセージ行数追加前の候補で全成功し、最新実行物で再実行したとは扱わない。元長fixture81の14→1→0差と全Native oracleを保持。物理Tab補完/literal Ctrl-V Tabは各15観測中6差、direct_saveの既存5秒timeoutは原因未確定の残件として保持（同実行物診断3成功/2.56秒・最新workspace成功と区別）。全process終了済み。次はwq・取消/古い通知・入力由来とTab、任意形式/幅/属性。file MVP親/M3-M5/最新clone全CI/性能/fuzzは未達、全goal active/PARTIAL。新規人待ち/判断見直し依頼なし。証跡/tmp/rust-vim-write-tail-0ae8a91。
 
 ### 過去の中間状態（以下は当時の記録）
@@ -6553,3 +6563,30 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - 元1510/旧176PTYは直前の候補で全成功。最新との差はsavingの幅処理、message_rows保持とCR列判定、新2test、clippyの等価method化であり、1510/176を最新実行物の成功へ付け替えない。全8gateと最終81/20PTYは最新実行物で実施済み。CI全体の最新clone実行は未実施。
 - direct_saveは最新workspace再実行で成功したが、元5秒timeoutの根本原因は未確定。元同実行物strace全3test/2.56秒成功と別feature単独3test/20.32秒成功を別記録で保持。テスト/並列/期限/障害注入段階は変更していない。
 - この範囲の継続子項目だけ完了へ反映。Tab入力・wq・取消/古い通知・normal/macro/source由来・任意形式/幅/属性、file MVP親/M3-M5/最終clone CI/性能/fuzzは未完了。新規人待ち/判断見直し依頼なし。identity設定済み、有効hookなし、config/hooksのSHA/mode不変をコミット直前にも確認する。
+
+
+### 逆順wqの終了と別名保存後の変更拒否
+
+- 前turnは245593bへbar継続をcommitし全8gate/2096Rust・81状態/20PTYを確認したためprogress。指示/progressを再読。coding-explore/debugとtoolboxで既存pty-save/global-read helperを調査。問いは「逆順wqの承認/拒否/再質問で保存と終了・bar停止・TTYがNativeと一致するか」。最初はwq/wq!/barの3command×y/n/Yy/Esc/CtrlC=15対を選ぶ。
+- baselineへsource/8runtimeコピーSHA/mode、helper/固定Native SHAと予測を保存。69049は同handle terminal1、Rustがper-cell escapeを挟むためrawのalpha部分文字列を待った起動readinessが10秒timeout。初回helper/log/空rowsをinitial-*へ保持し、画面decoderで同alphaを確認する条件へ直した。期限は10秒不変。元最初のNative一件はrow保存前にRustが失敗したため完全artifact未保存で、比較済みに数えない。
+- candidate2固定後96382は同handle terminal1、全15をprobe.json/red15.jsonへ保持。13一致、変更済みsourceから別名wqのy/Yyだけresponse画面差。全質問画面・終了判定・後続画面・元file/独立書込先・TTY復元は15一致。Nativeは質問に続く成功write報告/E37/E162、Rustは日本語単一診断でwrite報告もACK履歴から失う。Native ex_exit→do_write→check_changed_anyの実装を読み、保存成功と元bufferの未保存拒否が別段階であることを確認。
+- 新reversed_wq1はunit-red.logで0成功/1失敗。savingの未保存判定だけE37/E162へ変更し、rangeのdeferred failureでは成功済みWrite(quit=true)のreportを質問の後へ保持する。元q診断や保存状態/IOは変更しない。関連reverse23/continuation7/write_range5/new1=36test成功。Main/ex-driver build成功後fixedへsource/全8runtimeコピーを保存、他6は旧候補と区別。13597で同15/同Native oracleを再比較中。予測はresponse2差→0、期限/入力/比較fieldは同一。
+- wq全属性/失敗I/O/取消・古い通知・Tab/全入力由来、file MVP親/M3-M5/最新clone CI/性能/fuzzは未完了。人への質問・新規人待ち・外部送信はなし。
+
+- 13597は同handle terminal0、元15対が全field/元file/独立書込先/exit/TTY一致、fixed15.jsonへ保存。Native oracleを変えず応答2差→0。scripts/pty-reversed-wq.pyへ移植し、元source byte/選択範囲の独立書込期待値と、成功/未保存拒否/forceの独立終了期待値を追加。CIへ元reversed-range比較の直後に追加。AST/bash構文確認成功、58114で標準8gateを実行中。恒久移植後の実走/最新全8build後Nativeはまだ未実施。
+
+- 58114は同handle terminal1、fmt/clippy通過後direct_saveの元5秒SAVE-STAGE待ちがtimeout（2成功/1失敗・31.14秒）。最新全8gateとは扱わない。元失敗logを保存。同失敗の単純反復を避け、9236でworkspace全testを元引数/元並列/元期限のまま実行し、Cargo runnerでdirect_save実行物だけstraceを挟んだ診断を開始。trace対象の実パス/SHAを別metadataへ保存する。観測時点で空き341GB、MemAvailable58GB、swap使用2GB、load11.71を記録し、これだけで原因と断定しない。
+- gate開始後の恒久Python helperの差は例外時raw/file/TTYのfailure artifact保存だけ。gate-source hashに一致する旧helperを明示reconstructionとしてgates/helper-at-gate-reconstructed.pyへ保存。Rustはgate sourceから不変、恒久helper最終版は最新全build後のNative実走で別検証する。
+
+- 9236は同handle terminal0、診断workspace全test成功。対象は失敗時と同じdirect_save-9d1ac60889efcf27・引数なし・SHA2eb117254dbe9a939bf52ccb6a057799a6295beccbcd8c3c5344f13bcfde2270。初回集計はexecとSAVE-STAGEが別threadのため空列maxで失敗し、その後のgate起動も未実行でexit2（このtool失敗を成功へ数えない）。clone親子を辿る集計へ直すと全20通知がexecから最大0.107402秒で到達。trace-summary.jsonへ記録した。元31.14秒の失敗は非再現で、原因解決とは呼ばない。ソース/条件を変えないgates2で標準全8gateを一度実施し、再発時は単純反復せず残件化する。
+
+- 2862は同handle terminal0、gates2標準全8gate/2097Rust・失敗0/ignore0。full8build後finalへsource/8runtimeコピーmode/SHA・全helper/observer/固定Native SHAと予測を固定。97540で恒久wqの元15（元long fixture不変）、portable別temp15、元range81（前turnと同fixture）を最終比較中。CI全体/最新cloneは未実施。全process terminal回収までdocs以外を変更せず同handleで回収する。
+
+
+### wq基本経路の最終検証
+
+- 97540は同handle terminal0、最新全8gate/2097Rust後の固定8実行物で元wq15、portable別fixture15、元range81が全成功。元wq15はNative質問/応答/ACK/後続画面・元file/書込先・終了/TTYのoracleを保持して2差→0、portable15も独立した保存byte/範囲/終了期待値と全画面が一致。元range81は前turnの全Native状態/metadata/診断byte・元file/書込先を保持して全一致。
+- 84256は同handle terminal0、監査6946/errors=[]。baseline/candidate2/fixed/finalのsource/8runtimeコピーSHA/実行bit、最新runtime SHA/mode、最新gate source（docs除く）、恒久helper/observer/固定Native SHA、元wq15の2応答差と2→0の全oracle、別fixture15の独立期待値、元range81全field、全suite exitと2097Rust/8gate、初回readiness失敗/先行unit red/元保存timeout/trace20を確認。
+- 恒久helper移植後、元長fixtureと別tempfixtureから実行して証跡を保存した。CIへ追加しAST/bash構文成功。最新cloneでscripts/ci.sh全体を実行したとは扱わない。wqの実I/O失敗・取消/古い通知・任意形式/幅/属性/全入力由来、Tab差、file MVP親/M3-M5/全goalは未完了。
+- direct_saveの31.14秒失敗は保持し、trace20の全通知が0.108秒未満で届いたことを根本原因の説明へ代用しない。最新元条件workspace全testは成功。テスト/期限/並列/障害注入段階は変更なし。
+- 完了はこのwq基本子項目だけ。新規人待ち・見直し依頼・外部送信なし。コミット前にidentity/有効hookとconfig/hooks SHA/modeを読み取り確認する。

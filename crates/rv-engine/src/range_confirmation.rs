@@ -58,6 +58,11 @@ impl Editor {
 
     pub(super) fn show_deferred_range_error(&mut self) {
         if let Some(mut pending) = self.range_confirmation_deferred.take() {
+            if let Some(CompletionReport::Write { text, quit: true }) =
+                pending.completion_report.take()
+            {
+                pending.questions.push(text);
+            }
             if let Some(message) = self.message.as_ref() {
                 pending
                     .questions

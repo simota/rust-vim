@@ -105,3 +105,12 @@
 - ACK背景は元number値を保持し、readのACK解除は既存部分画面cacheを再利用、Ctrl-Lで全再描画する。Native observerのcapture_messagesと正常mode待ちの併用を修正し、既定生成script/stateはbyte同一を確認。
 - 最新標準8gate/2096Rust、最新全8実行物の恒久81状態/診断byte/独立fileとUI18/read位置2が全成功、監査20398/errors=[]。元1510/旧176PTYは幅修正前候補で全成功。保存障害注入の先行5秒timeoutは未確定残件として保持し、最新workspace成功や同実行物trace3成功で元失敗を消さない。
 - 物理Tab補完/literal Ctrl-V Tabは各15観測中6件で残存差を保持。wq・取消/古い通知・全入力由来・任意形式/幅/属性、file MVP親/M3-M5/全goalは未完了。
+
+
+## wqの基本終了と保存後の拒否
+
+- 対象は全文wq、変更済み部分wq!、変更済み別名wqと後続barの3command×y/n/Yy/Esc/Ctrl-C。元15実端末対では保存/終了/TTYは全一致し、別名保存後の未保存拒否だけ応答2差。Native ex_exit→do_write→check_changed_anyを照合し、成功保存と終了拒否を別段階として扱う。
+- savingは元bufferがmodifiedならE37/E162を返す。rangeのdeferred failureでは成功済みWrite(quit=true)報告を質問の後へ保持し、両診断を追加する。元q診断や保存状態/IO/quit判定/後続停止条件は変えない。新Core1は先行red後成功、関連36成功。
+- scripts/pty-reversed-wq.pyは元の質問/応答/ACK/後続画面を全保持し、独立した元file/範囲保存byte/終了/TTY期待値を比較する。初回raw ASCII readiness失敗は画面decoder条件へ直し、元10秒期限を保持。移植後は元fixture15と異なるtempfixture15を実走し、CIへ追加した。
+- 最新全8gate/2097Rust・最新全8実行物で30PTY/元range81が全一致、監査6946/errors=[]。先行direct_saveの既存5秒timeoutは保持し、同workspace/同実行物trace成功と最新標準検証成功で原因解決とは呼ばない。
+- 実I/O失敗・取消/古い通知・任意codec/幅/属性/全入力由来、Tab差、file MVP親/M3-M5/全goalは未完了。

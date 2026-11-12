@@ -390,7 +390,14 @@ impl Editor {
                     && self.buffers[pending.buffer].version() == pending.version
                 {
                     if !pending.force && self.is_modified() {
-                        self.message = Some("未保存の変更があります".into());
+                        let name = self
+                            .buffer_names
+                            .get(&pending.buffer)
+                            .map(|path| self.file_report_name(path))
+                            .unwrap_or_else(|| "[No Name]".into());
+                        self.message = Some(format!(
+                            "E37: No write since last change\nE162: No write since last change for buffer \"{name}\""
+                        ));
                         return self.finish_ex_io(request, false, Vec::new());
                     }
                     return self.finish_ex_io(request, true, vec![Effect::Quit]);
