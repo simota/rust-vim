@@ -997,7 +997,7 @@ impl Renderer {
             .buffer_id();
         let generation = (buffer, editor.buffer().version());
         let lines = editor.presentation_buffer().line_count();
-        if editor.filter_message_is_ephemeral()
+        if editor.filter_message_clears_on_line_change()
             && self
                 .rendered_lines
                 .is_some_and(|(previous, count)| previous == buffer && count != lines)

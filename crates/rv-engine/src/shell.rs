@@ -276,6 +276,7 @@ impl Editor {
                 .and_then(|pos| self.buffer().native_byte_column(pos))
                 .unwrap_or(0)
         });
+        self.filter_has_following_lines = lines.end < self.buffer().line_count();
         self.pending_shell.as_mut().expect("shell request").filter = Some(PendingFilter {
             buffer: self.windows[self.active_window].buffer,
             window: self.active_window,

@@ -2,6 +2,8 @@
 
 ## 現在
 
+末尾filterの行数変化後のfooterを実装・検証（基点ee572a3）: 新View1は先行red後成功、元View1の途中消去も保持。恒久Main7の全7field/独立保存byteが一致し、元4差を解消。前回の元3も全件一致。新7+元3/read5/旧filter80/Main62/edit15/range21/resize26/global15の234PTY、標準8gate/2057Rust・失敗0/ignore0、audit5342/errors=[]。全source/8runtime/observer/Native SHA不変、全process terminal回収済み。全goal active/PARTIAL。次は逆順rangeの対話確認を含むM3ファイルMVPの残要件。任意filter幅/長出力/resize混在、M3-M5/巨大数値28差/Native UB10/最新clone全CI/性能/fuzz未達。証跡/tmp/rust-vim-filter-footer-ee572a3/final。
+
 通常readの末尾追加報告を実装・検証（基点b9535eb）: 新Engine2で末尾保持/途中非保持を検証。新Main5の現在/先頭/末尾/複合番地/有効++が全7field/独立保存byte一致。旧read87状態・Main62/edit15/range21/resize26/globalread15を含む144PTY、標準8gate/2056Rust・失敗0/ignore0、audit6976/errors=[]。初案の報告readiness timeoutと途中挿入3回帰、元filter1表示差は失敗のまま保持し、成功へ集計しない。source/8runtime/observer/Native SHA不変、全process terminal回収済み。全goal active/PARTIAL。次は行数変化だけでfooterを消すView filter経路を回帰化・修正。M3-M5/巨大数値28差/Native UB10/最新clone全CI/性能/fuzz未達。証跡/tmp/rust-vim-file-report-b9535eb/final2。
 
 通常file/filterの番地評価を実装・検証（基点df814ae）: 元1198を保つ1510で全出力byte・43register/71mark/options/cursor/text/元file一致。通常/有効++の先行lookupと診断、非同期read/filterの数値範囲保持を新Ex3で検証。標準8gate/2054Rust・失敗0/ignore0、旧群を含む9513比較/旧150PTYが成功、audit21493/errors=[]。追加成功PTY3は1成功/2既存表示差（保存/cursor一致）、変更前binaryでも同7項目再現し失敗のまま保持。全source/8runtime/observer/Native SHA不変、全process terminal回収済み。全goal active/PARTIAL、次は通常read報告/filter command表示の保持。M3-M5/巨大数値28差/Native UB10/最新clone全CI/性能/fuzz未達。証跡/tmp/rust-vim-file-range-df814ae/final。
@@ -6384,3 +6386,14 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - 最終28360/49509/41913は全て同handle terminal0。新read5と旧Main62/edit15/range21/resize26/globalread15の144PTY、旧exread87全状態が全件成功。新5は初案body5の全input/Native全7fieldを保持し、独立保存byte・元file・終了0/TTY復元を照合した。元3はerror/readの2件が全7field一致、filterだけ元と同じpost/acknowledged/following差で内側exit1をoriginal3.exitへ保持。未修正filterを成功へ集計しない。
 - 98085は同handle terminal0、final2/auditは6976照合/errors=[]。before/candidate-read/final/body/final2のsource/8runtimeコピーのSHA/mode、最新source（docs除く）/8runtime/observer/helper/固定Native SHAとgate時source不変、初案unit/途中挿入unitのred・readiness timeout/3回帰の保持、元5 Native全7field/旧各corpus Native oracle、独立保存/元file/終了/TTYを監査した。全process terminal回収済み。
 - 完了は通常readの末尾追加と途中挿入における報告保持の子項目だけ。任意の形式/幅/空buffer/警告混在、filter表示・逆順range対話・その他の診断/長出力/resize、ファイルMVP/M3-M5/全goalは未完了。新規人待ち/見直し依頼なし。次は元filter-cachedの末尾置換表示とViewの行数変化抑止を検証する。
+
+### 末尾filterの行数変化後のfooter保持（基点ee572a3、作業中）
+
+- 前turnは通常read報告を実装・検証・ee572a3へcommitしたためprogress。作業指示/progressを再読し、残るfilter表示差を選んだ。恒久scripts/pty-filter-footer.pyに途中/末尾の増減・全体置換・行数不変・元非同期修飾の7条件を用意。source/8runtime/observer/helper/固定Native SHA・予測を/tmp/rust-vim-filter-footer-ee572a3へ固定し、93157は同handle terminal1で全7件を採取。途中増減2と末尾行数不変1は一致、末尾増減/全体置換/元非同期の4はpost/acknowledgedだけ不一致、全保存byte・元file・終了/TTYは正しかった。
+- Viewはfilter_message_is_ephemeralかつ描画前後の行数変化だけでfooterを消していた。新View1は実装前exit101。Engineがfilter開始時の後続既存行の有無を保持し、Viewは行数変化と後続既存行の両方があるときだけfooterを消す。元のephemeral識別とCtrl-L等の消去経路は保持。新View1/元1は成功。
+- 52998で標準8gateを実行中。最新最終Native/全回帰/監査/commitは未完了。filterの任意幅/長出力/resize混在・file/shell MVP親/M3-M5/全goalはactive/PARTIAL。
+- 52998は同handle terminal0、標準8gate/2057Rust・失敗0/ignore0。全build後source/8runtime(mode保持)/observer/helper/固定Native SHA・予測をfinalへ固定。6698（新footer7/元3/read5）、53006（旧filter report80）、70989（Main62/edit15）、43899（range21/resize26/globalread15）で最終比較中。新footer7は全件一致し、残る観測中はsource/runtime/observerの変更/rebuildをしない。
+
+- 最終6698/53006/70989/43899は全て同handle terminal0。footer7/元3/read5/filter80/Main62/edit15/range21/resize26/global15の234PTYは全件成功。新7は元red7の全input/Native全7fieldを保持し、元4のpost/acknowledged差を解消した。元3は前回のNative全7fieldを保持して全件成功し、失敗だったfilter-cachedも解消。途中置換のfooter消去、行数不変/末尾増減/全体置換/非同期:~、Ctrl-L、独立保存byte/元file/終了/TTYを検証した。
+- 18281は同handle terminal0、final/auditは5342照合/errors=[]。before/red/finalのsource/8runtimeコピーのSHA/modeと最新source（docs除く）/8runtime/observer/helper/固定Native SHA・gate時source不変、先行unit-redと元red7全差/前回元3の失敗の保持、旧各corpusのNative oracle、filter80の全parameter組合せと元configured/post/acknowledged契約・warning数・独立保存byte/元file/終了/TTYを照合。全process terminal回収済み。
+- 同原因はViewの行数変化によるfilter footer消去1箇所だけで、二つ目のephemeral判定は既に消去したgenerationの再表示抑止として保持した。損傷は表示に限られ、元red7でも保存byteはすべて正しかった。完了は検証した末尾/途中filterのfooter子項目だけ。任意幅/長出力/resize・readonly混在の全組合せ、逆順range対話・その他の診断、ファイル/shell MVP親/M3-M5/全goalは未完了。新規人待ち/見直し依頼なし。次は逆順rangeの対話確認を含むM3ファイル要件を進める。

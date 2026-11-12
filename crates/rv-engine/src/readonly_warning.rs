@@ -188,6 +188,9 @@ impl Editor {
                 .as_ref()
                 .is_some_and(|message| self.message.as_ref() == Some(message))
     }
+    pub fn filter_message_clears_on_line_change(&self) -> bool {
+        self.filter_message_is_ephemeral() && self.filter_has_following_lines
+    }
     pub fn message_keeps_text_cursor(&self) -> bool {
         self.pending_readonly.is_none()
             && (self
