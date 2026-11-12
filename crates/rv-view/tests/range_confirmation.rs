@@ -209,7 +209,7 @@ impl ExHandler for ReadAfterFirst {
         })?;
         for effect in &effects {
             if let Effect::LoadFile { request, .. } = effect {
-                editor.defer_ex_after_load(*request, String::new())?;
+                editor.defer_ex_after_load(*request, "".into())?;
             }
         }
         Ok(effects)

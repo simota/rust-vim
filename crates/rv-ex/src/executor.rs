@@ -1,5 +1,6 @@
 mod file_options;
 mod mapping;
+use rv_engine::ByteText;
 use std::path::PathBuf;
 
 use rv_engine::{Editor, Effect, ExHandler, FileCommand, RegisterName};
@@ -60,22 +61,67 @@ impl ExHandler for Executor {
         crate::options::accepts_quoted_tab(command)
     }
     fn execute(&self, editor: &mut Editor, input: &str) -> Result<Vec<Effect>, String> {
-        self.execute_resolved(editor, input, Vec::new())
+        self.execute_resolved(editor, &input.into(), Vec::new())
     }
 
+    fn execute_text(&self, editor: &mut Editor, input: &ByteText) -> Result<Vec<Effect>, String> {
+        self.execute_resolved(editor, input, Vec::new())
+    }
+    fn resume_option_text(
+        &self,
+        editor: &mut Editor,
+        input: &ByteText,
+        messages: Vec<rv_engine::MessageLine>,
+    ) -> Result<Vec<Effect>, String> {
+        self.execute_resolved_with_messages(editor, input, Vec::new(), messages, true)
+    }
+    fn resume_filenames_text(
+        &self,
+        editor: &mut Editor,
+        input: &ByteText,
+        paths: Vec<PathBuf>,
+    ) -> Result<Vec<Effect>, String> {
+        self.execute_resolved(editor, input, paths)
+    }
+    fn skip_filename_text(
+        &self,
+        editor: &mut Editor,
+        input: &ByteText,
+    ) -> Result<Vec<Effect>, String> {
+        let Some((_, remaining)) = parse_next(input.as_str()).map_err(|error| error.to_string())?
+        else {
+            return Ok(Vec::new());
+        };
+        self.execute_resolved(editor, &crate::text_part(input, remaining), Vec::new())
+    }
+    fn resume_filenames_warned_text(
+        &self,
+        editor: &mut Editor,
+        input: &ByteText,
+        paths: Vec<PathBuf>,
+    ) -> Result<(Vec<Effect>, rv_engine::ExWarningPolicy), String> {
+        let policy = match parse_next(input.as_str()).map_err(|error| error.to_string())? {
+            Some((command, _)) if command.command.name == "edit" => {
+                rv_engine::ExWarningPolicy::Continue
+            }
+            _ => rv_engine::ExWarningPolicy::Stop,
+        };
+        let effects = self.execute_resolved(editor, input, paths)?;
+        Ok((effects, policy))
+    }
     fn resume_range(
         &self,
         editor: &mut Editor,
         input: &str,
         messages: Vec<rv_engine::MessageLine>,
     ) -> Result<Vec<Effect>, String> {
-        self.execute_resolved_with_messages(editor, input, Vec::new(), messages, false)
+        self.execute_resolved_with_messages(editor, &input.into(), Vec::new(), messages, false)
     }
     fn skip_filename(&self, editor: &mut Editor, input: &str) -> Result<Vec<Effect>, String> {
         let Some((_, remaining)) = parse_next(input).map_err(|error| error.to_string())? else {
             return Ok(Vec::new());
         };
-        self.execute_resolved(editor, remaining, Vec::new())
+        self.execute_resolved(editor, &remaining.into(), Vec::new())
     }
 
     fn resume_option(
@@ -84,7 +130,7 @@ impl ExHandler for Executor {
         command: &str,
         messages: Vec<rv_engine::MessageLine>,
     ) -> Result<Vec<Effect>, String> {
-        self.execute_resolved_with_messages(editor, command, Vec::new(), messages, true)
+        self.execute_resolved_with_messages(editor, &command.into(), Vec::new(), messages, true)
     }
     fn resume_filenames_warned(
         &self,
@@ -98,7 +144,7 @@ impl ExHandler for Executor {
             }
             _ => rv_engine::ExWarningPolicy::Stop,
         };
-        let effects = self.execute_resolved(editor, input, paths)?;
+        let effects = self.execute_resolved(editor, &input.into(), paths)?;
         Ok((effects, policy))
     }
     fn resume_filenames(
@@ -107,7 +153,7 @@ impl ExHandler for Executor {
         input: &str,
         paths: Vec<PathBuf>,
     ) -> Result<Vec<Effect>, String> {
-        self.execute_resolved(editor, input, paths)
+        self.execute_resolved(editor, &input.into(), paths)
     }
 }
 
@@ -115,7 +161,7 @@ impl Executor {
     fn execute_resolved(
         &self,
         editor: &mut Editor,
-        input: &str,
+        source: &ByteText,
         resolved: Vec<PathBuf>,
     ) -> Result<Vec<Effect>, String> {
         let messages = editor
@@ -127,17 +173,17 @@ impl Executor {
                     |lines| lines.to_vec(),
                 )
             });
-        self.execute_resolved_with_messages(editor, input, resolved, messages, false)
+        self.execute_resolved_with_messages(editor, source, resolved, messages, false)
     }
     fn execute_resolved_with_messages(
         &self,
         editor: &mut Editor,
-        input: &str,
+        source: &ByteText,
         resolved: Vec<PathBuf>,
         mut messages: Vec<rv_engine::MessageLine>,
         mut continuing_set: bool,
     ) -> Result<Vec<Effect>, String> {
-        let mut input = input;
+        let mut input = source.as_str();
         let mut resolved = resolved;
         loop {
             let parsed = match parse_next(input) {
@@ -158,6 +204,12 @@ impl Executor {
                 return Ok(Vec::new());
             };
             let name = command.command.name;
+            if source.has_raw_bytes() && !matches!(name, "set" | "setlocal" | "setglobal") {
+                let end = input.len() - remaining.len();
+                if crate::text_part(source, &input[..end]).has_raw_bytes() {
+                    return Err("このEx引数の原バイト処理は未対応です".into());
+                }
+            }
             let original_arguments = command.arguments;
             if crate::preliminary_command(input) != Some(name) {
                 crate::address::resolve(editor, &command.range)?;
@@ -243,21 +295,21 @@ impl Executor {
             };
             // 非同期のファイル名継続は、解決済みの行番号を再利用する。
             let pending_input = if let Some(range) = file_range {
-                format!(
-                    "{},{}{}{} {}{}",
+                let mut pending = ByteText::from(format!(
+                    "{},{}{}{} ",
                     range.first,
                     range.last,
                     name,
-                    if command.force { "!" } else { "" },
-                    original_arguments,
-                    if remaining.is_empty() {
-                        String::new()
-                    } else {
-                        format!(" | {remaining}")
-                    }
-                )
+                    if command.force { "!" } else { "" }
+                ));
+                pending.push_text(&crate::text_part(source, original_arguments));
+                if !remaining.is_empty() {
+                    pending.push_text(&" | ".into());
+                    pending.push_text(&crate::text_part(source, remaining));
+                }
+                pending
             } else {
-                input.to_owned()
+                crate::text_part(source, input)
             };
             let file_options = if matches!(name, "read" | "write" | "wq" | "edit") {
                 match file_options::parse(command.arguments) {
@@ -339,7 +391,7 @@ impl Executor {
                 }
                 let range = crate::address::resolve(editor, &command.range)?;
                 editor.execute_print_range(range.first.max(1) - 1..range.last.max(1))?;
-                if editor.defer_paged_ex(remaining) {
+                if editor.defer_paged_ex_text(&crate::text_part(source, remaining)) {
                     return Ok(Vec::new());
                 }
                 input = remaining;
@@ -427,7 +479,7 @@ impl Executor {
             }
             if mapping::handles(name) {
                 mapping::execute(editor, &command)?;
-                if editor.defer_paged_ex(remaining) {
+                if editor.defer_paged_ex_text(&crate::text_part(source, remaining)) {
                     return Ok(Vec::new());
                 }
                 input = remaining;
@@ -438,7 +490,7 @@ impl Executor {
                 if command.force || !command.arguments.is_empty() {
                     return Err("undolistに!や引数は指定できません".into());
                 }
-                return Ok(editor.execute_undolist(remaining));
+                return Ok(editor.execute_undolist_text(&crate::text_part(source, remaining)));
             }
             if name == "undo" {
                 if command.arguments.is_empty() && editor.ex_current_line() < 0 {
@@ -511,15 +563,15 @@ impl Executor {
                 }
                 if let Some(effects) = crate::options::execute_set(
                     editor,
-                    command.arguments,
-                    remaining,
+                    &crate::text_part(source, command.arguments),
+                    &crate::text_part(source, remaining),
                     &mut messages,
                     name,
                     std::mem::take(&mut continuing_set),
                 )? {
                     return Ok(effects);
                 }
-                if editor.defer_paged_ex(remaining) {
+                if editor.defer_paged_ex_text(&crate::text_part(source, remaining)) {
                     return Ok(Vec::new());
                 }
                 input = remaining;
@@ -627,7 +679,7 @@ impl Executor {
                 }
                 _ => None,
             }) {
-                editor.defer_ex_after_save(request, remaining.into())?;
+                editor.defer_ex_after_save(request, crate::text_part(source, remaining))?;
             }
             if let Some(request) = effects.iter().find_map(|effect| match effect {
                 Effect::LoadFile { request, .. } | Effect::LoadFileConfigured { request, .. } => {
@@ -635,7 +687,7 @@ impl Executor {
                 }
                 _ => None,
             }) {
-                editor.defer_ex_after_load(request, remaining.into())?;
+                editor.defer_ex_after_load(request, crate::text_part(source, remaining))?;
             }
             if let Some(message) = filename_diagnostic {
                 editor.report_ex_diagnostic(

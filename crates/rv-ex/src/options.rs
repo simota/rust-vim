@@ -1,24 +1,25 @@
 mod terminal_codes;
+use rv_engine::ByteText;
 use rv_engine::{Editor, OptionValue, option_definition};
 use std::os::unix::ffi::{OsStrExt, OsStringExt};
 
-fn set_words_indexed(arguments: &str) -> Vec<(String, usize)> {
+fn set_words_indexed(arguments: &ByteText) -> Vec<(ByteText, usize)> {
     let mut words = Vec::new();
-    let mut word = String::new();
-    let mut chars = arguments.char_indices();
+    let mut word = ByteText::from("");
+    let mut chars = arguments.as_str().char_indices();
     while let Some((at, c)) = chars.next() {
         if c == '\\' {
-            if let Some((_, next)) = chars.next() {
-                word.push(next);
+            if let Some((next_at, next)) = chars.next() {
+                word.push_text(&arguments.slice(next_at..next_at + next.len_utf8()));
             } else {
                 word.push(c);
             }
         } else if c.is_ascii_whitespace() {
             if !word.is_empty() {
-                words.push((std::mem::take(&mut word), at));
+                words.push((std::mem::replace(&mut word, ByteText::from("")), at));
             }
         } else {
-            word.push(c);
+            word.push_text(&arguments.slice(at..at + c.len_utf8()));
         }
     }
     if !word.is_empty() {
@@ -28,9 +29,9 @@ fn set_words_indexed(arguments: &str) -> Vec<(String, usize)> {
 }
 
 fn set_words(arguments: &str) -> Vec<String> {
-    set_words_indexed(arguments)
+    set_words_indexed(&arguments.into())
         .into_iter()
-        .map(|(word, _)| word)
+        .map(|(word, _)| word.as_str().to_owned())
         .collect()
 }
 
@@ -250,14 +251,14 @@ enum Prefix {
 
 pub(super) fn execute_set(
     editor: &mut Editor,
-    arguments: &str,
-    remaining: &str,
+    arguments: &ByteText,
+    remaining: &ByteText,
     messages: &mut Vec<rv_engine::MessageLine>,
     command_name: &str,
     continuing: bool,
 ) -> Result<Option<Vec<rv_engine::Effect>>, String> {
     let initial = messages.len();
-    let mut error_argument = String::new();
+    let mut error_argument = ByteText::from("");
     match execute_set_words(
         editor,
         arguments,
@@ -270,9 +271,19 @@ pub(super) fn execute_set(
         Err(error) => {
             let newlines = usize::from(!continuing && initial > 0 && messages.len() == initial)
                 + usize::from(error.starts_with("E846:") && !messages.is_empty());
-            let error = format!("{error}: {error_argument}");
-            let bytes = format!("{}{error}", "\n".repeat(newlines)).into_bytes();
-            messages.push(rv_engine::MessageLine::new(bytes, error));
+            let report = if error_argument.has_raw_bytes() {
+                let bytes = error_argument.to_bytes();
+                display_string_option(std::ffi::OsStr::from_bytes(&bytes), false)
+                    .with_prefix(&format!("{error}: "))
+            } else {
+                rv_engine::MessageLine::from(format!("{error}: {}", error_argument.as_str()))
+            };
+            let mut bytes = "\n".repeat(newlines).into_bytes();
+            bytes.extend_from_slice(report.bytes());
+            messages.push(rv_engine::MessageLine::new(
+                bytes,
+                report.display().to_owned(),
+            ));
             editor.report_text_cursor_message_lines(messages.clone());
             Err(editor.message().expect("set error report").to_owned())
         }
@@ -280,11 +291,11 @@ pub(super) fn execute_set(
 }
 fn execute_set_words(
     editor: &mut Editor,
-    arguments: &str,
-    remaining: &str,
+    arguments: &ByteText,
+    remaining: &ByteText,
     messages: &mut Vec<rv_engine::MessageLine>,
     command_name: &str,
-    error_argument: &mut String,
+    error_argument: &mut ByteText,
 ) -> Result<Option<Vec<rv_engine::Effect>>, String> {
     let target = match command_name {
         "setlocal" => rv_engine::OptionTarget::Local,
@@ -293,14 +304,23 @@ fn execute_set_words(
     };
     let words = set_words_indexed(arguments);
     let mut start = 0;
-    for (word, end) in words {
-        let raw = arguments[start..end].trim_start_matches(|c: char| c.is_ascii_whitespace());
+    for (word_bytes, end) in words {
+        let word = word_bytes.as_str();
+        let raw =
+            arguments.as_str()[start..end].trim_start_matches(|c: char| c.is_ascii_whitespace());
         start = end;
-        let separators = arguments[end..]
+        let separators = arguments.as_str()[end..]
             .bytes()
             .take_while(u8::is_ascii_whitespace)
             .count();
-        *error_argument = format!("{raw}{}", &arguments[end..end + separators]);
+        *error_argument = crate::text_part(arguments, raw);
+        error_argument.push_text(&crate::text_part(
+            arguments,
+            &arguments.as_str()[end..end + separators],
+        ));
+        if word_bytes.has_raw_bytes() && (word.starts_with("t_") || word.starts_with('<')) {
+            return Err("原バイトのtermcode引数は未対応です".into());
+        }
         if terminal_codes::execute(editor, raw, messages)? {
             continue;
         }
@@ -431,15 +451,14 @@ fn execute_set_words(
         let OptionValue::Str(old) = old else {
             unreachable!("handled option types")
         };
+        let suffix_bytes = word_bytes.slice(split..word_bytes.len()).to_bytes();
         let mut value = match suffix {
-            _ if suffix.starts_with('=') || suffix.starts_with(':') => {
-                suffix.as_bytes()[1..].to_vec()
-            }
-            _ if suffix.starts_with("+=") => [old.as_bytes(), &suffix.as_bytes()[2..]].concat(),
-            _ if suffix.starts_with("^=") => [&suffix.as_bytes()[2..], old.as_bytes()].concat(),
+            _ if suffix.starts_with('=') || suffix.starts_with(':') => suffix_bytes[1..].to_vec(),
+            _ if suffix.starts_with("+=") => [old.as_bytes(), &suffix_bytes[2..]].concat(),
+            _ if suffix.starts_with("^=") => [&suffix_bytes[2..], old.as_bytes()].concat(),
             _ if suffix.starts_with("-=") => {
                 let mut bytes = old.as_bytes().to_vec();
-                let needle = &suffix.as_bytes()[2..];
+                let needle = &suffix_bytes[2..];
                 if !needle.is_empty()
                     && let Some(at) = bytes.windows(needle.len()).position(|part| part == needle)
                 {
@@ -459,12 +478,13 @@ fn execute_set_words(
                 .count();
             value.drain(..leading);
             if value.iter().any(|byte| matches!(byte, b'$' | b'~')) {
-                let rest = arguments[end..].trim_start();
-                let continuation = if remaining.is_empty() {
-                    format!("{command_name} {rest}")
-                } else {
-                    format!("{command_name} {rest} | {remaining}")
-                };
+                let rest = crate::text_part(arguments, arguments.as_str()[end..].trim_start());
+                let mut continuation = ByteText::from(format!("{command_name} "));
+                continuation.push_text(&rest);
+                if !remaining.is_empty() {
+                    continuation.push_text(&" | ".into());
+                    continuation.push_text(remaining);
+                }
                 return editor
                     .expand_ex_option(
                         def.name,

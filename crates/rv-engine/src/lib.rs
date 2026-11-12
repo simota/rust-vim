@@ -12,7 +12,7 @@ pub use command_line_completion::CommandLineCompletion;
 pub use command_line_echo::{CommandLineEcho, CommandLineEchoCell};
 mod mapping;
 pub use mapping::{MappingListing, MappingMode, MappingOptions, MappingScope};
-pub use rv_core::is_composing;
+pub use rv_core::{ByteText, is_composing};
 mod cells;
 pub use cells::{Ambiwidth, TextCells, TextMetrics, native_unprintable, text_cells};
 use rv_core::{Buffer, Pos};

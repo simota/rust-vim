@@ -248,6 +248,7 @@ python3 scripts/pty-quoted-tab.py
 python3 scripts/differential-command-completion.py
 python3 scripts/pty-command-completion.py
 python3 scripts/differential-option-completion.py
+python3 scripts/differential-ex-option-bytes.py
 python3 scripts/pty-option-completion.py
 python3 scripts/pty-reversed-wq.py
 python3 scripts/pty-option-string-raw.py

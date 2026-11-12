@@ -857,7 +857,7 @@ impl Editor {
                 _ => None,
             })
         {
-            self.defer_ex_after_load(request, task.after.clone())
+            self.defer_ex_after_load(request, task.after.clone().into())
                 .expect("prepared readonly read");
             self.pending_ex
                 .as_mut()

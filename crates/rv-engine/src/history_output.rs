@@ -468,20 +468,23 @@ impl HistoryOutput {
 pub(super) struct PendingHistoryOutput {
     request: RequestId,
     branches: Vec<UndoBranch>,
-    continuation: String,
+    continuation: rv_core::ByteText,
     input: Option<QueuedKey>,
     silent: bool,
     previous_command: Option<rv_core::ByteText>,
     background: HistoryBackground,
 }
 pub(super) struct HistoryContinuation {
-    command: String,
+    command: rv_core::ByteText,
     input: Option<QueuedKey>,
     silent: bool,
     previous_command: Option<rv_core::ByteText>,
 }
 impl Editor {
     pub fn defer_paged_ex(&mut self, command: &str) -> bool {
+        self.defer_paged_ex_text(&command.into())
+    }
+    pub fn defer_paged_ex_text(&mut self, command: &rv_core::ByteText) -> bool {
         self.activate_text_cursor_lines();
         if !self
             .history_output
@@ -609,7 +612,7 @@ impl Editor {
         };
         self.current_input = pending.input;
         self.input_silent = pending.silent;
-        let effects = self.execute_ex(&pending.command);
+        let effects = self.execute_ex_text(&pending.command);
         if self.preserve_ex_command_register {
             self.last_command = pending.previous_command;
         }
@@ -666,6 +669,9 @@ impl Editor {
         self.history_output.as_ref()
     }
     pub fn execute_undolist(&mut self, continuation: &str) -> Vec<Effect> {
+        self.execute_undolist_text(&continuation.into())
+    }
+    pub fn execute_undolist_text(&mut self, continuation: &rv_core::ByteText) -> Vec<Effect> {
         if self.pending_history_output.is_some() {
             self.message = Some("前のコマンドの完了をお待ちください".into());
             return Vec::new();
@@ -695,7 +701,7 @@ impl Editor {
             let effects = if continuation.is_empty() {
                 Vec::new()
             } else {
-                self.execute_ex(continuation)
+                self.execute_ex_text(continuation)
             };
             self.history_empty_continuation = previous;
             return effects;

@@ -64,7 +64,7 @@ struct PendingWarning {
 
 pub(super) struct PendingEx {
     pub request: RequestId,
-    pub command: String,
+    pub command: rv_core::ByteText,
     input: Option<QueuedKey>,
     pub(super) filename: bool,
     option: Option<(&'static str, Vec<crate::MessageLine>)>,
@@ -112,6 +112,49 @@ pub trait ExHandler {
         _messages: Vec<crate::MessageLine>,
     ) -> Result<Vec<Effect>, String> {
         self.execute(editor, command)
+    }
+    fn resume_option_text(
+        &self,
+        editor: &mut Editor,
+        command: &rv_core::ByteText,
+        messages: Vec<crate::MessageLine>,
+    ) -> Result<Vec<Effect>, String> {
+        if command.has_raw_bytes() {
+            return Err("原バイトを含むオプション継続には未対応です".into());
+        }
+        self.resume_option(editor, command.as_str(), messages)
+    }
+    fn skip_filename_text(
+        &self,
+        editor: &mut Editor,
+        command: &rv_core::ByteText,
+    ) -> Result<Vec<Effect>, String> {
+        if command.has_raw_bytes() {
+            return Err("原バイトを含むファイル名継続には未対応です".into());
+        }
+        self.skip_filename(editor, command.as_str())
+    }
+    fn resume_filenames_text(
+        &self,
+        editor: &mut Editor,
+        command: &rv_core::ByteText,
+        paths: Vec<std::path::PathBuf>,
+    ) -> Result<Vec<Effect>, String> {
+        if command.has_raw_bytes() {
+            return Err("原バイトを含むファイル名継続には未対応です".into());
+        }
+        self.resume_filenames(editor, command.as_str(), paths)
+    }
+    fn resume_filenames_warned_text(
+        &self,
+        editor: &mut Editor,
+        command: &rv_core::ByteText,
+        paths: Vec<std::path::PathBuf>,
+    ) -> Result<(Vec<Effect>, ExWarningPolicy), String> {
+        if command.has_raw_bytes() {
+            return Err("原バイトを含むファイル名継続には未対応です".into());
+        }
+        self.resume_filenames_warned(editor, command.as_str(), paths)
     }
     fn resume_option(
         &self,
@@ -238,7 +281,7 @@ impl Editor {
         if let Some(pending) = self.pending_ex.as_mut() {
             if policy == ExWarningPolicy::Stop {
                 stopped_tail = !pending.command.is_empty();
-                pending.command.clear();
+                pending.command.truncate(0);
             }
             pending.warning = Some(PendingWarning {
                 message: warning.clone(),
@@ -323,7 +366,7 @@ impl Editor {
     pub fn defer_ex_after_save(
         &mut self,
         request: RequestId,
-        command: String,
+        command: rv_core::ByteText,
     ) -> Result<(), String> {
         if self.pending_ex.is_some() || !self.is_pending_save(request) {
             return Err("Exの継続を保存要求へ結び付けられません".into());
@@ -345,7 +388,7 @@ impl Editor {
     pub fn defer_ex_after_load(
         &mut self,
         request: RequestId,
-        command: String,
+        command: rv_core::ByteText,
     ) -> Result<(), String> {
         if self.pending_ex.is_some() || !self.is_pending_load(request) {
             return Err("Exの継続を読込要求へ結び付けられません".into());
@@ -367,7 +410,7 @@ impl Editor {
     pub fn resolve_ex_filename(
         &mut self,
         path: std::path::PathBuf,
-        command: String,
+        command: rv_core::ByteText,
     ) -> Result<Vec<Effect>, String> {
         self.resolve_ex_filename_with_history(path, command, Vec::new())
     }
@@ -375,7 +418,7 @@ impl Editor {
     pub fn resolve_ex_filename_with_history(
         &mut self,
         path: std::path::PathBuf,
-        command: String,
+        command: rv_core::ByteText,
         resolved: Vec<std::path::PathBuf>,
     ) -> Result<Vec<Effect>, String> {
         if self.pending_ex.is_some()
@@ -408,7 +451,7 @@ impl Editor {
         &mut self,
         name: &'static str,
         value: std::ffi::OsString,
-        command: String,
+        command: rv_core::ByteText,
         messages: Vec<crate::MessageLine>,
     ) -> Result<Vec<Effect>, String> {
         let mut effects = self.resolve_ex_filename(std::path::PathBuf::from(value), command)?;
@@ -445,7 +488,7 @@ impl Editor {
         let handler = self.ex_handler.clone().expect("option handler");
         let result = result.map_err(|error| error.0).and_then(|value| {
             self.set_option(name, crate::OptionValue::Str(value))?;
-            handler.resume_option(self, &pending.command, messages)
+            handler.resume_option_text(self, &pending.command, messages)
         });
         let mut effects = match result {
             Ok(effects) => effects,
@@ -476,7 +519,7 @@ impl Editor {
         &mut self,
         path: std::path::PathBuf,
         modifiers: String,
-        command: String,
+        command: rv_core::ByteText,
         resolved: Vec<std::path::PathBuf>,
     ) -> Result<Vec<Effect>, String> {
         let mut effects = self.resolve_ex_filename_with_history(path, command, resolved)?;
@@ -494,7 +537,7 @@ impl Editor {
     pub fn expand_ex_filename(
         &mut self,
         pattern: std::path::PathBuf,
-        command: String,
+        command: rv_core::ByteText,
         resolved: Vec<std::path::PathBuf>,
     ) -> Result<Vec<Effect>, String> {
         let mut effects = self.resolve_ex_filename_with_history(pattern, command, resolved)?;
@@ -558,7 +601,7 @@ impl Editor {
         let previous_command = pending.previous_command.clone();
         let result = result.map_err(|error| error.0).and_then(|path| {
             let Some(path) = path else {
-                return handler.skip_filename(self, &pending.command);
+                return handler.skip_filename_text(self, &pending.command);
             };
             if let Some(id) = pending
                 .filename_source
@@ -572,14 +615,17 @@ impl Editor {
             }
             pending.resolved.push(path.value);
             if let Some(warning) = warning {
-                let (effects, policy) =
-                    handler.resume_filenames_warned(self, &pending.command, pending.resolved)?;
+                let (effects, policy) = handler.resume_filenames_warned_text(
+                    self,
+                    &pending.command,
+                    pending.resolved,
+                )?;
                 if self.report_ex_warning(warning, policy) {
                     self.last_command = previous_command.clone();
                 }
                 Ok(effects)
             } else {
-                handler.resume_filenames(self, &pending.command, pending.resolved)
+                handler.resume_filenames_text(self, &pending.command, pending.resolved)
             }
         });
         if let Some(task) = self.pending_readonly.as_mut() {
@@ -665,7 +711,14 @@ impl Editor {
             let range_context = range_completion
                 .then(|| self.range_confirmation_deferred.take())
                 .flatten();
-            effects.extend(self.execute_ex(pending.command.trim_start_matches([' ', '\t', ':'])));
+            let start = pending.command.len()
+                - pending
+                    .command
+                    .as_str()
+                    .trim_start_matches([' ', '\t', ':'])
+                    .len();
+            effects
+                .extend(self.execute_ex_text(&pending.command.slice(start..pending.command.len())));
             let range_shell = range_completion
                 .then(|| {
                     effects.iter().find_map(|effect| match effect {

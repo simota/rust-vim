@@ -68,7 +68,7 @@ impl Editor {
             prepared.confirmation = Some(Box::new(task));
             (load.request, std::mem::take(&mut prepared.effects))
         };
-        self.defer_ex_after_load(request, after)
+        self.defer_ex_after_load(request, after.into())
             .expect("confirmation owns its original Ex continuation");
         effects
     }

@@ -337,6 +337,8 @@ fn main() -> io::Result<()> {
         driver.deliver(&mut editor, effects);
     }
     let mut observed_options: Option<Vec<String>> = None;
+    let mut observe_option_bytes = false;
+    let mut byte_command_output = None;
     let mut observe_file_options = false;
     let mut observe_native_text = false;
     let mut observe_native_codepoints = false;
@@ -381,6 +383,7 @@ fn main() -> io::Result<()> {
             .as_bool()
             .unwrap_or(false);
         observe_file_options = program["observe_file_options"].as_bool().unwrap_or(false);
+        observe_option_bytes = program["observe_option_bytes"].as_bool().unwrap_or(false);
         observed_options = program
             .get("observed_options")
             .map(|options| serde_json::from_value(options.clone()))
@@ -444,6 +447,34 @@ fn main() -> io::Result<()> {
             if let Some(messages) = &mut command_messages {
                 messages.push(editor.message().map(str::to_owned));
             }
+        }
+        if let Some(commands) = program["byte_commands"].as_array() {
+            let mut outputs = Vec::new();
+            for command in commands {
+                let bytes: Vec<u8> = serde_json::from_value(command.clone())?;
+                let effects = editor.execute_ex_text(&rv_core::ByteText::from_bytes(&bytes));
+                driver.deliver(&mut editor, effects);
+                outputs.push(if let Some(output) = editor.history_output() {
+                    output.message_lines().map_or_else(
+                        || output.raw_lines().join("\n").into_bytes(),
+                        |lines| {
+                            lines
+                                .iter()
+                                .enumerate()
+                                .fold(Vec::new(), |mut bytes, (index, line)| {
+                                    if index > 0 {
+                                        bytes.push(b'\n');
+                                    }
+                                    bytes.extend_from_slice(line.bytes());
+                                    bytes
+                                })
+                        },
+                    )
+                } else {
+                    editor.message_bytes().map_or_else(Vec::new, <[u8]>::to_vec)
+                });
+            }
+            byte_command_output = Some(outputs);
         }
         program["keys"].as_str().unwrap_or("").to_owned()
     } else {
@@ -642,6 +673,9 @@ fn main() -> io::Result<()> {
     if observe_message {
         state["message"] = serde_json::json!(editor.message());
     }
+    if let Some(outputs) = byte_command_output {
+        state["byte_command_output"] = serde_json::json!(outputs);
+    }
     if let Some(messages) = command_messages {
         state["command_messages"] = serde_json::json!(messages);
     }
@@ -649,7 +683,14 @@ fn main() -> io::Result<()> {
         let value = |value: &rv_engine::OptionValue| match value {
             rv_engine::OptionValue::Bool(value) => serde_json::json!(i64::from(*value)),
             rv_engine::OptionValue::Int(value) => serde_json::json!(value),
-            rv_engine::OptionValue::Str(value) => serde_json::json!(value.to_string_lossy()),
+            rv_engine::OptionValue::Str(value) => {
+                use std::os::unix::ffi::OsStrExt;
+                if observe_option_bytes {
+                    serde_json::json!(value.as_bytes())
+                } else {
+                    serde_json::json!(value.to_string_lossy())
+                }
+            }
         };
         let options: std::collections::BTreeMap<_, _> = names
             .into_iter()

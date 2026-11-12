@@ -1291,6 +1291,14 @@ Nativeの通常CtrlR貼付けはbyte列の複製とは異なる。単独FFを文
 
 ExHandlerの既定execute_textはrawを通常strへ黙って落とさず未対応として拒否する。rv-exの引数/全継続がbyte由来を保持するまでは、製品のraw現在値補完を有効にしない。byte候補・編集・履歴・handler受渡しの基盤が通っても、raw Ex実行やoption値補完整体の通過とは扱わない。
 
+### Ex option引数と保留継続のbyte由来
+
+rv-exは構文解析用のstrと元のByteTextを分け、parserが借用した引数・remainingの範囲を元入力から切り出す。空のremainingはparserが静的な空文字列を返す場合もあるため、pointerからoffsetを求めず空ByteTextを返す。option lexerの引用解除もByteTextの範囲を連結し、値の代入/+=/^=/-=には原byte列を使う。rawを含むerror_argumentは既存のNative表示変換を共有し、FFをliteralÿへ変換せず<ff>の報告byteへする。通常UTF-8の既存診断規則は保持する。
+
+PendingEx.command、HistoryContinuation.command、PendingHistoryOutput.continuationはByteTextで所有する。環境展開後の同set/後続bar、共通のsave/load完了、ファイル名の解決/省略/警告付き再開、ページャー/undolistには明示的なtext入口を使う。既存str用入口は通常UTF-8のwrapperとして残す。workerの通知ID照合と失敗/取消の所有規則は維持する。
+
+全producer/継続の移行が完了したという意味ではない。range/readonly/history/substitute/startup/global/normal/shell等から渡す残りのstr経路、rawの番地/他コマンド引数・termcode、表示と全入力由来は未完了である。rawの非set引数をproxy文字として実行せず拒否し、製品のraw現在値補完guardは残す。段階的な移行中の拒否を意図的な既知差異として扱わず、M3の残件とする。
+
 ### 範囲writeから外部shellへの報告所有
 
 write後のbar継続がRunShellを返す場合、範囲の出力所有をshellの要求IDへ移す。成功writeのkept再表示をそこで確定せず、shell echoと終了statusを同じ診断byte列へ残す。完了済み/別要求/重複通知は追記しない。明示Interruptは取消済みrangeの出力所有だけを解放し、発行済み保存やshell結果の管理そのものを破棄しない。この通知契約の検証と実OS I/O中のNative取消は区別する。

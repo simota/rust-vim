@@ -1,6 +1,14 @@
 //! Exの純粋な構文解析と、同期のコマンド実行。
 mod address;
 mod completion;
+fn text_part(source: &rv_engine::ByteText, part: &str) -> rv_engine::ByteText {
+    if part.is_empty() {
+        return "".into();
+    }
+    let start = part.as_ptr() as usize - source.as_str().as_ptr() as usize;
+    source.slice(start..start + part.len())
+}
+
 mod range;
 pub use range::{ResolvedRange, resolve_range, resolve_range_with_current};
 mod executor;
