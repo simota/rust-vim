@@ -139,6 +139,7 @@ impl Editor {
         if !pattern.is_empty() {
             self.set_search_pattern(pattern.to_owned());
         }
+        self.search_slot_pattern = self.search_pattern.clone();
         let pattern = self
             .search_pattern
             .as_ref()
@@ -319,6 +320,7 @@ impl Editor {
             if !pattern.is_empty() {
                 self.set_search_pattern(pattern);
             }
+            self.search_slot_pattern = self.search_pattern.clone();
             let rest = if !query.is_empty() {
                 let suffix = end.map_or("", |end| &query[end..]);
                 match parse_offset(suffix) {
@@ -379,6 +381,7 @@ impl Editor {
         register: Option<crate::RegisterName>,
     ) {
         let before = self.windows[self.active_window].cursor;
+        self.search_slot_pattern = self.search_pattern.clone();
         let mut result = self.find_search_position(before, forward, count.unwrap_or(1));
         if forward && self.ex_current_line() < 0 {
             result = result.map(|(pos, _)| (pos, true));

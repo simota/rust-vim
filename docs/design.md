@@ -558,7 +558,9 @@ viewは描画中の各graphemeと行末に検索スタイルを適用します�
 
 Frameは論理的なVisual範囲と、カーソル位置の反転前のスタイルを分けて保持します。端末の `display_style` ではハードウェアカーソル直下に反転前のスタイルを描き、command lineへcursorが移った間はバッファ全体のVisualを保ちます。差分描画はcursorの移動によって旧位置と新位置の出力スタイルが変わる場合も再描画します。
 
-`:&`は前回の置換式と置換文字列、`:~`は直前の検索式と前回の置換文字列を使います。flags省略時は既定へ戻し、先頭の`&` flagがある場合は前回flagsへ続けます。
+`:&`は前回の置換式と置換文字列、`:~`は直近に使った検索式と前回の置換文字列を使います。flags省略時は既定へ戻し、先頭の`&` flagがある場合は前回flagsへ続けます。
+
+`:s\/replacement/`と`:s\?replacement?`は実検索slotの式、`:s\&replacement&`は置換slotの式を再利用します。これらには新しいpattern fieldがなく、引用した区切りの直後からreplacementが始まります。閉区切りまではliteral barや引用符を後続Ex/コメントへ分けません。`r` flagはその呼出しの選択を直近の使用式へ上書きします。Editorは実検索slotと直近の使用値（`@/`）を別に保持し、新規置換で直近値を変えても実検索slotを上書きしません。検索のset/空検索/n/N/address、globalと検索registerへの代入では実検索slotを更新します。呼出時のslot選択は保存flagsへ持ち越しません。
 
 確認付き置換の`c`はy/n/a/q/lとEscape/実Ctrl-Cを扱います。受理した同一行のprefixは表示用Snapshotへ重ね、次の候補は元行で検索します。改行replacementの完成したprefix行だけはその場で挿入し、元行の名前付きmarkは最初の挿入行に残し、後続行のmarkとglobal一時行印は行数へ追従させます。Typed回答の前にundoを同期し、aは残る候補を同じgroupで処理します。q/Escapeは後続Exへ進み、実Ctrl-Cは保留継続と元行の未確定prefixを取り消します。実Ctrl-Cで行保存に失敗するNativeの空undo headerも保持し、挿入済みprefixや確定済み行とは分けます。Scriptの`:normal`が入力終端へ達した場合は暗黙Escapeで確認を終え、物理入力を待ちません。Ctrl-E/Ctrl-Yはpreview Snapshotと要求IDをEffectへ渡し、viewで折り返し行全体が画面内に残る範囲のtoplineを計算して返します。応答待ちの回答はキューへ保持し、古い要求IDの応答は破棄します。
 

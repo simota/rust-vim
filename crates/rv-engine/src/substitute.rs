@@ -9,6 +9,7 @@ pub struct SubstituteOptions {
     pub global: bool,
     pub confirm: bool,
     pub use_last_pattern: bool,
+    pub use_search_pattern: bool,
     pub ignore_case: Option<bool>,
     pub suppress_error: bool,
     pub count_only: bool,
@@ -329,7 +330,7 @@ impl Editor {
         let options = self.previous_substitute_options();
         self.prepare_substitute(Some(""), options)?;
         self.substitute_pattern = Some(r"\n".into());
-        self.set_search_pattern(r"\n".into());
+        self.search_pattern = Some(r"\n".into());
         self.run_prepared_substitute_join(lines, flags)
     }
 
@@ -447,8 +448,9 @@ impl Editor {
                 });
             }
         }
-        // r chooses the pattern for this invocation, rather than a saved flag.
+        // Pattern selectors apply to this invocation, rather than saved flags.
         options.use_last_pattern = false;
+        options.use_search_pattern = false;
         self.previous_substitute
             .as_mut()
             .ok_or("直前の置換がありません")?
@@ -475,6 +477,9 @@ impl Editor {
         let new_pattern = pattern.is_some_and(|pattern| !pattern.is_empty());
         let pattern = match pattern {
             None if options.use_last_pattern => self.search_pattern.as_ref().map(|s| s.as_str()),
+            None if options.use_search_pattern => {
+                self.search_slot_pattern.as_ref().map(|s| s.as_str())
+            }
             Some("") => self.search_pattern.as_ref().map(|s| s.as_str()),
             Some(pattern) => Some(pattern),
             None => self.substitute_pattern.as_deref(),
@@ -488,8 +493,8 @@ impl Editor {
         let source = previous.replacement.clone();
         self.substitute_pattern = Some(pattern.clone());
         // Reusing the existing substitute slot does not change Native's last_idx.
-        if new_pattern {
-            self.set_search_pattern(pattern.clone());
+        if new_pattern || options.use_search_pattern && !options.use_last_pattern {
+            self.search_pattern = Some(pattern.clone().into());
         }
         let enabled = |name| matches!(self.option(name), Some(OptionValue::Bool(true)));
         let regex = rv_regex::Regex::compile(

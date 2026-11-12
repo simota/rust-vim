@@ -32,6 +32,7 @@ impl Editor {
     }
     pub fn set_search_pattern(&mut self, pattern: String) {
         self.search_pattern = (!pattern.is_empty()).then(|| pattern.into());
+        self.search_slot_pattern = self.search_pattern.clone();
     }
     pub(super) fn new_buffer(&mut self, text: String) -> BufferId {
         let id = self.buffers.insert(rv_core::Buffer::new(text));

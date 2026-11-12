@@ -325,6 +325,43 @@ fn literal_carriage_return_splits_lines_but_quoted_carriage_return_stays_in_the_
 }
 
 #[test]
+fn backslashed_substitute_delimiters_select_the_search_or_substitute_slot() {
+    for (command, expected, pattern) in [
+        (r"s\/Y/", "X Y a b", "b"),
+        (r"s\?Y?", "X Y a b", "b"),
+        (r"s\&Y&", "X b Y b", "a"),
+        (r"s\/Y/r", "X b Y b", "a"),
+    ] {
+        let mut e = editor("a b a b");
+        e.set_search_pattern("b".into());
+        e.execute_ex("s/a/X/");
+        e.execute_ex(command);
+        assert_eq!(e.buffer().text(), expected, "{command}: {:?}", e.message());
+        assert_eq!(
+            e.register(RegisterName::new('/').unwrap()).unwrap().text,
+            pattern.into()
+        );
+    }
+}
+
+#[test]
+fn reused_pattern_replacements_keep_literal_bars_and_the_following_command() {
+    let line = r"s\/[|]/g | set nu";
+    let commands = rv_ex::parse_line(line).unwrap();
+    assert_eq!(commands.len(), 2);
+    assert_eq!(commands[0].arguments, r"\/[|]/g ");
+    assert_eq!(commands[1].command.name, "set");
+    let mut e = editor("a a");
+    e.set_search_pattern("a".into());
+    e.execute_ex(line);
+    assert_eq!(e.buffer().text(), "[|] [|]");
+    assert_eq!(
+        e.option("number"),
+        Some(&rv_engine::OptionValue::Bool(true))
+    );
+}
+
+#[test]
 fn global_print_positions_the_cursor_before_the_next_substitution_saves_context() {
     let mut e = editor("a b a b\n a b a b\nend");
     e.set_search_pattern("b".into());

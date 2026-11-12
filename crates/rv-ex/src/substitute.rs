@@ -12,21 +12,33 @@ pub(super) fn execute(
     let mut rest = input;
     let mut pattern = None;
     let mut replacement = None;
+    let mut use_search_pattern = false;
     if command.command.name == "substitute"
         && let Some(delimiter) = input
             .chars()
             .next()
             .filter(|c| !"0123456789cegriIp|\"".contains(*c))
     {
-        if delimiter.is_alphanumeric() || delimiter.is_whitespace() || delimiter == '\\' {
-            return Err("置換の区切り文字が不正です".into());
-        }
-        let start = delimiter.len_utf8();
-        let end = search_pattern_end(input, start, delimiter)
-            .unwrap_or(input.len() + delimiter.len_utf8());
-        let raw = &input[start..end - delimiter.len_utf8()];
-        pattern = Some(raw);
-        rest = input.get(end..).unwrap_or("");
+        let delimiter = if delimiter == '\\' {
+            let delimiter = input[1..]
+                .chars()
+                .next()
+                .filter(|c| matches!(c, '/' | '?' | '&'))
+                .ok_or("置換のbackslashの後には/か?か&が必要です")?;
+            use_search_pattern = delimiter != '&';
+            rest = &input[2..];
+            delimiter
+        } else {
+            if delimiter.is_alphanumeric() || delimiter.is_whitespace() {
+                return Err("置換の区切り文字が不正です".into());
+            }
+            let start = delimiter.len_utf8();
+            let end = search_pattern_end(input, start, delimiter)
+                .unwrap_or(input.len() + delimiter.len_utf8());
+            pattern = Some(&input[start..end - delimiter.len_utf8()]);
+            rest = input.get(end..).unwrap_or("");
+            delimiter
+        };
         let mut chars = rest.char_indices();
         let mut close = None;
         while let Some((at, c)) = chars.next() {
@@ -53,6 +65,7 @@ pub(super) fn execute(
     } else {
         SubstituteOptions::default()
     };
+    options.use_search_pattern = use_search_pattern;
     while let Some(c) = rest.chars().next() {
         match c {
             'g' => options.global = !options.global,

@@ -2,7 +2,7 @@
 
 ## 現在
 
-global printと確認終了位置の修正を検証済み（基点395784c）。通常global printの出力列・command行/More、:normalの非scroll、ACK後のecho消去を既存出力へ接続した。printの先頭非空白と確認終了時のNormal cursorもNativeの実測へ合わせた。置換の引用区切りは後続commitで扱い、全M3/M4/M5と最終clone/性能/fuzzは未達のまま保持する。
+置換の引用区切り・検索slotとglobal printを実装・検証（支持修正72ee9df、引用区切りは後続commit）: :s\/・\?・\&とr flagを受理し、last-used/実検索/置換の式を分離した。最新標準8gate・Rust2000件/失敗0/ignore0、Native状態比較465+963+126+480+969=3003件、実Main8+More3+read15=26条件がすべて一致。audit1166項目/errors=[]。支持部分は独立checkoutで8gate/1998RustとMore3も成功した。全goal active/PARTIAL、Native UB10・M3-M5/最新clone全CI/release性能/fuzzは未達。証跡/tmp/rust-vim-substitute-delimiters-395784c。
 
 生成入力からの外部ACKを実装・検証（395784cへcommit済み）: Coreの生成入力を先に確認し、再実行キーのsource/remap/silent/queue順序を保った。消費応答のみ幅通知を出す。Up/PageUpとEscapeの物理入力にも先行redを確認し、生成/物理/旧readerの判定を共有した。最新標準8gate/1994Rust・失敗0/ignore0、恒久ACK16と旧shell17/IO9/pipe9/pipe-input5/raw17/分割8の81PTY条件が成功。audit514項目/errors=[]。全goal active/PARTIAL。長いshell出力のscrollback/全入力源、Visual A mark残差、M3-M5と最新clone全CI/release性能/fuzzは未達。次はM3チェックリストの未完了要件と現在の証拠を照合して、通過条件に必要な残実装を選ぶ。証跡/tmp/rust-vim-generated-ack-ac349e0。
 
@@ -5974,10 +5974,62 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - audit514項目/errors=[]。gate前から全crates/Cargo source不変、validation前から6runtime/7observer SHA不変、Native本体も事前SHAと一致。新16/raw17/分割8の全比較と元3入力の前置保持を直接照合し、旧17/8/8/5とglobal JSONをcopy2で保存した。sh -n/git diff --check/更新observer AST parseも成功。全processはterminal回収済み。旧4427状態はac349e0時点の結果であり、今回の最新コードで再実行済みとはしない。
 - 新Core3test・Root99と全workspace、およびMain16の実測で今回の配線を検証した。旧standalone APIの直接PTY、長いshell出力のscrollback、more切替・action barrier・生成termcodeと全入力源はUNVERIFIEDとして残す。未検証を既知の意図的差異や人待ちへ移さない。新規[x]/人待ち/見直し依頼なし。M3-M5・全CI/最新clone/release性能/fuzzと全goalはactive/PARTIALのまま、今回の外部ACK修正をlocal Conventional Commitする。
 
-### global printとNormal位置の復帰
 
-Native timerの素の観測とNormal/queue空待ちの両方で、確認q後cursor[1,2]を確認した。旧unitは元入力を保ち期待(0,2)を(0,1)へ訂正した。新unitは候補表示中EOL、q/Escape/Ctrl-C、y後q、global print後の前位置、:normal後のundoを検証する。Viewはbatched/入力中描画の両方でACK後の完了echoが消えることを検証する。通常printはcommand行を含めてページングし、read/error/readonlyの既存経路と区別する。:normal内のmsg_scroll=FALSE相当は非scroll報告へ渡す。
+### 置換の引用区切りと検索slot（395784c後、作業中）
 
-支持部分だけをgit indexから一時checkoutへ展開し、独立に標準8gateと実Main More3を検証する。全goalはactive/PARTIALであり、CI/夜間/主要端末以外を人待ちへ移さない。
+- 前turnは生成外部ACK/共有応答判定と標準1994/81PTYを395784cへcommit済みで進捗あり。作業指示/進捗/clean treeを再確認。M3の置換文字列の未完了要件を選び、coding-explore/debug/plan/implementで:sの引用区切りを追った。証跡/tmp/rust-vim-substitute-delimiters-395784c。
+- Native3/77660は同handle terminal1。/bの後でs/a/X/し、s\/Y/・s\?Y?はNative X Y a b、s\&Y&はX b Y bという独立期待を確認。Rootは全3でX b a bのまま。本文/全stateと元fileを保存し、三構文の不一致でassertした。Native前SHA/version・before source/6runtimeとobserverSHA/予測を事前固定した。予測hit。
+- Ex先行回帰backslashed_substitute_delimiters_select_the_search_or_substitute_slotはcompile成功後の挙動red101、期待X Y a b/実X b a bと区切り拒否messageで失敗した。literal barと後続setを保つ回帰も追加。lexerのreplacement境界、Exのslot選択、Engineのlast-usedと実検索slot分離を実装中。r flagを優先し、呼出時のslot選択を保存flagsへ持ち越さない。置換は実検索slotを上書きせず、検索set/空検索/n/N/address/global・@/への代入で実検索を更新する。
+- Core/Exと全target buildの80889を実行中。新unit後の最新Native/state/実Main・標準8gateはまだ未実施。置換全体・Native UB10・M3-M5・最新clone全CI/release性能/fuzzと全goalはactive/PARTIAL。新規[x]/人待ち/見直し依頼なし。
 
-支持部分の独立checkout（tree 863ee549249efb8f54dc31cf8f9dcfe994b44954）は標準8gate・Rust1998件/失敗0/ignore0が成功した。事前固定した899sourceと2runtimeを保持し、独立実Main More3条件の全phase/frame/cursor/保存byte/exit0/TTY復元もNativeと一致した。これは最終goalの最新commit clean clone全CIではない。証跡は/tmp/rust-vim-substitute-delimiters-395784c/support-{tree,runtime,gates,more3}とaudit.jsonへ保持。全実行はterminal回収済み。
+- 新Ex32test（追加2を含む）とCore/Ex全test、全target buildの80889は同handle terminal0。検索slotを追加し、置換のlast-used更新から分離、引用区切りのreplacement fieldとr優先を実装した。元3と新465のcandidate実行59401を開始、実行前source/6runtime・observerSHA/予測を保存した。
+- 証跡管理上のミス: 元probe3をgreen実行にも用いたため、hardcoded red.jsonを上書きした。元red.logとRust unit-red.logは保持しており不一致の本文値と挙動失敗は残るが、最初の全state JSONが保持されたとは言わない。現在のNative実行を完了後、保存済みbefore driverで別observer/別出力へbaseline redを再現し、原logと新再現を区別して保存する。実行中のobserver/source/runtimeは変更しない。
+
+- 元3のgreen3.logはすべて本文/全state/file bytes一致。新465は履歴slot/3区切り/8replacement/4flag/undo-redo-save/後続bar等を生成し、全state（全register/mark/cursor/number option）と元fileを比較する。Corpus生成の最初の確認はimport path不足で失敗したが、scripts pathを与えて465固定を確認、driverのobserved_optionsという既存名もNative実行前に照合/訂正した。この準備失敗を実装redへ数えない。
+- 候補source/runtimeを変えず、旧963/4790と旧126→480/74614も開始。旧observer/helper SHAと不変の全入力/比較成功予測を事前登録した。Native実行中はsource/runtime/observerを変更しない。全8gate/実Mainの追加検査・保存済みbeforeによる再現はまだ未実施。
+
+- 新465/59401は同handle terminal1、459一致/6不一致（411〜416）。引用区切り/履歴本文は一致したが、g/b/p後の置換だけ前位置markがNative行1/Root行2になった。all-green予測はmiss。元stateを変更せずfirst465.jsonlへ保持。旧126は成功し、旧480/74614は同handle terminal1、456一致/24不一致（EOL/改行候補のq/取消/割込後にRoot cursorが1文字先）。old480-red.jsonとfirst-redをcopy2保存した。旧963/4790は継続中、不一致0。
+- 固定helperでglobal prefix単独と通常の%s/b/Y/へ切り分け、Native単独後cursor[2,2]に対しbefore/currentは両[2,1]、通常置換後もNative mark行1に対し両Root行2。引用区切りに限らない既存global printの不具合と確認した。Native beginline(BL_SOL|BL_FIX)は既定startoflineで先頭非空白へ動くが、Coreのglobal p/print/空command fastpathは通常execute_print_rangeを通らずreportだけだった。edit.c/beginlineとex_docmd.c/ex_printを読んで機構を確認した。
+- 確認付き置換の最初の111もbefore/currentの両driverでcursor[1,3]、Native[1,2]。今回のslot分離前からある。finish_substituteが候補の仮想EOL位置をNormalへ戻す時にclampしていない。候補表示中はEOLを保持し、完了/取消時だけ既存clamp_normal_cursorを使う方針とする。テストを弱めず、6/24の原入力と全比較を保つ。Native中のsource/runtime/observer編集は引き続き行わない。
+
+- 旧963/4790は同handle terminal0、全963一致。global/confirmの新2unitは先行context-confirm-redで32成功/2挙動red。global print fastpathへ既存FirstNonBlankを1行追加し、確認完了へ既存clamp_normal_cursorを1行追加した。初回green検査78877は33成功/1失敗で停止しbuild未実行。確認unitはq/Escape/Ctrl-C・y後qの全値が成功した。
+- global unitの残失敗はテスト準備の余分なEnterが通常Normalで次行へ移動するためだった。元Native isolationは観測用Escapeであり、unitもEscapeへ揃える（入力変更を隠さず記録し、cursor/markの全期待は維持）。global本体の先行cursor redとNative全stateの6不一致を削除せず、更新後unitと同じ未変更465全件で再検証する。
+
+- 更新後Ex34unitとbuild39814が同handle terminal0。保存済みbefore driverによるbaseline3/14001は別observer/別出力で全3不一致を再現してterminal1。初回の上書き済みJSONを復元したとは扱わず、baseline3-reproducedとcandidate-green3と原red.logを区別する。
+- 実Main6/99765はterminal1。先頭5の全比較と6条件全部の最終frame/save/exit0/TTY復元は成功、global条件のpartial footerだけNative空/Root完了済み:%s\/Y/で不一致。Main原記録はmain6.jsonへ保持。View回帰は最初HistoryOutput欠落で失敗した。View側のrestoreだけを変えた試行も同じguardで失敗（42909 terminal101）し、footer redに到達したとは言わない。
+- 実際にはgeneric global printがreport_current_lineで前行を上書きしており、read経由だけにあった出力蓄積/ページングへ接続されていなかった。View単独の推測変更を一度戻し、global開始時の表示snapshot、print列の蓄積、通常printの改行/full-row規則とMore継続を既存HistoryOutputへ接続した。既存read経由の所有表は維持し、単一の短いprintは従来のtext-cursor messageへ戻す。
+- 蓄積後のView echo-mechanism-red/38659は期待したfooterの不一致でterminal101になった。ACK後の本文復元をcommand入力中には消費せず、完了時の再描画でechoを消す修正を適用。renderを挟む/挟まない両方を同じ単体で検証し、92168でView全回帰/Engine+Ex/全target buildを実行中。最新全8gateは前段View失敗で未着手、全goal active/PARTIAL。
+
+- 通常global printの蓄積後、Viewのecho-mechanism-redは実際のfooter旧echoで失敗し、restoreを入力完了まで保持する修正でView14全成功。新print背景snapshotと列を既存streaming HistoryOutputへ接続し、幅いっぱいの通常printはprint_newlines、file read後は従来の明示空行という規則を分けた。単一短行はtext cursor報告を維持する。
+- 92168はEngine/Exの既存filter_tempnameでterminal101。E483単一errorを新しい単一printの特例へ誤分類してACKを落としていた。既存失敗assertを維持し、printed_outputを明示して通常printの時だけ特例へ渡すよう修正。error/read/readonlyの既存経路を残し、専用回帰・Engine/Ex全体・build10159を実行中。Native新465/480/963等の修正後最終再検証と8gateはまだ未完了。
+
+- printed_outputでerror分類を維持しfilter_tempnameは成功したが、10159は既存global unitのmessage()==Some("x2")で停止（16成功/1失敗）。表示用の全print列を持ちながら既存の最終message参照値も維持し、通常printのACK解除でだけそのmessageを消すよう修正した。元のunit/assertを変更せず、専用global・Engine/Ex・build87032を実行中。read/startup報告のACK後保持は変更しない。
+
+- 87032はglobal17成功の後、旧substitute_confirm単体のquitting_at_a_line_end_preserves_the_confirmation_column（期待(0,2)）でterminal101。旧期待をそのまま正しいとせず、観測用colonを追加しない既存timer helperで独立再確認した。finish_normalあり/なしの両方でNative cursor[1,2]、素のtimerはmode=n/error空。旧Rust期待(0,2)はNativeに反するため、元入力:%s/$/-/gc\rqをそのまま保ち、期待を(0,1)へ訂正し名前も通常cursorへの復帰とした。候補表示中(0,2)を保つ新unitと旧480の24失敗原本は維持する。期待を変更する根拠は本修正のRust出力ではなくconfirm-timer/confirm-timer-plainのNative実観測である。
+
+- Engine/Ex/Viewの56148は全成功し全target buildもterminal0。修正後Main6-v2/85214は同handle terminal0で全partial/final frame/cursor/独立保存/exit0/TTY復元が一致した。
+- More3初回は必要なOTHER fixture未指定でNative開始前にNameError、原observer/logを保持して修正。v2/10333はq/Spaceの初期More画面が不一致、jのNative保存終了待ちでterminal1。Native初回Moreには:g/^a/p行＋a00〜a21、Rootはa00〜a22であり、印字前command行のcreditを落としていた。generic printの背景へ表示済みcommandも保持し、単一行でもcommand付きなら出力列として扱うよう修正した。
+- v2のjは次のMoreを解除せずsaveを送ったobserver準備の不備。旧phase比較を残して、Moreが続く時だけqで取消し、最後のACKとCtrl-L後に保存するphaseを追加したv3を用意した。v2 state/logとNative timeoutは保持し、全3成功とはしない。62491で全Engine/Ex/Viewとbuildを実行中、その後Main6再検査/More3-v3と最新8gate・未変更465/963/126/480/global969を検証する。
+
+- Nativeのcommand付き最初のMoreはheader1行＋data22行だった。commandを含むsnapshotへ直し、62491のCore/Ex/View/全target buildはterminal0。Main6-v3/71246とMore3-v3/68434もすべて同handle terminal0、全元比較と追加取消phase/独立保存/exit0/TTY復元が一致した。generic global print Moreの恒久scriptを出力先だけtarget/envへ変えて追加し、既存465/実Main6とともにCIへ接続した。
+- 現在標準8gate81905を実行中。新global printはerror/read/readonlyの既存報告と区別し、最終message参照値を保った上でACK時の表示だけ消す。Main6の失敗/More-v2の差分とjのNative timeoutは修正後成功へ足さない。最初のView restore推測のみの変更では欠落出力を直せず、Core蓄積後に真のfooter redを確認した順を保持する。
+
+- 最新8gate81905は同handle terminal0、1999Rust/failed0/ignored0。validation source/6runtime・10observer/helper SHAと予測を固定し、465+Main6/More3の32188、旧963の56299、旧126→480の87946、global969の16165を実行した。32188はterminal0で新465/実Main6/恒久More3が全一致、旧126/480もlog上全件一致（87946のterminalを次に回収する）。
+- global969/16165はterminal1、961一致/8不一致（829/830/841/842/844/845/847/848）。printの後に置換/Normal編集をするglobalで、新出力が最終ACKを要求し、Nativeが通常undoとして実行するuをRootがscroll応答として消費していた。原969全stateとlogをglobal969-final-red.jsonへcopy2保存。次は最終print後にbufferが変更された場合の出力保持/再描画をNativeに合わせる。旧963は継続中（不一致0）、終了までsource/runtime/observerを変更しない。現時点で全回帰成功/commit可能とはしない。
+
+- 旧963/56299も同handle terminal0で全963一致。globalの新18番目unitはprint-edit-redで挙動red101を確認。印字時buffer/versionで最終ACKを落とす試行はRust unit/Engine+Ex+Viewとbuild34597で成功したが、追加Main8/4852の通常対話case6でNativeがACKを要求すると判明した。Native query自体がACK画面内へ出たためfooter待ちがtimeout。versionだけの判定という仮説はmiss、汎用ルールへ採用しない。
+- 失敗8件は全て:normal!内部。Native ex_docmd.c/save_current_stateはmsg_scroll=FALSEとしていた。versionフィールド/無条件の破棄処理は取り除き、通常printの蓄積はnormal_framesが空の時だけ行う。file read/警告の従来経路は維持する。:normalの既存の非scroll表示・入力終了を使い、通常対話のprint/editは出力とACKを保つ。21560で全Engine/Ex/Viewとbuildを実行中。
+- Main8は元6を保持しprint→置換/print→Normal編集の対話2例を追加。追加例はpartial全frameの比較を維持し、ACKをEscapeで解除してCtrl-Lの後にqueryを送る手順へ修正する（Nativeのquery/footer位置を通常画面へ戻すため）。初回timeout原本はmain8-smokeへ保持し、入力手順の変更を隠さない。修正後のNative8/未変更global969と全8gateは未実施。
+
+- 21560は全Engine/Ex/View・buildが同handle terminal0。通常/Normalを分けたMain8-v2/65901もterminal0、元6＋対話print/edit2の全partial/final frame/cursor/独立保存/exit0/TTY復元が一致。既存のNormal print/edit後undo unitも成功し、Nativeの入力源別msg_scrollと整合した。
+- 変更を引用区切りと表示/位置の支持部分へ分けるため、支持部分だけをindexへ明示stageし、tree863ee549249efb8f54dc31cf8f9dcfe994b44954をsupport-checkへcheckout-indexで展開した。元30件＋支持2件のsubstitute unit、global unit、View、通常global printのCI呼出しを含み、引用区切りの新unit/実装/2observerは含めない。Root worktreeの全実装は変えず、支持checkoutの標準8gate10957を独立target/offline/2build jobで実行中。これは最終goalの最新commit clean clone検証ではない。
+- Rootの最新標準50490は同handle terminal0、8gate/2000Rust/failed0/ignored0。snapshotの71360は最初に実行中handleが返ったため、同handleへpollしterminal0を回収した（gates開始とcopyが重なった）。このコピーを全runtimeの厳密な実行前固定とは呼ばない。Rust sourceは先に完了していたnormal-candidate snapshotと不変であり、Native再実行前は両build終了後の新snapshotを完了まで待って使う。
+
+
+### 引用区切りとglobal表示の最終検証
+
+- 支持修正は72ee9dfへlocal commit済み。indexの支持コード/CI/observerは独立checkoutのsource SHAと一致し、899source・2runtimeの不変を監査した。標準8gate/1998Rust/失敗0/ignore0、独立More3の全phase/frame/cursor・保存byte・exit0・TTY復元が一致した。設計と第三者参照も後続commitへ保持する。
+- 全変更ではgates-v2/50490がterminal0、標準8gate/2000Rust/失敗0/ignore0。last-validation snapshotは完了を待ち、6runtime・10observer/helper・Native SHAと予測を固定してから最終Native群を実行した。以後crates/Cargoと実行物/observerは不変。support gates/10957、最終比較38351/29012/20611/46561もすべて同handle terminal0、現在実行中のprocessはない。
+- 最終状態比較は465+963+126+480+969=3003件。本文/cursor/register/marks/optionsの元比較と保存byteを保持し、初回465の6差、旧480の24差、global969の8差を修正後の同入力で全件検証した。実Main8、More3、既存read15の26条件は全phase/全frame/cursor・元file/独立保存・終了/TTY復元まで一致。独立支持More3の再実行はこの26条件へ水増ししない。
+- audit.py/audit.jsonは1166照合/errors=[]。初回auditのKeyErrorは旧963のstate keyがnativeでなくvimであるschema読取を訂正したもの。失敗原本や入力/比較条件の変更ではない。元3の原JSONをgreenで上書きした過失は既述のとおりであり、baseline再現を原本の復元とは呼ばない。その他のred/誤仮説/観測修正の原本は保存した。
+- shell構文/git diff検査とobserver AST parseも最終確認する。新規人待ち/見直し依頼はない。CI/夜間/主要端末の既存人待ち以外は未実装として残す。M3全体や最新commitのclean clone全CI、release性能/fuzzは完了していない。次はチェックリストとNative UB10を照合してM3の残件を選ぶ。

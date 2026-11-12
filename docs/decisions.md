@@ -1947,7 +1947,16 @@ Native wait_returnはno_mapping下でsafe_vgetcし、改行/space/Ctrl-C以外�
 Up/PageUpの先行redは生成/物理の両方で再現したため、応答のConsume/Ignore/ReplayをKeyの共通判定へまとめ、Core生成、Root物理、旧standalone readerへ適用した。既定のbkug/Up/PageUpはIgnore、改行/space/Ctrl-CはConsume、EscapeなどはReplayとする。元3を保った16恒久PTYで、新9生成・記録・残byte条件と特殊2/物理2が一致した。旧standalone API単独の直接PTYは未検証だが、同じ判定への配線は読んで確認し、全target build/clippy/testで検査した。長いshell出力のscrollback、more optionの交差と、未消費action barrier/生成termcode再解析の全入力源をこの結果で完了としない。
 
 
-## generic global printの表示と入力源
+## 置換の引用区切りと検索式slot（395784c後、実装中）
+
+Nativeの:s\/replacement/と:s\?replacement?は実検索slot（RE_SEARCH）、:s\&replacement&は置換slot（RE_SUBST）を使い、r flagは最後に使用したslot（RE_LAST）へ上書きする。既存Engineのsearch_patternは@/へ見える最後の使用値であり、直前の実検索slotとは異なる。文字列を先頭のbackslashだけ外して通常pattern扱いへする案ではslot選択とbar境界を失うため採らない。
+
+T2としてlexer/Ex実行/Core履歴を接続する。Editorに実検索slotを保持し、検索のset・空検索・n/N・addressとglobalで更新、置換による最後の使用値更新から分ける。SubstituteOptionsに呼出時だけの検索slot選択を持ち、保存flagsからはuse_last_pattern同様に除く。rを優先し、\&は既存の置換slot再使用を保つ。lexerはこの構文ではpattern fieldがなくreplacementから始まると判断し、閉区切りまでbar/commentを保護する。
+
+受け入れ条件は3構文の本文/@/・全状態とbyteのNative一致、r/履歴/空検索/後続bar/引用/undoの交差を新コーパスで検査し、元963/126/480置換群を縮小せず再検証すること。全Vim・Native UB10・M3/M4/M5と最終CI/性能/fuzzはこの局所実装で閉じない。利用者への未決質問はない。
+
+
+### generic global printの表示と入力源
 
 通常対話のglobal printは各行を上書きせず、表示開始時のsnapshotとcommand行を含む出力列を既存HistoryOutputへ渡す。最初のMoreは80×24でcommand1行＋data22行である。単一短行の参照message APIは保ち、表示上の出力列とACKを別に持つ。error/read/readonlyはprinted_outputで区別し、既存のACKと所有を変えない。normal printのfull-row改行はprint_newlines、read後の既存出力は明示空行という既存の規則を維持する。
 

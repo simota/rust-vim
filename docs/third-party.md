@@ -109,4 +109,6 @@ Visual開始時のcommand-line再描画世代は固定Vim 8.2.3995のsrc/normal.
 外部ACKの生成/物理応答と再実行は固定Vim 8.2.3995のsrc/message.c（wait_return/no_mapping/allow_keys/safe_vgetc）とsrc/getchar.c（ins_char_typebuf）のKeyTyped/KeyNoremap/cmd_silent保持を参照し、Coreの既存queueとRootのACK境界へ適応した。元ライセンスはlicenses/Vim.txtへ保持する。
 
 
+引用区切りの置換は固定Vim 8.2.3995のsrc/ex_cmds.c（do_subのvi形式/which_pat/r flag）とsrc/search.c（search_regcomp/save_re_patのRE_SEARCH・RE_SUBST・last_idx）を参照し、Exのbar走査とEditorの既存検索/置換状態へ適応した。元ライセンスはlicenses/Vim.txtへ保持する。
+
 global printのcommand行/先頭非空白は固定Vim 8.2.3995のsrc/ex_docmd.c（ex_print/save_current_state/restore_current_state）とsrc/edit.c（beginline）、globalの表示はsrc/ex_cmds.c（global_exe）を参照した。確認終了位置は通常Normal cursorへの復帰をNative timerで観測し、Rustの既存clamp helperへ接続した。元ライセンスはlicenses/Vim.txtへ保持する。
