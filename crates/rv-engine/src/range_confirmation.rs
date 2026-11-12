@@ -16,6 +16,7 @@ pub(super) struct PendingRangeConfirmation {
     questions: Vec<String>,
     completion_report: Option<CompletionReport>,
     message_rows: usize,
+    previous_command: Option<String>,
     background: crate::history_output::HistoryBackground,
 }
 
@@ -124,18 +125,35 @@ impl Editor {
         }
     }
 
+    pub(super) fn record_range_write_opening(&mut self, request: crate::RequestId, name: &str) {
+        if self.range_confirmation_io == Some(request) {
+            self.append_range_completion(format!("\r\"{name}\" ").as_bytes());
+            if let Some(pending) = self.range_confirmation_deferred.as_mut() {
+                pending.questions.push(format!("\"{name}\" "));
+            }
+        }
+    }
+
     pub(super) fn record_range_write_report(
         &mut self,
         request: crate::RequestId,
         name: &str,
         report: &str,
         quit: bool,
+        opened: bool,
     ) {
         if self.range_confirmation_io != Some(request) {
             return;
         }
-        self.append_range_completion(format!("\r\"{name}\" \n{report}").as_bytes());
+        if opened {
+            self.append_range_completion(report.as_bytes());
+        } else {
+            self.append_range_completion(format!("\r\"{name}\" \n{report}").as_bytes());
+        }
         if let Some(pending) = self.range_confirmation_deferred.as_mut() {
+            if opened {
+                pending.questions.pop();
+            }
             pending.completion_report = Some(CompletionReport::Write {
                 text: report.to_owned(),
                 quit,
@@ -218,6 +236,7 @@ impl Editor {
             questions,
             completion_report: None,
             message_rows: self.command_line_rows.max(1),
+            previous_command: self.last_command.clone(),
             background: crate::history_output::HistoryBackground::capture(self),
         });
         self.message = Some(PROMPT.to_owned());
@@ -298,6 +317,9 @@ impl Editor {
         }
         self.range_confirmation_output = Some(recorded);
         let deferred = self.pending_ex.as_ref().map(|pending| pending.request);
+        if let Some(next) = self.pending_ex.as_mut() {
+            next.previous_command = pending.previous_command.clone();
+        }
         self.range_confirmation_io = deferred;
         if deferred.is_some() {
             self.range_confirmation_deferred = Some(pending);

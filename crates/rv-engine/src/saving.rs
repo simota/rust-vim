@@ -30,6 +30,7 @@ pub enum FileCommand {
 }
 
 pub(super) struct PendingSave {
+    range_opened: bool,
     pub(super) end_line: usize,
     written_lines: usize,
     recovery: bool,
@@ -48,9 +49,20 @@ pub(super) struct PendingSave {
 impl Editor {
     pub(super) fn initialize_file_write(&mut self, request: RequestId) {
         if let Some(pending) = self.pending_save.as_ref().filter(|p| p.request == request) {
-            self.no_eol_lines.remove(&pending.buffer);
-            if pending.force && pending.associate {
-                self.set_buffer_readonly(pending.buffer, false);
+            let buffer = pending.buffer;
+            let force = pending.force && pending.associate;
+            let opening = (self.range_confirmation_io == Some(request) && !pending.range_opened)
+                .then(|| self.file_report_name(&pending.path));
+            self.no_eol_lines.remove(&buffer);
+            if force {
+                self.set_buffer_readonly(buffer, false);
+            }
+            if let Some(name) = opening {
+                self.record_range_write_opening(request, &name);
+                self.pending_save
+                    .as_mut()
+                    .expect("matching save")
+                    .range_opened = true;
             }
         }
     }
@@ -235,6 +247,7 @@ impl Editor {
             self.windows[self.active_window].alternate = Some(alternate);
         }
         self.pending_save = Some(PendingSave {
+            range_opened: false,
             recovery: false,
             written_lines: if snapshot.is_empty_buffer() {
                 0
@@ -280,6 +293,7 @@ impl Editor {
             .expect("request ID overflow");
         let request = RequestId(self.next_request);
         self.pending_save = Some(PendingSave {
+            range_opened: false,
             end_line: self.buffer().line_count(),
             written_lines: self.buffer().line_count(),
             request,
@@ -358,6 +372,7 @@ impl Editor {
                         &self.file_report_name(&pending.path),
                         report,
                         pending.quit,
+                        pending.range_opened,
                     );
                 }
                 if pending.associate {

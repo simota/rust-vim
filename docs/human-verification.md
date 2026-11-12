@@ -12,6 +12,8 @@
 
 参照版の補足: 旧ローカル実行の/usr/bin/vimはUbuntu security patch付きだった。上流3995と件数境界が異なるため、現在はscripts/ci.shの先頭でcheck-vim-reference.pyがpatch範囲1-3995と保存byte対照を要求する。Dockerfileと同じSHAのソースからビルドしたvimをPATHへ選ぶ。Ubuntu版の過去の成功はその版での証拠として残し、上流版の全CI成功へ読み替えない。上流版での全CI再検証はローカルで行う残作業であり、新たな人待ち項目ではない。
 
+追加回帰の確認点: `scripts/differential-write-errors.py`はroot実行で権限失敗を迂回しないよう、検証子プロセスをUID/GID65534へ落とす。ローカルUID1000では元fixture/別fixtureの各29件を検証したが、UID0分岐自体は未実走。既存のDocker/CI実行時にこの29件と全fixture/file/権限比較の成功も確認する。新しい人待ちカテゴリではなく、上記CI/container確認の一部とする。
+
 人の手順: GitHub ActionsのCIワークフローを実行し、docker buildとdocker runの成功、Vimバージョンと差分3件の成功をログで確認する。自動実行の確認には以後の各コミットで同じジョブが起動することも確認する。この作業ではpush・外部公開は行わない。
 
 主要端末の手動確認と夜間ファジングは、対応する実装とローカル検証が済んだ時点で追記する。

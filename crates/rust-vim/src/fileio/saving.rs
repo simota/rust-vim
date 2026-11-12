@@ -28,6 +28,64 @@ pub enum SaveStage {
     DirectCompleted,
 }
 
+#[derive(Debug)]
+struct WriteDiagnostic(String);
+impl std::fmt::Display for WriteDiagnostic {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str(&self.0)
+    }
+}
+impl std::error::Error for WriteDiagnostic {}
+fn write_diagnostic(message: String) -> io::Error {
+    io::Error::other(WriteDiagnostic(message))
+}
+fn opening_error(path: &Path, error: io::Error) -> io::Error {
+    if matches!(
+        error.kind(),
+        io::ErrorKind::NotFound | io::ErrorKind::PermissionDenied
+    ) {
+        write_diagnostic(format!(
+            "\"{}\" E212: Can't open file for writing",
+            path.display()
+        ))
+    } else {
+        error
+    }
+}
+
+fn check_copy_overwrite(path: &Path, options: &WriteOptions) -> io::Result<()> {
+    if !options.force
+        && options.expected.is_none()
+        && let Ok(meta) = fs::metadata(path)
+    {
+        if meta.is_dir() {
+            return Err(write_diagnostic(format!(
+                "E17: \"{}\" is a directory",
+                path.display()
+            )));
+        }
+        if meta.is_file() {
+            return Err(write_diagnostic(
+                "E13: File exists (add ! to override)".into(),
+            ));
+        }
+    }
+    Ok(())
+}
+fn write_error(path: &Path, error: io::Error) -> IoError {
+    let diagnostic = error
+        .get_ref()
+        .and_then(|error| error.downcast_ref::<WriteDiagnostic>());
+    IoError(diagnostic.map_or_else(
+        || format!("{}: {error}", path.display()),
+        |message| message.0.clone(),
+    ))
+}
+/// Ex checks for an existing copy before entering conversion and buffer writing.
+pub fn preflight_file_write(path: &Path, options: &WriteOptions) -> Result<(), IoError> {
+    check_copy_overwrite(path, options).map_err(|error| write_error(path, error))
+}
+
 fn metadata(path: &Path) -> io::Result<Option<fs::Metadata>> {
     match fs::metadata(path) {
         Ok(meta) => Ok(Some(meta)),
@@ -58,14 +116,14 @@ fn check(path: &Path, options: &WriteOptions) -> io::Result<Option<fs::Metadata>
     }
     Ok(current)
 }
-/// Native rejects directories, existing copies and readonly files before buf_write.
+/// Native can reject unforced directories, existing copies and readonly files before buf_write.
 pub fn file_write_initializes(path: &Path, options: &WriteOptions) -> bool {
     match fs::metadata(path) {
         Ok(meta) => {
-            meta.is_file()
-                && (options.force
-                    || (!super::file_readonly(path, &meta)
-                        && options.expected.as_ref() == Some(&file_meta(&meta))))
+            options.force
+                || (meta.is_file()
+                    && !super::file_readonly(path, &meta)
+                    && options.expected.as_ref() == Some(&file_meta(&meta)))
         }
         Err(_) => true,
     }
@@ -134,11 +192,18 @@ pub fn save_file_with_hook(
         }
         let bytes = super::encode_output(snapshot.byte_text(), format, options.binary)
             .map_err(io::Error::other)?;
-        let target = resolve(path, 0)?;
+        check_copy_overwrite(path, options)?;
+        let target = resolve(path, 0).map_err(|error| opening_error(path, error))?;
         if super::recovery::find(&target)?.is_some() {
             return Err(io::Error::other(
                 "未完了の保存バックアップがあります。先に :recover を実行してください",
             ));
+        }
+        if fs::metadata(&target).is_ok_and(|meta| meta.is_dir()) {
+            return Err(write_diagnostic(format!(
+                "E502: \"{}\" is a directory",
+                path.display()
+            )));
         }
         let original = check(&target, options)?;
         let new_file = original.is_none();
@@ -167,7 +232,7 @@ pub fn save_file_with_hook(
                     &mut hook,
                 );
             }
-            Err(error) => return Err(error),
+            Err(error) => return Err(opening_error(path, error)),
         };
         let directory = File::open(parent)?;
         hook(SaveStage::TempCreated)?;
@@ -191,5 +256,5 @@ pub fn save_file_with_hook(
             version: snapshot.version(),
         })
     };
-    save().map_err(|error| IoError(format!("{}: {error}", path.display())))
+    save().map_err(|error| write_error(path, error))
 }

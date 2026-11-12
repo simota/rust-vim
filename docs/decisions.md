@@ -2065,3 +2065,11 @@ ACKだけを変更する案はnomoreでも通常出力がMoreで停止するた�
 - CommandDefのNoRange拒否はbangの有無にかかわらず行い、file optionやhandlerの前にE481で止める。検索/markを受け付けない領域はlookupを実行せず、数値/semicolonの先行効果は維持する。先行queryと診断のbyte/表示は共通report helperで保持する。
 - ++解析は純粋なので、有効な値の既存I/O経路は維持する。解析失敗時はエラー報告を遅らせ、read/write/wqの番地評価・境界・検索/markエラーを先行させる。これらが成功したときだけE474を報告し、I/O要求や途中の++bin等の適用を行わない。
 - この失敗経路では、既存のsigned resolverで全番地を読んだ後に境界を検査する。途中の99より後続の検索E486/mark E20が先行し、99;ではcursorを実行中bufferの最終行へ切り詰めてからlookupする。元8の反例と1190成功後の追加8を保持し、通常のunsigned範囲解決をこの修正で一律変更しない。
+
+
+### Exの保存事前検査と低レベル変換順序（2026-11-13）
+
+- Native do_writeの既存copy/dir検査はbuf_writeより前なので、RootのEx入口にpreflight_file_writeを置く。Mainとex-driverは同じ入口を使う。low-level save_file/with_hookまで順序を変える案は、既存の変換不可E213優先と衝突したため採用しない。低レベルは変換後にもcopy/metadataの保護を行う。
+- canonical E13/E17/E502/E212はRoot内の型付きio error payloadとして区別する。public IoError型の大量移行や、Coreによるエラー文字列の解析/ファイル検査は追加しない。注入エラー・rollback・既存metadata不一致の扱いは保つ。
+- 開始名のbyteと画面行は既存FileWriteInitialized/要求IDで一度だけ保持し、成功報告が置換、失敗が継続する。':'の保存タイミングはNative do_cmdlineに合わせ、非同期質問より前の値と実行中commandを分ける。
+- 元29+別fixture29と既存81、UI27+既存30PTY、2102Rust/全8gateで検証。新しい保存入口を追加する場合、または他の保存段階/codec/特殊fileで優先順位が異なると実測された場合は、入口とstageの対応を見直す。人への判断見直し依頼はなし。

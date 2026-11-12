@@ -45,7 +45,9 @@ mod forced;
 mod recovery;
 mod saving;
 pub use recovery::{RecoveryStage, recover_file, recover_file_with_hook};
-pub use saving::{SaveStage, file_write_initializes, save_file, save_file_with_hook};
+pub use saving::{
+    SaveStage, file_write_initializes, preflight_file_write, save_file, save_file_with_hook,
+};
 
 use encoding_rs::{EUC_JP, SHIFT_JIS};
 use std::{error::Error, fmt};

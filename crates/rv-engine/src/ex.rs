@@ -616,6 +616,9 @@ impl Editor {
             }
         }
         if !succeeded {
+            if !pending.command.is_empty() {
+                self.last_command = pending.previous_command.clone();
+            }
             self.fail_global();
         }
         if !succeeded || pending.warning.is_some() {

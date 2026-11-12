@@ -2,6 +2,16 @@
 
 ## 現在
 
+逆順wqのcopy/directory/open失敗を実装・検証（基点a719e6b）。Ex preflightのE13/E17と開始後のE502/E212をRootの型付き内部診断で区別し、低レベル保存のE213優先と安全性を保持。開始名のbyte/画面履歴と、失敗したbarの元':'を保持。新Root1/既存codec7・関連Core40、最新標準8gate/2102Rust・失敗0/ignore0。最新全8実行物で元29+別fixture29+旧81の139全観測状態、UI27+旧wq30の57PTY、保存marker7が全一致（30276/11507 terminal0）。監査9049/errors=[]。元16診断/2colon差・UI10差・低レベルAPI順序の先行失敗/編集helperエラーは保持。恒久write-errors29をCIへ追加。UID0 helper分岐はローカルUID1000では未実行と区別し、既存CI/container確認内で残る。全process終了済み。file MVP親/M3-M5/最新clone全CI/性能/fuzzは未達、全goal active/PARTIAL。次は実OS I/O中Native取消、他の保存段階/全入力由来・Tab・任意形式/幅/属性。新規人待ち/判断見直し依頼なし。証跡/tmp/rust-vim-write-errors-a719e6b。
+
+### 過去の中間状態（以下は当時の記録）
+
+wq実I/O失敗の段階診断と履歴を実装中。元24/context2/不可codec3の29全状態一致、UI27の開始名欠落10差を先行再現してCore40で修正。上位Ex preflightと低レベル変換優先を分離しRoot8成功、最新標準8gate/2102Rust・失敗0/ignore0（81588 terminal0）。finalへsource/全8runtime/helper/固定Native SHAを固定、30276で元29+別fixture29+UI27、11507で旧wq30PTY/旧81/marker7を最終比較中。全terminalまでsource/runtime/helper/observer変更・rebuild禁止。root helper分岐はUID1000の本環境では未実行と区別。全goal active/PARTIAL。
+
+逆順wq実I/O失敗の元24/context2は全state/output/file一致。上位Exのpreflightと低レベル保存の変換順序を分離し、Root8（新1+既存7）成功。恒久29（元26+既存copy/変換不可3）も62813 terminal0で全一致。6807で新Main/Native UI27を観測中、force directoryのfollowing差を先行再現。全source/8runtime/helper/固定Native SHAをpreflightへ固定、terminal回収まで変更/rebuild禁止。最初の全8gateは既存変換不可の優先順で失敗し保持、修正後の最新全8gate/監査/commitは未完了。全goal active/PARTIAL。
+
+前turnはa719e6bへCore取消修正をcommitし2100Rust/全8gate・81状態/30PTYを検証したためprogress。指示/progressを再読。逆順wq実I/O失敗24条件をsource/8runtime/helper/固定Native SHA保存後に観測（63044 terminal1、全24保存）。8一致/16診断差、うちexists-tailのy/Yyにreg :差2。全本文/marks/元file/書込先/dir/modeは一致。Nativeの開始前E13/E17と開始後E502/E212を区別する修正を計画、新Root1/Core1の先行redを39676で実行中。全goal active/PARTIAL、証跡/tmp/rust-vim-write-errors-a719e6b。
+
 取消したrange質問への遅い保存完了の追記を修正・検証（基点33c72e5）。取消対象の要求IDと一致するrange出力所有/背景だけを解放し、発行済みsaveの完了・保存版反映とQuit/bar取消を保持。新3/関連Ex34・既存保存21、標準8gate/2100Rust・失敗0/ignore0成功。最新全8実行物で元range81・wq30PTYが一致（82669 terminal0）。PTY終了待ちのpoll間競合もNative exit0/restored=trueで再現し、実関数の決定的テストと再Nativeで修正。Rust/8runtimeは2100gateから不変、Python変更は別検証。最終監査5540/errors=[]。先行red/test前提の訂正/Native部分3と競合失敗は保持、全process終了済み。次は実OS I/O中のNative取消、wq実I/O失敗・全入力由来/Tab・任意形式/幅/属性。file MVP親/M3-M5/最新clone CI/性能/fuzzは未達、全goal active/PARTIAL。新規人待ち/判断見直し依頼なし。証跡/tmp/rust-vim-range-cancel-33c72e5。
 
 ### 過去の中間状態（以下は当時の記録）
@@ -6621,3 +6631,40 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - 65300は同handle terminal0で監査4556/errors=[]、さらに失敗した元finalのsource/8runtimeコピーと部分Native3も加えて73969が同handle terminal0、最終5540/errors=[]。latest source/runtime SHA/mode・gate source（docsと別検証Python helperを区別）、helper/固定Native SHA、元81/wq全oracleとsuite exit、新unitと既存保存21/先行red2・誤前提/挿入位置訂正、製品exact4行、元helper race/exit0/TTYと実関数の決定的before/after、元stageコピーを照合した。
 - 2100gate以後の変更はPython helperの終了wait再確認だけ。Rust/source/8runtimeは不変で、修正前helper SHAがgate-sourceと一致する。helperは元10秒/同入力/同比較fieldを保持し、AST・実関数の決定的race・final2の30PTYで検証。元競合の部分3/例外raw/終了コード0/復元TTYを削除しない。
 - 今回の2100workspaceは成功。過去のdirect_save 5秒timeoutは引き続き原因未確定で、今回の通過を根本原因解決と呼ばない。CI全体/最新clone、実OS I/O中Native取消、wq実I/O失敗/任意形式・幅・属性/全入力由来・Tab、file MVP親/M3-M5/全goalは未完了。新規人待ち/見直し依頼/外部送信なし。コミット前にidentityと有効hook・config/hooks SHA/modeを読み取り確認する。
+
+
+### 逆順wqの実I/O失敗
+
+- 前turnはa719e6bでCore取消とPTY poll競合を修正し、全8gate/2100Rust・元81/30PTYを確認したためprogress。指示/progressを再読。今回はwqの実ファイル失敗について、既存copy・directory・force directory・親不存在/force・親0500/force・copy+barの8command×y/n/Yy=24を選択。
+- baselineへ全source/8runtimeコピーmode/SHA・helper/observer/固定Native SHAと予測を保存。63044は同handle terminal1、probe.json/red24.jsonに全24を保存。8拒否は一致、承認16はoutput差、copy+bar承認2はreg ':'も差。全その他43register/71mark/options/cursor/text・元file・既存copy byte/dir内容/mode0500は一致。marksが変わるというコードからの疑いは実測では成立せず、marksを変更する修正は行わない。
+- Native do_writeのcheck_overwriteはE13/E17をbuf_writeより前に返す。force directoryはbuf_writeのfilemess後にE502、親不存在/書込権なしはfilemess後にE212を返す。Rootはgeneric metadata/error文字列へまとめ、Coreは成功時だけopening名のrawを作るため16差。既存FileWriteInitializedを開始stageとして使い、失敗時にもopening rawを保持する。Rootのpublic IoError型は変えずprivate typed io error payloadでcanonical診断を返し、注入エラー/rollback/durabilityと外部変更保護を維持する案。
+- Native do_cmdlineは最後のbar commandへ到達した時にだけ':'を更新する。I/O失敗でbarを実行しない場合は前の値を保持する。range回答後の新deferralがすでに更新済み':'をprevious_commandへ取ってしまうため、質問開始時のprevious commandを保存・移管し、失敗した非空bar継続の値を復元する案。元24の全fieldを減らさず再比較する。
+- 新Root write_diagnostics1（E13/E17/E502/E212と実file保護、root実行では既存の非特権UID子test方式）とCore reversed_write_failure1（2回答×4stage、duplicate初期化・raw・':'保持・bar停止）を先行redで実行中。handle39676で実行。まだ製品修正/新全8gate/再Nativeは未実施。
+
+- 39676は同handle terminal101、Root新1は期待E13との差で先行red、Core新1はassert配列のinto型推論E0283でcompile失敗。型をStringへ明示したcore-unit-red2は実際の':'差で先行red。Rootのprivate WriteDiagnosticで型付きnative診断を返し、preflight E13/E17、開始後E502/E212を分類した。generic hook/rollback/外部変更エラーのpath付き表示は保持。Root新1は37178 terminal0で成功。
+- CoreはFileWriteInitialized時にrange opening名を一度だけ記録し、保存完了では重複せずreportを続ける。通知を省いた既存のfake成功イベントは完了時のfallbackを保持。Native buf_writeではfilemessが変換処理より前にあることも読み、不要な別通知/新しい公開I/O型は追加しない。質問開始時のprevious_commandを回答後のpending_exへ移し、失敗した非空barで':'を復元する。60020は同handle terminal0、関連Core40成功。Main/ex-driver build65500 terminal0、他6実行物はまだ旧候補と区別。
+- candidateへsource/8runtimeコピーSHA/mode・helper/Native SHA/予測を固定し34849は同handle terminal0。元24の全state/診断byteと元file/独立copy/dir/modeが一致、16output差と2colon差→0。元Native oracleを保持する。
+- 共有失敗処理の影響を調べるcontext2も固定後69723 terminal0、通常wq+barは元set nonuの':'を保持、global bodyのwq+barはouter global commandの':'を保持し、全状態/診断/fileが一致。GlobalStepの生成入力はouter Enterのレジスタ更新後に進むためprevious_commandはouter commandを持つ。静的な疑いだけでglobal用の別条件を加えない。
+- scripts/differential-write-errors.pyへ元24+context2=26を恒久化し、CIのreversed-range直後へ追加。独立file/dir/mode期待値と全field/元期限を保持。AST/bash構文確認後、最新全8gateを開始する。新実PTY失敗画面/全8build後Native/監査/commitは未完了。
+
+- 16003は同handle terminal1、標準gateのfmt/clippy後に既存unavailable_encodingの1testがE213の代わりにE13で失敗（6成功/1失敗）。低レベルsave_fileの既存変換優先契約を新preflightが変えた原因を確定。最初の編集helperはfmt後の複数行ifを見つけずValueErrorで無変更、その後のroot-unit2は旧実装の同失敗で61223 terminal101（単純に成功へ数えない）。編集成功を確認してからbuildへ進むfail-fastへ直した。
+- RootのEx preflight_file_writeをMain worker/ex-driverの入口へ分け、低レベルsave_fileは変換後のcopy保護を保持する。上位はNative do_writeのE13/E17優先、低レベルは既存E213優先を両立。既存testは変更/削除せず、新Root1にも両APIの優先順位を追加。59592 terminal0でRoot8成功、追加入力後root-unit4も8成功。
+- 恒久write-errorsへ既存copy+不可codec3を足して29にした。root実行のDockerではDACを迂回するため、検証子だけUID/GID65534へ落とし、専用fixture/sourceへの必要アクセスを設定する分岐を追加。ローカルUID1000ではその分岐自体は未実行で、CI/containerの既存残件へ含める。gate時helperとの差と修正前helper-before-root-guard.pyを保持する。
+- Main/ex-driver build2成功後preflightへsource/8runtime・helper/observer/固定Native SHAと予測を固定。62813は同handle terminal0、同元fixtureの恒久29が全state/診断byte/独立file/dir/mode一致。6807は実Main/NativeのUI27を継続中、force directoryのfollowing差を先行保持。全terminalまでsource/runtime/helperを変更しない。
+
+- 62813は同handle terminal0、上位preflight分離後の恒久29が全一致。6807は同handle terminal1でUI27を全採取し、17一致/開始後の失敗10でfollowingの回答直後画面だけ差。全元file/独立書込先・保存/終了/TTYは27一致、ACK後とCtrl-L後も一致。NativeはE502/E212の前に開始時のfilename行を保持するがCoreはrawにだけ保存し履歴から落としていた。ui-red27.jsonと元ui27.logを保持。
+- Core新1の履歴期待値を強化し、core-opening-redで開始filename行の欠落を先行失敗。FileWriteInitializedでrawとdeferred質問履歴へ開始名を一度だけ足し、成功writeはその開始名を取り除いて既存の完了report置換へ進める。失敗は開始名を残す。core-openingはCore40成功、Main/ex-driver build3成功。
+- 恒久helperの失敗archive先がfixture内にある場合は外側へ選び、自身を再帰copyしないよう修正。Root/通常分岐の比較field・期限・元corpusは変更なし。UID0分岐自体の実走はローカルUID1000では未検証で、既存CI/container検証の残件として区別する。
+- 次にgates2で最新標準8gate/全8buildを実施し、元29/別fixture29/元UI27/旧81/wq30PTYと保存marker回帰を固定実行物で照合する。最初のgate失敗・編集helper無変更エラー・先行redと全Native oracleを保持し、CI全体/最新clone実行とは呼ばない。
+
+- 81588は同handle terminal0、gates2標準全8gate/2102Rust・失敗0/ignore0。全8build後finalへsource/8runtimeコピーmode/SHA・全helper/observer/固定Native SHAと予測を固定。30276は元29/portable29/UI27、11507は旧wq30PTY/旧range81/保存marker7を実行中。予測139全観測状態+57PTY+7保存byte条件で、未完了を通過へ数えない。全process terminalまでdocsのみ変更可能。最新監査/commitは未完了。
+
+
+### wq実I/O失敗の最終検証
+
+- 30276/11507は同handle terminal0、最新全8gate/2102Rust後の固定8実行物で全比較が成功。original29/portable29/range81=139全観測状態・43register/71mark/options(nu)/cursor/text/診断byte/元file/独立copy・dir/mode、UI27と既存wq30の57PTYの全phase/cursor/独立保存/終了/TTY、保存marker7が一致。元24/context2のNative oracleは保持し、追加codec優先3も同fixtureで確認した。
+- 13596は同handle terminal0、監査9049/errors=[]。baseline/candidate/context/preflight/finalのsource/8runtimeコピーSHA・実行bit、最新8runtime SHA/mode・gate source、helper/observer/固定Native SHA、元16output差/2colon差→0、元UI10差→0、全期待値とsuite exit/2102Rust、既存API優先テストの失敗→順序分離後8成功、型推論compile失敗/先行unit red/編集helper失敗の保持を確認。編集helper ValueErrorの元tool stdoutは明示的な転記edit-helper-observed.txtとして保持し、元の実行時logと混同しない。
+- Rootのpreflight_file_writeはEx入口（Main/ex-driver）でcopyの上書き検査を変換より前に行う。低レベルsave_file/with_hookは従来の変換優先を保ち、後でcopy/metadata保護を行う。private WriteDiagnosticでcanonical診断を返し、public IoError型や注入エラー/rollback/耐久保存/外部変更の保護は変えない。
+- 既存FileWriteInitializedで開始名を一度だけbyte記録とdeferred質問履歴へ追加し、成功時は開始名を外して完了報告へ置換、失敗時はE502/E212の前に残す。新Core1は2回答×4stageと重複初期化・':'/bar保持を検証。質問開始時のprevious_commandを要求へ渡し、非空bar継続のI/O失敗では元':'へ戻す。通常Exとglobal bodyの2条件も全状態を比較し、outer/globalの履歴を壊さないことを確認した。
+- 恒久scripts/differential-write-errors.pyは29条件/全field/独立file/dir/mode/10秒期限を保持し、元fixtureと別tempfixtureで実走。CIのreversed-range直後へ追加しAST/bash構文確認済み。UID0時の非特権子プロセス分岐はローカルUID1000では実走していないため、Docker/CI成功へ読み替えない。既存CI/containerの人手順へ確認点だけ追記し、新規人待ち項目は作らない。
+- 他の書込/同期/close失敗、実OS I/O中Native取消、任意形式/幅/属性/特殊file・全入力由来/Tab、file MVP親/M3-M5/最新clone全CI/性能/fuzzは未完了。過去のdirect_save 5秒timeoutも原因未確定で保持し、今回の2102通過を原因解決とは呼ばない。新規判断見直し依頼/外部送信なし。コミット前にidentity/有効hookとconfig/hooks SHA/modeを読み取り確認する。

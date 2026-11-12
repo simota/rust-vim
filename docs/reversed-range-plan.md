@@ -122,3 +122,13 @@
 - 新3testでwrite/wq×y/Yy×Typed Ctrl-C/Event::Interruptの8取消、旧readが新質問へ届く経路、完了済みsaveの重複が新read+Typed queueへ届く経路を検証。初回testの同時save/read前提は既存I/O排他に反し、3,1readの挿入位置期待値は旧Native81の末尾追加と異なったため訂正し、両元失敗と原testは証跡へ保持した。元の取消ledger追記失敗は修正前後で確認。関連Ex34/既存保存21成功。
 - 標準8gate/2100Rust成功。最初の最終PTYはNative終了待ちの2poll間競合で失敗したがexit0/TTY復元済み。実helper関数をAST抽出した決定的testでbefore失敗/after成功を確認し、元10秒期限のまま終了時predicateを再確認するよう修正。Rust/全8runtimeはgateから不変、Python helperは別途AST/race/再Nativeで検証した。
 - 最新実行物の元81状態/wq30PTYが全一致、最終監査5540/errors=[]。元Native oracle・先行部分3/競合例外raw/exit0/TTYを保持。Core通知順序の検証と、実OS I/O中にNativeを中断する検証は区別する。実I/O中取消・任意通知順/全入力由来・wq実I/O失敗・Tab・任意形式/幅/属性、file MVP親/M3-M5/全goalは未完了。
+
+
+## 実保存失敗の段階とRoot APIの順序
+
+- 元24（copy、dir、強制dir、親不存在/force、親0500/force、copy+bar×y/n/Yy）では全file/dir/mode/他stateが一致し16output差とcolon2差を再現。Native do_writeはE13/E17でbuf_write前に拒否し、開始後はfilename行とE502/E212を返す。private型付きWriteDiagnosticでRootのcanonical診断を返し、public IoErrorや安全保存/外部変更保護を保つ。
+- 最初の案は低レベル変換より前へcopy検査を移して既存unavailable_encoding testを壊した。既存testを維持し、Ex入口preflight_file_write（Main/ex-driver）を分離して、上位E13/E17優先と低レベルE213優先を両立する。不可codecと既存copy3を追加してNativeでも確認した。
+- 質問開始時のprevious_commandをdeferralへ渡し、失敗した非空barの':'を復元する。通常Exでは直前set nonuを保持し、global生成bodyでは既に保存されたouter globalの':'を保持することを全状態2件で確認。
+- 開始名はbyteだけではなくdeferred質問履歴へ一度追加し、成功時は外して完了報告へ置換する。最初のUI27は開始後失敗10でfilename行を欠落したが、同Native oracleを保ったまま全一致へ修正。
+- 最新標準8gate/2102Rust、最新全8実行物の元29/別29/旧81=139全観測状態、UI27/旧wq30=57PTY、保存marker7が全成功、監査9049/errors=[]。元失敗/compile失敗/編集helper ValueError（転記を明示）と旧APIの順序差を保持。
+- 新恒久helperのUID0分岐は検証子を65534へ落とすが、ローカルUID1000では未実走。既存Docker/CI確認に含め、現在の部分検証を全CI/最新clone成功へ一般化しない。他保存段階・実OS I/O中Native取消・任意形式/幅/属性/特殊file・全入力由来/Tab、file MVP親/M3-M5/全goalは未完了。
