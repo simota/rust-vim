@@ -1219,3 +1219,7 @@ undolistの通常PTYで前置saveを二度行う条件は、二度目の保存�
 
 
 差分検証の基準はDockerfileがSHA固定する上流Vim 8.2.3995です。CI開始時にcheck-vim-reference.pyでpatch範囲1-3995と4保存byte対照を確認し、security patch付きの別挙動を同じoracleへ混ぜません。ローカルでは同じ版をPATHへ選びます。実行物のversion/SHAと診断を記録し、異なる実行物での成功は基準版の成功へ読み替えません。
+
+### more設定とACK後の入力境界
+
+moreはglobal Bool、通常の既定はtrue、&viだけfalseとする。nomoreではHistoryOutputのページ停止を無効にし、streaming出力の蓄積・journal・resizeは共有する。外部ACKのbkug/Up/PageUpはmore時だけ読み飛ばし、nomoreでは元の入力属性を保持して通常操作へ渡す。出力ACK後の通常操作は既存ContinueInputの前にviewportを準備する。Rootのevent処理順とheadless driverを揃え、: / ?のcommand prefixは従来のskip-redraw経路を保つ。

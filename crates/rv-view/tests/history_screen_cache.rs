@@ -438,3 +438,48 @@ fn command_after_print_acknowledgement_does_not_leave_a_completed_echo() {
         );
     }
 }
+
+#[test]
+fn output_restores_the_viewport_before_replaying_a_movement_or_delete() {
+    for keys in [
+        vec![Key::Char('k')],
+        vec![Key::Up],
+        vec![Key::Char('d'), Key::Char('d')],
+    ] {
+        for render_between_keys in [false, true] {
+            let text = (0..30)
+                .map(|line| format!("a{line:02}"))
+                .collect::<Vec<_>>();
+            let mut editor = Editor::with_text(text.join("\n"));
+            editor
+                .set_option("more", rv_engine::OptionValue::Bool(false))
+                .unwrap();
+            let mut renderer = Renderer::default();
+            draw(&mut renderer, &mut editor);
+            editor.set_cursor(rv_core::Pos { line: 29, byte: 0 });
+            editor.show_output(text);
+            draw(&mut renderer, &mut editor);
+            for key in keys.iter().copied() {
+                let mut effects = editor.handle(Event::Key(key));
+                renderer.prepare_interactive(&mut editor);
+                while effects.contains(&Effect::ContinueInput) {
+                    effects = editor.handle(Event::ContinueInput);
+                    renderer.prepare_interactive(&mut editor);
+                }
+                if render_between_keys {
+                    draw(&mut renderer, &mut editor);
+                }
+            }
+            let frame = draw(&mut renderer, &mut editor);
+            assert_eq!(
+                frame.cursor(),
+                Some((0, 21)),
+                "{keys:?}/{render_between_keys}"
+            );
+            let top: String = (0..80)
+                .map(|col| frame.cell(col, 0).unwrap().text.as_str())
+                .collect();
+            assert_eq!(top.trim_end(), "a07", "{keys:?}/{render_between_keys}");
+        }
+    }
+}

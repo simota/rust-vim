@@ -2,6 +2,8 @@
 
 ## 現在
 
+more/nomoreを実装・検証（基点6cd46fe）: 設定既定値/reset、通常/global出力のページ停止、物理/生成ACKの通常操作への復帰を接続した。最終標準8gate/2007Rust・失敗0/ignore0、新旧114PTY条件とtyped322/scoped42/global969が成功。audit2857項目/errors=[]、全process terminal回収済み。全goalはactive/PARTIAL。長いreadonly混在/全resize、巨大数値28差・Native UB10、M3-M5と最新clone全CI/性能/fuzzは未達。証跡/tmp/rust-vim-more-option-6cd46fe/final。
+
 確認終了後の仮想行末とCtrl-C診断を修正・検証（基点f4de1a9）: 上流3995の元480状態は全件一致し、終了cursor14/undo前位置10の元24差を修正した。新Main4の終了直後/後続query全frame/cursor・独立保存/TTYと、既存145の質問到達/保存/TTY・W10 30の元phase比較が成功。最終標準8gate/2002Rust/失敗0/ignore0、audit954項目/errors=[]。全processはterminal回収済み。Native UB10は上流でも非決定的かつASan範囲外read、112診断の28差とM3-M5/最新clone全CI/性能/fuzzは未達。全goal active/PARTIAL。証跡/tmp/rust-vim-confirm-canonical-f4de1a9/final。
 
 置換の引用区切り・検索slotとglobal printを実装・検証（支持修正72ee9df、引用区切りfa3538b）: :s\/・\?・\&とr flagを受理し、last-used/実検索/置換の式を分離した。最新標準8gate・Rust2000件/失敗0/ignore0、Native状態比較465+963+126+480+969=3003件、実Main8+More3+read15=26条件がすべて一致。audit1166項目/errors=[]。支持部分は独立checkoutで8gate/1998RustとMore3も成功した。全goal active/PARTIAL、Native UB10・M3-M5/最新clone全CI/release性能/fuzzは未達。証跡/tmp/rust-vim-substitute-delimiters-395784c。
@@ -6099,3 +6101,21 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - 最終82317/8511/53551は全て同handle terminal0。元480の全状態/元fileが一致し、元24差が全て修正された。新Main4はq/Escape/Ctrl-C/yqの全終了後frame/cursorと後続query frame・独立保存/exit0/TTYが一致。既存145は元の質問到達/保存/exit/TTY、W10 30はstatus行を含む元の判定規則で全条件が一致した。計179PTY条件であり、Native/Root各processや途中phaseを別条件へ水増ししない。
 - final/audit.pyは954照合/errors=[]。全crates/Cargo、6runtime、7observer/helperと上流Native SHAを検証前後で一致させ、全480のcase/initial/keys/script/観測Escapeが原redと同一と直接照合した。全state/file、新Main4、145各2runのbinary SHA/保存/TTY、W10 30を元JSONと照合し、snapshot/原red/全失敗smokeを保持した。sh -n/git diff --checkも成功。今回の原redは準備誤assertとMain失敗も区別して記録し、成功で上書きしていない。
 - 実装は確認終了時のclamp1行の撤回と、実Ctrl-Cの取消に既存report_text_cursor_messageを追加したもの。Viewへ特別な文字列判定や新しい状態を増やしていない。新しい検証済み子項目だけ[x]とし、:s/置換文字列・ファイルMVP/M3全体は開いたまま。新規人待ち/見直し依頼なし。次はM3の残件を固定上流版の証拠と照合し、Nativeの未定義な結果を模倣せず、依存しない未実装項目を進める。
+
+
+### more/nomoreの設定とACK・出力ページング（基点6cd46fe）
+
+- 前turnは6cd46feの修正/2002Rust/480状態/179PTYと954監査を完了したprogress。開始時worktree clean/全process terminalを確認した。M3の:setと:!残件から、未登録moreと既定値に固定されたACK分類を選んだ。問いは「ACKのスクロール応答の条件と通常出力のMore停止をどこで所有するか」。Key分類、Editor生成ACK、Root InputReader、HistoryOutputの各factoryとglobal開始条件を読んで経路を確定した。
+- Native sourceのwait_returnではp_more&&!p_cpでのみbkug/Up/PageUpを読み飛ばす。initial=abcdef/nextからG→shell→k→x→保存の独立期待はmoreならabcdef/ext、nomoreならbcdef/next。最初の4採取はsetupをNormal!で配送するhelperへ複数行Exとして渡したため、生成2条件のmappingが未定義になり通常aで本文を入力した。原native4.jsonを保持し、setupの仕組みを読んでterminal_commandsへ正したnative4-fixed-setupでは物理/生成×more/nomore全4が期待どおり一致した。これは準備の訂正であり、生成キーの仕様を予測どおりだったと偽らない。
+- 生成ACKの36組（6key×3source×remap有無）と、nomoreの40行表示/resize/ACKを新unitへ追加した。先行2unitは未登録moreでexit101。more BoolとEditor分類、内部HistoryOutput paging、global長出力開始、設定変更/resizeの接続後、external ACKとhistory_outputの全対象unitが成功した。sourceと6runtimeのbefore snapshot/原red/Native予測は/tmp/rust-vim-more-option-6cd46feに保持する。
+- 実装範囲はACKだけに狭めず、通常の出力/streamingを既存のhistory journalへ渡す。既存のKey既定分類や旧readerの既定more契約は残し、Root物理入力とCore生成入力でのみEditorのmore設定を参照する。最終Main/全gate/旧回帰は未実施、全goal/M3全体はactive/PARTIAL。
+
+- nomore出力9条件のk/Up6差（Native cursor 0,21 / Root 0,22）と追加dd3のfooter差を原JSON/logへ保存した。CoreからViewを呼ばず、既存ContinueInputの前で排出を止める。Rootは元から各event後にprepare_interactiveを呼ぶ。headless ex-driverも同じ順序を満たす。コマンドprefix : / ? のskip-redrawは保持する。View新1を含む15件は成功。元Core3件の一時失敗はhelperが返されたContinueInputを配送していなかったためであり、入力/assertを保ち配送してhistory17件が成功した。
+- ddのreport=0回帰とmore&viの先行redを追加した。Normal行deleteだけに既存line_delta_reportを用い、Ex/global/silentを重複報告しない。Native defaultsの&=1/&vi=0/&vim=1・toggle・setlocal/globalを採取し、Exの既存&vi例外へ追加した。新unitと出力12条件はgreen。Ctrl-Dはviewport復元が通常操作の実行前であることを検証するため追加し、遅延paintだけで直ったとは扱わない。
+
+- Ctrl-D追加後の15条件は全件green、34892の12条件の成功を保った。CIへ新ACK18/nomore出力15を登録した。最終標準44834は同handle terminal0、8gate/2007Rust/失敗0/ignore0。全build完了後に907sourceと6runtimeをcopy2/SHA保存し、全Python observerと上流Native SHA/予測を固定した。88669（ACK/typed/scoped）、32030（nomore/旧read15/print）、49451（旧range/resize/global969）で新旧回帰を実行中。観測中にRust/observerを編集・rebuildしない。
+
+- 88669と32030は同handle terminal0。最終ACK18/旧ACK16・typed322/scoped42、新nomore15/旧read15/global print3が全件成功。49451の旧範囲printは18+追加3、More resizeは26が全件成功し、global969を続行中。PTY計114条件の成功と、まだ完了していない969状態を区別する。preflight52257も同handle terminal0、上流patch範囲/4保存対照が成功した。
+
+- 49451も同handle terminal0、旧global969の全状態と元fileが一致した。全PTYは新ACK18/nomore15と旧ACK16/read15/global print3/range21/resize26の計114条件。typed322/scoped42はそれぞれ元の値袋/全状態比較を保持した。最終source/6runtime/全Python observerと上流Native SHAの不変を監査し、元output9/12の入力とsource保持、全保存/終了/TTY等を照合した。audit2857/errors=[]。最初の監査は旧ACK expectedが先頭行だけで固定後続行を検証時に加える形式を見落とし16比較が失敗した。原auditを保持し、元observerと同じ固定行を含む全byte比較へ訂正した。Native/Rustの再実行や比較除外で成功へ変えていない。
+- 新しいmore子項目のみ完了扱いとし、親:set/:!/M3は未完了。新規人待ち/見直し依頼なし。次はM3残件を進め、最後に最新clone全CI/release性能/fuzzを行う。

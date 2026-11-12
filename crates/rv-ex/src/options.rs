@@ -176,6 +176,8 @@ pub(super) fn execute_set(
             }
             if def.name == "history" && suffix == "&vi" {
                 editor.set_option_with_target(name, OptionValue::Int(0), target)?;
+            } else if def.name == "more" && suffix == "&vi" {
+                editor.set_option_with_target(name, OptionValue::Bool(false), target)?;
             } else {
                 editor.reset_option_with_target(name, target)?;
             }

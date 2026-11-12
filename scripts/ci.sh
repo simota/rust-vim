@@ -28,6 +28,7 @@ python3 scripts/pty-home-end.py
 python3 scripts/pty-raw-termcode-mapping.py
 python3 scripts/pty-partial-termcode-mapping.py
 python3 scripts/pty-termcode-shell-ack.py
+python3 scripts/pty-more-ack.py
 python3 scripts/pty-received-characters.py
 python3 scripts/pty-silent-mapping.py
 python3 scripts/pty-ex-history.py
@@ -73,6 +74,7 @@ python3 scripts/pty-readonly-ex-lines.py
 python3 scripts/differential-readonly-read-filter.py
 python3 scripts/pty-readonly-read-filter.py
 python3 scripts/pty-global-read-report.py
+python3 scripts/pty-nomore-output.py
 python3 scripts/pty-global-repeated-read.py
 python3 scripts/pty-global-read-paging.py
 python3 scripts/pty-more-sigint.py

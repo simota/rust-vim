@@ -228,7 +228,7 @@ impl Editor {
                     self.substitute_report_message(*changes, *lines, false, false)
                         .is_some()
                 }))
-            .then(|| self.global_read_line_delta_report(line_delta))
+            .then(|| self.line_delta_report(line_delta))
             .flatten();
             if history.0.is_none() && line_report.is_some() {
                 history.0 = self.global.as_mut().unwrap().file_read_background.take();
@@ -384,6 +384,7 @@ impl Editor {
     }
     fn update_global_read_page(&mut self, start: bool) {
         let ambiwidth = self.ambiwidth();
+        let paging = self.message_paging_enabled();
         let Some(frame) = self.global.as_mut() else {
             return;
         };
@@ -407,6 +408,7 @@ impl Editor {
                     self.cols,
                     self.rows,
                     ambiwidth,
+                    paging,
                 )
             } else {
                 crate::history_output::HistoryOutput::for_global_prints(
@@ -415,9 +417,10 @@ impl Editor {
                     self.cols,
                     self.rows,
                     ambiwidth,
+                    paging,
                 )
             };
-            if output.more() {
+            if output.lines().len() > usize::from(self.rows.saturating_sub(1)).max(1) {
                 self.history_output = Some(output);
                 self.global.as_mut().unwrap().paging_started = true;
                 self.command_line_echo = None;
@@ -430,7 +433,7 @@ impl Editor {
             frame.file_read_complete = true;
         }
     }
-    fn global_read_line_delta_report(&self, delta: isize) -> Option<String> {
+    pub(super) fn line_delta_report(&self, delta: isize) -> Option<String> {
         let count = delta.unsigned_abs();
         (count > self.report_threshold()).then(|| match (delta > 0, count) {
             (true, 1) => "1 more line".into(),

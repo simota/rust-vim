@@ -1,4 +1,9 @@
 use rv_engine::{Editor, Effect, Event, Key};
+fn complete(editor: &mut Editor, mut effects: Vec<Effect>) {
+    while effects.contains(&Effect::ContinueInput) {
+        effects = editor.handle(Event::ContinueInput);
+    }
+}
 fn input(editor: &mut Editor, keys: &str) {
     for c in keys.chars() {
         let mut effects = editor.handle(Event::Key(match c {
@@ -30,10 +35,11 @@ fn format(editor: &mut Editor) -> (rv_engine::RequestId, usize) {
     (request, timestamps.len())
 }
 fn finish(editor: &mut Editor, request: rv_engine::RequestId, count: usize) {
-    editor.handle(Event::HistoryTimesFormatted {
+    let effects = editor.handle(Event::HistoryTimesFormatted {
         request,
         result: Ok(vec!["0 seconds ago".into(); count]),
     });
+    complete(editor, effects);
 }
 #[test]
 fn empty_history_is_a_persistent_footer_without_an_acknowledgement() {
@@ -153,7 +159,8 @@ fn an_ordinary_acknowledgement_key_reenters_normal_mapping_resolution() {
                 source,
                 remap: true,
             }]);
-            editor.handle(Event::ContinueInput);
+            let effects = editor.handle(Event::ContinueInput);
+            complete(&mut editor, effects);
         }
         assert!(editor.history_output().is_none());
         assert_eq!(editor.buffer().text(), "Aabcdef\nnext", "{source:?}");
@@ -224,7 +231,8 @@ fn backspace_at_a_short_acknowledgement_reenters_mapping_resolution() {
         .unwrap();
     let (request, count) = format(&mut editor);
     finish(&mut editor, request, count);
-    editor.handle(Event::Key(Key::Backspace));
+    let effects = editor.handle(Event::Key(Key::Backspace));
+    complete(&mut editor, effects);
     assert!(editor.history_output().is_none());
     assert_eq!(editor.cursor(), (0, 1));
     assert_eq!(editor.buffer().text(), "Aabcdef\nnext");
@@ -347,4 +355,31 @@ fn a_mapped_tail_waits_while_more_reads_only_typed_responses() {
     assert_eq!(editor.buffer().text(), "abcdef\nnext");
     input(&mut editor, " ");
     assert_eq!(editor.buffer().text(), "bcdef\nnext");
+}
+
+#[test]
+fn nomore_shows_the_entire_output_before_acknowledgement_and_survives_resize() {
+    let mut editor = editor();
+    assert_eq!(
+        editor.option("more"),
+        Some(&rv_engine::OptionValue::Bool(true))
+    );
+    editor
+        .set_option("more", rv_engine::OptionValue::Bool(false))
+        .unwrap();
+    let lines = (0..40)
+        .map(|line| format!("line {line}"))
+        .collect::<Vec<_>>();
+    editor.show_output(lines.clone());
+    let output = editor.history_output().unwrap();
+    assert!(!output.more());
+    assert_eq!(output.shown(), 40);
+    assert_eq!(output.lines(), lines);
+    assert_eq!(output.prompt(), "Press ENTER or type command to continue");
+    editor.handle(Event::Resize { cols: 80, rows: 12 });
+    let output = editor.history_output().unwrap();
+    assert!(!output.more());
+    assert_eq!(output.shown(), 40);
+    editor.handle(Event::Key(Key::Enter));
+    assert!(editor.history_output().is_none());
 }

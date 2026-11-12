@@ -157,13 +157,21 @@ impl Editor {
         self.cancel_mapping();
         self.input.reclaim_terminal()
     }
+    pub fn external_acknowledgement(&self, key: Key) -> ExternalAcknowledgement {
+        match key.external_acknowledgement() {
+            ExternalAcknowledgement::Ignore if !self.message_paging_enabled() => {
+                ExternalAcknowledgement::Replay
+            }
+            response => response,
+        }
+    }
     /// Acknowledge an external command without remapping or recording its response.
     pub fn acknowledge_generated_input(&mut self) -> bool {
         while let Some(input) = self.input.front_key() {
             if input.source == KeySource::Typed {
                 return false;
             }
-            match input.key.external_acknowledgement() {
+            match self.external_acknowledgement(input.key) {
                 ExternalAcknowledgement::Replay => {
                     // Preserve the original remap and silence flags when replaying.
                     return true;
@@ -312,6 +320,10 @@ impl Editor {
                 self.cancel_normal();
                 self.cancel_global();
                 self.input.clear();
+                break;
+            }
+            // Replayed Normal commands must see the restored body viewport.
+            if self.history_restore_before_input {
                 break;
             }
             if input.source == KeySource::Typed

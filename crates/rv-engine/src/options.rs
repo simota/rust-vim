@@ -46,6 +46,15 @@ pub static OPTION_DEFS: LazyLock<Vec<OptionDef>> = LazyLock::new(|| {
             default: OptionValue::Int(50),
         },
         OptionDef {
+            name: "more",
+            short: None,
+            scope: OptionScope::Global,
+            expands_environment: false,
+            minimum: None,
+            below_minimum: BelowMinimum::Clamp,
+            default: OptionValue::Bool(true),
+        },
+        OptionDef {
             name: "report",
             short: None,
             scope: OptionScope::Global,
@@ -340,6 +349,9 @@ impl super::Editor {
             ambiwidth: self.ambiwidth(),
         }
     }
+    pub fn message_paging_enabled(&self) -> bool {
+        matches!(self.option("more"), Some(OptionValue::Bool(true)))
+    }
     pub fn option(&self, name: &str) -> Option<&OptionValue> {
         let def = option_definition(name)?;
         let window = &self.windows[self.active_window];
@@ -446,6 +458,12 @@ impl super::Editor {
             let window = &mut self.windows[self.active_window];
             if !matches!(window.desired_column, Some(crate::motion::Column::End)) {
                 window.desired_column = None;
+            }
+        }
+        if def.name == "more" {
+            let paging = self.message_paging_enabled();
+            if let Some(output) = self.history_output.as_mut() {
+                output.set_paging_enabled(paging, self.cols, self.rows);
             }
         }
         if changed_width {

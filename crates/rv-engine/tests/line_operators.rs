@@ -110,3 +110,22 @@ fn putting_a_characterwise_leading_newline_keeps_the_cursor_on_a_normal_characte
     assert_eq!(editor.buffer().text(), "abc\nX");
     assert_eq!(editor.cursor(), (0, 2));
 }
+
+#[test]
+fn line_deletion_reports_the_actual_delta_above_the_report_threshold() {
+    for (count, report, expected) in [
+        (1, 0, Some("1 line less")),
+        (1, 1, None),
+        (2, 0, Some("2 fewer lines")),
+        (3, 2, Some("3 fewer lines")),
+        (3, 3, None),
+    ] {
+        let mut editor = Editor::with_text("a\nb\nc\nd".into());
+        editor
+            .set_option("report", rv_engine::OptionValue::Int(report))
+            .unwrap();
+        keys(&mut editor, &format!("{count}dd"));
+        assert_eq!(editor.message(), expected, "{count}/{report}");
+        assert_eq!(editor.message_keeps_text_cursor(), expected.is_some());
+    }
+}

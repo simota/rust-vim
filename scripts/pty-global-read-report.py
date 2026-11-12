@@ -30,7 +30,7 @@ def plain(raw):
     return re.sub(rb'\x1b\[[0-?]*[ -/]*[@-~]', b'', raw)
 
 
-def observe(case, signal_byte, native, following=(), ready=None, startup_ready=None, terminal_codes=(), following_ready=None, settle_command_escape=True):
+def observe(case, signal_byte, native, following=(), ready=None, startup_ready=None, terminal_codes=(), following_ready=None, settle_command_escape=True, acknowledgement=b'\r'):
     label, original, prelude, command = case[:4]
     warning_expected = len(case) == 4 or case[4]
     answers = after = b''
@@ -147,7 +147,7 @@ def observe(case, signal_byte, native, following=(), ready=None, startup_ready=N
             post = screen()
             # hit-enterだけに応答し、通常状態へ余計な移動キーを入れない。
             if 'Press ENTER' in post['rows'][-1]:
-                os.write(master, b'\r')
+                os.write(master, acknowledgement)
                 pump(.2)
             acknowledged = screen()
             subsequent = []

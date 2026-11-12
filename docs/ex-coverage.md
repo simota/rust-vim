@@ -102,3 +102,5 @@ q/wqの保存・終了と前段3338状態については既存証跡を参照し
 基点f4de1a9で上流3995の旧963/126/969/引用区切り465とPTY26は成功したが、確認480には終了cursor14・undo後の前位置mark10の24差があった。終了時のclampはUbuntu修正版に合わせたものだった。独立timerのq/Escape/Ctrl-C/yqを根拠に仮想EOLを保持し、Typed Ctrl-CのInterruptedは既存の本文cursor報告APIへ渡す。
 
 修正後の同じ480入力/全state/file比較は全件一致した。新Main4は終了直後と後続queryの全24行/cursor・独立保存/終了/TTY、既存145は質問到達/保存/TTY、W10 30は既存の全phase比較が一致した。Rust2002件/標準8gate、最終audit954項目/errors=[]。証跡は/tmp/rust-vim-confirm-canonical-f4de1a9/final。先の2523状態は修正前の上流結果であり、全3003を最終実行物で再実行したとはしない。Native UB10、112件数診断の28差、全MVP/最新clone全CI/性能/fuzzの残件は維持する。
+
+more/nomore: pty-more-ack.pyの18条件はtyped/map/noremapとb/k/Upの全画面・独立保存・TTYを比較する。pty-nomore-output.pyの15条件はrange/global print/global readとEnter/k/Up/dd/Ctrl-Dの全phase・保存/元file・TTYを比較する。長いreadonly混在/resizeの全組合せは未検証。

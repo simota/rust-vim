@@ -111,3 +111,36 @@ fn special_acknowledgements_match_native_replay_and_scroll_rules() {
         vec![Key::Escape]
     );
 }
+
+#[test]
+fn nomore_replays_scroll_responses_without_consuming_the_generated_segment() {
+    for key in [
+        Key::Char('b'),
+        Key::Char('k'),
+        Key::Char('u'),
+        Key::Char('g'),
+        Key::Up,
+        Key::Special {
+            name: *b"kP",
+            modifiers: 0,
+        },
+    ] {
+        for source in [KeySource::Mapped, KeySource::Macro, KeySource::Script] {
+            for remap in [false, true] {
+                let mut editor = Editor::default();
+                editor
+                    .set_option("more", rv_engine::OptionValue::Bool(false))
+                    .unwrap();
+                editor.observe_input_buffer();
+                let input = QueuedKey { key, source, remap };
+                editor.prepend_keys(vec![input]);
+                assert!(editor.acknowledge_generated_input(), "{key:?}");
+                assert_eq!(
+                    editor.queued_keys().copied().collect::<Vec<_>>(),
+                    vec![input]
+                );
+                assert!(editor.take_input_buffer_events().unwrap().is_empty());
+            }
+        }
+    }
+}

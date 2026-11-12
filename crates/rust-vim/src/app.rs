@@ -1071,7 +1071,7 @@ impl InputReader {
         loop {
             if let Some((key, width)) = self.state.pop_native() {
                 self.typeahead.consume_key(width);
-                match decoded_key(key.clone()).map(Key::external_acknowledgement) {
+                match decoded_key(key.clone()).map(|key| editor.external_acknowledgement(key)) {
                     Some(rv_engine::ExternalAcknowledgement::Ignore) | None => continue,
                     Some(rv_engine::ExternalAcknowledgement::Consume) => return Ok(None),
                     Some(rv_engine::ExternalAcknowledgement::Replay) => return Ok(Some(key)),

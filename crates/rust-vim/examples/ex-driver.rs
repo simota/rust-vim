@@ -13,6 +13,9 @@ struct Driver {
 }
 impl Driver {
     fn deliver(&mut self, editor: &mut Editor, effects: Vec<Effect>) {
+        if editor.history_restore_needs_preparation() {
+            rv_view::ensure_cursor_visible(editor);
+        }
         let mut pending = VecDeque::from(effects);
         while let Some(effect) = pending.pop_front() {
             let event = match effect {
@@ -267,7 +270,11 @@ impl Driver {
                 Effect::ContinueInput => Event::ContinueInput,
                 effect => panic!("unexpected Ex fixture effect: {effect:?}"),
             };
-            pending.extend(editor.handle(event));
+            let effects = editor.handle(event);
+            if editor.history_restore_needs_preparation() {
+                rv_view::ensure_cursor_visible(editor);
+            }
+            pending.extend(effects);
             self.prepared.retain_pending(editor);
         }
     }

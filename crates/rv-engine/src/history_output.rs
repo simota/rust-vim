@@ -62,6 +62,7 @@ pub struct HistoryOutput {
     lines: Vec<String>,
     shown: usize,
     page_end: usize,
+    paging: bool,
     help: bool,
     interrupted: bool,
     streaming: bool,
@@ -180,8 +181,13 @@ impl HistoryOutput {
         rows: u16,
         background: HistoryBackground,
         ambiwidth: crate::Ambiwidth,
+        paging: bool,
     ) -> Self {
-        let page_end = usize::from(rows.saturating_sub(1)).max(1);
+        let page_end = if paging {
+            usize::from(rows.saturating_sub(1)).max(1)
+        } else {
+            usize::MAX
+        };
         let (wrapped, positions) = Self::wrap_from(&lines, (0, 0), columns, ambiwidth, false);
         let shown = wrapped.len().min(page_end);
         Self {
@@ -200,6 +206,7 @@ impl HistoryOutput {
             lines: wrapped,
             shown,
             page_end,
+            paging,
             help: false,
             interrupted: false,
             streaming: false,
@@ -278,6 +285,7 @@ impl HistoryOutput {
         columns: u16,
         rows: u16,
         ambiwidth: crate::Ambiwidth,
+        paging: bool,
     ) -> Self {
         let background = HistoryBackground {
             buffer: Buffer::from_snapshot(preview.buffer.snapshot()),
@@ -285,7 +293,7 @@ impl HistoryOutput {
             viewport: preview.viewport,
         };
         let lines = preview.command.iter().chain(messages).cloned().collect();
-        let mut output = Self::new(lines, columns, rows, background, ambiwidth);
+        let mut output = Self::new(lines, columns, rows, background, ambiwidth, paging);
         output.reuse_read_screen = true;
         output.streaming = true;
         output
@@ -296,8 +304,10 @@ impl HistoryOutput {
         columns: u16,
         rows: u16,
         ambiwidth: crate::Ambiwidth,
+        paging: bool,
     ) -> Self {
-        let mut output = Self::for_read_messages(preview, messages, columns, rows, ambiwidth);
+        let mut output =
+            Self::for_read_messages(preview, messages, columns, rows, ambiwidth, paging);
         output.reuse_read_screen = false;
         output.print_newlines = true;
         output.print_cursor = Some(preview.cursor);
@@ -318,6 +328,18 @@ impl HistoryOutput {
             .collect();
         self.streaming = !complete;
         self.replace_raw(raw, columns);
+    }
+    pub(super) fn set_paging_enabled(&mut self, paging: bool, columns: u16, rows: u16) {
+        if self.paging == paging {
+            return;
+        }
+        self.paging = paging;
+        self.page_end = if paging {
+            self.shown.max(usize::from(rows.saturating_sub(1)).max(1))
+        } else {
+            usize::MAX
+        };
+        self.replace_raw(self.raw_lines.clone(), columns);
     }
     pub(super) fn set_ambiwidth(&mut self, width: crate::Ambiwidth, columns: u16, rows: u16) {
         self.display_identity = Rc::new(());
@@ -355,7 +377,11 @@ impl HistoryOutput {
             });
         } else {
             self.rewrap(columns);
-            self.page_end = self.lines.len();
+            self.page_end = if self.paging {
+                self.lines.len()
+            } else {
+                usize::MAX
+            };
             self.shown = self.lines.len();
             self.printed = self.shown;
         }
@@ -438,6 +464,7 @@ impl Editor {
             self.rows,
             HistoryBackground::capture(self),
             self.ambiwidth(),
+            self.message_paging_enabled(),
         ));
         if print {
             let output = self.history_output.as_mut().unwrap();
@@ -479,9 +506,15 @@ impl Editor {
     pub(super) fn clear_history_output(&mut self) {
         if let Some(output) = self.history_output.take() {
             self.history_restore_viewport = Some(output.background.viewport);
+            self.history_restore_before_input = false;
         }
     }
+    /// Prepare the body viewport before delivering the queued continuation.
+    pub fn history_restore_needs_preparation(&self) -> bool {
+        self.history_restore_before_input
+    }
     pub fn take_history_restore_viewport(&mut self) -> Option<(usize, usize)> {
+        self.history_restore_before_input = false;
         self.history_restore_viewport.take()
     }
     pub fn presentation_cursor(&self) -> (usize, usize) {
@@ -529,6 +562,7 @@ impl Editor {
                     self.rows,
                     HistoryBackground::capture(self),
                     self.ambiwidth(),
+                    self.message_paging_enabled(),
                 ));
             } else {
                 let mut echo = CommandLineEcho::snapshot("", "Nothing to undo", self.cols);
@@ -595,6 +629,7 @@ impl Editor {
             self.cols,
             self.rows,
             self.ambiwidth(),
+            self.message_paging_enabled(),
         );
         output.streaming = false;
         self.history_output = Some(output);
@@ -622,6 +657,7 @@ impl Editor {
             self.dimensions().1,
             background,
             self.ambiwidth(),
+            self.message_paging_enabled(),
         ));
     }
     pub(super) fn finish_history_times(
@@ -689,6 +725,7 @@ impl Editor {
                 self.rows,
                 pending.background,
                 self.ambiwidth(),
+                self.message_paging_enabled(),
             ));
         }
         if !pending.continuation.is_empty() {
@@ -723,7 +760,7 @@ impl Editor {
             Key::Char('g') => Some(usize::MAX),
             _ => None,
         };
-        if let Some(count) = back {
+        if let Some(count) = back.filter(|_| output.paging) {
             let before = output.shown;
             output.page_end = output
                 .shown
@@ -766,6 +803,7 @@ impl Editor {
             }
             if matches!(key, Key::Char('q' | ':' | '\x03') | Key::Escape) {
                 self.history_restore_viewport = None;
+                self.history_restore_before_input = false;
                 if output.screen_changes.is_empty() {
                     self.set_viewport(output.background.viewport.0, output.background.viewport.1);
                 }
@@ -789,13 +827,15 @@ impl Editor {
                 return Vec::new();
             }
         }
-        if output.shown() > usize::from(self.rows.saturating_sub(2))
+        if output.paging
+            && output.shown() > usize::from(self.rows.saturating_sub(2))
             && matches!(key, Key::Char('j' | 'd' | 'f'))
         {
             self.history_output = Some(output);
             return Vec::new();
         }
         self.history_restore_viewport = Some(output.background.viewport);
+        self.history_restore_before_input = !matches!(key, Key::Char(':' | '/' | '?'));
         if output.starts_on_blank_screen {
             if let Some(message) = output.kept_startup_message.take() {
                 self.report_text_cursor_message(message);
