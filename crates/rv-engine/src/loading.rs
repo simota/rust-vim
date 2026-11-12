@@ -299,6 +299,16 @@ impl Editor {
     pub fn set_home_directory(&mut self, home: Option<PathBuf>) {
         self.home_directory = home;
     }
+    /// Rootが取得した実HOME。照会表示で環境変数の表記と両方を照合する。
+    pub fn set_resolved_home_directory(&mut self, home: Option<PathBuf>) {
+        self.resolved_home_directory = home;
+    }
+    pub fn option_home_directories(&self) -> [Option<&std::path::Path>; 2] {
+        [
+            self.resolved_home_directory.as_deref(),
+            self.home_directory.as_deref(),
+        ]
+    }
     /// 起動引数の元表記を、buffer名とは別に成功報告へ渡す。
     pub fn set_startup_file_report_name(&mut self, name: Option<PathBuf>) {
         self.startup_file_report_name = name;

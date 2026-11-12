@@ -122,6 +122,50 @@ fn option_character(bytes: &[u8]) -> (u32, usize) {
         });
     (value, length)
 }
+// option_value2string uses home_replace(..., FALSE) before translating controls.
+fn replace_option_home(value: &std::ffi::OsStr, editor: &Editor) -> std::ffi::OsString {
+    let homes = editor.option_home_directories();
+    let mut input = value.as_bytes();
+    while input
+        .first()
+        .is_some_and(|byte| matches!(byte, b' ' | b'\t'))
+    {
+        input = &input[1..];
+    }
+    let mut output = Vec::new();
+    while !input.is_empty() && output.len() < 4095 {
+        for home in homes.into_iter().flatten() {
+            let home = home.as_os_str().as_bytes();
+            if !home.is_empty()
+                && input.starts_with(home)
+                && input
+                    .get(home.len())
+                    .is_none_or(|byte| matches!(byte, b'/' | b',' | b' '))
+            {
+                input = &input[home.len()..];
+                output.push(b'~');
+                break;
+            }
+        }
+        let end = input
+            .iter()
+            .position(|byte| matches!(byte, b',' | b' '))
+            .unwrap_or(input.len());
+        let count = end.min(4095 - output.len());
+        output.extend_from_slice(&input[..count]);
+        input = &input[count..];
+        while input
+            .first()
+            .is_some_and(|byte| matches!(byte, b',' | b' '))
+            && output.len() < 4095
+        {
+            output.push(input[0]);
+            input = &input[1..];
+        }
+    }
+    std::ffi::OsString::from_vec(output)
+}
+
 fn display_string_option(value: &std::ffi::OsStr, mac: bool) -> rv_engine::MessageLine {
     let mut bytes = value.as_bytes();
     let mut output = String::new();
@@ -261,11 +305,20 @@ pub(super) fn execute_set(
                 OptionValue::Bool(true) => format!("  {}", def.name).into(),
                 OptionValue::Bool(false) => format!("no{}", def.name).into(),
                 OptionValue::Int(value) => format!("  {}={value}", def.name).into(),
-                OptionValue::Str(value) => display_string_option(
-                    value,
-                    editor.file_options().format == rv_engine::FileFormat::Mac,
-                )
-                .with_prefix(&format!("  {}=", def.name)),
+                OptionValue::Str(value) => {
+                    let shortened;
+                    let value = if def.expands_environment {
+                        shortened = replace_option_home(value, editor);
+                        &shortened
+                    } else {
+                        value
+                    };
+                    display_string_option(
+                        value,
+                        editor.file_options().format == rv_engine::FileFormat::Mac,
+                    )
+                    .with_prefix(&format!("  {}=", def.name))
+                }
             });
             continue;
         }

@@ -32,6 +32,12 @@ fn main() {
             OptionValue::Str(std::env::var_os("SHELL").unwrap_or_else(|| "/bin/sh".into())),
         )
         .unwrap();
+    let home = std::env::var_os("HOME").map(std::path::PathBuf::from);
+    editor.set_resolved_home_directory(
+        home.as_ref()
+            .and_then(|path| std::fs::canonicalize(path).ok()),
+    );
+    editor.set_home_directory(home);
     let command = std::env::args().nth(1).unwrap();
     let name = std::env::args().nth(2).unwrap_or_else(|| "shell".into());
     if let Some(setup) = std::env::args().nth(3) {

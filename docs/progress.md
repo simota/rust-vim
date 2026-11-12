@@ -2,6 +2,8 @@
 
 ## 現在
 
+展開対象option照会のHOME短縮を実装・検証（基点006cf24）: 元10の7差を修正し、HOME実path/symlink/末尾slash/相対/空/未設定/不存在/root・区切りの108が全値byte/成否/全文一致。Rootのcanonical HOME metadataを追加し、元値と既存file報告を保持。元32+追加5のMain37、新Ex2を含む2036Rust/標準8gate・失敗0/ignore0、旧7169を含む7277比較/123PTY、audit8736/errors=[]。source/8runtime/observer/Native SHA不変、全process terminal回収済み。全goal active/PARTIAL、HOME先頭~等・M3-M5/巨大数値28差・Native UB10/最新clone全CI/性能/fuzzは未達。証跡/tmp/rust-vim-option-home-006cf24/final。
+
 文字列option照会のbyteと表示投影を実装・検証（基点41724cc）: 元18を保つ5523の値byte/成否/照会全文が一致。MessageLineが照会byte・UTF8投影・表示情報を所有し、環境展開/More継続と同一投影エラーの所有失効を検証した。元25+新7のMain32とSHELL元byteのRaw9、旧90/typed322/shell70/scoped42/termcode1122が一致。最新2034Rust/標準8gate・失敗0/ignore0、値/照会計7169・PTY計118、audit30305/errors=[]。source/8runtime/observer/Native SHA不変、全process terminal回収済み。全goal active/PARTIAL、M3-M5/巨大数値28差・Native UB10/最新clone全CI/性能/fuzzは未達。証跡/tmp/rust-vim-option-chars-41724cc/final。
 
 bar連続set照会の出力所有を修正・検証（基点9f36579）: 原6反例を保持する追加9と元16の計25実Main条件が全phase/cursor/独立保存/TTY一致。同期照会配列とMore継続のraw行を保持し、Gで全30行と後続設定、qでbar取消を検証。新Ex2/Engine1を含む2026Rust/標準8gate・失敗0/ignore0、旧listing90/typed322/shell70/scoped42/termcode1122の1646状態、Main25+旧15/range21/resize26/read15の102PTY、audit3155/errors=[]。source/8runtime/observer/Native SHA不変、全process terminal回収済み。全goal active/PARTIAL、M3-M5/巨大数値28差・Native UB10/最新clone全CI/性能/fuzzは未達。証跡/tmp/rust-vim-set-bars-9f36579/final。
@@ -6256,3 +6258,16 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - final/auditは30305照合/errors=[]。全source（docs除く）・8runtime（mode保持）・全Python observer/helper・上流Nativeの前後SHA、元5388/5508全inputとNative全byte/成否、元18/585/15差と元Main6/1差の修正、Raw3/5/7/9の全入力/Native全7field・全修正、元25/31の保持と旧observerのHEAD同byte・独立保存/元file/終了/TTYを照合した。More回帰追加前後で8runtimeも全byte同一だった。標準gateの同期記録は501回・最大0.013509秒・250ms超0。初回保存Timeoutの原因は未確定であり、当該testの5秒/全3件/並列/入力を変更しない。
 - 最初のaudit起動準備は存在しないpre-more内auditのcopy指定で停止した。既にfinalに存在するauditをそのまま実行し、Native/比較/期限/データの再生成で補っていない。sh -n/git diff --checkも成功。原UTF8 JSON decode失敗・単体red/oracle訂正・clippy/保存Timeout・全候補と中間最終一式を保持した。
 - 完了扱いは検証済みの照会byte/表示投影と所有だけ。任意長/ambiwidth/resize/他TERM・属性色・Rootの全raw入力decode・他Ex混在とset/map親/M3/全goalは未完了。新規人待ち/見直し依頼なし。次はM3の残る設定・ファイル・置換の具体的な未対応経路を進める。
+
+### 展開対象option照会のHOME短縮（基点006cf24、作業中）
+
+- 再開時に作業指示/progressとclean worktreeを確認。固定Nativeのoption_value2string→home_replaceを調べ、shellだけがP_EXPANDを持ち、実HOMEと環境HOMEの両方をbyte照合することを確認した。元10比較は全件を採取して7差、値byteと成否は一致。新Ex回帰も実装前exit101を保持した。証跡/tmp/rust-vim-option-home-006cf24。
+- Rootでcanonicalizeした実HOMEを別metadataとして渡し、Exで先頭space/tab除去・space/comma区切りの短縮・tab境界の非短縮を実装した。既存file名短縮に使う元HOMEはそのまま保持し、Engine/Exで環境参照やI/Oはしない。stored OptionValueと非展開optionの照会を保持する。
+- 候補10は全件一致。元10を先頭に保ち、HOME実path/symlink/末尾slash/相対/空/未設定/不存在/rootと区切りを増やす108も全値byte/成否/全文が一致し、両processの終了も確認した。候補10のhelper固有SHAは事前manifestに未登録（source/runtime snapshotは実施）、108はobserver/helper/Native SHA・予測を事前固定した。これを最終固定検証へ代用しない。
+- 新Ex2（実HOME優先、非UTF8の末尾も含む）とMain追加5を回帰化し、新108をCIへ登録した。標準8gateを52230で実行中。最終Native/監査/commitは未完了。HOMEが~で始まる特殊表記と実行中のHOME変更、任意長/他TERM等の親項目は達成扱いにしない。
+
+- 52230は同handle terminal0、標準8gate/2036Rust・失敗0/ignore0。source/8runtimeをcopy2/mode/SHA固定し、全Python observer/helperと固定NativeのSHA・予測をfinal/prediction.jsonへ登録した。73147（108/5523/旧1646状態）、81742（Main37/Raw9/旧mapping15）、22953（旧range21/resize26/read15）で最終比較を開始。すべてterminalになるまでsource/runtime/observerの編集・rebuildは行わない。
+
+- 最終73147/81742/22953はすべて同handle terminal0。108+元5523+旧90/typed322/shell70/scoped42/termcode1122の7277値・照会、Main37+Raw9+旧mapping15/range21/resize26/read15の123PTYが成功した。全source（docs除く）/8runtime(mode保持)/observer/helper/固定Nativeの前後SHA、元10の入力・Native全文と7差の解消、候補108の全input/oracle、元5523と元Main32/Raw9/mapping15のNative全field、独立保存/元file/終了/TTYを監査し8736照合/errors=[]。
+- Raw9の出力環境変数名を起動時に誤ったため、observer既定のtarget/option-string-raw-pty.jsonへ出力された。同handle terminal0後にその元ファイルをfinal/raw9.jsonへcopyし、全9/元Native全fieldを監査した。観測source/期限/比較を変えて再実行で補っていない。zshの未一致globによる読取一覧失敗はrg --filesへ切替えた。gate/Nativeの失敗とは扱わない。
+- sh -n、Python構文、git diff --checkも成功。active hookなし、hooksPath未設定、既存identityありを読取確認した。検証済みのHOME照会子項目だけを完了とし、特殊HOME/環境変更・任意長/他TERM・set親/M3/全goalは未完了。新規人待ち/見直し依頼なし。次はM3の残る設定・ファイル・置換の具体的な未対応経路を進める。

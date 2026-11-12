@@ -169,3 +169,56 @@ fn paging_keeps_query_bytes_and_display_metadata_in_the_bar_tail() {
         assert_eq!(editor.buffer().text(), "abc");
     }
 }
+
+#[test]
+fn expanded_option_queries_replace_home_at_filename_boundaries_only() {
+    let mut editor = editor(FileFormat::Unix);
+    editor.set_home_directory(Some("/home/user".into()));
+    for (value, expected) in [
+        ("/home/user/tool", "~/tool"),
+        ("/home/user", "~"),
+        ("/home/username/tool", "/home/username/tool"),
+        (" \t/home/user/a, /home/user/b", "~/a, ~/b"),
+        ("/home/user\tflag", "/home/user^Iflag"),
+        ("/home/user/a\t/home/user/b", "~/a^I/home/user/b"),
+    ] {
+        let original = OptionValue::Str(value.into());
+        editor.set_option("sh", original.clone()).unwrap();
+        editor.execute_ex("set sh?");
+        assert_eq!(
+            editor.message(),
+            Some(format!("  shell={expected}").as_str())
+        );
+        assert_eq!(editor.option("sh"), Some(&original));
+        query(
+            &mut editor,
+            value.as_bytes().to_vec(),
+            &value.replace('\t', "^I"),
+        );
+    }
+}
+
+#[test]
+fn query_home_metadata_preserves_bytes_and_checks_resolved_home_first() {
+    let mut editor = editor(FileFormat::Unix);
+    editor.set_home_directory(Some("/home".into()));
+    editor.set_resolved_home_directory(Some("/home/real".into()));
+    for value in [
+        b"/home/real/a".to_vec(),
+        b"/home/a".to_vec(),
+        b"/home/real/\xff".to_vec(),
+    ] {
+        let original = OptionValue::Str(OsString::from_vec(value.clone()));
+        editor.set_option("sh", original.clone()).unwrap();
+        editor.execute_ex("set sh?");
+        assert_eq!(
+            editor.message(),
+            Some(if value.ends_with(&[255]) {
+                "  shell=~/<ff>"
+            } else {
+                "  shell=~/a"
+            })
+        );
+        assert_eq!(editor.option("sh"), Some(&original));
+    }
+}

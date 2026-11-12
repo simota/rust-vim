@@ -445,7 +445,12 @@ pub fn run(
     mut editor: Editor,
 ) -> io::Result<()> {
     editor.observe_input_buffer();
-    editor.set_home_directory(std::env::var_os("HOME").map(std::path::PathBuf::from));
+    let home = std::env::var_os("HOME").map(std::path::PathBuf::from);
+    editor.set_resolved_home_directory(
+        home.as_ref()
+            .and_then(|path| std::fs::canonicalize(path).ok()),
+    );
+    editor.set_home_directory(home);
     let (config, file) = startup_paths(args, std::env::var_os("HOME"))?;
     editor.set_startup_file_report_name(file.clone());
     let entries = match config.as_deref().map(crate::config::read_config) {

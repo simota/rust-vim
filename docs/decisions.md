@@ -2034,3 +2034,9 @@ ACKだけを変更する案はnomoreでも通常出力がMoreで停止するた�
 - 順序は所有型と非同期継続、単行/複数行表示、既存APIの回帰、元5388/31の全条件。範囲外UTF8のRoot入力decode・任意長/ambiwidth/resize/他TERMは別の未検証経路として残し、logical byte一致だけで全表示完了にしない。コーパスと失敗はpre-message-final/source/runtimeへ保持する。
 
 - 採用後の検証は5523値/照会・Main32/Raw9と旧回帰、2034Rust/標準8gate・audit30305。More後の全30行でもbytes/displayを保持し、同じUTF8投影の汎用報告・Exエラー・非同期エラーでは前のbyte/表示所有を再利用しない。先頭非表示composingのhex翻訳はprintableな独立字のgapと区別する。
+
+### 展開対象option照会のHOME metadata（2026-11-12）
+
+- `shell`の照会は固定Vimの`option_value2string`/`home_replace(..., FALSE)`に合わせ、保存値を変えずに先頭space/tabを除き、space/comma区切りの各先頭で実HOME・環境HOMEを短縮する。tabは短縮の境界にも区切りにもならない。
+- RootでHOMEのcanonicalizeを行い、元HOMEとは別にEditorへ渡す。Engine/Exは渡されたpathのbyteだけを参照し、OS環境・filesystemを読まない。既存のfile読込報告は元HOMEを使い続ける。実HOMEを先に照合し、NameBuffの上限4095byte内で変換してから制御文字を表示する。
+- 実HOME/symlink/相対/末尾slash/空/未設定/不存在/rootと区切りをNative108件で確認した。HOMEが`~`で始まる特殊表記や実行中の環境変更に対応するときは、Nativeの`:p`処理とcached/currentの区別を追加検証してmetadataを見直す。set親項目の完了や意図的差異とはしない。
