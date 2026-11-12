@@ -64,6 +64,10 @@ impl Editor {
             return Vec::new();
         };
         self.cancel_ex_load(ex.request);
+        if self.range_confirmation_io == Some(ex.request) {
+            self.range_confirmation_io = None;
+            self.range_confirmation_deferred = None;
+        }
         if let Some(save) = self
             .pending_save
             .as_mut()

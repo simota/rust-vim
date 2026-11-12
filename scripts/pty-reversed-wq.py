@@ -30,7 +30,10 @@ def observe(command,answer,native,modified):
  def wait(pred):
   end=time.monotonic()+10
   while not pred():
-   assert time.monotonic()<end,bytes(raw[-1800:]);assert process.poll() is None,bytes(raw[-1800:]);pump(.02)
+   if process.poll() is not None:
+    assert pred(),bytes(raw[-1800:])
+    return
+   assert time.monotonic()<end,bytes(raw[-1800:]);pump(.02)
  try:
   wait(lambda:any('alpha' in line for line in screen()['rows']) and not termios.tcgetattr(slave)[3]&termios.ISIG)
   if modified:os.write(master,b'iX\x1b');pump(1.1)

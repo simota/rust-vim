@@ -2,6 +2,14 @@
 
 ## 現在
 
+取消したrange質問への遅い保存完了の追記を修正・検証（基点33c72e5）。取消対象の要求IDと一致するrange出力所有/背景だけを解放し、発行済みsaveの完了・保存版反映とQuit/bar取消を保持。新3/関連Ex34・既存保存21、標準8gate/2100Rust・失敗0/ignore0成功。最新全8実行物で元range81・wq30PTYが一致（82669 terminal0）。PTY終了待ちのpoll間競合もNative exit0/restored=trueで再現し、実関数の決定的テストと再Nativeで修正。Rust/8runtimeは2100gateから不変、Python変更は別検証。最終監査5540/errors=[]。先行red/test前提の訂正/Native部分3と競合失敗は保持、全process終了済み。次は実OS I/O中のNative取消、wq実I/O失敗・全入力由来/Tab・任意形式/幅/属性。file MVP親/M3-M5/最新clone CI/性能/fuzzは未達、全goal active/PARTIAL。新規人待ち/判断見直し依頼なし。証跡/tmp/rust-vim-range-cancel-33c72e5。
+
+### 過去の中間状態（以下は当時の記録）
+
+取消したrange質問の出力所有を解放する修正で新3/関連Ex34・既存保存21成功。最新標準8gate/2100Rust・失敗0/ignore0成功（20141 terminal0）。finalへsource/全8runtime/helper/固定Native SHAを固定し67774で元range81とwqの元15+別fixture15を比較中。terminal回収までsource/runtime/helper/observer変更・rebuild禁止。Core通知順序の検証を実OS I/O中のNative取消へ一般化しない。全goal active/PARTIAL。
+
+前turnは33c72e5へwq修正と恒久PTYをcommitし2097Rust/全8gate・30PTY/81状態を検証したためprogress。指示/progressを再読。保存取消後の完了が取消済みrange診断へ追記される不具合を新unitで再現し、cancel_ex_ioで同要求のrange出力所有/背景を解放する4行を追加。保存本体は完了まで保持しQuit/bar取消を保つ。新3を含む関連Ex34と既存保存回帰が成功。最新全8gate/全8build後Native/監査/commitは未実施。全goal active/PARTIAL、証跡/tmp/rust-vim-range-cancel-33c72e5。
+
 逆順wqの別名保存後の終了拒否を実装・検証（基点245593b）。成功write報告を質問の後へ残し、変更済み元bufferのE37/E162を表示する。新Core1/関連36、最新標準8gate/2097Rust・失敗0/ignore0、最新全8実行物の元15+別fixture15の30PTYと元range81全状態/診断byte/独立fileが全一致。97540 terminal0、監査6946/errors=[]。恒久scripts/pty-reversed-wq.pyをCIへ追加しAST/bash構文確認済み。先行direct_saveの元5秒timeout（31.14秒）は原因未確定で保持し、同workspace/同実行物trace全2097成功・20通知最大0.108秒と区別。全process終了済み、作業範囲の基本子項目だけ完了。次は取消/古い通知・入力由来/Tab・wqの実I/O失敗と任意形式/幅/属性。file MVP親/M3-M5/最新clone全CI/性能/fuzzは未達、全goal active/PARTIAL。新規人待ち/判断見直し依頼なし。証跡/tmp/rust-vim-reversed-wq-245593b。
 
 ### 過去の中間状態（以下は当時の記録）
@@ -6590,3 +6598,26 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - 恒久helper移植後、元長fixtureと別tempfixtureから実行して証跡を保存した。CIへ追加しAST/bash構文成功。最新cloneでscripts/ci.sh全体を実行したとは扱わない。wqの実I/O失敗・取消/古い通知・任意形式/幅/属性/全入力由来、Tab差、file MVP親/M3-M5/全goalは未完了。
 - direct_saveの31.14秒失敗は保持し、trace20の全通知が0.108秒未満で届いたことを根本原因の説明へ代用しない。最新元条件workspace全testは成功。テスト/期限/並列/障害注入段階は変更なし。
 - 完了はこのwq基本子項目だけ。新規人待ち・見直し依頼・外部送信なし。コミット前にidentity/有効hookとconfig/hooks SHA/modeを読み取り確認する。
+
+
+### 逆順rangeの非同期取消と古い通知
+
+- docs/design.md:512の契約は、Ctrl-CでEx継続/Quitを取り消し、発行済みsaveは完了通知まで管理、read取消では遅い応答を捨てること。調査の問いは「取消したrange質問の出力所有が遅い完了へ残らないか」。cancel_ex_ioはpending_exをtakeしsave.quit=falseにするがrange_confirmation_io/deferredを残すため、遅い正当なFileSavedが取消済みrange transcriptへ報告を追記する。
+- 新reversed_range_io3は先行1成功/2失敗。保存取消は診断ledger追記を再現。第3はsave進行中にreadを始める前提がread_commandの既存pending_save拒否に反し、原testをoriginal-tests.rsへ保持して、保存完了後の重複通知が新read待ちへ届く実現可能な経路へ訂正した。取消保存の所有に関する期待値や元失敗を削除しない。
+- cancel_ex_ioでrange_confirmation_ioが取消した要求と一致する時だけio/deferredをNoneにする4行を追加。新3のうち2成功、第3は3,1readの挿入位置を先頭側と誤ったtest期待値で失敗。旧range81のNative記録は末尾追加であり、実際の解決済み1..3範囲の終端3と一致することを読んで、期待本文を末尾追加へ訂正。unit-red/unit/original-testsを保持し、訂正後unit2はEx34成功。既存rv-engine ex_save/saveの回帰も成功。
+- 新取消testはwrite/wq×y/Yy×Typed Ctrl-C/Event::Interruptの8条件で、保存完了と未変更化は保持し、Quit/bar/set nu/質問ACKの復活や取消ledger追記を禁止する。旧read完了が新質問へ届く場合、完了済みsaveの重複が新readとTyped queueへ届く場合も検証。保存通知そのものを無視して保存版を失わせる修正はしていない。
+- このCore通知契約の検証を、実OS I/O中のNative取消や任意codec/幅/属性・全入力由来の通過へ一般化しない。次は標準8gateと全8build後の元81/恒久wq30PTY、記録監査。file MVP親/M3-M5/最新clone CI/性能/fuzzは未完了、新規人待ち/外部送信なし。
+
+- 20141は同handle terminal0、最新標準8gate/2100Rust・失敗0/ignore0。全8build後finalへsource/8runtimeコピーmode/SHA・helper/observer/固定Native SHAと予測を固定し、67774で前turnと同fixtureの元wq15/別fixture15/元range81を最終比較中。同handle terminal回収までdocs以外変更・rebuildを止める。
+
+- 67774は同handle terminal1、最終suiteはoriginal-wq15の3対一致まで保存し、4件目EscのNative終了待ちでhelper assertion。failure artifactはNative exit0/restored=true、rawもq!完了・alternate screen退出を含む。waitの先頭predicate判定と後続pollの間にprocessが終了すると、元helperが正常終了を失敗扱いする競合を特定した。期限10秒や入力は変えず、終了を見た時にpredicateを再確認する既存report helperと同じ形へ直す。
+- 元helperをpty-before.pyへ保持し、実ソースからASTでwait関数を抽出した決定的なpoll順序テストでbefore assertion failure/after passを確認（wait-race.json）。これにより正常終了を見逃した実観測と機構を結ぶ。Rust/source/8runtimeは2100gateから不変、Python helperだけの修正はAST/決定的race/再Nativeで別検証する。元finalの部分3/例外raw/exit/TTY/失敗logはそのまま保持。final2で同じ全15/15/81を実行する。
+
+
+### Core取消と遅延通知の最終検証
+
+- 82669は同handle terminal0、final2の元wq15/別fixture15/元range81が全成功。元と同じlong fixtureの全質問/応答/ACK/後続画面・独立保存/終了/TTY、元81の全Native状態/metadata/43register/71mark/options/cursor/text/診断byte/元file/書込先を保持した。これは通常経路の回帰比較で、実OS I/O中のNative取消を観測したとは呼ばない。
+- Core新3はsave取消8条件と旧read/new質問・重複save/newread+Typed queueを検証。Ex34/保存21、最新標準8gate/2100Rust・失敗0/ignore0。製品変更はcancel_ex_ioの要求ID一致を条件とする4行で、保存本体の管理や通常保存版反映は保持した。
+- 65300は同handle terminal0で監査4556/errors=[]、さらに失敗した元finalのsource/8runtimeコピーと部分Native3も加えて73969が同handle terminal0、最終5540/errors=[]。latest source/runtime SHA/mode・gate source（docsと別検証Python helperを区別）、helper/固定Native SHA、元81/wq全oracleとsuite exit、新unitと既存保存21/先行red2・誤前提/挿入位置訂正、製品exact4行、元helper race/exit0/TTYと実関数の決定的before/after、元stageコピーを照合した。
+- 2100gate以後の変更はPython helperの終了wait再確認だけ。Rust/source/8runtimeは不変で、修正前helper SHAがgate-sourceと一致する。helperは元10秒/同入力/同比較fieldを保持し、AST・実関数の決定的race・final2の30PTYで検証。元競合の部分3/例外raw/終了コード0/復元TTYを削除しない。
+- 今回の2100workspaceは成功。過去のdirect_save 5秒timeoutは引き続き原因未確定で、今回の通過を根本原因解決と呼ばない。CI全体/最新clone、実OS I/O中Native取消、wq実I/O失敗/任意形式・幅・属性/全入力由来・Tab、file MVP親/M3-M5/全goalは未完了。新規人待ち/見直し依頼/外部送信なし。コミット前にidentityと有効hook・config/hooks SHA/modeを読み取り確認する。

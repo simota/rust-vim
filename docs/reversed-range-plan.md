@@ -114,3 +114,11 @@
 - scripts/pty-reversed-wq.pyは元の質問/応答/ACK/後続画面を全保持し、独立した元file/範囲保存byte/終了/TTY期待値を比較する。初回raw ASCII readiness失敗は画面decoder条件へ直し、元10秒期限を保持。移植後は元fixture15と異なるtempfixture15を実走し、CIへ追加した。
 - 最新全8gate/2097Rust・最新全8実行物で30PTY/元range81が全一致、監査6946/errors=[]。先行direct_saveの既存5秒timeoutは保持し、同workspace/同実行物trace成功と最新標準検証成功で原因解決とは呼ばない。
 - 実I/O失敗・取消/古い通知・任意codec/幅/属性/全入力由来、Tab差、file MVP親/M3-M5/全goalは未完了。
+
+
+## Core取消と遅延通知の分離
+
+- cancel_ex_ioは発行済みsaveを保持してquit=falseにする。取消要求とrange_confirmation_ioが一致するときはio/deferredを解放し、後から正当なFileSavedが届いても取消済みrange transcriptへ追記しない。保存結果のmetadata/保存版反映や通常報告は保持する。製品差分はこの4行。
+- 新3testでwrite/wq×y/Yy×Typed Ctrl-C/Event::Interruptの8取消、旧readが新質問へ届く経路、完了済みsaveの重複が新read+Typed queueへ届く経路を検証。初回testの同時save/read前提は既存I/O排他に反し、3,1readの挿入位置期待値は旧Native81の末尾追加と異なったため訂正し、両元失敗と原testは証跡へ保持した。元の取消ledger追記失敗は修正前後で確認。関連Ex34/既存保存21成功。
+- 標準8gate/2100Rust成功。最初の最終PTYはNative終了待ちの2poll間競合で失敗したがexit0/TTY復元済み。実helper関数をAST抽出した決定的testでbefore失敗/after成功を確認し、元10秒期限のまま終了時predicateを再確認するよう修正。Rust/全8runtimeはgateから不変、Python helperは別途AST/race/再Nativeで検証した。
+- 最新実行物の元81状態/wq30PTYが全一致、最終監査5540/errors=[]。元Native oracle・先行部分3/競合例外raw/exit0/TTYを保持。Core通知順序の検証と、実OS I/O中にNativeを中断する検証は区別する。実I/O中取消・任意通知順/全入力由来・wq実I/O失敗・Tab・任意形式/幅/属性、file MVP親/M3-M5/全goalは未完了。
