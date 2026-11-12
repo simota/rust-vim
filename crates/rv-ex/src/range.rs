@@ -61,8 +61,40 @@ fn resolve_context_addresses_impl(
     last: usize,
     strict: bool,
     allow_negative: bool,
-    mut lookup: impl FnMut(&crate::Address<'_>, i64) -> Result<usize, String>,
+    lookup: impl FnMut(&crate::Address<'_>, i64) -> Result<usize, String>,
 ) -> Result<ResolvedRange, String> {
+    let EvaluatedRange {
+        first,
+        last: destination,
+    } = evaluate_range_addresses(range, current, last, lookup)?;
+    if strict
+        && (first < 0 || first > destination || first > last as i64 || destination > last as i64)
+    {
+        return Err("E16: Invalid range".into());
+    }
+    if destination < 0 && !allow_negative {
+        return Err("E16: Invalid range".into());
+    }
+    let destination = (destination.max(0) as usize).min(last);
+    Ok(ResolvedRange {
+        first: if strict { first as usize } else { destination },
+        last: destination,
+        current: (*current).max(0) as usize,
+    })
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub(super) struct EvaluatedRange {
+    pub first: i64,
+    pub last: i64,
+}
+
+pub(super) fn evaluate_range_addresses(
+    range: &RangeSpec<'_>,
+    current: &mut i64,
+    last: usize,
+    mut lookup: impl FnMut(&crate::Address<'_>, i64) -> Result<usize, String>,
+) -> Result<EvaluatedRange, String> {
     let mut context = *current;
     let mut first = context;
     let mut destination = context;
@@ -105,19 +137,9 @@ fn resolve_context_addresses_impl(
             }
         }
     }
-    if strict
-        && (first < 0 || first > destination || first > last as i64 || destination > last as i64)
-    {
-        return Err("E16: Invalid range".into());
-    }
-    if destination < 0 && !allow_negative {
-        return Err("E16: Invalid range".into());
-    }
-    let destination = (destination.max(0) as usize).min(last);
-    Ok(ResolvedRange {
-        first: if strict { first as usize } else { destination },
+    Ok(EvaluatedRange {
+        first,
         last: destination,
-        current: (*current).max(0) as usize,
     })
 }
 
@@ -175,4 +197,53 @@ pub(super) fn resolve_range_addresses(
         }
     }
     Ok(result)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn evaluation_keeps_reversed_endpoints_before_validation() {
+        let commands = crate::parse_line("3,1delete").unwrap();
+        let mut current = 1;
+        assert_eq!(
+            evaluate_range_addresses(&commands[0].range, &mut current, 3, |_, _| unreachable!())
+                .unwrap(),
+            EvaluatedRange { first: 3, last: 1 }
+        );
+        assert_eq!(
+            resolve_context_addresses(
+                &commands[0].range,
+                &mut current,
+                3,
+                true,
+                |_, _| unreachable!()
+            ),
+            Err("E16: Invalid range".into())
+        );
+    }
+    #[test]
+    fn evaluation_finishes_lookup_after_an_oversized_semicolon_address() {
+        let commands = crate::parse_line("99;/last/delete").unwrap();
+        let mut current = 1;
+        let mut origins = Vec::new();
+        let range = evaluate_range_addresses(&commands[0].range, &mut current, 3, |_, origin| {
+            origins.push(origin);
+            Ok(1)
+        })
+        .unwrap();
+        assert_eq!(range, EvaluatedRange { first: 99, last: 1 });
+        assert_eq!(current, 3);
+        assert_eq!(origins, [3]);
+    }
+    #[test]
+    fn evaluation_keeps_negative_endpoints_for_post_confirmation_validation() {
+        let commands = crate::parse_line("1,0-2delete").unwrap();
+        let mut current = 1;
+        assert_eq!(
+            evaluate_range_addresses(&commands[0].range, &mut current, 3, |_, _| unreachable!())
+                .unwrap(),
+            EvaluatedRange { first: 1, last: -2 }
+        );
+    }
 }

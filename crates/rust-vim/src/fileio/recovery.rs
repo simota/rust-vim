@@ -276,7 +276,11 @@ pub fn recover_file_with_hook(
         fs::remove_dir_all(&recovery.backup)?;
         File::open(recovery.backup.parent().expect("backup parent"))?.sync_all()?;
         hook(RecoveryStage::Completed)?;
-        Ok(SavedMeta { meta, version })
+        Ok(SavedMeta {
+            new_file: false,
+            meta,
+            version,
+        })
     };
     let mut restore = restore;
     restore().map_err(|error| IoError(format!("{}: {error}", path.display())))

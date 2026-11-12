@@ -141,6 +141,7 @@ pub fn save_file_with_hook(
             ));
         }
         let original = check(&target, options)?;
+        let new_file = original.is_none();
         let parent = target.parent().expect("resolved parent");
         if let Some(original) = &original
             && original.nlink() > 1
@@ -185,6 +186,7 @@ pub fn save_file_with_hook(
         directory.sync_all()?;
         hook(SaveStage::DirectorySynced)?;
         Ok(SavedMeta {
+            new_file,
             meta: file_meta(&file.metadata()?),
             version: snapshot.version(),
         })

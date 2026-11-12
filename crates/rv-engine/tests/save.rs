@@ -49,6 +49,7 @@ fn write_captures_snapshot_and_saved_event_clears_only_saved_version() {
     editor.handle(Event::FileSaved {
         request,
         result: Ok(SavedMeta {
+            new_file: false,
             meta: FileMeta {
                 modified: None,
                 len: 5,
@@ -85,6 +86,7 @@ fn write_quit_waits_for_success_and_failure_keeps_dirty_buffer() {
         editor.handle(Event::FileSaved {
             request,
             result: Ok(SavedMeta {
+                new_file: false,
                 meta: FileMeta {
                     modified: None,
                     len: 5
@@ -120,6 +122,7 @@ fn writing_a_copy_keeps_original_name_and_modified_flag() {
     editor.handle(Event::FileSaved {
         request,
         result: Ok(SavedMeta {
+            new_file: false,
             meta: FileMeta {
                 modified: None,
                 len: 5,
@@ -142,6 +145,7 @@ fn write_quit_does_not_quit_after_newer_edits_or_stale_completion() {
     };
     keys(&mut editor, "iX\u{1b}");
     let saved = SavedMeta {
+        new_file: false,
         meta: FileMeta {
             modified: None,
             len: 4,
@@ -190,6 +194,7 @@ fn complete_successful_save(editor: &mut Editor, effects: Vec<Effect>) {
     editor.handle(Event::FileSaved {
         request,
         result: Ok(SavedMeta {
+            new_file: false,
             meta: FileMeta {
                 modified: None,
                 len: snapshot.text().len() as u64,

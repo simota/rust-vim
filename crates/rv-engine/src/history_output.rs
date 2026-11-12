@@ -9,7 +9,7 @@ pub(super) struct HistoryBackground {
     viewport: (usize, usize),
 }
 impl HistoryBackground {
-    fn capture(editor: &Editor) -> Self {
+    pub(super) fn capture(editor: &Editor) -> Self {
         let window = editor
             .window(editor.active_window_id())
             .expect("active window");
@@ -49,7 +49,7 @@ pub enum HistoryScreenChange {
 pub struct HistoryOutput {
     display_identity: Rc<()>,
     starts_on_blank_screen: bool,
-    kept_startup_message: Option<String>,
+    kept_message: Option<String>,
     pub(super) reuse_read_screen: bool,
     pub(super) command_line_scroll: usize,
     pub(super) background: HistoryBackground,
@@ -143,7 +143,20 @@ impl HistoryOutput {
         }
     }
     pub fn wrapped_prompt(&self, columns: u16) -> Vec<String> {
-        Self::wrap(&[self.prompt().into()], columns, self.ambiwidth)
+        Self::wrap_from(
+            &[self.prompt().into()],
+            (0, 0),
+            columns,
+            self.ambiwidth,
+            true,
+        )
+        .0
+    }
+    pub(super) fn use_background(&mut self, background: HistoryBackground) {
+        self.background = background;
+    }
+    pub(super) fn keep_message_after_ack(&mut self, message: String) {
+        self.kept_message = Some(message);
     }
     pub fn shown(&self) -> usize {
         self.shown
@@ -157,7 +170,7 @@ impl HistoryOutput {
     pub(super) fn wrap(lines: &[String], columns: u16, ambiwidth: crate::Ambiwidth) -> Vec<String> {
         Self::wrap_from(lines, (0, 0), columns, ambiwidth, false).0
     }
-    fn wrap_from(
+    pub(super) fn wrap_from(
         lines: &[String],
         start: (usize, usize),
         columns: u16,
@@ -237,7 +250,7 @@ impl HistoryOutput {
         Self {
             display_identity: Rc::new(()),
             starts_on_blank_screen: false,
-            kept_startup_message: None,
+            kept_message: None,
             reuse_read_screen: false,
             command_line_scroll: 0,
             background,
@@ -530,7 +543,7 @@ impl Editor {
         self.show_output(lines);
         if let Some(output) = self.history_output.as_mut() {
             output.starts_on_blank_screen = true;
-            output.kept_startup_message = kept_message;
+            output.kept_message = kept_message;
         }
     }
     pub fn show_output(&mut self, lines: Vec<String>) {
@@ -954,17 +967,25 @@ impl Editor {
         }
         self.history_restore_viewport = Some(output.background.viewport);
         self.history_restore_before_input = !matches!(key, Key::Char(':' | '/' | '?'));
-        if output.starts_on_blank_screen {
-            if let Some(message) = output.kept_startup_message.take() {
-                self.report_text_cursor_message(message);
-            } else {
-                self.clear_file_report();
-                self.message = None;
-            }
+        if output.starts_on_blank_screen && output.kept_message.is_none() {
+            self.clear_file_report();
+            self.message = None;
         }
         if output.print_newlines && !output.starts_on_blank_screen {
             self.message = None;
         }
+        if let Some(message) = output.kept_message.take() {
+            let display = middle_truncate(
+                &message,
+                usize::from(self.cols.saturating_sub(1)),
+                self.ambiwidth(),
+            );
+            self.report_text_cursor_message_lines(vec![crate::MessageLine::new(
+                message.into_bytes(),
+                display,
+            )]);
+        }
+
         self.command_line_echo = None;
         if matches!(
             key,
@@ -977,4 +998,40 @@ impl Editor {
             .prepend_with_silence(vec![input], 1, self.input_silent);
         Vec::new()
     }
+}
+
+fn middle_truncate(message: &str, room: usize, ambiwidth: crate::Ambiwidth) -> String {
+    if ambiwidth.width(message) <= room {
+        return message.to_owned();
+    }
+    if room < 3 {
+        return ".".repeat(room);
+    }
+    let available = room - 3;
+    let half = available / 2;
+    let glyphs: Vec<_> = message.graphemes(true).collect();
+    let mut used = 0;
+    let mut prefix = 0;
+    while prefix < glyphs.len() {
+        let width = ambiwidth.width(glyphs[prefix]);
+        if used + width > half {
+            break;
+        }
+        used += width;
+        prefix += 1;
+    }
+    let mut suffix = glyphs.len();
+    while suffix > prefix {
+        let width = ambiwidth.width(glyphs[suffix - 1]);
+        if used + width > available {
+            break;
+        }
+        used += width;
+        suffix -= 1;
+    }
+    format!(
+        "{}...{}",
+        glyphs[..prefix].concat(),
+        glyphs[suffix..].concat()
+    )
 }

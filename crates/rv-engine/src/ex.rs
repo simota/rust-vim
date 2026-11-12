@@ -86,6 +86,14 @@ pub trait ExHandler {
         true
     }
     fn execute(&self, editor: &mut Editor, command: &str) -> Result<Vec<Effect>, String>;
+    fn resume_range(
+        &self,
+        editor: &mut Editor,
+        command: &str,
+        _messages: Vec<crate::MessageLine>,
+    ) -> Result<Vec<Effect>, String> {
+        self.execute(editor, command)
+    }
     fn resume_option(
         &self,
         _editor: &mut Editor,
@@ -148,6 +156,7 @@ impl Editor {
         self.message_acknowledgement.is_some()
             || self.history_output.is_some()
             || self.substitution_is_waiting()
+            || self.range_confirmation_is_pending()
     }
 
     pub fn execute_script_ex(&mut self, command: &str) -> Vec<Effect> {
@@ -157,7 +166,12 @@ impl Editor {
             remap: false,
         });
         self.input_silent = false;
-        self.execute_ex(command)
+        self.script_ex_active = true;
+        let effects = self.execute_ex(command);
+        if !self.command_is_pending() {
+            self.script_ex_active = false;
+        }
+        effects
     }
 
     pub fn message_acknowledgement(&self) -> Option<MessageAcknowledgement> {
@@ -228,9 +242,17 @@ impl Editor {
     pub fn execute_ex(&mut self, command: &str) -> Vec<Effect> {
         self.sync_undo_time();
         self.preserve_ex_command_register = false;
-        if self.pending_ex.is_some() || self.pending_shell.is_some() {
+        if self.pending_ex.is_some()
+            || self.pending_shell.is_some()
+            || self.range_confirmation_is_pending()
+        {
             self.message = Some("前のExコマンドのI/O完了をお待ちください".into());
             return Vec::new();
+        }
+        if self.global.is_none() && self.normal_frames.is_empty() {
+            self.range_confirmation_output = None;
+            self.range_confirmation_io = None;
+            self.range_confirmation_deferred = None;
         }
         if !matches!(
             self.message_acknowledgement,
@@ -501,6 +523,7 @@ impl Editor {
         {
             return Vec::new();
         }
+        let range_completion = self.range_confirmation_io == Some(request);
         let mut pending = self.pending_ex.take().expect("matching filename request");
         self.current_input = pending.input;
         self.message = None;
@@ -547,6 +570,15 @@ impl Editor {
                 Vec::new()
             }
         };
+        if range_completion {
+            self.range_confirmation_io = self.pending_ex.as_ref().map(|next| next.request);
+            if self.range_confirmation_io.is_none() {
+                if let Some(message) = self.range_completion_message() {
+                    self.append_range_completion(&message);
+                }
+                self.show_deferred_range_error();
+            }
+        }
         self.continue_ex_warning(pending.warning, &mut effects);
         effects.splice(0..0, self.clipboard_write_effects());
         if effects.contains(&Effect::Quit) {
@@ -573,6 +605,16 @@ impl Editor {
             return effects;
         }
         let pending = self.pending_ex.take().expect("matching Ex I/O");
+        let range_completion = self.range_confirmation_io == Some(request);
+        if range_completion {
+            self.range_confirmation_io = None;
+            if !succeeded && let Some(message) = self.range_completion_message() {
+                self.append_range_completion(&message);
+            }
+            if !succeeded {
+                self.show_deferred_range_error();
+            }
+        }
         if !succeeded {
             self.fail_global();
         }
@@ -587,10 +629,41 @@ impl Editor {
         }
         if succeeded && !effects.contains(&Effect::Quit) && !pending.command.is_empty() {
             self.current_input = pending.input;
+            let range_output = range_completion
+                .then(|| self.range_confirmation_output.take())
+                .flatten();
+            let range_context = range_completion
+                .then(|| self.range_confirmation_deferred.take())
+                .flatten();
             effects.extend(self.execute_ex(&pending.command));
+            if range_completion && self.range_confirmation_deferred.is_none() {
+                self.range_confirmation_deferred = range_context;
+            }
+            if let Some(mut output) = range_output {
+                if let Some(nested) = self.range_confirmation_output.take() {
+                    output.push(b'\n');
+                    output.extend(nested);
+                } else if self.pending_ex.is_none()
+                    && let Some(message) = self.range_completion_message()
+                    && !message.is_empty()
+                {
+                    output.push(b'\n');
+                    output.extend(message);
+                }
+                self.range_confirmation_output = Some(output);
+            }
+            if range_completion {
+                self.range_confirmation_io = self.pending_ex.as_ref().map(|next| next.request);
+            }
             if let Some(next) = self.pending_ex.as_mut() {
                 next.previous_command = pending.previous_command;
             }
+        }
+        if range_completion && self.range_confirmation_io.is_none() {
+            if succeeded && !self.range_confirmation_is_pending() {
+                self.show_deferred_range_report();
+            }
+            self.range_confirmation_deferred = None;
         }
         self.continue_ex_warning(pending.warning, &mut effects);
         effects.splice(0..0, self.clipboard_write_effects());

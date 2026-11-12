@@ -31,6 +31,7 @@ pub enum FileCommand {
 
 pub(super) struct PendingSave {
     pub(super) end_line: usize,
+    written_lines: usize,
     recovery: bool,
     pub(super) request: RequestId,
     buffer: BufferId,
@@ -231,6 +232,11 @@ impl Editor {
         }
         self.pending_save = Some(PendingSave {
             recovery: false,
+            written_lines: if snapshot.is_empty_buffer() {
+                0
+            } else {
+                lines.len()
+            },
             end_line: lines.end,
             request,
             buffer: id,
@@ -271,6 +277,7 @@ impl Editor {
         let request = RequestId(self.next_request);
         self.pending_save = Some(PendingSave {
             end_line: self.buffer().line_count(),
+            written_lines: self.buffer().line_count(),
             request,
             buffer: self.windows[self.active_window].buffer,
             version: 0,
@@ -312,6 +319,40 @@ impl Editor {
                 if pending.force && pending.associate {
                     self.set_buffer_readonly(pending.buffer, false);
                 }
+                let report = if pending.recovery {
+                    None
+                } else {
+                    let mut flags = String::new();
+                    if saved.new_file {
+                        flags.push_str("[New]");
+                    }
+                    if !pending.options.endofline && pending.written_lines > 0 {
+                        flags.push_str("[noeol]");
+                    }
+                    match pending.options.format {
+                        rv_core::FileFormat::Dos => flags.push_str("[dos]"),
+                        rv_core::FileFormat::Mac => flags.push_str("[mac]"),
+                        rv_core::FileFormat::Unix => {}
+                    }
+                    if !flags.is_empty() {
+                        flags.push(' ');
+                    }
+                    Some(format!(
+                        "\"{}\" {}{}L, {}B written",
+                        self.file_report_name(&pending.path),
+                        flags,
+                        pending.written_lines,
+                        saved.meta.len
+                    ))
+                };
+                if let Some(report) = report.as_ref() {
+                    self.record_range_write_report(
+                        request,
+                        &self.file_report_name(&pending.path),
+                        report,
+                        pending.quit,
+                    );
+                }
                 if pending.associate {
                     if pending.whole {
                         if !pending.recovery {
@@ -336,14 +377,11 @@ impl Editor {
                     );
                     self.unloaded_file_options.remove(&pending.buffer);
                 }
-                self.message = Some(
-                    if pending.recovery {
-                        "元ファイルを復元しました"
-                    } else {
-                        "保存しました"
-                    }
-                    .into(),
-                );
+                if let Some(report) = report {
+                    self.report_text_cursor_message(report);
+                } else {
+                    self.message = Some("元ファイルを復元しました".into());
+                }
                 if pending.quit
                     && self.windows[self.active_window].buffer == pending.buffer
                     && self.buffers[pending.buffer].version() == pending.version

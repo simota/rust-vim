@@ -119,6 +119,7 @@ fn global_waits_for_each_save_and_resumes_before_queued_typed_input() {
                     next.extend(e.handle(Event::FileSaved {
                         request,
                         result: Ok(SavedMeta {
+                            new_file: false,
                             meta: FileMeta {
                                 modified: None,
                                 len: 8,

@@ -80,6 +80,7 @@ impl Editor {
                 .as_ref()
                 .is_some_and(|output| output.more())
             || self.pending_substitute.is_some()
+            || self.range_confirmation_is_pending()
         {
             return true;
         }
@@ -209,7 +210,8 @@ impl Editor {
             consumed += 1;
             self.sync_undo_time();
             self.activate_history_report();
-            let confirming = self.pending_substitute.is_some();
+            let confirming =
+                self.pending_substitute.is_some() || self.range_confirmation_is_pending();
             let reporting = self.history_output.is_some()
                 && !self
                     .input
@@ -301,7 +303,9 @@ impl Editor {
             self.note_input_source(input);
             self.mapping_depth = 0;
             self.current_input = Some(input);
-            let mut next = if confirming {
+            let mut next = if self.range_confirmation_is_pending() {
+                self.answer_range_confirmation(input.key)
+            } else if confirming {
                 if input.source == KeySource::Typed && input.key == Key::Char('\x03') {
                     self.interrupt_input()
                 } else {
@@ -342,7 +346,9 @@ impl Editor {
         {
             self.macro_active = false;
         }
-        let runnable = if let Some(task) = self.pending_substitute.as_ref() {
+        let runnable = if self.range_confirmation_is_pending() {
+            self.input.has_substitute_response()
+        } else if let Some(task) = self.pending_substitute.as_ref() {
             task.scroll.is_none() && self.input.has_substitute_response()
         } else if self
             .history_output
@@ -355,7 +361,7 @@ impl Editor {
         };
         if runnable
             && !self.input.terminal_is_pending(
-                self.pending_substitute.is_some(),
+                self.pending_substitute.is_some() || self.range_confirmation_is_pending(),
                 self.history_output
                     .as_ref()
                     .is_some_and(|output| output.more()),
@@ -414,6 +420,7 @@ impl Editor {
         effects
     }
     pub(super) fn interrupt_input(&mut self) -> Vec<Effect> {
+        self.pending_range_confirmation = None;
         if let Some(request) = self.pending_readonly.as_ref().map(|task| task.request) {
             return self.finish_readonly_warning(request, true);
         }

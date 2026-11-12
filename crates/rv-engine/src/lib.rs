@@ -1,5 +1,6 @@
 //! I/Oを行わない同期編集エンジン。
 mod file_io_options;
+mod range_confirmation;
 pub use file_io_options::{BadCharBehavior, Encoding, EncodingPrefix, FileFormat, FileIoOptions};
 mod history_output;
 mod history_report;
@@ -463,6 +464,11 @@ pub struct Editor {
     normal_frames: Vec<ex_normal::NormalFrame>,
     global: Option<ex_global::GlobalFrame>,
     pending_substitute: Option<substitute::confirm::PendingSubstitute>,
+    pending_range_confirmation: Option<range_confirmation::PendingRangeConfirmation>,
+    script_ex_active: bool,
+    range_confirmation_output: Option<Vec<u8>>,
+    range_confirmation_io: Option<RequestId>,
+    range_confirmation_deferred: Option<range_confirmation::PendingRangeConfirmation>,
     input: input_queue::InputQueue,
     input_scheduled: bool,
     current_input: Option<QueuedKey>,
@@ -610,6 +616,11 @@ impl Default for Editor {
             normal_frames: Vec::new(),
             global: None,
             pending_substitute: None,
+            pending_range_confirmation: None,
+            script_ex_active: false,
+            range_confirmation_output: None,
+            range_confirmation_io: None,
+            range_confirmation_deferred: None,
             input: input_queue::InputQueue::default(),
             input_scheduled: false,
             current_input: None,
@@ -791,6 +802,9 @@ impl Editor {
             self.command_line_echo = None;
         }
         effects.extend(self.refresh_search_highlights());
+        if !self.command_is_pending() {
+            self.script_ex_active = false;
+        }
         effects
     }
     fn handle_event(&mut self, event: Event) -> Vec<Effect> {

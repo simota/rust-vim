@@ -43,6 +43,7 @@ fn edit(editor: &mut Editor) {
 }
 fn saved(version: u64) -> SavedMeta {
     SavedMeta {
+        new_file: false,
         version,
         meta: FileMeta {
             modified: None,

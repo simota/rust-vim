@@ -55,6 +55,27 @@ impl CommandDef {
                 | "mapclear"
         )
     }
+    fn uses_line_addresses(&self) -> bool {
+        matches!(
+            self.name,
+            "write"
+                | "wq"
+                | "read"
+                | "delete"
+                | "move"
+                | "copy"
+                | "t"
+                | "yank"
+                | "substitute"
+                | "&"
+                | "~"
+                | "global"
+                | "vglobal"
+                | "normal"
+                | "print"
+                | "!"
+        )
+    }
     fn accepts_range(&self) -> bool {
         matches!(
             self.name,

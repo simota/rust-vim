@@ -140,6 +140,7 @@ fn saving_an_unreported_move_separates_the_saved_body_from_its_undo_parent() {
         e.handle(Event::FileSaved {
             request,
             result: Ok(SavedMeta {
+                new_file: false,
                 version,
                 meta: FileMeta {
                     modified: None,

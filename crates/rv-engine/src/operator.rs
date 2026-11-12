@@ -643,9 +643,16 @@ impl Editor {
             byte: 0,
         });
         self.set_cursor(after);
+        if op == Operator::Delete && self.buffer().is_empty_buffer() && !self.input_silent {
+            self.report_text_cursor_message("--No lines in buffer--".into());
+        }
         if context != OperatorContext::Ex {
             self.clear_readonly_after_line_change(old_line_count);
-            if op == Operator::Delete && !self.input_silent && self.global.is_none() {
+            if op == Operator::Delete
+                && !self.input_silent
+                && self.global.is_none()
+                && !self.buffer().is_empty_buffer()
+            {
                 let delta = self.buffer().line_count() as isize - old_line_count as isize;
                 if let Some(message) = self.line_delta_report(delta) {
                     self.report_text_cursor_message(message);

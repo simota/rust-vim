@@ -60,6 +60,7 @@ fn recovery_requires_explicit_command_and_does_not_clean_newer_edits() {
     editor.handle(Event::FileSaved {
         request,
         result: Ok(SavedMeta {
+            new_file: false,
             meta: FileMeta {
                 modified: None,
                 len: 9,
@@ -93,6 +94,7 @@ fn a_failed_recovery_keeps_the_pending_source_and_a_successful_one_can_quit() {
     editor.handle(Event::FileSaved {
         request,
         result: Ok(SavedMeta {
+            new_file: false,
             meta: FileMeta {
                 modified: None,
                 len: 9,

@@ -34,6 +34,7 @@ fn save(editor: &mut Editor) {
     editor.handle(Event::FileSaved {
         request: *request,
         result: Ok(SavedMeta {
+            new_file: false,
             version: snapshot.version(),
             meta: FileMeta {
                 modified: None,

@@ -30,7 +30,7 @@ def plain(raw):
     return re.sub(rb'\x1b\[[0-?]*[ -/]*[@-~]', b'', raw)
 
 
-def observe(case, signal_byte, native, following=(), ready=None, startup_ready=None, terminal_codes=(), following_ready=None, settle_command_escape=True, acknowledgement=b'\r'):
+def observe(case, signal_byte, native, following=(), ready=None, startup_ready=None, terminal_codes=(), following_ready=None, settle_command_escape=True, acknowledgement=b'\r', initial_size=(24, 80)):
     label, original, prelude, command = case[:4]
     warning_expected = len(case) == 4 or case[4]
     answers = after = b''
@@ -42,10 +42,10 @@ def observe(case, signal_byte, native, following=(), ready=None, startup_ready=N
         command = command.replace(b'<other>', os.fsencode(other))
         source.chmod(0o644)
         master, slave = pty.openpty()
-        fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack('HHHH', 24, 80, 0, 0))
+        fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack('HHHH', *initial_size, 0, 0))
         before = termios.tcgetattr(slave)
         raw = bytearray()
-        geometry = [(0, 24, 80)]
+        geometry = [(0, *initial_size)]
 
         def own_terminal():
             resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
@@ -93,7 +93,7 @@ def observe(case, signal_byte, native, following=(), ready=None, startup_ready=N
             return text
 
         def screen():
-            if len(geometry) == 1:
+            if len(geometry) == 1 and initial_size == (24, 80):
                 full = json.loads(subprocess.check_output([SCREEN, '--full'], input=bytes(raw), timeout=10))
             else:
                 driver = str(ROOT / 'target/debug/examples/command-wrap-screen')

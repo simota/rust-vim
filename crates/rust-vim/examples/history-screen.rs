@@ -19,6 +19,7 @@ fn deliver(editor: &mut Editor, effects: Vec<Effect>) {
             } => Event::FileSaved {
                 request,
                 result: Ok(rv_core::SavedMeta {
+                    new_file: false,
                     meta: rv_core::FileMeta {
                         modified: None,
                         len: snapshot.text().len() as u64,

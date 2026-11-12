@@ -602,6 +602,9 @@ impl Editor {
     }
     /// Whether a physical Ctrl-C sets the terminal interrupt flag in this state.
     pub fn physical_ctrl_c_interrupts(&self) -> bool {
+        if self.range_confirmation_is_pending() {
+            return false;
+        }
         if self.message_acknowledgement.is_some()
             || self.history_output.is_some()
             || self.pending_readonly.is_some()
@@ -638,6 +641,9 @@ impl Editor {
             })
     }
     fn mapping_mode(&self) -> Option<MappingMode> {
+        if self.range_confirmation_is_pending() {
+            return None;
+        }
         if self.message_acknowledgement.is_some()
             || self.pending_substitute.is_some()
             || self.record_register_pending

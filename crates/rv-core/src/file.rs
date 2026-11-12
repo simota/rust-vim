@@ -107,6 +107,7 @@ pub struct WriteOptions {
 }
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SavedMeta {
+    pub new_file: bool,
     pub meta: FileMeta,
     pub version: u64,
 }

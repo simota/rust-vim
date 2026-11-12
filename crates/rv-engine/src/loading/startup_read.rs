@@ -144,7 +144,7 @@ impl Editor {
         self.finish_read(read.pending, after, Ok(read.loaded), read.empty_buffer)
     }
 
-    pub(super) fn file_report_name(&self, path: &std::path::Path) -> String {
+    pub(crate) fn file_report_name(&self, path: &std::path::Path) -> String {
         self.home_directory
             .as_ref()
             .filter(|home| !home.as_os_str().is_empty())

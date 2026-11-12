@@ -225,6 +225,7 @@ fn modified_filename_uses_absolute_identity_and_passes_display_value_to_handler(
     editor.handle(Event::FileSaved {
         request: *request,
         result: Ok(rv_core::SavedMeta {
+            new_file: false,
             version: snapshot.version(),
             meta: rv_core::FileMeta {
                 modified: None,

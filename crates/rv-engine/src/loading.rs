@@ -561,7 +561,10 @@ impl Editor {
                 if pending.read_undo.is_some() {
                     self.startup_read_missing = Some(pending.path.clone());
                 }
-                Err(IoError("ファイルを開けません".into()))
+                Err(IoError(format!(
+                    "E484: Can't open file {}",
+                    pending.path.display()
+                )))
             } else {
                 Ok(loaded)
             }
@@ -598,7 +601,7 @@ impl Editor {
                     && !self.global_read_report_active()
                     && self.readonly_read_report.is_none()
                     && self.wrapped_file_read_scroll == 0;
-                let file_report = (startup || ordinary).then(|| {
+                let report = {
                     let mut flags = String::new();
                     if self.readonly() {
                         flags.push_str("[readonly]");
@@ -625,7 +628,13 @@ impl Editor {
                                 .map_or(0, |done| done.additional_lines),
                         loaded.meta.as_ref().map_or(0, |meta| meta.len)
                     )
-                });
+                };
+                self.record_range_read_report(
+                    pending.request,
+                    &self.file_report_name(&pending.path),
+                    &report,
+                );
+                let file_report = (startup || ordinary).then_some(report);
                 let read_report = (self.global_read_report_active()
                     || self.readonly_read_report.is_some()
                     || self.wrapped_file_read_scroll > 0)

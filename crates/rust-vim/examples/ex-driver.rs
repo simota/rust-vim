@@ -341,6 +341,7 @@ fn main() -> io::Result<()> {
     let mut observe_register_bytes = false;
     let mut observe_message = false;
     let mut observe_output = false;
+    let mut observe_range_confirmation = false;
     let mut observed_output = None;
     let mut observe_modified = false;
     let mut command_messages = None;
@@ -364,6 +365,9 @@ fn main() -> io::Result<()> {
             .unwrap_or(false);
         observe_message = program["observe_message"].as_bool().unwrap_or(false);
         observe_output = program["observe_output"].as_bool().unwrap_or(false);
+        observe_range_confirmation = program["observe_range_confirmation"]
+            .as_bool()
+            .unwrap_or(false);
         observe_modified = program["observe_modified"].as_bool().unwrap_or(false);
         if program["observe_command_messages"]
             .as_bool()
@@ -628,6 +632,9 @@ fn main() -> io::Result<()> {
         state["modified"] = serde_json::json!(editor.is_modified());
     }
     if observe_output {
+        if observe_range_confirmation && let Some(bytes) = editor.range_confirmation_bytes() {
+            observed_output = Some(bytes.to_vec());
+        }
         state["output"] = serde_json::json!(observed_output.unwrap_or_default());
     }
     if observe_message {

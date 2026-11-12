@@ -2,6 +2,25 @@
 
 ## 現在
 
+逆順行rangeの基本対話とread/write報告の子項目を実装・検証（基点260bd96）。最新標準8gate/2087Rust・失敗0/ignore0、1573状態/診断byte・225PTY、監査16644/errors=[]。恒久63比較も全状態/元file/独立書込先一致、CIへ追加しAST/bash構文と追加監査1952/errors=[]。全process terminal回収済み。基本子項目だけ[x]、file MVP/M3-M5/最新clone CI/性能/fuzzは未完了で全goal active/PARTIAL。次はwq/bar継続と取消・古い通知、任意形式/幅/属性・全入力由来。新規人待ち/判断見直し依頼なし。証跡/tmp/rust-vim-reversed-range-260bd96/completion-final、詳細docs/reversed-range-plan.md。
+
+
+逆順rangeのread成功ACK/検索wrap表示と基本write完了報告を未commit WIPで実装（基点260bd96）。最新標準8gate/2087Rust・失敗0/ignore0、Core Ex23/Root保存9、元ownership15全状態/全byte・writeUI3・完了read/searchUI12が一致。SavedMeta.new_fileをRootから通知し、既存の型構築箇所を明示falseへ更新。元timed UI12の展開待ち差とNative readinessの失敗も保持。最終比較中: handle15244=元1510、65073=旧176PTY、91428=新63状態/追加49PTY（合計1573状態/225PTYを予測）。全handle terminal回収までsource/runtime/observer/helper変更・rebuild禁止、観測timeoutで再起動しない。docsのみ更新可。最新の記録監査/commitは未完了。wq/bar/codec/狭幅/取消/入力由来等とM3-M5/最終clone CI/性能/fuzzを含む全goal active/PARTIAL。証跡/tmp/rust-vim-reversed-range-260bd96/completion-final。
+
+
+逆順rangeを未commit WIPで継続（基点260bd96）。前候補の最終1558状態/210PTY・標準8gate/2079Rustとaudit7001は全成功、全process terminal回収済み。その後ownership15で9output差を再現し、途中read/filename要求移管/検索wrap prefixの3経路を修正。新Ex19/全rv-ex628・workspace clippy成功、元15は13一致/未修正write2 output差。新UI12は4一致/8画面差（再質問/prefix後read ACK、展開後の更新、検索wrapの表示所有）で失敗保持。最新4file差分後の全8gate/元1510等最終回帰/commitは未実施。追加監査2942/errors=[]。全process terminal回収済み、次はUI8差を1原因ずつ再現/修正しwrite診断へ進む。M3-M5/最終clone CI/性能/fuzzを含む全goal active/PARTIAL。証跡/tmp/rust-vim-reversed-range-260bd96、詳細末尾とdocs/reversed-range-plan.md。
+
+
+逆順rangeの先行queryと非同期read診断をWIPで実装（基点260bd96、未commit）。追加18の全状態/全診断byteとMain8全field、元30/26が一致。最新標準8gate/2079Rust・失敗0/ignore0、追加監査3943/errors=[]。最新全8build後async-finalへsource/8runtime/observer/helper/固定Native SHAを固定し、最終比較中: handle75170=元1510、99792=旧176PTY、44863=新18/元30/UI8/元26。全handle terminal回収までsource/runtime/observer/helper変更・rebuild禁止、観測timeoutで再起動しない。docsのみ更新可。詳細は末尾とdocs/reversed-range-plan.md。prefix/非同期read以外のwrite/shell/filename展開・入力由来/任意幅等、M3-M5/最終clone CI/性能/fuzzは未完了、全goal active/PARTIAL。
+
+
+逆順range確認UIをWIPで実装・検証中（基点260bd96、未commit）。質問履歴/折返し/ACK/編集前背景/ACK後の空buffer情報を修正し、実Main新26条件と元30状態・診断byteが一致。最新標準8gate/2075Rust・失敗0/ignore0。旧Main62/edit15/range21/resize26/global15/wrap37の176PTYは一致。元1510の全状態・診断byteも一致。記録監査10772/errors=[]、全観測processの終了を確認。先行UI失敗と既存direct_saveの5秒timeoutは削除せず保持。prefix query/検索wrap、非同期I/O完了診断所有、normal/macro由来等は未達。全goal active/PARTIAL、M3-M5/最終clone CI/性能/fuzzは未完了。証跡/tmp/rust-vim-reversed-range-260bd96/ui-regression。
+
+
+逆順rangeのEngine回答待ち・数値再開を接続中（基点260bd96、未commit WIP）: 元30の全状態/全診断byteが一致。新Ex9を含むrv-ex618testとworkspace clippyは成功。実Mainの元UI7は5一致/2 following表示差（再質問履歴と承認後エラーのEnter確認）、全保存/TTY一致で失敗保持。候補標準8gate/2068Rustは成功したが、後続silent抑止2file変更後の最新workspaceはdirect_saveの既存5秒待ちtimeoutでexit101。同実行物/同期限/同並列のstrace3は成功したが原因未確定で元失敗を成功へ集計しない。記録監査11021/errors=[]、全process terminal回収済み。次はUIの質問履歴/ACK・非同期後出力所有・prefix/入力由来を実装/検証。最新全8build/元1510等最終Native/commit未完了、M3-M5/最終clone全CI/性能/fuzzと全goal active/PARTIAL。詳細docs/reversed-range-plan.md、証跡/tmp/rust-vim-reversed-range-260bd96。
+
+逆順rangeの回答待ちを実装中（基点260bd96、未commit WIP）: 元Native30状態/通常端末UI7/source-global-silent3を採取し、拒否時bar中断・再質問・承認後境界/++検証を確定。rv-exの符号付き番地評価を境界検証から分離し、新3unitとclippyが成功。rv-ex全testは先行386成功・新対話2失敗でexit101、後続suite/標準8gate/最終互換検証/commitは未完了。元30差と対話2redを削除/緩和せず保持。記録監査6120/errors=[]、8runtimeは基点のままで再buildしておらず、全観測process terminal回収済み。次はEngineの回答待ち・入力由来・評価済み範囲による再開を実装。詳細docs/reversed-range-plan.md、証跡/tmp/rust-vim-reversed-range-260bd96。M3-M5/最終clone全CI/性能/fuzzと全goal active/PARTIAL。
+
 末尾filterの行数変化後のfooterを実装・検証（基点ee572a3）: 新View1は先行red後成功、元View1の途中消去も保持。恒久Main7の全7field/独立保存byteが一致し、元4差を解消。前回の元3も全件一致。新7+元3/read5/旧filter80/Main62/edit15/range21/resize26/global15の234PTY、標準8gate/2057Rust・失敗0/ignore0、audit5342/errors=[]。全source/8runtime/observer/Native SHA不変、全process terminal回収済み。全goal active/PARTIAL。次は逆順rangeの対話確認を含むM3ファイルMVPの残要件。任意filter幅/長出力/resize混在、M3-M5/巨大数値28差/Native UB10/最新clone全CI/性能/fuzz未達。証跡/tmp/rust-vim-filter-footer-ee572a3/final。
 
 通常readの末尾追加報告を実装・検証（基点b9535eb）: 新Engine2で末尾保持/途中非保持を検証。新Main5の現在/先頭/末尾/複合番地/有効++が全7field/独立保存byte一致。旧read87状態・Main62/edit15/range21/resize26/globalread15を含む144PTY、標準8gate/2056Rust・失敗0/ignore0、audit6976/errors=[]。初案の報告readiness timeoutと途中挿入3回帰、元filter1表示差は失敗のまま保持し、成功へ集計しない。source/8runtime/observer/Native SHA不変、全process terminal回収済み。全goal active/PARTIAL。次は行数変化だけでfooterを消すView filter経路を回帰化・修正。M3-M5/巨大数値28差/Native UB10/最新clone全CI/性能/fuzz未達。証跡/tmp/rust-vim-file-report-b9535eb/final2。
@@ -6397,3 +6416,84 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - 最終6698/53006/70989/43899は全て同handle terminal0。footer7/元3/read5/filter80/Main62/edit15/range21/resize26/global15の234PTYは全件成功。新7は元red7の全input/Native全7fieldを保持し、元4のpost/acknowledged差を解消した。元3は前回のNative全7fieldを保持して全件成功し、失敗だったfilter-cachedも解消。途中置換のfooter消去、行数不変/末尾増減/全体置換/非同期:~、Ctrl-L、独立保存byte/元file/終了/TTYを検証した。
 - 18281は同handle terminal0、final/auditは5342照合/errors=[]。before/red/finalのsource/8runtimeコピーのSHA/modeと最新source（docs除く）/8runtime/observer/helper/固定Native SHA・gate時source不変、先行unit-redと元red7全差/前回元3の失敗の保持、旧各corpusのNative oracle、filter80の全parameter組合せと元configured/post/acknowledged契約・warning数・独立保存byte/元file/終了/TTYを照合。全process terminal回収済み。
 - 同原因はViewの行数変化によるfilter footer消去1箇所だけで、二つ目のephemeral判定は既に消去したgenerationの再表示抑止として保持した。損傷は表示に限られ、元red7でも保存byteはすべて正しかった。完了は検証した末尾/途中filterのfooter子項目だけ。任意幅/長出力/resize・readonly混在の全組合せ、逆順range対話・その他の診断、ファイル/shell MVP親/M3-M5/全goalは未完了。新規人待ち/見直し依頼なし。次は逆順rangeの対話確認を含むM3ファイル要件を進める。
+
+### 逆順rangeの対話確認（基点260bd96、未commit WIP）
+
+- 前turnは末尾filterを実装・検証・260bd96へcommitしたためprogress。作業指示/progressを再読し、逆順rangeを選んだ。Native ex_docmd/ask_yesnoと既存Ex/回答入力・Substitute・InputQueue・driverの観測境界を調査した。単純なE16変更では通常入力の承認/拒否を再現できない。新Ex2は実装前exit101で固定した。
+- source/8runtime(mode保持)/observer/helper/固定Native SHA・予測を/tmp/rust-vim-reversed-range-260bd96へ固定。62838は同handle terminal1、6command×5answerの元30件を全採取して全差。通常yは入替後に境界/++解析へ進み、n/Esc/Ctrl-Cは編集とbar後続を中断、Yは再質問。semicolon現在行は拒否しても残る。全Native output byte/43register/71mark/options/cursor/text/元fileをred30.jsonへ保持した。
+- 49479は同handle terminal0、NativeのみのUI7を採取。質問cursor(40,23)、回答後の本文cursor/残る質問、再質問や承認後E16のEnter確認、Ctrl-L消去・保存/TTYを記録した。単独Escの250ms後はNativeのキー列判定待ちを含み、即時完了の証明には使わない。source-probeはterminal0で設定E493/本文保持、global E16/本文保持、silent設定ではswap/全行削除を確認。source-only観測をRust互換成功へ数えない。
+- 番地評価と境界検証を分離し、符号付きEvaluatedRangeを追加。既存strict/jump/validationは同じ評価結果へ元の検証を適用する。新3unitで逆順保持・途中99から後続lookupとsemicolon起点・負の終端保持を検証した。29207は同handle terminal101、lib3は成功、全rv-exは先行386成功後に新対話2が未実装のまま失敗。後続suiteは未実行で、全rv-exや標準gate成功を主張しない。同じ2失敗を再試行せず、回答待ち統合へ進める。54250は同handle terminal0、rv-ex全target/allfeature clippy -Dwarningsとfmt/diff checkが成功。
+- 設計と未実装の所有をdocs/reversed-range-plan.mdへ記録した。Engineの回答待ち/入力由来とInputQueue接続、評価済み数値による再開、質問byte/表示投影・ACK、driverの回答後出力観測、全元corpus/標準8gateは未完了。現在driverのobserve_outputはEnter直後しか採らないため、元30の回答後診断まで一致させる観測契約の追加が必要。元差を無視する案は採用しない。単にKeySource::Scriptを設定実行と同一視せずnormal/macro/非同期継続も区別する。
+- 9746は同handle terminal0、記録監査6120/errors=[]。before/red/ui/source/wipのsource/8runtimeコピーのSHA/mode・元30/Native raw/例外/元file/終了・UI7保存/TTY・source3/先行red2/新3unit/clippyを監査。これは失敗記録の完全性の監査であり、逆順rangeの互換通過ではない。全runtimeは基点のまま未rebuild、Native30比較は評価分離前の基点binaryで採取した。product変更後のNative観測はsource-onlyだけで、Rust修正の互換成功を主張しない。全process terminal回収済み。
+- 完了項目は追加せず、未commit WIPと新対話2redを保持する。新規人待ち/見直し依頼なし。次はEngine回答待ちと入力取得・承認後再開を実装する。file/shell MVP親/M3-M5/全goalはactive/PARTIAL。
+
+### 逆順rangeのEngine回答待ちと記録（同WIP継続）
+
+- 前turnは番地評価分離と元30/UI7/source3の証拠を作ったためprogress。作業指示/progress/引継ぎと未commit treeを再確認。Engineに待機command/MessageLine/入力/buffer/window/versionを所有するPendingRangeConfirmationを追加。command_needs_response/input_buffer_needs_key、InputQueueの確認応答・mapping/action抑止、Ctrl-Cの通常割込との区別、ExHandler::resume_rangeと評価済み数値の再開を接続した。設定実行由来をexecute_script_exから保持する。最初のcompileはmoduleをinner doc commentより前へ置いたE0753でexit101、配置を修正してログ保持。
+- 11391はterminal101、30459は同handle terminal0で元対話2が成功。新7は拒否n/Esc/Ctrl-Cによる同一行bar中断とsemicolon現在行保持、後方lookupを再実行しないy、mappingを無視する回答、境界/++の承認待ち、Yの再質問を検証した。25830の全rv-exはbare range移動2回帰でexit101。暗黙のbare移動と行領域commandを混同していたため、Native ADDR_LINESの16commandへuses_line_addressesを対応付け、bare移動を除外した。87551は全rv-ex成功。元の移動testは変更していない。
+- 質問/回答/再開後診断の記録をEngineへ所有し、driverへ省略可能observe_range_confirmationを追加。observe_outputの既定/採取位置は保持する。global再開の出力所有回帰はglobal-owner-red.logで失敗。最初の局所保存だけではGlobalStep後の別execute_exにより消える同失敗が残ったため、再試行を止めてglobal/normal内部継続のreset経路を調査・修正した。2756は同handle terminal0で新8成功。元の失敗は保持。
+- source/8runtime/observer/helper/固定Native SHA・予測をengineへ固定し、29983は同handle terminal1で元30を全採取。全stateは30一致、出力だけ全行削除の3差だった。単なる採取時刻ではなく、通常Ex全行削除のNo lines報告自体が欠けていた。Native memline.c:ML_DEL_MESSAGE/set_keep_msgと同じ共有行削除へ報告を接続し、先行empty-output-red.logも保持した。8829は同handle terminal0、Ex8と全rv-ex617、driver buildが成功。
+- engine2へsource/8runtime/observer/helper/Native SHA・予測を固定し、1124は同handle terminal0、元red30の全input/fixture/Native全fieldを保持して30の全43register/71mark/options/cursor/text/診断byte/元fileが一致した。出力fieldの削除や正規化で通していない。driverの新flagだけを有効にした専用helperを用い、元helper/元red30と中間3差も保持する。
+- 36679は同handle terminal0、候補標準8gate/2068Rust・失敗0/ignore0。全build後ui-engineのsource/8runtime(mode保持)/observer/helper/固定Native SHA・予測を固定し、34495は同handle terminal1で実Main元7を全採取。yes/no/Escape/Ctrl-C/bar-noは全7field一致。uppercaseとboundsはfollowing画面だけ不一致で、質問履歴2行とPress ENTERがRustにはない。全source/saved/exit0/TTYは一致。未修正UI2を成功へ集計しない。
+- 新しい空バッファ報告のsilent抑止もNative set_keep_msgのmsg_silent条件を調べ、新silent mapping testを先行失敗させた後に修正。44030は同handle terminal0、最新rv-ex全618testとworkspace全target/allfeature clippy -Dwarnings、fmt/diff checkが成功。候補8gateからのRust差分はoperator.rsとreversed_range.rsのこの2fileだけであり、候補gateを最新全gateとは扱わない。
+- 70781の最新workspace全testは同handle terminal101。direct_save_crashes_leave_a_complete_old_copy_in_a_durable_backupでreceiverの既存5秒待ちがTimeout。直前の候補8gateでは同じ3testが成功していた。direct_save testとfileioの19sourceはHEADとbyte一致し、この経路は今回のEx/Engineを呼ばない。期限/並列数を変えず同じ実行物の3testをstraceした72207は同handle terminal0/3成功/2.41秒。元workspace失敗とtraceを保持し、タイミングの原因は未確定。成功への読み替えやtimeout延長/直列化はしない。保存診断は過去にも同様の未確定事例があり、最終gateで解消を確認する必要がある。
+- 初回記録監査69857はterminal1/11021中1失敗。test summaryのignored; 0という、次のmeasured数を含む部分文字列まで拒む監査記述の誤りだった。初回audit-engine-initial.json/logを保持し、ignored数を構文として読む監査へ訂正。52253は同handle terminal0、記録監査11021/errors=[]。全9stageのsource/8runtimeコピーSHA/mode、最新WIP source/runtime/observer/Native SHA、元30全Native fieldと全差の解消、元UI7 oracleと未修正2差、Native行領域16、候補gateと後続2file差、全失敗/最新Ex618/clippy/workspace失敗・保存trace/source不変を監査した。これはUI/最新workspaceの未達を消す通過判定ではない。
+- 全process terminal回収済み。未commit WIPを保持し、完了項目は追加しない。次は質問中の履歴・回答後ACK/復帰と、Y/nを分割した到着位相、先行query/検索wrap、承認後の本物のI/O/filename展開・後続診断の所有、normal/macro/設定の入力由来、元1510等の回帰と最新全8gateを実装・検証する。新規人待ち/見直し依頼なし。file/shell MVP親/M3-M5/全goalはactive/PARTIAL。
+
+### 逆順rangeの質問履歴・折返し・ACK（同WIP継続）
+
+- 前turnはEngine回答待ち/元30byteを実装したためprogress。今回は元UI2差から、質問履歴と承認後エラーのEnter確認を新Exで先行失敗させて接続した。Y/n分割到着では質問中の前行が消える差を検出し、Viewの質問履歴描画と重複scroll防止を追加した。
+- 狭幅20/39/40/41/120、高さ12も含む26条件を採取。初案question-ui26.jsonの12差は観測側のACK折返し前提も含む。ACKを末尾3行で検出する修正版question-ui26-wrapped.jsonは3差を保持。Native初期/第一回答のoracleは保持し、変更したACK入力を同一と偽らない。
+- 残る3差は空buffer情報の中間省略とACK中の背景が編集後だったこと。新Viewの先行red後、質問開始時のHistoryBackgroundとACK後kept_messageを接続した。幅ぴったりの質問/Enter確認にはpending-wrap cursorを使う。question-ui26-kept.jsonと最終ui-regression/question26.jsonは26全7field一致。新View3/Ex12を含む標準8gate/2075Rust・失敗0/ignore0。
+- 最終72625はterminal0で質問26/元状態30が一致。78572は同handle terminal0で旧Main62/edit15/wrap30/wrap-resize7が一致。39069は先行回収後handle消滅、各出力の完結とrange21/resize26/global15全成功を確認。wrap-extra7も別途archiveへコピーしてwrap original25を欠落させない。旧PTY計176で、新26と合わせ202PTY。86743の元1510状態/全byte比較は実行中。source/8runtime/observer/helper/固定Nativeはui-regressionへ固定したまま変更/rebuildしない。
+- 非同期finish_ex_ioは後続commandをexecute_exへ渡すが、global/normal外のexecute_exは質問byte記録をresetする。現時点ではコード調査による未検証の仮説で、次の再現対象とする。prefix query/検索wrap、I/O後の背景/ACK、入力由来、特殊キー/長出力/resize、狭幅raw byteはまだ完了を主張しない。元direct_save timeoutも原因未確定として残す。新規人待ち/見直し依頼なし、親/M3-M5/全goal active/PARTIAL。
+
+- 86743は同handle terminal0で元1510の全状態/全診断byte/元fileが一致。最終新30+既存1510の1540状態と、UI26+旧176の202PTYが成功。Source/8runtime/observerを全観測終了まで固定した。
+- 初回監査39352はterminal1、10721照合中29を誤って拒否した。geometryの先頭要素はresize時のraw byte offsetであり、Native/Rustの出力方式で異なる値を同一視していた。元scriptはsnapshots/保存/元file/exit/TTYを比較しており、その契約は変更していない。audit-initial.json/logを保持し、監査側で全snapshot一致に加えgeometryの寸法列を確認、Native oracle比較はoffsetを含め元と完全一致のまま維持した。83784は同handle terminal0で10772照合/errors=[]。
+- 監査はack/question/question-wrap/state-ack/question-kept/ui-regressionのsource/8runtimeコピーSHA/mode、現在source（docs除く）/runtime/helper/Native SHA、最新gateとのsource一致、新UI26と修正版Native oracle/独立保存、元30/red30と元1510/旧oracleの全field、旧176PTY、先行red/UI12差→3差/保存timeoutの保持を確認した。git diff --check成功。全process terminal回収済み、未commit WIPを保持。次は上記非同期出力所有をNativeで再現し、prefix/入力由来を含む残要件を実装する。全goalは未完了のまま継続する。
+
+### 逆順rangeの先行報告・非同期read診断（同WIP継続）
+
+- 前turnはUI修正と1540状態/202PTY/標準8gateの検証を完了したためprogress。作業指示/progressを再読。追加18条件をasync18.pyへ固定し、source/8runtime/observer/helper/Native SHA・予測をasync-redへ保存。17793はterminal1で5output差、全state/元fileは一致。先行set nu?の承認後E474でprefixが重複し、read承認直後の一時的「読み込み中」がbyte所有に入り、bar継続で記録が消えていた。
+- 新prefix1とasync2を先行失敗させた。既に出力済みのMessageLineは質問の表示履歴へ移し、数値command再開に再投入しない。要求IDをrange出力所有へ結び付け、read完了の報告を元の名前/形式付きで記録し、finish_ex_ioの同一行継続をまたいで記録を保つ。16test以前の15testは成功。
+- 41668はterminal1、async-candidate18は17一致/欠落file1の診断差。31274はterminal1、async-ui8の7一致/欠落file1のfollowing差。どちらも元失敗を保持。欠落fileはLoaded.meta=Noneが既存の日本語診断になることと、質問の背景/Enter確認が非同期完了前に失われることを切り分けた。
+- 新missing1を先行失敗させ、meta=NoneをNative E484へ揃え、既存missing-sourceのbar停止テストを正確なE484期待へ強化した。質問開始時の背景と履歴を要求に保持し、失敗完了でEnter確認へ戻す。新Ex16と既存file-format群、Main/driver buildが成功。
+- 67088/90441は同handle terminal0。元18の全state/全output byte/元fileと、UI8の全7field/独立保存byte/TTYが一致。元Native oracleはasync-red18/async-ui8-initialから保持する。45506はterminal0で元30も全一致。88951で元UI26を実行中、source/runtime/observerを変更/rebuildしない。最新全8gate/元1510最終比較/監査/commitはまだ未実施。
+- 現在のread記録は通常末尾readの成功/失敗とset/printの同期bar継続を検証。途中read/空/codec/readonly・filename expansion・write/shell・反復read・複数質問の成功ACK/古い通知や取消・検索wrap/normal/macro由来は未検証で、親機能は閉じない。全goal active/PARTIAL、新規人待ちなし。
+
+- 91699は同handle terminal0、最新標準8gate/2079Rust・失敗0/ignore0。30844は同handle terminal0、追加記録監査3943/errors=[]でasync-red/candidate/candidate2のsource/runtimeコピーSHA/mode・最新source（docs除く）とhelper/Native SHA、元18の全Native metadata/全field、5差→1差の保持と解消、新UI8の元oracle/独立保存/TTY、元30/26と先行red、旧保存timeout保持を監査した。最終全8build後のruntimeはまだ別途最終Nativeで確認する。
+- async-finalへ新しい固定source/8runtime・全helper/observer/Native SHA・予測を保存。75170は元1510状態/診断byte、99792はold176PTY（option62/edit15/range21/resize26/global15/wrap37）、44863はnew18/original30/asyncUI8/original26を実行中。全てexact handleでterminalまで回収する。結果/exitはasync-final/*-exits.jsonと各logへ保存。Nativeの稼働中はproduct/source/observer/helper変更・rebuildを行わない。新しい失敗が出たら保持して切り分け、未完了を成功へ数えない。最終監査/commitは未完了。
+
+### 非同期read修正後の最終回帰回収・部分点検
+
+- 前turnはprefix/read実装と新18/UI8/元30/26・標準8gateを通したためprogress。指示/progressを再読。75170/99792/44863を同handleで再pollし、最初はいずれもlive。44863は同handle terminal0で最新8runtimeでもnew18/original30/asyncUI8/original26が全成功。元1510とold176は継続中、source/runtime/observer/helper固定を維持。
+- 待機中にcoding-reviewで差分の状態/入力/番地/出力/描画と追加testを部分点検した。これは全review通過ではない。途中readのfile_report制限、filename要求IDの移管、write成功時記録、Yy承認の非同期ACKを具体的な未検証シナリオとしてplanへ記録した。Native未実行の疑いを確定欠陥と呼ばず、修正は最終比較の全terminal回収後に行う。新規人待ちなし、全goal active/PARTIAL。
+
+- 99792/75170は同handle terminal0。old176PTYと元1510全状態/診断byteが全成功。44863のnew18/original30/asyncUI8/original26と合わせ1558状態/210PTY。43042は同handle terminal0、final監査7001/errors=[]（追加監査3943も同時再検証）。最新全8source/runtime SHA/modeとhelper/Native SHA、gate source、各suiteのexit、元oracle全field/geometry寸法・保存/TTYを照合。全観測終了後に次の再現へ進んだ。
+- 74631は同handle terminal1、ownership-red15は途中read/展開read/prefixread/検索番地/writeの5command×y,n,Yy。全state/元file/出力先byteは一致、9件のoutput差。writeのNative新規報告はyで同一成功報告が2回、Yyで1回となる元byteを保持し、重複を消して正規化しない。
+- 新Ex3は16成功/3失敗でownership-unit-red.logへ保存。read報告の生成を末尾footer判定から分け、filename完了の同一要求から次I/O要求へrange出力所有を移し、番地検索wrapを質問byte前へ保存した。83260はterminal0、新19成功/Main・driver build成功。最新全8をrebuildしたとは扱わない。
+- ownership-candidateへsource/8runtimeコピー/SHA/mode・helper/Native SHA・予測を固定。96157は同handle terminal1で元15のNative metadata/全oracleを保持し、13一致/未修正write2だけoutput差へ減少。14783は同handle terminal1、追加UI12を全採取して4一致/8差。全source/保存byte/終了/TTYは12一致。失敗を削除したりfieldを外していない。
+- UIの差はmidread-repeated、expanded-yes/repeated、prefixread-yes/repeatedのfollowing5と、search-yes/no/repeatedのpost/acknowledged/following3。Native成功readは最終承認質問をreportで置換し、それ以前のquery/質問があるとEnter確認。検索wrapはraw記録にはあるが質問中の画面から消えており、現実装はprefixとして描画して1行余計にscrollする。展開後readは最終Ctrl-L後には画面/保存が一致するが、その前の更新欠落はtimingか描画所有か未確定。元0.25秒位相を保持したまま、別観測で完了readinessを区別する必要がある。
+- 76886は同handle terminal0、最新rv-ex全628testとworkspace全target/allfeature clippy -Dwarnings、fmt/diff checkが成功。87083は同handle terminal0、追加記録監査2942/errors=[]。ownership-red/candidateのsource/8runtimeコピーSHA/modeと現在source/runtime/helper/Native SHA、元15の全Native oracle・9差保持と2差残存、独立書込先byte、UI12の全field差と独立保存/終了/TTY、新Ex19/red3/全628/clippy、前候補8gateからのexact4file差を確認。4fileはloading.rs/ex.rs/range_confirmation.rs/reversed_range.rs。
+- 全process terminal回収済み。未commit WIPを保持し完了項目を追加しない。次はread成功時の最終質問置換とEnter確認、wrapのraw/画面所有分離、展開完了の表示更新を修正し、write2の出力契約、取消/古い通知/入力由来/長出力等へ進む。最新全8gate/元1510等再回帰/commitは未完了。新規人待ち/見直し依頼なし、親/M3-M5/全goal active/PARTIAL。
+
+### read成功ACK・検索wrap投影と基本write完了（同WIP継続）
+
+- 前turnは途中read/filename移管/wrap byteを修正してEx628/clippyと元15の13一致・UI12の8差を実測したためprogress。指示/progressを再読し、まず展開後の表示更新を独立観測した。28193は同handle terminal1、expanded-ready2はread報告まで既存wait10秒で待つとexpanded-yesが全一致、expanded-repeatedはACK差だけ残った。元0.25秒のownership-ui12の失敗/全fieldは保持し、遅延と表示所有を分けた。timeout延長は行っていない。
+- 新read成功ACK/wrap投影の2testを先行失敗させた。最終承認質問を完了read reportで置換し、先行query/質問が残る場合は保存した編集前背景でEnter確認、解除後はreportを残さない。wrap rawは保持し、質問の表示履歴には入れない。19700は同handle terminal0で21成功/build成功。
+- 93037は同handle terminal1、元と同じ0.25秒位相のread-ack-ui12は9一致/3差（expanded2の待ち位相とsearch-yesの回答済み質問消去）へ減少。11836はterminal1、別read-ack-ready12はNative途中readの一時reportまで残ると仮定した観測がtimeout。raw上でNative reportが描画後に消えることを確認し、この元失敗と部分artifactを保持。48867はterminal1で元15はwrite2だけbyte差。
+- 新回答済み質問1を先行失敗させ、別reportがない同期完了は単一質問のy表示を残し、記録へ重複追加しない。24512はterminal0、22成功/build成功。既存の待ち10秒を変えず、展開readの受理回答だけ完了reportを待つread-ack-complete12を別helperで追加し、元timed12は削除しない。
+- 82928は同handle terminal0で完了UI12が全7field/独立保存/TTY一致。59768はterminal1で基本writeUI3のy/Yyがfollowing差、n一致、全元file/保存/出力先/TTY一致。23998はterminal1で元15のwrite2だけbyte差。55896はterminal0、Native-only write-redraw4で末尾Escなし/ありの単一承認はいずれも成功報告2回、再質問承認後のACKはEsc/Enterどちらも1回。Escが重複原因という仮説はmissで、元rawを保持した。Native bufwrite.cのset_keep_msgと通常復帰時の再表示を照合した。
+- new write回帰1はwrite-completion-red.logで先行失敗。SavedMetaへnew_fileを追加し、Root atomic保存は元のcheck結果、direct/recoveryは既存としてfalseを返す。CoreはI/Oを行わず、選択行数/meta.len/形式から基本報告を生成する。新規情報をbuffer名から推測する案と別通知へ分散する案は不採用、設計をplanへ記録。型の既存構築箇所を明示falseへ機械更新した。最初の更新は戻り型SavedMetaのfn本体にも一致して構文エラー、訂正後はfilename表示helperの可視性E0624でcompile失敗。両logを残し、fnの誤更新を直し、既存filename表示helperをpub(crate)へ共有した。
+- read_reportのdeferred情報をcompletion_reportへ共通化。writeのraw初期報告と通常復帰のkept report再表示を記録し、前の質問/queryが残る時は最後の承認質問をreportで置換してACKへ進む。24827はterminal0、新23成功。Rootで新規/置換/ハードリンクdirectのnew_fileと実fileを検証する1testを追加し、Core write回帰は新規/既存×y/Yyへ拡張。34283はterminal0、Ex23/Rootsave9/build成功。保存失敗注入の元test/期限/並列は変更していない。
+- write-candidateへsource/8runtime(mode保持)/helper/Native SHA・予測を固定。70076/41594/75232は全て同handle terminal0。元ownership15の全state/診断byte/元file/独立書込先、writeUI3の全field/独立保存/TTY、完成read/searchUI12が全一致した。元write2差/旧UI8差/途中Native観測timeoutを成功へ読み替えず保持する。
+- 31926は同handle terminal0、最新標準8gate/2087Rust・失敗0/ignore0（fmt/workspace clippy/全test/全target・機能無効/有効・examples/release build）。全8build後completion-finalへsource/8runtime・全helper/observer/固定Native SHAと予測を固定。15244で元1510、65073で旧176PTY、91428でasync18/original30/ownership15/write3/completed12/asyncUI8/original26を最終比較中。予測合計1573状態/225PTY。全process terminalまで変更/rebuildを止めて同handleで回収する。最新監査/commitは未完了。
+- 完了項目はまだ追加しない。基本Unix新規/既存writeの成果をwq/バー継続/任意codec/狭幅/shortmess/readonly/空行/取消等へ一般化しない。normal/macro/sourceの由来、古い通知/特殊キー/長出力/resize、ファイルMVP親/M3-M5/最終clone CI/性能/fuzzは未完了、新規人待ちなし。
+
+### 基本子項目の最終監査と恒久回帰
+
+- 前turnはread ACK/wrap表示と基本write報告・SavedMeta.new_fileを実装して2087Rust/全8gateと新15状態/15PTYを通したためprogress。指示/progressを再読し15244/65073/91428を同handleで回収、全てterminal0。元1510+async18+元30+ownership15の1573状態と、元176+write3+completed12+asyncUI8+元26の225PTYが全成功。観測中はsource/8runtime/observer/helperを不変にした。
+- 64208の初回監査はterminal1、16642照合中1誤判定。formatterが示したSavedMeta戻り型の構文エラーは元tool stdoutにあり、指定したwrite-completion-unit.logには後続library E0624だけがあった。audit-initial.json/logと元出力をmigration-fmt-observed.txtへ保持し、凍結前sourceから同じ機械変換をtmpへ再現したparser失敗をreconstructionとして別保存した。再現を元実行のログと呼ばない。15570は同handle terminal0、最終監査16644/errors=[]。
+- 監査は追加6stageのsource/8runtimeコピーSHA/mode・現在source/runtime・全helper/observer/固定Native SHA、gate source、全suite exit、元1573全Native oracle/全state/byte・独立元file/書込先、UI225の元oracle/全比較field/geometry寸法・保存/終了/TTY、元UI失敗・readiness timeout・unit red/初期compile失敗・旧保存timeoutの保持を確認。型移行26fileはnew_file:falseと整形以外不変と照合した。
+- scripts/differential-reversed-range.pyへ63条件を恒久化し、CIの元command-bang比較の直後へ追加。既存1510/他scriptを変更・縮小しない。ASTとbash -nを確認し、portableへ全source/8runtime/helper/Native SHA・予測を固定。4763は同handle terminal0、別fixtureの全63状態/43register/71mark/options/cursor/text/診断byte・元file・独立書込先が一致。追加監査1952/errors=[]。Rust/sourceと8実行物は2087gateから不変、code差は新PythonとCIの1行だけ。scripts/ci.sh全体を最新cloneで実行したとは扱わない。
+- 基本子項目だけを[x]へ反映し、designとplanに契約/残要件を記録。wq/bar/形式/幅/属性/readonly混在、取消/古い通知/全入力由来、file MVP親/M3-M5/全goalは未完了。新規人待ち/見直し依頼なし。git identity設定済み、core.hooksPath/commit.gpgsignの追加設定なし、.git/hooksはsampleだけで有効hookなしと読み取り確認。config/hooksは変更しない。

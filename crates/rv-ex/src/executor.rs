@@ -56,6 +56,14 @@ impl ExHandler for Executor {
         self.execute_resolved(editor, input, Vec::new())
     }
 
+    fn resume_range(
+        &self,
+        editor: &mut Editor,
+        input: &str,
+        messages: Vec<rv_engine::MessageLine>,
+    ) -> Result<Vec<Effect>, String> {
+        self.execute_resolved_with_messages(editor, input, Vec::new(), messages, false)
+    }
     fn skip_filename(&self, editor: &mut Editor, input: &str) -> Result<Vec<Effect>, String> {
         let Some((_, remaining)) = parse_next(input).map_err(|error| error.to_string())? else {
             return Ok(Vec::new());
@@ -164,6 +172,52 @@ impl Executor {
                     _ => "E477: No ! allowed".to_owned(),
                 };
                 return Err(report_command_error(editor, &mut messages, error));
+            }
+            if command.range != RangeSpec::Default
+                && command.command.uses_line_addresses()
+                && !(command.implicit
+                    && command.arguments.is_empty()
+                    && command.terminator != Some('|'))
+            {
+                let evaluated = crate::address::evaluate(editor, &command.range)
+                    .map_err(|error| report_command_error(editor, &mut messages, error))?;
+                let (first, last) = (evaluated.first, evaluated.last);
+                if first > last {
+                    if editor.global_is_active() {
+                        return Err(report_command_error(
+                            editor,
+                            &mut messages,
+                            "E16: Invalid range".into(),
+                        ));
+                    }
+                    if !editor.ex_range_is_silent() {
+                        if !editor.ex_range_confirmation_is_interactive() {
+                            return Err(report_command_error(
+                                editor,
+                                &mut messages,
+                                "E493: Backwards range given".into(),
+                            ));
+                        }
+                        let pending = format!(
+                            "{},{}{}{} {}{}",
+                            absolute_address(last),
+                            absolute_address(first),
+                            name,
+                            if command.force { "!" } else { "" },
+                            original_arguments,
+                            if remaining.is_empty() {
+                                String::new()
+                            } else {
+                                format!(" | {remaining}")
+                            }
+                        );
+                        editor.begin_range_confirmation(pending, messages);
+                        return Ok(Vec::new());
+                    }
+                    command.range = numeric_range(last, first);
+                } else {
+                    command.range = numeric_range(first, last);
+                }
             }
             let file_range = if matches!(name, "read" | "write" | "wq")
                 || (name == "!" && command.range != RangeSpec::Default)
@@ -768,4 +822,23 @@ fn filename(editor: &Editor, argument: &str, resolved: &[PathBuf]) -> Result<Fil
         });
     }
     Ok(Filename::Ready(Some(path.into()), diagnostic))
+}
+
+fn absolute_address(line: i64) -> String {
+    if line < 0 {
+        format!("0{line}")
+    } else {
+        line.to_string()
+    }
+}
+fn numeric_range(first: i64, last: i64) -> RangeSpec<'static> {
+    let address = |line: i64| crate::Address {
+        base: crate::AddressBase::Line(line.max(0) as u64),
+        offset: line.min(0),
+        search_offset: None,
+    };
+    RangeSpec::Addresses {
+        addresses: vec![address(first), address(last)],
+        separators: vec![crate::Separator::Comma],
+    }
 }

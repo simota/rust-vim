@@ -1,6 +1,7 @@
 mod acknowledgement;
 mod index;
 mod message;
+mod range_question;
 mod screen_cache;
 use crate::{Cell, Frame, Style};
 use index::{Index, Point};
@@ -1021,6 +1022,7 @@ impl Renderer {
             // This is edit_putchar/putcmdline's temporary cell, not buffer text.
             frame.set_cell(col, row, Cell::new(c.to_string(), 1));
         }
+        range_question::paint(editor, frame);
         self.acknowledgement.paint(editor, frame);
         self.message_background.remember(frame);
     }

@@ -216,3 +216,20 @@ fn forced_termination_preserves_complete_contents() {
         assert_eq!(std::fs::read(&path).unwrap(), expected, "{stage:?}");
     }
 }
+
+#[test]
+fn saved_metadata_distinguishes_creation_from_replacement_and_direct_write() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("file");
+    let snapshot = Buffer::new("new".into()).snapshot();
+    let created = save_file(&path, &snapshot, &options(&path)).unwrap();
+    assert!(created.new_file);
+    assert_eq!(std::fs::read(&path).unwrap(), b"new\n");
+    let replaced = save_file(&path, &snapshot, &options(&path)).unwrap();
+    assert!(!replaced.new_file);
+    let linked = directory.path().join("linked");
+    std::fs::hard_link(&path, &linked).unwrap();
+    let direct = save_file(&path, &snapshot, &options(&path)).unwrap();
+    assert!(!direct.new_file);
+    assert_eq!(std::fs::read(&linked).unwrap(), b"new\n");
+}

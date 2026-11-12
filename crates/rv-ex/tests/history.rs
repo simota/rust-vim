@@ -141,6 +141,7 @@ fn input_with_saves(editor: &mut Editor, keys: &str) {
                     } => next.extend(editor.handle(Event::FileSaved {
                         request,
                         result: Ok(rv_core::SavedMeta {
+                            new_file: false,
                             meta: rv_core::FileMeta {
                                 modified: None,
                                 len: snapshot.text().len() as u64,

@@ -52,6 +52,7 @@ fn partial_save_keeps_dirty_and_updates_metadata_after_forced_overwrite() {
     let result = e.handle(Event::FileSaved {
         request: *request,
         result: Ok(SavedMeta {
+            new_file: false,
             version: snapshot.version(),
             meta: FileMeta {
                 modified: None,
@@ -89,6 +90,7 @@ fn explicit_whole_range_clears_dirty_and_partial_final_line_keeps_missing_lf() {
         e.handle(Event::FileSaved {
             request: *request,
             result: Ok(SavedMeta {
+                new_file: false,
                 version: snapshot.version(),
                 meta: FileMeta {
                     modified: None,
@@ -127,6 +129,7 @@ fn partial_write_quit_waits_for_matching_success_and_preserves_dirty_state() {
             Err(rv_core::IoError("disk full".into()))
         } else {
             Ok(SavedMeta {
+                new_file: false,
                 version: version + u64::from(failure == 2),
                 meta: FileMeta {
                     modified: None,
@@ -155,6 +158,7 @@ fn partial_write_quit_waits_for_matching_success_and_preserves_dirty_state() {
             e.handle(Event::FileSaved {
                 request: *request,
                 result: Ok(SavedMeta {
+                    new_file: false,
                     version,
                     meta: FileMeta {
                         modified: None,
@@ -188,6 +192,7 @@ fn write_quit_to_another_file_requires_force_to_discard_changes() {
         let result = e.handle(Event::FileSaved {
             request: *request,
             result: Ok(SavedMeta {
+                new_file: false,
                 version: snapshot.version(),
                 meta: FileMeta {
                     modified: None,

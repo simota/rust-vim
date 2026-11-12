@@ -67,6 +67,7 @@ fn a_resolved_filename_retains_the_override_and_a_save_keeps_buffer_options() {
     e.handle(Event::FileSaved {
         request: *request,
         result: Ok(rv_core::SavedMeta {
+            new_file: false,
             version: snapshot.version(),
             meta: rv_core::FileMeta {
                 modified: None,
@@ -100,6 +101,7 @@ fn a_resolved_filename_retains_the_override_and_a_save_keeps_buffer_options() {
     e.handle(Event::FileSaved {
         request: *request,
         result: Ok(rv_core::SavedMeta {
+            new_file: false,
             version: snapshot.version(),
             meta: rv_core::FileMeta {
                 modified: None,
@@ -182,5 +184,5 @@ fn a_missing_read_source_stops_the_bar_continuation() {
     });
     assert!(effects.is_empty());
     assert_eq!(e.buffer().text(), "A\nB");
-    assert!(e.message().unwrap().contains("ファイルを開けません"));
+    assert_eq!(e.message(), Some("E484: Can't open file source"));
 }

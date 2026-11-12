@@ -193,6 +193,7 @@ fn completing_an_old_wq_does_not_quit_a_newly_loaded_buffer() {
             .handle(Event::FileSaved {
                 request: *request,
                 result: Ok(SavedMeta {
+                    new_file: false,
                     version,
                     meta: FileMeta {
                         modified: None,

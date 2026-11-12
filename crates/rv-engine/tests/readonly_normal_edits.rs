@@ -287,6 +287,7 @@ fn saved_with_an_older_replace() -> Editor {
     editor.handle(Event::FileSaved {
         request: *request,
         result: Ok(rv_core::SavedMeta {
+            new_file: false,
             version: snapshot.version(),
             meta: rv_core::FileMeta {
                 modified: None,

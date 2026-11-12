@@ -27,6 +27,7 @@ fn saved_with(text: &str, keys: &str) -> Editor {
     editor.handle(Event::FileSaved {
         request,
         result: Ok(SavedMeta {
+            new_file: false,
             version: snapshot.version(),
             meta: FileMeta {
                 modified: None,

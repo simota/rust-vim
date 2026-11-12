@@ -105,3 +105,39 @@ fn resolve_with_mode(
     }
     result
 }
+
+pub(super) fn evaluate(
+    editor: &mut Editor,
+    range: &RangeSpec<'_>,
+) -> Result<crate::range::EvaluatedRange, String> {
+    let mut current = editor.ex_current_line();
+    let last = editor.buffer().line_count();
+    let result =
+        crate::range::evaluate_range_addresses(range, &mut current, last, |address, origin| {
+            let result = match &address.base {
+                AddressBase::Search { pattern, forward } => editor.search_address_with_messages(
+                    &rv_engine::normalize_search_pattern(pattern, *forward),
+                    *forward,
+                    origin,
+                ),
+                _ => lookup(editor, &address.base, origin.max(0) as usize),
+            }
+            .map_err(|error| {
+                if error == "検索パターンが見つかりません"
+                    && let AddressBase::Search { pattern, .. } = &address.base
+                {
+                    format!("E486: Pattern not found: {pattern}")
+                } else {
+                    error
+                }
+            });
+            if matches!(address.base, AddressBase::Search { .. }) {
+                editor.remember_search_line_offset(address.search_offset);
+            }
+            result
+        });
+    if current != editor.ex_current_line() {
+        editor.set_ex_current_line(current);
+    }
+    result
+}

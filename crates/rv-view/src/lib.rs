@@ -7,7 +7,6 @@ pub use layout::{
 
 use rv_engine::{CommandLineEcho, Editor};
 use unicode_segmentation::UnicodeSegmentation;
-use unicode_width::UnicodeWidthStr;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Style {
@@ -313,22 +312,33 @@ fn render_history_output(editor: &Editor, frame: &mut Frame) {
         {
             render_history_line(frame, row as u16, line, editor.ambiwidth());
         }
-        let column = prompt
-            .last()
-            .map_or(0, |line| editor.ambiwidth().width(line));
-        frame.set_cursor(Some((
-            column.min(usize::from(cols - 1)) as u16,
-            (count - start - 1) as u16,
-        )));
+        if prompt.len() > 1 && prompt.last().is_some_and(String::is_empty) {
+            frame.set_pending_wrap_cursor((count - start).saturating_sub(2) as u16);
+        } else {
+            let column = prompt
+                .last()
+                .map_or(0, |line| editor.ambiwidth().width(line));
+            frame.set_cursor(Some((
+                column.min(usize::from(cols - 1)) as u16,
+                (count - start - 1) as u16,
+            )));
+        }
         frame.set_cursor_base_style(Style::Normal);
         return;
     }
+    let prompt_lines = if output.more() {
+        vec![output.prompt().to_owned()]
+    } else {
+        output.wrapped_prompt(cols)
+    };
+    let prompt_height = prompt_lines.len().min(usize::from(rows)).max(1);
     let padding = output
         .minimum_scroll()
         .min(usize::from(rows - 1))
-        .saturating_sub(output.shown());
-    let prompt_row = rows - 1 - padding as u16;
-    let shift = (output.shown() + padding).min(usize::from(rows));
+        .saturating_sub(output.shown())
+        .min(usize::from(rows) - prompt_height);
+    let prompt_row = usize::from(rows) - prompt_height - padding;
+    let shift = (output.shown() + padding + prompt_height - 1).min(usize::from(rows));
     for row in 0..usize::from(rows) {
         for col in 0..cols {
             let cell = if row + shift < usize::from(rows) {
@@ -342,7 +352,7 @@ fn render_history_output(editor: &Editor, frame: &mut Frame) {
             frame.set_cell(col, row as u16, cell);
         }
     }
-    let capacity = usize::from(prompt_row);
+    let capacity = prompt_row;
     let start = output.shown().saturating_sub(capacity);
     let first_row = capacity - (output.shown() - start);
     for (index, line) in output.lines()[start..output.shown()].iter().enumerate() {
@@ -354,9 +364,21 @@ fn render_history_output(editor: &Editor, frame: &mut Frame) {
     {
         restore_c1_echo(frame, first_row as u16, line, echo, 0, editor.ambiwidth());
     }
-    let prompt = output.prompt();
-    render_history_line(frame, prompt_row, prompt, editor.ambiwidth());
-    frame.set_cursor(Some(((prompt.width() as u16).min(cols - 1), prompt_row)));
+    let skipped = prompt_lines.len().saturating_sub(prompt_height);
+    for (index, line) in prompt_lines.iter().skip(skipped).enumerate() {
+        render_history_line(frame, (prompt_row + index) as u16, line, editor.ambiwidth());
+    }
+    if prompt_lines.len() > 1 && prompt_lines.last().is_some_and(String::is_empty) {
+        frame.set_pending_wrap_cursor((prompt_row + prompt_height).saturating_sub(2) as u16);
+    } else {
+        let width = prompt_lines
+            .last()
+            .map_or(0, |line| editor.ambiwidth().width(line));
+        frame.set_cursor(Some((
+            width.min(usize::from(cols - 1)) as u16,
+            (prompt_row + prompt_height - 1) as u16,
+        )));
+    }
     frame.set_cursor_base_style(Style::Normal);
 }
 fn render_history_line(frame: &mut Frame, row: u16, line: &str, ambiwidth: rv_engine::Ambiwidth) {
