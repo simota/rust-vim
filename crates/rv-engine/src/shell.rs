@@ -180,10 +180,16 @@ impl Editor {
             xescape: self.shell_xescape(),
         }])
     }
+    pub(super) fn is_plain_shell_pending(&self, request: RequestId) -> bool {
+        self.pending_shell
+            .as_ref()
+            .is_some_and(|pending| pending.request == request && pending.filter.is_none())
+    }
     pub(super) fn finish_shell(
         &mut self,
         request: RequestId,
         result: Result<std::process::ExitStatus, rv_core::IoError>,
+        acknowledged: bool,
     ) -> Vec<Effect> {
         if self
             .pending_shell
@@ -193,12 +199,28 @@ impl Editor {
             return Vec::new();
         }
         let pending = self.pending_shell.take().expect("matching shell request");
-        self.message = match result {
-            Ok(status) => pending
-                .diagnostic
-                .or_else(|| shell_status_message(status, &pending.shell)),
-            Err(error) => Some(error.0),
+        let (report, diagnostic) = match result {
+            Ok(status) => (
+                pending
+                    .diagnostic
+                    .clone()
+                    .or_else(|| shell_status_message(status, &pending.shell)),
+                pending.diagnostic,
+            ),
+            Err(error) => (Some(error.0), None),
         };
+        self.message = if acknowledged {
+            diagnostic
+        } else {
+            report.clone()
+        };
+        if self.range_confirmation_io == Some(request) {
+            if let Some(message) = report.as_ref() {
+                self.append_range_completion(format!("\n{message}").as_bytes());
+            }
+            self.range_confirmation_io = None;
+            self.range_confirmation_deferred = None;
+        }
         let message = self.message.clone();
         let effects = self.drain_input();
         if self.message.is_none() {

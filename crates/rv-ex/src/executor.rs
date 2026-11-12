@@ -49,6 +49,13 @@ fn history_count(argument: &str) -> Result<HistoryCount, String> {
 pub struct Executor;
 
 impl ExHandler for Executor {
+    fn complete_command_line(
+        &self,
+        editor: &Editor,
+        command: &str,
+    ) -> rv_engine::CommandLineCompletion {
+        crate::completion::complete(editor, command)
+    }
     fn accepts_quoted_tab(&self, command: &str) -> bool {
         crate::options::accepts_quoted_tab(command)
     }

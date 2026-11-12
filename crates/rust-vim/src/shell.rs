@@ -104,7 +104,7 @@ pub fn run_interactive_with_ack<K>(
         match &result {
             Ok(status) => {
                 if let Some(message) = rv_engine::shell_status_message(*status, shell_program) {
-                    writeln!(out, "{message}")?;
+                    writeln!(out, "\n{message}")?;
                 }
             }
             Err(error) => writeln!(out, "{}", error.0)?,

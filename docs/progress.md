@@ -2,6 +2,10 @@
 
 ## 現在
 
+通常Ex名補完とwrite後shellを実装・検証（基点639cfcb）。ExHandlerの純粋なMatches/Literal/UnavailableとCoreの範囲置換・巡回を接続。command589/option359・bool121はDockerと同じBig/X11を正とし、Normal333/107の元観測値を保持。ShiftTab/CtrlN/P/一意候補の履歴/位置・bar・literal context・ic/scsを検証。後続shellへrange出力所有を移しecho/statusを保持、実際にACK済みの結果だけShellDoneAcknowledgedでfooter再表示を抑制。新14/関連48、最新2124Rust/標準全8gate・失敗0/ignore0、最新8runtimeとBig参照で262観測状態・168PTY（151frame対+TTY/save17）・独立保護24/marker7が全成功。最終監査16049/errors=[]。全process終了済み。元6Tab差/6shell差/4非zero画面差と全失敗・Normal/Big oracleを保持。ファイル名/option値等の補完・一般wildmode/全入力由来、実OS保存取消、過去direct_save 5秒timeout原因、file MVP親/M3-M5/最新clone全CI/性能/fuzzは未達、全goal active/PARTIAL。新規人待ち/判断見直し依頼なし。証跡/tmp/rust-vim-command-completion-639cfcb。
+
+### 過去の中間状態（以下は当時の記録）
+
 command行のCtrl-V引用Tabを実装・検証（基点805be2f）。Coreの1キー引用待ちでTabの本文/colon/history保持・mapping回避・現在位置挿入を接続し、引用Ctrl-CとEvent::Interruptを区別する。表示用^だけを挿入してsuffixと右端の空行を保つ。新Core5/関連31、最新2110Rust/標準全8gate・失敗0/ignore0。最新8runtimeで新30+旧175=205全状態、独立保護24、新8+旧95=103PTY、marker7が全成功。元6colon差/4pending画面差→0、監査8200/errors=[]。全process終了済み。先行red/E0502/元Native oracle/全失敗を保持。通常Tab補完・数値引用等/全入力由来、過去direct_save 5秒timeout原因、file MVP親/M3-M5/最新clone全CI/性能/fuzzは未達、全goal active/PARTIAL。新規人待ち/判断見直し依頼なし。証跡/tmp/rust-vim-quoted-tab-805be2f。
 
 ### 過去の中間状態（以下は当時の記録）
@@ -6735,3 +6739,40 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - 最終監査8200/errors=[]。baseline/candidate/echo/finalのsource/8runtimeコピーSHAと実行bit、最新8runtime SHA/mode・2110gate source、全helper/固定Native SHA、元15/元UI6のNative oracle、元6colon差と4表示差、元/portable fixtureの独立file期待値、引用Ctrl-Cの^C表示、旧保存/範囲/wq/UI20の全oracle・2110Rust/関連31・先行red/E0502を照合。
 - 新Core5は引用Tabのcolon/history、1キーだけのmapping回避、途中位置と明示Interrupt、^のsuffix/右端予約行、引用Ctrl-CとEvent::Interruptを検証。初期unit3の予測記録不足は隠さず、因果主張の根拠は事前予測した元Native15と再比較へ置く。E0502 compile失敗・echo先行red・元UI6失敗を保持し、成功へ上書きしない。
 - Ctrl-R待ちは引用開始より先に消費する。Editorの引用状態を既存physical_ctrl_c_interruptsへ接続し、Rootへ重複状態や端末I/Oを追加しない。^は表示用snapshotだけへ挿入し、command本文/colon/historyに混ぜない。数値指定/その他特殊キー/検索/全入力由来は未検証で引用全体を閉じず、通常Tab補完も残件。file MVP親/M3-M5/最新clone全CI/性能/fuzzは未完了、過去direct_saveの5秒timeout原因も未確定。新規人待ち/判断見直し依頼/外部送信なし。コミット前にidentity/有効hook・署名設定とconfig/hooks SHA/modeを確認する。
+
+### 通常Tabのcommand名補完
+
+- 前turnは639cfcbへ引用Tab/Ctrl-Cをcommitし2110Rust/全8gate・205状態/103PTY/保護24/marker7を検証したためprogress。指示/progress再読。通常Tabはbar後の空commandへNativeが!を補完するのにRootは無視し、元15中6でcolon/output差が残る。空欄の特例にせず、固定Nativeの候補catalog/context・巡回を実測し、ExHandlerのI/Oなし境界と既存parserへ接続する形を調べる。証跡/tmp/rust-vim-command-completion-639cfcb。全goal active/PARTIAL。
+
+- 33402は同handle terminal1、通常Tab元15は元と同じ6register/output差を現行で再現。names.vimはterminal0で589候補を記録。getcompletion cmdlineはset_one_cmd_contextを一度だけ呼ぶためbar後の実Tabのoracleにはならないとsourceで確認し、当該context照会を実打鍵の証拠へ読み替えない。次に12実端末条件で3連続Tabのprefix/巡回/範囲/bar/置換pattern/コメント/argument/途中位置を全phase採取する。
+
+- 実UI31120は同handle terminal1、12条件を全保存。command6+中間1、pattern/comment2、option名1でfollowing差、未知command/shell2は一致。先行Ex7は0成功/7失敗。ExHandlerへMatches/Literal/Unavailableの中立記述を追加し、Coreの範囲置換/cursor/巡回とExの既存range/bar/parserへ接続。候補589とoption333/bool107・短縮aliasを固定Native/sourceから取得。最初はmodをinner docより前へ置いたE0753のfmt/compile失敗、修正後unit2は6成功/1失敗。setの実行用trimが末尾空白を消す原因を確定。unit3でも同失敗が続いたため停止してsourceを確認し、編集helperがfmt後のinline callへ一致せず置換していなかったと特定。今回exact一箇所をassertして元tailを渡す修正が入ったことを確認した。全失敗を保持。
+
+- 14288は同handle terminal1、通常Tab元15の6colon差は解消し、承認shell4のoutput差が残った。29036は同handle terminal0でUI12全一致。Tabなしwrite→!true/!false/!bogus×y/n/Yyの9を別snapshot後57856で観測し、同handle terminal1、承認6だけoutput差/他全state,file一致。Native成功末尾は:!true CR、非zeroはCR LF LF status。range継続がshellへ所有を渡さずwriteを再表示する原因を特定。新2を先行red後、RunShell requestへ所有を移しecho/statusを保持、明示Interrupt時解除/重複通知拒否を接続。編集helperはshellの共通needleが3箇所ありassert失敗したため停止し、finish_shell内へ限定して編集。94173の関連43は新2成功だが、既存1が物理Tabを無視する旧期待で失敗（8/9）。元5入力を保持し、Native元15に合わせTab2のshell期待を明示、引用Tabの全5を別追加する。元testソース/全失敗を保存。
+
+- 43403/27550は同handle terminal0、元Tab15と直接shell9が全state/診断byte/独立file一致。30399は同handle terminal1、UI9最初のNativeでready待ち10秒期限が失敗。rawには正常なprimary screenのEnter確認があり、実command-screenで再生するとcursor39/2・row2に表示された。driverがprimaryを読めないという初見仮説はmissで、待機predicateが末尾3行しか見ないことが原因と確定。元helper/raw/failure-screenを保持し、同9入力/全field/10秒期限のまま全rowsでready/ackを検出する。ほか全process終了確認後のhelper修正で、Rust/runtimeは不変。
+
+- 61489は同handle terminal1でUI9を全採取。5一致/非zero承認4のfollowing差。raw primary再生でNativeはstatusの前に1空行、Rootは無し。ACK後Nativeは本文cursorへ戻るがRootはCore status footerを再表示していた。Coreのheadless完了を維持し、対話ACK済みだけShellDoneAcknowledgedで区別する。新ACK unitは追加variant未存在のAPI-red（実際の因果証拠は元UI9）後、Rootで先頭LFと確認済みEventを送信、Coreでstatus ledgerを保持しfooterだけ抑制。filename診断の優先とheadless ShellDoneは従来どおり。76714 terminal0で関連45成功、build3も70127 terminal0。元UI9全Native/Source/frame/失敗を保存。
+
+- 35755は同handle terminal0、修正後shell UI9は全phase/独立file/終了/TTY一致。全8gate前のdata監査で、canonicalはNormal/X11、Dockerと設計840はBig/X11で、機能条件付きoption catalogが変わる可能性を発見。Normalの333/bool107をCI共通tableと断定せず、同じ固定upstream8.2.3995 sourceを別reference-bigへcopyしDocker同等Big flagsで構築して照合する。canonical Normal SHAは変更しない。基準を小さくするDocker変更は採用しない。
+
+- Big別build79912は同handle terminal1、標準includeにX11開発headerがなくconfigure失敗。canonicalのconfig.logから既存/tmp/rust-vim-clipboard-reference/dev/usr/includeとlibを使っていたと確定。cache削除を含むhelperはツール自動reviewがrm -f禁止で実行前拒否したため、削除せずfresh --cache-fileを選択。CPPFLAGS/LDFLAGSで既存devファイルを再利用し77780でDocker同等Big/X11を構築中。canonical SHA/source/実行物は変更していない。
+
+- 77780は同handle terminal0、別Big/X11(+clipboard) binary SHA d9409827efd0cabea67f21ded8f95a510bdeb00e7096ba646bb5ac99e132d2fe。canonical Normal SHA86a3...は不変、ex_cmds.h/optiondefs.h source一致。Big names/options照会は各terminal0、commands589はNormalと完全同一、option359/bool121でNormal333/107から26名が増加、順序先頭もaleph/arabic等を含む。Docker/設計840に合わせoption tableをBigへ変更し、Normal table/旧unit source/全UI12成功記録を別保存。set arの短縮alias候補もBig実照会で期待を確定し、元inputを保持してset aiのalias対照を追加する。Normal UI12のoption巡回はBigのoracleへ読み替えず、機能条件付き1条件として区別。新completion比較にはBig参照を明示し、旧Normal比較の証拠は保持する。
+
+- 32881は同handle terminal1、ShiftTab初回/継続・CtrlN/Pの3全following差を保存。Native ex_getln/cmdexpandのキー優先とunique時freeを確認。新Ex2は7成功/2失敗。追加unique-history診断55303は同handle terminal0で修正前RootもNativeと一致し、予測missを記録。現行はCtrlPでcacheを捨てて履歴へ行くため偶然正しく、新しいactive CtrlP保存処理に対して一意候補cacheを残さない回帰として扱う。方向付き巡回と、候補中CtrlN/P・typed初回ShiftTabの優先、一意候補freeを接続する。
+
+- 12675/3997は同handle terminal0、Big UI12と元15が全一致。追加cycle3はNativeの方向/元prefix復帰を保持。unique1はbeforeも成功の回帰として保持。case-queryはterminal0でic/noic/scsのcommand/option各3組を記録し、Rootがsmartcaseを無視する新1を先行red後にmatching_caseへ接続。関連Ex48成功。恒久state24とPTY32は元15/12/shell9を保持し、逆巡回/active CtrlN/P/unique-history/comment特殊キー5とcase6を追加。AST/bash構文確認後、標準8gate/予測2124Rustへ進む。全goal/M3-M5と最新clone全CI等は未完了。
+
+- 51567は同handle terminal0、最新標準8gate/2124Rust・失敗0/ignore0。全8build後finalへsource/runtime/全helper/NormalおよびBig Native SHAを固定。Big参照で新state24×2+元shell9と旧205=262全観測状態、独立保護24、新UI32+旧103+旧shellACK16=151frame対と実TTY/save17（計168PTY）、marker7を比較する。元NormalのNative oracleは保持し、option catalog依存の元UI12はBig oracleと区別。全terminalまでdocs以外変更/rebuild禁止。
+
+### 既定名前補完と後続shellの最終検証
+
+- 77815/21696/57802はすべて同handle terminal0。新state24は元fixtureと別fixtureで全観測状態/診断byte/元file/独立保存先が一致し、元直接shell9も同fixtureで全一致。新32PTYは元12+shell9を保持し、逆巡回/active CtrlN/P/unique-history/comment特殊キー5とic/scs6を追加して全比較fieldが一致。初回物理Tab15の6register/output差、直接shell9の6output差、interactive非zero4のframe差は解消した。
+- 同最新8runtimeで旧205状態・独立保護24・103PTY・marker7をBig参照へ広げて成功。旧Normalの元state/Native meta/oracleも同一であることを照合した。旧termcode/shell ACK16はpartial/full frame/cursor/独立保存/終了/TTY、旧外部shell17はchild実TTY/入力/終了statusと独立編集保存/端末復元を既存helper内のassertで確認。合計262観測状態・151frame対とTTY/save17（計168端末条件）・保護24/marker7。これを最新clone全CIや任意codec/通知順の通過へ一般化しない。
+- 16049項目の監査/errors=[]。baseline/ui-baseline/candidate/shell-baseline/shell-fixed/interactive/big-candidate/reverse-baseline/unique-baseline/case-probe/finalのsource/8runtimeコピーSHA・実行bit、最新8runtime SHA/mode・2124gate source、全helper/Bigとcanonical Normal SHA、command589/Big option359/bool121/短縮alias、元Tab15/shell9/UI12/interactive UI9/reverse3/unique1の全oracle、旧205/103のNative oracleと全exit、関連48/先行red・compiler失敗/観測失敗を確認。
+- Big実行物はDocker同等flagsで別構築しSHA d9409827efd0cabea67f21ded8f95a510bdeb00e7096ba646bb5ac99e132d2fe。canonical Normal86a3c5...を変更せず、command名589は両者同一、optionはNormal333/boolean107に対しBig359/121と実測。元Normal UI12のoption巡回は機能依存1条件として残し、Big oracleへ読み替えない。他11のNative画面と元状態/保存/shellのoracleはBigでも同一。候補dataと新比較は設計840/DockerのBig基準へ合わせた。
+- 新Ex10はcontext（range/bar/置換区切り/コメント/不正先行command）、元prefix復帰・suffix/cursor・編集/割込時解除、option名/no/inv/alias、ShiftTab/CtrlN/P、一意候補後の履歴、ic/scsを検証。新4はshell echo/status所有と重複/明示Interrupt、引用Tab5対照、対話ACK済みledger保持/footer抑制を検証。headless ShellDoneの既存message契約とfilename診断/実行エラー優先を維持。
+- 既存typed testの元5入力は削らず、物理Tab2条件は固定Nativeの!補完/127報告へ合わせた。literal空白/colonを読む元の目的は引用Tabの全5を追加して保持。元test source/失敗logを保存し、誤ったTab無視の期待を黙って削除していない。getcompletion cmdlineのbar後照会が実打鍵のoracleにならない制限、primary row2を末尾3行predicateで見逃した10秒観測失敗と正しい再生、unique1は修正前も成功という予測missも記録に残す。
+- Normal/Big別buildの初回X11 header不足、削除style helperの実行前auto-review拒否は保持し、既存dev include/libとfresh cacheで安全に解決した。E0753のfmt/compile、inline edit不一致の同じunit失敗2回、shell helperの3箇所needle assert、ACK event追加前のAPI-redも保持。2回同失敗時は再試行を止めsource/置換不一致を診断し、実変更をassertした後に検証した。
+- ファイル名/option値・動的termcode/user command・modifier/global body・一般wildmode・検索/全入力由来は補完全体の残件。実OS I/O中Native取消、他保存段階/任意形式・幅・属性、過去direct_save 5秒timeout原因、file MVP親/M3-M5/最新clone全CI/性能/fuzzは未完了。既存CI/夜間/手動幅の人待ちを除く新規人待ち・判断見直し依頼・外部送信はない。コミット前にidentity/有効hook・署名設定とconfig/hooks SHA/modeを確認する。

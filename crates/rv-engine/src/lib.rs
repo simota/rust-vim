@@ -6,7 +6,9 @@ mod history_output;
 mod history_report;
 pub use history_output::{HistoryOutput, HistoryScreenChange};
 mod command_history;
+mod command_line_completion;
 mod command_line_echo;
+pub use command_line_completion::CommandLineCompletion;
 pub use command_line_echo::{CommandLineEcho, CommandLineEchoCell};
 mod mapping;
 pub use mapping::{MappingListing, MappingMode, MappingOptions, MappingScope};
@@ -206,6 +208,10 @@ pub enum Event {
         result: Result<FilterResult, rv_core::IoError>,
     },
     ShellDone {
+        request: RequestId,
+        result: Result<std::process::ExitStatus, rv_core::IoError>,
+    },
+    ShellDoneAcknowledged {
         request: RequestId,
         result: Result<std::process::ExitStatus, rv_core::IoError>,
     },
@@ -534,6 +540,7 @@ pub struct Editor {
     command_line_typed: bool,
     command_line_register: bool,
     command_line_literal: bool,
+    command_completion: Option<command_line_completion::Cycle>,
 }
 
 impl Default for Editor {
@@ -687,6 +694,7 @@ impl Default for Editor {
             command_line_typed: false,
             command_line_register: false,
             command_line_literal: false,
+            command_completion: None,
         }
     }
 }
@@ -822,7 +830,10 @@ impl Editor {
                 self.finish_interrupted_filter_preparation(request, error)
             }
             Event::FilterDone { request, result } => self.finish_filter(request, result),
-            Event::ShellDone { request, result } => self.finish_shell(request, result),
+            Event::ShellDone { request, result } => self.finish_shell(request, result, false),
+            Event::ShellDoneAcknowledged { request, result } => {
+                self.finish_shell(request, result, true)
+            }
             Event::HistoryTimesFormatted { request, result } => {
                 self.finish_history_times(request, result)
             }

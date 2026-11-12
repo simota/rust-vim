@@ -608,11 +608,23 @@ pub fn run(
                     input.acknowledge(editor)
                 },
             );
-            let (result, next_key) = match response {
-                Ok(response) => (response.result, response.next_key),
-                Err(error) => (Err(rv_core::IoError(error.to_string())), None),
+            let (event, next_key) = match response {
+                Ok(response) => (
+                    Event::ShellDoneAcknowledged {
+                        request,
+                        result: response.result,
+                    },
+                    response.next_key,
+                ),
+                Err(error) => (
+                    Event::ShellDone {
+                        request,
+                        result: Err(rv_core::IoError(error.to_string())),
+                    },
+                    None,
+                ),
             };
-            let _ = sender.send(Ok(Event::ShellDone { request, result }));
+            let _ = sender.send(Ok(event));
             if let Ok((cols, rows)) = rv_tui::size() {
                 let _ = sender.send(Ok(Event::Resize { cols, rows }));
             }

@@ -453,6 +453,7 @@ impl Editor {
         self.command_line_echo = None;
         self.command_line_register = false;
         self.command_line_literal = false;
+        self.command_completion = None;
         self.search_input = None;
         self.parser.reset();
         if matches!(self.mode, Mode::Visual { .. }) {
@@ -576,6 +577,8 @@ impl Editor {
         } else {
             0
         };
+        let backtab_key = key == Key::from_terminal_code(*b"kB", 0)
+            || matches!(key, Key::Modified { character: '\t', modifiers } if modifiers & 2 != 0);
         let key = if self.command_line.is_some() {
             match key {
                 Key::Control(c) | Key::Modified { character: c, .. } => Key::Char(c),
@@ -592,6 +595,21 @@ impl Editor {
         self.prepare_command_line_echo();
         if self.command_line.is_some() {
             self.command_history.edit(key);
+        }
+        let backtab = self.command_line.is_some()
+            && !self.command_line_literal
+            && backtab_key
+            && (self.command_completion.is_some()
+                || self
+                    .current_input
+                    .is_some_and(|input| input.source == KeySource::Typed));
+        let cycle_control = self.command_completion.is_some()
+            && !self.command_line_literal
+            && matches!(key, Key::Char('\x0e' | '\x10'));
+        if (!matches!(key, Key::Char('\t')) && !backtab && !cycle_control)
+            || self.command_line_literal
+        {
+            self.command_completion = None;
         }
         if self.command_line.is_some() && self.command_line_literal {
             self.command_line_literal = false;
@@ -679,6 +697,15 @@ impl Editor {
                             .as_ref()
                             .is_none_or(|handler| handler.accepts_quoted_tab(command)))
             });
+        if literal_tab {
+            self.command_completion = None;
+        }
+        if ((key == Key::Char('\t') && !literal_tab) || backtab || cycle_control)
+            && self.search_input.is_none()
+            && self.complete_command_line_tab(backtab || key == Key::Char('\x10'))
+        {
+            return Vec::new();
+        }
         if self.command_line.is_some() && key == Key::Char('\x12') {
             self.command_line_register_echo();
         }
@@ -988,6 +1015,7 @@ impl Editor {
                 self.command_line_typed = false;
                 self.command_line_register = false;
                 self.command_line_literal = false;
+                self.command_completion = None;
             }
             Command::StartEx => {
                 let range = if matches!(self.mode, Mode::Visual { .. }) {
@@ -1004,6 +1032,7 @@ impl Editor {
                 self.command_line_typed = false;
                 self.command_line_register = false;
                 self.command_line_literal = false;
+                self.command_completion = None;
             }
         }
         if old_line_count != self.buffer().line_count() {

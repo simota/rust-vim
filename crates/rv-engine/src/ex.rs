@@ -82,6 +82,13 @@ impl PendingEx {
 
 /// 実装の所有者は実行ファイル。engineからrv-exへは依存しない。
 pub trait ExHandler {
+    fn complete_command_line(
+        &self,
+        _editor: &Editor,
+        _command: &str,
+    ) -> crate::CommandLineCompletion {
+        crate::CommandLineCompletion::Unavailable
+    }
     fn accepts_quoted_tab(&self, _command: &str) -> bool {
         true
     }
@@ -639,6 +646,16 @@ impl Editor {
                 .then(|| self.range_confirmation_deferred.take())
                 .flatten();
             effects.extend(self.execute_ex(pending.command.trim_start_matches([' ', '\t', ':'])));
+            let range_shell = range_completion
+                .then(|| {
+                    effects.iter().find_map(|effect| match effect {
+                        Effect::RunShell {
+                            request, command, ..
+                        } => Some((*request, command.clone())),
+                        _ => None,
+                    })
+                })
+                .flatten();
             if range_completion && self.range_confirmation_deferred.is_none() {
                 self.range_confirmation_deferred = range_context;
             }
@@ -647,6 +664,7 @@ impl Editor {
                     output.push(b'\n');
                     output.extend(nested);
                 } else if self.pending_ex.is_none()
+                    && range_shell.is_none()
                     && let Some(message) = self.range_completion_message()
                     && !message.is_empty()
                 {
@@ -656,7 +674,19 @@ impl Editor {
                 self.range_confirmation_output = Some(output);
             }
             if range_completion {
-                self.range_confirmation_io = self.pending_ex.as_ref().map(|next| next.request);
+                self.range_confirmation_io = self
+                    .pending_ex
+                    .as_ref()
+                    .map(|next| next.request)
+                    .or_else(|| range_shell.as_ref().map(|(request, _)| *request));
+                if let Some((_, command)) = range_shell {
+                    use std::os::unix::ffi::OsStrExt;
+                    let mut echo = b":!".to_vec();
+                    echo.extend_from_slice(command.as_bytes());
+                    echo.push(b'\r');
+                    self.append_range_completion(&echo);
+                    self.range_confirmation_deferred = None;
+                }
             }
             if let Some(next) = self.pending_ex.as_mut() {
                 next.previous_command = pending.previous_command;

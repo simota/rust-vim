@@ -72,6 +72,13 @@ impl Editor {
             .is_some_and(|pending| pending.request == request)
     }
     pub(super) fn cancel_ex_io(&mut self) -> Vec<Effect> {
+        if self
+            .range_confirmation_io
+            .is_some_and(|request| self.is_plain_shell_pending(request))
+        {
+            self.range_confirmation_io = None;
+            self.range_confirmation_deferred = None;
+        }
         let Some(ex) = self.pending_ex.take() else {
             return Vec::new();
         };

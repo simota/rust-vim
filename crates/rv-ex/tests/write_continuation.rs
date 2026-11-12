@@ -11,9 +11,16 @@ fn complete_write(tail: &str) -> (Editor, Vec<Effect>) {
 }
 
 fn complete_write_to(path: &str, tail: &str) -> (Editor, Vec<Effect>) {
+    complete_write_input(path, tail, false)
+}
+
+fn complete_write_input(path: &str, tail: &str, quote_tabs: bool) -> (Editor, Vec<Effect>) {
     let mut editor =
         Editor::with_text("alpha\n beta\nlast".into()).with_ex_handler(Rc::new(rv_ex::Executor));
     for ch in format!(":3,1write {path} | {tail}").chars() {
+        if quote_tabs && ch == '\t' {
+            editor.handle(Event::Key(Key::Char('\x16')));
+        }
         editor.handle(Event::Key(Key::Char(ch)));
     }
     editor.handle(Event::Key(Key::Enter));
@@ -114,7 +121,32 @@ fn another_io_defers_redisplay_and_replaces_the_kept_report_owner() {
 #[test]
 fn a_resumed_unknown_command_omits_separator_white_space_and_colons() {
     for prefix in ["", "  ", "\t", ":", ": \t"] {
-        let (editor, _) = complete_write(&format!("{prefix}bogus"));
+        let (mut editor, effects) = complete_write(&format!("{prefix}bogus"));
+        if prefix.contains('\t') {
+            use std::os::unix::process::ExitStatusExt;
+            let request = effects
+                .iter()
+                .find_map(|effect| match effect {
+                    Effect::RunShell {
+                        request, command, ..
+                    } if command == "bogus" => Some(*request),
+                    _ => None,
+                })
+                .expect("physical Tab completed the shell command");
+            assert_eq!(
+                editor.range_confirmation_bytes(),
+                Some(format!("{PREFIX}\n:!bogus\r").as_bytes())
+            );
+            editor.handle(Event::ShellDone {
+                request,
+                result: Ok(std::process::ExitStatus::from_raw(127 << 8)),
+            });
+            assert_eq!(
+                editor.range_confirmation_bytes(),
+                Some(format!("{PREFIX}\n:!bogus\r\n\nshell returned 127").as_bytes())
+            );
+            continue;
+        }
         let error = "E492: Not an editor command: bogus";
         assert_eq!(
             editor.range_confirmation_bytes(),
@@ -212,4 +244,98 @@ fn a_wrapped_write_then_read_retains_message_room_and_the_wrapped_column() {
         editor.range_confirmation_bytes(),
         Some(format!("{prefix}\n\"{payload}\" \r\n\"{payload}\" 1L, 6B").as_bytes())
     );
+}
+
+#[test]
+fn a_shell_tail_owns_its_echo_and_status_instead_of_repeating_the_write_report() {
+    use std::os::unix::process::ExitStatusExt;
+    for (command, code) in [("true", 0), ("false", 1), ("bogus", 127)] {
+        let (mut editor, effects) = complete_write(&format!("!{command}"));
+        let request = effects
+            .iter()
+            .find_map(|e| match e {
+                Effect::RunShell { request, .. } => Some(*request),
+                _ => None,
+            })
+            .unwrap();
+        let opening = format!("{PREFIX}\n:!{command}\r");
+        assert_eq!(editor.range_confirmation_bytes(), Some(opening.as_bytes()));
+        editor.handle(Event::ShellDone {
+            request,
+            result: Ok(std::process::ExitStatus::from_raw(code << 8)),
+        });
+        let expected = if code == 0 {
+            opening
+        } else {
+            format!("{opening}\n\nshell returned {code}")
+        };
+        assert_eq!(editor.range_confirmation_bytes(), Some(expected.as_bytes()));
+        editor.handle(Event::ShellDone {
+            request,
+            result: Ok(std::process::ExitStatus::from_raw(127 << 8)),
+        });
+        assert_eq!(editor.range_confirmation_bytes(), Some(expected.as_bytes()));
+        assert_eq!(editor.buffer().text(), "alpha\n beta\nlast");
+    }
+}
+
+#[test]
+fn interrupting_a_shell_tail_releases_the_cancelled_range_output() {
+    use std::os::unix::process::ExitStatusExt;
+    let (mut editor, effects) = complete_write("!bogus");
+    let request = effects
+        .iter()
+        .find_map(|e| match e {
+            Effect::RunShell { request, .. } => Some(*request),
+            _ => None,
+        })
+        .unwrap();
+    let opening = format!("{PREFIX}\n:!bogus\r");
+    assert_eq!(editor.range_confirmation_bytes(), Some(opening.as_bytes()));
+    editor.handle(Event::Interrupt);
+    editor.handle(Event::ShellDone {
+        request,
+        result: Ok(std::process::ExitStatus::from_raw(127 << 8)),
+    });
+    assert_eq!(editor.range_confirmation_bytes(), Some(opening.as_bytes()));
+    assert_eq!(editor.buffer().text(), "alpha\n beta\nlast");
+}
+
+#[test]
+fn quoted_tab_separators_keep_the_unknown_command_and_its_original_error() {
+    for prefix in ["", "  ", "\t", ":", ": \t"] {
+        let (editor, _) = complete_write_input("other", &format!("{prefix}bogus"), true);
+        let error = "E492: Not an editor command: bogus";
+        assert_eq!(
+            editor.range_confirmation_bytes(),
+            Some(format!("{PREFIX}\n{error}").as_bytes())
+        );
+        assert_eq!(
+            editor.history_output().unwrap().raw_lines(),
+            &[REPORT, error]
+        );
+    }
+}
+
+#[test]
+fn an_acknowledged_shell_keeps_its_transcript_without_repeating_the_footer() {
+    use std::os::unix::process::ExitStatusExt;
+    let (mut editor, effects) = complete_write("!bogus");
+    let request = effects
+        .iter()
+        .find_map(|e| match e {
+            Effect::RunShell { request, .. } => Some(*request),
+            _ => None,
+        })
+        .unwrap();
+    editor.handle(Event::ShellDoneAcknowledged {
+        request,
+        result: Ok(std::process::ExitStatus::from_raw(127 << 8)),
+    });
+    assert_eq!(
+        editor.range_confirmation_bytes(),
+        Some(format!("{PREFIX}\n:!bogus\r\n\nshell returned 127").as_bytes())
+    );
+    assert!(editor.message().is_none());
+    assert_eq!(editor.buffer().text(), "alpha\n beta\nlast");
 }
