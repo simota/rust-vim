@@ -316,7 +316,7 @@ impl Editor {
                 .last()
                 .is_some_and(|row| self.ambiwidth().width(row) == columns);
             if self.record_global_read_print(&line) {
-                if full_row {
+                if full_row && self.global_print_follows_read() {
                     self.record_global_read_print("");
                 }
             } else {

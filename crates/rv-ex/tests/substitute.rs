@@ -323,3 +323,38 @@ fn literal_carriage_return_splits_lines_but_quoted_carriage_return_stays_in_the_
         assert_eq!(e.buffer().text(), expected);
     }
 }
+
+#[test]
+fn global_print_positions_the_cursor_before_the_next_substitution_saves_context() {
+    let mut e = editor("a b a b\n a b a b\nend");
+    e.set_search_pattern("b".into());
+    e.execute_ex("s/a/X/g");
+    e.execute_ex("g/b/p");
+    for _ in 0..8 {
+        e.handle(Event::ContinueInput);
+    }
+    assert!(!e.global_is_active());
+    assert_eq!(e.cursor(), (1, 1));
+    e.handle(Event::Key(Key::Escape));
+    e.execute_ex("%s/b/Y/");
+    assert_eq!(e.mark('\''), Some(rv_core::Pos { line: 0, byte: 0 }));
+}
+
+#[test]
+fn ending_confirmation_clamps_the_virtual_match_cursor_only_after_the_answer() {
+    for answer in [Key::Char('q'), Key::Escape, Key::Char('\x03')] {
+        let mut e = editor("ab\nc");
+        e.execute_ex("%s/$/-/gc");
+        assert_eq!(e.cursor(), (0, 2));
+        e.handle(Event::Key(answer));
+        assert_eq!(e.cursor(), (0, 1), "{answer:?}");
+        assert_eq!(e.buffer().text(), "ab\nc");
+    }
+    let mut e = editor("ab\nc");
+    e.execute_ex("%s/$/-/gc");
+    e.handle(Event::Key(Key::Char('y')));
+    assert_eq!(e.cursor(), (1, 1));
+    e.handle(Event::Key(Key::Char('q')));
+    assert_eq!(e.cursor(), (1, 0));
+    assert_eq!(e.buffer().text(), "ab-\nc");
+}

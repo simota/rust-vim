@@ -2,7 +2,9 @@
 
 ## 現在
 
-生成入力からの外部ACKを実装・検証（基点ac349e0、commit対象）: Coreの生成入力を先に確認し、再実行キーのsource/remap/silent/queue順序を保った。消費応答のみ幅通知を出す。Up/PageUpとEscapeの物理入力にも先行redを確認し、生成/物理/旧readerの判定を共有した。最新標準8gate/1994Rust・失敗0/ignore0、恒久ACK16と旧shell17/IO9/pipe9/pipe-input5/raw17/分割8の81PTY条件が成功。audit514項目/errors=[]。全goal active/PARTIAL。長いshell出力のscrollback/全入力源、Visual A mark残差、M3-M5と最新clone全CI/release性能/fuzzは未達。次はM3チェックリストの未完了要件と現在の証拠を照合して、通過条件に必要な残実装を選ぶ。証跡/tmp/rust-vim-generated-ack-ac349e0。
+global printと確認終了位置の修正を検証済み（基点395784c）。通常global printの出力列・command行/More、:normalの非scroll、ACK後のecho消去を既存出力へ接続した。printの先頭非空白と確認終了時のNormal cursorもNativeの実測へ合わせた。置換の引用区切りは後続commitで扱い、全M3/M4/M5と最終clone/性能/fuzzは未達のまま保持する。
+
+生成入力からの外部ACKを実装・検証（395784cへcommit済み）: Coreの生成入力を先に確認し、再実行キーのsource/remap/silent/queue順序を保った。消費応答のみ幅通知を出す。Up/PageUpとEscapeの物理入力にも先行redを確認し、生成/物理/旧readerの判定を共有した。最新標準8gate/1994Rust・失敗0/ignore0、恒久ACK16と旧shell17/IO9/pipe9/pipe-input5/raw17/分割8の81PTY条件が成功。audit514項目/errors=[]。全goal active/PARTIAL。長いshell出力のscrollback/全入力源、Visual A mark残差、M3-M5と最新clone全CI/release性能/fuzzは未達。次はM3チェックリストの未完了要件と現在の証拠を照合して、通過条件に必要な残実装を選ぶ。証跡/tmp/rust-vim-generated-ack-ac349e0。
 
 RootのPending fragment配送を実装・検証（ac349e0へcommit済み）: token付き早期配送、消費通知集約、複数連続tokenの残raw再解析、実byte span、幅/timer所有、シェルACKへの所有返却を接続した。先行Root redと実Main ACK停止を解消。Visual cacheとshell echo画面境界も先行redから修正。最新標準8gate/1991Rust・失敗0/ignore0、旧4群4427全状態、新分割8/ACK3と旧raw17/文字12/幅4/shell17/生成SIGINT22/More SIGINT28の111PTY対が成功。最終audit515項目/errors=[]。ac349e0へlocal commit済み。生成ACK全交差/非terminal barrier/不正byte/Visual A mark残差、M3-M5・最新clone全CI/release性能/fuzzは未達。全goal active/PARTIAL。証跡/tmp/rust-vim-root-fragments-d6ebcc7。
 
@@ -5971,3 +5973,11 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - before CLIのescape-beforeはterminal1、Native保存bcdef対Root abcdef、両exit0/TTY復元。ACK Escapeを旧Rootが消費し、mappingを失うredを独立期待で確認した。新physical Escape条件ではpartial/final/saveまで成功。元生成x/Up/物理Upの失敗原本も保持する。
 - audit514項目/errors=[]。gate前から全crates/Cargo source不変、validation前から6runtime/7observer SHA不変、Native本体も事前SHAと一致。新16/raw17/分割8の全比較と元3入力の前置保持を直接照合し、旧17/8/8/5とglobal JSONをcopy2で保存した。sh -n/git diff --check/更新observer AST parseも成功。全processはterminal回収済み。旧4427状態はac349e0時点の結果であり、今回の最新コードで再実行済みとはしない。
 - 新Core3test・Root99と全workspace、およびMain16の実測で今回の配線を検証した。旧standalone APIの直接PTY、長いshell出力のscrollback、more切替・action barrier・生成termcodeと全入力源はUNVERIFIEDとして残す。未検証を既知の意図的差異や人待ちへ移さない。新規[x]/人待ち/見直し依頼なし。M3-M5・全CI/最新clone/release性能/fuzzと全goalはactive/PARTIALのまま、今回の外部ACK修正をlocal Conventional Commitする。
+
+### global printとNormal位置の復帰
+
+Native timerの素の観測とNormal/queue空待ちの両方で、確認q後cursor[1,2]を確認した。旧unitは元入力を保ち期待(0,2)を(0,1)へ訂正した。新unitは候補表示中EOL、q/Escape/Ctrl-C、y後q、global print後の前位置、:normal後のundoを検証する。Viewはbatched/入力中描画の両方でACK後の完了echoが消えることを検証する。通常printはcommand行を含めてページングし、read/error/readonlyの既存経路と区別する。:normal内のmsg_scroll=FALSE相当は非scroll報告へ渡す。
+
+支持部分だけをgit indexから一時checkoutへ展開し、独立に標準8gateと実Main More3を検証する。全goalはactive/PARTIALであり、CI/夜間/主要端末以外を人待ちへ移さない。
+
+支持部分の独立checkout（tree 863ee549249efb8f54dc31cf8f9dcfe994b44954）は標準8gate・Rust1998件/失敗0/ignore0が成功した。事前固定した899sourceと2runtimeを保持し、独立実Main More3条件の全phase/frame/cursor/保存byte/exit0/TTY復元もNativeと一致した。これは最終goalの最新commit clean clone全CIではない。証跡は/tmp/rust-vim-substitute-delimiters-395784c/support-{tree,runtime,gates,more3}とaudit.jsonへ保持。全実行はterminal回収済み。

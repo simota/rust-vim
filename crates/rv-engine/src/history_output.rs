@@ -290,6 +290,20 @@ impl HistoryOutput {
         output.streaming = true;
         output
     }
+    pub(super) fn for_global_prints(
+        preview: &crate::readonly_warning::ReadonlyPreview,
+        messages: &[String],
+        columns: u16,
+        rows: u16,
+        ambiwidth: crate::Ambiwidth,
+    ) -> Self {
+        let mut output = Self::for_read_messages(preview, messages, columns, rows, ambiwidth);
+        output.reuse_read_screen = false;
+        output.print_newlines = true;
+        output.print_cursor = Some(preview.cursor);
+        output.rewrap(columns);
+        output
+    }
     pub(super) fn update_read_messages(
         &mut self,
         command: Option<&str>,
@@ -561,6 +575,30 @@ impl Editor {
             self.mark_global_history_interrupted();
         }
     }
+    pub(super) fn show_global_prints(
+        &mut self,
+        preview: crate::readonly_warning::ReadonlyPreview,
+        mut messages: Vec<String>,
+    ) {
+        if preview.command.is_none()
+            && messages.len() == 1
+            && self.ambiwidth().width(&messages[0]) < usize::from(self.cols)
+        {
+            self.report_text_cursor_message(messages.pop().unwrap());
+            return;
+        }
+        self.command_line_echo = None;
+        self.message = messages.last().cloned();
+        let mut output = HistoryOutput::for_global_prints(
+            &preview,
+            &messages,
+            self.cols,
+            self.rows,
+            self.ambiwidth(),
+        );
+        output.streaming = false;
+        self.history_output = Some(output);
+    }
     pub(super) fn show_history_messages(
         &mut self,
         preview: crate::readonly_warning::ReadonlyPreview,
@@ -765,6 +803,9 @@ impl Editor {
                 self.clear_file_report();
                 self.message = None;
             }
+        }
+        if output.print_newlines && !output.starts_on_blank_screen {
+            self.message = None;
         }
         self.command_line_echo = None;
         if matches!(

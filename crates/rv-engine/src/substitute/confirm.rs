@@ -773,6 +773,7 @@ impl Editor {
             self.global_beginline();
         }
         self.set_cursor(task.cursor);
+        self.clamp_normal_cursor();
         if !task.options.confirm && task.changes > 0 {
             self.execute_motion(crate::Motion::FirstNonBlank, None);
         }

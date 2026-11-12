@@ -21,6 +21,8 @@ pub(super) struct GlobalFrame {
     substituted_lines: usize,
     history_messages: Vec<String>,
     history_background: Option<crate::readonly_warning::ReadonlyPreview>,
+    print_background: Option<crate::readonly_warning::ReadonlyPreview>,
+    printed_output: bool,
     history_warning: bool,
     history_interrupted: bool,
     file_read_complete: bool,
@@ -136,6 +138,10 @@ impl Editor {
             self.buffers[buffer].close_undo_group();
         }
         self.buffers[buffer].mark_global_lines(selected);
+        let mut print_background = self.capture_readonly_background();
+        print_background.command = self
+            .completed_command_line_echo()
+            .map(|echo| echo.cells.iter().map(|cell| cell.text.as_str()).collect());
         self.global = Some(GlobalFrame {
             buffer,
             command: command.into(),
@@ -151,6 +157,8 @@ impl Editor {
             substituted_lines: 0,
             history_messages: Vec::new(),
             history_background: None,
+            print_background: Some(print_background),
+            printed_output: false,
             history_warning: false,
             history_interrupted: false,
             file_read_complete: false,
@@ -167,6 +175,7 @@ impl Editor {
         if command.starts_with('|') {
             self.execute_ex(&format!("print {command}"))
         } else if command.is_empty() || command == "p" || command == "print" {
+            self.execute_motion(crate::Motion::FirstNonBlank, None);
             self.report_current_line(false, false);
             Vec::new()
         } else {
@@ -208,6 +217,7 @@ impl Editor {
             let line_delta =
                 self.buffers[frame.buffer].line_count() as isize - frame.original_lines as isize;
             let file_read_complete = frame.file_read_complete;
+            let printed_output = frame.printed_output;
             let paging_started = frame.paging_started;
             let read_report = self
                 .readonly_read_report
@@ -263,6 +273,8 @@ impl Editor {
                 } else if !self.append_history_report_messages(&messages) {
                     if warning {
                         self.show_readonly_history_messages(background, messages);
+                    } else if !file_read_complete && printed_output {
+                        self.show_global_prints(background, messages);
                     } else {
                         self.show_history_messages(background, messages);
                         if let Some(output) = self.history_output.as_mut() {
@@ -333,22 +345,40 @@ impl Editor {
         }
         self.update_global_read_page(false);
     }
+    pub(super) fn global_print_follows_read(&self) -> bool {
+        self.global
+            .as_ref()
+            .is_some_and(|frame| frame.file_read_complete)
+    }
     pub(super) fn record_global_read_print(&mut self, message: &str) -> bool {
-        let Some(frame) = self
-            .global
-            .as_mut()
-            .filter(|frame| frame.file_read_complete)
-        else {
+        let normal = !self.normal_frames.is_empty();
+        let Some(frame) = self.global.as_mut() else {
             return false;
         };
+        if !frame.file_read_complete && normal {
+            return false;
+        }
+        if !frame.file_read_complete {
+            frame.printed_output = true;
+        }
         if frame.history_background.is_none() {
-            frame.history_background = frame.file_read_background.take();
-            if let Some(message) = frame.file_read_message.take() {
+            frame.history_background = if frame.file_read_complete {
+                frame.file_read_background.take()
+            } else {
+                frame.print_background.take()
+            };
+            if frame.file_read_complete
+                && let Some(message) = frame.file_read_message.take()
+            {
                 frame.history_messages.push(message);
             }
         }
         frame.history_messages.push(message.into());
-        frame.history_tail = GlobalHistoryTail::ReadPrint;
+        frame.history_tail = if frame.file_read_complete {
+            GlobalHistoryTail::ReadPrint
+        } else {
+            GlobalHistoryTail::Other
+        };
         self.update_global_read_page(true);
         true
     }
@@ -370,13 +400,23 @@ impl Editor {
                 );
             }
         } else if start {
-            let output = crate::history_output::HistoryOutput::for_read_messages(
-                background,
-                &frame.history_messages,
-                self.cols,
-                self.rows,
-                ambiwidth,
-            );
+            let output = if frame.file_read_complete || !frame.printed_output {
+                crate::history_output::HistoryOutput::for_read_messages(
+                    background,
+                    &frame.history_messages,
+                    self.cols,
+                    self.rows,
+                    ambiwidth,
+                )
+            } else {
+                crate::history_output::HistoryOutput::for_global_prints(
+                    background,
+                    &frame.history_messages,
+                    self.cols,
+                    self.rows,
+                    ambiwidth,
+                )
+            };
             if output.more() {
                 self.history_output = Some(output);
                 self.global.as_mut().unwrap().paging_started = true;

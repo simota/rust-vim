@@ -390,3 +390,51 @@ fn batched_visual_operation_invalidates_the_retained_text_cursor_message() {
     let frame = draw(&mut renderer, &mut editor);
     assert_eq!(footer(&frame).trim_end(), "");
 }
+
+#[test]
+fn command_after_print_acknowledgement_does_not_leave_a_completed_echo() {
+    struct PrintedSubstitution;
+    impl ExHandler for PrintedSubstitution {
+        fn execute(&self, e: &mut Editor, command: &str) -> Result<Vec<Effect>, String> {
+            match command {
+                "g/b/p" => e.execute_global(0..3, "b", false, false, "p"),
+                "%s/b/Y/" => {
+                    e.substitute(0..3, Some("b"), Some("Y"), Default::default())?;
+                    Ok(Vec::new())
+                }
+                _ => panic!("{command}"),
+            }
+        }
+    }
+    for render_while_typing in [false, true] {
+        let mut e = Editor::with_text("a b a b\n a b a b\nnext".into())
+            .with_ex_handler(Rc::new(PrintedSubstitution));
+        let mut renderer = Renderer::default();
+        draw(&mut renderer, &mut e);
+        for c in ":g/b/p".chars() {
+            e.handle(Event::Key(Key::Char(c)));
+        }
+        e.handle(Event::Key(Key::Enter));
+        for _ in 0..8 {
+            e.handle(Event::ContinueInput);
+        }
+        assert!(e.history_output().is_some());
+        draw(&mut renderer, &mut e);
+        for c in ":%s/b/Y/".chars() {
+            e.handle(Event::Key(Key::Char(c)));
+            if render_while_typing {
+                draw(&mut renderer, &mut e);
+            }
+        }
+        e.handle(Event::Key(Key::Enter));
+        assert_eq!(e.buffer().text(), "a Y a b\n a Y a b\nnext");
+        let frame = draw(&mut renderer, &mut e);
+        let footer: String = (0..80)
+            .map(|col| frame.cell(col, 23).unwrap().text.as_str())
+            .collect();
+        assert!(
+            footer.trim().is_empty(),
+            "{render_while_typing}: {footer:?}"
+        );
+    }
+}

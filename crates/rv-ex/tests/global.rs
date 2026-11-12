@@ -289,3 +289,20 @@ fn visual_lowercase_preserves_raw_bytes_and_native_ascii_alias_overwrite() {
         );
     }
 }
+
+#[test]
+fn editing_after_global_print_does_not_turn_the_next_undo_into_a_scroll_response() {
+    for command in [
+        "normal! :s/x/X/\r:g/y/ | s\r",
+        "normal! ggA!\x1b:g/x/p | s/x/Z/\r",
+        "normal! ggA!\x1b:g/x/print | normal! A!\r",
+    ] {
+        let original = "x1\ny\nx2\nx3";
+        let mut e = editor(original);
+        run(&mut e, command);
+        assert_ne!(e.buffer().text(), original);
+        assert!(e.history_output().is_none(), "{command:?}");
+        e.handle(Event::Key(Key::Char('u')));
+        assert_eq!(e.buffer().text(), original, "{command:?}");
+    }
+}

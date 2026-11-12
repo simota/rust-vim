@@ -1945,3 +1945,10 @@ Native wait_returnはno_mapping下でsafe_vgetcし、改行/space/Ctrl-C以外�
 
 
 Up/PageUpの先行redは生成/物理の両方で再現したため、応答のConsume/Ignore/ReplayをKeyの共通判定へまとめ、Core生成、Root物理、旧standalone readerへ適用した。既定のbkug/Up/PageUpはIgnore、改行/space/Ctrl-CはConsume、EscapeなどはReplayとする。元3を保った16恒久PTYで、新9生成・記録・残byte条件と特殊2/物理2が一致した。旧standalone API単独の直接PTYは未検証だが、同じ判定への配線は読んで確認し、全target build/clippy/testで検査した。長いshell出力のscrollback、more optionの交差と、未消費action barrier/生成termcode再解析の全入力源をこの結果で完了としない。
+
+
+## generic global printの表示と入力源
+
+通常対話のglobal printは各行を上書きせず、表示開始時のsnapshotとcommand行を含む出力列を既存HistoryOutputへ渡す。最初のMoreは80×24でcommand1行＋data22行である。単一短行の参照message APIは保ち、表示上の出力列とACKを別に持つ。error/read/readonlyはprinted_outputで区別し、既存のACKと所有を変えない。normal printのfull-row改行はprint_newlines、read後の既存出力は明示空行という既存の規則を維持する。
+
+Native save_current_stateのmsg_scroll=FALSEに合わせ、:normal内部の通常printは従来の非scroll報告へ渡し、generic列を作らない。通常対話では後続編集があってもACKを保つ。印字時のbuffer versionだけでACKを省く試行は、対話Nativeによって否定されたため取り除いた。More/ACK後の本文復元はcommand入力中に消費せず、完了時に完了済みechoを消す。長いcommand/resize/signalや全ての生成入力・混在I/Oの交差を今回の基本条件だけで検証済みとはしない。

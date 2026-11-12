@@ -562,7 +562,14 @@ fn ensure_with(
         .window(editor.active_window_id())
         .expect("active window");
     let viewport = (window.topline(), window.top_screen_row());
-    let restore = editor.take_history_restore_viewport();
+    let restore = if editor.command_line().is_none() {
+        editor.take_history_restore_viewport()
+    } else {
+        None
+    };
+    if restore.is_some() {
+        editor.clear_completed_command_line_echo();
+    }
     let viewport = if screen_valid && restore.is_none() {
         interactive_viewport(
             editor.dimensions(),

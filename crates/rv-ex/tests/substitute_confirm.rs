@@ -94,10 +94,10 @@ fn last_limits_operation_marks_and_confirmed_rows_update_change_mark() {
 }
 
 #[test]
-fn quitting_at_a_line_end_preserves_the_confirmation_column() {
+fn quitting_at_a_line_end_restores_a_normal_cursor_column() {
     let mut e = editor("ab\nc");
     input(&mut e, ":%s/$/-/gc\rq");
-    assert_eq!(e.cursor(), (0, 2));
+    assert_eq!(e.cursor(), (0, 1));
 }
 #[test]
 fn inserted_prefix_lines_keep_context_marks_on_the_first_part() {
