@@ -23,7 +23,9 @@ mod delete;
 mod ex;
 mod ex_global;
 mod ex_normal;
+mod message_line;
 mod options;
+pub use message_line::MessageLine;
 mod shell;
 pub use ex::{
     ExHandler, ExWarningPolicy, FilenameDiagnostic, MessageAcknowledgement, ResolvedFilename,
@@ -398,7 +400,9 @@ pub enum Effect {
 
 struct TextCursorMessage {
     text: String,
-    lines: Option<Vec<String>>,
+    lines: Option<Vec<MessageLine>>,
+    bytes: Vec<u8>,
+    display: String,
     echo: Option<Vec<CommandLineEchoCell>>,
 }
 

@@ -67,7 +67,7 @@ impl ExHandler for Executor {
         &self,
         editor: &mut Editor,
         command: &str,
-        messages: Vec<String>,
+        messages: Vec<rv_engine::MessageLine>,
     ) -> Result<Vec<Effect>, String> {
         self.execute_resolved_with_messages(editor, command, Vec::new(), messages)
     }
@@ -106,7 +106,12 @@ impl Executor {
         let messages = editor
             .history_output()
             .filter(|output| output.retains_visible_body())
-            .map_or_else(Vec::new, |output| output.raw_lines().to_vec());
+            .map_or_else(Vec::new, |output| {
+                output.message_lines().map_or_else(
+                    || output.raw_lines().iter().cloned().map(Into::into).collect(),
+                    |lines| lines.to_vec(),
+                )
+            });
         self.execute_resolved_with_messages(editor, input, resolved, messages)
     }
     fn execute_resolved_with_messages(
@@ -114,7 +119,7 @@ impl Executor {
         editor: &mut Editor,
         input: &str,
         resolved: Vec<PathBuf>,
-        mut messages: Vec<String>,
+        mut messages: Vec<rv_engine::MessageLine>,
     ) -> Result<Vec<Effect>, String> {
         let mut input = input;
         let mut resolved = resolved;

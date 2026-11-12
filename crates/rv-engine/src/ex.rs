@@ -67,7 +67,7 @@ pub(super) struct PendingEx {
     pub command: String,
     input: Option<QueuedKey>,
     pub(super) filename: bool,
-    option: Option<(&'static str, Vec<String>)>,
+    option: Option<(&'static str, Vec<crate::MessageLine>)>,
     filename_source: Option<std::path::PathBuf>,
     resolved: Vec<std::path::PathBuf>,
     warning: Option<PendingWarning>,
@@ -90,7 +90,7 @@ pub trait ExHandler {
         &self,
         _editor: &mut Editor,
         _command: &str,
-        _messages: Vec<String>,
+        _messages: Vec<crate::MessageLine>,
     ) -> Result<Vec<Effect>, String> {
         Err("オプション展開後の継続には未対応です".into())
     }
@@ -242,6 +242,7 @@ impl Editor {
         {
             self.clear_history_report();
             self.message = None;
+            self.text_cursor_message = None;
         }
         let mut effects = if let Some(handler) = self.ex_handler.clone() {
             // take()では、再入したExから同じハンドラーを呼べなくなる。
@@ -359,7 +360,7 @@ impl Editor {
         name: &'static str,
         value: std::ffi::OsString,
         command: String,
-        messages: Vec<String>,
+        messages: Vec<crate::MessageLine>,
     ) -> Result<Vec<Effect>, String> {
         let mut effects = self.resolve_ex_filename(std::path::PathBuf::from(value), command)?;
         let Effect::ResolveFilename { request, path } = effects.pop().expect("option request")
@@ -389,6 +390,7 @@ impl Editor {
         }
         let pending = self.pending_ex.take().expect("matching option request");
         self.message = None;
+        self.text_cursor_message = None;
         self.current_input = pending.input;
         let (name, messages) = pending.option.expect("option continuation");
         let handler = self.ex_handler.clone().expect("option handler");

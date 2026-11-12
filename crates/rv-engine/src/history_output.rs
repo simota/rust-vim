@@ -54,6 +54,8 @@ pub struct HistoryOutput {
     pub(super) command_line_scroll: usize,
     pub(super) background: HistoryBackground,
     raw_lines: Vec<String>,
+    logical_lines: Option<Vec<String>>,
+    message_lines: Option<Vec<crate::MessageLine>>,
     message_echo: Option<Vec<crate::CommandLineEchoCell>>,
     retains_visible_body: bool,
     positions: Vec<(usize, usize)>,
@@ -103,7 +105,20 @@ impl HistoryOutput {
         self.reuse_read_screen
     }
     pub fn raw_lines(&self) -> &[String] {
-        &self.raw_lines
+        self.logical_lines.as_deref().unwrap_or(&self.raw_lines)
+    }
+    pub fn message_lines(&self) -> Option<&[crate::MessageLine]> {
+        self.message_lines.as_deref()
+    }
+    fn keep_message_lines(&mut self, lines: Vec<crate::MessageLine>) {
+        self.logical_lines = Some(Self::prepare_lines(
+            &lines
+                .iter()
+                .map(|line| line.text().to_owned())
+                .collect::<Vec<_>>(),
+            true,
+        ));
+        self.message_lines = Some(lines);
     }
     pub fn retains_visible_body(&self) -> bool {
         self.retains_visible_body
@@ -227,6 +242,8 @@ impl HistoryOutput {
             command_line_scroll: 0,
             background,
             raw_lines: lines,
+            logical_lines: None,
+            message_lines: None,
             message_echo: None,
             retains_visible_body: false,
             positions,
@@ -245,11 +262,23 @@ impl HistoryOutput {
         }
     }
     fn append(&mut self, lines: Vec<String>, columns: u16) {
-        let mut raw = self.raw_lines.clone();
-        raw.extend(lines);
-        self.replace_raw(raw, columns);
+        if let Some(mut messages) = self.message_lines.take() {
+            messages.extend(lines.into_iter().map(Into::into));
+            let display = messages
+                .iter()
+                .map(|line| line.display().to_owned())
+                .collect::<Vec<_>>();
+            self.replace_raw(Self::prepare_lines(&display, true), columns);
+            self.keep_message_lines(messages);
+        } else {
+            let mut raw = self.raw_lines.clone();
+            raw.extend(lines);
+            self.replace_raw(raw, columns);
+        }
     }
     fn replace_raw(&mut self, raw: Vec<String>, columns: u16) {
+        self.logical_lines = None;
+        self.message_lines = None;
         if self.screen_changes.is_empty() {
             self.display_identity = Rc::new(());
             self.raw_lines = raw;
@@ -467,8 +496,12 @@ impl Editor {
         else {
             return;
         };
+        let display = lines
+            .iter()
+            .map(|line| line.display().to_owned())
+            .collect::<Vec<_>>();
         if lines.len() == 1
-            && HistoryOutput::wrap_from(&lines, (0, 0), self.cols, self.ambiwidth(), true)
+            && HistoryOutput::wrap_from(&display, (0, 0), self.cols, self.ambiwidth(), true)
                 .0
                 .len()
                 == 1
@@ -480,13 +513,15 @@ impl Editor {
             .as_mut()
             .filter(|o| o.retains_visible_body)
         {
-            output.replace_raw(HistoryOutput::prepare_lines(&lines, true), self.cols);
+            output.replace_raw(HistoryOutput::prepare_lines(&display, true), self.cols);
+            output.keep_message_lines(lines);
             self.message = None;
             self.command_line_echo = None;
             return;
         }
-        self.show_output_with_newlines(lines, true, true);
+        self.show_output_with_newlines(display, true, true);
         if let Some(output) = self.history_output.as_mut() {
+            output.keep_message_lines(lines);
             output.retains_visible_body = true;
         }
     }

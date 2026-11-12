@@ -102,6 +102,101 @@ fn number_value(input: &str) -> Result<i64, String> {
     })
 }
 
+fn option_character(bytes: &[u8]) -> (u32, usize) {
+    let first = bytes[0];
+    let length = match first {
+        0xc0..=0xdf => 2,
+        0xe0..=0xef => 3,
+        0xf0..=0xf7 => 4,
+        0xf8..=0xfb => 5,
+        0xfc..=0xfd => 6,
+        _ => return (u32::from(first), 1),
+    };
+    if bytes.len() < length || bytes[1..length].iter().any(|byte| byte & 0xc0 != 0x80) {
+        return (u32::from(first), 1);
+    }
+    let value = bytes[1..length]
+        .iter()
+        .fold(u32::from(first & (0x7f >> length)), |value, byte| {
+            (value << 6) | u32::from(byte & 0x3f)
+        });
+    (value, length)
+}
+fn display_string_option(value: &std::ffi::OsStr, mac: bool) -> rv_engine::MessageLine {
+    let mut bytes = value.as_bytes();
+    let mut output = String::new();
+    let mut logical = Vec::new();
+    let mut first = true;
+    let leading = !bytes.is_empty()
+        && char::from_u32(option_character(bytes).0).is_some_and(rv_engine::is_composing);
+    if leading {
+        output.push(' ');
+        logical.push(b' ');
+    }
+    while !bytes.is_empty() {
+        let (c, length) = option_character(bytes);
+        let mut end = length;
+        if length > 1 || bytes[0] < 0x80 {
+            let mut previous = c;
+            while end < bytes.len() {
+                let (next, size) = option_character(&bytes[end..]);
+                if !(char::from_u32(next).is_some_and(rv_engine::is_composing)
+                    || (previous == 0x644 && matches!(next, 0x622 | 0x623 | 0x625 | 0x627)))
+                {
+                    break;
+                }
+                end += size;
+                previous = next;
+            }
+        }
+        let start = output.len();
+        let printable = !(length == 1 && bytes[0] >= 0x80
+            || c < 32
+            || c == 127
+            || (128..160).contains(&c)
+            || rv_engine::native_unprintable(c));
+        if length == 1 && bytes[0] >= 0x80 {
+            output.push_str(&format!("<{c:02x}>"));
+        } else if c < 32 || c == 127 {
+            let byte = match c {
+                10 => 0,
+                13 if mac => 10,
+                _ => c as u8,
+            };
+            output.push('^');
+            output.push(char::from(byte ^ 64));
+        } else if (128..160).contains(&c) {
+            output.push_str(&format!("<{c:02x}>"));
+        } else if rv_engine::native_unprintable(c) {
+            output.push_str(&format!("<{c:04x}>"));
+        } else if let Ok(text) = std::str::from_utf8(&bytes[..end]) {
+            output.push_str(text);
+        } else {
+            let mut at = 0;
+            while at < end {
+                let (value, size) = option_character(&bytes[at..end]);
+                if let Some(c) = char::from_u32(value) {
+                    output.push(c);
+                } else if value < 0x200000 {
+                    output.push('\u{fffd}');
+                }
+                at += size;
+            }
+        }
+        if printable {
+            logical.extend_from_slice(&bytes[..end]);
+        } else {
+            logical.extend_from_slice(&output.as_bytes()[start..]);
+        }
+        if leading && first && printable {
+            output.push(' ');
+        }
+        first = false;
+        bytes = &bytes[end..];
+    }
+    rv_engine::MessageLine::new(logical, output)
+}
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Prefix {
     Plain,
@@ -113,7 +208,7 @@ pub(super) fn execute_set(
     editor: &mut Editor,
     arguments: &str,
     remaining: &str,
-    messages: &mut Vec<String>,
+    messages: &mut Vec<rv_engine::MessageLine>,
     command_name: &str,
 ) -> Result<Option<Vec<rv_engine::Effect>>, String> {
     let target = match command_name {
@@ -163,10 +258,14 @@ pub(super) fn execute_set(
                 && !matches!(old, OptionValue::Bool(_)))
         {
             messages.push(match &old {
-                OptionValue::Bool(true) => format!("  {}", def.name),
-                OptionValue::Bool(false) => format!("no{}", def.name),
-                OptionValue::Int(value) => format!("  {}={value}", def.name),
-                OptionValue::Str(value) => format!("  {}={}", def.name, value.to_string_lossy()),
+                OptionValue::Bool(true) => format!("  {}", def.name).into(),
+                OptionValue::Bool(false) => format!("no{}", def.name).into(),
+                OptionValue::Int(value) => format!("  {}={value}", def.name).into(),
+                OptionValue::Str(value) => display_string_option(
+                    value,
+                    editor.file_options().format == rv_engine::FileFormat::Mac,
+                )
+                .with_prefix(&format!("  {}=", def.name)),
             });
             continue;
         }
@@ -281,7 +380,7 @@ pub(super) fn execute_set(
         )?;
     }
     if !messages.is_empty() {
-        editor.report_text_cursor_lines(messages.clone());
+        editor.report_text_cursor_message_lines(messages.clone());
     }
     Ok(None)
 }

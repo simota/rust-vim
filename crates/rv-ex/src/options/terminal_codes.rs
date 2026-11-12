@@ -174,7 +174,7 @@ pub(super) fn accepts_quoted_tab(raw: &str) -> bool {
 pub(super) fn execute(
     editor: &mut Editor,
     raw: &str,
-    messages: &mut Vec<String>,
+    messages: &mut Vec<rv_engine::MessageLine>,
 ) -> Result<bool, String> {
     let Some((name, suffix)) = split(raw, |name| {
         editor
@@ -249,7 +249,7 @@ pub(super) fn execute(
             label.push(' ');
         }
         label.push_str(&display_code(code));
-        messages.push(label);
+        messages.push(label.into());
         return Ok(true);
     }
     let value = assignment_value(suffix);

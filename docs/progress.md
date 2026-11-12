@@ -2,6 +2,8 @@
 
 ## 現在
 
+文字列option照会のbyteと表示投影を実装・検証（基点41724cc）: 元18を保つ5523の値byte/成否/照会全文が一致。MessageLineが照会byte・UTF8投影・表示情報を所有し、環境展開/More継続と同一投影エラーの所有失効を検証した。元25+新7のMain32とSHELL元byteのRaw9、旧90/typed322/shell70/scoped42/termcode1122が一致。最新2034Rust/標準8gate・失敗0/ignore0、値/照会計7169・PTY計118、audit30305/errors=[]。source/8runtime/observer/Native SHA不変、全process terminal回収済み。全goal active/PARTIAL、M3-M5/巨大数値28差・Native UB10/最新clone全CI/性能/fuzzは未達。証跡/tmp/rust-vim-option-chars-41724cc/final。
+
 bar連続set照会の出力所有を修正・検証（基点9f36579）: 原6反例を保持する追加9と元16の計25実Main条件が全phase/cursor/独立保存/TTY一致。同期照会配列とMore継続のraw行を保持し、Gで全30行と後続設定、qでbar取消を検証。新Ex2/Engine1を含む2026Rust/標準8gate・失敗0/ignore0、旧listing90/typed322/shell70/scoped42/termcode1122の1646状態、Main25+旧15/range21/resize26/read15の102PTY、audit3155/errors=[]。source/8runtime/observer/Native SHA不変、全process terminal回収済み。全goal active/PARTIAL、M3-M5/巨大数値28差・Native UB10/最新clone全CI/性能/fuzzは未達。証跡/tmp/rust-vim-set-bars-9f36579/final。
 
 set照会の複数行/幅境界と確認待ち背景を実装・検証（基点0b1fe75）: 元7を保持する16実Main条件の全phase/cursor/独立保存/TTYが一致。More-qは同一setの更新を保持しbar後続だけ取消、Gでbar再開。number更新前の可視bodyを確認中に保持する。標準8gate/2023Rust・失敗0/ignore0、旧listing90/typed322/scoped42/termcode1122とMain15/range21/resize26/read15が成功。PTY計93、audit3080/errors=[]、source/8runtime/observer/Native SHA不変、全process terminal回収済み。全goal active/PARTIAL、M3-M5/巨大数値28差・Native UB10/最新clone全CI/性能/fuzzは未達。証跡/tmp/rust-vim-set-output-0b1fe75/final。
@@ -6219,3 +6221,38 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - 最終60242/2426/67002は全て同handle terminal0。元16を先頭に保つ25Main条件、旧Main15/range21/resize26/read15の計102PTY、旧90/typed322/shell70/scoped42/termcode1122の1646状態が成功した。25の全7fieldと独立保存/元file/終了/TTY、旧各observerの元比較/期限を保持した。
 - final/auditは3155照合/errors=[]。全source（docs除く）・8runtime（mode保持）・全Python observer/helper・上流Nativeの前後SHA、原6の全入力/Nativeの元7比較fieldと6差の解消、候補9と元16の全入力/同Native fieldの保持、旧各observerのHEAD同byteと全元判定/保存/終了を照合した。原初回ready期限/単体red/候補結果・source/runtime/予測は上書きせず保持した。sh -n/git diff --checkも成功した。
 - 検証済みのbar連続set照会子項目だけを完了とし、他Ex混在・任意制御文字/Unicode/resize/silent/global/I/O交差・set/map親/M3と全goalは未完了。新規人待ち/見直し依頼なし。次はM3の残る設定・置換・ファイル要件を実装と対応付け、具体的な未対応入力を進める。
+
+### 文字列option照会の制御文字/元byte表示（基点41724cc、作業中）
+
+- 前turnは41724ccへbar連続set照会を実装・検証・commitしたためprogress。再開時worktree clean/前process terminalを確認した。固定option.c:showoneopt→msg_outtrans、charset.c:transchar_nonprintを読み、既存to_string_lossyと未翻訳C0が表示契約を失うと確認した。
+- shell-option-driverへ省略可能なfixture引数（元byteとFileFormat）を追加し、既存2引数契約は維持する。実際のFileLoaded/OptionValueを注入して実Ex照会を呼ぶ。Nativeは同じbyteをVimLで独立設定し、値の全byte・エラー有無・redir全文を採る。元Unix/Dos/Mac×C0/Tab/LF/CR/DEL/invalid byteの18は原実装で全18差、元byte自体は一致。予測hit。原source/runtime/observer/Native結果・logは/tmp/rust-vim-option-chars-41724ccへ保持する。
+- 新Ex3も全件exit101。値は保持し、照会だけでcaret表記・Mac CR→^J・invalid byte→<xx>、既存Native非表示Unicode表と先頭composingへの空白を使う候補を実装中。標準gate/最終Native/commitは未実施、全goal active/PARTIAL。
+
+- 元18を含む全5388の最初の採取は、Nativeの範囲外UTF8生出力がjson_encodeにも残りUnicodeDecodeErrorとなった。原observer/vim/native raw/logを保持し、値だけでなく照会全文もbyte配列でJSON化する観測へ修正した。26823は同handle terminal1、全5388を保持して585差（全て照会byte、値byte/エラーは一致）を採取した。
+- 585はC1 32種、ASCIIへ付いたcomposing 180b/c/d、overlong NUL 2種、surrogate、範囲外4byteの39形×5option×3ff。msg_outtransは先頭文字とcomposingをまとめ、overlong/surrogateもNative decoderで解釈するため、標準UTF8 decoderだけでは一致しない。対応decoderとclusterを追加した。新unitのC0 80を< c0><80>と仮定した期待はNative実測^@へ訂正（元source/logはcandidate-source等へ保持）、C1/180b/surrogate対照も加えた。新Ex3は成功。
+- 残るF4 90 80 80（値0x110000）はNativeが生byteで出す。現message:Stringにはそのまま所有できず、byteを持つメッセージ/描画型の設計が必要な未解決経路であり、意図的差異や人待ちにはしない。5373一致/この15差を予測して96246で元5388全件を再採取中。全コーパスを削除/縮小せず、全成功するまで新probeのCI登録と親項目完了は保留する。
+
+- 96246は同handle terminal1、元5388を全件保持し5373一致/15差、予測hit。元byteとerrorは5388全て一致するが、残15の照会byteが不一致。旧Main実行物（before-runtimeと同hash）による27055の6反例は全てpost/ACK/following差、元source/保存/TTYも保存した。元25に追加6を足す31を既存CIへ接続した。
+- 最終30173は同handle terminal0、8gate/2029Rust/失敗0/ignore0。全build後にsource/8runtimeをcopy2/SHA固定し、全Python observer/helper・固定Native SHA/予測を登録した。78492（参照/新31/旧Main15）、89841（全5388/旧90/typed322/shell70/scoped42/termcode1122）、72350（旧range21/resize26/read15）を開始した。89841は同handle terminal0だが、内側の5388比較はexit1をstring5388.exitへ明示保存しており成功へ読み替えない。5388中15差は予測どおり、旧1646状態は全件一致。残る全PTYはliveのため未集計。観測中source/runtime/observerを編集・rebuildしない。
+
+- 最終78492は同handle terminal1。元25と追加6の全31を採取し、30一致/先頭composingの1差を保持した。論理byteは一致するがNativeはmsg_outtransが追加したblankと独立composingの位置を別々に進め、後続xの前に1cell空白が残る。単なるspace+composingという同じ論理文字列だけでは、元からspace付きの値と区別できない。論理byteを保って表示上のgapも所有するメッセージ型が必要であり、この1差も未解決とする。元31/期限/全比較fieldを維持する。
+- 72350も同handle terminal0で旧range21/resize26/read15は全件成功した。78492は31のassertで停止したため未実行だった旧Main15を別handleで開始した。Rust/source/observerは固定したまま。標準gateは2029成功だが新probe15差/新Main1差があるため、今回の項目を完了や全CI成功へ読み替えず、source/失敗fixtureをWIPとして保持する。
+
+- 全process terminalを回収後、最初のfinal/source/runtimeをpre-message-final/source/runtimeへ保全した。MessageLineへ元byte・UTF8投影・表示用文字列を所有し、Ex配列/環境展開pending/TextCursorMessage/HistoryOutputへ接続した。既存String報告はadapter、Viewはpresentation_message、byte取得はmessage_bytesを使う。元byteが環境展開をまたいで残る新Ex1と、同じ論理byteで異なる物理位置を持つ新View1が成功。既存history20/Ex9も成功。
+- 27403は同handle terminal0でunit/build/snapshotを完了し、source/8runtimeとobserver/Native SHA/予測をmessage-candidateへ固定した。54548で元5388、76316で元Main6と新しいSHELL元byte経由Main3を再検証中。後者は実端末上の範囲外/overlong printable投影を確認するためであり、logical byte一致だけで表示完了にしない。観測中source/runtime/observerを変更・rebuildしない。
+
+- 54548は同handle terminal0で元5388全byte/成否が一致し、76316の元Main6も全件一致した（同handleは続くRaw3比較でterminal1）。Raw3/5/7/9を順に保持し、Nativeの端末は4byte範囲外を置換1文字、overlong AをA、5/6byteの大きな値を無描画として出すと測定した。接頭辞/接尾辞付きと6byte overlong U110000・5byte overlong Aを追加して、宣言byte数ではなく復号値で投影することを確認した。
+- 44892は同handle terminal0、新しい非標準UTF8投影/元byte保持のEx1、同UTF8投影の別messageで所有を失効するEngine1も成功。Byteコーパスは元5388をすべて保持して5508へ拡張し、Raw9を恒久化した。15672/89298は同handle terminal0、5508全状態/Raw9全7field・独立保存/TTYが全件一致、予測hit。新2probeをCIへ登録した。非標準UTF8の論理データと短い参照端末画面は解消したが、任意長/resize/他TERM・Rootの全入力decodeを達成扱いにしない。
+- 最終32640はclippy::sliced-string-as-bytesでterminal1。gate-source/logをgate-clippy-source.json/gates-clippy-red.logへ保持し、指摘どおりbyte sliceへ修正した。比較条件やwarn設定を変更せず、58356で標準8gateを再実行中。最終Native/監査/commitはまだ未完了。
+
+- 58356は同handle terminal0、標準8gate/2033Rust成功。所有境界を拡張した84064の同一UTF8投影エラー回帰は、非同期復帰で旧F4 byteを返してexit101。OptionExpandedの新報告開始前にも旧TextCursorMessageを失効させる1行でgreenになった。元fixture/logとpre-resume-gates/source/runtimeを保持した。
+- 続く66926は旧direct_saveの5秒通知待ちTimeoutでterminal1。保存実装・Core・当該testはHEAD同byte（unchanged.diff=0）で、Editor経路を呼ばない。12204で同じ3test/並列既定/5秒をstrace診断すると全成功2.43秒、同期201回/最大0.010075秒/250ms超0。初回の停止stage/syscallは未採取なので原因を断定しない。原失敗とpressure/log/traceをsave-diagnosticへ保持した。
+- Source監査で先頭composingが非表示字としてhexへ翻訳される分岐を追加確認。57904のNative/Main1と新Ex表示assertは、ともに<180b>後にRootだけ余計なblankが出てred。独立composingの表示gapを付けるのはprintableの場合だけに修正しEx5がgreen。元31へこの1条件を加え32、元5508へ同値の5option×3ffを追加し5523とした。元条件/期限/全比較fieldは保持する。
+- 48965で最新標準8gateをfsync/fdatasync記録付きで実行中。源source/fixtureとpre-message/pre-resume等は保持し、最新全gate/最終Native/監査/commitは未完了。
+
+
+- 48965は同handle terminal0、標準8gate/2033Rust成功（同期記録付き）。32432/31182/55522も全てterminal0で5523/旧1646値照会・118PTYが全件一致した。More後のraw byteと表示差の保持を永久回帰へ追加し、元最終一式をpre-more-final/source/runtimeへ保全した。新Ex6には、G後の30行全てのbytes/displayと後続nu・本文不変のassertを含む。
+- 最新34604は同handle terminal0、8gate/2034Rust/失敗0/ignore0。全build後source/8runtimeをcopy2/SHA固定して、96498（参照/Main32/Raw9/旧Main15）、83126（5523/旧90/typed322/shell70/scoped42/termcode1122）、6572（旧range21/resize26/read15）を開始した。全て同handle terminal0、元5523と旧1646の計7169値/照会比較、Main32+Raw9+旧15/range21/resize26/read15の118PTYが一致。最新単体を足す前の結果を最終結果へ流用しない。
+- final/auditは30305照合/errors=[]。全source（docs除く）・8runtime（mode保持）・全Python observer/helper・上流Nativeの前後SHA、元5388/5508全inputとNative全byte/成否、元18/585/15差と元Main6/1差の修正、Raw3/5/7/9の全入力/Native全7field・全修正、元25/31の保持と旧observerのHEAD同byte・独立保存/元file/終了/TTYを照合した。More回帰追加前後で8runtimeも全byte同一だった。標準gateの同期記録は501回・最大0.013509秒・250ms超0。初回保存Timeoutの原因は未確定であり、当該testの5秒/全3件/並列/入力を変更しない。
+- 最初のaudit起動準備は存在しないpre-more内auditのcopy指定で停止した。既にfinalに存在するauditをそのまま実行し、Native/比較/期限/データの再生成で補っていない。sh -n/git diff --checkも成功。原UTF8 JSON decode失敗・単体red/oracle訂正・clippy/保存Timeout・全候補と中間最終一式を保持した。
+- 完了扱いは検証済みの照会byte/表示投影と所有だけ。任意長/ambiwidth/resize/他TERM・属性色・Rootの全raw入力decode・他Ex混在とset/map親/M3/全goalは未完了。新規人待ち/見直し依頼なし。次はM3の残る設定・ファイル・置換の具体的な未対応経路を進める。

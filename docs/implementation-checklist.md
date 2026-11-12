@@ -265,6 +265,7 @@
 - [x] 編集: `:g`, `:v` (2パス実行、一時行印の追従、全体で1回のundo。確認付き置換のTyped回答による行ごとの同期はNativeの例外。再帰/Normal/I/O待ち/割込を969全状態で検証し、126ptyと原byte小文字化128実保存も通過)
 - [x] 編集: `:normal` (全体で1回のundo。範囲/回数付きInsert/マクロ/I/O待ち/割込を入力キューで処理し、1,288全状態と115ptyで検証。remap属性のマッピング接続はマッピング項目で検証)
 - [ ] 設定: `:set`, `:map` 系
+- [x] 文字列option照会のbyte・表示投影と継続所有（元18を保つ5523の設定値byte/成否/照会全文、元25+追加7のMain32、実SHELL元byteのRaw9が一致。C0/DEL/C1・Mac CR・非表示Unicode/composing・不正/overlong/範囲外UTF8を検証し、MessageLineでbyte/UTF8投影/表示を所有。環境展開・More後30行・同一投影の別エラーも回帰化。新Rust8を含む2034件/標準8gate・旧1646比較/旧77PTYを合わせ7169比較/118PTY・audit30305/8runtimeが成功。任意長/ambiwidth/resize/他TERM・属性色・全raw入力decode・他Ex混在とset/map親は未完了）
 - [x] bar連続set照会の出力所有（原6反例を保つ追加9と元16の計25Main条件が一致。照会の累積/同じ行の更新、More取消とG後の全30行・後続設定を新Ex2、初回/継続の行変換共有を新Engine1で検証。2026Rust/標準8gate、旧90/typed322/shell70/scoped42/termcode1122の1646状態・102PTY・audit3155/8runtime成功。他Ex混在・任意制御文字/Unicode/resize/silent/global/I/O交差・set/map親は未完了）
 - [x] set照会の複数行・幅境界と確認中の背景保持（元7を保つMain16の全phase/cursor/保存/TTYが一致。79/80/81桁・全角境界・C1・nomore、同一set更新保持/bar取消と完了再開、number変更前の可視body保持を新Ex3/View1で検証。2023Rust/標準8gate、旧90/typed322/scoped42/termcode1122とMain15/range21/resize26/read15、audit3080/8runtime成功。連続bar照会集約・任意Unicode/resize/silent/global/I/O混在・set全体は未完了）
 - [x] mapping照会の欄幅・所属/定義順・ページングとC1表示（元88差を保つ90全文字列、元4/80桁/C1反例を保つMain15、bar取消/再開・nomore・79/80/81桁・raw/翻訳済みC1が一致。新Rust7を含む2019件/標準8gate、旧Select36/mapping591/termcode1122・PTY47/range21/resize26、audit3565/8runtimeが成功。任意のUnicode長出力/resize・silent/global/I/O混在・属性色、set/map全体は未完了）

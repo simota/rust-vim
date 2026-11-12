@@ -13,7 +13,7 @@ impl ExHandler for ObservedExecutor {
         &self,
         editor: &mut Editor,
         command: &str,
-        messages: Vec<String>,
+        messages: Vec<rv_engine::MessageLine>,
     ) -> Result<Vec<Effect>, String> {
         let result = rv_ex::Executor.resume_option(editor, command, messages);
         if result.is_err() {
@@ -34,6 +34,35 @@ fn main() {
         .unwrap();
     let command = std::env::args().nth(1).unwrap();
     let name = std::env::args().nth(2).unwrap_or_else(|| "shell".into());
+    if let Some(setup) = std::env::args().nth(3) {
+        use std::os::unix::ffi::OsStringExt;
+        let (value, format): (Vec<u8>, String) = serde_json::from_str(&setup).unwrap();
+        let Effect::LoadFile { request, .. } = editor.open_file("option-display".into())[0] else {
+            panic!("load fixture request")
+        };
+        editor.handle(Event::FileLoaded {
+            request,
+            result: Ok(rv_core::Loaded {
+                readonly: false,
+                recovery: None,
+                text: "abcdef".into(),
+                options: rv_core::FileOptions {
+                    format: match format.as_str() {
+                        "unix" => rv_core::FileFormat::Unix,
+                        "dos" => rv_core::FileFormat::Dos,
+                        "mac" => rv_core::FileFormat::Mac,
+                        _ => panic!("file format fixture"),
+                    },
+                    ..Default::default()
+                },
+                roundtrip_warning: false,
+                meta: None,
+            }),
+        });
+        editor
+            .set_option(&name, OptionValue::Str(std::ffi::OsString::from_vec(value)))
+            .unwrap();
+    }
     let mut effects = editor.execute_ex(&command);
     while let Some(effect) = effects.pop() {
         let Effect::ExpandOption { request, value } = effect else {
@@ -86,7 +115,13 @@ fn main() {
         serde_json::json!([
             value,
             failed.get(),
-            if failed.get() { None } else { editor.message() }
+            if failed.get() {
+                serde_json::Value::Null
+            } else if std::env::args().nth(3).is_some() {
+                serde_json::json!(editor.message_bytes())
+            } else {
+                serde_json::json!(editor.message())
+            }
         ])
     );
 }

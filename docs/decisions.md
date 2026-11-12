@@ -2021,3 +2021,16 @@ ACKだけを変更する案はnomoreでも通常出力がMoreで停止するた�
 
 - 同期set間の照会配列はExecutorが保持し、環境展開が必要な場合だけstd::mem::takeで既存pending要求へ所有を移す。More継続時は可視set出力の既存raw_linesを引き継ぎ、replace_rawの既存表示済み行更新を使う。別のページャーやword taskは追加しない。
 - 初回と継続の行変換を共用する。新Engine回帰は既存のTab逃避/改行分割と継続間の同一性を証明するもので、任意制御文字表示のNative一致を証明したとは扱わない。
+
+### option照会の制御文字と非標準UTF8（41724cc以降）
+
+- 設定値はOsStringの元byteで保持し、照会だけをNativeのtranschar規則で変換する。C0/DELのcaret、LFの^@、Mac形式CRの^J、不正な単独byteの<xx>、C1の<xx>、既存非表示Unicode表、先頭composingの空白と後続clusterを区別する。標準UTF8 decoderでoverlong/サロゲートを一律に置換せず、固定Vimが解析する値を観測して扱う。
+- 初期診断の0x110000生byte出力15差はMessageLineによるbyte所有で解消した。元5388を保持して5523へ広げ、全byte/成否/全文が一致してからCIへ登録した。実SHELL経由のRaw9も表示投影を検証する。未解決とした中間JSON/trace/失敗sourceは保持し、15差を除外した成功版や意図的差異は作っていない。任意長/ambiwidth/resize/他TERMと全raw入力は継続する。
+
+### 照会メッセージの所有値（文字列optionの残15+1差）
+
+- 採用案はMessageLineに元byte、論理UTF8投影、表示用文字列を所有させる。Ex配列・環境展開pending・TextCursorMessage・HistoryOutputの同じ値を通し、照会byte APIとViewの表示入力をそれぞれの用途へ接続する。既存String報告は同一値のadapterを使う。観測のためだけの別データは作らない。
+- 原仮説を否定する条件は「同じ論理文字列で表示差が出ない」ことだが、Mainの先頭composingと元からblankがある値の経路をNative msg_outtransとraw列で区別できた。Stringだけに空白を追加するとredir原文と矛盾するため、表示情報を値へ持たせる。
+- 順序は所有型と非同期継続、単行/複数行表示、既存APIの回帰、元5388/31の全条件。範囲外UTF8のRoot入力decode・任意長/ambiwidth/resize/他TERMは別の未検証経路として残し、logical byte一致だけで全表示完了にしない。コーパスと失敗はpre-message-final/source/runtimeへ保持する。
+
+- 採用後の検証は5523値/照会・Main32/Raw9と旧回帰、2034Rust/標準8gate・audit30305。More後の全30行でもbytes/displayを保持し、同じUTF8投影の汎用報告・Exエラー・非同期エラーでは前のbyte/表示所有を再利用しない。先頭非表示composingのhex翻訳はprintableな独立字のgapと区別する。

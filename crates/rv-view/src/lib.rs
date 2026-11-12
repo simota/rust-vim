@@ -506,7 +506,7 @@ fn render_status(editor: &Editor, frame: &mut Frame) {
         render_command_line_echo(echo, frame, editor.command_line_display_rows());
         return;
     }
-    let status = editor.message().map(|message| {
+    let status = editor.presentation_message().map(|message| {
         let mut text = String::new();
         for c in message.chars() {
             match c {

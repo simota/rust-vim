@@ -541,17 +541,60 @@ impl super::Editor {
             .flatten();
         self.text_cursor_message = Some(crate::TextCursorMessage {
             text: message.clone(),
+            bytes: message.as_bytes().to_vec(),
+            display: message.clone(),
             lines: None,
             echo,
         });
         self.message = Some(message);
     }
     pub fn report_text_cursor_lines(&mut self, lines: Vec<String>) {
+        self.report_text_cursor_message_lines(lines.into_iter().map(Into::into).collect());
+    }
+    pub fn report_text_cursor_message_lines(&mut self, lines: Vec<crate::MessageLine>) {
         if lines.is_empty() {
             return;
         }
-        self.report_text_cursor_message(lines.join("\n"));
-        self.text_cursor_message.as_mut().unwrap().lines = Some(lines);
+        let text = lines
+            .iter()
+            .map(|line| line.text())
+            .collect::<Vec<_>>()
+            .join("\n");
+        let display = lines
+            .iter()
+            .map(|line| line.display())
+            .collect::<Vec<_>>()
+            .join("\n");
+        let mut bytes = Vec::new();
+        for (index, line) in lines.iter().enumerate() {
+            if index > 0 {
+                bytes.push(b'\n');
+            }
+            bytes.extend_from_slice(line.bytes());
+        }
+        self.report_text_cursor_message(text);
+        let message = self.text_cursor_message.as_mut().unwrap();
+        message.lines = Some(lines);
+        message.bytes = bytes;
+        message.display = display;
+    }
+    pub fn message_bytes(&self) -> Option<&[u8]> {
+        if self.text_cursor_message_visible() {
+            return self
+                .text_cursor_message
+                .as_ref()
+                .map(|message| message.bytes.as_slice());
+        }
+        self.message.as_deref().map(str::as_bytes)
+    }
+    pub fn presentation_message(&self) -> Option<&str> {
+        if self.text_cursor_message_visible() {
+            return self
+                .text_cursor_message
+                .as_ref()
+                .map(|message| message.display.as_str());
+        }
+        self.message.as_deref()
     }
     pub fn text_cursor_message_visible(&self) -> bool {
         self.text_cursor_message
@@ -564,6 +607,7 @@ impl super::Editor {
     }
     pub fn report_message(&mut self, message: String) {
         self.edit_file_report = None;
+        self.text_cursor_message = None;
         self.message = Some(message);
     }
     pub(super) fn shell_xquote(&self) -> OsString {

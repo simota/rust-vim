@@ -13,6 +13,9 @@ cases += [(f'wide-{size}',['set shcf='+('界'*size)],'set shcf?') for size in [3
 cases += [('two-mutate',[],'set sw? nu? nu'),('two-bar-mutate',[],'set sw? nu? | set nu')]
 cases += [('bar-two',[],'set sw? | set nu?'),('bar-three',[],'set sw? | set nu? | set ic?'),('two-then-one',[],'set sw? nu? | set ic?'),('one-then-two',[],'set sw? | set nu? ic?'),('bar-update',[],'set sw? | set nu | set sw?'),('bar-many',[],' | '.join(['set sw?']*30))]
 cases += [('bar-many-finish',[],' | '.join(['set sw?']*30)),('bar-many-tail-cancel',[],' | '.join(['set sw?']*30)+' | set nu'),('bar-many-tail-finish',[],' | '.join(['set sw?']*30)+' | set nu')]
+cases += [('value-c1',['set shcf=a\u0080b'],'set shcf?'),('value-leading-composing',['set shcf=\u0301x'],'set shcf?'),('value-unprintable',['set shcf=a\u200bb'],'set shcf?')]
+cases += [(f'value-c1-width-{15+size+4}',['set shcf='+('a'*size)+'\u0080'],'set shcf?') for size in [60,61,62]]
+cases += [('value-leading-unprintable-composing',['set shcf=\u180bx'],'set shcf?')]
 output=Path(os.environ.get('RV_OPTION_OUTPUT_OBSERVATIONS','target/option-output-pty.json'));rows=[]
 for name,commands,query in cases:
     prelude=b''.join((':'+command+'\r').encode() for command in commands)
@@ -27,4 +30,4 @@ for name,commands,query in cases:
     expected=original
     for value in [native,rust]:assert bytes(value['source'])==original and bytes(value['saved'])==expected and value['exit']==0 and value['restored']
     print(name,differences,flush=True)
-assert len(rows)==25 and not any(row['differences'] for row in rows)
+assert len(rows)==32 and not any(row['differences'] for row in rows)
