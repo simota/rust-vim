@@ -2,6 +2,10 @@
 
 ## 現在
 
+型付きoption現在値補完を実装・検証（基点31f3e58）。既存OptionDef/OptionValueの数値・UTF-8文字列/空値を、set/setlocal/setglobalの5代入演算子直後へ補完。scope/短縮名/HOME短縮/escape/途中suffixを保持し、literal Tabはoption名の区切りにしない。新Ex7、2131Rust/標準全8gate・失敗0/ignore0、最新8runtimeとBig参照で新20×2+旧262=302観測状態・新16+旧168=184PTY（167frame対+実TTY/save17）・独立保護24/marker7が成功。監査8632/errors=[]、全Native/比較/gate process終了済み。元13/15画面差・候補の連続Tab3差・unit/compile/監査失敗を保持。無効UTF-8のcommand行/履歴/実行へのbyte由来保持、termcode/特殊キー値・未実装option/file option・filename/一般wildmode/全入力由来は未完了で、option値補完整体を[x]にしない。過去direct_save 5秒timeout原因は未確定（今回3test/40.16秒で成功）。file MVP親/M3-M5/最新clone全CI/性能/fuzzは未達、全goal active/PARTIAL。新規人待ち/判断見直し依頼なし。証跡/tmp/rust-vim-option-values-31f3e58。
+
+### 過去の中間状態（以下は当時の記録）
+
 通常Ex名補完とwrite後shellを実装・検証（基点639cfcb）。ExHandlerの純粋なMatches/Literal/UnavailableとCoreの範囲置換・巡回を接続。command589/option359・bool121はDockerと同じBig/X11を正とし、Normal333/107の元観測値を保持。ShiftTab/CtrlN/P/一意候補の履歴/位置・bar・literal context・ic/scsを検証。後続shellへrange出力所有を移しecho/statusを保持、実際にACK済みの結果だけShellDoneAcknowledgedでfooter再表示を抑制。新14/関連48、最新2124Rust/標準全8gate・失敗0/ignore0、最新8runtimeとBig参照で262観測状態・168PTY（151frame対+TTY/save17）・独立保護24/marker7が全成功。最終監査16049/errors=[]。全process終了済み。元6Tab差/6shell差/4非zero画面差と全失敗・Normal/Big oracleを保持。ファイル名/option値等の補完・一般wildmode/全入力由来、実OS保存取消、過去direct_save 5秒timeout原因、file MVP親/M3-M5/最新clone全CI/性能/fuzzは未達、全goal active/PARTIAL。新規人待ち/判断見直し依頼なし。証跡/tmp/rust-vim-command-completion-639cfcb。
 
 ### 過去の中間状態（以下は当時の記録）
@@ -6783,3 +6787,19 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - tsのlocal5/global7を設定し、set ts=とsetlocal ts=は5、setglobal ts=は7。空値の:、+=、^=、-=も現在値5、非空数値/boolean/未知option/no/invは候補なし。statuslineと短縮stlは空白・backslash・quote・barをbackslash escape。filetype/backspaceは空文字の1候補、wildcharは<Tab>、wildcharmは0。pathの通常/globalは既定値、localは空文字。全25の元JSON/予測を保持。
 - source確認: Native option.cのset_context_in_set_cmd/ExpandOldSetting/option_value2string（約6280/6570/6630）とglobals.h escape_chars。Rust completion.rsのsettingsは値を未対応として返し、engine/options.rsのoption/global_optionで値を取得できる。ただし現在のCore option定義は名前catalog359全体を実装したものではない。Buffer/Windowのlocal-global fallback一般化は今回未検証。option値OsStringとcommand_line/MatchesのStringの間で無効UTF-8を損失なく運ぶ設計が必要で、ByteTextをas_strだけへ落とす実装は採用していない。
 - 製品コード/テスト/チェックリストの変更なし。今回25照会は既存2124Rust/262状態/168PTY等の再実行ではなく、値補完の通過を示さない。次はraw byteとscope/特殊キー表示の境界を設計し、実打鍵の先行失敗を固定して実装する。ファイル名の非同期I/O/cancel境界も未着手。file MVP親/M3-M5/最新clone全CI/性能/fuzzは未達で全goal active。新規人待ち/判断見直し/外部送信なし。
+
+### 型付きoption値補完の実装中（基点31f3e58）
+
+- 前turnは25Native照会と31f3e58への記録を行い、scope/escapeの次の実装を確定したためprogress。指示/progress再読、coding-implementで既存OptionValueと純粋completionへ接続。今回の証跡/tmp/rust-vim-option-values-31f3e58。全goal active。
+- 事前source962/8runtimeとhelper/Big Native SHA/mode・予測を固定し43469の元15PTYを全採取、同handle terminal1。13following差/2一致、全source/save/exit/TTYは一致。元helperをbaseline-helper.pyへ保存して事前SHA一致を確認。候補build7927 terminal0、候補source/8runtimeとhelper/Nativeを固定し8796で元15+日本語/引用Tab/途中位置1を全採取、同handle terminal1。元13差のうち10を解消、非空数値/boolean/未知名で2回目Tabがoption名allを出す3差が残った。Native option.c6220付近は補完対象を未引用の半角spaceで区切り、Tabを区切りにしないことをsourceで確定し修正。16全観測値と元failureは保持。
+- 新5unitは先行5失敗後、初回実装はstarts_withへstr配列を渡したE0277、修正後14成功/新1のcursor期待32対31のみ失敗。Native実端末の同じ日本語/引用Tab/途中位置は31列でRootと一致し、手計算の期待を31へ訂正。元入力/文字列/列assertは維持。連続Tabの元画面3差から追加先行redを作り、16成功/1失敗を確認後、space境界修正。HOME短縮/実行roundtripも追加し新7、rv-ex全test成功。無効UTF8のOsStringは損失変換せず未補完として残し、command行/候補のbyte由来保持を実装する残件をcode markerへ明示。動的termcode/特殊キー値や未実装option、filenameはこの経路で通過としない。
+- 恒久20全状態と16PTYの比較scriptを追加し、CIへ登録。標準8gate/予測2131Rust、最新8runtime再固定、新20と16および旧262状態/168PTY/保護24/marker7の再検証はこれから。製品挙動の通過/親項目の完了をまだ主張しない。新規人待ち/判断見直し/外部送信なし。
+
+### 型付きoption値補完の最終検証
+
+- 49628は同handle terminal0で標準全8gate成功、2131Rust/失敗0/ignore0。元direct_save障害注入3testは40.16秒で成功したが、過去5秒timeoutの原因を解明した証拠にはしない。全8build後にfinal-source964ファイル/8runtimeコピーSHA・mode、全比較helper/固定Big/元Normal Native SHA・modeと予測を固定した。
+- 69195/6813/35939はすべて同handle terminal0。新20状態は固定fixtureと別fixtureで全観測field（43register/71mark・cursor/本文・8optionのlocal/global・診断byte）と元fileが一致。新16PTYは元15入力を保持し、日本語/引用Tab/途中suffix1を追加して全post/ack/following画面/cursor、元file/独立保存/終了/TTYが一致。元13/15のfollowing差と候補で残った2回目Tab3差は解消。元のNative各比較fieldを全件保存・照合し、入力や10秒deadlineを弱めていない。
+- 同じ最新8runtimeで旧262観測状態・168PTY・独立保護24/marker7も成功。合計302全観測状態・167frame対+実childTTY/save17=184端末条件、保護24/marker7。固定fixtureの元Native state/診断/保存先、旧full/partial画面/cursor/独立file/exit/TTYを前turnの元oracleへ照合した。canonical NormalとDocker同等BigのSHA/feature区別は維持した。最新clone全CIや任意codec/全通知順の通過へ一般化しない。
+- 最初の監査は端末記録辞書全体を比較し、seconds63件とraw63件だけに差があるため失敗。先頭差は起動画面に出るランダム一時directory名（rv-w10-sub-pty-*）と確認し、first-audit.py/json/log・差の分類とbyte例を保存。製品や実比較scriptは変えず、全既存比較fieldにduring/native/label/signalも加えて元oracleを照合、raw/timing元記録も保持。監査2回目98012はterminal0、8632項目/errors=[]。source各snapshot・gate source・runtime mode/SHA・全helper/Native・新旧結果/全exit・先行red/予測miss/全失敗を確認した。
+- 新7unitは15演算子/scope組合せ、文字列escape/途中suffixと列31、空一意候補、補完後の再Tab、未知/boolean/数値途中の連続literal Tab、barの先行commandを実行しない現在値照会、HOME短縮/値不変、実行roundtripを検証。無効UTF8をto_string_lossyへ落とさず未補完として残すcode marker1件を、上の未完了項目と対応させた。定義表にないoptionやfile option、termcode/特殊キー値、filesystem I/O・cancel境界をこの純粋経路の完了に含めない。
+- 製品変更はrv-exのcompletion/settingsと既存HOME表示helperの共有だけで、CoreへのI/O追加や依存方向の変更はない。恒久20状態/16PTYをCIへ登録し、design/checklist/progressへ検証範囲と未達を記録。file MVP親/M3-M5/最新clone全CI/性能/fuzzとoption値補完全体は未完了。新規人待ち/判断見直し/外部送信なし。コミット前にidentity/有効hook・署名設定とconfig/hooks SHA/modeを確認する。

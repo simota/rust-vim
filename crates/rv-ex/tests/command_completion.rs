@@ -155,3 +155,90 @@ fn ignorecase_and_smartcase_control_command_and_setting_name_matches() {
         assert_eq!(e.command_line(), Some(want), "{ic}/{scs} {prefix}");
     }
 }
+
+#[test]
+fn current_numeric_values_complete_after_assignment_operators_and_use_the_requested_scope() {
+    for command in ["set", "setlocal", "setglobal"] {
+        for operator in ["=", ":", "+=", "^=", "-="] {
+            let mut e = editor();
+            e.execute_ex("setglobal sw=7 | setlocal sw=5");
+            let prefix = format!("{command} sw{operator}");
+            input(&mut e, &format!(":{prefix}\t"));
+            let value = if command == "setglobal" { 7 } else { 5 };
+            assert_eq!(e.command_line(), Some(format!("{prefix}{value}").as_str()));
+        }
+    }
+}
+#[test]
+fn current_string_values_escape_set_syntax_and_leave_the_suffix_at_the_cursor() {
+    let mut e = editor();
+    e.set_option(
+        "srr",
+        rv_engine::OptionValue::Str("a b\\c\"d|e\t日本語".into()),
+    )
+    .unwrap();
+    input(&mut e, ":set srr=tail");
+    for _ in 0..4 {
+        e.handle(Event::Key(Key::Left));
+    }
+    input(&mut e, "\t");
+    assert_eq!(
+        e.command_line(),
+        Some("set srr=a\\ b\\\\c\\\"d\\|e\\\t日本語tail")
+    );
+    assert_eq!(e.command_line_cursor_column(), 31);
+}
+#[test]
+fn empty_current_value_is_a_unique_candidate_and_the_next_tab_uses_the_new_context() {
+    let mut e = editor();
+    input(&mut e, ":set shq=\t\t");
+    assert_eq!(e.command_line(), Some("set shq="));
+    input(&mut e, "\x1b:set report=\t\t");
+    assert_eq!(e.command_line(), Some("set report=2\t"));
+}
+#[test]
+fn option_assignments_with_no_completion_context_take_literal_tabs() {
+    for prefix in [
+        "set report=2",
+        "set nu=",
+        "set nonu=",
+        "set nonexistent=",
+        "set ambw=single",
+    ] {
+        let mut e = editor();
+        input(&mut e, &format!(":{prefix}\t"));
+        assert_eq!(e.command_line(), Some(format!("{prefix}\t").as_str()));
+        input(&mut e, "\t");
+        assert_eq!(e.command_line(), Some(format!("{prefix}\t\t").as_str()));
+    }
+    let mut e = editor();
+    input(&mut e, ":set invreport=\t");
+    assert_eq!(e.command_line(), Some("set invreport="));
+}
+#[test]
+fn option_value_completion_after_a_bar_uses_the_current_values_without_executing_the_prefix() {
+    let mut e = editor();
+    input(&mut e, ":set report=9 | set report=\t");
+    assert_eq!(e.command_line(), Some("set report=9 | set report=2"));
+    assert_eq!(e.option("report"), Some(&rv_engine::OptionValue::Int(2)));
+}
+
+#[test]
+fn expanding_current_values_shorten_home_and_escape_without_changing_the_option() {
+    let mut e = editor();
+    e.set_home_directory(Some("/tmp/completion-home".into()));
+    let value = rv_engine::OptionValue::Str("/tmp/completion-home/a b".into());
+    e.set_option("shell", value.clone()).unwrap();
+    input(&mut e, ":set sh=\t");
+    assert_eq!(e.command_line(), Some("set sh=~/a\\ b"));
+    assert_eq!(e.option("shell"), Some(&value));
+}
+#[test]
+fn completed_string_syntax_roundtrips_when_executed() {
+    let mut e = editor();
+    let value = rv_engine::OptionValue::Str("a b\\c\"d|e\t日本語".into());
+    e.set_option("srr", value.clone()).unwrap();
+    input(&mut e, ":set srr=\t\r");
+    assert_eq!(e.option("srr"), Some(&value));
+    assert_eq!(e.message(), None);
+}

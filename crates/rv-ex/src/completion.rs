@@ -28,7 +28,98 @@ fn commands(
             .collect(),
     }
 }
+fn setting_value(
+    editor: &Editor,
+    word: &str,
+    start: usize,
+    boolean: bool,
+    global: bool,
+) -> CommandLineCompletion {
+    let split = word
+        .find(|c: char| !c.is_ascii_alphanumeric() && c != '_')
+        .unwrap();
+    let name = &word[..split];
+    let catalog = include_str!("completion/options.tsv")
+        .lines()
+        .find_map(|line| {
+            let mut fields = line.split('\t');
+            let full = fields.next()?;
+            let short = fields.next()?;
+            let is_bool = fields.next()? == "1";
+            (name == full || (!short.is_empty() && name == short)).then_some(is_bool)
+        });
+    if catalog.is_none() || catalog == Some(true) || matches!(name, "all" | "termcap") {
+        return CommandLineCompletion::Literal;
+    }
+    if boolean {
+        return CommandLineCompletion::Unavailable;
+    }
+    let suffix = &word[split..];
+    let value_start = if suffix.starts_with(['=', ':']) {
+        1
+    } else if ["+=", "^=", "-="]
+        .iter()
+        .any(|operator| suffix.starts_with(operator))
+    {
+        2
+    } else {
+        return CommandLineCompletion::Unavailable;
+    };
+    let Some(def) = rv_engine::option_definition(name) else {
+        return CommandLineCompletion::Unavailable;
+    };
+    if suffix.len() > value_start {
+        return if def.expands_environment {
+            CommandLineCompletion::Unavailable
+        } else {
+            CommandLineCompletion::Literal
+        };
+    }
+    let value = if global {
+        editor.global_option(name)
+    } else {
+        editor.option(name)
+    };
+    let candidate = match value {
+        Some(OptionValue::Int(number)) => number.to_string(),
+        Some(OptionValue::Str(value)) => {
+            use std::os::unix::ffi::OsStrExt;
+            let shortened;
+            let value = if def.expands_environment {
+                shortened = crate::options::replace_option_home(value, editor);
+                shortened.as_os_str()
+            } else {
+                value.as_os_str()
+            };
+            let bytes = value.as_bytes();
+            let end = bytes
+                .iter()
+                .position(|byte| *byte == 0)
+                .unwrap_or(bytes.len())
+                .min(4095);
+            let Ok(value) = std::str::from_utf8(&bytes[..end]) else {
+                // #TODO(agent): UNVERIFIED raw option bytes need a byte-preserving command line.
+                return CommandLineCompletion::Unavailable;
+            };
+            let mut candidate = String::new();
+            for c in value.chars() {
+                if matches!(c, ' ' | '\t' | '\\' | '"' | '|') {
+                    candidate.push('\\');
+                }
+                candidate.push(c);
+            }
+            candidate
+        }
+        _ => return CommandLineCompletion::Unavailable,
+    };
+    CommandLineCompletion::Matches {
+        start: start + word.len(),
+        matches: vec![candidate],
+    }
+}
 fn settings(
+    editor: &Editor,
+    global: bool,
     arguments: &str,
     offset: usize,
     ignorecase: bool,
@@ -41,7 +132,7 @@ fn settings(
             escaped = false;
         } else if c == '\\' {
             escaped = true;
-        } else if matches!(c, ' ' | '\t') {
+        } else if c == ' ' {
             start = i + c.len_utf8();
         }
     }
@@ -61,7 +152,7 @@ fn settings(
         .chars()
         .all(|c| c.is_ascii_alphanumeric() || c == '_')
     {
-        return CommandLineCompletion::Unavailable;
+        return setting_value(editor, prefix, offset + start, boolean, global);
     }
     let ignorecase = matching_case(prefix, ignorecase, smartcase);
     CommandLineCompletion::Matches {
@@ -125,6 +216,8 @@ pub(super) fn complete(editor: &Editor, input: &str) -> CommandLineCompletion {
         if matches!(parsed.command.name, "set" | "setlocal" | "setglobal") {
             let argument_offset = parsed.arguments.as_ptr() as usize - text.as_ptr() as usize;
             return settings(
+                editor,
+                parsed.command.name == "setglobal",
                 &text[argument_offset..],
                 offset + argument_offset,
                 ignorecase,

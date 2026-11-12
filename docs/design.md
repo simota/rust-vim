@@ -1273,6 +1273,14 @@ ExHandlerは、現在cursorまでの入力prefixからI/OなしのCommandLineCom
 
 既定Tabは複数候補と元のprefixを巡回する。初回の物理ShiftTabは最後の候補を選び、候補中のShiftTab/CtrlPは逆方向、CtrlNは次へ進める。候補が一意ならcacheを破棄し、後続CtrlPを通常の履歴操作へ戻す。編集・明示割込・新しい入力開始で巡回を破棄する。引用/生成入力のliteral Tabは既存の入力元の区別を維持する。候補照合はignorecase/smartcaseをprefixごとに適用する。ファイル名・option値・動的termcodeやuser command・modifier/global body・wildmode等の一般化、検索と全入力由来は未完了であり、この既定名前補完だけでTab全体やM3を閉じない。
 
+### 型付きオプションの現在値補完
+
+既存のOptionDef/OptionValueで保持する数値・UTF-8文字列について、set/setlocal/setglobalの空の=、:、+=、^=、-=の直後へ現在値を補完する。setglobalだけglobal_optionを参照し、set/setlocalは現在のscopeを参照する。演算子より前を置換せず、cursorより後ろのsuffixも保持する。候補の生成はI/Oや先行commandの実行を伴わない。P_EXPAND相当のHOME短縮は既存のoption照会処理を共有し、空白・Tab・backslash・quote・barを引用する。空文字も一意候補として扱う。
+
+Nativeのset_context_in_set_cmdと同じく、補完対象を未引用の半角spaceで区切り、literal Tabを次のoption名の区切りにしない。boolean/未知optionへの代入と非展開optionの非空値はliteral Tabを受け入れる。no/invを付けた非booleanへの代入は補完しない。
+
+これはoption値補完全体の完了ではない。候補とcommand行のStringでは無効UTF-8の由来を保持できないため、該当値を損失変換して挿入しない。byte由来を保持する入力/履歴/実行への接続、termcode・特殊キー値、既存型付き定義にないoptionとfile option、ファイル名候補・一般wildmodeは未完了として残す。
+
 ### 範囲writeから外部shellへの報告所有
 
 write後のbar継続がRunShellを返す場合、範囲の出力所有をshellの要求IDへ移す。成功writeのkept再表示をそこで確定せず、shell echoと終了statusを同じ診断byte列へ残す。完了済み/別要求/重複通知は追記しない。明示Interruptは取消済みrangeの出力所有だけを解放し、発行済み保存やshell結果の管理そのものを破棄しない。この通知契約の検証と実OS I/O中のNative取消は区別する。

@@ -123,7 +123,7 @@ fn option_character(bytes: &[u8]) -> (u32, usize) {
     (value, length)
 }
 // option_value2string uses home_replace(..., FALSE) before translating controls.
-fn replace_option_home(value: &std::ffi::OsStr, editor: &Editor) -> std::ffi::OsString {
+pub(super) fn replace_option_home(value: &std::ffi::OsStr, editor: &Editor) -> std::ffi::OsString {
     let homes = editor.option_home_directories();
     let mut input = value.as_bytes();
     while input
