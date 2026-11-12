@@ -1,4 +1,4 @@
-//! ASCII fixtureのモード別有効定義を、Ex実行入口から観測する。
+//! Ex実行入口からモード別のASCII定義と照会文字列を観測する。
 use rv_engine::{Editor, ExHandler, Key, MappingMode, MappingScope};
 use serde_json::{Value, json};
 use std::io::{self, Read};
@@ -13,6 +13,18 @@ fn main() {
             Ok(effects) => assert!(effects.is_empty(), "unexpected effects: {effects:?}"),
             Err(_) => failed = true,
         }
+    }
+    if let Some(query) = input["query"].as_str() {
+        match rv_ex::Executor.execute(&mut editor, query) {
+            Ok(effects) => assert!(effects.is_empty(), "unexpected effects: {effects:?}"),
+            Err(_) => failed = true,
+        }
+        let listing = editor
+            .history_output()
+            .map(|output| output.raw_lines().join("\n"))
+            .or_else(|| editor.message().map(str::to_string));
+        println!("{}", json!({"failed": failed, "listing": listing}));
+        return;
     }
     let mut mappings = serde_json::Map::new();
     for (name, mode) in [

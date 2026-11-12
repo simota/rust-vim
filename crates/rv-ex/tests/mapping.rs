@@ -231,7 +231,7 @@ fn unsimplified_modifier_keys_keep_their_normal_operator_and_command_meanings() 
 fn mapping_query_lists_shorter_definitions_that_prefix_the_requested_keys() {
     let mut e = editor("abc");
     input(&mut e, ":nmap a x\r:nmap ab\r");
-    assert!(e.message().unwrap().contains("n a"));
+    assert_eq!(e.message(), Some("n  a             x"));
 }
 
 #[test]

@@ -303,6 +303,9 @@ impl Executor {
             }
             if mapping::handles(name) {
                 mapping::execute(editor, &command)?;
+                if editor.defer_paged_ex(remaining) {
+                    return Ok(Vec::new());
+                }
                 input = remaining;
                 resolved.clear();
                 continue;

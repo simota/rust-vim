@@ -110,3 +110,5 @@ Moreナビゲーション: pty-more-navigation.pyはpending/完了ACK×Up/Down/P
 外部長出力ACK: pty-more-ack.pyは元18入力を先頭に保持し、seq 1 60の長出力18を追加した36条件。more/nomore×typed/map/noremap×b/k/Upの全partial/final frame・独立保存/TTYが一致する。基点3ebad39のRust/Cargoと6runtimeは不変で、旧ACK16/shell17・実argv17も再検証した。69PTY条件のうちshell17は元のTTY/保存/診断契約であり、全frame比較52条件とは区別する。
 
 Select所属データのEx更新: differential-select-mapping.pyは4コマンド×global/buffer×3変種の24に省略4・優先/拒否/clear/script8を加え36入力。各コマンド6以上で、mapargの6mode有効定義・rhs/remap/script/buffer・error有無を比較する。新mapping-state-driverはASCII fixture専用であり、Select編集UIや全画面の証拠ではない。原36差を修正後に全件一致、旧mapping591全状態/元byte・PTY47保存/TTY復元も成功した。
+
+Mapping照会: differential-mapping-list.pyは9 mode指定×remap/script×scopeの54、文字/キー名17、ambiwidth3、所属/順序/prefix/未定義14の元88に、raw C1複数行2を加えた90。Native redir原文を保持し先頭改行だけを除いて全空白/行順を比較する。pty-mapping-list.pyは元4を保ちbar取消/完了・nomore・79/80/81桁の6、C1 mapping3と既存termcode2を加え15。全24行/cursor・ACK後/後続・独立保存/元file/退出/TTYを比較する。原88・元4・80桁・C1の全失敗は別名保持し全件修正した。旧Select36/mapping591/termcode1122と既存PTY47/range21/resize26も再検証、最終2019Rust/標準8gate/audit3565が成功した。属性色や任意混在の証拠ではない。

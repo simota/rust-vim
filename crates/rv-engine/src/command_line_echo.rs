@@ -2,6 +2,7 @@ use crate::Editor;
 use std::borrow::Cow;
 use unicode_segmentation::UnicodeSegmentation;
 
+#[derive(Clone)]
 pub struct CommandLineEchoCell {
     pub column: usize,
     pub text: String,

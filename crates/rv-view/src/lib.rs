@@ -348,6 +348,12 @@ fn render_history_output(editor: &Editor, frame: &mut Frame) {
     for (index, line) in output.lines()[start..output.shown()].iter().enumerate() {
         render_history_line(frame, (first_row + index) as u16, line, editor.ambiwidth());
     }
+    if start == 0
+        && let Some(echo) = output.message_echo()
+        && let Some(line) = output.raw_lines().first()
+    {
+        restore_c1_echo(frame, first_row as u16, line, echo, 0, editor.ambiwidth());
+    }
     let prompt = output.prompt();
     render_history_line(frame, prompt_row, prompt, editor.ambiwidth());
     frame.set_cursor(Some(((prompt.width() as u16).min(cols - 1), prompt_row)));
@@ -369,6 +375,42 @@ fn render_history_line(frame: &mut Frame, row: u16, line: &str, ambiwidth: rv_en
             frame.set_cell(col + offset, row, Cell::new("", 0));
         }
         col += width;
+    }
+}
+
+fn restore_c1_echo(
+    frame: &mut Frame,
+    row: u16,
+    text: &str,
+    echo: &[rv_engine::CommandLineEchoCell],
+    mut column: usize,
+    ambiwidth: rv_engine::Ambiwidth,
+) {
+    let (cols, _) = frame.dimensions();
+    for glyph in text.graphemes(true) {
+        if matches!(glyph.chars().next(), Some('\u{80}'..='\u{9f}')) {
+            let end = (column + 2).min(usize::from(cols));
+            // Raw C1 advances the terminal cursor without replacing old cells.
+            for cell in echo
+                .iter()
+                .filter(|cell| cell.column >= column && cell.column + cell.width <= end)
+            {
+                frame.set_cell(
+                    cell.column as u16,
+                    row,
+                    Cell::new(&cell.text, cell.width as u16),
+                );
+                for offset in 1..cell.width {
+                    frame.set_cell((cell.column + offset) as u16, row, Cell::new("", 0));
+                }
+            }
+            column += 2;
+        } else if !glyph.chars().any(char::is_control) {
+            column += ambiwidth.width(glyph);
+        }
+        if column >= usize::from(cols) {
+            break;
+        }
     }
 }
 
@@ -533,6 +575,17 @@ fn render_status(editor: &Editor, frame: &mut Frame) {
                 frame.set_cell(col + offset, row, Cell::new("", 0));
             }
             col += width;
+        }
+        if editor.command_line().is_none()
+            && let Some(message) = editor.message()
+            && let Some(echo) = editor.text_cursor_message_echo()
+        {
+            let prefix = if editor.readonly_insert_warning_visible() {
+                "-- INSERT -- ".len()
+            } else {
+                0
+            };
+            restore_c1_echo(frame, row, message, echo, prefix, editor.ambiwidth());
         }
         if cursor_at_status {
             frame.set_cursor(Some((col.min(cols - 1), row)));

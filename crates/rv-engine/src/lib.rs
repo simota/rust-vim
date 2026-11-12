@@ -8,7 +8,8 @@ mod command_history;
 mod command_line_echo;
 pub use command_line_echo::{CommandLineEcho, CommandLineEchoCell};
 mod mapping;
-pub use mapping::{MappingMode, MappingOptions, MappingScope};
+pub use mapping::{MappingListing, MappingMode, MappingOptions, MappingScope};
+pub use rv_core::is_composing;
 mod cells;
 pub use cells::{Ambiwidth, TextCells, TextMetrics, native_unprintable, text_cells};
 use rv_core::{Buffer, Pos};
@@ -395,6 +396,11 @@ pub enum Effect {
     Quit,
 }
 
+struct TextCursorMessage {
+    text: String,
+    echo: Option<Vec<CommandLineEchoCell>>,
+}
+
 pub struct Editor {
     screen_redraw_generation: u64,
     command_line_redraw_generation: u64,
@@ -415,7 +421,7 @@ pub struct Editor {
     pending_ex: Option<ex::PendingEx>,
     pending_shell: Option<shell::PendingShell>,
     filter_text_cursor_message: Option<String>,
-    text_cursor_message: Option<String>,
+    text_cursor_message: Option<TextCursorMessage>,
     edit_file_report: Option<String>,
     startup_global_report: Option<String>,
     file_read_report: Option<String>,

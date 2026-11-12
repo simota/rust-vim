@@ -54,6 +54,7 @@ pub struct HistoryOutput {
     pub(super) command_line_scroll: usize,
     pub(super) background: HistoryBackground,
     raw_lines: Vec<String>,
+    message_echo: Option<Vec<crate::CommandLineEchoCell>>,
     positions: Vec<(usize, usize)>,
     printed: usize,
     print_newlines: bool,
@@ -83,6 +84,12 @@ impl HistoryOutput {
     }
     pub fn reuses_read_screen(&self) -> bool {
         self.reuse_read_screen
+    }
+    pub fn raw_lines(&self) -> &[String] {
+        &self.raw_lines
+    }
+    pub fn message_echo(&self) -> Option<&[crate::CommandLineEchoCell]> {
+        self.message_echo.as_deref()
     }
     pub fn lines(&self) -> &[String] {
         &self.lines
@@ -130,6 +137,8 @@ impl HistoryOutput {
             let mut row = String::new();
             let mut width = 0;
             for (byte, glyph) in line[offset..].grapheme_indices(true) {
+                let c1 = matches!(glyph.chars().next(), Some('\u{80}'..='\u{9f}'));
+                let glyph = if c1 { "  " } else { glyph };
                 let glyph_width = ambiwidth.width(glyph);
                 if width + glyph_width > columns && !row.is_empty() {
                     if glyph_width > 1 && width < columns {
@@ -198,6 +207,7 @@ impl HistoryOutput {
             command_line_scroll: 0,
             background,
             raw_lines: lines,
+            message_echo: None,
             positions,
             printed: shown,
             print_newlines: false,
@@ -430,21 +440,32 @@ impl Editor {
         }
     }
     pub fn show_output(&mut self, lines: Vec<String>) {
-        self.show_output_with_newlines(lines, false);
+        self.show_output_with_newlines(lines, false, false);
+    }
+    /// Message lines keep the newline after filling the terminal width.
+    pub fn show_message_output(&mut self, lines: Vec<String>) {
+        let echo = self
+            .command_line_echo
+            .as_ref()
+            .map(|echo| echo.cells.clone());
+        self.show_output_with_newlines(lines, true, true);
+        if let Some(output) = self.history_output.as_mut() {
+            output.message_echo = echo;
+        }
     }
     pub(super) fn show_print_output(&mut self, lines: Vec<String>, cursor: (usize, usize)) {
-        self.show_output_with_newlines(lines, true);
+        self.show_output_with_newlines(lines, true, false);
         if let Some(output) = self.history_output.as_mut() {
             output.print_cursor = Some(cursor);
         }
     }
-    fn show_output_with_newlines(&mut self, lines: Vec<String>, print: bool) {
+    fn show_output_with_newlines(&mut self, lines: Vec<String>, print: bool, preserve_c1: bool) {
         let lines = lines
             .iter()
             .flat_map(|line| line.split('\n'))
             .map(|line| {
                 line.chars().fold(String::new(), |mut output, ch| {
-                    if ch.is_control() {
+                    if ch.is_control() && !(preserve_c1 && matches!(ch, '\u{80}'..='\u{9f}')) {
                         output.extend(ch.escape_default());
                     } else {
                         output.push(ch);

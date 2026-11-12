@@ -2,7 +2,7 @@
 
 ## 現在
 
-Select所属データのEx更新を実装・検証（基点7532d91）: smap/snoremap/sunmap/smapclearと最小省略を既存mode/scope処理へ接続した。Select編集UIは追加しない。新36の原全差を修正し、旧mapping591全状態/元byteとPTY47の保存/復元が一致。最終標準8gate/2012Rust・失敗0/ignore0、audit1960/errors=[]。全process terminal回収済み、全goalはactive/PARTIAL。M3-M5、巨大数値28差・Native UB10、最新clone全CI/性能/fuzzは未達。証跡/tmp/rust-vim-select-map-7532d91/final。
+Mapping照会の書式・順序・ページング/C1を実装・検証（基点52cd80f）: 元88を保つ90全文字列と元4/幅80/C1反例を保つ15実Main条件が一致。短行の本文cursor保持、Moreのbar取消/再開、nomore、79/80/81桁、raw/翻訳済みC1を検証した。旧Select36/mapping591/termcode1122と旧PTY47/range21/resize26も全件成功。最新標準8gate/2019Rust・失敗0/ignore0、PTY計109、audit3565/errors=[]。8runtime/observer/Native SHA不変、全process terminal回収済み。全goalはactive/PARTIAL、M3-M5/巨大数値28差・Native UB10/最新clone全CI/性能/fuzzは未達。証跡/tmp/rust-vim-mapping-list-52cd80f/final。
 
 確認終了後の仮想行末とCtrl-C診断を修正・検証（基点f4de1a9）: 上流3995の元480状態は全件一致し、終了cursor14/undo前位置10の元24差を修正した。新Main4の終了直後/後続query全frame/cursor・独立保存/TTYと、既存145の質問到達/保存/TTY・W10 30の元phase比較が成功。最終標準8gate/2002Rust/失敗0/ignore0、audit954項目/errors=[]。全processはterminal回収済み。Native UB10は上流でも非決定的かつASan範囲外read、112診断の28差とM3-M5/最新clone全CI/性能/fuzzは未達。全goal active/PARTIAL。証跡/tmp/rust-vim-confirm-canonical-f4de1a9/final。
 
@@ -6160,3 +6160,29 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 
 - 45089も同handle terminal0、元591の全state・元file・補助fileが一致した。最終audit1960照合/errors=[]。source・7実行物・全Python observer/helper・Native SHAの不変、新36のinputとNative結果が原red全36と同一で元差が全修正されたこと、元591/PTY47の旧script/helperがHEADと同byteであることを直接確認した。47対は保存/TTY復元の元契約であり、frame全比較とは呼ばない。sh -n/git diff --checkも成功。
 - 完了にするのはSelect所属データ4コマンドの子項目だけで、:set/map全体・Select編集UI・M3や全goalの達成へ読み替えない。新規人待ち/見直し依頼なし。次はM3の残る設定/置換/ファイル経路を進める。
+
+### mapping照会の書式・順序・ページング（基点52cd80f）
+
+- 前turnは52cd80fのSelect所属データを実装/検証/commitしたprogress。開始時worktree clean/全process terminalを確認した。design.mdの照会mode共有と現在の単純な空白連結を照合し、固定map.c:showmap・MAP_HASHとmessage.c:str2special/msg_outtrans_specialを読んだ。新88の全listing文字列をredirへ比較し、原redは全88差。空白padding/flags・RHS内空白・Nul/NL/C-Space/C1・mode間/同bucketの順序とNo mapping foundを検証する。Nativeの先頭改行だけをobserver正規化し、原文字列も保存した。
+- CoreはNative bucketと保持済み定義順で共有所属を重複なく返すMappingListing APIを追加し、Exが3桁mode/12桁LHS(最低1空白)/2flagを組む。RHS中央の空白を保持し、ASCII文字に付いたcomposing suffixをNative str2specialどおり消費する。新Rust3は原実装でexit101からgreen。元mappingのprefix照会test1は旧n aを期待して失敗したため、入力を保ち固定Native実測のn  a             xへの完全一致へ強化し、原logを保持した。候補3865は同handle terminal0、元88の全文字列が一致した。
+- 実Main4は原smoke41552が同handle terminal1で全4差。単行/空は本文cursorが戻らず、複数行/長出力はfooterに連結されていた。短行へ既存report_text_cursor_message、長/複数行へHistoryOutputを接続し、More後のbarには既存defer_paged_exを適用した。48054は同handle terminal0、元4全frame/cursor/ACK/独立保存/TTYが一致した。observerは複数行を実際のHistoryOutput.raw_linesから取得し、文字列比較を省かない。
+- 元4を保ちbar取消/完了・nomore・79/80/81桁を追加した10条件の22037は同handle terminal1。9条件は成功、80桁だけpostでNativeの空行1行分が不足した。元全rowを保存し、新unitはrows1対2でexit101。既存print_newlinesの規則を利用するshow_message_outputを追加して58421で元10を再検証中。全標準gate/旧Native/監査/commitは未完了。証跡/tmp/rust-vim-mapping-list-52cd80f。
+
+- 58421は同handle terminal0、元10全条件の全24行/cursor・各ACK位相・独立保存/元file/exit0/TTYが一致した。width80の不足した空行も修正された。前の4を削除せず先頭に保持し、原80差を含む10を継続する。新5Rust/元mappingを成功させ、新88/PTY10をCIへ登録した。最終標準8gate/旧回帰/監査/commitはこの後行う。
+
+- 最終62741は同handle terminal0、8gate/2017Rust/失敗0/ignore0。全build完了後source/6runtimeとmapping-state-driverの7本目をcopy2/SHA固定し、全Python observer/helper・上流Nativeと予測も固定した。19077（参照/new88/Main10/Select36）、1293（旧mapping591/PTY47）、25916（旧range21/resize26）を開始した。観測中source/runtime/observerを変更・rebuildしない。
+
+- 19077は同handle terminal0、最終new88の全文字列、元4と元80差を保ったMain10の全24行/cursor/ACK位相・保存/元file/終了/TTY、旧Select36が全件一致した。25916の旧range21も成功、1293/25916はliveでmapping591/PTY47/resize26を続行している。前の候補smokeを最終ビルドの結果へ流用していない。
+
+- pre-C1の1293/25916も同handle terminal0、旧591/PTY47/range21/resize26は全件成功した。追加2685のC1単行/複数行はterminal1で、単行のNative残存apと複数行のRoot\u{80}表示を再現した。42688の追加first caseもterminal1で、出力先頭のC1が入力echoのapを残すと確認した。全原JSON/logを保持し、最初のfinal gate/Native結果・source/runtimeをpre-c1-final/pre-c1-source/runtimeへ保全した。
+- C1 View/Ex unitは各exit101。Raw C1をjournalに保持し表示上2cell進め、入力echoの必要なcellをメッセージ/最初の出力へ所有させた。最初のView修正は同じ空白差が残り、ex.rs/lib.rsの完了echo消去を読んで所有元の不足を診断した。TextCursorMessageへechoを束ねると単行unitと53127の元3条件（単行/後続/先頭）がgreenになった。
+- 原88を保つ90文字列は68550で全一致したが、元10+C1の5を保つ15 Main条件ではtermcode2が余計なChを残した。これはmappingのraw出力とtermcodeの翻訳済み報告の規則を混同したためで、報告文字列の内容による判定はしない。既存report_text_cursor_messageは従来規則を維持し、新report_raw_text_cursor_messageだけがC1 skip用echoを保持する。View単体は両規則を同じ入力/全文字列で検証する。94757のunit/buildはterminal0、11740の原15全行/cursor/ACK/保存/元file/exit0/TTYもterminal0で全一致した。
+- 最新sourceで標準8gateと新90/Main15/Select36・旧591/PTY47/range21/resize26を再実行する。snapshot対象へ実際にresize observerが使うcommand-wrap-screenも加え、6本+mapping-state-driver+command-wrap-screenの8実行物を事前固定する。pre-C1の7本監査を8本事前固定済みとは呼ばない。原失敗・各候補結果は上書きしない。
+
+- 最初のC1 View fixtureはgeneric報告でもrawのcell保持を行うと仮定していた。termcode2のNative反例に従い、元mapping入力/期待文字列はraw APIへ明示し、generic報告の対照も加えた。元fixture source/logはc1-candidate-source等へ保持する。部分一致への変更やcase削除ではなくAPI種別のoracle訂正である。両規則のView単体とEx6が成功し、11740の同一15入力も全件green。
+
+- 最新25595は同handle terminal0、8gate/2019Rust/失敗0/ignore0。全build後にsource/8runtime（command-wrap-screenを含む）・全Python observer/helper・Native SHAを固定し、89641（参照/90/Main15/Select36）、18716（591/PTY47）、72966（range21/resize26）、25964（termcode1122）を開始した。89641/25964は同handle terminal0で全件一致、旧range21も成功。残るhandleはliveであり、完走前の結果を成功へ含めない。
+
+- 最終18716/72966も同handle terminal0で、旧591/PTY47/range21/resize26は全件成功。最終90/Select36/591/termcode1122とMain15/旧47/range21/resize26のPTY計109条件を区別して集計する。全Nativeの比較項目/期限/元inputは保持した。47対は元の保存/TTY契約であり、全画面比較とは呼ばない。
+- final/auditは3565照合/errors=[]。全source（docs除く）・8runtime（modeも保持）・全Python observer/helper・Nativeの前後SHA、原88のinput/Native原文と元88差の修正、元4/10/C1全反例の入力保持と全修正、旧各observer/helperのHEAD同byte、全90/36/591/1122状態と109PTYの元判定/独立byte/退出を照合した。全失敗smoke/原fixture/最初のfinalを保持し、sh -n/git diff --checkも成功した。
+- 完了にするのは検証済みの照会子項目だけで、set/map全体、任意のUnicode長出力/resize・silent/global/I/O混在、属性色の一致とM3全体を達成扱いにしない。新規人待ち/見直し依頼なし。次はM3残件の具体的経路を進める。

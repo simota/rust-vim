@@ -524,14 +524,35 @@ impl super::Editor {
         self.set_option_with_target(name, self.options.defaults[def.name].clone(), target)
     }
     pub fn report_text_cursor_message(&mut self, message: String) {
+        self.set_text_cursor_message(message, false);
+    }
+    /// Raw C1 bytes advance without replacing the existing message cells.
+    pub fn report_raw_text_cursor_message(&mut self, message: String) {
+        self.set_text_cursor_message(message, true);
+    }
+    fn set_text_cursor_message(&mut self, message: String, preserve_echo: bool) {
         self.edit_file_report = None;
-        self.text_cursor_message = Some(message.clone());
+        let echo = (preserve_echo && message.chars().any(|c| matches!(c, '\u{80}'..='\u{9f}')))
+            .then(|| {
+                self.command_line_echo
+                    .as_ref()
+                    .map(|echo| echo.cells.clone())
+            })
+            .flatten();
+        self.text_cursor_message = Some(crate::TextCursorMessage {
+            text: message.clone(),
+            echo,
+        });
         self.message = Some(message);
     }
     pub fn text_cursor_message_visible(&self) -> bool {
         self.text_cursor_message
             .as_ref()
-            .is_some_and(|message| self.message.as_ref() == Some(message))
+            .is_some_and(|message| self.message.as_ref() == Some(&message.text))
+    }
+    pub fn text_cursor_message_echo(&self) -> Option<&[crate::CommandLineEchoCell]> {
+        self.text_cursor_message_visible().then_some(())?;
+        self.text_cursor_message.as_ref()?.echo.as_deref()
     }
     pub fn report_message(&mut self, message: String) {
         self.edit_file_report = None;

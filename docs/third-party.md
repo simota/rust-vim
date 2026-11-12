@@ -116,3 +116,5 @@ global printのcommand行/先頭非空白は固定Vim 8.2.3995のsrc/ex_docmd.c�
 more/nomoreのACK分類・出力停止は固定Vim 8.2.3995のsrc/message.c（wait_return/do_more_prompt、p_more）とoption既定値のsrc/optiondefs.hを参照してRustの既存HistoryOutputへ適応した。Normal行削除の件数報告は既存global用formatterを共有する。元ライセンスはlicenses/Vim.txtへ保持する。
 
 Select所属データの4 Exコマンドと最小省略は、固定Vim 8.2.3995のsrc/ex_cmds.hとruntime/doc/index.txtを参照した。既存mapping mode/scope処理を用い、元ライセンスはlicenses/Vim.txtへ保持する。
+
+Mapping一覧の列幅/flags/所属とbucket順は固定Vim 8.2.3995のsrc/map.c（showmap/MAP_HASH）を、キー表記とASCII-composing消費はsrc/message.c（str2special/msg_outtrans_special）/src/mbyte.cを参照した。Raw C1のセル保持と翻訳済みtermcode報告の違いは実MainのNative比較で確認し、既存の入力echoとHistoryOutputへ適応した。元ライセンスはlicenses/Vim.txtへ保持する。

@@ -18,6 +18,14 @@ pub enum MappingScope {
     Global,
     Buffer,
 }
+#[derive(Clone, Debug)]
+pub struct MappingListing {
+    pub modes: Vec<MappingMode>,
+    pub lhs: Vec<Key>,
+    pub rhs: Vec<Key>,
+    pub remap: bool,
+    pub script: bool,
+}
 #[derive(Clone, Copy, Debug)]
 pub struct MappingOptions {
     pub remap: bool,
@@ -437,6 +445,58 @@ impl Editor {
     }
     pub fn mapping_definitions(&self, mode: MappingMode) -> Vec<(Vec<Key>, Vec<Key>, bool)> {
         self.mapping_definitions_in_scope(MappingScope::Global, mode)
+    }
+    pub fn mapping_listing_in_scope(
+        &self,
+        scope: MappingScope,
+        modes: &[MappingMode],
+    ) -> Vec<MappingListing> {
+        let Some(table) = self.mapping_table(scope) else {
+            return Vec::new();
+        };
+        let mut entries = Vec::new();
+        for &mode in modes {
+            for (lhs, rhs, remap) in self.mapping_definitions_in_scope(scope, mode) {
+                let shared = self.mapping_modes_in_scope(scope, mode, &lhs);
+                if modes.iter().find(|requested| shared.contains(requested)) != Some(&mode) {
+                    continue;
+                }
+                let first = match lhs[0] {
+                    Key::Char('\0') => 0x80,
+                    Key::Char(c) => c.encode_utf8(&mut [0; 4]).as_bytes()[0],
+                    Key::Enter => b'\r',
+                    Key::Escape => 0x1b,
+                    _ => 0x80,
+                };
+                let bucket = if shared.iter().any(|mode| {
+                    matches!(
+                        mode,
+                        MappingMode::Normal
+                            | MappingMode::Visual
+                            | MappingMode::Select
+                            | MappingMode::Operator
+                    )
+                }) {
+                    first
+                } else {
+                    first ^ 0x80
+                };
+                let definition = table.roots[mode as usize].get(&lhs).unwrap();
+                entries.push((
+                    bucket,
+                    std::cmp::Reverse(definition.order),
+                    MappingListing {
+                        modes: shared,
+                        lhs,
+                        rhs,
+                        remap,
+                        script: definition.script,
+                    },
+                ));
+            }
+        }
+        entries.sort_by_key(|(bucket, order, _)| (*bucket, *order));
+        entries.into_iter().map(|(_, _, entry)| entry).collect()
     }
     pub fn mapping_definitions_in_scope(
         &self,

@@ -1227,3 +1227,7 @@ moreはglobal Bool、通常の既定はtrue、&viだけfalseとする。nomore�
 More中のUp/Downはk/j、PageUp/PageDownはb/SPACEと同じ行数で進退する。長い出力末尾のACKではUp/PageUpで出力へ戻り、Down/PageDownは過剰入力として保持する。nomoreの再実行条件は従来どおり維持する。
 
 Select所属データは:smap/:snoremap/:sunmap/:smapclearで独立更新できる。最小省略はsmap/snor/sunm/smapcとする。既存のbuffer/global・unique・remap/script属性とVisual所属の分離を共有し、Select編集UIへは遷移しない。
+
+Mapping照会はmodeを3桁、LHSを表示幅12桁（最低1空白）、remap/script・buffer属性を2桁に配置する。所属を共有するentryを重複させず、buffer-localを先に、固定Vimの先頭内部byteによるbucketと保持した定義順で一覧を出す。LHSの空白とRHS先頭/末尾の空白は<Space>、RHS中央は空白を保つ。短い1行は本文cursorを保持し、複数行/長行は既存HistoryOutputを使い、全幅行の後の空行も保つ。More中はbar後続を保留し、完了で再開、取消で破棄する。
+
+Mappingのraw C1は端末上で2cellを進めても既存cellを置換しない。短い報告はメッセージに結び付けた完了入力echoを保持し、複数行は最初の行のechoをHistoryOutputへ保持する。翻訳済みtermcode報告の2空白とは報告APIで区別し、文字列patternで種類を推測しない。未折返しjournalにはC1原文字を保持する。

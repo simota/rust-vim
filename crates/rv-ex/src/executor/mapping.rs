@@ -173,12 +173,15 @@ fn keys(editor: &mut Editor, text: &str, simplify: bool) -> Result<Vec<Key>, Str
     }
     Ok(out)
 }
-fn display(keys: &[Key]) -> String {
+fn display(keys: &[Key], from: bool) -> String {
     if keys.is_empty() {
         return "<Nop>".into();
     }
-    keys.iter()
-        .map(|key| match key {
+    let mut result = String::new();
+    let mut keys_iter = keys.iter().enumerate().peekable();
+    while let Some((index, key)) = keys_iter.next() {
+        let edge_space = matches!(key, Key::Char(' ')) && (index == 0 || index + 1 == keys.len());
+        let text = match key {
             Key::Escape => "<Esc>".into(),
             Key::Enter => "<CR>".into(),
             Key::Backspace => "<BS>".into(),
@@ -219,14 +222,56 @@ fn display(keys: &[Key]) -> String {
                 };
                 format!("<{prefix}{name}>")
             }
+            Key::Alt(' ') => "<M-Space>".into(),
             Key::Alt(c) => format!("<M-{c}>"),
+            Key::Control(' ') => "<C-Space>".into(),
             Key::Control(c) => format!("<C-{c}>"),
-            Key::Char(' ') => "<Space>".into(),
+            Key::Char(' ') if from || edge_space => "<Space>".into(),
             Key::Char('\t') => "<Tab>".into(),
-            Key::Char(c) if c.is_control() => format!("<C-{}>", char::from((*c as u8) ^ 0x40)),
+            Key::Char('\0') => "<Nul>".into(),
+            Key::Char('\n') => "<NL>".into(),
+            Key::Char('\x7f') => "<Del>".into(),
+            Key::Char(c) if c.is_ascii_control() => {
+                format!("<C-{}>", char::from((*c as u8) ^ 0x40))
+            }
             Key::Char(c) => c.to_string(),
+        };
+        result.push_str(&text);
+        let ascii = match key {
+            Key::Char(c) | Key::Control(c) | Key::Alt(c) | Key::Modified { character: c, .. } => {
+                c.is_ascii()
+            }
+            Key::Enter | Key::Escape => true,
+            _ => false,
+        };
+        // str2special consumes an ASCII character with its composing suffix.
+        if ascii && !edge_space {
+            while keys_iter
+                .peek()
+                .is_some_and(|(_, key)| matches!(key, Key::Char(c) if rv_engine::is_composing(*c)))
+            {
+                keys_iter.next();
+            }
+        }
+    }
+    result
+}
+fn display_width(editor: &Editor, text: &str) -> usize {
+    text.chars()
+        .map(|c| {
+            if c.is_control() || rv_engine::native_unprintable(c as u32) {
+                if (c as u32) <= 0xff {
+                    4
+                } else if (c as u32) <= 0xffff {
+                    6
+                } else {
+                    8
+                }
+            } else {
+                editor.ambiwidth().width(c.encode_utf8(&mut [0; 4]))
+            }
         })
-        .collect()
+        .sum()
 }
 pub(super) fn execute(
     editor: &mut Editor,
@@ -312,40 +357,41 @@ pub(super) fn execute(
             &[MappingScope::Buffer, MappingScope::Global]
         };
         for &scope in scopes {
-            for &mode in &modes {
-                for (from, to, remap) in editor.mapping_definitions_in_scope(scope, mode) {
-                    let shared = editor.mapping_modes_in_scope(scope, mode, &from);
-                    if modes.iter().find(|requested| shared.contains(requested)) != Some(&mode) {
-                        continue;
-                    }
-                    if from.starts_with(&lhs) || lhs.starts_with(&from) {
-                        lines.push(format!(
-                            "{} {} {}{} {}",
-                            display_modes(&shared),
-                            display(&from),
-                            if editor.mapping_is_script_only(scope, mode, &from) {
-                                "&"
-                            } else if remap {
-                                " "
-                            } else {
-                                "*"
-                            },
-                            if scope == MappingScope::Buffer {
-                                "@"
-                            } else {
-                                " "
-                            },
-                            display(&to)
-                        ));
-                    }
+            for entry in editor.mapping_listing_in_scope(scope, &modes) {
+                if entry.lhs.starts_with(&lhs) || lhs.starts_with(&entry.lhs) {
+                    let from = display(&entry.lhs, true);
+                    let padding = 12_usize.saturating_sub(display_width(editor, &from)).max(1);
+                    lines.push(format!(
+                        "{:<3}{}{}{}{}{}",
+                        display_modes(&entry.modes),
+                        from,
+                        " ".repeat(padding),
+                        if entry.script {
+                            "&"
+                        } else if entry.remap {
+                            " "
+                        } else {
+                            "*"
+                        },
+                        if scope == MappingScope::Buffer {
+                            "@"
+                        } else {
+                            " "
+                        },
+                        display(&entry.rhs, false)
+                    ));
                 }
             }
         }
-        editor.report_message(if lines.is_empty() {
-            "マッピングがありません".into()
+        if lines.is_empty() {
+            lines.push("No mapping found".into());
+        }
+        if lines.len() == 1 && display_width(editor, &lines[0]) < usize::from(editor.dimensions().0)
+        {
+            editor.report_raw_text_cursor_message(lines.pop().unwrap());
         } else {
-            lines.join("\n")
-        });
+            editor.show_message_output(lines);
+        }
         return Ok(());
     }
     let rhs = if rhs.eq_ignore_ascii_case("<nop>") {
