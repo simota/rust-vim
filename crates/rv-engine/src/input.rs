@@ -452,6 +452,7 @@ impl Editor {
         self.command_line = None;
         self.command_line_echo = None;
         self.command_line_register = false;
+        self.command_line_literal = false;
         self.search_input = None;
         self.parser.reset();
         if matches!(self.mode, Mode::Visual { .. }) {
@@ -508,7 +509,7 @@ impl Editor {
                 self.message = None;
             }
         }
-        if key == Key::Char('\x03') {
+        if key == Key::Char('\x03') && !self.command_line_literal {
             if self
                 .current_input
                 .is_some_and(|input| input.source == KeySource::Typed)
@@ -592,6 +593,36 @@ impl Editor {
         if self.command_line.is_some() {
             self.command_history.edit(key);
         }
+        if self.command_line.is_some() && self.command_line_literal {
+            self.command_line_literal = false;
+            self.remove_command_line_register_echo();
+            let character = match key {
+                Key::Char(c) => Some(c),
+                Key::Enter => Some('\r'),
+                Key::Escape => Some('\x1b'),
+                Key::Backspace => Some('\x08'),
+                _ => None,
+            };
+            if let Some(c) = character {
+                let command = self.command_line.as_mut().expect("literal input");
+                let start = self
+                    .command_line_cursor
+                    .unwrap_or(command.len())
+                    .min(command.len());
+                let tail = start == command.len();
+                command.insert(start, c);
+                if self.command_line_cursor.is_some() {
+                    self.command_line_cursor = Some(start + c.len_utf8());
+                }
+                if tail {
+                    self.append_command_line_echo(start);
+                } else {
+                    self.redraw_command_line_echo();
+                }
+                self.sync_command_line_cursor();
+                return Vec::new();
+            }
+        }
         if self.command_line.is_some() && self.command_line_register {
             self.command_line_register = false;
             self.remove_command_line_register_echo();
@@ -621,6 +652,11 @@ impl Editor {
                     self.sync_command_line_cursor();
                 }
             }
+            return Vec::new();
+        }
+        if self.command_line.is_some() && key == Key::Char('\x16') {
+            self.command_line_literal = true;
+            self.command_line_literal_echo();
             return Vec::new();
         }
         let key = if self.command_line.is_some()
@@ -951,6 +987,7 @@ impl Editor {
                 self.start_command_line_echo();
                 self.command_line_typed = false;
                 self.command_line_register = false;
+                self.command_line_literal = false;
             }
             Command::StartEx => {
                 let range = if matches!(self.mode, Mode::Visual { .. }) {
@@ -966,6 +1003,7 @@ impl Editor {
                 self.start_command_line_echo();
                 self.command_line_typed = false;
                 self.command_line_register = false;
+                self.command_line_literal = false;
             }
         }
         if old_line_count != self.buffer().line_count() {

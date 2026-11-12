@@ -533,6 +533,7 @@ pub struct Editor {
     command_history: command_history::History,
     command_line_typed: bool,
     command_line_register: bool,
+    command_line_literal: bool,
 }
 
 impl Default for Editor {
@@ -685,6 +686,7 @@ impl Default for Editor {
             command_history: Default::default(),
             command_line_typed: false,
             command_line_register: false,
+            command_line_literal: false,
         }
     }
 }

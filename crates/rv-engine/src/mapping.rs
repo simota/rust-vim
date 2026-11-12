@@ -602,6 +602,9 @@ impl Editor {
     }
     /// Whether a physical Ctrl-C sets the terminal interrupt flag in this state.
     pub fn physical_ctrl_c_interrupts(&self) -> bool {
+        if self.command_line.is_some() && self.command_line_literal {
+            return false;
+        }
         if self.range_confirmation_is_pending() {
             return false;
         }
@@ -648,6 +651,7 @@ impl Editor {
             || self.pending_substitute.is_some()
             || self.record_register_pending
             || self.command_line_register
+            || self.command_line_literal
         {
             return None;
         }

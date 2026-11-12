@@ -2,6 +2,10 @@
 
 ## 現在
 
+command行のCtrl-V引用Tabを実装・検証（基点805be2f）。Coreの1キー引用待ちでTabの本文/colon/history保持・mapping回避・現在位置挿入を接続し、引用Ctrl-CとEvent::Interruptを区別する。表示用^だけを挿入してsuffixと右端の空行を保つ。新Core5/関連31、最新2110Rust/標準全8gate・失敗0/ignore0。最新8runtimeで新30+旧175=205全状態、独立保護24、新8+旧95=103PTY、marker7が全成功。元6colon差/4pending画面差→0、監査8200/errors=[]。全process終了済み。先行red/E0502/元Native oracle/全失敗を保持。通常Tab補完・数値引用等/全入力由来、過去direct_save 5秒timeout原因、file MVP親/M3-M5/最新clone全CI/性能/fuzzは未達、全goal active/PARTIAL。新規人待ち/判断見直し依頼なし。証跡/tmp/rust-vim-quoted-tab-805be2f。
+
+### 過去の中間状態（以下は当時の記録）
+
 保存変換の報告を実装・検証（基点8fef4a8）。WriteReportで変換flags/表示byte数をactual meta.lenと分離し、E213の型付き表示を修正。通常fileの厳密符号化/target保護を維持。長いcommandのrange質問を余分ACKへ変えず、空行/cursor/n後ACKを修正。新3を含む2105Rust/最新全8gate・失敗0/ignore0、最新8runtimeで通常36+旧139=175全状態、独立保護24、新18+旧57+追加旧20=95PTY、marker7が成功。600ms遅延で元wq helper全15失敗/修正全15成功。最終監査10288/errors=[]。全process終了済み。先行red・元Native差・UI不一致・helper出力先不足を保持。過去のdirect_save 5秒timeoutは原因未確定、file MVP親/M3-M5/最新clone全CI/性能/fuzzは未達、全goal active/PARTIAL。新規人待ち/判断見直し依頼なし。証跡/tmp/rust-vim-save-conversion-8fef4a8。
 
 ### 過去の中間状態（以下は当時の記録）
@@ -6711,3 +6715,23 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - 最初の機械移行31fileの監査後、うちView range_confirmationへ新testを追加したため、最終形の純粋な機械移行は30file。残る1fileは既存部分が元migration結果と完全一致し、末尾の新testだけを追加したことも監査した。46literal/32fileの移行自体は変更していない。
 - 最初のfinal UI27は誤って長くしたfixtureとして保持し、final2は元fixtureへ戻して比較した。final2の出力directory不足は元primary exit1/logを保持し、directoryのみ準備した同SHA helperの全27 retry成功を別exit記録とする。失敗を成功へ書き換えていない。
 - 通常fileの表現不可保護は設計997の既定のまま。NativeのLatin1 lossy書込/CP932診断差を通常一致へ正規化しない。source/target保護と全その他状態を別検証した。任意codec/幅/属性・特殊file、他の保存段階失敗・実OS取消・全入力由来/Tab、file MVP親/M3-M5/最新clone全CI/性能/fuzzは未完了。新規人待ち/判断見直し依頼/外部送信なし。コミット前にidentity/有効hook・署名設定とconfig/hooks SHA/modeを確認する。
+
+### command行の引用Tab
+
+- 前turnは805be2fへ保存変換報告/長いrange質問をcommitし2105Rust/全8gate・175状態/95PTY/保護24/marker7を検証したためprogress。指示/progress再読。既存Tab差のうちCtrl-V Tabの15条件（6colon差、他状態/診断/file一致）を先に再現する。通常Tabはcommand補完でNativeが!を選ぶ別経路であり、引用Tabの修正へ混ぜない。全goal active/PARTIAL、証跡/tmp/rust-vim-quoted-tab-805be2f。
+
+- 44090は同handle terminal1、現行引用15で元と同じ6colon差を再現し全Native oracle/本文/他state/診断/元file/保存byteを保持。新Core3はunit-redで0成功/3失敗（このunitの先行予測記録は不足し、因果の証拠は事前予測したNative15と区別）。引用待ちboolとmapping/割込境界・echoへ接続。最初unitはE0502 compile失敗、echo生成とmutable借用を分けて85685 terminal0で新3成功。Ctrl-R register待ちをCtrl-Vより先に消費する既存優先も保持。次は元15/実端末・関連既存回帰を検証する。
+
+- 81592は同handle terminal0、candidate15は元6colon差→0、元Native全oracle/全fieldを保持。56151は同handle terminal1、UI6はtail2一致/中間と右端4のpost/ack差で、引用Tab後/取消/保存/TTYは全一致。中間はNativeが^を挿入してsuffixを保持、Rootは上書きしていた。右端はNativeが空行を確保するがRootのecho.rowsが最終cellを含む1行だけと数えRendererも右下cellを予約して^を落とす。sourceではなく表示用snapshotへ^を挿入し、その物理終端から予約行数を確定する。新echo1を先行red、元失敗全保存後に修正。
+
+- 21068は同handle terminal0、echo修正後の元UI6は全phase/保存/TTY一致。元15/元UI6の失敗/Native oracleを保持。恒久differential-quoted-tab15とpty-quoted-tab8（元6に引用Ctrl-C×mapping有無2を追加）を作りCIへ追加、AST/bash構文確認。新Core5と既存履歴/mapping/折返しの31testが成功。通常Tab補完、数値引用や他の特殊キー/検索/全入力由来は未検証のままで、引用機能全体やfile MVP親を閉じない。次に標準8gate/予測2110Rustを検証し、全8build後に恒久比較/旧保存回帰を行う。
+
+- 25043は同handle terminal0、最新標準8gate/2110Rust・失敗0/ignore0。全8build後finalへsource/runtime/全helper/固定Native SHAを固定し、新30状態/8PTYと前回175状態/保護24/95PTY/marker7を比較する。予測合計205全状態・103PTY・独立保護24・marker7。全terminalまでdocs以外変更/rebuild禁止。
+
+### 引用Tabの最終検証
+
+- 31852/46239は同handle terminal0。恒久引用15は元fixtureと別tempfixtureで全観測状態/43register/71mark/options/cursor/text/全診断byte/元file/独立保存先が一致。元6colon差→0、元Native oracleは保持。恒久PTY8は元6に引用Ctrl-C×mapping有無2を追加し、post/ack/引用後/取消Ctrl-Lの全画面/cursor・独立保存/終了/TTYが一致。元4pending表示差→0で、元のNative全phaseも不変。
+- 既存175状態・変換失敗の独立保護24・95PTY・marker7も同最新8runtimeで成功し、新規分との合計は205全状態/103PTY/保護24/marker7。通常Tab補完の元15中6差は今回の引用Tabと分けて保持し、通常Tabを修正したとは呼ばない。source/runtime/helperは全Native比較中に変更していない。
+- 最終監査8200/errors=[]。baseline/candidate/echo/finalのsource/8runtimeコピーSHAと実行bit、最新8runtime SHA/mode・2110gate source、全helper/固定Native SHA、元15/元UI6のNative oracle、元6colon差と4表示差、元/portable fixtureの独立file期待値、引用Ctrl-Cの^C表示、旧保存/範囲/wq/UI20の全oracle・2110Rust/関連31・先行red/E0502を照合。
+- 新Core5は引用Tabのcolon/history、1キーだけのmapping回避、途中位置と明示Interrupt、^のsuffix/右端予約行、引用Ctrl-CとEvent::Interruptを検証。初期unit3の予測記録不足は隠さず、因果主張の根拠は事前予測した元Native15と再比較へ置く。E0502 compile失敗・echo先行red・元UI6失敗を保持し、成功へ上書きしない。
+- Ctrl-R待ちは引用開始より先に消費する。Editorの引用状態を既存physical_ctrl_c_interruptsへ接続し、Rootへ重複状態や端末I/Oを追加しない。^は表示用snapshotだけへ挿入し、command本文/colon/historyに混ぜない。数値指定/その他特殊キー/検索/全入力由来は未検証で引用全体を閉じず、通常Tab補完も残件。file MVP親/M3-M5/最新clone全CI/性能/fuzzは未完了、過去direct_saveの5秒timeout原因も未確定。新規人待ち/判断見直し依頼/外部送信なし。コミット前にidentity/有効hook・署名設定とconfig/hooks SHA/modeを確認する。

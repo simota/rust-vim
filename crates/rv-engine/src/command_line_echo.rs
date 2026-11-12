@@ -325,6 +325,34 @@ impl Editor {
             self.command_line_echo = None;
         }
     }
+    pub(super) fn command_line_literal_echo(&mut self) {
+        if self.input_silent {
+            return;
+        }
+        let column = self.command_line_cursor_column();
+        let mut displayed = self
+            .command_line
+            .as_deref()
+            .expect("literal input")
+            .to_owned();
+        let byte = self
+            .command_line_cursor
+            .unwrap_or(displayed.len())
+            .min(displayed.len());
+        displayed.insert(byte, '^');
+        let mut echo = CommandLineEcho::snapshot_with_ambiwidth(
+            self.command_line_prompt(),
+            &displayed,
+            self.cols,
+            self.ambiwidth(),
+        );
+        self.command_line_rows = self
+            .command_line_rows
+            .max(echo.position / usize::from(self.cols).max(1) + 1);
+        echo.position = column;
+        echo.cursor = Some(column);
+        self.command_line_echo = Some(echo);
+    }
     pub(super) fn command_line_register_echo(&mut self) {
         if !self.input_silent
             && let Some(echo) = self.command_line_echo.as_mut()
