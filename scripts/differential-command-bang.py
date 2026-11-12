@@ -31,6 +31,19 @@ for name in ['read','write','wq']:
   cases.append(span+name+' ++ff=bad __rv_missing__ | set nu')
 cases += ['99;?missing?read ++bad=XX __rv_missing__ | set nu','1,99;/missing/write ++bogus __rv_missing__ | set nu']
 assert len(cases)==len(set(cases))==1198
+file_spans=['99','0-2',"'a",'/missing/','99;/missing/',"99,'a",'0;/missing/','?missing?']
+for name in ['read','r','write','w','wq']:
+ for bang in ['','!']:
+  for span in file_spans:
+   for option in ['','++ff=unix ','++enc=utf-8 ']:
+    cases.append(span+name+bang+' '+option+'__rv_missing__ | set nu')
+for name in ['read','r','write','w']:
+ for span in file_spans:
+  for option in ['','++ff=unix ']:
+   cases.append(span+name+' '+option+'!printf x')
+cases += [span+'!printf x' for span in file_spans]
+assert len(cases)==len(set(cases))==1510
+
 
 
 output=Path(os.environ.get('RV_COMMAND_BANG_OBSERVATIONS','target/command-bang.json'));output.parent.mkdir(parents=True,exist_ok=True)
@@ -51,5 +64,5 @@ with tempfile.TemporaryDirectory(prefix='rv-command-bang-') as directory:
    rows.append({'case':index,'command':command,'keys':keys,'native_meta':metadata,'native':native,'rust':rust,'native_file':native_file,'rust_file':rust_file,'native_exit':metadata['exit'],'rust_exit':run.returncode,'differences':[key for key in native if native[key]!=rust.get(key)]+([] if native_file==rust_file==list(initial) else ['file'])})
    if (index+1)%20==0:print(index+1,len(cases),'differences',sum(bool(row['differences']) for row in rows),flush=True);output.write_text(json.dumps(rows))
  finally:output.write_text(json.dumps(rows))
-assert len(rows)==1198 and all(row['native_meta']['mode']=='n' and row['native_meta']['error'] for row in rows) and not any(row['differences'] for row in rows),[(row['case'],row['command'],row['differences']) for row in rows if row['differences']]
-print('Command range/bang: 1198 complete states/diagnostics/original files matched Vim 8.2',flush=True)
+assert len(rows)==1510 and all(row['native_meta']['mode']=='n' and row['native_meta']['error'] for row in rows) and not any(row['differences'] for row in rows),[(row['case'],row['command'],row['differences']) for row in rows if row['differences']]
+print('Command range/bang/file: 1510 complete states/diagnostics/original files matched Vim 8.2',flush=True)

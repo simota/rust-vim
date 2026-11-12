@@ -2,6 +2,8 @@
 
 ## 現在
 
+通常file/filterの番地評価を実装・検証（基点df814ae）: 元1198を保つ1510で全出力byte・43register/71mark/options/cursor/text/元file一致。通常/有効++の先行lookupと診断、非同期read/filterの数値範囲保持を新Ex3で検証。標準8gate/2054Rust・失敗0/ignore0、旧群を含む9513比較/旧150PTYが成功、audit21493/errors=[]。追加成功PTY3は1成功/2既存表示差（保存/cursor一致）、変更前binaryでも同7項目再現し失敗のまま保持。全source/8runtime/observer/Native SHA不変、全process terminal回収済み。全goal active/PARTIAL、次は通常read報告/filter command表示の保持。M3-M5/巨大数値28差/Native UB10/最新clone全CI/性能/fuzz未達。証跡/tmp/rust-vim-file-range-df814ae/final。
+
 bangなしNoRangeと++失敗前の番地評価を実装・検証（基点e263877）: 元435を保つ1198で全出力byte・43register/71mark/options/cursor/text/元fileが一致。NoRange 50形、E481/E16/E20/E486/E474優先、全番地評価とsemicolon、先行query/一時設定未適用を新Ex4で回帰化。元54+新8のMain62と旧88の150PTY、2051Rust/標準8gate・失敗0/ignore0、旧群を含む9201比較（補足元8も成功）、audit16916/errors=[]。source/8runtime/observer/Native SHA不変、全process terminal回収済み。全goal active/PARTIAL、通常file I/Oの複合番地・M3-M5/巨大数値28差・Native UB10/最新clone全CI/性能/fuzzは未達。証跡/tmp/rust-vim-command-range-e263877/final。
 
 MVPの禁止bangと番地検証順序を実装・検証（基点1097533）: Native EX_BANG/EX_RANGEと全CommandDefが一致。元380+mark51/前後検索4の435で全出力byte・43register/71mark/options/cursor/text/元fileが一致。E477/E481/E16/E20/E486の優先、先行set照会とwrapのbyte/画面投影を新Ex3で回帰化。元48+新6のMain54と旧88の142PTY、2047Rust/標準8gate・失敗0/ignore0、旧7412/mapping591を含む8438比較、audit12913/errors=[]。source/8runtime/observer/Native SHA不変、全process terminal回収済み。元Source-mode380/Ex-mode24差は別観測保持。全goal active/PARTIAL、bangなしrangeとfile option順序・M3-M5/巨大数値28差・Native UB10/最新clone全CI/性能/fuzzは未達。証跡/tmp/rust-vim-command-bang-1097533/final。
@@ -6353,3 +6355,15 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - 最終12861/71272/23836/76152/99346は全て同handle terminal0。1198+旧7412+mapping591の9201比較、Main62+Raw9+mapping15/range21/resize26/read15+bar後続2の150PTYが全件成功。最初の反例8も同じ専用fixtureで別採取し、全Native fieldを保って差を解消した。補足Ex-mode72は内側exit1/24出力差を保持し、成功比較へ含めない。
 - final/auditは16916照合/errors=[]。全source（docs除く）/8runtime(mode保持)/全observer/helper/固定Native/headerの前後SHA、gate時source不変、元435/1190の全input/Native全field、元反例8/複合8の全Native fieldと全差の解消、元Main6/8と旧Main54の入力/Native全7field、旧各corpusと独立保存/元file/終了/TTYを照合した。sh -n/Python構文/git diff --checkも成功。active hooksなし/hooksPath未設定/既存identityありを読取確認した。
 - 完了扱いはNoRangeと不正++の失敗優先経路だけ。一般の有効file option/通常file I/Oは元のrange解決を使うため、複合番地の全評価と診断の統一は次の具体的残件とする。逆順rangeの対話確認・その他の診断/長出力/属性/resize、MVP親/M3/全goalも未完了。新規人待ち/見直し依頼なし。次は通常file I/Oの番地解決を、重複検索を避けてNativeの順序へ合わせる。
+
+### 通常file I/O・filterの番地評価（基点df814ae、作業中）
+
+- 作業指示/progressを再読し、通常read/write/wqと範囲filterの複合番地を選んだ。新Ex回帰は実装前exit101。元1198入力を先頭に保ち、有効++/通常file/shellの失敗312を追加して1510とした。/tmp/rust-vim-file-range-df814aeへsource/8runtime/observer/helper/固定Native SHA・予測を固定。元反例8は8806同handle terminal1で全差を採取し、最初の範囲外数値で後続検索/mark評価へ進まない差と日本語診断を保持した。
+- file/filterをfile optionとshell/filename展開より前にstrict signed resolverで一度評価する。非同期継続には解決済み数値を渡し、read/write shellとfilterも同じrangeを使う。新Ex3で検索E486とsemicolon cursor、非同期readの挿入先、非同期shell修飾後のfilter範囲保持を検証した。read fixtureのmeta=Noneは存在しないfileを表すため、実在metaへ訂正した。shell :sは同期であり、非同期:~を使って継続の実経路を検証した。元失敗logは保持する。
+- 67544は同handle terminal0、標準8gate/2054Rust・失敗0/ignore0。全build後source/8runtime(mode保持)/全Python observer/helper/固定Native SHA・予測をfinalへ固定。18282（1510）、57757（旧7412）、17205（旧mapping591）、17808（Main62/Raw9/mapping15/bar後続2）、42101（range21/resize26/read15）で最終比較中。観測中source/runtime/observerを変更・rebuildしない。最新全比較/監査/commitは未完了、MVP親/M3-M5/全goal active/PARTIAL。
+
+- 最終18282/57757/17205/17808/42101は全て同handle terminal0。1510+旧7412+mapping591の9513比較と旧150PTYが全件成功。元1198の全input/Native全fieldを保持。補足68747も同handle terminal0で旧元反例8が一致し、元Ex-mode72は内側exit1/24追加LF差をes72.exitへ保持して成功比較へ含めない。
+- 92037は同handle terminal1。追加成功PTY3のうち通常複合検索失敗1は全7field一致、read/filter成功2は保存/元file/終了/TTY/cursorが一致するがpost/acknowledged/followingのfooterが不一致。read報告とfilter command echoがRustで消える。結果success3.json/logを失敗のまま保持し、成功150PTYには加えない。
+- 3614は同handle terminal1。変更前実行物では先頭の既知日本語errorがE486 readinessを満たさず、元timeoutのままbaseline3.logへ保持した。後続の成功2条件だけを独立観測した45674も同handle terminal1で、元read/filterの同7field/同表示差が再現した。rawとsecondsは各runをそのまま保持する。新たなrange変更に由来する表示差ではない。loading.rsでは通常read_reportがglobal/readonly/wrapped条件でしか生成されないことも読取確認した。両表示差はファイルMVPの具体的残件であり、既知差異リストや人待ちへ逃がさない。
+- 初回audit37149はterminal1/21493中2失敗。baseline比較で従来7field契約を越え、run固有pathを含むrawと壁時計secondsまで等値にした監査記述の誤りだった。audit-initial.json/logを保存し、元7fieldを全件照合する監査へ訂正。各runのraw/secondsも削除・正規化せず保持した。54889はterminal0、audit21493/errors=[]。source（docs除く）/8runtime(mode保持)/observer/helper/固定Native SHA、全旧Native oracle、元red8と全差解消、元1198、独立保存/元file/終了/TTYを照合した。全processはterminal回収済み。
+- 検証済みの通常file/filter失敗優先と非同期数値範囲保持だけを子項目として完了。成功UI2差・逆順range対話・その他の診断/長出力/resize、MVP親/M3-M5/全goalは未完了。新規人待ち/見直し依頼なし。次は保持したsuccess3/baseline2のread報告とfilter command表示を修正する。

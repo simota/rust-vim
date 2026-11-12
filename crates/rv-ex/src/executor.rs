@@ -165,6 +165,39 @@ impl Executor {
                 };
                 return Err(report_command_error(editor, &mut messages, error));
             }
+            let file_range = if matches!(name, "read" | "write" | "wq")
+                || (name == "!" && command.range != RangeSpec::Default)
+            {
+                let range = if name != "read" && command.range == RangeSpec::Default {
+                    &RangeSpec::Whole
+                } else {
+                    &command.range
+                };
+                Some(
+                    crate::address::resolve_file(editor, range)
+                        .map_err(|error| report_command_error(editor, &mut messages, error))?,
+                )
+            } else {
+                None
+            };
+            // 非同期のファイル名継続は、解決済みの行番号を再利用する。
+            let pending_input = if let Some(range) = file_range {
+                format!(
+                    "{},{}{}{} {}{}",
+                    range.first,
+                    range.last,
+                    name,
+                    if command.force { "!" } else { "" },
+                    original_arguments,
+                    if remaining.is_empty() {
+                        String::new()
+                    } else {
+                        format!(" | {remaining}")
+                    }
+                )
+            } else {
+                input.to_owned()
+            };
             let file_options = if matches!(name, "read" | "write" | "wq" | "edit") {
                 match file_options::parse(command.arguments) {
                     Ok((options, argument)) => {
@@ -172,21 +205,7 @@ impl Executor {
                         options
                     }
                     Err(_) => {
-                        // ++の解析は純粋。失敗報告より先に番地の効果と境界を確定する。
-                        let range = if matches!(name, "write" | "wq")
-                            && command.range == RangeSpec::Default
-                        {
-                            &RangeSpec::Whole
-                        } else {
-                            &command.range
-                        };
-                        let error = if name == "edit" {
-                            "E474: Invalid argument".to_owned()
-                        } else {
-                            crate::address::resolve_file_error(editor, range)
-                                .err()
-                                .unwrap_or_else(|| "E474: Invalid argument".to_owned())
-                        };
+                        let error = "E474: Invalid argument".to_owned();
                         return Err(report_command_error(editor, &mut messages, error));
                     }
                 }
@@ -285,15 +304,11 @@ impl Executor {
                         } else {
                             rv_engine::ShellIoMode::Write
                         };
-                        let lines = if name == "write" && command.range == RangeSpec::Default {
-                            0..editor.buffer().line_count()
+                        let range = file_range.expect("shell file range");
+                        let lines = if name == "read" {
+                            range.first.saturating_sub(1)..range.last
                         } else {
-                            let range = crate::address::resolve(editor, &command.range)?;
-                            if name == "read" {
-                                range.first.saturating_sub(1)..range.last
-                            } else {
-                                range.first.max(1) - 1..range.last.max(1)
-                            }
+                            range.first.max(1) - 1..range.last.max(1)
                         };
                         editor.execute_shell_io_os_configured(
                             &value,
@@ -304,7 +319,7 @@ impl Executor {
                         )
                     }
                     crate::shell::Expansion::Modify(path, modifiers) => {
-                        editor.modify_ex_filename(path, modifiers, input.to_owned(), resolved)
+                        editor.modify_ex_filename(path, modifiers, pending_input, resolved)
                     }
                 };
             }
@@ -314,7 +329,7 @@ impl Executor {
                         if command.range == RangeSpec::Default {
                             editor.execute_shell_os_with_diagnostic(&value, diagnostic)
                         } else {
-                            let range = crate::address::resolve(editor, &command.range)?;
+                            let range = file_range.expect("filter range");
                             editor.execute_filter_os_with_diagnostic(
                                 &value,
                                 range.first.max(1) - 1..range.last.max(1),
@@ -323,7 +338,7 @@ impl Executor {
                         }
                     }
                     crate::shell::Expansion::Modify(path, modifiers) => {
-                        editor.modify_ex_filename(path, modifiers, input.to_owned(), resolved)
+                        editor.modify_ex_filename(path, modifiers, pending_input, resolved)
                     }
                 };
             }
@@ -468,34 +483,6 @@ impl Executor {
                 resolved.clear();
                 continue;
             }
-            let file_range = if matches!(name, "read" | "write" | "wq") {
-                let range = if name != "read" && command.range == RangeSpec::Default {
-                    &RangeSpec::Whole
-                } else {
-                    &command.range
-                };
-                Some(crate::address::resolve(editor, range)?)
-            } else {
-                None
-            };
-            // 非同期のファイル名継続は、解決済みの行番号を再利用する。
-            let pending_input = if let Some(range) = file_range {
-                format!(
-                    "{},{}{}{} {}{}",
-                    range.first,
-                    range.last,
-                    name,
-                    if command.force { "!" } else { "" },
-                    original_arguments,
-                    if remaining.is_empty() {
-                        String::new()
-                    } else {
-                        format!(" | {remaining}")
-                    }
-                )
-            } else {
-                input.to_owned()
-            };
             let mut filename_diagnostic = None;
             let path = if matches!(name, "read" | "edit" | "write" | "wq") {
                 match filename(editor, command.arguments, &resolved)? {

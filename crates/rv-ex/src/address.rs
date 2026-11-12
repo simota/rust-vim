@@ -34,7 +34,7 @@ pub(super) fn resolve_validation(
 ) -> Result<ResolvedRange, String> {
     resolve_with_mode(editor, range, true, Some(command), true)
 }
-pub(super) fn resolve_file_error(
+pub(super) fn resolve_file(
     editor: &mut Editor,
     range: &RangeSpec<'_>,
 ) -> Result<ResolvedRange, String> {
