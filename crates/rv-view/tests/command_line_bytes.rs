@@ -24,6 +24,20 @@ fn raw_candidate_frames_match_native_single_bytes_unicode_and_overlong_ascii() {
         (b"x\xfe\xffY", ":set srr=x<fe><ff>Y", 19),
         (b"\xc0\xaf", ":set srr=/", 10),
         (b"A\\\tB", ":set srr=A\\^IB", 14),
+        (b"\xff\xcc\x81", ":set srr=<ff>́", 14),
+        (b"\xff\xcc\x81Y", ":set srr=<ff>́", 15),
+        (b"\xff\xcc\x81\xcc\x82Y", ":set srr=<ff>́̂", 15),
+        ("ÿ́Y".as_bytes(), ":set srr=ÿ́Y", 11),
+        (b"\xc0\xaf\xcc\x81Y", ":set srr=/́Y", 11),
+        (b"\x80\xcc\x81Y", ":set srr=<80>́", 15),
+        (b"\xff\xcc\x81YZ", ":set srr=<ff>́ Y", 16),
+        (b"\xff\xcc\x81Y\xffQ", ":set srr=<ff>́ <ff>Q", 20),
+        (
+            &[b"\xff\xcc\x81".as_slice(), "漢Z".as_bytes()].concat(),
+            ":set srr=<ff>́ 漢",
+            17,
+        ),
+        (b"\xff\xcc\x81\xff\xcc\x81Z", ":set srr=<ff>́<ff>́", 20),
     ] {
         let candidate = ByteText::from_bytes(bytes);
         let mut editor =

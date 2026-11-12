@@ -1291,6 +1291,8 @@ Nativeの通常CtrlR貼付けはbyte列の複製とは異なる。単独FFを文
 
 ExHandlerの既定execute_textはrawを通常strへ黙って落とさず未対応として拒否する。rv-exの引数/全継続がbyte由来を保持するまでは、製品のraw現在値補完を有効にしない。byte候補・編集・履歴・handler受渡しの基盤が通っても、raw Ex実行やoption値補完整体の通過とは扱わない。
 
+不正byteの表示変換は、元ByteTextで区間を分ける。Nativeは不正byteを<ff>等として独立出力し、その直後の先頭結合文字を直前cellへ付ける。描画は1cellを消費した後、messageの進行位置を1cell戻し、そこで末尾を消去する。command cursorは別にその1cellを数えるため、後続文字の末尾が消える場合もある。正規UTF-8や復号可能なoverlongの/は同じ通常区間に置き、結合文字を通常どおり付ける。初回17条件の末尾行/cursorは検証済みだが、timerによる反復再描画で結合文字が蓄積する挙動とsilent/途中編集/折返し等の全交差は未検証であり、raw補完guardは維持する。
+
 ### Ex option引数と保留継続のbyte由来
 
 rv-exは構文解析用のstrと元のByteTextを分け、parserが借用した引数・remainingの範囲を元入力から切り出す。空のremainingはparserが静的な空文字列を返す場合もあるため、pointerからoffsetを求めず空ByteTextを返す。option lexerの引用解除もByteTextの範囲を連結し、値の代入/+=/^=/-=には原byte列を使う。rawを含むerror_argumentは既存のNative表示変換を共有し、FFをliteralÿへ変換せず<ff>の報告byteへする。通常UTF-8の既存診断規則は保持する。

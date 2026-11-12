@@ -2097,3 +2097,9 @@ NormalとBigでoption候補数/順序が異なる実測を得たため、Docker/
 候補だけをByteTextへ変えても、command行/履歴/colonをStringで持てば原FFとliteralÿの区別が消えるため、既存ByteTextをこれらの所有へ用いる。Stringと別の位置集合を二重管理する案やlossy変換は採用しない。観測用str APIは残し、handlerには明示的なByteText入口を追加する。実装先がrawを処理できない場合は黙ってstrへ落とさず拒否し、rv-ex raw値候補は引数/継続が対応するまで有効にしない。
 
 一方、通常CtrlRによるregister貼付けはNativeで原FF→C3BF、C0AF→2Fと実測したため、原byteを保持する補完と同じ規則にはしない。元registerは保ち、command行への挿入時だけ文字値へ変換する。当初のregister貼付けもbyte保持する仮説は事前観測で棄却した。見直す条件はliteral CtrlR/全入力由来や追加の非正規列のNative観測で入口の契約を広げる場合であり、新たな意図的差異は設けない。
+
+### 不正byte直後の結合文字の描画区間
+
+- 決定: ByteTextから不正byteの変換区間を分け、表示の進行位置とcommand cursorを別に計算する。原byteや結合文字を正規化せず、Nativeの初回描画を再現する。
+- 根拠: Big/X11 Vim 8.2.3995のex_getln.c/message.c/screen.c/mbyte.cと単発timer前後の17観測。FF+acuteの初回は<ff>の>にacuteが付きcursor14、後続Yは末尾clearで消えてcursor15となる。通常UTF-8とoverlong /ではこの分離がない。旧timer20msの反復acuteは観測境界として保存する。
+- 見直す条件: 反復timer/途中編集/silent/折返し等の全交差で別の規則が必要と判明した場合。今回の初回17条件だけでraw候補を有効にしない。証跡/tmp/rust-vim-raw-composing-e465f24。

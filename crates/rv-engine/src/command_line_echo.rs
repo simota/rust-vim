@@ -21,27 +21,56 @@ fn command_display_text(text: &ByteText) -> Cow<'_, str> {
     if !text.has_raw_bytes() {
         return Cow::Borrowed(text.as_str());
     }
-    let mut output = String::new();
+    Cow::Owned(
+        command_display_runs(text)
+            .into_iter()
+            .map(|(run, _)| run)
+            .collect(),
+    )
+}
+// Invalid bytes end a native message run; decoded UTF8 aliases do not.
+fn command_display_runs(text: &ByteText) -> Vec<(String, bool)> {
+    let mut runs = Vec::new();
+    let mut plain = String::new();
     let mut at = 0;
     while at < text.len() {
         if let Some((value, length)) = text.raw_utf8_at(at) {
             if let Some(c) = char::from_u32(value) {
-                output.push(c);
+                plain.push(c);
             } else {
-                output.push_str(&format!("<{value:04x}>"));
+                plain.push_str(&format!("<{value:04x}>"));
             }
             at += length;
         } else if let Some(byte) = text.raw_byte_at(at) {
-            // #TODO(agent): UNVERIFIED combining marks after invalid bytes need Native frame parity.
-            output.push_str(&format!("<{byte:02x}>"));
+            if !plain.is_empty() {
+                runs.push((std::mem::take(&mut plain), false));
+            }
+            runs.push((format!("<{byte:02x}>"), true));
             at += text.as_str()[at..].chars().next().unwrap().len_utf8();
         } else {
             let c = text.as_str()[at..].chars().next().unwrap();
-            output.push(c);
+            plain.push(c);
             at += c.len_utf8();
         }
     }
-    Cow::Owned(output)
+    if !plain.is_empty() {
+        runs.push((plain, false));
+    }
+    runs
+}
+fn text_display_position(
+    text: &ByteText,
+    mut position: usize,
+    columns: u16,
+    ambiwidth: crate::Ambiwidth,
+) -> usize {
+    if !text.has_raw_bytes() {
+        return display_position(text.as_str(), position, columns, ambiwidth);
+    }
+    for (run, _) in command_display_runs(text) {
+        position = display_position(&run, position, columns, ambiwidth);
+    }
+    position
 }
 fn display_grapheme(text: &str) -> Cow<'_, str> {
     let first = text.chars().next().unwrap_or(' ');
@@ -169,7 +198,44 @@ impl CommandLineEcho {
         columns: u16,
         ambiwidth: crate::Ambiwidth,
     ) -> Self {
-        Self::snapshot_with_ambiwidth(prompt, &command_display_text(text), columns, ambiwidth)
+        if !text.has_raw_bytes() {
+            return Self::snapshot_with_ambiwidth(prompt, text.as_str(), columns, ambiwidth);
+        }
+        let mut echo = Self {
+            ambiwidth,
+            ..Self::default()
+        };
+        echo.put(prompt, columns);
+        let cursor = text_display_position(text, echo.position, columns, ambiwidth);
+        let mut after_invalid = false;
+        for (run, invalid) in command_display_runs(text) {
+            let leading = run
+                .char_indices()
+                .take_while(|(_, c)| rv_core::is_composing(*c))
+                .last()
+                .map_or(0, |(at, c)| at + c.len_utf8());
+            if after_invalid && leading > 0 {
+                if let Some(cell) = echo
+                    .cells
+                    .iter_mut()
+                    .find(|cell| cell.column + cell.width == echo.position)
+                {
+                    cell.text.push_str(&run[..leading]);
+                }
+                // screen_puts consumes a leading composing cell, while
+                // message output subtracts that cell before clearing its tail.
+                echo.position += 1;
+                echo.put(&run[leading..], columns);
+                echo.position = echo.position.saturating_sub(1);
+            } else {
+                echo.put(&run, columns);
+            }
+            after_invalid = invalid;
+        }
+        echo.cells.retain(|cell| cell.column < echo.position);
+        echo.cursor = Some(cursor);
+        // #TODO(agent): UNVERIFIED repeated native timer redraws can append composing marks again.
+        echo
     }
     fn append_text(&mut self, command: &ByteText, start: usize, silent: bool, columns: u16) {
         let display = command_display_text(command);
@@ -218,8 +284,8 @@ impl Editor {
                 .command_line_cursor
                 .unwrap_or(command.len())
                 .min(command.len());
-            display_position(
-                &command_display_text(&command.slice(0..byte)),
+            text_display_position(
+                &command.slice(0..byte),
                 display_width(self.command_line_prompt(), self.ambiwidth()),
                 self.cols,
                 self.ambiwidth(),
