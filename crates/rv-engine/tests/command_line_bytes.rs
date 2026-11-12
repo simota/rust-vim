@@ -1,0 +1,124 @@
+use rv_core::ByteText;
+use rv_engine::{
+    CommandLineCompletion, Editor, Effect, Event, ExHandler, Key, Register, RegisterKind,
+    RegisterName,
+};
+use std::{cell::RefCell, rc::Rc};
+struct Handler(Rc<RefCell<Vec<ByteText>>>);
+impl ExHandler for Handler {
+    fn execute(&self, _: &mut Editor, _: &str) -> Result<Vec<Effect>, String> {
+        panic!("byte entry must be used")
+    }
+    fn execute_text(&self, _: &mut Editor, command: &ByteText) -> Result<Vec<Effect>, String> {
+        self.0.borrow_mut().push(command.clone());
+        Ok(Vec::new())
+    }
+    fn complete_command_line(&self, _: &Editor, _: &str) -> CommandLineCompletion {
+        CommandLineCompletion::Matches {
+            start: 0,
+            matches: vec![ByteText::from_bytes(b"x\xffY"), "xÿY".into()],
+        }
+    }
+}
+fn input(e: &mut Editor, text: &str) {
+    for c in text.chars() {
+        e.handle(Event::Key(match c {
+            '\r' => Key::Enter,
+            '\x1b' => Key::Escape,
+            c => Key::Char(c),
+        }));
+    }
+}
+fn editor() -> (Editor, Rc<RefCell<Vec<ByteText>>>) {
+    let seen = Rc::new(RefCell::new(Vec::new()));
+    (
+        Editor::default().with_ex_handler(Rc::new(Handler(seen.clone()))),
+        seen,
+    )
+}
+#[test]
+fn completion_cycle_distinguishes_raw_bytes_from_identical_proxy_characters() {
+    let (mut e, _) = editor();
+    input(&mut e, ":raw\t");
+    assert_eq!(e.command_line_text().unwrap().to_bytes(), b"x\xffY");
+    assert_eq!(e.command_line_cursor_column(), 7);
+    input(&mut e, "\t");
+    assert_eq!(e.command_line_text().unwrap().to_bytes(), "xÿY".as_bytes());
+    input(&mut e, "\t");
+    assert_eq!(e.command_line(), Some("raw"));
+}
+#[test]
+fn editing_a_completed_raw_value_shifts_its_provenance_and_removes_only_the_selected_character() {
+    let (mut e, _) = editor();
+    input(&mut e, ":raw\t");
+    e.handle(Event::Key(Key::Left));
+    input(&mut e, "日");
+    assert_eq!(
+        e.command_line_text().unwrap().to_bytes(),
+        [b"x\xff".as_slice(), "日Y".as_bytes()].concat()
+    );
+    e.handle(Event::Key(Key::Backspace));
+    e.handle(Event::Key(Key::Backspace));
+    assert_eq!(e.command_line_text().unwrap().to_bytes(), b"xY");
+}
+#[test]
+fn cancelled_history_entries_keep_raw_and_literal_unicode_commands_distinct() {
+    let (mut e, _) = editor();
+    input(&mut e, ":raw\t\x1b:raw\t\t\x1b:");
+    e.handle(Event::Key(Key::Up));
+    assert_eq!(e.command_line_text().unwrap().to_bytes(), "xÿY".as_bytes());
+    e.handle(Event::Key(Key::Up));
+    assert_eq!(e.command_line_text().unwrap().to_bytes(), b"x\xffY");
+}
+#[test]
+fn handler_and_colon_register_receive_the_original_bytes() {
+    let (mut e, seen) = editor();
+    input(&mut e, ":raw\t\r");
+    assert_eq!(seen.borrow().as_slice(), [ByteText::from_bytes(b"x\xffY")]);
+    assert_eq!(
+        e.register(RegisterName::new(':').unwrap())
+            .unwrap()
+            .text
+            .to_bytes(),
+        b"x\xffY"
+    );
+}
+#[test]
+fn register_paste_normalizes_invalid_bytes_as_native_characters() {
+    let (mut e, _) = editor();
+    e.set_register(
+        RegisterName::new('a').unwrap(),
+        Register {
+            text: ByteText::from_bytes(b"\xff\xc0\xaf"),
+            kind: RegisterKind::Charwise,
+        },
+    );
+    input(&mut e, ":\x12a");
+    assert_eq!(e.command_line_text().unwrap().to_bytes(), "ÿ/".as_bytes());
+    assert!(!e.command_line_text().unwrap().has_raw_bytes());
+}
+#[test]
+fn backspace_removes_a_complete_raw_utf8_alias_but_keeps_an_invalid_byte_before_a_composing_mark() {
+    struct Candidate(ByteText);
+    impl ExHandler for Candidate {
+        fn execute(&self, _: &mut Editor, _: &str) -> Result<Vec<Effect>, String> {
+            unreachable!()
+        }
+        fn complete_command_line(&self, _: &Editor, _: &str) -> CommandLineCompletion {
+            CommandLineCompletion::Matches {
+                start: 0,
+                matches: vec![self.0.clone()],
+            }
+        }
+    }
+    for (bytes, expected) in [
+        (b"x\xc0\xaf".as_slice(), b"x".as_slice()),
+        (b"x\xff\xcc\x81", b"x\xff"),
+    ] {
+        let mut e =
+            Editor::default().with_ex_handler(Rc::new(Candidate(ByteText::from_bytes(bytes))));
+        input(&mut e, ":raw\t");
+        e.handle(Event::Key(Key::Backspace));
+        assert_eq!(e.command_line_text().unwrap().to_bytes(), expected);
+    }
+}

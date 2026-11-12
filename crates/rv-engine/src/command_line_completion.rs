@@ -1,23 +1,27 @@
 use crate::Editor;
+use rv_core::ByteText;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum CommandLineCompletion {
     Unavailable,
     Literal,
-    Matches { start: usize, matches: Vec<String> },
+    Matches {
+        start: usize,
+        matches: Vec<ByteText>,
+    },
 }
 
 pub(super) struct Cycle {
     start: usize,
     end: usize,
-    original: String,
-    matches: Vec<String>,
+    original: ByteText,
+    matches: Vec<ByteText>,
     index: usize,
 }
 
 impl Editor {
     pub(super) fn complete_command_line_tab(&mut self, backwards: bool) -> bool {
-        let Some(command) = self.command_line.as_deref() else {
+        let Some(command) = self.command_line.as_ref() else {
             return false;
         };
         let cursor = self
@@ -36,29 +40,30 @@ impl Editor {
             let Some(handler) = self.ex_handler.clone() else {
                 return false;
             };
-            let (start, matches) = match handler.complete_command_line(self, &command[..cursor]) {
-                CommandLineCompletion::Unavailable => return false,
-                CommandLineCompletion::Literal => (
-                    cursor,
-                    vec![if backwards { "<S-Tab>" } else { "\t" }.to_owned()],
-                ),
-                CommandLineCompletion::Matches { start, matches } => (start, matches),
-            };
-            if matches.is_empty() || start > cursor || !command.is_char_boundary(start) {
+            let (start, matches) =
+                match handler.complete_command_line(self, &command.as_str()[..cursor]) {
+                    CommandLineCompletion::Unavailable => return false,
+                    CommandLineCompletion::Literal => (
+                        cursor,
+                        vec![if backwards { "<S-Tab>" } else { "\t" }.into()],
+                    ),
+                    CommandLineCompletion::Matches { start, matches } => (start, matches),
+                };
+            if matches.is_empty() || start > cursor || !command.as_str().is_char_boundary(start) {
                 return true;
             }
             let index = if backwards { matches.len() - 1 } else { 0 };
             Cycle {
                 start,
                 end: cursor,
-                original: command[start..cursor].to_owned(),
+                original: command.slice(start..cursor),
                 matches,
                 index,
             }
         };
         let replacement = cycle.matches.get(cycle.index).unwrap_or(&cycle.original);
         let command = self.command_line.as_mut().expect("command completion");
-        if cycle.end > command.len() || !command.is_char_boundary(cycle.end) {
+        if cycle.end > command.len() || !command.as_str().is_char_boundary(cycle.end) {
             return true;
         }
         command.replace_range(cycle.start..cycle.end, replacement);

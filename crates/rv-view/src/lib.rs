@@ -514,8 +514,8 @@ fn render_status(editor: &Editor, frame: &mut Frame) {
         }
         frame.set_cursor(Some((x, y)));
     }
-    let command_echo = editor.command_line().map(|text| {
-        let mut echo = rv_engine::CommandLineEcho::snapshot_with_ambiwidth(
+    let command_echo = editor.command_line_text().map(|text| {
+        let mut echo = rv_engine::CommandLineEcho::snapshot_text_with_ambiwidth(
             editor.command_line_prompt(),
             text,
             cols,

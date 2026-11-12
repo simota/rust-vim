@@ -28,7 +28,7 @@ pub(super) struct PendingReadonly {
     intent: ReadonlyIntent,
     after: String,
     file_diagnostic: Option<crate::FilenameDiagnostic>,
-    pub(super) previous_command: Option<String>,
+    pub(super) previous_command: Option<rv_core::ByteText>,
     announced: bool,
     input: Option<QueuedKey>,
     silent: bool,

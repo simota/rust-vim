@@ -1,4 +1,5 @@
 use crate::Editor;
+use rv_core::ByteText;
 use std::borrow::Cow;
 use unicode_segmentation::UnicodeSegmentation;
 
@@ -15,6 +16,32 @@ pub struct CommandLineEcho {
     pub cursor: Option<usize>,
     position: usize,
     ambiwidth: crate::Ambiwidth,
+}
+fn command_display_text(text: &ByteText) -> Cow<'_, str> {
+    if !text.has_raw_bytes() {
+        return Cow::Borrowed(text.as_str());
+    }
+    let mut output = String::new();
+    let mut at = 0;
+    while at < text.len() {
+        if let Some((value, length)) = text.raw_utf8_at(at) {
+            if let Some(c) = char::from_u32(value) {
+                output.push(c);
+            } else {
+                output.push_str(&format!("<{value:04x}>"));
+            }
+            at += length;
+        } else if let Some(byte) = text.raw_byte_at(at) {
+            // #TODO(agent): UNVERIFIED combining marks after invalid bytes need Native frame parity.
+            output.push_str(&format!("<{byte:02x}>"));
+            at += text.as_str()[at..].chars().next().unwrap().len_utf8();
+        } else {
+            let c = text.as_str()[at..].chars().next().unwrap();
+            output.push(c);
+            at += c.len_utf8();
+        }
+    }
+    Cow::Owned(output)
 }
 fn display_grapheme(text: &str) -> Cow<'_, str> {
     let first = text.chars().next().unwrap_or(' ');
@@ -136,6 +163,23 @@ impl CommandLineEcho {
         echo.cursor = Some(echo.position);
         echo
     }
+    pub fn snapshot_text_with_ambiwidth(
+        prompt: &str,
+        text: &ByteText,
+        columns: u16,
+        ambiwidth: crate::Ambiwidth,
+    ) -> Self {
+        Self::snapshot_with_ambiwidth(prompt, &command_display_text(text), columns, ambiwidth)
+    }
+    fn append_text(&mut self, command: &ByteText, start: usize, silent: bool, columns: u16) {
+        let display = command_display_text(command);
+        let start = if command.has_raw_bytes() {
+            command_display_text(&command.slice(0..start)).len()
+        } else {
+            start
+        };
+        self.append(&display, start, silent, columns);
+    }
     fn append(&mut self, command: &str, start: usize, silent: bool, columns: u16) {
         if start == command.len() {
             return;
@@ -175,7 +219,7 @@ impl Editor {
                 .unwrap_or(command.len())
                 .min(command.len());
             display_position(
-                &command[..byte],
+                &command_display_text(&command.slice(0..byte)),
                 display_width(self.command_line_prompt(), self.ambiwidth()),
                 self.cols,
                 self.ambiwidth(),
@@ -189,7 +233,7 @@ impl Editor {
         self.command_line_echo.as_ref().map_or_else(
             || {
                 display_position(
-                    command,
+                    &command_display_text(command),
                     display_width(self.command_line_prompt(), self.ambiwidth()),
                     self.cols,
                     self.ambiwidth(),
@@ -266,9 +310,9 @@ impl Editor {
             return;
         }
         if self.command_line_echo.is_none() {
-            self.command_line_echo = Some(CommandLineEcho::snapshot_with_ambiwidth(
+            self.command_line_echo = Some(CommandLineEcho::snapshot_text_with_ambiwidth(
                 self.command_line_prompt(),
-                self.command_line.as_deref().expect("command line"),
+                self.command_line.as_ref().expect("command line"),
                 self.cols,
                 self.ambiwidth(),
             ));
@@ -282,8 +326,14 @@ impl Editor {
         self.command_line_echo = if self.input_silent {
             let mut echo = self.command_line_echo.take().unwrap_or_default();
             echo.ambiwidth = self.ambiwidth();
-            echo.position =
-                display_width(self.command_line.as_deref().unwrap_or(""), self.ambiwidth());
+            echo.position = display_width(
+                &self
+                    .command_line
+                    .as_ref()
+                    .map(command_display_text)
+                    .unwrap_or(Cow::Borrowed("")),
+                self.ambiwidth(),
+            );
             echo.cursor = None;
             Some(echo)
         } else {
@@ -294,9 +344,9 @@ impl Editor {
     pub(super) fn prepare_command_line_echo(&mut self) {
         if self.input_silent
             && self.command_line_echo.is_none()
-            && let Some(command) = self.command_line.as_deref()
+            && let Some(command) = self.command_line.as_ref()
         {
-            self.command_line_echo = Some(CommandLineEcho::snapshot_with_ambiwidth(
+            self.command_line_echo = Some(CommandLineEcho::snapshot_text_with_ambiwidth(
                 self.command_line_prompt(),
                 command,
                 self.cols,
@@ -306,7 +356,7 @@ impl Editor {
     }
     pub(super) fn append_command_line_echo(&mut self, start: usize) {
         if let (Some(echo), Some(command)) = (&mut self.command_line_echo, &self.command_line) {
-            echo.append(command, start, self.input_silent, self.cols);
+            echo.append_text(command, start, self.input_silent, self.cols);
         }
     }
     pub(super) fn resize_command_line_echo(&mut self) {
@@ -330,17 +380,13 @@ impl Editor {
             return;
         }
         let column = self.command_line_cursor_column();
-        let mut displayed = self
-            .command_line
-            .as_deref()
-            .expect("literal input")
-            .to_owned();
+        let mut displayed = self.command_line.as_ref().expect("literal input").clone();
         let byte = self
             .command_line_cursor
             .unwrap_or(displayed.len())
             .min(displayed.len());
         displayed.insert(byte, '^');
-        let mut echo = CommandLineEcho::snapshot_with_ambiwidth(
+        let mut echo = CommandLineEcho::snapshot_text_with_ambiwidth(
             self.command_line_prompt(),
             &displayed,
             self.cols,

@@ -16,7 +16,7 @@ pub(super) struct PendingRangeConfirmation {
     questions: Vec<String>,
     completion_report: Option<CompletionReport>,
     message_rows: usize,
-    previous_command: Option<String>,
+    previous_command: Option<rv_core::ByteText>,
     background: crate::history_output::HistoryBackground,
 }
 

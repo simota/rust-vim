@@ -471,14 +471,14 @@ pub(super) struct PendingHistoryOutput {
     continuation: String,
     input: Option<QueuedKey>,
     silent: bool,
-    previous_command: Option<String>,
+    previous_command: Option<rv_core::ByteText>,
     background: HistoryBackground,
 }
 pub(super) struct HistoryContinuation {
     command: String,
     input: Option<QueuedKey>,
     silent: bool,
-    previous_command: Option<String>,
+    previous_command: Option<rv_core::ByteText>,
 }
 impl Editor {
     pub fn defer_paged_ex(&mut self, command: &str) -> bool {

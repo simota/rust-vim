@@ -2,6 +2,10 @@
 
 ## 現在
 
+command行のbyte由来保持の基盤を実装・検証（基点7772220）。既存ByteTextのspliceを用い、command行/候補巡回/履歴/colonとrollback所有、handler受渡しへ原byteを保持。CtrlRはNativeの文字値変換（FF→C3BF/C0AF→2F）を維持し、Tab現在値補完のbyte保持と区別。原UTF8 alias全体/invalid byte後の別結合文字の編集境界を接続。新Core1/Engine6/View1、2139Rust/標準全8gate・失敗0/ignore0。最新8runtimeとBig参照で旧302観測状態/184PTYと追加履歴36・折返し30・resize7・表示保持7=80PTY（計264、247frame対+実childTTY/save17）、独立保護24/marker7が全成功。Native byte参照16条件を保持し、7安定画面/cursorを新View1へ固定。監査9776/errors=[]、全process終了済み。rv-ex引数/全継続が原byteを保持するまではraw値補完を有効にせず、既定handlerも黙ったstr変換を拒否。invalid byte直後の結合文字frame/他非正規形、全入力由来、未実装option/file option/termcode/filename/wildmode、過去direct_save 5秒timeout原因、file MVP親/M3-M5/最新clone全CI/性能/fuzzは未達。全goal active/PARTIAL、新規人待ち/判断見直し依頼なし。証跡/tmp/rust-vim-command-bytes-7772220。
+
+### 過去の中間状態（以下は当時の記録）
+
 型付きoption現在値補完を実装・検証（基点31f3e58）。既存OptionDef/OptionValueの数値・UTF-8文字列/空値を、set/setlocal/setglobalの5代入演算子直後へ補完。scope/短縮名/HOME短縮/escape/途中suffixを保持し、literal Tabはoption名の区切りにしない。新Ex7、2131Rust/標準全8gate・失敗0/ignore0、最新8runtimeとBig参照で新20×2+旧262=302観測状態・新16+旧168=184PTY（167frame対+実TTY/save17）・独立保護24/marker7が成功。監査8632/errors=[]、全Native/比較/gate process終了済み。元13/15画面差・候補の連続Tab3差・unit/compile/監査失敗を保持。無効UTF-8のcommand行/履歴/実行へのbyte由来保持、termcode/特殊キー値・未実装option/file option・filename/一般wildmode/全入力由来は未完了で、option値補完整体を[x]にしない。過去direct_save 5秒timeout原因は未確定（今回3test/40.16秒で成功）。file MVP親/M3-M5/最新clone全CI/性能/fuzzは未達、全goal active/PARTIAL。新規人待ち/判断見直し依頼なし。証跡/tmp/rust-vim-option-values-31f3e58。
 
 ### 過去の中間状態（以下は当時の記録）
@@ -6803,3 +6807,21 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - 最初の監査は端末記録辞書全体を比較し、seconds63件とraw63件だけに差があるため失敗。先頭差は起動画面に出るランダム一時directory名（rv-w10-sub-pty-*）と確認し、first-audit.py/json/log・差の分類とbyte例を保存。製品や実比較scriptは変えず、全既存比較fieldにduring/native/label/signalも加えて元oracleを照合、raw/timing元記録も保持。監査2回目98012はterminal0、8632項目/errors=[]。source各snapshot・gate source・runtime mode/SHA・全helper/Native・新旧結果/全exit・先行red/予測miss/全失敗を確認した。
 - 新7unitは15演算子/scope組合せ、文字列escape/途中suffixと列31、空一意候補、補完後の再Tab、未知/boolean/数値途中の連続literal Tab、barの先行commandを実行しない現在値照会、HOME短縮/値不変、実行roundtripを検証。無効UTF8をto_string_lossyへ落とさず未補完として残すcode marker1件を、上の未完了項目と対応させた。定義表にないoptionやfile option、termcode/特殊キー値、filesystem I/O・cancel境界をこの純粋経路の完了に含めない。
 - 製品変更はrv-exのcompletion/settingsと既存HOME表示helperの共有だけで、CoreへのI/O追加や依存方向の変更はない。恒久20状態/16PTYをCIへ登録し、design/checklist/progressへ検証範囲と未達を記録。file MVP親/M3-M5/最新clone全CI/性能/fuzzとoption値補完全体は未完了。新規人待ち/判断見直し/外部送信なし。コミット前にidentity/有効hook・署名設定とconfig/hooks SHA/modeを確認する。
+
+### command行のbyte由来保持の実装中（基点7772220）
+
+- 前turnは7772220へ型付き現在値補完をcommitし2131Rust/8gate・302状態/184PTY/保護24/marker7を検証したためprogress。指示/progress再読。coding-planで値だけでなく候補/command行/履歴/colon/実行handlerへの由来保持を選択。計画・予測・証跡/tmp/rust-vim-command-bytes-7772220。原byte候補はrv-ex引数/継続が保持するまで製品で有効にしない。I/OはCoreへ追加しない。
+- 事前source964/8runtime・helper/Big Native SHA/mode固定後、12882は同handle terminal1。CtrlRでregister原FFを挿入した結果C3BFへ変換され、register貼付けもbyte保持するという計画の前提を反証。取得result/元script/logを保持。終了用CtrlCとqaの一括送信が10秒期限で失敗しfinallyでkill/wait済み。この初回だけ例外前rawを保存していなかった不足も記録し、後続helperはfinallyでもrawを保存する。
+- 二度目31372は別fixtureで原byteの&srrから物理Tabを8条件観測、同handle terminal1（最後のTabの期待だけescapeのbackslashを忘れた）。取得全8のbytes/mode/getcmdpos・画面/cursor・raw/source/exit/TTYを保持し、既存escape規則で全8を照合。FFと80は原1byteのまま<ff>/<80>、C0AFは原2byteのまま/、literalÿはC3BF/1cell、混在も区別。invalidFF+結合文字の画面には結合文字の反復があり、完全なframe一致は未検証として分離する。全8のprocessはexit0/TTY復元/元file不変。CtrlC一括送信は再試行せず、既存mapping_referenceのEsc/端末応答列を使ってからqaを送った。
+- register用26262は同handle terminal0。物理CtrlRの同8payloadはFF→C3BF、80→C280、C0AF→2F、mixed/validUnicode/結合文字/Tabの期待を全保持して一致。補完のbyte保持とregister貼付けの文字値変換を別契約として設計した。初回観測missを隠していない。
+- CoreにByteTextの範囲置換/挿入/切詰めを追加し、command行/候補巡回/履歴prefix/colonとそのrollback所有をByteTextへ移した。既存str getterは観測として維持しByteText getter/execute_text入口を追加。handler既定値はrawを黙って通常strへ落とさず拒否するため、rv-ex raw値補完guardは維持する。typed UTF8は従来executeへ委譲。CtrlRはbuffer_textから文字値へ変換して由来を意図的に外す。Viewも明示ByteText snapshotを使い、rawFF/<ff>とliteralÿを区別する。
+- 新Core1/Engine6/View1は原byteと同じproxy文字の区別、編集/候補巡回/cancel履歴/handlerとcolon、CtrlR変換、C0AF全体の削除と不正byte後の結合文字の別削除、Nativeの7安定画面/cursor・元byteを検証。初回API-red、alias削除redでC0だけ残った失敗を保存。全新8成功。これから標準8gate/予測2139Rustと最新8runtimeで旧302状態/184PTY/保護24/marker7を回帰検証する。新規人待ち/判断見直し/外部送信なし、全goal active/PARTIAL。
+
+### command行byte由来の最終検証
+
+- 7780は同handle terminal0で標準8gate/2139Rust・失敗0/ignore0。direct_saveの元3testは19.95秒で成功したが、過去5秒timeoutの原因を確定した証拠ではない。全8build後、final-source967ファイル/8runtimeコピーSHA/mode、全helper/Bigおよびcanonical NormalのSHA/mode、予測を固定した。比較中の再監査でも製品source/helper/Native/runtimeの変化は0。docsだけを更新した。
+- 71674/12940/78431/87060はすべて同handle terminal0。最新同一8runtimeで元302全観測状態・184PTY・独立保護24/marker7を成功。追加の履歴36・折返し30・SIGWINCH resize7・完了済みcommand表示保持7も元入力/期待/比較field/deadlineを維持して全成功。合計302状態・264端末条件（247frame対+実childTTY/save17）、保護24/marker7。最新clone全CI・任意codecや全通知順の通過へ一般化しない。追加4scriptは既存CI登録済みであることも確認した。
+- 新Core1/Engine6/View1は全8成功。原FFとliteralÿの区別、spliceでの由来位置移動、typed候補巡回と元prefix、途中編集、cancelされた2種類の履歴、handler/colonへの元byte引渡し、register文字値変換、原C0AF全体とinvalid byte後の結合文字の別削除を検証。既存str getterは観測に残し、ViewはByteText getterからsnapshotを作る。Native参照16は補完8/Register8の別契約であり、全状態をRootと比較した16件という意味ではない。Nativeの単独FF/80・literalÿ・混在・FE/FF・C0AF・引用Tabの7安定画面/cursorを新Viewへ固定した。
+- 最初の監査25877はcaptured rawとfinally保存の終了後rawを同じphaseとして比較し16件だけ失敗。全16でcapturedがfinalの完全な接頭部であり、後ろがquit/端末復元の列であるとbyte数/末尾を保存して特定した。first-audit.py/json/logとaudit-raw-phase-diagnosis.jsonを保持し、製品/実比較script/元条件は変えずphase間の接頭部不変条件で監査。41126は同handle terminal0、9776項目/errors=[]。全source snapshot/gate/current source・8runtime SHA/mode・全helper/Native・元Native state/画面/cursor/独立file/exit/TTY・新旧全exit・先行API/alias red・予測miss/全失敗を確認した。
+- 元計画のregister byte保持仮説は先行Nativeで反証されたため、code作成前に棄却した。初回の終了CtrlC+qa一括送信の10秒timeout/例外前raw未保存、二度目のescape backslashを忘れたTab期待失敗も記録を残し、比較や入力を通すために縮小していない。後続はfinally raw保存と既存Esc端末応答列を使い、同一10秒期限で正常終了を確認した。
+- rv-ex引数/全継続のbyte由来保持、raw値候補有効化は次の未完了項目。Invalid byte直後の結合文字のframe（Nativeで反復を観測）、他非正規/非スカラー列、検索/rawマクロ/literal CtrlR等の全入力由来も未完了。code marker3件はraw引数/継続・候補guard・結合文字frameというこれらの残件へ対応する。CoreへI/O/依存方向の変更はない。design/decisions/checklistへ保存形式と貼付けの契約差を反映し、option値補完全体とM3親は閉じていない。新規人待ち/判断見直し/外部送信なし。コミット前にidentity/有効hook・署名設定とconfig/hooks SHA/modeを確認する。

@@ -144,7 +144,7 @@ impl Editor {
             ':' => (
                 self.last_command.as_ref().map(|command| {
                     let mut keys = vec![Key::Char(':')];
-                    keys.extend(decode(&command.clone().into(), &Default::default()));
+                    keys.extend(decode(command, &Default::default()));
                     keys.push(Key::Enter);
                     keys
                 }),

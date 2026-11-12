@@ -1281,6 +1281,16 @@ Nativeのset_context_in_set_cmdと同じく、補完対象を未引用の半角s
 
 これはoption値補完全体の完了ではない。候補とcommand行のStringでは無効UTF-8の由来を保持できないため、該当値を損失変換して挿入しない。byte由来を保持する入力/履歴/実行への接続、termcode・特殊キー値、既存型付き定義にないoptionとfile option、ファイル名候補・一般wildmodeは未完了として残す。
 
+### command行のbyte由来
+
+Coreはcommand行、補完候補と元prefix、command履歴、colon registerとそのrollback用の所有をByteTextで保持する。置換/挿入/切詰めは原byteの位置を移し、同じproxy文字を持つliteral Unicodeとは区別する。旧command_line()のstrは格納表現の観測用で、原byteの受渡しにはcommand_line_text()/execute_ex_text()/ExHandler::execute_textを使う。strから呼ぶ既存execute_exは通常のUTF-8として接続する。
+
+表示はraw FF/80を<ff>/<80>、literalÿを通常文字、原C0AFを/として区別する。完全な原UTF8形は元のbyteを変えず一つの文字境界として扱い、単独不正byteには後続の結合文字を消去範囲へ含めない。invalid byte直後の結合文字の完全なframe一致、他の非正規/非スカラー形の網羅は残件である。
+
+Nativeの通常CtrlR貼付けはbyte列の複製とは異なる。単独FFを文字値255のUTF-8へ、原C0AFを文字値/へ変換してcommand行へ入れるため、register本文は変更せずbuffer_textの文字値を通常文字列として挿入する。Tabによる&srr現在値補完は原byteを保持するという別の規則を維持する。CtrlR CtrlR等のliteral貼付けや全入力由来は未検証である。
+
+ExHandlerの既定execute_textはrawを通常strへ黙って落とさず未対応として拒否する。rv-exの引数/全継続がbyte由来を保持するまでは、製品のraw現在値補完を有効にしない。byte候補・編集・履歴・handler受渡しの基盤が通っても、raw Ex実行やoption値補完整体の通過とは扱わない。
+
 ### 範囲writeから外部shellへの報告所有
 
 write後のbar継続がRunShellを返す場合、範囲の出力所有をshellの要求IDへ移す。成功writeのkept再表示をそこで確定せず、shell echoと終了statusを同じ診断byte列へ残す。完了済み/別要求/重複通知は追記しない。明示Interruptは取消済みrangeの出力所有だけを解放し、発行済み保存やshell結果の管理そのものを破棄しない。この通知契約の検証と実OS I/O中のNative取消は区別する。

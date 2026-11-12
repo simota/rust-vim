@@ -133,7 +133,7 @@ fn enabled(editor: &Editor, name: &str) -> bool {
 }
 fn input(editor: &Editor) -> Option<(&str, crate::search::SearchInput)> {
     (enabled(editor, "incsearch") && !editor.input_silent).then_some(())?;
-    let raw = editor.command_line.as_deref()?;
+    let raw = editor.command_line()?;
     let input = editor.search_input?;
     (!raw.is_empty() || input.preview_started).then_some((raw, input))
 }

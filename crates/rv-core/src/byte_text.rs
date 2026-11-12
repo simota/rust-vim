@@ -143,6 +143,30 @@ impl From<&str> for ByteText {
 }
 
 impl ByteText {
+    pub fn replace_range(&mut self, range: Range<usize>, text: &Self) {
+        let mut raw: BTreeSet<_> = self.raw.range(..range.start).copied().collect();
+        raw.extend(text.raw.iter().map(|at| range.start + at));
+        raw.extend(
+            self.raw
+                .range(range.end..)
+                .map(|at| range.start + text.len() + (at - range.end)),
+        );
+        self.utf8.replace_range(range, text.as_str());
+        self.raw = raw;
+    }
+    pub fn insert_text(&mut self, at: usize, text: &Self) {
+        self.replace_range(at..at, text);
+    }
+    pub fn insert(&mut self, at: usize, character: char) {
+        self.insert_text(at, &Self::from(character.to_string()));
+    }
+    pub fn insert_str(&mut self, at: usize, text: &str) {
+        self.insert_text(at, &Self::from(text));
+    }
+    pub fn truncate(&mut self, at: usize) {
+        self.utf8.truncate(at);
+        self.raw.retain(|at| *at < self.utf8.len());
+    }
     pub fn push(&mut self, c: char) {
         self.utf8.push(c);
     }

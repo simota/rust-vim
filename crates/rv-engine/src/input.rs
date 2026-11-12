@@ -1,5 +1,39 @@
 use crate::{Command, Editor, Effect, Key, Mode, Parse};
 use unicode_segmentation::UnicodeSegmentation;
+fn command_boundaries(text: &rv_core::ByteText) -> Vec<usize> {
+    if !text.has_raw_bytes() {
+        return text
+            .as_str()
+            .grapheme_indices(true)
+            .map(|(at, _)| at)
+            .collect();
+    }
+    let mut boundaries = Vec::new();
+    let mut at = 0;
+    while at < text.len() {
+        boundaries.push(at);
+        if let Some((_, length)) = text.raw_utf8_at(at) {
+            at += length;
+            while at < text.len() && text.raw_byte_at(at).is_none() {
+                let c = text.as_str()[at..].chars().next().unwrap();
+                if !rv_core::is_composing(c) {
+                    break;
+                }
+                at += c.len_utf8();
+            }
+        } else if text.raw_byte_at(at).is_some() {
+            at += text.as_str()[at..].chars().next().unwrap().len_utf8();
+        } else {
+            let rest = &text.as_str()[at..];
+            let end = rest
+                .char_indices()
+                .find(|(offset, _)| text.raw_byte_at(at + offset).is_some())
+                .map_or(rest.len(), |(offset, _)| offset);
+            at += rest[..end].graphemes(true).next().unwrap().len();
+        }
+    }
+    boundaries
+}
 const INPUT_QUANTUM: usize = 256;
 const CLEAN_INTERRUPT_HINT: &str = "Type  :qa  and press <Enter> to exit Vim";
 const MODIFIED_INTERRUPT_HINT: &str =
@@ -649,7 +683,7 @@ impl Editor {
             {
                 let text = crate::RegisterName::new(c)
                     .and_then(|name| self.register(name))
-                    .map(|r| r.text.as_str().to_owned());
+                    .map(|r| r.text.buffer_text().into_owned());
                 if let Some(text) = text {
                     let command = self.command_line.as_mut().expect("register input");
                     let start = self
@@ -688,7 +722,7 @@ impl Editor {
             key
         };
         let literal_tab = key == Key::Char('\t')
-            && self.command_line.as_deref().is_some_and(|command| {
+            && self.command_line().is_some_and(|command| {
                 self.current_input
                     .is_some_and(|input| input.source != KeySource::Typed)
                     || (command.ends_with('\\')
@@ -755,18 +789,16 @@ impl Editor {
                     cursor_changed = true;
                 }
                 Key::Left => {
-                    command_cursor = command
-                        .grapheme_indices(true)
-                        .map(|(byte, _)| byte)
+                    command_cursor = command_boundaries(command)
+                        .into_iter()
                         .take_while(|&byte| byte < command_cursor)
                         .last()
                         .unwrap_or(0);
                     cursor_changed = true;
                 }
                 Key::Right => {
-                    command_cursor = command
-                        .grapheme_indices(true)
-                        .map(|(byte, _)| byte)
+                    command_cursor = command_boundaries(command)
+                        .into_iter()
                         .find(|&byte| byte > command_cursor)
                         .unwrap_or(command.len());
                     cursor_changed = true;
@@ -785,11 +817,13 @@ impl Editor {
                     self.complete_command_line_echo();
                     let command = self.command_line.take().expect("command line");
                     if let Some(input) = self.search_input.take() {
-                        self.complete_search_input(&command, input);
+                        self.complete_search_input(command.as_str(), input);
                         self.finish_wrapped_command_line(scroll);
                         return Vec::new();
                     }
-                    let effects = self.execute_ex(command.trim_start_matches([' ', '\t']));
+                    let start =
+                        command.len() - command.as_str().trim_start_matches([' ', '\t']).len();
+                    let effects = self.execute_ex_text(&command.slice(start..command.len()));
                     self.finish_wrapped_command_line(scroll);
                     if !command.is_empty()
                         && self.command_line_typed
@@ -808,21 +842,20 @@ impl Editor {
                         self.search_input = None;
                         self.pending_change = None;
                     } else if self.command_line_cursor.is_none() {
-                        let start = command
-                            .grapheme_indices(true)
+                        let start = command_boundaries(command)
+                            .into_iter()
                             .next_back()
-                            .map_or(0, |(byte, _)| byte);
+                            .unwrap_or(0);
                         command.truncate(start);
                         command_cursor = command.len();
                         echo_redraw = true;
                     } else if command_cursor > 0 {
-                        let start = command
-                            .grapheme_indices(true)
-                            .map(|(byte, _)| byte)
+                        let start = command_boundaries(command)
+                            .into_iter()
                             .take_while(|&byte| byte < command_cursor)
                             .last()
                             .unwrap_or(0);
-                        command.replace_range(start..command_cursor, "");
+                        command.replace_range(start..command_cursor, &"".into());
                         command_cursor = start;
                         echo_redraw = true;
                     }
@@ -1009,7 +1042,7 @@ impl Editor {
                     preview_started: false,
                 });
                 self.command_line_cursor = None;
-                self.command_line = Some(String::new());
+                self.command_line = Some("".into());
                 self.begin_command_history();
                 self.start_command_line_echo();
                 self.command_line_typed = false;

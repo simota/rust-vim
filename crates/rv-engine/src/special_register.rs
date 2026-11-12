@@ -92,7 +92,7 @@ impl Editor {
     pub(super) fn special_register(&self, name: char) -> Option<Register> {
         let text = match name {
             '.' => insert_register_text(self.last_insert.as_ref()?),
-            ':' => self.last_command.clone()?.into(),
+            ':' => self.last_command.clone()?,
             '/' => self.search_pattern.clone()?,
             '%' | '#' => self
                 .ex_filename(name)?

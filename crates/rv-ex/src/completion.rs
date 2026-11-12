@@ -24,7 +24,7 @@ fn commands(
         matches: include_str!("completion/commands.txt")
             .lines()
             .filter(|name| starts_with(name, prefix, ignorecase))
-            .map(str::to_owned)
+            .map(Into::into)
             .collect(),
     }
 }
@@ -98,7 +98,7 @@ fn setting_value(
                 .unwrap_or(bytes.len())
                 .min(4095);
             let Ok(value) = std::str::from_utf8(&bytes[..end]) else {
-                // #TODO(agent): UNVERIFIED raw option bytes need a byte-preserving command line.
+                // #TODO(agent): UNVERIFIED raw Ex arguments and continuations must preserve candidate bytes.
                 return CommandLineCompletion::Unavailable;
             };
             let mut candidate = String::new();
@@ -114,7 +114,7 @@ fn setting_value(
     };
     CommandLineCompletion::Matches {
         start: start + word.len(),
-        matches: vec![candidate],
+        matches: vec![candidate.into()],
     }
 }
 fn settings(
@@ -167,7 +167,7 @@ fn settings(
                 ((!boolean || is_bool)
                     && (starts_with(name, prefix, ignorecase)
                         || (!short.is_empty() && starts_with(short, prefix, ignorecase))))
-                .then(|| name.to_owned())
+                .then(|| name.into())
             })
             .collect(),
     }

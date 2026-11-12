@@ -504,7 +504,7 @@ pub struct Editor {
     insert_recording: Option<Vec<Key>>,
     insert_arrow_used: bool,
     generated_insert_run: bool,
-    last_command: Option<String>,
+    last_command: Option<rv_core::ByteText>,
     preserve_ex_command_register: bool,
     clock: isize,
     history_output: Option<HistoryOutput>,
@@ -534,7 +534,7 @@ pub struct Editor {
     registers: register::Registers,
     cols: u16,
     rows: u16,
-    command_line: Option<String>,
+    command_line: Option<rv_core::ByteText>,
     command_line_cursor: Option<usize>,
     command_history: command_history::History,
     command_line_typed: bool,
@@ -784,7 +784,10 @@ impl Editor {
         }
     }
     pub fn command_line(&self) -> Option<&str> {
-        self.command_line.as_deref()
+        self.command_line.as_ref().map(rv_core::ByteText::as_str)
+    }
+    pub fn command_line_text(&self) -> Option<&rv_core::ByteText> {
+        self.command_line.as_ref()
     }
 
     pub fn handle(&mut self, event: Event) -> Vec<Effect> {

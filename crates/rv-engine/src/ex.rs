@@ -71,7 +71,7 @@ pub(super) struct PendingEx {
     filename_source: Option<std::path::PathBuf>,
     resolved: Vec<std::path::PathBuf>,
     warning: Option<PendingWarning>,
-    pub(super) previous_command: Option<String>,
+    pub(super) previous_command: Option<rv_core::ByteText>,
 }
 
 impl PendingEx {
@@ -93,6 +93,18 @@ pub trait ExHandler {
         true
     }
     fn execute(&self, editor: &mut Editor, command: &str) -> Result<Vec<Effect>, String>;
+    fn execute_text(
+        &self,
+        editor: &mut Editor,
+        command: &rv_core::ByteText,
+    ) -> Result<Vec<Effect>, String> {
+        if command.has_raw_bytes() {
+            // #TODO(agent): UNVERIFIED rv-ex arguments and continuations need byte provenance.
+            return Err("原バイトを含むExコマンドの実行は未対応です".into());
+        }
+        self.execute(editor, command.as_str())
+    }
+
     fn resume_range(
         &self,
         editor: &mut Editor,
@@ -247,6 +259,9 @@ impl Editor {
     }
 
     pub fn execute_ex(&mut self, command: &str) -> Vec<Effect> {
+        self.execute_ex_text(&command.into())
+    }
+    pub fn execute_ex_text(&mut self, command: &rv_core::ByteText) -> Vec<Effect> {
         self.sync_undo_time();
         self.preserve_ex_command_register = false;
         if self.pending_ex.is_some()
@@ -275,7 +290,7 @@ impl Editor {
         }
         let mut effects = if let Some(handler) = self.ex_handler.clone() {
             // take()では、再入したExから同じハンドラーを呼べなくなる。
-            match handler.execute(self, command) {
+            match handler.execute_text(self, command) {
                 Ok(effects) => effects,
                 Err(message) => {
                     self.fail_global();
@@ -285,7 +300,12 @@ impl Editor {
                 }
             }
         } else {
-            let effects = self.file_command(command);
+            let effects = if command.has_raw_bytes() {
+                self.message = Some("原バイトを含むExコマンドの実行は未対応です".into());
+                Vec::new()
+            } else {
+                self.file_command(command.as_str())
+            };
             if effects.is_empty() && self.message.is_some() {
                 self.flush_generated_input();
             }

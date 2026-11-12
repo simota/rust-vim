@@ -25,7 +25,7 @@ struct PendingFilterPreparation {
     effect: Box<Effect>,
     input: Option<crate::QueuedKey>,
     silent: bool,
-    previous_command: Option<String>,
+    previous_command: Option<rv_core::ByteText>,
 }
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct FilterPreparationError {
