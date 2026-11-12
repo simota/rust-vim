@@ -231,6 +231,7 @@ python3 scripts/differential-ex-transfer.py
 python3 scripts/differential-ex-normal.py
 python3 scripts/differential-global.py
 python3 scripts/differential-mapping.py
+python3 scripts/differential-select-mapping.py
 python3 scripts/differential-special-key-mapping.py
 python3 scripts/differential-character-modifiers.py
 python3 scripts/differential-mapping-key-lexer.py

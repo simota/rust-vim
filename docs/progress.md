@@ -2,7 +2,7 @@
 
 ## 現在
 
-外部shellの長出力ACKを検証・恒久化（基点3ebad39）: 元短出力18を先頭に保ちseq60行18を加えた36条件の全frame/cursor・独立保存/TTYが一致。旧ACK16/shell17と実argv17、参照preflightも成功。標準8gate/2009Rust・失敗0/ignore0、69PTY条件、audit2173/errors=[]。全process terminal回収済み、Rust/Cargoと6実行物は基点から不変。子の長出力だけを理由とする内部scrollback追加はNativeで裏付けられないため不要と判断した。全goalはactive/PARTIAL、巨大数値28差・Native UB10、M3-M5/最新clone全CI/性能/fuzzは未達。証跡/tmp/rust-vim-shell-long-3ebad39/final。
+Select所属データのEx更新を実装・検証（基点7532d91）: smap/snoremap/sunmap/smapclearと最小省略を既存mode/scope処理へ接続した。Select編集UIは追加しない。新36の原全差を修正し、旧mapping591全状態/元byteとPTY47の保存/復元が一致。最終標準8gate/2012Rust・失敗0/ignore0、audit1960/errors=[]。全process terminal回収済み、全goalはactive/PARTIAL。M3-M5、巨大数値28差・Native UB10、最新clone全CI/性能/fuzzは未達。証跡/tmp/rust-vim-select-map-7532d91/final。
 
 確認終了後の仮想行末とCtrl-C診断を修正・検証（基点f4de1a9）: 上流3995の元480状態は全件一致し、終了cursor14/undo前位置10の元24差を修正した。新Main4の終了直後/後続query全frame/cursor・独立保存/TTYと、既存145の質問到達/保存/TTY・W10 30の元phase比較が成功。最終標準8gate/2002Rust/失敗0/ignore0、audit954項目/errors=[]。全processはterminal回収済み。Native UB10は上流でも非決定的かつASan範囲外read、112診断の28差とM3-M5/最新clone全CI/性能/fuzzは未達。全goal active/PARTIAL。証跡/tmp/rust-vim-confirm-canonical-f4de1a9/final。
 
@@ -6147,3 +6147,16 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 
 - 61207/6335/38947は全て同handle terminal0。新36/旧ACK16は元の全final/partial frame/cursor・独立保存/exit0/TTYが一致。旧shell17は元の子TTY/input/終了別診断/保存/復元assertを保ち、実argv17も全byte/cwdが一致した。preflightは上流patch範囲/4保存対照を成功し、Native SHA不変を確認した。
 - final/auditは2173照合/errors=[]。元短18のname/config/keys/suffix/expectedとlong probe18の全入力属性を最終36へ直接照合し、元18を削除/弱化していない。全source/observerと6runtimeの前後SHAが一致し、全Rust/Cargoと6runtimeは基点beforeからも不変だった。比較/期限を変えず全終了を回収し、sh -n/git diff --checkも成功した。今回の成果は実装追加ではなく、未検証だった長出力ACKのNative実測・永久回帰と不要な内部scrollback仮説の訂正である。親:!/M3と全goalは開いたまま、新規人待ち/見直し依頼なし。次は残るM3の具体的な未実装経路を選ぶ。
+
+### Select所属データのEx更新（基点7532d91）
+
+- 前turnは7532d91の長shell検証/恒久化・2009Rust/69PTY/2173監査を完了したprogress。開始時worktree clean/全process terminalを確認した。問いは「Select所属を保持するmappingデータをExから個別に変更できるか」。design.md:257はSelect UIへ遷移せず所属データだけを保持する方針であり、Ex command表/modesに4コマンドがないと確認した。固定Vimのex_cmds.h/runtime doc indexから最小省略smap/snor/sunm/smapcを採った。
+- 新mapping-state-driverはExHandler実入口を呼び、ASCII fixtureの6mode有効定義/remap/script/buffer優先とerrorの有無を返す。Nativeのmapargを同じ属性で採取する新36は原redで全36差・全rowを保存した。Select更新・削除/clear・unique/forceの新Rust3も元実装でexit101。既存mapping591のfieldや入力は変更しない。before source/6runtimeと新driver/observer/Native SHA、予測を/tmp/rust-vim-select-map-7532d91へ保持する。
+- 実装はcommand表4行とmodesのSelect1分岐。既存のscope/unique/remap/clearを共有し、Select編集UIは追加しない。元parser testへ4省略を追加し、parser/既存mapping/新3は成功。1566は同handle terminal0、新36の6mode全状態/error属性が全一致した。CIへ新36を登録し、最終標準8gate/旧591/PTY47/監査/commitはこの後行う。
+
+- 最終77356は同handle terminal0、8gate/2012Rust/失敗0/ignore0。全build終了後にsource/6runtimeをcopy2/SHA保存し、新mapping-state-driverも7本目としてmodeを保って保存/ハッシュ固定した。全Python observer/helper・上流Nativeと予測を固定して43461（参照/新36）、45089（旧591全状態/元byte）、8148（旧47実端末）を開始した。観測中source/runtime/observerを編集・rebuildしない。
+
+- 43461/8148は同handle terminal0。新36は元の六mode/属性/error全比較が一致し、参照の上流patch範囲/4保存対照も成功した。旧PTY47も元の保存byte/TTY復元契約で全件成功。45089は400/591時点で不一致0のliveであり、全591成功とはまだ扱わない。
+
+- 45089も同handle terminal0、元591の全state・元file・補助fileが一致した。最終audit1960照合/errors=[]。source・7実行物・全Python observer/helper・Native SHAの不変、新36のinputとNative結果が原red全36と同一で元差が全修正されたこと、元591/PTY47の旧script/helperがHEADと同byteであることを直接確認した。47対は保存/TTY復元の元契約であり、frame全比較とは呼ばない。sh -n/git diff --checkも成功。
+- 完了にするのはSelect所属データ4コマンドの子項目だけで、:set/map全体・Select編集UI・M3や全goalの達成へ読み替えない。新規人待ち/見直し依頼なし。次はM3の残る設定/置換/ファイル経路を進める。

@@ -114,3 +114,5 @@ Visual開始時のcommand-line再描画世代は固定Vim 8.2.3995のsrc/normal.
 global printのcommand行/先頭非空白は固定Vim 8.2.3995のsrc/ex_docmd.c（ex_print/save_current_state/restore_current_state）とsrc/edit.c（beginline）、globalの表示はsrc/ex_cmds.c（global_exe）を参照した。確認終了位置をclampした先の観測はUbuntu修正版に固有だったため撤回した。上流3995のex_substituteと独立timerを参照して仮想EOLを保持し、中断診断はRustの既存本文cursor報告APIへ渡す。元ライセンスはlicenses/Vim.txtへ保持する。
 
 more/nomoreのACK分類・出力停止は固定Vim 8.2.3995のsrc/message.c（wait_return/do_more_prompt、p_more）とoption既定値のsrc/optiondefs.hを参照してRustの既存HistoryOutputへ適応した。Normal行削除の件数報告は既存global用formatterを共有する。元ライセンスはlicenses/Vim.txtへ保持する。
+
+Select所属データの4 Exコマンドと最小省略は、固定Vim 8.2.3995のsrc/ex_cmds.hとruntime/doc/index.txtを参照した。既存mapping mode/scope処理を用い、元ライセンスはlicenses/Vim.txtへ保持する。

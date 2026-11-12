@@ -2000,3 +2000,7 @@ ACKだけを変更する案はnomoreでも通常出力がMoreで停止するた�
 ### 外部子プロセスの長出力とscrollback
 
 固定Vimのcall_shellは子のstdioを端末へ渡し、復帰後にmessage位置を最終行へ置く。子が出した行数を内部HistoryOutput相当の履歴へ捕捉する契約ではない。seq 1 60のmore/nomore・typed/map/noremap・b/k/Upの18条件は、従来のACK分類のまま全frame/cursor・保存/TTYが一致した。従って長い出力だけを理由とする新しい子stdout捕捉/内部scrollbackは追加しない。元18を保持した短/長36条件で再検証する。任意の外部コマンドや全入力/terminalの保証へ一般化せず、Native実測の反例があれば再調査する。
+
+### Select所属データ用のExコマンド
+
+設計の既存方針（Select編集UIへは遷移せず所属データを保持）を保ち、smap/snoremap/sunmap/smapclearを通常のmode別mapping実行へ接続する。専用storeやUI modeは追加しない。省略は固定上流indexのsmap/snor/sunm/smapcを使い、smagic/snomagic等の省略と衝突しない。観測はASCII fixtureの6mode有効定義・buffer優先・remap/script・errorをmapargと照合し、既存全state/PTYは別の契約で再検証する。

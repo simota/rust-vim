@@ -265,6 +265,7 @@
 - [x] 編集: `:g`, `:v` (2パス実行、一時行印の追従、全体で1回のundo。確認付き置換のTyped回答による行ごとの同期はNativeの例外。再帰/Normal/I/O待ち/割込を969全状態で検証し、126ptyと原byte小文字化128実保存も通過)
 - [x] 編集: `:normal` (全体で1回のundo。範囲/回数付きInsert/マクロ/I/O待ち/割込を入力キューで処理し、1,288全状態と115ptyで検証。remap属性のマッピング接続はマッピング項目で検証)
 - [ ] 設定: `:set`, `:map` 系
+- [x] Select所属データのsmap/snoremap/sunmap/smapclear（最小省略smap/snor/sunm/smapc、Visual所属を保持する設定/削除/clear、buffer/global優先・unique/force・remap/scriptを新36 Nativeデータ状態と新Rust3で検証。旧mapping591全状態/元byte・PTY47保存/復元、2012Rust/標準8gate・audit1960が成功。Select編集UIは設計どおり追加せず、map照会表示・set/map全体は未完了）
 - [x] More/末尾ACKの矢印・Pageキー（pending/完了のUp/Down/PageUp/PageDown新8条件の全画面差を修正。Core先行red2から2009Rust/標準8gate、readonly長nomore read5を追加し元15を保った20、旧resize26/range21/global print3/read paging34の計112実端末条件・audit1886が成功。任意のreadonly混在/全resize・外部scrollbackと:set/:!全体は未完了）
 - [x] more/nomoreのglobal設定と出力・ACK（新Rust5を含む2007件/標準8gate、新ACK18とnomore出力15の全phase/保存/TTY、旧ACK16/read15/global print3/range21/resize26、typed322/scoped42/global969が成功。&viはfalse、&/&vimはtrue。通常操作の前に既存ContinueInput境界でviewportを準備する。長いreadonly混在・全resize・外部scrollback・compatible全体と:set/:!全体は未完了）
 - [x] 完成termcode候補と短いraw mappingの再比較（長い不一致prefixとの比較をCore先行redから修正。1960Rust/全8gate、short/長短prefix/local/global/nowait/Unicodeの新10実Main対と旧raw7/文字12/幅4、mapping591が成功。部分到着時のraw優先・Pending候補と生成termcodeは未完了）

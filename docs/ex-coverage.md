@@ -108,3 +108,5 @@ more/nomore: pty-more-ack.pyの18条件はtyped/map/noremapとb/k/Upの全画面
 Moreナビゲーション: pty-more-navigation.pyはpending/完了ACK×Up/Down/PageUp/PageDownの8条件を比較し、元のfollowing差8件を修正した。pty-nomore-output.pyは元15条件を保持してreadonly30回read×応答5を加えた20条件。全phase・保存/元file・終了/TTYが一致しCIへ登録した。
 
 外部長出力ACK: pty-more-ack.pyは元18入力を先頭に保持し、seq 1 60の長出力18を追加した36条件。more/nomore×typed/map/noremap×b/k/Upの全partial/final frame・独立保存/TTYが一致する。基点3ebad39のRust/Cargoと6runtimeは不変で、旧ACK16/shell17・実argv17も再検証した。69PTY条件のうちshell17は元のTTY/保存/診断契約であり、全frame比較52条件とは区別する。
+
+Select所属データのEx更新: differential-select-mapping.pyは4コマンド×global/buffer×3変種の24に省略4・優先/拒否/clear/script8を加え36入力。各コマンド6以上で、mapargの6mode有効定義・rhs/remap/script/buffer・error有無を比較する。新mapping-state-driverはASCII fixture専用であり、Select編集UIや全画面の証拠ではない。原36差を修正後に全件一致、旧mapping591全状態/元byte・PTY47保存/TTY復元も成功した。

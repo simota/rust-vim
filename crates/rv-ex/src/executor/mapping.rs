@@ -21,6 +21,7 @@ fn modes(name: &str, force: bool) -> Result<Vec<MappingMode>, String> {
     Ok(vec![match name.as_bytes()[0] {
         b'n' => Normal,
         b'x' => Visual,
+        b's' => Select,
         b'o' => Operator,
         b'i' => Insert,
         b'c' => Command,
