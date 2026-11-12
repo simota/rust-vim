@@ -594,7 +594,11 @@ impl Editor {
                     loaded.text.split('\n').count()
                 };
                 let startup = pending.read_undo.is_some() || pending.startup_read_done.is_some();
-                let startup_report = startup.then(|| {
+                let ordinary = after == self.buffers[pending.buffer].line_count()
+                    && !self.global_read_report_active()
+                    && self.readonly_read_report.is_none()
+                    && self.wrapped_file_read_scroll == 0;
+                let file_report = (startup || ordinary).then(|| {
                     let mut flags = String::new();
                     if self.readonly() {
                         flags.push_str("[readonly]");
@@ -724,7 +728,7 @@ impl Editor {
                     .as_ref()
                     .and_then(|done| done.warning.clone());
                 if self.message.is_none()
-                    && let Some(report) = startup_report
+                    && let Some(report) = file_report
                 {
                     self.show_file_read_report(report);
                 }

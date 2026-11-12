@@ -2,6 +2,8 @@
 
 ## 現在
 
+通常readの末尾追加報告を実装・検証（基点b9535eb）: 新Engine2で末尾保持/途中非保持を検証。新Main5の現在/先頭/末尾/複合番地/有効++が全7field/独立保存byte一致。旧read87状態・Main62/edit15/range21/resize26/globalread15を含む144PTY、標準8gate/2056Rust・失敗0/ignore0、audit6976/errors=[]。初案の報告readiness timeoutと途中挿入3回帰、元filter1表示差は失敗のまま保持し、成功へ集計しない。source/8runtime/observer/Native SHA不変、全process terminal回収済み。全goal active/PARTIAL。次は行数変化だけでfooterを消すView filter経路を回帰化・修正。M3-M5/巨大数値28差/Native UB10/最新clone全CI/性能/fuzz未達。証跡/tmp/rust-vim-file-report-b9535eb/final2。
+
 通常file/filterの番地評価を実装・検証（基点df814ae）: 元1198を保つ1510で全出力byte・43register/71mark/options/cursor/text/元file一致。通常/有効++の先行lookupと診断、非同期read/filterの数値範囲保持を新Ex3で検証。標準8gate/2054Rust・失敗0/ignore0、旧群を含む9513比較/旧150PTYが成功、audit21493/errors=[]。追加成功PTY3は1成功/2既存表示差（保存/cursor一致）、変更前binaryでも同7項目再現し失敗のまま保持。全source/8runtime/observer/Native SHA不変、全process terminal回収済み。全goal active/PARTIAL、次は通常read報告/filter command表示の保持。M3-M5/巨大数値28差/Native UB10/最新clone全CI/性能/fuzz未達。証跡/tmp/rust-vim-file-range-df814ae/final。
 
 bangなしNoRangeと++失敗前の番地評価を実装・検証（基点e263877）: 元435を保つ1198で全出力byte・43register/71mark/options/cursor/text/元fileが一致。NoRange 50形、E481/E16/E20/E486/E474優先、全番地評価とsemicolon、先行query/一時設定未適用を新Ex4で回帰化。元54+新8のMain62と旧88の150PTY、2051Rust/標準8gate・失敗0/ignore0、旧群を含む9201比較（補足元8も成功）、audit16916/errors=[]。source/8runtime/observer/Native SHA不変、全process terminal回収済み。全goal active/PARTIAL、通常file I/Oの複合番地・M3-M5/巨大数値28差・Native UB10/最新clone全CI/性能/fuzzは未達。証跡/tmp/rust-vim-command-range-e263877/final。
@@ -6367,3 +6369,18 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - 3614は同handle terminal1。変更前実行物では先頭の既知日本語errorがE486 readinessを満たさず、元timeoutのままbaseline3.logへ保持した。後続の成功2条件だけを独立観測した45674も同handle terminal1で、元read/filterの同7field/同表示差が再現した。rawとsecondsは各runをそのまま保持する。新たなrange変更に由来する表示差ではない。loading.rsでは通常read_reportがglobal/readonly/wrapped条件でしか生成されないことも読取確認した。両表示差はファイルMVPの具体的残件であり、既知差異リストや人待ちへ逃がさない。
 - 初回audit37149はterminal1/21493中2失敗。baseline比較で従来7field契約を越え、run固有pathを含むrawと壁時計secondsまで等値にした監査記述の誤りだった。audit-initial.json/logを保存し、元7fieldを全件照合する監査へ訂正。各runのraw/secondsも削除・正規化せず保持した。54889はterminal0、audit21493/errors=[]。source（docs除く）/8runtime(mode保持)/observer/helper/固定Native SHA、全旧Native oracle、元red8と全差解消、元1198、独立保存/元file/終了/TTYを照合した。全processはterminal回収済み。
 - 検証済みの通常file/filter失敗優先と非同期数値範囲保持だけを子項目として完了。成功UI2差・逆順range対話・その他の診断/長出力/resize、MVP親/M3-M5/全goalは未完了。新規人待ち/見直し依頼なし。次は保持したsuccess3/baseline2のread報告とfilter command表示を修正する。
+
+### 通常read完了時のファイル報告（基点b9535eb、作業中）
+
+- 前turnは通常file/filter番地評価を実装・検証・b9535ebへcommitしたためprogress。作業指示/progressを再読し、保持したsuccess3のread報告とfilter表示差を選んだ。通常readはloading.rsの報告生成がglobal/readonly/wrapped時だけで、通常成功では本文挿入後のmessageが空になる。新Engine1は実装前exit101。通常readも既存の形式/幅付きfile報告へ接続し、global/readonly/wrapped分岐は保持した。新Engine1は成功。
+- source/8runtime/observer/固定Native SHA・予測を/tmp/rust-vim-file-report-b9535ebへ固定。17442は同handle terminal1で元success3全件を保持し、error/readの2件は全7field一致、filterの1表示差は予測どおり残る。新read5は現在/先頭/末尾/複合番地/有効++について独立期待保存byteと全7fieldを照合する。
+- 20289は同handle terminal0、標準8gate/2055Rust・失敗0/ignore0。全build後source/8runtime(mode保持)/observer/helper/固定Native SHA・予測をfinalへ固定。47473（read5/元3/旧exread87）、44713（旧Main62/edit15）、9558（旧range21/resize26/globalread15）を観測中。観測中source/runtime/observerの変更/rebuildはしない。filter表示の経路は未修正、ファイルMVP/M3-M5/全goalはactive/PARTIAL。
+- 47473は同handle terminal1。新read5の先頭currentで、Nativeが途中挿入後に報告を消すため「1L, 7B」readinessを満たさずtimeoutとなった。元read5.py/log/予測を保持し、成功へ読み替えない。44713/9558は同handle terminal0、Main62/edit15/range21/resize26/globalread15の139PTYは初案でも一致。
+- 「通常readは常に報告保持」という初案は誤り。全5入力/全7field/期待保存byte/timeoutを保ち、挿入済み本文unusedで観測するread5-body.pyを独立作成。55281は同handle terminal1、5件すべてを採取し、current/before/configuredの途中挿入3差、last/compoundの末尾追加2一致を確認した。元Native rawと全fieldをbody5.jsonへ保持した。新middle単体回帰も初案ではexit101。
+- 通常readの報告保持を、元bufferの末尾へ追加する場合に限定した。起動/global/readonly/wrapped処理は維持。両Engine単体2は成功。恒久scripts/pty-read-file-report.pyは同5入力/同7field/独立保存byteを保持する。12623で修正版の標準8gateを実行中。最新全検証/監査/commitは未完了。
+- 修正版12623は同handle terminal0、標準8gate/2056Rust・失敗0/ignore0。全build後のsource/8runtime(mode保持)/observer/helper/固定Native SHA・予測をfinal2へ固定し、28360（恒久read5/元3/旧exread87）、49509（Main62/edit15）、41913（range21/resize26/globalread15）で最終比較を開始。28360は同handle terminal0でread5全7field/独立保存byteと旧87状態が成功。元3比較は内側exit1/既存filter1差をoriginal3.exitへ保持し、successへ集計しない。残る2handleは観測中で変更/rebuildしない。
+- filter表示差はrv-view/layout.rsのcleared_filter_messageへ切り分けた。filter_message_is_ephemeralかつ描画前後の行数が異なるだけでfooterを抑止するため、末尾の2行を1行へ置換した元反例も消去対象になる。Engine/shell.rsは完了済みechoをfilter_text_cursor_messageへ保持する既存経路を持つ。これは読取根拠であり、次の作業で失敗するView回帰とNative条件を確かめる。現時点ではfilter修正完了を主張しない。
+
+- 最終28360/49509/41913は全て同handle terminal0。新read5と旧Main62/edit15/range21/resize26/globalread15の144PTY、旧exread87全状態が全件成功。新5は初案body5の全input/Native全7fieldを保持し、独立保存byte・元file・終了0/TTY復元を照合した。元3はerror/readの2件が全7field一致、filterだけ元と同じpost/acknowledged/following差で内側exit1をoriginal3.exitへ保持。未修正filterを成功へ集計しない。
+- 98085は同handle terminal0、final2/auditは6976照合/errors=[]。before/candidate-read/final/body/final2のsource/8runtimeコピーのSHA/mode、最新source（docs除く）/8runtime/observer/helper/固定Native SHAとgate時source不変、初案unit/途中挿入unitのred・readiness timeout/3回帰の保持、元5 Native全7field/旧各corpus Native oracle、独立保存/元file/終了/TTYを監査した。全process terminal回収済み。
+- 完了は通常readの末尾追加と途中挿入における報告保持の子項目だけ。任意の形式/幅/空buffer/警告混在、filter表示・逆順range対話・その他の診断/長出力/resize、ファイルMVP/M3-M5/全goalは未完了。新規人待ち/見直し依頼なし。次は元filter-cachedの末尾置換表示とViewの行数変化抑止を検証する。
