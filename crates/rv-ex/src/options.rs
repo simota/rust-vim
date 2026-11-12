@@ -113,7 +113,7 @@ pub(super) fn execute_set(
     editor: &mut Editor,
     arguments: &str,
     remaining: &str,
-    mut messages: Vec<String>,
+    messages: &mut Vec<String>,
     command_name: &str,
 ) -> Result<Option<Vec<rv_engine::Effect>>, String> {
     let target = match command_name {
@@ -126,7 +126,7 @@ pub(super) fn execute_set(
     for (word, end) in words {
         let raw = arguments[start..end].trim_start_matches(|c: char| c.is_ascii_whitespace());
         start = end;
-        if terminal_codes::execute(editor, raw, &mut messages)? {
+        if terminal_codes::execute(editor, raw, messages)? {
             continue;
         }
         let split = word
@@ -268,7 +268,7 @@ pub(super) fn execute_set(
                         def.name,
                         std::ffi::OsString::from_vec(value),
                         continuation,
-                        messages,
+                        std::mem::take(messages),
                     )
                     .map(Some);
             }
@@ -281,7 +281,7 @@ pub(super) fn execute_set(
         )?;
     }
     if !messages.is_empty() {
-        editor.report_text_cursor_lines(messages);
+        editor.report_text_cursor_lines(messages.clone());
     }
     Ok(None)
 }

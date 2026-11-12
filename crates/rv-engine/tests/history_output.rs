@@ -451,3 +451,24 @@ fn complete_output_accepts_back_navigation_and_holds_forward_navigation() {
         );
     }
 }
+
+#[test]
+fn continued_message_rows_keep_the_initial_control_translation() {
+    struct Messages;
+    impl rv_engine::ExHandler for Messages {
+        fn execute(&self, editor: &mut Editor, _: &str) -> Result<Vec<Effect>, String> {
+            let mut lines = vec!["first".into(), "a\tb\nc".into()];
+            editor.report_text_cursor_lines(lines.clone());
+            assert!(!editor.defer_paged_ex(""));
+            lines.push("last".into());
+            editor.report_text_cursor_lines(lines);
+            Ok(Vec::new())
+        }
+    }
+    let mut editor = editor().with_ex_handler(std::rc::Rc::new(Messages));
+    input(&mut editor, ":messages\r");
+    assert_eq!(
+        editor.history_output().unwrap().raw_lines(),
+        ["first", "a\\tb", "c", "last"]
+    );
+}

@@ -103,7 +103,11 @@ impl Executor {
         input: &str,
         resolved: Vec<PathBuf>,
     ) -> Result<Vec<Effect>, String> {
-        self.execute_resolved_with_messages(editor, input, resolved, Vec::new())
+        let messages = editor
+            .history_output()
+            .filter(|output| output.retains_visible_body())
+            .map_or_else(Vec::new, |output| output.raw_lines().to_vec());
+        self.execute_resolved_with_messages(editor, input, resolved, messages)
     }
     fn execute_resolved_with_messages(
         &self,
@@ -389,7 +393,7 @@ impl Executor {
                     editor,
                     command.arguments,
                     remaining,
-                    std::mem::take(&mut messages),
+                    &mut messages,
                     name,
                 )? {
                     return Ok(effects);

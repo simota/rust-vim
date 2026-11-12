@@ -71,6 +71,22 @@ pub struct HistoryOutput {
     ambiwidth: crate::Ambiwidth,
 }
 impl HistoryOutput {
+    fn prepare_lines(lines: &[String], preserve_c1: bool) -> Vec<String> {
+        lines
+            .iter()
+            .flat_map(|line| line.split('\n'))
+            .map(|line| {
+                line.chars().fold(String::new(), |mut output, ch| {
+                    if ch.is_control() && !(preserve_c1 && matches!(ch, '\u{80}'..='\u{9f}')) {
+                        output.extend(ch.escape_default());
+                    } else {
+                        output.push(ch);
+                    }
+                    output
+                })
+            })
+            .collect()
+    }
     pub fn starts_on_blank_screen(&self) -> bool {
         self.starts_on_blank_screen
     }
@@ -459,6 +475,16 @@ impl Editor {
         {
             return;
         }
+        if let Some(output) = self
+            .history_output
+            .as_mut()
+            .filter(|o| o.retains_visible_body)
+        {
+            output.replace_raw(HistoryOutput::prepare_lines(&lines, true), self.cols);
+            self.message = None;
+            self.command_line_echo = None;
+            return;
+        }
         self.show_output_with_newlines(lines, true, true);
         if let Some(output) = self.history_output.as_mut() {
             output.retains_visible_body = true;
@@ -493,20 +519,7 @@ impl Editor {
         }
     }
     fn show_output_with_newlines(&mut self, lines: Vec<String>, print: bool, preserve_c1: bool) {
-        let lines = lines
-            .iter()
-            .flat_map(|line| line.split('\n'))
-            .map(|line| {
-                line.chars().fold(String::new(), |mut output, ch| {
-                    if ch.is_control() && !(preserve_c1 && matches!(ch, '\u{80}'..='\u{9f}')) {
-                        output.extend(ch.escape_default());
-                    } else {
-                        output.push(ch);
-                    }
-                    output
-                })
-            })
-            .collect::<Vec<_>>();
+        let lines = HistoryOutput::prepare_lines(&lines, preserve_c1);
         if lines.is_empty() {
             return;
         }

@@ -2016,3 +2016,8 @@ ACKだけを変更する案はnomoreでも通常出力がMoreで停止するた�
 - 直接execute_exで観測するmessage文字列は維持し、明示的な行列を報告するAPIを追加する。入力Exの完了時だけ複数行/幅超過をHistoryOutputへ公開する。値内容の推測やobserver専用分岐を導入しない。
 - 固定Nativeの実測とoption.cに従い、More-qでも同一setの残word更新は適用し、bar後続だけを取消す。wordごとの継続taskという初期案は反証されたため採用しない。
 - 照会出力中はオプション更新後の新本文ではなく既に見えていたcellをスクロールする。確認終了後は更新済みオプションで再描画する。numberの巻戻しではなく出力identityに紐付けた可視body保持を使い、Nativeの追加交差条件で見直す。
+
+### bar連続set照会の出力所有（9f36579以降）
+
+- 同期set間の照会配列はExecutorが保持し、環境展開が必要な場合だけstd::mem::takeで既存pending要求へ所有を移す。More継続時は可視set出力の既存raw_linesを引き継ぎ、replace_rawの既存表示済み行更新を使う。別のページャーやword taskは追加しない。
+- 初回と継続の行変換を共用する。新Engine回帰は既存のTab逃避/改行分割と継続間の同一性を証明するもので、任意制御文字表示のNative一致を証明したとは扱わない。

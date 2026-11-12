@@ -11,13 +11,15 @@ cases += [(f'width-{15+size}',['set shcf='+('x'*size)],'set shcf?') for size in 
 cases += [('nomore',['set nomore'],'set '+'sw? '*30),('c1',['set <Char-128>=CUSTOM <Char-159>=CUSTOM'],'set <Char-128>? <Char-159>?')]
 cases += [(f'wide-{size}',['set shcf='+('界'*size)],'set shcf?') for size in [32,33]]
 cases += [('two-mutate',[],'set sw? nu? nu'),('two-bar-mutate',[],'set sw? nu? | set nu')]
+cases += [('bar-two',[],'set sw? | set nu?'),('bar-three',[],'set sw? | set nu? | set ic?'),('two-then-one',[],'set sw? nu? | set ic?'),('one-then-two',[],'set sw? | set nu? ic?'),('bar-update',[],'set sw? | set nu | set sw?'),('bar-many',[],' | '.join(['set sw?']*30))]
+cases += [('bar-many-finish',[],' | '.join(['set sw?']*30)),('bar-many-tail-cancel',[],' | '.join(['set sw?']*30)+' | set nu'),('bar-many-tail-finish',[],' | '.join(['set sw?']*30)+' | set nu')]
 output=Path(os.environ.get('RV_OPTION_OUTPUT_OBSERVATIONS','target/option-output-pty.json'));rows=[]
 for name,commands,query in cases:
     prelude=b''.join((':'+command+'\r').encode() for command in commands)
     case=(name,original,prelude,(':'+query+'\r').encode(),False)
-    def ready(screen):return any('shiftwidth=' in row or 'shellcmdflag=' in row or ('CUSTOM' in row and '   ' in row) or '-- More --' in row for row in screen['rows'])
+    def ready(screen):return any('shiftwidth=' in row or 'nonumber' in row or 'noignorecase' in row or 'shellcmdflag=' in row or ('CUSTOM' in row and '   ' in row) or '-- More --' in row for row in screen['rows'])
     def finish(screen):return b'q' if '-- More --' in screen['rows'][-1] else (b'\r' if 'Press ENTER' in screen['rows'][-1] else b'')
-    following=([b'G'] if name in ['many-finish','many-bar-finish'] else [])+[finish,b'\x0c']
+    following=([b'G'] if name in ['many-finish','many-bar-finish','bar-many-finish','bar-many-tail-finish'] else [])+[finish,b'\x0c']
     native=report.observe(case,b'',True,following=following,ready=ready)
     rust=report.observe(case,b'',False,following=following,ready=ready)
     differences=[key for key in ['post','acknowledged','following','source','saved','exit','restored'] if native[key]!=rust[key]]
@@ -25,4 +27,4 @@ for name,commands,query in cases:
     expected=original
     for value in [native,rust]:assert bytes(value['source'])==original and bytes(value['saved'])==expected and value['exit']==0 and value['restored']
     print(name,differences,flush=True)
-assert len(rows)==16 and not any(row['differences'] for row in rows)
+assert len(rows)==25 and not any(row['differences'] for row in rows)

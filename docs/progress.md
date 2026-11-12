@@ -2,6 +2,8 @@
 
 ## 現在
 
+bar連続set照会の出力所有を修正・検証（基点9f36579）: 原6反例を保持する追加9と元16の計25実Main条件が全phase/cursor/独立保存/TTY一致。同期照会配列とMore継続のraw行を保持し、Gで全30行と後続設定、qでbar取消を検証。新Ex2/Engine1を含む2026Rust/標準8gate・失敗0/ignore0、旧listing90/typed322/shell70/scoped42/termcode1122の1646状態、Main25+旧15/range21/resize26/read15の102PTY、audit3155/errors=[]。source/8runtime/observer/Native SHA不変、全process terminal回収済み。全goal active/PARTIAL、M3-M5/巨大数値28差・Native UB10/最新clone全CI/性能/fuzzは未達。証跡/tmp/rust-vim-set-bars-9f36579/final。
+
 set照会の複数行/幅境界と確認待ち背景を実装・検証（基点0b1fe75）: 元7を保持する16実Main条件の全phase/cursor/独立保存/TTYが一致。More-qは同一setの更新を保持しbar後続だけ取消、Gでbar再開。number更新前の可視bodyを確認中に保持する。標準8gate/2023Rust・失敗0/ignore0、旧listing90/typed322/scoped42/termcode1122とMain15/range21/resize26/read15が成功。PTY計93、audit3080/errors=[]、source/8runtime/observer/Native SHA不変、全process terminal回収済み。全goal active/PARTIAL、M3-M5/巨大数値28差・Native UB10/最新clone全CI/性能/fuzzは未達。証跡/tmp/rust-vim-set-output-0b1fe75/final。
 
 Mapping照会の書式・順序・ページング/C1を実装・検証（基点52cd80f）: 元88を保つ90全文字列と元4/幅80/C1反例を保つ15実Main条件が一致。短行の本文cursor保持、Moreのbar取消/再開、nomore、79/80/81桁、raw/翻訳済みC1を検証した。旧Select36/mapping591/termcode1122と旧PTY47/range21/resize26も全件成功。最新標準8gate/2019Rust・失敗0/ignore0、PTY計109、audit3565/errors=[]。8runtime/observer/Native SHA不変、全process terminal回収済み。全goalはactive/PARTIAL、M3-M5/巨大数値28差・Native UB10/最新clone全CI/性能/fuzzは未達。証跡/tmp/rust-vim-mapping-list-52cd80f/final。
@@ -6202,3 +6204,18 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - 最終55172/40345/76601は同handle terminal0、新16/旧Main15、旧90/typed322/scoped42/termcode1122、旧read15が成功。58848は元range21/resize26全件成功の後、収集先の存在しないmore-resize-continuations.jsonをcopyしてterminal1。元observerは26を単一more-resize-pty.jsonへ書くため、その元26をresize26.jsonへ保全した。試験の再実行や結果生成で補っていない。read15は別handle76601で独立に完走した。
 - final/auditは3080照合/errors=[]。source（docs除く）・8runtime（mode保持）・全Python observer/helper・上流Nativeの前後SHA、原7/16の全入力と元比較7field、元2画面差の修正、旧全observerのHEAD同byteと各元比較/保存/終了/TTYを確認した。元の失敗/候補/予測/fixtureは保持する。最初の監査はNative辞書全体を異なる実行間で比較して46失敗した。差はsecondsと一時file pathを含むrawであり、監査を元observerと同じpost/acknowledged/following/source/saved/exit/restoredの全7fieldへ訂正した。原監査source/log/JSONをaudit-initialへ保持し、実行ごとのraw/secondsも削除しない。元Native/Rustの比較や期限を変更していない。
 - 今回は新Ex3/View1を含む2023Rust/標準8gate、90+322+42+1122の状態比較、Main16+旧15/range21/resize26/read15の93PTY条件を区別して集計する。sh -n/git diff --check成功。検証済みのset照会行出力の子項目だけを完了とし、連続bar照会の集約・任意Unicode/resize/silent/global/I/O混在・set/map全体/M3は未完了。新規人待ち/見直し依頼なし。次は残るM3経路を進める。
+
+### bar連続set照会（基点9f36579、作業中）
+
+- 前turnは9f36579へset照会行出力を実装・検証・commitしたためprogress。再開時worktree clean/前process terminalを確認した。次の問いは同じEx行のbarをまたぐset照会の出力所有。Executorはsetごとにmessagesをtakeして空にし、execute_setは渡された値を消費して報告するため、次のsetが前の報告を失う。
+- 初回6probeはRootがnonumberだけ表示したことでshiftwidthだけを待つreadyが期限に達し、80386 terminal1。原script/log/unexpected rawを保持し、各最終照会(nonumber/noignorecaseを含む)への到達を認識するようreadyだけを拡張した。期限や元7比較fieldは変更しない。55150は同handle terminal1で6条件全てのpost差を採取した。予測hit。証跡/tmp/rust-vim-set-bars-9f36579。
+- 新Ex2は元実装でexit101。同期set間は同じmessage配列を保持し、環境展開が必要なときだけ既存pending所有へ移す。More継続の開始時は可視set出力のraw_linesを引き継ぎ、既存replace_rawで表示済み行を保持する候補を実装中。標準8gate/最終Native/commitは未完了、全goal active/PARTIAL。
+
+- 候補22379は同handle terminal0でEx5/buildを完了し、21542も同handle terminal0で原6+More取消/完了3の9条件が全7field/独立保存/TTY一致。継続分岐が初回の制御文字変換を飛ばすことをsource確認し、新Engine回帰はraw Tab/改行の残存でexit101。初回と同じprepare_linesへ接続するとhistory20/Ex5が成功した。この単体は既存変換との同一性であり、任意制御文字のNative一致ではない。元16を先頭に保つ25条件へ恒久observerを拡張し、21288で標準8gateを実行中。
+
+- 最終21288は同handle terminal0、8gate/2026Rust/失敗0/ignore0。全build後にsource/8runtimeをcopy2/SHA固定し、全Python observer/helper・固定Native SHA/予測を登録した。60242（参照/新25/旧Main15）、2426（旧90/typed322/shell70/scoped42/termcode1122）、67002（旧range21/resize26/read15）を開始した。観測中source/runtime/observerを変更・rebuildしない。旧90/322/70は成功し、残る全体はliveのため未集計。
+
+
+- 最終60242/2426/67002は全て同handle terminal0。元16を先頭に保つ25Main条件、旧Main15/range21/resize26/read15の計102PTY、旧90/typed322/shell70/scoped42/termcode1122の1646状態が成功した。25の全7fieldと独立保存/元file/終了/TTY、旧各observerの元比較/期限を保持した。
+- final/auditは3155照合/errors=[]。全source（docs除く）・8runtime（mode保持）・全Python observer/helper・上流Nativeの前後SHA、原6の全入力/Nativeの元7比較fieldと6差の解消、候補9と元16の全入力/同Native fieldの保持、旧各observerのHEAD同byteと全元判定/保存/終了を照合した。原初回ready期限/単体red/候補結果・source/runtime/予測は上書きせず保持した。sh -n/git diff --checkも成功した。
+- 検証済みのbar連続set照会子項目だけを完了とし、他Ex混在・任意制御文字/Unicode/resize/silent/global/I/O交差・set/map親/M3と全goalは未完了。新規人待ち/見直し依頼なし。次はM3の残る設定・置換・ファイル要件を実装と対応付け、具体的な未対応入力を進める。
