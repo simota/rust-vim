@@ -254,6 +254,37 @@ pub(super) fn execute_set(
     remaining: &str,
     messages: &mut Vec<rv_engine::MessageLine>,
     command_name: &str,
+    continuing: bool,
+) -> Result<Option<Vec<rv_engine::Effect>>, String> {
+    let initial = messages.len();
+    let mut error_argument = String::new();
+    match execute_set_words(
+        editor,
+        arguments,
+        remaining,
+        messages,
+        command_name,
+        &mut error_argument,
+    ) {
+        Ok(effects) => Ok(effects),
+        Err(error) => {
+            let newlines = usize::from(!continuing && initial > 0 && messages.len() == initial)
+                + usize::from(error.starts_with("E846:") && !messages.is_empty());
+            let error = format!("{error}: {error_argument}");
+            let bytes = format!("{}{error}", "\n".repeat(newlines)).into_bytes();
+            messages.push(rv_engine::MessageLine::new(bytes, error));
+            editor.report_text_cursor_message_lines(messages.clone());
+            Err(editor.message().expect("set error report").to_owned())
+        }
+    }
+}
+fn execute_set_words(
+    editor: &mut Editor,
+    arguments: &str,
+    remaining: &str,
+    messages: &mut Vec<rv_engine::MessageLine>,
+    command_name: &str,
+    error_argument: &mut String,
 ) -> Result<Option<Vec<rv_engine::Effect>>, String> {
     let target = match command_name {
         "setlocal" => rv_engine::OptionTarget::Local,
@@ -265,6 +296,11 @@ pub(super) fn execute_set(
     for (word, end) in words {
         let raw = arguments[start..end].trim_start_matches(|c: char| c.is_ascii_whitespace());
         start = end;
+        let separators = arguments[end..]
+            .bytes()
+            .take_while(u8::is_ascii_whitespace)
+            .count();
+        *error_argument = format!("{raw}{}", &arguments[end..end + separators]);
         if terminal_codes::execute(editor, raw, messages)? {
             continue;
         }
@@ -284,11 +320,14 @@ pub(super) fn execute_set(
         {
             (prefix, name, def)
         } else {
-            let message = format!("E518: Unknown option: {raw}");
-            editor.report_text_cursor_message(message.clone());
-            return Err(message);
+            return Err("E518: Unknown option".into());
         };
         let suffix = &word[split..];
+        if matches!(suffix.as_bytes().first(), Some(b'?' | b'!' | b'&'))
+            && !matches!(suffix, "?" | "!" | "&" | "&vi" | "&vim")
+        {
+            return Err("E488: Trailing characters".into());
+        }
         let old = if target == rv_engine::OptionTarget::Global {
             editor.global_option(name)
         } else {
@@ -324,7 +363,7 @@ pub(super) fn execute_set(
         }
         if matches!(suffix, "&" | "&vi" | "&vim") {
             if prefix != Prefix::Plain && !matches!(old, OptionValue::Bool(_)) {
-                return Err(format!("不正なset構文です: {word}"));
+                return Err("E474: Invalid argument".into());
             }
             if def.name == "history" && suffix == "&vi" {
                 editor.set_option_with_target(name, OptionValue::Int(0), target)?;
@@ -343,38 +382,39 @@ pub(super) fn execute_set(
                     Prefix::No => false,
                     Prefix::Invert => !old,
                 },
-                _ => return Err(format!("不正なset構文です: {word}")),
+                _ => return Err("E474: Invalid argument".into()),
             };
             editor.set_option_with_target(name, OptionValue::Bool(value), target)?;
             continue;
         }
         if prefix != Prefix::Plain {
-            return Err(format!("不正なset構文です: {word}"));
+            return Err("E474: Invalid argument".into());
         }
         if let OptionValue::Int(old) = old {
             let value = if suffix.starts_with('=') || suffix.starts_with(':') {
-                number_value(&suffix[1..])?
+                number_value(&suffix[1..]).map_err(|_| "E521: Number required after =")?
             } else if let Some(input) = suffix.strip_prefix("+=") {
-                old.wrapping_add(number_value(input)?)
+                old.wrapping_add(number_value(input).map_err(|_| "E521: Number required after =")?)
             } else if let Some(input) = suffix.strip_prefix("^=") {
-                old.wrapping_mul(number_value(input)?)
+                old.wrapping_mul(number_value(input).map_err(|_| "E521: Number required after =")?)
             } else if let Some(input) = suffix.strip_prefix("-=") {
-                old.wrapping_sub(number_value(input)?)
+                old.wrapping_sub(number_value(input).map_err(|_| "E521: Number required after =")?)
             } else {
-                return Err(format!("不正なset構文です: {word}"));
+                return Err("E474: Invalid argument".into());
             };
-            if let Err(error) = editor.set_option_with_target(name, OptionValue::Int(value), target)
+            if editor
+                .set_option_with_target(name, OptionValue::Int(value), target)
+                .is_err()
             {
                 if def.name == "history" {
                     let message = if value < 0 {
-                        format!("E487: Argument must be positive: {word}")
+                        "E487: Argument must be positive".to_owned()
                     } else {
-                        format!("E474: Invalid argument: {word}")
+                        "E474: Invalid argument".to_owned()
                     };
-                    editor.report_text_cursor_message(message.clone());
                     return Err(message);
                 }
-                return Err(error);
+                return Err("E474: Invalid argument".into());
             }
             continue;
         }
@@ -397,7 +437,7 @@ pub(super) fn execute_set(
                 }
                 bytes
             }
-            _ => return Err(format!("不正なset構文です: {word}")),
+            _ => return Err("E474: Invalid argument".into()),
         };
         if def.expands_environment
             && value.len() <= 4096
@@ -426,11 +466,13 @@ pub(super) fn execute_set(
             }
             value.truncate(4095);
         }
-        editor.set_option_with_target(
-            name,
-            OptionValue::Str(std::ffi::OsString::from_vec(value)),
-            target,
-        )?;
+        editor
+            .set_option_with_target(
+                name,
+                OptionValue::Str(std::ffi::OsString::from_vec(value)),
+                target,
+            )
+            .map_err(|_| "E474: Invalid argument")?;
     }
     if !messages.is_empty() {
         editor.report_text_cursor_message_lines(messages.clone());

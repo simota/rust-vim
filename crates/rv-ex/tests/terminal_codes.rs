@@ -122,7 +122,7 @@ fn empty_and_unset_termcode_queries_fail_without_changing_the_code() {
         let mut e = editor();
         e.execute_ex(setup);
         e.execute_ex("set t_zz?");
-        assert_eq!(e.message(), Some("E846: Key code not set"));
+        assert_eq!(e.message(), Some("E846: Key code not set: t_zz?"));
     }
 }
 
@@ -131,10 +131,10 @@ fn unknown_termcap_reset_reports_e522_and_preserves_the_override() {
     let mut e = editor();
     e.execute_ex("set <M-x>=ABC");
     e.execute_ex("set <M-x>&");
-    assert_eq!(e.message(), Some("E522: Not found in termcap"));
+    assert_eq!(e.message(), Some("E522: Not found in termcap: <M-x>&"));
     assert_eq!(e.terminal_code([242, 248]), Some(b"ABC".as_slice()));
     e.execute_ex("set <M-x>&bad");
-    assert_eq!(e.message(), Some("E488: Trailing characters"));
+    assert_eq!(e.message(), Some("E488: Trailing characters: <M-x>&bad"));
     assert_eq!(e.terminal_code([242, 248]), Some(b"ABC".as_slice()));
 }
 
@@ -153,12 +153,12 @@ fn termcap_reset_uses_its_own_defaults_and_shares_query_continuations() {
         assert_eq!(e.message(), Some("t_ku <Up>        INITIAL"));
         e.execute_ex("set <Up>=");
         e.execute_ex("set <Up>?");
-        assert_eq!(e.message(), Some("E846: Key code not set"));
+        assert_eq!(e.message(), Some("E846: Key code not set: <Up>?"));
         e.execute_ex(&format!("set <Up>{suffix} | set <Up>?"));
         assert_eq!(e.message(), Some("t_ku <Up>        ^[O*A"));
         assert_eq!(e.terminal_code(*b"ku"), Some(b"\x1bO*A".as_slice()));
         e.execute_ex("set t_F3?");
-        assert_eq!(e.message(), Some("E846: Key code not set"));
+        assert_eq!(e.message(), Some("E846: Key code not set: t_F3?"));
         e.execute_ex(&format!("set t_F3{suffix} | set t_F3?"));
         assert_eq!(e.message(), Some("t_F3 <F13>       EXTRA"));
         assert_eq!(e.buffer().undo_sequence(), 0);
@@ -244,11 +244,11 @@ fn control_question_mark_and_numeric_char_syntax_keep_native_ids() {
 fn set_uses_the_first_closing_bracket_even_when_key_resolution_skips_it() {
     let mut e = editor();
     e.execute_ex("set <M->>=ABC");
-    assert_eq!(e.message(), Some("E846: Key code not set"));
+    assert_eq!(e.message(), Some("E846: Key code not set: <M->>=ABC"));
     assert_eq!(e.terminal_code([242, 190]), None);
     e.execute_ex("set <M-Char-62>=KEEP");
     e.execute_ex("set <M->>=ABC");
-    assert_eq!(e.message(), Some("E488: Trailing characters"));
+    assert_eq!(e.message(), Some("E488: Trailing characters: <M->>=ABC"));
     assert_eq!(e.terminal_code([242, 190]), Some(b"KEEP".as_slice()));
 }
 

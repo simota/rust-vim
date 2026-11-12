@@ -17,11 +17,12 @@ cases += [('value-c1',['set shcf=a\u0080b'],'set shcf?'),('value-leading-composi
 cases += [(f'value-c1-width-{15+size+4}',['set shcf='+('a'*size)+'\u0080'],'set shcf?') for size in [60,61,62]]
 cases += [('value-leading-unprintable-composing',['set shcf=\u180bx'],'set shcf?')]
 cases += [('home-tilde',[],'set sh=~/tool sh?'),('home-bar',[],'set sh=~/tool | set sh?'),('home-leading',[],r'set sh=\ ~/tool sh?'),('home-list',[],r'set sh=~/a,\ ~/b sh?'),('home-plain-option',['set shcf=~/tool'],'set shcf?')]
+cases += [('error-same',[],'set sw? badoption=x'),('error-bar',[],'set sw? | set badoption=x'),('error-number',[],'set sw? sw=abc'),('error-async',[],'set shcf? sh=~/tool badoption=x'),('error-key',[],'set sw? t_zz?')]
 output=Path(os.environ.get('RV_OPTION_OUTPUT_OBSERVATIONS','target/option-output-pty.json'));rows=[]
 for name,commands,query in cases:
     prelude=b''.join((':'+command+'\r').encode() for command in commands)
     case=(name,original,prelude,(':'+query+'\r').encode(),False)
-    def ready(screen):return any('shiftwidth=' in row or 'nonumber' in row or 'noignorecase' in row or 'shell=' in row or 'shellcmdflag=' in row or ('CUSTOM' in row and '   ' in row) or '-- More --' in row for row in screen['rows'])
+    def ready(screen):return any('shiftwidth=' in row or 'nonumber' in row or 'noignorecase' in row or 'E518:' in row or 'E521:' in row or 'E846:' in row or 'shell=' in row or 'shellcmdflag=' in row or ('CUSTOM' in row and '   ' in row) or '-- More --' in row for row in screen['rows'])
     def finish(screen):return b'q' if '-- More --' in screen['rows'][-1] else (b'\r' if 'Press ENTER' in screen['rows'][-1] else b'')
     following=([b'G'] if name in ['many-finish','many-bar-finish','bar-many-finish','bar-many-tail-finish'] else [])+[finish,b'\x0c']
     native=report.observe(case,b'',True,following=following,ready=ready)
@@ -31,4 +32,4 @@ for name,commands,query in cases:
     expected=original
     for value in [native,rust]:assert bytes(value['source'])==original and bytes(value['saved'])==expected and value['exit']==0 and value['restored']
     print(name,differences,flush=True)
-assert len(rows)==37 and not any(row['differences'] for row in rows)
+assert len(rows)==42 and not any(row['differences'] for row in rows)

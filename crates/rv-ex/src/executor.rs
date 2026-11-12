@@ -69,7 +69,7 @@ impl ExHandler for Executor {
         command: &str,
         messages: Vec<rv_engine::MessageLine>,
     ) -> Result<Vec<Effect>, String> {
-        self.execute_resolved_with_messages(editor, command, Vec::new(), messages)
+        self.execute_resolved_with_messages(editor, command, Vec::new(), messages, true)
     }
     fn resume_filenames_warned(
         &self,
@@ -112,7 +112,7 @@ impl Executor {
                     |lines| lines.to_vec(),
                 )
             });
-        self.execute_resolved_with_messages(editor, input, resolved, messages)
+        self.execute_resolved_with_messages(editor, input, resolved, messages, false)
     }
     fn execute_resolved_with_messages(
         &self,
@@ -120,6 +120,7 @@ impl Executor {
         input: &str,
         resolved: Vec<PathBuf>,
         mut messages: Vec<rv_engine::MessageLine>,
+        mut continuing_set: bool,
     ) -> Result<Vec<Effect>, String> {
         let mut input = input;
         let mut resolved = resolved;
@@ -400,6 +401,7 @@ impl Executor {
                     remaining,
                     &mut messages,
                     name,
+                    std::mem::take(&mut continuing_set),
                 )? {
                     return Ok(effects);
                 }

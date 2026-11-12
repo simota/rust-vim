@@ -40,7 +40,10 @@ fn main() {
     editor.set_home_directory(home);
     let command = std::env::args().nth(1).unwrap();
     let name = std::env::args().nth(2).unwrap_or_else(|| "shell".into());
-    if let Some(setup) = std::env::args().nth(3) {
+    if let Some(setup) = std::env::args()
+        .nth(3)
+        .filter(|arg| arg != "--full-message")
+    {
         use std::os::unix::ffi::OsStringExt;
         let (value, format): (Vec<u8>, String) = serde_json::from_str(&setup).unwrap();
         let Effect::LoadFile { request, .. } = editor.open_file("option-display".into())[0] else {
@@ -93,7 +96,18 @@ fn main() {
             OptionValue::Int(value) => serde_json::json!(value),
         }
     }
-    let value = if name == "typed" {
+    let value = if name == "set-errors" {
+        [
+            "shiftwidth",
+            "number",
+            "history",
+            "shellcmdflag",
+            "shell",
+            "ambiwidth",
+        ]
+        .map(|name| json_value(editor.option(name).expect("observed option")))
+        .into()
+    } else if name == "typed" {
         [
             "incsearch",
             "hlsearch",
@@ -121,7 +135,7 @@ fn main() {
         serde_json::json!([
             value,
             failed.get(),
-            if failed.get() {
+            if failed.get() && !std::env::args().any(|arg| arg == "--full-message") {
                 serde_json::Value::Null
             } else if std::env::args().nth(3).is_some() {
                 serde_json::json!(editor.message_bytes())

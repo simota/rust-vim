@@ -2,6 +2,8 @@
 
 ## 現在
 
+set失敗前の照会・診断所有を実装・検証（基点67d2966）: 元14を先頭に保つ63が観測6設定値/照会/診断byte一致。bar/同set/環境展開の停止と改行のbyte/表示投影、非同期error画面起動を新Ex5で回帰化。元37+追加5のMain42とbar後続2・旧86の130PTY、2041Rust/標準8gate・失敗0/ignore0、旧7277を含む7340比較（補足HOME108も成功）、audit9491/errors=[]。source/8runtime/observer/Native SHA不変、全process terminal回収済み。全goal active/PARTIAL、一般silent!混在・set親/M3-M5/巨大数値28差・Native UB10/最新clone全CI/性能/fuzzは未達。証跡/tmp/rust-vim-set-errors-67d2966/final。
+
 展開対象option照会のHOME短縮を実装・検証（基点006cf24）: 元10の7差を修正し、HOME実path/symlink/末尾slash/相対/空/未設定/不存在/root・区切りの108が全値byte/成否/全文一致。Rootのcanonical HOME metadataを追加し、元値と既存file報告を保持。元32+追加5のMain37、新Ex2を含む2036Rust/標準8gate・失敗0/ignore0、旧7169を含む7277比較/123PTY、audit8736/errors=[]。source/8runtime/observer/Native SHA不変、全process terminal回収済み。全goal active/PARTIAL、HOME先頭~等・M3-M5/巨大数値28差・Native UB10/最新clone全CI/性能/fuzzは未達。証跡/tmp/rust-vim-option-home-006cf24/final。
 
 文字列option照会のbyteと表示投影を実装・検証（基点41724cc）: 元18を保つ5523の値byte/成否/照会全文が一致。MessageLineが照会byte・UTF8投影・表示情報を所有し、環境展開/More継続と同一投影エラーの所有失効を検証した。元25+新7のMain32とSHELL元byteのRaw9、旧90/typed322/shell70/scoped42/termcode1122が一致。最新2034Rust/標準8gate・失敗0/ignore0、値/照会計7169・PTY計118、audit30305/errors=[]。source/8runtime/observer/Native SHA不変、全process terminal回収済み。全goal active/PARTIAL、M3-M5/巨大数値28差・Native UB10/最新clone全CI/性能/fuzzは未達。証跡/tmp/rust-vim-option-chars-41724cc/final。
@@ -6271,3 +6273,21 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - 最終73147/81742/22953はすべて同handle terminal0。108+元5523+旧90/typed322/shell70/scoped42/termcode1122の7277値・照会、Main37+Raw9+旧mapping15/range21/resize26/read15の123PTYが成功した。全source（docs除く）/8runtime(mode保持)/observer/helper/固定Nativeの前後SHA、元10の入力・Native全文と7差の解消、候補108の全input/oracle、元5523と元Main32/Raw9/mapping15のNative全field、独立保存/元file/終了/TTYを監査し8736照合/errors=[]。
 - Raw9の出力環境変数名を起動時に誤ったため、observer既定のtarget/option-string-raw-pty.jsonへ出力された。同handle terminal0後にその元ファイルをfinal/raw9.jsonへcopyし、全9/元Native全fieldを監査した。観測source/期限/比較を変えて再実行で補っていない。zshの未一致globによる読取一覧失敗はrg --filesへ切替えた。gate/Nativeの失敗とは扱わない。
 - sh -n、Python構文、git diff --checkも成功。active hookなし、hooksPath未設定、既存identityありを読取確認した。検証済みのHOME照会子項目だけを完了とし、特殊HOME/環境変更・任意長/他TERM・set親/M3/全goalは未完了。新規人待ち/見直し依頼なし。次はM3の残る設定・ファイル・置換の具体的な未対応経路を進める。
+
+### set失敗前の照会と診断所有（基点67d2966、作業中）
+
+- 前turnはHOME照会を実装・検証・commitしたためprogress。再開時に作業指示/progressとclean worktreeを確認。setの途中で失敗すると照会配列が報告されず、Engineに最後のerrorだけが渡る経路を選んだ。元14のNative全設定値/errmsg/redir全文を/tmp/rust-vim-set-errors-67d2966/red14.jsonへ保持し、新Ex1も実装前exit101となった。
+- 初回probeはInt optionへStr fixtureを誤注入しdriverがpanic、観測側JSON decodeで停止した。初回helper/source/runtimeとlogを保持し、driverへ明示--full-message（fixtureなし）とset-errorsの全6設定値を追加、既存protocolは維持した。固定Nativeのscript由来のfile/line診断は元14へそのまま保存し、新観測ではtry/catch内の元exceptionを保持して診断本文をechoする。エラー本文自体のbyteや区切りを削除しない。実Mainの画面は別途比較する。
+- set処理の失敗境界で照会MessageLineと診断を合流し、戻すerror投影も同じ値にする。E518/E474/E487/E521/E488/E846/E522と問題引数（後続white含む）をNativeに合わせた。非展開optionの型エラー、数値/boolean/文字列検証を扱う。barをまたぐ空行と欠落termcode照会の空行は独立して数え、環境展開から同じsetへ戻る場合はbar空行を加えない。
+- 新63（元14先頭保持）は候補で62一致/1差。bar後の欠落termcodeには独立した空行が二つ必要なためORを二つの条件に修正した。元63/log/source/runtimeを保持。旧termcode4testは引数なし診断を期待しており候補で失敗した。新63のNative全文で問題引数付きの診断を確認して、件数/設定所有assertを保ったまま期待全文を更新した。新Ex3（後続停止/raw byte・表示/非同期同set）を含むrv-ex全testは成功。
+- 99437で同63の再比較中。最新全gate/最終Native/実Main/監査/commitは未完了。全goal active/PARTIAL、set親/M3-M5/最終clone全CI/性能/fuzzを完了扱いにしない。
+
+- 99437は同handle terminal0、元63全設定/診断/照会byteが一致。実Mainの33214は同handle terminal1、5全件を採取し2一致/3差。redirの追加改行を空表示行へ投影したbar/key各1差と、環境展開復帰で出力画面を起動しないasync1差を保存した。MessageLineのbytesへ追加改行を保持しdisplayでは通常の区切りだけにし、finish_option_expansionにも既存activate_text_cursor_linesを適用した。
+- 新Ex2でredir/表示の別投影とTypedの非同期pager所有を追加し、新Ex5全成功。元候補63/5とsource/runtime/helper/Native SHA/予測を保持して再採取。63の再比較はterminal0、同byteが維持された。Main再比較22334はlive、現時点の4件は全field一致。最新全gate/全corpus/監査/commitは未完了。
+
+- 22334は同handle terminal0、Main5全phase/cursor/独立保存/元file/終了/TTYが一致。15660も同handle terminal0、最新標準8gate/2041Rust・失敗0/ignore0。全build後source/8runtimeと全Python observer/helper/Native SHA・予測を固定し、80515（新63/旧7277状態）、73715（Main42/Raw9/旧mapping15）、8550（旧range21/resize26/read15）で最終比較を開始した。HOME108は通常temp fixtureでも全件採取し、前turnと同じliteral入力/Native値の保持を監査する固定fixture指定の108も別名へ追加採取する。元結果を上書きせず、source/実行物/observerの変更・rebuildはしない。
+
+- 最終80515/73715/8550と固定HOME108の57024は全て同handle terminal0。63+旧7277の7340値・照会比較、Main42+Raw9+mapping15/range21/resize26/read15の128PTYが全件成功した。通常temp fixtureの補足108も保存した。全source/8runtime(mode保持)/observer/helper/固定Nativeは固定後同SHAで、元5523・旧Main37/Raw9/mapping15のNative全fieldも保持した。
+- 初回final/auditは9108照合中1差。元14はsilent! execute、新63はtry/catchで、bar後続nuの実行有無だけが違うと分かった。原audit.py/json/logをaudit-initialへ保全し、source/runtimeを変更せず99497で通常execute14とTyped実Main2（bar/同set失敗後のnu）を追加採取した。全process同handle terminal0。通常execute14はNative exit1をそのまま保存し、全5観測値/診断が新63と同一。実Main2も全phase/cursor/独立保存/TTYが一致した。silent!だけnu=1、通常/try/Typedはnu=0であり、元silentの診断・値を捨てずモード差も明示照合した。
+- 修正auditは9491照合/errors=[]。全source（docs除く）/8runtimeとmode/全observer/helper/Nativeの前後SHA、gate時source不変、元14/候補63の全input/oracle、元Main5の全Native fieldと3差の解消、旧corpus/保存/元file/終了/TTYを照合した。PTYは補足2を加え130、主値比較7340と補足HOME108を区別する。sh -n/Python構文/git diff --checkも成功し、active hooksなし/hooksPath未設定/既存identityありを読取確認した。
+- 完了扱いは検証済みのset失敗出力子項目だけ。一般silent!/global混在・長い診断/属性色/resize、set/map親/M3/全goalは未完了で、新規人待ち/見直し依頼なし。次は残る設定・ファイル・置換の具体的要件を進める。

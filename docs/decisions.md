@@ -2040,3 +2040,9 @@ ACKだけを変更する案はnomoreでも通常出力がMoreで停止するた�
 - `shell`の照会は固定Vimの`option_value2string`/`home_replace(..., FALSE)`に合わせ、保存値を変えずに先頭space/tabを除き、space/comma区切りの各先頭で実HOME・環境HOMEを短縮する。tabは短縮の境界にも区切りにもならない。
 - RootでHOMEのcanonicalizeを行い、元HOMEとは別にEditorへ渡す。Engine/Exは渡されたpathのbyteだけを参照し、OS環境・filesystemを読まない。既存のfile読込報告は元HOMEを使い続ける。実HOMEを先に照合し、NameBuffの上限4095byte内で変換してから制御文字を表示する。
 - 実HOME/symlink/相対/末尾slash/空/未設定/不存在/rootと区切りをNative108件で確認した。HOMEが`~`で始まる特殊表記や実行中の環境変更に対応するときは、Nativeの`:p`処理とcached/currentの区別を追加検証してmetadataを見直す。set親項目の完了や意図的差異とはしない。
+
+### set失敗時の照会・診断出力（2026-11-12）
+
+- `:set`の失敗はそれまでの設定と照会を保持し、失敗した引数と残る区切りwhiteを含むNative診断を一度だけ報告して、後続の設定/barを止める。MessageLineの元byteと表示を維持した合流結果をExのErr投影にも返し、Engineの失敗処理で所有を失わないようにする。
+- bar後のerrorと未設定termcodeの照会はredirへ追加改行を出すが、実端末ではその分の空行を増やさない。追加改行をMessageLine.bytesへ、実表示をdisplayへ別々に保持する。非同期option展開から同じsetへ戻る場合はbar境界と区別する。finish_option_expansionのerrorも同期Exと同じ出力画面有効化へ進める。
+- スクリプトのsilent!実行に付くfile/line診断は元14観測へ全文保持した。永続差分テストはtry/catchの元v:exceptionとNative raw JSONを保持し、catch内で診断本文をechoして照会と全診断byteを照合する。実Mainのfile/lineなし診断画面を独立PTYで確認する。診断本文や既存コーパスを切り落として一致扱いにしない。

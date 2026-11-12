@@ -254,7 +254,16 @@ pub(super) fn execute(
     }
     let value = assignment_value(suffix);
     let Some(value) = value else {
-        return Err("E488: Trailing characters".into());
+        return Err(if !matches!(suffix.as_bytes().first(), Some(b'?' | b'&'))
+            && editor
+                .terminal_code(name)
+                .is_none_or(|code| code.is_empty())
+        {
+            "E846: Key code not set"
+        } else {
+            "E488: Trailing characters"
+        }
+        .into());
     };
     editor.set_terminal_code(name, value.as_bytes().to_vec());
     Ok(true)

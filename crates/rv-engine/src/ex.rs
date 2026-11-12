@@ -407,6 +407,7 @@ impl Editor {
                 Vec::new()
             }
         };
+        self.activate_text_cursor_lines();
         if let Some(next) = self.pending_ex.as_mut() {
             next.previous_command = pending.previous_command;
         }
