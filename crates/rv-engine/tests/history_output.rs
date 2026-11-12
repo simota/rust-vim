@@ -383,3 +383,71 @@ fn nomore_shows_the_entire_output_before_acknowledgement_and_survives_resize() {
     editor.handle(Event::Key(Key::Enter));
     assert!(editor.history_output().is_none());
 }
+
+#[test]
+fn more_navigation_keys_move_by_a_line_or_page() {
+    for (key, preadvance, expected) in [
+        (Key::Down, false, 24),
+        (
+            Key::Special {
+                name: *b"kN",
+                modifiers: 0,
+            },
+            false,
+            46,
+        ),
+        (Key::Up, true, 45),
+        (
+            Key::Special {
+                name: *b"kP",
+                modifiers: 0,
+            },
+            true,
+            23,
+        ),
+    ] {
+        let mut editor = editor();
+        editor.show_output((0..60).map(|i| format!("line {i}")).collect());
+        if preadvance {
+            editor.handle(Event::Key(Key::Char(' ')));
+        }
+        editor.handle(Event::Key(key));
+        assert_eq!(
+            editor.history_output().unwrap().shown(),
+            expected,
+            "{key:?}"
+        );
+    }
+}
+
+#[test]
+fn complete_output_accepts_back_navigation_and_holds_forward_navigation() {
+    for (key, expected) in [
+        (Key::Up, 59),
+        (
+            Key::Special {
+                name: *b"kP",
+                modifiers: 0,
+            },
+            37,
+        ),
+        (Key::Down, 60),
+        (
+            Key::Special {
+                name: *b"kN",
+                modifiers: 0,
+            },
+            60,
+        ),
+    ] {
+        let mut editor = editor();
+        editor.show_output((0..60).map(|i| format!("line {i}")).collect());
+        editor.handle(Event::Key(Key::Char('G')));
+        editor.handle(Event::Key(key));
+        assert_eq!(
+            editor.history_output().map(|o| o.shown()),
+            Some(expected),
+            "{key:?}"
+        );
+    }
+}

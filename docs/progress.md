@@ -2,7 +2,7 @@
 
 ## 現在
 
-more/nomoreを実装・検証（基点6cd46fe）: 設定既定値/reset、通常/global出力のページ停止、物理/生成ACKの通常操作への復帰を接続した。最終標準8gate/2007Rust・失敗0/ignore0、新旧114PTY条件とtyped322/scoped42/global969が成功。audit2857項目/errors=[]、全process terminal回収済み。全goalはactive/PARTIAL。長いreadonly混在/全resize、巨大数値28差・Native UB10、M3-M5と最新clone全CI/性能/fuzzは未達。証跡/tmp/rust-vim-more-option-6cd46fe/final。
+Moreの矢印/Pageキーを実装・検証（基点7b7c7fa）: pending/完了ACKの元8画面差を既存移動・抑止matchへのキー追加で修正した。readonly長nomore read5を追加し元15を保った全20、旧resize26/range21/global print3/read paging34が一致。最終標準8gate/2009Rust・失敗0/ignore0、112PTY条件、audit1886/errors=[]。全process terminal回収済み。全goalはactive/PARTIAL、長い任意readonly混在/全resize、巨大数値28差・Native UB10、M3-M5と最新clone全CI/性能/fuzzは未達。証跡/tmp/rust-vim-nomore-readonly-7b7c7fa/final。
 
 確認終了後の仮想行末とCtrl-C診断を修正・検証（基点f4de1a9）: 上流3995の元480状態は全件一致し、終了cursor14/undo前位置10の元24差を修正した。新Main4の終了直後/後続query全frame/cursor・独立保存/TTYと、既存145の質問到達/保存/TTY・W10 30の元phase比較が成功。最終標準8gate/2002Rust/失敗0/ignore0、audit954項目/errors=[]。全processはterminal回収済み。Native UB10は上流でも非決定的かつASan範囲外read、112診断の28差とM3-M5/最新clone全CI/性能/fuzzは未達。全goal active/PARTIAL。証跡/tmp/rust-vim-confirm-canonical-f4de1a9/final。
 
@@ -6119,3 +6119,19 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 
 - 49451も同handle terminal0、旧global969の全状態と元fileが一致した。全PTYは新ACK18/nomore15と旧ACK16/read15/global print3/range21/resize26の計114条件。typed322/scoped42はそれぞれ元の値袋/全状態比較を保持した。最終source/6runtime/全Python observerと上流Native SHAの不変を監査し、元output9/12の入力とsource保持、全保存/終了/TTY等を照合した。audit2857/errors=[]。最初の監査は旧ACK expectedが先頭行だけで固定後続行を検証時に加える形式を見落とし16比較が失敗した。原auditを保持し、元observerと同じ固定行を含む全byte比較へ訂正した。Native/Rustの再実行や比較除外で成功へ変えていない。
 - 新しいmore子項目のみ完了扱いとし、親:set/:!/M3は未完了。新規人待ち/見直し依頼なし。次はM3残件を進め、最後に最新clone全CI/release性能/fuzzを行う。
+
+### nomoreとreadonly長出力の交差（基点7b7c7fa）
+
+- 前turnは7b7c7faの実装/2007Rust/114PTY/2857監査まで完了したprogress。開始時worktree clean/全handle terminalを確認した。次の問いはreadonly警告中のView停止と長いnomore出力のACK復帰が衝突しないか。rv-view layout.rsのensure_withはreadonly_messages_activeで早期returnし、その後にhistory_restore_viewportを取る。既存read observerは警告の到達/ISIG/待機時間/元fileを検証するので、それを共有し30回read×Enter/k/Up/dd/Ctrl-Dの5条件を事前予測付きで23709へ開始した。sourceと6runtimeはbefore snapshotへ固定し、Rust/observer変更は完走まで行わない。元nomore15条件や共有helperの比較/期限は変更しない。証跡/tmp/rust-vim-nomore-readonly-7b7c7fa。
+
+- 23709は同handle terminal0、readonly長readの5条件は全phase・独立保存/元file/終了/TTYが一致した。readonly_messages_activeはhistory_report.rs:382で既存report/ack/warningを検査しており、警告中の早期returnだけでACK後の衝突と断定する仮説は実測で支持されなかった。
+- 続くsource確認でHistoryOutputのback/advance/末尾抑止にUp/Down/PageUp/PageDownがないことを確認した。固定上流message.c:2883等はこれらをk/j/b/space同様に扱い、wait_returnでも末尾Up/PageUpはback、Down/PageDownは長出力時抑止になる。新8条件はpending4/complete4の全phase/全保存/TTYを比較する。初回observerは共有helperの未初期化OTHERで子起動前に失敗したため原script/logを保持し、既存global-printと同じunused値を設定した。修正済みobserver SHA/予測を固定して49260へ開始した。source/runtimeは前のbeforeと同じ、観測中Rust/observerを変更しない。
+
+- 49260は同handle terminal1、8条件全てでfollowing差を再現した。全row/保存/元file/TTYを保持した。新unit初回はPageUp/PageDownという存在しないvariantを用いたcompile失敗であり、実Key::Special kP/kNへ訂正した原value-redでは2件ともexit101（Down shown23対期待24、完了後Upで出力None対期待59）。既存のback/advance/末尾抑止matchにキーを足す修正後はhistory19が成功。97345の単独buildも同handle terminal0。元nomore15を保持してreadonly5を追加し、全20と新navigation8をCIへ接続した。全標準gate/最終Native/commitは未実施。
+
+- 最終59451は同handle terminal0、8gate/2009Rust/失敗0/ignore0。全build終了後にsource/6runtimeをfinal snapshotへcopy2/SHA固定し、全Python observer/helper・NativeのSHAと予測を登録した。88687（新navigation8/nomore20）、39952（旧More resize26/range21）、46617（旧global print3/read paging34）を開始した。計112条件の予定であり、完走前に成功数へ含めない。観測中にsource/runtime/observerを変更しない。
+
+- 88687は同handle terminal0、元navigation8のfollowing差が全て消え、readonly5を含むnomore20の全phase/独立保存/元file/終了/TTYも一致した。元15と原8の入力/比較は保持した。旧global print3も成功し、39952/46617はliveのまま旧resize/range/read継続を進めている。
+
+- 39952/46617も同handle terminal0。元More resize26、範囲print18+追加3、global print3/read paging34が全件一致した。新8+20を含め112PTY条件の全元比較/独立保存/元file/終了/TTYが成功。最終source・6runtime・全Python observer/helper・NativeのSHAが不変、元navigation8全入力/原following差と元nomore15入力/保存期待の保持を照合し、audit1886項目/errors=[]。sh -n/git diff --checkも成功した。元失敗Native/Unit/準備compile/OTHER errorを別名archiveに保持し、元条件を落としたり期限・比較を弱めていない。
+- 実装はHistoryOutputの既存matchにUp/Down/kP/kNを接続しただけで、通常入力の解釈・queue/通知/viewport契約は維持する。検証済み子項目のみ完了とし、:set/:!/ファイルMVP/M3は未完了。新規人待ち/見直し依頼なし。次はM3の残件を進める。

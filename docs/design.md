@@ -1223,3 +1223,5 @@ undolistの通常PTYで前置saveを二度行う条件は、二度目の保存�
 ### more設定とACK後の入力境界
 
 moreはglobal Bool、通常の既定はtrue、&viだけfalseとする。nomoreではHistoryOutputのページ停止を無効にし、streaming出力の蓄積・journal・resizeは共有する。外部ACKのbkug/Up/PageUpはmore時だけ読み飛ばし、nomoreでは元の入力属性を保持して通常操作へ渡す。出力ACK後の通常操作は既存ContinueInputの前にviewportを準備する。Rootのevent処理順とheadless driverを揃え、: / ?のcommand prefixは従来のskip-redraw経路を保つ。
+
+More中のUp/Downはk/j、PageUp/PageDownはb/SPACEと同じ行数で進退する。長い出力末尾のACKではUp/PageUpで出力へ戻り、Down/PageDownは過剰入力として保持する。nomoreの再実行条件は従来どおり維持する。

@@ -1992,3 +1992,7 @@ ACKだけを変更する案はnomoreでも通常出力がMoreで停止するた�
 検証対象はmore/nomoreの設定・照会/反転/reset、通常出力/global print/read/historyのページング、物理/生成ACK、resizeと後続編集/保存。compatibleによる全既定値変更や、外部子プロセスが直接端末へ出した内容のscrollbackは別の未完了項目として維持する。インターフェースは既存Key既定分類を保ち、Editorの状態付き分類と内部HistoryOutputのboolを追加する。未決質問はなく、Native上流3995と既存の出力構造を根拠に進める。
 
 - more/nomoreのACK後は、通常キーを既存ContinueInputへ渡す前にbody viewportの準備を要求する。Rootの既存prepare_interactiveと同じ契約をex-driverへ適用し、Engine→View依存や新Effectを導入しない。: / ? のcommand prefixはNativeのskip-redrawに従い従来経路を保持する。遅延paintだけの修正はCtrl-D等が古いviewportで計算されるため採用しない。&viはNative既定のnomoreへ戻し、&と&vimはmoreへ戻す。
+
+### Moreの矢印・Pageキー
+
+固定上流message.cのdo_more_prompt/wait_returnに従い、Up/Downをk/j、kP/kNをb/SPACEへ対応させる。長い出力末尾の前進キー抑止にもDown/kNを含める。新しい入力分類や専用Effectは作らず、既存HistoryOutputのキーmatchへ接続する。nomoreは既存paging条件で通常操作へ再実行する。readonly長nomore read5は元実装のまま一致したため警告やviewportの特例を追加しない。

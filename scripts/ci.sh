@@ -75,6 +75,7 @@ python3 scripts/differential-readonly-read-filter.py
 python3 scripts/pty-readonly-read-filter.py
 python3 scripts/pty-global-read-report.py
 python3 scripts/pty-nomore-output.py
+python3 scripts/pty-more-navigation.py
 python3 scripts/pty-global-repeated-read.py
 python3 scripts/pty-global-read-paging.py
 python3 scripts/pty-more-sigint.py

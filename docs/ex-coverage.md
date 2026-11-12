@@ -104,3 +104,5 @@ q/wqの保存・終了と前段3338状態については既存証跡を参照し
 修正後の同じ480入力/全state/file比較は全件一致した。新Main4は終了直後と後続queryの全24行/cursor・独立保存/終了/TTY、既存145は質問到達/保存/TTY、W10 30は既存の全phase比較が一致した。Rust2002件/標準8gate、最終audit954項目/errors=[]。証跡は/tmp/rust-vim-confirm-canonical-f4de1a9/final。先の2523状態は修正前の上流結果であり、全3003を最終実行物で再実行したとはしない。Native UB10、112件数診断の28差、全MVP/最新clone全CI/性能/fuzzの残件は維持する。
 
 more/nomore: pty-more-ack.pyの18条件はtyped/map/noremapとb/k/Upの全画面・独立保存・TTYを比較する。pty-nomore-output.pyの15条件はrange/global print/global readとEnter/k/Up/dd/Ctrl-Dの全phase・保存/元file・TTYを比較する。長いreadonly混在/resizeの全組合せは未検証。
+
+Moreナビゲーション: pty-more-navigation.pyはpending/完了ACK×Up/Down/PageUp/PageDownの8条件を比較し、元のfollowing差8件を修正した。pty-nomore-output.pyは元15条件を保持してreadonly30回read×応答5を加えた20条件。全phase・保存/元file・終了/TTYが一致しCIへ登録した。

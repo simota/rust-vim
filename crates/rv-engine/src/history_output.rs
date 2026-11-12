@@ -753,9 +753,13 @@ impl Editor {
         let page = usize::from(self.rows.saturating_sub(1)).max(1);
         output.help = false;
         let back = match key {
-            Key::Char('b') => Some(page),
+            Key::Char('b')
+            | Key::Special {
+                name: [b'k', b'P'],
+                modifiers: 0,
+            } => Some(page),
             Key::Char('u') => Some(usize::from(self.rows / 2).max(1)),
-            Key::Char('k') => Some(1),
+            Key::Char('k') | Key::Up => Some(1),
             Key::Backspace | Key::Char('\x08') if output.more() => Some(1),
             Key::Char('g') => Some(usize::MAX),
             _ => None,
@@ -778,8 +782,12 @@ impl Editor {
         }
         if output.more() {
             let advance = match key {
-                Key::Char(' ' | 'f') => Some(page),
-                Key::Enter | Key::Char('\r' | '\n' | 'j') => Some(1),
+                Key::Char(' ' | 'f')
+                | Key::Special {
+                    name: [b'k', b'N'],
+                    modifiers: 0,
+                } => Some(page),
+                Key::Enter | Key::Char('\r' | '\n' | 'j') | Key::Down => Some(1),
                 Key::Char('d') => Some(usize::from(self.rows / 2).max(1)),
                 Key::Char('G') => Some(usize::MAX),
                 _ => None,
@@ -829,7 +837,15 @@ impl Editor {
         }
         if output.paging
             && output.shown() > usize::from(self.rows.saturating_sub(2))
-            && matches!(key, Key::Char('j' | 'd' | 'f'))
+            && matches!(
+                key,
+                Key::Char('j' | 'd' | 'f')
+                    | Key::Down
+                    | Key::Special {
+                        name: [b'k', b'N'],
+                        modifiers: 0
+                    }
+            )
         {
             self.history_output = Some(output);
             return Vec::new();
