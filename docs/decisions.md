@@ -2146,3 +2146,9 @@ NormalとBigでoption候補数/順序が異なる実測を得たため、Docker/
 - 根拠: 2232/8gate後のMain比較は、cwd整合後にもignoreエラー2条件で差が出た。Native getcompletionは例外となるが、物理Tabは候補ごとにE220/E944を出し候補を保持する。別Native5と全33Main/Nativeで、変換失敗はlist停止・regex失敗は続行、候補ゼロでも診断保持、cache巡回で再診断しないことを確認した。候補APIの例外だけから対話時の候補消失を推定しない。
 - 比較setupは両childの起動cwdを同じfixtureへ揃え、observerの既存callerはNoneのままにする。元28入力/全7field/250ms/10秒を維持し、setup変更前後のNative全28結果が一致することも確認する。:cd未実装を完了扱いにはせず、比較の検索環境を等しくする。原失敗23差/2差は出所付きで保持する。
 - 見直す条件: raw/長いprefix、反復要求/resize/pager、その他のcontext/入力源で診断所有を広げる必要が判明した場合。最新2235Rust/8gateと33条件は成功したが、旧全回帰/最終監査/commitと親項目の完了は別途必要。新規人待ち/意図的差異は追加しない。証跡/tmp/rust-vim-filename-completion-df7f669。
+
+
+### isfnameの分類と++optionの空白判定
+
+- isfnameはEditorのGlobal文字列として検証し、Exは同じ純粋分類表を使う。OS/filesystem/locale参照をEngine/Exへ持ち込まず、固定Native UTF8の初期表と既存rv-regex case equivalenceを共有する。根拠は設定364条件と文脈532条件、Native実入力18条件である（修正後Main/Native18は全field一致、全回帰413状態/514端末と監査36274も成功）。
+- RustのASCII空白はNative vim_isspaceと垂直Tabで異なるため、++optionの境界は9..13とspaceを明示する。Native API12/実入力6と修正前Main6の4following差、元532の先行red/greenを保存した。元520/12条件と修正前の全508成功も保持し、過去の実行物を修正後の証拠へ読み替えない。固定Native/profileまたは文字表仕様を変更するときに再確認する。

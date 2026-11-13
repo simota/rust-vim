@@ -28,8 +28,10 @@ mod delete;
 mod ex;
 mod ex_global;
 mod ex_normal;
+mod filename_characters;
 mod message_line;
 mod options;
+pub use filename_characters::FilenameCharacters;
 pub use message_line::MessageLine;
 mod shell;
 pub use ex::{

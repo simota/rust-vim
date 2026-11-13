@@ -1339,3 +1339,10 @@ Rootは対話shellのstatus前にNativeと同じ空行を出す。実端末でEn
 wildchar（既定9）とwildcharm（既定0）はglobal数値optionとして保持する。Typed入力はwildchar、生成入力を含む入力は非0のwildcharmを補完起動キーと比較する。Enter/newlineと生成Escのcommand確定は補完より先に扱う。ShiftTabをwildcharへ設定した場合は前方向、通常のShiftTabは逆方向とする。wildcharを変更した後のTabは通常文字へ戻す。Escを起動キーにした場合は初回補完後だけ状態を保持し、次のEscで取り消す。
 
 ExHandlerのLiteralは通常のキー処理へ戻し、Unavailableは消費する。マッピング右辺の非引用space以降では候補のない補完キーをliteralとして入力できる。mapping LHSの候補とno-match fallback全体は残件であり、右辺の検証だけでmapping補完全体を完了にはしない。特殊なsigned値やUnicode外の数値引用終端も、元の数値identityで補完判定してから通常挿入へ進める。値の解析・照会・現在値候補はByteTextを使い、単byteとUnicode文字、2byteの特殊キー名、longからintへの変換、診断の制御文字変換を区別する。残るmodifier/alias/全入力由来とoption補完全体の検証は継続する。
+
+
+### isfnameとファイル名補完の語頭
+
+Global文字列isfname/isfはLinux既定`@,48-57,/,.,-,_,+,,,#,$,%,~,=`を持つ。設定前に純粋なFilenameCharactersでNative UTF8の文字表を検証し、不正値はE474で元の値を保つ。160..255を初期filename文字とし、番号/文字/rangeと^除外を順に適用する。単独@は固定Nativeのcase変換対象（ßを含む）、@-@はliteralで、separator後はspaceを飛ばす。範囲外番号/逆順range/不正separatorを拒否し、setlocal/setglobalもGlobal値を更新する。comma-listの演算はwildignore/suffixesと共通化し、重複と削除境界を保持する。
+
+補完語頭は元ByteTextのNative文字単位で走査する。delimiter後はisfname文字またはwildcardまで飛ばし、backtick内では最後の語を使う。isfnameにspaceがあればそのspaceを置換範囲に含める。要求発行時にこの範囲とpatternを所有するため、待機中の設定変更で既発行の範囲を再計算しない。++optionは最初の1語をNativeと同じ9..13番文字またはspaceで終え、space/Tabを飛ばした後からfile文脈へ進む。終端なら空patternを末尾から補完する。raw/non-scalarの設定文法、+command内の別補完、残るquote/入力由来の交差は引き続き未検証である。

@@ -48,7 +48,7 @@ fn file_completion_context_keeps_command_options_and_prefix_outside_the_pattern(
     assert_eq!(editor.option("number"), Some(&OptionValue::Bool(false)));
 }
 #[test]
-fn shell_flags_comments_and_unfinished_command_options_do_not_request_files() {
+fn shell_flags_comments_and_command_options_keep_the_native_completion_context() {
     let editor = Editor::with_text("original\n".into());
     for command in [
         "q al",
@@ -62,13 +62,21 @@ fn shell_flags_comments_and_unfinished_command_options_do_not_request_files() {
         "set shell=",
         "bogus | e al",
     ] {
-        assert!(
-            !matches!(
-                rv_ex::Executor.complete_command_line(&editor, command),
-                CommandLineCompletion::Files { .. }
-            ),
-            "{command:?}"
-        );
+        let actual = rv_ex::Executor.complete_command_line(&editor, command);
+        if command == "e ++enc=" {
+            assert_eq!(
+                actual,
+                CommandLineCompletion::Files {
+                    start: command.len(),
+                    pattern: "".into()
+                }
+            );
+        } else {
+            assert!(
+                !matches!(actual, CommandLineCompletion::Files { .. }),
+                "{command:?}"
+            );
+        }
     }
 }
 #[test]

@@ -554,7 +554,7 @@ fn execute_set_words(
             unreachable!("handled option types")
         };
         let suffix_bytes = word_bytes.slice(split..word_bytes.len()).to_bytes();
-        let mut value = if matches!(def.name, "suffixes" | "wildignore")
+        let mut value = if matches!(def.name, "suffixes" | "wildignore" | "isfname")
             && ["+=", "^=", "-="]
                 .iter()
                 .any(|operator| suffix.starts_with(operator))

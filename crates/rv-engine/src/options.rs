@@ -163,6 +163,15 @@ pub static OPTION_DEFS: LazyLock<Vec<OptionDef>> = LazyLock::new(|| {
             default: OptionValue::Bool(true),
         },
         OptionDef {
+            name: "isfname",
+            short: Some("isf"),
+            scope: OptionScope::Global,
+            expands_environment: false,
+            minimum: None,
+            below_minimum: BelowMinimum::Clamp,
+            default: OptionValue::Str("@,48-57,/,.,-,_,+,,,#,$,%,~,=".into()),
+        },
+        OptionDef {
             name: "wildignore",
             short: Some("wig"),
             scope: OptionScope::Global,
@@ -459,6 +468,12 @@ impl super::Editor {
             && !matches!(&value, OptionValue::Str(value) if value == "single" || value == "double")
         {
             return Err("ambiwidthはsingleまたはdoubleにしてください".into());
+        }
+        if def.name == "isfname" {
+            let OptionValue::Str(value) = &value else {
+                unreachable!("isfname type")
+            };
+            crate::FilenameCharacters::parse(value)?;
         }
         if def.name == "shellredir" {
             self.options.redirect_was_set = true;

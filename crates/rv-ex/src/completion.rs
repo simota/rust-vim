@@ -188,7 +188,7 @@ mod files;
 mod mapping;
 
 pub(super) fn complete_text(editor: &Editor, input: &rv_engine::ByteText) -> CommandLineCompletion {
-    match complete(editor, input.as_str()) {
+    match complete_impl(editor, input) {
         CommandLineCompletion::Files { start, .. } => CommandLineCompletion::Files {
             start,
             pattern: input.slice(start..input.len()),
@@ -197,7 +197,8 @@ pub(super) fn complete_text(editor: &Editor, input: &rv_engine::ByteText) -> Com
     }
 }
 
-pub(super) fn complete(editor: &Editor, input: &str) -> CommandLineCompletion {
+fn complete_impl(editor: &Editor, original: &rv_engine::ByteText) -> CommandLineCompletion {
+    let input = original.as_str();
     let ignorecase = editor.option("ignorecase") == Some(&OptionValue::Bool(true));
     let smartcase = editor.option("smartcase") == Some(&OptionValue::Bool(true));
     let mut offset = 0;
@@ -263,9 +264,10 @@ pub(super) fn complete(editor: &Editor, input: &str) -> CommandLineCompletion {
         if matches!(parsed.command.name, "write" | "wq" | "edit" | "read") {
             let argument_offset = parsed.arguments.as_ptr() as usize - text.as_ptr() as usize;
             return files::complete(
+                editor,
                 parsed.command.name,
                 parsed.force,
-                &text[argument_offset..],
+                original.slice(offset + argument_offset..original.len()),
                 offset + argument_offset,
             );
         }
