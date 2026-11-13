@@ -2189,3 +2189,6 @@ NormalとBigでoption候補数/順序が異なる実測を得たため、Docker/
 
 - 置換診断の残51は固定Bigの元112実PTYから単独message/本文cursorの51条件を恒久化し、E939/E488/E146/E486・count-only単複・print位置を既存text-cursorへ接続する。print formatterの公開範囲は広げず、同moduleに置換専用wrapperを置く。通常/複数行の同原因を共有し、確認中の非同期処理は今回無断変更しない。
 - 成功報告に後続する置換errorの3条件は、Engine発行の報告だけをtakeできるslotから既存Ex messagesへ渡し、既存の複数行/Enter所有を使う。message文字列の前後比較は同一報告の連続発行や古い別commandとの区別ができないため採用しない。errorは結合済みmessageを返し、EngineのErr設定でtext-cursor markerを失わない。元112全state/実PTY・旧3003状態・既存14群と関連端末を全一致させ、最終監査89492/errors=[]で受入。任意の未検証交差とM3親の完了を主張しない。
+
+- 2026-11-14、clean clone507aaf0の全CIでPTY待機testの2失敗/66errorを検出。抽出テストへ外側の診断名とreceive→0.02秒pumpを明示注入し、予期しない終了/期限切れのassertを維持する。11関数の終了競合は既存正例と同じpoll後predicate再確認で解消し、57関数399scenarioと元201実PTY・標準2273を確認。成功条件がプロセス終了自体なら終了0/7でもwaitは戻るが、呼出側の独立exit0/保存/TTY検査はそのまま残す。
+- 同追加監査の初期置換質問4差は今回のwait変更外の既存製品欠陥。元audit.py/原画面/redを保持し、元契約だけを検証するaudit-harnessと区別する。通常の確認questionが日本語で起動時の英語と異なる点を次の修正対象とし、M3親や全CI成功へ読み替えない。任意の全交差を新しいMVP条件へ自動追加しない。

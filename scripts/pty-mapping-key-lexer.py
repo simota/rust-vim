@@ -31,7 +31,10 @@ for index,case in enumerate(cases):
    def wait(predicate):
     end=time.monotonic()+10
     while not predicate():
-     assert time.monotonic()<end and proc.poll() is None,(index,label,'timeout',raw[-1200:]);receive()
+     if proc.poll() is not None:
+      assert predicate(),(index,label,'timeout',raw[-1200:])
+      return
+     assert time.monotonic()<end,(index,label,'timeout',raw[-1200:]);receive()
    try:
     wait(lambda: ''.join(frame()['grid'][0]).startswith('abcdef') and complete())
     keys=case['raw'] if case['mode']=='normal' else b'qa'+case['raw']+b'q@a'+(b'"ap' if 'put' in case else b'')

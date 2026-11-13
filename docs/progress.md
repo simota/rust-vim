@@ -2,7 +2,7 @@
 
 ## 現在
 
-時刻履歴・undolistの現在証拠を更新（実装基点2105bfe、製品変更なし）。固定Big8.2.3995で元410全状態/履歴5値/元file、54PTY独立保存/全TTY、42入力208全画面/footer/cursor/全TTYが再一致。worker2590043と子は全terminal0/OS消滅、全source/実使用10runtime/Native/helper SHA/modeを監査21611/errors=[]で照合した。Ex coverageの古い未検証記載を実証範囲へ訂正する文書変更のみ。最新Rust2273/標準8gate・置換元112/旧3003/全14群等は2105bfe受入時の証拠として保持。M3親/M4-M5/Native UB10/最新clone全CI/性能/fuzz等は未達、全goal active/PARTIAL・残67、新規人待ちなし。証跡/tmp/rust-vim-history-audit-2105bfe。
+最新commit507aaf0の一時clone全CIで実障害を検出し、PTY待機11関数と抽出testの文脈を修正・検証済み（commit前）。fresh CIはRust2273/fmt/Clippy通過後にtest-pty-waitの2失敗66errorで停止し全process終了、原log/整合性errors=[]を保持。文脈を補うと11関数×終了0/7の実競合22差を再現、成功predicateの再確認で57関数の元5契約/399 scenarioが全成功。元11群201実PTYも全成功、監査72366/errors=[]、最新標準3検査/Rust2273・失敗0/ignore0。初期置換確認質問の日本語/英語・cursor差4件を追加監査で発見し原redを保持、今回の待機受入では閉じない。全比較/標準worker終了済み、製品Rust変更0。次はこの質問4差を直し最新commit clone全CIを継続する。全goal active/PARTIAL・残67、新規人待ちなし。証跡/tmp/rust-vim-clean-ci-507aaf0 と /tmp/rust-vim-pty-wait-507aaf0。
 
 直近の受入済み基点：ファイルopen失敗・read診断/Enter待ちと回復探索を実装・受入検証済み（実装前HEADb297a65）。11対象×3設定×3commandの原99状態と99実PTYが固定Big Nativeに全field一致し、親列挙不可時の別root回復探索/破損拒否と厳格load API契約も検証。最新標準8gate/2267Rust・失敗0/ignore0と実8runtime全build成功。全14回帰群2365731は全exit0/OS消滅、既存413状態636端末と新99を含む512状態/735端末（718画面対+実childTTY/save17）、保護24/marker7/query1122/追加9が成功。pre-CI監査44014、CI1call/comment2差分後の監査44020がerrors=[]で、全non-doc source/runtime/固定Native/helper27/4378fixture原byte/mode・新99原Native/全field/独立保存/TTYとGit guardを照合した。全比較process終了済み、新99PTYをCIへ接続。起動argument/一般W10の入力由来・signal/resizeとM3親/M4-M5/最新clone全CI/性能/fuzzは未達、全goal active/PARTIAL、新規人待ちなし。次は固定Bigで既存置換件数112の原28差を再確認する。証跡/tmp/rust-vim-open-failure-b297a65。
 
@@ -7947,3 +7947,24 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - worker2590043の同PIDを全phaseで追跡し、時刻410/PTY54/screen42が全exit0/errors=[]、terminal0/全OS handle消滅まで確認。入力/期限/期待/観測fieldは変更していない。監査21611/errors=[]で全source/実10runtime/固定Big/helperの原byte/mode、410元生成入力/独立時刻予測/5履歴値/元file/observer exit、54独立保存と全TTY、42入力208全frameを照合した。予測は全3群成功でhit。
 - 実装checklistのundo[x]を再追加したり、54保存を全画面へ加算したりせず、ex-coverageの時刻/undolist最新実行が未検証という古い2行を訂正した。新Rust実装0/test変更0、標準8gate/2273は2105bfe受入時の証拠のまま。文書2fileの変更をローカルcommitする。
 - 全goal active/PARTIAL、M3親とNative UB10・最新clone全CI/性能/fuzz・M4-M5等の67残件を維持する。次は残るM3通過条件を設計のMVP契約へ対応付け、未検証の任意交差を新たな必須条件に増やさず、必要な実装/全CIの障害を選ぶ。新規人待ち/判断見直し依頼なし。
+
+### M3通過条件のため最新commit cloneで全CIを開始
+
+- 前turnは507aaf0で履歴の現在証拠を更新したprogress。作業指示/progressを再読し、MVP19コマンドの基本下限は既に確保されている一方、全CIの最新証拠がないことを確認。任意交差を新条件へ足す前に無変更の全CIを通して具体的障害を選ぶ。
+- 一時local cloneのHEAD507aaf0/cleanと元1063sourceを保存し、Big3995 SHA d9409827efd0cabea67f21ded8f95a510bdeb00e7096ba646bb5ac99e132d2feをPATHと既存completion参照へ設定。外部downloadなしで実行できるようCargo offline、PYTHONDONTWRITEBYTECODE=1、clone専用target/PYTHONPATHを使用。cargo wrapperはargv/終了値をそのまま渡し、最後のworkspace test成功直後・最初の比較前に全実使用debug runtimeを保存する観測だけを行う。CI/script/observer/case/field/期限は変えない。
+- worker2594669/child2594670を実OS live確認、基準Vim4controlは成功し現在build中。同PID/statusをterminalまで追い、timeoutで再起動しない。予測は全CI exit0、失敗なら元log/成果物を保持して原因を診断する。証跡/tmp/rust-vim-clean-ci-507aaf0。これは全goal完了ではなくM3/最終条件へ向けた現在証拠の取得で、Native UB10を除外/既知差異へ移していない。
+
+### 全CIの実障害を特定：PTY待機の終了競合と抽出testの文脈不足
+
+- fresh clone507aaf0のworker2594669/child2594670はfmt/ClippyとRust2273、test-differential2/test-minimize3を通過したが、test-pty-waitでterminal1。元logはfailures2/errors66、source/runtime/helper整合性errors=[]、全OS handle消滅まで確認した。全CI成功という事前予測はmiss、失敗資料を保持して再起動せず診断した。
+- 抽出waitへ外側のindex/label/nameとreceiveを渡していないため、診断評価/受信でNameErrorが起きていた。明示のtest文脈と0.02秒pumpを渡すとNameError0、終了競合だけ22差（11関数×終了0/7）となり予測hit。既存5契約のassertや入力は削除していない。
+- 11waitだけを既存正例と同じ「pollで終了を見たらpredicateを再確認し、falseなら元診断で拒否」へ修正。元期限/受信周期/保存/画面比較は維持した。57実関数の元5契約（399 scenario）が全成功し、AST比較でwait外の変更0を確認。Rust製品/runtime変更0。関連11全スクリプトの元201ケースを固定Big/実8runtimeで直列検証し、終了後にcommit/全CIを進める。証跡/tmp/rust-vim-pty-wait-507aaf0。
+- 全goal active/PARTIAL・残67、全M3/M4-M5/Native UB10/最新clone全CI/性能/fuzzは未達、新規人待ちなし。
+
+- 追加監査audit.pyは72997項目中confirm0–3questionの4差で失敗、元JSON/logをaudit-initial-question-redへ保持した。既存scriptは回答後/後続queryの全frame比較で、初期questionの等値をassertしていない（元sourceを確認）。Rootの日本語「-に置換しますか?」とNativeの英語replace withで文面/幅/cursorが異なる既存製品欠陥であり、待機変更外のASTも不変。監査を通すために元4画面/失敗assertを消さず、audit.pyはredのまま保持し、別のaudit-harness.pyで元201の契約だけを受け入れる。新たな4差は次の製品修正対象とし、全M3は未達のままにする。
+
+### 全CIを止めたPTY待機を修正し元201実端末・標準2273を確認
+
+- 11waitのAST外は元入力/期限/受信/保存/全画面assertを含め不変。worker2638243はresize7/HomeEnd45/lexer20/More36/partial8/raw17/received12/special28/confirm4/delimiter8/shellACK16の全201を直列回収しterminal0/OS消滅。全source/実8runtime/固定Big/helper SHA/modeも全群不変だった。57実waitの5契約399scenarioも全成功。
+- audit-harnessは72366/errors=[]で元契約を検証し、初期確認question4差を明記した。追加の広いaudit.pyは初期質問4差でredのまま残す。監査中のprogress追記によるdoc SHA差は製品差と分けて元JSONへ保存し、現文書だけを許可された更新として除き、比較時のdoc snapshotも保持した。質問文を等値扱いしたり失敗を削除したりしていない。
+- 標準worker2644795はfmt/Clippy/workspace全testの3command全exit0、2273Rust/failed0/ignored0でterminal0/OS消滅。Rust実処理・Cargo・実アプリは今回変更せず、標準8build成功は2105bfe受入時の証拠として保持する。今回12Python scriptと文書だけをローカルcommitし、全CI全体の成功はまだ主張しない。次の具体的製品修正はconfirm.rsの通常確認質問を既存起動時と同じNative文面/位置へ合わせ、初期4画面も恒久assertすること。全goal active/PARTIAL、残67、新規人待ち/見直し依頼なし。

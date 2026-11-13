@@ -55,7 +55,10 @@ for name, answers, expected in [('quit', [b'q'], b'ab\nc\n'),
             def wait(predicate):
                 deadline = time.monotonic() + 10
                 while not predicate():
-                    assert time.monotonic() < deadline and process.poll() is None, (name, label, raw[-1200:])
+                    if process.poll() is not None:
+                        assert predicate(), (name, label, raw[-1200:])
+                        return
+                    assert time.monotonic() < deadline, (name, label, raw[-1200:])
                     receive()
             try:
                 wait(lambda: ''.join(frame()['grid'][0]).startswith('ab') and complete())

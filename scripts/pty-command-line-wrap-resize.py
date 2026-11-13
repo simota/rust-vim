@@ -23,7 +23,9 @@ def observe(label,native,initial,command,steps):
   def wait(predicate):
    end=time.monotonic()+10
    while not predicate():
-    assert process.poll() is None,(process.returncode,list(raw))
+    if process.poll() is not None:
+     assert predicate(),(process.returncode,list(raw))
+     return
     assert time.monotonic()<end,list(raw)
     pump(.02)
   def wait_exit():
