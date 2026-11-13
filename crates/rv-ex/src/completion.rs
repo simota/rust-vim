@@ -35,6 +35,11 @@ fn setting_value(
     boolean: bool,
     global: bool,
 ) -> CommandLineCompletion {
+    if let Some(completion) =
+        crate::options::terminal_codes::complete_value(editor, word, start, boolean)
+    {
+        return completion;
+    }
     let split = word
         .find(|c: char| !c.is_ascii_alphanumeric() && c != '_')
         .unwrap();
@@ -98,14 +103,7 @@ fn setting_value(
                 .unwrap_or(bytes.len())
                 .min(4095);
             // #TODO(agent): UNVERIFIED finish the full raw input/display matrix before accepting rollout.
-            let mut candidate = Vec::new();
-            for &byte in &bytes[..end] {
-                if matches!(byte, b' ' | b'\t' | b'\\' | b'"' | b'|') {
-                    candidate.push(b'\\');
-                }
-                candidate.push(byte);
-            }
-            rv_engine::ByteText::from_bytes(&candidate)
+            escape_option_value(&bytes[..end])
         }
         _ => return CommandLineCompletion::Unavailable,
     };
@@ -113,6 +111,16 @@ fn setting_value(
         start: start + word.len(),
         matches: vec![candidate],
     }
+}
+pub(crate) fn escape_option_value(bytes: &[u8]) -> rv_engine::ByteText {
+    let mut candidate = Vec::new();
+    for &byte in bytes {
+        if matches!(byte, b' ' | b'\t' | b'\\' | b'"' | b'|') {
+            candidate.push(b'\\');
+        }
+        candidate.push(byte);
+    }
+    rv_engine::ByteText::from_bytes(&candidate)
 }
 fn settings(
     editor: &Editor,

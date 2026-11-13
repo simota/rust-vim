@@ -1279,7 +1279,13 @@ ExHandlerは、現在cursorまでの入力prefixからI/OなしのCommandLineCom
 
 Nativeのset_context_in_set_cmdと同じく、補完対象を未引用の半角spaceで区切り、literal Tabを次のoption名の区切りにしない。boolean/未知optionへの代入と非展開optionの非空値はliteral Tabを受け入れる。no/invを付けた非booleanへの代入は補完しない。
 
-既存型付き定義のraw現在値も、原byteへASCII escapeを適用したByteText候補として入力/編集/履歴/実行へ接続する。NUL打切りと4095byte上限を維持する。option値補完全体、termcode・特殊キー値、既存型付き定義にないoptionとfile option、ファイル名候補・一般wildmode・全入力由来は未完了として残す。
+既存型付き定義のraw現在値も、原byteへASCII escapeを適用したByteText候補として入力/編集/履歴/実行へ接続する。NUL打切りと4095byte上限を維持する。option値補完全体、wildchar/pastetoggle等の特殊キー値とoutput termcap、既存型付き定義にないoptionとfile option、ファイル名候補・一般wildmode・全入力由来は未完了として残す。
+
+### input termcodeの現在値補完とsetの構文引用
+
+set/setlocal/setglobalのinput termcodeも、空の=/:/+=/^=/-=直後へ現在値を補完する。裸のt_xy、<t_xy>、Up等の名前を解決し、端末値へ共通のASCII escapeを適用したByteText候補を返す。非空の値の後はliteral Tabを受け入れる。未定義の裸t_xyは空候補、未解決のbracket名は補完しない。scope指定によって端末キー表を分けず、候補取得は既存表の参照だけで行う。input termcodeの実行には元ByteTextの値範囲を渡す。output termcap、wildchar/pastetoggle等の値変換、動的な名前補完と全入力由来は残件である。
+
+set系ではEx構文の引用解除をoption値の引用解除から分ける。bar/quote/newlineは直前にbackslashがあれば偶奇に関係なく1個を消費し、Ctrl-VもEx段階で消費する。その後、通常optionは引用解除した語を使い、input termcodeは残るbackslashを含む元byteを使う。語境界はspace/Tabであり、引用されたnewlineを同じ境界へ変えない。環境展開の継続は加工後位置に対応する元位置から後続を取得し、加工済みの文字列を再び引用解除しない。Native70条件の格納byte/成否と、36端末条件の全phaseを検証する。
 
 ### command行のbyte由来
 
@@ -1303,7 +1309,7 @@ PendingEx.command、HistoryContinuation.command、PendingHistoryOutput.continuat
 
 range質問、readonly警告、時刻付きhistory報告、確認置換とstartup load、normal frameの後続、global bodyもByteTextで所有する。逆順rangeの再構築では確定した数字のprefixへ元引数とremainingを連結する。globalは通常UTF-8の検索式とbyte由来を持つbodyを分け、各選択行と再帰実行でも同じtext入口を使う。globalの対象行がない場合はpatternを含むNativeの報告を使う。
 
-全producer/継続の移行が完了したという意味ではない。shell等の残る経路、rawの番地/他コマンド引数・global検索式・normal本文・termcode、表示と全入力由来は未完了である。実装済みoption値のraw補完を接続しても、rawの未対応引数をproxy文字として実行せず拒否する。段階的な移行中の拒否を意図的な既知差異として扱わず、M3の残件とする。
+全producer/継続の移行が完了したという意味ではない。shell等の残る経路、rawの番地/他コマンド引数・global検索式・normal本文、input termcode以外の特殊キー値、表示と全入力由来は未完了である。実装済みoption値のraw補完を接続しても、rawの未対応引数をproxy文字として実行せず拒否する。段階的な移行中の拒否を意図的な既知差異として扱わず、M3の残件とする。
 
 ### 範囲writeから外部shellへの報告所有
 

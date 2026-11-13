@@ -2,7 +2,11 @@
 
 ## 現在
 
-raw option現在値補完とNative command描画cacheを実装・検証した（基点8df3f5a、コミット準備完了）。新Ex4/View3/Root1を含む2164Rust/標準8gate・失敗0/ignore0。最新実8runtimeで364全観測状態、329端末条件（312frame対+実childTTY/save17）、保護24/marker7が成功。新56PTYはunique55、追加既存照会9も成功。Native-only byte API TTY62と参照10は比較対へ数えない。監査27130/errors=[]、全process終了済み。raw現在値候補を接続しCIへ登録したが、全入力/表示交差、termcode/未実装option/file option/filename/wildmode、M3親/M4-M5/最新clone全CI/性能/fuzzは未達。全goal active/PARTIAL、新規人待ち/判断見直し依頼なし。証跡/tmp/rust-vim-raw-completion-8df3f5a。
+input termcode現在値補完とsetのEx引用解除を実装・検証した（基点f611169、受入コミット準備完了）。新Ex6を含む2170Rust/標準8gate・失敗0/ignore0、最新実8runtimeで新15+旧364=379全観測状態と新36+旧329=365端末条件（348frame対+実childTTY/save17）、保護24/marker7、既存termcode照会1122が成功。Native-only70の値byte/成否fixtureと、原位置からの環境展開継続も検証。監査24254/errors=[]、全process終了済み。一時helper3本の出力先衝突で旧Root記録3ファイルを上書きした事実を保持し、今回結果を退避・出力分離後に同38を再一致、さらに前の独立Native観測302fieldとも一致した。38を追加unique条件へ数えず、Native-only TTYの旧62/新15とNative-only70もMain同士のPTYへ加算しない。output termcap/wildchar/pastetoggle/動的な名前/別profile・全入力由来、M3親/M4-M5/最新clone全CI/性能/fuzzは未達、全goal active/PARTIAL、新規人待ち/判断見直し依頼なし。証跡/tmp/rust-vim-term-completion-f611169。
+
+### 前回の受入済み状態
+
+raw option現在値補完とNative command描画cacheを実装・検証した（commit f611169、基点8df3f5a）。新Ex4/View3/Root1を含む2164Rust/標準8gate・失敗0/ignore0。最新実8runtimeで364全観測状態、329端末条件（312frame対+実childTTY/save17）、保護24/marker7が成功。新56PTYはunique55、追加既存照会9も成功。Native-only byte API TTY62と参照10は比較対へ数えない。監査27130/errors=[]、全process終了済み。raw現在値候補を接続しCIへ登録したが、全入力/表示交差、termcode/未実装option/file option/filename/wildmode、M3親/M4-M5/最新clone全CI/性能/fuzzは未達。全goal active/PARTIAL、新規人待ち/判断見直し依頼なし。証跡/tmp/rust-vim-raw-completion-8df3f5a。
 
 ### 過去の中間状態（以下は当時の記録）
 
@@ -6939,3 +6943,41 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - final source972/実8runtime、helper/Native SHA/modeと事前予測を固定。5086/82462/30265/32088はすべて同handle terminal0、新56と旧364状態/264PTY・保護24/marker7が成功。既存非標準UTF8照会9も94891 terminal0。合計329端末条件=312frame対+実childTTY/save17。新56は独立参照の反証用1重複を含みunique55。byte API31×2のNative-only TTY62と追加Native参照10はpaired条件へ加算していない。
 - 最終監査32902 terminal0、27130項目/errors=[]。全snapshotと最新gate/current/final非docs source、実8runtime、helper/NativeのSHA/mode、元観測field/全phase/source/save/exit/TTY、全failureと元42/追加参照10を照合した。比較実行中のsource/helper/observer/runtime変更・rebuildは0。元14→2→17成功、42の8→2差、56の3差と最終成功をすべて保存した。
 - raw現在値候補のByteText接続とNative cacheモデルを受け入れる。silent/任意折返し/他TERM/属性等の全交差、残るproducer/引数/termcode/全入力由来、未実装option/file option/filename/wildmode、file MVP親/M3-M5/最新clone全CI/性能/fuzzは未達。新規人待ち/判断見直し依頼/外部送信なし。コミット前にidentity/有効hooks/署名設定とconfig/hooksのSHA/modeを確認する。
+
+### input termcode現在値補完の接続中（基点f611169）
+
+- 前turnはraw option補完f611169をcommitして進捗あり。作業指示/progress再読後、coding-exploreで候補生成と端末値実行を追った。Native option.c6200-6370/6570-6688はinput termcodeを通常optionと別解決し、ExpandOldSettingで共通escapeを行う。Rootは候補生成がOptionDefだけを見るためt_xy等でliteral Tabになっていた。read-only検索の未存在glob/pathの失敗を保持し、製品sourceへの影響はない。
+- source/実8runtime/固定Big NativeのcopyとSHA/mode、計画/予測を/tmp/rust-vim-term-completion-f611169/beforeへ固定しNative-only12を採取。48250 terminal0だがcancelしたcommandはcolon registerへ入らないため候補観測としてvoid、元全stateを保持。Enter後にcolon byteを観測する別12は32874 terminal0で、5演算子/3scope/裸とbracketのt_xy/UpはABC、未定義裸t_xyと空値は空、非空値の後はliteral Tabと確認した。Native-only12をMain/Nativeの比較対へ数えない。
+- 新terminal_value_completion3testの予測を保存し34755 terminal101で2失敗/非空値1成功。端末名のlookupと共通escapeを候補へ接続し30692 terminal0、関連command/raw/terminal tests成功。modifier parserを補完へ流用せずNative get_special_key_codeの表を参照し、既存output capabilityは別扱いを保つ。
+- before-raw source/runtimeを別固定してNative-only8を58145 terminal0で採取。FF/FFacuteY/C0AFは元byte、backslashは候補で2個となった。space/bar/quote/Tabの4は初期set自体が値をAへ切るため想定した全初期値の観測としてvoid、元結果は保持する。raw候補の元byte実行は新4番目のtestでguardにより先行失敗（raw-red.log）した。
+- input termcode実行へ元ByteTextのraw引数spanを渡し、値のsuffix範囲から原byteを設定する。既存termcode特有のbackslash保持規則は維持し、未対応output raw guardは残す。50473 terminal0でrv-ex全test成功、新4testを含む。最新全gate/予測2168Rust、Main/Native全状態・PTY・既存回帰、CI登録、最終監査・受入commitは未完了。全goal active/PARTIAL、新規人待ち/判断見直し依頼/外部送信なし。全Native終了後にのみsourceを変更した。
+
+- 最新gate13793は同handle terminal0、全8gate/2168Rust・失敗0/ignore0。direct_save3は2.06秒成功、過去timeout原因は未確定。candidate source/実8runtimeのcopyとSHA/modeを固定後、採取済みNative12へ最新ex-driverの同じ入力/全観測field/register byte/元fileを照合し45297 terminal0、12すべて一致。新12を既存364の最新再検証へ読み替えない。
+- 新PTY helper18はbefore-pty source/実8runtime/固定Nativeコピー・SHA/mode/予測固定後、90263 terminal1で全18採取。post/ack/source/save/exit/TTYは全一致、followingは16一致/barとquoteの2差。Rootは候補のbar/quote前にNativeよりbackslashが2個多い。他backslash/escaped space/途中cursor/scope/空値/未定義/非空Tabは成功。元18と全phase/deadlineを保持し、2差を既知差異や成功からの除外にしない。
+- 凍結した同source/runtime/helperのSHA/modeを再確認して既存termcode照会1122も実行し46402 terminal0、全report/成否/格納byte/本文/cursor一致。Native/PTY比較中のsource/helper/observer/runtime変更とrebuildは0。全比較process終了済み。
+- 診断: Native ex_docmd.c5060-5140のseparate_nextcmdはquote/bar直前のbackslashを1個除去してからdo_setへ渡す。Root argument_end（rv-ex/src/lib.rs450付近）はdelimiter境界を探すだけで引数は元spanのまま、terminal_codes::executeもそのまま格納する。通常typed setは別lexerで引用解除するため、共通escapeを増減する修正は避ける。複数backslashのparity、CtrlV、通常setとの責務を次のNative反証条件に含める。read-onlyで推測parser.rsを探した失敗も保存、以後rg --filesで実在pathを先に確認する。
+- この未commit機能は2差が残り受入不可。最新Rust gateは成功したが、受入commit/CI登録/旧364状態・329PTY/保護24/marker7の全回帰/最終監査は未完了。親項目を[x]へ変えていない。新規人待ち/判断見直し依頼/外部送信なし。
+
+### termcode補完のEx引用解除修正と最終比較
+
+- 前turnはtermcode補完と2168Rust/8gate、新12状態一致、元18PTYの16一致/2差を採取したため進捗あり。指示/progress再読、coding-debugで症状/固定環境と反証条件を記録。before-escape source/実8runtime/Big Nativeのcopy・SHA/modeと予測後、59121 terminal0でNative-only70を採取。termcode/通常srr×bar/quote/space/Tab/newline×slash0-5とCtrlVの各5。元値/診断/本文/cursor/stdout/stderr/exitを全保持した。
+- bar/quote/newline直前は偶奇を問わずslash1個をExが除き、通常setはその後さらに引用解除、termcodeは残るslashを保持。space/TabはExでslashを除かず、通常setとtermcodeの値の差を保持する。CtrlVはExで除き、space/Tabの語境界とnewlineを混同しない。この70はNative-onlyでMain/Native70対として加算しない。
+- 新fixture testの初回はrv-exにserde_json依存がなくcompile失敗（escape-red.log）。依存を追加せず元70観測から同じ入力/期待byte/成否のRust fixtureを生成しescape-red2.logでt_xy=A slash bar Bの格納値の行動redを確認。新set_argumentsはByteTextの原byte由来を維持してEx引用解除し、内部位置から元入力位置の対応を持つ。set/setlocal/setglobalのparser境界だけは直前slashを見てbar/quote/newlineを分ける。通常set lexerはspace/Tabで語を分け、termcodeはraw suffixを使う。
+- 46670 terminal0で元4+新70case1の全5testが成功、60138 terminal0でrv-ex全test成功。環境展開の継続は加工済みの後続を再加工せず元位置から後続を再解析する。原FFとslash3/bar、3scope、後続bar/reportを新1testで検証し4697 terminal0、計新6test成功。元18PTYのhelperを縮小せず、slash2-5のtermcode8と通常srr slash1-5の10を追加して36へ拡張。各side採取直後の保存を追加し、全field/10秒期限は維持、CIへ登録した。
+- 最新gate5204は同handle terminal0、標準8gate/2170Rust・失敗0/ignore0。final-source-runtimeへ現在sourceと実8runtime/Nativeのcopy・SHA/modeを固定し、全外部runner/helperのSHA/modeと事前予測も保存した。新15状態（元12+元raw参照3の全field/register byte/元file/exit）は最新driverで成功済み。現在5runnerで旧364状態/329PTY・保護24/marker7と新36PTY/照会1122を比較中。全terminalまで製品/source/helper/observer/runtime変更とrebuildを止める。全goal active/PARTIAL、新規人待ち/判断見直し依頼/外部送信なし。
+
+- 新機能runner34603は同handle terminal0、新15状態/36PTY/termcode照会1122/追加raw照会9がすべて成功。元18のbar/quote2差は解消し、slash2-5のtermcode8/通常option10も全一致。最新direct_save3は2.05秒成功（過去timeout原因は未確定）。残る22135/83808/73087/39571は同handleでliveを再確認し継続待ち。source/helper/observer/runtime変更とrebuildの禁止を継続する。
+
+- 83808/73087/39571は同handle terminal0、quoted/保存変換・write/wq/range/marker・履歴/折返し/resize/scrollが全成功。22135はliveを同handleで再確認し、raw56/byte31×2/option20×2/UI16/command24×2/shell9/UI32まで成功、残るshell17/ACK16を継続中。製品/source/helper/observer/runtimeのSHA/modeは固定値のまま、docsだけ更新している。
+
+- 22135も同handle terminal0、五つの最終runnerはすべて成功。監査50237はmissing final/ui18.jsonでterminal1。原因はコピーした一時helper3本（ui18/extra20/ui18/extra20/position2）の絶対出力先が旧raw-completion/finalのままで、今回の38条件が旧JSON3本を上書きしていたこと。今回結果をfirst-output-collisionへSHA確認可能な形で保持し、旧3本の完全なRoot記録がそのまま残ったとは主張しない。さらに前のraw-composing-e465f24/finalの独立Native観測は保持されており、全phase/元file/保存/終了/TTYの元値をそこへ再照合する。
+- 全Native終了後にだけ一時helper3本の出力先literalを新finalへ分離し、変更前helperもhelper-output-beforeへ保持。製品コード/実行物/コーパス/比較field/期限は不変。before-output38 source/実8runtime/Native copy・SHA/modeと出力修正helper SHAを保存し、63805で同じ38を再比較中。これは追加38unique条件へ加算しない。終了までsource/helper/observer/runtime変更とrebuildは禁止。受入commit/最終監査はまだ未完了。
+
+### input termcode補完の受入検証
+
+- 最終5runner34603/22135/83808/73087/39571はすべて同handle terminal0。最新gate5204の2170Rust/全8gateに対応する実8runtimeで、新15全状態と旧364全状態、36追加PTYと旧329PTY、保護24/marker7、照会1122が成功した。最新direct_save3は2.05秒成功、過去5秒timeoutの原因は未確定のまま。
+- 出力先を分離した同38は63805 terminal0、全field/元file/保存/exit/TTY再一致。初回結果はfirst-output-collisionへ保持した。旧raw-completion/finalのRoot記録3本を上書きしたため、その完全保持は主張しない。元Native値はraw-composing-e465f24/finalの独立記録と302fieldで照合し、再実走の両側の全比較fieldも初回今回値へ再照合した。今後は一時runnerをコピーする前に全write先を検査し、証跡先を分離する。
+- 監査初回50237は出力先衝突のmissing JSONで停止。出力先を修正した後の85574は監査変数nが旧loopの件数nで上書きされTypeErrorとなった。推測で再試行せずrg/実在行を読んで二つのloop変数をexpected_countへ分離した。元監査script/logも保持し、製品/source/runtime/観測fieldは変更していない。
+- 最新監査51379 terminal0、24254項目/errors=[]。全段階snapshotのcopy/SHA/mode、最新gate/current非docs source、実8runtime、全実観測helper/固定Native、旧Nativeの全観測field/全phase/独立file/exit/TTYとfailureを確認。出力先だけのhelper修正であること、同38の両側全比較field、70fixtureの全値byte/成否を元Nativeへ独立照合した。初回cancelの候補観測void、初期値がAへ切れた4caseのvoid、serde_json未依存compile失敗、元2差と行動redはすべて保持した。
+- 合計379全観測状態=旧364+新15、365端末条件=348frame対+実childTTY/save17。既存termcode照会1122とNative-only70は別範囲、旧byte API Native-only TTY62/新15もMain同士の端末比較へ水増ししていない。raw補完56のunique55という以前の境界も維持する。全Native実行中の製品/source/helper/observer/runtime変更とrebuildは0。CIへ新36を登録しbash構文/Python ASTも成功した。
+- 入力termcode現在値補完の接続と必要なset引用解除を受け入れる。output termcap/wildchar/pastetoggle/動的な名前/別profile、全入力/表示交差、残るproducer/引数/未実装option/file option/filename/wildmode、file MVP親/M3-M5/最新clone全CI/性能/fuzzは未達。新規人待ち/判断見直し依頼/外部送信なし。コミット前にidentity/有効hooks/署名設定とconfig/hooks SHA/modeを確認する。

@@ -480,11 +480,20 @@ fn argument_end(text: &str, definition: &CommandDef) -> (usize, Option<usize>) {
         };
         start = end;
     }
+    let set = matches!(definition.name, "set" | "setlocal" | "setglobal");
     let mut chars = text[start..].char_indices();
     while let Some((at, c)) = chars.next() {
-        if matches!(c, '\\' | '\u{16}') {
+        if c == '\u{16}' || (c == '\\' && !set) {
             chars.next();
-        } else if c == '|' {
+        } else if set
+            && matches!(c, '|' | '"' | '\n')
+            && at
+                .checked_sub(1)
+                .and_then(|at| text.as_bytes().get(start + at))
+                == Some(&b'\\')
+        {
+            continue;
+        } else if c == '|' || (set && c == '\n') {
             return (start + at, Some(start + at + 1));
         } else if c == '"' && definition.trailing_comment {
             return (start + at, None);

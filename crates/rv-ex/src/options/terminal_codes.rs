@@ -166,6 +166,63 @@ fn assignment_value(suffix: &str) -> Option<&str> {
         .or_else(|| suffix.strip_prefix('='))
         .or_else(|| suffix.strip_prefix(':'))
 }
+// Completion uses get_special_key_code, which accepts table names rather than
+// the modifier parsing used by :set execution.
+pub(crate) fn complete_value(
+    editor: &Editor,
+    word: &str,
+    start: usize,
+    boolean: bool,
+) -> Option<rv_engine::CommandLineCompletion> {
+    use rv_engine::CommandLineCompletion;
+    let (name, suffix) = if word.starts_with("t_") && word.len() >= 4 {
+        let bytes = word.as_bytes();
+        ([bytes[2], bytes[3]], word.get(4..)?)
+    } else if let Some(inner) = word.strip_prefix('<') {
+        let Some(end) = inner.find('>') else {
+            return Some(CommandLineCompletion::Unavailable);
+        };
+        let key = &inner[..end];
+        let name = if key.starts_with("t_") && key.len() == 4 {
+            let bytes = key.as_bytes();
+            let name = [bytes[2], bytes[3]];
+            if editor
+                .terminal_code(name)
+                .is_none_or(|value| value.is_empty())
+            {
+                return Some(CommandLineCompletion::Unavailable);
+            }
+            name
+        } else {
+            let Some(key) = lookup::named(key) else {
+                return Some(CommandLineCompletion::Unavailable);
+            };
+            let code = key.wrapping_neg() as u32;
+            [code as u8, (code >> 8) as u8]
+        };
+        (name, &inner[end + 1..])
+    } else {
+        return None;
+    };
+    if OUTPUT_CODES.contains(&name) {
+        return None;
+    }
+    let Some(value) = assignment_value(suffix) else {
+        return Some(CommandLineCompletion::Unavailable);
+    };
+    if boolean {
+        return Some(CommandLineCompletion::Unavailable);
+    }
+    if !value.is_empty() {
+        return Some(CommandLineCompletion::Literal);
+    }
+    // #TODO(agent): UNVERIFIED all terminal-code input/display paths and output capability options.
+    let bytes = editor.terminal_code(name).unwrap_or_default();
+    Some(CommandLineCompletion::Matches {
+        start: start + word.len(),
+        matches: vec![crate::completion::escape_option_value(bytes)],
+    })
+}
 pub(super) fn accepts_quoted_tab(raw: &str) -> bool {
     split(raw, |_| true).is_some_and(|(name, suffix)| {
         !OUTPUT_CODES.contains(&name) && assignment_value(suffix).is_some()
@@ -173,9 +230,10 @@ pub(super) fn accepts_quoted_tab(raw: &str) -> bool {
 }
 pub(super) fn execute(
     editor: &mut Editor,
-    raw: &str,
+    raw_text: &rv_engine::ByteText,
     messages: &mut Vec<rv_engine::MessageLine>,
 ) -> Result<bool, String> {
+    let raw = raw_text.as_str();
     let Some((name, suffix)) = split(raw, |name| {
         editor
             .terminal_code(name)
@@ -265,7 +323,12 @@ pub(super) fn execute(
         }
         .into());
     };
-    editor.set_terminal_code(name, value.as_bytes().to_vec());
+    editor.set_terminal_code(
+        name,
+        raw_text
+            .slice(raw.len() - value.len()..raw.len())
+            .to_bytes(),
+    );
     Ok(true)
 }
 

@@ -2110,3 +2110,10 @@ NormalとBigでoption候補数/順序が異なる実測を得たため、Docker/
 - 根拠: 固定Nativeのscreen.c/mbyte.cと独立参照10。5/6byteは物理前進せず、曖昧幅/emojiはcacheを失効する。clearは論理空白を飛ばして無条件の端末移動とcache失効を行う。元42と追加条件の計56（unique55）で全phase/元file/保存/exit/TTYが一致した。
 - SHELL空白差はNativeの初期値escapeに由来したため、Rootの初期化を合わせる。候補へ一律3backslashを追加する案は棄却した。照会の結合文字後の空白は表示だけに保持し報告byteを変えない。
 - 見直す条件: 他TERM/幅/属性、silent/全入力由来の追加観測で異なるcache契約が判明した場合。親項目の完了や意図的差異は追加しない。証跡/tmp/rust-vim-raw-completion-8df3f5a。
+
+### input termcode補完とEx構文の引用解除
+
+- 決定: input termcode現在値を既存端末キー表から参照してByteText候補へ接続し、実行にも原byteを渡す。通常optionと同じescape関数を共有するが、termcodeの格納では通常optionの引用解除を流用しない。
+- 根拠: Big Vim 8.2.3995のoption.c6200-6370/6570-6688、Native参照12とraw3の全状態、実PTY36。元18中bar/quote2差は候補escapeの誤りでなく、Ex構文が先にbackslash1個を消費する処理の欠落だった。
+- set系だけEx構文のbar/quote/newline境界を直前backslashで判断し、CtrlV消費と通常optionの語分割を分ける。Native-only70のslash0-5/各delimiter/2種類の値を固定し、環境展開後の後続は元入力位置から再解析する。候補へ条件付きでescapeを減らす案は、格納値と他の呼出し元の差を隠すため採らない。
+- 見直す条件: output capability、wildchar/pastetoggle、未実装option、別profileや全入力由来の追加観測で契約を広げる場合。新たな意図的差異/人の判断待ちは追加しない。証跡/tmp/rust-vim-term-completion-f611169。新旧379状態/365端末条件・保護24/marker7、照会1122と監査24254が成功した。

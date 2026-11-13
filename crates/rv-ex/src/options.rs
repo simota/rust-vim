@@ -1,7 +1,27 @@
-mod terminal_codes;
+pub(super) mod terminal_codes;
 use rv_engine::ByteText;
 use rv_engine::{Editor, OptionValue, option_definition};
 use std::os::unix::ffi::{OsStrExt, OsStringExt};
+
+// Keep original offsets for continuations: Ex quoting is consumed before :set
+// scans words, but a deferred environment expansion must reparse the source.
+fn set_arguments(arguments: &ByteText) -> (ByteText, Vec<usize>) {
+    let mut text = ByteText::from("");
+    let mut positions = vec![0];
+    let mut chars = arguments.as_str().char_indices();
+    while let Some((mut at, mut c)) = chars.next() {
+        if c == '\u{16}' {
+            let Some(next) = chars.next() else { break };
+            (at, c) = next;
+        } else if matches!(c, '|' | '"' | '\n') && text.as_str().ends_with('\\') {
+            text.truncate(text.len() - 1);
+            positions.pop();
+        }
+        text.push_text(&arguments.slice(at..at + c.len_utf8()));
+        positions.extend(at + 1..=at + c.len_utf8());
+    }
+    (text, positions)
+}
 
 fn set_words_indexed(arguments: &ByteText) -> Vec<(ByteText, usize)> {
     let mut words = Vec::new();
@@ -14,7 +34,7 @@ fn set_words_indexed(arguments: &ByteText) -> Vec<(ByteText, usize)> {
             } else {
                 word.push(c);
             }
-        } else if c.is_ascii_whitespace() {
+        } else if matches!(c, ' ' | '\t') {
             if !word.is_empty() {
                 words.push((std::mem::replace(&mut word, ByteText::from("")), at));
             }
@@ -307,6 +327,9 @@ fn execute_set_words(
         "setglobal" => rv_engine::OptionTarget::Global,
         _ => rv_engine::OptionTarget::Both,
     };
+    let original_arguments = arguments;
+    let (set_arguments, original_positions) = set_arguments(arguments);
+    let arguments = &set_arguments;
     let words = set_words_indexed(arguments);
     let mut start = 0;
     for (word_bytes, end) in words {
@@ -323,11 +346,11 @@ fn execute_set_words(
             arguments,
             &arguments.as_str()[end..end + separators],
         ));
+        if terminal_codes::execute(editor, &crate::text_part(arguments, raw), messages)? {
+            continue;
+        }
         if word_bytes.has_raw_bytes() && (word.starts_with("t_") || word.starts_with('<')) {
             return Err("原バイトのtermcode引数は未対応です".into());
-        }
-        if terminal_codes::execute(editor, raw, messages)? {
-            continue;
         }
         let split = word
             .find(['=', ':', '?', '&', '<', '+', '^', '-', '!'])
@@ -483,7 +506,11 @@ fn execute_set_words(
                 .count();
             value.drain(..leading);
             if value.iter().any(|byte| matches!(byte, b'$' | b'~')) {
-                let rest = crate::text_part(arguments, arguments.as_str()[end..].trim_start());
+                let original_end = original_positions[end];
+                let rest = crate::text_part(
+                    original_arguments,
+                    original_arguments.as_str()[original_end..].trim_start(),
+                );
                 let mut continuation = ByteText::from(format!("{command_name} "));
                 continuation.push_text(&rest);
                 if !remaining.is_empty() {
