@@ -721,7 +721,7 @@ impl Editor {
         task.highlight = Some(SearchPreviewMatch { range, cursor });
         task.preview = Some(preview);
         self.message = Some(format!(
-            "{}に置換しますか? (y/n/a/q/l/^E/^Y)",
+            "replace with {} (y/n/a/q/l/^E/^Y)?",
             task.replacement.source
         ));
         Ok(())

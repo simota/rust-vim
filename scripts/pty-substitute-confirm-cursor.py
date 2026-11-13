@@ -97,3 +97,7 @@ for name, answers, expected in [('quit', [b'q'], b'ab\nc\n'),
     assert item['native_after_answer'] == item['rust_after_answer'], (name, 'after-answer frame')
     assert item['native']['frame'] == item['rust']['frame'], (name, 'final frame')
     print(name, 'after-answer frame/cursor, saved bytes and TTY matched', flush=True)
+
+assert len(observations) == 4
+assert not [item['name'] for item in observations
+            if item['native_question'] != item['rust_question']], 'initial question frame'

@@ -2192,3 +2192,5 @@ NormalとBigでoption候補数/順序が異なる実測を得たため、Docker/
 
 - 2026-11-14、clean clone507aaf0の全CIでPTY待機testの2失敗/66errorを検出。抽出テストへ外側の診断名とreceive→0.02秒pumpを明示注入し、予期しない終了/期限切れのassertを維持する。11関数の終了競合は既存正例と同じpoll後predicate再確認で解消し、57関数399scenarioと元201実PTY・標準2273を確認。成功条件がプロセス終了自体なら終了0/7でもwaitは戻るが、呼出側の独立exit0/保存/TTY検査はそのまま残す。
 - 同追加監査の初期置換質問4差は今回のwait変更外の既存製品欠陥。元audit.py/原画面/redを保持し、元契約だけを検証するaudit-harnessと区別する。通常の確認questionが日本語で起動時の英語と異なる点を次の修正対象とし、M3親や全CI成功へ読み替えない。任意の全交差を新しいMVP条件へ自動追加しない。
+
+- 2026-11-14、通常の置換確認質問は起動時と同じNative英語文面を使う。前監査の4差をexact文面unitと元4初期question全frameの追加assertで先行redにし、確認状態/キュー/undoは変えずliteral1箇所で修正した。元480全状態・145確認保存/readonly30/報告180、2274Rust/標準8gate/実8runtime・最終監査41219/errors=[]で受入。145保存やreadonlyの既存status行投影を全24行比較へ拡大解釈せず、任意のraw/幅/全入力交差とM3親は引き続き未達とする。

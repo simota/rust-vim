@@ -213,7 +213,7 @@
 
 ### Exコマンド
 
-- [x] 上流3995の確認終了後の仮想行末とCtrl-C診断（既存2unitの入力を保ち、終了直後cursor/undo前位置の元24差を修正。元480全状態、新Main4の終了直後/後続query全24行・cursor・独立保存・TTY、旧確認145保存/質問到達/TTYとW10 30の元phase比較が一致。最終標準8gate/2002Rust成功。Ubuntu修正版への誤った終了位置補正を撤回し、全:s/M3は未完了のまま）
+- [x] 上流3995の確認終了後の仮想行末とCtrl-C診断（既存2unitの入力を保ち、終了直後cursor/undo前位置の元24差を修正。元480全状態、新Main4の終了直後/後続query全24行・cursor・独立保存・TTY、旧確認145保存/質問到達/TTYとW10 30の元phase比較が一致。最終標準8gate/2002Rust成功。Ubuntu修正版への誤った終了位置補正を撤回し、全:s/M3は未完了のまま） 2026-11-14追補: 通常の初期質問の原4文面/全frame/cursorもNativeへ一致させ、元480状態と145保存/readonly30/報告180、2274Rust/標準8gate・監査41219を確認。初期4を全回収後に恒久assertし、全M3親は閉じない。
 
 - [x] 置換の引用区切りと式slotの選択（:s\/・\?・\&、r、検索/置換履歴とbarを新465件で検証。旧963/126/480/global969を含む3003状態、実Main8・global More3・既存read15の26条件が一致。global printの先頭非空白/蓄積、:normal非scroll、確認終了時Normal cursorとACK後echoも検証。標準8gate/2000Rust成功。任意出力/resize/混在と置換全体・M3全体は未完了）
 

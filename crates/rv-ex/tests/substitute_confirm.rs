@@ -19,6 +19,19 @@ fn input(e: &mut Editor, keys: &str) {
         effects = e.handle(Event::ContinueInput);
     }
 }
+
+#[test]
+fn interactive_confirmation_uses_the_native_prompt_for_each_match() {
+    let mut e = editor("ab\nc");
+    input(&mut e, ":%s/$/-/gc\r");
+    let prompt = "replace with - (y/n/a/q/l/^E/^Y)?";
+    assert_eq!(e.message(), Some(prompt));
+    assert_eq!(e.startup_substitution_prompt().as_deref(), Some(prompt));
+    input(&mut e, "y");
+    assert_eq!(e.message(), Some(prompt));
+    assert_eq!(e.buffer().text(), "ab-\nc");
+}
+
 #[test]
 fn confirm_handles_yes_no_all_quit_and_last_and_native_cursor() {
     for (answers, text, cursor) in [

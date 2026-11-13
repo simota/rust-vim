@@ -120,3 +120,9 @@ Mapping照会: differential-mapping-list.pyは9 mode指定×remap/script×scope�
 時刻410は本文/cursor/43register/71markとseq_cur/seq_last/save_cur/save_last/time_cur、元file byteを比較し、Native全undotreeとobserver終了値も保持する。Native全undotreeをRoot全treeとの一致とは扱わない。54PTYはそれぞれ独立期待保存と全TTY復元を比較し、全画面比較とはしない。undolist42は208個の全cell/footer/cursorと端末復元を比較する。Nativeの元fileを保存するが、Rootの実保存の証拠には加算しない。
 
 証跡/tmp/rust-vim-history-audit-2105bfe。監査21611/errors=[]、予測hit、全worker/childの終了とOS handle消滅を確認。製品コード変更0、Rust2273/標準8gateは2105bfe受入時の成功を保持し今回再実行したとはしない。M3親、set/file/外部の残る契約、Native UB10、最新clone全CI/性能/fuzzと全goalは未達のまま維持する。
+
+## 通常確認質問の原4画面（実装基点7f1aa7e、2026-11-14）
+
+全CIを止めた待機testを修正した後の追加監査で、通常確認だけ日本語の質問文が残る4差を発見した。元4入力の全回収後にinitial questionの等値をassertし、Engineのexact文面unitとともに先行redを保存した。literal1箇所の修正後、原Nativeを変えず初期4/回答後/後続queryの全frame/cursor・独立保存/TTYが一致した。
+
+既存480全状態/元fileと、確認保存145/readonly30/報告180も再成功。後者210の画面は従来のstatus行投影を保持し、145は質問到達/独立保存/TTYの契約である。2274Rust/標準8gate・実8runtimeが成功、監査41219/errors=[]。証跡/tmp/rust-vim-confirm-prompt-7f1aa7e。全MVP/全CIの成功とはしない。

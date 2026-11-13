@@ -2,7 +2,7 @@
 
 ## 現在
 
-最新commit507aaf0の一時clone全CIで実障害を検出し、PTY待機11関数と抽出testの文脈を修正・検証済み（commit前）。fresh CIはRust2273/fmt/Clippy通過後にtest-pty-waitの2失敗66errorで停止し全process終了、原log/整合性errors=[]を保持。文脈を補うと11関数×終了0/7の実競合22差を再現、成功predicateの再確認で57関数の元5契約/399 scenarioが全成功。元11群201実PTYも全成功、監査72366/errors=[]、最新標準3検査/Rust2273・失敗0/ignore0。初期置換確認質問の日本語/英語・cursor差4件を追加監査で発見し原redを保持、今回の待機受入では閉じない。全比較/標準worker終了済み、製品Rust変更0。次はこの質問4差を直し最新commit clone全CIを継続する。全goal active/PARTIAL・残67、新規人待ちなし。証跡/tmp/rust-vim-clean-ci-507aaf0 と /tmp/rust-vim-pty-wait-507aaf0。
+通常の置換確認質問を固定Nativeの英語文面/幅へ合わせ、初期4画面を恒久assertして検証済み（実装基点7f1aa7e）。元4初期question/回答後/後続query・独立保存/exit0/TTYが全一致し、元480全state/source・既存145確認保存/readonly30/報告180の359端末条件も全成功。gates2668374は標準8command/2274Rust・失敗0/ignore0・実8runtime全build成功、worker2698018と全子はterminal0/OS消滅。監査41219/errors=[]で原Native/入力/全field/保存/実8runtime/helper/source SHA/modeとliteral1箇所だけの製品変更を照合した。全CIを止めたPTY競合/抽出文脈は7f1aa7eで修正済み（57関数399scenario/元201PTY/標準2273成功）。507aaf0の全CIは元失敗のまま保持し、最新commit cloneでこれから再実行する。全goal active/PARTIAL・残67、M3親/M4-M5/Native UB10/最終CI/性能/fuzzは未達、新規人待ちなし。証跡/tmp/rust-vim-confirm-prompt-7f1aa7e。
 
 直近の受入済み基点：ファイルopen失敗・read診断/Enter待ちと回復探索を実装・受入検証済み（実装前HEADb297a65）。11対象×3設定×3commandの原99状態と99実PTYが固定Big Nativeに全field一致し、親列挙不可時の別root回復探索/破損拒否と厳格load API契約も検証。最新標準8gate/2267Rust・失敗0/ignore0と実8runtime全build成功。全14回帰群2365731は全exit0/OS消滅、既存413状態636端末と新99を含む512状態/735端末（718画面対+実childTTY/save17）、保護24/marker7/query1122/追加9が成功。pre-CI監査44014、CI1call/comment2差分後の監査44020がerrors=[]で、全non-doc source/runtime/固定Native/helper27/4378fixture原byte/mode・新99原Native/全field/独立保存/TTYとGit guardを照合した。全比較process終了済み、新99PTYをCIへ接続。起動argument/一般W10の入力由来・signal/resizeとM3親/M4-M5/最新clone全CI/性能/fuzzは未達、全goal active/PARTIAL、新規人待ちなし。次は固定Bigで既存置換件数112の原28差を再確認する。証跡/tmp/rust-vim-open-failure-b297a65。
 
@@ -7968,3 +7968,16 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - 11waitのAST外は元入力/期限/受信/保存/全画面assertを含め不変。worker2638243はresize7/HomeEnd45/lexer20/More36/partial8/raw17/received12/special28/confirm4/delimiter8/shellACK16の全201を直列回収しterminal0/OS消滅。全source/実8runtime/固定Big/helper SHA/modeも全群不変だった。57実waitの5契約399scenarioも全成功。
 - audit-harnessは72366/errors=[]で元契約を検証し、初期確認question4差を明記した。追加の広いaudit.pyは初期質問4差でredのまま残す。監査中のprogress追記によるdoc SHA差は製品差と分けて元JSONへ保存し、現文書だけを許可された更新として除き、比較時のdoc snapshotも保持した。質問文を等値扱いしたり失敗を削除したりしていない。
 - 標準worker2644795はfmt/Clippy/workspace全testの3command全exit0、2273Rust/failed0/ignored0でterminal0/OS消滅。Rust実処理・Cargo・実アプリは今回変更せず、標準8build成功は2105bfe受入時の証拠として保持する。今回12Python scriptと文書だけをローカルcommitし、全CI全体の成功はまだ主張しない。次の具体的製品修正はconfirm.rsの通常確認質問を既存起動時と同じNative文面/位置へ合わせ、初期4画面も恒久assertすること。全goal active/PARTIAL、残67、新規人待ち/見直し依頼なし。
+
+### 初期置換確認質問4差の先行redと文面修正
+
+- 待機修正は7f1aa7eへcommit/clean・Git guard不変を確認。追加監査で残した4questionの原因をconfirm.rs:startup_substitution_promptの既存英語と通常確認の日本語の二重実装へ特定した。質問の生成・継続/undoを作り直さず、通常側の文面literal1箇所だけをNativeと同じ英語/末尾?へ変える。
+- 新Ex exact prompt testはunit-red terminal101、元4PTYを全て回収してからquestionの等値をassertする恒久検査もpty-red terminal1。全4でquestion以外の回答後/後続照会/独立保存/exit0/TTYは成功、source/runtimeは比較中不変でred-audit.jsonへ固定した。元失敗/4入力を削除していない。
+- literal修正後のEx確認testは全18成功（unit-green）。標準8command/2274Rust・実8runtimeのgatesを開始し、終了後に元4質問・既存145確認保存/readonly30/報告180と480確認全状態を固定Bigへ照合する。現在は受入前、M3親/全CI/全goalはactive/PARTIAL、残67、新規人待ちなし。証跡/tmp/rust-vim-confirm-prompt-7f1aa7e。
+
+### 初期質問4画面を修正し元480状態・関連359端末が成功
+
+- 新unitの先行red101と、初期question以外は全成功の元4PTY red1を保持。通常の質問文literalだけを起動時と同じreplace with ... ?へ変えるとEx18が全成功。初期questionを含めた全frame/cursorの恒久assertも元4入力を全て回収した後に成功した。
+- gates2668374は標準8command/2274Rust・failed0/ignored0・実8runtime全build成功。比較worker2698018は元4question・元480全state/file・145確認保存/readonly30/報告180を同じ入力/期限で直列回収して全exit0/errors=[]、terminal0/全OS handle消滅。製品/helper/observer変更とbuildは比較中0。
+- 最終監査41219/errors=[]。全phaseの元source/runtime/Native/helper SHA/mode、初期4の原Native全frameと修正後Rootの等値、元480入力/全Native辞書/source（crossrun比較だけ検証済み% fixture親を置換）、145独立実行recordのsaved/TTY/実binary SHAを確認。readonly210は既存の常設status行投影を維持したphase/cursor/保存/元file/exit/TTY契約で、359全ての全24行比較とはしない。製品変更がliteral1箇所だけであることも原sourceから照合した。
+- これで前監査に残した初期質問4差は解消し、元失敗資料も保持する。全goal active/PARTIAL・残67、M3親/M4-M5/Native UB10/最終clone全CI/性能/fuzzの完了ではない。待機修正7f1aa7eと今回修正を含む最新commitで全CIを再実行し、次の実障害を選ぶ。新規人待ち/見直し依頼なし。
