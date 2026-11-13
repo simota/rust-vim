@@ -1,0 +1,2390 @@
+[
+  {
+    "errmsg": "",
+    "messages": "",
+    "readonly": [
+      0,
+      0
+    ],
+    "cursor": [
+      1,
+      1
+    ],
+    "modified": 0,
+    "exception": "",
+    "input": {
+      "setup": "",
+      "path": "readable",
+      "verb": "edit!"
+    },
+    "body": [
+      "target",
+      "end"
+    ],
+    "name": "fixture/readable"
+  },
+  {
+    "errmsg": "",
+    "messages": "",
+    "readonly": [
+      1,
+      0
+    ],
+    "cursor": [
+      1,
+      1
+    ],
+    "modified": 0,
+    "exception": "",
+    "input": {
+      "setup": "",
+      "path": "readonly",
+      "verb": "edit!"
+    },
+    "body": [
+      "target",
+      "end"
+    ],
+    "name": "fixture/readonly"
+  },
+  {
+    "errmsg": "",
+    "messages": "",
+    "readonly": [
+      1,
+      0
+    ],
+    "cursor": [
+      1,
+      1
+    ],
+    "modified": 0,
+    "exception": "",
+    "input": {
+      "setup": "",
+      "path": "unreadable",
+      "verb": "edit!"
+    },
+    "body": [
+      ""
+    ],
+    "name": "fixture/unreadable"
+  },
+  {
+    "errmsg": "",
+    "messages": "",
+    "readonly": [
+      1,
+      0
+    ],
+    "cursor": [
+      1,
+      1
+    ],
+    "modified": 0,
+    "exception": "",
+    "input": {
+      "setup": "",
+      "path": "write-only",
+      "verb": "edit!"
+    },
+    "body": [
+      ""
+    ],
+    "name": "fixture/write-only"
+  },
+  {
+    "errmsg": "",
+    "messages": "",
+    "readonly": [
+      1,
+      0
+    ],
+    "cursor": [
+      1,
+      1
+    ],
+    "modified": 0,
+    "exception": "",
+    "input": {
+      "setup": "",
+      "path": "blocked/target",
+      "verb": "edit!"
+    },
+    "body": [
+      ""
+    ],
+    "name": "fixture/blocked/target"
+  },
+  {
+    "errmsg": "",
+    "messages": "",
+    "readonly": [
+      0,
+      0
+    ],
+    "cursor": [
+      1,
+      1
+    ],
+    "modified": 0,
+    "exception": "",
+    "input": {
+      "setup": "",
+      "path": "search-only/target",
+      "verb": "edit!"
+    },
+    "body": [
+      "target",
+      "end"
+    ],
+    "name": "fixture/search-only/target"
+  },
+  {
+    "errmsg": "",
+    "messages": "",
+    "readonly": [
+      1,
+      0
+    ],
+    "cursor": [
+      1,
+      1
+    ],
+    "modified": 0,
+    "exception": "",
+    "input": {
+      "setup": "",
+      "path": "regular/child",
+      "verb": "edit!"
+    },
+    "body": [
+      ""
+    ],
+    "name": "fixture/regular/child"
+  },
+  {
+    "errmsg": "",
+    "messages": "",
+    "readonly": [
+      0,
+      0
+    ],
+    "cursor": [
+      1,
+      1
+    ],
+    "modified": 0,
+    "exception": "",
+    "input": {
+      "setup": "",
+      "path": "missing",
+      "verb": "edit!"
+    },
+    "body": [
+      ""
+    ],
+    "name": "fixture/missing"
+  },
+  {
+    "errmsg": "",
+    "messages": "",
+    "readonly": [
+      0,
+      0
+    ],
+    "cursor": [
+      1,
+      1
+    ],
+    "modified": 0,
+    "exception": "",
+    "input": {
+      "setup": "",
+      "path": "directory",
+      "verb": "edit!"
+    },
+    "body": [
+      ""
+    ],
+    "name": "fixture/directory"
+  },
+  {
+    "errmsg": "",
+    "messages": "",
+    "readonly": [
+      1,
+      0
+    ],
+    "cursor": [
+      1,
+      1
+    ],
+    "modified": 0,
+    "exception": "",
+    "input": {
+      "setup": "",
+      "path": "link-unreadable",
+      "verb": "edit!"
+    },
+    "body": [
+      ""
+    ],
+    "name": "fixture/link-unreadable"
+  },
+  {
+    "errmsg": "",
+    "messages": "",
+    "readonly": [
+      1,
+      0
+    ],
+    "cursor": [
+      1,
+      1
+    ],
+    "modified": 0,
+    "exception": "",
+    "input": {
+      "setup": "",
+      "path": "loop",
+      "verb": "edit!"
+    },
+    "body": [
+      ""
+    ],
+    "name": "fixture/loop"
+  },
+  {
+    "errmsg": "",
+    "messages": "",
+    "readonly": [
+      0,
+      0
+    ],
+    "cursor": [
+      2,
+      1
+    ],
+    "modified": 1,
+    "exception": "",
+    "input": {
+      "setup": "",
+      "path": "readable",
+      "verb": "read"
+    },
+    "body": [
+      "current",
+      "target",
+      "end",
+      "next"
+    ],
+    "name": "fixture/current"
+  },
+  {
+    "errmsg": "",
+    "messages": "",
+    "readonly": [
+      0,
+      0
+    ],
+    "cursor": [
+      2,
+      1
+    ],
+    "modified": 1,
+    "exception": "",
+    "input": {
+      "setup": "",
+      "path": "readonly",
+      "verb": "read"
+    },
+    "body": [
+      "current",
+      "target",
+      "end",
+      "next"
+    ],
+    "name": "fixture/current"
+  },
+  {
+    "errmsg": "",
+    "messages": "",
+    "readonly": [
+      0,
+      0
+    ],
+    "cursor": [
+      1,
+      1
+    ],
+    "modified": 0,
+    "exception": "Vim(read):E484: Can't open file fixture/unreadable",
+    "input": {
+      "setup": "",
+      "path": "unreadable",
+      "verb": "read"
+    },
+    "body": [
+      "current",
+      "next"
+    ],
+    "name": "fixture/current"
+  },
+  {
+    "errmsg": "",
+    "messages": "",
+    "readonly": [
+      0,
+      0
+    ],
+    "cursor": [
+      1,
+      1
+    ],
+    "modified": 0,
+    "exception": "Vim(read):E484: Can't open file fixture/write-only",
+    "input": {
+      "setup": "",
+      "path": "write-only",
+      "verb": "read"
+    },
+    "body": [
+      "current",
+      "next"
+    ],
+    "name": "fixture/current"
+  },
+  {
+    "errmsg": "",
+    "messages": "",
+    "readonly": [
+      0,
+      0
+    ],
+    "cursor": [
+      1,
+      1
+    ],
+    "modified": 0,
+    "exception": "Vim(read):E484: Can't open file fixture/blocked/target",
+    "input": {
+      "setup": "",
+      "path": "blocked/target",
+      "verb": "read"
+    },
+    "body": [
+      "current",
+      "next"
+    ],
+    "name": "fixture/current"
+  },
+  {
+    "errmsg": "",
+    "messages": "",
+    "readonly": [
+      0,
+      0
+    ],
+    "cursor": [
+      2,
+      1
+    ],
+    "modified": 1,
+    "exception": "",
+    "input": {
+      "setup": "",
+      "path": "search-only/target",
+      "verb": "read"
+    },
+    "body": [
+      "current",
+      "target",
+      "end",
+      "next"
+    ],
+    "name": "fixture/current"
+  },
+  {
+    "errmsg": "",
+    "messages": "",
+    "readonly": [
+      0,
+      0
+    ],
+    "cursor": [
+      1,
+      1
+    ],
+    "modified": 0,
+    "exception": "Vim(read):E484: Can't open file fixture/regular/child",
+    "input": {
+      "setup": "",
+      "path": "regular/child",
+      "verb": "read"
+    },
+    "body": [
+      "current",
+      "next"
+    ],
+    "name": "fixture/current"
+  },
+  {
+    "errmsg": "",
+    "messages": "",
+    "readonly": [
+      0,
+      0
+    ],
+    "cursor": [
+      1,
+      1
+    ],
+    "modified": 0,
+    "exception": "Vim(read):E484: Can't open file fixture/missing",
+    "input": {
+      "setup": "",
+      "path": "missing",
+      "verb": "read"
+    },
+    "body": [
+      "current",
+      "next"
+    ],
+    "name": "fixture/current"
+  },
+  {
+    "errmsg": "",
+    "messages": "",
+    "readonly": [
+      0,
+      0
+    ],
+    "cursor": [
+      1,
+      1
+    ],
+    "modified": 0,
+    "exception": "Vim(read):E484: Can't open file fixture/directory",
+    "input": {
+      "setup": "",
+      "path": "directory",
+      "verb": "read"
+    },
+    "body": [
+      "current",
+      "next"
+    ],
+    "name": "fixture/current"
+  },
+  {
+    "errmsg": "",
+    "messages": "",
+    "readonly": [
+      0,
+      0
+    ],
+    "cursor": [
+      1,
+      1
+    ],
+    "modified": 0,
+    "exception": "Vim(read):E484: Can't open file fixture/link-unreadable",
+    "input": {
+      "setup": "",
+      "path": "link-unreadable",
+      "verb": "read"
+    },
+    "body": [
+      "current",
+      "next"
+    ],
+    "name": "fixture/current"
+  },
+  {
+    "errmsg": "",
+    "messages": "",
+    "readonly": [
+      0,
+      0
+    ],
+    "cursor": [
+      1,
+      1
+    ],
+    "modified": 0,
+    "exception": "Vim(read):E484: Can't open file fixture/loop",
+    "input": {
+      "setup": "",
+      "path": "loop",
+      "verb": "read"
+    },
+    "body": [
+      "current",
+      "next"
+    ],
+    "name": "fixture/current"
+  },
+  {
+    "errmsg": "",
+    "messages": "",
+    "readonly": [
+      0,
+      0
+    ],
+    "cursor": [
+      2,
+      1
+    ],
+    "modified": 1,
+    "exception": "",
+    "input": {
+      "setup": "",
+      "path": "readable",
+      "verb": "read ++edit"
+    },
+    "body": [
+      "current",
+      "target",
+      "end",
+      "next"
+    ],
+    "name": "fixture/current"
+  },
+  {
+    "errmsg": "",
+    "messages": "",
+    "readonly": [
+      0,
+      0
+    ],
+    "cursor": [
+      2,
+      1
+    ],
+    "modified": 1,
+    "exception": "",
+    "input": {
+      "setup": "",
+      "path": "readonly",
+      "verb": "read ++edit"
+    },
+    "body": [
+      "current",
+      "target",
+      "end",
+      "next"
+    ],
+    "name": "fixture/current"
+  },
+  {
+    "errmsg": "",
+    "messages": "",
+    "readonly": [
+      0,
+      0
+    ],
+    "cursor": [
+      1,
+      1
+    ],
+    "modified": 0,
+    "exception": "Vim(read):E484: Can't open file fixture/unreadable",
+    "input": {
+      "setup": "",
+      "path": "unreadable",
+      "verb": "read ++edit"
+    },
+    "body": [
+      "current",
+      "next"
+    ],
+    "name": "fixture/current"
+  },
+  {
+    "errmsg": "",
+    "messages": "",
+    "readonly": [
+      0,
+      0
+    ],
+    "cursor": [
+      1,
+      1
+    ],
+    "modified": 0,
+    "exception": "Vim(read):E484: Can't open file fixture/write-only",
+    "input": {
+      "setup": "",
+      "path": "write-only",
+      "verb": "read ++edit"
+    },
+    "body": [
+      "current",
+      "next"
+    ],
+    "name": "fixture/current"
+  },
+  {
+    "errmsg": "",
+    "messages": "",
+    "readonly": [
+      0,
+      0
+    ],
+    "cursor": [
+      1,
+      1
+    ],
+    "modified": 0,
+    "exception": "Vim(read):E484: Can't open file fixture/blocked/target",
+    "input": {
+      "setup": "",
+      "path": "blocked/target",
+      "verb": "read ++edit"
+    },
+    "body": [
+      "current",
+      "next"
+    ],
+    "name": "fixture/current"
+  },
+  {
+    "errmsg": "",
+    "messages": "",
+    "readonly": [
+      0,
+      0
+    ],
+    "cursor": [
+      2,
+      1
+    ],
+    "modified": 1,
+    "exception": "",
+    "input": {
+      "setup": "",
+      "path": "search-only/target",
+      "verb": "read ++edit"
+    },
+    "body": [
+      "current",
+      "target",
+      "end",
+      "next"
+    ],
+    "name": "fixture/current"
+  },
+  {
+    "errmsg": "",
+    "messages": "",
+    "readonly": [
+      0,
+      0
+    ],
+    "cursor": [
+      1,
+      1
+    ],
+    "modified": 0,
+    "exception": "Vim(read):E484: Can't open file fixture/regular/child",
+    "input": {
+      "setup": "",
+      "path": "regular/child",
+      "verb": "read ++edit"
+    },
+    "body": [
+      "current",
+      "next"
+    ],
+    "name": "fixture/current"
+  },
+  {
+    "errmsg": "",
+    "messages": "",
+    "readonly": [
+      0,
+      0
+    ],
+    "cursor": [
+      1,
+      1
+    ],
+    "modified": 0,
+    "exception": "Vim(read):E484: Can't open file fixture/missing",
+    "input": {
+      "setup": "",
+      "path": "missing",
+      "verb": "read ++edit"
+    },
+    "body": [
+      "current",
+      "next"
+    ],
+    "name": "fixture/current"
+  },
+  {
+    "errmsg": "",
+    "messages": "",
+    "readonly": [
+      0,
+      0
+    ],
+    "cursor": [
+      1,
+      1
+    ],
+    "modified": 0,
+    "exception": "Vim(read):E484: Can't open file fixture/directory",
+    "input": {
+      "setup": "",
+      "path": "directory",
+      "verb": "read ++edit"
+    },
+    "body": [
+      "current",
+      "next"
+    ],
+    "name": "fixture/current"
+  },
+  {
+    "errmsg": "",
+    "messages": "",
+    "readonly": [
+      0,
+      0
+    ],
+    "cursor": [
+      1,
+      1
+    ],
+    "modified": 0,
+    "exception": "Vim(read):E484: Can't open file fixture/link-unreadable",
+    "input": {
+      "setup": "",
+      "path": "link-unreadable",
+      "verb": "read ++edit"
+    },
+    "body": [
+      "current",
+      "next"
+    ],
+    "name": "fixture/current"
+  },
+  {
+    "errmsg": "",
+    "messages": "",
+    "readonly": [
+      0,
+      0
+    ],
+    "cursor": [
+      1,
+      1
+    ],
+    "modified": 0,
+    "exception": "Vim(read):E484: Can't open file fixture/loop",
+    "input": {
+      "setup": "",
+      "path": "loop",
+      "verb": "read ++edit"
+    },
+    "body": [
+      "current",
+      "next"
+    ],
+    "name": "fixture/current"
+  },
+  {
+    "errmsg": "",
+    "messages": "",
+    "readonly": [
+      0,
+      1
+    ],
+    "cursor": [
+      1,
+      1
+    ],
+    "modified": 0,
+    "exception": "",
+    "input": {
+      "setup": "set ro",
+      "path": "readable",
+      "verb": "edit!"
+    },
+    "body": [
+      "target",
+      "end"
+    ],
+    "name": "fixture/readable"
+  },
+  {
+    "errmsg": "",
+    "messages": "",
+    "readonly": [
+      1,
+      1
+    ],
+    "cursor": [
+      1,
+      1
+    ],
+    "modified": 0,
+    "exception": "",
+    "input": {
+      "setup": "set ro",
+      "path": "readonly",
+      "verb": "edit!"
+    },
+    "body": [
+      "target",
+      "end"
+    ],
+    "name": "fixture/readonly"
+  },
+  {
+    "errmsg": "",
+    "messages": "",
+    "readonly": [
+      1,
+      1
+    ],
+    "cursor": [
+      1,
+      1
+    ],
+    "modified": 0,
+    "exception": "",
+    "input": {
+      "setup": "set ro",
+      "path": "unreadable",
+      "verb": "edit!"
+    },
+    "body": [
+      ""
+    ],
+    "name": "fixture/unreadable"
+  },
+  {
+    "errmsg": "",
+    "messages": "",
+    "readonly": [
+      1,
+      1
+    ],
+    "cursor": [
+      1,
+      1
+    ],
+    "modified": 0,
+    "exception": "",
+    "input": {
+      "setup": "set ro",
+      "path": "write-only",
+      "verb": "edit!"
+    },
+    "body": [
+      ""
+    ],
+    "name": "fixture/write-only"
+  },
+  {
+    "errmsg": "",
+    "messages": "",
+    "readonly": [
+      1,
+      1
+    ],
+    "cursor": [
+      1,
+      1
+    ],
+    "modified": 0,
+    "exception": "",
+    "input": {
+      "setup": "set ro",
+      "path": "blocked/target",
+      "verb": "edit!"
+    },
+    "body": [
+      ""
+    ],
+    "name": "fixture/blocked/target"
+  },
+  {
+    "errmsg": "",
+    "messages": "",
+    "readonly": [
+      0,
+      1
+    ],
+    "cursor": [
+      1,
+      1
+    ],
+    "modified": 0,
+    "exception": "",
+    "input": {
+      "setup": "set ro",
+      "path": "search-only/target",
+      "verb": "edit!"
+    },
+    "body": [
+      "target",
+      "end"
+    ],
+    "name": "fixture/search-only/target"
+  },
+  {
+    "errmsg": "",
+    "messages": "",
+    "readonly": [
+      1,
+      1
+    ],
+    "cursor": [
+      1,
+      1
+    ],
+    "modified": 0,
+    "exception": "",
+    "input": {
+      "setup": "set ro",
+      "path": "regular/child",
+      "verb": "edit!"
+    },
+    "body": [
+      ""
+    ],
+    "name": "fixture/regular/child"
+  },
+  {
+    "errmsg": "",
+    "messages": "",
+    "readonly": [
+      0,
+      1
+    ],
+    "cursor": [
+      1,
+      1
+    ],
+    "modified": 0,
+    "exception": "",
+    "input": {
+      "setup": "set ro",
+      "path": "missing",
+      "verb": "edit!"
+    },
+    "body": [
+      ""
+    ],
+    "name": "fixture/missing"
+  },
+  {
+    "errmsg": "",
+    "messages": "",
+    "readonly": [
+      0,
+      1
+    ],
+    "cursor": [
+      1,
+      1
+    ],
+    "modified": 0,
+    "exception": "",
+    "input": {
+      "setup": "set ro",
+      "path": "directory",
+      "verb": "edit!"
+    },
+    "body": [
+      ""
+    ],
+    "name": "fixture/directory"
+  },
+  {
+    "errmsg": "",
+    "messages": "",
+    "readonly": [
+      1,
+      1
+    ],
+    "cursor": [
+      1,
+      1
+    ],
+    "modified": 0,
+    "exception": "",
+    "input": {
+      "setup": "set ro",
+      "path": "link-unreadable",
+      "verb": "edit!"
+    },
+    "body": [
+      ""
+    ],
+    "name": "fixture/link-unreadable"
+  },
+  {
+    "errmsg": "",
+    "messages": "",
+    "readonly": [
+      1,
+      1
+    ],
+    "cursor": [
+      1,
+      1
+    ],
+    "modified": 0,
+    "exception": "",
+    "input": {
+      "setup": "set ro",
+      "path": "loop",
+      "verb": "edit!"
+    },
+    "body": [
+      ""
+    ],
+    "name": "fixture/loop"
+  },
+  {
+    "errmsg": "",
+    "messages": "",
+    "readonly": [
+      1,
+      1
+    ],
+    "cursor": [
+      2,
+      1
+    ],
+    "modified": 1,
+    "exception": "",
+    "input": {
+      "setup": "set ro",
+      "path": "readable",
+      "verb": "read"
+    },
+    "body": [
+      "current",
+      "target",
+      "end",
+      "next"
+    ],
+    "name": "fixture/current"
+  },
+  {
+    "errmsg": "",
+    "messages": "",
+    "readonly": [
+      1,
+      1
+    ],
+    "cursor": [
+      2,
+      1
+    ],
+    "modified": 1,
+    "exception": "",
+    "input": {
+      "setup": "set ro",
+      "path": "readonly",
+      "verb": "read"
+    },
+    "body": [
+      "current",
+      "target",
+      "end",
+      "next"
+    ],
+    "name": "fixture/current"
+  },
+  {
+    "errmsg": "",
+    "messages": "",
+    "readonly": [
+      1,
+      1
+    ],
+    "cursor": [
+      1,
+      1
+    ],
+    "modified": 0,
+    "exception": "Vim(read):E484: Can't open file fixture/unreadable",
+    "input": {
+      "setup": "set ro",
+      "path": "unreadable",
+      "verb": "read"
+    },
+    "body": [
+      "current",
+      "next"
+    ],
+    "name": "fixture/current"
+  },
+  {
+    "errmsg": "",
+    "messages": "",
+    "readonly": [
+      1,
+      1
+    ],
+    "cursor": [
+      1,
+      1
+    ],
+    "modified": 0,
+    "exception": "Vim(read):E484: Can't open file fixture/write-only",
+    "input": {
+      "setup": "set ro",
+      "path": "write-only",
+      "verb": "read"
+    },
+    "body": [
+      "current",
+      "next"
+    ],
+    "name": "fixture/current"
+  },
+  {
+    "errmsg": "",
+    "messages": "",
+    "readonly": [
+      1,
+      1
+    ],
+    "cursor": [
+      1,
+      1
+    ],
+    "modified": 0,
+    "exception": "Vim(read):E484: Can't open file fixture/blocked/target",
+    "input": {
+      "setup": "set ro",
+      "path": "blocked/target",
+      "verb": "read"
+    },
+    "body": [
+      "current",
+      "next"
+    ],
+    "name": "fixture/current"
+  },
+  {
+    "errmsg": "",
+    "messages": "",
+    "readonly": [
+      1,
+      1
+    ],
+    "cursor": [
+      2,
+      1
+    ],
+    "modified": 1,
+    "exception": "",
+    "input": {
+      "setup": "set ro",
+      "path": "search-only/target",
+      "verb": "read"
+    },
+    "body": [
+      "current",
+      "target",
+      "end",
+      "next"
+    ],
+    "name": "fixture/current"
+  },
+  {
+    "errmsg": "",
+    "messages": "",
+    "readonly": [
+      1,
+      1
+    ],
+    "cursor": [
+      1,
+      1
+    ],
+    "modified": 0,
+    "exception": "Vim(read):E484: Can't open file fixture/regular/child",
+    "input": {
+      "setup": "set ro",
+      "path": "regular/child",
+      "verb": "read"
+    },
+    "body": [
+      "current",
+      "next"
+    ],
+    "name": "fixture/current"
+  },
+  {
+    "errmsg": "",
+    "messages": "",
+    "readonly": [
+      1,
+      1
+    ],
+    "cursor": [
+      1,
+      1
+    ],
+    "modified": 0,
+    "exception": "Vim(read):E484: Can't open file fixture/missing",
+    "input": {
+      "setup": "set ro",
+      "path": "missing",
+      "verb": "read"
+    },
+    "body": [
+      "current",
+      "next"
+    ],
+    "name": "fixture/current"
+  },
+  {
+    "errmsg": "",
+    "messages": "",
+    "readonly": [
+      1,
+      1
+    ],
+    "cursor": [
+      1,
+      1
+    ],
+    "modified": 0,
+    "exception": "Vim(read):E484: Can't open file fixture/directory",
+    "input": {
+      "setup": "set ro",
+      "path": "directory",
+      "verb": "read"
+    },
+    "body": [
+      "current",
+      "next"
+    ],
+    "name": "fixture/current"
+  },
+  {
+    "errmsg": "",
+    "messages": "",
+    "readonly": [
+      1,
+      1
+    ],
+    "cursor": [
+      1,
+      1
+    ],
+    "modified": 0,
+    "exception": "Vim(read):E484: Can't open file fixture/link-unreadable",
+    "input": {
+      "setup": "set ro",
+      "path": "link-unreadable",
+      "verb": "read"
+    },
+    "body": [
+      "current",
+      "next"
+    ],
+    "name": "fixture/current"
+  },
+  {
+    "errmsg": "",
+    "messages": "",
+    "readonly": [
+      1,
+      1
+    ],
+    "cursor": [
+      1,
+      1
+    ],
+    "modified": 0,
+    "exception": "Vim(read):E484: Can't open file fixture/loop",
+    "input": {
+      "setup": "set ro",
+      "path": "loop",
+      "verb": "read"
+    },
+    "body": [
+      "current",
+      "next"
+    ],
+    "name": "fixture/current"
+  },
+  {
+    "errmsg": "",
+    "messages": "",
+    "readonly": [
+      1,
+      1
+    ],
+    "cursor": [
+      2,
+      1
+    ],
+    "modified": 1,
+    "exception": "",
+    "input": {
+      "setup": "set ro",
+      "path": "readable",
+      "verb": "read ++edit"
+    },
+    "body": [
+      "current",
+      "target",
+      "end",
+      "next"
+    ],
+    "name": "fixture/current"
+  },
+  {
+    "errmsg": "",
+    "messages": "",
+    "readonly": [
+      1,
+      1
+    ],
+    "cursor": [
+      2,
+      1
+    ],
+    "modified": 1,
+    "exception": "",
+    "input": {
+      "setup": "set ro",
+      "path": "readonly",
+      "verb": "read ++edit"
+    },
+    "body": [
+      "current",
+      "target",
+      "end",
+      "next"
+    ],
+    "name": "fixture/current"
+  },
+  {
+    "errmsg": "",
+    "messages": "",
+    "readonly": [
+      1,
+      1
+    ],
+    "cursor": [
+      1,
+      1
+    ],
+    "modified": 0,
+    "exception": "Vim(read):E484: Can't open file fixture/unreadable",
+    "input": {
+      "setup": "set ro",
+      "path": "unreadable",
+      "verb": "read ++edit"
+    },
+    "body": [
+      "current",
+      "next"
+    ],
+    "name": "fixture/current"
+  },
+  {
+    "errmsg": "",
+    "messages": "",
+    "readonly": [
+      1,
+      1
+    ],
+    "cursor": [
+      1,
+      1
+    ],
+    "modified": 0,
+    "exception": "Vim(read):E484: Can't open file fixture/write-only",
+    "input": {
+      "setup": "set ro",
+      "path": "write-only",
+      "verb": "read ++edit"
+    },
+    "body": [
+      "current",
+      "next"
+    ],
+    "name": "fixture/current"
+  },
+  {
+    "errmsg": "",
+    "messages": "",
+    "readonly": [
+      1,
+      1
+    ],
+    "cursor": [
+      1,
+      1
+    ],
+    "modified": 0,
+    "exception": "Vim(read):E484: Can't open file fixture/blocked/target",
+    "input": {
+      "setup": "set ro",
+      "path": "blocked/target",
+      "verb": "read ++edit"
+    },
+    "body": [
+      "current",
+      "next"
+    ],
+    "name": "fixture/current"
+  },
+  {
+    "errmsg": "",
+    "messages": "",
+    "readonly": [
+      1,
+      1
+    ],
+    "cursor": [
+      2,
+      1
+    ],
+    "modified": 1,
+    "exception": "",
+    "input": {
+      "setup": "set ro",
+      "path": "search-only/target",
+      "verb": "read ++edit"
+    },
+    "body": [
+      "current",
+      "target",
+      "end",
+      "next"
+    ],
+    "name": "fixture/current"
+  },
+  {
+    "errmsg": "",
+    "messages": "",
+    "readonly": [
+      1,
+      1
+    ],
+    "cursor": [
+      1,
+      1
+    ],
+    "modified": 0,
+    "exception": "Vim(read):E484: Can't open file fixture/regular/child",
+    "input": {
+      "setup": "set ro",
+      "path": "regular/child",
+      "verb": "read ++edit"
+    },
+    "body": [
+      "current",
+      "next"
+    ],
+    "name": "fixture/current"
+  },
+  {
+    "errmsg": "",
+    "messages": "",
+    "readonly": [
+      1,
+      1
+    ],
+    "cursor": [
+      1,
+      1
+    ],
+    "modified": 0,
+    "exception": "Vim(read):E484: Can't open file fixture/missing",
+    "input": {
+      "setup": "set ro",
+      "path": "missing",
+      "verb": "read ++edit"
+    },
+    "body": [
+      "current",
+      "next"
+    ],
+    "name": "fixture/current"
+  },
+  {
+    "errmsg": "",
+    "messages": "",
+    "readonly": [
+      1,
+      1
+    ],
+    "cursor": [
+      1,
+      1
+    ],
+    "modified": 0,
+    "exception": "Vim(read):E484: Can't open file fixture/directory",
+    "input": {
+      "setup": "set ro",
+      "path": "directory",
+      "verb": "read ++edit"
+    },
+    "body": [
+      "current",
+      "next"
+    ],
+    "name": "fixture/current"
+  },
+  {
+    "errmsg": "",
+    "messages": "",
+    "readonly": [
+      1,
+      1
+    ],
+    "cursor": [
+      1,
+      1
+    ],
+    "modified": 0,
+    "exception": "Vim(read):E484: Can't open file fixture/link-unreadable",
+    "input": {
+      "setup": "set ro",
+      "path": "link-unreadable",
+      "verb": "read ++edit"
+    },
+    "body": [
+      "current",
+      "next"
+    ],
+    "name": "fixture/current"
+  },
+  {
+    "errmsg": "",
+    "messages": "",
+    "readonly": [
+      1,
+      1
+    ],
+    "cursor": [
+      1,
+      1
+    ],
+    "modified": 0,
+    "exception": "Vim(read):E484: Can't open file fixture/loop",
+    "input": {
+      "setup": "set ro",
+      "path": "loop",
+      "verb": "read ++edit"
+    },
+    "body": [
+      "current",
+      "next"
+    ],
+    "name": "fixture/current"
+  },
+  {
+    "errmsg": "",
+    "messages": "",
+    "readonly": [
+      0,
+      0
+    ],
+    "cursor": [
+      1,
+      1
+    ],
+    "modified": 0,
+    "exception": "",
+    "input": {
+      "setup": "setlocal noro",
+      "path": "readable",
+      "verb": "edit!"
+    },
+    "body": [
+      "target",
+      "end"
+    ],
+    "name": "fixture/readable"
+  },
+  {
+    "errmsg": "",
+    "messages": "",
+    "readonly": [
+      1,
+      0
+    ],
+    "cursor": [
+      1,
+      1
+    ],
+    "modified": 0,
+    "exception": "",
+    "input": {
+      "setup": "setlocal noro",
+      "path": "readonly",
+      "verb": "edit!"
+    },
+    "body": [
+      "target",
+      "end"
+    ],
+    "name": "fixture/readonly"
+  },
+  {
+    "errmsg": "",
+    "messages": "",
+    "readonly": [
+      1,
+      0
+    ],
+    "cursor": [
+      1,
+      1
+    ],
+    "modified": 0,
+    "exception": "",
+    "input": {
+      "setup": "setlocal noro",
+      "path": "unreadable",
+      "verb": "edit!"
+    },
+    "body": [
+      ""
+    ],
+    "name": "fixture/unreadable"
+  },
+  {
+    "errmsg": "",
+    "messages": "",
+    "readonly": [
+      1,
+      0
+    ],
+    "cursor": [
+      1,
+      1
+    ],
+    "modified": 0,
+    "exception": "",
+    "input": {
+      "setup": "setlocal noro",
+      "path": "write-only",
+      "verb": "edit!"
+    },
+    "body": [
+      ""
+    ],
+    "name": "fixture/write-only"
+  },
+  {
+    "errmsg": "",
+    "messages": "",
+    "readonly": [
+      1,
+      0
+    ],
+    "cursor": [
+      1,
+      1
+    ],
+    "modified": 0,
+    "exception": "",
+    "input": {
+      "setup": "setlocal noro",
+      "path": "blocked/target",
+      "verb": "edit!"
+    },
+    "body": [
+      ""
+    ],
+    "name": "fixture/blocked/target"
+  },
+  {
+    "errmsg": "",
+    "messages": "",
+    "readonly": [
+      0,
+      0
+    ],
+    "cursor": [
+      1,
+      1
+    ],
+    "modified": 0,
+    "exception": "",
+    "input": {
+      "setup": "setlocal noro",
+      "path": "search-only/target",
+      "verb": "edit!"
+    },
+    "body": [
+      "target",
+      "end"
+    ],
+    "name": "fixture/search-only/target"
+  },
+  {
+    "errmsg": "",
+    "messages": "",
+    "readonly": [
+      1,
+      0
+    ],
+    "cursor": [
+      1,
+      1
+    ],
+    "modified": 0,
+    "exception": "",
+    "input": {
+      "setup": "setlocal noro",
+      "path": "regular/child",
+      "verb": "edit!"
+    },
+    "body": [
+      ""
+    ],
+    "name": "fixture/regular/child"
+  },
+  {
+    "errmsg": "",
+    "messages": "",
+    "readonly": [
+      0,
+      0
+    ],
+    "cursor": [
+      1,
+      1
+    ],
+    "modified": 0,
+    "exception": "",
+    "input": {
+      "setup": "setlocal noro",
+      "path": "missing",
+      "verb": "edit!"
+    },
+    "body": [
+      ""
+    ],
+    "name": "fixture/missing"
+  },
+  {
+    "errmsg": "",
+    "messages": "",
+    "readonly": [
+      0,
+      0
+    ],
+    "cursor": [
+      1,
+      1
+    ],
+    "modified": 0,
+    "exception": "",
+    "input": {
+      "setup": "setlocal noro",
+      "path": "directory",
+      "verb": "edit!"
+    },
+    "body": [
+      ""
+    ],
+    "name": "fixture/directory"
+  },
+  {
+    "errmsg": "",
+    "messages": "",
+    "readonly": [
+      1,
+      0
+    ],
+    "cursor": [
+      1,
+      1
+    ],
+    "modified": 0,
+    "exception": "",
+    "input": {
+      "setup": "setlocal noro",
+      "path": "link-unreadable",
+      "verb": "edit!"
+    },
+    "body": [
+      ""
+    ],
+    "name": "fixture/link-unreadable"
+  },
+  {
+    "errmsg": "",
+    "messages": "",
+    "readonly": [
+      1,
+      0
+    ],
+    "cursor": [
+      1,
+      1
+    ],
+    "modified": 0,
+    "exception": "",
+    "input": {
+      "setup": "setlocal noro",
+      "path": "loop",
+      "verb": "edit!"
+    },
+    "body": [
+      ""
+    ],
+    "name": "fixture/loop"
+  },
+  {
+    "errmsg": "",
+    "messages": "",
+    "readonly": [
+      0,
+      0
+    ],
+    "cursor": [
+      2,
+      1
+    ],
+    "modified": 1,
+    "exception": "",
+    "input": {
+      "setup": "setlocal noro",
+      "path": "readable",
+      "verb": "read"
+    },
+    "body": [
+      "current",
+      "target",
+      "end",
+      "next"
+    ],
+    "name": "fixture/current"
+  },
+  {
+    "errmsg": "",
+    "messages": "",
+    "readonly": [
+      0,
+      0
+    ],
+    "cursor": [
+      2,
+      1
+    ],
+    "modified": 1,
+    "exception": "",
+    "input": {
+      "setup": "setlocal noro",
+      "path": "readonly",
+      "verb": "read"
+    },
+    "body": [
+      "current",
+      "target",
+      "end",
+      "next"
+    ],
+    "name": "fixture/current"
+  },
+  {
+    "errmsg": "",
+    "messages": "",
+    "readonly": [
+      0,
+      0
+    ],
+    "cursor": [
+      1,
+      1
+    ],
+    "modified": 0,
+    "exception": "Vim(read):E484: Can't open file fixture/unreadable",
+    "input": {
+      "setup": "setlocal noro",
+      "path": "unreadable",
+      "verb": "read"
+    },
+    "body": [
+      "current",
+      "next"
+    ],
+    "name": "fixture/current"
+  },
+  {
+    "errmsg": "",
+    "messages": "",
+    "readonly": [
+      0,
+      0
+    ],
+    "cursor": [
+      1,
+      1
+    ],
+    "modified": 0,
+    "exception": "Vim(read):E484: Can't open file fixture/write-only",
+    "input": {
+      "setup": "setlocal noro",
+      "path": "write-only",
+      "verb": "read"
+    },
+    "body": [
+      "current",
+      "next"
+    ],
+    "name": "fixture/current"
+  },
+  {
+    "errmsg": "",
+    "messages": "",
+    "readonly": [
+      0,
+      0
+    ],
+    "cursor": [
+      1,
+      1
+    ],
+    "modified": 0,
+    "exception": "Vim(read):E484: Can't open file fixture/blocked/target",
+    "input": {
+      "setup": "setlocal noro",
+      "path": "blocked/target",
+      "verb": "read"
+    },
+    "body": [
+      "current",
+      "next"
+    ],
+    "name": "fixture/current"
+  },
+  {
+    "errmsg": "",
+    "messages": "",
+    "readonly": [
+      0,
+      0
+    ],
+    "cursor": [
+      2,
+      1
+    ],
+    "modified": 1,
+    "exception": "",
+    "input": {
+      "setup": "setlocal noro",
+      "path": "search-only/target",
+      "verb": "read"
+    },
+    "body": [
+      "current",
+      "target",
+      "end",
+      "next"
+    ],
+    "name": "fixture/current"
+  },
+  {
+    "errmsg": "",
+    "messages": "",
+    "readonly": [
+      0,
+      0
+    ],
+    "cursor": [
+      1,
+      1
+    ],
+    "modified": 0,
+    "exception": "Vim(read):E484: Can't open file fixture/regular/child",
+    "input": {
+      "setup": "setlocal noro",
+      "path": "regular/child",
+      "verb": "read"
+    },
+    "body": [
+      "current",
+      "next"
+    ],
+    "name": "fixture/current"
+  },
+  {
+    "errmsg": "",
+    "messages": "",
+    "readonly": [
+      0,
+      0
+    ],
+    "cursor": [
+      1,
+      1
+    ],
+    "modified": 0,
+    "exception": "Vim(read):E484: Can't open file fixture/missing",
+    "input": {
+      "setup": "setlocal noro",
+      "path": "missing",
+      "verb": "read"
+    },
+    "body": [
+      "current",
+      "next"
+    ],
+    "name": "fixture/current"
+  },
+  {
+    "errmsg": "",
+    "messages": "",
+    "readonly": [
+      0,
+      0
+    ],
+    "cursor": [
+      1,
+      1
+    ],
+    "modified": 0,
+    "exception": "Vim(read):E484: Can't open file fixture/directory",
+    "input": {
+      "setup": "setlocal noro",
+      "path": "directory",
+      "verb": "read"
+    },
+    "body": [
+      "current",
+      "next"
+    ],
+    "name": "fixture/current"
+  },
+  {
+    "errmsg": "",
+    "messages": "",
+    "readonly": [
+      0,
+      0
+    ],
+    "cursor": [
+      1,
+      1
+    ],
+    "modified": 0,
+    "exception": "Vim(read):E484: Can't open file fixture/link-unreadable",
+    "input": {
+      "setup": "setlocal noro",
+      "path": "link-unreadable",
+      "verb": "read"
+    },
+    "body": [
+      "current",
+      "next"
+    ],
+    "name": "fixture/current"
+  },
+  {
+    "errmsg": "",
+    "messages": "",
+    "readonly": [
+      0,
+      0
+    ],
+    "cursor": [
+      1,
+      1
+    ],
+    "modified": 0,
+    "exception": "Vim(read):E484: Can't open file fixture/loop",
+    "input": {
+      "setup": "setlocal noro",
+      "path": "loop",
+      "verb": "read"
+    },
+    "body": [
+      "current",
+      "next"
+    ],
+    "name": "fixture/current"
+  },
+  {
+    "errmsg": "",
+    "messages": "",
+    "readonly": [
+      0,
+      0
+    ],
+    "cursor": [
+      2,
+      1
+    ],
+    "modified": 1,
+    "exception": "",
+    "input": {
+      "setup": "setlocal noro",
+      "path": "readable",
+      "verb": "read ++edit"
+    },
+    "body": [
+      "current",
+      "target",
+      "end",
+      "next"
+    ],
+    "name": "fixture/current"
+  },
+  {
+    "errmsg": "",
+    "messages": "",
+    "readonly": [
+      0,
+      0
+    ],
+    "cursor": [
+      2,
+      1
+    ],
+    "modified": 1,
+    "exception": "",
+    "input": {
+      "setup": "setlocal noro",
+      "path": "readonly",
+      "verb": "read ++edit"
+    },
+    "body": [
+      "current",
+      "target",
+      "end",
+      "next"
+    ],
+    "name": "fixture/current"
+  },
+  {
+    "errmsg": "",
+    "messages": "",
+    "readonly": [
+      0,
+      0
+    ],
+    "cursor": [
+      1,
+      1
+    ],
+    "modified": 0,
+    "exception": "Vim(read):E484: Can't open file fixture/unreadable",
+    "input": {
+      "setup": "setlocal noro",
+      "path": "unreadable",
+      "verb": "read ++edit"
+    },
+    "body": [
+      "current",
+      "next"
+    ],
+    "name": "fixture/current"
+  },
+  {
+    "errmsg": "",
+    "messages": "",
+    "readonly": [
+      0,
+      0
+    ],
+    "cursor": [
+      1,
+      1
+    ],
+    "modified": 0,
+    "exception": "Vim(read):E484: Can't open file fixture/write-only",
+    "input": {
+      "setup": "setlocal noro",
+      "path": "write-only",
+      "verb": "read ++edit"
+    },
+    "body": [
+      "current",
+      "next"
+    ],
+    "name": "fixture/current"
+  },
+  {
+    "errmsg": "",
+    "messages": "",
+    "readonly": [
+      0,
+      0
+    ],
+    "cursor": [
+      1,
+      1
+    ],
+    "modified": 0,
+    "exception": "Vim(read):E484: Can't open file fixture/blocked/target",
+    "input": {
+      "setup": "setlocal noro",
+      "path": "blocked/target",
+      "verb": "read ++edit"
+    },
+    "body": [
+      "current",
+      "next"
+    ],
+    "name": "fixture/current"
+  },
+  {
+    "errmsg": "",
+    "messages": "",
+    "readonly": [
+      0,
+      0
+    ],
+    "cursor": [
+      2,
+      1
+    ],
+    "modified": 1,
+    "exception": "",
+    "input": {
+      "setup": "setlocal noro",
+      "path": "search-only/target",
+      "verb": "read ++edit"
+    },
+    "body": [
+      "current",
+      "target",
+      "end",
+      "next"
+    ],
+    "name": "fixture/current"
+  },
+  {
+    "errmsg": "",
+    "messages": "",
+    "readonly": [
+      0,
+      0
+    ],
+    "cursor": [
+      1,
+      1
+    ],
+    "modified": 0,
+    "exception": "Vim(read):E484: Can't open file fixture/regular/child",
+    "input": {
+      "setup": "setlocal noro",
+      "path": "regular/child",
+      "verb": "read ++edit"
+    },
+    "body": [
+      "current",
+      "next"
+    ],
+    "name": "fixture/current"
+  },
+  {
+    "errmsg": "",
+    "messages": "",
+    "readonly": [
+      0,
+      0
+    ],
+    "cursor": [
+      1,
+      1
+    ],
+    "modified": 0,
+    "exception": "Vim(read):E484: Can't open file fixture/missing",
+    "input": {
+      "setup": "setlocal noro",
+      "path": "missing",
+      "verb": "read ++edit"
+    },
+    "body": [
+      "current",
+      "next"
+    ],
+    "name": "fixture/current"
+  },
+  {
+    "errmsg": "",
+    "messages": "",
+    "readonly": [
+      0,
+      0
+    ],
+    "cursor": [
+      1,
+      1
+    ],
+    "modified": 0,
+    "exception": "Vim(read):E484: Can't open file fixture/directory",
+    "input": {
+      "setup": "setlocal noro",
+      "path": "directory",
+      "verb": "read ++edit"
+    },
+    "body": [
+      "current",
+      "next"
+    ],
+    "name": "fixture/current"
+  },
+  {
+    "errmsg": "",
+    "messages": "",
+    "readonly": [
+      0,
+      0
+    ],
+    "cursor": [
+      1,
+      1
+    ],
+    "modified": 0,
+    "exception": "Vim(read):E484: Can't open file fixture/link-unreadable",
+    "input": {
+      "setup": "setlocal noro",
+      "path": "link-unreadable",
+      "verb": "read ++edit"
+    },
+    "body": [
+      "current",
+      "next"
+    ],
+    "name": "fixture/current"
+  },
+  {
+    "errmsg": "",
+    "messages": "",
+    "readonly": [
+      0,
+      0
+    ],
+    "cursor": [
+      1,
+      1
+    ],
+    "modified": 0,
+    "exception": "Vim(read):E484: Can't open file fixture/loop",
+    "input": {
+      "setup": "setlocal noro",
+      "path": "loop",
+      "verb": "read ++edit"
+    },
+    "body": [
+      "current",
+      "next"
+    ],
+    "name": "fixture/current"
+  }
+]

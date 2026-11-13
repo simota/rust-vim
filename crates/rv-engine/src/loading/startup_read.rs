@@ -54,7 +54,7 @@ impl Editor {
             Err(error) => {
                 self.buffer_names.entry(target).or_insert(argument.path);
                 let after = read.pending.after.expect("read address");
-                return self.finish_read(read.pending, after, Err(error), read.empty_buffer);
+                return self.finish_read(read.pending, after, Err(error), read.empty_buffer, None);
             }
         };
         let after = read.pending.after.expect("read address");
@@ -141,7 +141,13 @@ impl Editor {
             additional_lines: argument_lines - 1,
             warning,
         });
-        self.finish_read(read.pending, after, Ok(read.loaded), read.empty_buffer)
+        self.finish_read(
+            read.pending,
+            after,
+            Ok(read.loaded),
+            read.empty_buffer,
+            None,
+        )
     }
 
     pub(crate) fn file_report_name(&self, path: &std::path::Path) -> String {

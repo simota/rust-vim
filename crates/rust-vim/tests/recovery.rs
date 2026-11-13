@@ -274,3 +274,69 @@ fn older_backups_without_a_ready_record_are_reported_without_overwriting_data() 
         OLD.repeat(20_000)
     );
 }
+
+#[test]
+fn recovery_checks_temporary_backups_when_the_target_parent_cannot_be_listed() {
+    use std::os::unix::{
+        fs::{MetadataExt, PermissionsExt},
+        process::CommandExt,
+    };
+    const MARKER: &str = "RV_UNLISTABLE_RECOVERY_CHILD";
+    if fs::metadata("/proc/self").unwrap().uid() == 0
+        && !std::env::args()
+            .collect::<Vec<_>>()
+            .windows(2)
+            .any(|args| args == ["--skip", MARKER])
+    {
+        let output = Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "recovery_checks_temporary_backups_when_the_target_parent_cannot_be_listed",
+                "--skip",
+                MARKER,
+            ])
+            .gid(65534)
+            .uid(65534)
+            .output()
+            .unwrap();
+        assert!(
+            output.status.success(),
+            "{}{}",
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr)
+        );
+        return;
+    }
+    let directory = tempfile::tempdir().unwrap();
+    struct Restore(PathBuf);
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            use std::os::unix::fs::PermissionsExt;
+            fs::set_permissions(&self.0, fs::Permissions::from_mode(0o700)).unwrap();
+        }
+    }
+    let _restore = Restore(directory.path().to_owned());
+    let path = directory.path().join("file");
+    let original = OLD.repeat(20_000);
+    fs::write(&path, &original).unwrap();
+    fs::hard_link(&path, directory.path().join("alias")).unwrap();
+    let expected = load_file(&path).unwrap();
+    fs::set_permissions(directory.path(), fs::Permissions::from_mode(0o500)).unwrap();
+    crash(&path, "save", "DirectChunkWritten");
+    let backup = load_file(&path).unwrap().recovery.unwrap();
+    assert_eq!(backup.backup.parent(), Some(std::env::temp_dir().as_path()));
+    fs::set_permissions(directory.path(), fs::Permissions::from_mode(0o111)).unwrap();
+    let loaded = load_file(&path).unwrap();
+    assert_eq!(loaded.text, expected.text);
+    assert_eq!(loaded.recovery.as_ref(), Some(&backup));
+    let partial = fs::read(&path).unwrap();
+    let mut corrupt = original.clone();
+    corrupt[0] ^= 1;
+    fs::write(backup.backup.join("original"), corrupt).unwrap();
+    assert!(load_file(&path).is_err());
+    assert_eq!(fs::read(&path).unwrap(), partial);
+    fs::write(backup.backup.join("original"), &original).unwrap();
+    recover_file(&path, &backup, 0).unwrap();
+    assert_eq!(fs::read(&path).unwrap(), original);
+    assert!(!backup.backup.exists());
+}

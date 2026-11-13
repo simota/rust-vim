@@ -157,7 +157,15 @@ fn visit_candidates(
         {
             return Ok(());
         }
-        Err(error) => return Err(error),
+        Err(error) => {
+            if fs::metadata(path).is_err_and(|cause| {
+                cause.kind() == io::ErrorKind::PermissionDenied
+                    || cause.raw_os_error() == Some(libc::ELOOP)
+            }) {
+                return Ok(());
+            }
+            return Err(error);
+        }
     };
     let temp = std::env::temp_dir();
     let mut roots = vec![target.parent().expect("resolved parent").to_owned()];
@@ -166,7 +174,12 @@ fn visit_candidates(
     }
     let owner = fs::metadata("/proc/self")?.uid();
     for root in roots {
-        for entry in fs::read_dir(root)? {
+        let entries = match fs::read_dir(root) {
+            Ok(entries) => entries,
+            Err(error) if error.kind() == io::ErrorKind::PermissionDenied => continue,
+            Err(error) => return Err(error),
+        };
+        for entry in entries {
             let directory = entry?.path();
             if !directory
                 .file_name()

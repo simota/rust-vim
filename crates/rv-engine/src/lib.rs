@@ -301,6 +301,7 @@ pub enum Event {
         loaded: rv_core::Loaded,
         empty_buffer: bool,
         diagnostic: String,
+        read_report: bool,
     },
     StartupFileReadSkipped {
         request: RequestId,
@@ -1050,13 +1051,22 @@ impl Editor {
             Event::ClipboardWritten { request, result } => {
                 self.finish_clipboard_write(request, result)
             }
-            Event::FileLoaded { request, result } => self.finish_load(request, result, None, None),
+            Event::FileLoaded { request, result } => {
+                self.finish_load(request, result, None, None, false)
+            }
             Event::FileLoadedDiagnosed {
                 request,
                 loaded,
                 empty_buffer,
                 diagnostic,
-            } => self.finish_load(request, Ok(loaded), Some(empty_buffer), Some(diagnostic)),
+                read_report,
+            } => self.finish_load(
+                request,
+                Ok(loaded),
+                Some(empty_buffer),
+                Some(diagnostic),
+                read_report,
+            ),
             Event::StartupFileReadSkipped {
                 request,
                 diagnostic,
@@ -1073,7 +1083,7 @@ impl Editor {
                 request,
                 result,
                 empty_buffer,
-            } => self.finish_load(request, result, Some(empty_buffer), None),
+            } => self.finish_load(request, result, Some(empty_buffer), None, false),
             Event::OptionExpanded { request, result } => {
                 self.finish_option_expansion(request, result)
             }

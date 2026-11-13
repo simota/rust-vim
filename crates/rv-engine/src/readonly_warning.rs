@@ -863,6 +863,7 @@ impl Editor {
                 _ => None,
             })
         {
+            self.mark_read_warning(request);
             self.defer_ex_after_load(request, task.after.clone())
                 .expect("prepared readonly read");
             self.pending_ex

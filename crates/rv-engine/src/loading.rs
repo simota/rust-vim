@@ -32,6 +32,8 @@ pub(super) struct PendingLoad {
     startup: bool,
     after: Option<usize>,
     read_edit: bool,
+    read_warning: bool,
+    interactive_read: bool,
     binary_override: Option<bool>,
     effective_binary: bool,
     startup_substitute: Option<startup_substitute::StartupSubstitute>,
@@ -554,12 +556,22 @@ impl Editor {
         self.pending_load.as_mut().expect("read load").read_undo = read_undo;
         Ok(effects)
     }
+    pub(super) fn mark_read_warning(&mut self, request: RequestId) {
+        if let Some(pending) = self
+            .pending_load
+            .as_mut()
+            .filter(|pending| pending.request == request)
+        {
+            pending.read_warning = true;
+        }
+    }
     fn finish_read(
         &mut self,
         pending: PendingLoad,
         after: usize,
         result: Result<Loaded, IoError>,
         empty_buffer: Option<bool>,
+        diagnostic: Option<String>,
     ) -> Vec<Effect> {
         let result = result.and_then(|loaded| {
             if loaded.meta.is_none() {
@@ -591,7 +603,24 @@ impl Editor {
         }
         let succeeded = result.is_ok();
         match result {
-            Err(error) => self.message = Some(error.0),
+            Err(error) => {
+                let prefix = diagnostic
+                    .map(|message| {
+                        format!("\"{}\" {message}", self.file_report_name(&pending.path))
+                    })
+                    .or_else(|| {
+                        pending
+                            .read_warning
+                            .then(|| crate::READONLY_WARNING.to_owned())
+                    });
+                self.report_text_cursor_message(error.0.clone());
+                if pending.interactive_read
+                    && let Some(prefix) = prefix
+                {
+                    self.show_message_output(vec![prefix, error.0.clone()]);
+                    self.message = Some(error.0);
+                }
+            }
             Ok(loaded) => {
                 if pending.read_edit {
                     self.set_file_options_for(pending.buffer, loaded.options.clone());
@@ -822,6 +851,10 @@ impl Editor {
             startup: false,
             after,
             read_edit: false,
+            read_warning: false,
+            interactive_read: self.current_input.is_some()
+                && !self.input_silent
+                && !self.script_ex_active,
             binary_override: None,
             effective_binary: false,
             startup_substitute: None,
@@ -859,7 +892,7 @@ impl Editor {
             roundtrip_warning: false,
             meta: None,
         };
-        self.finish_load(request, Ok(loaded), Some(true), Some(diagnostic))
+        self.finish_load(request, Ok(loaded), Some(true), Some(diagnostic), false)
     }
     pub(super) fn finish_load(
         &mut self,
@@ -867,6 +900,7 @@ impl Editor {
         result: Result<Loaded, IoError>,
         empty_buffer: Option<bool>,
         diagnostic: Option<String>,
+        read_report: bool,
     ) -> Vec<Effect> {
         if self
             .pending_load
@@ -877,7 +911,13 @@ impl Editor {
         }
         let mut pending = self.pending_load.take().expect("matching load request");
         if let Some(after) = pending.after {
-            return self.finish_read(pending, after, result, empty_buffer);
+            return self.finish_read(
+                pending,
+                after,
+                result,
+                empty_buffer,
+                if read_report { diagnostic } else { None },
+            );
         }
         if let Some(read) = pending.startup_read.take() {
             return self.finish_startup_read(pending, *read, result, empty_buffer);

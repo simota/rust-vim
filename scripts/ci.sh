@@ -262,6 +262,7 @@ python3 scripts/pty-shell-completion.py
 python3 scripts/pty-environment-completion.py
 python3 scripts/pty-isident-completion.py
 python3 scripts/pty-identifier-expansion.py
+python3 scripts/pty-file-open-failures.py
 python3 scripts/pty-reversed-wq.py
 python3 scripts/pty-option-string-raw.py
 python3 scripts/differential-special-key-mapping.py

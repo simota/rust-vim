@@ -562,7 +562,15 @@ pub fn load_file_configured(
     path: &std::path::Path,
     overrides: rv_engine::FileIoOptions,
 ) -> Result<rv_core::Loaded, rv_core::IoError> {
-    load_file_configured_state(path, overrides).map(|(loaded, _)| loaded)
+    let report = load_file_configured_report(path, overrides)?;
+    if let Some(diagnostic) = report.diagnostic {
+        return Err(rv_core::IoError(format!(
+            "{}: {}",
+            path.display(),
+            diagnostic.error
+        )));
+    }
+    Ok(report.loaded)
 }
 fn native_read_descriptor(path: &std::path::Path) -> bool {
     use std::os::unix::ffi::OsStrExt;
@@ -628,7 +636,7 @@ pub(crate) fn missing_startup_file(
     }
     Some(empty_loaded_file(options).0)
 }
-// TODO(agent): DEFERRED — permission失敗のreadonly/W10と後続入力の所有を実装・検証する。
+// TODO(agent): DEFERRED — 起動argumentのpermission/W10と入力由来・signal/resizeの全交差を検証する。
 pub(crate) fn load_startup_argument_event(
     request: rv_engine::RequestId,
     path: &std::path::Path,
@@ -658,7 +666,8 @@ pub fn load_file_configured_event(
             request,
             loaded,
             empty_buffer,
-            diagnostic,
+            diagnostic: diagnostic.message.into(),
+            read_report: diagnostic.error.raw_os_error() == Some(libc::EISDIR),
         },
         result => {
             let (result, empty_buffer) = match result {
@@ -676,7 +685,11 @@ pub fn load_file_configured_event(
 struct ConfiguredFileLoad {
     loaded: rv_core::Loaded,
     empty_buffer: bool,
-    diagnostic: Option<String>,
+    diagnostic: Option<FileReadDiagnostic>,
+}
+struct FileReadDiagnostic {
+    message: &'static str,
+    error: std::io::Error,
 }
 pub fn load_file_configured_state(
     path: &std::path::Path,
@@ -713,13 +726,18 @@ fn load_file_configured_report(
             Err(error)
                 if matches!(
                     error.kind(),
-                    std::io::ErrorKind::NotFound | std::io::ErrorKind::NotADirectory
-                ) =>
+                    std::io::ErrorKind::NotFound
+                        | std::io::ErrorKind::NotADirectory
+                        | std::io::ErrorKind::PermissionDenied
+                ) || error.raw_os_error() == Some(libc::ELOOP) =>
             {
                 let mut empty = empty_loaded_file(overrides);
-                if error.kind() == std::io::ErrorKind::NotADirectory {
+                if error.kind() != std::io::ErrorKind::NotFound {
                     empty.0.readonly = true;
-                    diagnostic = Some("[Permission Denied]".into());
+                    diagnostic = Some(FileReadDiagnostic {
+                        message: "[Permission Denied]",
+                        error,
+                    });
                 }
                 return Ok(empty);
             }
@@ -730,6 +748,13 @@ fn load_file_configured_report(
             len: meta.len(),
         };
         let before_meta = file.metadata()?;
+        if before_meta.is_dir() {
+            diagnostic = Some(FileReadDiagnostic {
+                message: "is a directory",
+                error: std::io::Error::from_raw_os_error(libc::EISDIR),
+            });
+            return Ok(empty_loaded_file(overrides));
+        }
         if std::os::unix::fs::FileTypeExt::is_char_device(&before_meta.file_type())
             && !native_read_descriptor(path)
         {

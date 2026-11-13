@@ -1,0 +1,159 @@
+{
+  "current": {
+    "mode": 33188,
+    "data": [
+      99,
+      117,
+      114,
+      114,
+      101,
+      110,
+      116,
+      10,
+      110,
+      101,
+      120,
+      116,
+      10
+    ],
+    "sha": "61f0d6b9717dc5312c653b9376ccc9afac07a0b6cbe3217a5eefb0c9c528fd1d"
+  },
+  "readable": {
+    "mode": 33188,
+    "data": [
+      116,
+      97,
+      114,
+      103,
+      101,
+      116,
+      10,
+      101,
+      110,
+      100,
+      10
+    ],
+    "sha": "3a8145b8a9367c7ef79f3f5ed1141a83de5d482b11e09e1deeec0eabcbb5bad5"
+  },
+  "readonly": {
+    "mode": 33060,
+    "data": [
+      116,
+      97,
+      114,
+      103,
+      101,
+      116,
+      10,
+      101,
+      110,
+      100,
+      10
+    ],
+    "sha": "3a8145b8a9367c7ef79f3f5ed1141a83de5d482b11e09e1deeec0eabcbb5bad5"
+  },
+  "unreadable": {
+    "mode": 32768,
+    "data": [
+      116,
+      97,
+      114,
+      103,
+      101,
+      116,
+      10,
+      101,
+      110,
+      100,
+      10
+    ],
+    "sha": "3a8145b8a9367c7ef79f3f5ed1141a83de5d482b11e09e1deeec0eabcbb5bad5"
+  },
+  "write-only": {
+    "mode": 32896,
+    "data": [
+      116,
+      97,
+      114,
+      103,
+      101,
+      116,
+      10,
+      101,
+      110,
+      100,
+      10
+    ],
+    "sha": "3a8145b8a9367c7ef79f3f5ed1141a83de5d482b11e09e1deeec0eabcbb5bad5"
+  },
+  "blocked/target": {
+    "mode": 33188,
+    "data": [
+      116,
+      97,
+      114,
+      103,
+      101,
+      116,
+      10,
+      101,
+      110,
+      100,
+      10
+    ],
+    "sha": "3a8145b8a9367c7ef79f3f5ed1141a83de5d482b11e09e1deeec0eabcbb5bad5"
+  },
+  "search-only/target": {
+    "mode": 33188,
+    "data": [
+      116,
+      97,
+      114,
+      103,
+      101,
+      116,
+      10,
+      101,
+      110,
+      100,
+      10
+    ],
+    "sha": "3a8145b8a9367c7ef79f3f5ed1141a83de5d482b11e09e1deeec0eabcbb5bad5"
+  },
+  "regular": {
+    "mode": 33188,
+    "data": [
+      112,
+      97,
+      114,
+      101,
+      110,
+      116,
+      10
+    ],
+    "sha": "b4fa1e6855993e3f99bd0786ace8f2c2a3eaa59b8b12b0d004a4b56964054d9a"
+  },
+  "blocked": {
+    "mode": 16384,
+    "data": null,
+    "sha": null
+  },
+  "search-only": {
+    "mode": 16457,
+    "data": null,
+    "sha": null
+  },
+  "directory": {
+    "mode": 16893,
+    "data": null,
+    "sha": null
+  },
+  "loop": {
+    "mode": 41471,
+    "target": "loop"
+  },
+  "link-unreadable": {
+    "mode": 41471,
+    "target": "unreadable"
+  }
+}
