@@ -177,6 +177,18 @@ pub fn render(editor: &Editor, frame: &mut Frame) {
     layout::render_buffer(editor, frame);
     render_status(editor, frame);
     render_history_output(editor, frame);
+    render_completion_output(editor, frame);
+}
+fn render_completion_output(editor: &Editor, frame: &mut Frame) {
+    let (_, rows) = frame.dimensions();
+    if let Some(output) = editor.command_completion_output() {
+        render_history_output_value(editor, frame, output);
+        if editor.command_line().is_some() {
+            render_status(editor, frame);
+        } else if rows > 0 {
+            frame.set_cursor(Some((0, rows - 1)));
+        }
+    }
 }
 /// Paint initial buffer cells over cooked output, preserving text-line suffixes.
 pub fn render_startup_buffer(editor: &Editor, frame: &mut Frame) {
@@ -295,6 +307,13 @@ fn render_history_output(editor: &Editor, frame: &mut Frame) {
     let Some(output) = editor.history_output() else {
         return;
     };
+    render_history_output_value(editor, frame, output);
+}
+fn render_history_output_value(
+    editor: &Editor,
+    frame: &mut Frame,
+    output: &rv_engine::HistoryOutput,
+) {
     let (cols, rows) = frame.dimensions();
     if cols == 0 || rows == 0 {
         return;

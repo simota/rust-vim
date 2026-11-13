@@ -2117,3 +2117,9 @@ NormalとBigでoption候補数/順序が異なる実測を得たため、Docker/
 - 根拠: Big Vim 8.2.3995のoption.c6200-6370/6570-6688、Native参照12とraw3の全状態、実PTY36。元18中bar/quote2差は候補escapeの誤りでなく、Ex構文が先にbackslash1個を消費する処理の欠落だった。
 - set系だけEx構文のbar/quote/newline境界を直前backslashで判断し、CtrlV消費と通常optionの語分割を分ける。Native-only70のslash0-5/各delimiter/2種類の値を固定し、環境展開後の後続は元入力位置から再解析する。候補へ条件付きでescapeを減らす案は、格納値と他の呼出し元の差を隠すため採らない。
 - 見直す条件: output capability、wildchar/pastetoggle、未実装option、別profileや全入力由来の追加観測で契約を広げる場合。新たな意図的差異/人の判断待ちは追加しない。証跡/tmp/rust-vim-term-completion-f611169。新旧379状態/365端末条件・保護24/marker7、照会1122と監査24254が成功した。
+
+### 補完中の診断とliteral入力の所有
+
+- 決定: 純粋Ex callbackへLiteralWithDiagnosticを追加し、Coreが診断を表示してから同じtriggerを通常入力へ戻す。表示済みの補完診断はcommand_completion_outputが所有し、Enter/Moreの入力を受け取るhistory_outputとは別にする。Viewでは既存HistoryOutputのレイアウトを静的renderとstateful Rendererの両方から再利用する。
+- 根拠: 固定Nativeのcmdexpand.c236/c2091とregex-boundary3。逆範囲でE944とTabの両方が残り、command入力は続行するため、Unavailableで消費したり通常のACK待機を作ったりすると一致しない。先行Ex unitとstateful View unitはそれぞれ実装前の失敗を確認し、修正後に成功。固定regex-fixed3の実Main/Native3全phase/source/save/exit/TTYも一致した。
+- 見直す条件: 長い/raw prefix、反復診断、resize/pager/全入力由来の追加比較で出力所有を一般化する必要が生じた場合。これらはUNVERIFIED markerに保持し、親の完了や意図的な差異へ変えない。証跡/tmp/rust-vim-mapping-completion-13f07b8。修正後の最新全gate/38PTY/旧全回帰は別途必要。

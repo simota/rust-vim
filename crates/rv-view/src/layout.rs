@@ -987,6 +987,7 @@ impl Renderer {
         {
             super::render_status(editor, frame);
             super::render_history_output(editor, frame);
+            super::render_completion_output(editor, frame);
             return;
         }
         self.startup_command_line = false;
@@ -1016,6 +1017,7 @@ impl Renderer {
         self.rendered_viewport = Some((buffer, editor.presentation_viewport()));
         self.message_background.paint(editor, frame);
         super::render_history_output(editor, frame);
+        super::render_completion_output(editor, frame);
         if let Some(c) = editor.mapping_wait_preview()
             && let Some((col, row)) = frame.cursor()
         {

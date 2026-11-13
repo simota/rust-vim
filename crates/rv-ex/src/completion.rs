@@ -181,34 +181,7 @@ fn settings(
     }
 }
 
-fn mapping_rhs(mut text: &str) -> bool {
-    loop {
-        let rest = [
-            "<buffer>",
-            "<unique>",
-            "<nowait>",
-            "<silent>",
-            "<special>",
-            "<script>",
-            "<expr>",
-        ]
-        .into_iter()
-        .find_map(|attribute| text.strip_prefix(attribute));
-        let Some(rest) = rest else {
-            break;
-        };
-        text = rest.trim_start_matches([' ', '\t']);
-    }
-    let mut chars = text.chars();
-    while let Some(c) = chars.next() {
-        if c == '\x16' {
-            chars.next();
-        } else if matches!(c, ' ' | '\t') {
-            return true;
-        }
-    }
-    false
-}
+mod mapping;
 
 pub(super) fn complete(editor: &Editor, input: &str) -> CommandLineCompletion {
     let ignorecase = editor.option("ignorecase") == Some(&OptionValue::Bool(true));
@@ -263,10 +236,15 @@ pub(super) fn complete(editor: &Editor, input: &str) -> CommandLineCompletion {
         }
         if parsed.command.name.ends_with("map") {
             let argument_offset = parsed.arguments.as_ptr() as usize - text.as_ptr() as usize;
-            if mapping_rhs(&text[argument_offset..]) {
-                return CommandLineCompletion::Literal;
-            }
-            // #TODO(agent): UNVERIFIED mapping-LHS candidates and their no-match literal fallback.
+            return mapping::complete(
+                editor,
+                parsed.command.name,
+                parsed.force,
+                &text[argument_offset..],
+                offset + argument_offset,
+                // #TODO(agent): UNVERIFIED configurable cpoptions/magic; these options are not registered yet.
+                mapping::Settings::default(),
+            );
         }
         if parsed.command.bar_policy == BarPolicy::Substitute {
             return CommandLineCompletion::Literal;

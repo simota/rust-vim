@@ -119,6 +119,16 @@ impl Node {
             prefix.pop();
         }
     }
+    fn completion_keys(&self, prefix: &mut Vec<Key>, out: &mut Vec<Vec<Key>>) {
+        if self.definition.is_some() {
+            out.push(prefix.clone());
+        }
+        for (key, child) in &self.children {
+            prefix.push(*key);
+            child.completion_keys(prefix, out);
+            prefix.pop();
+        }
+    }
     fn partial_candidates<'a>(&'a self, scope: usize, candidates: &mut Vec<Candidate<'a>>) {
         for (_, child) in &self.children {
             if let Some(definition) = &child.definition {
@@ -445,6 +455,19 @@ impl Editor {
     }
     pub fn mapping_definitions(&self, mode: MappingMode) -> Vec<(Vec<Key>, Vec<Key>, bool)> {
         self.mapping_definitions_in_scope(MappingScope::Global, mode)
+    }
+    pub fn mapping_completion_keys(
+        &self,
+        scope: MappingScope,
+        modes: &[MappingMode],
+    ) -> Vec<Vec<Key>> {
+        let mut keys = Vec::new();
+        if let Some(table) = self.mapping_table(scope) {
+            for &mode in modes {
+                table.roots[mode as usize].completion_keys(&mut Vec::new(), &mut keys);
+            }
+        }
+        keys
     }
     pub fn mapping_listing_in_scope(
         &self,

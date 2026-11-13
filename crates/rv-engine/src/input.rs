@@ -482,6 +482,7 @@ impl Editor {
         self.pending_clipboard = None;
         self.cancel_history_command();
         self.history_output = None;
+        self.command_completion_output = None;
         let effects = self.cancel_ex_io();
         self.macro_active = false;
         self.record_register_pending = false;
@@ -534,6 +535,9 @@ impl Editor {
     }
     pub(super) fn consume_key(&mut self, key: Key) -> Vec<Effect> {
         let received_key = key;
+        if self.command_line.is_none() && key != Key::Char('\x0c') {
+            self.command_completion_output = None;
+        }
         if self.history_output.is_some()
             && !self
                 .current_input

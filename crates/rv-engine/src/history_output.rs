@@ -665,6 +665,37 @@ impl Editor {
             |output| output.background.viewport,
         )
     }
+    pub(super) fn show_completion_diagnostic(&mut self, message: String) {
+        // #TODO(agent): UNVERIFIED long/raw command prefixes, repeated diagnostics, resize and paging intersections.
+        let mut lines = self
+            .command_completion_output
+            .take()
+            .map_or_else(Vec::new, |output| output.raw_lines);
+        lines.push(format!(
+            "{}{}...",
+            self.command_line_prompt(),
+            self.command_line
+                .as_ref()
+                .expect("completion command")
+                .as_str()
+        ));
+        lines.push(message.clone());
+        let mut output = HistoryOutput::new(
+            HistoryOutput::prepare_lines(&lines, false),
+            self.cols,
+            self.rows,
+            HistoryBackground::capture(self),
+            self.ambiwidth(),
+            false,
+        );
+        output.streaming = true;
+        self.command_completion_output = Some(output);
+        self.message = Some(message);
+        self.command_line_echo = None;
+    }
+    pub fn command_completion_output(&self) -> Option<&HistoryOutput> {
+        self.command_completion_output.as_ref()
+    }
     pub fn history_output(&self) -> Option<&HistoryOutput> {
         self.history_output.as_ref()
     }

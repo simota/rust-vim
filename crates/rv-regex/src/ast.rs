@@ -510,7 +510,11 @@ impl Lexer<'_> {
                 let start = if *a == '\0' { '\n' } else { *a };
                 let end = if *b == '\0' { '\n' } else { *b };
                 if start > end {
-                    return Err(self.error("文字クラスの範囲が逆です"));
+                    let mut error = self.error("文字クラスの範囲が逆です");
+                    if let Error::Parse { native_message, .. } = &mut error {
+                        *native_message = Some("E944: Reverse range in character class");
+                    }
+                    return Err(error);
                 }
                 if start <= '\n' && end >= '\n' {
                     if start < '\n' {
