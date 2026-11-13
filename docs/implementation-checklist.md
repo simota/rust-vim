@@ -217,6 +217,8 @@
 
 - [x] 置換の引用区切りと式slotの選択（:s\/・\?・\&、r、検索/置換履歴とbarを新465件で検証。旧963/126/480/global969を含む3003状態、実Main8・global More3・既存read15の26条件が一致。global printの先頭非空白/蓄積、:normal非scroll、確認終了時Normal cursorとACK後echoも検証。標準8gate/2000Rust成功。任意出力/resize/混在と置換全体・M3全体は未完了）
 
+- [x] 置換末尾件数のNative long境界と診断/報告の固定範囲（固定Big8.2.3995の元112全状態・112実PTY全8field/独立保存/元file/exit0/TTYが一致。巨大数字をlong上限へ飽和し、訪問行なしでは検索/置換履歴を更新してreadonly/確認/undoを訪問しない。E939/E488/E146/E486、count-only単複/print位置、成功報告＋後続errorのACK/colonを恒久testへ固定。2273Rust/標準8gate・実8runtime、旧3003状態・既存14群413状態636端末・open99端末・関連370端末、最終監査89492/errors=[]。新112のstate/PTYをCI接続。入力由来/任意出力混在等と:s/M3全体は閉じない）
+
 - [x] MVPの禁止bangと先行番地評価（Native EX_BANG/EX_RANGEと全宣言CommandDefが一致。元380+mark51/前後検索4の435 Typed入力で全出力byte・43register/71mark/options/cursor/text/元file一致。NoRangeのE481、undo領域のE16、行領域のE20/E486、数値境界より前のE477・semicolon・先行set照会とwrap投影を新Ex3で検証。元48+新6のMain54と旧88の142PTY、2047Rust/標準8gate、旧7412とmapping591を含む8438比較、audit12913/source/8runtime成功。bangなしrange/file option順序・一般silent!/長出力/属性/resizeとMVP親は未完了）
 - [x] bangなしNoRangeと++失敗の番地優先（元435を先頭に保つ1198 Typed入力で全出力byte・43register/71mark/options/cursor/text/元file一致。NoRange 50形・E481/E16/E20/E486/E474の順序、複合番地の全評価/semicolon、先行queryとpartial ++bin未適用を新Ex4で検証。元54+新8のMain62と旧88の150PTY、2051Rust/標準8gate、旧群を含む9201比較、audit16916/source/8runtime成功。有効file option/通常file I/Oの複合番地・その他の診断/長出力/resizeとMVP親は未完了）
 - [x] 通常file/filterの番地評価と非同期範囲保持（元1198を保つ1510の全state/診断byte/元fileが一致。有効++と通常read/write/wq・shell/filter失敗の先行lookupを検証し、新Ex3で非同期read挿入先/filter範囲の再検索防止を検証。標準8gate/2054Rust、旧群を含む9513比較/旧150PTY、audit21493が成功。追加成功PTY3のうちread/filter2は保存/cursor一致・footer表示差が変更前binaryでも再現するため、成功比較へ加えず残件として保持。逆順range対話・file MVP親/M3は未完了）

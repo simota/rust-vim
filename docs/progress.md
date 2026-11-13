@@ -2,7 +2,9 @@
 
 ## 現在
 
-ファイルopen失敗・read診断/Enter待ちと回復探索を実装・受入検証済み（実装前HEADb297a65）。11対象×3設定×3commandの原99状態と99実PTYが固定Big Nativeに全field一致し、親列挙不可時の別root回復探索/破損拒否と厳格load API契約も検証。最新標準8gate/2267Rust・失敗0/ignore0と実8runtime全build成功。全14回帰群2365731は全exit0/OS消滅、既存413状態636端末と新99を含む512状態/735端末（718画面対+実childTTY/save17）、保護24/marker7/query1122/追加9が成功。pre-CI監査44014、CI1call/comment2差分後の監査44020がerrors=[]で、全non-doc source/runtime/固定Native/helper27/4378fixture原byte/mode・新99原Native/全field/独立保存/TTYとGit guardを照合した。全比較process終了済み、新99PTYをCIへ接続。起動argument/一般W10の入力由来・signal/resizeとM3親/M4-M5/最新clone全CI/性能/fuzzは未達、全goal active/PARTIAL、新規人待ちなし。次は固定Bigで既存置換件数112の原28差を再確認する。証跡/tmp/rust-vim-open-failure-b297a65。
+置換末尾件数のNative long境界・訪問行なし・colon保持と診断/報告/ACKを実装・検証済み（実装前基点6ab3d24）。最新gates-count4/2512358は標準8command/2273Rust・失敗0/ignore0と実8runtime全build成功。元112全state/sourceと112実PTY全8field、恒久PTY112が一致（監査4459/6242/6250、各errors=[]）。元54表示差を全解消し原Native/入力/期限を保持、旧置換5群3003状態も全一致。regression-count/2557202は既存14群413状態636端末と追加open99/関連370端末を全exit0で回収、全process終了/OS消滅。最終監査89492/errors=[]、Git guard不変、CI2行接続済み。全比較終了、最後のmarkerコメント除去だけを明示検証して受入。M3-M5/最新clone全CI/性能/fuzz等は未達、全goal active/PARTIAL、新規人待ちなし。証跡/tmp/rust-vim-substitute-count-6ab3d24。
+
+直近の受入済み基点：ファイルopen失敗・read診断/Enter待ちと回復探索を実装・受入検証済み（実装前HEADb297a65）。11対象×3設定×3commandの原99状態と99実PTYが固定Big Nativeに全field一致し、親列挙不可時の別root回復探索/破損拒否と厳格load API契約も検証。最新標準8gate/2267Rust・失敗0/ignore0と実8runtime全build成功。全14回帰群2365731は全exit0/OS消滅、既存413状態636端末と新99を含む512状態/735端末（718画面対+実childTTY/save17）、保護24/marker7/query1122/追加9が成功。pre-CI監査44014、CI1call/comment2差分後の監査44020がerrors=[]で、全non-doc source/runtime/固定Native/helper27/4378fixture原byte/mode・新99原Native/全field/独立保存/TTYとGit guardを照合した。全比較process終了済み、新99PTYをCIへ接続。起動argument/一般W10の入力由来・signal/resizeとM3親/M4-M5/最新clone全CI/性能/fuzzは未達、全goal active/PARTIAL、新規人待ちなし。次は固定Bigで既存置換件数112の原28差を再確認する。証跡/tmp/rust-vim-open-failure-b297a65。
 
 直近の受入済み基点：isident設定を所有するoption/file環境値展開の固定範囲を実装・受入検証済み（実装前HEADd12f322）。既存要求と補完contextへ発行時の識別表を所有させ、Root共通byte走査・実worker/driverへ接続。Native216set/216実editのpath/body/error/errmsgと新44Main/Native全7fieldが一致し、ENOTDIRのreadonly/報告とE77後本文cursorも修正した。gates-expansionは2261Rust/failed0/ignored0・標準8command全成功、実8runtime更新済み。2244009の全14回帰群がterminal0/OS消滅、413状態/636端末（619画面対+実childTTY/save17）・保護24/marker7/query1122/追加9を回収。最終監査40862/errors=[]で全non-doc source/runtime/固定Native/helper27/4378fixture原byte/mode、全field/原Native・恒久216×4の出所・Git guardを照合し、新44をCI1行で接続した。全比較process終了済み、Git config/hooks/identity/signingはbaseline不変・active hooksなし。direct216/expand216はNative-only参照のまま。raw/control/limit/UTF8全交差・起動時VIM namespace・一般permission/W10全入力所有・他producer/一般wildmodeと補完親/M3-M5/最新clone全CI/性能/fuzzは未達。対応表外のregex class/eval追加をM3の新必須へ自動拡張しない。全goal active/PARTIAL、新規人待ち/判断見直し依頼なし。証跡/tmp/rust-vim-identifier-expansion-d12f322。
 
@@ -7870,3 +7872,66 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - 終了とpre-CI監査成功後に、予測SHAどおりscripts/ci.shの新PTY1call、loading.rsの検証済みUNVERIFIED1行削除、fileio.rsのDEFERREDを起動argument/一般入力・signal/resizeの未検証範囲へ限定するコメント置換だけを適用。Rustの実行ロジック・runtime・Python observerは不変。audit-acceptance44020/errors=[]を回収し、今回の99固定範囲だけをチェックリストへ記録した。file MVP親/M3全体や残67未チェックは閉じない。
 - 元の108差、任意列挙修正後83差/予測84miss、厳格APIの失敗と修正、W10予測6→22の訂正、実PTYの48差/単行28・複数20とprefix予測miss、EngineのACK再消去失敗はすべて原log/JSONのまま保持した。root実行の専用child分岐は今回UID1000で未実行であり、root実走済みとは称さない。一般permission/W10全入力交差を新たに完了へ加えない。
 - 次は文書/整形/構文/最終guardを確認してConventional Commitでローカル受入し、clean tree/hash/guardをaccepted-commit.jsonへ保存する。その後、既存置換件数112の原28差を固定Bigで再確認する。M3親/M4-M5/最新clone全CI/性能/fuzz等の全残件を維持し、全goal active/PARTIAL、新規人待ち/外部送信なし。
+
+### 置換件数の元112入力を固定Bigで再現・恒久red28（基点6ab3d24）
+
+- 前turnはopen失敗99の受入/全14回帰・監査44020を完了し、6ab3d242c5f5e31590d1987a7d19ced4d19770aeへlocal commit。accepted-commit.jsonでparentb297a65/clean tree/Git guard不変・active hooksなしを確認したためprogress。今回もgoal/progressを再読し、M3未完了:sの元112件数診断を次に選んだ。Ubuntu専用INT_MAX拒否の旧候補を復活させず、通常版とBigの違いを実測する。
+- /tmp/rust-vim-substitute-count-6ab3d24へT2 plan/予測と全source1068/実8runtime/固定Big Nativeをcopy/SHA/mode固定。元probe-substitute-counts.pyとmapping_reference.pyを変更せず、専用PATHでBigを選び2390110を起動。同PIDをterminal1/OS消滅まで追い、全112row/Native終了0・Normal採取とsource保持を回収。予測どおり元と同じ28条件が不一致で、製品/helper/runtime変更・rebuild0を比較中保持した。
+- 最初の再現監査7099では「旧Native全辞書と完全同一」を要求した112検査だけが失敗した。診断すると全て% registerの一時fixture絶対親名だけで、他の全fieldは同一。原失敗auditをaudit-red-crossrun-path-miss.jsonへ保存し、旧対新だけで既知prefix/leafを検証したfixture親を明示変換。run内のNative/Mainは無加工の全field比較を維持し、原112入力・原28indices・元source bytes・全source/runtime/helperを含むaudit-red7211/errors=[]を回収した。比較版差による新しい置換結果差は確認されなかった。
+- 固定Nativeのcharset.c:getdigitsがatol、ex_cmds.cがsigned longの件数加算であることを読取り確認。独立ctypes呼出しを事前予測し、Linux long8byte/巨大数字のLONG_MAX飽和が全8値でhit。Rootはusize parseが長すぎる数字を拒否してsearch slot更新前に止まる一方、Nativeは上限へ飽和する。第2アドレスからの巨大件数ではNativeのsigned加算後に訪問行がなくなり、search履歴を更新してE486（eなら抑制）となる。signed overflowのC上の未定義性と固定実行物の観測を分け、未初期化メモリの模倣や未検証の他commandへの一括変更はしない。
+- 固定Bigの全112入力と本文/cursor/searchのprojectionをsubstitute_counts_native.rsへ恒久化し、元JSONから全tupleフィールドを照合（fixture-provenance.json）。Typedキーを既存Editorへ送る先行testを追加した。初回E0308（ByteText/str）、次E0507（Cowからのmove）、次は未設定searchのOption unwrapというtest側の失敗を各logへ保存し、register APIと既存special_registersの空値投影を読んで修正。unit-red4はterminal101、元と同じ28indicesだけが失敗して予測hit。3つのscaffolding失敗を製品bugのredや成功へ数えない。
+- 製品ロジックは未変更。既存substitute APIは空のnon-e範囲をcompile/履歴更新前に拒否するため、その検査を無断で緩めず、別のno-lines入口から既存compile/実行を共有しreadonly確認前へ戻す候補をdesign-pending.jsonへ記録。coding-planで形を確定し、履歴/flags/診断/undo/readonlyを先行testへ固定してから最小実装する。substitute.rsにUNVERIFIED1マーカーを残した。現新testはredであり、2267/標準8gate・512状態735端末は6ab3d24受入時の証拠のまま、今回の最新成功へ読み替えない。
+- HEAD6ab3d24・新test/fixture/comment/文書は未commit、全goal active/PARTIAL、新規人待ち/外部送信なし。原112全state/source比較と実PTY/保存、影響crate/標準8gate/実8runtime、旧全回帰/監査/CI/guard/commitを続ける。M3親/M4-M5/最新clone全CI/性能/fuzz等の全残件67行は維持する。
+
+### 件数の飽和・訪問行なしを実装、元112単体一致と影響1415成功
+
+- 前turnは固定Bigの原112/28差と恒久redを回収したためprogress。coding-planで、通常substituteの範囲検証を保持し、既存compile/history prefixをprivateへ抽出してno-lines入口で共有する形を選択。空範囲検査を一律に緩める案と内部でeを立てる案、履歴処理の複製を退けた。design.jsonへ根拠/反証条件/除外/順序を保存し、ユーザー指定どおり追加質問はしない。
+- 既存APIのempty拒否/search履歴不変を対照とし、ro×空/e/g/n/cの10条件で訪問行なしの本文/cursor/search・保存flags・確認待ちなし・警告なし・後続tilde/undoを先行testへ追加。focused-redは38中36成功/2失敗（元112と新ownership）で、既存API対照は成功した。
+- ExはASCII数字をsaturating isizeへ読み、Linux Native long上限へ飽和させる。件数加算はwrapping_addで固定実行物の観測結果を明示化し、負の終端だけをNoneとして末尾引数検査後にsubstitute_without_linesへ渡す。通常/不正rangeはSomeのまま既存検証へ渡す。実装の静的点検で「任意の逆転rangeをno-lines」とすると既存不正rangeも変えることに気付き、最初の実行前にOption<Range>へ限定したことをdesignへ記録した。
+- Engineは既存のパターン/置換compileと履歴更新を共有し、新入口はreadonly確認・行走査・undo変更を行わず、一致なしE486かe/globalの抑制結果を返す。focused-greenは元112を含む37成功/1失敗。残1は新testがro時の最初のundoで既存WarnReadonlyを返されても完了を配送せず、後続uを保留したtest側の問題だった。元logを保持しreadonly_warningのUndo分岐を読み、警告完了イベントを配送して全assertを保つとfocused-green2全38が成功した。予測missと原因をfocused-green-diagnosis.jsonへ保存した。
+- Engine/Exのall-features/locked全test/session24600はterminal0、1415Rust/failed0/ignored0。gates-countの全8commandと実8runtime再buildを2410717で開始、全2270Rustを予測するが最新標準8gate完了は未主張。UNVERIFIED1は件数の実driver・Native診断/画面/保存を未検証として保持する。元probe/全112入力/field/期限は変更していない。
+- 次は同2410717をterminalまで追い、最新runtimeを固定して元112の全state/source・Nativeの原fieldを再比較し、実Main/Nativeの診断/追加入力/保存と置換/既存回帰を検証する。HEAD6ab3d24・製品2file/新test/fixture/文書は未commit、全goal active/PARTIAL、新規人待ち/外部送信なし。M3親/M4-M5/最新clone全CI/性能/fuzz等の全残件67行は維持する。
+- 上記gateの初回2410717はfmt成功/Clippy type_complexityでterminal101となった。新golden testのローカルtuple型注釈が原因で、原log/statusを保持。注釈を削除して同じliteral tupleを型推論させ、case/field/assertは一つも変更せず、allow/ignoreは使わなかった。gates-count2/2412444へ新source/helper/予測を固定して再実行し、fmt/Clippyが成功、現在workspace全testのcargo child2413464をOS liveで確認した。次も同PIDをterminalまで追い、完了前に最新runtime比較を開始しない。
+
+### 標準2271/元112全状態一致・元112実端末の残54表示差を全回収
+
+- 前turnは数値/訪問行なしを実装しEx38/影響1415と標準gateを進めたためprogress。gates-count2/2412444は標準8command全exit0、2270Rust/failed0/ignored0・実8runtime全build。source/runtime/Native/helperを再固定してgreen112/2440227を回収すると、予測0に対し元112のうち93/95/101/103の4だけcolon registerが異なった。他の本文/cursor/searchを含む全state/sourceは一致し、Nativeは生成fixture親以外の全fieldが原112と同一。audit7341/errors=[]は整合性とred4分類であり全一致ではない。
+- Native do_cmdlineがnext command未実行時にlast_cmdlineを更新しないことと、Coreのpreserve_ex_command_registerを確認。元112goldenの入力/本文/cursor/searchを保ってcolonを全112へ追加した。4差はbar停止時にNativeが旧値を保持しRootが全文を保存する差だった。
+- 初回pty-probe3/2440896は共通observerのOTHERがmain内だけで初期化されることをadapterが見落とし、pty/Popen前のNameErrorで終了。Native/Main比較0であり成功/製品不一致へ数えない。原log/残ったrunning statusとOS handle消滅をbootstrap-failure.jsonへ保存。OTHERを明示した別adapter3b/2441357で元13/92/96を全8field比較し、保存/source/exit/TTYは全成功、13は通常3行置換の報告欠落、92はE486の同文面/HWCのみ差、96は全一致となった。audit6464/errors=[]。E486の自動wrap-prefixを疑った初期仮説は、substitute handlerがreport_command_errorを通らない呼出しと実画面から否定し、無関係なwrap処理を変更しなかった。
+- 元112のcolon・no-lines errorの本文cursor・通常typed件数報告を先行testへ加え、remaining-redは39中36成功/3失敗。No-lines errorだけ既存text-cursor/colon-preserve helperを呼び、通常成功はglobal外で既存substitute_report_messageを使う修正後、remaining-green全39が成功。影響Engine/Exのaffected-tests2/session68985は全1416成功。gates-count3/2460390も全8command/2271Rust・失敗0/ignore0・実8runtime全buildが成功した。
+- 最新source/runtime/helper固定後のgreen112b/2489319は元112を全state/sourceで再一致しterminal0/OS消滅、audit7332/errors=[]。旧対新だけ% registerの生成fixture親を明示変換し、run内のNative/Main辞書は一切加工せず全欄で一致。golden tupleは原Nativeから全112の6欄を再照合、旧projectionもfixture-before-colon.rs/fixture-provenance-before-colon.jsonへ保持した。
+- 部分3で止めず、元112入力すべてを物理PTY全8field・独立保存期待で比較するpty112/2490077を起動し、同worker/child2490078を最後まで追跡。全112を回収してterminal1/OS消滅、58対が全一致し、54対はpost/acknowledgedだけ不一致だった。全112でfollowing/source/saved/exit/restored/duringは一致し、Native/Rootとも元file保持・期待保存byte・exit0/全TTY復元・W10なしが成功。先行3の原Native全8fieldも完全不変で、修正した13/92/96は全一致になった。audit7305/errors=[]は整合性とred54分類の監査であり全112受入ではない。全比較中の製品/helper/observer/runtime変更・rebuild0を保持した。
+- 残54を全保存して分類。E939の文面/位置12、E488（-1/x）の文面/位置24、成功報告＋後続no-matchの2行/ACK3、count-only位置4、singular line表記/位置1、E146文面/位置5、print位置2、通常E486文面/位置3。remaining-physical-plan.jsonへ入力index/原Footer/HWCと修正順序を固定した。これらを削除せず、先行test→既存の診断/出力所有へ接続→元112全field再一致を目指す。全112の保存/終了成功を画面の全一致へ読み替えない。
+- HEAD6ab3d24・未commit、UNVERIFIED1/全goal active/PARTIAL、新規人待ち/外部送信なし。最新std8/全state成功は現sourceの証拠として保持するが、次の表示修正後には再検証する。旧置換/全回帰・最終監査/CI/guard/commitとM3親/M4-M5/最新clone全CI/性能/fuzz等の全残件67行を維持する。
+
+### 残54の先行testと診断/報告の所有を修正（受入前）
+
+- 単独51を原pty112 Native footerから恒久fixtureへ追加、先行testは正確に51不一致でterminal101（single-message-red.log、予測hit）。E939/E488は未消費引数付き、ASCII letter delimiterはE146、通常no-matchはE486と実patternを返し本文cursorを保持。count-only単複と位置、print位置は通常/複数行の同原因へ共有した。初回greenはprivate formatterへのE0624でcompile失敗しlog保存、formatterを公開せず同moduleに置換wrapperを移してgreen2全40成功。
+- 元26/46/66のACK先行testはhistory_output欠落でred、予測hit。producer-owned substitute_reportを発行/取得しEx既存messagesへ渡す実装後、元112状態/単独51/ACK3のexact2行・Enter解除・undoを含むEx全41成功（ack-green.log）。無関係なaddress wrapやasync確認中の所有は変更していない。
+- 影響Engine/Ex全testをsession26843で開始、標準8gate/実8runtime更新と元112全state/全実PTY・旧全回帰/監査/CI/guard/commitは未完。全goal active/PARTIAL、HEAD6ab3d24、UNVERIFIED1維持、新規人待ちなし。
+
+### 元112の全状態・実端末8fieldを再一致（旧回帰は続行）
+
+- gates-count4/2512358は標準8command全exit0、2273Rust/failed0/ignored0・実8runtime全build成功。影響Engine/Ex全1418、Ex41も成功。ソースを固定したcompare-count4/2531578は状態→物理を直列で実行し、全process終了/OS消滅/terminal0まで追跡した。
+- green112c/2540853は元112を全state/sourceで一致、audit4459/errors=[]。pty112b/2541218は元112を全8fieldで一致、audit6242/errors=[]。全Nativeのpost/ACK/following/source/save/exit/TTYは原pty112から不変、全112の独立保存byte/元source/exit0/TTY復元も成功。恒久single51のキー/文面を原Nativeへ再照合し、51単独＋3ACKの元54不一致がすべて解消した。
+- 監査は全source/actual8runtime/固定Big/helperのSHA/modeを照合、状態のcrossrun比較だけ検証済み% fixture親を明示変換し、run内Native/Main辞書は無加工。全比較中の製品/helper/observer変更・build0。旧全回帰・CI/guard/commit前のため受入完了とはしない。元UNVERIFIED1は最終監査まで維持し、全goal active/PARTIAL・全残件67行と人待ち条件は不変。
+
+### 既存置換5群3,003件を全一致、恒久PTYをCIへ接続準備
+
+- regression-substitute/2543151は元963通常置換・126履歴・480確認付き・969global・465区切り文字の合計3003件を直列実行し全exit0/errors=[]、terminal0/OS消滅まで追跡した。各群の直前に全source/actual8runtime/固定Bigをsnapshotし、終了後のSHA/modeとhelperを照合。原case/全field/期限を縮小せず、全群で全state/元sourcebyteが一致した。
+- 元112のinput/Native本文をsubstitute-counts-native.jsonへ恒久化し全112tupleを原結果へ照合。既存observerをそのまま使うpty-substitute-counts.pyを作成、全8field比較と独立期待保存/元source/exit/TTYを維持し、元state probeとともにCIへ2行で接続した。Python AST検査成功、恒久PTY実行はこれからであり受入前。製品Rust/runtime変更なし。
+- 新恒久PTY・既存広域回帰/最新99file-open・最終監査/guard/commitを続ける。全goal active/PARTIAL、HEAD6ab3d24、UNVERIFIED1維持、新規人待ちなし。
+
+### 恒久112実PTYも全一致、既存14群と追加端末回帰を準備
+
+- pty112-permanent/2555125は新恒久スクリプトを元112全入力/全8fieldで実行し全一致、独立保存/元source/exit0/TTY復元も成功。terminal0/OS消滅、audit-permanentは6250/errors=[]で原Native/入力/恒久51診断と全source/runtime/helper SHA/modeを照合した。CI2行接続は実行済みスクリプトだけで、Rust/runtimeはgates-count4から変更なし。
+- regression-countへ前受入の27helper（うち19artifactpy）を出力rootだけ差し替えて複製、原4378fixtureコピーと全14入力群を保持し、実8runtimeと追加端末用helperを固定。run.pyは元14群の後にopen99、区切り文字/print/確認/readonlyの既存端末7群を直列実行し、各比較前にsnapshotする。source/helperを変更せず同PID/statusを終了まで追う。
+- 現在はこの広域回帰を開始する段階で、成功を未主張。UNVERIFIED1・最終監査/guard/commit・全M3-M5/最新clone全CI/性能/fuzzは未達、全goal active/PARTIAL、新規人待ちなし。
+
+### 広域14群と追加7群を全成功、最終監査89474成功
+
+- regression-count/2557202はoriginal14/2557205の全14群とopen99・区切り文字8・global print3・確認保存145・回答cursor4・readonly30・報告180を直列回収し、全exit0/terminal0/OS消滅。既存413状態636端末（619画面対＋実childTTY/save17）/保護24/marker7/query1122/追加9を保持し、open99と関連370条件も成功。
+- audit-count-acceptanceは前受入の全14群検証を省略せず引継ぎ、全Native/field/独立保存・原4378fixture・helper37/実8runtime・各phase全sourceのSHA/mode、Git hooks/config/identity/signingを照合し89474/errors=[]。gates-count4の2273/全8commandと、その後の非doc変更がCI2行＋実行済みPTYscript/原Native112fixtureの追加だけであることも照合。
+- 未検証マーカー1行を除去しacceptance-changes.jsonへbefore/after SHAと削除byteを固定。実処理/Rust testは変えず、最終監査ではこのコメント除去だけを例外として検証する。Ex coverageの元112未解決記載を実証範囲に更新し、M3親/全MVP/最新clone全CI/性能/fuzzを閉じない。全goal active/PARTIAL、全残件67行、新規人待ち/見直し依頼なし。
+
+- コメント除去後の最終監査は89492/errors=[]。元sourceから対象1行を除いたbyteと現sourceが完全一致し、gates/実8runtimeとの差は実処理変更0。fmt/Python AST/bash構文/diff checkが成功、今回変更16fileは全て実行済み検証または文書照合で根拠を持ち、今回diffのUNVERIFIED markerは0。ローカルConventional commitへ記録する。全goalの未達67項目と人待ち条件は維持し、次は残るM3 MVP監査を進める。

@@ -473,21 +473,38 @@ impl Editor {
         Ok(())
     }
 
-    /// 解決済み行範囲（0始まり/半開区間）への同期置換。
-    /// Noneのpattern/replacementは直前の:s、空patternは直前の検索を使う。
-    pub fn substitute(
+    pub fn take_substitute_report(&mut self) -> Option<String> {
+        self.substitute_report.take()
+    }
+
+    pub(super) fn report_substitute_message(&mut self, message: String) {
+        self.substitute_report = Some(message.clone());
+        self.report_text_cursor_message(message);
+    }
+
+    fn substitute_not_found_message(&self) -> String {
+        format!(
+            "E486: Pattern not found: {}",
+            self.substitute_pattern
+                .as_deref()
+                .expect("compiled substitution")
+        )
+    }
+
+    fn report_substitute_count(&mut self, matches: usize, lines: usize) {
+        self.report_substitute_message(format!(
+            "{matches} {} on {lines} {}",
+            if matches == 1 { "match" } else { "matches" },
+            if lines == 1 { "line" } else { "lines" }
+        ));
+    }
+
+    fn compile_substitution(
         &mut self,
-        lines: std::ops::Range<usize>,
         pattern: Option<&str>,
         replacement: Option<&str>,
-        options: SubstituteOptions,
-    ) -> Result<(), String> {
-        if lines.start > lines.end
-            || (lines.is_empty() && !options.suppress_error)
-            || lines.end > self.buffer().line_count()
-        {
-            return Err("行番号が範囲外です".into());
-        }
+        options: &SubstituteOptions,
+    ) -> Result<(rv_regex::Regex, Replacement), String> {
         self.prepare_substitute(replacement, options.clone())?;
         let new_pattern = pattern.is_some_and(|pattern| !pattern.is_empty());
         let pattern = match pattern {
@@ -523,6 +540,40 @@ impl Editor {
         .map_err(|e| e.to_string())?;
         let replacement = Replacement::compile(&source, self.previous_replacement.as_deref())?;
         self.previous_replacement = Some(replacement.source.clone());
+        Ok((regex, replacement))
+    }
+
+    /// 検索・置換履歴を更新し、行を訪問せずに一致なしの結果を返す。
+    pub fn substitute_without_lines(
+        &mut self,
+        pattern: Option<&str>,
+        replacement: Option<&str>,
+        options: SubstituteOptions,
+    ) -> Result<(), String> {
+        self.compile_substitution(pattern, replacement, &options)?;
+        if options.suppress_error || self.global.is_some() {
+            Ok(())
+        } else {
+            Err(self.substitute_not_found_message())
+        }
+    }
+
+    /// 解決済み行範囲（0始まり/半開区間）への同期置換。
+    /// Noneのpattern/replacementは直前の:s、空patternは直前の検索を使う。
+    pub fn substitute(
+        &mut self,
+        lines: std::ops::Range<usize>,
+        pattern: Option<&str>,
+        replacement: Option<&str>,
+        options: SubstituteOptions,
+    ) -> Result<(), String> {
+        if lines.start > lines.end
+            || (lines.is_empty() && !options.suppress_error)
+            || lines.end > self.buffer().line_count()
+        {
+            return Err("行番号が範囲外です".into());
+        }
+        let (regex, replacement) = self.compile_substitution(pattern, replacement, &options)?;
         if !options.count_only && (options.confirm || self.readonly_warning_expected()) {
             return self.start_substitute_confirmation(lines, regex, replacement, options);
         }
@@ -607,7 +658,7 @@ impl Editor {
             return if options.suppress_error || self.global.is_some() {
                 Ok(())
             } else {
-                Err("置換パターンが見つかりません".into())
+                Err(self.substitute_not_found_message())
             };
         }
         self.set_pcmark();
@@ -623,7 +674,7 @@ impl Editor {
             },
         );
         if options.count_only {
-            self.report_message(format!("{matches} matches on {} lines", planned.len()));
+            self.report_substitute_count(matches, planned.len());
             self.check_pcmark();
             return Ok(());
         }
@@ -699,8 +750,19 @@ impl Editor {
         });
         self.execute_motion(crate::Motion::FirstNonBlank, None);
         self.record_global_substitute(matches, substituted_lines, None);
+        if self.global.is_none()
+            && let Some(report) = self.substitute_report_message(
+                matches,
+                substituted_lines,
+                self.current_input
+                    .is_some_and(|input| input.source == crate::KeySource::Typed),
+                false,
+            )
+        {
+            self.report_substitute_message(report);
+        }
         if options.print {
-            self.report_current_line(options.numbered, options.list);
+            self.report_substitute_line(options);
         }
         self.check_pcmark();
     }

@@ -283,6 +283,13 @@ impl Editor {
         }
         text
     }
+    pub(super) fn report_substitute_line(&mut self, options: &crate::SubstituteOptions) {
+        let text = self.formatted_report_line(self.cursor().0, options.numbered, options.list);
+        if !self.record_global_read_print(&text) {
+            self.report_substitute_message(text);
+        }
+    }
+
     pub fn report_current_line(&mut self, numbered: bool, list: bool) {
         let text = self.formatted_report_line(self.cursor().0, numbered, list);
         if !self.record_global_read_print(&text) {

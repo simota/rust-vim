@@ -2180,3 +2180,12 @@ NormalとBigでoption候補数/順序が異なる実測を得たため、Docker/
 - 根拠: 固定Native charset.cの同一文法loopと、設定368条件（例外66）、各値の1..255と高文字の分類を実測した。identifierは初期全false/256以上false、filenameは初期160..255true/256以上trueという違いがあるため、設定名だけ置換して同じcontainsを使う案は採らない。直接letの不正更新は例外が空のまま旧値へ戻るため、既存isfnameの直接値検証と同じく原入力と返却値のbyteで成否を照合する。set系の例外は別に保持する。
 - 比較setup: 裸$が列挙する名前へテスト識別markerを混ぜないよう、controlled Rust childの識別をlibtest skip引数へ移す。Nativeが自動設定するVIM/VIMRUNTIME名はRoot childへ固定ダミー値を明示して名前集合を揃える。初回480中48差は全件このmarker1名/Native2名だけと診断し、原結果を保存した。候補filterや期待値修正では解消しない。共有環境のunsafeな更新は行わない。
 - 見直す条件: raw/control文法・追加Native分類・全入力由来の観測で既存文法共有が成立しなくなる場合。正規表現クラス/環境値展開/eval等への設定伝播、補完親/M3-M5/最新clone全CI/性能/fuzzは未達に保持する。2256Rust/標準8gate、新14と旧全回帰（413状態/592端末）、最終監査39718/errors=[]とCI接続を確認した。証跡/tmp/rust-vim-isident-94de37e。
+
+### 置換件数のLinux longと固定基準の範囲加算
+
+- 固定Big8.2.3995の元112条件で、桁あふれの件数はatolによりLONG_MAXへ飽和し、範囲加算が負になった場合も検索・置換履歴を更新して行を訪問しないことを確認した。Ubuntu security patch版だけのINT_MAX拒否は採用しない。
+- Linuxのlong相当としてisizeへ飽和させ、固定実行物で観測した加算結果をRustのwrapping_addで定義する。Cのsigned overflowを一般に保証された仕様とは扱わず、未初期化メモリの模倣へ広げない。通常substitute APIの範囲検査は保持し、訪問行なしだけを専用入口へ渡す。
+- 基準実行物/対象アーキテクチャを変える場合、元112入力・全state/sourceと実端末の診断/保存を再観測して見直す。現時点では単体/影響crate成功までであり、最新実driver/実端末・全受入監査は継続中。
+
+- 置換診断の残51は固定Bigの元112実PTYから単独message/本文cursorの51条件を恒久化し、E939/E488/E146/E486・count-only単複・print位置を既存text-cursorへ接続する。print formatterの公開範囲は広げず、同moduleに置換専用wrapperを置く。通常/複数行の同原因を共有し、確認中の非同期処理は今回無断変更しない。
+- 成功報告に後続する置換errorの3条件は、Engine発行の報告だけをtakeできるslotから既存Ex messagesへ渡し、既存の複数行/Enter所有を使う。message文字列の前後比較は同一報告の連続発行や古い別commandとの区別ができないため採用しない。errorは結合済みmessageを返し、EngineのErr設定でtext-cursor markerを失わない。元112全state/実PTY・旧3003状態・既存14群と関連端末を全一致させ、最終監査89492/errors=[]で受入。任意の未検証交差とM3親の完了を主張しない。

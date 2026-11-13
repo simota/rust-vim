@@ -30,7 +30,14 @@ pub(super) fn execute(
             delimiter
         } else {
             if delimiter.is_alphanumeric() || delimiter.is_whitespace() {
-                return Err("置換の区切り文字が不正です".into());
+                return Err(report_error(
+                    editor,
+                    if delimiter.is_ascii_alphabetic() {
+                        "E146: Regular expressions can't be delimited by letters".into()
+                    } else {
+                        "置換の区切り文字が不正です".into()
+                    },
+                ));
             }
             let start = delimiter.len_utf8();
             let end = search_pattern_end(input, start, delimiter)
@@ -97,23 +104,46 @@ pub(super) fn execute(
     editor.prepare_substitute(replacement, options.clone())?;
     rest = rest.trim_start_matches([' ', '\t']);
     let count_len = rest.bytes().take_while(u8::is_ascii_digit).count();
-    let mut first = range.first.max(1) - 1;
-    let mut end = range.last.max(1);
+    let mut lines = Some(range.first.max(1) - 1..range.last.max(1));
     if count_len != 0 {
-        let count = rest[..count_len]
-            .parse::<usize>()
-            .map_err(|_| "置換件数が大きすぎます")?;
+        let count = rest[..count_len].bytes().fold(0_isize, |count, digit| {
+            count
+                .saturating_mul(10)
+                .saturating_add(isize::from(digit - b'0'))
+        });
         if count == 0 && !options.suppress_error {
-            return Err("置換件数は正の数にしてください".into());
+            return Err(report_error(editor, "E939: Positive count required".into()));
         }
-        first = end - 1;
-        end = first
-            .saturating_add(count)
-            .min(editor.buffer().line_count());
+        let after = range.last.max(1);
+        let first = after - 1;
+        let end = (after as isize).wrapping_add(count - 1);
+        lines = (end >= 0).then(|| first..(end as usize).min(editor.buffer().line_count()));
         rest = rest[count_len..].trim_start_matches([' ', '\t']);
     }
     if !rest.is_empty() {
-        return Err("置換に余分な引数があります".into());
+        return Err(report_error(
+            editor,
+            format!("E488: Trailing characters: {rest}"),
+        ));
     }
-    editor.substitute(first..end, pattern, None, options)
+    match lines {
+        Some(lines) => editor
+            .substitute(lines, pattern, None, options)
+            .inspect_err(|message| {
+                editor.report_text_cursor_message(message.clone());
+            }),
+        None => editor
+            .substitute_without_lines(pattern, None, options)
+            .inspect_err(|message| {
+                editor.report_text_cursor_message(message.clone());
+                if command.terminator == Some('|') {
+                    editor.preserve_ex_command_register();
+                }
+            }),
+    }
+}
+
+fn report_error(editor: &mut Editor, message: String) -> String {
+    editor.report_text_cursor_message(message.clone());
+    message
 }

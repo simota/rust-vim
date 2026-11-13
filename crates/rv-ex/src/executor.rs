@@ -504,7 +504,22 @@ impl Executor {
                 );
             }
             if matches!(name, "substitute" | "&" | "~") {
-                crate::substitute::execute(editor, &command)?;
+                editor.take_substitute_report();
+                if let Err(error) = crate::substitute::execute(editor, &command) {
+                    if messages.is_empty() {
+                        return Err(error);
+                    }
+                    messages.push(error.into());
+                    editor.report_text_cursor_message_lines(messages);
+                    return Err(editor
+                        .message()
+                        .expect("substitution error report")
+                        .to_owned());
+                }
+                if let Some(report) = editor.take_substitute_report() {
+                    messages.push(report.into());
+                    editor.report_text_cursor_message_lines(messages.clone());
+                }
                 if let Some(effect) =
                     editor.take_readonly_warning_effect_text(&crate::text_part(source, remaining))
                 {

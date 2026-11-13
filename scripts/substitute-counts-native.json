@@ -1,0 +1,1042 @@
+{
+  "native_sha256": "d9409827efd0cabea67f21ded8f95a510bdeb00e7096ba646bb5ac99e132d2fe",
+  "native_version": "Vim 8.2.3995 Big",
+  "cases": [
+    {
+      "index": 0,
+      "input": {
+        "label": "count",
+        "initial": "a a\na a\na a\nend",
+        "keys": ":s/a/X/ 0\r"
+      },
+      "text": "a a\na a\na a\nend"
+    },
+    {
+      "index": 1,
+      "input": {
+        "label": "count",
+        "initial": "a a\na a\na a\nend",
+        "keys": ":s/a/X/e 0\r"
+      },
+      "text": "a a\na a\na a\nend"
+    },
+    {
+      "index": 2,
+      "input": {
+        "label": "count",
+        "initial": "a a\na a\na a\nend",
+        "keys": ":s/a/X/ 2\r"
+      },
+      "text": "X a\nX a\na a\nend"
+    },
+    {
+      "index": 3,
+      "input": {
+        "label": "count",
+        "initial": "a a\na a\na a\nend",
+        "keys": ":s/a/X/e 2\r"
+      },
+      "text": "X a\nX a\na a\nend"
+    },
+    {
+      "index": 4,
+      "input": {
+        "label": "count",
+        "initial": "a a\na a\na a\nend",
+        "keys": ":2s/a/X/ 0\r"
+      },
+      "text": "a a\na a\na a\nend"
+    },
+    {
+      "index": 5,
+      "input": {
+        "label": "count",
+        "initial": "a a\na a\na a\nend",
+        "keys": ":2s/a/X/e 0\r"
+      },
+      "text": "a a\na a\na a\nend"
+    },
+    {
+      "index": 6,
+      "input": {
+        "label": "count",
+        "initial": "a a\na a\na a\nend",
+        "keys": ":2s/a/X/ 2\r"
+      },
+      "text": "a a\nX a\nX a\nend"
+    },
+    {
+      "index": 7,
+      "input": {
+        "label": "count",
+        "initial": "a a\na a\na a\nend",
+        "keys": ":2s/a/X/e 2\r"
+      },
+      "text": "a a\nX a\nX a\nend"
+    },
+    {
+      "index": 8,
+      "input": {
+        "label": "count",
+        "initial": "a a\na a\na a\nend",
+        "keys": ":1,2s/a/X/ 0\r"
+      },
+      "text": "a a\na a\na a\nend"
+    },
+    {
+      "index": 9,
+      "input": {
+        "label": "count",
+        "initial": "a a\na a\na a\nend",
+        "keys": ":1,2s/a/X/e 0\r"
+      },
+      "text": "a a\na a\na a\nend"
+    },
+    {
+      "index": 10,
+      "input": {
+        "label": "count",
+        "initial": "a a\na a\na a\nend",
+        "keys": ":1,2s/a/X/ 2\r"
+      },
+      "text": "a a\nX a\nX a\nend"
+    },
+    {
+      "index": 11,
+      "input": {
+        "label": "count",
+        "initial": "a a\na a\na a\nend",
+        "keys": ":1,2s/a/X/e 2\r"
+      },
+      "text": "a a\nX a\nX a\nend"
+    },
+    {
+      "index": 12,
+      "input": {
+        "label": "count-boundaries",
+        "initial": "a a\na a\na a\nend",
+        "keys": ":s/a/X/ -1\r"
+      },
+      "text": "a a\na a\na a\nend"
+    },
+    {
+      "index": 13,
+      "input": {
+        "label": "count-boundaries",
+        "initial": "a a\na a\na a\nend",
+        "keys": ":s/a/X/ 9999999999999999999999999\r"
+      },
+      "text": "X a\nX a\nX a\nend"
+    },
+    {
+      "index": 14,
+      "input": {
+        "label": "count-boundaries",
+        "initial": "a a\na a\na a\nend",
+        "keys": ":s/a/X/ 1x\r"
+      },
+      "text": "a a\na a\na a\nend"
+    },
+    {
+      "index": 15,
+      "input": {
+        "label": "count-boundaries",
+        "initial": "a a\na a\na a\nend",
+        "keys": ":s/a/X/ 0 | s/a/Z/\r"
+      },
+      "text": "a a\na a\na a\nend"
+    },
+    {
+      "index": 16,
+      "input": {
+        "label": "count-boundaries",
+        "initial": "a a\na a\na a\nend",
+        "keys": ":s/a/X/ 2 | s/a/Z/\r"
+      },
+      "text": "X a\nX Z\na a\nend"
+    },
+    {
+      "index": 17,
+      "input": {
+        "label": "count-boundaries",
+        "initial": "a a\na a\na a\nend",
+        "keys": ":s/a/X/e -1\r"
+      },
+      "text": "a a\na a\na a\nend"
+    },
+    {
+      "index": 18,
+      "input": {
+        "label": "count-boundaries",
+        "initial": "a a\na a\na a\nend",
+        "keys": ":s/a/X/e 9999999999999999999999999\r"
+      },
+      "text": "X a\nX a\nX a\nend"
+    },
+    {
+      "index": 19,
+      "input": {
+        "label": "count-boundaries",
+        "initial": "a a\na a\na a\nend",
+        "keys": ":s/a/X/e 1x\r"
+      },
+      "text": "a a\na a\na a\nend"
+    },
+    {
+      "index": 20,
+      "input": {
+        "label": "count-boundaries",
+        "initial": "a a\na a\na a\nend",
+        "keys": ":s/a/X/e 0 | s/a/Z/\r"
+      },
+      "text": "Z a\na a\na a\nend"
+    },
+    {
+      "index": 21,
+      "input": {
+        "label": "count-boundaries",
+        "initial": "a a\na a\na a\nend",
+        "keys": ":s/a/X/e 2 | s/a/Z/\r"
+      },
+      "text": "X a\nX Z\na a\nend"
+    },
+    {
+      "index": 22,
+      "input": {
+        "label": "count-boundaries",
+        "initial": "a a\na a\na a\nend",
+        "keys": ":s/a/X/g -1\r"
+      },
+      "text": "a a\na a\na a\nend"
+    },
+    {
+      "index": 23,
+      "input": {
+        "label": "count-boundaries",
+        "initial": "a a\na a\na a\nend",
+        "keys": ":s/a/X/g 9999999999999999999999999\r"
+      },
+      "text": "X X\nX X\nX X\nend"
+    },
+    {
+      "index": 24,
+      "input": {
+        "label": "count-boundaries",
+        "initial": "a a\na a\na a\nend",
+        "keys": ":s/a/X/g 1x\r"
+      },
+      "text": "a a\na a\na a\nend"
+    },
+    {
+      "index": 25,
+      "input": {
+        "label": "count-boundaries",
+        "initial": "a a\na a\na a\nend",
+        "keys": ":s/a/X/g 0 | s/a/Z/\r"
+      },
+      "text": "a a\na a\na a\nend"
+    },
+    {
+      "index": 26,
+      "input": {
+        "label": "count-boundaries",
+        "initial": "a a\na a\na a\nend",
+        "keys": ":s/a/X/g 2 | s/a/Z/\r"
+      },
+      "text": "X X\nX X\na a\nend"
+    },
+    {
+      "index": 27,
+      "input": {
+        "label": "count-boundaries",
+        "initial": "a a\na a\na a\nend",
+        "keys": ":s/a/X/n -1\r"
+      },
+      "text": "a a\na a\na a\nend"
+    },
+    {
+      "index": 28,
+      "input": {
+        "label": "count-boundaries",
+        "initial": "a a\na a\na a\nend",
+        "keys": ":s/a/X/n 9999999999999999999999999\r"
+      },
+      "text": "a a\na a\na a\nend"
+    },
+    {
+      "index": 29,
+      "input": {
+        "label": "count-boundaries",
+        "initial": "a a\na a\na a\nend",
+        "keys": ":s/a/X/n 1x\r"
+      },
+      "text": "a a\na a\na a\nend"
+    },
+    {
+      "index": 30,
+      "input": {
+        "label": "count-boundaries",
+        "initial": "a a\na a\na a\nend",
+        "keys": ":s/a/X/n 0 | s/a/Z/\r"
+      },
+      "text": "a a\na a\na a\nend"
+    },
+    {
+      "index": 31,
+      "input": {
+        "label": "count-boundaries",
+        "initial": "a a\na a\na a\nend",
+        "keys": ":s/a/X/n 2 | s/a/Z/\r"
+      },
+      "text": "Z a\na a\na a\nend"
+    },
+    {
+      "index": 32,
+      "input": {
+        "label": "count-boundaries",
+        "initial": "a a\na a\na a\nend",
+        "keys": ":2s/a/X/ -1\r"
+      },
+      "text": "a a\na a\na a\nend"
+    },
+    {
+      "index": 33,
+      "input": {
+        "label": "count-boundaries",
+        "initial": "a a\na a\na a\nend",
+        "keys": ":2s/a/X/ 9999999999999999999999999\r"
+      },
+      "text": "a a\na a\na a\nend"
+    },
+    {
+      "index": 34,
+      "input": {
+        "label": "count-boundaries",
+        "initial": "a a\na a\na a\nend",
+        "keys": ":2s/a/X/ 1x\r"
+      },
+      "text": "a a\na a\na a\nend"
+    },
+    {
+      "index": 35,
+      "input": {
+        "label": "count-boundaries",
+        "initial": "a a\na a\na a\nend",
+        "keys": ":2s/a/X/ 0 | s/a/Z/\r"
+      },
+      "text": "a a\na a\na a\nend"
+    },
+    {
+      "index": 36,
+      "input": {
+        "label": "count-boundaries",
+        "initial": "a a\na a\na a\nend",
+        "keys": ":2s/a/X/ 2 | s/a/Z/\r"
+      },
+      "text": "a a\nX a\nX Z\nend"
+    },
+    {
+      "index": 37,
+      "input": {
+        "label": "count-boundaries",
+        "initial": "a a\na a\na a\nend",
+        "keys": ":2s/a/X/e -1\r"
+      },
+      "text": "a a\na a\na a\nend"
+    },
+    {
+      "index": 38,
+      "input": {
+        "label": "count-boundaries",
+        "initial": "a a\na a\na a\nend",
+        "keys": ":2s/a/X/e 9999999999999999999999999\r"
+      },
+      "text": "a a\na a\na a\nend"
+    },
+    {
+      "index": 39,
+      "input": {
+        "label": "count-boundaries",
+        "initial": "a a\na a\na a\nend",
+        "keys": ":2s/a/X/e 1x\r"
+      },
+      "text": "a a\na a\na a\nend"
+    },
+    {
+      "index": 40,
+      "input": {
+        "label": "count-boundaries",
+        "initial": "a a\na a\na a\nend",
+        "keys": ":2s/a/X/e 0 | s/a/Z/\r"
+      },
+      "text": "Z a\na a\na a\nend"
+    },
+    {
+      "index": 41,
+      "input": {
+        "label": "count-boundaries",
+        "initial": "a a\na a\na a\nend",
+        "keys": ":2s/a/X/e 2 | s/a/Z/\r"
+      },
+      "text": "a a\nX a\nX Z\nend"
+    },
+    {
+      "index": 42,
+      "input": {
+        "label": "count-boundaries",
+        "initial": "a a\na a\na a\nend",
+        "keys": ":2s/a/X/g -1\r"
+      },
+      "text": "a a\na a\na a\nend"
+    },
+    {
+      "index": 43,
+      "input": {
+        "label": "count-boundaries",
+        "initial": "a a\na a\na a\nend",
+        "keys": ":2s/a/X/g 9999999999999999999999999\r"
+      },
+      "text": "a a\na a\na a\nend"
+    },
+    {
+      "index": 44,
+      "input": {
+        "label": "count-boundaries",
+        "initial": "a a\na a\na a\nend",
+        "keys": ":2s/a/X/g 1x\r"
+      },
+      "text": "a a\na a\na a\nend"
+    },
+    {
+      "index": 45,
+      "input": {
+        "label": "count-boundaries",
+        "initial": "a a\na a\na a\nend",
+        "keys": ":2s/a/X/g 0 | s/a/Z/\r"
+      },
+      "text": "a a\na a\na a\nend"
+    },
+    {
+      "index": 46,
+      "input": {
+        "label": "count-boundaries",
+        "initial": "a a\na a\na a\nend",
+        "keys": ":2s/a/X/g 2 | s/a/Z/\r"
+      },
+      "text": "a a\nX X\nX X\nend"
+    },
+    {
+      "index": 47,
+      "input": {
+        "label": "count-boundaries",
+        "initial": "a a\na a\na a\nend",
+        "keys": ":2s/a/X/n -1\r"
+      },
+      "text": "a a\na a\na a\nend"
+    },
+    {
+      "index": 48,
+      "input": {
+        "label": "count-boundaries",
+        "initial": "a a\na a\na a\nend",
+        "keys": ":2s/a/X/n 9999999999999999999999999\r"
+      },
+      "text": "a a\na a\na a\nend"
+    },
+    {
+      "index": 49,
+      "input": {
+        "label": "count-boundaries",
+        "initial": "a a\na a\na a\nend",
+        "keys": ":2s/a/X/n 1x\r"
+      },
+      "text": "a a\na a\na a\nend"
+    },
+    {
+      "index": 50,
+      "input": {
+        "label": "count-boundaries",
+        "initial": "a a\na a\na a\nend",
+        "keys": ":2s/a/X/n 0 | s/a/Z/\r"
+      },
+      "text": "a a\na a\na a\nend"
+    },
+    {
+      "index": 51,
+      "input": {
+        "label": "count-boundaries",
+        "initial": "a a\na a\na a\nend",
+        "keys": ":2s/a/X/n 2 | s/a/Z/\r"
+      },
+      "text": "Z a\na a\na a\nend"
+    },
+    {
+      "index": 52,
+      "input": {
+        "label": "count-boundaries",
+        "initial": "a a\na a\na a\nend",
+        "keys": ":1,2s/a/X/ -1\r"
+      },
+      "text": "a a\na a\na a\nend"
+    },
+    {
+      "index": 53,
+      "input": {
+        "label": "count-boundaries",
+        "initial": "a a\na a\na a\nend",
+        "keys": ":1,2s/a/X/ 9999999999999999999999999\r"
+      },
+      "text": "a a\na a\na a\nend"
+    },
+    {
+      "index": 54,
+      "input": {
+        "label": "count-boundaries",
+        "initial": "a a\na a\na a\nend",
+        "keys": ":1,2s/a/X/ 1x\r"
+      },
+      "text": "a a\na a\na a\nend"
+    },
+    {
+      "index": 55,
+      "input": {
+        "label": "count-boundaries",
+        "initial": "a a\na a\na a\nend",
+        "keys": ":1,2s/a/X/ 0 | s/a/Z/\r"
+      },
+      "text": "a a\na a\na a\nend"
+    },
+    {
+      "index": 56,
+      "input": {
+        "label": "count-boundaries",
+        "initial": "a a\na a\na a\nend",
+        "keys": ":1,2s/a/X/ 2 | s/a/Z/\r"
+      },
+      "text": "a a\nX a\nX Z\nend"
+    },
+    {
+      "index": 57,
+      "input": {
+        "label": "count-boundaries",
+        "initial": "a a\na a\na a\nend",
+        "keys": ":1,2s/a/X/e -1\r"
+      },
+      "text": "a a\na a\na a\nend"
+    },
+    {
+      "index": 58,
+      "input": {
+        "label": "count-boundaries",
+        "initial": "a a\na a\na a\nend",
+        "keys": ":1,2s/a/X/e 9999999999999999999999999\r"
+      },
+      "text": "a a\na a\na a\nend"
+    },
+    {
+      "index": 59,
+      "input": {
+        "label": "count-boundaries",
+        "initial": "a a\na a\na a\nend",
+        "keys": ":1,2s/a/X/e 1x\r"
+      },
+      "text": "a a\na a\na a\nend"
+    },
+    {
+      "index": 60,
+      "input": {
+        "label": "count-boundaries",
+        "initial": "a a\na a\na a\nend",
+        "keys": ":1,2s/a/X/e 0 | s/a/Z/\r"
+      },
+      "text": "Z a\na a\na a\nend"
+    },
+    {
+      "index": 61,
+      "input": {
+        "label": "count-boundaries",
+        "initial": "a a\na a\na a\nend",
+        "keys": ":1,2s/a/X/e 2 | s/a/Z/\r"
+      },
+      "text": "a a\nX a\nX Z\nend"
+    },
+    {
+      "index": 62,
+      "input": {
+        "label": "count-boundaries",
+        "initial": "a a\na a\na a\nend",
+        "keys": ":1,2s/a/X/g -1\r"
+      },
+      "text": "a a\na a\na a\nend"
+    },
+    {
+      "index": 63,
+      "input": {
+        "label": "count-boundaries",
+        "initial": "a a\na a\na a\nend",
+        "keys": ":1,2s/a/X/g 9999999999999999999999999\r"
+      },
+      "text": "a a\na a\na a\nend"
+    },
+    {
+      "index": 64,
+      "input": {
+        "label": "count-boundaries",
+        "initial": "a a\na a\na a\nend",
+        "keys": ":1,2s/a/X/g 1x\r"
+      },
+      "text": "a a\na a\na a\nend"
+    },
+    {
+      "index": 65,
+      "input": {
+        "label": "count-boundaries",
+        "initial": "a a\na a\na a\nend",
+        "keys": ":1,2s/a/X/g 0 | s/a/Z/\r"
+      },
+      "text": "a a\na a\na a\nend"
+    },
+    {
+      "index": 66,
+      "input": {
+        "label": "count-boundaries",
+        "initial": "a a\na a\na a\nend",
+        "keys": ":1,2s/a/X/g 2 | s/a/Z/\r"
+      },
+      "text": "a a\nX X\nX X\nend"
+    },
+    {
+      "index": 67,
+      "input": {
+        "label": "count-boundaries",
+        "initial": "a a\na a\na a\nend",
+        "keys": ":1,2s/a/X/n -1\r"
+      },
+      "text": "a a\na a\na a\nend"
+    },
+    {
+      "index": 68,
+      "input": {
+        "label": "count-boundaries",
+        "initial": "a a\na a\na a\nend",
+        "keys": ":1,2s/a/X/n 9999999999999999999999999\r"
+      },
+      "text": "a a\na a\na a\nend"
+    },
+    {
+      "index": 69,
+      "input": {
+        "label": "count-boundaries",
+        "initial": "a a\na a\na a\nend",
+        "keys": ":1,2s/a/X/n 1x\r"
+      },
+      "text": "a a\na a\na a\nend"
+    },
+    {
+      "index": 70,
+      "input": {
+        "label": "count-boundaries",
+        "initial": "a a\na a\na a\nend",
+        "keys": ":1,2s/a/X/n 0 | s/a/Z/\r"
+      },
+      "text": "a a\na a\na a\nend"
+    },
+    {
+      "index": 71,
+      "input": {
+        "label": "count-boundaries",
+        "initial": "a a\na a\na a\nend",
+        "keys": ":1,2s/a/X/n 2 | s/a/Z/\r"
+      },
+      "text": "Z a\na a\na a\nend"
+    },
+    {
+      "index": 72,
+      "input": {
+        "label": "repeat-flags",
+        "initial": "a a\na a\na a\nend",
+        "keys": ":s/a/X/\rj:s n\r"
+      },
+      "text": "X a\na a\na a\nend"
+    },
+    {
+      "index": 73,
+      "input": {
+        "label": "repeat-flags",
+        "initial": "a a\na a\na a\nend",
+        "keys": ":s/a/X/\rj:s nn\r"
+      },
+      "text": "X a\na a\na a\nend"
+    },
+    {
+      "index": 74,
+      "input": {
+        "label": "repeat-flags",
+        "initial": "a a\na a\na a\nend",
+        "keys": ":s/a/X/\rj:s l\r"
+      },
+      "text": "X a\na a\na a\nend"
+    },
+    {
+      "index": 75,
+      "input": {
+        "label": "repeat-flags",
+        "initial": "a a\na a\na a\nend",
+        "keys": ":s/a/X/\rj:s #\r"
+      },
+      "text": "X a\n a\na a\nend"
+    },
+    {
+      "index": 76,
+      "input": {
+        "label": "repeat-flags",
+        "initial": "a a\na a\na a\nend",
+        "keys": ":s/a/X/\rj:s p\r"
+      },
+      "text": "X a\nX a\na a\nend"
+    },
+    {
+      "index": 77,
+      "input": {
+        "label": "repeat-flags",
+        "initial": "a a\na a\na a\nend",
+        "keys": ":s/a/X/\rj:s gn\r"
+      },
+      "text": "X a\na a\na a\nend"
+    },
+    {
+      "index": 78,
+      "input": {
+        "label": "repeat-flags",
+        "initial": "a a\na a\na a\nend",
+        "keys": ":s/a/X/\rj:s nl\r"
+      },
+      "text": "X a\na a\na a\nend"
+    },
+    {
+      "index": 79,
+      "input": {
+        "label": "repeat-flags",
+        "initial": "a a\na a\na a\nend",
+        "keys": ":s/a/X/\rj:s n#\r"
+      },
+      "text": "X a\na a\na a\nend"
+    },
+    {
+      "index": 80,
+      "input": {
+        "label": "repeat-flags",
+        "initial": "a a\na a\na a\nend",
+        "keys": ":s/a/X/\rj:s &n\r"
+      },
+      "text": "X a\na a\na a\nend"
+    },
+    {
+      "index": 81,
+      "input": {
+        "label": "repeat-flags",
+        "initial": "a a\na a\na a\nend",
+        "keys": ":s/a/X/\rj:s &l\r"
+      },
+      "text": "X a\na a\na a\nend"
+    },
+    {
+      "index": 82,
+      "input": {
+        "label": "repeat-flags",
+        "initial": "a a\na a\na a\nend",
+        "keys": ":s/a/X/\rj:s &#\r"
+      },
+      "text": "X a\na a\na a\nend"
+    },
+    {
+      "index": 83,
+      "input": {
+        "label": "repeat-flags",
+        "initial": "a a\na a\na a\nend",
+        "keys": ":s/a/X/\rj:s g#\r"
+      },
+      "text": "X a\nX X\na a\nend"
+    },
+    {
+      "index": 84,
+      "input": {
+        "label": "signed-overflow",
+        "initial": "a a\na a\na a\nend",
+        "keys": ":s/a/X/ 9223372036854775808\r",
+        "expected": "a a\na a\na a\nend"
+      },
+      "text": "X a\nX a\nX a\nend"
+    },
+    {
+      "index": 85,
+      "input": {
+        "label": "signed-overflow",
+        "initial": "a a\na a\na a\nend",
+        "keys": ":s/a/X/ 9223372036854775808 | s/a/Z/\r",
+        "expected": "a a\na a\na a\nend"
+      },
+      "text": "X a\nX a\nX Z\nend"
+    },
+    {
+      "index": 86,
+      "input": {
+        "label": "signed-overflow",
+        "initial": "a a\na a\na a\nend",
+        "keys": ":s/a/X/ 18446744073709551615\r",
+        "expected": "a a\na a\na a\nend"
+      },
+      "text": "X a\nX a\nX a\nend"
+    },
+    {
+      "index": 87,
+      "input": {
+        "label": "signed-overflow",
+        "initial": "a a\na a\na a\nend",
+        "keys": ":s/a/X/ 18446744073709551615 | s/a/Z/\r",
+        "expected": "a a\na a\na a\nend"
+      },
+      "text": "X a\nX a\nX Z\nend"
+    },
+    {
+      "index": 88,
+      "input": {
+        "label": "signed-overflow",
+        "initial": "a a\na a\na a\nend",
+        "keys": ":s/a/X/e 9223372036854775808\r",
+        "expected": "a a\na a\na a\nend"
+      },
+      "text": "X a\nX a\nX a\nend"
+    },
+    {
+      "index": 89,
+      "input": {
+        "label": "signed-overflow",
+        "initial": "a a\na a\na a\nend",
+        "keys": ":s/a/X/e 9223372036854775808 | s/a/Z/\r",
+        "expected": "a a\na a\na a\nend"
+      },
+      "text": "X a\nX a\nX Z\nend"
+    },
+    {
+      "index": 90,
+      "input": {
+        "label": "signed-overflow",
+        "initial": "a a\na a\na a\nend",
+        "keys": ":s/a/X/e 18446744073709551615\r",
+        "expected": "a a\na a\na a\nend"
+      },
+      "text": "X a\nX a\nX a\nend"
+    },
+    {
+      "index": 91,
+      "input": {
+        "label": "signed-overflow",
+        "initial": "a a\na a\na a\nend",
+        "keys": ":s/a/X/e 18446744073709551615 | s/a/Z/\r",
+        "expected": "a a\na a\na a\nend"
+      },
+      "text": "X a\nX a\nX Z\nend"
+    },
+    {
+      "index": 92,
+      "input": {
+        "label": "signed-overflow",
+        "initial": "a a\na a\na a\nend",
+        "keys": ":2s/a/X/ 9223372036854775808\r",
+        "expected": "a a\na a\na a\nend"
+      },
+      "text": "a a\na a\na a\nend"
+    },
+    {
+      "index": 93,
+      "input": {
+        "label": "signed-overflow",
+        "initial": "a a\na a\na a\nend",
+        "keys": ":2s/a/X/ 9223372036854775808 | s/a/Z/\r",
+        "expected": "a a\na a\na a\nend"
+      },
+      "text": "a a\na a\na a\nend"
+    },
+    {
+      "index": 94,
+      "input": {
+        "label": "signed-overflow",
+        "initial": "a a\na a\na a\nend",
+        "keys": ":2s/a/X/ 18446744073709551615\r",
+        "expected": "a a\na a\na a\nend"
+      },
+      "text": "a a\na a\na a\nend"
+    },
+    {
+      "index": 95,
+      "input": {
+        "label": "signed-overflow",
+        "initial": "a a\na a\na a\nend",
+        "keys": ":2s/a/X/ 18446744073709551615 | s/a/Z/\r",
+        "expected": "a a\na a\na a\nend"
+      },
+      "text": "a a\na a\na a\nend"
+    },
+    {
+      "index": 96,
+      "input": {
+        "label": "signed-overflow",
+        "initial": "a a\na a\na a\nend",
+        "keys": ":2s/a/X/e 9223372036854775808\r",
+        "expected": "a a\na a\na a\nend"
+      },
+      "text": "a a\na a\na a\nend"
+    },
+    {
+      "index": 97,
+      "input": {
+        "label": "signed-overflow",
+        "initial": "a a\na a\na a\nend",
+        "keys": ":2s/a/X/e 9223372036854775808 | s/a/Z/\r",
+        "expected": "a a\na a\na a\nend"
+      },
+      "text": "Z a\na a\na a\nend"
+    },
+    {
+      "index": 98,
+      "input": {
+        "label": "signed-overflow",
+        "initial": "a a\na a\na a\nend",
+        "keys": ":2s/a/X/e 18446744073709551615\r",
+        "expected": "a a\na a\na a\nend"
+      },
+      "text": "a a\na a\na a\nend"
+    },
+    {
+      "index": 99,
+      "input": {
+        "label": "signed-overflow",
+        "initial": "a a\na a\na a\nend",
+        "keys": ":2s/a/X/e 18446744073709551615 | s/a/Z/\r",
+        "expected": "a a\na a\na a\nend"
+      },
+      "text": "Z a\na a\na a\nend"
+    },
+    {
+      "index": 100,
+      "input": {
+        "label": "signed-overflow",
+        "initial": "a a\na a\na a\nend",
+        "keys": ":1,2s/a/X/ 9223372036854775808\r",
+        "expected": "a a\na a\na a\nend"
+      },
+      "text": "a a\na a\na a\nend"
+    },
+    {
+      "index": 101,
+      "input": {
+        "label": "signed-overflow",
+        "initial": "a a\na a\na a\nend",
+        "keys": ":1,2s/a/X/ 9223372036854775808 | s/a/Z/\r",
+        "expected": "a a\na a\na a\nend"
+      },
+      "text": "a a\na a\na a\nend"
+    },
+    {
+      "index": 102,
+      "input": {
+        "label": "signed-overflow",
+        "initial": "a a\na a\na a\nend",
+        "keys": ":1,2s/a/X/ 18446744073709551615\r",
+        "expected": "a a\na a\na a\nend"
+      },
+      "text": "a a\na a\na a\nend"
+    },
+    {
+      "index": 103,
+      "input": {
+        "label": "signed-overflow",
+        "initial": "a a\na a\na a\nend",
+        "keys": ":1,2s/a/X/ 18446744073709551615 | s/a/Z/\r",
+        "expected": "a a\na a\na a\nend"
+      },
+      "text": "a a\na a\na a\nend"
+    },
+    {
+      "index": 104,
+      "input": {
+        "label": "signed-overflow",
+        "initial": "a a\na a\na a\nend",
+        "keys": ":1,2s/a/X/e 9223372036854775808\r",
+        "expected": "a a\na a\na a\nend"
+      },
+      "text": "a a\na a\na a\nend"
+    },
+    {
+      "index": 105,
+      "input": {
+        "label": "signed-overflow",
+        "initial": "a a\na a\na a\nend",
+        "keys": ":1,2s/a/X/e 9223372036854775808 | s/a/Z/\r",
+        "expected": "a a\na a\na a\nend"
+      },
+      "text": "Z a\na a\na a\nend"
+    },
+    {
+      "index": 106,
+      "input": {
+        "label": "signed-overflow",
+        "initial": "a a\na a\na a\nend",
+        "keys": ":1,2s/a/X/e 18446744073709551615\r",
+        "expected": "a a\na a\na a\nend"
+      },
+      "text": "a a\na a\na a\nend"
+    },
+    {
+      "index": 107,
+      "input": {
+        "label": "signed-overflow",
+        "initial": "a a\na a\na a\nend",
+        "keys": ":1,2s/a/X/e 18446744073709551615 | s/a/Z/\r",
+        "expected": "a a\na a\na a\nend"
+      },
+      "text": "Z a\na a\na a\nend"
+    },
+    {
+      "index": 108,
+      "input": {
+        "label": "signed-limit",
+        "initial": "a a\na a\na a\nend",
+        "keys": ":s/a/X/ 9223372036854775806\r",
+        "expected": "X a\nX a\nX a\nend"
+      },
+      "text": "X a\nX a\nX a\nend"
+    },
+    {
+      "index": 109,
+      "input": {
+        "label": "signed-limit",
+        "initial": "a a\na a\na a\nend",
+        "keys": ":s/a/X/ 9223372036854775807\r",
+        "expected": "X a\nX a\nX a\nend"
+      },
+      "text": "X a\nX a\nX a\nend"
+    },
+    {
+      "index": 110,
+      "input": {
+        "label": "signed-limit",
+        "initial": "a a\na a\na a\nend",
+        "keys": ":s/a/X/e 9223372036854775806\r",
+        "expected": "X a\nX a\nX a\nend"
+      },
+      "text": "X a\nX a\nX a\nend"
+    },
+    {
+      "index": 111,
+      "input": {
+        "label": "signed-limit",
+        "initial": "a a\na a\na a\nend",
+        "keys": ":s/a/X/e 9223372036854775807\r",
+        "expected": "X a\nX a\nX a\nend"
+      },
+      "text": "X a\nX a\nX a\nend"
+    }
+  ]
+}

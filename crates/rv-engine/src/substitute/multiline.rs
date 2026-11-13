@@ -197,7 +197,7 @@ impl Editor {
             return if options.suppress_error || got_match || self.global.is_some() {
                 Ok(())
             } else {
-                Err("置換パターンが見つかりません".into())
+                Err(self.substitute_not_found_message())
             };
         }
         let id = self.windows[self.active_window].buffer;
@@ -221,9 +221,9 @@ impl Editor {
             self.execute_motion(Motion::FirstNonBlank, None);
         }
         if options.count_only {
-            self.report_message(format!("{matches} matches on {matched_lines} lines"));
+            self.report_substitute_count(matches, matched_lines);
         } else if options.print {
-            self.report_current_line(options.numbered, options.list);
+            self.report_substitute_line(options);
         }
         self.check_pcmark();
         Ok(())

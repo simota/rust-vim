@@ -414,3 +414,180 @@ fn counts_crossing_the_signed_int_boundary_clip_at_eof() {
         }
     }
 }
+
+#[test]
+fn substitute_counts_match_native_long_conversion_and_range_results() {
+    let cases = include!("fixtures/substitute_counts_native.rs");
+    assert_eq!(cases.len(), 112);
+    let mut differences = Vec::new();
+    for &(index, keys, text, cursor, search, last_command) in cases {
+        let mut e = editor("a a\na a\na a\nend");
+        for c in keys.chars() {
+            e.handle(Event::Key(if c == '\r' {
+                Key::Enter
+            } else {
+                Key::Char(c)
+            }));
+        }
+        let actual_search = e.special_registers()["/"][0].clone();
+        let actual_command = e.special_registers()[":"][0].clone();
+        if e.buffer().text() != text
+            || e.cursor() != cursor
+            || actual_search.as_str() != search
+            || actual_command.as_str() != last_command
+        {
+            differences.push(format!(
+                "{index} {keys:?}: text={:?}, cursor={:?}, search={actual_search:?}, command={actual_command:?}; expected text={text:?}, cursor={cursor:?}, search={search:?}, command={last_command:?}",
+                e.buffer().text(), e.cursor()
+            ));
+        }
+    }
+    assert!(
+        differences.is_empty(),
+        "{} cases differ:\n{}",
+        differences.len(),
+        differences.join("\n")
+    );
+}
+
+#[test]
+fn direct_substitution_keeps_empty_range_validation_before_search_history() {
+    let mut e = editor("a a\na a\na a\nend");
+    let result = e.substitute(0..0, Some("a"), Some("X"), Default::default());
+    assert_eq!(result, Err("行番号が範囲外です".into()));
+    assert_eq!(e.special_registers()["/"][0], "");
+    assert_eq!(e.buffer().text(), "a a\na a\na a\nend");
+}
+
+#[test]
+fn overflowing_count_without_visited_lines_preserves_flags_and_undo() {
+    for readonly in [false, true] {
+        for flags in ["", "e", "g", "n", "c"] {
+            let initial = "a a\na a\na a\nend";
+            let mut e = editor(initial);
+            e.set_option("ro", rv_engine::OptionValue::Bool(readonly))
+                .unwrap();
+            let effects = e.execute_ex(&format!("2s/a/X/{flags} 18446744073709551615"));
+            assert!(
+                !effects
+                    .iter()
+                    .any(|effect| matches!(effect, rv_engine::Effect::WarnReadonly { .. })),
+                "{readonly} {flags}: {effects:?}"
+            );
+            assert!(!e.command_needs_response(), "{readonly} {flags}");
+            assert_eq!(e.buffer().text(), initial, "{readonly} {flags}");
+            assert_eq!(e.cursor(), (0, 0));
+            assert_eq!(e.special_registers()["/"][0], "a");
+            assert_eq!(
+                e.message_keeps_text_cursor(),
+                flags != "e",
+                "{readonly} {flags}"
+            );
+            let options = e.previous_substitute_options();
+            assert_eq!(options.suppress_error, flags == "e");
+            assert_eq!(options.global, flags == "g");
+            assert_eq!(options.count_only, flags == "n");
+            assert_eq!(options.confirm, flags == "c");
+            assert_eq!(
+                e.message().is_none(),
+                flags == "e",
+                "{readonly} {flags}: {:?}",
+                e.message()
+            );
+            let undo_effects = e.handle(Event::Key(Key::Char('u')));
+            if let [rv_engine::Effect::WarnReadonly { request }] = undo_effects.as_slice() {
+                e.handle(Event::ReadonlyWarningDone {
+                    request: *request,
+                    interrupted: false,
+                });
+            } else {
+                assert!(
+                    undo_effects.is_empty(),
+                    "{readonly} {flags}: {undo_effects:?}"
+                );
+            }
+            assert_eq!(e.buffer().text(), initial);
+            e.set_option("ro", rv_engine::OptionValue::Bool(false))
+                .unwrap();
+            e.execute_ex("s/a/~/");
+            assert_eq!(e.buffer().text(), "X a\na a\na a\nend");
+            e.handle(Event::Key(Key::Char('u')));
+            assert_eq!(e.buffer().text(), initial);
+        }
+    }
+}
+
+#[test]
+fn ordinary_typed_substitution_retains_its_native_count_report_at_the_text_cursor() {
+    let mut e = editor("a a\na a\na a\nend");
+    for c in ":s/a/X/ 9999999999999999999999999".chars() {
+        e.handle(Event::Key(Key::Char(c)));
+    }
+    e.handle(Event::Key(Key::Enter));
+    assert_eq!(e.buffer().text(), "X a\nX a\nX a\nend");
+    assert_eq!(e.cursor(), (2, 0));
+    assert_eq!(e.message(), Some("3 substitutions on 3 lines"));
+    assert!(e.message_keeps_text_cursor());
+}
+
+#[test]
+fn substitute_count_diagnostics_and_single_reports_match_native_text_cursor() {
+    let cases = include!("fixtures/substitute_count_messages_native.rs");
+    assert_eq!(cases.len(), 51);
+    let mut differences = Vec::new();
+    for &(index, keys, message) in cases {
+        let mut e = editor("a a\na a\na a\nend");
+        for c in keys.chars() {
+            e.handle(Event::Key(if c == '\r' {
+                Key::Enter
+            } else {
+                Key::Char(c)
+            }));
+        }
+        if e.message() != Some(message) || !e.message_keeps_text_cursor() {
+            differences.push(format!(
+                "{index} {keys:?}: {:?}, text_cursor={}; expected {message:?}",
+                e.message(),
+                e.message_keeps_text_cursor()
+            ));
+        }
+    }
+    assert!(
+        differences.is_empty(),
+        "{} differences:\n{}",
+        differences.len(),
+        differences.join("\n")
+    );
+}
+
+#[test]
+fn substitute_count_success_before_error_retains_both_lines_until_enter() {
+    let cases = include!("fixtures/substitute_counts_native.rs");
+    for index in [26, 46, 66] {
+        let keys = cases[index].1;
+        let mut e = editor("a a\na a\na a\nend");
+        for c in keys.chars() {
+            e.handle(Event::Key(if c == '\r' {
+                Key::Enter
+            } else {
+                Key::Char(c)
+            }));
+        }
+        let output = e
+            .history_output()
+            .expect("Native waits for Enter after both reports");
+        assert_eq!(
+            output.raw_lines(),
+            &["4 substitutions on 2 lines", "E486: Pattern not found: a"],
+            "{index}"
+        );
+        assert!(output.retains_visible_body());
+        assert!(e.command_needs_response());
+        assert_eq!(e.buffer().text(), cases[index].2);
+        e.handle(Event::Key(Key::Enter));
+        assert!(!e.command_needs_response());
+        assert!(e.message().is_none());
+        e.handle(Event::Key(Key::Char('u')));
+        assert_eq!(e.buffer().text(), "a a\na a\na a\nend");
+    }
+}
