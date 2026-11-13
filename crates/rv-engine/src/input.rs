@@ -769,6 +769,7 @@ impl Editor {
             .unwrap_or(0);
         let mut cursor_changed = self.command_line_cursor.is_some();
         let mut echo_append = None;
+        let mut echo_rewrite = None;
         let mut echo_redraw = false;
         if let Some(command) = self.command_line.as_mut() {
             if self
@@ -889,7 +890,9 @@ impl Editor {
                     command_cursor += text.len();
                 }
                 Key::Char(c) if !c.is_ascii_control() || literal_tab => {
-                    if command_cursor == command.len() {
+                    if command.has_raw_bytes() {
+                        echo_rewrite = Some(command_cursor);
+                    } else if command_cursor == command.len() {
                         echo_append = Some(command_cursor);
                     } else {
                         echo_redraw = true;
@@ -940,6 +943,9 @@ impl Editor {
         }
         if let Some(start) = echo_append {
             self.append_command_line_echo(start);
+        }
+        if let Some(start) = echo_rewrite {
+            self.rewrite_raw_command_line_echo(start);
         }
         if echo_redraw {
             self.redraw_command_line_echo();

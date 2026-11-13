@@ -81,7 +81,7 @@ fn setting_value(
         editor.option(name)
     };
     let candidate = match value {
-        Some(OptionValue::Int(number)) => number.to_string(),
+        Some(OptionValue::Int(number)) => number.to_string().into(),
         Some(OptionValue::Str(value)) => {
             use std::os::unix::ffi::OsStrExt;
             let shortened;
@@ -97,24 +97,21 @@ fn setting_value(
                 .position(|byte| *byte == 0)
                 .unwrap_or(bytes.len())
                 .min(4095);
-            let Ok(value) = std::str::from_utf8(&bytes[..end]) else {
-                // #TODO(agent): UNVERIFIED raw Ex arguments and continuations must preserve candidate bytes.
-                return CommandLineCompletion::Unavailable;
-            };
-            let mut candidate = String::new();
-            for c in value.chars() {
-                if matches!(c, ' ' | '\t' | '\\' | '"' | '|') {
-                    candidate.push('\\');
+            // #TODO(agent): UNVERIFIED finish the full raw input/display matrix before accepting rollout.
+            let mut candidate = Vec::new();
+            for &byte in &bytes[..end] {
+                if matches!(byte, b' ' | b'\t' | b'\\' | b'"' | b'|') {
+                    candidate.push(b'\\');
                 }
-                candidate.push(c);
+                candidate.push(byte);
             }
-            candidate
+            rv_engine::ByteText::from_bytes(&candidate)
         }
         _ => return CommandLineCompletion::Unavailable,
     };
     CommandLineCompletion::Matches {
         start: start + word.len(),
-        matches: vec![candidate.into()],
+        matches: vec![candidate],
     }
 }
 fn settings(

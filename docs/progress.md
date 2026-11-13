@@ -2,6 +2,10 @@
 
 ## 現在
 
+raw option現在値補完とNative command描画cacheを実装・検証した（基点8df3f5a、コミット準備完了）。新Ex4/View3/Root1を含む2164Rust/標準8gate・失敗0/ignore0。最新実8runtimeで364全観測状態、329端末条件（312frame対+実childTTY/save17）、保護24/marker7が成功。新56PTYはunique55、追加既存照会9も成功。Native-only byte API TTY62と参照10は比較対へ数えない。監査27130/errors=[]、全process終了済み。raw現在値候補を接続しCIへ登録したが、全入力/表示交差、termcode/未実装option/file option/filename/wildmode、M3親/M4-M5/最新clone全CI/性能/fuzzは未達。全goal active/PARTIAL、新規人待ち/判断見直し依頼なし。証跡/tmp/rust-vim-raw-completion-8df3f5a。
+
+### 過去の中間状態（以下は当時の記録）
+
 raw不正byte直後の結合文字の初回表示を修正・検証（基点e465f24）。ByteTextの不正byte変換で表示区間を分け、描画の進行とcommand cursorを別計算する。元7+追加10=17条件の末尾行/cursor/元byteをView testへ固定し、Native単発timer前後13→17の観測と照合。旧20ms timerの結合文字蓄積は元rawとともに保持。最新2156Rust/標準8gate・失敗0/ignore0、最新実8runtimeで既存364状態・264PTY（247frame対+childTTY/save17）・保護24/marker7が成功。監査12459/errors=[]、全process終了済み。raw byte実行API31×2のNative-only TTY62はMain同士のPTYへ数えず、今回のNative描画17もRoot/Nativeの全状態対として数えない。反復再描画/途中編集/silent/折返し等の全交差、raw補完有効化、残るproducer/引数/termcode/全入力由来は未完了でguardを維持。過去direct_save 5秒timeout原因は未確定（今回3test/53.16秒成功）。file MVP親/M3-M5/最新clone全CI/性能/fuzzは未達、全goal active/PARTIAL。新規人待ち/判断見直し依頼なし。証跡/tmp/rust-vim-raw-composing-e465f24。
 
 ### 過去の中間状態（以下は当時の記録）
@@ -6894,3 +6898,44 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - 96605 terminal0、監査12459項目/errors=[]。今回全17のunit期待末尾行/cursorをNative初回値と独立照合し、13再観測の全field・元byte/getcmdpos/mode・元file/exit/TTY、timer前1個/後2個のphase差を確認。旧8の20ms timer raw反復17回とvt100上限による見かけの5個を元artifactとして保持し、製品の通常入力へ一律5個を足す実装にはしていない。
 - 監査は全snapshot・gate/current非docs source・8runtime mode/SHA・全helper/Native・元364状態/各PTYの全比較field/source/save/exit/TTY・全suite exitも照合した。全Native実行中のsource/helper/observer/runtime変更とrebuildは0。今回の製品変更はcommand echoだけ、CoreへのI/O/依存追加なし。設計/判断/チェックリストを更新し、親項目を閉じていない。
 - 反復timerの描画蓄積、silent/途中編集/折返し/resize等の全交差とraw補完有効化はUNVERIFIEDとしてcode marker/文書へ残す。初回17の末尾行/cursorを全raw frame/全入力由来の一致へ一般化しない。shell等の残るproducer、raw番地/他引数/global検索式/normal本文/termcode、file MVP親/M3-M5/最新clone全CI/性能/fuzzも未達。新規人待ち/判断見直し/外部送信なし。コミット前にidentity/有効hook・署名設定とconfig/hooks SHA/modeを確認する。
+
+### raw option現在値補完の接続中（基点8df3f5a）
+
+- 前turnは初回描画修正8df3f5aと2156Rust/全8gate・364状態/264PTY/監査12459の成功でprogress。指示/progress再読、全未完了項目を再確認し、候補生成のUTF8限定guardをByteText候補へ置き換えて実入力経路を検証する。既存コーパス/比較field/期限と全目標を維持する。証跡/tmp/rust-vim-raw-completion-8df3f5a。変更はまだ未commit、全goal active/PARTIAL。
+- 新Ex3（6raw値×3scopeのescape/byte/実行/colon、途中編集/cancel/history再実行、bar前後set）は先行3失敗。候補生成は既存NUL/4095byte上限・HOME短縮を維持し、ASCII escapeを元byteへ適用してByteText候補を返す。実装後3成功。最初のredはuser向けのguard検証方針は事前表明したが、予測file作成前だったため計画へその時点を記録。後続予測は実行前に保存する。
+- PTY helper作成のPython SyntaxError後、後続snapshotと未作成scriptの起動を止めずに実行したミスを保存（baseline snapshot971・baseline17.logはNative未起動のexit2）。修正は別呼出しでAST確認後、before-native source972/実8runtime/helper/Big SHA/modeとplan予測を固定。52486 terminal1で元17payloadすべてを実Main/NativeのSHELL値から物理Tab×2/cancel/redraw/独立保存まで採取。通常UTF8の3一致/raw14のfollowingだけ相違、全post/ack/source/save/exit/TTYは一致した。全元field/10秒期限を保持。
+- debug Mainだけ候補版へbuildし、他7runtimeとsource/helper/Nativeもcandidate snapshotへ固定後、49463 terminal1で同17を再比較。元14差→2差（case6 rawFF+acute、case16 rawFF/acute反復）。2回目TabだけNativeで最初のacuteが1個増え、Rootは増えなかった。他15と候補byteのunit、source/save/cursor/exit/TTYは一致。baseline/candidate全raw/全phase/元入力を保持した。
+- Nativeのmessage描画は先頭結合文字を次の論理cellへcacheするが、端末では前の物理cellへ付く。後続raw変換や末尾clearがその論理cellを上書き/消去した場合だけ、同じ失敗補完の再描画で再出力される。screen.cのcache比較と元raw/erase順を確認し、新View1の先行失敗後、消えた論理cellに対応する結合文字だけをechoへ保持し、Unavailable補完で再出力する。初回17と追加3境界を含むView2/Ex3成功。18455 terminal0で新Mainをbuildした。これから同17を再比較し、途中編集/実行/履歴・他raw値等へ拡張する。raw候補の変更を完了・commitしたとはまだ主張せず、親項目/残る全交差も閉じない。
+
+- 79789は同handle terminal0、同17の元入力/全field/deadlineを保ったまま全一致。新raw候補のCore/Ex3 unit、元17のViewと新再描画1も成功。debug Mainのみ新コードへbuildし、他7runtimeは8df3f5aの検証済み版としてsnapshotに区別している。最新全8gateやM3親の通過へ一般化しない。
+- cycle17-helper.pyへ元helperをSHA/mode付きで保持後、元17を先頭に残してbyte class11・編集/実行/履歴12・resize2を追加した42条件を作成。各side採取後にも途中結果を保存し、初回失敗時にもNative側の全phase/rawを失わない。matrix source972/実8runtime・helper/Big SHA/modeと事前予測を固定、22892 terminal1で全42採取。34一致、overlong-zero/above-unicode/five-byte/six-byte/escaped/newline/edit-composing/execute-composingの8だけfollowingに差。他post/ack/source/save/exit/TTYは全一致、first17も全再一致。元14差/2差と各raw・全phase・失敗logは保持。
+- 差の具体値: C080は表示^@同一でNative cursor30/Root28。0x110000はNative置換1字/cursor27、Root<110000>/34。5/6byte大値はNative初回非描画/cursor26、次Tabでdot1/cursor27、Rootは<200000>/<7fffffff>を表示。改行はNative^@/Root^J。結合文字途中編集ではNativeにsuffixYが残りRootは末尾Yを消す。照会はNativeの<ff>acuteとYの間に1space、Rootは付けない。どの差も期待や比較fieldを削除して通していない。
+- escaped差は候補escapeの誤りと断定せず上流初期化を追い、Vim option.c99-126のSHELL既定値がset_string_default_esc("sh",p,TRUE)で空白をescapeする一方、Root app.rs474はvar_osを直接設定していたと判明。Nativeの初期option値の差なので、候補に一律3backslashを足す案は採用しない。option.cのExpandOldSettingは共通escape_charsを1回適用することも確認。次はRoot起動SHELL値、command表示のNUL/非スカラー/改行、部分再描画と照会の区間を個別の失敗テストから修正し、42すべてを再実行する。
+- 現在は新Ex3/新View1とNative17を部分検証しただけで、全gate/既存364状態・264PTY/保護24/marker7の最新回帰・CI登録・最終監査・受入commitは未完了。raw補完整体/M3親/M4-M5/最新clone全CI/性能/fuzzは閉じない。Native実行中のsource/helper/observer/runtime変更とrebuildは0。helper作成のSyntaxError後の後続コマンド誤実行、およびread-onlyの存在しないpath検索は保存/記録し、以後実在pathをrgで確認してから読む。
+
+### raw補完の表示・起動値の修正継続
+
+- 前turnは候補生成と再描画を実装し42条件で34一致/8差を採取したためprogress。作業指示/progress再読、既存の失敗から修正を続けた。Root initial_shellの新1testは欠けた関数のcompile red後、Native option.c99-126/674-693どおり未設定/空値を既定へ、空白だけをescapeし他byteを保持するhelperとapp接続で成功。環境変数を書き換えるunitにはしていない。
+- View既存17へC080/LF/0x110000の3caseを追加、先行red後に成功。ByteTextの表示区間にnative値を持たせ、C080は^@の描画2とcursor4を分離、LFはNative transchar_nonprintの^@へ、範囲外値は既存Cell.native_codepointで端末へ元UTF8形を渡す。新Core→Viewの同フィールドは元byte4と値0x110000も断言し、既存Native非スカラー出力型を共有した。
+- 結合文字後の途中挿入でsuffixYが消える新View1は先行失敗、byte区間のput_textをsnapshotと部分描画で共有して、挿入位置から後続を描く修正後に成功。抽出途中は改行を挟むecho変数2箇所をselfへ直し忘れcompile E0425で失敗し保存、実在2箇所をassert修正後に再成功。新Ex1の照会表示は先行red後、不正byte直後の先頭結合文字について表示だけ1spaceを保ち、message_bytesへspaceを足さない実装で成功。Ex全新4/View3/Root新1が部分成功、予測全Rust2163だが全gateは未実行。
+- debugMainを最新へbuildし、edges source972/実8runtime/helper/Native SHA/modeと6差解消/2残件の事前予測を固定。89375 terminal1で元42を全採取し、40一致/5byteと6byteのfollowingだけ2差。今回6差はすべて解消、元17も全一致。5/6byteは表示自体がNativeと同じ非描画になったが、初回cursorNative26/Root27、次TabでNativeはdot1が残りRootは残らない。他全post/ack/source/save/exit/TTYは一致。元42/各比較field/期限は不変で、8差の元結果も保持した。
+- 2差を末尾だけの補正で隠さないため、追加Native-only10条件をsource/runtime/helper/Native SHA/mode・予測固定後に採取。26019 terminal0、source/save/exit/TTYとmetadataをnative-width-audit.jsonで確認。5byte+Yは初回Y/cursor27→次Tab Y./28、5byte2個は初回非描画26→次Tab ../28。5byte+éYはé Y/29で次Tabも不変、5byte+漢Yは漢Y/29→漢Y./30、rawFF+acute前置きは明示移動でずれが解消する。これはMain/Nativeの10対の成功とは数えない。
+- screen.c2131-2220ではwindgotoがcached論理cursorと同じなら端末移動を省略し、UTF8出力後は論理cursorを進める。端末が5/6byteを無視してもこのcacheは1進む。utf_ambiguous_widthはambiguous+emoji_allでcacheを9999へ失効し、次の文字で明示gotoが入る。Native10がこの機序の反証条件を含めて予測どおりだったため、末尾1列だけを足し引きする案は採用しない。
+- 次の設計をnative-transport-plan.jsonへ記録: echoに論理cell cache・cached論理cursor・物理cursorを分け、cache差があるcellだけを出力し、ambiguous/emojiでcursor cache失効、5/6byteでは物理前進なし、clearとcursor移動もNativeの実出力条件で計算する。成功補完前と失敗補完時の一時...も同じcacheで扱い、部分描画にも共有する。元42を保ち、追加Native10も実対比較へ追加してから受入・全gate/全回帰/CI登録/監査へ進む。
+- 現在の変更はすべて未commit。Native実行中のsource/helper/observer/runtime変更・rebuildは0。全goal/M3親は未達で、人待ち追加/判断見直し依頼/外部送信なし。
+
+### raw command描画の論理cacheと物理位置の分離
+
+- 前turnは42中40一致へ6差を解消しNative-only10を採取したためprogress。指示/progress再読。Native10の初回/2回目Tabを元payloadのままViewへ固定した新1testは先行失敗。NativeScreenへ論理cell cache/cached論理cursor/物理cursorを持たせ、同じ論理cellは再出力せず、windgotoが必要な場合だけ物理位置を移し、5/6byteでは論理cacheだけ1進める。先頭結合文字の物理付加と論理cell格納、必要なclear、成功/失敗補完の一時...、部分/full再描画も共有する。過去のreprint_composing限定リストを置き換えた。
+- 幅179区間は変更せず、固定mbyte.cのemoji_all147区間を既存generatorへ追加。native_cursor_uncertainは元ambiguous/emoji_allを参照し、0301のような幅0の曖昧文字もNativeどおりcursor cacheを失効する。生成/--checkは一致、CoreへのI/O/依存追加なし。
+- 初回実装は既存3View成功/新Native10の1条件（FF+acute+5byteの2回目Tab）だけ失敗。表示用の非スカラー区間をNative message区間の終端と混同し、先頭結合cellの1cell戻しを早く適用していた。Nativeの不正byte/非printable境界まで同じ区間として保持する修正で、Native10の20frame・元20case/再描画3境界/途中挿入を含むView4とEx4が成功した。先行log/予測/元条件は保持した。
+- matrix42-helper.pyへ元helperをSHA/mode保持で保存。元42を一切縮小せず、Native参照10の同payload、path prefixなしの5/6byte、emoji、blank aliasを追加して56条件へ拡張（1条件は反証用参照を再実行するため元42と重複、unique55）。各side保存/全比較field/10秒期限を維持。debugMainのみ最新へbuildし、他7runtimeの旧版とともにtransport source972/runtime/helper/Native SHA/mode・予測を固定、57977で比較中。元42と追加先頭4は一致済み、全terminalまでsource/helper/observer/runtime変更・rebuild禁止。
+
+### raw現在値補完の受入検証
+
+- transport56は57977 terminal1、全56採取。元42と参照/emojiは成功しbare5/6byteとblank aliasの3初期frameだけ相違。screen_fillの空白skip、無条件term_windgotoとscreen_startによるcache失効、幅0継続cellのclearを合わせた。bare3も新View fixtureへ追加して全13条件/26frameを保持した。
+- fixture追加時のcomma欠落でE0618が2回発生したため停止して診断・修正。旧sourceをcopy2復元したclear-red2はCargoが古いmtimeで再buildせず偽のgreenとなったため無効扱い。touch後のclear-red3で実際のengine rebuildと失敗を確認し、copyfileと新mtimeで現在版へ戻したclear-fixed2は成功した。以後復元mtimeを検証する。任意の結合文字補正編集はassert失敗で未適用だったが後続fmt/gateを止めなかったミスも保持する。製品sourceは変わらず、最終gateと監査の対象は実際の現在sourceである。
+- 最新gate47637は同handle terminal0、2164Rust/全8gate・失敗0/ignore0。11byte class×3scopeを含むEx4、View新3/Root新1を検証。direct_save3は2.07秒で成功したが、過去5秒timeoutの原因は未確定。bash -n、Python AST、固定Native table generator --checkも成功した。
+- final source972/実8runtime、helper/Native SHA/modeと事前予測を固定。5086/82462/30265/32088はすべて同handle terminal0、新56と旧364状態/264PTY・保護24/marker7が成功。既存非標準UTF8照会9も94891 terminal0。合計329端末条件=312frame対+実childTTY/save17。新56は独立参照の反証用1重複を含みunique55。byte API31×2のNative-only TTY62と追加Native参照10はpaired条件へ加算していない。
+- 最終監査32902 terminal0、27130項目/errors=[]。全snapshotと最新gate/current/final非docs source、実8runtime、helper/NativeのSHA/mode、元観測field/全phase/source/save/exit/TTY、全failureと元42/追加参照10を照合した。比較実行中のsource/helper/observer/runtime変更・rebuildは0。元14→2→17成功、42の8→2差、56の3差と最終成功をすべて保存した。
+- raw現在値候補のByteText接続とNative cacheモデルを受け入れる。silent/任意折返し/他TERM/属性等の全交差、残るproducer/引数/termcode/全入力由来、未実装option/file option/filename/wildmode、file MVP親/M3-M5/最新clone全CI/性能/fuzzは未達。新規人待ち/判断見直し依頼/外部送信なし。コミット前にidentity/有効hooks/署名設定とconfig/hooksのSHA/modeを確認する。

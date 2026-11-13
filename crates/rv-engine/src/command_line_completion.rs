@@ -42,7 +42,10 @@ impl Editor {
             };
             let (start, matches) =
                 match handler.complete_command_line(self, &command.as_str()[..cursor]) {
-                    CommandLineCompletion::Unavailable => return false,
+                    CommandLineCompletion::Unavailable => {
+                        self.reprint_raw_command_line_echo();
+                        return false;
+                    }
                     CommandLineCompletion::Literal => (
                         cursor,
                         vec![if backwards { "<S-Tab>" } else { "\t" }.into()],
@@ -62,6 +65,14 @@ impl Editor {
             }
         };
         let replacement = cycle.matches.get(cycle.index).unwrap_or(&cycle.original);
+        if replacement.has_raw_bytes()
+            || self
+                .command_line
+                .as_ref()
+                .is_some_and(|command| command.has_raw_bytes())
+        {
+            self.prepare_raw_completion_echo();
+        }
         let command = self.command_line.as_mut().expect("command completion");
         if cycle.end > command.len() || !command.as_str().is_char_boundary(cycle.end) {
             return true;

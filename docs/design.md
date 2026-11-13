@@ -1275,11 +1275,11 @@ ExHandlerは、現在cursorまでの入力prefixからI/OなしのCommandLineCom
 
 ### 型付きオプションの現在値補完
 
-既存のOptionDef/OptionValueで保持する数値・UTF-8文字列について、set/setlocal/setglobalの空の=、:、+=、^=、-=の直後へ現在値を補完する。setglobalだけglobal_optionを参照し、set/setlocalは現在のscopeを参照する。演算子より前を置換せず、cursorより後ろのsuffixも保持する。候補の生成はI/Oや先行commandの実行を伴わない。P_EXPAND相当のHOME短縮は既存のoption照会処理を共有し、空白・Tab・backslash・quote・barを引用する。空文字も一意候補として扱う。
+既存のOptionDef/OptionValueで保持する数値・原byteを持つ文字列について、set/setlocal/setglobalの空の=、:、+=、^=、-=の直後へ現在値を補完する。setglobalだけglobal_optionを参照し、set/setlocalは現在のscopeを参照する。演算子より前を置換せず、cursorより後ろのsuffixも保持する。候補の生成はI/Oや先行commandの実行を伴わない。P_EXPAND相当のHOME短縮は既存のoption照会処理を共有し、空白・Tab・backslash・quote・barを引用する。空文字も一意候補として扱う。
 
 Nativeのset_context_in_set_cmdと同じく、補完対象を未引用の半角spaceで区切り、literal Tabを次のoption名の区切りにしない。boolean/未知optionへの代入と非展開optionの非空値はliteral Tabを受け入れる。no/invを付けた非booleanへの代入は補完しない。
 
-これはoption値補完全体の完了ではない。候補とcommand行のStringでは無効UTF-8の由来を保持できないため、該当値を損失変換して挿入しない。byte由来を保持する入力/履歴/実行への接続、termcode・特殊キー値、既存型付き定義にないoptionとfile option、ファイル名候補・一般wildmodeは未完了として残す。
+既存型付き定義のraw現在値も、原byteへASCII escapeを適用したByteText候補として入力/編集/履歴/実行へ接続する。NUL打切りと4095byte上限を維持する。option値補完全体、termcode・特殊キー値、既存型付き定義にないoptionとfile option、ファイル名候補・一般wildmode・全入力由来は未完了として残す。
 
 ### command行のbyte由来
 
@@ -1289,9 +1289,11 @@ Coreはcommand行、補完候補と元prefix、command履歴、colon registerと
 
 Nativeの通常CtrlR貼付けはbyte列の複製とは異なる。単独FFを文字値255のUTF-8へ、原C0AFを文字値/へ変換してcommand行へ入れるため、register本文は変更せずbuffer_textの文字値を通常文字列として挿入する。Tabによる&srr現在値補完は原byteを保持するという別の規則を維持する。CtrlR CtrlR等のliteral貼付けや全入力由来は未検証である。
 
-ExHandlerの既定execute_textはrawを通常strへ黙って落とさず未対応として拒否する。rv-exの引数/全継続がbyte由来を保持するまでは、製品のraw現在値補完を有効にしない。byte候補・編集・履歴・handler受渡しの基盤が通っても、raw Ex実行やoption値補完整体の通過とは扱わない。
+ExHandlerの既定execute_textはrawを通常strへ黙って落とさず未対応として拒否する。rv-exの実装済みoption引数と継続には原byteを渡し、raw現在値補完を有効にする。この接続を全raw Ex実行やoption値補完整体の通過とは扱わない。
 
-不正byteの表示変換は、元ByteTextで区間を分ける。Nativeは不正byteを<ff>等として独立出力し、その直後の先頭結合文字を直前cellへ付ける。描画は1cellを消費した後、messageの進行位置を1cell戻し、そこで末尾を消去する。command cursorは別にその1cellを数えるため、後続文字の末尾が消える場合もある。正規UTF-8や復号可能なoverlongの/は同じ通常区間に置き、結合文字を通常どおり付ける。初回17条件の末尾行/cursorは検証済みだが、timerによる反復再描画で結合文字が蓄積する挙動とsilent/途中編集/折返し等の全交差は未検証であり、raw補完guardは維持する。
+不正byteの表示変換は元ByteTextの区間を保ち、Nativeの論理cell cache・cached cursorと物理cursorを分ける。同じ論理cellは再出力せず、曖昧幅/emojiではcursor cacheを失効する。5/6byteの非描画文字では論理位置だけが進む。先頭結合文字の物理付加と論理cell格納、成功/失敗補完の一時...、部分/全再描画を同じcacheで扱う。末尾clearは論理空白を飛ばし、最初の非空白へ明示移動してcursor cacheを失効する。C080の表示^@とcursor幅4、改行の^@、非スカラーの元端末byteも分けて扱う。元42へ独立Native参照10とbare/emoji/blank条件を加えた56端末条件（unique55）の全phaseを検証した。silent/任意折返し/他TERM/属性と全入力由来の交差は残件である。
+
+Unixの初期SHELL値は未設定/空なら/bin/sh、ASCII空白だけをescapeし、他byteを保持する。初期値のescapeを候補生成の追加escapeへ混同しない。option照会では不正byte直後の先頭結合文字に続く表示用空白を保持し、報告の原byteへは加えない。
 
 ### Ex option引数と保留継続のbyte由来
 
@@ -1301,7 +1303,7 @@ PendingEx.command、HistoryContinuation.command、PendingHistoryOutput.continuat
 
 range質問、readonly警告、時刻付きhistory報告、確認置換とstartup load、normal frameの後続、global bodyもByteTextで所有する。逆順rangeの再構築では確定した数字のprefixへ元引数とremainingを連結する。globalは通常UTF-8の検索式とbyte由来を持つbodyを分け、各選択行と再帰実行でも同じtext入口を使う。globalの対象行がない場合はpatternを含むNativeの報告を使う。
 
-全producer/継続の移行が完了したという意味ではない。shell等の残る経路、rawの番地/他コマンド引数・global検索式・normal本文・termcode、表示と全入力由来は未完了である。rawの未対応引数をproxy文字として実行せず拒否し、製品のraw現在値補完guardは残す。段階的な移行中の拒否を意図的な既知差異として扱わず、M3の残件とする。
+全producer/継続の移行が完了したという意味ではない。shell等の残る経路、rawの番地/他コマンド引数・global検索式・normal本文・termcode、表示と全入力由来は未完了である。実装済みoption値のraw補完を接続しても、rawの未対応引数をproxy文字として実行せず拒否する。段階的な移行中の拒否を意図的な既知差異として扱わず、M3の残件とする。
 
 ### 範囲writeから外部shellへの報告所有
 

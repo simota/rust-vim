@@ -651,7 +651,9 @@ fn render_command_line_echo(echo: &CommandLineEcho, frame: &mut Frame, reserved:
         let row = start_row + cell.column / usize::from(cols);
         let col = (cell.column % usize::from(cols)) as u16;
         if row < usize::from(rows) && usize::from(col) + cell.width <= usize::from(cols) {
-            frame.set_cell(col, row as u16, Cell::new(&cell.text, cell.width as u16));
+            let mut displayed = Cell::new(&cell.text, cell.width as u16);
+            displayed.native_codepoint = cell.native_codepoint;
+            frame.set_cell(col, row as u16, displayed);
             for offset in 1..cell.width {
                 frame.set_cell(col + offset as u16, row as u16, Cell::new("", 0));
             }

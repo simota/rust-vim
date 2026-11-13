@@ -3,11 +3,175 @@ use rv_core::ByteText;
 use std::borrow::Cow;
 use unicode_segmentation::UnicodeSegmentation;
 
-#[derive(Clone)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct CommandLineEchoCell {
     pub column: usize,
     pub text: String,
+    pub native_codepoint: Option<u32>,
     pub width: usize,
+}
+
+#[derive(Clone, PartialEq, Eq)]
+struct NativeCell {
+    display: CommandLineEchoCell,
+    special: bool,
+}
+impl NativeCell {
+    fn blank(&self) -> bool {
+        self.display.text == " "
+            && self.display.width == 1
+            && self.display.native_codepoint.is_none()
+            && !self.special
+    }
+}
+#[derive(Default)]
+struct NativeScreen {
+    logical: std::collections::BTreeMap<usize, NativeCell>,
+    cached_cursor: Option<(usize, usize)>,
+    physical_cursor: usize,
+}
+fn paint_cell(cells: &mut Vec<CommandLineEchoCell>, cell: CommandLineEchoCell) {
+    let start = cells.partition_point(|old| old.column + old.width <= cell.column);
+    let end = cells.partition_point(|old| old.column < cell.column + cell.width);
+    cells.splice(start..end, std::iter::once(cell));
+}
+impl NativeScreen {
+    fn move_cursor(&mut self, column: usize, columns: u16) -> usize {
+        let columns = usize::from(columns).max(1);
+        let target = (column / columns, column % columns);
+        if self.cached_cursor != Some(target) {
+            self.physical_cursor = column;
+            self.cached_cursor = Some(target);
+        }
+        self.physical_cursor
+    }
+    fn paint(&mut self, physical: &mut Vec<CommandLineEchoCell>, cell: NativeCell, columns: u16) {
+        let at = cell.display.column;
+        if self
+            .logical
+            .get(&at)
+            .map_or_else(|| cell.blank(), |old| old == &cell)
+        {
+            return;
+        }
+        self.move_cursor(at, columns);
+        let text = &cell.display.text;
+        let first = cell
+            .display
+            .native_codepoint
+            .unwrap_or_else(|| text.chars().next().map_or(32, u32::from));
+        // The cache advances even when the terminal ignores a legacy encoding.
+        if first < 0x200000 {
+            if char::from_u32(first).is_some_and(rv_core::is_composing) {
+                let index =
+                    physical.partition_point(|old| old.column + old.width <= self.physical_cursor);
+                if index > 0
+                    && physical[index - 1].column + physical[index - 1].width
+                        == self.physical_cursor
+                {
+                    physical[index - 1].text.push_str(text);
+                } else {
+                    paint_cell(
+                        physical,
+                        CommandLineEchoCell {
+                            column: self.physical_cursor.saturating_sub(1),
+                            text: format!(" {text}"),
+                            native_codepoint: None,
+                            width: 1,
+                        },
+                    );
+                }
+            } else {
+                let mut painted = cell.display.clone();
+                painted.column = self.physical_cursor;
+                paint_cell(physical, painted);
+                self.physical_cursor += cell.display.width;
+            }
+        }
+        let columns = usize::from(columns).max(1);
+        self.cached_cursor = if crate::cells::native_cursor_uncertain(first) {
+            None
+        } else {
+            Some((at / columns, at % columns + cell.display.width))
+        };
+        let previous = self
+            .logical
+            .range(..at)
+            .next_back()
+            .filter(|(_, old)| old.display.column + old.display.width > at)
+            .map(|(&key, _)| key);
+        if let Some(key) = previous {
+            self.logical.remove(&key);
+        }
+        let end = at + cell.display.width;
+        let replaced: Vec<_> = self.logical.range(at..end).map(|(&key, _)| key).collect();
+        for key in replaced {
+            self.logical.remove(&key);
+        }
+        if cell.display.width == 2 {
+            self.logical.insert(
+                at + 1,
+                NativeCell {
+                    display: CommandLineEchoCell {
+                        column: at + 1,
+                        text: String::new(),
+                        native_codepoint: None,
+                        width: 0,
+                    },
+                    special: cell.special,
+                },
+            );
+        }
+        if !cell.blank() {
+            self.logical.insert(at, cell);
+        }
+    }
+    fn clear_from(&mut self, physical: &mut Vec<CommandLineEchoCell>, column: usize, columns: u16) {
+        let columns_count = usize::from(columns).max(1);
+        let last = self.logical.last_key_value().map_or(column, |(&at, _)| at);
+        for row in column / columns_count..=last / columns_count {
+            let begin = column.max(row * columns_count);
+            let end = (row + 1) * columns_count;
+            let wide = self
+                .logical
+                .range(..begin)
+                .next_back()
+                .filter(|(_, cell)| {
+                    cell.display.width > 1 && cell.display.column + cell.display.width > begin
+                })
+                .map(|(&at, _)| at);
+            if let Some(at) = wide {
+                self.paint(
+                    physical,
+                    NativeCell {
+                        display: CommandLineEchoCell {
+                            column: at,
+                            text: " ".into(),
+                            native_codepoint: None,
+                            width: 1,
+                        },
+                        special: false,
+                    },
+                    columns,
+                );
+            }
+            if let Some((&start, _)) = self
+                .logical
+                .range(begin..end)
+                .find(|(_, cell)| !cell.blank())
+            {
+                // screen_fill uses term_windgoto unconditionally, skips leading
+                // blanks, and invalidates the output-cursor cache after T_CE.
+                self.physical_cursor = start;
+                self.cached_cursor = None;
+                physical.retain(|cell| cell.column + cell.width <= start || cell.column >= end);
+            }
+            self.logical.retain(|_, cell| {
+                cell.display.column + cell.display.width.max(1) <= begin
+                    || cell.display.column >= end
+            });
+        }
+    }
 }
 /// 入力本文とは別の表示済みセル。silent中の編集では古い表示が残る。
 #[derive(Default)]
@@ -15,6 +179,8 @@ pub struct CommandLineEcho {
     pub cells: Vec<CommandLineEchoCell>,
     pub cursor: Option<usize>,
     position: usize,
+    native: Option<NativeScreen>,
+    special_output: bool,
     ambiwidth: crate::Ambiwidth,
 }
 fn command_display_text(text: &ByteText) -> Cow<'_, str> {
@@ -24,18 +190,40 @@ fn command_display_text(text: &ByteText) -> Cow<'_, str> {
     Cow::Owned(
         command_display_runs(text)
             .into_iter()
-            .map(|(run, _)| run)
+            .map(|run| run.text)
             .collect(),
     )
 }
 // Invalid bytes end a native message run; decoded UTF8 aliases do not.
-fn command_display_runs(text: &ByteText) -> Vec<(String, bool)> {
+#[derive(Default)]
+struct CommandDisplayRun {
+    text: String,
+    invalid: bool,
+    native: Option<u32>,
+}
+fn command_display_runs(text: &ByteText) -> Vec<CommandDisplayRun> {
     let mut runs = Vec::new();
     let mut plain = String::new();
     let mut at = 0;
     while at < text.len() {
         if let Some((value, length)) = text.raw_utf8_at(at) {
-            if let Some(c) = char::from_u32(value) {
+            if value == 0 || value > 0x10ffff {
+                if !plain.is_empty() {
+                    runs.push(CommandDisplayRun {
+                        text: std::mem::take(&mut plain),
+                        ..Default::default()
+                    });
+                }
+                runs.push(CommandDisplayRun {
+                    text: if value == 0 {
+                        "\0".into()
+                    } else {
+                        "�".into()
+                    },
+                    native: Some(value),
+                    ..Default::default()
+                });
+            } else if let Some(c) = char::from_u32(value) {
                 plain.push(c);
             } else {
                 plain.push_str(&format!("<{value:04x}>"));
@@ -43,9 +231,16 @@ fn command_display_runs(text: &ByteText) -> Vec<(String, bool)> {
             at += length;
         } else if let Some(byte) = text.raw_byte_at(at) {
             if !plain.is_empty() {
-                runs.push((std::mem::take(&mut plain), false));
+                runs.push(CommandDisplayRun {
+                    text: std::mem::take(&mut plain),
+                    ..Default::default()
+                });
             }
-            runs.push((format!("<{byte:02x}>"), true));
+            runs.push(CommandDisplayRun {
+                text: format!("<{byte:02x}>"),
+                invalid: true,
+                ..Default::default()
+            });
             at += text.as_str()[at..].chars().next().unwrap().len_utf8();
         } else {
             let c = text.as_str()[at..].chars().next().unwrap();
@@ -54,7 +249,10 @@ fn command_display_runs(text: &ByteText) -> Vec<(String, bool)> {
         }
     }
     if !plain.is_empty() {
-        runs.push((plain, false));
+        runs.push(CommandDisplayRun {
+            text: plain,
+            ..Default::default()
+        });
     }
     runs
 }
@@ -67,15 +265,20 @@ fn text_display_position(
     if !text.has_raw_bytes() {
         return display_position(text.as_str(), position, columns, ambiwidth);
     }
-    for (run, _) in command_display_runs(text) {
-        position = display_position(&run, position, columns, ambiwidth);
+    for run in command_display_runs(text) {
+        if run.native == Some(0) {
+            position += 4;
+        } else {
+            position = display_position(&run.text, position, columns, ambiwidth);
+        }
     }
     position
 }
 fn display_grapheme(text: &str) -> Cow<'_, str> {
     let first = text.chars().next().unwrap_or(' ');
     if first.is_ascii_control() {
-        Cow::Owned(format!("^{}", char::from(first as u8 ^ 0x40)))
+        let byte = if first == '\n' { 0 } else { first as u8 };
+        Cow::Owned(format!("^{}", char::from(byte ^ 0x40)))
     } else if ('\u{80}'..='\u{9f}').contains(&first) {
         Cow::Owned(format!("<{:02x}>", u32::from(first)))
     } else if crate::Ambiwidth::Single.width(text) == 0 {
@@ -107,6 +310,20 @@ fn display_position(
     position
 }
 impl CommandLineEcho {
+    fn place(&mut self, cell: CommandLineEchoCell, special: bool, columns: u16) {
+        if let Some(native) = self.native.as_mut() {
+            native.paint(
+                &mut self.cells,
+                NativeCell {
+                    display: cell,
+                    special,
+                },
+                columns,
+            );
+        } else {
+            paint_cell(&mut self.cells, cell);
+        }
+    }
     fn put(&mut self, text: &str, columns: u16) {
         for grapheme in text.graphemes(true) {
             let displayed = display_grapheme(grapheme);
@@ -114,55 +331,61 @@ impl CommandLineEcho {
             if width == 0 {
                 break;
             }
-            let columns = usize::from(columns).max(1);
-            if self.position % columns + width > columns {
+            let first = grapheme.chars().next().unwrap_or(' ');
+            let special = self.special_output
+                || first.is_ascii_control()
+                || ('\u{80}'..='\u{9f}').contains(&first);
+            if self.native.is_some()
+                && matches!(displayed, Cow::Owned(_))
+                && displayed.graphemes(true).count() > 1
+            {
+                let original = self.special_output;
+                self.special_output = special;
+                for c in displayed.chars() {
+                    self.put(c.encode_utf8(&mut [0; 4]), columns);
+                }
+                self.special_output = original;
+                continue;
+            }
+            let columns_count = usize::from(columns).max(1);
+            if self.position % columns_count + width > columns_count {
                 if matches!(displayed, Cow::Owned(_)) {
                     for c in displayed.chars() {
-                        self.put(c.encode_utf8(&mut [0; 4]), columns as u16);
+                        self.put(c.encode_utf8(&mut [0; 4]), columns);
                     }
                     continue;
                 }
-                let column = self.position;
-                if self
-                    .cells
-                    .last()
-                    .is_some_and(|cell| cell.column + cell.width > column)
-                {
-                    self.cells
-                        .retain(|cell| cell.column + cell.width <= column || cell.column > column);
-                }
-                let needs_sort = self.cells.last().is_some_and(|cell| cell.column > column);
-                self.cells.push(CommandLineEchoCell {
-                    column,
-                    text: ">".into(),
-                    width: 1,
-                });
-                if needs_sort {
-                    self.cells.sort_by_key(|cell| cell.column);
-                }
+                self.place(
+                    CommandLineEchoCell {
+                        column: self.position,
+                        text: ">".into(),
+                        native_codepoint: None,
+                        width: 1,
+                    },
+                    false,
+                    columns,
+                );
                 self.position += 1;
             }
-            let start = self.position;
-            let end = start + width;
-            if self
-                .cells
-                .last()
-                .is_some_and(|cell| cell.column + cell.width > start)
-            {
-                self.cells
-                    .retain(|cell| cell.column + cell.width <= start || cell.column >= end);
-            }
-            let needs_sort = self.cells.last().is_some_and(|cell| cell.column > start);
-            self.cells.push(CommandLineEchoCell {
-                column: start,
-                text: displayed.into_owned(),
-                width,
-            });
-            if needs_sort {
-                self.cells.sort_by_key(|cell| cell.column);
-            }
-            self.position = end;
+            self.place(
+                CommandLineEchoCell {
+                    column: self.position,
+                    text: displayed.into_owned(),
+                    native_codepoint: None,
+                    width,
+                },
+                special,
+                columns,
+            );
+            self.position += width;
         }
+    }
+    fn move_cursor(&mut self, column: usize, columns: u16) {
+        self.cursor = Some(
+            self.native
+                .as_mut()
+                .map_or(column, |native| native.move_cursor(column, columns)),
+        );
     }
     pub fn rows(&self, columns: u16) -> usize {
         let last = self
@@ -201,41 +424,88 @@ impl CommandLineEcho {
         if !text.has_raw_bytes() {
             return Self::snapshot_with_ambiwidth(prompt, text.as_str(), columns, ambiwidth);
         }
+        Self::native_snapshot(prompt, text, columns, ambiwidth)
+    }
+    fn native_snapshot(
+        prompt: &str,
+        text: &ByteText,
+        columns: u16,
+        ambiwidth: crate::Ambiwidth,
+    ) -> Self {
         let mut echo = Self {
             ambiwidth,
+            native: Some(NativeScreen::default()),
             ..Self::default()
         };
-        echo.put(prompt, columns);
-        let cursor = text_display_position(text, echo.position, columns, ambiwidth);
+        echo.repaint(prompt, text, columns);
+        echo
+    }
+    fn repaint(&mut self, prompt: &str, text: &ByteText, columns: u16) {
+        self.position = 0;
+        self.put(prompt, columns);
+        let cursor = text_display_position(text, self.position, columns, self.ambiwidth);
+        self.put_text(text, columns);
+        self.move_cursor(cursor, columns);
+    }
+    fn put_text(&mut self, text: &ByteText, columns: u16) {
         let mut after_invalid = false;
-        for (run, invalid) in command_display_runs(text) {
+        let mut leading_cell = false;
+        for part in command_display_runs(text) {
+            if (part.invalid || part.native == Some(0)) && leading_cell {
+                self.position = self.position.saturating_sub(1);
+                leading_cell = false;
+            }
+            self.special_output = part.invalid;
+            let run = part.text;
             let leading = run
                 .char_indices()
                 .take_while(|(_, c)| rv_core::is_composing(*c))
                 .last()
                 .map_or(0, |(at, c)| at + c.len_utf8());
             if after_invalid && leading > 0 {
-                if let Some(cell) = echo
-                    .cells
-                    .iter_mut()
-                    .find(|cell| cell.column + cell.width == echo.position)
-                {
-                    cell.text.push_str(&run[..leading]);
-                }
-                // screen_puts consumes a leading composing cell, while
-                // message output subtracts that cell before clearing its tail.
-                echo.position += 1;
-                echo.put(&run[leading..], columns);
-                echo.position = echo.position.saturating_sub(1);
+                self.place(
+                    CommandLineEchoCell {
+                        column: self.position,
+                        text: run[..leading].to_owned(),
+                        native_codepoint: None,
+                        width: 1,
+                    },
+                    false,
+                    columns,
+                );
+                self.position += 1;
+                self.put(&run[leading..], columns);
+                leading_cell = true;
+            } else if let Some(value) = part.native.filter(|value| *value > 0x10ffff) {
+                self.place(
+                    CommandLineEchoCell {
+                        column: self.position,
+                        text: "�".into(),
+                        native_codepoint: Some(value),
+                        width: 1,
+                    },
+                    false,
+                    columns,
+                );
+                self.position += 1;
             } else {
-                echo.put(&run, columns);
+                self.put(&run, columns);
             }
-            after_invalid = invalid;
+            after_invalid = part.invalid;
         }
-        echo.cells.retain(|cell| cell.column < echo.position);
-        echo.cursor = Some(cursor);
-        // #TODO(agent): UNVERIFIED repeated native timer redraws can append composing marks again.
-        echo
+        if leading_cell {
+            self.position = self.position.saturating_sub(1);
+        }
+        self.special_output = false;
+        if let Some(native) = self.native.as_mut() {
+            native.clear_from(&mut self.cells, self.position, columns);
+        } else {
+            self.cells.retain(|cell| cell.column < self.position);
+        }
+    }
+    fn completion_placeholder(&mut self, column: usize, columns: u16) {
+        self.position = column;
+        self.put("...", columns);
     }
     fn append_text(&mut self, command: &ByteText, start: usize, silent: bool, columns: u16) {
         let display = command_display_text(command);
@@ -328,7 +598,7 @@ impl Editor {
             if let Some(echo) = self.command_line_echo.as_mut() {
                 echo.position = column;
                 if !self.input_silent {
-                    echo.cursor = Some(column);
+                    echo.move_cursor(column, self.cols);
                 }
             }
         }
@@ -420,6 +690,72 @@ impl Editor {
             ));
         }
     }
+    pub(super) fn prepare_raw_completion_echo(&mut self) {
+        if self.input_silent {
+            return;
+        }
+        if self
+            .command_line_echo
+            .as_ref()
+            .is_none_or(|echo| echo.native.is_none())
+            && let Some(command) = self.command_line.as_ref()
+        {
+            self.command_line_echo = Some(CommandLineEcho::native_snapshot(
+                self.command_line_prompt(),
+                command,
+                self.cols,
+                self.ambiwidth(),
+            ));
+        }
+        let column = self.command_line_cursor_column();
+        if let Some(echo) = self.command_line_echo.as_mut() {
+            echo.completion_placeholder(column, self.cols);
+        }
+    }
+    pub(super) fn reprint_raw_command_line_echo(&mut self) {
+        if self.input_silent
+            || !self
+                .command_line
+                .as_ref()
+                .is_some_and(|command| command.has_raw_bytes())
+        {
+            return;
+        }
+        self.prepare_raw_completion_echo();
+        self.redraw_command_line_echo();
+        self.sync_command_line_cursor();
+    }
+    pub(super) fn rewrite_raw_command_line_echo(&mut self, start: usize) {
+        if self.input_silent {
+            return;
+        }
+        if self
+            .command_line_echo
+            .as_ref()
+            .is_none_or(|echo| echo.native.is_none())
+            && let Some(command) = self.command_line.as_ref()
+        {
+            self.command_line_echo = Some(CommandLineEcho::native_snapshot(
+                self.command_line_prompt(),
+                command,
+                self.cols,
+                self.ambiwidth(),
+            ));
+        }
+        let Some(command) = self.command_line.as_ref() else {
+            return;
+        };
+        let column = text_display_position(
+            &command.slice(0..start),
+            display_width(self.command_line_prompt(), self.ambiwidth()),
+            self.cols,
+            self.ambiwidth(),
+        );
+        if let Some(echo) = self.command_line_echo.as_mut() {
+            echo.position = column;
+            echo.put_text(&command.slice(start..command.len()), self.cols);
+        }
+    }
     pub(super) fn append_command_line_echo(&mut self, start: usize) {
         if let (Some(echo), Some(command)) = (&mut self.command_line_echo, &self.command_line) {
             echo.append_text(command, start, self.input_silent, self.cols);
@@ -438,7 +774,17 @@ impl Editor {
     }
     pub(super) fn redraw_command_line_echo(&mut self) {
         if !self.input_silent {
-            self.command_line_echo = None;
+            let prompt = self.command_line_prompt().to_owned();
+            if let Some(echo) = self
+                .command_line_echo
+                .as_mut()
+                .filter(|echo| echo.native.is_some())
+                && let Some(command) = self.command_line.as_ref()
+            {
+                echo.repaint(&prompt, command, self.cols);
+            } else {
+                self.command_line_echo = None;
+            }
         }
     }
     pub(super) fn command_line_literal_echo(&mut self) {

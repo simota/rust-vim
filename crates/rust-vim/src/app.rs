@@ -441,6 +441,21 @@ fn normalize_key(code: KeyCode, modifiers: KeyModifiers) -> Option<Key> {
     Some(key)
 }
 
+fn initial_shell(value: Option<std::ffi::OsString>) -> std::ffi::OsString {
+    use std::os::unix::ffi::{OsStrExt, OsStringExt};
+    let value = value
+        .filter(|value| !value.is_empty())
+        .unwrap_or_else(|| "/bin/sh".into());
+    let mut bytes = Vec::new();
+    for &byte in value.as_bytes() {
+        if byte == b' ' {
+            bytes.push(b'\\');
+        }
+        bytes.push(byte);
+    }
+    std::ffi::OsString::from_vec(bytes)
+}
+
 pub fn run(
     args: impl IntoIterator<Item = std::ffi::OsString>,
     mut editor: Editor,
@@ -470,9 +485,7 @@ pub fn run(
     editor
         .set_option_default(
             "shell",
-            rv_engine::OptionValue::Str(
-                std::env::var_os("SHELL").unwrap_or_else(|| "/bin/sh".into()),
-            ),
+            rv_engine::OptionValue::Str(initial_shell(std::env::var_os("SHELL"))),
         )
         .expect("shell option");
     let (cols, rows) = rv_tui::size()?;
@@ -2363,5 +2376,30 @@ mod special_protocol_normalization_tests {
             }),
             Some(Event::Key(Key::Up))
         );
+    }
+}
+
+#[cfg(test)]
+mod initial_shell_tests {
+    use std::{
+        ffi::OsString,
+        os::unix::ffi::{OsStrExt, OsStringExt},
+    };
+    #[test]
+    fn initial_shell_escapes_spaces_but_keeps_other_bytes_and_uses_the_default_when_empty() {
+        for (value, expected) in [
+            (None, b"/bin/sh".as_slice()),
+            (Some(b"".as_slice()), b"/bin/sh"),
+            (
+                Some(b"/tmp/raw-\xff shell\t\\\"".as_slice()),
+                b"/tmp/raw-\xff\\ shell\t\\\"",
+            ),
+            (Some(b"/bin/bash -e".as_slice()), b"/bin/bash\\ -e"),
+        ] {
+            assert_eq!(
+                super::initial_shell(value.map(|v| OsString::from_vec(v.to_vec()))).as_bytes(),
+                expected
+            );
+        }
     }
 }

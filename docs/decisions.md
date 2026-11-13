@@ -2094,7 +2094,7 @@ NormalとBigでoption候補数/順序が異なる実測を得たため、Docker/
 
 ### command行の原byteと貼付けの文字値を分ける
 
-候補だけをByteTextへ変えても、command行/履歴/colonをStringで持てば原FFとliteralÿの区別が消えるため、既存ByteTextをこれらの所有へ用いる。Stringと別の位置集合を二重管理する案やlossy変換は採用しない。観測用str APIは残し、handlerには明示的なByteText入口を追加する。実装先がrawを処理できない場合は黙ってstrへ落とさず拒否し、rv-ex raw値候補は引数/継続が対応するまで有効にしない。
+候補だけをByteTextへ変えても、command行/履歴/colonをStringで持てば原FFとliteralÿの区別が消えるため、既存ByteTextをこれらの所有へ用いる。Stringと別の位置集合を二重管理する案やlossy変換は採用しない。観測用str APIは残し、handlerには明示的なByteText入口を追加する。実装先がrawを処理できない場合は黙ってstrへ落とさず拒否し、rv-exの実装済みoption引数/継続へ原byteを渡す接続と56端末条件を検証してraw現在値候補を有効にした。未対応の他引数/全入力由来は残件とする。
 
 一方、通常CtrlRによるregister貼付けはNativeで原FF→C3BF、C0AF→2Fと実測したため、原byteを保持する補完と同じ規則にはしない。元registerは保ち、command行への挿入時だけ文字値へ変換する。当初のregister貼付けもbyte保持する仮説は事前観測で棄却した。見直す条件はliteral CtrlR/全入力由来や追加の非正規列のNative観測で入口の契約を広げる場合であり、新たな意図的差異は設けない。
 
@@ -2102,4 +2102,11 @@ NormalとBigでoption候補数/順序が異なる実測を得たため、Docker/
 
 - 決定: ByteTextから不正byteの変換区間を分け、表示の進行位置とcommand cursorを別に計算する。原byteや結合文字を正規化せず、Nativeの初回描画を再現する。
 - 根拠: Big/X11 Vim 8.2.3995のex_getln.c/message.c/screen.c/mbyte.cと単発timer前後の17観測。FF+acuteの初回は<ff>の>にacuteが付きcursor14、後続Yは末尾clearで消えてcursor15となる。通常UTF-8とoverlong /ではこの分離がない。旧timer20msの反復acuteは観測境界として保存する。
-- 見直す条件: 反復timer/途中編集/silent/折返し等の全交差で別の規則が必要と判明した場合。今回の初回17条件だけでraw候補を有効にしない。証跡/tmp/rust-vim-raw-composing-e465f24。
+- 見直す条件: 反復timer/途中編集/silent/折返し等の全交差で別の規則が必要と判明した場合。初回17だけでは受け入れず、後続の56端末条件による接続検証を別に行った。証跡/tmp/rust-vim-raw-composing-e465f24。
+
+### raw補完の論理cacheと物理cursor
+
+- 決定: NativeScreenで論理cell/cache cursor/物理cursorを分離し、補完の一時...と部分再描画も共有する。末尾の列数だけを補正する案と結合文字専用の再出力リストは採らない。
+- 根拠: 固定Nativeのscreen.c/mbyte.cと独立参照10。5/6byteは物理前進せず、曖昧幅/emojiはcacheを失効する。clearは論理空白を飛ばして無条件の端末移動とcache失効を行う。元42と追加条件の計56（unique55）で全phase/元file/保存/exit/TTYが一致した。
+- SHELL空白差はNativeの初期値escapeに由来したため、Rootの初期化を合わせる。候補へ一律3backslashを追加する案は棄却した。照会の結合文字後の空白は表示だけに保持し報告byteを変えない。
+- 見直す条件: 他TERM/幅/属性、silent/全入力由来の追加観測で異なるcache契約が判明した場合。親項目の完了や意図的差異は追加しない。証跡/tmp/rust-vim-raw-completion-8df3f5a。

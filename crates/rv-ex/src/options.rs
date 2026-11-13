@@ -172,6 +172,7 @@ fn display_string_option(value: &std::ffi::OsStr, mac: bool) -> rv_engine::Messa
     let mut output = String::new();
     let mut logical = Vec::new();
     let mut first = true;
+    let mut previous_invalid = false;
     let leading = !bytes.is_empty()
         && char::from_u32(option_character(bytes).0).is_some_and(rv_engine::is_composing);
     if leading {
@@ -233,9 +234,13 @@ fn display_string_option(value: &std::ffi::OsStr, mac: bool) -> rv_engine::Messa
         } else {
             logical.extend_from_slice(&output.as_bytes()[start..]);
         }
-        if leading && first && printable {
+        if printable
+            && ((leading && first)
+                || (previous_invalid && char::from_u32(c).is_some_and(rv_engine::is_composing)))
+        {
             output.push(' ');
         }
+        previous_invalid = length == 1 && bytes[0] >= 0x80;
         first = false;
         bytes = &bytes[end..];
     }

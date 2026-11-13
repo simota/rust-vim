@@ -29,6 +29,15 @@ impl Ambiwidth {
         }
     }
 }
+pub(super) fn native_cursor_uncertain(code: u32) -> bool {
+    [ambiguous::AMBIGUOUS, ambiguous::EMOJI]
+        .into_iter()
+        .any(|ranges| {
+            let at = ranges.partition_point(|&(_, end)| end < code);
+            ranges.get(at).is_some_and(|&(start, _)| start <= code)
+        })
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct TextMetrics {
     pub columns: u16,
