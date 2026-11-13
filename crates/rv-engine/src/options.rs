@@ -163,6 +163,15 @@ pub static OPTION_DEFS: LazyLock<Vec<OptionDef>> = LazyLock::new(|| {
             default: OptionValue::Bool(true),
         },
         OptionDef {
+            name: "isident",
+            short: Some("isi"),
+            scope: OptionScope::Global,
+            expands_environment: false,
+            minimum: None,
+            below_minimum: BelowMinimum::Clamp,
+            default: OptionValue::Str("@,48-57,_,192-255".into()),
+        },
+        OptionDef {
             name: "isfname",
             short: Some("isf"),
             scope: OptionScope::Global,
@@ -474,6 +483,12 @@ impl super::Editor {
                 unreachable!("isfname type")
             };
             crate::FilenameCharacters::parse(value)?;
+        }
+        if def.name == "isident" {
+            let OptionValue::Str(value) = &value else {
+                unreachable!("isident type")
+            };
+            crate::IdentifierCharacters::parse(value)?;
         }
         if def.name == "shellredir" {
             self.options.redirect_was_set = true;

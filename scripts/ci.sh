@@ -260,6 +260,7 @@ python3 scripts/pty-filename-context.py
 python3 scripts/pty-plus-command-completion.py
 python3 scripts/pty-shell-completion.py
 python3 scripts/pty-environment-completion.py
+python3 scripts/pty-isident-completion.py
 python3 scripts/pty-reversed-wq.py
 python3 scripts/pty-option-string-raw.py
 python3 scripts/differential-special-key-mapping.py

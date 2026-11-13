@@ -1,4 +1,6 @@
-use rv_engine::{ByteText, CommandLineCompletion, Editor, FilenameCharacters, OptionValue};
+use rv_engine::{
+    ByteText, CommandLineCompletion, Editor, FilenameCharacters, IdentifierCharacters, OptionValue,
+};
 
 pub(super) enum Context {
     Completion(CommandLineCompletion),
@@ -122,12 +124,16 @@ pub(super) fn complete(
     }
     let pattern = text.slice(word..text.len());
     let bytes = pattern.to_bytes();
-    // Vim's default isident table is tested byte by byte after the dollar.
-    // #TODO(agent): UNVERIFIED configurable isident and additional raw/control identifier intersections.
+    let OptionValue::Str(setting) = editor.option("isident").expect("isident option") else {
+        unreachable!("isident type")
+    };
+    let identifiers = IdentifierCharacters::parse(setting).expect("validated isident");
+    // Vim tests each byte after the dollar against the current identifier table.
+    // #TODO(agent): UNVERIFIED additional raw/control identifier and input-source intersections.
     if bytes.first() == Some(&b'$')
         && bytes[1..]
             .iter()
-            .all(|b| b.is_ascii_alphanumeric() || matches!(*b, b'_' | 0xb5 | 192..=255))
+            .all(|b| identifiers.contains(u32::from(*b)))
     {
         return Context::Completion(CommandLineCompletion::EnvironmentNames {
             start: start + word + 1,

@@ -7,6 +7,9 @@ pub struct FilenameCharacters {
 }
 impl FilenameCharacters {
     pub fn parse(value: &OsStr) -> Result<Self, String> {
+        Self::parse_with_filename_defaults(value, true)
+    }
+    fn parse_with_filename_defaults(value: &OsStr, filename: bool) -> Result<Self, String> {
         // #TODO(agent): UNVERIFIED raw/non-scalar option byte grammar beyond the fixed Native UTF-8 corpus.
         let text = ByteText::from_bytes(value.as_bytes());
         let mut units = Vec::new();
@@ -22,7 +25,9 @@ impl FilenameCharacters {
             }
         }
         let mut bytes = [false; 256];
-        bytes[160..].fill(true);
+        if filename {
+            bytes[160..].fill(true);
+        }
         let mut at = 0;
         while at < units.len() {
             let exclude = units[at] == u32::from(b'^') && at + 1 < units.len();
@@ -67,6 +72,17 @@ impl FilenameCharacters {
         codepoint >= 256 || self.bytes[codepoint as usize]
     }
 }
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct IdentifierCharacters(FilenameCharacters);
+impl IdentifierCharacters {
+    pub fn parse(value: &OsStr) -> Result<Self, String> {
+        FilenameCharacters::parse_with_filename_defaults(value, false).map(Self)
+    }
+    pub fn contains(&self, codepoint: u32) -> bool {
+        codepoint < 256 && self.0.contains(codepoint)
+    }
+}
+
 fn number_or_character(units: &[u32], at: &mut usize) -> Result<u32, String> {
     let first = units[*at];
     *at += 1;

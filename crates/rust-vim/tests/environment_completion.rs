@@ -11,18 +11,23 @@ fn controlled(test: &str) -> bool {
     )
 }
 fn controlled_variables(test: &str, variables: &str) -> bool {
-    if std::env::var_os("RV_ENV_COMPLETION_CHILD").is_some() {
+    let args: Vec<_> = std::env::args().collect();
+    if args
+        .windows(2)
+        .any(|pair| pair == ["--skip", "RV_ENV_COMPLETION_CHILD"])
+    {
         return true;
     }
     let variables: std::collections::BTreeMap<String, String> =
         serde_json::from_str(variables).unwrap();
     let output = std::process::Command::new(std::env::current_exe().unwrap())
-        .args(["--exact", test])
+        .args(["--exact", test, "--skip", "RV_ENV_COMPLETION_CHILD"])
         .env_clear()
         .env("PATH", "/usr/bin:/bin")
         .env("TERM", "xterm-256color")
         .env("LC_ALL", "C.UTF-8")
-        .env("RV_ENV_COMPLETION_CHILD", "1")
+        .env("VIM", "/tmp/rv-controlled-vim")
+        .env("VIMRUNTIME", "/tmp/rv-controlled-vim")
         .envs(variables)
         .output()
         .unwrap();
@@ -210,6 +215,11 @@ fn compare_native_candidates(cases: &[serde_json::Value]) {
                 OptionValue::Bool(case["smartcase"].as_bool().unwrap()),
             )
             .unwrap();
+        if let Some(setting) = case["isident"].as_str() {
+            editor
+                .set_option("isident", OptionValue::Str(setting.into()))
+                .unwrap();
+        }
         let command = case["command"].as_str().unwrap();
         let result = rv_ex::Executor.complete_command_line_text(&editor, &command.into());
         let request = match result {
@@ -335,5 +345,32 @@ fn environment_micro_sign_input_matches_native_screens() {
     let cases: Vec<serde_json::Value> =
         serde_json::from_str(include_str!("fixtures/environment_micro_screens.json")).unwrap();
     assert_eq!(cases.len(), 2);
+    compare_native_screens(&cases);
+}
+
+#[test]
+fn configured_identifiers_match_native_completion_candidates() {
+    if !controlled_variables(
+        "configured_identifiers_match_native_completion_candidates",
+        include_str!("fixtures/environment_identifier_variables.json"),
+    ) {
+        return;
+    }
+    let cases: Vec<serde_json::Value> =
+        serde_json::from_str(include_str!("fixtures/isident_completion_native.json")).unwrap();
+    assert_eq!(cases.len(), 480);
+    compare_native_candidates(&cases);
+}
+#[test]
+fn configured_identifiers_match_native_input_screens() {
+    if !controlled_variables(
+        "configured_identifiers_match_native_input_screens",
+        include_str!("fixtures/environment_identifier_variables.json"),
+    ) {
+        return;
+    }
+    let cases: Vec<serde_json::Value> =
+        serde_json::from_str(include_str!("fixtures/isident_completion_screens.json")).unwrap();
+    assert_eq!(cases.len(), 14);
     compare_native_screens(&cases);
 }

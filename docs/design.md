@@ -1363,6 +1363,12 @@ RootのShellCommand producerは、PATH各directoryで実行可能fileを選び�
 
 ### 環境変数名と値展開の補完文脈
 
-file/shell補完語が$で始まり、後続の全byteが既定isidentに属する場合、ExはEnvironmentNamesを返し、置換範囲を$の次から所有する。$そのものはcommandへ残す。EngineはEnvironment kindを既存filename補完要求へ載せ、要求ID・command/cursor照合・取消・遅着・queued inputと候補巡回を共有する。Ex/EngineはOS環境を読まない。$NAME/など識別byte以外を含む語は既存の値展開とfile/shell候補へ進む。既定分類はASCII英数字/underscore、192..255とcase変換対象のmicro sign byteを含み、Unicode scalar全体のis_alphabeticとは区別する。isident自体の設定機能は残件である。
+file/shell補完語が$で始まり、後続の全byteが現在のisidentに属する場合、ExはEnvironmentNamesを返し、置換範囲を$の次から所有する。$そのものはcommandへ残す。EngineはEnvironment kindを既存filename補完要求へ載せ、要求ID・command/cursor照合・取消・遅着・queued inputと候補巡回を共有する。Ex/EngineはOS環境を読まない。$NAME/など識別byte以外を含む語は既存の値展開とfile/shell候補へ進む。既定分類はASCII英数字/underscore、192..255とcase変換対象のmicro sign byteを含み、Unicode scalar全体のis_alphabeticとは区別する。isidentのglobal設定と補完時の適用は次節の文字表を使う。
 
 Rootは環境の名前だけを候補へ使い、各名を99byteへ切り詰め、空名を除き、重複は保持する。Native文字単位でprefixを強制ignorecase照合し、space/Tab/backslash/dotを引用してbyte順に整列する。通常file用wildignore/suffix処理を環境名へ適用しない。取消と期限を候補生成全体で確認する。shell展開のStrict/Ex/Completionを区別し、補完用途のshell非zero終了は空候補へ戻す。起動I/O失敗や取消/期限は既存エラーとして保持する。追加raw/control/99byte切詰めUTF8境界・全入力交差と他producer/一般wildmodeは引き続き検証を要する。
+
+### isident設定と環境名補完の文字表
+
+Global文字列isident/isiのLinux既定値は`@,48-57,_,192-255`とする。isfnameと同じ番号/文字/range/@/除外/commaの文法を既存パーサーで共有し、IdentifierCharactersは初期の256byteをすべてfalse、FilenameCharactersは160..255をtrueとして構築する。識別文字は256以上をfalse、filename文字はtrueとするため、同一のcontains規則へ統合しない。不正更新はE474で以前の値を保持し、set/setlocal/setglobalのいずれもglobal値を更新する。+=/^=/-=は既存comma-list演算を共有する。
+
+補完は要求発行時のisident表で$の後ろをbyte単位に判定し、要求へ元pattern/置換範囲を所有させる。待機中に設定が変わっても、既発行要求の範囲を再計算しない。62直接値とset系306条件、480候補条件・14実入力の参照を用いるが、正規表現の識別文字クラス、環境値展開、evalの名前走査など他の消費経路への設定伝播は未完了として追跡する。raw/control文法と追加UTF8切詰め/全入力交差も引き続き検証を要する。

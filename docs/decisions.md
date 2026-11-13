@@ -2173,3 +2173,10 @@ NormalとBigでoption候補数/順序が異なる実測を得たため、Docker/
 - 根拠: 固定Nativeの324条件と追加25識別byte条件は、$の除外span・空値名・非ID記号名・長名の重複・µとギリシャΜ/μのcase同値を示した。先行redの28画面差、brace27候補差/4後続差、µ5差とsort key誤用5差を保持し、期待不変で修正した。未完${NAMEの補完だけshell失敗を空候補へ戻すため、既存silent boolをStrict/Ex/Completionへ分ける。実行用途のshell失敗処理は変えない。
 - 比較条件: 子環境を専用変数と固定PATH/TERM/LC_ALL=C.UTF-8に限定する。µの最初の物理2差はNativeだけlatin1となるsetup差だった。省略locale/明示localeのencodingを直接確認し、失敗参照を保持した上で双方UTF-8の全26実入力が一致した。元ASCII24のNative全fieldも不変。単回getcompletionの候補と実入力を同一の証拠とは扱わない。
 - 見直す条件: isident設定、追加raw/control、切詰めUTF8境界、全入力由来の観測で契約が不足すると判明した場合。2250Rust/標準8gate、新26と旧全回帰（413状態/578端末）、最終監査38057/errors=[]とCI接続を確認した。補完親/M3-M5/最新clone全CI/性能/fuzzは未達を保持する。証跡/tmp/rust-vim-env-completion-2a71f3f。
+
+### isidentとisfnameの文法共有・分類の分離
+
+- 決定: 既存FilenameCharactersのparserへ初期表を選ぶprivate入口を追加し、IdentifierCharactersはそのparserを共有する別型にする。isfnameのpublic APIと既定分類は維持する。global optionとset list演算、補完時のbyte分類を接続し、I/Oや新たなpendingは追加しない。
+- 根拠: 固定Native charset.cの同一文法loopと、設定368条件（例外66）、各値の1..255と高文字の分類を実測した。identifierは初期全false/256以上false、filenameは初期160..255true/256以上trueという違いがあるため、設定名だけ置換して同じcontainsを使う案は採らない。直接letの不正更新は例外が空のまま旧値へ戻るため、既存isfnameの直接値検証と同じく原入力と返却値のbyteで成否を照合する。set系の例外は別に保持する。
+- 比較setup: 裸$が列挙する名前へテスト識別markerを混ぜないよう、controlled Rust childの識別をlibtest skip引数へ移す。Nativeが自動設定するVIM/VIMRUNTIME名はRoot childへ固定ダミー値を明示して名前集合を揃える。初回480中48差は全件このmarker1名/Native2名だけと診断し、原結果を保存した。候補filterや期待値修正では解消しない。共有環境のunsafeな更新は行わない。
+- 見直す条件: raw/control文法・追加Native分類・全入力由来の観測で既存文法共有が成立しなくなる場合。正規表現クラス/環境値展開/eval等への設定伝播、補完親/M3-M5/最新clone全CI/性能/fuzzは未達に保持する。2256Rust/標準8gate、新14と旧全回帰（413状態/592端末）、最終監査39718/errors=[]とCI接続を確認した。証跡/tmp/rust-vim-isident-94de37e。
