@@ -1353,3 +1353,10 @@ Global文字列isfname/isfはLinux既定`@,48-57,/,.,-,_,+,,,#,$,%,~,=`を持つ
 MVPのfile commandではeditだけが+commandを持つ。先頭++optionを除いた+wordが未完なら、その+の次から元ByteText上のoffsetで既存のEx補完ループへ戻す。+wordの終端は9..13番文字またはspaceで、backslashと次の文字は一緒に飛ばす。+wordの走査をgenericなbar/commentより先に行い、完了した+wordの後だけfile tailのterminatorを調べる。file tailはCtrlVと次の文字を飛ばし、直前がbackslashでないbar/newlineを次のcommandへ、quoteをliteralへ進める。w/r/wqの+prefixは従来どおりfile候補になる。
 
 ループの再開offsetは必ず前進させ、再帰やI/Oを追加しない。通常のfile commandではbar/commentの文脈を決めてからfile語を走査する。候補APIのgetcompletion cmdlineはset_one_cmd_contextを1回呼ぶだけだが、物理Tabは返された文脈を繰り返し解析するため、outer APIの空候補を実入力のno-opと扱わない。固定inner API45条件の候補byte/offsetと実入力14条件は一致した。shell PATH等の未実装producer、さらに入れ子の文脈、残るquote/入力源の交差と補完親の完了は引き続き検証を要する。
+
+
+### shell commandとshell引数の補完要求
+
+Exは通常FilesとShellFilesを分け、shellの先頭語か引数かを元ByteTextの語頭で判定する。shell文脈のbar/quoteはgeneric Ex separatorより先にfile語の走査で扱い、semicolonは語の途中へ残す。EngineはFilenameCompletionKind（Files/ShellCommand/ShellArgument）を既存の要求contextへ所有し、ID・元command・cursor・置換範囲・取消/遅着/typeaheadのpending処理を共有する。search_pathの所有値がある場合はその値を使い、未指定の場合だけRootが環境PATHを取得する。ExとEngineにfilesystem/environment I/Oは追加しない。
+
+RootのShellCommand producerは、PATH各directoryで実行可能fileを選び、directoryは明示.か現在directory補完時だけ含める。current directoryの裸fileを再びPATH検索せず、空要素と明示.の違いを保持する。各directory内でNative順のsort/ignore/suffix処理を行い、付加したprefixを除き、最初のbasenameだけを保持する。ShellArgumentは通常file候補を使い、両shell文脈でshell用引用を適用する。候補と診断を同時に所有する対話結果と、最初の診断でErrを返すquery wrapperの区別も保持する。追加PATH長制限・permission race・未知environment/raw/control/quote/全入力交差は検証を要し、補完親やM3全体は閉じない。

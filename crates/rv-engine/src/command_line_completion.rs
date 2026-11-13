@@ -10,6 +10,11 @@ pub enum CommandLineCompletion {
         start: usize,
         pattern: ByteText,
     },
+    ShellFiles {
+        start: usize,
+        pattern: ByteText,
+        executables: bool,
+    },
     Matches {
         start: usize,
         matches: Vec<ByteText>,
@@ -24,8 +29,17 @@ pub struct FilenameCompletionExpression {
     pub allow_modifiers: bool,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FilenameCompletionKind {
+    Files,
+    ShellCommand,
+    ShellArgument,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct FilenameCompletionContext {
+    pub kind: FilenameCompletionKind,
+    pub search_path: Option<std::ffi::OsString>,
     pub current_file: Option<std::path::PathBuf>,
     pub alternate_file: Option<std::path::PathBuf>,
     pub shell: std::path::PathBuf,
@@ -111,7 +125,27 @@ impl Editor {
             return Some(Vec::new());
         };
         match handler.complete_command_line_text(self, &command.slice(0..cursor)) {
-            CommandLineCompletion::Files { start, pattern } => {
+            completion @ (CommandLineCompletion::Files { .. }
+            | CommandLineCompletion::ShellFiles { .. }) => {
+                let (start, pattern, kind) = match completion {
+                    CommandLineCompletion::Files { start, pattern } => {
+                        (start, pattern, FilenameCompletionKind::Files)
+                    }
+                    CommandLineCompletion::ShellFiles {
+                        start,
+                        pattern,
+                        executables,
+                    } => (
+                        start,
+                        pattern,
+                        if executables {
+                            FilenameCompletionKind::ShellCommand
+                        } else {
+                            FilenameCompletionKind::ShellArgument
+                        },
+                    ),
+                    _ => unreachable!("filename completion branch"),
+                };
                 if start > cursor || !command.as_str().is_char_boundary(start) {
                     return Some(Vec::new());
                 }
@@ -122,6 +156,8 @@ impl Editor {
                     .expect("request ID overflow");
                 let request = RequestId(self.next_request);
                 let context = Box::new(FilenameCompletionContext {
+                    kind,
+                    search_path: None,
                     expression: handler.completion_filename_expression(self, &pattern),
                     home_directory: self.home_directory.clone(),
                     ignore_case: matches!(

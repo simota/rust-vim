@@ -26,6 +26,8 @@ fn native_ignore_regular_expressions_errors_and_raw_names() {
         }
     }
     let mut context = FilenameCompletionContext {
+        kind: rv_engine::FilenameCompletionKind::Files,
+        search_path: None,
         current_file: None,
         alternate_file: None,
         shell: "/bin/sh".into(),

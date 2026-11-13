@@ -7,6 +7,11 @@ pub(super) enum Context {
 pub(super) fn has_plus_command(command: &str, text: &str) -> bool {
     command == "edit" && skip_initial_option(text).starts_with('+')
 }
+pub(super) fn is_shell_context(command: &str, force: bool, text: &str) -> bool {
+    command == "!"
+        || (command == "read" && force)
+        || (matches!(command, "write" | "read") && skip_initial_option(text).starts_with('!'))
+}
 fn skip_initial_option(text: &str) -> &str {
     if text.starts_with("++") {
         let end = text
@@ -30,10 +35,9 @@ pub(super) fn complete(
         text = text.slice(used..text.len());
         start += used;
     }
-    if (command == "read" && force)
-        || (matches!(command, "write" | "read") && text.as_str().starts_with('!'))
-    {
-        return Context::Completion(CommandLineCompletion::Unavailable);
+    let shell = is_shell_context(command, force, text.as_str());
+    if shell && command != "!" && !(command == "read" && force) {
+        skip_prefix(&mut text, &mut start, 1);
     }
     if command == "write" && text.as_str().starts_with('>') {
         let end = if text.as_str().starts_with(">>") {
@@ -115,6 +119,13 @@ pub(super) fn complete(
     }
     if in_quote {
         word = quoted_word.expect("open filename quote");
+    }
+    if shell {
+        return Context::Completion(CommandLineCompletion::ShellFiles {
+            start: start + word,
+            pattern: text.slice(word..text.len()),
+            executables: word == 0,
+        });
     }
     Context::Completion(CommandLineCompletion::Files {
         start: start + word,

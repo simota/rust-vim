@@ -1,3 +1,28 @@
+pub fn escape_completion_shell_filename(
+    value: &rv_engine::ByteText,
+    shell: &std::path::Path,
+) -> rv_engine::ByteText {
+    use std::os::unix::ffi::OsStrExt;
+    let bytes = value.to_bytes();
+    let mut escaped = Vec::with_capacity(bytes.len());
+    if bytes.starts_with(b"+") || bytes.starts_with(b">") || bytes == b"-" {
+        escaped.push(b'\\');
+    }
+    let csh = shell
+        .file_name()
+        .is_some_and(|name| name.as_bytes().windows(3).any(|w| w == b"csh"));
+    for byte in bytes {
+        if b" \t\n*?[{`$\\%#'\"|!<>();&".contains(&byte) {
+            escaped.push(b'\\');
+        }
+        if csh && byte == b'!' {
+            escaped.push(b'\\');
+        }
+        escaped.push(byte);
+    }
+    rv_engine::ByteText::from_bytes(&escaped)
+}
+
 pub fn escape_completion_filename(value: &rv_engine::ByteText) -> rv_engine::ByteText {
     let bytes = value.to_bytes();
     let mut escaped = Vec::with_capacity(bytes.len());

@@ -1,6 +1,6 @@
 use super::{EnvironmentExpansion, ExpansionControl, ExpansionShell, prepare_filename_pattern};
 use rv_core::{ByteText, IoError};
-use rv_engine::FilenameCompletionContext;
+use rv_engine::{FilenameCompletionContext, FilenameCompletionKind};
 use std::{
     ffi::OsString,
     os::unix::ffi::{OsStrExt, OsStringExt},
@@ -89,61 +89,12 @@ pub fn complete_filename_candidates_with_diagnostics(
             std::env::var_os(name)
         }
     })?;
-    let paths = match prepared {
-        EnvironmentExpansion::Internal(pattern) => super::glob::glob_paths_with_case_checked(
-            &pattern,
-            cwd,
-            context.wildignorecase,
-            &mut || deadline.check(),
-        )?,
-        EnvironmentExpansion::Shell(pattern) => {
-            match super::shell::expand_filename_candidates_for_ex(
-                &pattern,
-                cwd,
-                ExpansionShell {
-                    program: &context.shell,
-                    command_flag: &context.command_flag,
-                    xquote: &context.shell_xquote,
-                    xescape: &context.shell_xescape,
-                },
-                true,
-                false,
-                deadline.remaining()?,
-                false,
-            )? {
-                super::shell::ExpandedPaths::Paths(paths) => paths,
-                super::shell::ExpandedPaths::Skipped => Vec::new(),
-                super::shell::ExpandedPaths::Warned { warning, .. } => return Err(warning),
-            }
-        }
+    let (names, diagnostics) = if context.kind == FilenameCompletionKind::ShellCommand {
+        shell_names(prepared, cwd, context, &deadline)?
+    } else {
+        let paths = expand_prepared(prepared, cwd, context, &deadline)?;
+        collect_names(paths, cwd, context, &deadline, None)?
     };
-    let mut ignore_patterns = Vec::new();
-    let mut setting = context.wildignore.as_bytes();
-    while !setting.is_empty() {
-        deadline.check()?;
-        let part = option_part(&mut setting, b",", 99);
-        ignore_patterns.push(part);
-    }
-    let mut ignore_patterns = super::completion_ignore::IgnorePatterns::new(ignore_patterns);
-    let mut names = Vec::with_capacity(paths.len());
-    let mut diagnostics = Vec::new();
-    for path in paths {
-        deadline.check()?;
-        let mut bytes = path.as_os_str().as_bytes().to_vec();
-        if cwd.join(&path).is_dir() && !bytes.ends_with(b"/") {
-            bytes.push(b'/');
-        }
-        let full = super::filename::absolute_filename(&path, cwd);
-        let ignored =
-            ignore_patterns.matches(&full, &bytes, &mut diagnostics, &mut || deadline.check())?;
-        if !ignored {
-            names.push(bytes);
-        }
-    }
-    names.sort_by_cached_key(|name| super::glob::native_path_sort_key(name));
-    names.dedup();
-    // #TODO(agent): UNVERIFIED active source/argument/oldfile variables, non-scalar/control-byte regexp patterns and remaining context-specific quote policies.
-    names.sort_by_key(|name| matches_suffix(name, context.suffixes.as_bytes()));
     deadline.check()?;
     let candidates = names
         .into_iter()
@@ -156,8 +107,15 @@ pub fn complete_filename_candidates_with_diagnostics(
             {
                 name = relative.as_os_str().as_bytes().to_vec();
             }
-            let mut quoted =
-                rv_ex::escape_completion_filename(&ByteText::from_bytes(&name)).to_bytes();
+            let mut quoted = if context.kind == FilenameCompletionKind::Files {
+                rv_ex::escape_completion_filename(&ByteText::from_bytes(&name))
+            } else {
+                rv_ex::escape_completion_shell_filename(
+                    &ByteText::from_bytes(&name),
+                    &context.shell,
+                )
+            }
+            .to_bytes();
             if escaped_tilde && quoted.starts_with(b"~") {
                 quoted.insert(0, b'\\');
             }
@@ -211,4 +169,170 @@ fn option_part(setting: &mut &[u8], separators: &[u8], limit: usize) -> Vec<u8> 
         *setting = &setting[1..];
     }
     part
+}
+
+fn expand_prepared(
+    prepared: EnvironmentExpansion,
+    cwd: &Path,
+    context: &FilenameCompletionContext,
+    deadline: &super::process::ExpansionDeadline<'_>,
+) -> Result<Vec<PathBuf>, IoError> {
+    Ok(match prepared {
+        EnvironmentExpansion::Internal(pattern) => super::glob::glob_paths_with_case_checked(
+            &pattern,
+            cwd,
+            context.wildignorecase,
+            &mut || deadline.check(),
+        )?,
+        EnvironmentExpansion::Shell(pattern) => {
+            match super::shell::expand_filename_candidates_for_ex(
+                &pattern,
+                cwd,
+                ExpansionShell {
+                    program: &context.shell,
+                    command_flag: &context.command_flag,
+                    xquote: &context.shell_xquote,
+                    xescape: &context.shell_xescape,
+                },
+                true,
+                false,
+                deadline.remaining()?,
+                false,
+            )? {
+                super::shell::ExpandedPaths::Paths(paths) => paths,
+                super::shell::ExpandedPaths::Skipped => Vec::new(),
+                super::shell::ExpandedPaths::Warned { warning, .. } => return Err(warning),
+            }
+        }
+    })
+}
+fn collect_names(
+    paths: Vec<PathBuf>,
+    cwd: &Path,
+    context: &FilenameCompletionContext,
+    deadline: &super::process::ExpansionDeadline<'_>,
+    executables: Option<bool>,
+) -> Result<(Vec<Vec<u8>>, Vec<String>), IoError> {
+    let mut ignore_patterns = Vec::new();
+    let mut setting = context.wildignore.as_bytes();
+    while !setting.is_empty() {
+        deadline.check()?;
+        let part = option_part(&mut setting, b",", 99);
+        ignore_patterns.push(part);
+    }
+    let mut ignore_patterns = super::completion_ignore::IgnorePatterns::new(ignore_patterns);
+    let mut names = Vec::with_capacity(paths.len());
+    let mut diagnostics = Vec::new();
+    for path in paths {
+        deadline.check()?;
+        if let Some(directories) = executables {
+            let full = cwd.join(&path);
+            if full.is_dir() {
+                if !directories {
+                    continue;
+                }
+            } else {
+                if !path.as_os_str().as_bytes().contains(&b'/') || !full.is_file() {
+                    continue;
+                }
+                let Ok(c_path) = std::ffi::CString::new(full.as_os_str().as_bytes()) else {
+                    continue;
+                };
+                if unsafe { libc::access(c_path.as_ptr(), libc::X_OK) } != 0 {
+                    continue;
+                }
+            }
+        }
+        let mut bytes = path.as_os_str().as_bytes().to_vec();
+        if cwd.join(&path).is_dir() && !bytes.ends_with(b"/") {
+            bytes.push(b'/');
+        }
+        let full = super::filename::absolute_filename(&path, cwd);
+        let ignored =
+            ignore_patterns.matches(&full, &bytes, &mut diagnostics, &mut || deadline.check())?;
+        if !ignored {
+            names.push(bytes);
+        }
+    }
+    names.sort_by_cached_key(|name| super::glob::native_path_sort_key(name));
+    names.dedup();
+    // #TODO(agent): UNVERIFIED active source/argument/oldfile variables, non-scalar/control-byte regexp patterns and remaining context-specific quote policies.
+    names.sort_by_key(|name| matches_suffix(name, context.suffixes.as_bytes()));
+    Ok((names, diagnostics))
+}
+fn shell_names(
+    prepared: EnvironmentExpansion,
+    cwd: &Path,
+    context: &FilenameCompletionContext,
+    deadline: &super::process::ExpansionDeadline<'_>,
+) -> Result<(Vec<Vec<u8>>, Vec<String>), IoError> {
+    let (pattern, shell) = match prepared {
+        EnvironmentExpansion::Internal(p) => (p, false),
+        EnvironmentExpansion::Shell(p) => (p, true),
+    };
+    let bytes = pattern.as_os_str().as_bytes();
+    let inherited;
+    let search = if bytes.starts_with(b"./") || bytes.starts_with(b"../") {
+        b".".as_slice()
+    } else if pattern.is_absolute() {
+        b"".as_slice()
+    } else {
+        inherited = context
+            .search_path
+            .clone()
+            .or_else(|| std::env::var_os("PATH"))
+            .unwrap_or_default();
+        inherited.as_bytes()
+    };
+    let mut segments: Vec<_> = search.split(|b| *b == b':').collect();
+    if !search.ends_with(b":") && !search.is_empty() {
+        segments.push(b"");
+    }
+    let mut did_current = false;
+    let mut names = Vec::new();
+    let mut diagnostics = Vec::new();
+    let mut found = std::collections::HashSet::new();
+    for (index, segment) in segments.iter().enumerate() {
+        deadline.check()?;
+        let directories = if segment.is_empty() && index + 1 == segments.len() {
+            if did_current {
+                break;
+            }
+            did_current = true;
+            true
+        } else if segment.is_empty() || *segment == b"." {
+            did_current = true;
+            true
+        } else {
+            false
+        };
+        let mut prefix = segment.to_vec();
+        if !prefix.is_empty() && !prefix.ends_with(b"/") {
+            prefix.push(b'/');
+        }
+        let mut full_pattern = prefix.clone();
+        full_pattern.extend_from_slice(bytes);
+        let full_pattern = PathBuf::from(OsString::from_vec(full_pattern));
+        let prepared = if shell {
+            EnvironmentExpansion::Shell(full_pattern)
+        } else {
+            EnvironmentExpansion::Internal(full_pattern)
+        };
+        let paths = expand_prepared(prepared, cwd, context, deadline)?;
+        let (part, messages) = collect_names(paths, cwd, context, deadline, Some(directories))?;
+        diagnostics.extend(messages);
+        for name in part {
+            if let Some(name) = name
+                .strip_prefix(prefix.as_slice())
+                .filter(|n| !n.is_empty())
+            {
+                let name = name.to_vec();
+                if found.insert(name.clone()) {
+                    names.push(name);
+                }
+            }
+        }
+    }
+    // #TODO(agent): UNVERIFIED additional PATH limits, permission races and inherited environment intersections.
+    Ok((names, diagnostics))
 }

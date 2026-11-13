@@ -2159,3 +2159,10 @@ NormalとBigでoption候補数/順序が異なる実測を得たため、Docker/
 - 決定: editの未完+wordは既存Ex補完ループへ元ByteTextのoffsetで戻す。内部ContextにCommand(offset)/Completionを用い、publicなEngine結果型やI/Oは増やさない。通常file commandはgeneric terminatorを先に処理し、+commandがある場合だけ順序を変える。
 - 根拠: 固定Vim8.2 Bigのskip_cmd_argはbackslashと次の文字を飛ばし、9..13/spaceで+wordを終える。EX_CMDARGはMVPのfile commandではeditだけに付く。getcompletionのcmdlineは単回、物理Tabのset_cmd_contextはループするため、outer API108の空候補だけから対話期待を作れない。明示inner45候補/offsetと実入力14全fieldが一致した。引用space後のliteral Tabを次Tabのfile境界として扱い、+word内quoteやbarを先に打ち切らない。
 - 見直す条件: 他のEX_CMDARG command、未実装producerやさらに入れ子の文脈、raw/control/入力源交差で追加契約が判明した場合。outer108全件のMain一致とは主張せず、親項目とM3-M5の未達を維持する。証跡/tmp/rust-vim-plus-completion-bbac2b3。全回帰/受入監査は別途必要であり、新規人待ちや意図的差異は追加しない。
+
+
+### shell補完のPATH順と既存pendingの共有
+
+- 決定: ShellFilesの純粋descriptorを既存のFilenameCompletionContext/Effectへ接続し、Files/ShellCommand/ShellArgumentの型付きkindでRootの候補生成と引用を切り替える。独立したshell補完pendingや取消IDは作らず、既存command/cursor/ID照合とdiagnostics付き候補を共有する。
+- 根拠: 固定Native408×2候補/診断では、各PATH directoryの候補順とsuffix処理が全体sortと異なり、明示.と空要素/空PATHもlocal実行fileの扱いが違った。Native単独20入力に診断4を加え、先行ignoreが後続構文診断を抑制する順序も確認した。候補816結果と実Renderer24画面/後続3stepが一致し、query例外を物理候補消失とは扱わない。
+- 見直す条件: 追加PATH長/permission race、環境・raw/control/引用の全入力交差で契約の追加が必要になった場合。既存同様にRootがI/Oと期限/取消を所有する。実Main/Native24と旧全回帰・全標準check/最終監査が済むまで受入とはしない。全shell補完/一般wildmode・補完親/M3-M5/clone全CI/性能/fuzzは未達を保持。証跡/tmp/rust-vim-shell-completion-ed700fd。

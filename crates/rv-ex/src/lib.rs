@@ -13,7 +13,7 @@ mod range;
 pub use range::{ResolvedRange, resolve_range, resolve_range_with_current};
 mod executor;
 mod filename;
-pub use filename::escape_completion_filename;
+pub use filename::{escape_completion_filename, escape_completion_shell_filename};
 mod filename_completion;
 pub use filename_completion::expand_completion_filename_pattern;
 mod global;

@@ -2,7 +2,9 @@
 
 ## 現在
 
-editの+command内補完の固定範囲を実装・検証済み（直前基点bbac2b3）。元ByteTextのoffsetを既存Exループへ返し、+wordをgeneric bar/commentより先に解析、literal Tabからfile候補への移行を接続した。固定Native inner45条件の全候補byte/置換位置と、新14Main/Native実端末の全7fieldが一致（unique14）。outer/inner API108組は参照であり、全108Main一致とはしない。gates-plusは全2243Rust/failed0/ignored0・標準8command全成功、実8runtime更新済み。最新回帰1910005は全10group terminal0、413状態/528端末（511画面対+実childTTY/save17）・保護24/marker7/query1122/追加9が成功。最終監査36728/errors=[]で全source/runtime/固定Native/helper/4378fixtureのbyte/mode、全fieldとNative原参照、恒久45/14/532/61/303の出所とGit guardを確認。新14をCIへ接続し未実行marker除去、Python AST不変・CI1行追加のみでRust/runtime変更なし。全比較process終了済み、active hooksなし、config/identity/signingはbaseline不変。shell PATH等の未実装producer、さらに入れ子の文脈、raw/non-scalar設定/残るquote/全入力交差・補完親/M3-M5/最新clone全CI/性能/fuzzは未達。全goal active/PARTIAL、新規人待ち/判断見直し依頼なし。次は残る補完文脈をNativeで確認する。証跡/tmp/rust-vim-plus-completion-bbac2b3。
+shell command補完のPATH候補・引数文脈・引用/診断の固定範囲を実装・検証済み（直前基点ed700fd）。ShellFilesとFiles/ShellCommand/ShellArgumentのkindを既存非同期要求へ接続し、同じID/command/cursor/取消/遅着/queued inputを使う。RootはPATH順・各directory内sort/ignore/suffix、実行可能fileと現在dir・明示.と空要素の違い、prefix除去/最初のbasename保持を接続し、shell用引用を適用。Native408×2の全816候補/診断結果（診断6保持）とMain/Native24全7fieldが一致、24はunique24。gates-shellは2246Rust/failed0/ignored0・標準8commandすべて成功、実8runtimeを更新済み。最新回帰1976975は全11group terminal0、413状態/552端末（535画面対+実childTTY/save17）・保護24/marker7/query1122/追加9が成功。最終監査37203/errors=[]で全source/runtime/固定Native/helper/4378fixture原byte/mode・全field/Native原参照、恒久408×2/24/45/14/532/61/303の出所とGit guardを確認した。新24をCIへ接続し未実行marker除去、Python AST不変・CI1行追加のみでRust/runtime変更なし。全比較process終了済み、active hooksなし、config/identity/signingはbaseline不変。追加PATH長制限/permission race・未知environment/raw/control/quote/全入力交差、他producer/文脈/一般wildmode・補完親/M3-M5/最新clone全CI/性能/fuzzは未達。全goal active/PARTIAL、新規人待ち/判断見直し依頼なし。次は残る補完文脈をNativeで確認する。証跡/tmp/rust-vim-shell-completion-ed700fd。
+
+直近の受入済み基点：editの+command内補完の固定範囲を実装・検証済み（直前基点bbac2b3）。元ByteTextのoffsetを既存Exループへ返し、+wordをgeneric bar/commentより先に解析、literal Tabからfile候補への移行を接続した。固定Native inner45条件の全候補byte/置換位置と、新14Main/Native実端末の全7fieldが一致（unique14）。outer/inner API108組は参照であり、全108Main一致とはしない。gates-plusは全2243Rust/failed0/ignored0・標準8command全成功、実8runtime更新済み。最新回帰1910005は全10group terminal0、413状態/528端末（511画面対+実childTTY/save17）・保護24/marker7/query1122/追加9が成功。最終監査36728/errors=[]で全source/runtime/固定Native/helper/4378fixtureのbyte/mode、全fieldとNative原参照、恒久45/14/532/61/303の出所とGit guardを確認。新14をCIへ接続し未実行marker除去、Python AST不変・CI1行追加のみでRust/runtime変更なし。全比較process終了済み、active hooksなし、config/identity/signingはbaseline不変。shell PATH等の未実装producer、さらに入れ子の文脈、raw/non-scalar設定/残るquote/全入力交差・補完親/M3-M5/最新clone全CI/性能/fuzzは未達。全goal active/PARTIAL、新規人待ち/判断見直し依頼なし。次は残る補完文脈をNativeで確認する。証跡/tmp/rust-vim-plus-completion-bbac2b3。
 
 直近の受入済み基点：isfname/isfの設定と補完語頭の固定範囲を実装・検証済み（受入commitbbac2b3、直前基点0222250）。Global設定364（例外66保持）を直接値61の全文字分類とset303へ固定し、元520を保持した全532候補条件が一致。元ByteTextのNative文字単位でisfname/wildcard skip・backtick/++option境界を接続し、要求後の設定変更でもspanを保持する。垂直Tabの4following差をNative/API/Main実入力で再現し、空白判定を9..13+spaceへ修正した。gates-controlは全2241Rust/failed0/ignored0・標準8commandすべて成功、実8runtime更新済み。最新回帰1851166は全9group exit0、413状態/514端末（497画面対+実childTTY/save17）・保護24/marker7/query1122/追加9が全成功。新18はunique18、Native-only原12+6の入力/全7field不変で一致し、前の全508とred6の4差も保存。最終監査36274/errors=[]でsource/runtime/Native/helper/fixture原byte/mode・全field・永久532/61/303の出所とGit guardを確認した。新18をCIへ接続し未実行marker除去、Python AST不変・CI実行行追加だけでRust/runtime変更なし。全比較process終了、active hooksなし、Git config/identity/signingはbaseline不変。raw/non-scalar設定文法、+command内補完/残るquote/全入力交差と補完親/M3-M5/最新clone全CI/性能/fuzzは未達。全goal active/PARTIAL、新規人待ち/判断見直し依頼なし。次は残る補完文脈をNativeで確認する。証跡/tmp/rust-vim-filename-context-0222250。
 
@@ -7479,3 +7481,79 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - audit-preci36721/errors=[]、CI接続後audit-acceptance36728/errors=[]。全source/実8runtime/固定Big Native current+copy・helper原本/copy・4378fixture原byte/mode、全state/全端末field/独立source/save/exit/TTY、永久45候補byte/元offset・14全画面と532/61/303の出所を照合した。前の受入結果を最新runtimeの成功へ代用していない。
 - 全比較終了後だけ新script未実行markerを除去しCIへ1行追加。Python AST不変・正確な2file変換を元SHAと照合し、Rust/runtimeに変更なし。bash -nとdiff check成功。Git config/hooks全file SHA/mode/fileset・既存identity・hooksPath/signing未設定・active hooksなしをbaselineと照合済み。
 - checklistは検証済み+commandの固定範囲だけ追加。shell PATH等のproducer、さらに入れ子/quote/全入力交差と補完親/M3-M5/最新clone全CI/性能/fuzzは未達を保持し、Conventional Commitを作成する。全goal active/PARTIAL、新規人待ち/外部送信なし。
+
+
+### shell command補完のNative参照（基点ed700fd）
+
+- 前turnで+command補完をed700fdへ受入commit、2243Rust/標準8gate/413状態528端末/監査36728・clean treeとGit guard不変を確認済み。次のM3補完残件は:!/:r !/:r!/:w !のshell command文脈を選択した。現Ex files.rsはread forceやwrite/read先頭!でUnavailableを返し、Root producerは通常file候補だけでPATH順序を持たない。pure context→独立pending→Root lease/controlled I/Oという境界はそのまま使う。
+- /tmp/rust-vim-shell-completion-ed700fdへ全source/実8runtime/固定Big Native、helper/予測とraw名・実行権限・link付きfixture24entryを開始前copy/SHA/mode固定した。1928393/worker.pyをterminal0/OS消滅まで回収し、固定PATH6種類×4context×prefix16とignore/argument追加の408条件をunfiltered/filteredの2modeで採取。診断6（E944×3/E220×3）を原結果へ保持した。
+- before-inputへ別固定後1928801でNative-only実入力20条件をterminal0/OS消滅まで採取。物理2Tab/ESC+CtrlLの全3step・全画面/cursor・独立source/save/exit0/TTY復元を保持。Main状態/PTY対は今回0であり、参照408/20を受入528へ加算しない。製品source/runtimeの変更やrebuildは0。
+- 候補はPATH各directory内のNative順で集め、basenameの最初だけ保持する。filteredのsuffix partitionもdirectoryごとで、全体sortとは違う。明示.はlocal実行fileとdirを含み、空要素/空PATHのfallbackはdirだけ、relative PATHも有効。shell引数はfile候補、bar後はfile語頭へ進むがsemicolonをEx separatorへ読み替えない。物理!/$/backtick/backslashにshell用引用が付き、通常fnameescapeと異なる。query例外を対話候補消失の根拠にはしない。
+- audit-native14873/errors=[]で2snapshotのsource/実8runtime/Native current+copy、helper原本/copy・fixture原byte/lstat mode/link、408×2の全候補byte/診断、20全step/source/save/exit/TTYとunique20を確認。plan.jsonとimplementation-plan.jsonへ調査境界、型付きkind/既存pending再利用・PATH順/現在directory/引用・先行red→全gate/新旧回帰→CI/guard/commitの順を記録した。
+- 次は全408×2をNative期待不変のproducer先行redへ固定し、pure Ex context/spanと20物理参照の失敗testを追加する。shellの未知PATH/permission/diagn断/raw/control/quote/全入力交差、ほかのproducer/一般wildmode・M3親/M4-M5/最新clone全CI/性能/fuzzは未達。全goal active/PARTIAL、HEADed700fd、今回の製品実装は未着手・新規人待ち/外部送信なし。
+
+
+### shell補完の先行失敗とkind/PATH producer実装（未受入）
+
+- 採取408×2候補byte/診断・fixture24entryを恒久JSONへ固定し、要求発行の先行testは全408 missingで失敗した。FilesとShellFilesを分け、FilenameCompletionKindのFiles/ShellCommand/ShellArgumentとoptional所有search_pathを既存contextへ追加。ID/command/cursor/取消/遅着/queued inputは同じpending経路を使用する。Exはshell bar/quoteをgeneric separatorへ先に渡さず、元ByteTextの語頭を共有する。
+- request-contextの407番だけの失敗は、literal Tabを通常キーとして注入し途中の補完要求をtestが落としていたsetup差だった。CtrlVで同じTab byteを引用してから最後のtriggerを送る形へ訂正し、原入力/Native期待を保持。producer-redは581差を再現し、RootのPATH順・制御付きglob・X_OK/dir選別・directory内ignore/suffix・prefix除去/最初のbasename保持を実装後、producer-green1で全816候補byte/診断が一致した。通常fileとshell引数は既存処理を共有する。追加PATH制限/permission race/未知environment交差はUNVERIFIEDに保持。
+- shell用引用に<>();&を追加し、csh tail内contains判定/追加!引用も固定Native関数と一致。Native物理20のpost/全following24行/cursorを恒久fixtureへ固定し、実Ex/Renderer/Root詳細producerを通すtestを追加。screens-firstはmut Editor helperへimmutableを渡してcompile失敗、読取確認後callsite5箇所を訂正し、screens-secondで20全画面/全3step/body不変が一致した。Native期待は変更せず、実Main/Native PTY成功へ水増ししない。
+- Engine+Ex全1403、Root関連13（新3含む）が全成功/failed0/ignored0。workspace/all-targets/all-features clippy -D warnings成功、fmt実行済み。session49647/64325/15656は全terminal0回収、実装中のNative/comparisonは0。Root testがdebug Mainをbuildするため、実8runtime全体が基点ed700fdのままとは主張しない。
+- 記録用Python初回はreport式の余分な閉じ括弧で構文失敗し、docs/reportは未作成だった。読取確認後に記録を訂正した。製品/テストの成功とは混同しない。次はshell診断の実入力参照、永久PTY script、標準8gate/全runtime build、新20以上と旧413状態528端末の全回帰・監査/CI/guard/commit。HEADed700fd・製品変更未commit、全goal active/PARTIAL、新規人待ちなし。全shell補完/他producer/一般wildmode・M3親/M4-M5/最新clone全CI/性能/fuzzは未達。
+
+
+### shell診断4の追加と24画面成功・全gate開始
+
+- before-diagnosticへ未commit source/実8runtime/固定Nativeとhelper/予測をcopy/SHA/mode固定し、1952119/diagnostic-worker.pyでNative-only4をterminal0/OS消滅まで採取した。E944/E220、先行all-before-range、range-before-allを2Tab/ESC+CtrlLの全3stepで保持し、全source/save/exit0/TTY復元成功。diagnostic-audit4208/errors=[]でsnapshot/helper current+copyと元4入力を照合した。実装中に実行物のuniformな最新buildとは主張していない。
+- 恒久画面fixtureは元20を完全なprefixに保ち、診断4を追記した全24へ拡張。Root testはpreludeも実Exへ流し、screens24-firstで全post/全following24行/cursor/body不変が一致した。元408×2候補/診断は変更せず、Native-only24やRenderer24をMain/Native実PTY24へ水増ししない。
+- scripts/pty-shell-completion.pyを作成し、fixture原byte/lstat mode/linkと全24入力を恒久JSONから読み、各childへ同じ所有PATHを与える。固定Bigを絶対pathで起動、全7field・独立source/save/exit/TTY・250ms pump/10秒deadlineを維持。未実行markerは残し、CI接続は未実施。syntax確認済み。
+- gates-shellをdetach1952897で開始しOS liveを確認。予測2246Rust（新3）/標準8command、helper/予測を開始前copy/SHA/mode固定。fmt/clippy成功、全testを同PIDで実行中。regression-shellへ旧4378file fixtureを原SHA/mode照合して退避し、実行用helper24と全413状態552端末予測（新24+旧528、535画面対+実childTTY/save17）を準備した。全回帰はまだ開始していない。
+- docs/design/decisionsへ型付きkind・同じpending/取消・Root所有PATH/期限とdirectory内処理・shell引用・query/対話診断の契約を記録。受入監査は旧413/528の全検査を保持し、新24の原Native全fieldと816候補出所を追加するscriptを準備した。次turnは同1952897/statusを終端まで追跡し、全8runtimeの最新build成功後にbefore-regression-shellを固定して全11groupを直列起動する。全goal active/PARTIAL、HEADed700fd・未commit、新規人待ちなし。
+
+
+### shell補完2246/全8gateとMain/Native24成功（全回帰中）
+
+- 同1952897/gates-shellはterminal0、全2246Rust/failed0/ignored0・標準8command全exit0、OS process消滅まで回収した。非docs全source SHAがgate-sourceと不変を確認し、実8runtimeを全build済み。before-regression-shellへ全source/実8runtime/固定Big Nativeをcopy/SHA/mode固定、regression-shell/runtime.jsonへ実8SHA/modeを保存した。
+- helper24と原4378fixture/予測を固定し、全11groupをdetach1976975/serial.pyで直列起動。OS liveを確認して追跡し、shell24が全exit0で終了した。unique24、原Native20+診断4の入力と全7field不変、両側の独立source/save/exit0/TTY復元が成功。shell24-stage-audit2382/errors=[]で原Native全fieldと全非docs source/実8runtime/固定NativeのSHA/mode不変も確認した。
+- 現statusはrunning/current plus14/results shell24=0、同1976975/state Ss。旧全413状態528端末がまだ終わっていないため全552成功とはしない。source/helper/observer編集とrebuildを停止し、同PID/statusを全11group終端まで追跡する。全回帰/最終監査/CI接続/marker除去/受入commitは未達、全goal active/PARTIAL、HEADed700fd・未commit、新規人待ちなし。
+
+
+- 同1976975/serial.pyのOS liveを追跡し、plus14/context18が全exit0。statusはrunning/current new、results shell24/plus14/context18全0。原Native14と原context12+6の入力/全7fieldを読取照合352項目/errors=[]で確認した。最新2246runtimeでの既存32端末を回収し、旧受入成功を代用していない。前turnは2246/全8gateとshell24成功、今回は既存32完了の進捗とverified wait。同PIDで残るnew/old-a/old-b/cli/term/addition/mapping38/filename33を追跡し、source/helper/observer/runtime固定・rebuild停止を維持。全413/552受入・監査/CI/commitは未達、全goal active/PARTIAL、HEADed700fd・未commit、新規人待ちなし。
+
+
+- 同1976975/serial.pyをOS liveで追跡し、new群のraw-ui56/byte-original31/byte-portable31/option-original20/option-portable20が全exit0。最新2246runtimeでraw56端末と原byte/optionの102状態を回収した。statusはrunning/current new、results shell24/plus14/context18全0。今回new先行5componentの完了証跡とverified wait。残るnew後半/old-a/old-b/cli/term/addition/mapping38/filename33を同PIDで追跡し、source/helper/observer/runtime固定・rebuild停止を維持する。全413/552受入・監査/CI/commitは未達、全goal active/PARTIAL、HEADed700fd・未commit、新規人待ちなし。
+
+
+- 同1976975/serial.pyをOS liveで追跡し、new全12componentがexit0で完了した。raw56/byte31×2/option20×2/UI16/command24×2/fixed-shell9/UI32/実childTTY shell17/ACK16を最新2246runtimeで全回収。全非docs source/実8runtime/固定NativeのSHA/modeも読取再照合で不変。statusはrunning/current old-a、results shell24/plus14/context18/new全0。今回new終端の進捗とverified wait。同PIDで残るold-a/old-b/cli/term/addition/mapping38/filename33を追跡し、source/helper/observer/runtime固定・rebuild停止を維持する。全413/552受入・監査/CI/commitは未達、全goal active/PARTIAL、HEADed700fd・未commit、新規人待ちなし。
+
+
+- 同1976975/serial.pyのOS liveを追跡し、old-aのquoted-original15/quoted-portable15/UI8/old-extra18/old-position2が全exit0。最新2246runtimeで引用30状態と28端末条件を回収した。statusはrunning/current old-a、results shell24/plus14/context18/new全0。conversionは未終端であり、old-a全成功とはしない。今回old-a先行5componentの完了証跡とverified wait。同PIDで残るconversion/old-b/cli/term/addition/mapping38/filename33を追跡し、source/helper/observer/runtime固定・rebuild停止を維持。全413/552受入・監査/CI/commitは未達、全goal active/PARTIAL、HEADed700fd・未commit、新規人待ちなし。
+
+
+- 同1976975/serial.pyをOS liveで追跡し、old-a全6componentがexit0で終了。quoted15×2/UI8、追加UI18/位置2、変換原・可搬30×2/UI18を最新2246runtimeで全回収。statusはrunning/current old-b、results shell24/plus14/context18/new/old-a全0。今回old-a終端の進捗とverified wait。同PIDで残るold-b/cli/term/addition/mapping38/filename33を追跡し、source/helper/observer/runtime固定・rebuild停止を維持する。全413/552受入・監査/CI/commitは未達、全goal active/PARTIAL、HEADed700fd・未commit、新規人待ちなし。
+
+
+- 同1976975/serial.pyと1984309/old-b.py・1984310/primary.pyのOS liveを追跡し、old-bのprimaryがexit0で終了。primary-exits.jsonのoriginal29/portable29/ui27全0を回収、最新2246runtimeで保存失敗58状態/27端末が成功。statusはrunning/current old-b、results shell24/plus14/context18/new/old-a全0。残るregression（保存15×2/range81/marker7）とcli/term/addition/mapping38/filename33を同PIDで追跡する。今回primary終端の進捗とverified wait、source/helper/observer/runtime固定・rebuild停止を維持。全413/552受入・監査/CI/commitは未達、全goal active/PARTIAL、HEADed700fd・未commit、新規人待ちなし。
+
+
+- 同1976975/serial.pyと1985233/regression/suite.pyのOS liveを追跡し、old-bのprimary/regressionが全exit0で終了した。保存失敗29×2/UI27に加え保存PTY15×2/range81/marker7を最新2246runtimeで回収。statusはrunning/current cli、results shell24/plus14/context18/new/old-a/old-b全0。今回old-b終端の進捗とverified wait。残るcli/term/addition/mapping38/filename33を同PIDで追跡し、source/helper/observer/runtime固定・rebuild停止を維持する。全413/552受入・監査/CI/commitは未達、全goal active/PARTIAL、HEADed700fd・未commit、新規人待ちなし。
+
+
+- 同1976975/serial.py、1986490/cli.py、1986491/pty-command-arrow-history.pyのOS liveを追跡し、cliのhistory36がexit0で終了。最新2246runtimeで履歴36端末を回収した。statusはrunning/current cli、results shell24/plus14/context18/new/old-a/old-b全0。wrap30/resize7/scroll7と後続term/addition/mapping38/filename33は未終端。今回history36完了の進捗とverified wait。同PIDで残りを追跡し、source/helper/observer/runtime固定・rebuild停止を維持する。全413/552受入・監査/CI/commitは未達、全goal active/PARTIAL、HEADed700fd・未commit、新規人待ちなし。
+
+
+- 同1976975/serial.pyをOS liveで追跡し、cliのhistory36/wrap30/resize7/scroll7全4componentがexit0で終了。最新2246runtimeで履歴/折返し/resize/scrollの全80端末条件を回収した。statusはrunning/current term、results shell24/plus14/context18/new/old-a/old-b/cli全0。今回cli終端の進捗とverified wait。残るterm/addition/mapping38/filename33を同PIDで追跡し、source/helper/observer/runtime固定・rebuild停止を維持する。全413/552受入・監査/CI/commitは未達、全goal active/PARTIAL、HEADed700fd・未commit、新規人待ちなし。
+
+
+- 同1976975/serial.pyのOS liveを追跡し、term-state15/term-ui36/query1122/extra-query9全4componentがexit0で終了。最新2246runtimeで全termcode状態/端末/照会を回収した。statusはrunning/current addition、results shell24/plus14/context18/new/old-a/old-b/cli/termの全8groupが0。今回term終端の進捗とverified wait。残るaddition/mapping38/filename33を同PIDで追跡し、source/helper/observer/runtime固定・rebuild停止を維持する。全413/552受入・監査/CI/commitは未達、全goal active/PARTIAL、HEADed700fd・未commit、新規人待ちなし。
+
+
+- 同1976975/serial.pyと1991846/addition.py・1991847/pty-literal-protocol.pyのOS liveを追跡し、additionのliteral32/wildchar28/input34全3componentがexit0で終了。最新2246runtimeで入力由来34状態と数値引用32/補完キー28端末を回収。statusはrunning/current mapping38、results shell24/plus14/context18/new/old-a/old-b/cli/term/additionの全9groupが0。今回addition終端の進捗とverified wait。残るmapping38/filename33を同PIDで追跡し、source/helper/observer/runtime固定・rebuild停止を維持する。全413/552受入・監査/CI/commitは未達、全goal active/PARTIAL、HEADed700fd・未commit、新規人待ちなし。
+
+
+### shell補完の全回帰・受入監査とCI接続
+
+- 同1976975はmapping38/filename33もexit0、全11group terminal0となり、OS processと比較子process消滅を確認。最新2246runtimeで413状態/552端末（535画面対+実childTTY/save17）・保護24/marker7/query1122/追加9を回収。Native単独408×2/20+診断4やRenderer24、失敗redを追加unique成功へ水増しせず、元入力・全field・Native原参照は保持した。
+- audit-preci37196/errors=[]、CI接続後audit-acceptance37203/errors=[]。全source/実8runtime/固定Big Native current+copy、helper原本/copy、旧4378file fixtureの原SHA/modeとshell24entryの原byte/lstat mode/link、全state/端末field/独立source/save/exit/TTY、新24の原Native全fieldと恒久408×2候補/診断・24画面、既存45/14/532/61/303の出所を照合した。全11group成功だけを最終全回帰として使用した。
+- 全比較終了後だけ新script未実行markerを除去しCIへ1行追加。Python ASTは成功版と不変、正確な2file変換を元SHAと比較し、Rust/runtime変更なし。bash -n/diff check成功。Git config/hooks全file SHA/mode/fileset・既存identity・hooksPath/signing未設定・active hooksなしをbaselineと照合した。
+- checklistは検証済みshell補完の固定範囲だけ追加。追加PATH長/permission race/未知environmentとraw/control/quote/全入力交差・他producer/文脈/一般wildmode、補完親/M3-M5/最新clone全CI/性能/fuzzを未達に保持し、Conventional Commitを作成する。全goal active/PARTIAL、新規人待ち/外部送信なし。

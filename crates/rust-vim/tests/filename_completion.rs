@@ -9,6 +9,8 @@ use std::{
 };
 fn context() -> FilenameCompletionContext {
     FilenameCompletionContext {
+        kind: rv_engine::FilenameCompletionKind::Files,
+        search_path: None,
         current_file: None,
         alternate_file: None,
         shell: "/bin/sh".into(),

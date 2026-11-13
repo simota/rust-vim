@@ -73,6 +73,8 @@ fn native_leading_variables_and_modifiers_preserve_original_candidate_bytes() {
             None
         };
         let context = FilenameCompletionContext {
+            kind: rv_engine::FilenameCompletionKind::Files,
+            search_path: None,
             current_file: None,
             alternate_file: None,
             shell: "/bin/sh".into(),
@@ -140,6 +142,8 @@ fn native_home_forms_and_escaped_tilde_keep_their_command_line_meaning() {
         }
     };
     let mut context = FilenameCompletionContext {
+        kind: rv_engine::FilenameCompletionKind::Files,
+        search_path: None,
         current_file: None,
         alternate_file: None,
         shell: "/bin/sh".into(),
