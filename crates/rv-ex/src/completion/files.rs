@@ -120,6 +120,20 @@ pub(super) fn complete(
     if in_quote {
         word = quoted_word.expect("open filename quote");
     }
+    let pattern = text.slice(word..text.len());
+    let bytes = pattern.to_bytes();
+    // Vim's default isident table is tested byte by byte after the dollar.
+    // #TODO(agent): UNVERIFIED configurable isident and additional raw/control identifier intersections.
+    if bytes.first() == Some(&b'$')
+        && bytes[1..]
+            .iter()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(*b, b'_' | 0xb5 | 192..=255))
+    {
+        return Context::Completion(CommandLineCompletion::EnvironmentNames {
+            start: start + word + 1,
+            pattern: pattern.slice(1..pattern.len()),
+        });
+    }
     if shell {
         return Context::Completion(CommandLineCompletion::ShellFiles {
             start: start + word,

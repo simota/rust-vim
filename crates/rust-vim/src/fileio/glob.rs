@@ -1,6 +1,6 @@
 use std::{ffi::OsStr, os::unix::ffi::OsStrExt};
 
-fn symbols(value: &OsStr) -> Vec<u32> {
+pub(super) fn symbols(value: &OsStr) -> Vec<u32> {
     let text = rv_core::ByteText::from_bytes(value.as_bytes());
     let mut result = Vec::new();
     let mut at = 0;

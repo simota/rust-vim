@@ -1,0 +1,33 @@
+{
+  "$RVCOMP_LITERAL": {
+    "mode": 33204,
+    "directory": false,
+    "data": [
+      108,
+      105,
+      116,
+      101,
+      114,
+      97,
+      108,
+      10
+    ]
+  },
+  "rv-env-dir": {
+    "mode": 16893,
+    "directory": true,
+    "data": null
+  },
+  "rv-env-dir/child": {
+    "mode": 33204,
+    "directory": false,
+    "data": [
+      99,
+      104,
+      105,
+      108,
+      100,
+      10
+    ]
+  }
+}

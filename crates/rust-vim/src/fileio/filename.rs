@@ -379,7 +379,7 @@ fn resolve_filename_pattern_inner(
             false,
             true,
             deadline.remaining()?,
-            silent_backtick,
+            silent_backtick.into(),
         )?
     } else {
         match prepare_environment(&expanded, |_| None) {
@@ -400,7 +400,7 @@ fn resolve_filename_pattern_inner(
                     true,
                     true,
                     deadline.remaining()?,
-                    silent_backtick,
+                    silent_backtick.into(),
                 )?
             }
         }

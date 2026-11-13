@@ -15,6 +15,10 @@ pub enum CommandLineCompletion {
         pattern: ByteText,
         executables: bool,
     },
+    EnvironmentNames {
+        start: usize,
+        pattern: ByteText,
+    },
     Matches {
         start: usize,
         matches: Vec<ByteText>,
@@ -34,6 +38,7 @@ pub enum FilenameCompletionKind {
     Files,
     ShellCommand,
     ShellArgument,
+    Environment,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -126,7 +131,8 @@ impl Editor {
         };
         match handler.complete_command_line_text(self, &command.slice(0..cursor)) {
             completion @ (CommandLineCompletion::Files { .. }
-            | CommandLineCompletion::ShellFiles { .. }) => {
+            | CommandLineCompletion::ShellFiles { .. }
+            | CommandLineCompletion::EnvironmentNames { .. }) => {
                 let (start, pattern, kind) = match completion {
                     CommandLineCompletion::Files { start, pattern } => {
                         (start, pattern, FilenameCompletionKind::Files)
@@ -144,6 +150,9 @@ impl Editor {
                             FilenameCompletionKind::ShellArgument
                         },
                     ),
+                    CommandLineCompletion::EnvironmentNames { start, pattern } => {
+                        (start, pattern, FilenameCompletionKind::Environment)
+                    }
                     _ => unreachable!("filename completion branch"),
                 };
                 if start > cursor || !command.as_str().is_char_boundary(start) {

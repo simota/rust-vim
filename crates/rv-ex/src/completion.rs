@@ -200,6 +200,12 @@ pub(super) fn complete_text(editor: &Editor, input: &rv_engine::ByteText) -> Com
             pattern: input.slice(start..input.len()),
             executables,
         },
+        CommandLineCompletion::EnvironmentNames { start, .. } => {
+            CommandLineCompletion::EnvironmentNames {
+                start,
+                pattern: input.slice(start..input.len()),
+            }
+        }
         result => result,
     }
 }

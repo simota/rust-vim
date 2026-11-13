@@ -2166,3 +2166,10 @@ NormalとBigでoption候補数/順序が異なる実測を得たため、Docker/
 - 決定: ShellFilesの純粋descriptorを既存のFilenameCompletionContext/Effectへ接続し、Files/ShellCommand/ShellArgumentの型付きkindでRootの候補生成と引用を切り替える。独立したshell補完pendingや取消IDは作らず、既存command/cursor/ID照合とdiagnostics付き候補を共有する。
 - 根拠: 固定Native408×2候補/診断では、各PATH directoryの候補順とsuffix処理が全体sortと異なり、明示.と空要素/空PATHもlocal実行fileの扱いが違った。Native単独20入力に診断4を加え、先行ignoreが後続構文診断を抑制する順序も確認した。候補816結果と実Renderer24画面/後続3stepが一致し、query例外を物理候補消失とは扱わない。
 - 見直す条件: 追加PATH長/permission race、環境・raw/control/引用の全入力交差で契約の追加が必要になった場合。既存同様にRootがI/Oと期限/取消を所有する。実Main/Native24と旧全回帰・全標準check/最終監査が済むまで受入とはしない。全shell補完/一般wildmode・補完親/M3-M5/clone全CI/性能/fuzzは未達を保持。証跡/tmp/rust-vim-shell-completion-ed700fd。
+
+### 環境名補完の要求共有とUTF-8参照条件
+
+- 決定: EnvironmentNamesの純粋なspanとEnvironment kindを既存filename pendingへ渡し、Rootだけで名前を列挙する。環境値は候補へ取り込まない。候補は99byte切詰め後の重複を保持し、Native文字decodeとforced case照合、環境名用escapeを使う。path sort keyは文字値を変換するため照合単位には使わない。
+- 根拠: 固定Nativeの324条件と追加25識別byte条件は、$の除外span・空値名・非ID記号名・長名の重複・µとギリシャΜ/μのcase同値を示した。先行redの28画面差、brace27候補差/4後続差、µ5差とsort key誤用5差を保持し、期待不変で修正した。未完${NAMEの補完だけshell失敗を空候補へ戻すため、既存silent boolをStrict/Ex/Completionへ分ける。実行用途のshell失敗処理は変えない。
+- 比較条件: 子環境を専用変数と固定PATH/TERM/LC_ALL=C.UTF-8に限定する。µの最初の物理2差はNativeだけlatin1となるsetup差だった。省略locale/明示localeのencodingを直接確認し、失敗参照を保持した上で双方UTF-8の全26実入力が一致した。元ASCII24のNative全fieldも不変。単回getcompletionの候補と実入力を同一の証拠とは扱わない。
+- 見直す条件: isident設定、追加raw/control、切詰めUTF8境界、全入力由来の観測で契約が不足すると判明した場合。2250Rust/標準8gate、新26と旧全回帰（413状態/578端末）、最終監査38057/errors=[]とCI接続を確認した。補完親/M3-M5/最新clone全CI/性能/fuzzは未達を保持する。証跡/tmp/rust-vim-env-completion-2a71f3f。

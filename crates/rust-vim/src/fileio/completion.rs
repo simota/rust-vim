@@ -34,6 +34,9 @@ pub fn complete_filename_candidates_with_diagnostics(
 ) -> Result<FilenameCompletionCandidates, IoError> {
     let deadline = control.start();
     deadline.check()?;
+    if context.kind == FilenameCompletionKind::Environment {
+        return environment_names(pattern, &deadline);
+    }
     let mut bytes = pattern.to_bytes();
     let home_replace = bytes.starts_with(b"~/");
     let escaped_tilde = bytes.starts_with(b"\\~");
@@ -197,7 +200,7 @@ fn expand_prepared(
                 true,
                 false,
                 deadline.remaining()?,
-                false,
+                super::shell::ExpansionMode::Completion,
             )? {
                 super::shell::ExpandedPaths::Paths(paths) => paths,
                 super::shell::ExpandedPaths::Skipped => Vec::new(),
@@ -335,4 +338,50 @@ fn shell_names(
     }
     // #TODO(agent): UNVERIFIED additional PATH limits, permission races and inherited environment intersections.
     Ok((names, diagnostics))
+}
+
+fn environment_names(
+    pattern: &ByteText,
+    deadline: &super::process::ExpansionDeadline<'_>,
+) -> Result<FilenameCompletionCandidates, IoError> {
+    let prefix = super::glob::symbols(std::ffi::OsStr::from_bytes(&pattern.to_bytes()));
+    let mut names = Vec::new();
+    for (name, _) in std::env::vars_os() {
+        deadline.check()?;
+        let raw = name.as_bytes();
+        let raw = &raw[..raw.len().min(99)];
+        if raw.is_empty() {
+            continue;
+        }
+        let units = super::glob::symbols(std::ffi::OsStr::from_bytes(raw));
+        if units.len() < prefix.len()
+            || !prefix.iter().zip(&units).all(|(a, b)| {
+                a == b
+                    || char::from_u32(*a)
+                        .zip(char::from_u32(*b))
+                        .is_some_and(|(a, b)| rv_regex::case_fold_equivalents(a).any(|v| v == b))
+            })
+        {
+            continue;
+        }
+        let mut quoted = Vec::with_capacity(raw.len());
+        for &byte in raw {
+            if b" \t\\.".contains(&byte) {
+                quoted.push(b'\\');
+            }
+            quoted.push(byte);
+        }
+        names.push(quoted);
+    }
+    names.sort();
+    deadline.check()?;
+    // Truncated equal names deliberately retain their separate cycle entries.
+    // #TODO(agent): UNVERIFIED non-scalar/raw identifier, truncation and complete input-source intersections.
+    Ok(FilenameCompletionCandidates {
+        candidates: names
+            .into_iter()
+            .map(|v| ByteText::from_bytes(&v))
+            .collect(),
+        diagnostics: Vec::new(),
+    })
 }

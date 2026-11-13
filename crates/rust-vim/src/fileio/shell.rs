@@ -85,10 +85,26 @@ pub fn expand_filename_candidates_controlled(
         keep_dollar,
         allow_missing,
         control,
-        false,
+        ExpansionMode::Strict,
     )
     .and_then(ExpandedPaths::into_legacy)
     .map(|paths| paths.expect("non-silent expansion"))
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum ExpansionMode {
+    Strict,
+    Ex,
+    Completion,
+}
+impl From<bool> for ExpansionMode {
+    fn from(silent_backtick: bool) -> Self {
+        if silent_backtick {
+            Self::Ex
+        } else {
+            Self::Strict
+        }
+    }
 }
 
 pub(super) fn expand_filename_candidates_for_ex(
@@ -98,8 +114,9 @@ pub(super) fn expand_filename_candidates_for_ex(
     keep_dollar: bool,
     allow_missing: bool,
     control: super::process::ExpansionControl<'_>,
-    silent_backtick: bool,
+    mode: ExpansionMode,
 ) -> Result<ExpandedPaths, IoError> {
+    let silent_backtick = mode == ExpansionMode::Ex;
     let deadline = control.start();
     deadline.check()?;
     if matches!(
@@ -224,6 +241,9 @@ pub(super) fn expand_filename_candidates_for_ex(
     };
     if !output.status.success() {
         deadline.check()?;
+        if mode == ExpansionMode::Completion {
+            return Ok(ExpandedPaths::Paths(Vec::new()));
+        }
         if backtick && silent_backtick {
             return Ok(ExpandedPaths::Skipped);
         }

@@ -225,6 +225,7 @@ mod tests {
                 CommandLineCompletion::Literal => Vec::new(),
                 CommandLineCompletion::Files { .. }
                 | CommandLineCompletion::ShellFiles { .. }
+                | CommandLineCompletion::EnvironmentNames { .. }
                 | CommandLineCompletion::Unavailable
                 | CommandLineCompletion::LiteralWithDiagnostic(_) => {
                     failures.push(format!("unavailable {input:?}"));

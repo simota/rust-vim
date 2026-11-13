@@ -1,0 +1,822 @@
+[
+  {
+    "command": "e $RVCOMP_\u00b5",
+    "ignorecase": false,
+    "smartcase": false,
+    "native": {
+      "result": {
+        "bytes": [
+          [
+            82,
+            86,
+            67,
+            79,
+            77,
+            80,
+            95,
+            194,
+            181
+          ],
+          [
+            82,
+            86,
+            67,
+            79,
+            77,
+            80,
+            95,
+            206,
+            156
+          ],
+          [
+            82,
+            86,
+            67,
+            79,
+            77,
+            80,
+            95,
+            206,
+            188
+          ]
+        ],
+        "error": ""
+      },
+      "case": 0,
+      "input": [
+        101,
+        32,
+        36,
+        82,
+        86,
+        67,
+        79,
+        77,
+        80,
+        95,
+        194,
+        181
+      ]
+    }
+  },
+  {
+    "command": "e $RVCOMP_\u00aa",
+    "ignorecase": false,
+    "smartcase": false,
+    "native": {
+      "result": {
+        "bytes": [],
+        "error": ""
+      },
+      "case": 1,
+      "input": [
+        101,
+        32,
+        36,
+        82,
+        86,
+        67,
+        79,
+        77,
+        80,
+        95,
+        194,
+        170
+      ]
+    }
+  },
+  {
+    "command": "e $RVCOMP_\u00ba",
+    "ignorecase": false,
+    "smartcase": false,
+    "native": {
+      "result": {
+        "bytes": [],
+        "error": ""
+      },
+      "case": 2,
+      "input": [
+        101,
+        32,
+        36,
+        82,
+        86,
+        67,
+        79,
+        77,
+        80,
+        95,
+        194,
+        186
+      ]
+    }
+  },
+  {
+    "command": "e $RVCOMP_\u00c0",
+    "ignorecase": false,
+    "smartcase": false,
+    "native": {
+      "result": {
+        "bytes": [],
+        "error": ""
+      },
+      "case": 3,
+      "input": [
+        101,
+        32,
+        36,
+        82,
+        86,
+        67,
+        79,
+        77,
+        80,
+        95,
+        195,
+        128
+      ]
+    }
+  },
+  {
+    "command": "e $RVCOMP_\u00ff",
+    "ignorecase": false,
+    "smartcase": false,
+    "native": {
+      "result": {
+        "bytes": [],
+        "error": ""
+      },
+      "case": 4,
+      "input": [
+        101,
+        32,
+        36,
+        82,
+        86,
+        67,
+        79,
+        77,
+        80,
+        95,
+        195,
+        191
+      ]
+    }
+  },
+  {
+    "command": "r $RVCOMP_\u00b5",
+    "ignorecase": false,
+    "smartcase": false,
+    "native": {
+      "result": {
+        "bytes": [
+          [
+            82,
+            86,
+            67,
+            79,
+            77,
+            80,
+            95,
+            194,
+            181
+          ],
+          [
+            82,
+            86,
+            67,
+            79,
+            77,
+            80,
+            95,
+            206,
+            156
+          ],
+          [
+            82,
+            86,
+            67,
+            79,
+            77,
+            80,
+            95,
+            206,
+            188
+          ]
+        ],
+        "error": ""
+      },
+      "case": 5,
+      "input": [
+        114,
+        32,
+        36,
+        82,
+        86,
+        67,
+        79,
+        77,
+        80,
+        95,
+        194,
+        181
+      ]
+    }
+  },
+  {
+    "command": "r $RVCOMP_\u00aa",
+    "ignorecase": false,
+    "smartcase": false,
+    "native": {
+      "result": {
+        "bytes": [],
+        "error": ""
+      },
+      "case": 6,
+      "input": [
+        114,
+        32,
+        36,
+        82,
+        86,
+        67,
+        79,
+        77,
+        80,
+        95,
+        194,
+        170
+      ]
+    }
+  },
+  {
+    "command": "r $RVCOMP_\u00ba",
+    "ignorecase": false,
+    "smartcase": false,
+    "native": {
+      "result": {
+        "bytes": [],
+        "error": ""
+      },
+      "case": 7,
+      "input": [
+        114,
+        32,
+        36,
+        82,
+        86,
+        67,
+        79,
+        77,
+        80,
+        95,
+        194,
+        186
+      ]
+    }
+  },
+  {
+    "command": "r $RVCOMP_\u00c0",
+    "ignorecase": false,
+    "smartcase": false,
+    "native": {
+      "result": {
+        "bytes": [],
+        "error": ""
+      },
+      "case": 8,
+      "input": [
+        114,
+        32,
+        36,
+        82,
+        86,
+        67,
+        79,
+        77,
+        80,
+        95,
+        195,
+        128
+      ]
+    }
+  },
+  {
+    "command": "r $RVCOMP_\u00ff",
+    "ignorecase": false,
+    "smartcase": false,
+    "native": {
+      "result": {
+        "bytes": [],
+        "error": ""
+      },
+      "case": 9,
+      "input": [
+        114,
+        32,
+        36,
+        82,
+        86,
+        67,
+        79,
+        77,
+        80,
+        95,
+        195,
+        191
+      ]
+    }
+  },
+  {
+    "command": "w $RVCOMP_\u00b5",
+    "ignorecase": false,
+    "smartcase": false,
+    "native": {
+      "result": {
+        "bytes": [
+          [
+            82,
+            86,
+            67,
+            79,
+            77,
+            80,
+            95,
+            194,
+            181
+          ],
+          [
+            82,
+            86,
+            67,
+            79,
+            77,
+            80,
+            95,
+            206,
+            156
+          ],
+          [
+            82,
+            86,
+            67,
+            79,
+            77,
+            80,
+            95,
+            206,
+            188
+          ]
+        ],
+        "error": ""
+      },
+      "case": 10,
+      "input": [
+        119,
+        32,
+        36,
+        82,
+        86,
+        67,
+        79,
+        77,
+        80,
+        95,
+        194,
+        181
+      ]
+    }
+  },
+  {
+    "command": "w $RVCOMP_\u00aa",
+    "ignorecase": false,
+    "smartcase": false,
+    "native": {
+      "result": {
+        "bytes": [],
+        "error": ""
+      },
+      "case": 11,
+      "input": [
+        119,
+        32,
+        36,
+        82,
+        86,
+        67,
+        79,
+        77,
+        80,
+        95,
+        194,
+        170
+      ]
+    }
+  },
+  {
+    "command": "w $RVCOMP_\u00ba",
+    "ignorecase": false,
+    "smartcase": false,
+    "native": {
+      "result": {
+        "bytes": [],
+        "error": ""
+      },
+      "case": 12,
+      "input": [
+        119,
+        32,
+        36,
+        82,
+        86,
+        67,
+        79,
+        77,
+        80,
+        95,
+        194,
+        186
+      ]
+    }
+  },
+  {
+    "command": "w $RVCOMP_\u00c0",
+    "ignorecase": false,
+    "smartcase": false,
+    "native": {
+      "result": {
+        "bytes": [],
+        "error": ""
+      },
+      "case": 13,
+      "input": [
+        119,
+        32,
+        36,
+        82,
+        86,
+        67,
+        79,
+        77,
+        80,
+        95,
+        195,
+        128
+      ]
+    }
+  },
+  {
+    "command": "w $RVCOMP_\u00ff",
+    "ignorecase": false,
+    "smartcase": false,
+    "native": {
+      "result": {
+        "bytes": [],
+        "error": ""
+      },
+      "case": 14,
+      "input": [
+        119,
+        32,
+        36,
+        82,
+        86,
+        67,
+        79,
+        77,
+        80,
+        95,
+        195,
+        191
+      ]
+    }
+  },
+  {
+    "command": "!$RVCOMP_\u00b5",
+    "ignorecase": false,
+    "smartcase": false,
+    "native": {
+      "result": {
+        "bytes": [
+          [
+            82,
+            86,
+            67,
+            79,
+            77,
+            80,
+            95,
+            194,
+            181
+          ],
+          [
+            82,
+            86,
+            67,
+            79,
+            77,
+            80,
+            95,
+            206,
+            156
+          ],
+          [
+            82,
+            86,
+            67,
+            79,
+            77,
+            80,
+            95,
+            206,
+            188
+          ]
+        ],
+        "error": ""
+      },
+      "case": 15,
+      "input": [
+        33,
+        36,
+        82,
+        86,
+        67,
+        79,
+        77,
+        80,
+        95,
+        194,
+        181
+      ]
+    }
+  },
+  {
+    "command": "!$RVCOMP_\u00aa",
+    "ignorecase": false,
+    "smartcase": false,
+    "native": {
+      "result": {
+        "bytes": [],
+        "error": ""
+      },
+      "case": 16,
+      "input": [
+        33,
+        36,
+        82,
+        86,
+        67,
+        79,
+        77,
+        80,
+        95,
+        194,
+        170
+      ]
+    }
+  },
+  {
+    "command": "!$RVCOMP_\u00ba",
+    "ignorecase": false,
+    "smartcase": false,
+    "native": {
+      "result": {
+        "bytes": [],
+        "error": ""
+      },
+      "case": 17,
+      "input": [
+        33,
+        36,
+        82,
+        86,
+        67,
+        79,
+        77,
+        80,
+        95,
+        194,
+        186
+      ]
+    }
+  },
+  {
+    "command": "!$RVCOMP_\u00c0",
+    "ignorecase": false,
+    "smartcase": false,
+    "native": {
+      "result": {
+        "bytes": [],
+        "error": ""
+      },
+      "case": 18,
+      "input": [
+        33,
+        36,
+        82,
+        86,
+        67,
+        79,
+        77,
+        80,
+        95,
+        195,
+        128
+      ]
+    }
+  },
+  {
+    "command": "!$RVCOMP_\u00ff",
+    "ignorecase": false,
+    "smartcase": false,
+    "native": {
+      "result": {
+        "bytes": [],
+        "error": ""
+      },
+      "case": 19,
+      "input": [
+        33,
+        36,
+        82,
+        86,
+        67,
+        79,
+        77,
+        80,
+        95,
+        195,
+        191
+      ]
+    }
+  },
+  {
+    "command": "r !$RVCOMP_\u00b5",
+    "ignorecase": false,
+    "smartcase": false,
+    "native": {
+      "result": {
+        "bytes": [
+          [
+            82,
+            86,
+            67,
+            79,
+            77,
+            80,
+            95,
+            194,
+            181
+          ],
+          [
+            82,
+            86,
+            67,
+            79,
+            77,
+            80,
+            95,
+            206,
+            156
+          ],
+          [
+            82,
+            86,
+            67,
+            79,
+            77,
+            80,
+            95,
+            206,
+            188
+          ]
+        ],
+        "error": ""
+      },
+      "case": 20,
+      "input": [
+        114,
+        32,
+        33,
+        36,
+        82,
+        86,
+        67,
+        79,
+        77,
+        80,
+        95,
+        194,
+        181
+      ]
+    }
+  },
+  {
+    "command": "r !$RVCOMP_\u00aa",
+    "ignorecase": false,
+    "smartcase": false,
+    "native": {
+      "result": {
+        "bytes": [],
+        "error": ""
+      },
+      "case": 21,
+      "input": [
+        114,
+        32,
+        33,
+        36,
+        82,
+        86,
+        67,
+        79,
+        77,
+        80,
+        95,
+        194,
+        170
+      ]
+    }
+  },
+  {
+    "command": "r !$RVCOMP_\u00ba",
+    "ignorecase": false,
+    "smartcase": false,
+    "native": {
+      "result": {
+        "bytes": [],
+        "error": ""
+      },
+      "case": 22,
+      "input": [
+        114,
+        32,
+        33,
+        36,
+        82,
+        86,
+        67,
+        79,
+        77,
+        80,
+        95,
+        194,
+        186
+      ]
+    }
+  },
+  {
+    "command": "r !$RVCOMP_\u00c0",
+    "ignorecase": false,
+    "smartcase": false,
+    "native": {
+      "result": {
+        "bytes": [],
+        "error": ""
+      },
+      "case": 23,
+      "input": [
+        114,
+        32,
+        33,
+        36,
+        82,
+        86,
+        67,
+        79,
+        77,
+        80,
+        95,
+        195,
+        128
+      ]
+    }
+  },
+  {
+    "command": "r !$RVCOMP_\u00ff",
+    "ignorecase": false,
+    "smartcase": false,
+    "native": {
+      "result": {
+        "bytes": [],
+        "error": ""
+      },
+      "case": 24,
+      "input": [
+        114,
+        32,
+        33,
+        36,
+        82,
+        86,
+        67,
+        79,
+        77,
+        80,
+        95,
+        195,
+        191
+      ]
+    }
+  }
+]
