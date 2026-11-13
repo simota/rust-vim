@@ -82,6 +82,9 @@ impl PendingEx {
 
 /// 実装の所有者は実行ファイル。engineからrv-exへは依存しない。
 pub trait ExHandler {
+    fn command_line_special_key(&self, _code: i32, _modifiers: u8) -> Option<rv_core::ByteText> {
+        None
+    }
     fn complete_command_line(
         &self,
         _editor: &Editor,

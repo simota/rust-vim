@@ -86,6 +86,9 @@ fn setting_value(
         editor.option(name)
     };
     let candidate = match value {
+        Some(OptionValue::Int(number)) if matches!(def.name, "wildchar" | "wildcharm") => {
+            escape_option_value(&crate::options::terminal_codes::option_key_text(*number))
+        }
         Some(OptionValue::Int(number)) => number.to_string().into(),
         Some(OptionValue::Str(value)) => {
             use std::os::unix::ffi::OsStrExt;
@@ -178,6 +181,35 @@ fn settings(
     }
 }
 
+fn mapping_rhs(mut text: &str) -> bool {
+    loop {
+        let rest = [
+            "<buffer>",
+            "<unique>",
+            "<nowait>",
+            "<silent>",
+            "<special>",
+            "<script>",
+            "<expr>",
+        ]
+        .into_iter()
+        .find_map(|attribute| text.strip_prefix(attribute));
+        let Some(rest) = rest else {
+            break;
+        };
+        text = rest.trim_start_matches([' ', '\t']);
+    }
+    let mut chars = text.chars();
+    while let Some(c) = chars.next() {
+        if c == '\x16' {
+            chars.next();
+        } else if matches!(c, ' ' | '\t') {
+            return true;
+        }
+    }
+    false
+}
+
 pub(super) fn complete(editor: &Editor, input: &str) -> CommandLineCompletion {
     let ignorecase = editor.option("ignorecase") == Some(&OptionValue::Bool(true));
     let smartcase = editor.option("smartcase") == Some(&OptionValue::Bool(true));
@@ -228,6 +260,13 @@ pub(super) fn complete(editor: &Editor, input: &str) -> CommandLineCompletion {
                 ignorecase,
                 smartcase,
             );
+        }
+        if parsed.command.name.ends_with("map") {
+            let argument_offset = parsed.arguments.as_ptr() as usize - text.as_ptr() as usize;
+            if mapping_rhs(&text[argument_offset..]) {
+                return CommandLineCompletion::Literal;
+            }
+            // #TODO(agent): UNVERIFIED mapping-LHS candidates and their no-match literal fallback.
         }
         if parsed.command.bar_policy == BarPolicy::Substitute {
             return CommandLineCompletion::Literal;

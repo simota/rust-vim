@@ -242,3 +242,22 @@ fn completed_string_syntax_roundtrips_when_executed() {
     assert_eq!(e.option("srr"), Some(&value));
     assert_eq!(e.message(), None);
 }
+
+#[test]
+fn a_configured_completion_character_is_literal_in_mapping_rhs() {
+    for prefix in [
+        "cnoremap x ",
+        "cnoremap <buffer> <silent> x ",
+        "cno x one",
+        "map! x ",
+    ] {
+        let mut e = editor();
+        e.execute_ex("set wc=90");
+        input(&mut e, &format!(":{prefix}Z"));
+        assert_eq!(
+            e.command_line(),
+            Some(format!("{prefix}Z").as_str()),
+            "{prefix}"
+        );
+    }
+}

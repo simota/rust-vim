@@ -11,6 +11,32 @@ pub fn simplify_terminal_code(name: [u8; 2], modifiers: &mut u8) -> [u8; 2] {
     name
 }
 impl Key {
+    pub(super) fn native_code(self) -> i64 {
+        if let Self::Modified {
+            character: '\t',
+            modifiers,
+        } = self
+            && modifiers & 2 != 0
+        {
+            return Self::from_terminal_code(*b"kB", modifiers & !2).native_code();
+        }
+        let key = self.merge_character_modifier().unwrap_or(self);
+        match key {
+            Self::Char('\0') => -22783,
+            Self::Char(c)
+            | Self::Control(c)
+            | Self::Alt(c)
+            | Self::Modified { character: c, .. } => c as i64,
+            Self::Enter => 13,
+            Self::Escape => 27,
+            Self::Backspace => -25195,
+            Self::Left => -27755,
+            Self::Right => -29291,
+            Self::Up => -30059,
+            Self::Down => -25707,
+            Self::Special { name, .. } => -(i64::from(name[0]) + 256 * i64::from(name[1])),
+        }
+    }
     pub fn received_character(character: char, modifiers: u8) -> Self {
         if modifiers != 0 {
             return Self::Modified {

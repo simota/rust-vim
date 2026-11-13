@@ -92,11 +92,7 @@ fn char_number(number: &str) -> Option<i32> {
     }
     Some(value as i32)
 }
-fn name_id(
-    name: &str,
-    mut modifiers: u8,
-    mut load: impl FnMut([u8; 2]) -> bool,
-) -> Option<[u8; 2]> {
+fn key_value(name: &str, mut modifiers: u8, mut load: impl FnMut([u8; 2]) -> bool) -> Option<i32> {
     let mut key = if name.starts_with("t_") && name.len() == 4 {
         let bytes = name.as_bytes();
         let id = [bytes[2], bytes[3]];
@@ -140,6 +136,10 @@ fn name_id(
     if modifiers != 0 {
         return None;
     }
+    Some(key)
+}
+fn name_id(name: &str, modifiers: u8, load: impl FnMut([u8; 2]) -> bool) -> Option<[u8; 2]> {
+    let key = key_value(name, modifiers, load)?;
     Some(if key < 0 {
         let code = key.unsigned_abs();
         [code as u8, (code >> 8) as u8]
@@ -147,6 +147,66 @@ fn name_id(
         [242, key as u8]
     })
 }
+
+pub(crate) fn option_key(input: &rv_engine::ByteText) -> Option<i64> {
+    let bytes = input.to_bytes();
+    if bytes.first() == Some(&b'<') {
+        if bytes.starts_with(b"<t_") && bytes.len() >= 5 && bytes[3] != 0 && bytes[4] != 0 {
+            return Some(-(i64::from(bytes[3]) + 256 * i64::from(bytes[4])));
+        }
+        return Some(
+            bracket(input.as_str(), false)
+                .and_then(|(name, _, modifiers)| key_value(name, modifiers, |_| true))
+                .unwrap_or(0)
+                .into(),
+        );
+    }
+    if bytes.first() == Some(&b'^') {
+        return Some(i64::from(
+            bytes.get(1).copied().unwrap_or(0).to_ascii_uppercase() ^ 0x40,
+        ));
+    }
+    (bytes.len() == 1 && bytes[0] != 0 && !bytes[0].is_ascii_digit()).then(|| i64::from(bytes[0]))
+}
+
+pub(crate) fn option_key_text(value: i64) -> Vec<u8> {
+    let code = value as i32;
+    let named = if code < 0 {
+        let key = code.unsigned_abs();
+        code == -(i32::from(key as u8) + 256 * i32::from((key >> 8) as u8))
+            && names::special([key as u8, (key >> 8) as u8]).is_some()
+    } else {
+        u8::try_from(code).ok().and_then(names::character).is_some()
+    };
+    let mut bytes = if value < 0 || named {
+        special_key_bytes(code, 0)
+    } else if value == 0 {
+        b"0".to_vec()
+    } else {
+        let (prefix, code) = if code < 0 {
+            ("~@", (code.wrapping_neg() & 255) as u32)
+        } else {
+            ("", code as u32)
+        };
+        let mut bytes = prefix.as_bytes().to_vec();
+        if (32..=126).contains(&code) || (160..=255).contains(&code) {
+            bytes.push(code as u8);
+        } else if code < 128 {
+            bytes.extend_from_slice(&[b'^', code as u8 ^ 0x40]);
+        } else if code < 256 {
+            bytes.extend_from_slice(format!("<{code:02x}>").as_bytes());
+        } else {
+            bytes.extend_from_slice(format!("<{:04x}>", code & 0xffff).as_bytes());
+        }
+        bytes
+    };
+    if let Some(end) = bytes.iter().position(|byte| *byte == 0) {
+        bytes.truncate(end);
+    }
+    // #TODO(agent): UNVERIFIED verify the complete configurable-key/input matrix and numeric literal fallback.
+    bytes
+}
+
 fn split(raw: &str, load: impl FnMut([u8; 2]) -> bool) -> Option<([u8; 2], &str)> {
     let bytes = raw.as_bytes();
     if bytes.starts_with(b"t_") && bytes.len() >= 4 {
@@ -428,6 +488,57 @@ pub(super) fn mapping_special(
     };
     Some(rv_engine::Key::from_terminal_code(name, modifiers))
 }
+fn legacy_character(code: u32) -> Vec<u8> {
+    rv_engine::ByteText::from_native_codepoint(code)
+        .expect("nonnegative Vim character")
+        .to_bytes()
+}
+
+fn special_key_bytes(mut code: i32, mut modifiers: u8) -> Vec<u8> {
+    if code < 0 && code.unsigned_abs() as u8 == 242 {
+        code = ((code.unsigned_abs() >> 8) & 255) as i32;
+    }
+    if code < 0 {
+        let key = code.unsigned_abs();
+        let name = [key as u8, (key >> 8) as u8];
+        if modifiers::alias(name).is_some()
+            || (code == -(i32::from(name[0]) + 256 * i32::from(name[1]))
+                && names::special(name).is_some())
+        {
+            return display_special(name, modifiers).into_bytes();
+        }
+    }
+    let text = if code < 0 {
+        let key = code.unsigned_abs();
+        [b"t_".as_slice(), &[key as u8, (key >> 8) as u8]].concat()
+    } else {
+        let name = u8::try_from(code).ok().and_then(names::character);
+        if code > 0 && code < 32 && name.is_none() {
+            modifiers |= 4;
+            code += i32::from(b'@');
+        }
+        if let Some(name) = name {
+            name.as_bytes().to_vec()
+        } else if code == 0 {
+            b"^@".to_vec()
+        } else if code == 127 {
+            b"^?".to_vec()
+        } else {
+            legacy_character(code as u32)
+        }
+    };
+    let prefix = display_special(*b"k1", modifiers);
+    [&prefix.as_bytes()[..prefix.len() - 3], &text, b">"].concat()
+}
+
+pub(crate) fn command_line_special_key(code: i32, modifiers: u8) -> rv_engine::ByteText {
+    let mut bytes = special_key_bytes(code, modifiers);
+    if let Some(end) = bytes.iter().position(|byte| *byte == 0) {
+        bytes.truncate(end);
+    }
+    rv_engine::ByteText::from_bytes(&bytes)
+}
+
 pub(super) fn display_special(mut name: [u8; 2], mut modifiers: u8) -> String {
     if let Some((prefix, base)) = modifiers::alias(name) {
         modifiers |= if prefix == "S-" { 2 } else { 4 };

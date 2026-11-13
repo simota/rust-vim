@@ -64,6 +64,8 @@ mod search_pattern;
 pub use search_pattern::{normalize_search_pattern, search_pattern_end};
 mod special_register;
 pub use register::{Register, RegisterKind};
+mod command_line_literal;
+pub use command_line_literal::literal_terminal_sequence;
 mod input;
 mod input_queue;
 mod macros;
@@ -540,6 +542,8 @@ pub struct Editor {
     command_line_typed: bool,
     command_line_register: bool,
     command_line_literal: bool,
+    command_line_literal_number: command_line_literal::LiteralNumber,
+    command_line_wild_escape: bool,
     command_completion: Option<command_line_completion::Cycle>,
 }
 
@@ -694,6 +698,8 @@ impl Default for Editor {
             command_line_typed: false,
             command_line_register: false,
             command_line_literal: false,
+            command_line_literal_number: Default::default(),
+            command_line_wild_escape: false,
             command_completion: None,
         }
     }

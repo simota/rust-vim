@@ -263,6 +263,13 @@ impl InputQueue {
             .filter(|segment| segment.action.is_none())
             .map(|_| index)
     }
+    pub(super) fn literal_terminal_front(&mut self) {
+        if let Some(segment) = self.0.front_mut() {
+            segment.termcode = None;
+            segment.terminal_pending = false;
+            segment.terminal_reparse = false;
+        }
+    }
     pub(super) fn terminal_is_pending(&self, confirming: bool, paging: bool) -> bool {
         self.terminal_index(confirming, paging)
             .is_some_and(|index| self.0[index].terminal_pending)
@@ -504,6 +511,16 @@ impl InputQueue {
             }
         }
         (keys, false)
+    }
+    pub(super) fn keys_before_action(&self) -> impl Iterator<Item = &QueuedKey> {
+        self.0
+            .iter()
+            .take_while(|segment| segment.action.is_none())
+            .flat_map(|segment| {
+                std::iter::repeat_n(segment.keys.as_slice(), segment.repetitions as usize)
+                    .flatten()
+                    .skip(segment.next)
+            })
     }
     pub(super) fn iter(&self) -> impl Iterator<Item = &QueuedKey> {
         self.0.iter().flat_map(|segment| {

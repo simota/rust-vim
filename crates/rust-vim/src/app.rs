@@ -953,6 +953,8 @@ impl InputReader {
         self.prefer_input = false;
     }
     fn key(&mut self) -> Option<Event> {
+        self.state
+            .buffer_literal_protocol(&mut self.readonly_typeahead);
         let (event, width) = self.state.pop_event_native()?;
         self.typeahead.delivered(width);
         Some(if std::mem::take(&mut self.signal_event) {
@@ -1965,6 +1967,36 @@ pub(crate) mod raw_packet_queue_tests {
             ignore_startup_signal: false,
             signal_event: false,
         }
+    }
+    #[test]
+    fn literal_protocol_sees_the_already_read_typeahead_packet() {
+        let (source, mut peer) = UnixStream::pair().unwrap();
+        let mut reader = reader(source);
+        let mut editor = Editor::default().with_ex_handler(std::rc::Rc::new(rv_ex::Executor));
+        editor.observe_input_buffer();
+        for c in [':', '"', 'q', '\x16'] {
+            editor.handle(Event::Key(Key::Char(c)));
+        }
+        reader.refresh(&mut editor);
+        peer.write_all(b"\x1b[97;5uZ").unwrap();
+        for _ in 0..32 {
+            if let Some(event) = reader.key() {
+                editor.handle(event);
+                reader.refresh(&mut editor);
+                if editor
+                    .command_line_text()
+                    .unwrap()
+                    .to_bytes()
+                    .ends_with(b"Z")
+                {
+                    break;
+                }
+            } else {
+                reader.read(Some(Duration::ZERO)).unwrap();
+            }
+        }
+        assert_eq!(editor.command_line_text().unwrap().to_bytes(), b"\"q\x01Z");
+        assert!(reader.readonly_typeahead.is_empty());
     }
     pub(crate) fn verify_startup_signal_wait() {
         let (source, mut peer) = UnixStream::pair().unwrap();

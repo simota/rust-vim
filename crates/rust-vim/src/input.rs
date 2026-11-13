@@ -102,6 +102,7 @@ pub struct InputState {
     escape_preview_visible: bool,
     timer_dirty: bool,
     physical_ctrl_c_interrupts: bool,
+    literal_terminal_input: bool,
     timeout: Option<Duration>,
     editor_signature: Option<(rv_engine::BufferId, u64)>,
     native_read_signature: Option<(rv_engine::BufferId, u64)>,
@@ -138,6 +139,7 @@ impl Default for InputState {
             escape_preview_visible: false,
             timer_dirty: false,
             physical_ctrl_c_interrupts: true,
+            literal_terminal_input: false,
             timeout: Some(Duration::from_millis(1000)),
             editor_signature: None,
             native_read_signature: None,
@@ -154,6 +156,7 @@ impl InputState {
             editor.buffer().version(),
         ));
         self.physical_ctrl_c_interrupts = editor.physical_ctrl_c_interrupts();
+        self.literal_terminal_input = editor.literal_terminal_input_pending();
         if !editor.insert_escape_preview_allowed()
             && (self.escape_preview_timer.is_some() || self.escape_preview_visible)
         {
@@ -824,5 +827,68 @@ mod physical_raw_span_tests {
         assert_eq!(input.ready_raw.len(), input.ready.len());
         while input.pop().is_some() {}
         assert!(input.ready_raw.is_empty());
+    }
+}
+
+#[cfg(test)]
+mod literal_protocol_tests {
+    use super::*;
+    use rv_engine::{Event, Key};
+    use std::rc::Rc;
+    fn editor(shift: bool) -> Editor {
+        let mut editor = Editor::default().with_ex_handler(Rc::new(rv_ex::Executor));
+        for c in [':', '"', 'q'] {
+            editor.handle(Event::Key(Key::Char(c)));
+        }
+        editor.handle(Event::Key(Key::received_character(
+            '\x16',
+            if shift { 2 } else { 0 },
+        )));
+        editor.observe_input_buffer();
+        editor
+    }
+    fn drain(input: &mut InputState, editor: &mut Editor) {
+        while let Some(event) = input.pop_event() {
+            editor.handle(event);
+            let events = editor.take_input_buffer_events().unwrap();
+            input.apply_terminal_events(&events);
+            input.refresh(editor);
+        }
+    }
+    #[test]
+    fn complete_protocol_and_remaining_bytes_keep_their_terminal_ownership() {
+        let mut editor = editor(false);
+        let mut input = InputState::default();
+        input.refresh(&editor);
+        input.push(b"\x1b[97;5uZ");
+        drain(&mut input, &mut editor);
+        assert_eq!(editor.command_line_text().unwrap().to_bytes(), b"\"q\x01Z");
+        assert!(input.bridge.forwarded.is_empty());
+        assert!(input.ready_raw.iter().all(Vec::is_empty));
+        assert!(input.undecoded.is_empty());
+    }
+    #[test]
+    fn partial_protocol_is_not_waited_for_and_shift_quote_keeps_it_raw() {
+        for shift in [false, true] {
+            let mut editor = editor(shift);
+            let mut input = InputState::default();
+            input.refresh(&editor);
+            if !shift {
+                input.push(b"\x1b[97;");
+                drain(&mut input, &mut editor);
+                assert_eq!(
+                    editor.command_line_text().unwrap().to_bytes(),
+                    b"\"q\x1b[97;"
+                );
+                input.push(b"5u");
+            } else {
+                input.push(b"\x1b[97;5u");
+            }
+            drain(&mut input, &mut editor);
+            assert_eq!(
+                editor.command_line_text().unwrap().to_bytes(),
+                b"\"q\x1b[97;5u"
+            );
+        }
     }
 }

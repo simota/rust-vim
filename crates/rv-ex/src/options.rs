@@ -123,6 +123,19 @@ fn number_value(input: &str) -> Result<i64, String> {
     })
 }
 
+fn number_option_value(name: &str, input: &ByteText) -> Result<i64, String> {
+    if matches!(name, "wildchar" | "wildcharm")
+        && let Some(value) = terminal_codes::option_key(input)
+    {
+        return if value == 0 && name == "wildchar" {
+            Err("E474: Invalid argument".into())
+        } else {
+            Ok(value)
+        };
+    }
+    number_value(input.as_str()).map_err(|_| "E521: Number required after =".into())
+}
+
 fn option_character(bytes: &[u8]) -> (u32, usize) {
     let first = bytes[0];
     let length = match first {
@@ -267,6 +280,50 @@ fn display_string_option(value: &std::ffi::OsStr, mac: bool) -> rv_engine::Messa
     rv_engine::MessageLine::new(logical, output)
 }
 
+fn set_error_report(error: &str, argument: &ByteText, mac: bool) -> rv_engine::MessageLine {
+    const SIZE: usize = 1025;
+    let mut bytes = error.as_bytes()[..error.len().min(SIZE - 1)].to_vec();
+    let mut argument = argument.to_bytes();
+    if let Some(end) = argument.iter().position(|byte| *byte == 0) {
+        argument.truncate(end);
+    }
+    if bytes.len() + 2 + argument.len() < SIZE {
+        bytes.extend_from_slice(b": ");
+        bytes.extend_from_slice(&argument);
+    }
+    let mut at = 0;
+    let mut room = SIZE - bytes.len();
+    while at < bytes.len() {
+        let (code, length) = option_character(&bytes[at..]);
+        if length > 1 {
+            at += length;
+            continue;
+        }
+        let replacement = if code < 32 || code == 127 {
+            let code = match code {
+                10 => 0,
+                13 if mac => 10,
+                _ => code as u8,
+            };
+            vec![b'^', code ^ 64]
+        } else if code >= 128 {
+            format!("<{code:02x}>").into_bytes()
+        } else {
+            vec![code as u8]
+        };
+        let growth = replacement.len() - 1;
+        if growth >= room {
+            break;
+        }
+        room -= growth;
+        let length = replacement.len();
+        bytes.splice(at..at + 1, replacement);
+        at += length;
+    }
+    let display = display_string_option(std::ffi::OsStr::from_bytes(&bytes), mac);
+    rv_engine::MessageLine::new(bytes, display.display().to_owned())
+}
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Prefix {
     Plain,
@@ -296,13 +353,11 @@ pub(super) fn execute_set(
         Err(error) => {
             let newlines = usize::from(!continuing && initial > 0 && messages.len() == initial)
                 + usize::from(error.starts_with("E846:") && !messages.is_empty());
-            let report = if error_argument.has_raw_bytes() {
-                let bytes = error_argument.to_bytes();
-                display_string_option(std::ffi::OsStr::from_bytes(&bytes), false)
-                    .with_prefix(&format!("{error}: "))
-            } else {
-                rv_engine::MessageLine::from(format!("{error}: {}", error_argument.as_str()))
-            };
+            let report = set_error_report(
+                &error,
+                &error_argument,
+                editor.file_options().format == rv_engine::FileFormat::Mac,
+            );
             let mut bytes = "\n".repeat(newlines).into_bytes();
             bytes.extend_from_slice(report.bytes());
             messages.push(rv_engine::MessageLine::new(
@@ -391,6 +446,11 @@ fn execute_set_words(
             messages.push(match &old {
                 OptionValue::Bool(true) => format!("  {}", def.name).into(),
                 OptionValue::Bool(false) => format!("no{}", def.name).into(),
+                OptionValue::Int(value) if matches!(def.name, "wildchar" | "wildcharm") => {
+                    let bytes = terminal_codes::option_key_text(*value);
+                    display_string_option(std::ffi::OsStr::from_bytes(&bytes), false)
+                        .with_prefix(&format!("  {}=", def.name))
+                }
                 OptionValue::Int(value) => format!("  {}={value}", def.name).into(),
                 OptionValue::Str(value) => {
                     let shortened;
@@ -423,7 +483,9 @@ fn execute_set_words(
             if prefix != Prefix::Plain && !matches!(old, OptionValue::Bool(_)) {
                 return Err("E474: Invalid argument".into());
             }
-            if def.name == "history" && suffix == "&vi" {
+            if def.name == "wildchar" && suffix == "&vi" {
+                editor.set_option_with_target(name, OptionValue::Int(5), target)?;
+            } else if def.name == "history" && suffix == "&vi" {
                 editor.set_option_with_target(name, OptionValue::Int(0), target)?;
             } else if def.name == "more" && suffix == "&vi" {
                 editor.set_option_with_target(name, OptionValue::Bool(false), target)?;
@@ -449,14 +511,25 @@ fn execute_set_words(
             return Err("E474: Invalid argument".into());
         }
         if let OptionValue::Int(old) = old {
+            let number = |input: &str| {
+                let input = if matches!(def.name, "wildchar" | "wildcharm") {
+                    crate::text_part(
+                        arguments,
+                        raw.find(['=', ':']).map_or(input, |at| &raw[at + 1..]),
+                    )
+                } else {
+                    ByteText::from(input)
+                };
+                number_option_value(def.name, &input)
+            };
             let value = if suffix.starts_with('=') || suffix.starts_with(':') {
-                number_value(&suffix[1..]).map_err(|_| "E521: Number required after =")?
+                number(&suffix[1..])?
             } else if let Some(input) = suffix.strip_prefix("+=") {
-                old.wrapping_add(number_value(input).map_err(|_| "E521: Number required after =")?)
+                old.wrapping_add(number(input)?)
             } else if let Some(input) = suffix.strip_prefix("^=") {
-                old.wrapping_mul(number_value(input).map_err(|_| "E521: Number required after =")?)
+                old.wrapping_mul(number(input)?)
             } else if let Some(input) = suffix.strip_prefix("-=") {
-                old.wrapping_sub(number_value(input).map_err(|_| "E521: Number required after =")?)
+                old.wrapping_sub(number(input)?)
             } else {
                 return Err("E474: Invalid argument".into());
             };

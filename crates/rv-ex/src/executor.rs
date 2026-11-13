@@ -50,6 +50,11 @@ fn history_count(argument: &str) -> Result<HistoryCount, String> {
 pub struct Executor;
 
 impl ExHandler for Executor {
+    fn command_line_special_key(&self, code: i32, modifiers: u8) -> Option<ByteText> {
+        Some(crate::options::terminal_codes::command_line_special_key(
+            code, modifiers,
+        ))
+    }
     fn complete_command_line(
         &self,
         editor: &Editor,

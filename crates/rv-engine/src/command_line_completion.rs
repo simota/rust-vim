@@ -20,7 +20,7 @@ pub(super) struct Cycle {
 }
 
 impl Editor {
-    pub(super) fn complete_command_line_tab(&mut self, backwards: bool) -> bool {
+    pub(super) fn complete_command_line(&mut self, backwards: bool) -> bool {
         let Some(command) = self.command_line.as_ref() else {
             return false;
         };
@@ -38,18 +38,15 @@ impl Editor {
             cycle
         } else {
             let Some(handler) = self.ex_handler.clone() else {
-                return false;
+                return true;
             };
             let (start, matches) =
                 match handler.complete_command_line(self, &command.as_str()[..cursor]) {
                     CommandLineCompletion::Unavailable => {
                         self.reprint_raw_command_line_echo();
-                        return false;
+                        return true;
                     }
-                    CommandLineCompletion::Literal => (
-                        cursor,
-                        vec![if backwards { "<S-Tab>" } else { "\t" }.into()],
-                    ),
+                    CommandLineCompletion::Literal => return false,
                     CommandLineCompletion::Matches { start, matches } => (start, matches),
                 };
             if matches.is_empty() || start > cursor || !command.as_str().is_char_boundary(start) {

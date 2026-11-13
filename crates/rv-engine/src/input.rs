@@ -287,6 +287,9 @@ impl Editor {
             if !confirming && !paging && self.input.prepare_front() {
                 continue;
             }
+            if self.command_line_literal && !confirming && !paging {
+                self.input.literal_terminal_front();
+            }
             if self.input.terminal_needs_reparse(confirming, paging) {
                 break;
             }
@@ -308,7 +311,7 @@ impl Editor {
                 self.input_buffer_event(InputBufferEvent::NormalizeTerminal { count, key });
                 continue;
             }
-            if !mapping_timed_out && !confirming && !reporting {
+            if !mapping_timed_out && !confirming && !reporting && !self.command_line_literal {
                 let remap = !matches!(self.option("remap"), Some(crate::OptionValue::Bool(false)));
                 if let Some((input, key)) = self.input.merge_modifier_front(remap) {
                     self.input_buffer_event(InputBufferEvent::MergeModifier { input, key });
@@ -487,6 +490,8 @@ impl Editor {
         self.command_line_echo = None;
         self.command_line_register = false;
         self.command_line_literal = false;
+        self.command_line_literal_number = Default::default();
+        self.command_line_wild_escape = false;
         self.command_completion = None;
         self.search_input = None;
         self.parser.reset();
@@ -528,6 +533,7 @@ impl Editor {
         self.consume_key(key)
     }
     pub(super) fn consume_key(&mut self, key: Key) -> Vec<Effect> {
+        let received_key = key;
         if self.history_output.is_some()
             && !self
                 .current_input
@@ -611,10 +617,47 @@ impl Editor {
         } else {
             0
         };
+        let completion_code = key.native_code();
+        let wildchar = match self.option("wildchar") {
+            Some(crate::OptionValue::Int(value)) => *value,
+            _ => 9,
+        };
+        let wildcharm = match self.option("wildcharm") {
+            Some(crate::OptionValue::Int(value)) => *value,
+            _ => 0,
+        };
+        let typed = self
+            .current_input
+            .is_some_and(|input| input.source == KeySource::Typed);
+        let finish = matches!(completion_code, 10 | 13)
+            || matches!(
+                key,
+                Key::Special {
+                    name: [b'K', b'A'],
+                    modifiers: 0
+                }
+            )
+            || (key == Key::Escape && !typed);
+        let wild = self.command_line.is_some()
+            && !finish
+            && self.search_input.is_none()
+            && !self.command_line_literal
+            && ((completion_code == wildchar && typed && !self.command_line_wild_escape)
+                || (completion_code == wildcharm && wildcharm != 0));
+        self.command_line_wild_escape = false;
         let backtab_key = key == Key::from_terminal_code(*b"kB", 0)
             || matches!(key, Key::Modified { character: '\t', modifiers } if modifiers & 2 != 0);
         let key = if self.command_line.is_some() {
             match key {
+                Key::Modified {
+                    character: '\t',
+                    modifiers,
+                } if modifiers & 2 != 0 => Key::from_terminal_code(*b"kB", modifiers & !2),
+                Key::Char('\r')
+                | Key::Special {
+                    name: [b'K', b'A'],
+                    modifiers: 0,
+                } => Key::Enter,
                 Key::Control(c) | Key::Modified { character: c, .. } => Key::Char(c),
                 Key::Alt(c) => Key::Char(if c.is_ascii() {
                     char::from(c as u8 | 0x80)
@@ -627,12 +670,14 @@ impl Editor {
             key
         };
         self.prepare_command_line_echo();
-        if self.command_line.is_some() {
+        if self.command_line.is_some() && !self.command_line_literal {
             self.command_history.edit(key);
         }
         let backtab = self.command_line.is_some()
             && !self.command_line_literal
             && backtab_key
+            && !wild
+            && completion_code != wildchar
             && (self.command_completion.is_some()
                 || self
                     .current_input
@@ -640,40 +685,11 @@ impl Editor {
         let cycle_control = self.command_completion.is_some()
             && !self.command_line_literal
             && matches!(key, Key::Char('\x0e' | '\x10'));
-        if (!matches!(key, Key::Char('\t')) && !backtab && !cycle_control)
-            || self.command_line_literal
-        {
+        if (!wild && !backtab && !cycle_control) || self.command_line_literal {
             self.command_completion = None;
         }
         if self.command_line.is_some() && self.command_line_literal {
-            self.command_line_literal = false;
-            self.remove_command_line_register_echo();
-            let character = match key {
-                Key::Char(c) => Some(c),
-                Key::Enter => Some('\r'),
-                Key::Escape => Some('\x1b'),
-                Key::Backspace => Some('\x08'),
-                _ => None,
-            };
-            if let Some(c) = character {
-                let command = self.command_line.as_mut().expect("literal input");
-                let start = self
-                    .command_line_cursor
-                    .unwrap_or(command.len())
-                    .min(command.len());
-                let tail = start == command.len();
-                command.insert(start, c);
-                if self.command_line_cursor.is_some() {
-                    self.command_line_cursor = Some(start + c.len_utf8());
-                }
-                if tail {
-                    self.append_command_line_echo(start);
-                } else {
-                    self.redraw_command_line_echo();
-                }
-                self.sync_command_line_cursor();
-                return Vec::new();
-            }
+            return self.consume_command_line_literal(received_key);
         }
         if self.command_line.is_some() && self.command_line_register {
             self.command_line_register = false;
@@ -706,8 +722,31 @@ impl Editor {
             }
             return Vec::new();
         }
-        if self.command_line.is_some() && key == Key::Char('\x16') {
+        let mut literal_tab = key == Key::Char('\t')
+            && self.command_line().is_some_and(|command| {
+                !wild
+                    || (command.ends_with('\\')
+                        && self
+                            .ex_handler
+                            .as_ref()
+                            .is_none_or(|handler| handler.accepts_quoted_tab(command)))
+            });
+        if literal_tab {
+            self.command_completion = None;
+        }
+        let mut completion_literal = false;
+        if ((wild && !literal_tab) || backtab || cycle_control) && self.search_input.is_none() {
+            if self.complete_command_line(backtab || (!wild && key == Key::Char('\x10'))) {
+                self.command_line_wild_escape = key == Key::Escape;
+                return Vec::new();
+            }
+            completion_literal = true;
+            literal_tab |= key == Key::Char('\t');
+        }
+        if self.command_line.is_some() && matches!(key, Key::Char('\x16' | '\x11')) {
             self.command_line_literal = true;
+            self.command_line_literal_number =
+                crate::command_line_literal::LiteralNumber::start(received_key);
             self.command_line_literal_echo();
             return Vec::new();
         }
@@ -721,25 +760,6 @@ impl Editor {
         } else {
             key
         };
-        let literal_tab = key == Key::Char('\t')
-            && self.command_line().is_some_and(|command| {
-                self.current_input
-                    .is_some_and(|input| input.source != KeySource::Typed)
-                    || (command.ends_with('\\')
-                        && self
-                            .ex_handler
-                            .as_ref()
-                            .is_none_or(|handler| handler.accepts_quoted_tab(command)))
-            });
-        if literal_tab {
-            self.command_completion = None;
-        }
-        if ((key == Key::Char('\t') && !literal_tab) || backtab || cycle_control)
-            && self.search_input.is_none()
-            && self.complete_command_line_tab(backtab || key == Key::Char('\x10'))
-        {
-            return Vec::new();
-        }
         if self.command_line.is_some() && key == Key::Char('\x12') {
             self.command_line_register_echo();
         }
@@ -889,7 +909,24 @@ impl Editor {
                     command.insert_str(command_cursor, &text);
                     command_cursor += text.len();
                 }
-                Key::Char(c) if !c.is_ascii_control() || literal_tab => {
+                Key::Special { name, modifiers }
+                    if completion_literal || completion_code == wildchar =>
+                {
+                    if let Some(text) = self.ex_handler.as_ref().and_then(|handler| {
+                        handler.command_line_special_key(
+                            -(i32::from(name[0]) + 256 * i32::from(name[1])),
+                            modifiers,
+                        )
+                    }) {
+                        command.replace_range(command_cursor..command_cursor, &text);
+                        command_cursor += text.len();
+                        echo_redraw = true;
+                    }
+                }
+                Key::Char(c)
+                    if !c.is_ascii_control() || literal_tab || completion_literal || c == '\0' =>
+                {
+                    let c = if c == '\0' { '\n' } else { c };
                     if command.has_raw_bytes() {
                         echo_rewrite = Some(command_cursor);
                     } else if command_cursor == command.len() {
@@ -1054,6 +1091,7 @@ impl Editor {
                 self.command_line_typed = false;
                 self.command_line_register = false;
                 self.command_line_literal = false;
+                self.command_line_literal_number = Default::default();
                 self.command_completion = None;
             }
             Command::StartEx => {
@@ -1071,6 +1109,7 @@ impl Editor {
                 self.command_line_typed = false;
                 self.command_line_register = false;
                 self.command_line_literal = false;
+                self.command_line_literal_number = Default::default();
                 self.command_completion = None;
             }
         }

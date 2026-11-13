@@ -252,6 +252,8 @@ python3 scripts/differential-ex-option-bytes.py
 python3 scripts/pty-option-completion.py
 python3 scripts/pty-raw-option-completion.py
 python3 scripts/pty-terminal-value-completion.py
+python3 scripts/pty-literal-protocol.py
+python3 scripts/pty-wildchar-completion.py
 python3 scripts/pty-reversed-wq.py
 python3 scripts/pty-option-string-raw.py
 python3 scripts/differential-special-key-mapping.py

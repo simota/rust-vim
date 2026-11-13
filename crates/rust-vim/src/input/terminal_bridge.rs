@@ -209,6 +209,21 @@ impl InputState {
         self.bridge.events.clear();
         self.replay_terminal_bytes(bytes);
     }
+    pub(crate) fn buffer_literal_protocol(&mut self, typeahead: &mut VecDeque<u8>) {
+        if !self.literal_terminal_input || !self.bridge.forwarded.is_empty() {
+            return;
+        }
+        let mut bytes = self.raw_stream();
+        let buffered = bytes.len();
+        bytes.extend(typeahead.iter().copied());
+        if let Some((count, _, _)) = rv_engine::literal_terminal_sequence(&bytes) {
+            let extra = count.saturating_sub(buffered);
+            if extra > 0 {
+                let bytes: Vec<_> = typeahead.drain(..extra).collect();
+                self.push(&bytes);
+            }
+        }
+    }
     pub fn pop_event(&mut self) -> Option<Event> {
         self.pop_event_native().map(|(event, _)| event)
     }
@@ -219,6 +234,23 @@ impl InputState {
         if self.ready_raw.front().is_some_and(Vec::is_empty) {
             let (decoded, width) = self.pop_native().unwrap();
             return crate::app::decoded_event(decoded).map(|event| (event, width));
+        }
+        if self.literal_terminal_input && self.bridge.forwarded.is_empty() {
+            let bytes = self.raw_stream();
+            if let Some((count, _, _)) = rv_engine::literal_terminal_sequence(&bytes) {
+                let raw = bytes[..count].to_vec();
+                self.replay_terminal_bytes(bytes[count..].to_vec());
+                let width = InputDecoder::native_bytes_len(&raw);
+                let piece = self.terminal_piece(raw, TerminalCandidate::Literal);
+                return Some((
+                    Event::TerminalFragment {
+                        id: piece.id,
+                        raw: piece.raw,
+                        candidate: piece.candidate,
+                    },
+                    width,
+                ));
+            }
         }
         if let Some(id) = self.bridge.pending {
             let old = self.bridge.forwarded.get(&id).unwrap().raw.len();

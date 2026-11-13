@@ -7,6 +7,28 @@ pub struct ByteText {
     pub(super) raw: BTreeSet<usize>,
 }
 impl ByteText {
+    /// Encode Vim's legacy 31-bit UTF-8, retaining non-scalar byte sequences.
+    pub fn from_native_codepoint(value: u32) -> Option<Self> {
+        if value > 0x7fff_ffff {
+            return None;
+        }
+        if let Some(c) = char::from_u32(value) {
+            return Some(c.to_string().into());
+        }
+        let length = match value {
+            0..=0x7f => 1,
+            0x80..=0x7ff => 2,
+            0x800..=0xffff => 3,
+            0x10000..=0x1fffff => 4,
+            0x200000..=0x3ffffff => 5,
+            _ => 6,
+        };
+        let mut bytes = vec![(0xffu8 << (8 - length)) | (value >> (6 * (length - 1))) as u8];
+        for index in (0..length - 1).rev() {
+            bytes.push(0x80 | ((value >> (6 * index)) & 0x3f) as u8);
+        }
+        Some(Self::from_bytes(&bytes))
+    }
     pub(super) fn c1_controls(&self) -> BTreeSet<usize> {
         self.utf8
             .char_indices()

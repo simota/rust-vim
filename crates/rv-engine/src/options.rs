@@ -37,6 +37,24 @@ pub struct OptionDef {
 pub static OPTION_DEFS: LazyLock<Vec<OptionDef>> = LazyLock::new(|| {
     vec![
         OptionDef {
+            name: "wildchar",
+            short: Some("wc"),
+            scope: OptionScope::Global,
+            expands_environment: false,
+            minimum: None,
+            below_minimum: BelowMinimum::Clamp,
+            default: OptionValue::Int(9),
+        },
+        OptionDef {
+            name: "wildcharm",
+            short: Some("wcm"),
+            scope: OptionScope::Global,
+            expands_environment: false,
+            minimum: None,
+            below_minimum: BelowMinimum::Clamp,
+            default: OptionValue::Int(0),
+        },
+        OptionDef {
             name: "history",
             short: Some("hi"),
             scope: OptionScope::Global,
