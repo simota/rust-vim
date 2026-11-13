@@ -195,6 +195,44 @@ fn submit(
                 Ok(Event::OptionExpanded { request, result })
             });
         }
+        Effect::CompleteFilename {
+            request,
+            pattern,
+            context,
+        } => {
+            let lease = expansions.begin(request);
+            let cwd = std::env::current_dir();
+            spawn_worker(sender, move || {
+                let result = lease.and_then(|lease| {
+                    cwd.map_err(|error| rv_core::IoError(error.to_string()))
+                        .and_then(|cwd| {
+                            crate::fileio::complete_filename_candidates_with_diagnostics(
+                                &pattern,
+                                &cwd,
+                                &context,
+                                lease.control(std::time::Duration::from_secs(10)),
+                            )
+                        })
+                });
+                Ok(match result {
+                    Ok(completion) if completion.diagnostics.is_empty() => {
+                        Event::FilenameCompletionDone {
+                            request,
+                            result: Ok(completion.candidates),
+                        }
+                    }
+                    Ok(completion) => Event::FilenameCompletionWarned {
+                        request,
+                        candidates: completion.candidates,
+                        diagnostics: completion.diagnostics,
+                    },
+                    Err(error) => Event::FilenameCompletionDone {
+                        request,
+                        result: Err(error),
+                    },
+                })
+            });
+        }
         Effect::ExpandFilename {
             request,
             pattern,

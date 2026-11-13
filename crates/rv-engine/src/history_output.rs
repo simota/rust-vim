@@ -666,6 +666,12 @@ impl Editor {
         )
     }
     pub(super) fn show_completion_diagnostic(&mut self, message: String) {
+        self.show_completion_diagnostics(vec![message]);
+    }
+    pub(super) fn show_completion_diagnostics(&mut self, messages: Vec<String>) {
+        let Some(message) = messages.last().cloned() else {
+            return;
+        };
         // #TODO(agent): UNVERIFIED long/raw command prefixes, repeated diagnostics, resize and paging intersections.
         let mut lines = self
             .command_completion_output
@@ -679,7 +685,7 @@ impl Editor {
                 .expect("completion command")
                 .as_str()
         ));
-        lines.push(message.clone());
+        lines.extend(messages);
         let mut output = HistoryOutput::new(
             HistoryOutput::prepare_lines(&lines, false),
             self.cols,

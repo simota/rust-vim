@@ -114,6 +114,39 @@ impl Driver {
                         rust_vim::fileio::ExpansionControl::default(),
                     ),
                 },
+                Effect::CompleteFilename {
+                    request,
+                    pattern,
+                    context,
+                } => {
+                    let result = env::current_dir()
+                        .map_err(|error| rv_core::IoError(error.to_string()))
+                        .and_then(|cwd| {
+                            rust_vim::fileio::complete_filename_candidates_with_diagnostics(
+                                &pattern,
+                                &cwd,
+                                &context,
+                                rust_vim::fileio::ExpansionControl::default(),
+                            )
+                        });
+                    match result {
+                        Ok(completion) if completion.diagnostics.is_empty() => {
+                            Event::FilenameCompletionDone {
+                                request,
+                                result: Ok(completion.candidates),
+                            }
+                        }
+                        Ok(completion) => Event::FilenameCompletionWarned {
+                            request,
+                            candidates: completion.candidates,
+                            diagnostics: completion.diagnostics,
+                        },
+                        Err(error) => Event::FilenameCompletionDone {
+                            request,
+                            result: Err(error),
+                        },
+                    }
+                }
                 Effect::ExpandFilename {
                     request,
                     pattern,

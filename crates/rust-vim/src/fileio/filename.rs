@@ -48,7 +48,7 @@ fn full_filename(path: &Path, cwd: &Path, force: bool) -> PathBuf {
     result
 }
 
-fn expand_home(path: &Path, home: Option<&Path>) -> PathBuf {
+pub(super) fn expand_home(path: &Path, home: Option<&Path>) -> PathBuf {
     let bytes = path.as_os_str().as_bytes();
     if let Some(home) = home {
         if bytes == b"~" {
@@ -64,7 +64,7 @@ fn expand_home(path: &Path, home: Option<&Path>) -> PathBuf {
     path.to_path_buf()
 }
 
-fn home_relative(path: &Path, home: Option<&Path>) -> Option<PathBuf> {
+pub(super) fn home_relative(path: &Path, home: Option<&Path>) -> Option<PathBuf> {
     let home = home?.as_os_str().as_bytes();
     if home.is_empty() {
         return None;
@@ -257,7 +257,7 @@ pub fn prepare_filename_pattern(
     Ok(prepare_environment(path, lookup))
 }
 
-fn special_shell_pattern(path: &Path) -> Result<bool, rv_core::IoError> {
+pub(super) fn special_shell_pattern(path: &Path) -> Result<bool, rv_core::IoError> {
     let bytes = path.as_os_str().as_bytes();
     if bytes.starts_with(b"`=") && bytes.ends_with(b"`") {
         return Err(rv_core::IoError("ファイル名の式展開には未対応です".into()));

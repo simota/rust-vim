@@ -2,7 +2,19 @@
 
 ## 現在
 
+ファイル名補完の候補・引用・診断の固定範囲を実装・検証済み（直前基点df7f669、今回の受入commit対象）。純粋Ex context/変数解決→Engine独立pending→Root lease付きI/O→元command/cursor/ID照合を接続し、raw byteと要求時設定を保持する。wildignore/wildignorecase/suffixes、list演算、変数/修飾子/HOME、候補ごとの診断とcache巡回を固定Nativeで検証した。最新gates-raw-emptyは全2236Rust/失敗0/ignore0・標準8command成功、実8runtime更新済み。最新全回帰1724083は8groupすべてterminal/exit0、413状態/496端末条件（479frame対+実childTTY/save17）・保護24/marker7/query1122/追加9が成功。新filename33はunique33で元Native全fieldと不変。最終監査34703/errors=[]で全source/実8runtime/固定Native/helper/fixture原byte/modeと入力・全fieldを照合。初回cwd setup23差、診断2差、旧raw56中11表示差は原結果を保持し、3行の空候補再描画修正後は元56を全field/Native期待不変で再一致した。CIへ33scriptを接続済み、全比較process終了、Git config/hooks/identity/signingはbaseline不変・active hooksなし。active source/argument-list/oldfiles、追加非scalar/control regexp、isfname/残る+command/backtick/quote/pending入力交差・一般wildmodeとM3親/M4-M5/最新clone全CI/性能/fuzzは未達。全goal active/PARTIAL、新規人待ち/判断見直し依頼なし。次は残る補完contextをNativeで確認する。証跡/tmp/rust-vim-filename-completion-df7f669。
+
+### 現在の受入済み基点
+
 既定設定のマッピング左辺補完とregex失敗時のliteral診断を実装・検証済み（基点13f07b8）。全alias取得、6mode/unmap制限、global/buffer/attribute、byte表記/sort/dedup、純粋なregex候補照合を接続。Native-only159候補byteと新38Main/Native端末条件（unique38）が一致した。E944でTabを保持し、command/診断のscroll・Esc後の表示を実Rendererでも検証した。最新2201Rust/標準全8gate・全command exit0、失敗0/ignore0、実8runtime更新済み。旧413全状態/425端末と新38=463端末条件（446frame対+実childTTY/save17）、保護24/marker7/query1122/追加9を最終audit61991/errors=[]で確認。並列原6workerのold-aだけ旧18中following2差でexit1だった事実を保持し、source/runtime/入力/250ms pump/10秒deadline/比較field不変の直列同18は全一致、未実行位置2/変換60/UI18も回収した。並列全成功や原因確定とはしない。全比較process終了済み、Git config/hooks/identity/signing guardはbaselineと不変・active hooksなし。cpoptions/magic設定機能、長い/raw prefix/反復診断/resize/pager/全入力由来と残る補完/M3親/M4-M5/最新clone全CI/性能/fuzzは未達。次は残る補完contextと診断入力の交差。全goal active/PARTIAL、新規人待ち/判断見直し依頼なし。証跡/tmp/rust-vim-mapping-completion-13f07b8。
+
+### ファイル名補完の実装前調査（基点df7f669）
+
+- 前turnはdf7f669へmapping左辺補完を受入commitしprogress。指示/progress/未完了checklistを再読し、次はM3のファイル名補完を選択した。現在のHEADはdf7f669、製品source/runtimeは変更していない。既存ExpandFilename/ExpansionRegistry/controlled globと、pure Ex callback/Cycle、入力drainの境界を読んだ。実行用のPendingExへ補完待機を流用せず、補完要求の独立した所有が必要である。
+- /tmp/rust-vim-filename-completion-df7f669へ全source/実8runtime/固定Big Nativeとhelper/予測を実行前copy/SHA/mode固定し、fixtureに通常名/space/quote/bar/hash/percent/backslash/wildcard/Unicode/raw FF/hidden/dir/suffix等を用意。Native-onlyの176入力をunfiltered/filteredの2modeで候補byte照会し、両176がexit0・例外0で終了。別にNative実入力8条件を54260 terminal0で採取し、全source/save/exit/TTYが成功した。Main比較は状態0/PTY0であり、Native-only8を8Main対へ水増ししない。
+- APIの未filtered候補はbyte順で、filtered=trueではwildignore除外とsuffixes partitionを反映するが、どちらも未引用の名前を返す。物理:e alはal-dir/→alpha→alpine→alpha.bak→alpha.o→元prefix。unique dirの次Tabは子の再展開となる。wildignorecaseとic/scsは別で、rawFFは元byteの候補と<ff>表示を保持する。:set shell=alもfile候補を取る。getcompletion cmdlineはset_one_cmd_contextを使うため:e alpha | e alを[]にするが、物理入力はbar後のal-dir/を補完した。APIだけを全対話のoracleへしない。
+- audit.jsonは6795項目/errors=[]。before-native/native-input/filteredのsource/実8runtime/Native current+copy、helper current+copy、fixture元byte/mode、176x2全候補byte/例外、Native8の保存/exit/TTYと主要順序/bar/rawを照合。全Native終了済み。受入済みdf7f669の2201Rust/8gate・413状態/463端末・監査61991を今回の未実装機能の成功へ読み替えない。
+- coding-planでplan.jsonへT2の境界/状態/取消/遅着/byte所有/実装順を記録した。推奨はpure Files descriptor→Engine独立pending/effect→Root lease付きcontrolled glob→pure Ex quote→元command/cursor/ID照合→既存cycle/input drain。bool補完結果からeffectsを返せる形へ改め、通常キーと数値引用終端の両callerを接続する。quote表・文脈span・空/失敗/取消・保留中Escape/生成入力と関連optionの実行時展開への影響は追加Native確認を要する。次はその確認と先行red test。scopeを小さく再定義せず、shell PATH/一般wildmodeやM3親/M4-M5等は残件として保持。新規人待ち/外部送信なし、全goal active/PARTIAL。
 
 ### 前回の受入済み状態
 
@@ -7155,3 +7167,146 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - 旧6workerは5成功・old-a1失敗という原statusと元2差をそのまま検証し、serial18/observed.jsonとremaining-old-aの観測だけを明示した出所表で補った。原18の入力/command/answer/寸法、元Nativeの全phase、Rustのfollowing以外の全field/独立file/exit/TTYは直列値へ不変。helperの差分は出力pathだけと独立assertし、250ms/10秒deadline/期待を弱めていない。保存中の観測2差の根本原因は未確定として残し、元失敗を成功へ改変していない。
 - 合計413全状態/463端末条件=446frame対+実childTTY/save17、保護24/marker7/query1122/追加9、Native-only775値/775候補実行（失敗279保持）/引用51とmapping候補159を元Native byteへ照合した。原35+境界3の38はunique38。前wildchar60のunique59と旧Raw56のunique55を維持し、Native-only候補や再実行18を別unique端末/状態へ加算しない。
 - Git configと全hooksのfileset/SHA/modeを元baselineへ一致、既存author/committer identity、hooksPath/commit.gpgsign未設定・active hooksなしを確認。検証済み既定mapping範囲だけをchecklistへ追加し、cpoptions/magicと診断交差のUNVERIFIED marker、親の未完了は保持した。コード・fixture・恒久CI script・設計/判断記録をConventional commitへまとめる。新規人待ち/外部送信なし、全goal active/PARTIAL。
+
+### ファイル名候補の元byte引用を実装
+
+- 再読後、前回をNative176x2/実入力8と設計境界の確認によるprogressと分類。NativeのExpandEscape/filenameescape、実行用++option parser、Editorのbool補完結果と通常入力/数値引用の両caller、pending Exによるdrain待機を追跡した。byte-aware補完入口がないままFiles patternをstrから作るとraw由来を失うため、次のdescriptor接続時にはExHandlerにByteText入口を設ける必要があるとplan.jsonへ記録した。
+- before-quotesへsource/実8runtime/固定Big Nativeとhelper/予測をcopy/SHA/mode固定し、27981 terminal0でNative-only file/option各1の2巡回を採取。prefix a*に対する全16候補と元prefixの巡回で、両文脈のescapeが同じこと、suffixを後ろへ送ることを確認。元8/176x2は保持し、合計Native-only10条件をMain10対には数えない。
+- fnameescapeの独立34値を元input/output byteで固定。最初のhelperはscript変数name/escapedをlambdaから無修飾で参照しE121/E116となりexit1、verbose付きの診断実行でも同じ原因を確認した。2回目後は再試行せずscopeを読取り診断し、g:name/g:escapedへ明示した別v2 helperへ修正。原script/partial JSON/verbose logを保持し、before-quote-values-v2へsource/runtime/Native/helperを固定後のv2だけをfixture元値に採用した。
+- rv-ex/tests/filename_completion.rsと元byte fixture34を先に作り、escape-red.logの公開function未実装compile redを確認。rv-ex/src/filename.rsにpure escape_completion_filenameを追加しlib.rsで公開、PATH_ESC_CHARSとleading +/>/単独-をbyte列へ適用する。元byteでfrom_bytes/to_bytesを往復し、rawFFをUnicodeへ変えない。Ex crate全testは60809 terminal0、721test/失敗0/ignore0で成功。Core/Rootの実際の候補要求にはまだ接続せず、機能全体の完了とはしない。
+- audit-quotes.py/jsonは4060項目/errors=[]。4snapshotの全source copyと現実8runtime/Native、全helper current+copy、独立Native34の全input/output byteとRust fixture、追加13のVim文字列解釈、rawFF、filtered候補16と物理file/optionの全quote行、元prefix巡回・file/save/exit/TTY、Ex721/失敗0/ignore0を照合した。全Native/比較process終了済み。latest全8gate、Files descriptor/pending/effect/event/Root/cycle接続、Main全状態/PTY・旧回帰/最終監査/commitは未達。元M3-M5全goal active/PARTIAL、新規人待ち/外部送信なし。
+
+### ファイル名補完contextとByteText入口
+
+- 再読後、前turnを引用34の実装・Ex721成功によるprogressと分類。新Ex context3testを先行追加し、context-red.logでFiles variantとByteText入口の未実装compile redを確認した。pure Files {start, pattern: ByteText}を追加し、MVP write/wq/edit/readの++opt、write append、edit +command、最後の未引用word/backtickと既存bar構文、展開optionの非空値に文脈を接続。shell filter/コメント/未完++/+cmd/non-fileはファイル要求にしない。新4test（引用34含む）がcontext-green1で成功した。
+- ExHandler::complete_command_line_textを追加し、Unicodeは旧str callbackへ互換転送、rawは既定ではUnavailableとしてproxyへ変換しない。Executorはstr/parserのFiles開始位置に対して元ByteTextをsliceし、rawFF/通常UTF8/先行raw command後のbarとoption値を保持する。Coreの補完呼出しも新ByteText入口へ接続した。Filesを要求effectへ変える部分は未接続で、既存Unavailable相当のconsumeを保ったUNVERIFIED branchである。候補取得機能が動くとは主張しない。
+- Engineに互換defaultのraw拒否/Unicode転送と、実input→unique raw候補→再補完でbyte callbackへ元byteが届く2testを追加。bytes-entry.logで新2+既存command_line_bytesの全7が成功。Engine+Ex --all-features --locked全testは57776 terminal0、計1382/失敗0/ignore0。clippy workspace/all-targets/all-features --locked -D warningsは55090 terminal0で成功。まだworkspace全test/全8gateや製品Main+他7runtimeのbuild/Native再比較は実行していない。
+- Native cmdexpand.c/charset.cの文脈を読み、Linuxでの空白区切り、leading ++/+cmd/appendとfilterを照合した。未確認のisfname依存delimiter skip、残る+command/backtick等はfiles.rsのUNVERIFIED markerに残す。新たな意図的差異や範囲縮小にはしない。plan.jsonの次工程をEngine独立pending/effect/eventと両callerのeffects返却、typeahead待機/取消/遅着、その後Rootと更新した。全Native/比較process終了済み、標準8gate/全状態・PTY回帰/最終監査/commitは未達。全goal active/PARTIAL、新規人待ち/外部送信なし。
+
+### ファイル名補完の非同期要求・応答とRootの初期接続
+
+- 再読後、前turnをFiles/ByteText入口・1382test/clippy成功によるprogressと分類。Engine pending8testを先に追加し、pending-red.logでeffect/event未実装のcompile redを確認。独立PendingFilenameCompletion、CompleteFilename/FilenameCompletionDoneと所有contextを追加し、command全体/cursor/start/方向/requestIDを保持する。complete_command_lineをOption<Vec<Effect>>にし通常キー/数値引用callerからeffectsを返す。待機をdrain/needs-key/継続scheduler/command pendingへ接続し、interruptで対応IDをCancelFilenameへ渡す。
+- 最初は既存のEx実行用private finish_filename_completionと名前が衝突し、contextにEffectのEq deriveも不足してcompile失敗した。元の実行処理を変えず、新しいfinish_command_line_filename_completionへ区別しPartialEq/Eqを追加した。続くpending8は7成功/直接引用の特殊wc1失敗。sourceのLiteralNumber.push/replayを読み、直接引用はliteralで、数字ありprotocol終端だけがwildcharへ再処理されると確認。元入力を削らずliteral/no-requestの正しい対照testとして残し、数字6+既読CSI-u signed特殊値の終端を別testに追加、pattern al+CtrlFとrequest effectsを検証。pending-green3は全9成功。
+- 9testはqueued Tab/Xの順序、原cursor後suffixとrawFF、違うIDの無視、typed/signal interrupt取消、新command後の旧応答、空結果、error表示と待機解除、unique directoryの次要求、直接引用/数値引用再処理を検証する。Nativeの保留I/O中の割込タイミングや残る入力由来はUNVERIFIEDとして別に残す。request contextは現在/代替fileとshell/flag/xquote/xescapeを所有する。
+- Rootに候補functionの先行testを作り、root-red.logで新Effect未処理のcompile redを確認。app submitを既存ExpansionRegistry lease/cwd snapshot/spawn_workerと接続し、fileio/completion.rsでaddstar、既存環境/glob/shell展開、dir slash、byte順/既定suffix partition、pure Ex byte引用を適用。ex-driverも同じfunctionで応答する。Root3testは通常順序/dir、space/rawFF元file読戻し、取消済みleaseの非部分成功を検証しroot-green1/2で成功。Native既定suffixの暫定表は上流optiondefs.hの値であり、typed関連optionと%/#等の式/quote政策はまだ未接続としてmarkerを保持する。機能全体の互換成功とはしない。
+- Engine+Exの最初の全testは既存shell_optionsの1testで停止。testが新request effectsを捨てていたため待機のまま後続/bin/shを処理できなかった。元入力/期待をそのまま維持し、要求patternの元byteもassertした上で空候補のfake応答を返すharnessに更新。pending-crates2は62138 terminal0、1391test/失敗0/ignore0。Root最新3testも81895 terminal0。clippy初回はaddstar booleanのnonminimal_boolだけで失敗し、同値式へ整えてpending-clippy2の82945 terminal0、workspace/all-targets/all-features locked -D warnings成功。抑制allowや期待の緩和は追加しない。
+- 調査で未確認のbuffers.rsを一度指定し読取失敗、rg --files/実在special_register.rsのex_filenameへ戻した。pending-checks.jsonに全結果を保存し、部分buildで実8runtime中target/debug/rust-vimだけが更新されたことをSHAで確認。最新の揃った8runtime/8gate、Native候補176x2/10TTYに対する新Main比較、旧413状態/463端末の回帰/最終監査/commitはまだ未達。新規人待ち/外部送信なし、全goal active/PARTIAL。
+
+
+### ファイル名補完のsuffixes設定と参照260条件
+
+- 再読後、Native-only options260条件はexit0/例外0で終了していることを確認。wildignorecaseは列挙のcase、wildignoreはLinux既定のfileignorecaseでの除外、suffixesは安定partitionと異なる規則である。Native本体SHA不変と全260のinput/output byte・全fixture名の一致をsuffix-fixture-audit.jsonで確認。これはfixture出所の監査であり、最新全source/runtime最終監査ではない。
+- 全260をtests/fixtures/filename_completion_options.jsonへ保持し、suffix単独78条件を先行testへ追加。suffix-redはcontext.suffixes未実装compile red。typed global suffixes/su（Native既定値）と要求時所有snapshotを追加し、Rootの暫定固定suffix表を置換。copy_option_partの先頭dot/escaped separator/29byte上限/空要素/末尾空要素無視に合わせる。settingを後から変更しても発行済みcontextが変わらないEngine testも成功。
+- suffix-green1はOptionValueのimport先誤りでcompile失敗し、実在crate再exportへ修正。suffix-green2はNative case8の`.`/`..`順序で失敗した。上流filepath.c pathcmpがslashを他文字より前へ並べることを読んでRoot比較を修正し、suffix-green3は元78条件を含む全4test成功。入力/期待/条件は削除せず元失敗logを保持した。Unicode/raw filename一般のpathcmp交差は今後の全候補検証へ残る。
+- suffix-pendingは全10test成功、suffix-cratesはEngine+Ex全1392test/失敗0/ignore0、suffix-clippyはworkspace/all-targets/all-features/locked -D warnings exit0。partial buildのままで実8runtime全更新や全標準8gate、Main/Native端末/全旧回帰の受入には数えない。wildignore/wildignorecaseの残る182条件、option list演算子のNative契約、filename式/quote/context/pending交差はUNVERIFIED。次は既存globの既定挙動を保持したcasefold/hidden/fullpath/brace除外を接続し、元260をすべて通す。全goal active/PARTIAL、新規人待ち/外部送信なし。
+
+
+### wildignore/wildignorecaseと文字列list演算
+
+- 前turnのsuffix78条件一致をprogressと分類し、指示/progress/未完了checkとdesignを再読。元260条件のfixtureを縮めず、Root testの対象を78から全260へ広げ、policy-redで未実装context fieldのcompile redを確認。typed global wig/wicと所有snapshotを追加し、snapshot testは設定を後から変更しても発行済み値が変わらないことを確認する。
+- 既存globのchecked入口は従来policyのwrapperとして保持し、補完専用case入口とhiddenを許す照合policyを追加。既存rv-regexの固定Native equivalence tableを共有し、literal/範囲/名前付きclassの照合だけにcaseを適用する。pattern全体のlowercaseは行わず[A-z]のpunctuation、否定class、raw FFとUnicodeÿの区別、hidden除外、従来case-sensitiveを追加testで確認。wildignoreはcase-sensitiveのまま、短path/絶対path/tailとhiddenを照合し、option partの99byte上限/escaped comma/brace alternationを扱う。
+- policy-green1は元260すべてを含むRoot4test成功、policy-clippyもexit0。policy-workspaceは同50566をterminal0まで回収し2222test/失敗0/ignore0。途中の保存障害注入等を同PIDで監視し、観測timeoutを終了扱いしたり再起動したりしなかった。存在しないexecutor/set.rsをrgに指定した読取errorを保持し、rg --filesで実在options.rsへ戻した。
+- option.cのP_ONECOMMA/P_NODUPとfind_dup_itemを読んで、list.vim/list-cases/predictionとhelper manifestを作成。workspace全終了後にbefore-list-nativeへ全source/実8runtime/固定Big Nativeをcopy/SHA/mode固定してNative-only576条件を実行、exit0/例外0、採取中の全snapshot current不変を確認。2option×初期12×3演算子×新値8でempty/末尾comma/重複/複数item/escaped commaとbackslashを含む。これはMain状態/PTY0対であり比較対へ加算しない。
+- 576をEx fixtureへ移す最初のtestは既存dev-dependencyにないserde_json参照でcompile失敗した。Cargo依存を追加せず、既存のinclude tuple方式へ変換。list-red2はcase25の.oへ.o追加が.o.oになる元不備を確認した。suffixes/wildignoreに限定したstring_list::modifyを接続し、Native同様に必要なcomma挿入/末尾comma処理、項目または連続項目の重複抑制と削除、escaped commaの境界判定を行う。list-green1で全576一致。元失敗log/Native input/valueは保持し、期待の変更/削除/ignore/依存追加はない。
+- list-fixture-auditは元576 input/valueとRust tupleを全照合、list-stage-auditはNative時のsnapshot不変を確認。最新list-workspaceの同52194はterminal0、2223test/失敗0/ignore0、list-clippyとfmt --check/diff --checkもexit0。policy-list-checks.jsonへ集約した。これらは全標準8gate/全runtime buildやMain Native受入監査ではない。designの設定policyと未達範囲を更新し、親checkは閉じない。次はfilename式/修飾子/homeとcontext/quoteをNativeで検証し接続、malformed ignore/regexp escapeと待機交差を解消してから新Main状態/PTYと全旧回帰・最終監査/commitへ進む。全goal active/PARTIAL、新規人待ち/外部送信なし。
+
+
+### ファイル名式・修飾子とHOME引用
+
+- 前turnのwig/wic接続と2223test成功をprogressと分類し、指示/progress/checklist/designを再読。Native filepath.c expand_wildcards_evalとcmdexpand.c addstar/ExpandEscape、eval_vars、既存Ex filename::modifyとEngineの文字列置換、Root path_modifiersを追跡。addstar→先頭変数だけ評価→glob→ignore/suffix→HOME表記復元→引用の順序を保つ。未確認のexecutor/filename*.rsをzsh globで指定してnomatchesとなった事実を保持し、rg --files/実在shell.rs/filename.rsへ戻した。
+- 新expression fixtureはsimple/special/raw/unnamedの4profile×49で196条件。最初の一回限りのgenerator入力は未使用分岐中の引用が不整合でPython SyntaxErrorとなり、fixture作成やNative起動前に終了。未作成を確認後、prepare-expression.pyへ単純なVim stringとして書き直した。helper/予測/fixture名元byteとbefore-expression-nativeのsource/実8runtime/固定Nativeをcopy/SHA/mode固定し、Native196はexit0/例外0。raw FFのcurrent名、相対%/#と有効な番号、globを含む名前、無名のsilent fallback、修飾子順/置換/診断抑制、cursor token、script文脈を採取した。
+- Native元196を恒久JSONへ保持。Root先行testはexpression-redでdescriptor/所有field未実装compile red、実装後expression-green1は全196一致（未使用import警告1は後の純粋resolverが同importを使って解消し、抑制allowは追加しない）。FilenameCompletionExpressionが元value ByteText・used・unnamed・allow_modifiersを所有し、Rootは既存Ex修飾子をI/O callback付きで再利用する。Engineのfilename置換をignore_case明示の純粋な入口へ共有し、通常のEditor wrapperの挙動は保持する。path callback取消後には元deadlineを再確認し、失敗した評価を元patternへ戻すNative契約を守る。
+- Ex先行3testはexpression-ex-redで全3失敗、純粋resolverとExHandler hook接続後のexpression-ex-green1で全3成功。raw名/現在・代替/番号、cursor tokenのmodifier可否、無名・不存在と、実inputから発行した要求のvalue/HOME/ignorecaseが後の設定変更で変わらないことを検証。Root196はdescriptorを与えたproducer検証であり、active sourceの<sfile>等まで実inputから接続した証拠にはしない。source/argument-list/oldfilesはmarkerに残す。
+- HOMEのAPI14条件とNative-only実入力4条件を別helper/予測に固定し、before-home-native/inputでsource/実8runtime/Nativeをcopyして採取。API14はexit0/例外0、実input19054は同handle terminal0、全4の候補footer・元file/保存/exit/TTY成功。~/はtildeを保ち、$HOMEは絶対名、%:~の結果は元patternが~/でないため絶対名へ戻る。\~literalと\~dir/→\~dir/fileは2度目のTabでもliteralを保つ。環境のHOMEを書き換えず、既存repo内の既知Cargo名だけを照会した。Native-only10に追加4だがMain状態/PTY対は0のまま。
+- Home先行testはhome-redで所有HOMEを無視して実HOMEを返すcase0のred、既存home/path helperとspecial shell前処理の順を保つ接続後home-green1は196+14を含むRoot2test成功。HOMEを所有lookupへ渡し、元~/だけを短縮、元\~の候補に引用を加える。既存Root260/取消等も最新workspaceで検証。追加のdir次TabをNative4の実候補と照合する。
+- home-stageの最初の読取監査はfollowing要素を直接rowsとして扱いKeyErrorとなりreport未生成。実JSONのscreen.rowsを読んで修正し、成功版だけを使用。audit-expression-home.py/jsonは9717項目/errors=[]で、3snapshotの全source/実8runtime copyのSHA/mode・現Native・helper current+copy・expression全196/HOME全14の元byteとfixture・Native実4の原keys/候補footer/独立保存/exit/TTYを照合した。最新source/current runtimeを歴史的snapshotと同一と主張する監査ではない。
+- 最新home-workspaceの同26763はterminal0、2228test/失敗0/ignore0。home-clippyとfmt --check/diff --checkもexit0、expression-home-checks.jsonへ記録。latest全標準8gateと実8runtimeの揃ったbuild、新Main/Native全状態・PTY/旧413状態463端末回帰、最終source/runtime監査/受入commitは未達。design/decisionsへ変数解決とI/O修飾子の所有理由を記録。次はactive variables、malformed ignore/regexp escapeと残るcontext/quote/pending入力交差を解消する。親項目は閉じず、全goal active/PARTIAL、新規人待ち/外部送信なし。
+
+
+### wildignoreの正規表現・診断とraw/literalの境界
+
+- 前turnの式/HOME接続・2228test成功をprogressと分類し、作業指示/progress/designを再読。Native fileio.c file_pat_to_reg_pat/match_file_listとfilepath.c expand_wildcards、既存Root globのtoken照合を追跡し、単純globでignore patternを扱うことが意味を狭めていると判断。新fixture/helper/predictionとbefore-ignore-nativeへsource/実8runtime/固定Big Nativeをcopy/SHA/mode固定し、66pattern×9prefix=594条件を採取。Native自体はexit0、返値の例外112（E219/E220/E944/E54/E55）も原input/output byte付きで保持し、失敗条件を捨てない。
+- Root先行testは全594をまとめて比較し、ignore-redで337差を再現。brace診断コード、regexp escape、候補ゼロと先行match後の未評価、raw/Unicode候補の一致と順を切り分けた。completion_ignore.rsでNative Unix規則の正規表現変換とrv-regexのlazy compile/searchを接続。Native同様に先行patternが一致した時点で後続を評価せず、候補がなければfilterの構文を評価しない。返却名は元byteのままにする。
+- ignore-green1は16差まで減り、残りは既存regexの未知POSIX名の扱いとE55欠落だった。before-ignore-regex-nativeを固定した別Native13条件で、[[:bogus:]]がliteral collection+末尾]としてvalidで、正/負matchの位置も確認。最初のfixture書出しはrv-regex/tests/fixturesが未作成でFileNotFoundError、rg --filesで実在を確認しdirを作成して保持。先行regex testはRegexにDebugがなくunwrap_errでcompile失敗したため、実型を読んで既存方式のerr().unwrap()へ修正。ignore-regex-red2で元2不備をruntime red確認後にだけASTを修正した。既知の未対応POSIX拡張のUnsupportedは維持する。
+- 原Native13と対応test2が成功し、ignore-green2で全594（成功482/例外112）が一致。clippy初回はcacheのtuple型に対するtype_complexityだけで失敗、IgnorePattern/CompiledPatternへ名前を付けて抑制allowなしで修正した。ignore-clippy2はexit0。先行workspace9870はterminal101で、古いpublic raw区別testの失敗を保持し終了した。観測timeoutで再起動せず同handleを終端まで回収した。
+- before-ignore-extra-nativeを固定して追加Nativeを採取。元error_kindsの[[:notaclass:]]を含む12queryはすべてvalidでmatch位置も得た。既存の元入力を残し、誤っていたInvalid期待だけをvalidへ訂正、既知Unsupportedの期待群は変更しない。原13と新12の全25をfixtureへ残す。一方でglob14条件では、literalの元byte区別は古いpublic testが正しく、wildcard成分だけがNative文字としてraw FFとUnicodeÿ等を同値比較すると判明。literal-glob-redは古いpublic testと新14条件の両失敗を示した。
+- case-insensitiveまたはwildcardの成分はNative UTF8（認識するoverlong列も含む）を読み、case-sensitive literalの成分は既存backslash解除後の元byteを比較する。Native path比較でslashを優先し末尾slashを無視し、同値候補の順は元列挙順へ保持する。DFSの順とsortを合わせ、candidateのbyte表記を変えない。古いpublic glob_component.rsの全既存test本文は保持し、新14条件だけを追加した。以前のinline wic testにあったbadFF/badÿのfalse期待はNative594の実結果に基づきtrueへ訂正し、元入力と反対向き/overlongの対照を保持した。ignore-literal-greenでRoot全594とpublic glob全10test成功。
+- audit-ignore.py/jsonは7488項目/errors=[]。3snapshotのsource/実8runtime copy・現Native、helper current+copyのSHA/mode、原594候補byte/例外112/全fixture元名、regex25のinput/span/診断、literal14の原byte、古いpublic glob全testと元notaclass入力/Unsupported期待群の保持を確認。最新source/current runtimeの最終監査やMain比較ではない。最新ignore-final-workspace30555はterminal0、2232test/失敗0/ignore0、ignore-final-clippyとfmt/diff checkもexit0。ignore-checks.jsonへ記録した。
+- scripts/pty-filename-completion.pyを準備しsyntaxを確認。元Native-only8/引用2/HOME4を保ち、現在名/無効ignore/unknown POSIX/中間cursor/逆巡回/queued input/候補なし/++option/+command/append/read/wq/forceを加えた28条件で全post/acknowledged/following/source/save/exit/TTYを比較する。期待/250ms pump/10秒期限は既存observerのまま。全fixtureは最初のNative起動前に元byte/mode/data/SHAをJSONへ記録する。scriptは未実行のUNVERIFIED markerを持ち、CIへはまだ追加しない。
+- 次はgates-filenameの標準8gate（全2232予測）で実8runtimeを更新し、全terminal後にsource/runtime/固定Native/helper/予測をcopy/SHA/mode固定して28Main/Nativeを実行する。active variablesや残るraw regexp/context/quote/pendingの未検証を閉じたことにはせず、旧413状態/463端末回帰と最終監査/受入commitも必要。新規人待ち/外部送信なし、全goal active/PARTIAL。
+
+
+- gates-filenameをdetach PID1619103で起動し、worker.json/OSのstate Sと当該gates.py cmdlineを確認。status.jsonはfmt/clippyがexit0、workspace全test実行中。予測は標準8gate/2232Rust/失敗0/ignore0、その後に実8runtime/source/固定Native/helper/予測のsnapshotを取り28Main/Nativeへ進む。helper-gates-filenameにworker/予測/28script/共通observerをcopy/SHA/mode固定済み。28scriptはASTでも28caseを確認しただけで、比較成功やCI組込みとはしない。次turnはこの同PID/statusを終端まで追跡し、source/helperの編集と新規Native比較は全gate終了後に行う。現全goal active/PARTIAL、新規人待ちなし。
+
+
+### Main/Nativeの初回比較と診断付き候補
+
+- 再読後、同1619103のgates-filenameがterminal/exit0、2232Rust/標準8gate・全command exit0となったことを確認。非docs sourceはgate-sourceと不変、実8runtimeのSHA/modeをgate-final-stage.jsonへ記録した。before-pty28に全source/runtime/Native、pty28/helpersにworker/予測/script/共通observerをcopy/SHA/mode固定して1627018をdetach実行。同PIDのOS liveを確認して終端までsource/helper変更・rebuildなしで追跡した。
+- 初回28は全件を実行しterminal1、23条件に差。全source/保存/exit/TTYは28両側とも成功。原source/runtime/Native/helperは不変。raw traceにE492 cdがあり、setupの:cdがRoot未実装で相対候補をrepo cwdから検索していたと診断。製品の候補処理を変える前に共通observerへ任意cwd引数（既定None）を追加し、新scriptだけがfixtureを両processへ渡す。変更はsignatureとPopenの2箇所、caller1箇所と独立assert。元28のcase/command/keys/全7field、pump250ms/deadline10秒は不変、他の既存callerの既定挙動も変えない。:cd実装が完了したとはしない。
+- 全process終了後にbefore-pty28-cwdとhelper/予測を固定、1628714で同28を再比較。terminal1、26一致・invalid-ignore-brace/rangeのfollowing2差。新Nativeのpost/acknowledged/following/source/saved/exit/restoredは原28Nativeと全て同一だった。両側28の独立保存/exit/TTYも成功し、setup修正によってNative期待を変えたりfield/入力を弱めていない。stage-auditと原失敗28を両方保持した。
+- Nativeは候補ごとにE220/E944を出しながら候補を巡回するが、Rootは最初のErrで候補を捨てていた。getcompletion()は例外となるため候補値の同時返却を観測できない。before-diagnostics-nativeを固定した別Native-only5（brace→suffix、range→suffix/range→all、先行all、brace巡回）は14985 terminal0、全source/保存/exit/TTY成功。変換失敗は後続patternを止め、regex失敗は続行、先行allなら後続診断なし、候補5への診断5は一回のcommand...行と共存し、次Tabのcache巡回では再診断しないことを全frameから確認。これらはMain5対へ加算しない。
+- Root/Engine/Viewの先行testは新詳細function/Event未実装のcompile red。RootにFilenameCompletionCandidatesと詳細producer、EngineにFilenameCompletionWarnedを追加しapp/ex-driverを接続。IO/取消は硬いErrのまま部分成功を返さず、file pattern変換/regexpの構文診断はcacheから候補ごとに通知する。従来query wrapperは最初の診断をErrへ返し、元594（例外112を含む）を全保持する。HistoryOutputの既存所有/layoutを共有し、command...を一回付けてdiagnostic列を表示、Enter待ちを作らず候補を適用する。
+- Engine新testは誤ったKey::Esc名でcompile失敗したため実在Key::Escapeを確認して訂正。diagnostics-engine-green2は全11、diagnostics-view-green1は旧mapping診断と新file診断の全2成功。新Viewは実Rendererでrow17のcommand.../rows18-22の5診断/row23の候補、Esc+CtrlL後の保持とcursor、ACKなしをNative frameに合わせて検証。Root5testと全594もdiagnostics-root-green1で成功。表示実装の推測file command_line_completion_output.rsは存在せず読取失敗したため、rgの実在history_output.rsへ戻した。
+- diagnostics-clippy初回はCompiledPatternのlarge_enum_variantだけで失敗。RegexをBoxへ移し、diagnostics-clippy2はworkspace/all-targets/all-features/locked -D warningsで成功。allow抑制/条件削除はない。33PTY scriptは原28のAST一致を確認してNative5条件を追加し、全field/期限は維持、まだ未実行/未CI。gates-diagnosticsへ同じ標準8workerと2235予測を準備した。2232gateを今回修正後の証拠へ読み替えず、新たな全gate/実8runtimeを通してからsource/runtime/Native/helperを固定し33を実行する。旧413/463回帰・最終監査/commitと残件を保ち、全goal active/PARTIAL、新規人待ち/外部送信なし。
+
+
+### 診断付き候補の33Main/Native成功
+
+- 前回の候補+診断接続とRoot/Engine/Viewの先行成功をprogressと分類し、作業指示/progressを再読。diagnostics-clippyのlarge_enum_variantを確認しRegexをBox化、diagnostics-clippy2は全対象all-features locked -D warnings exit0。gates-diagnosticsを1639852でdetach起動しOS liveを確認、標準8gateを同processのterminal0まで回収。全2235Rust/失敗0/ignore0、全command exit0で実8runtimeを更新。非docs sourceがgate-sourceと不変で、diagnostics-gate-final-stage.jsonへ実8runtime SHA/modeを記録した。
+- pty33-diagnosticsのworker/予測/script/共通observerをcopy/SHA/mode固定し、before-pty33-diagnosticsへ全source/実8runtime/固定Nativeを固定後、1671148で33比較を実行。OS状態Sと同workerを確認し、終端までsource/helper/observer編集とrebuildなし。status terminal/exit0、元28+追加5の33条件（unique33）が全7fieldで一致し、両側33の独立source/save/exit/TTYもすべて成功した。
+- stage-audit.jsonは2613項目/errors=[]。元pty28-cwdのNative28全7fieldと新Native28が全て不変、追加5はNative-only診断5の全fieldと一致。Source/実8runtime/Native/helper current+copyのSHA/modeと生成前fixture archiveのdata/SHAを照合。初回28の23差、cwd整合後28の2差は消さず、元Native結果/入力/期限/比較fieldを変更せずにsetupと製品不備を分離した。
+- 成功後だけscriptの未実行markerを除き、scripts/ci.shへpython3 scripts/pty-filename-completion.pyを追加。Python ASTが成功版と不変であること、CI shell syntax/diff checkを確認し、ci-filename-integration.jsonへ記録。Rust/runtimeは成功時のままで、この後の変更はmarker commentとCI呼出しだけ。旧8gate/旧回帰を再実行したという意味にはしない。
+- 次は最新2235/33と同じ製品候補で旧413全状態/463端末・保護24/marker7/query1122/追加9を再比較し、source/runtime/fixture出所を含む最終監査と受入commitへ進む。active variables・追加raw regexp・残るcontext/quote/pendingとM3-M5の親は未完了を保持。全process終了済み、全goal active/PARTIAL、新規人待ち/外部送信なし。
+
+
+### 最新2235での既存全回帰を開始
+
+- 指示/progressを再読し、旧6suiteのhelperと元出力先、固定Big Nativeのreference記録を確認。新regression-filenameへhelperを複製し、旧artifact rootの出力先だけを置換。元fixture 4378fileは全て存在し、実行前に原byte/SHA/modeを保存した。before-regression-filenameへtracked/untracked全source・実8runtime・固定Nativeをcopy/SHA/mode固定し、helper/predictionも保存した。
+- CIと同じ順次実行としてnew/old-a/old-b/cli/term/additionとmapping38をserial.pyで起動。旧並列old-aのfollowing2差は保持し、原因確定や並列成功へ読み替えない。元入力/全field/pump250ms/deadline10秒は不変。予測は413状態・旧6suite425端末+mapping38・保護24/marker7/query1122/追加9で、新filename33を加えた最新496の成功はまだ主張しない。
+- detach PID1676561をOSで同serial.py/state Ssとして確認。status.jsonはrunning/current new、raw-ui56の途中観測は差分なし。全suite終端ではなく、元helper/observer/source/runtime編集とrebuildを停止したまま同PIDを追跡する。証跡/tmp/rust-vim-filename-completion-df7f669/regression-filename。次turnはこのstatus/子processを確認し、全結果を回収後に最終監査/受入commitへ進む。HEADdf7f669・未commit、全goal active/PARTIAL、新規人待ちなし。
+
+
+### 旧raw56の回帰を検出（全回帰実行中）
+
+- 同PID1676561/serial.pyをOSでlive確認しながら回収。new内raw-ui56は原56全件を完走しexit1、11条件（6/16/five-byte/six-byte/transport-five/suffix/pair/invalid/wide/pair-suffix/six-suffix）のfollowingだけに差。post/acknowledged/source/saved/exit/restoredは全56両側一致し、全保存/exit0/TTY復元成功。該当Native followingは前commitの原記録と不変で、期待/入力の変更ではない。new.pyは先頭group失敗で停止したため残る11group未実行を成功へ数えない。
+- 2回目Tabで候補なしとなるraw shell値に、Nativeの結合文字再描画/legacy encoding後のplaceholderがありRootでは欠落する。読取では旧Unavailable経路がreprint_raw_command_line_echoを呼ぶ一方、Files完了の空matchesはapply_completion_candidatesで即returnすることを確認。非同期候補なしでも同じraw再描画を行う仮説を保持し、全比較terminal後に先行test/修正で実証する。現時点で修正/再build/条件削減はしていない。
+- 途中のJSONはNativeだけのrowも含むため、読取集計でdifferencesを直参照してKeyErrorとなった一回を保持。schemaを読んだ後、完成56の全rowから11差を確認した。検証失敗を無視して成功としない。
+- old-a途中はquoted-original15/portable15/UI8/extra18/position2が全exit0。以前並列で差のあった18も今回は全一致だが、並列原因確定を主張しない。残るconversionとold-b/cli/term/addition/mapping38が同serial workerで進行中。全process終了までsource/helper編集とrebuildを停止し、同status/PIDの追跡を続ける。全goal active/PARTIAL、HEADdf7f669・未commit、新規人待ちなし。
+
+
+### raw空候補の表示回帰修正と再gate
+
+- 同1676561はterminal/exit1でOS process消滅まで確認。newだけ原56の11following差、他old-a/old-b/cli/term/addition/mapping38は全exit0。old-aの全conversion60/UI18とold-bの原/可搬29×2/UI27/保存15×2/range81/marker7、cli80、term15/36/query1122/追加9、literal32/wildchar28/input34/mapping38を回収した。newの残11groupは先頭assert停止で未実行であり、全413/463成功とは主張しない。
+- source-stage-audit.jsonは2025/errors=[]。before-regression-filenameの全source/実8runtime/固定Native copyと、docs以外の現物SHA/modeが不変であることを終了後に確認。全比較中のsource/helper/observer編集とrebuildは0。原失敗結果とNative期待は保持した。
+- Native原56のcase6/five-byteの2回目Tab表示をEngine先行testへ固定。初回redはecho.cellsの空白が省略される表現を単純連結していたため、cell.column/widthで空白を復元。red2で入力byteや空白は同一のまま結合文字の二重paintだけ欠けるruntime失敗を確認した。両red logを保持し、同じ失敗の無変更再試行はしない。
+- finish_command_line_filename_completionの成功空matchesでreprint_raw_command_line_echoを呼ぶ3行だけを追加。既存Unavailableと同じraw表示/placeholder処理を使い、command byteと待機解除/継続順序は保持する。fmt/diff check成功、raw-empty-greenは新Native参照2caseを含む全12test成功/失敗0/ignore0。Main/Nativeの原56全件成功はまだ未検証。
+- gates-raw-emptyへ標準8gate worker/予測2236をcopy/SHA/mode固定してdetach1691312を開始、OSで同gates.py/state Ssを確認。次は同status/PIDを全terminalまで回収し、最新実8runtime/source/Native/helper/原fixtureを再snapshotして旧6全体・mapping38・新filename33を再比較する。新6全体では未実行11groupも省かず回収し、元失敗回帰を消さない。HEADdf7f669・未commit、全goal active/PARTIAL、新規人待ちなし。
+
+
+### raw表示修正後の2236/全8gate成功と全回帰開始
+
+- 同1691312はterminal/exit0でOS process消滅も確認。gates-raw-emptyは標準8commandすべてexit0、全2236Rust/failed0/ignored0、実8runtimeを全更新した。非docs sourceがgate-sourceと全SHA不変であることを確認。
+- regression-raw-emptyへ元helperを出力rootだけ置換して準備、旧6suite/mapping38にfilename33を続ける順次workerを固定。元fixture4378fileは全て存在し原byte/SHA/modeをcopy、before-regression-raw-emptyへ全tracked/untracked source・実8runtime・固定Big Nativeをcopy/SHA/mode保存。helper20/prediction/実runtime.jsonも固定し、旧失敗regression-filenameは上書きしない。
+- detach1724083を起動しOSで同serial.py/state Ssを確認。statusはrunning/current new。予測413状態/旧425+mapping38+filename33=496端末/保護24/marker7/query1122/追加9だが、完走前に成功へ数えない。全input/field/pump250ms/deadline10秒は元のまま、前回停止したnewの残11groupも保持する。全比較終端までsource/helper/observer編集とrebuildを停止し、この同PID/statusを追跡する。全goal active/PARTIAL、HEADdf7f669・未commit、新規人待ちなし。
+
+- 同1724083をlive追跡し、raw-ui56が全56/exit0となったことを確認。元失敗11も含む全7fieldがMain/Nativeで一致し、原失敗runのNative56全fieldも不変。3行のraw空候補再描画修正で原56の回帰が解消したことを実入力で確認した。続くbyte-original31/portable31/option-original20/portable20も全exit0、全suite終端ではなくstatusはcurrent new/runningを保持。最新全496成功や受入commitとはまだ扱わない。次turnは同1724083/同statusを回収し、全終端後に最終監査へ進む。
+
+
+### 修正後new全12group成功（同全回帰継続中）
+
+- 同1724083/serial.pyのOS liveを確認しながら回収。new-exitsは原12group全てexit0：raw56、byte31×2、option20×2/端末16、command24×2/fixed-shell9/端末32、実childTTY shell17、ACK16。前回先頭raw失敗で未実行だった11groupも省略せず成功した。前回原56の11差とNative全fieldは別artifactに保持し、今回56は全7field一致かつ原Native不変。
+- statusはrunning/current old-a/results new0、同PID/state Ss。残るold-a/old-b/cli/term/addition/mapping38/filename33は今回の最新2236runtimeでは終端未回収であり、前回2235runtimeの成功を代用しない。source/helper/observer/runtimeは比較起動時のまま固定し、次turnは同1724083/statusを追跡する。全413/496受入・最終監査・commitは未達。全goal active/PARTIAL、HEADdf7f669・未commit、新規人待ちなし。
+
+
+- 最新2236runtimeの同1724083をOS liveで追跡し、old-aの全6componentがexit0となったことを確認。元/可搬quoted15×2/UI8、追加18/位置2、変換原/可搬30×2/UI18を全回収。statusはrunning/current old-b、results new0/old-a0。比較起動時のsource/helper/runtime固定を維持し、残るold-b/cli/term/addition/mapping38/filename33の同PID/statusを追跡する。前回2235結果の代用や最新全413/496の完了扱いはせず、全goal active/PARTIAL・HEADdf7f669・未commit・新規人待ちなし。
+
+
+- 同1724083/serial.pyをlive追跡し、old-bのprimary/regressionが全exit0。元/可搬write-errors29×2/UI27、wq15×2/range81/marker7が最新2236runtimeで成功。statusはrunning/current cli、results new0/old-a0/old-b0、同PID/state Ssで稼働を確認。残るcli/term/addition/mapping38/filename33は未終端、source/helper/runtime固定のまま同status/PIDを追跡する。全413/496成功・最終監査/commitの未達を保持、全goal active/PARTIAL・HEADdf7f669・未commit・新規人待ちなし。
+
+
+### ファイル名補完の全回帰受入監査
+
+- 同1724083はnew/old-a/old-b/cli/term/addition/mapping38/filename33の全8group exit0でterminal0、OS processと比較子processも消滅を確認。最新2236runtimeで旧413状態/463端末と新33を全て再回収し、496端末（479画面対+実childTTY/save17）・保護24/marker7/query1122/追加9が成功した。前回2235の途中結果を代用していない。
+- audit-acceptance.py/jsonは34703項目/errors=[]。全tracked/untracked source・実8runtime・固定Big Nativeと実行前copy、helper原本/copy、4378file fixture原byte/SHA/mode、全state/全端末field/独立source/save/exit/TTY、元Native値、filename33のfixture名/data/mode不変を照合。全8gate/2236/failed0/ignore0とgate-source範囲・SHAも確認。Native-only参照をMain対へ加算せず、raw56の元unique55とliteral/wildchar60のunique59を保持する。
+- 初回regression-filenameのnew/raw56は原11following差でexit1、残11group未実行だった結果を保持。修正後regression-raw-emptyでは元12group全て成功し、元Native56全field不変で11差も解消。以前のmapping段階の並列18中2差/直列同18成功を、並列原因確定へ読み替えない。
+- Git config/hooks全fileのSHA/mode/fileset・既存identity・hooksPath/commit.gpgsign未設定・active hooksなしをbaselineと照合。文書とchecklistでは検証済み子項目だけを追加し、active variables/残るcontext/quote/pending/全入力交差と補完親/M3-M5/最新clone全CI/性能/fuzzは未完了を維持。全goal active/PARTIAL、新規人待ち/外部送信なし。今回記録と一緒にConventional Commitを作成する。

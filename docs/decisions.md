@@ -2123,3 +2123,26 @@ NormalとBigでoption候補数/順序が異なる実測を得たため、Docker/
 - 決定: 純粋Ex callbackへLiteralWithDiagnosticを追加し、Coreが診断を表示してから同じtriggerを通常入力へ戻す。表示済みの補完診断はcommand_completion_outputが所有し、Enter/Moreの入力を受け取るhistory_outputとは別にする。Viewでは既存HistoryOutputのレイアウトを静的renderとstateful Rendererの両方から再利用する。
 - 根拠: 固定Nativeのcmdexpand.c236/c2091とregex-boundary3。逆範囲でE944とTabの両方が残り、command入力は続行するため、Unavailableで消費したり通常のACK待機を作ったりすると一致しない。先行Ex unitとstateful View unitはそれぞれ実装前の失敗を確認し、修正後に成功。固定regex-fixed3の実Main/Native3全phase/source/save/exit/TTYも一致した。
 - 見直す条件: 長い/raw prefix、反復診断、resize/pager/全入力由来の追加比較で出力所有を一般化する必要が生じた場合。これらはUNVERIFIED markerに保持し、親の完了や意図的な差異へ変えない。証跡/tmp/rust-vim-mapping-completion-13f07b8。修正後の最新全gate/38PTY/旧全回帰は別途必要。
+
+### ファイル名補完の変数評価と修飾子の境界
+
+- 決定: Exは先頭の変数をI/Oなしで解決し、元byteの値・消費位置・無名状態・修飾子の可否を要求へ所有させる。Rootはaddstar後のpatternに対して既存のfilename修飾子を再利用し、パス操作だけを要求時cwd/HOMEと期限付きcallbackで解決する。文字列置換の既存処理はcase設定を明示的に受け取る純粋な入口へ共有し、通常のEx実行は従来のEditor wrapperを使う。
+- 根拠: 固定Nativeのfilepath.c expand_wildcards_evalはaddstar後に先頭変数だけを評価する。名前中のglobは候補列挙時に有効になり、失敗した変数評価は元patternへ戻る。Native196条件でrelative/special/raw/unnamed、buffer番号、cursor token、修飾子の順序・置換・診断抑制を採取し、所有descriptorを与えたRootの全候補byteが一致した。実入力からのEx側の解決と設定snapshotは別3testで確認する。source中の変数など、descriptor取得まで未接続のものも区別する。
+- HOME表記の短縮は元patternが~/で始まる場合だけに適用し、%:~が挿入した~へは適用しない。元patternがbackslash+tildeで始まる場合は候補にもその引用を加える。Native API14条件とNative-only実入力4条件で、HOMEと$HOMEの差、引用された~が次Tabでもliteralのままdirectoryを辿ることを確認した。環境のHOMEは書き換えず、Rootの所有値と一時fixtureで検証する。
+- 見直す条件: active source/argument-list/oldfiles、動的な文字クラス、残るquote/context/pendingの追加観測で所有descriptorや失敗経路を広げる必要が生じた場合。これらはUNVERIFIED markerに保持する。候補APIとNative単独端末をMain比較対へ加算せず、補完親/M3全体の完了とはしない。証跡/tmp/rust-vim-filename-completion-df7f669。
+
+
+### wildignoreの評価順とliteral/rawの比較
+
+- 決定: ignore patternはNativeのfile_pat_to_reg_patに従って既存rv-regexで照合し、候補ごとに必要になるまで後続patternをcompileしない。cached compile結果だけを共有し、元byteの名前とfull/short/tailの選択は保持する。
+- 根拠: Native594条件では、候補ゼロや先行*が除外済みの場合に後続の壊れたpatternは診断を出さず、それ以外ではE219/E220/E944/E54/E55を返した。別25条件で未知POSIX名のliteral解釈と余分な閉じ括弧のNative診断を確認した。glob-onlyで照合した段階の337差を元logに残し、実Nativeの例外112もfixtureへ保持した。
+- literalのパスは元byteで比較し、wildcard/case-insensitiveの成分と並び順はNative文字を使う。追加14条件から、raw FF/Unicodeÿはliteralでは別名だがwildcardでは同じ文字として一致すると分かった。名前の候補byteは変換せず、古いpublic raw区別testは維持する。未知POSIX名をInvalidとした古い期待は、元入力を残してNativeと同じvalidへ訂正する。
+- 見直す条件: 非scalar/control-byteの追加regexp、動的fileignorecase/文字クラス、残るglob文脈や端末診断で追加契約が判明した場合。これらは未検証として保持し、Main/Native28や全回帰・最終監査を省略しない。新規の意図的差異/人の判断待ちは追加しない。証跡/tmp/rust-vim-filename-completion-df7f669。
+
+
+### 候補APIの例外と対話補完の診断
+
+- 決定: Rootの詳細結果は候補とdiagnosticsを同時に返し、app/ex-driverはFilenameCompletionWarnedへ渡す。従来query wrapperは最初の診断をErrへする既存公開契約を保つ。I/O/取消は硬いErrのままとし、部分成功を返さない。CoreはID/元command/cursorを照合してから、既存HistoryOutputの所有/layoutへcommand...を一度だけ付けた診断列を渡し、ACKなしで候補を適用・typeaheadを再開する。
+- 根拠: 2232/8gate後のMain比較は、cwd整合後にもignoreエラー2条件で差が出た。Native getcompletionは例外となるが、物理Tabは候補ごとにE220/E944を出し候補を保持する。別Native5と全33Main/Nativeで、変換失敗はlist停止・regex失敗は続行、候補ゼロでも診断保持、cache巡回で再診断しないことを確認した。候補APIの例外だけから対話時の候補消失を推定しない。
+- 比較setupは両childの起動cwdを同じfixtureへ揃え、observerの既存callerはNoneのままにする。元28入力/全7field/250ms/10秒を維持し、setup変更前後のNative全28結果が一致することも確認する。:cd未実装を完了扱いにはせず、比較の検索環境を等しくする。原失敗23差/2差は出所付きで保持する。
+- 見直す条件: raw/長いprefix、反復要求/resize/pager、その他のcontext/入力源で診断所有を広げる必要が判明した場合。最新2235Rust/8gateと33条件は成功したが、旧全回帰/最終監査/commitと親項目の完了は別途必要。新規人待ち/意図的差異は追加しない。証跡/tmp/rust-vim-filename-completion-df7f669。

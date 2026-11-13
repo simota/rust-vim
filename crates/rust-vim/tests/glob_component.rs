@@ -171,3 +171,57 @@ fn recursive_globs_use_the_native_depth_limit() {
         expected
     );
 }
+
+#[test]
+fn native_literal_paths_and_wildcard_components_use_different_byte_rules() {
+    use std::os::unix::ffi::OsStringExt;
+    let cwd = tempfile::tempdir().unwrap();
+    for profile in ["raw", "both"] {
+        std::fs::create_dir(cwd.path().join(profile)).unwrap();
+        for name in [b"\xff".as_slice(), b"bad\xff"] {
+            std::fs::write(
+                cwd.path()
+                    .join(profile)
+                    .join(std::ffi::OsString::from_vec(name.to_vec())),
+                b"fixture",
+            )
+            .unwrap();
+        }
+        if profile == "both" {
+            for name in ["ÿ", "badÿ"] {
+                std::fs::write(cwd.path().join(profile).join(name), b"fixture").unwrap();
+            }
+        }
+    }
+    let cases: serde_json::Value =
+        serde_json::from_str(include_str!("fixtures/literal_glob_bytes.json")).unwrap();
+    assert_eq!(cases.as_array().unwrap().len(), 14);
+    let bytes = |v: &serde_json::Value| {
+        v.as_array()
+            .unwrap()
+            .iter()
+            .map(|b| b.as_u64().unwrap() as u8)
+            .collect::<Vec<_>>()
+    };
+    for case in cases.as_array().unwrap() {
+        assert_eq!(case["error"], "");
+        let pattern =
+            std::path::PathBuf::from(std::ffi::OsString::from_vec(bytes(&case["pattern_bytes"])));
+        let actual = rust_vim::fileio::glob_paths(&pattern, cwd.path())
+            .unwrap()
+            .into_iter()
+            .map(|path| path.as_os_str().as_bytes().to_vec())
+            .collect::<Vec<_>>();
+        let expected = case["bytes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(bytes)
+            .collect::<Vec<_>>();
+        assert_eq!(
+            actual, expected,
+            "Native literal/glob case {}",
+            case["case"]
+        );
+    }
+}

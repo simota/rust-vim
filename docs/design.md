@@ -596,7 +596,7 @@ Boolは名前だけで有効化、no接頭辞で無効化、inv接頭辞また�
 
 通常のshell展開が起動失敗または非ゼロ終了し、新規名を許す場合は元の名前へ戻します。バッククォートの同じ失敗は現在のファイル操作を省略し、`Event::FilenameExpansionSkipped`を要求ID付きで返して後続Exを再開します。取消・期限切れ・pipe等のI/O失敗はこの省略と区別し、従来どおり後続を中断します。照合済みの省略通知も一度だけ消費し、Ctrl-C後や古い要求の通知では再開しません。
 
-現在の定義表にはグローバル文字列`shell`（省略形`sh`）を登録します。値はOsStringで保持し、I/Oを持たないEditorの既定値は`/bin/sh`です。実行ファイルは起動時の`$SHELL`を既定値として注入し、未定義時は`/bin/sh`を使います。`:set shell=...`、`:...`、`+=`、`^=`、`-=`、照会と`&`によるリセットを扱い、空白を含む値はbackslashで引用します。起動時に注入した値はリセット先にもなります。ExpandFilenameは発行時のshellを所有値として持ち、ワーカーはその値で実行します。shellcmdflag（省略形shcf、既定値-c）も同じ表で保持し、要求時の値を渡します。Unixでは空白・タブだけで引数へ分割し、引用符は文字として保ちます。先頭空白は空の第1引数、空文字は引数なしとして扱います。コマンドラインでは環境展開属性のない文字列オプションでbackslash引用されたタブを値へ渡します。shell等のファイル名補完対象ではタブをリテラルとして挿入しません。ファイル名補完自体は未実装です。shellquote/shq、shellxquote/sxq、shellxescape/sxeもグローバル文字列で、Linuxの既定値は空です。ファイル名展開ではsxqがスクリプトとリダイレクトを囲み、先頭が(なら閉じ側は)、先頭が"(なら閉じ側は)"、その他は同じ文字列を使います。sxeはsxqが(で始まる場合だけ、指定した単バイト文字の前へ^を加えます。shqはファイル名展開へ適用しません。引用時は所有する一時ディレクトリの出力ファイルを読み、成功・失敗・取消時に後始末します。その他のオプション、Buffer/Windowの値と設定ファイル読込は後続で実装します。
+現在の定義表にはグローバル文字列`shell`（省略形`sh`）を登録します。値はOsStringで保持し、I/Oを持たないEditorの既定値は`/bin/sh`です。実行ファイルは起動時の`$SHELL`を既定値として注入し、未定義時は`/bin/sh`を使います。`:set shell=...`、`:...`、`+=`、`^=`、`-=`、照会と`&`によるリセットを扱い、空白を含む値はbackslashで引用します。起動時に注入した値はリセット先にもなります。ExpandFilenameは発行時のshellを所有値として持ち、ワーカーはその値で実行します。shellcmdflag（省略形shcf、既定値-c）も同じ表で保持し、要求時の値を渡します。Unixでは空白・タブだけで引数へ分割し、引用符は文字として保ちます。先頭空白は空の第1引数、空文字は引数なしとして扱います。コマンドラインでは環境展開属性のない文字列オプションでbackslash引用されたタブを値へ渡します。shell等のファイル名補完対象ではタブをリテラルとして挿入しません。ファイル名補完は後述の独立要求経路で実装中です。shellquote/shq、shellxquote/sxq、shellxescape/sxeもグローバル文字列で、Linuxの既定値は空です。ファイル名展開ではsxqがスクリプトとリダイレクトを囲み、先頭が(なら閉じ側は)、先頭が"(なら閉じ側は)"、その他は同じ文字列を使います。sxeはsxqが(で始まる場合だけ、指定した単バイト文字の前へ^を加えます。shqはファイル名展開へ適用しません。引用時は所有する一時ディレクトリの出力ファイルを読み、成功・失敗・取消時に後始末します。その他のオプション、Buffer/Windowの値と設定ファイル読込は後続で実装します。
 
 環境展開属性を持つ文字列オプションの通常代入は、Nativeの前処理と同様に先頭の空白・タブを除きます。現在登録している文字列オプションでは、追加・前置・除去にこの前処理を適用しません。通常代入の値が4096バイト以下の場合は環境変数とホームを一度だけ展開し、空/未定義の変数は元表記を保ちます。末尾と重複する/は一つにし、環境値に含まれる空白やraw bytesを保持します。展開結果は残りの入力を含む長さが制限に収まる場合だけ挿入し、4096バイトを超える元値は展開しません。ちょうど4096バイトの入力は最大4095バイトに制限します。
 
@@ -1269,7 +1269,7 @@ Editorはcommand行のCtrl-V/Ctrl-Q引用待ちを所有し、通常文字また
 
 ### 既定のEx名前補完と候補巡回
 
-ExHandlerは、現在cursorまでの入力prefixからI/OなしのCommandLineCompletion（Matches/Literal/Unavailable/LiteralWithDiagnostic）を返す。Matchesは置換開始byteと候補列だけを返し、Coreがcursorまでを置換してsuffixを残す。Ex側は既存のrange/bar/置換区切りの構文を使い、実行時にtrimした引数ではなく元の末尾空白を含む文字列から補完位置を求める。コメントや置換pattern内のTabはliteralとして保持し、不正な先行commandを越えてbar後の候補を作らない。
+ExHandlerは、現在cursorまでの入力prefixからI/OなしのCommandLineCompletion（Matches/Literal/Unavailable/LiteralWithDiagnostic/Files）を返す。Matchesは置換開始byteと候補列だけを返し、Coreがcursorまでを置換してsuffixを残す。Ex側は既存のrange/bar/置換区切りの構文を使い、実行時にtrimした引数ではなく元の末尾空白を含む文字列から補完位置を求める。コメントや置換pattern内のTabはliteralとして保持し、不正な先行commandを越えてbar後の候補を作らない。
 
 名前catalogはCIと同じ上流8.2.3995のBig/X11を正とする。command589件、option359件（短縮名とboolean121件を含む）の順序を保持し、option名はall/termcapと機能条件付きの並びも保持する。名前の候補と実行可能性は分離し、MVP外のcommandやoptionを実行する機能をこの表だけで追加しない。Normalのoption333/boolean107という別の照会結果はBigの候補へ読み替えない。比較スクリプトはRV_COMPLETION_VIMで参照を指定でき、path/version/SHAをartifactへ保存する。
 
@@ -1282,6 +1282,12 @@ map/noremap系の候補は指定modeによらず6modeの定義を対象とし、
 既定のcpoptionsにあるBに従い、space/Tab/LF/Ctrl-V/less-thanをCtrl-Vで引用する。通常の制御文字はrawのまま、特殊キーは名前へ変換し、Nulの特殊符号は空の候補となる。候補検索はNativeのaddstarと同じく先頭を固定し、wildcardをVim正規表現へ変換する。rv-exはEngineの純粋な候補照合を使い、rv-regexへの新しい直接依存は作らない。候補がなければtriggerをliteralへ戻し、候補があれば既存の範囲置換/巡回へ渡す。cpoptions/magicの設定機能そのものは未実装であり、内部producerの設定差テストだけで利用者向けの設定対応完了とはしない。
 
 補完の正規表現エラーは診断付きliteralの結果としてCoreへ返す。Coreは待機中のcommandを維持したまま診断を表示し、triggerを通常の入力へ戻す。診断表示の所有はEnter待機するEx出力から分け、同じ出力レイアウトを再利用する。逆範囲E944では補完前のcommandに...を付けた行と診断行を表示し、command再描画とEsc後の表示を保持する。長い/raw prefix、診断の反復、resize/pager交差は引き続き検証を要する。
+
+### ファイル名補完の要求境界
+
+補完のByteText入口は、rawを既定のstr callbackへ黙って変換しない。ExのFiles結果は置換開始位置と元pattern byteを持ち、Editorは独立した補完pendingに要求ID・元command全体・cursor・方向を保持する。通常キーと数値引用終端は補完から返るeffectsを呼出側へ渡す。候補応答前のtypeaheadは待機し、対応する応答で置換/既存cycleを適用してから再開する。違うIDは待機を解除せず、取消後の遅着も現在のcommandを書き換えない。
+
+実行ファイル側は要求時cwdと、要求に所有されたshell/flag/xquote/xescape・現在/代替fileを使う。CompleteFilenameは既存ExpansionRegistryのleaseとcontrolled glob/shell展開を利用し、取消は同じCancelFilenameで要求ごとに行う。候補は元byteにslash/引用を付けByteTextで返す。補完用のglobal設定wildignore/wig（空）、wildignorecase/wic（false）、suffixes/su（.bak,~,.o,.h,.info,.swp,.obj）は要求時の所有値を使う。wicは列挙のcase照合だけに適用し、Linux既定のignore pattern照合とsuffix比較はcase-sensitiveのままにする。suffixesの空要素は末尾要素にdotがない候補を後ろへ送り、空設定と末尾の空要素はこの条件を作らない。wildignoreとsuffixesの文字列演算は項目境界で重複を抑制・削除し、必要なカンマを補う。これらの候補規則はNative260条件と演算576条件で検証した。先頭の%/#/番号付きbuffer名とcursor tokenはExがI/Oなしで解決し、値・消費位置・無名状態・修飾子可否を所有descriptorとして渡す。Rootはaddstar後に既存の文字列修飾子/置換を共有し、パス修飾子だけを所有cwd/HOMEで解決する。変数評価に失敗すれば元patternへ戻り、展開した名前のglobは列挙時に有効になる。元patternが~/で始まる場合だけ候補のHOMEを~へ戻し、backslash+tildeで始めた入力には候補にも引用を加える。これらは所有descriptorを与えたRootのNative196+HOME14候補条件、実入力から要求までのEx3test、Native-only端末4条件で確認した。wildignoreはfile_pat_to_reg_patのUnix規則でVim正規表現へ変換し、各候補で先行patternが一致した後のpatternは評価しない。候補ゼロでも未評価の構文エラーを発生させない。対話用の詳細結果は候補と診断列を同時に所有し、getcompletion互換のquery wrapperだけが最初の診断をErrへ返す。変換失敗はその候補の後続patternを止め、regexp構文診断は次patternへ進む。候補ごとの反復診断は一回のcommand...行と共に表示し、ACKを作らず候補巡回を続ける。候補594条件（Native例外112を含む）で結果/診断を照合し、未知POSIX名のliteral解釈とE55は別25条件で確認した。literalパスは元byteで比較し、wildcard成分と並び順はNativeの文字単位で扱う。入力/返却パスの元byteは保持し、raw FF/Unicodeÿと通常/overlong UTF8の等値比較が候補byteを変換しない。literal/wildcardの14条件でも区別を確認した。active source/argument-list/oldfilesの変数取得、非scalar/control-byteの追加regexp、残るcontext/quote policy、Nativeの待機/割込と全入力由来の交差は未完了である。
 
 ### 型付きオプションの現在値補完
 

@@ -2,13 +2,19 @@ use std::{ffi::OsStr, os::unix::ffi::OsStrExt};
 
 fn symbols(value: &OsStr) -> Vec<u32> {
     let text = rv_core::ByteText::from_bytes(value.as_bytes());
-    text.as_str()
-        .char_indices()
-        .map(|(at, c)| {
-            text.raw_byte_at(at)
-                .map_or(c as u32, |byte| 0x110000 + u32::from(byte))
-        })
-        .collect()
+    let mut result = Vec::new();
+    let mut at = 0;
+    while at < text.len() {
+        if let Some((value, length)) = text.raw_utf8_at(at) {
+            result.push(value);
+            at += length;
+        } else {
+            let c = text.as_str()[at..].chars().next().unwrap();
+            result.push(c as u32);
+            at += c.len_utf8();
+        }
+    }
+    result
 }
 
 enum Token {
@@ -33,8 +39,30 @@ fn glob_component_matches_checked(
     recursive: bool,
     check: &mut impl FnMut() -> Result<(), rv_core::IoError>,
 ) -> Result<bool, rv_core::IoError> {
+    glob_match_with_policy(pattern, name, recursive, MatchPolicy::default(), check)
+}
+
+#[derive(Clone, Copy, Default)]
+pub(super) struct MatchPolicy {
+    pub ignore_case: bool,
+    pub allow_hidden: bool,
+}
+
+pub(super) fn glob_match_with_policy(
+    pattern: &OsStr,
+    name: &OsStr,
+    recursive: bool,
+    policy: MatchPolicy,
+    check: &mut impl FnMut() -> Result<(), rv_core::IoError>,
+) -> Result<bool, rv_core::IoError> {
     check()?;
+    if !policy.ignore_case
+        && let Some(literal) = literal_component(pattern, check)?
+    {
+        return Ok(literal == name.as_bytes());
+    }
     let pattern = symbols(pattern);
+    let hidden = name.as_bytes().first() == Some(&b'.');
     let name = symbols(name);
     let mut tokens = Vec::new();
     let mut at = 0;
@@ -132,7 +160,7 @@ fn glob_component_matches_checked(
             _ => tokens.push(Token::Literal(c)),
         }
     }
-    if name.first() == Some(&46) && !matches!(tokens.first(), Some(Token::Literal(46))) {
+    if !policy.allow_hidden && hidden && !matches!(tokens.first(), Some(Token::Literal(46))) {
         return Ok(false);
     }
     let mut matches = vec![false; name.len() + 1];
@@ -150,15 +178,16 @@ fn glob_component_matches_checked(
                 let c = name[end - 1];
                 next[end] = match &token {
                     Token::Any => true,
-                    Token::Literal(value) => c == *value,
+                    Token::Literal(value) => symbol_matches(c, policy.ignore_case, |c| c == *value),
                     Token::Class {
                         negate,
                         ranges,
                         named,
                     } => {
-                        (ranges.iter().any(|&(low, high)| low <= c && c <= high)
-                            || named.iter().any(|class| named_class_matches(class, c)))
-                            != *negate
+                        symbol_matches(c, policy.ignore_case, |c| {
+                            ranges.iter().any(|&(low, high)| low <= c && c <= high)
+                                || named.iter().any(|class| named_class_matches(class, c))
+                        }) != *negate
                     }
                     Token::Star => unreachable!(),
                 };
@@ -189,6 +218,15 @@ pub fn glob_paths_controlled(
 fn glob_paths_checked(
     pattern: &std::path::Path,
     cwd: &std::path::Path,
+    check: &mut impl FnMut() -> Result<(), rv_core::IoError>,
+) -> Result<Vec<std::path::PathBuf>, rv_core::IoError> {
+    glob_paths_with_case_checked(pattern, cwd, false, check)
+}
+
+pub(super) fn glob_paths_with_case_checked(
+    pattern: &std::path::Path,
+    cwd: &std::path::Path,
+    ignore_case: bool,
     check: &mut impl FnMut() -> Result<(), rv_core::IoError>,
 ) -> Result<Vec<std::path::PathBuf>, rv_core::IoError> {
     check()?;
@@ -270,7 +308,16 @@ fn glob_paths_checked(
             });
         }
         let part = OsStr::from_bytes(part);
-        glob_component_matches_checked(part, OsStr::new(""), true, check)?;
+        glob_match_with_policy(
+            part,
+            OsStr::new(""),
+            true,
+            MatchPolicy {
+                ignore_case,
+                allow_hidden: false,
+            },
+            check,
+        )?;
         let entries = match std::fs::read_dir(cwd.join(&parent)) {
             Ok(entries) => entries,
             Err(error)
@@ -296,9 +343,18 @@ fn glob_paths_checked(
                     .file_name(),
             );
         }
-        for name in names {
+        for name in names.into_iter().rev() {
             check()?;
-            if !glob_component_matches_checked(part, &name, true, check)? {
+            if !glob_match_with_policy(
+                part,
+                &name,
+                true,
+                MatchPolicy {
+                    ignore_case,
+                    allow_hidden: false,
+                },
+                check,
+            )? {
                 continue;
             }
             let mut path = parent.as_os_str().as_bytes().to_vec();
@@ -326,17 +382,47 @@ fn glob_paths_checked(
         }
     }
     check()?;
-    paths.sort_by(|a, b| a.as_os_str().as_bytes().cmp(b.as_os_str().as_bytes()));
+    paths.sort_by_cached_key(|path| native_path_sort_key(path.as_os_str().as_bytes()));
     check()?;
     Ok(paths)
 }
 
+fn literal_component(
+    pattern: &OsStr,
+    check: &mut impl FnMut() -> Result<(), rv_core::IoError>,
+) -> Result<Option<Vec<u8>>, rv_core::IoError> {
+    let bytes = pattern.as_bytes();
+    let mut at = 0;
+    while at < bytes.len() {
+        check()?;
+        if bytes[at] == b'\\' && at + 1 < bytes.len() {
+            at += 2;
+        } else if b"*?[{}'".contains(&bytes[at]) {
+            return Ok(None);
+        } else {
+            at += 1;
+        }
+    }
+    Ok(Some(
+        super::shell::literal_pattern(std::path::Path::new(pattern))
+            .as_os_str()
+            .as_bytes()
+            .to_vec(),
+    ))
+}
+
+pub(super) fn native_path_sort_key(bytes: &[u8]) -> Vec<u32> {
+    let mut key = symbols(OsStr::from_bytes(bytes));
+    if key.len() > 1 && key.last() == Some(&47) && key[key.len() - 2] != 47 {
+        key.pop();
+    }
+    key.into_iter()
+        .map(|c| if c == 47 { 0 } else { c + 1 })
+        .collect()
+}
+
 fn named_class_matches(class: &str, symbol: u32) -> bool {
-    let c = if symbol >= 0x110000 {
-        symbol - 0x110000
-    } else {
-        symbol
-    };
+    let c = symbol;
     let ascii = u8::try_from(c).ok().filter(u8::is_ascii);
     match class {
         "alnum" => ascii.is_some_and(|c| c.is_ascii_alphanumeric()),
@@ -384,9 +470,64 @@ fn add_ranges(ranges: &mut Vec<(u32, u32)>, values: &[(u32, bool)]) {
     }
 }
 
+fn symbol_matches(symbol: u32, ignore_case: bool, contains: impl Fn(u32) -> bool) -> bool {
+    if !ignore_case {
+        return contains(symbol);
+    }
+    char::from_u32(symbol).map_or_else(
+        || contains(symbol),
+        |c| rv_regex::case_fold_equivalents(c).any(|c| contains(c as u32)),
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn completion_case_policy_preserves_ranges_and_native_byte_character_equivalence() {
+        let policy = MatchPolicy {
+            ignore_case: true,
+            allow_hidden: false,
+        };
+        for (pattern, name, expected) in [
+            (b"[A-z]".as_slice(), b"[".as_slice(), true),
+            (b"[A-Z]", b"[", false),
+            (b"[A-Z]", b"a", true),
+            (b"[^A-Z]", b"a", false),
+            (b"*", b".hidden", false),
+            (b"bad\xff", b"bad\xff", true),
+            (b"bad\xff", "badÿ".as_bytes(), true),
+            ("badÿ".as_bytes(), b"bad\xff", true),
+            (b"bad?", b"bad\xe0\x8e\xb1", true),
+        ] {
+            assert_eq!(
+                glob_match_with_policy(
+                    OsStr::from_bytes(pattern),
+                    OsStr::from_bytes(name),
+                    true,
+                    policy,
+                    &mut || Ok(())
+                )
+                .unwrap(),
+                expected
+            );
+        }
+        assert!(
+            glob_match_with_policy(
+                OsStr::new("*"),
+                OsStr::new(".hidden"),
+                true,
+                MatchPolicy {
+                    allow_hidden: true,
+                    ..policy
+                },
+                &mut || Ok(())
+            )
+            .unwrap()
+        );
+        assert!(!glob_component_matches(OsStr::new("A*"), OsStr::new("alpha")).unwrap());
+    }
 
     #[test]
     fn interruption_during_directory_enumeration_discards_candidates() {

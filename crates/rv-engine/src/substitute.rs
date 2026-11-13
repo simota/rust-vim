@@ -248,6 +248,21 @@ impl Editor {
         replacement: &str,
         global: bool,
     ) -> Result<FilenameSubstitution, String> {
+        Self::substitute_filename_bytes(
+            name,
+            pattern,
+            replacement,
+            global,
+            matches!(self.option("ignorecase"), Some(OptionValue::Bool(true))),
+        )
+    }
+    pub fn substitute_filename_bytes(
+        name: &[u8],
+        pattern: &str,
+        replacement: &str,
+        global: bool,
+        ignore_case: bool,
+    ) -> Result<FilenameSubstitution, String> {
         let name = &name[..name
             .iter()
             .position(|byte| *byte == 0)
@@ -257,7 +272,7 @@ impl Editor {
         let regex = match rv_regex::Regex::compile_string(
             pattern,
             rv_regex::CompileOptions {
-                ignore_case: matches!(self.option("ignorecase"), Some(OptionValue::Bool(true))),
+                ignore_case,
                 ..Default::default()
             },
         ) {

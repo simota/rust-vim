@@ -1,4 +1,4 @@
-use crate::Editor;
+use crate::{Editor, Effect, RequestId};
 use rv_core::ByteText;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -6,10 +6,47 @@ pub enum CommandLineCompletion {
     Unavailable,
     Literal,
     LiteralWithDiagnostic(String),
+    Files {
+        start: usize,
+        pattern: ByteText,
+    },
     Matches {
         start: usize,
         matches: Vec<ByteText>,
     },
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FilenameCompletionExpression {
+    pub value: ByteText,
+    pub used: usize,
+    pub unnamed: bool,
+    pub allow_modifiers: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FilenameCompletionContext {
+    pub current_file: Option<std::path::PathBuf>,
+    pub alternate_file: Option<std::path::PathBuf>,
+    pub shell: std::path::PathBuf,
+    pub command_flag: std::ffi::OsString,
+    pub shell_xquote: std::ffi::OsString,
+    pub shell_xescape: std::ffi::OsString,
+    pub suffixes: std::ffi::OsString,
+    pub wildignore: std::ffi::OsString,
+    pub wildignorecase: bool,
+    pub expression: Option<FilenameCompletionExpression>,
+    pub home_directory: Option<std::path::PathBuf>,
+    pub ignore_case: bool,
+}
+
+pub(super) struct PendingFilenameCompletion {
+    // #TODO(agent): UNVERIFIED Native pending-I/O interrupt timing and remaining input-source intersections.
+    request: RequestId,
+    command: ByteText,
+    cursor: usize,
+    start: usize,
+    backwards: bool,
 }
 
 pub(super) struct Cycle {
@@ -54,51 +91,119 @@ impl Editor {
             .collect()
     }
 
-    pub(super) fn complete_command_line(&mut self, backwards: bool) -> bool {
-        let Some(command) = self.command_line.as_ref() else {
-            return false;
-        };
+    pub(super) fn complete_command_line(&mut self, backwards: bool) -> Option<Vec<Effect>> {
+        let command = self.command_line.as_ref()?;
         let cursor = self
             .command_line_cursor
             .unwrap_or(command.len())
             .min(command.len());
-        let mut cycle = if let Some(mut cycle) = self.command_completion.take() {
+        if let Some(mut cycle) = self.command_completion.take() {
             let count = cycle.matches.len() + 1;
             cycle.index = if backwards {
                 (cycle.index + count - 1) % count
             } else {
                 (cycle.index + 1) % count
             };
-            cycle
-        } else {
-            let Some(handler) = self.ex_handler.clone() else {
-                return true;
-            };
-            let (start, matches) =
-                match handler.complete_command_line(self, &command.as_str()[..cursor]) {
-                    CommandLineCompletion::Unavailable => {
-                        self.reprint_raw_command_line_echo();
-                        return true;
-                    }
-                    CommandLineCompletion::Literal => return false,
-                    CommandLineCompletion::LiteralWithDiagnostic(message) => {
-                        self.show_completion_diagnostic(message);
-                        return false;
-                    }
-                    CommandLineCompletion::Matches { start, matches } => (start, matches),
-                };
-            if matches.is_empty() || start > cursor || !command.as_str().is_char_boundary(start) {
-                return true;
-            }
-            let index = if backwards { matches.len() - 1 } else { 0 };
-            Cycle {
-                start,
-                end: cursor,
-                original: command.slice(start..cursor),
-                matches,
-                index,
-            }
+            self.apply_completion_cycle(cycle);
+            return Some(Vec::new());
+        }
+        let Some(handler) = self.ex_handler.clone() else {
+            return Some(Vec::new());
         };
+        match handler.complete_command_line_text(self, &command.slice(0..cursor)) {
+            CommandLineCompletion::Files { start, pattern } => {
+                if start > cursor || !command.as_str().is_char_boundary(start) {
+                    return Some(Vec::new());
+                }
+                let command = command.clone();
+                self.next_request = self
+                    .next_request
+                    .checked_add(1)
+                    .expect("request ID overflow");
+                let request = RequestId(self.next_request);
+                let context = Box::new(FilenameCompletionContext {
+                    expression: handler.completion_filename_expression(self, &pattern),
+                    home_directory: self.home_directory.clone(),
+                    ignore_case: matches!(
+                        self.option("ignorecase"),
+                        Some(crate::OptionValue::Bool(true))
+                    ),
+                    current_file: self.ex_filename('%').map(std::path::Path::to_path_buf),
+                    alternate_file: self.ex_filename('#').map(std::path::Path::to_path_buf),
+                    shell: self.shell(),
+                    command_flag: self.shell_command_flag(),
+                    shell_xquote: self.shell_xquote(),
+                    shell_xescape: self.shell_xescape(),
+                    wildignorecase: matches!(
+                        self.option("wildignorecase"),
+                        Some(crate::OptionValue::Bool(true))
+                    ),
+                    wildignore: match self.option("wildignore").expect("wildignore option") {
+                        crate::OptionValue::Str(value) => value.clone(),
+                        _ => unreachable!("wildignore option type"),
+                    },
+                    suffixes: match self.option("suffixes").expect("suffixes option") {
+                        crate::OptionValue::Str(value) => value.clone(),
+                        _ => unreachable!("suffixes option type"),
+                    },
+                });
+                self.pending_filename_completion = Some(PendingFilenameCompletion {
+                    request,
+                    command,
+                    cursor,
+                    start,
+                    backwards,
+                });
+                Some(vec![Effect::CompleteFilename {
+                    request,
+                    pattern,
+                    context,
+                }])
+            }
+            CommandLineCompletion::Unavailable => {
+                self.reprint_raw_command_line_echo();
+                Some(Vec::new())
+            }
+            CommandLineCompletion::Literal => None,
+            CommandLineCompletion::LiteralWithDiagnostic(message) => {
+                self.show_completion_diagnostic(message);
+                None
+            }
+            CommandLineCompletion::Matches { start, matches } => {
+                self.apply_completion_candidates(start, cursor, matches, backwards);
+                Some(Vec::new())
+            }
+        }
+    }
+    fn apply_completion_candidates(
+        &mut self,
+        start: usize,
+        end: usize,
+        matches: Vec<ByteText>,
+        backwards: bool,
+    ) {
+        let Some(command) = self.command_line.as_ref() else {
+            return;
+        };
+        if matches.is_empty()
+            || start > end
+            || end > command.len()
+            || !command.as_str().is_char_boundary(start)
+            || !command.as_str().is_char_boundary(end)
+        {
+            return;
+        }
+        let index = if backwards { matches.len() - 1 } else { 0 };
+        let cycle = Cycle {
+            start,
+            end,
+            original: command.slice(start..end),
+            matches,
+            index,
+        };
+        self.apply_completion_cycle(cycle);
+    }
+    fn apply_completion_cycle(&mut self, mut cycle: Cycle) {
         let replacement = cycle.matches.get(cycle.index).unwrap_or(&cycle.original);
         if replacement.has_raw_bytes()
             || self
@@ -110,7 +215,7 @@ impl Editor {
         }
         let command = self.command_line.as_mut().expect("command completion");
         if cycle.end > command.len() || !command.as_str().is_char_boundary(cycle.end) {
-            return true;
+            return;
         }
         command.replace_range(cycle.start..cycle.end, replacement);
         cycle.end = cycle.start + replacement.len();
@@ -120,6 +225,53 @@ impl Editor {
         }
         self.redraw_command_line_echo();
         self.sync_command_line_cursor();
-        true
+    }
+    pub(super) fn finish_command_line_filename_completion(
+        &mut self,
+        request: RequestId,
+        result: Result<Vec<ByteText>, rv_core::IoError>,
+        diagnostics: Vec<String>,
+    ) -> Vec<Effect> {
+        if self
+            .pending_filename_completion
+            .as_ref()
+            .is_none_or(|pending| pending.request != request)
+        {
+            return Vec::new();
+        }
+        let pending = self
+            .pending_filename_completion
+            .take()
+            .expect("matching filename completion");
+        if self.command_line.as_ref().is_some_and(|command| {
+            *command == pending.command
+                && self.command_line_cursor.unwrap_or(command.len()) == pending.cursor
+        }) {
+            match result {
+                Ok(matches) => {
+                    self.show_completion_diagnostics(diagnostics);
+                    if matches.is_empty() {
+                        self.reprint_raw_command_line_echo();
+                    }
+                    self.apply_completion_candidates(
+                        pending.start,
+                        pending.cursor,
+                        matches,
+                        pending.backwards,
+                    );
+                }
+                Err(error) => self.show_completion_diagnostic(error.0),
+            }
+        }
+        self.drain_input()
+    }
+    pub(super) fn cancel_filename_completion(&mut self) -> Vec<Effect> {
+        self.pending_filename_completion
+            .take()
+            .map_or_else(Vec::new, |pending| {
+                vec![Effect::CancelFilename {
+                    request: pending.request,
+                }]
+            })
     }
 }

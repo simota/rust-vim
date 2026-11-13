@@ -130,9 +130,12 @@ impl Editor {
                 && self.option("wildchar") == Some(&crate::OptionValue::Int(i64::from(code)))
                 || code != 0
                     && self.option("wildcharm") == Some(&crate::OptionValue::Int(i64::from(code)));
-            if wild && self.search_input.is_none() && self.complete_command_line(false) {
+            if wild
+                && self.search_input.is_none()
+                && let Some(effects) = self.complete_command_line(false)
+            {
                 self.command_line_wild_escape = false;
-                return Vec::new();
+                return effects;
             }
             // #TODO(agent): UNVERIFIED remaining protocol modifier/alias/input-source intersections.
             self.insert_command_line_literal(code, modifiers);

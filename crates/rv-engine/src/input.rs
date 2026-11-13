@@ -124,6 +124,7 @@ impl Editor {
             || self.pending_save.is_some()
             || self.pending_clipboard.is_some()
             || self.pending_ex.is_some()
+            || self.pending_filename_completion.is_some()
             || self.pending_history_output.is_some()
         {
             return false;
@@ -164,6 +165,7 @@ impl Editor {
             && self.pending_save.is_none()
             && self.pending_clipboard.is_none()
             && self.pending_ex.is_none()
+            && self.pending_filename_completion.is_none()
             && self.pending_substitute.is_none()
             && self.pending_history_output.is_none())
         .then(|| {
@@ -239,6 +241,7 @@ impl Editor {
             && self.pending_load.is_none()
             && self.pending_clipboard.is_none()
             && self.pending_ex.is_none()
+            && self.pending_filename_completion.is_none()
             && self.pending_history_output.is_none()
         {
             consumed += 1;
@@ -379,6 +382,7 @@ impl Editor {
             && self.pending_readonly.is_none()
             && self.pending_clipboard.is_none()
             && self.pending_ex.is_none()
+            && self.pending_filename_completion.is_none()
             && self.pending_history_output.is_none()
         {
             self.macro_active = false;
@@ -409,6 +413,7 @@ impl Editor {
             && self.pending_load.is_none()
             && self.pending_clipboard.is_none()
             && self.pending_ex.is_none()
+            && self.pending_filename_completion.is_none()
             && self.pending_history_output.is_none()
             && !self.input_scheduled
         {
@@ -483,7 +488,8 @@ impl Editor {
         self.cancel_history_command();
         self.history_output = None;
         self.command_completion_output = None;
-        let effects = self.cancel_ex_io();
+        let mut effects = self.cancel_ex_io();
+        effects.extend(self.cancel_filename_completion());
         self.macro_active = false;
         self.record_register_pending = false;
         self.restore_search_origin();
@@ -740,9 +746,11 @@ impl Editor {
         }
         let mut completion_literal = false;
         if ((wild && !literal_tab) || backtab || cycle_control) && self.search_input.is_none() {
-            if self.complete_command_line(backtab || (!wild && key == Key::Char('\x10'))) {
+            if let Some(effects) =
+                self.complete_command_line(backtab || (!wild && key == Key::Char('\x10')))
+            {
                 self.command_line_wild_escape = key == Key::Escape;
-                return Vec::new();
+                return effects;
             }
             completion_literal = true;
             literal_tab |= key == Key::Char('\t');

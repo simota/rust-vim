@@ -223,7 +223,8 @@ mod tests {
                     matches.iter().map(|m| m.to_bytes()).collect()
                 }
                 CommandLineCompletion::Literal => Vec::new(),
-                CommandLineCompletion::Unavailable
+                CommandLineCompletion::Files { .. }
+                | CommandLineCompletion::Unavailable
                 | CommandLineCompletion::LiteralWithDiagnostic(_) => {
                     failures.push(format!("unavailable {input:?}"));
                     continue;

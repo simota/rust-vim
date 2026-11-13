@@ -1,0 +1,111 @@
+use rv_engine::{ByteText, Editor, FilenameCompletionExpression};
+use std::{
+    os::unix::ffi::OsStrExt,
+    path::{Path, PathBuf},
+};
+
+pub fn expand_completion_filename_pattern(
+    pattern: &ByteText,
+    expression: Option<&FilenameCompletionExpression>,
+    ignore_case: bool,
+    mut resolve: impl FnMut(&Path, &str) -> Result<PathBuf, String>,
+) -> Vec<u8> {
+    let Some(expression) = expression else {
+        return pattern.to_bytes();
+    };
+    let suffix = pattern.slice(expression.used..pattern.len());
+    let mut value = expression.value.to_bytes();
+    if !expression.allow_modifiers {
+        value.extend(suffix.to_bytes());
+        return value;
+    }
+    if suffix.as_str().starts_with('<') {
+        let tail = value
+            .iter()
+            .rposition(|b| *b == b'/')
+            .map_or(0, |at| at + 1);
+        if let Some(at) = value
+            .iter()
+            .rposition(|b| *b == b'.')
+            .filter(|at| *at >= tail)
+        {
+            value.truncate(at);
+        }
+        if expression.unnamed || value.is_empty() {
+            return pattern.to_bytes();
+        }
+        value.extend(suffix.slice(1..suffix.len()).to_bytes());
+        return value;
+    }
+    let mut resolved = Vec::new();
+    loop {
+        match crate::filename::modify_with(
+            &value,
+            suffix.as_str(),
+            &mut resolved.iter(),
+            expression.unnamed,
+            |name, pattern, replacement, global| {
+                Editor::substitute_filename_bytes(name, pattern, replacement, global, ignore_case)
+            },
+        ) {
+            Ok(crate::filename::Modified::Ready(mut value, used, _)) => {
+                value.extend(suffix.slice(used..suffix.len()).to_bytes());
+                return value;
+            }
+            Ok(crate::filename::Modified::Io(path, modifiers)) => {
+                match resolve(&path, &modifiers) {
+                    Ok(path) => resolved.push(path),
+                    Err(_) => return pattern.to_bytes(),
+                }
+            }
+            Err(_) => return pattern.to_bytes(),
+        }
+    }
+}
+
+pub(crate) fn expression(
+    editor: &Editor,
+    pattern: &ByteText,
+) -> Option<FilenameCompletionExpression> {
+    let text = pattern.as_str();
+    if let Some(token) = ["<cword>", "<cWORD>", "<cfile>"]
+        .iter()
+        .find(|token| text.starts_with(**token))
+    {
+        return Some(FilenameCompletionExpression {
+            value: ByteText::from_bytes(&crate::shell::cursor_token(editor, token).ok()?),
+            used: token.len(),
+            unnamed: false,
+            allow_modifiers: *token == "<cfile>",
+        });
+    }
+    // #TODO(agent): UNVERIFIED active source/argument-list/oldfiles completion variables.
+    let first = *text.as_bytes().first()?;
+    let (path, used) = match first {
+        b'%' => (editor.ex_filename('%'), 1),
+        b'#' if !text.starts_with("##") && !text.starts_with("#<") => {
+            let used = 1 + text[1..].bytes().take_while(u8::is_ascii_digit).count();
+            let number = if used == 1 {
+                0
+            } else {
+                text[1..used].parse::<u32>().ok()?
+            };
+            if number == 0 {
+                editor.ex_filename_buffer('#')?;
+                (editor.ex_filename('#'), used)
+            } else {
+                editor.buffer_id_by_number(number)?;
+                (editor.buffer_name_by_number(number), used)
+            }
+        }
+        _ => return None,
+    };
+    Some(FilenameCompletionExpression {
+        value: ByteText::from_bytes(
+            path.map_or(b"".as_slice(), |path| path.as_os_str().as_bytes()),
+        ),
+        used,
+        unnamed: path.is_none(),
+        allow_modifiers: true,
+    })
+}

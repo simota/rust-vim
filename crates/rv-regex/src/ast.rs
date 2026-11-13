@@ -393,7 +393,14 @@ impl Lexer<'_> {
         }
         while self.at < end {
             let c = self.take().expect("collection character");
-            if c == '[' && self.peek() == Some(':') {
+            if c == '['
+                && self.peek() == Some(':')
+                && POSIX_NAMES.iter().any(|name| {
+                    self.text[self.at + 1..]
+                        .strip_prefix(name)
+                        .is_some_and(|tail| tail.starts_with(":]"))
+                })
+            {
                 self.take();
                 let start = self.at;
                 let end = self.text[start..]
@@ -919,7 +926,18 @@ impl Parser<'_> {
             match token {
                 Token::Close => {
                     if !nested {
-                        return Err(self.error("余分な閉じ括弧です"));
+                        let mut error = self.error("余分な閉じ括弧です");
+                        if let Error::Parse { native_message, .. } = &mut error {
+                            *native_message = Some(
+                                if self.source.as_bytes().get(self.offsets[self.at]) == Some(&b'\\')
+                                {
+                                    r"E55: Unmatched \)"
+                                } else {
+                                    "E55: Unmatched )"
+                                },
+                            );
+                        }
+                        return Err(error);
                     }
                     break;
                 }

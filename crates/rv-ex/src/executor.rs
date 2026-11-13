@@ -60,7 +60,21 @@ impl ExHandler for Executor {
         editor: &Editor,
         command: &str,
     ) -> rv_engine::CommandLineCompletion {
-        crate::completion::complete(editor, command)
+        crate::completion::complete_text(editor, &command.into())
+    }
+    fn complete_command_line_text(
+        &self,
+        editor: &Editor,
+        command: &ByteText,
+    ) -> rv_engine::CommandLineCompletion {
+        crate::completion::complete_text(editor, command)
+    }
+    fn completion_filename_expression(
+        &self,
+        editor: &Editor,
+        pattern: &ByteText,
+    ) -> Option<rv_engine::FilenameCompletionExpression> {
+        crate::filename_completion::expression(editor, pattern)
     }
     fn accepts_quoted_tab(&self, command: &str) -> bool {
         crate::options::accepts_quoted_tab(command)

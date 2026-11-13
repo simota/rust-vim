@@ -75,7 +75,10 @@ fn setting_value(
     };
     if suffix.len() > value_start {
         return if def.expands_environment {
-            CommandLineCompletion::Unavailable
+            CommandLineCompletion::Files {
+                start: start + split + value_start,
+                pattern: word[split + value_start..].into(),
+            }
         } else {
             CommandLineCompletion::Literal
         };
@@ -181,7 +184,18 @@ fn settings(
     }
 }
 
+mod files;
 mod mapping;
+
+pub(super) fn complete_text(editor: &Editor, input: &rv_engine::ByteText) -> CommandLineCompletion {
+    match complete(editor, input.as_str()) {
+        CommandLineCompletion::Files { start, .. } => CommandLineCompletion::Files {
+            start,
+            pattern: input.slice(start..input.len()),
+        },
+        result => result,
+    }
+}
 
 pub(super) fn complete(editor: &Editor, input: &str) -> CommandLineCompletion {
     let ignorecase = editor.option("ignorecase") == Some(&OptionValue::Bool(true));
@@ -244,6 +258,15 @@ pub(super) fn complete(editor: &Editor, input: &str) -> CommandLineCompletion {
                 offset + argument_offset,
                 // #TODO(agent): UNVERIFIED configurable cpoptions/magic; these options are not registered yet.
                 mapping::Settings::default(),
+            );
+        }
+        if matches!(parsed.command.name, "write" | "wq" | "edit" | "read") {
+            let argument_offset = parsed.arguments.as_ptr() as usize - text.as_ptr() as usize;
+            return files::complete(
+                parsed.command.name,
+                parsed.force,
+                &text[argument_offset..],
+                offset + argument_offset,
             );
         }
         if parsed.command.bar_policy == BarPolicy::Substitute {

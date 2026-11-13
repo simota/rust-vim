@@ -1,5 +1,11 @@
 //! ファイルの復号・符号化と保存。
+mod completion;
+mod completion_ignore;
 mod filename;
+pub use completion::{
+    FilenameCompletionCandidates, complete_filename_candidates,
+    complete_filename_candidates_with_diagnostics,
+};
 mod filter;
 mod latin1_shell;
 mod shell_input;

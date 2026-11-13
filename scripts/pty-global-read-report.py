@@ -30,7 +30,7 @@ def plain(raw):
     return re.sub(rb'\x1b\[[0-?]*[ -/]*[@-~]', b'', raw)
 
 
-def observe(case, signal_byte, native, following=(), ready=None, startup_ready=None, terminal_codes=(), following_ready=None, settle_command_escape=True, acknowledgement=b'\r', initial_size=(24, 80), cleanup=b''):
+def observe(case, signal_byte, native, following=(), ready=None, startup_ready=None, terminal_codes=(), following_ready=None, settle_command_escape=True, acknowledgement=b'\r', initial_size=(24, 80), cleanup=b'', cwd=None):
     label, original, prelude, command = case[:4]
     warning_expected = len(case) == 4 or case[4]
     answers = after = b''
@@ -65,7 +65,7 @@ def observe(case, signal_byte, native, following=(), ready=None, startup_ready=N
                 args = [str(ROOT / 'target/debug/examples/terminal-app-driver'), str(protocol)]
         process = subprocess.Popen(args + [str(source)], stdin=slave, stdout=slave,
                                    stderr=slave, preexec_fn=own_terminal,
-                                   env={**os.environ, 'TERM': 'xterm-256color'})
+                                   env={**os.environ, 'TERM': 'xterm-256color'}, cwd=cwd)
 
         def pump(duration):
             end = time.monotonic() + duration

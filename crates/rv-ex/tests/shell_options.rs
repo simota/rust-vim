@@ -180,7 +180,22 @@ fn tab_in_shell_value_is_not_inserted_as_a_literal_flag_tab() {
     use rv_engine::{Event, Key};
     let mut e = editor();
     for c in ":set sh=\\ \\\t/bin/sh".chars() {
-        e.handle(Event::Key(Key::Char(c)));
+        for effect in e.handle(Event::Key(Key::Char(c))) {
+            let Effect::CompleteFilename {
+                request, pattern, ..
+            } = effect
+            else {
+                panic!("unexpected completion effect: {effect:?}")
+            };
+            assert_eq!(pattern.to_bytes(), b"\\ \\");
+            assert!(
+                e.handle(Event::FilenameCompletionDone {
+                    request,
+                    result: Ok(Vec::new())
+                })
+                .is_empty()
+            );
+        }
     }
     assert_eq!(e.command_line(), Some("set sh=\\ \\/bin/sh"));
 }

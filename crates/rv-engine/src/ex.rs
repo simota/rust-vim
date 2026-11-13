@@ -92,8 +92,25 @@ pub trait ExHandler {
     ) -> crate::CommandLineCompletion {
         crate::CommandLineCompletion::Unavailable
     }
+    fn completion_filename_expression(
+        &self,
+        _editor: &Editor,
+        _pattern: &rv_core::ByteText,
+    ) -> Option<crate::FilenameCompletionExpression> {
+        None
+    }
     fn accepts_quoted_tab(&self, _command: &str) -> bool {
         true
+    }
+    fn complete_command_line_text(
+        &self,
+        editor: &Editor,
+        command: &rv_core::ByteText,
+    ) -> crate::CommandLineCompletion {
+        if command.has_raw_bytes() {
+            return crate::CommandLineCompletion::Unavailable;
+        }
+        self.complete_command_line(editor, command.as_str())
     }
     fn execute(&self, editor: &mut Editor, command: &str) -> Result<Vec<Effect>, String>;
     fn execute_text(
@@ -210,7 +227,8 @@ pub trait ExHandler {
 impl Editor {
     /// A sourced command must finish before its caller submits the next line.
     pub fn command_is_pending(&self) -> bool {
-        self.pending_readonly.is_some()
+        self.pending_filename_completion.is_some()
+            || self.pending_readonly.is_some()
             || self.pending_shell.is_some()
             || self.pending_load.is_some()
             || self.pending_save.is_some()

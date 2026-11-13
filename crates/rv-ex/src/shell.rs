@@ -136,7 +136,7 @@ fn append(output: &mut Vec<u8>, value: &[u8]) {
     }
 }
 
-fn cursor_token(editor: &Editor, kind: &str) -> Result<Vec<u8>, String> {
+pub(crate) fn cursor_token(editor: &Editor, kind: &str) -> Result<Vec<u8>, String> {
     let (row, col) = editor.cursor();
     let line = editor.buffer().line_content(row).expect("cursor line");
     let chars: Vec<_> = line.char_indices().collect();

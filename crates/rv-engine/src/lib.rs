@@ -8,7 +8,9 @@ pub use history_output::{HistoryOutput, HistoryScreenChange};
 mod command_history;
 mod command_line_completion;
 mod command_line_echo;
-pub use command_line_completion::CommandLineCompletion;
+pub use command_line_completion::{
+    CommandLineCompletion, FilenameCompletionContext, FilenameCompletionExpression,
+};
 pub use command_line_echo::{CommandLineEcho, CommandLineEchoCell};
 mod mapping;
 pub use mapping::{MappingListing, MappingMode, MappingOptions, MappingScope};
@@ -172,6 +174,15 @@ pub struct TerminalInputPiece {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Event {
+    FilenameCompletionWarned {
+        request: RequestId,
+        candidates: Vec<rv_core::ByteText>,
+        diagnostics: Vec<String>,
+    },
+    FilenameCompletionDone {
+        request: RequestId,
+        result: Result<Vec<rv_core::ByteText>, rv_core::IoError>,
+    },
     DiscardTerminalInput {
         ids: Vec<u64>,
     },
@@ -374,6 +385,11 @@ pub enum Effect {
         request: RequestId,
         value: std::ffi::OsString,
     },
+    CompleteFilename {
+        request: RequestId,
+        pattern: rv_core::ByteText,
+        context: Box<FilenameCompletionContext>,
+    },
     ExpandFilename {
         shell_xquote: std::ffi::OsString,
         shell_xescape: std::ffi::OsString,
@@ -546,6 +562,7 @@ pub struct Editor {
     command_line_literal_number: command_line_literal::LiteralNumber,
     command_line_wild_escape: bool,
     command_completion: Option<command_line_completion::Cycle>,
+    pending_filename_completion: Option<command_line_completion::PendingFilenameCompletion>,
 }
 
 impl Default for Editor {
@@ -703,6 +720,7 @@ impl Default for Editor {
             command_line_literal_number: Default::default(),
             command_line_wild_escape: false,
             command_completion: None,
+            pending_filename_completion: None,
         }
     }
 }
@@ -830,6 +848,14 @@ impl Editor {
     }
     fn handle_event(&mut self, event: Event) -> Vec<Effect> {
         match event {
+            Event::FilenameCompletionDone { request, result } => {
+                self.finish_command_line_filename_completion(request, result, Vec::new())
+            }
+            Event::FilenameCompletionWarned {
+                request,
+                candidates,
+                diagnostics,
+            } => self.finish_command_line_filename_completion(request, Ok(candidates), diagnostics),
             Event::ReadonlyWarningDone {
                 request,
                 interrupted,
@@ -952,7 +978,8 @@ impl Editor {
                 self.drain_input()
             }
             Event::Input(keys) => {
-                let busy = self.pending_readonly.is_some()
+                let busy = self.pending_filename_completion.is_some()
+                    || self.pending_readonly.is_some()
                     || !self.input.is_empty()
                     || self.pending_clipboard.is_some()
                     || self.pending_ex.is_some()

@@ -1,3 +1,18 @@
+pub fn escape_completion_filename(value: &rv_engine::ByteText) -> rv_engine::ByteText {
+    let bytes = value.to_bytes();
+    let mut escaped = Vec::with_capacity(bytes.len());
+    if bytes.starts_with(b"+") || bytes.starts_with(b">") || bytes == b"-" {
+        escaped.push(b'\\');
+    }
+    for byte in bytes {
+        if b" \t\n*?[{`$\\%#'\"|!<".contains(&byte) {
+            escaped.push(b'\\');
+        }
+        escaped.push(byte);
+    }
+    rv_engine::ByteText::from_bytes(&escaped)
+}
+
 /// Vimの順序制約に従い、文字列だけで解決できる修飾子を消費する。
 pub(crate) fn lexical_modifiers_bytes(name: &[u8], modifiers: &str) -> (Vec<u8>, usize) {
     let mut name = name.to_vec();
@@ -138,6 +153,29 @@ pub(crate) fn modify(
     resolved: &mut std::slice::Iter<'_, std::path::PathBuf>,
     unnamed: bool,
 ) -> Result<Modified, String> {
+    modify_with(
+        name,
+        suffix,
+        resolved,
+        unnamed,
+        |name, pattern, replacement, global| {
+            editor.substitute_filename_with_diagnostic(name, pattern, replacement, global)
+        },
+    )
+}
+
+pub(crate) fn modify_with(
+    name: &[u8],
+    suffix: &str,
+    resolved: &mut std::slice::Iter<'_, std::path::PathBuf>,
+    unnamed: bool,
+    mut substitute: impl FnMut(
+        &[u8],
+        &str,
+        &str,
+        bool,
+    ) -> Result<rv_engine::FilenameSubstitution, String>,
+) -> Result<Modified, String> {
     use std::os::unix::ffi::{OsStrExt, OsStringExt};
     if unnamed && !valid_unnamed(suffix)? {
         return Err("無名バッファのファイル名には:p:hが必要です".into());
@@ -163,12 +201,7 @@ pub(crate) fn modify(
         let Some(sub) = substitution(&suffix[used..])? else {
             break;
         };
-        let result = editor.substitute_filename_with_diagnostic(
-            &value,
-            sub.pattern,
-            sub.replacement,
-            sub.global,
-        )?;
+        let result = substitute(&value, sub.pattern, sub.replacement, sub.global)?;
         value = result.value;
         diagnostic = result
             .diagnostic

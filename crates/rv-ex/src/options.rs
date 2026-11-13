@@ -1,3 +1,4 @@
+mod string_list;
 pub(super) mod terminal_codes;
 use rv_engine::ByteText;
 use rv_engine::{Editor, OptionValue, option_definition};
@@ -553,21 +554,32 @@ fn execute_set_words(
             unreachable!("handled option types")
         };
         let suffix_bytes = word_bytes.slice(split..word_bytes.len()).to_bytes();
-        let mut value = match suffix {
-            _ if suffix.starts_with('=') || suffix.starts_with(':') => suffix_bytes[1..].to_vec(),
-            _ if suffix.starts_with("+=") => [old.as_bytes(), &suffix_bytes[2..]].concat(),
-            _ if suffix.starts_with("^=") => [&suffix_bytes[2..], old.as_bytes()].concat(),
-            _ if suffix.starts_with("-=") => {
-                let mut bytes = old.as_bytes().to_vec();
-                let needle = &suffix_bytes[2..];
-                if !needle.is_empty()
-                    && let Some(at) = bytes.windows(needle.len()).position(|part| part == needle)
-                {
-                    bytes.drain(at..at + needle.len());
+        let mut value = if matches!(def.name, "suffixes" | "wildignore")
+            && ["+=", "^=", "-="]
+                .iter()
+                .any(|operator| suffix.starts_with(operator))
+        {
+            string_list::modify(old.as_bytes(), &suffix_bytes[2..], suffix_bytes[0])
+        } else {
+            match suffix {
+                _ if suffix.starts_with('=') || suffix.starts_with(':') => {
+                    suffix_bytes[1..].to_vec()
                 }
-                bytes
+                _ if suffix.starts_with("+=") => [old.as_bytes(), &suffix_bytes[2..]].concat(),
+                _ if suffix.starts_with("^=") => [&suffix_bytes[2..], old.as_bytes()].concat(),
+                _ if suffix.starts_with("-=") => {
+                    let mut bytes = old.as_bytes().to_vec();
+                    let needle = &suffix_bytes[2..];
+                    if !needle.is_empty()
+                        && let Some(at) =
+                            bytes.windows(needle.len()).position(|part| part == needle)
+                    {
+                        bytes.drain(at..at + needle.len());
+                    }
+                    bytes
+                }
+                _ => return Err("E474: Invalid argument".into()),
             }
-            _ => return Err("E474: Invalid argument".into()),
         };
         if def.expands_environment
             && value.len() <= 4096

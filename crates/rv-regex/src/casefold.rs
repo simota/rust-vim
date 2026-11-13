@@ -49,6 +49,16 @@ pub(super) fn expand(items: &[ClassItem], ascii_only: bool) -> String {
     result
 }
 
+/// 固定VimのUnicode case tableで同値になる文字を列挙する。
+pub fn case_fold_equivalents(character: char) -> impl Iterator<Item = char> {
+    data::CLASSES
+        .binary_search_by_key(&(fold(character) as u32), |&(code, _)| code)
+        .ok()
+        .map_or("", |index| data::CLASSES[index].1)
+        .chars()
+        .chain(std::iter::once(character))
+}
+
 #[cfg(test)]
 mod tests {
     use super::data;
