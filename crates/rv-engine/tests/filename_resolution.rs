@@ -258,3 +258,15 @@ fn modified_filename_uses_absolute_identity_and_passes_display_value_to_handler(
         "source"
     );
 }
+
+#[test]
+fn a_failed_filename_expansion_keeps_the_text_cursor_with_its_diagnostic() {
+    let (mut editor, request) = pending();
+    editor.handle(Event::FilenameResolved {
+        request,
+        result: Err(rv_core::IoError("E77: Too many file names".into())),
+    });
+    assert_eq!(editor.message(), Some("E77: Too many file names"));
+    assert!(editor.message_keeps_text_cursor());
+    assert_eq!(editor.cursor(), (0, 0));
+}

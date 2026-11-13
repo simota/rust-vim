@@ -122,16 +122,7 @@ fn poll_with_input(
                 Ok(if startup_argument {
                     crate::fileio::load_startup_argument_event(request, &path, options)
                 } else {
-                    let (result, empty_buffer) =
-                        match crate::fileio::load_file_configured_state(&path, options) {
-                            Ok((loaded, empty)) => (Ok(loaded), empty),
-                            Err(error) => (Err(error), false),
-                        };
-                    Event::FileLoadedConfigured {
-                        request,
-                        result,
-                        empty_buffer,
-                    }
+                    crate::fileio::load_file_configured_event(request, &path, options)
                 })
             });
             loop {
@@ -148,6 +139,7 @@ fn poll_with_input(
                             &event,
                             Event::FileLoaded { request: received, .. }
                                 | Event::FileLoadedConfigured { request: received, .. }
+                                | Event::FileLoadedDiagnosed { request: received, .. }
                                 | Event::StartupFileReadSkipped { request: received, .. }
                                 if *received == request
                         );

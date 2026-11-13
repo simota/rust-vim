@@ -74,12 +74,18 @@ fn main() {
     }
     let mut effects = editor.execute_ex(&command);
     while let Some(effect) = effects.pop() {
-        let Effect::ExpandOption { request, value } = effect else {
+        let Effect::ExpandOption {
+            request,
+            value,
+            identifiers,
+        } = effect
+        else {
             panic!("unexpected effect: {effect:?}")
         };
         let control = rust_vim::fileio::ExpansionControl::default();
-        let result = rust_vim::fileio::expand_option_environment(
+        let result = rust_vim::fileio::expand_option_environment_with_identifiers(
             &value,
+            &identifiers,
             |name| std::env::var_os(name),
             rust_vim::fileio::option_user_home,
             control,

@@ -1,6 +1,7 @@
 //! ファイルの復号・符号化と保存。
 mod completion;
 mod completion_ignore;
+mod environment_name;
 mod filename;
 pub use completion::{
     FilenameCompletionCandidates, complete_filename_candidates,
@@ -28,7 +29,9 @@ pub use filter::{
 };
 pub use pipe::PipeInput;
 mod option;
-pub use option::{expand_option_environment, option_user_home};
+pub use option::{
+    expand_option_environment, expand_option_environment_with_identifiers, option_user_home,
+};
 mod glob;
 mod process;
 mod registry;
@@ -36,10 +39,11 @@ pub use registry::{ExpansionLease, ExpansionRegistry};
 mod shell;
 pub use filename::{
     EnvironmentExpansion, FilenameExpansion, absolute_filename, expand_environment, path_modifiers,
-    prepare_environment, prepare_filename_pattern, resolve_ex_filename_pattern_controlled,
-    resolve_ex_filename_pattern_diagnostics, resolve_ex_filename_pattern_with_shell,
-    resolve_filename_modifiers, resolve_filename_pattern, resolve_filename_pattern_controlled,
-    startup_filename,
+    prepare_environment, prepare_filename_pattern, prepare_filename_pattern_with_identifiers,
+    resolve_ex_filename_pattern_controlled, resolve_ex_filename_pattern_diagnostics,
+    resolve_ex_filename_pattern_diagnostics_with_identifiers,
+    resolve_ex_filename_pattern_with_shell, resolve_filename_modifiers, resolve_filename_pattern,
+    resolve_filename_pattern_controlled, startup_filename,
 };
 pub use glob::{glob_component_matches, glob_paths, glob_paths_controlled};
 pub use process::{ExpansionControl, run_expansion_process};
@@ -638,21 +642,54 @@ pub(crate) fn load_startup_argument_event(
             diagnostic: "is a directory".into(),
         };
     }
-    let (result, empty_buffer) = match load_file_configured_state(path, options) {
-        Ok((loaded, empty)) => (Ok(loaded), empty),
-        Err(error) => (Err(error), false),
-    };
-    rv_engine::Event::FileLoadedConfigured {
-        request,
-        result,
-        empty_buffer,
+    load_file_configured_event(request, path, options)
+}
+pub fn load_file_configured_event(
+    request: rv_engine::RequestId,
+    path: &std::path::Path,
+    options: rv_engine::FileIoOptions,
+) -> rv_engine::Event {
+    match load_file_configured_report(path, options) {
+        Ok(ConfiguredFileLoad {
+            loaded,
+            empty_buffer,
+            diagnostic: Some(diagnostic),
+        }) => rv_engine::Event::FileLoadedDiagnosed {
+            request,
+            loaded,
+            empty_buffer,
+            diagnostic,
+        },
+        result => {
+            let (result, empty_buffer) = match result {
+                Ok(report) => (Ok(report.loaded), report.empty_buffer),
+                Err(error) => (Err(error), false),
+            };
+            rv_engine::Event::FileLoadedConfigured {
+                request,
+                result,
+                empty_buffer,
+            }
+        }
     }
+}
+struct ConfiguredFileLoad {
+    loaded: rv_core::Loaded,
+    empty_buffer: bool,
+    diagnostic: Option<String>,
 }
 pub fn load_file_configured_state(
     path: &std::path::Path,
     overrides: rv_engine::FileIoOptions,
 ) -> Result<(rv_core::Loaded, bool), rv_core::IoError> {
+    load_file_configured_report(path, overrides).map(|report| (report.loaded, report.empty_buffer))
+}
+fn load_file_configured_report(
+    path: &std::path::Path,
+    overrides: rv_engine::FileIoOptions,
+) -> Result<ConfiguredFileLoad, rv_core::IoError> {
     use std::io::Read;
+    let mut diagnostic = None;
     let load = || -> std::io::Result<(rv_core::Loaded, bool)> {
         if let Some((recovery, bytes)) = recovery::find(path)? {
             let mut decoded = decode_configured(&bytes, overrides);
@@ -673,8 +710,18 @@ pub fn load_file_configured_state(
         }
         let mut file = match std::fs::File::open(path) {
             Ok(file) => file,
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-                return Ok(empty_loaded_file(overrides));
+            Err(error)
+                if matches!(
+                    error.kind(),
+                    std::io::ErrorKind::NotFound | std::io::ErrorKind::NotADirectory
+                ) =>
+            {
+                let mut empty = empty_loaded_file(overrides);
+                if error.kind() == std::io::ErrorKind::NotADirectory {
+                    empty.0.readonly = true;
+                    diagnostic = Some("[Permission Denied]".into());
+                }
+                return Ok(empty);
             }
             Err(error) => return Err(error),
         };
@@ -714,7 +761,14 @@ pub fn load_file_configured_state(
             decoded.empty_buffer,
         ))
     };
-    load().map_err(|error| rv_core::IoError(format!("{}: {error}", path.display())))
+    let result = load();
+    result
+        .map(|(loaded, empty_buffer)| ConfiguredFileLoad {
+            loaded,
+            empty_buffer,
+            diagnostic,
+        })
+        .map_err(|error| rv_core::IoError(format!("{}: {error}", path.display())))
 }
 
 fn file_readonly(path: &std::path::Path, metadata: &std::fs::Metadata) -> bool {

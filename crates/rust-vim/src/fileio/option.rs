@@ -8,6 +8,22 @@ use std::{
 /// UnixのP_EXPAND文字列。環境/ホームの取得は呼出し側に分離する。
 pub fn expand_option_environment(
     value: &OsStr,
+    lookup: impl FnMut(&OsStr) -> Option<OsString>,
+    user_home: impl FnMut(&OsStr, ExpansionControl<'_>) -> Result<Option<OsString>, IoError>,
+    control: ExpansionControl<'_>,
+) -> Result<OsString, IoError> {
+    expand_option_environment_with_identifiers(
+        value,
+        &rv_engine::IdentifierCharacters::default(),
+        lookup,
+        user_home,
+        control,
+    )
+}
+
+pub fn expand_option_environment_with_identifiers(
+    value: &OsStr,
+    identifiers: &rv_engine::IdentifierCharacters,
     mut lookup: impl FnMut(&OsStr) -> Option<OsString>,
     mut user_home: impl FnMut(&OsStr, ExpansionControl<'_>) -> Result<Option<OsString>, IoError>,
     control: ExpansionControl<'_>,
@@ -58,22 +74,13 @@ pub fn expand_option_environment(
         }
         let mut replacement = None;
         if input[at] == b'$' {
-            let braced = input.get(at + 1) == Some(&b'{');
-            let start = at + 1 + usize::from(braced);
-            let mut end = start;
-            while end < input.len()
-                && end - start < remaining.saturating_sub(1)
-                && if braced {
-                    input[end] != b'}'
-                } else {
-                    input[end].is_ascii_alphanumeric() || input[end] == b'_'
-                }
-            {
-                end += 1;
-            }
-            if !braced || input.get(end) == Some(&b'}') {
-                replacement = lookup(OsStr::from_bytes(&input[start..end]))
-                    .map(|value| (value, end + usize::from(braced)));
+            if let Some((name, tail)) = super::environment_name::variable_name(
+                input,
+                at,
+                remaining.saturating_sub(1),
+                identifiers,
+            ) {
+                replacement = lookup(OsStr::from_bytes(name)).map(|value| (value, tail));
             }
         } else if input[at] == b'~' && at_start {
             let end = input[at + 1..]

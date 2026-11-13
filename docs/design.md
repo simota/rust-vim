@@ -1371,4 +1371,15 @@ Rootは環境の名前だけを候補へ使い、各名を99byteへ切り詰め�
 
 Global文字列isident/isiのLinux既定値は`@,48-57,_,192-255`とする。isfnameと同じ番号/文字/range/@/除外/commaの文法を既存パーサーで共有し、IdentifierCharactersは初期の256byteをすべてfalse、FilenameCharactersは160..255をtrueとして構築する。識別文字は256以上をfalse、filename文字はtrueとするため、同一のcontains規則へ統合しない。不正更新はE474で以前の値を保持し、set/setlocal/setglobalのいずれもglobal値を更新する。+=/^=/-=は既存comma-list演算を共有する。
 
-補完は要求発行時のisident表で$の後ろをbyte単位に判定し、要求へ元pattern/置換範囲を所有させる。待機中に設定が変わっても、既発行要求の範囲を再計算しない。62直接値とset系306条件、480候補条件・14実入力の参照を用いるが、正規表現の識別文字クラス、環境値展開、evalの名前走査など他の消費経路への設定伝播は未完了として追跡する。raw/control文法と追加UTF8切詰め/全入力交差も引き続き検証を要する。
+補完は要求発行時のisident表で$の後ろをbyte単位に判定し、要求へ元pattern/置換範囲を所有させる。待機中に設定が変わっても、既発行要求の範囲を再計算しない。62直接値とset系306条件、480候補条件・14実入力の参照を用いるが、正規表現の識別文字クラス、evalの名前走査など他の消費経路への設定伝播は未完了として追跡する。環境値展開への伝播は次節の固定範囲を実装・検証する。raw/control文法と追加UTF8切詰め/全入力交差も引き続き検証を要する。
+
+
+### isident表を所有する環境値展開
+
+`ExpandOption`と`ExpandFilename`は発行時の`IdentifierCharacters`を所有し、`FilenameCompletionContext`も同じ時点の表を保持する。Rootのoption/file/補完前処理は共通のbyte単位の名前走査へその表を渡す。ワーカーが後からEditorの設定を読み直すことはない。既存の要求ID・取消・期限・遅着と入力再開の所有を共有し、Core/Ex/Engineに環境変数の取得やOS I/Oを追加しない。従来の公開展開APIは既定isident表を使う入口として保持する。
+
+`$`の後ろのbyteを識別表で走査し、最初の`{`が識別文字でない場合だけbraced名として走査する。先頭に`{`があれば閉じ`}`も確認する。UTF-8途中の名前もOsStringの原byteで照会し、Unicode文字列へ暗黙変換しない。option値の既存長さ上限・空値・空白・ホーム展開と、file側の後続shell/glob処理はそれぞれの経路で保持する。単回`expand()`の結果と実`:edit`では前処理が異なるため、同じ参照結果へ統合しない。
+
+親が通常ファイルである読込対象のENOTDIRは、空バッファを開きreadonlyと`[Permission Denied]`報告を保持する。Rootの`FileLoadedDiagnosed`を既存の読込要求IDへ返し、Engineの通常読込完了経路で本文・設定・報告を適用する。起動時の読込待機も同イベントで完了する。非同期ファイル名解決の失敗報告は本文カーソルを保持し、生成入力の破棄とTyped入力の再開は既存の方針に従う。
+
+固定参照は12設定×18入力の216条件についてdirect/set/expand/実editを別々に保持する。このうちMainのset216・実edit216、要求発行後の設定変更、実Main/Native44端末条件を検証する。direct216とexpand216はNative-only参照でありMain一致とは扱わない。一般permission失敗、raw/control/長さ上限/UTF-8境界の全交差、起動時VIM/VIMRUNTIME namespaceは引き続き検証を要する。

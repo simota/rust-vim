@@ -43,6 +43,7 @@ pub enum FilenameCompletionKind {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct FilenameCompletionContext {
+    pub identifiers: crate::IdentifierCharacters,
     pub kind: FilenameCompletionKind,
     pub search_path: Option<std::ffi::OsString>,
     pub current_file: Option<std::path::PathBuf>,
@@ -165,6 +166,7 @@ impl Editor {
                     .expect("request ID overflow");
                 let request = RequestId(self.next_request);
                 let context = Box::new(FilenameCompletionContext {
+                    identifiers: self.identifier_characters(),
                     kind,
                     search_path: None,
                     expression: handler.completion_filename_expression(self, &pattern),

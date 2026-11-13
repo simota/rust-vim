@@ -296,6 +296,12 @@ pub enum Event {
         result: Result<rv_core::Loaded, rv_core::IoError>,
         empty_buffer: bool,
     },
+    FileLoadedDiagnosed {
+        request: RequestId,
+        loaded: rv_core::Loaded,
+        empty_buffer: bool,
+        diagnostic: String,
+    },
     StartupFileReadSkipped {
         request: RequestId,
         diagnostic: String,
@@ -387,6 +393,7 @@ pub enum Effect {
     ExpandOption {
         request: RequestId,
         value: std::ffi::OsString,
+        identifiers: Box<IdentifierCharacters>,
     },
     CompleteFilename {
         request: RequestId,
@@ -394,6 +401,7 @@ pub enum Effect {
         context: Box<FilenameCompletionContext>,
     },
     ExpandFilename {
+        identifiers: Box<IdentifierCharacters>,
         shell_xquote: std::ffi::OsString,
         shell_xescape: std::ffi::OsString,
         command_flag: std::ffi::OsString,
@@ -1043,6 +1051,12 @@ impl Editor {
                 self.finish_clipboard_write(request, result)
             }
             Event::FileLoaded { request, result } => self.finish_load(request, result, None, None),
+            Event::FileLoadedDiagnosed {
+                request,
+                loaded,
+                empty_buffer,
+                diagnostic,
+            } => self.finish_load(request, Ok(loaded), Some(empty_buffer), Some(diagnostic)),
             Event::StartupFileReadSkipped {
                 request,
                 diagnostic,

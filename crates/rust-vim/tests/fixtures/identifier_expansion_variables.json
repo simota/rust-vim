@@ -1,0 +1,14 @@
+{
+  "RVEXP_A": "alpha",
+  "RVEXP_A-B": "dash",
+  "RVEXP_A.B": "dot",
+  "RVEXP_A/B": "slash",
+  "RVEXP_{A": "open",
+  "RVEXP_A}": "close",
+  "RVEXP_µ": "micro",
+  "RVEXP_Μ": "capital",
+  "RVEXP_À": "latin",
+  "RVEXP_EMPTY": "",
+  "RVEXP_SPACE": "two words",
+  "RVEXP_DIR": "dir/"
+}

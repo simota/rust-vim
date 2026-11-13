@@ -160,13 +160,19 @@ pub fn expand_environment(
     path: &Path,
     lookup: impl FnMut(&OsStr) -> Option<std::ffi::OsString>,
 ) -> PathBuf {
-    expand_environment_inner(path, lookup, false)
+    expand_environment_inner(
+        path,
+        lookup,
+        false,
+        &rv_engine::IdentifierCharacters::default(),
+    )
 }
 
 fn expand_environment_inner(
     path: &Path,
     mut lookup: impl FnMut(&OsStr) -> Option<std::ffi::OsString>,
     escape_spaces: bool,
+    identifiers: &rv_engine::IdentifierCharacters,
 ) -> PathBuf {
     use std::os::unix::ffi::OsStringExt;
     let input = path.as_os_str().as_bytes();
@@ -178,37 +184,20 @@ fn expand_environment_inner(
             at += 2;
             continue;
         }
-        if input[at] == b'$' {
-            let start = at + 1;
-            let braced = input.get(start) == Some(&b'{');
-            let name_start = start + usize::from(braced);
-            let mut end = name_start;
-            while end < input.len()
-                && if braced {
-                    input[end] != b'}'
-                } else {
-                    input[end].is_ascii_alphanumeric() || input[end] == b'_'
+        if input[at] == b'$'
+            && let Some((name, tail)) =
+                super::environment_name::variable_name(input, at, input.len(), identifiers)
+            && let Some(value) = lookup(OsStr::from_bytes(name)).filter(|value| !value.is_empty())
+        {
+            let value = value.as_bytes();
+            for &byte in value {
+                if escape_spaces && matches!(byte, b' ' | b'\t') {
+                    output.push(b'\\');
                 }
-            {
-                end += 1;
+                output.push(byte);
             }
-            if (!braced || input.get(end) == Some(&b'}')) && end > name_start {
-                let tail = end + usize::from(braced);
-                if let Some(value) = lookup(OsStr::from_bytes(&input[name_start..end]))
-                    .filter(|value| !value.is_empty())
-                {
-                    let value = value.as_bytes();
-                    for &byte in value {
-                        if escape_spaces && matches!(byte, b' ' | b'\t') {
-                            output.push(b'\\');
-                        }
-                        output.push(byte);
-                    }
-                    at =
-                        tail + usize::from(value.ends_with(b"/") && input.get(tail) == Some(&b'/'));
-                    continue;
-                }
-            }
+            at = tail + usize::from(value.ends_with(b"/") && input.get(tail) == Some(&b'/'));
+            continue;
         }
         output.push(input[at]);
         at += 1;
@@ -255,6 +244,18 @@ pub fn prepare_filename_pattern(
         return Ok(EnvironmentExpansion::Shell(path.to_path_buf()));
     }
     Ok(prepare_environment(path, lookup))
+}
+
+pub fn prepare_filename_pattern_with_identifiers(
+    path: &Path,
+    identifiers: &rv_engine::IdentifierCharacters,
+    lookup: impl FnMut(&OsStr) -> Option<std::ffi::OsString>,
+) -> Result<EnvironmentExpansion, rv_core::IoError> {
+    if special_shell_pattern(path)? {
+        return Ok(EnvironmentExpansion::Shell(path.to_path_buf()));
+    }
+    let expanded = expand_environment_inner(path, lookup, false, identifiers);
+    Ok(prepare_environment(&expanded, |_| None))
 }
 
 pub(super) fn special_shell_pattern(path: &Path) -> Result<bool, rv_core::IoError> {
@@ -324,9 +325,17 @@ pub fn resolve_filename_pattern_controlled(
     lookup: impl FnMut(&OsStr) -> Option<std::ffi::OsString>,
     control: super::process::ExpansionControl<'_>,
 ) -> Result<rv_engine::ResolvedFilename, rv_core::IoError> {
-    resolve_filename_pattern_inner(path, cwd, shell.into(), lookup, control, false)
-        .and_then(FilenameExpansion::into_path)
-        .map(|reply| reply.expect("non-silent resolution"))
+    resolve_filename_pattern_inner(
+        path,
+        cwd,
+        shell.into(),
+        lookup,
+        control,
+        super::shell::ExpansionMode::Strict,
+        &rv_engine::IdentifierCharacters::default(),
+    )
+    .and_then(FilenameExpansion::into_path)
+    .map(|reply| reply.expect("non-silent resolution"))
 }
 
 pub fn resolve_ex_filename_pattern_controlled(
@@ -357,7 +366,33 @@ pub fn resolve_ex_filename_pattern_diagnostics(
     lookup: impl FnMut(&OsStr) -> Option<std::ffi::OsString>,
     control: super::process::ExpansionControl<'_>,
 ) -> Result<FilenameExpansion, rv_core::IoError> {
-    resolve_filename_pattern_inner(path, cwd, shell, lookup, control, true)
+    resolve_ex_filename_pattern_diagnostics_with_identifiers(
+        path,
+        cwd,
+        shell,
+        lookup,
+        control,
+        &rv_engine::IdentifierCharacters::default(),
+    )
+}
+
+pub fn resolve_ex_filename_pattern_diagnostics_with_identifiers(
+    path: &Path,
+    cwd: &Path,
+    shell: super::shell::ExpansionShell<'_>,
+    lookup: impl FnMut(&OsStr) -> Option<std::ffi::OsString>,
+    control: super::process::ExpansionControl<'_>,
+    identifiers: &rv_engine::IdentifierCharacters,
+) -> Result<FilenameExpansion, rv_core::IoError> {
+    resolve_filename_pattern_inner(
+        path,
+        cwd,
+        shell,
+        lookup,
+        control,
+        super::shell::ExpansionMode::Ex,
+        identifiers,
+    )
 }
 
 fn resolve_filename_pattern_inner(
@@ -366,11 +401,12 @@ fn resolve_filename_pattern_inner(
     shell: super::shell::ExpansionShell<'_>,
     lookup: impl FnMut(&OsStr) -> Option<std::ffi::OsString>,
     control: super::process::ExpansionControl<'_>,
-    silent_backtick: bool,
+    mode: super::shell::ExpansionMode,
+    identifiers: &rv_engine::IdentifierCharacters,
 ) -> Result<FilenameExpansion, rv_core::IoError> {
     let deadline = control.start();
     deadline.check()?;
-    let expanded = expand_environment_inner(path, lookup, true);
+    let expanded = expand_environment_inner(path, lookup, true, identifiers);
     let candidates = if special_shell_pattern(&expanded)? {
         super::shell::expand_filename_candidates_for_ex(
             &expanded,
@@ -379,7 +415,7 @@ fn resolve_filename_pattern_inner(
             false,
             true,
             deadline.remaining()?,
-            silent_backtick.into(),
+            mode,
         )?
     } else {
         match prepare_environment(&expanded, |_| None) {
@@ -400,7 +436,7 @@ fn resolve_filename_pattern_inner(
                     true,
                     true,
                     deadline.remaining()?,
-                    silent_backtick.into(),
+                    mode,
                 )?
             }
         }
@@ -411,6 +447,9 @@ fn resolve_filename_pattern_inner(
         super::shell::ExpandedPaths::Skipped => return Ok(FilenameExpansion::Skipped),
         super::shell::ExpandedPaths::Warned { paths, warning } => (paths, Some(warning)),
     };
+    if mode == super::shell::ExpansionMode::Ex && candidates.len() > 1 {
+        return Err(rv_core::IoError("E77: Too many file names".into()));
+    }
     let value = super::shell::single_filename(candidates)?;
     let absolute = absolute_filename(&value, cwd);
     deadline.check()?;

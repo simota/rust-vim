@@ -54,6 +54,7 @@ fn environment_expansion_rejoins_raw_words_in_the_same_set_command_and_after_a_b
             Effect::ExpandOption {
                 request,
                 value: unexpanded,
+                ..
             },
         ] = effects.as_slice()
         else {

@@ -1,4 +1,7 @@
-use super::{EnvironmentExpansion, ExpansionControl, ExpansionShell, prepare_filename_pattern};
+use super::{
+    EnvironmentExpansion, ExpansionControl, ExpansionShell,
+    prepare_filename_pattern_with_identifiers,
+};
 use rv_core::{ByteText, IoError};
 use rv_engine::{FilenameCompletionContext, FilenameCompletionKind};
 use std::{
@@ -82,16 +85,17 @@ pub fn complete_filename_candidates_with_diagnostics(
     } else {
         super::filename::expand_home(&pattern, context.home_directory.as_deref())
     };
-    let prepared = prepare_filename_pattern(&pattern, |name| {
-        if name == "HOME" && context.home_directory.is_some() {
-            context
-                .home_directory
-                .as_ref()
-                .map(|home| home.as_os_str().to_os_string())
-        } else {
-            std::env::var_os(name)
-        }
-    })?;
+    let prepared =
+        prepare_filename_pattern_with_identifiers(&pattern, &context.identifiers, |name| {
+            if name == "HOME" && context.home_directory.is_some() {
+                context
+                    .home_directory
+                    .as_ref()
+                    .map(|home| home.as_os_str().to_os_string())
+            } else {
+                std::env::var_os(name)
+            }
+        })?;
     let (names, diagnostics) = if context.kind == FilenameCompletionKind::ShellCommand {
         shell_names(prepared, cwd, context, &deadline)?
     } else {

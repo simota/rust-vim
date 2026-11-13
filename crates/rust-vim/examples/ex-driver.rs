@@ -105,10 +105,15 @@ impl Driver {
                     result: rust_vim::format_history_times(now, &timestamps),
                 },
 
-                Effect::ExpandOption { request, value } => Event::OptionExpanded {
+                Effect::ExpandOption {
                     request,
-                    result: rust_vim::fileio::expand_option_environment(
+                    value,
+                    identifiers,
+                } => Event::OptionExpanded {
+                    request,
+                    result: rust_vim::fileio::expand_option_environment_with_identifiers(
                         &value,
+                        &identifiers,
                         |name| env::var_os(name),
                         rust_vim::fileio::option_user_home,
                         rust_vim::fileio::ExpansionControl::default(),
@@ -148,6 +153,7 @@ impl Driver {
                     }
                 }
                 Effect::ExpandFilename {
+                    identifiers,
                     request,
                     pattern,
                     shell,
@@ -160,7 +166,7 @@ impl Driver {
                     let result = cwd
                         .map_err(|error| rv_core::IoError(error.to_string()))
                         .and_then(|cwd| {
-                            rust_vim::fileio::resolve_ex_filename_pattern_diagnostics(
+                            rust_vim::fileio::resolve_ex_filename_pattern_diagnostics_with_identifiers(
                                 &pattern,
                                 &cwd,
                                 rust_vim::fileio::ExpansionShell {
@@ -171,6 +177,7 @@ impl Driver {
                                 },
                                 |name| std::env::var_os(name),
                                 rust_vim::fileio::ExpansionControl::default(),
+                                &identifiers,
                             )
                         });
                     match result {
@@ -231,21 +238,11 @@ impl Driver {
                         pending
                             .extend(editor.handle(Event::FileReadInitialized { request, format }));
                     }
-                    let (result, empty_buffer) =
-                        match rust_vim::fileio::load_file_configured_state(&path, options) {
-                            Ok((loaded, empty)) => (Ok(loaded), empty),
-                            Err(error) => (Err(error), false),
-                        };
-                    Event::FileLoadedConfigured {
-                        request,
-                        result,
-                        empty_buffer,
-                    }
+                    rust_vim::fileio::load_file_configured_event(request, &path, options)
                 }
-                Effect::LoadFile { request, path } => Event::FileLoaded {
-                    request,
-                    result: rust_vim::fileio::load_file(&path),
-                },
+                Effect::LoadFile { request, path } => {
+                    rust_vim::fileio::load_file_configured_event(request, &path, Default::default())
+                }
                 Effect::SaveFile {
                     request,
                     path,

@@ -102,3 +102,17 @@ fn number_or_character(units: &[u32], at: &mut usize) -> Result<u32, String> {
     }
     Ok(value)
 }
+
+impl Default for IdentifierCharacters {
+    fn default() -> Self {
+        Self::parse(OsStr::new("@,48-57,_,192-255")).expect("default isident")
+    }
+}
+impl crate::Editor {
+    pub fn identifier_characters(&self) -> IdentifierCharacters {
+        let Some(crate::OptionValue::Str(value)) = self.option("isident") else {
+            unreachable!("isident type")
+        };
+        IdentifierCharacters::parse(value).expect("validated isident")
+    }
+}

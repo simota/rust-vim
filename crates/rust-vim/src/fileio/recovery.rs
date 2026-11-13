@@ -149,7 +149,14 @@ fn visit_candidates(
 ) -> io::Result<()> {
     let target = match resolve(path, 0) {
         Ok(target) => target,
-        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
+        Err(error)
+            if matches!(
+                error.kind(),
+                io::ErrorKind::NotFound | io::ErrorKind::NotADirectory
+            ) =>
+        {
+            return Ok(());
+        }
         Err(error) => return Err(error),
     };
     let temp = std::env::temp_dir();

@@ -495,6 +495,7 @@ impl Editor {
         pending.filename = false;
         pending.option = Some((name, messages));
         Ok(vec![Effect::ExpandOption {
+            identifiers: Box::new(self.identifier_characters()),
             request,
             value: path.into_os_string(),
         }])
@@ -578,6 +579,7 @@ impl Editor {
             unreachable!("filename request")
         };
         Ok(vec![Effect::ExpandFilename {
+            identifiers: Box::new(self.identifier_characters()),
             shell_xquote: self.shell_xquote(),
             shell_xescape: self.shell_xescape(),
             command_flag: self.shell_command_flag(),
@@ -670,7 +672,7 @@ impl Editor {
             Ok(effects) => effects,
             Err(message) => {
                 self.fail_global();
-                self.message = Some(message);
+                self.report_text_cursor_message(message);
                 self.flush_generated_input();
                 Vec::new()
             }

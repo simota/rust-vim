@@ -180,13 +180,18 @@ fn submit(
             });
         }
         Effect::CancelFilename { request } => expansions.cancel(request),
-        Effect::ExpandOption { request, value } => {
+        Effect::ExpandOption {
+            request,
+            value,
+            identifiers,
+        } => {
             let lease = expansions.begin(request);
             spawn_worker(sender, move || {
                 let result = lease.and_then(|lease| {
                     let control = lease.control(std::time::Duration::from_secs(10));
-                    crate::fileio::expand_option_environment(
+                    crate::fileio::expand_option_environment_with_identifiers(
                         &value,
+                        &identifiers,
                         |name| std::env::var_os(name),
                         crate::fileio::option_user_home,
                         control,
@@ -234,6 +239,7 @@ fn submit(
             });
         }
         Effect::ExpandFilename {
+            identifiers,
             request,
             pattern,
             shell,
@@ -248,7 +254,7 @@ fn submit(
                 let result = lease.and_then(|lease| {
                     cwd.map_err(|error| rv_core::IoError(error.to_string()))
                         .and_then(|cwd| {
-                            crate::fileio::resolve_ex_filename_pattern_diagnostics(
+                            crate::fileio::resolve_ex_filename_pattern_diagnostics_with_identifiers(
                                 &pattern,
                                 &cwd,
                                 crate::fileio::ExpansionShell {
@@ -259,6 +265,7 @@ fn submit(
                                 },
                                 |name| std::env::var_os(name),
                                 lease.control(std::time::Duration::from_secs(10)),
+                                &identifiers,
                             )
                         })
                 });
@@ -333,24 +340,18 @@ fn submit(
                     let _ = initialization_sender
                         .send(Ok(Event::FileReadInitialized { request, format }));
                 }
-                let (result, empty_buffer) =
-                    match crate::fileio::load_file_configured_state(&path, options) {
-                        Ok((loaded, empty)) => (Ok(loaded), empty),
-                        Err(error) => (Err(error), false),
-                    };
-                Ok(Event::FileLoadedConfigured {
-                    request,
-                    result,
-                    empty_buffer,
-                })
+                Ok(crate::fileio::load_file_configured_event(
+                    request, &path, options,
+                ))
             });
         }
         Effect::LoadFile { request, path } => {
             spawn_worker(sender, move || {
-                Ok(Event::FileLoaded {
+                Ok(crate::fileio::load_file_configured_event(
                     request,
-                    result: crate::fileio::load_file(&path),
-                })
+                    &path,
+                    Default::default(),
+                ))
             });
         }
         Effect::SetTimer { id, after } => {
@@ -1535,7 +1536,11 @@ mod tests {
             },
             &sender
         ));
-        let Event::FileLoaded { request, result } = receiver
+        let Event::FileLoadedConfigured {
+            request,
+            result,
+            empty_buffer,
+        } = receiver
             .recv_timeout(Duration::from_secs(2))
             .unwrap()
             .unwrap()
@@ -1544,6 +1549,7 @@ mod tests {
         };
         assert_eq!(request, rv_engine::RequestId(7));
         assert_eq!(result.unwrap().text, "worker".into());
+        assert!(!empty_buffer);
     }
 
     #[test]
@@ -1613,6 +1619,7 @@ mod tests {
         let request = rv_engine::RequestId(101);
         assert!(!super::submit(
             Effect::ExpandFilename {
+                identifiers: Box::default(),
                 shell: "/bin/sh".into(),
                 command_flag: "-c".into(),
                 shell_xquote: "".into(),

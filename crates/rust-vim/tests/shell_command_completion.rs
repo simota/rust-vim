@@ -103,6 +103,7 @@ fn shell_path_candidates_match_all_native_bytes_and_diagnostics() {
         };
         for (mode, filtered) in [("all", false), ("filtered", true)] {
             let context = rv_engine::FilenameCompletionContext {
+                identifiers: rv_engine::IdentifierCharacters::default(),
                 kind: if executables {
                     FilenameCompletionKind::ShellCommand
                 } else {

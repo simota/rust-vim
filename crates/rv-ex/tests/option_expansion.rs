@@ -7,7 +7,7 @@ fn editor() -> Editor {
 fn expanded_option_is_applied_before_remaining_words_and_ex() {
     let mut e = editor();
     let effects = e.execute_ex("set sh? sh=$SHELL shcf=-ec sh? | w *.rs");
-    let [Effect::ExpandOption { request, value }] = effects.as_slice() else {
+    let [Effect::ExpandOption { request, value, .. }] = effects.as_slice() else {
         panic!("{effects:?}")
     };
     assert_eq!(value, "$SHELL");

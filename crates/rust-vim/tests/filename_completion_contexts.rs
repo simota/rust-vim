@@ -43,6 +43,7 @@ fn filename_completion_contexts_match_all_native_isfname_and_quote_cases() {
                     pattern.to_bytes()
                 );
                 let context = FilenameCompletionContext {
+                    identifiers: rv_engine::IdentifierCharacters::default(),
                     kind: rv_engine::FilenameCompletionKind::Files,
                     search_path: None,
                     current_file: None,

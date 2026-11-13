@@ -87,7 +87,7 @@ pub(super) fn glob_match_with_policy(
                 tokens.push(Token::Star);
             }
             63 => tokens.push(Token::Any),
-            123 | 125 => {
+            123 => {
                 return Err(rv_core::IoError(
                     "brace展開はこの要素照合では処理できません".into(),
                 ));
