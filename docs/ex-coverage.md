@@ -25,14 +25,14 @@
 | MVPコマンド | 既存の入口 | 次に必要な証拠 |
 | --- | --- | --- |
 | `:s` | differential-substitute.py / differential-replacement-history.py / differential-substitute-confirm.py / probe-substitute-counts.py / pty-substitute-counts.py | 2026-11-14、固定Big 8.2.3995で元112件数入力の全状態・実PTY全8fieldが一致。飽和long・訪問行なし・colon・診断と成功報告/ACKを検証し、引用465と旧963/126/480/global969の3003状態も再一致。2273Rust/標準8gate、既存14群と関連端末370/open99も成功。件数112をCI接続済み。固定実行物の加算観測を一般Cの定義済み動作とはせず、基準版での全MVP再検証と:s/M3全体は未完了 |
-| `:earlier`, `:later`の時刻指定 | differential-ex-history-time.py | 数値/保存単位は下記で監査。時刻指定の最新再実行は未検証 |
-| `:undolist`の実端末表示 | pty-ex-history.py | 下記191状態は成功。実端末の一覧表示の最新検証は別契約として扱う |
+| `:earlier`, `:later`の時刻指定 | differential-ex-history-time.py | 2026-11-14、実装基点2105bfe・固定Big3995で元410入力の全基本状態/履歴5値/元fileが再一致。数値/保存単位は下記の別490契約 |
+| `:undolist`の実端末表示 | pty-ex-history.py / pty-undolist-screen.py | 2026-11-14、同基点/基準で元54入力の独立保存/全TTYと、42入力208全画面/footer/cursor/全TTYが再一致。下記191状態と区別する |
 | `:set`全体 | differential-typed-options.py / differential-scoped-options.py / pty-ex.py | 下記322値袋と42実Ex状態が成功。未対応のtermcode照会等は残件として確認する |
 | `:map`系の照会/表示等 | differential-mapping.py / pty-mapping.py / pty-silent-mapping.py | 下記で32形各5件の下限を確認。照会/特殊キー/表示の残実装と実端末比較は別途継続 |
 | `:!`全体 | differential-shell-command-argv.py / pty-shell.py | 下記argv17と実TTY17が成功。基本下限を全外部コマンド機能の通過としない |
 | `:b`, `:sp`, `:vs`, `:tabnew` | rv-exのparser tests | M3は解析だけ。実体の差分成功には数えず、M4で検証 |
 
-総数514だけでは各MVPコマンドの下限を証明できないため、チェックリストの「Exコマンドの差分コーパス」とM3通過条件は未完了のまま保持する。`:q`/`:wq`は下記の追加検証で下限を確認した。`:g`/`:v`と`:normal`の下限は下記で確認した。残るundolist/set/外部コマンドの監査と、未完了の置換/設定等の実装を継続する。置換の残件も継続し、未検証の全交差を新たに完了条件へ追加することはしない。
+総数514だけでは各MVPコマンドの下限を証明できないため、チェックリストの「Exコマンドの差分コーパス」とM3通過条件は未完了のまま保持する。`:q`/`:wq`は下記の追加検証で下限を確認した。`:g`/`:v`と`:normal`の下限は下記で確認した。時刻指定とundolist表示の現在証拠は末尾で更新した。set/外部コマンド等の残る監査と、未完了の置換/設定等の実装を継続する。置換の残件も継続し、未検証の全交差を新たに完了条件へ追加することはしない。
 
 ## 証跡
 
@@ -112,3 +112,11 @@ Moreナビゲーション: pty-more-navigation.pyはpending/完了ACK×Up/Down/P
 Select所属データのEx更新: differential-select-mapping.pyは4コマンド×global/buffer×3変種の24に省略4・優先/拒否/clear/script8を加え36入力。各コマンド6以上で、mapargの6mode有効定義・rhs/remap/script/buffer・error有無を比較する。新mapping-state-driverはASCII fixture専用であり、Select編集UIや全画面の証拠ではない。原36差を修正後に全件一致、旧mapping591全状態/元byte・PTY47保存/TTY復元も成功した。
 
 Mapping照会: differential-mapping-list.pyは9 mode指定×remap/script×scopeの54、文字/キー名17、ambiwidth3、所属/順序/prefix/未定義14の元88に、raw C1複数行2を加えた90。Native redir原文を保持し先頭改行だけを除いて全空白/行順を比較する。pty-mapping-list.pyは元4を保ちbar取消/完了・nomore・79/80/81桁の6、C1 mapping3と既存termcode2を加え15。全24行/cursor・ACK後/後続・独立保存/元file/退出/TTYを比較する。原88・元4・80桁・C1の全失敗は別名保持し全件修正した。旧Select36/mapping591/termcode1122と既存PTY47/range21/resize26も再検証、最終2019Rust/標準8gate/audit3565が成功した。属性色や任意混在の証拠ではない。
+
+## 時刻履歴・undolist表示の現在証拠（基点2105bfe、2026-11-14）
+
+固定Big8.2.3995（SHA d9409827efd0cabea67f21ded8f95a510bdeb00e7096ba646bb5ac99e132d2fe）で、既存3scriptを無変更・同じ期限で直列実行し、時刻410・履歴PTY54・undolist42入力208画面が全exit0で成功した。実8runtimeと追加のhistory-screen/terminal-app-driverを含む実使用10本、全source、基準Vim、helperのSHA/modeを比較前後で照合した。
+
+時刻410は本文/cursor/43register/71markとseq_cur/seq_last/save_cur/save_last/time_cur、元file byteを比較し、Native全undotreeとobserver終了値も保持する。Native全undotreeをRoot全treeとの一致とは扱わない。54PTYはそれぞれ独立期待保存と全TTY復元を比較し、全画面比較とはしない。undolist42は208個の全cell/footer/cursorと端末復元を比較する。Nativeの元fileを保存するが、Rootの実保存の証拠には加算しない。
+
+証跡/tmp/rust-vim-history-audit-2105bfe。監査21611/errors=[]、予測hit、全worker/childの終了とOS handle消滅を確認。製品コード変更0、Rust2273/標準8gateは2105bfe受入時の成功を保持し今回再実行したとはしない。M3親、set/file/外部の残る契約、Native UB10、最新clone全CI/性能/fuzzと全goalは未達のまま維持する。

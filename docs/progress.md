@@ -2,7 +2,7 @@
 
 ## 現在
 
-置換末尾件数のNative long境界・訪問行なし・colon保持と診断/報告/ACKを実装・検証済み（実装前基点6ab3d24）。最新gates-count4/2512358は標準8command/2273Rust・失敗0/ignore0と実8runtime全build成功。元112全state/sourceと112実PTY全8field、恒久PTY112が一致（監査4459/6242/6250、各errors=[]）。元54表示差を全解消し原Native/入力/期限を保持、旧置換5群3003状態も全一致。regression-count/2557202は既存14群413状態636端末と追加open99/関連370端末を全exit0で回収、全process終了/OS消滅。最終監査89492/errors=[]、Git guard不変、CI2行接続済み。全比較終了、最後のmarkerコメント除去だけを明示検証して受入。M3-M5/最新clone全CI/性能/fuzz等は未達、全goal active/PARTIAL、新規人待ちなし。証跡/tmp/rust-vim-substitute-count-6ab3d24。
+時刻履歴・undolistの現在証拠を更新（実装基点2105bfe、製品変更なし）。固定Big8.2.3995で元410全状態/履歴5値/元file、54PTY独立保存/全TTY、42入力208全画面/footer/cursor/全TTYが再一致。worker2590043と子は全terminal0/OS消滅、全source/実使用10runtime/Native/helper SHA/modeを監査21611/errors=[]で照合した。Ex coverageの古い未検証記載を実証範囲へ訂正する文書変更のみ。最新Rust2273/標準8gate・置換元112/旧3003/全14群等は2105bfe受入時の証拠として保持。M3親/M4-M5/Native UB10/最新clone全CI/性能/fuzz等は未達、全goal active/PARTIAL・残67、新規人待ちなし。証跡/tmp/rust-vim-history-audit-2105bfe。
 
 直近の受入済み基点：ファイルopen失敗・read診断/Enter待ちと回復探索を実装・受入検証済み（実装前HEADb297a65）。11対象×3設定×3commandの原99状態と99実PTYが固定Big Nativeに全field一致し、親列挙不可時の別root回復探索/破損拒否と厳格load API契約も検証。最新標準8gate/2267Rust・失敗0/ignore0と実8runtime全build成功。全14回帰群2365731は全exit0/OS消滅、既存413状態636端末と新99を含む512状態/735端末（718画面対+実childTTY/save17）、保護24/marker7/query1122/追加9が成功。pre-CI監査44014、CI1call/comment2差分後の監査44020がerrors=[]で、全non-doc source/runtime/固定Native/helper27/4378fixture原byte/mode・新99原Native/全field/独立保存/TTYとGit guardを照合した。全比較process終了済み、新99PTYをCIへ接続。起動argument/一般W10の入力由来・signal/resizeとM3親/M4-M5/最新clone全CI/性能/fuzzは未達、全goal active/PARTIAL、新規人待ちなし。次は固定Bigで既存置換件数112の原28差を再確認する。証跡/tmp/rust-vim-open-failure-b297a65。
 
@@ -7935,3 +7935,15 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - 未検証マーカー1行を除去しacceptance-changes.jsonへbefore/after SHAと削除byteを固定。実処理/Rust testは変えず、最終監査ではこのコメント除去だけを例外として検証する。Ex coverageの元112未解決記載を実証範囲に更新し、M3親/全MVP/最新clone全CI/性能/fuzzを閉じない。全goal active/PARTIAL、全残件67行、新規人待ち/見直し依頼なし。
 
 - コメント除去後の最終監査は89492/errors=[]。元sourceから対象1行を除いたbyteと現sourceが完全一致し、gates/実8runtimeとの差は実処理変更0。fmt/Python AST/bash構文/diff checkが成功、今回変更16fileは全て実行済み検証または文書照合で根拠を持ち、今回diffのUNVERIFIED markerは0。ローカルConventional commitへ記録する。全goalの未達67項目と人待ち条件は維持し、次は残るM3 MVP監査を進める。
+
+### 固定基準で時刻履歴・undolist表示の現在証拠を更新する
+
+- 前turnは2105bfeの置換件数修正と全検証/ローカルcommitでprogress。開始時HEAD2105bfe/tree clean・全比較終了を確認し、codex-goal指示とprogressを再読した。Ex coverageには時刻指定/undolist実端末の最新実行が未検証という行が残る一方、実装checklistのundo自体は既に[x]であり、追加実装を推測しない。
+- 既存の時刻410（全基本状態＋5履歴値/元file）、履歴PTY54（独立保存/全TTY）、undolist42入力208画面（全cell/footer/cursor/全TTY）を変更せず固定Bigで直列再実行する。実8runtimeに実使用history-screen/terminal-app-driverを加えてSHA/modeを固定する。Rootコード/observer/期限/caseは変えず、同worker/statusを終了まで追う。開始準備であり成功未主張。証跡/tmp/rust-vim-history-audit-2105bfe。
+- Native UB10は既存のASanが示したNative自身の非定義byteとして残し、全MVP/全M3の成功や既知差異登録へ読み替えない。全goal active/PARTIAL・残67、新規人待ちなし。
+
+### 履歴3群を現在実行物で再一致し古い未検証記載を修正
+
+- worker2590043の同PIDを全phaseで追跡し、時刻410/PTY54/screen42が全exit0/errors=[]、terminal0/全OS handle消滅まで確認。入力/期限/期待/観測fieldは変更していない。監査21611/errors=[]で全source/実10runtime/固定Big/helperの原byte/mode、410元生成入力/独立時刻予測/5履歴値/元file/observer exit、54独立保存と全TTY、42入力208全frameを照合した。予測は全3群成功でhit。
+- 実装checklistのundo[x]を再追加したり、54保存を全画面へ加算したりせず、ex-coverageの時刻/undolist最新実行が未検証という古い2行を訂正した。新Rust実装0/test変更0、標準8gate/2273は2105bfe受入時の証拠のまま。文書2fileの変更をローカルcommitする。
+- 全goal active/PARTIAL、M3親とNative UB10・最新clone全CI/性能/fuzz・M4-M5等の67残件を維持する。次は残るM3通過条件を設計のMVP契約へ対応付け、未検証の任意交差を新たな必須条件に増やさず、必要な実装/全CIの障害を選ぶ。新規人待ち/判断見直し依頼なし。
