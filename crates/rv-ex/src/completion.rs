@@ -230,13 +230,19 @@ fn complete_impl(editor: &Editor, original: &rv_engine::ByteText) -> CommandLine
         let Ok(Some((parsed, remaining))) = crate::parse_next_for_execution(text) else {
             return CommandLineCompletion::Unavailable;
         };
-        if parsed.terminator == Some('|') {
-            offset += text.len() - remaining.len();
-            text = remaining;
-            continue;
-        }
-        if parsed.terminator == Some('"') {
-            return CommandLineCompletion::Literal;
+        let file_arguments = matches!(parsed.command.name, "write" | "wq" | "edit" | "read")
+            .then(|| parsed.arguments.as_ptr() as usize - text.as_ptr() as usize);
+        let plus_command = file_arguments
+            .is_some_and(|at| files::has_plus_command(parsed.command.name, &text[at..]));
+        if !plus_command {
+            if parsed.terminator == Some('|') {
+                offset += text.len() - remaining.len();
+                text = remaining;
+                continue;
+            }
+            if parsed.terminator == Some('"') {
+                return CommandLineCompletion::Literal;
+            }
         }
         if matches!(parsed.command.name, "set" | "setlocal" | "setglobal") {
             let argument_offset = parsed.arguments.as_ptr() as usize - text.as_ptr() as usize;
@@ -261,15 +267,22 @@ fn complete_impl(editor: &Editor, original: &rv_engine::ByteText) -> CommandLine
                 mapping::Settings::default(),
             );
         }
-        if matches!(parsed.command.name, "write" | "wq" | "edit" | "read") {
-            let argument_offset = parsed.arguments.as_ptr() as usize - text.as_ptr() as usize;
-            return files::complete(
+        if let Some(at) = file_arguments {
+            match files::complete(
                 editor,
                 parsed.command.name,
                 parsed.force,
-                original.slice(offset + argument_offset..original.len()),
-                offset + argument_offset,
-            );
+                original.slice(offset + at..original.len()),
+                offset + at,
+            ) {
+                files::Context::Completion(value) => return value,
+                files::Context::Command(start) => {
+                    debug_assert!(start > offset);
+                    offset = start;
+                    text = &input[start..];
+                    continue;
+                }
+            }
         }
         if parsed.command.bar_policy == BarPolicy::Substitute {
             return CommandLineCompletion::Literal;

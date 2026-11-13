@@ -1346,3 +1346,10 @@ ExHandlerのLiteralは通常のキー処理へ戻し、Unavailableは消費す�
 Global文字列isfname/isfはLinux既定`@,48-57,/,.,-,_,+,,,#,$,%,~,=`を持つ。設定前に純粋なFilenameCharactersでNative UTF8の文字表を検証し、不正値はE474で元の値を保つ。160..255を初期filename文字とし、番号/文字/rangeと^除外を順に適用する。単独@は固定Nativeのcase変換対象（ßを含む）、@-@はliteralで、separator後はspaceを飛ばす。範囲外番号/逆順range/不正separatorを拒否し、setlocal/setglobalもGlobal値を更新する。comma-listの演算はwildignore/suffixesと共通化し、重複と削除境界を保持する。
 
 補完語頭は元ByteTextのNative文字単位で走査する。delimiter後はisfname文字またはwildcardまで飛ばし、backtick内では最後の語を使う。isfnameにspaceがあればそのspaceを置換範囲に含める。要求発行時にこの範囲とpatternを所有するため、待機中の設定変更で既発行の範囲を再計算しない。++optionは最初の1語をNativeと同じ9..13番文字またはspaceで終え、space/Tabを飛ばした後からfile文脈へ進む。終端なら空patternを末尾から補完する。raw/non-scalarの設定文法、+command内の別補完、残るquote/入力由来の交差は引き続き未検証である。
+
+
+### editの+command内の補完文脈
+
+MVPのfile commandではeditだけが+commandを持つ。先頭++optionを除いた+wordが未完なら、その+の次から元ByteText上のoffsetで既存のEx補完ループへ戻す。+wordの終端は9..13番文字またはspaceで、backslashと次の文字は一緒に飛ばす。+wordの走査をgenericなbar/commentより先に行い、完了した+wordの後だけfile tailのterminatorを調べる。file tailはCtrlVと次の文字を飛ばし、直前がbackslashでないbar/newlineを次のcommandへ、quoteをliteralへ進める。w/r/wqの+prefixは従来どおりfile候補になる。
+
+ループの再開offsetは必ず前進させ、再帰やI/Oを追加しない。通常のfile commandではbar/commentの文脈を決めてからfile語を走査する。候補APIのgetcompletion cmdlineはset_one_cmd_contextを1回呼ぶだけだが、物理Tabは返された文脈を繰り返し解析するため、outer APIの空候補を実入力のno-opと扱わない。固定inner API45条件の候補byte/offsetと実入力14条件は一致した。shell PATH等の未実装producer、さらに入れ子の文脈、残るquote/入力源の交差と補完親の完了は引き続き検証を要する。

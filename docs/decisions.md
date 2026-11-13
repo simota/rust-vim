@@ -2152,3 +2152,10 @@ NormalとBigでoption候補数/順序が異なる実測を得たため、Docker/
 
 - isfnameはEditorのGlobal文字列として検証し、Exは同じ純粋分類表を使う。OS/filesystem/locale参照をEngine/Exへ持ち込まず、固定Native UTF8の初期表と既存rv-regex case equivalenceを共有する。根拠は設定364条件と文脈532条件、Native実入力18条件である（修正後Main/Native18は全field一致、全回帰413状態/514端末と監査36274も成功）。
 - RustのASCII空白はNative vim_isspaceと垂直Tabで異なるため、++optionの境界は9..13とspaceを明示する。Native API12/実入力6と修正前Main6の4following差、元532の先行red/greenを保存した。元520/12条件と修正前の全508成功も保持し、過去の実行物を修正後の証拠へ読み替えない。固定Native/profileまたは文字表仕様を変更するときに再確認する。
+
+
+### +commandの再解析と候補APIの適用範囲
+
+- 決定: editの未完+wordは既存Ex補完ループへ元ByteTextのoffsetで戻す。内部ContextにCommand(offset)/Completionを用い、publicなEngine結果型やI/Oは増やさない。通常file commandはgeneric terminatorを先に処理し、+commandがある場合だけ順序を変える。
+- 根拠: 固定Vim8.2 Bigのskip_cmd_argはbackslashと次の文字を飛ばし、9..13/spaceで+wordを終える。EX_CMDARGはMVPのfile commandではeditだけに付く。getcompletionのcmdlineは単回、物理Tabのset_cmd_contextはループするため、outer API108の空候補だけから対話期待を作れない。明示inner45候補/offsetと実入力14全fieldが一致した。引用space後のliteral Tabを次Tabのfile境界として扱い、+word内quoteやbarを先に打ち切らない。
+- 見直す条件: 他のEX_CMDARG command、未実装producerやさらに入れ子の文脈、raw/control/入力源交差で追加契約が判明した場合。outer108全件のMain一致とは主張せず、親項目とM3-M5の未達を維持する。証跡/tmp/rust-vim-plus-completion-bbac2b3。全回帰/受入監査は別途必要であり、新規人待ちや意図的差異は追加しない。

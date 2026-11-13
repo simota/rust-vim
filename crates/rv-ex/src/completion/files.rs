@@ -1,23 +1,39 @@
 use rv_engine::{ByteText, CommandLineCompletion, Editor, FilenameCharacters, OptionValue};
 
+pub(super) enum Context {
+    Completion(CommandLineCompletion),
+    Command(usize),
+}
+pub(super) fn has_plus_command(command: &str, text: &str) -> bool {
+    command == "edit" && skip_initial_option(text).starts_with('+')
+}
+fn skip_initial_option(text: &str) -> &str {
+    if text.starts_with("++") {
+        let end = text
+            .find(|c: char| matches!(c, '\t'..='\r' | ' '))
+            .unwrap_or(text.len());
+        text[end..].trim_start_matches([' ', '\t'])
+    } else {
+        text
+    }
+}
+
 pub(super) fn complete(
     editor: &Editor,
     command: &str,
     force: bool,
     mut text: ByteText,
     mut start: usize,
-) -> CommandLineCompletion {
-    if text.as_str().starts_with("++") {
-        let end = text
-            .as_str()
-            .find(|c: char| matches!(c, '\t'..='\r' | ' '))
-            .unwrap_or(text.len());
-        skip_prefix(&mut text, &mut start, end);
+) -> Context {
+    let used = text.len() - skip_initial_option(text.as_str()).len();
+    if used != 0 {
+        text = text.slice(used..text.len());
+        start += used;
     }
     if (command == "read" && force)
         || (matches!(command, "write" | "read") && text.as_str().starts_with('!'))
     {
-        return CommandLineCompletion::Unavailable;
+        return Context::Completion(CommandLineCompletion::Unavailable);
     }
     if command == "write" && text.as_str().starts_with('>') {
         let end = if text.as_str().starts_with(">>") {
@@ -27,12 +43,20 @@ pub(super) fn complete(
         };
         skip_prefix(&mut text, &mut start, end);
     }
-    if command == "edit" && text.as_str().starts_with('+') {
-        let end = crate::file_option_word_end(text.as_str());
+    let plus_command = command == "edit" && text.as_str().starts_with('+');
+    if plus_command {
+        let end = command_word_end(text.as_str());
         if end == text.len() {
-            return CommandLineCompletion::Unavailable;
+            return Context::Command(start + 1);
         }
         skip_prefix(&mut text, &mut start, end);
+        if let Some((at, terminator)) = tail_terminator(text.as_str()) {
+            return if terminator == '"' {
+                Context::Completion(CommandLineCompletion::Literal)
+            } else {
+                Context::Command(start + at + 1)
+            };
+        }
     }
     let OptionValue::Str(setting) = editor.option("isfname").expect("isfname option") else {
         unreachable!("isfname type")
@@ -51,7 +75,7 @@ pub(super) fn complete(
         units.push((at, at + length, value));
         at += length;
     }
-    // #TODO(agent): UNVERIFIED completion inside +command and remaining quote/input-source intersections.
+    // #TODO(agent): UNVERIFIED remaining quote/input-source and inherited producer intersections.
     let mut word = 0;
     let mut in_quote = false;
     let mut quoted_word = None;
@@ -92,14 +116,37 @@ pub(super) fn complete(
     if in_quote {
         word = quoted_word.expect("open filename quote");
     }
-    CommandLineCompletion::Files {
+    Context::Completion(CommandLineCompletion::Files {
         start: start + word,
         pattern: text.slice(word..text.len()),
-    }
+    })
 }
 fn skip_prefix(text: &mut ByteText, start: &mut usize, end: usize) {
     let rest = text.as_str()[end..].trim_start_matches([' ', '\t']);
     let used = text.len() - rest.len();
     *text = text.slice(used..text.len());
     *start += used;
+}
+
+fn command_word_end(text: &str) -> usize {
+    let mut chars = text.char_indices();
+    while let Some((at, c)) = chars.next() {
+        if c == '\\' {
+            chars.next();
+        } else if matches!(c, '\t'..='\r' | ' ') {
+            return at;
+        }
+    }
+    text.len()
+}
+fn tail_terminator(text: &str) -> Option<(usize, char)> {
+    let mut chars = text.char_indices();
+    while let Some((at, c)) = chars.next() {
+        if c == '\u{16}' {
+            chars.next();
+        } else if matches!(c, '|' | '\n' | '"') && (at == 0 || text.as_bytes()[at - 1] != b'\\') {
+            return Some((at, c));
+        }
+    }
+    None
 }
