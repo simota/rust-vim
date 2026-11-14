@@ -19,9 +19,9 @@
 全段階で守ります。
 
 - [ ] テキストの変更をすべて `Buffer::apply` に通す
-- [ ] `ropey` の型を `rv-core` の外に出さない
-- [ ] `tokio` への依存を実行ファイルの `rust-vim` だけに限る
-- [ ] crateの依存を設計書の向きに保ち、循環させない
+- [x] `ropey` の型を `rv-core` の外に出さない（基点898a3ee。全Rust sourceの使用はCore3fileのみ、全宣言contextでRope/RopeSliceのfield/補助引数が非公開・公開signature/reexport/trait漏出なしを確認。公開API変更時に再監査）
+- [x] `tokio` への依存を実行ファイルの `rust-vim` だけに限る（基点898a3ee。workspace metadata/lockにTokio依存なし。M0の既存std mpsc決定を維持し、Tokio runtime実装済みとはしない。導入時に再監査）
+- [x] crateの依存を設計書の向きに保ち、循環させない（基点898a3ee。metadataの製品10crate/通常・dev計21辺が設計表の下位到達方向に一致し循環0。別workspaceのfuzzもEx/Regexへの2辺だけで逆依存・循環なし。依存変更時と各段階の終わりに再監査）
 - [ ] `Editor::handle` を同期・I/Oなしに保つ
 - [ ] Vimと一致させない挙動を既知の差異リストに理由付きで記録する
 - [ ] 差分テストの不一致を修正するときは、ゴールデンテストとして残す

@@ -2,7 +2,7 @@
 
 ## 現在
 
-後続のfile報告比較2本を修正中（基点c5a2949）。元missing-file48は16失敗→0、元binary構文50は24失敗→0。Nativeの元state・error/保存byteとRootの元全fieldは既知temp親だけを正規化して不変、通常報告16+24を全文照合した。既存shell-codec1520は同じ凍結実行物/未変更scriptで成功。比較case/field/期限と元byte保護を維持、製品Rust変更0。readonly109/52と標準3gate/2274Rustが成功（失敗0/ignore0）、worker2966352はOS終了済み。最終監査3855/errors=[]で元98状態/byte・全source原byte-mode/実使用clone runtime113/helper/固定Big/Git guardを照合した。最新全CIは後続48/50の実失敗を確認して意図的中断130、OS終了/最終integrity_errors=[]を確認済み。全CI成功は未主張、全goal active/PARTIAL・残67、新規人待ちなし。証跡/tmp/rust-vim-load-report-c5a2949。
+製品基点898a3eeのclean一時cloneで無変更scripts/ci.shを全実行中（/tmp/rust-vim-clean-ci-898a3ee、worker2973955）。commit直後Root clean/Git guard不変、clone HEAD/clean/1065source原byte-mode/固定Big実体と保存copyを開始前に保存し、同workerのOS liveを確認。直前受入は元missing48/失敗0・binary50/失敗0、readonly109/52/標準3gate/2274Rust（失敗0ignore0）、監査3855/errors=[]。既存shell1520は同一凍結実行物/未変更sourceで成功。製品変更0、比較script2本と進捗docだけ。旧c5a2949の全CIは後続原48/50の実失敗確認後に意図的中断130・最終integrity0で保持し、最新全CI終了値は未確定。全goal active/PARTIAL・横断3項目を現状検証して残64、新規人待ちなし。
 
 直近の受入済み基点：ファイルopen失敗・read診断/Enter待ちと回復探索を実装・受入検証済み（実装前HEADb297a65）。11対象×3設定×3commandの原99状態と99実PTYが固定Big Nativeに全field一致し、親列挙不可時の別root回復探索/破損拒否と厳格load API契約も検証。最新標準8gate/2267Rust・失敗0/ignore0と実8runtime全build成功。全14回帰群2365731は全exit0/OS消滅、既存413状態636端末と新99を含む512状態/735端末（718画面対+実childTTY/save17）、保護24/marker7/query1122/追加9が成功。pre-CI監査44014、CI1call/comment2差分後の監査44020がerrors=[]で、全non-doc source/runtime/固定Native/helper27/4378fixture原byte/mode・新99原Native/全field/独立保存/TTYとGit guardを照合した。全比較process終了済み、新99PTYをCIへ接続。起動argument/一般W10の入力由来・signal/resizeとM3親/M4-M5/最新clone全CI/性能/fuzzは未達、全goal active/PARTIAL、新規人待ちなし。次は固定Bigで既存置換件数112の原28差を再確認する。証跡/tmp/rust-vim-open-failure-b297a65。
 
@@ -8069,3 +8069,20 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - greenはmissing48/失敗0、binary50/失敗0。T1の範囲は比較script2本と進捗docの3file、製品変更0。証跡/tmp/rust-vim-load-report-c5a2949に全source原byte/mode、freeze済みclone実行物/Nativeの参照、helper/予測/元red/capture/診断/greenを保存。readonly109/52と標準3gate/2274Rustが成功（失敗0/ignore0）、worker2966352はOS終了済み。最終監査3855/errors=[]で元98状態/byte・全source原byte-mode/実使用clone runtime113/helper/固定Big/Git guardを照合した。全goal active/PARTIAL・残67、新たな人待ち/既知差異追加なし。
 
 - T1の3変更fileは実行と文書readbackで検証し、原ケース/フィールド/期限/保存保護を維持。追加ignore/known difference/未実行markerは0、製品Rust差分0。監査3855/errors=[]、標準2274/0fail/0ignore・fmt/Clippy成功。最新commitのclean cloneで無変更全CIを実行し、全goalとM3親/M4-M5/性能/fuzzは未完了のまま継続する。
+
+
+### 最新898a3eeのcloneで全CI再実行
+
+- 比較script2本と進捗docを898a3ee8d9f3a5aba7a2c7ca37db736a2e7d1a56としてcommitし、Root clean/Git guard不変を確認。別の一時local cloneのHEAD/clean、全1065sourceの原byte/modeと固定Big実体/保存copyを開始前に保存して、worker2973955で無変更scripts/ci.shを実行開始。同OS processのliveを確認した。
+- 既存透過Cargo wrapperでworkspace test成功直後・最初のPython比較前に全debug実行物を凍結する。offline/clone専用target/PYTHONDONTWRITEBYTECODE=1、固定Big/PYTHONPATHを明示し、継承RVを除去。比較がliveの間はsource/helper/observer/runtimeを編集・再buildしない。Rootは開始後の進捗doc以外の変更0。
+- c5a2949の原missing48red16/binary50red24・shell1520greenと意図的中断130の理由/cleanup/最終integrity0、fda7292の中断とそれ以前3回の原CI失敗は全て保持する。最新全CIは未完了で、同PIDをterminalまで追跡する。全goal active/PARTIAL・残67、M3親/M4-M5/全CI/性能/fuzz成功は未主張。
+
+
+### 現行の横断境界3項目を検証（製品基点898a3ee）
+
+- 前turnは観測2本の修正898a3eeでprogress。今回も同2973955/2973956をOS liveで確認し、fmt/Clippy/2274Rust（失敗0ignore0）、Python契約とsmoke/load/save後のEx実PTYを追跡中。全CI終了値は未確定。source1065/runtime113/helper4/固定Big実体と保存copyの1184file途中照合はerrors=[]、clone clean。statusのcurrentがtrace切取り中だけbootstrapになる局面もOS childでcargo testの継続と確認し、再起動していない。
+- CI待機中にRootはread-only cargo metadata --offline --no-deps --format-version=1 --lockedを実行し、設計のcrate表/既存M0決定と比較。通常・devの内部21辺/10crateを検査し、設計表の下位への到達方向にすべて一致、循環0。全tracked Rust sourceを走査しropey/Rope/RopeSliceの使用はCore3fileだけ、全宣言contextを読んで公開signature/reexport/traitによる漏出がなく、Buffer/Snapshot/Lineのfieldと補助引数が非公開であることを確認した。
+- Tokioはworkspaceの全宣言dependencyとlockに存在しない。既存M0のstd mpsc決定を保持する依存制限の確認であり、Tokio runtime実装完了とはしない。この3つだけを現行コードのコマンド/宣言監査に基づいてcheckし、残67→64。依存・公開API変更時と段階終わりの再監査を条件として注記した。Buffer.apply全経路とEditor.handle全到達I/Oの不存在、既知差異/Goldenの網羅は未確認のまま残し、グローバル全完了/M3親/M4-M5を閉じない。
+- 証跡は同CI rootのworkspace-metadata.json/architecture-read-audit.json/architecture-check.json。製品/helper/observer/runtime変更0、文書2fileだけ更新。実行中のclone HEAD898a3ee/source/runtimeは不変で、そのまま同CIを追跡する。文書更新後の最終latest-commit全ゲートは完了条件に保持し、途中CIをrelease合格へ読み替えない。全goal active/PARTIAL・残64、新規人待ち/既知差異追加なし。
+
+- 別workspaceのfuzzもlocked/offline metadataで確認し、rust-vim-fuzz→rv-ex/rv-regexの2辺のみ、製品からの逆依存/追加循環・ropey/Tokio直接依存なし。実行中CIはEx157条件がすべて通過し、確認付き置換保存へ進行。同PID/cloneの継続で、全CI終了は未確定。
