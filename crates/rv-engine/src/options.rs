@@ -687,6 +687,12 @@ impl super::Editor {
         self.text_cursor_message_visible().then_some(())?;
         self.text_cursor_message.as_ref()?.echo.as_deref()
     }
+    /// メッセージと表示位置を所有する付随状態を解除する。
+    pub fn clear_message(&mut self) {
+        self.edit_file_report = None;
+        self.text_cursor_message = None;
+        self.message = None;
+    }
     pub fn report_message(&mut self, message: String) {
         self.edit_file_report = None;
         self.text_cursor_message = None;

@@ -76,6 +76,8 @@ impl Startup {
         self.entries.clear();
         self.active_line = None;
         let mut effects = editor.handle(Event::Interrupt);
+        // The caller has already acknowledged the startup interrupt on the terminal.
+        editor.clear_message();
         effects.extend(self.poll(editor));
         effects
     }
@@ -357,5 +359,36 @@ impl Startup {
             effects.extend(self.release_input(editor));
         }
         effects
+    }
+}
+
+#[cfg(test)]
+mod confirmation_interrupt_tests {
+    use super::*;
+    use std::rc::Rc;
+
+    #[test]
+    fn acknowledged_second_confirmation_interrupt_leaves_no_status_message() {
+        for initial in ["", "abc\nnext\nlast\nend"] {
+            let mut editor =
+                Editor::with_text(initial.into()).with_ex_handler(Rc::new(rv_ex::Executor));
+            let mut startup = Startup::new(
+                "init.vim".into(),
+                crate::config::parse_config(b"s/^/Z/c\ns/^/Q/c\nnormal! iT\n"),
+                None,
+            );
+            startup.poll(&mut editor);
+            assert!(editor.substitution_is_waiting());
+            startup.handle(&mut editor, Event::Key(Key::Char('y')));
+            assert!(editor.substitution_is_waiting());
+            let expected = format!("Z{initial}");
+            assert_eq!(editor.buffer().text(), expected);
+            startup.interrupt_initial_confirmation(&mut editor);
+            assert!(startup.is_complete());
+            assert!(!editor.substitution_is_waiting());
+            assert_eq!(editor.buffer().text(), expected);
+            assert_eq!(editor.mode(), rv_engine::Mode::Normal);
+            assert!(editor.message().is_none());
+        }
     }
 }

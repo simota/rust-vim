@@ -2,7 +2,7 @@
 
 ## 現在
 
-固定Bigの元M2生成case9898で判明した既存の空Visual Changeレジスタ破壊を修正。Core集約前後で同じ失敗を再現し、集約の8pathは退避したままEngineを独立修正した。追加6件のred→greenと関連80Rust、標準8gate/2282Rust（失敗0ignore0）、元9898を含む32全state、readonly184全状態/72実PTYが成功。固定source/runtime/Native/helperの監査errors=[]、全比較process終了済み。M2元10000の全再検証とCore集約再適用後の元16群、Native shell-redirection未確定問題/全CI/M3-M5は未達。残65・全goal active/PARTIAL・新規人待ちなし。証跡/tmp/rust-vim-generated-9898-7122a2f。
+起動時の割込確認をEnterで閉じた後にInterruptedと最下行cursorが残る既存Root障害を修正・受入検証済み。空messageのattempt1は元16PTYのcursor不一致で棄却し、message状態と付随表示位置を解除するattempt2へ変更。関連135Rust、標準8gate/2290Rust（失敗0ignore0）、元17群と直接16を含む全18群がterminal0で成功。元手書き4120（4118一致＋既定差異2）、元生成10000全state、履歴/global/normal/起動/保存/TTY/画面を検証し、終了監査1082点のsource/runtime/helper/固定Native SHA/modeがerrors=[]、全比較process終了済み。Core集約の5sourceも境界/機械移動検証時と同一で全回帰成功したが、共通入口の完了印・補助文書整理とcommitは次に行う。残64・全goal active/PARTIAL、新規人待ちなし。Native shell-redirection未確定問題/最新clone全CI/M3-M5/性能/fuzzは未達。証跡/tmp/rust-vim-startup-interrupt-e9c0998/attempt2。
 
 Insert Escape preview復帰の実障害を修正・検証済み（修正前製品基点898a3ee、文書HEADb5d98e6）。保持Escapeの完了はReparseTerminalSpanを通るため、Core consume_keyで実キー消費時にinsert_escape_previewを解除する1行へ修正し、mapping preview/未消費fragmentの挙動を保持。元26 full phase画面/cursor/保存元/独立保存/終了/TTYが固定Nativeに一致し、arrow12/raw17/partial8/received12の近接回帰を含む75PTY全成功。追加2unitのred→green、8gate/2276Rust（失敗0ignore0）・実9runtime再buildと最終監査6143/errors=[]を確認。旧全CIはterminal1/integrity0で保存し最新全CIは未達。Buffer.apply計画は別件未実装、残64/全goal active/PARTIAL、新規人待ちなし。証跡/tmp/rust-vim-insert-preview-898a3ee。
 
@@ -8199,3 +8199,28 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - 関連Rust回帰は成功。新しい恒久Native比較は31対照と元generated case9898の32件が全state一致し、CIへ1行接続。比較前後1070点のsource/runtime/固定Native SHA/modeが一致、比較processは終了済み。証跡/tmp/rust-vim-generated-9898-7122a2f。標準8gateと既存readonly184状態/72PTYの検証は未完了、元生成10000全体・Core集約再適用後の元16群も未完了のためM2通過条件は未完了/残65を維持する。
 
 - 空Visual修正の標準8gateは全exit0、2282Rust/失敗0/ignore0。既存readonly184の全state/undo counters/保存byteと72 Main/Native PTY対が成功（261.620秒/196.249秒）。1068source/5runtime/固定Native/helperの終了監査errors=[]、全比較PID消滅を確認。元10000とCore元16群は未実行のまま保持し、M2ゲートは閉じない。
+
+### Engine修正後のCore集約再適用
+
+- 空Visual修正e9c0998を独立commitし、Git config/hooksの原SHA/mode不変を確認。その後、退避したCore製品patchとapply.rs/apply_contract.rs/preflightを復元した。Core5Rustとpreflightの全SHA/modeは退避時と一致し、designには両変更の記述を保持。以前のCore8gate成功は旧製品の証跡として残し、現在の組合せの成功へ転用しない。次は標準8gate（予測2289Rust/失敗0/ignore0）と新32＋元16群の全再実行。
+
+- e9c0998上へCore集約を戻した標準8gateは全exit0、2289Rust/失敗0/ignore0（予測一致）、実examples/拡張無効/releaseを再build。次の17群は新Visual32＋元16群、元M2生成10000/seed/field/deadlineは不変。ソースと実際に呼ぶ8runtimeを固定し、終了までコード/ヘルパー変更・再buildを止める。実行状態と原ログは/tmp/rust-vim-buffer-apply-e9c0998/regression-status.jsonおよび各logへ保存する。Coreチェック完了印はまだ付けない。
+
+### Core集約の元回帰と既存割込後表示の切り分け
+
+- 新Visual32、元手書き4120（993.676秒）、元固定生成10000（1344.536秒、seed90530550456358/hash f15834fe6c5ea0996e7d2706cd9cede6d1e0efb35ef9945e2c18725b436a06b3）が成功。元のindex9898を含め全state一致。M2ゲートを再完了としたが、Core共通入口/全goalは未完了のまま。
+- 最初の監督3401786はtool session68265がexit143、監督/比較/NativeのOS消滅を確認。時間履歴392途中/失敗0は成功に数えず原ログ/partialを保存。送信元・停止原因は未確定。再開監督3440074は元未完了13群を全件実行し、全source/runtimeマニフェストが元runと完全一致。履歴490、時間履歴410、global969、normal1288、startup block13、read87、edit substitution36、先頭行PTY35、確認PTY36が成功。元17群の成功は計12群。
+- 複数確認PTYは全16を走り、index4/5/10/11のEnter応答だけframes/acknowledgements不一致。他12件と全16のsaved/source/exit/restoredは一致。差はready最下行のRoot Interrupted残留で、Nativeは空行。監督はterminal1/integrity_errors=[]、OS終了済み、後続EOF15/ACK11/history54/undolist42の4群は未実行。
+- 集約前Mainの原runtime-before SHA/modeを検証して同じscript16/入力/期限/比較fieldで再現し、Native/Rootの全比較6fieldが現在のrunと全16一致。Core集約や空Visual修正から独立した既存Root問題である。新しい差異扱い・retry通過・ケース削減は行っていない。次は割込後Enterのmessage消去経路を切り分け、red→greenと元16PTYを検証する。
+
+### 起動割込の応答後メッセージ修正
+
+- 呼出し側が外部ACKを消費した後、interrupt_initial_confirmationがEngine Interruptを通知しInterruptedを再設定するため、Enterの後にそれを消すキーがないことを確認。空/読込済みbufferの同じ2段確認をunitへ追加し、修正前はmessage空検証だけでred（exit101）。応答済みキャンセル後、pollが後続reportを復元する前に空messageを設定するRoot1行で関連135Rustがgreen。Core5sourceは原退避SHAと同一。
+- 標準8gateは全exit0、2290Rust/失敗0/ignore0、実examples/拡張無効/release再buildが成功。既検証M2の実diff-driver SHA/mode、全Core/Engine/元fixture/helper/Nativeは不変。M2の元32/4120/10000の結果を同一実行物の証拠として保持する。Root依存の元14群は全再実行する。まず元multiple-confirm16を直接確認し、後続は元14群の入力/field/deadline/順序を保つ。全process終了まで変更・再buildを止める。証跡/tmp/rust-vim-startup-interrupt-e9c0998、未完了Coreと全goalはactive/PARTIALのまま。
+
+- 起動割込の修正attempt1は空messageを設定する候補で関連135/標準2290Rustが成功したが、元16PTYでは同じ4件の最下行cursor残留が失敗。文字列の残留だけを検証するunitが不十分だったことを保存し、message().is_none()へ強めて同候補で再redを確認した。空文字の候補は採用しない。Engineへmessage/text-cursor/file-report状態を解除するclear_messageを追加し、外部ACK済みのRoot経路で呼ぶattempt2へ修正。関連135Rustと標準8gate/2290Rust（失敗0/ignore0）が成功。元16PTYの全fieldと、M2生成10000を含む元17群はattempt2の実runtimeで全再検証する。attempt1のgates/Native失敗/原コードは/tmp/rust-vim-startup-interrupt-e9c0998/attempt1およびregressionsに保持し、attempt2の成功へ読み替えない。Coreの5sourceは不変、未commitのまま。
+
+### 起動割込表示の受入
+
+- attempt2の直接16と元17群は全18command exit0で終了。元M2手書き4120（973.202秒、既定差異2保持）/元生成10000（1361.808秒、seed/hash不変）、履歴490/時間410/global969/normal1288/startup block13/read87/edit substitution36、起動first35/confirm36/multiple16/EOF15/ACK11、historyPTY54とundolist42入力/208画面が成功。direct16は48.066秒で、枠/カーソル/応答/保存/終了/TTYの全6field一致。
+- 最終監査1082点で全1071source/8runtime/外部監督helper/固定Nativeの原SHA/mode一致、14報告の全differences/failuresが空。監督3510167はterminal0、OS消滅、比較childも終了済み。Git config/hooks/identity/signingはbaseline不変、active hooksなし。証跡attempt2/regressions/final-audit-before-docs.json。空文字候補の失敗は保持し、検証省略/条件緩和は行わなかった。Root修正を独立commitし、次は検証済みCore集約の補助物を整理して別commitへまとめる。
