@@ -37,7 +37,9 @@ for index,case in enumerate(cases):
    while not ready.exists():assert proc.poll() is None and time.monotonic()<end;pump()
    keys=bytes(case['keys']);prefix=case['expire']
    if prefix:
-    os.write(master,keys[:prefix]);end=time.monotonic()+1.2
+    os.write(master,keys[:prefix]);end=time.monotonic()+10
+    while struct.unpack('i',fcntl.ioctl(slave,termios.FIONREAD,struct.pack('i',0)))[0]:assert proc.poll() is None and time.monotonic()<end;pump()
+    end=time.monotonic()+1.2
     while time.monotonic()<end:pump()
     os.write(master,keys[prefix:]+b'\x04')
    else:os.write(master,keys+b'\x04')

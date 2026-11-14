@@ -2,7 +2,7 @@
 
 ## 現在
 
-保存stage Timeoutを新規targetの元Rust workspace testで再現し、到達前のfsync群が元5秒を使い切ると実traceで特定した。backup同期4回で4.155202秒、続くmarker fsync中に親がkill。全1137source/helper3は不変。ビルド成果物約20.7GBだけを同期した対照では、同じ実test binary・再compileなし・元5秒/22条件のworkspace2292testが全成功し、fsync193回の最大約13ms。保存codeは変更せず、CIにtestの事前compileとCargo成果物の同期を追加した。新helperのsymlink非追跡/hardlink重複抑制・I/O失敗/FD終了・不正root拒否の3testはred→green、実CLIのmetadataによるtarget取得と3317file/584dir同期も成功。元CIは新3commandだけを除くとHEADと同一byte。標準8gate/2292Rustも全成功し、製品6runtimeは前受入Native24群と同一SHA/mode。これをcommitし、新規隔離全CIで準備の統合を検証する。元2全CIのexit101と全Native未到達は保持し、全体成功へ読み替えない。全handle I/O監査・Native UB10・M3-M5/最新全CI/性能/fuzzは未達、残63/全goal active、新規人待ちなし。証跡/tmp/rust-vim-ready-sync-debug-db6b860。
+named-inputの読込前時間を期限切れ待機へ算入する測定不備を修正した。停止確認したNativeのreadを1.05秒遅延させた元caseでred→green、元88case×2分割の全assert/TTY復元が成功。prefixをslave FIONREADで読込確認してから元1.2秒を待ち、元case/期待値/製品code/expire規則は不変。標準8gate/2292Rust・失敗0/ignore0は全成功、監督3850151はOS消滅。96b1584の全CIは元62/88でexit1のまま保存し、全CIの統合成功は未達。I/O動的監査は7case/142handleの内部syscall0・本文/保存byte成功、同じ監視の旧negativeはcgroup I/O42違反を検出。静的台帳との統合、Native UB10、M3-M5/性能/fuzzを含む残63と全goal active/PARTIALを維持。新規人待ちなし。証跡/tmp/rust-vim-named-input-failure-96b1584と/tmp/rust-vim-handle-io-audit-db6b860。
 
 M3対応表の単独不正byte捕捉8差/Visual小文字化4差は3615856で修正済みだったため、現行5e96605で既存4群を再検証し古い残件記載を訂正。capture1206/visual1356/全状態120/実PTY48が固定Big Nativeと一致し、全4群exit0・監査1077点errors=[]・監督3574583のOS消滅を確認した。製品source変更0、残63は維持。前受入の標準8gate/2290Rustは保持するが今回は再実行していない。Native UB10/元全CI state欠落原因は未解決、M3-M5/最終clone CI/性能/fuzz・全goal active/PARTIAL。新規人待ち/見直し依頼なし。次は最新受入commitの隔離チェックアウトで元scripts/ci.shを実行する。証跡/tmp/rust-vim-m3-case-audit-5e96605。
 
@@ -8321,3 +8321,31 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - 新scripts/sync-build-artifacts.pyは任意のglobal syncをせず、Cargo metadataのtarget内だけをread-only FDで同期する。symlink非追跡・hardlinkの1 inode1回同期・fsync失敗の伝播/FD閉鎖・不正target拒否を新3testのred→greenで確認。実CLIも同じ約20.7GB/3317file/584dirの同期に成功した。CIへ追加したのはhelper test・元testの--no-run・成果物同期の3commandで、残りの元CIはbyte一致。保存code/元case/assert/期限とNative corpusは変更していない。
 
 - CI準備変更の標準8gateも全exit0、2292Rust/failed0/ignored0、監督3784500はOS消滅。全6製品runtimeは元Native24群受入時と同じSHA/mode、Rust/save/test scenarioのsourceは変更していない。新CI commandだけを除いた元script byte一致、Git config/hooks不変も確認した。原再現source1137は保存したdb6b860 checkoutと当時のWIP progressから再構成し、全SHA/modeが元freezeと一致することを照合。新しい全CIの統合成功はまだ未主張、証跡をtarget/verification/ready-sync-db6b860.tar.gzへ保管する。
+
+### ビルド成果物の同期を組み込んだ新規隔離全CI
+
+- 96b1584a3311290261abd71a1fc284587bc78bb7をempty template/local fetch/detached checkoutで取得し、remote/hooksなし、source1139の全byte/Git実行属性と固定Vim/launcherのSHA/mode一致を確認。Root Git config/hooks/identity/signingもbaseline不変。監督3793398/CI child3793399を実OS live確認し、同sourceを固定して全CIを実行中である。
+- 新規targetの事前compile・helper同期・元Rust testまで成功。元direct_save3testは2.06秒、workspace2292/failed0/ignored0が全成功し、実使用named runtime39を元テスト終了後に固定した。成果物同期の実測JSONはfresh-ci-preparation-acceptance.jsonへ保存。全CIはPTY段階へ進んだが、まだ最終exit/invariant監査は未達。source/実行物/helperを変更・再起動せず、同じPID/statusを追跡する。
+
+- 新規隔離CIの同期実測は6571file/1128dir、23,127,074,882byte、135.564637秒。元Rust testへ進み、保存3testは2.06秒、workspace2292/failed0/ignored0が成功した。同期の待ち時間は準備段階で負担し、保存test自身の5秒と全22条件を維持した。全CIは継続中で、最終結果の代わりにはしない。
+
+
+### 隔離全CIのnamed-input失敗とI/O監査対照
+
+- 96b1584の全CIはnamed-inputの元62番目でexit1。実OSで監督/childの終了を確認し、最終source1139/runtime39/helper5の監査差異0を確認した。Rust2292と保存3testの成功を全CI成功へ読み替えない。原観測JSONを退避し、同じ凍結driverへ原chunksを渡した単独実行でもliteral7event/pending=[true,false,false]となった。Native側の時刻・read到達は未検証のため、実装か測定条件かをまだ確定しない。
+- GDBのhandle entry/return監査は修正前negativeで13 entry/13 return、errors=[]、exit0となり、handle内のopenat/statx/read等とcgroup読込を検出した。一方、追加readケースは30 entry/30 return・内側syscallなしでも期待する本文/保存を満たさず、成功へ数えない。通常実行では同じinput/programが期待本文と保存を満たすことを確認した。GDB条件の相違は未解決で、動的監査の親項目は未完了を維持する。原結果は/tmp/rust-vim-handle-io-audit-db6b860に保持。
+
+- named-inputの元index61だけを診断用コピーで実行し、case/prefix/1.2秒/元assertを保持したNative syscall traceでは一致した。prefix read=1794668610.159179、約1秒後のpoll=1794668611.160810、suffix read=1794668611.361525で、Nativeもliteralへ期限切れ確定した。CI原失敗時のNative read時刻は未採取であり、負荷/入力処理遅延の仮説はUNVERIFIED。診断subsetを元88caseの受入や全CI成功の代わりにせず、原observationsとtrace/plan/resultを/tmp/rust-vim-named-input-failure-96b1584へ保持した。
+
+
+### named-input読込待ちの対照と測定開始点修正
+
+- NativeをSIGSTOPしwaitpid/WUNTRACEDで停止を確認、prefix送信後1.05秒でSIGCONTする対照を作った。元1.2秒・元index61・全assertを保持したまま、CIと同じNative modifier aa対Root literal7eventでexit1を再現。これは測定開始点の欠陥の証拠であり、元CIのscheduler時刻の証明ではない。
+- slave側FIONREADの未読queueが空になってから元1.2秒を始める修正で、同じ強制遅延対照が成功した。読込待ちはprocess生存確認/10秒上限を持つ。元88case×2chunk方式も全一致/Native exit0/TTY復元。新queue待ちだけを戻すとHEADのscriptとbyte一致することを検証し、case/assert/期限切れ時間/製品codeの不変を確認した。標準8gateを監督3850151で開始し、全CI全体の成功はまだ未達。
+
+### handle I/O動的監査のfixture修正と7経路
+
+- controlled環境のTMPDIR/HOME directoryが未作成だった。openat(TMPDIR)=ENOENTをtraceし、同じcontrolled環境の通常実行でも空本文になることを確認したため、GDB固有の問題ではなかった。directoryを作成して元失敗資料を保持した。stdoutとGDB表示の交差も見つかり、監視v3ではsyscall entry時のfd1 write bufferを別記録し、完全なJSONを観測する。監視前後のscript/runtime SHA一致も確認した。
+- 編集保存/read/edit/filter/filename補完/shell/不正regexpの7caseは142entry/142return、handle内syscall0/violations0/errors0/全exit0。各caseの本文・独立保存byte・元file/otherの不変（編集保存は指定したX挿入）を確認し、外側でopen/read/fsync/rename・process起動等を実観測した。同じv3の修正前negativeは13entry/13return/errors0/exit0、handle内のcgroup I/O等42違反を検出した。GDBはsyscallのentry/return停止を両方数えるため、集計をunique syscall数とはしない。任意callbackや全経路の保証にはせず、通常依存19package/callback/型境界の静的台帳と合わせる親監査はまだ未完了。
+
+- 修正後の標準8gateは全exit0、Rust2292/failed0/ignored0、監督3850151のOS消滅を確認。Rust source/runtimeの挙動変更はなく、Git config/hooks14fileは既存baselineと一致。全CIは修正commitの新規隔離checkoutで次に実行する。

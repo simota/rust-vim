@@ -2226,3 +2226,10 @@ PATH入口は固定absolute pathへexecvするlauncherにし、参照targetが�
 同じsource1137・同じ実test binaryで、Cargo成果物3317file/584dir・20,722,844,298byteだけを同期した後、再compileなしの元workspace2292testが全成功した。追跡した193回のfsyncの最大は0.012962秒。保存fixtureは各testが従来どおり作り、保存code・5秒・22条件・kill/wait・全byte/link/recovery assertは変更しない。
 
 CIはcargo test --no-runでcompileを終え、Cargo metadataのtarget_directory内の通常fileとdirectoryを同期してから、元cargo testを実行する。同期はread-only FDで行い、hardlinkのinodeを重複同期せず、symlinkを辿らず、I/O失敗を隠さない。global sync、固定時間のsleep、profile変更や保存側fsync削除は使わない。費用はビルド終了後の同期時間であり、ビルドの書戻しと故障注入の到達監視を分離する。Cargo targetの配置/ファイル種別・filesystemが変わる場合、または準備後も同じ遅延が再発した場合は、同じ期限と入力を保って再診断する。
+
+
+### named-input期限切れ比較の開始点
+
+Nativeへprefixを送ってから1.2秒待つ方法は、Nativeがそのprefixを読む前の待ち時間も数える。固定NativeをSIGSTOPで停止確認し、送信後1.05秒で再開する対照で、元CIと同じmodifier付き1event対literal7eventの不一致を再現した。読込時刻を含む元CI traceはないため、原失敗のscheduler原因を確定したとはしない。
+
+Linux PTYのslave側FIONREADでprefixの未読queueがなくなることを確認してから、元の1.2秒の期限切れ待機を始める。読込待ちは既存のprocess生存確認と10秒上限で失敗させる。元88case・byte列・2分割方法・Native観測・全assert・decoderのexpire規則は変えない。強制遅延対照はこの同期だけで成功し、元88caseも全一致した。queueが空になることはNative内部で全解析が完了した保証ではないため、さらに解析途中で長く停止する条件が再発した場合は、その時刻と入力到達を観測して再診断する。
