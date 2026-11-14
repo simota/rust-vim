@@ -13,6 +13,7 @@ cargo fmt --all --check
 cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
 cargo test --workspace --all-features --locked
 python3 scripts/test-differential.py
+python3 scripts/test-native-observation.py
 python3 scripts/test-minimize.py
 python3 scripts/test-pty-wait.py
 python3 scripts/test-pty-load.py

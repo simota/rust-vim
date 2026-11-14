@@ -2,7 +2,7 @@
 
 ## 現在
 
-内部Undo/Redoと準備済み行操作の物理変更を、具体Transactionの同じBuffer::applyへ集約し受入済み。kernelのprivate境界、外部opaque生成拒否、既存into/pointer呼出し、通常kernel byte同一とCore163件を確認。起動割込後の既存Root表示障害は別commit ed2bdfeで修正。最新の組合せは標準8gate/2290Rust（失敗0ignore0）と固定Bigの元17群＋直接16＝全18実行がterminal0、終了監査1082点errors=[]・全比較process終了済み。計画書を実測記録へ整理し役目を終えたpreflightを原SHAで保存後に除去、共通入口を完了として残63へ進めた。全goal active/PARTIAL、新規人待ちなし。Editor::handle I/O純粋性の全経路証明、Native shell-redirection未確定問題/最新clone全CI/M3-M5/性能/fuzzは未達。次は残るM3とNative観測失敗の診断へ戻る。証跡/tmp/rust-vim-buffer-apply-7122a2f、/tmp/rust-vim-startup-interrupt-e9c0998/attempt2。
+Native観測JSONの欠落・破損時に、終了コード/argv/生stdout/stderr/contextと一時fixture全体を一意な証跡directoryへ保存し、元例外で失敗するhelperを追加。合成3件のred→greenとCI接続、元96caseのAST同一性（新importと読込呼出しだけを戻して照合）、標準8gate/2290Rust・失敗0/ignore0、固定Big Native/Rootの元shell-redirection96全比較が成功した。旧case76のstate未生成は今回も再現せず、原因はUNVERIFIED/元全CIは未達のまま。チェック完了印追加なし、残63/全goal active/PARTIAL・新規人待ちなし。Core集約96847adと起動割込表示ed2bdfeは受入済み。次はM3の対応表と未完了条件を照合し、Native観測失敗は次の全CIで証跡を採取する。証跡/tmp/rust-vim-native-state-evidence-96847ad。
 
 Insert Escape preview復帰の実障害を修正・検証済み（修正前製品基点898a3ee、文書HEADb5d98e6）。保持Escapeの完了はReparseTerminalSpanを通るため、Core consume_keyで実キー消費時にinsert_escape_previewを解除する1行へ修正し、mapping preview/未消費fragmentの挙動を保持。元26 full phase画面/cursor/保存元/独立保存/終了/TTYが固定Nativeに一致し、arrow12/raw17/partial8/received12の近接回帰を含む75PTY全成功。追加2unitのred→green、8gate/2276Rust（失敗0ignore0）・実9runtime再buildと最終監査6143/errors=[]を確認。旧全CIはterminal1/integrity0で保存し最新全CIは未達。Buffer.apply計画は別件未実装、残64/全goal active/PARTIAL、新規人待ちなし。証跡/tmp/rust-vim-insert-preview-898a3ee。
 
@@ -8229,3 +8229,10 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 
 - 境界検証時のCore5ファイルの原SHA/modeが現在と完全一致し、兄弟raw拒否/外部token生成拒否/具体Transaction・into・pointer受理の証拠、kernelと通常recordの機械移動監査を照合した。本文のinsert/removeとrope/raw/C1の既存Bufferへの代入はprivate apply kernelに集まり、prepared batchはそこを通ったworking Bufferを全検証後に一括公開する。新しいSnapshot/Buffer構築は編集迂回と扱わない。
 - 元17群＋直接16の全18実行と2290Rustの全8gateが成功したため共通入口を完了へ更新。計画書は選択理由・互換性コスト・実測受入証拠へ整理し、旧preflightの原byteを確認して証跡へ保持した上で作業ツリーから除去。公開enum追加の網羅matchへの影響は既存decisionsのとおり明示し、新しい公開型はprivate unitだけ、依存manifestは不変。I/Oなしの全経路監査やM3-M5/リリースの完了印は付けない。残63/全goal active/PARTIALを維持。
+
+### Native state欠落時の証跡保存
+
+- 元shell-redirection case76のstate未生成は終了コード/stdout/stderrが保存されず、後の元96診断は成功したため原因未確定のまま。Native終了後のJSON読込で失敗するとfixtureも消える観測器側の不足を、欠落/破損JSONの合成テストで再現した（旧読込は2失敗/正常非zero終了の対照1成功）。観測JSON読込の例外時に一意な一時ディレクトリへfixture全体とargv/returncode/生stdout/stderr/contextを保存し、元例外を再送出するhelperを追加して3件成功。これはNative未生成の原因修正ではない。
+- helper importと読込呼出しだけを元へ戻すと、元比較scriptのAST全体が完全一致する。元96case/順序/Native argv/10秒期限/正規化/全assertを維持し、pure regressionをCIへ接続。標準8gate/2290Rust・失敗0/ignore0が成功。次に元96を実Native/Rootで1回通す。原因はUNVERIFIED、M3/全CI/全goalの完了印は付けず残63を維持。証跡/tmp/rust-vim-native-state-evidence-96847ad。
+
+- 証跡保存helperの元96 Native/Root全比較は10.013秒/exit0で完了し、旧index76も元temporary=False/quoted_fish=True/redirect >%s 2>&1/read条件を確認。終了監査1076点のsource/runtime/helper/固定Native原SHA/modeが全一致し、監督3571200はterminal0/OS消滅。元state欠落の原因は再現しておらず未確定で、全CIの失敗を成功へ読み替えない。追加3PythonとCI1行は恒久回帰、製品Rust変更0。原失敗/旧診断96と新テストred/green・元scriptのASTを保持した。
