@@ -2,7 +2,7 @@
 
 ## 現在
 
-最新fb60515 clone全CIの次の実障害（pty-loadの出力backpressure）を修正・検証済み、commit前。CIはRust2274/fmt/Clippy・前回wait5・smokeを通過後、終了5秒待ちで失敗し整合性errors=[]/全process終了。元2codecはraw準備済みで約23KB未読出力のため停止し、drainだけで追加入力なしにexit0/TTY復元することを診断した。PTY出力を受けながら同5秒期限で終了を待つhelperへ接続し、1MiB実出力・無出力timeout時live・終了7保持の3test、元load2と未変更save4、57wait/399scenarioが成功。監査605/errors=[]、最新標準3command/2274Rust・failed0/ignored0。Rust/Cargo/アプリ実行物変更0、全CIの全体成功は未主張。次は修正を含む最新commit cloneで全CI再実行。全goal active/PARTIAL・残67、M3親/M4-M5/Native UB10/最終性能/fuzzは未達、新規人待ちなし。証跡/tmp/rust-vim-pty-load-fb60515。
+最新2d21c11の一時clone全CIはreadonly比較でterminal1（/tmp/rust-vim-clean-ci-2d21c11）。同worker2765220/child2765221の終了とsource/runtime/helper整合性errors=[]を確認。fmt/Clippy/2274Rust・元load2/save4・Ex157等を通過後、readonly109中95が失敗。全95は成功報告とNative errmsgの誤比較で、option local/global・本文は全109一致。Native出力を採取し成功報告/エラー全文へ強化した比較は元109/失敗0、原Native状態109も不変、同clone実行物/固定Big SHA/mode不変。製品変更0。標準3gate/2274Rustが成功（失敗0/ignore0）。全goal active/PARTIAL・残67、新規人待ちなし。証跡/tmp/rust-vim-readonly-observer-2d21c11。
 
 直近の受入済み基点：ファイルopen失敗・read診断/Enter待ちと回復探索を実装・受入検証済み（実装前HEADb297a65）。11対象×3設定×3commandの原99状態と99実PTYが固定Big Nativeに全field一致し、親列挙不可時の別root回復探索/破損拒否と厳格load API契約も検証。最新標準8gate/2267Rust・失敗0/ignore0と実8runtime全build成功。全14回帰群2365731は全exit0/OS消滅、既存413状態636端末と新99を含む512状態/735端末（718画面対+実childTTY/save17）、保護24/marker7/query1122/追加9が成功。pre-CI監査44014、CI1call/comment2差分後の監査44020がerrors=[]で、全non-doc source/runtime/固定Native/helper27/4378fixture原byte/mode・新99原Native/全field/独立保存/TTYとGit guardを照合した。全比較process終了済み、新99PTYをCIへ接続。起動argument/一般W10の入力由来・signal/resizeとM3親/M4-M5/最新clone全CI/性能/fuzzは未達、全goal active/PARTIAL、新規人待ちなし。次は固定Bigで既存置換件数112の原28差を再確認する。証跡/tmp/rust-vim-open-failure-b297a65。
 
@@ -8000,3 +8000,23 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - wait_for_exitはPTY出力をbytearrayへ受け取りながらpollし、元の5秒期限でTimeoutExpiredを返す。期限切れは子の終了と見なさず、元callerのfinallyだけがkill/reapする。非0終了も元値を返し、元のassert exit==0で拒否する。新real-process3testは旧blocking helperで1MiB出力だけが2秒timeoutするredを保存し、修正後は全成功。実終了/livenessのassertも追加した。
 - 同じclone appのSHA/modeを固定したまま、元UTF8/CRLF・CP932の2fixtureが同じ10秒ready/5秒exitと元file/全termios検査で成功。未変更pty-saveの4fixtureも成功、57wait/399scenarioは不変。入力2tupleと全assertがそのままで、元scriptからimport/callだけが変わったことをbyte比較した。監査605/errors=[]、元失敗2runの全raw/flagsと約23KB backlogを保存、timeout後drainを元成功へ加算していない。
 - 標準worker2757494はfmt/Clippy/workspace全testの3command全exit0、2274Rust/failed0/ignored0でterminal0/OS消滅。製品RustとCargoはclone fb60515から一切変更していない。CIへ新3testを追加し、今回の6fileをローカルcommitする。全CI成功/M3親/全goal完了は未主張、全goal active/PARTIAL・残67、新規人待ち/見直し依頼なし。
+
+### drain修正を含む最新2d21c11 cloneで全CI再実行
+
+- 2d21c11のcommit直後にtree clean/Git guard不変を確認。一時local cloneのHEAD/cleanと元1065source/固定Big SHA/modeを保存し、worker2765220/child2765221で無変更scripts/ci.shを開始した。基準4control・新規build・fmt・Clippyは成功、現在workspace全testを実行中。
+- 前回同様にoffline Cargo/clone専用target/PYTHONPATH/PYTHONDONTWRITEBYTECODE=1を設定し、最後のworkspace test直後・最初の比較前に全実使用debug runtimeを保存する。元CIコマンド/case/field/期限は保持し、新real-process3testだけを追加した。507aaf0/fb60515の原失敗は別dirへ保持し、未完了の最新runを成功扱いへしない。
+- 同2765220/statusと子を終了まで追う。全goal active/PARTIAL・残67、全MVP/全CI/最終clone性能/fuzz・M4-M5の完了は未主張、新規人待ちなし。
+
+### 最新全CIを同processで継続、既知blocker後の検証も通過
+
+- 前turnは2d21c11の修正commitでprogress。作業指示/progressを再読し、CI worker2765220/child2765221のOS liveを確認して同handleを追跡した。workspace2274・fmt/Clippy、Python既存契約と追加3、smoke、元load2/save4が成功し、前の2回の実障害を最新cloneで通過した。
+- Exは元118とcodec5/overlong7/置換7/normal6/回数付き3/global9/rawVisual2の計157条件を元の1.2秒Escape確定待ち/入力/期待で実行し成功（Latin1拒否1/readonly保護1を通常保存と区別）。確認145保存と強化初期4全frameも成功した。続くmapping・特殊キー・HomeEnd・raw/partial/More・silent mapping・履歴54/scoped42、termcode初期値1302/名前1372等が通過し、現在shell I/O群へ進んでいる。全CIの成功はまだ主張しない。
+- 途中midpoint-checkはsource1065とdebug113/helper4の1182fileを全SHA/mode照合しerrors=[]。Native実体とnative-before保存copyもd9409827efd0cabea67f21ded8f95a510bdeb00e7096ba646bb5ac99e132d2fe/元modeで一致した。ビルドはCI冒頭だけで、差分比較中の製品/helper/observer/runtime変更0を維持する。Rootは進捗文書だけを更新、同PID/statusをterminalまで追う。全goal active/PARTIAL・残67、新規人待ちなし。
+
+
+### 最新全CIのreadonly観測失敗を診断
+
+- 最新2d21c11 cloneの同worker2765220/child2765221はterminal1、OS上も終了。shell pipe/filter pipe・file format/EOF後のreadonly109で95不一致、source/runtime/helper最終integrity_errors=[]。原失敗JSONをclone配下へ保存し、過去2回の失敗証跡も保持した。
+- 不一致は全95がmessageのboolだけ。Native v:errmsgは成功時空である一方、Rootは成功の読込報告/Newを返すため旧比較が誤検出していた。readonly local/global・before/after・本文は原109すべて一致。Native redir採取で成功報告88とsilentで抑止されたNew7を確認し、unsilent表示のみで後者も採取した。
+- 比較scriptだけを修正し、元109のinput/before/after/error/linesが失敗時Native原参照と全一致することを別監査。成功報告/エラーはNative末尾全文とRoot全文を照合し、既知fixture名の相対/絶対表記だけを変換。エラーの有無比較を全文へ強化し、保存元byte/option/本文の全assertを保持した。原109は失敗0、製品/helper実行物は無変更。最初の88/95という部分的仮説もcapture結果とともに残した。
+- 証跡/tmp/rust-vim-readonly-observer-2d21c11にoriginal/capture/unsilent/green/prediction/before/verificationを保存。原失敗95→0、Native状態109不変とfreeze対象のSHA/mode errors=[]。標準3gate/2274Rustが成功（失敗0/ignore0）、worker2838928もOS終了済み。最終監査2369/errors=[]。clone内freezeは全SHA/mode不変、Root対cloneはumaskによる非実行permission21差を元診断へ保存し、全byte/Git executableを確認した。隣接未変更readonly-write52は18失敗で別保存、次に診断する。全goal active/PARTIAL・残67、最新全CI成功は未主張。

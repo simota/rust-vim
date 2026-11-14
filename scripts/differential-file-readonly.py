@@ -41,8 +41,10 @@ for c in json_decode(join(readfile('cases'),"\n"))
  endif
  let before=[&ro,&g:ro]
  let v:errmsg=''
- silent! execute command
- call add(rows,{'input':c,'before':before,'after':[&ro,&g:ro],'error':v:errmsg,'lines':getline(1,'$')})
+ redir => output
+ silent! execute 'unsilent '.command
+ redir END
+ call add(rows,{'input':c,'before':before,'after':[&ro,&g:ro],'error':v:errmsg,'output':output,'lines':getline(1,'$')})
 endfor
 call writefile([json_encode(rows)],'result')
 qa!
@@ -70,9 +72,19 @@ qa!
         before = observe(preparation)
         actual = observe(preparation + [command])
         expected_text = '\n'.join(reference['lines'])
+        native_message = reference['output'].splitlines()[-1]
+        if reference['error']:
+            assert native_message == reference['error']
+            suffix = 'file ' + name
+            assert native_message.endswith(suffix)
+            expected_message = native_message[:-len(name)] + str(root / name)
+        else:
+            prefix = '"' + name + '"'
+            assert native_message.startswith(prefix)
+            expected_message = '"' + str(root / name) + '"' + native_message[len(prefix):]
         values = lambda state: [state['options']['ro']['local'], state['options']['ro']['global']]
         matched = (values(before) == reference['before'] and values(actual) == reference['after']
-                   and actual['text'] == expected_text and bool(actual['message']) == bool(reference['error'])
+                   and actual['text'] == expected_text and actual['message'] == expected_message
                    and (root / 'current').read_bytes() == b'current\n'
                    and all((root / name).read_bytes() == b'target\n' for name in ['rw', 'ro', 'owner-ro', 'link-ro']))
         row = {'native': reference, 'rust_before': before, 'rust': actual, 'matched': matched}
