@@ -4,6 +4,7 @@ import collections, hashlib, itertools, json, shutil, subprocess, tempfile
 from pathlib import Path
 
 vim = Path(shutil.which('vim'))
+driver = str(Path('target/debug/examples/ex-driver').resolve())
 assert subprocess.check_output([str(vim), '--version'], text=True).splitlines()[1] == 'Included patches: 1-3995'
 old_names = ['utf8','UTF8','utf_8','UTF_8','latin1','latin-1','iso-8859-1','iso8859-1','ansi','8bit-latin1','cp932','932','cp-932','ms932','windows-31j','sjis','shift_jis','euc-jp','euc_jp','eucjp','ujis','unix-jis','bogus-codec','utf--8']
 old_data = [b'A\x80B\n', b'\xef\xbb\xbfA\n', '日本\n'.encode(), b'A\nB', b'']
@@ -65,8 +66,10 @@ for n in range(len(cases))
  setlocal fenc=utf-8 ff=unix
  execute 'setlocal '.(c.binary ? 'bin' : 'nobin')
  let v:errmsg=''
- silent! execute 'write'.(c.force ? '!' : '').' ++enc='.c.name.' inputs/'.n.'/saved'
- call add(rows,{'input':c,'error':v:errmsg,'text':map(getline(1,'$'),'map(str2list(v:val,1),"v:val==10 ? 0 : v:val")'),'fenc':&fenc,'ff':&ff,'bom':&bomb,'eol':&eol,'binary':&bin,'readonly':&ro})
+ redir => output
+ silent! execute 'unsilent write'.(c.force ? '!' : '').' ++enc='.c.name.' inputs/'.n.'/saved'
+ redir END
+ call add(rows,{'input':c,'output':output,'error':v:errmsg,'text':map(getline(1,'$'),'map(str2list(v:val,1),"v:val==10 ? 0 : v:val")'),'fenc':&fenc,'ff':&ff,'bom':&bomb,'eol':&eol,'binary':&bin,'readonly':&ro})
 endfor
 call writefile([json_encode(rows)],'result')
 qa!
@@ -81,13 +84,14 @@ qa!
         case=ref['input'];folder=root/'inputs'/str(n);source=folder/'source';saved=folder/'saved';saved.unlink(missing_ok=True)
         if case['before'] is not None:saved.write_bytes(bytes(case['before']))
         expected, error, policy=expected_save(ref)
-        commands=['edit! ++enc=utf-8 ++bad=keep '+str(source),'setlocal '+('bin' if case['binary'] else 'nobin'),('write!' if case['force'] else 'write')+' ++enc='+case['name']+' '+str(saved)]
+        commands=['edit! ++enc=utf-8 ++bad=keep '+str(source.relative_to(root)),'setlocal '+('bin' if case['binary'] else 'nobin'),('write!' if case['force'] else 'write')+' ++enc='+case['name']+' '+str(saved.relative_to(root))]
         program.write_text(json.dumps({'commands':commands,'observe_native_codepoints':True,'observe_file_options':True,'observe_message':True,'observe_roundtrip_warning':True,'observed_options':['bin']}))
-        proc=subprocess.run(['target/debug/examples/ex-driver',str(root/'base'),str(program),'--commands'],capture_output=True,text=True,timeout=10);assert proc.returncode==0,proc.stderr
+        proc=subprocess.run([driver,str(root/'base'),str(program),'--commands'],cwd=root,capture_output=True,text=True,timeout=10);assert proc.returncode==0,proc.stderr
         actual=json.loads(proc.stdout.splitlines()[-1]);got=list(saved.read_bytes()) if saved.exists() else None
-        has_error=actual['message'] not in [None,'保存しました']
+        expected_report=ref['output'].splitlines()[-1] if not ref['error'] else None
+        has_error=actual['message'] not in [None,expected_report]
         metadata={'fenc':ref['fenc'],'ff':ref['ff'],'bomb':ref['bom'],'eol':ref['eol']}
-        matched=(actual['text']==points(ref['text']) and actual['file_options']==metadata and actual['options']['bin']['local']==ref['binary'] and actual['roundtrip_warning']==bool(ref['readonly']) and has_error==error and got==expected and source.read_bytes()==bytes(case['data']))
+        matched=(actual['text']==points(ref['text']) and actual['file_options']==metadata and actual['options']['bin']['local']==ref['binary'] and actual['roundtrip_warning']==bool(ref['readonly']) and has_error==error and (error or actual['message']==expected_report) and got==expected and source.read_bytes()==bytes(case['data']))
         if 'E213:' in ref['error']:matched=matched and 'E213:' in (actual['message'] or '')
         row={'native':ref,'rust':actual,'saved':got,'expected_saved':expected,'policy':policy,'matched':matched};rows.append(row)
         if not matched:failures.append(row)

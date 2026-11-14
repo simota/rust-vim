@@ -2,7 +2,7 @@
 
 ## 現在
 
-readonly保存比較52の成功文面誤判定18件を診断・修正中（実装前HEADa936ef6）。元全52のNative state/保存byte/Root保存byte/保護方針は不変で、成功18件を固定Bigの報告全文と照合して52/失敗0。既存readonly109も失敗0。製品Rust変更0、既存Latin1/EUCJP保護を維持し、標準3gate/2274Rustが成功（失敗0/ignore0）、worker2847380はOS終了済み。監査3902/errors=[]で元52全field/Native/実行物/全source原byteとmode/Git guardを照合した。前回全CIはreadonly109でterminal1のまま保存し、全CI成功へ読み替えない。全goal active/PARTIAL・残67、新規人待ちなし。証跡/tmp/rust-vim-readonly-write-a936ef6。
+全CI後続の成功報告比較2本を修正中（実装前HEADfda7292）。元named-codec1008は790失敗→0、元filename診断90は12失敗→0。元Native全1098の状態/保存byteは不変、Root状態も宣言したfixture名の相対/絶対表記以外は保持し、通常成功790+12の報告全文が一致する。5つの既存codec保護方針/元case/field/期限/独立保存/sourceを維持、製品Rust変更0。既存readonly109/52と標準3gate/2274Rustが成功（失敗0/ignore0）、worker2905656はOS終了済み。最終監査10093/errors=[]で原1098・full成功報告802・全source/runtime/helper/固定Big/Git guardを照合した。最新全CIは後続2原scriptの失敗を実測後に意図的SIGINTでterminal130・integrity_errors=[]、全成功とはしない。全goal active/PARTIAL・残67、新規人待ちなし。証跡/tmp/rust-vim-named-report-fda7292。
 
 直近の受入済み基点：ファイルopen失敗・read診断/Enter待ちと回復探索を実装・受入検証済み（実装前HEADb297a65）。11対象×3設定×3commandの原99状態と99実PTYが固定Big Nativeに全field一致し、親列挙不可時の別root回復探索/破損拒否と厳格load API契約も検証。最新標準8gate/2267Rust・失敗0/ignore0と実8runtime全build成功。全14回帰群2365731は全exit0/OS消滅、既存413状態636端末と新99を含む512状態/735端末（718画面対+実childTTY/save17）、保護24/marker7/query1122/追加9が成功。pre-CI監査44014、CI1call/comment2差分後の監査44020がerrors=[]で、全non-doc source/runtime/固定Native/helper27/4378fixture原byte/mode・新99原Native/全field/独立保存/TTYとGit guardを照合した。全比較process終了済み、新99PTYをCIへ接続。起動argument/一般W10の入力由来・signal/resizeとM3親/M4-M5/最新clone全CI/性能/fuzzは未達、全goal active/PARTIAL、新規人待ちなし。次は固定Bigで既存置換件数112の原28差を再確認する。証跡/tmp/rust-vim-open-failure-b297a65。
 
@@ -8028,3 +8028,25 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - 元52のNative command/case/保護方針を保ち、unsilent/redirで表示だけを採取。Native state/error/body/実保存byteとRoot保存byte/方針が原失敗と全52不変であることを別照合した。最初のcaptureはcwdがRootで指定したclone実行物を使わなかったためvoidとして別保存し、凍結済みclone cwd/実ex-driverでの観測だけを受入根拠にした。
 - comparator1本のみを変更。Native成功報告のquoted fixture名を相対から絶対に変換し、converted/New/NOT converted/line/byte/writtenを含む全文と照合する。通常成功でmessageが欠落した場合も拒否する。Native errorの有無・E45・readonly/本文/保存先/source原byteの既存assertと、Latin1厳格拒否/EUCJP atomic変換失敗保護を保持し、新たな製品差異を許容していない。
 - 原52は18失敗→0（通常成功18は報告全文一致）、既存readonly109も失敗0。証跡/tmp/rust-vim-readonly-write-a936ef6にsource/helper/runtime/固定Native freeze参照・予測・red/capture/green/原field不変照合を保存。標準3gate/2274Rustが成功（失敗0/ignore0）、worker2847380はOS終了済み。最終audit3902/errors=[]で元52のRoot全fieldも既知temp親だけを変換して一致し、全source原byte/mode・clone runtime113・固定Big実体/保存copy・helper・Git guardを照合した。製品差分0、変更は比較scriptと進捗docだけ。次は最新commitのclean cloneで全CIを再実行する。全goal active/PARTIAL・残67。
+
+
+### readonly観測修正後の最新fda7292 cloneで全CI再開
+
+- 元52の成功報告比較修正をfda72921a3331b30e5cb2143b45aecb908790448としてcommitし、Root clean/Git guard不変を確認。そのHEADを別の一時dirへlocal cloneし、無変更scripts/ci.shをworker2854381/child2854382で実行開始した。clone HEAD/clean/全1065sourceの原byte/mode、固定Big実体と保存copyを開始前に記録した。
+- 各Cargo commandの引数/終了値を透過し、最終workspace testの成功直後・最初のPython比較前に全debug実行物を凍結する既存supervisorを使用。offline/clone専用target/PYTHONDONTWRITEBYTECODE=1、固定BigをPATH/RV_COMPLETION_VIMへ明示し、継承RV変数は除去。比較中にcode/helper/runtimeを編集・再buildしない。
+- 同PIDをterminalまで追跡し、観測timeoutを終了扱いにしない。原507aaf0/fb60515/2d21c11のCI失敗と別保存52失敗は保持。全CI/性能/fuzz/M3親/M4-M5の成功は未主張、全goal active/PARTIAL・残67。Rootは開始後の進捗doc以外の変更0。
+
+- 同causeの検索でscripts/differential-named-codec-write.py:88とscripts/differential-filename-diagnostics.py:26にも旧成功literal「保存しました」を確認した（inspectedのみ、未実行につき不具合確定扱いにはしない）。現在の全CIを止めたり比較中にhelperを編集せず、実結果と元契約を確認してから扱う。最新cloneは初期build/fmt/Clippyを通過しworkspace testへ進んでおり、同worker2854381/child2854382のOS liveを確認した。
+
+
+### 成功報告の旧比較を残すcodec/filename観測2本
+
+- 前turnはreadonly保存52の観測修正fda7292をcommitし最新全CIを開始したprogress。今回同2854381/2854382のOS liveを再確認し、2274Rust/失敗0ignore0、Python57wait/新load3とsmoke/元load2/save4が通過、Ex実PTY途中まで追跡した。source1065/runtime113/helper4/固定Big実体と保存copyの1184file中間照合はerrors=[]、clone clean。
+- 待機中に同clone/固定実行物で元named-codec1008とfilename90を無変更で追加実行し、各790/12失敗を確認した。既にこのcloneの後続CI対象2本の実失敗があるため、timeoutではなく診断に戻る意図で現Ex Python ownerだけへSIGINTを送信。既存finallyによる子のkill/reap/PTYcloseを経て同supervisorがterminal130/integrity_errors=[]を記録し、worker/CI/test ownerと子のOS消滅を確認した。Ex途中を157成功へ数えず、原実行・red・中断理由を保存した。
+- namedは旧「保存しました」判定が成功790をerrorへ分類。Native redirは非省略、Root messageは長い絶対名を80桁表示用に省略するため、相対→絶対置換だけでは324の表示投影が一致しなかった。絶対Native採取でもredirは非省略であることを診断し、Native/Rootに同じ相対名を渡して同じ物理fixtureを扱う方法へ確定した。実driverはclone cwdで絶対pathに解決してからfixture cwdへ起動する。case1008/両deadline/元byteチェック/expected_save全方針は変更せず、成功報告を無加工のNative全文と比較する。幅拡大や省略規則の模倣で通していない。
+- 採取のRoot cwd誤りはRoot実行物がfreeze外であるためRoot結果をvoidとし、固定Bigと原1008値を照合できるNative fieldだけを採用。原因は証跡作成と実行を同じRoot cwdへまとめたlaunchで、以後は別call/明示clone cwdで実行した。初期report投影予測のmissと、代替registerをbaseと誤認した監査の原失敗も保存し、正しい既知fixture名のcanonical化後の検証と区別する。
+- filenameはedit6/write6の成功報告をNone/旧日本語と比較していた。Native報告を採取して当該成功だけ全文へ照合し、既存E54/E944診断・read/filter/shell7の文面契約、全file/child/TTY以外の元状態契約を維持する（このscriptをPTY検証とはしない）。Native原90の値とfile/child、Root非message全fieldは不変。
+- 新greenは元named1008/失敗0、filename90/失敗0。namedのNative全field・物理保存先・Root saved/policyは原1008と不変、Root非message全fieldは既知fixture pathだけをcanonical化して一致。codec方針はexact940/Latin1厳格40/UCS2厳格8/atomic12/standalone byte8を維持、通常成功790とfilename12の全文を照合した。既存readonly109/52と標準3gate/2274Rustが成功（失敗0/ignore0）、worker2905656はOS終了済み。最終監査10093/errors=[]で元1098・全source原byte/mode・実使用clone113runtime/helper/固定Big実体/保存copy・Git guardを照合した。
+- T1範囲は比較script2本と進捗docの3file、製品変更0。証跡/tmp/rust-vim-named-report-fda7292にbrief/handoff/元red/capture/projection診断/green/原状態保持/全source原byte-mode/helper freeze参照を保存する。M3親/M4-M5/全CI/性能/fuzzと全goalは引き続き未達、新規人待ち/既知差異追加なし。
+
+- 受入対象3fileは比較script2本を実行で検証、進捗docは上の実測・原診断とreadback照合。原case/field/期限/保護を維持し、追加ignore/known difference/未実行markerは0。旧成功literalはscriptsのPython全体を検索して残存0を確認した。T1の実装/検証は完了、全goalのM3親/M4-M5/全CI/性能/fuzzは未達のまま、次は最新commit cloneで無変更全CIを実行する。
