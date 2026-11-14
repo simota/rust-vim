@@ -2,7 +2,7 @@
 
 ## 現在
 
-最新修正commit `8dff288e5eea4b7ef95e7f1bf7c7f1fee1842e85` のclean cloneで無変更全CIを開始。証跡 `/tmp/rust-vim-clean-ci-8dff288`、supervisor PID3148143/child3148144、source1066件と固定Big Nativeを事前保存。Rust2276/失敗0/ignore0とsmoke/load/saveが成功し、開始約14分で元Ex157条件が通過し、同監督/CI PIDの生存と確認付き置換への移行を確認（latest-poll.json、ex-milestone.log）。全CI成功は未主張。比較完了まで製品/helperの編集・再buildを行わず、同PID/statusを追跡する。Git config/hooksはbaseline不変・作業開始時clean。
+最新製品commit8dff288のclean clone全CIは開始約33分でterminal1、supervisor3148143/child3148144はOS消滅、integrity_errors=[]。shell-redirectionの元case76（temporary=False/quoted_fish=True、srr=>%s 2>&1、read）でNative実行直後のstateが欠落し、そのcaseのRoot実行には未到達。元76成功row/全log/source1066/runtime113を保持。元96条件と全assert/timeout10を保った診断はterminal0/96一致で再現せず、修正成功とは扱わない。診断Native96呼出のexit/stdout/stderr等を保存し、実体/copy/source/runtime/helper/固定Big監査2364/errors=[]。原因未確定のまま独立したBuffer.apply計画のcompile probeを実行し、原generic案のE0283とprivate境界を確認。具体署名＋opaqueトークン付き内部UndoSave variantへ計画を改訂し、実Coreへの組込みは未実行。証跡/tmp/rust-vim-shell-redirection-8dff288、旧CI証跡/tmp/rust-vim-clean-ci-8dff288。最新文書commitf5c8aec、全goal active/PARTIAL・残64、新規人待ちなし。
 
 Insert Escape preview復帰の実障害を修正・検証済み（修正前製品基点898a3ee、文書HEADb5d98e6）。保持Escapeの完了はReparseTerminalSpanを通るため、Core consume_keyで実キー消費時にinsert_escape_previewを解除する1行へ修正し、mapping preview/未消費fragmentの挙動を保持。元26 full phase画面/cursor/保存元/独立保存/終了/TTYが固定Nativeに一致し、arrow12/raw17/partial8/received12の近接回帰を含む75PTY全成功。追加2unitのred→green、8gate/2276Rust（失敗0ignore0）・実9runtime再buildと最終監査6143/errors=[]を確認。旧全CIはterminal1/integrity0で保存し最新全CIは未達。Buffer.apply計画は別件未実装、残64/全goal active/PARTIAL、新規人待ちなし。証跡/tmp/rust-vim-insert-preview-898a3ee。
 
@@ -8168,3 +8168,21 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 
 - docs/buffer-apply-plan.preflight.htmlを追加。元計画SHA17cd2dff7798300e0b9622d35211e3ece946ee8923ad04ad14ced9ee1ce860edは不変で、11図表/非該当7視点と5規則、視点間11継ぎ目を検討。読み取り上の設計欠陥は見つからず。既存計画38行の型推論/可視性probe未実行は維持し、製品受入とは扱わない。HTMLは静的構造/出典/外部取得なしを検証し、両themeの描画は未確認と明記（inspected）。新規marker0、製品/helper変更0。実装後は計画とsnapshotを整理する。
 - 最新CIは同supervisor3148143/child3148144の生存を開始約20分で確認。確認付き置換145保存/質問到達/TTY、質問cursor、mapping/特殊キー/lexer/HomeEnd/raw/partial/ACK/文字/silentの元commandがset-eで成功しEx履歴へ移行。全CI成功・最新全goalの完了は未主張。Rootの文書変更だけをcommitし、比較cloneと実行物には触れない。証跡buffer-apply-preflight-handoff.jsonとci.log、既存midpoint/errors=[]を保持。
+
+- 最新CIのEx履歴54が全件失敗0で終了。元logのindex0..53全54行と最終54保存/TTY成功集計を照合した。記録用assertが誤ってindex54を探した初回missはhistory-milestone-recording-miss.jsonへ保存し、元testの変更や再実行はなし。config-startup/differential-ambiwidth/pty-ambiwidth-screen/pty-ambiwidthもset-eで通過し、scoped optionなど後続比較へ移行。同supervisor/child生存とhistory-milestone.log/latest-poll.jsonを保存。製品/helper/元ケース/期限の変更・再build・再起動はなし、全CI成功は未主張。
+
+- 最新CI開始約31分：termcode照会1122、既定値/reset1302、名前1372、原byte名716の元4群4512が成功。各元reports/bytes/text/cursor、defaults/raw-namesではNativeTTY復元の契約を維持し、termcode-milestone.logへ原logを保存。同supervisor/childはOS生存し、named-input88へ移行。scoped option・number・shell argv/filter/input・terminal settings625も先行commandとしてset-eで通過。ケース/field/期限・製品/helper・実行物は変更せず、再build/再起動なし。全CI/全goal成功は未主張。
+
+### 最新全CIのNative state欠落と観測追加診断
+
+- 原CIはshell IOを通過後、shell-redirection case76のNative state読取でFileNotFoundError、terminal1/integrity0。元logと76成功rowをコピーした。末尾logだけからtemporary=Trueと推測した記録は、元row位置と最終rowからtemporary=Falseへ実行前に訂正し旧planも保存。Native元exit/stdout/stderrは初回observerが保存しておらず、原因は未確定。Root当該caseは実行前で、製品不具合との断定も意図的差異への登録も行わない。
+- 元96条件/全入力/全assert/各timeout10を保つdiagnosticを外部一時dirに作り、Native実行後・state読取前のexit/stdout/stderr/ファイル有無と欠落fixtureだけを採取。Root/Native/driver/source/runtimeは同じ凍結実体。診断は96全件成功/terminal0で欠落は再現せず（prediction miss）、修正証拠にはせず、全CIを成功扱いにも再試行もしない。固定Bigは置換なし、/var/crashに該当reportは見つからず。
+- 元CIと診断はOS終了済み。最終監査2364/errors=[]が原source1066/runtime113の実体とcopy・diagnostic helper・固定Big実体/copyのSHA/mode不変を確認。全CI未達を維持し、他項目へ進む規定に沿って独立したM0横断Buffer.apply集約の既存probeを次に実行する。新規人待ち・known difference・test緩和・製品修正はない。
+
+#TODO(agent): UNVERIFIED — shell-redirection case76のNative state欠落の原因は未確定。初回Native exit/出力は未採取、追加診断96は成功しただけ。原失敗/76rowと観測追加96/全freezeを保持し、全CI成功を主張せず、独立作業後にNative実行経路・条件差を切り分ける。
+
+### Buffer.apply原案の反証と改訂
+
+- 比較プロセスが全terminal/OS消滅していることを確認後、最小Rustコンパイル例10件を実行し全予測に一致。原具体署名の通常/into/pointerは受理、generic案のintoはE0283、兄弟private呼出しはE0624。原計画の中止条件に従ってgeneric案の製品実装は行わなかった。
+- 具体Transaction署名＋外部で生成できないopaqueトークン付き内部UndoSave variantを改訂案として選択。最小別crateで通常/into/pointer受理、外部field初期化E0451/内部生成参照E0603、旧3値だけの網羅matchはE0004となるコストを確認し、decisionsへ明記。実Coreでの全build・golden・境界検査は未実行。旧計画と旧preflightのbyteを証跡へ保存し、古い審査を現改訂の承認と扱わないようrepoの旧snapshotを整理。次は改訂視点の審査と実crate baseline/境界red。
+- 製品Rust変更0、チェック完了印追加0、Native未確定問題/全CI未達/全goal active/PARTIAL・残64を維持。証跡/tmp/rust-vim-buffer-apply-f5c8aecのprobe-plan/probe-resultsとsealed-prediction/sealed-results、全ソース/原stderrを保持する。新規人待ちなし。

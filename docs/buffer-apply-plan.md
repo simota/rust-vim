@@ -1,44 +1,39 @@
-# Buffer::applyへの内部編集集約案
+# Buffer::applyへの内部編集集約案（改訂2）
 
-計画のみ（製品基点898a3ee、実装・通過判定は未完了）。目的は横断ルールの共通入口を実際の呼出経路と可視性で保ち、現在の履歴・変更通知・失敗時の原子性を変えないこと。CI比較中は製品や観測helperを編集しない。
+計画のみ。製品基点8dff288、文書基点f5c8aec。原案のgeneric署名は最小コンパイル例で反証され、そのまま実装しない。証跡は`/tmp/rust-vim-buffer-apply-f5c8aec`。原案と旧事前審査snapshotも同所およびGit履歴へ保存した。
 
-## 固定条件と確認した根拠
+## 保持するもの
 
-- 通常入口は`crates/rv-core/src/lib.rs:457`。private `apply_raw`は同478から検証し、同931でropeを公開する（inspected）。
-- undo再生は`crates/rv-core/src/undo.rs:845`、準備済み行操作は`crates/rv-core/src/undo/prepared_lines.rs:98`で直接rawを使う。後者は同169付近で元undoを作業bufferへ移して履歴を記録する。途中で新しい履歴を記録しない現状を保持する（inspected）。
-- Bufferの永続データ形式、Transaction/UndoSaveの意味、カーソル・marks・原byte・版・保存状態、既存期限/ケース/比較フィールドを維持する。新しい利用者向け機能やM4/M5、No-I/O規定の完了は範囲外。
+全ての物理変更を`Buffer::apply`へ通す。設計書160行の`apply(Transaction) -> ChangeNotice`、Transactionの既存field、既存UndoSave3値の意味、本文/原byte/marks/通知/版/履歴と不正Transactionの原子性を保持する。Bufferへ記録停止flagを足さない。M4/M5やNative未確定障害の修正は範囲外。
 
-## 選ぶ形
+既存入口はCore lib.rs:457、検証kernelは478–938、迂回する既存2経路はundo.rs:845とundo/prepared_lines.rs:98。後者は169–182で履歴を結んで一括公開する（inspected）。
 
-`Buffer::apply`がTransactionから暗黙変換できるCore rootから再exportする公開のopaque入力型`ApplyRequest`を受ける案を選ぶ。型のfieldは非公開、通常の`From<Transaction>`は常に履歴記録を有効にする。履歴を記録しない入力の生成はCore内だけへ限定し、既存の2内部呼出元が使う。既存の`apply(Transaction)`呼出は維持する。
+## 選択
 
-applyと検証kernelをCoreの非公開子moduleへ移し、raw methodはそこでprivateにする。兄弟moduleがrawを直接呼べない構造にし、既知の全編集入口を公開applyへ通す。履歴なしの場合は通常applyの履歴準備/recordを行わず、旧rawと同じ検証・公開を行う。bufferに一時的な記録停止flagを置かない。
+- applyと検証kernelをCoreの非公開子moduleへ移し、raw methodはそこでprivateにする。兄弟moduleからのraw呼出しを型検査で拒否する。
+- `UndoSave`へ、公開opaqueトークンをpayloadに持つ内部用variantを追加する。トークンのfieldと生成関数は子module内に閉じ、Default/公開constructor/公開factoryを設けない。Core内の2経路だけがprivate関数でTransactionをその指定へ変換する。
+- 公開applyの引数はTransactionのまま。内部指定では通常のcursor/marks履歴準備とrecordを省略し、旧rawと同じ検証/公開と通知返却だけを行う。通常3値の処理順は移動だけにする。
+- prepared batchの入力がContinueである既存検査は変えず、検査後の作業bufferへの適用直前だけ内部指定へ変換する。返す通知、予約header、undo再生後の保存marks/EMPTY処理は変えない。
 
-```mermaid
-flowchart LR
-  T[通常Transaction] --> R[履歴あり入力]
-  U[Core内部の再生・行編集] --> N[履歴なし入力]
-  R --> A[Buffer.apply]
-  N --> A
-  A --> K[子moduleのprivate検証kernel]
-  K --> P[検証完了後だけ本文・版を公開]
-  P --> H[通常入力だけ履歴を記録]
-```
+## 実行した反証と互換性コスト
 
-署名案は`pub fn apply(&mut self, input: impl Into<ApplyRequest>) -> ChangeNotice`。実装コードはこの文書へ重複して置かない。
+Rust 1.92.0で最小例を10回コンパイルし、全て登録した予測に一致した（executed）。具体Transaction署名では通常/into/型付き関数pointerが通る。原案のgeneric署名は明示Transactionとpointerが通る一方、`.apply(tx.into())`でE0283となる。子module private kernelの兄弟アクセスはE0624となる。
 
-## 他案と費用
+トークン案は具体署名の通常/into/pointerが通り、外部crateのfield初期化をE0451、内部constructor参照をE0603で拒否した。ただし公開enumへのvariant追加は既存3値だけの網羅matchをE0004にする。これは互換性コストであり、「全API互換」とは主張しない。既知のworkspaceのundo_save読取先はCore applyとprepared batchで、履歴記録側は既存値の比較で処理する。実crate全buildで再確認する。公開済みの外部consumer/ABIを前提にしない現計画では、設計書の具体署名と呼出し推論、外部から履歴を迂回できないことを優先する。既知の外部consumerが判明したらこの選択を再検討する。
 
-- Buffer上の記録停止flag：変更は少ないが、panic時の復元/再入と中間状態の追加が必要になるため採らない。
-- 公開UndoSaveに記録なしvariantを追加：少ない変更で済むが、Core外へ現状ない履歴迂回の権限を公開するため採らない。
-- 選択案：Coreのlib/undo/prepared-lines、検証kernelの新moduleとテストが対象。主なdiffは既存kernelの移動。通常呼出の型互換性と移動のレビュー費用がある。外部に公開済みの既知client/ABIを前提にはしない。
+## 他案
 
-## 反証と実装順
+- generic ApplyRequest：新型1個で済むがinto推論が変わり、原案の中止条件に当たったため不採用。
+- Bufferの記録停止flag：公開APIの変更は避けられるが、panic/再入時の復元と状態を増やすため不採用。
+- payloadなしの公開UndoSave値：少ない変更だがCore外へ履歴迂回の権限を渡すため不採用。
+- 改訂案：公開enumのvariantとopaque型1個を増やす費用がある。Core lib/undo/prepared-lines、新kernel module、境界検査とgoldenが対象で、主なdiffは既存kernelの移動になる。
 
-#TODO(agent): UNVERIFIED — opaque入力の型推論とmodule内private methodが想定どおり入口を制限できることは未実行。CI終了後、最小compile probeと既存呼出の全buildで先に確かめる。`.apply(tx.into())`や関数pointer等が互換性を壊す、または記録なし経路で旧rawにない履歴/カーソル検証が走るなら、この案をそのまま実装しない。
+## 実装前後の検証
 
-1. 既存通常apply・undo/redo・準備済み行操作の本文/全byte/marks/通知/版/履歴/保存状態と、不正Transaction後の状態不変を先にgolden化する。新規history-nodeなしの内部経路とCore外の権限制限も検証する。この段落は実装後に実測へのリンクへ置換する。
-2. kernelは意味を変えず移動し、通常/内部入力をapplyへ集約する。既存raw直呼出が兄弟moduleからcompileできないことを確認する。完了後はコードを唯一の構造記述とし、この移動手順を削除する。
-3. Core/Engine/Exの関連履歴・起動遅延load・置換/行操作回帰、fmt/clippy/workspace全test、実使用runtimeの再buildと固定Native差分を実行する。公開型/依存の横断監査も再実行する。成功するまではチェックリストを閉じない。
+#TODO(agent): UNVERIFIED — 最小例は通過したが、実Coreへの組込み・内部2経路のgolden・外部権限/兄弟private境界の実crate検査・全gate/Native回帰は未実行。改訂した視点を事前審査し、実crateのbaseline/goldenと境界redを得てから製品を変更する。
 
-実装後に残すのは選択理由と受入証跡だけで、構造・署名・手順の計画部分と上の未実行markerは削除する。
+1. 通常apply・undo/redo・prepared batchの全byte/marks/通知/版/履歴/保存状態と、後続不正Edit/終端不正/stale予約を現行実装で確認する。元兄弟raw経路がcompileできることを境界redとして示す。
+2. kernelを移動して2経路を共通入口へ接続する。兄弟raw拒否と外部トークン生成拒否、通常Transaction/into/pointer受理を実crateで検証する。
+3. Core/Engine/Exの関連履歴・起動遅延load・置換/行操作、fmt/clippy/workspace全testと実runtime再build、固定Native回帰・公開型/依存の横断監査を実行する。元ケース/期限/fieldを保持し、成功まで完了印を付けない。
+
+実装後は選択理由と実測証拠だけを残し、手順・署名の重複・未実行markerと役目を終えた事前審査snapshotを削除する。

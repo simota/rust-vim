@@ -2196,3 +2196,8 @@ NormalとBigでoption候補数/順序が異なる実測を得たため、Docker/
 - 2026-11-14、通常の置換確認質問は起動時と同じNative英語文面を使う。前監査の4差をexact文面unitと元4初期question全frameの追加assertで先行redにし、確認状態/キュー/undoは変えずliteral1箇所で修正した。元480全状態・145確認保存/readonly30/報告180、2274Rust/標準8gate/実8runtime・最終監査41219/errors=[]で受入。145保存やreadonlyの既存status行投影を全24行比較へ拡大解釈せず、任意のraw/幅/全入力交差とM3親は引き続き未達とする。
 
 - 2026-11-14、fresh clone fb60515の全CIでpty-loadの終了待ちが5秒timeoutした。raw準備後でも約23KBの未読出力を残すとappがstdoutで停止し、追加入力なしのdrainだけで正常終了するため、期限を延ばさずPTY出力を受けながら終了を待つ。callerのexit0/file bytes/termios assertとfinallyの所有は維持し、helperはtimeoutを子の終了扱いにせず終了7もそのまま返す。1MiB出力・無出力期限・非0終了の実プロセス3testをCIへ追加、元2codec/未変更save4/57wait399・標準2274と監査605で受入。アプリを変えた修正や全CI成功には読み替えない。
+
+
+## Buffer.apply集約の具体署名と内部履歴指定（改訂2）
+
+原案のgeneric Into<ApplyRequest>は最小コンパイル例でapply(tx.into())をE0283にしたため不採用とする。設計書のapply(Transaction)を保ち、公開UndoSaveへ外部生成できないopaqueトークン付き内部variantを足す案を選ぶ。旧3値の意味は維持する。公開enumの網羅matchには追加対応が必要となるAPIコストがあり、全API互換とは主張しない。既知workspaceの全buildと実crateの外部生成拒否・内部private境界を通すまで未実装扱いとする。公開済み外部consumerが判明した場合、または実Coreの境界/履歴/通知/goldenが失敗した場合に見直す。原案・旧snapshotと10コンパイル例の原logは/tmp/rust-vim-buffer-apply-f5c8aecへ保持する。
