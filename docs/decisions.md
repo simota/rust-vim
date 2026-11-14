@@ -2217,3 +2217,12 @@ Rootのglobal warm-upは独立Editorの純粋性を保証せず、順序への�
 2026-11-14、長時間比較中に旧/tmp配下の固定8.2.3995 Bigの配置が消え、PATH探索がDebian追加patch版へfallbackした。消失主体/原因は未確定。退避済み実行物のSHA d9409827efd0cabea67f21ded8f95a510bdeb00e7096ba646bb5ac99e132d2feとmodeの一致を検証し、同じbyteをGit管理外のtarget/reference-vim-8.2.3995-bigへ保持する。別build/別versionへ替えず、失敗cohortは受入れず全入力を再検証する。
 
 PATH入口は固定absolute pathへexecvするlauncherにし、参照targetが消えた場合は127で失敗する。shell起動によるPWD/SHLVL等の書換えを避け、引数と環境の同等性をcontrolで確認する。launcherと実Vimのdigestを別に記録し、各比較jobの前後にも双方を検査する。終了監査の読込エラーは明示的な参照不変検査の失敗として保存し、成功やstale監査中のままにしない。Vim自体のRoot内変更はなく、Dockerの固定tag/patch/Big方針も維持する。
+
+
+## 保存障害テストの前にビルド成果物の書戻しを完了させる
+
+2026-11-14、隔離全CIの保存stage待ちTimeoutを新規targetのRust workspace testで再現した。実traceではbackup同期4回が合計4.155202秒、続くready仮markerのfsyncが未完了のまま5秒の監視により子がkillされていた。保存stageにはまだ届いておらず、到達通知の欠落ではない。I/O pressureと約5.5GBのDirtyも同時観測したが、特定の外部processを書込主体と断定しない。
+
+同じsource1137・同じ実test binaryで、Cargo成果物3317file/584dir・20,722,844,298byteだけを同期した後、再compileなしの元workspace2292testが全成功した。追跡した193回のfsyncの最大は0.012962秒。保存fixtureは各testが従来どおり作り、保存code・5秒・22条件・kill/wait・全byte/link/recovery assertは変更しない。
+
+CIはcargo test --no-runでcompileを終え、Cargo metadataのtarget_directory内の通常fileとdirectoryを同期してから、元cargo testを実行する。同期はread-only FDで行い、hardlinkのinodeを重複同期せず、symlinkを辿らず、I/O失敗を隠さない。global sync、固定時間のsleep、profile変更や保存側fsync削除は使わない。費用はビルド終了後の同期時間であり、ビルドの書戻しと故障注入の到達監視を分離する。Cargo targetの配置/ファイル種別・filesystemが変わる場合、または準備後も同じ遅延が再発した場合は、同じ期限と入力を保って再診断する。

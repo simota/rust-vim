@@ -2,7 +2,7 @@
 
 ## 現在
 
-初回regex compileのcgroup I/O修正は444d24cで受入済み（2292Rust/標準8gate・上流765/追加7構成・固定Native24群/監査1149が成功）。同commitの隔離全CIはdirect_saveの段階通知待ち5秒がTimeoutとなりexit101、Native比較へ未到達。監督3709037/child3709038は終了・OS消滅、source1137/helper5/Native不変、runtime freezeは未到達。元3testの独立syscall追跡は全成功/3.36秒、fsync193回の最大約97msで元原因はUNVERIFIED。失敗時の段階/条件/fixture保存だけを追加し、別コピーの強制Timeout対照で元バイト・hardlink・backup保持を検証、元3testも成功した。診断変更の標準8gate/2292Rustも全成功、監督3733355は終了・OS消滅。期限・元22条件・検証を変えず、タイムアウトを修正済みとはしない。全handle I/O監査・Native UB10・M3-M5・最新全CI/性能/fuzzは未達、残63/全goal active、新規人待ちなし。証跡/tmp/rust-vim-direct-save-debug-444d24c、旧全CI/tmp/rust-vim-clean-ci-io-fix、修正受入archiveはtarget/verification/handle-io-5e57424.tar.gz。
+保存stage Timeoutを新規targetの元Rust workspace testで再現し、到達前のfsync群が元5秒を使い切ると実traceで特定した。backup同期4回で4.155202秒、続くmarker fsync中に親がkill。全1137source/helper3は不変。ビルド成果物約20.7GBだけを同期した対照では、同じ実test binary・再compileなし・元5秒/22条件のworkspace2292testが全成功し、fsync193回の最大約13ms。保存codeは変更せず、CIにtestの事前compileとCargo成果物の同期を追加した。新helperのsymlink非追跡/hardlink重複抑制・I/O失敗/FD終了・不正root拒否の3testはred→green、実CLIのmetadataによるtarget取得と3317file/584dir同期も成功。元CIは新3commandだけを除くとHEADと同一byte。標準8gate/2292Rustも全成功し、製品6runtimeは前受入Native24群と同一SHA/mode。これをcommitし、新規隔離全CIで準備の統合を検証する。元2全CIのexit101と全Native未到達は保持し、全体成功へ読み替えない。全handle I/O監査・Native UB10・M3-M5/最新全CI/性能/fuzzは未達、残63/全goal active、新規人待ちなし。証跡/tmp/rust-vim-ready-sync-debug-db6b860。
 
 M3対応表の単独不正byte捕捉8差/Visual小文字化4差は3615856で修正済みだったため、現行5e96605で既存4群を再検証し古い残件記載を訂正。capture1206/visual1356/全状態120/実PTY48が固定Big Nativeと一致し、全4群exit0・監査1077点errors=[]・監督3574583のOS消滅を確認した。製品source変更0、残63は維持。前受入の標準8gate/2290Rustは保持するが今回は再実行していない。Native UB10/元全CI state欠落原因は未解決、M3-M5/最終clone CI/性能/fuzz・全goal active/PARTIAL。新規人待ち/見直し依頼なし。次は最新受入commitの隔離チェックアウトで元scripts/ci.shを実行する。証跡/tmp/rust-vim-m3-case-audit-5e96605。
 
@@ -8302,3 +8302,22 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - 診断追加後の元3testも成功（7.46秒）。標準8gateを監督3733355で開始し、参照PATHは消えた旧/tmpでなく固定targetの同一Vim/launcherへ指定した。先行全CIを再試行して成功とみなさず、元原因と全CIは未達のまま追跡する。詳細は/tmp/rust-vim-direct-save-debug-444d24c。
 
 - 診断変更の標準8gateは全exit0、2292Rust/failed0/ignored0。監督3733355のOS消滅、Root Git guard不変を確認し、全6製品runtimeが直前のNative24群受入時とSHA/mode同一であることを独立照合した。製品挙動や元コーパスは変更していないため同じNative群を重複実行しない。元CIのsource1137/helper5も不変で、timeoutを再現・修正したとはしない。受入と原失敗/trace/強制失敗対照をtarget/verification/direct-save-evidence-444d24c.tar.gzにも保持する。次は診断追加commitの元全CIを実行し、再び失敗する場合は保持した段階/fixtureから原因を特定する。
+
+### 保存stage待機の失敗証跡保持commitの全CI
+
+- db6b860084633163a17b21521d1b834affd6e83cへ診断だけをcommitした。Root Git guard/identity/signing/hook設定は既存baseline不変。別の/tmp/rust-vim-clean-ci-db6b860へempty template/local fetch/detached checkoutで取得し、remote/hooksなし、全source1137のbyte/Git実行属性一致と参照Vim/launcherのSHA/mode一致を確認した。
+- 元scripts/ci.sh全体を監督3740230/child3740231で開始し、両PIDを実OS live確認。旧3709037/3709038と診断gate3733355は終了・OS消滅済み。新しい全CIの成功や元Timeoutの解消はまだ主張しない。観測が遅れても同じPID/statusを追い、変更・再起動せず元条件と失敗資料を保つ。
+
+### ReadySynced待ちの原失敗再発とfixture保存
+
+- db6b860の全CIもdirect_saveでexit101、test全体21.34秒。監督3740230/child3740231はterminal/OS消滅、Native比較と実runtime固定へ未到達。新診断はReadySynced/falseと/tmp/.tmpe0SLyLを報告し、元の失敗を成功へ変えずにfixtureを保持できた。metadata/SHA/inodeとhardlinkを保つtarを直ちに保存した。
+- 原file/linkは200000byteの元内容で同inode、backup/originalも同SHA。backupのlock/targetはあるがready/仮markerはなく、mark_ready完了前に停止した。到達待ち先と実際の停止syscallを混同せず、backup同期/直後の検査・marker作成前を候補とする。原因をfsyncや負荷へまだ確定しない。
+- 同じ失敗2回の規定に従い全CIの再試行を止め、fresh-targetの元Rust workspace testを一度だけ診断する。実環境のCargo runnerがdefault hostで呼ばれることを別controlの--listで確認した。runnerはdirect_saveだけをstraceし、環境値を展開しない。元code/5秒/22条件/assertを保ち、syscallの所要時間と保存phaseを観測する。比較中はRoot source/helper/実行物を変更しない。
+
+### fsync遅延の再現と同一binaryの同期後対照
+
+- 診断Rust workspace監督3760681/child3760683は原stage Timeoutでexit101、DirectCompleted/readonly=true、test全体59.89秒。実worker thread3774028はbackupのfsyncに2.678993/0.488677/0.672798/0.314734秒を使い、仮markerのfsyncが未完了のままSIGKILL。元targetは変更前、backupと未完成markerを含むfixtureをtar保存した。source1137/helper3は不変で、両PIDはOS消滅。
+- Cargo target内の通常file3317/inode・directory584、約20.7GBを4.41秒で同期した。対照監督3776431/child3776433は同じtargetを使い、元workspace2292test/failed0/ignored0が全成功。再compileはなく、実direct_save executableのSHA/mode/pathと全source1137が前後同一、193回fsyncの最大0.012962秒。両PIDのOS消滅と監査差異0を確認した。保存の同期・元5秒/22条件・検証は不変であり、ビルド成果物だけを同期してから同じ操作を実行した対照である。
+- 新scripts/sync-build-artifacts.pyは任意のglobal syncをせず、Cargo metadataのtarget内だけをread-only FDで同期する。symlink非追跡・hardlinkの1 inode1回同期・fsync失敗の伝播/FD閉鎖・不正target拒否を新3testのred→greenで確認。実CLIも同じ約20.7GB/3317file/584dirの同期に成功した。CIへ追加したのはhelper test・元testの--no-run・成果物同期の3commandで、残りの元CIはbyte一致。保存code/元case/assert/期限とNative corpusは変更していない。
+
+- CI準備変更の標準8gateも全exit0、2292Rust/failed0/ignored0、監督3784500はOS消滅。全6製品runtimeは元Native24群受入時と同じSHA/mode、Rust/save/test scenarioのsourceは変更していない。新CI commandだけを除いた元script byte一致、Git config/hooks不変も確認した。原再現source1137は保存したdb6b860 checkoutと当時のWIP progressから再構成し、全SHA/modeが元freezeと一致することを照合。新しい全CIの統合成功はまだ未主張、証跡をtarget/verification/ready-sync-db6b860.tar.gzへ保管する。

@@ -11,6 +11,9 @@ cargo build -p rust-vim --example filter-input-driver --all-features --locked
 cargo build -p rust-vim --example interactive-viewport-driver --all-features --locked
 cargo fmt --all --check
 cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
+python3 scripts/test-sync-build-artifacts.py
+cargo test --workspace --all-features --locked --no-run
+python3 scripts/sync-build-artifacts.py
 cargo test --workspace --all-features --locked
 python3 scripts/test-differential.py
 python3 scripts/test-native-observation.py
