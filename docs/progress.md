@@ -2,7 +2,7 @@
 
 ## 現在
 
-最新製品commit8dff288のclean clone全CIは開始約33分でterminal1、supervisor3148143/child3148144はOS消滅、integrity_errors=[]。shell-redirectionの元case76（temporary=False/quoted_fish=True、srr=>%s 2>&1、read）でNative実行直後のstateが欠落し、そのcaseのRoot実行には未到達。元76成功row/全log/source1066/runtime113を保持。元96条件と全assert/timeout10を保った診断はterminal0/96一致で再現せず、修正成功とは扱わない。診断Native96呼出のexit/stdout/stderr等を保存し、実体/copy/source/runtime/helper/固定Big監査2364/errors=[]。原因未確定のまま独立したBuffer.apply計画のcompile probeを実行し、原generic案のE0283とprivate境界を確認。具体署名＋opaqueトークン付き内部UndoSave variantへ計画を改訂し、実Coreへの組込みは未実行。証跡/tmp/rust-vim-shell-redirection-8dff288、旧CI証跡/tmp/rust-vim-clean-ci-8dff288。最新文書commitf5c8aec、全goal active/PARTIAL・残64、新規人待ちなし。
+固定Bigの元M2生成case9898で判明した既存の空Visual Changeレジスタ破壊を修正。Core集約前後で同じ失敗を再現し、集約の8pathは退避したままEngineを独立修正した。追加6件のred→greenと関連80Rust、標準8gate/2282Rust（失敗0ignore0）、元9898を含む32全state、readonly184全状態/72実PTYが成功。固定source/runtime/Native/helperの監査errors=[]、全比較process終了済み。M2元10000の全再検証とCore集約再適用後の元16群、Native shell-redirection未確定問題/全CI/M3-M5は未達。残65・全goal active/PARTIAL・新規人待ちなし。証跡/tmp/rust-vim-generated-9898-7122a2f。
 
 Insert Escape preview復帰の実障害を修正・検証済み（修正前製品基点898a3ee、文書HEADb5d98e6）。保持Escapeの完了はReparseTerminalSpanを通るため、Core consume_keyで実キー消費時にinsert_escape_previewを解除する1行へ修正し、mapping preview/未消費fragmentの挙動を保持。元26 full phase画面/cursor/保存元/独立保存/終了/TTYが固定Nativeに一致し、arrow12/raw17/partial8/received12の近接回帰を含む75PTY全成功。追加2unitのred→green、8gate/2276Rust（失敗0ignore0）・実9runtime再buildと最終監査6143/errors=[]を確認。旧全CIはterminal1/integrity0で保存し最新全CIは未達。Buffer.apply計画は別件未実装、残64/全goal active/PARTIAL、新規人待ちなし。証跡/tmp/rust-vim-insert-preview-898a3ee。
 
@@ -8186,3 +8186,16 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - 比較プロセスが全terminal/OS消滅していることを確認後、最小Rustコンパイル例10件を実行し全予測に一致。原具体署名の通常/into/pointerは受理、generic案のintoはE0283、兄弟private呼出しはE0624。原計画の中止条件に従ってgeneric案の製品実装は行わなかった。
 - 具体Transaction署名＋外部で生成できないopaqueトークン付き内部UndoSave variantを改訂案として選択。最小別crateで通常/into/pointer受理、外部field初期化E0451/内部生成参照E0603、旧3値だけの網羅matchはE0004となるコストを確認し、decisionsへ明記。実Coreでの全build・golden・境界検査は未実行。旧計画と旧preflightのbyteを証跡へ保存し、古い審査を現改訂の承認と扱わないようrepoの旧snapshotを整理。次は改訂視点の審査と実crate baseline/境界red。
 - 製品Rust変更0、チェック完了印追加0、Native未確定問題/全CI未達/全goal active/PARTIAL・残64を維持。証跡/tmp/rust-vim-buffer-apply-f5c8aecのprobe-plan/probe-resultsとsealed-prediction/sealed-results、全ソース/原stderrを保持する。新規人待ちなし。
+
+### 元M2生成case9898の既存レジスタ不一致
+
+- Core集約の16群は手書き4120を成功後、元生成10000のindex9898で失敗しterminal1/integrity_errors=[]、監督/比較/最小化はOS終了済み。元キー列・元full state・最小化レポートとstdoutを保持。生成コーパス/seed/hash/件数/比較field/期限は変更せず、未実行14群を成功へ読み替えない。
+- 集約前8dff288の固定実行物と集約後の保存実行物で同じ不一致を確認し、両Native/両Rootが全state一致。最初の診断はobserved_marksへ既定小文字を重複指定していたため、原generated scriptのMARKS定数をASTから取り出した正確な45追加名で再照合し、旧診断も保存。元失敗のNativeは正しい元observerであり変更なし。
+- 空Visual Changeの通常/明示targetで旧registerを空Charwiseへ変える既存条件を切り分けた。通常empty Changeは空registerを記録するNativeの対照を保持し、単純に全empty記録を削らない。Coreの集約変更と混ぜないよう全変更を退避し、実Engineの6回帰testを先に追加。次はredを確認し、Visual由来を区別した最小修正とreadonly継続・元Native条件を検証する。
+
+### 空Visual Changeの修正と限定回帰
+
+- 実Engineで修正前6回帰中4件がレジスタ保持だけで失敗し、通常empty Change等の2対照は成功。Enter入力変換とreadonly未変更bufferの前提を訂正した初回テストも証跡へ残した。OperatorContextにVisual由来を保持し、空Inclusive Changeの記録例外だけへ適用、readonlyの3分岐はNormal/Visual双方を維持した。
+- 関連Rust回帰は成功。新しい恒久Native比較は31対照と元generated case9898の32件が全state一致し、CIへ1行接続。比較前後1070点のsource/runtime/固定Native SHA/modeが一致、比較processは終了済み。証跡/tmp/rust-vim-generated-9898-7122a2f。標準8gateと既存readonly184状態/72PTYの検証は未完了、元生成10000全体・Core集約再適用後の元16群も未完了のためM2通過条件は未完了/残65を維持する。
+
+- 空Visual修正の標準8gateは全exit0、2282Rust/失敗0/ignore0。既存readonly184の全state/undo counters/保存byteと72 Main/Native PTY対が成功（261.620秒/196.249秒）。1068source/5runtime/固定Native/helperの終了監査errors=[]、全比較PID消滅を確認。元10000とCore元16群は未実行のまま保持し、M2ゲートは閉じない。

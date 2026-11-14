@@ -4,8 +4,15 @@ use rv_core::{Edit, MarkPolicy, Pos, Transaction};
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum OperatorContext {
     Normal,
+    Visual,
     Ex,
     Resume,
+}
+
+impl OperatorContext {
+    fn warns_readonly(self) -> bool {
+        matches!(self, Self::Normal | Self::Visual)
+    }
 }
 
 impl Editor {
@@ -164,11 +171,21 @@ impl Editor {
         register: Option<RegisterName>,
         numbered: bool,
     ) {
+        self.operate_range_in_context(op, result, register, numbered, OperatorContext::Normal);
+    }
+    pub(super) fn operate_range_in_context(
+        &mut self,
+        op: Operator,
+        result: crate::MotionResult,
+        register: Option<RegisterName>,
+        numbered: bool,
+        context: OperatorContext,
+    ) {
         if op.is_case() {
             self.case_range(op, result);
             return;
         }
-        self.operate_range_record(op, result, register, numbered, OperatorContext::Normal);
+        self.operate_range_record(op, result, register, numbered, context);
     }
     pub(super) fn operate_range_record(
         &mut self,
@@ -215,6 +232,7 @@ impl Editor {
                 || !empty
                 || (op == Operator::Change
                     && result.kind == crate::MotionKind::Inclusive
+                    && context != OperatorContext::Visual
                     && !self.buffer().is_empty_buffer()))
         {
             self.registers.record_with_numbered(
@@ -253,7 +271,7 @@ impl Editor {
             self.set_cursor(start);
             return;
         }
-        if context == OperatorContext::Normal
+        if context.warns_readonly()
             && (op == Operator::Change || !empty || !self.buffer().is_empty_buffer())
             && let Some(request) = self.readonly_warning_request()
         {
@@ -443,7 +461,7 @@ impl Editor {
         }
         if op != Operator::Yank && self.buffer().is_empty_buffer() {
             if op == Operator::Change {
-                if context == OperatorContext::Normal
+                if context.warns_readonly()
                     && let Some(request) = self.readonly_warning_request()
                 {
                     self.suspend_readonly(
@@ -519,7 +537,7 @@ impl Editor {
             );
             return;
         }
-        if context == OperatorContext::Normal
+        if context.warns_readonly()
             && let Some(request) = self.readonly_warning_request()
         {
             if register.is_none_or(|name| name.as_char() != '_') {

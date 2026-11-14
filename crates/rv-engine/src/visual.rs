@@ -205,7 +205,7 @@ impl Editor {
             };
             motion_kind = MotionKind::Exclusive;
         }
-        self.operate_range(
+        self.operate_range_in_context(
             op,
             MotionResult {
                 range: first..end,
@@ -213,6 +213,7 @@ impl Editor {
             },
             register,
             false,
+            crate::operator::OperatorContext::Visual,
         );
         if op == Operator::Yank {
             let (start, end) = if kind == VisualKind::Line {

@@ -358,6 +358,7 @@ python3 scripts/pty-raw.py
 python3 scripts/pty-visual.py
 python3 scripts/differential-empty.py
 python3 scripts/differential.py
+python3 scripts/differential-visual-empty-change.py
 python3 scripts/differential-undo.py
 python3 scripts/differential-repeat.py
 python3 scripts/differential-macro.py
