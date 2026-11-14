@@ -23,7 +23,7 @@ for text, codec, target, force, mode, setup in cases:
         source.write_bytes(original)
         source.chmod(mode)
         command = 'write' + ('!' if force else '') + ' ++enc=' + codec + ' ' + target
-        (root / 'probe').write_text('set enc=utf-8 fencs=utf-8 nofsync nobackup nowritebackup\n' + setup + '\nlet v:errmsg=""\nsilent! ' + command + '\ncall writefile([json_encode({"ro":&ro,"global":&g:ro,"error":v:errmsg,"text":getline(1,"$")})],"result")\nqa!\n')
+        (root / 'probe').write_text('set enc=utf-8 fencs=utf-8 nofsync nobackup nowritebackup\n' + setup + '\nlet v:errmsg=""\nredir => output\nsilent! unsilent ' + command + '\nredir END\ncall writefile([json_encode({"ro":&ro,"global":&g:ro,"error":v:errmsg,"output":output,"text":getline(1,"$")})],"result")\nqa!\n')
         native = subprocess.run([str(vim), '-Nu', 'NONE', '-N', '-n', '-i', 'NONE', '-es', '-S', 'probe', 'source'], cwd=root, capture_output=True)
         assert native.returncode == 0, native.stderr
         reference = json.loads((root / 'result').read_text())
@@ -39,7 +39,13 @@ for text, codec, target, force, mode, setup in cases:
         actual = json.loads(subprocess.check_output(['target/debug/examples/ex-driver', str(source), str(program), '--commands'], text=True))
         rust_saved = list(destination.read_bytes()) if destination.exists() else None
         rust_source = list(source.read_bytes())
-        rust_error = bool(actual['message']) and actual['message'] != '保存しました'
+        expected_report = None
+        if not reference['error']:
+            report = reference['output'].splitlines()[-1]
+            prefix = '"' + target + '"'
+            assert report.startswith(prefix)
+            expected_report = '"' + str(destination) + '"' + report[len(prefix):]
+        rust_error = bool(actual['message']) and actual['message'] != expected_report
         policy = 'Native readonly state and bytes'
         if text == '😀' and codec == 'latin1' and not reference['error']:
             policy = 'existing strict Latin1 protection'
@@ -48,7 +54,8 @@ for text, codec, target, force, mode, setup in cases:
             policy = 'existing atomic conversion failure protection'
             byte_match = (rust_error and rust_saved == (list(original) if target == 'source' else None) and rust_source == list(original))
         else:
-            byte_match = (rust_saved == native_saved and rust_source == native_source and rust_error == bool(reference['error']))
+            byte_match = (rust_saved == native_saved and rust_source == native_source and rust_error == bool(reference['error'])
+                          and (bool(reference['error']) or actual['message'] == expected_report))
         matched = (byte_match and actual['text'] == '\n'.join(reference['text']) == text
                    and actual['options']['ro'] == {'local': reference['ro'], 'global': reference['global']}
                    and ('E45' not in reference['error'] or 'E45' in (actual['message'] or '')))

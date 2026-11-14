@@ -2,7 +2,7 @@
 
 ## 現在
 
-最新2d21c11の一時clone全CIはreadonly比較でterminal1（/tmp/rust-vim-clean-ci-2d21c11）。同worker2765220/child2765221の終了とsource/runtime/helper整合性errors=[]を確認。fmt/Clippy/2274Rust・元load2/save4・Ex157等を通過後、readonly109中95が失敗。全95は成功報告とNative errmsgの誤比較で、option local/global・本文は全109一致。Native出力を採取し成功報告/エラー全文へ強化した比較は元109/失敗0、原Native状態109も不変、同clone実行物/固定Big SHA/mode不変。製品変更0。標準3gate/2274Rustが成功（失敗0/ignore0）。全goal active/PARTIAL・残67、新規人待ちなし。証跡/tmp/rust-vim-readonly-observer-2d21c11。
+readonly保存比較52の成功文面誤判定18件を診断・修正中（実装前HEADa936ef6）。元全52のNative state/保存byte/Root保存byte/保護方針は不変で、成功18件を固定Bigの報告全文と照合して52/失敗0。既存readonly109も失敗0。製品Rust変更0、既存Latin1/EUCJP保護を維持し、標準3gate/2274Rustが成功（失敗0/ignore0）、worker2847380はOS終了済み。監査3902/errors=[]で元52全field/Native/実行物/全source原byteとmode/Git guardを照合した。前回全CIはreadonly109でterminal1のまま保存し、全CI成功へ読み替えない。全goal active/PARTIAL・残67、新規人待ちなし。証跡/tmp/rust-vim-readonly-write-a936ef6。
 
 直近の受入済み基点：ファイルopen失敗・read診断/Enter待ちと回復探索を実装・受入検証済み（実装前HEADb297a65）。11対象×3設定×3commandの原99状態と99実PTYが固定Big Nativeに全field一致し、親列挙不可時の別root回復探索/破損拒否と厳格load API契約も検証。最新標準8gate/2267Rust・失敗0/ignore0と実8runtime全build成功。全14回帰群2365731は全exit0/OS消滅、既存413状態636端末と新99を含む512状態/735端末（718画面対+実childTTY/save17）、保護24/marker7/query1122/追加9が成功。pre-CI監査44014、CI1call/comment2差分後の監査44020がerrors=[]で、全non-doc source/runtime/固定Native/helper27/4378fixture原byte/mode・新99原Native/全field/独立保存/TTYとGit guardを照合した。全比較process終了済み、新99PTYをCIへ接続。起動argument/一般W10の入力由来・signal/resizeとM3親/M4-M5/最新clone全CI/性能/fuzzは未達、全goal active/PARTIAL、新規人待ちなし。次は固定Bigで既存置換件数112の原28差を再確認する。証跡/tmp/rust-vim-open-failure-b297a65。
 
@@ -8020,3 +8020,11 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - 不一致は全95がmessageのboolだけ。Native v:errmsgは成功時空である一方、Rootは成功の読込報告/Newを返すため旧比較が誤検出していた。readonly local/global・before/after・本文は原109すべて一致。Native redir採取で成功報告88とsilentで抑止されたNew7を確認し、unsilent表示のみで後者も採取した。
 - 比較scriptだけを修正し、元109のinput/before/after/error/linesが失敗時Native原参照と全一致することを別監査。成功報告/エラーはNative末尾全文とRoot全文を照合し、既知fixture名の相対/絶対表記だけを変換。エラーの有無比較を全文へ強化し、保存元byte/option/本文の全assertを保持した。原109は失敗0、製品/helper実行物は無変更。最初の88/95という部分的仮説もcapture結果とともに残した。
 - 証跡/tmp/rust-vim-readonly-observer-2d21c11にoriginal/capture/unsilent/green/prediction/before/verificationを保存。原失敗95→0、Native状態109不変とfreeze対象のSHA/mode errors=[]。標準3gate/2274Rustが成功（失敗0/ignore0）、worker2838928もOS終了済み。最終監査2369/errors=[]。clone内freezeは全SHA/mode不変、Root対cloneはumaskによる非実行permission21差を元診断へ保存し、全byte/Git executableを確認した。隣接未変更readonly-write52は18失敗で別保存、次に診断する。全goal active/PARTIAL・残67、最新全CI成功は未主張。
+
+
+### readonly保存比較の成功報告をNative全文へ更新
+
+- 受入基点a936ef6の次の障害は元readonly-write52/18失敗。原失敗を保存し、18件すべては保存先/source bytes・readonly local/global・本文が一致し成功文面だけ異なることを切り分けた。旧比較の「保存しました」は既にNative互換の保存報告へ変わっていたため、成功をerrorと誤分類していた。
+- 元52のNative command/case/保護方針を保ち、unsilent/redirで表示だけを採取。Native state/error/body/実保存byteとRoot保存byte/方針が原失敗と全52不変であることを別照合した。最初のcaptureはcwdがRootで指定したclone実行物を使わなかったためvoidとして別保存し、凍結済みclone cwd/実ex-driverでの観測だけを受入根拠にした。
+- comparator1本のみを変更。Native成功報告のquoted fixture名を相対から絶対に変換し、converted/New/NOT converted/line/byte/writtenを含む全文と照合する。通常成功でmessageが欠落した場合も拒否する。Native errorの有無・E45・readonly/本文/保存先/source原byteの既存assertと、Latin1厳格拒否/EUCJP atomic変換失敗保護を保持し、新たな製品差異を許容していない。
+- 原52は18失敗→0（通常成功18は報告全文一致）、既存readonly109も失敗0。証跡/tmp/rust-vim-readonly-write-a936ef6にsource/helper/runtime/固定Native freeze参照・予測・red/capture/green/原field不変照合を保存。標準3gate/2274Rustが成功（失敗0/ignore0）、worker2847380はOS終了済み。最終audit3902/errors=[]で元52のRoot全fieldも既知temp親だけを変換して一致し、全source原byte/mode・clone runtime113・固定Big実体/保存copy・helper・Git guardを照合した。製品差分0、変更は比較scriptと進捗docだけ。次は最新commitのclean cloneで全CIを再実行する。全goal active/PARTIAL・残67。
