@@ -105,3 +105,65 @@ fn alt_control_keys_are_not_plain_enter_or_backspace() {
         assert_eq!(editor.buffer().text(), expected);
     }
 }
+
+#[test]
+fn completed_raw_terminal_input_restores_insert_after_escape_preview() {
+    for mapped in [false, true] {
+        let mut editor = Editor::with_text("abc".into());
+        if mapped {
+            editor
+                .set_mapping(
+                    &[rv_engine::MappingMode::Insert],
+                    vec![Key::received_character('ø', 0)],
+                    vec![Key::Char('Z')],
+                    false,
+                )
+                .unwrap();
+        }
+        editor.handle(Event::Key(Key::Char('i')));
+        editor.set_insert_escape_preview(true);
+        assert!(editor.insert_escape_preview());
+        editor.handle(Event::TerminalInput {
+            raw: vec![Key::Escape, Key::Char('x')],
+            key: Key::received_character('ø', 0),
+        });
+        assert_eq!(editor.mode(), Mode::Insert);
+        assert_eq!(editor.buffer().text(), if mapped { "Zabc" } else { "øabc" });
+        assert!(!editor.insert_escape_preview(), "mapped={mapped}");
+    }
+}
+
+#[test]
+fn resolved_pending_terminal_span_restores_insert_after_escape_preview() {
+    use rv_engine::{MappingMode, TerminalCandidate, TerminalInputPiece};
+    let mut editor = Editor::with_text("abc".into());
+    editor
+        .set_mapping(
+            &[MappingMode::Insert],
+            vec![Key::received_character('ø', 0)],
+            vec![Key::Char('Z')],
+            false,
+        )
+        .unwrap();
+    editor.handle(Event::Key(Key::Char('i')));
+    editor.handle(Event::TerminalFragment {
+        id: 7,
+        raw: vec![Key::Escape],
+        candidate: TerminalCandidate::Pending,
+    });
+    editor.set_insert_escape_preview(true);
+    assert!(editor.insert_escape_preview());
+    assert_eq!(editor.buffer().text(), "abc");
+    editor.handle(Event::ReparseTerminalSpan {
+        ids: vec![7],
+        raw: vec![Key::Char('x')],
+        pieces: vec![TerminalInputPiece {
+            id: 8,
+            raw: vec![Key::Escape, Key::Char('x')],
+            candidate: TerminalCandidate::Complete(Key::received_character('ø', 0)),
+        }],
+    });
+    assert_eq!(editor.mode(), Mode::Insert);
+    assert_eq!(editor.buffer().text(), "Zabc");
+    assert!(!editor.insert_escape_preview());
+}

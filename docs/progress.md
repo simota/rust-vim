@@ -2,7 +2,7 @@
 
 ## 現在
 
-製品基点898a3eeのclean一時cloneで無変更scripts/ci.shを継続中（/tmp/rust-vim-clean-ci-898a3ee、同worker2973955/child2973956をOS liveで追跡）。文書最新7ec3520からも製品/helper/runtime変更0。Rust2274/fmt/Clippy・既存PTY/termcode query1122/defaults1302/names1372/raw716、shell/filter・file形式/EOF・readonly109/52/実PTY/警告13とreadonly置換60が通過し、readonly undo/history群へ進行。従来のCI実停止109と保存52の障害箇所を越えたが、全CI終了値/最終整合性は未確定。Buffer.apply集約は既存内部経路の意味を保つopaque入力/private module案を計画文書へ記録しただけで、実装/compile検証は未完了。全goal active/PARTIAL・残64、新規人待ちなし。
+Insert Escape preview復帰の実障害を修正・検証済み（修正前製品基点898a3ee、文書HEADb5d98e6）。保持Escapeの完了はReparseTerminalSpanを通るため、Core consume_keyで実キー消費時にinsert_escape_previewを解除する1行へ修正し、mapping preview/未消費fragmentの挙動を保持。元26 full phase画面/cursor/保存元/独立保存/終了/TTYが固定Nativeに一致し、arrow12/raw17/partial8/received12の近接回帰を含む75PTY全成功。追加2unitのred→green、8gate/2276Rust（失敗0ignore0）・実9runtime再buildと最終監査6143/errors=[]を確認。旧全CIはterminal1/integrity0で保存し最新全CIは未達。Buffer.apply計画は別件未実装、残64/全goal active/PARTIAL、新規人待ちなし。証跡/tmp/rust-vim-insert-preview-898a3ee。
 
 直近の受入済み基点：ファイルopen失敗・read診断/Enter待ちと回復探索を実装・受入検証済み（実装前HEADb297a65）。11対象×3設定×3commandの原99状態と99実PTYが固定Big Nativeに全field一致し、親列挙不可時の別root回復探索/破損拒否と厳格load API契約も検証。最新標準8gate/2267Rust・失敗0/ignore0と実8runtime全build成功。全14回帰群2365731は全exit0/OS消滅、既存413状態636端末と新99を含む512状態/735端末（718画面対+実childTTY/save17）、保護24/marker7/query1122/追加9が成功。pre-CI監査44014、CI1call/comment2差分後の監査44020がerrors=[]で、全non-doc source/runtime/固定Native/helper27/4378fixture原byte/mode・新99原Native/全field/独立保存/TTYとGit guardを照合した。全比較process終了済み、新99PTYをCIへ接続。起動argument/一般W10の入力由来・signal/resizeとM3親/M4-M5/最新clone全CI/性能/fuzzは未達、全goal active/PARTIAL、新規人待ちなし。次は固定Bigで既存置換件数112の原28差を再確認する。証跡/tmp/rust-vim-open-failure-b297a65。
 
@@ -8102,3 +8102,50 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - coding-planを適用し、docs/buffer-apply-plan.mdへ既存Buffer.apply規定の具体案を記録した（計画のみ）。内部のundo再生/準備済み行編集では新履歴を記録しない現状を保ち、公開Transactionからの既存呼出を維持するopaque入力とCore内専用の非記録入力をapplyへ通す。kernelを非公開子moduleのprivate methodに置き、兄弟moduleのraw直接呼出を型/可視性で制限する案を選択。永続的な記録停止flagや公開UndoSave variantは状態/権限を増やすため採らない。
 - planの根拠はCore lib.rs:457/478/931、undo.rs:845、prepared_lines.rs:98と元undoを作業bufferへ移す同169付近のreadback。型推論/関数pointer互換性とmodule privateのprobe、golden/既存回帰・標準ゲートは未実行としてplanのUNVERIFIED marker1個と同CI root/buffer-apply-plan-handoff.jsonに対応付けた。人への質問禁止に沿って既存の目標/制約から判断し、実装を成功したとは数えない。
 - 変更はplan文書と進捗docだけ。M4/M5やI/O全到達の証明はこの案の範囲外で、残64を減らしていない。実行中clone/source/runtime/固定Bigは不変で同CIを追跡し、最終latest-commit全ゲートを別に保持。全goal active/PARTIAL、新規人待ちなし。
+
+
+### readonly履歴群を同CIで継続確認
+
+- 前turnの計画b5d98e6は実装済みへ数えず、作業指示/progressを再読して同2973955/2973956を継続追跡した。readonly Ex history206、file history140、clock observer14、Ex time history176が全件通過し、現在normal edits184を実行中。元full-state/undo counter/独立保存byte等の契約を保持した結果で、全CI終了は未確定。
+- 本turnはverified wait。観測timeoutを終了と扱わず同OS handleを再確認し、source/helper/runtimeの変更・build・CI再起動0を維持した。1184fileを全SHA/modeで再照合しerrors=[]、clone clean（midpoint-check-readonly-history.json）。文書HEADb5d98e6はcode基点898a3eeとの差がplan/checklist/progressの3docだけで、最終latest commitの全ゲートを別に保持する。
+- 証跡は同CI root/turn-checkpoint-readonly-time.json、原ログとstatus/各freeze/中間監査。Rootは進捗docだけ更新、残64・全goal active/PARTIAL、M3親/M4-M5/性能/fuzzの完了や新規人待ちは追加していない。
+
+
+### readonly通常編集の184状態と72実PTYを同CIで確認
+
+- 前turnに続くverified wait。作業指示とprogressを再読し、同2973955/2973956のOS liveと増加する比較ログを追跡した。readonly通常編集184件の全状態/undo counter/保存byteが一致し、後続72 Main/Native PTYも警告中・post・ACK後のcursor/元の行投影、saved/source/exit/全termios契約が一致した。24行全frameへ拡大解釈しない。
+- 現在readonly Ex lines148を比較中。開始後1時間超でも同handleが稼働し、観測timeoutや単なる経過時間を終了扱いにしなかった。製品/helper/observer/runtime編集・追加build・CI再起動0、Rootは進捗docだけ更新した。
+- 証跡は同CI root/turn-checkpoint-readonly-normal.jsonとci.log、clone target/readonly-normal-edits-pty.json。全CI終了値と最終integrityはまだ未確定、最終latest-commitゲート/M3親/M4-M5/性能/fuzzを完了扱いにせず、全goal active/PARTIAL・残64、新規人待ちなし。
+
+
+### Ex行操作148/48PTYとread-filter102/24PTYが同CIで一致
+
+- 前turnに続くverified wait。作業指示/progressを読み直し、同2973955/2973956のOS liveと増加ログを追跡した。readonly Ex lines148の元全状態/undo counter/保存byteと後続48 Main/Native実PTYが一致。read/filterも元102全状態と24実PTYが一致し、現在pty-global-read-report.pyへ進行。
+- 元case/field/deadlineを変更せず、PTYの元normalized_rows/cursor/保存元/終了/全termios比較を保持している。これを24行全frame比較へ拡大解釈せず、全CI終了・最終integrity/最終latest commitゲートは未確定として残す。製品/helper/observer/runtimeの変更・追加build・CI再起動0、Rootはprogressだけ更新した。
+- 証跡は同CI root/turn-checkpoint-readonly-lines-filter.jsonと原ci.log、clone targetの各PTY JSON。全goal active/PARTIAL・残64、M3親/M4-M5/性能/fuzzの完了や新規人待ちは追加していない。
+
+
+### 報告・ページングとMore SIGINTを同CIで確認
+
+- 前turnに続くverified wait。作業指示/progressを再読し、同2973955/2973956のOS liveと比較ログを追跡。global read報告15、nomore出力、More移動8、反復read18、global readページング34、More SIGINT28の元Main/Native比較が通過した。各scriptの元cursor/画面・後続入力/独立保存/元byte/exit/端末復元等の契約と期限を保持し、すべてを24行全frameへ拡大解釈しない。
+- 現在pty-interactive-sigint.pyを実行中。比較が継続していることを同OS handleで確認し、観測timeoutや時間経過によるCI再起動0、製品/helper/observer/runtimeの変更・追加build0を維持した。全CI終了と最終integrity、最終latest commitのゲートはまだ未確定。
+- 証跡は同CI root/turn-checkpoint-paging-sigint.json・ci.logとclone targetの原各JSON。Rootはprogressだけ更新、全goal active/PARTIAL・残64。M3親/M4-M5/性能/fuzzの完了や新規人待ちは追加していない。
+
+
+### 全CIのInsert Escape preview停止を診断・修正中
+
+- 前turnは同CIのlive追跡によるverified wait。今回は同2973955/2973956を確認し、Interactive SIGINT20/Generated22/Normal interrupt hints40を通過後、元pty-insert-escape-preview.py:37の復帰footerでterminal1となった。source/runtime/helper最終integrity_errors=[]、owner/helperとPTY childのOS終了を確認してから編集を開始した。原CI/log/freezeを保持し、Native/Mainの未完了26を成功へ数えない。
+- 診断コピーは全case/入力/期限/.25pump/独立保存/TTY assertを保ちcontextだけ追加。初回zero-TrueのRootでbody Zabcと保存ZZabcは正しい一方、復帰x直後のfooterが空、次の通常Zで-- INSERT --へ戻ることを再現。Coreのpreview解除はKey/TerminalKey/Input等だけで、端末完成の経路が漏れていた。
+- 固定Bigと凍結observerで元26fixtureの全期待/画面/保存/TTYをNative-only二重実行し全成功、native-baseline26.jsonへ保存（Root成功の証拠とはしない）。新unitはTerminalInputのmapped/unmappedを追加して旧codeでflag解除だけred。最初のmapped準備はAlt(x)と実Exの正規化248を取り違えたためmissとして旧logを保持し、同じ2case/全assertのまま実key identityへ修正した。
+- TerminalInputだけを解除する3行の初案はunit/全8gate2275を通過したが、元実PTYの初回失敗は残ったため採用せず、attempt1に原失敗/全source/実9runtimeのfreezeを保存。InputReader.key→InputState.pop_event_nativeの保持Escape経路はReparseTerminalSpanを送ると確認し、その経路のunitを追加してbody/mode正常・preview残存だけのredを観測した。
+- 現案はconsume_key冒頭でinsert_escape_preview=falseを行う1行。未消費Pending fragmentは解除せず、運搬eventの種類に依存せず実キー消費時に復帰する。mapping_wait_previewは変更しない。8escape+17terminalmappingは成功。変更した入力unitの期待/ケースを減らさず、元26/arrow12/raw17/partial8/received12（75PTY）の全field/保存/TTYをこれから同じNativeと比較する。
+- 証跡/tmp/rust-vim-insert-preview-898a3eeにbrief/予測/原source/diagnostic/red/Native26/attempt1/実runtime/source/helper freeze・handoffを保持。全8gate/2276想定と実行物再buildを同3107881で実行中で、比較live中のcode/helper/runtime編集・buildは禁止する。製品変更はCore入力1行、既存26assert/期限/CIの各行は変更0。全goal active/PARTIAL・残64、新規人待ち/known difference追加なし。
+
+
+### Insert Escape復帰をキー消費の共通入口で修正・受入
+
+- 最終製品差分はCore input.rsのconsume_keyにinsert_escape_preview=falseを加えた1行だけ。TerminalInput eventだけの初案は撤回し元lib.rsへ完全復元。保持fragmentをreaderがReparseTerminalSpanへ変える実経路をそのまま使い、未消費Pending状態を維持して論理キー消費でだけInsert表示/仮cursorを復帰する。mapping_wait_previewと待機期限・モード/本文/undoは変更していない。
+- 追加unitはlegacy completed raw入力のmapped/unmappedと、Pending→完了解析spanの2件。後者は修正前にbody Zabc/mode Insertが正しくpreviewだけ残るredを確認し、最終8escape+17terminalmappingが成功。最初の単体mapping identity誤認とTerminalInput-only案の原失敗/原runtime/source、全8gate2275はattempt1等に保持し、最終証拠へ混ぜていない。
+- 最終全8gate/2276Rust/失敗0ignore0が成功し、debug全examples/CLIとreleaseCLIを再build。実8runtimeと端末アプリdriverを含む9実行物、全source/helperを比較前に凍結。元preview12＋same-packet14の26 full phase画面/cursor/保存/source/exit/TTYが一致し、固定Native-only事前採取26の全比較fieldも不変。近接arrow12/raw17/partial8/received12は元の全frame・部分/最終frame・save/TTY等の各契約で成功し計75。全75を同一のphase数/全24行仕様へ拡大解釈しない。
+- 同3144483/child群は全terminal0/OS終了、比較後integrity_errors=[]。最終監査6143/errors=[]で全source原byte/mode・9runtime実体/copy・原CI source/runtime・固定Big実体/copy・helperと原Native26/全field・追加2unit/元test保持・Git guardを照合。既存26script/全入力/assert/期限とCI行は変更0、新規ignore/known difference/未実行marker0（既存Buffer.apply計画のmarkerは別件として保持）。
+- 受入の変更はCore入力1行、既存escape testへの2件追加、進捗docの3file。証跡/tmp/rust-vim-insert-preview-898a3eeのaudit/review/handoffと各原red/予測/gates/比較/Native26/freezeを保持し、次は最新commitのclean cloneで無変更全CIを実行する。全goal active/PARTIAL・残64、M3親/M4-M5/全CI/最終性能/fuzzの成功は未主張、新規人待ちなし。

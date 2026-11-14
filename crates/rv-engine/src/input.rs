@@ -540,6 +540,7 @@ impl Editor {
         self.consume_key(key)
     }
     pub(super) fn consume_key(&mut self, key: Key) -> Vec<Effect> {
+        self.insert_escape_preview = false;
         let received_key = key;
         if self.command_line.is_none() && key != Key::Char('\x0c') {
             self.command_completion_output = None;
