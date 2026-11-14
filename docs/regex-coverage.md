@@ -50,4 +50,4 @@
 
 `differential-native-utf8-substitute.py`は2,890件の保存byte/cursor/undo-redo、同-filename.pyは6,120件の文字列置換byte/error、同-states.pyは566件のu32本文/全register/mark/履歴/file options/実保存byte、pty-native-utf8-regex.pyは36件の実端末保存/undo-redo/端末復元を比較します。参照は従来の固定Vim8.2.3995（patch1-3995）です。追加patchを含むシステムVimは矩形末尾markや非線形で異なるため、固定版の代替に数えません。
 
-この範囲は完全な原UTF8文字単位の評価と捕捉変換です。単独の不正byteをnoshelltemp pipeから取り込んだ捕捉には追加8差、Visual小文字化のASCII先頭書換えには追加4差が残ります。既存の部分捕捉/Native不安定境界等とともに必須残件として扱い、既知の差異や対応一致へ移しません。M3全体の完了ではありません。
+この範囲は完全な原UTF8文字単位の評価と捕捉変換です。ここで発見した単独不正byteの捕捉8差とVisual小文字化のASCII先頭書換え4差は、後続の3615856で修正しました。基点5e96605の実行物でも、既存の`differential-native-case.py capture` 1,206件と`visual` 1,356件の保存byte/cursor、`differential-native-case-states.py` 120件の本文/register/mark/履歴/file options/保存byte、`pty-native-case.py` 48件の保存/undo-redo/終了/端末復元が固定Big Vim 8.2.3995と一致しました。証跡は`/tmp/rust-vim-m3-case-audit-5e96605`です。比較前後の全source 1,072件・実行物2本・helper2本・固定NativeのSHA/modeは不変で、全4群がexit0、比較processも終了しています。これはこの2件の残件記載を訂正するものであり、部分捕捉/Native UB10等を解消済みへ変更せず、M3全体の完了とも扱いません。

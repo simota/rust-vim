@@ -2,6 +2,8 @@
 
 ## 現在
 
+M3対応表の単独不正byte捕捉8差/Visual小文字化4差は3615856で修正済みだったため、現行5e96605で既存4群を再検証し古い残件記載を訂正。capture1206/visual1356/全状態120/実PTY48が固定Big Nativeと一致し、全4群exit0・監査1077点errors=[]・監督3574583のOS消滅を確認した。製品source変更0、残63は維持。前受入の標準8gate/2290Rustは保持するが今回は再実行していない。Native UB10/元全CI state欠落原因は未解決、M3-M5/最終clone CI/性能/fuzz・全goal active/PARTIAL。新規人待ち/見直し依頼なし。次は最新受入commitの隔離チェックアウトで元scripts/ci.shを実行する。証跡/tmp/rust-vim-m3-case-audit-5e96605。
+
 Native観測JSONの欠落・破損時に、終了コード/argv/生stdout/stderr/contextと一時fixture全体を一意な証跡directoryへ保存し、元例外で失敗するhelperを追加。合成3件のred→greenとCI接続、元96caseのAST同一性（新importと読込呼出しだけを戻して照合）、標準8gate/2290Rust・失敗0/ignore0、固定Big Native/Rootの元shell-redirection96全比較が成功した。旧case76のstate未生成は今回も再現せず、原因はUNVERIFIED/元全CIは未達のまま。チェック完了印追加なし、残63/全goal active/PARTIAL・新規人待ちなし。Core集約96847adと起動割込表示ed2bdfeは受入済み。次はM3の対応表と未完了条件を照合し、Native観測失敗は次の全CIで証跡を採取する。証跡/tmp/rust-vim-native-state-evidence-96847ad。
 
 Insert Escape preview復帰の実障害を修正・検証済み（修正前製品基点898a3ee、文書HEADb5d98e6）。保持Escapeの完了はReparseTerminalSpanを通るため、Core consume_keyで実キー消費時にinsert_escape_previewを解除する1行へ修正し、mapping preview/未消費fragmentの挙動を保持。元26 full phase画面/cursor/保存元/独立保存/終了/TTYが固定Nativeに一致し、arrow12/raw17/partial8/received12の近接回帰を含む75PTY全成功。追加2unitのred→green、8gate/2276Rust（失敗0ignore0）・実9runtime再buildと最終監査6143/errors=[]を確認。旧全CIはterminal1/integrity0で保存し最新全CIは未達。Buffer.apply計画は別件未実装、残64/全goal active/PARTIAL、新規人待ちなし。証跡/tmp/rust-vim-insert-preview-898a3ee。
@@ -8236,3 +8238,8 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - helper importと読込呼出しだけを元へ戻すと、元比較scriptのAST全体が完全一致する。元96case/順序/Native argv/10秒期限/正規化/全assertを維持し、pure regressionをCIへ接続。標準8gate/2290Rust・失敗0/ignore0が成功。次に元96を実Native/Rootで1回通す。原因はUNVERIFIED、M3/全CI/全goalの完了印は付けず残63を維持。証跡/tmp/rust-vim-native-state-evidence-96847ad。
 
 - 証跡保存helperの元96 Native/Root全比較は10.013秒/exit0で完了し、旧index76も元temporary=False/quoted_fish=True/redirect >%s 2>&1/read条件を確認。終了監査1076点のsource/runtime/helper/固定Native原SHA/modeが全一致し、監督3571200はterminal0/OS消滅。元state欠落の原因は再現しておらず未確定で、全CIの失敗を成功へ読み替えない。追加3PythonとCI1行は恒久回帰、製品Rust変更0。原失敗/旧診断96と新テストred/green・元scriptのASTを保持した。
+
+### M3対応表の古い捕捉・Visual残件記載の訂正
+
+- M3対応表の単独不正byte捕捉8差/Visual小文字化4差は3615856で修正済みだったため、現行5e96605で既存4群を再検証し古い残件記載を訂正。capture1206/visual1356/全状態120/実PTY48が固定Big Nativeと一致し、全4群exit0・監査1077点errors=[]・監督3574583のOS消滅を確認した。製品source変更0、残63は維持。前受入の標準8gate/2290Rustは保持するが今回は再実行していない。Native UB10/元全CI state欠落原因は未解決、M3-M5/最終clone CI/性能/fuzz・全goal active/PARTIAL。新規人待ち/見直し依頼なし。次は最新受入commitの隔離チェックアウトで元scripts/ci.shを実行する。証跡/tmp/rust-vim-m3-case-audit-5e96605。
+- 設計/未完了項目と後続記録を照合し、regex-coverage末尾の8差/4差がprogress3799節の修正・受入3615856と矛盾していたと確認。現在の元1206/1356/120/48を削減せず実行し、192.225/66.078/206.245/26.031秒で全成功。比較中はsource/実行物/helperを編集せず、全群終了とSHA/mode一致の後にこの文書2件だけを更新した。Nativeのheap-buffer-overflowを検出した10条件は別件として維持し、未定義メモリ内容を模倣する修正、許可差の追加、M3親の完了は行わない。
