@@ -2,7 +2,7 @@
 
 ## 現在
 
-全CI後続の成功報告比較2本を修正中（実装前HEADfda7292）。元named-codec1008は790失敗→0、元filename診断90は12失敗→0。元Native全1098の状態/保存byteは不変、Root状態も宣言したfixture名の相対/絶対表記以外は保持し、通常成功790+12の報告全文が一致する。5つの既存codec保護方針/元case/field/期限/独立保存/sourceを維持、製品Rust変更0。既存readonly109/52と標準3gate/2274Rustが成功（失敗0/ignore0）、worker2905656はOS終了済み。最終監査10093/errors=[]で原1098・full成功報告802・全source/runtime/helper/固定Big/Git guardを照合した。最新全CIは後続2原scriptの失敗を実測後に意図的SIGINTでterminal130・integrity_errors=[]、全成功とはしない。全goal active/PARTIAL・残67、新規人待ちなし。証跡/tmp/rust-vim-named-report-fda7292。
+後続のfile報告比較2本を修正中（基点c5a2949）。元missing-file48は16失敗→0、元binary構文50は24失敗→0。Nativeの元state・error/保存byteとRootの元全fieldは既知temp親だけを正規化して不変、通常報告16+24を全文照合した。既存shell-codec1520は同じ凍結実行物/未変更scriptで成功。比較case/field/期限と元byte保護を維持、製品Rust変更0。readonly109/52と標準3gate/2274Rustが成功（失敗0/ignore0）、worker2966352はOS終了済み。最終監査3855/errors=[]で元98状態/byte・全source原byte-mode/実使用clone runtime113/helper/固定Big/Git guardを照合した。最新全CIは後続48/50の実失敗を確認して意図的中断130、OS終了/最終integrity_errors=[]を確認済み。全CI成功は未主張、全goal active/PARTIAL・残67、新規人待ちなし。証跡/tmp/rust-vim-load-report-c5a2949。
 
 直近の受入済み基点：ファイルopen失敗・read診断/Enter待ちと回復探索を実装・受入検証済み（実装前HEADb297a65）。11対象×3設定×3commandの原99状態と99実PTYが固定Big Nativeに全field一致し、親列挙不可時の別root回復探索/破損拒否と厳格load API契約も検証。最新標準8gate/2267Rust・失敗0/ignore0と実8runtime全build成功。全14回帰群2365731は全exit0/OS消滅、既存413状態636端末と新99を含む512状態/735端末（718画面対+実childTTY/save17）、保護24/marker7/query1122/追加9が成功。pre-CI監査44014、CI1call/comment2差分後の監査44020がerrors=[]で、全non-doc source/runtime/固定Native/helper27/4378fixture原byte/mode・新99原Native/全field/独立保存/TTYとGit guardを照合した。全比較process終了済み、新99PTYをCIへ接続。起動argument/一般W10の入力由来・signal/resizeとM3親/M4-M5/最新clone全CI/性能/fuzzは未達、全goal active/PARTIAL、新規人待ちなし。次は固定Bigで既存置換件数112の原28差を再確認する。証跡/tmp/rust-vim-open-failure-b297a65。
 
@@ -8050,3 +8050,22 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - T1範囲は比較script2本と進捗docの3file、製品変更0。証跡/tmp/rust-vim-named-report-fda7292にbrief/handoff/元red/capture/projection診断/green/原状態保持/全source原byte-mode/helper freeze参照を保存する。M3親/M4-M5/全CI/性能/fuzzと全goalは引き続き未達、新規人待ち/既知差異追加なし。
 
 - 受入対象3fileは比較script2本を実行で検証、進捗docは上の実測・原診断とreadback照合。原case/field/期限/保護を維持し、追加ignore/known difference/未実行markerは0。旧成功literalはscriptsのPython全体を検索して残存0を確認した。T1の実装/検証は完了、全goalのM3親/M4-M5/全CI/性能/fuzzは未達のまま、次は最新commit cloneで無変更全CIを実行する。
+
+
+### 最新c5a2949のcloneで全CI再実行
+
+- 比較script2本と進捗docをc5a2949e3008b2ffb9a336255cbbc252c82ccc49としてcommitし、Root clean/Git guard不変を確認。HEADを別の一時local cloneへ展開し、全1065sourceの原byte/modeと固定Big実体/保存copy、cleanを開始前に保存して、worker2912572で無変更scripts/ci.shを実行開始した。同OS processのliveを確認済み。
+- 既存の透過Cargo wrapperはworkspace test成功後・最初のPython比較前に全debug実行物を凍結する。offline/clone専用target/PYTHONDONTWRITEBYTECODE=1と固定Bigを明示し、比較がliveの間はsource/helper/observer/runtimeを編集・再buildしない。Rootは起動後の進捗doc以外変更0。
+- fda7292の原named1008red790/filename90red12・全CI意図的中断130の理由/ログ/子cleanup/最終integrity0と、それ以前3回のCI原失敗は保持する。最新clone全CIの終了値/最終整合性は未確定、同PIDをterminalまで追跡する。全goal active/PARTIAL・残67、M3親/M4-M5/全CI/性能/fuzzの完了は未主張。
+
+
+### missing-fileとbinary構文の成功報告を正しく観測
+
+- 前turnはc5a2949で原named1008/filename90を修正したprogress。今回は同2912572/2912573のOS liveを確認し、2274Rust/失敗0ignore0、Python契約・smoke/load/saveを通過してExへ進んだ。開始後のsource1065/runtime113/helper4/固定Big実体と保存copyの1184file照合はerrors=[]、clone clean。
+- bool(message)とNative errmsgの残りを検索し、元missing-file48・binary構文50・shell-codec1520を無変更で同cloneから追加実行した。前2本は16/24失敗、shell1520は全成功。missingの記録された本文/設定/nameとbinaryの本文/bin/独立保存byteは失敗40でも一致。原JSON/予測を保存し、後続2本が実際に失敗する現CIは意図的SIGINTで中断した（timeoutではない）。同Ex owner2955320へだけ送信し、元finallyによる子のkill/reapと同supervisorのterminal130/integrity_errors=[]、OS終了を確認。Ex途中を完了件数に数えない。
+- missingはNew16をerrorと誤分類していた。Nativeの報告をunsilent/redirで採取し、原48のNative全fieldとRoot全fieldが既知temp親以外不変と照合。quoted absentを既知絶対名へ写した全文と、読込失敗32のE484全文を照合し、元option/body/bin/name/base原byte/absent未作成のassertを保持した。
+- binaryはread成功24をerrorと誤分類。初回NativeはEx editで絶対名を読み、Rootは起動file引数をCWD相対へ表示するため、bare read8の表示名だけが異なった。NativeにもRootと同じ絶対file起動引数を渡すと元50のNative error/text/bin/保存byte・Root全fieldは不変のまま24報告が全文一致した。readのredirは元silent!だけで報告を採取でき、unsilentを加えるとE474の診断に修飾子が混ざるため採用しない。初期投影miss・temp親を相対registerから誤認した監査・E474差の原結果を別保存し、正しく既知first-file commandから親を取得する照合で全98の原参照保持を確認した。
+- binaryの非空messageはNative成功報告と全文一致した場合だけerrorから区別する。従来成功時のNoneを許していたbar/shell等へ永続messageの新要求は追加しない。元50のケース/コマンド・本文/bin・2回目の独立保存byte・診断の有無を保持し、対象を縮小していない。binaryの元契約は保存先byteであり、未採取のcurrent後byteを実測したとはしない。
+- greenはmissing48/失敗0、binary50/失敗0。T1の範囲は比較script2本と進捗docの3file、製品変更0。証跡/tmp/rust-vim-load-report-c5a2949に全source原byte/mode、freeze済みclone実行物/Nativeの参照、helper/予測/元red/capture/診断/greenを保存。readonly109/52と標準3gate/2274Rustが成功（失敗0/ignore0）、worker2966352はOS終了済み。最終監査3855/errors=[]で元98状態/byte・全source原byte-mode/実使用clone runtime113/helper/固定Big/Git guardを照合した。全goal active/PARTIAL・残67、新たな人待ち/既知差異追加なし。
+
+- T1の3変更fileは実行と文書readbackで検証し、原ケース/フィールド/期限/保存保護を維持。追加ignore/known difference/未実行markerは0、製品Rust差分0。監査3855/errors=[]、標準2274/0fail/0ignore・fmt/Clippy成功。最新commitのclean cloneで無変更全CIを実行し、全goalとM3親/M4-M5/性能/fuzzは未完了のまま継続する。

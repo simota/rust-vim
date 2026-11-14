@@ -13,8 +13,10 @@ for c in cases
  edit! base
  call cursor(1,1)
  let v:errmsg=''
- silent! execute c[1].' ++enc='.c[0].' ++'.(c[2] ? 'bin' : 'nobin').' absent'
- call add(rows,{'input':c,'error':v:errmsg,'fenc':&fenc,'ff':&ff,'bom':&bomb,'binary':&bin,'eol':&eol,'name':expand('%:t'),'points':map(getline(1,'$'),'str2list(v:val,1)')})
+ redir => output
+ silent! execute 'unsilent '.c[1].' ++enc='.c[0].' ++'.(c[2] ? 'bin' : 'nobin').' absent'
+ redir END
+ call add(rows,{'input':c,'output':output,'error':v:errmsg,'fenc':&fenc,'ff':&ff,'bom':&bomb,'binary':&bin,'eol':&eol,'name':expand('%:t'),'points':map(getline(1,'$'),'str2list(v:val,1)')})
 endfor
 call writefile([json_encode(rows)],'result')
 qa!
@@ -26,7 +28,14 @@ qa!
   for n,line in enumerate(ref['points']):
    if n:points.append(10)
    points.extend(line)
-  expected={'ff':ref['ff'],'fenc':ref['fenc'],'eol':ref['eol'],'bomb':ref['bom']};matched=actual['text']==points and actual['file_options']==expected and actual['options']['bin']['local']==ref['binary'] and bool(actual['message'])==bool(ref['error']) and Path(actual['registers']['%'][0]).name==ref['name'] and base.read_bytes()==initial and not absent.exists();row={'native':ref,'rust':actual,'matched':matched};rows.append(row)
+  if ref['error']:
+   assert ref['error'].endswith('file absent')
+   expected_message=ref['error'][:-len('absent')]+str(absent)
+  else:
+   report=ref['output'].splitlines()[-1]
+   assert report.startswith('"absent"')
+   expected_message='"'+str(absent)+'"'+report[len('"absent"'):]
+  expected={'ff':ref['ff'],'fenc':ref['fenc'],'eol':ref['eol'],'bomb':ref['bom']};matched=actual['text']==points and actual['file_options']==expected and actual['options']['bin']['local']==ref['binary'] and actual['message']==expected_message and Path(actual['registers']['%'][0]).name==ref['name'] and base.read_bytes()==initial and not absent.exists();row={'native':ref,'rust':actual,'matched':matched};rows.append(row)
   if not matched:failures.append(row)
 Path('/tmp/rust-vim-unavailable-codec-missing.json').write_text(json.dumps({'observed':len(rows),'reference':str(vim.resolve()),'sha256':hashlib.sha256(vim.read_bytes()).hexdigest(),'observations':rows,'failures':failures},ensure_ascii=False))
 print('Missing encoding file requests',len(rows),'failures',len(failures),flush=True)
