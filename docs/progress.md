@@ -2,6 +2,8 @@
 
 ## 現在
 
+最新修正commit `8dff288e5eea4b7ef95e7f1bf7c7f1fee1842e85` のclean cloneで無変更全CIを開始。証跡 `/tmp/rust-vim-clean-ci-8dff288`、supervisor PID3148143/child3148144、source1066件と固定Big Nativeを事前保存。Rust2276/失敗0/ignore0とsmoke/load/saveが成功し、開始約14分で元Ex157条件が通過し、同監督/CI PIDの生存と確認付き置換への移行を確認（latest-poll.json、ex-milestone.log）。全CI成功は未主張。比較完了まで製品/helperの編集・再buildを行わず、同PID/statusを追跡する。Git config/hooksはbaseline不変・作業開始時clean。
+
 Insert Escape preview復帰の実障害を修正・検証済み（修正前製品基点898a3ee、文書HEADb5d98e6）。保持Escapeの完了はReparseTerminalSpanを通るため、Core consume_keyで実キー消費時にinsert_escape_previewを解除する1行へ修正し、mapping preview/未消費fragmentの挙動を保持。元26 full phase画面/cursor/保存元/独立保存/終了/TTYが固定Nativeに一致し、arrow12/raw17/partial8/received12の近接回帰を含む75PTY全成功。追加2unitのred→green、8gate/2276Rust（失敗0ignore0）・実9runtime再buildと最終監査6143/errors=[]を確認。旧全CIはterminal1/integrity0で保存し最新全CIは未達。Buffer.apply計画は別件未実装、残64/全goal active/PARTIAL、新規人待ちなし。証跡/tmp/rust-vim-insert-preview-898a3ee。
 
 直近の受入済み基点：ファイルopen失敗・read診断/Enter待ちと回復探索を実装・受入検証済み（実装前HEADb297a65）。11対象×3設定×3commandの原99状態と99実PTYが固定Big Nativeに全field一致し、親列挙不可時の別root回復探索/破損拒否と厳格load API契約も検証。最新標準8gate/2267Rust・失敗0/ignore0と実8runtime全build成功。全14回帰群2365731は全exit0/OS消滅、既存413状態636端末と新99を含む512状態/735端末（718画面対+実childTTY/save17）、保護24/marker7/query1122/追加9が成功。pre-CI監査44014、CI1call/comment2差分後の監査44020がerrors=[]で、全non-doc source/runtime/固定Native/helper27/4378fixture原byte/mode・新99原Native/全field/独立保存/TTYとGit guardを照合した。全比較process終了済み、新99PTYをCIへ接続。起動argument/一般W10の入力由来・signal/resizeとM3親/M4-M5/最新clone全CI/性能/fuzzは未達、全goal active/PARTIAL、新規人待ちなし。次は固定Bigで既存置換件数112の原28差を再確認する。証跡/tmp/rust-vim-open-failure-b297a65。
@@ -8149,3 +8151,20 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - 最終全8gate/2276Rust/失敗0ignore0が成功し、debug全examples/CLIとreleaseCLIを再build。実8runtimeと端末アプリdriverを含む9実行物、全source/helperを比較前に凍結。元preview12＋same-packet14の26 full phase画面/cursor/保存/source/exit/TTYが一致し、固定Native-only事前採取26の全比較fieldも不変。近接arrow12/raw17/partial8/received12は元の全frame・部分/最終frame・save/TTY等の各契約で成功し計75。全75を同一のphase数/全24行仕様へ拡大解釈しない。
 - 同3144483/child群は全terminal0/OS終了、比較後integrity_errors=[]。最終監査6143/errors=[]で全source原byte/mode・9runtime実体/copy・原CI source/runtime・固定Big実体/copy・helperと原Native26/全field・追加2unit/元test保持・Git guardを照合。既存26script/全入力/assert/期限とCI行は変更0、新規ignore/known difference/未実行marker0（既存Buffer.apply計画のmarkerは別件として保持）。
 - 受入の変更はCore入力1行、既存escape testへの2件追加、進捗docの3file。証跡/tmp/rust-vim-insert-preview-898a3eeのaudit/review/handoffと各原red/予測/gates/比較/Native26/freezeを保持し、次は最新commitのclean cloneで無変更全CIを実行する。全goal active/PARTIAL・残64、M3親/M4-M5/全CI/最終性能/fuzzの成功は未主張、新規人待ちなし。
+
+### 最新clean clone全CIの追跡と容量確保
+
+- 同supervisor3148143/child3148144のOS生存を再確認し、fmt/clippy後のRust全testを継続中。終了判定・成功判定は未実施。比較前後の凍結規約を維持し、製品/helperや元CI commandを変更していない。
+- 空き12GBに対し、旧6CIがterminalかつ両PID消滅済みであることと、protected source/runtime manifestに含まれないことを確認し、各target/debug/incrementalだけを整理。計16,543,964,692byteの再生成可能cacheを削除し空き約27GBへ。原失敗ログ/source/runtime/copyは保持。詳細は同証跡cache-cleanup.jsonとcache-cleanup-protection-check.json（source SHA/mode、runtime存在/mode/size確認、runtimeの新規全hash監査ではない）へ保存。
+- Buffer.apply計画の読み取り再確認では、undo再生と準備済み行操作のraw2呼出が履歴記録を避ける既存意味を持つことを確認。実装/compile probe未実行のまま。Editor.handleは同期signature/外部clock注入/ExHandler委譲を確認した範囲であり、完全到達監査は未完了。追加のチェック完了印・人待ち・製品差分なし。
+
+- 続報：最新cloneのRust全testは2276件成功/失敗0/ignore0で終了し、runtime113件の事前保存後にPython差分/PTYへ移行。保護確認8134項目/errors=[]。同PIDが実在しpty-ex.py実行中まで確認した。全CI成功は依然未主張。
+
+- 最新clone開始約9分の中間照合：source1066/runtime113の実体と保存copyを全SHA/mode照合、固定Big実体/copy・helperも不変でerrors=[]（midpoint-integrity.json）。同supervisor/childがOS上に存在し、smoke/load/save成功後のpty-ex.pyを継続中。観測期限を延長せず再起動も行っていない。次の全hash再照合は長時間経過時またはterminal時に行い、通常の追跡では同PID/statusとログの進行を確認する。全goal active/PARTIAL・未完了64を維持。
+
+- 最新CIのEx元157条件が成功：118基本/省略/save-chain/filename/失敗、codec保存4＋設計上Latin1拒否1、overlong codec保存6＋readonly保護1、overlong置換7、Normal6/回数Normal3/global9/rawVisual2。Latin1拒否とreadonly保護を通常の全Native一致保存へ混同しない。set-eの後続pty-substitute-confirm.pyへ移行し、同supervisor/childのOS生存を確認した。元入力/assert/期限は不変、再起動なし。
+
+### Buffer.apply計画の読み取り事前審査
+
+- docs/buffer-apply-plan.preflight.htmlを追加。元計画SHA17cd2dff7798300e0b9622d35211e3ece946ee8923ad04ad14ced9ee1ce860edは不変で、11図表/非該当7視点と5規則、視点間11継ぎ目を検討。読み取り上の設計欠陥は見つからず。既存計画38行の型推論/可視性probe未実行は維持し、製品受入とは扱わない。HTMLは静的構造/出典/外部取得なしを検証し、両themeの描画は未確認と明記（inspected）。新規marker0、製品/helper変更0。実装後は計画とsnapshotを整理する。
+- 最新CIは同supervisor3148143/child3148144の生存を開始約20分で確認。確認付き置換145保存/質問到達/TTY、質問cursor、mapping/特殊キー/lexer/HomeEnd/raw/partial/ACK/文字/silentの元commandがset-eで成功しEx履歴へ移行。全CI成功・最新全goalの完了は未主張。Rootの文書変更だけをcommitし、比較cloneと実行物には触れない。証跡buffer-apply-preflight-handoff.jsonとci.log、既存midpoint/errors=[]を保持。
