@@ -2,7 +2,7 @@
 
 ## 現在
 
-M3端末コード名補完を実装・受入検証した（実装前55776d2、commit準備中）。固定84termcap名・現在の非空effective入力名・144bracketキー名を純粋候補へ接続し、キー名だけはNativeどおり常に大小文字を無視する。新4unitの実red→green、5群33unit、元16の11差→全一致と追加込み19実PTY、旧値36が全field/独立保存/TTY一致。最終標準8gate+準備2が全成功、2296Rust/failed0/ignored0。新source398fileの差分を監査し、I/O8経路167handle/内部syscall0・source1123/runtime6/Native2の最終差異0、全検証processは終了済み。補完/set/map/M3親は未達、残62・全goal active/PARTIAL。別2e26196全CIはnamed88を通過後readonly PTYの0.2秒観測でexit1、1139/39/5監査差異0、OS消滅。原8を同じ凍結binaryで一度単独実行すると全成功し、原因未確定のまま資料を保存した。全CIは再試行せずreadonly到達時刻を診断する。証跡/tmp/rust-vim-dynamic-termcode-55776d2と/tmp/rust-vim-readonly-pty-failure-2e26196。
+readonly PTYの観測開始点を修正・受入検証した（製品base31cee95）。同じ凍結2e26196実行物のfsyncへ600ms遅延を入れ、元0644/明示ro/force条件でCIと同じ空query応答の失敗を再現。queryは元どおり0.3秒後に送り、既存10秒waitでどちらかのreadonly応答を待つ対照は1.55秒後に正しいnoreadonlyを返して成功し、保存中入力の順序も確認した。元8条件は同じ旧binaryの遅延下と現在の実行物で全一致、全assert条件ASTと期待式/ケース/物理byte/TTYは不変。標準8gate+準備2が全成功、2296Rust/failed0/ignored0、監督3947408は終了/OS消滅。実6runtimeは31cee95受入時とSHA/mode同一。元CI自体の遅延源は未確定で全CI成功は未達、再試行しない。M3端末名補完31cee95は2296Rust/19+36PTY/I/O8経路167handleで受入済み。残62・全goal active/PARTIAL、新規人待ちなし。証跡/tmp/rust-vim-readonly-pty-failure-2e26196。
 
 M3対応表の単独不正byte捕捉8差/Visual小文字化4差は3615856で修正済みだったため、現行5e96605で既存4群を再検証し古い残件記載を訂正。capture1206/visual1356/全状態120/実PTY48が固定Big Nativeと一致し、全4群exit0・監査1077点errors=[]・監督3574583のOS消滅を確認した。製品source変更0、残63は維持。前受入の標準8gate/2290Rustは保持するが今回は再実行していない。Native UB10/元全CI state欠落原因は未解決、M3-M5/最終clone CI/性能/fuzz・全goal active/PARTIAL。新規人待ち/見直し依頼なし。次は最新受入commitの隔離チェックアウトで元scripts/ci.shを実行する。証跡/tmp/rust-vim-m3-case-audit-5e96605。
 
@@ -8380,3 +8380,14 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - Nativeの固定84termcap/current非空入力名/144bracket名を接続し、profile・明示空値・順序・scope・Bool prefix・cursor後尾を検証した。初期profile2を加えた18PTY/旧値36/I/O8が全成功した後、追加レビューでキー名だけ常時case-insensitiveという差を確認。新4番目のunitで実際に失敗させ、条件修正後に元5群33testが成功した。永久19PTYは元18のNative全7fieldと入力を変えず全一致、旧値36のNative全7fieldも不変で全一致した。
 - 最終標準監督3927394は全exit0・2296Rust/failed0/ignored0、最終検証監督3937539もname19/value36/handle8が全exit0・OS消滅。8経路167handleの内部syscall0/全物理byte/全exit0と、source1123/runtime6/Native2のSHA/mode不変を確認した。通常19package/source398fileのうち前受入397に対してEx2変更+新1だけで、395fileは同一。I/O横断監査を更新し、新しい端末名補完子項目だけを完了とした。全M3・補完親/set-map親と残62は維持する。
 - 2e26196の全CIはnamed-input88の原全assert/TTY復元を通過（凍結driver SHAも一致）した後、pty-file-readonlyの0644/明示ro/w! Rootで失敗。save後0.3秒とquery後0.2秒の裸pumpで、新query範囲rawが空のままreadonly期待assertに達した。監督3856635/child3856636はterminal1/OS消滅、1139source/39runtime/5helperのintegrity_errors=[]。元JSON/last rawとscriptを退避し、元8条件を同じ凍結binaryで一度単独実行すると全成功した。原fixtureはTemporaryDirectoryにより消失しているため完全保持したとはしない。元CIのread/fsync時刻は未採取であり、save待ちの遅延を仮説へ留め、再試行や期限変更で通過扱いにしない。
+
+- 端末名補完を31cee95でcommitし、前後のGit config/hooks14fileが既存baselineと一致することを確認した。証跡をtarget/verification/terminal-name-completion-55776d2.tar.gzへ保存し、SHA/commit sidecarを付けた。readonly原失敗は別資料として保持し、次は同じ凍結実行物へのI/O遅延対照で、観測開始点と保存中入力の処理順を切り分ける。
+
+
+### readonly PTYの遅延対照と観測開始点修正
+
+- 元8条件の単独成功後、凍結2e26196実行物のfsync entryを600ms遅らせる独立対照で元の0644/explicitro/force/write→queryを実行。query後0.2秒の元判定は同じ空応答で失敗した。保存中のquery送信を保ち、期待Boolに依存しない実応答waitだけを加えた対照は成功。queryは最初のfsync中に送られ、最後のfsync成功後に正しいnoreadonlyを受け取った。3回の実fsyncは各約0.607秒、query応答は1.550秒後だった。
+- 本体のtestは0.3秒後のquery送信を保ち、任意のreadonly/noreadonly応答を既存10秒waitで観測する。E45もquery応答後にwrite開始以降の全出力から判定し、全assert条件式はAST同一。観測blockだけを戻すとHEADの元scriptにbyte一致し、8入力・期待値・save/物理byte/exit/TTYを変更していない。元8の通常旧binary/遅延旧binary/現在binaryの全結果辞書が同一、CIで既に通過した元部分4行も不変だった。
+- 全遅延対照は所有するPTY process groupだけを停止/kill/waitし、subreaperで孤児childも回収した。旧実行物/固定Nativeは無変更、現在の実6runtimeも31cee95受入時と同じSHA/mode。標準監督3947408を開始し、原全CIはまだ成功扱いにしない。原CIのsyscall時刻がないため、原遅延源をfsync/負荷等へ断定しない。
+
+- 最終標準監督3947408はterminal0/OS消滅、元8gateと準備2commandが全成功し2296Rust/failed0/ignored0。実6runtimeのSHA/modeは31cee95のM3端末名/値補完19+36・I/O8経路受入時と同一で、製品Rust sourceも無変更。readonly元8の全条件・全assert・通常/同binary遅延対照の全結果辞書同一性を受入検証した。最新commitの全CI成功はまだ未達で、元2e26196の失敗を成功へ変更しない。
