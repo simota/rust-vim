@@ -202,7 +202,13 @@ fn direct_save_crashes_leave_a_complete_old_copy_in_a_durable_backup() {
                 let reached = receiver.recv_timeout(std::time::Duration::from_secs(5));
                 child.kill().unwrap();
                 assert!(!child.wait().unwrap().success());
-                reached.expect("save stage reached");
+                if let Err(error) = reached {
+                    let retained = directory.keep();
+                    panic!(
+                        "save stage reached: {error:?}; stage={stage}; read_only_directory={read_only_directory}; fixture={}",
+                        retained.display()
+                    );
+                }
             }
             let root = if read_only_directory {
                 &recovery

@@ -2,7 +2,7 @@
 
 ## 現在
 
-正規表現の初回compileによるcgroup I/Oを修正・受入検証済み（実装前HEAD5e57424）。固定fancy-regex0.20.0のdelegate pool容量を明示し、元配布62fileの変更は実処理1行・最低依存版・単体lockの3fileだけ。新Rust2test/独立子14条件のred→green、実traceのcgroup読込消失、標準8gate/2292Rust・上流765test・追加7構成を確認。固定Big8.2.3995の同一byte参照で元Native24群が全exit0、監督3674337は終了・OS消滅、監査1149点errors=[]。旧参照消失による失敗は受入せず保持し、復元後の確認480も全一致。全handle I/O監査・Native UB10・M3-M5・最新全CI/性能/fuzzは未達、残63/全goal active。新規人待ち・判断見直し依頼なし。次はこの修正をコミットし、隔離checkoutで元scripts/ci.sh全体を実行する。証跡/tmp/rust-vim-handle-io-plan-5e57424、保管target/verification/handle-io-5e57424.tar.gz。
+初回regex compileのcgroup I/O修正は444d24cで受入済み（2292Rust/標準8gate・上流765/追加7構成・固定Native24群/監査1149が成功）。同commitの隔離全CIはdirect_saveの段階通知待ち5秒がTimeoutとなりexit101、Native比較へ未到達。監督3709037/child3709038は終了・OS消滅、source1137/helper5/Native不変、runtime freezeは未到達。元3testの独立syscall追跡は全成功/3.36秒、fsync193回の最大約97msで元原因はUNVERIFIED。失敗時の段階/条件/fixture保存だけを追加し、別コピーの強制Timeout対照で元バイト・hardlink・backup保持を検証、元3testも成功した。診断変更の標準8gate/2292Rustも全成功、監督3733355は終了・OS消滅。期限・元22条件・検証を変えず、タイムアウトを修正済みとはしない。全handle I/O監査・Native UB10・M3-M5・最新全CI/性能/fuzzは未達、残63/全goal active、新規人待ちなし。証跡/tmp/rust-vim-direct-save-debug-444d24c、旧全CI/tmp/rust-vim-clean-ci-io-fix、修正受入archiveはtarget/verification/handle-io-5e57424.tar.gz。
 
 M3対応表の単独不正byte捕捉8差/Visual小文字化4差は3615856で修正済みだったため、現行5e96605で既存4群を再検証し古い残件記載を訂正。capture1206/visual1356/全状態120/実PTY48が固定Big Nativeと一致し、全4群exit0・監査1077点errors=[]・監督3574583のOS消滅を確認した。製品source変更0、残63は維持。前受入の標準8gate/2290Rustは保持するが今回は再実行していない。Native UB10/元全CI state欠落原因は未解決、M3-M5/最終clone CI/性能/fuzz・全goal active/PARTIAL。新規人待ち/見直し依頼なし。次は最新受入commitの隔離チェックアウトで元scripts/ci.shを実行する。証跡/tmp/rust-vim-m3-case-audit-5e96605。
 
@@ -8288,3 +8288,17 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - 最終8gateは2292Rust/failed0/ignored0、上流の原765test/failed0/ignored0と追加7feature/example/bench検査は既に全成功。元archive checksumから全62fileを再照合し、実code1行・manifestの最低regex-automata0.4.18・vendor lockの同package blockだけの変更を確認。Rootの解決版は全て不変、元test/Oniguruma資料は変更なし。新規2fileはlicenseを保持したpatch説明と原典/変更SHA記録である。
 - 補助44件診断では既存Native UB10の差集合が同じであることを再確認した。regexpengine=1も同じ不安定な末尾byte/E43と追加差16/19を持ち、代替の安全な正解にはならない。元probe/最終assertやRoot照合規則を変更せず、M3完了・許可差・解決済み扱いにしない。詳細はbyte44-backend-survey-analysis.jsonへ保存した。
 - 横断I/Oの親は未完了のまま、この修正で直接確認した子項目だけを完了とした。全goal active/PARTIAL・残63、人の確認待ちは追加しない。最新全CIは未実行であり、元全CIの意図的130中断も成功へ数えない。証跡を上記/tmpとGit管理外target/verificationのarchiveへ保持する。次の隔離CIは/tmp/rust-vim-clean-ci-io-fixに準備済みで、修正commitを固定してから実行する。
+
+### I/O修正commitの隔離全CI開始
+
+- 444d24c8f2ee55378fa16caa8427f9352b46952fをempty templateのlocal git init/fetch/detached checkoutで取得。remote/hooksなし、source1137の全byteとGit実行属性がRootと一致し、source snapshotとSHA/modeを保存した。Root Git config/hooksはcommit前後でbaseline不変。元上流3fileの空白指摘はarchiveと同一byteであり、原典/Onigurumaを変えず保持。自作差分の空白検査は成功した。
+- 監督3709037/CI child3709038を実OSでlive確認。元scripts/ci.shは無変更、固定Native/launcherのSHA/modeを監督中も検査し、Rust test完了後に実使用named runtimeを固定する。元全CIの成功はまだ主張しない。準備/実行/現在状態は/tmp/rust-vim-clean-ci-io-fixに保存し、比較sourceは同checkoutへ固定した。
+
+### 隔離全CIの保存stage待機Timeoutと失敗証跡の保持
+
+- 444d24cの元全CIはcargo test内のdirect_save_crashes_leave_a_complete_old_copy_in_a_durable_backupでstage通知待ちTimeout（従来5秒、test全体15.99秒）、exit101。Native群/実runtime固定へ未到達であり成功扱いにしない。監督3709037/child3709038のOS消滅を確認し、原log/source/helper/参照snapshotを保持。終了監査のruntime freeze未到達は、runtime変更を検出したという意味ではない。
+- 原実行物の3testを無編集・同じ5秒で、credentialを含まないcontrolled環境のstraceにより一度追跡した。全3成功/3.36秒、20停止childで各1通知、success2/recovery10はexit0、fsync193回の最大0.096914秒。元の停止は再現せず、I/O遅延・通知待ちの原因を推定で確定しない。traceのthread別出力は子のexec〜kill間の時刻で通知を対応付けた。
+- 元error-onlyのexpectを、同じ失敗を報告しつつTempDirを保持してstage/read_only_directory/fixtureを示す分岐へ置換した。5秒・child kill/wait・全22入力・旧byte/link/recovery assertは不変。別crateのコピーで受信結果だけをTimeoutにした補助対照では両実行とも意図どおり101、元はfixture消失、新版はBackupCreated/falseと元byte・hardlink・backupを保持。これは診断のred→greenであり元障害の解消やコーパスの代替ではない。
+- 診断追加後の元3testも成功（7.46秒）。標準8gateを監督3733355で開始し、参照PATHは消えた旧/tmpでなく固定targetの同一Vim/launcherへ指定した。先行全CIを再試行して成功とみなさず、元原因と全CIは未達のまま追跡する。詳細は/tmp/rust-vim-direct-save-debug-444d24c。
+
+- 診断変更の標準8gateは全exit0、2292Rust/failed0/ignored0。監督3733355のOS消滅、Root Git guard不変を確認し、全6製品runtimeが直前のNative24群受入時とSHA/mode同一であることを独立照合した。製品挙動や元コーパスは変更していないため同じNative群を重複実行しない。元CIのsource1137/helper5も不変で、timeoutを再現・修正したとはしない。受入と原失敗/trace/強制失敗対照をtarget/verification/direct-save-evidence-444d24c.tar.gzにも保持する。次は診断追加commitの元全CIを実行し、再び失敗する場合は保持した段階/fixtureから原因を特定する。
