@@ -164,6 +164,8 @@ impl Buffer {
 }
 ```
 
+内部のundo/redo再生と準備済み行操作も、具体的な`Transaction`を取る同じ`Buffer::apply`へ通します。検証kernelはCoreの非公開子module内に置き、兄弟moduleから直接呼べないprivate methodにします。既存の`UndoSave::Save/Continue/Reset`の意味は保持し、内部だけで生成できるopaqueトークン付きの`Unrecorded`を追加します。内部指定では通常の履歴準備と新規recordを省略し、本文/marks/原byte/版/通知の検証と公開は同じkernelが行います。トークンに公開constructorやDefaultは設けず、Bufferに一時的な記録停止flagを持たせません。公開enumへのvariant追加は既存3値だけの網羅matchに影響するため、全外部clientとのソース互換を意味しません。
+
 起動設定中の最初の物理行操作では、読込前に保存した行範囲と、読込後の物理編集を分けます。`prepare_line_undo`は0始まりの行内容・保存時line_count・版/Snapshot/headerを保持し、空headerを作ります。`new_end=Some`は固定の終端、`None`は保存時の末尾ならEOF、それ以外は物理編集後の行数差で終端を確定します。`apply_with_line_undo`は`UndoSave::Continue`のTransaction群を共有Ropeの作業bufferへ適用し、全編集と終端を検証してから、保存範囲だけをundo/redoへ結んで公開します。物理ChangeNoticeは加工せず返し、通常applyとundo replayは保持します。保存済みentryに先行byte編集がないことを要求し、古い予約や不正な後続編集でも本文・marks・版を変更しません。予約を破棄しても空headerは残します。I/Oとcodec・名前の取得はRoot/Engineの要求所有で扱い、Coreへ追加しません。
 
 `ByteText` は有効なUTF-8本文と、未復号の原バイトの位置を保持する値型です。原バイトは同じ符号位置のU+0080〜U+00FFを代理としてropeへ置き、位置集合でリテラルUnicodeと区別します。`as_str()` は代理文字を含む格納表現、`to_bytes()`/`into_bytes()` は元のバイト列を返します。切出し・連結・反復・置換も由来を保ち、暗黙にstrの操作へ落ちる `Deref<str>` は持ちません。`Buffer`/`Snapshot` はropeと共有した位置集合を保持し、逆Editに削除範囲の由来を含めるため、undo/redoも元のバイトを復元します。通常の `text()` はUTF-8の観測表現で、保存は `Snapshot::byte_text()` を使います。 読込通知の`Loaded::text`も`ByteText`とし、新規Bufferの初期化、再読込、`:read`の改行連結で由来を保持します。再読込の変更行判定は代理文字だけでなく由来も比較します。公開`encode`は文字列と`ByteText`を受け取り、後者を通常の文字列へ落とさず符号化します。

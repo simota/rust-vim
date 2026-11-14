@@ -95,7 +95,7 @@ impl Buffer {
         working.line_changes = self.line_changes;
         let notices: Vec<_> = transactions
             .into_iter()
-            .map(|tx| working.apply_raw(tx).0)
+            .map(|tx| working.apply(crate::apply::unrecorded(tx)))
             .collect();
         let end = saved.new_end.unwrap_or_else(|| {
             if saved.range.end == saved.snapshot.line_count() {

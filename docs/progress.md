@@ -2,7 +2,7 @@
 
 ## 現在
 
-起動時の割込確認をEnterで閉じた後にInterruptedと最下行cursorが残る既存Root障害を修正・受入検証済み。空messageのattempt1は元16PTYのcursor不一致で棄却し、message状態と付随表示位置を解除するattempt2へ変更。関連135Rust、標準8gate/2290Rust（失敗0ignore0）、元17群と直接16を含む全18群がterminal0で成功。元手書き4120（4118一致＋既定差異2）、元生成10000全state、履歴/global/normal/起動/保存/TTY/画面を検証し、終了監査1082点のsource/runtime/helper/固定Native SHA/modeがerrors=[]、全比較process終了済み。Core集約の5sourceも境界/機械移動検証時と同一で全回帰成功したが、共通入口の完了印・補助文書整理とcommitは次に行う。残64・全goal active/PARTIAL、新規人待ちなし。Native shell-redirection未確定問題/最新clone全CI/M3-M5/性能/fuzzは未達。証跡/tmp/rust-vim-startup-interrupt-e9c0998/attempt2。
+内部Undo/Redoと準備済み行操作の物理変更を、具体Transactionの同じBuffer::applyへ集約し受入済み。kernelのprivate境界、外部opaque生成拒否、既存into/pointer呼出し、通常kernel byte同一とCore163件を確認。起動割込後の既存Root表示障害は別commit ed2bdfeで修正。最新の組合せは標準8gate/2290Rust（失敗0ignore0）と固定Bigの元17群＋直接16＝全18実行がterminal0、終了監査1082点errors=[]・全比較process終了済み。計画書を実測記録へ整理し役目を終えたpreflightを原SHAで保存後に除去、共通入口を完了として残63へ進めた。全goal active/PARTIAL、新規人待ちなし。Editor::handle I/O純粋性の全経路証明、Native shell-redirection未確定問題/最新clone全CI/M3-M5/性能/fuzzは未達。次は残るM3とNative観測失敗の診断へ戻る。証跡/tmp/rust-vim-buffer-apply-7122a2f、/tmp/rust-vim-startup-interrupt-e9c0998/attempt2。
 
 Insert Escape preview復帰の実障害を修正・検証済み（修正前製品基点898a3ee、文書HEADb5d98e6）。保持Escapeの完了はReparseTerminalSpanを通るため、Core consume_keyで実キー消費時にinsert_escape_previewを解除する1行へ修正し、mapping preview/未消費fragmentの挙動を保持。元26 full phase画面/cursor/保存元/独立保存/終了/TTYが固定Nativeに一致し、arrow12/raw17/partial8/received12の近接回帰を含む75PTY全成功。追加2unitのred→green、8gate/2276Rust（失敗0ignore0）・実9runtime再buildと最終監査6143/errors=[]を確認。旧全CIはterminal1/integrity0で保存し最新全CIは未達。Buffer.apply計画は別件未実装、残64/全goal active/PARTIAL、新規人待ちなし。証跡/tmp/rust-vim-insert-preview-898a3ee。
 
@@ -8224,3 +8224,8 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 
 - attempt2の直接16と元17群は全18command exit0で終了。元M2手書き4120（973.202秒、既定差異2保持）/元生成10000（1361.808秒、seed/hash不変）、履歴490/時間410/global969/normal1288/startup block13/read87/edit substitution36、起動first35/confirm36/multiple16/EOF15/ACK11、historyPTY54とundolist42入力/208画面が成功。direct16は48.066秒で、枠/カーソル/応答/保存/終了/TTYの全6field一致。
 - 最終監査1082点で全1071source/8runtime/外部監督helper/固定Nativeの原SHA/mode一致、14報告の全differences/failuresが空。監督3510167はterminal0、OS消滅、比較childも終了済み。Git config/hooks/identity/signingはbaseline不変、active hooksなし。証跡attempt2/regressions/final-audit-before-docs.json。空文字候補の失敗は保持し、検証省略/条件緩和は行わなかった。Root修正を独立commitし、次は検証済みCore集約の補助物を整理して別commitへまとめる。
+
+### Buffer::apply共通入口の受入
+
+- 境界検証時のCore5ファイルの原SHA/modeが現在と完全一致し、兄弟raw拒否/外部token生成拒否/具体Transaction・into・pointer受理の証拠、kernelと通常recordの機械移動監査を照合した。本文のinsert/removeとrope/raw/C1の既存Bufferへの代入はprivate apply kernelに集まり、prepared batchはそこを通ったworking Bufferを全検証後に一括公開する。新しいSnapshot/Buffer構築は編集迂回と扱わない。
+- 元17群＋直接16の全18実行と2290Rustの全8gateが成功したため共通入口を完了へ更新。計画書は選択理由・互換性コスト・実測受入証拠へ整理し、旧preflightの原byteを確認して証跡へ保持した上で作業ツリーから除去。公開enum追加の網羅matchへの影響は既存decisionsのとおり明示し、新しい公開型はprivate unitだけ、依存manifestは不変。I/Oなしの全経路監査やM3-M5/リリースの完了印は付けない。残63/全goal active/PARTIALを維持。

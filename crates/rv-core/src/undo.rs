@@ -842,7 +842,7 @@ impl Buffer {
                 node.cursor_after
             },
         };
-        let (notice, _) = self.apply_raw(tx);
+        let notice = self.apply(crate::apply::unrecorded(tx));
         let saved_cursor = self.native_mark_position(native_cursor_before);
         for pos in marks.values_mut() {
             pos.byte = crate::internal_column(&self.rope, &self.raw, pos.line, pos.byte);
