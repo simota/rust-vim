@@ -11,6 +11,8 @@ import tempfile
 import termios
 import time
 
+from pty_wait import wait_for_exit
+
 for original, visible in [("読込\r\nsecond\r\n".encode(), "読".encode()),
                           ("日本".encode('cp932'), "日".encode())]:
     with tempfile.TemporaryDirectory(prefix='rust-vim-load-') as directory:
@@ -31,7 +33,7 @@ for original, visible in [("読込\r\nsecond\r\n".encode(), "読".encode()),
                 if select.select([master], [], [], .05)[0]:
                     output.extend(os.read(master, 65536))
             os.write(master, b':q\r')
-            assert process.wait(timeout=5) == 0
+            assert wait_for_exit(process, master, output, timeout=5) == 0
             assert path.read_bytes() == original
             assert termios.tcgetattr(slave) == before
         finally:

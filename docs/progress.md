@@ -2,7 +2,7 @@
 
 ## 現在
 
-通常の置換確認質問を固定Nativeの英語文面/幅へ合わせ、初期4画面を恒久assertして検証済み（実装基点7f1aa7e）。元4初期question/回答後/後続query・独立保存/exit0/TTYが全一致し、元480全state/source・既存145確認保存/readonly30/報告180の359端末条件も全成功。gates2668374は標準8command/2274Rust・失敗0/ignore0・実8runtime全build成功、worker2698018と全子はterminal0/OS消滅。監査41219/errors=[]で原Native/入力/全field/保存/実8runtime/helper/source SHA/modeとliteral1箇所だけの製品変更を照合した。全CIを止めたPTY競合/抽出文脈は7f1aa7eで修正済み（57関数399scenario/元201PTY/標準2273成功）。507aaf0の全CIは元失敗のまま保持し、最新commit cloneでこれから再実行する。全goal active/PARTIAL・残67、M3親/M4-M5/Native UB10/最終CI/性能/fuzzは未達、新規人待ちなし。証跡/tmp/rust-vim-confirm-prompt-7f1aa7e。
+最新fb60515 clone全CIの次の実障害（pty-loadの出力backpressure）を修正・検証済み、commit前。CIはRust2274/fmt/Clippy・前回wait5・smokeを通過後、終了5秒待ちで失敗し整合性errors=[]/全process終了。元2codecはraw準備済みで約23KB未読出力のため停止し、drainだけで追加入力なしにexit0/TTY復元することを診断した。PTY出力を受けながら同5秒期限で終了を待つhelperへ接続し、1MiB実出力・無出力timeout時live・終了7保持の3test、元load2と未変更save4、57wait/399scenarioが成功。監査605/errors=[]、最新標準3command/2274Rust・failed0/ignored0。Rust/Cargo/アプリ実行物変更0、全CIの全体成功は未主張。次は修正を含む最新commit cloneで全CI再実行。全goal active/PARTIAL・残67、M3親/M4-M5/Native UB10/最終性能/fuzzは未達、新規人待ちなし。証跡/tmp/rust-vim-pty-load-fb60515。
 
 直近の受入済み基点：ファイルopen失敗・read診断/Enter待ちと回復探索を実装・受入検証済み（実装前HEADb297a65）。11対象×3設定×3commandの原99状態と99実PTYが固定Big Nativeに全field一致し、親列挙不可時の別root回復探索/破損拒否と厳格load API契約も検証。最新標準8gate/2267Rust・失敗0/ignore0と実8runtime全build成功。全14回帰群2365731は全exit0/OS消滅、既存413状態636端末と新99を含む512状態/735端末（718画面対+実childTTY/save17）、保護24/marker7/query1122/追加9が成功。pre-CI監査44014、CI1call/comment2差分後の監査44020がerrors=[]で、全non-doc source/runtime/固定Native/helper27/4378fixture原byte/mode・新99原Native/全field/独立保存/TTYとGit guardを照合した。全比較process終了済み、新99PTYをCIへ接続。起動argument/一般W10の入力由来・signal/resizeとM3親/M4-M5/最新clone全CI/性能/fuzzは未達、全goal active/PARTIAL、新規人待ちなし。次は固定Bigで既存置換件数112の原28差を再確認する。証跡/tmp/rust-vim-open-failure-b297a65。
 
@@ -7981,3 +7981,22 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - gates2668374は標準8command/2274Rust・failed0/ignored0・実8runtime全build成功。比較worker2698018は元4question・元480全state/file・145確認保存/readonly30/報告180を同じ入力/期限で直列回収して全exit0/errors=[]、terminal0/全OS handle消滅。製品/helper/observer変更とbuildは比較中0。
 - 最終監査41219/errors=[]。全phaseの元source/runtime/Native/helper SHA/mode、初期4の原Native全frameと修正後Rootの等値、元480入力/全Native辞書/source（crossrun比較だけ検証済み% fixture親を置換）、145独立実行recordのsaved/TTY/実binary SHAを確認。readonly210は既存の常設status行投影を維持したphase/cursor/保存/元file/exit/TTY契約で、359全ての全24行比較とはしない。製品変更がliteral1箇所だけであることも原sourceから照合した。
 - これで前監査に残した初期質問4差は解消し、元失敗資料も保持する。全goal active/PARTIAL・残67、M3親/M4-M5/Native UB10/最終clone全CI/性能/fuzzの完了ではない。待機修正7f1aa7eと今回修正を含む最新commitで全CIを再実行し、次の実障害を選ぶ。新規人待ち/見直し依頼なし。
+
+### 修正2commitを含む最新fb60515 cloneで全CI再実行
+
+- 初期質問の修正をfb60515へcommit、tree clean/Git guard不変と直後のwait57/399 scenario成功を確認。Rootはこれから進捗docだけを更新する。最新HEADを別のlocal cloneへ取得し、元1063source/固定Bigを保存した。worker2712435/child2712436が無変更scripts/ci.shを実行、基準4control・新規build・fmtを通過してClippyへ進んだ。
+- Cargo offline/clone専用target/PYTHONPATH/PYTHONDONTWRITEBYTECODE=1と、最後のworkspace test後に実使用debug runtimeを保存する前回と同じ監督を使用。CI/script/observer/期限/case/fieldは変更しない。初回507aaf0の2fail/66errorとsource/runtime/helper整合性errors=[]の失敗を保存し、最新runを成功扱いへ置き換えない。
+- 同2712435/statusと子を終了まで追う。全goal active/PARTIAL・残67、全MVP/全CI/最終clone性能/fuzz・M4-M5の完了は未主張、新規人待ちなし。
+
+### 最新全CIの次の障害：読み込みPTYの未読出力による終了待ちdeadlock
+
+- 前turnは7f1aa7e/fb60515の修正と検証を完了したprogress。開始時に作業指示/progressを再読、同CI worker2712435/child2712436をOS liveで追跡した。clone fb60515はRust2274/fmt/ClippyとPython wait5を通過し、smokeも成功したが、pty-load.pyのprocess.wait(timeout=5)でterminal1。整合性errors=[]、finallyでappも停止し全handle消滅まで確認した。元log/成果物を保存し再起動せず原因を診断した。
+- 同じclone app/元2 codec/5秒no-drain待機を診断すると、raw mode準備済みで両方timeout、約23KBの未読出力を後から読むだけで追加入力なしにexit0/TTY復元。入力ready不足やACK追加の必要は反証された。初回probeはtermios ccのbytesをJSONへ出す診断側TypeErrorで資料採取前に失敗し、cleanup後のinstrumentation失敗として保存。bytesを整数配列にしたprobe2の全raw/flags/2条件をobservations.jsonへ保持し、timeout後のdrainを元テスト成功へ加算していない。
+- 元のblocking waitをhelperへ抽出して1MiB実PTY出力の先行testを追加すると、backpressureだけでtimeoutするredが再現（元script2 codec/10秒ready/5秒exitは不変）。helperが出力を受けながらpollする修正後、新3testが成功。無出力の期限切れ時は子がlive、正常/非0終了時は実際に終了済みであることもassertし、終了7を0へ変えない。
+- 同じclone実行物で元pty-load2件と未変更pty-save4件が成功、file bytes/全TTYのassertを保持。57wait/399scenarioも再成功。その他のwait(timeout)呼出しを検索し、smokeは既にCI成功、cookedはRESTOREDを先に読み、recoverは別のRust統合契約であることを確認し無差別変更しない。製品Rust/Cargo変更0。標準3検査を実行してからcommit/最新clone全CIへ進む。証跡/tmp/rust-vim-pty-load-fb60515。全goal active/PARTIAL、残67、新規人待ちなし。
+
+### 読み込みPTYのdrain修正が元2codecと実backpressure回帰で成功
+
+- wait_for_exitはPTY出力をbytearrayへ受け取りながらpollし、元の5秒期限でTimeoutExpiredを返す。期限切れは子の終了と見なさず、元callerのfinallyだけがkill/reapする。非0終了も元値を返し、元のassert exit==0で拒否する。新real-process3testは旧blocking helperで1MiB出力だけが2秒timeoutするredを保存し、修正後は全成功。実終了/livenessのassertも追加した。
+- 同じclone appのSHA/modeを固定したまま、元UTF8/CRLF・CP932の2fixtureが同じ10秒ready/5秒exitと元file/全termios検査で成功。未変更pty-saveの4fixtureも成功、57wait/399scenarioは不変。入力2tupleと全assertがそのままで、元scriptからimport/callだけが変わったことをbyte比較した。監査605/errors=[]、元失敗2runの全raw/flagsと約23KB backlogを保存、timeout後drainを元成功へ加算していない。
+- 標準worker2757494はfmt/Clippy/workspace全testの3command全exit0、2274Rust/failed0/ignored0でterminal0/OS消滅。製品RustとCargoはclone fb60515から一切変更していない。CIへ新3testを追加し、今回の6fileをローカルcommitする。全CI成功/M3親/全goal完了は未主張、全goal active/PARTIAL・残67、新規人待ち/見直し依頼なし。

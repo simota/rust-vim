@@ -2194,3 +2194,5 @@ NormalとBigでoption候補数/順序が異なる実測を得たため、Docker/
 - 同追加監査の初期置換質問4差は今回のwait変更外の既存製品欠陥。元audit.py/原画面/redを保持し、元契約だけを検証するaudit-harnessと区別する。通常の確認questionが日本語で起動時の英語と異なる点を次の修正対象とし、M3親や全CI成功へ読み替えない。任意の全交差を新しいMVP条件へ自動追加しない。
 
 - 2026-11-14、通常の置換確認質問は起動時と同じNative英語文面を使う。前監査の4差をexact文面unitと元4初期question全frameの追加assertで先行redにし、確認状態/キュー/undoは変えずliteral1箇所で修正した。元480全状態・145確認保存/readonly30/報告180、2274Rust/標準8gate/実8runtime・最終監査41219/errors=[]で受入。145保存やreadonlyの既存status行投影を全24行比較へ拡大解釈せず、任意のraw/幅/全入力交差とM3親は引き続き未達とする。
+
+- 2026-11-14、fresh clone fb60515の全CIでpty-loadの終了待ちが5秒timeoutした。raw準備後でも約23KBの未読出力を残すとappがstdoutで停止し、追加入力なしのdrainだけで正常終了するため、期限を延ばさずPTY出力を受けながら終了を待つ。callerのexit0/file bytes/termios assertとfinallyの所有は維持し、helperはtimeoutを子の終了扱いにせず終了7もそのまま返す。1MiB出力・無出力期限・非0終了の実プロセス3testをCIへ追加、元2codec/未変更save4/57wait399・標準2274と監査605で受入。アプリを変えた修正や全CI成功には読み替えない。
