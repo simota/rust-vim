@@ -2,7 +2,7 @@
 
 ## 現在
 
-named-inputの読込前時間を期限切れ待機へ算入する測定不備を修正した。停止確認したNativeのreadを1.05秒遅延させた元caseでred→green、元88case×2分割の全assert/TTY復元が成功。prefixをslave FIONREADで読込確認してから元1.2秒を待ち、元case/期待値/製品code/expire規則は不変。標準8gate/2292Rust・失敗0/ignore0は全成功、監督3850151はOS消滅。96b1584の全CIは元62/88でexit1のまま保存し、全CIの統合成功は未達。I/O動的監査は7case/142handleの内部syscall0・本文/保存byte成功、同じ監視の旧negativeはcgroup I/O42違反を検出。静的台帳との統合、Native UB10、M3-M5/性能/fuzzを含む残63と全goal active/PARTIALを維持。新規人待ちなし。証跡/tmp/rust-vim-named-input-failure-96b1584と/tmp/rust-vim-handle-io-audit-db6b860。
+横断Editor::handleの同期/I/O境界を受入検証した。通常19package/source397file、下位4crate111file、型/組込みcallback/Root dispatcherとstd乱数初期化を照合。7経路142handleの内部syscall0/本文・保存byte成功、同監視の旧negativeはcgroup I/O42違反を検出し、std seedもEditor構築時の外側で確認した。前受入の標準8gate/2292Rust・失敗0/ignore0と元Native24群に対し製品source/実6runtimeが同一。横断1項目を閉じ、残62・全goal active/PARTIAL。最新受入製品commit2e26196の隔離全CIは監督3856635/child3856636でPTY比較を実行中、全CI成功はまだ未達。source1139/runtime/helper/固定Nativeを変更しない。Native UB10・M3-M5/性能/fuzzも未達、新規人待ちなし。台帳docs/editor-handle-io-audit.md、証跡/tmp/rust-vim-handle-io-audit-db6b860。
 
 M3対応表の単独不正byte捕捉8差/Visual小文字化4差は3615856で修正済みだったため、現行5e96605で既存4群を再検証し古い残件記載を訂正。capture1206/visual1356/全状態120/実PTY48が固定Big Nativeと一致し、全4群exit0・監査1077点errors=[]・監督3574583のOS消滅を確認した。製品source変更0、残63は維持。前受入の標準8gate/2290Rustは保持するが今回は再実行していない。Native UB10/元全CI state欠落原因は未解決、M3-M5/最終clone CI/性能/fuzz・全goal active/PARTIAL。新規人待ち/見直し依頼なし。次は最新受入commitの隔離チェックアウトで元scripts/ci.shを実行する。証跡/tmp/rust-vim-m3-case-audit-5e96605。
 
@@ -8349,3 +8349,18 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - 編集保存/read/edit/filter/filename補完/shell/不正regexpの7caseは142entry/142return、handle内syscall0/violations0/errors0/全exit0。各caseの本文・独立保存byte・元file/otherの不変（編集保存は指定したX挿入）を確認し、外側でopen/read/fsync/rename・process起動等を実観測した。同じv3の修正前negativeは13entry/13return/errors0/exit0、handle内のcgroup I/O等42違反を検出した。GDBはsyscallのentry/return停止を両方数えるため、集計をunique syscall数とはしない。任意callbackや全経路の保証にはせず、通常依存19package/callback/型境界の静的台帳と合わせる親監査はまだ未完了。
 
 - 修正後の標準8gateは全exit0、Rust2292/failed0/ignored0、監督3850151のOS消滅を確認。Rust source/runtimeの挙動変更はなく、Git config/hooks14fileは既存baselineと一致。全CIは修正commitの新規隔離checkoutで次に実行する。
+
+
+### named-input同期修正commitの隔離全CI開始
+
+- 2e261966e8bb0e06bf45283d3e0e254ef748fb0aをempty template/local fetch/detached checkoutで/tmp/rust-vim-clean-ci-2e26196へ取得。remote/hooksなし、source1139の全byte/Git実行属性と固定Native/launcherのSHA/mode一致を確認し、source snapshotを保持した。監督3856635/CI child3856636を起動し、元scripts/ci.sh全体を同checkoutへ固定して実行する。前回CIはexit1で保持し、新全CIの成功はまだ未達。比較中のsource/runtime/helper/Nativeを変更しない。
+- commit前後でGit config/hooks14fileのSHA/modeは既存baseline不変、active hooksなし。named-inputの原失敗・遅延対照red/green・元88case・標準8gate/2292とI/O監査の原失敗/negative/7経路結果はtarget/verification/named-input-and-io-audit-96b1584.tar.gzにも保存し、SHA/commit sidecarを付けた。全handle親の完了印は追加していない。
+
+- 静的台帳をdocs/editor-handle-io-audit.mdへ整理した（受入前/WIP）。通常19packageの分類、callback/型/Root dispatcherの境界、7case/negativeの観測と失敗資料の限界を区別した。追加照合でHashMap/HashSetの標準RandomState初期化も確認し、標準ライブラリの乱数取得/Editor構築threadとの関係を未検証として残した。直接host API検索だけではこの経路を除外しないため、親チェックは未完了のまま。新規CIのsource snapshotにはこのRoot WIP文書を混ぜない。
+
+
+### handle同期/I/O境界の横断監査受入
+
+- rustc1.92.0/ded5c06cfのローカルstd sourceでRandomStateのthread-local初回seed取得→以後memory更新を確認。Editor構築時のOptions HashMapが同threadで初期化し、Rc<dyn ExHandler>によりEditorはSendではない。追加GDBではgetrandom→RandomState→Options::default→Editor::defaultをhandle外で実観測し、後続10handle/10return・内部syscall0/errors0/exit0とX挿入の実保存byteを確認した。
+- 通常19package/source397fileをSHA/mode記録し、下位4crate111fileと実6runtimeがcold修正/元Native24群受入時に同一であることを最終照合した。現組込みcallbackと型境界・Root dispatcher、依存のhost候補とstd遅延初期化、冷却6+禁止2control、7経路142handle/既知違反negativeを受入記録へ統合し、横断handle項目を完了にした。任意callback実装へ保証を広げず、source/依存/callback/toolchain変更時は再監査する。
+- 原資料invalid-regexというcase名の実診断は検索不一致だった。文書の分類を訂正し、構文compile errorの動的検証として数えない。原結果/case名は保持する。直前標準8gate/2292Rust・failed0/ignored0は同製品sourceで全成功、今回は文書/チェック印だけの変更。全CIとNative UB10・M3-M5/性能/fuzzは未達のまま、残62・全goal active/PARTIAL・新規人待ちなし。
