@@ -1305,7 +1305,7 @@ Nativeのset_context_in_set_cmdと同じく、補完対象を未引用の半角s
 
 ### input termcodeの現在値補完とsetの構文引用
 
-set/setlocal/setglobalのinput termcodeも、空の=/:/+=/^=/-=直後へ現在値を補完する。裸のt_xy、<t_xy>、Up等の名前を解決し、端末値へ共通のASCII escapeを適用したByteText候補を返す。非空の値の後はliteral Tabを受け入れる。未定義の裸t_xyは空候補、未解決のbracket名は補完しない。scope指定によって端末キー表を分けず、候補取得は既存表の参照だけで行う。input termcodeの実行には元ByteTextの値範囲を渡す。output termcap、wildchar/pastetoggle等の値変換、動的な名前補完と全入力由来は残件である。
+set/setlocal/setglobalのinput termcodeも、空の=/:/+=/^=/-=直後へ現在値を補完する。裸のt_xy、<t_xy>、Up等の名前を解決し、端末値へ共通のASCII escapeを適用したByteText候補を返す。非空の値の後はliteral Tabを受け入れる。未定義の裸t_xyは空候補、未解決のbracket名は補完しない。scope指定によって端末キー表を分けず、候補取得は既存表の参照だけで行う。input termcodeの実行には元ByteTextの値範囲を渡す。output termcapの値、wildchar/pastetoggle等の値変換と全入力由来は残件である。
 
 set系ではEx構文の引用解除をoption値の引用解除から分ける。bar/quote/newlineは直前にbackslashがあれば偶奇に関係なく1個を消費し、Ctrl-VもEx段階で消費する。その後、通常optionは引用解除した語を使い、input termcodeは残るbackslashを含む元byteを使う。語境界はspace/Tabであり、引用されたnewlineを同じ境界へ変えない。環境展開の継続は加工後位置に対応する元位置から後続を取得し、加工済みの文字列を再び引用解除しない。Native70条件の格納byte/成否と、36端末条件の全phaseを検証する。
 
@@ -1389,3 +1389,10 @@ Global文字列isident/isiのLinux既定値は`@,48-57,_,192-255`とする。isf
 親が通常ファイルである読込対象のENOTDIRは、空バッファを開きreadonlyと`[Permission Denied]`報告を保持する。Rootの`FileLoadedDiagnosed`を既存の読込要求IDへ返し、Engineの通常読込完了経路で本文・設定・報告を適用する。起動時の読込待機も同イベントで完了する。非同期ファイル名解決の失敗報告は本文カーソルを保持し、生成入力の破棄とTyped入力の再開は既存の方針に従う。
 
 固定参照は12設定×18入力の216条件についてdirect/set/expand/実editを別々に保持する。このうちMainのset216・実edit216、要求発行後の設定変更、実Main/Native44端末条件を検証する。direct216とexpand216はNative-only参照でありMain一致とは扱わない。一般permission失敗、raw/control/長さ上限/UTF-8境界の全交差、起動時VIM/VIMRUNTIME namespaceは引き続き検証を要する。
+
+
+### setの端末コード名補完
+
+set/setlocal/setglobalの名前補完は、通常optionカタログの後に固定termcap名84個と現在の非空入力termcode名を加える。termcap名は固定表の順、入力名は2byte名の順で、初期profileに対する明示上書きを反映する。空値への変更は候補から除外し、出力termcapとの重複を作らない。bracket名では`<t_xy>`に加えて固定キー名144個を既定順で候補にする。termcap名には既存のignorecase/smartcase判定を使い、固定bracketキー名は常に大小文字を無視する。no/inv接頭辞のBool限定、cursorまでの置換と後続文字の保持、候補巡回は既存のoption補完を使う。
+
+候補取得は所有値とcompile時の固定表だけを参照する。output termcapの値設定・照会や、未宣言optionの機能をこの名前補完で実装済みとはしない。

@@ -2,7 +2,7 @@
 
 ## 現在
 
-横断Editor::handleの同期/I/O境界を受入検証した。通常19package/source397file、下位4crate111file、型/組込みcallback/Root dispatcherとstd乱数初期化を照合。7経路142handleの内部syscall0/本文・保存byte成功、同監視の旧negativeはcgroup I/O42違反を検出し、std seedもEditor構築時の外側で確認した。前受入の標準8gate/2292Rust・失敗0/ignore0と元Native24群に対し製品source/実6runtimeが同一。横断1項目を閉じ、残62・全goal active/PARTIAL。最新受入製品commit2e26196の隔離全CIは監督3856635/child3856636でPTY比較を実行中、全CI成功はまだ未達。source1139/runtime/helper/固定Nativeを変更しない。Native UB10・M3-M5/性能/fuzzも未達、新規人待ちなし。台帳docs/editor-handle-io-audit.md、証跡/tmp/rust-vim-handle-io-audit-db6b860。
+M3端末コード名補完を実装・受入検証した（実装前55776d2、commit準備中）。固定84termcap名・現在の非空effective入力名・144bracketキー名を純粋候補へ接続し、キー名だけはNativeどおり常に大小文字を無視する。新4unitの実red→green、5群33unit、元16の11差→全一致と追加込み19実PTY、旧値36が全field/独立保存/TTY一致。最終標準8gate+準備2が全成功、2296Rust/failed0/ignored0。新source398fileの差分を監査し、I/O8経路167handle/内部syscall0・source1123/runtime6/Native2の最終差異0、全検証processは終了済み。補完/set/map/M3親は未達、残62・全goal active/PARTIAL。別2e26196全CIはnamed88を通過後readonly PTYの0.2秒観測でexit1、1139/39/5監査差異0、OS消滅。原8を同じ凍結binaryで一度単独実行すると全成功し、原因未確定のまま資料を保存した。全CIは再試行せずreadonly到達時刻を診断する。証跡/tmp/rust-vim-dynamic-termcode-55776d2と/tmp/rust-vim-readonly-pty-failure-2e26196。
 
 M3対応表の単独不正byte捕捉8差/Visual小文字化4差は3615856で修正済みだったため、現行5e96605で既存4群を再検証し古い残件記載を訂正。capture1206/visual1356/全状態120/実PTY48が固定Big Nativeと一致し、全4群exit0・監査1077点errors=[]・監督3574583のOS消滅を確認した。製品source変更0、残63は維持。前受入の標準8gate/2290Rustは保持するが今回は再実行していない。Native UB10/元全CI state欠落原因は未解決、M3-M5/最終clone CI/性能/fuzz・全goal active/PARTIAL。新規人待ち/見直し依頼なし。次は最新受入commitの隔離チェックアウトで元scripts/ci.shを実行する。証跡/tmp/rust-vim-m3-case-audit-5e96605。
 
@@ -8364,3 +8364,19 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - rustc1.92.0/ded5c06cfのローカルstd sourceでRandomStateのthread-local初回seed取得→以後memory更新を確認。Editor構築時のOptions HashMapが同threadで初期化し、Rc<dyn ExHandler>によりEditorはSendではない。追加GDBではgetrandom→RandomState→Options::default→Editor::defaultをhandle外で実観測し、後続10handle/10return・内部syscall0/errors0/exit0とX挿入の実保存byteを確認した。
 - 通常19package/source397fileをSHA/mode記録し、下位4crate111fileと実6runtimeがcold修正/元Native24群受入時に同一であることを最終照合した。現組込みcallbackと型境界・Root dispatcher、依存のhost候補とstd遅延初期化、冷却6+禁止2control、7経路142handle/既知違反negativeを受入記録へ統合し、横断handle項目を完了にした。任意callback実装へ保証を広げず、source/依存/callback/toolchain変更時は再監査する。
 - 原資料invalid-regexというcase名の実診断は検索不一致だった。文書の分類を訂正し、構文compile errorの動的検証として数えない。原結果/case名は保持する。直前標準8gate/2292Rust・failed0/ignored0は同製品sourceで全成功、今回は文書/チェック印だけの変更。全CIとNative UB10・M3-M5/性能/fuzzは未達のまま、残62・全goal active/PARTIAL・新規人待ちなし。
+
+
+### M3端末コード名補完の欠落再現と実装WIP
+
+- option名候補が静的options.tsvだけに依存することを追跡し、固定Big Nativeのgetcompletionと実PTYで現在のt_zz等の名前が欠けることを確認した。元4PTYは部分/bracket/混在の3差・完全名の対照1一致。追加後の原16は11差で、元Nativeの全画面/cursor/保存byte/exit/TTYを維持した修正後16は全field一致。原入力とNative7fieldの前後同一性も独立照合した。
+- 新3unitを実際に失敗させてから、既存84output表→現在の非空effective入力名のsort→bracket用固定144キー名を純粋候補へ接続。明示空値でprofileを隠し、Bool prefix・ignorecase/smartcase・scopeとcursor後尾を保持する。新3と既存補完を含む5群32testが成功。144名は同じ固定Native由来でVim licenseの出典を記録した。output termcapの値や未宣言option/M3親を実装済みにはしない。
+- 永久PTY scriptは元16に初期profile2を加えた18条件とし、元CIへ新1callを接続した（隔離実行中の旧CIは無変更）。Root標準監督3904261はfmt/clippy/元test --no-run成功後、target同期child3911146がjbd2_log_wait_commitで待機中。待ちを死亡/失敗と扱わず、同じprocessを追う。これ以降のworkspace test/標準8全体、永久18・旧端末値36・新sourceのI/O再監査/commitは未達。
+
+- Root成果物同期は同じjobで完了した。標準監督3904261はterminal0/OS消滅、標準8gate+準備2commandが全成功、2295Rust/failed0/ignored0。検証監督3924165へ引き継ぎ、Root non-doc source/実6runtime/固定NativeのSHA/modeを固定し、永久18・旧値36・元7+端末名補完の8handle経路を順に実行する。検証中は製品source/runtime/helperを変更しない。
+
+
+### 端末コード名補完の最終受入と別全CIのreadonly失敗
+
+- Nativeの固定84termcap/current非空入力名/144bracket名を接続し、profile・明示空値・順序・scope・Bool prefix・cursor後尾を検証した。初期profile2を加えた18PTY/旧値36/I/O8が全成功した後、追加レビューでキー名だけ常時case-insensitiveという差を確認。新4番目のunitで実際に失敗させ、条件修正後に元5群33testが成功した。永久19PTYは元18のNative全7fieldと入力を変えず全一致、旧値36のNative全7fieldも不変で全一致した。
+- 最終標準監督3927394は全exit0・2296Rust/failed0/ignored0、最終検証監督3937539もname19/value36/handle8が全exit0・OS消滅。8経路167handleの内部syscall0/全物理byte/全exit0と、source1123/runtime6/Native2のSHA/mode不変を確認した。通常19package/source398fileのうち前受入397に対してEx2変更+新1だけで、395fileは同一。I/O横断監査を更新し、新しい端末名補完子項目だけを完了とした。全M3・補完親/set-map親と残62は維持する。
+- 2e26196の全CIはnamed-input88の原全assert/TTY復元を通過（凍結driver SHAも一致）した後、pty-file-readonlyの0644/明示ro/w! Rootで失敗。save後0.3秒とquery後0.2秒の裸pumpで、新query範囲rawが空のままreadonly期待assertに達した。監督3856635/child3856636はterminal1/OS消滅、1139source/39runtime/5helperのintegrity_errors=[]。元JSON/last rawとscriptを退避し、元8条件を同じ凍結binaryで一度単独実行すると全成功した。原fixtureはTemporaryDirectoryにより消失しているため完全保持したとはしない。元CIのread/fsync時刻は未採取であり、save待ちの遅延を仮説へ留め、再試行や期限変更で通過扱いにしない。

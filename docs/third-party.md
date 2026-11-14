@@ -121,3 +121,6 @@ Mapping一覧の列幅/flags/所属とbucket順は固定Vim 8.2.3995のsrc/map.c
 
 
 Exの既定Tab補完は固定上流Vim8.2.3995のsrc/cmdexpand.c（context/ExpandOne）、src/ex_getln.c（候補中のキー優先とunique時解放）、src/option.c（名前/短縮名の照合順）、src/ex_docmd.c（command名列挙）を参照し、既存の純粋parserとExHandler/Coreの境界へ適応した。crates/rv-ex/src/completion/commands.txtとoptions.tsvは同版Big/X11の実照会とsrc/optiondefs.hの短縮名から得た名前データ。範囲write後shellのecho/statusとACK後消去は実端末で観測し、既存要求ID/完了eventへ適応した。元ライセンスはlicenses/Vim.txtに保持する。
+
+
+`crates/rv-ex/src/options/terminal_codes/completion_names.txt`の144キー名とその順序は、固定Big Vim 8.2.3995の`getcompletion('<', 'option')`からtermcap名を除いて記録した。既存OUTPUT_CODESの84名と順序も同じ実行物の`getcompletion('t_', 'option')`に照合した。端末コード名補完はこの固定名とEditorが所有する現在の入力名からRustで生成する。元のライセンス文は`licenses/Vim.txt`に保持する。

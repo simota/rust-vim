@@ -72,3 +72,12 @@ GDBのgetrandom entry時stackでも、RandomState::new→Options::default→Edit
 最終照合で通常19packageのsource397fileのSHA/modeを保存した。下位4crateのsource111fileとRootの実6runtimeはcold compile修正の元Native24群受入時と同一である。直前の同製品sourceの標準8gate/2292Rust・failed0/ignored0も全成功しており、今回の変更は受入文書とチェック印だけである。全CIは2e26196の固定checkoutで別途実行中であり、この横断項目の受入をM3-M5や全CIの成功へ読み替えない。
 
 実行資料のcase名invalid-regexは元資料として保持するが、実際に観測した診断は検索不一致である。構文compile errorの検証としては数えない。最終受入JSONはhandle-final-acceptance.json、標準ライブラリ資料と追加traceはstd-source/およびhost-boundary-v3/write/random-v4-result.jsonへ保存する。
+
+
+## 端末コード名補完追加後の再監査（基点55776d2）
+
+Exのcompletion.rs/terminal_codes.rsと新completion_names.rsを再監査した。追加経路は固定84termcap名・144キー名とEditor所有のeffective入力名から候補を組み立てる。名前のsort、空値除外、大小文字比較はmemory上で完結し、型/保存callback/Root dispatcher/依存方向は変わらない。include_strの読込はcompile時である。通常19packageのsourceは398fileとなり、前受入397fileのうちExの2fileだけが変更、新1file以外の395fileはSHA/mode同一だった。
+
+再buildした実6runtimeとnon-doc source1123file、固定Native2実行物を凍結して、元7経路に端末名補完を加えた8経路167entry/167returnを再実行した。内部syscall0/違反0/errors0、期待する本文/保存byteと全exit0を確認した。端末名19実PTYと元端末値36実PTYも全観測field/独立保存/TTYが一致し、同sourceの標準8gate・2296Rust/failed0/ignored0も成功した。旧Native24群の記録は2e26196構成の受入資料として保持する。
+
+新記録は/tmp/rust-vim-dynamic-termcode-55776d2/acceptance.jsonとhandle-finalに保存する。source/runtime/Nativeの終了監査は差異0。全CIは別の2e26196 checkoutでreadonly PTY観測に失敗しており、今回の再監査や新機能の通過を全CI成功へ数えない。

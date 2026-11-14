@@ -159,13 +159,28 @@ fn settings(
     } else {
         false
     };
+    let ignorecase = matching_case(prefix, ignorecase, smartcase);
+    if crate::options::terminal_codes::completion_names::name_context(prefix) {
+        return CommandLineCompletion::Matches {
+            start: offset + start,
+            matches: crate::options::terminal_codes::completion_names::names(
+                editor,
+                prefix.starts_with('<'),
+            )
+            .into_iter()
+            .filter(|name| {
+                let key_name = prefix.starts_with('<') && !name.as_str().starts_with("<t_");
+                !boolean && starts_with(name.as_str(), prefix, ignorecase || key_name)
+            })
+            .collect(),
+        };
+    }
     if !prefix
         .chars()
         .all(|c| c.is_ascii_alphanumeric() || c == '_')
     {
         return setting_value(editor, prefix, offset + start, boolean, global);
     }
-    let ignorecase = matching_case(prefix, ignorecase, smartcase);
     CommandLineCompletion::Matches {
         start: offset + start,
         matches: include_str!("completion/options.tsv")
@@ -180,6 +195,11 @@ fn settings(
                         || (!short.is_empty() && starts_with(short, prefix, ignorecase))))
                 .then(|| name.into())
             })
+            .chain(
+                crate::options::terminal_codes::completion_names::names(editor, false)
+                    .into_iter()
+                    .filter(|name| !boolean && starts_with(name.as_str(), prefix, ignorecase)),
+            )
             .collect(),
     }
 }

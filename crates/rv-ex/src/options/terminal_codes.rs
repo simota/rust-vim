@@ -1,3 +1,4 @@
+pub(crate) mod completion_names;
 mod lookup;
 mod modifiers;
 mod names;
