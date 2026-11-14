@@ -1,5 +1,6 @@
 [workspace]
 resolver = "2"
+exclude = ["vendor/fancy-regex"]
 members = [
     "crates/rv-core",
     "crates/rv-regex",
@@ -16,3 +17,6 @@ members = [
 [workspace.package]
 version = "0.1.0"
 edition = "2024"
+
+[patch.crates-io]
+fancy-regex = { path = "vendor/fancy-regex" }

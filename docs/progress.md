@@ -2,6 +2,8 @@
 
 ## 現在
 
+正規表現の初回compileによるcgroup I/Oを修正・受入検証済み（実装前HEAD5e57424）。固定fancy-regex0.20.0のdelegate pool容量を明示し、元配布62fileの変更は実処理1行・最低依存版・単体lockの3fileだけ。新Rust2test/独立子14条件のred→green、実traceのcgroup読込消失、標準8gate/2292Rust・上流765test・追加7構成を確認。固定Big8.2.3995の同一byte参照で元Native24群が全exit0、監督3674337は終了・OS消滅、監査1149点errors=[]。旧参照消失による失敗は受入せず保持し、復元後の確認480も全一致。全handle I/O監査・Native UB10・M3-M5・最新全CI/性能/fuzzは未達、残63/全goal active。新規人待ち・判断見直し依頼なし。次はこの修正をコミットし、隔離checkoutで元scripts/ci.sh全体を実行する。証跡/tmp/rust-vim-handle-io-plan-5e57424、保管target/verification/handle-io-5e57424.tar.gz。
+
 M3対応表の単独不正byte捕捉8差/Visual小文字化4差は3615856で修正済みだったため、現行5e96605で既存4群を再検証し古い残件記載を訂正。capture1206/visual1356/全状態120/実PTY48が固定Big Nativeと一致し、全4群exit0・監査1077点errors=[]・監督3574583のOS消滅を確認した。製品source変更0、残63は維持。前受入の標準8gate/2290Rustは保持するが今回は再実行していない。Native UB10/元全CI state欠落原因は未解決、M3-M5/最終clone CI/性能/fuzz・全goal active/PARTIAL。新規人待ち/見直し依頼なし。次は最新受入commitの隔離チェックアウトで元scripts/ci.shを実行する。証跡/tmp/rust-vim-m3-case-audit-5e96605。
 
 Native観測JSONの欠落・破損時に、終了コード/argv/生stdout/stderr/contextと一時fixture全体を一意な証跡directoryへ保存し、元例外で失敗するhelperを追加。合成3件のred→greenとCI接続、元96caseのAST同一性（新importと読込呼出しだけを戻して照合）、標準8gate/2290Rust・失敗0/ignore0、固定Big Native/Rootの元shell-redirection96全比較が成功した。旧case76のstate未生成は今回も再現せず、原因はUNVERIFIED/元全CIは未達のまま。チェック完了印追加なし、残63/全goal active/PARTIAL・新規人待ちなし。Core集約96847adと起動割込表示ed2bdfeは受入済み。次はM3の対応表と未完了条件を照合し、Native観測失敗は次の全CIで証跡を採取する。証跡/tmp/rust-vim-native-state-evidence-96847ad。
@@ -8243,3 +8245,46 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 
 - M3対応表の単独不正byte捕捉8差/Visual小文字化4差は3615856で修正済みだったため、現行5e96605で既存4群を再検証し古い残件記載を訂正。capture1206/visual1356/全状態120/実PTY48が固定Big Nativeと一致し、全4群exit0・監査1077点errors=[]・監督3574583のOS消滅を確認した。製品source変更0、残63は維持。前受入の標準8gate/2290Rustは保持するが今回は再実行していない。Native UB10/元全CI state欠落原因は未解決、M3-M5/最終clone CI/性能/fuzz・全goal active/PARTIAL。新規人待ち/見直し依頼なし。次は最新受入commitの隔離チェックアウトで元scripts/ci.shを実行する。証跡/tmp/rust-vim-m3-case-audit-5e96605。
 - 設計/未完了項目と後続記録を照合し、regex-coverage末尾の8差/4差がprogress3799節の修正・受入3615856と矛盾していたと確認。現在の元1206/1356/120/48を削減せず実行し、192.225/66.078/206.245/26.031秒で全成功。比較中はsource/実行物/helperを編集せず、全群終了とSHA/mode一致の後にこの文書2件だけを更新した。Nativeのheap-buffer-overflowを検出した10条件は別件として維持し、未定義メモリ内容を模倣する修正、許可差の追加、M3親の完了は行わない。
+
+### 最新受入commitの全CI開始
+
+- 最新受入commit5e57424の隔離checkoutで、元scripts/ci.sh全体を実行中。監督3582311/child3582312をOS live確認、現在clippy。source1072をコピー/SHA/mode固定、基準は固定Big Native d9409827。local git initのempty template＋exact commitのlocal fetch/detached checkoutを使いremote/hooksを作成せず、全source byte/Git executableが本体と一致。実際に使うnamed runtimeを比較前に固定する。元全CIはcase76 state欠落で失敗しており、今回の成功はまだ未主張。証跡/tmp/rust-vim-clean-ci-5e57424。同PID/statusをterminalまで追い、失敗なら元資料を保存して診断する。比較対象の隔離source/helperは変更しない。
+- 空き容量確保のため、コンパイラprocessなし・runtime manifest601件とpath重複なしを確認して、本体target/debug/incrementalだけ14,918,003,023 byteを削除。実CLI/examples、原source/Native/fixture/失敗log等の証跡は保持。初回の全/tmp manifest探索は無関係なsystemd/permission fixtureで権限エラーとなり、削除前に中止した。rust-vim証跡directoryのmanifestだけを対象に再照合してから整理した。cache-cleanup前後/対象/照合結果は/tmp/rust-vim-m3-case-audit-5e96605へ保存。新CIはCARGO_INCREMENTAL=0でビルドし、再び大きなcacheを作らない。全goal active/PARTIAL・残63、人待ち追加なし。
+
+- 同監督3582311/child3582312のままfmt/clippy/全feature workspace testが成功。ログ実測2290passed/0failed/0ignored、比較前に実named runtime 39本をSHA/mode固定し、現在pty-exを実行中。新規helperのpure3も成功。元全CIの成功はまだ未主張、再起動せず同PIDを追う。追加容量対策では終了済み旧CIのincremental1箇所と、保護runtime manifest601件のパスに含まれない非実行rlib/rmeta4746件（4,942,379,242 byte）だけを削除した。現在CIのsource/runtime/helperは不変、実CLI/旧比較実行物/失敗証跡は保持する。整理対象と検査は同space-cleanup-before/after.jsonへ保存。
+
+### handleの依存先による冷却時ファイルI/Oの再現
+
+- Editor::handleのI/Oなし監査で実違反を再現。4内部crateの直接I/O検索だけでは不十分で、normal依存20 packageを調べるとfancy-regex→regex-automataの既定cache poolがavailable_parallelismを呼ぶ。冷えた後方参照検索aabaa/\(a\+\)b\1を既存regex-driverとEx付きEditorのex-driverへ送り、straceで/proc/self/cgroupとcpu.maxの実open/readを保存。ELF executable LOADのvaddr-offset=0x1000を補正したaddr2lineはConfig::get_pool_capacityのLazy CPU照会（regex-automata meta/regex.rs:3244）を指す。全trace exit0/正しい検索結果であり、互換性の成功とI/Oなしは別の性質である。
+- 原source全1072と実regex/ex driverをSHA/mode固定し、2独立入力/trace/stdout/stderr/終了値、Cargo metadata/normal依存とfeatures、原典scan、アドレス解決とLOAD情報を/tmp/rust-vim-handle-io-plan-5e57424へ保存した。ライブラリのcodeを外部へ送らず、registry sourceも製品sourceも変更していない。ExHandler以外のEditor内dynamic注入は現コードの型検索で見つからず、実アプリの注入はrv_ex::Executor。ただしgeneric callback/log/全依存APIの最終監査は未完了と区別する。
+- 修正候補は固定fancy-regex0.20.0をlicense/provenance付きでlocal vendorし、delegateのoptions_to_raconfigだけをConfig::new().pool_capacity(1)へする。public builderにpool設定APIがなく、std featureはregex-cursor側と統合されるためfancyだけstdを外す案は不可。Rootのglobal warm-upは独立EditorのI/Oを隠すだけなので退け、他backendへの置換/パターン書換えも行わない。未使用のRegexSetは別configであり、今回の1箇所だけでpackage全体の純粋性を主張しない。実装/lock変更/失敗Rust回帰/修正後互換性はまだ未達。
+- 先に隔離Python子でseccompの観測機構だけを検証した。予測pure exit0/open・write各SIGSYSに全hit、skip/許可差なし。これは合成facilityの証拠でありEditorの回帰成功へ数えない。CI終了後、cold handleをguard内で実行する恒久Linux regressionを先行redにし、1行の依存設定修正/元コーパス/標準gate/実traceで検証する。現在のCIは同PIDをterminalまで追い、元source/runtime/helperを変更・再起動しない。全goal active/PARTIAL・残63、新規人待ち/見直し依頼なし。
+
+### 冷却時compileの先行回帰と固定pool設定
+
+- handleの冷却時compileによるcgroup I/Oを先行red→局所修正→greenで確認した。新Rust2testの子14条件（guardなし6/guardあり6/禁止open-write2）を実行し、元は線形1成功・後方参照/前後assertion/置換5件SIGSYS、修正後は全成功。固定fancy-regex0.20.0の元archive checksumと全62fileを確認し、唯一の実処理差をpool_capacity(1)の1行へ固定。標準gate/旧コーパス/修正後trace/上流testsはこれからで未commit。全CI3582311は確定したI/O違反を直すため明示中断しterminal130、tracked4process OS消滅/source1072/runtime39不変を確認した。失敗・未到達をCI成功へ数えない。全goal active/PARTIAL・残63、新規人待ちなし。証跡/tmp/rust-vim-handle-io-plan-5e57424。
+- full CIはKeyboardInterrupt/130の原log、直前log/status/process一覧、意図的停止理由、停止後の全source/runtime/Native監査を/tmp/rust-vim-clean-ci-5e57424へ保持。中断位置はpty-ex-historyの元54条件中18観測後であり、全54成功としない。新たな製品欠陥が実証されたため、未修正版の全CIを最後まで受け入れる代わりに修正を先行した。修正後の全CIは元コマンド/入力/期限/全fieldを維持して先頭から実行する。
+- 元Rust回帰の初回は禁止対照成功/最初のbackreference SIGSYS。ガードなしの全本文/cursor期待を先にassertする形へ強め、元6guardを全件採取して5差を保存した。pure facilityの成功だけを製品回帰と呼ばず、case期待の誤りによるpanicとsyscall違反を切り分ける。BPFはこの子threadだけに適用し、親や他processへ残さず、子のcore dump上限も0にする。修正後は同じ全期待と対照のまま2test成功。
+- 元Cargo.lockのchecksumとcached配布crateのSHAを照合し、registry sourceを編集せず全62fileをvendorへ展開。実コード差はcompile.rsの1行だけ、Cargo.lockはfancyのregistry source/checksum2行をlocal pathへ替える差だけ。他package entry不変。workspace10memberを保持しvendorを除外する。初回Python3.10にtomllibがなくmutation前に失敗した資料も記録した。上流packageのtestsはworkspace外でfeatures/dev依存を指定できないことを2種のCargoエラーで診断し、独立copy/元lockで元testsを実行する。
+- 終了済みCIの保護runtime外のtest harness346本（17,981,308,264 byte）を、runtime manifest602件のpath照合/OS終了確認後に削除し、元source/全log/固定39比較実行物は保持。削除対象/サイズ/除外は同test-intermediate-cleanup-before/after.jsonへ保存。build/Native比較を再び実行できる空き約27GBを確保した。
+
+- 初回の標準8gateはすべてexit0、2292Rust/failed0/ignored0、全feature/無効feature/releaseと全exampleのbuildが成功。一方、元lockの上流testはregex-automata0.4.16にpool_capacity APIがなくE0599で失敗し、当初予測missを記録した。Root実解決0.4.18では新回帰が成功することと切り分ける。最低依存版を0.4.18へ明記し、vendor単体lockは当該package blockとchecksumだけを既存Root lockの0.4.18へ合わせ、他vendor lock entryを保持。cargo updateの初案が不要なWASM依存も更新した資料は別保存し採用しない。offline全platform metadataの不足bumpaloはlock不整合でなく未cacheのtarget依存取得だった。修正した独立copyで元全testを再実行し、Rootも最終metadataで標準8gateを確認する。
+
+- 冷却時regex compileのfd I/O違反を修正中。先行redはguardなし6成功/guardあり線形1成功・backreference等5SIGSYS、修正後は全6＋禁止open/write2が成功。checksum検証済みfancy0.20.0の実コード差はpool_capacity(1)の1行、最低regex-automata0.4.18とvendor単体lockを明記。最終標準8gate/2292Rust・failed0/ignored0、独立copyの元上流765test・failed0/ignored0が全成功/全process終了。これから同じ冷却時traceと元Regex/置換/関連Native corpusを固定source/runtimeで検証する。未commit、全handle I/O監査/M3-M5/最新全CIは未達。前全CIは確定した別I/O違反の修正を先行するため意図的130で止め、原logとsource1072/runtime39不変を保存済み。全goal active/PARTIAL・残63、新規人待ち/判断見直し依頼なし。証跡/tmp/rust-vim-handle-io-plan-5e57424。
+- 最終標準8gateの監督3643426はterminal0/OS消滅。先の同8gateも成功したが、最低依存版の明記後に元8commandをもう一度全て成功した。上流の最終監督3643427/child3643429もterminal0/OS消滅、元12groupのunit/integration/doc765が全成功。独立copyのpatchソース/manifest/lockがvendorと同一、test自体を削除/改変していないことを確認した。CLI/全examples/releaseは最終metadataで更新済み、次はsourceと実6runtimeを固定して元コーパスの互換性とI/O実traceを確認する。
+
+### Native参照元の消失と同一byteの固定参照復元
+
+- 冷却時compileのI/O違反修正は最終8gate/2292Rust・上流765test/追加7feature検査まで全成功。Native旧24群は11群のassert成功後、確認480で24差。元参照pathの消失と/usr/bin/vim追加patch版へのPATH fallbackを実データで確認したため受入しない。旧監督3652706はOS消滅し、終了監査はNative元pathのFileNotFoundErrorでauditingに留まった。補足監査1145点で全source/runtime/helper不変、退避Big binaryのSHA d9409827不変を確認。元case111は復元した同一binaryとRootの全状態が一致し、system版だけcursor[1,2]、固定版/Rootは[1,3]。固定byteをignored target/reference-vim-8.2.3995-bigへ保持し、引数/環境を保つexec専用launcherと各job前後のidentity検査を用意。元全24群を同一入力/期限/全比較のまま先頭から確認する。製品code変更追加なし・未commit、全goal active/PARTIAL・残63、新規人待ちなし。証跡/tmp/rust-vim-handle-io-plan-5e57424。
+- 旧confirm480のvim_executableは/usr/bin/vim、versionはDebianの追加patch列。旧nonlinear/syntax/native-utf8-regex/substituteの保存headerは1-3995だったが、cohort全体の参照不変監査に失敗したため一括受入しない。元24差と全480/旧11成功logは保存し、Root cursor/markや期待値を追加patch版へ変えない。元Native配置と古いGit baseline directoryの消失原因/実行主体は未確定であり、誰が削除したとは主張しない。Git guardは前回受入時の完全な保存baselineと一致する。
+- 同一SHA/modeの退避Nativeからrepo内ignored targetへcopyし、新規build/別参照版への変更はしない。元4saved-byte参照controlが成功。source特定のcase111では同じfixture path/入力で固定NativeとRootの全fieldが一致し、systemとのcursor差を独立に再現。初案のshell launcherはcwdとPWDの不一致などで環境を書換える可能性があるため採用せず、execvだけの小さなC launcherにした。controlled PWD/SHLVL/LC_ALL/値がdirect実行と等しいこと、参照target欠落時に127/stdout空でsystemへfallbackしないことを検証。起動helperと実Vimを別々にSHA/mode固定する。
+- vendorに含まれたAGENTS.md/CONTRIBUTING.mdの追加checkを独立copyで全7command成功（no-default3構成、examples、leftmost_longest、benches、default test）。fmt checkも成功。元Oniguruma test/ignoreは原典とbyte一致。配布crateにplayground directoryは含まれず、ユーザーのLinuxエディタとは別の上流repository用targetなので不存在を記録し、実施済み扱いにしない。
+
+### 初回compileのI/O修正の受入
+
+- 元Native24群を入力・期限・全比較を変えず、固定Big8.2.3995（SHA d9409827efd0cabea67f21ded8f95a510bdeb00e7096ba646bb5ac99e132d2fe）で先頭から実行し、全群exit0。各群前後の実Vim/launcher検査も全成功。監督3674337のterminal0とOS消滅を確認し、source1137・実runtime6・helper5・Native1の計1149点を独立再監査して差異0を確認した。構文2145は対応1765/拒否380、Native UTF8 regex34446は範囲24076/先頭4845/拒否5525の契約を含むため、全件をNative一致数へ加算しない。
+- 確認480・引用区切り465・置換履歴126・非正規UTF8置換3920・Native UTF8置換2890・global969・全状態/履歴/実byte566・readonly置換60が成功。最後のPTYは確認cursor4、質問到達/独立保存/TTY145、Native UTF8保存/TTY36が成功。各scriptの従来の観測契約を保持し、全てを全画面比較と読み替えない。原scriptはHEADと同一byteのままである。
+- 実Editorとregex-driverの元冷却時traceではcgroup読込がなくなり、Editorの観測全field/regex出力は元と同一。dot・反復・POSIX class・単語境界の独立初回検索4経路もcgroup読込なし。fd禁止の新Rust2testは6条件をそれぞれ別processでunguarded→guarded実行し、open/writeの禁止control2も成功した。全I/O・任意callback・未使用RegexSetの純粋性をこれだけでは証明しない。
+- 最終8gateは2292Rust/failed0/ignored0、上流の原765test/failed0/ignored0と追加7feature/example/bench検査は既に全成功。元archive checksumから全62fileを再照合し、実code1行・manifestの最低regex-automata0.4.18・vendor lockの同package blockだけの変更を確認。Rootの解決版は全て不変、元test/Oniguruma資料は変更なし。新規2fileはlicenseを保持したpatch説明と原典/変更SHA記録である。
+- 補助44件診断では既存Native UB10の差集合が同じであることを再確認した。regexpengine=1も同じ不安定な末尾byte/E43と追加差16/19を持ち、代替の安全な正解にはならない。元probe/最終assertやRoot照合規則を変更せず、M3完了・許可差・解決済み扱いにしない。詳細はbyte44-backend-survey-analysis.jsonへ保存した。
+- 横断I/Oの親は未完了のまま、この修正で直接確認した子項目だけを完了とした。全goal active/PARTIAL・残63、人の確認待ちは追加しない。最新全CIは未実行であり、元全CIの意図的130中断も成功へ数えない。証跡を上記/tmpとGit管理外target/verificationのarchiveへ保持する。次の隔離CIは/tmp/rust-vim-clean-ci-io-fixに準備済みで、修正commitを固定してから実行する。

@@ -129,6 +129,8 @@ pub enum Effect {
 | Piece table | 履歴が伸びると低下 | 不変構造にすれば可能 | 追加の索引が必要 | 自作コストが大きい |
 | Gap buffer | ギャップ移動がO(n) | 全体コピー | 追加の索引が必要 | ワーカーへ渡せない |
 
+`fancy-regex` 0.20.0は配布archiveのchecksumを保った原典記録付きで`vendor/fancy-regex`へ保持し、delegateのpool容量を明示的に1へ設定するlocal patchを使う。既定のCPU数照会はLinuxのcgroupファイルを読み、`Editor::handle`内の冷却時compileでI/Oを起こすためである。Rootでのglobal warm-upへ依存せず、元の照合規則と設定済みbacktrack上限を保つ。変更箇所と原典は[vendorの記録](../vendor/fancy-regex/RUST_VIM_PATCH.md)へ残す。
+
 `ropey` 2.0は確認時点でbetaで、`regex-cursor` 0.1.5の依存指定が `ropey ^1.6.1` であるため、1.6系を選びます。将来の移行に備え、`ropey` の型は `rv-core` の外に出しません。 所有文字列が必要な `line()` と別に、`line_content()` はLFを除いた借用 `Line` を返します。`Line` は長さ・チャンク・文字・書記素の読み取りと前後の境界移動を提供し、位置補正、Insert・x・水平移動、描画の行読み取りで使い、行全体のString化を避けます。書記素はチャンクをまたぐ場合もUnicode規則の必要な文脈を使って判定します。
 
 改行はLFだけを行区切りにします。`ropey` 1.xはdefault featureで `unicode_lines` が有効です。そのままだとVimと行数がずれるため、次の指定にします。

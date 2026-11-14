@@ -2201,3 +2201,19 @@ NormalとBigでoption候補数/順序が異なる実測を得たため、Docker/
 ## Buffer.apply集約の具体署名と内部履歴指定（改訂2）
 
 原案のgeneric Into<ApplyRequest>は最小コンパイル例でapply(tx.into())をE0283にしたため不採用とする。設計書のapply(Transaction)を保ち、公開UndoSaveへ外部生成できないopaqueトークン付き内部variantを足す案を選ぶ。旧3値の意味は維持する。公開enumの網羅matchには追加対応が必要となるAPIコストがあり、全API互換とは主張しない。既知workspaceの全buildと実crateの外部生成拒否・内部private境界を通すまで未実装扱いとする。公開済み外部consumerが判明した場合、または実Coreの境界/履歴/通知/goldenが失敗した場合に見直す。原案・旧snapshotと10コンパイル例の原logは/tmp/rust-vim-buffer-apply-f5c8aecへ保持する。
+
+
+## 冷却時の正規表現compileからCPU照会のI/Oを除く
+
+2026-11-14、冷えた後方参照検索を独立regex-driverと実Editorのex-driverで追跡し、fancy-regex→regex-automataの既定pool容量取得が`/proc/self/cgroup`と`cpu.max`を読むと確認した。直接I/Oのgrepでなく、実syscallとELF offset補正後の`Config::get_pool_capacity` stack、ガードなし6条件成功/guardあり線形1成功・後方参照/前後assertion/置換5失敗で因果を確認した。
+
+固定0.20.0のchecksum付き配布archiveから全62原典fileを保持し、`options_to_raconfig`の`RaConfig::new()`を`.pool_capacity(1)`付きへする。public builderにpool設定APIがないためlocal path patchを使う。費用は元package約1.4MBの保持と更新時の差分管理で、唯一の実処理差はこの1行。APIを持つregex-automata0.4.18をvendorの最低依存版とし、vendor単体test用lockの当該packageだけを0.4.16から0.4.18へ合わせる。Rootの解決版0.4.18と他のlock entryは変えない。license/provenanceと各原典fileのSHAはvendorに残し、他のlock entryは変えない。poolのキャッシュライン容量1は複数thread時の競合に影響し得るため、検索/置換互換性と性能を検証する。
+
+Rootのglobal warm-upは独立Editorの純粋性を保証せず、順序への隠れた依存となるため使わない。fancyだけstdを外してもregex-cursor等とのfeature統合で同じ照会が残る。backend入替/パターン書換えや全regex-automata既定値の変更より、実際に使うdelegate設定1箇所の修正を選ぶ。未使用のRegexSetは別のconfig経路なので、今回のpatchでpackage全体がI/Oなしとは主張しない。見直し条件は上流に設定APIが追加されたとき、依存更新時、RegexSetを新たに採用するとき。全handleのcallback/log/依存の監査は別途完了させ、横断ルールのcheckboxをこの単独回帰だけで閉じない。
+
+
+## 固定Nativeの配置と参照消失の検出
+
+2026-11-14、長時間比較中に旧/tmp配下の固定8.2.3995 Bigの配置が消え、PATH探索がDebian追加patch版へfallbackした。消失主体/原因は未確定。退避済み実行物のSHA d9409827efd0cabea67f21ded8f95a510bdeb00e7096ba646bb5ac99e132d2feとmodeの一致を検証し、同じbyteをGit管理外のtarget/reference-vim-8.2.3995-bigへ保持する。別build/別versionへ替えず、失敗cohortは受入れず全入力を再検証する。
+
+PATH入口は固定absolute pathへexecvするlauncherにし、参照targetが消えた場合は127で失敗する。shell起動によるPWD/SHLVL等の書換えを避け、引数と環境の同等性をcontrolで確認する。launcherと実Vimのdigestを別に記録し、各比較jobの前後にも双方を検査する。終了監査の読込エラーは明示的な参照不変検査の失敗として保存し、成功やstale監査中のままにしない。Vim自体のRoot内変更はなく、Dockerの固定tag/patch/Big方針も維持する。
