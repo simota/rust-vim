@@ -2,7 +2,7 @@
 
 ## 現在
 
-製品基点898a3eeのclean一時cloneで無変更scripts/ci.shを全実行中（/tmp/rust-vim-clean-ci-898a3ee、worker2973955）。commit直後Root clean/Git guard不変、clone HEAD/clean/1065source原byte-mode/固定Big実体と保存copyを開始前に保存し、同workerのOS liveを確認。直前受入は元missing48/失敗0・binary50/失敗0、readonly109/52/標準3gate/2274Rust（失敗0ignore0）、監査3855/errors=[]。既存shell1520は同一凍結実行物/未変更sourceで成功。製品変更0、比較script2本と進捗docだけ。旧c5a2949の全CIは後続原48/50の実失敗確認後に意図的中断130・最終integrity0で保持し、最新全CI終了値は未確定。全goal active/PARTIAL・横断3項目を現状検証して残64、新規人待ちなし。
+製品基点898a3eeのclean一時cloneで無変更scripts/ci.shを継続中（/tmp/rust-vim-clean-ci-898a3ee、同worker2973955/child2973956をOS liveで追跡）。文書最新7ec3520からも製品/helper/runtime変更0。Rust2274/fmt/Clippy・既存PTY/termcode query1122/defaults1302/names1372/raw716、shell/filter・file形式/EOF・readonly109/52/実PTY/警告13とreadonly置換60が通過し、readonly undo/history群へ進行。従来のCI実停止109と保存52の障害箇所を越えたが、全CI終了値/最終整合性は未確定。Buffer.apply集約は既存内部経路の意味を保つopaque入力/private module案を計画文書へ記録しただけで、実装/compile検証は未完了。全goal active/PARTIAL・残64、新規人待ちなし。
 
 直近の受入済み基点：ファイルopen失敗・read診断/Enter待ちと回復探索を実装・受入検証済み（実装前HEADb297a65）。11対象×3設定×3commandの原99状態と99実PTYが固定Big Nativeに全field一致し、親列挙不可時の別root回復探索/破損拒否と厳格load API契約も検証。最新標準8gate/2267Rust・失敗0/ignore0と実8runtime全build成功。全14回帰群2365731は全exit0/OS消滅、既存413状態636端末と新99を含む512状態/735端末（718画面対+実childTTY/save17）、保護24/marker7/query1122/追加9が成功。pre-CI監査44014、CI1call/comment2差分後の監査44020がerrors=[]で、全non-doc source/runtime/固定Native/helper27/4378fixture原byte/mode・新99原Native/全field/独立保存/TTYとGit guardを照合した。全比較process終了済み、新99PTYをCIへ接続。起動argument/一般W10の入力由来・signal/resizeとM3親/M4-M5/最新clone全CI/性能/fuzzは未達、全goal active/PARTIAL、新規人待ちなし。次は固定Bigで既存置換件数112の原28差を再確認する。証跡/tmp/rust-vim-open-failure-b297a65。
 
@@ -8086,3 +8086,19 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - 証跡は同CI rootのworkspace-metadata.json/architecture-read-audit.json/architecture-check.json。製品/helper/observer/runtime変更0、文書2fileだけ更新。実行中のclone HEAD898a3ee/source/runtimeは不変で、そのまま同CIを追跡する。文書更新後の最終latest-commit全ゲートは完了条件に保持し、途中CIをrelease合格へ読み替えない。全goal active/PARTIAL・残64、新規人待ち/既知差異追加なし。
 
 - 別workspaceのfuzzもlocked/offline metadataで確認し、rust-vim-fuzz→rv-ex/rv-regexの2辺のみ、製品からの逆依存/追加循環・ropey/Tokio直接依存なし。実行中CIはEx157条件がすべて通過し、確認付き置換保存へ進行。同PID/cloneの継続で、全CI終了は未確定。
+
+
+### 同CIを継続し、未完了境界の調査を分離
+
+- 前turnは横断3項目の文書commit7ec3520でprogress。今回も同2973955/2973956をOS liveで確認し、終了まで同handleを保持して再起動していない。Ex157に続く確認保存145/初期4・mapping/特殊キー/lexer/HomeEnd/raw/partial/More/受信文字、履歴54・scoped42とtermcode query1122/defaults1302が通過し、現在termcode names1372を実行中。各既存契約を24行全frame等へ拡大解釈せず、全CI成功は未主張。
+- code/helper/runtimeの編集やbuildを行わず、handle/lib/executor/undoのread-only調査を実施。handleは同期Vec<Effect>、clockは外部set_timeから注入、std::processはExitStatusのpayload参照のみ。通常のfile/network/thread/async/Path metadata等の操作は対象4library source検索で見つからなかったが、動的ExHandler/依存先を含む全到達証明は未完了としてcheckしない。
+- Buffer.applyは内部apply_rawへ検証/公開を委ね、apply_unreportedはapplyを呼ぶ。一方でundo再生undo.rs:845と準備済み行編集prepared_lines.rs:98はprivate apply_rawへ直接入り、ropeの公開代入はlib.rs:931にある。共有する検証は確認したが、全変更をBuffer.applyへ通す規定の成立は未証明として残す。未検証の全交差を新MVP条件へ増やさない。
+- 証跡は同CI root/remaining-boundary-read-audit.jsonとturn-checkpoint.json。Rootの実装/observer差分0、進捗docだけ更新。全goal active/PARTIAL・残64、M3親/M4-M5/全CI/最終latest commit検証/性能/fuzzの完了は未主張、新規人待ちなし。
+
+
+### 同CIが従来のreadonly障害箇所を通過、Buffer.apply案を準備
+
+- 前turnは同CIのlive追跡と未完了境界の調査によるverified wait。今回は同2973955/2973956を継続確認し、termcode names1372/raw names716とshell/filter群、file format/EOF、readonly109/52と実PTY、警告13、readonly置換60が通過。元case/field/期限はそのままで、Rootもcode/helper/runtimeの編集・buildを行っていない。現在readonly undo/history群へ進行し、全CI終了はまだ未確定。
+- coding-planを適用し、docs/buffer-apply-plan.mdへ既存Buffer.apply規定の具体案を記録した（計画のみ）。内部のundo再生/準備済み行編集では新履歴を記録しない現状を保ち、公開Transactionからの既存呼出を維持するopaque入力とCore内専用の非記録入力をapplyへ通す。kernelを非公開子moduleのprivate methodに置き、兄弟moduleのraw直接呼出を型/可視性で制限する案を選択。永続的な記録停止flagや公開UndoSave variantは状態/権限を増やすため採らない。
+- planの根拠はCore lib.rs:457/478/931、undo.rs:845、prepared_lines.rs:98と元undoを作業bufferへ移す同169付近のreadback。型推論/関数pointer互換性とmodule privateのprobe、golden/既存回帰・標準ゲートは未実行としてplanのUNVERIFIED marker1個と同CI root/buffer-apply-plan-handoff.jsonに対応付けた。人への質問禁止に沿って既存の目標/制約から判断し、実装を成功したとは数えない。
+- 変更はplan文書と進捗docだけ。M4/M5やI/O全到達の証明はこの案の範囲外で、残64を減らしていない。実行中clone/source/runtime/固定Bigは不変で同CIを追跡し、最終latest-commit全ゲートを別に保持。全goal active/PARTIAL、新規人待ちなし。
