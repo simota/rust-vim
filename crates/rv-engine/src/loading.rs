@@ -304,9 +304,21 @@ impl Editor {
         self.edit_file_report = None;
     }
     fn show_file_read_report(&mut self, report: impl Into<ByteText>) {
-        let report = self.file_message_text_for_rows(&report.into(), 1);
+        self.show_file_read_report_with_echo(report.into(), None);
+    }
+    fn show_file_read_report_with_echo(
+        &mut self,
+        report: ByteText,
+        echo: Option<crate::CommandLineEcho>,
+    ) {
+        let report = self.file_message_text_for_rows(&report, 1);
         self.file_read_report = Some(report.clone());
-        self.report_file_message(&report);
+        if let Some(mut echo) = echo {
+            echo.repaint_message(&report, self.cols);
+            self.report_file_message_echo(&report, echo);
+        } else {
+            self.report_file_message(&report);
+        }
         self.edit_file_report = self.message.clone();
     }
     /// Rootが取得したHOMEを、表示するfile名の短縮に使う。
@@ -796,7 +808,15 @@ impl Editor {
                 if self.message.is_none()
                     && let Some(report) = file_report
                 {
-                    self.show_file_read_report(report);
+                    let echo = pending.read_warning.then(|| {
+                        crate::CommandLineEcho::message_echo(
+                            &self.file_report(&pending.path, ""),
+                            crate::READONLY_WARNING,
+                            self.cols,
+                            self.ambiwidth(),
+                        )
+                    });
+                    self.show_file_read_report_with_echo(report, echo);
                 }
                 if let Some(report) = read_report {
                     self.record_global_file_read_complete(pending.buffer);

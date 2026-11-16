@@ -2,7 +2,7 @@
 
 ## 現在
 
-通常read/write・逆順範囲の元byte報告とNative cache保持は6dc3dd6でcommit済み。標準gates5全10command0・2392Rust/failed0/ignored0とNative5群全0・source1215/runtime41/helper2監査差異0をio-runtime5-preservedへ保存した。続くreadonly通常readの警告cache修正は未commit。14領域の先行testはfiveでexit101、W10→opening→完了報告のecho保持後に全14領域・関連Engine5target/Ex6target成功。現在はgates6/session91444（監督1785391）とafter-gates6/session23025（1785496）で標準10command/2393Rust、成功後のio-runtime6 Native8群・保存まで逐次実行する。最新statusはgates6/gates-status.json、launch7-status.json、開始後のio-runtime6/status.jsonとpreserve-io6-status.json。比較・保存中はRoot source/runtimeを変更しない。次はglobalのHOME短縮/元byte履歴/command cacheと残る失敗経路等。cbd7b06固定fuzzは両target1801秒（regex2120500回/Ex54600477回）・artifact0/lock不変・source1210と全初期corpus監査差異0で監督1705625がterminal0。最終corpusの増分1824/1158をRootへ非破壊追加済み。全証跡64,186,108byteのarchiveは再読込hash/属性監査済み。最新clone全CI/性能/M3親/M4-M5/UB10/残62は未達、goal active/PARTIAL。
+通常read/write・逆順範囲は6dc3dd6でcommit済み。続くreadonly通常readの警告cache修正も受入済み。標準gates6全10command0・2393Rust/failed0/ignored0とio-runtime6 Native8群全0・source1217/runtime41/helper2監査差異0をio-runtime6-preservedへ保存した。次はglobalのHOME短縮/元byte履歴/command cache。Root source1217の隔離コピー/tmp/rust-vim-global-report-6dc3dd6と専用targetで実装中。Nativeのglobal14＋global-readonly14の先行差分と回帰testを保存し、MessageLineをglobal/history/readonlyへ渡す隔離修正で28領域testと従来global/readonly read3targetが成功。隔離clippyはpending_readonly_history_messagesの不要な同型intoで停止し、修正後にglobal-checksを再開する。Rootへは未反映。cbd7b06固定fuzzは両target1801秒/2,120,500・54,600,477回/失敗artifact0・source/初期corpus監査差異0で成功。増分1824/1158はRootへ保持し全証跡archive再読込済み。最新clone全CI/性能/M3親/M4-M5/UB10/残62は未達、goal active/PARTIAL。
 
 
 
@@ -9055,3 +9055,21 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - merge-corpus.py/session76004はterminal0。Rootの既存regex47937/Ex32026は全hash/属性を保持し、新規1824/1158だけ追加、最終49761/33184。corpus-merge-status.json/new-root-corpus.jsonと初期/最終manifestを保存した。
 - parser-fuzz-cbd7b06.tar.gzは64,186,108byte、SHA256 d8ffcc632cdbdba1ab273d75903ec73fcb21f90c1131382bb0a232f0738ad968。全84182entryを再読込し、source/corpus/runtime84157のhash/属性を照合した。target/verificationと/tmp/rust-vim-evidence-cacheに同一archiveを保持。human-verificationとchecklistのローカル受入を更新し、夜間CIの[ ]は維持した。
 - readonlyのgates6は同じ監督1785391を継続中。corpusの追加先はgitignore済みのfuzz/corpusだけで、比較用source/runtimeを変更していない。全goalは残62・active/PARTIALのまま。
+
+
+### readonly標準gates6終了とglobalの次の先行回帰
+
+- 同じgates6監督1785391は全10command0・2393Rust/failed0/ignored0で終了しOS消滅。after-gates6監督1785496/session23025がio-runtime6監督1806221を起動し、実84対を1806223で比較中。確認時点でfive/sixのreadonlyも全phase差異0、残りを同じ監督で継続する。全8群終了/実runtime保存は未達。Root source/runtimeの固定を維持する。
+- 比較中はRootを変更せず、/tmpのglobal-native-red.rsを固定rlibへリンクした先行testを追加した。Native14領域のfixtureを使い、typed入力:g/^alpha$/3read %の完了画面・履歴元byte・本文を検証する。現行Rootのasciiは/home/fixture/inputAtailを出し、Nativeの~/inputAtailに一致せずexit101。global-native-red.log/build.log/fixtureを保存した。HOME短縮だけでなく、既に再現済みのcommand→opening→報告cacheと履歴元byteの所有を後続で接続する。
+- readonly製品変更4fileは未commit。6dc3dd6は通常I/O/逆順範囲、d440abeは固定cbd7b06のパーサfuzz受入文書。全goalは残62・active/PARTIAL。
+
+
+- 直近観測: io-runtime6の恒久84対は全一致・exit0・監査差異0で終了し1806223はOS消滅。同じ監督1806221は従来逆順81へ進みOS live。残るNative7群と実runtime保存は引き続き未達で、readonly製品変更をまだcommitしない。
+
+
+### readonly通常readのRoot受入とglobal隔離修正
+
+- io-runtime6監督1806221はNative8群すべてexit0、source1217/runtime41/helper2監査差異0で終了。after-gates6監督1785496/session23025からのpreserve-io6もterminal0。全Source/runtime/helper/結果・gates6をio-runtime6-preservedへ保存し、実監督はいずれもOS消滅を確認した。2393Rust/標準10commandと併せ、readonly通常readの変更を受入。global/readonly履歴等の全経路を受入とはしない。
+- Rootを固定したまま、source1217をhash/属性照合して隔離コピーと専用targetへ複製。隔離先の恒久testでもglobal asciiのHOME短縮差を先行exit101で確認した。追加のglobal-readonly14対も旧Root同等runtimeで全14表示差を保存。全データ/保存/終了/TTYと実行物hash/属性は一致。
+- 隔離実装はGlobalFrameとHistoryReportの蓄積をMessageLineへ移し、HistoryOutput/readonly Viewへ表示と元byteを渡す。readonlyの旧String slice APIはMessageLinesの所有adapterで保ち、文字列とtyped行の更新を同じpush/constructorへ集約した。global file echoはframe内に所有し、commandまたはW10→opening→完了報告を保持する。未使用となるString幅省略helperは削除した。
+- 初回compileはInterruptedの&str→MessageLine adapter不足2件、次の追加readonly testはWarnReadonlyのbackend通知分岐不足で停止。元入力/期待値を変えずにString adapterとReadonlyWarningDoneの応答を接続し、同じ28領域testと従来global/readonly read testが成功した。global-checks1はclippyがVec<&str>への不要なintoで停止し、同じ場所だけ直して再検証する。Root反映/全PTY/全標準gatesは未達。

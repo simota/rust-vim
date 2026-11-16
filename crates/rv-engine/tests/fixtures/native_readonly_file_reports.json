@@ -1,0 +1,126 @@
+[
+  {
+    "name": "ascii",
+    "unit": [
+      65
+    ],
+    "display": "\"~/inputAtail\" [readonly] 3L, 16B"
+  },
+  {
+    "name": "ff",
+    "unit": [
+      255
+    ],
+    "display": "\"~/input<ff>tail\" [readonly] 3L, 16B"
+  },
+  {
+    "name": "unicode",
+    "unit": [
+      195,
+      191
+    ],
+    "display": "\"~/inputÿtail\" [readonly] 3L, 16B"
+  },
+  {
+    "name": "surrogate",
+    "unit": [
+      237,
+      160,
+      128
+    ],
+    "display": "\"~/input<d800>tail\" [readonly] 3L, 16B"
+  },
+  {
+    "name": "above",
+    "unit": [
+      244,
+      144,
+      128,
+      128
+    ],
+    "display": "\"~/input�tail\" [readonly] 3L, 16B"
+  },
+  {
+    "name": "five",
+    "unit": [
+      248,
+      136,
+      128,
+      128,
+      128
+    ],
+    "display": "\"~/inputtail\" C[readonly] 3L, 16B"
+  },
+  {
+    "name": "six",
+    "unit": [
+      253,
+      191,
+      191,
+      191,
+      191,
+      191
+    ],
+    "display": "\"~/inputtail\" C[readonly] 3L, 16B"
+  },
+  {
+    "name": "overlong-a",
+    "unit": [
+      193,
+      129
+    ],
+    "display": "\"~/inputAtail\" [readonly] 3L, 16B"
+  },
+  {
+    "name": "overlong-nul",
+    "unit": [
+      192,
+      128
+    ],
+    "display": "\"~/input^@tail\" [readonly] 3L, 16B"
+  },
+  {
+    "name": "control",
+    "unit": [
+      1
+    ],
+    "display": "\"~/input^Atail\" [readonly] 3L, 16B"
+  },
+  {
+    "name": "c1",
+    "unit": [
+      194,
+      128
+    ],
+    "display": "\"~/input<80>tail\" [readonly] 3L, 16B"
+  },
+  {
+    "name": "mark",
+    "unit": [
+      204,
+      129
+    ],
+    "display": "\"~/input́tail\" [readonly] 3L, 16B"
+  },
+  {
+    "name": "arabic",
+    "unit": [
+      216,
+      168,
+      217,
+      132,
+      216,
+      167
+    ],
+    "display": "\"~/inputﺏﻻtail\" [readonly] 3L, 16B"
+  },
+  {
+    "name": "wide",
+    "unit": [
+      230,
+      151,
+      165
+    ],
+    "display": "\"~/input日tail\" [readonly] 3L, 16B"
+  }
+]

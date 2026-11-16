@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""元byte file名のread/write/editと逆順範囲の70対を実Vim/Mainで比較する。"""
+"""元byte file名のread/write/editと逆順範囲・readonly読込の84対を実Vim/Mainで比較する。"""
 from pathlib import Path
 import errno, fcntl, hashlib, json, os, pty, resource, select, struct, subprocess, shutil, tempfile, termios, time
 ROOT = Path(__file__).resolve().parents[1]
@@ -15,7 +15,7 @@ paths = [VIM, BIN, SCREEN, Path(__file__)]
 fingerprints = {str(f): {'sha256': hashlib.sha256(f.read_bytes()).hexdigest(), 'mode': f.stat().st_mode} for f in paths}
 results = []
 
-def run(unit, cols, long, native, mode, reverse):
+def run(unit, cols, long, native, mode, reverse, readonly):
     with tempfile.TemporaryDirectory(prefix='rv-native-file-report-') as directory:
         root = Path(directory)
         source = root / os.fsdecode(b'input' + (b'a' * 65 if long else b'') + unit + b'tail')
@@ -59,6 +59,8 @@ def run(unit, cols, long, native, mode, reverse):
                 pump(0.02)
             pump(0.1)
             initial = screen()
+            if readonly:
+                send(b':set ro\r')
             command = ({'read': b':3,1read %', 'write': b':3,1write!'} if reverse else {'read': b':$read %', 'write': b':write!', 'edit': b':edit! %'})[mode]
             send(command)
             end = time.monotonic() + 10
@@ -109,17 +111,17 @@ def run(unit, cols, long, native, mode, reverse):
             os.close(master)
             os.close(slave)
 for (name, unit) in UNITS:
-    for (mode, reverse) in [('read', False), ('write', False), ('edit', False), ('read', True), ('write', True)]:
+    for (mode, reverse, readonly) in [('read', False, False), ('write', False, False), ('edit', False, False), ('read', True, False), ('write', True, False), ('read', False, True)]:
         (cols, long) = (80, False)
-        row = {'name': name, 'unit': list(unit), 'cols': cols, 'long': long, 'mode': mode, 'reverse': reverse}
+        row = {'name': name, 'unit': list(unit), 'cols': cols, 'long': long, 'mode': mode, 'reverse': reverse, 'readonly': readonly}
         for (side, native) in [('native', True), ('rust', False)]:
-            row[side] = run(unit, cols, long, native, mode, reverse)
+            row[side] = run(unit, cols, long, native, mode, reverse, readonly)
             OUTPUT.write_text(json.dumps({'fingerprints': fingerprints, 'rows': results + [row]}))
         row['differences'] = [key for key in ['initial', 'entered', 'question', 'report', 'acks', 'acknowledged', 'moved', 'redrawn', 'source', 'saved', 'exit', 'restored'] if row['native'][key] != row['rust'][key]]
         results.append(row)
         OUTPUT.write_text(json.dumps({'fingerprints': fingerprints, 'rows': results}))
-        print(name, mode, reverse, row['differences'], row['native']['report']['rows'][-1], flush=True)
-assert len(results) == 70
+        print(name, mode, reverse, readonly, row['differences'], row['native']['report']['rows'][-1], flush=True)
+assert len(results) == 84
 assert all((hashlib.sha256(Path(f).read_bytes()).hexdigest() == v['sha256'] and Path(f).stat().st_mode == v['mode'] for (f, v) in fingerprints.items()))
 print('differences', sum((bool(row['differences']) for row in results)), flush=True)
 assert not any((row['differences'] for row in results))

@@ -128,3 +128,13 @@ Root持ち戻しと診断後報告の修正後、標準gates3は全10command0・
 ## readonly通常readの実装結果
 
 先行14領域testは恒久位置のcargo testでもfiveでexit101を確認。既存read_warningからW10→openingのechoを作り、報告helperで完了文へrepaintすると全14領域と関連Engine5/Ex6targetが成功した（readonly-root-red/green.log、readonly-ex-green.log）。元70対を保持した恒久PTY84対と、readonly read report/filterなどを含むNative8群は、標準gates6/2393Rust成功後に同じRoot runtimeで実行する。gates6実行中であり、この修正は未commit/UNVERIFIEDのまま。global/readonly履歴/失敗経路の全交差は引き続き残る。
+
+
+## globalの次の先行回帰
+
+/tmpのglobal-native-red.rsはNative14領域から作ったfixtureを使い、現行Rootの固定rlibでtyped command→Load完了を実行した。asciiの履歴表示が/home/fixture/inputAtailとなり、~/inputAtailを期待するassertでexit101。Root source/runtimeは変更していない。次はByteTextで報告を生成し、command→opening→完了報告のechoを既存MessageLineへ保存し、GlobalFrameとhistory/readonlyのconsumerへ元byteと表示を渡す。Stringだけを表示文字列へ置き換えて元byteを失う案は採らない。実装はUNVERIFIEDで、現在のreadonly Native8群と保存が終了してから進める。
+
+
+## readonly通常readのRoot受入
+
+標準gates6は全10command0・2393Rust/failed0/ignored0。io-runtime6の恒久84、従来逆順81、global read15、readonly read report/filter、file readonly、起動53/42の8群は全exit0、source1217/runtime41/helper2監査差異0。全Source/実runtime/helper/結果とgates6をio-runtime6-preservedへ保存し、監督の終了も確認した。readonly通常readの警告cache修正を受入。global等の残るconsumerを閉じない。
