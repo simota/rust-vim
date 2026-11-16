@@ -8930,4 +8930,6 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 
 - 本文replacementの型/Ex/確認/Arabic/再描画と恒久回帰をa3e7621a2149f2330344524058da3e637b67a1f9へローカルcommitした。標準2379/全10command、最終Native19、最終binary missing20、元Source1199/runtime41/helper2の監査を根拠とする。最新clone全CI/性能やM3親の完了とはしない。push/remote/hooks変更なし。
 - 受入後、次filename worktreeのsource-before.jsonとRoot元fileの一致/新file未存在を全対象で確認し、net18fileだけをcopy2した。検証済みNative1 source1205と全Root non-doc1205fileのbyte/属性が一致（transfer-after.json）。docs/は除外してRootの最新計画/診断/記録を保持した。次18fileはRoot作業treeの未commit変更である。
-- Rootの実Main/4debug例（ex-driver/filename-substitution-driver/command-screen/command-wrap-screen）を同じRoot targetへ逐次build開始（root-build.log、session83269）。他Rust build/Native比較は終了済み。全41runtimeがRootで再生成されたとは扱わない。次は既存file報告の元byte消失をtyped全文所有へ直し、Main20のinitial4差を解消する。
+- Rootの実Main/4debug例（ex-driver/filename-substitution-driver/command-screen/command-wrap-screen）を同じRoot targetへ逐次buildし、7.36秒・exit0で終了（root-build.log、session83269）。他Rust build/Native比較は終了済み。全41runtimeがRootで再生成されたとは扱わない。次は既存file報告の元byte消失をtyped全文所有へ直し、Main20のinitial4差を解消する。
+
+- Root buildの同じsession83269はexit0で終了した。Source1205の独立worktreeとのbyte/属性一致を再確認し、Rootのdebug5実行物だけをroot-runtime-after-build.jsonへhash/属性保存。Rootの実filename-substitution-driverでも新136のgolden/再Native/driverの値と診断が全一致した（root-native-filename-syntax.json/log）。Git config/hooks14もcommit後に不変を確認。全41runtimeがRootで再生成されたことにはせず、次のtyped file報告修正へ進む。
