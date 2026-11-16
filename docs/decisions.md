@@ -2274,3 +2274,14 @@ raw file option、editの+command、filename修飾子の検索/置換構文は�
 ### 原byte patternはcanonical Stringへの変換で代用しない
 
 Native32条件で、同じ文字値でも元幅と引用によりcomposing atomと消費範囲が変わることを確認した（cf6b47b基点）。ByteTextの元位置/列幅とNative文字値を別に持ち、既存NFAの値predicateへ接続する計画を採る。FF/UTF8ÿの結合文字差とC0 AAの未引用/引用差を保つ実装が必要で、型だけの追加やPUA/U+FFFDへの置換では受入としない。上流の固定参照と元32条件がこの区別を支持しなくなった場合に見直す。実装受入はまだ未達。
+
+
+## Native patternの元位置と文字値を別に所有する
+
+565916dを基点とする実装では、ByteTextの元byte位置と格納位置の対応をPatternSourceが保持し、NativeCodepointをliteral/集合/範囲のASTへ通す。通常UTF8でraw由来がない入力は元のstr APIへ戻す。元byte列をcanonical Stringへ変換すると、FFとUTF8ÿ、C0 AAと通常の*の固定Native対照を壊すため採用しない。
+
+非scalarの集合は既存2bit maskでexact/rangeを判別できないため、Atomに文字値predicateを持つ。scalarの部分は既存のclass/casefoldで判定し、non-scalarは値と範囲を検査する。Native patternが通常Unicode本文に使われる場合も、fancyの広い内部programだけで一致とせず既存coordinatorで判定する。依存追加やI/O追加はない。
+
+Native実測により、非正規結合文字への否定先読みはdot/先頭のliteral *を含むatom全体へ結合する。raw文字クラスで復号した大文字もsmartcaseへ反映する。非正規NULの後でhint探索を再開するときは、空のthread列だけでなくepsilon訪問世代もclearする。Native searchposによる開始位置と新しいRust回帰で確認した。引用/結合幅は元位置から読むため、canonical文字幅だけを使ってsourceを進めない。
+
+この決定はライブラリ入口の接続であり、Engine検索履歴/検索番地、Exのraw plus guard、元置換UB10の解消を意味しない。固定32条件と既存全corpus、最新sourceの標準検査・Native比較・各30分fuzzの受入が必要。見直し条件は同じ固定Vimに対して元byte/範囲/capture/構文結合の不一致が再現された場合。

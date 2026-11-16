@@ -2,6 +2,8 @@
 
 ## 現在
 
+元byte patternのByteText入口・AST・Native文字値predicate・driverを実装した（基点565916d）。最終標準監督752305の10commandは全0・2334Rust/failed0/ignored0。最終Native監督772791の7群98546条件（未対応構文の明示拒否7057を含む）は全成功、source1167/runtime6/helper1の前後差異0・両監督のOS消滅を確認。新6Rust testで固定32条件・後方参照/先読み・非正規NUL後のhint・結合文字の否定先読み・smartcase/byte由来を検証。最新parserの各30分fuzz、Engine検索/番地接続、raw plus guard解除は未完了。旧1dd9d7f全CIはexit1で終了し、unavailable codecのtemporary shell writeでRootがEnter待ちを表示しない失敗を保存した。全goal active/PARTIAL・残62を維持する。証跡/tmp/rust-vim-native-pattern-565916d。
+
 原byte patternのNative32条件を採取・固定し、再採取一致と期待値1か所の破損を拒否する対照を確認した（基点cf6b47b）。FF/UTF8ÿの結合文字差、引用の二重消費、C0 AAの未引用/引用差、D800/110000のexact/範囲/否定集合を記録。標準10commandは2328Rust/failed0/ignored0で成功。既存driverのpattern_bytes入力はexit101、ライブラリcompile_textはE0599を実測し、Rootの新pattern対応は未実装と明記。計画と事前点検をdocs/native-pattern-plan.mdへ置いた。次はこの32条件を同じ期待値で通すByteTextライブラリ入口・AST・NFA predicateの実装。raw plus guard/M3親/M4-M5/最新全CI/性能は未達、全goal active/PARTIAL・残62。
 
 91f1729固定sourceの同じfuzz監督382931が両target成功・終了0となり、監督/実Ex466826のOS消滅を確認した。regex1801秒/6902799回/peak670MiB、Ex1801秒/16916406回/peak531MiB、両artifact0・lock不変。source1150/runtime2/helper不変、初期corpus42531/25735の欠落/変更0を全hashで確認。増分857/2425fileをRootへ非破壊追加し、最終43388/28160。実build flagsのASan/debug assertionsと実ELFのASan/coverageを確認した。新しい1dd9d7fの全CIは同じ監督478994/child478995で端末比較へ進行中で、成功未達。後続実行codeやRoot最新全体のfuzz受入へ読み替えず、全goal active/PARTIAL・残62を維持する。
@@ -8569,3 +8571,20 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - 独立した最終検証でNative32と破損対照exit1、元source/runtime/helper前後差異0を確認。Rust fixtureは期待型でrustc metadata生成を通した。製品Rustの変更はなく、次の実装ではcompile_textからdriverのpattern_bytesまで繋ぎ、32条件を削らずred→greenへ進める。元の置換UB10やcorpus/fuzz/通過条件は維持する。
 - 計画の依存/byte位置/字句状態/一致と失敗/Load継続を図示して点検した。Native patternと通常Unicode本文の交差でfancy単体に誤受理させないこと、non-scalarを2bitだけで表さずexact/rangeを持つこと、検索履歴の元byteと番地のsliceを保つことを明記。実装・性能・最新fuzzは未検証のまま残す。
 - Native32採取/再検証・破損対照・Root API未実装red・標準2328/全source/参照/使用artifact4をtarget/verification/native-pattern-corpus-cf6b47b.tar.gz（30070336byte、SHA256 9c5849b558c5698edbf11c95f460be109805498713d04e1af736e876749336ea）へ保存し、同cache複製のhashとarchive内4artifactの元manifest一致も確認した。Native最終検証はsource1140/runtime4/helper1の差異0・監督673819終了、標準監督664775も全0で終了。
+
+
+### 旧1dd9d7f全CIの終了と未解決のcodec shell write
+
+- 独立checkoutの元scripts/ci.sh（監督478994/child478995）はexit1で終了した。status/supervisorのprocess_exit=1、例外なし・integrity_errorsなしとOS消滅を確認。以後のRoot変更に対する成功結果ではなく、未解決の失敗として保持する。
+- scripts/pty-unavailable-codec-write.pyの3番目（not-a-codec、空本文、nobin、stmp、forceなし）でNativeはEnter待ちを表示するがRootは10秒以内に表示しなかった。旧固定実行物のraw出力をcommand-screenで描画すると最下段に「文字コードで表現できない文字があります」のみでACKがない。単なるescape列の分断ではなく表示/復帰経路の差であり、元待ち条件/期限は緩めない。
+- 元64条件/Native実観測/失敗raw/画面/全CIログ/status/元source・runtime・helper manifestを/tmp/rust-vim-native-pattern-565916d/ci-terminal-failureへ退避した。現在のpatternライブラリ実装とは独立した製品修正が必要で、全CI成功・M3完了とはしない。
+
+
+### 元byte patternをライブラリの検索結果まで接続
+
+- Native32の期待値を変えず、compile_text/compile_string_text、parse_text/parse_string_text、ASTのNativeAtom/NativeChar/NativeRange、Atomのexact/range predicate、byte-regex-driverのpattern_bytes入力へ接続した。通常UTF8のstr API/高速経路は保持し、raw Native patternと通常Unicode本文の交差もcoordinatorで検査する。
+- 最初の実装では空の否定集合の内部regex生成、非scalar literalの結合文字消費、非正規NUL後のhint再開が失敗し、Native実観測と追跡から修正した。さらに非正規結合文字へのdot/leading-starの結合とraw文字クラスのsmartcaseをNativeへ照合して修正。途中の成功を最終sourceへ読み替えず、最後に新6testと元の標準/比較を取り直した。
+- 最終標準10commandは全0・2334Rust/failed0/ignored0。Nativeは新32・通常162・Native UTF8 34446・overlong24192・composing4178・nonlinear33391・syntax2145の7群98546条件が全成功。うち5525/1152/380は元からの明示拒否検査で、対応構文の差分一致へ混ぜない。元fixture/入力/assert/timeoutは縮小せず、source1167/runtime6/helper1の前後差異0、監督752305/772791の終了とOS消滅を確認した。
+- fuzz targetへByteTextの両parse入口を追加し、元のstr両入口・capture9/depth128のassertを保持。固定Native corpusから重複なし24seedを追加し、既存regex corpus43388件の欠落/変更0を全hashで確認した。新targetの各30分実走はこれからで、91f1729の旧受入とは区別する。
+- これはライブラリの受入であり、検索履歴/番地/Exのraw plus・元置換UB10・M3親・M4-M5・最新全CI/性能は未完了。残62、全goal active/PARTIALを維持する。新しい人待ち/既知差異/完了印は追加していない。
+- 全source/実6runtime/先行失敗・最終標準/Native観測と旧CI失敗をtarget/verification/native-pattern-evidence-565916d.tar.gz（101082670byte、SHA256 9b99faa26dea3d9532941adde6a4c6ca55f9c3bef57766969165c5166ea42cab）へ保存し、同cache複製とarchive内runtime6のhash一致を確認した。Git config/hooks14fileは既存baseline不変。

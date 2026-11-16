@@ -13,6 +13,31 @@ pub(super) struct Atom {
     pub chance: u8,
     /// Bit 0: surrogates; bit 1: values above Unicode.
     pub non_scalar: u8,
+    pub native: Option<NativePredicate>,
+}
+#[derive(Clone, Debug)]
+pub(super) enum NativePredicate {
+    Exact(rv_core::NativeCodepoint),
+    Class {
+        items: Vec<crate::ClassItem>,
+        negated: bool,
+    },
+}
+impl NativePredicate {
+    pub fn matches(&self, value: u32) -> bool {
+        match self {
+            Self::Exact(expected) => expected.value() == value,
+            Self::Class { items, negated } => {
+                items.iter().any(|item| match item {
+                    crate::ClassItem::Char(c) => *c as u32 == value,
+                    crate::ClassItem::Range(a, b) => (*a as u32..=*b as u32).contains(&value),
+                    crate::ClassItem::NativeChar(c) => c.value() == value,
+                    crate::ClassItem::NativeRange(a, b) => (a.value()..=b.value()).contains(&value),
+                    crate::ClassItem::Named(name) => name == "print" && value > 0x10ffff,
+                }) != *negated
+            }
+        }
+    }
 }
 #[derive(Clone, Debug)]
 pub(super) enum Guard {

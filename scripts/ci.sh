@@ -237,6 +237,7 @@ python3 scripts/differential-ex-lines.py
 python3 scripts/differential-ex-transfer.py
 python3 scripts/differential-ex-normal.py
 python3 scripts/differential-native-normal.py
+python3 scripts/differential-native-patterns.py
 python3 scripts/differential-ex-error-bytes.py
 python3 scripts/pty-ex-error-bytes.py
 python3 scripts/differential-column-motion.py

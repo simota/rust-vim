@@ -103,12 +103,31 @@ pub enum Look {
 pub enum ClassItem {
     Char(char),
     Range(char, char),
+    NativeChar(rv_core::NativeCodepoint),
+    NativeRange(rv_core::NativeCodepoint, rv_core::NativeCodepoint),
     Named(String),
+}
+impl ClassItem {
+    fn point(&self) -> Option<rv_core::NativeCodepoint> {
+        match self {
+            Self::Char(c) => Some((*c).into()),
+            Self::NativeChar(c) => Some(*c),
+            _ => None,
+        }
+    }
+    fn native_point(value: rv_core::NativeCodepoint) -> Self {
+        value.as_char().map_or(Self::NativeChar(value), Self::Char)
+    }
 }
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Expr {
     Empty,
     Literal(char),
+    NativeAtom {
+        value: rv_core::NativeCodepoint,
+        marks: Option<Vec<char>>,
+        native_width: usize,
+    },
     Composed {
         base: Option<char>,
         marks: Vec<char>,
@@ -152,7 +171,11 @@ pub enum Expr {
 impl Expr {
     pub(crate) fn nullable(&self) -> bool {
         match self {
-            Self::Literal(_) | Self::Composed { .. } | Self::Any(_) | Self::Class { .. } => false,
+            Self::Literal(_)
+            | Self::NativeAtom { .. }
+            | Self::Composed { .. }
+            | Self::Any(_)
+            | Self::Class { .. } => false,
             Self::Sequence(nodes) => nodes.iter().all(Self::nullable),
             Self::Alternative(nodes) => nodes.iter().any(Self::nullable),
             Self::Group { expr, .. } => expr.nullable(),
@@ -163,7 +186,7 @@ impl Expr {
 
     pub(crate) fn ascii_candidate_safe(&self) -> bool {
         match self {
-            Self::Composed { .. } => false,
+            Self::Composed { .. } | Self::NativeAtom { .. } => false,
             Self::Repeat { expr, .. } => !expr.nullable() && expr.ascii_candidate_safe(),
             Self::Group { expr, .. } | Self::Look { expr, .. } => expr.ascii_candidate_safe(),
             Self::Sequence(nodes) | Self::Alternative(nodes) => {
@@ -244,6 +267,7 @@ enum Token {
 }
 struct Lexer<'a> {
     text: &'a str,
+    native: Option<crate::pattern_source::PatternSource<'a>>,
     at: usize,
     mode: Mode,
     case: Case,
@@ -251,6 +275,53 @@ struct Lexer<'a> {
     string_mode: bool,
 }
 impl Lexer<'_> {
+    fn native_literal(&mut self, value: rv_core::NativeCodepoint, start: usize) -> Token {
+        let source = self.native.as_ref().expect("Native source");
+        let original = source.original(start);
+        let length = source.composing_length(original);
+        let leading = value.as_char().is_some_and(rv_core::is_composing);
+        let composed = value.len_utf8() != length || leading;
+        let mut marks = Vec::new();
+        let mut width = value.len_utf8();
+        if composed {
+            if leading {
+                marks.push(value.as_char().expect("composing scalar"));
+            }
+            while width < length {
+                let (next, _) = source.unit(original + width).expect("composing source");
+                width += next.len_utf8();
+                marks.push(next.as_char().expect("composing source scalar"));
+            }
+            self.at = source.stored(original + length);
+            marks.sort_unstable();
+            marks.dedup();
+        }
+        if let Some(c) = value.as_char() {
+            self.upper |= crate::posix::is_upper(c);
+            Token::Atom(if composed {
+                Expr::Composed {
+                    base: (!leading).then_some(buffer_character(c, self.string_mode)),
+                    marks,
+                    native_width: width,
+                }
+            } else {
+                Expr::Literal(buffer_character(c, self.string_mode))
+            })
+        } else {
+            Token::Atom(Expr::NativeAtom {
+                value,
+                marks: composed.then_some(marks),
+                native_width: width,
+            })
+        }
+    }
+    fn raw_unit(&self) -> Option<(rv_core::NativeCodepoint, usize)> {
+        let source = self.native.as_ref()?;
+        source.text.raw_byte_at(self.at)?;
+        let original = source.original(self.at);
+        let (value, length) = source.unit(original)?;
+        Some((value, source.stored(original + length)))
+    }
     fn error(&self, message: &'static str) -> Error {
         Error::Parse {
             offset: self.at,
@@ -276,6 +347,15 @@ impl Lexer<'_> {
         Some(c)
     }
     fn composed_token(&mut self, token: Token, literal: bool) -> Token {
+        if matches!(token, Token::Atom(Expr::Any(_)))
+            && let Some(source) = self.native.as_ref()
+            && let Some((value, width)) = source.unit(source.original(self.at))
+            && value.as_char().is_some_and(rv_core::is_composing)
+        {
+            let start = self.at;
+            self.at = source.stored(source.original(start) + width);
+            return self.native_literal(value, start);
+        }
         let base = match &token {
             Token::Atom(Expr::Literal(c)) if literal => Some(*c),
             Token::Atom(Expr::Any(_)) => None,
@@ -392,6 +472,25 @@ impl Lexer<'_> {
             }
         }
         while self.at < end {
+            if let Some((value, next)) = self.raw_unit() {
+                let source = self.native.as_ref().expect("Native source");
+                let original = source.original(self.at);
+                self.at = source
+                    .stored(original + source.composing_length(original))
+                    .max(next);
+                if value.value() == u32::from(b'-') {
+                    quoted_dashes.insert(items.len());
+                }
+                if let Some(c) = value.as_char() {
+                    self.upper |= crate::posix::is_upper(c);
+                }
+                let value = value
+                    .as_char()
+                    .map(|c| buffer_character(c, self.string_mode).into())
+                    .unwrap_or(value);
+                items.push(ClassItem::native_point(value));
+                continue;
+            }
             let c = self.take().expect("collection character");
             if c == '['
                 && self.peek() == Some(':')
@@ -507,6 +606,23 @@ impl Lexer<'_> {
         let mut normalized = Vec::new();
         let mut at = 0;
         while at < items.len() {
+            if at + 2 < items.len()
+                && !quoted_dashes.contains(&(at + 1))
+                && items[at + 1] == ClassItem::Char('-')
+                && let (Some(first), Some(last)) = (items[at].point(), items[at + 2].point())
+                && (first.as_char().is_none() || last.as_char().is_none())
+            {
+                if first.value() > last.value() {
+                    let mut error = self.error("文字クラスの範囲が逆です");
+                    if let Error::Parse { native_message, .. } = &mut error {
+                        *native_message = Some("E944: Reverse range in character class");
+                    }
+                    return Err(error);
+                }
+                normalized.push(ClassItem::NativeRange(first, last));
+                at += 3;
+                continue;
+            }
             if at + 2 < items.len()
                 && !quoted_dashes.contains(&(at + 1))
                 && let (ClassItem::Char(a), ClassItem::Char('-'), ClassItem::Char(b)) =
@@ -703,8 +819,8 @@ impl Lexer<'_> {
     fn tokens(&mut self) -> Result<(Vec<Token>, Vec<usize>), Error> {
         let mut tokens = Vec::new();
         let mut offsets = Vec::new();
-        while let Some(c) = self.take() {
-            let start = self.at - c.len_utf8();
+        while self.at < self.text.len() {
+            let start = self.at;
             macro_rules! emit {
                 ($token:expr) => {{
                     let token = $token;
@@ -713,7 +829,22 @@ impl Lexer<'_> {
                 }};
             }
 
+            if let Some((value, next)) = self.raw_unit() {
+                self.at = next;
+                emit!(self.native_literal(value, start));
+                continue;
+            }
+            let c = self.take().expect("pattern character");
+
             if c == '\\' {
+                if self.native.is_some() && self.peek().is_some_and(|c| !c.is_ascii()) {
+                    let source = self.native.as_ref().expect("Native source");
+                    let original = source.original(self.at);
+                    let (value, length) = source.unit(original).expect("quoted character");
+                    self.at = source.stored(original + length);
+                    emit!(self.native_literal(value, start));
+                    continue;
+                }
                 let Some(c) = self.take() else {
                     emit!(Token::Atom(Expr::Literal('\\')));
                     break;
@@ -840,7 +971,11 @@ impl Lexer<'_> {
                     self.special(c)?
                 } else {
                     self.upper |= crate::posix::is_upper(c);
-                    Token::Atom(Expr::Literal(buffer_character(c, self.string_mode)))
+                    if self.native.is_some() {
+                        self.native_literal(c.into(), start)
+                    } else {
+                        Token::Atom(Expr::Literal(buffer_character(c, self.string_mode)))
+                    }
                 };
                 let token = if matches!(token, Token::Star(_)) {
                     Token::Star(true)
@@ -866,6 +1001,7 @@ impl Lexer<'_> {
 }
 struct Parser<'a> {
     source: &'a str,
+    native: Option<crate::pattern_source::PatternSource<'a>>,
     tokens: Vec<Token>,
     offsets: Vec<usize>,
     end: usize,
@@ -894,10 +1030,16 @@ impl Parser<'_> {
         if self.at > 0
             && self.offsets.get(self.at) == self.offsets.get(self.at - 1).map(|at| at + 1).as_ref()
             && self.offsets.get(self.at).is_some_and(|&at| {
-                self.source[at..]
-                    .chars()
-                    .next()
-                    .is_some_and(rv_core::is_composing)
+                if let Some(source) = self.native.as_ref() {
+                    source.unit(source.original(at)).is_some_and(|(value, _)| {
+                        value.as_char().is_some_and(rv_core::is_composing)
+                    })
+                } else {
+                    self.source[at..]
+                        .chars()
+                        .next()
+                        .is_some_and(rv_core::is_composing)
+                }
             })
             && let Some(Token::Atom(Expr::Composed {
                 base: None,
@@ -1102,9 +1244,41 @@ pub fn parse(pattern: &str) -> Result<Ast, Error> {
 pub fn parse_string(pattern: &str) -> Result<Ast, Error> {
     parse_mode(pattern, true)
 }
+pub fn parse_text(pattern: &rv_core::ByteText) -> Result<Ast, Error> {
+    if pattern.has_raw_bytes() {
+        parse_text_mode(pattern, false)
+    } else {
+        parse(pattern.as_str())
+    }
+}
+pub fn parse_string_text(pattern: &rv_core::ByteText) -> Result<Ast, Error> {
+    if pattern.has_raw_bytes() {
+        parse_text_mode(pattern, true)
+    } else {
+        parse_string(pattern.as_str())
+    }
+}
 pub(super) fn parse_mode(pattern: &str, string_mode: bool) -> Result<Ast, Error> {
+    parse_source(pattern, string_mode, None)
+}
+pub(super) fn parse_text_mode(
+    pattern: &rv_core::ByteText,
+    string_mode: bool,
+) -> Result<Ast, Error> {
+    parse_source(
+        pattern.as_str(),
+        string_mode,
+        Some(crate::pattern_source::PatternSource::new(pattern)),
+    )
+}
+fn parse_source<'a>(
+    pattern: &'a str,
+    string_mode: bool,
+    native: Option<crate::pattern_source::PatternSource<'a>>,
+) -> Result<Ast, Error> {
     let mut lexer = Lexer {
         text: pattern,
+        native,
         at: 0,
         mode: Mode::Magic,
         case: Case::Options,
@@ -1114,6 +1288,7 @@ pub(super) fn parse_mode(pattern: &str, string_mode: bool) -> Result<Ast, Error>
     let (tokens, offsets) = lexer.tokens()?;
     let mut parser = Parser {
         source: pattern,
+        native: lexer.native.take(),
         tokens,
         offsets,
         end: pattern.len(),

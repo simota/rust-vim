@@ -7,13 +7,17 @@ mod composition;
 mod cursor;
 mod highlights;
 mod literal_search;
+mod pattern_source;
 mod posix;
 mod regstart;
 mod word_assertions;
 mod word_nfa;
-pub use ast::{Ast, Case, ClassItem, Expr, Look, parse, parse_string};
-use composition::{Atom, Guard};
+pub use ast::{
+    Ast, Case, ClassItem, Expr, Look, parse, parse_string, parse_string_text, parse_text,
+};
+use composition::{Atom, Guard, NativePredicate};
 pub use highlights::HighlightMap;
+pub use rv_core::ByteText;
 use rv_core::Snapshot;
 use std::ops::{Range, RangeInclusive};
 
@@ -97,6 +101,7 @@ enum Engine {
 }
 pub struct Regex {
     string_mode: bool,
+    native_pattern: bool,
     multiline: bool,
     literal_search: Option<literal_search::LiteralSearch>,
     engine: Engine,
@@ -116,6 +121,7 @@ fn lookbehind_width(expr: &Expr) -> Option<usize> {
             | Expr::Class { newline: true, .. }
             | Expr::Backreference(_) => return None,
             Expr::Literal(c) => (c.len_utf8(), 0),
+            Expr::NativeAtom { native_width, .. } => (*native_width, 0),
             Expr::Any(false) => (21, 0), // Fixed Vim's MB_MAXBYTES.
             Expr::Class { native_width, .. } => ((*native_width)?, 0),
             Expr::Composed { native_width, .. } => (*native_width, 0),
@@ -215,6 +221,7 @@ impl Emitter {
         marks: Option<Vec<char>>,
         chance: u8,
         non_scalar: u8,
+        native: Option<NativePredicate>,
     ) -> String {
         if self.backtracking {
             return if let Some(marks) = marks {
@@ -235,6 +242,7 @@ impl Emitter {
             marks,
             chance,
             non_scalar,
+            native,
         }));
         let end = self.guard(Guard::AtomEnd(id));
         format!("{start}{body}{end}")
@@ -251,7 +259,7 @@ impl Emitter {
                 if self.backtracking {
                     body
                 } else if *c == '\n' && !self.string_mode {
-                    self.native_atom(&body, body.clone(), None, 99, 0)
+                    self.native_atom(&body, body.clone(), None, 99, 0, None)
                 } else {
                     let matcher = regex_cursor::engines::meta::Regex::new(&format!(
                         "{}{body}",
@@ -262,6 +270,21 @@ impl Emitter {
                     format!("{guard}{body}")
                 }
             }
+            Expr::NativeAtom { value, marks, .. } => {
+                let body = if marks.is_some() {
+                    self.cluster(".".into(), true)
+                } else {
+                    ".".into()
+                };
+                self.native_atom(
+                    r"[^\s\S]",
+                    body,
+                    marks.clone(),
+                    95,
+                    0,
+                    Some(NativePredicate::Exact(*value)),
+                )
+            }
             Expr::Composed { base, marks, .. } => {
                 let base = base.map_or_else(|| ".".to_owned(), |c| format!("(?-i:{})", literal(c)));
                 let body = self.cluster(base.clone(), !self.backtracking || marks.is_empty());
@@ -271,6 +294,7 @@ impl Emitter {
                     Some(marks.clone()),
                     95,
                     if base == "." { 3 } else { 0 },
+                    None,
                 )
             }
             Expr::Any(newline) => {
@@ -280,7 +304,7 @@ impl Emitter {
                 } else {
                     (".", cluster)
                 };
-                self.native_atom(base, body, None, 1, 3)
+                self.native_atom(base, body, None, 1, 3, None)
             }
             Expr::StartLine => "^".into(),
             Expr::EndLine if self.string_mode => self.guard(Guard::StringEnd),
@@ -308,6 +332,20 @@ impl Emitter {
                         ClassItem::Range(a, b) => {
                             contents.push_str(&format!("{}-{}", literal(*a), literal(*b)))
                         }
+                        ClassItem::NativeChar(_) => {}
+                        ClassItem::NativeRange(a, b) => {
+                            for (first, last) in [(0, 0xd7ff), (0xe000, 0x10ffff)] {
+                                let first = first.max(a.value());
+                                let last = last.min(b.value());
+                                if first <= last {
+                                    contents.push_str(&format!(
+                                        "{}-{}",
+                                        literal(char::from_u32(first).expect("scalar start")),
+                                        literal(char::from_u32(last).expect("scalar end"))
+                                    ));
+                                }
+                            }
+                        }
                         ClassItem::Named(name) => {
                             if let Some(class) = posix::class(name) {
                                 named.push_str(class);
@@ -334,8 +372,17 @@ impl Emitter {
                     .to_string();
                 }
                 contents.push_str(&named);
-                let base = if contents.is_empty() && !negated {
-                    r"[^\s\S]".to_owned()
+                let base = if contents.is_empty() {
+                    if *negated {
+                        if self.string_mode {
+                            r"(?s:.)"
+                        } else {
+                            r"[^\n]"
+                        }
+                    } else {
+                        r"[^\s\S]"
+                    }
+                    .to_owned()
                 } else if self.string_mode {
                     format!("(?-i:[{}{contents}])", if *negated { "^" } else { "" })
                 } else if *negated {
@@ -343,7 +390,14 @@ impl Emitter {
                 } else {
                     format!("(?-i:[[{contents}]&&[^\\n]])")
                 };
-                let cluster = self.cluster(base.clone(), true);
+                let program_base = if items.iter().any(|item| {
+                    matches!(item, ClassItem::NativeChar(_) | ClassItem::NativeRange(..))
+                }) {
+                    ".".to_owned()
+                } else {
+                    base.clone()
+                };
+                let cluster = self.cluster(program_base, true);
                 let (base, body) = if *newline {
                     (format!(r"(?:{base}|\n)"), format!(r"(?:{cluster}|\n)"))
                 } else {
@@ -363,6 +417,10 @@ impl Emitter {
                         } else {
                             0
                         },
+                    Some(NativePredicate::Class {
+                        items: items.clone(),
+                        negated: *negated,
+                    }),
                 )
             }
             Expr::Sequence(nodes) => nodes
@@ -576,6 +634,24 @@ fn fancy(pattern: &str, options: &CompileOptions) -> Result<fancy_regex::Regex, 
         .map_err(|error| Error::Compile(error.to_string()))
 }
 impl Regex {
+    pub fn compile_text(
+        pattern: &rv_core::ByteText,
+        options: CompileOptions,
+    ) -> Result<Self, Error> {
+        if !pattern.has_raw_bytes() {
+            return Self::compile(pattern.as_str(), options);
+        }
+        Self::compile_ast(ast::parse_text_mode(pattern, false)?, options, false, true)
+    }
+    pub fn compile_string_text(
+        pattern: &rv_core::ByteText,
+        options: CompileOptions,
+    ) -> Result<Self, Error> {
+        if !pattern.has_raw_bytes() {
+            return Self::compile_string(pattern.as_str(), options);
+        }
+        Self::compile_ast(ast::parse_text_mode(pattern, true)?, options, true, true)
+    }
     pub fn compile(pattern: &str, options: CompileOptions) -> Result<Self, Error> {
         Self::compile_mode(pattern, options, false)
     }
@@ -588,6 +664,14 @@ impl Regex {
         string_mode: bool,
     ) -> Result<Self, Error> {
         let ast = ast::parse_mode(pattern, string_mode)?;
+        Self::compile_ast(ast, options, string_mode, false)
+    }
+    fn compile_ast(
+        ast: Ast,
+        options: CompileOptions,
+        string_mode: bool,
+        native_pattern: bool,
+    ) -> Result<Self, Error> {
         if !string_mode && ast.expr.fancy() && ast.expr.multiline() {
             return Err(Error::Compile(
                 "後方参照・アサーションを含むパターンは行単位で実行します".into(),
@@ -659,7 +743,8 @@ impl Regex {
                 .with_native_start(regstart::native_hint(&ast.expr)),
             }
         } else {
-            let prefilter = if boundaries
+            let prefilter = if native_pattern
+                || boundaries
                 || regstart.is_some()
                 || emitter
                     .guards
@@ -684,6 +769,7 @@ impl Regex {
         };
         Ok(Self {
             string_mode,
+            native_pattern,
             literal_search: literal_search::LiteralSearch::new(&ast.expr, ignore),
             multiline: ast.expr.multiline(),
             engine,
@@ -843,7 +929,8 @@ impl Regex {
                         offset = next;
                         continue;
                     }
-                    if snapshot.has_raw_bytes()
+                    if self.native_pattern
+                        || snapshot.has_raw_bytes()
                         || coordinator.has_regstart()
                         || self.groups > 0
                         || self.starts > 0

@@ -5,7 +5,7 @@ use serde_json::json;
 use std::{collections::HashMap, env, fs};
 struct Case {
     bytes: Vec<u8>,
-    pattern: String,
+    pattern: ByteText,
     start: usize,
     keyword: Option<String>,
 }
@@ -22,7 +22,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 .iter()
                 .map(|b| b.as_u64().unwrap() as u8)
                 .collect(),
-            pattern: value["pattern"].as_str().unwrap().to_owned(),
+            pattern: if let Some(bytes) = value.get("pattern_bytes") {
+                ByteText::from_bytes(&serde_json::from_value::<Vec<u8>>(bytes.clone())?)
+            } else {
+                value["pattern"].as_str().unwrap().into()
+            },
             start: value["start"].as_u64().unwrap() as usize,
             keyword: value["keyword"].as_str().map(str::to_owned),
         };
@@ -35,9 +39,16 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 .unwrap_or_default(),
             ..CompileOptions::default()
         };
+        let string_mode = value["string_mode"].as_bool() == Some(true);
         let regex = patterns
-            .entry((case.pattern.clone(), case.keyword.clone()))
-            .or_insert_with(|| Regex::compile(&case.pattern, options));
+            .entry((case.pattern.to_bytes(), case.keyword.clone(), string_mode))
+            .or_insert_with(|| {
+                if string_mode {
+                    Regex::compile_string_text(&case.pattern, options)
+                } else {
+                    Regex::compile_text(&case.pattern, options)
+                }
+            });
         let Ok(regex) = regex else {
             output.push(json!({"error": true}));
             continue;

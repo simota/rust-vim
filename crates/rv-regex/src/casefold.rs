@@ -35,6 +35,8 @@ pub(super) fn expand(items: &[ClassItem], ascii_only: bool) -> String {
         items.iter().any(|item| match item {
             ClassItem::Char(c) => character == *c,
             ClassItem::Range(first, last) => *first <= character && character <= *last,
+            ClassItem::NativeChar(c) => c.value() == character as u32,
+            ClassItem::NativeRange(a, b) => (a.value()..=b.value()).contains(&(character as u32)),
             ClassItem::Named(_) => false,
         })
     };

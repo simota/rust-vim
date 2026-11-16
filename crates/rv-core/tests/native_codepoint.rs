@@ -26,6 +26,7 @@ fn native_encoding_preserves_the_values_observed_in_normal_insert_and_replace() 
         (0x7fffffff, b"\xfd\xbf\xbf\xbf\xbf\xbf"),
     ] {
         let character = NativeCodepoint::new(value).unwrap();
+        assert_eq!(character.len_utf8(), bytes.len());
         assert_eq!(ByteText::from(character).to_bytes(), bytes);
         assert_eq!(
             ByteText::from_native_codepoint(value).unwrap().to_bytes(),

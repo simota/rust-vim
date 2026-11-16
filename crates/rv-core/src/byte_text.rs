@@ -12,14 +12,7 @@ impl From<crate::NativeCodepoint> for ByteText {
             return c.to_string().into();
         }
         let value = character.value();
-        let length = match value {
-            0..=0x7f => 1,
-            0x80..=0x7ff => 2,
-            0x800..=0xffff => 3,
-            0x10000..=0x1fffff => 4,
-            0x200000..=0x3ffffff => 5,
-            _ => 6,
-        };
+        let length = character.len_utf8();
         let mut bytes = vec![(0xffu8 << (8 - length)) | (value >> (6 * (length - 1))) as u8];
         for index in (0..length - 1).rev() {
             bytes.push(0x80 | ((value >> (6 * index)) & 0x3f) as u8);

@@ -152,7 +152,7 @@ fn folded_native_reference(
 pub(super) struct WordNfa {
     string_mode: bool,
     regstart: Option<char>,
-    native_start: Option<char>,
+    native_start: Option<rv_core::NativeCodepoint>,
     nfa: NFA,
     keyword: KeywordSet,
     guards: Vec<Option<Guard>>,
@@ -651,12 +651,22 @@ impl<'a> Context<'a> {
             return false;
         };
         let mut bytes = [0; 4];
-        (if self
+        (if let Some(crate::composition::NativePredicate::Exact(_)) = &atom.native {
+            self.alias.is_some_and(|(value, _)| {
+                atom.native
+                    .as_ref()
+                    .expect("Native predicate")
+                    .matches(value)
+            })
+        } else if self
             .alias
             .is_some_and(|(value, _)| char::from_u32(value).is_none())
         {
             let value = self.alias.expect("non-scalar unit").0;
-            atom.non_scalar & if value > 0x10ffff { 2 } else { 1 } != 0
+            atom.native.as_ref().map_or_else(
+                || atom.non_scalar & if value > 0x10ffff { 2 } else { 1 } != 0,
+                |predicate| predicate.matches(value),
+            )
         } else {
             atom.base.is_match(regex_cursor::Input::new(
                 c.encode_utf8(&mut bytes).as_bytes(),
@@ -852,7 +862,7 @@ impl WordNfa {
         self.regstart = regstart;
         self
     }
-    pub fn with_native_start(mut self, start: Option<char>) -> Self {
+    pub fn with_native_start(mut self, start: Option<rv_core::NativeCodepoint>) -> Self {
         self.native_start = start;
         self
     }
@@ -872,7 +882,7 @@ impl WordNfa {
     fn accepts_start(&self, context: &Context<'_>, active: &Active, line_start: usize) -> bool {
         if context.snapshot.has_raw_bytes()
             && let Some(first) = self.native_start
-            && first.is_ascii()
+            && first.value() < 128
             && context.alias.is_some()
             && active.threads.is_empty()
         {
@@ -1211,8 +1221,20 @@ impl WordNfa {
                                     continue;
                                 }
                             }
-                            Guard::Atom(_) => {
-                                thread.scalar_origin = None;
+                            Guard::Atom(atom) => {
+                                if matches!(
+                                    atom.native,
+                                    Some(crate::composition::NativePredicate::Exact(_))
+                                ) && atom.marks.is_none()
+                                    && !context.atom(atom, context.rune_end)
+                                {
+                                    continue;
+                                }
+                                thread.scalar_origin = (matches!(
+                                    atom.native,
+                                    Some(crate::composition::NativePredicate::Exact(_))
+                                ) && atom.marks.is_none())
+                                .then_some(context.at);
                                 active.threads.push(thread);
                                 continue;
                             }
@@ -1418,6 +1440,7 @@ impl WordNfa {
                 && self.native_start.is_some()
                 && current.threads.is_empty()
             {
+                current.clear();
                 context.advance_source(context.alias.expect("native NUL").1);
                 step.next_start = context.at;
                 if self.accepts_start(&context, &current, line_start) {
@@ -1467,7 +1490,12 @@ impl WordNfa {
                     && let State::Capture { slot, .. } = self.nfa.state(thread.state)
                     && let Some(Guard::Atom(atom)) = &self.guards[slot.as_usize()]
                 {
-                    let end = if preceding_scalar {
+                    let end = if preceding_scalar
+                        || (matches!(
+                            atom.native,
+                            Some(crate::composition::NativePredicate::Exact(_))
+                        ) && atom.marks.is_none())
+                    {
                         context.rune_end
                     } else {
                         step.cluster_end

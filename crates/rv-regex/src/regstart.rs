@@ -26,13 +26,16 @@ fn transparent(expr: &Expr) -> bool {
     }
 }
 
-fn first(mut tail: Vec<Part<'_>>, depth: usize) -> Option<char> {
+fn first(mut tail: Vec<Part<'_>>, depth: usize) -> Option<rv_core::NativeCodepoint> {
     if depth > 4 {
         return None;
     }
     while let Some(part) = tail.pop() {
         match part {
-            Part::Expr(Expr::Literal(c)) => return Some(*c),
+            Part::Expr(Expr::Literal(c)) => return Some((*c).into()),
+            Part::Expr(Expr::NativeAtom {
+                value, marks: None, ..
+            }) => return Some(*value),
             Part::Expr(expr) if transparent(expr) => {}
             Part::Expr(Expr::Sequence(nodes)) => {
                 tail.extend(nodes.iter().rev().map(Part::Expr));
@@ -90,12 +93,12 @@ pub(super) fn hint(expr: &Expr, ignore_case: bool) -> Option<char> {
     if !ignore_case {
         return None;
     }
-    let c = first(vec![Part::Expr(expr)], 0)?;
+    let c = first(vec![Part::Expr(expr)], 0)?.as_char()?;
     // Only ASCII folds with non-ASCII members differ between cstrchr and NFA
     // scalar comparison. All other starting characters need no extra condition.
     (c.is_ascii_alphabetic() && crate::casefold::has_non_ascii_equivalent(c)).then_some(c)
 }
 
-pub(super) fn native_hint(expr: &Expr) -> Option<char> {
-    first(vec![Part::Expr(expr)], 0).filter(|c| *c != '\n' && *c != '\0')
+pub(super) fn native_hint(expr: &Expr) -> Option<rv_core::NativeCodepoint> {
+    first(vec![Part::Expr(expr)], 0).filter(|c| c.value() != 10 && c.value() != 0)
 }
