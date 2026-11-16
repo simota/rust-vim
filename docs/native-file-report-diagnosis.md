@@ -1,6 +1,6 @@
 # 元byteのfile報告が失われる境界
 
-状態: 原因を確認済み、修正は未実装。filename構文の接続とは別の既存不具合で、M3のfile/表示残件として扱う。新しい既知差異や人の確認待ちにはしない。
+状態: 起動/editと起動継続/printfの修正をRootへ反映し、診断後のfile報告分岐も回帰で修正した。Root全体検証は実行中。read/write/range/global/readonly等は未完了。filename構文とは別の既存不具合であり、新しい既知差異や人の確認待ちにはしない。
 
 ## 実測
 
@@ -38,3 +38,9 @@ flowchart LR
 - Nativeの追加oracleは単独FF、過長A/NUL、control/mark/Arabic、幅境界、read/write/edit、設定内のprintf/遅延load。初期4差を先行testにし、元のfile報告/IO/PTY回帰も保持する。
 
 この診断は設計確定や修正済みの主張ではない。次は上流file報告と既存MessageLine継続を読み、型付きの全文所有と表示cacheを決めてから実装する。Main20の4差を成功へ数えず、filename構文の実Main全体も未受入のままにする。
+
+## 追加の実測
+
+- 起動42と元Main20はNative比較で全一致。隔離実装の標準2388とNative2の既存11群が成功し、恒久53のobserverのstr(source).encodeをos.fsencodeへ直したNative3も全53一致・source/runtime/helper監査差異0。実runtime41はNative2/3で同一。証跡は/tmp/rust-vim-native-file-report-ecc2e98/native2-preservedとnative3-preservedに保存した。
+- 診断後の分岐にはeditor.message()の再String化が残っていた。新しいstartup_raw_report.rsはRootと第2段階持ち戻し直後の双方でFFの表示が�/Native <ff>となりexit101。file報告が現在のmessageを所有している場合だけmessage_bytesを保持し、一般診断は既存MessageLineの改行を保つ修正で、新しい7入力と既存config31testが成功した。Root全体gates3/Native4は未受入。
+- 保存済みの第1段階実Mainでread/write/edit×14領域の42対を実際に行った。元file/独立saved/終了/TTYは全42一致、表示17差。FF/surrogate/above/five/six/過長A/NULのread/write14と、control/C1/Arabicのwrite3である。入力途中/報告後/移動後/再描画をすべて保持した。SourceString化と保存報告の非Native描画が残るため、第3段階の先行失敗とする。

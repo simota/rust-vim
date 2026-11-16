@@ -557,6 +557,10 @@ fn render_status(editor: &Editor, frame: &mut Frame) {
         render_command_line_echo(echo, frame, echo.rows(cols));
         return;
     }
+    if let Some(echo) = editor.file_message_echo() {
+        render_command_line_echo(echo, frame, echo.rows(cols));
+        return;
+    }
     let status = editor.presentation_message().map(|message| {
         let mut text = String::new();
         for c in message.chars() {

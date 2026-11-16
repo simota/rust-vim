@@ -140,3 +140,41 @@ fn native_class_literals_preserve_smartcase_and_byte_provenance() {
         rv_regex::parse("[Ö]").unwrap()
     );
 }
+
+#[test]
+fn native_noncanonical_composition_keeps_pattern_and_input_step_sizes() {
+    type Case = (
+        &'static str,
+        &'static [u8],
+        &'static [u8],
+        Option<(usize, usize)>,
+        &'static [u8],
+    );
+    let cases: &[Case] = include!("fixtures/native_string_composition.rs");
+    assert_eq!(cases.len(), 48);
+    let mut failures = Vec::new();
+    for &(name, pattern, data, span, captured) in cases {
+        let regex =
+            Regex::compile_string_text(&ByteText::from_bytes(pattern), CompileOptions::default())
+                .unwrap();
+        let text = ByteText::from_bytes(data);
+        let snapshot = Buffer::with_empty_buffer(text.clone(), false).snapshot();
+        let found = regex.find(&snapshot, 0, None).unwrap();
+        let actual_span = found.as_ref().map(|found| {
+            (
+                text.native_offset(found.range.start),
+                text.native_offset(found.range.end),
+            )
+        });
+        let actual_capture = found
+            .as_ref()
+            .map(|found| found.capture(&snapshot, 0).unwrap().to_bytes())
+            .unwrap_or_default();
+        if actual_span != span || actual_capture != captured {
+            failures.push(format!(
+                "{name}: {actual_span:?}/{actual_capture:?} != {span:?}/{captured:?}"
+            ));
+        }
+    }
+    assert!(failures.is_empty(), "{failures:#?}");
+}

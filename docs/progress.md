@@ -2,7 +2,7 @@
 
 ## 現在
 
-Rootの本文replacement追加修正は標準10command全0・2379Rust/failed0/ignored0と固定Native19群全0で終了。source1199/runtime41/helper2監査差異0、全Source/実runtime/19群・target14出力をfollowup/final-preservedへ保存し、Root non-doc Source1199も最終manifestとbyte/属性一致。本文replacementはa3e7621a2149f2330344524058da3e637b67a1f9へローカルcommit済み。別worktree /tmp/rust-vim-filename-syntax-1216ac8の次filename pattern/replacement接続は標準10command全0・2385Rust/failed0/ignored0、Native6群（136/旧179/9443/6120/実write7/16）全0・source1205/runtime41/helper4監査差異0で終了しaccepted1へ全保存。Main20は編集/保存/argv/TTYなど全20一致だがinitial file名表示の4差を残す。旧Mainでも同じ4差を確認し、既存file_report_nameのPath::displayによるbyte消失を診断した。次filename構文のnet18fileをRoot作業treeへ持ち戻し、全non-doc Source1205fileのbyte/属性一致を確認。次の18fileはまだ未commit・Main全体は未受入。最新clone全CI・性能/M3親/M4-M5/残62・goal active/PARTIAL。
+Rootの原byte filename構文と起動/edit報告・起動継続を局所受入。最終Root標準gates3は全10command0・2389Rust/failed0/ignored0。Native4の起動53/起動42/Main20/config11/起動IO割込の5群は全0・source1210/runtime41/helper2監査差異0、現Root driverのfilename136も全一致。全Source/実runtime/helper/結果をroot-final-preservedへ保存した。Native2は恒久observerのUTF8変換誤りでexit1として保持し、observerだけを直したNative3の全53成功を別保存している。診断後file報告の追加7入力もRootで回帰修正済み。次は原byte read/write報告とrange/global/readonly等の継続で、io-baselineの42対はデータ/保存/終了/TTYが全一致するが表示17差を残す。元byte状態とredir/画面byteの区別もNativeで確認した。最新clone全CI/性能/M3親/M4-M5/UB10/残62は未達、goal active/PARTIAL。
 
 
 
@@ -8933,3 +8933,51 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - Rootの実Main/4debug例（ex-driver/filename-substitution-driver/command-screen/command-wrap-screen）を同じRoot targetへ逐次buildし、7.36秒・exit0で終了（root-build.log、session83269）。他Rust build/Native比較は終了済み。全41runtimeがRootで再生成されたとは扱わない。次は既存file報告の元byte消失をtyped全文所有へ直し、Main20のinitial4差を解消する。
 
 - Root buildの同じsession83269はexit0で終了した。Source1205の独立worktreeとのbyte/属性一致を再確認し、Rootのdebug5実行物だけをroot-runtime-after-build.jsonへhash/属性保存。Rootの実filename-substitution-driverでも新136のgolden/再Native/driverの値と診断が全一致した（root-native-filename-syntax.json/log）。Git config/hooks14もcommit後に不変を確認。全41runtimeがRootで再生成されたことにはせず、次のtyped file報告修正へ進む。
+
+### 元byte file報告の先行42と起動/editの実装
+
+- 前turnは完了見積の確認だけでno progress。本turnは作業指示/進捗/goalを再確認し、同じMain20のinitial4差を対象に再開。追加collect-startup.pyで14領域（ASCII/FF/Unicode/surrogate/above/five/six/過長A/NUL/control/C1/mark/Arabic/wide）×80/40/20幅の42対を採取し、旧Rootは30対でinitial/moved差、再描画/元file/終了/TTYは全42一致。元Source1205と実Main/decoder/Native/全観測を/tmp/rust-vim-native-file-report-ecc2e98/redへhash・属性付きで保存した。
+- 同じ42のNative footer/cursorをnative_file_reports.jsonへ固定。先行Rust testは単独FFのPath::display投影で失敗（engine-red.log）。Nativeのmsg_may_trunc/utf_ptr2cellsを読み、報告全文のByteText生成、HOME短縮の元byte保持、元byteの幅と歩幅による左省略、TextCursorMessage内の物理CommandLineEchoを接続。初期/edit/insert/putの報告をtyped入力へ移し、take_file_read_report_textも追加。旧String APIはwrapperのまま残す。
+- 初回Rust42全成功、startup/edit/read/lazy6suite計56Rust/failed0/ignored0とMain/decoder build成功。実42も全画面/cursor/元file/終了/TTYが一致。元Main20の1例（five/write）は保存完了前の採取で失敗した。Nativeのwrittenは最初のCtrl-L入力後に到着し、Root画面も「保存中」だったことを全raw/event offsetで証明。first-runtimeの元helper/結果/source1207/runtime4/helpers3を不変確認して全保存した。
+- 元20の入力/期待/全phaseを維持して、write/patternではtarget更新だけでなく両側のwritten報告完了も待つobserverへ直した。second-runtimeは追加42と元20が全成功・前後source1207/runtime4/helper3差異0、supervisor/session41185は終了0。全source/runtime/helperをpreservedへ保存した。報告中の元byteをtake APIが一度だけ返し、Resizeで物理echoを解除するassertも追加した。
+- 追加42をscripts/pty-native-file-report.py、元20をscripts/pty-native-filename-syntax.pyへ恒久化しci.shへ追加。42はfixture/実Native/Mainの3者比較で、両scriptは実行物と自身のhash/属性も検査する。恒久位置からの実行はこれからで未受入。現在はRootで同じgates1監督1611335/session12106を逐次実行中。fmt/clippyは成功、全test --no-runの同じcargo1613792がOS live。build中にNative比較は起動していない。
+- これはfile報告全体の完了ではない。Root configのString退避/printf、startup_substitute、read/write/range/global/readonlyの生成には元byte消失が残る。native-file-report-plan.mdの第2/3段階と元39起動確認等の回帰を未達として保持。最新clone全CI/性能/M3親/M4-M5/UB10/残62は未達、goal active/PARTIAL。
+
+### Root標準gates完了と恒久11群・次Root継続の隔離実装
+
+- Root gates1監督1611335は全10command0・2386Rust/failed0/ignored0で終了。全test --no-runの同じ子1613792も終了し、別ビルドを重ねていない。after-gates監督1624736がRoot source1209/runtime41/helper2を凍結してnative1の12commandを実行した。最初の11（恒久42/恒久Main20/元起動17/edit全15/read/起動確認39/filename136/旧179/旧bytes9443/NativeUTF8filename6120/config11）は全0・監査差異0。最後の追加raw config確認probeはexit1、従ってnative1全体はexit1で、11群成功を12群全成功へ読み替えない。全監督はterminal/OS消滅。
+- 追加probeはraw file名を設定のedit行へ直接埋めており、FFのio-firstでRootの設定parserが不正UTF8行を拒否し、保存内容がZ/Native Zabcとなった。設定外の元fileとNative結果・unexpectedログを保持した。file報告以外のconfig入力境界であり、通すためにparser guardを削除していない。
+- 別worktree /tmp/rust-vim-file-report-root-ecc2e98へ現在のRoot1243fileをcopy2し、全non-doc1209のhash/属性一致をsecond-source-before.jsonへ記録。Root比較中はRootを変更せず、独立targetでstartup_substitute/Read報告enumと起動名API、Root config退避、printf用byte APIを実装中。check初回のString→ByteText変換漏れ1を直してcheck/build成功。これはRoot未反映・未受入の次修正である。
+- 追加raw config2は同じ6名前×通常確認/環境変数経由edit後確認の12対にした。無効UTF8設定行を使わず、ASCIIの$RAW_REPORT_SOURCEと元OS byteの環境変数で同じファイルを実際に開く。全12の保存/元file/終了/TTYは一致するが、Rootと初回隔離実装の双方でio-first6対のinitial/before-enter/canonical/echo差が残った。before/全出力/両Source/runtime/helperをconfig2-preservedへhash・属性付きで保存。
+- 原因はstartup_terminalのループがContinueInput/LoadFile/LoadFileConfiguredしか待たず、ExpandFilename効果でpollを終えてapp::runがTerminal::enterすること。ファイル名展開後の置換質問がraw入力となり、Nativeのcooked入力と一致しない。共有するfilename workerのsubmit処理をappから抽出し、起動側も同じworkerとrequest ID/取消registryで完了を待つ隔離修正を追加した。型と一般診断の改行を混同しないよう、configの一般報告は既存MessageLineで保持し、file報告の投影だけをNative変換する。
+- 隔離check/build2が成功。ASCII対照2を元12へ足したconfig3の14対を、旧Rootと隔離修正の順で比較中（config3-status.json、session13099）。旧Rootは7つのio-firstで同じ差、隔離側は途中10対まで一致。比較中は両source/runtime/helperを凍結している。全14/元39等の受入、Root持ち戻し、read/write/range等は未達。
+
+### 次の観測ハンドルと残るconsumer
+
+- config3は14対を全採取して終了。旧Rootはio-first7対で差/exit1、隔離修正は14全一致/exit0、両source/runtime/helper監査差異0。config3-preservedへ隔離Sourceと実runtime/helperを保存し、Root Sourceもconfig2/config3の両manifestと不変を確認した。
+- 隔離の新2testを含むconfig_startupは31Rust/failed0/ignored0。恒久起動確認は元39＋追加14=53とし、元39の入力やassertを削っていない。共有workerのrequest IDと取消registryの経路を読んだ。ExpansionRegistryのDropは残るworkerを取消し、古いleaseは世代一致の登録だけを削除する。
+- 隔離gates2はfmt/clippy/no-run/成果物同期の4commandまで成功。最後のOS確認時に監督1643957と同じcargo1658910がliveで、workspace全testを実行中だった。新規buildを並走しない。gateのterminal全10command0/2388Rust/failed0/ignored0を確認したときだけ、同じafter-gates2監督1650416がverify-second-final.pyを開始する。比較開始後はnative2/status.jsonを観測し、Source1209/runtime全実行物/helperを凍結する。
+- Native2の12群は恒久起動53、元byte起動42、filename Main20、起動IO割込、確認EOF16、EOF継続15、複数確認、resize、first-line、filename-context、config11、元起動17。未実行群を成功とはしない。Rootのnative1と区別し、結果が出るまでRootへ次9fileを移さない。
+- inspected/UNVERIFIED: config/startup.rsのopening_file && !reports.is_empty()分岐は、診断等の後でeditor.message()をStringとしてreportsへ追加する。通常のtyped take/printfを直しても、ここでは元byteが失われ得る。第2段階の全consumer完了とせず、gates2/Native2の凍結・保存後にraw名＋ConfigEntry::Diagnosticの回帰を先に実行し、この分岐もmessage_bytesとfile報告の投影で保持する。一般診断の改行・警告優先は維持する。
+- Root HEADはecc2e98のまま、今回新commit/push/外部送信なし。根本の全goalと残62は維持する。
+
+- 直近再観測ではgates2がterminal/exit0へ移行していた。全10command0・2388Rust/failed0/ignored0をstatusで確認し、監督/最終子はOS消滅。after-gates2はNative2を開始した。先ほどの実行中を前提にした定型追記は訂正し、Native2の同じstatus/実OSを次の観測対象とする。
+
+### Native2終了・恒久observerの修正とRoot継続の持ち戻し
+
+- 前turnは実装と検証を進めたprogress。本turnは同じNative2監督1667879/子1667881をOS live確認して待機。全12commandはterminal/exit1・全監査差異0で終了した。起動53だけが41対成功後にstr(source).encodeのUnicodeEncodeErrorで停止し、他11群はすべて0。prototypeではos.fsencode(source)を使用していたが、恒久化の際にこの1箇所を移し損ねていた。製品failureへ読み替えず元Source1209/runtime41/helper2/全結果/gates2をnative2-preservedへ保存。
+- 恒久observerの1箇所をos.fsencodeへ変更し、製品Rust/実runtime41を変えずにNative3で同じ53を再実行した。元39＋追加14の全53が一致・exit0、source/runtime/helper監査差異0、Native2/3のruntime manifestも完全一致。全証跡をnative3-preservedへ保存した。Coreの既存11群と修正した恒久53の両証拠を保持し、Native2そのものは失敗記録のまま残す。
+- baseline second-source-beforeとRoot元fileのhash/属性を全対象で再確認し、隔離のnet9fileだけをRootへcopy2した。RootはNative3のSource1209と全byte/属性一致、新しいdiagnostic回帰1fileだけが追加。docsは移さずRootを正とした。transfer-stage2-before/after.jsonへ記録。
+
+### 診断後file報告の先行失敗と修正、read/writeの次基線
+
+- 新しいstartup_raw_report.rsはNative固定fixtureの7名前（FF/surrogate/above/five/six/Unicode/ASCII）で、診断後のfile報告に表示/元byte/本文/元fileを要求する。持ち戻し前と持ち戻し直後のRootの双方で、FFが�/Native <ff>となりexit101を確認（diagnostic-report-redとstage2-red）。opening_file && !reports.is_empty()の分岐がeditor.message()を再String化するのが原因。
+- 現在のfile報告がmessageを所有している場合だけmessage_bytesからMessageLineを作り、printf用の未shape投影を使う。一般診断は従来StringからのMessageLineとして改行を維持する。新1test（7入力）と既存config31の計32Rust/failed0/ignored0が成功（diagnostic-report-green.log）。
+- 保存済み第1段階Main/decoderと固定Nativeを使うio-baseline/collect-io.pyで14領域×read/write/editの42対を採取。全frame（initial/input/report/moved/redrawn）と元file/独立saved/終了/TTYを保持し、全データ/終了/TTYは一致。表示17差はraw7領域のread/write14＋control/C1/Arabicのwrite3。全42を採取してexit1、使用runtime/helperのhash/属性不変。実I/O条件や期待を削っていない。これは未実装のread/writeとそのrange/global/readonly継続へ進む先行基線で、解決済みとはしない。
+- Root全標準gates3は監督1678793/session74992で実行中。新しいafter-gates3（launch3-status.json/session48620）は全10command0/2389Rustを確認した場合だけRoot実runtimeでNative4の5群（起動53/起動42/Main20/config11/起動IO割込）を開始する。Rust buildは1つずつ、比較中はSource/runtime/helperを固定する。新commitなし、M3親/M4-M5/最新clone全CI・性能/UB10/残62は未達。
+
+### Root最終受入と次の読み込み/保存報告
+
+- Root gates3は全10command0・2389Rust/failed0/ignored0で終了し、監督1678793/最終子はOS消滅。after-gates3の同じNative4監督1699114は5群（53/42/20/config11/起動IO割込）全0・source1210/runtime41/helper2監査差異0で終了、監督/子もOS消滅した。新しく生成したRootのfilename-substitution-driverでも136のgolden/再Native/driverが全一致（native4/filename136.json/log）。全Source/実runtime/helper/5群/標準gates3をroot-final-preservedへcopy2/hash/属性確認して保存した。
+- 固定Nativeのmessage-bytes probeでv:statusmsgとredirを分けて採取した。FFのstatusは元FF、redirは<ff>。5byte値は両方とも元byte、Arabicは両方とも未shape。従ってMessageLineの元byteとconsumerの表示変換を区別する現行の所有を維持する。新しいraw保持testの期待をredirの表示byteへ置き換えない。
+- code diffのtyped境界/offset/前後ID/警告優先/printfとscreen/従来API wrapperを点検し、生成fixtureも固定Native/恒久比較で検証した。未検証/未実装のread/write表示17差とrange/global/readonly、config原byte行、UB10、最新clone全CI/性能、M3親/M4-M5を今回の起動受入へ混ぜない。残62・goal active/PARTIAL。

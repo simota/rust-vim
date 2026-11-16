@@ -11,9 +11,9 @@ mod startup_substitute;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum StartupConfirmationReadReport {
-    Read(String),
-    Existing(String),
-    New(String),
+    Read(ByteText),
+    Existing(ByteText),
+    New(ByteText),
 }
 
 pub struct BufferFile {
@@ -93,16 +93,24 @@ impl Editor {
         self.startup_argument = None;
     }
     pub fn startup_read_name(&self, request: RequestId) -> Option<String> {
+        self.startup_read_name_text(request)
+            .map(|name| String::from_utf8_lossy(&name.to_bytes()).into_owned())
+    }
+    pub fn startup_read_name_text(&self, request: RequestId) -> Option<ByteText> {
         self.pending_load
             .as_ref()
             .filter(|load| load.request == request)
-            .map(|load| self.file_report_name(&load.path))
+            .map(|load| self.file_report_text(&load.path))
     }
     pub fn startup_edit_read_name(&self, request: RequestId) -> Option<String> {
+        self.startup_edit_read_name_text(request)
+            .map(|name| String::from_utf8_lossy(&name.to_bytes()).into_owned())
+    }
+    pub fn startup_edit_read_name_text(&self, request: RequestId) -> Option<ByteText> {
         self.pending_load
             .as_ref()
             .filter(|load| load.request == request && load.edit && load.after.is_none())
-            .map(|load| self.file_report_name(&load.path))
+            .map(|load| self.file_report_text(&load.path))
     }
     /// Cancel only the initial read owned by this request; its result may arrive later.
     pub fn cancel_startup_file_read(&mut self, request: RequestId) -> bool {
@@ -193,7 +201,7 @@ impl Editor {
         pending: PendingLoad,
         insert: StartupInsert,
         loaded: Loaded,
-        report: Option<String>,
+        report: Option<ByteText>,
     ) -> Vec<Effect> {
         let target = pending.buffer;
         let first_end = loaded.text.split('\n').next().expect("first line").len();
@@ -283,6 +291,10 @@ impl Editor {
         self.drain_input()
     }
     pub fn take_file_read_report(&mut self) -> Option<String> {
+        self.take_file_read_report_text()
+            .map(|report| String::from_utf8_lossy(&report.to_bytes()).into_owned())
+    }
+    pub fn take_file_read_report_text(&mut self) -> Option<ByteText> {
         self.file_read_report.take()
     }
     pub fn clear_file_report(&mut self) {
@@ -291,10 +303,10 @@ impl Editor {
         }
         self.edit_file_report = None;
     }
-    fn show_file_read_report(&mut self, report: String) {
-        let report = self.file_message_for_width(report);
+    fn show_file_read_report(&mut self, report: impl Into<ByteText>) {
+        let report = self.file_message_text_for_rows(&report.into(), 1);
         self.file_read_report = Some(report.clone());
-        self.report_text_cursor_message(report);
+        self.report_file_message(&report);
         self.edit_file_report = self.message.clone();
     }
     /// Rootが取得したHOMEを、表示するfile名の短縮に使う。
@@ -323,6 +335,15 @@ impl Editor {
     }
     pub(super) fn file_message_for_width(&self, message: String) -> String {
         self.file_message_for_rows(message, 1)
+    }
+    pub(super) fn file_message_text_for_rows(&self, message: &ByteText, rows: usize) -> ByteText {
+        crate::native_message::truncate_native_file_message(
+            &message.to_bytes(),
+            usize::from(self.cols)
+                .saturating_mul(rows)
+                .saturating_sub(1),
+            self.ambiwidth(),
+        )
     }
     pub(super) fn file_message_for_rows(&self, mut message: String, rows: usize) -> String {
         let room = usize::from(self.cols)
@@ -936,12 +957,11 @@ impl Editor {
                     } else {
                         &pending.path
                     };
-                    let name = self.file_report_name(report_path);
                     if let Some(diagnostic) = diagnostic {
-                        return format!("\"{name}\" {diagnostic}");
+                        return self.file_report(report_path, &diagnostic);
                     }
                     let Some(meta) = loaded.meta.as_ref() else {
-                        return format!("\"{name}\" [New]");
+                        return self.file_report(report_path, "[New]");
                     };
                     let empty = loaded.is_empty_file();
                     let count = if empty {
@@ -964,7 +984,7 @@ impl Editor {
                     if !flags.is_empty() {
                         flags.push(' ');
                     }
-                    format!("\"{}\" {}{}L, {}B", name, flags, count, meta.len)
+                    self.file_report(report_path, &format!("{}{}L, {}B", flags, count, meta.len))
                 });
                 if let Some(put) = pending.startup_put.take() {
                     return self.finish_startup_put(pending, put, loaded, edit_report);

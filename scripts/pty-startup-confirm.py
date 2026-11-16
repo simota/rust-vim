@@ -76,20 +76,24 @@ for spaces in [4, 5]:
 for spaces in [4, 5]:
     replacement = 'X'*60
     CASES.append(('io-long-next-row-spaces-'+str(spaces), ('edit! @SOURCE@\nnormal! j0i'+' '*spaces+'X\n1s/^/'+replacement+'/c\n').encode(), b'y', (replacement+'abc\n'+' '*spaces+'Xnext\nlast\nend\n').encode()))
+assert len(CASES) == 39
+RAW_FILE_UNITS = [('ascii',b'A'),('ff',bytes.fromhex('ff')),('surrogate',bytes.fromhex('eda080')),('above',bytes.fromhex('f4908080')),('five',bytes.fromhex('f888808080')),('six',bytes.fromhex('fdbfbfbfbfbf')),('arabic','بلا'.encode())]
+RAW_FILE_NAMES = { 'filename-'+name+'-'+str(io_first): unit for name,unit in RAW_FILE_UNITS for io_first in [False,True] }
+CASES += [('filename-'+name+'-'+str(io_first), (b'edit! $RAW_REPORT_SOURCE\n' if io_first else b'')+b's/^/Z/c\n', b'y', (b'Zabc' if io_first else b'Z')+b'\nnext\nlast\nend\n') for name,unit in RAW_FILE_UNITS for io_first in [False,True]]
 observations = []
 for label, config, answer, expected in CASES:
     row = {'label': label, 'config': list(config), 'answer': list(answer), 'expected': list(expected)}
     for who, binary, native in [('native', VIM, True), ('rust', BINARY, False)]:
         with tempfile.TemporaryDirectory(prefix='rv-startup-confirm-pty-') as directory:
             root = Path(directory)
-            source, rc, saved = root / 'source', root / 'init.vim', root / 'saved'
+            source, rc, saved = root / (os.fsdecode(b'input'+RAW_FILE_NAMES[label]) if label in RAW_FILE_NAMES else 'source'), root / 'init.vim', root / 'saved'
             source.write_bytes(TEXT)
-            rc.write_bytes(config.replace(b'@SOURCE@', str(source).encode()))
+            rc.write_bytes(config.replace(b'@SOURCE@', os.fsencode(source)))
             master, slave = pty.openpty()
             fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack('HHHH', 24, 80, 0, 0))
             before = termios.tcgetattr(slave)
             args = [binary, '-Nu', str(rc), '-N', '-n', '-i', 'NONE'] if native else [binary, '-u', str(rc)]
-            process = subprocess.Popen(args + [str(source)], stdin=slave, stdout=slave, stderr=slave, env={**os.environ, 'HOME': directory, 'TERM': 'xterm-256color', 'LD_PRELOAD': str(CLOCK)}, preexec_fn=claim_terminal if label == 'signal-question-byte' else None)
+            process = subprocess.Popen(args + [str(source)], stdin=slave, stdout=slave, stderr=slave, env={**os.environ, 'HOME': directory, 'TERM': 'xterm-256color', 'LD_PRELOAD': str(CLOCK), 'RAW_REPORT_SOURCE': str(source)}, preexec_fn=claim_terminal if label == 'signal-question-byte' else None)
             raw, events = bytearray(), []
             def pump(seconds):
                 end = time.monotonic() + seconds
@@ -163,6 +167,6 @@ for label, config, answer, expected in CASES:
     observations.append(row)
     OUTPUT.write_text(json.dumps({'vim_version': VERSION, 'clock_sha256': hashlib.sha256(CLOCK.read_bytes()).hexdigest(), 'observations': observations}))
     print(label, row['differences'], flush=True)
-assert len(observations) == 39
+assert len(observations) == 53
 assert not any(row['differences'] for row in observations)
-print('Startup confirmations: 39 complete Native/Main comparisons passed', flush=True)
+print('Startup confirmations: original39 and raw filename14 complete Native/Main comparisons passed', flush=True)

@@ -886,3 +886,85 @@ fn an_accepted_startup_confirmation_does_not_require_a_second_acknowledgement() 
     assert!(editor.history_output().is_none());
     assert_eq!(editor.message(), None);
 }
+
+#[cfg(unix)]
+#[test]
+fn a_configured_argument_keeps_original_filename_bytes_in_startup_history() {
+    use std::os::unix::ffi::OsStringExt;
+    for unit in [
+        vec![0xff],
+        vec![0xed, 0xa0, 0x80],
+        vec![0xf4, 0x90, 0x80, 0x80],
+        vec![0xf8, 0x88, 0x80, 0x80, 0x80],
+        vec![0xfd, 0xbf, 0xbf, 0xbf, 0xbf, 0xbf],
+        "بلا".as_bytes().to_vec(),
+    ] {
+        let directory = tempfile::tempdir().unwrap();
+        let mut name = b"input".to_vec();
+        name.extend_from_slice(&unit);
+        let path = directory.path().join(std::ffi::OsString::from_vec(name));
+        let original = b"abc\nnext\nlast\nend\n";
+        std::fs::write(&path, original).unwrap();
+        let mut editor = Editor::default().with_ex_handler(Rc::new(rv_ex::Executor));
+        editor.handle(Event::Resize { cols: 80, rows: 24 });
+        editor.set_home_directory(Some(directory.path().into()));
+        let mut startup = Startup::new(
+            "init.vim".into(),
+            rust_vim::config::parse_config(b"normal! iZ\n"),
+            Some(path.clone()),
+        );
+        startup.poll(&mut editor);
+        let effects = startup.handle(&mut editor, Event::ContinueInput);
+        let request = effects
+            .iter()
+            .find_map(|effect| match effect {
+                Effect::LoadFile { request, .. } => Some(*request),
+                _ => None,
+            })
+            .unwrap();
+        startup.handle(
+            &mut editor,
+            Event::FileLoaded {
+                request,
+                result: rust_vim::fileio::load_file(&path),
+            },
+        );
+        for _ in 0..8 {
+            if startup.is_complete() {
+                break;
+            }
+            startup.handle(&mut editor, Event::ContinueInput);
+        }
+        assert!(startup.is_complete());
+        let mut report = b"\"~/input".to_vec();
+        report.extend(unit);
+        report.extend_from_slice(b"\" 4L, 18B");
+        assert_eq!(
+            editor.history_output().unwrap().message_lines().unwrap()[0].bytes(),
+            report
+        );
+        startup.handle(&mut editor, Event::Key(Key::Enter));
+        assert!(!editor.command_needs_response());
+        assert!(editor.message().is_none());
+        assert_eq!(editor.buffer().text(), "Z\nnext\nlast\nend");
+        assert_eq!(std::fs::read(path).unwrap(), original);
+    }
+}
+
+#[test]
+fn startup_diagnostic_newlines_remain_line_breaks() {
+    let mut editor = Editor::default();
+    let mut startup = Startup::new(
+        "init.vim".into(),
+        vec![rust_vim::config::ConfigEntry::Diagnostic {
+            line: 1,
+            message: "first\nsecond".into(),
+        }],
+        None,
+    );
+    startup.poll(&mut editor);
+    assert_eq!(
+        editor.history_output().unwrap().lines(),
+        ["init.vim:1: first", "second"]
+    );
+}

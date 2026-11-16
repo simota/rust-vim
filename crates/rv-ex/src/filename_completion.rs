@@ -41,11 +41,11 @@ pub fn expand_completion_filename_pattern(
     loop {
         match crate::filename::modify_with(
             &value,
-            suffix.as_str(),
+            &suffix,
             &mut resolved.iter(),
             expression.unnamed,
             |name, pattern, replacement, global| {
-                Editor::substitute_filename_bytes(name, pattern, replacement, global, ignore_case)
+                Editor::substitute_filename_text(name, pattern, replacement, global, ignore_case)
             },
         ) {
             Ok(crate::filename::Modified::Ready(mut value, used, _)) => {

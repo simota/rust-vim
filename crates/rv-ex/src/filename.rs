@@ -1,3 +1,4 @@
+use rv_engine::ByteText;
 pub fn escape_completion_shell_filename(
     value: &rv_engine::ByteText,
     shell: &std::path::Path,
@@ -99,13 +100,14 @@ pub(crate) enum Modified {
     Ready(Vec<u8>, usize, Option<rv_engine::FilenameDiagnostic>),
     Io(std::path::PathBuf, String),
 }
-struct Substitution<'a> {
-    pattern: &'a str,
-    replacement: &'a str,
+struct Substitution {
+    pattern: ByteText,
+    replacement: ByteText,
     global: bool,
     used: usize,
 }
-fn substitution(suffix: &str) -> Result<Option<Substitution<'_>>, String> {
+fn substitution(source: &ByteText) -> Result<Option<Substitution>, String> {
+    let suffix = source.as_str();
     let (global, start) = if suffix.starts_with(":gs") {
         (true, 3)
     } else if suffix.starts_with(":s") {
@@ -113,6 +115,9 @@ fn substitution(suffix: &str) -> Result<Option<Substitution<'_>>, String> {
     } else {
         return Ok(None);
     };
+    if source.raw_byte_at(start).is_some() {
+        return Err("filename修飾子の区切りの原バイト処理は未対応です".into());
+    }
     let Some(&separator) = suffix.as_bytes().get(start).filter(|byte| **byte != 0) else {
         return Ok(None);
     };
@@ -138,8 +143,8 @@ fn substitution(suffix: &str) -> Result<Option<Substitution<'_>>, String> {
         return Err("UTF-8の途中を区切るfilename置換は未対応です".into());
     }
     Ok(Some(Substitution {
-        pattern: &suffix[start + 1..end_pattern],
-        replacement: &suffix[end_pattern + 1..end_replacement],
+        pattern: source.slice(start + 1..end_pattern),
+        replacement: source.slice(end_pattern + 1..end_replacement),
         global,
         used: end_replacement + 1,
     }))
@@ -155,54 +160,65 @@ fn path_prefix(suffix: &str) -> usize {
     }
     used
 }
-fn valid_unnamed(mut suffix: &str) -> Result<bool, String> {
+fn valid_unnamed(source: &ByteText) -> Result<bool, String> {
+    let mut suffix = source.clone();
     let mut path = false;
     let mut head = false;
     loop {
-        path |= suffix.starts_with(":p");
-        let io = path_prefix(suffix);
-        suffix = &suffix[io..];
-        head |= suffix.starts_with(":h");
-        let (_, used) = lexical_modifiers_bytes(b"", suffix);
-        suffix = &suffix[used..];
-        let Some(sub) = substitution(suffix)? else {
+        path |= suffix.as_str().starts_with(":p");
+        let io = path_prefix(suffix.as_str());
+        suffix = suffix.slice(io..suffix.len());
+        head |= suffix.as_str().starts_with(":h");
+        let (_, used) = lexical_modifiers_bytes(b"", suffix.as_str());
+        suffix = suffix.slice(used..suffix.len());
+        let Some(sub) = substitution(&suffix)? else {
             return Ok(path && head);
         };
-        suffix = &suffix[sub.used..];
+        suffix = suffix.slice(sub.used..suffix.len());
     }
 }
 pub(crate) fn modify(
     editor: &rv_engine::Editor,
     name: &[u8],
-    suffix: &str,
+    source: &ByteText,
     resolved: &mut std::slice::Iter<'_, std::path::PathBuf>,
     unnamed: bool,
 ) -> Result<Modified, String> {
     modify_with(
         name,
-        suffix,
+        source,
         resolved,
         unnamed,
         |name, pattern, replacement, global| {
-            editor.substitute_filename_with_diagnostic(name, pattern, replacement, global)
+            rv_engine::Editor::substitute_filename_text(
+                name,
+                pattern,
+                replacement,
+                global,
+                matches!(
+                    editor.option("ignorecase"),
+                    Some(rv_engine::OptionValue::Bool(true))
+                ),
+            )
         },
     )
 }
 
 pub(crate) fn modify_with(
     name: &[u8],
-    suffix: &str,
+    source: &ByteText,
     resolved: &mut std::slice::Iter<'_, std::path::PathBuf>,
     unnamed: bool,
     mut substitute: impl FnMut(
         &[u8],
-        &str,
-        &str,
+        &ByteText,
+        &ByteText,
         bool,
     ) -> Result<rv_engine::FilenameSubstitution, String>,
 ) -> Result<Modified, String> {
     use std::os::unix::ffi::{OsStrExt, OsStringExt};
-    if unnamed && !valid_unnamed(suffix)? {
+    let suffix = source.as_str();
+    if unnamed && !valid_unnamed(source)? {
         return Err("無名バッファのファイル名には:p:hが必要です".into());
     }
     let mut value = name.to_vec();
@@ -223,10 +239,10 @@ pub(crate) fn modify_with(
         let (next, lexical) = lexical_modifiers_bytes(&value, &suffix[used..]);
         value = next;
         used += lexical;
-        let Some(sub) = substitution(&suffix[used..])? else {
+        let Some(sub) = substitution(&source.slice(used..source.len()))? else {
             break;
         };
-        let result = substitute(&value, sub.pattern, sub.replacement, sub.global)?;
+        let result = substitute(&value, &sub.pattern, &sub.replacement, sub.global)?;
         value = result.value;
         diagnostic = result
             .diagnostic

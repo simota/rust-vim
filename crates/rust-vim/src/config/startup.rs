@@ -8,7 +8,7 @@ pub struct Startup {
     entries: VecDeque<ConfigEntry>,
     active_line: Option<usize>,
     messages: Vec<String>,
-    reports: Vec<String>,
+    reports: Vec<rv_engine::MessageLine>,
     file: Option<PathBuf>,
     opening_file: bool,
     complete: bool,
@@ -17,9 +17,9 @@ pub struct Startup {
     initial_confirmation_eof_report: Option<rv_engine::StartupConfirmationReadReport>,
     initial_confirmation_interrupted: bool,
     initial_command_line_generation: Option<u64>,
-    read_report: Option<String>,
-    kept_message: Option<String>,
-    late_file_report: Option<String>,
+    read_report: Option<rv_engine::ByteText>,
+    kept_message: Option<rv_engine::ByteText>,
+    late_file_report: Option<rv_engine::ByteText>,
     missing_read_line: Option<usize>,
     held_input: VecDeque<Event>,
 }
@@ -102,7 +102,7 @@ impl Startup {
             && (self.read_report.is_some() || self.confirmation_seen)
             && editor.history_message_keeps_text_cursor()
         {
-            self.kept_message = editor.message().map(str::to_owned);
+            self.kept_message = editor.message_bytes().map(rv_engine::ByteText::from_bytes);
             return;
         }
         if self.active_line.is_some()
@@ -128,23 +128,22 @@ impl Startup {
         }
         if let Some(path) = editor.take_startup_read_missing() {
             if self.missing_read_line.is_none() {
-                self.reports.push(format!(
-                    "Error detected while processing {}:",
-                    self.path.display()
-                ));
+                self.reports.push(
+                    format!("Error detected while processing {}:", self.path.display()).into(),
+                );
             }
             self.missing_read_line = self.active_line;
             self.reports
-                .push(format!("line {:4}:", self.active_line.unwrap_or(0)));
+                .push(format!("line {:4}:", self.active_line.unwrap_or(0)).into());
             self.reports
-                .push(format!("E484: Can't open file {}", path.display()));
+                .push(format!("E484: Can't open file {}", path.display()).into());
         }
         if let Some(report) = editor.take_startup_confirmation_read_report()
             && self.initial_confirmation_needs_ack
         {
             self.initial_confirmation_eof_report = Some(report);
         }
-        if let Some(report) = editor.take_file_read_report() {
+        if let Some(report) = editor.take_file_read_report_text() {
             if !self.opening_file {
                 if self.initial_confirmation_needs_ack {
                     self.initial_confirmation_eof_report =
@@ -175,16 +174,19 @@ impl Startup {
             if let Some(line) = self.active_line.take() {
                 for message in self.messages.drain(..) {
                     self.reports
-                        .push(format!("{}:{line}: {message}", self.path.display()));
+                        .push(format!("{}:{line}: {message}", self.path.display()).into());
                 }
             }
             match self.entries.pop_front() {
                 Some(ConfigEntry::Diagnostic { line, message }) => {
-                    self.reports.push(if line == 0 {
-                        message
-                    } else {
-                        format!("{}:{line}: {message}", self.path.display())
-                    });
+                    self.reports.push(
+                        (if line == 0 {
+                            message
+                        } else {
+                            format!("{}:{line}: {message}", self.path.display())
+                        })
+                        .into(),
+                    );
                 }
                 Some(ConfigEntry::Command { line, text }) => {
                     self.active_line = Some(line);
@@ -220,7 +222,8 @@ impl Startup {
                                 }),
                                 Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
                                 Err(error) => {
-                                    self.reports.push(format!("{}: {error}", path.display()));
+                                    self.reports
+                                        .push(format!("{}: {error}", path.display()).into());
                                     None
                                 }
                             }
@@ -238,18 +241,31 @@ impl Startup {
                         && !self.reports.is_empty()
                         && self.missing_read_line.is_none()
                     {
-                        if let Some(message) = editor.message() {
-                            self.reports.push(message.into());
+                        if editor.edit_file_report_visible()
+                            && let Some(bytes) = editor.message_bytes()
+                        {
+                            let display = rv_engine::format_native_message(bytes, false)
+                                .display()
+                                .to_owned();
+                            self.reports
+                                .push(rv_engine::MessageLine::new(bytes.to_vec(), display));
+                        } else if let Some(message) = editor.message() {
+                            self.reports.push(message.to_owned().into());
                         }
                         self.opening_file = false;
                     }
                     self.complete = true;
                     if let Some(mut report) = self.read_report.take() {
                         if let Some(kept) = self.kept_message.as_ref() {
-                            report.push_str(kept);
+                            report.push_text(kept);
                         }
-                        self.reports.insert(0, report);
-                        editor.show_startup_output(
+                        let bytes = report.to_bytes();
+                        let display = rv_engine::format_native_message(&bytes, false)
+                            .display()
+                            .to_owned();
+                        self.reports
+                            .insert(0, rv_engine::MessageLine::new(bytes, display));
+                        editor.show_startup_message_lines_output(
                             std::mem::take(&mut self.reports),
                             self.late_file_report
                                 .take()
@@ -258,12 +274,12 @@ impl Startup {
                     } else if self.missing_read_line.is_some()
                         || self.initial_confirmation_interrupted
                     {
-                        editor.show_startup_output(
+                        editor.show_startup_message_lines_output(
                             std::mem::take(&mut self.reports),
                             self.late_file_report.take(),
                         );
                     } else {
-                        editor.show_output(std::mem::take(&mut self.reports));
+                        editor.show_message_lines_output(std::mem::take(&mut self.reports));
                     }
                     effects.extend(self.release_input(editor));
                     return effects;
@@ -334,10 +350,10 @@ impl Startup {
                     editor.cancel_startup_argument();
                     self.entries.clear();
                     if let Some(line) = self.active_line {
-                        self.reports.push(format!(
-                            "{}:{line}: 設定の実行を中断しました",
-                            self.path.display()
-                        ));
+                        self.reports.push(
+                            format!("{}:{line}: 設定の実行を中断しました", self.path.display())
+                                .into(),
+                        );
                     }
                 }
                 Event::TerminalKey(_) | Event::Key(_) if !editor.command_needs_response() => {

@@ -627,6 +627,7 @@ impl super::Editor {
             display: message.clone(),
             lines: None,
             echo,
+            native_echo: None,
         });
         self.message = Some(message);
     }
@@ -692,6 +693,20 @@ impl super::Editor {
     pub fn text_cursor_message_echo(&self) -> Option<&[crate::CommandLineEchoCell]> {
         self.text_cursor_message_visible().then_some(())?;
         self.text_cursor_message.as_ref()?.echo.as_deref()
+    }
+    pub fn file_message_echo(&self) -> Option<&crate::CommandLineEcho> {
+        self.text_cursor_message_visible().then_some(())?;
+        self.text_cursor_message.as_ref()?.native_echo.as_ref()
+    }
+    pub(super) fn report_file_message(&mut self, text: &rv_core::ByteText) {
+        let mut echo = crate::CommandLineEcho::message_echo(text, "", self.cols, self.ambiwidth());
+        echo.cursor = None;
+        let display = echo.physical_text();
+        self.report_text_cursor_message_lines(vec![crate::MessageLine::new(
+            text.to_bytes(),
+            display,
+        )]);
+        self.text_cursor_message.as_mut().unwrap().native_echo = Some(echo);
     }
     /// メッセージと表示位置を所有する付随状態を解除する。
     pub fn clear_message(&mut self) {

@@ -117,19 +117,21 @@ pub(crate) fn expand(
             at += used + 1;
             continue;
         }
-        let (value, modifiers_used) =
-            match crate::filename::modify(editor, &value, suffix, &mut resolved, unnamed)? {
-                crate::filename::Modified::Ready(value, used, message) => {
-                    if crate::text_part(source, &suffix[..used]).has_raw_bytes() {
-                        return Err("filename修飾子の原バイト処理は未対応です".into());
-                    }
-                    diagnostic = message.map(|diagnostic| diagnostic.message).or(diagnostic);
-                    (value, used)
-                }
-                crate::filename::Modified::Io(path, modifiers) => {
-                    return Ok(Expansion::Modify(path, modifiers));
-                }
-            };
+        let (value, modifiers_used) = match crate::filename::modify(
+            editor,
+            &value,
+            &crate::text_part(source, suffix),
+            &mut resolved,
+            unnamed,
+        )? {
+            crate::filename::Modified::Ready(value, used, message) => {
+                diagnostic = message.map(|diagnostic| diagnostic.message).or(diagnostic);
+                (value, used)
+            }
+            crate::filename::Modified::Io(path, modifiers) => {
+                return Ok(Expansion::Modify(path, modifiers));
+            }
+        };
         append(&mut output, &value);
         at += used + modifiers_used;
     }

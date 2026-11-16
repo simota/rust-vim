@@ -38,7 +38,7 @@ impl Editor {
         pending: PendingLoad,
         operation: StartupPut,
         loaded: Loaded,
-        report: Option<String>,
+        report: Option<ByteText>,
     ) -> Vec<Effect> {
         if self.active_window != pending.window
             || self.windows[pending.window].buffer != pending.buffer

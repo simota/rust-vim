@@ -271,6 +271,63 @@ pub(crate) fn format_native_screen_message(value: &[u8]) -> MessageLine {
     format_native_message(&native_screen_text(value).to_bytes(), false)
 }
 
+pub(crate) fn truncate_native_file_message(
+    value: &[u8],
+    room: usize,
+    ambiwidth: crate::Ambiwidth,
+) -> ByteText {
+    if value.len() <= room {
+        return ByteText::from_bytes(value);
+    }
+    let mut units = Vec::new();
+    let mut at = 0;
+    while at < value.len() {
+        let (code, length) = option_character(&value[at..]);
+        let invalid = length == 1 && value[at] >= 128;
+        let width = if invalid || (length > 1 && code == 0) || (128..160).contains(&code) {
+            4
+        } else if code < 32 || code == 127 {
+            2
+        } else if crate::native_unprintable(code) {
+            6
+        } else {
+            char::from_u32(code).map_or(1, |c| ambiwidth.width(c.encode_utf8(&mut [0; 4])).max(1))
+        };
+        let mut end = at + length;
+        if !invalid {
+            while end < value.len() {
+                let (next, size) = option_character(&value[end..]);
+                if (size == 1 && value[end] >= 128)
+                    || !(char::from_u32(next).is_some_and(crate::is_composing)
+                        || (code == 0x644
+                            && end == at + length
+                            && matches!(next, 0x622 | 0x623 | 0x625 | 0x627)))
+                {
+                    break;
+                }
+                end += size;
+            }
+        }
+        units.push((end, width, if value[at] < 128 { 1 } else { width }));
+        at = end;
+    }
+    let mut width = units.iter().map(|unit| unit.1).sum::<usize>();
+    if width <= room {
+        return ByteText::from_bytes(value);
+    }
+    let mut start = 0;
+    for (end, _, removed) in units {
+        width = width.saturating_sub(removed);
+        start = end;
+        if width < room {
+            break;
+        }
+    }
+    let mut bytes = vec![b'<'];
+    bytes.extend_from_slice(&value[start..]);
+    ByteText::from_bytes(&bytes)
+}
+
 pub(crate) fn truncate_native_message(
     value: &[u8],
     room: usize,

@@ -830,6 +830,9 @@ impl Lexer<'_> {
             }
 
             if let Some((value, next)) = self.raw_unit() {
+                if value.value() == 0 {
+                    break;
+                }
                 self.at = next;
                 emit!(self.native_literal(value, start));
                 continue;

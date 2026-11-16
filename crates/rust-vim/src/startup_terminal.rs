@@ -48,6 +48,7 @@ fn poll_with_input(
     let mut signals = crate::message_signals::MessageSignals::default();
     signals.sync(true)?;
     let mut effects = startup.poll(editor);
+    let expansions = crate::fileio::ExpansionRegistry::default();
     let mut pending_input = None;
     let mut response = std::collections::VecDeque::new();
     let mut response_newline = false;
@@ -61,6 +62,46 @@ fn poll_with_input(
             if matches!(effects.first(), Some(Effect::ContinueInput)) {
                 effects.remove(0);
                 effects.extend(startup.handle(editor, Event::ContinueInput));
+                continue;
+            }
+            if let Some(request) = effects
+                .first()
+                .and_then(crate::app::filename_effect_request)
+            {
+                let effect = effects.remove(0);
+                assert!(crate::app::submit_filename(effect, sender, &expansions).is_none());
+                if let Some(request) = request {
+                    loop {
+                        if signals.take() {
+                            effects.extend(startup.handle(editor, Event::Interrupt));
+                            break;
+                        }
+                        match receiver.recv_timeout(std::time::Duration::from_millis(10)) {
+                            Ok(event) => {
+                                let event = event?;
+                                let completed = matches!(&event,
+                                    Event::OptionExpanded { request: received, .. }
+                                    | Event::FilenameResolved { request: received, .. }
+                                    | Event::FilenameExpansionSkipped { request: received }
+                                    | Event::FilenameExpansionWarned { request: received, .. }
+                                    | Event::FilenameCompletionDone { request: received, .. }
+                                    | Event::FilenameCompletionWarned { request: received, .. }
+                                    if *received == request);
+                                effects.extend(startup.handle(editor, event));
+                                if completed {
+                                    break;
+                                }
+                            }
+                            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {}
+                            Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
+                                return Err(io::Error::new(
+                                    io::ErrorKind::BrokenPipe,
+                                    "起動ファイル名解決ワーカーが終了しました",
+                                ));
+                            }
+                        }
+                    }
+                }
                 continue;
             }
             let load = effects.first().and_then(|effect| match effect {
@@ -94,17 +135,21 @@ fn poll_with_input(
                     && let Some(report) = startup.take_initial_confirmation_ack()
                 {
                     pending_input = Some(rv_tui::with_raw_input(|| {
-                        let (text, new_file) = match report.as_ref() {
-                            Some(rv_engine::StartupConfirmationReadReport::Read(text))
-                            | Some(rv_engine::StartupConfirmationReadReport::Existing(text)) => {
-                                (Some(text.as_str()), false)
-                            }
-                            Some(rv_engine::StartupConfirmationReadReport::New(text)) => {
-                                (Some(text.as_str()), true)
-                            }
-                            None => (None, false),
-                        };
-                        rv_tui::startup_confirmation_ack(&mut io::stdout(), text, new_file)?;
+                        let text = report.as_ref().map(|report| {
+                            let (rv_engine::StartupConfirmationReadReport::Read(text)
+                            | rv_engine::StartupConfirmationReadReport::Existing(text)
+                            | rv_engine::StartupConfirmationReadReport::New(text)) = report;
+                            rv_engine::format_native_message(&text.to_bytes(), false)
+                        });
+                        let new_file = matches!(
+                            report,
+                            Some(rv_engine::StartupConfirmationReadReport::New(_))
+                        );
+                        rv_tui::startup_confirmation_ack_bytes(
+                            &mut io::stdout(),
+                            text.as_ref().map(|line| line.bytes()),
+                            new_file,
+                        )?;
                         read_acknowledgement_key(&mut input, editor, response.make_contiguous())
                     })?);
                 }
@@ -114,9 +159,12 @@ fn poll_with_input(
             let startup_argument = editor.is_startup_argument_load(request);
             if startup_argument
                 && previous_question.is_some()
-                && let Some(name) = editor.startup_read_name(request)
+                && let Some(name) = editor.startup_read_name_text(request)
             {
-                rv_tui::startup_read_prefix(&mut io::stdout(), &name)?;
+                rv_tui::startup_read_prefix_bytes(
+                    &mut io::stdout(),
+                    rv_engine::format_native_message(&name.to_bytes(), false).bytes(),
+                )?;
             }
             crate::app::spawn_worker(sender, move || {
                 Ok(if startup_argument {
@@ -189,8 +237,9 @@ fn poll_with_input(
                 | rv_engine::StartupConfirmationReadReport::Existing(text) => (text, false),
                 rv_engine::StartupConfirmationReadReport::New(text) => (text, true),
             };
+            let report = rv_engine::format_native_message(&report.to_bytes(), false);
             if previous.is_some() {
-                rv_tui::startup_read_report(&mut io::stdout(), &report, clear)?;
+                rv_tui::startup_read_report_bytes(&mut io::stdout(), report.bytes(), clear)?;
                 let mut shifted = Frame::new(cols, rows);
                 for row in 0..rows.saturating_sub(1) {
                     for col in 0..cols {
@@ -199,7 +248,7 @@ fn poll_with_input(
                 }
                 frame = shifted;
             }
-            displayed_report = Some(report);
+            displayed_report = Some(report.display().to_owned());
         }
         let display = if previous.is_some() {
             prompt.clone()
@@ -487,10 +536,15 @@ fn interrupt_read(
     let location = startup
         .initial_read_location()
         .map(|(source, line)| (source.to_path_buf(), line));
-    let name = editor.startup_edit_read_name(request);
+    let name = editor.startup_edit_read_name_text(request);
     editor.cancel_startup_file_read(request);
     if let (Some((source, line)), Some(name)) = (location, name) {
-        rv_tui::startup_read_interrupt(&mut io::stdout(), &name, &source, line)?;
+        rv_tui::startup_read_interrupt_bytes(
+            &mut io::stdout(),
+            rv_engine::format_native_message(&name.to_bytes(), false).bytes(),
+            &source,
+            line,
+        )?;
         let acknowledgement = read_acknowledgement(input)?;
         signals.take();
         Ok(resume_after_acknowledgement(

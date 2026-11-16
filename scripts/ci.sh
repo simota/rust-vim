@@ -104,6 +104,7 @@ python3 scripts/pty-native-address.py
 python3 scripts/pty-address-context.py
 python3 scripts/pty-edit-file-report.py
 python3 scripts/pty-startup-file-report.py
+python3 scripts/pty-native-file-report.py
 python3 scripts/pty-config-created-file.py
 python3 scripts/pty-startup-first-line.py
 python3 scripts/pty-startup-confirm.py
@@ -317,6 +318,8 @@ python3 scripts/pty-native-byte-cursors.py
 python3 scripts/differential-native-utf8-view.py
 python3 scripts/differential-native-utf8-regex.py
 python3 scripts/differential-native-utf8-filename.py
+python3 scripts/differential-native-filename-syntax.py
+python3 scripts/pty-native-filename-syntax.py
 python3 scripts/differential-native-utf8-states.py
 python3 scripts/differential-native-utf8-substitute.py
 python3 scripts/pty-native-utf8-regex.py

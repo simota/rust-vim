@@ -39,14 +39,6 @@ impl Replacement {
     fn compile(source: &ByteText, previous: Option<&ByteText>) -> Result<Self, String> {
         Self::compile_text_mode(source, previous, false)
     }
-    fn compile_mode(
-        source: &str,
-        previous: Option<&str>,
-        string_mode: bool,
-    ) -> Result<Self, String> {
-        let previous = previous.map(ByteText::from);
-        Self::compile_text_mode(&source.into(), previous.as_ref(), string_mode)
-    }
     fn compile_text_mode(
         source: &ByteText,
         previous: Option<&ByteText>,
@@ -312,13 +304,28 @@ impl Editor {
         global: bool,
         ignore_case: bool,
     ) -> Result<FilenameSubstitution, String> {
+        Self::substitute_filename_text(
+            name,
+            &pattern.into(),
+            &replacement.into(),
+            global,
+            ignore_case,
+        )
+    }
+    pub fn substitute_filename_text(
+        name: &[u8],
+        pattern: &ByteText,
+        replacement: &ByteText,
+        global: bool,
+        ignore_case: bool,
+    ) -> Result<FilenameSubstitution, String> {
         let name = &name[..name
             .iter()
             .position(|byte| *byte == 0)
             .unwrap_or(name.len())];
         let text = ByteText::from_bytes(name);
         let snapshot = rv_core::Buffer::with_empty_buffer(text.clone(), false).snapshot();
-        let regex = match rv_regex::Regex::compile_string(
+        let regex = match rv_regex::Regex::compile_string_text(
             pattern,
             rv_regex::CompileOptions {
                 ignore_case,
@@ -340,7 +347,7 @@ impl Editor {
             }
             Err(error) => return Err(error.to_string()),
         };
-        let replacement = Replacement::compile_mode(replacement, None, true)?;
+        let replacement = Replacement::compile_text_mode(replacement, None, true)?;
         let mut output = Vec::new();
         let mut copied = 0;
         let mut at = 0;

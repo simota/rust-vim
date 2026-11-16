@@ -118,7 +118,6 @@ impl Editor {
             return self.finish_ex_io(pending.request, false, Vec::new());
         }
         let is_new_file = loaded.meta.is_none();
-        let name = self.file_report_name(&pending.path);
         let report = if let Some(meta) = loaded.meta.as_ref() {
             let mut flags = String::new();
             if loaded.readonly {
@@ -140,9 +139,9 @@ impl Editor {
             } else {
                 loaded.text.split('\n').count()
             };
-            format!("\"{name}\" {flags}{count}L, {}B", meta.len)
+            self.file_report(&pending.path, &format!("{flags}{count}L, {}B", meta.len))
         } else {
-            format!("\"{name}\" [New]")
+            self.file_report(&pending.path, "[New]")
         };
         let cursor = self.windows[pending.window].cursor;
         let text = task.planned[0].1.clone();

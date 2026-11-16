@@ -179,6 +179,68 @@ fn submit(
                 Ok(Event::FileSaved { request, result })
             });
         }
+        effect @ (Effect::CancelFilename { .. }
+        | Effect::ExpandOption { .. }
+        | Effect::CompleteFilename { .. }
+        | Effect::ExpandFilename { .. }
+        | Effect::ModifyFilename { .. }
+        | Effect::ResolveFilename { .. }) => {
+            assert!(submit_filename(effect, sender, expansions).is_none());
+        }
+        Effect::LoadFileConfigured {
+            request,
+            path,
+            options,
+        } => {
+            let initialization_sender = sender.clone();
+            spawn_worker(sender, move || {
+                if let Some(format) =
+                    crate::fileio::file_read_initial_format(&path, options.clone())
+                {
+                    let _ = initialization_sender
+                        .send(Ok(Event::FileReadInitialized { request, format }));
+                }
+                Ok(crate::fileio::load_file_configured_event(
+                    request, &path, options,
+                ))
+            });
+        }
+        Effect::LoadFile { request, path } => {
+            spawn_worker(sender, move || {
+                Ok(crate::fileio::load_file_configured_event(
+                    request,
+                    &path,
+                    Default::default(),
+                ))
+            });
+        }
+        Effect::SetTimer { id, after } => {
+            spawn_worker(sender, move || {
+                thread::sleep(after);
+                Ok(Event::Timer(id))
+            });
+        }
+    }
+    false
+}
+
+pub(crate) fn filename_effect_request(effect: &Effect) -> Option<Option<rv_engine::RequestId>> {
+    match effect {
+        Effect::CancelFilename { .. } => Some(None),
+        Effect::ExpandOption { request, .. }
+        | Effect::CompleteFilename { request, .. }
+        | Effect::ExpandFilename { request, .. }
+        | Effect::ModifyFilename { request, .. }
+        | Effect::ResolveFilename { request, .. } => Some(Some(*request)),
+        _ => None,
+    }
+}
+pub(crate) fn submit_filename(
+    effect: Effect,
+    sender: &mpsc::Sender<Message>,
+    expansions: &crate::fileio::ExpansionRegistry,
+) -> Option<Effect> {
+    match effect {
         Effect::CancelFilename { request } => expansions.cancel(request),
         Effect::ExpandOption {
             request,
@@ -327,41 +389,9 @@ fn submit(
                 })
             });
         }
-        Effect::LoadFileConfigured {
-            request,
-            path,
-            options,
-        } => {
-            let initialization_sender = sender.clone();
-            spawn_worker(sender, move || {
-                if let Some(format) =
-                    crate::fileio::file_read_initial_format(&path, options.clone())
-                {
-                    let _ = initialization_sender
-                        .send(Ok(Event::FileReadInitialized { request, format }));
-                }
-                Ok(crate::fileio::load_file_configured_event(
-                    request, &path, options,
-                ))
-            });
-        }
-        Effect::LoadFile { request, path } => {
-            spawn_worker(sender, move || {
-                Ok(crate::fileio::load_file_configured_event(
-                    request,
-                    &path,
-                    Default::default(),
-                ))
-            });
-        }
-        Effect::SetTimer { id, after } => {
-            spawn_worker(sender, move || {
-                thread::sleep(after);
-                Ok(Event::Timer(id))
-            });
-        }
+        effect => return Some(effect),
     }
-    false
+    None
 }
 
 pub(crate) fn spawn_worker(

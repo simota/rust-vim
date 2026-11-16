@@ -604,7 +604,6 @@ impl<'a> Context<'a> {
         let mut at = self.at;
         let mut marks = ['\0'; 6];
         let mut count = 0;
-        let mut previous = '\0';
         // NFA_COMPOSING ignores the first scalar for a mark-only atom,
         // and checks membership among the first six following marks.
         for first in [true, false].into_iter().chain(std::iter::repeat(false)) {
@@ -632,17 +631,20 @@ impl<'a> Context<'a> {
                     return false;
                 }
             } else {
-                if !crate::composition::joins(previous, c) {
-                    break;
-                }
                 marks[count] = c;
                 count += 1;
                 if count == marks.len() {
                     break;
                 }
             }
-            previous = c;
-            at += alias.map_or(c.len_utf8(), |(_, length)| length);
+            let width = alias.map_or(c.len_utf8(), |(value, _)| {
+                rv_core::NativeCodepoint::new(value)
+                    .expect("Native character")
+                    .len_utf8()
+            });
+            for _ in 0..width {
+                at = source_next(self.snapshot, at);
+            }
         }
         required.iter().all(|c| marks[..count].contains(c))
     }

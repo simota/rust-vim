@@ -151,11 +151,10 @@ fn filename_path_resolution_preserves_raw_suffix_and_request_ownership() {
 }
 
 #[test]
-fn raw_file_options_plus_commands_and_modifier_syntax_remain_explicitly_rejected() {
+fn raw_file_options_and_plus_commands_remain_explicitly_rejected() {
     for bytes in [
         b"edit ++enc=raw\xff target".as_slice(),
         b"edit +raw\xff target",
-        b"write! %:s/current/\xff/",
     ] {
         let mut editor = named_editor();
         assert!(

@@ -12,6 +12,30 @@ pub(super) struct StartupReadDone {
 }
 
 impl Editor {
+    pub(crate) fn file_report_text(&self, path: &std::path::Path) -> ByteText {
+        if let Some(tail) = self
+            .home_directory
+            .as_ref()
+            .filter(|home| !home.as_os_str().is_empty())
+            .and_then(|home| path.strip_prefix(home).ok())
+        {
+            let mut name = ByteText::from("~");
+            if !tail.as_os_str().is_empty() {
+                name.push_text(&ByteText::from("/"));
+                name.push_bytes(tail.as_os_str().as_encoded_bytes());
+            }
+            name
+        } else {
+            ByteText::from_bytes(path.as_os_str().as_encoded_bytes())
+        }
+    }
+    pub(crate) fn file_report(&self, path: &std::path::Path, suffix: &str) -> ByteText {
+        let mut report = ByteText::from("\"");
+        report.push_text(&self.file_report_text(path));
+        report.push_text(&ByteText::from("\" "));
+        report.push_text(&ByteText::from(suffix));
+        report
+    }
     pub fn take_startup_read_missing(&mut self) -> Option<PathBuf> {
         self.startup_read_missing.take()
     }

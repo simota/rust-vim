@@ -111,13 +111,13 @@ fn filename_io_continuation_retains_raw_shell_text_and_request_ownership() {
 }
 
 #[test]
-fn unimplemented_raw_filename_modifiers_do_not_execute_proxy_text() {
+fn raw_filename_modifiers_use_native_replacement_bytes_in_shell_commands() {
     let mut editor = named_editor();
-    assert!(
-        editor
-            .execute_ex_text(&ByteText::from_bytes(b"!printf %:s/body/\xff/"))
-            .is_empty()
-    );
-    assert!(editor.message().unwrap().contains("原バイト"));
-    assert!(!editor.command_is_pending());
+    let before = editor.buffer().text();
+    let effects = editor.execute_ex_text(&ByteText::from_bytes(b"!printf %:s/body/\xff/"));
+    let [Effect::RunShell { command, .. }] = effects.as_slice() else {
+        panic!("{effects:?} {:?}", editor.message())
+    };
+    assert_eq!(command.as_bytes(), b"printf \xc3\xbf.txt");
+    assert_eq!(editor.buffer().text(), before);
 }

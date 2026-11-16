@@ -1001,14 +1001,11 @@ fn filename(editor: &Editor, source: &ByteText, resolved: &[PathBuf]) -> Result<
                 let (value, used) = match crate::filename::modify(
                     editor,
                     &value.to_bytes(),
-                    suffix,
+                    &source.slice(suffix_at..source.len()),
                     &mut resolved,
                     false,
                 )? {
                     crate::filename::Modified::Ready(value, used, message) => {
-                        if source.slice(suffix_at..suffix_at + used).has_raw_bytes() {
-                            return Err("filename修飾子の原バイト処理は未対応です".into());
-                        }
                         diagnostic = message.or(diagnostic);
                         (ByteText::from_bytes(&value), used)
                     }

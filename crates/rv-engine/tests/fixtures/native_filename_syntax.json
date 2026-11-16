@@ -1,0 +1,8074 @@
+{
+  "native_exit": 1,
+  "expected_error_indices": [
+    130,
+    131
+  ],
+  "version": "VIM - Vi IMproved 8.2 (2019 Dec 12, compiled Nov 13 2026 05:29:32)\nIncluded patches: 1-3995\nCompiled by signity@ubuntu\nBig version without GUI.  Features included (+) or not (-):\n+acl               +file_in_path      +mouse_urxvt       -tag_any_white\n+arabic            +find_in_path      +mouse_xterm       -tcl\n+autocmd           +float             +multi_byte        +termguicolors\n+autochdir         +folding           +multi_lang        -terminal\n-autoservername    -footer            -mzscheme          +terminfo\n-balloon_eval      +fork()            +netbeans_intg     +termresponse\n-balloon_eval_term -gettext           +num64             +textobjects\n-browse            -hangul_input      +packages          +textprop\n++builtin_terms    +iconv             +path_extra        +timers\n+byte_offset       +insert_expand     -perl              +title\n+channel           +ipv6              +persistent_undo   -toolbar\n+cindent           +job               +popupwin          +user_commands\n+clientserver      +jumplist          +postscript        +vartabs\n+clipboard         +keymap            +printer           +vertsplit\n+cmdline_compl     +lambda            -profile           +vim9script\n+cmdline_hist      +langmap           -python            +viminfo\n+cmdline_info      +libcall           -python3           +virtualedit\n+comments          +linebreak         +quickfix          +visual\n+conceal           +lispindent        +reltime           +visualextra\n+cryptv            +listcmds          +rightleft         +vreplace\n+cscope            +localmap          -ruby              +wildignore\n+cursorbind        -lua               +scrollbind        +wildmenu\n+cursorshape       +menu              +signs             +windows\n+dialog_con        +mksession         +smartindent       +writebackup\n+diff              +modify_fname      -sodium            +X11\n+digraphs          +mouse             -sound             +xfontset\n-dnd               -mouseshape        +spell             -xim\n-ebcdic            +mouse_dec         +startuptime       -xpm\n+emacs_tags        -mouse_gpm         +statusline        +xsmp_interact\n+eval              -mouse_jsbterm     -sun_workshop      +xterm_clipboard\n+ex_extra          +mouse_netterm     +syntax            -xterm_save\n+extra_search      +mouse_sgr         +tag_binary        \n-farsi             -mouse_sysmouse    -tag_old_static    \n   system vimrc file: \"$VIM/vimrc\"\n     user vimrc file: \"$HOME/.vimrc\"\n 2nd user vimrc file: \"~/.vim/vimrc\"\n      user exrc file: \"$HOME/.exrc\"\n       defaults file: \"$VIMRUNTIME/defaults.vim\"\n  fall-back for $VIM: \"\n/tmp/rust-vim-command-completion-639cfcb/reference-big-install/share/vim\"\nCompilation: gcc -c -I. -Iproto -DHAVE_CONFIG_H -I/tmp/rust-vim-clipboard-reference/dev/usr/include -g -O2 -D_REENTRANT -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=1 \nLinking: gcc -L/tmp/rust-vim-clipboard-reference/dev/usr/lib/x86_64-linux-gnu -L/usr/local/lib -Wl,--as-needed -o vim -lSM -lICE -lXt -lX11 -lm -ltinfo \n",
+  "fingerprints": {
+    "/tmp/rust-vim-encoding-report-b667cff/bin/vim": {
+      "sha256": "d9409827efd0cabea67f21ded8f95a510bdeb00e7096ba646bb5ac99e132d2fe",
+      "mode": 33277
+    },
+    "/tmp/rust-vim-native-filename-syntax-1216ac8/collect.py": {
+      "sha256": "9ee7c7ae91792cc9e994afe97d2c782da12a3128b38952cd4469b2ab7a27606d",
+      "mode": 33204
+    }
+  },
+  "rows": [
+    {
+      "input": {
+        "name": "ff",
+        "mode": "literal",
+        "data": [
+          97,
+          46,
+          102,
+          111,
+          111
+        ],
+        "pattern": [
+          97
+        ],
+        "replacement": [
+          255
+        ],
+        "global": false,
+        "ignore_case": false
+      },
+      "native": {
+        "substitute": {
+          "bytes": [
+            195,
+            191,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        },
+        "modifier": {
+          "bytes": [
+            195,
+            191,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        }
+      }
+    },
+    {
+      "input": {
+        "name": "ff",
+        "mode": "quoted",
+        "data": [
+          97,
+          46,
+          102,
+          111,
+          111
+        ],
+        "pattern": [
+          97
+        ],
+        "replacement": [
+          92,
+          255
+        ],
+        "global": false,
+        "ignore_case": false
+      },
+      "native": {
+        "substitute": {
+          "bytes": [
+            195,
+            191,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        },
+        "modifier": {
+          "bytes": [
+            195,
+            191,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        }
+      }
+    },
+    {
+      "input": {
+        "name": "ff",
+        "mode": "upper-one",
+        "data": [
+          97,
+          46,
+          102,
+          111,
+          111
+        ],
+        "pattern": [
+          97
+        ],
+        "replacement": [
+          92,
+          117,
+          255
+        ],
+        "global": false,
+        "ignore_case": false
+      },
+      "native": {
+        "substitute": {
+          "bytes": [
+            197,
+            184,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        },
+        "modifier": {
+          "bytes": [
+            197,
+            184,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        }
+      }
+    },
+    {
+      "input": {
+        "name": "ff",
+        "mode": "upper-all",
+        "data": [
+          97,
+          46,
+          102,
+          111,
+          111
+        ],
+        "pattern": [
+          97
+        ],
+        "replacement": [
+          92,
+          85,
+          255
+        ],
+        "global": false,
+        "ignore_case": false
+      },
+      "native": {
+        "substitute": {
+          "bytes": [
+            197,
+            184,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        },
+        "modifier": {
+          "bytes": [
+            197,
+            184,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        }
+      }
+    },
+    {
+      "input": {
+        "name": "ff",
+        "mode": "LF",
+        "data": [
+          97,
+          46,
+          102,
+          111,
+          111
+        ],
+        "pattern": [
+          97
+        ],
+        "replacement": [
+          255,
+          10
+        ],
+        "global": false,
+        "ignore_case": false
+      },
+      "native": {
+        "substitute": {
+          "bytes": [
+            195,
+            191,
+            10,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        },
+        "modifier": {
+          "bytes": [
+            195,
+            191,
+            10,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        }
+      }
+    },
+    {
+      "input": {
+        "name": "ff",
+        "mode": "CR-literal",
+        "data": [
+          97,
+          46,
+          102,
+          111,
+          111
+        ],
+        "pattern": [
+          97
+        ],
+        "replacement": [
+          255,
+          13
+        ],
+        "global": false,
+        "ignore_case": false
+      },
+      "native": {
+        "substitute": {
+          "bytes": [
+            195,
+            191,
+            13,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        },
+        "modifier": {
+          "bytes": [
+            195,
+            191,
+            13,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        }
+      }
+    },
+    {
+      "input": {
+        "name": "ff",
+        "mode": "CR-escaped",
+        "data": [
+          97,
+          46,
+          102,
+          111,
+          111
+        ],
+        "pattern": [
+          97
+        ],
+        "replacement": [
+          255,
+          92,
+          114
+        ],
+        "global": false,
+        "ignore_case": false
+      },
+      "native": {
+        "substitute": {
+          "bytes": [
+            195,
+            191,
+            13,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        },
+        "modifier": {
+          "bytes": [
+            195,
+            191,
+            13,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        }
+      }
+    },
+    {
+      "input": {
+        "name": "ff",
+        "mode": "tilde",
+        "data": [
+          97,
+          46,
+          102,
+          111,
+          111
+        ],
+        "pattern": [
+          97
+        ],
+        "replacement": [
+          126,
+          38,
+          255
+        ],
+        "global": false,
+        "ignore_case": false
+      },
+      "native": {
+        "substitute": {
+          "bytes": [
+            126,
+            97,
+            195,
+            191,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        },
+        "modifier": {
+          "bytes": [
+            126,
+            97,
+            195,
+            191,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        }
+      }
+    },
+    {
+      "input": {
+        "name": "ff",
+        "mode": "capture",
+        "data": [
+          97,
+          46,
+          102,
+          111,
+          111
+        ],
+        "pattern": [
+          92,
+          40,
+          97,
+          92,
+          41
+        ],
+        "replacement": [
+          92,
+          49,
+          255
+        ],
+        "global": false,
+        "ignore_case": false
+      },
+      "native": {
+        "substitute": {
+          "bytes": [
+            97,
+            195,
+            191,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        },
+        "modifier": {
+          "bytes": [
+            97,
+            195,
+            191,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        }
+      }
+    },
+    {
+      "input": {
+        "name": "ff",
+        "mode": "pattern-exact",
+        "data": [
+          97,
+          255,
+          98,
+          255,
+          46,
+          102,
+          111,
+          111
+        ],
+        "pattern": [
+          255
+        ],
+        "replacement": [
+          88
+        ],
+        "global": false,
+        "ignore_case": false
+      },
+      "native": {
+        "substitute": {
+          "bytes": [
+            97,
+            88,
+            98,
+            255,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        },
+        "modifier": {
+          "bytes": [
+            97,
+            88,
+            98,
+            255,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        }
+      }
+    },
+    {
+      "input": {
+        "name": "ff",
+        "mode": "pattern-exact",
+        "data": [
+          97,
+          255,
+          98,
+          255,
+          46,
+          102,
+          111,
+          111
+        ],
+        "pattern": [
+          255
+        ],
+        "replacement": [
+          88
+        ],
+        "global": true,
+        "ignore_case": false
+      },
+      "native": {
+        "substitute": {
+          "bytes": [
+            97,
+            88,
+            98,
+            88,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        },
+        "modifier": {
+          "bytes": [
+            97,
+            88,
+            98,
+            88,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        }
+      }
+    },
+    {
+      "input": {
+        "name": "ff",
+        "mode": "pattern-capture",
+        "data": [
+          97,
+          255,
+          98,
+          255,
+          46,
+          102,
+          111,
+          111
+        ],
+        "pattern": [
+          92,
+          40,
+          255,
+          92,
+          41
+        ],
+        "replacement": [
+          92,
+          49,
+          88
+        ],
+        "global": false,
+        "ignore_case": false
+      },
+      "native": {
+        "substitute": {
+          "bytes": [
+            97,
+            195,
+            191,
+            88,
+            98,
+            255,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        },
+        "modifier": {
+          "bytes": [
+            97,
+            195,
+            191,
+            88,
+            98,
+            255,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        }
+      }
+    },
+    {
+      "input": {
+        "name": "ff",
+        "mode": "pattern-capture",
+        "data": [
+          97,
+          255,
+          98,
+          255,
+          46,
+          102,
+          111,
+          111
+        ],
+        "pattern": [
+          92,
+          40,
+          255,
+          92,
+          41
+        ],
+        "replacement": [
+          92,
+          49,
+          88
+        ],
+        "global": true,
+        "ignore_case": false
+      },
+      "native": {
+        "substitute": {
+          "bytes": [
+            97,
+            195,
+            191,
+            88,
+            98,
+            195,
+            191,
+            88,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        },
+        "modifier": {
+          "bytes": [
+            97,
+            195,
+            191,
+            88,
+            98,
+            195,
+            191,
+            88,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        }
+      }
+    },
+    {
+      "input": {
+        "name": "ff",
+        "mode": "pattern-class",
+        "data": [
+          97,
+          255,
+          98,
+          255,
+          46,
+          102,
+          111,
+          111
+        ],
+        "pattern": [
+          91,
+          255,
+          93
+        ],
+        "replacement": [
+          88
+        ],
+        "global": false,
+        "ignore_case": false
+      },
+      "native": {
+        "substitute": {
+          "bytes": [
+            97,
+            88,
+            98,
+            255,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        },
+        "modifier": {
+          "bytes": [
+            97,
+            88,
+            98,
+            255,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        }
+      }
+    },
+    {
+      "input": {
+        "name": "ff",
+        "mode": "pattern-class",
+        "data": [
+          97,
+          255,
+          98,
+          255,
+          46,
+          102,
+          111,
+          111
+        ],
+        "pattern": [
+          91,
+          255,
+          93
+        ],
+        "replacement": [
+          88
+        ],
+        "global": true,
+        "ignore_case": false
+      },
+      "native": {
+        "substitute": {
+          "bytes": [
+            97,
+            88,
+            98,
+            88,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        },
+        "modifier": {
+          "bytes": [
+            97,
+            88,
+            98,
+            88,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        }
+      }
+    },
+    {
+      "input": {
+        "name": "ff",
+        "mode": "pattern-negclass",
+        "data": [
+          97,
+          255,
+          98,
+          255,
+          46,
+          102,
+          111,
+          111
+        ],
+        "pattern": [
+          91,
+          94,
+          255,
+          93
+        ],
+        "replacement": [
+          88
+        ],
+        "global": false,
+        "ignore_case": false
+      },
+      "native": {
+        "substitute": {
+          "bytes": [
+            88,
+            255,
+            98,
+            255,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        },
+        "modifier": {
+          "bytes": [
+            88,
+            255,
+            98,
+            255,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        }
+      }
+    },
+    {
+      "input": {
+        "name": "ff",
+        "mode": "pattern-negclass",
+        "data": [
+          97,
+          255,
+          98,
+          255,
+          46,
+          102,
+          111,
+          111
+        ],
+        "pattern": [
+          91,
+          94,
+          255,
+          93
+        ],
+        "replacement": [
+          88
+        ],
+        "global": true,
+        "ignore_case": false
+      },
+      "native": {
+        "substitute": {
+          "bytes": [
+            88,
+            255,
+            88,
+            255,
+            88,
+            88,
+            88,
+            88
+          ],
+          "error": []
+        },
+        "modifier": {
+          "bytes": [
+            88,
+            255,
+            88,
+            255,
+            88,
+            88,
+            88,
+            88
+          ],
+          "error": []
+        }
+      }
+    },
+    {
+      "input": {
+        "name": "unicode",
+        "mode": "literal",
+        "data": [
+          97,
+          46,
+          102,
+          111,
+          111
+        ],
+        "pattern": [
+          97
+        ],
+        "replacement": [
+          195,
+          191
+        ],
+        "global": false,
+        "ignore_case": false
+      },
+      "native": {
+        "substitute": {
+          "bytes": [
+            195,
+            191,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        },
+        "modifier": {
+          "bytes": [
+            195,
+            191,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        }
+      }
+    },
+    {
+      "input": {
+        "name": "unicode",
+        "mode": "quoted",
+        "data": [
+          97,
+          46,
+          102,
+          111,
+          111
+        ],
+        "pattern": [
+          97
+        ],
+        "replacement": [
+          92,
+          195,
+          191
+        ],
+        "global": false,
+        "ignore_case": false
+      },
+      "native": {
+        "substitute": {
+          "bytes": [
+            195,
+            131,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        },
+        "modifier": {
+          "bytes": [
+            195,
+            131,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        }
+      }
+    },
+    {
+      "input": {
+        "name": "unicode",
+        "mode": "upper-one",
+        "data": [
+          97,
+          46,
+          102,
+          111,
+          111
+        ],
+        "pattern": [
+          97
+        ],
+        "replacement": [
+          92,
+          117,
+          195,
+          191
+        ],
+        "global": false,
+        "ignore_case": false
+      },
+      "native": {
+        "substitute": {
+          "bytes": [
+            197,
+            184,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        },
+        "modifier": {
+          "bytes": [
+            197,
+            184,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        }
+      }
+    },
+    {
+      "input": {
+        "name": "unicode",
+        "mode": "upper-all",
+        "data": [
+          97,
+          46,
+          102,
+          111,
+          111
+        ],
+        "pattern": [
+          97
+        ],
+        "replacement": [
+          92,
+          85,
+          195,
+          191
+        ],
+        "global": false,
+        "ignore_case": false
+      },
+      "native": {
+        "substitute": {
+          "bytes": [
+            197,
+            184,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        },
+        "modifier": {
+          "bytes": [
+            197,
+            184,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        }
+      }
+    },
+    {
+      "input": {
+        "name": "unicode",
+        "mode": "LF",
+        "data": [
+          97,
+          46,
+          102,
+          111,
+          111
+        ],
+        "pattern": [
+          97
+        ],
+        "replacement": [
+          195,
+          191,
+          10
+        ],
+        "global": false,
+        "ignore_case": false
+      },
+      "native": {
+        "substitute": {
+          "bytes": [
+            195,
+            191,
+            10,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        },
+        "modifier": {
+          "bytes": [
+            195,
+            191,
+            10,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        }
+      }
+    },
+    {
+      "input": {
+        "name": "unicode",
+        "mode": "CR-literal",
+        "data": [
+          97,
+          46,
+          102,
+          111,
+          111
+        ],
+        "pattern": [
+          97
+        ],
+        "replacement": [
+          195,
+          191,
+          13
+        ],
+        "global": false,
+        "ignore_case": false
+      },
+      "native": {
+        "substitute": {
+          "bytes": [
+            195,
+            191,
+            13,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        },
+        "modifier": {
+          "bytes": [
+            195,
+            191,
+            13,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        }
+      }
+    },
+    {
+      "input": {
+        "name": "unicode",
+        "mode": "CR-escaped",
+        "data": [
+          97,
+          46,
+          102,
+          111,
+          111
+        ],
+        "pattern": [
+          97
+        ],
+        "replacement": [
+          195,
+          191,
+          92,
+          114
+        ],
+        "global": false,
+        "ignore_case": false
+      },
+      "native": {
+        "substitute": {
+          "bytes": [
+            195,
+            191,
+            13,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        },
+        "modifier": {
+          "bytes": [
+            195,
+            191,
+            13,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        }
+      }
+    },
+    {
+      "input": {
+        "name": "unicode",
+        "mode": "tilde",
+        "data": [
+          97,
+          46,
+          102,
+          111,
+          111
+        ],
+        "pattern": [
+          97
+        ],
+        "replacement": [
+          126,
+          38,
+          195,
+          191
+        ],
+        "global": false,
+        "ignore_case": false
+      },
+      "native": {
+        "substitute": {
+          "bytes": [
+            126,
+            97,
+            195,
+            191,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        },
+        "modifier": {
+          "bytes": [
+            126,
+            97,
+            195,
+            191,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        }
+      }
+    },
+    {
+      "input": {
+        "name": "unicode",
+        "mode": "capture",
+        "data": [
+          97,
+          46,
+          102,
+          111,
+          111
+        ],
+        "pattern": [
+          92,
+          40,
+          97,
+          92,
+          41
+        ],
+        "replacement": [
+          92,
+          49,
+          195,
+          191
+        ],
+        "global": false,
+        "ignore_case": false
+      },
+      "native": {
+        "substitute": {
+          "bytes": [
+            97,
+            195,
+            191,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        },
+        "modifier": {
+          "bytes": [
+            97,
+            195,
+            191,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        }
+      }
+    },
+    {
+      "input": {
+        "name": "unicode",
+        "mode": "pattern-exact",
+        "data": [
+          97,
+          195,
+          191,
+          98,
+          195,
+          191,
+          46,
+          102,
+          111,
+          111
+        ],
+        "pattern": [
+          195,
+          191
+        ],
+        "replacement": [
+          88
+        ],
+        "global": false,
+        "ignore_case": false
+      },
+      "native": {
+        "substitute": {
+          "bytes": [
+            97,
+            88,
+            98,
+            195,
+            191,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        },
+        "modifier": {
+          "bytes": [
+            97,
+            88,
+            98,
+            195,
+            191,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        }
+      }
+    },
+    {
+      "input": {
+        "name": "unicode",
+        "mode": "pattern-exact",
+        "data": [
+          97,
+          195,
+          191,
+          98,
+          195,
+          191,
+          46,
+          102,
+          111,
+          111
+        ],
+        "pattern": [
+          195,
+          191
+        ],
+        "replacement": [
+          88
+        ],
+        "global": true,
+        "ignore_case": false
+      },
+      "native": {
+        "substitute": {
+          "bytes": [
+            97,
+            88,
+            98,
+            88,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        },
+        "modifier": {
+          "bytes": [
+            97,
+            88,
+            98,
+            88,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        }
+      }
+    },
+    {
+      "input": {
+        "name": "unicode",
+        "mode": "pattern-capture",
+        "data": [
+          97,
+          195,
+          191,
+          98,
+          195,
+          191,
+          46,
+          102,
+          111,
+          111
+        ],
+        "pattern": [
+          92,
+          40,
+          195,
+          191,
+          92,
+          41
+        ],
+        "replacement": [
+          92,
+          49,
+          88
+        ],
+        "global": false,
+        "ignore_case": false
+      },
+      "native": {
+        "substitute": {
+          "bytes": [
+            97,
+            195,
+            191,
+            88,
+            98,
+            195,
+            191,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        },
+        "modifier": {
+          "bytes": [
+            97,
+            195,
+            191,
+            88,
+            98,
+            195,
+            191,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        }
+      }
+    },
+    {
+      "input": {
+        "name": "unicode",
+        "mode": "pattern-capture",
+        "data": [
+          97,
+          195,
+          191,
+          98,
+          195,
+          191,
+          46,
+          102,
+          111,
+          111
+        ],
+        "pattern": [
+          92,
+          40,
+          195,
+          191,
+          92,
+          41
+        ],
+        "replacement": [
+          92,
+          49,
+          88
+        ],
+        "global": true,
+        "ignore_case": false
+      },
+      "native": {
+        "substitute": {
+          "bytes": [
+            97,
+            195,
+            191,
+            88,
+            98,
+            195,
+            191,
+            88,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        },
+        "modifier": {
+          "bytes": [
+            97,
+            195,
+            191,
+            88,
+            98,
+            195,
+            191,
+            88,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        }
+      }
+    },
+    {
+      "input": {
+        "name": "unicode",
+        "mode": "pattern-class",
+        "data": [
+          97,
+          195,
+          191,
+          98,
+          195,
+          191,
+          46,
+          102,
+          111,
+          111
+        ],
+        "pattern": [
+          91,
+          195,
+          191,
+          93
+        ],
+        "replacement": [
+          88
+        ],
+        "global": false,
+        "ignore_case": false
+      },
+      "native": {
+        "substitute": {
+          "bytes": [
+            97,
+            88,
+            98,
+            195,
+            191,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        },
+        "modifier": {
+          "bytes": [
+            97,
+            88,
+            98,
+            195,
+            191,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        }
+      }
+    },
+    {
+      "input": {
+        "name": "unicode",
+        "mode": "pattern-class",
+        "data": [
+          97,
+          195,
+          191,
+          98,
+          195,
+          191,
+          46,
+          102,
+          111,
+          111
+        ],
+        "pattern": [
+          91,
+          195,
+          191,
+          93
+        ],
+        "replacement": [
+          88
+        ],
+        "global": true,
+        "ignore_case": false
+      },
+      "native": {
+        "substitute": {
+          "bytes": [
+            97,
+            88,
+            98,
+            88,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        },
+        "modifier": {
+          "bytes": [
+            97,
+            88,
+            98,
+            88,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        }
+      }
+    },
+    {
+      "input": {
+        "name": "unicode",
+        "mode": "pattern-negclass",
+        "data": [
+          97,
+          195,
+          191,
+          98,
+          195,
+          191,
+          46,
+          102,
+          111,
+          111
+        ],
+        "pattern": [
+          91,
+          94,
+          195,
+          191,
+          93
+        ],
+        "replacement": [
+          88
+        ],
+        "global": false,
+        "ignore_case": false
+      },
+      "native": {
+        "substitute": {
+          "bytes": [
+            88,
+            195,
+            191,
+            98,
+            195,
+            191,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        },
+        "modifier": {
+          "bytes": [
+            88,
+            195,
+            191,
+            98,
+            195,
+            191,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        }
+      }
+    },
+    {
+      "input": {
+        "name": "unicode",
+        "mode": "pattern-negclass",
+        "data": [
+          97,
+          195,
+          191,
+          98,
+          195,
+          191,
+          46,
+          102,
+          111,
+          111
+        ],
+        "pattern": [
+          91,
+          94,
+          195,
+          191,
+          93
+        ],
+        "replacement": [
+          88
+        ],
+        "global": true,
+        "ignore_case": false
+      },
+      "native": {
+        "substitute": {
+          "bytes": [
+            88,
+            195,
+            191,
+            88,
+            195,
+            191,
+            88,
+            88,
+            88,
+            88
+          ],
+          "error": []
+        },
+        "modifier": {
+          "bytes": [
+            88,
+            195,
+            191,
+            88,
+            195,
+            191,
+            88,
+            88,
+            88,
+            88
+          ],
+          "error": []
+        }
+      }
+    },
+    {
+      "input": {
+        "name": "surrogate",
+        "mode": "literal",
+        "data": [
+          97,
+          46,
+          102,
+          111,
+          111
+        ],
+        "pattern": [
+          97
+        ],
+        "replacement": [
+          237,
+          160,
+          128
+        ],
+        "global": false,
+        "ignore_case": false
+      },
+      "native": {
+        "substitute": {
+          "bytes": [
+            237,
+            160,
+            128,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        },
+        "modifier": {
+          "bytes": [
+            237,
+            160,
+            128,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        }
+      }
+    },
+    {
+      "input": {
+        "name": "surrogate",
+        "mode": "quoted",
+        "data": [
+          97,
+          46,
+          102,
+          111,
+          111
+        ],
+        "pattern": [
+          97
+        ],
+        "replacement": [
+          92,
+          237,
+          160,
+          128
+        ],
+        "global": false,
+        "ignore_case": false
+      },
+      "native": {
+        "substitute": {
+          "bytes": [
+            195,
+            173,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        },
+        "modifier": {
+          "bytes": [
+            195,
+            173,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        }
+      }
+    },
+    {
+      "input": {
+        "name": "surrogate",
+        "mode": "upper-one",
+        "data": [
+          97,
+          46,
+          102,
+          111,
+          111
+        ],
+        "pattern": [
+          97
+        ],
+        "replacement": [
+          92,
+          117,
+          237,
+          160,
+          128
+        ],
+        "global": false,
+        "ignore_case": false
+      },
+      "native": {
+        "substitute": {
+          "bytes": [
+            237,
+            160,
+            128,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        },
+        "modifier": {
+          "bytes": [
+            237,
+            160,
+            128,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        }
+      }
+    },
+    {
+      "input": {
+        "name": "surrogate",
+        "mode": "upper-all",
+        "data": [
+          97,
+          46,
+          102,
+          111,
+          111
+        ],
+        "pattern": [
+          97
+        ],
+        "replacement": [
+          92,
+          85,
+          237,
+          160,
+          128
+        ],
+        "global": false,
+        "ignore_case": false
+      },
+      "native": {
+        "substitute": {
+          "bytes": [
+            237,
+            160,
+            128,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        },
+        "modifier": {
+          "bytes": [
+            237,
+            160,
+            128,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        }
+      }
+    },
+    {
+      "input": {
+        "name": "surrogate",
+        "mode": "LF",
+        "data": [
+          97,
+          46,
+          102,
+          111,
+          111
+        ],
+        "pattern": [
+          97
+        ],
+        "replacement": [
+          237,
+          160,
+          128,
+          10
+        ],
+        "global": false,
+        "ignore_case": false
+      },
+      "native": {
+        "substitute": {
+          "bytes": [
+            237,
+            160,
+            128,
+            10,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        },
+        "modifier": {
+          "bytes": [
+            237,
+            160,
+            128,
+            10,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        }
+      }
+    },
+    {
+      "input": {
+        "name": "surrogate",
+        "mode": "CR-literal",
+        "data": [
+          97,
+          46,
+          102,
+          111,
+          111
+        ],
+        "pattern": [
+          97
+        ],
+        "replacement": [
+          237,
+          160,
+          128,
+          13
+        ],
+        "global": false,
+        "ignore_case": false
+      },
+      "native": {
+        "substitute": {
+          "bytes": [
+            237,
+            160,
+            128,
+            13,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        },
+        "modifier": {
+          "bytes": [
+            237,
+            160,
+            128,
+            13,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        }
+      }
+    },
+    {
+      "input": {
+        "name": "surrogate",
+        "mode": "CR-escaped",
+        "data": [
+          97,
+          46,
+          102,
+          111,
+          111
+        ],
+        "pattern": [
+          97
+        ],
+        "replacement": [
+          237,
+          160,
+          128,
+          92,
+          114
+        ],
+        "global": false,
+        "ignore_case": false
+      },
+      "native": {
+        "substitute": {
+          "bytes": [
+            237,
+            160,
+            128,
+            13,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        },
+        "modifier": {
+          "bytes": [
+            237,
+            160,
+            128,
+            13,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        }
+      }
+    },
+    {
+      "input": {
+        "name": "surrogate",
+        "mode": "tilde",
+        "data": [
+          97,
+          46,
+          102,
+          111,
+          111
+        ],
+        "pattern": [
+          97
+        ],
+        "replacement": [
+          126,
+          38,
+          237,
+          160,
+          128
+        ],
+        "global": false,
+        "ignore_case": false
+      },
+      "native": {
+        "substitute": {
+          "bytes": [
+            126,
+            97,
+            237,
+            160,
+            128,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        },
+        "modifier": {
+          "bytes": [
+            126,
+            97,
+            237,
+            160,
+            128,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        }
+      }
+    },
+    {
+      "input": {
+        "name": "surrogate",
+        "mode": "capture",
+        "data": [
+          97,
+          46,
+          102,
+          111,
+          111
+        ],
+        "pattern": [
+          92,
+          40,
+          97,
+          92,
+          41
+        ],
+        "replacement": [
+          92,
+          49,
+          237,
+          160,
+          128
+        ],
+        "global": false,
+        "ignore_case": false
+      },
+      "native": {
+        "substitute": {
+          "bytes": [
+            97,
+            237,
+            160,
+            128,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        },
+        "modifier": {
+          "bytes": [
+            97,
+            237,
+            160,
+            128,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        }
+      }
+    },
+    {
+      "input": {
+        "name": "surrogate",
+        "mode": "pattern-exact",
+        "data": [
+          97,
+          237,
+          160,
+          128,
+          98,
+          237,
+          160,
+          128,
+          46,
+          102,
+          111,
+          111
+        ],
+        "pattern": [
+          237,
+          160,
+          128
+        ],
+        "replacement": [
+          88
+        ],
+        "global": false,
+        "ignore_case": false
+      },
+      "native": {
+        "substitute": {
+          "bytes": [
+            97,
+            88,
+            98,
+            237,
+            160,
+            128,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        },
+        "modifier": {
+          "bytes": [
+            97,
+            88,
+            98,
+            237,
+            160,
+            128,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        }
+      }
+    },
+    {
+      "input": {
+        "name": "surrogate",
+        "mode": "pattern-exact",
+        "data": [
+          97,
+          237,
+          160,
+          128,
+          98,
+          237,
+          160,
+          128,
+          46,
+          102,
+          111,
+          111
+        ],
+        "pattern": [
+          237,
+          160,
+          128
+        ],
+        "replacement": [
+          88
+        ],
+        "global": true,
+        "ignore_case": false
+      },
+      "native": {
+        "substitute": {
+          "bytes": [
+            97,
+            88,
+            98,
+            88,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        },
+        "modifier": {
+          "bytes": [
+            97,
+            88,
+            98,
+            88,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        }
+      }
+    },
+    {
+      "input": {
+        "name": "surrogate",
+        "mode": "pattern-capture",
+        "data": [
+          97,
+          237,
+          160,
+          128,
+          98,
+          237,
+          160,
+          128,
+          46,
+          102,
+          111,
+          111
+        ],
+        "pattern": [
+          92,
+          40,
+          237,
+          160,
+          128,
+          92,
+          41
+        ],
+        "replacement": [
+          92,
+          49,
+          88
+        ],
+        "global": false,
+        "ignore_case": false
+      },
+      "native": {
+        "substitute": {
+          "bytes": [
+            97,
+            237,
+            160,
+            128,
+            88,
+            98,
+            237,
+            160,
+            128,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        },
+        "modifier": {
+          "bytes": [
+            97,
+            237,
+            160,
+            128,
+            88,
+            98,
+            237,
+            160,
+            128,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        }
+      }
+    },
+    {
+      "input": {
+        "name": "surrogate",
+        "mode": "pattern-capture",
+        "data": [
+          97,
+          237,
+          160,
+          128,
+          98,
+          237,
+          160,
+          128,
+          46,
+          102,
+          111,
+          111
+        ],
+        "pattern": [
+          92,
+          40,
+          237,
+          160,
+          128,
+          92,
+          41
+        ],
+        "replacement": [
+          92,
+          49,
+          88
+        ],
+        "global": true,
+        "ignore_case": false
+      },
+      "native": {
+        "substitute": {
+          "bytes": [
+            97,
+            237,
+            160,
+            128,
+            88,
+            98,
+            237,
+            160,
+            128,
+            88,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        },
+        "modifier": {
+          "bytes": [
+            97,
+            237,
+            160,
+            128,
+            88,
+            98,
+            237,
+            160,
+            128,
+            88,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        }
+      }
+    },
+    {
+      "input": {
+        "name": "surrogate",
+        "mode": "pattern-class",
+        "data": [
+          97,
+          237,
+          160,
+          128,
+          98,
+          237,
+          160,
+          128,
+          46,
+          102,
+          111,
+          111
+        ],
+        "pattern": [
+          91,
+          237,
+          160,
+          128,
+          93
+        ],
+        "replacement": [
+          88
+        ],
+        "global": false,
+        "ignore_case": false
+      },
+      "native": {
+        "substitute": {
+          "bytes": [
+            97,
+            88,
+            98,
+            237,
+            160,
+            128,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        },
+        "modifier": {
+          "bytes": [
+            97,
+            88,
+            98,
+            237,
+            160,
+            128,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        }
+      }
+    },
+    {
+      "input": {
+        "name": "surrogate",
+        "mode": "pattern-class",
+        "data": [
+          97,
+          237,
+          160,
+          128,
+          98,
+          237,
+          160,
+          128,
+          46,
+          102,
+          111,
+          111
+        ],
+        "pattern": [
+          91,
+          237,
+          160,
+          128,
+          93
+        ],
+        "replacement": [
+          88
+        ],
+        "global": true,
+        "ignore_case": false
+      },
+      "native": {
+        "substitute": {
+          "bytes": [
+            97,
+            88,
+            98,
+            88,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        },
+        "modifier": {
+          "bytes": [
+            97,
+            88,
+            98,
+            88,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        }
+      }
+    },
+    {
+      "input": {
+        "name": "surrogate",
+        "mode": "pattern-negclass",
+        "data": [
+          97,
+          237,
+          160,
+          128,
+          98,
+          237,
+          160,
+          128,
+          46,
+          102,
+          111,
+          111
+        ],
+        "pattern": [
+          91,
+          94,
+          237,
+          160,
+          128,
+          93
+        ],
+        "replacement": [
+          88
+        ],
+        "global": false,
+        "ignore_case": false
+      },
+      "native": {
+        "substitute": {
+          "bytes": [
+            88,
+            237,
+            160,
+            128,
+            98,
+            237,
+            160,
+            128,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        },
+        "modifier": {
+          "bytes": [
+            88,
+            237,
+            160,
+            128,
+            98,
+            237,
+            160,
+            128,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        }
+      }
+    },
+    {
+      "input": {
+        "name": "surrogate",
+        "mode": "pattern-negclass",
+        "data": [
+          97,
+          237,
+          160,
+          128,
+          98,
+          237,
+          160,
+          128,
+          46,
+          102,
+          111,
+          111
+        ],
+        "pattern": [
+          91,
+          94,
+          237,
+          160,
+          128,
+          93
+        ],
+        "replacement": [
+          88
+        ],
+        "global": true,
+        "ignore_case": false
+      },
+      "native": {
+        "substitute": {
+          "bytes": [
+            88,
+            237,
+            160,
+            128,
+            88,
+            237,
+            160,
+            128,
+            88,
+            88,
+            88,
+            88
+          ],
+          "error": []
+        },
+        "modifier": {
+          "bytes": [
+            88,
+            237,
+            160,
+            128,
+            88,
+            237,
+            160,
+            128,
+            88,
+            88,
+            88,
+            88
+          ],
+          "error": []
+        }
+      }
+    },
+    {
+      "input": {
+        "name": "above",
+        "mode": "literal",
+        "data": [
+          97,
+          46,
+          102,
+          111,
+          111
+        ],
+        "pattern": [
+          97
+        ],
+        "replacement": [
+          244,
+          144,
+          128,
+          128
+        ],
+        "global": false,
+        "ignore_case": false
+      },
+      "native": {
+        "substitute": {
+          "bytes": [
+            244,
+            144,
+            128,
+            128,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        },
+        "modifier": {
+          "bytes": [
+            244,
+            144,
+            128,
+            128,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        }
+      }
+    },
+    {
+      "input": {
+        "name": "above",
+        "mode": "quoted",
+        "data": [
+          97,
+          46,
+          102,
+          111,
+          111
+        ],
+        "pattern": [
+          97
+        ],
+        "replacement": [
+          92,
+          244,
+          144,
+          128,
+          128
+        ],
+        "global": false,
+        "ignore_case": false
+      },
+      "native": {
+        "substitute": {
+          "bytes": [
+            195,
+            180,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        },
+        "modifier": {
+          "bytes": [
+            195,
+            180,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        }
+      }
+    },
+    {
+      "input": {
+        "name": "above",
+        "mode": "upper-one",
+        "data": [
+          97,
+          46,
+          102,
+          111,
+          111
+        ],
+        "pattern": [
+          97
+        ],
+        "replacement": [
+          92,
+          117,
+          244,
+          144,
+          128,
+          128
+        ],
+        "global": false,
+        "ignore_case": false
+      },
+      "native": {
+        "substitute": {
+          "bytes": [
+            244,
+            144,
+            128,
+            128,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        },
+        "modifier": {
+          "bytes": [
+            244,
+            144,
+            128,
+            128,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        }
+      }
+    },
+    {
+      "input": {
+        "name": "above",
+        "mode": "upper-all",
+        "data": [
+          97,
+          46,
+          102,
+          111,
+          111
+        ],
+        "pattern": [
+          97
+        ],
+        "replacement": [
+          92,
+          85,
+          244,
+          144,
+          128,
+          128
+        ],
+        "global": false,
+        "ignore_case": false
+      },
+      "native": {
+        "substitute": {
+          "bytes": [
+            244,
+            144,
+            128,
+            128,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        },
+        "modifier": {
+          "bytes": [
+            244,
+            144,
+            128,
+            128,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        }
+      }
+    },
+    {
+      "input": {
+        "name": "above",
+        "mode": "LF",
+        "data": [
+          97,
+          46,
+          102,
+          111,
+          111
+        ],
+        "pattern": [
+          97
+        ],
+        "replacement": [
+          244,
+          144,
+          128,
+          128,
+          10
+        ],
+        "global": false,
+        "ignore_case": false
+      },
+      "native": {
+        "substitute": {
+          "bytes": [
+            244,
+            144,
+            128,
+            128,
+            10,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        },
+        "modifier": {
+          "bytes": [
+            244,
+            144,
+            128,
+            128,
+            10,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        }
+      }
+    },
+    {
+      "input": {
+        "name": "above",
+        "mode": "CR-literal",
+        "data": [
+          97,
+          46,
+          102,
+          111,
+          111
+        ],
+        "pattern": [
+          97
+        ],
+        "replacement": [
+          244,
+          144,
+          128,
+          128,
+          13
+        ],
+        "global": false,
+        "ignore_case": false
+      },
+      "native": {
+        "substitute": {
+          "bytes": [
+            244,
+            144,
+            128,
+            128,
+            13,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        },
+        "modifier": {
+          "bytes": [
+            244,
+            144,
+            128,
+            128,
+            13,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        }
+      }
+    },
+    {
+      "input": {
+        "name": "above",
+        "mode": "CR-escaped",
+        "data": [
+          97,
+          46,
+          102,
+          111,
+          111
+        ],
+        "pattern": [
+          97
+        ],
+        "replacement": [
+          244,
+          144,
+          128,
+          128,
+          92,
+          114
+        ],
+        "global": false,
+        "ignore_case": false
+      },
+      "native": {
+        "substitute": {
+          "bytes": [
+            244,
+            144,
+            128,
+            128,
+            13,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        },
+        "modifier": {
+          "bytes": [
+            244,
+            144,
+            128,
+            128,
+            13,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        }
+      }
+    },
+    {
+      "input": {
+        "name": "above",
+        "mode": "tilde",
+        "data": [
+          97,
+          46,
+          102,
+          111,
+          111
+        ],
+        "pattern": [
+          97
+        ],
+        "replacement": [
+          126,
+          38,
+          244,
+          144,
+          128,
+          128
+        ],
+        "global": false,
+        "ignore_case": false
+      },
+      "native": {
+        "substitute": {
+          "bytes": [
+            126,
+            97,
+            244,
+            144,
+            128,
+            128,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        },
+        "modifier": {
+          "bytes": [
+            126,
+            97,
+            244,
+            144,
+            128,
+            128,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        }
+      }
+    },
+    {
+      "input": {
+        "name": "above",
+        "mode": "capture",
+        "data": [
+          97,
+          46,
+          102,
+          111,
+          111
+        ],
+        "pattern": [
+          92,
+          40,
+          97,
+          92,
+          41
+        ],
+        "replacement": [
+          92,
+          49,
+          244,
+          144,
+          128,
+          128
+        ],
+        "global": false,
+        "ignore_case": false
+      },
+      "native": {
+        "substitute": {
+          "bytes": [
+            97,
+            244,
+            144,
+            128,
+            128,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        },
+        "modifier": {
+          "bytes": [
+            97,
+            244,
+            144,
+            128,
+            128,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        }
+      }
+    },
+    {
+      "input": {
+        "name": "above",
+        "mode": "pattern-exact",
+        "data": [
+          97,
+          244,
+          144,
+          128,
+          128,
+          98,
+          244,
+          144,
+          128,
+          128,
+          46,
+          102,
+          111,
+          111
+        ],
+        "pattern": [
+          244,
+          144,
+          128,
+          128
+        ],
+        "replacement": [
+          88
+        ],
+        "global": false,
+        "ignore_case": false
+      },
+      "native": {
+        "substitute": {
+          "bytes": [
+            97,
+            88,
+            98,
+            244,
+            144,
+            128,
+            128,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        },
+        "modifier": {
+          "bytes": [
+            97,
+            88,
+            98,
+            244,
+            144,
+            128,
+            128,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        }
+      }
+    },
+    {
+      "input": {
+        "name": "above",
+        "mode": "pattern-exact",
+        "data": [
+          97,
+          244,
+          144,
+          128,
+          128,
+          98,
+          244,
+          144,
+          128,
+          128,
+          46,
+          102,
+          111,
+          111
+        ],
+        "pattern": [
+          244,
+          144,
+          128,
+          128
+        ],
+        "replacement": [
+          88
+        ],
+        "global": true,
+        "ignore_case": false
+      },
+      "native": {
+        "substitute": {
+          "bytes": [
+            97,
+            88,
+            98,
+            88,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        },
+        "modifier": {
+          "bytes": [
+            97,
+            88,
+            98,
+            88,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        }
+      }
+    },
+    {
+      "input": {
+        "name": "above",
+        "mode": "pattern-capture",
+        "data": [
+          97,
+          244,
+          144,
+          128,
+          128,
+          98,
+          244,
+          144,
+          128,
+          128,
+          46,
+          102,
+          111,
+          111
+        ],
+        "pattern": [
+          92,
+          40,
+          244,
+          144,
+          128,
+          128,
+          92,
+          41
+        ],
+        "replacement": [
+          92,
+          49,
+          88
+        ],
+        "global": false,
+        "ignore_case": false
+      },
+      "native": {
+        "substitute": {
+          "bytes": [
+            97,
+            244,
+            144,
+            128,
+            128,
+            88,
+            98,
+            244,
+            144,
+            128,
+            128,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        },
+        "modifier": {
+          "bytes": [
+            97,
+            244,
+            144,
+            128,
+            128,
+            88,
+            98,
+            244,
+            144,
+            128,
+            128,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        }
+      }
+    },
+    {
+      "input": {
+        "name": "above",
+        "mode": "pattern-capture",
+        "data": [
+          97,
+          244,
+          144,
+          128,
+          128,
+          98,
+          244,
+          144,
+          128,
+          128,
+          46,
+          102,
+          111,
+          111
+        ],
+        "pattern": [
+          92,
+          40,
+          244,
+          144,
+          128,
+          128,
+          92,
+          41
+        ],
+        "replacement": [
+          92,
+          49,
+          88
+        ],
+        "global": true,
+        "ignore_case": false
+      },
+      "native": {
+        "substitute": {
+          "bytes": [
+            97,
+            244,
+            144,
+            128,
+            128,
+            88,
+            98,
+            244,
+            144,
+            128,
+            128,
+            88,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        },
+        "modifier": {
+          "bytes": [
+            97,
+            244,
+            144,
+            128,
+            128,
+            88,
+            98,
+            244,
+            144,
+            128,
+            128,
+            88,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        }
+      }
+    },
+    {
+      "input": {
+        "name": "above",
+        "mode": "pattern-class",
+        "data": [
+          97,
+          244,
+          144,
+          128,
+          128,
+          98,
+          244,
+          144,
+          128,
+          128,
+          46,
+          102,
+          111,
+          111
+        ],
+        "pattern": [
+          91,
+          244,
+          144,
+          128,
+          128,
+          93
+        ],
+        "replacement": [
+          88
+        ],
+        "global": false,
+        "ignore_case": false
+      },
+      "native": {
+        "substitute": {
+          "bytes": [
+            97,
+            88,
+            98,
+            244,
+            144,
+            128,
+            128,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        },
+        "modifier": {
+          "bytes": [
+            97,
+            88,
+            98,
+            244,
+            144,
+            128,
+            128,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        }
+      }
+    },
+    {
+      "input": {
+        "name": "above",
+        "mode": "pattern-class",
+        "data": [
+          97,
+          244,
+          144,
+          128,
+          128,
+          98,
+          244,
+          144,
+          128,
+          128,
+          46,
+          102,
+          111,
+          111
+        ],
+        "pattern": [
+          91,
+          244,
+          144,
+          128,
+          128,
+          93
+        ],
+        "replacement": [
+          88
+        ],
+        "global": true,
+        "ignore_case": false
+      },
+      "native": {
+        "substitute": {
+          "bytes": [
+            97,
+            88,
+            98,
+            88,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        },
+        "modifier": {
+          "bytes": [
+            97,
+            88,
+            98,
+            88,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        }
+      }
+    },
+    {
+      "input": {
+        "name": "above",
+        "mode": "pattern-negclass",
+        "data": [
+          97,
+          244,
+          144,
+          128,
+          128,
+          98,
+          244,
+          144,
+          128,
+          128,
+          46,
+          102,
+          111,
+          111
+        ],
+        "pattern": [
+          91,
+          94,
+          244,
+          144,
+          128,
+          128,
+          93
+        ],
+        "replacement": [
+          88
+        ],
+        "global": false,
+        "ignore_case": false
+      },
+      "native": {
+        "substitute": {
+          "bytes": [
+            88,
+            244,
+            144,
+            128,
+            128,
+            98,
+            244,
+            144,
+            128,
+            128,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        },
+        "modifier": {
+          "bytes": [
+            88,
+            244,
+            144,
+            128,
+            128,
+            98,
+            244,
+            144,
+            128,
+            128,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        }
+      }
+    },
+    {
+      "input": {
+        "name": "above",
+        "mode": "pattern-negclass",
+        "data": [
+          97,
+          244,
+          144,
+          128,
+          128,
+          98,
+          244,
+          144,
+          128,
+          128,
+          46,
+          102,
+          111,
+          111
+        ],
+        "pattern": [
+          91,
+          94,
+          244,
+          144,
+          128,
+          128,
+          93
+        ],
+        "replacement": [
+          88
+        ],
+        "global": true,
+        "ignore_case": false
+      },
+      "native": {
+        "substitute": {
+          "bytes": [
+            88,
+            244,
+            144,
+            128,
+            128,
+            88,
+            244,
+            144,
+            128,
+            128,
+            88,
+            88,
+            88,
+            88
+          ],
+          "error": []
+        },
+        "modifier": {
+          "bytes": [
+            88,
+            244,
+            144,
+            128,
+            128,
+            88,
+            244,
+            144,
+            128,
+            128,
+            88,
+            88,
+            88,
+            88
+          ],
+          "error": []
+        }
+      }
+    },
+    {
+      "input": {
+        "name": "five",
+        "mode": "literal",
+        "data": [
+          97,
+          46,
+          102,
+          111,
+          111
+        ],
+        "pattern": [
+          97
+        ],
+        "replacement": [
+          248,
+          136,
+          128,
+          128,
+          128
+        ],
+        "global": false,
+        "ignore_case": false
+      },
+      "native": {
+        "substitute": {
+          "bytes": [
+            248,
+            136,
+            128,
+            128,
+            128,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        },
+        "modifier": {
+          "bytes": [
+            248,
+            136,
+            128,
+            128,
+            128,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        }
+      }
+    },
+    {
+      "input": {
+        "name": "five",
+        "mode": "quoted",
+        "data": [
+          97,
+          46,
+          102,
+          111,
+          111
+        ],
+        "pattern": [
+          97
+        ],
+        "replacement": [
+          92,
+          248,
+          136,
+          128,
+          128,
+          128
+        ],
+        "global": false,
+        "ignore_case": false
+      },
+      "native": {
+        "substitute": {
+          "bytes": [
+            195,
+            184,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        },
+        "modifier": {
+          "bytes": [
+            195,
+            184,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        }
+      }
+    },
+    {
+      "input": {
+        "name": "five",
+        "mode": "upper-one",
+        "data": [
+          97,
+          46,
+          102,
+          111,
+          111
+        ],
+        "pattern": [
+          97
+        ],
+        "replacement": [
+          92,
+          117,
+          248,
+          136,
+          128,
+          128,
+          128
+        ],
+        "global": false,
+        "ignore_case": false
+      },
+      "native": {
+        "substitute": {
+          "bytes": [
+            248,
+            136,
+            128,
+            128,
+            128,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        },
+        "modifier": {
+          "bytes": [
+            248,
+            136,
+            128,
+            128,
+            128,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        }
+      }
+    },
+    {
+      "input": {
+        "name": "five",
+        "mode": "upper-all",
+        "data": [
+          97,
+          46,
+          102,
+          111,
+          111
+        ],
+        "pattern": [
+          97
+        ],
+        "replacement": [
+          92,
+          85,
+          248,
+          136,
+          128,
+          128,
+          128
+        ],
+        "global": false,
+        "ignore_case": false
+      },
+      "native": {
+        "substitute": {
+          "bytes": [
+            248,
+            136,
+            128,
+            128,
+            128,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        },
+        "modifier": {
+          "bytes": [
+            248,
+            136,
+            128,
+            128,
+            128,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        }
+      }
+    },
+    {
+      "input": {
+        "name": "five",
+        "mode": "LF",
+        "data": [
+          97,
+          46,
+          102,
+          111,
+          111
+        ],
+        "pattern": [
+          97
+        ],
+        "replacement": [
+          248,
+          136,
+          128,
+          128,
+          128,
+          10
+        ],
+        "global": false,
+        "ignore_case": false
+      },
+      "native": {
+        "substitute": {
+          "bytes": [
+            248,
+            136,
+            128,
+            128,
+            128,
+            10,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        },
+        "modifier": {
+          "bytes": [
+            248,
+            136,
+            128,
+            128,
+            128,
+            10,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        }
+      }
+    },
+    {
+      "input": {
+        "name": "five",
+        "mode": "CR-literal",
+        "data": [
+          97,
+          46,
+          102,
+          111,
+          111
+        ],
+        "pattern": [
+          97
+        ],
+        "replacement": [
+          248,
+          136,
+          128,
+          128,
+          128,
+          13
+        ],
+        "global": false,
+        "ignore_case": false
+      },
+      "native": {
+        "substitute": {
+          "bytes": [
+            248,
+            136,
+            128,
+            128,
+            128,
+            13,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        },
+        "modifier": {
+          "bytes": [
+            248,
+            136,
+            128,
+            128,
+            128,
+            13,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        }
+      }
+    },
+    {
+      "input": {
+        "name": "five",
+        "mode": "CR-escaped",
+        "data": [
+          97,
+          46,
+          102,
+          111,
+          111
+        ],
+        "pattern": [
+          97
+        ],
+        "replacement": [
+          248,
+          136,
+          128,
+          128,
+          128,
+          92,
+          114
+        ],
+        "global": false,
+        "ignore_case": false
+      },
+      "native": {
+        "substitute": {
+          "bytes": [
+            248,
+            136,
+            128,
+            128,
+            128,
+            13,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        },
+        "modifier": {
+          "bytes": [
+            248,
+            136,
+            128,
+            128,
+            128,
+            13,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        }
+      }
+    },
+    {
+      "input": {
+        "name": "five",
+        "mode": "tilde",
+        "data": [
+          97,
+          46,
+          102,
+          111,
+          111
+        ],
+        "pattern": [
+          97
+        ],
+        "replacement": [
+          126,
+          38,
+          248,
+          136,
+          128,
+          128,
+          128
+        ],
+        "global": false,
+        "ignore_case": false
+      },
+      "native": {
+        "substitute": {
+          "bytes": [
+            126,
+            97,
+            248,
+            136,
+            128,
+            128,
+            128,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        },
+        "modifier": {
+          "bytes": [
+            126,
+            97,
+            248,
+            136,
+            128,
+            128,
+            128,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        }
+      }
+    },
+    {
+      "input": {
+        "name": "five",
+        "mode": "capture",
+        "data": [
+          97,
+          46,
+          102,
+          111,
+          111
+        ],
+        "pattern": [
+          92,
+          40,
+          97,
+          92,
+          41
+        ],
+        "replacement": [
+          92,
+          49,
+          248,
+          136,
+          128,
+          128,
+          128
+        ],
+        "global": false,
+        "ignore_case": false
+      },
+      "native": {
+        "substitute": {
+          "bytes": [
+            97,
+            248,
+            136,
+            128,
+            128,
+            128,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        },
+        "modifier": {
+          "bytes": [
+            97,
+            248,
+            136,
+            128,
+            128,
+            128,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        }
+      }
+    },
+    {
+      "input": {
+        "name": "five",
+        "mode": "pattern-exact",
+        "data": [
+          97,
+          248,
+          136,
+          128,
+          128,
+          128,
+          98,
+          248,
+          136,
+          128,
+          128,
+          128,
+          46,
+          102,
+          111,
+          111
+        ],
+        "pattern": [
+          248,
+          136,
+          128,
+          128,
+          128
+        ],
+        "replacement": [
+          88
+        ],
+        "global": false,
+        "ignore_case": false
+      },
+      "native": {
+        "substitute": {
+          "bytes": [
+            97,
+            88,
+            98,
+            248,
+            136,
+            128,
+            128,
+            128,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        },
+        "modifier": {
+          "bytes": [
+            97,
+            88,
+            98,
+            248,
+            136,
+            128,
+            128,
+            128,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        }
+      }
+    },
+    {
+      "input": {
+        "name": "five",
+        "mode": "pattern-exact",
+        "data": [
+          97,
+          248,
+          136,
+          128,
+          128,
+          128,
+          98,
+          248,
+          136,
+          128,
+          128,
+          128,
+          46,
+          102,
+          111,
+          111
+        ],
+        "pattern": [
+          248,
+          136,
+          128,
+          128,
+          128
+        ],
+        "replacement": [
+          88
+        ],
+        "global": true,
+        "ignore_case": false
+      },
+      "native": {
+        "substitute": {
+          "bytes": [
+            97,
+            88,
+            98,
+            88,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        },
+        "modifier": {
+          "bytes": [
+            97,
+            88,
+            98,
+            88,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        }
+      }
+    },
+    {
+      "input": {
+        "name": "five",
+        "mode": "pattern-capture",
+        "data": [
+          97,
+          248,
+          136,
+          128,
+          128,
+          128,
+          98,
+          248,
+          136,
+          128,
+          128,
+          128,
+          46,
+          102,
+          111,
+          111
+        ],
+        "pattern": [
+          92,
+          40,
+          248,
+          136,
+          128,
+          128,
+          128,
+          92,
+          41
+        ],
+        "replacement": [
+          92,
+          49,
+          88
+        ],
+        "global": false,
+        "ignore_case": false
+      },
+      "native": {
+        "substitute": {
+          "bytes": [
+            97,
+            248,
+            136,
+            128,
+            128,
+            128,
+            88,
+            98,
+            248,
+            136,
+            128,
+            128,
+            128,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        },
+        "modifier": {
+          "bytes": [
+            97,
+            248,
+            136,
+            128,
+            128,
+            128,
+            88,
+            98,
+            248,
+            136,
+            128,
+            128,
+            128,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        }
+      }
+    },
+    {
+      "input": {
+        "name": "five",
+        "mode": "pattern-capture",
+        "data": [
+          97,
+          248,
+          136,
+          128,
+          128,
+          128,
+          98,
+          248,
+          136,
+          128,
+          128,
+          128,
+          46,
+          102,
+          111,
+          111
+        ],
+        "pattern": [
+          92,
+          40,
+          248,
+          136,
+          128,
+          128,
+          128,
+          92,
+          41
+        ],
+        "replacement": [
+          92,
+          49,
+          88
+        ],
+        "global": true,
+        "ignore_case": false
+      },
+      "native": {
+        "substitute": {
+          "bytes": [
+            97,
+            248,
+            136,
+            128,
+            128,
+            128,
+            88,
+            98,
+            248,
+            136,
+            128,
+            128,
+            128,
+            88,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        },
+        "modifier": {
+          "bytes": [
+            97,
+            248,
+            136,
+            128,
+            128,
+            128,
+            88,
+            98,
+            248,
+            136,
+            128,
+            128,
+            128,
+            88,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        }
+      }
+    },
+    {
+      "input": {
+        "name": "five",
+        "mode": "pattern-class",
+        "data": [
+          97,
+          248,
+          136,
+          128,
+          128,
+          128,
+          98,
+          248,
+          136,
+          128,
+          128,
+          128,
+          46,
+          102,
+          111,
+          111
+        ],
+        "pattern": [
+          91,
+          248,
+          136,
+          128,
+          128,
+          128,
+          93
+        ],
+        "replacement": [
+          88
+        ],
+        "global": false,
+        "ignore_case": false
+      },
+      "native": {
+        "substitute": {
+          "bytes": [
+            97,
+            88,
+            98,
+            248,
+            136,
+            128,
+            128,
+            128,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        },
+        "modifier": {
+          "bytes": [
+            97,
+            88,
+            98,
+            248,
+            136,
+            128,
+            128,
+            128,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        }
+      }
+    },
+    {
+      "input": {
+        "name": "five",
+        "mode": "pattern-class",
+        "data": [
+          97,
+          248,
+          136,
+          128,
+          128,
+          128,
+          98,
+          248,
+          136,
+          128,
+          128,
+          128,
+          46,
+          102,
+          111,
+          111
+        ],
+        "pattern": [
+          91,
+          248,
+          136,
+          128,
+          128,
+          128,
+          93
+        ],
+        "replacement": [
+          88
+        ],
+        "global": true,
+        "ignore_case": false
+      },
+      "native": {
+        "substitute": {
+          "bytes": [
+            97,
+            88,
+            98,
+            88,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        },
+        "modifier": {
+          "bytes": [
+            97,
+            88,
+            98,
+            88,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        }
+      }
+    },
+    {
+      "input": {
+        "name": "five",
+        "mode": "pattern-negclass",
+        "data": [
+          97,
+          248,
+          136,
+          128,
+          128,
+          128,
+          98,
+          248,
+          136,
+          128,
+          128,
+          128,
+          46,
+          102,
+          111,
+          111
+        ],
+        "pattern": [
+          91,
+          94,
+          248,
+          136,
+          128,
+          128,
+          128,
+          93
+        ],
+        "replacement": [
+          88
+        ],
+        "global": false,
+        "ignore_case": false
+      },
+      "native": {
+        "substitute": {
+          "bytes": [
+            88,
+            248,
+            136,
+            128,
+            128,
+            128,
+            98,
+            248,
+            136,
+            128,
+            128,
+            128,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        },
+        "modifier": {
+          "bytes": [
+            88,
+            248,
+            136,
+            128,
+            128,
+            128,
+            98,
+            248,
+            136,
+            128,
+            128,
+            128,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        }
+      }
+    },
+    {
+      "input": {
+        "name": "five",
+        "mode": "pattern-negclass",
+        "data": [
+          97,
+          248,
+          136,
+          128,
+          128,
+          128,
+          98,
+          248,
+          136,
+          128,
+          128,
+          128,
+          46,
+          102,
+          111,
+          111
+        ],
+        "pattern": [
+          91,
+          94,
+          248,
+          136,
+          128,
+          128,
+          128,
+          93
+        ],
+        "replacement": [
+          88
+        ],
+        "global": true,
+        "ignore_case": false
+      },
+      "native": {
+        "substitute": {
+          "bytes": [
+            88,
+            248,
+            136,
+            128,
+            128,
+            128,
+            88,
+            248,
+            136,
+            128,
+            128,
+            128,
+            88,
+            88,
+            88,
+            88
+          ],
+          "error": []
+        },
+        "modifier": {
+          "bytes": [
+            88,
+            248,
+            136,
+            128,
+            128,
+            128,
+            88,
+            248,
+            136,
+            128,
+            128,
+            128,
+            88,
+            88,
+            88,
+            88
+          ],
+          "error": []
+        }
+      }
+    },
+    {
+      "input": {
+        "name": "six",
+        "mode": "literal",
+        "data": [
+          97,
+          46,
+          102,
+          111,
+          111
+        ],
+        "pattern": [
+          97
+        ],
+        "replacement": [
+          253,
+          191,
+          191,
+          191,
+          191,
+          191
+        ],
+        "global": false,
+        "ignore_case": false
+      },
+      "native": {
+        "substitute": {
+          "bytes": [
+            253,
+            191,
+            191,
+            191,
+            191,
+            191,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        },
+        "modifier": {
+          "bytes": [
+            253,
+            191,
+            191,
+            191,
+            191,
+            191,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        }
+      }
+    },
+    {
+      "input": {
+        "name": "six",
+        "mode": "quoted",
+        "data": [
+          97,
+          46,
+          102,
+          111,
+          111
+        ],
+        "pattern": [
+          97
+        ],
+        "replacement": [
+          92,
+          253,
+          191,
+          191,
+          191,
+          191,
+          191
+        ],
+        "global": false,
+        "ignore_case": false
+      },
+      "native": {
+        "substitute": {
+          "bytes": [
+            195,
+            189,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        },
+        "modifier": {
+          "bytes": [
+            195,
+            189,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        }
+      }
+    },
+    {
+      "input": {
+        "name": "six",
+        "mode": "upper-one",
+        "data": [
+          97,
+          46,
+          102,
+          111,
+          111
+        ],
+        "pattern": [
+          97
+        ],
+        "replacement": [
+          92,
+          117,
+          253,
+          191,
+          191,
+          191,
+          191,
+          191
+        ],
+        "global": false,
+        "ignore_case": false
+      },
+      "native": {
+        "substitute": {
+          "bytes": [
+            253,
+            191,
+            191,
+            191,
+            191,
+            191,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        },
+        "modifier": {
+          "bytes": [
+            253,
+            191,
+            191,
+            191,
+            191,
+            191,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        }
+      }
+    },
+    {
+      "input": {
+        "name": "six",
+        "mode": "upper-all",
+        "data": [
+          97,
+          46,
+          102,
+          111,
+          111
+        ],
+        "pattern": [
+          97
+        ],
+        "replacement": [
+          92,
+          85,
+          253,
+          191,
+          191,
+          191,
+          191,
+          191
+        ],
+        "global": false,
+        "ignore_case": false
+      },
+      "native": {
+        "substitute": {
+          "bytes": [
+            253,
+            191,
+            191,
+            191,
+            191,
+            191,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        },
+        "modifier": {
+          "bytes": [
+            253,
+            191,
+            191,
+            191,
+            191,
+            191,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        }
+      }
+    },
+    {
+      "input": {
+        "name": "six",
+        "mode": "LF",
+        "data": [
+          97,
+          46,
+          102,
+          111,
+          111
+        ],
+        "pattern": [
+          97
+        ],
+        "replacement": [
+          253,
+          191,
+          191,
+          191,
+          191,
+          191,
+          10
+        ],
+        "global": false,
+        "ignore_case": false
+      },
+      "native": {
+        "substitute": {
+          "bytes": [
+            253,
+            191,
+            191,
+            191,
+            191,
+            191,
+            10,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        },
+        "modifier": {
+          "bytes": [
+            253,
+            191,
+            191,
+            191,
+            191,
+            191,
+            10,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        }
+      }
+    },
+    {
+      "input": {
+        "name": "six",
+        "mode": "CR-literal",
+        "data": [
+          97,
+          46,
+          102,
+          111,
+          111
+        ],
+        "pattern": [
+          97
+        ],
+        "replacement": [
+          253,
+          191,
+          191,
+          191,
+          191,
+          191,
+          13
+        ],
+        "global": false,
+        "ignore_case": false
+      },
+      "native": {
+        "substitute": {
+          "bytes": [
+            253,
+            191,
+            191,
+            191,
+            191,
+            191,
+            13,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        },
+        "modifier": {
+          "bytes": [
+            253,
+            191,
+            191,
+            191,
+            191,
+            191,
+            13,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        }
+      }
+    },
+    {
+      "input": {
+        "name": "six",
+        "mode": "CR-escaped",
+        "data": [
+          97,
+          46,
+          102,
+          111,
+          111
+        ],
+        "pattern": [
+          97
+        ],
+        "replacement": [
+          253,
+          191,
+          191,
+          191,
+          191,
+          191,
+          92,
+          114
+        ],
+        "global": false,
+        "ignore_case": false
+      },
+      "native": {
+        "substitute": {
+          "bytes": [
+            253,
+            191,
+            191,
+            191,
+            191,
+            191,
+            13,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        },
+        "modifier": {
+          "bytes": [
+            253,
+            191,
+            191,
+            191,
+            191,
+            191,
+            13,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        }
+      }
+    },
+    {
+      "input": {
+        "name": "six",
+        "mode": "tilde",
+        "data": [
+          97,
+          46,
+          102,
+          111,
+          111
+        ],
+        "pattern": [
+          97
+        ],
+        "replacement": [
+          126,
+          38,
+          253,
+          191,
+          191,
+          191,
+          191,
+          191
+        ],
+        "global": false,
+        "ignore_case": false
+      },
+      "native": {
+        "substitute": {
+          "bytes": [
+            126,
+            97,
+            253,
+            191,
+            191,
+            191,
+            191,
+            191,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        },
+        "modifier": {
+          "bytes": [
+            126,
+            97,
+            253,
+            191,
+            191,
+            191,
+            191,
+            191,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        }
+      }
+    },
+    {
+      "input": {
+        "name": "six",
+        "mode": "capture",
+        "data": [
+          97,
+          46,
+          102,
+          111,
+          111
+        ],
+        "pattern": [
+          92,
+          40,
+          97,
+          92,
+          41
+        ],
+        "replacement": [
+          92,
+          49,
+          253,
+          191,
+          191,
+          191,
+          191,
+          191
+        ],
+        "global": false,
+        "ignore_case": false
+      },
+      "native": {
+        "substitute": {
+          "bytes": [
+            97,
+            253,
+            191,
+            191,
+            191,
+            191,
+            191,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        },
+        "modifier": {
+          "bytes": [
+            97,
+            253,
+            191,
+            191,
+            191,
+            191,
+            191,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        }
+      }
+    },
+    {
+      "input": {
+        "name": "six",
+        "mode": "pattern-exact",
+        "data": [
+          97,
+          253,
+          191,
+          191,
+          191,
+          191,
+          191,
+          98,
+          253,
+          191,
+          191,
+          191,
+          191,
+          191,
+          46,
+          102,
+          111,
+          111
+        ],
+        "pattern": [
+          253,
+          191,
+          191,
+          191,
+          191,
+          191
+        ],
+        "replacement": [
+          88
+        ],
+        "global": false,
+        "ignore_case": false
+      },
+      "native": {
+        "substitute": {
+          "bytes": [
+            97,
+            88,
+            98,
+            253,
+            191,
+            191,
+            191,
+            191,
+            191,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        },
+        "modifier": {
+          "bytes": [
+            97,
+            88,
+            98,
+            253,
+            191,
+            191,
+            191,
+            191,
+            191,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        }
+      }
+    },
+    {
+      "input": {
+        "name": "six",
+        "mode": "pattern-exact",
+        "data": [
+          97,
+          253,
+          191,
+          191,
+          191,
+          191,
+          191,
+          98,
+          253,
+          191,
+          191,
+          191,
+          191,
+          191,
+          46,
+          102,
+          111,
+          111
+        ],
+        "pattern": [
+          253,
+          191,
+          191,
+          191,
+          191,
+          191
+        ],
+        "replacement": [
+          88
+        ],
+        "global": true,
+        "ignore_case": false
+      },
+      "native": {
+        "substitute": {
+          "bytes": [
+            97,
+            88,
+            98,
+            88,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        },
+        "modifier": {
+          "bytes": [
+            97,
+            88,
+            98,
+            88,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        }
+      }
+    },
+    {
+      "input": {
+        "name": "six",
+        "mode": "pattern-capture",
+        "data": [
+          97,
+          253,
+          191,
+          191,
+          191,
+          191,
+          191,
+          98,
+          253,
+          191,
+          191,
+          191,
+          191,
+          191,
+          46,
+          102,
+          111,
+          111
+        ],
+        "pattern": [
+          92,
+          40,
+          253,
+          191,
+          191,
+          191,
+          191,
+          191,
+          92,
+          41
+        ],
+        "replacement": [
+          92,
+          49,
+          88
+        ],
+        "global": false,
+        "ignore_case": false
+      },
+      "native": {
+        "substitute": {
+          "bytes": [
+            97,
+            253,
+            191,
+            191,
+            191,
+            191,
+            191,
+            88,
+            98,
+            253,
+            191,
+            191,
+            191,
+            191,
+            191,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        },
+        "modifier": {
+          "bytes": [
+            97,
+            253,
+            191,
+            191,
+            191,
+            191,
+            191,
+            88,
+            98,
+            253,
+            191,
+            191,
+            191,
+            191,
+            191,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        }
+      }
+    },
+    {
+      "input": {
+        "name": "six",
+        "mode": "pattern-capture",
+        "data": [
+          97,
+          253,
+          191,
+          191,
+          191,
+          191,
+          191,
+          98,
+          253,
+          191,
+          191,
+          191,
+          191,
+          191,
+          46,
+          102,
+          111,
+          111
+        ],
+        "pattern": [
+          92,
+          40,
+          253,
+          191,
+          191,
+          191,
+          191,
+          191,
+          92,
+          41
+        ],
+        "replacement": [
+          92,
+          49,
+          88
+        ],
+        "global": true,
+        "ignore_case": false
+      },
+      "native": {
+        "substitute": {
+          "bytes": [
+            97,
+            253,
+            191,
+            191,
+            191,
+            191,
+            191,
+            88,
+            98,
+            253,
+            191,
+            191,
+            191,
+            191,
+            191,
+            88,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        },
+        "modifier": {
+          "bytes": [
+            97,
+            253,
+            191,
+            191,
+            191,
+            191,
+            191,
+            88,
+            98,
+            253,
+            191,
+            191,
+            191,
+            191,
+            191,
+            88,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        }
+      }
+    },
+    {
+      "input": {
+        "name": "six",
+        "mode": "pattern-class",
+        "data": [
+          97,
+          253,
+          191,
+          191,
+          191,
+          191,
+          191,
+          98,
+          253,
+          191,
+          191,
+          191,
+          191,
+          191,
+          46,
+          102,
+          111,
+          111
+        ],
+        "pattern": [
+          91,
+          253,
+          191,
+          191,
+          191,
+          191,
+          191,
+          93
+        ],
+        "replacement": [
+          88
+        ],
+        "global": false,
+        "ignore_case": false
+      },
+      "native": {
+        "substitute": {
+          "bytes": [
+            97,
+            88,
+            98,
+            253,
+            191,
+            191,
+            191,
+            191,
+            191,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        },
+        "modifier": {
+          "bytes": [
+            97,
+            88,
+            98,
+            253,
+            191,
+            191,
+            191,
+            191,
+            191,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        }
+      }
+    },
+    {
+      "input": {
+        "name": "six",
+        "mode": "pattern-class",
+        "data": [
+          97,
+          253,
+          191,
+          191,
+          191,
+          191,
+          191,
+          98,
+          253,
+          191,
+          191,
+          191,
+          191,
+          191,
+          46,
+          102,
+          111,
+          111
+        ],
+        "pattern": [
+          91,
+          253,
+          191,
+          191,
+          191,
+          191,
+          191,
+          93
+        ],
+        "replacement": [
+          88
+        ],
+        "global": true,
+        "ignore_case": false
+      },
+      "native": {
+        "substitute": {
+          "bytes": [
+            97,
+            88,
+            98,
+            88,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        },
+        "modifier": {
+          "bytes": [
+            97,
+            88,
+            98,
+            88,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        }
+      }
+    },
+    {
+      "input": {
+        "name": "six",
+        "mode": "pattern-negclass",
+        "data": [
+          97,
+          253,
+          191,
+          191,
+          191,
+          191,
+          191,
+          98,
+          253,
+          191,
+          191,
+          191,
+          191,
+          191,
+          46,
+          102,
+          111,
+          111
+        ],
+        "pattern": [
+          91,
+          94,
+          253,
+          191,
+          191,
+          191,
+          191,
+          191,
+          93
+        ],
+        "replacement": [
+          88
+        ],
+        "global": false,
+        "ignore_case": false
+      },
+      "native": {
+        "substitute": {
+          "bytes": [
+            88,
+            253,
+            191,
+            191,
+            191,
+            191,
+            191,
+            98,
+            253,
+            191,
+            191,
+            191,
+            191,
+            191,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        },
+        "modifier": {
+          "bytes": [
+            88,
+            253,
+            191,
+            191,
+            191,
+            191,
+            191,
+            98,
+            253,
+            191,
+            191,
+            191,
+            191,
+            191,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        }
+      }
+    },
+    {
+      "input": {
+        "name": "six",
+        "mode": "pattern-negclass",
+        "data": [
+          97,
+          253,
+          191,
+          191,
+          191,
+          191,
+          191,
+          98,
+          253,
+          191,
+          191,
+          191,
+          191,
+          191,
+          46,
+          102,
+          111,
+          111
+        ],
+        "pattern": [
+          91,
+          94,
+          253,
+          191,
+          191,
+          191,
+          191,
+          191,
+          93
+        ],
+        "replacement": [
+          88
+        ],
+        "global": true,
+        "ignore_case": false
+      },
+      "native": {
+        "substitute": {
+          "bytes": [
+            88,
+            253,
+            191,
+            191,
+            191,
+            191,
+            191,
+            88,
+            253,
+            191,
+            191,
+            191,
+            191,
+            191,
+            88,
+            88,
+            88,
+            88
+          ],
+          "error": []
+        },
+        "modifier": {
+          "bytes": [
+            88,
+            253,
+            191,
+            191,
+            191,
+            191,
+            191,
+            88,
+            253,
+            191,
+            191,
+            191,
+            191,
+            191,
+            88,
+            88,
+            88,
+            88
+          ],
+          "error": []
+        }
+      }
+    },
+    {
+      "input": {
+        "name": "overlong-A",
+        "mode": "literal",
+        "data": [
+          97,
+          46,
+          102,
+          111,
+          111
+        ],
+        "pattern": [
+          97
+        ],
+        "replacement": [
+          193,
+          129
+        ],
+        "global": false,
+        "ignore_case": false
+      },
+      "native": {
+        "substitute": {
+          "bytes": [
+            65,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        },
+        "modifier": {
+          "bytes": [
+            65,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        }
+      }
+    },
+    {
+      "input": {
+        "name": "overlong-A",
+        "mode": "quoted",
+        "data": [
+          97,
+          46,
+          102,
+          111,
+          111
+        ],
+        "pattern": [
+          97
+        ],
+        "replacement": [
+          92,
+          193,
+          129
+        ],
+        "global": false,
+        "ignore_case": false
+      },
+      "native": {
+        "substitute": {
+          "bytes": [
+            195,
+            129,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        },
+        "modifier": {
+          "bytes": [
+            195,
+            129,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        }
+      }
+    },
+    {
+      "input": {
+        "name": "overlong-A",
+        "mode": "upper-one",
+        "data": [
+          97,
+          46,
+          102,
+          111,
+          111
+        ],
+        "pattern": [
+          97
+        ],
+        "replacement": [
+          92,
+          117,
+          193,
+          129
+        ],
+        "global": false,
+        "ignore_case": false
+      },
+      "native": {
+        "substitute": {
+          "bytes": [
+            65,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        },
+        "modifier": {
+          "bytes": [
+            65,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        }
+      }
+    },
+    {
+      "input": {
+        "name": "overlong-A",
+        "mode": "upper-all",
+        "data": [
+          97,
+          46,
+          102,
+          111,
+          111
+        ],
+        "pattern": [
+          97
+        ],
+        "replacement": [
+          92,
+          85,
+          193,
+          129
+        ],
+        "global": false,
+        "ignore_case": false
+      },
+      "native": {
+        "substitute": {
+          "bytes": [
+            65,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        },
+        "modifier": {
+          "bytes": [
+            65,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        }
+      }
+    },
+    {
+      "input": {
+        "name": "overlong-A",
+        "mode": "LF",
+        "data": [
+          97,
+          46,
+          102,
+          111,
+          111
+        ],
+        "pattern": [
+          97
+        ],
+        "replacement": [
+          193,
+          129,
+          10
+        ],
+        "global": false,
+        "ignore_case": false
+      },
+      "native": {
+        "substitute": {
+          "bytes": [
+            65,
+            10,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        },
+        "modifier": {
+          "bytes": [
+            65,
+            10,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        }
+      }
+    },
+    {
+      "input": {
+        "name": "overlong-A",
+        "mode": "CR-literal",
+        "data": [
+          97,
+          46,
+          102,
+          111,
+          111
+        ],
+        "pattern": [
+          97
+        ],
+        "replacement": [
+          193,
+          129,
+          13
+        ],
+        "global": false,
+        "ignore_case": false
+      },
+      "native": {
+        "substitute": {
+          "bytes": [
+            65,
+            13,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        },
+        "modifier": {
+          "bytes": [
+            65,
+            13,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        }
+      }
+    },
+    {
+      "input": {
+        "name": "overlong-A",
+        "mode": "CR-escaped",
+        "data": [
+          97,
+          46,
+          102,
+          111,
+          111
+        ],
+        "pattern": [
+          97
+        ],
+        "replacement": [
+          193,
+          129,
+          92,
+          114
+        ],
+        "global": false,
+        "ignore_case": false
+      },
+      "native": {
+        "substitute": {
+          "bytes": [
+            65,
+            13,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        },
+        "modifier": {
+          "bytes": [
+            65,
+            13,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        }
+      }
+    },
+    {
+      "input": {
+        "name": "overlong-A",
+        "mode": "tilde",
+        "data": [
+          97,
+          46,
+          102,
+          111,
+          111
+        ],
+        "pattern": [
+          97
+        ],
+        "replacement": [
+          126,
+          38,
+          193,
+          129
+        ],
+        "global": false,
+        "ignore_case": false
+      },
+      "native": {
+        "substitute": {
+          "bytes": [
+            126,
+            97,
+            65,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        },
+        "modifier": {
+          "bytes": [
+            126,
+            97,
+            65,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        }
+      }
+    },
+    {
+      "input": {
+        "name": "overlong-A",
+        "mode": "capture",
+        "data": [
+          97,
+          46,
+          102,
+          111,
+          111
+        ],
+        "pattern": [
+          92,
+          40,
+          97,
+          92,
+          41
+        ],
+        "replacement": [
+          92,
+          49,
+          193,
+          129
+        ],
+        "global": false,
+        "ignore_case": false
+      },
+      "native": {
+        "substitute": {
+          "bytes": [
+            97,
+            65,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        },
+        "modifier": {
+          "bytes": [
+            97,
+            65,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        }
+      }
+    },
+    {
+      "input": {
+        "name": "overlong-A",
+        "mode": "pattern-exact",
+        "data": [
+          97,
+          193,
+          129,
+          98,
+          193,
+          129,
+          46,
+          102,
+          111,
+          111
+        ],
+        "pattern": [
+          193,
+          129
+        ],
+        "replacement": [
+          88
+        ],
+        "global": false,
+        "ignore_case": false
+      },
+      "native": {
+        "substitute": {
+          "bytes": [
+            97,
+            88,
+            98,
+            193,
+            129,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        },
+        "modifier": {
+          "bytes": [
+            97,
+            88,
+            98,
+            193,
+            129,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        }
+      }
+    },
+    {
+      "input": {
+        "name": "overlong-A",
+        "mode": "pattern-exact",
+        "data": [
+          97,
+          193,
+          129,
+          98,
+          193,
+          129,
+          46,
+          102,
+          111,
+          111
+        ],
+        "pattern": [
+          193,
+          129
+        ],
+        "replacement": [
+          88
+        ],
+        "global": true,
+        "ignore_case": false
+      },
+      "native": {
+        "substitute": {
+          "bytes": [
+            97,
+            88,
+            98,
+            88,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        },
+        "modifier": {
+          "bytes": [
+            97,
+            88,
+            98,
+            88,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        }
+      }
+    },
+    {
+      "input": {
+        "name": "overlong-A",
+        "mode": "pattern-capture",
+        "data": [
+          97,
+          193,
+          129,
+          98,
+          193,
+          129,
+          46,
+          102,
+          111,
+          111
+        ],
+        "pattern": [
+          92,
+          40,
+          193,
+          129,
+          92,
+          41
+        ],
+        "replacement": [
+          92,
+          49,
+          88
+        ],
+        "global": false,
+        "ignore_case": false
+      },
+      "native": {
+        "substitute": {
+          "bytes": [
+            97,
+            65,
+            88,
+            98,
+            193,
+            129,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        },
+        "modifier": {
+          "bytes": [
+            97,
+            65,
+            88,
+            98,
+            193,
+            129,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        }
+      }
+    },
+    {
+      "input": {
+        "name": "overlong-A",
+        "mode": "pattern-capture",
+        "data": [
+          97,
+          193,
+          129,
+          98,
+          193,
+          129,
+          46,
+          102,
+          111,
+          111
+        ],
+        "pattern": [
+          92,
+          40,
+          193,
+          129,
+          92,
+          41
+        ],
+        "replacement": [
+          92,
+          49,
+          88
+        ],
+        "global": true,
+        "ignore_case": false
+      },
+      "native": {
+        "substitute": {
+          "bytes": [
+            97,
+            65,
+            88,
+            98,
+            65,
+            88,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        },
+        "modifier": {
+          "bytes": [
+            97,
+            65,
+            88,
+            98,
+            65,
+            88,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        }
+      }
+    },
+    {
+      "input": {
+        "name": "overlong-A",
+        "mode": "pattern-class",
+        "data": [
+          97,
+          193,
+          129,
+          98,
+          193,
+          129,
+          46,
+          102,
+          111,
+          111
+        ],
+        "pattern": [
+          91,
+          193,
+          129,
+          93
+        ],
+        "replacement": [
+          88
+        ],
+        "global": false,
+        "ignore_case": false
+      },
+      "native": {
+        "substitute": {
+          "bytes": [
+            97,
+            88,
+            98,
+            193,
+            129,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        },
+        "modifier": {
+          "bytes": [
+            97,
+            88,
+            98,
+            193,
+            129,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        }
+      }
+    },
+    {
+      "input": {
+        "name": "overlong-A",
+        "mode": "pattern-class",
+        "data": [
+          97,
+          193,
+          129,
+          98,
+          193,
+          129,
+          46,
+          102,
+          111,
+          111
+        ],
+        "pattern": [
+          91,
+          193,
+          129,
+          93
+        ],
+        "replacement": [
+          88
+        ],
+        "global": true,
+        "ignore_case": false
+      },
+      "native": {
+        "substitute": {
+          "bytes": [
+            97,
+            88,
+            98,
+            88,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        },
+        "modifier": {
+          "bytes": [
+            97,
+            88,
+            98,
+            88,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        }
+      }
+    },
+    {
+      "input": {
+        "name": "overlong-A",
+        "mode": "pattern-negclass",
+        "data": [
+          97,
+          193,
+          129,
+          98,
+          193,
+          129,
+          46,
+          102,
+          111,
+          111
+        ],
+        "pattern": [
+          91,
+          94,
+          193,
+          129,
+          93
+        ],
+        "replacement": [
+          88
+        ],
+        "global": false,
+        "ignore_case": false
+      },
+      "native": {
+        "substitute": {
+          "bytes": [
+            88,
+            193,
+            129,
+            98,
+            193,
+            129,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        },
+        "modifier": {
+          "bytes": [
+            88,
+            193,
+            129,
+            98,
+            193,
+            129,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        }
+      }
+    },
+    {
+      "input": {
+        "name": "overlong-A",
+        "mode": "pattern-negclass",
+        "data": [
+          97,
+          193,
+          129,
+          98,
+          193,
+          129,
+          46,
+          102,
+          111,
+          111
+        ],
+        "pattern": [
+          91,
+          94,
+          193,
+          129,
+          93
+        ],
+        "replacement": [
+          88
+        ],
+        "global": true,
+        "ignore_case": false
+      },
+      "native": {
+        "substitute": {
+          "bytes": [
+            88,
+            193,
+            129,
+            88,
+            193,
+            129,
+            88,
+            88,
+            88,
+            88
+          ],
+          "error": []
+        },
+        "modifier": {
+          "bytes": [
+            88,
+            193,
+            129,
+            88,
+            193,
+            129,
+            88,
+            88,
+            88,
+            88
+          ],
+          "error": []
+        }
+      }
+    },
+    {
+      "input": {
+        "name": "overlong-zero",
+        "mode": "literal",
+        "data": [
+          97,
+          46,
+          102,
+          111,
+          111
+        ],
+        "pattern": [
+          97
+        ],
+        "replacement": [
+          192,
+          128
+        ],
+        "global": false,
+        "ignore_case": false
+      },
+      "native": {
+        "substitute": {
+          "bytes": [],
+          "error": []
+        },
+        "modifier": {
+          "bytes": [],
+          "error": []
+        }
+      }
+    },
+    {
+      "input": {
+        "name": "overlong-zero",
+        "mode": "quoted",
+        "data": [
+          97,
+          46,
+          102,
+          111,
+          111
+        ],
+        "pattern": [
+          97
+        ],
+        "replacement": [
+          92,
+          192,
+          128
+        ],
+        "global": false,
+        "ignore_case": false
+      },
+      "native": {
+        "substitute": {
+          "bytes": [
+            195,
+            128,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        },
+        "modifier": {
+          "bytes": [
+            195,
+            128,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        }
+      }
+    },
+    {
+      "input": {
+        "name": "overlong-zero",
+        "mode": "upper-one",
+        "data": [
+          97,
+          46,
+          102,
+          111,
+          111
+        ],
+        "pattern": [
+          97
+        ],
+        "replacement": [
+          92,
+          117,
+          192,
+          128
+        ],
+        "global": false,
+        "ignore_case": false
+      },
+      "native": {
+        "substitute": {
+          "bytes": [],
+          "error": []
+        },
+        "modifier": {
+          "bytes": [],
+          "error": []
+        }
+      }
+    },
+    {
+      "input": {
+        "name": "overlong-zero",
+        "mode": "upper-all",
+        "data": [
+          97,
+          46,
+          102,
+          111,
+          111
+        ],
+        "pattern": [
+          97
+        ],
+        "replacement": [
+          92,
+          85,
+          192,
+          128
+        ],
+        "global": false,
+        "ignore_case": false
+      },
+      "native": {
+        "substitute": {
+          "bytes": [],
+          "error": []
+        },
+        "modifier": {
+          "bytes": [],
+          "error": []
+        }
+      }
+    },
+    {
+      "input": {
+        "name": "overlong-zero",
+        "mode": "LF",
+        "data": [
+          97,
+          46,
+          102,
+          111,
+          111
+        ],
+        "pattern": [
+          97
+        ],
+        "replacement": [
+          192,
+          128,
+          10
+        ],
+        "global": false,
+        "ignore_case": false
+      },
+      "native": {
+        "substitute": {
+          "bytes": [],
+          "error": []
+        },
+        "modifier": {
+          "bytes": [],
+          "error": []
+        }
+      }
+    },
+    {
+      "input": {
+        "name": "overlong-zero",
+        "mode": "CR-literal",
+        "data": [
+          97,
+          46,
+          102,
+          111,
+          111
+        ],
+        "pattern": [
+          97
+        ],
+        "replacement": [
+          192,
+          128,
+          13
+        ],
+        "global": false,
+        "ignore_case": false
+      },
+      "native": {
+        "substitute": {
+          "bytes": [],
+          "error": []
+        },
+        "modifier": {
+          "bytes": [],
+          "error": []
+        }
+      }
+    },
+    {
+      "input": {
+        "name": "overlong-zero",
+        "mode": "CR-escaped",
+        "data": [
+          97,
+          46,
+          102,
+          111,
+          111
+        ],
+        "pattern": [
+          97
+        ],
+        "replacement": [
+          192,
+          128,
+          92,
+          114
+        ],
+        "global": false,
+        "ignore_case": false
+      },
+      "native": {
+        "substitute": {
+          "bytes": [],
+          "error": []
+        },
+        "modifier": {
+          "bytes": [],
+          "error": []
+        }
+      }
+    },
+    {
+      "input": {
+        "name": "overlong-zero",
+        "mode": "tilde",
+        "data": [
+          97,
+          46,
+          102,
+          111,
+          111
+        ],
+        "pattern": [
+          97
+        ],
+        "replacement": [
+          126,
+          38,
+          192,
+          128
+        ],
+        "global": false,
+        "ignore_case": false
+      },
+      "native": {
+        "substitute": {
+          "bytes": [
+            126,
+            97
+          ],
+          "error": []
+        },
+        "modifier": {
+          "bytes": [
+            126,
+            97
+          ],
+          "error": []
+        }
+      }
+    },
+    {
+      "input": {
+        "name": "overlong-zero",
+        "mode": "capture",
+        "data": [
+          97,
+          46,
+          102,
+          111,
+          111
+        ],
+        "pattern": [
+          92,
+          40,
+          97,
+          92,
+          41
+        ],
+        "replacement": [
+          92,
+          49,
+          192,
+          128
+        ],
+        "global": false,
+        "ignore_case": false
+      },
+      "native": {
+        "substitute": {
+          "bytes": [
+            97
+          ],
+          "error": []
+        },
+        "modifier": {
+          "bytes": [
+            97
+          ],
+          "error": []
+        }
+      }
+    },
+    {
+      "input": {
+        "name": "overlong-zero",
+        "mode": "pattern-exact",
+        "data": [
+          97,
+          192,
+          128,
+          98,
+          192,
+          128,
+          46,
+          102,
+          111,
+          111
+        ],
+        "pattern": [
+          192,
+          128
+        ],
+        "replacement": [
+          88
+        ],
+        "global": false,
+        "ignore_case": false
+      },
+      "native": {
+        "substitute": {
+          "bytes": [
+            88,
+            97,
+            192,
+            128,
+            98,
+            192,
+            128,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        },
+        "modifier": {
+          "bytes": [
+            88,
+            97,
+            192,
+            128,
+            98,
+            192,
+            128,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        }
+      }
+    },
+    {
+      "input": {
+        "name": "overlong-zero",
+        "mode": "pattern-exact",
+        "data": [
+          97,
+          192,
+          128,
+          98,
+          192,
+          128,
+          46,
+          102,
+          111,
+          111
+        ],
+        "pattern": [
+          192,
+          128
+        ],
+        "replacement": [
+          88
+        ],
+        "global": true,
+        "ignore_case": false
+      },
+      "native": {
+        "substitute": {
+          "bytes": [
+            88,
+            97,
+            88,
+            192,
+            128,
+            88,
+            98,
+            88,
+            192,
+            128,
+            88,
+            46,
+            88,
+            102,
+            88,
+            111,
+            88,
+            111,
+            88
+          ],
+          "error": []
+        },
+        "modifier": {
+          "bytes": [
+            88,
+            97,
+            88,
+            192,
+            128,
+            88,
+            98,
+            88,
+            192,
+            128,
+            88,
+            46,
+            88,
+            102,
+            88,
+            111,
+            88,
+            111,
+            88
+          ],
+          "error": []
+        }
+      }
+    },
+    {
+      "input": {
+        "name": "overlong-zero",
+        "mode": "pattern-capture",
+        "data": [
+          97,
+          192,
+          128,
+          98,
+          192,
+          128,
+          46,
+          102,
+          111,
+          111
+        ],
+        "pattern": [
+          92,
+          40,
+          192,
+          128,
+          92,
+          41
+        ],
+        "replacement": [
+          92,
+          49,
+          88
+        ],
+        "global": false,
+        "ignore_case": false
+      },
+      "native": {
+        "substitute": {
+          "bytes": [
+            97,
+            192,
+            128,
+            98,
+            192,
+            128,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": [
+            69,
+            53,
+            52,
+            58,
+            32,
+            85,
+            110,
+            109,
+            97,
+            116,
+            99,
+            104,
+            101,
+            100,
+            32,
+            92,
+            40
+          ]
+        },
+        "modifier": {
+          "bytes": [
+            97,
+            192,
+            128,
+            98,
+            192,
+            128,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": [
+            69,
+            53,
+            52,
+            58,
+            32,
+            85,
+            110,
+            109,
+            97,
+            116,
+            99,
+            104,
+            101,
+            100,
+            32,
+            92,
+            40
+          ]
+        }
+      }
+    },
+    {
+      "input": {
+        "name": "overlong-zero",
+        "mode": "pattern-capture",
+        "data": [
+          97,
+          192,
+          128,
+          98,
+          192,
+          128,
+          46,
+          102,
+          111,
+          111
+        ],
+        "pattern": [
+          92,
+          40,
+          192,
+          128,
+          92,
+          41
+        ],
+        "replacement": [
+          92,
+          49,
+          88
+        ],
+        "global": true,
+        "ignore_case": false
+      },
+      "native": {
+        "substitute": {
+          "bytes": [
+            97,
+            192,
+            128,
+            98,
+            192,
+            128,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": [
+            69,
+            53,
+            52,
+            58,
+            32,
+            85,
+            110,
+            109,
+            97,
+            116,
+            99,
+            104,
+            101,
+            100,
+            32,
+            92,
+            40
+          ]
+        },
+        "modifier": {
+          "bytes": [
+            97,
+            192,
+            128,
+            98,
+            192,
+            128,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": [
+            69,
+            53,
+            52,
+            58,
+            32,
+            85,
+            110,
+            109,
+            97,
+            116,
+            99,
+            104,
+            101,
+            100,
+            32,
+            92,
+            40
+          ]
+        }
+      }
+    },
+    {
+      "input": {
+        "name": "overlong-zero",
+        "mode": "pattern-class",
+        "data": [
+          97,
+          192,
+          128,
+          98,
+          192,
+          128,
+          46,
+          102,
+          111,
+          111
+        ],
+        "pattern": [
+          91,
+          192,
+          128,
+          93
+        ],
+        "replacement": [
+          88
+        ],
+        "global": false,
+        "ignore_case": false
+      },
+      "native": {
+        "substitute": {
+          "bytes": [
+            97,
+            192,
+            128,
+            98,
+            192,
+            128,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        },
+        "modifier": {
+          "bytes": [
+            97,
+            192,
+            128,
+            98,
+            192,
+            128,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        }
+      }
+    },
+    {
+      "input": {
+        "name": "overlong-zero",
+        "mode": "pattern-class",
+        "data": [
+          97,
+          192,
+          128,
+          98,
+          192,
+          128,
+          46,
+          102,
+          111,
+          111
+        ],
+        "pattern": [
+          91,
+          192,
+          128,
+          93
+        ],
+        "replacement": [
+          88
+        ],
+        "global": true,
+        "ignore_case": false
+      },
+      "native": {
+        "substitute": {
+          "bytes": [
+            97,
+            192,
+            128,
+            98,
+            192,
+            128,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        },
+        "modifier": {
+          "bytes": [
+            97,
+            192,
+            128,
+            98,
+            192,
+            128,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        }
+      }
+    },
+    {
+      "input": {
+        "name": "overlong-zero",
+        "mode": "pattern-negclass",
+        "data": [
+          97,
+          192,
+          128,
+          98,
+          192,
+          128,
+          46,
+          102,
+          111,
+          111
+        ],
+        "pattern": [
+          91,
+          94,
+          192,
+          128,
+          93
+        ],
+        "replacement": [
+          88
+        ],
+        "global": false,
+        "ignore_case": false
+      },
+      "native": {
+        "substitute": {
+          "bytes": [
+            88,
+            192,
+            128,
+            98,
+            192,
+            128,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        },
+        "modifier": {
+          "bytes": [
+            88,
+            192,
+            128,
+            98,
+            192,
+            128,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        }
+      }
+    },
+    {
+      "input": {
+        "name": "overlong-zero",
+        "mode": "pattern-negclass",
+        "data": [
+          97,
+          192,
+          128,
+          98,
+          192,
+          128,
+          46,
+          102,
+          111,
+          111
+        ],
+        "pattern": [
+          91,
+          94,
+          192,
+          128,
+          93
+        ],
+        "replacement": [
+          88
+        ],
+        "global": true,
+        "ignore_case": false
+      },
+      "native": {
+        "substitute": {
+          "bytes": [
+            88,
+            192,
+            128,
+            98,
+            192,
+            128,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        },
+        "modifier": {
+          "bytes": [
+            88,
+            192,
+            128,
+            98,
+            192,
+            128,
+            46,
+            102,
+            111,
+            111
+          ],
+          "error": []
+        }
+      }
+    }
+  ],
+  "function_modifier_differences": []
+}

@@ -52,6 +52,7 @@ pub struct HistoryOutput {
     display_identity: Rc<()>,
     starts_on_blank_screen: bool,
     kept_message: Option<String>,
+    kept_text_message: Option<rv_core::ByteText>,
     pub(super) reuse_read_screen: bool,
     pub(super) command_line_scroll: usize,
     pub(super) background: HistoryBackground,
@@ -253,6 +254,7 @@ impl HistoryOutput {
             display_identity: Rc::new(()),
             starts_on_blank_screen: false,
             kept_message: None,
+            kept_text_message: None,
             reuse_read_screen: false,
             command_line_scroll: 0,
             background,
@@ -552,6 +554,23 @@ impl Editor {
         if let Some(output) = self.history_output.as_mut() {
             output.starts_on_blank_screen = true;
             output.kept_message = kept_message;
+        }
+    }
+    pub fn show_message_lines_output(&mut self, lines: Vec<crate::MessageLine>) {
+        self.show_output(lines.iter().map(|line| line.display().to_owned()).collect());
+        if let Some(output) = self.history_output.as_mut() {
+            output.keep_message_lines(lines);
+        }
+    }
+    pub fn show_startup_message_lines_output(
+        &mut self,
+        lines: Vec<crate::MessageLine>,
+        kept_message: Option<rv_core::ByteText>,
+    ) {
+        self.show_message_lines_output(lines);
+        if let Some(output) = self.history_output.as_mut() {
+            output.starts_on_blank_screen = true;
+            output.kept_text_message = kept_message;
         }
     }
     pub fn show_output(&mut self, lines: Vec<String>) {
@@ -1017,7 +1036,10 @@ impl Editor {
         }
         self.history_restore_viewport = Some(output.background.viewport);
         self.history_restore_before_input = !matches!(key, Key::Char(':' | '/' | '?'));
-        if output.starts_on_blank_screen && output.kept_message.is_none() {
+        if output.starts_on_blank_screen
+            && output.kept_message.is_none()
+            && output.kept_text_message.is_none()
+        {
             self.clear_file_report();
             self.message = None;
         }
@@ -1036,6 +1058,14 @@ impl Editor {
             )]);
         }
 
+        if let Some(message) = output.kept_text_message.take() {
+            let message = crate::native_message::truncate_native_message(
+                &message.to_bytes(),
+                usize::from(self.cols.saturating_sub(1)),
+                self.ambiwidth(),
+            );
+            self.report_file_message(&message);
+        }
         self.command_line_echo = None;
         if matches!(
             key,

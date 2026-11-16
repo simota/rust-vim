@@ -1,0 +1,100 @@
+#!/usr/bin/env python3
+"""元byte file名の起動報告42対を、固定golden/実Vim/Mainで比較する。"""
+from pathlib import Path
+import errno, fcntl, hashlib, json, os, pty, resource, select, shutil, struct, subprocess, tempfile, termios, time
+ROOT = Path(__file__).resolve().parents[1]
+OUTPUT = Path(os.environ.get('RV_NATIVE_FILE_REPORT_OBSERVATIONS', ROOT / 'target/native-file-report-pty.json'))
+OUTPUT.parent.mkdir(parents=True, exist_ok=True)
+VIM = Path(os.environ.get('RV_REFERENCE_VIM', shutil.which('vim'))).resolve()
+BIN = Path(os.environ.get('RV_BIN', ROOT / 'target/debug/rust-vim')).resolve()
+SCREEN = ROOT / 'target/debug/examples/command-wrap-screen'
+VERSION = subprocess.check_output([str(VIM), '--version'], text=True)
+assert VERSION.startswith('VIM - Vi IMproved 8.2 ') and '+arabic' in VERSION
+UNITS = [('ascii', b'A'), ('ff', b'\xff'), ('unicode', b'\xc3\xbf'), ('surrogate', bytes.fromhex('eda080')), ('above', bytes.fromhex('f4908080')), ('five', bytes.fromhex('f888808080')), ('six', bytes.fromhex('fdbfbfbfbfbf')), ('overlong-a', bytes.fromhex('c181')), ('overlong-nul', bytes.fromhex('c080')), ('control', b'\x01'), ('c1', bytes.fromhex('c280')), ('mark', '́'.encode()), ('arabic', 'بلا'.encode()), ('wide', '日'.encode())]
+FIXTURE = ROOT / 'crates/rv-engine/tests/fixtures/native_file_reports.json'
+golden = json.loads(FIXTURE.read_text())
+assert len(golden) == 42
+paths = [VIM, BIN, SCREEN, Path(__file__), FIXTURE]
+fingerprints = {str(f): {'sha256': hashlib.sha256(f.read_bytes()).hexdigest(), 'mode': f.stat().st_mode} for f in paths}
+results = []
+
+def run(unit, cols, long, native):
+    with tempfile.TemporaryDirectory(prefix='rv-native-file-report-') as directory:
+        root = Path(directory)
+        source = root / os.fsdecode(b'input' + (b'a' * 65 if long else b'') + unit + b'tail')
+        original = b'alpha\nnext\nlast\n'
+        source.write_bytes(original)
+        (master, slave) = pty.openpty()
+        fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack('HHHH', 24, cols, 0, 0))
+        before = termios.tcgetattr(slave)
+        raw = bytearray()
+        events = []
+
+        def own():
+            resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
+            os.setsid()
+            fcntl.ioctl(0, termios.TIOCSCTTY, 0)
+        process = subprocess.Popen(([str(VIM), '-Nu', 'NONE', '-N', '-n', '-i', 'NONE'] if native else [str(BIN), '-u', 'NONE']) + [str(source)], cwd=ROOT, stdin=slave, stdout=slave, stderr=slave, preexec_fn=own, env={**os.environ, 'HOME': directory, 'TERM': 'xterm-256color'})
+
+        def pump(duration):
+            end = time.monotonic() + duration
+            while time.monotonic() < end:
+                if select.select([master], [], [], min(0.02, max(0, end - time.monotonic())))[0]:
+                    try:
+                        raw.extend(os.read(master, 65536))
+                    except OSError as e:
+                        if e.errno == errno.EIO:
+                            break
+                        raise
+
+        def screen():
+            value = json.loads(subprocess.check_output([str(SCREEN)], input=json.dumps([list(raw), [[0, 24, cols]]]).encode(), timeout=10))
+            return {'cursor': value['cursor'], 'rows': [''.join(row).rstrip().replace(directory, '<root>') for row in value['grid']]}
+
+        def send(data):
+            events.append({'bytes': list(data), 'offset': len(raw)})
+            os.write(master, data)
+        try:
+            end = time.monotonic() + 10
+            while not (screen()['rows'][0] == 'alpha' and (not termios.tcgetattr(slave)[3] & termios.ISIG)):
+                assert process.poll() is None and time.monotonic() < end, (unit, cols, native, screen())
+                pump(0.02)
+            pump(0.1)
+            initial = screen()
+            send(b'l')
+            pump(0.1)
+            moved = screen()
+            send(b'\x0c')
+            pump(0.1)
+            redrawn = screen()
+            send(b':q!\r')
+            end = time.monotonic() + 10
+            while process.poll() is None:
+                assert time.monotonic() < end, screen()
+                pump(0.02)
+            result = {'initial': initial, 'moved': moved, 'redrawn': redrawn, 'source': list(source.read_bytes()), 'exit': process.wait(), 'restored': termios.tcgetattr(slave) == before, 'raw': list(raw), 'events': events}
+            assert result['source'] == list(original) and result['exit'] == 0 and result['restored']
+            return result
+        finally:
+            if process.poll() is None:
+                process.kill()
+                process.wait()
+            os.close(master)
+            os.close(slave)
+for (name, unit) in UNITS:
+    for (cols, long) in [(80, False), (40, True), (20, True)]:
+        row = {'name': name, 'unit': list(unit), 'cols': cols, 'long': long}
+        for (side, native) in [('native', True), ('rust', False)]:
+            row[side] = run(unit, cols, long, native)
+            OUTPUT.write_text(json.dumps({'fingerprints': fingerprints, 'rows': results + [row]}))
+        expected = golden[len(results)]
+        assert all((row[k] == expected[k] for k in ['name', 'unit', 'cols', 'long']))
+        assert row['native']['initial']['rows'][-1] == expected['footer'] and row['native']['initial']['cursor'] == expected['cursor']
+        row['differences'] = [key for key in ['initial', 'moved', 'redrawn', 'source', 'exit', 'restored'] if row['native'][key] != row['rust'][key]]
+        results.append(row)
+        OUTPUT.write_text(json.dumps({'fingerprints': fingerprints, 'rows': results}))
+        print(name, cols, row['differences'], row['native']['initial']['rows'][-1], flush=True)
+assert len(results) == 42
+assert all((hashlib.sha256(Path(f).read_bytes()).hexdigest() == v['sha256'] and Path(f).stat().st_mode == v['mode'] for (f, v) in fingerprints.items()))
+print('differences', sum((bool(row['differences']) for row in results)), flush=True)
+assert not any((row['differences'] for row in results))
