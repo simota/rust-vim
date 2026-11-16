@@ -2,6 +2,8 @@
 
 ## 現在
 
+639787eの固定checkoutで新しいByteText入口を含む両parserの30分fuzzを開始した。remote/hooksなし、source1192fileのbyte/属性一致、既存corpus regex43388/Ex28160の欠落・変更0を確認。監督775095/実regex775847のOS liveを確認し、現在regexを実走中、Exは続けて逐次実行する。各1800秒/16KiB/timeout10/RSS1024MiB・固定seed・元assertを保持。全成功はまだ未達で、旧91f1729の受入やRoot全体の受入へ読み替えない。現在の639787e実行物でも元pty-unavailable-codec-write.pyが同じ3番目のnot-a-codec/空/nobin/stmp条件でACKなし・exit1を再現した。元64条件/期限を維持して失敗を/tmp/rust-vim-codec-ack-639787eへ保存。全goal active/PARTIAL・残62。
+
 元byte patternのByteText入口・AST・Native文字値predicate・driverを実装した（基点565916d）。最終標準監督752305の10commandは全0・2334Rust/failed0/ignored0。最終Native監督772791の7群98546条件（未対応構文の明示拒否7057を含む）は全成功、source1167/runtime6/helper1の前後差異0・両監督のOS消滅を確認。新6Rust testで固定32条件・後方参照/先読み・非正規NUL後のhint・結合文字の否定先読み・smartcase/byte由来を検証。最新parserの各30分fuzz、Engine検索/番地接続、raw plus guard解除は未完了。旧1dd9d7f全CIはexit1で終了し、unavailable codecのtemporary shell writeでRootがEnter待ちを表示しない失敗を保存した。全goal active/PARTIAL・残62を維持する。証跡/tmp/rust-vim-native-pattern-565916d。
 
 原byte patternのNative32条件を採取・固定し、再採取一致と期待値1か所の破損を拒否する対照を確認した（基点cf6b47b）。FF/UTF8ÿの結合文字差、引用の二重消費、C0 AAの未引用/引用差、D800/110000のexact/範囲/否定集合を記録。標準10commandは2328Rust/failed0/ignored0で成功。既存driverのpattern_bytes入力はexit101、ライブラリcompile_textはE0599を実測し、Rootの新pattern対応は未実装と明記。計画と事前点検をdocs/native-pattern-plan.mdへ置いた。次はこの32条件を同じ期待値で通すByteTextライブラリ入口・AST・NFA predicateの実装。raw plus guard/M3親/M4-M5/最新全CI/性能は未達、全goal active/PARTIAL・残62。
