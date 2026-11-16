@@ -123,3 +123,8 @@ Root持ち戻しと診断後報告の修正後、標準gates3は全10command0・
 ## 通常I/O・逆順範囲の最終受入
 
 追加保存エラー回帰の修正後、標準gates5は全10command0・2392Rust/failed0/ignored0。io-runtime5の通常I/O/逆順70・従来逆順81・global-read15・起動53・起動42は全0、source1215/runtime41/helper2監査差異0で終了。全Source/実runtime/helper/結果とgates5をio-runtime5-preservedへ保存した。readonly通常readの上記修正はまだ未実装であり、global/readonly履歴/残る失敗経路と第3段階全体はPARTIALのまま。
+
+
+## readonly通常readの実装結果
+
+先行14領域testは恒久位置のcargo testでもfiveでexit101を確認。既存read_warningからW10→openingのechoを作り、報告helperで完了文へrepaintすると全14領域と関連Engine5/Ex6targetが成功した（readonly-root-red/green.log、readonly-ex-green.log）。元70対を保持した恒久PTY84対と、readonly read report/filterなどを含むNative8群は、標準gates6/2393Rust成功後に同じRoot runtimeで実行する。gates6実行中であり、この修正は未commit/UNVERIFIEDのまま。global/readonly履歴/失敗経路の全交差は引き続き残る。

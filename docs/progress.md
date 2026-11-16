@@ -2,7 +2,7 @@
 
 ## 現在
 
-Rootの通常read/write・逆順範囲の元byte報告とNative cache保持を受入済み。追加の保存error回帰も含め、標準gates5全10command0・2392Rust/failed0/ignored0、Native5群（通常I/O/逆順70・従来逆順81・global-read15・起動53・起動42）が全0、source1215/runtime41/helper2監査差異0。全Source/実runtime/helper・gates5・結果をio-runtime5-preservedへ保存済み。次はreadonly通常readの警告cache修正（先行14領域testのfiveでexit101）、その後globalのHOME短縮/元byte履歴/command cacheを扱う。cbd7b06固定fuzzはregex1801秒/2120500回/artifact0で成功、同じ監督1705625のEx実1727304が継続中。両target受入/最終corpus持ち戻し、最新clone全CI/性能/M3親/M4-M5/UB10/残62は未達、goal active/PARTIAL。
+通常read/write・逆順範囲の元byte報告とNative cache保持は6dc3dd6でcommit済み。標準gates5全10command0・2392Rust/failed0/ignored0とNative5群全0・source1215/runtime41/helper2監査差異0をio-runtime5-preservedへ保存した。続くreadonly通常readの警告cache修正は未commit。14領域の先行testはfiveでexit101、W10→opening→完了報告のecho保持後に全14領域・関連Engine5target/Ex6target成功。現在はgates6/session91444（監督1785391）とafter-gates6/session23025（1785496）で標準10command/2393Rust、成功後のio-runtime6 Native8群・保存まで逐次実行する。最新statusはgates6/gates-status.json、launch7-status.json、開始後のio-runtime6/status.jsonとpreserve-io6-status.json。比較・保存中はRoot source/runtimeを変更しない。次はglobalのHOME短縮/元byte履歴/command cacheと残る失敗経路等。cbd7b06固定fuzzは両target1801秒（regex2120500回/Ex54600477回）・artifact0/lock不変・source1210と全初期corpus監査差異0で監督1705625がterminal0。最終corpusの増分1824/1158をRootへ非破壊追加済み。全証跡64,186,108byteのarchiveは再読込hash/属性監査済み。最新clone全CI/性能/M3親/M4-M5/UB10/残62は未達、goal active/PARTIAL。
 
 
 
@@ -9033,3 +9033,25 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 
 - io-runtime5は5群すべてexit0、source1215/runtime41/helper2監査差異0で終了し実監督1778407はOS消滅。保存監督1780237/session28917もterminal0、同じSource1215/runtime41/helper2のbyte/属性を照合してio-runtime5-preservedへ保存した。次の製品修正/ビルド前に保存完了を確認した。
 - 標準gates5全10command0・2392Rust/failed0/ignored0と併せ、通常I/O/逆順範囲の変更を受入。global/readonly/失敗経路の全交差は未完了で、チェックリストのM3親/残62を閉じない。Git config/hooks14は以前の記録から差異0を確認。
+
+
+### readonly通常readの実装と再検証
+
+- 通常I/O/逆順範囲を6dc3dd6へcommitし、前後のGit config/hooks14差異0を確認。readonlyの恒久14領域fixture/testを追加し、同じRootの実cargo testでもfiveのC欠落でexit101を先行確認した。
+- PendingLoad.read_warning既存状態が真の成功readに限り、W10を背景として元byteのopeningを既存CommandLineEchoで描き、完了報告をrepaintする。読み込み報告の元byte、file_read_report、edit_file_reportの所有は既存のhelperへ集約した。新しいフラグや描画器は追加していない。
+- 予測hit: 同じ14領域の恒久testが成功。関連Engine5target（file_readonly/native file IO/native file report/native readonly/readonly warning）とEx6target（readonly read report/filter、逆順range/IO/save failure/native range）が全成功。恒久PTY scriptは元70対を保持しreadonly14を加えた84対へ拡張。新Root実MainでのPTY受入はまだ未達。
+- gates6監督1785391/session91444とafter-gates6監督1785496/session23025を起動。全10command0/2393Rust/failed0/ignored0を満たした場合だけ、io-runtime6の8群（恒久84、逆順81、global-read15、readonly read report/filter、file readonly、起動53/42）へ進み、終了後preserve-io6で全Source/runtime/helper/結果を保存する。現在は同じgates6 no-runを継続中。標準/全PTY/保存まではreadonly修正全体を受入としない。
+
+
+### cbd7b06固定パーサfuzzの両target終了
+
+- 同じ監督1705625/session42698は両target成功を監査してterminal0となりOS消滅。regex1801秒/2,120,500回/peak645MiB、Ex1801秒/54,600,477回/peak577MiB。両方artifact0・lock不変、source1210と初期corpus（regex47937/Ex32026にfilename pattern34追加）の欠落/変更0。同じ実ELF2個にASan symbolを確認した。
+- build fingerprintはこのcheckoutに存在しないため、debug assertionの設定は実command（-O/--releaseなし）とインストール済みcargo-fuzz0.13.2のproject.rs/options.rsから確認した。symbol/hashと元sourceをfuzzer-flags-audit.jsonとcargo-fuzz-*.rsへ保存。実ELFの証拠と設定sourceの証拠を区別し、存在しないfingerprintの確認とは報告しない。
+- 最終corpusはregex49761/Ex33184。merge-corpus.py/session76004でRootの全既存corpusのhash/属性を先に記録し、同名異byteは拒否し、新規だけcopy2で追加中。終了と最終監査の結果はcorpus-merge-status.jsonへ残す。cbd7b06のparser受入であり、後続の通常I/O/readonly実行処理やM3全体の受入とは区別する。
+
+
+### パーサfuzzのcorpus持ち戻しと証跡保存
+
+- merge-corpus.py/session76004はterminal0。Rootの既存regex47937/Ex32026は全hash/属性を保持し、新規1824/1158だけ追加、最終49761/33184。corpus-merge-status.json/new-root-corpus.jsonと初期/最終manifestを保存した。
+- parser-fuzz-cbd7b06.tar.gzは64,186,108byte、SHA256 d8ffcc632cdbdba1ab273d75903ec73fcb21f90c1131382bb0a232f0738ad968。全84182entryを再読込し、source/corpus/runtime84157のhash/属性を照合した。target/verificationと/tmp/rust-vim-evidence-cacheに同一archiveを保持。human-verificationとchecklistのローカル受入を更新し、夜間CIの[ ]は維持した。
+- readonlyのgates6は同じ監督1785391を継続中。corpusの追加先はgitignore済みのfuzz/corpusだけで、比較用source/runtimeを変更していない。全goalは残62・active/PARTIALのまま。
