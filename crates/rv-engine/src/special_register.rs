@@ -94,11 +94,10 @@ impl Editor {
             '.' => insert_register_text(self.last_insert.as_ref()?),
             ':' => self.last_command.clone()?,
             '/' => self.search_pattern.clone()?,
-            '%' | '#' => self
-                .ex_filename(name)?
-                .to_string_lossy()
-                .into_owned()
-                .into(),
+            '%' | '#' => {
+                use std::os::unix::ffi::OsStrExt;
+                crate::ByteText::from_bytes(self.ex_filename(name)?.as_os_str().as_bytes())
+            }
             _ => return None,
         };
         Some(Register {

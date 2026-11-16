@@ -240,12 +240,17 @@ impl Executor {
             if source.has_raw_bytes()
                 && !matches!(
                     name,
-                    "set" | "setlocal" | "setglobal" | "global" | "vglobal" | "!"
+                    "set"
+                        | "setlocal"
+                        | "setglobal"
+                        | "global"
+                        | "vglobal"
+                        | "!"
+                        | "edit"
+                        | "read"
+                        | "write"
+                        | "wq"
                 )
-                && !(matches!(name, "read" | "write")
-                    && file_options::parse(command.arguments).is_ok_and(|(_, argument)| {
-                        argument.starts_with('!') || (name == "read" && command.force)
-                    }))
             {
                 let end = input.len() - remaining.len();
                 if crate::text_part(source, &input[..end]).has_raw_bytes() {
@@ -355,6 +360,11 @@ impl Executor {
             let file_options = if matches!(name, "read" | "write" | "wq" | "edit") {
                 match file_options::parse(command.arguments) {
                     Ok((options, argument)) => {
+                        let consumed =
+                            &command.arguments[..command.arguments.len() - argument.len()];
+                        if crate::text_part(source, consumed).has_raw_bytes() {
+                            return Err("file optionの原バイト処理は未対応です".into());
+                        }
                         command.arguments = argument;
                         options
                     }
@@ -683,7 +693,17 @@ impl Executor {
             }
             let mut filename_diagnostic = None;
             let path = if matches!(name, "read" | "edit" | "write" | "wq") {
-                match filename(editor, command.arguments, &resolved)? {
+                if name == "edit"
+                    && command.arguments.starts_with('+')
+                    && crate::text_part(source, command.arguments).has_raw_bytes()
+                {
+                    return Err("+commandの原バイト処理は未対応です".into());
+                }
+                match filename(
+                    editor,
+                    &crate::text_part(source, command.arguments),
+                    &resolved,
+                )? {
                     Filename::Ready(path, diagnostic) => {
                         filename_diagnostic = diagnostic;
                         path
@@ -840,7 +860,13 @@ enum Filename {
     Expand(PathBuf),
 }
 
-fn filename(editor: &Editor, argument: &str, resolved: &[PathBuf]) -> Result<Filename, String> {
+fn filename(editor: &Editor, source: &ByteText, resolved: &[PathBuf]) -> Result<Filename, String> {
+    use std::{
+        ffi::OsString,
+        os::unix::ffi::{OsStrExt, OsStringExt},
+    };
+    let argument = source.as_str();
+    let to_path = |text: &ByteText| PathBuf::from(OsString::from_vec(text.to_bytes()));
     let mut resolved = resolved.iter();
     let mut diagnostic = None;
     if argument.is_empty() {
@@ -849,27 +875,29 @@ fn filename(editor: &Editor, argument: &str, resolved: &[PathBuf]) -> Result<Fil
     if argument.starts_with('!') || argument.starts_with("++") || argument.starts_with(">>") {
         return Err("シェル書き込み・追記・++指定には未対応です".into());
     }
-    let mut path = String::new();
+    let mut path = ByteText::default();
     let mut expand_tilde = true;
     let mut needs_expansion = false;
     let mut escaped_positions = std::collections::HashSet::new();
-    let mut chars = argument.chars().peekable();
-    while let Some(c) = chars.next() {
+    let mut chars = argument.char_indices().peekable();
+    while let Some((at, c)) = chars.next() {
         match c {
             '\\' | '\u{16}' => {
-                let escaped = chars
+                let (escaped_at, escaped) = chars
                     .next()
                     .ok_or("ファイル名のエスケープが閉じられていません")?;
                 if path.is_empty() && escaped == '~' {
                     expand_tilde = false;
                 }
                 escaped_positions.insert(path.len());
-                path.push(escaped);
+                path.push_text(&source.slice(escaped_at..escaped_at + escaped.len_utf8()));
             }
             '%' | '#' => {
-                let value = if c == '#' && chars.peek().is_some_and(char::is_ascii_digit) {
+                let value = if c == '#' && chars.peek().is_some_and(|(_, c)| c.is_ascii_digit()) {
                     let mut number = 0u32;
-                    while let Some(digit) = chars.peek().filter(|c| c.is_ascii_digit()).copied() {
+                    while let Some((_, digit)) =
+                        chars.peek().filter(|(_, c)| c.is_ascii_digit()).copied()
+                    {
                         chars.next();
                         number = number
                             .checked_mul(10)
@@ -881,39 +909,38 @@ fn filename(editor: &Editor, argument: &str, resolved: &[PathBuf]) -> Result<Fil
                             .register(RegisterName::new('#').unwrap())
                             .ok_or("代替ファイル名がありません")?
                             .text
-                            .as_str()
-                            .to_owned()
+                            .clone()
                     } else {
-                        editor
-                            .buffer_name_by_number(number)
-                            .ok_or("指定した番号のファイル名がありません")?
-                            .to_str()
-                            .ok_or("ファイル名をUTF-8で表せません")?
-                            .to_owned()
+                        ByteText::from_bytes(
+                            editor
+                                .buffer_name_by_number(number)
+                                .ok_or("指定した番号のファイル名がありません")?
+                                .as_os_str()
+                                .as_bytes(),
+                        )
                     }
                 } else {
                     editor
                         .register(RegisterName::new(c).expect("filename register"))
                         .ok_or("展開するファイル名がありません")?
                         .text
-                        .as_str()
-                        .to_owned()
+                        .clone()
                 };
-                let suffix: String = chars.clone().collect();
+                let suffix_at = chars.peek().map_or(argument.len(), |(at, _)| *at);
+                let suffix = &argument[suffix_at..];
                 let (value, used) = match crate::filename::modify(
                     editor,
-                    value.as_bytes(),
-                    &suffix,
+                    &value.to_bytes(),
+                    suffix,
                     &mut resolved,
                     false,
                 )? {
                     crate::filename::Modified::Ready(value, used, message) => {
+                        if source.slice(suffix_at..suffix_at + used).has_raw_bytes() {
+                            return Err("filename修飾子の原バイト処理は未対応です".into());
+                        }
                         diagnostic = message.or(diagnostic);
-                        (
-                            String::from_utf8(value)
-                                .map_err(|_| "ファイル名をUTF-8で表せません")?,
-                            used,
-                        )
+                        (ByteText::from_bytes(&value), used)
                     }
                     crate::filename::Modified::Io(path, modifiers) => {
                         return Ok(if modifiers == ":p" {
@@ -933,43 +960,43 @@ fn filename(editor: &Editor, argument: &str, resolved: &[PathBuf]) -> Result<Fil
                 for _ in suffix[..used].chars() {
                     chars.next();
                 }
-                for (at, c) in value.char_indices() {
+                for (at, c) in value.as_str().char_indices() {
                     if "*?[$`{}'\\".contains(c) {
                         escaped_positions.insert(path.len() + at);
                     }
                 }
-                path.push_str(&value);
+                path.push_text(&value);
             }
             c @ ('*' | '?' | '[' | '$' | '`' | '{' | '\'') => {
                 needs_expansion = true;
                 path.push(c);
             }
 
-            _ => path.push(c),
+            _ => path.push_text(&source.slice(at..at + c.len_utf8())),
         }
     }
     if needs_expansion {
         return Ok(match resolved.next() {
             Some(value) => Filename::Ready(Some(value.clone()), diagnostic),
             None => {
-                let mut pattern = String::new();
-                for (at, c) in path.char_indices() {
+                let mut pattern = ByteText::default();
+                for (at, c) in path.as_str().char_indices() {
                     if escaped_positions.contains(&at) {
                         pattern.push('\\');
                     }
-                    pattern.push(c);
+                    pattern.push_text(&path.slice(at..at + c.len_utf8()));
                 }
-                Filename::Expand(pattern.into())
+                Filename::Expand(to_path(&pattern))
             }
         });
     }
-    if expand_tilde && (path == "~" || path.starts_with("~/")) {
+    if expand_tilde && (path.as_str() == "~" || path.as_str().starts_with("~/")) {
         return Ok(match resolved.next() {
             Some(value) => Filename::Ready(Some(value.clone()), diagnostic),
-            None => Filename::Modify(path.into(), ":p".into()),
+            None => Filename::Modify(to_path(&path), ":p".into()),
         });
     }
-    Ok(Filename::Ready(Some(path.into()), diagnostic))
+    Ok(Filename::Ready(Some(to_path(&path)), diagnostic))
 }
 
 fn absolute_address(line: i64) -> String {

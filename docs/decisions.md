@@ -2261,3 +2261,11 @@ Rendererはbuffer/screen cacheを描いた後、command overlayより前のFrame
 filenameの:p等でI/O待機する場合は、既存のByteText継続を利用する。修飾子で実際に消費した構文にrawが含まれる場合は、proxy文字の置換結果を実行しない。rawのfilename置換構文は別の未完了項目として残し、この拒否を意図的差異へ追加しない。
 
 根拠は新Ex4testの要求byte・6実行形式・別ID/重複応答・未対応構文の拒否と、固定Big Nativeによる実shell I/O6件および補完由来のraw/Unicode/overlong/markerを含むPTY比較。直接物理入力したFFはNativeでもUnicodeへ変換されたため、原byteの実端末回帰は一意なファイル名をTab補完して生成する。元PTY17の入力・assert条件式・10秒期限を保持したまま4件を加える。見直す条件はraw filename修飾子や新しい入力由来を接続するとき。
+
+### 通常ファイル名の原byte保持
+
+通常のedit/read/write/wqも元ByteTextを受け、引用された文字を元の範囲から切り出してファイル名へ連結する。glob/環境展開へ渡す引用位置は内部UTF-8の位置として保ち、最終的に元byteでPathBufへ戻す。filename変数や修飾子の結果をString::from_utf8で拒否せず、同じByteText経路へ流す。既存の要求型・I/O実行場所・継続IDの照合は変えない。
+
+変数の追加テストで、%/#レジスタの生成時点にもto_string_lossyによるU+FFFD化があると確認した。ファイル名を文字列の表示値へ変換せず、OsStrのbyteからRegister.textを作る。番号付きbuffer名も同じbyte保持を使う。残るto_string_lossyはbuffer名のstr照合であり、この変更でrawの名前照合API全体を受入済みとはしない。
+
+raw file option、editの+command、filename修飾子の検索/置換構文は別の未完了項目として拒否する。+commandはeditの構文なので、generic filename処理でwrite等の+開始ファイル名まで拒否しない。固定Nativeのwrite! +rawFF実保存と、その先行redを残す。見直す条件はこれらの未対応構文や新しい入力由来を接続するとき。

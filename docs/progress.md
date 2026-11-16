@@ -2,6 +2,8 @@
 
 ## 現在
 
+通常ファイル名の原byteをedit/read/write/wqへ接続し、%/#ファイル名レジスタのlossy変換も除いた（実装基点9f11802）。新Ex5test、レビューで見つけた+開始ファイル名のNative実保存と先行redを検証し、+commandの拒否をeditだけへ限定した。最終標準8gate+準備2は2306Rust/failed0/ignored0・全0。固定Big Nativeとの新実PTY8/変数実保存3・元補完33/edit36/read87/write27/shell21の計215比較が全成功。source1126/runtime7（Native含む）/helper2の最終監査差異0、受入監督326095/標準311344は終了・OS消滅。長いTMPDIRの:cd前処理による背景23差は旧30d7062でも同一case/fieldへ再現し、未解決のまま別保存した。原byte file option/edit +command/filename検索・置換構文とM3親・残62は未達。証跡/tmp/rust-vim-raw-filenames-9f11802。
+
 現在の実装commit9f11802をremote/hookなしの独立checkoutへ取得し、M3の規定30分ファジングを開始した。全追跡1146fileのbyte/Git実行属性一致を確認し、元corpusをregex41563件・Ex23704件とも縮小せずSHA一致でコピー。監督266079/実行器266084/実regex266788のOS liveを確認した。nightly-2026-11-06/cargo-fuzz0.13.2、ASan・debug assertionsの実build flag/ELF symbol、元1800秒・16KiB・10秒・RSS1024MiB制限を確認し、同じ元scripts/fuzz.pyを逐次2targetへ実行する。source/lock/helper/実行binaryを継続監査中、現時点errors=[]。終了/1800秒/Ex実行は未達で、過去の30分成功へ読み替えない。元30d7062全CIも監督194342/child194343が実OS liveで継続中。全goal active/PARTIAL・残62、新規人待ちなし。証跡/tmp/rust-vim-fuzz-9f11802。
 
 シェル引数の原byteをExから既存OsString要求へ接続した（実装baseb79c24e、固定比較で受入済み）。:!/filter/read/write・++binの6実行形式、raw/通常Unicode/overlong・引用token、filename I/O継続の別ID/重複応答を新Ex4testで検証。標準8gate+準備2は全成功、2301Rust/failed0/ignored0。固定Big Nativeとの実shell I/O6・元17を保つPTY21・既存shell補完24・argv17が全成功。source1124/runtime4（Native含む）/helper2の最終監査差異0、受入監督258090は終了・OS消滅。raw filename修飾子の構文等は未解決、外部/file/補完/M3親・残62は未達のまま。元30d7062全CIは別の固定checkoutで引き続き実行中、今回sourceの全CI成功へ読み替えない。証跡/tmp/rust-vim-raw-shell-b79c24e。
@@ -8452,3 +8454,15 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - 独立して進められる必須検証として、同じ9f11802をempty template/local fetch/detached checkoutで/tmp/rust-vim-fuzz-9f11802/checkoutへ取得。remoteなし、追跡1146fileのbyte/Git実行属性一致。既存corpusはregex41563件/37318671byte、Ex23704件/20885429byteを全コピーし各SHA一致を確認、元も保持した。Root targetの旧result.jsonが見つからないことを過去検証の失敗と解釈せず、human-verificationの過去1801秒/両成功は履歴として保つ。
 - 元scripts/fuzz.py・target・seed・assert・lock・1800秒/16384byte/10秒/1024MiBを変更せず、ASanつきnightly-2026-11-06/cargo-fuzz0.13.2をofflineで逐次実行。監督266079はsource/lock/workerのSHA/modeと、実際に起動したfuzzer ELFも5秒ごとに監査する。regex実PID266788と親266084/監督266079のOS liveを確認、実build fingerprintに-Zsanitizer=address/-Cdebug-assertions、ELFに__asan_init/coverage初期化symbolを確認した。初期41563入力の実読込logと実行中のpulseを保持する。Exはregex成功後に開始する計画で、まだ実行済みとはしない。
 - 元30d7062の隔離全CIも同じ実PID194342/194343を追跡し、file format/readonlyの比較へ進行している。どちらも観測timeoutによる中断・再起動は行わず、今回のfuzzを全CI成功や最新goalの完了へ数えない。Git config/hooks14fileは既存baseline不変。比較対象は独立checkoutへ固定し、Rootは進捗文書だけを更新する。
+
+
+### 通常ファイル名の原byte保持を既存I/O要求へ接続
+
+- 9f11802製品のedit/read/write/wq raw引数拒否を新Ex2testのredで確認。filenameを元ByteTextのchar位置で走査し、通常/引用された原byteを保持して既存PathBufへ渡す。glob/環境展開のescape位置と、パス解決/filename継続の元command/要求IDを保つ。新5testはe/r/w/wqと++bin、rawとUnicode/overlongの区別、引用/tilde/glob/環境、%/#/#0/実buffer番号、パス解決の別ID/重複と未対応構文の拒否を確認する。
+- 変数testの追加で%/#生成が先にto_string_lossyでFEをU+FFFD化していた実redを検出。special_registerでOsStrのbyteからByteTextを作り、番号付きbuffer名と通常修飾子の結果もString::from_utf8で拒否しないようにした。残るto_string_lossyはstrによるbuffer名照合で、今回の受入範囲と区別する。番号付きtestは既存completion testと同様に割当済み番号を取得し、不要な初期bufferの再利用を仮定しない。
+- 最初の新PTYはraw受信列にalphaを探したため、RootのcellごとのCSIを挟む出力で起動待ちに失敗した。全文24138byteを所有診断で保存し、raw内alpha=false/CSI除去後trueを実測。この初期baseline/実行をfeature red/greenに使わない。既存PTYと同じ表示文字の判定へ直し、同じ通常file raw拒否を持つ旧固定30d7062本体で起動通過後の未対応診断・Native成功を改めて確認した。原Native版/backendは変えない。
+- 起動判定修正後は実load/saveへ到達したが、後始末に使ったMVP外qa!のE492で終了待ちが失敗した。FILE_MARKERとE492/qa!を原logで確認し、双方の単一windowをMVPのq!で閉じるようにした。診断の空白完全一致predicateが外れて補助編集されず、未修正harnessがもう1回失敗した分も保存し、成功へ数えない。新8ケースの全assert条件式ASTと10秒期限・物理期待値は保持した。
+- 長い独自TMPDIRで元補完33のうち23にpost/ack/following背景差を検出。候補/保存の差ではなく、:cd準備入力の折返しに伴う背景差で、旧30d7062本体でも元33の同じ23case/fieldへ再現した。初回両結果を全保存し、未解決・非回帰として分離。元の/tmp環境で同じ無変更33を全成功させた。長径条件を修正済み/許可差にせず、既存入力・assert・期限・Native参照を変更していない。
+- 7群が一度全成功した後のレビューでgeneric filenameの+command拒否がwriteの+開始rawファイル名まで拒否すると気づき、固定Nativeのwrite! +rawFFがBODYを実保存する対照と追加unitのredを保存。拒否をeditの呼出し位置へ移した。最終標準監督311344で全10command0・2306Rust/failed0/ignored0、その後326095で同じ215比較を再成功。source1126/runtime7/helper2に差異0、受入processは終了・OS消滅。最初の標準/比較成功は最終版と混同せず別保存する。
+- 実行codeの変更はEx filename処理とEngineのfilename registerのみ。既存の同期handle/Effect/要求型・callback・依存を保ち、差分はbyte連結/OsStr読出し/純粋なfile-option解析でありhost I/Oを増やさないことを再確認した。raw file option、edit +command、filenameの検索/置換構文は未対応のまま、M3親/最新全CI/M4-M5/性能/リリースは未達、残62・goal active/PARTIAL。別の9f固定fuzzはregex1801秒/8043311回を成功し、Exの結果は同じjobの最終記録で確認する。元30d7062全CIも同じjobを追跡しており、今回のSourceの全CI成功とはしない。
+- 新旧の失敗/対照・レビュー前後の全成功・元33の長径23差・最終215比較・2306Rust/gateとsource/runtime/helper/原assert AST同一性・review済みsourceをtarget/verification/raw-filenames-evidence-9f11802.tar.gz（8744776byte、SHA256 0424544111bca75aa042e5766e409e166bdd1ccf370cabde7f1170baf57458ec）へ集約し、/tmp/rust-vim-evidence-cacheへ複製した。Git config/hooks14fileのcommit前監査はbaseline不変。

@@ -262,6 +262,7 @@ python3 scripts/pty-literal-protocol.py
 python3 scripts/pty-wildchar-completion.py
 python3 scripts/pty-mapping-completion.py
 python3 scripts/pty-filename-completion.py
+python3 scripts/pty-raw-filenames.py
 python3 scripts/pty-filename-context.py
 python3 scripts/pty-plus-command-completion.py
 python3 scripts/pty-shell-completion.py
