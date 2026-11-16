@@ -2,6 +2,9 @@
 
 ## 現在
 
+Ex元byte番地/宛先/E486はfde883bで関連12群・2351Rust/標準10command成功。Ctrl-C採取の完了待ちは2d4d6d2、再生成runtimeの監査記録は5df5703で訂正し、新runtimeのCtrl-C12/番地74/番地PTY12も全成功。commit5df57032d266533e8b1cb40694d1a82096fedfadの独立checkoutで元scripts/ci.sh全体を新監督1050190/child1050191により実行中。source1198と固定Native ELF/version/modeを確認、runtime凍結はRust test後でまだ未受入。9974638固定fuzzはregex1801秒/2285629回・artifact0/lock不変、同じ監督1003219/実Ex1037947を継続中。原byte print/global/substitute/plus/元置換UB10/M3親/M4-M5/最新全CI・性能と残62・goal active/PARTIALを維持する。
+
+
 Exの元byte番地/宛先/E486はfde883bで関連12群/2351Rust・標準10command成功。続くCtrl-C境界の完了待ちは2d4d6d2で恒久反映し、必須3commandも2351Rust/failed0/ignored0で成功。3commandによるdebug実行物6の再生成を確認したため、不変という誤記を訂正。新runtimeでCtrl-C12/番地74/番地PTY12を再検証して全一致、runtime8の比較前後差異0を確認した。次はこの修正を含む最新commitの独立checkoutで元scripts/ci.sh全体を再実行する。9974638固定fuzzはregex1801秒/2285629回・artifact0/lock不変、同じ1003219/実Ex1037947を継続中。原byte print/global/substitute/plus/元置換UB10/M3親/M4-M5/最新全CI・性能と残62・goal active/PARTIALを維持する。
 
 
@@ -8724,3 +8727,10 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 
 - runtime監査の訂正: 必須3command後も実行物が不変だという当初のassertは6つのdebug runtimeで失敗したが、後続shellが継続して2d4d6d2の記録へ誤記が残った。crates配下622fileの不変は成功している。失敗を取り消さず、生成後の8runtimeを新baselineへ固定し、元Ctrl-C12/番地74/番地PTY12を再実行して全成功、以後のhash/mode差異0を確認した。製品Rustの変更はない。
 - 観測修正の実4runtime/Main・screen・ex-driver・Nativeと、新旧probe/再生成後の全結果/必須gate/元assertの証跡をtarget/verification/raw-interrupt-ready-evidence-fde883b.tar.gz（64988759byte、SHA256 9e4d9dab4d3575359ac752ebc53940de7877037377cc24fde2341dcbfbbaa51b）へ保存した。同cache複製とarchive内4runtimeのmanifest一致を確認。旧CI失敗とEx受入のartifactへのhash参照を含み、全CI成功とはしない。
+
+
+### 5df5703固定の元全CIを開始
+
+- remote/hooksなしの独立checkoutへcommit5df57032d266533e8b1cb40694d1a82096fedfadを固定し、元source1198fileのbyte/属性一致と同じNative ELFのSHA/mode/--versionを確認。/tmp/rust-vim-clean-ci-native-address-fde883bの監督1050190/child1050191で元sh -x scripts/ci.sh全体を実行中、実OS liveを確認した。元command/case/assert/deadlineは削除せず、runtime39相当の凍結はRust test終了後に行うため現時点では全CI未受入。
+- 9974638固定fuzzは同じ監督1003219でregex1801秒/2285629回・artifact0/lock不変が成功し、実Ex1037947を継続。両実ELFのASan/coverage symbolと実fingerprintのASan/debug assertionsを確認してbuild-fingerprints.jsonへ保存した。全targetの終了前なのでRootへのcorpus mergeや全体受入はしていない。
+- RootのGit config/hooks14fileは既存baseline不変。新しい人待ち/既知差異/親完了印は追加せず、残62・goal active/PARTIALを維持する。
