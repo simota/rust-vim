@@ -2,7 +2,7 @@
 
 ## 現在
 
-Rootの本文replacement追加修正は標準10command全0・2379Rust/failed0/ignored0と固定Native19群全0で終了。source1199/runtime41/helper2監査差異0、全Source/実runtime/19群・target14出力をfollowup/final-preservedへ保存し、Root non-doc Source1199も最終manifestとbyte/属性一致。ローカル受入commit前の記録/証跡を整備中。別worktree /tmp/rust-vim-filename-syntax-1216ac8の次filename pattern/replacement接続は標準10command全0・2385Rust/failed0/ignored0、Native6群（136/旧179/9443/6120/実write7/16）全0・source1205/runtime41/helper4監査差異0で終了しaccepted1へ全保存。Main20は編集/保存/argv/TTYなど全20一致だがinitial file名表示の4差を残す。旧Mainでも同じ4差を確認し、既存file_report_nameのPath::displayによるbyte消失を診断した。次修正はRootへ未反映・Main全体は未受入。最新clone全CI・性能/M3親/M4-M5/残62・goal active/PARTIAL。
+Rootの本文replacement追加修正は標準10command全0・2379Rust/failed0/ignored0と固定Native19群全0で終了。source1199/runtime41/helper2監査差異0、全Source/実runtime/19群・target14出力をfollowup/final-preservedへ保存し、Root non-doc Source1199も最終manifestとbyte/属性一致。本文replacementはa3e7621a2149f2330344524058da3e637b67a1f9へローカルcommit済み。別worktree /tmp/rust-vim-filename-syntax-1216ac8の次filename pattern/replacement接続は標準10command全0・2385Rust/failed0/ignored0、Native6群（136/旧179/9443/6120/実write7/16）全0・source1205/runtime41/helper4監査差異0で終了しaccepted1へ全保存。Main20は編集/保存/argv/TTYなど全20一致だがinitial file名表示の4差を残す。旧Mainでも同じ4差を確認し、既存file_report_nameのPath::displayによるbyte消失を診断した。次filename構文のnet18fileをRoot作業treeへ持ち戻し、全non-doc Source1205fileのbyte/属性一致を確認。次の18fileはまだ未commit・Main全体は未受入。最新clone全CI・性能/M3親/M4-M5/残62・goal active/PARTIAL。
 
 
 
@@ -8924,3 +8924,10 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - 最終19群の保存Source1199/runtime41/helper2を含む全証跡をtarget/verification/native-replacement-evidence-1216ac8.tar.gzへ保存した。1766490881byte、SHA256 09b77b2fcd10578e4b202cd90c1dce34fc7aaa863dfb86bf04ba762eeb5e52ef。tar全13361entryを列挙し、最終Source1199/実runtime41/helper2の欠落0を確認。baseline/初回失敗/修正後の各証拠は別ディレクトリで保持し、次filenameのSource1205とは混ぜていない。
 - 最終runtimeの同じex-driverでbinary missingの元20を追加実行し全一致。全Source/runtime/helperの再監査差異0。追加JSONはtarget/verification/native-replacement-latest-io-1216ac8.jsonへ保存。Git config/hooks14fileは元manifestと不変、git diff --checkも成功。
 - production diffの型・範囲offset・pending所有/古いID・printf/screen・Native物理cursorの経路と、Native fixtureの回帰を点検した。現段階の未達はraw flags/delimiter等の未接続範囲、filename次実装と既存file報告4差、UB10、M3親/M4-M5、最新clone全CI/性能であり、今回の局所受入でgoalを閉じない。
+
+
+### 本文replacement受入commitと次filenameのRoot持ち戻し
+
+- 本文replacementの型/Ex/確認/Arabic/再描画と恒久回帰をa3e7621a2149f2330344524058da3e637b67a1f9へローカルcommitした。標準2379/全10command、最終Native19、最終binary missing20、元Source1199/runtime41/helper2の監査を根拠とする。最新clone全CI/性能やM3親の完了とはしない。push/remote/hooks変更なし。
+- 受入後、次filename worktreeのsource-before.jsonとRoot元fileの一致/新file未存在を全対象で確認し、net18fileだけをcopy2した。検証済みNative1 source1205と全Root non-doc1205fileのbyte/属性が一致（transfer-after.json）。docs/は除外してRootの最新計画/診断/記録を保持した。次18fileはRoot作業treeの未commit変更である。
+- Rootの実Main/4debug例（ex-driver/filename-substitution-driver/command-screen/command-wrap-screen）を同じRoot targetへ逐次build開始（root-build.log、session83269）。他Rust build/Native比較は終了済み。全41runtimeがRootで再生成されたとは扱わない。次は既存file報告の元byte消失をtyped全文所有へ直し、Main20のinitial4差を解消する。
