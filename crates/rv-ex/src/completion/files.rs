@@ -51,7 +51,7 @@ pub(super) fn complete(
     }
     let plus_command = command == "edit" && text.as_str().starts_with('+');
     if plus_command {
-        let end = command_word_end(text.as_str());
+        let end = crate::plus_command_word_end(text.as_str());
         if end == text.len() {
             return Context::Command(start + 1);
         }
@@ -159,17 +159,6 @@ fn skip_prefix(text: &mut ByteText, start: &mut usize, end: usize) {
     *start += used;
 }
 
-fn command_word_end(text: &str) -> usize {
-    let mut chars = text.char_indices();
-    while let Some((at, c)) = chars.next() {
-        if c == '\\' {
-            chars.next();
-        } else if matches!(c, '\t'..='\r' | ' ') {
-            return at;
-        }
-    }
-    text.len()
-}
 fn tail_terminator(text: &str) -> Option<(usize, char)> {
     let mut chars = text.char_indices();
     while let Some((at, c)) = chars.next() {

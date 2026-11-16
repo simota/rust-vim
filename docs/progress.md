@@ -2,6 +2,8 @@
 
 ## 現在
 
+:edit +commandの実装前提として、plus単語内のbar/commentを外側分割より先に走査するparser修正を行った（基点82e69ba）。新4testは内側bar/quote・日本語・引用空白・ASCII空白境界・bare plus・非edit fileを検証し、元3testの1失敗/2成功から修正後全成功。標準8gate+準備2は全0、2310Rust/failed0/ignored0。固定Nativeの元plus補完14/file補完33/edit36の83比較が全成功し、source1057/runtime6/helper1の前後監査差異0、監督380019は終了済み。新seedを追加したため旧9f fuzzの現行同一定義という適用はここで終了し、履歴を保持して再検証する。これはplus実行の完了ではなく、load後の一般Ex実行/内外bar所有/診断・取消等は未実装。M3親/残62・全goal active/PARTIALを維持。証跡/tmp/rust-vim-edit-plus-82e69ba。
+
 9f11802の固定checkoutによるM3 parserファジングが両targetで成功した。regex1801秒/8043311回/最大676MiB、Ex1801秒/21829461回/最大518MiB、両exit0・artifact0・lock不変。source1146/runtime2/helperを終了後も監査し差異0、初期corpus41563/23704件の欠落/変更0を全hashで確認。新規968/2031入力をRootへ非破壊追加し、最終42531/25735件と全source/実行物/logをarchiveへ保持した。監督266079と両fuzzerは終了・OS消滅。現在の製品e78f492の差分は実行時filename処理のみでparser/target/lockは同一だが、これを最新全CIや全M3の成功にはしない。夜間remoteは既存の人待ちを維持し、新規人待ち/完了印追加なし・残62・goal active/PARTIAL。元30d7062全CIは同じ監督194342/child194343が実OS liveで継続中。証跡/tmp/rust-vim-fuzz-9f11802。
 
 通常ファイル名の原byteをedit/read/write/wqへ接続し、%/#ファイル名レジスタのlossy変換も除いた（実装基点9f11802）。新Ex5test、レビューで見つけた+開始ファイル名のNative実保存と先行redを検証し、+commandの拒否をeditだけへ限定した。最終標準8gate+準備2は2306Rust/failed0/ignored0・全0。固定Big Nativeとの新実PTY8/変数実保存3・元補完33/edit36/read87/write27/shell21の計215比較が全成功。source1126/runtime7（Native含む）/helper2の最終監査差異0、受入監督326095/標準311344は終了・OS消滅。長いTMPDIRの:cd前処理による背景23差は旧30d7062でも同一case/fieldへ再現し、未解決のまま別保存した。原byte file option/edit +command/filename検索・置換構文とM3親・残62は未達。証跡/tmp/rust-vim-raw-filenames-9f11802。
@@ -8477,3 +8479,10 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - snapshotは9f11802。e78f492までの関連source差分はcrates/rv-engine/src/special_register.rsとcrates/rv-ex/src/executor.rsの実行時filename処理のみと確認し、parser/target/lockに変更はない。pure parser以外の新しいfilename実行機能を、このファジングで検証したとは主張しない。初回の過去30分記録は履歴として保持し、今回の原log/条件/結果とは分けた。
 - 全追跡source・両ASan ELF・最終corpus・原result.json/run.log・監督と各hash/初期corpus監査をtarget/verification/parser-fuzz-9f11802.tar.gz（38666912byte、SHA256 4ef6767a55658d99d7ad2e899094e3f691a16ba1b137e9d9fa5682c06870f4e0）へ保存し、/tmp/rust-vim-evidence-cacheへ同一copyを保持した。human-verificationとnightly checklistの代替検証を更新したが、人が行う夜間remote実行は未確認のまま。
 - 元30d7062隔離全CIは同じ実process194342/194343でCtrl-C/端末入力の比較を続行中。新規clone再起動・参照版/backend変更や古いCI結果の新commitへの読み替えは行っていない。M3親/M4-M5/性能/最新clone CI/リリース・残62は未達、goal active/PARTIAL。
+
+
+### edit +commandの単語と外側barの所有を分離
+
+- :edit +commandの実装前提として、plus単語内のbar/commentを外側分割より先に走査するparser修正を行った（基点82e69ba）。新4testは内側bar/quote・日本語・引用空白・ASCII空白境界・bare plus・非edit fileを検証し、元3testの1失敗/2成功から修正後全成功。標準8gate+準備2は全0、2310Rust/failed0/ignored0。固定Nativeの元plus補完14/file補完33/edit36の83比較が全成功し、source1057/runtime6/helper1の前後監査差異0、監督380019は終了済み。新seedを追加したため旧9f fuzzの現行同一定義という適用はここで終了し、履歴を保持して再検証する。これはplus実行の完了ではなく、load後の一般Ex実行/内外bar所有/診断・取消等は未実装。M3親/残62・全goal active/PARTIALを維持。証跡/tmp/rust-vim-edit-plus-82e69ba。
+- 元Native sourceのgetargcmd/skip_cmd_argがbar/comment走査より前にplus単語を消費することを確認した。直接の18条件と実対話11条件を保存し、headless Exモードの最終行と実対話の先頭行を混同しない。内側エラー後も外側barが進むため、normal/global本文と外側tailの単純連結を採らず、既存入力actionの所有境界を使う設計を次の実装候補とする（未検証）。
+- 修正は既存completionの純粋char走査を共有し、editの++解析後だけへ適用する。Engine/Effect/依存/callback・host I/Oを増やさない。元ケース/assert/期限と固定Native SHA/modeは不変。新4testとseed、変更2sourceを全Rust gate/既存83比較で検証した。人待ち/既知差異への追加はない。直前turnは状況回答のみのno progressで、今回再現redと実装修正・greenを得た。元30d7062の全CIは同じ実PID194342/194343が稼働し、別sourceの最新CI受入へ読み替えない。

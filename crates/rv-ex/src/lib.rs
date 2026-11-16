@@ -471,6 +471,9 @@ fn argument_end(text: &str, definition: &CommandDef) -> (usize, Option<usize>) {
         if matches!(definition.name, "write" | "read") && text[start..].starts_with('!') {
             return (text.len(), None);
         }
+        if definition.name == "edit" && text[start..].starts_with('+') {
+            start += plus_command_word_end(&text[start..]);
+        }
     }
     if definition.bar_policy == BarPolicy::Substitute
         && text
@@ -503,6 +506,18 @@ fn argument_end(text: &str, definition: &CommandDef) -> (usize, Option<usize>) {
         }
     }
     (text.len(), None)
+}
+
+fn plus_command_word_end(text: &str) -> usize {
+    let mut chars = text.char_indices();
+    while let Some((at, c)) = chars.next() {
+        if c == '\\' {
+            chars.next();
+        } else if matches!(c, '\t'..='\r' | ' ') {
+            return at;
+        }
+    }
+    text.len()
 }
 
 fn binary_option_prefix(text: &str) -> Option<(usize, bool)> {
