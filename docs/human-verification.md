@@ -14,7 +14,7 @@
 
 追加回帰の確認点: `scripts/differential-write-errors.py`はroot実行で権限失敗を迂回しないよう、検証子プロセスをUID/GID65534へ落とす。ローカルUID1000では元fixture/別fixtureの各29件を検証したが、UID0分岐自体は未実走。既存のDocker/CI実行時にこの29件と全fixture/file/権限比較の成功も確認する。新しい人待ちカテゴリではなく、上記CI/container確認の一部とする。
 
-2026-11-16のローカル全CI追補: 固定30d7062の元jobはencoding名比較757件のassertで終了1となった。source1144/runtime39/helper5の最終監査差異0で、全CI成功ではない。fenc/空本文は全757一致・Native error0だが、Rootの正常な[New]報告を空と要求していた。NormalのNative PTYで正常報告を採取する候補は元757入力を全成功し、元batchのinput/fenc/error/textとの同一性も要求した。恒久script反映と現行版の全CI再実行はローカルの残作業で、新しい人待ちへ分類しない。
+2026-11-16のローカル全CI追補: 固定30d7062の元jobはencoding名比較757件のassertで終了1となった。source1144/runtime39/helper5の最終監査差異0で、全CI成功ではない。fenc/空本文は全757一致・Native error0だが、Rootの正常な[New]報告を空と要求していた。NormalのNative PTYで正常報告を採取する候補は元757入力を全成功し、元batchのinput/fenc/error/textとの同一性も要求した。恒久scriptへ反映し、現行版でも元757失敗→757全一致と標準2319Rustを検証した。現行版の全CI再実行は引き続きローカルの残作業で、新しい人待ちへ分類しない。
 
 人の手順: GitHub ActionsのCIワークフローを実行し、docker buildとdocker runの成功、Vimバージョンと差分3件の成功をログで確認する。自動実行の確認には以後の各コミットで同じジョブが起動することも確認する。この作業ではpush・外部公開は行わない。
 

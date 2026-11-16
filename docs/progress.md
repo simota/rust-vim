@@ -2,6 +2,8 @@
 
 ## 現在
 
+文字コード名比較の正常file報告をNativeから採取するよう修正した（基点b667cff）。現行版で元757全失敗を先に再現し、fenc757/空本文757一致・Native error0を確認。元のsilent batch観測も保持し、追加した通常modeのPTY観測へinput/fenc/error/textの一致を要求したうえで、Rootのmessageを実Native報告へ厳密比較する。名前/casesのASTと751+6件・元120秒/各Root10秒・元file/target保護は不変。修正後757全一致・PTY終了0/端末復元と実行物/参照前後hash不変。標準監督472512の10commandは全0、2319Rust/failed0/ignored0。製品Rustには変更せず、最新の独立checkout全CIはこれから同じ元scripts/ci.shを実行する。M3親/M4-M5/性能/残62・全goal active/PARTIALは維持する。証跡/tmp/rust-vim-encoding-report-b667cff。
+
 :edit +commandのload後実行を実装・固定比較で受入（基点91f1729、原byte語は未対応）。plus本体と外側barを別の所有入力actionへ分け、normal/global/別I/Oの終了後に外側へ戻す。番号/検索/任意の既存Ex、内部error後の外側実行、load失敗/重複/割込/確認/Quitを新Ex9testで検証。実装途中の153比較は成功したが、実PTYでnormalのfile報告消去とerrorのEnter待ち欠落を検出して修正した。最終標準監督445900は全10command0・2319Rust/failed0/ignored0で終了。最終監督466647で8群161比較が全成功し、source1132/runtime7/helper1の前後監査差異0・OS消滅を確認した。plus原byte語、全M3・M4-M5/性能/最新全CI・残62は未達。旧30d7062全CIはexit1で終了し、encoding名757件が全て正常file情報[New]をerrorと同視する条件で失敗した。全fenc757/空本文757は一致・Native error0。修正版候補を独立した旧固定実行物で元757条件全成功、Rootへの恒久反映は未実施。91f1729固定fuzzはregex1801秒/6902799回/peak670MiB/exit0/artifact0・lock不変、同じ監督382931のEx実PID466826が稼働中で未受入。全goal active/PARTIAL。
 
 :edit +commandの実装前提として、plus単語内のbar/commentを外側分割より先に走査するparser修正を行った（基点82e69ba）。新4testは内側bar/quote・日本語・引用空白・ASCII空白境界・bare plus・非edit fileを検証し、元3testの1失敗/2成功から修正後全成功。標準8gate+準備2は全0、2310Rust/failed0/ignored0。固定Nativeの元plus補完14/file補完33/edit36の83比較が全成功し、source1057/runtime6/helper1の前後監査差異0、監督380019は終了済み。新seedを追加したため旧9f fuzzの現行同一定義という適用はここで終了し、履歴を保持して再検証する。これはplus実行の完了ではなく、load後の一般Ex実行/内外bar所有/診断・取消等は未実装。M3親/残62・全goal active/PARTIALを維持。証跡/tmp/rust-vim-edit-plus-82e69ba。
@@ -8501,3 +8503,10 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - parser前提修正91f1729の再現red/2310Rust/83比較・全source/固定Native/各SHAをtarget/verification/edit-plus-parser-82e69ba.tar.gz（9926452byte、SHA256 615386834a475966629ecc1324cd518c6232f859a57a66b99bb69ce3ebf485d8）へ保存し、/tmp/rust-vim-evidence-cacheにも複製した。
 
 - 最終監督466647の8群は新PTY8/state14/column27・元plus補完14/file補完33/edit36/raw filename8/shell21の161条件。各全状態/全frame/保存/TTY等、その群の元比較を変更せず全成功。source1132/runtime7（固定Native含む）/helper1の差異0、監督445900/466647のOS消滅を確認した。追加のNative対照ではobserverの自動Escapeを空のkey stepに置き換えても、inner-error後の外側report=9が実行済みであると確認した。Native単独の診断であり、元14/8ケースやassertを変更したものではない。
+
+
+### 文字コード比較で通常のfile報告とerrorを同一視しない
+
+- 文字コード名比較の正常file報告をNativeから採取するよう修正した（基点b667cff）。現行版で元757全失敗を先に再現し、fenc757/空本文757一致・Native error0を確認。元のsilent batch観測も保持し、追加した通常modeのPTY観測へinput/fenc/error/textの一致を要求したうえで、Rootのmessageを実Native報告へ厳密比較する。名前/casesのASTと751+6件・元120秒/各Root10秒・元file/target保護は不変。修正後757全一致・PTY終了0/端末復元と実行物/参照前後hash不変。標準監督472512の10commandは全0、2319Rust/failed0/ignored0。製品Rustには変更せず、最新の独立checkout全CIはこれから同じ元scripts/ci.shを実行する。M3親/M4-M5/性能/残62・全goal active/PARTIALは維持する。証跡/tmp/rust-vim-encoding-report-b667cff。
+- 同じ空message期待をscriptsへ検索し、該当する元条件はこの1fileのみだった。製品や既存fileの破損ではなく、Nativeのsilent Ex-modeとRootの通常editを混在させた比較条件の問題である。元silent batchを消さず、通常PTYの追加報告だけを比較へ足した。候補の前turn実走も旧30d7062の固定source1144/runtime39不変で757成功したが、今回の受入は現行b667cff由来の実行物で先行red→greenを取り直した。
+- parser前提91f1729の隔離fuzzは同じ監督382931/Ex466826を追跡しており、再起動していない。Rootの純粋Rust parser/target/lockは今回変更しない。全CIの結果、最新実行code全体の受入やM3親の完了へ読み替えない。
