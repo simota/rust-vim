@@ -23,8 +23,12 @@ for profile, prelude, deleted in [
                       lambda screen: screen['rows'][0] == 'a' * 80))
 for label, count, original, prelude, expected, ready in cases:
     case = (label, original, prelude, b'x' * count + b'\x03', False)
-    native = REPORT.observe(case, b'', True, startup_ready=ready)
-    actual = REPORT.observe(case, b'', False, startup_ready=ready)
+    prompt = ('Type  :qa!  and press <Enter> to abandon all changes and exit Vim'
+              if expected != original else 'Type  :qa  and press <Enter> to exit Vim')
+    def completed(screen):
+        return screen['rows'][-1] == prompt
+    native = REPORT.observe(case, b'', True, startup_ready=ready, ready=completed)
+    actual = REPORT.observe(case, b'', False, startup_ready=ready, ready=completed)
     differences = [key for key in ['saved', 'source', 'exit', 'restored', 'post', 'acknowledged']
                    if native[key] != actual[key]]
     observations.append({'label': label, 'count': count, 'native': native, 'rust': actual, 'differences': differences})

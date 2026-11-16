@@ -8711,3 +8711,9 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - 6byte失敗のNative残留セル2条件も同じ入力/assert/10秒期限で成功。型付きMessageLineの元byte/displayをbare/inheritedとcommand error合成に保持し、背景文字は診断byteへ混ぜない。raw guardはparse済みpatternの範囲内だけを許可し、global/substituteのpatternとraw plus等の未接続guardは残す。
 - M3親/元置換UB10/原byte print/他producer/M4-M5/最新全CI・性能と残62・goal active/PARTIALは維持する。次のCI観測修正は別変更にする。
 - 全source/実8runtime/先行失敗source・runtime/最終標準とNative12群/追加物理背景の失敗・成功/旧CI観測切分けをtarget/verification/ex-native-address-evidence-9974638.tar.gz（269594101byte、SHA256 d162623dc67775634e1e1fb0323bd865102b0ce6618d0bd293880cb0c2c68a2c）へ保存。同cache複製とarchive内runtime8の元manifest一致を確認。Git config/hooks14fileは既存baseline不変。新規の人待ち/既知差異/親完了印は追加しない。
+
+### Raw interrupt境界の観測完了待ちを恒久反映
+
+- Ex番地の最終12群と2351Rust/10gate成功をfde883bへコミットした。source固定の終了後に、元pty-raw-interrupt-boundary.pyの採取へCtrl-C完了footerのready条件を追加した。入力/cases12/保存/全比較field/終了・端末assert/10秒期限を保持し、assertのAST不変を確認した。
+- 外部probeは現在Root/旧固定a6cfde2で各12全fieldが一致。恒久scriptも現在Rootで12全成功し、製品Rustの変更は不要と切り分けた。必須fmt/clippy/全testの3commandも全0・2351Rust/failed0/ignored0。cratesの全sourceと受入済みruntime8が元byte/属性のまま不変であることを確認。証跡/tmp/rust-vim-boundary-ready-fde883bと、元CI失敗artifactへ保持。
+- 新しい固定checkoutでの元scripts/ci.sh全体はこれから。旧CIのexit1を取り消さず、M3親/残62・goal active/PARTIALを維持する。
