@@ -73,3 +73,45 @@ fn failed_write_stages_retain_opening_bytes_and_the_previous_command_register() 
         }
     }
 }
+
+#[test]
+fn a_range_save_error_is_not_replaced_by_an_older_history_output() {
+    use rv_engine::{Editor, Effect, Event, Key};
+    use std::rc::Rc;
+    let mut editor =
+        Editor::with_text("alpha\nnext\nlast".into()).with_ex_handler(Rc::new(rv_ex::Executor));
+    for c in ":3,1write! other".chars() {
+        editor.handle(Event::Key(Key::Char(c)));
+    }
+    editor.handle(Event::Key(Key::Enter));
+    let effects = editor.handle(Event::Key(Key::Char('y')));
+    let request = effects
+        .iter()
+        .find_map(|effect| match effect {
+            Effect::SaveFile { request, .. } => Some(*request),
+            _ => None,
+        })
+        .unwrap();
+    editor.show_message_output(vec!["older history output".into()]);
+    editor.handle(Event::FileSaved {
+        request,
+        result: Err(rv_core::IoError("matching save failed".into())),
+    });
+    let output = editor.history_output().unwrap();
+    assert!(
+        output
+            .lines()
+            .iter()
+            .any(|line| line == "matching save failed"),
+        "{:?}",
+        output.lines()
+    );
+    assert!(
+        !output
+            .lines()
+            .iter()
+            .any(|line| line == "older history output"),
+        "{:?}",
+        output.lines()
+    );
+}

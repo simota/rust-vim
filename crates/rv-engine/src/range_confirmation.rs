@@ -3,8 +3,8 @@ use crate::{BufferId, Editor, Effect, Key, MessageLine, QueuedKey, WindowId};
 const PROMPT: &str = "Backwards range given, OK to swap (y/n)?";
 
 enum CompletionReport {
-    Read(String),
-    Write { text: String, quit: bool },
+    Read(rv_core::ByteText),
+    Write { text: rv_core::ByteText, quit: bool },
 }
 
 pub(super) struct PendingRangeConfirmation {
@@ -13,8 +13,9 @@ pub(super) struct PendingRangeConfirmation {
     buffer: BufferId,
     window: WindowId,
     version: u64,
-    questions: Vec<String>,
+    questions: Vec<MessageLine>,
     completion_report: Option<CompletionReport>,
+    file_echo: Option<crate::CommandLineEcho>,
     message_rows: usize,
     previous_command: Option<rv_core::ByteText>,
     background: crate::history_output::HistoryBackground,
@@ -38,13 +39,17 @@ impl Editor {
             CompletionReport::Write { text, quit } => (text, false, !quit),
         };
         pending.questions.pop();
-        pending.questions.push(report.clone());
-        if let Some(output) = self.history_output.as_ref() {
-            pending.questions.extend(output.raw_lines().iter().cloned());
-        } else if let Some(message) = self.message.as_ref().filter(|message| **message != report) {
-            pending
-                .questions
-                .extend(message.split('\n').map(str::to_owned));
+        let line = pending.file_echo.as_ref().map_or_else(
+            || self.file_message_line(&report),
+            |echo| MessageLine::new(report.to_bytes(), echo.physical_text()),
+        );
+        pending.questions.push(line);
+        if self.history_output.is_some()
+            || self
+                .message_bytes()
+                .is_some_and(|message| message != report.to_bytes())
+        {
+            pending.questions.extend(self.range_message_lines());
         }
         if self.range_questions_span_rows(&pending.questions) {
             self.show_range_question_history(pending.questions, None, pending.background);
@@ -52,8 +57,14 @@ impl Editor {
                 output.reuse_read_screen = true;
             }
         } else if redisplay {
-            self.append_range_completion(report.as_bytes());
-            self.report_text_cursor_message(report);
+            self.append_range_completion(
+                crate::format_native_message(&report.to_bytes(), false).bytes(),
+            );
+            if let Some(echo) = pending.file_echo {
+                self.report_file_message_echo(&report, echo);
+            } else {
+                self.report_file_message(&report);
+            }
         }
     }
 
@@ -62,13 +73,9 @@ impl Editor {
             if let Some(CompletionReport::Write { text, quit: true }) =
                 pending.completion_report.take()
             {
-                pending.questions.push(text);
+                pending.questions.push(self.file_message_line(&text));
             }
-            if let Some(message) = self.message.as_ref() {
-                pending
-                    .questions
-                    .extend(message.split('\n').map(str::to_owned));
-            }
+            pending.questions.extend(self.range_current_message_lines());
             self.show_range_question_history(pending.questions, None, pending.background);
         }
     }
@@ -103,77 +110,168 @@ impl Editor {
             output.extend_from_slice(bytes);
         }
     }
+    pub(super) fn range_file_report_echo(
+        &self,
+        text: &rv_core::ByteText,
+    ) -> Option<crate::CommandLineEcho> {
+        let pending = self.range_confirmation_deferred.as_ref()?;
+        let report = match pending.completion_report.as_ref()? {
+            CompletionReport::Read(text) | CompletionReport::Write { text, .. } => text,
+        };
+        (report == text)
+            .then(|| pending.file_echo.clone())
+            .flatten()
+    }
+    fn update_range_file_echo(
+        &mut self,
+        name: &rv_core::ByteText,
+        report: Option<&rv_core::ByteText>,
+        opened: bool,
+    ) -> Option<crate::CommandLineEcho> {
+        let columns = self.cols;
+        let ambiwidth = self.ambiwidth();
+        let pending = self.range_confirmation_deferred.as_mut()?;
+        let mut opening = rv_core::ByteText::from("\"");
+        opening.push_text(name);
+        opening.push_text(&"\" ".into());
+        let mut echo = if let Some(mut echo) = pending.file_echo.take() {
+            if !opened {
+                echo.repaint_message(&opening, columns);
+            }
+            echo
+        } else {
+            crate::CommandLineEcho::message_echo(
+                &opening,
+                pending.questions.last().map_or("", |line| line.display()),
+                columns,
+                ambiwidth,
+            )
+        };
+        if let Some(report) = report {
+            echo.repaint_message(report, columns);
+        }
+        echo.cursor = None;
+        pending.file_echo = Some(echo.clone());
+        Some(echo)
+    }
     pub(super) fn record_range_read_report(
         &mut self,
         request: crate::RequestId,
-        name: &str,
-        report: &str,
+        name: &rv_core::ByteText,
+        report: &rv_core::ByteText,
     ) {
         if self.range_confirmation_io == Some(request) {
-            let wrapped = self
-                .range_confirmation_deferred
-                .as_ref()
-                .is_some_and(|pending| {
-                    matches!(&pending.completion_report, Some(CompletionReport::Write { text, .. })
-                    if self.ambiwidth().width(text).is_multiple_of(usize::from(self.cols).max(1)))
-                });
-            let carriage = if wrapped { "" } else { "\r" };
-            self.append_range_completion(format!("{carriage}\"{name}\" \r\n{report}").as_bytes());
+            let wrapped = self.range_confirmation_deferred.as_ref().is_some_and(|pending| {
+                matches!(&pending.completion_report, Some(CompletionReport::Write {text,..}) if crate::native_message::native_file_message_width(&text.to_bytes(),self.ambiwidth()).is_multiple_of(usize::from(self.cols).max(1)))
+            });
+            let mut bytes = if wrapped { Vec::new() } else { vec![b'\r'] };
+            bytes.push(b'"');
+            bytes.extend(crate::format_native_message(&name.to_bytes(), false).bytes());
+            bytes.extend_from_slice(b"\" \r\n");
+            bytes.extend(crate::format_native_message(&report.to_bytes(), false).bytes());
+            self.append_range_completion(&bytes);
+            self.update_range_file_echo(name, Some(report), false);
             if let Some(pending) = self.range_confirmation_deferred.as_mut() {
-                pending.completion_report = Some(CompletionReport::Read(report.to_owned()));
+                pending.completion_report = Some(CompletionReport::Read(report.clone()));
             }
         }
     }
-
-    pub(super) fn record_range_write_opening(&mut self, request: crate::RequestId, name: &str) {
+    pub(super) fn record_range_write_opening(
+        &mut self,
+        request: crate::RequestId,
+        name: &rv_core::ByteText,
+    ) {
         if self.range_confirmation_io == Some(request) {
-            self.append_range_completion(format!("\r\"{name}\" ").as_bytes());
+            let mut text = rv_core::ByteText::from("\"");
+            text.push_text(name);
+            text.push_text(&"\" ".into());
+            let mut bytes = vec![b'\r'];
+            bytes.extend(crate::format_native_message(&text.to_bytes(), false).bytes());
+            self.append_range_completion(&bytes);
+            let line = self.update_range_file_echo(name, None, false).map_or_else(
+                || self.file_message_line(&text),
+                |echo| MessageLine::new(text.to_bytes(), echo.physical_text()),
+            );
             if let Some(pending) = self.range_confirmation_deferred.as_mut() {
-                pending.questions.push(format!("\"{name}\" "));
+                pending.questions.push(line);
             }
         }
     }
-
     pub(super) fn record_range_write_report(
         &mut self,
         request: crate::RequestId,
-        name: &str,
-        report: &str,
+        name: &rv_core::ByteText,
+        report: &rv_core::ByteText,
         quit: bool,
         opened: bool,
     ) {
         if self.range_confirmation_io != Some(request) {
             return;
         }
-        if opened {
-            self.append_range_completion(report.as_bytes());
-        } else {
-            self.append_range_completion(format!("\r\"{name}\" \n{report}").as_bytes());
+        let mut bytes = Vec::new();
+        if !opened {
+            bytes.extend_from_slice(b"\r\"");
+            bytes.extend(crate::format_native_message(&name.to_bytes(), false).bytes());
+            bytes.extend_from_slice(b"\" \n");
         }
+        bytes.extend(crate::format_native_message(&report.to_bytes(), false).bytes());
+        self.append_range_completion(&bytes);
+        self.update_range_file_echo(name, Some(report), opened);
         if let Some(pending) = self.range_confirmation_deferred.as_mut() {
             if opened {
                 pending.questions.pop();
             }
             pending.completion_report = Some(CompletionReport::Write {
-                text: report.to_owned(),
+                text: report.clone(),
                 quit,
             });
         }
     }
-
-    fn range_questions_span_rows(&self, lines: &[String]) -> bool {
-        crate::HistoryOutput::wrap_from(lines, (0, 0), self.cols, self.ambiwidth(), true)
+    fn range_message_lines(&self) -> Vec<MessageLine> {
+        if let Some(output) = self.history_output.as_ref() {
+            return output
+                .message_lines()
+                .map(<[_]>::to_vec)
+                .unwrap_or_else(|| output.raw_lines().iter().cloned().map(Into::into).collect());
+        }
+        self.range_current_message_lines()
+    }
+    fn range_current_message_lines(&self) -> Vec<MessageLine> {
+        if self.text_cursor_message_visible()
+            && let Some(lines) = self
+                .text_cursor_message
+                .as_ref()
+                .and_then(|message| message.lines.as_ref())
+        {
+            return lines.clone();
+        }
+        self.message
+            .as_ref()
+            .map(|message| {
+                message
+                    .split('\n')
+                    .map(|line| line.to_owned().into())
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
+    fn range_questions_span_rows(&self, lines: &[MessageLine]) -> bool {
+        let lines: Vec<_> = lines
+            .iter()
+            .flat_map(|line| line.display().split('\n').map(str::to_owned))
+            .collect();
+        crate::HistoryOutput::wrap_from(&lines, (0, 0), self.cols, self.ambiwidth(), true)
             .0
             .len()
             > 1
     }
     fn show_range_question_history(
         &mut self,
-        lines: Vec<String>,
+        lines: Vec<MessageLine>,
         kept: Option<String>,
         background: crate::history_output::HistoryBackground,
     ) {
-        self.show_message_output(lines);
+        self.show_message_output_lines(lines);
         if let Some(output) = self.history_output.as_mut() {
             output.use_background(background);
         }
@@ -194,7 +292,11 @@ impl Editor {
     }
     pub fn range_confirmation_lines(&self) -> Option<Vec<String>> {
         let pending = self.pending_range_confirmation.as_ref()?;
-        let mut lines = pending.questions.clone();
+        let mut lines: Vec<String> = pending
+            .questions
+            .iter()
+            .flat_map(|line| line.display().split('\n').map(str::to_owned))
+            .collect();
         lines.push(PROMPT.to_owned());
         lines.resize(
             lines.len() + pending.message_rows.saturating_sub(1),
@@ -210,10 +312,7 @@ impl Editor {
         command: rv_core::ByteText,
         mut messages: Vec<MessageLine>,
     ) {
-        let questions = messages
-            .iter()
-            .flat_map(|line| line.display().split('\n').map(str::to_owned))
-            .collect();
+        let questions = messages.clone();
         if let Some(wrap) = self
             .message
             .as_ref()
@@ -243,6 +342,7 @@ impl Editor {
             version: self.buffer().version(),
             questions,
             completion_report: None,
+            file_echo: None,
             message_rows: self.command_line_rows.max(1),
             previous_command: self.last_command.clone(),
             background: crate::history_output::HistoryBackground::capture(self),
@@ -277,17 +377,20 @@ impl Editor {
                     .expect("range output");
                 bytes.push(b'\n');
                 bytes.extend_from_slice(PROMPT.as_bytes());
-                pending.questions.push(format!(
-                    "{PROMPT}{}",
-                    response.map_or_else(String::new, |ch| ch.to_string())
-                ));
+                pending.questions.push(
+                    format!(
+                        "{PROMPT}{}",
+                        response.map_or_else(String::new, |ch| ch.to_string())
+                    )
+                    .into(),
+                );
                 self.pending_range_confirmation = Some(pending);
                 self.message = Some(PROMPT.to_owned());
                 return Vec::new();
             }
         };
         if !answer {
-            pending.questions.push(format!("{PROMPT}n"));
+            pending.questions.push(format!("{PROMPT}n").into());
             if pending.message_rows > 1 || self.range_questions_span_rows(&pending.questions) {
                 self.show_range_question_history(pending.questions, None, pending.background);
             } else {
@@ -307,7 +410,7 @@ impl Editor {
         let mut recorded = self.range_confirmation_output.take().expect("range output");
         let handler = self.ex_handler.clone().expect("range confirmation handler");
         let mut failed = false;
-        pending.questions.push(format!("{PROMPT}y"));
+        pending.questions.push(format!("{PROMPT}y").into());
         let repeated = self.range_questions_span_rows(&pending.questions);
         let effects = match handler.resume_range_text(self, &pending.command, Vec::new()) {
             Ok(effects) => effects,
@@ -364,21 +467,7 @@ impl Editor {
                 .as_deref()
                 .filter(|message| *message == "--No lines in buffer--")
                 .map(str::to_owned);
-            let display = self
-                .history_output
-                .as_ref()
-                .map(|output| output.raw_lines().to_vec())
-                .or_else(|| {
-                    self.message.as_ref().map(|message| {
-                        let display = self
-                            .text_cursor_message
-                            .as_ref()
-                            .filter(|owned| &owned.text == message)
-                            .map_or(message.as_str(), |owned| owned.display.as_str());
-                        display.split('\n').map(str::to_owned).collect()
-                    })
-                })
-                .unwrap_or_default();
+            let display = self.range_message_lines();
             if kept.is_none() {
                 pending.questions.extend(display);
             }

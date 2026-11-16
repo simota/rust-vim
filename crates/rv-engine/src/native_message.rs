@@ -271,14 +271,7 @@ pub(crate) fn format_native_screen_message(value: &[u8]) -> MessageLine {
     format_native_message(&native_screen_text(value).to_bytes(), false)
 }
 
-pub(crate) fn truncate_native_file_message(
-    value: &[u8],
-    room: usize,
-    ambiwidth: crate::Ambiwidth,
-) -> ByteText {
-    if value.len() <= room {
-        return ByteText::from_bytes(value);
-    }
+fn native_file_units(value: &[u8], ambiwidth: crate::Ambiwidth) -> Vec<(usize, usize, usize)> {
     let mut units = Vec::new();
     let mut at = 0;
     while at < value.len() {
@@ -311,6 +304,23 @@ pub(crate) fn truncate_native_file_message(
         units.push((end, width, if value[at] < 128 { 1 } else { width }));
         at = end;
     }
+    units
+}
+pub(crate) fn native_file_message_width(value: &[u8], ambiwidth: crate::Ambiwidth) -> usize {
+    native_file_units(value, ambiwidth)
+        .iter()
+        .map(|unit| unit.1)
+        .sum()
+}
+pub(crate) fn truncate_native_file_message(
+    value: &[u8],
+    room: usize,
+    ambiwidth: crate::Ambiwidth,
+) -> ByteText {
+    if value.len() <= room {
+        return ByteText::from_bytes(value);
+    }
+    let units = native_file_units(value, ambiwidth);
     let mut width = units.iter().map(|unit| unit.1).sum::<usize>();
     if width <= room {
         return ByteText::from_bytes(value);

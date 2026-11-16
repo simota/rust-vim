@@ -562,6 +562,29 @@ impl Editor {
             output.keep_message_lines(lines);
         }
     }
+    pub(super) fn show_message_output_lines(&mut self, lines: Vec<crate::MessageLine>) {
+        let echo = lines
+            .first()
+            .filter(|line| {
+                line.display()
+                    .chars()
+                    .any(|c| matches!(c, '\u{80}'..='\u{9f}'))
+            })
+            .and_then(|_| {
+                self.command_line_echo
+                    .as_ref()
+                    .map(|echo| echo.cells.clone())
+            });
+        self.show_output_with_newlines(
+            lines.iter().map(|line| line.display().to_owned()).collect(),
+            true,
+            true,
+        );
+        if let Some(output) = self.history_output.as_mut() {
+            output.keep_message_lines(lines);
+            output.message_echo = echo;
+        }
+    }
     pub fn show_startup_message_lines_output(
         &mut self,
         lines: Vec<crate::MessageLine>,

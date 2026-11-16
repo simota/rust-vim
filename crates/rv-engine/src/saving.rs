@@ -52,7 +52,7 @@ impl Editor {
             let buffer = pending.buffer;
             let force = pending.force && pending.associate;
             let opening = (self.range_confirmation_io == Some(request) && !pending.range_opened)
-                .then(|| self.file_report_name(&pending.path));
+                .then(|| self.file_report_text(&pending.path));
             self.no_eol_lines.remove(&buffer);
             if force {
                 self.set_buffer_readonly(buffer, false);
@@ -372,13 +372,10 @@ impl Editor {
                     if !flags.is_empty() {
                         flags.push(' ');
                     }
-                    Some(self.file_message_for_rows(
-                        format!(
-                            "\"{}\" {}{}L, {}B written",
-                            self.file_report_name(&pending.path),
-                            flags,
-                            pending.written_lines,
-                            bytes
+                    Some(self.file_message_text_for_rows(
+                        &self.file_report(
+                            &pending.path,
+                            &format!("{}{}L, {}B written", flags, pending.written_lines, bytes),
                         ),
                         self.range_completion_message_rows(),
                     ))
@@ -386,7 +383,7 @@ impl Editor {
                 if let Some(report) = report.as_ref() {
                     self.record_range_write_report(
                         request,
-                        &self.file_report_name(&pending.path),
+                        &self.file_report_text(&pending.path),
                         report,
                         pending.quit,
                         pending.range_opened,
@@ -417,7 +414,7 @@ impl Editor {
                     self.unloaded_file_options.remove(&pending.buffer);
                 }
                 if let Some(report) = report {
-                    self.report_text_cursor_message(report);
+                    self.report_file_message(&report);
                 } else {
                     self.message = Some("元ファイルを復元しました".into());
                 }

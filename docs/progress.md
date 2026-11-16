@@ -2,7 +2,7 @@
 
 ## 現在
 
-Rootの原byte filename構文と起動/edit報告・起動継続をcbd7b06へローカルcommit済み。最終Root標準gates3は全10command0・2389Rust/failed0/ignored0。Native4の起動53/起動42/Main20/config11/起動IO割込の5群は全0・source1210/runtime41/helper2監査差異0、現Root driverのfilename136も全一致。全Source/実runtime/helper/結果をroot-final-preservedへ保存した。Native2は恒久observerのUTF8変換誤りでexit1として保持し、observerだけを直したNative3の全53成功を別保存している。診断後file報告の追加7入力もRootで回帰修正済み。次は原byte read/write報告とrange/global/readonly等の継続で、io-baselineの42対はデータ/保存/終了/TTYが全一致するが表示17差を残す。元byte状態とredir/画面byteの区別もNativeで確認した。cbd7b06固定のparser fuzz監督1705625/session42698がregexを開始し、Exは後続。Source1210/既存corpus47937+32026を保持して新pattern34を追加。現在の状態は/tmp/rust-vim-fuzz-filename-cbd7b06-evidence/status.jsonと実OSで確認する。最新clone全CI/性能/M3親/M4-M5/UB10/残62は未達、goal active/PARTIAL。
+Rootの通常read/write・逆順範囲の元byte報告とNative cache保持を受入済み。追加の保存error回帰も含め、標準gates5全10command0・2392Rust/failed0/ignored0、Native5群（通常I/O/逆順70・従来逆順81・global-read15・起動53・起動42）が全0、source1215/runtime41/helper2監査差異0。全Source/実runtime/helper・gates5・結果をio-runtime5-preservedへ保存済み。次はreadonly通常readの警告cache修正（先行14領域testのfiveでexit101）、その後globalのHOME短縮/元byte履歴/command cacheを扱う。cbd7b06固定fuzzはregex1801秒/2120500回/artifact0で成功、同じ監督1705625のEx実1727304が継続中。両target受入/最終corpus持ち戻し、最新clone全CI/性能/M3親/M4-M5/UB10/残62は未達、goal active/PARTIAL。
 
 
 
@@ -8989,3 +8989,47 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - Rootの既存corpus regex47937/Ex32026を全copy2/hash/属性確認して保持し、新しいfilename136から重複しないpattern34を追加。既存seed/corpusの削除/変更なし。before.jsonとinitial-corpus.jsonへ全manifestを保存した。
 - 新fuzz監督1705625/session42698（/tmp/rust-vim-fuzz-filename-cbd7b06-evidence/run.py）を起動し、regex30分→Ex30分を逐次実行する。公式scripts/fuzz.pyと既存の1800秒/16KiB/timeout10/RSS1024MiB/seed/debug assertion/ASan条件を使う。Source1210と初期corpusの欠落/変更を各終了時に監査し、失敗/新artifactがあれば先へ進めない。
 - 最後のOS確認では監督1705625と公式script子1705667がlive。regexのrun.logはrv-regex/rv-engine/rv-ex/libfuzzer-sysのコンパイル中で、まだ30分実走の成功とはしない。Rust buildはこれ1つだけ。次はstatus.jsonと実OS/実fuzzer PIDを確認し、同じ実行を継続する。観測期限で再起動しない。Rootの次の製品修正はread/write/range/global/readonly等の原byte報告であり、Fuzz側の固定Sourceは変更しない。
+
+### 通常read/writeと逆順範囲の元byte実装
+
+- 前turnはcheckpoint commitとfuzz開始のprogress。本turnは同じregex実fuzzer1706433をOS live確認し、観測のために再起動していない。Root作業開始前に作業指示と進捗を読み直した。
+- Native通常I/O42に加えて逆順範囲read/write28を追加採取。保存済み旧Main/decoderで実行し、どちらも17表示差でexit1、元file/独立保存/終了/TTYは全一致。range-io-baselineへ全28と全phase/raw/eventを保存した。新Engine testはFF/readが�/Native <ff>で先行exit101。
+- 通常read/writeの報告生成をByteTextへ変更し、保存もNative物理echoで描画。rangeのcompletionはByteText、questionsはMessageLineで所有し、元byteと表示の両方を保った。一般C1ラベルの背景復元はdisplayがC1を含む場合だけ既存echoを継承し、file名の<80>投影へ適用しない。Native幅の計算を既存file単位走査と共有した。
+- Native io-runtime1は通常42成功/逆順28中4差/従来81成功、全source/runtime/helper監査差異0。残る4差は5/6byteのread/writeで、Nativeには確認文からeが残りRootには残らない。全Source/runtime/helperをio-runtime1-preservedへ保存。
+- 既存CommandLineEchoを使う独立echo-probeで、空背景ならeなし、確認文→opening→reportならNativeと同じeが残ることを証明。PendingRangeConfirmationがfile_echoを保持し、reportの元byteがcompletionと一致する場合にだけ再利用するよう修正した。古いID/取消の既存規則は維持した。
+- 新RvEx統合testは28入力×write初期化通知の有無（readは1回）の42条件で全成功。test用にserde_json依存を追加せず、固定Rust fixtureを使用。最初のtest compileで存在しないserde_json依存、次のcompileで名前のshadowingを検出し、fixture表現と変数名を直した。期待値/入力は維持している。
+- io-runtime2の通常42/逆順28/従来81は全0・監査差異0。恒久scripts/pty-native-file-io-report.pyをCIへ追加し、通常42＋逆順28の同じ70を恒久位置からio-runtime3で実行して全0・監査差異0。新しい2testと各Native fixtureも保持した。
+- io-runtime3保存の際、先に自動開始したgates4のno-runがdebug実行物を再生成していたため、元pathのhash照合で停止した。comparison自体は終了前後差異0。Cargoのhashed artifactから比較時とSHAが完全一致する4実行物を回収し、Native/referenceを含む実runtime5/helpers1と全Source1215/70結果をio-runtime3-preservedへ保存した。recovered-runtime.jsonへ元path/回収path/SHAを残し、別runtimeの成功で置き換えていない。
+
+### 現行fuzzと標準gates4
+
+- cbd7b06固定の同じregex fuzzは1801秒/2120500回/artifact0/lock不変で成功。監督のSource1210と初期corpus（既存47937+32026、新34）の欠落/変更0を確認して、同じ監督1705625がExへ逐次進んだ。Ex実fuzzer1727304がOS liveであり、全fuzz成功はまだ未達。
+- launch4監督1726996/session32837は、恒久70の終了とEx実fuzzerの起動、他Rust buildがないことを確認してからgates4を起動。regex終了直後のEx compileとRoot compileを重ねなかった。Root gates4監督1727318は全10command0・2391Rust/failed0/ignored0で終了しOS消滅。
+- after-gates4監督1747586/session29247が同じ新Root実runtimeでio-runtime4監督1747662を起動。最後の確認では子1747669が実70を実行中でOS live。Native7群は恒久70/元逆順81/元read/元global-read/起動53/起動42/元edit。現在のstatusは/tmp/rust-vim-native-file-report-ecc2e98/io-runtime4/status.json。全群終了と実runtime41の保存まではRootでRust buildや製品Source変更をしない。
+- 現在の製品変更は未commit。global/readonly/失敗経路などの元byte報告、startup一般messagesの退避、全producer表示交差は引き続き残る。今回の通常I/O/範囲の成功をM3親/最新clone全CI/性能/M4-M5/UB10へ読み替えない。残62、goal active/PARTIAL。
+
+### 通常I/O/逆順範囲のNative7群終了と保存エラー表示の追加回帰
+
+- 同じio-runtime4監督1747662はNative7群すべてexit0、source1215/runtime41/helper2監査差異0で終了しOS消滅。標準gates4の2391Rust/全10commandとともに、全Source/実runtime/helper/結果をio-runtime4-preservedへ保存した。次のbuild前に実runtimeを保存しており、同じSHA/属性を全確認した。
+- 点検で、今回のtyped化に伴いshow_deferred_range_errorが古いhistory_outputを優先する経路を見つけた。新しいa_range_save_error_is_not_replaced_by_an_older_history_outputは、保留save後にolder history outputを表示してから一致するFileSaved errorを渡す。Rootでは質問＋古い出力だけとなり、matching save failedが落ちる先行exit101を確認（range-history-error-red.log）。
+- 成功報告は従来どおりhistoryを含めるが、エラー側は現在のmessageとその元byteだけを取得するrange_current_message_linesへ分け、元のエラー優先の挙動を戻した。新規回帰と既存逆順range/IO/native rangeの関連testが全成功（range-history-error-green.log）。これはNative7群後の追加修正であり、2391/7群の成功を新しいSource全体の受入とはしない。
+- 新標準gates5とafter-gates5を起動。gates5の全10command0/2392Rust/failed0/ignored0を確認した場合だけ、io-runtime5の5群（恒久70/逆順81/global-read/起動53/起動42）を同じ新Root runtimeで実行する。gates5 session77596、after-gates5 session51168、launch6-status.jsonとio-runtime5/status.jsonを観測する。Rootの現在の製品変更は未commit。
+
+### 次のglobal/readonly基線とfuzz継続
+
+- RootのRust buildと干渉しないよう、io-runtime3-preservedの比較時と同一SHAの実Main/decoderを使い、global/readonlyの追加28対をspecial-io-baselineへ採取した。最初の生成helperはAST unparseの括弧付きloopに対応せずsubstring照合で停止し、製品は実行しなかった。生成対象を確認して直し、全28対/全phase/全raw/event/元file/独立保存/終了/TTYを保存した。
+- 全データ/保存/終了/TTYは一致。global14対はreport/ACK表示で、Nativeの~/input…がRootの<root>/input…となるHOME短縮差を含む。readonlyの5/6byte値2対はNativeのC[readonly]とRootの[readonly]となり、警告文のNative cacheを保持していない差。計16表示差でexit1、両runtime/decoder/observerのhash/属性不変。通常I/O/範囲の修正をこの2経路の完了へ読み替えない。
+- 同じcbd7b06固定のEx実fuzzer1727304は引き続きOS live。regexは1801秒/2120500回/peak645MiB/artifact0/lock不変で成功済み、初期corpus/Source監査差異0。両target成功・最終corpus持ち戻しは未達。監督1705625/session42698を再起動せず継続する。
+
+
+### gates5成功、Native5群継続、readonlyの先行回帰
+
+- 同じgates5監督1757789は全10command0・2392Rust/failed0/ignored0で終了しOS消滅。after-gates5からio-runtime5監督1778407が起動し、恒久通常I/O・逆順70は全一致/監査差異0、同じ実runtimeで次の逆順81を比較中。残るglobal-read/起動53/起動42と最終監査は未達。全終了後に保存する監督1780237/session28917を起動した。source/runtimeの変更は保存完了まで待つ。
+- 次のreadonly差は、固定Nativeのraw出力と既存CommandLineEchoでW10→opening→完了報告を再現するとCが残ることを確認。14領域のNative fixtureから/tmpの回帰testを作り、現在の固定rlibでfiveのC欠落を先行exit101として保存した。Rootの製品source/runtimeは変更していない。read_warning既存状態を使う修正と再検証は未達。
+- globalもcommand→opening→完了報告でaが残るため、HOME短縮だけで閉じない。元byteを保持した履歴への接続が必要。残62・M3親/M4-M5/最新clone全CI/性能/UB10・goal active/PARTIALを維持する。
+
+
+### 通常I/O・逆順範囲の受入
+
+- io-runtime5は5群すべてexit0、source1215/runtime41/helper2監査差異0で終了し実監督1778407はOS消滅。保存監督1780237/session28917もterminal0、同じSource1215/runtime41/helper2のbyte/属性を照合してio-runtime5-preservedへ保存した。次の製品修正/ビルド前に保存完了を確認した。
+- 標準gates5全10command0・2392Rust/failed0/ignored0と併せ、通常I/O/逆順範囲の変更を受入。global/readonly/失敗経路の全交差は未完了で、チェックリストのM3親/残62を閉じない。Git config/hooks14は以前の記録から差異0を確認。

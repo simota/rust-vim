@@ -1,0 +1,416 @@
+[
+  {
+    "name": "ascii",
+    "unit": [
+      65
+    ],
+    "mode": "read",
+    "display": "\"~/inputAtail\" 3L, 16B"
+  },
+  {
+    "name": "ascii",
+    "unit": [
+      65
+    ],
+    "mode": "write",
+    "display": "\"~/inputAtail\" 3L, 16B written"
+  },
+  {
+    "name": "ascii",
+    "unit": [
+      65
+    ],
+    "mode": "edit",
+    "display": "\"~/inputAtail\" 3L, 16B"
+  },
+  {
+    "name": "ff",
+    "unit": [
+      255
+    ],
+    "mode": "read",
+    "display": "\"~/input<ff>tail\" 3L, 16B"
+  },
+  {
+    "name": "ff",
+    "unit": [
+      255
+    ],
+    "mode": "write",
+    "display": "\"~/input<ff>tail\" 3L, 16B written"
+  },
+  {
+    "name": "ff",
+    "unit": [
+      255
+    ],
+    "mode": "edit",
+    "display": "\"~/input<ff>tail\" 3L, 16B"
+  },
+  {
+    "name": "unicode",
+    "unit": [
+      195,
+      191
+    ],
+    "mode": "read",
+    "display": "\"~/inputÿtail\" 3L, 16B"
+  },
+  {
+    "name": "unicode",
+    "unit": [
+      195,
+      191
+    ],
+    "mode": "write",
+    "display": "\"~/inputÿtail\" 3L, 16B written"
+  },
+  {
+    "name": "unicode",
+    "unit": [
+      195,
+      191
+    ],
+    "mode": "edit",
+    "display": "\"~/inputÿtail\" 3L, 16B"
+  },
+  {
+    "name": "surrogate",
+    "unit": [
+      237,
+      160,
+      128
+    ],
+    "mode": "read",
+    "display": "\"~/input<d800>tail\" 3L, 16B"
+  },
+  {
+    "name": "surrogate",
+    "unit": [
+      237,
+      160,
+      128
+    ],
+    "mode": "write",
+    "display": "\"~/input<d800>tail\" 3L, 16B written"
+  },
+  {
+    "name": "surrogate",
+    "unit": [
+      237,
+      160,
+      128
+    ],
+    "mode": "edit",
+    "display": "\"~/input<d800>tail\" 3L, 16B"
+  },
+  {
+    "name": "above",
+    "unit": [
+      244,
+      144,
+      128,
+      128
+    ],
+    "mode": "read",
+    "display": "\"~/input�tail\" 3L, 16B"
+  },
+  {
+    "name": "above",
+    "unit": [
+      244,
+      144,
+      128,
+      128
+    ],
+    "mode": "write",
+    "display": "\"~/input�tail\" 3L, 16B written"
+  },
+  {
+    "name": "above",
+    "unit": [
+      244,
+      144,
+      128,
+      128
+    ],
+    "mode": "edit",
+    "display": "\"~/input�tail\" 3L, 16B"
+  },
+  {
+    "name": "five",
+    "unit": [
+      248,
+      136,
+      128,
+      128,
+      128
+    ],
+    "mode": "read",
+    "display": "\"~/inputtail\" 3L, 16B"
+  },
+  {
+    "name": "five",
+    "unit": [
+      248,
+      136,
+      128,
+      128,
+      128
+    ],
+    "mode": "write",
+    "display": "\"~/inputtail\" 3L, 16B written"
+  },
+  {
+    "name": "five",
+    "unit": [
+      248,
+      136,
+      128,
+      128,
+      128
+    ],
+    "mode": "edit",
+    "display": "\"~/inputtail\" 3L, 16B"
+  },
+  {
+    "name": "six",
+    "unit": [
+      253,
+      191,
+      191,
+      191,
+      191,
+      191
+    ],
+    "mode": "read",
+    "display": "\"~/inputtail\" 3L, 16B"
+  },
+  {
+    "name": "six",
+    "unit": [
+      253,
+      191,
+      191,
+      191,
+      191,
+      191
+    ],
+    "mode": "write",
+    "display": "\"~/inputtail\" 3L, 16B written"
+  },
+  {
+    "name": "six",
+    "unit": [
+      253,
+      191,
+      191,
+      191,
+      191,
+      191
+    ],
+    "mode": "edit",
+    "display": "\"~/inputtail\" 3L, 16B"
+  },
+  {
+    "name": "overlong-a",
+    "unit": [
+      193,
+      129
+    ],
+    "mode": "read",
+    "display": "\"~/inputAtail\" 3L, 16B"
+  },
+  {
+    "name": "overlong-a",
+    "unit": [
+      193,
+      129
+    ],
+    "mode": "write",
+    "display": "\"~/inputAtail\" 3L, 16B written"
+  },
+  {
+    "name": "overlong-a",
+    "unit": [
+      193,
+      129
+    ],
+    "mode": "edit",
+    "display": "\"~/inputAtail\" 3L, 16B"
+  },
+  {
+    "name": "overlong-nul",
+    "unit": [
+      192,
+      128
+    ],
+    "mode": "read",
+    "display": "\"~/input^@tail\" 3L, 16B"
+  },
+  {
+    "name": "overlong-nul",
+    "unit": [
+      192,
+      128
+    ],
+    "mode": "write",
+    "display": "\"~/input^@tail\" 3L, 16B written"
+  },
+  {
+    "name": "overlong-nul",
+    "unit": [
+      192,
+      128
+    ],
+    "mode": "edit",
+    "display": "\"~/input^@tail\" 3L, 16B"
+  },
+  {
+    "name": "control",
+    "unit": [
+      1
+    ],
+    "mode": "read",
+    "display": "\"~/input^Atail\" 3L, 16B"
+  },
+  {
+    "name": "control",
+    "unit": [
+      1
+    ],
+    "mode": "write",
+    "display": "\"~/input^Atail\" 3L, 16B written"
+  },
+  {
+    "name": "control",
+    "unit": [
+      1
+    ],
+    "mode": "edit",
+    "display": "\"~/input^Atail\" 3L, 16B"
+  },
+  {
+    "name": "c1",
+    "unit": [
+      194,
+      128
+    ],
+    "mode": "read",
+    "display": "\"~/input<80>tail\" 3L, 16B"
+  },
+  {
+    "name": "c1",
+    "unit": [
+      194,
+      128
+    ],
+    "mode": "write",
+    "display": "\"~/input<80>tail\" 3L, 16B written"
+  },
+  {
+    "name": "c1",
+    "unit": [
+      194,
+      128
+    ],
+    "mode": "edit",
+    "display": "\"~/input<80>tail\" 3L, 16B"
+  },
+  {
+    "name": "mark",
+    "unit": [
+      204,
+      129
+    ],
+    "mode": "read",
+    "display": "\"~/input́tail\" 3L, 16B"
+  },
+  {
+    "name": "mark",
+    "unit": [
+      204,
+      129
+    ],
+    "mode": "write",
+    "display": "\"~/input́tail\" 3L, 16B written"
+  },
+  {
+    "name": "mark",
+    "unit": [
+      204,
+      129
+    ],
+    "mode": "edit",
+    "display": "\"~/input́tail\" 3L, 16B"
+  },
+  {
+    "name": "arabic",
+    "unit": [
+      216,
+      168,
+      217,
+      132,
+      216,
+      167
+    ],
+    "mode": "read",
+    "display": "\"~/inputﺏﻻtail\" 3L, 16B"
+  },
+  {
+    "name": "arabic",
+    "unit": [
+      216,
+      168,
+      217,
+      132,
+      216,
+      167
+    ],
+    "mode": "write",
+    "display": "\"~/inputﺏﻻtail\" 3L, 16B written"
+  },
+  {
+    "name": "arabic",
+    "unit": [
+      216,
+      168,
+      217,
+      132,
+      216,
+      167
+    ],
+    "mode": "edit",
+    "display": "\"~/inputﺏﻻtail\" 3L, 16B"
+  },
+  {
+    "name": "wide",
+    "unit": [
+      230,
+      151,
+      165
+    ],
+    "mode": "read",
+    "display": "\"~/input日tail\" 3L, 16B"
+  },
+  {
+    "name": "wide",
+    "unit": [
+      230,
+      151,
+      165
+    ],
+    "mode": "write",
+    "display": "\"~/input日tail\" 3L, 16B written"
+  },
+  {
+    "name": "wide",
+    "unit": [
+      230,
+      151,
+      165
+    ],
+    "mode": "edit",
+    "display": "\"~/input日tail\" 3L, 16B"
+  }
+]

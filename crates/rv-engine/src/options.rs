@@ -698,8 +698,21 @@ impl super::Editor {
         self.text_cursor_message_visible().then_some(())?;
         self.text_cursor_message.as_ref()?.native_echo.as_ref()
     }
+    pub(super) fn file_message_line(&self, text: &rv_core::ByteText) -> crate::MessageLine {
+        let echo = crate::CommandLineEcho::message_echo(text, "", self.cols, self.ambiwidth());
+        crate::MessageLine::new(text.to_bytes(), echo.physical_text())
+    }
     pub(super) fn report_file_message(&mut self, text: &rv_core::ByteText) {
-        let mut echo = crate::CommandLineEcho::message_echo(text, "", self.cols, self.ambiwidth());
+        let echo = self.range_file_report_echo(text).unwrap_or_else(|| {
+            crate::CommandLineEcho::message_echo(text, "", self.cols, self.ambiwidth())
+        });
+        self.report_file_message_echo(text, echo);
+    }
+    pub(super) fn report_file_message_echo(
+        &mut self,
+        text: &rv_core::ByteText,
+        mut echo: crate::CommandLineEcho,
+    ) {
         echo.cursor = None;
         let display = echo.physical_text();
         self.report_text_cursor_message_lines(vec![crate::MessageLine::new(

@@ -97,3 +97,29 @@ Root持ち戻しと診断後報告の修正後、標準gates3は全10command0・
 ## 原byte状態と出力byteの区別
 
 固定Nativeの追加probeでは、FF名のv:statusmsgは元FFを含むが、redirは<ff>へ変換されたbyteを含む。5byte値は両方で元byteを保ち、Arabicのstatus/redirは未shapeのbyteである（message-bytes/status-vs-redir.json）。従って、Editorのfile message_bytesと退避する報告は元byte、printf/画面/収集された出力の投影はそのconsumerで行う。新しいraw保持testを、redirの見た目へ合わせて書き換えない。rangeの完了出力をtyped化するときも、この2つを混同せずNativeから採取する。
+
+## 第3段階: 通常I/Oと逆順範囲
+
+通常read/writeの報告はByteTextで生成し、保存の成功報告も既存Native echoを使う。逆順範囲のCompletionReportはByteText、退避するquestionsはMessageLineへ移し、一般診断の改行と元byteを混同しない。外へ収集するrange完了byteだけはNativeの未shape変換を通す。global/readonlyと失敗経路の残るString生成はこの段階の完了へ含めない。
+
+- Native基線: 通常42と逆順範囲28の双方が17表示差で失敗。データ/保存/終了/TTYは全一致。
+- 最初の修正: 通常42は全一致、逆順28は5/6byte値のread/write4差を残した。全Source/runtime/helperと結果をio-runtime1-preservedへ保存。
+- 追加原因: Nativeの確認文→file名opening→完了報告のlogical/physicalキャッシュを捨てると、確認文から残るeが失われる。既存CommandLineEchoで同じ順序を実行してNativeのeを再現した。PendingRangeConfirmationがfile_echoを所有し、完了文に一致するときだけ再利用する。ID/取消/古い応答の既存規則は変更しない。
+- 新しい統合testは28 Native入力についてwriteの初期化通知有無も検証する42条件。通常I/Oの新testは42入力。既存範囲/保存/読込も成功。Native再比較は通常42/範囲28/既存81が全0・監査差異0。
+- 恒久scripts/pty-native-file-io-report.pyは同じ70対の全phase/元file/独立保存/終了/TTYと実行物hashを比較し、CIへ追加。恒久位置の70も全一致。標準gates4は全10command0・2391Rust/failed0/ignored0。
+
+最新runtimeのNative7群はio-runtime4で進行中。全群成功と最終実runtimeの保存は未達。global/readonly/失敗経路、startupの一般messages退避など、残るconsumerは引き続き扱う。M3親や全goalを完了にしない。
+
+
+## readonly通常readの次の修正
+
+- executed: special-io-baselineの28対ではglobal14・readonly2の表示差を保存済み。Nativeの5/6byte名では、globalのcommand→opening→報告が `"~/inputtail" a3L, 16B`、readonlyのW10→opening→報告が `"~/inputtail" C[readonly] 3L, 16B` になる。単なるHOME短縮だけではglobalのキャッシュ差を解決しない。
+- executed: context-echo-probeはRootの固定rlibを読み、出力だけを/tmpに作成した。既存CommandLineEcho::message_echoで各背景からopeningを描き、repaint_messageで報告へ移ると両方のNative表示に一致した。比較中のRoot source/runtimeは変更していない。
+- executed: readonly-native-redは14領域のNative fixtureを使用し、現在の固定rlibでfiveの期待Cが失われてexit101。元byte報告と本文も同じtestで確認する。根拠は/tmp/rust-vim-native-file-report-ecc2e98/readonly-native-red.log。
+- 予測: PendingLoad.read_warningが真の成功readだけ、W10→元byte opening→完了報告のechoを引き継げば、同じ14領域が成功する。新しいフラグは作らず、既存request IDの所有・古い応答・取消・警告優先を維持する。通常read以外のglobal/readonly履歴は別の残作業として保持する。
+- UNVERIFIED: 上の製品修正、元14対のPTY再比較、関連readonly/範囲testと標準gate。io-runtime5の全群終了・保存まではRoot source/runtimeを固定する。
+
+
+## 通常I/O・逆順範囲の最終受入
+
+追加保存エラー回帰の修正後、標準gates5は全10command0・2392Rust/failed0/ignored0。io-runtime5の通常I/O/逆順70・従来逆順81・global-read15・起動53・起動42は全0、source1215/runtime41/helper2監査差異0で終了。全Source/実runtime/helper/結果とgates5をio-runtime5-preservedへ保存した。readonly通常readの上記修正はまだ未実装であり、global/readonly履歴/残る失敗経路と第3段階全体はPARTIALのまま。

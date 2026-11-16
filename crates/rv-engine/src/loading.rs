@@ -672,21 +672,23 @@ impl Editor {
                     if !flags.is_empty() {
                         flags.push(' ');
                     }
-                    format!(
-                        "\"{}\" {}{}L, {}B",
-                        self.file_report_name(&pending.path),
-                        flags,
-                        count
-                            + pending
-                                .startup_read_done
-                                .as_ref()
-                                .map_or(0, |done| done.additional_lines),
-                        loaded.meta.as_ref().map_or(0, |meta| meta.len)
+                    self.file_report(
+                        &pending.path,
+                        &format!(
+                            "{}{}L, {}B",
+                            flags,
+                            count
+                                + pending
+                                    .startup_read_done
+                                    .as_ref()
+                                    .map_or(0, |done| done.additional_lines),
+                            loaded.meta.as_ref().map_or(0, |meta| meta.len)
+                        ),
                     )
                 };
                 self.record_range_read_report(
                     pending.request,
-                    &self.file_report_name(&pending.path),
+                    &self.file_report_text(&pending.path),
                     &report,
                 );
                 let file_report = (startup || ordinary).then_some(report);
