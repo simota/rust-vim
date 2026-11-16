@@ -2,6 +2,8 @@
 
 ## 現在
 
+:edit +commandのload後実行を実装・固定比較で受入（基点91f1729、原byte語は未対応）。plus本体と外側barを別の所有入力actionへ分け、normal/global/別I/Oの終了後に外側へ戻す。番号/検索/任意の既存Ex、内部error後の外側実行、load失敗/重複/割込/確認/Quitを新Ex9testで検証。実装途中の153比較は成功したが、実PTYでnormalのfile報告消去とerrorのEnter待ち欠落を検出して修正した。最終標準監督445900は全10command0・2319Rust/failed0/ignored0で終了。最終監督466647で8群161比較が全成功し、source1132/runtime7/helper1の前後監査差異0・OS消滅を確認した。plus原byte語、全M3・M4-M5/性能/最新全CI・残62は未達。旧30d7062全CIはexit1で終了し、encoding名757件が全て正常file情報[New]をerrorと同視する条件で失敗した。全fenc757/空本文757は一致・Native error0。修正版候補を独立した旧固定実行物で元757条件全成功、Rootへの恒久反映は未実施。91f1729固定fuzzはregex1801秒/6902799回/peak670MiB/exit0/artifact0・lock不変、同じ監督382931のEx実PID466826が稼働中で未受入。全goal active/PARTIAL。
+
 :edit +commandの実装前提として、plus単語内のbar/commentを外側分割より先に走査するparser修正を行った（基点82e69ba）。新4testは内側bar/quote・日本語・引用空白・ASCII空白境界・bare plus・非edit fileを検証し、元3testの1失敗/2成功から修正後全成功。標準8gate+準備2は全0、2310Rust/failed0/ignored0。固定Nativeの元plus補完14/file補完33/edit36の83比較が全成功し、source1057/runtime6/helper1の前後監査差異0、監督380019は終了済み。新seedを追加したため旧9f fuzzの現行同一定義という適用はここで終了し、履歴を保持して再検証する。これはplus実行の完了ではなく、load後の一般Ex実行/内外bar所有/診断・取消等は未実装。M3親/残62・全goal active/PARTIALを維持。証跡/tmp/rust-vim-edit-plus-82e69ba。
 
 9f11802の固定checkoutによるM3 parserファジングが両targetで成功した。regex1801秒/8043311回/最大676MiB、Ex1801秒/21829461回/最大518MiB、両exit0・artifact0・lock不変。source1146/runtime2/helperを終了後も監査し差異0、初期corpus41563/23704件の欠落/変更0を全hashで確認。新規968/2031入力をRootへ非破壊追加し、最終42531/25735件と全source/実行物/logをarchiveへ保持した。監督266079と両fuzzerは終了・OS消滅。現在の製品e78f492の差分は実行時filename処理のみでparser/target/lockは同一だが、これを最新全CIや全M3の成功にはしない。夜間remoteは既存の人待ちを維持し、新規人待ち/完了印追加なし・残62・goal active/PARTIAL。元30d7062全CIは同じ監督194342/child194343が実OS liveで継続中。証跡/tmp/rust-vim-fuzz-9f11802。
@@ -8486,3 +8488,16 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - :edit +commandの実装前提として、plus単語内のbar/commentを外側分割より先に走査するparser修正を行った（基点82e69ba）。新4testは内側bar/quote・日本語・引用空白・ASCII空白境界・bare plus・非edit fileを検証し、元3testの1失敗/2成功から修正後全成功。標準8gate+準備2は全0、2310Rust/failed0/ignored0。固定Nativeの元plus補完14/file補完33/edit36の83比較が全成功し、source1057/runtime6/helper1の前後監査差異0、監督380019は終了済み。新seedを追加したため旧9f fuzzの現行同一定義という適用はここで終了し、履歴を保持して再検証する。これはplus実行の完了ではなく、load後の一般Ex実行/内外bar所有/診断・取消等は未実装。M3親/残62・全goal active/PARTIALを維持。証跡/tmp/rust-vim-edit-plus-82e69ba。
 - 元Native sourceのgetargcmd/skip_cmd_argがbar/comment走査より前にplus単語を消費することを確認した。直接の18条件と実対話11条件を保存し、headless Exモードの最終行と実対話の先頭行を混同しない。内側エラー後も外側barが進むため、normal/global本文と外側tailの単純連結を採らず、既存入力actionの所有境界を使う設計を次の実装候補とする（未検証）。
 - 修正は既存completionの純粋char走査を共有し、editの++解析後だけへ適用する。Engine/Effect/依存/callback・host I/Oを増やさない。元ケース/assert/期限と固定Native SHA/modeは不変。新4testとseed、変更2sourceを全Rust gate/既存83比較で検証した。人待ち/既知差異への追加はない。直前turnは状況回答のみのno progressで、今回再現redと実装修正・greenを得た。元30d7062の全CIは同じ実PID194342/194343が稼働し、別sourceの最新CI受入へ読み替えない。
+
+
+### edit +commandの実行順序と実画面を接続（受入検証済み）
+
+- :edit +commandのload後実行を実装・固定比較で受入（基点91f1729、原byte語は未対応）。plus本体と外側barを別の所有入力actionへ分け、normal/global/別I/Oの終了後に外側へ戻す。番号/検索/任意の既存Ex、内部error後の外側実行、load失敗/重複/割込/確認/Quitを新Ex9testで検証。実装途中の153比較は成功したが、実PTYでnormalのfile報告消去とerrorのEnter待ち欠落を検出して修正した。最終標準監督445900は全10command0・2319Rust/failed0/ignored0で終了。最終監督466647で8群161比較が全成功し、source1132/runtime7/helper1の前後監査差異0・OS消滅を確認した。plus原byte語、全M3・M4-M5/性能/最新全CI・残62は未達。旧30d7062全CIはexit1で終了し、encoding名757件が全て正常file情報[New]をerrorと同視する条件で失敗した。全fenc757/空本文757は一致・Native error0。修正版候補を独立した旧固定実行物で元757条件全成功、Rootへの恒久反映は未実施。91f1729固定fuzzはregex1801秒/6902799回/peak670MiB/exit0/artifact0・lock不変、同じ監督382931のEx実PID466826が稼働中で未受入。全goal active/PARTIAL。
+- 原Native 18 controlと実対話11を保持し、新恒久state比較14と実PTY8へ接続した。barをnormal本文と連結せず、成功loadにplus本体と外側継続を別々に結び付ける。確認入力の走査は外側actionを飛ばし、Interrupt/Quitは既存queue取消を使う。公開の厳密parserは元不正入力拒否を保ち、実行時だけ閉じるdelimiterのない検索終端を受理する。新normal x|xのredで既存の|移動欠落も実測し、仮想桁/希望桁/演算子/dotへ接続、Native27条件を追加した。
+- 初回greenは検索番地で失敗し、delimiter必須の実行parserを診断した。Cursor初期化漏れ/新Motionのrepeat match、testのAPI/IoError型のcompile errorも原logに保持した。raw plus語の既存拒否は保持し、file option等の元negative case/assertは変更していない。
+- 初回PTY probeはHOME継承のため受入に使わず、同じ私有HOMEでもnormal2条件のpost/ackのfile footer差と、inner-errorでNativeがEnter待ちなのに新buffer先頭行だけを待つ準備predicateの失敗が再現した。8ケース/assert/10秒は保持してpredicateに正確なE492+Enter待ちを加えた。normal報告は消えるunitのred→greenを取り、plus所有action中だけ保持・後続Typedで消す。clippyのnonminimal_bool失敗は抑制せず式を簡約した。
+- 続く全8観測で残ったinner-errorのpost/ack差を保存し、file報告とerrorを既存MessageLineの複数行出力へ渡した。新9番目unitのred→green、私有HOMEの全8frame/独立保存/端末復元一致を確認。Metaなしの既存testもNativeと同じ[New]+errorを厳密に要求するよう更新し、error単独への緩和はしていない。最終標準2319はこの状態で再実行した。
+- 依存/ExHandler callback/host I/Oは追加しない。既存I/O Effectと要求ID、純粋なbyte走査・入力action・行の桁計算・メッセージ出力を再利用する静的差分監査を行った。一般raw plus語と親MVP、Native置換UB10等は引き続き未完了で、既知差異や人待ちへ移していない。
+- parser前提修正91f1729の再現red/2310Rust/83比較・全source/固定Native/各SHAをtarget/verification/edit-plus-parser-82e69ba.tar.gz（9926452byte、SHA256 615386834a475966629ecc1324cd518c6232f859a57a66b99bb69ce3ebf485d8）へ保存し、/tmp/rust-vim-evidence-cacheにも複製した。
+
+- 最終監督466647の8群は新PTY8/state14/column27・元plus補完14/file補完33/edit36/raw filename8/shell21の161条件。各全状態/全frame/保存/TTY等、その群の元比較を変更せず全成功。source1132/runtime7（固定Native含む）/helper1の差異0、監督445900/466647のOS消滅を確認した。追加のNative対照ではobserverの自動Escapeを空のkey stepに置き換えても、inner-error後の外側report=9が実行済みであると確認した。Native単独の診断であり、元14/8ケースやassertを変更したものではない。

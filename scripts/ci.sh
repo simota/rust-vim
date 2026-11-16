@@ -231,9 +231,12 @@ python3 scripts/pty-incsearch.py
 python3 scripts/pty-expansion-cancel.py
 python3 scripts/pty-expansion-cancel.py --option
 python3 scripts/differential-ex-edit.py
+python3 scripts/differential-edit-plus-command.py
+python3 scripts/pty-edit-plus-command.py
 python3 scripts/differential-ex-lines.py
 python3 scripts/differential-ex-transfer.py
 python3 scripts/differential-ex-normal.py
+python3 scripts/differential-column-motion.py
 python3 scripts/differential-global.py
 python3 scripts/differential-mapping.py
 python3 scripts/differential-select-mapping.py

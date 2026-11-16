@@ -15,6 +15,19 @@ pub(super) fn column_of(text: Line<'_>, byte: usize, metrics: crate::TextMetrics
         })
 }
 
+pub(super) fn byte_at_column(text: Line<'_>, target: usize, metrics: crate::TextMetrics) -> usize {
+    let mut byte = 0;
+    let mut column = 0;
+    for (at, g) in text.graphemes() {
+        if column > target {
+            break;
+        }
+        byte = at;
+        column += metrics.cells(text, at, &g, column).total();
+    }
+    byte
+}
+
 pub(super) fn cursor_column(text: Line<'_>, byte: usize, metrics: crate::TextMetrics) -> usize {
     let byte = text.display_boundary(byte);
     let column = column_of(text, byte, metrics);
@@ -92,6 +105,11 @@ fn destination_in_mode(
                 .unwrap_or_else(last)
         }
         '0' => next.byte = 0,
+        '|' => {
+            let column = count.saturating_sub(1) as usize;
+            next.byte = byte_at_column(text, column, metrics);
+            return Some((next, Some(Column::Cells(column))));
+        }
         '^' => {
             next.byte = text
                 .char_indices()
@@ -286,6 +304,7 @@ impl Editor {
             Motion::Up => 'k',
             Motion::Down => 'j',
             Motion::LineStart => '0',
+            Motion::Column => '|',
             Motion::FirstNonBlank => '^',
             Motion::LineEnd => '$',
             Motion::FirstLine => 'g',
@@ -352,7 +371,10 @@ impl Editor {
                 pos = next;
                 desired = column;
             }
-        } else if matches!(motion, Motion::Up | Motion::Down | Motion::LineEnd) {
+        } else if matches!(
+            motion,
+            Motion::Up | Motion::Down | Motion::LineEnd | Motion::Column
+        ) {
             if motion == Motion::LineEnd {
                 pos.line = pos
                     .line

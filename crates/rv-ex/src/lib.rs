@@ -268,6 +268,7 @@ struct Cursor<'a> {
     text: &'a str,
     at: usize,
     saturate_line_numbers: bool,
+    allow_unterminated_search: bool,
 }
 impl<'a> Cursor<'a> {
     fn peek(&self) -> Option<char> {
@@ -336,11 +337,17 @@ impl<'a> Cursor<'a> {
             Some(delimiter @ ('/' | '?')) => {
                 self.take();
                 let start = self.at;
-                let end = rv_engine::search_pattern_end(self.text, start, delimiter)
-                    .ok_or_else(|| self.error("検索アドレスが閉じられていません"))?;
+                let (end, pattern_end) =
+                    match rv_engine::search_pattern_end(self.text, start, delimiter) {
+                        Some(end) => (end, end - delimiter.len_utf8()),
+                        None if self.allow_unterminated_search => {
+                            (self.text.len(), self.text.len())
+                        }
+                        None => return Err(self.error("検索アドレスが閉じられていません")),
+                    };
                 self.at = end;
                 AddressBase::Search {
-                    pattern: &self.text[start..end - delimiter.len_utf8()],
+                    pattern: &self.text[start..pattern_end],
                     forward: delimiter == '/',
                 }
             }
@@ -615,6 +622,7 @@ fn range_prefix(input: &str) -> Result<RangeSpec<'_>, ParseError> {
         text: input,
         at: 0,
         saturate_line_numbers: false,
+        allow_unterminated_search: false,
     };
     cursor.spaces();
     if cursor.peek() == Some(':') {
@@ -641,6 +649,7 @@ fn parse_next_with_mode(
         text: input,
         at: 0,
         saturate_line_numbers,
+        allow_unterminated_search: saturate_line_numbers,
     };
     cursor.spaces();
     if cursor.peek() == Some(':') {
@@ -714,6 +723,7 @@ pub fn parse_address(input: &str) -> Result<(Address<'_>, &str), ParseError> {
         text: input,
         at: 0,
         saturate_line_numbers: false,
+        allow_unterminated_search: false,
     };
     cursor.spaces();
     let address = cursor

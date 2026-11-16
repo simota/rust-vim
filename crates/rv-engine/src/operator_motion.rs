@@ -32,6 +32,24 @@ pub fn resolve_operator_motion(
     count: Option<u32>,
     op: Operator,
 ) -> Option<MotionResult> {
+    resolve_operator_motion_with_metrics(
+        buffer,
+        pos,
+        motion,
+        count,
+        op,
+        crate::TextMetrics::default(),
+    )
+}
+
+pub(super) fn resolve_operator_motion_with_metrics(
+    buffer: &Buffer,
+    pos: Pos,
+    motion: Motion,
+    count: Option<u32>,
+    op: Operator,
+    metrics: crate::TextMetrics,
+) -> Option<MotionResult> {
     let repeats = count.unwrap_or(1);
     if repeats == 0 {
         return None;
@@ -115,6 +133,10 @@ pub fn resolve_operator_motion(
             }
         }
         Motion::LineStart => next.byte = 0,
+        Motion::Column => {
+            next.byte =
+                crate::motion::byte_at_column(line, repeats.saturating_sub(1) as usize, metrics);
+        }
         Motion::FirstNonBlank => {
             next.byte = line
                 .char_indices()

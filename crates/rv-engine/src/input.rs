@@ -276,6 +276,14 @@ impl Editor {
                 let next = match action {
                     crate::input_queue::InputAction::NormalEnd => self.finish_normal(),
                     crate::input_queue::InputAction::GlobalStep => self.advance_global(),
+                    crate::input_queue::InputAction::ExContinuation { command, input } => {
+                        self.current_input = input;
+                        if command.is_empty() {
+                            Vec::new()
+                        } else {
+                            self.execute_ex_text_retaining_output(&command)
+                        }
+                    }
                 };
                 let quit = next.contains(&Effect::Quit);
                 effects.extend(next);
@@ -555,7 +563,9 @@ impl Editor {
         if self.message_acknowledgement.is_some() {
             return self.acknowledge_message(key);
         }
-        if !self.retain_history_message() {
+        if !(self.retain_history_message()
+            || self.edit_file_report_visible() && self.input.has_ex_continuation())
+        {
             self.clear_history_report();
             if self.message.as_deref() != Some(crate::READONLY_WARNING) {
                 self.message = None;

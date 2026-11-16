@@ -241,6 +241,7 @@ fn complete_impl(editor: &Editor, original: &rv_engine::ByteText) -> CommandLine
             text,
             at: 0,
             saturate_line_numbers: true,
+            allow_unterminated_search: false,
         };
         while cursor
             .peek()

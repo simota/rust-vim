@@ -52,8 +52,16 @@ impl Editor {
         } else {
             motion
         };
+        let metrics = self.text_metrics();
         let Some(mut result) = self.with_context_marks(|buffer| {
-            crate::resolve_operator_motion(buffer, pos, resolved_motion, count, op)
+            crate::operator_motion::resolve_operator_motion_with_metrics(
+                buffer,
+                pos,
+                resolved_motion,
+                count,
+                op,
+                metrics,
+            )
         }) else {
             self.cancel_change();
             if motion == crate::Motion::WordBack {

@@ -4,6 +4,10 @@ use std::collections::VecDeque;
 pub(super) enum InputAction {
     NormalEnd,
     GlobalStep,
+    ExContinuation {
+        command: rv_core::ByteText,
+        input: Option<QueuedKey>,
+    },
 }
 
 struct Segment {
@@ -21,6 +25,11 @@ struct Segment {
 #[derive(Default)]
 pub(super) struct InputQueue(VecDeque<Segment>, Vec<(u64, usize)>);
 impl InputQueue {
+    pub(super) fn has_ex_continuation(&self) -> bool {
+        self.0
+            .iter()
+            .any(|segment| matches!(segment.action, Some(InputAction::ExContinuation { .. })))
+    }
     pub(super) fn prepend_action(&mut self, action: InputAction) {
         self.0.push_front(Segment {
             termcode: None,
@@ -252,9 +261,12 @@ impl InputQueue {
             return Some(self.message_response_position()?.0);
         }
         let index = if confirming {
-            self.0
-                .iter()
-                .position(|segment| !matches!(segment.action, Some(InputAction::GlobalStep)))?
+            self.0.iter().position(|segment| {
+                !matches!(
+                    segment.action,
+                    Some(InputAction::GlobalStep | InputAction::ExContinuation { .. })
+                )
+            })?
         } else {
             0
         };
@@ -445,7 +457,7 @@ impl InputQueue {
                         false,
                     ));
                 }
-                Some(InputAction::GlobalStep) => continue,
+                Some(InputAction::GlobalStep | InputAction::ExContinuation { .. }) => continue,
                 None => return self.pop_at(index),
             }
         }

@@ -14,6 +14,8 @@
 
 追加回帰の確認点: `scripts/differential-write-errors.py`はroot実行で権限失敗を迂回しないよう、検証子プロセスをUID/GID65534へ落とす。ローカルUID1000では元fixture/別fixtureの各29件を検証したが、UID0分岐自体は未実走。既存のDocker/CI実行時にこの29件と全fixture/file/権限比較の成功も確認する。新しい人待ちカテゴリではなく、上記CI/container確認の一部とする。
 
+2026-11-16のローカル全CI追補: 固定30d7062の元jobはencoding名比較757件のassertで終了1となった。source1144/runtime39/helper5の最終監査差異0で、全CI成功ではない。fenc/空本文は全757一致・Native error0だが、Rootの正常な[New]報告を空と要求していた。NormalのNative PTYで正常報告を採取する候補は元757入力を全成功し、元batchのinput/fenc/error/textとの同一性も要求した。恒久script反映と現行版の全CI再実行はローカルの残作業で、新しい人待ちへ分類しない。
+
 人の手順: GitHub ActionsのCIワークフローを実行し、docker buildとdocker runの成功、Vimバージョンと差分3件の成功をログで確認する。自動実行の確認には以後の各コミットで同じジョブが起動することも確認する。この作業ではpush・外部公開は行わない。
 
 主要端末の手動確認と夜間ファジングは、対応する実装とローカル検証が済んだ時点で追記する。
@@ -41,6 +43,6 @@
 
 両方passed/終了0、ASan/debug assertionの実build flagsと実行ELFを確認した。source1146file・実行物2・監督helper・lockは不変。初期corpusの41,563/23,704件は全て欠落/変更0で保持し、新規968/2031件をRootのcorpusにも追加した。最終corpusは42,531/25,735件。この受入時点のe78f492までのsource差分はEngineのfilename registerとExの実行処理だけで、当時のparser定義/target/lockには変更がない。最新commit全体のCIと夜間remote実行の確認は別である。全source・実行物・最終corpus・結果・生logを[再検証の証跡](../target/verification/parser-fuzz-9f11802.tar.gz)へ保存した（SHA256 `4ef6767a55658d99d7ad2e899094e3f691a16ba1b137e9d9fa5682c06870f4e0`）。同一archiveを`/tmp/rust-vim-evidence-cache/`にも保持する。
 
-追補: `:edit +command` の単語を外側のbar/commentより先に走査する修正でEx parser定義を変更した。上記9f11802の成功は履歴として保持し、この変更後のファジング受入とはしない。修正後の再実行は未完了である。
+追補: `:edit +command` の単語を外側のbar/commentより先に走査する修正でEx parser定義を変更した。上記9f11802の成功は履歴として保持し、この変更後のファジング受入とはしない。91f1729の独立コピーで同じ元30分ずつの再実行を開始し、regexは1801秒/6,902,799回/peak670MiB/終了0・artifact0、Exは同一jobで実行中である。さらに後のload後実行変更を、この固定91f1729の受入へ読み替えない。
 
 人の手順: GitHub Actionsの`Nightly parser fuzzing`を手動またはスケジュールで実行し、両matrix jobの成功を確認する。artifactのresult.jsonでstatus=passed、returncode=0、fuzz_seconds>=1800、lock_unchanged=trueを確認し、run.logとcorpus/artifactsも保存されていることを確かめる。スケジュールは18:47 UTC（翌日03:47 JST）。この作業では外部のworkflow起動やpushを行っていない。

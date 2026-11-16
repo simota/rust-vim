@@ -356,6 +356,7 @@ fn command_keys(command: Command, search: Option<&str>) -> Vec<Key> {
                     Motion::Up => "k",
                     Motion::Down => "j",
                     Motion::LineStart => "0",
+                    Motion::Column => "|",
                     Motion::FirstNonBlank => "^",
                     Motion::LineEnd => "$",
                     Motion::FirstLine => "gg",

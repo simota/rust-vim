@@ -65,6 +65,7 @@ struct PendingWarning {
 pub(super) struct PendingEx {
     pub request: RequestId,
     pub command: rv_core::ByteText,
+    load_command: Option<rv_core::ByteText>,
     input: Option<QueuedKey>,
     pub(super) filename: bool,
     option: Option<(&'static str, Vec<crate::MessageLine>)>,
@@ -337,6 +338,19 @@ impl Editor {
         self.execute_ex_text(&command.into())
     }
     pub fn execute_ex_text(&mut self, command: &rv_core::ByteText) -> Vec<Effect> {
+        self.execute_ex_text_inner(command, false)
+    }
+    pub(super) fn execute_ex_text_retaining_output(
+        &mut self,
+        command: &rv_core::ByteText,
+    ) -> Vec<Effect> {
+        self.execute_ex_text_inner(command, true)
+    }
+    fn execute_ex_text_inner(
+        &mut self,
+        command: &rv_core::ByteText,
+        retain_output: bool,
+    ) -> Vec<Effect> {
         self.sync_undo_time();
         self.preserve_ex_command_register = false;
         if self.pending_ex.is_some()
@@ -351,25 +365,41 @@ impl Editor {
             self.range_confirmation_io = None;
             self.range_confirmation_deferred = None;
         }
-        if !matches!(
-            self.message_acknowledgement,
-            Some(
-                MessageAcknowledgement::ReadonlySubstitute
-                    | MessageAcknowledgement::ReadonlyHistory
+        if !retain_output
+            && !matches!(
+                self.message_acknowledgement,
+                Some(
+                    MessageAcknowledgement::ReadonlySubstitute
+                        | MessageAcknowledgement::ReadonlyHistory
+                )
             )
-        ) && !self.retain_history_message()
+            && !self.retain_history_message()
         {
             self.clear_history_report();
             self.message = None;
             self.text_cursor_message = None;
         }
+        let kept_file_report = (retain_output && self.edit_file_report_visible())
+            .then(|| self.message.clone())
+            .flatten();
         let mut effects = if let Some(handler) = self.ex_handler.clone() {
             // take()では、再入したExから同じハンドラーを呼べなくなる。
             match handler.execute_text(self, command) {
                 Ok(effects) => effects,
                 Err(message) => {
                     self.fail_global();
-                    self.message = Some(message);
+                    if let Some(report) = kept_file_report {
+                        let mut lines = self
+                            .text_cursor_message
+                            .as_ref()
+                            .filter(|previous| previous.text == message)
+                            .and_then(|previous| previous.lines.clone())
+                            .unwrap_or_else(|| vec![message.into()]);
+                        lines.insert(0, report.into());
+                        self.report_text_cursor_message_lines(lines);
+                    } else {
+                        self.message = Some(message);
+                    }
                     self.flush_generated_input();
                     Vec::new()
                 }
@@ -406,6 +436,7 @@ impl Editor {
         self.pending_ex = Some(PendingEx {
             request,
             command,
+            load_command: None,
             input: self.current_input,
             filename: false,
             option: None,
@@ -428,6 +459,7 @@ impl Editor {
         self.pending_ex = Some(PendingEx {
             request,
             command,
+            load_command: None,
             input: self.current_input,
             filename: false,
             option: None,
@@ -436,6 +468,20 @@ impl Editor {
             warning: None,
             previous_command: self.last_command.clone(),
         });
+        Ok(())
+    }
+
+    pub fn defer_edit_command_after_load(
+        &mut self,
+        request: RequestId,
+        command: rv_core::ByteText,
+        after: rv_core::ByteText,
+    ) -> Result<(), String> {
+        self.defer_ex_after_load(request, after)?;
+        self.pending_ex
+            .as_mut()
+            .expect("deferred load")
+            .load_command = Some(command);
         Ok(())
     }
 
@@ -468,6 +514,7 @@ impl Editor {
         self.pending_ex = Some(PendingEx {
             request,
             command,
+            load_command: None,
             input: self.current_input,
             filename: true,
             option: None,
@@ -737,7 +784,18 @@ impl Editor {
                 .as_ref()
                 .map(|warning| warning.message.clone());
         }
-        if succeeded && !effects.contains(&Effect::Quit) && !pending.command.is_empty() {
+        if succeeded
+            && !effects.contains(&Effect::Quit)
+            && let Some(command) = &pending.load_command
+        {
+            self.current_input = pending.input;
+            self.input
+                .prepend_action(crate::input_queue::InputAction::ExContinuation {
+                    command: pending.command.clone(),
+                    input: pending.input,
+                });
+            effects.extend(self.execute_ex_text_retaining_output(command));
+        } else if succeeded && !effects.contains(&Effect::Quit) && !pending.command.is_empty() {
             self.current_input = pending.input;
             let range_output = range_completion
                 .then(|| self.range_confirmation_output.take())

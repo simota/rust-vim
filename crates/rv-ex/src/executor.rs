@@ -691,14 +691,33 @@ impl Executor {
                 resolved.clear();
                 continue;
             }
-            let mut filename_diagnostic = None;
-            let path = if matches!(name, "read" | "edit" | "write" | "wq") {
-                if name == "edit"
-                    && command.arguments.starts_with('+')
-                    && crate::text_part(source, command.arguments).has_raw_bytes()
-                {
+            let plus_command = if name == "edit" && command.arguments.starts_with('+') {
+                let end = crate::plus_command_word_end(command.arguments);
+                let word = crate::text_part(source, &command.arguments[1..end]);
+                if word.has_raw_bytes() {
                     return Err("+commandの原バイト処理は未対応です".into());
                 }
+                command.arguments = command.arguments[end..].trim_start_matches([' ', '\t']);
+                let mut unquoted = ByteText::default();
+                let mut chars = word.as_str().char_indices();
+                while let Some((at, c)) = chars.next() {
+                    let (at, c) = if c == '\\' {
+                        chars.next().unwrap_or((at, c))
+                    } else {
+                        (at, c)
+                    };
+                    unquoted.push_text(&word.slice(at..at + c.len_utf8()));
+                }
+                Some(if unquoted.is_empty() {
+                    "$".into()
+                } else {
+                    unquoted
+                })
+            } else {
+                None
+            };
+            let mut filename_diagnostic = None;
+            let path = if matches!(name, "read" | "edit" | "write" | "wq") {
                 match filename(
                     editor,
                     &crate::text_part(source, command.arguments),
@@ -796,7 +815,12 @@ impl Executor {
                 }
                 _ => None,
             }) {
-                editor.defer_ex_after_load(request, crate::text_part(source, remaining))?;
+                let after = crate::text_part(source, remaining);
+                if let Some(command) = plus_command {
+                    editor.defer_edit_command_after_load(request, command, after)?;
+                } else {
+                    editor.defer_ex_after_load(request, after)?;
+                }
             }
             if let Some(message) = filename_diagnostic {
                 editor.report_ex_diagnostic(
