@@ -8734,3 +8734,23 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - remote/hooksなしの独立checkoutへcommit5df57032d266533e8b1cb40694d1a82096fedfadを固定し、元source1198fileのbyte/属性一致と同じNative ELFのSHA/mode/--versionを確認。/tmp/rust-vim-clean-ci-native-address-fde883bの監督1050190/child1050191で元sh -x scripts/ci.sh全体を実行中、実OS liveを確認した。元command/case/assert/deadlineは削除せず、runtime39相当の凍結はRust test終了後に行うため現時点では全CI未受入。
 - 9974638固定fuzzは同じ監督1003219でregex1801秒/2285629回・artifact0/lock不変が成功し、実Ex1037947を継続。両実ELFのASan/coverage symbolと実fingerprintのASan/debug assertionsを確認してbuild-fingerprints.jsonへ保存した。全targetの終了前なのでRootへのcorpus mergeや全体受入はしていない。
 - RootのGit config/hooks14fileは既存baseline不変。新しい人待ち/既知差異/親完了印は追加せず、残62・goal active/PARTIALを維持する。
+
+### Native診断formatterをEngineへ共有する構造変更（基点92c3360）
+
+- 次のglobal/substitute pattern接続はEngine側の診断にも元byteを必要とするが、現在のformatterはEx内にあり逆依存にできない。既存Native decoder/文字表示/1025byte error整形の本体をそのままEngineのnative_message.rsへ移し、元Ex関数はwrapperとして残した。機能変更、guard解除、pattern/replacement型の変更はこの段階へ混ぜていない。
+- 移行前のoption_bytesと、移行後のoption_bytes/string_display/errors/outputは全成功。予測はNativeの既存raw option/補完/診断/番地の出力が不変であること。標準gateと固定比較はこれからで未受入。M3親/残62・goal active/PARTIALを維持する。
+- 独立全CIの同じ1050190/1050191はpty-exを継続中。source1198/runtime39/helper5を途中で再監査し差異0。Rootの構造変更の受入へ読み替えない。
+
+### 9974638固定parser fuzzの両target受入
+
+- 同じ監督1003219がregex/Exとも1801秒・exit0で完了し、監督/実Ex1037947のOS消滅を確認。regex2285629回/peak643MiB、Ex47147102回、両artifact0・lock不変。source1195/runtime2/workerの前後hash/属性一致と、実ASan/debug assertions/coverage symbolsを確認。
+- 初期regex45354/Ex30416入力の欠落・変更0を全SHAで確認。Root既存corpusの全hashを保持したまま2583/1610を非破壊追加し、最終47937/32026（計79963）入力となった。元の16KiB/timeout10/RSS1024MiB・seed/assertを維持し、Root実行処理全体の受入へ読み替えない。
+- source/ASan実2runtime/初期・最終corpus/結果・log/flag・symbol監査をtarget/verification/parser-fuzz-9974638.tar.gz（55383501byte、SHA256 fde175204f4d42df165e5cb819e3a4c5e12c57593096875fd3efca2bf570cf5e）へ保存。同cache複製とarchive内runtime2の元manifest一致を確認。夜間CIの既存人待ち、M3親/残62・goal active/PARTIALは維持する。
+
+### 診断formatter移動の最終比較
+
+- 標準10commandは全0・2351Rust/failed0/ignored0。Native7群（set error、raw option表示、raw補完、E492/実PTY、元byte番地/実PTY）は全成功、source/runtime/helperの前後監査差異0。移動前の関数本体にmodule名・signature/inputのadapterとrustfmtだけを適用した期待fileが、実native_message.rsとbyte一致することを確認。挙動変更はない。
+- 次段階のglobal/置換について固定Nativeから6領域×global/invert/再利用/置換/再利用/共有slotの36成功条件を採取。現在Rootの同じ36比較は6一致/30不一致で、cursor/検索register/保存byteの差を保持した。Unicode対照は成功し、原bytepattern guardとString化の未接続を示す実装前基線である。Sourceは/tmp/rust-vim-native-pattern-users-92c3360へ保持し、M3全体の受入とはしない。
+
+- formatterの初回7群は全0だったが、監督のruntime8にshell-option-driver/terminal-app-driver/command-wrap-screenが含まれていなかったため、最終受入は全project debug実行物とrelease Main/Nativeを固定したnative2で同じ7群を取り直した。最終全7群は全0、source1174/runtime41/helper1の前後hash/属性差異0、監督1115327のOS消滅を確認。初回結果/manifestは別に保持し、欠けた実行物の不変を後付けで主張しない。
+- formatter移動の最終source/実41runtime/初回と最終比較・標準ログ/本体一致の証跡をtarget/verification/native-message-extraction-final-92c3360.tar.gz（725820060byte、SHA256 b1b32b2d58b5f6f3b5e9e42c1137c33cd15fd91e8832eb1c6ebcfe60146a925b）へ保存。同cache複製とarchive内41runtimeの元manifest一致を確認。初回runtime8のartifactは予備結果として保持し、最終受入と区別する。

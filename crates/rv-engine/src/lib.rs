@@ -34,6 +34,8 @@ mod message_line;
 mod options;
 pub use filename_characters::{FilenameCharacters, IdentifierCharacters};
 pub use message_line::MessageLine;
+mod native_message;
+pub use native_message::{format_native_error, format_native_message};
 mod shell;
 pub use ex::{
     ExHandler, ExWarningPolicy, FilenameDiagnostic, MessageAcknowledgement, ResolvedFilename,
