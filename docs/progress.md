@@ -2,6 +2,12 @@
 
 ## 現在
 
+数値引用検索の5/6byte残留prompt/物理cursorを修正・関連比較で検証した（基点f379aa9）。最終標準10commandは全0・2342Rust/failed0/ignored0、最終Native監督970384の9群は全成功。新8PTY対は入力途中と確定後、後続入力、元byte保存、終了/端末復元まで一致。source1170/runtime8/helper1の終了時差異0・監督OS消滅を確認。元11群を受入したEngine検索接続はf379aa9へコミット済み。次はExの元byte番地/診断（先行50条件中44不一致）と残るproducer/raw plus。独立全CIは同じ824201/824202が稼働中でRoot最新の受入ではない。M3親/元置換UB10/M4-M5/最新全CI・性能と残62・goal active/PARTIALを維持する。
+
+
+数値引用検索の5/6byte残留prompt/物理cursorを修正中（基点f379aa9）。既存NativeScreenをliteral markerにも使い、non-scalar追記のString投影とcaret先行削除、raw追記後cursor更新を修正。最終標準10commandは全0・2342Rust/failed0/ignored0、最終Native監督970384の新8対・元literal protocol32/Ex error3/wrap30/raw option補完56/検索12の6群が成功。残るNative Normalと検索PTY/incsearchを実行中・全体受入前。元source1170/runtime8/helper1の途中監査差異0、旧binaryは同じ恒久scriptで表示差/入力cursor不一致を検出した。Ex番地は未接続で先行50条件中44不一致、raw plus/元置換UB10/M3親/M4-M5/最新全CI・性能は未達。残62・goal active/PARTIAL。
+
+
 Engine検索の元byte接続を検証した（基点919400c）。最終標準10commandは全0・2341Rust/failed0/ignored0。固定Nativeの検索/番地/強調/preview/Normal/dot/実PTYの元11群は全成功、source1169/runtime8/helper1前後差異0、監督919391はterminal0/OS消滅。追加した数値引用の実PTY5対は検索cursor・編集/保存・終了/端末復元が全一致したが、5/6byte値で残留promptがNative '/^'、Root '/�'となる2表示差を検出し、未解決として保持。Ex番地50条件の先行比較も6一致/44不一致で未接続。全CIは同じ824201/824202で実行中。M3親/元置換UB10/raw plus/他producer/M4-M5/性能/残62・goal active/PARTIALを維持する。
 
 
@@ -8645,3 +8651,20 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - 追加の数値引用入力PTY5対はUnicode/D800/110000の全7fieldが一致。5byte200000/6byte7fffffffはpost/acknowledgedだけ不一致で、最下段がNative '/^'、Root '/�'。cursor、followingの編集/再描画画面、元source、保存byte、終了/端末復元は全一致だが、全5対のassertはexit1として保存した。これを受入成功/既知差異/人待ちにしない。次の診断はcommand_line_echoのappend_textによる元byte表示の投影経路。
 - 全source/実8runtime/先行red/元11群成功と追加PTYの失敗をtarget/verification/engine-search-evidence-919400c.tar.gz（120913674byte、SHA256 a13af54a105d68bbafbb24b81d4869e3142eb5e51d0365da315388d123cfc937）へ保存。同cache複製とarchive内runtime8を元manifestへ照合して一致。Git config/hooks14fileは既存baseline不変。
 - Engine接続の局所検証であり、全物理入力/Ex番地/診断/global/substitute/raw plusやM3親を完了とはしない。元置換UB10/M4-M5/最新全CI・性能と残62・goal active/PARTIALを維持する。
+
+### 数値引用検索の残留promptを修正中（基点f379aa9）
+
+- coding-debugの再現→原因切分けを適用。元5対はUnicode/D800/110000成功、5/6byteのpost/acknowledgedだけ不一致。保存/終了/端末復元の期待は保持し、実行物はold-rust-vimへ固定した。
+- unit先行失敗は200000のcaret欠落を検出。appendのString投影除去だけではconsume_command_line_literalのcaret削除が残り、次のunitでは追加入力時のcursor不一致を検出した。編集を止めてNative入力途中を採取し、5/6byteはcursor1・'/^'、Xを足すとcursor2・'/X'であることを確認。初回観測の誤ったcursor2期待によるtimeoutも保存し、10秒期限は変えていない。
+- literal markerに既存NativeScreenを使い、non-scalar追記を元ByteTextからput_textへ渡し、端末が無視する5/6byteのcaretを保持、raw書換え後のcursorを物理cacheで更新した。最終unit-green4でcommand_line_literal/bytes/wrapが全成功。Nativeの入力途中に合わせた新unitと、元5対を含む8対のscripts/pty-native-search.pyを追加し、元CIへ接続した。
+- 最終標準gates監督949005を実行中。最終Native比較はこれからで、修正の受入は未達。独立全CIは同じ824201/824202がnormal interrupt PTYまで進行。全goal active/PARTIAL・残62を維持する。証跡/tmp/rust-vim-native-echo-f379aa9。
+
+- 数値引用検索の最終標準監督949005は10command全0・2342Rust/failed0/ignored0で終了し、OS消滅を確認。最終Native監督970384の新8PTY対は入力途中/確定・後続入力・画面・元source・保存byte・終了/端末復元が全一致した。旧f379aa9実行物は同じ恒久scriptで元5/6byteの2表示差を再現し、入力途中5byteのcursor期待も10秒以内に満たさず拒否された。失敗raw/画面を保持。元のliteral protocol等を含む9群全体はまだ実行中で未受入。source1170/runtime8/helper1の途中監査差異0。独立全CIのsource1192/runtime39/helper5にも再監査差異0。
+
+
+### 数値引用検索の物理セル修正の関連9群
+
+- 最終標準監督949005は10command全0・2342Rust/failed0/ignored0。最終Native監督970384は新8PTY・既存literal protocol32・原byte Ex error3・wrap30・raw option補完56・検索12・Native Normal14・検索PTY11・incsearchPTYの9群が全0で終了した。source1170/runtime8/helper1の終了前後hash/属性差異0、監督と実行子のOS消滅を確認。
+- 新unitと永久scriptのNative入力途中の期待は実測に基づく。5/6byteではcaretが残りcursor1、Xでcaretを上書きしcursor2。110000ではreplacement表示とcursor2、Xでcursor3。元5対の保存/画面/assertを保持して入力途中3対を追加した。旧binaryを同じ永久scriptへ渡すと元5/6byteの2表示差と、入力途中の5byte cursor不一致でexit1となる。失敗raw/画面/元入力を保持しており、期限は緩めていない。
+- 既存NativeScreenによる物理cursor/cacheを数値引用へ再利用し、文字値や保存byteを表示へ合わせて変えない。Ex検索番地、global/substituteの元byte producer、raw plusのguard、元置換UB10、M3親とM4/M5・最終全CI/性能は未達。残62・goal active/PARTIALを維持する。
+- 全source/実8runtime/旧binary/先行unitと実PTY失敗/最終標準・Native9群/Native入力途中の観測をtarget/verification/native-echo-evidence-f379aa9.tar.gz（149329615byte、SHA256 086151f6fec4cc07ebe8549899ff8e715ad8e322658141b41ec03df8cd3f83ed）へ保存した。同cache複製とarchive内runtime8の元manifest一致を確認。Git config/hooks14fileは既存baseline不変。Ex失敗優先順位のNative6観測（priority.json）も別採取し、未知command/bangより先の検索と、range不可commandで検索しない規則を次段階の計画へ反映した。

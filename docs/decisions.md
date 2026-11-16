@@ -2304,3 +2304,11 @@ Normalと検索dotはNative文字値を読む既存処理を共有する。Norma
 
 
 追加した実端末の数値引用検索では、5/6byte値の残留promptにNativeとの表示差が再現した。検索cursorと編集/保存が一致しても、表示までの完了とはしない。全5対のassertと失敗を保持し、command_line_echoの元byte append経路を次の製品修正対象とする。元11群の成功の適用範囲は変更しない。
+
+## 数値引用したNative文字値の追記と物理cursor
+
+f379aa9の追加実PTYで5/6byteの検索後に残るpromptがNative '/^'、Root '/�'となる差を検出した。Nativeの入力途中も別採取し、110000は '/�'・cursor2、200000/7fffffffは '/^'・cursor1、その後のX入力は前者 '/�X'・cursor3、後者 '/X'・cursor2になることを確認した。5/6byte出力では端末上のcursorが進まなくてもNative側の表示cacheは進むため、論理位置だけから表示を作り直してはいけない。
+
+literal markerのechoを既存NativeScreenで作り、数値引用の追記も元ByteTextからput_textへ渡す。5/6byte値で元caretを先に削除せず、既存NativeScreenの物理cursor/cache規則に任せる。raw追記後のcursorもその規則で更新する。初回のString投影除去だけではcaret削除経路が残り、次の修正では追加入力cursorが古いままになる点をテストで検出したため、入力途中のNative実測を含む新8対で再検証する。保存byte/文字値を端末表示に合わせて変えない。
+
+この修正でExの元byte番地、raw plus、置換や全M3の完了を宣言しない。見直し条件は固定Nativeで入力途中/確定後のcursor、残留セル、後続入力や保存byteの不一致が再現した場合。

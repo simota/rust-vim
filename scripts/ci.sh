@@ -226,6 +226,7 @@ python3 scripts/pty-filename-substitution.py
 python3 scripts/pty-shell-unnamed.py
 python3 scripts/pty-undolist-screen.py
 python3 scripts/pty-search.py
+python3 scripts/pty-native-search.py
 python3 scripts/pty-hlsearch.py
 python3 scripts/pty-incsearch.py
 python3 scripts/pty-expansion-cancel.py

@@ -87,3 +87,51 @@ fn quoted_ctrl_c_is_a_character_while_an_interrupt_event_cancels_the_command() {
     assert!(editor.command_line().is_none());
     assert!(editor.physical_ctrl_c_interrupts());
 }
+
+#[test]
+fn legacy_numeric_characters_keep_the_quote_cell_when_the_terminal_ignores_them() {
+    for (literal, bytes, expected) in [
+        ("U00110000", b"\xf4\x90\x80\x80".as_slice(), "�"),
+        ("U00200000", b"\xf8\x88\x80\x80\x80".as_slice(), "^"),
+        ("U7fffffff", b"\xfd\xbf\xbf\xbf\xbf\xbf".as_slice(), "^"),
+    ] {
+        let mut editor = Editor::default();
+        input(&mut editor, &format!("/\x16{literal}"));
+        assert_eq!(editor.command_line_text().unwrap().to_bytes(), bytes);
+        let echo = editor.command_line_echo().unwrap();
+        assert_eq!(
+            echo.cursor,
+            Some(if literal == "U00110000" { 2 } else { 1 })
+        );
+        assert!(
+            echo.cells
+                .iter()
+                .any(|cell| cell.column == 1 && cell.text == expected),
+            "{literal}"
+        );
+        input(&mut editor, "X");
+        let echo = editor.command_line_echo().unwrap();
+        let column = if literal == "U00110000" { 2 } else { 1 };
+        assert!(
+            echo.cells
+                .iter()
+                .any(|cell| cell.column == column && cell.text == "X")
+        );
+        assert_eq!(
+            echo.cursor,
+            Some(column + 1),
+            "{literal} {:?}",
+            echo.cells
+                .iter()
+                .map(|cell| (cell.column, &cell.text, cell.native_codepoint))
+                .collect::<Vec<_>>()
+        );
+        if column == 1 {
+            assert!(!echo.cells.iter().any(|cell| cell.text == "^"));
+        }
+        assert_eq!(
+            editor.command_line_text().unwrap().to_bytes(),
+            [bytes, b"X"].concat()
+        );
+    }
+}

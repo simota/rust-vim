@@ -102,7 +102,9 @@ impl Editor {
         };
         self.command_line_literal = false;
         self.command_line_literal_number = Default::default();
-        self.remove_command_line_register_echo();
+        if value < 0x200000 || modifiers != 0 {
+            self.remove_command_line_register_echo();
+        }
         self.insert_command_line_literal(value, modifiers);
         if replay {
             if !protocol {

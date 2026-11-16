@@ -508,6 +508,21 @@ impl CommandLineEcho {
         self.put("...", columns);
     }
     fn append_text(&mut self, command: &ByteText, start: usize, silent: bool, columns: u16) {
+        if command
+            .raw_utf8_at(start)
+            .is_some_and(|(value, _)| value > 0x10ffff)
+        {
+            let suffix = command.slice(start..command.len());
+            if silent {
+                self.position =
+                    text_display_position(&suffix, self.position, columns, self.ambiwidth)
+                        % usize::from(columns).max(1);
+            } else {
+                self.put_text(&suffix, columns);
+                self.move_cursor(self.position, columns);
+            }
+            return;
+        }
         let display = command_display_text(command);
         let start = if command.has_raw_bytes() {
             command_display_text(&command.slice(0..start)).len()
@@ -754,6 +769,7 @@ impl Editor {
         if let Some(echo) = self.command_line_echo.as_mut() {
             echo.position = column;
             echo.put_text(&command.slice(start..command.len()), self.cols);
+            echo.move_cursor(echo.position, self.cols);
         }
     }
     pub(super) fn append_command_line_echo(&mut self, start: usize) {
@@ -798,7 +814,7 @@ impl Editor {
             .unwrap_or(displayed.len())
             .min(displayed.len());
         displayed.insert(byte, '^');
-        let mut echo = CommandLineEcho::snapshot_text_with_ambiwidth(
+        let mut echo = CommandLineEcho::native_snapshot(
             self.command_line_prompt(),
             &displayed,
             self.cols,
