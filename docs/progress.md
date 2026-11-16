@@ -2,6 +2,9 @@
 
 ## 現在
 
+Exの元byte番地/宛先/E486はfde883bで関連12群/2351Rust・標準10command成功。続くCtrl-C境界の完了待ちは2d4d6d2で恒久反映し、必須3commandも2351Rust/failed0/ignored0で成功。3commandによるdebug実行物6の再生成を確認したため、不変という誤記を訂正。新runtimeでCtrl-C12/番地74/番地PTY12を再検証して全一致、runtime8の比較前後差異0を確認した。次はこの修正を含む最新commitの独立checkoutで元scripts/ci.sh全体を再実行する。9974638固定fuzzはregex1801秒/2285629回・artifact0/lock不変、同じ1003219/実Ex1037947を継続中。原byte print/global/substitute/plus/元置換UB10/M3親/M4-M5/最新全CI・性能と残62・goal active/PARTIALを維持する。
+
+
 Exの元byte検索番地/宛先/E486診断を検証した（基点9974638）。最終標準gates3は10command全0・2351Rust/failed0/ignored0。最終Native監督1027433の12群は全成功、source1173/runtime8/helper1前後差異0・OS消滅。新74状態と新12PTY、元の番地149・範囲/bang1510・行転送194・保存範囲27・逆順81・番地PTY29/context30・原byte error14/PTY3・plus実行PTY8を維持した。6byte失敗診断のwrap背景セル2差も元byteを変えず修正。次はCIのCtrl-C境界の観測完了待ちを恒久反映し、新しい固定checkoutで全CIを再実行する。旧a6全CIはexit1/監査差異0の失敗としてarchive保持。9974638固定fuzzは同じ1003219/regex1004087を継続中。raw plus/他producer/原byte print/元置換UB10/M3親/M4-M5/全CI・性能と残62・goal active/PARTIALを維持する。
 
 
@@ -8715,5 +8718,9 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 ### Raw interrupt境界の観測完了待ちを恒久反映
 
 - Ex番地の最終12群と2351Rust/10gate成功をfde883bへコミットした。source固定の終了後に、元pty-raw-interrupt-boundary.pyの採取へCtrl-C完了footerのready条件を追加した。入力/cases12/保存/全比較field/終了・端末assert/10秒期限を保持し、assertのAST不変を確認した。
-- 外部probeは現在Root/旧固定a6cfde2で各12全fieldが一致。恒久scriptも現在Rootで12全成功し、製品Rustの変更は不要と切り分けた。必須fmt/clippy/全testの3commandも全0・2351Rust/failed0/ignored0。cratesの全sourceと受入済みruntime8が元byte/属性のまま不変であることを確認。証跡/tmp/rust-vim-boundary-ready-fde883bと、元CI失敗artifactへ保持。
+- 外部probeは現在Root/旧固定a6cfde2で各12全fieldが一致。恒久scriptも現在Rootで12全成功し、製品Rustの変更は不要と切り分けた。必須fmt/clippy/全testの3commandも全0・2351Rust/failed0/ignored0。cratesの622sourceは元byte/属性が不変。必須3commandでdebug実行物6が再生成されていたためruntime8の不変という当初の監査は失敗し、再生成後のruntimeを固定し、元Ctrl-C12/番地74/番地PTY12を取り直して全成功、各比較前後runtime8の差異0を確認した。証跡/tmp/rust-vim-boundary-ready-fde883bと、元CI失敗artifactへ保持。
 - 新しい固定checkoutでの元scripts/ci.sh全体はこれから。旧CIのexit1を取り消さず、M3親/残62・goal active/PARTIALを維持する。
+
+
+- runtime監査の訂正: 必須3command後も実行物が不変だという当初のassertは6つのdebug runtimeで失敗したが、後続shellが継続して2d4d6d2の記録へ誤記が残った。crates配下622fileの不変は成功している。失敗を取り消さず、生成後の8runtimeを新baselineへ固定し、元Ctrl-C12/番地74/番地PTY12を再実行して全成功、以後のhash/mode差異0を確認した。製品Rustの変更はない。
+- 観測修正の実4runtime/Main・screen・ex-driver・Nativeと、新旧probe/再生成後の全結果/必須gate/元assertの証跡をtarget/verification/raw-interrupt-ready-evidence-fde883b.tar.gz（64988759byte、SHA256 9e4d9dab4d3575359ac752ebc53940de7877037377cc24fde2341dcbfbbaa51b）へ保存した。同cache複製とarchive内4runtimeのmanifest一致を確認。旧CI失敗とEx受入のartifactへのhash参照を含み、全CI成功とはしない。
