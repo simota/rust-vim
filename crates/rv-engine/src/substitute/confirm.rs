@@ -16,6 +16,8 @@ pub(crate) struct PendingSubstitute {
     regex: rv_regex::Regex,
     replacement: Replacement,
     options: SubstituteOptions,
+    question: Option<crate::MessageLine>,
+    question_echo: Option<crate::CommandLineEcho>,
     first: usize,
     end: isize,
     next: usize,
@@ -78,11 +80,22 @@ fn slice(snapshot: &Snapshot, range: Range<usize>) -> ByteText {
 impl Editor {
     pub fn startup_substitution_prompt(&self) -> Option<String> {
         self.pending_substitute.as_ref().map(|task| {
-            format!(
-                "replace with {} (y/n/a/q/l/^E/^Y)?",
-                task.replacement.source
-            )
+            task.replacement
+                .startup_question_line()
+                .display()
+                .to_owned()
         })
+    }
+    pub(crate) fn substitute_question(&self) -> Option<&crate::MessageLine> {
+        self.pending_substitute
+            .as_ref()?
+            .question
+            .as_ref()
+            .filter(|question| self.message.as_deref() == Some(question.text()))
+    }
+    pub fn substitution_prompt_echo(&self) -> Option<&crate::CommandLineEcho> {
+        self.substitute_question()?;
+        self.pending_substitute.as_ref()?.question_echo.as_ref()
     }
     pub fn substitution_is_waiting(&self) -> bool {
         self.pending_substitute.is_some()
@@ -121,6 +134,18 @@ impl Editor {
         replacement: Replacement,
         options: SubstituteOptions,
     ) -> Result<(), String> {
+        let question_echo = replacement.source.has_raw_bytes().then(|| {
+            self.completed_command_line_echo()
+                .cloned()
+                .unwrap_or_else(|| {
+                    crate::CommandLineEcho::snapshot_text_with_ambiwidth(
+                        "",
+                        &ByteText::default(),
+                        self.cols,
+                        self.ambiwidth(),
+                    )
+                })
+        });
         let mut task = PendingSubstitute {
             readonly_write: None,
             startup_load: false,
@@ -128,6 +153,8 @@ impl Editor {
             regex,
             replacement,
             options,
+            question: None,
+            question_echo,
             first: lines.start,
             end: lines.end as isize,
             next: lines.start,
@@ -195,6 +222,7 @@ impl Editor {
             key,
             Key::Char('y' | 'n' | 'a' | 'q' | 'l' | '\x03') | Key::Escape
         ) {
+            self.present_substitute_question(&mut task);
             self.pending_substitute = Some(task);
             return Vec::new();
         }
@@ -720,11 +748,25 @@ impl Editor {
         self.windows[self.active_window].cursor = cursor;
         task.highlight = Some(SearchPreviewMatch { range, cursor });
         task.preview = Some(preview);
-        self.message = Some(format!(
-            "replace with {} (y/n/a/q/l/^E/^Y)?",
-            task.replacement.source
-        ));
+        self.present_substitute_question(task);
         Ok(())
+    }
+    fn present_substitute_question(&mut self, task: &mut PendingSubstitute) {
+        let source = crate::native_message::truncate_native_message(
+            &task.replacement.question_source().to_bytes(),
+            usize::from(self.cols.saturating_sub(1)),
+            self.ambiwidth(),
+        );
+        let mut question = crate::native_message::format_native_screen_message(&source.to_bytes());
+        if let Some(echo) = task.question_echo.as_mut() {
+            if task.question.is_some() {
+                echo.clear_message(self.cols);
+            }
+            echo.repaint_message(&source, self.cols);
+            question = crate::MessageLine::new(question.bytes().to_vec(), echo.physical_text());
+        }
+        self.message = Some(question.text().to_owned());
+        task.question = Some(question);
     }
     fn defer_startup_confirmed_row(
         &mut self,
@@ -822,6 +864,9 @@ impl Editor {
         };
         task.scroll = None;
         self.set_viewport(topline, top_screen_row);
+        let mut task = self.pending_substitute.take().expect("pending scroll");
+        self.present_substitute_question(&mut task);
+        self.pending_substitute = Some(task);
         self.drain_input()
     }
     pub(crate) fn cancel_substitute_confirmation(&mut self) {
@@ -835,6 +880,422 @@ impl Editor {
             }
             self.finish_substitute(task, false);
             self.report_text_cursor_message("Interrupted".into());
+        }
+    }
+}
+
+#[cfg(test)]
+mod native_question_tests {
+    use super::*;
+    #[test]
+    fn a_pending_native_question_owns_message_bytes_cells_cursor_and_answer() {
+        let fixture: serde_json::Value = serde_json::from_str(include_str!(
+            "../../tests/fixtures/native_replacement_messages.json"
+        ))
+        .unwrap();
+        check_pending_questions(&fixture, 8);
+    }
+    #[test]
+    fn native_alias_questions_preserve_canonical_bytes_and_run_boundaries() {
+        let fixture: serde_json::Value = serde_json::from_str(include_str!(
+            "../../tests/fixtures/native_replacement_alias_messages.json"
+        ))
+        .unwrap();
+        check_pending_questions(&fixture, 8);
+    }
+    #[test]
+    fn answering_clears_the_previous_question_before_the_next_match() {
+        let fixture: serde_json::Value = serde_json::from_str(include_str!(
+            "../../tests/fixtures/native_repeated_replacement_messages.json"
+        ))
+        .unwrap();
+        let cases = fixture["cases"].as_array().unwrap();
+        assert_eq!(cases.len(), 3);
+        for case in cases {
+            let mut editor = Editor::with_text("x x".into());
+            editor.cols = 80;
+            editor.rows = 24;
+            editor.command_line_echo = Some(crate::CommandLineEcho::snapshot_text_with_ambiwidth(
+                "",
+                &ByteText::from(case["background"].as_str().unwrap()),
+                80,
+                Default::default(),
+            ));
+            let replacement: Vec<u8> = serde_json::from_value(case["replacement"].clone()).unwrap();
+            editor
+                .substitute_bytes(
+                    0..1,
+                    Some(&ByteText::from("x")),
+                    Some(&ByteText::from_bytes(&replacement)),
+                    SubstituteOptions {
+                        confirm: true,
+                        global: true,
+                        ..Default::default()
+                    },
+                )
+                .unwrap();
+            for (index, question) in case["questions"].as_array().unwrap().iter().enumerate() {
+                let echo = editor.substitution_prompt_echo().unwrap();
+                assert_eq!(
+                    echo.physical_text().trim_end(),
+                    question["display"].as_str().unwrap(),
+                    "{} display",
+                    case["name"]
+                );
+                assert_eq!(
+                    echo.cursor,
+                    Some(question["cursor"].as_u64().unwrap() as usize),
+                    "{} cursor",
+                    case["name"]
+                );
+                editor.handle(crate::Event::Key(Key::Char(if index == 0 {
+                    'n'
+                } else {
+                    'y'
+                })));
+            }
+            assert!(!editor.substitution_is_waiting());
+            let expected: Vec<u8> = serde_json::from_value(case["buffer"].clone()).unwrap();
+            assert_eq!(editor.buffer().snapshot().byte_text().to_bytes(), expected);
+        }
+    }
+    #[test]
+    fn native_arabic_questions_shape_neighbors_without_changing_replacement_bytes() {
+        let fixture: serde_json::Value = serde_json::from_str(include_str!(
+            "../../tests/fixtures/native_arabic_replacement_messages.json"
+        ))
+        .unwrap();
+        check_pending_questions(&fixture, 8);
+    }
+    #[test]
+    fn long_native_questions_truncate_the_original_source_before_screen_conversion() {
+        let fixture: serde_json::Value = serde_json::from_str(include_str!(
+            "../../tests/fixtures/native_long_replacement_messages.json"
+        ))
+        .unwrap();
+        check_pending_questions(&fixture, 4);
+    }
+    #[test]
+    fn invalid_answers_clear_and_repaint_the_same_native_question() {
+        let fixture: serde_json::Value = serde_json::from_str(include_str!(
+            "../../tests/fixtures/native_invalid_replacement_answers.json"
+        ))
+        .unwrap();
+        let cases = fixture["cases"].as_array().unwrap();
+        assert_eq!(cases.len(), 3);
+        for case in cases {
+            let mut editor = Editor::with_text("x x".into());
+            editor.cols = 80;
+            editor.rows = 24;
+            editor.command_line_echo = Some(crate::CommandLineEcho::snapshot_text_with_ambiwidth(
+                "",
+                &ByteText::from(case["background"].as_str().unwrap()),
+                80,
+                Default::default(),
+            ));
+            let replacement: Vec<u8> = serde_json::from_value(case["replacement"].clone()).unwrap();
+            editor
+                .substitute_bytes(
+                    0..1,
+                    Some(&ByteText::from("x")),
+                    Some(&ByteText::from_bytes(&replacement)),
+                    SubstituteOptions {
+                        confirm: true,
+                        global: true,
+                        ..Default::default()
+                    },
+                )
+                .unwrap();
+            for (index, question) in case["questions"].as_array().unwrap().iter().enumerate() {
+                let echo = editor.substitution_prompt_echo().unwrap();
+                assert_eq!(
+                    echo.physical_text().trim_end(),
+                    question["display"].as_str().unwrap(),
+                    "{} display",
+                    case["name"]
+                );
+                assert_eq!(
+                    echo.cursor,
+                    Some(question["cursor"].as_u64().unwrap() as usize),
+                    "{} cursor",
+                    case["name"]
+                );
+                editor.handle(crate::Event::Key(Key::Char(['z', 'n', 'y'][index])));
+            }
+            assert!(!editor.substitution_is_waiting());
+            let expected: Vec<u8> = serde_json::from_value(case["buffer"].clone()).unwrap();
+            assert_eq!(editor.buffer().snapshot().byte_text().to_bytes(), expected);
+        }
+    }
+    #[test]
+    fn native_replacement_survives_readonly_row_commit_warning() {
+        let fixture: serde_json::Value = serde_json::from_str(include_str!(
+            "../../tests/fixtures/native_readonly_replacement_messages.json"
+        ))
+        .unwrap();
+        check_readonly_questions(&fixture, 1);
+    }
+    #[test]
+    fn native_question_resumes_after_readonly_prefix_warning() {
+        let fixture: serde_json::Value = serde_json::from_str(include_str!(
+            "../../tests/fixtures/native_readonly_prefix_replacement_messages.json"
+        ))
+        .unwrap();
+        check_readonly_questions(&fixture, 0);
+    }
+    fn check_readonly_questions(fixture: &serde_json::Value, warning_at: usize) {
+        let cases = fixture["cases"].as_array().unwrap();
+        assert_eq!(cases.len(), 3);
+        for case in cases {
+            let mut editor = Editor::with_text("x x".into());
+            editor.cols = 80;
+            editor.rows = 24;
+            editor
+                .set_option("ro", crate::OptionValue::Bool(true))
+                .unwrap();
+            editor.command_line_echo = Some(crate::CommandLineEcho::snapshot_text_with_ambiwidth(
+                "",
+                &ByteText::from(case["background"].as_str().unwrap()),
+                80,
+                Default::default(),
+            ));
+            let replacement: Vec<u8> = serde_json::from_value(case["replacement"].clone()).unwrap();
+            editor
+                .substitute_bytes(
+                    0..1,
+                    Some(&ByteText::from("x")),
+                    Some(&ByteText::from_bytes(&replacement)),
+                    SubstituteOptions {
+                        confirm: true,
+                        global: true,
+                        ..Default::default()
+                    },
+                )
+                .unwrap();
+            for (index, question) in case["questions"].as_array().unwrap().iter().enumerate() {
+                let echo = editor.substitution_prompt_echo().unwrap();
+                assert_eq!(
+                    echo.physical_text().trim_end(),
+                    question["display"].as_str().unwrap(),
+                    "{} display",
+                    case["name"]
+                );
+                assert_eq!(
+                    echo.cursor,
+                    Some(question["cursor"].as_u64().unwrap() as usize),
+                    "{} cursor",
+                    case["name"]
+                );
+                let effects = editor.handle(crate::Event::Key(Key::Char(if index == 0 {
+                    'y'
+                } else {
+                    'n'
+                })));
+                if index == warning_at {
+                    let request = effects
+                        .iter()
+                        .find_map(|effect| match effect {
+                            Effect::WarnReadonly { request } => Some(*request),
+                            _ => None,
+                        })
+                        .expect("completed row suspends before writing");
+                    assert_eq!(editor.buffer().snapshot().byte_text().to_bytes(), b"x x");
+                    assert!(editor.substitution_prompt_echo().is_none());
+                    editor.handle(crate::Event::ReadonlyWarningDone {
+                        request,
+                        interrupted: false,
+                    });
+                } else {
+                    assert!(
+                        !effects
+                            .iter()
+                            .any(|effect| matches!(effect, Effect::WarnReadonly { .. }))
+                    );
+                    if warning_at == 1 {
+                        assert_eq!(editor.buffer().snapshot().byte_text().to_bytes(), b"x x");
+                    }
+                }
+            }
+            assert!(!editor.substitution_is_waiting());
+            let expected: Vec<u8> = serde_json::from_value(case["buffer"].clone()).unwrap();
+            assert_eq!(editor.buffer().snapshot().byte_text().to_bytes(), expected);
+        }
+    }
+    #[test]
+    fn startup_prompts_keep_printf_encoding_separate_from_screen_shaping() {
+        let fixture: serde_json::Value = serde_json::from_str(include_str!(
+            "../../tests/fixtures/native_startup_replacement_messages.json"
+        ))
+        .unwrap();
+        let cases = fixture["cases"].as_array().unwrap();
+        assert_eq!(cases.len(), 3);
+        for case in cases {
+            let mut editor = Editor::with_text("".into());
+            let bytes: Vec<u8> = serde_json::from_value(case["replacement"].clone()).unwrap();
+            editor
+                .substitute_bytes(
+                    0..1,
+                    Some(&ByteText::from("^")),
+                    Some(&ByteText::from_bytes(&bytes)),
+                    SubstituteOptions {
+                        confirm: true,
+                        ..Default::default()
+                    },
+                )
+                .unwrap();
+            let prompt = editor.startup_substitution_prompt().unwrap();
+            assert_eq!(
+                prompt,
+                case["prompt"].as_str().unwrap(),
+                "{} caption",
+                case["name"]
+            );
+            assert_eq!(
+                prompt.len(),
+                case["cursor"].as_u64().unwrap() as usize,
+                "{} byte column",
+                case["name"]
+            );
+            editor.handle(crate::Event::Key(Key::Char('y')));
+            assert!(editor.startup_substitution_prompt().is_none());
+            assert_eq!(editor.buffer().snapshot().byte_text().to_bytes(), bytes);
+        }
+    }
+    #[test]
+    fn native_scroll_completion_refreshes_the_pending_question() {
+        let fixture: serde_json::Value = serde_json::from_str(include_str!(
+            "../../tests/fixtures/native_scroll_replacement_messages.json"
+        ))
+        .unwrap();
+        let cases = fixture["cases"].as_array().unwrap();
+        assert_eq!(cases.len(), 3);
+        for case in cases {
+            let mut editor = Editor::with_text("x x".into());
+            editor.cols = 80;
+            editor.rows = 24;
+            editor.command_line_echo = Some(crate::CommandLineEcho::snapshot_text_with_ambiwidth(
+                "",
+                &ByteText::from(case["background"].as_str().unwrap()),
+                80,
+                Default::default(),
+            ));
+            let bytes: Vec<u8> = serde_json::from_value(case["replacement"].clone()).unwrap();
+            editor
+                .substitute_bytes(
+                    0..1,
+                    Some(&ByteText::from("x")),
+                    Some(&ByteText::from_bytes(&bytes)),
+                    SubstituteOptions {
+                        confirm: true,
+                        global: true,
+                        ..Default::default()
+                    },
+                )
+                .unwrap();
+            for (index, question) in case["questions"].as_array().unwrap().iter().enumerate() {
+                let echo = editor.substitution_prompt_echo().unwrap();
+                assert_eq!(
+                    echo.physical_text().trim_end(),
+                    question["display"].as_str().unwrap(),
+                    "{} display",
+                    case["name"]
+                );
+                assert_eq!(
+                    echo.cursor,
+                    Some(question["cursor"].as_u64().unwrap() as usize),
+                    "{} cursor",
+                    case["name"]
+                );
+                if index < 2 {
+                    let effects =
+                        editor.handle(crate::Event::Key(Key::Char(['\x05', '\x19'][index])));
+                    let request = effects
+                        .iter()
+                        .find_map(|effect| match effect {
+                            Effect::ScrollSubstituteConfirmation { request, .. } => Some(*request),
+                            _ => None,
+                        })
+                        .expect("scroll request");
+                    editor.handle(crate::Event::SubstituteConfirmationScrolled {
+                        request,
+                        topline: 0,
+                        top_screen_row: 0,
+                    });
+                }
+            }
+            editor.handle(crate::Event::Key(Key::Char('n')));
+            editor.handle(crate::Event::Key(Key::Char('y')));
+            assert!(!editor.substitution_is_waiting());
+            let expected: Vec<u8> = serde_json::from_value(case["buffer"].clone()).unwrap();
+            assert_eq!(editor.buffer().snapshot().byte_text().to_bytes(), expected);
+        }
+    }
+    fn check_pending_questions(fixture: &serde_json::Value, expected_count: usize) {
+        let cases = fixture["cases"].as_array().unwrap();
+        assert_eq!(cases.len(), expected_count);
+        for case in cases {
+            let mut editor = Editor::with_text("x y".into());
+            editor.cols = 80;
+            editor.rows = 24;
+            editor.command_line_echo = Some(crate::CommandLineEcho::snapshot_text_with_ambiwidth(
+                "",
+                &ByteText::from(case["background"].as_str().unwrap()),
+                80,
+                Default::default(),
+            ));
+            let replacement: Vec<u8> = serde_json::from_value(case["replacement"].clone()).unwrap();
+            editor
+                .substitute_bytes(
+                    0..1,
+                    Some(&ByteText::from("x")),
+                    Some(&ByteText::from_bytes(&replacement)),
+                    SubstituteOptions {
+                        confirm: true,
+                        ..Default::default()
+                    },
+                )
+                .unwrap();
+            assert!(editor.substitution_is_waiting());
+            let message: Vec<u8> = serde_json::from_value(case["message_bytes"].clone()).unwrap();
+            assert_eq!(
+                editor.message_bytes().unwrap(),
+                message,
+                "{} bytes",
+                case["name"]
+            );
+            if ByteText::from_bytes(&replacement).has_raw_bytes() {
+                let echo = editor.substitution_prompt_echo().unwrap();
+                assert_eq!(
+                    echo.physical_text().trim_end(),
+                    case["display"].as_str().unwrap(),
+                    "{} cells",
+                    case["name"]
+                );
+                assert_eq!(
+                    echo.cursor,
+                    Some(case["cursor"].as_u64().unwrap() as usize),
+                    "{} cursor",
+                    case["name"]
+                );
+            } else {
+                assert!(editor.substitution_prompt_echo().is_none());
+                assert_eq!(
+                    editor.presentation_message().unwrap().trim_end(),
+                    case["display"].as_str().unwrap(),
+                    "{} UTF8 display",
+                    case["name"]
+                );
+            }
+            editor.handle(crate::Event::Key(Key::Char('y')));
+            assert!(!editor.substitution_is_waiting());
+            assert!(editor.substitution_prompt_echo().is_none());
+            let expected: Vec<u8> = serde_json::from_value(case["buffer"].clone()).unwrap();
+            assert_eq!(
+                editor.buffer().snapshot().byte_text().to_bytes(),
+                expected,
+                "{} buffer",
+                case["name"]
+            );
         }
     }
 }

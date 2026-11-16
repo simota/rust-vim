@@ -51,6 +51,9 @@ CASES += [
     ('replacement-ambiguous', 's/^/Ω/c\n'.encode(), b'y', 'Ω\nnext\nlast\nend\n'.encode()),
     ('replacement-ambiguous-double', 'set ambw=double\ns/^/Ω/c\n'.encode(), b'y', 'Ω\nnext\nlast\nend\n'.encode()),
 ]
+for label, replacement in [('lam-alef', 'لا'), ('beh-triple', 'ببب'), ('persian', 'پچژکگی')]:
+    CASES.append(('replacement-arabic-' + label, ('s/^/' + replacement + '/c\n').encode(),
+                  b'y', (replacement + '\nnext\nlast\nend\n').encode()))
 CASES.append(('replacement-wrap', b's/^/' + b'X'*60 + b'/c\n', b'y', b'X'*60 + b'\nnext\nlast\nend\n'))
 for label, prefix, replacement in [
     ('replacement-wrap-wide', '', '界'*30),
@@ -160,6 +163,6 @@ for label, config, answer, expected in CASES:
     observations.append(row)
     OUTPUT.write_text(json.dumps({'vim_version': VERSION, 'clock_sha256': hashlib.sha256(CLOCK.read_bytes()).hexdigest(), 'observations': observations}))
     print(label, row['differences'], flush=True)
-assert len(observations) == 36
+assert len(observations) == 39
 assert not any(row['differences'] for row in observations)
-print('Startup confirmations: 36 complete Native/Main comparisons passed', flush=True)
+print('Startup confirmations: 39 complete Native/Main comparisons passed', flush=True)

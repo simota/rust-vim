@@ -1,0 +1,212 @@
+{
+  "reference_sha256": "d9409827efd0cabea67f21ded8f95a510bdeb00e7096ba646bb5ac99e132d2fe",
+  "observation_sha256": "4491cc3a538eaf8a9ee910fa30d3bffe50368c58cf236e5a4be2c082e7d92f16",
+  "cases": [
+    {
+      "name": "invalid-five",
+      "replacement": [
+        248,
+        136,
+        128,
+        128,
+        128
+      ],
+      "background": ":execute readfile('/tmp/rv-w10-sub-pty-_6ejszz2/other', 'b')[0]",
+      "display": "replace with  (y/n/a/q/l/^E/^Y)?u",
+      "cursor": 33,
+      "message_bytes": [
+        114,
+        101,
+        112,
+        108,
+        97,
+        99,
+        101,
+        32,
+        119,
+        105,
+        116,
+        104,
+        32,
+        248,
+        136,
+        128,
+        128,
+        128,
+        32,
+        40,
+        121,
+        47,
+        110,
+        47,
+        97,
+        47,
+        113,
+        47,
+        108,
+        47,
+        94,
+        69,
+        47,
+        94,
+        89,
+        41,
+        63
+      ],
+      "buffer": [
+        120,
+        32,
+        248,
+        136,
+        128,
+        128,
+        128
+      ],
+      "questions": [
+        {
+          "display": "replace with  (y/n/a/q/l/^E/^Y)?u",
+          "cursor": 33
+        },
+        {
+          "display": "replace with  (y/n/a/q/l/^E/^Y)?",
+          "cursor": 32
+        },
+        {
+          "display": "replace with  (y/n/a/q/l/^E/^Y)?",
+          "cursor": 32
+        }
+      ]
+    },
+    {
+      "name": "invalid-ff",
+      "replacement": [
+        255
+      ],
+      "background": ":execute readfile('/tmp/rv-w10-sub-pty-kr_bdas_/other', 'b')[0]",
+      "display": "replace with <ff> (y/n/a/q/l/^E/^Y)?",
+      "cursor": 36,
+      "message_bytes": [
+        114,
+        101,
+        112,
+        108,
+        97,
+        99,
+        101,
+        32,
+        119,
+        105,
+        116,
+        104,
+        32,
+        60,
+        102,
+        102,
+        62,
+        32,
+        40,
+        121,
+        47,
+        110,
+        47,
+        97,
+        47,
+        113,
+        47,
+        108,
+        47,
+        94,
+        69,
+        47,
+        94,
+        89,
+        41,
+        63
+      ],
+      "buffer": [
+        120,
+        32,
+        195,
+        191
+      ],
+      "questions": [
+        {
+          "display": "replace with <ff> (y/n/a/q/l/^E/^Y)?",
+          "cursor": 36
+        },
+        {
+          "display": "replace with <ff> (y/n/a/q/l/^E/^Y)?",
+          "cursor": 36
+        },
+        {
+          "display": "replace with <ff> (y/n/a/q/l/^E/^Y)?",
+          "cursor": 36
+        }
+      ]
+    },
+    {
+      "name": "invalid-A",
+      "replacement": [
+        193,
+        129
+      ],
+      "background": ":execute readfile('/tmp/rv-w10-sub-pty-fkq07dob/other', 'b')[0]",
+      "display": "replace with A (y/n/a/q/l/^E/^Y)?",
+      "cursor": 33,
+      "message_bytes": [
+        114,
+        101,
+        112,
+        108,
+        97,
+        99,
+        101,
+        32,
+        119,
+        105,
+        116,
+        104,
+        32,
+        65,
+        32,
+        40,
+        121,
+        47,
+        110,
+        47,
+        97,
+        47,
+        113,
+        47,
+        108,
+        47,
+        94,
+        69,
+        47,
+        94,
+        89,
+        41,
+        63
+      ],
+      "buffer": [
+        120,
+        32,
+        65
+      ],
+      "questions": [
+        {
+          "display": "replace with A (y/n/a/q/l/^E/^Y)?",
+          "cursor": 33
+        },
+        {
+          "display": "replace with A (y/n/a/q/l/^E/^Y)?",
+          "cursor": 33
+        },
+        {
+          "display": "replace with A (y/n/a/q/l/^E/^Y)?",
+          "cursor": 33
+        }
+      ]
+    }
+  ]
+}

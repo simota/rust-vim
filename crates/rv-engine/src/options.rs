@@ -661,6 +661,9 @@ impl super::Editor {
         message.display = display;
     }
     pub fn message_bytes(&self) -> Option<&[u8]> {
+        if let Some(question) = self.substitute_question() {
+            return Some(question.bytes());
+        }
         if self.text_cursor_message_visible() {
             return self
                 .text_cursor_message
@@ -670,6 +673,9 @@ impl super::Editor {
         self.message.as_deref().map(str::as_bytes)
     }
     pub fn presentation_message(&self) -> Option<&str> {
+        if let Some(question) = self.substitute_question() {
+            return Some(question.display());
+        }
         if self.text_cursor_message_visible() {
             return self
                 .text_cursor_message

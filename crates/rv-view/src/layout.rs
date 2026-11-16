@@ -343,7 +343,11 @@ fn draw_line_from(
             } else {
                 cells.head
             };
-            let target = native_col + offset;
+            let target = if cells.width == 0 {
+                native_col.saturating_sub(1)
+            } else {
+                native_col + offset
+            };
             painter.cursor(
                 (target % usize::from(painter.cols)) as u16,
                 native_origin + target / usize::from(painter.cols),
@@ -352,6 +356,9 @@ fn draw_line_from(
             if stop_at_cursor {
                 return;
             }
+        }
+        if cells.width == 0 {
+            continue;
         }
         native_col +=
             if cells.width > usize::from(painter.cols) && !expansion(text, byte, &grapheme) {
@@ -462,6 +469,11 @@ fn expansion(line: Line<'_>, byte: usize, grapheme: &str) -> bool {
 }
 
 fn display<'a>(line: Line<'_>, byte: usize, grapheme: Cow<'a, str>) -> Cow<'a, str> {
+    let display = plain_display(line, byte, grapheme);
+    rv_engine::arabic_display(line, byte, &display).map_or(display, Cow::Owned)
+}
+
+fn plain_display<'a>(line: Line<'_>, byte: usize, grapheme: Cow<'a, str>) -> Cow<'a, str> {
     if let Some((value, _)) = line.raw_utf8_at(byte) {
         return if value < 32 || (127..=159).contains(&value) {
             Cow::Owned(format!("<{value:02x}>"))

@@ -20,94 +20,124 @@ pub struct SubstituteOptions {
 
 #[derive(Clone)]
 pub(super) struct PreviousSubstitute {
-    replacement: String,
+    replacement: ByteText,
     options: SubstituteOptions,
 }
 
 #[derive(Clone, Debug)]
 enum ReplacementPart {
-    Literal(String),
+    Literal(ByteText),
+    Quoted(ByteText),
     Capture(usize),
     Case(char),
 }
 struct Replacement {
-    source: String,
+    source: ByteText,
     parts: Vec<ReplacementPart>,
 }
 impl Replacement {
-    fn compile(source: &str, previous: Option<&str>) -> Result<Self, String> {
-        Self::compile_mode(source, previous, false)
+    fn compile(source: &ByteText, previous: Option<&ByteText>) -> Result<Self, String> {
+        Self::compile_text_mode(source, previous, false)
     }
     fn compile_mode(
         source: &str,
         previous: Option<&str>,
         string_mode: bool,
     ) -> Result<Self, String> {
-        if source.starts_with(r"\=") {
+        let previous = previous.map(ByteText::from);
+        Self::compile_text_mode(&source.into(), previous.as_ref(), string_mode)
+    }
+    fn compile_text_mode(
+        source: &ByteText,
+        previous: Option<&ByteText>,
+        string_mode: bool,
+    ) -> Result<Self, String> {
+        if source.as_str().starts_with(r"\=") {
             return Err("式置換（\\=）は未対応です".into());
         }
-        let mut expanded = String::new();
-        let mut chars = source.chars();
-        while let Some(c) = chars.next() {
-            if c == '~' && !string_mode {
-                expanded.push_str(previous.unwrap_or(""));
-            } else {
-                expanded.push(c);
-                if c == '\\'
-                    && let Some(next) = chars.next()
-                {
-                    expanded.push(next);
+        let mut expanded = ByteText::default();
+        let mut at = 0;
+        while at < source.len() {
+            let end = replacement_unit_end(source, at);
+            let c = source.as_str()[at..].chars().next().unwrap();
+            if c == '~' && !string_mode && source.raw_byte_at(at).is_none() {
+                if let Some(previous) = previous {
+                    expanded.push_text(previous);
                 }
+            } else {
+                expanded.push_text(&source.slice(at..end));
+            }
+            at = end;
+            if c == '\\' && at < source.len() {
+                let end = replacement_unit_end(source, at);
+                expanded.push_text(&source.slice(at..end));
+                at = end;
             }
         }
-        if expanded.starts_with(r"\=") {
+        if expanded.as_str().starts_with(r"\=") {
             return Err("式置換（\\=）は未対応です".into());
         }
         let mut parts = Vec::new();
-        let mut literal = String::new();
-        let mut chars = expanded.chars();
-        while let Some(c) = chars.next() {
+        let mut literal = ByteText::default();
+        let mut at = 0;
+        while at < expanded.len() {
+            let end = replacement_unit_end(&expanded, at);
+            let c = expanded.as_str()[at..].chars().next().unwrap();
             let capture = if c == '&' {
                 Some(0)
-            } else if c == '\\' {
-                match chars.next() {
-                    Some(c @ '0'..='9') => Some(c as usize - '0' as usize),
-                    Some('r') => {
+            } else if c == '\\' && end < expanded.len() {
+                at = end;
+                let end = replacement_unit_end(&expanded, at);
+                let c = expanded.as_str()[at..].chars().next().unwrap();
+                let capture = match c {
+                    '0'..='9' => Some(c as usize - '0' as usize),
+                    'r' => {
                         literal.push(if string_mode { '\r' } else { '\n' });
                         None
                     }
-                    Some('n') => {
+                    'n' => {
                         literal.push(if string_mode { '\n' } else { '\0' });
                         None
                     }
-                    Some('t') => {
+                    't' => {
                         literal.push('\t');
                         None
                     }
-                    Some('b') => {
+                    'b' => {
                         literal.push('\x08');
                         None
                     }
-                    Some(control @ ('u' | 'U' | 'l' | 'L' | 'e' | 'E')) => {
+                    control @ ('u' | 'U' | 'l' | 'L' | 'e' | 'E') => {
                         if !literal.is_empty() {
                             parts.push(ReplacementPart::Literal(std::mem::take(&mut literal)));
                         }
                         parts.push(ReplacementPart::Case(control));
                         None
                     }
-                    Some(c) => {
-                        // Native quotes the first UTF-8 byte, then skips the scalar.
-                        let mut encoded = [0; 4];
-                        literal.push(char::from(c.encode_utf8(&mut encoded).as_bytes()[0]));
-                        None
+                    _ => {
+                        if !literal.is_empty() {
+                            parts.push(ReplacementPart::Literal(std::mem::take(&mut literal)));
+                        }
+                        let end = native_string_step(&expanded, at).expect("replacement unit");
+                        parts.push(ReplacementPart::Quoted(expanded.slice(at..end)));
+                        at = end;
+                        continue;
                     }
-                    None => {
-                        literal.push('\\');
-                        None
+                };
+                at = end;
+                if let Some(group) = capture {
+                    if !literal.is_empty() {
+                        parts.push(ReplacementPart::Literal(std::mem::take(&mut literal)));
                     }
+                    parts.push(ReplacementPart::Capture(group));
                 }
+                continue;
             } else {
-                literal.push(if c == '\r' && !string_mode { '\n' } else { c });
+                if c == '\r' && !string_mode {
+                    literal.push('\n');
+                } else {
+                    literal.push_text(&expanded.slice(at..end));
+                }
                 None
             };
             if let Some(group) = capture {
@@ -116,6 +146,7 @@ impl Replacement {
                 }
                 parts.push(ReplacementPart::Capture(group));
             }
+            at = end;
         }
         if !literal.is_empty() {
             parts.push(ReplacementPart::Literal(literal));
@@ -125,14 +156,24 @@ impl Replacement {
             parts,
         })
     }
+    fn question_source(&self) -> ByteText {
+        let mut bytes = b"replace with ".to_vec();
+        bytes.extend(self.source.to_bytes());
+        bytes.extend_from_slice(b" (y/n/a/q/l/^E/^Y)?");
+        ByteText::from_bytes(&bytes)
+    }
+    fn startup_question_line(&self) -> crate::MessageLine {
+        crate::format_native_message(&self.question_source().to_bytes(), false)
+    }
     fn render_string(&self, found: &rv_regex::Match, snapshot: &rv_core::Snapshot) -> ByteText {
         let mut output = ByteText::from("");
         let mut state = case::State::default();
         for part in &self.parts {
             match part {
                 ReplacementPart::Case(control) => state.control(*control),
-                ReplacementPart::Literal(text) => {
-                    state.append_string(&mut output, &text.as_str().into(), false)
+                ReplacementPart::Literal(text) => state.append_string(&mut output, text, false),
+                ReplacementPart::Quoted(text) => {
+                    state.append_quoted(&mut output, text, true);
                 }
                 ReplacementPart::Capture(group) => {
                     if let Some(text) = found.capture(snapshot, *group) {
@@ -157,8 +198,9 @@ impl Replacement {
         for part in &self.parts {
             match part {
                 ReplacementPart::Case(control) => state.control(*control),
-                ReplacementPart::Literal(text) => {
-                    state.append(&mut output, &text.as_str().into(), false)
+                ReplacementPart::Literal(text) => state.append(&mut output, text, false),
+                ReplacementPart::Quoted(text) => {
+                    state.append_quoted(&mut output, text, false);
                 }
                 ReplacementPart::Capture(group) => {
                     let text = if final_newline {
@@ -174,6 +216,13 @@ impl Replacement {
         }
         case::finish(output)
     }
+}
+
+fn replacement_unit_end(text: &ByteText, at: usize) -> usize {
+    at + text.raw_utf8_at(at).map_or_else(
+        || text.as_str()[at..].chars().next().unwrap().len_utf8(),
+        |(_, length)| length,
+    )
 }
 
 // Match endpoints may bisect UTF-8 under Native's literal fast path.
@@ -451,14 +500,22 @@ impl Editor {
     pub fn prepare_substitute(
         &mut self,
         replacement: Option<&str>,
+        options: SubstituteOptions,
+    ) -> Result<(), String> {
+        let replacement = replacement.map(ByteText::from);
+        self.prepare_substitute_text(replacement.as_ref(), options)
+    }
+    pub fn prepare_substitute_text(
+        &mut self,
+        replacement: Option<&ByteText>,
         mut options: SubstituteOptions,
     ) -> Result<(), String> {
         if let Some(source) = replacement {
             if let Some(previous) = &mut self.previous_substitute {
-                previous.replacement = source.into();
+                previous.replacement = source.clone();
             } else {
                 self.previous_substitute = Some(PreviousSubstitute {
-                    replacement: source.into(),
+                    replacement: source.clone(),
                     options: SubstituteOptions::default(),
                 });
             }
@@ -508,10 +565,10 @@ impl Editor {
     fn compile_substitution(
         &mut self,
         pattern: Option<&ByteText>,
-        replacement: Option<&str>,
+        replacement: Option<&ByteText>,
         options: &SubstituteOptions,
     ) -> Result<(rv_regex::Regex, Replacement), String> {
-        self.prepare_substitute(replacement, options.clone())?;
+        self.prepare_substitute_text(replacement, options.clone())?;
         let new_pattern = pattern.is_some_and(|pattern| !pattern.is_empty());
         let pattern = match pattern {
             None if options.use_last_pattern => self.search_pattern.as_ref(),
@@ -542,7 +599,7 @@ impl Editor {
             },
         )
         .map_err(|e| e.to_string())?;
-        let replacement = Replacement::compile(&source, self.previous_replacement.as_deref())?;
+        let replacement = Replacement::compile(&source, self.previous_replacement.as_ref())?;
         self.previous_replacement = Some(replacement.source.clone());
         Ok((regex, replacement))
     }
@@ -561,6 +618,15 @@ impl Editor {
         &mut self,
         pattern: Option<&ByteText>,
         replacement: Option<&str>,
+        options: SubstituteOptions,
+    ) -> Result<(), String> {
+        let replacement = replacement.map(ByteText::from);
+        self.substitute_without_lines_bytes(pattern, replacement.as_ref(), options)
+    }
+    pub fn substitute_without_lines_bytes(
+        &mut self,
+        pattern: Option<&ByteText>,
+        replacement: Option<&ByteText>,
         options: SubstituteOptions,
     ) -> Result<(), String> {
         self.compile_substitution(pattern, replacement, &options)?;
@@ -588,6 +654,16 @@ impl Editor {
         lines: std::ops::Range<usize>,
         pattern: Option<&ByteText>,
         replacement: Option<&str>,
+        options: SubstituteOptions,
+    ) -> Result<(), String> {
+        let replacement = replacement.map(ByteText::from);
+        self.substitute_bytes(lines, pattern, replacement.as_ref(), options)
+    }
+    pub fn substitute_bytes(
+        &mut self,
+        lines: std::ops::Range<usize>,
+        pattern: Option<&ByteText>,
+        replacement: Option<&ByteText>,
         options: SubstituteOptions,
     ) -> Result<(), String> {
         if lines.start > lines.end

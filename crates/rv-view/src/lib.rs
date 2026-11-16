@@ -35,6 +35,12 @@ impl Cell {
             style: Style::Normal,
         }
     }
+    pub fn terminal_cursor_is_uncertain(&self) -> bool {
+        let code = self
+            .native_codepoint
+            .unwrap_or_else(|| self.text.chars().next().map_or(32, u32::from));
+        rv_engine::native_cursor_uncertain(code)
+    }
     /// 端末へ送るNative UTF8。非スカラーの先頭値も置換せず保持する。
     pub fn terminal_bytes(&self) -> Vec<u8> {
         let Some(mut value) = self.native_codepoint else {
@@ -545,6 +551,10 @@ fn render_status(editor: &Editor, frame: &mut Frame) {
     });
     if let Some(echo) = editor.command_line_echo().or(command_echo.as_ref()) {
         render_command_line_echo(echo, frame, editor.command_line_display_rows());
+        return;
+    }
+    if let Some(echo) = editor.substitution_prompt_echo() {
+        render_command_line_echo(echo, frame, echo.rows(cols));
         return;
     }
     let status = editor.presentation_message().map(|message| {

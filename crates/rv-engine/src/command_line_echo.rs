@@ -15,6 +15,7 @@ pub struct CommandLineEchoCell {
 struct NativeCell {
     display: CommandLineEchoCell,
     special: bool,
+    message: bool,
 }
 impl NativeCell {
     fn blank(&self) -> bool {
@@ -22,10 +23,12 @@ impl NativeCell {
             && self.display.width == 1
             && self.display.native_codepoint.is_none()
             && !self.special
+            && !self.message
     }
 }
-#[derive(Default)]
+#[derive(Default, Clone)]
 struct NativeScreen {
+    message: bool,
     logical: std::collections::BTreeMap<usize, NativeCell>,
     cached_cursor: Option<(usize, usize)>,
     physical_cursor: usize,
@@ -119,6 +122,7 @@ impl NativeScreen {
                         width: 0,
                     },
                     special: cell.special,
+                    message: cell.message,
                 },
             );
         }
@@ -151,6 +155,7 @@ impl NativeScreen {
                             width: 1,
                         },
                         special: false,
+                        message: false,
                     },
                     columns,
                 );
@@ -174,7 +179,7 @@ impl NativeScreen {
     }
 }
 /// 入力本文とは別の表示済みセル。silent中の編集では古い表示が残る。
-#[derive(Default)]
+#[derive(Default, Clone)]
 pub struct CommandLineEcho {
     pub cells: Vec<CommandLineEchoCell>,
     pub cursor: Option<usize>,
@@ -310,17 +315,41 @@ fn display_position(
     position
 }
 impl CommandLineEcho {
-    pub fn message_display(
+    pub fn message_echo(
         text: &ByteText,
         background: &str,
         columns: u16,
         ambiwidth: crate::Ambiwidth,
-    ) -> String {
+    ) -> Self {
         let mut echo = Self::native_snapshot("", &background.into(), columns, ambiwidth);
-        echo.repaint("", text, columns);
+        echo.repaint_message(text, columns);
+        echo
+    }
+    pub fn repaint_message(&mut self, text: &ByteText, columns: u16) {
+        if self.native.is_none() {
+            *self =
+                Self::native_snapshot("", &self.physical_text().into(), columns, self.ambiwidth);
+        }
+        self.native.as_mut().expect("native message").message = true;
+        self.position = 0;
+        self.put_text(
+            &crate::native_message::native_screen_text(&text.to_bytes()),
+            columns,
+        );
+        self.move_cursor(self.position, columns);
+    }
+    pub(crate) fn clear_message(&mut self, columns: u16) {
+        if let Some(native) = self.native.as_mut() {
+            native.clear_from(&mut self.cells, 0, columns);
+        } else {
+            self.cells.clear();
+        }
+        self.position = 0;
+    }
+    pub fn physical_text(&self) -> String {
         let mut output = String::new();
         let mut column = 0;
-        for cell in echo.cells {
+        for cell in &self.cells {
             if cell.width == 0 {
                 continue;
             }
@@ -330,6 +359,16 @@ impl CommandLineEcho {
         }
         output
     }
+    pub fn message_display(
+        text: &ByteText,
+        background: &str,
+        columns: u16,
+        ambiwidth: crate::Ambiwidth,
+    ) -> String {
+        let mut echo = Self::native_snapshot("", &background.into(), columns, ambiwidth);
+        echo.repaint("", text, columns);
+        echo.physical_text()
+    }
     fn place(&mut self, cell: CommandLineEchoCell, special: bool, columns: u16) {
         if let Some(native) = self.native.as_mut() {
             native.paint(
@@ -337,6 +376,7 @@ impl CommandLineEcho {
                 NativeCell {
                     display: cell,
                     special,
+                    message: native.message,
                 },
                 columns,
             );

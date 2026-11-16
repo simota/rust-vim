@@ -62,9 +62,13 @@ pub(super) fn execute(
     }
     if source.has_raw_bytes() {
         let mut other_arguments = crate::text_part(source, input);
-        if let Some(pattern) = pattern.filter(|pattern| !pattern.is_empty()) {
-            let at = pattern.as_ptr() as usize - input.as_ptr() as usize;
-            other_arguments.replace_range(at..at + pattern.len(), &rv_engine::ByteText::default());
+        for field in [replacement, pattern]
+            .into_iter()
+            .flatten()
+            .filter(|field| !field.is_empty())
+        {
+            let at = field.as_ptr() as usize - input.as_ptr() as usize;
+            other_arguments.replace_range(at..at + field.len(), &rv_engine::ByteText::default());
         }
         if other_arguments.has_raw_bytes() {
             return Err("置換引数の原バイト処理は未対応です".into());
@@ -112,7 +116,8 @@ pub(super) fn execute(
     if options.count_only {
         options.confirm = false;
     }
-    editor.prepare_substitute(replacement, options.clone())?;
+    let replacement = replacement.map(|replacement| crate::text_part(source, replacement));
+    editor.prepare_substitute_text(replacement.as_ref(), options.clone())?;
     rest = rest.trim_start_matches([' ', '\t']);
     let count_len = rest.bytes().take_while(u8::is_ascii_digit).count();
     let mut lines = Some(range.first.max(1) - 1..range.last.max(1));
@@ -132,20 +137,24 @@ pub(super) fn execute(
         rest = rest[count_len..].trim_start_matches([' ', '\t']);
     }
     if !rest.is_empty() {
-        return Err(report_error(
-            editor,
-            format!("E488: Trailing characters: {rest}"),
-        ));
+        let start = rest.as_ptr() as usize - source.as_str().as_ptr() as usize;
+        let mut bytes = b"E488: Trailing characters: ".to_vec();
+        bytes.extend(source.slice(start..source.len()).to_bytes());
+        let display = rv_engine::format_native_message(&bytes, false);
+        let line = rv_engine::MessageLine::new(bytes, display.display().to_owned());
+        let message = line.text().to_owned();
+        editor.report_text_cursor_message_lines(vec![line]);
+        return Err(message);
     }
     let pattern = pattern.map(|pattern| crate::text_part(source, pattern));
     match lines {
         Some(lines) => editor
-            .substitute_text(lines, pattern.as_ref(), None, options)
+            .substitute_bytes(lines, pattern.as_ref(), None, options)
             .inspect_err(|message| {
                 crate::address::report_error(editor, message);
             }),
         None => editor
-            .substitute_without_lines_text(pattern.as_ref(), None, options)
+            .substitute_without_lines_bytes(pattern.as_ref(), None, options)
             .inspect_err(|message| {
                 crate::address::report_error(editor, message);
                 if command.terminator == Some('|') {

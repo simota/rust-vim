@@ -39,3 +39,31 @@
 Quoted(ByteText)を追加した2版目は元150と追加escape/結合30の180条件すべての出力byteが一致した。入力252行を生成中に読む誤ったprobe実行は100行分の部分結果とJSON読取失敗として別保存し、完了済みデータの全hash/252行数を確認後に180を再実行した。これはliteral変換方式のprobeであり、Engine/Ex/cursor/history/確認/実保存の受入ではない。Rootのsource/targetを変更せず、既存Core/tableを読み、実行物は/tmpへ出力した。
 
 programmaticの確認8は全保存/TTYを採取済み。register入力は最初の7でFF→Unicodeÿ、5/6byteの質問cursor等の差を確認し、8番目のoverlong 0では予測が外れた。追加観測でregister経由は行内NULを挿入し、raw source C080の置換出力なしとは異なることを確認。入力による変換をraw rendererで補正せず、元sourceが何かをfixtureごとに保持する。設定ファイルのUTF8制限はdesign.mdの規定であり、これを迂回してrawを渡す方法は作らない。
+
+
+## 確認表示の追加診断（改訂3）
+
+Engine本文252は成功したが、確認の先行testはoverlong Aのlogical byteがC181のままでNativeの41と異なった。画面へ出す時点ではcanonical再符号化が必要で、これは置換本文の元slice保持とは別のconsumerである。Native質問alias8ではlam＋raw alefはFEFBへ整形される。元byteを保持する所有は変えず、質問を作る時だけNative unitを走査し、画面用canonical値とArabic presentation formへ変換する。
+
+```text
+元replacement ─┬─本文renderer → 元引用group/結合slice保持
+               └─全caption → 画面unit＋結合列 → Arabic形/UTF8再符号化
+                                  ↓                      ↓
+                       invalid byteのrun境界保持    logical message bytes
+                                  ↓
+                        属性を含むNativeScreen cache → physical cells/cursor
+回答 → gotocmdline相当の質問消去 → 次候補 → 次の質問
+```
+
+Vim v8.2.3995のex_cmds.c:4302はprefix/source/suffixを一つのsmsg_attrで出す。別々の呼出とする仮説は棄却し、full captionを維持する。message.cの翻訳によるrun境界とscreen.cのglyph/属性cacheは保持する。常に描くStream案は撤回し、message属性をcellに含める。既存E486のmessage_displayは元cached動作へ戻す。質問の回答後はVimのgotocmdline(TRUE)に対応して消去し、同じ5byte質問でも初回cursor33/残留uと2回目cursor32/残留なしを区別する。
+
+参照（公開上流のreadのみ）: https://github.com/vim/vim/blob/v8.2.3995/src/ex_cmds.c 、同じtagのmessage.c / screen.c / mbyte.c / arabic.c。Unicode presentation formの数値表はUnicodeDataの分解値から生成し、Vimの対象文字集合とjoin条件へ限定する。新依存は増やさない。
+
+予測: question-alias-red.logのlam/alef byte差を画面専用整形で解消し、追加8質問と既存8質問のbytes/cells/cursor/回答後本文が通る。repeat-questionのNative3条件は、質問を消さない現状ではfiveの2回目cells/cursorに差を生じ、回答時消去で全一致する。長い質問/readonly/起動時/実Mainの比較、Ex guard解除は依然UNVERIFIED。
+
+
+### 本文consumerのArabic投影（followup）
+
+基準Vimの本文9と起動3により、質問だけでなく本文の表示にもArabic字形選択が必要と判明した。保存/検索のByteTextは保持し、元Lineのnative_character/native_previous_byte/native_next_byteから前後を読むarabic_displayを既存shape表へ接続する。TextMetricsとViewが同じ投影を使い、隣接するlam/alefだけを1セルへまとめる。markが間にある場合は別形、ligature後のmarkはNativeと同じ消費とする。0セルalefのcursorは先行ligatureセルへ投影する。一般messageのcontrol翻訳/canonical化全体を本文へ流用しない。
+
+検証: Native9本文goldenと別採取9末尾cursor、実Main起動Arabic3/numeric6の全画面・保存・TTYが成功。恒久PTY22/起動39と全標準gateは追加後の実行待ち。初期runtime3の未整形本文と全ソース/実行物はthird-runtimeに保存済み。

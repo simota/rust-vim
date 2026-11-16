@@ -61,6 +61,41 @@ impl State {
     ) {
         self.append_mode(output, text, capture, true);
     }
+    pub(super) fn append_quoted(
+        &mut self,
+        output: &mut rv_core::ByteText,
+        text: &rv_core::ByteText,
+        string_mode: bool,
+    ) {
+        let end = super::replacement_unit_end(text, 0);
+        let head = char::from(text.to_bytes()[0]).to_string().into();
+        self.append_literal(output, &head, string_mode);
+        output.push_text(&text.slice(end..text.len()));
+    }
+    fn append_literal(
+        &mut self,
+        output: &mut rv_core::ByteText,
+        text: &rv_core::ByteText,
+        string_mode: bool,
+    ) {
+        let mut at = 0;
+        while at < text.len() {
+            let end = super::native_string_step(text, at).expect("literal unit");
+            let first_end = super::replacement_unit_end(text, at);
+            let mode = self.one.take().or(self.all);
+            if let Some((value, _)) = text.raw_utf8_at(at) {
+                let converted = char::from_u32(value)
+                    .map_or(value, |c| mode.map_or(c, |mode| mode.convert(c)) as u32);
+                append_native(output, converted);
+            } else {
+                let c = text.as_str()[at..].chars().next().unwrap();
+                let c = mode.map_or(c, |mode| mode.convert(c));
+                write(output, &c.to_string().into(), string_mode);
+            }
+            output.push_text(&text.slice(first_end..end));
+            at = end;
+        }
+    }
     fn append_mode(
         &mut self,
         output: &mut rv_core::ByteText,
@@ -68,6 +103,10 @@ impl State {
         capture: bool,
         string_mode: bool,
     ) {
+        if !capture {
+            self.append_literal(output, text, string_mode);
+            return;
+        }
         let mut previous = false;
         let mut characters = text.as_str().char_indices().peekable();
         while let Some((at, c)) = characters.next() {

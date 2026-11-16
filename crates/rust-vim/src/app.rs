@@ -817,7 +817,14 @@ pub fn run(
         loop {
             let continuation = event == Event::ContinueInput;
             editor.set_time(crate::unix_time());
+            let redraw = editor.screen_redraw_generation();
+            let geometry = editor.screen_geometry_generation();
             let effects = startup.handle(&mut editor, event);
+            if editor.screen_redraw_generation() != redraw
+                && editor.screen_geometry_generation() == geometry
+            {
+                previous = None;
+            }
             renderer.prepare_interactive(&mut editor);
             for effect in effects {
                 if matches!(

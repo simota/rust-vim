@@ -1,0 +1,7852 @@
+{
+  "reference_sha256": "d9409827efd0cabea67f21ded8f95a510bdeb00e7096ba646bb5ac99e132d2fe",
+  "source_sha256": "acfda7d489bd94bf01d25893f812e29fa0e533233860271542a263747ddcd022",
+  "scope": "Native substitute commands on x y; final physical LF removed to compare internal buffer; actual cursor and search register bytes retained",
+  "cases": [
+    {
+      "name": "ff",
+      "mode": "literal",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        255
+      ],
+      "expected": [
+        195,
+        191,
+        32,
+        121
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        120
+      ]
+    },
+    {
+      "name": "ff",
+      "mode": "quoted",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        92,
+        255
+      ],
+      "expected": [
+        195,
+        191,
+        32,
+        121
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        120
+      ]
+    },
+    {
+      "name": "ff",
+      "mode": "upper-one",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        92,
+        117,
+        255
+      ],
+      "expected": [
+        197,
+        184,
+        32,
+        121
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        120
+      ]
+    },
+    {
+      "name": "ff",
+      "mode": "upper-all",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        92,
+        85,
+        255
+      ],
+      "expected": [
+        197,
+        184,
+        32,
+        121
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        120
+      ]
+    },
+    {
+      "name": "ff",
+      "mode": "split",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        255,
+        92,
+        114,
+        89
+      ],
+      "expected": [
+        195,
+        191,
+        10,
+        89,
+        32,
+        121
+      ],
+      "cursor": [
+        2,
+        1
+      ],
+      "register": [
+        120
+      ]
+    },
+    {
+      "name": "ff",
+      "mode": "history",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        255
+      ],
+      "expected": [
+        195,
+        191,
+        32,
+        195,
+        191
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        121
+      ]
+    },
+    {
+      "name": "ff",
+      "mode": "capture",
+      "pattern": [
+        92,
+        40,
+        46,
+        92,
+        41
+      ],
+      "replacement": [
+        255,
+        92,
+        49
+      ],
+      "expected": [
+        195,
+        191,
+        120,
+        195,
+        191,
+        32,
+        195,
+        191,
+        121
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        92,
+        40,
+        46,
+        92,
+        41
+      ]
+    },
+    {
+      "name": "unicode",
+      "mode": "literal",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        195,
+        191
+      ],
+      "expected": [
+        195,
+        191,
+        32,
+        121
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        120
+      ]
+    },
+    {
+      "name": "unicode",
+      "mode": "quoted",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        92,
+        195,
+        191
+      ],
+      "expected": [
+        195,
+        131,
+        32,
+        121
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        120
+      ]
+    },
+    {
+      "name": "unicode",
+      "mode": "upper-one",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        92,
+        117,
+        195,
+        191
+      ],
+      "expected": [
+        197,
+        184,
+        32,
+        121
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        120
+      ]
+    },
+    {
+      "name": "unicode",
+      "mode": "upper-all",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        92,
+        85,
+        195,
+        191
+      ],
+      "expected": [
+        197,
+        184,
+        32,
+        121
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        120
+      ]
+    },
+    {
+      "name": "unicode",
+      "mode": "split",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        195,
+        191,
+        92,
+        114,
+        89
+      ],
+      "expected": [
+        195,
+        191,
+        10,
+        89,
+        32,
+        121
+      ],
+      "cursor": [
+        2,
+        1
+      ],
+      "register": [
+        120
+      ]
+    },
+    {
+      "name": "unicode",
+      "mode": "history",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        195,
+        191
+      ],
+      "expected": [
+        195,
+        191,
+        32,
+        195,
+        191
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        121
+      ]
+    },
+    {
+      "name": "unicode",
+      "mode": "capture",
+      "pattern": [
+        92,
+        40,
+        46,
+        92,
+        41
+      ],
+      "replacement": [
+        195,
+        191,
+        92,
+        49
+      ],
+      "expected": [
+        195,
+        191,
+        120,
+        195,
+        191,
+        32,
+        195,
+        191,
+        121
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        92,
+        40,
+        46,
+        92,
+        41
+      ]
+    },
+    {
+      "name": "surrogate",
+      "mode": "literal",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        237,
+        160,
+        128
+      ],
+      "expected": [
+        237,
+        160,
+        128,
+        32,
+        121
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        120
+      ]
+    },
+    {
+      "name": "surrogate",
+      "mode": "quoted",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        92,
+        237,
+        160,
+        128
+      ],
+      "expected": [
+        195,
+        173,
+        32,
+        121
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        120
+      ]
+    },
+    {
+      "name": "surrogate",
+      "mode": "upper-one",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        92,
+        117,
+        237,
+        160,
+        128
+      ],
+      "expected": [
+        237,
+        160,
+        128,
+        32,
+        121
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        120
+      ]
+    },
+    {
+      "name": "surrogate",
+      "mode": "upper-all",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        92,
+        85,
+        237,
+        160,
+        128
+      ],
+      "expected": [
+        237,
+        160,
+        128,
+        32,
+        121
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        120
+      ]
+    },
+    {
+      "name": "surrogate",
+      "mode": "split",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        237,
+        160,
+        128,
+        92,
+        114,
+        89
+      ],
+      "expected": [
+        237,
+        160,
+        128,
+        10,
+        89,
+        32,
+        121
+      ],
+      "cursor": [
+        2,
+        1
+      ],
+      "register": [
+        120
+      ]
+    },
+    {
+      "name": "surrogate",
+      "mode": "history",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        237,
+        160,
+        128
+      ],
+      "expected": [
+        237,
+        160,
+        128,
+        32,
+        237,
+        160,
+        128
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        121
+      ]
+    },
+    {
+      "name": "surrogate",
+      "mode": "capture",
+      "pattern": [
+        92,
+        40,
+        46,
+        92,
+        41
+      ],
+      "replacement": [
+        237,
+        160,
+        128,
+        92,
+        49
+      ],
+      "expected": [
+        237,
+        160,
+        128,
+        120,
+        237,
+        160,
+        128,
+        32,
+        237,
+        160,
+        128,
+        121
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        92,
+        40,
+        46,
+        92,
+        41
+      ]
+    },
+    {
+      "name": "above",
+      "mode": "literal",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        244,
+        144,
+        128,
+        128
+      ],
+      "expected": [
+        244,
+        144,
+        128,
+        128,
+        32,
+        121
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        120
+      ]
+    },
+    {
+      "name": "above",
+      "mode": "quoted",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        92,
+        244,
+        144,
+        128,
+        128
+      ],
+      "expected": [
+        195,
+        180,
+        32,
+        121
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        120
+      ]
+    },
+    {
+      "name": "above",
+      "mode": "upper-one",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        92,
+        117,
+        244,
+        144,
+        128,
+        128
+      ],
+      "expected": [
+        244,
+        144,
+        128,
+        128,
+        32,
+        121
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        120
+      ]
+    },
+    {
+      "name": "above",
+      "mode": "upper-all",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        92,
+        85,
+        244,
+        144,
+        128,
+        128
+      ],
+      "expected": [
+        244,
+        144,
+        128,
+        128,
+        32,
+        121
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        120
+      ]
+    },
+    {
+      "name": "above",
+      "mode": "split",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        244,
+        144,
+        128,
+        128,
+        92,
+        114,
+        89
+      ],
+      "expected": [
+        244,
+        144,
+        128,
+        128,
+        10,
+        89,
+        32,
+        121
+      ],
+      "cursor": [
+        2,
+        1
+      ],
+      "register": [
+        120
+      ]
+    },
+    {
+      "name": "above",
+      "mode": "history",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        244,
+        144,
+        128,
+        128
+      ],
+      "expected": [
+        244,
+        144,
+        128,
+        128,
+        32,
+        244,
+        144,
+        128,
+        128
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        121
+      ]
+    },
+    {
+      "name": "above",
+      "mode": "capture",
+      "pattern": [
+        92,
+        40,
+        46,
+        92,
+        41
+      ],
+      "replacement": [
+        244,
+        144,
+        128,
+        128,
+        92,
+        49
+      ],
+      "expected": [
+        244,
+        144,
+        128,
+        128,
+        120,
+        244,
+        144,
+        128,
+        128,
+        32,
+        244,
+        144,
+        128,
+        128,
+        121
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        92,
+        40,
+        46,
+        92,
+        41
+      ]
+    },
+    {
+      "name": "five",
+      "mode": "literal",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        248,
+        136,
+        128,
+        128,
+        128
+      ],
+      "expected": [
+        248,
+        136,
+        128,
+        128,
+        128,
+        32,
+        121
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        120
+      ]
+    },
+    {
+      "name": "five",
+      "mode": "quoted",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        92,
+        248,
+        136,
+        128,
+        128,
+        128
+      ],
+      "expected": [
+        195,
+        184,
+        32,
+        121
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        120
+      ]
+    },
+    {
+      "name": "five",
+      "mode": "upper-one",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        92,
+        117,
+        248,
+        136,
+        128,
+        128,
+        128
+      ],
+      "expected": [
+        248,
+        136,
+        128,
+        128,
+        128,
+        32,
+        121
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        120
+      ]
+    },
+    {
+      "name": "five",
+      "mode": "upper-all",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        92,
+        85,
+        248,
+        136,
+        128,
+        128,
+        128
+      ],
+      "expected": [
+        248,
+        136,
+        128,
+        128,
+        128,
+        32,
+        121
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        120
+      ]
+    },
+    {
+      "name": "five",
+      "mode": "split",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        248,
+        136,
+        128,
+        128,
+        128,
+        92,
+        114,
+        89
+      ],
+      "expected": [
+        248,
+        136,
+        128,
+        128,
+        128,
+        10,
+        89,
+        32,
+        121
+      ],
+      "cursor": [
+        2,
+        1
+      ],
+      "register": [
+        120
+      ]
+    },
+    {
+      "name": "five",
+      "mode": "history",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        248,
+        136,
+        128,
+        128,
+        128
+      ],
+      "expected": [
+        248,
+        136,
+        128,
+        128,
+        128,
+        32,
+        248,
+        136,
+        128,
+        128,
+        128
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        121
+      ]
+    },
+    {
+      "name": "five",
+      "mode": "capture",
+      "pattern": [
+        92,
+        40,
+        46,
+        92,
+        41
+      ],
+      "replacement": [
+        248,
+        136,
+        128,
+        128,
+        128,
+        92,
+        49
+      ],
+      "expected": [
+        248,
+        136,
+        128,
+        128,
+        128,
+        120,
+        248,
+        136,
+        128,
+        128,
+        128,
+        32,
+        248,
+        136,
+        128,
+        128,
+        128,
+        121
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        92,
+        40,
+        46,
+        92,
+        41
+      ]
+    },
+    {
+      "name": "six",
+      "mode": "literal",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        253,
+        191,
+        191,
+        191,
+        191,
+        191
+      ],
+      "expected": [
+        253,
+        191,
+        191,
+        191,
+        191,
+        191,
+        32,
+        121
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        120
+      ]
+    },
+    {
+      "name": "six",
+      "mode": "quoted",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        92,
+        253,
+        191,
+        191,
+        191,
+        191,
+        191
+      ],
+      "expected": [
+        195,
+        189,
+        32,
+        121
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        120
+      ]
+    },
+    {
+      "name": "six",
+      "mode": "upper-one",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        92,
+        117,
+        253,
+        191,
+        191,
+        191,
+        191,
+        191
+      ],
+      "expected": [
+        253,
+        191,
+        191,
+        191,
+        191,
+        191,
+        32,
+        121
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        120
+      ]
+    },
+    {
+      "name": "six",
+      "mode": "upper-all",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        92,
+        85,
+        253,
+        191,
+        191,
+        191,
+        191,
+        191
+      ],
+      "expected": [
+        253,
+        191,
+        191,
+        191,
+        191,
+        191,
+        32,
+        121
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        120
+      ]
+    },
+    {
+      "name": "six",
+      "mode": "split",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        253,
+        191,
+        191,
+        191,
+        191,
+        191,
+        92,
+        114,
+        89
+      ],
+      "expected": [
+        253,
+        191,
+        191,
+        191,
+        191,
+        191,
+        10,
+        89,
+        32,
+        121
+      ],
+      "cursor": [
+        2,
+        1
+      ],
+      "register": [
+        120
+      ]
+    },
+    {
+      "name": "six",
+      "mode": "history",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        253,
+        191,
+        191,
+        191,
+        191,
+        191
+      ],
+      "expected": [
+        253,
+        191,
+        191,
+        191,
+        191,
+        191,
+        32,
+        253,
+        191,
+        191,
+        191,
+        191,
+        191
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        121
+      ]
+    },
+    {
+      "name": "six",
+      "mode": "capture",
+      "pattern": [
+        92,
+        40,
+        46,
+        92,
+        41
+      ],
+      "replacement": [
+        253,
+        191,
+        191,
+        191,
+        191,
+        191,
+        92,
+        49
+      ],
+      "expected": [
+        253,
+        191,
+        191,
+        191,
+        191,
+        191,
+        120,
+        253,
+        191,
+        191,
+        191,
+        191,
+        191,
+        32,
+        253,
+        191,
+        191,
+        191,
+        191,
+        191,
+        121
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        92,
+        40,
+        46,
+        92,
+        41
+      ]
+    },
+    {
+      "name": "overlong-A-2",
+      "mode": "literal",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        193,
+        129
+      ],
+      "expected": [
+        65,
+        32,
+        121
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        120
+      ]
+    },
+    {
+      "name": "overlong-A-2",
+      "mode": "quoted",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        92,
+        193,
+        129
+      ],
+      "expected": [
+        195,
+        129,
+        32,
+        121
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        120
+      ]
+    },
+    {
+      "name": "overlong-A-2",
+      "mode": "upper-one",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        92,
+        117,
+        193,
+        129
+      ],
+      "expected": [
+        65,
+        32,
+        121
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        120
+      ]
+    },
+    {
+      "name": "overlong-A-2",
+      "mode": "upper-all",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        92,
+        85,
+        193,
+        129
+      ],
+      "expected": [
+        65,
+        32,
+        121
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        120
+      ]
+    },
+    {
+      "name": "overlong-A-2",
+      "mode": "split",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        193,
+        129,
+        92,
+        114,
+        89
+      ],
+      "expected": [
+        65,
+        10,
+        89,
+        32,
+        121
+      ],
+      "cursor": [
+        2,
+        1
+      ],
+      "register": [
+        120
+      ]
+    },
+    {
+      "name": "overlong-A-2",
+      "mode": "history",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        193,
+        129
+      ],
+      "expected": [
+        65,
+        32,
+        65
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        121
+      ]
+    },
+    {
+      "name": "overlong-A-2",
+      "mode": "capture",
+      "pattern": [
+        92,
+        40,
+        46,
+        92,
+        41
+      ],
+      "replacement": [
+        193,
+        129,
+        92,
+        49
+      ],
+      "expected": [
+        65,
+        120,
+        65,
+        32,
+        65,
+        121
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        92,
+        40,
+        46,
+        92,
+        41
+      ]
+    },
+    {
+      "name": "overlong-A-6",
+      "mode": "literal",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        252,
+        128,
+        128,
+        128,
+        129,
+        129
+      ],
+      "expected": [
+        65,
+        32,
+        121
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        120
+      ]
+    },
+    {
+      "name": "overlong-A-6",
+      "mode": "quoted",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        92,
+        252,
+        128,
+        128,
+        128,
+        129,
+        129
+      ],
+      "expected": [
+        195,
+        188,
+        32,
+        121
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        120
+      ]
+    },
+    {
+      "name": "overlong-A-6",
+      "mode": "upper-one",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        92,
+        117,
+        252,
+        128,
+        128,
+        128,
+        129,
+        129
+      ],
+      "expected": [
+        65,
+        32,
+        121
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        120
+      ]
+    },
+    {
+      "name": "overlong-A-6",
+      "mode": "upper-all",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        92,
+        85,
+        252,
+        128,
+        128,
+        128,
+        129,
+        129
+      ],
+      "expected": [
+        65,
+        32,
+        121
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        120
+      ]
+    },
+    {
+      "name": "overlong-A-6",
+      "mode": "split",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        252,
+        128,
+        128,
+        128,
+        129,
+        129,
+        92,
+        114,
+        89
+      ],
+      "expected": [
+        65,
+        10,
+        89,
+        32,
+        121
+      ],
+      "cursor": [
+        2,
+        1
+      ],
+      "register": [
+        120
+      ]
+    },
+    {
+      "name": "overlong-A-6",
+      "mode": "history",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        252,
+        128,
+        128,
+        128,
+        129,
+        129
+      ],
+      "expected": [
+        65,
+        32,
+        65
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        121
+      ]
+    },
+    {
+      "name": "overlong-A-6",
+      "mode": "capture",
+      "pattern": [
+        92,
+        40,
+        46,
+        92,
+        41
+      ],
+      "replacement": [
+        252,
+        128,
+        128,
+        128,
+        129,
+        129,
+        92,
+        49
+      ],
+      "expected": [
+        65,
+        120,
+        65,
+        32,
+        65,
+        121
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        92,
+        40,
+        46,
+        92,
+        41
+      ]
+    },
+    {
+      "name": "overlong-ff-3",
+      "mode": "literal",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        224,
+        131,
+        191
+      ],
+      "expected": [
+        195,
+        191,
+        32,
+        121
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        120
+      ]
+    },
+    {
+      "name": "overlong-ff-3",
+      "mode": "quoted",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        92,
+        224,
+        131,
+        191
+      ],
+      "expected": [
+        195,
+        160,
+        32,
+        121
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        120
+      ]
+    },
+    {
+      "name": "overlong-ff-3",
+      "mode": "upper-one",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        92,
+        117,
+        224,
+        131,
+        191
+      ],
+      "expected": [
+        197,
+        184,
+        32,
+        121
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        120
+      ]
+    },
+    {
+      "name": "overlong-ff-3",
+      "mode": "upper-all",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        92,
+        85,
+        224,
+        131,
+        191
+      ],
+      "expected": [
+        197,
+        184,
+        32,
+        121
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        120
+      ]
+    },
+    {
+      "name": "overlong-ff-3",
+      "mode": "split",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        224,
+        131,
+        191,
+        92,
+        114,
+        89
+      ],
+      "expected": [
+        195,
+        191,
+        10,
+        89,
+        32,
+        121
+      ],
+      "cursor": [
+        2,
+        1
+      ],
+      "register": [
+        120
+      ]
+    },
+    {
+      "name": "overlong-ff-3",
+      "mode": "history",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        224,
+        131,
+        191
+      ],
+      "expected": [
+        195,
+        191,
+        32,
+        195,
+        191
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        121
+      ]
+    },
+    {
+      "name": "overlong-ff-3",
+      "mode": "capture",
+      "pattern": [
+        92,
+        40,
+        46,
+        92,
+        41
+      ],
+      "replacement": [
+        224,
+        131,
+        191,
+        92,
+        49
+      ],
+      "expected": [
+        195,
+        191,
+        120,
+        195,
+        191,
+        32,
+        195,
+        191,
+        121
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        92,
+        40,
+        46,
+        92,
+        41
+      ]
+    },
+    {
+      "name": "overlong-surrogate-5",
+      "mode": "literal",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        248,
+        128,
+        141,
+        160,
+        128
+      ],
+      "expected": [
+        237,
+        160,
+        128,
+        32,
+        121
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        120
+      ]
+    },
+    {
+      "name": "overlong-surrogate-5",
+      "mode": "quoted",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        92,
+        248,
+        128,
+        141,
+        160,
+        128
+      ],
+      "expected": [
+        195,
+        184,
+        32,
+        121
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        120
+      ]
+    },
+    {
+      "name": "overlong-surrogate-5",
+      "mode": "upper-one",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        92,
+        117,
+        248,
+        128,
+        141,
+        160,
+        128
+      ],
+      "expected": [
+        237,
+        160,
+        128,
+        32,
+        121
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        120
+      ]
+    },
+    {
+      "name": "overlong-surrogate-5",
+      "mode": "upper-all",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        92,
+        85,
+        248,
+        128,
+        141,
+        160,
+        128
+      ],
+      "expected": [
+        237,
+        160,
+        128,
+        32,
+        121
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        120
+      ]
+    },
+    {
+      "name": "overlong-surrogate-5",
+      "mode": "split",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        248,
+        128,
+        141,
+        160,
+        128,
+        92,
+        114,
+        89
+      ],
+      "expected": [
+        237,
+        160,
+        128,
+        10,
+        89,
+        32,
+        121
+      ],
+      "cursor": [
+        2,
+        1
+      ],
+      "register": [
+        120
+      ]
+    },
+    {
+      "name": "overlong-surrogate-5",
+      "mode": "history",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        248,
+        128,
+        141,
+        160,
+        128
+      ],
+      "expected": [
+        237,
+        160,
+        128,
+        32,
+        237,
+        160,
+        128
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        121
+      ]
+    },
+    {
+      "name": "overlong-surrogate-5",
+      "mode": "capture",
+      "pattern": [
+        92,
+        40,
+        46,
+        92,
+        41
+      ],
+      "replacement": [
+        248,
+        128,
+        141,
+        160,
+        128,
+        92,
+        49
+      ],
+      "expected": [
+        237,
+        160,
+        128,
+        120,
+        237,
+        160,
+        128,
+        32,
+        237,
+        160,
+        128,
+        121
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        92,
+        40,
+        46,
+        92,
+        41
+      ]
+    },
+    {
+      "name": "overlong-above-5",
+      "mode": "literal",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        248,
+        132,
+        144,
+        128,
+        128
+      ],
+      "expected": [
+        244,
+        144,
+        128,
+        128,
+        32,
+        121
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        120
+      ]
+    },
+    {
+      "name": "overlong-above-5",
+      "mode": "quoted",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        92,
+        248,
+        132,
+        144,
+        128,
+        128
+      ],
+      "expected": [
+        195,
+        184,
+        32,
+        121
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        120
+      ]
+    },
+    {
+      "name": "overlong-above-5",
+      "mode": "upper-one",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        92,
+        117,
+        248,
+        132,
+        144,
+        128,
+        128
+      ],
+      "expected": [
+        244,
+        144,
+        128,
+        128,
+        32,
+        121
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        120
+      ]
+    },
+    {
+      "name": "overlong-above-5",
+      "mode": "upper-all",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        92,
+        85,
+        248,
+        132,
+        144,
+        128,
+        128
+      ],
+      "expected": [
+        244,
+        144,
+        128,
+        128,
+        32,
+        121
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        120
+      ]
+    },
+    {
+      "name": "overlong-above-5",
+      "mode": "split",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        248,
+        132,
+        144,
+        128,
+        128,
+        92,
+        114,
+        89
+      ],
+      "expected": [
+        244,
+        144,
+        128,
+        128,
+        10,
+        89,
+        32,
+        121
+      ],
+      "cursor": [
+        2,
+        1
+      ],
+      "register": [
+        120
+      ]
+    },
+    {
+      "name": "overlong-above-5",
+      "mode": "history",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        248,
+        132,
+        144,
+        128,
+        128
+      ],
+      "expected": [
+        244,
+        144,
+        128,
+        128,
+        32,
+        244,
+        144,
+        128,
+        128
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        121
+      ]
+    },
+    {
+      "name": "overlong-above-5",
+      "mode": "capture",
+      "pattern": [
+        92,
+        40,
+        46,
+        92,
+        41
+      ],
+      "replacement": [
+        248,
+        132,
+        144,
+        128,
+        128,
+        92,
+        49
+      ],
+      "expected": [
+        244,
+        144,
+        128,
+        128,
+        120,
+        244,
+        144,
+        128,
+        128,
+        32,
+        244,
+        144,
+        128,
+        128,
+        121
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        92,
+        40,
+        46,
+        92,
+        41
+      ]
+    },
+    {
+      "name": "overlong-above-6",
+      "mode": "literal",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        252,
+        128,
+        132,
+        144,
+        128,
+        128
+      ],
+      "expected": [
+        244,
+        144,
+        128,
+        128,
+        32,
+        121
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        120
+      ]
+    },
+    {
+      "name": "overlong-above-6",
+      "mode": "quoted",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        92,
+        252,
+        128,
+        132,
+        144,
+        128,
+        128
+      ],
+      "expected": [
+        195,
+        188,
+        32,
+        121
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        120
+      ]
+    },
+    {
+      "name": "overlong-above-6",
+      "mode": "upper-one",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        92,
+        117,
+        252,
+        128,
+        132,
+        144,
+        128,
+        128
+      ],
+      "expected": [
+        244,
+        144,
+        128,
+        128,
+        32,
+        121
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        120
+      ]
+    },
+    {
+      "name": "overlong-above-6",
+      "mode": "upper-all",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        92,
+        85,
+        252,
+        128,
+        132,
+        144,
+        128,
+        128
+      ],
+      "expected": [
+        244,
+        144,
+        128,
+        128,
+        32,
+        121
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        120
+      ]
+    },
+    {
+      "name": "overlong-above-6",
+      "mode": "split",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        252,
+        128,
+        132,
+        144,
+        128,
+        128,
+        92,
+        114,
+        89
+      ],
+      "expected": [
+        244,
+        144,
+        128,
+        128,
+        10,
+        89,
+        32,
+        121
+      ],
+      "cursor": [
+        2,
+        1
+      ],
+      "register": [
+        120
+      ]
+    },
+    {
+      "name": "overlong-above-6",
+      "mode": "history",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        252,
+        128,
+        132,
+        144,
+        128,
+        128
+      ],
+      "expected": [
+        244,
+        144,
+        128,
+        128,
+        32,
+        244,
+        144,
+        128,
+        128
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        121
+      ]
+    },
+    {
+      "name": "overlong-above-6",
+      "mode": "capture",
+      "pattern": [
+        92,
+        40,
+        46,
+        92,
+        41
+      ],
+      "replacement": [
+        252,
+        128,
+        132,
+        144,
+        128,
+        128,
+        92,
+        49
+      ],
+      "expected": [
+        244,
+        144,
+        128,
+        128,
+        120,
+        244,
+        144,
+        128,
+        128,
+        32,
+        244,
+        144,
+        128,
+        128,
+        121
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        92,
+        40,
+        46,
+        92,
+        41
+      ]
+    },
+    {
+      "name": "overlong-zero-2",
+      "mode": "literal",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        192,
+        128
+      ],
+      "expected": [
+        32,
+        121
+      ],
+      "cursor": [
+        1,
+        2
+      ],
+      "register": [
+        120
+      ]
+    },
+    {
+      "name": "overlong-zero-2",
+      "mode": "quoted",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        92,
+        192,
+        128
+      ],
+      "expected": [
+        195,
+        128,
+        32,
+        121
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        120
+      ]
+    },
+    {
+      "name": "overlong-zero-2",
+      "mode": "upper-one",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        92,
+        117,
+        192,
+        128
+      ],
+      "expected": [
+        32,
+        121
+      ],
+      "cursor": [
+        1,
+        2
+      ],
+      "register": [
+        120
+      ]
+    },
+    {
+      "name": "overlong-zero-2",
+      "mode": "upper-all",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        92,
+        85,
+        192,
+        128
+      ],
+      "expected": [
+        32,
+        121
+      ],
+      "cursor": [
+        1,
+        2
+      ],
+      "register": [
+        120
+      ]
+    },
+    {
+      "name": "overlong-zero-2",
+      "mode": "split",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        192,
+        128,
+        92,
+        114,
+        89
+      ],
+      "expected": [
+        32,
+        121
+      ],
+      "cursor": [
+        1,
+        2
+      ],
+      "register": [
+        120
+      ]
+    },
+    {
+      "name": "overlong-zero-2",
+      "mode": "history",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        192,
+        128
+      ],
+      "expected": [
+        32
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        121
+      ]
+    },
+    {
+      "name": "overlong-zero-2",
+      "mode": "capture",
+      "pattern": [
+        92,
+        40,
+        46,
+        92,
+        41
+      ],
+      "replacement": [
+        192,
+        128,
+        92,
+        49
+      ],
+      "expected": [],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        92,
+        40,
+        46,
+        92,
+        41
+      ]
+    },
+    {
+      "name": "overlong-zero-6",
+      "mode": "literal",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        252,
+        128,
+        128,
+        128,
+        128,
+        128
+      ],
+      "expected": [
+        32,
+        121
+      ],
+      "cursor": [
+        1,
+        2
+      ],
+      "register": [
+        120
+      ]
+    },
+    {
+      "name": "overlong-zero-6",
+      "mode": "quoted",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        92,
+        252,
+        128,
+        128,
+        128,
+        128,
+        128
+      ],
+      "expected": [
+        195,
+        188,
+        32,
+        121
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        120
+      ]
+    },
+    {
+      "name": "overlong-zero-6",
+      "mode": "upper-one",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        92,
+        117,
+        252,
+        128,
+        128,
+        128,
+        128,
+        128
+      ],
+      "expected": [
+        32,
+        121
+      ],
+      "cursor": [
+        1,
+        2
+      ],
+      "register": [
+        120
+      ]
+    },
+    {
+      "name": "overlong-zero-6",
+      "mode": "upper-all",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        92,
+        85,
+        252,
+        128,
+        128,
+        128,
+        128,
+        128
+      ],
+      "expected": [
+        32,
+        121
+      ],
+      "cursor": [
+        1,
+        2
+      ],
+      "register": [
+        120
+      ]
+    },
+    {
+      "name": "overlong-zero-6",
+      "mode": "split",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        252,
+        128,
+        128,
+        128,
+        128,
+        128,
+        92,
+        114,
+        89
+      ],
+      "expected": [
+        32,
+        121
+      ],
+      "cursor": [
+        1,
+        2
+      ],
+      "register": [
+        120
+      ]
+    },
+    {
+      "name": "overlong-zero-6",
+      "mode": "history",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        252,
+        128,
+        128,
+        128,
+        128,
+        128
+      ],
+      "expected": [
+        32
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        121
+      ]
+    },
+    {
+      "name": "overlong-zero-6",
+      "mode": "capture",
+      "pattern": [
+        92,
+        40,
+        46,
+        92,
+        41
+      ],
+      "replacement": [
+        252,
+        128,
+        128,
+        128,
+        128,
+        128,
+        92,
+        49
+      ],
+      "expected": [],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        92,
+        40,
+        46,
+        92,
+        41
+      ]
+    },
+    {
+      "name": "overlong-LF-2",
+      "mode": "literal",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        192,
+        138
+      ],
+      "expected": [
+        0,
+        32,
+        121
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        120
+      ]
+    },
+    {
+      "name": "overlong-LF-2",
+      "mode": "quoted",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        92,
+        192,
+        138
+      ],
+      "expected": [
+        195,
+        128,
+        32,
+        121
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        120
+      ]
+    },
+    {
+      "name": "overlong-LF-2",
+      "mode": "upper-one",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        92,
+        117,
+        192,
+        138
+      ],
+      "expected": [
+        0,
+        32,
+        121
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        120
+      ]
+    },
+    {
+      "name": "overlong-LF-2",
+      "mode": "upper-all",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        92,
+        85,
+        192,
+        138
+      ],
+      "expected": [
+        0,
+        32,
+        121
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        120
+      ]
+    },
+    {
+      "name": "overlong-LF-2",
+      "mode": "split",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        192,
+        138,
+        92,
+        114,
+        89
+      ],
+      "expected": [
+        0,
+        10,
+        89,
+        32,
+        121
+      ],
+      "cursor": [
+        2,
+        1
+      ],
+      "register": [
+        120
+      ]
+    },
+    {
+      "name": "overlong-LF-2",
+      "mode": "history",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        192,
+        138
+      ],
+      "expected": [
+        0,
+        32,
+        0
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        121
+      ]
+    },
+    {
+      "name": "overlong-LF-2",
+      "mode": "capture",
+      "pattern": [
+        92,
+        40,
+        46,
+        92,
+        41
+      ],
+      "replacement": [
+        192,
+        138,
+        92,
+        49
+      ],
+      "expected": [
+        0,
+        120,
+        0,
+        32,
+        0,
+        121
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        92,
+        40,
+        46,
+        92,
+        41
+      ]
+    },
+    {
+      "name": "overlong-CR-2",
+      "mode": "literal",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        192,
+        141
+      ],
+      "expected": [
+        10,
+        32,
+        121
+      ],
+      "cursor": [
+        2,
+        2
+      ],
+      "register": [
+        120
+      ]
+    },
+    {
+      "name": "overlong-CR-2",
+      "mode": "quoted",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        92,
+        192,
+        141
+      ],
+      "expected": [
+        195,
+        128,
+        32,
+        121
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        120
+      ]
+    },
+    {
+      "name": "overlong-CR-2",
+      "mode": "upper-one",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        92,
+        117,
+        192,
+        141
+      ],
+      "expected": [
+        10,
+        32,
+        121
+      ],
+      "cursor": [
+        2,
+        2
+      ],
+      "register": [
+        120
+      ]
+    },
+    {
+      "name": "overlong-CR-2",
+      "mode": "upper-all",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        92,
+        85,
+        192,
+        141
+      ],
+      "expected": [
+        10,
+        32,
+        121
+      ],
+      "cursor": [
+        2,
+        2
+      ],
+      "register": [
+        120
+      ]
+    },
+    {
+      "name": "overlong-CR-2",
+      "mode": "split",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        192,
+        141,
+        92,
+        114,
+        89
+      ],
+      "expected": [
+        10,
+        10,
+        89,
+        32,
+        121
+      ],
+      "cursor": [
+        3,
+        1
+      ],
+      "register": [
+        120
+      ]
+    },
+    {
+      "name": "overlong-CR-2",
+      "mode": "history",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        192,
+        141
+      ],
+      "expected": [
+        10,
+        32,
+        10
+      ],
+      "cursor": [
+        3,
+        1
+      ],
+      "register": [
+        121
+      ]
+    },
+    {
+      "name": "overlong-CR-2",
+      "mode": "capture",
+      "pattern": [
+        92,
+        40,
+        46,
+        92,
+        41
+      ],
+      "replacement": [
+        192,
+        141,
+        92,
+        49
+      ],
+      "expected": [
+        10,
+        120,
+        10,
+        32,
+        10,
+        121
+      ],
+      "cursor": [
+        4,
+        1
+      ],
+      "register": [
+        92,
+        40,
+        46,
+        92,
+        41
+      ]
+    },
+    {
+      "name": "overlong-backslash-2",
+      "mode": "literal",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        193,
+        156
+      ],
+      "expected": [
+        92,
+        32,
+        121
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        120
+      ]
+    },
+    {
+      "name": "overlong-backslash-2",
+      "mode": "quoted",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        92,
+        193,
+        156
+      ],
+      "expected": [
+        195,
+        129,
+        32,
+        121
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        120
+      ]
+    },
+    {
+      "name": "overlong-backslash-2",
+      "mode": "upper-one",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        92,
+        117,
+        193,
+        156
+      ],
+      "expected": [
+        92,
+        32,
+        121
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        120
+      ]
+    },
+    {
+      "name": "overlong-backslash-2",
+      "mode": "upper-all",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        92,
+        85,
+        193,
+        156
+      ],
+      "expected": [
+        92,
+        32,
+        121
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        120
+      ]
+    },
+    {
+      "name": "overlong-backslash-2",
+      "mode": "split",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        193,
+        156,
+        92,
+        114,
+        89
+      ],
+      "expected": [
+        13,
+        89,
+        32,
+        121
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        120
+      ]
+    },
+    {
+      "name": "overlong-backslash-2",
+      "mode": "history",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        193,
+        156
+      ],
+      "expected": [
+        92,
+        32,
+        92
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        121
+      ]
+    },
+    {
+      "name": "overlong-backslash-2",
+      "mode": "capture",
+      "pattern": [
+        92,
+        40,
+        46,
+        92,
+        41
+      ],
+      "replacement": [
+        193,
+        156,
+        92,
+        49
+      ],
+      "expected": [
+        120,
+        32,
+        121
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        92,
+        40,
+        46,
+        92,
+        41
+      ]
+    },
+    {
+      "name": "overlong-quote-2",
+      "mode": "literal",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        192,
+        167
+      ],
+      "expected": [
+        39,
+        32,
+        121
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        120
+      ]
+    },
+    {
+      "name": "overlong-quote-2",
+      "mode": "quoted",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        92,
+        192,
+        167
+      ],
+      "expected": [
+        195,
+        128,
+        32,
+        121
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        120
+      ]
+    },
+    {
+      "name": "overlong-quote-2",
+      "mode": "upper-one",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        92,
+        117,
+        192,
+        167
+      ],
+      "expected": [
+        39,
+        32,
+        121
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        120
+      ]
+    },
+    {
+      "name": "overlong-quote-2",
+      "mode": "upper-all",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        92,
+        85,
+        192,
+        167
+      ],
+      "expected": [
+        39,
+        32,
+        121
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        120
+      ]
+    },
+    {
+      "name": "overlong-quote-2",
+      "mode": "split",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        192,
+        167,
+        92,
+        114,
+        89
+      ],
+      "expected": [
+        39,
+        10,
+        89,
+        32,
+        121
+      ],
+      "cursor": [
+        2,
+        1
+      ],
+      "register": [
+        120
+      ]
+    },
+    {
+      "name": "overlong-quote-2",
+      "mode": "history",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        192,
+        167
+      ],
+      "expected": [
+        39,
+        32,
+        39
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        121
+      ]
+    },
+    {
+      "name": "overlong-quote-2",
+      "mode": "capture",
+      "pattern": [
+        92,
+        40,
+        46,
+        92,
+        41
+      ],
+      "replacement": [
+        192,
+        167,
+        92,
+        49
+      ],
+      "expected": [
+        39,
+        120,
+        39,
+        32,
+        39,
+        121
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        92,
+        40,
+        46,
+        92,
+        41
+      ]
+    },
+    {
+      "name": "ff-composing",
+      "mode": "literal",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        255,
+        204,
+        129
+      ],
+      "expected": [
+        195,
+        191,
+        204,
+        129,
+        32,
+        121
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        120
+      ]
+    },
+    {
+      "name": "ff-composing",
+      "mode": "quoted",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        92,
+        255,
+        204,
+        129
+      ],
+      "expected": [
+        195,
+        191,
+        204,
+        129,
+        32,
+        121
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        120
+      ]
+    },
+    {
+      "name": "ff-composing",
+      "mode": "upper-one",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        92,
+        117,
+        255,
+        204,
+        129
+      ],
+      "expected": [
+        197,
+        184,
+        204,
+        129,
+        32,
+        121
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        120
+      ]
+    },
+    {
+      "name": "ff-composing",
+      "mode": "upper-all",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        92,
+        85,
+        255,
+        204,
+        129
+      ],
+      "expected": [
+        197,
+        184,
+        204,
+        129,
+        32,
+        121
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        120
+      ]
+    },
+    {
+      "name": "ff-composing",
+      "mode": "split",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        255,
+        204,
+        129,
+        92,
+        114,
+        89
+      ],
+      "expected": [
+        195,
+        191,
+        204,
+        129,
+        10,
+        89,
+        32,
+        121
+      ],
+      "cursor": [
+        2,
+        1
+      ],
+      "register": [
+        120
+      ]
+    },
+    {
+      "name": "ff-composing",
+      "mode": "history",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        255,
+        204,
+        129
+      ],
+      "expected": [
+        195,
+        191,
+        204,
+        129,
+        32,
+        195,
+        191,
+        204,
+        129
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        121
+      ]
+    },
+    {
+      "name": "ff-composing",
+      "mode": "capture",
+      "pattern": [
+        92,
+        40,
+        46,
+        92,
+        41
+      ],
+      "replacement": [
+        255,
+        204,
+        129,
+        92,
+        49
+      ],
+      "expected": [
+        195,
+        191,
+        204,
+        129,
+        120,
+        195,
+        191,
+        204,
+        129,
+        32,
+        195,
+        191,
+        204,
+        129,
+        121
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        92,
+        40,
+        46,
+        92,
+        41
+      ]
+    },
+    {
+      "name": "overlong-A-composing",
+      "mode": "literal",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        193,
+        129,
+        204,
+        129
+      ],
+      "expected": [
+        65,
+        204,
+        129,
+        32,
+        121
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        120
+      ]
+    },
+    {
+      "name": "overlong-A-composing",
+      "mode": "quoted",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        92,
+        193,
+        129,
+        204,
+        129
+      ],
+      "expected": [
+        195,
+        129,
+        204,
+        129,
+        32,
+        121
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        120
+      ]
+    },
+    {
+      "name": "overlong-A-composing",
+      "mode": "upper-one",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        92,
+        117,
+        193,
+        129,
+        204,
+        129
+      ],
+      "expected": [
+        65,
+        204,
+        129,
+        32,
+        121
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        120
+      ]
+    },
+    {
+      "name": "overlong-A-composing",
+      "mode": "upper-all",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        92,
+        85,
+        193,
+        129,
+        204,
+        129
+      ],
+      "expected": [
+        65,
+        204,
+        129,
+        32,
+        121
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        120
+      ]
+    },
+    {
+      "name": "overlong-A-composing",
+      "mode": "split",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        193,
+        129,
+        204,
+        129,
+        92,
+        114,
+        89
+      ],
+      "expected": [
+        65,
+        204,
+        129,
+        10,
+        89,
+        32,
+        121
+      ],
+      "cursor": [
+        2,
+        1
+      ],
+      "register": [
+        120
+      ]
+    },
+    {
+      "name": "overlong-A-composing",
+      "mode": "history",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        193,
+        129,
+        204,
+        129
+      ],
+      "expected": [
+        65,
+        204,
+        129,
+        32,
+        65,
+        204,
+        129
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        121
+      ]
+    },
+    {
+      "name": "overlong-A-composing",
+      "mode": "capture",
+      "pattern": [
+        92,
+        40,
+        46,
+        92,
+        41
+      ],
+      "replacement": [
+        193,
+        129,
+        204,
+        129,
+        92,
+        49
+      ],
+      "expected": [
+        65,
+        204,
+        129,
+        120,
+        65,
+        204,
+        129,
+        32,
+        65,
+        204,
+        129,
+        121
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        92,
+        40,
+        46,
+        92,
+        41
+      ]
+    },
+    {
+      "name": "overlong-subscript",
+      "mode": "literal",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        224,
+        141,
+        133
+      ],
+      "expected": [
+        205,
+        133,
+        32,
+        121
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        120
+      ]
+    },
+    {
+      "name": "overlong-subscript",
+      "mode": "quoted",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        92,
+        224,
+        141,
+        133
+      ],
+      "expected": [
+        195,
+        160,
+        32,
+        121
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        120
+      ]
+    },
+    {
+      "name": "overlong-subscript",
+      "mode": "upper-one",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        92,
+        117,
+        224,
+        141,
+        133
+      ],
+      "expected": [
+        206,
+        153,
+        32,
+        121
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        120
+      ]
+    },
+    {
+      "name": "overlong-subscript",
+      "mode": "upper-all",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        92,
+        85,
+        224,
+        141,
+        133
+      ],
+      "expected": [
+        206,
+        153,
+        32,
+        121
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        120
+      ]
+    },
+    {
+      "name": "overlong-subscript",
+      "mode": "split",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        224,
+        141,
+        133,
+        92,
+        114,
+        89
+      ],
+      "expected": [
+        205,
+        133,
+        10,
+        89,
+        32,
+        121
+      ],
+      "cursor": [
+        2,
+        1
+      ],
+      "register": [
+        120
+      ]
+    },
+    {
+      "name": "overlong-subscript",
+      "mode": "history",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        224,
+        141,
+        133
+      ],
+      "expected": [
+        205,
+        133,
+        32,
+        205,
+        133
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        121
+      ]
+    },
+    {
+      "name": "overlong-subscript",
+      "mode": "capture",
+      "pattern": [
+        92,
+        40,
+        46,
+        92,
+        41
+      ],
+      "replacement": [
+        224,
+        141,
+        133,
+        92,
+        49
+      ],
+      "expected": [
+        205,
+        133,
+        120,
+        205,
+        133,
+        32,
+        205,
+        133,
+        121
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        92,
+        40,
+        46,
+        92,
+        41
+      ]
+    },
+    {
+      "name": "unicode-subscript",
+      "mode": "literal",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        205,
+        133
+      ],
+      "expected": [
+        205,
+        133,
+        32,
+        121
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        120
+      ]
+    },
+    {
+      "name": "unicode-subscript",
+      "mode": "quoted",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        92,
+        205,
+        133
+      ],
+      "expected": [
+        195,
+        141,
+        32,
+        121
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        120
+      ]
+    },
+    {
+      "name": "unicode-subscript",
+      "mode": "upper-one",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        92,
+        117,
+        205,
+        133
+      ],
+      "expected": [
+        206,
+        153,
+        32,
+        121
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        120
+      ]
+    },
+    {
+      "name": "unicode-subscript",
+      "mode": "upper-all",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        92,
+        85,
+        205,
+        133
+      ],
+      "expected": [
+        206,
+        153,
+        32,
+        121
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        120
+      ]
+    },
+    {
+      "name": "unicode-subscript",
+      "mode": "split",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        205,
+        133,
+        92,
+        114,
+        89
+      ],
+      "expected": [
+        205,
+        133,
+        10,
+        89,
+        32,
+        121
+      ],
+      "cursor": [
+        2,
+        1
+      ],
+      "register": [
+        120
+      ]
+    },
+    {
+      "name": "unicode-subscript",
+      "mode": "history",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        205,
+        133
+      ],
+      "expected": [
+        205,
+        133,
+        32,
+        205,
+        133
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        121
+      ]
+    },
+    {
+      "name": "unicode-subscript",
+      "mode": "capture",
+      "pattern": [
+        92,
+        40,
+        46,
+        92,
+        41
+      ],
+      "replacement": [
+        205,
+        133,
+        92,
+        49
+      ],
+      "expected": [
+        205,
+        133,
+        120,
+        205,
+        133,
+        32,
+        205,
+        133,
+        121
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        92,
+        40,
+        46,
+        92,
+        41
+      ]
+    },
+    {
+      "name": "overlong-alpha-subscript",
+      "mode": "literal",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        224,
+        142,
+        177,
+        205,
+        133
+      ],
+      "expected": [
+        206,
+        177,
+        205,
+        133,
+        32,
+        121
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        120
+      ]
+    },
+    {
+      "name": "overlong-alpha-subscript",
+      "mode": "quoted",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        92,
+        224,
+        142,
+        177,
+        205,
+        133
+      ],
+      "expected": [
+        195,
+        160,
+        205,
+        133,
+        32,
+        121
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        120
+      ]
+    },
+    {
+      "name": "overlong-alpha-subscript",
+      "mode": "upper-one",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        92,
+        117,
+        224,
+        142,
+        177,
+        205,
+        133
+      ],
+      "expected": [
+        206,
+        145,
+        205,
+        133,
+        32,
+        121
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        120
+      ]
+    },
+    {
+      "name": "overlong-alpha-subscript",
+      "mode": "upper-all",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        92,
+        85,
+        224,
+        142,
+        177,
+        205,
+        133
+      ],
+      "expected": [
+        206,
+        145,
+        205,
+        133,
+        32,
+        121
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        120
+      ]
+    },
+    {
+      "name": "overlong-alpha-subscript",
+      "mode": "split",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        224,
+        142,
+        177,
+        205,
+        133,
+        92,
+        114,
+        89
+      ],
+      "expected": [
+        206,
+        177,
+        205,
+        133,
+        10,
+        89,
+        32,
+        121
+      ],
+      "cursor": [
+        2,
+        1
+      ],
+      "register": [
+        120
+      ]
+    },
+    {
+      "name": "overlong-alpha-subscript",
+      "mode": "history",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        224,
+        142,
+        177,
+        205,
+        133
+      ],
+      "expected": [
+        206,
+        177,
+        205,
+        133,
+        32,
+        206,
+        177,
+        205,
+        133
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        121
+      ]
+    },
+    {
+      "name": "overlong-alpha-subscript",
+      "mode": "capture",
+      "pattern": [
+        92,
+        40,
+        46,
+        92,
+        41
+      ],
+      "replacement": [
+        224,
+        142,
+        177,
+        205,
+        133,
+        92,
+        49
+      ],
+      "expected": [
+        206,
+        177,
+        205,
+        133,
+        120,
+        206,
+        177,
+        205,
+        133,
+        32,
+        206,
+        177,
+        205,
+        133,
+        121
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        92,
+        40,
+        46,
+        92,
+        41
+      ]
+    },
+    {
+      "name": "A-overlong-subscript",
+      "mode": "literal",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        65,
+        224,
+        141,
+        133
+      ],
+      "expected": [
+        65,
+        224,
+        141,
+        133,
+        32,
+        121
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        120
+      ]
+    },
+    {
+      "name": "A-overlong-subscript",
+      "mode": "quoted",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        92,
+        65,
+        224,
+        141,
+        133
+      ],
+      "expected": [
+        65,
+        224,
+        141,
+        133,
+        32,
+        121
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        120
+      ]
+    },
+    {
+      "name": "A-overlong-subscript",
+      "mode": "upper-one",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        92,
+        117,
+        65,
+        224,
+        141,
+        133
+      ],
+      "expected": [
+        65,
+        224,
+        141,
+        133,
+        32,
+        121
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        120
+      ]
+    },
+    {
+      "name": "A-overlong-subscript",
+      "mode": "upper-all",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        92,
+        85,
+        65,
+        224,
+        141,
+        133
+      ],
+      "expected": [
+        65,
+        224,
+        141,
+        133,
+        32,
+        121
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        120
+      ]
+    },
+    {
+      "name": "A-overlong-subscript",
+      "mode": "split",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        65,
+        224,
+        141,
+        133,
+        92,
+        114,
+        89
+      ],
+      "expected": [
+        65,
+        224,
+        141,
+        133,
+        10,
+        89,
+        32,
+        121
+      ],
+      "cursor": [
+        2,
+        1
+      ],
+      "register": [
+        120
+      ]
+    },
+    {
+      "name": "A-overlong-subscript",
+      "mode": "history",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        65,
+        224,
+        141,
+        133
+      ],
+      "expected": [
+        65,
+        224,
+        141,
+        133,
+        32,
+        65,
+        224,
+        141,
+        133
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        121
+      ]
+    },
+    {
+      "name": "A-overlong-subscript",
+      "mode": "capture",
+      "pattern": [
+        92,
+        40,
+        46,
+        92,
+        41
+      ],
+      "replacement": [
+        65,
+        224,
+        141,
+        133,
+        92,
+        49
+      ],
+      "expected": [
+        65,
+        224,
+        141,
+        133,
+        120,
+        65,
+        224,
+        141,
+        133,
+        32,
+        65,
+        224,
+        141,
+        133,
+        121
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        92,
+        40,
+        46,
+        92,
+        41
+      ]
+    },
+    {
+      "name": "ff-raw-subscript",
+      "mode": "literal",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        255,
+        224,
+        141,
+        133
+      ],
+      "expected": [
+        195,
+        191,
+        205,
+        133,
+        32,
+        121
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        120
+      ]
+    },
+    {
+      "name": "ff-raw-subscript",
+      "mode": "quoted",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        92,
+        255,
+        224,
+        141,
+        133
+      ],
+      "expected": [
+        195,
+        191,
+        205,
+        133,
+        32,
+        121
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        120
+      ]
+    },
+    {
+      "name": "ff-raw-subscript",
+      "mode": "upper-one",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        92,
+        117,
+        255,
+        224,
+        141,
+        133
+      ],
+      "expected": [
+        197,
+        184,
+        205,
+        133,
+        32,
+        121
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        120
+      ]
+    },
+    {
+      "name": "ff-raw-subscript",
+      "mode": "upper-all",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        92,
+        85,
+        255,
+        224,
+        141,
+        133
+      ],
+      "expected": [
+        197,
+        184,
+        206,
+        153,
+        32,
+        121
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        120
+      ]
+    },
+    {
+      "name": "ff-raw-subscript",
+      "mode": "split",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        255,
+        224,
+        141,
+        133,
+        92,
+        114,
+        89
+      ],
+      "expected": [
+        195,
+        191,
+        205,
+        133,
+        10,
+        89,
+        32,
+        121
+      ],
+      "cursor": [
+        2,
+        1
+      ],
+      "register": [
+        120
+      ]
+    },
+    {
+      "name": "ff-raw-subscript",
+      "mode": "history",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        255,
+        224,
+        141,
+        133
+      ],
+      "expected": [
+        195,
+        191,
+        205,
+        133,
+        32,
+        195,
+        191,
+        205,
+        133
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        121
+      ]
+    },
+    {
+      "name": "ff-raw-subscript",
+      "mode": "capture",
+      "pattern": [
+        92,
+        40,
+        46,
+        92,
+        41
+      ],
+      "replacement": [
+        255,
+        224,
+        141,
+        133,
+        92,
+        49
+      ],
+      "expected": [
+        195,
+        191,
+        205,
+        133,
+        120,
+        195,
+        191,
+        205,
+        133,
+        32,
+        195,
+        191,
+        205,
+        133,
+        121
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        92,
+        40,
+        46,
+        92,
+        41
+      ]
+    },
+    {
+      "name": "unicode-ff-raw-subscript",
+      "mode": "literal",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        195,
+        191,
+        224,
+        141,
+        133
+      ],
+      "expected": [
+        195,
+        191,
+        224,
+        141,
+        133,
+        32,
+        121
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        120
+      ]
+    },
+    {
+      "name": "unicode-ff-raw-subscript",
+      "mode": "quoted",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        92,
+        195,
+        191,
+        224,
+        141,
+        133
+      ],
+      "expected": [
+        195,
+        131,
+        224,
+        141,
+        133,
+        32,
+        121
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        120
+      ]
+    },
+    {
+      "name": "unicode-ff-raw-subscript",
+      "mode": "upper-one",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        92,
+        117,
+        195,
+        191,
+        224,
+        141,
+        133
+      ],
+      "expected": [
+        197,
+        184,
+        224,
+        141,
+        133,
+        32,
+        121
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        120
+      ]
+    },
+    {
+      "name": "unicode-ff-raw-subscript",
+      "mode": "upper-all",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        92,
+        85,
+        195,
+        191,
+        224,
+        141,
+        133
+      ],
+      "expected": [
+        197,
+        184,
+        224,
+        141,
+        133,
+        32,
+        121
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        120
+      ]
+    },
+    {
+      "name": "unicode-ff-raw-subscript",
+      "mode": "split",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        195,
+        191,
+        224,
+        141,
+        133,
+        92,
+        114,
+        89
+      ],
+      "expected": [
+        195,
+        191,
+        224,
+        141,
+        133,
+        10,
+        89,
+        32,
+        121
+      ],
+      "cursor": [
+        2,
+        1
+      ],
+      "register": [
+        120
+      ]
+    },
+    {
+      "name": "unicode-ff-raw-subscript",
+      "mode": "history",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        195,
+        191,
+        224,
+        141,
+        133
+      ],
+      "expected": [
+        195,
+        191,
+        224,
+        141,
+        133,
+        32,
+        195,
+        191,
+        224,
+        141,
+        133
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        121
+      ]
+    },
+    {
+      "name": "unicode-ff-raw-subscript",
+      "mode": "capture",
+      "pattern": [
+        92,
+        40,
+        46,
+        92,
+        41
+      ],
+      "replacement": [
+        195,
+        191,
+        224,
+        141,
+        133,
+        92,
+        49
+      ],
+      "expected": [
+        195,
+        191,
+        224,
+        141,
+        133,
+        120,
+        195,
+        191,
+        224,
+        141,
+        133,
+        32,
+        195,
+        191,
+        224,
+        141,
+        133,
+        121
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        92,
+        40,
+        46,
+        92,
+        41
+      ]
+    },
+    {
+      "name": "lead-C3-raw-subscript",
+      "mode": "literal",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        195,
+        224,
+        141,
+        133
+      ],
+      "expected": [
+        195,
+        131,
+        205,
+        133,
+        32,
+        121
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        120
+      ]
+    },
+    {
+      "name": "lead-C3-raw-subscript",
+      "mode": "quoted",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        92,
+        195,
+        224,
+        141,
+        133
+      ],
+      "expected": [
+        195,
+        131,
+        205,
+        133,
+        32,
+        121
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        120
+      ]
+    },
+    {
+      "name": "lead-C3-raw-subscript",
+      "mode": "upper-one",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        92,
+        117,
+        195,
+        224,
+        141,
+        133
+      ],
+      "expected": [
+        195,
+        131,
+        205,
+        133,
+        32,
+        121
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        120
+      ]
+    },
+    {
+      "name": "lead-C3-raw-subscript",
+      "mode": "upper-all",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        92,
+        85,
+        195,
+        224,
+        141,
+        133
+      ],
+      "expected": [
+        195,
+        131,
+        206,
+        153,
+        32,
+        121
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        120
+      ]
+    },
+    {
+      "name": "lead-C3-raw-subscript",
+      "mode": "split",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        195,
+        224,
+        141,
+        133,
+        92,
+        114,
+        89
+      ],
+      "expected": [
+        195,
+        131,
+        205,
+        133,
+        10,
+        89,
+        32,
+        121
+      ],
+      "cursor": [
+        2,
+        1
+      ],
+      "register": [
+        120
+      ]
+    },
+    {
+      "name": "lead-C3-raw-subscript",
+      "mode": "history",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        195,
+        224,
+        141,
+        133
+      ],
+      "expected": [
+        195,
+        131,
+        205,
+        133,
+        32,
+        195,
+        131,
+        205,
+        133
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        121
+      ]
+    },
+    {
+      "name": "lead-C3-raw-subscript",
+      "mode": "capture",
+      "pattern": [
+        92,
+        40,
+        46,
+        92,
+        41
+      ],
+      "replacement": [
+        195,
+        224,
+        141,
+        133,
+        92,
+        49
+      ],
+      "expected": [
+        195,
+        131,
+        205,
+        133,
+        120,
+        195,
+        131,
+        205,
+        133,
+        32,
+        195,
+        131,
+        205,
+        133,
+        121
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        92,
+        40,
+        46,
+        92,
+        41
+      ]
+    },
+    {
+      "name": "overlong-A-raw-subscript",
+      "mode": "literal",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        193,
+        129,
+        224,
+        141,
+        133
+      ],
+      "expected": [
+        65,
+        224,
+        141,
+        133,
+        32,
+        121
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        120
+      ]
+    },
+    {
+      "name": "overlong-A-raw-subscript",
+      "mode": "quoted",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        92,
+        193,
+        129,
+        224,
+        141,
+        133
+      ],
+      "expected": [
+        195,
+        129,
+        224,
+        141,
+        133,
+        32,
+        121
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        120
+      ]
+    },
+    {
+      "name": "overlong-A-raw-subscript",
+      "mode": "upper-one",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        92,
+        117,
+        193,
+        129,
+        224,
+        141,
+        133
+      ],
+      "expected": [
+        65,
+        224,
+        141,
+        133,
+        32,
+        121
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        120
+      ]
+    },
+    {
+      "name": "overlong-A-raw-subscript",
+      "mode": "upper-all",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        92,
+        85,
+        193,
+        129,
+        224,
+        141,
+        133
+      ],
+      "expected": [
+        65,
+        224,
+        141,
+        133,
+        32,
+        121
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        120
+      ]
+    },
+    {
+      "name": "overlong-A-raw-subscript",
+      "mode": "split",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        193,
+        129,
+        224,
+        141,
+        133,
+        92,
+        114,
+        89
+      ],
+      "expected": [
+        65,
+        224,
+        141,
+        133,
+        10,
+        89,
+        32,
+        121
+      ],
+      "cursor": [
+        2,
+        1
+      ],
+      "register": [
+        120
+      ]
+    },
+    {
+      "name": "overlong-A-raw-subscript",
+      "mode": "history",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        193,
+        129,
+        224,
+        141,
+        133
+      ],
+      "expected": [
+        65,
+        224,
+        141,
+        133,
+        32,
+        65,
+        224,
+        141,
+        133
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        121
+      ]
+    },
+    {
+      "name": "overlong-A-raw-subscript",
+      "mode": "capture",
+      "pattern": [
+        92,
+        40,
+        46,
+        92,
+        41
+      ],
+      "replacement": [
+        193,
+        129,
+        224,
+        141,
+        133,
+        92,
+        49
+      ],
+      "expected": [
+        65,
+        224,
+        141,
+        133,
+        120,
+        65,
+        224,
+        141,
+        133,
+        32,
+        65,
+        224,
+        141,
+        133,
+        121
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        92,
+        40,
+        46,
+        92,
+        41
+      ]
+    },
+    {
+      "name": "lam-raw-alef",
+      "mode": "literal",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        217,
+        132,
+        224,
+        152,
+        167
+      ],
+      "expected": [
+        217,
+        132,
+        224,
+        152,
+        167,
+        32,
+        121
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        120
+      ]
+    },
+    {
+      "name": "lam-raw-alef",
+      "mode": "quoted",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        92,
+        217,
+        132,
+        224,
+        152,
+        167
+      ],
+      "expected": [
+        195,
+        153,
+        224,
+        152,
+        167,
+        32,
+        121
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        120
+      ]
+    },
+    {
+      "name": "lam-raw-alef",
+      "mode": "upper-one",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        92,
+        117,
+        217,
+        132,
+        224,
+        152,
+        167
+      ],
+      "expected": [
+        217,
+        132,
+        224,
+        152,
+        167,
+        32,
+        121
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        120
+      ]
+    },
+    {
+      "name": "lam-raw-alef",
+      "mode": "upper-all",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        92,
+        85,
+        217,
+        132,
+        224,
+        152,
+        167
+      ],
+      "expected": [
+        217,
+        132,
+        224,
+        152,
+        167,
+        32,
+        121
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        120
+      ]
+    },
+    {
+      "name": "lam-raw-alef",
+      "mode": "split",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        217,
+        132,
+        224,
+        152,
+        167,
+        92,
+        114,
+        89
+      ],
+      "expected": [
+        217,
+        132,
+        224,
+        152,
+        167,
+        10,
+        89,
+        32,
+        121
+      ],
+      "cursor": [
+        2,
+        1
+      ],
+      "register": [
+        120
+      ]
+    },
+    {
+      "name": "lam-raw-alef",
+      "mode": "history",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        217,
+        132,
+        224,
+        152,
+        167
+      ],
+      "expected": [
+        217,
+        132,
+        224,
+        152,
+        167,
+        32,
+        217,
+        132,
+        224,
+        152,
+        167
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        121
+      ]
+    },
+    {
+      "name": "lam-raw-alef",
+      "mode": "capture",
+      "pattern": [
+        92,
+        40,
+        46,
+        92,
+        41
+      ],
+      "replacement": [
+        217,
+        132,
+        224,
+        152,
+        167,
+        92,
+        49
+      ],
+      "expected": [
+        217,
+        132,
+        224,
+        152,
+        167,
+        120,
+        217,
+        132,
+        224,
+        152,
+        167,
+        32,
+        217,
+        132,
+        224,
+        152,
+        167,
+        121
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        92,
+        40,
+        46,
+        92,
+        41
+      ]
+    },
+    {
+      "name": "overlong-lam-alef",
+      "mode": "literal",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        224,
+        153,
+        132,
+        224,
+        152,
+        167
+      ],
+      "expected": [
+        217,
+        132,
+        224,
+        152,
+        167,
+        32,
+        121
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        120
+      ]
+    },
+    {
+      "name": "overlong-lam-alef",
+      "mode": "quoted",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        92,
+        224,
+        153,
+        132,
+        224,
+        152,
+        167
+      ],
+      "expected": [
+        195,
+        160,
+        224,
+        152,
+        167,
+        32,
+        121
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        120
+      ]
+    },
+    {
+      "name": "overlong-lam-alef",
+      "mode": "upper-one",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        92,
+        117,
+        224,
+        153,
+        132,
+        224,
+        152,
+        167
+      ],
+      "expected": [
+        217,
+        132,
+        224,
+        152,
+        167,
+        32,
+        121
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        120
+      ]
+    },
+    {
+      "name": "overlong-lam-alef",
+      "mode": "upper-all",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        92,
+        85,
+        224,
+        153,
+        132,
+        224,
+        152,
+        167
+      ],
+      "expected": [
+        217,
+        132,
+        224,
+        152,
+        167,
+        32,
+        121
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        120
+      ]
+    },
+    {
+      "name": "overlong-lam-alef",
+      "mode": "split",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        224,
+        153,
+        132,
+        224,
+        152,
+        167,
+        92,
+        114,
+        89
+      ],
+      "expected": [
+        217,
+        132,
+        224,
+        152,
+        167,
+        10,
+        89,
+        32,
+        121
+      ],
+      "cursor": [
+        2,
+        1
+      ],
+      "register": [
+        120
+      ]
+    },
+    {
+      "name": "overlong-lam-alef",
+      "mode": "history",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        224,
+        153,
+        132,
+        224,
+        152,
+        167
+      ],
+      "expected": [
+        217,
+        132,
+        224,
+        152,
+        167,
+        32,
+        217,
+        132,
+        224,
+        152,
+        167
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        121
+      ]
+    },
+    {
+      "name": "overlong-lam-alef",
+      "mode": "capture",
+      "pattern": [
+        92,
+        40,
+        46,
+        92,
+        41
+      ],
+      "replacement": [
+        224,
+        153,
+        132,
+        224,
+        152,
+        167,
+        92,
+        49
+      ],
+      "expected": [
+        217,
+        132,
+        224,
+        152,
+        167,
+        120,
+        217,
+        132,
+        224,
+        152,
+        167,
+        32,
+        217,
+        132,
+        224,
+        152,
+        167,
+        121
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        92,
+        40,
+        46,
+        92,
+        41
+      ]
+    },
+    {
+      "name": "escaped-r-raw-subscript",
+      "mode": "literal",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        92,
+        114,
+        224,
+        141,
+        133
+      ],
+      "expected": [
+        10,
+        224,
+        141,
+        133,
+        32,
+        121
+      ],
+      "cursor": [
+        2,
+        1
+      ],
+      "register": [
+        120
+      ]
+    },
+    {
+      "name": "escaped-r-raw-subscript",
+      "mode": "quoted",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        92,
+        92,
+        114,
+        224,
+        141,
+        133
+      ],
+      "expected": [
+        92,
+        114,
+        224,
+        141,
+        133,
+        32,
+        121
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        120
+      ]
+    },
+    {
+      "name": "escaped-r-raw-subscript",
+      "mode": "upper-one",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        92,
+        117,
+        92,
+        114,
+        224,
+        141,
+        133
+      ],
+      "expected": [
+        10,
+        224,
+        141,
+        133,
+        32,
+        121
+      ],
+      "cursor": [
+        2,
+        1
+      ],
+      "register": [
+        120
+      ]
+    },
+    {
+      "name": "escaped-r-raw-subscript",
+      "mode": "upper-all",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        92,
+        85,
+        92,
+        114,
+        224,
+        141,
+        133
+      ],
+      "expected": [
+        10,
+        224,
+        141,
+        133,
+        32,
+        121
+      ],
+      "cursor": [
+        2,
+        1
+      ],
+      "register": [
+        120
+      ]
+    },
+    {
+      "name": "escaped-r-raw-subscript",
+      "mode": "split",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        92,
+        114,
+        224,
+        141,
+        133,
+        92,
+        114,
+        89
+      ],
+      "expected": [
+        10,
+        224,
+        141,
+        133,
+        10,
+        89,
+        32,
+        121
+      ],
+      "cursor": [
+        3,
+        1
+      ],
+      "register": [
+        120
+      ]
+    },
+    {
+      "name": "escaped-r-raw-subscript",
+      "mode": "history",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        92,
+        114,
+        224,
+        141,
+        133
+      ],
+      "expected": [
+        10,
+        224,
+        141,
+        133,
+        32,
+        10,
+        224,
+        141,
+        133
+      ],
+      "cursor": [
+        3,
+        1
+      ],
+      "register": [
+        121
+      ]
+    },
+    {
+      "name": "escaped-r-raw-subscript",
+      "mode": "capture",
+      "pattern": [
+        92,
+        40,
+        46,
+        92,
+        41
+      ],
+      "replacement": [
+        92,
+        114,
+        224,
+        141,
+        133,
+        92,
+        49
+      ],
+      "expected": [
+        10,
+        224,
+        141,
+        133,
+        120,
+        10,
+        224,
+        141,
+        133,
+        32,
+        10,
+        224,
+        141,
+        133,
+        121
+      ],
+      "cursor": [
+        4,
+        1
+      ],
+      "register": [
+        92,
+        40,
+        46,
+        92,
+        41
+      ]
+    },
+    {
+      "name": "escaped-n-raw-subscript",
+      "mode": "literal",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        92,
+        110,
+        224,
+        141,
+        133
+      ],
+      "expected": [
+        0,
+        224,
+        141,
+        133,
+        32,
+        121
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        120
+      ]
+    },
+    {
+      "name": "escaped-n-raw-subscript",
+      "mode": "quoted",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        92,
+        92,
+        110,
+        224,
+        141,
+        133
+      ],
+      "expected": [
+        92,
+        110,
+        224,
+        141,
+        133,
+        32,
+        121
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        120
+      ]
+    },
+    {
+      "name": "escaped-n-raw-subscript",
+      "mode": "upper-one",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        92,
+        117,
+        92,
+        110,
+        224,
+        141,
+        133
+      ],
+      "expected": [
+        0,
+        224,
+        141,
+        133,
+        32,
+        121
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        120
+      ]
+    },
+    {
+      "name": "escaped-n-raw-subscript",
+      "mode": "upper-all",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        92,
+        85,
+        92,
+        110,
+        224,
+        141,
+        133
+      ],
+      "expected": [
+        0,
+        224,
+        141,
+        133,
+        32,
+        121
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        120
+      ]
+    },
+    {
+      "name": "escaped-n-raw-subscript",
+      "mode": "split",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        92,
+        110,
+        224,
+        141,
+        133,
+        92,
+        114,
+        89
+      ],
+      "expected": [
+        0,
+        224,
+        141,
+        133,
+        10,
+        89,
+        32,
+        121
+      ],
+      "cursor": [
+        2,
+        1
+      ],
+      "register": [
+        120
+      ]
+    },
+    {
+      "name": "escaped-n-raw-subscript",
+      "mode": "history",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        92,
+        110,
+        224,
+        141,
+        133
+      ],
+      "expected": [
+        0,
+        224,
+        141,
+        133,
+        32,
+        0,
+        224,
+        141,
+        133
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        121
+      ]
+    },
+    {
+      "name": "escaped-n-raw-subscript",
+      "mode": "capture",
+      "pattern": [
+        92,
+        40,
+        46,
+        92,
+        41
+      ],
+      "replacement": [
+        92,
+        110,
+        224,
+        141,
+        133,
+        92,
+        49
+      ],
+      "expected": [
+        0,
+        224,
+        141,
+        133,
+        120,
+        0,
+        224,
+        141,
+        133,
+        32,
+        0,
+        224,
+        141,
+        133,
+        121
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        92,
+        40,
+        46,
+        92,
+        41
+      ]
+    },
+    {
+      "name": "escaped-t-raw-subscript",
+      "mode": "literal",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        92,
+        116,
+        224,
+        141,
+        133
+      ],
+      "expected": [
+        9,
+        224,
+        141,
+        133,
+        32,
+        121
+      ],
+      "cursor": [
+        1,
+        2
+      ],
+      "register": [
+        120
+      ]
+    },
+    {
+      "name": "escaped-t-raw-subscript",
+      "mode": "quoted",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        92,
+        92,
+        116,
+        224,
+        141,
+        133
+      ],
+      "expected": [
+        92,
+        116,
+        224,
+        141,
+        133,
+        32,
+        121
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        120
+      ]
+    },
+    {
+      "name": "escaped-t-raw-subscript",
+      "mode": "upper-one",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        92,
+        117,
+        92,
+        116,
+        224,
+        141,
+        133
+      ],
+      "expected": [
+        9,
+        224,
+        141,
+        133,
+        32,
+        121
+      ],
+      "cursor": [
+        1,
+        2
+      ],
+      "register": [
+        120
+      ]
+    },
+    {
+      "name": "escaped-t-raw-subscript",
+      "mode": "upper-all",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        92,
+        85,
+        92,
+        116,
+        224,
+        141,
+        133
+      ],
+      "expected": [
+        9,
+        224,
+        141,
+        133,
+        32,
+        121
+      ],
+      "cursor": [
+        1,
+        2
+      ],
+      "register": [
+        120
+      ]
+    },
+    {
+      "name": "escaped-t-raw-subscript",
+      "mode": "split",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        92,
+        116,
+        224,
+        141,
+        133,
+        92,
+        114,
+        89
+      ],
+      "expected": [
+        9,
+        224,
+        141,
+        133,
+        10,
+        89,
+        32,
+        121
+      ],
+      "cursor": [
+        2,
+        1
+      ],
+      "register": [
+        120
+      ]
+    },
+    {
+      "name": "escaped-t-raw-subscript",
+      "mode": "history",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        92,
+        116,
+        224,
+        141,
+        133
+      ],
+      "expected": [
+        9,
+        224,
+        141,
+        133,
+        32,
+        9,
+        224,
+        141,
+        133
+      ],
+      "cursor": [
+        1,
+        2
+      ],
+      "register": [
+        121
+      ]
+    },
+    {
+      "name": "escaped-t-raw-subscript",
+      "mode": "capture",
+      "pattern": [
+        92,
+        40,
+        46,
+        92,
+        41
+      ],
+      "replacement": [
+        92,
+        116,
+        224,
+        141,
+        133,
+        92,
+        49
+      ],
+      "expected": [
+        9,
+        224,
+        141,
+        133,
+        120,
+        9,
+        224,
+        141,
+        133,
+        32,
+        9,
+        224,
+        141,
+        133,
+        121
+      ],
+      "cursor": [
+        1,
+        2
+      ],
+      "register": [
+        92,
+        40,
+        46,
+        92,
+        41
+      ]
+    },
+    {
+      "name": "escaped-b-raw-subscript",
+      "mode": "literal",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        92,
+        98,
+        224,
+        141,
+        133
+      ],
+      "expected": [
+        8,
+        224,
+        141,
+        133,
+        32,
+        121
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        120
+      ]
+    },
+    {
+      "name": "escaped-b-raw-subscript",
+      "mode": "quoted",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        92,
+        92,
+        98,
+        224,
+        141,
+        133
+      ],
+      "expected": [
+        92,
+        98,
+        224,
+        141,
+        133,
+        32,
+        121
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        120
+      ]
+    },
+    {
+      "name": "escaped-b-raw-subscript",
+      "mode": "upper-one",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        92,
+        117,
+        92,
+        98,
+        224,
+        141,
+        133
+      ],
+      "expected": [
+        8,
+        224,
+        141,
+        133,
+        32,
+        121
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        120
+      ]
+    },
+    {
+      "name": "escaped-b-raw-subscript",
+      "mode": "upper-all",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        92,
+        85,
+        92,
+        98,
+        224,
+        141,
+        133
+      ],
+      "expected": [
+        8,
+        224,
+        141,
+        133,
+        32,
+        121
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        120
+      ]
+    },
+    {
+      "name": "escaped-b-raw-subscript",
+      "mode": "split",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        92,
+        98,
+        224,
+        141,
+        133,
+        92,
+        114,
+        89
+      ],
+      "expected": [
+        8,
+        224,
+        141,
+        133,
+        10,
+        89,
+        32,
+        121
+      ],
+      "cursor": [
+        2,
+        1
+      ],
+      "register": [
+        120
+      ]
+    },
+    {
+      "name": "escaped-b-raw-subscript",
+      "mode": "history",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        92,
+        98,
+        224,
+        141,
+        133
+      ],
+      "expected": [
+        8,
+        224,
+        141,
+        133,
+        32,
+        8,
+        224,
+        141,
+        133
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        121
+      ]
+    },
+    {
+      "name": "escaped-b-raw-subscript",
+      "mode": "capture",
+      "pattern": [
+        92,
+        40,
+        46,
+        92,
+        41
+      ],
+      "replacement": [
+        92,
+        98,
+        224,
+        141,
+        133,
+        92,
+        49
+      ],
+      "expected": [
+        8,
+        224,
+        141,
+        133,
+        120,
+        8,
+        224,
+        141,
+        133,
+        32,
+        8,
+        224,
+        141,
+        133,
+        121
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        92,
+        40,
+        46,
+        92,
+        41
+      ]
+    },
+    {
+      "name": "escaped-backslash-raw-subscript",
+      "mode": "literal",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        92,
+        92,
+        224,
+        141,
+        133
+      ],
+      "expected": [
+        92,
+        224,
+        141,
+        133,
+        32,
+        121
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        120
+      ]
+    },
+    {
+      "name": "escaped-backslash-raw-subscript",
+      "mode": "quoted",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        92,
+        92,
+        92,
+        224,
+        141,
+        133
+      ],
+      "expected": [
+        92,
+        195,
+        160,
+        32,
+        121
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        120
+      ]
+    },
+    {
+      "name": "escaped-backslash-raw-subscript",
+      "mode": "upper-one",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        92,
+        117,
+        92,
+        92,
+        224,
+        141,
+        133
+      ],
+      "expected": [
+        92,
+        224,
+        141,
+        133,
+        32,
+        121
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        120
+      ]
+    },
+    {
+      "name": "escaped-backslash-raw-subscript",
+      "mode": "upper-all",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        92,
+        85,
+        92,
+        92,
+        224,
+        141,
+        133
+      ],
+      "expected": [
+        92,
+        224,
+        141,
+        133,
+        32,
+        121
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        120
+      ]
+    },
+    {
+      "name": "escaped-backslash-raw-subscript",
+      "mode": "split",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        92,
+        92,
+        224,
+        141,
+        133,
+        92,
+        114,
+        89
+      ],
+      "expected": [
+        92,
+        224,
+        141,
+        133,
+        10,
+        89,
+        32,
+        121
+      ],
+      "cursor": [
+        2,
+        1
+      ],
+      "register": [
+        120
+      ]
+    },
+    {
+      "name": "escaped-backslash-raw-subscript",
+      "mode": "history",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        92,
+        92,
+        224,
+        141,
+        133
+      ],
+      "expected": [
+        92,
+        224,
+        141,
+        133,
+        32,
+        92,
+        224,
+        141,
+        133
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        121
+      ]
+    },
+    {
+      "name": "escaped-backslash-raw-subscript",
+      "mode": "capture",
+      "pattern": [
+        92,
+        40,
+        46,
+        92,
+        41
+      ],
+      "replacement": [
+        92,
+        92,
+        224,
+        141,
+        133,
+        92,
+        49
+      ],
+      "expected": [
+        92,
+        224,
+        141,
+        133,
+        120,
+        92,
+        224,
+        141,
+        133,
+        32,
+        92,
+        224,
+        141,
+        133,
+        121
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        92,
+        40,
+        46,
+        92,
+        41
+      ]
+    },
+    {
+      "name": "escaped-case-raw-subscript",
+      "mode": "literal",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        92,
+        85,
+        224,
+        141,
+        133
+      ],
+      "expected": [
+        206,
+        153,
+        32,
+        121
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        120
+      ]
+    },
+    {
+      "name": "escaped-case-raw-subscript",
+      "mode": "quoted",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        92,
+        92,
+        85,
+        224,
+        141,
+        133
+      ],
+      "expected": [
+        92,
+        85,
+        224,
+        141,
+        133,
+        32,
+        121
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        120
+      ]
+    },
+    {
+      "name": "escaped-case-raw-subscript",
+      "mode": "upper-one",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        92,
+        117,
+        92,
+        85,
+        224,
+        141,
+        133
+      ],
+      "expected": [
+        206,
+        153,
+        32,
+        121
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        120
+      ]
+    },
+    {
+      "name": "escaped-case-raw-subscript",
+      "mode": "upper-all",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        92,
+        85,
+        92,
+        85,
+        224,
+        141,
+        133
+      ],
+      "expected": [
+        206,
+        153,
+        32,
+        121
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        120
+      ]
+    },
+    {
+      "name": "escaped-case-raw-subscript",
+      "mode": "split",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        92,
+        85,
+        224,
+        141,
+        133,
+        92,
+        114,
+        89
+      ],
+      "expected": [
+        206,
+        153,
+        10,
+        89,
+        32,
+        121
+      ],
+      "cursor": [
+        2,
+        1
+      ],
+      "register": [
+        120
+      ]
+    },
+    {
+      "name": "escaped-case-raw-subscript",
+      "mode": "history",
+      "pattern": [
+        120
+      ],
+      "replacement": [
+        92,
+        85,
+        224,
+        141,
+        133
+      ],
+      "expected": [
+        206,
+        153,
+        32,
+        206,
+        153
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        121
+      ]
+    },
+    {
+      "name": "escaped-case-raw-subscript",
+      "mode": "capture",
+      "pattern": [
+        92,
+        40,
+        46,
+        92,
+        41
+      ],
+      "replacement": [
+        92,
+        85,
+        224,
+        141,
+        133,
+        92,
+        49
+      ],
+      "expected": [
+        206,
+        153,
+        88,
+        206,
+        153,
+        32,
+        206,
+        153,
+        89
+      ],
+      "cursor": [
+        1,
+        1
+      ],
+      "register": [
+        92,
+        40,
+        46,
+        92,
+        41
+      ]
+    }
+  ]
+}

@@ -17,7 +17,9 @@ mod mapping;
 pub use mapping::{MappingListing, MappingMode, MappingOptions, MappingScope};
 pub use rv_core::{ByteText, NativeCodepoint, is_composing};
 mod cells;
-pub use cells::{Ambiwidth, TextCells, TextMetrics, native_unprintable, text_cells};
+pub use cells::{
+    Ambiwidth, TextCells, TextMetrics, native_cursor_uncertain, native_unprintable, text_cells,
+};
 use rv_core::{Buffer, Pos};
 pub use rv_regex::HighlightMap;
 mod block_put;
@@ -35,7 +37,7 @@ mod options;
 pub use filename_characters::{FilenameCharacters, IdentifierCharacters};
 pub use message_line::MessageLine;
 mod native_message;
-pub use native_message::{format_native_error, format_native_message};
+pub use native_message::{arabic_display, format_native_error, format_native_message};
 mod shell;
 pub use ex::{
     ExHandler, ExWarningPolicy, FilenameDiagnostic, MessageAcknowledgement, ResolvedFilename,
@@ -552,7 +554,7 @@ pub struct Editor {
     pending_history_continuation: Option<history_output::HistoryContinuation>,
     previous_substitute: Option<substitute::PreviousSubstitute>,
     substitute_pattern: Option<ByteText>,
-    previous_replacement: Option<String>,
+    previous_replacement: Option<ByteText>,
     search_pattern: Option<rv_core::ByteText>,
     search_slot_pattern: Option<rv_core::ByteText>,
     search_highlights: Option<search_highlights::HighlightState>,

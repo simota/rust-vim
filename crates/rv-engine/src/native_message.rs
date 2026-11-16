@@ -1,3 +1,5 @@
+mod arabic;
+
 use crate::{ByteText, MessageLine};
 
 fn option_character(bytes: &[u8]) -> (u32, usize) {
@@ -143,4 +145,195 @@ pub fn format_native_error(error: &str, argument: &ByteText, mac: bool) -> Messa
     }
     let display = format_native_message(&bytes, mac);
     MessageLine::new(bytes, display.display().to_owned())
+}
+
+/// 本文のArabic字形だけを投影する。元の文字境界やbyte列は変更しない。
+pub fn arabic_display(line: rv_core::Line<'_>, byte: usize, display: &str) -> Option<String> {
+    let (base, end) = line.native_character(byte)?;
+    if !(0x600..=0x6ff).contains(&base) || char::from_u32(base).is_some_and(crate::is_composing) {
+        return None;
+    }
+    let previous_at = line.native_previous_byte(byte);
+    if matches!(base, 0x622 | 0x623 | 0x625 | 0x627)
+        && previous_at.and_then(|at| line.native_character(at)) == Some((0x644, byte))
+    {
+        return Some(String::new());
+    }
+    let previous = previous_at
+        .and_then(|at| line.native_character(at))
+        .map_or(0, |(value, _)| {
+            if char::from_u32(value).is_some_and(crate::is_composing) {
+                0
+            } else {
+                value
+            }
+        });
+    let mut marks: Vec<_> = display.chars().skip(1).map(u32::from).collect();
+    if base == 0x644
+        && marks.is_empty()
+        && let Some((alef @ (0x622 | 0x623 | 0x625 | 0x627), _)) = line.native_character(end)
+    {
+        marks.push(alef);
+    }
+    let next = line
+        .native_next_byte(byte)
+        .and_then(|at| line.native_character(at))
+        .map_or((0, None), |(value, end)| {
+            (value, line.native_character(end).map(|(mark, _)| mark))
+        });
+    let shaped = arabic::shape(base, &mut marks, next, previous);
+    Some(
+        std::iter::once(shaped)
+            .chain(marks)
+            .filter_map(char::from_u32)
+            .collect(),
+    )
+}
+
+struct ScreenUnit {
+    base: u32,
+    marks: Vec<u32>,
+    invalid: bool,
+    printable: bool,
+}
+pub(crate) fn native_screen_text(value: &[u8]) -> ByteText {
+    let mut source = value;
+    let mut units = Vec::new();
+    while !source.is_empty() {
+        let (base, length) = option_character(source);
+        let invalid = length == 1 && source[0] >= 128;
+        let printable = !(invalid
+            || base < 32
+            || (127..160).contains(&base)
+            || crate::native_unprintable(base));
+        let mut end = length;
+        let mut marks = Vec::new();
+        if !invalid {
+            while end < source.len() {
+                let (mark, size) = option_character(&source[end..]);
+                if (size == 1 && source[end] >= 128)
+                    || !(char::from_u32(mark).is_some_and(crate::is_composing)
+                        || (end == length
+                            && base == 0x644
+                            && matches!(mark, 0x622 | 0x623 | 0x625 | 0x627)))
+                {
+                    break;
+                }
+                if marks.len() < 6 {
+                    marks.push(mark);
+                }
+                end += size;
+            }
+        }
+        units.push(ScreenUnit {
+            base,
+            marks,
+            invalid,
+            printable,
+        });
+        source = &source[end..];
+    }
+    let mut output = Vec::new();
+    for (at, unit) in units.iter().enumerate() {
+        if unit.invalid {
+            output.push(unit.base as u8);
+            continue;
+        }
+        if !unit.printable {
+            let bytes = ByteText::from_native_codepoint(unit.base)
+                .expect("native character")
+                .to_bytes();
+            output.extend(format_native_message(&bytes, false).bytes());
+            continue;
+        }
+        let previous = at
+            .checked_sub(1)
+            .map(|i| &units[i])
+            .filter(|u| u.printable)
+            .map_or(0, |u| u.base);
+        let next = units
+            .get(at + 1)
+            .filter(|u| u.printable)
+            .map_or((0, None), |u| (u.base, u.marks.first().copied()));
+        let mut marks = unit.marks.clone();
+        let base = arabic::shape(unit.base, &mut marks, next, previous);
+        for code in std::iter::once(base).chain(marks) {
+            output.extend(
+                ByteText::from_native_codepoint(code)
+                    .expect("native character")
+                    .to_bytes(),
+            );
+        }
+    }
+    ByteText::from_bytes(&output)
+}
+pub(crate) fn format_native_screen_message(value: &[u8]) -> MessageLine {
+    format_native_message(&native_screen_text(value).to_bytes(), false)
+}
+
+pub(crate) fn truncate_native_message(
+    value: &[u8],
+    room: usize,
+    ambiwidth: crate::Ambiwidth,
+) -> ByteText {
+    let mut units = Vec::new();
+    let mut at = 0;
+    while at < value.len() {
+        let (code, length) = option_character(&value[at..]);
+        let invalid = length == 1 && value[at] >= 128;
+        let width = if invalid || (length > 1 && code == 0) || (128..160).contains(&code) {
+            4
+        } else if code < 32 || code == 127 {
+            2
+        } else if crate::native_unprintable(code) {
+            6
+        } else {
+            char::from_u32(code).map_or(1, |c| ambiwidth.width(c.encode_utf8(&mut [0; 4])).max(1))
+        };
+        let mut end = at + length;
+        if !invalid {
+            let mut previous = code;
+            while end < value.len() {
+                let (next, size) = option_character(&value[end..]);
+                if (size == 1 && value[end] >= 128)
+                    || !(char::from_u32(next).is_some_and(crate::is_composing)
+                        || (previous == 0x644 && matches!(next, 0x622 | 0x623 | 0x625 | 0x627)))
+                {
+                    break;
+                }
+                previous = next;
+                end += size;
+            }
+        }
+        units.push((at, end, width));
+        at = end;
+    }
+    if room < 3 || units.iter().map(|u| u.2).sum::<usize>() <= room {
+        return ByteText::from_bytes(value);
+    }
+    let available = room - 3;
+    let mut used = 0;
+    let mut prefix = 0;
+    for &(_, end, width) in &units {
+        if used + width > available / 2 {
+            break;
+        }
+        used += width;
+        prefix = end;
+    }
+    let mut suffix = value.len();
+    for &(start, _, width) in units.iter().rev() {
+        if used + width > available || start == 0 {
+            break;
+        }
+        used += width;
+        suffix = start;
+    }
+    if suffix <= prefix + 3 {
+        return ByteText::from_bytes(value);
+    }
+    let mut bytes = value[..prefix].to_vec();
+    bytes.extend_from_slice(b"...");
+    bytes.extend_from_slice(&value[suffix..]);
+    ByteText::from_bytes(&bytes)
 }

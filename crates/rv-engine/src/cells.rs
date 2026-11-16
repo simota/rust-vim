@@ -29,7 +29,7 @@ impl Ambiwidth {
         }
     }
 }
-pub(super) fn native_cursor_uncertain(code: u32) -> bool {
+pub fn native_cursor_uncertain(code: u32) -> bool {
     [ambiguous::AMBIGUOUS, ambiguous::EMOJI]
         .into_iter()
         .any(|ranges| {
@@ -88,7 +88,10 @@ fn text_cells_with_metrics(
     let columns = metrics.columns;
     let alias = line.raw_utf8_at(byte).map(|(value, _)| value);
     let raw = line.raw_byte_at(byte);
-    let width = if let Some(value) = alias {
+    let shaped = crate::arabic_display(line, byte, &line.decoded_grapheme(byte, text.into()));
+    let width = if let Some(shaped) = shaped {
+        metrics.ambiwidth.width(&shaped)
+    } else if let Some(value) = alias {
         match value {
             0 => 4,
             1..=31 | 127 => 2,

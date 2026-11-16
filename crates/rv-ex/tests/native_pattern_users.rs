@@ -187,14 +187,12 @@ fn native_substitute_errors_keep_bytes_after_an_option_report_and_stop_the_bar()
     }
 }
 #[test]
-fn native_patterns_do_not_enable_raw_replacement_or_flags() {
+fn native_patterns_do_not_enable_raw_flags() {
     for &(pattern, _, _) in CASES
         .iter()
         .filter(|(pattern, _, _)| !pattern.is_ascii() && *pattern != b"\xc3\xbf")
     {
         for command in [
-            [b"%s/start/", pattern, b"/"].concat(),
-            [b"%s/", pattern, b"/", pattern, b"/"].concat(),
             [b"%s/start/X/", pattern].concat(),
             [b"& ", pattern].concat(),
             [b"~ ", pattern].concat(),
@@ -232,5 +230,32 @@ fn a_completed_ex_delete_clears_the_command_echo() {
             keeps_echo,
             "{command}"
         );
+    }
+}
+
+struct ReplacementPositive {
+    name: &'static str,
+    command: &'static [u8],
+    expected: &'static [u8],
+    register: &'static [u8],
+    cursor: (usize, usize),
+}
+include!("fixtures/native_replacement_guard_positives.rs");
+#[test]
+fn native_patterns_and_replacements_use_the_original_source_slices() {
+    assert_eq!(REPLACEMENT_POSITIVES.len(), 10);
+    for case in REPLACEMENT_POSITIVES {
+        let mut e = editor();
+        run(&mut e, case.command);
+        assert_eq!(
+            e.buffer().snapshot().byte_text().to_bytes(),
+            case.expected,
+            "{} buffer",
+            case.name
+        );
+        let (line, byte) = e.cursor();
+        let column = e.buffer().native_byte_column(Pos { line, byte }).unwrap();
+        assert_eq!((line + 1, column + 1), case.cursor, "{} cursor", case.name);
+        assert_eq!(search(&e), case.register, "{} register", case.name);
     }
 }

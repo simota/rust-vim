@@ -1,0 +1,94 @@
+{
+  "reference_sha256": "d9409827efd0cabea67f21ded8f95a510bdeb00e7096ba646bb5ac99e132d2fe",
+  "observation_sha256": "c91f4d62d0b5d287014437139a44d7f4a14c9b66d32600b934d7aeceb17dad15",
+  "cases": [
+    {
+      "name": "five",
+      "replacement": [
+        248,
+        136,
+        128,
+        128,
+        128
+      ],
+      "background": ":execute readfile('/tmp/rv-w10-sub-pty-bsvwuzfv/other', 'b')[0]",
+      "questions": [
+        {
+          "display": "replace with  (y/n/a/q/l/^E/^Y)?u",
+          "cursor": 33
+        },
+        {
+          "display": "replace with  (y/n/a/q/l/^E/^Y)?",
+          "cursor": 32
+        },
+        {
+          "display": "replace with  (y/n/a/q/l/^E/^Y)?",
+          "cursor": 32
+        }
+      ],
+      "buffer": [
+        120,
+        32,
+        248,
+        136,
+        128,
+        128,
+        128
+      ]
+    },
+    {
+      "name": "ff",
+      "replacement": [
+        255
+      ],
+      "background": ":execute readfile('/tmp/rv-w10-sub-pty-g5axqxwk/other', 'b')[0]",
+      "questions": [
+        {
+          "display": "replace with <ff> (y/n/a/q/l/^E/^Y)?",
+          "cursor": 36
+        },
+        {
+          "display": "replace with <ff> (y/n/a/q/l/^E/^Y)?",
+          "cursor": 36
+        },
+        {
+          "display": "replace with <ff> (y/n/a/q/l/^E/^Y)?",
+          "cursor": 36
+        }
+      ],
+      "buffer": [
+        120,
+        32,
+        195,
+        191
+      ]
+    },
+    {
+      "name": "overlong-A",
+      "replacement": [
+        193,
+        129
+      ],
+      "background": ":execute readfile('/tmp/rv-w10-sub-pty-qkv749ad/other', 'b')[0]",
+      "questions": [
+        {
+          "display": "replace with A (y/n/a/q/l/^E/^Y)?",
+          "cursor": 33
+        },
+        {
+          "display": "replace with A (y/n/a/q/l/^E/^Y)?",
+          "cursor": 33
+        },
+        {
+          "display": "replace with A (y/n/a/q/l/^E/^Y)?",
+          "cursor": 33
+        }
+      ],
+      "buffer": [
+        120,
+        32,
+        65
+      ]
+    }
+  ]
+}

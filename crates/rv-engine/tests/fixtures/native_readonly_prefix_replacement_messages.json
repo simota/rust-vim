@@ -1,0 +1,91 @@
+{
+  "reference_sha256": "d9409827efd0cabea67f21ded8f95a510bdeb00e7096ba646bb5ac99e132d2fe",
+  "observation_sha256": "c1fea61aa157ad726808d6c51574abc668b8e963f00950779ec153a2327c30c3",
+  "cases": [
+    {
+      "name": "five",
+      "replacement": [
+        248,
+        136,
+        128,
+        128,
+        128,
+        92,
+        114
+      ],
+      "background": ":execute readfile('/tmp/rv-w10-sub-pty-kfjrg99f/other', 'b')[0]",
+      "questions": [
+        {
+          "display": "replace with \\r (y/n/a/q/l/^E/^Y)?-",
+          "cursor": 35
+        },
+        {
+          "display": "replace with \\r (y/n/a/q/l/^E/^Y)?",
+          "cursor": 34
+        }
+      ],
+      "buffer": [
+        248,
+        136,
+        128,
+        128,
+        128,
+        10,
+        32,
+        120
+      ]
+    },
+    {
+      "name": "ff",
+      "replacement": [
+        255,
+        92,
+        114
+      ],
+      "background": ":execute readfile('/tmp/rv-w10-sub-pty-0ny_atch/other', 'b')[0]",
+      "questions": [
+        {
+          "display": "replace with <ff>\\r (y/n/a/q/l/^E/^Y)?",
+          "cursor": 38
+        },
+        {
+          "display": "replace with <ff>\\r (y/n/a/q/l/^E/^Y)?",
+          "cursor": 38
+        }
+      ],
+      "buffer": [
+        195,
+        191,
+        10,
+        32,
+        120
+      ]
+    },
+    {
+      "name": "overlong-A",
+      "replacement": [
+        193,
+        129,
+        92,
+        114
+      ],
+      "background": ":execute readfile('/tmp/rv-w10-sub-pty-tdrquexy/other', 'b')[0]",
+      "questions": [
+        {
+          "display": "replace with A\\r (y/n/a/q/l/^E/^Y)?",
+          "cursor": 35
+        },
+        {
+          "display": "replace with A\\r (y/n/a/q/l/^E/^Y)?",
+          "cursor": 35
+        }
+      ],
+      "buffer": [
+        65,
+        10,
+        32,
+        120
+      ]
+    }
+  ]
+}

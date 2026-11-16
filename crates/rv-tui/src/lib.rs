@@ -339,6 +339,7 @@ pub fn draw(out: &mut impl Write, previous: Option<&Frame>, frame: &Frame) -> io
         )?;
     }
     let mut reversed = false;
+    let mut output_cursor = None;
     for row in 0..rows {
         for col in 0..cols {
             let cell = frame.cell(col, row).expect("frame dimensions");
@@ -354,7 +355,9 @@ pub fn draw(out: &mut impl Write, previous: Option<&Frame>, frame: &Frame) -> io
                 queue!(out, SetAttribute(Attribute::NoReverse))?;
                 reversed = false;
             }
-            queue!(out, MoveTo(col, row))?;
+            if output_cursor != Some((col, row)) {
+                queue!(out, MoveTo(col, row))?;
+            }
             match style {
                 Style::Normal => queue!(out, ResetColor)?,
                 Style::EndOfBuffer => queue!(out, ResetColor, SetForegroundColor(Color::Blue))?,
@@ -380,6 +383,8 @@ pub fn draw(out: &mut impl Write, previous: Option<&Frame>, frame: &Frame) -> io
             } else {
                 queue!(out, Print(&cell.text))?;
             }
+            output_cursor = (!cell.terminal_cursor_is_uncertain())
+                .then_some((col.saturating_add(cell.width), row));
         }
     }
     queue!(out, SetAttribute(Attribute::NoReverse), ResetColor)?;

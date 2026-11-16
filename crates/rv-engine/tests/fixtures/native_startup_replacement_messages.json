@@ -1,0 +1,55 @@
+{
+  "reference_sha256": "d9409827efd0cabea67f21ded8f95a510bdeb00e7096ba646bb5ac99e132d2fe",
+  "observation_sha256": "31016098bedeb7e00f8c8022e7618114c3f2bc9229e783b6c509a27f1a9e7ceb",
+  "cases": [
+    {
+      "name": "lam-alef",
+      "replacement": [
+        217,
+        132,
+        216,
+        167
+      ],
+      "prompt": "replace with \u0644\u0627 (y/n/a/q/l/^E/^Y)?",
+      "cursor": 36,
+      "canonical": true,
+      "echo": true
+    },
+    {
+      "name": "beh-triple",
+      "replacement": [
+        216,
+        168,
+        216,
+        168,
+        216,
+        168
+      ],
+      "prompt": "replace with \u0628\u0628\u0628 (y/n/a/q/l/^E/^Y)?",
+      "cursor": 38,
+      "canonical": true,
+      "echo": true
+    },
+    {
+      "name": "persian",
+      "replacement": [
+        217,
+        190,
+        218,
+        134,
+        218,
+        152,
+        218,
+        169,
+        218,
+        175,
+        219,
+        140
+      ],
+      "prompt": "replace with \u067e\u0686\u0698\u06a9\u06af\u06cc (y/n/a/q/l/^E/^Y)?",
+      "cursor": 44,
+      "canonical": true,
+      "echo": true
+    }
+  ]
+}

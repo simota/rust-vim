@@ -332,6 +332,7 @@ python3 scripts/differential-search-address.py
 python3 scripts/differential-native-address.py
 python3 scripts/differential-native-pattern-users.py
 python3 scripts/pty-native-pattern-users.py
+python3 scripts/pty-native-replacements.py
 python3 scripts/differential-search.py
 python3 scripts/differential-ex-read.py
 python3 scripts/differential-ex-write-range.py
