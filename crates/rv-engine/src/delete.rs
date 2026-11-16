@@ -109,7 +109,7 @@ impl Editor {
 }
 
 impl Editor {
-    pub(super) fn replace_char(&mut self, replacement: char, count: u32) {
+    pub(super) fn replace_char(&mut self, replacement: rv_core::NativeCodepoint, count: u32) {
         let pos = self.windows[self.active_window].cursor;
         let line = self.buffer().line_content(pos.line).unwrap();
         let mut end = pos.byte;
@@ -131,11 +131,12 @@ impl Editor {
             );
             return;
         }
-        let newline = matches!(replacement, '\r' | '\n');
+        let newline = matches!(replacement.value(), 10 | 13);
+        let unit = rv_core::ByteText::from(replacement);
         let text = if newline {
-            "\n".to_owned()
+            "\n".into()
         } else {
-            replacement.to_string().repeat(count as usize)
+            unit.repeat(count as usize)
         };
         let first = self.buffer().native_position(pos).unwrap();
         let last = self
@@ -150,12 +151,13 @@ impl Editor {
         } else {
             rv_core::NativePos {
                 line: pos.line,
-                column: first.column + text.len() - replacement.len_utf8(),
+                column: first.column + text.native_offset(text.len())
+                    - unit.native_offset(unit.len()),
             }
         };
         let prepared = self
             .buffer()
-            .prepare_native_edit(first..last, text.into(), after)
+            .prepare_native_edit(first..last, text, after)
             .unwrap();
         let after = prepared.cursor_after;
         let id = self.windows[self.active_window].buffer;
@@ -174,7 +176,7 @@ impl Editor {
         self.last_insert = Some(vec![if newline {
             crate::Key::Enter
         } else {
-            crate::Key::Char(replacement)
+            crate::Key::from_native(replacement)
         }]);
         if newline {
             self.buffers[id].set_mark('^', after);

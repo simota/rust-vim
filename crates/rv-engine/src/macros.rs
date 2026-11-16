@@ -41,6 +41,7 @@ impl Editor {
             Key::Char('\n') => recording.keys.push('\0'),
             Key::Char('\0') => recording.keys.push_bytes(b"\x80\xffX"),
             Key::Char(c) => recording.keys.push(c),
+            Key::Native(value) => recording.keys.push_text(&rv_core::ByteText::from(value)),
             Key::Escape => recording.keys.push('\x1b'),
             Key::Enter => recording.keys.push('\r'),
             Key::Backspace => recording.keys.push_bytes(b"\x80kb"),
@@ -246,6 +247,15 @@ pub(super) fn decode(
                 keys.push(Key::Char('\0'));
                 continue;
             }
+        }
+        if let Some((value, length)) = text.raw_utf8_at(byte) {
+            while chars.peek().is_some_and(|(at, _)| *at < byte + length) {
+                chars.next();
+            }
+            keys.push(Key::from_native(
+                rv_core::NativeCodepoint::new(value).expect("Native UTF8"),
+            ));
+            continue;
         }
         keys.push(match c {
             '\r' => Key::Enter,

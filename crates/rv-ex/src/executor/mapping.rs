@@ -173,15 +173,45 @@ fn keys(editor: &mut Editor, text: &str, simplify: bool) -> Result<Vec<Key>, Str
     }
     Ok(out)
 }
-fn display(keys: &[Key], from: bool) -> String {
+fn display_native(value: rv_engine::NativeCodepoint, from: bool) -> rv_engine::ByteText {
+    let encoded = rv_engine::ByteText::from(value);
+    let bytes = encoded.to_bytes();
+    if bytes.len() <= 4 {
+        return encoded;
+    }
+    // Vim 8.2 mb_unescape collects at most four bytes (src/mbyte.c).
+    if !from || !bytes.contains(&0x80) {
+        return if value.value() as u8 == 0 {
+            rv_engine::ByteText::default()
+        } else {
+            rv_engine::ByteText::from_bytes(&[value.value() as u8])
+        };
+    }
+    let mut text = rv_engine::ByteText::from(format!("<{:02x}>", bytes[0]));
+    for &byte in &bytes[1..] {
+        match byte {
+            0x80 => text.push('X'),
+            0x81..=0x9f => text.push_text(
+                &crate::options::terminal_codes::command_line_special_key(i32::from(byte), 0),
+            ),
+            _ => text.push_bytes(&[byte]),
+        }
+    }
+    text
+}
+fn display(keys: &[Key], from: bool) -> rv_engine::ByteText {
     if keys.is_empty() {
         return "<Nop>".into();
     }
-    let mut result = String::new();
+    let mut result = rv_engine::ByteText::default();
     let mut keys_iter = keys.iter().enumerate().peekable();
     while let Some((index, key)) = keys_iter.next() {
         let edge_space = matches!(key, Key::Char(' ')) && (index == 0 || index + 1 == keys.len());
         let text = match key {
+            Key::Native(value) => {
+                result.push_text(&display_native(*value, from));
+                continue;
+            }
             Key::Escape => "<Esc>".into(),
             Key::Enter => "<CR>".into(),
             Key::Backspace => "<BS>".into(),
@@ -236,7 +266,7 @@ fn display(keys: &[Key], from: bool) -> String {
             }
             Key::Char(c) => c.to_string(),
         };
-        result.push_str(&text);
+        result.push_text(&text.into());
         let ascii = match key {
             Key::Char(c) | Key::Control(c) | Key::Alt(c) | Key::Modified { character: c, .. } => {
                 c.is_ascii()
@@ -256,10 +286,23 @@ fn display(keys: &[Key], from: bool) -> String {
     }
     result
 }
-fn display_width(editor: &Editor, text: &str) -> usize {
-    text.chars()
-        .map(|c| {
-            if c.is_control() || rv_engine::native_unprintable(c as u32) {
+fn display_width(editor: &Editor, text: &rv_engine::ByteText) -> usize {
+    let mut width = 0;
+    let mut chars = text.as_str().char_indices().peekable();
+    while let Some((at, c)) = chars.next() {
+        if let Some((value, length)) = text.raw_utf8_at(at) {
+            while chars.peek().is_some_and(|(next, _)| *next < at + length) {
+                chars.next();
+            }
+            width += if rv_engine::native_unprintable(value) {
+                format!("<{value:04x}>").len()
+            } else {
+                1
+            };
+        } else if text.raw_byte_at(at).is_some() {
+            width += 4;
+        } else {
+            width += if c.is_control() || rv_engine::native_unprintable(c as u32) {
                 if (c as u32) <= 0xff {
                     4
                 } else if (c as u32) <= 0xffff {
@@ -269,9 +312,10 @@ fn display_width(editor: &Editor, text: &str) -> usize {
                 }
             } else {
                 editor.ambiwidth().width(c.encode_utf8(&mut [0; 4]))
-            }
-        })
-        .sum()
+            };
+        }
+    }
+    width
 }
 pub(super) fn execute(
     editor: &mut Editor,
@@ -361,36 +405,64 @@ pub(super) fn execute(
                 if entry.lhs.starts_with(&lhs) || lhs.starts_with(&entry.lhs) {
                     let from = display(&entry.lhs, true);
                     let padding = 12_usize.saturating_sub(display_width(editor, &from)).max(1);
-                    lines.push(format!(
-                        "{:<3}{}{}{}{}{}",
-                        display_modes(&entry.modes),
-                        from,
-                        " ".repeat(padding),
-                        if entry.script {
-                            "&"
-                        } else if entry.remap {
-                            " "
-                        } else {
-                            "*"
-                        },
-                        if scope == MappingScope::Buffer {
-                            "@"
-                        } else {
-                            " "
-                        },
-                        display(&entry.rhs, false)
-                    ));
+                    let mut line =
+                        rv_engine::ByteText::from(format!("{:<3}", display_modes(&entry.modes)));
+                    line.push_text(&from);
+                    line.push_text(
+                        &format!(
+                            "{}{}{}",
+                            " ".repeat(padding),
+                            if entry.script {
+                                "&"
+                            } else if entry.remap {
+                                " "
+                            } else {
+                                "*"
+                            },
+                            if scope == MappingScope::Buffer {
+                                "@"
+                            } else {
+                                " "
+                            }
+                        )
+                        .into(),
+                    );
+                    line.push_text(&display(&entry.rhs, false));
+                    lines.push(line);
                 }
             }
         }
         if lines.is_empty() {
             lines.push("No mapping found".into());
         }
-        if lines.len() == 1 && display_width(editor, &lines[0]) < usize::from(editor.dimensions().0)
+        if lines.iter().any(rv_engine::ByteText::has_raw_bytes) {
+            use std::os::unix::ffi::OsStrExt;
+            editor.report_text_cursor_message_lines(
+                lines
+                    .into_iter()
+                    .map(|line| {
+                        let bytes = line.to_bytes();
+                        let display = crate::options::display_string_option(
+                            std::ffi::OsStr::from_bytes(&bytes),
+                            false,
+                        )
+                        .display()
+                        .to_owned();
+                        rv_engine::MessageLine::new(bytes, display)
+                    })
+                    .collect(),
+            );
+        } else if lines.len() == 1
+            && display_width(editor, &lines[0]) < usize::from(editor.dimensions().0)
         {
-            editor.report_raw_text_cursor_message(lines.pop().unwrap());
+            editor.report_raw_text_cursor_message(lines.pop().unwrap().as_str().to_owned());
         } else {
-            editor.show_message_output(lines);
+            editor.show_message_output(
+                lines
+                    .into_iter()
+                    .map(|line| line.as_str().to_owned())
+                    .collect(),
+            );
         }
         return Ok(());
     }

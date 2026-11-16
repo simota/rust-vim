@@ -32,6 +32,42 @@ fn drain(e: &mut Editor, mut effects: Vec<Effect>) -> Vec<Effect> {
     panic!("continuation did not yield");
 }
 #[test]
+fn raw_normal_input_decodes_native_characters_for_insert_and_replace() {
+    for (input, expected) in [
+        (b"\xff".as_slice(), b"\xc3\xbf".as_slice()),
+        (b"\xc3\xbf".as_slice(), b"\xc3\xbf".as_slice()),
+        (b"\xc0\xaf".as_slice(), b"/".as_slice()),
+        (b"\xed\xa0\x80".as_slice(), b"\xed\xa0\x80".as_slice()),
+        (
+            b"\xf4\x90\x80\x80".as_slice(),
+            b"\xf4\x90\x80\x80".as_slice(),
+        ),
+        (
+            b"\xf8\x88\x80\x80\x80".as_slice(),
+            b"\xf8\x88\x80\x80\x80".as_slice(),
+        ),
+        (
+            b"\xfd\xbf\xbf\xbf\xbf\xbf".as_slice(),
+            b"\xfd\xbf\xbf\xbf\xbf\xbf".as_slice(),
+        ),
+    ] {
+        for (prefix, suffix) in [
+            (b"normal! i".as_slice(), b"alpha\nnext\nlast".as_slice()),
+            (b"normal! r".as_slice(), b"lpha\nnext\nlast".as_slice()),
+        ] {
+            let mut e = editor();
+            let effects = run(&mut e, &[prefix, input].concat());
+            assert!(drain(&mut e, effects).is_empty());
+            assert_eq!(
+                e.buffer().snapshot().byte_text().to_bytes(),
+                [expected, suffix].concat(),
+                "{prefix:?} {input:?}"
+            );
+            assert!(e.message().is_none(), "{:?}", e.message());
+        }
+    }
+}
+#[test]
 fn reversed_range_confirmation_keeps_the_original_raw_tail() {
     let mut e = editor();
     e.handle(Event::Key(Key::Char('j')));

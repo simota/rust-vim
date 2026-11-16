@@ -36,6 +36,9 @@ fn key_width(key: Key) -> usize {
             }
         }
         Key::Char(c) => bytes(c),
+        Key::Native(value) => {
+            rv_tui::InputDecoder::native_bytes_len(&rv_engine::ByteText::from(value).to_bytes())
+        }
         Key::Enter | Key::Escape => 1,
         Key::Backspace | Key::Left | Key::Right | Key::Up | Key::Down => 3,
         Key::Alt(c) | Key::Control(c) | Key::Modified { character: c, .. } => 3 + bytes(c),

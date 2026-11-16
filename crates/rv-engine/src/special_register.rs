@@ -146,6 +146,15 @@ fn insert_register_text(keys: &[Key]) -> rv_core::ByteText {
                 }
             }
             Key::Enter => bytes.push(b'\n'),
+            Key::Native(value) => {
+                for byte in rv_core::ByteText::from(*value).to_bytes() {
+                    if byte == 0x80 {
+                        bytes.extend_from_slice(&[0x80, 0xfe, b'X']);
+                    } else {
+                        bytes.push(byte);
+                    }
+                }
+            }
             Key::Backspace => bytes.extend_from_slice(&[0x80, b'k', b'b']),
             _ => {}
         }

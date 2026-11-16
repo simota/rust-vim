@@ -318,7 +318,9 @@ fn command_keys(command: Command, search: Option<&str>) -> Vec<Key> {
         }
         Command::Replace { replacement, .. } => {
             text.push('r');
-            text.push(replacement);
+            let mut keys: Vec<_> = text.chars().map(Key::Char).collect();
+            keys.push(Key::from_native(replacement));
+            return keys;
         }
         Command::SwapCase { .. } => text.push('~'),
         Command::Join { spaces, .. } => text.push_str(if spaces { "J" } else { "gJ" }),

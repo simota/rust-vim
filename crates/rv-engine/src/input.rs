@@ -946,6 +946,12 @@ impl Editor {
                         echo_redraw = true;
                     }
                 }
+                Key::Native(value) => {
+                    let text = rv_core::ByteText::from(value);
+                    echo_rewrite = Some(command_cursor);
+                    command.insert_text(command_cursor, &text);
+                    command_cursor += text.len();
+                }
                 Key::Char(c)
                     if !c.is_ascii_control() || literal_tab || completion_literal || c == '\0' =>
                 {

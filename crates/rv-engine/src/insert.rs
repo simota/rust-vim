@@ -170,6 +170,7 @@ impl Editor {
         }
         if self.insert_arrow_used
             && (matches!(key, Key::Enter)
+                || matches!(key, Key::Native(_))
                 || matches!(key, Key::Char(c) if !c.is_ascii_control() || matches!(c, '\t' | '\x0c')))
         {
             self.insert_arrow_used = false;
@@ -253,7 +254,8 @@ impl Editor {
         let generated_literal = self
             .current_input
             .is_some_and(|input| input.source != crate::KeySource::Typed)
-            && matches!(key, Key::Char(c) if !c.is_ascii_control());
+            && (matches!(key, Key::Char(c) if !c.is_ascii_control())
+                || matches!(key, Key::Native(_)));
         let mark_change = !generated_literal || !self.generated_insert_run;
         self.generated_insert_run = generated_literal;
         let pos = self.windows[self.active_window].cursor;
@@ -280,11 +282,12 @@ impl Editor {
                 } else {
                     return;
                 };
-                (start..native, String::new())
+                (start..native, rv_core::ByteText::default())
             }
-            Key::Enter => (native..native, "\n".to_owned()),
+            Key::Enter => (native..native, "\n".into()),
+            Key::Native(value) => (native..native, rv_core::ByteText::from(value)),
             Key::Char(c) if !c.is_ascii_control() || matches!(c, '\t' | '\x0c') => {
-                (native..native, c.to_string())
+                (native..native, c.to_string().into())
             }
             Key::Char(_)
             | Key::Alt(_)
@@ -305,12 +308,12 @@ impl Editor {
         } else {
             rv_core::NativePos {
                 line: start.line,
-                column: start.column + text.len(),
+                column: start.column + text.native_offset(text.len()),
             }
         };
         let prepared = self
             .buffer()
-            .prepare_native_edit(range, text.into(), after)
+            .prepare_native_edit(range, text, after)
             .expect("native insert");
         if self.defer_startup_insert(key, &prepared, policy, mark_change) {
             return;

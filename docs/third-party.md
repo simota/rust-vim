@@ -119,6 +119,8 @@ Select所属データの4 Exコマンドと最小省略は、固定Vim 8.2.3995�
 
 Mapping一覧の列幅/flags/所属とbucket順は固定Vim 8.2.3995のsrc/map.c（showmap/MAP_HASH）を、キー表記とASCII-composing消費はsrc/message.c（str2special/msg_outtrans_special）/src/mbyte.cを参照した。Raw C1のセル保持と翻訳済みtermcode報告の違いは実MainのNative比較で確認し、既存の入力echoとHistoryOutputへ適応した。元ライセンスはlicenses/Vim.txtへ保持する。
 
+非scalarのmapping一覧は、同じ8.2.3995のsrc/mbyte.c（mb_unescapeの4byte上限）とsrc/message.c（str2specialのfallback）を参照し、ByteTextの元byteを保持して既存formatterへ適応した。補完候補は一覧表示と分け、Nativeのgetcompletionから採取した元byteと比較した。元ライセンスはlicenses/Vim.txtへ保持する。
+
 
 Exの既定Tab補完は固定上流Vim8.2.3995のsrc/cmdexpand.c（context/ExpandOne）、src/ex_getln.c（候補中のキー優先とunique時解放）、src/option.c（名前/短縮名の照合順）、src/ex_docmd.c（command名列挙）を参照し、既存の純粋parserとExHandler/Coreの境界へ適応した。crates/rv-ex/src/completion/commands.txtとoptions.tsvは同版Big/X11の実照会とsrc/optiondefs.hの短縮名から得た名前データ。範囲write後shellのecho/statusとACK後消去は実端末で観測し、既存要求ID/完了eventへ適応した。元ライセンスはlicenses/Vim.txtに保持する。
 

@@ -265,6 +265,13 @@ fn validate_lhs(keys: &[Key]) -> Result<(), String> {
         .iter()
         .map(|key| {
             let (prefix, c) = match key {
+                Key::Native(value) => {
+                    return rv_core::ByteText::from(*value)
+                        .to_bytes()
+                        .into_iter()
+                        .map(|byte| if byte == 0x80 { 3 } else { 1 })
+                        .sum();
+                }
                 Key::Char('\0') | Key::Backspace | Key::Left | Key::Right | Key::Up | Key::Down => {
                     return 3;
                 }
@@ -485,6 +492,7 @@ impl Editor {
                     continue;
                 }
                 let first = match lhs[0] {
+                    Key::Native(value) => rv_core::ByteText::from(value).to_bytes()[0],
                     Key::Char('\0') => 0x80,
                     Key::Char(c) => c.encode_utf8(&mut [0; 4]).as_bytes()[0],
                     Key::Enter => b'\r',

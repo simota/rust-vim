@@ -127,7 +127,7 @@ pub enum Command {
         count: Option<u32>,
     },
     Replace {
-        replacement: char,
+        replacement: rv_core::NativeCodepoint,
         count: Option<u32>,
     },
     StartEx,
@@ -254,6 +254,17 @@ impl Parser {
         }
     }
     fn advance(&mut self, key: Key, visual: bool) -> Parse {
+        if let Key::Native(replacement) = key {
+            return if matches!(self.prefix, Prefix::Replace) {
+                self.prefix = Prefix::None;
+                Parse::Done(Command::Replace {
+                    replacement,
+                    count: self.count(),
+                })
+            } else {
+                Parse::Invalid
+            };
+        }
         let c = match key {
             Key::Left | Key::Right | Key::Up | Key::Down if matches!(self.prefix, Prefix::None) => {
                 return self.target(Target::Motion(match key {
@@ -298,7 +309,7 @@ impl Parser {
         match std::mem::take(&mut self.prefix) {
             Prefix::Replace => {
                 return Parse::Done(Command::Replace {
-                    replacement: c,
+                    replacement: c.into(),
                     count: self.count(),
                 });
             }

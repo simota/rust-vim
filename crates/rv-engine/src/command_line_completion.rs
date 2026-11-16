@@ -83,6 +83,22 @@ impl Editor {
         pattern: &str,
         candidates: Vec<String>,
     ) -> Result<Vec<String>, String> {
+        self.filter_completion_text_candidates(
+            pattern,
+            candidates.into_iter().map(Into::into).collect(),
+        )
+        .map(|matches| {
+            matches
+                .into_iter()
+                .map(|text| text.as_str().to_owned())
+                .collect()
+        })
+    }
+    pub fn filter_completion_text_candidates(
+        &self,
+        pattern: &str,
+        candidates: Vec<ByteText>,
+    ) -> Result<Vec<ByteText>, String> {
         let enabled = |name| self.option(name) == Some(&crate::OptionValue::Bool(true));
         let regex = rv_regex::Regex::compile_string(
             pattern,
@@ -101,7 +117,9 @@ impl Editor {
         candidates
             .into_iter()
             .filter_map(|candidate| {
-                let snapshot = rv_core::Buffer::new(candidate.clone()).snapshot();
+                let snapshot =
+                    rv_core::Buffer::with_empty_buffer(candidate.clone(), candidate.is_empty())
+                        .snapshot();
                 match regex.find(&snapshot, 0, None) {
                     Ok(Some(_)) => Some(Ok(candidate)),
                     Ok(None) => None,

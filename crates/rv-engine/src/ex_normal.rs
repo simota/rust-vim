@@ -26,6 +26,15 @@ impl Editor {
         remap: bool,
         after: &rv_core::ByteText,
     ) -> Result<Vec<Effect>, String> {
+        self.execute_normal_bytes(&command.into(), lines, remap, after)
+    }
+    pub fn execute_normal_bytes(
+        &mut self,
+        command: &rv_core::ByteText,
+        lines: Option<Range<usize>>,
+        remap: bool,
+        after: &rv_core::ByteText,
+    ) -> Result<Vec<Effect>, String> {
         if command.is_empty() {
             return Err("normalにはキー列が必要です".into());
         }
@@ -39,18 +48,29 @@ impl Editor {
             return Err("normalの再帰が深すぎます".into());
         }
         let buffer = self.windows[self.active_window].buffer;
-        let body = command
-            .chars()
-            .map(|c| QueuedKey {
-                key: match c {
-                    '\x1b' => Key::Escape,
-                    '\r' | '\n' => Key::Enter,
-                    _ => Key::Char(c),
+        let mut body = Vec::new();
+        let mut chars = command.as_str().char_indices().peekable();
+        while let Some((at, c)) = chars.next() {
+            let value = if let Some((value, length)) = command.raw_utf8_at(at) {
+                while chars.peek().is_some_and(|(next, _)| *next < at + length) {
+                    chars.next();
+                }
+                value
+            } else {
+                c as u32
+            };
+            body.push(QueuedKey {
+                key: match value {
+                    27 => Key::Escape,
+                    10 | 13 => Key::Enter,
+                    _ => {
+                        Key::from_native(rv_core::NativeCodepoint::new(value).expect("Native UTF8"))
+                    }
                 },
                 source: KeySource::Script,
                 remap,
-            })
-            .collect();
+            });
+        }
         self.normal_frames.push(NormalFrame {
             body,
             lines,

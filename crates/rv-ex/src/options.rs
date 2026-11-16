@@ -201,7 +201,7 @@ pub(super) fn replace_option_home(value: &std::ffi::OsStr, editor: &Editor) -> s
     std::ffi::OsString::from_vec(output)
 }
 
-fn display_string_option(value: &std::ffi::OsStr, mac: bool) -> rv_engine::MessageLine {
+pub(super) fn display_string_option(value: &std::ffi::OsStr, mac: bool) -> rv_engine::MessageLine {
     let mut bytes = value.as_bytes();
     let mut output = String::new();
     let mut logical = Vec::new();

@@ -15,7 +15,7 @@ pub use command_line_completion::{
 pub use command_line_echo::{CommandLineEcho, CommandLineEchoCell};
 mod mapping;
 pub use mapping::{MappingListing, MappingMode, MappingOptions, MappingScope};
-pub use rv_core::{ByteText, is_composing};
+pub use rv_core::{ByteText, NativeCodepoint, is_composing};
 mod cells;
 pub use cells::{Ambiwidth, TextCells, TextMetrics, native_unprintable, text_cells};
 use rv_core::{Buffer, Pos};
@@ -148,6 +148,7 @@ pub struct TimerId(pub u64);
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Key {
     Char(char),
+    Native(rv_core::NativeCodepoint),
     Alt(char),
     Control(char),
     Modified { character: char, modifiers: u8 },

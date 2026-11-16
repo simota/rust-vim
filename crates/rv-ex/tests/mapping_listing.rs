@@ -1,4 +1,41 @@
 use rv_engine::{Editor, ExHandler};
+
+#[test]
+fn native_mapping_keys_keep_completion_bytes_and_native_listing_translation() {
+    use rv_engine::{ByteText, CommandLineCompletion, Key, MappingMode};
+    for (value, label, padding) in [
+        (0xd800, b"\xed\xa0\x80".as_slice(), 6),
+        (0x110000, b"\xf4\x90\x80\x80".as_slice(), 11),
+        (0x200000, b"<f8><\xc2\x88>XXX".as_slice(), 1),
+        (0x7fffffff, b"\xff".as_slice(), 8),
+    ] {
+        let mut editor = Editor::default();
+        let code = rv_core::NativeCodepoint::new(value).unwrap();
+        editor
+            .set_mapping(
+                &[MappingMode::Normal],
+                vec![Key::from_native(code)],
+                vec![Key::Char('X')],
+                false,
+            )
+            .unwrap();
+        let CommandLineCompletion::Matches { matches, .. } =
+            rv_ex::Executor.complete_command_line(&editor, "nmap ")
+        else {
+            panic!("missing native candidate {value:x}")
+        };
+        assert_eq!(
+            matches.last().unwrap().to_bytes(),
+            ByteText::from(code).to_bytes()
+        );
+        rv_ex::Executor.execute(&mut editor, "nmap").unwrap();
+        assert_eq!(
+            editor.message_bytes().unwrap(),
+            [b"n  ", label, " ".repeat(padding).as_bytes(), b"* X"].concat(),
+            "{value:x}"
+        );
+    }
+}
 fn listing(commands: &[&str], query: &str) -> String {
     let mut editor = Editor::default();
     for command in commands.iter().copied().chain([query]) {

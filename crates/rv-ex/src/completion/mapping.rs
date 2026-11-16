@@ -15,10 +15,14 @@ impl Default for Settings {
         }
     }
 }
-fn translate(keys: &[Key], settings: Settings) -> Option<String> {
-    let mut result = String::new();
+fn translate(keys: &[Key], settings: Settings) -> Option<rv_engine::ByteText> {
+    let mut result = rv_engine::ByteText::default();
     for &key in keys {
         let character = match key {
+            Key::Native(value) => {
+                result.push_text(&rv_engine::ByteText::from(value));
+                continue;
+            }
             Key::Char(c) => Some(c),
             Key::Escape => Some('\x1b'),
             Key::Enter => Some('\r'),
@@ -74,9 +78,9 @@ fn translate(keys: &[Key], settings: Settings) -> Option<String> {
                 )
                 .as_str()
                 .to_owned(),
-                Key::Char(_) | Key::Escape | Key::Enter => unreachable!(),
+                Key::Native(_) | Key::Char(_) | Key::Escape | Key::Enter => unreachable!(),
             };
-            result.push_str(&text);
+            result.push_text(&text.into());
         }
     }
     Some(result)
@@ -146,10 +150,10 @@ pub(super) fn complete(
         start += text.len() - rest.len();
         text = rest;
     }
-    let mut candidates: Vec<String> = attributes
+    let mut candidates: Vec<rv_engine::ByteText> = attributes
         .into_iter()
         .filter(|attr| *attr != "<buffer>" || scope == MappingScope::Global)
-        .map(str::to_owned)
+        .map(Into::into)
         .collect();
     candidates.extend(
         editor
@@ -157,20 +161,18 @@ pub(super) fn complete(
             .iter()
             .filter_map(|keys| translate(keys, settings)),
     );
-    let mut matches =
-        match editor.filter_completion_candidates(&pattern(text, settings.magic), candidates) {
-            Ok(matches) => matches,
-            Err(message) => return CommandLineCompletion::LiteralWithDiagnostic(message),
-        };
-    matches.sort_unstable();
+    let mut matches = match editor
+        .filter_completion_text_candidates(&pattern(text, settings.magic), candidates)
+    {
+        Ok(matches) => matches,
+        Err(message) => return CommandLineCompletion::LiteralWithDiagnostic(message),
+    };
+    matches.sort_by_cached_key(rv_engine::ByteText::to_bytes);
     matches.dedup();
     if matches.is_empty() {
         CommandLineCompletion::Literal
     } else {
-        CommandLineCompletion::Matches {
-            start,
-            matches: matches.into_iter().map(Into::into).collect(),
-        }
+        CommandLineCompletion::Matches { start, matches }
     }
 }
 

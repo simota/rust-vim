@@ -11,6 +11,9 @@ pub fn simplify_terminal_code(name: [u8; 2], modifiers: &mut u8) -> [u8; 2] {
     name
 }
 impl Key {
+    pub fn from_native(value: rv_core::NativeCodepoint) -> Self {
+        value.as_char().map_or(Self::Native(value), Self::Char)
+    }
     pub(super) fn native_code(self) -> i64 {
         if let Self::Modified {
             character: '\t',
@@ -22,6 +25,7 @@ impl Key {
         }
         let key = self.merge_character_modifier().unwrap_or(self);
         match key {
+            Self::Native(value) => i64::from(value.value()),
             Self::Char('\0') => -22783,
             Self::Char(c)
             | Self::Control(c)

@@ -2,7 +2,7 @@
 
 ## 現在
 
-raw plus入力の前提としてCoreへ0〜0x7fffffffのNativeCodepointを追加し、ByteText::from_native_codepointの検証/符号化と共通化した（基点39c3268）。新2testのimport未実装redを保存し、型/既存変換の全Core testと標準10commandを成功、2321Rust/failed0/ignored0。Nativeの6byte最大値も挿入/rの実保存で確認し、非scalarとUnicode上限超過をcharへlossy変換しない表現を用意した。まだKey/挿入/r/再生/Ex入口への接続は未完了で、Raw plus/M3親の完了とはしない。1dd9d7fの全CIは同じ監督478994/child478995を継続し、Root変更とは別sourceとして扱う。全goal active/PARTIAL・残62。
+NativeCodepointをキー・挿入・r・dot repeat・マクロ記録/文字列再生とEx NormalのByteText入口へ接続した（実装基点31a1942）。新5testを含む標準10commandは2326Rust/failed0/ignored0で全成功。7領域×挿入/rの新14比較、元mapping一覧90・PTY一覧15/補完38・Normal1288・macro895の6群2340比較が固定Big Nativeと一致。source1136/runtime6/helper1の前後監査差異0、監督603486/標準581275は終了・OS消滅を確認。raw plusの早期拒否は残し、原byte診断/番地/物理入力全領域・M3親・M4-M5・最新全CI/性能は未完了。旧固定1dd9d7f全CIは同じ監督478994/child478995が継続中でRootの受入へ読み替えない。全goal active/PARTIAL・残62。
 
 91f1729固定sourceの同じfuzz監督382931が両target成功・終了0となり、監督/実Ex466826のOS消滅を確認した。regex1801秒/6902799回/peak670MiB、Ex1801秒/16916406回/peak531MiB、両artifact0・lock不変。source1150/runtime2/helper不変、初期corpus42531/25735の欠落/変更0を全hashで確認。増分857/2425fileをRootへ非破壊追加し、最終43388/28160。実build flagsのASan/debug assertionsと実ELFのASan/coverageを確認した。新しい1dd9d7fの全CIは同じ監督478994/child478995で端末比較へ進行中で、成功未達。後続実行codeやRoot最新全体のfuzz受入へ読み替えず、全goal active/PARTIAL・残62を維持する。
 
@@ -8539,3 +8539,13 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - raw plus入力の前提としてCoreへ0〜0x7fffffffのNativeCodepointを追加し、ByteText::from_native_codepointの検証/符号化と共通化した（基点39c3268）。新2testのimport未実装redを保存し、型/既存変換の全Core testと標準10commandを成功、2321Rust/failed0/ignored0。Nativeの6byte最大値も挿入/rの実保存で確認し、非scalarとUnicode上限超過をcharへlossy変換しない表現を用意した。まだKey/挿入/r/再生/Ex入口への接続は未完了で、Raw plus/M3親の完了とはしない。1dd9d7fの全CIは同じ監督478994/child478995を継続し、Root変更とは別sourceとして扱う。全goal active/PARTIAL・残62。
 - 方針をdocs/native-input-plan.mdへ置いた。Native18条件が示すsetのbyte保持とNormalの文字復号を分け、Key::CharとCommand::Replaceのchar制限、記録/再生と原byte診断も接続対象とする。単にraw拒否を外す・挿入だけ通す・U+FFFDへ変える案は採らない。既存ByteText公開関数の引数/返り値とbyte結果を保持し、範囲検証をNativeCodepointへ集約した。依存/host I/Oやcallbackは追加しない。
 - 追加Native対照で.レジスタの0x80 continuationは80 FE 58へescapeされることも確認し、将来の再生経路の検証対象として保存した。型の2テストはScalar/非Scalar、31bit上限、Native実観測に対応するbyte列を検証する。証跡/tmp/rust-vim-native-input-39c3268。
+
+
+### Native文字値をキーとEx Normalへ接続
+
+- NativeCodepointをキー・挿入・r・dot repeat・マクロ記録/文字列再生とEx NormalのByteText入口へ接続した（実装基点31a1942）。新5testを含む標準10commandは2326Rust/failed0/ignored0で全成功。7領域×挿入/rの新14比較、元mapping一覧90・PTY一覧15/補完38・Normal1288・macro895の6群2340比較が固定Big Nativeと一致。source1136/runtime6/helper1の前後監査差異0、監督603486/標準581275は終了・OS消滅を確認。raw plusの早期拒否は残し、原byte診断/番地/物理入力全領域・M3親・M4-M5・最新全CI/性能は未完了。旧固定1dd9d7f全CIは同じ監督478994/child478995が継続中でRootの受入へ読み替えない。全goal active/PARTIAL・残62。
+- 最初の原byte比較14件はNative silent batchが最終行、driverが先頭行という初期位置差でcursor/保存だけが不一致、error/dotは一致した。同じNormal commandに元のgg0を足して位置を明示し、全14領域/操作・比較4field・各10秒・元file保護を維持して成功。失敗runのsource/runtime/helper監査も差異0で、元結果はengine-nativeへ保持した。
+- 非scalar mappingの一覧と候補の違いをNative4件で確認し、元byte候補を保持した。mb_unescapeの4byte上限とstr2special fallbackに従う一覧を新unitへ対応付け、元C1/通常mappingの全fixture/実PTY比較も残した。数値mapping定義の全領域対応を意味しない。
+- 次のraw plus診断をNative3件で採取し、E492がFF/D800/110000の元byteを保持することを確認した。原byte拒否を外すだけの対応は行わず、MessageLineの元byte/表示と既存load報告への合成へ接続する。検索番地・コピーしたdot tapeと物理decoder全領域も未完了。
+- 検証範囲、残件と各ログは/tmp/rust-vim-native-input-39c3268/engine-review.jsonとengine-accepted.jsonへ保存した。Git config/hooks14fileは既存baseline不変、新規の人待ち/既知差異/完了印は追加しない。
+- ソース/実行物/新旧失敗と全検証ログをtarget/verification/native-normal-evidence-31a1942.tar.gz（106384799byte、SHA256 be27cb048ebcb44804f25eb300fe75b1c72ada221b0fbba7742cc4ef3ef8bd84）へ保存し、/tmp/rust-vim-evidence-cacheの複製も同hashで確認した。archive内の実6runtimeをmanifestのSHAと再照合して差異0。

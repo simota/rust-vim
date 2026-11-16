@@ -241,6 +241,7 @@ impl Executor {
                 && !matches!(
                     name,
                     "set"
+                        | "normal"
                         | "setlocal"
                         | "setglobal"
                         | "global"
@@ -518,8 +519,8 @@ impl Executor {
                 let resolved = crate::address::resolve(editor, &command.range)?;
                 let lines = (command.range != RangeSpec::Default)
                     .then_some(resolved.first.max(1) - 1..resolved.last.max(1));
-                return editor.execute_normal_text(
-                    command.arguments,
+                return editor.execute_normal_bytes(
+                    &crate::text_part(source, command.arguments),
                     lines,
                     !command.force,
                     &crate::text_part(source, remaining),
