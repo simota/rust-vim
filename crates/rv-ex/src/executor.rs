@@ -240,8 +240,12 @@ impl Executor {
             if source.has_raw_bytes()
                 && !matches!(
                     name,
-                    "set" | "setlocal" | "setglobal" | "global" | "vglobal"
+                    "set" | "setlocal" | "setglobal" | "global" | "vglobal" | "!"
                 )
+                && !(matches!(name, "read" | "write")
+                    && file_options::parse(command.arguments).is_ok_and(|(_, argument)| {
+                        argument.starts_with('!') || (name == "read" && command.force)
+                    }))
             {
                 let end = input.len() - remaining.len();
                 if crate::text_part(source, &input[..end]).has_raw_bytes() {
@@ -447,7 +451,11 @@ impl Executor {
                     } else {
                         command.arguments
                     };
-                return match crate::shell::expand(editor, script, &resolved)? {
+                return match crate::shell::expand(
+                    editor,
+                    &crate::text_part(source, script),
+                    &resolved,
+                )? {
                     crate::shell::Expansion::Ready(value, diagnostic) => {
                         let mode = if name == "read" {
                             rv_engine::ShellIoMode::Read
@@ -474,7 +482,11 @@ impl Executor {
                 };
             }
             if name == "!" {
-                return match crate::shell::expand(editor, command.arguments, &resolved)? {
+                return match crate::shell::expand(
+                    editor,
+                    &crate::text_part(source, command.arguments),
+                    &resolved,
+                )? {
                     crate::shell::Expansion::Ready(value, diagnostic) => {
                         if command.range == RangeSpec::Default {
                             editor.execute_shell_os_with_diagnostic(&value, diagnostic)

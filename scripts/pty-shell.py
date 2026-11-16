@@ -12,20 +12,22 @@ assert subprocess.check_output([NATIVE,'--version'],text=True).startswith('VIM -
 def run(case,native):
     with tempfile.TemporaryDirectory(prefix='rust-vim-shell-pty-') as directory:
         base=Path(directory);filename={'filename':b'body.txt','filename-space':b'body name.txt','filename-raw':b'body\xff.txt','filename-markers':b'body!#%.txt'}.get(case,b'body');target=base/os.fsdecode(filename);target.write_bytes(b'abcdef\n');state=base/'child.json';ready=base/'ready'
+        argument={'argument-raw':b'argument\xff.txt','argument-unicode':'argumentÿ.txt'.encode(),'argument-overlong':b'argument\xc0\xaf.txt','argument-markers':b'argument!#%\xff.txt'}.get(case)
+        if argument is not None:(base/os.fsdecode(argument)).write_bytes(b'argument\n')
         child=base/'child.py'
         child.write_text('import os,json,time,sys\nfrom pathlib import Path\n'+
             'Path('+repr(str(ready))+').write_text("ready")\n'+
             ('value=input()\n' if case in ('input','typeahead') else 'value=""\n')+
             ('time.sleep(30)\n' if case=='interrupt' else '')+
             'result={"tty":[os.isatty(i) for i in range(3)],"input":value}\n'+
-            ('result["args"]=[list(os.fsencode(arg)) for arg in sys.argv[1:]]\n' if case.startswith('filename') else '')+
+            ('result["args"]=[list(os.fsencode(arg)) for arg in sys.argv[1:]]\n' if case.startswith(('filename','argument')) else '')+
             'Path('+repr(str(state))+').write_text(json.dumps(result))\n'+
             ('raise SystemExit('+case[4:]+')\n' if case.startswith('exit') else ''))
         master,slave=pty.openpty();fcntl.ioctl(slave,termios.TIOCSWINSZ,struct.pack('HHHH',24,80,0,0));before=termios.tcgetattr(slave)
         def session():
             os.setsid();fcntl.ioctl(0,termios.TIOCSCTTY,0)
         args=([NATIVE,'-Nu','NONE','-N','-n','-i','NONE'] if native else [str(ROOT/'target/debug/rust-vim'),'-u','NONE'])+[str(target)]
-        proc=subprocess.Popen(args,stdin=slave,stdout=slave,stderr=slave,preexec_fn=session,env={**os.environ,'TERM':'xterm-256color','SHELL':'/bin/sh'})
+        proc=subprocess.Popen(args,stdin=slave,stdout=slave,stderr=slave,preexec_fn=session,env={**os.environ,'TERM':'xterm-256color','SHELL':'/bin/sh'},cwd=base if argument is not None else None)
         raw=bytearray()
         def wait(predicate):
             end=time.monotonic()+10
@@ -38,12 +40,15 @@ def run(case,native):
             wait(lambda:b'abcdef' in re.sub(rb'\x1b\[[0-?]*[ -/]*[@-~]',b'',raw))
             if case=='missing':
                 send(b':set shell=/nonexistent/rust-vim-shell\r');time.sleep(.15);send(b':!true\r')
-            else:send((':!/usr/bin/python3 '+str(child)+(' %:t:S' if case.startswith('filename') else '')+'\r').encode()+(b'payload\r' if case=='typeahead' else b''))
+            else:
+                command=(':!/usr/bin/python3 '+str(child)+(' %:t:S' if case.startswith('filename') else '')).encode()
+                if argument is not None:command+=b' argument\t'
+                send(command+b'\r'+(b'payload\r' if case=='typeahead' else b''))
             if case in ('input','interrupt'):
                 wait(ready.exists);send(b'payload\r' if case in ('input','typeahead') else b'\x03')
             wait(lambda:b'Press ENTER or type command to continue' in raw)
             if case not in ('interrupt','missing'):
-                actual=json.loads(state.read_text());expected={'tty':[True]*3,'input':'payload' if case in ('input','typeahead') else ''};expected.update({'args':[list(filename)]} if case.startswith('filename') else {});assert actual==expected,actual
+                actual=json.loads(state.read_text());expected={'tty':[True]*3,'input':'payload' if case in ('input','typeahead') else ''};expected.update({'args':[list(filename)]} if case.startswith('filename') else {'args':[list(argument)]} if argument is not None else {});assert actual==expected,actual
             if case=='exit7':
                 assert b'7' in raw
                 assert b'shell returned 7' in raw
@@ -64,7 +69,7 @@ def run(case,native):
             if proc.poll() is None:proc.kill();proc.wait()
             os.close(master);os.close(slave)
 
-for case in os.environ.get('RV_SHELL_PTY_CASES','success,input,exit7,missing,interrupt,ack-x,exit122,exit0,exit1,exit126,exit127,exit255,filename,filename-space,filename-raw,filename-markers,ack-tail').split(','):
+for case in os.environ.get('RV_SHELL_PTY_CASES','success,input,exit7,missing,interrupt,ack-x,exit122,exit0,exit1,exit126,exit127,exit255,filename,filename-space,filename-raw,filename-markers,ack-tail,argument-raw,argument-unicode,argument-overlong,argument-markers').split(','):
     item={'case':case};observations.append(item)
     errors=[]
     for label,native in [('native',True),('rust',False)]:

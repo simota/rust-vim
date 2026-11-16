@@ -2253,3 +2253,11 @@ Rendererはbuffer/screen cacheを描いた後、command overlayより前のFrame
 新unitは構造化メッセージ経路に入ったことを明示し、ASCII/wide/combiningの入力を事前描画した場合としない場合、縮小/復帰/Enter後を比較する。実red→greenと関連26test、元13の56画面対・折返し7・option出力62の全field/保存/TTYが成功し、元13のNative全5fieldと3scriptのbyteは不変。既存の観測時刻や期待画面は変更しない。
 
 実端末検証の最初の起動は、Root target内の固定参照が欠落していることをpreflightで検出し、比較0件で停止した。同一SHA/modeの保存済みNative ELFとC exec launcherを復元してから比較した。欠落の原因は未確定で、Cargoやcleanup等の主体を推定で記録しない。
+
+### シェル引数の原byteとfilename修飾子の境界
+
+シェル展開には元ByteTextを渡し、literal部分をOsStringへ組み立てる際に原byteを保持する。通常UTF-8のbyte走査と、原byteを表す内部文字の幅を分ける。既存のfilename変数・引用・履歴展開、RunShell/RunFilterの所有型とI/Oの実行場所は維持する。read/writeは有効なfile optionを除いた引数がshell形式の場合だけrawを受け付け、通常file引数へこの変更を広げない。
+
+filenameの:p等でI/O待機する場合は、既存のByteText継続を利用する。修飾子で実際に消費した構文にrawが含まれる場合は、proxy文字の置換結果を実行しない。rawのfilename置換構文は別の未完了項目として残し、この拒否を意図的差異へ追加しない。
+
+根拠は新Ex4testの要求byte・6実行形式・別ID/重複応答・未対応構文の拒否と、固定Big Nativeによる実shell I/O6件および補完由来のraw/Unicode/overlong/markerを含むPTY比較。直接物理入力したFFはNativeでもUnicodeへ変換されたため、原byteの実端末回帰は一意なファイル名をTab補完して生成する。元PTY17の入力・assert条件式・10秒期限を保持したまま4件を加える。見直す条件はraw filename修飾子や新しい入力由来を接続するとき。

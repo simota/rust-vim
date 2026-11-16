@@ -1331,7 +1331,9 @@ PendingEx.command、HistoryContinuation.command、PendingHistoryOutput.continuat
 
 range質問、readonly警告、時刻付きhistory報告、確認置換とstartup load、normal frameの後続、global bodyもByteTextで所有する。逆順rangeの再構築では確定した数字のprefixへ元引数とremainingを連結する。globalは通常UTF-8の検索式とbyte由来を持つbodyを分け、各選択行と再帰実行でも同じtext入口を使う。globalの対象行がない場合はpatternを含むNativeの報告を使う。
 
-全producer/継続の移行が完了したという意味ではない。shell等の残る経路、rawの番地/他コマンド引数・global検索式・normal本文、input termcode以外の特殊キー値、表示と全入力由来は未完了である。実装済みoption値のraw補完を接続しても、rawの未対応引数をproxy文字として実行せず拒否する。段階的な移行中の拒否を意図的な既知差異として扱わず、M3の残件とする。
+シェル本文もByteTextで展開し、literal部分の原byteを既存のOsString要求へ渡す。`:!`、範囲filter、`:read !` / `:read!`、`:write !`と有効な++指定の後でも同じ入口を使う。filename修飾子によるI/O待機では元commandを保持し、解決後に原byte付きの前後本文を再評価する。修飾子の置換構文そのものにrawが含まれる場合は、proxy文字で実行せず未対応として拒否する。
+
+全producer/継続の移行が完了したという意味ではない。rawのfilename修飾子・番地/他コマンド引数・global検索式・normal本文、input termcode以外の特殊キー値、表示と全入力由来は未完了である。実装済みoption値のraw補完を接続しても、rawの未対応引数をproxy文字として実行せず拒否する。段階的な移行中の拒否を意図的な既知差異として扱わず、M3の残件とする。
 
 ### 範囲writeから外部shellへの報告所有
 

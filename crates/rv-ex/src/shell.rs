@@ -12,9 +12,10 @@ pub(crate) enum Expansion {
 
 pub(crate) fn expand(
     editor: &Editor,
-    command: &str,
+    source: &rv_engine::ByteText,
     resolved: &[PathBuf],
 ) -> Result<Expansion, String> {
+    let command = source.as_str();
     let bytes = command.as_bytes();
     let mut at = 0;
     let mut output = Vec::new();
@@ -33,8 +34,13 @@ pub(crate) fn expand(
             _ => None,
         };
         let Some((mut used, token)) = token else {
-            output.push(bytes[at]);
-            at += 1;
+            if let Some(raw) = source.raw_byte_at(at) {
+                output.push(raw);
+                at += command[at..].chars().next().unwrap().len_utf8();
+            } else {
+                output.push(bytes[at]);
+                at += 1;
+            }
             continue;
         };
         if at > 0 && bytes[at - 1] == b'\\' {
@@ -114,6 +120,9 @@ pub(crate) fn expand(
         let (value, modifiers_used) =
             match crate::filename::modify(editor, &value, suffix, &mut resolved, unnamed)? {
                 crate::filename::Modified::Ready(value, used, message) => {
+                    if crate::text_part(source, &suffix[..used]).has_raw_bytes() {
+                        return Err("filename修飾子の原バイト処理は未対応です".into());
+                    }
                     diagnostic = message.map(|diagnostic| diagnostic.message).or(diagnostic);
                     (value, used)
                 }

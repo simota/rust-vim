@@ -2,6 +2,8 @@
 
 ## 現在
 
+シェル引数の原byteをExから既存OsString要求へ接続した（実装baseb79c24e、固定比較で受入済み）。:!/filter/read/write・++binの6実行形式、raw/通常Unicode/overlong・引用token、filename I/O継続の別ID/重複応答を新Ex4testで検証。標準8gate+準備2は全成功、2301Rust/failed0/ignored0。固定Big Nativeとの実shell I/O6・元17を保つPTY21・既存shell補完24・argv17が全成功。source1124/runtime4（Native含む）/helper2の最終監査差異0、受入監督258090は終了・OS消滅。raw filename修飾子の構文等は未解決、外部/file/補完/M3親・残62は未達のまま。元30d7062全CIは別の固定checkoutで引き続き実行中、今回sourceの全CI成功へ読み替えない。証跡/tmp/rust-vim-raw-shell-b79c24e。
+
 固定Vimの置換UB10について元44ケースのGDB境界観測を完了した。実ELFは既存同一SHA/mode、元probeの44入力/commandとAST由来で完全一致、観測エラー0。find_match_textが検索文字のbyte幅を使い、case0–3/8–11で行外終端、16–19でUTF-8途中終端を生成することを実測。E43の元6件も損傷判定時の残長2/1/−2とNULを確認し、10不一致の共通経路を特定した。製品/参照/元test/assert変更なし、意図的差異への分類なし、互換性は未解決のまま。[診断記録](native-substitute-boundary.md)。同じ隔離全CI（30d7062、監督194342/child194343）は実OS liveでpty-ex.pyを実行中。全goal active/PARTIAL・残62・新規人待ちなし。
 
 長いコマンド後の複数行診断に残る旧入力画面を修正・受入検証した（製品basec5082c1、受入commit30d7062）。背景はbuffer描画後/command overlay前に記録し、通常時は完成Frameを記録する。実StructuredMessage経路の新unitがred→green、旧option-outputを含む関連26testが成功。標準8gate+準備2は全成功、2297Rust/failed0/ignored0。元13の56画面対・折返し7・option出力62が全field/保存/TTY一致し、元13のNative全5fieldと3scriptのbyteは不変。source1123/runtime7/Native2/helper1の終了監査差異0、検証process終了済み。最初の検証起動は参照欠落をpreflight検出して0件で停止し、保存済み同一SHA/modeのNative/launcherを復元後に実行した。元c5082c1全CIの失敗は保持し、最新commitの全CIは未達。残62・全goal active/PARTIAL、新規人待ちなし。証跡/tmp/rust-vim-ack-resize-c5082c1。
@@ -8430,3 +8432,13 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - E43の元6条件のみ追加診断し、regexp.c:2288でcopy=1・NULと残長2/1/−2を実測。両予測hit、44件の観測エラー0。単発初期診断のNULL位置情報観測エラーは原logに保持。詳細とSHAはdocs/native-substitute-boundary.md、raw証跡は/tmp/rust-vim-native-boundary-c5082c1。基準版/backend・元コーパス・期待値・assert・Rustの捕捉範囲は変更せず、UB10/置換親/M3の受入は未達のまま。
 - 前turnは状況回答のみで実装進捗なし。今回、実観測で原因をNFA終端生成へ絞り込み、無根拠なRust/参照変更を避けるための証拠を追加した。同じ全CIの実processを追跡し、新規起動していない。文書以外の実装変更はないため、直近2297Rust/標準8gateの結果を保持し追加buildはしていない。
 - 診断証跡をtarget/verification/native-substitute-boundary-c5082c1.tar.gz（22,908,785byte、SHA256 22b4ebf69dc483105c9624268b2bc56b7d3719f9fd578dffc7f3e39b7046733d）へ集約し、/tmp/rust-vim-evidence-cacheへ複製した。元probeとbackend調査JSONも含む。commit前のGit config/hooks14fileは既存baselineと一致。
+
+
+### シェル引数の原byte保持と既存I/Oへの接続
+
+- 入口のraw引数拒否を新Ex2testのredで再現。shell展開へ元ByteTextを渡し、raw位置だけ元1byteを取り出して内部文字幅を進める。:!/filter/read/writeと有効な++解析後のshell引数だけを通し、通常file引数・raw番地/command名へ広げない。新4testでは6形式、Unicodeとの区別、overlong、引用%/#、filename I/O継続の別ID/重複、raw修飾子の明示拒否を確認した。既存shell/shell_io/shell_filenamesを含む対象群も成功。
+- 実PTYの最初の直接FF入力はNative/旧RootともC3BFへ変換され、原byteを生成できないという予測外れを観測。原失敗log/JSONを保存し、一意なraw filenameをTab補完して生成する恒久4条件へ変更した。この正しい入口ではNative成功・修正前Root失敗を実測した。元17入力と11assert条件式のAST・10秒上限は不変。修正後は元17+raw/Unicode/overlong/marker4の21が全て子argv/TTY/独立保存/exit/端末復元を満たした。全frame比較の証明ではない。
+- headlessの最初のread比較ではNativeのbatch editが2行目、Rootが1行目から始まるfixture不一致を検出。実getpos観測はNative [0,2,1,0]→normal! gg0後[0,1,1,0]、Root初期cursor [1,1]。初回fixture3/log/JSONを別保存し、同じ明示移動を双方へ加えて全6のargv/子入力/保存byte/元fileを一致させた。製品修正ではなく観測初期状態の統一である。
+- 標準監督233143は10command全0、2301Rust/failed0/ignored0、OS消滅。最初の比較4群成功を保存した後、補助script2本の明示SHA/mode監査も含めた最終監督258090で同じ6/21/24/17を全成功。source1124/runtime4（同一Native ELF含む）/helper2に差異0、全受入processは終了・OS消滅。clippy/fmt・両feature build・releaseも成功したが、性能目標や最新全CIの受入は別で未達。
+- 変更した実行codeはExの2fileのみ。ByteText取得/既存の純粋file-option解析/byte走査の差分を確認し、host I/O・依存・callback・Core/Engine型は追加していない。filename修飾子のraw置換構文は実際に消費した範囲で拒否し、proxyをshellへ渡さない。意図的差異への分類や外部/file/補完/M3親の完了はしない。元30d7062隔離全CIは実OS liveを確認し同じjobを追跡中。
+- 原失敗/修正前PTY・最終4群の全観測・全gate/source/runtime/helperとreview済みsourceをtarget/verification/raw-shell-evidence-b79c24e.tar.gz（7416150byte、SHA256 d3d661894f44c40c815b6fcc2785efe22cd131cf05f24cf158034a782bfdab3d）へ保存し、/tmp/rust-vim-evidence-cacheへ複製した。Git config/hooks14fileのcommit前監査は既存baseline不変。
