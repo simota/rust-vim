@@ -2,7 +2,7 @@
 
 ## 現在
 
-Rootの原byte filename構文と起動/edit報告・起動継続を局所受入。最終Root標準gates3は全10command0・2389Rust/failed0/ignored0。Native4の起動53/起動42/Main20/config11/起動IO割込の5群は全0・source1210/runtime41/helper2監査差異0、現Root driverのfilename136も全一致。全Source/実runtime/helper/結果をroot-final-preservedへ保存した。Native2は恒久observerのUTF8変換誤りでexit1として保持し、observerだけを直したNative3の全53成功を別保存している。診断後file報告の追加7入力もRootで回帰修正済み。次は原byte read/write報告とrange/global/readonly等の継続で、io-baselineの42対はデータ/保存/終了/TTYが全一致するが表示17差を残す。元byte状態とredir/画面byteの区別もNativeで確認した。最新clone全CI/性能/M3親/M4-M5/UB10/残62は未達、goal active/PARTIAL。
+Rootの原byte filename構文と起動/edit報告・起動継続をcbd7b06へローカルcommit済み。最終Root標準gates3は全10command0・2389Rust/failed0/ignored0。Native4の起動53/起動42/Main20/config11/起動IO割込の5群は全0・source1210/runtime41/helper2監査差異0、現Root driverのfilename136も全一致。全Source/実runtime/helper/結果をroot-final-preservedへ保存した。Native2は恒久observerのUTF8変換誤りでexit1として保持し、observerだけを直したNative3の全53成功を別保存している。診断後file報告の追加7入力もRootで回帰修正済み。次は原byte read/write報告とrange/global/readonly等の継続で、io-baselineの42対はデータ/保存/終了/TTYが全一致するが表示17差を残す。元byte状態とredir/画面byteの区別もNativeで確認した。cbd7b06固定のparser fuzz監督1705625/session42698がregexを開始し、Exは後続。Source1210/既存corpus47937+32026を保持して新pattern34を追加。現在の状態は/tmp/rust-vim-fuzz-filename-cbd7b06-evidence/status.jsonと実OSで確認する。最新clone全CI/性能/M3親/M4-M5/UB10/残62は未達、goal active/PARTIAL。
 
 
 
@@ -8981,3 +8981,11 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - Root gates3は全10command0・2389Rust/failed0/ignored0で終了し、監督1678793/最終子はOS消滅。after-gates3の同じNative4監督1699114は5群（53/42/20/config11/起動IO割込）全0・source1210/runtime41/helper2監査差異0で終了、監督/子もOS消滅した。新しく生成したRootのfilename-substitution-driverでも136のgolden/再Native/driverが全一致（native4/filename136.json/log）。全Source/実runtime/helper/5群/標準gates3をroot-final-preservedへcopy2/hash/属性確認して保存した。
 - 固定Nativeのmessage-bytes probeでv:statusmsgとredirを分けて採取した。FFのstatusは元FF、redirは<ff>。5byte値は両方とも元byte、Arabicは両方とも未shape。従ってMessageLineの元byteとconsumerの表示変換を区別する現行の所有を維持する。新しいraw保持testの期待をredirの表示byteへ置き換えない。
 - code diffのtyped境界/offset/前後ID/警告優先/printfとscreen/従来API wrapperを点検し、生成fixtureも固定Native/恒久比較で検証した。未検証/未実装のread/write表示17差とrange/global/readonly、config原byte行、UB10、最新clone全CI/性能、M3親/M4-M5を今回の起動受入へ混ぜない。残62・goal active/PARTIAL。
+
+### ファイル名/起動報告のcheckpoint commitと現行parser fuzz
+
+- 検証済みのfilename pattern/replacement接続、Native string composing、起動/edit報告の元byte所有/左省略/物理echo、起動中filename worker待機、printf/診断後報告と恒久回帰をcbd7b06b9f789af47ccc76acf6185df02c2daebdへローカルcommitした。41file・多くは固定Native fixture。基準はRoot2389/標準10commandとRootNative4の5群・追加136、以前のfilename6群/Native2既存11群/Native3全53。現在のread/write17差やM3全体を完了にしていない。Git config/hooks14fileはcommit後および新worktree作成後も元hash/属性と不変、push/外部送信なし。
+- 最新parserの確認を進めるため、同じcbd7b06を/tmp/rust-vim-fuzz-filename-cbd7b06へ固定した。新checkoutの一部85fileがGitの通常のgroup-write属性で展開され、最初の厳密属性照合で停止。全byte一致を確認してcheckout-differences.jsonへ記録し、テスト済みRootの属性へ戻した後、全non-doc Source1210のbyte/属性一致を確認した。リポジトリ設定/hooksは変更していない。
+- Rootの既存corpus regex47937/Ex32026を全copy2/hash/属性確認して保持し、新しいfilename136から重複しないpattern34を追加。既存seed/corpusの削除/変更なし。before.jsonとinitial-corpus.jsonへ全manifestを保存した。
+- 新fuzz監督1705625/session42698（/tmp/rust-vim-fuzz-filename-cbd7b06-evidence/run.py）を起動し、regex30分→Ex30分を逐次実行する。公式scripts/fuzz.pyと既存の1800秒/16KiB/timeout10/RSS1024MiB/seed/debug assertion/ASan条件を使う。Source1210と初期corpusの欠落/変更を各終了時に監査し、失敗/新artifactがあれば先へ進めない。
+- 最後のOS確認では監督1705625と公式script子1705667がlive。regexのrun.logはrv-regex/rv-engine/rv-ex/libfuzzer-sysのコンパイル中で、まだ30分実走の成功とはしない。Rust buildはこれ1つだけ。次はstatus.jsonと実OS/実fuzzer PIDを確認し、同じ実行を継続する。観測期限で再起動しない。Rootの次の製品修正はread/write/range/global/readonly等の原byte報告であり、Fuzz側の固定Sourceは変更しない。
