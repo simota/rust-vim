@@ -202,3 +202,52 @@ fn a_read_after_wrapped_input_reuses_the_scrolled_screen_until_a_full_redraw() {
     assert_eq!(row(&f, 3), "last");
     assert_eq!(row(&f, 23), "");
 }
+
+#[test]
+fn wrapped_multiline_diagnostics_do_not_retain_painted_command_rows() {
+    struct Fail(String);
+    impl rv_engine::ExHandler for Fail {
+        fn execute(&self, editor: &mut Editor, _: &str) -> Result<Vec<rv_engine::Effect>, String> {
+            editor.report_text_cursor_lines(vec![self.0.clone()]);
+            Err(self.0.clone())
+        }
+    }
+    for argument in ["x".repeat(90), "界".repeat(40), "e\u{301}".repeat(90)] {
+        let mut observations = Vec::new();
+        for paint_command in [false, true] {
+            let mut editor = Editor::with_text("abcdef\nnext\nlast".into()).with_ex_handler(
+                std::rc::Rc::new(Fail(format!("E518: Unknown option: {argument}"))),
+            );
+            let mut renderer = Renderer::default();
+            paint(&mut editor, &mut renderer);
+            input(&mut editor, &format!(":set {}{argument}", " ".repeat(170)));
+            if paint_command {
+                paint(&mut editor, &mut renderer);
+            }
+            editor.handle(Event::Key(Key::Enter));
+            assert!(editor.history_output().unwrap().retains_visible_body());
+            let mut snapshots = Vec::new();
+            for (index, cols) in [80, 20, 80].into_iter().enumerate() {
+                if index != 0 {
+                    editor.handle(Event::Resize { cols, rows: 24 });
+                }
+                let frame = paint(&mut editor, &mut renderer);
+                let rows: Vec<_> = (0..24)
+                    .map(|y| {
+                        (0..cols)
+                            .map(|x| frame.cell(x, y).unwrap().text.as_str())
+                            .collect::<String>()
+                            .trim_end()
+                            .to_owned()
+                    })
+                    .collect();
+                assert!(rows[..20].iter().all(|line| line == "~"), "{rows:?}");
+                snapshots.push((rows, frame.cursor()));
+            }
+            observations.push(snapshots);
+            editor.handle(Event::Key(Key::Enter));
+            assert_eq!(row(&paint(&mut editor, &mut renderer), 0), "abcdef");
+        }
+        assert_eq!(observations[0], observations[1]);
+    }
+}

@@ -2,7 +2,7 @@
 
 ## 現在
 
-readonly PTYの観測開始点を修正・受入検証した（製品base31cee95）。同じ凍結2e26196実行物のfsyncへ600ms遅延を入れ、元0644/明示ro/force条件でCIと同じ空query応答の失敗を再現。queryは元どおり0.3秒後に送り、既存10秒waitでどちらかのreadonly応答を待つ対照は1.55秒後に正しいnoreadonlyを返して成功し、保存中入力の順序も確認した。元8条件は同じ旧binaryの遅延下と現在の実行物で全一致、全assert条件ASTと期待式/ケース/物理byte/TTYは不変。標準8gate+準備2が全成功、2296Rust/failed0/ignored0、監督3947408は終了/OS消滅。実6runtimeは31cee95受入時とSHA/mode同一。元CI自体の遅延源は未確定で全CI成功は未達、再試行しない。M3端末名補完31cee95は2296Rust/19+36PTY/I/O8経路167handleで受入済み。残62・全goal active/PARTIAL、新規人待ちなし。証跡/tmp/rust-vim-readonly-pty-failure-2e26196。
+長いコマンド後の複数行診断に残る旧入力画面を修正・受入検証した（製品basec5082c1、commit準備中）。背景はbuffer描画後/command overlay前に記録し、通常時は完成Frameを記録する。実StructuredMessage経路の新unitがred→green、旧option-outputを含む関連26testが成功。標準8gate+準備2は全成功、2297Rust/failed0/ignored0。元13の56画面対・折返し7・option出力62が全field/保存/TTY一致し、元13のNative全5fieldと3scriptのbyteは不変。source1123/runtime7/Native2/helper1の終了監査差異0、検証process終了済み。最初の検証起動は参照欠落をpreflight検出して0件で停止し、保存済み同一SHA/modeのNative/launcherを復元後に実行した。元c5082c1全CIの失敗は保持し、最新commitの全CIは未達。残62・全goal active/PARTIAL、新規人待ちなし。証跡/tmp/rust-vim-ack-resize-c5082c1。
 
 M3対応表の単独不正byte捕捉8差/Visual小文字化4差は3615856で修正済みだったため、現行5e96605で既存4群を再検証し古い残件記載を訂正。capture1206/visual1356/全状態120/実PTY48が固定Big Nativeと一致し、全4群exit0・監査1077点errors=[]・監督3574583のOS消滅を確認した。製品source変更0、残63は維持。前受入の標準8gate/2290Rustは保持するが今回は再実行していない。Native UB10/元全CI state欠落原因は未解決、M3-M5/最終clone CI/性能/fuzz・全goal active/PARTIAL。新規人待ち/見直し依頼なし。次は最新受入commitの隔離チェックアウトで元scripts/ci.shを実行する。証跡/tmp/rust-vim-m3-case-audit-5e96605。
 
@@ -8391,3 +8391,25 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - 全遅延対照は所有するPTY process groupだけを停止/kill/waitし、subreaperで孤児childも回収した。旧実行物/固定Nativeは無変更、現在の実6runtimeも31cee95受入時と同じSHA/mode。標準監督3947408を開始し、原全CIはまだ成功扱いにしない。原CIのsyscall時刻がないため、原遅延源をfsync/負荷等へ断定しない。
 
 - 最終標準監督3947408はterminal0/OS消滅、元8gateと準備2commandが全成功し2296Rust/failed0/ignored0。実6runtimeのSHA/modeは31cee95のM3端末名/値補完19+36・I/O8経路受入時と同一で、製品Rust sourceも無変更。readonly元8の全条件・全assert・通常/同binary遅延対照の全結果辞書同一性を受入検証した。最新commitの全CI成功はまだ未達で、元2e26196の失敗を成功へ変更しない。
+
+
+### readonly応答観測修正commitの新規隔離全CI
+
+- c5082c1920d72af64af8722e26bfa452f9dcb646をempty template/local fetch/detached checkoutで/tmp/rust-vim-clean-ci-c5082c1へ取得。remote/hooksなし、source1144の全byte/Git実行属性と固定Native/launcherのSHA/mode一致を確認した。監督3954606/CI child3954607を実OSでlive確認し、同じcheckoutの元scripts/ci.sh全体を実行中である。source/helper/実runtime/Nativeを比較中に変更しない。Rootの進捗更新はこのsnapshot外である。
+- commit前後のGit config/hooks14fileは既存baseline不変。原CIのraw/部分結果、元8の通常実行、同binaryのfsync遅延red/応答waitgreen/遅延8条件、現在8、全assert AST/期待辞書の不変、標準8gate/2296をtarget/verification/readonly-pty-evidence-2e26196.tar.gzへ保存し、SHA/commit sidecarを付けた。新全CIの成功や元遅延源の解消を先取りせず、残62・全goal active/PARTIAL・新規人待ちなしを維持する。
+
+- c5082c1の新規隔離CIはprepare後の元Rust2296/failed0/ignored0を全成功し、実使用runtime39を固定してPTY比較へ進んだ。監督3954606/child3954607は実OS liveで、同じjobの終了を追跡する。まだ全CIの最終exit/全比較の受入ではない。
+
+
+### c5082c1全CIのacknowledgement resize画面差
+
+- 同全CIはpty-acknowledgement-resize.pyの13件中long-narrow/long-wide/wide-odd/wide-even/combiningの5件でsnapshotsが不一致となりexit1。全source1144/runtime39/helper5の監査差異0。元13の単独再実行でも同じ5差、Nativeの全snapshot/保存元/独立保存/exit/TTYは原CIと一致した。Rootでは確認前の旧:set入力が背景へ残り、Enter後の画面は一致する。
+- message_background.previousが最後のcommand overlayを含むFrameで更新されることを追跡。最初のunit候補は余分なResizeイベント/非構造化Err経路で実経路を通らず2回予測を外したためsourceを読み直し、rv-exが使う構造化MessageLine経路とretains_visible_bodyを明示した新testで同じ残留行を実際に検出した。旧テストや期待値を変えていない。
+- 最初の修正案（コマンド入力中のrememberを省略するだけ）は新testを通したが、最初の描画がすでにコマンド中の場合のoption_outputでnumber変更前の背景を失う回帰を検出した。buffer描画後/command overlay前のFrameを保存し、通常時は完成Frameを保存する位置へ改めたところ、新command-wrap/旧option-output/history-cacheの関連testが全成功した。標準監督163861で全8gate+準備を開始。製品/実PTYの最終受入はまだ未達である。
+
+
+### メッセージ背景のcommand overlay分離の受入
+
+- 最終標準監督163861はterminal0/OS消滅、標準8gate+準備2が全成功、2297Rust/failed0/ignored0。新unitは実際の構造化メッセージ経路でretains_visible_bodyを明示し、事前command描画有無に依存しないASCII/wide/combining・幅20/80・Enter後の本文を検証する。旧option_output/history_screen_cacheを含む関連26testも成功した。
+- 実PTY検証の最初の監督189164は、Root target/referenceと旧verification archiveが見つからないことを比較開始前に検出して終了した。比較0件で、誤った参照へfallbackした結果は受入に使っていない。保存済みバックアップからELF d9409827...とlauncher642fa932...を全SHA/mode一致で復元。原因/主体は未確定、Native再build・版/backend変更なし。
+- 新監督190341は元ack13/wrap7/option62が全exit0、source1123/runtime7/Native2/helper1の終了監査差異0、OS消滅。元13の全56snapshot・独立保存/元file/exit/TTYが一致し、Native全5fieldは原CIと同一。3scriptは原checkoutとbyte一致で、時刻/入力/期待値/assertを変更していない。描画codeの修正だけで元5差を解消した。元全CI失敗は保持し、M3親/M4-M5/性能/fuzz・残62は未達のまま。

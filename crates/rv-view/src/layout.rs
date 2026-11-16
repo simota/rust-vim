@@ -993,6 +993,9 @@ impl Renderer {
         self.startup_command_line = false;
         render_buffer_with(editor, frame, Some(&mut self.index));
         self.screen_cache.paint(editor, frame);
+        if editor.command_line().is_some() {
+            self.message_background.remember(frame);
+        }
         let buffer = editor
             .window(editor.active_window_id())
             .expect("active window")
@@ -1026,6 +1029,8 @@ impl Renderer {
         }
         range_question::paint(editor, frame);
         self.acknowledgement.paint(editor, frame);
-        self.message_background.remember(frame);
+        if editor.command_line().is_none() {
+            self.message_background.remember(frame);
+        }
     }
 }
