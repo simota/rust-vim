@@ -57,3 +57,25 @@ Engineの検索履歴は既にByteTextだが、search_address/Regex::compileへs
 Native32件をRustの新入口へ同じ入力/期待値で対応付け、先行redから実装する。固定参照の元byte・範囲・captureを比較し、元の正規表現/Ex corpusとassert/deadlineは減らさない。string-modeの32件だけでbuffer/search modeを証明したとは扱わず、前turnの検索番地4件と元の番地/検索状態/実PTYも対応付ける。compile失敗を一致なしへ読み替えない。
 
 parser変更後は最新の固定sourceで正規表現/Ex各30分以上のfuzzを実施し、元corpusを保つ。既存のstr parserとassertに加え、新ByteText入口へも不正UTF8の入力を渡し、UTF8変換の失敗で新経路を丸ごとskipしない。元の標準gate・I/O境界・依存方向も確認する。元の置換UB10、M3親、M4/M5、最終cloneの全CIと性能目標は別の未達要件として残す。参照版/backend変更、PUAやU+FFFDによる代用、全入力のcanonical化、元コーパスの縮小、未対応を既知差異へ分類する案は除く。
+
+
+## Engine接続前に確認した追加境界（a6cfde2）
+
+ライブラリ入口からdriverまでの固定32条件は639787eで受入済み。次の接続のNative18観測を/tmp/rust-vim-engine-search-a6cfde2/observations.jsonへ保存した。同じ6領域（FF、UTF8ÿ、D800、110000、5byte、6byte）について、検索registerからn、Normal検索入力、検索番地を区別する。Nativeは全て対象行へ移り、register/番地のFFは元FF、Normal入力のFFはUTF8ÿを検索registerへ保存した。現行RootのNormal/番地12比較はUnicode対照等3一致・9不一致。これは実装前の基線であり、受入件数ではない。
+
+既存のsearch_pattern/search_slot_patternとcommand_lineはByteTextだが、input.rsの検索確定がas_strを渡し、search.rsの正規化とcompileがstrへ落とす。さらにSearchHighlightRequest.pattern、IncSearchRequest.previous_pattern、repeatの保存検索がStringである。compile呼出しだけを変えても、入力・preview・dotの元byteが戻らないため、次の所有境界を揃える。
+
+```text
+command_line: ByteText → 正規化したByteText → search_pattern / slot → compile_text
+                              ├→ 保存した検索入力: ByteText → Nativeキーのdot再生
+                              └→ highlight/preview要求: ByteText → worker → compile_text
+Exの所有source → patternの元slice: ByteText → search_address_text → 同じ検索状態
+                                                 └失敗→ 元byte付きMessageLine
+```
+
+- Engineには元のstr関数をwrapperとして残し、ByteTextを受け取るsetter・検索番地・正規化入口を設ける。後方検索の引用除去とoffset/連結検索は、元sourceのsliceから出力し、proxy文字のStringからByteTextを作り直さない。空pattern再利用、失敗時のregister更新、方向・count・wrapとoffsetは元の規則を保つ。
+- 検索確定、n/N、highlight/previewの実compileをcompile_textへ接続する。要求のpattern/previous_patternとcache identityはByteTextで所有し、表示用Stringと元ByteTextを二重に保持して食い違う状態を作らない。版・本文共有・ID・取消・遅着/重複・Visual範囲の照合と、workerエラーが通常messageを上書きしない規則を保つ。
+- operator検索の保存入力もByteTextで持ち、既存のNative文字値を読むキー復号へ接続する。保存した検索をchars()でproxyキーへ変えない。検索を含むdot変更、macroと数値入力/物理入力の再生を区別して検証する。
+- Exは既存RangeSpecを元sourceへ対応付け、検索patternをByteTextのsliceで番地解決へ渡す。単にraw prefix拒否を外すだけでは進めない。E486などpatternを含む失敗のMessageLineは元byteと表示を保持し、返すErrの表示との一致と既存の非同期継続を確かめる。
+
+実装順はEngineの検索状態/入力/要求/再生を先に接続して検証し、その後Exの番地と診断、最後にraw plusのguard解除を行う。各段階で元の検索/番地/強調/preview/Normal/dotの差分と実PTYを残す。18成功観測だけで失敗・履歴・offset・遅着を証明したと扱わず、不一致/compile失敗・空pattern再利用も固定Nativeから採取する。M3親、元置換UB10、M4-M5と最終全CI/性能は引き続き未達である。

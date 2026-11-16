@@ -2,6 +2,8 @@
 
 ## 現在
 
+a6cfde2をremote/hooksなしの独立checkoutへ固定し、元scripts/ci.sh全体を監督824201/child824202で実行中。source1192fileのbyte/属性一致と固定Native ELFのSHA/mode/--versionを確認した。cargo監督がRust test後に実行物39を凍結し、source1192/runtime39/helper5の途中監査で差異0。実OSの監督/childと進行するPTY子を確認し、観測待ちによる再起動はしていない。全CI成功は未達で、以後のRoot変更の受入へ読み替えない。639787eの同じfuzz監督775095はEx822348を実走中。全goal active/PARTIAL・残62。
+
 codec shell writeの未対応encoder診断とEnter待ちを修正・受入（基点14982ae/実行code639787e）。最終標準監督803912の10commandは全0・2335Rust/failed0/ignored0。最終Native監督810146の9群1968条件（遅延完了1対を含む）は全成功、source1167/runtime6/helper1の前後差異0、両監督のOS消滅を確認。元64PTYの入力/子出力・保存期待/10秒期限を保ち、カーソル行の物理ACKとE213/E482を追加照合。修正前binaryは同じ検査で元3番目をACKなしとして拒否した。途中の1520条件中72の観測差はdriverがhistory_outputを読まない原因を既存byte観測との対照で証明し、全条件/assertを保って修正後1520全成功。最新全CI・raw plus/検索番地・M3親/M4-M5/性能は未達、全goal active/PARTIAL・残62。証跡/tmp/rust-vim-codec-ack-639787e。
 
 639787e固定fuzzのregex targetが1801秒・2004877回・peak653MiB・exit0で終了した。新ByteText両入口と元str両入口を含み、artifact0・lock不変、初期corpus43388件の欠落/変更0、最終45354件を確認。実fingerprintのASan/debug assertionsと両ELFのASan/coverage symbol、runtime hash一致を検証した。regex PID775847は消滅し、同じ監督775095がEx PID822348を実走中。両target全体の完了、後続Root実行code全体/最新全CIの成功とはしない。全goal active/PARTIAL・残62。
@@ -8606,3 +8608,11 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - 最終比較途中のunavailable shell1520中72差は、本文・option・子・保存が全一致しcommand_messagesだけ不一致だった。既存driverのbyte観測は同じcommandからE213/E482を返す一方、通常観測はmessage()だけを読むためNoneになると実測した。通常観測も既存history_outputを読むよう接続し、比較scriptの全1520条件と全assertは変更しなかった。
 - 最終標準監督803912の10commandは全0・2335Rust/failed0/ignored0。最終監督810146で、codec実PTY64・unavailable shell1520・shell IO75・準備失敗20・準備PTY8・入力I/O失敗64・入力PTY44+遅延1対・入力境界144・準備割込PTY28の9群1968条件が全成功。source1167/runtime6/helper1前後差異0、両監督の終了/OS消滅を確認した。既存M3親/元置換UB10/raw plus/検索番地/M4-M5/性能と最新全CIは未達のままで、残62・全goal active/PARTIALを維持する。
 - 全source/実6runtime/先行redと72差・対照・最終標準/Native観測をtarget/verification/codec-ack-evidence-639787e.tar.gz（124008194byte、SHA256 dafe10bd1d146c19e2bcbf548e3817915c6e569c8c62a0c403c73014e5b94ee6）へ保存した。同cache複製とarchive内runtime6のhash一致を確認。Git config/hooks14fileは既存baseline不変。
+
+
+### 検索状態・入力・要求・再生の次の接続境界
+
+- a6cfde2のRoot実行物と同じ固定Big Nativeで、6文字領域×検索register/Normal入力/検索番地の18条件を採取した。Nativeは全て対象行へ移り、FFはregister/番地では元FF、Normal入力ではUTF8ÿが検索registerへ入った。Rootで比較したNormal/番地12条件は3一致・9不一致であり、実装前の基線として保存した。
+- 検索状態とcommand_lineはByteTextだが、input.rsの確定、search.rsの正規化とcompile、highlight/preview要求とprevious_pattern、repeatに保存する検索入力がstr/Stringへ落ちる。Exの番地sliceとE486診断も接続対象。docs/native-pattern-plan.mdと事前点検へ依存・データ所有・worker/再生/診断の図と受入範囲を追補した。単にcompileを置き換えてraw plus guardを外す手順は採らない。
+- 新しい検索接続のRust実装はまだ行っていない。元の検索/番地/強調/preview/dot/Normalと実PTY、失敗/空pattern/offset/連結/取消・遅着を保持して検証する。M3親、元置換UB10、M4-M5と最終全CI/性能、残62は未完了。
+- Native18のprobe/状態・Root12のprogram/状態・実2runtimeと、a6cfde2のsource証跡へのhash参照をtarget/verification/native-search-boundaries-a6cfde2.tar.gz（34738958byte、SHA256 3cfd885514391420885eacf4aacb616e43466019a3277412e452c55ad5e3ce28）へ保存し、同cache複製のhash一致を確認した。これは受入成功ではない。

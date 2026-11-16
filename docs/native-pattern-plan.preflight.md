@@ -44,3 +44,19 @@ Ex +word → Load待ち → 成功 → 内側の所有入力 → 外側bar
 既存のLoad/Normal/ExContinuationを使い、新しい独立queueは作らない。単なるparser成功を理由にraw plus guardを外す経路は計画にない。単純な時系列処理なので新しい並行状態機械は不要だが、既存の遅着/confirm/割込/取消との接続は元テストで検証する。
 
 図の範囲は依存、元byteの流れ、字句状態、候補/一致/失敗、Load継続。UIの新画面や新I/Oはないため、その図は不要。静的な事前点検は完了、実装・性能・全テスト・最新fuzzの受入は未検証のまま残す。
+
+
+## a6cfde2で見つかった検索所有境界の追補
+
+上の事前点検後、ライブラリ32条件は639787eで受入済み。Engineの追加実観測では検索register/Normal入力/番地の元byte規則が異なり、RootのNormal/番地12比較に9差が残る。Stringのままのhighlight要求/previous_patternと保存検索も読んで確認した。
+
+```text
+入力ByteText → 検索ByteText ─→ 同期検索
+      │             └要求ByteText → worker → 取消/版/ID確認 → 描画
+      └保存入力ByteText → Nativeキー → dot変更
+Exのsource → 番地sliceByteText → 同期検索 → 元byte診断/既存ACK
+```
+
+cacheのキーだけをStringのまま残すと、同じproxy表示でも由来が違うpatternの要求を再利用しうる。入力だけ直すと、workerのprevious_patternやdotで再び元byteを失う。追補計画は全所有境界をByteTextへ揃え、診断だけを表示Stringへ分ける。workerへI/OやEditorの可変参照を持ち込まない。
+
+実行時の正しさは未検証。新しい要求の取消/遅着と同じ版で違う本文、検索失敗と空pattern、offset/連結、operatorのdotを受入へ含める。元のstr wrapperと通常Unicodeの比較、raw plus guardの解除順も維持する。この追補を理由に完了印や既知差異を増やさない。
