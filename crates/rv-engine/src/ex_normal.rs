@@ -9,6 +9,23 @@ pub(super) struct NormalFrame {
     parent: Option<QueuedKey>,
     after: rv_core::ByteText,
 }
+pub(super) fn native_characters(
+    text: &rv_core::ByteText,
+) -> impl Iterator<Item = rv_core::NativeCodepoint> + '_ {
+    let mut chars = text.as_str().char_indices().peekable();
+    std::iter::from_fn(move || {
+        let (at, c) = chars.next()?;
+        let value = if let Some((value, length)) = text.raw_utf8_at(at) {
+            while chars.peek().is_some_and(|(next, _)| *next < at + length) {
+                chars.next();
+            }
+            value
+        } else {
+            c as u32
+        };
+        Some(rv_core::NativeCodepoint::new(value).expect("Native UTF8"))
+    })
+}
 impl Editor {
     pub fn execute_normal(
         &mut self,
@@ -49,23 +66,12 @@ impl Editor {
         }
         let buffer = self.windows[self.active_window].buffer;
         let mut body = Vec::new();
-        let mut chars = command.as_str().char_indices().peekable();
-        while let Some((at, c)) = chars.next() {
-            let value = if let Some((value, length)) = command.raw_utf8_at(at) {
-                while chars.peek().is_some_and(|(next, _)| *next < at + length) {
-                    chars.next();
-                }
-                value
-            } else {
-                c as u32
-            };
+        for value in native_characters(command) {
             body.push(QueuedKey {
-                key: match value {
+                key: match value.value() {
                     27 => Key::Escape,
                     10 | 13 => Key::Enter,
-                    _ => {
-                        Key::from_native(rv_core::NativeCodepoint::new(value).expect("Native UTF8"))
-                    }
+                    _ => Key::from_native(value),
                 },
                 source: KeySource::Script,
                 remap,

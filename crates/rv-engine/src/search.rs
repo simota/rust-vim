@@ -111,6 +111,14 @@ impl Editor {
         forward: bool,
         current: usize,
     ) -> Result<usize, String> {
+        self.search_address_text(&pattern.into(), forward, current)
+    }
+    pub fn search_address_text(
+        &mut self,
+        pattern: &rv_core::ByteText,
+        forward: bool,
+        current: usize,
+    ) -> Result<usize, String> {
         self.search_line_address(
             pattern,
             forward,
@@ -125,11 +133,19 @@ impl Editor {
         forward: bool,
         current: i64,
     ) -> Result<usize, String> {
+        self.search_address_with_messages_text(&pattern.into(), forward, current)
+    }
+    pub fn search_address_with_messages_text(
+        &mut self,
+        pattern: &rv_core::ByteText,
+        forward: bool,
+        current: i64,
+    ) -> Result<usize, String> {
         self.search_line_address(pattern, forward, current, true)
     }
     fn search_line_address(
         &mut self,
-        pattern: &str,
+        pattern: &rv_core::ByteText,
         forward: bool,
         current: i64,
         messages: bool,
@@ -137,7 +153,7 @@ impl Editor {
         self.search_forward = forward;
         self.search_offset = Default::default();
         if !pattern.is_empty() {
-            self.set_search_pattern(pattern.to_owned());
+            self.set_search_pattern_text(pattern.clone());
         }
         self.search_slot_pattern = self.search_pattern.clone();
         let pattern = self
@@ -145,8 +161,8 @@ impl Editor {
             .as_ref()
             .ok_or("直前の検索がありません")?;
         let enabled = |name| matches!(self.option(name), Some(OptionValue::Bool(true)));
-        let regex = rv_regex::Regex::compile(
-            pattern.as_str(),
+        let regex = rv_regex::Regex::compile_text(
+            pattern,
             rv_regex::CompileOptions {
                 ignore_case: enabled("ignorecase"),
                 smart_case: enabled("smartcase"),
@@ -304,25 +320,25 @@ impl Editor {
             window.desired_column = input.desired_column;
         }
     }
-    pub(super) fn complete_search_input(&mut self, raw: &str, input: SearchInput) {
+    pub(super) fn complete_search_input(&mut self, raw: &rv_core::ByteText, input: SearchInput) {
         self.save_search_change(raw);
         self.search_forward = input.forward;
         let before = self.windows[self.active_window].cursor;
         let mut position = before;
-        let mut query = raw;
+        let mut query = raw.clone();
         let mut forward = input.forward;
         let mut wrapped = None;
         let result = loop {
             let delimiter = if forward { '/' } else { '?' };
-            let end = crate::search_pattern_end(query, 0, delimiter);
-            let pattern = end.map_or(query, |end| &query[..end - 1]);
-            let pattern = crate::normalize_search_pattern(pattern, forward);
+            let end = crate::search_pattern_end(query.as_str(), 0, delimiter);
+            let pattern = query.slice(0..end.map_or(query.len(), |end| end - 1));
+            let pattern = crate::normalize_search_pattern_text(&pattern, forward);
             if !pattern.is_empty() {
-                self.set_search_pattern(pattern);
+                self.set_search_pattern_text(pattern);
             }
             self.search_slot_pattern = self.search_pattern.clone();
             let rest = if !query.is_empty() {
-                let suffix = end.map_or("", |end| &query[end..]);
+                let suffix = end.map_or("", |end| &query.as_str()[end..]);
                 match parse_offset(suffix) {
                     Ok((offset, rest)) => {
                         self.search_offset = offset;
@@ -347,7 +363,8 @@ impl Editor {
                     break Err("検索の;の後には/か?が必要です".into());
                 };
                 forward = delimiter == '/';
-                query = &next[1..];
+                let at = next.as_ptr() as usize - query.as_str().as_ptr() as usize + 1;
+                query = query.slice(at..query.len());
             } else {
                 break Ok(position);
             }
@@ -537,8 +554,8 @@ impl Editor {
             .as_ref()
             .ok_or("直前の検索がありません")?;
         let enabled = |name| matches!(self.option(name), Some(OptionValue::Bool(true)));
-        let regex = rv_regex::Regex::compile(
-            pattern.as_str(),
+        let regex = rv_regex::Regex::compile_text(
+            pattern,
             rv_regex::CompileOptions {
                 ignore_case: enabled("ignorecase"),
                 smart_case: enabled("smartcase"),

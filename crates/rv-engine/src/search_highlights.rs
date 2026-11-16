@@ -12,7 +12,7 @@ pub struct IncSearchRequest {
     pub forward: bool,
     pub count: u32,
     pub wrapscan: bool,
-    pub previous_pattern: Option<String>,
+    pub previous_pattern: Option<rv_core::ByteText>,
     pub selection: Option<(Pos, crate::VisualKind)>,
 }
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -32,7 +32,7 @@ pub struct SearchHighlightResult {
 pub struct SearchHighlightRequest {
     pub id: RequestId,
     pub snapshot: Snapshot,
-    pub pattern: String,
+    pub pattern: rv_core::ByteText,
     pub ignore_case: bool,
     pub smart_case: bool,
     pub visual: Option<RangeInclusive<usize>>,
@@ -51,7 +51,7 @@ impl SearchHighlightRequest {
             let mut editor = Editor::default();
             let buffer = editor.windows[editor.active_window].buffer;
             editor.buffers[buffer] = rv_core::Buffer::from_snapshot(self.snapshot.clone());
-            editor.search_pattern = input.previous_pattern.clone().map(Into::into);
+            editor.search_pattern = input.previous_pattern.clone();
             editor.set_option("ignorecase", OptionValue::Bool(self.ignore_case))?;
             editor.set_option("smartcase", OptionValue::Bool(self.smart_case))?;
             editor.set_option("wrapscan", OptionValue::Bool(input.wrapscan))?;
@@ -85,15 +85,14 @@ impl SearchHighlightRequest {
                     .search_pattern
                     .as_ref()
                     .expect("preview pattern")
-                    .as_str()
-                    .to_owned(),
+                    .clone(),
                 found,
                 visual,
             )
         } else {
             (self.pattern.clone(), None, self.visual.clone())
         };
-        Regex::compile(
+        Regex::compile_text(
             &pattern,
             CompileOptions {
                 ignore_case: self.ignore_case,
@@ -110,7 +109,7 @@ impl SearchHighlightRequest {
                     preview,
                     show_all: self.preview.as_ref().is_none_or(|input| {
                         !crate::search_pattern::suppress_preview_highlights(
-                            &self.pattern,
+                            self.pattern.as_str(),
                             input.forward,
                         )
                     }),
@@ -131,37 +130,34 @@ pub(super) struct HighlightState {
 fn enabled(editor: &Editor, name: &str) -> bool {
     matches!(editor.option(name), Some(OptionValue::Bool(true)))
 }
-fn input(editor: &Editor) -> Option<(&str, crate::search::SearchInput)> {
+fn input(editor: &Editor) -> Option<(&rv_core::ByteText, crate::search::SearchInput)> {
     (enabled(editor, "incsearch") && !editor.input_silent).then_some(())?;
-    let raw = editor.command_line()?;
+    let raw = editor.command_line_text()?;
     let input = editor.search_input?;
     (!raw.is_empty() || input.preview_started).then_some((raw, input))
 }
-fn saved_pattern(editor: &Editor) -> Option<&str> {
-    editor
-        .search_pattern
-        .as_ref()
-        .map(|pattern| pattern.as_str())
+fn saved_pattern(editor: &Editor) -> Option<&rv_core::ByteText> {
+    editor.search_pattern.as_ref()
 }
+
 impl HighlightState {
     fn matches(&self, editor: &Editor) -> bool {
         let snapshot = editor.buffer().snapshot();
         let pattern_matches = match (&self.job.preview, input(editor)) {
             (Some(preview), Some((raw, current))) => {
-                self.job.pattern == raw
+                &self.job.pattern == raw
                     && preview.origin == current.origin
                     && preview.forward == current.forward
                     && preview.count == current.count.unwrap_or(1)
                     && preview.wrapscan == enabled(editor, "wrapscan")
-                    && preview.previous_pattern.as_deref() == saved_pattern(editor)
+                    && preview.previous_pattern.as_ref() == saved_pattern(editor)
                     && preview.selection
                         == editor
                             .visual_selection()
                             .map(|(anchor, _, kind)| (anchor, kind))
             }
             (None, None) => {
-                enabled(editor, "hlsearch")
-                    && saved_pattern(editor) == Some(self.job.pattern.as_str())
+                enabled(editor, "hlsearch") && saved_pattern(editor) == Some(&self.job.pattern)
             }
             _ => false,
         };
@@ -172,7 +168,7 @@ impl HighlightState {
             && self.job.snapshot.shares_text(&snapshot)
             && self.job.ignore_case == enabled(editor, "ignorecase")
             && self.job.smart_case == enabled(editor, "smartcase")
-            && (!self.job.pattern.contains(r"\%V")
+            && (!self.job.pattern.as_str().contains(r"\%V")
                 || self.job.visual
                     == editor.search_visual_range_at(
                         self.job.preview.as_ref().map(|preview| preview.origin),
@@ -241,12 +237,13 @@ impl Editor {
             self.restore_search_origin();
         }
         let preview = input(self);
+        let empty_pattern = rv_core::ByteText::default();
         let pattern = if let Some((raw, _)) = preview {
             raw
         } else if enabled(self, "hlsearch") {
-            saved_pattern(self).unwrap_or("")
+            saved_pattern(self).unwrap_or(&empty_pattern)
         } else {
-            ""
+            &empty_pattern
         };
         if pattern.is_empty() {
             return if self.search_highlights.take().is_some() {
@@ -256,6 +253,7 @@ impl Editor {
             };
         }
         let visual = pattern
+            .as_str()
             .contains(r"\%V")
             .then(|| self.search_visual_range_at(preview.map(|(_, input)| input.origin)))
             .flatten();
@@ -264,7 +262,7 @@ impl Editor {
             forward: input.forward,
             count: input.count.unwrap_or(1),
             wrapscan: enabled(self, "wrapscan"),
-            previous_pattern: saved_pattern(self).map(str::to_owned),
+            previous_pattern: saved_pattern(self).cloned(),
             selection: self
                 .visual_selection()
                 .map(|(anchor, _, kind)| (anchor, kind)),
@@ -325,22 +323,22 @@ impl Editor {
 impl Editor {
     fn preview_search(
         &mut self,
-        raw: &str,
+        raw: &rv_core::ByteText,
         input: &IncSearchRequest,
         cancelled: &mut dyn FnMut() -> bool,
     ) -> Result<Option<SearchPreviewMatch>, String> {
-        let mut query = raw;
+        let mut query = raw.clone();
         let mut forward = input.forward;
         let mut position = self.buffer().floor_pos(input.origin);
         loop {
             let delimiter = if forward { '/' } else { '?' };
-            let end = crate::search_pattern_end(query, 0, delimiter);
-            let pattern = end.map_or(query, |end| &query[..end - 1]);
-            let pattern = crate::normalize_search_pattern(pattern, forward);
+            let end = crate::search_pattern_end(query.as_str(), 0, delimiter);
+            let pattern = query.slice(0..end.map_or(query.len(), |end| end - 1));
+            let pattern = crate::normalize_search_pattern_text(&pattern, forward);
             if !pattern.is_empty() {
-                self.set_search_pattern(pattern);
+                self.set_search_pattern_text(pattern);
             }
-            let suffix = end.map_or("", |end| &query[end..]);
+            let suffix = end.map_or("", |end| &query.as_str()[end..]);
             let (offset, rest) = crate::search::parse_offset(suffix)?;
             self.search_offset = offset;
             let chain = rest.strip_prefix(';');
@@ -365,7 +363,8 @@ impl Editor {
                 };
                 position = found.target;
                 forward = delimiter == '/';
-                query = &next_query[1..];
+                let at = next_query.as_ptr() as usize - query.as_str().as_ptr() as usize + 1;
+                query = query.slice(at..query.len());
             } else {
                 let mut cursor = found.end;
                 cursor.byte = cursor.byte.min(

@@ -2,6 +2,11 @@
 
 ## 現在
 
+Engine検索の元byte接続を検証した（基点919400c）。最終標準10commandは全0・2341Rust/failed0/ignored0。固定Nativeの検索/番地/強調/preview/Normal/dot/実PTYの元11群は全成功、source1169/runtime8/helper1前後差異0、監督919391はterminal0/OS消滅。追加した数値引用の実PTY5対は検索cursor・編集/保存・終了/端末復元が全一致したが、5/6byte値で残留promptがNative '/^'、Root '/�'となる2表示差を検出し、未解決として保持。Ex番地50条件の先行比較も6一致/44不一致で未接続。全CIは同じ824201/824202で実行中。M3親/元置換UB10/raw plus/他producer/M4-M5/性能/残62・goal active/PARTIALを維持する。
+
+
+Engine検索のByteText接続を作業treeで実装中（基点919400c）。setter/番地API/後方正規化、入力確定・n/N・highlight/preview要求とcache identity、保存検索とdot再生を元byteで通す。元str APIはwrapperとして残し、Normalと再生で既存のNative文字値読み取りを共有した。新6testと元検索/preview/強調/Native入力が成功。Nativeの入力中D800 cursorは一致終端のcol4であることを実TTY+timerで確認し、preview期待を格納上の終端へ合わせた。標準gates/gates2はいずれも2341Rust/failed0/ignored0・全10command0。比較補助は既存byte_registers/observe_register_bytesを使い、新12条件がcursor/元byte/型で一致。最終gates3監督912221の10commandも全0・2341Rust/failed0/ignored0で終了。最終Native11群は監督919391で実行中・未受入。新12/通常検索/番地/強調/preview/Native Normalの6群は成功し、現時点のsource1169/runtime8/helper1監査に差異0。Exの元byte番地slice/診断、raw plus guard、M3親/M4-M5/全CI・性能は未達、残62・goal active/PARTIAL。証跡/tmp/rust-vim-engine-search-a6cfde2。
+
 a6cfde2をremote/hooksなしの独立checkoutへ固定し、元scripts/ci.sh全体を監督824201/child824202で実行中。source1192fileのbyte/属性一致と固定Native ELFのSHA/mode/--versionを確認した。cargo監督がRust test後に実行物39を凍結し、source1192/runtime39/helper5の途中監査で差異0。実OSの監督/childと進行するPTY子を確認し、観測待ちによる再起動はしていない。全CI成功は未達で、以後のRoot変更の受入へ読み替えない。639787eの同じfuzz監督775095はEx822348を実走中。全goal active/PARTIAL・残62。
 
 codec shell writeの未対応encoder診断とEnter待ちを修正・受入（基点14982ae/実行code639787e）。最終標準監督803912の10commandは全0・2335Rust/failed0/ignored0。最終Native監督810146の9群1968条件（遅延完了1対を含む）は全成功、source1167/runtime6/helper1の前後差異0、両監督のOS消滅を確認。元64PTYの入力/子出力・保存期待/10秒期限を保ち、カーソル行の物理ACKとE213/E482を追加照合。修正前binaryは同じ検査で元3番目をACKなしとして拒否した。途中の1520条件中72の観測差はdriverがhistory_outputを読まない原因を既存byte観測との対照で証明し、全条件/assertを保って修正後1520全成功。最新全CI・raw plus/検索番地・M3親/M4-M5/性能は未達、全goal active/PARTIAL・残62。証跡/tmp/rust-vim-codec-ack-639787e。
@@ -8616,3 +8621,27 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - 検索状態とcommand_lineはByteTextだが、input.rsの確定、search.rsの正規化とcompile、highlight/preview要求とprevious_pattern、repeatに保存する検索入力がstr/Stringへ落ちる。Exの番地sliceとE486診断も接続対象。docs/native-pattern-plan.mdと事前点検へ依存・データ所有・worker/再生/診断の図と受入範囲を追補した。単にcompileを置き換えてraw plus guardを外す手順は採らない。
 - 新しい検索接続のRust実装はまだ行っていない。元の検索/番地/強調/preview/dot/Normalと実PTY、失敗/空pattern/offset/連結/取消・遅着を保持して検証する。M3親、元置換UB10、M4-M5と最終全CI/性能、残62は未完了。
 - Native18のprobe/状態・Root12のprogram/状態・実2runtimeと、a6cfde2のsource証跡へのhash参照をtarget/verification/native-search-boundaries-a6cfde2.tar.gz（34738958byte、SHA256 3cfd885514391420885eacf4aacb616e43466019a3277412e452c55ad5e3ce28）へ保存し、同cache複製のhash一致を確認した。これは受入成功ではない。
+
+
+### 639787eの新ByteText parserを含む両targetファジング受入
+
+- 同じ監督775095がregex/Exとも1801秒・終了0で完了した。regex2004877回/peak653MiB、Ex55989805回/peak585MiB、両artifact0・lock不変。Source1192/runtime2/workerを終了後もhash/属性で検査し差異0、監督775095と実Ex822348のOS消滅を確認した。
+- 元の16KiB/timeout10/RSS1024MiB・固定seedとassertを保持。実fingerprintのASan/debug assertionsと、実ELFのASan/coverage symbolsを確認。初期regex43388/Ex28160の欠落・変更0を全hashで確認し、Rootへ1966/2256入力を非破壊追加、最終45354/30416件。既存Root入力の全hashも保持した。
+- この受入は639787e固定sourceのparser/targetに対するもの。以後のEngine検索実装やRoot全体・最新全CIの受入へ読み替えず、夜間remoteの既存人待ち、M3親/残62・全goal active/PARTIALを維持する。
+- 全source/ASan実行物2/最終75770入力/全result・log/初期hash/merge/flag・ELF監査をtarget/verification/parser-fuzz-639787e.tar.gz（54092951byte、SHA256 94add2e6a948d8b2112f05996162abe03525a9af122964e7c18b81c99bcd6c99）へ保存し、同cache複製とarchive内runtime2のhash一致を確認した。
+
+### Ex検索番地の先行失敗比較（Engine比較中のsource固定を維持）
+
+- /tmp/rust-vim-ex-address-919400cへNativeの失敗6観測と50条件のRoot実装前比較を追加した。FF/D801はE486に元byteを保持し、後方の`\?`はregisterと診断からbackslashを除去する。診断には元patternでなく解決済みregisterを使う必要がある。
+- 6文字領域×前後方×移動/print/delete/失敗と引用失敗2条件で6一致/44不一致。cursor/register/診断/delete後保存byteの差を保持し、sourceと参照/driverの前後hash不変を確認。成功printの出力全体・wrap表示までの受入とはしない。
+- docs/native-pattern-plan.mdへsource sliceの全私有呼出元、raw guardを検索patternの範囲だけに限定する規則、typed E486がinherited/bare/report_command_errorで失われる経路と回帰範囲を追補した。Root製品/実行物は変更していない。
+- 同じ監督919391/実repeat925760と、全CI824201/824202が実OS live。検索7群が成功、repeatとPTY群は未受入。全CIはreadonlyの実PTYへ進行している。M3親/残62・goal active/PARTIALを維持する。
+
+
+### Engine検索接続の元11群と追加物理入力の未解決表示
+
+- 最終標準gates3の10commandは全0、2341Rust/failed0/ignored0。setter/番地/正規化・入力確定・highlight/previewの要求とidentity・保存検索/dot再生をByteTextへ接続し、新6testと元関連testを検証した。
+- 最終Native監督919391の11群が全0で終了した。新12、通常検索248、検索番地149、強調79、incsearch143、Native Normal14、Ex Normal1288、repeat2943と、元検索PTY11/強調PTY/incsearchPTYが成功。元source1169/runtime8/helper1の終了後hash/属性一致と監督/実repeatのOS消滅を確認した。新12比較は元CIへ追加した。
+- 追加の数値引用入力PTY5対はUnicode/D800/110000の全7fieldが一致。5byte200000/6byte7fffffffはpost/acknowledgedだけ不一致で、最下段がNative '/^'、Root '/�'。cursor、followingの編集/再描画画面、元source、保存byte、終了/端末復元は全一致だが、全5対のassertはexit1として保存した。これを受入成功/既知差異/人待ちにしない。次の診断はcommand_line_echoのappend_textによる元byte表示の投影経路。
+- 全source/実8runtime/先行red/元11群成功と追加PTYの失敗をtarget/verification/engine-search-evidence-919400c.tar.gz（120913674byte、SHA256 a13af54a105d68bbafbb24b81d4869e3142eb5e51d0365da315388d123cfc937）へ保存。同cache複製とarchive内runtime8を元manifestへ照合して一致。Git config/hooks14fileは既存baseline不変。
+- Engine接続の局所検証であり、全物理入力/Ex番地/診断/global/substitute/raw plusやM3親を完了とはしない。元置換UB10/M4-M5/最新全CI・性能と残62・goal active/PARTIALを維持する。

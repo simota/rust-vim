@@ -31,7 +31,10 @@ impl Editor {
             .and_then(|number| self.buffer_name_by_number(number))
     }
     pub fn set_search_pattern(&mut self, pattern: String) {
-        self.search_pattern = (!pattern.is_empty()).then(|| pattern.into());
+        self.set_search_pattern_text(pattern.into());
+    }
+    pub fn set_search_pattern_text(&mut self, pattern: rv_core::ByteText) {
+        self.search_pattern = (!pattern.is_empty()).then_some(pattern);
         self.search_slot_pattern = self.search_pattern.clone();
     }
     pub(super) fn new_buffer(&mut self, text: String) -> BufferId {

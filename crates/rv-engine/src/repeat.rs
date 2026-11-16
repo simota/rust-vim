@@ -7,7 +7,7 @@ pub(super) struct Change {
     command: Command,
     insert: Vec<Key>,
     insert_complete: bool,
-    search: Option<String>,
+    search: Option<rv_core::ByteText>,
     visual: Option<crate::visual::Shape>,
 }
 impl Editor {
@@ -162,7 +162,7 @@ impl Editor {
         };
         self.begin_change(Command::EnterInsert { entry, count: None });
     }
-    pub(super) fn save_search_change(&mut self, raw: &str) {
+    pub(super) fn save_search_change(&mut self, raw: &rv_core::ByteText) {
         if let Some(change) = self.pending_change.as_mut() {
             change.search = Some(raw.to_owned());
         }
@@ -247,7 +247,7 @@ impl Editor {
             }));
             keys
         } else {
-            command_keys(command, search.as_deref())
+            command_keys(command, search.as_ref())
         };
         if matches!(
             command,
@@ -272,7 +272,7 @@ impl Editor {
         self.prepend_script(keys);
     }
 }
-fn command_keys(command: Command, search: Option<&str>) -> Vec<Key> {
+fn command_keys(command: Command, search: Option<&rv_core::ByteText>) -> Vec<Key> {
     let (register, count) = match command {
         Command::DeleteChar { register, count }
         | Command::Operate {
@@ -311,8 +311,11 @@ fn command_keys(command: Command, search: Option<&str>) -> Vec<Key> {
                 });
             }
             text.push(if forward { '/' } else { '?' });
-            text.push_str(search.expect("recorded search input"));
             let mut keys: Vec<_> = text.chars().map(Key::Char).collect();
+            keys.extend(
+                crate::ex_normal::native_characters(search.expect("recorded search input"))
+                    .map(Key::from_native),
+            );
             keys.push(Key::Enter);
             return keys;
         }

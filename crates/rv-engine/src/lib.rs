@@ -66,7 +66,9 @@ pub use search_highlights::{
     IncSearchRequest, SearchHighlightRequest, SearchHighlightResult, SearchPreviewMatch,
 };
 mod search_pattern;
-pub use search_pattern::{normalize_search_pattern, search_pattern_end};
+pub use search_pattern::{
+    normalize_search_pattern, normalize_search_pattern_text, search_pattern_end,
+};
 mod special_register;
 pub use register::{Register, RegisterKind};
 mod command_line_literal;

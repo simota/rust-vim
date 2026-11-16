@@ -861,7 +861,7 @@ impl Editor {
                     self.complete_command_line_echo();
                     let command = self.command_line.take().expect("command line");
                     if let Some(input) = self.search_input.take() {
-                        self.complete_search_input(command.as_str(), input);
+                        self.complete_search_input(&command, input);
                         self.finish_wrapped_command_line(scroll);
                         return Vec::new();
                     }

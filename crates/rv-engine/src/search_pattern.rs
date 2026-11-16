@@ -41,49 +41,41 @@ fn scan(
     start: usize,
     delimiter: Option<char>,
     unquote_question: bool,
-) -> (Option<usize>, String, char) {
+) -> (Option<usize>, Vec<usize>, char) {
     let mut chars = text.char_indices().peekable();
     while chars.peek().is_some_and(|(at, _)| *at < start) {
         chars.next();
     }
     let mut magic = true;
     let mut final_magic = 'm';
-    let mut output = String::new();
+    let mut removed = Vec::new();
     while let Some((at, c)) = chars.next() {
         if Some(c) == delimiter {
-            return (Some(at + c.len_utf8()), output, final_magic);
+            return (Some(at + c.len_utf8()), removed, final_magic);
         }
-        output.push(c);
         if c == '[' && magic {
             class_end(&mut chars);
-            let end = chars.peek().map_or(text.len(), |(at, _)| *at);
-            output.push_str(&text[at + c.len_utf8()..end]);
         } else if c == '\\' {
-            if let Some((next_at, next)) = chars.next() {
+            if let Some((_, next)) = chars.next() {
                 if next == '?' && unquote_question {
-                    output.pop();
+                    removed.push(at);
                 }
-                output.push(next);
                 if matches!(next, 'v' | 'V') {
                     final_magic = next;
                 }
                 if next == '[' && !magic {
                     class_end(&mut chars);
-                    let end = chars.peek().map_or(text.len(), |(at, _)| *at);
-                    output.push_str(&text[next_at + next.len_utf8()..end]);
                 } else if next == 'v' {
                     magic = true;
                 } else if next == 'V' {
                     magic = false;
                 }
             }
-        } else if c == '\u{16}'
-            && let Some((_, next)) = chars.next()
-        {
-            output.push(next);
+        } else if c == '\u{16}' {
+            chars.next();
         }
     }
-    (None, output, final_magic)
+    (None, removed, final_magic)
 }
 pub(super) fn suppress_preview_highlights(query: &str, forward: bool) -> bool {
     let magic = scan(query, 0, Some(if forward { '/' } else { '?' }), false).2;
@@ -109,6 +101,24 @@ pub fn normalize_search_pattern(pattern: &str, forward: bool) -> String {
     if forward {
         pattern.to_owned()
     } else {
-        scan(pattern, 0, None, true).1
+        normalize_search_pattern_text(&pattern.into(), false)
+            .as_str()
+            .to_owned()
     }
+}
+pub fn normalize_search_pattern_text(
+    pattern: &rv_core::ByteText,
+    forward: bool,
+) -> rv_core::ByteText {
+    if forward {
+        return pattern.clone();
+    }
+    let mut output = rv_core::ByteText::default();
+    let mut start = 0;
+    for at in scan(pattern.as_str(), 0, None, true).1 {
+        output.push_text(&pattern.slice(start..at));
+        start = at + 1;
+    }
+    output.push_text(&pattern.slice(start..pattern.len()));
+    output
 }

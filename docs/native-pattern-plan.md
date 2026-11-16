@@ -79,3 +79,27 @@ Exの所有source → patternの元slice: ByteText → search_address_text → �
 - Exは既存RangeSpecを元sourceへ対応付け、検索patternをByteTextのsliceで番地解決へ渡す。単にraw prefix拒否を外すだけでは進めない。E486などpatternを含む失敗のMessageLineは元byteと表示を保持し、返すErrの表示との一致と既存の非同期継続を確かめる。
 
 実装順はEngineの検索状態/入力/要求/再生を先に接続して検証し、その後Exの番地と診断、最後にraw plusのguard解除を行う。各段階で元の検索/番地/強調/preview/Normal/dotの差分と実PTYを残す。18成功観測だけで失敗・履歴・offset・遅着を証明したと扱わず、不一致/compile失敗・空pattern再利用も固定Nativeから採取する。M3親、元置換UB10、M4-M5と最終全CI/性能は引き続き未達である。
+
+## Ex番地接続の先行比較と診断の所有（919400c作業tree）
+
+Engineの最終比較中は製品sourceと実行物を固定し、Exの次段階を独立したNative観測で確認した。/tmp/rust-vim-ex-address-919400c/observations.jsonの6失敗観測では、FF/D801の検索失敗でも検索registerとE486に元byteが残る。D801に`\?missing`を続けた入力は、前方番地ではbackslashを保持し、後方番地では除去する。したがってE486を元のRangeSpec.patternからformatするだけでは誤る。空pattern再利用も含め、実際に解決した検索registerを診断の入力にする必要がある。
+
+同directoryのbaseline.jsonは6文字領域×前後方×移動/print/delete/検索失敗と、引用の失敗2条件の計50条件を保持する。現在の固定Engine作業treeで6一致/44不一致、差はcursor・検索register・失敗診断・delete後の保存byteへ現れる。これはEx未接続の実装前比較で、受入成功ではない。元sourceの不変と参照/driverの前後SHA一致を確認した。printの成功出力全体やwrap表示はこの比較だけでは証明しない。
+
+接続箇所はrv-ex/src/address.rsのlookup/resolve系/evaluateと、executor/line_operation/line_transfer/global/substituteの呼出元。既存の私有番地関数に所有sourceの参照を渡し、parseされたpatternの借用位置をtext_partでByteTextへ戻す。後方正規化とEngineのtext APIを用い、成功後の数値番地への変換、semicolonの現在行とsearch_offset更新は既存range処理へ委ねる。line_transferの宛先は元のcommand.argumentsからparseされるため、同じsourceを維持する。
+
+```text
+所有source ──parse──> RangeSpec.patternの借用位置
+   └─slice─────────> ByteText → 後方正規化 → Engine番地検索
+                                               ├成功→既存のrange評価/数値化
+                                               └失敗→解決済みregisterの元byte
+                                                       ↓ E486 MessageLine
+                         継承context / bare番地 / command検証の合成
+                                                       ↓ 元byte・display・Errの一致
+```
+
+prefixのraw guardは、parse済み検索patternの範囲だけを許可する。command名/mark/未知の接尾辞まで一括で許可しない。引数側のguardは番地のrawを理由に安全なprint/delete等を拒否しないよう、実際の引数範囲を判定する。宛先番地など別のproducerを許す場合も、そのparse済み範囲の外にrawがないことを要求し、未接続のglobal/substituteのpattern/replacementやraw plusは別途接続するまで拒否を維持する。
+
+E486は元byteをMessageLineへ一度組み立て、displayには既存の原byte表示関数を使う。inherited contextとbare jumpのinspect_errで同じエラーをStringから再報告すると元byteが失われるため、既存のtyped messageが一致する場合は保持する。report_command_errorも同じmessageに付随する元byte/displayを利用し、wrap/先行報告の既存の合成規則は変えない。失敗後のbar抑止、空検索の履歴再利用、wrapscan、範囲/bang検証、遅延Load/確認/global文脈を回帰対象にする。
+
+Engine最終11群の受入前にはEx実装を同じsourceへ混ぜない。Exの新Rust回帰と固定Native比較を先行失敗から成功へ通し、既存番地/範囲/ファイル/実PTYの関連群と標準gateで確認してから受入する。これはM3親や置換UB10、M4/M5の完了を意味しない。
