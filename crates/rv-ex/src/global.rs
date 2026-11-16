@@ -42,12 +42,9 @@ pub(super) fn execute(
             false,
         )
     };
-    if crate::text_part(source, pattern).has_raw_bytes() {
-        return Err("globalの原バイト検索式は未対応です".into());
-    }
-    editor.execute_global_text(
+    editor.execute_global_bytes(
         range.first.max(1) - 1..range.last.max(1),
-        pattern,
+        &crate::text_part(source, pattern),
         previous_substitute,
         command.command.name == "vglobal" || command.force,
         &crate::text_part(source, body),

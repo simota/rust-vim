@@ -59,25 +59,34 @@ impl Editor {
         invert: bool,
         command: &rv_core::ByteText,
     ) -> Result<Vec<Effect>, String> {
+        self.execute_global_bytes(lines, &pattern.into(), previous_substitute, invert, command)
+    }
+    pub fn execute_global_bytes(
+        &mut self,
+        lines: std::ops::Range<usize>,
+        pattern: &rv_core::ByteText,
+        previous_substitute: bool,
+        invert: bool,
+        command: &rv_core::ByteText,
+    ) -> Result<Vec<Effect>, String> {
         if lines.is_empty() || lines.end > self.buffer().line_count() {
             return Err("globalの行範囲が不正です".into());
         }
         let pattern = if !pattern.is_empty() {
-            pattern.to_owned()
+            pattern.clone()
         } else if previous_substitute {
             self.substitute_pattern
                 .clone()
                 .ok_or("直前の置換がありません")?
         } else {
             self.search_pattern
-                .as_ref()
-                .map(|p| p.as_str().to_owned())
+                .clone()
                 .ok_or("直前の検索がありません")?
         };
-        self.set_search_pattern(pattern.clone());
+        self.set_search_pattern_text(pattern.clone());
         self.substitute_pattern = Some(pattern.clone());
         let enabled = |name| matches!(self.option(name), Some(OptionValue::Bool(true)));
-        let regex = rv_regex::Regex::compile(
+        let regex = rv_regex::Regex::compile_text(
             &pattern,
             rv_regex::CompileOptions {
                 ignore_case: enabled("ignorecase"),
@@ -130,15 +139,17 @@ impl Editor {
             }
         }
         if selected.is_empty() {
-            let report = if invert {
-                format!("Pattern found in every line: {pattern}")
+            let mut bytes = if invert {
+                b"Pattern found in every line: ".to_vec()
             } else {
-                format!("Pattern not found: {pattern}")
+                b"Pattern not found: ".to_vec()
             };
+            bytes.extend(pattern.to_bytes());
+            let report = crate::format_native_message(&bytes, false);
             if unread {
-                self.startup_global_report = Some(report.clone());
+                self.startup_global_report = Some(report.text().to_owned());
             }
-            self.message = Some(report);
+            self.report_text_cursor_message_lines(vec![report]);
             return Ok(Vec::new());
         }
         self.set_pcmark();

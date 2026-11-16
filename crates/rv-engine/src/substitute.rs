@@ -482,13 +482,19 @@ impl Editor {
         self.report_text_cursor_message(message);
     }
 
-    fn substitute_not_found_message(&self) -> String {
-        format!(
-            "E486: Pattern not found: {}",
+    fn substitute_not_found_message(&mut self) -> String {
+        let mut bytes = b"E486: Pattern not found: ".to_vec();
+        bytes.extend(
             self.substitute_pattern
-                .as_deref()
+                .as_ref()
                 .expect("compiled substitution")
-        )
+                .to_bytes(),
+        );
+        let formatted = crate::format_native_message(&bytes, false);
+        let line = crate::MessageLine::new(bytes, formatted.display().to_owned());
+        let message = line.text().to_owned();
+        self.report_text_cursor_message_lines(vec![line]);
+        message
     }
 
     fn report_substitute_count(&mut self, matches: usize, lines: usize) {
@@ -501,20 +507,18 @@ impl Editor {
 
     fn compile_substitution(
         &mut self,
-        pattern: Option<&str>,
+        pattern: Option<&ByteText>,
         replacement: Option<&str>,
         options: &SubstituteOptions,
     ) -> Result<(rv_regex::Regex, Replacement), String> {
         self.prepare_substitute(replacement, options.clone())?;
         let new_pattern = pattern.is_some_and(|pattern| !pattern.is_empty());
         let pattern = match pattern {
-            None if options.use_last_pattern => self.search_pattern.as_ref().map(|s| s.as_str()),
-            None if options.use_search_pattern => {
-                self.search_slot_pattern.as_ref().map(|s| s.as_str())
-            }
-            Some("") => self.search_pattern.as_ref().map(|s| s.as_str()),
+            None if options.use_last_pattern => self.search_pattern.as_ref(),
+            None if options.use_search_pattern => self.search_slot_pattern.as_ref(),
+            Some(pattern) if pattern.is_empty() => self.search_pattern.as_ref(),
             Some(pattern) => Some(pattern),
-            None => self.substitute_pattern.as_deref(),
+            None => self.substitute_pattern.as_ref(),
         }
         .ok_or("直前の置換・検索がありません")?
         .to_owned();
@@ -526,10 +530,10 @@ impl Editor {
         self.substitute_pattern = Some(pattern.clone());
         // Reusing the existing substitute slot does not change Native's last_idx.
         if new_pattern || options.use_search_pattern && !options.use_last_pattern {
-            self.search_pattern = Some(pattern.clone().into());
+            self.search_pattern = Some(pattern.clone());
         }
         let enabled = |name| matches!(self.option(name), Some(OptionValue::Bool(true)));
-        let regex = rv_regex::Regex::compile(
+        let regex = rv_regex::Regex::compile_text(
             &pattern,
             rv_regex::CompileOptions {
                 ignore_case: options.ignore_case.unwrap_or_else(|| enabled("ignorecase")),
@@ -550,6 +554,15 @@ impl Editor {
         replacement: Option<&str>,
         options: SubstituteOptions,
     ) -> Result<(), String> {
+        let pattern = pattern.map(ByteText::from);
+        self.substitute_without_lines_text(pattern.as_ref(), replacement, options)
+    }
+    pub fn substitute_without_lines_text(
+        &mut self,
+        pattern: Option<&ByteText>,
+        replacement: Option<&str>,
+        options: SubstituteOptions,
+    ) -> Result<(), String> {
         self.compile_substitution(pattern, replacement, &options)?;
         if options.suppress_error || self.global.is_some() {
             Ok(())
@@ -564,6 +577,16 @@ impl Editor {
         &mut self,
         lines: std::ops::Range<usize>,
         pattern: Option<&str>,
+        replacement: Option<&str>,
+        options: SubstituteOptions,
+    ) -> Result<(), String> {
+        let pattern = pattern.map(ByteText::from);
+        self.substitute_text(lines, pattern.as_ref(), replacement, options)
+    }
+    pub fn substitute_text(
+        &mut self,
+        lines: std::ops::Range<usize>,
+        pattern: Option<&ByteText>,
         replacement: Option<&str>,
         options: SubstituteOptions,
     ) -> Result<(), String> {

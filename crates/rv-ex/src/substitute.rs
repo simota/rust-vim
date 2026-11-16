@@ -60,6 +60,16 @@ pub(super) fn execute(
         replacement = Some(close.map_or(rest, |end| &rest[..end]));
         rest = close.map_or("", |end| &rest[end + delimiter.len_utf8()..]);
     }
+    if source.has_raw_bytes() {
+        let mut other_arguments = crate::text_part(source, input);
+        if let Some(pattern) = pattern.filter(|pattern| !pattern.is_empty()) {
+            let at = pattern.as_ptr() as usize - input.as_ptr() as usize;
+            other_arguments.replace_range(at..at + pattern.len(), &rv_engine::ByteText::default());
+        }
+        if other_arguments.has_raw_bytes() {
+            return Err("置換引数の原バイト処理は未対応です".into());
+        }
+    }
     if pattern == Some(r"\n")
         && command.terminator.is_none()
         && replacement == Some("")
@@ -127,16 +137,17 @@ pub(super) fn execute(
             format!("E488: Trailing characters: {rest}"),
         ));
     }
+    let pattern = pattern.map(|pattern| crate::text_part(source, pattern));
     match lines {
         Some(lines) => editor
-            .substitute(lines, pattern, None, options)
+            .substitute_text(lines, pattern.as_ref(), None, options)
             .inspect_err(|message| {
-                editor.report_text_cursor_message(message.clone());
+                crate::address::report_error(editor, message);
             }),
         None => editor
-            .substitute_without_lines(pattern, None, options)
+            .substitute_without_lines_text(pattern.as_ref(), None, options)
             .inspect_err(|message| {
-                editor.report_text_cursor_message(message.clone());
+                crate::address::report_error(editor, message);
                 if command.terminator == Some('|') {
                     editor.preserve_ex_command_register();
                 }
@@ -145,6 +156,6 @@ pub(super) fn execute(
 }
 
 fn report_error(editor: &mut Editor, message: String) -> String {
-    editor.report_text_cursor_message(message.clone());
+    crate::address::report_error(editor, &message);
     message
 }

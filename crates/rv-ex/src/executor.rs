@@ -266,6 +266,9 @@ impl Executor {
                         | "setglobal"
                         | "global"
                         | "vglobal"
+                        | "substitute"
+                        | "&"
+                        | "~"
                         | "!"
                         | "edit"
                         | "read"
@@ -556,7 +559,7 @@ impl Executor {
                     if messages.is_empty() {
                         return Err(error);
                     }
-                    messages.push(error.into());
+                    messages.push(command_error_line(editor, error));
                     editor.report_text_cursor_message_lines(messages);
                     return Err(editor
                         .message()
@@ -867,6 +870,17 @@ pub(super) fn search_wrap_message(forward: bool) -> &'static str {
         "search hit BOTTOM, continuing at TOP"
     } else {
         "search hit TOP, continuing at BOTTOM"
+    }
+}
+
+fn command_error_line(editor: &Editor, error: String) -> rv_engine::MessageLine {
+    if editor.message() == Some(error.as_str()) {
+        rv_engine::MessageLine::new(
+            editor.message_bytes().unwrap_or(error.as_bytes()).to_vec(),
+            editor.presentation_message().unwrap_or(&error).to_owned(),
+        )
+    } else {
+        error.into()
     }
 }
 

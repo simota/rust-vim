@@ -551,7 +551,7 @@ pub struct Editor {
     pending_history_output: Option<history_output::PendingHistoryOutput>,
     pending_history_continuation: Option<history_output::HistoryContinuation>,
     previous_substitute: Option<substitute::PreviousSubstitute>,
-    substitute_pattern: Option<String>,
+    substitute_pattern: Option<ByteText>,
     previous_replacement: Option<String>,
     search_pattern: Option<rv_core::ByteText>,
     search_slot_pattern: Option<rv_core::ByteText>,

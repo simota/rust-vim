@@ -40,6 +40,7 @@ impl Editor {
             return Ok(());
         }
         if op == Operator::Delete && !empty {
+            self.clear_completed_command_line_echo();
             let id = self.windows[self.active_window].buffer;
             let start = Pos {
                 line: lines.start,

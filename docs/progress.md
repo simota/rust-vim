@@ -2,7 +2,7 @@
 
 ## 現在
 
-Ex元byte番地/宛先/E486はfde883bで関連12群・2351Rust/標準10command成功。Ctrl-C採取の完了待ちは2d4d6d2、再生成runtimeの監査記録は5df5703で訂正し、新runtimeのCtrl-C12/番地74/番地PTY12も全成功。commit5df57032d266533e8b1cb40694d1a82096fedfadの独立checkoutで元scripts/ci.sh全体を新監督1050190/child1050191により実行中。source1198と固定Native ELF/version/modeを確認、runtime凍結はRust test後でまだ未受入。9974638固定fuzzはregex1801秒/2285629回・artifact0/lock不変、同じ監督1003219/実Ex1037947を継続中。原byte print/global/substitute/plus/元置換UB10/M3親/M4-M5/最新全CI・性能と残62・goal active/PARTIALを維持する。
+原byteのglobal/置換patternとEx delete完了echoを実装・検証した（基点8fdf8f0、commit準備中）。最終標準gates2は全10command0・2359Rust/failed0/ignored0、最終Native監督1176369は17群すべてexit0で終了しOS消滅。source1177/実41runtime/helper2の前後監査差異0。新78/12PTY、元global969/置換963/引用465/確認480/確認PTY145/Native UTF8 2890/overlong3920と番地/診断/設定/readonly/printが成功。9974638固定parser fuzzは両target1801秒/exit0・artifact0を受入済み。5df5703固定の元全CIは同じ1050190/1050191が実OS liveで継続中で、Root最新の全CI成功には読み替えない。次replacementのNative252は現行Root14一致/raw238不一致、独立literal変換probeは180出力一致だが製品へ未接続。raw print/replacement/plus/元置換UB10/M3親/M4-M5/最新全CI・性能と残62・goal active/PARTIALを維持する。
 
 
 Exの元byte番地/宛先/E486はfde883bで関連12群/2351Rust・標準10command成功。続くCtrl-C境界の完了待ちは2d4d6d2で恒久反映し、必須3commandも2351Rust/failed0/ignored0で成功。3commandによるdebug実行物6の再生成を確認したため、不変という誤記を訂正。新runtimeでCtrl-C12/番地74/番地PTY12を再検証して全一致、runtime8の比較前後差異0を確認した。次はこの修正を含む最新commitの独立checkoutで元scripts/ci.sh全体を再実行する。9974638固定fuzzはregex1801秒/2285629回・artifact0/lock不変、同じ1003219/実Ex1037947を継続中。原byte print/global/substitute/plus/元置換UB10/M3親/M4-M5/最新全CI・性能と残62・goal active/PARTIALを維持する。
@@ -8754,3 +8754,41 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 
 - formatterの初回7群は全0だったが、監督のruntime8にshell-option-driver/terminal-app-driver/command-wrap-screenが含まれていなかったため、最終受入は全project debug実行物とrelease Main/Nativeを固定したnative2で同じ7群を取り直した。最終全7群は全0、source1174/runtime41/helper1の前後hash/属性差異0、監督1115327のOS消滅を確認。初回結果/manifestは別に保持し、欠けた実行物の不変を後付けで主張しない。
 - formatter移動の最終source/実41runtime/初回と最終比較・標準ログ/本体一致の証跡をtarget/verification/native-message-extraction-final-92c3360.tar.gz（725820060byte、SHA256 b1b32b2d58b5f6f3b5e9e42c1137c33cd15fd91e8832eb1c6ebcfe60146a925b）へ保存。同cache複製とarchive内41runtimeの元manifest一致を確認。初回runtime8のartifactは予備結果として保持し、最終受入と区別する。
+
+### global/置換のpattern共有をByteTextへ接続中（基点8fdf8f0）
+
+- 前turnの状態回答は実装進捗ではない。新testのslice型指定2件を直して再実行すると4件全失敗し、明示patternは既存guard、空検索はString化による行選択不一致を確認した。Engineの共有slot/compileとExの元source sliceを同時に接続し、4件成功。明示置換、先行option報告+E486+bar停止、raw replacement/flags拒否を追加した7件も成功した。
+- globalの情報報告はNative表示変換後のlogical byte、置換E486は元pattern byteをMessageLineへ渡す。Exで同じエラーをStringへ作り直さず保持し、先行message合成でもbyte/displayを維持する。元str APIはwrapper。replacement/filename置換/raw plusと元置換UB10は未対応のままにし、guardを広く解除しない。
+- Native36成功状態と18診断を照合するpermanent script、物理入力12PTY対（欠落6/編集6）を追加し、元ci.sh末尾の番地比較後へ組み込んだ。Python構文はast.parseで確認、実行物は標準gate後に固定するため、この時点の新Native54/PTY12は未検証。標準gate監督1131693はfmt/clippy/no-run/syncを通過し全test中。Git config/hooks14fileは8fdf8f0後も不変。
+- 編集helperの途中assertが失敗しEx置換側の変更前で止まったが、shellが続き2/4testを実行したログはgreen1として保持した。残りのEx接続を適用後のcompileエラー2件もgreen2に保持し、型とborrowを訂正したgreen3/green4で成功。これらの途中結果を全体成功へ読み替えない。以降の複数stepはset -eを適用する。
+
+### 物理global削除後の残留echoをASCII対照で診断
+
+- 最初のNative監督1151804は新78状態が全一致した後、新12PTYのglobal削除後3件でpost/acknowledged footerだけ差がありexit1。saved/source/following/cursor/exit/TTYは全一致。source1177/runtime41/helper2の前後差異0と監督OS消滅を確認し、全source/実41runtime/helperをfirstへcopy2で保持した。
+- 同じ実行物のASCII対照10条件（初回4と拡張6）でもglobal deleteだけ同差。直接delete/yank/copy/moveの4条件では直接deleteだけ同差。Nativeはdeleteの完了footerを空にし、他の5種は元commandを残すため、line delta全般/global完了全般で消す案を採らない。execute_line_operatorの正常Deleteかつ元buffer非空の既存分岐でcompleted echoだけ消す。readonly待機前には変更しない。
+- 新unitは元処理で失敗し、修正後は中間イベント時点でechoが残るという仮定のassertが失敗した。handle(Event::Key(Enter))はglobal先頭stepも進めるため、中間の残存は契約にない。完了時の期待を維持し、直接delete/設定/copy/yankの反例も含む最終unitと元7unitは全8成功した。失敗echo-red/echo-greenと成功echo-green2を保持。標準gateは新監督1155967で再実行中。Native最終17群はこれからで未受入。
+- 次のraw replacementについて固定Nativeのliteral/引用/大小変換/改行/history/captureを6領域×7の42条件で採取した。FF literalはUTF8ÿへ再符号化、引用したD800は先頭EDの文字í、non-scalar literalはNative UTF8値を保つ。source/参照hash/属性不変、例外0。この採取は次段階のoracleで、現行のreplacement guard解除や実装成功を示さない。証跡/tmp/rust-vim-native-replacements-8fdf8f0。
+
+### Ex deleteのecho修正後の最終標準gateと固定比較
+
+- 標準gates2監督1155967は全10command0・2359Rust/failed0/ignored0で終了し、OS消滅を確認した。初回2358の結果とは区別する。Python AST/ci.sh構文/git diff --checkも成功。変更したparser本体はなく、9974638固定parser fuzzを新runtime全体の受入へ読み替えない。
+- 最終Native監督1176369で新78状態/12PTYと、元readonly Ex行編集/print/global/substitute/delimiter/confirm/Native UTF8/overlong/番地/診断/setの17群を同じ固定source/全実行物で確認中。最初の78は全一致、元12PTYは途中まで全一致。この時点では17群全体の成功ではない。比較中はproject source/runtime/helperを変更せず、次のraw replacement調査は/tmp内で固定Nativeを読むだけにした。
+
+### 固定比較の継続と次replacementの先行基線
+
+- 同じ最終Native監督1176369で新78/12PTY、元readonly Ex行編集48PTYとglobal print3が全成功。途中auditはsource1177/runtime41/helper2の差異0、監督/childの実OS liveを確認した。元global969を途中700まで差異0で継続中で、17群全体はまだ未受入。固定5df全CIも同じ1050190/1050191が実OS liveでreadonly Normal編集群を継続している。
+- 比較中の製品source/runtimeは変更せず、次replacementを/tmpで調査。通常6/overlong6領域×7構文のNative84条件と同じ固定ex-driverを比較し、Unicode対照7一致/raw77不一致を保持した。source/実行物の前後hash/属性不変。数値引用の確認質問6PTYもNativeだけで採取し、質問/y後の保存/TTYを確認。xFF/u00ffの数値入力は同じUnicode質問を示すため、programmatic raw FF確認の根拠にはしない。
+- Native84とRoot基線/6PTYをnext-replacement-baselineへ複製し、現在段階の証跡archiveにも残す準備をした。これはguard解除や次replacement実装成功ではなく、次の失敗テストと設計を選ぶための基線である。raw print/replacement/plus/元置換UB10、M3親/M4-M5/最新全CI・性能/残62は未完了のまま。
+
+### global/置換patternの最終17群を受入
+
+- 同じ最終監督1176369は全17群がexit0で終了しOS消滅を確認した。新Native78（成功60/診断18）・実12PTY、元readonly Ex行編集48PTY/global print3/global969/置換963/引用465/確認480/確認PTY145/Native UTF8 2890/overlong3920/検索番地74・PTY12/未知Ex診断14・PTY3/set診断63を縮小せず維持した。引用PTYの元fixture全件も成功。source1177/runtime41/helper2の前後hash/属性差異0を最終再監査し、accepted.jsonへ保存した。
+- 標準gates2は全10command0・2359Rust/failed0/ignored0のまま。最初の残留echo失敗とその実41runtime/sourceも別保存し、成功へ上書きしない。raw replacement/flags/plus guard、原byte print/filename置換、元置換UB10/M3親/M4-M5と最終clone全CI・性能はこの受入で閉じない。
+
+### 次replacementをNative252と独立probeで計画
+
+- Nativeの元84にcontrol/結合/入力変換の反例を追加して252条件を採取し、同じ固定RootはUnicode対照14一致/raw238不一致。各入力source/command/script/保存byte/cursor/@/と全hashを保持した。programmatic確認8、数値引用6、register7と追加の0診断、背景付きcaption8をNativeで採取した。registerのoverlong 0は予測と異なり行内NULになり、programmatic raw C080の出力なしと区別する。最初の失敗と追加観測を保持した。
+- Root source/targetを変更しない独立Rust literal probeは初案150条件で4差。引用後の文字で元groupを組み直すのが原因で、元groupを持つQuoted(ByteText)へ変えると150と追加30の180出力が全一致した。これはliteralの出力byteだけの実験で、Engine/Ex/cursor/history/確認/実保存の受入ではない。生成中のJSONを先に読んだ100行分の部分結果/読取失敗も保持し、同じgeneratorの終了と全252行/hash固定後に180を再実行した。
+- native-replacement-plan.md改訂2と初案/改訂2のpreflightへ所有・状態・失敗・画面を図示し、Quotedとfull-captionの元byte/physical cursorを残す方式を選んだ。生涯/永続format/依存/外部通信は増やさない。次は受入commit後にNative252のEngine先行redから着手する。現在のraw replacement guardは解除していない。
+
+- 最終/初回失敗の実行物を含む証跡をtarget/verification/native-pattern-users-evidence-8fdf8f0.tar.gz（1458550567byte、SHA256 b7e654365e1af53133de3b30f4c415b792c5049208b152b0774f274a87da6b94）へ保存した。cache複製のSHA一致とarchive内の最終41/初回失敗41の全実行物を検証。source1177/全ログ/Native252とRoot238差・literal180試作の証跡も含み、次replacementの製品受入とは区別する。Git config/hooks14fileは受入前も不変。
