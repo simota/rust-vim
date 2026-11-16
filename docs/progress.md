@@ -2,7 +2,9 @@
 
 ## 現在
 
-長いコマンド後の複数行診断に残る旧入力画面を修正・受入検証した（製品basec5082c1、commit準備中）。背景はbuffer描画後/command overlay前に記録し、通常時は完成Frameを記録する。実StructuredMessage経路の新unitがred→green、旧option-outputを含む関連26testが成功。標準8gate+準備2は全成功、2297Rust/failed0/ignored0。元13の56画面対・折返し7・option出力62が全field/保存/TTY一致し、元13のNative全5fieldと3scriptのbyteは不変。source1123/runtime7/Native2/helper1の終了監査差異0、検証process終了済み。最初の検証起動は参照欠落をpreflight検出して0件で停止し、保存済み同一SHA/modeのNative/launcherを復元後に実行した。元c5082c1全CIの失敗は保持し、最新commitの全CIは未達。残62・全goal active/PARTIAL、新規人待ちなし。証跡/tmp/rust-vim-ack-resize-c5082c1。
+固定Vimの置換UB10について元44ケースのGDB境界観測を完了した。実ELFは既存同一SHA/mode、元probeの44入力/commandとAST由来で完全一致、観測エラー0。find_match_textが検索文字のbyte幅を使い、case0–3/8–11で行外終端、16–19でUTF-8途中終端を生成することを実測。E43の元6件も損傷判定時の残長2/1/−2とNULを確認し、10不一致の共通経路を特定した。製品/参照/元test/assert変更なし、意図的差異への分類なし、互換性は未解決のまま。[診断記録](native-substitute-boundary.md)。同じ隔離全CI（30d7062、監督194342/child194343）は実OS liveでpty-ex.pyを実行中。全goal active/PARTIAL・残62・新規人待ちなし。
+
+長いコマンド後の複数行診断に残る旧入力画面を修正・受入検証した（製品basec5082c1、受入commit30d7062）。背景はbuffer描画後/command overlay前に記録し、通常時は完成Frameを記録する。実StructuredMessage経路の新unitがred→green、旧option-outputを含む関連26testが成功。標準8gate+準備2は全成功、2297Rust/failed0/ignored0。元13の56画面対・折返し7・option出力62が全field/保存/TTY一致し、元13のNative全5fieldと3scriptのbyteは不変。source1123/runtime7/Native2/helper1の終了監査差異0、検証process終了済み。最初の検証起動は参照欠落をpreflight検出して0件で停止し、保存済み同一SHA/modeのNative/launcherを復元後に実行した。元c5082c1全CIの失敗は保持し、最新commitの全CIは未達。残62・全goal active/PARTIAL、新規人待ちなし。証跡/tmp/rust-vim-ack-resize-c5082c1。
 
 M3対応表の単独不正byte捕捉8差/Visual小文字化4差は3615856で修正済みだったため、現行5e96605で既存4群を再検証し古い残件記載を訂正。capture1206/visual1356/全状態120/実PTY48が固定Big Nativeと一致し、全4群exit0・監査1077点errors=[]・監督3574583のOS消滅を確認した。製品source変更0、残63は維持。前受入の標準8gate/2290Rustは保持するが今回は再実行していない。Native UB10/元全CI state欠落原因は未解決、M3-M5/最終clone CI/性能/fuzz・全goal active/PARTIAL。新規人待ち/見直し依頼なし。次は最新受入commitの隔離チェックアウトで元scripts/ci.shを実行する。証跡/tmp/rust-vim-m3-case-audit-5e96605。
 
@@ -8413,3 +8415,18 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - 最終標準監督163861はterminal0/OS消滅、標準8gate+準備2が全成功、2297Rust/failed0/ignored0。新unitは実際の構造化メッセージ経路でretains_visible_bodyを明示し、事前command描画有無に依存しないASCII/wide/combining・幅20/80・Enter後の本文を検証する。旧option_output/history_screen_cacheを含む関連26testも成功した。
 - 実PTY検証の最初の監督189164は、Root target/referenceと旧verification archiveが見つからないことを比較開始前に検出して終了した。比較0件で、誤った参照へfallbackした結果は受入に使っていない。保存済みバックアップからELF d9409827...とlauncher642fa932...を全SHA/mode一致で復元。原因/主体は未確定、Native再build・版/backend変更なし。
 - 新監督190341は元ack13/wrap7/option62が全exit0、source1123/runtime7/Native2/helper1の終了監査差異0、OS消滅。元13の全56snapshot・独立保存/元file/exit/TTYが一致し、Native全5fieldは原CIと同一。3scriptは原checkoutとbyte一致で、時刻/入力/期待値/assertを変更していない。描画codeの修正だけで元5差を解消した。元全CI失敗は保持し、M3親/M4-M5/性能/fuzz・残62は未達のまま。
+
+
+### 背景キャッシュ修正commitの新規隔離全CI
+
+- 30d706201f04325314b5107f1697b7e682a21bceをempty template/local fetch/detached checkoutで/tmp/rust-vim-clean-ci-30d7062へ取得。remote/hooksなし、source1144の全byte/Git実行属性一致を確認。監督194342/CI child194343を実OS live確認し、同じcheckoutの元scripts/ci.sh全体を実行中である。新全CIの成功はまだ未達。
+- 参照は同じd9409827.../同modeのELFをjob内reference/bin/vimへコピーし、Rootのignored targetへの依存を外した。版/backend/buildは変えず、--version全文一致と既存4保存byte対照も全成功。旧C exec launcherを経由せず同じELFを直接起動し、PATH選択と同一fileのSHA/modeを監督中も検査する。helper/plan/参照metadataは開始時に固定した。
+- commit前後のGit config/hooks14fileはbaseline不変。原CI/repro13・新unit red/初期案の回帰/修正後26unit・標準8gate/2297・元13+7+62・全source/runtime/Native監査をtarget/verification/acknowledgement-resize-c5082c1.tar.gzへ保存し、commit/SHA sidecarを付けた。同archiveを/tmp/rust-vim-evidence-cacheにも複製した。比較中のsource/runtime/helper/Nativeは変更しない。Rootの進捗更新だけはsnapshot外である。
+
+
+### 固定Nativeの置換終端とE43の実境界観測
+
+- 同一固定ELFの独立copyと所有HOME/TMPDIR・限定環境で元44入力/commandをGDB実行し、byte/mode不変と全入力のAST一致を確認した。先頭検索文字K/ſの幅を実入力k/sへ適用し、NFA成功時点ですでに行外/UTF-8途中終端が生じる。元10差すべてがこの経路に含まれる。原case16/19の従来一致は維持し、不一致へ再分類していない。
+- E43の元6条件のみ追加診断し、regexp.c:2288でcopy=1・NULと残長2/1/−2を実測。両予測hit、44件の観測エラー0。単発初期診断のNULL位置情報観測エラーは原logに保持。詳細とSHAはdocs/native-substitute-boundary.md、raw証跡は/tmp/rust-vim-native-boundary-c5082c1。基準版/backend・元コーパス・期待値・assert・Rustの捕捉範囲は変更せず、UB10/置換親/M3の受入は未達のまま。
+- 前turnは状況回答のみで実装進捗なし。今回、実観測で原因をNFA終端生成へ絞り込み、無根拠なRust/参照変更を避けるための証拠を追加した。同じ全CIの実processを追跡し、新規起動していない。文書以外の実装変更はないため、直近2297Rust/標準8gateの結果を保持し追加buildはしていない。
+- 診断証跡をtarget/verification/native-substitute-boundary-c5082c1.tar.gz（22,908,785byte、SHA256 22b4ebf69dc483105c9624268b2bc56b7d3719f9fd578dffc7f3e39b7046733d）へ集約し、/tmp/rust-vim-evidence-cacheへ複製した。元probeとbackend調査JSONも含む。commit前のGit config/hooks14fileは既存baselineと一致。
