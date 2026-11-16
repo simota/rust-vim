@@ -2,6 +2,8 @@
 
 ## 現在
 
+9f11802の固定checkoutによるM3 parserファジングが両targetで成功した。regex1801秒/8043311回/最大676MiB、Ex1801秒/21829461回/最大518MiB、両exit0・artifact0・lock不変。source1146/runtime2/helperを終了後も監査し差異0、初期corpus41563/23704件の欠落/変更0を全hashで確認。新規968/2031入力をRootへ非破壊追加し、最終42531/25735件と全source/実行物/logをarchiveへ保持した。監督266079と両fuzzerは終了・OS消滅。現在の製品e78f492の差分は実行時filename処理のみでparser/target/lockは同一だが、これを最新全CIや全M3の成功にはしない。夜間remoteは既存の人待ちを維持し、新規人待ち/完了印追加なし・残62・goal active/PARTIAL。元30d7062全CIは同じ監督194342/child194343が実OS liveで継続中。証跡/tmp/rust-vim-fuzz-9f11802。
+
 通常ファイル名の原byteをedit/read/write/wqへ接続し、%/#ファイル名レジスタのlossy変換も除いた（実装基点9f11802）。新Ex5test、レビューで見つけた+開始ファイル名のNative実保存と先行redを検証し、+commandの拒否をeditだけへ限定した。最終標準8gate+準備2は2306Rust/failed0/ignored0・全0。固定Big Nativeとの新実PTY8/変数実保存3・元補完33/edit36/read87/write27/shell21の計215比較が全成功。source1126/runtime7（Native含む）/helper2の最終監査差異0、受入監督326095/標準311344は終了・OS消滅。長いTMPDIRの:cd前処理による背景23差は旧30d7062でも同一case/fieldへ再現し、未解決のまま別保存した。原byte file option/edit +command/filename検索・置換構文とM3親・残62は未達。証跡/tmp/rust-vim-raw-filenames-9f11802。
 
 現在の実装commit9f11802をremote/hookなしの独立checkoutへ取得し、M3の規定30分ファジングを開始した。全追跡1146fileのbyte/Git実行属性一致を確認し、元corpusをregex41563件・Ex23704件とも縮小せずSHA一致でコピー。監督266079/実行器266084/実regex266788のOS liveを確認した。nightly-2026-11-06/cargo-fuzz0.13.2、ASan・debug assertionsの実build flag/ELF symbol、元1800秒・16KiB・10秒・RSS1024MiB制限を確認し、同じ元scripts/fuzz.pyを逐次2targetへ実行する。source/lock/helper/実行binaryを継続監査中、現時点errors=[]。終了/1800秒/Ex実行は未達で、過去の30分成功へ読み替えない。元30d7062全CIも監督194342/child194343が実OS liveで継続中。全goal active/PARTIAL・残62、新規人待ちなし。証跡/tmp/rust-vim-fuzz-9f11802。
@@ -8466,3 +8468,12 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - 7群が一度全成功した後のレビューでgeneric filenameの+command拒否がwriteの+開始rawファイル名まで拒否すると気づき、固定Nativeのwrite! +rawFFがBODYを実保存する対照と追加unitのredを保存。拒否をeditの呼出し位置へ移した。最終標準監督311344で全10command0・2306Rust/failed0/ignored0、その後326095で同じ215比較を再成功。source1126/runtime7/helper2に差異0、受入processは終了・OS消滅。最初の標準/比較成功は最終版と混同せず別保存する。
 - 実行codeの変更はEx filename処理とEngineのfilename registerのみ。既存の同期handle/Effect/要求型・callback・依存を保ち、差分はbyte連結/OsStr読出し/純粋なfile-option解析でありhost I/Oを増やさないことを再確認した。raw file option、edit +command、filenameの検索/置換構文は未対応のまま、M3親/最新全CI/M4-M5/性能/リリースは未達、残62・goal active/PARTIAL。別の9f固定fuzzはregex1801秒/8043311回を成功し、Exの結果は同じjobの最終記録で確認する。元30d7062全CIも同じjobを追跡しており、今回のSourceの全CI成功とはしない。
 - 新旧の失敗/対照・レビュー前後の全成功・元33の長径23差・最終215比較・2306Rust/gateとsource/runtime/helper/原assert AST同一性・review済みsourceをtarget/verification/raw-filenames-evidence-9f11802.tar.gz（8744776byte、SHA256 0424544111bca75aa042e5766e409e166bdd1ccf370cabde7f1170baf57458ec）へ集約し、/tmp/rust-vim-evidence-cacheへ複製した。Git config/hooks14fileのcommit前監査はbaseline不変。
+
+
+### M3パーサの現行定義で30分ずつのファジングを再検証
+
+- 同じ監督266079はregex→Exを逐次実行し、両方元scripts/fuzz.pyのpassed/exit0となった。実libFuzzer時間は各1801秒、regex8043311回/peak676MiB、Ex21829461回/peak518MiB。ASan/debug assertionsのbuild fingerprintと実行ELFを保存し、元16KiB/入力10秒/RSS1024MiB/seed/target/assertを変えていない。実行中のsource/lock/worker/runtime継続監査と、終了後のsource1146/実行物2/helper再hashに差異0。両PIDと監督のOS消滅を確認した。
+- 初期corpusのregex41563件・Ex23704件を全hash再照合し、欠落/変更0。生成分は968/2031件で、最終42531/25735件をRootの既存corpusにも衝突時同一hashを要求して非破壊追加した。実行時の内部coverage corpus数と、保存した全入力file数は区別する。両失敗artifact0。
+- snapshotは9f11802。e78f492までの関連source差分はcrates/rv-engine/src/special_register.rsとcrates/rv-ex/src/executor.rsの実行時filename処理のみと確認し、parser/target/lockに変更はない。pure parser以外の新しいfilename実行機能を、このファジングで検証したとは主張しない。初回の過去30分記録は履歴として保持し、今回の原log/条件/結果とは分けた。
+- 全追跡source・両ASan ELF・最終corpus・原result.json/run.log・監督と各hash/初期corpus監査をtarget/verification/parser-fuzz-9f11802.tar.gz（38666912byte、SHA256 4ef6767a55658d99d7ad2e899094e3f691a16ba1b137e9d9fa5682c06870f4e0）へ保存し、/tmp/rust-vim-evidence-cacheへ同一copyを保持した。human-verificationとnightly checklistの代替検証を更新したが、人が行う夜間remote実行は未確認のまま。
+- 元30d7062隔離全CIは同じ実process194342/194343でCtrl-C/端末入力の比較を続行中。新規clone再起動・参照版/backend変更や古いCI結果の新commitへの読み替えは行っていない。M3親/M4-M5/性能/最新clone CI/リリース・残62は未達、goal active/PARTIAL。

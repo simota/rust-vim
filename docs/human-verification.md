@@ -30,6 +30,15 @@
 
 - 正規表現とExのパーサを夜間CIで実行
 
-代替検証: `.github/workflows/fuzz.yml`と同じ`python3 scripts/fuzz.py <target>`をLinuxで各1801秒実行し、両方passed/終了コード0。regex_parserは6,158,417回、ex_parserは12,307,322回、最大RSS799/514 MiB、失敗artifactは各0。ASanとdebug assertion/overflow checkを使い、source/target/lockのhash、実行条件と結果を`target/fuzz-results/`へ保存した。実行器は1800秒未満の設定を拒否し、固定入力の再現を30分の成功とは数えない。初期seed32件と、更新されたcorpusを保持する。最初に見つかったAST根の深さ制限違反は回帰テストと同じseedを残して修正し、その後の30分実行で検証した。
+初回の代替検証（履歴）: `.github/workflows/fuzz.yml`と同じ`python3 scripts/fuzz.py <target>`をLinuxで各1801秒実行し、両方passed/終了コード0。regex_parserは6,158,417回、ex_parserは12,307,322回、最大RSS799/514 MiB、失敗artifactは各0。ASanとdebug assertion/overflow checkを使い、source/target/lockのhash、実行条件と結果を`target/fuzz-results/`へ保存した。実行器は1800秒未満の設定を拒否し、固定入力の再現を30分の成功とは数えない。初期seed32件と、更新されたcorpusを保持する。最初に見つかったAST根の深さ制限違反は回帰テストと同じseedを残して修正し、その後の30分実行で検証した。
+
+2026-11-16の再検証: commit `9f11802` の独立checkoutで、元の30分・16 KiB・入力10秒・RSS1024 MiB制限とseed/target/assertを変えず逐次実行した。
+
+| target | libFuzzer実行秒 | 実行回数 | 最大RSS | 失敗artifact |
+| --- | ---: | ---: | ---: | ---: |
+| regex_parser | 1801 | 8,043,311 | 676 MiB | 0 |
+| ex_parser | 1801 | 21,829,461 | 518 MiB | 0 |
+
+両方passed/終了0、ASan/debug assertionの実build flagsと実行ELFを確認した。source1146file・実行物2・監督helper・lockは不変。初期corpusの41,563/23,704件は全て欠落/変更0で保持し、新規968/2031件をRootのcorpusにも追加した。最終corpusは42,531/25,735件。9f以後のsource差分はEngineのfilename registerとExの実行処理だけで、今回のparser定義/target/lockには変更がない。最新commit全体のCIと夜間remote実行の確認は別である。全source・実行物・最終corpus・結果・生logを[再検証の証跡](../target/verification/parser-fuzz-9f11802.tar.gz)へ保存した（SHA256 `4ef6767a55658d99d7ad2e899094e3f691a16ba1b137e9d9fa5682c06870f4e0`）。同一archiveを`/tmp/rust-vim-evidence-cache/`にも保持する。
 
 人の手順: GitHub Actionsの`Nightly parser fuzzing`を手動またはスケジュールで実行し、両matrix jobの成功を確認する。artifactのresult.jsonでstatus=passed、returncode=0、fuzz_seconds>=1800、lock_unchanged=trueを確認し、run.logとcorpus/artifactsも保存されていることを確かめる。スケジュールは18:47 UTC（翌日03:47 JST）。この作業では外部のworkflow起動やpushを行っていない。
