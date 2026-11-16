@@ -2,7 +2,7 @@
 
 ## 現在
 
-原byteのglobal/置換patternとEx delete完了echoを実装・検証した（基点8fdf8f0、commit準備中）。最終標準gates2は全10command0・2359Rust/failed0/ignored0、最終Native監督1176369は17群すべてexit0で終了しOS消滅。source1177/実41runtime/helper2の前後監査差異0。新78/12PTY、元global969/置換963/引用465/確認480/確認PTY145/Native UTF8 2890/overlong3920と番地/診断/設定/readonly/printが成功。9974638固定parser fuzzは両target1801秒/exit0・artifact0を受入済み。5df5703固定の元全CIは同じ1050190/1050191が実OS liveで継続中で、Root最新の全CI成功には読み替えない。次replacementのNative252は現行Root14一致/raw238不一致、独立literal変換probeは180出力一致だが製品へ未接続。raw print/replacement/plus/元置換UB10/M3親/M4-M5/最新全CI・性能と残62・goal active/PARTIALを維持する。
+原byteのglobal/置換patternとEx delete完了echoを実装・検証した（commit10b5415、受入済み）。最終標準gates2は全10command0・2359Rust/failed0/ignored0、最終Native監督1176369は17群すべてexit0で終了しOS消滅。source1177/実41runtime/helper2の前後監査差異0。新78/12PTY、元global969/置換963/引用465/確認480/確認PTY145/Native UTF8 2890/overlong3920と番地/診断/設定/readonly/printが成功。9974638固定parser fuzzは両target1801秒/exit0・artifact0を受入済み。5df5703固定の元全CIは同じ1050190/1050191が実OS liveで継続中で、Root最新の全CI成功には読み替えない。次replacementのNative252は現行Root14一致/raw238不一致、独立literal変換probeは180出力一致だが製品へ未接続。raw print/replacement/plus/元置換UB10/M3親/M4-M5/最新全CI・性能と残62・goal active/PARTIALを維持する。
 
 
 Exの元byte番地/宛先/E486はfde883bで関連12群/2351Rust・標準10command成功。続くCtrl-C境界の完了待ちは2d4d6d2で恒久反映し、必須3commandも2351Rust/failed0/ignored0で成功。3commandによるdebug実行物6の再生成を確認したため、不変という誤記を訂正。新runtimeでCtrl-C12/番地74/番地PTY12を再検証して全一致、runtime8の比較前後差異0を確認した。次はこの修正を含む最新commitの独立checkoutで元scripts/ci.sh全体を再実行する。9974638固定fuzzはregex1801秒/2285629回・artifact0/lock不変、同じ1003219/実Ex1037947を継続中。原byte print/global/substitute/plus/元置換UB10/M3親/M4-M5/最新全CI・性能と残62・goal active/PARTIALを維持する。
@@ -8792,3 +8792,8 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - native-replacement-plan.md改訂2と初案/改訂2のpreflightへ所有・状態・失敗・画面を図示し、Quotedとfull-captionの元byte/physical cursorを残す方式を選んだ。生涯/永続format/依存/外部通信は増やさない。次は受入commit後にNative252のEngine先行redから着手する。現在のraw replacement guardは解除していない。
 
 - 最終/初回失敗の実行物を含む証跡をtarget/verification/native-pattern-users-evidence-8fdf8f0.tar.gz（1458550567byte、SHA256 b7e654365e1af53133de3b30f4c415b792c5049208b152b0774f274a87da6b94）へ保存した。cache複製のSHA一致とarchive内の最終41/初回失敗41の全実行物を検証。source1177/全ログ/Native252とRoot238差・literal180試作の証跡も含み、次replacementの製品受入とは区別する。Git config/hooks14fileは受入前も不変。
+
+### pattern受入commitと次replacementの設計保存
+
+- 原byte global/置換patternと正常Ex delete完了echoを10b5415c89389b8bab093d5950e5a74793bc86a4へローカルcommitした。標準2359/全10commandと最終Native17群の対象sourceを保ち、commit後もGit config/hooks14fileは不変。
+- 次のreplacement接続はnative-replacement-plan.md改訂2とnative-replacement-plan-v2.preflight.mdを正とし、初案のsnapshotも保持する。Native252/独立literal180は方式選択の証拠であり、製品の型移行/Ex raw guard解除/確認表示は未実装。先行redから実装するまでは関連親checkboxを閉じない。M3親/M4-M5/最終clone全CI・性能/残62・goal active/PARTIALを維持する。
