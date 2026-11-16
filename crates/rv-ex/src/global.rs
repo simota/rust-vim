@@ -15,6 +15,7 @@ pub(super) fn execute(
         } else {
             &command.range
         },
+        source,
     )?;
     if editor.global_is_active() && (range.first != 1 || range.last != editor.buffer().line_count())
     {

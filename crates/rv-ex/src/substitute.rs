@@ -3,8 +3,9 @@ use rv_engine::{Editor, SubstituteOptions, search_pattern_end};
 pub(super) fn execute(
     editor: &mut Editor,
     command: &crate::ParsedCommand<'_>,
+    source: &rv_engine::ByteText,
 ) -> Result<(), String> {
-    let range = crate::address::resolve(editor, &command.range)?;
+    let range = crate::address::resolve(editor, &command.range, source)?;
     if command.force {
         return Err("この置換コマンドに!は指定できません".into());
     }

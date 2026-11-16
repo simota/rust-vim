@@ -105,3 +105,24 @@ E486は元byteをMessageLineへ一度組み立て、displayには既存の原byt
 Engine最終11群の受入前にはEx実装を同じsourceへ混ぜない。Exの新Rust回帰と固定Native比較を先行失敗から成功へ通し、既存番地/範囲/ファイル/実PTYの関連群と標準gateで確認してから受入する。これはM3親や置換UB10、M4/M5の完了を意味しない。
 
 Exの失敗優先順位も/tmp/rust-vim-ex-address-919400c/priority.jsonへNative6条件で固定した。未知commandより先に番地検索が走り、不一致なら元D801のE486、見つかれば元の`/D800/bogus`全体を含むE492になる。delete!も検索不一致を先に報告し、見つかった場合だけE477になる。一方setのようにrange不可のcommandは検索を走らせずE481で、検索registerは空のまま。したがってparseエラー前のresolve（messages=false）でも検索失敗はNativeのE486へ変換する必要がある。単に既存のmessages/inherited分岐へtyped診断を入れるだけでは、この経路が汎用の日本語エラーのまま残る。E477のv:exceptionには元commandの接尾辞も含まれたため、command validationの既存診断との比較はcatch例外と画面メッセージの観測を区別して確認する。
+
+## E486の6byte出力と背景セルの追加切分け
+
+新12PTYの最初の実行では、D800/110000と成功した6byte検索は一致し、6byteの不一致検索のpost/acknowledgedだけが2条件で異なった。Nativeはerror prefixの次のセルに、直前の前方wrapの'u'、後方wrapの'g'を残す。Nativeのlegacy出力が物理セルを置き換えず、論理位置だけ進むため。診断byte、本文cursor、後続入力、保存、終了/端末復元は一致していた。元source1173/実8runtime/失敗12条件はfirst-source/first-runtime/native-address-pty-red.jsonへ保存した。
+
+既存NativeScreenを再利用する純粋なCommandLineEcho::message_displayを追加した。option/message formatterの論理byte（制御文字の表示変換後）を、直前のwrap背景へ描画して残った物理セルからdisplayを作る。診断の元byteとは分けてMessageLineへ渡し、記録byteへ背景文字を混ぜない。
+
+```text
+元pattern → 解決済みregister → E486の元byte ───────────→ MessageLine.bytes/text
+                              └表示用の論理byte
+                                      ↓
+                     wrap背景 → 既存NativeScreen → 物理セル → MessageLine.display
+```
+
+同じ先行失敗unitを含む新9testが成功し、標準gates3は2351Rust/failed0/ignored0・全10command0。native2の同じ74入力と同じ12PTYは全成功した。範囲/bang等の既存12群全体は実行中のため、段階全体の受入は保留する。元raw plus/global/substitute/print/置換UB10や全M3を完了とはしない。
+
+## 番地後に残るpattern所有者（読取確認のみ）
+
+rv-ex/src/global.rsは原byteのbodyを既にsliceで渡すが、patternのraw guardを残している。rv-engine/src/ex_global.rsのexecute_global_textはbodyだけByteTextでpatternはstr、空patternでは検索registerをas_strへ落とす。さらにglobalとsubstituteが共有するEditor.substitute_patternはStringである。rv-engine/src/substitute.rsのcompile_substitutionも検索slot/検索registerをas_strへ落としてcompileを呼ぶため、番地の接続だけで空patternを使うg/sまで対応したとは扱わない。
+
+次のproducer接続では共有substitute_patternをByteTextで所有し、global/substituteのpattern入口と再利用・compileを同時に移行する必要がある。既存str APIはwrapperとして残す。globalの一致なし/全行一致のreportと置換失敗のpattern付き診断も元byteへ接続する。replacementのliteral/sourceは別のString所有者であり、patternだけを移行してraw置換文字列を許可しない。Nativeのliteral/captureと非正規符号化の出力規則を採取し、元の置換UB10を残して接続する。この段階はまだ読取と計画で、製品のglobal/substitute guardやraw plusは変更していない。

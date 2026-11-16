@@ -3,8 +3,9 @@ use rv_engine::{Editor, LineTransfer};
 pub(super) fn execute(
     editor: &mut Editor,
     command: &crate::ParsedCommand<'_>,
+    source: &rv_engine::ByteText,
 ) -> Result<(), String> {
-    let range = crate::address::resolve(editor, &command.range)?;
+    let range = crate::address::resolve(editor, &command.range, source)?;
     if command.force {
         return Err("この行操作は!を受け付けません".into());
     }
@@ -20,14 +21,14 @@ pub(super) fn execute(
         numbered |= flag == '#';
         flags = flags[1..].trim_start_matches([' ', '\t']);
     }
-    let destination = crate::address::resolve(
-        editor,
-        &RangeSpec::Addresses {
-            addresses: vec![address],
-            separators: Vec::<Separator>::new(),
-        },
-    )?
-    .last;
+    let destination = RangeSpec::Addresses {
+        addresses: vec![address],
+        separators: Vec::<Separator>::new(),
+    };
+    if crate::address::raw_outside_search_patterns(source, &destination, command.arguments) {
+        return Err("このEx引数の原バイト処理は未対応です".into());
+    }
+    let destination = crate::address::resolve(editor, &destination, source)?.last;
     editor.transfer_lines(
         if command.command.name == "move" {
             LineTransfer::Move

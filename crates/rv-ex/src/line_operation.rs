@@ -3,8 +3,9 @@ use rv_engine::{Editor, Operator, RegisterName};
 pub(super) fn execute(
     editor: &mut Editor,
     command: &crate::ParsedCommand<'_>,
+    source: &rv_engine::ByteText,
 ) -> Result<(), String> {
-    let range = crate::address::resolve(editor, &command.range)?;
+    let range = crate::address::resolve(editor, &command.range, source)?;
     if command.force {
         return Err("この行操作は!を受け付けません".into());
     }

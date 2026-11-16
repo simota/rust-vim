@@ -2,6 +2,12 @@
 
 ## 現在
 
+Exの元byte検索番地/宛先/E486診断を検証した（基点9974638）。最終標準gates3は10command全0・2351Rust/failed0/ignored0。最終Native監督1027433の12群は全成功、source1173/runtime8/helper1前後差異0・OS消滅。新74状態と新12PTY、元の番地149・範囲/bang1510・行転送194・保存範囲27・逆順81・番地PTY29/context30・原byte error14/PTY3・plus実行PTY8を維持した。6byte失敗診断のwrap背景セル2差も元byteを変えず修正。次はCIのCtrl-C境界の観測完了待ちを恒久反映し、新しい固定checkoutで全CIを再実行する。旧a6全CIはexit1/監査差異0の失敗としてarchive保持。9974638固定fuzzは同じ1003219/regex1004087を継続中。raw plus/他producer/原byte print/元置換UB10/M3親/M4-M5/全CI・性能と残62・goal active/PARTIALを維持する。
+
+
+Exの元byte検索番地/宛先/E486診断を作業treeで接続中（基点9974638）。最終標準gates3は10command全0・2351Rust/failed0/ignored0。Nativeの6byte E486でwrap背景セルが残る2表示差を先行失敗として固定し、既存NativeScreenを使う表示で修正した。再比較監督1027433の74状態・新12PTY・元検索番地149は成功し、元command range/bang1510の途中600条件で差異0、残る全12群は未受入。source1173/runtime8/helper1を比較ごとに固定。全CI a6cfde2はraw interrupt8191の画面採取差でexit1/監査差異0・OS消滅。現在Rootの同じ元12条件はCtrl-C完了footerを待つ観測で全一致し、旧固定binaryでも切分け中。固定9974638 fuzzは監督1003219/実regex1004087が30分実走中、Exは後続。raw plus/他producer/元置換UB10/M3親/M4-M5/最新全CI・性能と残62・goal active/PARTIALを維持する。
+
+
 数値引用検索の5/6byte残留prompt/物理cursorを修正・関連比較で検証した（基点f379aa9）。最終標準10commandは全0・2342Rust/failed0/ignored0、最終Native監督970384の9群は全成功。新8PTY対は入力途中と確定後、後続入力、元byte保存、終了/端末復元まで一致。source1170/runtime8/helper1の終了時差異0・監督OS消滅を確認。元11群を受入したEngine検索接続はf379aa9へコミット済み。次はExの元byte番地/診断（先行50条件中44不一致）と残るproducer/raw plus。独立全CIは同じ824201/824202が稼働中でRoot最新の受入ではない。M3親/元置換UB10/M4-M5/最新全CI・性能と残62・goal active/PARTIALを維持する。
 
 
@@ -8668,3 +8674,40 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - 新unitと永久scriptのNative入力途中の期待は実測に基づく。5/6byteではcaretが残りcursor1、Xでcaretを上書きしcursor2。110000ではreplacement表示とcursor2、Xでcursor3。元5対の保存/画面/assertを保持して入力途中3対を追加した。旧binaryを同じ永久scriptへ渡すと元5/6byteの2表示差と、入力途中の5byte cursor不一致でexit1となる。失敗raw/画面/元入力を保持しており、期限は緩めていない。
 - 既存NativeScreenによる物理cursor/cacheを数値引用へ再利用し、文字値や保存byteを表示へ合わせて変えない。Ex検索番地、global/substituteの元byte producer、raw plusのguard、元置換UB10、M3親とM4/M5・最終全CI/性能は未達。残62・goal active/PARTIALを維持する。
 - 全source/実8runtime/旧binary/先行unitと実PTY失敗/最終標準・Native9群/Native入力途中の観測をtarget/verification/native-echo-evidence-f379aa9.tar.gz（149329615byte、SHA256 086151f6fec4cc07ebe8549899ff8e715ad8e322658141b41ec03df8cd3f83ed）へ保存した。同cache複製とarchive内runtime8の元manifest一致を確認。Git config/hooks14fileは既存baseline不変。Ex失敗優先順位のNative6観測（priority.json）も別採取し、未知command/bangより先の検索と、range不可commandで検索しない規則を次段階の計画へ反映した。
+
+### Ex検索番地のByteText接続を実装中（基点9974638）
+
+- 先行6Rust testは全失敗で、原byte prefix/引数の拒否とE486の元byte欠落、空pattern再利用/負context/filename継続の未接続を再現した。lookup/resolve系/evaluateの私有APIへ所有sourceを通し、元pattern sliceのByteText正規化とEngine text APIへ接続した。検索不一致は解決済みregisterからMessageLineを作り、bare/inherited/report_command_errorでも元byte/displayを保持する。
+- raw guardはparse済み検索patternの範囲だけを許可し、引数は実際のarguments sliceを判定する。copy/move/tの宛先にも同じ元sliceと範囲検査を適用した。宛先/失敗優先順位の新2testを追加し、先行失敗から全8test成功。既存番地/範囲/継続/ファイルの関連testも成功。試験コードの名前shadowによるcompile errorと、未設定検索registerをunwrapした試験helperの誤りは別ログで保持し、製品の失敗へ読み替えない。
+- 新scripts/differential-native-address.pyは元50条件（6領域×前後方×jump/print/delete/失敗と引用2）を保持し、copy/move宛先24を追加。74条件のcursor/検索register元byte・型/保存byteと、失敗E486元byteが全一致した。成功printの出力/表示は観測を保存するがこの74で受入しない。Nativeのredir観測ではraw printのbyteを確認し、Rootの既存formatted_report_lineとwrap出力には別の検証境界が残る。
+- 数値引用したbare番地の成功/不一致×前後方×D800/110000/7fffffffの新12PTYを準備し、元CIへ接続。最終標準監督は実行中で、最終Native/PTY比較は未受入。raw plus guard/他producer/元置換UB10/M3親/M4-M5/最新全CI・性能と残62・goal active/PARTIALを維持する。証跡/tmp/rust-vim-ex-native-address-9974638。
+
+- 標準gates2の10commandは全0・2350Rust/failed0/ignored0となった。初回gatesのclippyはguardを入れ子ifにしたためcollapsible_ifで拒否され、条件をまとめてから全gateを取り直した。Native監督1002372は74比較が成功した後、新12PTYのうち6byte不一致2条件のpost/acknowledgedだけが異なりexit1。source1173/runtime8/helper1の差異0で終了した。元source/実8runtime/失敗PTYをfirst-source/first-runtimeとnative-address-pty-red.jsonへ保持。
+- Nativeの残留セルは前方wrapの末尾'u'と後方wrapの末尾'g'で、文字値6byte出力が物理セルを書かないために残る。元byte/E486/cursor/後続入力/保存は一致。新unitで同じ欠落を先行失敗として固定し、既存NativeScreenへ背景wrap→元メッセージの描画を通す純粋なCommandLineEcho::message_displayを追加した。元診断byteは変えず、parse済みE486のdisplayだけをこの物理セルから作る。修正後新9testと元番地/検証が成功。最終標準gates3は実行中、再比較はこれからで未受入。
+
+### 9974638固定parserの新しい30分ファジング開始
+
+- /tmp/rust-vim-parser-fuzz-9974638にremote/hooksなしの固定checkoutを作り、全1195sourceをgit blobと照合してbyte一致を確認した。modeはRootの既存属性へ揃えてmanifestへ固定。既存corpus regex45354/Ex30416の全入力をcopy2とSHAで欠落/変更0として独立コピーし、Root入力は変更していない。
+- 元scripts/fuzz.pyの各1800秒/16KiB/timeout10/RSS1024MiB・固定seedとassertを保持。同じworker監督1003219、実regex1004087のOS liveを確認し、regexを実走中。Exは続けて逐次実行する。RustビルドはRoot標準終了後に別targetで開始し、regexの実fuzzer開始を確認してからRootの後続修正ビルドを再開した。
+- これは9974638の固定parser/targetに対する検証で、Rootの以後の番地実行/表示修正や全体の受入へ読み替えない。各30分の成功はまだ未達、既存夜間CIの人待ちとM3親/残62・goal active/PARTIALを維持する。
+
+- 最終標準gates3（監督1006761）は10command全0・2351Rust/failed0/ignored0で終了。再比較native2の監督1027433を開始し、新74/新12PTY/元番地149が成功、範囲/bang1510を実走中。最初の12PTYで失敗した2条件を同じ入力/assert/期限で成功へ確認した。元12群すべての受入はまだ未達。
+- 9974638固定fuzzの実regex ELFでASan/coverage symbolと実fingerprintのASan/debug assertionsを確認し、regex-elf-symbols.jsonへ保存。監督/実fuzzerは同じPIDで継続中。
+
+### 独立全CI a6cfde2の終了とraw interrupt境界の観測切分け
+
+- 同じ824201/824202はprocess_exit1・exceptionなし・integrity_errorsなしで終了し、OS消滅を確認。source1192/runtime39/helper5の前後一致。pty-raw-interrupt-boundary.pyの元12条件中8191だけがpost/acknowledgedで不一致（Nativeは変更済みquit help、Rootは前の':set noro'）、保存内容/終了/端末復元の元assertは全成功した。全CI成功へ読み替えず、status/全log/manifest/失敗観測/resource samplesをci-terminal-failureへ保持。
+- 現在Rootで同じ元scriptを実行すると、8191でcleanupの:wqがCtrl-Cの処理前に届いて消され、元10秒の終了待ちで失敗した。unexpected rawの末尾には遅れて正しいquit helpが表示されており、処理未完了の採取という仮説を立てた。元source・実行物・入力・ケース数12・保存/画面/終了/端末assertと10秒期限を保ち、正しいquit help footerの完了をready条件で待つ外部probeを作成。Rootは元12全条件・全fieldでNativeと一致した。恒久scriptはまだ変更しておらず、CIの旧固定binaryでも同じ観測だけの対照を実行中。これは元のCI成功ではなく、観測の因果切分けである。
+
+- Ctrl-C footerを待つ外部probeはCIの旧固定a6cfde2実行物でも元12条件・全fieldが成功した（boundary-completion-old.json/log）。現在Rootの成功と合わせ、製品変更による改善ではなく、固定0.2秒の採取とcleanupが処理完了より先行する観測の問題と切り分けた。元入力/cases/保存/状態/assert/10秒期限は変更していない。Rootの恒久scriptへの反映は、実行中Native比較のsource固定を終えてから行う。全CI自体はexit1のまま履歴を保持し、修正後に新しい固定checkoutで全体を実行する必要がある。
+
+- 旧全CIの全1192source・実39runtime・helper5・固定Native/launcher・全log/失敗12条件をtarget/verification/clean-ci-a6cfde2-terminal-failure.tar.gz（726542934byte、SHA256 433c8181c42cecc525c36efcd81edd4539249b356ecd7567120abe653ed61aab）へ保存。archive内runtime39を元manifestへ再照合し、元checkout/source/runtime/helperも再監査差異0。同cache複製のhash一致を確認。これはexit1の証跡であり、成功artifactではない。
+- source固定中に次のproducerを読取確認した。globalのbodyはByteTextだがpatternはstr/guardあり、globalとsubstituteが共有するsubstitute_patternはString、compile_substitutionは検索slotのas_strで元byteを落とす。docs/native-pattern-plan.mdへ同時移行が必要な所有境界と、replacement/原byteprint/置換UB10を別に残す検証範囲を記録した。新しい実装やguard解除はしていない。
+
+### Ex元byte番地・宛先・E486の最終関連12群
+
+- 最終標準gates3の10commandは全0・2351Rust/failed0/ignored0。先行6test失敗から、宛先/優先順位/6byte物理背景の計9testを含む全成功へ進めた。最終Native監督1027433は12群すべてexit0で終了し、source1173/runtime8/helper1の前後hash/属性差異0・OS消滅を確認した。
+- 新74（元50+copy/move宛先24）・新bare番地12PTY・元番地149・範囲/bang/file1510・転送194・保存範囲27・逆順81・bare番地PTY29・contextPTY30・原byte E492の14/PTY3・edit plus実行PTY8が全成功。成功printの出力/表示は新74の受入対象へ混ぜていない。
+- 6byte失敗のNative残留セル2条件も同じ入力/assert/10秒期限で成功。型付きMessageLineの元byte/displayをbare/inheritedとcommand error合成に保持し、背景文字は診断byteへ混ぜない。raw guardはparse済みpatternの範囲内だけを許可し、global/substituteのpatternとraw plus等の未接続guardは残す。
+- M3親/元置換UB10/原byte print/他producer/M4-M5/最新全CI・性能と残62・goal active/PARTIALは維持する。次のCI観測修正は別変更にする。
+- 全source/実8runtime/先行失敗source・runtime/最終標準とNative12群/追加物理背景の失敗・成功/旧CI観測切分けをtarget/verification/ex-native-address-evidence-9974638.tar.gz（269594101byte、SHA256 d162623dc67775634e1e1fb0323bd865102b0ce6618d0bd293880cb0c2c68a2c）へ保存。同cache複製とarchive内runtime8の元manifest一致を確認。Git config/hooks14fileは既存baseline不変。新規の人待ち/既知差異/親完了印は追加しない。

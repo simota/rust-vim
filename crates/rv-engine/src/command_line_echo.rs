@@ -310,6 +310,26 @@ fn display_position(
     position
 }
 impl CommandLineEcho {
+    pub fn message_display(
+        text: &ByteText,
+        background: &str,
+        columns: u16,
+        ambiwidth: crate::Ambiwidth,
+    ) -> String {
+        let mut echo = Self::native_snapshot("", &background.into(), columns, ambiwidth);
+        echo.repaint("", text, columns);
+        let mut output = String::new();
+        let mut column = 0;
+        for cell in echo.cells {
+            if cell.width == 0 {
+                continue;
+            }
+            output.extend(std::iter::repeat_n(' ', cell.column.saturating_sub(column)));
+            output.push_str(&cell.text);
+            column = cell.column + cell.width;
+        }
+        output
+    }
     fn place(&mut self, cell: CommandLineEchoCell, special: bool, columns: u16) {
         if let Some(native) = self.native.as_mut() {
             native.paint(

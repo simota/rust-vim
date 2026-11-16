@@ -100,6 +100,7 @@ python3 scripts/pty-more-resize.py
 python3 scripts/pty-more-resize-read.py
 python3 scripts/pty-completed-command-scroll.py
 python3 scripts/pty-address-only.py
+python3 scripts/pty-native-address.py
 python3 scripts/pty-address-context.py
 python3 scripts/pty-edit-file-report.py
 python3 scripts/pty-startup-file-report.py
@@ -328,6 +329,7 @@ python3 scripts/differential-overlong-view.py
 python3 scripts/differential-overlong-regex.py
 python3 scripts/differential-overlong-substitute.py
 python3 scripts/differential-search-address.py
+python3 scripts/differential-native-address.py
 python3 scripts/differential-search.py
 python3 scripts/differential-ex-read.py
 python3 scripts/differential-ex-write-range.py

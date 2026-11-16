@@ -1,44 +1,133 @@
 use crate::{AddressBase, RangeSpec, ResolvedRange};
 use rv_engine::Editor;
-pub(super) fn lookup(
+fn lookup(
     editor: &mut Editor,
     base: &AddressBase<'_>,
-    current: usize,
+    current: i64,
+    source: &rv_engine::ByteText,
+    messages: bool,
 ) -> Result<usize, String> {
     match base {
         AddressBase::Mark(name) => editor
             .mark(*name)
             .map(|pos| pos.line + 1)
             .ok_or("マークがありません".into()),
-        AddressBase::Search { pattern, forward } => editor.search_address(
-            &rv_engine::normalize_search_pattern(pattern, *forward),
-            *forward,
-            current,
-        ),
+        AddressBase::Search { pattern, forward } => {
+            let pattern = rv_engine::normalize_search_pattern_text(
+                &crate::text_part(source, pattern),
+                *forward,
+            );
+            let result = if messages {
+                editor.search_address_with_messages_text(&pattern, *forward, current)
+            } else {
+                editor.search_address_text(&pattern, *forward, current.max(0) as usize)
+            };
+            result.map_err(|error| {
+                if error != "検索パターンが見つかりません" {
+                    return error;
+                }
+                use std::os::unix::ffi::OsStrExt;
+                let pattern = editor
+                    .register(rv_engine::RegisterName::new('/').unwrap())
+                    .expect("failed search saved its pattern")
+                    .text
+                    .to_bytes();
+                let mut bytes = b"E486: Pattern not found: ".to_vec();
+                bytes.extend(pattern);
+                let formatted = crate::options::display_string_option(
+                    std::ffi::OsStr::from_bytes(&bytes),
+                    false,
+                );
+                let text = rv_engine::ByteText::from_bytes(formatted.bytes());
+                let display = if text.as_str().char_indices().any(|(at, _)| {
+                    text.raw_utf8_at(at)
+                        .is_some_and(|(value, _)| value >= 0x200000)
+                }) {
+                    let background =
+                        if editor.option("wrapscan") == Some(&rv_engine::OptionValue::Bool(true)) {
+                            crate::executor::search_wrap_message(*forward)
+                        } else {
+                            editor.presentation_message().unwrap_or("")
+                        };
+                    rv_engine::CommandLineEcho::message_display(
+                        &text,
+                        background,
+                        editor.dimensions().0,
+                        editor.ambiwidth(),
+                    )
+                } else {
+                    formatted.display().to_owned()
+                };
+                let line = rv_engine::MessageLine::new(bytes, display);
+                let message = line.text().to_owned();
+                editor.report_text_cursor_message_lines(vec![line]);
+                message
+            })
+        }
         _ => unreachable!("literal addresses are resolved by the range parser"),
     }
 }
-pub(super) fn resolve(editor: &mut Editor, range: &RangeSpec<'_>) -> Result<ResolvedRange, String> {
-    resolve_with_mode(editor, range, false, None, false)
+pub(super) fn report_error(editor: &mut Editor, message: &str) {
+    if editor.message() != Some(message) {
+        editor.report_text_cursor_message(message.to_owned());
+    }
+}
+pub(super) fn raw_outside_search_patterns(
+    source: &rv_engine::ByteText,
+    range: &RangeSpec<'_>,
+    part: &str,
+) -> bool {
+    let text = crate::text_part(source, part);
+    if !text.has_raw_bytes() {
+        return false;
+    }
+    let start = part.as_ptr() as usize - source.as_str().as_ptr() as usize;
+    let spans: Vec<_> = match range {
+        RangeSpec::Addresses { addresses, .. } => addresses
+            .iter()
+            .filter_map(|address| {
+                if let AddressBase::Search { pattern, .. } = &address.base {
+                    let at = pattern.as_ptr() as usize - source.as_str().as_ptr() as usize;
+                    Some(at..at + pattern.len())
+                } else {
+                    None
+                }
+            })
+            .collect(),
+        _ => Vec::new(),
+    };
+    text.as_str().char_indices().any(|(at, _)| {
+        text.raw_byte_at(at).is_some() && !spans.iter().any(|span| span.contains(&(start + at)))
+    })
+}
+pub(super) fn resolve(
+    editor: &mut Editor,
+    range: &RangeSpec<'_>,
+    source: &rv_engine::ByteText,
+) -> Result<ResolvedRange, String> {
+    resolve_with_mode(editor, range, false, None, false, source)
 }
 pub(super) fn resolve_jump(
     editor: &mut Editor,
     range: &RangeSpec<'_>,
+    source: &rv_engine::ByteText,
 ) -> Result<ResolvedRange, String> {
-    resolve_with_mode(editor, range, true, None, true)
+    resolve_with_mode(editor, range, true, None, true, source)
 }
 pub(super) fn resolve_validation(
     editor: &mut Editor,
     range: &RangeSpec<'_>,
     command: &crate::CommandDef,
+    source: &rv_engine::ByteText,
 ) -> Result<ResolvedRange, String> {
-    resolve_with_mode(editor, range, true, Some(command), true)
+    resolve_with_mode(editor, range, true, Some(command), true, source)
 }
 pub(super) fn resolve_file(
     editor: &mut Editor,
     range: &RangeSpec<'_>,
+    source: &rv_engine::ByteText,
 ) -> Result<ResolvedRange, String> {
-    resolve_with_mode(editor, range, false, None, true)
+    resolve_with_mode(editor, range, false, None, true, source)
 }
 fn resolve_with_mode(
     editor: &mut Editor,
@@ -46,6 +135,7 @@ fn resolve_with_mode(
     jump: bool,
     validation: Option<&crate::CommandDef>,
     messages: bool,
+    source: &rv_engine::ByteText,
 ) -> Result<ResolvedRange, String> {
     let mut current = editor.ex_current_line();
     let inherited_context = current <= 0;
@@ -59,24 +149,7 @@ fn resolve_with_mode(
                 return Err("E16: Invalid range".into());
             }
         }
-        let result = match &address.base {
-            AddressBase::Search { pattern, forward } if messages => editor
-                .search_address_with_messages(
-                    &rv_engine::normalize_search_pattern(pattern, *forward),
-                    *forward,
-                    current,
-                ),
-            _ => lookup(editor, &address.base, current.max(0) as usize),
-        }
-        .map_err(|error| {
-            if (messages || inherited_context)
-                && error == "検索パターンが見つかりません"
-                && let crate::AddressBase::Search { pattern, .. } = &address.base
-            {
-                return format!("E486: Pattern not found: {pattern}");
-            }
-            error
-        });
+        let result = lookup(editor, &address.base, current, source, messages);
         if matches!(address.base, AddressBase::Search { .. }) {
             editor.remember_search_line_offset(address.search_offset);
         }
@@ -101,7 +174,7 @@ fn resolve_with_mode(
         editor.set_ex_current_line(current);
     }
     if inherited_context && let Err(message) = &result {
-        editor.report_text_cursor_message(message.clone());
+        report_error(editor, message);
     }
     result
 }
@@ -109,28 +182,13 @@ fn resolve_with_mode(
 pub(super) fn evaluate(
     editor: &mut Editor,
     range: &RangeSpec<'_>,
+    source: &rv_engine::ByteText,
 ) -> Result<crate::range::EvaluatedRange, String> {
     let mut current = editor.ex_current_line();
     let last = editor.buffer().line_count();
     let result =
         crate::range::evaluate_range_addresses(range, &mut current, last, |address, origin| {
-            let result = match &address.base {
-                AddressBase::Search { pattern, forward } => editor.search_address_with_messages(
-                    &rv_engine::normalize_search_pattern(pattern, *forward),
-                    *forward,
-                    origin,
-                ),
-                _ => lookup(editor, &address.base, origin.max(0) as usize),
-            }
-            .map_err(|error| {
-                if error == "検索パターンが見つかりません"
-                    && let AddressBase::Search { pattern, .. } = &address.base
-                {
-                    format!("E486: Pattern not found: {pattern}")
-                } else {
-                    error
-                }
-            });
+            let result = lookup(editor, &address.base, origin, source, true);
             if matches!(address.base, AddressBase::Search { .. }) {
                 editor.remember_search_line_offset(address.search_offset);
             }

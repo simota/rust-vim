@@ -217,7 +217,7 @@ impl Executor {
                 Ok(parsed) => parsed,
                 Err(error) => {
                     if let Ok(range) = crate::range_prefix(input) {
-                        crate::address::resolve(editor, &range)?;
+                        crate::address::resolve(editor, &range, source)?;
                     }
                     if error.message == "未対応のExコマンドです" {
                         let command = crate::text_part(source, input);
@@ -247,9 +247,13 @@ impl Executor {
                 return Ok(Vec::new());
             };
             let name = command.command.name;
-            if source.has_raw_bytes() && !command.arguments.is_empty() {
+            if source.has_raw_bytes() {
                 let start = command.arguments.as_ptr() as usize - input.as_ptr() as usize;
-                if crate::text_part(source, &input[..start]).has_raw_bytes() {
+                if crate::address::raw_outside_search_patterns(
+                    source,
+                    &command.range,
+                    &input[..start],
+                ) {
                     return Err("番地またはコマンド名の原バイト処理は未対応です".into());
                 }
             }
@@ -267,24 +271,29 @@ impl Executor {
                         | "read"
                         | "write"
                         | "wq"
+                        | "copy"
+                        | "t"
+                        | "move"
                 )
+                && crate::text_part(source, command.arguments).has_raw_bytes()
             {
-                let end = input.len() - remaining.len();
-                if crate::text_part(source, &input[..end]).has_raw_bytes() {
-                    return Err("このEx引数の原バイト処理は未対応です".into());
-                }
+                return Err("このEx引数の原バイト処理は未対応です".into());
             }
             let original_arguments = command.arguments;
             if crate::preliminary_command(input) != Some(name) {
-                crate::address::resolve(editor, &command.range)?;
+                crate::address::resolve(editor, &command.range, source)?;
                 return Err("未対応のExコマンドです".into());
             }
             if (command.force && !command.command.accepts_bang())
                 || (command.range != RangeSpec::Default && !command.command.accepts_range())
             {
                 // 番地の検索/semicolonは先行するが、最終的な範囲境界検証はbang拒否より後。
-                let prepared =
-                    crate::address::resolve_validation(editor, &command.range, command.command);
+                let prepared = crate::address::resolve_validation(
+                    editor,
+                    &command.range,
+                    command.command,
+                    source,
+                );
                 let error = match prepared {
                     Err(error) => error,
                     _ if command.range != RangeSpec::Default
@@ -302,7 +311,7 @@ impl Executor {
                     && command.arguments.is_empty()
                     && command.terminator != Some('|'))
             {
-                let evaluated = crate::address::evaluate(editor, &command.range)
+                let evaluated = crate::address::evaluate(editor, &command.range, source)
                     .map_err(|error| report_command_error(editor, &mut messages, error))?;
                 let (first, last) = (evaluated.first, evaluated.last);
                 if first > last {
@@ -350,7 +359,7 @@ impl Executor {
                     &command.range
                 };
                 Some(
-                    crate::address::resolve_file(editor, range)
+                    crate::address::resolve_file(editor, range, source)
                         .map_err(|error| report_command_error(editor, &mut messages, error))?,
                 )
             } else {
@@ -443,11 +452,10 @@ impl Executor {
                 continue;
             }
             if command.implicit && command.arguments.is_empty() && command.terminator != Some('|') {
-                let range = crate::address::resolve_jump(editor, &command.range).inspect_err(
-                    |message| {
-                        editor.report_text_cursor_message(message.clone());
-                    },
-                )?;
+                let range = crate::address::resolve_jump(editor, &command.range, source)
+                    .inspect_err(|message| {
+                        crate::address::report_error(editor, message);
+                    })?;
                 editor.execute_address_jump(range.last);
                 input = remaining;
                 resolved.clear();
@@ -457,7 +465,7 @@ impl Executor {
                 if command.force || !command.arguments.is_empty() {
                     return Err("printの余分な引数には未対応です".into());
                 }
-                let range = crate::address::resolve(editor, &command.range)?;
+                let range = crate::address::resolve(editor, &command.range, source)?;
                 editor.execute_print_range(range.first.max(1) - 1..range.last.max(1))?;
                 if editor.defer_paged_ex_text(&crate::text_part(source, remaining)) {
                     return Ok(Vec::new());
@@ -532,7 +540,7 @@ impl Executor {
                 };
             }
             if name == "normal" {
-                let resolved = crate::address::resolve(editor, &command.range)?;
+                let resolved = crate::address::resolve(editor, &command.range, source)?;
                 let lines = (command.range != RangeSpec::Default)
                     .then_some(resolved.first.max(1) - 1..resolved.last.max(1));
                 return editor.execute_normal_bytes(
@@ -544,7 +552,7 @@ impl Executor {
             }
             if matches!(name, "substitute" | "&" | "~") {
                 editor.take_substitute_report();
-                if let Err(error) = crate::substitute::execute(editor, &command) {
+                if let Err(error) = crate::substitute::execute(editor, &command, source) {
                     if messages.is_empty() {
                         return Err(error);
                     }
@@ -594,7 +602,7 @@ impl Executor {
             }
             if name == "undo" {
                 if command.arguments.is_empty() && editor.ex_current_line() < 0 {
-                    crate::address::resolve(editor, &command.range)?;
+                    crate::address::resolve(editor, &command.range, source)?;
                 }
                 if command.force {
                     return Err("undoに!は指定できません".into());
@@ -687,7 +695,7 @@ impl Executor {
                 continue;
             }
             if matches!(name, "delete" | "yank") {
-                crate::line_operation::execute(editor, &command)?;
+                crate::line_operation::execute(editor, &command, source)?;
                 if let Some(effect) =
                     editor.take_readonly_warning_effect_text(&crate::text_part(source, remaining))
                 {
@@ -698,7 +706,7 @@ impl Executor {
                 continue;
             }
             if matches!(name, "move" | "copy" | "t") {
-                crate::line_transfer::execute(editor, &command)?;
+                crate::line_transfer::execute(editor, &command, source)?;
                 if let Some(effect) =
                     editor.take_readonly_warning_effect_text(&crate::text_part(source, remaining))
                 {
@@ -854,6 +862,14 @@ impl Executor {
     }
 }
 
+pub(super) fn search_wrap_message(forward: bool) -> &'static str {
+    if forward {
+        "search hit BOTTOM, continuing at TOP"
+    } else {
+        "search hit TOP, continuing at BOTTOM"
+    }
+}
+
 fn report_command_error(
     editor: &mut Editor,
     messages: &mut Vec<rv_engine::MessageLine>,
@@ -867,14 +883,7 @@ fn report_command_error(
     if error.starts_with("E486:")
         && editor.option("wrapscan") == Some(&rv_engine::OptionValue::Bool(true))
     {
-        prefix.push(
-            if editor.search_forward() {
-                "search hit BOTTOM, continuing at TOP"
-            } else {
-                "search hit TOP, continuing at BOTTOM"
-            }
-            .to_owned(),
-        );
+        prefix.push(search_wrap_message(editor.search_forward()).to_owned());
     }
     let error = match error.as_str() {
         "マークがありません" => "E20: Mark not set".to_owned(),
@@ -885,8 +894,14 @@ fn report_command_error(
     if !bytes.is_empty() {
         bytes.push(b'\n');
     }
-    bytes.extend_from_slice(error.as_bytes());
-    messages.push(rv_engine::MessageLine::new(bytes, error));
+    let display = if editor.message() == Some(error.as_str()) {
+        bytes.extend_from_slice(editor.message_bytes().unwrap_or(error.as_bytes()));
+        editor.presentation_message().unwrap_or(&error).to_owned()
+    } else {
+        bytes.extend_from_slice(error.as_bytes());
+        error
+    };
+    messages.push(rv_engine::MessageLine::new(bytes, display));
     editor.report_text_cursor_message_lines(messages.clone());
     editor
         .message()
