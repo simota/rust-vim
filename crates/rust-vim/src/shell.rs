@@ -315,10 +315,18 @@ fn run_shell_io_snapshot_controlled(
     config: crate::fileio::ShellIoConfig<'_>,
     terminal: Option<crate::fileio::PipeInput<'_>>,
 ) -> Result<rv_engine::FilterResult, IoError> {
-    let bytes = encode_filter_input(&input, config)?;
-    let output = if config.options.temporary {
+    let directory = config
+        .options
+        .temporary
+        .then(crate::fileio::filter_temp_directory)
+        .transpose()?;
+    let input_path = directory
+        .as_ref()
+        .map(|directory| directory.path().join("input"));
+    let bytes = encode_filter_input(&input, config, input_path.as_deref())?;
+    let output = if let Some(directory) = directory {
         crate::fileio::prepare_shell_io_plan_in(
-            crate::fileio::filter_temp_directory()?,
+            directory,
             settings,
             shellquote,
             script,
@@ -344,8 +352,9 @@ fn run_shell_io_snapshot_controlled(
 fn encode_filter_input(
     input: &FilterInput<'_>,
     config: crate::fileio::ShellIoConfig<'_>,
+    input_path: Option<&std::path::Path>,
 ) -> Result<Option<crate::fileio::ShellInput>, IoError> {
-    encode_filter_input_controlled(input, config, None).map_err(|failure| {
+    encode_filter_input_controlled(input, config, input_path, None).map_err(|failure| {
         debug_assert!(!failure.interrupted);
         failure.error.error
     })
@@ -353,6 +362,7 @@ fn encode_filter_input(
 fn encode_filter_input_controlled(
     input: &FilterInput<'_>,
     config: crate::fileio::ShellIoConfig<'_>,
+    input_path: Option<&std::path::Path>,
     check: Option<&mut dyn FnMut() -> bool>,
 ) -> Result<Option<crate::fileio::ShellInput>, PreparationFailure> {
     let mode = config.mode;
@@ -375,6 +385,15 @@ fn encode_filter_input_controlled(
         if let Some(encoding) = config.options.file_options.encoding.clone() {
             options.encoding = encoding;
         }
+        let encoding = options.encoding.clone();
+        let conversion_error = |error: crate::fileio::EncodeError| {
+            let error = IoError(error.to_string());
+            PreparationFailure::from(if let Some(path) = input_path {
+                crate::fileio::input_conversion_diagnostic(path, &encoding, error)
+            } else {
+                error
+            })
+        };
         let bytes = if !config.options.temporary {
             let mut bytes = snapshot.byte_text().to_bytes();
             if !(config.options.no_eol_at_end
@@ -395,7 +414,7 @@ fn encode_filter_input_controlled(
                     config.options.file_options.is_binary(),
                     check,
                 )
-                .map_err(|error| IoError(error.to_string()))?
+                .map_err(conversion_error)?
                 .ok_or_else(|| PreparationFailure {
                     error: IoError("Interrupted".into()).into(),
                     interrupted: true,
@@ -406,7 +425,7 @@ fn encode_filter_input_controlled(
                     options,
                     config.options.file_options.is_binary(),
                 )
-                .map_err(|error| IoError(error.to_string()))?
+                .map_err(conversion_error)?
             }
         };
         Some(bytes)
@@ -562,20 +581,23 @@ pub(crate) fn prepare_filter_controlled(
         options: shell_io,
     };
     let directory = crate::fileio::filter_temp_directory()?;
-    let bytes =
-        encode_filter_input_controlled(&input, config, Some(&mut check)).map_err(|failure| {
-            PreparationFailure {
-                error: rv_engine::FilterPreparationError {
-                    error: if failure.interrupted {
-                        crate::fileio::interrupted_input_diagnostic(&directory.path().join("input"))
-                    } else {
-                        failure.error.error
-                    },
-                    input_attempted: *mode != rv_engine::ShellIoMode::Read,
-                },
-                interrupted: failure.interrupted,
-            }
-        })?;
+    let bytes = encode_filter_input_controlled(
+        &input,
+        config,
+        Some(&directory.path().join("input")),
+        Some(&mut check),
+    )
+    .map_err(|failure| PreparationFailure {
+        error: rv_engine::FilterPreparationError {
+            error: if failure.interrupted {
+                crate::fileio::interrupted_input_diagnostic(&directory.path().join("input"))
+            } else {
+                failure.error.error
+            },
+            input_attempted: *mode != rv_engine::ShellIoMode::Read,
+        },
+        interrupted: failure.interrupted,
+    })?;
     let settings = crate::fileio::ExpansionShell {
         program: shell,
         command_flag,
@@ -839,6 +861,61 @@ mod preparation_tests {
 mod owned_preparation_worker_tests {
     use super::*;
     use rv_engine::{Editor, Effect, OptionValue};
+    #[test]
+    fn an_unavailable_input_converter_reports_both_errors_without_starting_a_child() {
+        for mode in [
+            rv_engine::ShellIoMode::Write,
+            rv_engine::ShellIoMode::Replace,
+        ] {
+            for text in ["", "A"] {
+                let directory = tempfile::tempdir().unwrap();
+                let child = directory.path().join("child");
+                let mut editor = Editor::with_text(text.into());
+                let effects = editor
+                    .execute_shell_io_os_configured(
+                        format!("touch {}; cat", child.display()).as_ref(),
+                        0..1,
+                        mode,
+                        None,
+                        rv_engine::FileIoOptions {
+                            encoding: Some(rv_core::Encoding::Named("not-a-codec".into())),
+                            ..Default::default()
+                        },
+                    )
+                    .unwrap();
+                let [Effect::PrepareFilter { request, filter }] = effects.as_slice() else {
+                    panic!("{effects:?}")
+                };
+                let error = prepare_filter_controlled(*request, filter, || false)
+                    .err()
+                    .expect("unavailable converter");
+                assert!(!error.interrupted);
+                assert!(error.error.input_attempted);
+                assert!(
+                    error.error.error.0.contains("E213: Cannot convert"),
+                    "{error:?}"
+                );
+                assert!(
+                    error.error.error.0.contains("\nE482: Can't create file "),
+                    "{error:?}"
+                );
+                assert_eq!(error.error.error.0.lines().count(), 2);
+                assert!(!child.exists());
+                editor.handle(rv_engine::Event::FilterPrepared {
+                    request: *request,
+                    result: Err(error.error),
+                });
+                assert!(
+                    editor
+                        .history_output()
+                        .unwrap()
+                        .prompt()
+                        .contains("Press ENTER")
+                );
+                assert_eq!(editor.buffer().undo_sequence(), 0);
+            }
+        }
+    }
     #[test]
     fn a_preparation_worker_transfers_one_command_without_executing_the_child() {
         let directory = tempfile::tempdir().unwrap();

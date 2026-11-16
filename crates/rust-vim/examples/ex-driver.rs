@@ -475,7 +475,11 @@ fn main() -> io::Result<()> {
             };
             driver.deliver(&mut editor, effects);
             if let Some(messages) = &mut command_messages {
-                messages.push(editor.message().map(str::to_owned));
+                messages.push(editor.message().map(str::to_owned).or_else(|| {
+                    editor
+                        .history_output()
+                        .map(|output| output.raw_lines().join("\n"))
+                }));
             }
         }
         if let Some(commands) = program["byte_commands"].as_array() {

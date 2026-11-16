@@ -294,6 +294,23 @@ pub(crate) fn prepare_shell_io_controlled_in(
 pub(crate) fn interrupted_input_diagnostic(path: &Path) -> IoError {
     input_diagnostic(path, "Interrupted", true)
 }
+pub(crate) fn input_conversion_diagnostic(
+    path: &Path,
+    encoding: &rv_core::Encoding,
+    error: IoError,
+) -> IoError {
+    if let rv_core::Encoding::Named(name) = encoding
+        && !super::named::can_encode(name)
+    {
+        IoError(format!(
+            "\"{}\" E213: Cannot convert (add ! to write without conversion)\nE482: Can't create file {}",
+            path.display(),
+            path.display()
+        ))
+    } else {
+        error
+    }
+}
 fn input_diagnostic(path: &Path, diagnostic: &str, interrupted: bool) -> IoError {
     let footer = if interrupted {
         "\n\n".to_owned()

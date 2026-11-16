@@ -149,7 +149,10 @@ fn empty_tempfile_shell_write_still_checks_encoding_and_pipe_bypasses_it() {
             },
         );
         if temporary {
-            assert!(result.is_err());
+            let error = result.unwrap_err();
+            assert!(error.0.contains("E213: Cannot convert"), "{error:?}");
+            assert!(error.0.contains("\nE482: Can't create file "), "{error:?}");
+            assert_eq!(error.0.lines().count(), 2);
             assert!(!path.exists());
         } else {
             assert!(result.unwrap().status.success());

@@ -2,6 +2,12 @@
 
 ## 現在
 
+codec shell writeの未対応encoder診断とEnter待ちを修正・受入（基点14982ae/実行code639787e）。最終標準監督803912の10commandは全0・2335Rust/failed0/ignored0。最終Native監督810146の9群1968条件（遅延完了1対を含む）は全成功、source1167/runtime6/helper1の前後差異0、両監督のOS消滅を確認。元64PTYの入力/子出力・保存期待/10秒期限を保ち、カーソル行の物理ACKとE213/E482を追加照合。修正前binaryは同じ検査で元3番目をACKなしとして拒否した。途中の1520条件中72の観測差はdriverがhistory_outputを読まない原因を既存byte観測との対照で証明し、全条件/assertを保って修正後1520全成功。最新全CI・raw plus/検索番地・M3親/M4-M5/性能は未達、全goal active/PARTIAL・残62。証跡/tmp/rust-vim-codec-ack-639787e。
+
+639787e固定fuzzのregex targetが1801秒・2004877回・peak653MiB・exit0で終了した。新ByteText両入口と元str両入口を含み、artifact0・lock不変、初期corpus43388件の欠落/変更0、最終45354件を確認。実fingerprintのASan/debug assertionsと両ELFのASan/coverage symbol、runtime hash一致を検証した。regex PID775847は消滅し、同じ監督775095がEx PID822348を実走中。両target全体の完了、後続Root実行code全体/最新全CIの成功とはしない。全goal active/PARTIAL・残62。
+
+codec shell writeのEnter待ち欠落を修正中（基点14982ae/実行code639787e）。NativeのE213/E482を汎用EncodeErrorの1行へ潰していたため、同期/非同期の実変換失敗だけを元input path付きの2診断へ戻した。既存history ACKを再利用し、割込/他エラーは元分類を保持。直接7test/新しい非同期4条件と元64PTY全成功、修正前binaryを同じ物理画面検査で元3番目に拒否する対照を確認。標準監督783894の10commandは全0・2335Rust/failed0/ignored0。Native監督794543は64PTY成功後、1520条件中72のcommand_messagesだけ不一致でexit1・監査差異0。保存/子/本文/optionは全一致、同じdriverの既存byte観測ではE213/E482を取れることを実測し、通常command観測もhistory_outputを読むよう修正した。元1520条件/assertは変更せず、最終gates2監督803912の10commandは全0・2335Rust/failed0/ignored0。通常/byteの両driver観測がE213/E482を返す対照も成功。最終Native9群は新監督810146で実行中、未受入。残62・goal active/PARTIAL。639787e固定fuzzは同じ775095/実regex775847を継続中で再起動していない。証跡/tmp/rust-vim-codec-ack-639787e。
+
 639787eの固定checkoutで新しいByteText入口を含む両parserの30分fuzzを開始した。remote/hooksなし、source1192fileのbyte/属性一致、既存corpus regex43388/Ex28160の欠落・変更0を確認。監督775095/実regex775847のOS liveを確認し、現在regexを実走中、Exは続けて逐次実行する。各1800秒/16KiB/timeout10/RSS1024MiB・固定seed・元assertを保持。全成功はまだ未達で、旧91f1729の受入やRoot全体の受入へ読み替えない。現在の639787e実行物でも元pty-unavailable-codec-write.pyが同じ3番目のnot-a-codec/空/nobin/stmp条件でACKなし・exit1を再現した。元64条件/期限を維持して失敗を/tmp/rust-vim-codec-ack-639787eへ保存。全goal active/PARTIAL・残62。
 
 元byte patternのByteText入口・AST・Native文字値predicate・driverを実装した（基点565916d）。最終標準監督752305の10commandは全0・2334Rust/failed0/ignored0。最終Native監督772791の7群98546条件（未対応構文の明示拒否7057を含む）は全成功、source1167/runtime6/helper1の前後差異0・両監督のOS消滅を確認。新6Rust testで固定32条件・後方参照/先読み・非正規NUL後のhint・結合文字の否定先読み・smartcase/byte由来を検証。最新parserの各30分fuzz、Engine検索/番地接続、raw plus guard解除は未完了。旧1dd9d7f全CIはexit1で終了し、unavailable codecのtemporary shell writeでRootがEnter待ちを表示しない失敗を保存した。全goal active/PARTIAL・残62を維持する。証跡/tmp/rust-vim-native-pattern-565916d。
@@ -8590,3 +8596,13 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - fuzz targetへByteTextの両parse入口を追加し、元のstr両入口・capture9/depth128のassertを保持。固定Native corpusから重複なし24seedを追加し、既存regex corpus43388件の欠落/変更0を全hashで確認した。新targetの各30分実走はこれからで、91f1729の旧受入とは区別する。
 - これはライブラリの受入であり、検索履歴/番地/Exのraw plus・元置換UB10・M3親・M4-M5・最新全CI/性能は未完了。残62、全goal active/PARTIALを維持する。新しい人待ち/既知差異/完了印は追加していない。
 - 全source/実6runtime/先行失敗・最終標準/Native観測と旧CI失敗をtarget/verification/native-pattern-evidence-565916d.tar.gz（101082670byte、SHA256 9b99faa26dea3d9532941adde6a4c6ca55f9c3bef57766969165c5166ea42cab）へ保存し、同cache複製とarchive内runtime6のhash一致を確認した。Git config/hooks14fileは既存baseline不変。
+
+
+### 未対応encoderのshell入力診断とEnter待ち
+
+- 元1dd9d7f全CIと639787e実行物で、not-a-codec/空/nobin/stmp/forceなしの元3番目にACKがない失敗を再現した。Nativeは元input path付きE213/E482の2行を返し、Rootは汎用EncodeErrorの1行へ潰していた。実変換失敗の位置でだけ未対応Named encoderを判別し、同期/非同期へ同じ2診断を返す。Engineの既存history/ACKを使い、新しい状態/EffectやCore I/Oは追加しない。
+- 直接APIの既存testへNativeの2診断/行数を追加し、先行redから成功を確認。非同期準備の空/非空×write/filterの新4条件では、2診断・ACK・child未起動・undo不変を検証した。割込と他のI/Oエラーは元の分類を保持する。
+- 製品修正後の画面にはACKがあるが、元のraw連続文字列待ちではセル間のANSI列で見逃すことを画面復元で確認。command-screenでカーソル行のプロンプト全体とE213/E482を検査する。シェル画面/エディタ画面の行番号を固定しない。元64ケースのASTと子出力/保存期待・元10秒期限が同一で、保存/終了/元file/端末復元の元assertも保持した。旧binaryを同じ新検査へ差し替える対照は元2条件成功後の3番目でACKなしを検出し拒否した。
+- 最終比較途中のunavailable shell1520中72差は、本文・option・子・保存が全一致しcommand_messagesだけ不一致だった。既存driverのbyte観測は同じcommandからE213/E482を返す一方、通常観測はmessage()だけを読むためNoneになると実測した。通常観測も既存history_outputを読むよう接続し、比較scriptの全1520条件と全assertは変更しなかった。
+- 最終標準監督803912の10commandは全0・2335Rust/failed0/ignored0。最終監督810146で、codec実PTY64・unavailable shell1520・shell IO75・準備失敗20・準備PTY8・入力I/O失敗64・入力PTY44+遅延1対・入力境界144・準備割込PTY28の9群1968条件が全成功。source1167/runtime6/helper1前後差異0、両監督の終了/OS消滅を確認した。既存M3親/元置換UB10/raw plus/検索番地/M4-M5/性能と最新全CIは未達のままで、残62・全goal active/PARTIALを維持する。
+- 全source/実6runtime/先行redと72差・対照・最終標準/Native観測をtarget/verification/codec-ack-evidence-639787e.tar.gz（124008194byte、SHA256 dafe10bd1d146c19e2bcbf548e3817915c6e569c8c62a0c403c73014e5b94ee6）へ保存した。同cache複製とarchive内runtime6のhash一致を確認。Git config/hooks14fileは既存baseline不変。
