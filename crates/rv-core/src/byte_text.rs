@@ -6,15 +6,12 @@ pub struct ByteText {
     pub(super) utf8: String,
     pub(super) raw: BTreeSet<usize>,
 }
-impl ByteText {
-    /// Encode Vim's legacy 31-bit UTF-8, retaining non-scalar byte sequences.
-    pub fn from_native_codepoint(value: u32) -> Option<Self> {
-        if value > 0x7fff_ffff {
-            return None;
+impl From<crate::NativeCodepoint> for ByteText {
+    fn from(character: crate::NativeCodepoint) -> Self {
+        if let Some(c) = character.as_char() {
+            return c.to_string().into();
         }
-        if let Some(c) = char::from_u32(value) {
-            return Some(c.to_string().into());
-        }
+        let value = character.value();
         let length = match value {
             0..=0x7f => 1,
             0x80..=0x7ff => 2,
@@ -27,7 +24,13 @@ impl ByteText {
         for index in (0..length - 1).rev() {
             bytes.push(0x80 | ((value >> (6 * index)) & 0x3f) as u8);
         }
-        Some(Self::from_bytes(&bytes))
+        Self::from_bytes(&bytes)
+    }
+}
+impl ByteText {
+    /// Encode Vim's legacy 31-bit UTF-8, retaining non-scalar byte sequences.
+    pub fn from_native_codepoint(value: u32) -> Option<Self> {
+        crate::NativeCodepoint::new(value).map(Self::from)
     }
     pub(super) fn c1_controls(&self) -> BTreeSet<usize> {
         self.utf8

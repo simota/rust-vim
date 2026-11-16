@@ -2,6 +2,8 @@
 
 ## 現在
 
+raw plus入力の前提としてCoreへ0〜0x7fffffffのNativeCodepointを追加し、ByteText::from_native_codepointの検証/符号化と共通化した（基点39c3268）。新2testのimport未実装redを保存し、型/既存変換の全Core testと標準10commandを成功、2321Rust/failed0/ignored0。Nativeの6byte最大値も挿入/rの実保存で確認し、非scalarとUnicode上限超過をcharへlossy変換しない表現を用意した。まだKey/挿入/r/再生/Ex入口への接続は未完了で、Raw plus/M3親の完了とはしない。1dd9d7fの全CIは同じ監督478994/child478995を継続し、Root変更とは別sourceとして扱う。全goal active/PARTIAL・残62。
+
 91f1729固定sourceの同じfuzz監督382931が両target成功・終了0となり、監督/実Ex466826のOS消滅を確認した。regex1801秒/6902799回/peak670MiB、Ex1801秒/16916406回/peak531MiB、両artifact0・lock不変。source1150/runtime2/helper不変、初期corpus42531/25735の欠落/変更0を全hashで確認。増分857/2425fileをRootへ非破壊追加し、最終43388/28160。実build flagsのASan/debug assertionsと実ELFのASan/coverageを確認した。新しい1dd9d7fの全CIは同じ監督478994/child478995で端末比較へ進行中で、成功未達。後続実行codeやRoot最新全体のfuzz受入へ読み替えず、全goal active/PARTIAL・残62を維持する。
 
 commit1dd9d7fをremote/hookなしの独立checkoutへ固定し、元scripts/ci.sh全体を新監督478994/child478995で実行中。旧jobはexit1/OS消滅を確認してから新規実行した。source1154のbyte/属性一致、同一Native ELFのSHA/mode/--versionを検証。Rustテスト終了時に元cargo監督が39実行物を凍結し、その後の観測でsource1154/runtime39の差異0を確認した。全CI成功は未達で、このjobをRootの以後の変更へ読み替えない。91f1729の同じEx fuzz監督382931/実466826も稼働中で、再起動していない。全goal active/PARTIAL・残62を維持する。
@@ -8530,3 +8532,10 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - 91f1729固定sourceの同じfuzz監督382931が両target成功・終了0となり、監督/実Ex466826のOS消滅を確認した。regex1801秒/6902799回/peak670MiB、Ex1801秒/16916406回/peak531MiB、両artifact0・lock不変。source1150/runtime2/helper不変、初期corpus42531/25735の欠落/変更0を全hashで確認。増分857/2425fileをRootへ非破壊追加し、最終43388/28160。実build flagsのASan/debug assertionsと実ELFのASan/coverageを確認した。新しい1dd9d7fの全CIは同じ監督478994/child478995で端末比較へ進行中で、成功未達。後続実行codeやRoot最新全体のfuzz受入へ読み替えず、全goal active/PARTIAL・残62を維持する。
 - 元scripts/fuzz.pyのtarget/seed/assert・各1800秒以上/16KiB/入力10秒/RSS1024MiBを保持して逐次実行し、両方実時間1801秒を得た。nightlyの中間fingerprintの配置を旧.fingerprintと誤認した後処理は失敗記録として残し、既存の実build/package/hash/fingerprintからflagを取得した。再build/再fuzz/参照変更はせず、監督が保持した実ELFと同一hashを再確認してsymbolも検証した。
 - 全追跡source・両ASan実行物・最終71548入力・全result/log・初期corpus/hash/flag/ELF監査をtarget/verification/parser-fuzz-91f1729.tar.gz（39290454byte、SHA256 40d5dd04eb8c47acee56c1e6be189c32e7fe78238fc646e323852ca96e5f0150）へ保存し、/tmp/rust-vim-evidence-cacheにも複製した。9f11802以前の成功とsource/corpusは履歴として保持し、夜間remoteは既存の人待ちのまま、新しい人待ちは作らない。
+
+
+### Nativeの31bit文字値をCoreへ型として所有
+
+- raw plus入力の前提としてCoreへ0〜0x7fffffffのNativeCodepointを追加し、ByteText::from_native_codepointの検証/符号化と共通化した（基点39c3268）。新2testのimport未実装redを保存し、型/既存変換の全Core testと標準10commandを成功、2321Rust/failed0/ignored0。Nativeの6byte最大値も挿入/rの実保存で確認し、非scalarとUnicode上限超過をcharへlossy変換しない表現を用意した。まだKey/挿入/r/再生/Ex入口への接続は未完了で、Raw plus/M3親の完了とはしない。1dd9d7fの全CIは同じ監督478994/child478995を継続し、Root変更とは別sourceとして扱う。全goal active/PARTIAL・残62。
+- 方針をdocs/native-input-plan.mdへ置いた。Native18条件が示すsetのbyte保持とNormalの文字復号を分け、Key::CharとCommand::Replaceのchar制限、記録/再生と原byte診断も接続対象とする。単にraw拒否を外す・挿入だけ通す・U+FFFDへ変える案は採らない。既存ByteText公開関数の引数/返り値とbyte結果を保持し、範囲検証をNativeCodepointへ集約した。依存/host I/Oやcallbackは追加しない。
+- 追加Native対照で.レジスタの0x80 continuationは80 FE 58へescapeされることも確認し、将来の再生経路の検証対象として保存した。型の2テストはScalar/非Scalar、31bit上限、Native実観測に対応するbyte列を検証する。証跡/tmp/rust-vim-native-input-39c3268。
