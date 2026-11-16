@@ -2,6 +2,8 @@
 
 ## 現在
 
+現在の実装commit9f11802をremote/hookなしの独立checkoutへ取得し、M3の規定30分ファジングを開始した。全追跡1146fileのbyte/Git実行属性一致を確認し、元corpusをregex41563件・Ex23704件とも縮小せずSHA一致でコピー。監督266079/実行器266084/実regex266788のOS liveを確認した。nightly-2026-11-06/cargo-fuzz0.13.2、ASan・debug assertionsの実build flag/ELF symbol、元1800秒・16KiB・10秒・RSS1024MiB制限を確認し、同じ元scripts/fuzz.pyを逐次2targetへ実行する。source/lock/helper/実行binaryを継続監査中、現時点errors=[]。終了/1800秒/Ex実行は未達で、過去の30分成功へ読み替えない。元30d7062全CIも監督194342/child194343が実OS liveで継続中。全goal active/PARTIAL・残62、新規人待ちなし。証跡/tmp/rust-vim-fuzz-9f11802。
+
 シェル引数の原byteをExから既存OsString要求へ接続した（実装baseb79c24e、固定比較で受入済み）。:!/filter/read/write・++binの6実行形式、raw/通常Unicode/overlong・引用token、filename I/O継続の別ID/重複応答を新Ex4testで検証。標準8gate+準備2は全成功、2301Rust/failed0/ignored0。固定Big Nativeとの実shell I/O6・元17を保つPTY21・既存shell補完24・argv17が全成功。source1124/runtime4（Native含む）/helper2の最終監査差異0、受入監督258090は終了・OS消滅。raw filename修飾子の構文等は未解決、外部/file/補完/M3親・残62は未達のまま。元30d7062全CIは別の固定checkoutで引き続き実行中、今回sourceの全CI成功へ読み替えない。証跡/tmp/rust-vim-raw-shell-b79c24e。
 
 固定Vimの置換UB10について元44ケースのGDB境界観測を完了した。実ELFは既存同一SHA/mode、元probeの44入力/commandとAST由来で完全一致、観測エラー0。find_match_textが検索文字のbyte幅を使い、case0–3/8–11で行外終端、16–19でUTF-8途中終端を生成することを実測。E43の元6件も損傷判定時の残長2/1/−2とNULを確認し、10不一致の共通経路を特定した。製品/参照/元test/assert変更なし、意図的差異への分類なし、互換性は未解決のまま。[診断記録](native-substitute-boundary.md)。同じ隔離全CI（30d7062、監督194342/child194343）は実OS liveでpty-ex.pyを実行中。全goal active/PARTIAL・残62・新規人待ちなし。
@@ -8442,3 +8444,11 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - 標準監督233143は10command全0、2301Rust/failed0/ignored0、OS消滅。最初の比較4群成功を保存した後、補助script2本の明示SHA/mode監査も含めた最終監督258090で同じ6/21/24/17を全成功。source1124/runtime4（同一Native ELF含む）/helper2に差異0、全受入processは終了・OS消滅。clippy/fmt・両feature build・releaseも成功したが、性能目標や最新全CIの受入は別で未達。
 - 変更した実行codeはExの2fileのみ。ByteText取得/既存の純粋file-option解析/byte走査の差分を確認し、host I/O・依存・callback・Core/Engine型は追加していない。filename修飾子のraw置換構文は実際に消費した範囲で拒否し、proxyをshellへ渡さない。意図的差異への分類や外部/file/補完/M3親の完了はしない。元30d7062隔離全CIは実OS liveを確認し同じjobを追跡中。
 - 原失敗/修正前PTY・最終4群の全観測・全gate/source/runtime/helperとreview済みsourceをtarget/verification/raw-shell-evidence-b79c24e.tar.gz（7416150byte、SHA256 d3d661894f44c40c815b6fcc2785efe22cd131cf05f24cf158034a782bfdab3d）へ保存し、/tmp/rust-vim-evidence-cacheへ複製した。Git config/hooks14fileのcommit前監査は既存baseline不変。
+
+
+### 現行commitのM3パーサファジングを隔離実行
+
+- 前turnは9f11802のraw shell実装・2301Rust/68比較を受入済みの進捗。今回、raw filename修飾子の次の境界を調査し、filename::Substitutionのpattern/replacement、Engineのfilename置換API、ReplacementPart::Literal、Regex::compile_stringがstr/Stringを使うと確認。raw拒否を外してas_strを渡すだけでは対応にならないため、実装は保留して/tmp/rust-vim-fuzz-9f11802/raw-filename-findings.jsonへ根拠を残した。未対応を許可差へ分類していない。
+- 独立して進められる必須検証として、同じ9f11802をempty template/local fetch/detached checkoutで/tmp/rust-vim-fuzz-9f11802/checkoutへ取得。remoteなし、追跡1146fileのbyte/Git実行属性一致。既存corpusはregex41563件/37318671byte、Ex23704件/20885429byteを全コピーし各SHA一致を確認、元も保持した。Root targetの旧result.jsonが見つからないことを過去検証の失敗と解釈せず、human-verificationの過去1801秒/両成功は履歴として保つ。
+- 元scripts/fuzz.py・target・seed・assert・lock・1800秒/16384byte/10秒/1024MiBを変更せず、ASanつきnightly-2026-11-06/cargo-fuzz0.13.2をofflineで逐次実行。監督266079はsource/lock/workerのSHA/modeと、実際に起動したfuzzer ELFも5秒ごとに監査する。regex実PID266788と親266084/監督266079のOS liveを確認、実build fingerprintに-Zsanitizer=address/-Cdebug-assertions、ELFに__asan_init/coverage初期化symbolを確認した。初期41563入力の実読込logと実行中のpulseを保持する。Exはregex成功後に開始する計画で、まだ実行済みとはしない。
+- 元30d7062の隔離全CIも同じ実PID194342/194343を追跡し、file format/readonlyの比較へ進行している。どちらも観測timeoutによる中断・再起動は行わず、今回のfuzzを全CI成功や最新goalの完了へ数えない。Git config/hooks14fileは既存baseline不変。比較対象は独立checkoutへ固定し、Rootは進捗文書だけを更新する。
