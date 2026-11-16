@@ -25,3 +25,7 @@ Coreの文字値と既存ByteText変換の共通化は31a1942で受入済み。�
 この設計は「setにもNormalと同じ文字復号を適用すべき」と判明したら誤りになる。現在の6領域×2経路の実byte観測は両者の違いを示す。検索番地や未知commandの原byte診断も元byteが必要で、Normal入力型だけで解決したとは扱わない。
 
 作業範囲から、参照版/backend変更、テスト削減、入力の一律lossy変換、未対応の既知差異への分類は除く。未接続の経路と親MVP・最新全CIは引き続き未完了として扱う。
+
+E492の直接/Normal内エラーはbacf08d基点の次の修正でMessageLineへ接続した。元byteの代理文字化を新2Rust testでred→green、Native14と実PTY3で全field一致、旧4群99比較と全2328Rust/標準10commandも成功。一般の原byte診断やraw plus全体の完了とはしない。
+
+検索番地のNative4件ではFF/C3BFが2行目、D800が3行目、110000が4行目へ移り、検索registerは各入力の元byteを保持した。次はsearch_addressとRegex::compileのstr入口、Expr::Literal/ClassItemのcharという境界を接続する。検索本文側がNative文字値を読めることだけでは、patternの非scalarと元byte履歴を表現したことにならない。

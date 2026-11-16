@@ -2,7 +2,7 @@
 
 ## 現在
 
-NativeCodepointをキー・挿入・r・dot repeat・マクロ記録/文字列再生とEx NormalのByteText入口へ接続した（実装基点31a1942）。新5testを含む標準10commandは2326Rust/failed0/ignored0で全成功。7領域×挿入/rの新14比較、元mapping一覧90・PTY一覧15/補完38・Normal1288・macro895の6群2340比較が固定Big Nativeと一致。source1136/runtime6/helper1の前後監査差異0、監督603486/標準581275は終了・OS消滅を確認。raw plusの早期拒否は残し、原byte診断/番地/物理入力全領域・M3親・M4-M5・最新全CI/性能は未完了。旧固定1dd9d7f全CIは同じ監督478994/child478995が継続中でRootの受入へ読み替えない。全goal active/PARTIAL・残62。
+未知ExのE492へ元byteと表示を分けたMessageLineを接続した（実装基点bacf08d）。直接実行/Normal内実行の新2testは旧版で原byteのUTF8代理文字化を再現し、修正後に成功。標準10commandは2328Rust/failed0/ignored0。新14byte診断/実PTY3と旧Normal14/plus14/plus実PTY8/set error63の6群116比較が固定Big Nativeと一致、source1138/runtime6/helper1の前後監査差異0。監督643475/標準628280は全0で終了・OS消滅を確認。raw plus早期拒否は維持し、検索patternのByteText/非scalar ASTと検索番地の接続が次の境界。1dd9d7f旧全CIは同じ478994/478995で継続中でRootの受入にはしない。全goal active/PARTIAL・残62。
 
 91f1729固定sourceの同じfuzz監督382931が両target成功・終了0となり、監督/実Ex466826のOS消滅を確認した。regex1801秒/6902799回/peak670MiB、Ex1801秒/16916406回/peak531MiB、両artifact0・lock不変。source1150/runtime2/helper不変、初期corpus42531/25735の欠落/変更0を全hashで確認。増分857/2425fileをRootへ非破壊追加し、最終43388/28160。実build flagsのASan/debug assertionsと実ELFのASan/coverageを確認した。新しい1dd9d7fの全CIは同じ監督478994/child478995で端末比較へ進行中で、成功未達。後続実行codeやRoot最新全体のfuzz受入へ読み替えず、全goal active/PARTIAL・残62を維持する。
 
@@ -8549,3 +8549,13 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - 次のraw plus診断をNative3件で採取し、E492がFF/D800/110000の元byteを保持することを確認した。原byte拒否を外すだけの対応は行わず、MessageLineの元byte/表示と既存load報告への合成へ接続する。検索番地・コピーしたdot tapeと物理decoder全領域も未完了。
 - 検証範囲、残件と各ログは/tmp/rust-vim-native-input-39c3268/engine-review.jsonとengine-accepted.jsonへ保存した。Git config/hooks14fileは既存baseline不変、新規の人待ち/既知差異/完了印は追加しない。
 - ソース/実行物/新旧失敗と全検証ログをtarget/verification/native-normal-evidence-31a1942.tar.gz（106384799byte、SHA256 be27cb048ebcb44804f25eb300fe75b1c72ada221b0fbba7742cc4ef3ef8bd84）へ保存し、/tmp/rust-vim-evidence-cacheの複製も同hashで確認した。archive内の実6runtimeをmanifestのSHAと再照合して差異0。
+
+
+### 未知Ex診断の元byteを保持
+
+- 未知ExのE492へ元byteと表示を分けたMessageLineを接続した（実装基点bacf08d）。直接実行/Normal内実行の新2testは旧版で原byteのUTF8代理文字化を再現し、修正後に成功。標準10commandは2328Rust/failed0/ignored0。新14byte診断/実PTY3と旧Normal14/plus14/plus実PTY8/set error63の6群116比較が固定Big Nativeと一致、source1138/runtime6/helper1の前後監査差異0。監督643475/標準628280は全0で終了・OS消滅を確認。raw plus早期拒否は維持し、検索patternのByteText/非scalar ASTと検索番地の接続が次の境界。1dd9d7f旧全CIは同じ478994/478995で継続中でRootの受入にはしない。全goal active/PARTIAL・残62。
+- 原因はE492のformat!へByteText.as_strの格納代理文字を渡していたこと。Raw入力だけ元byteを取り出し、既存の表示formatterで画面文字列を作ってMessageLineへ渡す。Errの文字列はline.textと一致させ、既存のerror/ACK・load報告合成がlineの元byteを失わないようにする。通常UTF8の元分岐は維持した。
+- Native比較の初回は直接コマンドへsilent!を前置し、そのmodifier自体がNative E492へ含まれたためUTF8 controlも不一致だった。実際と同じcommandをexecute/catchする元のset-error比較の方法へ揃え、7領域×直接/Normalの14条件・全3field・10秒・元file保護を保った。正しい準備で旧版の10不一致/4一致を採取し、修正後14一致。数値引用で非scalarを入れる元実binaryのPTY3は修正前post/ACKで不一致、修正後は全7field・保存・終了/端末復元も一致した。元失敗は/tmp/rust-vim-ex-error-bacf08dへ保持。
+- 検索番地の次の境界をNative4件で実測した。FF/C3BFは同じ2行目、D800は3行目、110000は4行目へ移り、検索registerには各入力の元byteが残る。Rootはsearch_address/Regex::compileがstr、Expr::LiteralとClassItemがcharのため、そのままでは非scalarを表せない。元byte付きpatternと文字値/元の構文境界を保つAST接続が必要で、単純なStringへの復号や代理文字検索では代用しない。raw plus guardはまだ外さない。
+- 新2比較scriptを元CIへ接続し、元Native/timeout/assertを減らさず保存した。Git config/hooksは既存14file不変、人待ち/既知差異/完了印は追加しない。
+- 全source/実6runtime/先行redと成功ログ・Native検索4観測をtarget/verification/ex-error-bytes-evidence-bacf08d.tar.gz（98157219byte、SHA256 8b0249dd324183a48c723cd7e4dea835836232e4f44be89a07fe0d8f524efe29）へ保存し、同cache複製のhashとarchive内runtime6の元manifest一致も確認した。旧1dd9d7f全CIのsource1154/runtime39/helper5を同じjob実行中に再監査し差異0。

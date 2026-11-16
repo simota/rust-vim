@@ -220,6 +220,22 @@ impl Executor {
                         crate::address::resolve(editor, &range)?;
                     }
                     if error.message == "未対応のExコマンドです" {
+                        let command = crate::text_part(source, input);
+                        if command.has_raw_bytes() {
+                            use std::os::unix::ffi::OsStrExt;
+                            let mut bytes = b"E492: Not an editor command: ".to_vec();
+                            bytes.extend(command.to_bytes());
+                            let display = crate::options::display_string_option(
+                                std::ffi::OsStr::from_bytes(&bytes),
+                                false,
+                            )
+                            .display()
+                            .to_owned();
+                            let line = rv_engine::MessageLine::new(bytes, display);
+                            let message = line.text().to_owned();
+                            editor.report_text_cursor_message_lines(vec![line]);
+                            return Err(message);
+                        }
                         let message = format!("E492: Not an editor command: {input}");
                         editor.report_text_cursor_message(message.clone());
                         return Err(message);

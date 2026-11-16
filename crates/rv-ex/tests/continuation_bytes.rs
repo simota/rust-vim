@@ -32,6 +32,34 @@ fn drain(e: &mut Editor, mut effects: Vec<Effect>) -> Vec<Effect> {
     panic!("continuation did not yield");
 }
 #[test]
+fn an_unknown_ex_command_keeps_original_error_bytes() {
+    for raw in [b"\xff".as_slice(), b"\xed\xa0\x80", b"\xf4\x90\x80\x80"] {
+        let mut e = editor();
+        let effects = run(&mut e, &[b"bogus", raw].concat());
+        assert!(drain(&mut e, effects).is_empty());
+        assert_eq!(
+            e.message_bytes().unwrap(),
+            [b"E492: Not an editor command: bogus", raw].concat()
+        );
+        assert_eq!(e.buffer().text(), "alpha\nnext\nlast");
+    }
+}
+
+#[test]
+fn a_native_normal_command_keeps_nested_ex_error_bytes() {
+    for raw in [b"\xed\xa0\x80".as_slice(), b"\xf4\x90\x80\x80"] {
+        let mut e = editor();
+        let effects = run(&mut e, &[b"normal! :bogus", raw, b"\r"].concat());
+        assert!(drain(&mut e, effects).is_empty());
+        assert_eq!(
+            e.message_bytes().unwrap(),
+            [b"E492: Not an editor command: bogus", raw].concat()
+        );
+        assert_eq!(e.buffer().text(), "alpha\nnext\nlast");
+    }
+}
+
+#[test]
 fn raw_normal_input_decodes_native_characters_for_insert_and_replace() {
     for (input, expected) in [
         (b"\xff".as_slice(), b"\xc3\xbf".as_slice()),
