@@ -2,7 +2,7 @@
 
 ## 現在
 
-未知ExのE492へ元byteと表示を分けたMessageLineを接続した（実装基点bacf08d）。直接実行/Normal内実行の新2testは旧版で原byteのUTF8代理文字化を再現し、修正後に成功。標準10commandは2328Rust/failed0/ignored0。新14byte診断/実PTY3と旧Normal14/plus14/plus実PTY8/set error63の6群116比較が固定Big Nativeと一致、source1138/runtime6/helper1の前後監査差異0。監督643475/標準628280は全0で終了・OS消滅を確認。raw plus早期拒否は維持し、検索patternのByteText/非scalar ASTと検索番地の接続が次の境界。1dd9d7f旧全CIは同じ478994/478995で継続中でRootの受入にはしない。全goal active/PARTIAL・残62。
+原byte patternのNative32条件を採取・固定し、再採取一致と期待値1か所の破損を拒否する対照を確認した（基点cf6b47b）。FF/UTF8ÿの結合文字差、引用の二重消費、C0 AAの未引用/引用差、D800/110000のexact/範囲/否定集合を記録。標準10commandは2328Rust/failed0/ignored0で成功。既存driverのpattern_bytes入力はexit101、ライブラリcompile_textはE0599を実測し、Rootの新pattern対応は未実装と明記。計画と事前点検をdocs/native-pattern-plan.mdへ置いた。次はこの32条件を同じ期待値で通すByteTextライブラリ入口・AST・NFA predicateの実装。raw plus guard/M3親/M4-M5/最新全CI/性能は未達、全goal active/PARTIAL・残62。
 
 91f1729固定sourceの同じfuzz監督382931が両target成功・終了0となり、監督/実Ex466826のOS消滅を確認した。regex1801秒/6902799回/peak670MiB、Ex1801秒/16916406回/peak531MiB、両artifact0・lock不変。source1150/runtime2/helper不変、初期corpus42531/25735の欠落/変更0を全hashで確認。増分857/2425fileをRootへ非破壊追加し、最終43388/28160。実build flagsのASan/debug assertionsと実ELFのASan/coverageを確認した。新しい1dd9d7fの全CIは同じ監督478994/child478995で端末比較へ進行中で、成功未達。後続実行codeやRoot最新全体のfuzz受入へ読み替えず、全goal active/PARTIAL・残62を維持する。
 
@@ -8559,3 +8559,13 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - 検索番地の次の境界をNative4件で実測した。FF/C3BFは同じ2行目、D800は3行目、110000は4行目へ移り、検索registerには各入力の元byteが残る。Rootはsearch_address/Regex::compileがstr、Expr::LiteralとClassItemがcharのため、そのままでは非scalarを表せない。元byte付きpatternと文字値/元の構文境界を保つAST接続が必要で、単純なStringへの復号や代理文字検索では代用しない。raw plus guardはまだ外さない。
 - 新2比較scriptを元CIへ接続し、元Native/timeout/assertを減らさず保存した。Git config/hooksは既存14file不変、人待ち/既知差異/完了印は追加しない。
 - 全source/実6runtime/先行redと成功ログ・Native検索4観測をtarget/verification/ex-error-bytes-evidence-bacf08d.tar.gz（98157219byte、SHA256 8b0249dd324183a48c723cd7e4dea835836232e4f44be89a07fe0d8f524efe29）へ保存し、同cache複製のhashとarchive内runtime6の元manifest一致も確認した。旧1dd9d7f全CIのsource1154/runtime39/helper5を同じjob実行中に再監査し差異0。
+
+
+### Native patternの文字値・元幅・引用を分離する受入データ
+
+- 原byte patternのNative32条件を採取・固定し、再採取一致と期待値1か所の破損を拒否する対照を確認した（基点cf6b47b）。FF/UTF8ÿの結合文字差、引用の二重消費、C0 AAの未引用/引用差、D800/110000のexact/範囲/否定集合を記録。標準10commandは2328Rust/failed0/ignored0で成功。既存driverのpattern_bytes入力はexit101、ライブラリcompile_textはE0599を実測し、Rootの新pattern対応は未実装と明記。計画と事前点検をdocs/native-pattern-plan.mdへ置いた。次はこの32条件を同じ期待値で通すByteTextライブラリ入口・AST・NFA predicateの実装。raw plus guard/M3親/M4-M5/最新全CI/性能は未達、全goal active/PARTIAL・残62。
+- FFを普通のÿへ変換する案は、ÿ＋結合文字に前者だけが0..4で一致するNative対照に反する。C0 AAを通常の*へ変換する案も、同じ**本文で未引用が不一致・引用が0..1で一致する対照に反する。上流8.2.3995のregexp.c/regexp_nfa.c/mbyte.cを取得し、既存cacheとのSHA一致を確認。peekchr/skipchrとnfa_do_multibyteの元位置・UTF8列長・canonical幅とcomposing分岐を計画へ反映した。
+- Nativeの32条件はcrates/rv-regex/tests/fixtures/native_pattern_lexing.rsに置き、scripts/collect-native-patterns.pyの通常実行で同じNative結果から完全照合する。--recordは既存fixtureを上書きしない。全例で範囲を元textの内側へ制限し、Nativeのcapture byteも同じsliceと照合した。固定Nativeの既定backendで採取した。これはNative側のfixtureで、Rust matcherの成功件数へ加算しない。
+- 独立した最終検証でNative32と破損対照exit1、元source/runtime/helper前後差異0を確認。Rust fixtureは期待型でrustc metadata生成を通した。製品Rustの変更はなく、次の実装ではcompile_textからdriverのpattern_bytesまで繋ぎ、32条件を削らずred→greenへ進める。元の置換UB10やcorpus/fuzz/通過条件は維持する。
+- 計画の依存/byte位置/字句状態/一致と失敗/Load継続を図示して点検した。Native patternと通常Unicode本文の交差でfancy単体に誤受理させないこと、non-scalarを2bitだけで表さずexact/rangeを持つこと、検索履歴の元byteと番地のsliceを保つことを明記。実装・性能・最新fuzzは未検証のまま残す。
+- Native32採取/再検証・破損対照・Root API未実装red・標準2328/全source/参照/使用artifact4をtarget/verification/native-pattern-corpus-cf6b47b.tar.gz（30070336byte、SHA256 9c5849b558c5698edbf11c95f460be109805498713d04e1af736e876749336ea）へ保存し、同cache複製のhashとarchive内4artifactの元manifest一致も確認した。Native最終検証はsource1140/runtime4/helper1の差異0・監督673819終了、標準監督664775も全0で終了。

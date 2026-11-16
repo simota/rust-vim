@@ -2269,3 +2269,8 @@ filenameの:p等でI/O待機する場合は、既存のByteText継続を利用�
 変数の追加テストで、%/#レジスタの生成時点にもto_string_lossyによるU+FFFD化があると確認した。ファイル名を文字列の表示値へ変換せず、OsStrのbyteからRegister.textを作る。番号付きbuffer名も同じbyte保持を使う。残るto_string_lossyはbuffer名のstr照合であり、この変更でrawの名前照合API全体を受入済みとはしない。
 
 raw file option、editの+command、filename修飾子の検索/置換構文は別の未完了項目として拒否する。+commandはeditの構文なので、generic filename処理でwrite等の+開始ファイル名まで拒否しない。固定Nativeのwrite! +rawFF実保存と、その先行redを残す。見直す条件はこれらの未対応構文や新しい入力由来を接続するとき。
+
+
+### 原byte patternはcanonical Stringへの変換で代用しない
+
+Native32条件で、同じ文字値でも元幅と引用によりcomposing atomと消費範囲が変わることを確認した（cf6b47b基点）。ByteTextの元位置/列幅とNative文字値を別に持ち、既存NFAの値predicateへ接続する計画を採る。FF/UTF8ÿの結合文字差とC0 AAの未引用/引用差を保つ実装が必要で、型だけの追加やPUA/U+FFFDへの置換では受入としない。上流の固定参照と元32条件がこの区別を支持しなくなった場合に見直す。実装受入はまだ未達。

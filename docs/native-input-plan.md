@@ -29,3 +29,5 @@ Coreの文字値と既存ByteText変換の共通化は31a1942で受入済み。�
 E492の直接/Normal内エラーはbacf08d基点の次の修正でMessageLineへ接続した。元byteの代理文字化を新2Rust testでred→green、Native14と実PTY3で全field一致、旧4群99比較と全2328Rust/標準10commandも成功。一般の原byte診断やraw plus全体の完了とはしない。
 
 検索番地のNative4件ではFF/C3BFが2行目、D800が3行目、110000が4行目へ移り、検索registerは各入力の元byteを保持した。次はsearch_addressとRegex::compileのstr入口、Expr::Literal/ClassItemのcharという境界を接続する。検索本文側がNative文字値を読めることだけでは、patternの非scalarと元byte履歴を表現したことにならない。
+
+検索patternのNative32条件と、元byte位置/文字値/列幅を分ける接続方針を[native-pattern-plan.md](native-pattern-plan.md)へ置いた。これはNative側のgoldenと設計であり、Rustの新入口・検索番地・raw plusの実装完了ではない。
