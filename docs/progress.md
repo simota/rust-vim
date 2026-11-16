@@ -2,6 +2,10 @@
 
 ## 現在
 
+91f1729固定sourceの同じfuzz監督382931が両target成功・終了0となり、監督/実Ex466826のOS消滅を確認した。regex1801秒/6902799回/peak670MiB、Ex1801秒/16916406回/peak531MiB、両artifact0・lock不変。source1150/runtime2/helper不変、初期corpus42531/25735の欠落/変更0を全hashで確認。増分857/2425fileをRootへ非破壊追加し、最終43388/28160。実build flagsのASan/debug assertionsと実ELFのASan/coverageを確認した。新しい1dd9d7fの全CIは同じ監督478994/child478995で端末比較へ進行中で、成功未達。後続実行codeやRoot最新全体のfuzz受入へ読み替えず、全goal active/PARTIAL・残62を維持する。
+
+commit1dd9d7fをremote/hookなしの独立checkoutへ固定し、元scripts/ci.sh全体を新監督478994/child478995で実行中。旧jobはexit1/OS消滅を確認してから新規実行した。source1154のbyte/属性一致、同一Native ELFのSHA/mode/--versionを検証。Rustテスト終了時に元cargo監督が39実行物を凍結し、その後の観測でsource1154/runtime39の差異0を確認した。全CI成功は未達で、このjobをRootの以後の変更へ読み替えない。91f1729の同じEx fuzz監督382931/実466826も稼働中で、再起動していない。全goal active/PARTIAL・残62を維持する。
+
 文字コード名比較の正常file報告をNativeから採取するよう修正した（基点b667cff）。現行版で元757全失敗を先に再現し、fenc757/空本文757一致・Native error0を確認。元のsilent batch観測も保持し、追加した通常modeのPTY観測へinput/fenc/error/textの一致を要求したうえで、Rootのmessageを実Native報告へ厳密比較する。名前/casesのASTと751+6件・元120秒/各Root10秒・元file/target保護は不変。修正後757全一致・PTY終了0/端末復元と実行物/参照前後hash不変。標準監督472512の10commandは全0、2319Rust/failed0/ignored0。製品Rustには変更せず、最新の独立checkout全CIはこれから同じ元scripts/ci.shを実行する。M3親/M4-M5/性能/残62・全goal active/PARTIALは維持する。証跡/tmp/rust-vim-encoding-report-b667cff。
 
 :edit +commandのload後実行を実装・固定比較で受入（基点91f1729、原byte語は未対応）。plus本体と外側barを別の所有入力actionへ分け、normal/global/別I/Oの終了後に外側へ戻す。番号/検索/任意の既存Ex、内部error後の外側実行、load失敗/重複/割込/確認/Quitを新Ex9testで検証。実装途中の153比較は成功したが、実PTYでnormalのfile報告消去とerrorのEnter待ち欠落を検出して修正した。最終標準監督445900は全10command0・2319Rust/failed0/ignored0で終了。最終監督466647で8群161比較が全成功し、source1132/runtime7/helper1の前後監査差異0・OS消滅を確認した。plus原byte語、全M3・M4-M5/性能/最新全CI・残62は未達。旧30d7062全CIはexit1で終了し、encoding名757件が全て正常file情報[New]をerrorと同視する条件で失敗した。全fenc757/空本文757は一致・Native error0。修正版候補を独立した旧固定実行物で元757条件全成功、Rootへの恒久反映は未実施。91f1729固定fuzzはregex1801秒/6902799回/peak670MiB/exit0/artifact0・lock不変、同じ監督382931のEx実PID466826が稼働中で未受入。全goal active/PARTIAL。
@@ -8510,3 +8514,19 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - 文字コード名比較の正常file報告をNativeから採取するよう修正した（基点b667cff）。現行版で元757全失敗を先に再現し、fenc757/空本文757一致・Native error0を確認。元のsilent batch観測も保持し、追加した通常modeのPTY観測へinput/fenc/error/textの一致を要求したうえで、Rootのmessageを実Native報告へ厳密比較する。名前/casesのASTと751+6件・元120秒/各Root10秒・元file/target保護は不変。修正後757全一致・PTY終了0/端末復元と実行物/参照前後hash不変。標準監督472512の10commandは全0、2319Rust/failed0/ignored0。製品Rustには変更せず、最新の独立checkout全CIはこれから同じ元scripts/ci.shを実行する。M3親/M4-M5/性能/残62・全goal active/PARTIALは維持する。証跡/tmp/rust-vim-encoding-report-b667cff。
 - 同じ空message期待をscriptsへ検索し、該当する元条件はこの1fileのみだった。製品や既存fileの破損ではなく、Nativeのsilent Ex-modeとRootの通常editを混在させた比較条件の問題である。元silent batchを消さず、通常PTYの追加報告だけを比較へ足した。候補の前turn実走も旧30d7062の固定source1144/runtime39不変で757成功したが、今回の受入は現行b667cff由来の実行物で先行red→greenを取り直した。
 - parser前提91f1729の隔離fuzzは同じ監督382931/Ex466826を追跡しており、再起動していない。Rootの純粋Rust parser/target/lockは今回変更しない。全CIの結果、最新実行code全体の受入やM3親の完了へ読み替えない。
+
+
+### 修正済み文字コード比較を含む独立全CIとraw plusの次の境界
+
+- commit1dd9d7fをremote/hookなしの独立checkoutへ固定し、元scripts/ci.sh全体を新監督478994/child478995で実行中。旧jobはexit1/OS消滅を確認してから新規実行した。source1154のbyte/属性一致、同一Native ELFのSHA/mode/--versionを検証。Rustテスト終了時に元cargo監督が39実行物を凍結し、その後の観測でsource1154/runtime39の差異0を確認した。全CI成功は未達で、このjobをRootの以後の変更へ読み替えない。91f1729の同じEx fuzz監督382931/実466826も稼働中で、再起動していない。全goal active/PARTIAL・残62を維持する。
+- 1dd9d7fの文字コード比較の先行red757/green757・名前/casesのAST同一性・正常Native PTY報告と元batch全field一致・全gate2319/failed0/ignored0と全source/Nativeをtarget/verification/encoding-report-evidence-b667cff.tar.gz（9835651byte、SHA256 eee4b3498b4da7fcc3ed605814fda5e733e57b472e85c95268489b84a7d4a1b2）へ保存し、/tmp/rust-vim-evidence-cacheへ複製した。Git config/hooks14fileは既存baseline不変。
+- b667cffのplus実行受入の全source/新旧失敗/最終2319Rust/161比較/固定Native/監査はtarget/verification/edit-plus-command-evidence-91f1729.tar.gz（11775509byte、SHA256 b73af2dc5e1a9e5b95bd305960ea0c391dbb4c1570d21150f57397dd4fd6381c）と同cacheに保存済み。
+- 待機中、raw plusの未完了をNative12条件と現行実本体driverの実保存で切り分けた。FF/Unicodeÿ/overlong slash/surrogate/Unicode上限超過/5byteの6領域について、setは元byteを保持し、normalの挿入はVgetcでFFをC3BF・overlongをslashへ復号し、非scalarや上限超過のNative UTF8は保持する。UTF8の2対照だけがRootと一致し、rawの10条件はload前の拒否によって不一致。元target全12fileは不変、driver前後SHAも同一。追加のNative置換r 6条件も同じ領域を受理し、挿入専用の迂回では足りないことを確認した。
+- 原byte付きbodyを渡すには、execute_normal_textのstrとKey::Char(char)だけでなく、Command::Replace.replacementのcharという境界も扱う必要がある。raw拒否を外すだけ、非scalarをU+FFFDへ置き換えるだけの修正は採らない。元観測/入力/保存byteは/tmp/rust-vim-raw-plus-1dd9d7fへ保存した。まだ実装/恒久testへは反映せず、M3 parent/既知差異/人待ちの分類を変更していない。
+
+
+### 91f1729の両parserファジングを受入
+
+- 91f1729固定sourceの同じfuzz監督382931が両target成功・終了0となり、監督/実Ex466826のOS消滅を確認した。regex1801秒/6902799回/peak670MiB、Ex1801秒/16916406回/peak531MiB、両artifact0・lock不変。source1150/runtime2/helper不変、初期corpus42531/25735の欠落/変更0を全hashで確認。増分857/2425fileをRootへ非破壊追加し、最終43388/28160。実build flagsのASan/debug assertionsと実ELFのASan/coverageを確認した。新しい1dd9d7fの全CIは同じ監督478994/child478995で端末比較へ進行中で、成功未達。後続実行codeやRoot最新全体のfuzz受入へ読み替えず、全goal active/PARTIAL・残62を維持する。
+- 元scripts/fuzz.pyのtarget/seed/assert・各1800秒以上/16KiB/入力10秒/RSS1024MiBを保持して逐次実行し、両方実時間1801秒を得た。nightlyの中間fingerprintの配置を旧.fingerprintと誤認した後処理は失敗記録として残し、既存の実build/package/hash/fingerprintからflagを取得した。再build/再fuzz/参照変更はせず、監督が保持した実ELFと同一hashを再確認してsymbolも検証した。
+- 全追跡source・両ASan実行物・最終71548入力・全result/log・初期corpus/hash/flag/ELF監査をtarget/verification/parser-fuzz-91f1729.tar.gz（39290454byte、SHA256 40d5dd04eb8c47acee56c1e6be189c32e7fe78238fc646e323852ca96e5f0150）へ保存し、/tmp/rust-vim-evidence-cacheにも複製した。9f11802以前の成功とsource/corpusは履歴として保持し、夜間remoteは既存の人待ちのまま、新しい人待ちは作らない。
