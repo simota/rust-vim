@@ -37,6 +37,15 @@ pub struct OptionDef {
 pub static OPTION_DEFS: LazyLock<Vec<OptionDef>> = LazyLock::new(|| {
     vec![
         OptionDef {
+            name: "fileencodings",
+            short: Some("fencs"),
+            scope: OptionScope::Global,
+            expands_environment: false,
+            minimum: None,
+            below_minimum: BelowMinimum::Clamp,
+            default: OptionValue::Str("utf-8,cp932,euc-jp,latin1".into()),
+        },
+        OptionDef {
             name: "fileencoding",
             short: Some("fenc"),
             scope: OptionScope::Buffer,

@@ -2,7 +2,7 @@
 
 ## 現在
 
-fenc/ffはe94b6ab、read完了採取は4f5abd5へcommit済み。4f5abd5固定全CIはRust全2432通過後、test-pty-waitが新2helperのpredicate/pump arityと終了確認の契約不一致13errorでexit1。source1296/runtime40/4helper不変・全保存、全PID消滅を確認した。Rootで同じ13errorを再現後、新2helperを既存zero-argument predicate/pump(.02)/終了競合の再確認へ合わせた。元wait test全5・必須3command/2432Rust・元Main4＋診断4が全成功し、source1262/runtime3/helper差異0・/tmp/rust-vim-pty-wait-4f5abd5/verify1-preservedへ全保存済み。この修正をcommit後、最新独立checkoutの全CIを初回開始する。次のfencs/ffsは独立source /tmp/rust-vim-file-lists-4f5abd5へ準備し、追加Native44で候補空要素/BOM/list操作/ffs scopeを採取したが製品未実装。M3親/M4-M5/UB10/残62/最新全CI・性能は未達、goal active/PARTIAL。
+fileencodingsの検証済み実装をRootで受入（基点7fe7e7d、commit記録は/tmp/rust-vim-file-lists-4f5abd5-audit/commit1.json）。Root標準10command/2446Rust・新1550/Main5と旧設定/保存7群、計3308条件/対が全成功。source1268/runtime41/helper2不変・全保存・監督3165760消滅を確認した。追加で見つけた自動UTF16/UCS4 BOM-only/dropのeol差もfile/shell回帰と実Mainで修正・検証済み。次はfileformats（Native990+48+54採取済み、製品未実装）。7fe7e7d固定の元全CIは最新HEADの受入へ読み替えない。M3親/M4-M5/残62/最新全CI・性能は未達、goal active/PARTIAL。
 
 
 
@@ -9467,3 +9467,56 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - Rootの同一HEAD helperで元test-pty-waitの13errorをred1.logへ再現。新pty-file-option-settingsはpump()がmockのpump(duration)と合わず終了検査も無い。新pty-shell-conversion-diagnosticsはpredicate(current)と先行pump()が既存のzero-argument predicate契約と異なっていた。元の検査・全wait探索・時間制限を変更せず、両helperをreadyなら即戻り、終了を見たらpredicateを再確認し、未達なら失敗、liveならpump(.02)という既存形に揃えた。pumpのdefault .02と実待機10秒を維持し、shell画面はpredicate closureで参照して確定後に同じrawから採取する。
 - /tmp/rust-vim-pty-wait-4f5abd5/verify1は元wait全5、fmt/clippy/workspace全features testの必須3command/2432Rust/failed0/ignored0、file option Main4とshell診断Main4の計6command全0。元の保存byte/ACK/終了/端末復元/assertを保ち、source1262/runtime3/helperのhash/属性差異0、verify1-preservedへ全保存・監督OS消滅を確認。この2helperの修正をcommitしてから全CIを新固定commitで実行する。
 - 次のfile list用source1296fileを/tmp/rust-vim-file-lists-4f5abd5へ複写し、非docs全fileはRoot HEADとbyte/属性一致を確認した。CI実行中のcloneと別sourceで、まだRustはbuildしていない。Native追加44をnative-lists2-preservedへ保存。fencsの空要素は後続候補へ進まずfenc空を選び、ucs-bomはBOMが無ければ次候補、fencsの+=/^=は重複を許すがffsは重複を増やさない。ffsは重複代入/末尾commaを許し、空の中間要素を拒否する。ffsが空のedit/enewはglobal ff、空ffsのreadは現local ffを使い、単独mac/dosのenew/read++editにも値が反映される。現setterの次にこの所有を設計する。
+
+
+### fileencodings候補選択の隔離実装と先行比較
+
+- ユーザーの完成見通しへの回答時点では304項目中242完了/62未完了。M3残11、M4全21、M5全19、横断2/CI等4/最終5を維持した。前turnは状況確認で、今回から具体実装を再開。最新全CIは同じ2972147/shell2972161/freeze2972177を実OSで確認し、source1296/runtime40固定でNative比較が進行中。Root Git config/hooks14も起動前baselineと差異0を再確認した。全CI成功とはしない。
+- 独立sourceで新file_encoding_candidatesの6testを実行し、候補順/全候補失敗/空候補/BOMの4失敗・既存経路と同結果2成功をcandidates-red1へ保存。予測5失敗はmissとして記録。既存None/明示/binary経路は保ち、カスタム列だけ既存decode_utf8/forced/named/unicodeを使うmoduleへ接続した。同6testが全成功へ変化。失敗候補ごとに元入力を使い、利用不可codecをskip、Internal/全失敗のbad policy、ucs-bomによるcodec検出を扱う。
+- Native read-bom4の8条件で、BOMを保持する通常readでも自動ucs-bom候補は入力BOMを除去する一方、通常utf8候補は保持することを採取した。reset5では&/&vi/&vimが同compiled defaultであり、&vi空という未検証推測を棄却。Root resetは設計上のdefault4を既存処理で使う。
+- related-tests1はrv-engine/rv-ex/rust-vimの286group・1938test成功/failed0/ignored0、ex-driver生成もexit0。恒久scripts/differential-file-encoding-lists.pyは16候補列×12入力×6producerに元96bad policyと3list操作を加え全1251。比較監督3039500/child3039540を開始し、source/runtime/helperを開始時固定した。本文codepoint/ff/fenc/eol/BOM/fencs/modified/全command error、両入力file不変を比較する。終了・保存・不一致診断前に受入しない。Root製品未反映、fileformatsと全M3/62項目・全goalは未達。
+
+
+### fileencodingsのproducer漏れと空候補列の所有を切り分け
+
+- compare1は全1251条件を採取して99不一致、source1267/runtime2/helper1差異0・compare1-preservedへ全保存。direct filter87は本文、空fencsのread++edit12は採用fencだけが不一致だった。Exのrange付き!とNormal filterはconfigured wrapperを経由せず、shell.rs共通RunFilterが候補なしを作っていた。新direct request testでNone/Someの先行失敗を確認して共通生成へ接続し、同3Engine testは成功。元1251のcompare2は予測どおり12不一致に減り、87本文差を解消した。compare2もsource/runtime/helper差異0・全保存済み。
+- 空列のNative read-empty6全192とempty-scope7全48、reload8全3を採取した。fencs空文字列では現fencを最初の候補にするが、別file editはglobal fenc、read/filterと同file reloadはlocal fencを試す。不正byteでその候補が失敗すればInternalへ戻る。comma内の空候補はInternalを直接選ぶため空文字列と同一ではない。新Engine scope testが先行失敗し、候補snapshot生成へ所有bufferを渡す修正後は全4Engine testとRoot6testが成功した。
+- 元1251条件は同じ順序・入力/assertを保ち、Native192+48+3+元BOM8を末尾追加して恒久1502条件とした。compare3監督3050433/child3050472で実行中。新実装の最終gate/Root反映/commitは未実施で、M3親/残62/全goalは未達。全CIは同じ7fe7e7d固定で監督2972147/shell2972161/freeze2972177を継続し、readonly比較へ進んでいる。
+
+
+### fileencodingsの全1502一致と標準gate
+
+- compare3は1502中1差だけ（./body reload）でsource/runtime/helper差異0・全保存。既存find_named_bufferがbody/./bodyを別扱いし、local Cp932でなくglobal Latin1を選んだ。新Engine testでその実差を確認し、CurDirを除くPath components比較を共通lookupへ適用した。ParentDirやsymlinkの解決/Engine内FS I/Oは加えていない。最初のiterator返却closureはlifetime compile errorとなりtest前に停止、predicateだけのclosureへ直したgreen2で新要求5/既存filename7が全成功。
+- compare4は全1502一致、source1267/runtime2/helper1の差異0・compare4-preservedへ保存完了。新PTY4とCI登録を追加したgates1はfmt成功後、候補Vecの24byte追加がEffect最大variant425byteと次224byteの差201を生みclippyで停止。候補は固定長の所有Box slice（16byte）へ変更し、警告抑制は加えていない。gates1 source1268は開始manifestと一致する全fileを保存し、変更済み3fileは先に保存したcompare4から同一hash/属性で復元してarchiveへ格納した（再構成を明記）。
+- gates2監督3061652はfmt/clippy/all-features test --no-run/成果物syncを通過し、全workspace test実行中。全10commandはまだ未達。新PTY waitを含む元5testは成功。Native fallback-save9は不正byteのInternal fallbackを普通に保存するとreadonly E45で元fileを保つと確認。Rootも既存のroundtrip安全保護があり、新PTYのこの条件は通常拒否/強制保存の手順へ直す必要がある（現4条件draftは未実行）。入力/assertを減らさず、元byte保護を追加する。
+- 次のfileformats用Native-formats1の990条件は採取・入力保護/runtime/helper不変確認・全保存済み。Root実装/比較はまだ0。空listの既定とread所有、unix/dos/macの候補制限、Mac判定の先頭LF前後の違いを追加Nativeで確定してから実装する。fileencodingsは先に独立受入する。M3親/62/全goalは未達。
+
+
+### 標準2444通過とMain保存保護の観測修正
+
+- gates2の標準10commandは全0、2444Rust/failed0/ignored0、source1268差異0。全source/実command/log/statusをgates2-preservedへ保存した。変更後の新PTY共通waitを含む元5testも成功。Root製品はまだ未反映。
+- 新Main4の不正byte条件は、Native-only fallback-save9でreadonly E45/元byte保持を確認したため、通常保存拒否→明示wq!の二段階へした。runtime1は新1502とMainのLatin1/CP932/UTF16の3対・Native fallback成功後、Rootの警告readinessで停止。TUIがspaceをcursor移動で出すためANSI除去では文字列中の空白を失っていた。既存command-screen --fullのgrid観測へ合わせたruntime2ではread-warningを取れたが、同じ警告へ戻るnormal:wqは画面差分を出さず新raw待ちが停止した。各失敗はsource/runtime/helper差異0・全保存し、元4case/元byte保護/保存期待/期限を保持した。
+- runtime3は非破壊の:set fenc?の可視照会を挟み、同じ警告の前に別画面を確定することでnormal拒否の新出力を観測する。新Main4は全成功し、両側のnormal拒否/元file保持を確認後、強制保存A?B LFの実byte/exit0/termiosが一致した。新1502、元設定442/Main4/名757/raw284/read-edit1280も全成功し、同じ固定runtime41で元file388を比較中。Source/runtime/helperを保存終了まで変更しない。
+- 次のfileformatsはNative990に加え48を採取・全保存した。先頭LF前のCR数だけでMacが確定するという仮説を反証し、最初のCRの位置とchunk内CR/LF数を分ける追加観測が必要と判明。ffsの製品実装/Root比較は0のまま。M3親/残62/全goalは未達。7fe7e7dの元全CIも同じ2972147/shell2972161/freeze2972177がNative readonly Ex linesまで継続している。
+
+
+### fileencodings隔離受入とRoot暫定反映
+
+- runtime3監督3101238は新Main4/新1502/元設定442/Main4/名757/raw284/read-edit1280/file388/force16/Main11の全10群がexit0。計4688条件/対、source1268/runtime41/helper3の各群後・最終監査差異0、runtime3-preservedへ全source/実行物/helper/結果/元gatesを保存し、preserved.json terminal0と監督OS消滅を確認した。失敗runtime1/2は観測不具合としてそのまま全保存し、成功へ読み替えない。
+- Root HEAD/dirty docsだけ・Git config/hooks14のbaselineを確認後、root-transfer1で15pathを暫定反映した。元Rootの各変更fileを退避し、非docs全1268fileが隔離受入sourceとbyte/属性一致した。Root標準root-gates1監督3119130を初回開始し、fmt/clippyが成功してall-features test --no-runへ進んでいる。Rootの新1502/Main4と旧設定/保存6群、保存完了まで製品sourceを固定する。Root全CI成功や新commit受入とはしない。
+- docs/design/decisionsへ候補列の所有、空リストと空要素、BOM、producerとbuffer識別を記録した。設計で明示されたfileencodingsの既定4候補とstock Nativeのcompiled defaultの違いをknown-differencesへ記録し、未実装を既知差異へ移してはいない。checklistはRoot受入後に検証済み子項目だけを更新する。
+
+
+### Root標準通過後のBOM-only自動判定を追加診断
+
+- root-gates1の標準10/2444Rustは全成功・source1268差異0。root-runtime1の新1502/Main4と元設定442/Main4/force16/Main11の6群も全成功、source1268/runtime41/helper2差異0・root-runtime1-preservedへ全source/実行物/helper/gatesを保存し、監督OS消滅を確認した。
+- 受入前に追加したempty-bom12の14条件では自動UTF16/UCS4 BOM-onlyの8条件でNative eol1/Root eol0を発見し、全結果・固定Native/Root driver/helperを保存した。既存条件はBOM-onlyをUTF8 len3だけで補正していた。Native-empty-drop13の6条件ではBOMの有無によらず不正byte dropで0行になる読込もeol1と確認した。これは既知差異に移さず修正する。
+- 新file1/shell1の回帰はそれぞれ7入力を持ち、どちらもFF FEのendoflineで実際に先行失敗。file regular/recoveryとtempfileのmetadata採用の3箇所で、既存Decoded.empty_bufferが真ならeol既定を保つ処理へ揃えた。pure decode APIと既定候補loopは変更しない。修正後はfile7/shell2の全9testが成功した。元1502は保持し、BOM/drop/partialの48条件を末尾へ追加して1550へ拡張した。
+- root-gates2監督3153586の標準10を初回実行中。fmt/clippy/no-runは成功し成果物syncへ進行。後続root-runtime2は新Main4/1550/旧設定442/Main4/read-edit1280/force16/Main11の7群を同じ固定Root実行物で照合する。変更後の最終受入/commitは未実施で、M3親/62/全goalは未達。元全CIは同じ7fe7e7dの2972147/shell2972161/freeze2972177を継続中。
+
+
+### fileencodingsのRoot最終受入
+
+- root-gates2は標準10command全0、2446Rust/failed0/ignored0、source1268差異0。全source/log/status/helperはroot-gates2-preservedへ保存した。その保存後、Pythonのcase列だけにUTF16 BOM-onlyからéを追記してBOM+é+LFを保存するMain第5条件を追加。Rust source/実行物は不変で、共通waitの元5testを再確認した。Rust全検証をPython case追加で重複実行せず、最終sourceの新Main5を実際に照合した。
+- root-runtime2監督3165760は新Main5/1550/旧設定442/Main4/read-edit1280/force16/Main11の全7群exit0、計3308条件/対が一致。source1268/runtime41/helper2の各群後・最終byte/属性差異0、root-runtime2-preservedへ全source/実行物/helper/結果/log/標準gateを保存し、preserved.json terminal0と監督OS消滅を確認した。最終再読込監査も差異0、Git config/hooks14不変。前段のroot-runtime1は旧1502/Main4等の成功、empty-bom12は追加8不一致として区別して保持する。
+- 今回の製品17pathは、Registry/list演算、所有候補snapshot、共通file/filter producer、既存変換器へ接続するcustom選択、同fileのCurDir識別、空変換のLoaded/tempfile eolを実装した。新規6fileを含む。既定Noneの元復号loop、binary/明示encoding優先、通常保存の表現不可保護とroundtrip警告は維持した。検証済みfencs子項目だけを追加し、M3親/ffs/M4-M5/残62を維持する。commit記録は/tmp/rust-vim-file-lists-4f5abd5-audit/commit1.jsonへ保存する。

@@ -449,7 +449,7 @@ fn decode_filter_output(
         let mut decoded = crate::fileio::decode_configured(&output.output, read_options);
         no_eol = !decoded.empty_buffer && !decoded.options.endofline;
         if adopt_options {
-            if output.output.is_empty() || (decoded.options.bom && output.output.len() == 3) {
+            if decoded.empty_buffer {
                 decoded.options.endofline = true;
             }
             file_options = Some(decoded.options);

@@ -418,12 +418,19 @@ fn execute_set_words(
             unreachable!("handled option types")
         };
         let suffix_bytes = word_bytes.slice(split..word_bytes.len()).to_bytes();
-        let mut value = if matches!(def.name, "suffixes" | "wildignore" | "isfname" | "isident")
-            && ["+=", "^=", "-="]
-                .iter()
-                .any(|operator| suffix.starts_with(operator))
+        let mut value = if matches!(
+            def.name,
+            "suffixes" | "wildignore" | "isfname" | "isident" | "fileencodings"
+        ) && ["+=", "^=", "-="]
+            .iter()
+            .any(|operator| suffix.starts_with(operator))
         {
-            string_list::modify(old.as_bytes(), &suffix_bytes[2..], suffix_bytes[0])
+            string_list::modify(
+                old.as_bytes(),
+                &suffix_bytes[2..],
+                suffix_bytes[0],
+                def.name != "fileencodings",
+            )
         } else {
             match suffix {
                 _ if suffix.starts_with('=') || suffix.starts_with(':') => {

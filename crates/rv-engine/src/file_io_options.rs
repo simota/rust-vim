@@ -12,6 +12,7 @@ pub struct FileIoOptions {
     pub default_binary: bool,
     pub keep_bom: bool,
     pub encoding: Option<Encoding>,
+    pub encodings: Option<Box<[Encoding]>>,
     pub missing_encoding: Option<Encoding>,
     pub format: Option<FileFormat>,
     pub bad_char: Option<BadCharBehavior>,
@@ -23,6 +24,55 @@ impl FileIoOptions {
     }
 }
 impl Editor {
+    pub(super) fn configure_file_encodings(
+        &self,
+        options: &mut FileIoOptions,
+        buffer: Option<crate::BufferId>,
+    ) {
+        use std::os::unix::ffi::OsStrExt;
+        if options.encodings.is_some() {
+            return;
+        }
+        let Some(crate::OptionValue::Str(value)) = self.global_option("fileencodings") else {
+            unreachable!("fileencodings type")
+        };
+        let default = &crate::option_definition("fileencodings")
+            .expect("fileencodings definition")
+            .default;
+        if self.global_option("fileencodings") == Some(default) {
+            return;
+        }
+        if value.is_empty() {
+            let fallback = buffer
+                .map(|buffer| &self.buffer_options[&buffer]["fileencoding"])
+                .unwrap_or_else(|| self.global_option("fileencoding").expect("fileencoding"));
+            let crate::OptionValue::Str(name) = fallback else {
+                unreachable!("fileencoding type")
+            };
+            options.encodings = Some(
+                vec![Encoding::from_name(&rv_core::ByteText::from_bytes(
+                    name.as_bytes(),
+                ))]
+                .into_boxed_slice(),
+            );
+            return;
+        }
+        let encodings: Vec<_> = value
+            .as_bytes()
+            .split(|&byte| byte == b',')
+            .map(|name| Encoding::from_name(&rv_core::ByteText::from_bytes(name)))
+            .collect();
+        if encodings.as_slice()
+            != [
+                Encoding::Utf8,
+                Encoding::Cp932,
+                Encoding::EucJp,
+                Encoding::Latin1,
+            ]
+        {
+            options.encodings = Some(encodings.into_boxed_slice());
+        }
+    }
     pub fn readonly(&self) -> bool {
         matches!(
             self.option("readonly"),
@@ -129,8 +179,12 @@ impl Editor {
         lines: std::ops::Range<usize>,
         mode: ShellIoMode,
         diagnostic: Option<String>,
-        overrides: FileIoOptions,
+        mut overrides: FileIoOptions,
     ) -> Result<Vec<Effect>, String> {
+        self.configure_file_encodings(
+            &mut overrides,
+            Some(self.windows[self.active_window].buffer),
+        );
         let mut effects = self.execute_shell_io_os(command, lines, mode, diagnostic)?;
         for effect in &mut effects {
             let effect = match effect {

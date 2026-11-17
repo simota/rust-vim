@@ -1,4 +1,4 @@
-pub(super) fn modify(old: &[u8], new: &[u8], operator: u8) -> Vec<u8> {
+pub(super) fn modify(old: &[u8], new: &[u8], operator: u8, unique: bool) -> Vec<u8> {
     let found = find_item(old, new);
     if operator == b'-' {
         let mut value = old.to_vec();
@@ -16,7 +16,7 @@ pub(super) fn modify(old: &[u8], new: &[u8], operator: u8) -> Vec<u8> {
         }
         return value;
     }
-    if found.is_some() {
+    if unique && found.is_some() {
         return old.to_vec();
     }
     let comma = !old.is_empty() && !new.is_empty();

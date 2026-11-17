@@ -456,6 +456,19 @@ impl Editor {
         request: RequestId,
         mut options: crate::FileIoOptions,
     ) -> crate::FileIoOptions {
+        let encoding_buffer = self
+            .pending_load
+            .as_ref()
+            .filter(|pending| pending.request == request)
+            .and_then(|pending| {
+                if pending.after.is_some() || !pending.edit {
+                    Some(pending.buffer)
+                } else {
+                    self.find_named_buffer(&pending.path)
+                        .filter(|buffer| self.files.contains_key(buffer))
+                }
+            });
+        self.configure_file_encodings(&mut options, encoding_buffer);
         let default_binary = self
             .pending_load
             .as_ref()

@@ -66,3 +66,58 @@ fn tempfile_read_detects_bom_only_when_buffer_has_no_bom_or_read_edit_resets_it(
         }
     }
 }
+
+#[test]
+fn automatic_empty_tempfile_reads_adopt_default_endofline() {
+    let dir = tempfile::tempdir().unwrap();
+    let snapshot = Buffer::new("base".into()).snapshot();
+    for source in [
+        b"\xef\xbb\xbf".as_slice(),
+        b"\xff\xfe",
+        b"\xfe\xff",
+        b"\xff\xfe\0\0",
+        b"\0\0\xfe\xff",
+        b"\xff",
+        b"\xef\xbb\xbf\xff",
+    ] {
+        std::fs::write(dir.path().join("body"), source).unwrap();
+        let options = ShellIoOptions {
+            file_options: FileIoOptions {
+                encodings: Some(
+                    vec![Encoding::Named("ucs-bom".into()), Encoding::Utf8].into_boxed_slice(),
+                ),
+                bad_char: Some(rv_engine::BadCharBehavior::Drop),
+                read_edit: true,
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        let result = run_shell_io_snapshot_configured(
+            ExpansionShell {
+                program: Path::new("/bin/sh"),
+                command_flag: OsStr::new("-c"),
+                xquote: OsStr::new(""),
+                xescape: OsStr::new(""),
+            },
+            OsStr::new(""),
+            OsStr::new("cat body"),
+            FilterInput {
+                snapshot: &snapshot,
+                lines: 0..1,
+                options: FileOptions::default(),
+            },
+            dir.path(),
+            ShellIoConfig {
+                mode: ShellIoMode::Read,
+                options: &options,
+            },
+        )
+        .unwrap();
+        assert!(
+            result.status.success() && result.output.is_none(),
+            "{source:?}"
+        );
+        assert!(result.file_options.unwrap().endofline, "{source:?}");
+        assert_eq!(std::fs::read(dir.path().join("body")).unwrap(), source);
+    }
+}

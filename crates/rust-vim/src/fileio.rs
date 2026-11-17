@@ -51,6 +51,7 @@ pub use shell::{
     ExpansionShell, expand_filename_candidates, expand_filename_candidates_controlled,
     prepare_shell_command, shell_expand_paths, single_filename,
 };
+mod candidates;
 mod forced;
 mod recovery;
 mod saving;
@@ -127,6 +128,12 @@ pub fn decode_configured(bytes: &[u8], mut overrides: rv_engine::FileIoOptions) 
         bom = bom_length > 0;
         let input = &bytes[bom_length..];
         let decoded = forced::decode(input, &encoding, bad);
+        format_prefix_len = Some(decoded.format_prefix_len);
+        (decoded.text, encoding, decoded.replaced)
+    } else if let Some(encodings) = &overrides.encodings {
+        let (decoded, encoding, detected_bom) =
+            candidates::decode(bytes, encodings, overrides.keep_bom, bad);
+        bom = detected_bom;
         format_prefix_len = Some(decoded.format_prefix_len);
         (decoded.text, encoding, decoded.replaced)
     } else {
@@ -710,7 +717,7 @@ fn load_file_configured_report(
     let load = || -> std::io::Result<(rv_core::Loaded, bool)> {
         if let Some((recovery, bytes)) = recovery::find(path)? {
             let mut decoded = decode_configured(&bytes, overrides);
-            if bytes.is_empty() || (decoded.options.bom && bytes.len() == 3) {
+            if decoded.empty_buffer {
                 decoded.options.endofline = true;
             }
             return Ok((
@@ -775,7 +782,7 @@ fn load_file_configured_report(
             ));
         }
         let mut decoded = decode_configured(&bytes, overrides);
-        if bytes.is_empty() || (decoded.options.bom && bytes.len() == 3) {
+        if decoded.empty_buffer {
             decoded.options.endofline = true;
         }
         Ok((

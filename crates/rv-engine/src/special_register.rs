@@ -53,13 +53,21 @@ impl Editor {
         self.buffer_names
             .iter()
             .chain(self.buffer_full_names.iter())
-            .find(|(_, name)| name.as_path() == path)
+            .find(|(_, name)| same_buffer_path(name, path))
             .map(|(&id, _)| id)
-            .or_else(|| self.buffer_aliases.get(path).copied())
+            .or_else(|| {
+                self.buffer_aliases
+                    .iter()
+                    .find(|(name, _)| same_buffer_path(name, path))
+                    .map(|(_, &id)| id)
+            })
             .or_else(|| {
                 self.buffer_numbers
                     .keys()
-                    .find(|&&id| self.startup_buffer_name(id) == Some(path))
+                    .find(|&&id| {
+                        self.startup_buffer_name(id)
+                            .is_some_and(|name| same_buffer_path(name, path))
+                    })
                     .copied()
             })
     }
@@ -164,4 +172,12 @@ fn insert_register_text(keys: &[Key]) -> rv_core::ByteText {
         }
     }
     rv_core::ByteText::from_bytes(&bytes)
+}
+
+fn same_buffer_path(left: &std::path::Path, right: &std::path::Path) -> bool {
+    let significant =
+        |component: &std::path::Component<'_>| *component != std::path::Component::CurDir;
+    left.components()
+        .filter(significant)
+        .eq(right.components().filter(significant))
 }

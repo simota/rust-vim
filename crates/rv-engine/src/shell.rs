@@ -358,6 +358,14 @@ impl Editor {
                 byte: 0,
             });
         }
+        let mut file_options = crate::FileIoOptions {
+            default_binary: self.binary(),
+            ..Default::default()
+        };
+        self.configure_file_encodings(
+            &mut file_options,
+            Some(self.windows[self.active_window].buffer),
+        );
         let effect = Effect::RunFilter {
             request,
             command,
@@ -375,10 +383,7 @@ impl Editor {
                     .no_eol_lines
                     .get(&self.windows[self.active_window].buffer)
                     == Some(&lines.end),
-                file_options: crate::FileIoOptions {
-                    default_binary: self.binary(),
-                    ..Default::default()
-                },
+                file_options,
                 temporary,
                 redirect: match self.option("shellredir").expect("shellredir") {
                     crate::OptionValue::Str(value) => value.clone(),

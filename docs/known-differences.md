@@ -2,6 +2,7 @@
 
 | 項目 | 再現キー列 | rust-vimの仕様と理由 |
 | --- | --- | --- |
+| fileencodingsの既定値 | `:set fileencodings?<CR>`、`:set fencs&<CR>` | 設計のファイルI/O節に従い`utf-8,cp932,euc-jp,latin1`を使う。固定Vimのcompiled defaultは`ucs-bom,utf-8,default,latin1`で、各々の`&`/`&vi`/`&vim`は自身の既定へ戻る。日本語のCP932/EUC-JP候補を既定で選ぶという設計判断を守るため。判定アルゴリズムの差分比較では両側へ同じ候補列を明示する |
 | 矩形選択 | `Ctrl-V` | 1.0の対象外（ユーザー決定）。Blockwise貼り付けは対象 |
 | 国旗の削除 | `🇯🇵` の先頭で `x` | 拡張書記素全体を削除。Vimは前半のみ。UAX #29を採用 |
 | ZWJ絵文字の削除 | `👨‍👩` の先頭で `x` | 拡張書記素全体を削除。Vimは先頭絵文字のみ。UAX #29を採用 |
