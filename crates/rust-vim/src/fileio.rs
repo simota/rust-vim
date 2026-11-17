@@ -181,12 +181,12 @@ pub fn decode_configured(bytes: &[u8], mut overrides: rv_engine::FileIoOptions) 
         }
     });
     let mut text = match format {
-        FileFormat::Dos => normalize_dos(decoded),
+        FileFormat::Dos | FileFormat::Empty => normalize_dos(decoded),
         FileFormat::Mac => normalize_mac(decoded),
         FileFormat::Unix => decoded,
     };
     let ignored_dos_eof = !binary
-        && format == FileFormat::Dos
+        && format.is_dos()
         && (text.as_str() == "\u{1a}" || text.as_str().ends_with("\n\u{1a}"));
     if ignored_dos_eof {
         text.pop();
@@ -460,7 +460,7 @@ pub fn encode_output(
     }
     let text = match options.format {
         FileFormat::Unix => text,
-        FileFormat::Dos => text.replace('\n', "\r\n"),
+        FileFormat::Dos | FileFormat::Empty => text.replace('\n', "\r\n"),
         FileFormat::Mac => normalize_mac(text),
     };
     let mut bytes = match &options.encoding {
@@ -617,7 +617,11 @@ fn empty_loaded_file(overrides: rv_engine::FileIoOptions) -> (rv_core::Loaded, b
             recovery: None,
             options: FileOptions {
                 format: overrides.format.unwrap_or(FileFormat::Unix),
-                encoding: overrides.encoding.clone().unwrap_or(Encoding::Internal),
+                encoding: overrides
+                    .encoding
+                    .clone()
+                    .or(overrides.missing_encoding)
+                    .unwrap_or(Encoding::Internal),
                 ..FileOptions::default()
             },
             roundtrip_warning: false,

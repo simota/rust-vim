@@ -1,5 +1,6 @@
 //! I/Oを持たないファイルの状態と通知用の型。
 use std::time::SystemTime;
+mod encoding_name;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Encoding {
     Internal,
@@ -19,6 +20,32 @@ pub enum EncodingPrefix {
     Byte2,
 }
 impl Encoding {
+    pub fn from_name(value: &crate::ByteText) -> Self {
+        let normalized = encoding_name::canonical(value);
+        let normalized_name = normalized.as_str();
+        let prefix = if normalized_name.starts_with("8bit-") {
+            EncodingPrefix::Bit8
+        } else if normalized_name.starts_with("2byte-") {
+            EncodingPrefix::Byte2
+        } else {
+            EncodingPrefix::None
+        };
+        let name = normalized_name
+            .strip_prefix("8bit-")
+            .or_else(|| normalized_name.strip_prefix("2byte-"))
+            .unwrap_or(normalized_name);
+        match name {
+            "" if value.is_empty() => Self::Internal,
+            "utf-8" => Self::Utf8,
+            "cp932" => Self::Cp932,
+            "sjis" => Self::Sjis,
+            "ms932" => Self::Ms932(prefix),
+            "windows-31j" => Self::Windows31j(prefix),
+            "euc-jp" => Self::EucJp,
+            "latin1" => Self::Latin1,
+            _ => Self::Named(normalized),
+        }
+    }
     pub fn name_bytes(&self) -> Vec<u8> {
         match self {
             Self::Named(name) => name.to_bytes(),
@@ -45,9 +72,23 @@ impl Encoding {
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FileFormat {
+    Empty,
     Unix,
     Dos,
     Mac,
+}
+impl FileFormat {
+    pub fn is_dos(self) -> bool {
+        matches!(self, Self::Dos | Self::Empty)
+    }
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Empty => "",
+            Self::Unix => "unix",
+            Self::Dos => "dos",
+            Self::Mac => "mac",
+        }
+    }
 }
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct FileOptions {

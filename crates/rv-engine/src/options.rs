@@ -37,6 +37,24 @@ pub struct OptionDef {
 pub static OPTION_DEFS: LazyLock<Vec<OptionDef>> = LazyLock::new(|| {
     vec![
         OptionDef {
+            name: "fileencoding",
+            short: Some("fenc"),
+            scope: OptionScope::Buffer,
+            expands_environment: false,
+            minimum: None,
+            below_minimum: BelowMinimum::Clamp,
+            default: OptionValue::Str("".into()),
+        },
+        OptionDef {
+            name: "fileformat",
+            short: Some("ff"),
+            scope: OptionScope::Buffer,
+            expands_environment: false,
+            minimum: None,
+            below_minimum: BelowMinimum::Clamp,
+            default: OptionValue::Str("unix".into()),
+        },
+        OptionDef {
             name: "wildchar",
             short: Some("wc"),
             scope: OptionScope::Global,
@@ -451,13 +469,35 @@ impl super::Editor {
     pub fn set_option_with_target(
         &mut self,
         name: &str,
-        value: OptionValue,
+        mut value: OptionValue,
         target: OptionTarget,
     ) -> Result<(), String> {
         let def = option_definition(name).ok_or_else(|| format!("不明なオプションです: {name}"))?;
         if std::mem::discriminant(&def.default) != std::mem::discriminant(&value) {
             return Err(format!("オプションの型が違います: {name}"));
         }
+        if def.name == "fileencoding" {
+            use std::os::unix::ffi::{OsStrExt, OsStringExt};
+            let OptionValue::Str(name) = &value else {
+                unreachable!("encoding type")
+            };
+            value = OptionValue::Str(OsString::from_vec(
+                rv_core::Encoding::from_name(&rv_core::ByteText::from_bytes(name.as_bytes()))
+                    .name_bytes(),
+            ));
+        }
+        if def.name == "fileformat" {
+            use std::os::unix::ffi::OsStrExt;
+            let OptionValue::Str(name) = &value else {
+                unreachable!("format type")
+            };
+            if !matches!(name.as_bytes(), b"" | b"unix" | b"dos" | b"mac") {
+                return Err("fileformatの値が無効です".into());
+            }
+        }
+        let changed_file_options = (target != OptionTarget::Global
+            && matches!(def.name, "fileencoding" | "fileformat"))
+        .then(|| self.file_options());
         if let (Some(minimum), OptionValue::Int(number)) = (def.minimum, &value)
             && *number < minimum
         {
@@ -532,6 +572,25 @@ impl super::Editor {
                         .insert(def.name, value);
                 }
             }
+        }
+        if let Some(mut options) = changed_file_options {
+            use std::os::unix::ffi::OsStrExt;
+            let buffer = self.windows[self.active_window].buffer;
+            let Some(OptionValue::Str(name)) = self.option(def.name) else {
+                unreachable!("file option type")
+            };
+            if def.name == "fileencoding" {
+                options.encoding =
+                    rv_core::Encoding::from_name(&rv_core::ByteText::from_bytes(name.as_bytes()));
+            } else {
+                options.format = match name.as_bytes() {
+                    b"" => rv_core::FileFormat::Empty,
+                    b"dos" => rv_core::FileFormat::Dos,
+                    b"mac" => rv_core::FileFormat::Mac,
+                    _ => rv_core::FileFormat::Unix,
+                };
+            }
+            self.set_file_options_for(buffer, options);
         }
         if def.name == "number" && target != OptionTarget::Global {
             self.windows[self.active_window].top_screen_row = 0;

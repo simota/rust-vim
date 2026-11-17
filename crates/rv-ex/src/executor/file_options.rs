@@ -1,5 +1,3 @@
-mod encoding_name;
-
 pub(super) enum ParseError {
     InvalidArgument,
 }
@@ -35,30 +33,9 @@ pub(super) fn parse(
             .strip_prefix("enc=")
             .or_else(|| word.strip_prefix("encoding="))
         {
-            let normalized = encoding_name::canonical(&crate::text_part(source, value));
-            let normalized_name = normalized.as_str();
-            let prefix = if normalized_name.starts_with("8bit-") {
-                rv_engine::EncodingPrefix::Bit8
-            } else if normalized_name.starts_with("2byte-") {
-                rv_engine::EncodingPrefix::Byte2
-            } else {
-                rv_engine::EncodingPrefix::None
-            };
-            let name = normalized_name
-                .strip_prefix("8bit-")
-                .or_else(|| normalized_name.strip_prefix("2byte-"))
-                .unwrap_or(normalized_name);
-            options.encoding = Some(match name {
-                "" if value.is_empty() => rv_engine::Encoding::Internal,
-                "utf-8" => rv_engine::Encoding::Utf8,
-                "cp932" => rv_engine::Encoding::Cp932,
-                "sjis" => rv_engine::Encoding::Sjis,
-                "ms932" => rv_engine::Encoding::Ms932(prefix),
-                "windows-31j" => rv_engine::Encoding::Windows31j(prefix),
-                "euc-jp" => rv_engine::Encoding::EucJp,
-                "latin1" => rv_engine::Encoding::Latin1,
-                _ => rv_engine::Encoding::Named(normalized),
-            });
+            options.encoding = Some(rv_engine::Encoding::from_name(&crate::text_part(
+                source, value,
+            )));
         } else if let Some(value) = word.strip_prefix("bad=") {
             let value = crate::text_part(source, value).to_bytes();
             options.bad_char = Some(if value.eq_ignore_ascii_case(b"keep") {

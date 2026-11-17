@@ -173,7 +173,7 @@ fn write_report(
 ) -> WriteReport {
     let trailing = usize::from(format.endofline);
     let mut bytes = text.native_offset(text.len()).saturating_add(trailing);
-    if format.format == rv_core::FileFormat::Dos {
+    if format.format.is_dos() {
         bytes = bytes
             .saturating_add(text.as_str().bytes().filter(|&byte| byte == b'\n').count())
             .saturating_add(trailing);

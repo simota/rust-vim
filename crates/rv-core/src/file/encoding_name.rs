@@ -126,7 +126,7 @@ const ALIASES: &[(&str, &str)] = &[
     ("mac-roman", "macroman"),
 ];
 
-pub(super) fn canonical(value: &rv_engine::ByteText) -> rv_engine::ByteText {
+pub(super) fn canonical(value: &crate::ByteText) -> crate::ByteText {
     let normalized: Vec<_> = value
         .to_bytes()
         .into_iter()
@@ -162,10 +162,10 @@ pub(super) fn canonical(value: &rv_engine::ByteText) -> rv_engine::ByteText {
         name.remove(5);
     }
     if CANONICAL.iter().any(|known| known.as_bytes() == name) {
-        return rv_engine::ByteText::from_bytes(&name);
+        return crate::ByteText::from_bytes(&name);
     }
     if let Some((_, target)) = ALIASES.iter().find(|(alias, _)| alias.as_bytes() == name) {
         return (*target).into();
     }
-    rv_engine::ByteText::from_bytes(&[prefix, name.as_slice()].concat())
+    crate::ByteText::from_bytes(&[prefix, name.as_slice()].concat())
 }

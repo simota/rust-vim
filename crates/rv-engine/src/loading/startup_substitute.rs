@@ -127,7 +127,7 @@ impl Editor {
                 flags.push_str("[noeol]");
             }
             match loaded.options.format {
-                rv_core::FileFormat::Dos => flags.push_str("[dos]"),
+                rv_core::FileFormat::Dos | rv_core::FileFormat::Empty => flags.push_str("[dos]"),
                 rv_core::FileFormat::Mac => flags.push_str("[mac]"),
                 rv_core::FileFormat::Unix => {}
             }
@@ -201,6 +201,8 @@ impl Editor {
             },
         );
         self.unloaded_file_options.remove(&pending.buffer);
+        self.sync_file_option_values(pending.buffer);
+        self.record_saved_file_options(pending.buffer);
         self.message = warning;
         if task.confirmation.is_some() {
             self.startup_confirmation_read_report = Some(if is_new_file {

@@ -65,7 +65,7 @@ pub(crate) fn encode_controlled(
         .then(|| {
             text.as_str().char_indices().find_map(|(at, _)| {
                 text.raw_byte_at(at).map(|_| {
-                    at + if options.format == FileFormat::Dos {
+                    at + if options.format.is_dos() {
                         text.as_str()[..at]
                             .bytes()
                             .filter(|byte| *byte == b'\n')

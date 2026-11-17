@@ -665,6 +665,8 @@ impl Editor {
                     && let Some(options) = result.file_options
                 {
                     self.set_file_options_for(filter.buffer, options);
+                    self.sync_file_option_values(filter.buffer);
+                    self.record_saved_file_options(filter.buffer);
                 }
                 if filter.mode != ShellIoMode::Replace {
                     self.finish_shell_io(&filter, result.output);

@@ -12,6 +12,7 @@ pub struct FileIoOptions {
     pub default_binary: bool,
     pub keep_bom: bool,
     pub encoding: Option<Encoding>,
+    pub missing_encoding: Option<Encoding>,
     pub format: Option<FileFormat>,
     pub bad_char: Option<BadCharBehavior>,
     pub read_edit: bool,

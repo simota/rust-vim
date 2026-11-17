@@ -107,6 +107,8 @@ impl Editor {
             },
         );
         self.unloaded_file_options.remove(&target);
+        self.sync_file_option_values(target);
+        self.record_saved_file_options(target);
         self.message = if loaded.recovery.is_some() {
             Some("未完了の保存を検出しました。保存前の内容です。:recover で元ファイルを復元してください".into())
         } else {

@@ -689,18 +689,19 @@ fn main() -> io::Result<()> {
         state["text"] = serde_json::json!(values);
     }
     if observe_file_encoding_bytes {
-        state["file_encoding_bytes"] =
-            serde_json::json!(editor.file_options().encoding.name_bytes());
+        use std::os::unix::ffi::OsStrExt;
+        let Some(rv_engine::OptionValue::Str(name)) = editor.option("fileencoding") else {
+            unreachable!()
+        };
+        state["file_encoding_bytes"] = serde_json::json!(name.as_bytes());
     }
     if observe_file_options {
         let options = editor.file_options();
-        let ff = match options.format {
-            rv_core::FileFormat::Unix => "unix",
-            rv_core::FileFormat::Dos => "dos",
-            rv_core::FileFormat::Mac => "mac",
+        let Some(rv_engine::OptionValue::Str(fenc)) = editor.option("fileencoding") else {
+            unreachable!()
         };
-        let fenc = options.encoding.name();
-        state["file_options"] = serde_json::json!({"ff":ff,"fenc":fenc,"eol":i64::from(options.endofline),"bomb":i64::from(options.bom)});
+        let ff = options.format.name();
+        state["file_options"] = serde_json::json!({"ff":ff,"fenc":fenc.to_string_lossy(),"eol":i64::from(options.endofline),"bomb":i64::from(options.bom)});
     }
     if observe_roundtrip_warning {
         state["roundtrip_warning"] = serde_json::json!(

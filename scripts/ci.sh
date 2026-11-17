@@ -190,6 +190,7 @@ python3 scripts/differential-shell-conversion-diagnostics.py
 python3 scripts/differential-shell-unicode.py
 python3 scripts/pty-shell-conversion-diagnostics.py
 python3 scripts/differential-read-edit-options.py
+python3 scripts/differential-file-option-settings.py
 python3 scripts/differential-binary-read.py
 python3 scripts/differential-binary-syntax.py
 python3 scripts/differential-binary-write.py
@@ -210,6 +211,7 @@ python3 scripts/pty-binary.py
 python3 scripts/differential-forced-encoding-save.py
 python3 scripts/differential-forced-utf8-bytes.py
 python3 scripts/pty-file-encoding.py
+python3 scripts/pty-file-option-settings.py
 python3 scripts/pty-file-format.py
 python3 scripts/differential-shell-pipe-bytes.py
 python3 scripts/pty-shell-io.py

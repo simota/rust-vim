@@ -41,6 +41,7 @@ pub(super) struct PendingSave {
     undo_sequence: usize,
     path: PathBuf,
     options: FileOptions,
+    fileencoding: std::ffi::OsString,
     quit: bool,
     associate: bool,
     whole: bool,
@@ -115,6 +116,13 @@ impl Editor {
             .is_some_and(|file| file.recovery.is_some())
             || !self.buffers[id]
                 .matches_saved_state(self.saved_versions.get(&id).copied().unwrap_or(0))
+            || self.saved_file_options.get(&id).is_some_and(|saved| {
+                let crate::OptionValue::Str(name) = &self.buffer_options[&id]["fileencoding"]
+                else {
+                    unreachable!("encoding type")
+                };
+                name != &saved.0 || self.file_options_for(id).format != saved.1
+            })
     }
     pub(super) fn file_command(&mut self, command: &str) -> Vec<Effect> {
         let command = command.trim();
@@ -268,6 +276,7 @@ impl Editor {
             undo_sequence: self.buffers[id].undo_position(),
             version: snapshot.version(),
             path: path.clone(),
+            fileencoding: self.file_option_state(id).0,
             options: format,
             quit,
             associate,
@@ -309,6 +318,9 @@ impl Editor {
             state_version: 0,
             undo_sequence: 0,
             path: path.clone(),
+            fileencoding: self
+                .file_option_state(self.windows[self.active_window].buffer)
+                .0,
             options,
             quit: false,
             associate: true,
@@ -365,7 +377,9 @@ impl Editor {
                         flags.push_str("[noeol]");
                     }
                     match pending.options.format {
-                        rv_core::FileFormat::Dos => flags.push_str("[dos]"),
+                        rv_core::FileFormat::Dos | rv_core::FileFormat::Empty => {
+                            flags.push_str("[dos]")
+                        }
                         rv_core::FileFormat::Mac => flags.push_str("[mac]"),
                         rv_core::FileFormat::Unix => {}
                     }
@@ -397,12 +411,22 @@ impl Editor {
                         self.saved_versions
                             .insert(pending.buffer, pending.state_version);
                     }
+                    if pending.whole {
+                        self.saved_file_options.insert(
+                            pending.buffer,
+                            (pending.fileencoding, pending.options.format),
+                        );
+                    }
+                    let current_options = self.file_options_for(pending.buffer);
+                    let mut committed_options = pending.options;
+                    committed_options.encoding = current_options.encoding;
+                    committed_options.format = current_options.format;
                     self.files.insert(
                         pending.buffer,
                         BufferFile {
                             path: pending.path,
                             recovery: None,
-                            options: pending.options,
+                            options: committed_options,
                             meta: Some(saved.meta),
                             roundtrip_warning: pending.recovery
                                 && self

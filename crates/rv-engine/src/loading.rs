@@ -259,6 +259,8 @@ impl Editor {
             },
         );
         self.unloaded_file_options.remove(&target);
+        self.sync_file_option_values(target);
+        self.record_saved_file_options(target);
         self.set_cursor(insert.cursor);
         if insert.open_line {
             self.insert_start = self
@@ -381,12 +383,66 @@ impl Editor {
     pub fn file_options(&self) -> FileOptions {
         self.file_options_for(self.windows[self.active_window].buffer)
     }
-    fn file_options_for(&self, buffer: BufferId) -> FileOptions {
+    pub(super) fn file_options_for(&self, buffer: BufferId) -> FileOptions {
         self.files
             .get(&buffer)
             .map(|file| file.options.clone())
             .or_else(|| self.unloaded_file_options.get(&buffer).cloned())
-            .unwrap_or_default()
+            .unwrap_or_else(|| {
+                use std::os::unix::ffi::OsStrExt;
+                let values = &self.buffer_options[&buffer];
+                let crate::OptionValue::Str(encoding) = &values["fileencoding"] else {
+                    unreachable!("encoding type")
+                };
+                let crate::OptionValue::Str(format) = &values["fileformat"] else {
+                    unreachable!("format type")
+                };
+                FileOptions {
+                    encoding: if encoding.is_empty() {
+                        rv_core::Encoding::Utf8
+                    } else {
+                        rv_core::Encoding::from_name(&rv_core::ByteText::from_bytes(
+                            encoding.as_bytes(),
+                        ))
+                    },
+                    format: match format.as_bytes() {
+                        b"" => rv_core::FileFormat::Empty,
+                        b"dos" => rv_core::FileFormat::Dos,
+                        b"mac" => rv_core::FileFormat::Mac,
+                        _ => rv_core::FileFormat::Unix,
+                    },
+                    ..Default::default()
+                }
+            })
+    }
+    pub(super) fn file_option_state(
+        &self,
+        buffer: BufferId,
+    ) -> (std::ffi::OsString, rv_core::FileFormat) {
+        let crate::OptionValue::Str(name) = &self.buffer_options[&buffer]["fileencoding"] else {
+            unreachable!("encoding type")
+        };
+        (name.clone(), self.file_options_for(buffer).format)
+    }
+    pub(super) fn record_saved_file_options(&mut self, buffer: BufferId) {
+        self.saved_file_options
+            .insert(buffer, self.file_option_state(buffer));
+    }
+    pub(super) fn sync_file_option_values(&mut self, buffer: BufferId) {
+        use std::os::unix::ffi::OsStringExt;
+        let options = self.file_options_for(buffer);
+        let values = self
+            .buffer_options
+            .get_mut(&buffer)
+            .expect("buffer options");
+        values.insert(
+            "fileencoding",
+            crate::OptionValue::Str(std::ffi::OsString::from_vec(options.encoding.name_bytes())),
+        );
+        values.insert(
+            "fileformat",
+            crate::OptionValue::Str(options.format.name().into()),
+        );
     }
     pub(super) fn set_file_options_for(&mut self, buffer: BufferId, options: FileOptions) {
         if let Some(file) = self.files.get_mut(&buffer) {
@@ -420,6 +476,15 @@ impl Editor {
                 }
             })
             .unwrap_or(false);
+        if options.encoding.is_none() {
+            use std::os::unix::ffi::OsStrExt;
+            if let Some(crate::OptionValue::Str(name)) = self.global_option("fileencoding") {
+                let encoding =
+                    rv_core::Encoding::from_name(&rv_core::ByteText::from_bytes(name.as_bytes()));
+                options.missing_encoding =
+                    (encoding != rv_core::Encoding::Internal).then_some(encoding);
+            }
+        }
         options.default_binary = default_binary;
         options.keep_bom = !options.read_edit
             && self.pending_load.as_ref().is_some_and(|pending| {
@@ -449,6 +514,10 @@ impl Editor {
                 let mut options = self.file_options_for(buffer);
                 options.format = format;
                 self.set_file_options_for(buffer, options);
+                self.buffer_options
+                    .get_mut(&buffer)
+                    .expect("buffer options")
+                    .insert("fileformat", crate::OptionValue::Str(format.name().into()));
             }
             if let Some(binary) = binary {
                 self.set_buffer_binary(buffer, binary);
@@ -499,6 +568,7 @@ impl Editor {
         let target = if reuse {
             self.buffers[original] = Buffer::default();
             self.saved_versions.remove(&original);
+            self.saved_file_options.remove(&original);
             original
         } else {
             self.buffers[original].set_mark('"', cursor);
@@ -518,6 +588,27 @@ impl Editor {
         window.top_screen_row = 0;
         window.desired_column = None;
         window.context_marks = [Some(Pos::default()), Some(Pos::default())];
+        use std::os::unix::ffi::OsStrExt;
+        let Some(crate::OptionValue::Str(name)) = self.global_option("fileencoding") else {
+            unreachable!("encoding type")
+        };
+        let name = name.clone();
+        let options = FileOptions {
+            encoding: if name.is_empty() {
+                rv_core::Encoding::Utf8
+            } else {
+                rv_core::Encoding::from_name(&rv_core::ByteText::from_bytes(name.as_bytes()))
+            },
+            ..Default::default()
+        };
+        self.set_file_options_for(target, options);
+        let values = self
+            .buffer_options
+            .get_mut(&target)
+            .expect("buffer options");
+        values.insert("fileencoding", crate::OptionValue::Str(name));
+        values.insert("fileformat", crate::OptionValue::Str("unix".into()));
+        self.record_saved_file_options(target);
         self.mode = Mode::Normal;
         self.insert_recording = None;
         self.pending_change = None;
@@ -658,6 +749,8 @@ impl Editor {
             Ok(loaded) => {
                 if pending.read_edit {
                     self.set_file_options_for(pending.buffer, loaded.options.clone());
+                    self.sync_file_option_values(pending.buffer);
+                    self.record_saved_file_options(pending.buffer);
                 }
                 let count = if empty_buffer.unwrap_or_else(|| loaded.is_empty_file()) {
                     0
@@ -683,7 +776,9 @@ impl Editor {
                         flags.push_str("[noeol]");
                     }
                     match loaded.options.format {
-                        rv_core::FileFormat::Dos => flags.push_str("[dos]"),
+                        rv_core::FileFormat::Dos | rv_core::FileFormat::Empty => {
+                            flags.push_str("[dos]")
+                        }
                         rv_core::FileFormat::Mac => flags.push_str("[mac]"),
                         rv_core::FileFormat::Unix => {}
                     }
@@ -725,6 +820,21 @@ impl Editor {
                     pending.buffer,
                     (count > 0 && !loaded.options.endofline).then_some(after + count),
                 );
+                if count == 0 && !startup && self.buffers[pending.buffer].is_empty_buffer() {
+                    self.with_context_marks(|buffer| {
+                        buffer.apply(Transaction {
+                            edits: Vec::new(),
+                            mark_policy: MarkPolicy::Linewise {
+                                at: after,
+                                deleted: 0,
+                                inserted: 0,
+                            },
+                            undo_save: UndoSave::Continue,
+                            cursor_before: before,
+                            cursor_after: before,
+                        })
+                    });
+                }
                 if count > 0 && pending.startup_read_done.is_none() {
                     let buffer = &self.buffers[pending.buffer];
                     let deleted = usize::from(buffer.is_empty_buffer());
@@ -1036,7 +1146,9 @@ impl Editor {
                         flags.push_str("[noeol]");
                     }
                     match loaded.options.format {
-                        rv_core::FileFormat::Dos => flags.push_str("[dos]"),
+                        rv_core::FileFormat::Dos | rv_core::FileFormat::Empty => {
+                            flags.push_str("[dos]")
+                        }
                         rv_core::FileFormat::Mac => flags.push_str("[mac]"),
                         rv_core::FileFormat::Unix => {}
                     }
@@ -1170,6 +1282,8 @@ impl Editor {
                     },
                 );
                 self.unloaded_file_options.remove(&target);
+                self.sync_file_option_values(target);
+                self.record_saved_file_options(target);
                 let cursor = if pending.edit {
                     let row = cursor.line.min(self.buffers[target].line_count() - 1);
                     crate::motion::destination(

@@ -225,3 +225,70 @@ fn pre_open_format_changes_are_owned_by_the_pending_read() {
     });
     assert_eq!(e.file_options().format, FileFormat::Dos);
 }
+
+#[test]
+fn undo_of_read_keeps_adopted_metadata_and_restores_the_saved_modified_state() {
+    for named in [false, true] {
+        for text in ["ASCII", ""] {
+            let mut e = if named {
+                editor(true)
+            } else {
+                Editor::default().with_ex_handler(Rc::new(rv_ex::Executor))
+            };
+            let original = e.buffer().text().to_owned();
+            let effects = e.execute_ex("read ++edit source");
+            let [Effect::LoadFileConfigured { request, .. }] = &effects[..] else {
+                panic!("{effects:?}")
+            };
+            let adopted = FileOptions {
+                format: FileFormat::Dos,
+                ..FileOptions::default()
+            };
+            e.handle(Event::FileLoadedConfigured {
+                request: *request,
+                result: Ok(loaded(text, adopted.clone())),
+                empty_buffer: text.is_empty(),
+            });
+            assert_eq!(
+                e.is_modified(),
+                !named || !text.is_empty(),
+                "named={named}, text={text:?}"
+            );
+            e.execute_ex("undo");
+            assert_eq!(e.buffer().text(), original);
+            assert_eq!(e.file_options(), adopted);
+            assert!(!e.is_modified(), "named={named}, text={text:?}");
+        }
+    }
+}
+
+#[test]
+fn shell_read_adoption_checkpoints_metadata_even_when_output_is_empty() {
+    use std::os::unix::process::ExitStatusExt;
+    for empty in [false, true] {
+        let mut e = Editor::default().with_ex_handler(Rc::new(rv_ex::Executor));
+        let effects = e.execute_ex("read ++edit !cat");
+        let effects = filter_protocol::complete(&mut e, effects);
+        let [Effect::RunFilter { request, .. }] = &effects[..] else {
+            panic!("{effects:?}")
+        };
+        let adopted = FileOptions {
+            format: FileFormat::Dos,
+            ..FileOptions::default()
+        };
+        e.handle(Event::FilterDone {
+            request: *request,
+            result: Ok(rv_engine::FilterResult {
+                no_eol: false,
+                status: std::process::ExitStatus::from_raw(0),
+                output: (!empty).then(|| "ASCII".into()),
+                file_options: Some(adopted.clone()),
+            }),
+        });
+        assert_eq!(e.is_modified(), !empty);
+        e.execute_ex("undo");
+        assert_eq!(e.buffer().text(), "");
+        assert_eq!(e.file_options(), adopted);
+        assert!(!e.is_modified());
+    }
+}

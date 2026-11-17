@@ -2,7 +2,7 @@
 
 ## 現在
 
-空bufferへのfile readで仮の空行を残す既存不具合をRootへ反映して検証済み。root-empty-gates1の標準10command全0・2420Rust/failed0/ignored0、新Native12と旧read-edit1280の両群成功、source1258/runtime41/helper3差異0・全保存済み。この3製品fileと記録をcommitする。fenc/ff設定はisoで標準7command/2429Rust・新336・Main4・元757/284/1280が成功したが、元file388のNative側saved欠落で1回停止し全runtime受入は未達。失敗は全保存し、入力不変で採取環境を保持するregression2の同じ2827568を実行中。5afccc3固定全CIはpty-read-screen-cacheのredraw-moveのpost/ackをRoot読込途中で採取した1差でexit1、source1285/runtime/helper差異0・preserved完了、全監督OS消滅。再起動していない。M3親/M4-M5/UB10/残62/最新全CI・性能は未達、goal active/PARTIAL。
+fileencoding/fileformat設定のRoot最終受入を完了。root-settings-gates5は標準10command全0・2432Rust/failed0/ignored0、root-settings-runtime1は新442/Main4/元757/raw284/read-edit1280/file388/force16/Main11の全8群成功。source1262/runtime41/helper4のbyte/属性と削除pathのabsence監査差異0、root-settings-runtime1-preservedへ全保存済み。24製品fileの変更と記録をcommitする。read空placeholder修正は先にb263ac5へcommit済み。次は5afccc3全CIのread-screen-cache採取の完了待ちを恒久化する。同じ固定Mainの元25対はcache-ready2で全一致・全保存/監査差異0だがRootへの恒久反映前。次のfencs/ffsはNative/Root56条件で全E518・本文/metadata30差を確認、未実装。M3親/M4-M5/UB10/残62/最新全CI・性能は未達、goal active/PARTIAL。
 
 
 
@@ -9408,3 +9408,39 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - isoのregression1はfile388のindex183/euc-jp/write/dosでNative saved採取がFileNotFoundとなり停止した。Root比較へ進む前のNative側であり、製品一致/不一致の判定はしていない。元4群は成功、source/runtime/helper差異0・全source/実行物/log/resultsをregression1-preservedへ保存。after-regression1は失敗を受けMain開始前に停止した。保存完了後に別main1として恒久Main4を配置・CI登録し、Latin1/unix・UTF8/dos/mac/空ffの全4が実保存/exit0/端末復元で一致、main1-preservedへ全保存・hash/属性差異0。
 - Native採取の単独18条件は欠落0、最後のEnter前に150ms停止する対照2条件も欠落0で、採取競合の仮説は未証明。製品や元assertは変えず、全388の一時dir/PTY/observer状態を保持するwrapperでregression2を開始。元336/757/284/1280が成功し、同じ実Native file388を追跡している。失敗元と2probeを捨てずに保持する。
 - 5afccc3全CIの実監督2608520/shell2608533/freeze2608555は全て消滅し、status terminal/exit1、source1285差異0、preserved.json terminal0を確認。失敗はpty-read-screen-cacheの元25対のredraw-move 1件（post/ackのcursor/rows）だけ。Rootのその2frameは「読み込み中」で追加本文・完了reportがまだなく、Nativeは完了していた。他の全phase/後続キーは一致。既存ready callbackで挿入行または正確な行数/byte数の完了reportを待つ候補を別scratchへ作り、旧失敗frameの2件だけが未完了と判定されることを確認した。元固定Mainと25対を再比較中で、製品不具合/観測修正の最終受入はまだしていない。元clone/source/runtimeを変更せず、元失敗と全証跡を保持する。
+
+
+### read修正commitと設定機能のRoot暫定反映
+
+- 空readの3製品fileと記録2fileをb263ac5へcommitし、Git config/hooks14不変・Root cleanを確認した。file option設定と混ぜず、既存Native期待の訂正・本文/cursor/undo回帰を含む独立修正として受入した。
+- root-settings-transfer1はそのclean b263ac5の全既存非docs sourceとHEADを照合・差分を退避し、isoの変更22fileと旧Ex encoding_name.rs削除1をRootへ暫定反映した。Coreへ移した同じcanonical表を再利用する。Rootで遅延saveのff/fenc両方と原byte名を含むEngine7testは成功。Native raw-set-native1はUTF8_+FFをutf8-+FFへcanonical化してbyteを保持し、MICROSOFT_CP932をcp932へ変えることを確認した。
+- root-settings-gates1はsnapshotが削除済み旧Ex sourceを読もうとして準備段階で失敗、Rust未実行とsetup-error.jsonへ記録。修正したroot-settings-gates2は削除pathのabsenceを全command後も検査する。Root製品/runtimeはこのgateと続く比較/保存終了まで固定する。after-root-settings-gates2/session33029は同じgateとiso regression2のterminal0・保存完了を待ってから、新336/Main4/元757/284/1280/388/16/Main11の8群をRootで再比較する。旧388も失敗時に観測環境を保持するwrapperを使い、元入力・期待値・assertは変えない。
+- 全CIのcache-ready1候補は、旧失敗Rootのpost/ackの2frameだけを未完了として拒否した。既存ready引数に挿入行または正しい行数/byte数のother完了reportという条件を渡すと、元5afccc3 Mainの元25Native対で全phase/後続キー/保存/端末復元が一致した。固定Main/参照/元sourceは変更していない。候補の恒久反映とRoot再比較は設定機能の受入後に行う。
+
+
+### 追加undo観測による採用metadata基準の修正
+
+- isoのregression2は新336/元名757/raw284/read-edit1280/file388/force16/Main11の全7群exit0。元388の全入力・全state/history/bytes/assertを保ち、一時dirとPTY/observer状態を保持して採取した。失敗index183も通過し、今回のNative採取に欠落はなかった。source/runtime/helper差異0・regression2-preservedへ全保存。初回Native欠落と単独18/停止2の未再現結果を捨てず、原因確定や自動再試行による解決とはしない。
+- Rootのroot-settings-gates2監督2838555/session52427も標準10command全0・2430Rust/failed0/ignored0、source1262差異0で終了した。ただしread-edit-undo-native1の追加4条件では、未命名read++edit通常/DOSとnamed DOSの3条件でundo後のNative modified0に対し固定iso modifiedtrue。現在のsaved_file_optionsはsetter由来差だけでなく自動採用metadataの旧値も比較していた。受入前にこの実差を検出したため、Root runtimeを待機していたafter-root-settings-gates2のPIDだけを確認・子なしでTERM取消し、取消理由/PIDをroot-settings-runtime-launch-cancelled1.jsonへ記録。実gates/iso比較の中断や再起動はしていない。
+- read-edit-checkpoint-native1の4条件は空fileのreadもmodified1→undo0、tempfile shellの非空readもundo0でmetadata保持。empty-shell-native1の3条件は空shell出力ならmodified0→undo0と確認した。Coreは読込前にundo headerを保存しているが、空fileでは本文applyをしないのでstate_versionが進まないことを読んだ。
+- 新Exのundo_of_read_keeps_adopted_metadata_and_restores_the_saved_modified_stateは修正前に実際にmodified差でexit101。成功したfile/shell read++editで論理metadata基準を更新し、空file readでは既存undo headerへ空のTransactionを記録してmodified/undoを保持する。空shellにはこの変更を入れない。新shell回帰は空/非空とも採用metadataを保持してundo後にmodified0となることを検証する。adoption-green1はread_as_editの既存6＋新2の全8成功。
+- 元336のCASESをASTで同一確認し、新しいfile/shell/空/undoの34prefixを末尾へ追加して恒久370条件にした。Rootの製品とcaseはroot-settings-gates3監督2864034/session13792の標準10commandおよび後続の8群比較/保存まで固定する。after-root-settings-gates3監督2871894/session33697はgate成功とiso全保存を確認してRoot runtimeを初回開始する。新たな受入前であり、setter機能/M3親や残62はまだ閉じない。
+
+
+### 空readの範囲の切り分けとRoot標準検証の通過
+
+- root-settings-gates3はconfig_startupのempty_startup_read_keeps_the_later_argument_report_after_acknowledgementでexit101、173Rust成功/1失敗・source差異0。空Transactionが起動argumentのversion==0予約条件を壊したため、既存のstartup read所有では空Transactionを加えないよう限定した。元testの期待は変えず、同testの先行失敗→修正後成功を確認。関連config_startup31/startup_lazy_read/read_as_edit全testとex-driver buildもadoption-related2で成功。gates3の全source/実走test runtime/log/statusはroot-settings-gates3-preservedへ保存した。
+- after-root-settings-gates3はstatus.jsonのtruncate/write瞬間を読みJSONDecodeErrorで終了した。実gatesの終了や中断とは別の観測helper障害であり、Root runtimeは開始していない。後続はstatusをpendingからrenameするatomic書込へ変更し、待機helperによる自動開始を使わず実gatesの終了を確認してから手動開始する。
+- root-settings-gates4は1750Rust成功/2失敗で終了、source1262差異0。失敗は既存readの非空本文への空/BOM-only読込でmodifiedを変えないという2assert。空readのmodelを再読し、empty-read-native2の21条件とnamed-empty-read-native1の2条件を採取した。空bufferなら通常/++editともtick+1/modified1→undo0だが、非空本文への空/BOM-only読込はtick不変/modified0。namedの空fileも空bufferと同じだった。既存2testは正しく、変更しない。gates4全source/実走runtime/logをroot-settings-gates4-preservedへ保存した。
+- 空Transactionを通常の空bufferだけへ限定した。新しく追加したread_as_editのnamed非空本文＋empty payloadのmodified期待も、このNative観測に沿ってfalseへ訂正した。adoption-related3は既存read全7とread_as_edit全8が成功。元370のCASESを完全一致確認した上で21+2traceの72prefixを末尾へ追加し、恒久442へ拡張。追加ascii/BOM入力も両側で同じbyteを用意し、元5fileと合わせて入力保護を確認する。root-quick442は全442一致、source/runtime/helper差異0・root-quick442-preservedへ全保存した。
+- root-settings-gates5監督2901180/session71659は標準10command全0、2432Rust/failed0/ignored0、source1262と移動で削除した旧Ex sourceのabsence監査差異0。全features/無効build、release、全examplesを含む。実終了を確認してRoot runtime1監督2922140/session40470を初回開始した。新442/Main4/元757/raw284の4群が成功し、元read-edit1280以降を同じ実行物で比較中。終了・全保存前にcommitしない。
+- cache-ready2はreadonlyなら正しい行数/byte数のother完了reportを必須にし、非readonlyだけ挿入本文を待つ候補。同じ固定5afccc3 Main/command-screen/Nativeで元25対の全phase/キー/保存/終了/端末復元が一致し、source/runtime/helper hash/属性差異0・cache-ready2-preservedへ保存した。元失敗frameを除外するのでなく、完了前として待つ。Rootへの恒久反映と再比較は設定機能の受入後に行う。
+- 次の未実装global fencs/ffsはnext-file-lists1でNative56条件を採取・全保存した。fencsは表記を保ちcandidateをcanonical化して順に選ぶ、全候補失敗ならfenc空へfallback、ffs空はglobal ffを使い、不正ffsはE474で元値保持という予測が確認できた。まだRegistry/decoder/requestへの実装は無く、現在のsetter/M3全体の受入へ読み替えない。
+
+
+### fileencoding/fileformat設定のRoot最終受入
+
+- root-settings-gates5の標準10commandは全0、2432Rust/failed0/ignored0、source1262と旧Ex encoding_name.rsのabsence監査差異0。root-settings-runtime1監督2922140/session40470の新442/Main4/元encoding names757/raw names284/read-edit1280/file388/force16/Main11は全8群exit0。source1262/runtime41/helper4の各群終了時・最終byte/属性監査差異0、root-settings-runtime1-preservedへ全source/実行物/helper/結果/log/gatesを保存し、preserved.json terminal0を確認。監督OS消滅。合計3182条件/対の受入はこの固定Root sourceであり、最新commitの全CI成功とは区別する。
+- 実装は既存Registryとbuffer_optionsを使い、論理fenc名/生ffと物理I/OのDTOを接続する。Coreの共通encoding constructorへ移したcanonical表は旧Ex版とcrate参照だけを除いて完全一致。ff空値はDosと別の識別を保ってCRLFへ保存。metadataだけのsetterは本文履歴を進めず、同名全体保存のsnapshotだけを基準へ記録し、遅い保存応答で新設定を戻さない。成功したread++editの採用設定はundo後も保ち、空buffer/非空本文/起動予約/空shellをNativeどおり分ける。24製品pathの全差分をreview-settings2.jsonへ記録した。
+- 新442は元336→370を削らず末尾へ追加し、残る未実装option依存は元Native114traceに保持。M3親/set/map/file MVPは閉じず、fenc/ffの検証済み子項目だけを追加する。Root sourceの今回変更をcommit後、cache-ready2の恒久反映と最新の全CIを別段階で進める。
+- next-file-lists-root1は同じ固定Root ex-driverへ新56入力を実行し、fencs/ffsが全てE518、Nativeとの本文/metadata差30を確認。入力file保護・runtime/helper/hash差異0でnext-file-lists-root1-preservedへ保存した。次の実装対象を具体化する一次証跡であり、まだ製品変更なし。
