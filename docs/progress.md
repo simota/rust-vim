@@ -2,7 +2,7 @@
 
 ## 現在
 
-原byte文字コード名をRootへ反映し、標準10command全0・2416Rust/failed0/ignored0。root-runtime1は新284/既存名前757/file388/force16/shell960/MainPTY11の全6群成功、source1251/runtime41/helper3差異0、root-runtime1-preservedへ全保存済み。この14fileと記録はe648a07da95cbd5836ae3f1743cf80df557846c8へcommit済み。Git config/hooks14不変・直後Root cleanを確認した。e12b84a固定全CIは同じ監督2482933/CI shell2482982で実OS live、readonly time historyまで進行中。追加調査でtempfile変換失敗の汎用診断と、UCS-2のshell変換における短縮処理の差を発見。前者の隔離修正は新Rust1＋旧unknown7・標準7commandが成功したが、新Native28比較はUCS-2で失敗し未受入。Rootへ持ち戻さない。M3親/M4-M5/UB10/残62/性能は未達、goal active/PARTIAL。
+原byte文字コード名をRootへ反映し、標準10command全0・2416Rust/failed0/ignored0。root-runtime1は新284/既存名前757/file388/force16/shell960/MainPTY11の全6群成功、source1251/runtime41/helper3差異0、root-runtime1-preservedへ全保存済み。この14fileと記録はe648a07da95cbd5836ae3f1743cf80df557846c8へcommit済み。Git config/hooks14不変・直後Root cleanを確認した。e12b84a固定全CIは監督sessionの143終了後に実CI shellと子も消滅し、完走/child終了codeを取得できないため中断扱い。source1282/runtime40の差異0と全保存を確認した。次はこの記録のcommitを別cloneへ固定して最新全CIを開始する。追加調査でtempfile変換失敗の汎用診断と、UCS-2のshell変換における短縮処理の差を発見。前者の隔離修正は新Rust1＋旧unknown7・標準7commandが成功したが、新Native28比較はUCS-2で失敗し未受入。Rootへ持ち戻さない。M3親/M4-M5/UB10/残62/性能は未達、goal active/PARTIAL。
 
 
 
@@ -9343,3 +9343,10 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - /tmp/rust-vim-shell-unicode-e648a07/native1は、UCS2/LE・UTF16/LE・UCS4/LE × Native UTF8の境界/非正規unit21種 × binary2 × ff3の756条件を全採取した。監督2604768/session68145はterminal0、Native/helper不変、native1-preservedへ全入力/実file/診断/実行物を保存。すべてshell-error/normal-errorは空であり、UCS2は下位16bit、UTF16は上限外でも20bitへ折り返したsurrogate pairを出す。ここではRoot一致を主張しない。
 - 「通常fileはNativeも上限拒否、shellだけ短縮」という予測はmiss。実際にはNative通常fileも同じ短縮を行う。git履歴eb0c742と既存decisions「保存差分の期待値と既存の保護条件」を読み、通常fileのUCS2切捨て8条件は以前から設計上の表現不可拒否として別判定されていたと確認した。これは新しい差異への分類ではない。既存のunrepresentable_ucs2_save_keeps_the_target_even_when_forcedと設計の拒否は維持する。
 - 次はshell_inputだけにUnicode短縮方針を接続し、通常fileのForm::writeによる拒否を維持する実装。既存の診断修正候補/new28比較と同じisoで進め、先行test・Native756全体と新28を確認してからRootへの転送を判断する。Rootに診断修正やUnicode短縮は入っていない。M3親/残62と全goal active/PARTIALを維持する。
+
+
+### e12b84a全CIの監督終了と中断保存
+
+- 監督2482933/session32898とfreeze監督2501517が消滅した時点で、実CI shell2482982はsystemd --userの子として同じreadonly-time-historyを実行していた。元sessionへのpollはexit143。CI shellがliveである間は再起動していない。
+- 終了codeを直接監視するstraceのattachを試みた時点では実CI shellも既に消滅していた。最後のlogはreadonly history131/176で、末尾の全CI gateまで到達していない。childのexitは不明のまま、全CIは成功/通常のtest失敗ではなくinterruptedとして記録する。
+- recover1/session59966で元status/監査statusを別保存し、source1282/runtime40のbyte/属性差異0を確認した。audit/preservedへ全source/runtime/helper/target結果/log/元statusを保存。新しいCIはこの旧sourceの再起動ではなく、e648a07の実装を含む最新記録commitの独立cloneで実行する。長いtool sessionの親子groupへ依存しないよう、監督とfreeze監督は別sessionで起動し、実OS PID/start timeとstatusを追跡する。
