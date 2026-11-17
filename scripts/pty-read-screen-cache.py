@@ -49,8 +49,12 @@ for size, at, count, kind, keys in TESTS:
     prelude = b':set ' + (b'ro' if readonly else b'noro') + b' report=100' + (b' number' if variant == 'number' else b'') + b'\r'
     case = (label, original, prelude,
             b':g/^a/read <other>\r', readonly)
-    native = REPORT.observe(case, b'', True, following=keys)
-    actual = REPORT.observe(case, b'', False, following=keys)
+    def completed(screen):
+        return any(('other"' in row and f'{count}L,' in row and f'{len(REPORT.OTHER)}B' in row)
+                   or (not readonly and inserted[:20].decode() in row)
+                   for row in screen['rows'])
+    native = REPORT.observe(case, b'', True, following=keys, ready=completed)
+    actual = REPORT.observe(case, b'', False, following=keys, ready=completed)
     expected_lines = lines[:at + 1] + [inserted] * count + lines[at + 1:]
     if variant == 'join':
         expected_lines[:2] = [b'bZdef added']

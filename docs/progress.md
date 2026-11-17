@@ -2,7 +2,7 @@
 
 ## 現在
 
-fileencoding/fileformat設定のRoot最終受入を完了。root-settings-gates5は標準10command全0・2432Rust/failed0/ignored0、root-settings-runtime1は新442/Main4/元757/raw284/read-edit1280/file388/force16/Main11の全8群成功。source1262/runtime41/helper4のbyte/属性と削除pathのabsence監査差異0、root-settings-runtime1-preservedへ全保存済み。24製品fileの変更と記録をcommitする。read空placeholder修正は先にb263ac5へcommit済み。次は5afccc3全CIのread-screen-cache採取の完了待ちを恒久化する。同じ固定Mainの元25対はcache-ready2で全一致・全保存/監査差異0だがRootへの恒久反映前。次のfencs/ffsはNative/Root56条件で全E518・本文/metadata30差を確認、未実装。M3親/M4-M5/UB10/残62/最新全CI・性能は未達、goal active/PARTIAL。
+fileencoding/fileformat設定はe94b6abab11049985c75db5208d979692dde2e81へcommit済み（標準10command/2432Rust・Native最終8群3182条件/対・source1262/runtime41/helper4差異0、全保存）。続く全CIのread-screen-cache採取を修正した。readonlyでは行数/byte数が一致する完了report、非readonlyでは挿入本文を既存ready callbackで待つ。Root必須3command/2432Rustと元25Native/Main対が全成功、source1262/runtime41/helper2差異0・cache-root-verify1-preservedへ全保存済み。この観測修正をcommit後、最新commitの全CIを独立cloneで開始する。旧5afccc3全CIはexit1の失敗として全証跡を維持する。次のfencs/ffsはNative/Root56条件で全E518・本文/metadata30差、未実装。M3親/M4-M5/UB10/残62/最新全CI・性能は未達、goal active/PARTIAL。
 
 
 
@@ -9444,3 +9444,10 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - 実装は既存Registryとbuffer_optionsを使い、論理fenc名/生ffと物理I/OのDTOを接続する。Coreの共通encoding constructorへ移したcanonical表は旧Ex版とcrate参照だけを除いて完全一致。ff空値はDosと別の識別を保ってCRLFへ保存。metadataだけのsetterは本文履歴を進めず、同名全体保存のsnapshotだけを基準へ記録し、遅い保存応答で新設定を戻さない。成功したread++editの採用設定はundo後も保ち、空buffer/非空本文/起動予約/空shellをNativeどおり分ける。24製品pathの全差分をreview-settings2.jsonへ記録した。
 - 新442は元336→370を削らず末尾へ追加し、残る未実装option依存は元Native114traceに保持。M3親/set/map/file MVPは閉じず、fenc/ffの検証済み子項目だけを追加する。Root sourceの今回変更をcommit後、cache-ready2の恒久反映と最新の全CIを別段階で進める。
 - next-file-lists-root1は同じ固定Root ex-driverへ新56入力を実行し、fencs/ffsが全てE518、Nativeとの本文/metadata差30を確認。入力file保護・runtime/helper/hash差異0でnext-file-lists-root1-preservedへ保存した。次の実装対象を具体化する一次証跡であり、まだ製品変更なし。
+
+
+### fenc/ff commitとread完了の採取待ちのRoot受入
+
+- 受入済みfenc/ff実装をe94b6abへcommitした。Gitはcanonical表のCoreへの移動をrenameとして認識したためcommit表示は27file（検証での変更pathは旧削除を含む28）。Git config/hooks14不変・Root cleanをsettings-commit1.jsonへ確認した。追加した子項目だけを完了とし、残62とM3親は維持する。
+- cache-root-transfer1はclean e94b6abの元scriptを退避し、同じ元25対へ既存ready引数だけを追加した。readonly時は正しいotherの行数/byte数の完了report、非readonly時は追加本文を待つ。元input/timeout/全phase/全後続キー/保存/termios assertを保持し、差異の正規化や比較除外は加えていない。
+- 必須fmt/clippy/workspace all-features testは全0、2432Rust/failed0/ignored0。cache-root-verify1監督2936443/session61201は元25Native/Main対が全一致、source1262/runtime41/helper2差異0、cache-root-verify1-preservedへ全source/実行物/helper/観測/logを保存した。監督OS消滅・archive status terminal0を確認した。このPython比較修正をcommitしてから新しい固定checkoutで全CIを初回開始する。旧5afccc3の全CIは成功へ読み替えず失敗のまま保持する。
