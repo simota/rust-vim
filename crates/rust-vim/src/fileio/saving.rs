@@ -181,7 +181,9 @@ fn write_report(
     if format.bom && !binary {
         bytes = bytes.saturating_add(match &format.encoding {
             rv_core::Encoding::Utf8 | rv_core::Encoding::Internal => 3,
-            rv_core::Encoding::Named(name) => super::unicode::bom(name).map_or(0, |bom| bom.len()),
+            rv_core::Encoding::Named(name) => {
+                super::unicode::bom(name.as_str()).map_or(0, |bom| bom.len())
+            }
             _ => 0,
         });
     }

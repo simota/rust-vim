@@ -171,7 +171,7 @@ pub(crate) fn encode_controlled(
     let mut bytes = if options.bom && !binary {
         match &options.encoding {
             Encoding::Utf8 | Encoding::Internal => vec![0xef, 0xbb, 0xbf],
-            Encoding::Named(name) => super::unicode::bom(name).unwrap_or_default(),
+            Encoding::Named(name) => super::unicode::bom(name.as_str()).unwrap_or_default(),
             _ => Vec::new(),
         }
     } else {

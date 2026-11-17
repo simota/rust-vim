@@ -2,7 +2,7 @@
 
 ## 現在
 
-Root fcc06e4の最新clone全CIはsilent mappingの旧startup物理needleでexit1。source1281/runtime40差異0・全保存済み。同型4箇所を復号初期画面の共有待機へ直し、待機5test/silent18/macro8/repeat4/undo7が全成功・source1248/runtime41/helper1差異0・全保存。次はPython5fileのcommitと最新clone全CI。別isoではraw encoding名のByteText化とconverter locale scopeを実装中。先行2test失敗→修正後2test成功（C/C.UTF-8の子とglobal/thread locale復元を含む）。Rootには未反映。M3親/M4-M5/UB10/残62/性能は未達、goal active/PARTIAL。
+原byte文字コード名をRootへ反映し、標準10command全0・2416Rust/failed0/ignored0。root-runtime1は新284/既存名前757/file388/force16/shell960/MainPTY11の全6群成功、source1251/runtime41/helper3差異0、root-runtime1-preservedへ全保存済み。次はこの14fileと記録のcommit。e12b84a固定全CIは同じ監督2482933/CI shell2482982で実OS live、readonly historyまで進行中。追加調査でtempfile変換失敗の汎用診断と、UCS-2のshell専用短縮変換の差を発見。前者の隔離修正は新Rust1＋旧unknown7・標準7commandが成功したが、新Native28比較はUCS-2で失敗し未受入。Rootへ持ち戻さない。M3親/M4-M5/UB10/残62/性能は未達、goal active/PARTIAL。
 
 
 
@@ -9312,3 +9312,26 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - parserのguard、Encoding::Named(Arc<str>)、backend CString、decode fallback、save force判定まで追跡した。T2 planはNamed(ByteText)、元byte上の既存canonical規則、libcへ原byteを渡す入口と、descriptor openだけのnewlocale/uselocale RAIIを選択。global setlocaleは変更しない。
 - 全CIがNativeフェーズへ移り実runtime40が固定され、Rust buildが終わったことを確認してから独立iso targetで新2testを実行。ExはLoadなし、localeはC.UTF-8 childでA???Bとなる実先行失敗を保存。型/byte canonical/backendを実装したgreen1はlocale guard呼出の機械挿入漏れで失敗し、never constructed警告とソースから特定した。直前へ接続したgreen2は新2testが成功し、C/C.UTF-8子、global localeとthread selectionの復元も検証した。
 - 旧guardテストのNative原入力採取/更新、関連全crate/CLIの検証、恒久Native read/write比較、全標準gate、Root反映はまだ未実施。コードは/tmp/rust-vim-global-report-6dc3dd6だけで、Rootへは持ち戻していない。
+
+
+### 原byte文字コード名の恒久比較とRoot反映
+
+- /tmp/rust-vim-raw-encoding-fcc06e4/checks1は標準7command全0。driver1はNativeから採取した141名のread/plain/explicit/forced/missingを全一致、source1250/runtime2/helper1差異0、driver1-preservedへ全source/runtime/結果とchecks1/referenceを保存した。
+- Unicodeÿのcodec名ではC.UTF-8の環境localeが必要で、ASCII translit保存ではdescriptorを開く時だけでなく変換中も必要だった。先行locale-save-redでA?B/AyB差を再現し、ConverterがNameLocaleを所有してiconv_close後に元thread localeを復元する形へ修正。global setlocaleは変更しない。C/C.UTF-8の両子で読込/実保存とglobal/thread復元を検証した。
+- 新scripts/differential-raw-encoding-names.pyをci.shへ登録した。141名を両localeでNativeから新規採取し、UTF8読込→ascii//translit保存を各1件追加して計284件。元byteのfenc/本文/新規file名と3種の実保存を照合し、エラーありは全文、なしはE診断がないことを要求する。新規名と入力元fileを変更しないことも検査する。translitの明示/force保存はCでA?B、C.UTF-8でAyBに一致した。
+- permanent1監督2549904/session85978は旧Root実行物の保存差によるred=1を確認し、新isoのgreen=0・284全一致となった。source1251/runtime3/helper2監査差異0、permanent1-preservedへ全保存。旧Rootはraw名guardがLoad/明示保存を拒否する最初の0x80名で失敗しており、観測用JSON項目不足による失敗ではない。
+- root-transfer1で基点e12b84a/Root cleanを検証し、未変更1237fileの一致と変更14fileを記録・バックアップしてからcopyfileで新mtimeへ反映した。既存ASCII入口、未対応名のInternal fallbackとforce規則は維持する。Root標準10commandと関連Native比較を受入前に実行し、M3親やfile MVP全体は閉じない。
+
+
+### 原byte文字コード名のRoot受入
+
+- root-gates1監督2552231/session24167は標準10command全0、2416Rust/failed0/ignored0、source1251のbyte/属性差異0。fmt/clippy/workspace全test、拡張あり/なしとreleaseの各buildを含む。
+- after-root-gates1監督2569130/session13292からroot-runtime1監督2578797が実行され、名前757・新raw名284・file388・force16・shell960・MainPTY11の全6群が成功した。全入力・旧期待値を保持し、source1251/runtime41/helper3の比較前後監査差異0、root-runtime1-preservedへ全source/runtime/helper/結果とgatesを保存した。両監督terminal0を確認。この固定sourceを受入し、次にcommitする。
+- 新しいRoot全体のscripts/ci.sh成功はまだ未達。e12b84aの別checkoutの同じ全CIは監督2482933/shell2482982の実OS liveを確認して追跡している。Root実行物と別targetであり、この旧固定CIを新変更の受入に読み替えない。
+
+### 続くshell変換診断の調査（Rootへ未反映）
+
+- probe-read-shell1/read-shell2は原byte6名×C/C.UTF-8×file read/tempfile・pipe read/writeの60条件で本文/fenc/実保存が一致し、全証跡とsource/runtimeを保存。初回の最後のv:errmsg比較に出た7差のうち、unknownのE213とE482はNative全redirにも存在し、最後のE482だけとRoot全診断を比べた観測差だった。全redirで残るCの3差は、利用可能codecの表現不能文字に対しNativeがE513/warning/E482、Rootが汎用日本語を返すもの。
+- diagnostic-baseline2のNative/旧保存済みRoot/現Root6条件でasciiにも同じ既存不具合を確認した。最初のbaseline補助観測はNativeのC.UTF-8/ÿ成功を誤って失敗とassertしたため停止し、diagnostic-baselineへそのまま保持。修正した観測では各stdout/stderr/入力/結果と実runtimeをdiagnostic-baseline2-preservedへ保存した。
+- input_conversion_diagnosticのelseが元EncodeErrorを返していることを原因として、isoだけで既存input_diagnosticへ接続した。新shell_conversion_diagnosticsは実Write/Replaceのshell未起動/全診断/入力不変を検証し、先行実失敗から修正後成功。旧unavailable7も成功、checks2標準7commandは全0。Rootのsource/runtimeは変更していない。
+- 新しい恒久比較候補は28条件を維持している。shell-verify1はLatin1の日本語を失敗すると予測した点がmiss。Nativeは既存のshell変換で送るため、ケースを削らずchild入力byte/置換後本文を照合する成功対照へ改めた。shell-verify2はさらにUCS-2でNativeがemojiを下位16bitのF600へ送るのにRootが拒否する実差を検出。両失敗はsource1253/runtime3と全結果を保存済み。連続した予測差のため製品編集を止め、unicode::Form::writeの通常file向け拒否をshell_inputも共有している経路を読んだ。通常fileの拒否を弱めず、shell専用変換をNativeで追加採取するのが次。新28比較はまだ未受入で、isoの診断修正と新2file/ci登録をRootへ転送しない。

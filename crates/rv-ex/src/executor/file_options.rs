@@ -2,7 +2,6 @@ mod encoding_name;
 
 pub(super) enum ParseError {
     InvalidArgument,
-    UnsupportedRawEncoding,
 }
 pub(super) fn parse(
     source: &rv_engine::ByteText,
@@ -36,21 +35,19 @@ pub(super) fn parse(
             .strip_prefix("enc=")
             .or_else(|| word.strip_prefix("encoding="))
         {
-            if crate::text_part(source, value).has_raw_bytes() {
-                return Err(ParseError::UnsupportedRawEncoding);
-            }
-            let normalized = encoding_name::canonical(value);
-            let prefix = if normalized.starts_with("8bit-") {
+            let normalized = encoding_name::canonical(&crate::text_part(source, value));
+            let normalized_name = normalized.as_str();
+            let prefix = if normalized_name.starts_with("8bit-") {
                 rv_engine::EncodingPrefix::Bit8
-            } else if normalized.starts_with("2byte-") {
+            } else if normalized_name.starts_with("2byte-") {
                 rv_engine::EncodingPrefix::Byte2
             } else {
                 rv_engine::EncodingPrefix::None
             };
-            let name = normalized
+            let name = normalized_name
                 .strip_prefix("8bit-")
-                .or_else(|| normalized.strip_prefix("2byte-"))
-                .unwrap_or(&normalized);
+                .or_else(|| normalized_name.strip_prefix("2byte-"))
+                .unwrap_or(normalized_name);
             options.encoding = Some(match name {
                 "" if value.is_empty() => rv_engine::Encoding::Internal,
                 "utf-8" => rv_engine::Encoding::Utf8,
@@ -60,7 +57,7 @@ pub(super) fn parse(
                 "windows-31j" => rv_engine::Encoding::Windows31j(prefix),
                 "euc-jp" => rv_engine::Encoding::EucJp,
                 "latin1" => rv_engine::Encoding::Latin1,
-                _ => rv_engine::Encoding::Named(normalized.into()),
+                _ => rv_engine::Encoding::Named(normalized),
             });
         } else if let Some(value) = word.strip_prefix("bad=") {
             let value = crate::text_part(source, value).to_bytes();

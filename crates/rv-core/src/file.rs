@@ -1,5 +1,5 @@
 //! I/Oを持たないファイルの状態と通知用の型。
-use std::{sync::Arc, time::SystemTime};
+use std::time::SystemTime;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Encoding {
     Internal,
@@ -10,7 +10,7 @@ pub enum Encoding {
     Windows31j(EncodingPrefix),
     EucJp,
     Latin1,
-    Named(Arc<str>),
+    Named(crate::ByteText),
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum EncodingPrefix {
@@ -19,6 +19,12 @@ pub enum EncodingPrefix {
     Byte2,
 }
 impl Encoding {
+    pub fn name_bytes(&self) -> Vec<u8> {
+        match self {
+            Self::Named(name) => name.to_bytes(),
+            _ => self.name().as_bytes().to_vec(),
+        }
+    }
     pub fn name(&self) -> &str {
         match self {
             Self::Internal => "",
@@ -33,7 +39,7 @@ impl Encoding {
             Self::Windows31j(EncodingPrefix::Byte2) => "2byte-windows-31j",
             Self::EucJp => "euc-jp",
             Self::Latin1 => "latin1",
-            Self::Named(name) => name,
+            Self::Named(name) => name.as_str(),
         }
     }
 }

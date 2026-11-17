@@ -126,36 +126,46 @@ const ALIASES: &[(&str, &str)] = &[
     ("mac-roman", "macroman"),
 ];
 
-pub(super) fn canonical(value: &str) -> String {
-    let normalized = value.to_ascii_lowercase().replace('_', "-");
-    if normalized == "default" {
+pub(super) fn canonical(value: &rv_engine::ByteText) -> rv_engine::ByteText {
+    let normalized: Vec<_> = value
+        .to_bytes()
+        .into_iter()
+        .map(|byte| {
+            if byte == b'_' {
+                b'-'
+            } else {
+                byte.to_ascii_lowercase()
+            }
+        })
+        .collect();
+    if normalized == b"default" {
         return "utf-8".into();
     }
-    let (prefix, suffix) = if let Some(suffix) = normalized.strip_prefix("8bit-") {
-        ("8bit-", suffix)
-    } else if let Some(suffix) = normalized.strip_prefix("2byte-") {
-        ("2byte-", suffix)
+    let (prefix, suffix) = if let Some(suffix) = normalized.strip_prefix(b"8bit-") {
+        (b"8bit-".as_slice(), suffix)
+    } else if let Some(suffix) = normalized.strip_prefix(b"2byte-") {
+        (b"2byte-".as_slice(), suffix)
     } else {
-        ("", normalized.as_str())
+        (b"".as_slice(), normalized.as_slice())
     };
-    let mut name = suffix.to_owned();
-    if name.starts_with("microsoft-cp") {
+    let mut name = suffix.to_vec();
+    if name.starts_with(b"microsoft-cp") {
         name.drain(..10);
     }
-    if name.starts_with("iso8859") {
-        name.insert(3, '-');
+    if name.starts_with(b"iso8859") {
+        name.insert(3, b'-');
     }
-    if name.starts_with("iso-8859") && name.as_bytes().get(8) != Some(&b'-') {
-        name.insert(8, '-');
+    if name.starts_with(b"iso-8859") && name.get(8) != Some(&b'-') {
+        name.insert(8, b'-');
     }
-    if name.starts_with("latin-") {
+    if name.starts_with(b"latin-") {
         name.remove(5);
     }
-    if CANONICAL.contains(&name.as_str()) {
-        return name;
+    if CANONICAL.iter().any(|known| known.as_bytes() == name) {
+        return rv_engine::ByteText::from_bytes(&name);
     }
-    if let Some((_, target)) = ALIASES.iter().find(|(alias, _)| *alias == name) {
+    if let Some((_, target)) = ALIASES.iter().find(|(alias, _)| alias.as_bytes() == name) {
         return (*target).into();
     }
-    format!("{prefix}{name}")
+    rv_engine::ByteText::from_bytes(&[prefix, name.as_slice()].concat())
 }

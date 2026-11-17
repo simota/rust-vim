@@ -370,6 +370,7 @@ fn main() -> io::Result<()> {
     let mut observe_option_bytes = false;
     let mut byte_command_output = None;
     let mut observe_file_options = false;
+    let mut observe_file_encoding_bytes = false;
     let mut observe_native_text = false;
     let mut observe_native_codepoints = false;
     let mut observe_register_bytes = false;
@@ -413,6 +414,9 @@ fn main() -> io::Result<()> {
             .as_bool()
             .unwrap_or(false);
         observe_file_options = program["observe_file_options"].as_bool().unwrap_or(false);
+        observe_file_encoding_bytes = program["observe_file_encoding_bytes"]
+            .as_bool()
+            .unwrap_or(false);
         observe_option_bytes = program["observe_option_bytes"].as_bool().unwrap_or(false);
         observed_options = program
             .get("observed_options")
@@ -683,6 +687,10 @@ fn main() -> io::Result<()> {
             }
         }
         state["text"] = serde_json::json!(values);
+    }
+    if observe_file_encoding_bytes {
+        state["file_encoding_bytes"] =
+            serde_json::json!(editor.file_options().encoding.name_bytes());
     }
     if observe_file_options {
         let options = editor.file_options();

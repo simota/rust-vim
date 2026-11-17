@@ -393,9 +393,6 @@ impl Executor {
                         command.arguments = &command.arguments[used..];
                         options
                     }
-                    Err(file_options::ParseError::UnsupportedRawEncoding) => {
-                        return Err("file optionの原バイト処理は未対応です".into());
-                    }
                     Err(file_options::ParseError::InvalidArgument) => {
                         let error = "E474: Invalid argument".to_owned();
                         return Err(report_command_error(editor, &mut messages, error));

@@ -2380,3 +2380,8 @@ fixtureの空errorは末尾tabでなく明示的な-を使う。6条件の全入
 ## 2026-11-17: 初期描画の観測を端末packetから分離
 
 fcc06e4の全CIがsilent mappingの起動時に停止した。固定の物理escape列は同じ初期行を描く別のpacket分割に対応できないため、同型のsilent/macro/repeat/undoの4入口を共有の復号初期行待機へ移す。10秒、同じ入力/期待、ESC前後cursor、silentの全footer比較は維持する。待機5testと18/8/4/7条件、source1248/runtime41/helper1の固定監査・全保存でPython5fileだけを受入。製品Rustの変更とは分ける。
+
+
+### 原byteの文字コード名とthread locale
+
+`Encoding::Named`はByteTextで名を保持し、既存ASCII正規化を元byte上へ適用する。文字列投影だけではlibcへ渡す名前が変わるため、変換器のCStringは元byteから構成する。Nativeは非ASCII名を常に未知扱いせず、libcの名前解決と環境localeに従う。Unicodeÿの名とascii//translitのNative直接観測を根拠に、newlocale/uselocaleのprivate guardを変換descriptorの終了まで維持し、threadの元選択を復元する。process全体のsetlocaleは変更しない。未知ASCII名の既存fallbackや通常/force保存の規則は変えない。証跡は/tmp/rust-vim-raw-encoding-fcc06e4、Linuxの固定Vim8.2.3995のC/C.UTF-8で受入。他OS/libcへ対象を広げる場合は実参照で再検証する。

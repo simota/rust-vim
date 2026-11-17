@@ -118,7 +118,7 @@ pub fn decode_configured(bytes: &[u8], mut overrides: rv_engine::FileIoOptions) 
         let bom_length = if !binary && !overrides.keep_bom {
             match &encoding {
                 Encoding::Utf8 | Encoding::Internal if bom => 3,
-                Encoding::Named(name) => unicode::bom_length(name, bytes),
+                Encoding::Named(name) => unicode::bom_length(name.as_str(), bytes),
                 _ => 0,
             }
         } else {
@@ -495,7 +495,7 @@ pub fn encode_output(
     } else if options.bom
         && !binary
         && let Encoding::Named(name) = &options.encoding
-        && let Some(mut output) = unicode::bom(name)
+        && let Some(mut output) = unicode::bom(name.as_str())
     {
         output.append(&mut bytes);
         bytes = output;

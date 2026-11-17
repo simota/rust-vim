@@ -151,30 +151,44 @@ fn filename_path_resolution_preserves_raw_suffix_and_request_ownership() {
 }
 
 #[test]
-fn raw_file_encoding_is_rejected_while_raw_plus_is_deferred_until_load() {
+fn raw_file_encoding_and_plus_commands_keep_owned_bytes_until_load() {
     for bytes in [
         b"edit ++enc=raw\xff target".as_slice(),
         b"edit +raw\xff target",
     ] {
         let mut editor = named_editor();
         let effects = editor.execute_ex_text(&ByteText::from_bytes(bytes));
-        if bytes.starts_with(b"edit ++") {
-            assert!(effects.is_empty());
-            assert!(editor.message().unwrap().contains("原バイト"));
-            assert!(!editor.command_is_pending());
-            continue;
-        }
-        let [Effect::LoadFile { request, path }] = effects.as_slice() else {
-            panic!("{effects:?}");
+        let (request, path, encoding) = match effects.as_slice() {
+            [
+                Effect::LoadFileConfigured {
+                    request,
+                    path,
+                    options,
+                },
+            ] => {
+                let encoding = options.encoding.clone().unwrap();
+                assert_eq!(encoding.name_bytes(), b"raw\xff");
+                (*request, path, Some(encoding))
+            }
+            [Effect::LoadFile { request, path }] => (*request, path, None),
+            _ => panic!("{effects:?}"),
         };
         assert_eq!(path.as_os_str().as_bytes(), b"target");
         assert!(editor.command_is_pending());
         let mut effects = editor.handle(Event::FileLoaded {
-            request: *request,
+            request,
             result: Ok(rv_core::Loaded {
                 readonly: false,
-                text: "foo\nnext\nlast".into(),
-                options: Default::default(),
+                text: if encoding.is_some() {
+                    ""
+                } else {
+                    "foo\nnext\nlast"
+                }
+                .into(),
+                options: rv_core::FileOptions {
+                    encoding: encoding.clone().unwrap_or(rv_core::Encoding::Utf8),
+                    ..Default::default()
+                },
                 meta: None,
                 recovery: None,
                 roundtrip_warning: false,
@@ -185,6 +199,12 @@ fn raw_file_encoding_is_rejected_while_raw_plus_is_deferred_until_load() {
                 break;
             }
             effects = editor.handle(Event::ContinueInput);
+        }
+        if encoding.is_some() {
+            assert!(editor.buffer().text().is_empty());
+            assert_eq!(editor.file_options().encoding.name_bytes(), b"raw\xff");
+            assert!(!editor.command_is_pending());
+            continue;
         }
         assert_eq!(editor.buffer().text(), "foo\nnext\nlast");
         assert_eq!(editor.cursor(), (0, 0));
