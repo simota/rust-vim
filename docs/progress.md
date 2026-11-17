@@ -2,7 +2,7 @@
 
 ## 現在
 
-fileencodingsの検証済み実装をRootで受入（基点7fe7e7d、commit記録は/tmp/rust-vim-file-lists-4f5abd5-audit/commit1.json）。Root標準10command/2446Rust・新1550/Main5と旧設定/保存7群、計3308条件/対が全成功。source1268/runtime41/helper2不変・全保存・監督3165760消滅を確認した。追加で見つけた自動UTF16/UCS4 BOM-only/dropのeol差もfile/shell回帰と実Mainで修正・検証済み。次はfileformats（Native990+48+54採取済み、製品未実装）。7fe7e7d固定の元全CIは最新HEADの受入へ読み替えない。M3親/M4-M5/残62/最新全CI・性能は未達、goal active/PARTIAL。
+HEAD f29a38fのfencs実装は受入済み。CIのfilter変換画面採取を固定時間から完了状態待機へ修正し、本体36対と共通wait5testが成功、source/runtime/helper差異0・全保存済み。旧7fe7e7d全CIはNative readonlyの完了前採取でexit1、失敗として全保存済み。fileformatsは隔離sourceで実装中。最新gates2の標準10command全0・2459Rust/failed0/ignored0・source1273差異0を全保存した。元Native990系列4950状態は前版で全一致、最新BOM読込状態の修正後の再比較・追加コーパス・実PTY・Root反映は未完了。M3親/M4-M5/残62/最新全CI・性能は未達、goal active/PARTIAL。
 
 
 
@@ -9520,3 +9520,20 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - root-gates2は標準10command全0、2446Rust/failed0/ignored0、source1268差異0。全source/log/status/helperはroot-gates2-preservedへ保存した。その保存後、Pythonのcase列だけにUTF16 BOM-onlyからéを追記してBOM+é+LFを保存するMain第5条件を追加。Rust source/実行物は不変で、共通waitの元5testを再確認した。Rust全検証をPython case追加で重複実行せず、最終sourceの新Main5を実際に照合した。
 - root-runtime2監督3165760は新Main5/1550/旧設定442/Main4/read-edit1280/force16/Main11の全7群exit0、計3308条件/対が一致。source1268/runtime41/helper2の各群後・最終byte/属性差異0、root-runtime2-preservedへ全source/実行物/helper/結果/log/標準gateを保存し、preserved.json terminal0と監督OS消滅を確認した。最終再読込監査も差異0、Git config/hooks14不変。前段のroot-runtime1は旧1502/Main4等の成功、empty-bom12は追加8不一致として区別して保持する。
 - 今回の製品17pathは、Registry/list演算、所有候補snapshot、共通file/filter producer、既存変換器へ接続するcustom選択、同fileのCurDir識別、空変換のLoaded/tempfile eolを実装した。新規6fileを含む。既定Noneの元復号loop、binary/明示encoding優先、通常保存の表現不可保護とroundtrip警告は維持した。検証済みfencs子項目だけを追加し、M3親/ffs/M4-M5/残62を維持する。commit記録は/tmp/rust-vim-file-lists-4f5abd5-audit/commit1.jsonへ保存する。
+
+
+### fileformatsの隔離実装を開始（基点f29a38f）
+
+- 前turnはfencsのRoot受入/commitまで進捗した。HEAD f29a38fb0b11db3da508412eac86d9d891c84ea9・Root cleanを確認後、全1302fileを/tmp/rust-vim-file-formats-f29a38fへbyte/属性一致で複写した。実装と証跡は同名-auditへ分け、Root製品と7fe7e7d固定全CIのsource/runtimeは変更していない。元全CIは同じ2972147/shell2972161/freeze2972177を実OSで確認し、read screen cache25対の通過まで進行している。runtime40固定でRust phaseは終了済み、ほかにRust buildがないことを確認して隔離buildを開始した。
+- plan/4view preflightの後、新Ex2testを実行してffs未宣言のE518を再現。Registry Global Str/default unix,dos・重複を増やさないlist演算・validationを接続して同2testが成功した。次のEngine3testはLegacy LoadFile/default Filter options/enew Unixの実差で全失敗。共通load/filter/configured shellへ所有policyとenew firstを接続し、全3成功となった。4byte structによるEffectサイズ警告は、実現可能な先頭+集合13状態のenumへ置き換えて解消し、Engine all-targets/all-features clippyも成功。
+- 追加Engine3で空ffsのlocal/global/既定fold・metadata/binary優先を検証。Native scope112とpriority144/resetを全保存した。&viは空、&vim/&はunix,dos。またbinaryでは物理内容をUnixで読んでもff metadataはffs先頭/継承値を保持する。明示++ffだけはbinaryでも物理形式を指定できる。初期のmetadataもUnixという仮説を棄却し、該当Engine先行失敗とRoot binary metadata先行失敗を確認して処理を分けた。
+- Native-chunks1の80条件、二分探索234観測を全保存。初回の元input上限はUTF8 65536、Latin1 32768、CP932/EUC-JP 8192、UTF16/UCS2 43690、UCS4 43688 byte。ASCII/非ASCII双方で確認した。Root既存default20条件は8不一致を実測し全保存したため、既存UTF8限定の初期改行仮定もformat判定の修正へ含める。Rootの新2testはcustom MacとCP932境界で実際に失敗。
+- 最終quickのformats-green2は新Root3/Engine6/Ex3の計12testとex-driver生成が成功。Root format判定は専用moduleで実測の初期範囲、Mac候補とDos→Unix再試行、default firstを扱う。encoding候補選択自体は変更していない。初回Cowのlifetime compile errorはtest前の失敗として保持し修正した。
+- 現在cached1比較は保存済みNative990系列の全5prefix=4950状態を、同じ入力で隔離Rootへ照合中。ff/global ff/ffs/eol/全本文codepoint/診断codeを各段階で比較し、Source/runtime/helper/参照JSONを固定する。終了・保存まで変更しない。全Native比較/標準workspace検証/実PTY/Root反映/commitは未達で、M3親/残62/全goalを維持する。
+
+
+### filter変換完了の観測修正とfileformats標準検証
+
+- 旧7fe7e7d全CIはNative control/readonly条件でchild markerを完了前に採取しexit1。最終IOには140000byteのwrite/fsync/closeと子実行があり、保存/端末復元も成功していた。元固定2.5秒の採取が原因で、全失敗証跡は/tmp/rust-vim-ci-7fe7e7d-audit/preservedへ保持する。
+- scripts/pty-filter-conversion-interrupt.pyは同じ10秒期限/全36case/全assertを保ち、割込footer、子開始、readonly ACKまたは本文先頭とcursorによる完了待機へした。候補1はclear直後cursorだけで3条件を早採取した失敗として保存。候補2と本体root-verify1では36対すべての画面/IO/保存/終了/termiosが一致。共通waitの5testとAST確認も成功。Root source1268/runtime3/helper2の前後監査と保存再読込は差異0。証跡/tmp/rust-vim-conversion-ready-7fe7e7d/root-verify1-preserved。Rust sourceはf29a38fから不変で、2446Rustの既存受入を維持する。
+- fileformatsのcached1は4950状態中180の本文差。Native Ex editのcursorが末尾、Root normal driverは先頭であることを独立観測し、Root replayだけedit後normal! Gで同じ開始位置へしたcached2で全4950状態一致、全assert/途中状態は保持し全保存した。その後BOM候補の最初の8192byte読込が後続候補へ継承され、実変換失敗では解除されるNative挙動を追加採取。Root4/Engine6/Ex3の計13新testを含むgates2は標準10command全0・2459Rust/failed0/ignored0、source1273差異0・全source/log/statusをgates2-preservedへ保存した。最新sourceのNative再比較と実PTYは未完了で、Root製品へは反映しない。

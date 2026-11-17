@@ -135,7 +135,19 @@ def observe(case, native):
             during = screen()
             if interrupt:
                 os.write(master, interrupt)
-            pump(2.5)
+            def completed():
+                current = screen()
+                if stops:
+                    return ('Press ENTER' in current['rows'][-1]
+                            and any('Interrupt' in row for row in current['rows']))
+                if not child.exists():
+                    return False
+                if readonly and command != 'write !':
+                    return 'Press ENTER' in current['rows'][-1]
+                return (current['cursor'] == [0, 0]
+                        and current['rows'][0].startswith(original[:6].decode()))
+
+            wait(completed)
             post = screen()
             child_started = child.exists()
             if 'Press ENTER' in post['rows'][-1]:
