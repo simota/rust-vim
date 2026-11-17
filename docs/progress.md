@@ -2,7 +2,7 @@
 
 ## 現在
 
-原byte文字コード名をRootへ反映し、標準10command全0・2416Rust/failed0/ignored0。root-runtime1は新284/既存名前757/file388/force16/shell960/MainPTY11の全6群成功、source1251/runtime41/helper3差異0、root-runtime1-preservedへ全保存済み。次はこの14fileと記録のcommit。e12b84a固定全CIは同じ監督2482933/CI shell2482982で実OS live、readonly historyまで進行中。追加調査でtempfile変換失敗の汎用診断と、UCS-2のshell専用短縮変換の差を発見。前者の隔離修正は新Rust1＋旧unknown7・標準7commandが成功したが、新Native28比較はUCS-2で失敗し未受入。Rootへ持ち戻さない。M3親/M4-M5/UB10/残62/性能は未達、goal active/PARTIAL。
+原byte文字コード名をRootへ反映し、標準10command全0・2416Rust/failed0/ignored0。root-runtime1は新284/既存名前757/file388/force16/shell960/MainPTY11の全6群成功、source1251/runtime41/helper3差異0、root-runtime1-preservedへ全保存済み。この14fileと記録はe648a07da95cbd5836ae3f1743cf80df557846c8へcommit済み。Git config/hooks14不変・直後Root cleanを確認した。e12b84a固定全CIは同じ監督2482933/CI shell2482982で実OS live、readonly time historyまで進行中。追加調査でtempfile変換失敗の汎用診断と、UCS-2のshell変換における短縮処理の差を発見。前者の隔離修正は新Rust1＋旧unknown7・標準7commandが成功したが、新Native28比較はUCS-2で失敗し未受入。Rootへ持ち戻さない。M3親/M4-M5/UB10/残62/性能は未達、goal active/PARTIAL。
 
 
 
@@ -9335,3 +9335,11 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - diagnostic-baseline2のNative/旧保存済みRoot/現Root6条件でasciiにも同じ既存不具合を確認した。最初のbaseline補助観測はNativeのC.UTF-8/ÿ成功を誤って失敗とassertしたため停止し、diagnostic-baselineへそのまま保持。修正した観測では各stdout/stderr/入力/結果と実runtimeをdiagnostic-baseline2-preservedへ保存した。
 - input_conversion_diagnosticのelseが元EncodeErrorを返していることを原因として、isoだけで既存input_diagnosticへ接続した。新shell_conversion_diagnosticsは実Write/Replaceのshell未起動/全診断/入力不変を検証し、先行実失敗から修正後成功。旧unavailable7も成功、checks2標準7commandは全0。Rootのsource/runtimeは変更していない。
 - 新しい恒久比較候補は28条件を維持している。shell-verify1はLatin1の日本語を失敗すると予測した点がmiss。Nativeは既存のshell変換で送るため、ケースを削らずchild入力byte/置換後本文を照合する成功対照へ改めた。shell-verify2はさらにUCS-2でNativeがemojiを下位16bitのF600へ送るのにRootが拒否する実差を検出。両失敗はsource1253/runtime3と全結果を保存済み。連続した予測差のため製品編集を止め、unicode::Form::writeの通常file向け拒否をshell_inputも共有している経路を読んだ。通常fileの拒否を弱めず、shell専用変換をNativeで追加採取するのが次。新28比較はまだ未受入で、isoの診断修正と新2file/ci登録をRootへ転送しない。
+
+
+### Unicode shell変換の一次コーパスと設計保護の確認
+
+- e648a07へ原byte文字コード名をcommit後、Git config/hooks14不変・Root cleanを確認した。設計書のNamed(Arc<str>)という旧記載を実装済みのNamed(ByteText)へ更新する。
+- /tmp/rust-vim-shell-unicode-e648a07/native1は、UCS2/LE・UTF16/LE・UCS4/LE × Native UTF8の境界/非正規unit21種 × binary2 × ff3の756条件を全採取した。監督2604768/session68145はterminal0、Native/helper不変、native1-preservedへ全入力/実file/診断/実行物を保存。すべてshell-error/normal-errorは空であり、UCS2は下位16bit、UTF16は上限外でも20bitへ折り返したsurrogate pairを出す。ここではRoot一致を主張しない。
+- 「通常fileはNativeも上限拒否、shellだけ短縮」という予測はmiss。実際にはNative通常fileも同じ短縮を行う。git履歴eb0c742と既存decisions「保存差分の期待値と既存の保護条件」を読み、通常fileのUCS2切捨て8条件は以前から設計上の表現不可拒否として別判定されていたと確認した。これは新しい差異への分類ではない。既存のunrepresentable_ucs2_save_keeps_the_target_even_when_forcedと設計の拒否は維持する。
+- 次はshell_inputだけにUnicode短縮方針を接続し、通常fileのForm::writeによる拒否を維持する実装。既存の診断修正候補/new28比較と同じisoで進め、先行test・Native756全体と新28を確認してからRootへの転送を判断する。Rootに診断修正やUnicode短縮は入っていない。M3親/残62と全goal active/PARTIALを維持する。
