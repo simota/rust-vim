@@ -353,6 +353,11 @@ impl Editor {
             .as_ref()
             .map(|report| report.diagnostic.as_str())
     }
+    pub(super) fn readonly_file_read_pending(&self) -> bool {
+        self.pending_readonly
+            .as_ref()
+            .is_some_and(|task| matches!(task.intent, ReadonlyIntent::ReadFile { .. }))
+    }
     pub fn readonly_read_report_complete(&self) -> bool {
         self.readonly_read_report
             .as_ref()

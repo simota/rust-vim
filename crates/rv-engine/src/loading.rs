@@ -329,6 +329,15 @@ impl Editor {
             self.ambiwidth(),
         )
     }
+    fn readonly_read_report_line(
+        &self,
+        path: &std::path::Path,
+        report: &ByteText,
+    ) -> crate::MessageLine {
+        let mut echo = self.readonly_read_echo(path);
+        echo.repaint_message(report, self.cols);
+        crate::MessageLine::new(report.to_bytes(), echo.physical_text())
+    }
     /// Rootが取得したHOMEを、表示するfile名の短縮に使う。
     pub fn set_home_directory(&mut self, home: Option<PathBuf>) {
         self.home_directory = home;
@@ -522,6 +531,7 @@ impl Editor {
             .pending_load
             .as_ref()
             .is_some_and(|pending| pending.after.is_some())
+            || self.readonly_file_read_pending()
         {
             self.wrapped_file_read_scroll = scroll;
         }
@@ -649,6 +659,11 @@ impl Editor {
                     loaded.text.split('\n').count()
                 };
                 let startup = pending.read_undo.is_some() || pending.startup_read_done.is_some();
+                let wrapped_readonly_background = (pending.read_warning
+                    && self.wrapped_file_read_scroll > 0
+                    && self.global.is_none()
+                    && self.readonly_read_report.is_none())
+                .then(|| crate::history_output::HistoryBackground::capture(self));
                 let ordinary = after == self.buffers[pending.buffer].line_count()
                     && !self.global_read_report_active()
                     && self.readonly_read_report.is_none()
@@ -688,21 +703,11 @@ impl Editor {
                     &self.file_report_text(&pending.path),
                     &report,
                 );
-                let file_report = (startup || ordinary).then_some(report);
                 let read_report = (self.global_read_report_active()
                     || self.readonly_read_report.is_some()
                     || self.wrapped_file_read_scroll > 0)
-                    .then(|| {
-                        self.file_report(
-                            &pending.path,
-                            &format!(
-                                "{}{}L, {}B",
-                                if self.readonly() { "[readonly] " } else { "" },
-                                count,
-                                loaded.meta.as_ref().map_or(0, |meta| meta.len)
-                            ),
-                        )
-                    });
+                    .then(|| report.clone());
+                let file_report = (startup || ordinary).then_some(report);
                 self.prepare_global_file_read();
                 let before = self.windows[pending.window].cursor;
                 self.record_read_eol(
@@ -804,16 +809,23 @@ impl Editor {
                     self.record_global_file_read_complete(pending.buffer);
                     if self.readonly_read_report.is_some() {
                         let line = if pending.read_warning {
-                            let mut echo = self.readonly_read_echo(&pending.path);
-                            echo.repaint_message(&report, self.cols);
-                            crate::MessageLine::new(report.to_bytes(), echo.physical_text())
+                            self.readonly_read_report_line(&pending.path, &report)
                         } else {
                             self.file_message_line(&report)
                         };
                         self.readonly_read_report.as_mut().unwrap().complete = true;
                         self.readonly_history_lines = Some(vec![line].into());
                     } else if self.wrapped_file_read_scroll > 0 && self.global.is_none() {
-                        self.report_file_message(&report);
+                        if let Some(background) = wrapped_readonly_background {
+                            let line = self.readonly_read_report_line(&pending.path, &report);
+                            self.show_message_output_lines(vec![line]);
+                            let output = self.history_output.as_mut().unwrap();
+                            output.use_background(background);
+                            output.reuse_read_screen = true;
+                            output.command_line_scroll = self.wrapped_file_read_scroll;
+                        } else {
+                            self.report_file_message(&report);
+                        }
                     } else {
                         self.record_global_file_read_message(
                             &self.file_report_text(&pending.path),

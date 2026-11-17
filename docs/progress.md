@@ -2,7 +2,7 @@
 
 ## 現在
 
-通常I/O/逆順範囲は6dc3dd6、readonly通常readはea61dd7でcommit済み。続くglobal/readonly履歴・診断付きread・print交互の元byte修正15fileもRootで受入。gates7全10command0・2396Rust/failed0/ignored0、io-runtime7 Native15群全0・source1223/runtime41/helper2監査差異0、全Source/実runtime/helper/結果・gates7をio-runtime7-preservedへ保存済み。次のDOS flags/折返しreadonly ACK修正は隔離コピーだけにあり、Root未反映。隔離global-checks6は全5command0・1672Rust/failed0/ignored0、DOS4対とwrapped6対は各runtime4/5で全一致・source/runtime/helper差異0・全保存。恒久helper159も隔離だけ。Rootの次の2398Rust/恒久159等は未達。cbd7b06 parser fuzzの両1801秒・corpus/archive受入は維持。最新clone全CI/性能/M3親/M4-M5/UB10/残62・file報告全producer交差は未達、goal active/PARTIAL。
+通常I/O/逆順範囲は6dc3dd6、readonly通常readはea61dd7、global/readonly履歴・診断付きread・print交互はa8802c9でcommit済み。続くDOS flags/折返しreadonly ACK/起動診断後行数の9fileもRootで受入。gates8全10command0・2399Rust/failed0/ignored0、io-runtime8 Native8群全0・source1229/runtime41/helper2監査差異0、io-runtime8-preservedへ全保存済み。次はread後のbar継続。隔離コピー/tmp/rust-vim-global-report-6dc3dd6だけで、非readonly read|set number後にファイル報告が消える3表示差を修正中。Native6と先行testで再現し、file_message_echoが所有する非range完了の継続に既存retaining_outputを使う修正で新6条件と既存write_continuation11等が成功。隔離checks7全5command0/1674Rust/failed0/ignored0、global-runtime6でNative6対を比較中。Rootへは未反映。cbd7b06 parser fuzz両1801秒・corpus/archive受入は維持。最新clone全CI/性能/M3親/M4-M5/UB10/残62と全producer交差・取消/失敗等は未達、goal active/PARTIAL。
 
 
 
@@ -9098,3 +9098,22 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - 15群は恒久149、逆順81、global read/repeated/paging/print、readonly read report/filter/file、readonly history/ex history/file history、history message lifetime、起動53/42。原byte/画面保持だけの新しい65例を、既存pager/historyの代わりにはしていない。
 - 折返しreadonlyの先行testは、警告待機中のscrollが0となるassertでexit101。ReadFileのreadonly待機でも既存scrollを保持すると、予測どおり次のhistory/ACK欠落でexit101へ進んだ。成功readの編集前backgroundとtyped captionをHistoryOutputに所有させ、command_line_scroll/reuse_read_screenを使うと、同じ6条件と従来の関連testが成功。新しい描画器、空診断sentinel、重複フラグは追加していない。
 - 隔離global-checks6は全5command0・Engine/Ex/View1672Rust/failed0/ignored0。global-runtime5の実Main/Native6対は全一致、source1227/runtime3/helper2監査差異0・全保存。先行global-runtime4のDOS4対も全一致。入力/期待値は変更していない。恒久159は元149をそのまま残し、DOS4とwrapped6を加えた。Rootへは未反映で、取消/失敗/bar/範囲確認との全交差は未検証。
+
+
+### 起動時行数の追加Native対照と次のRoot受入
+
+- 起動引数が未読込のconfig内でreadonly readを実行する追加Native対照を実施。明示payloadの通常readはNativeが4L、%の通常/診断付きreadはどちらも5Lを報告した。%はNativeのExモードと実TTYの両方で5L・本文6行を確認した。最初のliteral payload:sという対照はfilename修飾子ではなく文字通りの名前となりE484を記録したため、その失敗を診断付きreadの根拠には使わず、%へ明示的に替えた別対照を保存した（startup-read-count-native / startup-read-percent-native / startup-read-percent-tty-native）。
+- Native由来の新しいstartup_read_countsの同じ期待値を、Root a8802c9の実rlibへリンクして先行実行し、診断後が3Lとなるexit101を確認。隔離の共通ByteText報告は同じtestで5Lとなり成功。共通化が既存の追加行数規則を壊さないことを確認し、別counterへ戻す修正は行わなかった。新testのfmt/clippyも成功。新しい値を旧Rootに合わせて変更していない。
+- a8802c9をcommit後にGit config/hooks14差異0を確認。Rootの全base source1223と、隔離runtime5のsource1227＋追加test/fixture2をhash/属性照合した。差分9fileだけRootへ反映し、前後manifestをtransfer-read2.json、元Root fileをtransfer-read2-beforeへ保存。Rootのsourceは1229fileとなる。
+- 新Root gates8とafter-gates8を開始する。標準10command0/2399Rust/failed0/ignored0を満たす場合だけ、恒久159/逆順81/readonly read report/filter/basic warning/global read/起動53/42の8群へ進み、全終了後にpreserve-io8で保存する。statusはgates8/gates-status.json、launch9-status.json、io-runtime8/status.json、preserve-io8-status.json。実監督を観測し、古いruntimeの成功を新Sourceへ読み替えない。
+
+
+- 最新観測: gates8監督2005276/session24944はfmt/clippy成功後、同じno-run子2007643を継続中。after-gates8監督2005384/session44915はその終了を待つ。3実PIDをOS上で確認した。Root Sourceの追加変更や別Rust buildはせず、同じgates8/launch9-status.jsonを観測する。Native8群はまだ開始前。
+
+
+### DOS/折返しreadonly/起動行数のRoot受入
+
+- 同じgates8監督2005276は全10command0・2399Rust/failed0/ignored0で終了。io-runtime8監督2026424は恒久159/逆順81/readonly read report/filter/basic warning/global read/起動53/42の8群すべてexit0、source1229/runtime41/helper2監査差異0。保存監督2055876もterminal0で、全Source/runtime/helper/結果とgates8をio-runtime8-preservedへ保存した。Rootへ反映した9fileを受入。M3親や全file報告を完了にはしない。
+- 次のbar差は93桁readの後にset numberを続けるNative6対で採取。最初のobserverはfile captionを完了条件にしており、Rootは番号表示/本文の変更が済んでもcaption自体が消えていたため停止した。初回helper/log/部分Native結果をwrapped-bar-firstへ保存し、完了条件を番号付きの挿入行またはACKへ替えた別実行では全6対を採取。非readonlyの3だけreport/ACK後/movedで表示差、データ/保存/終了/TTYは全一致。readonly3は全一致だった。
+- 同じ期待値のnative_read_bar_reportsはcaption Noneで先行exit101。finish_ex_ioが通常execute_ex_text(false)でtyped報告を解除することを確認し、現在のfile_message_echoが所有する継続だけretaining_outputへ渡した。新6条件は成功したが、既存write_continuationの2条件はrange完了byteに報告が1回余分に増えて失敗。rangeは専用collector/遅延表示が所有するため!range_completionを加え、同じ新6条件と既存11条件、edit +command等は全成功。期待値は変更していない。
+- 隔離global-checks7は全5command0・Engine/Ex/View1674Rust/failed0/ignored0。恒久helperは旧159を残してbar6を加えた165へ拡張したが、Rootへは未反映。global-runtime6で最新隔離MainのNative6対を監査・保存付きで検証中。短いbar commandの追加Native基線も別の不変Mainで採取中。取消/失敗/他producerとの継続は未検証のまま。

@@ -185,3 +185,17 @@ stateDiagram-v2
 Root gates7は全10command0・2396Rust/failed0/ignored0。恒久149と既存global pager/readonly/history/起動を含むNative15群がすべて0、source1223/runtime41/helper2監査差異0。全Source/runtime/helper/結果をio-runtime7-preservedへ保存した。global/readonly履歴・診断付きread・print交互の変更を受入する。
 
 折返しreadonlyはscroll保持の先行assertでexit101、保持だけ直すとACK欠落でexit101、既存HistoryOutputへ編集前backgroundとtyped caption/command scrollを渡すと同じ6条件が成功した。隔離全5command/1672RustとNative6対も成功・全保存。DOS4の成功と併せ、次はRootへ反映して2398Rust/恒久159等を受け入れる。Rootへ未反映の成功を現在のRoot全体の受入へ含めない。取消/失敗/bar/範囲確認/その他flags・全raw表示交差とM3親は未達のまま。
+
+
+## 起動行数の対照とRoot反映
+
+起動時の追加行数は特殊なので、共有報告へ戻す前にNativeのEx/TTYで対照した。%の通常/診断付きreadはどちらも5L、本文は6行。旧Rootの同じtestは診断後だけ3Lとなってexit101、共有ByteTextを使う隔離実装では5Lで成功した。従って既存のstartup追加行数は維持し、重複した特殊報告のcounter欠落も共通化で解消する。エラーになったliteral payload:sという初回対照は別記録として残し、%の診断付き対照と混同しない。
+
+DOS/折返し/起動行数の差分9fileをRootへ反映した。Rootの2399Rustと恒久159等のNative8群・最終保存はUNVERIFIEDで、gates8→io-runtime8→preserve-io8の順に検証する。次の残作業は未検証の取消/失敗/bar/範囲との交差や他のproducer/表示条件。M3親と全goalは未完了のまま。
+
+
+## DOS/折返し/起動行数のRoot受入
+
+Root gates8全10command0・2399Rust/failed0/ignored0と、恒久159を含むNative8群全0/source1229/runtime41/helper2監査差異0を確認。全Source/実runtime/helper/結果をio-runtime8-preservedへ保存した。取消/失敗/他の継続・全raw表示交差とM3親は未完了。
+
+次のbar継続は、set number自体は反映されるのにfile報告だけ消えるNative3差を再現した。現在のfile_message_echoが所有する非range I/O継続は既存retaining_output入口へ渡し、別のproducerが報告したらその既存所有規則で置き換える。rangeは専用collector/遅延再表示に任せて重ねて保持しない。新6条件/既存11等は隔離testで成功、checks7の5command/1674Rustも成功。実MainのNative6対と他継続の検証、Root反映はUNVERIFIED。
