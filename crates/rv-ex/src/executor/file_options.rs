@@ -1,6 +1,13 @@
 mod encoding_name;
 
-pub(super) fn parse(mut argument: &str) -> Result<(rv_engine::FileIoOptions, &str), String> {
+pub(super) enum ParseError {
+    InvalidArgument,
+    UnsupportedRawEncoding,
+}
+pub(super) fn parse(
+    source: &rv_engine::ByteText,
+) -> Result<(rv_engine::FileIoOptions, usize), ParseError> {
+    let mut argument = source.as_str();
     let mut options = rv_engine::FileIoOptions::default();
     while argument.starts_with("++") {
         if let Some((length, binary)) = crate::binary_option_prefix(argument) {
@@ -23,12 +30,15 @@ pub(super) fn parse(mut argument: &str) -> Result<(rv_engine::FileIoOptions, &st
                 "unix" => rv_engine::FileFormat::Unix,
                 "dos" => rv_engine::FileFormat::Dos,
                 "mac" => rv_engine::FileFormat::Mac,
-                _ => return Err("fileformatの値が正しくありません".into()),
+                _ => return Err(ParseError::InvalidArgument),
             });
         } else if let Some(value) = word
             .strip_prefix("enc=")
             .or_else(|| word.strip_prefix("encoding="))
         {
+            if crate::text_part(source, value).has_raw_bytes() {
+                return Err(ParseError::UnsupportedRawEncoding);
+            }
             let normalized = encoding_name::canonical(value);
             let prefix = if normalized.starts_with("8bit-") {
                 rv_engine::EncodingPrefix::Bit8
@@ -53,19 +63,22 @@ pub(super) fn parse(mut argument: &str) -> Result<(rv_engine::FileIoOptions, &st
                 _ => rv_engine::Encoding::Named(normalized.into()),
             });
         } else if let Some(value) = word.strip_prefix("bad=") {
-            options.bad_char = Some(if value.eq_ignore_ascii_case("keep") {
+            let value = crate::text_part(source, value).to_bytes();
+            options.bad_char = Some(if value.eq_ignore_ascii_case(b"keep") {
                 rv_engine::BadCharBehavior::Keep
-            } else if value.eq_ignore_ascii_case("drop") {
+            } else if value.eq_ignore_ascii_case(b"drop") {
                 rv_engine::BadCharBehavior::Drop
-            } else if value.len() == 1 && value.is_ascii() {
-                rv_engine::BadCharBehavior::Replace(value.as_bytes()[0])
+            } else if let [byte] = value.as_slice()
+                && !matches!(byte, 0xc0..=0xfd)
+            {
+                rv_engine::BadCharBehavior::Replace(*byte)
             } else {
-                return Err("badの値が正しくありません".into());
+                return Err(ParseError::InvalidArgument);
             });
         } else {
-            return Err("この++指定にはまだ対応していません".into());
+            return Err(ParseError::InvalidArgument);
         }
         argument = argument[end..].trim_start_matches([' ', '\t']);
     }
-    Ok((options, argument))
+    Ok((options, source.len() - argument.len()))
 }

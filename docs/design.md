@@ -996,7 +996,9 @@ ByteTextとSnapshotは原byteの由来がある完全な2〜6byte列をu32値と
 
 ### コマンド所有の不正byte処理
 
-`FileIoOptions::bad_char` は `++bad=keep` / `drop` / ASCII1byteの置換文字を要求ごとに所有します。keep/dropの値は大小文字を区別せず、空値・複数byteの文字・未知の値はI/O前に拒否します。後の同種指定を優先します。readは元bufferのencoding/formatを保ち、editは読込結果を反映します。writeは指定を検証した後、符号化には使いません。shellのtempfileは指定の復号を使い、pipeは従来の内部原byte経路を使います。
+`FileIoOptions::bad_char` は `++bad=keep` / `drop` / ASCII1byteまたは原byte 80〜BF・FE・FFの置換値を要求ごとに所有します。keep/dropの値は大小文字を区別せず、空値・複数byteの文字・未知の値はI/O前に拒否します。非ASCIIの1byteを指定する場合はcommandの元byteを使い、C0〜FDの単独lead byteや正規UTF8の複数byte文字は拒否します。後の同種指定を優先します。readは元bufferのencoding/formatを保ち、editは読込結果を反映します。writeは指定を検証した後、符号化には使いません。shellのtempfileは指定の復号を使い、pipeは従来の内部原byte経路を使います。
+
+UTF8/CP932/EUC-JPの非ASCII置換値は原byteのまま保持します。Unicode surrogateの変換では既存の文字値への置換を維持し、UTF16LEの不正surrogateで80/FFを指定した場合はそれぞれU+0080/U+00FFになります。
 
 UTF8のkeepは不正byteを保持して変換警告を設定せず、drop/置換は各不正byteへ適用して警告を残します。自動判定で別codecへ再試行する条件はbad指定によって変えません。受理済みUTF8の不完全な末尾には指定を適用します。CP932/EUC-JPでは1byteずつ不正byteを処理し、未完のEOF suffixはkeepだけが原byteとして保持し、その他は捨てます。keepでも変換警告を残し、非UTF8保存で表現できなければ元ファイルへ触れず拒否します。空ファイルの既定endoflineによる見かけのLFは往復警告の理由にしません。
 

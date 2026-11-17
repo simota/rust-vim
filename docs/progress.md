@@ -2,7 +2,7 @@
 
 ## 現在
 
-read後続出力の4fileをRootで受入。gates11全10command0・2402Rust/failed0/ignored0、io-runtime11 Native8群全0・source1235/runtime41/helper2監査差異0、io-runtime11-preservedへ全保存済み。次はraw ++badのparser/codec/test/CIの9fileを隔離driver4の保存source1239から反映する。隔離checks2全6command0/2405Rustと136 Native/ex-driver実読込・保存は全成功、監査差異0・全保存済み。filename delimiterは別の一次観測中でRootへ未反映。M3親/M4-M5/最新clone全CI/性能/UB10/残62は未達、goal active/PARTIAL。
+raw ++badのparser/codec/test/CIの9fileをRootで受入。gates12全10command0・2405Rust/failed0/ignored0、io-runtime12のNative136/ASCII104/保存36/実MainPTY36が全0・source1239/runtime41/helper2監査差異0、io-runtime12-preservedへ全保存済み。次はfilename delimiter。Native260とplan/preflightを保存し、file/補完/shellの先行2testがraw80未対応で失敗した。隔離の製品filename.rsはまだ未変更。Rootの最新clone全CI/性能/M3親/M4-M5/UB10/残62は未達、goal active/PARTIAL。
 
 
 
@@ -9185,3 +9185,17 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 
 - gates11は全10command0・2402Rust/failed0/ignored0。io-runtime11は恒久177/逆順81/readonly read report/filter/basic warning/global read/起動53/42の8群すべてexit0、source1235/runtime41/helper2監査差異0。preserve-io11もterminal0で全source/runtime/helper/結果とgates11をio-runtime11-preservedへ保存した。query/print後続出力を含む4fileを受入し、Git config/hooks14の不変を確認してコミットする。
 - 次のRaw ++badは固定source1239（driver4-preserved）からだけ反映する。currentな隔離コピーに追加された未検証のfilename研究を混ぜない。
+
+
+### raw ++badのRoot反映と次のfilename delimiter調査
+
+- read後続出力はb39a970へcommit済み。Root全1235sourceがio-runtime11のhash/属性と一致すること、driver4-preservedの全1239sourceが当時のmanifestと一致することを検証し、Raw ++badの9fileだけを反映した。元fileと前後hashは/tmp/rust-vim-raw-file-options-e5f7957/transfer-raw1-before/transfer-raw1.json。反映先を新mtimeで作成し、Native受入時のhash/属性は維持する。
+- 先の隔離checks2は全6command0・2405Rust/failed0/ignored0。driver3は元128＋codec8の136が全一致、source1238/runtime3/helper9差異0・全保存。待機監督after-checks2だけが実終端143/PID消滅で停止しており、未作成のdriver3監査を直接開始した。原因は不明、既存test/Root比較を再起動していない。
+- 既存Rust source hash/実runtime不変を確認してNative実read/write比較を恒久スクリプトへ移しCIへ登録。ASTとbash構文を確認したdriver4も136全一致、source1239/runtime3/helper1差異0・checks2含め全保存。Rootでは変更対象のparser/byte変換と保存/実Main入出力を4群で再検証する。前段の177等を削除せず、最終全CIも引き続き必須。
+- Filename delimiterの一次観測は/tmp/rust-vim-raw-filename-delimiters-871c237へ保存。最初の132を全literalとした観測器assertはU+00C3だけがUTF8途中消費する反例で停止し、Rust実装は未変更だった。追加Native260は全source/runtime hash/属性不変・error0で完了し、通常raw128、正規Unicodeの途中、raw先頭byteと正規Unicode終端を混ぜた128を分離した。private byte parserとSource文字境界への整列で既存3consumerを保つ計画/preflightを保存。Rootの++badとは別の変更として進める。
+
+
+### raw ++badのRoot受入
+
+- gates12は全10command0・2405Rust/failed0/ignored0。io-runtime12は新規raw136/既存構文104/保存保護36/実MainPTY36の4群が全exit0、source1239/runtime41/helper2監査差異0、preserve-io12もterminal0で全source/runtime/helper/結果とgates12を保存した。parser/codec/test/CIの9fileを受入し、設計と決定へraw1byte/Unicode surrogateの区別を記録した。既存CI群は削除していない。
+- Filename delimiterはNative260（通常132＋raw先頭と正規Unicode終端の混在128）の実Ex filename byte/診断を取得した。単純ASCII制限案はU+00C3の途中消費で不適合と判明し採らなかった。file/補完/shellのNative260 fixtureを作り、ExHandler import漏れのcompile errorを保存・修正した後、実red2でfile SaveFileなし/補完の元%残留を確認した。private Native byte parserとSource境界整列を計画し、製品変更の前にplan/preflightへ根拠を残した。

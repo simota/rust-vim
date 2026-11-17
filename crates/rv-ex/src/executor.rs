@@ -387,17 +387,16 @@ impl Executor {
                 crate::text_part(source, input)
             };
             let file_options = if matches!(name, "read" | "write" | "wq" | "edit") {
-                match file_options::parse(command.arguments) {
-                    Ok((options, argument)) => {
-                        let consumed =
-                            &command.arguments[..command.arguments.len() - argument.len()];
-                        if crate::text_part(source, consumed).has_raw_bytes() {
-                            return Err("file optionの原バイト処理は未対応です".into());
-                        }
-                        command.arguments = argument;
+                let arguments = crate::text_part(source, command.arguments);
+                match file_options::parse(&arguments) {
+                    Ok((options, used)) => {
+                        command.arguments = &command.arguments[used..];
                         options
                     }
-                    Err(_) => {
+                    Err(file_options::ParseError::UnsupportedRawEncoding) => {
+                        return Err("file optionの原バイト処理は未対応です".into());
+                    }
+                    Err(file_options::ParseError::InvalidArgument) => {
                         let error = "E474: Invalid argument".to_owned();
                         return Err(report_command_error(editor, &mut messages, error));
                     }

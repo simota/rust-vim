@@ -120,3 +120,66 @@ fn cp932_private_use_characters_roundtrip_without_changing_the_source() {
         assert_eq!(encode(&decoded.text, decoded.options).unwrap(), bytes);
     }
 }
+
+#[test]
+fn a_native_single_byte_bad_replacement_keeps_its_original_byte() {
+    let cases: &[(u8, bool)] = include!("../../rv-ex/tests/fixtures/native_raw_bad_options.rs");
+    for &(byte, accepted) in cases {
+        if !accepted {
+            continue;
+        }
+        let expected = vec![b'A', byte, b'B'];
+        let decoded = decode_configured(
+            b"A\x80B",
+            FileIoOptions {
+                encoding: Some(Encoding::Utf8),
+                bad_char: Some(BadCharBehavior::Replace(byte)),
+                ..Default::default()
+            },
+        );
+        assert_eq!(decoded.text.to_bytes(), expected, "byte={byte:02x}");
+        assert_eq!(
+            encode(&decoded.text, decoded.options).unwrap(),
+            expected,
+            "byte={byte:02x}"
+        );
+    }
+}
+
+#[test]
+fn native_bad_replacement_keeps_each_conversion_familys_byte_representation() {
+    struct Case {
+        encoding: Encoding,
+        source: &'static [u8],
+        byte: u8,
+        expected: &'static [u8],
+    }
+    let cases: &[Case] = include!("fixtures/native_raw_bad_codecs.rs");
+    assert_eq!(cases.len(), 8);
+    for case in cases {
+        let decoded = decode_configured(
+            case.source,
+            FileIoOptions {
+                encoding: Some(case.encoding.clone()),
+                bad_char: Some(BadCharBehavior::Replace(case.byte)),
+                ..Default::default()
+            },
+        );
+        assert_eq!(
+            decoded.text.to_bytes(),
+            case.expected,
+            "{:?} byte={:02x}",
+            case.encoding,
+            case.byte
+        );
+        let mut options = decoded.options;
+        options.encoding = Encoding::Utf8;
+        assert_eq!(
+            encode(&decoded.text, options).unwrap(),
+            case.expected,
+            "{:?} byte={:02x}",
+            case.encoding,
+            case.byte
+        );
+    }
+}

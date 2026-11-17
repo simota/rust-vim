@@ -2340,3 +2340,10 @@ globalとsubstituteの共有pattern slot、空pattern再利用、実検索slot/�
 globalの情報報告はNativeが出力したlogical byte、置換E486は元pattern byteをMessageLineへ持たせ、表示には共有Native formatterを使う。既存typed messageと同じエラーはStringから再報告せず、先行option報告との合成でも元byte/displayを保持する。Nativeのmissing/every-line/例外を混同しない。
 
 新物理入力で判明したglobal削除後の残留echoは、ASCIIの直接deleteにもある既存の正常削除経路の不足だった。設定/yank/copy/moveではNativeもechoを残すので、global完了全般やline delta全般を変えず、正常Ex Deleteの既存mark記録分岐でcompleted echoを消す。readonly待機前は元の表示所有を保つ。見直し条件は同じ固定Nativeで他の削除文脈やslot/診断/実画面の不一致が再現した場合。最終17群の実行完了前にはM3親や関連MVP項目を閉じない。
+
+
+## 2026-11-17: ++badの原byteと変換経路の区別
+
+- 固定Big Vim 8.2.3995（SHA d9409827efd0cabea67f21ded8f95a510bdeb00e7096ba646bb5ac99e132d2fe）の実入力128値ではraw80〜BF/FE/FFだけを1byte置換として受理し、C0〜FDの単独byteと複数byteのUnicode文字は拒否した。元byteとproxy strを分けるためfile option parserをByteText入力＋内部消費位置へ変更し、Raw encodingの既存未対応診断は独立のParseErrorで保持する。
+- UTF8/CP932/EUC-JPの不正byte置換では値をそのまま出すが、UTF16LEの不正surrogateは文字値へ置換する。共有append_badだけをByteText::push_bytesへ替え、Unicode側の既存処理は変更しない。Native8の内部本文byteと、元128を合わせた136の実read/write保存byteを別々に確認し、CIへ恒久比較を追加した。
+- 最初のcompile依存誤り、過去mtimeによるcandidate rlib再利用、U+0085での観測器splitlines失敗は製品の成功へ数えず保存した。Root受入は2405Rust/標準10commandと、136/104/36/36の4比較すべてのterminal0、source1239/runtime41/helper2差異0、io-runtime12-preservedの保存成功に限定する。raw encoding/filename modifierの残件とM3全体の完了とは区別する。

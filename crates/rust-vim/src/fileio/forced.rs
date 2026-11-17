@@ -104,7 +104,7 @@ pub(super) fn append_bad(text: &mut ByteText, bytes: &[u8], bad: BadCharBehavior
         BadCharBehavior::Drop => {}
         BadCharBehavior::Replace(byte) => {
             for _ in bytes {
-                text.push(char::from(byte));
+                text.push_bytes(&[byte]);
             }
         }
     }

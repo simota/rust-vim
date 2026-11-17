@@ -179,6 +179,7 @@ python3 scripts/pty-dos-eof.py
 python3 scripts/differential-forced-codec.py
 python3 scripts/differential-file-bad-codec.py
 python3 scripts/differential-file-bad-syntax.py
+python3 scripts/differential-file-bad-raw.py
 python3 scripts/differential-cp932-private.py
 python3 scripts/differential-file-bad-states.py
 python3 scripts/differential-file-bad-save.py
