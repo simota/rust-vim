@@ -379,23 +379,26 @@ impl Editor {
             self.message = None;
             self.text_cursor_message = None;
         }
-        let kept_file_report = (retain_output && self.edit_file_report_visible())
-            .then(|| self.message.clone())
-            .flatten();
+        let mut kept_file_report = (retain_output && self.edit_file_report_visible()).then(|| {
+            crate::MessageLine::new(
+                self.message_bytes().unwrap().to_vec(),
+                self.presentation_message().unwrap().to_owned(),
+            )
+        });
         let mut effects = if let Some(handler) = self.ex_handler.clone() {
             // take()では、再入したExから同じハンドラーを呼べなくなる。
             match handler.execute_text(self, command) {
                 Ok(effects) => effects,
                 Err(message) => {
                     self.fail_global();
-                    if let Some(report) = kept_file_report {
+                    if let Some(report) = kept_file_report.take() {
                         let mut lines = self
                             .text_cursor_message
                             .as_ref()
                             .filter(|previous| previous.text == message)
                             .and_then(|previous| previous.lines.clone())
                             .unwrap_or_else(|| vec![message.into()]);
-                        lines.insert(0, report.into());
+                        lines.insert(0, report);
                         self.report_text_cursor_message_lines(lines);
                     } else {
                         self.message = Some(message);
@@ -416,6 +419,33 @@ impl Editor {
             }
             effects
         };
+        if self.pending_ex.is_none()
+            && self.pending_load.is_none()
+            && self.pending_save.is_none()
+            && self.pending_shell.is_none()
+            && self.history_output.is_none()
+            && self.global.is_none()
+            && self.normal_frames.is_empty()
+            && !self.edit_file_report_visible()
+            && let Some(message) = self.message.as_ref()
+            && let Some(report) = kept_file_report
+        {
+            let mut lines = self
+                .text_cursor_message
+                .as_ref()
+                .filter(|previous| previous.text == *message)
+                .map(|previous| {
+                    previous.lines.clone().unwrap_or_else(|| {
+                        vec![crate::MessageLine::new(
+                            previous.bytes.clone(),
+                            previous.display.clone(),
+                        )]
+                    })
+                })
+                .unwrap_or_else(|| message.lines().map(|line| line.to_owned().into()).collect());
+            lines.insert(0, report);
+            self.report_text_cursor_message_lines(lines);
+        }
         self.activate_text_cursor_lines();
         if self.command_line.is_none() && self.message.is_some() {
             self.command_line_echo = None;

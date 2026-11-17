@@ -2,7 +2,7 @@
 
 ## 現在
 
-短いread背景の4fileをRootで受入。gates10全10command0・2401Rust/failed0/ignored0、io-runtime10 Native8群全0・source1233/runtime41/helper2監査差異0、io-runtime10-preservedへ全保存済み。次は後続query/printの出力統合4fileを隔離runtime9の保存済みsource1235から反映する。隔離checks10全5command0/1676Rustと恒久177は全成功・監査差異0・全保存。raw ++badは別の隔離作業中でありこのRoot受入に含めない。M3親/M4-M5/最新clone全CI/性能/UB10/残62は未達、goal active/PARTIAL。
+read後続出力の4fileをRootで受入。gates11全10command0・2402Rust/failed0/ignored0、io-runtime11 Native8群全0・source1235/runtime41/helper2監査差異0、io-runtime11-preservedへ全保存済み。次はraw ++badのparser/codec/test/CIの9fileを隔離driver4の保存source1239から反映する。隔離checks2全6command0/2405Rustと136 Native/ex-driver実読込・保存は全成功、監査差異0・全保存済み。filename delimiterは別の一次観測中でRootへ未反映。M3親/M4-M5/最新clone全CI/性能/UB10/残62は未達、goal active/PARTIAL。
 
 
 
@@ -9163,3 +9163,25 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 
 - gates10は全10command0・2401Rust/failed0/ignored0。io-runtime10は恒久171/逆順81/readonly read report/filter/basic warning/global read/起動53/42の8群すべてexit0、source1233/runtime41/helper2監査差異0。preserve-io10もterminal0で全source/runtime/helper/結果とgates10をio-runtime10-preservedへ保存した。短いread背景4fileを受入し、Git config/hooks14の不変を確認してコミットする。
 - 次は既に177条件を受入済みの隔離runtime9保存sourceから、ex.rs・helper177・native_read_bar_outputのtest/fixtureの4fileだけを反映する。raw ++badの2parser変更/test/fixture等は別の変更として保持し、混ぜない。
+
+
+### read後続出力のRoot反映
+
+- 短いread背景は871c237へcommit済み。Root全source1233がio-runtime10のhash/属性と一致し、保存済み隔離source1235もglobal-runtime9のhash/属性と一致することを確認。ex.rs・恒久177helper・新bar output test/fixtureの4fileだけを反映し、元fileと前後hashをtransfer-output1-before/transfer-output1.jsonへ保存した。過去mtimeでのCargo成果物再利用を避けるため、反映先は新しいmtimeで作成し、hash/属性は保存checkpointと一致させた。
+- 次はgates11全10command/2402Rustの後、io-runtime11の177/逆順/readonly/起動等8群を実施し、preserve-io11へ保存する。比較中のRoot source/runtime/helperは変更しない。raw ++badのparser/codec修正は隔離だけの次項であり、このRoot検証には含めない。
+
+
+### 原byte ++badの隔離実装と実I/O先行比較
+
+- 前のgoal turnはbar保持e5f7957のcommitと短いreadのRoot反映/2401Rust成功を伴う進捗。再開時には同じio-runtime10監督2164975/子2164977/launcher2147636をOS上で確認し、再起動せず終端まで観測した。短いreadは871c237へcommit済み。
+- Native128値のfixtureを新しいEx回帰へ接続。最初のred/greenはrv-exに未依存のserde_jsonを使ったcompile errorであり、先行失敗という予測記録を撤回して訂正した。既存Rust include形式へ替え、製品2fileをbeforeへ戻したred2は想定外pass。copy2で過去mtimeを復元したため先行candidate rlibが再利用された疑いを、source2fileのhashを保つmtime更新とrv-ex再compileで切り分け、red3がbyte80のLoadなし/E474でexit101となることを確認した。実ELFとsource hashも保存し、red2は先行失敗の根拠にしない。
+- file option parserをByteText入力＋内部消費位置返却へし、++badの元byteをReplaceへ保持。Nativeが1byte扱いする80〜BF/FE/FFを受理しC0〜FDを拒否する。encoding原byteの既存未対応診断は型付きParseErrorへ分けて保持し、raw encodingの完了とはしない。同じ128×2要求/拒否/本文不変と既存bad/encoding testはgreen2で成功。隔離checks1全6command0（fmt/clippy/Engine-Ex-ViewとMain/decoder/ex-driver build）を確認した。
+- 固定ex-driverの実I/O比較で、parser通過後の保存byte差を診断。driver1は80〜84でUTF8化を観測後、U+0085をPython str.splitlinesが分割してJSON観測に失敗した。driverがJSON1objectだけを出すことを確認し、全stdoutをjson.loadsするdriver2では128値を全採取できた。66受理値すべてがUTF8化で不一致、62拒否値は一致。両実行ともsource/runtime/helper監査差異0で全資料を保存した。
+- Main file_bad_overrideへNative66値の先行testを追加し、byte80でAC280B対A80Bのexit101を確認。forced::append_badのReplaceをchar::fromではなくByteText::push_bytesへ渡す1行修正で、同じ新testを含むMain既存7testが成功。別のNative8対照はUTF8/EUC-JP/CP932でrawbyte、UTF16LEでUnicodeのUTF8表現となったため、既存unicode::decodeは変更せず、Native由来の8case fixtureと回帰を追加した。
+- Root gates11完了後だけ隔離checks2の全workspace含む6commandを開始する監督を置き、Rust buildの同時実行を避ける。成功後はdriver3で元128＋codec8の136条件について保存byte/元source/base/終了を比較し、全source/runtime/helperを固定・監査・保存する。Raw source変更は現在のRoot出力統合検証に含めず、Rootへ未反映のまま。次も名前修飾子/raw encoding等の既存M3残件を有限の根拠で進める。
+
+
+### read後続出力のRoot受入
+
+- gates11は全10command0・2402Rust/failed0/ignored0。io-runtime11は恒久177/逆順81/readonly read report/filter/basic warning/global read/起動53/42の8群すべてexit0、source1235/runtime41/helper2監査差異0。preserve-io11もterminal0で全source/runtime/helper/結果とgates11をio-runtime11-preservedへ保存した。query/print後続出力を含む4fileを受入し、Git config/hooks14の不変を確認してコミットする。
+- 次のRaw ++badは固定source1239（driver4-preserved）からだけ反映する。currentな隔離コピーに追加された未検証のfilename研究を混ぜない。
