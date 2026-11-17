@@ -34,6 +34,7 @@ pub(super) struct PendingLoad {
     read_edit: bool,
     read_warning: bool,
     interactive_read: bool,
+    read_command_background: Option<String>,
     binary_override: Option<bool>,
     effective_binary: bool,
     startup_substitute: Option<startup_substitute::StartupSubstitute>,
@@ -580,8 +581,13 @@ impl Editor {
         let path = path
             .or_else(|| self.ex_filename('%').map(std::path::Path::to_path_buf))
             .ok_or("ファイル名がありません")?;
+        let background = self
+            .completed_command_line_echo()
+            .map(|echo| echo.physical_text());
         let effects = self.start_load(path, true, Some(after));
-        self.pending_load.as_mut().expect("read load").read_undo = read_undo;
+        let pending = self.pending_load.as_mut().expect("read load");
+        pending.read_undo = read_undo;
+        pending.read_command_background = background;
         Ok(effects)
     }
     pub(super) fn mark_read_warning(&mut self, request: RequestId) {
@@ -800,9 +806,26 @@ impl Editor {
                 if self.message.is_none()
                     && let Some(report) = file_report
                 {
-                    let echo = pending
-                        .read_warning
-                        .then(|| self.readonly_read_echo(&pending.path));
+                    let echo = if pending.read_warning {
+                        Some(self.readonly_read_echo(&pending.path))
+                    } else {
+                        pending
+                            .read_command_background
+                            .as_deref()
+                            .filter(|_| {
+                                pending.interactive_read
+                                    && self.wrapped_file_read_scroll == 0
+                                    && self.range_confirmation_io != Some(pending.request)
+                            })
+                            .map(|background| {
+                                crate::CommandLineEcho::message_echo(
+                                    &self.file_report(&pending.path, ""),
+                                    background,
+                                    self.cols,
+                                    self.ambiwidth(),
+                                )
+                            })
+                    };
                     self.show_file_read_report_with_echo(report, echo);
                 }
                 if let Some(report) = read_report {
@@ -903,6 +926,7 @@ impl Editor {
             interactive_read: self.current_input.is_some()
                 && !self.input_silent
                 && !self.script_ex_active,
+            read_command_background: None,
             binary_override: None,
             effective_binary: false,
             startup_substitute: None,

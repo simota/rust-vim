@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""元byte file名のread/write/editと逆順範囲・global・readonly・診断付き読込とprint交互実行・DOS形式・折返しread・bar継続の165対を実Vim/Mainで比較する。"""
+"""元byte file名のread/write/editと逆順範囲・global・readonly・診断付き読込とprint交互実行・DOS形式・折返しread・bar継続の171対を実Vim/Mainで比較する。"""
 from pathlib import Path
 import errno, fcntl, hashlib, json, os, pty, resource, select, struct, subprocess, shutil, tempfile, termios, time
 ROOT = Path(__file__).resolve().parents[1]
@@ -138,6 +138,7 @@ for (name, unit) in UNITS:
     if name in ['ascii', 'ff', 'five']:
         cases.extend([('read', False, 'wrapped'), ('read', False, 'wrapped-readonly')])
         cases.extend([('read', False, 'wrapped-bar'), ('read', False, 'wrapped-readonly-bar')])
+        cases.extend([('read', False, 'short-bar'), ('read', False, 'short-readonly-bar')])
     for (mode, reverse, context) in cases:
         (cols, long) = (80, False)
         row = {'name': name, 'unit': list(unit), 'cols': cols, 'long': long, 'mode': mode, 'reverse': reverse, 'readonly': 'readonly' in context, 'context': context}
@@ -148,7 +149,7 @@ for (name, unit) in UNITS:
         results.append(row)
         OUTPUT.write_text(json.dumps({'fingerprints': fingerprints, 'rows': results}))
         print(name, mode, reverse, context, row['differences'], row['native']['report']['rows'][-1], flush=True)
-assert len(results) == 165
+assert len(results) == 171
 assert all((hashlib.sha256(Path(f).read_bytes()).hexdigest() == v['sha256'] and Path(f).stat().st_mode == v['mode'] for (f, v) in fingerprints.items()))
 print('differences', sum((bool(row['differences']) for row in results)), flush=True)
 assert not any((row['differences'] for row in results))

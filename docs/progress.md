@@ -2,7 +2,7 @@
 
 ## 現在
 
-read後bar継続の4fileをRootで受入。gates9全10command0・2400Rust/failed0/ignored0、io-runtime9 Native8群全0・source1231/runtime41/helper2監査差異0、io-runtime9-preservedへ全保存済み。次は短いreadの背景と、query/print後続出力の2修正。隔離global-checks10全5command0/1676Rust、global-runtime8 Native12対全一致・source1235/runtime3/helper4監査差異0・保存済み。隔離global-runtime9で恒久177を検証中。Rootへこの2修正は未反映。M3親/M4-M5/最新clone全CI/性能/UB10/残62は未達、goal active/PARTIAL。
+短いread背景の4fileをRootで受入。gates10全10command0・2401Rust/failed0/ignored0、io-runtime10 Native8群全0・source1233/runtime41/helper2監査差異0、io-runtime10-preservedへ全保存済み。次は後続query/printの出力統合4fileを隔離runtime9の保存済みsource1235から反映する。隔離checks10全5command0/1676Rustと恒久177は全成功・監査差異0・全保存。raw ++badは別の隔離作業中でありこのRoot受入に含めない。M3親/M4-M5/最新clone全CI/性能/UB10/残62は未達、goal active/PARTIAL。
 
 
 
@@ -9138,3 +9138,28 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 
 - gates9は全10command0・2400Rust/failed0/ignored0。io-runtime9は恒久165/逆順81/readonly read report/filter/basic warning/global read/起動53/42の8群すべてexit0、source1231/runtime41/helper2監査差異0。preserve-io9もterminal0で、全source/runtime/helper/結果とgates9をio-runtime9-preservedへ保存した。bar継続4fileを受入し、Git config/hooks14の不変を確認してコミットする。
 - 次は保存済みの隔離checkpointから短いread背景の差分をRootへ反映して標準検証し、後続出力の統合も別の変更として検証する。その後はdocs/ex-coverage.mdの規定どおり、未検証の全交差を新たな完了条件にせず、設計上のM3残要件・既知不一致と最新全CIを優先して監査する。既存テスト/下限/目標は維持する。
+
+
+### 短いread背景のRoot反映
+
+- bar保持はe5f7957へcommit済み、Git config/hooks14は前後不変。commit監督の最初の実行はlauncherの比較terminalを保存完了と早く解釈し、まだ存在しないpreserve statusの読込で停止した。製品/テスト再実行はせず、実保存監督2140402のterminal0・source1231/runtime41/helper2保存を確認した後、commit監督自身の待機条件を保存terminalまでに直して正常完了。元の監督をcommit-bar1-first.pyとして保存。
+- Root全sourceがio-runtime9比較時と同hash/属性であること、global-runtime7-preservedの全1233sourceが当時のmanifestと一致することを検証した。短いread背景のloading.rs・恒久171helper・新test/fixtureの4fileだけを反映し、元fileと前後hashをtransfer-short1-before/transfer-short1.jsonへ保存。次はgates10全10command/2401Rustの後にio-runtime10を実施する。隔離runtime9とRootのsource/targetは独立し、比較中の隔離source/runtime/helperは変更しない。
+
+
+### 次のM3機能差の一次観測（製品未変更）
+
+- 画面交差の追加ではなく、既存未達のfile option raw guardを調査。executorはfile_options::parse後に原byteの消費を一律拒否し、++bad parserもproxy strのlen/ASCIIだけで値を受理している。固定Nativeのbinary command入力で11値を観測し、raw80/FFは++badの1byte置換として成功するが、literal UTF8のÿ・rawC0・多byte legacy列・FF+xはE474で拒否した。さらにraw80〜FF全128値を同じNativeで観測し、結果を/tmp/rust-vim-raw-file-options-e5f7957/bytes128/native.jsonへ保存した。
+- Nativeの実入力byteと直接writefileした本文byteを分離して保存し、JSONのUnicode再符号化を根拠にしない。これは新しい機能差の一次観測だけで、Mainとの比較・先行Rust失敗・製品修正は未実施。現在の短いread/出力継続のRoot受入を済ませた後、既存file option/filename残要件を有限のNative corpusで進める。
+
+
+### 短いreadのRoot標準検証と隔離177の受入
+
+- Root gates10/session19336は全10command0・2401Rust/failed0/ignored0。io-runtime10/after-gates10は実監督・実子をOS上で確認して同じ恒久171比較を継続中。Rootを変更した別buildや比較の再起動はしない。終了後のpreserve-io10-status.jsonとio-runtime10-preservedが揃うまで受入/commitへ進まない。
+- 隔離global-runtime9/session45213は恒久177対がすべて一致、source1235/runtime3/helper1の比較後監査差異0、global-runtime9-preservedへ全保存済み。出力統合のRoot未反映分はex.rs・helper177・native_read_bar_outputのtest/fixtureの4fileであり、Rootの背景修正が受入されてから別の変更として反映する。mutableな隔離コピーではなく、この保存済みsourceまたは同hash/属性のsourceを使う。
+- 次のM3一次観測のraw ++bad 128値は66受理（80〜BFとFE/FF）・62拒否（C0〜FD）。固定Nativeが受理した値も現在のproxy str parserは拒否するため、有限な機能差として次に先行失敗テストへ移せる。まだ製品コードの変更は行っていない。
+
+
+### 短いread背景のRoot受入
+
+- gates10は全10command0・2401Rust/failed0/ignored0。io-runtime10は恒久171/逆順81/readonly read report/filter/basic warning/global read/起動53/42の8群すべてexit0、source1233/runtime41/helper2監査差異0。preserve-io10もterminal0で全source/runtime/helper/結果とgates10をio-runtime10-preservedへ保存した。短いread背景4fileを受入し、Git config/hooks14の不変を確認してコミットする。
+- 次は既に177条件を受入済みの隔離runtime9保存sourceから、ex.rs・helper177・native_read_bar_outputのtest/fixtureの4fileだけを反映する。raw ++badの2parser変更/test/fixture等は別の変更として保持し、混ぜない。
