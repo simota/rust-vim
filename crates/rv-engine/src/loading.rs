@@ -716,13 +716,21 @@ impl Editor {
                 let file_report = (startup || ordinary).then_some(report);
                 self.prepare_global_file_read();
                 let before = self.windows[pending.window].cursor;
+                let after = if self.buffers[pending.buffer].is_empty_buffer() {
+                    0
+                } else {
+                    after
+                };
                 self.record_read_eol(
                     pending.buffer,
                     (count > 0 && !loaded.options.endofline).then_some(after + count),
                 );
                 if count > 0 && pending.startup_read_done.is_none() {
                     let buffer = &self.buffers[pending.buffer];
-                    let (at, text) = if after == buffer.line_count() {
+                    let deleted = usize::from(buffer.is_empty_buffer());
+                    let (at, text) = if buffer.is_empty_buffer() {
+                        (0, loaded.text)
+                    } else if after == buffer.line_count() {
                         let mut text = ByteText::from("\n");
                         text.push_text(&loaded.text);
                         (buffer.len_bytes(), text)
@@ -749,7 +757,7 @@ impl Editor {
                             }],
                             mark_policy: MarkPolicy::Linewise {
                                 at: after,
-                                deleted: 0,
+                                deleted,
                                 inserted: count,
                             },
                             undo_save: UndoSave::Continue,

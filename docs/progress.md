@@ -2,7 +2,7 @@
 
 ## 現在
 
-シェル用Unicode変換と変換失敗診断の候補12fileをRootへ反映し、標準10command全0・2419Rust/failed0/ignored0。隔離版は新756/診断28/旧MainPTY64と追加MainPTY4が全成功、全source/runtime/helper監査差異0・保存済み。本体の同じ4群もroot-runtime1監督2676817で全成功。source1257/runtime41/helper3差異0・全保存済み。次はこの候補と記録をcommitする。通常fileの上限拒否/保存先保護は維持する。最新のcommit済み製品はe648a07（HEAD5afccc3は記録更新）で、今回の変更はまだ未commit。5afccc3固定全CIは同じ監督2608520/CI shell2608533/freeze2608555でNative比較を継続、実runtime40固定・実OS liveを確認した。M3親/M4-M5/UB10/残62/最新全CI・性能は未達、goal active/PARTIAL。
+空bufferへのfile readで仮の空行を残す既存不具合をRootへ反映して検証済み。root-empty-gates1の標準10command全0・2420Rust/failed0/ignored0、新Native12と旧read-edit1280の両群成功、source1258/runtime41/helper3差異0・全保存済み。この3製品fileと記録をcommitする。fenc/ff設定はisoで標準7command/2429Rust・新336・Main4・元757/284/1280が成功したが、元file388のNative側saved欠落で1回停止し全runtime受入は未達。失敗は全保存し、入力不変で採取環境を保持するregression2の同じ2827568を実行中。5afccc3固定全CIはpty-read-screen-cacheのredraw-moveのpost/ackをRoot読込途中で採取した1差でexit1、source1285/runtime/helper差異0・preserved完了、全監督OS消滅。再起動していない。M3親/M4-M5/UB10/残62/最新全CI・性能は未達、goal active/PARTIAL。
 
 
 
@@ -9375,3 +9375,36 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - root-gates1の10commandは全0・2419Rust/failed0/ignored0。root-runtime1監督2676817は新Unicode756・診断28・恒久Main4・旧Main64の全4群exit0、source1257/runtime41/helper3のbyte/属性差異0。root-runtime1-preservedへ全source/runtime/helper/結果と標準gatesを保存し、after監督2673405もterminal0を確認した。
 - 756条件のshell実byteと本文保持は全てNative一致。通常fileは576条件でNative実byte一致、既存設計の180条件で上限拒否・sentinel保持を検証した。Native通常fileの実byteも全756で固定fixtureと一致させた後にRootの保護を別判定しており、未知の不一致を保護扱いにはしていない。
 - 12製品fileと記録を受入してcommitする。最新全CIは5afccc3固定の同じ監督2608520/CI shell2608533/freeze2608555で実live・Native比較を継続中。この新しい候補全体の全CI成功とは読み替えない。M3親/M4-M5/UB10/残62と最終性能等は未達のまま。
+
+
+### シェル変換のcommitと次のfile option設定の一次観測
+
+- 受入済みの12製品fileと記録を9a55a319264a6cc8581902e74be6c5d1cd00291dへcommitした。Git config/hooks14不変・Root cleanを確認し、commit1.jsonへ記録した。チェックリストの親は閉じず、既存の62未完了を維持した。
+- 次の明示的なM3未実装file optionとして:set fenc/ffを調査した。catalogにはflag0で載っているがRegistryに定義がない。/tmp/rust-vim-set-file-options-9a55a31のNative/Root10条件は、getter、latin1、setlocal/setglobal、unknown/空/UTF8 alias/+=1、dos/macを比較。Rootは全てE518、保存はlatin1/setlocal/unknown/+=1/dos/macの6条件で差がある。NativeはBothがglobal/localへ反映し、localだけ/globalだけの変更を区別する。canonical値が元と同じUTF8 aliasではmodified=0、latin1/unknown/ff変更はmodified=1だった。
+- 全入力baseを保護し、実保存/全Native metadata・診断/Root byte出力・stdout/stderrを保存、固定Vim/ex-driver/helperのhash/属性差異0を確認してpreservedへ全保存した。予測hit。setterとFileOptionsの接続は未実装。次は通常/未命名buffer・global/local/default/reset・canonical/空/5演算子・modifiedの復帰/undo/save・既存load通知との所有をNativeで確定し、データモデルとgetter/setterを設計する。fencs/ffs等の残件や全M3をこの10条件で完了にしない。
+
+
+### fileencoding/fileformat設定の隔離実装と追加の一次観測
+
+- 証跡は/tmp/rust-vim-set-file-options-9a55a31。Native state1の80、state2の12、state3の18、state4の4traceを全保存。scope/reset/alias/空ff/binary/dirty復帰/save/enew/read-as-editを観測した。nomodified/nomodifiableを必要とするtraceは未実装依存として未受入のまま保持する。
+- 既存FileOptionsのUTF8既定をInternalへ変える初期設計は、既存file_bad_override/read_as_edit testが2回失敗したため取り下げた。既存buffer_optionsに論理fenc名を保持し、物理I/Oの既定Utf8は維持する。保存checkpointは論理OsString名とraw format、保存待ち中の変更は巻き戻さない。related3のCore/Engine/Ex全testが成功し、追加Engine6testもlogical1で全成功。全workspace/gatesはまだ未受入。
+- catalog options.tsvの0は未実装flagではなく非booleanの型情報だった。前記の解釈を訂正する。新Registry定義が既存補完経路に接続し、固定Nativeのgetcompletionでff=は現在値unix、fenc=は空、非空prefixでは候補なしを確認した。追加Ex補完/scope/不正値3testは検証中。
+- compare-state1は306prefixのfenc/ff/modifiedが全一致。compare-state2はisoに.gitが無いことによる採取準備エラーで製品未実行。Rootの追跡listからisoの実sourceを監査するcompare-state3で再採取し、306中305一致、state4/read ++edit existingの本文だけ余分な先頭空行。global/local/modifiedと全trace末尾の実保存byteは一致した。source/runtime/helper前後hash差異0、compare-state3-preservedへ保存済み。
+- read-edit-baseline1で旧Rootも同じ空行を生成した。read-empty-native1の16条件で、空未命名/空file/modified空は通常read/++edit/0番地とも仮の空行を置換し、非空本文では番地どおり追記することを確認した。独立read_empty_native testは修正前に本文差でexit101、初回修正は行metadataの削除数0が誤りでassert失敗、削除1を記録したgreen2はundo復元を含め成功。既存read_as_editの空行保持期待をこの実Native観測へ訂正し、caseを削らず本文/cursorのassertを維持する。関連全Core/Engine/Exをrelated4で検証中。Root製品には未反映、元CI checkoutにも変更なし。
+
+
+### file option設定の標準検証と恒久比較候補
+
+- related4のCore/Engine/Ex全testはexit0。checks1監督2780849/session31301の標準7command（fmt/clippy/workspace all-features test/Mainと3example build）は全exit0、2429Rust/failed0/ignored0、source1260のbyte/属性差異0。新Engine6/Ex3/read-empty1を含む。Root製品は9a55a31のままで、この結果をRoot受入や全CI成功とはしない。
+- after-checks1監督2798621/session12977は標準検証終了後に恒久候補differential-file-option-settings.pyをisoへ配置し、元306prefixと一次10条件の各prefix30を合わせた336条件を固定Nativeから再採取した。logical fenc/ff、global/local、modified、本文、全prefixの実保存byte、診断番号が全一致。source/runtime/helperのbyte/属性差異0、permanent1-preservedへ全保存、terminal0。未実装nomodified/nomodifiableに依存するNative traceは元state1–4の全114traceに残し、受入済みへ読み替えない。
+- 新336の恒久候補をiso/scripts/ci.shへ登録後、regression1監督2801021/session93712で新336・元encoding names757・raw names284・read-edit1280・file388・force16・Main11の7群を逐次検証中。最初の4群はexit0であり、file388は実child2805496で進行している。終了・監査・regression1-preservedの保存完了までiso source/runtime/helperを変更しない。
+- 別のred-main1は同じ候補の:set fenc=latin1 ff=unix→:wqを変更前Root Mainへ実行し、NativeはLatin1 e9、RootはUTF8 c3a9の実保存差でexit1。両者exit0/端末復元を確認、実runtime/helper hash差異0。新Main比較候補はLatin1/Unix・UTF8/DOS・Mac・空ffの4条件を保持する。after-regression1/session40185は元regressionの保存完了を待ち、候補をisoへ配置・CI登録後に実Main比較とsource/runtime/helper保存を行う。Main4の成功はまだ未達。
+
+
+### 空placeholder読込のRoot受入と5afccc3全CIの終了
+
+- Rootへの反映を空read修正だけに分けた。root-empty-transfer1で9a55a31の元sourceを検証・退避し、Engine loadingの空line置換・Linewise deleted=1、独立read_empty_native回帰test、既存read_as_editのNativeと矛盾していた本文/cursor期待だけを反映した。fenc/ff製品変更はisoに残す。
+- root-empty-gates1監督2807491/session58426は標準10command全0、2420Rust/failed0/ignored0、source1258のbyte/属性差異0。拡張あり/なし、release、全example生成を含む。root-empty-runtime1監督2831454は新Native12（通常/++edit/0番地×空未命名/空file/非空の対照）と既存read-edit1280の両群exit0。新12は本文/cursor/modified、既存1280は全metadata/本文/物理保存の元assertを保った。source1258/runtime41/helper3差異0、root-empty-runtime1-preservedへ全保存・preserved.json exit0。両監督OS消滅。記録先が共通の既存1280はisoと一時並行したが、各実processの全1280assert/log/exit0を確認し、両archiveのobserved1280/失敗0を確認した。後続は出力の帰属を分ける。
+- isoのregression1はfile388のindex183/euc-jp/write/dosでNative saved採取がFileNotFoundとなり停止した。Root比較へ進む前のNative側であり、製品一致/不一致の判定はしていない。元4群は成功、source/runtime/helper差異0・全source/実行物/log/resultsをregression1-preservedへ保存。after-regression1は失敗を受けMain開始前に停止した。保存完了後に別main1として恒久Main4を配置・CI登録し、Latin1/unix・UTF8/dos/mac/空ffの全4が実保存/exit0/端末復元で一致、main1-preservedへ全保存・hash/属性差異0。
+- Native採取の単独18条件は欠落0、最後のEnter前に150ms停止する対照2条件も欠落0で、採取競合の仮説は未証明。製品や元assertは変えず、全388の一時dir/PTY/observer状態を保持するwrapperでregression2を開始。元336/757/284/1280が成功し、同じ実Native file388を追跡している。失敗元と2probeを捨てずに保持する。
+- 5afccc3全CIの実監督2608520/shell2608533/freeze2608555は全て消滅し、status terminal/exit1、source1285差異0、preserved.json terminal0を確認。失敗はpty-read-screen-cacheの元25対のredraw-move 1件（post/ackのcursor/rows）だけ。Rootのその2frameは「読み込み中」で追加本文・完了reportがまだなく、Nativeは完了していた。他の全phase/後続キーは一致。既存ready callbackで挿入行または正確な行数/byte数の完了reportを待つ候補を別scratchへ作り、旧失敗frameの2件だけが未完了と判定されることを確認した。元固定Mainと25対を再比較中で、製品不具合/観測修正の最終受入はまだしていない。元clone/source/runtimeを変更せず、元失敗と全証跡を保持する。

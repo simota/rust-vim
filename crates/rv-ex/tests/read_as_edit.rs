@@ -122,7 +122,7 @@ fn empty_read_adopts_settings_and_attached_filename_obeys_bar_syntax() {
 }
 
 #[test]
-fn normal_read_preserves_the_original_empty_line() {
+fn normal_read_replaces_the_initial_empty_placeholder_line() {
     for flag in ["", " ++edit"] {
         let mut e = Editor::default().with_ex_handler(Rc::new(rv_ex::Executor));
         let effects = e.execute_ex(&format!("read{flag} source"));
@@ -137,8 +137,8 @@ fn normal_read_preserves_the_original_empty_line() {
             result: Ok(loaded("x\ny", options())),
             empty_buffer: false,
         });
-        assert_eq!(e.buffer().text(), "\nx\ny");
-        assert_eq!(e.cursor().0, 1);
+        assert_eq!(e.buffer().text(), "x\ny");
+        assert_eq!(e.cursor().0, 0);
     }
 }
 

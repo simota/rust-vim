@@ -2392,3 +2392,8 @@ fcc06e4の全CIがsilent mappingの起動時に停止した。固定の物理esc
 固定Vimの756条件により、シェル用tempfileではUCS2が下位16bit、UTF16が上限外でも20bitへ折り返したsurrogate pairを送ると確認した。shell_inputだけを専用writeへ接続し、通常fileは既存の表現不可拒否と保存先保護を維持する。これは以前のUCS2切捨て8条件の設計判断を変えない。Namedの非Unicode処理・locale guard・2pass/chunkの入力消費・割込判定は共有する。
 
 利用不能codecのtempfile入力は従来のE213/E482を維持し、利用可能codecで文字を変換できない場合はNativeのE513・warning・E482を全て返す。汎用日本語だけではMainの確認待ちもNativeと一致しなかったため、既存input_diagnosticへ揃える。新規Native28とMain4の実byte/確認後復帰/元file/TTY比較を根拠とする。対象locale/固定Vimを変える場合や追加Unicode形式・chunk境界・別入力由来の反例が出た場合に再検証する。
+
+
+### 空バッファへのfile readで仮の1行を置換する
+
+Vim 8.2.3995の通常read/++edit・0番地は、空の未命名bufferと空fileでは仮の空行を残さず読み込んだ本文へ置換する。16条件の一次観測と、旧Rootでも余分な空行が出る再現から、既存read_as_editの空行保持期待を訂正した。caseやassertは削らず、独立したno-EOL本文・cursor・undo復元の回帰testも加える。空lineの置換をLinewise deleted=1として記録し、非空bufferへの前後挿入は従来どおり番地に従う。Rootの新Native12/旧1280/2420Rustで検証した。一次証跡は/tmp/rust-vim-set-file-options-9a55a31、完了範囲はこのread境界だけでありfile MVP/M3全体は閉じない。
