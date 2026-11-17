@@ -2,7 +2,7 @@
 
 ## 現在
 
-Root9bbd556へfilename delimiter/内部キー/SHYと起動観測器をcommit済み。独立clone全CIは2411Rust成功後にtest-pty-waitのscreen未定義/終了競合でexit1、source1278/runtime40差異0・全保存。Rootの模擬screenと実wait終了時再確認を修正し5test/Native実端末20が成功。別隔離raw +commandは2413Rust/driver6/旧14/Main8成功後、追加Main register経由のnon-scalar分割をNative同入力で特定。InputをNative単位のByteText正規化へ直し新Core先行失敗→関連13成功、checks2全7commandとverify7を実行する。Rootへは未反映。最新clone全CI/性能/M3親/M4-M5/UB10/残62は未達、goal active/PARTIAL。
+Raw +commandとレジスタのNative単位正規化をRootで受入。最終表記のgates15全10command0・2414Rust/failed0/ignored0、root-runtime2のNative/Main/driver6/旧14/旧MainPTY8が全0・source1247/runtime41/helper2監査差異0・全保存。次はcommit後の最新clone全CI。基底f44a4e0はfilename/内部キー/SHYと、旧CI9bbd556が検出したPTY終了競合修正を含む。旧CIは失敗としてsource/runtime差異0の全証跡を保持。raw encoding/性能/M3親/M4-M5/UB10/残62は未達、goal active/PARTIAL。
 
 
 
@@ -9263,3 +9263,30 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - Nativeの同じraw filename＋Ctrl-R%入力をnative-register/results.jsonへ6条件すべて採取し、直接ソース実行と同じ保存を確認した。Mainのsurrogate分割は入力producerの実差であり、Core fixtureの期待値は変更しない。input.rs:723のbuffer_text→Stringとinsert_strが原因で、非スカラーの完全Native UTF8をLatin1の各byte文字へ分けていた。
 - T2へ拡大したplanと予測を保存。command_line_bytesへD800/5byteのappend/途中挿入・末尾LF除去・既存FF正規化を確認する新1testを追加し、実compile後ED A0 80→C3 AD C2 A0 C2 80の同じ差で先行失敗した。レジスタ正規化をNative文字単位のByteTextへし、既存scalar alias/単独不正byte/LF→NULの規則を保つ。insert_textで由来を維持したregister-greenは新1＋旧6とliteral6の13testすべて成功。
 - CI9bbd556の実終端を確認してから、独立iso targetでchecks2監督2395196/session90734の全7commandを開始した（正確なPIDはchecks2/status.jsonを正とする）。after-checks2/session38782は成功時だけverify7の新Native/Main/driver6・旧14・旧MainPTY8へ進む。RootのPython待機修正2fileもisoへ同期し、Rust buildの同時実行はしていない。Rootへのraw +command/Input修正反映はまだ行っていない。
+
+
+### レジスタ修正の隔離受入とRoot反映
+
+- PTY待機のPython2fileと記録をf44a4e0bf920eef5005f792812e0c761471f3a05へcommit。Git config/hooks14は前後不変、Root cleanを確認した。
+- Raw +command/Inputのchecks2監督2395196/session90734は全7command0・2414Rust/failed0/ignored0。verify7監督2414590は恒久Native/Main/driver6・旧14・旧MainPTY8の3群すべてexit0、source1247/runtime6/helper1監査差異0・verify7-preservedへ全保存。surrogate/5byteの実Main保存も元期待のまま一致し、過去verify2〜6の失敗証跡も残した。
+- Root f44a4e0の元source1244をroot-runtime2保存＋受入済みPython2fileと照合し、差分8fileだけ新mtimeで反映した。transfer-root1-before/transfer-root1.jsonへ元fileと前後hash/属性を保存。全Root source1247が受入候補と一致することを確認した。
+- gates14監督2415080/session19158とafter-root-gates1監督2423428/session35827を開始。Rootの全標準10command/2414成功後だけroot-runtime1のNative/Main/driver6/旧14/旧MainPTY8へ進み、root-preserve1で全証跡を保存する。完了・保存までRoot製品source/runtime/helperを固定する。Root受入/commitと最新clone全CIはまだ未達。
+
+
+### Raw +command/InputのRoot受入
+
+- gates14監督2415080は全10command0・2414Rust/failed0/ignored0で終了。root-runtime1監督2435932は恒久Native/Main/driver6・旧14・旧MainPTY8の3群すべてexit0、source1247/runtime41/helper2監査差異0。root-preserve1監督2436279もterminal0で、root-runtime1-preservedへ全source/runtime/helper/結果とgates14を保存した。Rootへ反映した8fileを受入する。
+- 原byteを持つ+commandの一律拒否を除き、読込成功後の内側実行・外側継続、失敗破棄、元byte診断を保持した。Ctrl-Rの単独不正byte/scalar aliasの既存正規化も残し、non-scalarの完全Native単位だけを分割せず挿入する。新fixture6と旧guardの元入力を保持している。次はこの変更をcommitし、PTY終了競合修正も含む最新cloneで全CIを再実行する。
+
+
+### Raw +command fixtureの空欄表記を修正
+
+- commit前のgit diff --cached --checkが、新規TSVの空error欄を示す末尾tab5行を検出しexit2。git commit自体は未実行で、Root HEADはf44a4e0のまま。
+- fixture-format-beforeへ元3fileを保存。最初の機械変換は区切りtabまで除いており、6行の再decode assertで停止したためtestやcommitへ進んでいない。区切りを保って空errorを明示的な-へ変更し、Rust/Pythonのfixture読込だけを対応させた。fixture-format-audit.jsonで全6入力/期待保存/errorのbyte列が元fixtureと完全一致すると確認した。Rootとisoへ同じ3fileを反映し、再stage後の空白検査は成功した。
+- 製品Rustの挙動や期待値は変更していないが、最終ソースで標準検証を満たすためgates15/session70765を開始。after-root-gates2からroot-runtime2の同じ3群とroot-preserve2へ進み、この最終表記での受入後にcommitする。
+
+
+### Raw +commandの最終表記での受入
+
+- gates15監督2437022は全10command0・2414Rust/failed0/ignored0。root-runtime2監督2443296は同じ3群すべてexit0、source1247/runtime41/helper2監査差異0。root-preserve2監督2443571もterminal0でroot-runtime2-preservedへ全source/runtime/helper/結果とgates15を保存した。空error欄の表記を直した最終3fileも含め受入する。
+- git diff --cached --checkの初回失敗と最初の変換assertはcommit-root1-first-error.json/fixture-format-first.tsvへ保存。fixture-format-auditの全6列byte一致と、最終Native/Mainの実保存一致を根拠にしており、期待値やコーパスは削減していない。次はcommitと最新clone全CIの再実行。

@@ -122,3 +122,35 @@ fn backspace_removes_a_complete_raw_utf8_alias_but_keeps_an_invalid_byte_before_
         assert_eq!(e.command_line_text().unwrap().to_bytes(), expected);
     }
 }
+
+#[test]
+fn register_paste_keeps_nonscalar_native_units_in_append_and_middle_positions() {
+    for unit in [b"\xed\xa0\x80".as_slice(), b"\xf8\x88\x80\x80\x80"] {
+        for middle in [false, true] {
+            let (mut e, seen) = editor();
+            e.set_register(
+                RegisterName::new('a').unwrap(),
+                Register {
+                    text: ByteText::from_bytes(&[b"A".as_slice(), unit, b"\xff\n\n"].concat()),
+                    kind: RegisterKind::Charwise,
+                },
+            );
+            input(&mut e, ":echo ");
+            if middle {
+                input(&mut e, "Z");
+                e.handle(Event::Key(Key::Left));
+            }
+            input(&mut e, "\x12a");
+            let expected = [
+                b"echo A".as_slice(),
+                unit,
+                "ÿ".as_bytes(),
+                if middle { b"Z" } else { b"" },
+            ]
+            .concat();
+            assert_eq!(e.command_line_text().unwrap().to_bytes(), expected);
+            input(&mut e, "\r");
+            assert_eq!(seen.borrow().last().unwrap().to_bytes(), expected);
+        }
+    }
+}

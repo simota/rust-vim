@@ -1,5 +1,27 @@
 use crate::{Command, Editor, Effect, Key, Mode, Parse};
 use unicode_segmentation::UnicodeSegmentation;
+fn command_register_text(text: &rv_core::ByteText) -> rv_core::ByteText {
+    if !text.has_raw_bytes() {
+        return text.clone();
+    }
+    let mut normalized = rv_core::ByteText::default();
+    let mut at = 0;
+    while at < text.len() {
+        if let Some((value, length)) = text.raw_utf8_at(at) {
+            let value = if value == 10 { 0 } else { value };
+            normalized.push_text(
+                &rv_core::ByteText::from_native_codepoint(value)
+                    .expect("native register character"),
+            );
+            at += length;
+        } else {
+            let c = text.as_str()[at..].chars().next().unwrap();
+            normalized.push(c);
+            at += c.len_utf8();
+        }
+    }
+    normalized
+}
 fn command_boundaries(text: &rv_core::ByteText) -> Vec<usize> {
     if !text.has_raw_bytes() {
         return text
@@ -720,7 +742,7 @@ impl Editor {
             {
                 let text = crate::RegisterName::new(c)
                     .and_then(|name| self.register(name))
-                    .map(|r| r.text.buffer_text().into_owned());
+                    .map(|r| command_register_text(&r.text));
                 if let Some(text) = text {
                     let command = self.command_line.as_mut().expect("register input");
                     let start = self
@@ -728,8 +750,9 @@ impl Editor {
                         .unwrap_or(command.len())
                         .min(command.len());
                     let tail = start == command.len();
-                    let text = text.trim_end_matches('\n');
-                    command.insert_str(start, text);
+                    let end = text.as_str().trim_end_matches('\n').len();
+                    let text = text.slice(0..end);
+                    command.insert_text(start, &text);
                     if self.command_line_cursor.is_some() {
                         self.command_line_cursor = Some(start + text.len());
                     }

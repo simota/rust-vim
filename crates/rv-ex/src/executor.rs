@@ -721,9 +721,6 @@ impl Executor {
             let plus_command = if name == "edit" && command.arguments.starts_with('+') {
                 let end = crate::plus_command_word_end(command.arguments);
                 let word = crate::text_part(source, &command.arguments[1..end]);
-                if word.has_raw_bytes() {
-                    return Err("+commandの原バイト処理は未対応です".into());
-                }
                 command.arguments = command.arguments[end..].trim_start_matches([' ', '\t']);
                 let mut unquoted = ByteText::default();
                 let mut chars = word.as_str().char_indices();

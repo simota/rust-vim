@@ -1335,7 +1335,9 @@ range質問、readonly警告、時刻付きhistory報告、確認置換とstartu
 
 シェル本文もByteTextで展開し、literal部分の原byteを既存のOsString要求へ渡す。`:!`、範囲filter、`:read !` / `:read!`、`:write !`と有効な++指定の後でも同じ入口を使う。filename修飾子によるI/O待機では元commandを保持し、解決後に原byte付きの前後本文を再評価する。修飾子の置換構文も元byteで解析し、file/補完と同じ区切り消費と置換処理を共有する。
 
-`:edit`、`:read`、`:write`、`:wq`の通常ファイル名もByteTextで組み立て、引用解除した文字と未引用部分の原byteを保って既存PathBuf要求へ渡す。glob/環境展開用の引用位置は内部文字位置で管理し、要求生成時に元byteへ戻す。`%`/`#`のファイル名レジスタと番号付きbuffer名、通常のfilename修飾子の結果も原byteで保持する。パス解決からの再開では、元commandと要求IDを引き続き使う。raw encodingのfile optionとeditの+commandは引き続き未対応として拒否する。filename修飾子の検索/置換構文は元byteで処理し、通常のwrite等で先頭が+のファイル名とは区別する。
+`:edit`、`:read`、`:write`、`:wq`の通常ファイル名もByteTextで組み立て、引用解除した文字と未引用部分の原byteを保って既存PathBuf要求へ渡す。glob/環境展開用の引用位置は内部文字位置で管理し、要求生成時に元byteへ戻す。`%`/`#`のファイル名レジスタと番号付きbuffer名、通常のfilename修飾子の結果も原byteで保持する。パス解決からの再開では、元commandと要求IDを引き続き使う。raw encodingのfile optionは引き続き未対応として拒否する。editの+commandはByteTextで引用解除して読込要求に所有させ、読込成功後に内側コマンドを実行し外側barを継続する。読込失敗時は両方を破棄し、内側の診断は原byteで保つ。filename修飾子の検索/置換構文は元byteで処理し、通常のwrite等で先頭が+のファイル名とは区別する。
+
+コマンド行へのレジスタ挿入はNative文字単位で正規化する。単独不正byteとscalar aliasの既存の文字値変換を保ち、サロゲートや上限外の完全Native UTF8単位を個別byte文字へ分割しない。末尾LF除去と途中cursorへの挿入でもByteTextの由来を保つ。
 
 全producer/継続の移行が完了したという意味ではない。filenameの残る名前環境・番地/他コマンド引数・global検索式・normal本文、input termcode以外の特殊キー値、表示と全入力由来は未完了である。実装済みoption値のraw補完を接続しても、rawの未対応引数をproxy文字として実行せず拒否する。段階的な移行中の拒否を意図的な既知差異として扱わず、M3の残件とする。
 

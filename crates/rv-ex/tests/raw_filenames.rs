@@ -151,21 +151,52 @@ fn filename_path_resolution_preserves_raw_suffix_and_request_ownership() {
 }
 
 #[test]
-fn raw_file_options_and_plus_commands_remain_explicitly_rejected() {
+fn raw_file_encoding_is_rejected_while_raw_plus_is_deferred_until_load() {
     for bytes in [
         b"edit ++enc=raw\xff target".as_slice(),
         b"edit +raw\xff target",
     ] {
         let mut editor = named_editor();
-        assert!(
-            editor
-                .execute_ex_text(&ByteText::from_bytes(bytes))
-                .is_empty()
+        let effects = editor.execute_ex_text(&ByteText::from_bytes(bytes));
+        if bytes.starts_with(b"edit ++") {
+            assert!(effects.is_empty());
+            assert!(editor.message().unwrap().contains("原バイト"));
+            assert!(!editor.command_is_pending());
+            continue;
+        }
+        let [Effect::LoadFile { request, path }] = effects.as_slice() else {
+            panic!("{effects:?}");
+        };
+        assert_eq!(path.as_os_str().as_bytes(), b"target");
+        assert!(editor.command_is_pending());
+        let mut effects = editor.handle(Event::FileLoaded {
+            request: *request,
+            result: Ok(rv_core::Loaded {
+                readonly: false,
+                text: "foo\nnext\nlast".into(),
+                options: Default::default(),
+                meta: None,
+                recovery: None,
+                roundtrip_warning: false,
+            }),
+        });
+        for _ in 0..100 {
+            if !effects.contains(&Effect::ContinueInput) {
+                break;
+            }
+            effects = editor.handle(Event::ContinueInput);
+        }
+        assert_eq!(editor.buffer().text(), "foo\nnext\nlast");
+        assert_eq!(editor.cursor(), (0, 0));
+        assert_eq!(
+            editor.option("report"),
+            Some(&rv_engine::OptionValue::Int(2))
         );
         assert!(
-            editor.message().unwrap().contains("原バイト"),
-            "{bytes:?}: {:?}",
-            editor.message()
+            editor
+                .message_bytes()
+                .unwrap()
+                .ends_with(b"E492: Not an editor command: raw\xff")
         );
         assert!(!editor.command_is_pending());
     }

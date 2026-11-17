@@ -2362,3 +2362,16 @@ Root受入では全10gate/2411Rustと固定runtime41の6比較群が成功した
 ## 2026-11-17: 実PTY待機の終了競合と診断用模擬画面
 
 最新clone全CIで実待機関数を抽出するテストがscreen未定義で停止した。診断用screenを模擬namespaceへ加えると、述語評価とprocess.pollの間に終了する実際の競合が2件現れた。既存のPTY待機と同じく終了時に述語を再確認し、条件未成立なら失敗する。期限・予期しない終了・即時成立の契約を変えない。全5testと元20Native/Main条件の成功でPython2fileだけを受け入れ、全CI成功とはしない。
+
+
+## 2026-11-17: +commandのByteTextとレジスタの非スカラー正規化
+
++commandの引用解除と遅延実行は既にByteTextを所有していたため、原byteの一律拒否だけを除く。Native実PTY6条件で読込後の本文・内側診断・外側report・cursorを採取し、旧拒否入力のbarなし原形も同じNativeへ採取して、要求前拒否を読込/内側E492/完了のassertへ強化した。raw encodingの拒否は維持する。
+
+追加のMain実入力が検出したサロゲート分割は、Ctrl-R%入力をNativeでも同じ条件で採取して入力面の差でないと確かめた。Stringへ投影する旧buffer_textでは、非スカラーの完全Native UTF8だけが各byteのLatin1文字へ分かれる。Native文字単位でByteTextへ正規化し、単独不正byteとscalar aliasの従来変換、LFとNUL、末尾LF除去、途中cursorの規則を保つ。設定fileの非UTF8行や未実装source/silent!/qaを使った観測器の失敗は実装成功へ数えない。
+
+隔離では2414Rust/全7command、新Native/Main/driver6・旧14・旧MainPTY8が全成功し、source1247/runtime6/helper1を固定保存した。Rootは別に全標準gateと同じ3比較を受け入れるまで未達とする。M3親/残62と最終全CI・性能は閉じない。
+
+Root受入はgates14の全10command/2414Rustと同じ3比較すべてのexit0、source1247/runtime41/helper2の監査差異0、root-runtime1-preservedの保存完了で確認した。Raw encodingやM3親の残件を完了へ読み替えない。
+
+fixtureの空errorは末尾tabでなく明示的な-を使う。6条件の全入力/期待保存/error byteが元表記と同一であることを監査し、最終gates15全10command/2414Rustとroot-runtime2の3比較・全保存で再受入した。
