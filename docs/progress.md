@@ -2,7 +2,7 @@
 
 ## 現在
 
-通常I/O/逆順範囲は6dc3dd6、readonly通常readはea61dd7、global/readonly履歴・診断付きread・print交互はa8802c9でcommit済み。続くDOS flags/折返しreadonly ACK/起動診断後行数の9fileもRootで受入。gates8全10command0・2399Rust/failed0/ignored0、io-runtime8 Native8群全0・source1229/runtime41/helper2監査差異0、io-runtime8-preservedへ全保存済み。次はread後のbar継続。隔離コピー/tmp/rust-vim-global-report-6dc3dd6だけで、非readonly read|set number後にファイル報告が消える3表示差を修正中。Native6と先行testで再現し、file_message_echoが所有する非range完了の継続に既存retaining_outputを使う修正で新6条件と既存write_continuation11等が成功。隔離checks7全5command0/1674Rust/failed0/ignored0、global-runtime6でNative6対を比較中。Rootへは未反映。cbd7b06 parser fuzz両1801秒・corpus/archive受入は維持。最新clone全CI/性能/M3親/M4-M5/UB10/残62と全producer交差・取消/失敗等は未達、goal active/PARTIAL。
+read後bar継続の4fileをRootで受入。gates9全10command0・2400Rust/failed0/ignored0、io-runtime9 Native8群全0・source1231/runtime41/helper2監査差異0、io-runtime9-preservedへ全保存済み。次は短いreadの背景と、query/print後続出力の2修正。隔離global-checks10全5command0/1676Rust、global-runtime8 Native12対全一致・source1235/runtime3/helper4監査差異0・保存済み。隔離global-runtime9で恒久177を検証中。Rootへこの2修正は未反映。M3親/M4-M5/最新clone全CI/性能/UB10/残62は未達、goal active/PARTIAL。
 
 
 
@@ -9117,3 +9117,24 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - 次のbar差は93桁readの後にset numberを続けるNative6対で採取。最初のobserverはfile captionを完了条件にしており、Rootは番号表示/本文の変更が済んでもcaption自体が消えていたため停止した。初回helper/log/部分Native結果をwrapped-bar-firstへ保存し、完了条件を番号付きの挿入行またはACKへ替えた別実行では全6対を採取。非readonlyの3だけreport/ACK後/movedで表示差、データ/保存/終了/TTYは全一致。readonly3は全一致だった。
 - 同じ期待値のnative_read_bar_reportsはcaption Noneで先行exit101。finish_ex_ioが通常execute_ex_text(false)でtyped報告を解除することを確認し、現在のfile_message_echoが所有する継続だけretaining_outputへ渡した。新6条件は成功したが、既存write_continuationの2条件はrange完了byteに報告が1回余分に増えて失敗。rangeは専用collector/遅延表示が所有するため!range_completionを加え、同じ新6条件と既存11条件、edit +command等は全成功。期待値は変更していない。
 - 隔離global-checks7は全5command0・Engine/Ex/View1674Rust/failed0/ignored0。恒久helperは旧159を残してbar6を加えた165へ拡張したが、Rootへは未反映。global-runtime6で最新隔離MainのNative6対を監査・保存付きで検証中。短いbar commandの追加Native基線も別の不変Mainで採取中。取消/失敗/他producerとの継続は未検証のまま。
+
+
+### read後bar継続のRoot反映と短いコマンドの切り分け
+
+- 前回の見積もり回答は実装上の進捗なし。再開時に実状態を確認し、global-runtime6はterminal0・監査差異0・preserved.json成功を回収した。折返しbar6対は現在の隔離Mainで全一致。Git config/hooks14とRoot基底1229fileが不変、隔離source/runtime/helperのhash/属性が比較開始時と一致することを確認し、ex.rs・恒久165helper・bar回帰test/fixtureの4fileだけをRootへ反映した。元fileと前後hashはtransfer-bar1-before/transfer-bar1.jsonへ保存。
+- gates9監督2061564/session91819、after-gates9/session95960を開始。2400Rust・全10command成功を条件にverify-io9の8群へ進み、preserve-io9で固定証跡を保存する。Rootのproduct source/runtime/helperは完了・保存まで変更しない。
+- 短い :$read %|set number の追加対照は、旧global-runtime5-preservedでは6対ともreport/ACK後/movedが不一致。修正済みglobal-runtime6-preservedなら6対全一致するという予測で別実行し、ascii/ffのreadonly有無とfive readonlyの5対が一致、five ordinaryのみNativeのfooterに入力のuが残る差でexit1となった。保存・元ファイル・終了・TTYは全一致。予測missとして記録し、継続保持とは別に短い通常readの背景を診断する。固定binary/helper/実測はread-bar-short-baselineとread-bar-short-fixedに保存。
+
+
+### 短いreadの背景と、報告を続けるbarの隔離検証
+
+- short-read-redは実測のfive ordinaryでpresentation_messageのu欠落を再現しexit101。PendingLoadへcompleted CommandLineEchoの物理背景を所有させ、通常interactive・非折返し・非rangeの成功readでfilename-openingへ引き継いだ。同じshort6と既存wrapped/edit-plus/write継続は成功。global-checks8全5command0、global-runtime7はNative6対全一致・source1233/runtime3/helper2監査差異0・全保存。Rootへは未反映。
+- 出力付きbarの追加診断はASCIIのquery/print/unknown×readonly有無6対を固定runtimeで比較。修正前runtime5は6不一致、継続保持済みruntime6はunknown2が一致しquery/print4が残った。Nativeはfile報告と後続出力を2行の1回ACKへまとめるが、Rustは後続1行だけをfooterへ出していた。新しいnative_read_bar_output/fixtureはhistory_output Noneで先行exit101を確認。
+- retaining_outputの既存kept_file_reportをStringからMessageLineへし、既存の非同期/HistoryOutput/global/normal所有者がない新しい成功出力も既存typed複数行へ統合した。最初のcompileでMessageLineがFrom<&str>を持たない型誤りを確認し、既存From<String>へ修正。同じ4条件と関連testは成功。global-checks9はfixtureのtuple型に対するclippy type_complexityでexit101を保存し、期待値を変えずnamed Caseへ替えたglobal-checks10は全5command0。
+- global-runtime8はshort6とtail6の計12対が全一致、source1235/runtime3/helper4監査差異0、全保存。恒久helperは元165を保持してshort6とtail6を加えた177へ拡張し、Python ASTも検証。global-runtime9/session45213で同じ隔離source/実Mainの全177を検証・保存中。この2修正はRootへ未反映であり、元のgates9/io-runtime9の成功には含めない。取消/失敗/他入力由来・他producerなどの全交差、M3親/残62/goal全体は未達。
+
+
+### read後bar継続のRoot受入
+
+- gates9は全10command0・2400Rust/failed0/ignored0。io-runtime9は恒久165/逆順81/readonly read report/filter/basic warning/global read/起動53/42の8群すべてexit0、source1231/runtime41/helper2監査差異0。preserve-io9もterminal0で、全source/runtime/helper/結果とgates9をio-runtime9-preservedへ保存した。bar継続4fileを受入し、Git config/hooks14の不変を確認してコミットする。
+- 次は保存済みの隔離checkpointから短いread背景の差分をRootへ反映して標準検証し、後続出力の統合も別の変更として検証する。その後はdocs/ex-coverage.mdの規定どおり、未検証の全交差を新たな完了条件にせず、設計上のM3残要件・既知不一致と最新全CIを優先して監査する。既存テスト/下限/目標は維持する。

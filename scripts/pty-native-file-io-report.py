@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""元byte file名のread/write/editと逆順範囲・global・readonly・診断付き読込とprint交互実行・DOS形式・折返しreadの159対を実Vim/Mainで比較する。"""
+"""元byte file名のread/write/editと逆順範囲・global・readonly・診断付き読込とprint交互実行・DOS形式・折返しread・bar継続の165対を実Vim/Mainで比較する。"""
 from pathlib import Path
 import errno, fcntl, hashlib, json, os, pty, resource, select, struct, subprocess, shutil, tempfile, termios, time
 ROOT = Path(__file__).resolve().parents[1]
@@ -72,6 +72,8 @@ def run(unit, cols, long, native, mode, reverse, context):
                 command = ({'read': b':3,1read %', 'write': b':3,1write!'} if reverse else {'read': b':$read %', 'write': b':write!', 'edit': b':edit! %'})[mode]
             if 'diagnostic' in context:
                 command += br':s/\(/X/'
+            if context.endswith('-bar'):
+                command += b'|set number'
             send(command)
             end = time.monotonic() + 10
             while screen()['rows'][-1] != command.decode()[len(command) // cols * cols:]:
@@ -89,7 +91,12 @@ def run(unit, cols, long, native, mode, reverse, context):
                 send(b'y')
                 end = time.monotonic() + 10
             caption = '9 more lines' if repeated else ('written' if mode == 'write' else f'3L, {len(original)}B')
-            while not (any((caption in row for row in screen()['rows'])) and (reverse or mode != 'read' or context.startswith(('global', 'wrapped')) or 'diagnostic' in context or screen()['rows'][3] == 'alpha')):
+            def report_ready():
+                view = screen()
+                if context.endswith('-bar'):
+                    return any('Press ENTER' in row for row in view['rows']) or view['rows'][3] == '  4 alpha'
+                return any(caption in row for row in view['rows']) and (reverse or mode != 'read' or context.startswith(('global', 'wrapped')) or 'diagnostic' in context or view['rows'][3] == 'alpha')
+            while not report_ready():
                 assert process.poll() is None and time.monotonic() < end, (mode, native, screen())
                 pump(0.02)
             pump(0.1)
@@ -130,6 +137,7 @@ for (name, unit) in UNITS:
         cases.extend([('read', False, 'global-dos'), ('read', False, 'global-readonly-dos'), ('read', False, 'readonly-diagnostic-dos'), ('read', False, 'global-readonly-diagnostic-dos')])
     if name in ['ascii', 'ff', 'five']:
         cases.extend([('read', False, 'wrapped'), ('read', False, 'wrapped-readonly')])
+        cases.extend([('read', False, 'wrapped-bar'), ('read', False, 'wrapped-readonly-bar')])
     for (mode, reverse, context) in cases:
         (cols, long) = (80, False)
         row = {'name': name, 'unit': list(unit), 'cols': cols, 'long': long, 'mode': mode, 'reverse': reverse, 'readonly': 'readonly' in context, 'context': context}
@@ -140,7 +148,7 @@ for (name, unit) in UNITS:
         results.append(row)
         OUTPUT.write_text(json.dumps({'fingerprints': fingerprints, 'rows': results}))
         print(name, mode, reverse, context, row['differences'], row['native']['report']['rows'][-1], flush=True)
-assert len(results) == 159
+assert len(results) == 165
 assert all((hashlib.sha256(Path(f).read_bytes()).hexdigest() == v['sha256'] and Path(f).stat().st_mode == v['mode'] for (f, v) in fingerprints.items()))
 print('differences', sum((bool(row['differences']) for row in results)), flush=True)
 assert not any((row['differences'] for row in results))

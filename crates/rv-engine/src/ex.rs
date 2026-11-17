@@ -809,8 +809,12 @@ impl Editor {
                     .as_str()
                     .trim_start_matches([' ', '\t', ':'])
                     .len();
-            effects
-                .extend(self.execute_ex_text(&pending.command.slice(start..pending.command.len())));
+            let command = pending.command.slice(start..pending.command.len());
+            effects.extend(if !range_completion && self.file_message_echo().is_some() {
+                self.execute_ex_text_retaining_output(&command)
+            } else {
+                self.execute_ex_text(&command)
+            });
             let range_shell = range_completion
                 .then(|| {
                     effects.iter().find_map(|effect| match effect {
