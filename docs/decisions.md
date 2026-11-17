@@ -2375,3 +2375,8 @@ Root受入では全10gate/2411Rustと固定runtime41の6比較群が成功した
 Root受入はgates14の全10command/2414Rustと同じ3比較すべてのexit0、source1247/runtime41/helper2の監査差異0、root-runtime1-preservedの保存完了で確認した。Raw encodingやM3親の残件を完了へ読み替えない。
 
 fixtureの空errorは末尾tabでなく明示的な-を使う。6条件の全入力/期待保存/error byteが元表記と同一であることを監査し、最終gates15全10command/2414Rustとroot-runtime2の3比較・全保存で再受入した。
+
+
+## 2026-11-17: 初期描画の観測を端末packetから分離
+
+fcc06e4の全CIがsilent mappingの起動時に停止した。固定の物理escape列は同じ初期行を描く別のpacket分割に対応できないため、同型のsilent/macro/repeat/undoの4入口を共有の復号初期行待機へ移す。10秒、同じ入力/期待、ESC前後cursor、silentの全footer比較は維持する。待機5testと18/8/4/7条件、source1248/runtime41/helper1の固定監査・全保存でPython5fileだけを受入。製品Rustの変更とは分ける。

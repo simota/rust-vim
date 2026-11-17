@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """silentマッピングの表示済みfooter全80セルとcursorを固定Nativeへ比較する。"""
+from pty_screen import wait_for_initial_line
 import fcntl,json,os,pty,select,shutil,struct,subprocess,tempfile,termios,time
 from pathlib import Path
 CASES=[
@@ -27,9 +28,7 @@ def run(native,setup,macro,clear_setup=True):
   def send(keys):
    for byte in keys:os.write(master,bytes([byte]));pump(.01)
   try:
-   token=(b':SILENT' if macro else b'abcdef') if native else (b'\x1b[1;7H\x1b[0mT' if macro else b'\x1b[1;6H\x1b[0mf')
-   end=time.monotonic()+10
-   while token not in data:assert time.monotonic()<end,(native,data[-1000:]);pump(.02)
+   wait_for_initial_line(master,data,p,':SILENT' if macro else 'abcdef')
    if macro:send(b'"ay$j0')
    send(b':set ttimeout ttimeoutlen=20\r');send((':'+setup+'\r').encode());pump(.05)
    if clear_setup:

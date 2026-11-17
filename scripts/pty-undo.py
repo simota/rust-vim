@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """undo/redoの端末入力、保存と未変更終了を実行ファイルで検証する。"""
+from pty_screen import wait_for_initial_line
 import fcntl
 import os
 from pathlib import Path
@@ -31,7 +32,7 @@ def run(keys, expected, save=True):
                     if select.select([master], [], [], .05)[0]:
                         data.extend(os.read(master, 65536))
 
-            wait_token(b'\x1b[1;6H\x1b[0mf')
+            wait_for_initial_line(master, data, process, 'abcdef')
             for key in keys:
                 if key == '\x1b':
                     wait_token(b'\x1b[1;3H\x1b[?25h')

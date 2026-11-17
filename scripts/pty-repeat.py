@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """カウント付き挿入とドットの端末入力・保存・端末復元を検証する。"""
+from pty_screen import wait_for_initial_line
 import fcntl
 import os
 from pathlib import Path
@@ -31,7 +32,7 @@ def run(keys, expected, before_escape, after_escape):
                     if select.select([master], [], [], .05)[0]:
                         data.extend(os.read(master, 65536))
 
-            wait_token(b'\x1b[1;6H\x1b[0mf')
+            wait_for_initial_line(master, data, process, 'abcdef')
             for key in keys:
                 if key == '\x1b':
                     wait_token(before_escape)

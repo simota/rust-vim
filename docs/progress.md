@@ -2,7 +2,7 @@
 
 ## 現在
 
-Raw +commandとレジスタのNative単位正規化をRootで受入。最終表記のgates15全10command0・2414Rust/failed0/ignored0、root-runtime2のNative/Main/driver6/旧14/旧MainPTY8が全0・source1247/runtime41/helper2監査差異0・全保存。次はcommit後の最新clone全CI。基底f44a4e0はfilename/内部キー/SHYと、旧CI9bbd556が検出したPTY終了競合修正を含む。旧CIは失敗としてsource/runtime差異0の全証跡を保持。raw encoding/性能/M3親/M4-M5/UB10/残62は未達、goal active/PARTIAL。
+Root fcc06e4の最新clone全CIはsilent mappingの旧startup物理needleでexit1。source1281/runtime40差異0・全保存済み。同型4箇所を復号初期画面の共有待機へ直し、待機5test/silent18/macro8/repeat4/undo7が全成功・source1248/runtime41/helper1差異0・全保存。次はPython5fileのcommitと最新clone全CI。別isoではraw encoding名のByteText化とconverter locale scopeを実装中。先行2test失敗→修正後2test成功（C/C.UTF-8の子とglobal/thread locale復元を含む）。Rootには未反映。M3親/M4-M5/UB10/残62/性能は未達、goal active/PARTIAL。
 
 
 
@@ -9290,3 +9290,25 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 
 - gates15監督2437022は全10command0・2414Rust/failed0/ignored0。root-runtime2監督2443296は同じ3群すべてexit0、source1247/runtime41/helper2監査差異0。root-preserve2監督2443571もterminal0でroot-runtime2-preservedへ全source/runtime/helper/結果とgates15を保存した。空error欄の表記を直した最終3fileも含め受入する。
 - git diff --cached --checkの初回失敗と最初の変換assertはcommit-root1-first-error.json/fixture-format-first.tsvへ保存。fixture-format-auditの全6列byte一致と、最終Native/Mainの実保存一致を根拠にしており、期待値やコーパスは削減していない。次はcommitと最新clone全CIの再実行。
+
+
+### Raw +commandのcommitと最新clone全CIの再実行
+
+- 最終3fileを含む8製品fileと記録をfcc06e449a037862564a2daf7e42184a76473bc8へcommit。Git config/hooks14は前後不変、Root cleanを確認した。
+- /tmp/rust-vim-ci-fcc06e4-audit/run.py監督2444582/session73541から、同commitの独立bare clone＋detached worktreeでsh scripts/ci.shを初回開始した。CI shell2444669、初期cargo build2444676が実liveであることを確認。Nativeは固定SHA d9409827...、Source/targetはRootと独立、offline/jobs2/incremental0。外部送信/Root config/hooks変更はない。
+- freeze-runtime.py/session95091は初期Rust実行が終わった後のPython比較フェーズを待ち、実runtime40を固定・監査する。初期Rustフェーズ中は他のRust buildを開始しない。実監督PID/フェーズはaudit/status.jsonとfreeze-status.json、および実OS PIDを確認する。観測timeoutでCIを再起動しない。
+- 次は同じ全CIの終了/保存を回収し、失敗があれば固定証跡から切り分ける。独立に進められる次の明示的M3残件はraw encodingで、/tmp/rust-vim-raw-encoding-3590006にNative read5/write12とRoot guard差8の一次観測がある。M4/M5へはM3通過条件を満たすまで進まない。
+
+
+### 全CI fcc06e4の終了と残る起動画面観測の修正
+
+- 同じCI監督2444582/CI shell2444669はRust2414と基本PTY・長い実Exコーパス・置換確認等を通過後、pty-silent-mappingの旧起動物理needleでexit1。source1281/実runtime40の監査差異0、audit/preservedとfrozen-runtimeへ全証跡を保存した。timeoutで再起動していない。
+- 検索で同型の初期行needleをsilent-mapping/macro/repeat/undoの4箇所に限定した。pty_screen.wait_for_initial_lineへ復号した初期行の待機を共有し、10秒期限、全入力/期待保存、ESC前後の既存cursor token検査、silentの全footer/cursor比較を保持した。Source headerはshebang/docstring/import順を保った。
+- verify-startup監督2481439/session27043は待機5test・silent18・macro8・repeat4・undo7の全5command0、source1248/runtime41/helper1監査差異0、startup-fixed-preservedへ全source/runtime/helper/結果を保存した。製品Rustはfcc06e4から不変。このPython5fileを別commitし、新しいcloneで全CIを再実行する。
+
+### 次のraw encoding名の調査・隔離実装
+
+- /tmp/rust-vim-raw-encoding-fcc06e4にbrief/plan/preflight/予測とfallback10・explicit-write10・locale-probe6の実結果を保存。全原byte名が未知converterという予測はmiss。NativeはFFだけ/utf8FFを有効なlibc名として扱い、名前を保って通常保存できる。未知ASCIIunknownは既存Rootと同じInternalへ戻る。Unicodeÿだけの既存名はNative AあBに対しRoot A???Bとなるlocale差があった。Loaderで未知名を強制復元する案は採らない。
+- parserのguard、Encoding::Named(Arc<str>)、backend CString、decode fallback、save force判定まで追跡した。T2 planはNamed(ByteText)、元byte上の既存canonical規則、libcへ原byteを渡す入口と、descriptor openだけのnewlocale/uselocale RAIIを選択。global setlocaleは変更しない。
+- 全CIがNativeフェーズへ移り実runtime40が固定され、Rust buildが終わったことを確認してから独立iso targetで新2testを実行。ExはLoadなし、localeはC.UTF-8 childでA???Bとなる実先行失敗を保存。型/byte canonical/backendを実装したgreen1はlocale guard呼出の機械挿入漏れで失敗し、never constructed警告とソースから特定した。直前へ接続したgreen2は新2testが成功し、C/C.UTF-8子、global localeとthread selectionの復元も検証した。
+- 旧guardテストのNative原入力採取/更新、関連全crate/CLIの検証、恒久Native read/write比較、全標準gate、Root反映はまだ未実施。コードは/tmp/rust-vim-global-report-6dc3dd6だけで、Rootへは持ち戻していない。
