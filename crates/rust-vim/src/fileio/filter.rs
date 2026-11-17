@@ -294,11 +294,7 @@ pub(crate) fn prepare_shell_io_controlled_in(
 pub(crate) fn interrupted_input_diagnostic(path: &Path) -> IoError {
     input_diagnostic(path, "Interrupted", true)
 }
-pub(crate) fn input_conversion_diagnostic(
-    path: &Path,
-    encoding: &rv_core::Encoding,
-    error: IoError,
-) -> IoError {
+pub(crate) fn input_conversion_diagnostic(path: &Path, encoding: &rv_core::Encoding) -> IoError {
     if let rv_core::Encoding::Named(name) = encoding
         && !super::named::can_encode(name)
     {
@@ -308,7 +304,11 @@ pub(crate) fn input_conversion_diagnostic(
             path.display()
         ))
     } else {
-        error
+        input_diagnostic(
+            path,
+            "E513: write error, conversion failed (make 'fenc' empty to override)",
+            false,
+        )
     }
 }
 fn input_diagnostic(path: &Path, diagnostic: &str, interrupted: bool) -> IoError {

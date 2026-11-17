@@ -42,6 +42,16 @@ impl Form {
         }
         Ok(())
     }
+    fn write_shell(self, value: u32, bytes: &mut Vec<u8>) -> Result<(), EncodeError> {
+        let value = if self.width == 2 && !self.pairs {
+            value & 0xffff
+        } else if self.pairs && value >= 0x10000 {
+            0x10000 + ((value - 0x10000) & 0xfffff)
+        } else {
+            value
+        };
+        self.write(value, bytes)
+    }
 }
 
 pub(super) fn encoding_from_bom(bytes: &[u8]) -> Option<Encoding> {
@@ -190,7 +200,22 @@ pub(super) fn encode_chunked(
 pub(super) fn encode_chunked_controlled(
     name: &str,
     bytes: &[u8],
+    check: impl FnMut(usize) -> Result<(), EncodeError>,
+) -> Option<Result<super::shell_input::Converted, EncodeError>> {
+    encode_chunked_with(name, bytes, check, Form::write)
+}
+pub(super) fn encode_shell_chunked_controlled(
+    name: &str,
+    bytes: &[u8],
+    check: impl FnMut(usize) -> Result<(), EncodeError>,
+) -> Option<Result<super::shell_input::Converted, EncodeError>> {
+    encode_chunked_with(name, bytes, check, Form::write_shell)
+}
+fn encode_chunked_with(
+    name: &str,
+    bytes: &[u8],
     mut check: impl FnMut(usize) -> Result<(), EncodeError>,
+    write: impl Fn(Form, u32, &mut Vec<u8>) -> Result<(), EncodeError>,
 ) -> Option<Result<super::shell_input::Converted, EncodeError>> {
     let form = Form::named(name)?;
     Some((|| {
@@ -226,7 +251,7 @@ pub(super) fn encode_chunked_controlled(
                         }
                         (consumed, value)
                     };
-                    form.write(value, &mut converted)?;
+                    write(form, value, &mut converted)?;
                     at += consumed;
                 }
                 if checking {

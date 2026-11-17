@@ -2,7 +2,7 @@
 
 ## 現在
 
-原byte文字コード名をRootへ反映し、標準10command全0・2416Rust/failed0/ignored0。root-runtime1は新284/既存名前757/file388/force16/shell960/MainPTY11の全6群成功、source1251/runtime41/helper3差異0、root-runtime1-preservedへ全保存済み。この14fileと記録はe648a07da95cbd5836ae3f1743cf80df557846c8へcommit済み。Git config/hooks14不変・直後Root cleanを確認した。e12b84a固定全CIは監督sessionの143終了後に実CI shellと子も消滅し、完走/child終了codeを取得できないため中断扱い。source1282/runtime40の差異0と全保存を確認した。次はこの記録のcommitを別cloneへ固定して最新全CIを開始する。追加調査でtempfile変換失敗の汎用診断と、UCS-2のshell変換における短縮処理の差を発見。前者の隔離修正は新Rust1＋旧unknown7・標準7commandが成功したが、新Native28比較はUCS-2で失敗し未受入。Rootへ持ち戻さない。M3親/M4-M5/UB10/残62/性能は未達、goal active/PARTIAL。
+シェル用Unicode変換と変換失敗診断の候補12fileをRootへ反映し、標準10command全0・2419Rust/failed0/ignored0。隔離版は新756/診断28/旧MainPTY64と追加MainPTY4が全成功、全source/runtime/helper監査差異0・保存済み。本体の同じ4群もroot-runtime1監督2676817で全成功。source1257/runtime41/helper3差異0・全保存済み。次はこの候補と記録をcommitする。通常fileの上限拒否/保存先保護は維持する。最新のcommit済み製品はe648a07（HEAD5afccc3は記録更新）で、今回の変更はまだ未commit。5afccc3固定全CIは同じ監督2608520/CI shell2608533/freeze2608555でNative比較を継続、実runtime40固定・実OS liveを確認した。M3親/M4-M5/UB10/残62/最新全CI・性能は未達、goal active/PARTIAL。
 
 
 
@@ -9350,3 +9350,28 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - 監督2482933/session32898とfreeze監督2501517が消滅した時点で、実CI shell2482982はsystemd --userの子として同じreadonly-time-historyを実行していた。元sessionへのpollはexit143。CI shellがliveである間は再起動していない。
 - 終了codeを直接監視するstraceのattachを試みた時点では実CI shellも既に消滅していた。最後のlogはreadonly history131/176で、末尾の全CI gateまで到達していない。childのexitは不明のまま、全CIは成功/通常のtest失敗ではなくinterruptedとして記録する。
 - recover1/session59966で元status/監査statusを別保存し、source1282/runtime40のbyte/属性差異0を確認した。audit/preservedへ全source/runtime/helper/target結果/log/元statusを保存。新しいCIはこの旧sourceの再起動ではなく、e648a07の実装を含む最新記録commitの独立cloneで実行する。長いtool sessionの親子groupへ依存しないよう、監督とfreeze監督は別sessionで起動し、実OS PID/start timeとstatusを追跡する。
+
+
+### 最新5afccc3の全CIを独立sessionで開始
+
+- 中断記録を5afccc3へcommit後、同commitの独立bare clone＋detached worktreeを/tmp/rust-vim-ci-5afccc3へ作成し、元sh scripts/ci.sh全体を初回開始した。Git config/hooks14不変、Root cleanを確認してから起動した。bare cloneの自動originはローカルRootのみで、外部URLや新しい手動remoteはない。
+- 初回の準備処理は外側scriptのsys import漏れでNameErrorになり、launch.pyは未実行・CI未開始だった。setup-first-error.jsonへ記録し、構文検査後に初めてlaunch.pyを実行した。
+- launch.pyは監督2608520と監視wrapper2608521をstart_new_session=Trueで起動し、launcher.jsonにPIDと/procのstart情報を原子的に保存した。実CI shell2608533、freeze実監督2608555。tool終了後にも実OS liveを確認し、PID/PPID/sessionを記録した。監督/監視wrapperはsystemd --userの子となったが、各々独立したsessionで継続している。tool sessionの終了をCI停止と混同せず、実PIDとstatus/logを追う。
+- run.pyのbefore.jsonは全source/固定Nativeに加えrun/freeze/launch/wrapperの4helperも固定し、終了時に同じbyte/属性を監査する。初期Rustフェーズ中は別isoやRootでRust buildを開始しない。実行中のclone/source/runtime/helperは変更しない。最新全CI成功はまだ未達。Rootの製品はe648a07のまま、次のUnicode shell修正はisoだけに留める。
+
+
+### シェル用Unicode変換と変換診断の隔離受入
+
+- /tmp/rust-vim-shell-unicode-e648a07でNative756を元の全順序/条件/実byteのままnative_shell_unicode.jsonへ固定した。JSON表記は1条件1行へ短くしただけで、全fieldを再decodeして同一性をassertした。恒久比較は同じ756をNativeから再採取し、shell byte・通常fileのNative実byte・本文保持・fenc・元file保護を比較する。Rootの通常fileについては既存設計のUCS2/UTF16上限拒否とsentinel保持を別に要求する。
+- 修正前Rootの実ex-driverで新比較が61件目のUCS2/0x10000のshell保存欠落を検出した。新Rust2testもUCS2/LEとUTF16/LEの上限外値で実際にEncodeErrorとなった。先行失敗はred-script1/red-rust1へ保存した。
+- Form::write_shellがUCS2の下位16bitとUTF16の20bit折返しを既存writeへ渡す。chunkループはwrite関数だけを引数にし、既存のForm::writeによる通常file拒否を維持した。namedのshell入口はUnicodeだけ新経路へ送り、それ以外のiconv/locale/2pass/check/残留suffixは既存経路を共有する。shell_inputのNamed分岐だけを接続した。新2/既存Unicode6/診断1/unknown7の16testが成功した。
+- checks1監督2635223/session36288は全標準7command0・2419Rust/failed0/ignored0、source1256差異0。verify1監督2645901/session57219は新756・診断28・旧MainPTY64が全成功、source1256/runtime3/helper2差異0・verify1-preservedへ全保存した。
+- Mainのascii/CP932のE513とEnter後復帰、unknownのE213、UCS2の成功を実Native/Mainの4ケースへ照合した。初期の独立main1は全成功・source1256/runtime3差異0・全保存。恒久pty-shell-conversion-diagnosticsをCIへ登録し、旧Root Mainが汎用日本語だけを表示してE513/Enter確認を出さない実先行失敗をred-main1へ保存した。同じ恒久版のverify2監督2659831/session74429は4ケース全成功、source1257/runtime6差異0・verify2-preservedへ全保存。待機10秒、全文terminal/画面、元file、実保存、child入力、終了、TTY復元を保持した。
+- root-transfer1は5afccc3と元Root source1251の全hash/属性を検証し、未変更1245fileと変更12fileを記録して旧fileを退避した。copyfileで新mtimeへ反映後、Root標準root-gates1監督2660786/session24252は全10command0・2419Rust/failed0/ignored0。after-root-gates1監督2673405/session60014からroot-runtime1監督2676817を実行し、同じ新756/診断28/恒久Main4/旧Main64を最終再比較中。比較終了と保存が完了するまでRoot source/runtime/helperを変更しない（記録文書は除く）。
+
+
+### シェル変換のRoot最終受入
+
+- root-gates1の10commandは全0・2419Rust/failed0/ignored0。root-runtime1監督2676817は新Unicode756・診断28・恒久Main4・旧Main64の全4群exit0、source1257/runtime41/helper3のbyte/属性差異0。root-runtime1-preservedへ全source/runtime/helper/結果と標準gatesを保存し、after監督2673405もterminal0を確認した。
+- 756条件のshell実byteと本文保持は全てNative一致。通常fileは576条件でNative実byte一致、既存設計の180条件で上限拒否・sentinel保持を検証した。Native通常fileの実byteも全756で固定fixtureと一致させた後にRootの保護を別判定しており、未知の不一致を保護扱いにはしていない。
+- 12製品fileと記録を受入してcommitする。最新全CIは5afccc3固定の同じ監督2608520/CI shell2608533/freeze2608555で実live・Native比較を継続中。この新しい候補全体の全CI成功とは読み替えない。M3親/M4-M5/UB10/残62と最終性能等は未達のまま。

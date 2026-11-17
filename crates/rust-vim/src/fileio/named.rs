@@ -199,3 +199,15 @@ pub(super) fn encode_chunked_controlled(
     }
     Ok(super::shell_input::Converted { bytes, ends })
 }
+pub(super) fn encode_shell_chunked_controlled(
+    name: &ByteText,
+    input: &[u8],
+    mut check: impl FnMut(usize) -> Result<(), EncodeError>,
+) -> Result<super::shell_input::Converted, EncodeError> {
+    if let Some(encoded) =
+        super::unicode::encode_shell_chunked_controlled(name.as_str(), input, &mut check)
+    {
+        return encoded;
+    }
+    encode_chunked_controlled(name, input, check)
+}

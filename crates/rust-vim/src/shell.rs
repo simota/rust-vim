@@ -389,7 +389,7 @@ fn encode_filter_input_controlled(
         let conversion_error = |error: crate::fileio::EncodeError| {
             let error = IoError(error.to_string());
             PreparationFailure::from(if let Some(path) = input_path {
-                crate::fileio::input_conversion_diagnostic(path, &encoding, error)
+                crate::fileio::input_conversion_diagnostic(path, &encoding)
             } else {
                 error
             })

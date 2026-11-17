@@ -108,7 +108,7 @@ pub(crate) fn encode_controlled(
         Ok(match &options.encoding {
             Encoding::Latin1 => super::latin1_shell::encode_chunked_controlled(&raw, &mut check)?,
             Encoding::Named(name) => {
-                super::named::encode_chunked_controlled(name, &raw, &mut check)?
+                super::named::encode_shell_chunked_controlled(name, &raw, &mut check)?
             }
             encoding if japanese => {
                 let mut output = Vec::new();

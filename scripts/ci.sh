@@ -186,6 +186,9 @@ python3 scripts/differential-file-bad-save.py
 python3 scripts/pty-file-bad.py
 python3 scripts/differential-file-encoding.py
 python3 scripts/differential-raw-encoding-names.py
+python3 scripts/differential-shell-conversion-diagnostics.py
+python3 scripts/differential-shell-unicode.py
+python3 scripts/pty-shell-conversion-diagnostics.py
 python3 scripts/differential-read-edit-options.py
 python3 scripts/differential-binary-read.py
 python3 scripts/differential-binary-syntax.py

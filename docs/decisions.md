@@ -2385,3 +2385,10 @@ fcc06e4の全CIがsilent mappingの起動時に停止した。固定の物理esc
 ### 原byteの文字コード名とthread locale
 
 `Encoding::Named`はByteTextで名を保持し、既存ASCII正規化を元byte上へ適用する。文字列投影だけではlibcへ渡す名前が変わるため、変換器のCStringは元byteから構成する。Nativeは非ASCII名を常に未知扱いせず、libcの名前解決と環境localeに従う。Unicodeÿの名とascii//translitのNative直接観測を根拠に、newlocale/uselocaleのprivate guardを変換descriptorの終了まで維持し、threadの元選択を復元する。process全体のsetlocaleは変更しない。未知ASCII名の既存fallbackや通常/force保存の規則は変えない。証跡は/tmp/rust-vim-raw-encoding-fcc06e4、Linuxの固定Vim8.2.3995のC/C.UTF-8で受入。他OS/libcへ対象を広げる場合は実参照で再検証する。
+
+
+### シェル用Unicodeの短縮と変換失敗診断
+
+固定Vimの756条件により、シェル用tempfileではUCS2が下位16bit、UTF16が上限外でも20bitへ折り返したsurrogate pairを送ると確認した。shell_inputだけを専用writeへ接続し、通常fileは既存の表現不可拒否と保存先保護を維持する。これは以前のUCS2切捨て8条件の設計判断を変えない。Namedの非Unicode処理・locale guard・2pass/chunkの入力消費・割込判定は共有する。
+
+利用不能codecのtempfile入力は従来のE213/E482を維持し、利用可能codecで文字を変換できない場合はNativeのE513・warning・E482を全て返す。汎用日本語だけではMainの確認待ちもNativeと一致しなかったため、既存input_diagnosticへ揃える。新規Native28とMain4の実byte/確認後復帰/元file/TTY比較を根拠とする。対象locale/固定Vimを変える場合や追加Unicode形式・chunk境界・別入力由来の反例が出た場合に再検証する。
