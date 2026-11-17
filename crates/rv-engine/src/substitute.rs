@@ -28,12 +28,59 @@ pub(super) struct PreviousSubstitute {
 enum ReplacementPart {
     Literal(ByteText),
     Quoted(ByteText),
+    KeyCode([u8; 3]),
     Capture(usize),
     Case(char),
 }
 struct Replacement {
     source: ByteText,
     parts: Vec<ReplacementPart>,
+}
+struct ReplacementBytes<'a> {
+    text: &'a ByteText,
+    bytes: Vec<u8>,
+    source_offsets: Vec<usize>,
+    byte_offsets: Vec<usize>,
+}
+impl<'a> ReplacementBytes<'a> {
+    fn new(text: &'a ByteText) -> Self {
+        let bytes = text.to_bytes();
+        let mut source_offsets = Vec::with_capacity(bytes.len() + 1);
+        let mut byte_offsets = vec![0; text.len() + 1];
+        for (at, c) in text.as_str().char_indices() {
+            let width = c.len_utf8();
+            let raw = text.raw_byte_at(at).is_some();
+            let native = source_offsets.len();
+            for offset in 0..width {
+                byte_offsets[at + offset] = native + if raw { 0 } else { offset };
+            }
+            if raw {
+                source_offsets.push(at);
+            } else {
+                source_offsets.extend(at..at + width);
+            }
+        }
+        byte_offsets[text.len()] = bytes.len();
+        source_offsets.push(text.len());
+        Self {
+            text,
+            bytes,
+            source_offsets,
+            byte_offsets,
+        }
+    }
+    fn end(&self, at: usize, composing: bool) -> usize {
+        let source = self.source_offsets[at];
+        if !self.text.as_str().is_char_boundary(source) {
+            return at + 1;
+        }
+        let end = if composing {
+            native_string_step(self.text, source).expect("replacement unit")
+        } else {
+            replacement_unit_end(self.text, source)
+        };
+        self.byte_offsets[end]
+    }
 }
 impl Replacement {
     fn compile(source: &ByteText, previous: Option<&ByteText>) -> Result<Self, String> {
@@ -69,49 +116,70 @@ impl Replacement {
         if expanded.as_str().starts_with(r"\=") {
             return Err("式置換（\\=）は未対応です".into());
         }
+        let input = ReplacementBytes::new(&expanded);
         let mut parts = Vec::new();
-        let mut literal = ByteText::default();
+        let mut literal = Vec::new();
         let mut at = 0;
-        while at < expanded.len() {
-            let end = replacement_unit_end(&expanded, at);
-            let c = expanded.as_str()[at..].chars().next().unwrap();
+        while at < input.bytes.len() {
+            if let Some(packet) = input
+                .bytes
+                .get(at..at + 3)
+                .filter(|packet| packet[0] == 0x80 && packet[1] != 0 && packet[2] != 0)
+            {
+                if !literal.is_empty() {
+                    parts.push(ReplacementPart::Literal(ByteText::from_bytes(
+                        &std::mem::take(&mut literal),
+                    )));
+                }
+                parts.push(ReplacementPart::KeyCode([packet[0], packet[1], packet[2]]));
+                at += 3;
+                continue;
+            }
+            let end = input.end(at, false);
+            let c = char::from(input.bytes[at]);
             let capture = if c == '&' {
                 Some(0)
-            } else if c == '\\' && end < expanded.len() {
+            } else if c == '\\' && end < input.bytes.len() {
                 at = end;
-                let end = replacement_unit_end(&expanded, at);
-                let c = expanded.as_str()[at..].chars().next().unwrap();
+                let end = input.end(at, false);
+                let c = char::from(input.bytes[at]);
                 let capture = match c {
                     '0'..='9' => Some(c as usize - '0' as usize),
                     'r' => {
-                        literal.push(if string_mode { '\r' } else { '\n' });
+                        literal.push(if string_mode { b'\r' } else { b'\n' });
                         None
                     }
                     'n' => {
-                        literal.push(if string_mode { '\n' } else { '\0' });
+                        literal.push(if string_mode { b'\n' } else { 0 });
                         None
                     }
                     't' => {
-                        literal.push('\t');
+                        literal.push(b'\t');
                         None
                     }
                     'b' => {
-                        literal.push('\x08');
+                        literal.push(8);
                         None
                     }
                     control @ ('u' | 'U' | 'l' | 'L' | 'e' | 'E') => {
                         if !literal.is_empty() {
-                            parts.push(ReplacementPart::Literal(std::mem::take(&mut literal)));
+                            parts.push(ReplacementPart::Literal(ByteText::from_bytes(
+                                &std::mem::take(&mut literal),
+                            )));
                         }
                         parts.push(ReplacementPart::Case(control));
                         None
                     }
                     _ => {
                         if !literal.is_empty() {
-                            parts.push(ReplacementPart::Literal(std::mem::take(&mut literal)));
+                            parts.push(ReplacementPart::Literal(ByteText::from_bytes(
+                                &std::mem::take(&mut literal),
+                            )));
                         }
-                        let end = native_string_step(&expanded, at).expect("replacement unit");
-                        parts.push(ReplacementPart::Quoted(expanded.slice(at..end)));
+                        let end = input.end(at, true);
+                        parts.push(ReplacementPart::Quoted(ByteText::from_bytes(
+                            &input.bytes[at..end],
+                        )));
                         at = end;
                         continue;
                     }
@@ -119,30 +187,35 @@ impl Replacement {
                 at = end;
                 if let Some(group) = capture {
                     if !literal.is_empty() {
-                        parts.push(ReplacementPart::Literal(std::mem::take(&mut literal)));
+                        parts.push(ReplacementPart::Literal(ByteText::from_bytes(
+                            &std::mem::take(&mut literal),
+                        )));
                     }
                     parts.push(ReplacementPart::Capture(group));
                 }
                 continue;
             } else {
                 if c == '\r' && !string_mode {
-                    literal.push('\n');
+                    literal.push(b'\n');
                 } else {
-                    literal.push_text(&expanded.slice(at..end));
+                    literal.extend_from_slice(&input.bytes[at..end]);
                 }
                 None
             };
             if let Some(group) = capture {
                 if !literal.is_empty() {
-                    parts.push(ReplacementPart::Literal(std::mem::take(&mut literal)));
+                    parts.push(ReplacementPart::Literal(ByteText::from_bytes(
+                        &std::mem::take(&mut literal),
+                    )));
                 }
                 parts.push(ReplacementPart::Capture(group));
             }
             at = end;
         }
         if !literal.is_empty() {
-            parts.push(ReplacementPart::Literal(literal));
+            parts.push(ReplacementPart::Literal(ByteText::from_bytes(&literal)));
         }
+        drop(input);
         Ok(Self {
             source: expanded,
             parts,
@@ -163,6 +236,7 @@ impl Replacement {
         for part in &self.parts {
             match part {
                 ReplacementPart::Case(control) => state.control(*control),
+                ReplacementPart::KeyCode(bytes) => output.push_bytes(bytes),
                 ReplacementPart::Literal(text) => state.append_string(&mut output, text, false),
                 ReplacementPart::Quoted(text) => {
                     state.append_quoted(&mut output, text, true);
@@ -190,6 +264,7 @@ impl Replacement {
         for part in &self.parts {
             match part {
                 ReplacementPart::Case(control) => state.control(*control),
+                ReplacementPart::KeyCode(bytes) => output.push_bytes(bytes),
                 ReplacementPart::Literal(text) => state.append(&mut output, text, false),
                 ReplacementPart::Quoted(text) => {
                     state.append_quoted(&mut output, text, false);

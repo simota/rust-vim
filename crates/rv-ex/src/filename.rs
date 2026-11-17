@@ -104,50 +104,82 @@ struct Substitution {
     pattern: ByteText,
     replacement: ByteText,
     global: bool,
-    used: usize,
+    used_bytes: usize,
 }
-fn substitution(source: &ByteText) -> Result<Option<Substitution>, String> {
-    let suffix = source.as_str();
-    let (global, start) = if suffix.starts_with(":gs") {
+fn delimiter_at(source: &[u8], delimiter: u8) -> Option<usize> {
+    if delimiter < 0x80 {
+        return source
+            .iter()
+            .take_while(|byte| **byte != 0)
+            .position(|byte| *byte == delimiter);
+    }
+    let text = ByteText::from_bytes(source);
+    let mut at = 0;
+    while at < text.len() {
+        if let Some((value, width)) = text.raw_utf8_at(at) {
+            if value == u32::from(delimiter) {
+                return Some(text.native_offset(at));
+            }
+            at += width;
+        } else {
+            let c = text.as_str()[at..].chars().next().unwrap();
+            if text.raw_byte_at(at).is_none() {
+                if c == '\0' {
+                    return None;
+                }
+                if u32::from(c) == u32::from(delimiter) {
+                    return Some(text.native_offset(at));
+                }
+            }
+            at += c.len_utf8();
+        }
+    }
+    None
+}
+fn substitution(source: &[u8]) -> Option<Substitution> {
+    let (global, start) = if source.starts_with(b":gs") {
         (true, 3)
-    } else if suffix.starts_with(":s") {
+    } else if source.starts_with(b":s") {
         (false, 2)
     } else {
-        return Ok(None);
+        return None;
     };
-    if source.raw_byte_at(start).is_some() {
-        return Err("filename修飾子の区切りの原バイト処理は未対応です".into());
-    }
-    let Some(&separator) = suffix.as_bytes().get(start).filter(|byte| **byte != 0) else {
-        return Ok(None);
-    };
-    let delimiter = char::from(separator);
-    let Some(end_pattern) = suffix
-        .char_indices()
-        .find(|(at, c)| *at > start && *c == delimiter)
-        .map(|(at, _)| at)
-    else {
-        return Ok(None);
-    };
-    let Some(end_replacement) = suffix
-        .char_indices()
-        .find(|(at, c)| *at > end_pattern && *c == delimiter)
-        .map(|(at, _)| at)
-    else {
-        return Ok(None);
-    };
-    if ![start + 1, end_pattern + 1, end_replacement + 1]
-        .iter()
-        .all(|at| suffix.is_char_boundary(*at))
-    {
-        return Err("UTF-8の途中を区切るfilename置換は未対応です".into());
-    }
-    Ok(Some(Substitution {
-        pattern: source.slice(start + 1..end_pattern),
-        replacement: source.slice(end_pattern + 1..end_replacement),
+    let &separator = source.get(start).filter(|byte| **byte != 0)?;
+    let end_pattern = start + 1 + delimiter_at(&source[start + 1..], separator)?;
+    let end_replacement = end_pattern + 1 + delimiter_at(&source[end_pattern + 1..], separator)?;
+    Some(Substitution {
+        pattern: ByteText::from_bytes(&source[start + 1..end_pattern]),
+        replacement: ByteText::from_bytes(&source[end_pattern + 1..end_replacement]),
         global,
-        used: end_replacement + 1,
-    }))
+        used_bytes: end_replacement + 1,
+    })
+}
+fn finish_modifiers(
+    source: &ByteText,
+    mut value: Vec<u8>,
+    used_bytes: usize,
+    diagnostic: Option<rv_engine::FilenameDiagnostic>,
+) -> Modified {
+    let mut native = 0;
+    for (at, c) in source.as_str().char_indices() {
+        if native == used_bytes {
+            return Modified::Ready(value, at, diagnostic);
+        }
+        let width = c.len_utf8();
+        let native_width = if source.raw_byte_at(at).is_some() {
+            1
+        } else {
+            width
+        };
+        if native + native_width > used_bytes {
+            value.extend_from_slice(
+                &source.as_str().as_bytes()[at + used_bytes - native..at + width],
+            );
+            return Modified::Ready(value, at + width, diagnostic);
+        }
+        native += native_width;
+    }
+    Modified::Ready(value, source.len(), diagnostic)
 }
 fn path_prefix(suffix: &str) -> usize {
     let mut used = usize::from(suffix.starts_with(":p")) * 2;
@@ -160,21 +192,23 @@ fn path_prefix(suffix: &str) -> usize {
     }
     used
 }
-fn valid_unnamed(source: &ByteText) -> Result<bool, String> {
-    let mut suffix = source.clone();
+fn valid_unnamed(source: &ByteText) -> bool {
+    let suffix = source.to_bytes();
+    let mut used = 0;
     let mut path = false;
     let mut head = false;
     loop {
-        path |= suffix.as_str().starts_with(":p");
-        let io = path_prefix(suffix.as_str());
-        suffix = suffix.slice(io..suffix.len());
-        head |= suffix.as_str().starts_with(":h");
-        let (_, used) = lexical_modifiers_bytes(b"", suffix.as_str());
-        suffix = suffix.slice(used..suffix.len());
-        let Some(sub) = substitution(&suffix)? else {
-            return Ok(path && head);
+        let text = ByteText::from_bytes(&suffix[used..]);
+        path |= text.as_str().starts_with(":p");
+        used += path_prefix(text.as_str());
+        head |= suffix[used..].starts_with(b":h");
+        let text = ByteText::from_bytes(&suffix[used..]);
+        let (_, lexical) = lexical_modifiers_bytes(b"", text.as_str());
+        used += lexical;
+        let Some(sub) = substitution(&suffix[used..]) else {
+            return path && head;
         };
-        suffix = suffix.slice(sub.used..suffix.len());
+        used += sub.used_bytes;
     }
 }
 pub(crate) fn modify(
@@ -217,29 +251,31 @@ pub(crate) fn modify_with(
     ) -> Result<rv_engine::FilenameSubstitution, String>,
 ) -> Result<Modified, String> {
     use std::os::unix::ffi::{OsStrExt, OsStringExt};
-    let suffix = source.as_str();
-    if unnamed && !valid_unnamed(source)? {
+    let suffix = source.to_bytes();
+    if unnamed && !valid_unnamed(source) {
         return Err("無名バッファのファイル名には:p:hが必要です".into());
     }
     let mut value = name.to_vec();
     let mut diagnostic = None;
     let mut used = 0;
     loop {
-        let io = path_prefix(&suffix[used..]);
+        let text = ByteText::from_bytes(&suffix[used..]);
+        let io = path_prefix(text.as_str());
         if io > 0 {
             let Some(path) = resolved.next() else {
                 return Ok(Modified::Io(
                     std::ffi::OsString::from_vec(value).into(),
-                    suffix[used..used + io].into(),
+                    text.as_str()[..io].into(),
                 ));
             };
             value = path.as_os_str().as_bytes().to_vec();
             used += io;
         }
-        let (next, lexical) = lexical_modifiers_bytes(&value, &suffix[used..]);
+        let text = ByteText::from_bytes(&suffix[used..]);
+        let (next, lexical) = lexical_modifiers_bytes(&value, text.as_str());
         value = next;
         used += lexical;
-        let Some(sub) = substitution(&source.slice(used..source.len()))? else {
+        let Some(sub) = substitution(&suffix[used..]) else {
             break;
         };
         let result = substitute(&value, &sub.pattern, &sub.replacement, sub.global)?;
@@ -251,9 +287,9 @@ pub(crate) fn modify_with(
                 display: result.native_diagnostic,
             })
             .or(diagnostic);
-        used += sub.used;
+        used += sub.used_bytes;
     }
-    if suffix[used..].starts_with(":S") {
+    if suffix[used..].starts_with(b":S") {
         let mut quoted = vec![b'\''];
         for byte in value {
             if byte == b'\'' {
@@ -269,5 +305,5 @@ pub(crate) fn modify_with(
     if value.is_empty() {
         return Err("ファイル名の展開結果が空です".into());
     }
-    Ok(Modified::Ready(value, used, diagnostic))
+    Ok(finish_modifiers(source, value, used, diagnostic))
 }

@@ -321,6 +321,7 @@ python3 scripts/differential-native-utf8-view.py
 python3 scripts/differential-native-utf8-regex.py
 python3 scripts/differential-native-utf8-filename.py
 python3 scripts/differential-native-filename-syntax.py
+python3 scripts/differential-filename-delimiters.py
 python3 scripts/pty-native-filename-syntax.py
 python3 scripts/differential-native-utf8-states.py
 python3 scripts/differential-native-utf8-substitute.py

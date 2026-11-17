@@ -106,9 +106,13 @@ def run(index, setup, steps, native):
                 os.write(master, bytes([byte]))
                 pump(.01)
         try:
-            ready = b'abcdef' if native else b'\x1b[1;6H\x1b[0mf'
+            decoder = Path(__file__).resolve().parents[1] / 'target/debug/examples/command-screen'
             deadline = time.monotonic() + 10
-            while ready not in output:
+            while True:
+                if output:
+                    screen = json.loads(subprocess.check_output([str(decoder), '--full'], input=bytes(output), timeout=5))
+                    if ''.join(screen['grid'][0]).startswith('abcdef'):
+                        break
                 assert process.poll() is None and time.monotonic() < deadline, (index, native, output[-1000:])
                 pump(.02)
             send(b':set timeoutlen=80 ttimeout ttimeoutlen=20\r')

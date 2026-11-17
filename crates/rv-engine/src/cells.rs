@@ -10,16 +10,17 @@ pub enum Ambiwidth {
 }
 impl Ambiwidth {
     pub fn width(self, text: &str) -> usize {
+        let width = text.width() + text.chars().filter(|&ch| ch == '\u{ad}').count();
         match self {
-            Self::Single => text.width(),
+            Self::Single => width,
             Self::Double => {
-                text.width()
+                width
                     + text
                         .chars()
                         .filter(|&ch| {
                             let code = u32::from(ch);
                             let at = ambiguous::AMBIGUOUS.partition_point(|&(_, end)| end < code);
-                            ch.width() == Some(1)
+                            (ch.width() == Some(1) || ch == '\u{ad}')
                                 && ambiguous::AMBIGUOUS
                                     .get(at)
                                     .is_some_and(|&(start, _)| start <= code)

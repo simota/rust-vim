@@ -874,7 +874,7 @@ RootのMainは入力を同一スレッドのRawInputから読み、cooked callba
 
 先頭`:p`と`:./:~/:8`は既存ModifyFilename/要求ID/継続PathBufでRootへ渡し、各応答後に再開します。`:h/:t/:r/:e`は文字列の既存修飾子と同じbyte実装で扱い、既定Unix shellの`:S`で引用します。不明な修飾子はコマンドのliteralとして残します。`<cword>`/`<cWORD>`の後の修飾子表記はNativeと同じliteralで、`<cfile>`だけは名前修飾子を消費します。既定文字クラスの語境界とfallback、filenameのURL・backslash空白・末尾の句読点を区別します。
 
-filenameの`:s区切りpattern区切りreplacement区切り`と`:gs`は共通の修飾子pipelineで処理し、置換後は`:p/:./:~/:8/:h/:t/:r/:e`の順から修飾子を再開します。通常の名前付き`:edit`も同じpipelineを使います。区切りはNative同様に文字列内の最初の同一byteで見つけ、閉じ区切りが不足すればliteralとして残します。文字列置換はignorecaseだけを参照し、smartcase・検索/置換履歴・本文を変更しません。Regexの文字列モードではdot/文字集合がLFを消費でき、行頭は文字列の先頭に対して判定し、末尾は文字列末尾またはdecoded NULに対して判定します。過長NULで現在の一致の走査を止め、buffer用の次行遷移を行いません。globalの空一致の進行は元の文字境界を使うため、その後方の文字列も別の検索開始位置から扱えます。replacementのtildeはliteral、\r/\nはCR/LFを保ち、buffer用の引用/改行分割を適用しません。未一致部分のraw bytesを保持し、捕捉はNativeの文字列置換と同じ符号化を使います。Regexのparse errorはInvalid/Unsupported/Limitを型で区別します。filename置換ではInvalidだけを未置換の値と診断へ変え、後続修飾子と現在の操作を続けます。未対応構文と資源上限は拒否し、通常のbuffer検索・置換のstrictなAPIは維持します。診断は非同期filename I/O後にも再計算して保持し、Shell/filter成功・非ゼロ終了後も失いません。生成入力は破棄し、globalの次行を止め、Typed入力は保ちます。通常editはbar後続へ進み、read/writeの通常実行ではbar後続を止めます。診断付きwqは保存後にEnterで終了します。式置換\=は設計どおり明示拒否します。区切りのfirst byteをUnicode文字として探すNativeと同じ認識を行い、非ASCII区切りに対応する文字がなければ未消費literalへ残します。UTF8の途中を実際に区切る特殊なraw pattern/replacement/suffix、残る名前環境/構文の対応全体は未完了です。
+filenameの`:s区切りpattern区切りreplacement区切り`と`:gs`は共通の修飾子pipelineで処理し、置換後は`:p/:./:~/:8/:h/:t/:r/:e`の順から修飾子を再開します。通常の名前付き`:edit`も同じpipelineを使います。区切りは先頭byteの文字値をNative UTF8文字単位で検索し、一致した区切りを1byteだけ消費します。不正な単独の高位byteを閉じ区切りとはしません。閉じ区切りが不足すればliteralとして残します。文字列置換はignorecaseだけを参照し、smartcase・検索/置換履歴・本文を変更しません。Regexの文字列モードではdot/文字集合がLFを消費でき、行頭は文字列の先頭に対して判定し、末尾は文字列末尾またはdecoded NULに対して判定します。過長NULで現在の一致の走査を止め、buffer用の次行遷移を行いません。globalの空一致の進行は元の文字境界を使うため、その後方の文字列も別の検索開始位置から扱えます。replacementのtildeはliteral、\r/\nはCR/LFを保ち、buffer用の引用/改行分割を適用しません。未一致部分のraw bytesを保持し、捕捉はNativeの文字列置換と同じ符号化を使います。Regexのparse errorはInvalid/Unsupported/Limitを型で区別します。filename置換ではInvalidだけを未置換の値と診断へ変え、後続修飾子と現在の操作を続けます。未対応構文と資源上限は拒否し、通常のbuffer検索・置換のstrictなAPIは維持します。診断は非同期filename I/O後にも再計算して保持し、Shell/filter成功・非ゼロ終了後も失いません。生成入力は破棄し、globalの次行を止め、Typed入力は保ちます。通常editはbar後続へ進み、read/writeの通常実行ではbar後続を止めます。診断付きwqは保存後にEnterで終了します。式置換\=は設計どおり明示拒否します。区切りのfirst byteをUnicode文字として探すNativeと同じ認識を行い、非ASCII区切りに対応する文字がなければ未消費literalへ残します。UTF8途中の区切りも元byteで消費し、末尾の未消費continuation byteを値へ戻して既存consumerの文字境界を保ちます。置換literalのraw80と後続の非NUL2byteは内部キー表現としてそのまま複写し、大小変換の単発状態も消費しません。captureと引用値には通常の正規化を適用し、buffer置換は従来の改行/引用処理で仕上げます。残る名前環境/構文の対応全体は未完了です。
 
 filename前処理後にbang履歴を展開し、その実行済み文字列を保存します。別ファイルへ移動した後の`!!`でも前回挿入済みの名前を使います。無名の現buffer/番号bufferは、:pと:hを有効な順序で消費した場合に実cwdから展開します。名前なしと存在しないbufferを区別します。legacyの%<と#<はbasenameの最終dot（先頭dotを含む）から切り、後続の通常修飾子はliteralにします。Linuxの:8を:h群の後にも一回消費します。未対応の名前環境/引数リスト/oldfilesの履歴取得、追加の修飾子・shell種別の引用、設定sourceのcontext等は後続です。
 
@@ -1333,11 +1333,11 @@ PendingEx.command、HistoryContinuation.command、PendingHistoryOutput.continuat
 
 range質問、readonly警告、時刻付きhistory報告、確認置換とstartup load、normal frameの後続、global bodyもByteTextで所有する。逆順rangeの再構築では確定した数字のprefixへ元引数とremainingを連結する。globalは通常UTF-8の検索式とbyte由来を持つbodyを分け、各選択行と再帰実行でも同じtext入口を使う。globalの対象行がない場合はpatternを含むNativeの報告を使う。
 
-シェル本文もByteTextで展開し、literal部分の原byteを既存のOsString要求へ渡す。`:!`、範囲filter、`:read !` / `:read!`、`:write !`と有効な++指定の後でも同じ入口を使う。filename修飾子によるI/O待機では元commandを保持し、解決後に原byte付きの前後本文を再評価する。修飾子の置換構文そのものにrawが含まれる場合は、proxy文字で実行せず未対応として拒否する。
+シェル本文もByteTextで展開し、literal部分の原byteを既存のOsString要求へ渡す。`:!`、範囲filter、`:read !` / `:read!`、`:write !`と有効な++指定の後でも同じ入口を使う。filename修飾子によるI/O待機では元commandを保持し、解決後に原byte付きの前後本文を再評価する。修飾子の置換構文も元byteで解析し、file/補完と同じ区切り消費と置換処理を共有する。
 
-`:edit`、`:read`、`:write`、`:wq`の通常ファイル名もByteTextで組み立て、引用解除した文字と未引用部分の原byteを保って既存PathBuf要求へ渡す。glob/環境展開用の引用位置は内部文字位置で管理し、要求生成時に元byteへ戻す。`%`/`#`のファイル名レジスタと番号付きbuffer名、通常のfilename修飾子の結果も原byteで保持する。パス解決からの再開では、元commandと要求IDを引き続き使う。rawを含むfile option、editの+command、filename修飾子の検索/置換構文は未対応として拒否し、通常のwrite等で先頭が+のファイル名とは区別する。
+`:edit`、`:read`、`:write`、`:wq`の通常ファイル名もByteTextで組み立て、引用解除した文字と未引用部分の原byteを保って既存PathBuf要求へ渡す。glob/環境展開用の引用位置は内部文字位置で管理し、要求生成時に元byteへ戻す。`%`/`#`のファイル名レジスタと番号付きbuffer名、通常のfilename修飾子の結果も原byteで保持する。パス解決からの再開では、元commandと要求IDを引き続き使う。raw encodingのfile optionとeditの+commandは引き続き未対応として拒否する。filename修飾子の検索/置換構文は元byteで処理し、通常のwrite等で先頭が+のファイル名とは区別する。
 
-全producer/継続の移行が完了したという意味ではない。rawのfilename修飾子・番地/他コマンド引数・global検索式・normal本文、input termcode以外の特殊キー値、表示と全入力由来は未完了である。実装済みoption値のraw補完を接続しても、rawの未対応引数をproxy文字として実行せず拒否する。段階的な移行中の拒否を意図的な既知差異として扱わず、M3の残件とする。
+全producer/継続の移行が完了したという意味ではない。filenameの残る名前環境・番地/他コマンド引数・global検索式・normal本文、input termcode以外の特殊キー値、表示と全入力由来は未完了である。実装済みoption値のraw補完を接続しても、rawの未対応引数をproxy文字として実行せず拒否する。段階的な移行中の拒否を意図的な既知差異として扱わず、M3の残件とする。
 
 ### 範囲writeから外部shellへの報告所有
 

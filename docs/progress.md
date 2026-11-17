@@ -2,7 +2,7 @@
 
 ## 現在
 
-raw ++badのparser/codec/test/CIの9fileをRootで受入。gates12全10command0・2405Rust/failed0/ignored0、io-runtime12のNative136/ASCII104/保存36/実MainPTY36が全0・source1239/runtime41/helper2監査差異0、io-runtime12-preservedへ全保存済み。次はfilename delimiter。Native260とplan/preflightを保存し、file/補完/shellの先行2testがraw80未対応で失敗した。隔離の製品filename.rsはまだ未変更。Rootの最新clone全CI/性能/M3親/M4-M5/UB10/残62は未達、goal active/PARTIAL。
+Filename delimiter/内部キー置換/soft hyphenをRootで受入。gates13全10command0・2411Rust、root-runtime1の265/136/2890/12/126/MainPTY20が成功し、ambiwidth起動観測だけ失敗した全証跡を保存。旧3590006でも同じ物理escape待ちが失敗することを確認し、復号初期画面へ直したroot-runtime2はambiwidth2成功・source1244/runtime41/helper2全保存。Rust実行物は両比較で同一。次はcommit後の最新clone全CI。別隔離raw +commandは2413Rust・driver6/旧14/Main8成功だが、追加Main原byte registerのsurrogateで保存差が残りRoot未反映。M3親/M4-M5/UB10/残62/性能は未達、goal active/PARTIAL。
 
 
 
@@ -9199,3 +9199,54 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 
 - gates12は全10command0・2405Rust/failed0/ignored0。io-runtime12は新規raw136/既存構文104/保存保護36/実MainPTY36の4群が全exit0、source1239/runtime41/helper2監査差異0、preserve-io12もterminal0で全source/runtime/helper/結果とgates12を保存した。parser/codec/test/CIの9fileを受入し、設計と決定へraw1byte/Unicode surrogateの区別を記録した。既存CI群は削除していない。
 - Filename delimiterはNative260（通常132＋raw先頭と正規Unicode終端の混在128）の実Ex filename byte/診断を取得した。単純ASCII制限案はU+00C3の途中消費で不適合と判明し採らなかった。file/補完/shellのNative260 fixtureを作り、ExHandler import漏れのcompile errorを保存・修正した後、実red2でfile SaveFileなし/補完の元%残留を確認した。private Native byte parserとSource境界整列を計画し、製品変更の前にplan/preflightへ根拠を残した。
+
+
+### Filename delimiterと内部キー置換の隔離実装
+
+- 前回の見積もり回答は実装変更なし。再開時にchecks1/status.jsonのterminal0を確認し、全7command0・2410Rust/failed0/ignored0を回収した。Rust buildの同時起動はない。
+- Native260へ4種類の旧UTF8終端を追加し264とした。filename.rsは元byteで区切りを検索し、UTF8途中消費の残byteを既存Ready値へ返す。file/補完/shellのconsumer契約を維持する。元のrawFF拒否testは同一入力のNative実保存先を採取し、文字通りのsuffixを保存して完了通知するassertへ更新した。入力は削除していない。
+- 旧UTF84条件が置換のraw80内部キー表現の差を検出した。Native literal16・引用4・capture12を分離採取し、literal raw80＋後続非NUL2byteだけをcase変換も展開もしないKeyCode([u8;3])として保持する。capture/引用には既存正規化を適用する。先行key-redは2失敗/capture1成功、修正後greenと旧関連testは成功。Nativeの物理NULをreadfileでLFへ変換した行はByteExact fixtureへ採用していない。
+- 新Ex2/Engine3testとfixtureを追加。共有TSVへの移行前後264入力/期待byteの不変をfixture-format-audit.jsonへ記録。恒久differential-filename-delimiters.pyをCIへ登録し、旧拒否1を加え265の実保存先bag・shell argv・元file/名前/cursor/終了を比較する。verify1監督2293479/session26149で新265、旧filename136、Native UTF8置換、case12、履歴を順に実行し、失敗も含め固定source/runtimeと保存する。Rootへは未反映、M3親や残62を閉じない。
+
+
+### Filename比較が検出したsoft hyphenの無限再帰
+
+- verify1は265中177番でex-driverがstack overflowとなりexit1。元source1244/runtime4/helper1監査差異0、verify1-preservedへ失敗とchecks1を保存済み。未完走の既存4群を成功としない。
+- 同一入力をwrite/shell/bothで切り分け、write/bothはSIGABRT、shell単独は成功。gdbはCommandLineEcho::put:405の無限再帰を特定。U+00ADをunicode-widthが0cellとするため、補助spaceを付けた文字列を再分割すると再び同じU+00ADへ戻る。Nativeのstrwidth/strdisplaywidthはsingle1/double2、strtransはそのまま。根拠はsoft-hyphen/native.jsonとgdb.logへ保存した。
+- command_line_wrapへ元byteFF＋正規U+00ADの表示/physical cursorをsingle/double両方で固定するtestを追加。soft-redは実コンパイル後width0!=1で失敗。共通AmbiwidthでU+00ADを1cell、double時は既存曖昧幅表の追加1cellに含める最小修正後、soft-greenの新1＋旧8testがすべて成功。本文も同じ共通幅を使うため、コマンドだけの回避処理を増やしていない。
+- checks2監督2295557/session46559で再度全7commandを実行中。成功後に同じ265を含むverify2を新しいruntimeで実行する。M3親/残62/Root全CIは未達のまま。
+
+
+### 次のraw encoding残件の一次観測（製品未変更）
+
+- filenameの既存比較を固定sourceで継続しながら、次の明示的なraw encoding guardを固定Nativeへ調査した。/tmp/rust-vim-raw-encoding-3590006/native.jsonへ既知utf-8と原byte名FF/utf8FF/8bit-FF/2byte-FFの5条件を保存。入力A80B LFに対しすべてread/write error空・exit0、本文はA?B、保存はA?B LFだった。raw4名はfileencoding値に元byteを保持する。
+- 未知名write失敗の予測はmiss。今回の書込本文がASCIIなので、nonASCII本文と診断を次に分離する。Encoding::Named(Arc<str>)とparserのraw拒否が既存境界であり、製品変更・guard解除はまだ行っていない。固定Native SHAと元inputの不変を確認。
+
+- 同じraw encodingのnonASCII本文2種×6名をwrite/results.jsonへ追加した。Nativeはforceありの未知名も元UTF8を保存しerror空、ASCII unknownのRootも同じ保存で[NOT converted]を報告した。一方raw4名×2本文はRootが未対応診断で保存を拒否し、8条件の機能差が確定した。read後に原名を保持する型と、既存の未知encoding fallbackへ渡すbyte所有が次の実装対象。Native/Root driver/helperのhash/属性と元inputの不変を監査済み。
+
+
+### Filename delimiterの隔離受入とRoot反映
+
+- checks2の全7command0・2411Rust/failed0/ignored0、verify2の265/136/2890/12/126の全5群exit0を確認した。source1244/runtime4/helper1監査差異0、verify2-preservedの全source/runtime/helper/結果とchecks2保存もterminal0。元verify1の177番stack overflowと全固定証跡は別保存して保持する。
+- Root3590006の元source1239がio-runtime12とhash/属性一致、候補の現source/runtimeと保存済み証跡が一致することを確認し、差分11fileだけを新mtimeで反映した。元fileと前後hash/属性はtransfer1-before/transfer1.jsonへ保存。Rootの全source1244が受入候補と一致した。設計と決定へ元byteの区切り/KeyCode/SHY幅を記録し、未完了の親項目は維持した。
+- /tmp/rust-vim-native-file-report-ecc2e98/gates13で全標準10commandを実行する。成功時だけafter-root-gates1からroot-runtime1の新265/旧136/UTF8置換2890/case12/履歴126/ambiwidth実PTY2/filename実MainPTY20へ進む。比較とroot-preserve1の保存完了までRoot製品source/runtime/helperを固定する。Root全受入/commit/最新clone全CIは未達のまま。
+
+
+### Root gates13成功とraw +commandの隔離実装
+
+- Root gates13監督2321698/session19586は全10command0・2411Rust/failed0/ignored0で終了。after-root-gates1監督2322258/session82182は実比較2342633へ進み、新265と旧filename136がexit0・各監査差異0。残るNative UTF8置換2890/case12/履歴126/ambiwidth実PTY2/filename実MainPTY20と保存は未達。Root製品source/runtime/helperを固定したまま継続する。
+- 次のraw +commandは/tmp/rust-vim-raw-plus-3590006へ一次観測を保存。保存済み固定driverは6入力すべてload前に拒否、Native実PTYではraw置換4/normal1/unknown1がtarget読込後に処理され、cursor1/1・外側report9・本文/元file/終了/TTYが得られた。最初のEx silent採取ではunknown/normalが最終行になったため、対話基準にはnative-pty/results.jsonだけを採用。既存拒否testと全く同じbarなし原入力もoriginal-guardでNative実PTYへ採取し、report2・E492元byte・target読込を確認した。
+- T1 planと予測を保存し、隔離treeに新2test/Native6 TSVを追加。redは実compile後LoadFileなしで2失敗。既存ByteTextの引用解除/遅延実行をそのまま利用し、executor.rsのraw guard3行だけを除去したgreen1は新2と旧plus/parserが成功。既存raw_filenamesの2入力を残し、encodingは従来拒否、raw+は読込/元byte E492/完了の強いassertへ更新したgreen2も成功。
+- 恒久differential-raw-edit-plus.pyはNative実PTYとdriverの実保存・元byte診断・名前/cursor/外側reportを比較し、CIへ登録した。AST/bash構文を確認。Rootのgates13終端成功を確認してから、独立iso targetでchecks1監督2346992/session45124の全7commandを開始した。after-checks1/session80181は成功時だけsource1247/runtime6/helper1を固定し新6/従来14/実MainPTY8へ進む。Rootの受入中変更へは混ぜていない。
+
+
+### Filename修正のRoot受入と観測器の起動待ち修正
+
+- Root-runtime1は265/136/2890/case12/履歴126/Main filename20の6群exit0、ambiwidthだけ起動時の物理escape needle待ちでexit1。全source1244/runtime41/helper2監査差異0で終了し、root-runtime1-failed-preservedへ失敗を含め保存した。途中報告の「曖昧幅まで成功」は誤りとして訂正した。
+- 保存済み旧Root3590006のMainでも未変更の同じneedleが失敗したため、SHY幅修正の回帰ではないと確認した（mapping-baseline.json）。pty-mapping.pyの起動待ちを、同じ10秒・初期abcdefの復号画面へ変更。入力/期待/期限は維持した。Root-runtime2はambiwidth2がexit0・source1244/runtime41/helper2差異0、root-runtime2-preservedへ全保存。Root-runtime1/2の全41runtimeが同一、source差分はこのPython観測器1fileだけ。Rust sourceはgates13の2411成功時と不変。
+- Filename/内部キー/SHYの製品11fileと観測器1fileを受入し、全M3の完了とはしない。次はこの変更をcommitし、最新の独立cloneでscripts/ci.sh全体を実行する。Git config/hooks14の不変も確認する。
+
+### Raw +commandの隔離受入と追加Main入力経路の診断
+
+- 隔離checks1は全7command0・2413Rust/failed0/ignored0。verify1は原byte6/既存14/旧MainPTY8が全exit0、source1247/runtime6/helper1監査差異0・全保存。追加Main6の検証器がsource/qa!/silent!という未対応MVPコマンドと非UTF8設定を使っていた失敗はverify2〜5へ保存し、製品成功へ数えていない。config.rsは非UTF8設定行をDiagnosticへ分ける既存仕様である。
+- 既存の原byteファイル名register Ctrl-R%を使う実入力へ直したverify6はunknownFF/置換FF/置換80の3条件がNative/Main/driverで一致し、surrogateでMainがED A0 80をC3 AD C2 A0 C2 80へ個別正規化して保存する差を検出した。Native側の同じregister入力の観測は未実施で、Core plusのByteText伝播か既存入力producerかをまだ断定しない。期待値は変更せず、全source/runtime/結果をverify6-preservedへ保存。Raw +commandはRootへ未反映のまま次に診断する。

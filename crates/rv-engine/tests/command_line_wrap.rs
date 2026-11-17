@@ -106,3 +106,19 @@ fn a_wrapped_file_load_does_not_turn_the_pending_io_status_into_hit_enter() {
     assert_eq!(e.message(), Some("読み込み中"));
     assert!(e.history_output().is_none());
 }
+
+#[test]
+fn soft_hyphen_has_native_width_in_a_command_with_raw_bytes() {
+    use rv_engine::{Ambiwidth, ByteText};
+    for (ambiwidth, width) in [(Ambiwidth::Single, 1), (Ambiwidth::Double, 2)] {
+        assert_eq!(ambiwidth.width("\u{ad}"), width);
+        let echo = CommandLineEcho::snapshot_text_with_ambiwidth(
+            ":",
+            &ByteText::from_bytes(b"\xff\xc2\xad"),
+            80,
+            ambiwidth,
+        );
+        assert_eq!(echo.cursor, Some(5 + width));
+        assert_eq!(echo.physical_text(), ":<ff>\u{ad}");
+    }
+}

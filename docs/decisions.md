@@ -2347,3 +2347,13 @@ globalの情報報告はNativeが出力したlogical byte、置換E486は元patt
 - 固定Big Vim 8.2.3995（SHA d9409827efd0cabea67f21ded8f95a510bdeb00e7096ba646bb5ac99e132d2fe）の実入力128値ではraw80〜BF/FE/FFだけを1byte置換として受理し、C0〜FDの単独byteと複数byteのUnicode文字は拒否した。元byteとproxy strを分けるためfile option parserをByteText入力＋内部消費位置へ変更し、Raw encodingの既存未対応診断は独立のParseErrorで保持する。
 - UTF8/CP932/EUC-JPの不正byte置換では値をそのまま出すが、UTF16LEの不正surrogateは文字値へ置換する。共有append_badだけをByteText::push_bytesへ替え、Unicode側の既存処理は変更しない。Native8の内部本文byteと、元128を合わせた136の実read/write保存byteを別々に確認し、CIへ恒久比較を追加した。
 - 最初のcompile依存誤り、過去mtimeによるcandidate rlib再利用、U+0085での観測器splitlines失敗は製品の成功へ数えず保存した。Root受入は2405Rust/標準10commandと、136/104/36/36の4比較すべてのterminal0、source1239/runtime41/helper2差異0、io-runtime12-preservedの保存成功に限定する。raw encoding/filename modifierの残件とM3全体の完了とは区別する。
+
+
+## 2026-11-17: filename区切りの元byte消費と内部キー置換
+
+- 固定Big Vim 8.2.3995の264入力では、区切り先頭byteの文字値をNative UTF8単位で検索し、終端から1byteだけを消費する。元byteのprivate parserで処理し、正規UTF8途中に残ったcontinuation byteを展開値へ戻すことで、既存file/補完/shellの消費位置契約を保つ。原FF区切りの旧拒否入力は同一入力をNativeで採取し、literal suffixを持つ実保存先への正しい要求と完了通知へ変更した。
+- 残片のraw80が検出した置換差は、Native literal16/引用4/capture12を根拠に、literalだけの固定3byte KeyCodeへ分ける。元replacement/tilde展開とcase状態を保持し、capture/引用の正規化とbufferの既存finishは変えない。Unicode途中のpacketを処理する位置表は一回だけ構築する。
+- 実I/O比較が検出したU+00ADの無限再帰は、共通Ambiwidthの幅0が原因だった。Native strwidth/strdisplaywidthのsingle1/double2へ合わせ、原byteと混在したNative command echoを回帰testにする。結合文字を落として再帰を回避する処理は採らない。
+- 受入は隔離の2411Rust/全7commandと265/136/2890/12/126の比較の成功に限定し、Root反映後は別に全標準gateと実Main比較を必要とする。M3親やraw encoding/+command、M4-M5、最終全CI/性能の完了とはしない。
+
+Root受入では全10gate/2411Rustと固定runtime41の6比較群が成功した。曖昧幅の旧起動needleは保存済み旧Rootでも失敗したため、同じ期限内で復号した初期画面を待つ観測器へ修正し、Native/Root2条件を別に受入した。全証跡の保存と、両比較のruntime一致・source差分が観測器1fileだけであることを確認した。

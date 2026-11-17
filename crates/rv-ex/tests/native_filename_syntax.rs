@@ -114,13 +114,40 @@ fn raw_modifier_fields_survive_path_resolution_and_ignore_stale_results() {
 }
 
 #[test]
-fn raw_modifier_delimiters_remain_rejected_before_file_requests() {
+fn raw_modifier_delimiters_save_the_native_literal_suffix_and_finish_the_request() {
     let mut editor = editor(b"a.foo");
-    assert!(
-        editor
-            .execute_ex_text(&ByteText::from_bytes(b"write! %:s\xffa\xffX\xff"))
-            .is_empty()
-    );
-    assert!(editor.message().unwrap().contains("原バイト"));
+    let before = editor.buffer().text();
+    let effects = editor.execute_ex_text(&ByteText::from_bytes(b"write! %:s\xffa\xffX\xff"));
+    let [
+        Effect::SaveFile {
+            request,
+            path,
+            snapshot,
+            ..
+        },
+    ] = effects.as_slice()
+    else {
+        panic!("{effects:?} {:?}", editor.message());
+    };
+    assert_eq!(path.as_os_str().as_bytes(), b"a.foo:s\xffa\xffX\xff");
+    assert_eq!(editor.buffer().text(), before);
+    assert!(editor.command_is_pending());
+    editor.handle(Event::FileSaved {
+        request: *request,
+        result: Ok(rv_core::SavedMeta {
+            report: None,
+            new_file: true,
+            meta: rv_core::FileMeta {
+                len: snapshot.byte_text().to_bytes().len() as u64,
+                modified: None,
+            },
+            version: snapshot.version(),
+        }),
+    });
     assert!(!editor.command_is_pending());
+    assert_eq!(editor.buffer().text(), before);
+    assert_eq!(
+        editor.ex_filename('%').unwrap().as_os_str().as_bytes(),
+        b"a.foo"
+    );
 }
