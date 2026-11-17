@@ -507,7 +507,7 @@ pub struct Editor {
     pending_save: Option<saving::PendingSave>,
     saved_versions: std::collections::HashMap<BufferId, u64>,
     saved_file_options:
-        std::collections::HashMap<BufferId, (std::ffi::OsString, rv_core::FileFormat)>,
+        std::collections::HashMap<BufferId, (std::ffi::OsString, rv_core::FileFormat, bool)>,
     normal_frames: Vec<ex_normal::NormalFrame>,
     global: Option<ex_global::GlobalFrame>,
     pending_substitute: Option<substitute::confirm::PendingSubstitute>,
@@ -669,7 +669,7 @@ impl Default for Editor {
             saved_versions: std::collections::HashMap::new(),
             saved_file_options: [(
                 buffer,
-                (std::ffi::OsString::new(), rv_core::FileFormat::Unix),
+                (std::ffi::OsString::new(), rv_core::FileFormat::Unix, true),
             )]
             .into_iter()
             .collect(),

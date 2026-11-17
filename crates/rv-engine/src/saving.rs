@@ -121,7 +121,8 @@ impl Editor {
                 else {
                     unreachable!("encoding type")
                 };
-                name != &saved.0 || self.file_options_for(id).format != saved.1
+                let options = self.file_options_for(id);
+                name != &saved.0 || options.format != saved.1 || options.endofline != saved.2
             })
     }
     pub(super) fn file_command(&mut self, command: &str) -> Vec<Effect> {
@@ -414,13 +415,18 @@ impl Editor {
                     if pending.whole {
                         self.saved_file_options.insert(
                             pending.buffer,
-                            (pending.fileencoding, pending.options.format),
+                            (
+                                pending.fileencoding,
+                                pending.options.format,
+                                pending.options.endofline,
+                            ),
                         );
                     }
                     let current_options = self.file_options_for(pending.buffer);
                     let mut committed_options = pending.options;
                     committed_options.encoding = current_options.encoding;
                     committed_options.format = current_options.format;
+                    committed_options.endofline = current_options.endofline;
                     self.files.insert(
                         pending.buffer,
                         BufferFile {

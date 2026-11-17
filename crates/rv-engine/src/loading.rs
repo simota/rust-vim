@@ -398,6 +398,7 @@ impl Editor {
                     unreachable!("format type")
                 };
                 FileOptions {
+                    endofline: matches!(values["endofline"], crate::OptionValue::Bool(true)),
                     encoding: if encoding.is_empty() {
                         rv_core::Encoding::Utf8
                     } else {
@@ -418,11 +419,14 @@ impl Editor {
     pub(super) fn file_option_state(
         &self,
         buffer: BufferId,
-    ) -> (std::ffi::OsString, rv_core::FileFormat) {
+    ) -> (std::ffi::OsString, rv_core::FileFormat, bool) {
         let crate::OptionValue::Str(name) = &self.buffer_options[&buffer]["fileencoding"] else {
             unreachable!("encoding type")
         };
-        (name.clone(), self.file_options_for(buffer).format)
+        {
+            let options = self.file_options_for(buffer);
+            (name.clone(), options.format, options.endofline)
+        }
     }
     pub(super) fn record_saved_file_options(&mut self, buffer: BufferId) {
         self.saved_file_options
@@ -443,6 +447,7 @@ impl Editor {
             "fileformat",
             crate::OptionValue::Str(options.format.name().into()),
         );
+        values.insert("endofline", crate::OptionValue::Bool(options.endofline));
     }
     pub(super) fn set_file_options_for(&mut self, buffer: BufferId, options: FileOptions) {
         if let Some(file) = self.files.get_mut(&buffer) {
@@ -621,6 +626,7 @@ impl Editor {
             .expect("buffer options");
         values.insert("fileencoding", crate::OptionValue::Str(name));
         values.insert("fileformat", crate::OptionValue::Str("unix".into()));
+        values.insert("endofline", crate::OptionValue::Bool(true));
         self.record_saved_file_options(target);
         self.mode = Mode::Normal;
         self.insert_recording = None;

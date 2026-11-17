@@ -46,6 +46,15 @@ pub static OPTION_DEFS: LazyLock<Vec<OptionDef>> = LazyLock::new(|| {
             default: OptionValue::Str("utf-8,cp932,euc-jp,latin1".into()),
         },
         OptionDef {
+            name: "endofline",
+            short: Some("eol"),
+            scope: OptionScope::Buffer,
+            expands_environment: false,
+            minimum: None,
+            below_minimum: BelowMinimum::Clamp,
+            default: OptionValue::Bool(true),
+        },
+        OptionDef {
             name: "fileencoding",
             short: Some("fenc"),
             scope: OptionScope::Buffer,
@@ -505,7 +514,7 @@ impl super::Editor {
             }
         }
         let changed_file_options = (target != OptionTarget::Global
-            && matches!(def.name, "fileencoding" | "fileformat"))
+            && matches!(def.name, "fileencoding" | "fileformat" | "endofline"))
         .then(|| self.file_options());
         if let (Some(minimum), OptionValue::Int(number)) = (def.minimum, &value)
             && *number < minimum
@@ -585,19 +594,22 @@ impl super::Editor {
         if let Some(mut options) = changed_file_options {
             use std::os::unix::ffi::OsStrExt;
             let buffer = self.windows[self.active_window].buffer;
-            let Some(OptionValue::Str(name)) = self.option(def.name) else {
-                unreachable!("file option type")
-            };
-            if def.name == "fileencoding" {
-                options.encoding =
-                    rv_core::Encoding::from_name(&rv_core::ByteText::from_bytes(name.as_bytes()));
-            } else {
-                options.format = match name.as_bytes() {
-                    b"" => rv_core::FileFormat::Empty,
-                    b"dos" => rv_core::FileFormat::Dos,
-                    b"mac" => rv_core::FileFormat::Mac,
-                    _ => rv_core::FileFormat::Unix,
-                };
+            match (def.name, self.option(def.name)) {
+                ("endofline", Some(OptionValue::Bool(value))) => options.endofline = *value,
+                ("fileencoding", Some(OptionValue::Str(name))) => {
+                    options.encoding = rv_core::Encoding::from_name(
+                        &rv_core::ByteText::from_bytes(name.as_bytes()),
+                    );
+                }
+                ("fileformat", Some(OptionValue::Str(name))) => {
+                    options.format = match name.as_bytes() {
+                        b"" => rv_core::FileFormat::Empty,
+                        b"dos" => rv_core::FileFormat::Dos,
+                        b"mac" => rv_core::FileFormat::Mac,
+                        _ => rv_core::FileFormat::Unix,
+                    };
+                }
+                _ => unreachable!("file option type"),
             }
             self.set_file_options_for(buffer, options);
         }

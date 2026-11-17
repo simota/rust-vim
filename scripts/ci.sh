@@ -61,6 +61,7 @@ python3 scripts/differential-shell-pipe-exec.py
 python3 scripts/differential-filter-pipe.py
 python3 scripts/differential-file-format.py
 python3 scripts/differential-file-format-eof.py
+python3 scripts/differential-endofline-settings.py
 python3 scripts/differential-file-readonly.py
 python3 scripts/differential-file-readonly-write.py
 python3 scripts/pty-file-readonly.py

@@ -2,7 +2,7 @@
 
 ## 現在
 
-HEAD f29a38fのfencs実装は受入済み。CIのfilter変換画面採取を固定時間から完了状態待機へ修正し、本体36対と共通wait5testが成功、source/runtime/helper差異0・全保存済み。旧7fe7e7d全CIはNative readonlyの完了前採取でexit1、失敗として全保存済み。fileformatsは隔離sourceで実装中。最新gates2の標準10command全0・2459Rust/failed0/ignored0・source1273差異0を全保存した。元Native990系列4950状態は前版で全一致、最新BOM読込状態の修正後の再比較・追加コーパス・実PTY・Root反映は未完了。M3親/M4-M5/残62/最新全CI・性能は未達、goal active/PARTIAL。
+endofline/eolをRootで受入（作業基点0c900bd）。新Engine4/Ex1を含む15test、標準10command/2451Rust/failed0/ignored0、Native/Mainと旧回帰の全7群2964条件が成功。source1269/runtime40/helperの監査と全保存の再読込が一致し、Git config/hooks14不変。検証済みeol子項目だけを追加し、M3親/M4-M5/残62/最新全CI・性能を維持する。fileformats隔離版は統合gates3の標準10/2464Rustが全成功・source1276差異0。after-gates3が保存後にruntime4（Main8/5642/eol108/旧6群）の実行と全保存へ進む。統合全体の受入/Root反映はまだしない。旧0c900bd全CIは同じ3284919/3284932/freeze3284938で継続中。goal active/PARTIAL。
 
 
 
@@ -9537,3 +9537,37 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - 旧7fe7e7d全CIはNative control/readonly条件でchild markerを完了前に採取しexit1。最終IOには140000byteのwrite/fsync/closeと子実行があり、保存/端末復元も成功していた。元固定2.5秒の採取が原因で、全失敗証跡は/tmp/rust-vim-ci-7fe7e7d-audit/preservedへ保持する。
 - scripts/pty-filter-conversion-interrupt.pyは同じ10秒期限/全36case/全assertを保ち、割込footer、子開始、readonly ACKまたは本文先頭とcursorによる完了待機へした。候補1はclear直後cursorだけで3条件を早採取した失敗として保存。候補2と本体root-verify1では36対すべての画面/IO/保存/終了/termiosが一致。共通waitの5testとAST確認も成功。Root source1268/runtime3/helper2の前後監査と保存再読込は差異0。証跡/tmp/rust-vim-conversion-ready-7fe7e7d/root-verify1-preserved。Rust sourceはf29a38fから不変で、2446Rustの既存受入を維持する。
 - fileformatsのcached1は4950状態中180の本文差。Native Ex editのcursorが末尾、Root normal driverは先頭であることを独立観測し、Root replayだけedit後normal! Gで同じ開始位置へしたcached2で全4950状態一致、全assert/途中状態は保持し全保存した。その後BOM候補の最初の8192byte読込が後続候補へ継承され、実変換失敗では解除されるNative挙動を追加採取。Root4/Engine6/Ex3の計13新testを含むgates2は標準10command全0・2459Rust/failed0/ignored0、source1273差異0・全source/log/statusをgates2-preservedへ保存した。最新sourceのNative再比較と実PTYは未完了で、Root製品へは反映しない。
+
+
+### 0c900bdの全CI開始とfileformats恒久比較
+
+- 前turnは残工数の回答と文書確認のみで、実装状態の前進はなかった。本turnは本体root-verify1のterminal0/全36対一致、共通wait5testと全保存内容を再読込し、Git config/hooks14の不変を確認して観測修正を0c900bdへコミットした。最新commit固定の独立checkoutで元scripts/ci.shを初回開始し、同じ監督3284919/child3284932/freeze3284938を実OSで確認。Rust phase後のNative比較で40実行物を固定した。旧7fe7e7dの失敗を成功へ読み替えず保持し、最新全CI成功もまだ主張しない。
+- fileformatsのgates2は標準10command全0・2459Rust/failed0/ignored0、source1273差異0でgates2-preservedへ全保存。BOM probeの最初の読込を引き継ぐ最新版でcached3の元990系列4950途中状態が全一致し、source/runtime/helper/参照JSON差異0・全保存済み。追加のscope112/priority72/chunk80/boundary234/header30/BOM境界108/retry50の計686もextra2ですべて一致・全保存した。priorityは過去要約の144でなく実resultsの72が正しい。extra1の58不一致は比較adapterが設定用enc=utf-8だけでなく明示++enc=utf-8まで削除した誤りで、実行commandがedit ++bodyとなったことから診断。設定行内の独立tokenだけを除くextra2へ直し、全入力/期待値/assertを保持した。
+- 恒久scripts/differential-file-format-lists.pyは元4950/追加686/リセット6の計5642条件を実際のNativeと毎回比較する。両側でedit後のEOF cursorを明示し、ffs/ff/global ff/fenc/eol/bom/bin/全文文字値/全command errorを照合する。初期read内のMac/Dos判定とcodec/BOM/再試行の境界を含み、保存済みNative JSONや一時pathへは依存しない。新Main scriptとともに隔離CIへ登録、Python ASTとshell構文検査は成功。Rust source/実行物はgates2と不変で、Root sourceとはまだ統合しない。
+- Mainの初回runtime1は末尾改行なしのmac条件でNative既定のfixendoflineによるCR追加と設計の末尾保持との差が出て4番目に失敗し、全保存した。既存known-differencesの末尾保持規定どおりNativeへnofixeolを指定したruntime2では元6条件のff表示/編集/保存/終了/端末復元が全一致。追加した明示set eolの2条件は未実装で7番目のRootが末尾を保持し失敗した。元assertと全失敗を保持し、この追加機能を完了扱いにしない。Native-eol1はunix/dos/mac×末尾有無×binaryの12系列108途中状態を採取・全保存し、local/global/reset/enew/modifiedと保存を確認した。次は既存file option同期/saved状態へendoflineを接続する前の最小回帰テスト。
+- runtime3は失敗中Main8の受入ではなく、恒久5642/元fencMain5/元fenc1550/元fileformat/EOF/read-edit/Mainの7群を固定source1275/runtime40で比較中。元8条件はファイルとCI登録を残し未達のまま。比較のterminal/全保存後まで隔離source/helper/runtimeを変更しない。Rootの最新観測修正を隔離copyへ戻す差分にも注意し、転送時に古いscriptで上書きしない。
+
+- endoflineの事前切分けeol-root-red1は、Rootの元driverでset eol/noeolがそれぞれE518となり、Nativeはeolを1/0へ変えてmodified1となる2件を確認・全保存した。追加PTYの失敗原因はffs判定でなく未宣言のendofline optionである。registryだけでなくfile_options同期と保存基準にも接続が必要で、同機能は未実装のまま残す。
+
+- runtime3の恒久fileformats全5642条件はexit0、元fenc Main5もexit0、各群後のsource/runtime/helper監査差異0を確認した。続く元fenc1550を同じ監督3309607/child3324069で実行中。後続4群と全保存は未完了で、Main8のset eol未達も保持する。
+
+
+### endoflineの先行失敗とRoot実装
+
+- 前turnは観測修正0c900bdのcommit、fileformats恒久比較5642成功などの具体的な前進があった。再開時に作業指示/進捗と実OSを再確認し、同じCIとfileformats runtime3の継続を確認した。runtime3は7群すべてexit0、全source1275/runtime40/helperの監査差異0と全保存を確認し、保存済みコピーも再読込して一致した。
+- endoflineの新Engine3testは7既存成功/3新規失敗で、未知optionとNoneを先に確認。registry Buffer Bool/alias eol/default true、既存file option setter、Loadedの同期、保存基準へendoflineを追加し、save応答では現在値を保つ。最初の実装は9成功/1失敗でenewのmetadata trueに対しregistry local値だけglobal falseを引き継ぐ同期漏れを検出し、enewの値もtrueへ揃えた。Engineの読込4番目とExのscope/toggle/resetを加えたgreen2は計15test成功。Native空buffer追加6状態もmodified/新規trueを裏付けた。
+- Root標準gates1はfmt/clippy/no-run成功後、同じ監督3332865/child3348472の成果物同期を確認。実行scriptは隔離用のsource収集を継承したため、docs/target/.git以外にfuzz corpus/既存fuzz成果物も含む84802fileを固定した。対象を後から削らず、監査/保存時も同じ集合を扱う。RootのRust source/helperはこの検証中に変更しない。
+- 恒久differential-endofline-settings.pyの108条件をRoot CIへ登録し、同じNativeコマンド列でlocal/global/reset/enew、本文文字値/eol/global eol/modified/診断/物理保存を比較する。Main候補はmac/dos/unixの改行追加/除去の6条件で、Rootの標準検証後の実行待ち。
+- fileformatsのruntime3保存後にのみRootのendofline作業変更を隔離copyへ統合した。ffsの判定/要求所有を保ち、古い観測scriptを0c900bdの修正版へ戻した。eol-transfer1.jsonに未検証の組合せと記録。Root標準検証が終わるまで隔離側のRust buildは開始しない。
+
+- Root endoflineのgates1は標準10command全0、2451Rust/failed0/ignored0、84802fileの監査差異0で終了。gates1-preservedへ同じ全集合をbyte/属性一致で保存した。runtime1は新Main6（mac/dos/unixで末尾改行を追加/除去）と恒久Native108条件が全一致、各群後のsource/runtime/helper差異0。元fenc1550を同じ監督3362405/child3364840で実行し、残る元read-edit/EOF/Main等を続ける。Root source/実行物はこの比較の保存完了まで変更しない。
+- endoflineとfileformatsを組み合わせた隔離gates3もfmt/clippyが成功、no-runへ進んでいる。RootのRust build終了を確認してから開始しており、Rust buildは一つだけ。
+
+- Root runtime1は新Main6/Native108の全一致後、元fenc1550の800件まで進行。同じ監督3362405/child3364840を実OSで確認し、期限による再起動はしていない。Runtime保存後にのみendoflineの検証済み子項目を追加・commitする。残るread-edit1280/EOF6/Main9/fencMain5の全体結果は未達。
+- 統合版のafter-gates3.py（監督3379355）は現在のgate PID3361422の実OS starttimeを固定して待機する。gate terminal0を確認してgates3 source/log/statusを全保存後、runtime4.pyでMain8→恒久5642→eol108→元fencMain5/fenc1550/fileformat/EOF/read-edit/Mainの計9群を実行し全保存する。失敗時はそのまま止め、assert/旧失敗/元入力を保持する。Root runtime1とは異なるsource/実行物なので独立して進めるが、Rust buildは統合版一つだけである。
+
+
+### endoflineのRoot受入
+
+- runtime1監督3362405はMain6/恒久Native108/元fenc1550/read-edit1280/EOF6/Main9/fencMain5の全7群exit0、計2964条件/対。source1269/runtime40/helper2の各群後・最終監査差異0、runtime1-preservedへ全source/実行物/helper/結果を保存し、preserved terminal0と終了を確認した。保存後も全入力byte/属性を再読込して一致、Git config/hooks14不変。新Engine4/Ex1とNative108は恒久回帰でCIにも接続した。Main6は固定helperごと保存した。Rootの標準10command/2451Rust/failed0/ignored0と併せてeolの子項目だけを受入し、親62項目を縮めない。
+- 統合fileformatsのgates3も標準10command全0・2464Rust/failed0/ignored0、source1276差異0で終了した。after-gates3監督3379355が元source/log/statusを全保存してからruntime4の9群を開始する。Root source/実行物とは別であり、EOLのRoot受入を統合全体の成功へ読み替えない。Rootへのffs転送はruntime4全成功・保存後とする。

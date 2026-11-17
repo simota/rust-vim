@@ -214,3 +214,129 @@ fn fileencoding_preserves_unknown_native_bytes_while_canonicalizing_ascii() {
         .unwrap();
     assert!(!editor.is_modified());
 }
+
+#[test]
+fn endofline_changes_io_and_modified_state_without_changing_text_history() {
+    let mut editor = loaded_editor();
+    let version = editor.buffer().version();
+    let text = editor.buffer().text();
+    assert_eq!(editor.option("eol"), Some(&OptionValue::Bool(true)));
+    editor.set_option("eol", OptionValue::Bool(false)).unwrap();
+    assert!(!editor.file_options().endofline);
+    assert!(editor.is_modified());
+    assert_eq!(editor.buffer().version(), version);
+    assert_eq!(editor.buffer().text(), text);
+    editor
+        .set_option("endofline", OptionValue::Bool(true))
+        .unwrap();
+    assert!(editor.file_options().endofline);
+    assert!(!editor.is_modified());
+}
+
+#[test]
+fn global_endofline_does_not_change_loaded_or_new_empty_buffer_metadata() {
+    let mut editor = loaded_editor();
+    editor
+        .set_option_with_target("eol", OptionValue::Bool(false), OptionTarget::Global)
+        .unwrap();
+    assert_eq!(editor.global_option("eol"), Some(&OptionValue::Bool(false)));
+    assert_eq!(editor.option("eol"), Some(&OptionValue::Bool(true)));
+    assert!(editor.file_options().endofline);
+    assert!(!editor.is_modified());
+    editor.execute_empty_file(true).unwrap();
+    assert_eq!(editor.option("eol"), Some(&OptionValue::Bool(true)));
+    assert!(editor.file_options().endofline);
+    assert!(!editor.is_modified());
+}
+
+#[test]
+fn a_save_checkpoints_endofline_from_the_request_and_keeps_a_newer_setting() {
+    let mut editor = loaded_editor();
+    editor.set_option("eol", OptionValue::Bool(false)).unwrap();
+    let effects = editor
+        .execute_file_command(FileCommand::Write {
+            path: None,
+            force: false,
+            quit: false,
+        })
+        .unwrap();
+    let (request, version) = effects
+        .iter()
+        .find_map(|effect| match effect {
+            Effect::SaveFile {
+                request,
+                snapshot,
+                options,
+                ..
+            } => {
+                assert!(!options.format.endofline);
+                Some((*request, snapshot.version()))
+            }
+            _ => None,
+        })
+        .unwrap();
+    editor.set_option("eol", OptionValue::Bool(true)).unwrap();
+    editor.handle(Event::FileSaved {
+        request,
+        result: Ok(rv_core::SavedMeta {
+            report: None,
+            new_file: false,
+            meta: rv_core::FileMeta {
+                modified: None,
+                len: 7,
+            },
+            version,
+        }),
+    });
+    assert!(editor.file_options().endofline);
+    assert_eq!(editor.option("eol"), Some(&OptionValue::Bool(true)));
+    assert!(editor.is_modified());
+    editor.set_option("eol", OptionValue::Bool(false)).unwrap();
+    assert!(!editor.is_modified());
+}
+
+#[test]
+fn loading_a_file_adopts_endofline_without_inheriting_a_global_default() {
+    for terminated in [false, true] {
+        let mut editor = Editor::default();
+        editor
+            .set_option_with_target("eol", OptionValue::Bool(!terminated), OptionTarget::Global)
+            .unwrap();
+        let effects = editor
+            .execute_file_command(FileCommand::Edit {
+                path: Some("body".into()),
+                force: true,
+            })
+            .unwrap();
+        let request = effects
+            .iter()
+            .find_map(|effect| match effect {
+                Effect::LoadFile { request, .. } | Effect::LoadFileConfigured { request, .. } => {
+                    Some(*request)
+                }
+                _ => None,
+            })
+            .unwrap();
+        editor.handle(Event::FileLoaded {
+            request,
+            result: Ok(Loaded {
+                readonly: false,
+                recovery: None,
+                text: "AB".into(),
+                options: FileOptions {
+                    endofline: terminated,
+                    ..FileOptions::default()
+                },
+                meta: None,
+                roundtrip_warning: false,
+            }),
+        });
+        assert_eq!(editor.option("eol"), Some(&OptionValue::Bool(terminated)));
+        assert_eq!(
+            editor.global_option("eol"),
+            Some(&OptionValue::Bool(!terminated))
+        );
+        assert_eq!(editor.file_options().endofline, terminated);
+        assert!(!editor.is_modified());
+    }
+}

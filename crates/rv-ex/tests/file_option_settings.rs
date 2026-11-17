@@ -55,3 +55,36 @@ fn file_option_completion_returns_the_current_scope_value() {
         assert_eq!(matches, vec![expected.into()], "{command}");
     }
 }
+
+#[test]
+fn endofline_aliases_scopes_toggle_and_resets_update_io_metadata() {
+    let mut e = editor();
+    let version = e.buffer().version();
+    for (command, local, global) in [
+        ("setglobal noeol", true, false),
+        ("setlocal noeol", false, false),
+        ("setlocal eol", true, false),
+        ("setlocal eol<", false, false),
+        ("set eol!", true, true),
+        ("set invendofline", false, false),
+        ("set endofline&vi", true, true),
+        ("set noeol", false, false),
+        ("set eol&vim", true, true),
+    ] {
+        e.execute_ex(command);
+        assert_eq!(e.message(), None, "{command}");
+        assert_eq!(
+            e.option("eol"),
+            Some(&OptionValue::Bool(local)),
+            "{command}"
+        );
+        assert_eq!(
+            e.global_option("endofline"),
+            Some(&OptionValue::Bool(global)),
+            "{command}"
+        );
+        assert_eq!(e.file_options().endofline, local, "{command}");
+        assert_eq!(e.is_modified(), !local, "{command}");
+        assert_eq!(e.buffer().version(), version, "{command}");
+    }
+}
