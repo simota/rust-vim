@@ -474,8 +474,8 @@ fn render_readonly_messages(editor: &Editor, frame: &mut Frame) {
         lines.push(rv_engine::READONLY_WARNING);
     }
     if let Some(ack) = editor.message_acknowledgement() {
-        if let Some(messages) = editor.readonly_history_messages() {
-            lines.extend(messages.iter().map(String::as_str));
+        if let Some(messages) = editor.readonly_history_message_lines() {
+            lines.extend(messages.iter().map(rv_engine::MessageLine::display));
         } else {
             lines.push(editor.message().unwrap_or(""));
         }

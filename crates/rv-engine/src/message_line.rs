@@ -33,3 +33,29 @@ impl From<String> for MessageLine {
         Self::new(text.as_bytes().to_vec(), text)
     }
 }
+
+#[derive(Default)]
+pub(super) struct MessageLines {
+    lines: Vec<MessageLine>,
+    text: Vec<String>,
+}
+impl MessageLines {
+    pub(super) fn lines(&self) -> &[MessageLine] {
+        &self.lines
+    }
+    pub(super) fn text(&self) -> &[String] {
+        &self.text
+    }
+    pub(super) fn push(&mut self, line: MessageLine) {
+        self.text.push(line.text().to_owned());
+        self.lines.push(line);
+    }
+}
+impl From<Vec<MessageLine>> for MessageLines {
+    fn from(lines: Vec<MessageLine>) -> Self {
+        Self {
+            text: lines.iter().map(|line| line.text().to_owned()).collect(),
+            lines,
+        }
+    }
+}

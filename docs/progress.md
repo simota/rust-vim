@@ -2,7 +2,7 @@
 
 ## 現在
 
-通常read/write・逆順範囲は6dc3dd6でcommit済み。続くreadonly通常readの警告cache修正も受入済み。標準gates6全10command0・2393Rust/failed0/ignored0とio-runtime6 Native8群全0・source1217/runtime41/helper2監査差異0をio-runtime6-preservedへ保存した。次はglobalのHOME短縮/元byte履歴/command cache。Root source1217の隔離コピー/tmp/rust-vim-global-report-6dc3dd6と専用targetで実装中。Nativeのglobal14＋global-readonly14の先行差分と回帰testを保存し、MessageLineをglobal/history/readonlyへ渡す隔離修正で28領域testと従来global/readonly read3targetが成功。隔離clippyはpending_readonly_history_messagesの不要な同型intoで停止し、修正後にglobal-checksを再開する。Rootへは未反映。cbd7b06固定fuzzは両target1801秒/2,120,500・54,600,477回/失敗artifact0・source/初期corpus監査差異0で成功。増分1824/1158はRootへ保持し全証跡archive再読込済み。最新clone全CI/性能/M3親/M4-M5/UB10/残62は未達、goal active/PARTIAL。
+通常I/O/逆順範囲は6dc3dd6、readonly通常readはea61dd7でcommit済み。続くglobal/readonly履歴・診断付きread・print交互の元byte修正15fileもRootで受入。gates7全10command0・2396Rust/failed0/ignored0、io-runtime7 Native15群全0・source1223/runtime41/helper2監査差異0、全Source/実runtime/helper/結果・gates7をio-runtime7-preservedへ保存済み。次のDOS flags/折返しreadonly ACK修正は隔離コピーだけにあり、Root未反映。隔離global-checks6は全5command0・1672Rust/failed0/ignored0、DOS4対とwrapped6対は各runtime4/5で全一致・source/runtime/helper差異0・全保存。恒久helper159も隔離だけ。Rootの次の2398Rust/恒久159等は未達。cbd7b06 parser fuzzの両1801秒・corpus/archive受入は維持。最新clone全CI/性能/M3親/M4-M5/UB10/残62・file報告全producer交差は未達、goal active/PARTIAL。
 
 
 
@@ -9073,3 +9073,28 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - Rootを固定したまま、source1217をhash/属性照合して隔離コピーと専用targetへ複製。隔離先の恒久testでもglobal asciiのHOME短縮差を先行exit101で確認した。追加のglobal-readonly14対も旧Root同等runtimeで全14表示差を保存。全データ/保存/終了/TTYと実行物hash/属性は一致。
 - 隔離実装はGlobalFrameとHistoryReportの蓄積をMessageLineへ移し、HistoryOutput/readonly Viewへ表示と元byteを渡す。readonlyの旧String slice APIはMessageLinesの所有adapterで保ち、文字列とtyped行の更新を同じpush/constructorへ集約した。global file echoはframe内に所有し、commandまたはW10→opening→完了報告を保持する。未使用となるString幅省略helperは削除した。
 - 初回compileはInterruptedの&str→MessageLine adapter不足2件、次の追加readonly testはWarnReadonlyのbackend通知分岐不足で停止。元入力/期待値を変えずにString adapterとReadonlyWarningDoneの応答を接続し、同じ28領域testと従来global/readonly read testが成功した。global-checks1はclippyがVec<&str>への不要なintoで停止し、同じ場所だけ直して再検証する。Root反映/全PTY/全標準gatesは未達。
+
+
+### global/readonly履歴と診断付きreadの隔離検証・Root反映
+
+- global-checks2はfmt/clippy・Engine/Ex/View1669Rust/failed0/ignored0・Main/decoder buildの5commandすべて0。global-runtime1の28対（global14/global-readonly14）は全一致、source1219/runtime3/helper2監査差異0・全保存。
+- 診断付きreadの追加28基線は旧Root相当で全28表示差、データ/保存/終了/TTYは一致。最初の基線起動は旧io-runtime3-preserved内のMainが見つからず製品起動前に停止した。RootのMain/decoderがio-runtime6の記録SHA/属性に完全一致することを確かめて独立に保存し、その実行物で再採取した。io-runtime6-preserved内も40実行物が見つからない状態だったが、同じSHA/属性のRoot実行物から40すべてを回収・再照合し、Native1と併せ全41を復元した（io-runtime6-runtime-restoration.json）。過去の保存完了を現在も存在するという意味へ読み替えない。消失の原因は特定していない。
+- typed化後の診断付き28 testはfiveのC欠落で先行exit101。通常readと同じW10→opening→報告echoへ接続後に全成功。global-checks3の5command/1669Rustが成功し、global-runtime2の56対（global/readonly/診断）は全一致、source1221/runtime3/helper2監査差異0・全保存。
+- 反復read/print9対を追加し4表示差を保存した。print→readの最初のalpha行が残る差は、旧Root基線でも確認した。先行testはasciiで余分なalphaを検出してexit101。末尾Printを専用Tailで区別してreadで上書きするとascii差は解消し、予測どおりfive/read-printのi残りでexit101。次にprintの物理echoを次のreadへ渡すと同じ9条件と既存global28/診断28/従来global testが全成功した。入力/期待値は変更していない。
+- global-checks4は全5command0・Engine/Ex/View1670Rust/failed0/ignored0。global-runtime3の9対は全一致、source1223/runtime3/helper2監査差異0、全Source/runtime/helper/結果とchecks4を保存。元84対を保持し、global28＋診断28＋交互9を加えた恒久149へ拡張した。
+- Rootの元source1217と隔離runtime3の全source hash/属性を照合し、差分15fileだけRootへ持ち戻した。transfer-global1.jsonへ前後SHA/属性を保存し、元Rootの変更fileもtransfer-global1-beforeへ退避した。Rootの全標準gates/恒久149/既存ページャー・履歴の再受入は未達。新規行列の成功をfile報告全producer交差やM3親へ読み替えない。
+
+
+### Root標準gates7と追加DOS/折返しの切り分け
+
+- 同じgates7監督1930398は全10command0・2396Rust/failed0/ignored0で終了。after-gates7監督1930505/session91293がio-runtime7監督1951821を起動し、恒久149は全一致・exit0・監査差異0。後続Native14群と最終Source/runtime保存は未達。新しいRoot製品変更はまだcommitしない。
+- Root比較と独立な隔離MainでDOS形式の4対を採取し、全データ/保存/終了/TTYは一致、global/readonly/診断報告から[dos]が落ちる4表示差を確認。新しいnative_dos_read_reportsは同じglobalの[dos]欠落で先行exit101。通常報告の後にflagsを再構築していたread_reportを、既に生成したByteTextのcloneへ集約して重複を削除した。隔離global-checks5は全5command0・1671Rust/failed0/ignored0、global-runtime4の4対は全一致/source1225/runtime3/helper2監査差異0・全保存。新fixture/testと恒久153は隔離だけにあり、Rootの149とは区別する。
+- コマンドを93桁へ折り返した追加6対（ascii/FF/5byte×通常/readonly）を採取。通常3は全一致、readonly3はNativeのEnter ACKがRootに出ず、report/ACK後/movedに差。データ/保存/終了/TTYは全一致、5byteのC自体は現在の警告echoで合っている。pending_loadがまだないReadonly待機中にはmark_wrapped_file_readがscrollを記録しないことが原因候補で、次に先行testと既存HistoryOutputのACK/command scroll所有を使って検証する。出力例/全raw/events/指紋はwrapped-read-baselineへ保存した。DOS/折返しのprobeとhelperはglobal-runtime3-preservedにも退避済み。
+
+
+### global/readonly履歴・print交互のRoot受入
+
+- 同じio-runtime7監督1951821はNative15群すべてexit0、source1223/runtime41/helper2監査差異0で終了。after-gates7/session91293からの保存監督2000615もterminal0。全Source/実runtime/helper/結果・gates7をio-runtime7-preservedへ保存した。Rootの2396Rust/標準10commandと併せ、この変更15fileを受入。M3親と残62は閉じない。
+- 15群は恒久149、逆順81、global read/repeated/paging/print、readonly read report/filter/file、readonly history/ex history/file history、history message lifetime、起動53/42。原byte/画面保持だけの新しい65例を、既存pager/historyの代わりにはしていない。
+- 折返しreadonlyの先行testは、警告待機中のscrollが0となるassertでexit101。ReadFileのreadonly待機でも既存scrollを保持すると、予測どおり次のhistory/ACK欠落でexit101へ進んだ。成功readの編集前backgroundとtyped captionをHistoryOutputに所有させ、command_line_scroll/reuse_read_screenを使うと、同じ6条件と従来の関連testが成功。新しい描画器、空診断sentinel、重複フラグは追加していない。
+- 隔離global-checks6は全5command0・Engine/Ex/View1672Rust/failed0/ignored0。global-runtime5の実Main/Native6対は全一致、source1227/runtime3/helper2監査差異0・全保存。先行global-runtime4のDOS4対も全一致。入力/期待値は変更していない。恒久159は元149をそのまま残し、DOS4とwrapped6を加えた。Rootへは未反映で、取消/失敗/bar/範囲確認との全交差は未検証。

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""元byte file名のread/write/editと逆順範囲・readonly読込の84対を実Vim/Mainで比較する。"""
+"""元byte file名のread/write/editと逆順範囲・global・readonly・診断付き読込とprint交互実行の149対を実Vim/Mainで比較する。"""
 from pathlib import Path
 import errno, fcntl, hashlib, json, os, pty, resource, select, struct, subprocess, shutil, tempfile, termios, time
 ROOT = Path(__file__).resolve().parents[1]
@@ -15,7 +15,7 @@ paths = [VIM, BIN, SCREEN, Path(__file__)]
 fingerprints = {str(f): {'sha256': hashlib.sha256(f.read_bytes()).hexdigest(), 'mode': f.stat().st_mode} for f in paths}
 results = []
 
-def run(unit, cols, long, native, mode, reverse, readonly):
+def run(unit, cols, long, native, mode, reverse, context):
     with tempfile.TemporaryDirectory(prefix='rv-native-file-report-') as directory:
         root = Path(directory)
         source = root / os.fsdecode(b'input' + (b'a' * 65 if long else b'') + unit + b'tail')
@@ -59,9 +59,17 @@ def run(unit, cols, long, native, mode, reverse, readonly):
                 pump(0.02)
             pump(0.1)
             initial = screen()
-            if readonly:
+            if 'readonly' in context:
                 send(b':set ro\r')
-            command = ({'read': b':3,1read %', 'write': b':3,1write!'} if reverse else {'read': b':$read %', 'write': b':write!', 'edit': b':edit! %'})[mode]
+            repeated = context in ['global-repeat', 'global-read-print', 'global-print-read']
+            if repeated:
+                command = {'global-repeat': b':g/^/read %', 'global-read-print': b':g/^/read %|print', 'global-print-read': b':g/^/print|read %'}[context]
+            elif context.startswith('global'):
+                command = b':g/^alpha$/3read %'
+            else:
+                command = ({'read': b':3,1read %', 'write': b':3,1write!'} if reverse else {'read': b':$read %', 'write': b':write!', 'edit': b':edit! %'})[mode]
+            if 'diagnostic' in context:
+                command += br':s/\(/X/'
             send(command)
             end = time.monotonic() + 10
             while screen()['rows'][-1] != command.decode():
@@ -78,7 +86,8 @@ def run(unit, cols, long, native, mode, reverse, readonly):
                 question = screen()
                 send(b'y')
                 end = time.monotonic() + 10
-            while not (any((('written' if mode == 'write' else '3L, 16B') in row for row in screen()['rows'])) and (reverse or mode != 'read' or screen()['rows'][3] == 'alpha')):
+            caption = '9 more lines' if repeated else ('written' if mode == 'write' else '3L, 16B')
+            while not (any((caption in row for row in screen()['rows'])) and (reverse or mode != 'read' or context.startswith('global') or 'diagnostic' in context or screen()['rows'][3] == 'alpha')):
                 assert process.poll() is None and time.monotonic() < end, (mode, native, screen())
                 pump(0.02)
             pump(0.1)
@@ -102,7 +111,8 @@ def run(unit, cols, long, native, mode, reverse, readonly):
                 assert time.monotonic() < end, screen()
                 pump(0.02)
             result = {'initial': initial, 'entered': entered, 'question': question, 'report': report, 'acks': acks, 'acknowledged': acknowledged, 'saved': list(saved.read_bytes()), 'moved': moved, 'redrawn': redrawn, 'source': list(source.read_bytes()), 'exit': process.wait(), 'restored': termios.tcgetattr(slave) == before, 'raw': list(raw), 'events': events}
-            assert result['source'] == list(original) and result['exit'] == 0 and result['restored'] and (bytes(result['saved']) == original * (2 if mode == 'read' else 1))
+            expected_saved = b''.join(line + b'\n' + original for line in original.splitlines()) if repeated else original * (2 if mode == 'read' else 1)
+            assert result['source'] == list(original) and result['exit'] == 0 and result['restored'] and bytes(result['saved']) == expected_saved
             return result
         finally:
             if process.poll() is None:
@@ -111,17 +121,20 @@ def run(unit, cols, long, native, mode, reverse, readonly):
             os.close(master)
             os.close(slave)
 for (name, unit) in UNITS:
-    for (mode, reverse, readonly) in [('read', False, False), ('write', False, False), ('edit', False, False), ('read', True, False), ('write', True, False), ('read', False, True)]:
+    cases = [('read', False, 'ordinary'), ('write', False, 'ordinary'), ('edit', False, 'ordinary'), ('read', True, 'ordinary'), ('write', True, 'ordinary'), ('read', False, 'readonly'), ('read', False, 'global'), ('read', False, 'global-readonly'), ('read', False, 'readonly-diagnostic'), ('read', False, 'global-readonly-diagnostic')]
+    if name in ['ascii', 'ff', 'five']:
+        cases.extend([('read', False, 'global-repeat'), ('read', False, 'global-read-print'), ('read', False, 'global-print-read')])
+    for (mode, reverse, context) in cases:
         (cols, long) = (80, False)
-        row = {'name': name, 'unit': list(unit), 'cols': cols, 'long': long, 'mode': mode, 'reverse': reverse, 'readonly': readonly}
+        row = {'name': name, 'unit': list(unit), 'cols': cols, 'long': long, 'mode': mode, 'reverse': reverse, 'readonly': 'readonly' in context, 'context': context}
         for (side, native) in [('native', True), ('rust', False)]:
-            row[side] = run(unit, cols, long, native, mode, reverse, readonly)
+            row[side] = run(unit, cols, long, native, mode, reverse, context)
             OUTPUT.write_text(json.dumps({'fingerprints': fingerprints, 'rows': results + [row]}))
         row['differences'] = [key for key in ['initial', 'entered', 'question', 'report', 'acks', 'acknowledged', 'moved', 'redrawn', 'source', 'saved', 'exit', 'restored'] if row['native'][key] != row['rust'][key]]
         results.append(row)
         OUTPUT.write_text(json.dumps({'fingerprints': fingerprints, 'rows': results}))
-        print(name, mode, reverse, readonly, row['differences'], row['native']['report']['rows'][-1], flush=True)
-assert len(results) == 84
+        print(name, mode, reverse, context, row['differences'], row['native']['report']['rows'][-1], flush=True)
+assert len(results) == 149
 assert all((hashlib.sha256(Path(f).read_bytes()).hexdigest() == v['sha256'] and Path(f).stat().st_mode == v['mode'] for (f, v) in fingerprints.items()))
 print('differences', sum((bool(row['differences']) for row in results)), flush=True)
 assert not any((row['differences'] for row in results))

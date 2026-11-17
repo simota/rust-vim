@@ -321,6 +321,14 @@ impl Editor {
         }
         self.edit_file_report = self.message.clone();
     }
+    fn readonly_read_echo(&self, path: &std::path::Path) -> crate::CommandLineEcho {
+        crate::CommandLineEcho::message_echo(
+            &self.file_report(path, ""),
+            crate::READONLY_WARNING,
+            self.cols,
+            self.ambiwidth(),
+        )
+    }
     /// Rootが取得したHOMEを、表示するfile名の短縮に使う。
     pub fn set_home_directory(&mut self, home: Option<PathBuf>) {
         self.home_directory = home;
@@ -345,9 +353,6 @@ impl Editor {
             .as_ref()
             .is_some_and(|report| self.message.as_ref() == Some(report))
     }
-    pub(super) fn file_message_for_width(&self, message: String) -> String {
-        self.file_message_for_rows(message, 1)
-    }
     pub(super) fn file_message_text_for_rows(&self, message: &ByteText, rows: usize) -> ByteText {
         crate::native_message::truncate_native_file_message(
             &message.to_bytes(),
@@ -356,26 +361,6 @@ impl Editor {
                 .saturating_sub(1),
             self.ambiwidth(),
         )
-    }
-    pub(super) fn file_message_for_rows(&self, mut message: String, rows: usize) -> String {
-        let room = usize::from(self.cols)
-            .saturating_mul(rows)
-            .saturating_sub(1);
-        if self.ambiwidth().width(&message) > room {
-            use unicode_segmentation::UnicodeSegmentation;
-            let mut width = 0;
-            let mut start = message.len();
-            for (byte, glyph) in message.grapheme_indices(true).rev() {
-                let next = width + self.ambiwidth().width(glyph);
-                if next >= room {
-                    break;
-                }
-                start = byte;
-                width = next;
-            }
-            message = format!("<{}", &message[start..]);
-        }
-        message
     }
     pub fn message(&self) -> Option<&str> {
         self.message.as_deref()
@@ -708,12 +693,14 @@ impl Editor {
                     || self.readonly_read_report.is_some()
                     || self.wrapped_file_read_scroll > 0)
                     .then(|| {
-                        format!(
-                            "\"{}\"{} {}L, {}B",
-                            pending.path.display(),
-                            if self.readonly() { " [readonly]" } else { "" },
-                            count,
-                            loaded.meta.as_ref().map_or(0, |meta| meta.len)
+                        self.file_report(
+                            &pending.path,
+                            &format!(
+                                "{}{}L, {}B",
+                                if self.readonly() { "[readonly] " } else { "" },
+                                count,
+                                loaded.meta.as_ref().map_or(0, |meta| meta.len)
+                            ),
                         )
                     });
                 self.prepare_global_file_read();
@@ -808,25 +795,31 @@ impl Editor {
                 if self.message.is_none()
                     && let Some(report) = file_report
                 {
-                    let echo = pending.read_warning.then(|| {
-                        crate::CommandLineEcho::message_echo(
-                            &self.file_report(&pending.path, ""),
-                            crate::READONLY_WARNING,
-                            self.cols,
-                            self.ambiwidth(),
-                        )
-                    });
+                    let echo = pending
+                        .read_warning
+                        .then(|| self.readonly_read_echo(&pending.path));
                     self.show_file_read_report_with_echo(report, echo);
                 }
                 if let Some(report) = read_report {
                     self.record_global_file_read_complete(pending.buffer);
-                    if let Some(readonly) = self.readonly_read_report.as_mut() {
-                        readonly.complete = true;
-                        self.readonly_history_lines = Some(vec![report]);
+                    if self.readonly_read_report.is_some() {
+                        let line = if pending.read_warning {
+                            let mut echo = self.readonly_read_echo(&pending.path);
+                            echo.repaint_message(&report, self.cols);
+                            crate::MessageLine::new(report.to_bytes(), echo.physical_text())
+                        } else {
+                            self.file_message_line(&report)
+                        };
+                        self.readonly_read_report.as_mut().unwrap().complete = true;
+                        self.readonly_history_lines = Some(vec![line].into());
                     } else if self.wrapped_file_read_scroll > 0 && self.global.is_none() {
-                        self.report_text_cursor_message(report);
+                        self.report_file_message(&report);
                     } else {
-                        self.record_global_file_read_message(report);
+                        self.record_global_file_read_message(
+                            &self.file_report_text(&pending.path),
+                            report,
+                            pending.read_warning,
+                        );
                     }
                 }
             }

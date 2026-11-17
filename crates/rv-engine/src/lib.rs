@@ -463,7 +463,7 @@ pub struct Editor {
     pending_readonly: Option<readonly_warning::PendingReadonly>,
     readonly_message_preview: Option<readonly_warning::ReadonlyPreview>,
     history_report: Option<history_report::HistoryReport>,
-    readonly_history_lines: Option<Vec<String>>,
+    readonly_history_lines: Option<message_line::MessageLines>,
     readonly_read_report: Option<readonly_warning::ReadonlyReadReport>,
     readonly_insert_warning: bool,
     unreported_move: Option<readonly_warning::UnreportedMove>,

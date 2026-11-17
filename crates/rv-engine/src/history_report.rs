@@ -52,8 +52,8 @@ pub(super) struct HistoryReport {
     readonly: Option<bool>,
     activated: bool,
     continuing: bool,
-    extra: Vec<String>,
-    before: Vec<String>,
+    extra: Vec<crate::MessageLine>,
+    before: Vec<crate::MessageLine>,
     background: ReadonlyPreview,
 }
 impl Editor {
@@ -116,7 +116,7 @@ impl Editor {
         if let Some(mut previous) = self.history_report.take() {
             before.append(&mut previous.before);
             if let Some(text) = previous.text {
-                before.push(text);
+                before.push(text.into());
             }
             before.append(&mut previous.extra);
             if !ex {
@@ -279,10 +279,10 @@ impl Editor {
             let mut report = self.history_report.take().unwrap();
             let mut lines = report.before;
             if let Some(text) = report.text {
-                lines.push(text);
+                lines.push(text.into());
             }
             lines.append(&mut report.extra);
-            self.show_history_messages(report.background, lines);
+            self.show_history_message_lines(report.background, lines);
             return;
         }
         let Some(report) = self.history_report.as_mut() else {
@@ -298,15 +298,15 @@ impl Editor {
             return;
         };
         let mut lines = report.before.clone();
-        lines.push(text.clone());
+        lines.push(text.clone().into());
         lines.append(&mut report.extra);
         if let Some(message) = self.message.as_ref().filter(|message| {
             message.as_str() != text && message.as_str() != crate::READONLY_WARNING
-        }) && lines.last() != Some(message)
+        }) && lines.last().map(crate::MessageLine::text) != Some(message.as_str())
         {
-            lines.push(message.clone());
+            lines.push(message.clone().into());
         }
-        self.readonly_history_lines = Some(lines);
+        self.readonly_history_lines = Some(lines.into());
         self.message_acknowledgement = Some(if interrupted {
             MessageAcknowledgement::ReadonlyInterrupt
         } else {
@@ -400,18 +400,29 @@ impl Editor {
                 .is_some_and(|report| report.readonly.is_some())
     }
     pub fn readonly_history_messages(&self) -> Option<&[String]> {
-        self.readonly_history_lines.as_deref()
+        self.readonly_history_lines
+            .as_ref()
+            .map(|lines| lines.text())
+    }
+    pub fn readonly_history_message_lines(&self) -> Option<&[crate::MessageLine]> {
+        self.readonly_history_lines
+            .as_ref()
+            .map(|lines| lines.lines())
     }
     pub fn pending_readonly_history_messages(&self) -> Option<Vec<&str>> {
         let report = self
             .history_report
             .as_ref()
             .filter(|report| report.readonly.is_some() && !report.activated)?;
-        let mut lines: Vec<&str> = report.before.iter().map(String::as_str).collect();
+        let mut lines: Vec<&str> = report
+            .before
+            .iter()
+            .map(crate::MessageLine::display)
+            .collect();
         if let Some(text) = report.text.as_deref() {
             lines.push(text);
         }
-        lines.extend(report.extra.iter().map(String::as_str));
+        lines.extend(report.extra.iter().map(crate::MessageLine::display));
         Some(lines)
     }
     pub fn history_message_keeps_text_cursor(&self) -> bool {
@@ -437,12 +448,22 @@ impl Editor {
         background: ReadonlyPreview,
         lines: Vec<String>,
     ) {
+        self.show_readonly_history_message_lines(
+            background,
+            lines.into_iter().map(Into::into).collect(),
+        );
+    }
+    pub(super) fn show_readonly_history_message_lines(
+        &mut self,
+        background: ReadonlyPreview,
+        lines: Vec<crate::MessageLine>,
+    ) {
         self.readonly_message_preview = Some(background);
-        self.readonly_history_lines = Some(lines);
+        self.readonly_history_lines = Some(lines.into());
         self.message = Some(crate::READONLY_WARNING.into());
         self.message_acknowledgement = Some(MessageAcknowledgement::ReadonlyHistory);
     }
-    pub(super) fn append_history_report_messages(&mut self, lines: &[String]) -> bool {
+    pub(super) fn append_history_report_messages(&mut self, lines: &[crate::MessageLine]) -> bool {
         if let Some(report) = self.history_report.as_mut() {
             report.extra.extend_from_slice(lines);
             true

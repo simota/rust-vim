@@ -138,3 +138,50 @@ Root持ち戻しと診断後報告の修正後、標準gates3は全10command0・
 ## readonly通常readのRoot受入
 
 標準gates6は全10command0・2393Rust/failed0/ignored0。io-runtime6の恒久84、従来逆順81、global read15、readonly read report/filter、file readonly、起動53/42の8群は全exit0、source1217/runtime41/helper2監査差異0。全Source/実runtime/helper/結果とgates6をio-runtime6-preservedへ保存し、監督の終了も確認した。readonly通常readの警告cache修正を受入。global等の残るconsumerを閉じない。
+
+
+## global/readonly履歴の所有境界
+
+GlobalFrameの履歴とfile報告、HistoryReportのbefore/extraをMessageLineで所有する。readonly用のMessageLinesはtyped行と従来String slice APIの投影を同じconstructor/pushで更新し、既存APIの戻り型を保つ。Viewはdisplayを使い、ページ出力はmessage_linesの元byteを保持する。More設定変更でも所有情報を捨てない。file openingの背景はcommandまたはW10、その後のprintもframeの次のread用echoへ反映する。Printの最終行はreadが置き換え、一般history messageとは区別する。
+
+```mermaid
+flowchart LR
+  P[Pathの元byte] --> R[HOME短縮したByteText報告]
+  R --> E[command/W10/printからの物理echo]
+  E --> M[MessageLine 元byteとdisplay]
+  M --> G[GlobalFrame]
+  G --> H[HistoryReport before/extra]
+  G --> O[HistoryOutputとMore]
+  H --> D[readonly所有adapter]
+  D --> V[View display]
+  D --> S[従来String slice API]
+  O --> V
+```
+
+失敗・取消・古いrequestの処理は既存のID境界を保つ。新しい外部I/Oやparser変更はない。旧String file幅helperは唯一のconsumer移行後に削除した。隔離1669/1670testとNative28→56→9の各runtimeを個別に受入し、Rootへ15fileを反映した。Root全体の受入はUNVERIFIEDで、gates7/2396Rustの後に恒久149・既存globalページャー/readonly/history/起動を同じruntimeで検証する。残る失敗経路/折返し/flags/全producer交差とM3親はPARTIALのまま。
+
+
+## 次のDOS flagsと折返しreadonly
+
+DOSのglobal/readonly/診断4対は全データ等が一致する一方、read_reportだけ[dos]が欠落していた。先行testを確認し、通常報告の元ByteTextをcloneして共有する最小修正で隔離1671testとNative4対が成功した。Root未反映であり、Root比較中の恒久149/2396Rustへ成功を読み替えない。
+
+折返しreadonlyは、W10とfile報告の後のACKがなくなる3差を再現した。候補は、finish_wrapped_command_lineが呼ばれる時点ではpending_readonlyであり、pending_loadだけを見るmark_wrapped_file_readがscrollを捨てること。次のT1修正は、既存scrollをReadonlyIntent::ReadFile待機中にも保持し、成功readの編集前backgroundとtyped captionを既存HistoryOutputへ渡し、command_line_scrollとreuse_read_screenでACK/本文を所有する形を検証する。新しい描画器/空診断のsentinel/重複フラグは作らない。通常wrapped readはACKなしを維持する。前提が誤りならNative6対の全画面で反証される。cancel/error/bar/範囲確認との交差はUNVERIFIEDのまま。
+
+```mermaid
+stateDiagram-v2
+  [*] --> WrappedCommand
+  WrappedCommand --> ReadonlyWait: ReadFileを保留しscrollを保持
+  ReadonlyWait --> Load: 所有IDの警告完了
+  Load --> Report: 成功時に編集前画面とcaptionを所有
+  Report --> Ack: 既存HistoryOutput
+  Ack --> Normal: Enterで新しい本文を再描画
+  ReadonlyWait --> Cancel: 既存取消/古いID規則
+  Load --> Error: 既存失敗規則
+```
+
+
+## global部分のRoot受入と次の隔離結果
+
+Root gates7は全10command0・2396Rust/failed0/ignored0。恒久149と既存global pager/readonly/history/起動を含むNative15群がすべて0、source1223/runtime41/helper2監査差異0。全Source/runtime/helper/結果をio-runtime7-preservedへ保存した。global/readonly履歴・診断付きread・print交互の変更を受入する。
+
+折返しreadonlyはscroll保持の先行assertでexit101、保持だけ直すとACK欠落でexit101、既存HistoryOutputへ編集前backgroundとtyped caption/command scrollを渡すと同じ6条件が成功した。隔離全5command/1672RustとNative6対も成功・全保存。DOS4の成功と併せ、次はRootへ反映して2398Rust/恒久159等を受け入れる。Rootへ未反映の成功を現在のRoot全体の受入へ含めない。取消/失敗/bar/範囲確認/その他flags・全raw表示交差とM3親は未達のまま。

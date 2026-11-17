@@ -688,16 +688,19 @@ impl Editor {
                 self.readonly_message_preview = preview;
                 self.message = interrupted_substitute_report.or_else(|| Some("Interrupted".into()));
                 if file_read && self.readonly_read_report.is_some() {
-                    self.readonly_history_lines = Some(if in_global {
-                        vec!["Interrupted".into()]
-                    } else {
-                        Vec::new()
-                    });
+                    self.readonly_history_lines = Some(
+                        (if in_global {
+                            vec!["Interrupted".to_owned().into()]
+                        } else {
+                            Vec::new()
+                        })
+                        .into(),
+                    );
                 }
                 if !global_messages.is_empty() {
                     let mut messages = global_messages;
-                    messages.push("Interrupted".into());
-                    self.readonly_history_lines = Some(messages);
+                    messages.push("Interrupted".to_owned().into());
+                    self.readonly_history_lines = Some(messages.into());
                 }
                 self.message_acknowledgement =
                     Some(crate::MessageAcknowledgement::ReadonlyInterrupt);

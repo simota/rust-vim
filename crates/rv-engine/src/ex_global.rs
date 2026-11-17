@@ -7,6 +7,7 @@ enum GlobalHistoryTail {
     Other,
     FileRead,
     ReadPrint,
+    Print,
 }
 pub(super) struct GlobalFrame {
     buffer: BufferId,
@@ -19,7 +20,7 @@ pub(super) struct GlobalFrame {
     warning_background: Option<crate::readonly_warning::ReadonlyPreview>,
     substitutions: usize,
     substituted_lines: usize,
-    history_messages: Vec<String>,
+    history_messages: Vec<crate::MessageLine>,
     history_background: Option<crate::readonly_warning::ReadonlyPreview>,
     print_background: Option<crate::readonly_warning::ReadonlyPreview>,
     printed_output: bool,
@@ -27,7 +28,8 @@ pub(super) struct GlobalFrame {
     history_interrupted: bool,
     file_read_complete: bool,
     file_read_background: Option<crate::readonly_warning::ReadonlyPreview>,
-    file_read_message: Option<String>,
+    file_read_message: Option<crate::MessageLine>,
+    file_read_echo: Option<crate::CommandLineEcho>,
     history_tail: GlobalHistoryTail,
     paging_started: bool,
 }
@@ -184,6 +186,7 @@ impl Editor {
             file_read_complete: false,
             file_read_background: None,
             file_read_message: None,
+            file_read_echo: None,
             history_tail: GlobalHistoryTail::Other,
             paging_started: false,
         });
@@ -262,14 +265,14 @@ impl Editor {
             if read_report {
                 if let Some(message) = line_report {
                     self.readonly_history_lines
-                        .get_or_insert_with(Vec::new)
-                        .push(message);
+                        .get_or_insert_with(Default::default)
+                        .push(message.into());
                 }
                 self.message_acknowledgement = Some(crate::MessageAcknowledgement::Continue);
                 return Vec::new();
             }
             if let Some(message) = line_report {
-                history.1.push(message);
+                history.1.push(message.into());
             }
             if let Some((Some(background), changes, lines)) = report {
                 if let Some(message) = self.substitute_report_message(changes, lines, false, false)
@@ -294,11 +297,11 @@ impl Editor {
                     }
                 } else if !self.append_history_report_messages(&messages) {
                     if warning {
-                        self.show_readonly_history_messages(background, messages);
+                        self.show_readonly_history_message_lines(background, messages);
                     } else if !file_read_complete && printed_output {
                         self.show_global_prints(background, messages);
                     } else {
-                        self.show_history_messages(background, messages);
+                        self.show_history_message_lines(background, messages);
                         if let Some(output) = self.history_output.as_mut() {
                             output.reuse_read_screen = file_read_complete;
                         }
@@ -316,7 +319,7 @@ impl Editor {
             frame.history_interrupted = true;
         }
     }
-    pub(super) fn take_global_history_messages(&mut self) -> Vec<String> {
+    pub(super) fn take_global_history_messages(&mut self) -> Vec<crate::MessageLine> {
         self.global.as_mut().map_or_else(Vec::new, |frame| {
             frame.history_tail = GlobalHistoryTail::Other;
             std::mem::take(&mut frame.history_messages)
@@ -326,7 +329,7 @@ impl Editor {
         let background = self.capture_readonly_background();
         if let Some(frame) = self.global.as_mut() {
             frame.history_tail = GlobalHistoryTail::Other;
-            frame.history_messages.push(message.clone());
+            frame.history_messages.push(message.clone().into());
             if frame.history_background.is_none() {
                 frame.history_background = Some(background);
             }
@@ -342,27 +345,60 @@ impl Editor {
             self.global.as_mut().unwrap().file_read_background = Some(background);
         }
     }
-    pub(super) fn record_global_file_read_message(&mut self, mut message: String) {
+    pub(super) fn record_global_file_read_message(
+        &mut self,
+        name: &rv_core::ByteText,
+        mut message: rv_core::ByteText,
+        warned: bool,
+    ) {
         if self
             .history_output
             .as_ref()
             .is_some_and(|output| !output.screen_changes().is_empty())
         {
-            message = self.file_message_for_width(message);
+            message = self.file_message_text_for_rows(&message, 1);
         }
+        let columns = self.cols;
+        let ambiwidth = self.ambiwidth();
         if let Some(frame) = self.global.as_mut() {
+            let mut opening = rv_core::ByteText::from("\"");
+            opening.push_text(name);
+            opening.push_text(&"\" ".into());
+            let mut echo = if warned {
+                crate::CommandLineEcho::message_echo(
+                    &opening,
+                    crate::READONLY_WARNING,
+                    columns,
+                    ambiwidth,
+                )
+            } else if let Some(mut echo) = frame.file_read_echo.take() {
+                echo.repaint_message(&opening, columns);
+                echo
+            } else {
+                crate::CommandLineEcho::message_echo(
+                    &opening,
+                    frame.warning_command.as_deref().unwrap_or(""),
+                    columns,
+                    ambiwidth,
+                )
+            };
+            echo.repaint_message(&message, columns);
+            let line = crate::MessageLine::new(message.to_bytes(), echo.physical_text());
+            frame.file_read_echo = Some(echo);
             if frame.history_background.is_some() {
                 if matches!(
                     frame.history_tail,
-                    GlobalHistoryTail::FileRead | GlobalHistoryTail::ReadPrint
+                    GlobalHistoryTail::FileRead
+                        | GlobalHistoryTail::ReadPrint
+                        | GlobalHistoryTail::Print
                 ) {
                     frame.history_messages.pop();
                 }
-                frame.history_messages.push(message.clone());
+                frame.history_messages.push(line.clone());
                 frame.history_tail = GlobalHistoryTail::FileRead;
-                self.message = Some(message);
+                self.message = Some(line.text().to_owned());
             } else {
-                frame.file_read_message = Some(message);
+                frame.file_read_message = Some(line);
             }
         }
         self.update_global_read_page(false);
@@ -374,6 +410,8 @@ impl Editor {
     }
     pub(super) fn record_global_read_print(&mut self, message: &str) -> bool {
         let normal = !self.normal_frames.is_empty();
+        let columns = self.cols;
+        let ambiwidth = self.ambiwidth();
         let Some(frame) = self.global.as_mut() else {
             return false;
         };
@@ -383,6 +421,12 @@ impl Editor {
         if !frame.file_read_complete {
             frame.printed_output = true;
         }
+        frame.file_read_echo = Some(crate::CommandLineEcho::message_echo(
+            &rv_core::ByteText::from(message),
+            "",
+            columns,
+            ambiwidth,
+        ));
         if frame.history_background.is_none() {
             frame.history_background = if frame.file_read_complete {
                 frame.file_read_background.take()
@@ -395,11 +439,11 @@ impl Editor {
                 frame.history_messages.push(message);
             }
         }
-        frame.history_messages.push(message.into());
+        frame.history_messages.push(message.to_owned().into());
         frame.history_tail = if frame.file_read_complete {
             GlobalHistoryTail::ReadPrint
         } else {
-            GlobalHistoryTail::Other
+            GlobalHistoryTail::Print
         };
         self.update_global_read_page(true);
         true

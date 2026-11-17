@@ -358,7 +358,7 @@ impl HistoryOutput {
     }
     pub(super) fn for_read_messages(
         preview: &crate::readonly_warning::ReadonlyPreview,
-        messages: &[String],
+        messages: &[crate::MessageLine],
         columns: u16,
         rows: u16,
         ambiwidth: crate::Ambiwidth,
@@ -371,15 +371,23 @@ impl HistoryOutput {
             cursor: preview.cursor,
             viewport: preview.viewport,
         };
-        let lines = preview.command.iter().chain(messages).cloned().collect();
-        let mut output = Self::new(lines, columns, rows, background, ambiwidth, paging);
+        let lines: Vec<crate::MessageLine> = preview
+            .command
+            .iter()
+            .cloned()
+            .map(Into::into)
+            .chain(messages.iter().cloned())
+            .collect();
+        let display = lines.iter().map(|line| line.display().to_owned()).collect();
+        let mut output = Self::new(display, columns, rows, background, ambiwidth, paging);
+        output.keep_message_lines(lines);
         output.reuse_read_screen = true;
         output.streaming = true;
         output
     }
     pub(super) fn for_global_prints(
         preview: &crate::readonly_warning::ReadonlyPreview,
-        messages: &[String],
+        messages: &[crate::MessageLine],
         columns: u16,
         rows: u16,
         ambiwidth: crate::Ambiwidth,
@@ -397,17 +405,19 @@ impl HistoryOutput {
     pub(super) fn update_read_messages(
         &mut self,
         command: Option<&str>,
-        messages: &[String],
+        messages: &[crate::MessageLine],
         columns: u16,
         complete: bool,
     ) {
-        let raw = command
+        let lines: Vec<crate::MessageLine> = command
             .into_iter()
-            .map(str::to_owned)
+            .map(|text| text.to_owned().into())
             .chain(messages.iter().cloned())
             .collect();
+        let raw = lines.iter().map(|line| line.display().to_owned()).collect();
         self.streaming = !complete;
         self.replace_raw(raw, columns);
+        self.keep_message_lines(lines);
     }
     pub(super) fn set_paging_enabled(&mut self, paging: bool, columns: u16, rows: u16) {
         if self.paging == paging {
@@ -419,7 +429,11 @@ impl HistoryOutput {
         } else {
             usize::MAX
         };
+        let messages = self.message_lines.clone();
         self.replace_raw(self.raw_lines.clone(), columns);
+        if let Some(messages) = messages {
+            self.keep_message_lines(messages);
+        }
     }
     pub(super) fn set_ambiwidth(&mut self, width: crate::Ambiwidth, columns: u16, rows: u16) {
         self.display_identity = Rc::new(());
@@ -817,17 +831,17 @@ impl Editor {
     pub(super) fn show_global_prints(
         &mut self,
         preview: crate::readonly_warning::ReadonlyPreview,
-        mut messages: Vec<String>,
+        mut messages: Vec<crate::MessageLine>,
     ) {
         if preview.command.is_none()
             && messages.len() == 1
-            && self.ambiwidth().width(&messages[0]) < usize::from(self.cols)
+            && self.ambiwidth().width(messages[0].display()) < usize::from(self.cols)
         {
-            self.report_text_cursor_message(messages.pop().unwrap());
+            self.report_text_cursor_message_lines(vec![messages.pop().unwrap()]);
             return;
         }
         self.command_line_echo = None;
-        self.message = messages.last().cloned();
+        self.message = messages.last().map(|line| line.text().to_owned());
         let mut output = HistoryOutput::for_global_prints(
             &preview,
             &messages,
@@ -845,11 +859,18 @@ impl Editor {
         preview: crate::readonly_warning::ReadonlyPreview,
         messages: Vec<String>,
     ) {
+        self.show_history_message_lines(preview, messages.into_iter().map(Into::into).collect());
+    }
+    pub(super) fn show_history_message_lines(
+        &mut self,
+        preview: crate::readonly_warning::ReadonlyPreview,
+        messages: Vec<crate::MessageLine>,
+    ) {
         self.command_line_echo = None;
         self.message = None;
-        let mut lines = Vec::new();
+        let mut lines: Vec<crate::MessageLine> = Vec::new();
         if let Some(command) = preview.command {
-            lines.push(command);
+            lines.push(command.into());
         }
         lines.extend(messages);
         let background = HistoryBackground {
@@ -858,14 +879,16 @@ impl Editor {
             cursor: preview.cursor,
             viewport: preview.viewport,
         };
-        self.history_output = Some(HistoryOutput::new(
-            lines,
+        let mut output = HistoryOutput::new(
+            lines.iter().map(|line| line.display().to_owned()).collect(),
             self.dimensions().0,
             self.dimensions().1,
             background,
             self.ambiwidth(),
             self.message_paging_enabled(),
-        ));
+        );
+        output.keep_message_lines(lines);
+        self.history_output = Some(output);
     }
     pub(super) fn finish_history_times(
         &mut self,
