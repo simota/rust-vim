@@ -2,7 +2,7 @@
 
 ## 現在
 
-基点032c5ebのmodified/modをRoot受入完了。最終gates4は標準10command全0・2489Rust/failed0/ignored0、runtime4の新392状態/実PTY7対と既存の全15群が成功し、pipeline1はterminal0・OS消滅。source1281/runtime40/helper2の監査差異0、保存後の1281/1323file再読込差異0、Git config/hooks14不変。今回の差分をcommitする。次のmodifiableはcoding-explore/planと固定Nativeの採取のみ進めた（native2の201状態、実PTY6+5+2+単独1、全終了0/元file保持/端末復元/参照物不変）。Coreを一律拒否せず履歴移動を許すこと、Insert中の切替後もmodeを保って入力を拒否する規則を確認。次計画は/tmp/rust-vim-modifiable-032c5eb-audit/plan-v1.mdで製品は未実装。032c5eb/旧0c900bd固定全CIは同じ監督で継続。modifiable、M3親/M4-M5/残62/最新全CI・性能は未達、goal active/PARTIAL。
+実行code04627b6でmodified/modをcommit・Root受入済み（標準10/2489Rust、Native392/実PTY7と既存全15群、source1281/runtime40/helper2の監査・保存・再読込成功、Git config/hooks14不変）。次のmodifiable/maは固定Native201状態、追加4群97状態、実PTY6+5+2+単独1を保存した。補助の非MVP操作と重複観測は受入件数に数えない。計画v2をdocs/modifiable-option-plan.md、事前点検を同.preflight.htmlへ記録（15view/R1–R5、rank1–3未解決0、視覚確認は未実施inspected）。これからRegistryと副作用を固定する先行テストを書く。maの製品sourceは未変更。旧032c5eb/0c900bd固定全CIは同じ監督でNative継続、最新046の全CI・M3親/M4-M5/残62/性能は未達。goal active/PARTIAL。
 
 
 
@@ -9643,3 +9643,11 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - source1281/runtime40/helper2の各群後と最終のbyte/属性差異0。gates4-preservedの1281file、runtime4-preservedの1323fileを再読込して全一致。Git config/hooks14も不変、Python AST/sh構文/diff checkが成功。final-evidence1.jsonへ数値とレビューを記録した。
 - レビューでは保存要求の世代と実本文版、本文変更時の手動印の失効、通常保存と回復完了、別名copy、global/local、新規emptyの判定、undo/save回帰、恒久script/CI登録を確認。metadata欠落を新規fileと誤認する懸念を9条件のNative/Root比較で反証し、不存在/ENOTDIR/directoryのmodified判定が一致する証拠をempty-load-review1.jsonへ保存した。未解決の製品指摘0。
 - 次のmodifiableは固定Native2の201状態と実端末の型付き状態を採取し、全helper/Native/observerを保存後再照合した。Visual p/>や未実装ExなどのNative補助観測は製品の受入件数へ加えない。Insert中のtimer切替後はiを維持し、EscなしのXもE21で本文不変・iのままとなる。read子のtimerは本文適用後に初めて走るため、読込中の設定介入ができた証拠とはしない。maの製品sourceはまだ変更していない。
+
+
+### modifiableの実測と事前点検
+
+- modifiedの製品23pathを04627b6へcommitし、Root cleanとGit config/hooks14不変、残62を確認した。次のmaを同じcommitへ混ぜていない。
+- /tmp/rust-vim-modifiable-032c5eb-auditへNative native1/2と追加native3–6、実PTY1–4を保存した。scope/default/alias、新buffer継承、ff/fencの同値や不正値のE21、global/eol/bin/modの許可、ExのE21優先、空bufferと既存LF-onlyの相違、通常undo拒否とabsolute/earlier/later/g-/g+の許可、read/filter子未起動、書込許可、VisualとInsertのmode/cursorを検証した。Native-onlyでありRootのma実装成功ではない。
+- 一般置換は拒否でもreplacement/flagsを保存し、pattern/searchは保持する。NativeのA→Bをundo後にma=falseでB→Zが拒否され、再許可後の%sがA→Zになることを確認した。特殊joinはpatternを保存し、1行/emptyではE21なし。compileの一か所へguardを置くだけではfast pathが漏れる。計画v2はその場所を区別した。
+- preflightは15viewと5規則を図示・点検し、旧計画の置換保存順序/特殊join/空という言葉/Insert記録の4点を解決した。rank1–3未解決0として実装へ進む。HTMLの両theme表示をブラウザで確認したとは主張しない。Coreや保存形式を変更せず、既存Buffer option mapとEditor検査APIを使う。
