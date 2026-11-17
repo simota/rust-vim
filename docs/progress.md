@@ -2,7 +2,7 @@
 
 ## 現在
 
-fileencoding/fileformat設定はe94b6abab11049985c75db5208d979692dde2e81へcommit済み（標準10command/2432Rust・Native最終8群3182条件/対・source1262/runtime41/helper4差異0、全保存）。続く全CIのread-screen-cache採取を修正した。readonlyでは行数/byte数が一致する完了report、非readonlyでは挿入本文を既存ready callbackで待つ。Root必須3command/2432Rustと元25Native/Main対が全成功、source1262/runtime41/helper2差異0・cache-root-verify1-preservedへ全保存済み。この観測修正をcommit後、最新commitの全CIを独立cloneで開始する。旧5afccc3全CIはexit1の失敗として全証跡を維持する。次のfencs/ffsはNative/Root56条件で全E518・本文/metadata30差、未実装。M3親/M4-M5/UB10/残62/最新全CI・性能は未達、goal active/PARTIAL。
+fenc/ffはe94b6ab、read完了採取は4f5abd5へcommit済み。4f5abd5固定全CIはRust全2432通過後、test-pty-waitが新2helperのpredicate/pump arityと終了確認の契約不一致13errorでexit1。source1296/runtime40/4helper不変・全保存、全PID消滅を確認した。Rootで同じ13errorを再現後、新2helperを既存zero-argument predicate/pump(.02)/終了競合の再確認へ合わせた。元wait test全5・必須3command/2432Rust・元Main4＋診断4が全成功し、source1262/runtime3/helper差異0・/tmp/rust-vim-pty-wait-4f5abd5/verify1-preservedへ全保存済み。この修正をcommit後、最新独立checkoutの全CIを初回開始する。次のfencs/ffsは独立source /tmp/rust-vim-file-lists-4f5abd5へ準備し、追加Native44で候補空要素/BOM/list操作/ffs scopeを採取したが製品未実装。M3親/M4-M5/UB10/残62/最新全CI・性能は未達、goal active/PARTIAL。
 
 
 
@@ -9451,3 +9451,19 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - 受入済みfenc/ff実装をe94b6abへcommitした。Gitはcanonical表のCoreへの移動をrenameとして認識したためcommit表示は27file（検証での変更pathは旧削除を含む28）。Git config/hooks14不変・Root cleanをsettings-commit1.jsonへ確認した。追加した子項目だけを完了とし、残62とM3親は維持する。
 - cache-root-transfer1はclean e94b6abの元scriptを退避し、同じ元25対へ既存ready引数だけを追加した。readonly時は正しいotherの行数/byte数の完了report、非readonly時は追加本文を待つ。元input/timeout/全phase/全後続キー/保存/termios assertを保持し、差異の正規化や比較除外は加えていない。
 - 必須fmt/clippy/workspace all-features testは全0、2432Rust/failed0/ignored0。cache-root-verify1監督2936443/session61201は元25Native/Main対が全一致、source1262/runtime41/helper2差異0、cache-root-verify1-preservedへ全source/実行物/helper/観測/logを保存した。監督OS消滅・archive status terminal0を確認した。このPython比較修正をcommitしてから新しい固定checkoutで全CIを初回開始する。旧5afccc3の全CIは成功へ読み替えず失敗のまま保持する。
+
+
+### 最新4f5abd5の全CIを独立checkoutで開始
+
+- cache-rootの25対と必須3commandを受入し、Python観測と記録だけを4f5abd5へcommitした。Git config/hooks14不変・Root cleanをcache-commit1.jsonで確認。元5afccc3全CIの監督/child/freezeが全て消滅し失敗exit1/保存完了であることを確認してから、新commitの元scripts/ci.shを初回開始した。
+- /tmp/rust-vim-ci-4f5abd5-auditへrun/freeze/launch/start-freezeの4helperを配置し、構文検査後launch.pyを実行。監督2937810とwrapper2937811はstart_new_session=Trueの別sessionでsystemd --userの子へ移り、tool終了後も同じPID/SIDで実live。CI shell2937824、freeze2937843。launcher.jsonはPIDと/proc start情報を原子的に保存した。cloneはローカルRootを自動originに持つbare＋detached worktreeで、外部URLや手動remoteは追加していない。
+- run.pyのstatusをpendingからrenameするatomic更新にし、従来のtruncate瞬間の観測障害を避ける。freezeはshell終了後に親監督が最終audit/statusを記録する区間を待ち、途中のchild消滅をCI再起動の理由にしない。Native phaseではdebug/examplesに加え存在するrelease Mainも固定する。これらは検証helperだけの変更で、CI本体や元assert/入力/期限を変えていない。
+- before.jsonは全clone sourceと固定Native、4helperを固定した。開始後のRoot Git config/hooks14も不変を確認。現在はRust buildでfreezeはwaiting、監督/CI shell/進行するcompile出力を確認した。全CI成功は未達で、Native runtime凍結の確認までは別のRust buildをしない。Rootの記録文書以外は次の作業でも必要に応じ独立sourceを使い、実行中clone/source/runtime/helperを変更しない。
+
+
+### PTY wait共通契約の修正
+
+- 4f5abd5全CIはtest-pty-waitの5testで新2helperに計13errorを出しexit1。Rust2432は成功していた。監督2937810/shell2937824/freeze2937843は全て消滅、source1296/Native runtime40/helper4の監査差異0、preserved.json terminal0とfreeze-status terminal0を確認。これは通常のtest失敗であり、成功/中断へ読み替えない。
+- Rootの同一HEAD helperで元test-pty-waitの13errorをred1.logへ再現。新pty-file-option-settingsはpump()がmockのpump(duration)と合わず終了検査も無い。新pty-shell-conversion-diagnosticsはpredicate(current)と先行pump()が既存のzero-argument predicate契約と異なっていた。元の検査・全wait探索・時間制限を変更せず、両helperをreadyなら即戻り、終了を見たらpredicateを再確認し、未達なら失敗、liveならpump(.02)という既存形に揃えた。pumpのdefault .02と実待機10秒を維持し、shell画面はpredicate closureで参照して確定後に同じrawから採取する。
+- /tmp/rust-vim-pty-wait-4f5abd5/verify1は元wait全5、fmt/clippy/workspace全features testの必須3command/2432Rust/failed0/ignored0、file option Main4とshell診断Main4の計6command全0。元の保存byte/ACK/終了/端末復元/assertを保ち、source1262/runtime3/helperのhash/属性差異0、verify1-preservedへ全保存・監督OS消滅を確認。この2helperの修正をcommitしてから全CIを新固定commitで実行する。
+- 次のfile list用source1296fileを/tmp/rust-vim-file-lists-4f5abd5へ複写し、非docs全fileはRoot HEADとbyte/属性一致を確認した。CI実行中のcloneと別sourceで、まだRustはbuildしていない。Native追加44をnative-lists2-preservedへ保存。fencsの空要素は後続候補へ進まずfenc空を選び、ucs-bomはBOMが無ければ次候補、fencsの+=/^=は重複を許すがffsは重複を増やさない。ffsは重複代入/末尾commaを許し、空の中間要素を拒否する。ffsが空のedit/enewはglobal ff、空ffsのreadは現local ffを使い、単独mac/dosのenew/read++editにも値が反映される。現setterの次にこの所有を設計する。

@@ -64,8 +64,8 @@ try:
                 process = subprocess.Popen(args + ['base'], cwd=case, env=environment,
                                            stdin=slave, stdout=slave, stderr=slave)
 
-                def pump():
-                    if select.select([master], [], [], .02)[0]:
+                def pump(duration=.02):
+                    if select.select([master], [], [], duration)[0]:
                         try:
                             chunk = os.read(master, 65536)
                         except OSError as exc:
@@ -78,25 +78,26 @@ try:
 
                 def wait(predicate):
                     deadline = time.monotonic() + 10
-                    while True:
-                        pump()
-                        current = view(raw)
-                        if predicate(current):
-                            return current
-                        assert process.poll() is None and time.monotonic() < deadline, (process.poll(), current)
+                    while not predicate():
+                        if process.poll() is not None:
+                            assert predicate(), bytes(raw[-1500:])
+                            return
+                        assert time.monotonic() < deadline, bytes(raw[-1500:])
+                        pump(.02)
 
                 try:
-                    wait(lambda current: current.split('\n')[0].startswith(text))
+                    wait(lambda: view(raw).split('\n')[0].startswith(text))
                     os.write(master, (':set stmp shell=/bin/sh\r:write ++enc=' + encoding + ' !cat > invoked\r').encode())
-                    pending = wait(lambda current: 'Press ENTER' in current and
-                                   (error in current if error else (case / 'invoked').exists()))
+                    wait(lambda: 'Press ENTER' in view(raw) and
+                         (error in view(raw) if error else (case / 'invoked').exists()))
+                    pending = view(raw)
                     row[side].update({'pending': pending, 'screen': decode(raw)})
                     if error == 'E513:':
                         assert 'WARNING: Original file may be lost or damaged' in pending, row
                     actual = (case / 'invoked').read_bytes() if (case / 'invoked').exists() else None
                     assert actual == expected, row
                     os.write(master, b'\r')
-                    wait(lambda current: 'Press ENTER' not in current and current.split('\n')[0].startswith(text))
+                    wait(lambda: 'Press ENTER' not in view(raw) and view(raw).split('\n')[0].startswith(text))
                     os.write(master, b':write! ++enc=utf-8 saved\r:q!\r')
                     deadline = time.monotonic() + 10
                     while process.poll() is None:

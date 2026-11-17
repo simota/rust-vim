@@ -49,8 +49,8 @@ try:
                 environment = {**os.environ, 'LC_ALL': 'C.UTF-8', 'LANGUAGE': 'C', 'TERM': 'xterm-256color'}
                 process = subprocess.Popen(args + ['base'], cwd=case, env=environment, stdin=slave, stdout=slave, stderr=slave)
 
-                def pump():
-                    if select.select([master], [], [], .02)[0]:
+                def pump(duration=.02):
+                    if select.select([master], [], [], duration)[0]:
                         try:
                             raw.extend(os.read(master, 65536))
                         except OSError as error:
@@ -60,8 +60,11 @@ try:
                 def wait(predicate):
                     deadline = time.monotonic() + 10
                     while not predicate():
-                        assert time.monotonic() < deadline, (side, index, bytes(raw))
-                        pump()
+                        if process.poll() is not None:
+                            assert predicate(), bytes(raw[-1500:])
+                            return
+                        assert time.monotonic() < deadline, bytes(raw[-1500:])
+                        pump(.02)
 
                 try:
                     wait(lambda: b'base' in re.sub(rb'\x1b\[[0-?]*[ -/]*[@-~]', b'', raw))
