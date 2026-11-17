@@ -2,7 +2,7 @@
 
 ## 現在
 
-実行code04627b6でmodified/modをcommit・Root受入済み（標準10/2489Rust、Native392/実PTY7と既存全15群、source1281/runtime40/helper2の監査・保存・再読込成功、Git config/hooks14不変）。次のmodifiable/maは固定Native201状態、追加4群97状態、実PTY6+5+2+単独1を保存した。補助の非MVP操作と重複観測は受入件数に数えない。計画v2をdocs/modifiable-option-plan.md、事前点検を同.preflight.htmlへ記録（15view/R1–R5、rank1–3未解決0、視覚確認は未実施inspected）。これからRegistryと副作用を固定する先行テストを書く。maの製品sourceは未変更。旧032c5eb/0c900bd固定全CIは同じ監督でNative継続、最新046の全CI・M3親/M4-M5/残62/性能は未達。goal active/PARTIAL。
+modified/modは04627b6で受入済み。次計画は8728e4c。maは作業treeでRegistry/共通検査、Normal/Insert/undo・put/operator/case/join、ff/fenc、read/filterの入口を部分実装。新Engine8testが成功し、追加8を含むEngine/Ex全1586test/failed0/ignored0も成功。Exの早期診断/bar停止、Visual lowercase、一般置換/特殊join、公開行API、恒久Native/実PTYと全workspace gatesは未実装/未受入でma全体はcommitしない。旧0c900bd固定全CIは723712単位比較でexit1・source/runtime監査差異0・全保存済み。49万KBの元結果を保全し全件をstream解析した結果、差592130は全てencodingのDebugラベルで他field差0。基点8728e4cの隔離worktreeでcodec-driverのラベルだけを修正し、gates1監督3755465/session57704と後続finish1監督3773497/session99813が検証中。Rust buildはこの隔離版だけにし、Rootで新しいRust buildはgates終了/Native開始まで待つ。旧032c5eb固定CIは3470835でNative継続。M3親/M4-M5/残62/最新全CI・性能は未達、goal active/PARTIAL。
 
 
 
@@ -9651,3 +9651,23 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - /tmp/rust-vim-modifiable-032c5eb-auditへNative native1/2と追加native3–6、実PTY1–4を保存した。scope/default/alias、新buffer継承、ff/fencの同値や不正値のE21、global/eol/bin/modの許可、ExのE21優先、空bufferと既存LF-onlyの相違、通常undo拒否とabsolute/earlier/later/g-/g+の許可、read/filter子未起動、書込許可、VisualとInsertのmode/cursorを検証した。Native-onlyでありRootのma実装成功ではない。
 - 一般置換は拒否でもreplacement/flagsを保存し、pattern/searchは保持する。NativeのA→Bをundo後にma=falseでB→Zが拒否され、再許可後の%sがA→Zになることを確認した。特殊joinはpatternを保存し、1行/emptyではE21なし。compileの一か所へguardを置くだけではfast pathが漏れる。計画v2はその場所を区別した。
 - preflightは15viewと5規則を図示・点検し、旧計画の置換保存順序/特殊join/空という言葉/Insert記録の4点を解決した。rank1–3未解決0として実装へ進む。HTMLの両theme表示をブラウザで確認したとは主張しない。Coreや保存形式を変更せず、既存Buffer option mapとEditor検査APIを使う。
+
+
+### maのCoreを変えない先行実装
+
+- 新Engine8testは最初にma未宣言で全8失敗。Registry追加後はscopeとmotion/yankの2成功・6失敗となった。共通ensure_modifiableとlocal ff/fenc guardで3成功・5失敗を確認した。共通のUI診断はmodeや本文を変えず、generated入力を打ち切る。Normal進入/通常undo/put、実際に変更するdelete/case/join/replace、operatorとInsert後の入力、read/filterへ接続した。Coreの型や保存形式は変えていない。
+- 最初のguard検証はcase文字列の借用中にUI診断を出すE0502を検出したため、既存の範囲解決を済ませて借用が終わった位置へ検査を移した。続く7成功/1失敗は、単体テストがContinueInputを捨ててredoの再生前に判定していた問題。before/afterの状態とredo effects=[ContinueInput]をdebug1/2へ保存し、同じ入力/assertionを保って既存run loopと同じ継続配信へ修正した。engine-green3は8成功・0失敗・0ignore。既存Engine/Exをまとめたengine-ex-regression1は1586成功・0失敗・0ignore。
+- Native7の22状態で、検索番地のE486はE21より先、数値範囲境界/逆順・deleteのbang/不正registerはE21より後、filter範囲境界はE21より先、絶対番号のundoはprefixの0undo/1undoでも許可されることを採取した。Exの残るguardはこの順序と元ByteTextを守る形で追加点検してから接続する。maの全経路やRoot Native一致はまだ主張しない。
+
+### 旧全CIの文字コード名の観測形式
+
+- 0c900bdの同じ監督3284919/child3284932はexit1・OS消滅、freezeはexit0/40runtime差異0、source1302差異0、preserved完了。元723712結果494367838byteを専用pathへcopyし、コピー元/先/再読込SHA一致を確認した。別のCIが同じ/tmp出力を上書きしてもこの失敗は保持する。
+- streaming解析は全723712観測を読み、元比較で592130件のencodingラベルだけが異なることを確認した。Named("codec")に対しRoot観測がNamed(ByteText { utf8: "codec", raw: {} })になっていた。本文/元byte/形式/eol/BOMには差がない。解析上の表記対応付けをCI成功へ読み替えず、元strict比較と全入力をそのまま再実行する。
+- /tmp/rust-vim-codec-label-8728e4cへローカルworktreeを作り、codec-driverだけでNamedの観測ラベルを元の安定形式へ戻した。Rootのma差分と混ぜず、Git config/hooks14不変、remote追加なし。標準gates1後にfinish1が固定Nativeの元723712条件を回す。比較helperの変更は出力pathの分離のみで、元ケース/全assert/期限/Nativeは維持する。終了/保存/再読込後にだけ別commitとして扱う。
+
+
+### codec-driver観測ラベルの修正受入
+
+- 隔離8728e4c sourceでcodec-driverのNamed表示だけを安定したNamed("name")へ戻した。標準gates1は全10command成功・2489Rust/failed0/ignored0。finish1の固定Native723712条件は元の全比較を維持したまま全成功した。helperの変更が出力pathだけであることも文字列で機械照合した。
+- source1281/runtime2/helper2の前後差異0、gates1-preserved/native1-preservedへ保存。全1285入力とログ/723712結果JSON/helperを再読込し元と一致した。旧CIの592130失敗と全723712観測・診断解析は元archiveに保持し、過去の失敗を成功へ読み替えない。
+- Rootの未完了maコードを含めず、codec-driverと進捗記録だけを別commitにする。staged treeのdocs以外が隔離検証済みtreeと完全一致することを確認する。Root全workspaceやma全体を受入済みとするものではない。Git config/hooks14不変。

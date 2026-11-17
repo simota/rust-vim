@@ -121,7 +121,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         };
         let mut result = serde_json::json!({
             "text": text.buffer_text(), "bytes": text.to_bytes(),
-            "encoding": format!("{:?}", options.encoding),
+            "encoding": match &options.encoding {
+                rv_core::Encoding::Named(name) => format!("Named({:?})", name.as_str()),
+                encoding => format!("{encoding:?}"),
+            },
             "format": format!("{:?}", options.format),
             "endofline": options.endofline, "bom": options.bom,
         });
