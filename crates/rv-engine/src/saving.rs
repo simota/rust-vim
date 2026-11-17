@@ -39,6 +39,7 @@ pub(super) struct PendingSave {
     version: u64,
     state_version: u64,
     undo_sequence: usize,
+    manual_epoch: u64,
     path: PathBuf,
     options: FileOptions,
     fileencoding: std::ffi::OsString,
@@ -111,19 +112,28 @@ impl Editor {
         self.buffers.keys().any(|id| self.buffer_is_modified(id))
     }
     fn buffer_is_modified(&self, id: crate::BufferId) -> bool {
+        let unwritten_empty_file = self.buffers[id].is_empty_buffer()
+            && self
+                .files
+                .get(&id)
+                .is_some_and(|file| file.meta.is_none() && file.recovery.is_none());
         self.files
             .get(&id)
             .is_some_and(|file| file.recovery.is_some())
+            && self.buffers[id].manual_modified_epoch() == 0
             || !self.buffers[id]
                 .matches_saved_state(self.saved_versions.get(&id).copied().unwrap_or(0))
-            || self.saved_file_options.get(&id).is_some_and(|saved| {
-                let crate::OptionValue::Str(name) = &self.buffer_options[&id]["fileencoding"]
-                else {
-                    unreachable!("encoding type")
-                };
-                let options = self.file_options_for(id);
-                name != &saved.0 || options.format != saved.1 || options.endofline != saved.2
-            })
+            || (!unwritten_empty_file
+                && self.saved_file_options.get(&id).is_some_and(|saved| {
+                    let crate::OptionValue::Str(name) = &self.buffer_options[&id]["fileencoding"]
+                    else {
+                        unreachable!("encoding type")
+                    };
+                    let options = self.file_options_for(id);
+                    name != &saved.value.0
+                        || options.format != saved.value.1
+                        || options.endofline != saved.value.2
+                }))
     }
     pub(super) fn file_command(&mut self, command: &str) -> Vec<Effect> {
         let command = command.trim();
@@ -275,6 +285,7 @@ impl Editor {
             buffer: id,
             state_version: self.buffers[id].state_version(),
             undo_sequence: self.buffers[id].undo_position(),
+            manual_epoch: self.buffers[id].manual_modified_epoch(),
             version: snapshot.version(),
             path: path.clone(),
             fileencoding: self.file_option_state(id).0,
@@ -318,6 +329,7 @@ impl Editor {
             version: 0,
             state_version: 0,
             undo_sequence: 0,
+            manual_epoch: self.buffer().manual_modified_epoch(),
             path: path.clone(),
             fileencoding: self
                 .file_option_state(self.windows[self.active_window].buffer)
@@ -406,21 +418,38 @@ impl Editor {
                 }
                 if pending.associate {
                     if pending.whole {
-                        if !pending.recovery {
-                            self.buffers[pending.buffer].record_undo_save(pending.undo_sequence);
+                        if pending.recovery {
+                            self.buffers[pending.buffer].mark_saved_state_after(
+                                pending.undo_sequence,
+                                pending.state_version,
+                                pending.manual_epoch,
+                            );
+                        } else {
+                            self.buffers[pending.buffer].record_undo_save_after(
+                                pending.undo_sequence,
+                                pending.state_version,
+                                pending.manual_epoch,
+                            );
                         }
                         self.saved_versions
                             .insert(pending.buffer, pending.state_version);
-                    }
-                    if pending.whole {
-                        self.saved_file_options.insert(
-                            pending.buffer,
-                            (
-                                pending.fileencoding,
-                                pending.options.format,
-                                pending.options.endofline,
-                            ),
-                        );
+                        if self
+                            .saved_file_options
+                            .get(&pending.buffer)
+                            .is_none_or(|saved| saved.manual_epoch <= pending.manual_epoch)
+                        {
+                            self.saved_file_options.insert(
+                                pending.buffer,
+                                crate::loading::SavedFileOptions {
+                                    value: (
+                                        pending.fileencoding,
+                                        pending.options.format,
+                                        pending.options.endofline,
+                                    ),
+                                    manual_epoch: 0,
+                                },
+                            );
+                        }
                     }
                     let current_options = self.file_options_for(pending.buffer);
                     let mut committed_options = pending.options;

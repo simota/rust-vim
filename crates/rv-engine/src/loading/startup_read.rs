@@ -163,6 +163,7 @@ impl Editor {
         self.unloaded_file_options.remove(&target);
         self.sync_file_option_values(target);
         self.record_saved_file_options(target);
+        self.initialize_recovery_modified(target);
         read.pending.startup_read_done = Some(StartupReadDone {
             additional_lines: argument_lines - 1,
             warning,

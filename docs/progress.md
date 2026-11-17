@@ -2,7 +2,7 @@
 
 ## 現在
 
-fileformats/ffsをRootで受入（作業基点70ca9e0）。本体root-gates1は標準10command全0・2464Rust/failed0/ignored0、root-runtime1は新旧全9群8692条件が成功。source1276/runtime40/helper1の各群後・最終監査と全保存の再読込が一致し、Git config/hooks14不変。候補列演算の追加25対も同じ製品sourceで検証済み。検証済みffs子項目だけを追加し、M3親/M4-M5/残62/最新全CI・性能を維持する。次のmodifiedはNative44系列308状態と実PTY5系列34状態、RootのE518不一致2件を採取し、336e87aで仮計画を保存したが、実装はまだ0。旧0c900bd固定全CIは同じ3284919/3284932/freeze3284938で継続中で、最新HEADの全CI成功ではない。goal active/PARTIAL。
+基点032c5ebのmodified/modをRoot受入完了。最終gates4は標準10command全0・2489Rust/failed0/ignored0、runtime4の新392状態/実PTY7対と既存の全15群が成功し、pipeline1はterminal0・OS消滅。source1281/runtime40/helper2の監査差異0、保存後の1281/1323file再読込差異0、Git config/hooks14不変。今回の差分をcommitする。次のmodifiableはcoding-explore/planと固定Nativeの採取のみ進めた（native2の201状態、実PTY6+5+2+単独1、全終了0/元file保持/端末復元/参照物不変）。Coreを一律拒否せず履歴移動を許すこと、Insert中の切替後もmodeを保って入力を拒否する規則を確認。次計画は/tmp/rust-vim-modifiable-032c5eb-audit/plan-v1.mdで製品は未実装。032c5eb/旧0c900bd固定全CIは同じ監督で継続。modifiable、M3親/M4-M5/残62/最新全CI・性能は未達、goal active/PARTIAL。
 
 
 
@@ -9598,3 +9598,48 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - 本体root-gates1は標準10command全0・2464Rust/failed0/ignored0、source1276差異0、全source/log/statusをroot-gates1-preservedへ保存した。続くroot-runtime1はMain8/恒久5642/eol108/元fencMain5/fenc1550/fileformat84/EOF6/read-edit1280/Main9の全9群exit0、計8692条件/対。source1276/runtime40/helper1の各群後・最終監査差異0、root-runtime1-preservedへ全source/実行物/helper/結果を保存し、監督3425224/比較3447308の終了と保存後の全再読込一致を確認した。Git config/hooks14不変。Root-final-evidence1にも数値と再監査を記録した。
 - 製品は既存9pathと新7path。Registry/list操作、発行時の所有policyとenew、file/tempfile共通の判定、binary metadata、BOM probeと変換再試行の初期範囲を接続し、新13Rust testと永久5642/Main8をCIへ登録した。Rootには70ca9e0のendoflineと0c900bdの観測修正も保持する。初期の観測失敗、未実装eolによるMain8の失敗、元Root default boundaryの差はそれぞれ元証跡に保持し、成功へ読み替えない。
 - 次のmodifiedに関するNative端末採取は、JSONの存在だけでは公開完了前に読み取る競合を一度検出した。native-pty2の失敗を全保存し、Native writefile完了後にrenameで公開するnative-pty3では5系列34状態、終了0/元file保持/端末復元が成功した。独立した入力では編集2が別undo headerとなることと、nomodified後のundo/redoのflagを確認した。仮計画だけを336e87aへ別commitとし、modified/maの製品実装やM3親の完了扱いはしない。
+
+
+### 032c5eb固定全CIと次計画の事前点検
+
+- 032c5ebをRoot cleanで固定した独立checkoutへcloneし、元scripts/ci.shを監督3470835/child3470856/freeze3470861で開始した。RootのGit config/hooks14は開始前後で不変。旧0c900bdの同じ全CIを停止・再起動していない。新032c5ebのRust buildが終わるまで他のRust buildは開始しない。
+- modifiedの計画はcoding-preflightで既存Core/Engineと照合し、docs/modified-option-plan.preflight.htmlへ12 view/非該当6/規則4/全境界8を描いた。描画と点検は完了だが、未確定rank4が2件あり、実装の受入ではない。Q1は保存Aの応答が後の手動解除Bに対してforce/unreportedとmetadata基準をどう更新するか。Q2は回復情報を保持したままnomodifiedの照会値とquitをどう扱うか。既存record_undo_saveとrecovery ORの経路を読んだが、新APIの実行証拠はないためQuestionとした。両テーマのCSSを持つローカル単一HTMLで、視覚確認は未実施(inspected)。ユーザーへ質問せず既存安全条件と最小回帰で計画を確定してから実装する。
+
+
+### modifiedのCore先行回帰と部分実装
+
+- 新032c5eb全CIのRust phase終了とruntime40固定を確認してから、次の作業のRust buildを一つだけ開始した。Native実端末で確認した本文/版/undo/save番号不変、元と手動解除したheaderの両方の未変更状態、手動force flagのundo/redo復元、開いたundo groupを分割しない挙動をCore4testへ固定。最初はset_modified未実装のE0599で先に失敗した。
+- Coreの現在nodeにforce_modifiedを設定し、false時には既存unreported_stateへ呼出側の保存state versionを設定する9行のAPIを追加した。本文・履歴・保存回数を変えず、新しい永続形式や履歴状態の重複mapは作らない。単体4件と既存Core全体が成功した。core-green1-status.jsonへ実測件数とsource hashを保存。まだEngine/Exは未接続なのでset mod/nomodifiedのE518を解消したとは主張しない。
+- Q1/Q2はEngine側の契約として未確定のまま残し、このCore部分だけでmodified機能全体の受入・チェック完了・commitはしない。次は保存応答と明示flag変更の順序、回復情報を保持したままの照会/quitの規則を既存設計と最小回帰で確定し、動的getterとscopeを接続する。
+
+
+### modifiedのNative不一致の修正と再検証
+
+- 前回の見積もり回答は製品の進捗ではない。今回は実OSで固定全CI監督3470835/3284919と各child/freezeの生存、Rust build不在を確認し、同じCIを継続した。
+- runtime1の320条件中30差は失敗・不変監査とともにruntime1-preservedへ保存済み。all&/all&vi/all&vimは既存OPTION_DEFSの個別resetへ同scopeで展開する。新規の名前付き未作成fileは論理的に空の間だけ形式差をmodified判定から除外し、本文追加後のnomodifiedを経た形式変更ではmodifiedになるNative観測を保持する。
+- missing-reset-red1の先行失敗後、修正後のmissing-reset-green1はEngine11/Ex2全13test成功、failed0/ignored0。既存Core10testを含む全体とNative再比較は別途確認し、狭い成功を機能全体の受入へ読み替えない。
+
+
+### all resetの追加境界（修正待ち）
+
+- gates3は標準10command全0・2487Rust/failed0/ignored0・source1280差異0。runtime2は修正後320状態と候補実PTY7対が成功し、source1280/runtime40/helper2差異0。双方の全保存fileを再読込し1280/1322file差異0を確認した。恒久pty-modified-option.pyへ移しCIへ登録し、runtime3で恒久script7対・320状態・eol108・fileformats5642・fenc1550が成功、既存read/edit等を同じ実行物で継続中。
+- all resetの追加境界36条件を別採取し2差を保存した。設定変更の後にnomodifiedしない別36条件では6差。Native v8.2.3995のoption.c:1204/set_options_defaultとset_bool_optionを読み、bulk resetは通常のnomodified setterによるsave_file_ffを呼ばないと確認した。Rootの個別reset展開はそのsetterでリセット前のff/fenc/eolを新基準へ記録していた。
+- 最初のeol2差にはNative all&がnofixeolも解除する観測条件の差を含む。設計の末尾改行保持を維持するため、all&後もNative nofixeolとする追加72条件を別probe3に固定し、6差（未変更基準の誤更新）を再現した。元36+36の失敗は変更せず保存。all-reset-diagnosis1.jsonへ原因・URL・予測を記録した。runtime3終了と保存後にbulkのmodified flag解除と通常nomodifiedのmetadata checkpointを分け、回帰を先行失敗へする。
+
+- 追加probe1〜3のVIM解決先はOS標準/usr/bin/vim.basicだったことを発見した。元結果を補助観測として保持し、同じ入力をprobe4〜6として固定d9409827のVim 8.2.3995で再採取した。36/36/72条件の差は同じ2/6/6件、各integrity error0。固定結果と参照binaryのSHAはfixed-all-reset-probes1.json、訂正済み診断はall-reset-diagnosis2.json。正式な回帰の根拠には固定probe4〜6を使う。
+
+
+### all resetの最小修正と最終再検証
+
+- runtime3の全15群はexit0で終了し、source1281/runtime40/helper1の差異0、runtime3-preservedの全1322file再読込差異0を確認した。undo809・undo実PTY7、保存変換18+設計保護12、範囲保存27も元条件のまま成功した。
+- 恒久modified比較に72条件を加え392とした。all&後にNative nofixeolを戻して設計のEOF保持を適用する。修正前の392比較は6差を検出し、元320観測がruntime3結果と完全一致することを機械確認した。script/test/全失敗をbulk-reset-red392-preservedへ保存。Rustのbulk_defaults_preserve_the_previous_file_option_baselineも同じff=dosの誤判定で先に失敗した。
+- Engine::reset_modified_option_with_targetは指定scopeのflag値だけを解除し、通常nomodifiedの形式checkpointと分けた。Exのall resetはこの操作を呼び、既存定義の残りの個別resetへ展開する。先行Ex回帰が成功した。続く回復状態の追加テストは、saved_file_options.manual_epochだけを見た旧ORがbulk解除を妨げる失敗を検出した。Core.manual_modified_epochで明示設定を識別するよう直し、同名writeのrecover guardを保持してquitを許すことを検証した。Engine12/Ex3全15testが成功、failed0/ignored0。
+- 最終pipeline1はgates4標準10後にruntime4の15群を逐次実行する。予測Rust総数2489、Native392・実PTY7と元15群が成功すること。結果とsource/runtime/helperの保存が揃うまでmodified全体を受入せず、Root sourceを変えない。固定両CIも同じ実OS監督を確認し、旧結果をRootの受入へ流用しない。
+
+
+### modifiedの最終受入
+
+- 最終pipeline1のgates4/runtime4は共にterminal0で終了し、session88333の正常終了とOS監督/子の消滅を確認した。標準10command/2489Rust、15群（恒久modified392/PTY7、eol108/ffs5642/fenc1550/read-edit1280/ff84/EOF6、形式PTY8/文字コード候補PTY5/codecPTY9、undo809/PTY7、保存変換18+設計保護12、範囲保存27）が全成功。保存変換の設計保護12をNative一致へ読み替えない。
+- source1281/runtime40/helper2の各群後と最終のbyte/属性差異0。gates4-preservedの1281file、runtime4-preservedの1323fileを再読込して全一致。Git config/hooks14も不変、Python AST/sh構文/diff checkが成功。final-evidence1.jsonへ数値とレビューを記録した。
+- レビューでは保存要求の世代と実本文版、本文変更時の手動印の失効、通常保存と回復完了、別名copy、global/local、新規emptyの判定、undo/save回帰、恒久script/CI登録を確認。metadata欠落を新規fileと誤認する懸念を9条件のNative/Root比較で反証し、不存在/ENOTDIR/directoryのmodified判定が一致する証拠をempty-load-review1.jsonへ保存した。未解決の製品指摘0。
+- 次のmodifiableは固定Native2の201状態と実端末の型付き状態を採取し、全helper/Native/observerを保存後再照合した。Visual p/>や未実装ExなどのNative補助観測は製品の受入件数へ加えない。Insert中のtimer切替後はiを維持し、EscなしのXもE21で本文不変・iのままとなる。read子のtimerは本文適用後に初めて走るため、読込中の設定介入ができた証拠とはしない。maの製品sourceはまだ変更していない。

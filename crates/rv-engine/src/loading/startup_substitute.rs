@@ -203,6 +203,7 @@ impl Editor {
         self.unloaded_file_options.remove(&pending.buffer);
         self.sync_file_option_values(pending.buffer);
         self.record_saved_file_options(pending.buffer);
+        self.initialize_recovery_modified(pending.buffer);
         self.message = warning;
         if task.confirmation.is_some() {
             self.startup_confirmation_read_report = Some(if is_new_file {

@@ -16,6 +16,10 @@ pub enum StartupConfirmationReadReport {
     New(ByteText),
 }
 
+pub(super) struct SavedFileOptions {
+    pub(super) value: (std::ffi::OsString, rv_core::FileFormat, bool),
+    pub(super) manual_epoch: u64,
+}
 pub struct BufferFile {
     pub recovery: Option<rv_core::RecoveryInfo>,
     pub path: PathBuf,
@@ -261,6 +265,7 @@ impl Editor {
         self.unloaded_file_options.remove(&target);
         self.sync_file_option_values(target);
         self.record_saved_file_options(target);
+        self.initialize_recovery_modified(target);
         self.set_cursor(insert.cursor);
         if insert.open_line {
             self.insert_start = self
@@ -429,8 +434,35 @@ impl Editor {
         }
     }
     pub(super) fn record_saved_file_options(&mut self, buffer: BufferId) {
-        self.saved_file_options
-            .insert(buffer, self.file_option_state(buffer));
+        self.saved_file_options.insert(
+            buffer,
+            SavedFileOptions {
+                value: self.file_option_state(buffer),
+                manual_epoch: 0,
+            },
+        );
+    }
+    pub(super) fn set_buffer_modified(&mut self, buffer: BufferId, modified: bool) {
+        let saved = self.saved_versions.get(&buffer).copied().unwrap_or(0);
+        self.buffers[buffer].set_modified(modified, saved);
+        if !modified {
+            self.saved_file_options.insert(
+                buffer,
+                SavedFileOptions {
+                    value: self.file_option_state(buffer),
+                    manual_epoch: self.buffers[buffer].manual_modified_epoch(),
+                },
+            );
+        }
+    }
+    pub(super) fn initialize_recovery_modified(&mut self, buffer: BufferId) {
+        if self
+            .files
+            .get(&buffer)
+            .is_some_and(|file| file.recovery.is_some())
+        {
+            self.buffers[buffer].mark_history_modified();
+        }
     }
     pub(super) fn sync_file_option_values(&mut self, buffer: BufferId) {
         use std::os::unix::ffi::OsStringExt;
@@ -1306,6 +1338,7 @@ impl Editor {
                 self.unloaded_file_options.remove(&target);
                 self.sync_file_option_values(target);
                 self.record_saved_file_options(target);
+                self.initialize_recovery_modified(target);
                 let cursor = if pending.edit {
                     let row = cursor.line.min(self.buffers[target].line_count() - 1);
                     crate::motion::destination(

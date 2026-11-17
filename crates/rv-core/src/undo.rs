@@ -71,6 +71,7 @@ struct Node {
     state_version: u64,
     unreported_state: Option<u64>,
     force_modified: bool,
+    manual_modified: Option<(u64, u64)>,
     save_number: usize,
     timestamp: isize,
     empty_before: bool,
@@ -88,6 +89,7 @@ pub(super) struct UndoTree {
     clock: isize,
     time_current: isize,
     sequence_current: Option<usize>,
+    manual_epoch: u64,
 }
 impl Default for UndoTree {
     fn default() -> Self {
@@ -102,6 +104,7 @@ impl Default for UndoTree {
             clock: 0,
             time_current: 0,
             sequence_current: None,
+            manual_epoch: 0,
         }
     }
 }
@@ -193,6 +196,9 @@ impl UndoTree {
             self.nodes.push(Node {
                 parent: self.current,
                 force_modified: self.nodes[self.current].force_modified,
+                manual_modified: (notice.version_before == notice.version_after)
+                    .then_some(self.nodes[self.current].manual_modified)
+                    .flatten(),
                 unreported_state: (notice.version_before == notice.version_after)
                     .then_some(self.nodes[self.current].unreported_state)
                     .flatten(),
@@ -250,6 +256,7 @@ impl UndoTree {
         node.state_version = notice.version_after;
         if notice.version_before != notice.version_after {
             node.unreported_state = None;
+            node.manual_modified = None;
         }
         node.empty_after = empty.1;
     }
@@ -264,6 +271,32 @@ impl Buffer {
         let notice = self.apply(tx);
         self.undo.nodes[self.undo.current].unreported_state = Some(state_version);
         notice
+    }
+    /// 本文・履歴番号・保存回数を進めず、現在の履歴状態の変更済みflagを設定する。
+    /// `saved`は呼出側が保持する保存時のstate version。
+    pub fn set_modified(&mut self, modified: bool, saved: u64) {
+        self.undo.manual_epoch = self
+            .undo
+            .manual_epoch
+            .checked_add(1)
+            .expect("manual modified epoch overflow");
+        let node = &mut self.undo.nodes[self.undo.current];
+        node.manual_modified = Some((self.undo.manual_epoch, node.state_version));
+        node.force_modified = modified;
+        if !modified {
+            node.unreported_state = Some(saved);
+        }
+    }
+    /// 回復した本文を含む既存履歴を、保存回数を変えず変更済みとして初期化する。
+    pub fn mark_history_modified(&mut self) {
+        for node in &mut self.undo.nodes {
+            node.force_modified = true;
+            node.unreported_state = None;
+            node.manual_modified = None;
+        }
+    }
+    pub fn manual_modified_epoch(&self) -> u64 {
+        self.undo.manual_epoch
     }
     pub fn matches_saved_state(&self, saved: u64) -> bool {
         let node = &self.undo.nodes[self.undo.current];
@@ -493,10 +526,38 @@ impl Buffer {
         let Some(saved) = self.undo_index(sequence) else {
             return false;
         };
+        self.record_undo_save_after(
+            sequence,
+            self.undo.nodes[saved].state_version,
+            self.undo.manual_epoch,
+        )
+    }
+    /// 要求時より後の手動flagを保持し、保存回数を進めずに保存状態を確定する。
+    pub fn mark_saved_state_after(&mut self, sequence: usize, state: u64, epoch: u64) -> bool {
+        let Some(saved) = self.undo_index(sequence) else {
+            return false;
+        };
         for (index, node) in self.undo.nodes.iter_mut().enumerate() {
-            node.unreported_state = None;
-            node.force_modified = index != saved;
+            if node.manual_modified.is_some_and(|(generation, version)| {
+                generation > epoch && version == node.state_version
+            }) {
+                if !node.force_modified {
+                    node.unreported_state = Some(state);
+                }
+            } else {
+                node.unreported_state = None;
+                node.force_modified = index != saved;
+                node.manual_modified = None;
+            }
         }
+        true
+    }
+    /// 要求時の本文版と手動flag世代で、保存履歴を確定する。
+    pub fn record_undo_save_after(&mut self, sequence: usize, state: u64, epoch: u64) -> bool {
+        if !self.mark_saved_state_after(sequence, state, epoch) {
+            return false;
+        }
+        let saved = self.undo_index(sequence).expect("validated undo sequence");
         self.undo.save_last = self.undo.save_last.saturating_add(1);
         if saved != 0 {
             self.undo.nodes[saved].save_number = self.undo.save_last;

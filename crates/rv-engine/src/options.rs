@@ -55,6 +55,15 @@ pub static OPTION_DEFS: LazyLock<Vec<OptionDef>> = LazyLock::new(|| {
             default: OptionValue::Str("utf-8,cp932,euc-jp,latin1".into()),
         },
         OptionDef {
+            name: "modified",
+            short: Some("mod"),
+            scope: OptionScope::Buffer,
+            expands_environment: false,
+            minimum: None,
+            below_minimum: BelowMinimum::Clamp,
+            default: OptionValue::Bool(false),
+        },
+        OptionDef {
             name: "endofline",
             short: Some("eol"),
             scope: OptionScope::Buffer,
@@ -417,6 +426,23 @@ impl Options {
     }
 }
 impl super::Editor {
+    /// all&は変更済みflagを戻すが、個別nomodifiedと違って形式の保存基準を更新しない。
+    pub fn reset_modified_option_with_target(&mut self, target: OptionTarget) {
+        if target != OptionTarget::Local {
+            self.options
+                .values
+                .insert("modified", OptionValue::Bool(false));
+        }
+        if target != OptionTarget::Global {
+            let buffer = self.windows[self.active_window].buffer;
+            self.buffer_options
+                .get_mut(&buffer)
+                .expect("buffer options")
+                .insert("modified", OptionValue::Bool(false));
+            let saved = self.saved_versions.get(&buffer).copied().unwrap_or(0);
+            self.buffers[buffer].set_modified(false, saved);
+        }
+    }
     pub(super) fn report_threshold(&self) -> usize {
         match self.option("report") {
             Some(OptionValue::Int(value)) => usize::try_from(*value).unwrap_or(usize::MAX),
@@ -469,6 +495,10 @@ impl super::Editor {
     }
     pub fn option(&self, name: &str) -> Option<&OptionValue> {
         let def = option_definition(name)?;
+        if def.name == "modified" {
+            static VALUES: [OptionValue; 2] = [OptionValue::Bool(false), OptionValue::Bool(true)];
+            return Some(&VALUES[usize::from(self.is_modified())]);
+        }
         let window = &self.windows[self.active_window];
         match def.scope {
             OptionScope::Global => self.options.values.get(def.name),
@@ -503,6 +533,14 @@ impl super::Editor {
         if std::mem::discriminant(&def.default) != std::mem::discriminant(&value) {
             return Err(format!("オプションの型が違います: {name}"));
         }
+        let manual_modified = if def.name == "modified" && target != OptionTarget::Global {
+            let OptionValue::Bool(value) = &value else {
+                unreachable!("modified type")
+            };
+            Some(*value)
+        } else {
+            None
+        };
         if def.name == "fileencoding" {
             use std::os::unix::ffi::{OsStrExt, OsStringExt};
             let OptionValue::Str(name) = &value else {
@@ -627,6 +665,9 @@ impl super::Editor {
                 _ => unreachable!("file option type"),
             }
             self.set_file_options_for(buffer, options);
+        }
+        if let Some(value) = manual_modified {
+            self.set_buffer_modified(self.windows[self.active_window].buffer, value);
         }
         if def.name == "number" && target != OptionTarget::Global {
             self.windows[self.active_window].top_screen_row = 0;

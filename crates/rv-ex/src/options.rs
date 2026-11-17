@@ -266,6 +266,27 @@ fn execute_set_words(
             arguments,
             &arguments.as_str()[end..end + separators],
         ));
+        if matches!(word, "all&" | "all&vi" | "all&vim") {
+            let suffix = &word[3..];
+            editor.reset_modified_option_with_target(target);
+            let resets = rv_engine::OPTION_DEFS
+                .iter()
+                .filter(|def| def.name != "modified")
+                .map(|def| format!("{}{suffix}", def.name))
+                .collect::<Vec<_>>()
+                .join(" ");
+            if let Some(effects) = execute_set_words(
+                editor,
+                &ByteText::from(resets),
+                &ByteText::from(""),
+                messages,
+                command_name,
+                error_argument,
+            )? {
+                return Ok(Some(effects));
+            }
+            continue;
+        }
         if terminal_codes::execute(editor, &crate::text_part(arguments, raw), messages)? {
             continue;
         }

@@ -2439,3 +2439,14 @@ fileformats/ffsはglobal Str/default unix,dosとして宣言し、fileencodings�
 初期範囲は元入力上のbyte数でUTF8 65536、Latin1 32768、CP932/EUC-JP 8192、builtin UTF16/UCS2 43690、UCS4 43688となる。ucs-bomを試した最初の読込は8192であり、BOMなしや利用不能codecのスキップでは後続候補へ引き継ぐが、実変換失敗の再試行では解除する。既存候補選択の成功条件やbad policyは変えず、内部の選択結果にこの読込状態を持たせる。本文の保存形式やlogical-emptyの扱いは既存処理へ渡す。
 
 恒久比較は元4950＋追加686＋reset6の5642条件で、実際のNativeと毎回比較する。隔離版の標準10/2464Rustと全9群の成功・証跡保存後にRootへ反映し、本体側でも標準10/2464Rustと全9群8692条件が成功した。source1276/runtime40/helperの全監査と保存・再読込を確認して子項目を受入する。set/map/file MVPとM3全体の完了とはしない。
+
+
+## modified設定と保存応答の順序
+
+modified/modはBuffer Boolとして宣言し、local照会だけは本文・metadata・回復状態を合成した現在値を返す。global値は別に保持し、enewへtrueを継承しない。手動指定はCoreの既存undo nodeのforce_modified/unreported_stateを使い、本文版・undo sequence・保存回数を進めない。nomodified後の現在と元の保存状態は共に未変更となり、undo/redoで各nodeのflagを復元する。本文を実際に変えたnodeでは手動指定を失効させる。Engineに別の変更済み履歴を作らない。
+
+Coreは手動指定ごとに単調な世代と対象のstate versionを記録する。保存要求はundo sequence、実際に保存するstate versionと世代を取得する。応答は要求より後の同じ本文状態への明示指定を保ち、解除nodeの未報告状態を実際の保存版へ対応付け直す。通常保存だけが保存回数を増やし、回復完了はflag確定を共有して回数を増やさない。保存済みのfenc/ff/eolにも最後の明示解除の世代を付け、要求後の解除基準を古い応答で上書きしない。同じ開いたundo groupが伸びても、保存版を応答時の現在nodeから推測しない。
+
+回復した本文を含む既存履歴は変更済みとして初期化する。回復情報由来のORはCoreの手動世代0だけに適用し、明示指定後は各nodeのflagを使う。解除は回復descriptor・backup・変換警告・同名通常保存のguardを消さず、変更がなければquitを許す。一括all resetは通常のnomodified setterと分け、flagを解除しても形式の保存基準を更新しない。Nativeの一括既定化は個別setter/save_file_ffを経由しないためである（[Vim 8.2.3995 option.c](https://raw.githubusercontent.com/vim/vim/v8.2.3995/src/option.c)、[change.c](https://raw.githubusercontent.com/vim/vim/v8.2.3995/src/change.c)）。末尾改行を保持する設計に合わせ、比較ではall&後もNative nofixeolを維持する。元320観測が変わらないことを機械確認した。
+
+基点032c5ebの作業treeでCore10/Engine12/Ex3の新25testを含む2489Rust・標準10commandが成功した。新392状態/実PTY7対と既存の改行・codec・read/edit・undo・保存の全15群が成功し、source1281/runtime40/helper2の前後監査、保存、再読込を確認した。先行30差、追加bulk6差、回復bulk解除の先行失敗と、OS標準Vimを参照した補助観測は元証跡に区別して保持する。証跡は/tmp/rust-vim-modified-032c5eb-auditと/tmp/rust-vim-modified-70ca9e0-audit。modifiable/ma、未実装option、set/map/file MVP/M3親とM4–M5・最終CI/性能は引き続き残件とする。
