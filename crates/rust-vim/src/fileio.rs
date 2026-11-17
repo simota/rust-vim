@@ -53,6 +53,7 @@ pub use shell::{
 };
 mod candidates;
 mod forced;
+mod formats;
 mod recovery;
 mod saving;
 pub use recovery::{RecoveryStage, recover_file, recover_file_with_hook};
@@ -84,6 +85,8 @@ pub fn decode(bytes: &[u8]) -> Decoded {
     decode_configured(bytes, rv_engine::FileIoOptions::default())
 }
 pub fn decode_configured(bytes: &[u8], mut overrides: rv_engine::FileIoOptions) -> Decoded {
+    let mut bom_probe_read =
+        matches!(&overrides.encoding, Some(Encoding::Named(name)) if name.as_ref() == "ucs-bom");
     if matches!(&overrides.encoding, Some(Encoding::Named(name)) if name.as_ref() == "ucs-bom") {
         let detected = (!overrides.is_binary())
             .then(|| unicode::encoding_from_bom(bytes))
@@ -131,11 +134,15 @@ pub fn decode_configured(bytes: &[u8], mut overrides: rv_engine::FileIoOptions) 
         format_prefix_len = Some(decoded.format_prefix_len);
         (decoded.text, encoding, decoded.replaced)
     } else if let Some(encodings) = &overrides.encodings {
-        let (decoded, encoding, detected_bom) =
-            candidates::decode(bytes, encodings, overrides.keep_bom, bad);
-        bom = detected_bom;
-        format_prefix_len = Some(decoded.format_prefix_len);
-        (decoded.text, encoding, decoded.replaced)
+        let selected = candidates::decode(bytes, encodings, overrides.keep_bom, bad);
+        bom = selected.bom;
+        bom_probe_read = selected.bom_probe_read;
+        format_prefix_len = Some(selected.decoded.format_prefix_len);
+        (
+            selected.decoded.text,
+            selected.encoding,
+            selected.decoded.replaced,
+        )
     } else {
         let input = if bom { &bytes[3..] } else { bytes };
         let utf8 = decode_utf8(input, bom, bad);
@@ -166,28 +173,19 @@ pub fn decode_configured(bytes: &[u8], mut overrides: rv_engine::FileIoOptions) 
         (decoded, encoding, utf8_replaced)
     };
     let format_text = &decoded.as_str()[..format_prefix_len.unwrap_or(decoded.len())];
-    let format = overrides.format.unwrap_or_else(|| {
-        // Native chooses a default if its first 64KiB UTF8 read has no LF;
-        // later CRLF pairs cannot change that decision. BOM occupies read space.
-        let initial_newline = !matches!(&encoding, Encoding::Utf8 | Encoding::Internal)
-            || bytes[..bytes.len().min(0x10000)].contains(&b'\n');
-        if binary {
-            FileFormat::Unix
-        } else if initial_newline
-            && format_text.contains('\n')
-            && format_text
-                .as_bytes()
-                .iter()
-                .enumerate()
-                .filter(|(_, byte)| **byte == b'\n')
-                .all(|(i, _)| i > 0 && format_text.as_bytes()[i - 1] == b'\r')
-        {
-            FileFormat::Dos
-        } else {
-            FileFormat::Unix
-        }
-    });
-    let mut text = match format {
+    let format = formats::detect(
+        bytes,
+        format_text,
+        &encoding,
+        bom,
+        bad,
+        &overrides,
+        bom_probe_read,
+    );
+    let content_format = overrides
+        .format
+        .unwrap_or(if binary { FileFormat::Unix } else { format });
+    let mut text = match content_format {
         FileFormat::Dos | FileFormat::Empty => normalize_dos(decoded),
         FileFormat::Mac => normalize_mac(decoded),
         FileFormat::Unix => decoded,
@@ -614,7 +612,7 @@ pub fn file_read_initial_format(
             return None;
         }
     }
-    Some(options.format.unwrap_or(FileFormat::Unix))
+    Some(options.read_default_format())
 }
 fn empty_loaded_file(overrides: rv_engine::FileIoOptions) -> (rv_core::Loaded, bool) {
     (
@@ -623,7 +621,7 @@ fn empty_loaded_file(overrides: rv_engine::FileIoOptions) -> (rv_core::Loaded, b
             text: String::new().into(),
             recovery: None,
             options: FileOptions {
-                format: overrides.format.unwrap_or(FileFormat::Unix),
+                format: overrides.read_default_format(),
                 encoding: overrides
                     .encoding
                     .clone()

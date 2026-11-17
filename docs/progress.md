@@ -2,7 +2,7 @@
 
 ## 現在
 
-endofline/eolをRootで受入（作業基点0c900bd）。新Engine4/Ex1を含む15test、標準10command/2451Rust/failed0/ignored0、Native/Mainと旧回帰の全7群2964条件が成功。source1269/runtime40/helperの監査と全保存の再読込が一致し、Git config/hooks14不変。検証済みeol子項目だけを追加し、M3親/M4-M5/残62/最新全CI・性能を維持する。fileformats隔離版は統合gates3の標準10/2464Rustが全成功・source1276差異0。after-gates3が保存後にruntime4（Main8/5642/eol108/旧6群）の実行と全保存へ進む。統合全体の受入/Root反映はまだしない。旧0c900bd全CIは同じ3284919/3284932/freeze3284938で継続中。goal active/PARTIAL。
+fileformats/ffsをRootで受入（作業基点70ca9e0）。本体root-gates1は標準10command全0・2464Rust/failed0/ignored0、root-runtime1は新旧全9群8692条件が成功。source1276/runtime40/helper1の各群後・最終監査と全保存の再読込が一致し、Git config/hooks14不変。候補列演算の追加25対も同じ製品sourceで検証済み。検証済みffs子項目だけを追加し、M3親/M4-M5/残62/最新全CI・性能を維持する。次のmodifiedはNative44系列308状態と実PTY5系列34状態、RootのE518不一致2件を採取し、336e87aで仮計画を保存したが、実装はまだ0。旧0c900bd固定全CIは同じ3284919/3284932/freeze3284938で継続中で、最新HEADの全CI成功ではない。goal active/PARTIAL。
 
 
 
@@ -9571,3 +9571,30 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 
 - runtime1監督3362405はMain6/恒久Native108/元fenc1550/read-edit1280/EOF6/Main9/fencMain5の全7群exit0、計2964条件/対。source1269/runtime40/helper2の各群後・最終監査差異0、runtime1-preservedへ全source/実行物/helper/結果を保存し、preserved terminal0と終了を確認した。保存後も全入力byte/属性を再読込して一致、Git config/hooks14不変。新Engine4/Ex1とNative108は恒久回帰でCIにも接続した。Main6は固定helperごと保存した。Rootの標準10command/2451Rust/failed0/ignored0と併せてeolの子項目だけを受入し、親62項目を縮めない。
 - 統合fileformatsのgates3も標準10command全0・2464Rust/failed0/ignored0、source1276差異0で終了した。after-gates3監督3379355が元source/log/statusを全保存してからruntime4の9群を開始する。Root source/実行物とは別であり、EOLのRoot受入を統合全体の成功へ読み替えない。Rootへのffs転送はruntime4全成功・保存後とする。
+
+
+### fileformats統合版の隔離受入とRoot暫定反映
+
+- 前turnはendoflineを70ca9e0へ実装・受入・commitし、2451Rustと2964条件を通した具体的な前進があった。再開時はRoot cleanと継続中の実OSを確認した。統合版のruntime4は新Main8/恒久5642/eol108/元fencMain5/fenc1550/fileformat84/EOF6/read-edit1280/Main9の全9群exit0、計8692条件/対。source1276/runtime40/helperの各群後・最終監査差異0、全保存の再読込も一致した。追加list-ops1は重複/末尾カンマ/空を含む25対で +=/^=/-=が一致し、Native/helper/driverごと保存した。
+- Root clean/HEAD70ca9e0/既存Git config/hooks14を固定したroot-after-runtime4監督が、旧9fileのbackupを取って新7fileとともに暫定転送した。全非docs1276fileが隔離受入sourceとbyte/属性一致、未知の追加/欠落0。Root製品で元eolや観測修正を戻していないことも全hashで確認した。転送証跡root-transfer1。
+- 同じ監督がRoot標準root-gates1を実行し、terminal0後に全source/log/statusを保存してroot-runtime1の同9群を実行する。失敗は再試行で隠さずその場で保持する。Rootの標準/比較/保存が終わるまでffsの受入やcommitはしない。M3親/M4-M5/62と全goalは未達。
+
+- 最初の待機監督3415742はexit143(SIGTERM)で終了しており、送信元は不明。実OS消滅/Root clean/転送directoryなしを確認し、停止時のscript/statusと監査をstopped1へ保存した。比較は再実行せず、runtime4 terminal0/保存0を使うv2をdetachedで開始。監督3425224が全archive再読込とRoot転送を終え、子3425248でroot-gates1を実行している。転送後にのみ本docsを更新した。
+
+- v2監督3425224/標準子3425248を実OSで確認。本体root-gates1のfmt/clippyがexit0、全workspace/all-featuresのno-runコンパイルを子3427780で実行中。Root製品sourceは転送時の1276fileから変更せず、文書だけ更新した。以後は同監督が標準gate保存と本体Native9群を続けるため、root-after-runtime4-status.jsonおよびroot-gates1/root-runtime1のstatusと実PIDを再確認して継続する。
+
+- 同じroot-gates1のno-runもexit0となり、成果物同期へ進行した（child3439063）。全workspace testの実走と後続build/本体Native全体はまだ未達。
+
+
+### 本体標準検証の通過とmodified残件の読取調査
+
+- 前turnは隔離版の全9群8692条件の成功・保存を確認し、本体へ16pathを反映した具体的な前進があった。本turnは同じ監督の本体root-gates1が標準10全0・2464Rust/failed0/ignored0・source1276差異0で終了し、全保存されたことを確認。本体NativeもMain8/5642/eol108/fencMain5が成功して元fenc1550へ進んだ。終了・全保存前に本体の製品sourceや実行物を変更しない。
+- 次のset残件はreadonlyなcoding-exploreとNative採取だけを行った。Native44系列308状態は本文・metadata・undo/save番号・global/local・nomodifiableのエラーを採取して全保存。set nomodifiedは通常保存と異なりsave番号を増やさず、undo/redoの双方を未変更にできるため、saved versionを現在へ移すだけの案を棄却した。既存Coreのforce_modified/unreported_stateを使う仮説をmodified-option-planへ記録。Native Exで複数normalが同じheaderとなった点は実端末での反証が必要と明記した。
+- Rootの現driverでset mod/nomodifiedがE518となり、Nativeの変更済み状態と2件とも不一致であることを先行証拠として固定した。Native/helpers/driver/関連sourceを保存し監査差異0。modifiableはff/fencだけE21で拒否しeol/bin/modは許す観測もあり、単純に全metadata setterを同じguardへ入れない。両機能の実装や受入はまだしていない。
+
+
+### fileformatsのRoot最終受入
+
+- 本体root-gates1は標準10command全0・2464Rust/failed0/ignored0、source1276差異0、全source/log/statusをroot-gates1-preservedへ保存した。続くroot-runtime1はMain8/恒久5642/eol108/元fencMain5/fenc1550/fileformat84/EOF6/read-edit1280/Main9の全9群exit0、計8692条件/対。source1276/runtime40/helper1の各群後・最終監査差異0、root-runtime1-preservedへ全source/実行物/helper/結果を保存し、監督3425224/比較3447308の終了と保存後の全再読込一致を確認した。Git config/hooks14不変。Root-final-evidence1にも数値と再監査を記録した。
+- 製品は既存9pathと新7path。Registry/list操作、発行時の所有policyとenew、file/tempfile共通の判定、binary metadata、BOM probeと変換再試行の初期範囲を接続し、新13Rust testと永久5642/Main8をCIへ登録した。Rootには70ca9e0のendoflineと0c900bdの観測修正も保持する。初期の観測失敗、未実装eolによるMain8の失敗、元Root default boundaryの差はそれぞれ元証跡に保持し、成功へ読み替えない。
+- 次のmodifiedに関するNative端末採取は、JSONの存在だけでは公開完了前に読み取る競合を一度検出した。native-pty2の失敗を全保存し、Native writefile完了後にrenameで公開するnative-pty3では5系列34状態、終了0/元file保持/端末復元が成功した。独立した入力では編集2が別undo headerとなることと、nomodified後のundo/redoのflagを確認した。仮計画だけを336e87aへ別commitとし、modified/maの製品実装やM3親の完了扱いはしない。

@@ -1,4 +1,6 @@
+mod formats;
 use crate::{Editor, Effect, FileCommand, ShellIoMode};
+pub use formats::FileFormats;
 pub use rv_core::{Encoding, EncodingPrefix, FileFormat};
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BadCharBehavior {
@@ -15,15 +17,62 @@ pub struct FileIoOptions {
     pub encodings: Option<Box<[Encoding]>>,
     pub missing_encoding: Option<Encoding>,
     pub format: Option<FileFormat>,
+    pub formats: Option<FileFormats>,
     pub bad_char: Option<BadCharBehavior>,
     pub read_edit: bool,
 }
 impl FileIoOptions {
+    pub fn read_default_format(&self) -> FileFormat {
+        self.format
+            .unwrap_or_else(|| self.formats.map_or(FileFormat::Unix, FileFormats::first))
+    }
     pub fn is_binary(&self) -> bool {
         self.binary.unwrap_or(self.default_binary)
     }
 }
 impl Editor {
+    pub(super) fn inherited_file_format(&self, buffer: Option<crate::BufferId>) -> FileFormat {
+        use std::os::unix::ffi::OsStrExt;
+        if let Some(buffer) = buffer {
+            return self.file_options_for(buffer).format;
+        }
+        let Some(crate::OptionValue::Str(value)) = self.global_option("fileformat") else {
+            unreachable!("fileformat type")
+        };
+        match value.as_bytes() {
+            b"" => FileFormat::Empty,
+            b"unix" => FileFormat::Unix,
+            b"dos" => FileFormat::Dos,
+            b"mac" => FileFormat::Mac,
+            _ => unreachable!("validated format"),
+        }
+    }
+    pub(super) fn new_file_format(&self) -> FileFormat {
+        let Some(crate::OptionValue::Str(value)) = self.global_option("fileformats") else {
+            unreachable!("fileformats type")
+        };
+        FileFormats::parse(value)
+            .expect("validated formats")
+            .map_or_else(|| self.inherited_file_format(None), FileFormats::first)
+    }
+    pub(super) fn configure_file_formats(
+        &self,
+        options: &mut FileIoOptions,
+        buffer: Option<crate::BufferId>,
+    ) {
+        if options.format.is_some() || options.formats.is_some() {
+            return;
+        }
+        let Some(crate::OptionValue::Str(value)) = self.global_option("fileformats") else {
+            unreachable!("fileformats type")
+        };
+        let formats = FileFormats::parse(value)
+            .expect("validated formats")
+            .unwrap_or_else(|| FileFormats::fixed(self.inherited_file_format(buffer)));
+        if formats != FileFormats::default() {
+            options.formats = Some(formats);
+        }
+    }
     pub(super) fn configure_file_encodings(
         &self,
         options: &mut FileIoOptions,
@@ -182,6 +231,10 @@ impl Editor {
         mut overrides: FileIoOptions,
     ) -> Result<Vec<Effect>, String> {
         self.configure_file_encodings(
+            &mut overrides,
+            Some(self.windows[self.active_window].buffer),
+        );
+        self.configure_file_formats(
             &mut overrides,
             Some(self.windows[self.active_window].buffer),
         );

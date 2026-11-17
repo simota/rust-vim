@@ -474,6 +474,7 @@ impl Editor {
                 }
             });
         self.configure_file_encodings(&mut options, encoding_buffer);
+        self.configure_file_formats(&mut options, encoding_buffer);
         let default_binary = self
             .pending_load
             .as_ref()
@@ -611,7 +612,9 @@ impl Editor {
             unreachable!("encoding type")
         };
         let name = name.clone();
+        let format = self.new_file_format();
         let options = FileOptions {
+            format,
             encoding: if name.is_empty() {
                 rv_core::Encoding::Utf8
             } else {
@@ -625,7 +628,7 @@ impl Editor {
             .get_mut(&target)
             .expect("buffer options");
         values.insert("fileencoding", crate::OptionValue::Str(name));
-        values.insert("fileformat", crate::OptionValue::Str("unix".into()));
+        values.insert("fileformat", crate::OptionValue::Str(format.name().into()));
         values.insert("endofline", crate::OptionValue::Bool(true));
         self.record_saved_file_options(target);
         self.mode = Mode::Normal;

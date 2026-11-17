@@ -366,6 +366,10 @@ impl Editor {
             &mut file_options,
             Some(self.windows[self.active_window].buffer),
         );
+        self.configure_file_formats(
+            &mut file_options,
+            Some(self.windows[self.active_window].buffer),
+        );
         let effect = Effect::RunFilter {
             request,
             command,

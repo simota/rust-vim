@@ -37,6 +37,15 @@ pub struct OptionDef {
 pub static OPTION_DEFS: LazyLock<Vec<OptionDef>> = LazyLock::new(|| {
     vec![
         OptionDef {
+            name: "fileformats",
+            short: Some("ffs"),
+            scope: OptionScope::Global,
+            expands_environment: false,
+            minimum: None,
+            below_minimum: BelowMinimum::Clamp,
+            default: OptionValue::Str("unix,dos".into()),
+        },
+        OptionDef {
             name: "fileencodings",
             short: Some("fencs"),
             scope: OptionScope::Global,
@@ -512,6 +521,12 @@ impl super::Editor {
             if !matches!(name.as_bytes(), b"" | b"unix" | b"dos" | b"mac") {
                 return Err("fileformatの値が無効です".into());
             }
+        }
+        if def.name == "fileformats" {
+            let OptionValue::Str(value) = &value else {
+                unreachable!("fileformats type")
+            };
+            crate::FileFormats::parse(value)?;
         }
         let changed_file_options = (target != OptionTarget::Global
             && matches!(def.name, "fileencoding" | "fileformat" | "endofline"))

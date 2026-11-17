@@ -1,7 +1,9 @@
 //! I/Oを行わない同期編集エンジン。
 mod file_io_options;
 mod range_confirmation;
-pub use file_io_options::{BadCharBehavior, Encoding, EncodingPrefix, FileFormat, FileIoOptions};
+pub use file_io_options::{
+    BadCharBehavior, Encoding, EncodingPrefix, FileFormat, FileFormats, FileIoOptions,
+};
 mod history_output;
 mod history_report;
 pub use history_output::{HistoryOutput, HistoryScreenChange};

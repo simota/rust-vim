@@ -354,6 +354,8 @@ fn execute_set_words(
                 editor.set_option_with_target(name, OptionValue::Int(0), target)?;
             } else if def.name == "more" && suffix == "&vi" {
                 editor.set_option_with_target(name, OptionValue::Bool(false), target)?;
+            } else if def.name == "fileformats" && suffix == "&vi" {
+                editor.set_option_with_target(name, OptionValue::Str("".into()), target)?;
             } else {
                 editor.reset_option_with_target(name, target)?;
             }
@@ -420,7 +422,7 @@ fn execute_set_words(
         let suffix_bytes = word_bytes.slice(split..word_bytes.len()).to_bytes();
         let mut value = if matches!(
             def.name,
-            "suffixes" | "wildignore" | "isfname" | "isident" | "fileencodings"
+            "suffixes" | "wildignore" | "isfname" | "isident" | "fileencodings" | "fileformats"
         ) && ["+=", "^=", "-="]
             .iter()
             .any(|operator| suffix.starts_with(operator))

@@ -193,6 +193,8 @@ python3 scripts/pty-shell-conversion-diagnostics.py
 python3 scripts/differential-read-edit-options.py
 python3 scripts/differential-file-option-settings.py
 python3 scripts/differential-file-encoding-lists.py
+python3 scripts/differential-file-format-lists.py
+python3 scripts/pty-file-format-lists.py
 python3 scripts/pty-file-encoding-lists.py
 python3 scripts/differential-binary-read.py
 python3 scripts/differential-binary-syntax.py

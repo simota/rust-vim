@@ -2428,3 +2428,14 @@ fileencodings/fencsはGlobal Strへ宣言し、候補の表記や重複は格納
 `endofline`/`eol`を既定trueのbuffer local Boolとして登録し、読込時のFileOptions.endoflineと設定値を同期する。明示setterはFileOptionsだけを変え、本文version/undoへTransactionを追加しない。既存のfenc/ffの保存基準にeolも加え、同名全体保存の成功時だけ要求時の値を基準にする。保存待機中の現在値は保存応答で戻さない。
 
 固定Vimの12系列108状態と空bufferの追加6状態で、setglobal noeolは現在のeolを変えず、enewはglobalがfalseでもtrueへ戻ることを確認した。setlocal eol<による明示コピーは既存set parserを使う。Vim既定のfixendoflineとの差は既存の末尾保持という設計判断を維持し、差分試験ではNativeへnofixeolを指定する。追加実装の受入は最終標準検証・Native比較が成功してからとする。
+
+
+### fileformatsの読込要求所有と初期変換範囲
+
+fileformats/ffsはglobal Str/default unix,dosとして宣言し、fileencodingsとは異なりリストの追加・先頭追加では重複を増やさない。設定済みの重複や末尾カンマは元の表記を保つ。不正な要素は値やメタデータの更新前に拒否する。空リストはread/filter/同file reloadでlocal ff、別file/enewでglobal ffを使い、raw ff空文字列もDosと区別して保つ。
+
+要求は最初の候補と許可集合を値型で所有する。固定Vimの990系列4950途中状態、scope112/priority72/chunk80/boundary234/header30/BOM境界108/retry50に基づき、Macの選択は最初のCR/LFの位置と初期範囲の個数で判断する。Dos選択後に不揃いなLFがあればUnixへ戻し、Macへ再試行しない。binaryは物理Unixと候補先頭のmetadataを分け、++ffを最優先する。
+
+初期範囲は元入力上のbyte数でUTF8 65536、Latin1 32768、CP932/EUC-JP 8192、builtin UTF16/UCS2 43690、UCS4 43688となる。ucs-bomを試した最初の読込は8192であり、BOMなしや利用不能codecのスキップでは後続候補へ引き継ぐが、実変換失敗の再試行では解除する。既存候補選択の成功条件やbad policyは変えず、内部の選択結果にこの読込状態を持たせる。本文の保存形式やlogical-emptyの扱いは既存処理へ渡す。
+
+恒久比較は元4950＋追加686＋reset6の5642条件で、実際のNativeと毎回比較する。隔離版の標準10/2464Rustと全9群の成功・証跡保存後にRootへ反映し、本体側でも標準10/2464Rustと全9群8692条件が成功した。source1276/runtime40/helperの全監査と保存・再読込を確認して子項目を受入する。set/map/file MVPとM3全体の完了とはしない。
