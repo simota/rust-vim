@@ -2357,3 +2357,8 @@ globalの情報報告はNativeが出力したlogical byte、置換E486は元patt
 - 受入は隔離の2411Rust/全7commandと265/136/2890/12/126の比較の成功に限定し、Root反映後は別に全標準gateと実Main比較を必要とする。M3親やraw encoding/+command、M4-M5、最終全CI/性能の完了とはしない。
 
 Root受入では全10gate/2411Rustと固定runtime41の6比較群が成功した。曖昧幅の旧起動needleは保存済み旧Rootでも失敗したため、同じ期限内で復号した初期画面を待つ観測器へ修正し、Native/Root2条件を別に受入した。全証跡の保存と、両比較のruntime一致・source差分が観測器1fileだけであることを確認した。
+
+
+## 2026-11-17: 実PTY待機の終了競合と診断用模擬画面
+
+最新clone全CIで実待機関数を抽出するテストがscreen未定義で停止した。診断用screenを模擬namespaceへ加えると、述語評価とprocess.pollの間に終了する実際の競合が2件現れた。既存のPTY待機と同じく終了時に述語を再確認し、条件未成立なら失敗する。期限・予期しない終了・即時成立の契約を変えない。全5testと元20Native/Main条件の成功でPython2fileだけを受け入れ、全CI成功とはしない。

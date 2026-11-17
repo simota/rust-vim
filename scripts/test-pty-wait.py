@@ -47,7 +47,8 @@ def make_wait(node, process, pump, ticks=(0,)):
                      time=SimpleNamespace(monotonic=monotonic), result={},
                      raw=bytearray(), trace=bytearray(), case={}, kind='',
                      native=False, unit='', command='', token='', mode='',
-                     select=SimpleNamespace(select=select), master=0)
+                     select=SimpleNamespace(select=select), master=0,
+                     screen=lambda: {'rows': ['test'], 'cursor': [0, 0]})
     module = ast.Module(body=[node], type_ignores=[])
     exec(compile(module, '<actual PTY wait>', 'exec'), namespace)
     return namespace['wait']

@@ -61,7 +61,10 @@ def run(mode, literal, unit, native):
         def wait(predicate):
             end = time.monotonic() + 10
             while not predicate():
-                assert process.poll() is None and time.monotonic() < end, (mode, native, screen())
+                if process.poll() is not None:
+                    assert predicate(), (mode, native, screen())
+                    return
+                assert time.monotonic() < end, (mode, native, screen())
                 pump(0.02)
 
         def send(data):

@@ -2,7 +2,7 @@
 
 ## 現在
 
-Filename delimiter/内部キー置換/soft hyphenをRootで受入。gates13全10command0・2411Rust、root-runtime1の265/136/2890/12/126/MainPTY20が成功し、ambiwidth起動観測だけ失敗した全証跡を保存。旧3590006でも同じ物理escape待ちが失敗することを確認し、復号初期画面へ直したroot-runtime2はambiwidth2成功・source1244/runtime41/helper2全保存。Rust実行物は両比較で同一。次はcommit後の最新clone全CI。別隔離raw +commandは2413Rust・driver6/旧14/Main8成功だが、追加Main原byte registerのsurrogateで保存差が残りRoot未反映。M3親/M4-M5/UB10/残62/性能は未達、goal active/PARTIAL。
+Root9bbd556へfilename delimiter/内部キー/SHYと起動観測器をcommit済み。独立clone全CIは2411Rust成功後にtest-pty-waitのscreen未定義/終了競合でexit1、source1278/runtime40差異0・全保存。Rootの模擬screenと実wait終了時再確認を修正し5test/Native実端末20が成功。別隔離raw +commandは2413Rust/driver6/旧14/Main8成功後、追加Main register経由のnon-scalar分割をNative同入力で特定。InputをNative単位のByteText正規化へ直し新Core先行失敗→関連13成功、checks2全7commandとverify7を実行する。Rootへは未反映。最新clone全CI/性能/M3親/M4-M5/UB10/残62は未達、goal active/PARTIAL。
 
 
 
@@ -9250,3 +9250,16 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 
 - 隔離checks1は全7command0・2413Rust/failed0/ignored0。verify1は原byte6/既存14/旧MainPTY8が全exit0、source1247/runtime6/helper1監査差異0・全保存。追加Main6の検証器がsource/qa!/silent!という未対応MVPコマンドと非UTF8設定を使っていた失敗はverify2〜5へ保存し、製品成功へ数えていない。config.rsは非UTF8設定行をDiagnosticへ分ける既存仕様である。
 - 既存の原byteファイル名register Ctrl-R%を使う実入力へ直したverify6はunknownFF/置換FF/置換80の3条件がNative/Main/driverで一致し、surrogateでMainがED A0 80をC3 AD C2 A0 C2 80へ個別正規化して保存する差を検出した。Native側の同じregister入力の観測は未実施で、Core plusのByteText伝播か既存入力producerかをまだ断定しない。期待値は変更せず、全source/runtime/結果をverify6-preservedへ保存。Raw +commandはRootへ未反映のまま次に診断する。
+
+
+### Filenameのcommitと最新clone全CIのPTY待機テスト修正
+
+- Filename/内部キー/SHY/初期画面観測器を9bbd5566a1c4b6a24e384f48522f40d7cc9ec219へcommit。Git config/hooks14は前後不変、Root cleanを確認した。最新commitをローカルbare clone＋detached worktreeへ複製し、Dockerfileと同じsh scripts/ci.shを開始した。clone自身の自動originはローカルRootだけと確認し、外部remoteの追加/送信やRoot config/hooksの変更はしていない。最初のremote空仮説assertとci.shのmode664による直接起動失敗はCI開始前であり、既存cloneから正しいsh起動で初回CIを開始した（launch-setup.json）。
+- /tmp/rust-vim-ci-9bbd556-auditの全CI監督2368011/session75966はRust2411成功後、test-pty-waitのscreen未定義5errorでexit1。監督OS終了、source1278/Native/runtime40の差異0、preservedへ全source/実runtime/結果を保存。Nativeフェーズへ移った後に実40runtimeをfreeze-runtime監督2384541/session20805で固定し、終了時差異0も確認した。CIを成功へ数えない。
+- Rootで同じ5errorを再現。模擬namespaceへ診断用screenを与えると、実pty-native-filename-syntax.waitの終了競合だけ2failとして残った。既存pty-file-bad.waitと同じくprocess終了時にpredicateを再確認し、期限/予期しない終了のassertを保持した。test-pty-wait全5成功、元の実Main/Native filename20も全一致・fingerprint差異0。テストや入力、期限は弱めていない。このPython2fileの修正を別commitにし、次の全CIへ含める。
+
+### Raw +commandで見つかったレジスタのNative単位分割
+
+- Nativeの同じraw filename＋Ctrl-R%入力をnative-register/results.jsonへ6条件すべて採取し、直接ソース実行と同じ保存を確認した。Mainのsurrogate分割は入力producerの実差であり、Core fixtureの期待値は変更しない。input.rs:723のbuffer_text→Stringとinsert_strが原因で、非スカラーの完全Native UTF8をLatin1の各byte文字へ分けていた。
+- T2へ拡大したplanと予測を保存。command_line_bytesへD800/5byteのappend/途中挿入・末尾LF除去・既存FF正規化を確認する新1testを追加し、実compile後ED A0 80→C3 AD C2 A0 C2 80の同じ差で先行失敗した。レジスタ正規化をNative文字単位のByteTextへし、既存scalar alias/単独不正byte/LF→NULの規則を保つ。insert_textで由来を維持したregister-greenは新1＋旧6とliteral6の13testすべて成功。
+- CI9bbd556の実終端を確認してから、独立iso targetでchecks2監督2395196/session90734の全7commandを開始した（正確なPIDはchecks2/status.jsonを正とする）。after-checks2/session38782は成功時だけverify7の新Native/Main/driver6・旧14・旧MainPTY8へ進む。RootのPython待機修正2fileもisoへ同期し、Rust buildの同時実行はしていない。Rootへのraw +command/Input修正反映はまだ行っていない。
