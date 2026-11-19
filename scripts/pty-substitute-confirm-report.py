@@ -53,12 +53,27 @@ cases += [
     ('mapped-queued-a-many-lines', four, mapped + b'a\r', b'Q', [b'']),
     ('mapped-typed-interrupt', single_line, mapped + b'\r', b'Q', [b'y'] * 3 + [b'\x03']),
 ]
+long_command = b':%s/old/' + b'x' * 48
+wrapped_cases = [
+    ('wrapped-wide-control', long_command + b'/gc\r', [b'a'], 80),
+    ('wrapped-all', long_command + b'/gc\r', [b'a'], 40),
+    ('wrapped-print', long_command + b'/gcp\r', [b'a'], 40),
+    ('wrapped-mixed', long_command + b'/gc\r', [b'n', b'y', b'q'], 40),
+    ('wrapped-interrupt', long_command + b'/gc\r', [b'y', b'\x03'], 40),
+    ('wrapped-following-ex', long_command + b'/gc | set nu\r', [b'a'], 40),
+    ('wrapped-utf8-columns', (':%s/old/' + '界' * 24 + '/gc\r').encode(), [b'a'], 40),
+    ('wrapped-exact-width', b':%s/old/' + b'x' * 29 + b'/gc\r', [b'q'], 40),
+    ('wrapped-before-width', b':%s/old/' + b'x' * 28 + b'/gc\r', [b'q'], 40),
+]
+cases = [(*case, 80) for case in cases]
+cases.extend((name, four, b'', command, keys, width)
+             for name, command, keys, width in wrapped_cases)
 rows = []
-for name, original, setup, command, keys in cases:
+for name, original, setup, command, keys, width in cases:
     case = (name, original, setup, command, False)
     follow = keys + [lambda screen: b'\r' if 'Press ENTER' in screen['rows'][-1] else b'', b'\x0c']
     results = {side: report.observe(case, b'', native, following=follow,
-                                    settle_command_escape=False)
+                                    settle_command_escape=False, initial_size=(24, width))
                for side, native in [('native', True), ('rust', False)]}
     fields = ('post', 'acknowledged', 'following', 'source', 'saved', 'exit', 'restored')
     differences = [key for key in fields if results['native'][key] != results['rust'][key]]
@@ -68,4 +83,4 @@ for name, original, setup, command, keys in cases:
     output.write_text(json.dumps(rows))
     print(name, differences, *(value['following'][len(keys) - 1]['screen']['rows'][-1] for value in results.values()), flush=True)
 
-assert len(rows) == 27 and all(not row["differences"] for row in rows)
+assert len(rows) == 36 and all(not row["differences"] for row in rows)

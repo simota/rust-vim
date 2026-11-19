@@ -33,6 +33,27 @@ fn interactive_confirmation_uses_the_native_prompt_for_each_match() {
 }
 
 #[test]
+fn a_wrapped_substitution_command_waits_only_for_the_confirmation_answer() {
+    let mut e = editor("alpha\nold\nold\nold\nold");
+    let replacement = "x".repeat(48);
+    e.handle(Event::Resize { cols: 40, rows: 24 });
+    input(&mut e, &format!(":%s/old/{replacement}/gc\r"));
+
+    assert!(e.substitution_is_waiting());
+    assert!(e.history_output().is_none());
+    assert_eq!(
+        e.presentation_message(),
+        Some("replace with xxxxx...(y/n/a/q/l/^E/^Y)?")
+    );
+    input(&mut e, "nyq");
+    assert!(!e.substitution_is_waiting());
+    assert_eq!(
+        e.buffer().text(),
+        format!("alpha\nold\n{replacement}\nold\nold")
+    );
+}
+
+#[test]
 fn confirm_handles_yes_no_all_quit_and_last_and_native_cursor() {
     for (answers, text, cursor) in [
         ("yyyy", "ZZZZ\nZZZZ", (1, 0)),
