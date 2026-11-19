@@ -34,12 +34,15 @@ impl Editor {
     }
     pub fn reset_terminal_code(&mut self, name: [u8; 2]) -> Result<(), String> {
         let bytes = self
-            .reset_terminal_codes
-            .get(&name)
+            .default_terminal_code(name)
             .ok_or("E522: Not found in termcap")?
-            .clone();
+            .to_vec();
         self.set_terminal_code(name, bytes);
         Ok(())
+    }
+
+    pub fn default_terminal_code(&self, name: [u8; 2]) -> Option<&[u8]> {
+        self.reset_terminal_codes.get(&name).map(Vec::as_slice)
     }
 
     pub fn set_terminal_code(&mut self, name: [u8; 2], mut bytes: Vec<u8>) {

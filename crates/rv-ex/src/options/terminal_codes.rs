@@ -317,6 +317,7 @@ pub(crate) fn complete_value(
     boolean: bool,
 ) -> Option<rv_engine::CommandLineCompletion> {
     use rv_engine::CommandLineCompletion;
+    let mut bracket_value = None;
     let (name, suffix) = if word.starts_with("t_") && word.len() >= 4 {
         let bytes = word.as_bytes();
         ([bytes[2], bytes[3]], word.get(4..)?)
@@ -328,12 +329,27 @@ pub(crate) fn complete_value(
         let name = if key.starts_with("t_") && key.len() == 4 {
             let bytes = key.as_bytes();
             let name = [bytes[2], bytes[3]];
-            if !OUTPUT_CODES.contains(&name)
-                && editor
-                    .terminal_code(name)
-                    .is_none_or(|value| value.is_empty())
-            {
-                return Some(CommandLineCompletion::Unavailable);
+            bracket_value = editor
+                .terminal_code(name)
+                .filter(|value| !value.is_empty())
+                .or_else(|| {
+                    editor
+                        .default_terminal_code(name)
+                        .filter(|value| !value.is_empty())
+                })
+                .or_else(|| {
+                    if name == *b"Co" {
+                        // The bracket form asks termcap for a string.
+                        return None;
+                    }
+                    editor.default_output_terminal_code(name)
+                })
+                .filter(|value| !value.is_empty());
+            if bracket_value.is_none() {
+                return Some(CommandLineCompletion::InputDiagnostic(format!(
+                    "E436: No \"{}\" entry in termcap",
+                    String::from_utf8_lossy(&name)
+                )));
             }
             name
         } else {
@@ -357,12 +373,15 @@ pub(crate) fn complete_value(
         return Some(CommandLineCompletion::Literal);
     }
     // #TODO(agent): UNVERIFIED all terminal-code input/display paths.
-    let bytes = if OUTPUT_CODES.contains(&name) {
-        editor.output_terminal_code(name)
-    } else {
-        editor.terminal_code(name)
-    }
-    .unwrap_or_default();
+    let bytes = bracket_value
+        .or_else(|| {
+            if OUTPUT_CODES.contains(&name) {
+                editor.output_terminal_code(name)
+            } else {
+                editor.terminal_code(name)
+            }
+        })
+        .unwrap_or_default();
     Some(CommandLineCompletion::Matches {
         start: start + word.len(),
         matches: vec![crate::completion::escape_option_value(bytes)],

@@ -223,6 +223,7 @@ mod tests {
                 | CommandLineCompletion::EnvironmentNames { .. }
                 | CommandLineCompletion::Unavailable
                 | CommandLineCompletion::Diagnostic(_)
+                | CommandLineCompletion::InputDiagnostic(_)
                 | CommandLineCompletion::LiteralWithDiagnostic(_) => {
                     failures.push(format!("unavailable {input:?}"));
                     continue;

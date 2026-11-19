@@ -17,6 +17,13 @@ fn output_capability_values_are_independent_of_input_codes() {
         rv_ex::Executor.complete_command_line(&editor, "set <t_cl>+="),
         CommandLineCompletion::Matches {
             start: 12,
+            matches: vec!["DEFAULT".into()]
+        }
+    );
+    assert_eq!(
+        rv_ex::Executor.complete_command_line(&editor, "set t_cl+="),
+        CommandLineCompletion::Matches {
+            start: 10,
             matches: vec!["CAP\\ VALUE".into()]
         }
     );

@@ -74,13 +74,27 @@ cases = [
     ('terminal-pattern-ignorecase', b':set ic\r', b':set <T_?O'),
     ('terminal-pattern-smartcase', b':set ic scs\r', b':set <T_?O'),
     ('terminal-pattern-key-case', b':set ic scs\r', b':set <[fU]*'),
+    ('terminal-missing-code', b'', b':set <t_zz>'),
+    ('terminal-missing-code-with-value', b'', b':setlocal <t_zZ>=[x]'),
+    ('terminal-missing-code-middle', b'', b':set <t_zz>abc\x1b[D\x1b[D\x1b[D',
+     [b'\t', b'\x1b\x0c']),
+    ('terminal-missing-code-list', b'', b':set <t_zz>', [b'\x04', b'\x1b\x0c']),
+    ('terminal-missing-code-edit', b'', b':set nu <t_zz>=', [b'\t', b'x', b'\x7f', b'\x1b\x0c']),
+    ('terminal-missing-code-boolean', b'', b':set no<t_zz>='),
+    ('terminal-numeric-code', b'', b':setglobal <t_Co>='),
+    ('terminal-unbracketed-missing-code', b'', b':set t_zz='),
+    ('terminal-existing-output-code', b'', b':set <t_ce>=', [b'\t', b'\x1b\x0c']),
+    ('terminal-existing-input-code', b'', b':set <t_ku>=', [b'\t', b'\x1b\x0c']),
+    ('terminal-explicit-input-code', b':set t_zz=abc\r', b':set <t_zz>=', [b'\t', b'\x1b\x0c']),
+    ('terminal-reload-input-code', b':set t_ku=\r', b':set <t_ku>=', [b'\t', b'\x1b\x0c']),
 ]
 rows = []
-for name, prelude, command in cases:
+for name, prelude, command, *steps in cases:
     row = {'name': name, 'prelude': list(prelude), 'command': list(command)}
+    following = steps[0] if steps else [b'\t', b'\t', b'\x1b\x0c']
     for side, native in [('native', True), ('rust', False)]:
         row[side] = report.observe((name, b'alpha\nnext\nlast\n', prelude, command, False), b'', native,
-                                  following=[b'\t', b'\t', b'\x1b\x0c'], settle_command_escape=False)
+                                  following=following, settle_command_escape=False)
     row['differences'] = [key for key in ['post', 'acknowledged', 'following', 'source', 'saved', 'exit', 'restored']
                           if row['native'][key] != row['rust'][key]]
     rows.append(row)
@@ -89,4 +103,4 @@ for name, prelude, command in cases:
     for side in ['native', 'rust']:
         assert row[side]['source'] == row[side]['saved'] == list(b'alpha\nnext\nlast\n')
         assert row[side]['exit'] == 0 and row[side]['restored']
-assert len(rows) == 51 and not any(row['differences'] for row in rows)
+assert len(rows) == 63 and not any(row['differences'] for row in rows)

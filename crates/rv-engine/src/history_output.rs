@@ -112,6 +112,7 @@ pub struct HistoryOutput {
     interrupted: bool,
     streaming: bool,
     pub(super) completion_listing: bool,
+    completion_input_overlay: bool,
     ambiwidth: crate::Ambiwidth,
 }
 impl HistoryOutput {
@@ -642,6 +643,7 @@ impl HistoryOutput {
             interrupted: false,
             streaming: false,
             completion_listing: false,
+            completion_input_overlay: false,
             ambiwidth,
         }
     }
@@ -1219,6 +1221,47 @@ impl Editor {
     }
     pub(super) fn show_completion_diagnostic(&mut self, message: String) {
         self.show_completion_diagnostics(vec![message]);
+    }
+    pub(super) fn completion_input_overlay(&self) -> bool {
+        self.command_completion_output
+            .as_ref()
+            .is_some_and(|output| output.completion_input_overlay)
+    }
+    pub(super) fn preserve_completion_input_overlay(&mut self) {
+        if self.completion_input_overlay() {
+            self.scroll_completion_input(false);
+        }
+    }
+    fn scroll_completion_input(&mut self, overlay: bool) {
+        let mut lines = self
+            .command_completion_output
+            .take()
+            .map_or_else(Vec::new, |output| output.raw_lines);
+        let echo = self.command_line_echo.take().unwrap_or_else(|| {
+            crate::CommandLineEcho::snapshot_text_with_ambiwidth(
+                self.command_line_prompt(),
+                self.command_line_text().expect("completion command"),
+                self.cols,
+                self.ambiwidth(),
+            )
+        });
+        lines.extend(echo.physical_rows(self.cols));
+        let mut output = HistoryOutput::new(
+            lines,
+            self.cols,
+            self.rows,
+            HistoryBackground::capture(self),
+            self.ambiwidth(),
+            false,
+        );
+        output.streaming = true;
+        output.completion_input_overlay = overlay;
+        self.command_completion_output = Some(output);
+    }
+    pub(super) fn show_completion_input_diagnostic(&mut self, message: String) {
+        self.scroll_completion_input(true);
+        self.overlay_completion_input_diagnostic(&message);
+        self.message = Some(message);
     }
     pub(super) fn show_completion_diagnostics(&mut self, messages: Vec<String>) {
         let Some(message) = messages.last().cloned() else {

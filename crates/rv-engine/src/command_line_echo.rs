@@ -351,6 +351,13 @@ impl CommandLineEcho {
     pub fn physical_text(&self) -> String {
         self.physical_text_on(0, 0, usize::MAX)
     }
+    pub(super) fn physical_rows(&self, columns: u16) -> impl Iterator<Item = String> + '_ {
+        let width = usize::from(columns).max(1);
+        (0..self.rows(columns)).map(move |row| {
+            let start = row * width;
+            self.physical_text_on(start, start, start + width)
+        })
+    }
     fn physical_text_on(&self, row_start: usize, start: usize, row_end: usize) -> String {
         let mut output = String::new();
         let mut column = row_start;
@@ -521,6 +528,14 @@ impl CommandLineEcho {
         self.move_cursor(cursor, columns);
     }
     fn put_text(&mut self, text: &ByteText, columns: u16) {
+        self.paint_text(text, columns);
+        if let Some(native) = self.native.as_mut() {
+            native.clear_from(&mut self.cells, self.position, columns);
+        } else {
+            self.cells.retain(|cell| cell.column < self.position);
+        }
+    }
+    fn paint_text(&mut self, text: &ByteText, columns: u16) {
         let mut after_invalid = false;
         let mut leading_cell = false;
         for part in command_display_runs(text) {
@@ -570,11 +585,6 @@ impl CommandLineEcho {
             self.position = self.position.saturating_sub(1);
         }
         self.special_output = false;
-        if let Some(native) = self.native.as_mut() {
-            native.clear_from(&mut self.cells, self.position, columns);
-        } else {
-            self.cells.retain(|cell| cell.column < self.position);
-        }
     }
     fn completion_placeholder(&mut self, column: usize, columns: u16) {
         self.position = column;
@@ -636,6 +646,16 @@ impl CommandLineEcho {
     }
 }
 impl Editor {
+    pub(super) fn overlay_completion_input_diagnostic(&mut self, message: &str) {
+        let column = self.command_line_cursor_column();
+        let mut echo =
+            CommandLineEcho::message_echo(&message.into(), "", self.cols, self.ambiwidth());
+        echo.native.as_mut().expect("diagnostic echo").message = false;
+        echo.position = column;
+        echo.move_cursor(column, self.cols);
+        self.command_line_echo = Some(echo);
+    }
+
     pub fn command_line_cursor_column(&self) -> usize {
         self.command_line.as_ref().map_or(0, |command| {
             let byte = self
@@ -925,9 +945,15 @@ impl Editor {
             self.cols,
             self.ambiwidth(),
         );
+        let overlay = self.completion_input_overlay();
         if let Some(echo) = self.command_line_echo.as_mut() {
             echo.position = column;
-            echo.put_text(&command.slice(start..command.len()), self.cols);
+            let suffix = command.slice(start..command.len());
+            if overlay {
+                echo.paint_text(&suffix, self.cols);
+            } else {
+                echo.put_text(&suffix, self.cols);
+            }
             echo.move_cursor(echo.position, self.cols);
         }
     }
@@ -962,6 +988,7 @@ impl Editor {
     }
     pub(super) fn redraw_command_line_echo_from(&mut self, start: usize) {
         if !self.input_silent {
+            self.preserve_completion_input_overlay();
             self.command_line_draw_start = start;
             let prompt = self.command_line_prompt().to_owned();
             if let Some(echo) = self

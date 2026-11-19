@@ -15,7 +15,12 @@ impl Editor {
     pub fn output_terminal_code(&self, name: [u8; 2]) -> Option<&[u8]> {
         self.output_terminal_codes
             .get(&name)
-            .or_else(|| self.initial_output_terminal_codes.get(&name))
+            .map(Vec::as_slice)
+            .or_else(|| self.default_output_terminal_code(name))
+    }
+    pub fn default_output_terminal_code(&self, name: [u8; 2]) -> Option<&[u8]> {
+        self.initial_output_terminal_codes
+            .get(&name)
             .map(Vec::as_slice)
     }
 

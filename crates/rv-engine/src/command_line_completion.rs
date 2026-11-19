@@ -7,6 +7,7 @@ pub enum CommandLineCompletion {
     Literal,
     LiteralWithDiagnostic(String),
     Diagnostic(String),
+    InputDiagnostic(String),
     Files {
         start: usize,
         pattern: ByteText,
@@ -402,6 +403,10 @@ impl Editor {
             CommandLineCompletion::Diagnostic(message) => {
                 self.show_completion_diagnostic(message);
                 Some(Vec::new())
+            }
+            CommandLineCompletion::InputDiagnostic(message) => {
+                self.show_completion_input_diagnostic(message);
+                None
             }
             CommandLineCompletion::Matches { start, matches } => {
                 self.apply_completion_candidates(start, cursor, matches, key, stages, None);

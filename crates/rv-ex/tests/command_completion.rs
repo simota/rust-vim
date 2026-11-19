@@ -174,6 +174,20 @@ fn unfinished_terminal_names_use_the_vim_completion_pattern() {
 }
 
 #[test]
+fn unavailable_bracketed_termcodes_leave_completion_keys_as_input() {
+    for (input_keys, expected) in [
+        (":set <t_zz>\t\t", "set <t_zz>\t\t"),
+        (":setglobal <t_Co>=\t", "setglobal <t_Co>=\t"),
+        (":setlocal <t_*c>\x04", "setlocal <t_*c>\x04"),
+        (":set t_zz=\t", "set t_zz="),
+    ] {
+        let mut e = editor();
+        input(&mut e, input_keys);
+        assert_eq!(e.command_line(), Some(expected), "{input_keys:?}");
+    }
+}
+
+#[test]
 fn cancelling_and_starting_another_command_discards_the_previous_cycle() {
     let mut e = editor();
     input(&mut e, ":se\t\t");

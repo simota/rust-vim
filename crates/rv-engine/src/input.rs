@@ -974,6 +974,7 @@ impl Editor {
         let mut echo_rewrite = None;
         let mut echo_redraw = false;
         let mut echo_redraw_start = 0;
+        let completion_input_overlay = self.completion_input_overlay();
         let register_key = self
             .current_input
             .is_some_and(|input| input.source == KeySource::RegisterPaste);
@@ -1011,6 +1012,7 @@ impl Editor {
                     cursor_changed = true;
                 }
                 Key::Escape => {
+                    self.preserve_completion_input_overlay();
                     self.restore_search_origin();
                     self.command_line = None;
                     self.command_line_echo = None;
@@ -1142,7 +1144,7 @@ impl Editor {
                         || register_key =>
                 {
                     let c = if c == '\0' { '\n' } else { c };
-                    if command.has_raw_bytes() {
+                    if command.has_raw_bytes() || completion_input_overlay {
                         echo_rewrite = Some(command_cursor);
                     } else if command_cursor == command.len() {
                         echo_append = Some(command_cursor);
