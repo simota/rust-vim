@@ -914,6 +914,7 @@ impl super::Editor {
             lines: None,
             echo,
             native_echo: None,
+            keep_cursor: true,
         });
         self.message = Some(message);
     }

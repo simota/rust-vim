@@ -23,6 +23,108 @@ fn option_character(bytes: &[u8]) -> (u32, usize) {
     (value, length)
 }
 
+pub(super) fn format_print_line(
+    mut source: &[u8],
+    ambiwidth: crate::Ambiwidth,
+    list: bool,
+    mac: bool,
+) -> MessageLine {
+    let mut bytes = Vec::new();
+    let mut display = String::new();
+    let mut column = 0;
+    let mut previous_raw_c1 = false;
+    while !source.is_empty() {
+        let (value, length) = option_character(source);
+        let mut end = length;
+        let mut marks = String::new();
+        let invalid = length == 1 && value >= 128;
+        if !invalid {
+            while end < source.len() {
+                let (mark, size) = option_character(&source[end..]);
+                let Some(mark) = char::from_u32(mark).filter(|&c| crate::is_composing(c)) else {
+                    break;
+                };
+                marks.push(mark);
+                end += size;
+            }
+        }
+        let original = &source[..end];
+        source = &source[end..];
+        if length == 1 && value == u32::from(b'\t') && !list {
+            let spaces = crate::cells::tab_padding(column);
+            bytes.resize(bytes.len() + spaces, b' ');
+            display.extend(std::iter::repeat_n(' ', spaces));
+            display.push_str(&marks);
+            column += spaces;
+        } else if length == 1 && (value < 32 || value == 127) {
+            let control = if value == 13 && mac { 10 } else { value as u8 };
+            bytes.extend_from_slice(&[b'^', control ^ 64]);
+            display.push('^');
+            display.push(char::from(control ^ 64));
+            display.push_str(&marks);
+            bytes.extend_from_slice(&original[length..]);
+            column += 2;
+        } else {
+            let character = char::from_u32(value);
+            if invalid {
+                let mut encoded = [0; 4];
+                bytes.extend_from_slice(
+                    char::from(value as u8).encode_utf8(&mut encoded).as_bytes(),
+                );
+                column += 1;
+            } else {
+                bytes.extend_from_slice(original);
+                column += match character {
+                    Some('\0') => 4,
+                    Some('\u{80}'..='\u{9f}') => 4,
+                    Some(c) if c.is_ascii_control() => 2,
+                    _ if crate::native_unprintable(value) => 6,
+                    Some(c) => ambiwidth.width(c.encode_utf8(&mut [0; 4])).max(1),
+                    None => 1,
+                };
+            }
+            match character {
+                Some('\u{80}'..='\u{9f}') => {
+                    if !display.is_empty() {
+                        display.push_str(&marks);
+                    }
+                    display.push_str("  ");
+                }
+                Some(c) if crate::is_composing(c) => {
+                    if !display.is_empty() {
+                        display.push(c);
+                        display.push_str(&marks);
+                        if previous_raw_c1 {
+                            display.push_str("  ");
+                        }
+                    }
+                }
+                Some(c) if c.is_ascii_control() => {
+                    display.push('^');
+                    display.push(char::from(c as u8 ^ 64));
+                    display.push_str(&marks);
+                }
+                _ if crate::native_unprintable(value) => {
+                    use std::fmt::Write;
+                    write!(display, "<{value:04x}>").expect("write to string");
+                    display.push_str(&marks);
+                }
+                Some(c) => {
+                    display.push(c);
+                    display.push_str(&marks);
+                }
+                None => display.push('\u{fffd}'),
+            }
+        }
+        previous_raw_c1 = invalid && (128..160).contains(&value);
+    }
+    if list {
+        bytes.push(b'$');
+        display.push('$');
+    }
+    MessageLine::new(bytes, display)
+}
+
 pub fn format_native_message(value: &[u8], mac: bool) -> MessageLine {
     let mut bytes = value;
     let mut output = String::new();

@@ -614,11 +614,16 @@ impl Editor {
     }
 
     pub fn take_substitute_report(&mut self) -> Option<String> {
+        self.take_substitute_report_line()
+            .map(|line| line.text().to_owned())
+    }
+
+    pub fn take_substitute_report_line(&mut self) -> Option<crate::MessageLine> {
         self.substitute_report.take()
     }
 
     pub(super) fn report_substitute_message(&mut self, message: String) {
-        self.substitute_report = Some(message.clone());
+        self.substitute_report = Some(message.clone().into());
         self.report_text_cursor_message(message);
     }
 

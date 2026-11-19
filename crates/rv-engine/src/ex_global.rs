@@ -408,7 +408,7 @@ impl Editor {
             .as_ref()
             .is_some_and(|frame| frame.file_read_complete)
     }
-    pub(super) fn record_global_read_print(&mut self, message: &str) -> bool {
+    pub(super) fn record_global_read_print(&mut self, message: &crate::MessageLine) -> bool {
         let normal = !self.normal_frames.is_empty();
         let columns = self.cols;
         let ambiwidth = self.ambiwidth();
@@ -422,7 +422,7 @@ impl Editor {
             frame.printed_output = true;
         }
         frame.file_read_echo = Some(crate::CommandLineEcho::message_echo(
-            &rv_core::ByteText::from(message),
+            &rv_core::ByteText::from(message.display()),
             "",
             columns,
             ambiwidth,
@@ -439,7 +439,7 @@ impl Editor {
                 frame.history_messages.push(message);
             }
         }
-        frame.history_messages.push(message.to_owned().into());
+        frame.history_messages.push(message.clone());
         frame.history_tail = if frame.file_read_complete {
             GlobalHistoryTail::ReadPrint
         } else {

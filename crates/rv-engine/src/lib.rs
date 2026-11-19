@@ -453,6 +453,7 @@ struct TextCursorMessage {
     display: String,
     echo: Option<Vec<CommandLineEchoCell>>,
     native_echo: Option<CommandLineEcho>,
+    keep_cursor: bool,
 }
 
 pub struct Editor {
@@ -480,7 +481,7 @@ pub struct Editor {
     edit_file_report: Option<String>,
     startup_global_report: Option<String>,
     file_read_report: Option<ByteText>,
-    substitute_report: Option<String>,
+    substitute_report: Option<MessageLine>,
     startup_confirmation_read_report: Option<StartupConfirmationReadReport>,
     startup_read_missing: Option<std::path::PathBuf>,
     home_directory: Option<std::path::PathBuf>,

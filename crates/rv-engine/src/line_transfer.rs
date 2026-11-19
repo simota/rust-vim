@@ -248,53 +248,39 @@ impl Editor {
 }
 
 impl Editor {
-    fn formatted_report_line(&self, row: usize, numbered: bool, list: bool) -> String {
-        let line = self.buffer().line_content(row).expect("current line");
-        let mut text = String::new();
-        let mut column = 0;
-        for (byte, grapheme) in line.graphemes() {
-            let first = grapheme.chars().next().expect("grapheme");
-            let display = if grapheme == "\t" {
-                if list {
-                    "^I".to_owned()
-                } else {
-                    " ".repeat(8 - column % 8)
-                }
-            } else if let Some(raw) = line.raw_byte_at(byte) {
-                format!("<{raw:02x}>{}", &grapheme[first.len_utf8()..])
-            } else if first.is_ascii_control() {
-                if first == '\x7f' {
-                    "^?".to_owned()
-                } else {
-                    format!("^{}", char::from(first as u8 + 64))
-                }
-            } else if first.is_control() {
-                format!("<{:02x}>", first as u32)
-            } else {
-                grapheme.into_owned()
-            };
-            column += self.ambiwidth().width(&display).max(1);
-            text.push_str(&display);
-        }
-        if list {
-            text.push('$');
-        }
+    fn formatted_report_line(&self, row: usize, numbered: bool, list: bool) -> crate::MessageLine {
+        let buffer = self.buffer();
+        let line = buffer.line_content(row).expect("current line");
+        let start = buffer
+            .pos_to_byte(Pos { line: row, byte: 0 })
+            .expect("line start");
+        let text = buffer.byte_text(start..start + line.len_bytes());
+        let message = crate::native_message::format_print_line(
+            &text.to_bytes(),
+            self.ambiwidth(),
+            list,
+            self.file_options().format == crate::FileFormat::Mac,
+        );
         if numbered {
-            text = format!("{:>3} {text}", row + 1);
+            message.with_prefix(&format!("{:>3} ", row + 1))
+        } else {
+            message
         }
-        text
     }
+
     pub(super) fn report_substitute_line(&mut self, options: &crate::SubstituteOptions) {
-        let text = self.formatted_report_line(self.cursor().0, options.numbered, options.list);
-        if !self.record_global_read_print(&text) {
-            self.report_substitute_message(text);
+        let line = self.formatted_report_line(self.cursor().0, options.numbered, options.list);
+        if !self.record_global_read_print(&line) {
+            self.substitute_report = Some(line.clone());
+            self.report_text_cursor_message_lines(vec![line]);
         }
     }
 
     pub fn report_current_line(&mut self, numbered: bool, list: bool) {
-        let text = self.formatted_report_line(self.cursor().0, numbered, list);
-        if !self.record_global_read_print(&text) {
-            self.report_message(text);
+        let line = self.formatted_report_line(self.cursor().0, numbered, list);
+        if !self.record_global_read_print(&line) {
+            self.report_text_cursor_message_lines(vec![line]);
+            self.text_cursor_message.as_mut().unwrap().keep_cursor = false;
         }
     }
     pub fn execute_print_range(&mut self, range: std::ops::Range<usize>) -> Result<(), String> {
@@ -319,20 +305,20 @@ impl Editor {
         for row in range {
             let line = self.formatted_report_line(row, false, false);
             let wrapped =
-                HistoryOutput::wrap(std::slice::from_ref(&line), self.cols, self.ambiwidth());
+                HistoryOutput::wrap(&[line.display().to_owned()], self.cols, self.ambiwidth());
             let full_row = wrapped
                 .last()
                 .is_some_and(|row| self.ambiwidth().width(row) == columns);
             if self.record_global_read_print(&line) {
                 if full_row && self.global_print_follows_read() {
-                    self.record_global_read_print("");
+                    self.record_global_read_print(&String::new().into());
                 }
             } else {
                 output.push(line);
             }
         }
-        if output.len() == 1 && self.ambiwidth().width(&output[0]) < columns {
-            self.report_text_cursor_message(output.pop().unwrap());
+        if output.len() == 1 && self.ambiwidth().width(output[0].display()) < columns {
+            self.report_text_cursor_message_lines(output);
         } else if !output.is_empty() {
             self.show_print_output(output, print_cursor);
         }

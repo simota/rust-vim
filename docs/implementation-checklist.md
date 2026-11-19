@@ -208,6 +208,7 @@
 - [x] Ex出力ページャーのEnter待ち中の表示済み画面のresize（新View2/TUI1、長いquery/E518・ASCII/全角/結合文字・奇/偶幅・高さ縮小/拡大/連続変更のMain/Native13対。表示済みcellのclipと拡大領域の空cell、cursor、新出力の同文置換・Enter復帰を検証。切れた全角の半セルは端末に保持させ、解除時は全描画へ戻す。1710Rust/全8gate、前回37対と旧15群も固定本体で成功。More/readonly/shell待機のresize、任意read/filter出力混在は引き続き未完了）
 
 - [x] 通常の範囲printとMoreへの移行（新Ex8、Main/Native21対。:%pの全行、単一行の本文cursor、字下げ/前位置、満杯行後の空行、全角の右端marker、E749、barのq取消/SPACE継続を検証。1718Rust/全8gate、新21を含む全19群を782file/実entry binary41本固定で成功。Moreのresize・任意global集約/ストリーム出力は引き続き未完了）
+- [x] 通常・範囲・globalのprintで元バイトから論理出力と表示を生成（対Vim 50状態・実PTY17対、Rust 2554テスト。単独高位byte、C1と結合文字、Tab、undoと保存不変を検証。barの混在出力とC1の端末右端は残る）
 - [x] More中のresizeと出力継続（元23+同寸法WINCH1+高さclip2の静的26対、global read/printの元8+幅/readonly/連続resize7の15対。Engine raw位置/所有行のjournal、View物理画面/window fraction/print開始cursor、TUI clip/実scroll/pending-wrap、file報告の省略とRoot SIGWINCHを検証。kernel通知と明示通知の二重送信を除き同寸法条件は保持。1736Rust/全8gate、788file/実binary41本固定で新41・旧19群の全21群成功。ほかの待機・任意read/filter混在は別の未完了項目に保持）
 - [x] 範囲だけを入力したExの移動（通常17+境界12と、元9+追加21のsigned文脈/検索30、計59Main/Native対。負semicolon例外後の現在行を安全なCore Posと別に保持し、j/k・横/取消/空Insert、絶対移動・Normal uとEx undo・load/enew・検索の復帰を検証。正semicolonの最終文字clampと従来quiet/公開strict APIを保持し、bare検索の正/負起点のwrap報告を追加。新Rust13を含む1763Rust/全8gate、802file/実entry41本固定で旧23群+新30の全24群成功。正常editのfile報告2は下記の独立した15条件へ拡張して検証し、file MVP/M3全体は閉じない）
 - [x] 大きい折返し行へ通常jで移動した後のfooter消去（完了済みEx入力を、同bufferの本文viewportが変わる再描画で消し、後続描画でも復活させない。1600/1760字の非scroll保持、1840/1841/4000字のscroll、遠方G、長い先頭行からの移動を新View2・Main/Native7対で検証。b019f24へ表示修正だけを入れた独立sourceで1738Rust/全8gateと新7対成功。Ex移動と統合後の全回帰は別の検証として保持）

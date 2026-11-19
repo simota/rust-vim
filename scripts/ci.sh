@@ -105,6 +105,8 @@ python3 scripts/pty-command-line-wrap-resize.py
 python3 scripts/pty-half-page.py
 python3 scripts/pty-acknowledgement-resize.py
 python3 scripts/pty-print-range.py
+python3 scripts/differential-raw-print.py
+python3 scripts/pty-raw-print.py
 python3 scripts/pty-more-resize.py
 python3 scripts/pty-more-resize-read.py
 python3 scripts/pty-completed-command-scroll.py

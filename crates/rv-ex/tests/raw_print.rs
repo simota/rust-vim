@@ -1,0 +1,86 @@
+use rv_engine::{ByteText, Editor, Effect, Event};
+use std::rc::Rc;
+
+fn open(bytes: &[u8]) -> Editor {
+    let mut editor = Editor::default().with_ex_handler(Rc::new(rv_ex::Executor));
+    let effects = editor.execute_ex("edit ++bin body");
+    let [Effect::LoadFileConfigured { request, .. }] = effects.as_slice() else {
+        panic!("{effects:?}");
+    };
+    let effects = editor.handle(Event::FileLoaded {
+        request: *request,
+        result: Ok(rv_core::Loaded {
+            readonly: false,
+            text: ByteText::from_bytes(bytes),
+            options: rv_core::FileOptions {
+                encoding: rv_core::Encoding::Internal,
+                ..Default::default()
+            },
+            recovery: None,
+            roundtrip_warning: false,
+            meta: Some(rv_core::FileMeta {
+                modified: None,
+                len: bytes.len() as u64,
+            }),
+        }),
+    });
+    assert!(effects.is_empty(), "{effects:?}");
+    editor
+}
+
+#[test]
+fn print_keeps_logical_message_bytes_for_raw_high_bytes_and_overlong_ascii() {
+    for (source, expected) in [
+        (b"A\xffB" as &[u8], b"A\xc3\xbfB" as &[u8]),
+        (b"A\xc0\xaaB", b"A\xc0\xaaB"),
+        (b"ab\xc2\x85cd", b"ab\xc2\x85cd"),
+        (b"\t\xc3\xbf\xff\tX", b"        \xc3\xbf\xc3\xbf      X"),
+    ] {
+        let mut editor = open(source);
+        assert!(editor.execute_ex("p").is_empty());
+        assert_eq!(editor.message_bytes(), Some(expected), "{source:?}");
+        assert_eq!(editor.buffer().snapshot().byte_text().to_bytes(), source);
+        assert_eq!(editor.buffer().undo_sequence(), 0);
+    }
+}
+
+#[test]
+fn range_and_global_print_keep_message_bytes_and_screen_projection() {
+    let source = b"A\xc0\xaaB\n\x80end\nlast";
+    for command in ["%p", "g/^/p"] {
+        let mut editor = open(source);
+        let mut effects = editor.execute_ex(command);
+        while effects == [Effect::ContinueInput] {
+            effects = editor.handle(Event::ContinueInput);
+        }
+        assert!(effects.is_empty(), "{effects:?}");
+        let output = editor.history_output().expect("print output");
+        let lines = output.message_lines().expect("logical print lines");
+        assert_eq!(
+            lines.iter().map(|line| line.bytes()).collect::<Vec<_>>(),
+            [b"A\xc0\xaaB" as &[u8], b"\xc2\x80end", b"last"]
+        );
+        assert_eq!(
+            lines.iter().map(|line| line.display()).collect::<Vec<_>>(),
+            ["A*B", "  end", "last"]
+        );
+        assert_eq!(editor.buffer().snapshot().byte_text().to_bytes(), source);
+    }
+}
+
+#[test]
+fn current_line_print_preserves_the_message_cursor_and_its_bytes() {
+    let mut editor = open(b"A\xc0\xaaB");
+    editor.report_current_line(false, false);
+    assert!(!editor.message_keeps_text_cursor());
+    assert_eq!(editor.presentation_message(), Some("A*B"));
+    assert_eq!(editor.message_bytes(), Some(b"A\xc0\xaaB".as_slice()));
+}
+
+#[test]
+fn substitution_print_retains_the_original_multibyte_spelling() {
+    let mut editor = open(b"A\xc0\xaaB");
+    assert!(editor.execute_ex("s/A/X/p").is_empty());
+    assert_eq!(editor.presentation_message(), Some("X*B"));
+    assert_eq!(editor.message_bytes(), Some(b"X\xc0\xaaB".as_slice()));
+}

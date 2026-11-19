@@ -529,6 +529,7 @@ impl Editor {
         let Some(lines) = self
             .text_cursor_message
             .as_mut()
+            .filter(|message| message.keep_cursor)
             .and_then(|message| message.lines.take())
         else {
             return;
@@ -624,9 +625,18 @@ impl Editor {
             output.message_echo = echo;
         }
     }
-    pub(super) fn show_print_output(&mut self, lines: Vec<String>, cursor: (usize, usize)) {
-        self.show_output_with_newlines(lines, true, false);
+    pub(super) fn show_print_output(
+        &mut self,
+        lines: Vec<crate::MessageLine>,
+        cursor: (usize, usize),
+    ) {
+        self.show_output_with_newlines(
+            lines.iter().map(|line| line.display().to_owned()).collect(),
+            true,
+            false,
+        );
         if let Some(output) = self.history_output.as_mut() {
+            output.keep_message_lines(lines);
             output.print_cursor = Some(cursor);
         }
     }
