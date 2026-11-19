@@ -331,6 +331,7 @@ pub struct TerminalOutput<'a> {
     pub show_cursor: Option<&'a [u8]>,
     pub reset_attributes: Option<&'a [u8]>,
     pub bold_attributes: Option<&'a [u8]>,
+    pub reverse_attributes: Option<&'a [u8]>,
     pub color_count: Option<i64>,
     pub foreground_color: Option<&'a [u8]>,
     pub background_color: Option<&'a [u8]>,
@@ -484,6 +485,7 @@ pub fn draw_with_terminal_output(
         show_cursor,
         reset_attributes,
         bold_attributes,
+        reverse_attributes,
         color_count,
         foreground_color,
         background_color,
@@ -613,7 +615,11 @@ pub fn draw_with_terminal_output(
                     }
                 }
                 if attrs.reversed {
-                    queue!(out, SetAttribute(Attribute::Reverse))?;
+                    if let Some(reverse) = reverse_attributes {
+                        out.write_all(reverse)?;
+                    } else {
+                        queue!(out, SetAttribute(Attribute::Reverse))?;
+                    }
                 }
                 active = attrs;
             }

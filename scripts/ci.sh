@@ -310,6 +310,7 @@ python3 scripts/pty-output-actions.py
 python3 scripts/pty-output-styles.py
 python3 scripts/pty-output-position.py
 python3 scripts/pty-output-palette.py
+python3 scripts/pty-output-reverse.py
 python3 scripts/pty-mapping-completion.py
 python3 scripts/pty-filename-completion.py
 python3 scripts/pty-raw-filenames.py
