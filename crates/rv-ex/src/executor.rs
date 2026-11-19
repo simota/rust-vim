@@ -285,7 +285,10 @@ impl Executor {
             let name = command.command.name;
             let silence = command.silence.with_parent(editor.normal_ex_silence());
             if command.silence != ExSilence::Inherit
-                && !matches!(name, "normal" | "set" | "setlocal" | "setglobal")
+                && !matches!(
+                    name,
+                    "normal" | "set" | "setlocal" | "setglobal" | "substitute" | "&" | "~"
+                )
                 && !command.command.is_print()
             {
                 return Err("このExコマンドのsilent修飾は未対応です".into());
@@ -685,7 +688,23 @@ impl Executor {
             }
             if matches!(name, "substitute" | "&" | "~") {
                 editor.take_substitute_report_line();
-                if let Err(error) = crate::substitute::execute(editor, &command, source) {
+                if let Err(failure) = crate::substitute::execute(editor, &command, source, silence)
+                {
+                    use crate::substitute::Failure;
+                    let (error, executed) = match failure {
+                        Failure::InvalidCommand(error) => (error, false),
+                        Failure::Execution(error) => (error, true),
+                    };
+                    if silence == ExSilence::MessagesAndErrors {
+                        editor.clear_message();
+                        editor.report_text_cursor_message_lines(messages.clone());
+                        if executed {
+                            input = remaining;
+                            resolved.clear();
+                            continue;
+                        }
+                        return Ok(Vec::new());
+                    }
                     if messages.is_empty() {
                         return Err(error);
                     }
@@ -721,6 +740,12 @@ impl Executor {
                 if editor.substitution_is_waiting() {
                     editor.defer_substitute_text(&crate::text_part(source, remaining));
                     return Ok(vec![Effect::ContinueInput]);
+                }
+                if silence != ExSilence::Inherit
+                    && editor.message().is_none()
+                    && !messages.is_empty()
+                {
+                    editor.report_text_cursor_message_lines(messages.clone());
                 }
                 if printed && editor.defer_paged_ex_text(&crate::text_part(source, remaining)) {
                     return Ok(Vec::new());

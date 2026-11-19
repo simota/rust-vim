@@ -17,6 +17,13 @@ pub struct SubstituteOptions {
     pub numbered: bool,
     pub list: bool,
     pub keep_end_column: bool,
+    pub silence: crate::ExSilence,
+}
+
+impl SubstituteOptions {
+    pub(super) fn shows_reports(&self) -> bool {
+        self.silence == crate::ExSilence::Inherit
+    }
 }
 
 #[derive(Clone)]
@@ -484,6 +491,15 @@ impl Editor {
         lines: std::ops::Range<usize>,
         flags: &str,
     ) -> Result<(), String> {
+        self.substitute_join_with_silence(lines, flags, crate::ExSilence::Inherit)
+    }
+
+    pub fn substitute_join_with_silence(
+        &mut self,
+        lines: std::ops::Range<usize>,
+        flags: &str,
+        silence: crate::ExSilence,
+    ) -> Result<(), String> {
         if lines.is_empty() || lines.end > self.buffer().line_count() {
             return Err("行番号が範囲外です".into());
         }
@@ -493,13 +509,14 @@ impl Editor {
         self.substitute_pattern_magic = self.magic();
         self.search_pattern = Some(r"\n".into());
         self.search_pattern_magic = self.magic();
-        self.run_prepared_substitute_join(lines, flags)
+        self.run_prepared_substitute_join(lines, flags, silence)
     }
 
     pub(super) fn run_prepared_substitute_join(
         &mut self,
         lines: std::ops::Range<usize>,
         flags: &str,
+        silence: crate::ExSilence,
     ) -> Result<(), String> {
         let first = lines.start;
         let count = (lines.end + 1).min(self.buffer().line_count()) - first;
@@ -514,7 +531,7 @@ impl Editor {
             return Ok(());
         }
         self.ensure_modifiable()?;
-        if self.defer_readonly_join(lines, flags) {
+        if self.defer_readonly_join(lines, flags, silence) {
             return Ok(());
         }
         let before = Pos { line: first, byte };
@@ -582,7 +599,7 @@ impl Editor {
             last_column
         };
         self.set_cursor(Pos { line: first, byte });
-        if matches!(flags, "p" | "l" | "#") {
+        if silence == crate::ExSilence::Inherit && matches!(flags, "p" | "l" | "#") {
             self.report_current_line(flags == "#", flags == "l");
         }
         Ok(())
@@ -651,6 +668,7 @@ impl Editor {
         options.use_last_pattern = false;
         options.use_search_pattern = false;
         options.keep_end_column = false;
+        options.silence = crate::ExSilence::Inherit;
         self.previous_substitute
             .as_mut()
             .ok_or("E33: No previous substitute regular expression")?
@@ -687,7 +705,15 @@ impl Editor {
         message
     }
 
-    fn report_substitute_count(&mut self, matches: usize, lines: usize) {
+    fn report_substitute_count(
+        &mut self,
+        matches: usize,
+        lines: usize,
+        options: &SubstituteOptions,
+    ) {
+        if !options.shows_reports() {
+            return;
+        }
         self.report_substitute_message(format!(
             "{matches} {} on {lines} {}",
             if matches == 1 { "match" } else { "matches" },
@@ -941,7 +967,7 @@ impl Editor {
             },
         );
         if options.count_only {
-            self.report_substitute_count(matches, planned.len());
+            self.report_substitute_count(matches, planned.len(), &options);
             self.check_pcmark();
             return Ok(());
         }
@@ -1017,7 +1043,8 @@ impl Editor {
         });
         self.finish_substitute_column(options.keep_end_column);
         self.record_global_substitute(matches, substituted_lines, None);
-        if self.global.is_none()
+        if options.shows_reports()
+            && self.global.is_none()
             && let Some(report) = self.substitute_report_message(
                 matches,
                 substituted_lines,

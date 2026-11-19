@@ -111,17 +111,68 @@ cases = [
      None, [], {}, b' a\na a\n'),
     ('silent-print-then-set', b'cpo&vim', b':silent 2print|set report?\r',
      None, [], {}, initial),
+    ('silent-substitute-print', b'cpo&vim', b':silent 1s/a/X/gp\r',
+     None, [], {}, b'X X\na a\n'),
+    ('silent-substitute-count', b'cpo&vim', b':silent %s/a/X/gn | set report?\r',
+     None, [], {}, initial),
+    ('silent-substitute-count-only', b'cpo&vim', b':silent %s/a/X/gn\r',
+     None, [], {}, initial),
+    ('silent-substitute-multiline', b'cpo&vim', b':silent %s/a\\na/Y/p\r',
+     None, [], {}, b'a Y a\n'),
+    ('silent-substitute-join', b'cpo&vim', b':silent 1s/\\n//p\r',
+     None, [], {}, b'a aa a\n'),
+    ('silent-substitute-error', b'cpo&vim', b':silent %s/nope/X/ | set report?\r',
+     None, [], {}, initial),
+    ('silent-substitute-bang-error', b'cpo&vim', b':silent! %s/nope/X/ | set report?\r',
+     None, [], {}, initial),
+    ('silent-substitute-bang-count', b'cpo&vim', b':silent! s/a/X/ 0 | set report?\r',
+     None, [], {}, initial),
+    ('silent-substitute-bang-range', b'cpo&vim', b':silent! 99s/a/X/ | set report?\r',
+     None, [], {}, initial),
+    ('silent-substitute-bang-syntax', b'cpo&vim', b':silent! s/a/X/ BAD | set report?\r',
+     None, [], {}, initial),
+    ('silent-substitute-previous-output', b'cpo&vim', b':1p | silent 2s/a/X/gp | 2p\r',
+     None, [], {}, b'a a\nX X\n'),
+    ('silent-substitute-repeat-visible', b'cpo&vim', b':silent 1s/a/X/p\r',
+     None, [b'j:&&\r'], {}, b'X a\nX a\n'),
+    ('silent-substitute-confirm-all', b'cpo&vim', b':silent %s/a/X/gcp\r',
+     None, [b'a'], {}, b'X X\nX X\n'),
+    ('silent-substitute-confirm-quit', b'cpo&vim', b':silent %s/a/X/gcp\r',
+     None, [b'y', b'q'], {}, b'X a\na a\n'),
+    ('silent-substitute-confirm-then-ex', b'cpo&vim', b':silent %s/a/X/gcp | set report?\r',
+     None, [b'a'], {}, b'X X\nX X\n'),
+    ('silent-substitute-confirm-interrupt', b'cpo&vim', b':silent %s/a/X/gcp\r',
+     None, [b'\x03'], {}, initial),
+    ('silent-substitute-bang-confirm-interrupt', b'cpo&vim', b':silent! %s/a/X/gcp\r',
+     None, [b'\x03'], {}, initial),
+    ('silent-substitute-confirm-interrupt-after-change', b'cpo&vim report=0',
+     b':silent %s/a/X/gcp\r', None, [b'y', b'\x03'], {}, initial),
+    ('silent-substitute-confirm-between-prints', b'cpo&vim',
+     b':1p | silent %s/a/X/gcp | 2p\r', None, [b'a'], {}, b'X X\nX X\n'),
+    ('silent-substitute-confirm-after-print', b'cpo&vim',
+     b':1p | silent %s/a/X/gcp\r', None, [b'a'], {}, b'X X\nX X\n'),
+    ('silent-substitute-confirm-before-quiet-tail', b'cpo&vim',
+     b':1p | silent %s/a/X/gcp | set number\r', None, [b'a'], {}, b'X X\nX X\n'),
+    ('silent-substitute-confirm-wrapped', b'cpo&vim',
+     b':silent %s/a/replacement-abcdefgh/gcp | set report?\r',
+     None, [b'a'], {}, b'replacement-abcdefgh replacement-abcdefgh\n' * 2),
+    ('silent-substitute-bang-confirm-wrapped', b'cpo&vim',
+     b':silent! %s/a/replacement-abcdefgh/gcp\r', None, [b'\x03'], {}, initial),
+    ('silent-substitute-readonly', b'cpo&vim\r:set readonly', b':silent %s/a/X/gp\r',
+     None, [], {}, b'X X\nX X\n'),
 ]
 output = Path(os.environ.get('RV_SUBSTITUTE_DEFAULTS_PTY',
                              report.ROOT / 'target/substitute-defaults-pty.json'))
 output.parent.mkdir(parents=True, exist_ok=True)
 records = []
+wrapped = {'silent-substitute-confirm-wrapped', 'silent-substitute-bang-confirm-wrapped'}
 for name, settings, keys, ready, following, following_ready, expected in cases:
     row = {'name': name, 'expected': list(expected)}
     case = (name, initial, b':set ' + settings + b'\r', keys, False)
     for side, native in [('native', True), ('rust', False)]:
         row[side] = report.observe(case, b'', native, ready=ready,
-                                   following=following, following_ready=following_ready)
+                                   following=following, following_ready=following_ready,
+                                   initial_size=(24, 32 if name in wrapped else 80))
         actual = row[side]
         assert bytes(actual['source']) == initial, (name, side)
         assert actual['exit'] == 0 and actual['restored'], (name, side)

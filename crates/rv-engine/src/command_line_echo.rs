@@ -190,6 +190,7 @@ pub struct CommandLineEcho {
     ambiwidth: crate::Ambiwidth,
     scrollback: Option<String>,
     input_overlay_origin: Option<usize>,
+    completed_first_row: bool,
 }
 fn command_display_text(text: &ByteText) -> Cow<'_, str> {
     if !text.has_raw_bytes() {
@@ -472,6 +473,9 @@ impl CommandLineEcho {
     }
     pub fn cursor_after_body_redraw(&self) -> bool {
         self.cursor_after_body_redraw && self.cursor.is_none()
+    }
+    pub fn completed_first_row(&self) -> bool {
+        self.completed_first_row
     }
     pub fn rows(&self, columns: u16) -> usize {
         let last = self
@@ -772,9 +776,9 @@ impl Editor {
             output.command_line_scroll = scroll;
         }
     }
-    pub(super) fn capture_wrapped_listing_echo(&mut self) {
+    pub(super) fn capture_wrapped_listing_echo(&mut self) -> Option<CommandLineEcho> {
         if self.input_silent {
-            return;
+            return None;
         }
         let command = self.command_line.as_ref().expect("command line");
         let snapshot;
@@ -814,10 +818,23 @@ impl Editor {
                 echo.physical_text_on(first, first, first + width)
             })
             .collect();
+        let first_row = CommandLineEcho {
+            cells: echo
+                .cells
+                .iter()
+                .filter(|cell| cell.column + cell.width <= width)
+                .cloned()
+                .collect(),
+            ambiwidth: echo.ambiwidth,
+            completed_first_row: true,
+            ..CommandLineEcho::default()
+        };
         self.wrapped_listing_echo = Some(Box::new(crate::MessageLine::from_wrapped_listing(
             rows, fragment, scrolled,
         )));
+        Some(first_row)
     }
+
     pub(super) fn complete_command_line_echo(&mut self) {
         if self.command_line_display_rows() > 1 {
             self.command_line_echo = None;

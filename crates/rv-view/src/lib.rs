@@ -739,7 +739,10 @@ fn render_status(editor: &Editor, frame: &mut Frame) {
     } else if let Some(echo) = editor.completed_command_line_echo() {
         render_command_line_echo(echo, frame, 1);
     }
-    if editor.filter_preparation_is_pending() && cols > 0 && rows > 0 {
+    if (editor.filter_preparation_is_pending() || editor.substitution_prompt_is_silent())
+        && cols > 0
+        && rows > 0
+    {
         frame.set_cursor(Some((0, rows - 1)));
     }
 }
@@ -798,8 +801,9 @@ fn render_command_line_echo(echo: &CommandLineEcho, frame: &mut Frame, reserved:
     }
     let start_row = usize::from(rows) - reserved;
     let capacity = reserved * usize::from(cols);
+    let display_end = capacity - usize::from(!echo.completed_first_row());
     for cell in &echo.cells {
-        if cell.column + cell.width >= capacity {
+        if cell.column + cell.width > display_end {
             continue;
         }
         let row = start_row + cell.column / usize::from(cols);

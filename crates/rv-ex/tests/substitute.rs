@@ -3,6 +3,44 @@ use std::rc::Rc;
 fn editor(text: &str) -> Editor {
     Editor::with_text(text.into()).with_ex_handler(Rc::new(rv_ex::Executor))
 }
+
+#[test]
+fn silent_substitution_hides_printing_without_saving_silence_in_the_flags() {
+    let mut e = editor("a a\na a");
+    e.execute_ex("silent 1s/a/X/p");
+    assert_eq!(e.buffer().text(), "X a\na a");
+    assert_eq!(e.message(), None);
+    e.execute_ex("2&&");
+    assert_eq!(e.buffer().text(), "X a\nX a");
+    assert_eq!(e.message(), Some("X a"));
+}
+
+#[test]
+fn silent_bang_substitution_distinguishes_runtime_errors_from_invalid_arguments() {
+    for (command, report) in [
+        ("silent! %s/nope/X/ | set report?", Some("  report=2")),
+        ("silent! s/a/X/ 0 | set report?", None),
+        ("silent! 99s/a/X/ | set report?", None),
+    ] {
+        let mut e = editor("a a\na a");
+        e.execute_ex(command);
+        assert_eq!(e.buffer().text(), "a a\na a", "{command}");
+        assert_eq!(e.message(), report, "{command}");
+    }
+}
+
+#[test]
+fn silent_substitute_confirmation_waits_for_an_answer_and_restores_ex_output() {
+    let mut e = editor("a a\na a");
+    e.execute_ex("silent %s/a/X/gcp | set report?");
+    assert!(e.substitution_is_waiting());
+    assert_eq!(e.buffer().text(), "a a\na a");
+    assert_eq!(e.message(), None);
+    e.handle(Event::Key(Key::Char('a')));
+    assert!(!e.substitution_is_waiting());
+    assert_eq!(e.buffer().text(), "X X\nX X");
+    assert_eq!(e.message(), Some("  report=2"));
+}
 #[test]
 fn normal_ampersand_repeats_the_substitution_on_the_counted_lines() {
     let mut e = editor("a a b\na a b\na a b\na a b");

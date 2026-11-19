@@ -1,14 +1,26 @@
 use rv_engine::{
-    ByteText, Editor, normalize_search_pattern_text_with_magic, replacement_byte_delimiter,
-    search_pattern_byte_delimiter, search_pattern_end_with_magic,
+    ByteText, Editor, ExSilence, normalize_search_pattern_text_with_magic,
+    replacement_byte_delimiter, search_pattern_byte_delimiter, search_pattern_end_with_magic,
 };
 use std::ops::Range;
+
+pub(super) enum Failure {
+    InvalidCommand(String),
+    Execution(String),
+}
+
+impl From<String> for Failure {
+    fn from(message: String) -> Self {
+        Self::InvalidCommand(message)
+    }
+}
 
 pub(super) fn execute(
     editor: &mut Editor,
     command: &crate::ParsedCommand<'_>,
     source: &rv_engine::ByteText,
-) -> Result<(), String> {
+    silence: ExSilence,
+) -> Result<(), Failure> {
     let range = crate::address::resolve(editor, &command.range, source).map_err(|message| {
         if message == "行番号が範囲外です" {
             report_error(editor, "E16: Invalid range".into())
@@ -17,7 +29,9 @@ pub(super) fn execute(
         }
     })?;
     if command.force {
-        return Err("この置換コマンドに!は指定できません".into());
+        return Err(Failure::InvalidCommand(
+            "この置換コマンドに!は指定できません".into(),
+        ));
     }
     let Fields {
         pattern,
@@ -35,7 +49,8 @@ pub(super) fn execute(
             return Err(report_error(
                 editor,
                 "E33: No previous substitute regular expression".into(),
-            ));
+            )
+            .into());
         };
         previous.is_empty()
     } else {
@@ -48,7 +63,9 @@ pub(super) fn execute(
         && empty_replacement
         && matches!(rest, "" | "g" | "p" | "l" | "#")
     {
-        return editor.substitute_join(range.first.max(1) - 1..range.last.max(1), rest);
+        return editor
+            .substitute_join_with_silence(range.first.max(1) - 1..range.last.max(1), rest, silence)
+            .map_err(Failure::Execution);
     }
     let mut options = if let Some(flags) = rest.strip_prefix('&') {
         rest = flags;
@@ -57,6 +74,7 @@ pub(super) fn execute(
         editor.default_substitute_options()
     };
     options.use_search_pattern = use_search_pattern;
+    options.silence = silence;
     options.keep_end_column =
         pattern.is_none() && replacement.is_none() && editor.cursor_prefers_line_end();
     while let Some(c) = rest.chars().next() {
@@ -103,7 +121,7 @@ pub(super) fn execute(
                 .saturating_add(isize::from(digit - b'0'))
         });
         if count == 0 && !options.suppress_error {
-            return Err(report_error(editor, "E939: Positive count required".into()));
+            return Err(report_error(editor, "E939: Positive count required".into()).into());
         }
         let after = range.last.max(1);
         let first = after - 1;
@@ -123,7 +141,7 @@ pub(super) fn execute(
         let line = rv_engine::MessageLine::new(bytes, display.display().to_owned());
         let message = line.text().to_owned();
         editor.report_text_cursor_message_lines(vec![line]);
-        return Err(message);
+        return Err(message.into());
     }
     match lines {
         Some(lines) => editor
@@ -140,6 +158,7 @@ pub(super) fn execute(
                 }
             }),
     }
+    .map_err(Failure::Execution)
 }
 
 struct Fields {

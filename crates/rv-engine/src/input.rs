@@ -580,7 +580,10 @@ impl Editor {
         self.clear_history_report();
         self.cancel_mapping();
         self.input_silent = false;
-        self.message = None;
+        let quiet_substitution = self.substitution_prompt_is_silent();
+        if !quiet_substitution {
+            self.message = None;
+        }
         if self.command_line.is_none() {
             // Vim's main loop reads the interrupt again while flushing got_int.
             self.record_typed_key(Key::Char('\x03'));
@@ -604,7 +607,9 @@ impl Editor {
         self.record_register_pending = false;
         self.restore_search_origin();
         self.command_line = None;
-        self.command_line_echo = None;
+        if !quiet_substitution || interrupted_substitute.is_some() {
+            self.command_line_echo = None;
+        }
         self.command_line_register = None;
         self.command_line_literal = false;
         self.command_line_literal_number = Default::default();
@@ -1052,9 +1057,11 @@ impl Editor {
                 Key::Enter | Key::Char('\n') => {
                     let scroll = self.command_line_display_rows().saturating_sub(1);
                     self.restore_search_origin();
-                    if scroll != 0 && self.search_input.is_none() {
-                        self.capture_wrapped_listing_echo();
-                    }
+                    let wrapped_echo = if scroll != 0 && self.search_input.is_none() {
+                        self.capture_wrapped_listing_echo()
+                    } else {
+                        None
+                    };
                     self.complete_command_line_echo();
                     let command = self.command_line.take().expect("command line");
                     if let Some(input) = self.search_input.take() {
@@ -1066,6 +1073,9 @@ impl Editor {
                         command.len() - command.as_str().trim_start_matches([' ', '\t']).len();
                     let effects = self.execute_ex_text(&command.slice(start..command.len()));
                     self.finish_wrapped_command_line(scroll);
+                    if self.substitution_prompt_is_silent() && wrapped_echo.is_some() {
+                        self.command_line_echo = wrapped_echo;
+                    }
                     if !command.is_empty()
                         && self.command_line_typed
                         && !self.preserve_ex_command_register

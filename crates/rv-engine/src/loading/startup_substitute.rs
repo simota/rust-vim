@@ -249,7 +249,7 @@ impl Editor {
             byte: 0,
         });
         self.execute_motion(crate::Motion::FirstNonBlank, None);
-        if task.options.print {
+        if task.options.print && task.options.shows_reports() {
             self.report_current_line(task.options.numbered, task.options.list);
         }
         self.finish_ex_io(pending.request, true, Vec::new())

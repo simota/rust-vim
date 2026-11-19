@@ -100,6 +100,11 @@ impl Editor {
     pub fn substitution_is_waiting(&self) -> bool {
         self.pending_substitute.is_some()
     }
+    pub fn substitution_prompt_is_silent(&self) -> bool {
+        self.pending_substitute
+            .as_ref()
+            .is_some_and(|task| !task.options.shows_reports())
+    }
     pub fn presentation_buffer(&self) -> &Buffer {
         self.pending_substitute
             .as_ref()
@@ -242,10 +247,7 @@ impl Editor {
                     + 1;
             }
             if let Err(error) = self.accept_substitute(&mut task, found, key != Key::Char('n')) {
-                self.fail_global();
-                let effects = self.finish_substitute(task, false);
-                self.message = Some(error);
-                return effects;
+                return self.fail_substitute_confirmation(task, error);
             }
         }
         self.continue_substitute_confirmation(task)
@@ -314,10 +316,7 @@ impl Editor {
         };
         if let Err(error) = result {
             task.warning_background = None;
-            self.fail_global();
-            let effects = self.finish_substitute(task, false);
-            self.message = Some(error);
-            return effects;
+            return self.fail_substitute_confirmation(task, error);
         }
         self.continue_substitute_confirmation(task)
     }
@@ -346,12 +345,23 @@ impl Editor {
             Ok(false) => self.finish_substitute(task, true),
             Err(error) => {
                 task.warning_background = None;
-                self.fail_global();
-                let effects = self.finish_substitute(task, false);
-                self.message = Some(error);
-                effects
+                self.fail_substitute_confirmation(task, error)
             }
         }
+    }
+
+    fn fail_substitute_confirmation(
+        &mut self,
+        task: PendingSubstitute,
+        error: String,
+    ) -> Vec<Effect> {
+        if task.options.silence == crate::ExSilence::MessagesAndErrors {
+            return self.finish_substitute(task, true);
+        }
+        self.fail_global();
+        let effects = self.finish_substitute(task, false);
+        self.message = Some(error);
+        effects
     }
     fn accept_substitute(
         &mut self,
@@ -421,7 +431,7 @@ impl Editor {
         let Some(at) = row.output.as_str().rfind('\n') else {
             return;
         };
-        if let Some(request) = self.readonly_warning_request() {
+        if let Some(request) = self.readonly_warning_with_silence(task.options.silence) {
             task.readonly_write = Some((request, ReadonlyWrite::Prefix));
             return;
         }
@@ -612,13 +622,13 @@ impl Editor {
             return Ok(true);
         }
         if !task.got_match && !task.options.suppress_error && self.global.is_none() {
-            return Err("置換パターンが見つかりません".into());
+            return Err(self.substitute_not_found_message());
         }
         Ok(false)
     }
     fn commit_substitute_row(&mut self, task: &mut PendingSubstitute) -> Result<(), String> {
         if task.row.as_ref().is_some_and(|row| row.start.is_some())
-            && let Some(request) = self.readonly_warning_request()
+            && let Some(request) = self.readonly_warning_with_silence(task.options.silence)
         {
             task.readonly_write = Some((request, ReadonlyWrite::Row));
             return Ok(());
@@ -745,6 +755,9 @@ impl Editor {
         Ok(())
     }
     fn present_substitute_question(&mut self, task: &mut PendingSubstitute) {
+        if !task.options.shows_reports() {
+            return;
+        }
         let source = crate::native_message::truncate_native_message(
             &task.replacement.question_source().to_bytes(),
             usize::from(self.cols.saturating_sub(1)),
@@ -817,6 +830,14 @@ impl Editor {
         self.check_pcmark();
         let answer = self.current_input;
         self.current_input = task.parent;
+        if !task.options.shows_reports() {
+            self.record_global_substitute(task.changes, task.changed_lines, None);
+            return if run_after && !task.after.is_empty() {
+                self.execute_ex_text_retaining_messages(&task.after, Vec::new())
+            } else {
+                Vec::new()
+            };
+        }
         if self.message_acknowledgement != Some(crate::MessageAcknowledgement::ReadonlySubstitute) {
             self.message = None;
         }
@@ -890,13 +911,18 @@ impl Editor {
         }
         let pending_row = task.row.as_ref().is_some_and(|row| row.start.is_some());
         let report = self.confirmation_report(&task, self.current_input, true);
-        let print = task.options.print && task.changes > 0;
+        let silence = task.options.silence;
+        let print = task.options.shows_reports() && task.options.print && task.changes > 0;
         // 行本体のu_savesubは割り込み時に空headerだけを残す。
         if pending_row {
             self.with_context_marks(|buffer| buffer.save_undo_header(task.cursor));
         }
         self.finish_substitute(task, false);
-        Some((report.unwrap_or_else(|| "Interrupted".into()), print))
+        match silence {
+            crate::ExSilence::MessagesAndErrors => None,
+            crate::ExSilence::Messages if report.is_some() => None,
+            _ => Some((report.unwrap_or_else(|| "Interrupted".into()), print)),
+        }
     }
 
     fn confirmation_report(

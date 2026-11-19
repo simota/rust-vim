@@ -221,7 +221,7 @@ impl Editor {
             self.finish_substitute_column(options.keep_end_column);
         }
         if options.count_only {
-            self.report_substitute_count(matches, matched_lines);
+            self.report_substitute_count(matches, matched_lines, options);
         } else if options.print {
             self.report_substitute_line(options);
         }

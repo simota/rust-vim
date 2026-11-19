@@ -266,15 +266,25 @@ impl Editor {
     }
 
     pub(super) fn readonly_warning_request(&mut self) -> Option<RequestId> {
+        self.readonly_warning_with_silence(crate::ExSilence::Inherit)
+    }
+
+    pub(super) fn readonly_warning_with_silence(
+        &mut self,
+        silence: crate::ExSilence,
+    ) -> Option<RequestId> {
         let buffer = self.windows[self.active_window].buffer;
         if !self.readonly() || self.is_modified() || !self.readonly_warned.insert(buffer) {
+            return None;
+        }
+        self.readonly_insert_warning = false;
+        if silence != crate::ExSilence::Inherit {
             return None;
         }
         self.next_request = self
             .next_request
             .checked_add(1)
             .expect("request ID overflow");
-        self.readonly_insert_warning = false;
         self.message = Some(READONLY_WARNING.into());
         Some(RequestId(self.next_request))
     }
@@ -424,8 +434,13 @@ impl Editor {
         true
     }
 
-    pub(super) fn defer_readonly_join(&mut self, lines: Range<usize>, flags: &str) -> bool {
-        let Some(request) = self.readonly_warning_request() else {
+    pub(super) fn defer_readonly_join(
+        &mut self,
+        lines: Range<usize>,
+        flags: &str,
+        silence: crate::ExSilence,
+    ) -> bool {
+        let Some(request) = self.readonly_warning_with_silence(silence) else {
             return false;
         };
         self.suspend_readonly(
@@ -852,7 +867,7 @@ impl Editor {
                 .execute_file_command_configured(crate::FileCommand::Read { path, after }, options),
             ReadonlyIntent::ShellFilter(_) => unreachable!("prepared filter handled above"),
             ReadonlyIntent::Join { lines, flags } => self
-                .run_prepared_substitute_join(lines, &flags)
+                .run_prepared_substitute_join(lines, &flags, crate::ExSilence::Inherit)
                 .map(|()| Vec::new()),
             ReadonlyIntent::Confirmation(task) => {
                 Ok(self.resume_readonly_substitute_confirmation(*task))
