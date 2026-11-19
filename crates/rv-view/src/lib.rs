@@ -546,6 +546,12 @@ fn restore_c1_echo(
 fn render_readonly_messages(editor: &Editor, frame: &mut Frame) {
     let (cols, rows) = frame.dimensions();
     let mut lines = Vec::new();
+    lines.extend(
+        editor
+            .readonly_line_messages()
+            .iter()
+            .map(rv_engine::MessageLine::display),
+    );
     if let Some(command) = editor.readonly_warning_command() {
         lines.push(command);
     }

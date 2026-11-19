@@ -224,6 +224,18 @@ cases = [
      None, [b'j', b'\x0c'], {}, b'fourth\nfirst\nthird\nfourth\nfifth\nsixth\nseventh\n'),
     ('ex-lines-transfer-move-flag', b'cpo&vim', b':5move 0p | 1,2p\r',
      None, [b'j', b'\x0c'], {}, b'fifth\nfirst\nsecond\nthird\nfourth\nsixth\nseventh\n'),
+    ('readonly-ex-lines-copy-pager', b'cpo&vim readonly', b':4copy 1 | 1,2p\r',
+     None, [b'j', b'\x0c'], {}, b'first\nfourth\nsecond\nthird\nfourth\nfifth\nsixth\nseventh\n'),
+    ('readonly-ex-lines-move-pager', b'cpo&vim readonly', b':5move 0 | 1,2p\r',
+     None, [b'j', b'\x0c'], {}, b'fifth\nfirst\nsecond\nthird\nfourth\nsixth\nseventh\n'),
+    ('readonly-ex-lines-delete-pager', b'cpo&vim readonly', b':2delete | 1,2p\r',
+     None, [b'j', b'\x0c'], {}, b'first\nthird\nfourth\nfifth\nsixth\nseventh\n'),
+    ('readonly-ex-lines-copy-count-pager', b'cpo&vim readonly', b':2,4copy 0 | 1,2p\r',
+     None, [b'j', b'\x0c'], {}, b'second\nthird\nfourth\nfirst\nsecond\nthird\nfourth\nfifth\nsixth\nseventh\n'),
+    ('readonly-ex-lines-copy-prior-pager', b'cpo&vim readonly', b':1p | 4copy 1 | 1,2p\r',
+     None, [b'j', b'\x0c'], {}, b'first\nfourth\nsecond\nthird\nfourth\nfifth\nsixth\nseventh\n'),
+    ('readonly-ex-lines-move-flag-pager', b'cpo&vim readonly', b':5move 0p | 1,2p\r',
+     None, [b'j', b'\x0c'], {}, b'fifth\nfirst\nsecond\nthird\nfourth\nsixth\nseventh\n'),
     ('silent-ex-lines-copy-print-readonly', b'cpo&vim readonly', b':silent 1,3copy 5#\r',
      None, [], {}, b'first\nsecond\nthird\nfourth\nfifth\nfirst\nsecond\nthird\n'),
     ('silent-ex-lines-copy-following-print', b'cpo&vim', b':silent 1,3copy 5p | $p\r',
@@ -250,13 +262,14 @@ records = []
 wrapped = {'silent-substitute-confirm-wrapped', 'silent-substitute-bang-confirm-wrapped'}
 for name, settings, keys, ready, following, following_ready, expected in cases:
     row = {'name': name, 'expected': list(expected)}
+    readonly_wait = name.startswith('readonly-ex-lines-')
     original = (b'first\nsecond\nthird\nfourth\nfifth\n'
-                if name.startswith(('silent-ex-lines-', 'ex-lines-')) else initial)
+                if readonly_wait or name.startswith(('silent-ex-lines-', 'ex-lines-')) else initial)
     if name in {'ex-lines-delete-multi', 'ex-lines-delete-multi-silent',
-                'ex-lines-delete-two-ranges'} or name.startswith('ex-lines-transfer-'):
+                'ex-lines-delete-two-ranges'} or readonly_wait or name.startswith('ex-lines-transfer-'):
         original += b'sixth\nseventh\n'
     cleanup = b':set modifiable\r' if name == 'silent-ex-lines-bang-unmodifiable' else b''
-    case = (name, original, b':set ' + settings + b'\r', keys, False)
+    case = (name, original, b':set ' + settings + b'\r', keys, readonly_wait)
     for side, native in [('native', True), ('rust', False)]:
         row[side] = report.observe(case, b'', native, ready=ready,
                                    following=following, following_ready=following_ready,
@@ -266,7 +279,7 @@ for name, settings, keys, ready, following, following_ready, expected in cases:
         assert actual['exit'] == 0 and actual['restored'], (name, side)
         if name.startswith('silent-normal-readonly-'):
             assert report.WARNING.encode() not in report.plain(bytes(actual['raw'])), (name, side)
-    fields = ('post', 'acknowledged', 'following', 'saved', 'source', 'exit', 'restored')
+    fields = ('during', 'post', 'acknowledged', 'following', 'saved', 'source', 'exit', 'restored')
     row['differences'] = [key for key in fields if row['native'][key] != row['rust'][key]]
     records.append(row)
     output.write_text(json.dumps(records))

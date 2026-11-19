@@ -27,6 +27,7 @@ pub(super) struct PendingReadonly {
     buffer: BufferId,
     intent: ReadonlyIntent,
     after: rv_core::ByteText,
+    line_messages: Vec<crate::MessageLine>,
     file_diagnostic: Option<crate::FilenameDiagnostic>,
     pub(super) previous_command: Option<rv_core::ByteText>,
     announced: bool,
@@ -300,6 +301,7 @@ impl Editor {
             buffer: self.windows[self.active_window].buffer,
             intent,
             after: "".into(),
+            line_messages: Vec::new(),
             file_diagnostic: None,
             previous_command: self.last_command.clone(),
             announced,
@@ -338,6 +340,25 @@ impl Editor {
         } else {
             false
         }
+    }
+
+    pub fn take_readonly_line_warning_effect(
+        &mut self,
+        after: &rv_core::ByteText,
+        messages: &[crate::MessageLine],
+    ) -> Option<Effect> {
+        let effect = self.take_readonly_warning_effect_text(after)?;
+        self.pending_readonly
+            .as_mut()
+            .expect("announced line warning")
+            .line_messages = messages.to_vec();
+        Some(effect)
+    }
+
+    pub fn readonly_line_messages(&self) -> &[crate::MessageLine] {
+        self.pending_readonly
+            .as_ref()
+            .map_or(&[], |task| task.line_messages.as_slice())
     }
 
     pub fn defer_ex_after_readonly(
@@ -754,6 +775,29 @@ impl Editor {
         }
         self.current_input = task.input;
         self.input_silent = task.silent;
+        let line_after = !task.after.is_empty()
+            && !task.silent
+            && matches!(
+                task.intent,
+                ReadonlyIntent::ExDelete { .. } | ReadonlyIntent::Transfer { .. }
+            );
+        let line_background = if line_after {
+            self.capture_ex_line_edit_background()
+        } else {
+            None
+        };
+        let keeps_warning = matches!(
+            task.intent,
+            ReadonlyIntent::Transfer {
+                operation: crate::LineTransfer::Move,
+                ..
+            }
+        );
+        let mut line_messages = task.line_messages;
+        if line_background.is_some() {
+            line_messages.push(READONLY_WARNING.to_owned().into());
+        }
+        let warning_end = line_messages.len();
         if let Some(background) = read_background {
             self.record_global_read_background(background);
         }
@@ -843,7 +887,16 @@ impl Editor {
                 register,
                 undo_start,
             } => {
+                let old_count = self.buffer().line_count();
                 self.resume_ex_delete(first, end, register, undo_start);
+                if line_background.is_some()
+                    && let Some(report) = self.ex_delete_line_report(
+                        old_count.saturating_sub(self.buffer().line_count()),
+                        self.normal_ex_silence(),
+                    )
+                {
+                    line_messages.push(report);
+                }
                 Ok(Vec::new())
             }
             ReadonlyIntent::Transfer {
@@ -851,14 +904,31 @@ impl Editor {
                 source,
                 destination,
                 print,
-            } => self
-                .transfer_lines(operation, source, destination)
-                .map(|()| {
-                    if let Some((numbered, list)) = print {
-                        self.report_current_line(numbered, list);
-                    }
-                    Vec::new()
-                }),
+            } => {
+                let count = source.len();
+                self.transfer_lines(operation, source, destination)
+                    .map(|()| {
+                        if line_background.is_some() {
+                            if let Some(report) = self.ex_transfer_line_report(
+                                operation,
+                                count,
+                                self.normal_ex_silence(),
+                            ) {
+                                line_messages.push(report);
+                            }
+                            if let Some((numbered, list)) = print {
+                                line_messages.push(self.formatted_report_line(
+                                    self.cursor().0,
+                                    numbered,
+                                    list,
+                                ));
+                            }
+                        } else if let Some((numbered, list)) = print {
+                            self.report_current_line(numbered, list);
+                        }
+                        Vec::new()
+                    })
+            }
             ReadonlyIntent::ReadFile {
                 path,
                 after,
@@ -908,7 +978,9 @@ impl Editor {
                 self.report_ex_diagnostic(message.message, crate::ExWarningPolicy::Stop);
             }
         }
-        if let Some(background) = print_background {
+        if line_background.is_none()
+            && let Some(background) = print_background
+        {
             let text = self.message.clone().unwrap_or_default();
             self.show_readonly_history_messages(background, vec![text]);
         }
@@ -924,7 +996,17 @@ impl Editor {
         } else if let Some(effect) = self.take_history_report_effect_text(&task.after) {
             effects.push(effect);
         } else if !file_read && self.pending_readonly.is_none() && !task.after.is_empty() {
-            effects.extend(self.execute_ex_text(&task.after));
+            if let Some(background) = line_background {
+                if line_messages.len() > warning_end {
+                    self.report_text_cursor_message_lines(line_messages.clone());
+                } else if !keeps_warning {
+                    self.clear_message();
+                }
+                effects.extend(self.execute_ex_text_retaining_messages(&task.after, line_messages));
+                self.use_ex_line_edit_background(background);
+            } else {
+                effects.extend(self.execute_ex_text(&task.after));
+            }
         }
         effects.extend(self.drain_input());
         effects

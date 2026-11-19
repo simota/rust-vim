@@ -971,9 +971,10 @@ impl Executor {
                 if silence != ExSilence::MessagesAndErrors {
                     result?;
                 }
-                if let Some(effect) =
-                    editor.take_readonly_warning_effect_text(&crate::text_part(source, remaining))
-                {
+                if let Some(effect) = editor.take_readonly_line_warning_effect(
+                    &crate::text_part(source, remaining),
+                    &messages,
+                ) {
                     return Ok(vec![effect]);
                 }
                 input = remaining;

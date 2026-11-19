@@ -15,6 +15,31 @@ fn warning(effects: Vec<Effect>) -> RequestId {
         })
         .expect("line edit must wait before undo save")
 }
+
+#[test]
+fn readonly_line_edit_tail_keeps_the_warning_and_preceding_output() {
+    let mut e = editor();
+    for key in ":1p | 1copy $ | 1,2p".chars() {
+        assert!(e.handle(Event::Key(Key::Char(key))).is_empty());
+    }
+    let request = warning(e.handle(Event::Key(Key::Enter)));
+    assert_eq!(e.buffer().text(), "abcdef\nnext\nlast");
+    assert_eq!(e.readonly_line_messages()[0].text(), "abcdef");
+    assert!(
+        e.handle(Event::ReadonlyWarningDone {
+            request,
+            interrupted: false,
+        })
+        .is_empty()
+    );
+    assert_eq!(e.buffer().text(), "abcdef\nnext\nlast\nabcdef");
+    let output = e.history_output().expect("combined readonly output");
+    assert_eq!(
+        output.raw_lines(),
+        ["abcdef", rv_engine::READONLY_WARNING, "abcdef", "next"]
+    );
+    assert!(output.restores_edited_body());
+}
 #[test]
 fn delete_records_registers_before_warning_and_cancels_the_bar_tail() {
     for interrupted in [false, true] {

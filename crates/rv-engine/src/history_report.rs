@@ -412,6 +412,7 @@ impl Editor {
     }
     pub fn readonly_messages_active(&self) -> bool {
         self.readonly_read_report.is_some()
+            || !self.readonly_line_messages().is_empty()
             || matches!(
                 self.message_acknowledgement,
                 Some(
