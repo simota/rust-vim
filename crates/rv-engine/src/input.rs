@@ -1412,7 +1412,7 @@ impl Editor {
                 self.start_ex_prompt(range);
             }
         }
-        if old_line_count != self.buffer().line_count() {
+        if !matches!(command, Command::Put { .. }) && old_line_count != self.buffer().line_count() {
             self.command_line_echo = None;
         }
         if let Some(effect) = self.take_readonly_warning_effect("") {

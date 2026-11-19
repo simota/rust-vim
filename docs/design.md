@@ -342,6 +342,8 @@ pub struct MotionResult {
 
 値は `Register { text: ByteText, kind: Charwise | Linewise | Blockwise }` で持ち、貼り付け方法は `kind` で決まります。`+`, `*` から読むコマンドは `Event::ClipboardRead` が届いてから実行し、それまで次のキーの処理を保留します。`handle` を止めないためです。
 
+Normalの `p`・`P` で末尾に行を追加したときは、完了済みのコマンド表示を保持します。通常表示で既存行を下へ移す貼り付けでは、その表示を消去します。追加行数が `report` を超え、保持中の別の報告がなければ、件数を表示してカーソルを貼り付け先の本文に保ちます。`<silent>` マッピングでも追加行数を報告します。
+
 
 実装の `RegisterKind::Blockwise { width }` は矩形のセル幅も保持します。未設定と空のCharwiseは区別し、通常レジスタの未設定の観測形式は空の内容と空の種類、設定済みの空のCharwiseは空の内容と `v` です。Linewiseのtextには最後の改行を含めます。無名は直近の格納先への参照として保持し、番号履歴や名前付き値と別に複製しません。`register` は `Cow<Register>` を返し、通常値は借用、状態から導出する特殊値は所有値とします。差分ハーネス用の `registers` はVimの内容・種類の文字列形式を返します。`set_register` はVimの `setreg` と同様、名前付き値の事前設定では無名の参照先を切り替えません。
 

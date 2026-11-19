@@ -169,7 +169,7 @@ impl Editor {
                 let insertion = Pos { byte, ..pos };
                 let Some(start) = self.buffer().pos_to_byte(insertion) else {
                     self.put_partial_charwise(insertion, pos, text);
-                    self.clear_readonly_after_line_change(old_line_count);
+                    self.finish_put(old_line_count, pos.line + 1 < old_line_count);
                     return;
                 };
                 let after = if text.starts_with('\n') {
@@ -187,7 +187,7 @@ impl Editor {
             }
             RegisterKind::Blockwise { width } => {
                 self.put_block(before, count, value, width);
-                self.clear_readonly_after_line_change(old_line_count);
+                self.finish_put(old_line_count, false);
                 return;
             }
         };
@@ -289,7 +289,25 @@ impl Editor {
                 .unwrap_or(0);
         }
         self.set_cursor(after);
+        let has_following_line = match policy {
+            MarkPolicy::Linewise { at, .. } => at < old_line_count,
+            _ => pos.line + 1 < old_line_count,
+        };
+        self.finish_put(old_line_count, has_following_line);
+    }
+
+    fn finish_put(&mut self, old_line_count: usize, has_following_line: bool) {
         self.clear_readonly_after_line_change(old_line_count);
+        let inserted = self.buffer().line_count().saturating_sub(old_line_count);
+        if inserted > 0 && has_following_line {
+            self.clear_completed_command_line_echo();
+        }
+        if self.global.is_none()
+            && self.message.is_none()
+            && let Some(message) = self.line_delta_report(inserted as isize)
+        {
+            self.report_text_cursor_message(message);
+        }
     }
 
     fn put_partial_charwise(&mut self, insertion: Pos, before: Pos, text: rv_core::ByteText) {

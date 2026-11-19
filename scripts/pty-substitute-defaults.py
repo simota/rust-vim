@@ -81,6 +81,18 @@ cases = [
      confirm, [b'a'], {}, b'X X\n'),
     ('operator-g-ampersand-confirm-quit', b'cpo&vim\r:1s/a/X/gc\ra', b'jdg&',
      confirm, [b'q'], {}, b'X X\n'),
+    ('put-at-end-keeps-echo', b'cpo&vim\r:1s/a/X/g', b'jyy',
+     None, [b'p'], {}, b'X X\na a\na a\n'),
+    ('put-before-end-clears-echo', b'cpo&vim\r:1s/a/X/g', b'jyy',
+     None, [b'P'], {}, b'X X\na a\na a\n'),
+    ('put-at-report-threshold', b'cpo&vim\r:1s/a/X/g', b'jyy',
+     None, [b'2p'], {}, b'X X\na a\na a\na a\n'),
+    ('put-above-report-threshold', b'cpo&vim\r:1s/a/X/g', b'jyy',
+     None, [b'3p'], {}, b'X X\na a\na a\na a\na a\n'),
+    ('put-singular-report', b'cpo&vim\r:1s/a/X/g', b'jyy',
+     None, [b':set report=0\r', b'p'], {}, b'X X\na a\na a\n'),
+    ('put-silent-mapping-report', b'cpo&vim\r:nnoremap <silent> Z 3p\r:1s/a/X/g', b'jyy',
+     None, [b'Z'], {}, b'X X\na a\na a\na a\na a\n'),
 ]
 output = Path(os.environ.get('RV_SUBSTITUTE_DEFAULTS_PTY',
                              report.ROOT / 'target/substitute-defaults-pty.json'))
