@@ -380,6 +380,7 @@ impl Editor {
         });
         self.execute_motion(crate::Motion::FirstNonBlank, None);
         if silent {
+            self.silent_print_moves_message_cursor();
             self.check_pcmark();
             return Ok(());
         }

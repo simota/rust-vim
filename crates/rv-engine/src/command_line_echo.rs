@@ -191,6 +191,7 @@ pub struct CommandLineEcho {
     scrollback: Option<String>,
     input_overlay_origin: Option<usize>,
     completed_first_row: bool,
+    silent_normal_error_column: Option<usize>,
 }
 fn command_display_text(text: &ByteText) -> Cow<'_, str> {
     if !text.has_raw_bytes() {
@@ -335,18 +336,18 @@ impl CommandLineEcho {
         echo
     }
     pub fn repaint_message(&mut self, text: &ByteText, columns: u16) {
-        self.paint_message(text, columns, true);
+        self.paint_message(text, columns, 0, true);
     }
     pub(super) fn overwrite_message(&mut self, text: &ByteText, columns: u16) {
-        self.paint_message(text, columns, false);
+        self.paint_message(text, columns, 0, false);
     }
-    fn paint_message(&mut self, text: &ByteText, columns: u16, clear_tail: bool) {
+    fn paint_message(&mut self, text: &ByteText, columns: u16, column: usize, clear_tail: bool) {
         if self.native.is_none() {
             *self =
                 Self::native_snapshot("", &self.physical_text().into(), columns, self.ambiwidth);
         }
         self.native.as_mut().expect("native message").message = true;
-        self.position = 0;
+        self.position = column;
         let text = crate::native_message::native_screen_text(&text.to_bytes());
         if clear_tail {
             self.put_text(&text, columns);
@@ -857,9 +858,41 @@ impl Editor {
             ));
         }
         let fragment = self.command_line_fragment_start();
+        let silent_normal_error_column = (self.normal_ex_silence() == crate::ExSilence::Messages
+            && self.search_input.is_none())
+        .then(|| self.command_line_cursor_column());
         let echo = self.command_line_echo.as_mut().expect("command echo");
         echo.cursor = None;
         echo.scrollback = fragment.map(|column| echo.physical_text_on(0, column, usize::MAX));
+        echo.silent_normal_error_column = silent_normal_error_column;
+    }
+
+    pub(super) fn silent_print_moves_message_cursor(&mut self) {
+        if let Some(echo) = self.command_line_echo.as_mut()
+            && let Some(column) = echo.silent_normal_error_column.as_mut()
+        {
+            *column = 0;
+        }
+    }
+
+    pub(super) fn show_silent_normal_error(&mut self) {
+        if self.normal_ex_silence() != crate::ExSilence::Messages || self.history_output.is_some() {
+            return;
+        }
+        let Some((mut echo, column)) = self.completed_command_line_echo().and_then(|echo| {
+            let column = echo.silent_normal_error_column?;
+            (!echo.cells.is_empty()).then(|| (echo.clone(), column))
+        }) else {
+            return;
+        };
+        let Some(message) = self.message_bytes().filter(|bytes| !bytes.contains(&b'\n')) else {
+            return;
+        };
+        let message = ByteText::from_bytes(message);
+        echo.paint_message(&message, self.cols, column, true);
+        if echo.rows(self.cols) == 1 {
+            self.report_file_message_echo(&message, echo);
+        }
     }
     // Vim keeps the last printed chunk of the command line in scrollback.
     // Cursor movement alone produces no new chunk.

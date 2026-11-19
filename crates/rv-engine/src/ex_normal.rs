@@ -130,11 +130,12 @@ impl Editor {
             row
         });
         let body = frame.body.clone();
+        let silent = frame.silence != ExSilence::Inherit;
         if let Some(line) = position {
             self.set_cursor(Pos { line, byte: 0 });
         }
         self.input.prepend_action(InputAction::NormalEnd);
-        self.input.prepend(body, 1);
+        self.input.prepend_with_silence(body, 1, silent);
     }
     pub(super) fn finish_normal(&mut self) -> Vec<Effect> {
         let mut effects = Vec::new();

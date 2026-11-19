@@ -509,6 +509,7 @@ impl Editor {
                         self.report_text_cursor_message_lines(lines);
                     } else {
                         self.message = Some(message);
+                        self.show_silent_normal_error();
                     }
                     self.flush_generated_input();
                     Vec::new()

@@ -41,6 +41,27 @@ cases = [
     ('matched-query-overwrites', global_map, b':nmap <special><unique> Q', [b'j', b'\x0c'], body),
     ('missing-query-clears', global_map, b':nmap <unique><nowait><buffer> Z', [b'j', b'\x0c'], body),
 ]
+for name, rhs in [
+    ('query', b'nmap Q'),
+    ('set', b'set number'),
+    ('option-query', b'set report?'),
+    ('missing', b'nunmap Z'),
+    ('missing-with-tail', b'nunmap Z<Bar>set number'),
+    ('unique', b'nmap <unique> Q l'),
+    ('unknown-command', b'invalidcommand'),
+    ('print-before-error', b'1p<Bar>nunmap Z'),
+    ('substitute-error', b's/zz/X/'),
+    ('nested', b'silent normal W'),
+    ('invalid-bang', b'nmap! Q 0x'),
+]:
+    setup = b':nmap W :nunmap Z<CR>\r:nmap Q :' + rhs + b'<CR>\r'
+    for modifier in (b'silent', b'silent!'):
+        label = f'normal-{name}-{modifier.decode()}'
+        cases.append((label, setup, b':' + modifier + b' normal Q', [b'j', b'\x0c'], body))
+cases += [
+    ('normal-padded', b':nmap Q :nunmap Z<CR>\r', b':silent normal ' + b' ' * 60 + b'Q', [b'j', b'\x0c'], body),
+    ('normal-motion', b':nmap Q :nunmap Z<CR>\r', b':silent normal lQ', [b'j', b'\x0c'], body),
+]
 
 output = observer.ROOT / 'target/silent-ex-map-pty.json'
 output.parent.mkdir(parents=True, exist_ok=True)

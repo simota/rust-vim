@@ -97,6 +97,33 @@ fn ex_silent_normal_keeps_nested_mapping_errors_silent() {
 }
 
 #[test]
+fn silent_normal_keeps_the_visible_outer_command_and_places_inner_errors() {
+    for (rhs, modifier, expected) in [
+        ("nmap Q", "silent", ":silent normal Q"),
+        ("nunmap Z", "silent", ":silent nE31: No such mapping"),
+        (
+            "nunmap Z<Bar>set number",
+            "silent",
+            ":silent normal Q    E31: No such mapping",
+        ),
+        ("nunmap Z<Bar>set number", "silent!", ":silent! normal Q"),
+        ("1p<Bar>nunmap Z", "silent", "E31: No such mapping"),
+    ] {
+        let mut e = editor("first\nlast");
+        input(
+            &mut e,
+            &format!(":nmap Q :{rhs}<CR>\r:{modifier} normal Q\r"),
+        );
+        let visible = e.presentation_message().map(str::to_owned).or_else(|| {
+            e.completed_command_line_echo()
+                .map(|echo| echo.physical_text())
+        });
+        assert_eq!(visible.as_deref(), Some(expected), "{rhs}, {modifier}");
+        assert_eq!(e.buffer().text(), "first\nlast");
+    }
+}
+
+#[test]
 fn ex_silent_mapping_keeps_prior_output_until_enter() {
     for (modifier, last) in [("silent", "E31: No such mapping"), ("silent!", "last")] {
         let mut e = editor("first\nlast");
