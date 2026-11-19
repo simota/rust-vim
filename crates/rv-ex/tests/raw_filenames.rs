@@ -425,3 +425,23 @@ fn startup_argument_environment_is_resolved_before_single_file_unquoting() {
     };
     assert_eq!(path.as_os_str().as_bytes(), b"raw\xff/file name.bak");
 }
+
+#[test]
+fn replacement_wildcards_join_an_explicit_glob_without_starting_one_on_their_own() {
+    let name = b"raw\xff[1]?*";
+    let mut literal = editor();
+    literal.set_oldfiles(vec![OsString::from_vec(name.to_vec()).into()]);
+    let effects = literal.execute_ex("read #<1");
+    let [Effect::LoadFile { path, .. }] = effects.as_slice() else {
+        panic!("{effects:?}");
+    };
+    assert_eq!(path.as_os_str().as_bytes(), name);
+
+    let mut explicit = editor();
+    explicit.set_oldfiles(vec![OsString::from_vec(name.to_vec()).into()]);
+    let effects = explicit.execute_ex("read #<1*.txt");
+    let [Effect::ExpandFilename { pattern, .. }] = effects.as_slice() else {
+        panic!("{effects:?}");
+    };
+    assert_eq!(pattern.as_os_str().as_bytes(), b"raw\xff[1]?**.txt");
+}

@@ -1268,7 +1268,9 @@ fn filename(
                 } else {
                     let value = ByteText::from_bytes(&value);
                     for (at, c) in value.as_str().char_indices() {
-                        if "*?[$`{}'\\".contains(c) {
+                        // The input enables globbing. Once enabled, wildcards
+                        // from substituted filenames contribute to the pattern.
+                        if "$`'\\".contains(c) {
                             pattern.push('\\');
                         }
                         pattern.push_text(&value.slice(at..at + c.len_utf8()));

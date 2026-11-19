@@ -252,4 +252,26 @@ for label, arguments, script, steps, history, inputs, expected in [
     output.write_text(json.dumps(rows))
     print(label, row['differences'], flush=True)
 
-assert len(rows)==40 and not any(row['differences'] for row in rows)
+for label, token, argument, name, match, history in [
+    ('current-file-wildcards', b'%', b'a[1]', b'a[1]', b'a1.txt', None),
+    ('oldfile-wildcards', b'#<1', b'start.txt', b'raw\xff b[1]', b'raw\xff b1.txt', 'history'),
+    ('oldfile-braces', b'#<1', b'start.txt', b'a{b,c}[1]', b'ab1.txt', 'history'),
+]:
+    for mode, suffix, expected in [('literal', b'', b'LITERAL\n'), ('glob', b'*.txt', b'WILD\n')]:
+        inputs = {os.fsdecode(name): b'LITERAL\n', os.fsdecode(match): b'WILD\n'}
+        if history is not None:
+            inputs.update({'history': b'# File history\n*encoding=utf-8\n> ' + name + b'\n',
+                           os.fsdecode(argument): b'BODY\n'})
+        original = inputs[os.fsdecode(argument)].strip()
+        steps = ((original, b':0r ' + token + suffix + b'\r:w! captured\r:q!\r'),)
+        row = {'name': f'{label}-{mode}'}
+        for side, native in [('native', True), ('rust', False)]:
+            row[side] = startup(native, default, default, b'', inputs, None, (argument,), steps, history=history)
+            assert row[side]['exit'] == 0 and row[side]['restored'], (label, side, row[side])
+        expected_bytes = list(expected + inputs[os.fsdecode(argument)])
+        row['differences'] = [side for side in ('native', 'rust') if row[side]['captured'] != expected_bytes]
+        rows.append(row)
+        output.write_text(json.dumps(rows))
+        print(row['name'], row['differences'], flush=True)
+
+assert len(rows)==46 and not any(row['differences'] for row in rows)
