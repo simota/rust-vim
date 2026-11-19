@@ -185,3 +185,34 @@ fn insert_quotation_keeps_received_terminal_bytes_and_repeats_them() {
     keys(&mut editor, "u");
     assert_eq!(editor.buffer().text(), "\x1b[AXAB");
 }
+
+#[test]
+fn insert_quotation_reduces_buffered_protocol_unless_shifted() {
+    for (prefix, expected, repeated) in [
+        (Key::Char('\x16'), "\x01", "\x01\x01XXAB"),
+        (
+            Key::Modified {
+                character: 'V',
+                modifiers: 6,
+            },
+            "\x1b[97;5u",
+            "\x1b[97;5u\x1b[97;5uXXAB",
+        ),
+    ] {
+        let mut editor = Editor::with_text("AB".into());
+        keys(&mut editor, "i");
+        assert!(editor.handle(Event::Key(prefix)).is_empty());
+        let raw = std::iter::once(Key::Escape)
+            .chain("[97;5u".chars().map(Key::Char))
+            .collect();
+        let effects = editor.handle(Event::TerminalInput {
+            raw,
+            key: Key::Char('\x01'),
+        });
+        assert!(effects.is_empty(), "{effects:?}");
+        keys(&mut editor, "X\x1b");
+        assert_eq!(editor.buffer().text(), format!("{expected}XAB"));
+        keys(&mut editor, ".");
+        assert_eq!(editor.buffer().text(), repeated);
+    }
+}

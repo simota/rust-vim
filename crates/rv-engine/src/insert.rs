@@ -1,5 +1,5 @@
 use crate::{Editor, Key, Mode};
-use rv_core::{Pos, Transaction};
+use rv_core::{ByteText, Pos, Transaction};
 
 impl Editor {
     fn previous_pos(&self, pos: Pos) -> Option<Pos> {
@@ -54,6 +54,7 @@ impl Editor {
                 },
                 Some(pos),
                 false,
+                None,
             );
             if entry == 'O' {
                 self.set_cursor(Pos {
@@ -154,9 +155,16 @@ impl Editor {
 
     pub(super) fn insert_key(&mut self, key: Key) {
         if let Some(mut literal) = self.insert_literal.take() {
+            let code = key.native_code() as i32;
+            let protocol = (!literal.no_reduce_keys
+                && self
+                    .current_input
+                    .is_some_and(|input| input.source == crate::KeySource::Typed))
+            .then(|| self.consume_literal_protocol(code))
+            .flatten();
             let (value, replay) = if let Key::Native(value) = key {
                 (value.value() as i32, false)
-            } else if let Some(decoded) = literal.push(key.native_code() as i32) {
+            } else if let Some(decoded) = literal.push(protocol.map_or(code, |(code, _)| code)) {
                 decoded
             } else {
                 self.insert_literal = Some(literal);
@@ -165,10 +173,31 @@ impl Editor {
             if let Some(codepoint) = u32::try_from(value).ok().and_then(|value| {
                 rv_core::NativeCodepoint::new(if value == 10 { 0 } else { value })
             }) {
-                self.insert_resolved_key(Key::Native(codepoint), true);
+                self.insert_resolved_key(Key::Native(codepoint), true, None);
+            } else if value < 0 {
+                let modifiers = protocol.map_or_else(
+                    || match key {
+                        Key::Special { modifiers, .. } => modifiers,
+                        _ => 0,
+                    },
+                    |(_, modifiers)| modifiers,
+                );
+                self.insert_symbolic_literal(value, modifiers);
             }
             if replay && let Some(mut input) = self.current_input {
-                input.key = key;
+                input.key = if let Some((code, modifiers)) = protocol {
+                    if let Some(character) = u32::try_from(code).ok().and_then(char::from_u32) {
+                        Key::received_character(character, modifiers)
+                    } else if let Some(identity) =
+                        code.checked_neg().and_then(|code| u16::try_from(code).ok())
+                    {
+                        Key::from_terminal_code(identity.to_le_bytes(), modifiers)
+                    } else {
+                        return;
+                    }
+                } else {
+                    key
+                };
                 self.prepend_keys(vec![input]);
             }
             return;
@@ -176,14 +205,38 @@ impl Editor {
         if matches!(
             key,
             Key::Char('\x16' | '\x11') | Key::Control('\x16' | '\x11')
-        ) {
+        ) || matches!(key, Key::Modified { modifiers: 2 | 4 | 6, .. }
+            if matches!(key.native_code(), 17 | 22))
+        {
             self.insert_literal = Some(crate::command_line_literal::LiteralNumber::start(key));
             return;
         }
-        self.insert_resolved_key(key, false);
+        self.insert_resolved_key(key, false, None);
     }
 
-    fn insert_resolved_key(&mut self, key: Key, quoted: bool) {
+    fn insert_symbolic_literal(&mut self, code: i32, modifiers: u8) {
+        let Some(name) = self
+            .ex_handler
+            .as_ref()
+            .and_then(|handler| handler.command_line_special_key(code, modifiers))
+        else {
+            return;
+        };
+        if !name.as_str().starts_with('<') || !name.as_str().ends_with('>') {
+            return;
+        }
+        let prefix = name.slice(0..name.len() - 1);
+        let lead =
+            Key::Native(rv_core::NativeCodepoint::new(u32::from('<')).expect("literal lead"));
+        if self.reject_unmodifiable() {
+            return;
+        }
+        self.insert_resolved_key(lead, true, Some(&prefix));
+        self.generated_insert_run = false;
+        self.prepend_script(vec![Key::Char('>')]);
+    }
+
+    fn insert_resolved_key(&mut self, key: Key, quoted: bool, literal_prefix: Option<&ByteText>) {
         if matches!(key, Key::Left | Key::Right | Key::Up | Key::Down) || key.line_edge().is_some()
         {
             self.insert_arrow(key);
@@ -262,18 +315,27 @@ impl Editor {
                 self.buffers[id].set_operation_marks(start, end);
             }
             self.buffers[id].set_mark('^', end);
-            self.insert_key_with_policy(key, rv_core::MarkPolicy::Text, None, quoted);
+            self.insert_key_with_policy(
+                key,
+                rv_core::MarkPolicy::Text,
+                None,
+                quoted,
+                literal_prefix,
+            );
             self.finish_change();
         } else {
             let version = self.buffer().version();
-            self.insert_key_with_policy(key, rv_core::MarkPolicy::Text, None, quoted);
+            self.insert_key_with_policy(
+                key,
+                rv_core::MarkPolicy::Text,
+                None,
+                quoted,
+                literal_prefix,
+            );
             if self.buffer().version() != version
                 && let Some(record) = self.insert_recording.as_mut()
             {
-                if quoted {
-                    record.push(Key::Char('\x16'));
-                }
-                record.push(key);
+                record_insert_keys(record, key, quoted, literal_prefix);
             }
             if self.buffer().version() != version
                 && self.message.as_deref() == Some(crate::READONLY_WARNING)
@@ -290,6 +352,7 @@ impl Editor {
         policy: rv_core::MarkPolicy,
         before: Option<Pos>,
         quoted: bool,
+        literal_prefix: Option<&ByteText>,
     ) {
         let generated_literal = self
             .current_input
@@ -325,7 +388,12 @@ impl Editor {
                 (start..native, rv_core::ByteText::default())
             }
             Key::Enter => (native..native, "\n".into()),
-            Key::Native(value) => (native..native, rv_core::ByteText::from(value)),
+            Key::Native(value) => (
+                native..native,
+                literal_prefix
+                    .cloned()
+                    .unwrap_or_else(|| ByteText::from(value)),
+            ),
             Key::Char('\t')
                 if self.option("expandtab") == Some(&crate::OptionValue::Bool(true)) =>
             {
@@ -372,7 +440,12 @@ impl Editor {
             .buffer()
             .prepare_native_edit(range, text, after)
             .expect("native insert");
-        if self.defer_startup_insert((key, quoted), &prepared, policy, mark_change) {
+        if self.defer_startup_insert(
+            (key, quoted, literal_prefix),
+            &prepared,
+            policy,
+            mark_change,
+        ) {
             return;
         }
         let mut after = prepared.cursor_after;
@@ -381,7 +454,10 @@ impl Editor {
         } else {
             policy
         };
-        let wrap = self.plan_insert_wrap(key, pos);
+        let wrap = literal_prefix
+            .is_none()
+            .then(|| self.plan_insert_wrap(key, pos))
+            .flatten();
         let mark_change = mark_change || wrap.is_some() || self.at_insert_wrap_margin(pos);
         let mut edits = vec![prepared.edit];
         if let Some(wrap) = wrap {
@@ -417,5 +493,20 @@ impl Editor {
             self.buffers[id].set_change_mark(start);
         }
         self.set_cursor(after);
+    }
+}
+
+pub(super) fn record_insert_keys(
+    record: &mut Vec<Key>,
+    key: Key,
+    quoted: bool,
+    literal_prefix: Option<&ByteText>,
+) {
+    if quoted {
+        record.push(Key::Char('\x16'));
+    }
+    record.push(key);
+    if let Some(prefix) = literal_prefix {
+        record.extend(prefix.as_str().chars().skip(1).map(Key::Char));
     }
 }

@@ -58,6 +58,19 @@ for key, sequence in [
     cases.append(('quote-' + key, b'AB\n', quoted, sequence + b'XAB\n'))
     cases.append(('quote-' + key + '-repeat', b'AB\n', quoted + b'.', sequence * 2 + b'XXAB\n'))
 
+for prefix_name, prefix in [('ctrl-v', b'\x16'), ('ctrl-shift-v', b'\x1b[86;6u')]:
+    for label, sequence, decoded in [
+        ('ctrl-a', b'\x1b[97;5u', b'\x01'),
+        ('shift-a', b'\x1b[97;2u', b'a'),
+        ('alt-a', b'\x1b[97;3u', 'á'.encode()),
+        ('ctrl-a-long', b'\x1b[27;5;97~', b'\x01'),
+    ]:
+        name = f'{prefix_name}-{label}'
+        quoted = b'i' + prefix + sequence + b'X\x1b'
+        inserted = decoded if prefix_name == 'ctrl-v' else sequence
+        cases.append((name, b'AB\n', quoted, inserted + b'XAB\n'))
+        cases.append((name + '-repeat', b'AB\n', quoted + b'.', inserted * 2 + b'XXAB\n'))
+
 rows = []
 try:
     with tempfile.TemporaryDirectory() as directory:

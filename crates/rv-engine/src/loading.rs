@@ -61,7 +61,7 @@ struct StartupInsert {
     append_at: Option<usize>,
     cursor: Pos,
     policy: MarkPolicy,
-    record: Option<(Key, bool)>,
+    record: Vec<Key>,
     open_line: bool,
     mark_change: bool,
 }
@@ -152,7 +152,7 @@ impl Editor {
     }
     pub(super) fn defer_startup_insert(
         &mut self,
-        key: (Key, bool),
+        key: (Key, bool, Option<&ByteText>),
         prepared: &rv_core::PreparedNativeEdit,
         policy: MarkPolicy,
         mark_change: bool,
@@ -182,7 +182,10 @@ impl Editor {
         } else {
             prepared.cursor_after
         };
-        let record = self.insert_recording.as_ref().map(|_| key);
+        let mut record = Vec::new();
+        if self.insert_recording.is_some() {
+            crate::insert::record_insert_keys(&mut record, key.0, key.1, key.2);
+        }
         self.startup_load_effects = self.start_load(path, false, None);
         let pending = self.pending_load.as_mut().expect("startup load");
         pending.startup = true;
@@ -284,13 +287,8 @@ impl Editor {
                 self.buffers[target].set_change_mark(Pos::default());
             }
         }
-        if let Some((key, quoted)) = insert.record
-            && let Some(record) = self.insert_recording.as_mut()
-        {
-            if quoted {
-                record.push(Key::Char('\x16'));
-            }
-            record.push(key);
+        if let Some(record) = self.insert_recording.as_mut() {
+            record.extend(insert.record);
         }
         self.message = if loaded.recovery.is_some() {
             Some("未完了の保存を検出しました。保存前の内容です。:recover で元ファイルを復元してください".into())

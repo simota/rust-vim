@@ -103,6 +103,7 @@ pub struct InputState {
     timer_dirty: bool,
     physical_ctrl_c_interrupts: bool,
     literal_terminal_input: bool,
+    accepts_terminal_insert_quote: bool,
     timeout: Option<Duration>,
     editor_signature: Option<(rv_engine::BufferId, u64)>,
     native_read_signature: Option<(rv_engine::BufferId, u64)>,
@@ -140,6 +141,7 @@ impl Default for InputState {
             timer_dirty: false,
             physical_ctrl_c_interrupts: true,
             literal_terminal_input: false,
+            accepts_terminal_insert_quote: false,
             timeout: Some(Duration::from_millis(1000)),
             editor_signature: None,
             native_read_signature: None,
@@ -157,6 +159,7 @@ impl InputState {
         ));
         self.physical_ctrl_c_interrupts = editor.physical_ctrl_c_interrupts();
         self.literal_terminal_input = editor.literal_terminal_input_pending();
+        self.accepts_terminal_insert_quote = editor.accepts_terminal_insert_quote();
         if !editor.insert_escape_preview_allowed()
             && (self.escape_preview_timer.is_some() || self.escape_preview_visible)
         {

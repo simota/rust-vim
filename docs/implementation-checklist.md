@@ -302,6 +302,7 @@
 - [x] `modified`/`mod`の明示設定と動的照会（local/global/alias/toggle/default/<、本文版・undo/save番号不変、undo/redoのflag、形式の解除基準、要求後の明示指定を保存応答で保持、回復情報/保存guardとflagの分離、all resetの基準保持を実装。新Core10/Engine12/Ex3を含む標準10command/2489Rust、新392状態/実PTY7対と既存全15群が成功。source1281/runtime40/helper2の不変監査・保存・再読込を完了。modifiable/maは下項で受入済み。set/map/file MVP/M3親は未完了）
 - [x] `modifiable`/`ma`の設定と編集制御（スコープ、通常の編集と読込の拒否、許可される履歴移動、公開API、拒否時の診断とレジスタ・操作マークを検証。標準10検査・2524 Rustテスト、固定Vimとの差分28群が成功。恒久比較はma825条件、undo番地134条件、実PTY12対。）
 - [x] `expandtab`/`et`の通常Tab・引用Tab・数値引用・繰り返しとbinary連動（固定Vimとの177設定・編集状態、追加51設定状態、実PTY5対、標準10検査・2533 Rustテスト。可変tabstopと特殊キー表記は別の対応範囲。）
+- [x] Insertの特殊キー引用（通常の物理キーは元の端末バイト、マッピングからの特殊キーは名前を挿入。CSI uとmodifyOtherKeysの既読入力をCtrl-Vで復号し、Ctrl-Shift-Vでは保持する。繰り返し、挿入レジスタ、undo、折り返しも検証。名前22状態、組み合わせ72状態、物理・拡張入力の実PTY32対、コマンドライン引用の既存32対、Rust 2550テストが成功。拡張入力の全受信境界は継続検証。）
 - [x] `textwidth`/`tw`・`wrapmargin`/`wm`の通常挿入時の折り返しとbinary連動（幅優先順位、行番号、既定コメント継続、元byte、マーク、undo/redo、負の値、ローカル・グローバル・退避値継承を検証。固定Vimの690状態、実PTY8対、Rust 2540テスト。構成可能なコメント・書式設定との組み合わせは別の残件。）
 - [x] `modeline`/`ml`・`modelines`/`mls`のファイル読込とbinary連動（先頭と末尾の検索、版条件、原byte、局所設定、設定エラーと継続、起動ファイルの遅延読込。Vim 288状態と文字コード初期値を揃えた56状態、実PTY11対、Rust 2547テストを検証。バッファ・ウィンドウ切替時の適用はM4に残す。）
 - [x] 宣言済みoptionの`<`による現在Global値への復元（set/setlocal/setglobalの更新先、Bool no/invと他型の拒否、後続文字E488・値保持を新Ex3/通常Native72の8組Local/Global値・照会/診断byteで検証。元42+追加6のMain48と旧86/補足2の136PTY、2044Rust/標準8gate、旧7340を含む7412比較、audit9595/source/8runtimeが成功。元Ex-mode72の24追加LF差は別観測として保持。未宣言option・複数buffer/window管理・一般silent!/global/resize混在とset/map親は未完了）

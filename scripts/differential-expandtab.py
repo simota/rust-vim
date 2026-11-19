@@ -73,26 +73,34 @@ def fingerprint(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+def cases():
+    for profile, data in FIXTURES.items():
+        for name, sequence in SEQUENCES.items():
+            for count in range(len(sequence) + 1):
+                yield profile, data, name, ['edit body', *sequence[:count]]
+    for key in ['Up', 'Right', 'F2', 'S-Tab', 'Del', 'Home', 'PageUp', 'C-Left', 'C-S-V', 'C-BS', 'BS']:
+        sequence = ['edit body', f'inoremap Q <C-V><{key}>X<Esc>', 'normal iQ']
+        yield 'empty', FIXTURES['empty'], f'quote-{key}', sequence
+        yield 'empty', FIXTURES['empty'], f'quote-{key}', [*sequence, 'normal .']
+
+
 def main():
     inputs = [VIM, DRIVER, Path(__file__)]
     before = {str(path): fingerprint(path) for path in inputs}
     observations = []
     try:
-        for profile, data in FIXTURES.items():
-            for name, sequence in SEQUENCES.items():
-                for count in range(len(sequence) + 1):
-                    commands = ['edit body', *sequence[:count]]
-                    encoded = [command.encode() for command in commands]
-                    with tempfile.TemporaryDirectory(prefix='rv-expandtab-') as directory:
-                        case = Path(directory)
-                        body = case / 'body'
-                        body.write_bytes(data)
-                        expected = native_state(case, encoded)
-                        assert body.read_bytes() == data
-                        actual = rust_state(case, encoded)
-                        assert body.read_bytes() == data
-                    observations.append({'profile': profile, 'series': name, 'commands': commands,
-                                         'native': expected, 'actual': actual, 'matched': expected == actual})
+        for profile, data, name, commands in cases():
+            encoded = [command.encode() for command in commands]
+            with tempfile.TemporaryDirectory(prefix='rv-expandtab-') as directory:
+                case = Path(directory)
+                body = case / 'body'
+                body.write_bytes(data)
+                expected = native_state(case, encoded)
+                assert body.read_bytes() == data
+                actual = rust_state(case, encoded)
+                assert body.read_bytes() == data
+            observations.append({'profile': profile, 'series': name, 'commands': commands,
+                                 'native': expected, 'actual': actual, 'matched': expected == actual})
     finally:
         after = {str(path): fingerprint(path) for path in inputs}
         OUTPUT.parent.mkdir(parents=True, exist_ok=True)
@@ -100,10 +108,10 @@ def main():
                                       'integrity_errors': [name for name in before if before[name] != after[name]]},
                                      ensure_ascii=False, indent=2))
         assert before == after
-    assert len(observations) == 177
+    assert len(observations) == 199
     differences = [row for row in observations if not row['matched']]
     assert not differences, differences[:3]
-    print('Expandtab: 177 states matched Vim')
+    print(f'Expandtab and Insert quotation: {len(observations)} states matched Vim')
 
 
 if __name__ == '__main__':

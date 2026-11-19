@@ -104,6 +104,13 @@ impl InputState {
             .chain(self.undecoded.iter().copied())
             .collect()
     }
+    fn first_raw_byte(&self) -> Option<u8> {
+        self.ready_raw
+            .iter()
+            .find_map(|bytes| bytes.first())
+            .or_else(|| self.undecoded.front())
+            .copied()
+    }
     fn replay_terminal_bytes(&mut self, bytes: Vec<u8>) {
         self.decoder.clear_pending();
         self.ready.clear();
@@ -210,19 +217,44 @@ impl InputState {
         self.replay_terminal_bytes(bytes);
     }
     pub(crate) fn buffer_literal_protocol(&mut self, typeahead: &mut VecDeque<u8>) {
-        if !self.literal_terminal_input || !self.bridge.forwarded.is_empty() {
+        if !(self.literal_terminal_input || self.accepts_terminal_insert_quote)
+            || !self.bridge.forwarded.is_empty()
+            || !matches!(
+                self.first_raw_byte().or_else(|| typeahead.front().copied()),
+                Some(27 | 155 | 194)
+            )
+        {
             return;
         }
         let mut bytes = self.raw_stream();
         let buffered = bytes.len();
         bytes.extend(typeahead.iter().copied());
-        if let Some((count, _, _)) = rv_engine::literal_terminal_sequence(&bytes) {
+        if let Some((count, _)) = self.literal_protocol_candidate(&bytes) {
             let extra = count.saturating_sub(buffered);
             if extra > 0 {
                 let bytes: Vec<_> = typeahead.drain(..extra).collect();
                 self.push(&bytes);
             }
         }
+    }
+    fn literal_protocol_candidate(&self, bytes: &[u8]) -> Option<(usize, TerminalCandidate)> {
+        let (count, code, modifiers) = rv_engine::literal_terminal_sequence(bytes)?;
+        if self.literal_terminal_input {
+            return Some((count, TerminalCandidate::Literal));
+        }
+        if self.accepts_terminal_insert_quote
+            && matches!(code, 17 | 22)
+            && matches!(modifiers, 0 | 2)
+        {
+            return Some((
+                count,
+                TerminalCandidate::Complete(Key::received_character(
+                    char::from(code as u8),
+                    modifiers,
+                )),
+            ));
+        }
+        None
     }
     pub fn pop_event(&mut self) -> Option<Event> {
         self.pop_event_native().map(|(event, _)| event)
@@ -235,13 +267,16 @@ impl InputState {
             let (decoded, width) = self.pop_native().unwrap();
             return crate::app::decoded_event(decoded).map(|event| (event, width));
         }
-        if self.literal_terminal_input && self.bridge.forwarded.is_empty() {
+        if (self.literal_terminal_input || self.accepts_terminal_insert_quote)
+            && self.bridge.forwarded.is_empty()
+            && matches!(self.first_raw_byte(), Some(27 | 155 | 194))
+        {
             let bytes = self.raw_stream();
-            if let Some((count, _, _)) = rv_engine::literal_terminal_sequence(&bytes) {
+            if let Some((count, candidate)) = self.literal_protocol_candidate(&bytes) {
                 let raw = bytes[..count].to_vec();
                 self.replay_terminal_bytes(bytes[count..].to_vec());
                 let width = InputDecoder::native_bytes_len(&raw);
-                let piece = self.terminal_piece(raw, TerminalCandidate::Literal);
+                let piece = self.terminal_piece(raw, candidate);
                 return Some((
                     Event::TerminalFragment {
                         id: piece.id,

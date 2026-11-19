@@ -8,7 +8,7 @@ pub(super) struct LiteralNumber {
     hex: bool,
     octal: bool,
     unicode: u8,
-    no_reduce_keys: bool,
+    pub(super) no_reduce_keys: bool,
 }
 impl LiteralNumber {
     pub(super) fn start(key: Key) -> Self {
@@ -70,6 +70,25 @@ impl LiteralNumber {
     }
 }
 impl Editor {
+    pub(super) fn consume_literal_protocol(&mut self, code: i32) -> Option<(i32, u8)> {
+        if !matches!(code, 27 | 155) {
+            return None;
+        }
+        let mut bytes = vec![code as u8];
+        bytes.extend(self.input.keys_before_action().map_while(|input| {
+            let code = input.key.native_code();
+            u8::try_from(code).ok().filter(u8::is_ascii)
+        }));
+        let (count, decoded, mask) = literal_terminal_sequence(&bytes)?;
+        for _ in 1..count {
+            let input = self.input.pop_front().expect("buffered literal protocol");
+            if input.source != crate::KeySource::Script {
+                self.input_buffer_event(crate::InputBufferEvent::Consume(input));
+            }
+        }
+        Some((decoded, mask))
+    }
+
     pub(super) fn consume_command_line_literal(&mut self, key: Key) -> Vec<Effect> {
         let mut code = key.native_code() as i32;
         let mut protocol = false;
@@ -79,23 +98,12 @@ impl Editor {
             Key::Alt(_) => 8,
             _ => 0,
         };
-        if !self.command_line_literal_number.no_reduce_keys && matches!(code, 27 | 155) {
-            let mut bytes = vec![code as u8];
-            bytes.extend(self.input.keys_before_action().map_while(|input| {
-                let code = input.key.native_code();
-                u8::try_from(code).ok().filter(u8::is_ascii)
-            }));
-            if let Some((count, decoded, mask)) = literal_terminal_sequence(&bytes) {
-                protocol = true;
-                code = decoded;
-                modifiers = mask;
-                for _ in 1..count {
-                    let input = self.input.pop_front().expect("buffered literal protocol");
-                    if input.source != crate::KeySource::Script {
-                        self.input_buffer_event(crate::InputBufferEvent::Consume(input));
-                    }
-                }
-            }
+        if !self.command_line_literal_number.no_reduce_keys
+            && let Some((decoded, mask)) = self.consume_literal_protocol(code)
+        {
+            protocol = true;
+            code = decoded;
+            modifiers = mask;
         }
         let Some((value, replay)) = self.command_line_literal_number.push(code) else {
             return Vec::new();
@@ -172,6 +180,14 @@ impl Editor {
     }
     pub fn literal_terminal_input_pending(&self) -> bool {
         self.command_line_literal && !self.command_line_literal_number.no_reduce_keys
+            || self
+                .insert_literal
+                .as_ref()
+                .is_some_and(|literal| !literal.no_reduce_keys)
+    }
+
+    pub fn accepts_terminal_insert_quote(&self) -> bool {
+        self.mode == crate::Mode::Insert && self.insert_literal.is_none()
     }
 }
 
