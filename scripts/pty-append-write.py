@@ -108,18 +108,17 @@ def observe(case, native):
 
         def wait(until):
             deadline = time.monotonic() + 10
-            while time.monotonic() < deadline:
-                if select.select([master], [], [], .03)[0]:
+            while not until():
+                if child.poll() is not None:
+                    assert until(), (label, native, bytes(raw[-2500:]))
+                    return
+                assert time.monotonic() < deadline, (label, native, bytes(raw[-2500:]))
+                if select.select([master], [], [], .02)[0]:
                     try:
                         raw.extend(os.read(master, 65536))
                     except OSError as error:
                         if error.errno != errno.EIO:
                             raise
-                if until():
-                    return
-                if child.poll() is not None:
-                    break
-            raise AssertionError((label, native, bytes(raw[-2500:])))
 
         def other_bytes():
             if out_reader is not None:
