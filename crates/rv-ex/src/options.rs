@@ -4,6 +4,8 @@ use rv_engine::ByteText;
 use rv_engine::{Editor, OptionValue, option_definition};
 use std::os::unix::ffi::{OsStrExt, OsStringExt};
 
+const SID_CONTEXT_ERROR: &str = "E81: Using <SID> not in a script context";
+
 // Keep original offsets for continuations: Ex quoting is consumed before :set
 // scans words, but a deferred environment expansion must reparse the source.
 fn set_arguments(arguments: &ByteText) -> (ByteText, Vec<usize>) {
@@ -239,6 +241,12 @@ pub(super) fn execute_set(
         &mut error_argument,
     ) {
         Ok(effects) => Ok(effects),
+        Err(error) if error == SID_CONTEXT_ERROR => {
+            if !messages.is_empty() {
+                editor.report_text_cursor_message_lines(messages.clone());
+            }
+            Err(error)
+        }
         Err(error) => {
             let newlines = usize::from(!continuing && initial > 0 && messages.len() == initial)
                 + usize::from(error.starts_with("E846:") && !messages.is_empty());
@@ -275,6 +283,7 @@ fn execute_set_words(
     let (set_arguments, original_positions) = set_arguments(arguments);
     let arguments = &set_arguments;
     let words = set_words_indexed(arguments);
+    let mut failed_sid_expansion = false;
     let mut start = 0;
     for (word_bytes, end) in words {
         let word = word_bytes.as_str();
@@ -413,6 +422,11 @@ fn execute_set_words(
                         .with_prefix(&format!("  {}=", def.name))
                 }
                 OptionValue::Int(value) => format!("  {}={value}", def.name).into(),
+                OptionValue::Str(value) if def.name == "pastetoggle" => {
+                    let decoded = terminal_codes::pastetoggle_text(value.as_bytes());
+                    display_string_option(std::ffi::OsStr::from_bytes(&decoded), false)
+                        .with_prefix("  pastetoggle=")
+                }
                 OptionValue::Str(value) => {
                     let shortened;
                     let value = if def.expands_environment {
@@ -559,6 +573,20 @@ fn execute_set_words(
                 _ => return Err("E474: Invalid argument".into()),
             }
         };
+        if def.name == "pastetoggle" {
+            let (encoded, missing_script) = terminal_codes::encode_pastetoggle(
+                &ByteText::from_bytes(&value),
+                editor.active_startup_script_id(),
+            );
+            value = encoded;
+            if missing_script {
+                failed_sid_expansion = true;
+                let report = SID_CONTEXT_ERROR.to_owned().into();
+                if !editor.record_global_output_line(&report) {
+                    messages.push(report);
+                }
+            }
+        }
         if def.expands_environment
             && value.len() <= 4096
             && (suffix.starts_with('=') || suffix.starts_with(':'))
@@ -576,7 +604,7 @@ fn execute_set_words(
                 );
                 let mut continuation = ByteText::from(format!("{command_name} "));
                 continuation.push_text(&rest);
-                if !remaining.is_empty() {
+                if !failed_sid_expansion && !remaining.is_empty() {
                     continuation.push_text(&" | ".into());
                     continuation.push_text(remaining);
                 }
@@ -604,6 +632,9 @@ fn execute_set_words(
                     "E474: Invalid argument".into()
                 }
             })?;
+    }
+    if failed_sid_expansion {
+        return Err(SID_CONTEXT_ERROR.into());
     }
     if !messages.is_empty() {
         editor.report_text_cursor_message_lines(messages.clone());

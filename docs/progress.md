@@ -126,11 +126,17 @@ pasteの隔離候補は既存のexpandtab/textwidth/wrapmarginを退避し、nop
 
 pasteの変更をd88cc6dの上へ反映し、候補との1316入力の照合後、11対をCIに登録した。監督1276039のfmt、Clippy、保存の強制終了試験を含む全Rust 2586件（失敗・無視0）、新規11対は成功し、既存補完6群を実行中。証跡はgates-paste-root。
 
-paste本体の監督1276039は全10検査exit 0で終了した。Rust 2586件（失敗・無視0）、新11対と既存167対の計178対が一致。固定実行物を含む1321入力とGit設定・hook14件の内容・属性の一致、監督の終了を確認した。証跡はgates-paste-root/verified-final.json。
+paste本体の監督1276039は全10検査exit 0で終了し、4f8127eへコミットした。Rust 2586件（失敗・無視0）、新11対と既存167対の計178対が一致。固定実行物を含む1321入力とGit設定・hook14件の内容・属性の一致、監督の終了を確認した。証跡はgates-paste-root/verified-final.json。
 
 pastetoggleの追加比較では、文字列とF2はNormal/Insertで動作し、コマンド行は通常の入力だった。候補途中の不一致は元の文字を入力し、通常のInsertマッピングが先に成立すればマッピングが優先される。マッピングの生成キーもpasteを切り替えられる。21種類の保存形式・照会と9端末条件を採取済み。証跡はpaste-option/key-encoding.json、toggle-probe.json、global-edit.json。次は既存の特殊キー変換と入力待ちを共有してpastetoggle本体に接続する。
 
-pastetoggleを隔離候補へ実装した。既存の特殊キー変換、マッピングの入力待ち、pasteの設定復元を共有する。Nativeの+=/^=/-=は文字列操作後に既存バイトも再変換するため、既に入っていたF2は再変換後の照会でXk2になる。先行の画面差を保持し、Normalでの切替後の行表示、Ctrl-V直後の挿入待ち表示、各演算子を修正した。候補は実端末15対と、バイト・照会34条件、Rust専用3件、候補本体の関連Clippyを通過。同一実行物で既存の引用入力32対、paste 11対も成功し、wildchar回帰を実行中。スクリプト内のSID展開は残件。証跡はpastetoggle/red.json、candidate-v2.json、candidate.json、operators.json、byte-oracle.log、regression.py。作業ツリーへ反映する際の入力照合をgates-pastetoggle-rootに準備した。
+pastetoggleを隔離候補へ実装した。既存の特殊キー変換、マッピングの入力待ち、pasteの設定復元を共有する。Nativeの+=/^=/-=は文字列操作後に既存バイトも再変換するため、既に入っていたF2は再変換後の照会でXk2になる。先行の画面差を保持し、Normalでの切替後の行表示、Ctrl-V直後の挿入待ち表示、各演算子を修正した。候補は実端末15対と、バイト・照会34条件、Rust専用3件、候補本体の関連Clippyを通過。同一実行物で既存の引用入力32対、paste 11対、wildchar 28対も成功した。証跡はpastetoggle/red.json、candidate-v2.json、candidate.json、operators.json、byte-oracle.log、regression.py。
+
+pastetoggleのSID展開を隔離候補へ加えた。固定Vimは単一の起動設定をID 1として展開し、非同期の環境展開を挟んだ同じ行でもスクリプト元を維持する。対話中はE81を報告し、元の値と同じset内の残りの代入を反映してからbarの後続を止める。環境値解決の待機中もbarを止め、同一setの残りには復帰する。先行失敗を保持し、専用Rust 4件、Clippy、恒久5実端末対が成功。変更前候補の残りの回帰15対と起動設定11対も確認した。証跡sid/native.json、outside.json、red-v2.json、async-red.json、candidate.json。最初のreadを使った観測では固定Vimが起動時のEnterを待ち、そのケースの観測は未完了。
+
+pastetoggleとSIDを4f8127eの上の作業ツリーに反映した。隔離候補と1320入力を照合し、実端末2群をCIに追加した。監督1315517が標準3検査と関連7群を実行中。証跡はgates-pastetoggle-script-root。出力termcapは固定xterm-256colorの84値（非空72）と照会・代入・リセットの31条件を実端末から採取した。証跡はoutput-termcap/native.json。出力設定の本体と端末への適用は残件。
+
+pastetoggleとSIDの本体監督1315517は全10検査exit 0で終了した。Rust 2590件（失敗・無視0）、新20対、既存paste 11・引用32・wildchar 28・silent mapping 18の89対、起動設定11保存が成功。固定実行物等1326入力とGit設定・hook14件の内容・属性の一致、監督の終了を確認した。silent mappingが使用した本体binaryと18対の画面観測も保持した。証跡はgates-pastetoggle-script-root/verified-final.jsonとsilent-pty.json。
 
 旧c7cf9f3の全CIは監督4166077がexit 1で終了した。入力監査差異0。`pty-filter-pending-interrupt.py`のNative側で、子processの完了前に観測してchild_startedがfalseだった。同じ既存試験の再実行でも、異なるCtrl-C形式で同じ未完了画面を採取した。両方とも後続raw出力にフィルタ完了の3行報告があり、終了/保存/端末復元は成功。元ログと失敗画面を /tmp/rust-vim-ci-c7cf9f3-audit に保持。子の完了目印と端末モードを待ち、報告行が出る条件ではその画面を待って採取するよう修正。元のCtrl-C形式、readonly/通常、行数を維持し、固定c7cf9f3とde39386の両実行物で各18実PTY対が全一致した。証跡はfilter-pending-recheckのsettled-cases.jsonとcurrent/settled-cases.json。観測修正を5f405f8へコミットした。全CIの最新commitでの成功は未達。
 

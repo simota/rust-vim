@@ -93,6 +93,12 @@ fn setting_value(
             escape_option_value(&crate::options::terminal_codes::option_key_text(*number))
         }
         Some(OptionValue::Int(number)) => number.to_string().into(),
+        Some(OptionValue::Str(value)) if def.name == "pastetoggle" => {
+            use std::os::unix::ffi::OsStrExt;
+            escape_option_value(&crate::options::terminal_codes::pastetoggle_text(
+                value.as_bytes(),
+            ))
+        }
         Some(OptionValue::Str(value)) => {
             use std::os::unix::ffi::OsStrExt;
             let shortened;

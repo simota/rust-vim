@@ -1100,7 +1100,9 @@ impl Renderer {
         self.message_background.paint(editor, frame);
         super::render_history_output(editor, frame);
         super::render_completion_output(editor, frame);
-        if let Some(c) = editor.mapping_wait_preview()
+        if let Some(c) = editor
+            .insert_literal_preview()
+            .or_else(|| editor.mapping_wait_preview())
             && let Some((col, row)) = frame.cursor()
         {
             // This is edit_putchar/putcmdline's temporary cell, not buffer text.

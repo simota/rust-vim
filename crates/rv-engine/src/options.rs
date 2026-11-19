@@ -199,6 +199,15 @@ pub static OPTION_DEFS: LazyLock<Vec<OptionDef>> = LazyLock::new(|| {
             default: OptionValue::Bool(false),
         },
         OptionDef {
+            name: "pastetoggle",
+            short: Some("pt"),
+            scope: OptionScope::Global,
+            expands_environment: false,
+            minimum: None,
+            below_minimum: BelowMinimum::Clamp,
+            default: OptionValue::Str(OsString::new()),
+        },
+        OptionDef {
             name: "expandtab",
             short: Some("et"),
             scope: OptionScope::Buffer,
@@ -741,6 +750,16 @@ impl super::Editor {
             }
             self.options.values.insert("paste", value);
             return Ok(());
+        }
+        if def.name == "pastetoggle" {
+            use std::os::unix::ffi::OsStrExt;
+            let OptionValue::Str(keys) = &value else {
+                unreachable!("pastetoggle type");
+            };
+            self.paste_toggle_keys = crate::decode_pastetoggle(keys.as_bytes())
+                .into_iter()
+                .map(|key| crate::pastetoggle::key(key.code, key.modifiers))
+                .collect();
         }
         if target != OptionTarget::Global && matches!(def.name, "fileencoding" | "fileformat") {
             self.ensure_modifiable()?;

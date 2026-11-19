@@ -93,7 +93,16 @@ fn char_number(number: &str) -> Option<i32> {
     }
     Some(value as i32)
 }
-fn key_value(name: &str, mut modifiers: u8, mut load: impl FnMut([u8; 2]) -> bool) -> Option<i32> {
+fn key_value(name: &str, modifiers: u8, load: impl FnMut([u8; 2]) -> bool) -> Option<i32> {
+    let (key, modifiers) = key_components(name, modifiers, load)?;
+    (modifiers == 0).then_some(key)
+}
+
+fn key_components(
+    name: &str,
+    mut modifiers: u8,
+    mut load: impl FnMut([u8; 2]) -> bool,
+) -> Option<(i32, u8)> {
     let mut key = if name.starts_with("t_") && name.len() == 4 {
         let bytes = name.as_bytes();
         let id = [bytes[2], bytes[3]];
@@ -134,10 +143,7 @@ fn key_value(name: &str, mut modifiers: u8, mut load: impl FnMut([u8; 2]) -> boo
             modifiers &= !8;
         }
     }
-    if modifiers != 0 {
-        return None;
-    }
-    Some(key)
+    Some((key, modifiers))
 }
 fn name_id(name: &str, modifiers: u8, load: impl FnMut([u8; 2]) -> bool) -> Option<[u8; 2]> {
     let key = key_value(name, modifiers, load)?;
@@ -168,6 +174,81 @@ pub(crate) fn option_key(input: &rv_engine::ByteText) -> Option<i64> {
         ));
     }
     (bytes.len() == 1 && bytes[0] != 0 && !bytes[0].is_ascii_digit()).then(|| i64::from(bytes[0]))
+}
+
+pub(crate) fn encode_pastetoggle(
+    value: &rv_engine::ByteText,
+    script_id: Option<u32>,
+) -> (Vec<u8>, bool) {
+    let mut encoded = Vec::new();
+    let mut missing_script = false;
+    let mut offset = 0;
+    let input = value.as_str();
+    while offset < input.len() {
+        let tail = &input[offset..];
+        if let Some((name, rest, modifiers)) = bracket(tail, false) {
+            if name.eq_ignore_ascii_case("sid") && modifiers == 0 {
+                if let Some(id) = script_id {
+                    encoded.extend([128, 253, b'R']);
+                    encoded.extend(id.to_string().bytes());
+                    encoded.push(b'_');
+                    offset = input.len() - rest.len();
+                    continue;
+                }
+                missing_script = true;
+            }
+            let key = if name.eq_ignore_ascii_case("leader") && modifiers == 0 {
+                Some((i32::from(b'\\'), 0))
+            } else if name.eq_ignore_ascii_case("tab") && modifiers & 2 != 0 {
+                Some((-(i32::from(b'k') + i32::from(b'B') * 256), modifiers & !2))
+            } else {
+                key_components(name, modifiers, |_| false)
+            };
+            if let Some((key, modifiers)) = key {
+                if modifiers != 0 {
+                    encoded.extend([128, 252, modifiers]);
+                }
+                if key < 0 {
+                    let [low, high] = (key.unsigned_abs() as u16).to_le_bytes();
+                    encoded.extend([128, low, high]);
+                } else {
+                    encode_paste_characters(&mut encoded, &legacy_character(key as u32));
+                }
+                offset = input.len() - rest.len();
+                continue;
+            }
+        }
+        let unit = tail.chars().next().unwrap();
+        let end = offset + unit.len_utf8();
+        encode_paste_characters(&mut encoded, &value.slice(offset..end).to_bytes());
+        offset = end;
+    }
+    (encoded, missing_script)
+}
+
+fn encode_paste_characters(output: &mut Vec<u8>, characters: &[u8]) {
+    for &byte in characters {
+        if byte == 128 {
+            output.extend([128, 254, b'X']);
+        } else {
+            output.push(byte);
+        }
+    }
+}
+
+pub(crate) fn pastetoggle_text(bytes: &[u8]) -> Vec<u8> {
+    let mut output = Vec::new();
+    for key in rv_engine::decode_pastetoggle(bytes) {
+        let (code, modifiers) = (key.code, key.modifiers);
+        if key.raw {
+            output.push(if code == 128 { b'X' } else { code as u8 });
+        } else if code < 32 || code == 127 || modifiers != 0 {
+            output.extend(special_key_bytes(code, modifiers));
+        } else {
+            output.extend(legacy_character(code as u32));
+        }
+    }
+    output
 }
 
 pub(crate) fn option_key_text(value: i64) -> Vec<u8> {

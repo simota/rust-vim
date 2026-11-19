@@ -279,6 +279,11 @@ impl Editor {
             || self.range_confirmation_is_pending()
     }
 
+    /// The startup controller sources one configuration file. Vim assigns it ID 1.
+    pub fn active_startup_script_id(&self) -> Option<u32> {
+        self.script_ex_active.then_some(1)
+    }
+
     pub fn execute_script_ex(&mut self, command: &str) -> Vec<Effect> {
         self.current_input = Some(QueuedKey {
             key: crate::Key::Enter,

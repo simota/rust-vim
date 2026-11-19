@@ -36,8 +36,10 @@ mod ex_normal;
 mod filename_characters;
 mod message_line;
 mod options;
+mod pastetoggle;
 pub use filename_characters::{FilenameCharacters, IdentifierCharacters};
 pub use message_line::MessageLine;
+pub use pastetoggle::decode_pastetoggle;
 mod native_message;
 mod print_screen;
 pub use native_message::{
@@ -466,6 +468,7 @@ pub struct Editor {
     wrapped_file_read_scroll: usize,
     screen_geometry_generation: u64,
     options: options::Options,
+    paste_toggle_keys: Vec<Key>,
     buffer_options: std::collections::HashMap<BufferId, options::OptionValues>,
     ex_handler: Option<std::rc::Rc<dyn ExHandler>>,
     pending_readonly: Option<readonly_warning::PendingReadonly>,
@@ -676,6 +679,7 @@ impl Default for Editor {
                 .into_iter()
                 .collect(),
             options,
+            paste_toggle_keys: Vec::new(),
             clipboard_writes: std::collections::HashSet::new(),
             clipboard_owners: std::collections::HashMap::new(),
             startup_argument: None,

@@ -691,7 +691,8 @@ impl Editor {
             return (!self.paste_enabled()).then_some(MappingMode::Command);
         }
         match self.mode {
-            Mode::Insert => (!self.paste_enabled()).then_some(MappingMode::Insert),
+            Mode::Insert if self.paste_enabled() && self.paste_toggle_keys.is_empty() => None,
+            Mode::Insert => Some(MappingMode::Insert),
             _ if !self.parser.mapping_allowed() => None,
             Mode::Visual { .. } => Some(MappingMode::Visual),
             Mode::Normal if self.parser.operator_pending() => Some(MappingMode::Operator),
@@ -706,13 +707,22 @@ impl Editor {
         let root = &self.mappings.roots[mode as usize];
         let local = self.mapping_table(MappingScope::Buffer);
         let local_root = local.map(|table| &table.roots[mode as usize]);
-        if root.children.is_empty() && local_root.is_none_or(|root| root.children.is_empty()) {
+        let toggle = if matches!(mode, MappingMode::Normal | MappingMode::Insert) {
+            self.paste_toggle_keys.as_slice()
+        } else {
+            &[]
+        };
+        if toggle.is_empty()
+            && root.children.is_empty()
+            && local_root.is_none_or(|root| root.children.is_empty())
+        {
             self.pending_mapping = None;
             return MappingStep::Literal;
         }
         let (keys, barrier) = self.input.mapping_prefix(
             self.mappings.maximum[mode as usize]
                 .max(local.map_or(0, |table| table.maximum[mode as usize]))
+                .max(toggle.len())
                 + 1,
         );
         if keys.is_empty() {
@@ -723,11 +733,45 @@ impl Editor {
             .pending_mapping
             .as_ref()
             .is_some_and(|wait| wait.mode == mode && wait.keys == keys && wait.expired);
-        let (best, incomplete) = probe(
-            local_root.into_iter().chain(std::iter::once(root)),
-            &keys,
-            !barrier && !expired,
-        );
+        let (best, mut incomplete) = if mode == MappingMode::Insert && self.paste_enabled() {
+            (None, false)
+        } else {
+            probe(
+                local_root.into_iter().chain(std::iter::once(root)),
+                &keys,
+                !barrier && !expired,
+            )
+        };
+        if best.is_none()
+            && !incomplete
+            && !expired
+            && !toggle.is_empty()
+            && toggle.iter().zip(&keys).all(|(expected, received)| {
+                let key = received.key;
+                same_key(expected, &key)
+                    || key
+                        .merge_character_modifier()
+                        .is_some_and(|key| same_key(expected, &key))
+            })
+        {
+            if keys.len() >= toggle.len() {
+                let length = toggle.len();
+                self.pending_mapping = None;
+                for _ in 0..length {
+                    let key = self.input.pop_front().expect("pastetoggle key");
+                    self.note_input_source(key);
+                    if key.source != KeySource::Script {
+                        self.input_buffer_event(crate::InputBufferEvent::Consume(key));
+                    }
+                }
+                self.clear_completed_command_line_echo();
+                let paste = !self.paste_enabled();
+                self.set_option("paste", crate::OptionValue::Bool(paste))
+                    .expect("paste boolean");
+                return MappingStep::Expanded;
+            }
+            incomplete = true;
+        }
         if incomplete && !barrier {
             let same = self
                 .pending_mapping

@@ -70,6 +70,12 @@ impl LiteralNumber {
     }
 }
 impl Editor {
+    pub fn insert_literal_preview(&self) -> Option<char> {
+        let literal = self.insert_literal.as_ref()?;
+        (literal.digits == 0 && !literal.hex && !literal.octal && literal.unicode == 0)
+            .then_some('^')
+    }
+
     pub(super) fn consume_literal_protocol(&mut self, code: i32) -> Option<(i32, u8)> {
         if !matches!(code, 27 | 155) {
             return None;
