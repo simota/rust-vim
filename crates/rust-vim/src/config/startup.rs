@@ -219,6 +219,7 @@ impl Startup {
             self.initial_confirmation_eof_report = Some(report);
         }
         if let Some(report) = editor.take_file_read_report_text() {
+            editor.take_script_normal_finished();
             if !self.opening_file {
                 if self.initial_confirmation_needs_ack {
                     self.initial_confirmation_eof_report =
@@ -470,11 +471,13 @@ impl Startup {
                 self.quit_write_reports.push(opening);
             } else {
                 if after_normal
-                    && self.file_report_kind == FileReportKind::Write
+                    && (self.file_report_kind == FileReportKind::Write
+                        || self.file_report_kind == FileReportKind::Read && !self.source_diagnosed)
                     && let Some(previous) = self.read_report.as_mut()
-                    && let Some(kept) = self.kept_message.as_ref()
                 {
-                    previous.push_text(kept);
+                    if let Some(kept) = self.kept_message.as_ref() {
+                        previous.push_text(kept);
+                    }
                     previous.push_text(&opening);
                 } else {
                     warning_rows.pop();

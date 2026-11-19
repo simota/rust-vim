@@ -90,6 +90,8 @@ W10の遅延Insert修正を7120f16へコミットし、E13/E212の起動保存�
 
 候補の初回本体検証1011710は障害注入RollbackSyncedの待機で終了101。元条件を保持した1031538の本体7検査は成功。Rust 2577件（失敗・無視0）、起動46＋既存57＋read画面25対、入力1313件とGit設定・hook14件に差異なし。証跡はgates-tails-root-recheck/verified-final.json。独立clone f60f572 はRustの全検査と通常Ex等を通過後、pty-config-startup.pyのasync-orderで終了1。1349 sourceの差異0。旧テストは保存成功時に以前の汎用設定報告の :3: を期待していた。固定Vimによる同じ順序の比較では、read報告とwrite報告が一行に続いてからACKとなった。Mainはwrite報告だけだったため、旧assertを変更するだけでは解決しない。Nativeの全行・ACK・両ファイルの保存前後のbyteを先行fixtureで固定し、明示editから保存までの表示を切り分け中。証跡はnext-clean-ci と config-async-order。
 
+連続保存・途中read・折返し警告はca93643へコミットした。明示edit後のnormalは保存前に表示列をリセットするため、明示read報告も後続writeへ連結する。遅延Insertの報告取得時には、その報告より前に起きたnormal完了を消費する。CI既存fixtureの全条件・マッピング・保存・端末復元を保持し、async-orderでは古い :3: を固定Vimと同じread＋write一行とACKへ更新し、ACK前の元ファイルと別名のbyteも検証した。候補前は新assertが失敗することを確認。固定Vimと修正版の初期全セル文字・カーソル・保存と端末復帰が一致。監督1045352の本体統合7検査、Rust 2577件（失敗と無視0）、設定11＋保存46＋既存設定40＋初期報告17対、入力とGit設定・hookの照合が成功。証跡はconfig-async-order と gates-explicit-edit-root/verified-final.json。
+
 旧c7cf9f3の全CIは監督4166077がexit 1で終了した。入力監査差異0。`pty-filter-pending-interrupt.py`のNative側で、子processの完了前に観測してchild_startedがfalseだった。同じ既存試験の再実行でも、異なるCtrl-C形式で同じ未完了画面を採取した。両方とも後続raw出力にフィルタ完了の3行報告があり、終了/保存/端末復元は成功。元ログと失敗画面を /tmp/rust-vim-ci-c7cf9f3-audit に保持。子の完了目印と端末モードを待ち、報告行が出る条件ではその画面を待って採取するよう修正。元のCtrl-C形式、readonly/通常、行数を維持し、固定c7cf9f3とde39386の両実行物で各18実PTY対が全一致した。証跡はfilter-pending-recheckのsettled-cases.jsonとcurrent/settled-cases.json。観測修正を5f405f8へコミットした。全CIの最新commitでの成功は未達。
 
 
