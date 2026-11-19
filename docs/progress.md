@@ -92,6 +92,16 @@ W10の遅延Insert修正を7120f16へコミットし、E13/E212の起動保存�
 
 連続保存・途中read・折返し警告はca93643へコミットした。明示edit後のnormalは保存前に表示列をリセットするため、明示read報告も後続writeへ連結する。遅延Insertの報告取得時には、その報告より前に起きたnormal完了を消費する。CI既存fixtureの全条件・マッピング・保存・端末復元を保持し、async-orderでは古い :3: を固定Vimと同じread＋write一行とACKへ更新し、ACK前の元ファイルと別名のbyteも検証した。候補前は新assertが失敗することを確認。固定Vimと修正版の初期全セル文字・カーソル・保存と端末復帰が一致。監督1045352の本体統合7検査、Rust 2577件（失敗と無視0）、設定11＋保存46＋既存設定40＋初期報告17対、入力とGit設定・hookの照合が成功。証跡はconfig-async-order と gates-explicit-edit-root/verified-final.json。
 
+明示editの報告修正を1d6164fへコミットした。同コミットのクリーンクローンに対し、固定Vimと1349ソースの照合後に全CIを再開。監督1070090、CI 1070114、証跡clean-ci-explicit-edit。f60f572の旧結果は失敗として保持する。
+
+M3のwildmode/wimを検証した。固定Vimの設定値21条件と演算子10条件を取得。既存のEx補完候補を共有し、最大4段階のfull/longest/listと空値、最長共通部分、コマンド途中の置換範囲、既存の前後候補移動、非同期ファイル候補を接続した。先行Rust2件の失敗を再現し、演算子とscopeを含む3件が成功。表示は候補を列優先に並べ、24/25列で最後の区切り幅を除く境界と、取消後Ctrl-Lを確認。固定Vimと33実PTY対の画面・カーソル・保存・端末属性が一致し、既存のengine/ex試験も隔離で通過。33対をCIに登録した。同じ差分を1d6164fの上に反映し、既存の起動修正を含む1310 sourceを隔離版と照合した。監督1088546はクリーンクローンの保存障害注入が通過してから本体のビルド、標準検査、補完4群を開始する。証跡wildmode と gates-wildmode-root。候補一覧の長いページ、wildmenu、複数バッファのlastused順と、追加の生成入力・表示条件は残件。
+
+wildmodeの本体監督1088546は7検査をすべて通過。Rust 2580件（失敗・無視0）、新33＋wildchar28＋command32＋filename33の実端末126対が一致。製品・固定Vim等1315入力とGit設定・hook14件の差異0。証跡はgates-wildmode-root/verified-final.json。1d6164fの独立クローンCIはRust全検査と通常Exを通過し、既存実端末検証中。
+
+長い候補一覧は固定VimではMoreとして開き、qは入力中のコマンドと現在の一覧画面を保持する。旧候補はスクロール済み末尾を表示してqをコマンドへ挿入するため、先行Rustと実PTYが失敗。既存HistoryOutputのページ移動を共有し、候補表示中だけ入力と表示の所有をページャーへ渡した。行数が端末と同じ場合も最後の改行前にMoreが必要で、30列で案内文が右端を越えるとカーソルが最終セル後になることを固定Vimで確認。q、Space、Enter、G、前ページ、上下、nomore、端末と同じ高さと一行超過を含む実PTY10対がすべて一致。独立targetで関連3 crateの試験とClippyが成功。共有targetが別checkoutの同名テストを選んだ試行は採用せず、証跡はwildmode-pager/related-isolated.log、clippy-isolated.log、boundary.json。
+
+wildmenuは固定版の80列／25列、未選択・単独候補、longest:fullと一覧後のfull、左右とShift-Tabを実PTYで観測した。候補巡回から横一列の表示状態を公開し、選択候補の強調と狭幅での左右マーカー、一覧との同時表示を実装。先行失敗を含め、現在は基本10対が一致済み。ディレクトリの上下と候補名の末尾表示は別fixtureで観測し、追加検証中。証跡はwildmenu/oracle.json、both.json、directory-isolated-oracle.json。
+
 旧c7cf9f3の全CIは監督4166077がexit 1で終了した。入力監査差異0。`pty-filter-pending-interrupt.py`のNative側で、子processの完了前に観測してchild_startedがfalseだった。同じ既存試験の再実行でも、異なるCtrl-C形式で同じ未完了画面を採取した。両方とも後続raw出力にフィルタ完了の3行報告があり、終了/保存/端末復元は成功。元ログと失敗画面を /tmp/rust-vim-ci-c7cf9f3-audit に保持。子の完了目印と端末モードを待ち、報告行が出る条件ではその画面を待って採取するよう修正。元のCtrl-C形式、readonly/通常、行数を維持し、固定c7cf9f3とde39386の両実行物で各18実PTY対が全一致した。証跡はfilter-pending-recheckのsettled-cases.jsonとcurrent/settled-cases.json。観測修正を5f405f8へコミットした。全CIの最新commitでの成功は未達。
 
 

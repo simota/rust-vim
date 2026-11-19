@@ -1,0 +1,60 @@
+use rv_engine::{Editor, Event, Key, OptionValue};
+use std::rc::Rc;
+
+fn input(editor: &mut Editor, line: &str) {
+    for key in line.chars() {
+        editor.handle(Event::Key(match key {
+            '\r' => Key::Enter,
+            '\x1b' => Key::Escape,
+            c => Key::Char(c),
+        }));
+    }
+}
+
+#[test]
+fn wildmode_stages_longest_then_full_until_it_returns_to_the_original() {
+    let mut editor = Editor::default().with_ex_handler(Rc::new(rv_ex::Executor));
+    input(&mut editor, ":set wim=longest,full\r:se");
+    for expected in [
+        "set",
+        "set",
+        "setfiletype",
+        "setglobal",
+        "setlocal",
+        "se",
+        "set",
+    ] {
+        input(&mut editor, "\t");
+        assert_eq!(editor.command_line(), Some(expected));
+    }
+}
+
+#[test]
+fn wildmode_validates_the_value_before_storing_it() {
+    let mut editor = Editor::default().with_ex_handler(Rc::new(rv_ex::Executor));
+    input(&mut editor, ":set wildmode=list:longest,full\r");
+    let selected = OptionValue::Str("list:longest,full".into());
+    assert_eq!(editor.option("wim"), Some(&selected));
+    input(&mut editor, ":set wim=full::list\r");
+    assert_eq!(editor.option("wildmode"), Some(&selected));
+    assert!(editor.message().unwrap().contains("E474"));
+}
+
+#[test]
+fn wildmode_option_operators_preserve_native_order_and_global_scope() {
+    let mut editor = Editor::default().with_ex_handler(Rc::new(rv_ex::Executor));
+    for (command, expected) in [
+        ("set wim+=list", "full,list"),
+        ("set wim^=list", "full,list"),
+        ("set wim+=full", "full,list"),
+        ("set wim-=full", "list"),
+        ("setlocal wim=", ""),
+        ("setglobal wildmode=longest,full,list", "longest,full,list"),
+        ("set wim&vi", "full"),
+    ] {
+        input(&mut editor, &format!(":{command}\r"));
+        let expected = OptionValue::Str(expected.into());
+        assert_eq!(editor.option("wim"), Some(&expected), "{command}");
+        assert_eq!(editor.global_option("wim"), Some(&expected), "{command}");
+    }
+}

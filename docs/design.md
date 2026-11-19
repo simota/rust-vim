@@ -1314,6 +1314,10 @@ ExHandlerは、現在cursorまでの入力prefixからI/OなしのCommandLineCom
 
 既定Tabは複数候補と元のprefixを巡回する。初回の物理ShiftTabは最後の候補を選び、候補中のShiftTab/CtrlPは逆方向、CtrlNは次へ進める。候補が一意ならcacheを破棄し、後続CtrlPを通常の履歴操作へ戻す。編集・明示割込・新しい入力開始で巡回を破棄する。引用/生成入力のliteral Tabは既存の入力元の区別を維持する。候補照合はignorecase/smartcaseをprefixごとに適用する。ファイル名・option値・動的termcodeやuser command・modifier/global body・wildmode等の一般化、検索と全入力由来は未完了であり、この既定名前補完だけでTab全体やM3を閉じない。
 
+### wildmodeの補完段階
+
+wildmode/wimは既定値fullのグローバル文字列で、wildchar/wildcharmが補完を続けるたびに最大4段階を進める。fullは候補と元の入力を巡回する。longestは元バイトの文字境界で共通部分を取り、listは候補と元の入力を一覧に表示する。前後候補キーは同じ候補列を使う。候補が一件の場合は設定にかかわらずその候補で確定する。非同期ファイル補完は要求時の設定と置換位置を保持する。候補一覧は端末幅で列数を決め、項目を列優先順に置く。長い一覧とwildmenu、バッファのlastused順は別途検証する。
+
 ### マッピング左辺の補完
 
 map/noremap系の候補は指定modeによらず6modeの定義を対象とし、unmap系だけ指定modeで絞る。通常はglobal定義だけ、先頭attributeの<buffer>を認識した後は現在bufferの定義だけを参照する。attributeは隣接していても認識し、候補へ属性名も含める。簡略化されたキーのaliasも列挙し、補完用の表記へ変換してからbyte順にsort/dedupする。listingの表記は流用しない。

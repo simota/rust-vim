@@ -60,13 +60,56 @@ pub struct FilenameCompletionContext {
     pub ignore_case: bool,
 }
 
+#[derive(Clone, Copy)]
+pub(super) enum CompletionKey {
+    Wild,
+    Next,
+    Previous,
+}
+
+#[derive(Clone, Copy, Default)]
+pub(super) struct WildStage {
+    full: bool,
+    longest: bool,
+    list: bool,
+}
+
+pub(super) fn parse_wildmode(value: &std::ffi::OsStr) -> Option<[WildStage; 4]> {
+    let mut stages = [WildStage::default(); 4];
+    let mut parts = value.to_str()?.split(',').peekable();
+    let mut stage = 0;
+    while let Some(part) = parts.next() {
+        let flags = stages.get_mut(stage)?;
+        if part.is_empty() {
+            if parts.peek().is_some() {
+                return None;
+            }
+        } else {
+            for flag in part.strip_suffix(':').unwrap_or(part).split(':') {
+                match flag {
+                    "full" => flags.full = true,
+                    "longest" => flags.longest = true,
+                    "list" => flags.list = true,
+                    "lastused" => {}
+                    _ => return None,
+                }
+            }
+        }
+        stage += 1;
+    }
+    let last = stages[stage - 1];
+    stages[stage..].fill(last);
+    Some(stages)
+}
+
 pub(super) struct PendingFilenameCompletion {
     // #TODO(agent): UNVERIFIED Native pending-I/O interrupt timing and remaining input-source intersections.
     request: RequestId,
     command: ByteText,
     cursor: usize,
     start: usize,
-    backwards: bool,
+    key: CompletionKey,
+    stages: [WildStage; 4],
 }
 
 pub(super) struct Cycle {
@@ -75,6 +118,44 @@ pub(super) struct Cycle {
     original: ByteText,
     matches: Vec<ByteText>,
     index: usize,
+    stage: usize,
+    stages: [WildStage; 4],
+    listed: bool,
+}
+
+impl Cycle {
+    fn longest_match(&self) -> ByteText {
+        let first = &self.matches[0];
+        let mut end = 0;
+        while end < first.len() {
+            let len = first.raw_utf8_at(end).map_or_else(
+                || first.as_str()[end..].chars().next().unwrap().len_utf8(),
+                |(_, len)| len,
+            );
+            let next = end + len;
+            let unit = &first.as_str()[end..next];
+            if !self.matches.iter().skip(1).all(|candidate| {
+                candidate.as_str().get(end..next) == Some(unit)
+                    && unit
+                        .char_indices()
+                        .all(|(i, _)| first.raw_byte_at(end + i) == candidate.raw_byte_at(end + i))
+            }) {
+                break;
+            }
+            end = next;
+        }
+        first.slice(0..end)
+    }
+
+    fn select(&mut self, backwards: bool) -> ByteText {
+        let count = self.matches.len() + 1;
+        let offset = if backwards { count - 1 } else { 1 };
+        self.index = (self.index + offset) % count;
+        self.matches
+            .get(self.index)
+            .unwrap_or(&self.original)
+            .clone()
+    }
 }
 
 impl Editor {
@@ -129,22 +210,21 @@ impl Editor {
             .collect()
     }
 
-    pub(super) fn complete_command_line(&mut self, backwards: bool) -> Option<Vec<Effect>> {
+    pub(super) fn complete_command_line(&mut self, key: CompletionKey) -> Option<Vec<Effect>> {
         let command = self.command_line.as_ref()?;
         let cursor = self
             .command_line_cursor
             .unwrap_or(command.len())
             .min(command.len());
-        if let Some(mut cycle) = self.command_completion.take() {
-            let count = cycle.matches.len() + 1;
-            cycle.index = if backwards {
-                (cycle.index + count - 1) % count
-            } else {
-                (cycle.index + 1) % count
-            };
-            self.apply_completion_cycle(cycle);
+        if let Some(cycle) = self.command_completion.take() {
+            self.apply_completion_cycle(cycle, key, false);
             return Some(Vec::new());
         }
+        let crate::OptionValue::Str(wildmode) = self.option("wildmode").expect("wildmode option")
+        else {
+            unreachable!("wildmode type");
+        };
+        let stages = parse_wildmode(wildmode).expect("validated wildmode");
         let Some(handler) = self.ex_handler.clone() else {
             return Some(Vec::new());
         };
@@ -217,7 +297,8 @@ impl Editor {
                     command,
                     cursor,
                     start,
-                    backwards,
+                    key,
+                    stages,
                 });
                 Some(vec![Effect::CompleteFilename {
                     request,
@@ -235,7 +316,7 @@ impl Editor {
                 None
             }
             CommandLineCompletion::Matches { start, matches } => {
-                self.apply_completion_candidates(start, cursor, matches, backwards);
+                self.apply_completion_candidates(start, cursor, matches, key, stages);
                 Some(Vec::new())
             }
         }
@@ -245,7 +326,8 @@ impl Editor {
         start: usize,
         end: usize,
         matches: Vec<ByteText>,
-        backwards: bool,
+        key: CompletionKey,
+        stages: [WildStage; 4],
     ) {
         let Some(command) = self.command_line.as_ref() else {
             return;
@@ -258,18 +340,46 @@ impl Editor {
         {
             return;
         }
-        let index = if backwards { matches.len() - 1 } else { 0 };
         let cycle = Cycle {
             start,
             end,
             original: command.slice(start..end),
+            index: matches.len(),
             matches,
-            index,
+            stage: 0,
+            stages,
+            listed: false,
         };
-        self.apply_completion_cycle(cycle);
+        self.apply_completion_cycle(cycle, key, true);
     }
-    fn apply_completion_cycle(&mut self, mut cycle: Cycle) {
-        let replacement = cycle.matches.get(cycle.index).unwrap_or(&cycle.original);
+
+    fn apply_completion_cycle(&mut self, mut cycle: Cycle, key: CompletionKey, first: bool) {
+        if cycle.matches.len() == 1 || !matches!(key, CompletionKey::Wild) {
+            let replacement = cycle.select(matches!(key, CompletionKey::Previous));
+            self.replace_completion(&mut cycle, &replacement);
+        } else {
+            let stage = cycle.stages[cycle.stage];
+            cycle.stage = (cycle.stage + 1).min(cycle.stages.len() - 1);
+            if stage.longest {
+                let replacement = cycle.longest_match();
+                cycle.index = cycle.matches.len();
+                self.replace_completion(&mut cycle, &replacement);
+            }
+            if stage.list && !cycle.listed {
+                self.show_completion_candidates(&cycle.matches);
+                cycle.listed = true;
+            }
+            if !stage.longest && (stage.full || (first && !stage.list)) {
+                let replacement = cycle.select(false);
+                self.replace_completion(&mut cycle, &replacement);
+            }
+        }
+        if cycle.matches.len() > 1 {
+            self.command_completion = Some(cycle);
+        }
+    }
+
+    fn replace_completion(&mut self, cycle: &mut Cycle, replacement: &ByteText) {
         if replacement.has_raw_bytes()
             || self
                 .command_line
@@ -285,9 +395,6 @@ impl Editor {
         command.replace_range(cycle.start..cycle.end, replacement);
         cycle.end = cycle.start + replacement.len();
         self.command_line_cursor = Some(cycle.end);
-        if cycle.matches.len() > 1 {
-            self.command_completion = Some(cycle);
-        }
         self.redraw_command_line_echo();
         self.sync_command_line_cursor();
     }
@@ -322,7 +429,8 @@ impl Editor {
                         pending.start,
                         pending.cursor,
                         matches,
-                        pending.backwards,
+                        pending.key,
+                        pending.stages,
                     );
                 }
                 Err(error) => self.show_completion_diagnostic(error.0),

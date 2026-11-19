@@ -100,6 +100,15 @@ pub static OPTION_DEFS: LazyLock<Vec<OptionDef>> = LazyLock::new(|| {
             default: OptionValue::Str("unix".into()),
         },
         OptionDef {
+            name: "wildmode",
+            short: Some("wim"),
+            scope: OptionScope::Global,
+            expands_environment: false,
+            minimum: None,
+            below_minimum: BelowMinimum::Clamp,
+            default: OptionValue::Str("full".into()),
+        },
+        OptionDef {
             name: "wildchar",
             short: Some("wc"),
             scope: OptionScope::Global,
@@ -738,6 +747,12 @@ impl super::Editor {
             && !matches!(&value, OptionValue::Str(value) if value == "single" || value == "double")
         {
             return Err("ambiwidthはsingleまたはdoubleにしてください".into());
+        }
+        if def.name == "wildmode"
+            && let OptionValue::Str(mode) = &value
+            && crate::command_line_completion::parse_wildmode(mode).is_none()
+        {
+            return Err("E474: Invalid argument".into());
         }
         if def.name == "isfname" {
             let OptionValue::Str(value) = &value else {

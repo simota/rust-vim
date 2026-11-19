@@ -103,6 +103,7 @@ pub struct HistoryOutput {
     help: bool,
     interrupted: bool,
     streaming: bool,
+    pub(super) completion_listing: bool,
     ambiwidth: crate::Ambiwidth,
 }
 impl HistoryOutput {
@@ -380,6 +381,7 @@ impl HistoryOutput {
             help: false,
             interrupted: false,
             streaming: false,
+            completion_listing: false,
             ambiwidth,
         }
     }
@@ -966,6 +968,50 @@ impl Editor {
         self.command_completion_output = Some(output);
         self.message = Some(message);
         self.command_line_echo = None;
+    }
+    pub(super) fn show_completion_candidates(&mut self, matches: &[rv_core::ByteText]) {
+        let ambiwidth = self.ambiwidth();
+        let candidates: Vec<_> = matches
+            .iter()
+            .map(|candidate| crate::format_native_message(&candidate.to_bytes(), false))
+            .collect();
+        let width = candidates
+            .iter()
+            .map(|candidate| ambiwidth.width(candidate.display()))
+            .max()
+            .unwrap_or(0)
+            + 2;
+        let columns = ((usize::from(self.cols) + 2) / width).max(1);
+        let rows = candidates.len().div_ceil(columns);
+        let mut heading = rv_core::ByteText::from(self.command_line_prompt().to_string());
+        heading.push_text(self.command_line.as_ref().expect("completion command"));
+        let mut lines = vec![
+            crate::format_native_message(&heading.to_bytes(), false)
+                .display()
+                .to_owned(),
+        ];
+        for row in 0..rows {
+            let mut line = String::new();
+            for candidate in candidates.iter().skip(row).step_by(rows) {
+                if !line.is_empty() {
+                    let padding = (width - ambiwidth.width(&line) % width) % width;
+                    line.extend(std::iter::repeat_n(' ', padding));
+                }
+                line.push_str(candidate.display());
+            }
+            lines.push(line);
+        }
+        let mut output = HistoryOutput::new(
+            lines,
+            self.cols,
+            self.rows,
+            HistoryBackground::capture(self),
+            ambiwidth,
+            false,
+        );
+        output.streaming = true;
+        output.completion_listing = true;
+        self.command_completion_output = Some(output);
     }
     pub fn command_completion_output(&self) -> Option<&HistoryOutput> {
         self.command_completion_output.as_ref()

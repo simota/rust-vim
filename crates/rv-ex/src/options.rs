@@ -521,7 +521,13 @@ fn execute_set_words(
         let suffix_bytes = word_bytes.slice(split..word_bytes.len()).to_bytes();
         let mut value = if matches!(
             def.name,
-            "suffixes" | "wildignore" | "isfname" | "isident" | "fileencodings" | "fileformats"
+            "suffixes"
+                | "wildignore"
+                | "isfname"
+                | "isident"
+                | "fileencodings"
+                | "fileformats"
+                | "wildmode"
         ) && ["+=", "^=", "-="]
             .iter()
             .any(|operator| suffix.starts_with(operator))

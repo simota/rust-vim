@@ -142,7 +142,8 @@ impl Editor {
                     && self.option("wildcharm") == Some(&crate::OptionValue::Int(i64::from(code)));
             if wild
                 && self.search_input.is_none()
-                && let Some(effects) = self.complete_command_line(false)
+                && let Some(effects) =
+                    self.complete_command_line(crate::command_line_completion::CompletionKey::Wild)
             {
                 self.command_line_wild_escape = false;
                 return effects;

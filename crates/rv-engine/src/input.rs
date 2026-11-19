@@ -575,7 +575,13 @@ impl Editor {
     pub(super) fn consume_key(&mut self, key: Key) -> Vec<Effect> {
         self.insert_escape_preview = false;
         let received_key = key;
-        if self.command_line.is_none() && key != Key::Char('\x0c') {
+        if self.command_line.is_none()
+            && (key != Key::Char('\x0c')
+                || self
+                    .command_completion_output
+                    .as_ref()
+                    .is_some_and(|output| output.completion_listing))
+        {
             self.command_completion_output = None;
         }
         if self.history_output.is_some()
@@ -783,9 +789,15 @@ impl Editor {
         }
         let mut completion_literal = false;
         if ((wild && !literal_tab) || backtab || cycle_control) && self.search_input.is_none() {
-            if let Some(effects) =
-                self.complete_command_line(backtab || (!wild && key == Key::Char('\x10')))
-            {
+            use crate::command_line_completion::CompletionKey;
+            let completion_key = if wild {
+                CompletionKey::Wild
+            } else if backtab || key == Key::Char('\x10') {
+                CompletionKey::Previous
+            } else {
+                CompletionKey::Next
+            };
+            if let Some(effects) = self.complete_command_line(completion_key) {
                 self.command_line_wild_escape = key == Key::Escape;
                 return effects;
             }
