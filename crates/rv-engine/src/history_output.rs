@@ -1054,11 +1054,19 @@ impl Editor {
         let rows = candidates.len().div_ceil(columns);
         let mut heading = rv_core::ByteText::from(self.command_line_prompt().to_string());
         heading.push_text(self.command_line.as_ref().expect("completion command"));
-        let mut lines = vec![
+        let previous = self
+            .command_completion_output
+            .as_ref()
+            .filter(|output| output.completion_listing);
+        let mut lines = previous
+            .map(|output| output.lines[..output.shown].to_vec())
+            .unwrap_or_default();
+        let begin = lines.len();
+        lines.push(
             crate::format_native_message(&heading.to_bytes(), false)
                 .display()
                 .to_owned(),
-        ];
+        );
         for row in 0..rows {
             let mut line = String::new();
             for candidate in candidates.iter().skip(row).step_by(rows) {
@@ -1081,7 +1089,7 @@ impl Editor {
         output.streaming = true;
         output.completion_listing = true;
         if output.paging {
-            output.page_end = usize::from(self.rows).max(1);
+            output.page_end = begin.saturating_add(usize::from(self.rows).max(1));
             output.shown = output.lines.len().min(output.page_end);
             output.printed = output.shown;
         }

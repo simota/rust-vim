@@ -67,14 +67,21 @@ impl ExHandler for Executor {
         editor: &Editor,
         command: &str,
     ) -> rv_engine::CommandLineCompletion {
-        crate::completion::complete_text(editor, &command.into())
+        crate::completion::complete_text(editor, &command.into(), false)
     }
     fn complete_command_line_text(
         &self,
         editor: &Editor,
         command: &ByteText,
     ) -> rv_engine::CommandLineCompletion {
-        crate::completion::complete_text(editor, command)
+        crate::completion::complete_text(editor, command, false)
+    }
+    fn list_command_line_text(
+        &self,
+        editor: &Editor,
+        command: &ByteText,
+    ) -> rv_engine::CommandLineCompletion {
+        crate::completion::complete_text(editor, command, true)
     }
     fn completion_filename_expression(
         &self,

@@ -207,8 +207,12 @@ fn settings(
 mod files;
 mod mapping;
 
-pub(super) fn complete_text(editor: &Editor, input: &rv_engine::ByteText) -> CommandLineCompletion {
-    match complete_impl(editor, input) {
+pub(super) fn complete_text(
+    editor: &Editor,
+    input: &rv_engine::ByteText,
+    list: bool,
+) -> CommandLineCompletion {
+    match complete_impl(editor, input, list) {
         CommandLineCompletion::Files { start, .. } => CommandLineCompletion::Files {
             start,
             pattern: input.slice(start..input.len()),
@@ -230,7 +234,11 @@ pub(super) fn complete_text(editor: &Editor, input: &rv_engine::ByteText) -> Com
     }
 }
 
-fn complete_impl(editor: &Editor, original: &rv_engine::ByteText) -> CommandLineCompletion {
+fn complete_impl(
+    editor: &Editor,
+    original: &rv_engine::ByteText,
+    list: bool,
+) -> CommandLineCompletion {
     let input = original.as_str();
     let ignorecase = editor.option("ignorecase") == Some(&OptionValue::Bool(true));
     let smartcase = editor.option("smartcase") == Some(&OptionValue::Bool(true));
@@ -260,6 +268,14 @@ fn complete_impl(editor: &Editor, original: &rv_engine::ByteText) -> CommandLine
         let prefix = &text[start..];
         if prefix.chars().all(|c| c.is_ascii_alphanumeric()) {
             return commands(offset + start, prefix, ignorecase, smartcase);
+        }
+        if list
+            && prefix
+                .split_ascii_whitespace()
+                .next()
+                .is_some_and(|name| matches!(name, "number" | "mark"))
+        {
+            return CommandLineCompletion::Literal;
         }
         let Ok(Some((parsed, remaining))) = crate::parse_next_for_execution(text) else {
             return CommandLineCompletion::Unavailable;
@@ -321,7 +337,52 @@ fn complete_impl(editor: &Editor, original: &rv_engine::ByteText) -> CommandLine
                 }
             }
         }
-        if parsed.command.bar_policy == BarPolicy::Substitute {
+        if list && matches!(parsed.command.name, "global" | "vglobal") {
+            let arguments = parsed.arguments;
+            let delimiter = arguments.chars().next();
+            let body_start = match delimiter {
+                Some('\\')
+                    if arguments
+                        .as_bytes()
+                        .get(1)
+                        .is_some_and(|c| b"/?&".contains(c)) =>
+                {
+                    Some(2)
+                }
+                Some(c) if !c.is_alphanumeric() => {
+                    rv_engine::search_pattern_end(arguments, c.len_utf8(), c)
+                }
+                _ => None,
+            };
+            let Some(body_start) = body_start else {
+                return CommandLineCompletion::Literal;
+            };
+            let argument_offset = arguments.as_ptr() as usize - text.as_ptr() as usize;
+            let consumed = argument_offset + body_start;
+            offset += consumed;
+            text = &text[consumed..];
+            continue;
+        }
+        if parsed.command.bar_policy == BarPolicy::Substitute
+            || (list
+                && matches!(
+                    parsed.command.name,
+                    "print"
+                        | "delete"
+                        | "yank"
+                        | "move"
+                        | "copy"
+                        | "t"
+                        | "normal"
+                        | "quit"
+                        | "undo"
+                        | "undolist"
+                        | "earlier"
+                        | "later"
+                        | "&"
+                        | "~"
+                ))
+        {
             return CommandLineCompletion::Literal;
         }
         return CommandLineCompletion::Unavailable;

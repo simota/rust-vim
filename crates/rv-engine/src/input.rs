@@ -800,10 +800,15 @@ impl Editor {
             self.command_completion = None;
         }
         let mut completion_literal = false;
-        if ((wild && !literal_tab) || backtab || cycle_control) && self.search_input.is_none() {
+        let list = key == Key::Char('\x04') && self.command_line.is_some() && !wild;
+        if ((wild && !literal_tab) || backtab || cycle_control || list)
+            && self.search_input.is_none()
+        {
             use crate::command_line_completion::CompletionKey;
             let completion_key = if wild {
                 CompletionKey::Wild
+            } else if list {
+                CompletionKey::List
             } else if backtab || matches!(key, Key::Char('\x10') | Key::Left) {
                 CompletionKey::Previous
             } else {
@@ -815,6 +820,9 @@ impl Editor {
             }
             completion_literal = true;
             literal_tab |= key == Key::Char('\t');
+        }
+        if list && self.search_input.is_some() {
+            completion_literal = true;
         }
         if self.command_line.is_some() && matches!(key, Key::Char('\x16' | '\x11')) {
             self.command_line_literal = true;

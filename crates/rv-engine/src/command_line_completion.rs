@@ -66,8 +66,9 @@ pub struct CommandCompletionMenu<'a> {
     pub show_tail: bool,
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum CompletionKey {
+    List,
     Wild,
     Next,
     Previous,
@@ -177,6 +178,37 @@ fn file_menu_kind(kind: FilenameCompletionKind) -> bool {
     )
 }
 
+fn completion_uses_path_tail(pattern: &ByteText) -> bool {
+    pattern
+        .as_str()
+        .rsplit_once('/')
+        .is_some_and(|(parent, _)| !parent.contains(['*', '?', '[', '{']))
+}
+
+fn filename_list_label(candidate: &ByteText, show_tail: bool) -> ByteText {
+    let bytes = candidate.to_bytes();
+    let bytes = if show_tail {
+        let stem = bytes.strip_suffix(b"/").unwrap_or(&bytes);
+        let start = stem
+            .iter()
+            .rposition(|&byte| byte == b'/')
+            .map_or(0, |i| i + 1);
+        &bytes[start..]
+    } else {
+        &bytes
+    };
+    let mut unescaped = Vec::with_capacity(bytes.len());
+    let mut input = bytes.iter().copied();
+    while let Some(byte) = input.next() {
+        unescaped.push(if byte == b'\\' {
+            input.next().unwrap_or(byte)
+        } else {
+            byte
+        });
+    }
+    ByteText::from_bytes(&unescaped)
+}
+
 fn parent_menu_pattern(original: &ByteText) -> ByteText {
     let Some((directory, _)) = original.as_str().rsplit_once('/') else {
         return "../".into();
@@ -265,7 +297,13 @@ impl Editor {
         let Some(handler) = self.ex_handler.clone() else {
             return Some(Vec::new());
         };
-        match handler.complete_command_line_text(self, &command.slice(0..cursor)) {
+        let prefix = command.slice(0..cursor);
+        let completion = if key == CompletionKey::List {
+            handler.list_command_line_text(self, &prefix)
+        } else {
+            handler.complete_command_line_text(self, &prefix)
+        };
+        match completion {
             completion @ (CommandLineCompletion::Files { .. }
             | CommandLineCompletion::ShellFiles { .. }
             | CommandLineCompletion::EnvironmentNames { .. }) => {
@@ -345,6 +383,9 @@ impl Editor {
                 }])
             }
             CommandLineCompletion::Unavailable => {
+                if key == CompletionKey::List {
+                    self.show_completion_candidates(&[]);
+                }
                 self.reprint_raw_command_line_echo();
                 Some(Vec::new())
             }
@@ -371,25 +412,41 @@ impl Editor {
         let Some(command) = self.command_line.as_ref() else {
             return;
         };
-        if matches.is_empty()
-            || start > end
+        if start > end
             || end > command.len()
             || !command.as_str().is_char_boundary(start)
             || !command.as_str().is_char_boundary(end)
         {
             return;
         }
+        let original = command.slice(start..end);
+        if key == CompletionKey::List {
+            if kind.is_some_and(file_menu_kind) {
+                let show_tail = completion_uses_path_tail(&original);
+                let labels: Vec<_> = matches
+                    .iter()
+                    .map(|m| filename_list_label(m, show_tail))
+                    .collect();
+                self.show_completion_candidates(&labels);
+            } else {
+                self.show_completion_candidates(&matches);
+            }
+            return;
+        }
+        if matches.is_empty() {
+            return;
+        }
         let cycle = Cycle {
             start,
             end,
-            original: command.slice(start..end),
+            original,
             index: matches.len(),
             matches,
             stage: 0,
             stages,
             listed: false,
             menu: false,
-            started_by_wild: matches!(key, CompletionKey::Wild),
+            started_by_wild: key == CompletionKey::Wild,
             kind,
         };
         self.apply_completion_cycle(cycle, key, true);
@@ -452,12 +509,8 @@ impl Editor {
             .command_completion
             .as_ref()
             .filter(|cycle| cycle.menu)?;
-        let show_tail = cycle.kind.is_some_and(file_menu_kind)
-            && cycle
-                .original
-                .as_str()
-                .rsplit_once('/')
-                .is_some_and(|(parent, _)| !parent.contains(['*', '?', '[', '{']));
+        let show_tail =
+            cycle.kind.is_some_and(file_menu_kind) && completion_uses_path_tail(&cycle.original);
         Some(CommandCompletionMenu {
             matches: &cycle.matches,
             selected: (cycle.index < cycle.matches.len()).then_some(cycle.index),

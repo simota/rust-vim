@@ -93,3 +93,14 @@ fn wildmenu_cycles_with_arrows_then_closes_on_ordinary_input() {
     input(&mut editor, "Y");
     assert_eq!(editor.command_line(), Some("setYX"));
 }
+
+#[test]
+fn explicit_completion_list_uses_current_prefix_without_replacing_it() {
+    let mut editor = Editor::default().with_ex_handler(Rc::new(rv_ex::Executor));
+    input(&mut editor, ":se\t\t\x04");
+    assert_eq!(editor.command_line(), Some("setfiletype"));
+    let output = editor.command_completion_output().expect("explicit list");
+    assert_eq!(output.raw_lines(), [":setfiletype", "setfiletype"]);
+    input(&mut editor, "\t");
+    assert_eq!(editor.command_line(), Some("setfiletype"));
+}
