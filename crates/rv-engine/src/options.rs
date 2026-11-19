@@ -1131,6 +1131,13 @@ impl super::Editor {
     pub fn report_text_cursor_lines(&mut self, lines: Vec<String>) {
         self.report_text_cursor_message_lines(lines.into_iter().map(Into::into).collect());
     }
+    pub fn text_cursor_message_lines(&self) -> Option<&[crate::MessageLine]> {
+        self.text_cursor_message
+            .as_ref()
+            .filter(|message| self.message() == Some(message.text.as_str()))?
+            .lines
+            .as_deref()
+    }
     pub fn report_text_cursor_message_lines(&mut self, lines: Vec<crate::MessageLine>) {
         if lines.is_empty() {
             return;

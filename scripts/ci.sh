@@ -28,6 +28,7 @@ python3 scripts/pty-edit-workflows.py
 python3 scripts/pty-substitute-confirm.py
 python3 scripts/pty-substitute-confirm-cursor.py
 python3 scripts/pty-substitute-confirm-report.py
+python3 scripts/pty-substitute-pattern-errors.py
 python3 scripts/pty-mapping.py
 python3 scripts/pty-special-keys.py
 python3 scripts/pty-mapping-key-lexer.py

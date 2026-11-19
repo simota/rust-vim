@@ -46,6 +46,7 @@ def make_wait(node, process, pump, ticks=(0,)):
         return [], [], []
 
     namespace = dict(proc=process, process=process, pump=pump_once,
+                     binary='test', grid=lambda: [],
                      receive=lambda: pump(0.02), index=0, label='test', name='test',
                      time=SimpleNamespace(monotonic=monotonic), result={},
                      raw=bytearray(), trace=bytearray(), case={}, side='test', kind='',

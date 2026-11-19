@@ -198,6 +198,64 @@ fn missing_substitute_history_uses_the_selected_patterns_diagnostic() {
 }
 
 #[test]
+fn typed_substitute_pattern_failures_show_both_diagnostics_until_enter() {
+    for (command, primary, preceding) in [
+        (
+            "s//Y/ | s/a/Z/",
+            "E35: No previous regular expression",
+            None,
+        ),
+        (
+            r"s\&Y&",
+            "E33: No previous substitute regular expression",
+            None,
+        ),
+        (r"s/\(/Y/", r"E54: Unmatched \(", None),
+        (
+            r"s/a/X/n | s\/Y/",
+            "E35: No previous regular expression",
+            Some("1 match on 1 line"),
+        ),
+    ] {
+        let mut e = editor("a b");
+        for c in format!(":{command}").chars() {
+            e.handle(Event::Key(Key::Char(c)));
+        }
+        e.handle(Event::Key(Key::Enter));
+        let output = e.history_output().expect(command);
+        let mut expected = preceding.into_iter().collect::<Vec<_>>();
+        expected.extend([primary, "E476: Invalid command"]);
+        assert_eq!(output.raw_lines(), expected, "{command}");
+        assert!(e.command_needs_response(), "{command}");
+        assert_eq!(e.buffer().text(), "a b", "{command}");
+        e.handle(Event::Key(Key::Enter));
+        assert!(!e.command_needs_response(), "{command}");
+        e.execute_ex("s/a/Y/");
+        assert_eq!(e.buffer().text(), "Y b", "{command}");
+    }
+}
+
+#[test]
+fn typed_substitute_errors_without_a_secondary_diagnostic_do_not_wait() {
+    for (command, message) in [
+        ("s//Y/e", "E35: No previous regular expression"),
+        (r"s\&Y&e", "E33: No previous substitute regular expression"),
+        (r"s/\(/Y/e", r"E54: Unmatched \("),
+        ("s", "E33: No previous substitute regular expression"),
+        ("s/Z/Y/", "E486: Pattern not found: Z"),
+    ] {
+        let mut e = editor("a b");
+        for c in format!(":{command}").chars() {
+            e.handle(Event::Key(Key::Char(c)));
+        }
+        e.handle(Event::Key(Key::Enter));
+        assert_eq!(e.message(), Some(message), "{command}");
+        assert!(!e.command_needs_response(), "{command}");
+        assert_eq!(e.buffer().text(), "a b", "{command}");
+    }
+}
+
+#[test]
 fn invalid_backslash_delimiters_preserve_the_previous_substitution() {
     for command in ["s\\", r"s\xYx", r"s\xYx | s/b/Z/"] {
         let mut e = editor("a b a b");

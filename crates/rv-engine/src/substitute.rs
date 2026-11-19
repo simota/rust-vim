@@ -686,6 +686,15 @@ impl Editor {
         ));
     }
 
+    fn substitute_pattern_error(&mut self, primary: &str, options: &SubstituteOptions) -> String {
+        if options.suppress_error || !self.ex_range_confirmation_is_interactive() {
+            return primary.to_owned();
+        }
+        let secondary = "E476: Invalid command";
+        self.report_text_cursor_lines(vec![primary.into(), secondary.into()]);
+        format!("{primary}\n{secondary}")
+    }
+
     fn compile_substitution(
         &mut self,
         pattern: Option<&ByteText>,
@@ -713,15 +722,15 @@ impl Editor {
                 self.substitute_pattern_magic,
             ),
         };
-        let pattern = saved
-            .ok_or(
+        let Some(pattern) = saved.cloned() else {
+            let primary =
                 if pattern.is_none() && !options.use_last_pattern && !options.use_search_pattern {
                     "E33: No previous substitute regular expression"
                 } else {
                     "E35: No previous regular expression"
-                },
-            )?
-            .to_owned();
+                };
+            return Err(self.substitute_pattern_error(primary, options));
+        };
         let previous = self
             .previous_substitute
             .as_mut()
@@ -744,7 +753,10 @@ impl Editor {
                 ..Default::default()
             },
         )
-        .map_err(|e| e.to_string())?;
+        .map_err(|error| match error.native_message() {
+            Some(primary) => self.substitute_pattern_error(primary, options),
+            None => error.to_string(),
+        })?;
         let replacement =
             Replacement::compile(&source, self.previous_replacement.as_ref(), self.magic())?;
         self.previous_replacement = Some(replacement.source.clone());

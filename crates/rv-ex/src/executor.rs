@@ -642,7 +642,13 @@ impl Executor {
                     if messages.is_empty() {
                         return Err(error);
                     }
-                    messages.push(command_error_line(editor, error));
+                    if editor.message() == Some(error.as_str())
+                        && let Some(lines) = editor.text_cursor_message_lines()
+                    {
+                        messages.extend_from_slice(lines);
+                    } else {
+                        messages.push(command_error_line(editor, error));
+                    }
                     editor.report_text_cursor_message_lines(messages);
                     return Err(editor
                         .message()
