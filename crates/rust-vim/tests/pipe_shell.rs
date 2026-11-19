@@ -174,6 +174,17 @@ fn shell_exec_failure_is_an_empty_child_result_with_status_122() {
 }
 
 #[test]
+fn a_pipe_read_without_terminal_input_delivers_eof_before_output() {
+    let result = run(
+        "test -p /dev/stdin && timeout 2s sh -c 'cat >/dev/null && printf done'",
+        None,
+        ShellIoMode::Read,
+    );
+    assert!(result.status.success(), "child status: {}", result.status);
+    assert_eq!(result.output, b"done");
+}
+
+#[test]
 fn a_child_that_closes_stdout_can_still_read_stdin_to_eof() {
     let result = run("exec 1>&-; cat >/dev/null", None, ShellIoMode::Read);
     assert!(result.status.success());

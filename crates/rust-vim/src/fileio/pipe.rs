@@ -78,9 +78,14 @@ pub(super) fn run_pipe_command(
         Err(error) => return Err(IoError(error.to_string())),
     };
     let work = (|| -> io::Result<FilterOutput> {
-        let mut stdin = child.stdin.take();
+        let mut stdin = child
+            .stdin
+            .take()
+            .filter(|_| input.is_some() || terminal.is_some());
         let mut stdout = child.stdout.take().expect("stdout pipe");
-        nonblocking(stdin.as_ref().expect("stdin pipe").as_raw_fd())?;
+        if let Some(pipe) = &stdin {
+            nonblocking(pipe.as_raw_fd())?;
+        }
         nonblocking(stdout.as_raw_fd())?;
         let mut offset = 0;
         let mut typed = VecDeque::new();
