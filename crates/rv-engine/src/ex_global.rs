@@ -369,13 +369,10 @@ impl Editor {
             return;
         }
         let delta = self.buffer().line_count() as isize - frame.original_lines as isize;
-        if self
+        let report = self
             .substitute_report_message(frame.substitutions, frame.substituted_lines, false, false)
-            .is_some()
-        {
-            return;
-        }
-        if let Some(report) = self.line_delta_report(delta) {
+            .or_else(|| self.line_delta_report(delta));
+        if let Some(report) = report {
             let line = crate::MessageLine::from(report);
             if frame.history_background.is_some() || !frame.preceding_messages.is_empty() {
                 self.record_global_output_line(&line);

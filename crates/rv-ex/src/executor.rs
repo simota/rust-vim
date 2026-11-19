@@ -717,7 +717,7 @@ impl Executor {
                 };
             }
             if matches!(name, "substitute" | "&" | "~") {
-                editor.take_substitute_report_line();
+                editor.take_substitute_reports();
                 if let Err(failure) = crate::substitute::execute(editor, &command, source, silence)
                 {
                     use crate::substitute::Failure;
@@ -751,10 +751,10 @@ impl Executor {
                         .expect("substitution error report")
                         .to_owned());
                 }
-                let report = editor.take_substitute_report_line();
-                let printed = report.is_some();
-                if let Some(report) = report {
-                    messages.push(report);
+                let reports = editor.take_substitute_reports();
+                let printed = !reports.is_empty();
+                if printed {
+                    messages.extend(reports);
                     editor.report_text_cursor_message_lines(messages.clone());
                 }
                 if let Some(effect) =

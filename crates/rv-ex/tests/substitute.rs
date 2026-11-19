@@ -264,6 +264,75 @@ fn multiline_count_leaves_original_rows_available_without_creating_undo() {
     e.handle(Event::Key(Key::Char('u')));
     assert_eq!(e.buffer().text(), "a a\na a");
 }
+
+#[test]
+fn count_only_accepts_native_matches_reported_past_the_line_end() {
+    for (text, pattern, report) in [
+        ("k", "K", "1 match on 1 line"),
+        ("s", "ſ", "1 match on 1 line"),
+        ("k\nx\nk", "K", "2 matches on 2 lines"),
+        ("kKX", "K", "1 match on 1 line"),
+    ] {
+        for replacement in ["X", "&", r"\0"] {
+            let mut e = editor(text);
+            e.execute_ex("set nomodifiable");
+            e.execute_ex(&format!("%s/{pattern}/{replacement}/gin"));
+            assert_eq!(e.message(), Some(report), "{pattern} {replacement}");
+            assert_eq!(e.buffer().text(), text);
+            assert!(!e.is_modified());
+            assert_eq!(e.buffer().undo_sequence(), 0);
+        }
+    }
+}
+
+#[test]
+fn count_only_print_follows_the_count_and_uses_the_original_cursor_row() {
+    for (command, report) in [
+        ("%s/K/&/ginp", "1 match on 1 line\n  last"),
+        ("%s/K/&/gin#", "1 match on 1 line\n  4   last"),
+        ("%s/K/&/ginl", "1 match on 1 line\n  last$"),
+        (r"%s/\(k\)/&/gnp", "2 matches on 1 line\n  last"),
+        (r"%s/\n/\r/gnp", "4 matches on 4 lines\n  last"),
+    ] {
+        let text = "head\n  k k\nmiddle\n  last";
+        let mut e = editor(text);
+        e.handle(Event::Key(Key::Char('G')));
+        e.handle(Event::Key(Key::Char('$')));
+        for key in format!(":{command}").chars() {
+            e.handle(Event::Key(Key::Char(key)));
+        }
+        e.handle(Event::Key(Key::Enter));
+        let output = e.history_output().expect("count and printed line");
+        assert_eq!(output.raw_lines().join("\n"), report, "{command}");
+        assert_eq!(e.cursor(), (3, 2), "{command}");
+        assert_eq!(e.buffer().text(), text);
+        assert!(!e.is_modified());
+    }
+}
+
+#[test]
+fn count_only_inside_global_uses_the_global_report_threshold() {
+    for (text, command, cursor, report) in [
+        ("a\nk\nk", r"g/k/s/K/\0/gin", (2, 0), None),
+        (
+            "a\nk\nk\nk",
+            r"g/k/s/k/\0/gn",
+            (3, 0),
+            Some("3 substitutions on 3 lines"),
+        ),
+    ] {
+        let mut e = editor(text);
+        let mut effects = e.execute_ex(command);
+        while !effects.is_empty() {
+            assert_eq!(effects, [rv_engine::Effect::ContinueInput]);
+            effects = e.handle(Event::ContinueInput);
+        }
+        assert_eq!(e.message(), report);
+        assert_eq!(e.cursor(), cursor);
+        assert_eq!(e.buffer().text(), text);
+        assert!(!e.is_modified());
+    }
+}
 #[test]
 fn substitute_uses_whole_match_captures_and_literal_quotes() {
     let mut e = editor("ab ab\nab");

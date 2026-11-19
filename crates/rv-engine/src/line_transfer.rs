@@ -309,7 +309,7 @@ impl Editor {
         }
         let line = self.formatted_report_line(self.cursor().0, options.numbered, options.list);
         if !self.record_global_output_line(&line) {
-            self.substitute_report = Some(line.clone());
+            self.substitute_reports = vec![line.clone()];
             self.report_text_cursor_message_lines(vec![line]);
         }
     }

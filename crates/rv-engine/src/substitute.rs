@@ -682,11 +682,15 @@ impl Editor {
     }
 
     pub fn take_substitute_report_line(&mut self) -> Option<crate::MessageLine> {
-        self.substitute_report.take()
+        self.take_substitute_reports().pop()
+    }
+
+    pub fn take_substitute_reports(&mut self) -> Vec<crate::MessageLine> {
+        std::mem::take(&mut self.substitute_reports)
     }
 
     pub(super) fn report_substitute_message(&mut self, message: String) {
-        self.substitute_report = Some(message.clone().into());
+        self.substitute_reports = vec![message.clone().into()];
         self.report_text_cursor_message(message);
     }
 
@@ -705,20 +709,39 @@ impl Editor {
         message
     }
 
-    fn report_substitute_count(
+    fn finish_substitute_count(
         &mut self,
         matches: usize,
         lines: usize,
         options: &SubstituteOptions,
     ) {
+        if self.global.is_some() {
+            self.global_beginline();
+            self.record_global_substitute(matches, lines, None);
+            if options.print {
+                self.report_substitute_line(options);
+            }
+            return;
+        }
+        self.finish_substitute_column(options.keep_end_column);
         if !options.shows_reports() {
             return;
         }
-        self.report_substitute_message(format!(
+        let count = format!(
             "{matches} {} on {lines} {}",
             if matches == 1 { "match" } else { "matches" },
             if lines == 1 { "line" } else { "lines" }
-        ));
+        );
+        let mut reports = vec![count.into()];
+        if options.print {
+            reports.push(self.formatted_report_line(
+                self.cursor().0,
+                options.numbered,
+                options.list,
+            ));
+        }
+        self.report_text_cursor_message_lines(reports.clone());
+        self.substitute_reports = reports;
     }
 
     fn substitute_pattern_error(&mut self, primary: &str, options: &SubstituteOptions) -> String {
@@ -877,6 +900,7 @@ impl Editor {
         let visual = self.search_visual_range();
         let mut planned = Vec::new();
         let mut matches = 0;
+        let mut matched_lines = 0;
         let mut pending = None;
         let mut exhausted = false;
         for line in lines.clone() {
@@ -893,8 +917,8 @@ impl Editor {
                     .line_content(line)
                     .expect("substitute line")
                     .len_bytes();
-            let original = self.buffer().byte_text(start..end);
-            let bytes = original.to_bytes();
+            let original = (!options.count_only).then(|| self.buffer().byte_text(start..end));
+            let bytes = original.as_ref().map_or_else(Vec::new, ByteText::to_bytes);
             let mut output = Vec::new();
             let mut copied = 0;
             let mut at = start;
@@ -915,7 +939,7 @@ impl Editor {
                     pending = Some(found);
                     break;
                 }
-                if found.consumed.end > end || found.range.end > end {
+                if !options.count_only && (found.consumed.end > end || found.range.end > end) {
                     return Err("複数行にまたがる置換は未実装です".into());
                 }
                 if previous_end == Some(found.range.end) && found.range.start == found.range.end {
@@ -929,11 +953,13 @@ impl Editor {
                     }
                     continue;
                 }
-                let begin = native_offset(&original, found.range.start - start);
-                let finish = native_offset(&original, found.range.end - start);
-                output.extend_from_slice(&bytes[copied..begin]);
-                output.extend_from_slice(&replacement.render(&found, &snapshot).to_bytes());
-                copied = finish;
+                if let Some(original) = &original {
+                    let begin = native_offset(original, found.range.start - start);
+                    let finish = native_offset(original, found.range.end - start);
+                    output.extend_from_slice(&bytes[copied..begin]);
+                    output.extend_from_slice(&replacement.render(&found, &snapshot).to_bytes());
+                    copied = finish;
+                }
                 matched = true;
                 matches += 1;
                 previous_end = Some(found.range.end);
@@ -943,11 +969,14 @@ impl Editor {
                 at = found.next_start(&snapshot).unwrap_or(end);
             }
             if matched {
-                output.extend_from_slice(&bytes[copied..]);
-                planned.push((line, ByteText::from_bytes(&output)));
+                matched_lines += 1;
+                if !options.count_only {
+                    output.extend_from_slice(&bytes[copied..]);
+                    planned.push((line, ByteText::from_bytes(&output)));
+                }
             }
         }
-        if planned.is_empty() {
+        if matches == 0 {
             return if options.suppress_error || self.global.is_some() {
                 Ok(())
             } else {
@@ -967,7 +996,7 @@ impl Editor {
             },
         );
         if options.count_only {
-            self.report_substitute_count(matches, planned.len(), &options);
+            self.finish_substitute_count(matches, matched_lines, &options);
             self.check_pcmark();
             return Ok(());
         }
