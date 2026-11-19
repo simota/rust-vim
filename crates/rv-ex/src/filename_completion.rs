@@ -20,17 +20,7 @@ pub fn expand_completion_filename_pattern(
         return value;
     }
     if suffix.as_str().starts_with('<') {
-        let tail = value
-            .iter()
-            .rposition(|b| *b == b'/')
-            .map_or(0, |at| at + 1);
-        if let Some(at) = value
-            .iter()
-            .rposition(|b| *b == b'.')
-            .filter(|at| *at >= tail)
-        {
-            value.truncate(at);
-        }
+        value = crate::filename::without_extension(value);
         if expression.unnamed || value.is_empty() {
             return pattern.to_bytes();
         }
@@ -68,7 +58,7 @@ pub(crate) fn expression(
     pattern: &ByteText,
 ) -> Option<FilenameCompletionExpression> {
     let text = pattern.as_str();
-    if let Some(token) = ["<cword>", "<cWORD>", "<cfile>"]
+    if let Some(token) = crate::shell::CURSOR_TOKENS
         .iter()
         .find(|token| text.starts_with(**token))
     {

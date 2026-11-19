@@ -1,4 +1,35 @@
 use rv_engine::ByteText;
+
+pub(crate) const EMPTY_FILENAME: &str = "E500: Evaluates to an empty string";
+pub(crate) const UNNAMED_FILENAME: &str =
+    "E499: Empty file name for '%' or '#', only works with \":p:h\"";
+
+pub(crate) fn report_expansion_error(editor: &mut rv_engine::Editor, error: &str) {
+    if error.starts_with("E194:")
+        || error.starts_with("E499:")
+        || matches!(
+            error,
+            EMPTY_FILENAME | "E446: No file name under cursor" | "E348: No string under cursor"
+        )
+    {
+        crate::address::report_error(editor, error);
+    }
+}
+
+pub(crate) fn without_extension(mut value: Vec<u8>) -> Vec<u8> {
+    let tail = value
+        .iter()
+        .rposition(|&byte| byte == b'/')
+        .map_or(0, |at| at + 1);
+    if let Some(dot) = value
+        .iter()
+        .rposition(|&byte| byte == b'.')
+        .filter(|&dot| dot >= tail)
+    {
+        value.truncate(dot);
+    }
+    value
+}
 pub fn escape_completion_shell_filename(
     value: &rv_engine::ByteText,
     shell: &std::path::Path,
@@ -253,7 +284,7 @@ pub(crate) fn modify_with(
     use std::os::unix::ffi::{OsStrExt, OsStringExt};
     let suffix = source.to_bytes();
     if unnamed && !valid_unnamed(source) {
-        return Err("E499: Empty file name for '%' or '#', only works with \":p:h\"".into());
+        return Err(UNNAMED_FILENAME.into());
     }
     let mut value = name.to_vec();
     let mut diagnostic = None;
@@ -303,7 +334,7 @@ pub(crate) fn modify_with(
         used += 2;
     }
     if value.is_empty() {
-        return Err("ファイル名の展開結果が空です".into());
+        return Err(EMPTY_FILENAME.into());
     }
     Ok(finish_modifiers(source, value, used, diagnostic))
 }

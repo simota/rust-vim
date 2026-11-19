@@ -566,7 +566,9 @@ impl Executor {
                     editor,
                     &crate::text_part(source, script),
                     &resolved,
-                )? {
+                )
+                .inspect_err(|error| crate::filename::report_expansion_error(editor, error))?
+                {
                     crate::shell::Expansion::Ready(value, diagnostic) => {
                         let mode = if name == "read" {
                             rv_engine::ShellIoMode::Read
@@ -597,7 +599,9 @@ impl Executor {
                     editor,
                     &crate::text_part(source, command.arguments),
                     &resolved,
-                )? {
+                )
+                .inspect_err(|error| crate::filename::report_expansion_error(editor, error))?
+                {
                     crate::shell::Expansion::Ready(value, diagnostic) => {
                         if command.range == RangeSpec::Default {
                             editor.execute_shell_os_with_diagnostic(&value, diagnostic)
@@ -873,11 +877,8 @@ impl Executor {
                     &resolved,
                     !candidates.is_empty(),
                 )
-                .inspect_err(|error| {
-                    if error.starts_with("E194:") || error.starts_with("E499:") {
-                        crate::address::report_error(editor, error);
-                    }
-                })? {
+                .inspect_err(|error| crate::filename::report_expansion_error(editor, error))?
+                {
                     Filename::Ready(path, diagnostic) => {
                         filename_diagnostic = diagnostic;
                         path
@@ -1126,6 +1127,13 @@ fn filename(
     let mut escaped_positions = std::collections::HashSet::new();
     let mut chars = argument.char_indices().peekable();
     while let Some((at, c)) = chars.next() {
+        let cursor_token = if c == '<' {
+            crate::shell::CURSOR_TOKENS
+                .into_iter()
+                .find(|token| argument[at..].starts_with(token))
+        } else {
+            None
+        };
         match c {
             '\\' | '\u{16}' => {
                 let (escaped_at, escaped) = chars
@@ -1137,7 +1145,7 @@ fn filename(
                 escaped_positions.insert(path.len());
                 path.push_text(&source.slice(escaped_at..escaped_at + escaped.len_utf8()));
             }
-            '%' | '#' => {
+            '%' | '#' | '<' if c != '<' || cursor_token.is_some() => {
                 let mut number = 0u32;
                 if c == '#' {
                     while let Some((_, digit)) =
@@ -1150,40 +1158,61 @@ fn filename(
                             .ok_or("バッファ番号が大きすぎます")?;
                     }
                 }
-                let (buffer, name) = if number == 0 {
-                    (editor.ex_filename_buffer(c), editor.ex_filename(c))
+                let (value, unnamed) = if let Some(token) = cursor_token {
+                    for _ in token[1..].bytes() {
+                        chars.next();
+                    }
+                    (crate::shell::cursor_token(editor, token)?, false)
                 } else {
+                    let (buffer, name) = if number == 0 {
+                        (editor.ex_filename_buffer(c), editor.ex_filename(c))
+                    } else {
+                        (
+                            editor.buffer_id_by_number(number),
+                            editor.buffer_name_by_number(number),
+                        )
+                    };
+                    if buffer.is_none() {
+                        return Err("E194: No alternate file name to substitute for '#'".into());
+                    }
                     (
-                        editor.buffer_id_by_number(number),
-                        editor.buffer_name_by_number(number),
+                        name.map_or_else(Vec::new, |path| path.as_os_str().as_bytes().to_vec()),
+                        name.is_none(),
                     )
                 };
-                if buffer.is_none() {
-                    return Err("E194: No alternate file name to substitute for '#'".into());
-                }
-                let value = name.map_or(&[][..], |path| path.as_os_str().as_bytes());
                 let suffix_at = chars.peek().map_or(argument.len(), |(at, _)| *at);
                 let suffix = &argument[suffix_at..];
-                let (value, used) = match crate::filename::modify(
-                    editor,
-                    value,
-                    &source.slice(suffix_at..source.len()),
-                    &mut resolved,
-                    name.is_none(),
-                )? {
-                    crate::filename::Modified::Ready(value, used, message) => {
-                        diagnostic = message.or(diagnostic);
-                        (ByteText::from_bytes(&value), used)
+                let (value, used) = if matches!(cursor_token, Some("<cword>" | "<cWORD>")) {
+                    (value, 0)
+                } else if cursor_token.is_some() && suffix.starts_with('<') {
+                    let value = crate::filename::without_extension(value);
+                    if value.is_empty() {
+                        return Err(crate::filename::EMPTY_FILENAME.into());
                     }
-                    crate::filename::Modified::Io(path, modifiers) => {
-                        return Ok(if modifiers == ":p" {
-                            Filename::Resolve(path)
-                        } else {
-                            Filename::Modify(path, modifiers)
-                        });
+                    (value, 1)
+                } else {
+                    match crate::filename::modify(
+                        editor,
+                        &value,
+                        &source.slice(suffix_at..source.len()),
+                        &mut resolved,
+                        unnamed,
+                    )? {
+                        crate::filename::Modified::Ready(value, used, message) => {
+                            diagnostic = message.or(diagnostic);
+                            (value, used)
+                        }
+                        crate::filename::Modified::Io(path, modifiers) => {
+                            return Ok(if modifiers == ":p" {
+                                Filename::Resolve(path)
+                            } else {
+                                Filename::Modify(path, modifiers)
+                            });
+                        }
                     }
                 };
-                if used == 0
+                if cursor_token.is_none()
+                    && used == 0
                     && suffix.starts_with(':')
                     && !suffix.starts_with(":s")
                     && !suffix.starts_with(":gs")
@@ -1193,6 +1222,7 @@ fn filename(
                 for _ in suffix[..used].chars() {
                     chars.next();
                 }
+                let value = ByteText::from_bytes(&value);
                 for (at, c) in value.as_str().char_indices() {
                     if "*?[$`{}'\\".contains(c) {
                         escaped_positions.insert(path.len() + at);

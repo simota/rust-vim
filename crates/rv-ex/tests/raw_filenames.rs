@@ -221,3 +221,98 @@ fn raw_file_encoding_and_plus_commands_keep_owned_bytes_until_load() {
         assert!(!editor.command_is_pending());
     }
 }
+
+#[test]
+fn file_commands_expand_cursor_tokens_and_keep_their_modifier_policy() {
+    for (body, command, expected) in [
+        ("(target.txt)", "edit <cfile>", "target.txt"),
+        ("dir/old.txt", "read <cfile>:h/new.txt", "dir/new.txt"),
+        ("target", "write! <cword>:r.txt", "target:r.txt"),
+        ("target.txt", "wq! <cfile><.backup", "target.backup"),
+        ("[target].txt", "edit <cWORD>", "[target].txt"),
+        ("word\\ space.txt", "read <cfile>", "word\\ space.txt"),
+        ("target.txt", "read \\<cfile>", "<cfile>"),
+    ] {
+        let mut editor = Editor::with_text(body.into()).with_ex_handler(Rc::new(rv_ex::Executor));
+        let effects = editor.execute_ex(command);
+        let path = effects.iter().find_map(|effect| match effect {
+            Effect::LoadFile { path, .. } | Effect::SaveFile { path, .. } => Some(path),
+            _ => None,
+        });
+        assert_eq!(
+            path.map(|path| path.as_os_str().as_bytes()),
+            Some(expected.as_bytes()),
+            "{command} {effects:?} {:?}",
+            editor.message()
+        );
+    }
+}
+
+#[test]
+fn cursor_filename_expansion_uses_isfname_and_does_not_rescan_metacharacters() {
+    let mut editor =
+        Editor::with_text("@file[1]#%.txt\nnext".into()).with_ex_handler(Rc::new(rv_ex::Executor));
+    editor.execute_ex("set isfname+=@-@,91,93");
+    let effects = editor.execute_ex("read <cfile>");
+    let [Effect::LoadFile { path, .. }] = effects.as_slice() else {
+        panic!("{effects:?} {:?}", editor.message());
+    };
+    assert_eq!(path.as_os_str().as_bytes(), b"@file[1]#%.txt");
+}
+
+#[test]
+fn missing_cursor_tokens_prevent_file_operations_and_following_commands() {
+    for (token, expected) in [
+        ("<cfile>", "E446: No file name under cursor"),
+        ("<cword>", "E348: No string under cursor"),
+        ("<cWORD>", "E348: No string under cursor"),
+    ] {
+        let mut editor = Editor::default().with_ex_handler(Rc::new(rv_ex::Executor));
+        let effects = editor.execute_ex(&format!("read {token} | set number"));
+        assert!(effects.is_empty(), "{effects:?}");
+        assert_eq!(editor.message(), Some(expected));
+        assert_eq!(
+            editor.option("number"),
+            Some(&rv_engine::OptionValue::Bool(false))
+        );
+    }
+}
+
+#[test]
+fn cursor_path_modifiers_reject_an_empty_result_before_appending_a_suffix() {
+    for (body, command) in [
+        (".hidden", "edit <cfile><.txt"),
+        ("target", "read <cfile>:e.txt"),
+    ] {
+        let mut editor = Editor::with_text(body.into()).with_ex_handler(Rc::new(rv_ex::Executor));
+        assert!(editor.execute_ex(command).is_empty());
+        assert_eq!(editor.message(), Some("E500: Evaluates to an empty string"));
+        assert_eq!(editor.buffer().text(), body);
+    }
+}
+
+#[test]
+fn a_cursor_token_keeps_undecoded_filename_bytes() {
+    let mut editor = editor();
+    let [Effect::LoadFile { request, .. }] =
+        editor.open_file("body".into()).as_slice().to_vec()[..]
+    else {
+        panic!("expected file request");
+    };
+    editor.handle(Event::FileLoaded {
+        request,
+        result: Ok(rv_core::Loaded {
+            readonly: false,
+            text: ByteText::from_bytes(b"raw\xff.txt\n"),
+            options: Default::default(),
+            meta: None,
+            recovery: None,
+            roundtrip_warning: false,
+        }),
+    });
+    let effects = editor.execute_ex("read <cfile>");
+    let [Effect::LoadFile { path, .. }] = effects.as_slice() else {
+        panic!("{effects:?}");
+    };
+    assert_eq!(path.as_os_str().as_bytes(), b"raw\xff.txt");
+}

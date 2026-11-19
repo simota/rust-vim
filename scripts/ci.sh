@@ -322,6 +322,7 @@ python3 scripts/pty-output-reverse.py
 python3 scripts/pty-mapping-completion.py
 python3 scripts/pty-filename-completion.py
 python3 scripts/pty-raw-filenames.py
+python3 scripts/pty-cursor-filename.py
 python3 scripts/pty-filename-context.py
 python3 scripts/pty-plus-command-completion.py
 python3 scripts/pty-shell-completion.py

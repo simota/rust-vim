@@ -5,6 +5,8 @@ use std::{
     path::PathBuf,
 };
 
+pub(crate) const CURSOR_TOKENS: [&str; 3] = ["<cfile>", "<cword>", "<cWORD>"];
+
 pub(crate) enum Expansion {
     Ready(OsString, Option<String>),
     Modify(PathBuf, String),
@@ -99,19 +101,12 @@ pub(crate) fn expand(
             &command[at + used..]
         };
         if suffix.starts_with('<') {
-            let tail = value
-                .iter()
-                .rposition(|&byte| byte == b'/')
-                .map_or(0, |n| n + 1);
-            if let Some(dot) = value
-                .iter()
-                .rposition(|&byte| byte == b'.')
-                .filter(|&dot| dot >= tail)
-            {
-                value.truncate(dot);
+            value = crate::filename::without_extension(value);
+            if unnamed {
+                return Err(crate::filename::UNNAMED_FILENAME.into());
             }
-            if unnamed || value.is_empty() {
-                return Err("ファイル名の展開結果が空です".into());
+            if value.is_empty() {
+                return Err(crate::filename::EMPTY_FILENAME.into());
             }
             append(&mut output, &value);
             at += used + 1;
@@ -152,7 +147,16 @@ pub(crate) fn cursor_token(editor: &Editor, kind: &str) -> Result<Vec<u8>, Strin
     let line = editor.buffer().line_content(row).expect("cursor line");
     let chars: Vec<_> = line.char_indices().collect();
     let (start, end) = if kind == "<cfile>" {
-        let file = |c: char| c.is_alphanumeric() || c as u32 >= 0x80 || "_/.-+~,#$%=".contains(c);
+        let Some(rv_engine::OptionValue::Str(value)) = editor.option("isfname") else {
+            unreachable!("isfname option")
+        };
+        let filenames = rv_engine::FilenameCharacters::parse(value)?;
+        let file = |byte, c: char| {
+            filenames.contains(u32::from(
+                line.raw_byte_at(byte)
+                    .unwrap_or_else(|| c.encode_utf8(&mut [0; 4]).as_bytes()[0]),
+            ))
+        };
         let url = |at: usize| {
             chars.get(at).is_some_and(|item| item.1 == ':')
                 && chars.get(at + 1).is_some_and(|item| item.1 == '/')
@@ -160,18 +164,25 @@ pub(crate) fn cursor_token(editor: &Editor, kind: &str) -> Result<Vec<u8>, Strin
         };
         let at = chars
             .iter()
-            .position(|&(byte, c)| byte >= col && file(c))
-            .ok_or("カーソル位置に展開するファイル名がありません")?;
+            .position(|&(byte, c)| byte >= col && file(byte, c))
+            .ok_or("E446: No file name under cursor")?;
         let mut start = at;
-        while start > 0 && (file(chars[start - 1].1) || url(start - 1)) {
+        while start > 0 {
+            let (byte, c) = chars[start - 1];
+            if !(file(byte, c)
+                || (c.len_utf8() > 1 && line.raw_byte_at(byte).is_none())
+                || url(start - 1))
+            {
+                break;
+            }
             start -= 1;
         }
         let mut end = start;
         let mut in_type = true;
         let mut is_url = false;
-        while let Some(&(_, c)) = chars.get(end) {
+        while let Some(&(byte, c)) = chars.get(end) {
             let escaped_space = c == '\\' && chars.get(end + 1).is_some_and(|item| item.1 == ' ');
-            if !(file(c) || escaped_space || url(end) || (is_url && ":?&=".contains(c))) {
+            if !(file(byte, c) || escaped_space || url(end) || (is_url && ":?&=".contains(c))) {
                 break;
             }
             if c.is_ascii_alphabetic() {
@@ -199,7 +210,7 @@ pub(crate) fn cursor_token(editor: &Editor, kind: &str) -> Result<Vec<u8>, Strin
                     .iter()
                     .position(|&(byte, c)| byte >= col && rv_engine::word_class(c) != 0)
             })
-            .ok_or("カーソル位置に展開する語がありません")?;
+            .ok_or("E348: No string under cursor")?;
         let mut start = at;
         let mut end = at + 1;
         let selected = class(at);
