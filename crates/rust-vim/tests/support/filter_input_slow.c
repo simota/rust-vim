@@ -1,5 +1,6 @@
 #define _GNU_SOURCE
 #include <dlfcn.h>
+#include <errno.h>
 #include <fcntl.h>
 #include <stdio.h>
 #include <stdatomic.h>
@@ -11,8 +12,22 @@
 
 static atomic_int slowed;
 
+static int pause_input(const char *release) {
+    const struct timespec delay = {0, 10000000};
+    for (int attempt = 0; attempt < 1000; ++attempt) {
+        if (access(release, F_OK) == 0)
+            return 0;
+        if (errno != ENOENT)
+            return -1;
+        nanosleep(&delay, NULL);
+    }
+    errno = ETIMEDOUT;
+    return -1;
+}
+
 ssize_t write(int fd, const void *data, size_t length) {
-    if (!atomic_load(&slowed) && length && getenv("RV_TEST_INPUT_SLOW")) {
+    const char *release = getenv("RV_TEST_INPUT_SLOW_RELEASE");
+    if (release && length && !atomic_load(&slowed)) {
         char link[64], path[4096];
         snprintf(link, sizeof(link), "/proc/self/fd/%d", fd);
         ssize_t size = syscall(SYS_readlinkat, AT_FDCWD, link, path, sizeof(path) - 1);
@@ -38,8 +53,8 @@ ssize_t write(int fd, const void *data, size_t length) {
                         syscall(SYS_close, log);
                     }
                 }
-                struct timespec delay = {1, 200000000};
-                nanosleep(&delay, NULL);
+                if (pause_input(release) != 0)
+                    return -1;
             }
         }
     }

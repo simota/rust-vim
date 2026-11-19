@@ -39,6 +39,7 @@ def observe(readonly, interrupt, native, count=3):
     with tempfile.TemporaryDirectory(prefix='rv-filter-slow-') as directory:
         root = Path(directory)
         source, saved, child, trace = [root / name for name in ['source', 'saved', 'child', 'trace']]
+        release = root / 'release'
         source.write_bytes(original)
         master, slave = pty.openpty()
         fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack('HHHH', 24, 80, 0, 0))
@@ -55,8 +56,9 @@ def observe(readonly, interrupt, native, count=3):
         process = subprocess.Popen(args + [str(source)], stdin=slave, stdout=slave,
                                    stderr=slave, preexec_fn=own_terminal,
                                    env={**os.environ, 'TERM': 'xterm-256color',
-                                        'LD_PRELOAD': str(LIBRARY), 'RV_TEST_INPUT_SLOW': '1',
-                                        'RV_TEST_INPUT_SLOW_TRACE': str(trace)})
+                                        'LD_PRELOAD': str(LIBRARY),
+                                        'RV_TEST_INPUT_SLOW_TRACE': str(trace),
+                                        'RV_TEST_INPUT_SLOW_RELEASE': str(release)})
 
         def pump(duration):
             end = time.monotonic() + duration
@@ -85,10 +87,13 @@ def observe(readonly, interrupt, native, count=3):
             offset = len(raw)
             os.write(master, (':%!cat; touch ' + str(child) + '\r').encode())
             wait(lambda: trace.exists() and trace.read_text().startswith('entered\t') and trace.read_text().endswith('\n'))
+            assert not child.exists(), (native, readonly, interrupt, count)
             during_isig = bool(termios.tcgetattr(slave)[3] & termios.ISIG)
             start = time.monotonic()
             if interrupt:
-                os.write(master, interrupt)
+                written = os.write(master, interrupt)
+                assert written == len(interrupt)
+            release.touch()
             pump(2.5)
             wait(lambda: child.exists()
                  and not termios.tcgetattr(slave)[3] & termios.ISIG

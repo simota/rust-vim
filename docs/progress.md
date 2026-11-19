@@ -354,7 +354,9 @@ silentリサイズをce9d39bへコミットした。次の範囲出力では、�
 
 通常の `Ctrl-R` から挿入したレジスタ内容を、マッピング対象外の生成入力として既存のコマンド編集へ渡した。固定Vimの実端末33観測で、Backspace、カーソル移動、`Ctrl-U`、`Ctrl-W`、別レジスタ、引用、CRやEscapeの保護を確認した。修正前はレジスタ中のBackspaceを文字として挿入し、実端末のファイル読込5対中4対で差が出た。元の固定Vim出力・先行Rustでの失敗を別々に保持した。 固定Vimとの実端末比較137対と、`wildchar`・`wildcharm` を区別する補助3対は全件一致した。通常の `Ctrl-R` で挿入したTabは `wildcharm` で補完を起動し、リテラル挿入はTabを保持する。空の検索入力では通常のレジスタ挿入からBackspaceで抜ける挙動が一致した。空のEx入力では物理キーとレジスタ挿入のBackspaceがいずれも未一致である。整形・Clippy・Rust 2666件（失敗・無視0）を含む統合9検査は成功。入力1347件と実行物3件、Git設定・hook14件を照合した。証跡はtyped-command-register/verified-final.json。
 
-旧d7d7edeの全CI監督2102528は終了1。入力1379件に差異なし。フィルタ割り込み18条件のうち先行10対は一致し、11件目の固定Vim側は「3 lines filtered」を表示した後も子の完了マーカーがなく、観測待ちがタイムアウトした。ログ、10対の部分観測、固定入力をtyped-command-register/old-ci-failureに保存した。入力一時ファイルの書き込み待ちを固定時間から試験側の明示解除に変える隔離試行では、失敗した条件の反復5対と、既存の全18条件が一致した。証跡はtyped-command-register/filter-hold/verification.json。恒久試験への反映と最新コミットの全CIが残る。
+旧d7d7edeの全CI監督2102528は終了1。入力1379件に差異なし。フィルタ割り込み18条件のうち先行10対は一致し、11件目の固定Vim側は「3 lines filtered」を表示した後も子の完了マーカーがなく、観測待ちがタイムアウトした。ログ、10対の部分観測、固定入力をtyped-command-register/old-ci-failureに保存した。入力一時ファイルの書き込み待ちを固定時間から試験側の明示解除に変える隔離試行では、失敗した条件の反復5対と、既存の全18条件が一致した。証跡はtyped-command-register/filter-hold/verification.json。
+
+隔離試行の同期を恒久試験へ反映した。フィルタ入力の書き込みは、試験が割り込みを送信して解除ファイルを作るまで保留する。共有shimを使うpending 18対とpreparation 28対を維持し、固定Vimとrust-vimで全対一致した。従来の1.2秒を超える1.4秒待ちを挿入した失敗条件も一致し、解除なしの場合は約10.1秒でETIMEDOUTとなり入力ファイルへ0バイトを書いた。途中のworkspace試験でCargoが実行物の別のfeature構成を配置したため、元のsha256に一致する実行物3点を復元し、固定コピーで両実端末比較を取り直した。fmt・Clippyとworkspace Rust 2666件も成功。証跡はfilter-input-permanent/verified-final.json。旧全CIの再生成可能なビルド依存物を整理し、実行物と観測等238点のsha256を再照合した。
 
 次の置換監査に向け、通常文字・Unicode、捕捉、大小文字、直前置換の再利用、改行を含む15条件を採取した。初回比較ではRustドライバの本文に終端改行を足す前に比較して差と数えたため、論理行の結合値を揃え、両実行物に別のファイルを保存させて対照した。本文15件と保存バイト15件が一致した。証跡はreplacement-probe-save.json。
 

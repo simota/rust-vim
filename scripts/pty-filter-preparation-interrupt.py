@@ -56,6 +56,7 @@ def observe(case, native):
     with tempfile.TemporaryDirectory(prefix='rv-preparation-interrupt-') as directory:
         root = Path(directory)
         source, saved, child, trace, copy = [root / name for name in ['source', 'saved', 'child', 'trace', 'copy']]
+        release = root / 'release'
         source.write_bytes(original)
         marker_data = (b'marker\n' * 20000).removesuffix(b'\n')
         (root / 'marker').write_bytes(marker_data)
@@ -74,8 +75,9 @@ def observe(case, native):
                 "let g:tmp=tempname() | let $RV_TEST_NATIVE_FILTER_DIR=fnamemodify(g:tmp, ':h') | let $RV_TEST_NATIVE_FILTER_PID=getpid() | set fencs=utf-8,cp932,euc-jp,latin1"] if native else [BINARY, '-u', 'NONE']
         process = subprocess.Popen(args + [str(source)], stdin=slave, stdout=slave, stderr=slave,
                                    preexec_fn=own_terminal, env={**os.environ, 'TERM': 'xterm-256color',
-                                   'LD_PRELOAD': str(LIBRARY), 'RV_TEST_INPUT_SLOW': '1',
-                                   'RV_TEST_INPUT_SLOW_TRACE': str(trace)})
+                                   'LD_PRELOAD': str(LIBRARY),
+                                   'RV_TEST_INPUT_SLOW_TRACE': str(trace),
+                                   'RV_TEST_INPUT_SLOW_RELEASE': str(release)})
 
         def pump(duration):
             end = time.monotonic() + duration
@@ -110,10 +112,13 @@ def observe(case, native):
             script = command + 'cat' + (' >/dev/null' if command == 'write !' else '') + '; touch ' + str(child)
             os.write(master, (':' + script + '\r').encode())
             wait(lambda: trace.exists() and trace.read_text().startswith('entered\t') and trace.read_text().endswith('\n'))
+            assert not child.exists(), (label, native, interrupt)
             during_isig = bool(termios.tcgetattr(slave)[3] & termios.ISIG)
             during = screen()
             if interrupt:
-                os.write(master, interrupt)
+                written = os.write(master, interrupt)
+                assert written == len(interrupt)
+            release.touch()
             pump(2.5)
             post = screen()
             child_started = child.exists()
