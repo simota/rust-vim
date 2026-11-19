@@ -582,6 +582,8 @@ Frameは論理的なVisual範囲と、カーソル位置の反転前のスタイ
 
 確認付き置換の`c`はy/n/a/q/lとEscape/実Ctrl-Cを扱います。受理した同一行のprefixは表示用Snapshotへ重ね、次の候補は元行で検索します。改行replacementの完成したprefix行だけはその場で挿入し、元行の名前付きmarkは最初の挿入行に残し、後続行のmarkとglobal一時行印は行数へ追従させます。Typed回答の前にundoを同期し、aは残る候補を同じgroupで処理します。q/Escapeは後続Exへ進み、実Ctrl-Cは保留継続と元行の未確定prefixを取り消します。実Ctrl-Cで行保存に失敗するNativeの空undo headerも保持し、挿入済みprefixや確定済み行とは分けます。Scriptの`:normal`が入力終端へ達した場合は暗黙Escapeで確認を終え、物理入力を待ちません。Ctrl-E/Ctrl-Yはpreview Snapshotと要求IDをEffectへ渡し、viewで折り返し行全体が画面内に残る範囲のtoplineを計算して返します。応答待ちの回答はキューへ保持し、古い要求IDの応答は破棄します。
 
+グローバルのgdefault/gdは、置換のgフラグの初期値を有効にします。明示gは初期値を反転します。edcompatible/edが有効な場合は直前のg/cだけを引き継ぎ、gdefaultの初期値に優先します。明示&は保存されたフラグ全体を再利用し、カウント専用のnは確認を解除します。両設定の既定値はfalseです。
+
 置換文字列は `&`, `\1`〜`\9`, `\r`, `~` に対応します。`\=` はVimLの式を評価する機能なので実装しません。
 
 ### オプション

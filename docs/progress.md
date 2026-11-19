@@ -232,6 +232,10 @@ gdefault/edcompatibleの実端末9対は全画面、確認の継続・取消、�
 
 shell展開への候補絞り込みをRootへ反映した。隔離の16検査コマンドはすべてexit 0で、Rust2611件（失敗・無視0）、fileignorecase39実端末対が一致した。監査はCargoが解析用command-wrap-screenを再生成した1件を検知してexit 1。元のhelperのSHAを照合し、同じ候補バイナリと比較スクリプトで影響する起動18対を再実行して一致した。製品入力とGit設定・hookは前後同一で、Root同期後も製品入力のmodeとSHAを照合済み。証跡はgates-fileignorecase-shell/verified-with-helper-replay.jsonとstartup-replay。
 
+shell展開の候補絞り込みを86a7adaへコミットした。次にgdefault/edcompatibleのfmt・全feature Clippyと全2614 Rustテスト（失敗・無視0）、実端末9対と64状態を照合し、隔離の製品入力1336件をRoot同期と照合した。証跡はsubstitute-defaults/verified.json。M3の置換・設定全体は未完了。
+
+cpoptionsの/で置換文字列%を直前の置換文字列として解釈する差を、さらに隔離で実装した。E33・捕捉の再評価・空置換による行結合・%、引用、オプション解除・過去flagsを含む固定Vimの18系列51状態は本文、診断、cursorが一致した。先行Rustの3失敗を修正し関連66件、実端末の元9＋新5の14対が成功。全feature Clippyまで通過し、監督1837851が全Rustテストを実行中。既存963状態の置換比較も別実行中。証跡はsubstitute-percentのnative.json、compared.json、red.log、green-2.log、pty-candidate.jsonとgates-substitute-percent。
+
 別の未完了項目magicを固定Vimで15条件観測した。新しい検索・番地・globalは現在のmagicを使い、nや空検索、空の検索番地は保存時の設定を使う。検索レジスタに直接代入したパターンはmagicで解釈し、\m/\Mは初期値を上書きする。隔離の正規表現パーサに初期モード、Engineに型付きmagicと保存済みモードを接続した。先行設定エラーを再現し、正規表現143件、Normal検索18件、番地17件とglobalの関連試験が成功した。未接続は検索区切りの走査、増分検索と強調の要求、global・置換で以前のパターンを再利用する場合、置換とmapping補完。隔離先はmagic-option/checkout、固定Vimの証跡はmagic-option/native.json。
 
 旧c7cf9f3の全CIは監督4166077がexit 1で終了した。入力監査差異0。`pty-filter-pending-interrupt.py`のNative側で、子processの完了前に観測してchild_startedがfalseだった。同じ既存試験の再実行でも、異なるCtrl-C形式で同じ未完了画面を採取した。両方とも後続raw出力にフィルタ完了の3行報告があり、終了/保存/端末復元は成功。元ログと失敗画面を /tmp/rust-vim-ci-c7cf9f3-audit に保持。子の完了目印と端末モードを待ち、報告行が出る条件ではその画面を待って採取するよう修正。元のCtrl-C形式、readonly/通常、行数を維持し、固定c7cf9f3とde39386の両実行物で各18実PTY対が全一致した。証跡はfilter-pending-recheckのsettled-cases.jsonとcurrent/settled-cases.json。観測修正を5f405f8へコミットした。全CIの最新commitでの成功は未達。

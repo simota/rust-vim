@@ -586,6 +586,21 @@ impl Editor {
         }
         Ok(())
     }
+    pub fn default_substitute_options(&self) -> SubstituteOptions {
+        if matches!(self.option("edcompatible"), Some(OptionValue::Bool(true))) {
+            let previous = self.previous_substitute_options();
+            return SubstituteOptions {
+                global: previous.global,
+                confirm: previous.confirm,
+                ..SubstituteOptions::default()
+            };
+        }
+        SubstituteOptions {
+            global: matches!(self.option("gdefault"), Some(OptionValue::Bool(true))),
+            ..SubstituteOptions::default()
+        }
+    }
+
     pub fn previous_substitute_options(&self) -> SubstituteOptions {
         self.previous_substitute
             .as_ref()

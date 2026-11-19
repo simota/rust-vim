@@ -1,4 +1,4 @@
-use rv_engine::{Editor, SubstituteOptions, search_pattern_end_with_magic};
+use rv_engine::{Editor, search_pattern_end_with_magic};
 
 pub(super) fn execute(
     editor: &mut Editor,
@@ -85,7 +85,7 @@ pub(super) fn execute(
         rest = flags;
         editor.previous_substitute_options()
     } else {
-        SubstituteOptions::default()
+        editor.default_substitute_options()
     };
     options.use_search_pattern = use_search_pattern;
     while let Some(c) = rest.chars().next() {

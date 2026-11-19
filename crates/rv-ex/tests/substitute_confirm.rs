@@ -233,3 +233,17 @@ fn interrupting_a_confirmation_keeps_the_interrupted_diagnostic() {
     assert_eq!(e.message(), Some("Interrupted"));
     assert!(e.message_keeps_text_cursor());
 }
+
+#[test]
+fn edcompatible_remembers_confirmation_until_explicitly_toggled_or_counted() {
+    let mut e = editor("a a\na a\na a");
+    input(&mut e, ":set edcompatible\r:1s/a/X/gc\ra");
+    assert_eq!(e.buffer().text(), "X X\na a\na a");
+    input(&mut e, ":2s/a/Y/\r");
+    assert!(e.substitution_is_waiting());
+    input(&mut e, "q:3s/a/Z/n\r");
+    assert!(!e.substitution_is_waiting());
+    input(&mut e, ":3s/a/Z/\r");
+    assert!(!e.substitution_is_waiting());
+    assert_eq!(e.buffer().text(), "X X\na a\nZ Z");
+}

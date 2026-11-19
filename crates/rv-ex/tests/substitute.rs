@@ -604,3 +604,38 @@ fn nomagic_substitution_keeps_pattern_and_replacement_modes_separate() {
     e.execute_ex(r"set nomagic | 2s/a.b/\&X/ | 3s/a.b/~/ | 4s/a.b/\~/");
     assert_eq!(e.buffer().text(), "a1b\na.bX\n~\n~");
 }
+
+#[test]
+fn gdefault_sets_the_initial_global_flag_and_preserves_explicitly_reused_flags() {
+    for (commands, expected) in [
+        ("set gd | 1s/a/X/", "X X X\na A a b b"),
+        ("set gd | 1s/a/X/g", "X a a\na A a b b"),
+        ("set gd | 1s/a/X/gg", "X X X\na A a b b"),
+        ("set gd | 1s/a/X/g | 2s", "X a a\nX A X b b"),
+        ("set gd | 1s/a/X/g | 2&&", "X a a\nX A a b b"),
+        ("set gd | 1s/a/X/ | set nogd | 2&&", "X X X\nX A X b b"),
+        ("1s/a/X/ | set gdefault | 2&&", "X a a\nX A a b b"),
+    ] {
+        let mut e = editor("a a a\na A a b b");
+        e.execute_ex(commands);
+        assert_eq!(e.buffer().text(), expected, "{commands}: {:?}", e.message());
+    }
+}
+
+#[test]
+fn edcompatible_remembers_only_global_and_confirmation_without_ampersand() {
+    for (commands, expected) in [
+        ("set ed | 1s/a/X/g | 2s", "X X X\nX A X b b"),
+        ("set ed | 1s/a/X/g | 2s/a/Y/g", "X X X\nY A a b b"),
+        ("set ed | 1s/a/X/g | 2s/b/Y/", "X X X\na A a Y Y"),
+        ("set ed gd | 1s/a/X/", "X a a\na A a b b"),
+        ("set gd | 1s/a/X/ | set ed nogd | 2s", "X X X\nX A X b b"),
+        ("set ed | 1s/a/X/g | set noed | 2s", "X X X\nX A a b b"),
+        ("set ed | 1s/a/X/gn | 2s/a/Y/", "a a a\nY A Y b b"),
+        ("set ed | 1s/a/X/gi | 2s/a/Y/", "X X X\nY A Y b b"),
+    ] {
+        let mut e = editor("a a a\na A a b b");
+        e.execute_ex(commands);
+        assert_eq!(e.buffer().text(), expected, "{commands}: {:?}", e.message());
+    }
+}

@@ -1,0 +1,52 @@
+#!/usr/bin/env python3
+"""gdefaultとedcompatibleの置換をVim 8.2と比較する。"""
+import importlib.util
+import json
+import os
+from pathlib import Path
+
+path = Path(__file__).resolve().with_name('pty-global-read-report.py')
+spec = importlib.util.spec_from_file_location('report', path)
+report = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(report)
+report.OTHER = b'unused\n'
+initial = b'a a\na a\n'
+confirm = lambda screen: 'replace with ' in screen['rows'][-1]
+report_match_count = lambda screen: screen['rows'][-1] == '2 matches on 1 line'
+cases = [
+    ('gdefault-all', b'gd', b':1s/a/X/\r', None, [], {}, b'X X\na a\n'),
+    ('gdefault-toggle', b'gd', b':1s/a/X/g\r', None, [], {}, b'X a\na a\n'),
+    ('gdefault-count', b'gd', b':1s/a/X/n\r', report_match_count, [], {}, initial),
+    ('gdefault-preserve-flags', b'gd', b':1s/a/X/g\r', None, [b':2&&\r'], {},
+     b'X a\nX a\n'),
+    ('gdefault-confirm-all', b'gd', b':1s/a/X/c\r', confirm, [b'a'], {}, b'X X\na a\n'),
+    ('gdefault-confirm-first', b'gd', b':1s/a/X/gc\r', confirm, [b'a'], {}, b'X a\na a\n'),
+    ('edcompatible-confirm-repeat', b'ed', b':1s/a/X/gc\r', confirm,
+     [b'a', b':2s/a/Y/\r', b'q'], {b':2s/a/Y/\r': confirm}, b'X X\na a\n'),
+    ('edcompatible-confirm-toggle', b'ed', b':1s/a/X/gc\r', confirm,
+     [b'a', b':2s/a/Y/c\r'], {}, b'X X\nY Y\n'),
+    ('edcompatible-count-clears-confirm', b'ed', b':1s/a/X/gc\r', confirm,
+     [b'a', b':2s/a/Y/n\r', b':2s/a/Y/\r'], {b':2s/a/Y/n\r': report_match_count},
+     b'X X\nY Y\n'),
+]
+output = Path(os.environ.get('RV_SUBSTITUTE_DEFAULTS_PTY',
+                             report.ROOT / 'target/substitute-defaults-pty.json'))
+output.parent.mkdir(parents=True, exist_ok=True)
+records = []
+for name, settings, keys, ready, following, following_ready, expected in cases:
+    row = {'name': name, 'expected': list(expected)}
+    case = (name, initial, b':set ' + settings + b'\r', keys, False)
+    for side, native in [('native', True), ('rust', False)]:
+        row[side] = report.observe(case, b'', native, ready=ready,
+                                   following=following, following_ready=following_ready)
+        actual = row[side]
+        assert bytes(actual['source']) == initial, (name, side)
+        assert actual['exit'] == 0 and actual['restored'], (name, side)
+    fields = ('post', 'acknowledged', 'following', 'saved', 'source', 'exit', 'restored')
+    row['differences'] = [key for key in fields if row['native'][key] != row['rust'][key]]
+    records.append(row)
+    output.write_text(json.dumps(records))
+    assert bytes(row['native']['saved']) == expected, name
+    print(name, row['differences'], flush=True)
+assert not any(row['differences'] for row in records)
+print(f'substitute defaults: {len(records)} Native/Main PTY pairs matched', flush=True)
