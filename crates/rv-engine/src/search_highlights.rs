@@ -229,6 +229,42 @@ impl Editor {
             .result
             .as_deref()
     }
+    pub(super) fn complete_search_character(&mut self) -> bool {
+        if !enabled(self, "incsearch") || self.input_silent {
+            return false;
+        }
+        self.insert_search_character();
+        true
+    }
+    fn insert_search_character(&mut self) {
+        let input = self.search_input.expect("preview input");
+        let Some(mut text) = input
+            .last_preview_end
+            .and_then(|position| search_character(self.buffer(), position))
+        else {
+            return;
+        };
+        if enabled(self, "ignorecase")
+            && enabled(self, "smartcase")
+            && !crate::search_pattern::has_uppercase_pattern(
+                self.command_line().expect("search command"),
+                self.magic(),
+            )
+        {
+            text = crate::substitute::lowercase_text(&text);
+        }
+        let delimiter = if input.forward { '/' } else { '?' };
+        let special = if self.magic() { "\\~^$.*[" } else { "\\^$" };
+        if text
+            .as_str()
+            .chars()
+            .next()
+            .is_some_and(|c| c == delimiter || special.contains(c))
+        {
+            text.insert(0, '\\');
+        }
+        self.insert_command_line_text(&text);
+    }
     pub(super) fn refresh_search_highlights(&mut self) -> Vec<Effect> {
         if self.pending_substitute.is_some()
             || self.readonly_confirmation().is_some()
@@ -332,15 +368,52 @@ impl Editor {
             let state = self.search_highlights.as_mut().expect("pending search");
             state.pending = false;
             state.result = result.ok();
-            if let Some(preview) = state
+            let preview = state
                 .result
                 .as_ref()
-                .and_then(|result| result.preview.as_ref())
-            {
+                .and_then(|result| result.preview.as_ref());
+            if let Some(preview) = preview {
                 self.windows[self.active_window].cursor = preview.cursor;
+            }
+            if let Some(input) = self
+                .search_input
+                .as_mut()
+                .filter(|_| state.job.preview.is_some())
+            {
+                if let Some(preview) = preview {
+                    input.last_preview_end = Some(preview.cursor);
+                } else {
+                    input
+                        .last_preview_end
+                        .get_or_insert(Pos { line: 0, byte: 0 });
+                }
             }
         }
     }
+}
+
+fn search_character(buffer: &rv_core::Buffer, position: Pos) -> Option<rv_core::ByteText> {
+    let line = buffer.line_content(position.line)?;
+    let start = buffer.pos_to_byte(position)?;
+    let limit = start + line.len_bytes() - position.byte;
+    let snapshot = buffer.snapshot();
+    let mut end = start;
+    while end < limit {
+        let (character, width) = if let Some((value, width)) = snapshot.raw_utf8_at(end) {
+            (char::from_u32(value).unwrap_or('\u{fffd}'), width)
+        } else {
+            let (chunk, offset) = snapshot.chunk_at_byte(end)?;
+            let character = chunk.get(end - offset..)?.chars().next()?;
+            (character, character.len_utf8())
+        };
+        if character == '\0' || (end != start && !rv_core::is_composing(character)) {
+            break;
+        }
+        end += width;
+    }
+    (end != start)
+        .then(|| snapshot.text_range(start..end))
+        .flatten()
 }
 
 impl Editor {

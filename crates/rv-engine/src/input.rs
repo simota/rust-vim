@@ -906,6 +906,13 @@ impl Editor {
             self.command_completion = None;
         }
         let mut completion_literal = false;
+        if self.search_input.is_some() && key == Key::Char('\x0c') {
+            if self.complete_search_character() {
+                self.command_line_typed |= typed;
+                return Vec::new();
+            }
+            completion_literal = true;
+        }
         let list = key == Key::Char('\x04') && self.command_line.is_some() && !wild;
         if ((wild && !literal_tab) || backtab || cycle_control || list || longest)
             && self.search_input.is_none()
@@ -1322,6 +1329,7 @@ impl Editor {
                     top_screen_row: self.windows[self.active_window].top_screen_row,
                     desired_column: self.windows[self.active_window].desired_column,
                     preview_started: false,
+                    last_preview_end: None,
                 });
                 self.command_line_cursor = None;
                 self.command_line = Some("".into());

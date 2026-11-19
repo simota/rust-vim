@@ -308,6 +308,7 @@ pub(super) struct SearchInput {
     pub top_screen_row: usize,
     pub desired_column: Option<crate::motion::Column>,
     pub preview_started: bool,
+    pub last_preview_end: Option<Pos>,
 }
 impl Editor {
     pub(super) fn restore_search_origin(&mut self) {

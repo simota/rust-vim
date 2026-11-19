@@ -96,6 +96,23 @@ pub(super) fn suppress_preview_highlights(query: &str, forward: bool, magic: boo
             && tail.ends_with('|')
             && tail.as_bytes()[tail.len() - 2] != b'\\')
 }
+
+pub(super) fn has_uppercase_pattern(pattern: &str, magic: bool) -> bool {
+    let very_magic = scan(pattern.char_indices(), |_, _| false, false, magic).2 == 'v';
+    let mut chars = pattern.chars();
+    while let Some(c) = chars.next() {
+        if c == '\\' && !very_magic {
+            if matches!(chars.next(), Some('_' | '%')) {
+                chars.next();
+            }
+        } else if very_magic && matches!(c, '_' | '%') {
+            chars.next();
+        } else if c.is_uppercase() {
+            return true;
+        }
+    }
+    false
+}
 pub fn search_pattern_end(text: &str, start: usize, delimiter: char) -> Option<usize> {
     search_pattern_end_with_magic(text, start, delimiter, true)
 }

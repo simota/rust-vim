@@ -36,6 +36,45 @@ fn editor(hlsearch: bool) -> Editor {
 }
 
 #[test]
+fn control_l_takes_the_next_search_character_and_quotes_it() {
+    for (search, body, settings, expected) in [
+        ("/alp", "front\nalp/next", "", "alp\\/"),
+        ("?alp", "front\nalp?next", "", "alp\\?"),
+        ("/alp", "front\nalp[next", "", "alp\\["),
+        ("/alp", "front\nalp[next", "nomagic", "alp["),
+        ("/alp", "front\nalpE\u{301}nd", "ic scs", "alpe\u{301}"),
+        ("/alp", "front\nalp\nlast", "", "alp"),
+        ("/y", "front\nalp", "", "yf"),
+        ("/alp", "front\nalph", "nois", "alp\x0c"),
+    ] {
+        let mut editor = Editor::with_text(body.into());
+        editor.set_option("is", OptionValue::Bool(true)).unwrap();
+        for setting in settings.split_whitespace() {
+            let (name, enabled) = setting
+                .strip_prefix("no")
+                .map_or((setting, true), |s| (s, false));
+            editor.set_option(name, OptionValue::Bool(enabled)).unwrap();
+        }
+        keys(&mut editor, search);
+        keys(&mut editor, "\x0c");
+        assert_eq!(editor.command_line(), Some(expected), "{body:?} {search}");
+    }
+}
+
+#[test]
+fn control_l_uses_the_last_displayed_preview_during_typeahead() {
+    let mut editor = Editor::with_text("front\nalphabet\nlast".into());
+    editor.set_option("is", OptionValue::Bool(true)).unwrap();
+    keys(&mut editor, "/al");
+    let preview = editor.handle(Event::Key(Key::Char('p')));
+    editor.handle(Event::Key(Key::Char('\x0c')));
+    editor.handle(Event::Key(Key::Char('a')));
+    assert_eq!(editor.command_line(), Some("alppa"));
+    deliver(&mut editor, preview);
+    assert_eq!(editor.command_line(), Some("alppa"));
+}
+
+#[test]
 fn preview_moves_to_match_end_and_preserves_search_register_and_marks() {
     let mut editor = editor(true);
     let mark = editor.mark('\'');

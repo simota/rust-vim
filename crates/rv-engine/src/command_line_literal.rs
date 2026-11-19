@@ -168,13 +168,16 @@ impl Editor {
         } else {
             ByteText::from_native_codepoint(value as u32).expect("nonnegative literal character")
         };
+        self.insert_command_line_text(&text);
+    }
+    pub(super) fn insert_command_line_text(&mut self, text: &ByteText) {
         let command = self.command_line.as_mut().expect("literal command input");
         let start = self
             .command_line_cursor
             .unwrap_or(command.len())
             .min(command.len());
         let tail = start == command.len();
-        command.replace_range(start..start, &text);
+        command.replace_range(start..start, text);
         if self.command_line_cursor.is_some() {
             self.command_line_cursor = Some(start + text.len());
         }
