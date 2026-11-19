@@ -45,19 +45,17 @@ pub(crate) fn expand(
             at += used;
             continue;
         }
+        let argument_list = command[at..].starts_with("##");
         let mut unnamed = false;
-        let mut value = if let Some(name) = token {
+        let mut value = if argument_list {
+            used = 2;
+            crate::filename::argument_list(editor, true)?
+        } else if let Some(name) = token {
             crate::filename::expand_variable(editor, name)?
         } else {
             let name = bytes[at] as char;
-            if name == '#'
-                && command[at + 1..].strip_prefix('<').is_some_and(|rest| {
-                    rest.bytes()
-                        .take_while(u8::is_ascii_digit)
-                        .any(|byte| byte != b'0')
-                })
-            {
-                return Err("参照するoldfilesの履歴がありません".into());
+            if let Some(index) = crate::filename::oldfiles_index(&command[at..]) {
+                return Err(crate::filename::missing_oldfile(index));
             }
             let buffer;
             let path = if name == '#' && bytes.get(at + used).is_some_and(u8::is_ascii_digit) {
@@ -81,7 +79,7 @@ pub(crate) fn expand(
                 editor.ex_filename(name)
             };
             if buffer.is_none() {
-                return Err("展開するファイル名がありません".into());
+                return Err(crate::filename::MISSING_ALTERNATE_FILENAME.into());
             }
             unnamed = path.is_none();
             path.map_or_else(Vec::new, |path| path.as_os_str().as_bytes().to_vec())
@@ -101,6 +99,11 @@ pub(crate) fn expand(
             }
             append(&mut output, &value);
             at += used + 1;
+            continue;
+        }
+        if argument_list {
+            append(&mut output, &value);
+            at += used;
             continue;
         }
         let (value, modifiers_used) = match crate::filename::modify(

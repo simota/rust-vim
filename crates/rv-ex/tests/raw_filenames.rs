@@ -1,5 +1,6 @@
 use rv_engine::{ByteText, Editor, Effect, Event, RequestId, ResolvedFilename};
 use std::{
+    ffi::OsString,
     os::unix::ffi::{OsStrExt, OsStringExt},
     rc::Rc,
 };
@@ -315,4 +316,64 @@ fn a_cursor_token_keeps_undecoded_filename_bytes() {
         panic!("{effects:?}");
     };
     assert_eq!(path.as_os_str().as_bytes(), b"raw\xff.txt");
+}
+
+#[test]
+fn empty_oldfiles_indices_abort_both_file_and_shell_commands() {
+    for prefix in ["read ", "!", "read !"] {
+        for (token, index) in [
+            ("#<1", 1),
+            ("#<+02.txt", 2),
+            ("#<-1", -1),
+            ("#< 1", 1),
+            ("#<4294967297", 1),
+            ("#<-2147483649", 2147483647),
+        ] {
+            let mut editor = editor();
+            let effects = editor.execute_ex(&format!("{prefix}{token}"));
+            let error = format!("E684: list index out of range: {index}");
+            assert!(effects.is_empty(), "{prefix}{token}: {effects:?}");
+            assert_eq!(editor.message(), Some(error.as_str()));
+        }
+    }
+}
+
+#[test]
+fn an_empty_argument_list_is_distinct_from_an_unset_alternate_file() {
+    for command in ["read ##", "write ##", "!echo ##"] {
+        let mut editor = editor();
+        assert!(editor.execute_ex(command).is_empty(), "{command}");
+        assert_eq!(
+            editor.message(),
+            Some("E500: Evaluates to an empty string"),
+            "{command}"
+        );
+    }
+}
+
+#[test]
+fn startup_arguments_are_inserted_as_one_file_operand_and_quoted_for_shell() {
+    let arguments = [b"dir/a b.txt".as_slice(), b"raw\xff[1]!.txt"]
+        .map(|bytes| OsString::from_vec(bytes.to_vec()).into());
+    for (command, expected) in [
+        ("read ##", b"dir/a b.txt raw\xff[1]!.txt".as_slice()),
+        ("read ##:t", b"dir/a b.txt raw\xff[1]!.txt:t"),
+        ("read ##<.bak", b"dir/a b.txt raw\xff[1]!.bak"),
+    ] {
+        let mut editor = editor();
+        editor.set_startup_arguments(arguments.to_vec());
+        let effects = editor.execute_ex(command);
+        let [Effect::LoadFile { path, .. }] = effects.as_slice() else {
+            panic!("{command}: {effects:?}");
+        };
+        assert_eq!(path.as_os_str().as_bytes(), expected);
+    }
+
+    let mut editor = editor();
+    editor.set_startup_arguments(arguments.to_vec());
+    let effects = editor.execute_ex("!echo ##");
+    let [Effect::RunShell { command, .. }] = effects.as_slice() else {
+        panic!("{effects:?}");
+    };
+    assert_eq!(command.as_bytes(), b"echo dir/a\\ b.txt raw\xff[1]!.txt");
 }

@@ -30,6 +30,14 @@ impl Editor {
         self.buffer_number(id)
             .and_then(|number| self.buffer_name_by_number(number))
     }
+    pub fn set_startup_arguments(&mut self, arguments: Vec<std::path::PathBuf>) {
+        self.startup_arguments = arguments;
+    }
+
+    pub fn startup_arguments(&self) -> &[std::path::PathBuf] {
+        &self.startup_arguments
+    }
+
     pub fn set_search_pattern(&mut self, pattern: String) {
         self.set_search_pattern_text(pattern.into());
     }

@@ -64,12 +64,15 @@ pub(crate) fn expand_variable(editor: &rv_engine::Editor, token: &str) -> Result
 }
 
 pub(crate) const EMPTY_FILENAME: &str = "E500: Evaluates to an empty string";
+pub(crate) const MISSING_ALTERNATE_FILENAME: &str =
+    "E194: No alternate file name to substitute for '#'";
 pub(crate) const UNNAMED_FILENAME: &str =
     "E499: Empty file name for '%' or '#', only works with \":p:h\"";
 
 pub(crate) fn report_expansion_error(editor: &mut rv_engine::Editor, error: &str) {
     if error.starts_with("E194:")
         || error.starts_with("E499:")
+        || error.starts_with("E684: ")
         || CONTEXT_TOKENS
             .iter()
             .any(|(_, diagnostic)| *diagnostic == error)
@@ -80,6 +83,51 @@ pub(crate) fn report_expansion_error(editor: &mut rv_engine::Editor, error: &str
     {
         crate::address::report_error(editor, error);
     }
+}
+
+pub(crate) fn argument_list(editor: &rv_engine::Editor, escape: bool) -> Result<Vec<u8>, String> {
+    use std::os::unix::ffi::OsStrExt;
+    let mut result = Vec::new();
+    for argument in editor.startup_arguments() {
+        if !result.is_empty() {
+            result.push(b' ');
+        }
+        for &byte in argument.as_os_str().as_bytes() {
+            if escape && matches!(byte, b' ' | b'\\' | b'`') {
+                result.push(b'\\');
+            }
+            result.push(byte);
+        }
+    }
+    if result.is_empty() {
+        return Err(EMPTY_FILENAME.into());
+    }
+    Ok(result)
+}
+
+pub(crate) fn oldfiles_index(text: &str) -> Option<i32> {
+    let tail = text
+        .strip_prefix("#<")?
+        .trim_start_matches([' ', '\t', '\n', '\r', '\u{b}', '\u{c}']);
+    let sign = usize::from(tail.starts_with(['+', '-']));
+    let digits = tail[sign..].bytes().take_while(u8::is_ascii_digit).count();
+    if digits == 0 {
+        return None;
+    }
+    let number = tail[..sign + digits]
+        .parse::<i64>()
+        .unwrap_or(if tail.starts_with('-') {
+            i64::MIN
+        } else {
+            i64::MAX
+        });
+    // Vim reads a long but narrows it to its signed buffer-number type.
+    let index = number as i32;
+    (index != 0).then_some(index)
+}
+
+pub(crate) fn missing_oldfile(index: i32) -> String {
+    format!("E684: list index out of range: {index}")
 }
 
 pub(crate) fn without_extension(mut value: Vec<u8>) -> Vec<u8> {

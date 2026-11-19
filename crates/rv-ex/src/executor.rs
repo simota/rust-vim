@@ -1144,6 +1144,10 @@ fn filename(
                 path.push_text(&source.slice(escaped_at..escaped_at + escaped.len_utf8()));
             }
             '%' | '#' | '<' if c != '<' || variable.is_some() => {
+                let argument_list = argument[at..].starts_with("##");
+                if let Some(index) = crate::filename::oldfiles_index(&argument[at..]) {
+                    return Err(crate::filename::missing_oldfile(index));
+                }
                 let mut number = 0u32;
                 if c == '#' {
                     while let Some((_, digit)) =
@@ -1156,7 +1160,10 @@ fn filename(
                             .ok_or("バッファ番号が大きすぎます")?;
                     }
                 }
-                let (value, unnamed) = if let Some(token) = variable {
+                let (value, unnamed) = if argument_list {
+                    chars.next();
+                    (crate::filename::argument_list(editor, false)?, false)
+                } else if let Some(token) = variable {
                     for _ in token[1..].bytes() {
                         chars.next();
                     }
@@ -1171,7 +1178,7 @@ fn filename(
                         )
                     };
                     if buffer.is_none() {
-                        return Err("E194: No alternate file name to substitute for '#'".into());
+                        return Err(crate::filename::MISSING_ALTERNATE_FILENAME.into());
                     }
                     (
                         name.map_or_else(Vec::new, |path| path.as_os_str().as_bytes().to_vec()),
@@ -1182,12 +1189,17 @@ fn filename(
                 let suffix = &argument[suffix_at..];
                 let (value, used) = if matches!(variable, Some("<cword>" | "<cWORD>")) {
                     (value, 0)
-                } else if variable.is_some() && suffix.starts_with('<') {
+                } else if suffix.starts_with('<') {
+                    if unnamed {
+                        return Err(crate::filename::UNNAMED_FILENAME.into());
+                    }
                     let value = crate::filename::without_extension(value);
                     if value.is_empty() {
                         return Err(crate::filename::EMPTY_FILENAME.into());
                     }
                     (value, 1)
+                } else if argument_list {
+                    (value, 0)
                 } else {
                     match crate::filename::modify(
                         editor,
@@ -1210,6 +1222,7 @@ fn filename(
                     }
                 };
                 if variable.is_none()
+                    && !argument_list
                     && used == 0
                     && suffix.starts_with(':')
                     && !suffix.starts_with(":s")

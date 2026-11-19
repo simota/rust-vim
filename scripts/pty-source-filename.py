@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compare sourced filename variables and missing-context diagnostics in a real terminal."""
+"""Compare filename variables and their diagnostics in a real terminal."""
 import fcntl
 import importlib.util
 import json
@@ -21,7 +21,7 @@ report.OTHER = b'unused\n'
 output = Path(os.environ.get('RV_SOURCE_FILENAME_PTY', 'target/source-filename-pty.json'))
 output.parent.mkdir(parents=True, exist_ok=True)
 
-def startup(native, command_line, variable_source, script, inputs, link):
+def startup(native, command_line, variable_source, script, inputs, link, arguments=(), steps=()):
     with tempfile.TemporaryDirectory(prefix='rv-source-file-') as directory:
         root = Path(directory)
         path = root / os.fsdecode(variable_source)
@@ -29,10 +29,14 @@ def startup(native, command_line, variable_source, script, inputs, link):
         path.write_bytes(script)
         for name, content in inputs.items():
             (root / name).write_bytes(content)
+        capture = root / 'capture-args'
+        if capture.is_file():
+            capture.chmod(0o755)
         if link:
             (root / link[0]).symlink_to(root / link[1])
         args = [report.VIM, '-N', '-n', '-i', 'NONE', '--noplugin', '-u'] if native else [report.BINARY, '-u']
         args.append(os.fsdecode(command_line))
+        args.extend(os.fsdecode(argument) for argument in arguments)
         master, slave = pty.openpty()
         fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack('HHHH', 24, 80, 0, 0))
         initial = termios.tcgetattr(slave)
@@ -56,6 +60,9 @@ def startup(native, command_line, variable_source, script, inputs, link):
                 if shown > confirmations and process.poll() is None:
                     os.write(master, b'\r')
                     confirmations = shown
+                if steps and steps[0][0] in report.plain(data) and process.poll() is None:
+                    os.write(master, steps[0][1])
+                    steps = steps[1:]
                 assert time.monotonic() < stop, (args,bytes(data[-1500:]))
             while select.select([master], [], [], 0)[0]:
                 try:
@@ -63,6 +70,7 @@ def startup(native, command_line, variable_source, script, inputs, link):
                 except OSError:
                     break
             witness = root/'captured'
+            assert not steps, (args, steps, bytes(data[-1500:]))
             return {'exit':process.wait(),'restored':termios.tcgetattr(slave)==initial,
                     'captured':list(witness.read_bytes().replace(os.fsencode(root),b'<cwd>')) if witness.exists() else None,
                     'raw':list(data)}
@@ -111,7 +119,33 @@ for label, config, path, script, inputs, link, expected in cases:
     output.write_text(json.dumps(rows))
     print(label,row['differences'],flush=True)
 
-for token in ('<sfile>','<slnum>','<sflnum>','<SID>','<stack>','<afile>','<abuf>','<amatch>'):
+capture_script = b'#!/bin/sh\nprintf "%s\\000" "$@" > captured\n'
+for label, arguments, script, steps, inputs, expected in [
+    ('single-startup-argument', (b'a b.txt',), b'!./capture-args ##\nq!\n',
+     (), {'capture-args': capture_script}, b'a b.txt\0'),
+    ('raw-startup-arguments', (b'a b.txt', b'raw\xff.txt', b'tick`and\\slash.txt'),
+     b'!./capture-args ##\nq!\n', (), {'capture-args': capture_script},
+     b'a b.txt\0raw\xff.txt\0tick`and\\slash.txt\0'),
+    ('read-combined-startup-name', (b'a b.txt', b'raw\xff[1].txt'),
+     b'0r ##<.payload\nw! captured\nq!\n', (),
+     {os.fsdecode(b'a b.txt raw\xff[1].payload'): b'COMBINED\n'}, b'COMBINED\nBODY\n'),
+    ('complete-startup-glob', (b'a[1].txt',), b'',
+     ((b'BODY', b':e ##\t'), (b'a1.txt', b'\r:w! captured\r:q!\r')),
+     {'a1.txt': b'GLOB\n'}, b'GLOB\n'),
+]:
+    inputs = {os.fsdecode(argument): b'BODY\n' for argument in arguments} | inputs
+    row = {'name': label}
+    for side, native in [('native', True), ('rust', False)]:
+        row[side] = startup(native, default, default, script, inputs, None, arguments, steps)
+        assert row[side]['exit'] == 0 and row[side]['restored'], (label, side, row[side])
+    row['differences'] = [
+        side for side in ('native', 'rust') if row[side]['captured'] != list(expected)
+    ]
+    rows.append(row)
+    output.write_text(json.dumps(rows))
+    print(label, row['differences'], flush=True)
+
+for token in ('<sfile>','<slnum>','<sflnum>','<SID>','<stack>','<afile>','<abuf>','<amatch>','#<1','#<-1'):
     case = (token,b'BODY\n',b'',f':read {token} | set number\r'.encode(),False)
     row = {'name':token}
     for side,native in [('native',True),('rust',False)]:
@@ -124,4 +158,4 @@ for token in ('<sfile>','<slnum>','<sflnum>','<SID>','<stack>','<afile>','<abuf>
     output.write_text(json.dumps(rows))
     print(token,row['differences'],flush=True)
 
-assert len(rows)==18 and not any(row['differences'] for row in rows)
+assert len(rows)==24 and not any(row['differences'] for row in rows)

@@ -87,6 +87,40 @@ fn pure_completion_cursor_tokens_keep_their_modifier_policy() {
             .is_none()
     );
 }
+
+#[test]
+fn argument_list_completion_preserves_globs_and_literal_modifier_suffixes() {
+    let mut e = editor();
+    for pattern in ["##*", "#<1*"] {
+        assert!(
+            rv_ex::Executor
+                .completion_filename_expression(&e, &pattern.into())
+                .is_none()
+        );
+    }
+    e.set_startup_arguments(
+        [b"a b".as_slice(), b"raw\xff[1].txt"]
+            .map(|name| OsString::from_vec(name.to_vec()).into())
+            .to_vec(),
+    );
+    for (pattern, expected) in [
+        ("##*", b"a\\ b raw\xff[1].txt*".as_slice()),
+        ("##:t*", b"a\\ b raw\xff[1].txt:t*"),
+        ("##<.bak*", b"a\\ b raw\xff[1].bak*"),
+    ] {
+        let pattern = ByteText::from(pattern);
+        let expression = rv_ex::Executor
+            .completion_filename_expression(&e, &pattern)
+            .unwrap();
+        let value = rv_ex::expand_completion_filename_pattern(
+            &pattern,
+            Some(&expression),
+            false,
+            |_, _| panic!("argument list expansion does not require a path modifier"),
+        );
+        assert_eq!(value, expected);
+    }
+}
 #[test]
 fn real_input_requests_own_the_expression_home_and_substitution_case_setting() {
     let mut e = editor();

@@ -58,6 +58,23 @@ pub(crate) fn expression(
     pattern: &ByteText,
 ) -> Option<FilenameCompletionExpression> {
     let text = pattern.as_str();
+    if let Some(suffix) = text.strip_prefix("##") {
+        let mut value = crate::filename::argument_list(editor, true).ok()?;
+        let mut used = 2;
+        if suffix.starts_with('<') {
+            value = crate::filename::without_extension(value);
+            if value.is_empty() {
+                return None;
+            }
+            used += 1;
+        }
+        return Some(FilenameCompletionExpression {
+            value: ByteText::from_bytes(&value),
+            used,
+            unnamed: false,
+            allow_modifiers: false,
+        });
+    }
     if let Some(token) = crate::filename::variable_at(text) {
         return Some(FilenameCompletionExpression {
             value: ByteText::from_bytes(&crate::filename::expand_variable(editor, token).ok()?),
@@ -66,11 +83,10 @@ pub(crate) fn expression(
             allow_modifiers: !matches!(token, "<cword>" | "<cWORD>"),
         });
     }
-    // #TODO(agent): UNVERIFIED active source/argument-list/oldfiles completion variables.
     let first = *text.as_bytes().first()?;
     let (path, used) = match first {
         b'%' => (editor.ex_filename('%'), 1),
-        b'#' if !text.starts_with("##") && !text.starts_with("#<") => {
+        b'#' if crate::filename::oldfiles_index(text).is_none() => {
             let used = 1 + text[1..].bytes().take_while(u8::is_ascii_digit).count();
             let number = if used == 1 {
                 0
