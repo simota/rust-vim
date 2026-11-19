@@ -5,8 +5,6 @@ use std::{
     path::PathBuf,
 };
 
-pub(crate) const CURSOR_TOKENS: [&str; 3] = ["<cfile>", "<cword>", "<cWORD>"];
-
 pub(crate) enum Expansion {
     Ready(OsString, Option<String>),
     Modify(PathBuf, String),
@@ -26,13 +24,9 @@ pub(crate) fn expand(
     while at < bytes.len() {
         let token = match bytes[at] {
             b'%' | b'#' => Some((1, None)),
-            b'<' => [
-                "<cfile>", "<cword>", "<cWORD>", "<afile>", "<abuf>", "<amatch>", "<sfile>",
-                "<slnum>", "<sflnum>", "<SID>",
-            ]
-            .iter()
-            .find(|name| command[at..].starts_with(**name))
-            .map(|name| (name.len(), Some(*name))),
+            b'<' => {
+                crate::filename::variable_at(&command[at..]).map(|name| (name.len(), Some(name)))
+            }
             _ => None,
         };
         let Some((mut used, token)) = token else {
@@ -53,10 +47,7 @@ pub(crate) fn expand(
         }
         let mut unnamed = false;
         let mut value = if let Some(name) = token {
-            match name {
-                "<cfile>" | "<cword>" | "<cWORD>" => cursor_token(editor, name)?,
-                _ => return Err(format!("{name}を展開するコンテキストがありません")),
-            }
+            crate::filename::expand_variable(editor, name)?
         } else {
             let name = bytes[at] as char;
             if name == '#'

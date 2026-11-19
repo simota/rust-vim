@@ -1,5 +1,68 @@
 use rv_engine::ByteText;
 
+const CURSOR_TOKENS: [&str; 3] = ["<cfile>", "<cword>", "<cWORD>"];
+const CONTEXT_TOKENS: [(&str, &str); 8] = [
+    (
+        "<sfile>",
+        "E498: no :source file name to substitute for \"<sfile>\"",
+    ),
+    ("<slnum>", "E842: no line number to use for \"<slnum>\""),
+    ("<sflnum>", "E961: no line number to use for \"<sflnum>\""),
+    ("<SID>", "E81: Using <SID> not in a script context"),
+    (
+        "<stack>",
+        "E489: no call stack to substitute for \"<stack>\"",
+    ),
+    (
+        "<afile>",
+        "E495: no autocommand file name to substitute for \"<afile>\"",
+    ),
+    (
+        "<abuf>",
+        "E496: no autocommand buffer number to substitute for \"<abuf>\"",
+    ),
+    (
+        "<amatch>",
+        "E497: no autocommand match name to substitute for \"<amatch>\"",
+    ),
+];
+
+pub(crate) fn variable_at(text: &str) -> Option<&'static str> {
+    CURSOR_TOKENS
+        .into_iter()
+        .chain(CONTEXT_TOKENS.into_iter().map(|(token, _)| token))
+        .find(|token| text.starts_with(token))
+}
+
+pub(crate) fn expand_variable(editor: &rv_engine::Editor, token: &str) -> Result<Vec<u8>, String> {
+    use std::os::unix::ffi::OsStrExt;
+    if CURSOR_TOKENS.contains(&token) {
+        return crate::shell::cursor_token(editor, token);
+    }
+    let source = editor.active_startup_source();
+    let value = match token {
+        "<sfile>" => source.map(|(path, _)| path.as_os_str().as_bytes().to_vec()),
+        "<slnum>" | "<sflnum>" => source.map(|(_, line)| line.to_string().into_bytes()),
+        "<SID>" => editor
+            .active_startup_script_id()
+            .map(|id| format!("<SNR>{id}_").into_bytes()),
+        "<stack>" => source.map(|(path, line)| {
+            let mut value = path.as_os_str().as_bytes().to_vec();
+            value.extend_from_slice(format!("[{line}]").as_bytes());
+            value
+        }),
+        _ => None,
+    };
+    value.ok_or_else(|| {
+        CONTEXT_TOKENS
+            .iter()
+            .find(|(name, _)| *name == token)
+            .expect("recognized filename variable")
+            .1
+            .into()
+    })
+}
+
 pub(crate) const EMPTY_FILENAME: &str = "E500: Evaluates to an empty string";
 pub(crate) const UNNAMED_FILENAME: &str =
     "E499: Empty file name for '%' or '#', only works with \":p:h\"";
@@ -7,6 +70,9 @@ pub(crate) const UNNAMED_FILENAME: &str =
 pub(crate) fn report_expansion_error(editor: &mut rv_engine::Editor, error: &str) {
     if error.starts_with("E194:")
         || error.starts_with("E499:")
+        || CONTEXT_TOKENS
+            .iter()
+            .any(|(_, diagnostic)| *diagnostic == error)
         || matches!(
             error,
             EMPTY_FILENAME | "E446: No file name under cursor" | "E348: No string under cursor"

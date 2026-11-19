@@ -12,6 +12,7 @@ enum FileReportKind {
 /// Serializes sourced Ex commands and the subsequent argument-file load.
 pub struct Startup {
     path: PathBuf,
+    source_path: PathBuf,
     entries: VecDeque<ConfigEntry>,
     active_line: Option<usize>,
     messages: Vec<String>,
@@ -35,8 +36,16 @@ pub struct Startup {
 }
 impl Startup {
     pub fn new(path: PathBuf, entries: Vec<ConfigEntry>, file: Option<PathBuf>) -> Self {
+        let absolute = std::path::absolute(&path).unwrap_or_else(|_| path.clone());
+        // Vim resolves directories in the script name and keeps the script's final component.
+        let source_path = absolute
+            .parent()
+            .zip(absolute.file_name())
+            .and_then(|(parent, name)| std::fs::canonicalize(parent).ok().map(|dir| dir.join(name)))
+            .unwrap_or(absolute);
         Self {
             path,
+            source_path,
             entries: entries.into(),
             active_line: None,
             messages: Vec::new(),
@@ -270,7 +279,7 @@ impl Startup {
                 }
                 Some(ConfigEntry::Command { line, text }) => {
                     self.active_line = Some(line);
-                    let next = editor.execute_script_ex(&text);
+                    let next = editor.execute_script_ex_from(&text, &self.source_path, line);
                     let quit = next.contains(&Effect::Quit);
                     effects.extend(next);
                     self.capture_write_error(editor);

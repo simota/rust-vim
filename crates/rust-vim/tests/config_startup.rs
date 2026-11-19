@@ -968,3 +968,81 @@ fn startup_diagnostic_newlines_remain_line_breaks() {
         ["init.vim:1: first", "second"]
     );
 }
+
+#[test]
+fn startup_uses_the_source_path_and_logical_line_across_an_io_continuation() {
+    let mut editor = editor();
+    let mut source = Startup::new(
+        "folder space/init.vim".into(),
+        rust_vim::config::parse_config(
+            b"\" comment\nread <sfile>:h/payload.txt | read <slnum>.txt\nread <sflnum>.txt\n",
+        ),
+        None,
+    );
+    let initial = source.poll(&mut editor);
+    let [Effect::LoadFile { request, path }] = initial.as_slice() else {
+        panic!("{initial:?}");
+    };
+    assert_eq!(
+        path,
+        &std::path::absolute("folder space/payload.txt").unwrap()
+    );
+    let read_event = |request| Event::FileLoaded {
+        request,
+        result: Ok(rv_core::Loaded {
+            readonly: false,
+            text: "payload\n".into(),
+            options: Default::default(),
+            meta: Some(rv_core::FileMeta {
+                len: 8,
+                modified: None,
+            }),
+            recovery: None,
+            roundtrip_warning: false,
+        }),
+    };
+    let stale = source.handle(
+        &mut editor,
+        read_event(rv_engine::RequestId(request.0 + 100)),
+    );
+    assert!(stale.is_empty());
+    let second = source.handle(&mut editor, read_event(*request));
+    let [Effect::LoadFile { request, path }] = second.as_slice() else {
+        panic!("{second:?}");
+    };
+    assert_eq!(path.to_str(), Some("2.txt"));
+    let third = source.handle(&mut editor, read_event(*request));
+    let [Effect::LoadFile { request, path }] = third.as_slice() else {
+        panic!("{third:?}");
+    };
+    assert_eq!(path.to_str(), Some("3.txt"));
+    source.handle(&mut editor, read_event(*request));
+    assert!(source.is_complete());
+    assert!(editor.execute_ex("read <sfile>").is_empty());
+    assert_eq!(
+        editor.message(),
+        Some("E498: no :source file name to substitute for \"<sfile>\"")
+    );
+}
+
+#[test]
+fn startup_shell_expands_script_metadata_and_keeps_the_original_filename_bytes() {
+    use std::os::unix::ffi::{OsStrExt, OsStringExt};
+    let mut editor = editor();
+    let name = std::ffi::OsString::from_vec(b"/folder/raw\xff.vim".to_vec());
+    let mut source = Startup::new(
+        name.into(),
+        rust_vim::config::parse_config(
+            b"\" comment\n!echo '<sfile>' '<slnum>' '<sflnum>' '<SID>' '<stack>'\n",
+        ),
+        None,
+    );
+    let effects = source.poll(&mut editor);
+    let [Effect::RunShell { command, .. }] = effects.as_slice() else {
+        panic!("{effects:?}");
+    };
+    assert_eq!(
+        command.as_os_str().as_bytes(),
+        b"echo '/folder/raw\xff.vim' '2' '2' '<SNR>1_' '/folder/raw\xff.vim[2]'"
+    );
+}

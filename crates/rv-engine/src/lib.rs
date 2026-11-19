@@ -544,6 +544,7 @@ pub struct Editor {
     pending_substitute: Option<substitute::confirm::PendingSubstitute>,
     pending_range_confirmation: Option<range_confirmation::PendingRangeConfirmation>,
     script_ex_active: bool,
+    startup_source: Option<(std::path::PathBuf, usize)>,
     range_confirmation_output: Option<Vec<u8>>,
     range_confirmation_io: Option<RequestId>,
     range_confirmation_deferred: Option<range_confirmation::PendingRangeConfirmation>,
@@ -723,6 +724,7 @@ impl Default for Editor {
             pending_substitute: None,
             pending_range_confirmation: None,
             script_ex_active: false,
+            startup_source: None,
             range_confirmation_output: None,
             range_confirmation_io: None,
             range_confirmation_deferred: None,
@@ -920,7 +922,7 @@ impl Editor {
         }
         effects.extend(self.refresh_search_highlights());
         if !self.command_is_pending() {
-            self.script_ex_active = false;
+            self.clear_script_ex_context();
         }
         effects
     }

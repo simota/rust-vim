@@ -58,15 +58,12 @@ pub(crate) fn expression(
     pattern: &ByteText,
 ) -> Option<FilenameCompletionExpression> {
     let text = pattern.as_str();
-    if let Some(token) = crate::shell::CURSOR_TOKENS
-        .iter()
-        .find(|token| text.starts_with(**token))
-    {
+    if let Some(token) = crate::filename::variable_at(text) {
         return Some(FilenameCompletionExpression {
-            value: ByteText::from_bytes(&crate::shell::cursor_token(editor, token).ok()?),
+            value: ByteText::from_bytes(&crate::filename::expand_variable(editor, token).ok()?),
             used: token.len(),
             unnamed: false,
-            allow_modifiers: *token == "<cfile>",
+            allow_modifiers: !matches!(token, "<cword>" | "<cWORD>"),
         });
     }
     // #TODO(agent): UNVERIFIED active source/argument-list/oldfiles completion variables.

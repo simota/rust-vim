@@ -1127,10 +1127,8 @@ fn filename(
     let mut escaped_positions = std::collections::HashSet::new();
     let mut chars = argument.char_indices().peekable();
     while let Some((at, c)) = chars.next() {
-        let cursor_token = if c == '<' {
-            crate::shell::CURSOR_TOKENS
-                .into_iter()
-                .find(|token| argument[at..].starts_with(token))
+        let variable = if c == '<' {
+            crate::filename::variable_at(&argument[at..])
         } else {
             None
         };
@@ -1145,7 +1143,7 @@ fn filename(
                 escaped_positions.insert(path.len());
                 path.push_text(&source.slice(escaped_at..escaped_at + escaped.len_utf8()));
             }
-            '%' | '#' | '<' if c != '<' || cursor_token.is_some() => {
+            '%' | '#' | '<' if c != '<' || variable.is_some() => {
                 let mut number = 0u32;
                 if c == '#' {
                     while let Some((_, digit)) =
@@ -1158,11 +1156,11 @@ fn filename(
                             .ok_or("バッファ番号が大きすぎます")?;
                     }
                 }
-                let (value, unnamed) = if let Some(token) = cursor_token {
+                let (value, unnamed) = if let Some(token) = variable {
                     for _ in token[1..].bytes() {
                         chars.next();
                     }
-                    (crate::shell::cursor_token(editor, token)?, false)
+                    (crate::filename::expand_variable(editor, token)?, false)
                 } else {
                     let (buffer, name) = if number == 0 {
                         (editor.ex_filename_buffer(c), editor.ex_filename(c))
@@ -1182,9 +1180,9 @@ fn filename(
                 };
                 let suffix_at = chars.peek().map_or(argument.len(), |(at, _)| *at);
                 let suffix = &argument[suffix_at..];
-                let (value, used) = if matches!(cursor_token, Some("<cword>" | "<cWORD>")) {
+                let (value, used) = if matches!(variable, Some("<cword>" | "<cWORD>")) {
                     (value, 0)
-                } else if cursor_token.is_some() && suffix.starts_with('<') {
+                } else if variable.is_some() && suffix.starts_with('<') {
                     let value = crate::filename::without_extension(value);
                     if value.is_empty() {
                         return Err(crate::filename::EMPTY_FILENAME.into());
@@ -1211,7 +1209,7 @@ fn filename(
                         }
                     }
                 };
-                if cursor_token.is_none()
+                if variable.is_none()
                     && used == 0
                     && suffix.starts_with(':')
                     && !suffix.starts_with(":s")

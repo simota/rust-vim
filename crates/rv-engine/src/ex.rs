@@ -292,7 +292,30 @@ impl Editor {
         self.script_ex_active.then_some(1)
     }
 
+    pub fn active_startup_source(&self) -> Option<(&std::path::Path, usize)> {
+        self.startup_source
+            .as_ref()
+            .map(|(path, line)| (path.as_path(), *line))
+    }
+
     pub fn execute_script_ex(&mut self, command: &str) -> Vec<Effect> {
+        self.execute_script_ex_with_source(command, None)
+    }
+
+    pub fn execute_script_ex_from(
+        &mut self,
+        command: &str,
+        path: &std::path::Path,
+        line: usize,
+    ) -> Vec<Effect> {
+        self.execute_script_ex_with_source(command, Some((path.to_path_buf(), line)))
+    }
+
+    fn execute_script_ex_with_source(
+        &mut self,
+        command: &str,
+        source: Option<(std::path::PathBuf, usize)>,
+    ) -> Vec<Effect> {
         self.current_input = Some(QueuedKey {
             key: crate::Key::Enter,
             source: crate::KeySource::Script,
@@ -300,11 +323,17 @@ impl Editor {
         });
         self.input_silent = false;
         self.script_ex_active = true;
+        self.startup_source = source;
         let effects = self.execute_ex(command);
         if !self.command_is_pending() {
-            self.script_ex_active = false;
+            self.clear_script_ex_context();
         }
         effects
+    }
+
+    pub(super) fn clear_script_ex_context(&mut self) {
+        self.script_ex_active = false;
+        self.startup_source = None;
     }
 
     pub fn message_acknowledgement(&self) -> Option<MessageAcknowledgement> {
