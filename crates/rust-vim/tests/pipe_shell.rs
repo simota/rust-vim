@@ -120,7 +120,8 @@ fn a_one_byte_reader_returns_unconsumed_typeahead() {
         temporary: false,
         ..Default::default()
     };
-    let result = rust_vim::fileio::run_shell_io_command_controlled(ExpansionShell::from(Path::new("/bin/sh")), OsStr::new(""), OsStr::new("python3 -c 'import sys,time; data=sys.stdin.buffer.read(1);time.sleep(.003);sys.stdout.buffer.write(data)'"), None, Path::new("/tmp"), ShellIoConfig { mode: ShellIoMode::Read, options: &options }, Some(rust_vim::fileio::PipeInput { read: &mut read, unread: &mut unread })).unwrap();
+    // Read exactly one byte from the pipe without prefetching into Python's buffer.
+    let result = rust_vim::fileio::run_shell_io_command_controlled(ExpansionShell::from(Path::new("/bin/sh")), OsStr::new(""), OsStr::new("python3 -c 'import os,sys,time; data=os.read(0, 1);time.sleep(.003);sys.stdout.buffer.write(data)'"), None, Path::new("/tmp"), ShellIoConfig { mode: ShellIoMode::Read, options: &options }, Some(rust_vim::fileio::PipeInput { read: &mut read, unread: &mut unread })).unwrap();
     assert_eq!(result.output, b"A");
     assert_eq!(returned, b"BC");
 }
@@ -142,7 +143,7 @@ fn a_delayed_child_returns_input_still_queued_in_the_kernel() {
         temporary: false,
         ..Default::default()
     };
-    let result = rust_vim::fileio::run_shell_io_command_controlled(ExpansionShell::from(Path::new("/bin/sh")), OsStr::new(""), OsStr::new("python3 -c 'import sys,time; data=sys.stdin.buffer.read(1);time.sleep(.08);sys.stdout.buffer.write(data)'"), None, Path::new("/tmp"), ShellIoConfig { mode: ShellIoMode::Read, options: &options }, Some(rust_vim::fileio::PipeInput { read: &mut read, unread: &mut unread })).unwrap();
+    let result = rust_vim::fileio::run_shell_io_command_controlled(ExpansionShell::from(Path::new("/bin/sh")), OsStr::new(""), OsStr::new("python3 -c 'import os,sys,time; data=os.read(0, 1);time.sleep(.08);sys.stdout.buffer.write(data)'"), None, Path::new("/tmp"), ShellIoConfig { mode: ShellIoMode::Read, options: &options }, Some(rust_vim::fileio::PipeInput { read: &mut read, unread: &mut unread })).unwrap();
     assert_eq!(result.output, b"A");
     assert_eq!(returned, b"BC");
 }
