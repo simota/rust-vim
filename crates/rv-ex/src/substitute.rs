@@ -1,4 +1,4 @@
-use rv_engine::{Editor, search_pattern_end_with_magic};
+use rv_engine::{Editor, normalize_search_pattern_text_with_magic, search_pattern_end_with_magic};
 
 pub(super) fn execute(
     editor: &mut Editor,
@@ -160,7 +160,14 @@ pub(super) fn execute(
         editor.report_text_cursor_message_lines(vec![line]);
         return Err(message);
     }
-    let pattern = pattern.map(|pattern| crate::text_part(source, pattern));
+    let pattern = pattern.map(|pattern| {
+        let pattern = crate::text_part(source, pattern);
+        if input.starts_with('?') {
+            normalize_search_pattern_text_with_magic(&pattern, false, editor.magic())
+        } else {
+            pattern
+        }
+    });
     match lines {
         Some(lines) => editor
             .substitute_bytes(lines, pattern.as_ref(), None, options)

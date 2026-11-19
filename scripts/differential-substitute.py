@@ -146,6 +146,19 @@ cases += [('x', r':s/x/\U\é/' + '\r'), ('x', r':s/x/\L\α/' + '\r'),
           ('x', r':s/x/\é/' + '\r'), ('x', ':s/x/\\U\\α\u0345/\r'),
           ('\\a', r':s/.*/\u&/' + '\r'), ('\ra', r':s/.*/\u&/' + '\r')]
 
+for initial, command in [
+    ('a? a', r's?a\??[&]?'),
+    ('a a?', r's?\va\??[&]?'),
+    ('a? a', r's?\Va\??[&]?'),
+    ('? a', r's?[a\?]?\?&?'),
+    ('a a?', r's/a\?/[&]/'),
+    ('a? a\na a?', r'1s?a\??[&]? | 2s'),
+    ('aa? bb', r's?a\??[&]? | s/b/~?/'),
+    ('a b', r's?a\??[&]?e'),
+]:
+    for suffix in ['', 'u', 'u\x12']:
+        cases.append((initial, ':' + command + '\r' + suffix))
+
 failures = []
 observations = []
 for index, (initial, keys) in enumerate(cases):

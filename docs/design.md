@@ -590,6 +590,8 @@ Frameは論理的なVisual範囲と、カーソル位置の反転前のスタイ
 
 `:s\/replacement/`と`:s\?replacement?`は実検索slotの式、`:s\&replacement&`は置換slotの式を再利用します。これらには新しいpattern fieldがなく、引用した区切りの直後からreplacementが始まります。閉区切りまではliteral barや引用符を後続Ex/コメントへ分けません。`r` flagはその呼出しの選択を直近の使用式へ上書きします。Editorは実検索slotと直近の使用値（`@/`）を別に保持し、新規置換で直近値を変えても実検索slotを上書きしません。検索のset/空検索/n/N/address、globalと検索registerへの代入では実検索slotを更新します。呼出時のslot選択は保存flagsへ持ち越しません。
 
+`:s?pattern?replacement?` のパターンでは、文字クラスの外の `\?` から区切り用の引用を外してから正規表現を解釈し、検索履歴にも引用解除後の式を保存します。
+
 確認付き置換の`c`はy/n/a/q/lとEscape/実Ctrl-Cを扱います。受理した同一行のprefixは表示用Snapshotへ重ね、次の候補は元行で検索します。改行replacementの完成したprefix行だけはその場で挿入し、元行の名前付きmarkは最初の挿入行に残し、後続行のmarkとglobal一時行印は行数へ追従させます。Typed回答の前にundoを同期し、aは残る候補を同じgroupで処理します。q/Escapeは後続Exへ進み、実Ctrl-Cは保留継続と元行の未確定prefixを取り消します。実Ctrl-Cで行保存に失敗するNativeの空undo headerも保持し、挿入済みprefixや確定済み行とは分けます。Scriptの`:normal`が入力終端へ達した場合は暗黙Escapeで確認を終え、物理入力を待ちません。Ctrl-E/Ctrl-Yはpreview Snapshotと要求IDをEffectへ渡し、viewで折り返し行全体が画面内に残る範囲のtoplineを計算して返します。応答待ちの回答はキューへ保持し、古い要求IDの応答は破棄します。
 
 入力した置換コマンドが折り返した場合も、質問は確認付き置換の回答待ちとして表示し、次の入力をその回答へ渡します。置換の終了時は `report` のしきい値、最後の回答の入力由来、変更行数に従って件数を表示します。`p`・`#`・`l` の行を表示するときは件数を先に出し、複数行の出力は共通の確認画面に載せます。Ctrl-Cでは後続コマンドを破棄し、件数を表示する条件では `(Interrupted)` を付けます。割り込みで行の印字が止まった場合も、件数または `Interrupted` の後に印字用の空行を置いて確認を待ちます。

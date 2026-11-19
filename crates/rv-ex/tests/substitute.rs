@@ -132,6 +132,41 @@ fn substitute_distinguishes_line_break_nul_and_literal_backslash() {
     assert_eq!(e.buffer().text(), "a\n\0\\\tc");
 }
 #[test]
+fn question_delimiter_unquotes_only_the_pattern_outside_classes() {
+    for (text, command, expected, saved_pattern) in [
+        ("a? a", r"s?a\??[&]?", "[a?] a", "a?"),
+        ("a a?", r"s?\va\??[&]?", "[a] a?", r"\va?"),
+        ("a? a", r"s?\Va\??[&]?", "[a?] a", r"\Va?"),
+        ("? a", r"s?[a\?]?\?&?", "?? a", r"[a\?]"),
+        ("a a?", r"s/a\?/[&]/", "[a] a?", r"a\?"),
+    ] {
+        let mut e = editor(text);
+        e.execute_ex(command);
+        assert_eq!(e.buffer().text(), expected, "{command}");
+        assert_eq!(
+            e.register(RegisterName::new('/').unwrap())
+                .unwrap()
+                .text
+                .as_str(),
+            saved_pattern,
+            "{command}"
+        );
+        assert!(e.message().is_none(), "{command}: {:?}", e.message());
+    }
+}
+
+#[test]
+fn repeated_substitute_reuses_the_unquoted_question_pattern() {
+    let mut e = editor("a? a\na a?");
+    e.execute_ex(r"1s?a\??[&]? | 2s");
+    assert_eq!(e.buffer().text(), "[a?] a\na [a?]");
+    e.handle(Event::Key(Key::Char('u')));
+    assert_eq!(e.buffer().text(), "a? a\na a?");
+    e.handle(Event::Key(Key::Char('\u{12}')));
+    assert_eq!(e.buffer().text(), "[a?] a\na [a?]");
+}
+
+#[test]
 fn previous_replacement_is_reinterpreted_using_the_current_captures() {
     let mut e = editor("a b");
     e.execute_ex(r"s/\(a\)/[\1]/ | s/\(b\)/~!/");
