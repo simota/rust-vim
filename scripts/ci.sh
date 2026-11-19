@@ -260,6 +260,7 @@ python3 scripts/pty-cpoptions.py
 python3 scripts/pty-fileignorecase.py
 python3 scripts/pty-substitute-defaults.py
 python3 scripts/pty-autowrite.py
+python3 scripts/pty-modified-file.py
 python3 scripts/pty-expansion-cancel.py
 python3 scripts/pty-expansion-cancel.py --option
 python3 scripts/differential-ex-edit.py

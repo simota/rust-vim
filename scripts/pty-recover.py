@@ -83,9 +83,12 @@ def receive(token, plain=True):
 try:
     receive(b'original')
     receive(b':recover')
+    before_quit = Path(path).read_bytes()
     data.clear()
     os.write(master, b':q\r')
-    receive('未保存'.encode())
+    receive(b'E37: No write since last change (add ! to override)')
+    assert process.poll() is None
+    assert Path(path).read_bytes() == before_quit
     data.clear()
     os.write(master, b':recover\r')
     receive('元ファイルを復元しました'.encode())

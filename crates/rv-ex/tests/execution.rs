@@ -491,3 +491,29 @@ fn autowriteall_does_not_resume_an_edit_after_failure_or_interrupt() {
         assert_eq!(e.is_modified(), !interrupt);
     }
 }
+
+#[test]
+fn unsaved_file_commands_report_e37_without_moving_the_cursor_or_running_the_tail() {
+    for command in ["quit", "edit", "edit next", "edit ++ff=dos next", "enew"] {
+        let mut e = named_modified_editor();
+        let cursor = e.cursor();
+        let effects = keys(&mut e, &format!(":{command} | set number\r"));
+        assert!(effects.is_empty(), "{command}: {effects:?}");
+        assert_eq!(
+            e.message(),
+            Some("E37: No write since last change (add ! to override)")
+        );
+        assert!(e.message_keeps_text_cursor());
+        assert_eq!(e.cursor(), cursor);
+        assert_eq!(e.buffer().text(), "Xabc");
+        assert!(e.is_modified());
+        assert_eq!(
+            e.ex_filename('%').and_then(|path| path.to_str()),
+            Some("source")
+        );
+        assert_eq!(
+            e.option("number"),
+            Some(&rv_engine::OptionValue::Bool(false))
+        );
+    }
+}

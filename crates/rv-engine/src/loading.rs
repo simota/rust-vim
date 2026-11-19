@@ -657,7 +657,7 @@ impl Editor {
             return Err("ファイルのI/O完了をお待ちください".into());
         }
         if !force && self.is_modified() {
-            return Err("未保存の変更があります。保存するか :e! で破棄してください".into());
+            return Err(self.unsaved_file_change_error());
         }
         let path = path
             .or_else(|| self.ex_filename('%').map(std::path::Path::to_path_buf))
@@ -683,7 +683,7 @@ impl Editor {
             if self.autowrite_all() {
                 return self.begin_autowrite(crate::saving::AfterAutoWrite::EmptyBuffer);
             }
-            return Err("未保存の変更があります".into());
+            return Err(self.unsaved_file_change_error());
         }
         self.disarm_startup_argument();
         let original = self.windows[self.active_window].buffer;

@@ -70,8 +70,7 @@ try:
                         os.write(master, b':set mod\r' if case == 'force-and-refuse' else b':set ff=dos\r:set nomodified\r:set ff=unix\r')
                         query(True)
                         os.write(master, b':q\r')
-                        marker = 'E37:' if side == 'native' else '未保存の変更'
-                        wait(lambda : marker in '\n'.join(view()))
+                        wait(lambda : 'E37: No write since last change (add ! to override)' in '\n'.join(view()))
                         assert proc.poll() is None and body.read_bytes() == b'AB\n'
                         row[side + '_refused'] = True
                         os.write(master, b':q!\r')

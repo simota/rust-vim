@@ -255,13 +255,18 @@ impl Editor {
                 } else if self.autowrite_all() {
                     self.begin_autowrite(AfterAutoWrite::Quit)
                 } else {
-                    Err("未保存の変更があります。保存するか :q! で破棄してください".into())
+                    Err(self.unsaved_file_change_error())
                 }
             }
             FileCommand::Recover => self.recover_command(),
             FileCommand::Write { path, force, quit } => self.write_command(path, force, quit, None),
         }
     }
+    pub(super) fn unsaved_file_change_error(&mut self) -> String {
+        self.report_text_cursor_message(NO_WRITE_SINCE_LAST_CHANGE.into());
+        NO_WRITE_SINCE_LAST_CHANGE.into()
+    }
+
     pub(super) fn autowrite_all(&self) -> bool {
         matches!(
             self.option("autowriteall"),
@@ -305,8 +310,7 @@ impl Editor {
             return Err("ファイルのI/O完了をお待ちください".into());
         }
         if !self.can_autowrite() {
-            self.report_text_cursor_message(NO_WRITE_SINCE_LAST_CHANGE.into());
-            return Err(NO_WRITE_SINCE_LAST_CHANGE.into());
+            return Err(self.unsaved_file_change_error());
         }
         let quit = matches!(after, AfterAutoWrite::Quit);
         let effects = self.write_command(None, false, quit, None)?;
