@@ -168,3 +168,20 @@ fn quoted_digits_keep_decimal_encoding_in_the_insert_register() {
     keys(&mut editor, ".");
     assert_eq!(editor.buffer().text(), "11");
 }
+
+#[test]
+fn insert_quotation_keeps_received_terminal_bytes_and_repeats_them() {
+    let mut editor = Editor::with_text("AB".into());
+    keys(&mut editor, "i\x16");
+    let effects = editor.handle(Event::TerminalInput {
+        raw: vec![Key::Escape, Key::Char('['), Key::Char('A')],
+        key: Key::Up,
+    });
+    assert!(effects.is_empty(), "{effects:?}");
+    keys(&mut editor, "X\x1b");
+    assert_eq!(editor.buffer().text(), "\x1b[AXAB");
+    keys(&mut editor, ".");
+    assert_eq!(editor.buffer().text(), "\x1b[A\x1b[AXXAB");
+    keys(&mut editor, "u");
+    assert_eq!(editor.buffer().text(), "\x1b[AXAB");
+}

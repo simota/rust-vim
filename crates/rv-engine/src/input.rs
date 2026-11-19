@@ -320,7 +320,10 @@ impl Editor {
             if !confirming && !paging && self.input.prepare_front() {
                 continue;
             }
-            if self.command_line_literal && !confirming && !paging {
+            if (self.command_line_literal || self.insert_literal.is_some())
+                && !confirming
+                && !paging
+            {
                 self.input.literal_terminal_front();
             }
             if self.input.terminal_needs_reparse(confirming, paging) {

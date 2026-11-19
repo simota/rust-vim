@@ -49,6 +49,15 @@ cases = [
      b':set modeline tw=0\r:edit! body\r2GA green yellow\x1b',
      b'vim: nomodeline:tw=8:et\nred blue\ngreen\nyellow\nvim: tw=20\n'),
 ]
+for key, sequence in [
+    ('up', b'\x1b[A'), ('right', b'\x1b[C'), ('f2', b'\x1bOQ'),
+    ('shift-tab', b'\x1b[Z'), ('delete', b'\x1b[3~'), ('home', b'\x1bOH'),
+    ('page-up', b'\x1b[5~'), ('ctrl-left', b'\x1b[1;5D'),
+]:
+    quoted = b':set et\ri\x16' + sequence + b'X\x1b'
+    cases.append(('quote-' + key, b'AB\n', quoted, sequence + b'XAB\n'))
+    cases.append(('quote-' + key + '-repeat', b'AB\n', quoted + b'.', sequence * 2 + b'XXAB\n'))
+
 rows = []
 try:
     with tempfile.TemporaryDirectory() as directory:
