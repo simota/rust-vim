@@ -26,9 +26,10 @@ TEXT = b'abcdef\nnext\nlast\n'
 OPERATIONS = [('', command) for command in [
     'dd', 'dw', 'd$', 'dG', 'ccZ\x1b', 'cwZ\x1b', 'c$Z\x1b',
     'sZ\x1b', 'CZ\x1b', 'SZ\x1b', 'J', '2J', 'rX', '~', 'guw', 'gUw', 'g~~']]
-OPERATIONS += [('yy', 'p'), ('yy', 'P'), ('x:w\r', '.')]
+OPERATIONS += [('yy', 'p'), ('yy', 'P')]
 CASES = [('edit-' + str(index), TEXT, (':set noro\r' + prelude + ':set ro\r').encode(), command.encode())
          for index, (prelude, command) in enumerate(OPERATIONS)]
+CASES.append(('edit-19', TEXT, b':set noro\rx:w\r:set ro\r', b'.', True, False, TEXT[1:]))
 CASES += [('insert-' + key, TEXT, b':set noro\r:set ro\r', (key + 'X').encode(), True, True)
           for key in ['i', 'a', 'o', 'O']]
 
@@ -85,7 +86,10 @@ def observe(case, signal_byte, native):
             wait(lambda: original.split(b'\n')[0] in plain(raw) and not termios.tcgetattr(slave)[3] & termios.ISIG)
             os.write(master, prelude)
             pump(.2)
-            original = source.read_bytes()
+            if len(case) > 6:
+                saved_by_prelude = case[6]
+                wait(lambda: source.read_bytes() == saved_by_prelude)
+                original = saved_by_prelude
             offset = len(raw)
             start = time.monotonic()
             os.write(master, command)
