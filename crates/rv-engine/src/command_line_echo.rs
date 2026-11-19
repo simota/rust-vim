@@ -189,6 +189,7 @@ pub struct CommandLineEcho {
     special_output: bool,
     ambiwidth: crate::Ambiwidth,
     scrollback: Option<String>,
+    input_overlay_origin: Option<usize>,
 }
 fn command_display_text(text: &ByteText) -> Cow<'_, str> {
     if !text.has_raw_bytes() {
@@ -317,6 +318,11 @@ fn display_position(
     position
 }
 impl CommandLineEcho {
+    fn input_column(&self, column: usize, columns: u16) -> usize {
+        self.input_overlay_origin
+            .map_or(column, |start| start + column % usize::from(columns).max(1))
+    }
+
     pub fn message_echo(
         text: &ByteText,
         background: &str,
@@ -647,12 +653,15 @@ impl CommandLineEcho {
 }
 impl Editor {
     pub(super) fn overlay_completion_input_diagnostic(&mut self, message: &str) {
-        let column = self.command_line_cursor_column();
         let mut echo =
             CommandLineEcho::message_echo(&message.into(), "", self.cols, self.ambiwidth());
         echo.native.as_mut().expect("diagnostic echo").message = false;
+        let width = usize::from(self.cols).max(1);
+        echo.input_overlay_origin = Some(echo.position / width * width);
+        let column = echo.input_column(self.command_line_cursor_column(), self.cols);
         echo.position = column;
         echo.move_cursor(column, self.cols);
+        self.command_line_rows = echo.rows(self.cols);
         self.command_line_echo = Some(echo);
     }
 
@@ -704,6 +713,7 @@ impl Editor {
         if self.command_line.is_some() && self.command_line_cursor.is_some() {
             let column = self.command_line_cursor_column();
             if let Some(echo) = self.command_line_echo.as_mut() {
+                let column = echo.input_column(column, self.cols);
                 echo.position = column;
                 if !self.input_silent {
                     echo.move_cursor(column, self.cols);
@@ -947,7 +957,7 @@ impl Editor {
         );
         let overlay = self.completion_input_overlay();
         if let Some(echo) = self.command_line_echo.as_mut() {
-            echo.position = column;
+            echo.position = echo.input_column(column, self.cols);
             let suffix = command.slice(start..command.len());
             if overlay {
                 echo.paint_text(&suffix, self.cols);

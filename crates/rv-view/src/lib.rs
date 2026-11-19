@@ -185,10 +185,19 @@ pub fn render(editor: &Editor, frame: &mut Frame) {
     let (cols, rows) = editor.dimensions();
     *frame = Frame::new(cols, rows);
     layout::render_buffer(editor, frame);
-    render_status(editor, frame);
+    render_status_before_output(editor, frame);
     render_history_output(editor, frame);
     render_completion_output(editor, frame);
 }
+fn render_status_before_output(editor: &Editor, frame: &mut Frame) {
+    if !editor
+        .command_completion_output()
+        .is_some_and(rv_engine::HistoryOutput::has_completion_input)
+    {
+        render_status(editor, frame);
+    }
+}
+
 fn render_completion_output(editor: &Editor, frame: &mut Frame) {
     let (_, rows) = frame.dimensions();
     if let Some(output) = editor.command_completion_output() {

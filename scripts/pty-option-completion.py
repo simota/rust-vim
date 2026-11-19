@@ -87,14 +87,26 @@ cases = [
     ('terminal-existing-input-code', b'', b':set <t_ku>=', [b'\t', b'\x1b\x0c']),
     ('terminal-explicit-input-code', b':set t_zz=abc\r', b':set <t_zz>=', [b'\t', b'\x1b\x0c']),
     ('terminal-reload-input-code', b':set t_ku=\r', b':set <t_ku>=', [b'\t', b'\x1b\x0c']),
+    ('terminal-diagnostic-wrap-by-key', b'', b':set ' + b'x' * 67 + b' <t_zz>'),
+    ('terminal-diagnostic-wrap-at-edge', b'', b':set ' + b'x' * 68 + b' <t_zz>'),
+    ('terminal-diagnostic-wrap-one-cell', b'', b':set ' + b'x' * 69 + b' <t_zz>'),
+    ('terminal-diagnostic-wrap-three-rows', b'', b':set ' + b'x' * 149 + b' <t_zz>'),
+    ('terminal-diagnostic-edit-wrapped', b'', b':set ' + b'x' * 34 + b' <t_zz>',
+     [b'\t', b'x', b'\x7f', b'\x1b\x0c'], (24, 40)),
+    ('terminal-diagnostic-wrap-message', b'', b':set ' + b'x' * 15 + b' <t_zz>',
+     [b'\t', b'\t', b'\x1b\x0c'], (24, 20)),
+    ('terminal-diagnostic-wrap-cursor-movement', b'', b':set ' + b'x' * 71 + b' <t_zz>',
+     [b'\t', b'\x1b[D', b'x', b'\x1b\x0c']),
 ]
 rows = []
-for name, prelude, command, *steps in cases:
+for name, prelude, command, *options in cases:
     row = {'name': name, 'prelude': list(prelude), 'command': list(command)}
-    following = steps[0] if steps else [b'\t', b'\t', b'\x1b\x0c']
+    following = options[0] if options else [b'\t', b'\t', b'\x1b\x0c']
+    initial_size = options[1] if len(options) > 1 else (24, 80)
     for side, native in [('native', True), ('rust', False)]:
         row[side] = report.observe((name, b'alpha\nnext\nlast\n', prelude, command, False), b'', native,
-                                  following=following, settle_command_escape=False)
+                                  following=following, settle_command_escape=False,
+                                  initial_size=initial_size)
     row['differences'] = [key for key in ['post', 'acknowledged', 'following', 'source', 'saved', 'exit', 'restored']
                           if row['native'][key] != row['rust'][key]]
     rows.append(row)
@@ -103,4 +115,4 @@ for name, prelude, command, *steps in cases:
     for side in ['native', 'rust']:
         assert row[side]['source'] == row[side]['saved'] == list(b'alpha\nnext\nlast\n')
         assert row[side]['exit'] == 0 and row[side]['restored']
-assert len(rows) == 63 and not any(row['differences'] for row in rows)
+assert len(rows) == 70 and not any(row['differences'] for row in rows)

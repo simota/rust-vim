@@ -112,10 +112,20 @@ pub struct HistoryOutput {
     interrupted: bool,
     streaming: bool,
     pub(super) completion_listing: bool,
-    completion_input_overlay: bool,
+    completion_input: Option<CompletionInputOutput>,
     ambiwidth: crate::Ambiwidth,
 }
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum CompletionInputOutput {
+    Overlay,
+    History,
+}
+
 impl HistoryOutput {
+    pub fn has_completion_input(&self) -> bool {
+        self.completion_input.is_some()
+    }
     fn prepare_lines(lines: &[String], preserve_c1: bool) -> Vec<String> {
         lines
             .iter()
@@ -643,7 +653,7 @@ impl HistoryOutput {
             interrupted: false,
             streaming: false,
             completion_listing: false,
-            completion_input_overlay: false,
+            completion_input: None,
             ambiwidth,
         }
     }
@@ -1225,14 +1235,28 @@ impl Editor {
     pub(super) fn completion_input_overlay(&self) -> bool {
         self.command_completion_output
             .as_ref()
-            .is_some_and(|output| output.completion_input_overlay)
+            .is_some_and(|output| output.completion_input == Some(CompletionInputOutput::Overlay))
     }
     pub(super) fn preserve_completion_input_overlay(&mut self) {
         if self.completion_input_overlay() {
-            self.scroll_completion_input(false);
+            self.scroll_completion_input(CompletionInputOutput::History);
         }
     }
-    fn scroll_completion_input(&mut self, overlay: bool) {
+    pub(super) fn cancel_completion_input(&mut self) {
+        if self.completion_input_overlay() {
+            self.preserve_completion_input_overlay();
+            return;
+        }
+        let rows = self.command_line_display_rows();
+        if let Some(output) = self
+            .command_completion_output
+            .as_mut()
+            .filter(|output| output.completion_input == Some(CompletionInputOutput::History))
+        {
+            output.command_line_scroll = output.shown + rows.saturating_sub(1);
+        }
+    }
+    fn scroll_completion_input(&mut self, input: CompletionInputOutput) {
         let mut lines = self
             .command_completion_output
             .take()
@@ -1255,11 +1279,11 @@ impl Editor {
             false,
         );
         output.streaming = true;
-        output.completion_input_overlay = overlay;
+        output.completion_input = Some(input);
         self.command_completion_output = Some(output);
     }
     pub(super) fn show_completion_input_diagnostic(&mut self, message: String) {
-        self.scroll_completion_input(true);
+        self.scroll_completion_input(CompletionInputOutput::Overlay);
         self.overlay_completion_input_diagnostic(&message);
         self.message = Some(message);
     }

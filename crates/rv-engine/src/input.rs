@@ -1012,7 +1012,7 @@ impl Editor {
                     cursor_changed = true;
                 }
                 Key::Escape => {
-                    self.preserve_completion_input_overlay();
+                    self.cancel_completion_input();
                     self.restore_search_origin();
                     self.command_line = None;
                     self.command_line_echo = None;

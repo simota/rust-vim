@@ -1064,7 +1064,7 @@ impl Renderer {
             && editor.command_line().is_some()
             && editor.search_preview().is_none()
         {
-            super::render_status(editor, frame);
+            super::render_status_before_output(editor, frame);
             super::render_history_output(editor, frame);
             super::render_completion_output(editor, frame);
             return;
@@ -1091,7 +1091,7 @@ impl Renderer {
         }
         if !editor.filter_message_is_ephemeral() || self.cleared_filter_message != Some(generation)
         {
-            super::render_status(editor, frame);
+            super::render_status_before_output(editor, frame);
         }
         self.message_cache
             .paint(editor, frame, self.screen_cache.redraws_command_line());
