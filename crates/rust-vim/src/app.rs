@@ -567,14 +567,7 @@ pub fn run(
     editor.set_home_directory(home);
     let (config, file) = startup_paths(args, std::env::var_os("HOME"))?;
     editor.set_startup_file_report_name(file.clone());
-    let entries = match config.as_deref().map(crate::config::read_config) {
-        Some(Ok(Some(entries))) => entries,
-        Some(Err(error)) => vec![crate::config::ConfigEntry::Diagnostic {
-            line: 0,
-            message: error.0,
-        }],
-        _ => Vec::new(),
-    };
+    let source = config.as_deref().map(crate::config::open_config);
     let file = file
         .map(|path| std::env::current_dir().map(|cwd| crate::fileio::startup_filename(&path, &cwd)))
         .transpose()?;
@@ -594,7 +587,19 @@ pub fn run(
     let (cols, rows) = rv_tui::size()?;
     editor.handle(Event::Resize { cols, rows });
     editor.set_time(crate::unix_time());
-    let mut startup = crate::config::Startup::new(config.unwrap_or_default(), entries, file);
+    let config = config.unwrap_or_default();
+    let mut startup = match source {
+        Some(Ok(Some(source))) => crate::config::Startup::from_config(config, source, file),
+        Some(Err(error)) => crate::config::Startup::new(
+            config,
+            vec![crate::config::ConfigEntry::Diagnostic {
+                line: 0,
+                message: error.0,
+            }],
+            file,
+        ),
+        _ => crate::config::Startup::new(config, Vec::new(), file),
+    };
     let (sender, receiver) = mpsc::channel::<Message>();
     let startup_output =
         crate::startup_terminal::poll(&mut startup, &mut editor, cols, rows, &sender, &receiver)?;

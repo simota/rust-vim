@@ -88,6 +88,15 @@ cases = [
     ('file-link',b'linked.vim',b'real/init.vim',b'!echo "<sfile>" > captured\nq!\n',
       {},('linked.vim','real/init.vim'),b'<cwd>/linked.vim\n'),
     ('raw-name',b'raw\xff.vim',b'raw\xff.vim',b'!echo "<sfile>" > captured\nq!\n',{},None,b'<cwd>/raw\xff.vim\n'),
+    ('continued-shell-line',default,default,
+      b'" first\n!echo "<slnum>"\n  "\\ middle comment\n  \\ "<sfile>:t" > captured\nq!\n',
+      {},None,b'2 init.vim\n'),
+    ('continued-file-line',default,default,
+      b'" first\n0r\n \\ <sflnum>.txt\nw! captured\nq!\n',
+      {'2.txt':b'FIRST PHYSICAL LINE\n'},None,b'FIRST PHYSICAL LINE\n\n'),
+    ('cpoptions-controlled-lines',default,default,
+      b'set cpo+=C\n!echo first > captured\n \\ wrong >> captured\nset cpo-=C\n'
+      b'!echo "<slnum>"\n \\ last >> captured\nq!\n',{},None,b'first\n5 last\n'),
 ]
 rows = []
 for label, config, path, script, inputs, link, expected in cases:
@@ -115,4 +124,4 @@ for token in ('<sfile>','<slnum>','<sflnum>','<SID>','<stack>','<afile>','<abuf>
     output.write_text(json.dumps(rows))
     print(token,row['differences'],flush=True)
 
-assert len(rows)==15 and not any(row['differences'] for row in rows)
+assert len(rows)==18 and not any(row['differences'] for row in rows)

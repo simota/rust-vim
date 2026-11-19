@@ -1,4 +1,4 @@
-use super::ConfigEntry;
+use super::{ConfigEntry, ConfigSource};
 use rv_engine::{Editor, Effect, Event, Key};
 use std::{collections::VecDeque, path::PathBuf};
 
@@ -14,6 +14,7 @@ pub struct Startup {
     path: PathBuf,
     source_path: PathBuf,
     entries: VecDeque<ConfigEntry>,
+    config: Option<ConfigSource>,
     active_line: Option<usize>,
     messages: Vec<String>,
     reports: Vec<rv_engine::MessageLine>,
@@ -47,6 +48,7 @@ impl Startup {
             path,
             source_path,
             entries: entries.into(),
+            config: None,
             active_line: None,
             messages: Vec::new(),
             reports: Vec::new(),
@@ -67,6 +69,16 @@ impl Startup {
             missing_read_line: None,
             held_input: VecDeque::new(),
         }
+    }
+    pub(crate) fn from_config(path: PathBuf, config: ConfigSource, file: Option<PathBuf>) -> Self {
+        let mut startup = Self::new(path, Vec::new(), file);
+        startup.config = Some(config);
+        startup
+    }
+
+    fn clear_commands(&mut self) {
+        self.entries.clear();
+        self.config = None;
     }
     pub(crate) fn prepare_initial_confirmation_response(&mut self, newline: bool) {
         self.initial_confirmation_needs_ack = !newline;
@@ -95,7 +107,7 @@ impl Startup {
         self.initial_confirmation_needs_ack = false;
         self.initial_confirmation_eof_report = None;
         editor.cancel_startup_argument();
-        self.entries.clear();
+        self.clear_commands();
         self.active_line = None;
         let mut effects = editor.handle(Event::Interrupt);
         // The caller has already acknowledged the startup interrupt on the terminal.
@@ -266,7 +278,12 @@ impl Startup {
                         .push(format!("{}:{line}: {message}", self.path.display()).into());
                 }
             }
-            match self.entries.pop_front() {
+            let entry = self.entries.pop_front().or_else(|| {
+                self.config
+                    .as_mut()?
+                    .next_entry(!editor.cpoptions_contains(b'C'))
+            });
+            match entry {
                 Some(ConfigEntry::Diagnostic { line, message }) => {
                     self.reports.push(
                         (if line == 0 {
@@ -294,6 +311,7 @@ impl Startup {
                     }
                 }
                 None => {
+                    self.config = None;
                     editor.disarm_startup_argument();
                     if let Some(path) = self.file.take() {
                         let buffer = editor
@@ -440,7 +458,7 @@ impl Startup {
                 | Event::TerminalKey(Key::Char('\x03'))
                 | Event::Key(Key::Char('\x03')) => {
                     editor.cancel_startup_argument();
-                    self.entries.clear();
+                    self.clear_commands();
                     if let Some(line) = self.active_line {
                         self.reports.push(
                             format!("{}:{line}: 設定の実行を中断しました", self.path.display())

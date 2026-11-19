@@ -171,3 +171,24 @@ fn bars_in_function_query_patterns_do_not_start_false_conditional_blocks() {
     assert_eq!(diagnostics(&entries).len(), 1);
     assert_eq!(diagnostics(&entries)[0].0, 3);
 }
+
+#[test]
+fn continuation_uses_the_first_physical_line_and_preserves_argument_bytes() {
+    let entries = parse_config(
+        b"\" initial\r\n  nmap Q a\r\n  \"\\ continuation comment\r\n  \\b  \r\nset ic\r\n",
+    );
+    assert_eq!(commands(&entries), [(2, "  nmap Q ab  "), (5, "set ic")]);
+    assert!(diagnostics(&entries).is_empty());
+}
+
+#[test]
+fn continuation_preserves_the_source_location_of_a_parse_error_and_skipped_block() {
+    let entries =
+        parse_config(b"set\r\n \\ \xff\r\nif\r\n \\ 0\r\nset noic\r\nendif\r\nset ic\r\n");
+    assert_eq!(commands(&entries), [(7, "set ic")]);
+    let errors = diagnostics(&entries);
+    assert_eq!(errors.len(), 2);
+    assert_eq!(errors[0].0, 1);
+    assert_eq!(errors[1].0, 3);
+    assert!(errors[1].1.contains("3〜6"));
+}

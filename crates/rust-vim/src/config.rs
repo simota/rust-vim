@@ -1,5 +1,5 @@
 use rv_core::IoError;
-use std::path::Path;
+use std::{borrow::Cow, collections::VecDeque, path::Path};
 
 mod startup;
 pub use startup::Startup;
@@ -142,12 +142,12 @@ fn next_segment(bytes: &[u8], control: bool) -> Option<usize> {
     let offset = query_pattern_end(bytes);
     unquoted_bar(&bytes[offset..]).map(|index| offset + index + 1)
 }
-fn emit_command(entries: &mut Vec<ConfigEntry>, line: usize, bytes: &[u8]) {
+fn emit_command(entries: &mut VecDeque<ConfigEntry>, line: usize, bytes: &[u8]) {
     let head = content(bytes);
     if head.is_empty() || head.starts_with(b"\"") {
         return;
     }
-    entries.push(match std::str::from_utf8(bytes) {
+    entries.push_back(match std::str::from_utf8(bytes) {
         Ok(text) => ConfigEntry::Command {
             line,
             text: text.into(),
@@ -158,10 +158,14 @@ fn emit_command(entries: &mut Vec<ConfigEntry>, line: usize, bytes: &[u8]) {
         },
     });
 }
-fn close_block(entries: &mut Vec<ConfigEntry>, blocks: &mut Vec<(BlockKind, usize)>, line: usize) {
+fn close_block(
+    entries: &mut VecDeque<ConfigEntry>,
+    blocks: &mut Vec<(BlockKind, usize)>,
+    line: usize,
+) {
     let (kind, start) = blocks.pop().expect("open source block");
     if blocks.is_empty() {
-        entries.push(ConfigEntry::Diagnostic {
+        entries.push_back(ConfigEntry::Diagnostic {
             line: start,
             message: format!(
                 "{}〜{}ブロックを読み飛ばしました（{start}〜{line}行）",
@@ -172,109 +176,226 @@ fn close_block(entries: &mut Vec<ConfigEntry>, blocks: &mut Vec<(BlockKind, usiz
     }
 }
 
-/// UTF-8の設定行と、実行しない複数行ブロックの診断を元の行番号で返す。
-pub fn parse_config(bytes: &[u8]) -> Vec<ConfigEntry> {
-    let bytes = bytes.strip_prefix(b"\xef\xbb\xbf").unwrap_or(bytes);
-    let mut entries = Vec::new();
-    let mut blocks: Vec<(BlockKind, usize)> = Vec::new();
-    for (index, raw) in bytes.split(|&byte| byte == b'\n').enumerate() {
-        let line = index + 1;
-        let raw = raw.strip_suffix(b"\r").unwrap_or(raw);
-        let head = content(raw);
+fn parse_source_line(
+    entries: &mut VecDeque<ConfigEntry>,
+    blocks: &mut Vec<(BlockKind, usize)>,
+    line: usize,
+    raw: &[u8],
+) {
+    let head = content(raw);
+    if head.is_empty() || head.starts_with(b"\"") {
+        return;
+    }
+    let mut cursor = 0;
+    let mut emit_from = blocks.is_empty().then_some(0);
+    if blocks
+        .last()
+        .is_some_and(|&(kind, _)| kind == BlockKind::Function)
+    {
+        match directive(head) {
+            Some((BlockKind::Function, true)) => {
+                blocks.push((BlockKind::Function, line));
+                return;
+            }
+            Some((BlockKind::Function, false)) => {
+                close_block(entries, blocks, line);
+                let Some(next) = next_segment(raw, true) else {
+                    return;
+                };
+                cursor = next;
+                emit_from = blocks.is_empty().then_some(cursor);
+            }
+            _ => return,
+        }
+    }
+    while cursor < raw.len() {
+        let tail = &raw[cursor..];
+        let head = content(tail);
         if head.is_empty() || head.starts_with(b"\"") {
-            continue;
+            break;
         }
-        let mut cursor = 0;
-        let mut emit_from = blocks.is_empty().then_some(0);
-        if blocks
-            .last()
-            .is_some_and(|&(kind, _)| kind == BlockKind::Function)
-        {
-            match directive(head) {
-                Some((BlockKind::Function, true)) => {
-                    blocks.push((BlockKind::Function, line));
-                    continue;
+        match directive(head) {
+            Some((kind, true)) => {
+                if let Some(start) = emit_from.take() {
+                    emit_command(entries, line, &raw[start..cursor]);
                 }
-                Some((BlockKind::Function, false)) => {
-                    close_block(&mut entries, &mut blocks, line);
-                    let Some(next) = next_segment(raw, true) else {
-                        continue;
-                    };
-                    cursor = next;
-                    emit_from = blocks.is_empty().then_some(cursor);
+                blocks.push((kind, line));
+                if kind == BlockKind::Function {
+                    break;
                 }
-                _ => continue,
+                let Some(next) = next_segment(tail, true) else {
+                    break;
+                };
+                cursor += next;
             }
-        }
-        while cursor < raw.len() {
-            let tail = &raw[cursor..];
-            let head = content(tail);
-            if head.is_empty() || head.starts_with(b"\"") {
-                break;
+            Some((kind, false)) => {
+                if blocks.last().is_some_and(|&(open, _)| open == kind) {
+                    close_block(entries, blocks, line);
+                } else if blocks.is_empty() {
+                    if let Some(start) = emit_from {
+                        emit_command(entries, line, &raw[start..cursor]);
+                    }
+                    entries.push_back(ConfigEntry::Diagnostic {
+                        line,
+                        message: format!("{}に対応する{}がありません", kind.end(), kind.name()),
+                    });
+                }
+                let Some(next) = next_segment(tail, true) else {
+                    break;
+                };
+                cursor += next;
+                emit_from = blocks.is_empty().then_some(cursor);
             }
-            match directive(head) {
-                Some((kind, true)) => {
-                    if let Some(start) = emit_from.take() {
-                        emit_command(&mut entries, line, &raw[start..cursor]);
-                    }
-                    blocks.push((kind, line));
-                    if kind == BlockKind::Function {
-                        break;
-                    }
-                    let Some(next) = next_segment(tail, true) else {
-                        break;
-                    };
+            None => {
+                if let Some(next) = next_segment(tail, false) {
                     cursor += next;
-                }
-                Some((kind, false)) => {
-                    if blocks.last().is_some_and(|&(open, _)| open == kind) {
-                        close_block(&mut entries, &mut blocks, line);
-                    } else if blocks.is_empty() {
-                        if let Some(start) = emit_from {
-                            emit_command(&mut entries, line, &raw[start..cursor]);
-                        }
-                        entries.push(ConfigEntry::Diagnostic {
-                            line,
-                            message: format!("{}に対応する{}がありません", kind.end(), kind.name()),
-                        });
+                } else {
+                    if let Some(start) = emit_from {
+                        emit_command(entries, line, &raw[start..]);
                     }
-                    let Some(next) = next_segment(tail, true) else {
-                        break;
-                    };
-                    cursor += next;
-                    emit_from = blocks.is_empty().then_some(cursor);
-                }
-                None => {
-                    if let Some(next) = next_segment(tail, false) {
-                        cursor += next;
-                    } else {
-                        if let Some(start) = emit_from {
-                            emit_command(&mut entries, line, &raw[start..]);
-                        }
-                        break;
-                    }
+                    break;
                 }
             }
         }
     }
-    if let Some(&(kind, line)) = blocks.first() {
-        entries.push(ConfigEntry::Diagnostic {
-            line,
-            message: format!(
-                "{}に対応する{}がなく、末尾まで読み飛ばしました",
-                kind.name(),
-                kind.end()
-            ),
-        });
+}
+
+pub(crate) struct ConfigSource {
+    bytes: Vec<u8>,
+    offset: usize,
+    line: usize,
+    entries: VecDeque<ConfigEntry>,
+    blocks: Vec<(BlockKind, usize)>,
+}
+
+impl ConfigSource {
+    fn new(bytes: Vec<u8>) -> Self {
+        let offset = if bytes.starts_with(b"\xef\xbb\xbf") {
+            3
+        } else {
+            0
+        };
+        Self {
+            bytes,
+            offset,
+            line: 1,
+            entries: VecDeque::new(),
+            blocks: Vec::new(),
+        }
     }
-    entries
+
+    pub(crate) fn next_entry(&mut self, concatenate: bool) -> Option<ConfigEntry> {
+        while self.entries.is_empty() {
+            let Some((mut offset, raw)) = physical_line(&self.bytes, self.offset) else {
+                let (kind, line) = self.blocks.first().copied()?;
+                self.blocks.clear();
+                return Some(ConfigEntry::Diagnostic {
+                    line,
+                    message: format!(
+                        "{}に対応する{}がなく、末尾まで読み飛ばしました",
+                        kind.name(),
+                        kind.end(),
+                    ),
+                });
+            };
+            let start = self.line;
+            self.line += 1;
+            let mut logical = Cow::Borrowed(raw);
+            if concatenate {
+                while let Some((next, raw)) = physical_line(&self.bytes, offset) {
+                    let first = raw
+                        .iter()
+                        .take_while(|&&b| matches!(b, b' ' | b'\t'))
+                        .count();
+                    let head = &raw[first..];
+                    if let Some(tail) = head.strip_prefix(b"\\") {
+                        logical.to_mut().extend_from_slice(tail);
+                    } else if !head.starts_with(b"\"\\ ") {
+                        break;
+                    }
+                    offset = next;
+                    self.line += 1;
+                }
+            }
+            self.offset = offset;
+            parse_source_line(&mut self.entries, &mut self.blocks, start, &logical);
+        }
+        self.entries.pop_front()
+    }
+}
+
+fn physical_line(bytes: &[u8], offset: usize) -> Option<(usize, &[u8])> {
+    let rest = &bytes[offset..];
+    if rest.is_empty() {
+        return None;
+    }
+    let length = rest
+        .iter()
+        .position(|&byte| byte == b'\n')
+        .unwrap_or(rest.len());
+    let line = &rest[..length];
+    let next = offset + length + usize::from(length < rest.len());
+    Some((next, line.strip_suffix(b"\r").unwrap_or(line)))
+}
+
+/// 設定を既定の継続規則で解析し、論理行の先頭の行番号を保持する。
+pub fn parse_config(bytes: &[u8]) -> Vec<ConfigEntry> {
+    let mut source = ConfigSource::new(bytes.to_vec());
+    std::iter::from_fn(|| source.next_entry(true)).collect()
+}
+
+pub(crate) fn open_config(path: &Path) -> Result<Option<ConfigSource>, IoError> {
+    match std::fs::read(path) {
+        Ok(bytes) => Ok(Some(ConfigSource::new(bytes))),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(IoError(format!("{}: {error}", path.display()))),
+    }
 }
 
 /// 設定ファイルがない場合だけNoneとし、他のI/Oエラーは呼出側へ返す。
 pub fn read_config(path: &Path) -> Result<Option<Vec<ConfigEntry>>, IoError> {
-    match std::fs::read(path) {
-        Ok(bytes) => Ok(Some(parse_config(&bytes))),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
-        Err(error) => Err(IoError(format!("{}: {error}", path.display()))),
+    Ok(open_config(path)?
+        .map(|mut source| std::iter::from_fn(|| source.next_entry(true)).collect()))
+}
+
+#[cfg(test)]
+mod continuation_tests {
+    use super::*;
+
+    #[test]
+    fn source_reader_uses_current_concatenation_policy_for_each_logical_line() {
+        let mut source = ConfigSource::new(
+            b"set cpo+=C\nset ic\n \\ hls\nset cpo-=C\nset ic\n \\ hls\n".to_vec(),
+        );
+        let commands: Vec<_> = [true, false, false, false, true]
+            .into_iter()
+            .map(|join| source.next_entry(join).unwrap())
+            .collect();
+        assert_eq!(
+            commands,
+            [
+                ConfigEntry::Command {
+                    line: 1,
+                    text: "set cpo+=C".into()
+                },
+                ConfigEntry::Command {
+                    line: 2,
+                    text: "set ic".into()
+                },
+                ConfigEntry::Command {
+                    line: 3,
+                    text: " \\ hls".into()
+                },
+                ConfigEntry::Command {
+                    line: 4,
+                    text: "set cpo-=C".into()
+                },
+                ConfigEntry::Command {
+                    line: 5,
+                    text: "set ic hls".into()
+                },
+            ]
+        );
+        assert!(source.next_entry(true).is_none());
     }
 }
