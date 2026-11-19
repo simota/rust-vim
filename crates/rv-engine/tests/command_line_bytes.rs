@@ -99,6 +99,50 @@ fn register_paste_normalizes_invalid_bytes_as_native_characters() {
 }
 
 #[test]
+fn ordinary_register_paste_replays_command_line_keys_and_respects_quotes() {
+    for (bytes, edited) in [
+        (b"X\x08Y".as_slice(), b"file pre YZ".as_slice()),
+        (b"X\x7fY", b"file pre X\x7fYZ"),
+        (b"X\x02Y", b"Yfile pre XZ"),
+        (b"X\x05Y", b"file pre XZY"),
+        (b"X\x15Y", b"YZ"),
+        (b"X\x17Y", b"file pre YZ"),
+        (b"X\x16\x08Y", b"file pre X\x08YZ"),
+        (b"X\x16120Y", b"file pre XxYZ"),
+        (b"X\x1bY", b"file pre X\x1bYZ"),
+        (b"X\x03Y", b"file pre X\x03YZ"),
+        (b"X\rY", b"file pre X\rYZ"),
+        (b"X\tY", b"file pre X\tYZ"),
+        (b"XYZ", b"file pre XYZZ"),
+        (b"X\x12bY", b"file pre XBBYZ"),
+    ] {
+        for (keys, expected) in [
+            ("\x12a", edited.to_vec()),
+            ("\x12\x12a", [b"file pre ".as_slice(), bytes, b"Z"].concat()),
+        ] {
+            let (mut e, _) = editor();
+            for (name, text) in [('a', bytes), ('b', b"BB")] {
+                e.set_register(
+                    RegisterName::new(name).unwrap(),
+                    Register {
+                        text: ByteText::from_bytes(text),
+                        kind: RegisterKind::Charwise,
+                    },
+                );
+            }
+            input(&mut e, ":file pre Z");
+            e.handle(Event::Key(Key::Left));
+            input(&mut e, keys);
+            assert_eq!(
+                e.command_line_text().unwrap().to_bytes(),
+                expected,
+                "{bytes:?} {keys:?}"
+            );
+        }
+    }
+}
+
+#[test]
 fn literal_register_paste_keeps_original_bytes_and_line_separators() {
     for prefix in ["\x12\x12", "\x12\x0f"] {
         for (kind, bytes, expected) in [

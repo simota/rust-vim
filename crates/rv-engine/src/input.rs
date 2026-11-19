@@ -43,6 +43,31 @@ fn command_register_lines(text: rv_core::ByteText) -> rv_core::ByteText {
     }
     result
 }
+
+fn command_register_keys(text: &rv_core::ByteText) -> Vec<QueuedKey> {
+    let mut units = crate::ex_normal::native_characters(text).peekable();
+    let mut keys = Vec::new();
+    let queued = |key| QueuedKey {
+        key,
+        source: KeySource::RegisterPaste,
+        remap: false,
+    };
+    while let Some(mut unit) = units.next() {
+        let quoted = unit.value() == 22 && units.peek().is_some();
+        if quoted {
+            unit = units.next().expect("quoted register character");
+        }
+        if quoted
+            || matches!(unit.value(), 3 | 10 | 12 | 13 | 27)
+            || unit.value() == 28 && units.peek().is_some_and(|next| next.value() == 14)
+        {
+            keys.push(queued(Key::Char('\x16')));
+        }
+        keys.push(queued(Key::from_native(unit)));
+    }
+    keys
+}
+
 fn command_boundaries(text: &rv_core::ByteText) -> Vec<usize> {
     if !text.has_raw_bytes() {
         return text
@@ -77,6 +102,30 @@ fn command_boundaries(text: &rv_core::ByteText) -> Vec<usize> {
     }
     boundaries
 }
+
+fn command_word_start(text: &rv_core::ByteText, cursor: usize) -> usize {
+    let mut units = command_boundaries(text)
+        .into_iter()
+        .rev()
+        .filter(|&at| at < cursor)
+        .map(|at| {
+            let character = text.raw_utf8_at(at).map_or_else(
+                || text.as_str()[at..].chars().next(),
+                |(value, _)| char::from_u32(value),
+            );
+            (at, character)
+        })
+        .skip_while(|(_, c)| c.is_some_and(|c| c.is_ascii_whitespace()));
+    let Some((start, first)) = units.next() else {
+        return 0;
+    };
+    let class = |c: Option<char>| c.map_or(2, crate::word_class);
+    let wanted = class(first);
+    units
+        .take_while(|(_, c)| class(*c) == wanted)
+        .last()
+        .map_or(start, |(at, _)| at)
+}
 const INPUT_QUANTUM: usize = 256;
 const CLEAN_INTERRUPT_HINT: &str = "Type  :qa  and press <Enter> to exit Vim";
 const MODIFIED_INTERRUPT_HINT: &str =
@@ -87,6 +136,12 @@ pub enum KeySource {
     Mapped,
     Macro,
     Script,
+    RegisterPaste,
+}
+impl KeySource {
+    pub(super) fn is_internal(self) -> bool {
+        matches!(self, Self::Script | Self::RegisterPaste)
+    }
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct QueuedKey {
@@ -388,7 +443,7 @@ impl Editor {
             let Some((input, silent)) = next_input else {
                 break;
             };
-            if input.source != KeySource::Script {
+            if !input.source.is_internal() {
                 self.input_buffer_event(InputBufferEvent::Consume(input));
             }
             self.input_silent = silent;
@@ -798,6 +853,10 @@ impl Editor {
                         command_register_lines(text)
                     });
                 if let Some(text) = text {
+                    if paste == CommandLineRegisterPaste::Typed {
+                        self.prepend_keys(command_register_keys(&text));
+                        return Vec::new();
+                    }
                     let command = self.command_line.as_mut().expect("register input");
                     let start = self
                         .command_line_cursor
@@ -903,6 +962,9 @@ impl Editor {
         let mut echo_append = None;
         let mut echo_rewrite = None;
         let mut echo_redraw = false;
+        let register_key = self
+            .current_input
+            .is_some_and(|input| input.source == KeySource::RegisterPaste);
         if let Some(command) = self.command_line.as_mut() {
             if self
                 .current_input
@@ -969,7 +1031,9 @@ impl Editor {
                 Key::Char('\x12') => {
                     self.command_line_register = Some(CommandLineRegisterPaste::Typed);
                 }
-                Key::Backspace | Key::Char('\x08' | '\x7f') => {
+                Key::Backspace | Key::Char('\x08' | '\x7f')
+                    if !register_key || key != Key::Char('\x7f') =>
+                {
                     if command.is_empty() && self.search_input.is_some() {
                         self.restore_search_origin();
                         self.command_line = None;
@@ -994,6 +1058,16 @@ impl Editor {
                         command_cursor = start;
                         echo_redraw = true;
                     }
+                }
+                Key::Char('\x15' | '\x17') => {
+                    let start = if key == Key::Char('\x15') {
+                        0
+                    } else {
+                        command_word_start(command, command_cursor)
+                    };
+                    command.replace_range(start..command_cursor, &rv_core::ByteText::default());
+                    command_cursor = start;
+                    echo_redraw = true;
                 }
                 Key::Char('\x01') => {
                     let text = if command_ctrl_a_modifiers == 0 {
@@ -1044,7 +1118,11 @@ impl Editor {
                     command_cursor += text.len();
                 }
                 Key::Char(c)
-                    if !c.is_ascii_control() || literal_tab || completion_literal || c == '\0' =>
+                    if !c.is_ascii_control()
+                        || literal_tab
+                        || completion_literal
+                        || c == '\0'
+                        || register_key =>
                 {
                     let c = if c == '\0' { '\n' } else { c };
                     if command.has_raw_bytes() {

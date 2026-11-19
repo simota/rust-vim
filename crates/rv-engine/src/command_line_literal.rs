@@ -88,7 +88,7 @@ impl Editor {
         let (count, decoded, mask) = literal_terminal_sequence(&bytes)?;
         for _ in 1..count {
             let input = self.input.pop_front().expect("buffered literal protocol");
-            if input.source != crate::KeySource::Script {
+            if !input.source.is_internal() {
                 self.input_buffer_event(crate::InputBufferEvent::Consume(input));
             }
         }

@@ -787,7 +787,7 @@ impl Editor {
                 for _ in 0..length {
                     let key = self.input.pop_front().expect("pastetoggle key");
                     self.note_input_source(key);
-                    if key.source != KeySource::Script {
+                    if !key.source.is_internal() {
                         self.input_buffer_event(crate::InputBufferEvent::Consume(key));
                     }
                 }
@@ -856,11 +856,7 @@ impl Editor {
         let observed_prefix = self
             .input_buffer_events
             .as_ref()
-            .filter(|_| {
-                !keys[..length]
-                    .iter()
-                    .any(|key| key.source == KeySource::Script)
-            })
+            .filter(|_| !keys[..length].iter().any(|key| key.source.is_internal()))
             .map(|_| keys[..length].to_vec());
         let inherited_silent = self.input.front_is_silent();
         let mut lhs = Vec::new();

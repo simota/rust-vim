@@ -429,4 +429,26 @@ rows.append(row)
 output.write_text(json.dumps(rows))
 print(row['name'], row['differences'], flush=True)
 
-assert len(rows)==78 and not any(row['differences'] for row in rows)
+for label, payload, prefix, command, filename in [
+    ('register-backspace', b'X\x08Y', b'\x12', b'0r ', b'Y.txt'),
+    ('register-literal-backspace', b'X\x08Y', b'\x12\x12', b'0r ', b'X\x08Y.txt'),
+    ('register-nested', b'X\x12bY', b'\x12', b'0r ', b'XBBY.txt'),
+    ('register-delete-prefix', b'X\x150r Y', b'\x12', b'abandoned ', b'Y.txt'),
+    ('register-delete-word', '日本\x17Y'.encode(), b'\x12', b'0r ', b'Y.txt'),
+]:
+    initial = b'BODY\n' + payload + b'\nBB\n'
+    inputs = {'start.txt': initial, os.fsdecode(filename): b'MATCH\n'}
+    script = b'cnoremap X WRONG\n'
+    keys = b'jj0"by$k0y$k0:' + command + prefix + b'".txt\r:w! captured\r:q!\r'
+    row = {'name': label}
+    for side, native in [('native', True), ('rust', False)]:
+        result = startup(native, default, default, script, inputs, None, (b'start.txt',), ((b'BODY', keys),))
+        assert result['exit'] == 0 and result['restored'], (label, side, result)
+        row[side] = result
+    row['differences'] = [side for side in ('native', 'rust')
+                          if row[side]['captured'] != list(b'MATCH\n' + initial)]
+    rows.append(row)
+    output.write_text(json.dumps(rows))
+    print(label, row['differences'], flush=True)
+
+assert len(rows)==83 and not any(row['differences'] for row in rows)

@@ -172,7 +172,7 @@ impl Editor {
         if self.input_buffer_events.is_some()
             && self
                 .input_context()
-                .is_none_or(|key| key.source != KeySource::Script)
+                .is_none_or(|key| !key.source.is_internal())
         {
             self.input_buffer_event(crate::InputBufferEvent::Macro {
                 keys: keys.clone(),
