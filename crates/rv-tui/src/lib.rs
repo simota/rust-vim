@@ -8,7 +8,8 @@ use crossterm::{
     cursor::{Hide, MoveTo, Show},
     execute, queue,
     style::{
-        Attribute, Color, Print, ResetColor, SetAttribute, SetBackgroundColor, SetForegroundColor,
+        Attribute, Color, Colored, Print, ResetColor, SetAttribute, SetBackgroundColor,
+        SetForegroundColor,
     },
     terminal::{
         self, Clear, ClearType, EnterAlternateScreen, LeaveAlternateScreen, ScrollDown, ScrollUp,
@@ -331,6 +332,8 @@ pub struct TerminalOutput<'a> {
     pub reset_attributes: Option<&'a [u8]>,
     pub bold_attributes: Option<&'a [u8]>,
     pub color_count: Option<i64>,
+    pub foreground_color: Option<&'a [u8]>,
+    pub background_color: Option<&'a [u8]>,
 }
 
 #[derive(Default, PartialEq, Eq)]
@@ -420,6 +423,49 @@ fn move_cursor(out: &mut impl Write, col: u16, row: u16, address: Option<&[u8]>)
     }
 }
 
+fn write_color(
+    out: &mut impl Write,
+    color: Color,
+    capability: Option<&[u8]>,
+    background: bool,
+) -> io::Result<()> {
+    if let Some(format) = capability {
+        if format.is_empty() || Colored::ansi_color_disabled_memoized() {
+            return Ok(());
+        }
+        let index = match color {
+            Color::Black => Some(0),
+            Color::DarkRed => Some(1),
+            Color::DarkGreen => Some(2),
+            Color::DarkYellow => Some(3),
+            Color::DarkBlue => Some(4),
+            Color::DarkMagenta => Some(5),
+            Color::DarkCyan => Some(6),
+            Color::Grey => Some(7),
+            Color::DarkGrey => Some(8),
+            Color::Red => Some(9),
+            Color::Green => Some(10),
+            Color::Yellow => Some(11),
+            Color::Blue => Some(12),
+            Color::Magenta => Some(13),
+            Color::Cyan => Some(14),
+            Color::White => Some(15),
+            Color::AnsiValue(index) => Some(index),
+            Color::Reset | Color::Rgb { .. } => None,
+        };
+        if let Some(bytes) =
+            index.and_then(|index| terminal_parameters::color_sequence(format, index))
+        {
+            return out.write_all(&bytes);
+        }
+    }
+    if background {
+        queue!(out, SetBackgroundColor(color))
+    } else {
+        queue!(out, SetForegroundColor(color))
+    }
+}
+
 pub fn draw(out: &mut impl Write, previous: Option<&Frame>, frame: &Frame) -> io::Result<()> {
     draw_with_terminal_output(out, previous, frame, TerminalOutput::default())
 }
@@ -439,6 +485,8 @@ pub fn draw_with_terminal_output(
         reset_attributes,
         bold_attributes,
         color_count,
+        foreground_color,
+        background_color,
     } = output;
     let (cols, rows) = frame.dimensions();
     let mut adjusted = previous
@@ -552,10 +600,10 @@ pub fn draw_with_terminal_output(
                     reset_style(out, reset_attributes)?;
                 }
                 if let Some(foreground) = attrs.foreground {
-                    queue!(out, SetForegroundColor(foreground))?;
+                    write_color(out, foreground, foreground_color, false)?;
                 }
                 if let Some(background) = attrs.background {
-                    queue!(out, SetBackgroundColor(background))?;
+                    write_color(out, background, background_color, true)?;
                 }
                 if attrs.bold {
                     if let Some(bold) = bold_attributes {

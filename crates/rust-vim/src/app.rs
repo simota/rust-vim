@@ -966,7 +966,17 @@ pub(crate) fn terminal_output(editor: &Editor) -> rv_tui::TerminalOutput<'_> {
         reset_attributes: editor.output_terminal_override(*b"me"),
         bold_attributes: editor.output_terminal_override(*b"md"),
         color_count: editor.configured_color_count(),
+        foreground_color: color_capability(editor, *b"AF", *b"Sf"),
+        background_color: color_capability(editor, *b"AB", *b"Sb"),
     }
+}
+
+fn color_capability(editor: &Editor, preferred: [u8; 2], fallback: [u8; 2]) -> Option<&[u8]> {
+    let configured = editor.output_terminal_override(preferred);
+    if configured == Some(&[]) {
+        return editor.output_terminal_code(fallback).or(configured);
+    }
+    configured
 }
 
 pub(crate) fn decoded_key(decoded: DecodedInput) -> Option<Key> {

@@ -1,4 +1,4 @@
-//! Numeric terminfo expansion for terminal capabilities that take coordinates.
+//! Numeric terminfo expansion for parameterized terminal capabilities.
 
 use std::io::Write;
 
@@ -9,11 +9,21 @@ struct Conditional {
 }
 
 pub(super) fn cursor_address(format: &[u8], col: u16, row: u16) -> Option<Vec<u8>> {
+    let (col, row) = (i32::from(col), i32::from(row));
+    expand(format, &[row, col], [col, row].into_iter())
+}
+
+pub(super) fn color_sequence(format: &[u8], index: u8) -> Option<Vec<u8>> {
+    let index = i32::from(index);
+    expand(format, &[index], [index].into_iter())
+}
+
+fn expand(
+    format: &[u8],
+    parameters: &[i32],
+    mut implicit: impl Iterator<Item = i32>,
+) -> Option<Vec<u8>> {
     let explicit = has_parameter_reference(format);
-    let mut parameters = [0_i32; 9];
-    parameters[0] = i32::from(row);
-    parameters[1] = i32::from(col);
-    let mut implicit = [parameters[1], parameters[0]].into_iter();
     let mut stack = Vec::new();
     let mut variables = [0_i32; 52];
     let mut conditions = Vec::<Conditional>::new();
@@ -45,8 +55,11 @@ pub(super) fn cursor_address(format: &[u8], col: u16, row: u16) -> Option<Vec<u8
             }
             b';' => active = conditions.pop()?.parent_active,
             b'p' => {
-                let parameter = bytes.next()?.checked_sub(b'1')?;
-                let value = *parameters.get(usize::from(parameter))?;
+                let parameter = usize::from(bytes.next()?.checked_sub(b'1')?);
+                if parameter >= 9 {
+                    return None;
+                }
+                let value = parameters.get(parameter).copied().unwrap_or_default();
                 if active {
                     stack.push(value + if parameter < 2 { increment } else { 0 });
                 }

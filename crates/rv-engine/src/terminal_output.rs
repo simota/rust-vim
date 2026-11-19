@@ -34,16 +34,27 @@ impl Editor {
                 }
             }
         }
+        let starts_terminal_palette =
+            is_palette_channel(name) && self.configured_color_count().is_none();
         if name == *b"me" {
             self.refresh_terminal_attributes();
-        } else if name == *b"Co" && self.output_terminal_codes.get(&name) != Some(&bytes) {
+        } else if starts_terminal_palette
+            || (name == *b"Co" && self.output_terminal_codes.get(&name) != Some(&bytes))
+        {
             self.screen_redraw_generation = self.screen_redraw_generation.wrapping_add(1);
         }
         self.output_terminal_codes.insert(name, bytes);
     }
 
     pub fn configured_color_count(&self) -> Option<i64> {
-        self.output_terminal_override(*b"Co").map(decimal_prefix)
+        self.output_terminal_override(*b"Co")
+            .or_else(|| {
+                (self.output_terminal_override(*b"AF").is_some()
+                    || self.output_terminal_override(*b"AB").is_some())
+                .then(|| self.output_terminal_code(*b"Co"))
+                .flatten()
+            })
+            .map(decimal_prefix)
     }
 
     pub fn output_terminal_override(&self, name: [u8; 2]) -> Option<&[u8]> {
@@ -54,7 +65,10 @@ impl Editor {
         let removed = self.output_terminal_codes.remove(&name);
         if name == *b"me" {
             self.refresh_terminal_attributes();
-        } else if name == *b"Co" && removed.is_some() {
+        } else if removed.is_some()
+            && (name == *b"Co"
+                || (is_palette_channel(name) && self.configured_color_count().is_none()))
+        {
             self.screen_redraw_generation = self.screen_redraw_generation.wrapping_add(1);
         }
     }
@@ -63,6 +77,10 @@ impl Editor {
         self.screen_redraw_generation = self.screen_redraw_generation.wrapping_add(1);
         self.clear_completed_command_line_echo();
     }
+}
+
+fn is_palette_channel(name: [u8; 2]) -> bool {
+    matches!(name, [b'A', b'F' | b'B'])
 }
 
 fn decimal_prefix(bytes: &[u8]) -> i64 {
