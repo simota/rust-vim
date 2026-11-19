@@ -568,6 +568,9 @@ fn render_status(editor: &Editor, frame: &mut Frame) {
     });
     if let Some(echo) = editor.command_line_echo().or(command_echo.as_ref()) {
         render_command_line_echo(echo, frame, editor.command_line_display_rows());
+        if echo.cursor_after_body_redraw() {
+            position_after_body_redraw(frame, editor.presentation_number_gutter_width());
+        }
         return;
     }
     if let Some(echo) = editor.substitution_prompt_echo() {
@@ -674,6 +677,36 @@ fn render_status(editor: &Editor, frame: &mut Frame) {
     if editor.filter_preparation_is_pending() && cols > 0 && rows > 0 {
         frame.set_cursor(Some((0, rows - 1)));
     }
+}
+
+fn position_after_body_redraw(frame: &mut Frame, number_gutter: u16) {
+    let (cols, rows) = frame.dimensions();
+    for row in (0..rows.saturating_sub(1)).rev() {
+        if frame.display_style(0, row) == Some(Style::EndOfBuffer) {
+            frame.set_pending_wrap_cursor(row);
+            return;
+        }
+        let last = (0..cols).rev().find_map(|col| {
+            let cell = frame.cell(col, row).unwrap();
+            (cell.width > 0
+                && (cell.width != 1
+                    || cell.text != " "
+                    || cell.style != Style::Normal
+                    || cell.native_codepoint.is_some()))
+            .then_some(col + cell.width)
+        });
+        if let Some(end) = last {
+            // Screen clearing paints only occupied cells and the number gutter.
+            let end = end.max(number_gutter);
+            if end == cols {
+                frame.set_pending_wrap_cursor(row);
+            } else {
+                frame.set_cursor(Some((end, row)));
+            }
+            return;
+        }
+    }
+    frame.set_cursor(Some((0, 0)));
 }
 
 fn render_command_line_echo(echo: &CommandLineEcho, frame: &mut Frame, reserved: usize) {

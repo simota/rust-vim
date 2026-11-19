@@ -183,6 +183,7 @@ impl NativeScreen {
 pub struct CommandLineEcho {
     pub cells: Vec<CommandLineEchoCell>,
     pub cursor: Option<usize>,
+    cursor_after_body_redraw: bool,
     position: usize,
     native: Option<NativeScreen>,
     special_output: bool,
@@ -446,6 +447,9 @@ impl CommandLineEcho {
                 .as_mut()
                 .map_or(column, |native| native.move_cursor(column, columns)),
         );
+    }
+    pub fn cursor_after_body_redraw(&self) -> bool {
+        self.cursor_after_body_redraw && self.cursor.is_none()
     }
     pub fn rows(&self, columns: u16) -> usize {
         let last = self
@@ -746,6 +750,7 @@ impl Editor {
                 self.ambiwidth(),
             );
             echo.cursor = None;
+            echo.cursor_after_body_redraw = false;
             Some(echo)
         } else {
             None
@@ -843,6 +848,7 @@ impl Editor {
             if let Some(echo) = self.command_line_echo.as_mut() {
                 echo.cells.clear();
                 echo.cursor = None;
+                echo.cursor_after_body_redraw = self.command_line.is_some();
             }
         } else {
             self.command_line_echo = None;

@@ -149,10 +149,14 @@ fn resize_clears_silent_echo_cells_but_keeps_the_saved_append_position() {
     assert_eq!(footer(&screen(&mut editor)), ":SILENTY");
     assert_eq!(editor.command_line(), Some("SILEN"));
     editor.handle(Event::Resize { cols: 80, rows: 24 });
-    assert_eq!(footer(&screen(&mut editor)), "");
+    let frame = screen(&mut editor);
+    assert_eq!(footer(&frame), "");
+    assert_eq!(frame.cursor(), Some((79, 22)));
+    assert!(frame.cursor_pending_wrap());
     input(&mut editor, Key::Char('Z'));
     let frame = screen(&mut editor);
     assert_eq!(footer(&frame), "        Z");
     assert_eq!(frame.cursor(), Some((9, 23)));
+    assert!(!frame.cursor_pending_wrap());
     assert_eq!(editor.command_line(), Some("SILENZ"));
 }

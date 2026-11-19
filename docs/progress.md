@@ -316,6 +316,8 @@ warnはa0c4366にコミットした。自動保存失敗時の隔離候補は、
 
 設計書に残るsilentマッピング直後のSIGWINCHを再検証した。既存9入力で初期表示を残す場合と消す場合の18対すべてに同じカーソル位置差があった。端末幅と高さを変えた全画面比較を含む追加10対では、silent直後の6対がカーソル位置だけ不一致で、通常入力直後の4対は全一致した。本文が画面を埋める追加観測では短い行、空行、行番号、全角文字に応じて固定Vimの停止位置が変わった。隔離候補は本文の最後の描画位置を使い、右端では既存の折り返し待ち表示を使う。コマンド行の追加位置は保持した。初版のView 4件と実端末36対が成功し、本文の違いを反映した候補は恒久実端末46対と寸法違い10対を検証中。証跡はsilent-mapping-resizeのred.json、size-observations.json、body-observations.json、extra-body-observations.json、candidate、body-candidate。
 
+`<unique>` の修正はd077fd7にコミットした。silentリサイズの最新候補はView 4件、恒久実端末46対、端末寸法違い10対、本文パターン10対が成功した。後者では全画面、カーソル、終了、端末復元、元ファイルが一致した。gates-silent-mapping-resizeではfmt・全feature Clippy・Rust 2636件（失敗・無視0）・Enter待ち13対・More 26対が成功した。初回監査はcargo testによる実行ファイルの再生成を検出しexit 1だった。先行66対と後続39対が使用した実行ファイルを両方保存し、その他の固定入力1345件とGit設定・hook14件が一致することを再確認した。証跡はgates-silent-mapping-resize/verified-after-regeneration.json。先行d7d7edeのクリーンクローン全CIも継続中で、Ex実端末118対、置換確認145対、文字幅の全画面比較12対等を通過した。
+
 別の未完了項目magicを固定Vimで15条件観測した。新しい検索・番地・globalは現在のmagicを使い、nや空検索、空の検索番地は保存時の設定を使う。検索レジスタに直接代入したパターンはmagicで解釈し、\m/\Mは初期値を上書きする。隔離の正規表現パーサに初期モード、Engineに型付きmagicと保存済みモードを接続した。先行設定エラーを再現し、正規表現143件、Normal検索18件、番地17件とglobalの関連試験が成功した。未接続は検索区切りの走査、増分検索と強調の要求、global・置換で以前のパターンを再利用する場合、置換とmapping補完。隔離先はmagic-option/checkout、固定Vimの証跡はmagic-option/native.json。
 
 旧c7cf9f3の全CIは監督4166077がexit 1で終了した。入力監査差異0。`pty-filter-pending-interrupt.py`のNative側で、子processの完了前に観測してchild_startedがfalseだった。同じ既存試験の再実行でも、異なるCtrl-C形式で同じ未完了画面を採取した。両方とも後続raw出力にフィルタ完了の3行報告があり、終了/保存/端末復元は成功。元ログと失敗画面を /tmp/rust-vim-ci-c7cf9f3-audit に保持。子の完了目印と端末モードを待ち、報告行が出る条件ではその画面を待って採取するよう修正。元のCtrl-C形式、readonly/通常、行数を維持し、固定c7cf9f3とde39386の両実行物で各18実PTY対が全一致した。証跡はfilter-pending-recheckのsettled-cases.jsonとcurrent/settled-cases.json。観測修正を5f405f8へコミットした。全CIの最新commitでの成功は未達。

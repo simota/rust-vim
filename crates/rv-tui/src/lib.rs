@@ -649,14 +649,20 @@ pub fn draw_with_terminal_output(
     }
     finish_style(out, &active, reset_attributes)?;
     if let Some((col, row)) = frame.cursor() {
-        move_cursor(out, col, row, cursor_address)?;
         if frame.cursor_pending_wrap() {
-            out.write_all(
-                &frame
-                    .cell(col, row)
-                    .expect("pending-wrap cursor cell")
-                    .terminal_bytes(),
-            )?;
+            if output_cursor != Some((cols, row)) {
+                let glyph = (0..=col)
+                    .rev()
+                    .find_map(|start| {
+                        let cell = frame.cell(start, row).expect("pending-wrap cursor row");
+                        (cell.width > 0).then_some((start, cell))
+                    })
+                    .expect("pending-wrap cursor glyph");
+                move_cursor(out, glyph.0, row, cursor_address)?;
+                out.write_all(&glyph.1.terminal_bytes())?;
+            }
+        } else {
+            move_cursor(out, col, row, cursor_address)?;
         }
         if let Some(show) = show_cursor {
             out.write_all(show)?;
