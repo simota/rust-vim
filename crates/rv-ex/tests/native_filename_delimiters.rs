@@ -21,6 +21,62 @@ fn named_editor() -> Editor {
     editor
 }
 
+#[test]
+fn unnamed_buffers_expand_through_absolute_parent_before_appending_a_file() {
+    use std::path::Path;
+    for marker in ["%", "#1"] {
+        let mut editor = Editor::default().with_ex_handler(Rc::new(rv_ex::Executor));
+        let effects = editor.execute_ex(&format!("write {marker}:p:h/out"));
+        let [Effect::ResolveFilename { request, path }] = effects.as_slice() else {
+            panic!("{marker}: {effects:?} {:?}", editor.message());
+        };
+        assert!(path.as_os_str().is_empty());
+        assert!(editor.ex_filename('%').is_none());
+        let effects = editor.handle(Event::FilenameResolved {
+            request: *request,
+            result: Ok(rv_engine::ResolvedFilename {
+                value: "/work/".into(),
+                absolute: "/work/".into(),
+            }),
+        });
+        assert!(
+            matches!(effects.as_slice(), [Effect::SaveFile {path, ..}] if path == Path::new("/work/out"))
+        );
+        assert_eq!(editor.ex_filename('%'), Some(Path::new("/work/out")));
+    }
+}
+
+#[test]
+fn existing_unnamed_buffers_and_missing_alternates_have_distinct_errors() {
+    for (command, expected) in [
+        (
+            "write %:p/out",
+            "E499: Empty file name for '%' or '#', only works with \":p:h\"",
+        ),
+        (
+            "write #1",
+            "E499: Empty file name for '%' or '#', only works with \":p:h\"",
+        ),
+        (
+            "write #",
+            "E194: No alternate file name to substitute for '#'",
+        ),
+        (
+            "write #0",
+            "E194: No alternate file name to substitute for '#'",
+        ),
+        (
+            "write #99",
+            "E194: No alternate file name to substitute for '#'",
+        ),
+    ] {
+        let mut editor = Editor::default().with_ex_handler(Rc::new(rv_ex::Executor));
+        assert!(editor.execute_ex(command).is_empty(), "{command}");
+        assert_eq!(editor.message(), Some(expected), "{command}");
+        assert!(editor.message_keeps_text_cursor(), "{command}");
+    }
+}
+
 fn cases() -> Vec<(Vec<u8>, Vec<u8>)> {
     fn hex(text: &str) -> Vec<u8> {
         assert_eq!(text.len() % 2, 0);

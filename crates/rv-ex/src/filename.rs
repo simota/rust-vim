@@ -253,7 +253,7 @@ pub(crate) fn modify_with(
     use std::os::unix::ffi::{OsStrExt, OsStringExt};
     let suffix = source.to_bytes();
     if unnamed && !valid_unnamed(source) {
-        return Err("無名バッファのファイル名には:p:hが必要です".into());
+        return Err("E499: Empty file name for '%' or '#', only works with \":p:h\"".into());
     }
     let mut value = name.to_vec();
     let mut diagnostic = None;

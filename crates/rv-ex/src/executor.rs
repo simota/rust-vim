@@ -3,7 +3,7 @@ mod mapping;
 use rv_engine::ByteText;
 use std::path::PathBuf;
 
-use rv_engine::{Editor, Effect, ExHandler, FileCommand, RegisterName};
+use rv_engine::{Editor, Effect, ExHandler, FileCommand};
 
 use crate::{RangeSpec, parse_next_for_execution as parse_next};
 
@@ -875,7 +875,12 @@ impl Executor {
                     &crate::text_part(source, command.arguments),
                     &resolved,
                     !candidates.is_empty(),
-                )? {
+                )
+                .inspect_err(|error| {
+                    if error.starts_with("E194:") || error.starts_with("E499:") {
+                        crate::address::report_error(editor, error);
+                    }
+                })? {
                     Filename::Ready(path, diagnostic) => {
                         filename_diagnostic = diagnostic;
                         path
@@ -1136,8 +1141,8 @@ fn filename(
                 path.push_text(&source.slice(escaped_at..escaped_at + escaped.len_utf8()));
             }
             '%' | '#' => {
-                let value = if c == '#' && chars.peek().is_some_and(|(_, c)| c.is_ascii_digit()) {
-                    let mut number = 0u32;
+                let mut number = 0u32;
+                if c == '#' {
                     while let Some((_, digit)) =
                         chars.peek().filter(|(_, c)| c.is_ascii_digit()).copied()
                     {
@@ -1147,36 +1152,27 @@ fn filename(
                             .and_then(|n| n.checked_add(digit as u32 - '0' as u32))
                             .ok_or("バッファ番号が大きすぎます")?;
                     }
-                    if number == 0 {
-                        editor
-                            .register(RegisterName::new('#').unwrap())
-                            .ok_or("代替ファイル名がありません")?
-                            .text
-                            .clone()
-                    } else {
-                        ByteText::from_bytes(
-                            editor
-                                .buffer_name_by_number(number)
-                                .ok_or("指定した番号のファイル名がありません")?
-                                .as_os_str()
-                                .as_bytes(),
-                        )
-                    }
+                }
+                let (buffer, name) = if number == 0 {
+                    (editor.ex_filename_buffer(c), editor.ex_filename(c))
                 } else {
-                    editor
-                        .register(RegisterName::new(c).expect("filename register"))
-                        .ok_or("展開するファイル名がありません")?
-                        .text
-                        .clone()
+                    (
+                        editor.buffer_id_by_number(number),
+                        editor.buffer_name_by_number(number),
+                    )
                 };
+                if buffer.is_none() {
+                    return Err("E194: No alternate file name to substitute for '#'".into());
+                }
+                let value = name.map_or(&[][..], |path| path.as_os_str().as_bytes());
                 let suffix_at = chars.peek().map_or(argument.len(), |(at, _)| *at);
                 let suffix = &argument[suffix_at..];
                 let (value, used) = match crate::filename::modify(
                     editor,
-                    &value.to_bytes(),
+                    value,
                     &source.slice(suffix_at..source.len()),
                     &mut resolved,
-                    false,
+                    name.is_none(),
                 )? {
                     crate::filename::Modified::Ready(value, used, message) => {
                         diagnostic = message.or(diagnostic);
