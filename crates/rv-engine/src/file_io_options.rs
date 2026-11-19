@@ -261,7 +261,26 @@ impl Editor {
         lines: std::ops::Range<usize>,
         mode: ShellIoMode,
         diagnostic: Option<String>,
+        overrides: FileIoOptions,
+    ) -> Result<Vec<Effect>, String> {
+        self.execute_shell_io_configured_with_silence(
+            command,
+            lines,
+            mode,
+            diagnostic,
+            overrides,
+            crate::ExSilence::Inherit,
+        )
+    }
+
+    pub fn execute_shell_io_configured_with_silence(
+        &mut self,
+        command: &std::ffi::OsStr,
+        lines: std::ops::Range<usize>,
+        mode: ShellIoMode,
+        diagnostic: Option<String>,
         mut overrides: FileIoOptions,
+        silence: crate::ExSilence,
     ) -> Result<Vec<Effect>, String> {
         self.configure_file_encodings(
             &mut overrides,
@@ -271,7 +290,8 @@ impl Editor {
             &mut overrides,
             Some(self.windows[self.active_window].buffer),
         );
-        let mut effects = self.execute_shell_io_os(command, lines, mode, diagnostic)?;
+        let mut effects =
+            self.execute_shell_io_with_silence(command, lines, mode, diagnostic, silence)?;
         for effect in &mut effects {
             let effect = match effect {
                 Effect::PrepareFilter { filter, .. } => filter.as_mut(),

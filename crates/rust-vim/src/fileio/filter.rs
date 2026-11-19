@@ -4,7 +4,7 @@ use std::{
     ffi::{OsStr, OsString},
     io::Write,
     path::Path,
-    process::{Command, ExitStatus},
+    process::{Command, ExitStatus, Stdio},
 };
 
 #[derive(Debug)]
@@ -153,13 +153,7 @@ pub fn run_shell_io_command_controlled(
 ) -> Result<FilterOutput, IoError> {
     if !config.options.temporary {
         return super::pipe::run_pipe_command(
-            settings,
-            shellquote,
-            script,
-            input,
-            cwd,
-            config.mode != rv_engine::ShellIoMode::Write,
-            terminal,
+            settings, shellquote, script, input, cwd, config, terminal,
         );
     }
     prepare_shell_io_files(settings, shellquote, script, input, cwd, config)?.run()
@@ -171,19 +165,31 @@ pub struct PreparedShellIo {
     command: Command,
     output_path: std::path::PathBuf,
     mode: rv_engine::ShellIoMode,
+    silent_read: bool,
 }
 impl PreparedShellIo {
     pub fn run(mut self) -> Result<FilterOutput, IoError> {
         let status = self
             .command
             .status()
-            .map_err(|error| IoError(error.to_string()))?;
+            .map_err(|error| self.read_error(error))?;
         let output = if self.mode == rv_engine::ShellIoMode::Write {
             Vec::new()
         } else {
-            std::fs::read(&self.output_path).map_err(|error| IoError(error.to_string()))?
+            std::fs::read(&self.output_path).map_err(|error| self.read_error(error))?
         };
         Ok(FilterOutput { status, output })
+    }
+
+    fn read_error(&self, error: std::io::Error) -> IoError {
+        if self.silent_read {
+            IoError(format!(
+                "E485: Can't read file {}",
+                self.output_path.display()
+            ))
+        } else {
+            IoError(error.to_string())
+        }
     }
 }
 pub fn prepare_shell_io_files(
@@ -376,12 +382,18 @@ fn prepare_shell_io_files_with(
         cwd,
         config,
     )?;
+    let silent_read = config.mode == rv_engine::ShellIoMode::Read
+        && config.options.silence != rv_engine::ExSilence::Inherit;
+    if silent_read {
+        command.stdout(Stdio::null()).stderr(Stdio::null());
+    }
     crate::shell::reset_child_signals(&mut command);
     Ok(PreparedShellIo {
         _directory: directory,
         command,
         output_path,
         mode: config.mode,
+        silent_read,
     })
 }
 

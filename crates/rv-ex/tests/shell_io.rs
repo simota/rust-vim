@@ -87,6 +87,22 @@ fn read_shell_applies_partial_output_and_rejects_stale_completion() {
     assert_eq!(e.message(), Some("shell returned 7"));
 }
 #[test]
+fn silent_shell_read_keeps_nonzero_output_without_a_status_message() {
+    for modifier in ["silent", "silent!"] {
+        for temporary in [false, true] {
+            let mut e = editor();
+            e.set_option("shelltemp", rv_engine::OptionValue::Bool(temporary))
+                .unwrap();
+            let id = request(&mut e, &format!("{modifier} 2read !printf output"));
+            done(&mut e, id, Some("output"), 4);
+            assert_eq!(e.buffer().text(), "  aaa\nbbb\noutput\nccc\nddd");
+            assert_eq!(e.cursor(), (2, 0));
+            assert_eq!(e.message(), None);
+            assert!(!e.command_needs_response());
+        }
+    }
+}
+#[test]
 fn empty_shell_read_write_do_not_repeat_previous_command() {
     for command in ["r !", "w !"] {
         let mut e = editor();

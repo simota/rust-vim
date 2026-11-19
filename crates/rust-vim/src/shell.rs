@@ -758,17 +758,24 @@ pub fn run_shell_io_interactive_configured_with_input<K>(
     input: ShellIoInput<'_, K>,
 ) -> io::Result<FilterResponse<K>> {
     let cwd = std::env::current_dir()?;
-    run_shell_io_interactive_work(terminal, settings.program, config.mode, input, |terminal| {
-        run_shell_io_snapshot_controlled(
-            settings,
-            shellquote,
-            script,
-            filter,
-            &cwd,
-            config,
-            Some(terminal),
-        )
-    })
+    run_shell_io_interactive_work(
+        terminal,
+        settings.program,
+        config.mode,
+        config.options.silence,
+        input,
+        |terminal| {
+            run_shell_io_snapshot_controlled(
+                settings,
+                shellquote,
+                script,
+                filter,
+                &cwd,
+                config,
+                Some(terminal),
+            )
+        },
+    )
 }
 pub fn run_prepared_filter_interactive<K>(
     terminal: &Terminal,
@@ -776,12 +783,20 @@ pub fn run_prepared_filter_interactive<K>(
     input: ShellIoInput<'_, K>,
 ) -> io::Result<FilterResponse<K>> {
     let shell = prepared.shell.clone();
-    run_shell_io_interactive_work(terminal, &shell, prepared.mode, input, |_| prepared.run())
+    run_shell_io_interactive_work(
+        terminal,
+        &shell,
+        prepared.mode,
+        prepared.shell_io.silence,
+        input,
+        |_| prepared.run(),
+    )
 }
 fn run_shell_io_interactive_work<K>(
     terminal: &Terminal,
     shell: &std::path::Path,
     mode: rv_engine::ShellIoMode,
+    silence: rv_engine::ExSilence,
     input: ShellIoInput<'_, K>,
     run: impl FnOnce(crate::fileio::PipeInput<'_>) -> Result<rv_engine::FilterResult, IoError>,
 ) -> io::Result<FilterResponse<K>> {
@@ -798,6 +813,12 @@ fn run_shell_io_interactive_work<K>(
             read: &mut read,
             unread: input.unread,
         });
+        if silence != rv_engine::ExSilence::Inherit {
+            return Ok(FilterResponse {
+                result,
+                next_key: None,
+            });
+        }
         let editor_report = matches!(&result, Err(error) if error.0.lines().count() > 1);
         let message = match &result {
             Ok(result) => rv_engine::shell_status_message(result.status, shell),

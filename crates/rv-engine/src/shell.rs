@@ -13,6 +13,10 @@ struct PendingFilter {
     mode: ShellIoMode,
     cursor: rv_core::Pos,
     temporary: bool,
+    silence: crate::ExSilence,
+    interactive: bool,
+    previous_output: Vec<crate::MessageLine>,
+    command_line_scroll: usize,
     operation_columns: [usize; 2],
     read_edit: bool,
     binary_override: Option<bool>,
@@ -46,6 +50,7 @@ pub struct ShellIoOptions {
     pub file_options: crate::FileIoOptions,
     pub temporary: bool,
     pub redirect: std::ffi::OsString,
+    pub silence: crate::ExSilence,
 }
 impl Default for ShellIoOptions {
     fn default() -> Self {
@@ -54,6 +59,7 @@ impl Default for ShellIoOptions {
             temporary: true,
             file_options: crate::FileIoOptions::default(),
             redirect: ">%s 2>&1".into(),
+            silence: crate::ExSilence::Inherit,
         }
     }
 }
@@ -265,6 +271,23 @@ impl Editor {
         mode: ShellIoMode,
         diagnostic: Option<String>,
     ) -> Result<Vec<Effect>, String> {
+        self.execute_shell_io_with_silence(
+            command,
+            lines,
+            mode,
+            diagnostic,
+            crate::ExSilence::Inherit,
+        )
+    }
+
+    pub(super) fn execute_shell_io_with_silence(
+        &mut self,
+        command: &std::ffi::OsStr,
+        lines: std::ops::Range<usize>,
+        mode: ShellIoMode,
+        diagnostic: Option<String>,
+        silence: crate::ExSilence,
+    ) -> Result<Vec<Effect>, String> {
         if mode != ShellIoMode::Write
             && let Err(error) = self.ensure_modifiable()
         {
@@ -317,6 +340,11 @@ impl Editor {
             self.option("shelltemp"),
             Some(crate::OptionValue::Bool(true))
         );
+        let silence = if mode == ShellIoMode::Read {
+            silence.with_parent(self.normal_ex_silence())
+        } else {
+            crate::ExSilence::Inherit
+        };
         let operation_columns = ['[', ']'].map(|name| {
             self.buffer()
                 .mark(name)
@@ -332,6 +360,10 @@ impl Editor {
             mode,
             cursor: self.windows[self.active_window].cursor,
             temporary,
+            silence,
+            interactive: self.current_input.is_some() && !self.script_ex_active,
+            previous_output: Vec::new(),
+            command_line_scroll: 0,
             operation_columns,
             read_edit: false,
             binary_override: None,
@@ -342,7 +374,7 @@ impl Editor {
         });
         let prepare_temporary = temporary;
         let readonly_request = (mode != ShellIoMode::Write && !prepare_temporary)
-            .then(|| self.readonly_warning_request())
+            .then(|| self.readonly_warning_with_silence(silence))
             .flatten();
         if mode == ShellIoMode::Read {
             let cursor = rv_core::Pos {
@@ -414,6 +446,7 @@ impl Editor {
                     == Some(&lines.end),
                 file_options,
                 temporary,
+                silence,
                 redirect: match self.option("shellredir").expect("shellredir") {
                     crate::OptionValue::Str(value) => value.clone(),
                     _ => unreachable!("string option"),
@@ -465,6 +498,28 @@ impl Editor {
             true,
         );
         vec![Effect::WarnReadonly { request }]
+    }
+
+    pub fn retain_shell_read_messages(&mut self, messages: Vec<crate::MessageLine>) {
+        if let Some(filter) = self
+            .pending_shell
+            .as_mut()
+            .and_then(|shell| shell.filter.as_mut())
+            && filter.silence != crate::ExSilence::Inherit
+        {
+            filter.previous_output = messages;
+        }
+    }
+
+    pub(super) fn mark_wrapped_shell_read(&mut self, scroll: usize) {
+        if let Some(filter) = self
+            .pending_shell
+            .as_mut()
+            .and_then(|shell| shell.filter.as_mut())
+            && filter.silence != crate::ExSilence::Inherit
+        {
+            filter.command_line_scroll = scroll;
+        }
     }
     pub(super) fn cancel_filter_preparation(&mut self) {
         if self
@@ -556,6 +611,15 @@ impl Editor {
             }
         }
         if let Err(mut error) = result {
+            let quiet_errors = matches!(
+                preparation.effect.as_ref(),
+                Effect::RunFilter { shell_io, .. }
+                    if shell_io.silence == crate::ExSilence::MessagesAndErrors
+            );
+            if interrupted && quiet_errors {
+                self.fail_global();
+                self.flush_generated_input();
+            }
             if interrupted && self.global.is_some() {
                 error.error.0 = format!("{}\nInterrupted", error.error.0.trim_end_matches('\n'));
             }
@@ -564,7 +628,11 @@ impl Editor {
                     self.no_eol_lines
                         .remove(&self.windows[self.active_window].buffer);
                 }
-            } else {
+            } else if !matches!(
+                preparation.effect.as_ref(),
+                Effect::RunFilter { shell_io, .. }
+                    if shell_io.silence != crate::ExSilence::Inherit
+            ) {
                 self.filter_text_cursor_message = Some(error.error.0.clone());
                 self.record_global_history_message(error.error.0.clone());
             }
@@ -588,8 +656,11 @@ impl Editor {
             .pending_shell
             .as_ref()
             .and_then(|shell| shell.filter.as_ref())
-            .is_some_and(|filter| filter.mode != ShellIoMode::Write);
-        if let Some(warning) = writable.then(|| self.readonly_warning_request()).flatten() {
+            .filter(|filter| filter.mode != ShellIoMode::Write)
+            .map(|filter| filter.silence);
+        if let Some(warning) =
+            writable.and_then(|silence| self.readonly_warning_with_silence(silence))
+        {
             let effects = self.warn_before_filter(warning, *preparation.effect);
             self.pending_readonly
                 .as_mut()
@@ -597,7 +668,7 @@ impl Editor {
                 .previous_command = preparation.previous_command;
             effects
         } else {
-            if writable {
+            if writable.is_some() {
                 self.reserve_readonly_filter_undo();
             }
             vec![*preparation.effect]
@@ -643,11 +714,11 @@ impl Editor {
         }
         let pending = self.pending_shell.take().expect("matching filter");
         let mut filter = pending.filter.expect("filter request");
+        let stale = self.active_window != filter.window
+            || self.windows[self.active_window].buffer != filter.buffer
+            || self.buffer().version() != filter.version;
         let result = result.and_then(|result| {
-            if self.active_window != filter.window
-                || self.windows[self.active_window].buffer != filter.buffer
-                || self.buffer().version() != filter.version
-            {
+            if stale {
                 return Err(rv_core::IoError(
                     "filterの実行中にバッファが変更されました".into(),
                 ));
@@ -658,6 +729,37 @@ impl Editor {
             Err(error) => {
                 if filter.mode != ShellIoMode::Replace {
                     self.set_cursor(filter.cursor);
+                }
+                if filter.silence == crate::ExSilence::MessagesAndErrors {
+                    if stale {
+                        self.fail_global();
+                        self.flush_generated_input();
+                    }
+                    self.clear_message();
+                    self.clear_completed_command_line_echo();
+                    return self.drain_input();
+                }
+                if filter.silence == crate::ExSilence::Messages {
+                    self.report_text_cursor_message(error.0.clone());
+                    if filter.interactive {
+                        if filter.previous_output.is_empty() {
+                            self.show_silent_normal_error();
+                        }
+                        if self.history_output.is_none() || !filter.previous_output.is_empty() {
+                            let display =
+                                self.presentation_message().unwrap_or(&error.0).to_owned();
+                            filter
+                                .previous_output
+                                .push(crate::MessageLine::new(error.0.into_bytes(), display));
+                            self.show_message_output_lines(filter.previous_output);
+                            if let Some(output) = self.history_output.as_mut() {
+                                output.command_line_scroll = filter.command_line_scroll;
+                            }
+                        }
+                    }
+                    self.fail_global();
+                    self.flush_generated_input();
+                    return self.drain_input();
                 }
                 let messages: Vec<String> = error.0.lines().map(str::to_owned).collect();
                 let background = self.capture_readonly_background();
@@ -704,6 +806,11 @@ impl Editor {
                 }
                 if filter.mode != ShellIoMode::Replace {
                     self.finish_shell_io(&filter, result.output);
+                    if filter.silence != crate::ExSilence::Inherit {
+                        self.clear_message();
+                        self.clear_completed_command_line_echo();
+                        return self.drain_input();
+                    }
                     self.message = pending
                         .diagnostic
                         .or_else(|| shell_status_message(result.status, &pending.shell));

@@ -45,11 +45,15 @@ pub(super) fn run_pipe_command(
     script: &OsStr,
     input: Option<&[u8]>,
     cwd: &Path,
-    capture: bool,
+    config: super::ShellIoConfig<'_>,
     mut terminal: Option<PipeInput<'_>>,
 ) -> Result<FilterOutput, IoError> {
     let mut command = prepare_shell_command(settings, shellquote, script, cwd)?;
     command.stdin(Stdio::piped()).stdout(Stdio::piped());
+    let capture = config.mode != rv_engine::ShellIoMode::Write;
+    if config.options.silence != rv_engine::ExSilence::Inherit {
+        command.stderr(Stdio::null());
+    }
     crate::shell::reset_child_signals(&mut command);
     let mut child = match command.spawn() {
         Ok(child) => child,

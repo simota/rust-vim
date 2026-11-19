@@ -653,22 +653,22 @@ impl Executor {
             if matches!(name, "read" | "write")
                 && (command.arguments.starts_with('!') || (name == "read" && command.force))
             {
-                if command.silence != ExSilence::Inherit {
-                    return Err("このExコマンドのsilent修飾は未対応です".into());
-                }
                 let script =
                     if command.arguments.starts_with('!') && !(name == "read" && command.force) {
                         &command.arguments[1..]
                     } else {
                         command.arguments
                     };
-                return match crate::shell::expand(
-                    editor,
-                    &crate::text_part(source, script),
-                    &resolved,
-                )
-                .inspect_err(|error| crate::filename::report_expansion_error(editor, error))?
-                {
+                let expansion =
+                    crate::shell::expand(editor, &crate::text_part(source, script), &resolved);
+                let expansion = match expansion {
+                    Err(_) if suppress_read_errors => return Ok(Vec::new()),
+                    result => result.inspect_err(|error| {
+                        crate::filename::report_expansion_error(editor, error)
+                    })?,
+                };
+                let ready = matches!(&expansion, crate::shell::Expansion::Ready(..));
+                let effects = match expansion {
                     crate::shell::Expansion::Ready(value, diagnostic) => {
                         let mode = if name == "read" {
                             rv_engine::ShellIoMode::Read
@@ -681,12 +681,13 @@ impl Executor {
                         } else {
                             range.first.max(1) - 1..range.last.max(1)
                         };
-                        editor.execute_shell_io_os_configured(
+                        editor.execute_shell_io_configured_with_silence(
                             &value,
                             lines,
                             mode,
                             diagnostic,
                             file_options,
+                            silence,
                         )
                     }
                     crate::shell::Expansion::Modify(path, modifiers) => {
@@ -696,6 +697,23 @@ impl Executor {
                         editor.expand_ex_filename_environment(path, pending_input, resolved)
                     }
                 };
+                match effects {
+                    Ok(effects) => {
+                        if name == "read" && silence != ExSilence::Inherit {
+                            if ready {
+                                editor.retain_shell_read_messages(messages);
+                            } else {
+                                editor.retain_filename_messages(messages);
+                            }
+                        }
+                        return Ok(effects);
+                    }
+                    Err(_) if suppress_read_errors => return Ok(Vec::new()),
+                    Err(error) if name == "read" && silence == ExSilence::Messages => {
+                        return Err(report_command_error(editor, &mut messages, error));
+                    }
+                    Err(error) => return Err(error),
+                }
             }
             if name == "!" {
                 return match crate::shell::expand(

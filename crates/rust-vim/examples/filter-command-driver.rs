@@ -40,6 +40,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         } else {
             ">%s 2>&1".into()
         },
+        silence: rv_engine::ExSilence::Inherit,
     };
     let mode = match input["mode"].as_str() {
         Some("read") => rv_engine::ShellIoMode::Read,
