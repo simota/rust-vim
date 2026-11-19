@@ -362,6 +362,7 @@ pub enum Effect {
     RunShell {
         request: RequestId,
         warn_modified: bool,
+        save_error: Option<String>,
         command: std::ffi::OsString,
         shell: std::path::PathBuf,
         command_flag: std::ffi::OsString,

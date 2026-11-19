@@ -266,6 +266,14 @@ E37はe8bcb9dにコミットした。warnの最終検証も4コマンドすべ�
 
 自動保存失敗時の診断は固定Vimの実端末で3対を追加採取した。別ファイルへのeditはE212とE37を別の行で表示してEnter確認を待つ。通常のシェルはE212をコマンド表示前に出し、設定がwarnの場合だけその後で警告する。warnの最終候補は後者の警告条件に一致するが、E212は表示されず、editの別行と確認も欠ける。製品未変更の先行証跡はautowrite-error-report/red.json。隔離候補でeditの出力とシェルへの保存診断の受け渡しを修正し、監督1982011が関連Rust、実行ファイルのビルド、実端末3対を検証する。
 
+warnはa0c4366にコミットした。自動保存失敗時の隔離候補は、関連Rust6件、実行ファイルのビルド、edit・warn付きシェル・nowarn付きシェルの実端末3対がすべて成功した。入力の差異0。実端末3対の比較を既存のpty-autowrite.pyへ追加し、監督1983833でfmt、全feature Clippy、全Rust、既存18対を含む実端末21対の統合検証を開始した。証跡はautowrite-error-report/replacement.jsonとgates-autowrite-errors。自動保存失敗時の変更と読込・フィルタの比較修正は隔離先にある。
+
+統合の最初の実行ではfmt、全feature Clippy、Rust 2625件（失敗・無視0）が成功した。実端末比較の最初の新規edit条件は、カーソル移動で既存空白を再利用したEnter案内を生の出力から待って失敗した。記録にはE212、E37、Enter案内の異なる画面行とカーソル列を確認できる。案内の待機を画面復元へ変更し、診断全文と行の順序も引き続き照合する。修正前の比較をgates-autowrite-errors/pty-autowrite-failed-observation.pyに保存した。製品入力が同一であることを照合し、gates-autowrite-errors-recheckの監督2010979で21対を再比較する。別の固定Vim比較では、`:quit`と`:enew`の書き込み失敗でもE212、E37、Enter案内と元バッファの内容が一致した。証跡はautowrite-refusal-boundaries/observations.json。
+
+画面復元を使う再比較は21対すべてが一致し、既存18対の保存結果と端末復元が前回の結果と一致した。実行入力1343件とGit設定・hook14件を照合し、fmt・全feature Clippy・Rust 2625件を通過した同じ製品ソースを取り込んだ。証跡はgates-autowrite-errors-recheck/verified-final.json。読込・フィルタの24対は、この候補の実行物で監督2011162が再比較する。
+
+空の`:!`と`:!!`について、固定Vimのシェル引数を5系列観測した。空の`:!`は空の引数でシェルを実行し、以後の`:!!`もその空コマンドを使う。履歴のない`:!!`と未引用の`!`を含む引数はE34で子を起動しない。`aw`の保存が履歴エラーより先に起きる動作も確認した。先行の実端末試験で、空の`:!`を拒否する旧実装の失敗を保存した。隔離候補はRust11件と新しい実端末3対を通過した。E34の画面比較は、旧採取がカーソル移動を除去して診断文字を失ったため、二つの実コマンドそれぞれで入力行と診断画面を待つ。証跡はautowrite-refusal-boundaries/native-bang-argv.json、empty-shell-history/red.jsonとrecheck.json。監督2011843がreadonly再検査の終了後に統合検証を実行する。
+
 別の未完了項目magicを固定Vimで15条件観測した。新しい検索・番地・globalは現在のmagicを使い、nや空検索、空の検索番地は保存時の設定を使う。検索レジスタに直接代入したパターンはmagicで解釈し、\m/\Mは初期値を上書きする。隔離の正規表現パーサに初期モード、Engineに型付きmagicと保存済みモードを接続した。先行設定エラーを再現し、正規表現143件、Normal検索18件、番地17件とglobalの関連試験が成功した。未接続は検索区切りの走査、増分検索と強調の要求、global・置換で以前のパターンを再利用する場合、置換とmapping補完。隔離先はmagic-option/checkout、固定Vimの証跡はmagic-option/native.json。
 
 旧c7cf9f3の全CIは監督4166077がexit 1で終了した。入力監査差異0。`pty-filter-pending-interrupt.py`のNative側で、子processの完了前に観測してchild_startedがfalseだった。同じ既存試験の再実行でも、異なるCtrl-C形式で同じ未完了画面を採取した。両方とも後続raw出力にフィルタ完了の3行報告があり、終了/保存/端末復元は成功。元ログと失敗画面を /tmp/rust-vim-ci-c7cf9f3-audit に保持。子の完了目印と端末モードを待ち、報告行が出る条件ではその画面を待って採取するよう修正。元のCtrl-C形式、readonly/通常、行数を維持し、固定c7cf9f3とde39386の両実行物で各18実PTY対が全一致した。証跡はfilter-pending-recheckのsettled-cases.jsonとcurrent/settled-cases.json。観測修正を5f405f8へコミットした。全CIの最新commitでの成功は未達。

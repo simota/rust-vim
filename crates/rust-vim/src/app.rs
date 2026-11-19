@@ -711,6 +711,7 @@ pub fn run(
         } else if let Effect::RunShell {
             request,
             warn_modified,
+            save_error,
             command,
             shell,
             command_flag,
@@ -730,6 +731,7 @@ pub fn run(
                 &shellquote,
                 std::ffi::OsStr::new(&command),
                 warn_modified,
+                save_error.as_deref(),
                 || {
                     let mut input = input.borrow_mut();
                     input.refresh(editor);

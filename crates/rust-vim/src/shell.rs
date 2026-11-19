@@ -74,7 +74,15 @@ pub fn run_interactive_with_ack<K>(
     script: &OsStr,
     acknowledge: impl FnMut() -> io::Result<Option<K>>,
 ) -> io::Result<ShellResponse<K>> {
-    run_interactive_with_warning(terminal, settings, shellquote, script, false, acknowledge)
+    run_interactive_with_warning(
+        terminal,
+        settings,
+        shellquote,
+        script,
+        false,
+        None,
+        acknowledge,
+    )
 }
 
 pub(crate) fn run_interactive_with_warning<K>(
@@ -83,6 +91,7 @@ pub(crate) fn run_interactive_with_warning<K>(
     shellquote: &OsStr,
     script: &OsStr,
     warn_modified: bool,
+    save_error: Option<&str>,
     mut acknowledge: impl FnMut() -> io::Result<Option<K>>,
 ) -> io::Result<ShellResponse<K>> {
     let shell_program = settings.program;
@@ -91,7 +100,12 @@ pub(crate) fn run_interactive_with_warning<K>(
         use std::os::unix::ffi::OsStrExt;
         let mut out = io::stdout();
         let (_, rows) = rv_tui::size()?;
-        write!(out, "\x1b[{};1H:!", rows.max(1))?;
+        write!(out, "\x1b[{};1H", rows.max(1))?;
+        if let Some(error) = save_error {
+            let line = rv_engine::format_native_message(error.as_bytes(), false);
+            write!(out, "{}\x1b[K\r\n", line.display())?;
+        }
+        out.write_all(b":!")?;
         out.write_all(script.as_bytes())?;
         out.write_all(b"\x1b[K\r")?;
         out.flush()?;

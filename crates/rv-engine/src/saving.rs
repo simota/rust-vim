@@ -329,21 +329,15 @@ impl Editor {
         current: bool,
     ) -> Vec<Effect> {
         let shell = matches!(after, AfterAutoWrite::Shell(..));
+        let save_error = (!succeeded).then(|| self.message.clone()).flatten();
         if !current || (!shell && (!succeeded || self.is_modified())) {
-            let message = if succeeded || !current {
-                NO_WRITE_SINCE_LAST_CHANGE.into()
+            if let Some(detail) = save_error.filter(|_| current) {
+                let refusal = NO_WRITE_SINCE_LAST_CHANGE;
+                self.show_message_output(vec![detail.clone(), refusal.into()]);
+                self.message = Some(format!("{detail}\n{refusal}"));
             } else {
-                self.message.as_ref().map_or_else(
-                    || NO_WRITE_SINCE_LAST_CHANGE.into(),
-                    |detail| {
-                        format!(
-                            "{detail}
-{NO_WRITE_SINCE_LAST_CHANGE}"
-                        )
-                    },
-                )
-            };
-            self.report_text_cursor_message(message);
+                self.report_text_cursor_message(NO_WRITE_SINCE_LAST_CHANGE.into());
+            }
             return self.finish_ex_io(request, false, Vec::new());
         }
         let result = match after {
@@ -355,7 +349,9 @@ impl Editor {
                 self.execute_empty_file(false)
                     .inspect(|_| self.message = report)
             }
-            AfterAutoWrite::Shell(command, diagnostic) => self.start_shell(&command, diagnostic),
+            AfterAutoWrite::Shell(command, diagnostic) => {
+                self.start_shell(&command, diagnostic, save_error)
+            }
         };
         match result {
             Ok(effects) => {

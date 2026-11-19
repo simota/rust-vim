@@ -489,6 +489,44 @@ fn autowriteall_does_not_resume_an_edit_after_failure_or_interrupt() {
         );
         assert_eq!(e.option("awa"), Some(&rv_engine::OptionValue::Bool(true)));
         assert_eq!(e.is_modified(), !interrupt);
+        if !interrupt {
+            assert_eq!(
+                e.history_output().unwrap().raw_lines(),
+                &[
+                    "E212: Can't open file for writing",
+                    "E37: No write since last change (add ! to override)",
+                ]
+            );
+        }
+    }
+}
+
+#[test]
+fn autowrite_passes_a_save_error_to_the_shell_before_running_it() {
+    let error = "E212: Can't open file for writing";
+    for warn in ["warn", "nowarn"] {
+        let mut editor = named_modified_editor();
+        let save = keys(&mut editor, &format!(":set aw {warn} | !cat source\r"));
+        let (request, _) = request(&save, "source", false);
+        let effects = editor.handle(Event::FileSaved {
+            request,
+            result: Err(IoError(error.into())),
+        });
+        let [
+            Effect::RunShell {
+                command,
+                save_error,
+                warn_modified,
+                ..
+            },
+        ] = effects.as_slice()
+        else {
+            panic!("{effects:?}");
+        };
+        assert_eq!(command, "cat source");
+        assert_eq!(save_error.as_deref(), Some(error));
+        assert_eq!(*warn_modified, warn == "warn");
+        assert!(editor.is_modified());
     }
 }
 

@@ -120,13 +120,14 @@ impl Editor {
         {
             return Ok(effects);
         }
-        self.start_shell(command, diagnostic)
+        self.start_shell(command, diagnostic, None)
     }
 
     pub(super) fn start_shell(
         &mut self,
         command: &std::ffi::OsStr,
         diagnostic: Option<String>,
+        save_error: Option<String>,
     ) -> Result<Vec<Effect>, String> {
         use std::os::unix::ffi::{OsStrExt, OsStringExt};
         if self.pending_shell.is_some()
@@ -190,6 +191,7 @@ impl Editor {
         Ok(vec![Effect::RunShell {
             request,
             warn_modified,
+            save_error,
             command: expanded,
             shell: self.shell(),
             command_flag: self.shell_command_flag(),
@@ -301,7 +303,7 @@ impl Editor {
         }
         let snapshot = self.buffer().snapshot();
         let options = self.file_options();
-        let mut effects = self.start_shell(command, diagnostic)?;
+        let mut effects = self.start_shell(command, diagnostic, None)?;
         let Some(Effect::RunShell {
             request,
             command,

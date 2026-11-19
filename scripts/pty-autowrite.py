@@ -46,14 +46,19 @@ cases = [
     ('awa-filter', b'awa', b':1!cat\r', 'filter', original, modified),
     ('aw-read-shell', b'aw', b':read !cat source.txt\r', 'filter', original, b'Xabc\nabc\n'),
     ('awa-write-shell', b'awa', b':write !tee shell-input\r', 'write-shell', original, None),
+    ('awa-save-failed-edit', b'awa', b':edit next.txt\r', 'failed-edit', None, b'X\n'),
+    ('aw-save-failed-shell', b'aw', b':!echo shell-ran\r', 'failed-shell', None, None),
+    ('aw-nowarn-save-failed-shell', b'aw nowarn', b':!echo shell-ran\r', 'failed-shell', None, None),
 ]
 
 def run(case, native):
     name, options, command, mode, expected_file, expected_buffer = case
+    failed_save = mode in ('failed-edit', 'failed-shell')
     with tempfile.TemporaryDirectory(prefix='rv-autowrite-pty-') as temporary:
         root = Path(temporary)
-        source, saved = root / 'source.txt', root / 'saved'
-        if mode != 'new-quit':
+        source_name = 'missing/source.txt' if failed_save else 'source.txt'
+        source, saved = root / source_name, root / 'saved'
+        if not failed_save and mode != 'new-quit':
             source.write_bytes(original)
         (root / 'next.txt').write_bytes(target)
         master, slave = pty.openpty()
@@ -63,7 +68,7 @@ def run(case, native):
             os.setsid()
             fcntl.ioctl(0, termios.TIOCSCTTY, 0)
         args = [NATIVE, '-Nu', 'NONE', '-N', '-n', '-i', 'NONE'] if native else [BINARY, '-u', 'NONE']
-        process = subprocess.Popen([*args, 'source.txt'], cwd=root, stdin=slave, stdout=slave,
+        process = subprocess.Popen([*args, source_name], cwd=root, stdin=slave, stdout=slave,
                                    stderr=slave, preexec_fn=own_terminal,
                                    env={**os.environ, 'TERM': 'xterm-256color', 'SHELL': '/bin/sh'})
         raw = bytearray()
@@ -90,9 +95,15 @@ def run(case, native):
                 receive()
         def send(keys):
             os.write(master, keys)
+        def screen_rows():
+            screen = json.loads(subprocess.check_output([SCREEN, '--full'],
+                                                        input=bytes(raw), timeout=10))
+            return [''.join(row).rstrip() for row in screen['grid']]
         try:
+            opened = (b'[New DIRECTORY]' if failed_save else
+                      b'[New]' if mode == 'new-quit' else original.rstrip())
             wait(lambda: not termios.tcgetattr(slave)[3] & termios.ICANON and
-                 (b'[New]' if mode == 'new-quit' else b'abc') in plain())
+                 opened in plain())
             if name != 'warn-unmodified-shell':
                 send(b'iX\x1b')
                 settle(1.2)
@@ -100,17 +111,24 @@ def run(case, native):
             settle(.2)
             offset = len(raw)
             send(command)
-            if mode in ('shell', 'write-shell'):
+            write_error = b'"missing/source.txt" E212: Can\'t open file for writing'
+            if mode in ('shell', 'write-shell', 'failed-shell'):
                 wait(lambda: b'Press ENTER or type command to continue' in plain(offset))
                 output = plain(offset)
                 warning = b'[No write since last change]'
-                expected_warning = name in ('plain-shell', 'aw-readonly-shell')
+                expected_warning = name in ('plain-shell', 'aw-readonly-shell', 'aw-save-failed-shell')
                 assert (warning in output) == expected_warning, (name, native, output)
-                if expected_warning:
-                    assert output.index(warning) < output.index(b'\n' + original), (name, native, output)
-                if mode == 'write-shell':
+                if mode == 'failed-shell':
+                    echo = output.rfind(b':!echo shell-ran')
+                    assert echo >= 0 and write_error in output[:echo], (name, native, output)
+                    stdout = output.index(b'\nshell-ran\n', echo)
+                    if expected_warning:
+                        assert echo < output.index(warning) < stdout, (name, native, output)
+                elif mode == 'write-shell':
                     assert (root / 'shell-input').read_bytes() == modified, (name, native)
                 else:
+                    if expected_warning:
+                        assert output.index(warning) < output.index(b'\n' + original), (name, native, output)
                     assert expected_file.rstrip() in plain(offset).splitlines(), (name, native, bytes(raw[offset:]))
                 send(b'\r:q!\r')
             elif mode == 'refused-quit':
@@ -124,24 +142,32 @@ def run(case, native):
                     def refused():
                         if b'E37:' not in plain(offset):
                             return False
-                        screen = json.loads(subprocess.check_output([SCREEN, '--full'],
-                                                                    input=bytes(raw), timeout=10))
-                        return 'E37: No write since last change' in ''.join(screen['grid'][-1])
+                        return 'E37: No write since last change' in screen_rows()[-1]
                     wait(refused)
+                elif mode == 'failed-edit':
+                    prompt = 'Press ENTER or type command to continue'
+                    wait(lambda: prompt in screen_rows()[-1])
+                    lines = screen_rows()
+                    error_row = lines.index(write_error.decode())
+                    assert lines[error_row + 1:error_row + 3] == [
+                        'E37: No write since last change (add ! to override)',
+                        prompt,
+                    ], (name, native, lines)
                 else:
                     settle(.5)
                 if mode == 'edit-plus':
                     send(b'A!\x1b')
                     settle(1.2)
-                if b'Press ENTER or type command to continue' in plain(offset):
+                if mode == 'failed-edit' or b'Press ENTER or type command to continue' in plain(offset):
                     send(b'\r')
                 send(b':wq! saved\r')
             wait(lambda: process.poll() is not None)
             result = {'exit': process.wait(), 'restored': termios.tcgetattr(slave) == before,
-                      'source': list(source.read_bytes()),
+                      'source': list(source.read_bytes()) if source.exists() else None,
                       'saved': list(saved.read_bytes()) if saved.is_file() else None,
                       'target': list((root / 'next.txt').read_bytes())}
-            assert result == {'exit': 0, 'restored': True, 'source': list(expected_file),
+            assert result == {'exit': 0, 'restored': True,
+                              'source': list(expected_file) if expected_file is not None else None,
                               'saved': list(expected_buffer) if expected_buffer is not None else None,
                               'target': list(target)}, (name, native, result, bytes(raw[-1500:]))
             return result
