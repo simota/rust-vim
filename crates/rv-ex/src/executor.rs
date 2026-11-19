@@ -232,7 +232,7 @@ impl Executor {
         let mut input = source.as_str();
         let mut resolved = resolved;
         loop {
-            let parsed = match parse_next(input, editor.magic()) {
+            let parsed = match crate::parse_next_text(input, source, editor.magic()) {
                 Ok(parsed) => parsed,
                 Err(error) => {
                     if let Ok(range) = crate::range_prefix(input, editor.magic()) {

@@ -83,7 +83,8 @@ pub use search_highlights::{
 mod search_pattern;
 pub use search_pattern::{
     normalize_search_pattern, normalize_search_pattern_text,
-    normalize_search_pattern_text_with_magic, search_pattern_end, search_pattern_end_with_magic,
+    normalize_search_pattern_text_with_magic, replacement_byte_delimiter,
+    search_pattern_byte_delimiter, search_pattern_end, search_pattern_end_with_magic,
 };
 mod special_register;
 pub use register::{Register, RegisterKind};

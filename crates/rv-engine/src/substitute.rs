@@ -321,7 +321,7 @@ fn native_offset(text: &ByteText, at: usize) -> usize {
 }
 
 // Native substitute() advances by utfc_ptr2len after a repeated empty match.
-fn native_string_step(text: &ByteText, at: usize) -> Option<usize> {
+pub(super) fn native_string_step(text: &ByteText, at: usize) -> Option<usize> {
     fn unit(text: &ByteText, at: usize) -> Option<(u32, usize, bool)> {
         if let Some((value, length)) = text.raw_utf8_at(at) {
             return Some((value, length, true));

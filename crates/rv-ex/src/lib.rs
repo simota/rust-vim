@@ -468,7 +468,12 @@ fn substitute_fields_end(text: &str, magic: bool) -> Option<usize> {
     delimited_end(text, pattern_end, delimiter)
 }
 
-fn argument_end(text: &str, definition: &CommandDef, magic: bool) -> (usize, Option<usize>) {
+fn argument_end(
+    text: &str,
+    definition: &CommandDef,
+    magic: bool,
+    source: Option<&rv_engine::ByteText>,
+) -> (usize, Option<usize>) {
     if definition.bar_policy == BarPolicy::Keep {
         return (text.len(), None);
     }
@@ -493,6 +498,17 @@ fn argument_end(text: &str, definition: &CommandDef, magic: bool) -> (usize, Opt
         }
     }
     if definition.bar_policy == BarPolicy::Substitute
+        && text.as_bytes().first().is_some_and(|byte| !byte.is_ascii())
+    {
+        let argument = source.map_or_else(|| text.into(), |source| text_part(source, text));
+        let bytes = argument.to_bytes();
+        let fields = substitute::byte_fields(&bytes, magic);
+        let Some(end) = substitute::internal_byte_boundary(&argument, fields.tail) else {
+            // The rest starts inside a character, so it cannot begin a flag or Ex separator.
+            return (text.len(), None);
+        };
+        start = end;
+    } else if definition.bar_policy == BarPolicy::Substitute
         && text
             .chars()
             .next()
@@ -645,19 +661,27 @@ fn range_prefix(input: &str, magic: bool) -> Result<RangeSpec<'_>, ParseError> {
 
 /// 一つずつ解析できるため、後続コマンドのエラー前に成功した編集を保てる。
 pub fn parse_next(input: &str) -> Result<Option<(ParsedCommand<'_>, &str)>, ParseError> {
-    parse_next_with_mode(input, false, true)
+    parse_next_with_mode(input, false, true, None)
 }
 pub(crate) fn parse_next_for_execution(
     input: &str,
     magic: bool,
 ) -> Result<Option<(ParsedCommand<'_>, &str)>, ParseError> {
-    parse_next_with_mode(input, true, magic)
+    parse_next_with_mode(input, true, magic, None)
 }
-fn parse_next_with_mode(
-    input: &str,
+pub(crate) fn parse_next_text<'a>(
+    input: &'a str,
+    source: &rv_engine::ByteText,
+    magic: bool,
+) -> Result<Option<(ParsedCommand<'a>, &'a str)>, ParseError> {
+    parse_next_with_mode(input, true, magic, Some(source))
+}
+fn parse_next_with_mode<'a>(
+    input: &'a str,
     saturate_line_numbers: bool,
     magic: bool,
-) -> Result<Option<(ParsedCommand<'_>, &str)>, ParseError> {
+    source: Option<&rv_engine::ByteText>,
+) -> Result<Option<(ParsedCommand<'a>, &'a str)>, ParseError> {
     let mut cursor = Cursor {
         text: input,
         at: 0,
@@ -704,7 +728,7 @@ fn parse_next_with_mode(
     let (end, next) = if read_shell {
         (arguments.len(), None)
     } else {
-        argument_end(arguments, command, magic)
+        argument_end(arguments, command, magic, source)
     };
     let terminator = arguments[end..].chars().next();
     let raw = &arguments[..end];

@@ -1,6 +1,6 @@
-use std::{iter::Peekable, str::CharIndices};
+use std::iter::Peekable;
 
-fn class_end(chars: &mut Peekable<CharIndices<'_>>) {
+fn class_end(chars: &mut Peekable<impl Iterator<Item = (usize, char)>>) {
     if chars.peek().is_some_and(|(_, c)| *c == '^') {
         chars.next();
     }
@@ -37,21 +37,17 @@ fn class_end(chars: &mut Peekable<CharIndices<'_>>) {
 
 // Native skip_regexp_exと同じく、区切りの走査ではv/Vによる集合の有効性を追う。
 fn scan(
-    text: &str,
-    start: usize,
-    delimiter: Option<char>,
+    chars: impl Iterator<Item = (usize, char)>,
+    is_delimiter: impl Fn(usize, char) -> bool,
     unquote_question: bool,
     mut magic: bool,
 ) -> (Option<usize>, Vec<usize>, char) {
-    let mut chars = text.char_indices().peekable();
-    while chars.peek().is_some_and(|(at, _)| *at < start) {
-        chars.next();
-    }
+    let mut chars = chars.peekable();
     let mut final_magic = 'm';
     let mut removed = Vec::new();
     while let Some((at, c)) = chars.next() {
-        if Some(c) == delimiter {
-            return (Some(at + c.len_utf8()), removed, final_magic);
+        if is_delimiter(at, c) {
+            return (Some(at), removed, final_magic);
         }
         if c == '[' && magic {
             class_end(&mut chars);
@@ -79,9 +75,8 @@ fn scan(
 }
 pub(super) fn suppress_preview_highlights(query: &str, forward: bool, magic: bool) -> bool {
     let magic = scan(
-        query,
-        0,
-        Some(if forward { '/' } else { '?' }),
+        query.char_indices(),
+        |_, c| c == if forward { '/' } else { '?' },
         false,
         magic,
     )
@@ -110,7 +105,63 @@ pub fn search_pattern_end_with_magic(
     delimiter: char,
     magic: bool,
 ) -> Option<usize> {
-    scan(text, start, Some(delimiter), false, magic).0
+    scan(
+        text.char_indices().skip_while(|(at, _)| *at < start),
+        |_, c| c == delimiter,
+        false,
+        magic,
+    )
+    .0
+    .map(|at| at + delimiter.len_utf8())
+}
+
+/// Returns the native byte offset of a delimiter tested at each character start.
+pub fn search_pattern_byte_delimiter(
+    text: &rv_core::ByteText,
+    delimiter: u8,
+    magic: bool,
+) -> Option<usize> {
+    scan(
+        native_pattern_units(text),
+        |at, c| first_byte(text, at, c) == delimiter,
+        false,
+        magic,
+    )
+    .0
+    .map(|at| text.native_offset(at))
+}
+
+pub fn replacement_byte_delimiter(text: &rv_core::ByteText, delimiter: u8) -> Option<usize> {
+    let mut at = 0;
+    while let Some(c) = text.as_str()[at..].chars().next() {
+        if first_byte(text, at, c) == delimiter {
+            return Some(text.native_offset(at));
+        }
+        if c == '\\' && at + 1 < text.len() {
+            at += 1;
+        }
+        at = crate::substitute::native_string_step(text, at).expect("nonempty character");
+    }
+    None
+}
+
+fn first_byte(text: &rv_core::ByteText, at: usize, c: char) -> u8 {
+    text.raw_byte_at(at)
+        .unwrap_or_else(|| c.encode_utf8(&mut [0; 4]).as_bytes()[0])
+}
+
+fn native_pattern_units(text: &rv_core::ByteText) -> impl Iterator<Item = (usize, char)> {
+    let mut at = 0;
+    std::iter::from_fn(move || {
+        let c = text.as_str()[at..].chars().next()?;
+        let start = at;
+        at = if matches!(c, '\\' | '[') {
+            at + 1
+        } else {
+            crate::substitute::native_string_step(text, at).expect("nonempty character")
+        };
+        Some((start, c))
+    })
 }
 pub fn normalize_search_pattern(pattern: &str, forward: bool) -> String {
     if forward {
@@ -137,7 +188,7 @@ pub fn normalize_search_pattern_text_with_magic(
     }
     let mut output = rv_core::ByteText::default();
     let mut start = 0;
-    for at in scan(pattern.as_str(), 0, None, true, magic).1 {
+    for at in scan(pattern.as_str().char_indices(), |_, _| false, true, magic).1 {
         output.push_text(&pattern.slice(start..at));
         start = at + 1;
     }

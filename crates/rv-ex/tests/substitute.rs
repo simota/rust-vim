@@ -167,6 +167,37 @@ fn repeated_substitute_reuses_the_unquoted_question_pattern() {
 }
 
 #[test]
+fn multibyte_substitute_delimiters_consume_the_first_byte() {
+    let mut e = editor("a a");
+    e.execute_ex("s/a/X/ | s§a©Y\u{82} | set nu");
+    assert_eq!(e.buffer().text(), "X a");
+    assert_eq!(
+        e.previous_substitute_replacement().unwrap().to_bytes(),
+        b"\xa9Y"
+    );
+    assert_eq!(
+        e.message_bytes(),
+        Some(b"E488: Trailing characters: \x82 | set nu".as_slice())
+    );
+    assert_eq!(
+        e.register(RegisterName::new('/').unwrap())
+            .unwrap()
+            .text
+            .to_bytes(),
+        b"a"
+    );
+}
+
+#[test]
+fn raw_substitute_delimiters_allow_a_following_ex_command() {
+    let mut e = editor("a a");
+    e.execute_ex_text(&rv_engine::ByteText::from_bytes(
+        b"s\xffa\xffX\xff | s/a/Y/",
+    ));
+    assert_eq!(e.buffer().text(), "X Y");
+}
+
+#[test]
 fn previous_replacement_is_reinterpreted_using_the_current_captures() {
     let mut e = editor("a b");
     e.execute_ex(r"s/\(a\)/[\1]/ | s/\(b\)/~!/");

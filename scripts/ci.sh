@@ -351,6 +351,7 @@ python3 scripts/differential-substitute.py
 python3 scripts/probe-substitute-counts.py
 python3 scripts/pty-substitute-counts.py
 python3 scripts/differential-substitute-delimiters.py
+python3 scripts/differential-substitute-byte-delimiters.py
 python3 scripts/pty-substitute-delimiters.py
 python3 scripts/pty-global-print.py
 python3 scripts/differential-replacement-history.py
