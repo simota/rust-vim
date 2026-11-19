@@ -240,6 +240,18 @@ gdefault/edcompatibleを595830dへコミットした。続くcpoptionsの/候補
 
 autowrite/autowriteallの固定Vim参照31条件を取得した。awaは通常quit・edit・enewを保存後まで待たせ、forceはその場で破棄する。通常の!ではaw/awaが作用し、行filterやread/write !では元ファイルを保存しない。readonly・無名のquit/editはE37を返す一方、通常の!は続く。隔離側で実装と先行失敗4条件を用意し、保存後のeditで元の解決済みパス・++指定・+commandを引き継ぐ経路と、保存失敗・割込後の継続取消を検証中。証跡はautowrite-option/native.json、red.logとcheckout。
 
+cpoptionsの/を9c77b1fへコミットした。同じ隔離実行物で既存の置換963状態も全一致し、元ファイルのバイトを保持した。証跡はsubstitute-percent/differential-substitute.logとcheckout/target/substitute-differential.json。
+
+autowrite/autowriteallの初回候補は実行15テスト・全feature Clippy・fmt、固定Vimとの実端末13対を通過した。read !を含む追加対でも元ファイルを保存せず、未修正のwrite !採取は画面切替と子出力を同一行に連結したため失敗した。子の入力をfixtureのファイルへ取得してバイトを検査する形に切り替えた。別の全画面比較ではedit・edit!・enewの3対が一致し、readonly拒否時のカーソル位置だけが不一致。E37の表示を本文カーソル保持へ接続し、追加Rust確認と再ビルドを開始した。初回全Rustテストのログはautowrite-option/workspace-tests.log。最新候補はビルド後に全体を再検証する。証跡はgreen-3.log、pty-candidate.json、pty-expanded.log、screen-observations-3.json。自動保存は未コミットで、複数buffer・recover等の経路も未検証。
+
+自動保存のE37表示修正後、実行15テストと再ビルドが成功した。固定Vimとのedit・edit!・enew・readonly拒否の全画面4対はcursorを含め全一致。証跡はautowrite-option/green-4.log、build-2.log、screen-observations-final.json。擬似端末の強制edit・read !・write !を含む16対は最終候補で比較中。監督1891522がfmt・全feature Clippy・全Rust・実端末の最終候補を隔離して実行している。証跡はgates-autowrite。
+
+autowrite/autowriteallの統合4検査がすべて成功した。Rust2622件（失敗・無視0）、固定Vimとの実端末16対、全画面4対が一致した。read !とwrite !は元ファイルが保存されず、write !の子stdinは編集中の内容を受け取った。固定入力とGit設定・hook14件を照合してRootへ反映した。証跡はgates-autowrite/verified-final.json。親ディレクトリがないとき、保存失敗後のedit中止と通常!の実行・ファイルバイトは追加2対で一致した。複数bufferやrecover、自動保存失敗時の複数行診断表示は未検証または差が残る。
+
+次の未保存拒否では通常quit・edit・enewが使うE37を共有し、カーソルを本文に残す。先行Rust1件と固定Vim画面で差を確認し、修正後に実行16テストと実端末8対（現在名・別名・++指定・無名・readonly・bar後続を含む）が一致した。隔離の最終統合は監督1912570で実行中。証跡はmodified-file-diagnosticsとgates-modified-file-diagnostics。
+
+通常シェルのwarn/nowarnも隔離で接続した。変更の有無、既定、明示warn、nowarn、aw成功、awでreadonlyを除外する条件の6実端末対で警告と子出力・保存の一致を確認し、関連Rust10件が通過した。警告の判定をRunShell要求へ保持し、子の起動前に表示する。監督1933256の統合検証は隔離で実行中。証跡はshell-warn-optionとgates-shell-warn。
+
 別の未完了項目magicを固定Vimで15条件観測した。新しい検索・番地・globalは現在のmagicを使い、nや空検索、空の検索番地は保存時の設定を使う。検索レジスタに直接代入したパターンはmagicで解釈し、\m/\Mは初期値を上書きする。隔離の正規表現パーサに初期モード、Engineに型付きmagicと保存済みモードを接続した。先行設定エラーを再現し、正規表現143件、Normal検索18件、番地17件とglobalの関連試験が成功した。未接続は検索区切りの走査、増分検索と強調の要求、global・置換で以前のパターンを再利用する場合、置換とmapping補完。隔離先はmagic-option/checkout、固定Vimの証跡はmagic-option/native.json。
 
 旧c7cf9f3の全CIは監督4166077がexit 1で終了した。入力監査差異0。`pty-filter-pending-interrupt.py`のNative側で、子processの完了前に観測してchild_startedがfalseだった。同じ既存試験の再実行でも、異なるCtrl-C形式で同じ未完了画面を採取した。両方とも後続raw出力にフィルタ完了の3行報告があり、終了/保存/端末復元は成功。元ログと失敗画面を /tmp/rust-vim-ci-c7cf9f3-audit に保持。子の完了目印と端末モードを待ち、報告行が出る条件ではその画面を待って採取するよう修正。元のCtrl-C形式、readonly/通常、行数を維持し、固定c7cf9f3とde39386の両実行物で各18実PTY対が全一致した。証跡はfilter-pending-recheckのsettled-cases.jsonとcurrent/settled-cases.json。観測修正を5f405f8へコミットした。全CIの最新commitでの成功は未達。

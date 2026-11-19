@@ -515,11 +515,15 @@ impl Executor {
                 if !command.arguments.is_empty() {
                     return Err("enewにファイル名は指定できません".into());
                 }
-                editor.execute_empty_file(command.force).inspect_err(|_| {
+                let effects = editor.execute_empty_file(command.force).inspect_err(|_| {
                     if !remaining.is_empty() {
                         editor.preserve_ex_command_register();
                     }
                 })?;
+                if let [Effect::SaveFile { request, .. }] = effects.as_slice() {
+                    editor.defer_ex_after_save(*request, crate::text_part(source, remaining))?;
+                    return Ok(effects);
+                }
                 input = remaining;
                 resolved.clear();
                 continue;
@@ -959,7 +963,15 @@ impl Executor {
                 }
                 _ => None,
             }) {
-                editor.defer_ex_after_save(request, crate::text_part(source, remaining))?;
+                if name == "edit" {
+                    editor.defer_edit_after_autowrite(
+                        request,
+                        crate::text_part(source, remaining),
+                        plus_command.clone(),
+                    )?;
+                } else {
+                    editor.defer_ex_after_save(request, crate::text_part(source, remaining))?;
+                }
             }
             if let Some(request) = effects.iter().find_map(|effect| match effect {
                 Effect::LoadFile { request, .. } | Effect::LoadFileConfigured { request, .. } => {

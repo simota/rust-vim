@@ -680,6 +680,9 @@ impl Editor {
             return Err("前のコマンドの完了をお待ちください".into());
         }
         if !force && self.is_modified() {
+            if self.autowrite_all() {
+                return self.begin_autowrite(crate::saving::AfterAutoWrite::EmptyBuffer);
+            }
             return Err("未保存の変更があります".into());
         }
         self.disarm_startup_argument();

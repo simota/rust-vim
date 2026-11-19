@@ -114,6 +114,20 @@ impl Editor {
         command: &std::ffi::OsStr,
         diagnostic: Option<String>,
     ) -> Result<Vec<Effect>, String> {
+        if self.pending_ex.is_none()
+            && self.pending_clipboard.is_none()
+            && let Some(effects) = self.maybe_autowrite_for_shell(command, &diagnostic)
+        {
+            return Ok(effects);
+        }
+        self.start_shell(command, diagnostic)
+    }
+
+    pub(super) fn start_shell(
+        &mut self,
+        command: &std::ffi::OsStr,
+        diagnostic: Option<String>,
+    ) -> Result<Vec<Effect>, String> {
         use std::os::unix::ffi::{OsStrExt, OsStringExt};
         if self.pending_shell.is_some()
             || self.pending_ex.is_some()
@@ -283,7 +297,7 @@ impl Editor {
         }
         let snapshot = self.buffer().snapshot();
         let options = self.file_options();
-        let mut effects = self.execute_shell_os_with_diagnostic(command, diagnostic)?;
+        let mut effects = self.start_shell(command, diagnostic)?;
         let Some(Effect::RunShell {
             request,
             command,

@@ -344,3 +344,150 @@ fn recover_uses_the_original_recovery_state_before_running_the_tail() {
     assert_eq!(editor.handle(saved(*request, *version)), vec![Effect::Quit]);
     assert!(editor.file_state().unwrap().recovery.is_none());
 }
+
+fn named_modified_editor() -> Editor {
+    let mut editor = Editor::default().with_ex_handler(Rc::new(Executor));
+    let effects = editor.open_file("source".into());
+    let [Effect::LoadFile { request, .. }] = effects.as_slice() else {
+        panic!("{effects:?}");
+    };
+    editor.handle(Event::FileLoaded {
+        request: *request,
+        result: Ok(Loaded {
+            readonly: false,
+            recovery: None,
+            text: "abc".into(),
+            options: FileOptions::default(),
+            roundtrip_warning: false,
+            meta: Some(FileMeta {
+                modified: None,
+                len: 4,
+            }),
+        }),
+    });
+    keys(&mut editor, "iX\x1b");
+    editor
+}
+
+#[test]
+fn autowriteall_quits_only_after_the_current_file_has_been_saved() {
+    let mut e = named_modified_editor();
+    let save = keys(&mut e, ":set awa | quit\r");
+    let (id, version) = request(&save, "source", false);
+    assert!(e.is_modified());
+    assert_eq!(e.handle(saved(id, version)), vec![Effect::Quit]);
+    assert!(!e.is_modified());
+
+    let mut e = named_modified_editor();
+    keys(&mut e, ":set awa\r");
+    assert_eq!(keys(&mut e, ":quit!\r"), vec![Effect::Quit]);
+    assert!(e.is_modified());
+
+    let mut e = named_modified_editor();
+    assert!(keys(&mut e, ":set awa ro | edit next\r").is_empty());
+    assert_eq!(
+        e.message(),
+        Some("E37: No write since last change (add ! to override)")
+    );
+    assert!(e.message_keeps_text_cursor());
+    assert!(e.is_modified());
+}
+
+#[test]
+fn autowriteall_chains_an_edit_load_and_its_plus_command_without_reparsing_the_target() {
+    let mut e = named_modified_editor();
+    let save = keys(&mut e, ":set awa | edit ++ff=dos +2 next | set noawa\r");
+    let (id, version) = request(&save, "source", false);
+    let load = e.handle(saved(id, version));
+    let [
+        Effect::LoadFileConfigured {
+            request,
+            path,
+            options,
+        },
+    ] = load.as_slice()
+    else {
+        panic!("{load:?}");
+    };
+    assert_eq!(path.to_str(), Some("next"));
+    assert_eq!(options.format, Some(rv_core::FileFormat::Dos));
+    e.handle(Event::FileLoaded {
+        request: *request,
+        result: Ok(Loaded {
+            readonly: false,
+            recovery: None,
+            text: "first\nsecond".into(),
+            options: FileOptions::default(),
+            roundtrip_warning: false,
+            meta: Some(FileMeta {
+                modified: None,
+                len: 13,
+            }),
+        }),
+    });
+    assert_eq!(e.buffer().text(), "first\nsecond");
+    assert_eq!(e.cursor().0, 1);
+    assert_eq!(
+        e.option("autowriteall"),
+        Some(&rv_engine::OptionValue::Bool(false))
+    );
+}
+
+#[test]
+fn autowriteall_opens_an_empty_buffer_only_after_saving() {
+    let mut e = named_modified_editor();
+    let save = keys(&mut e, ":set awa | enew | set noawa\r");
+    let (id, version) = request(&save, "source", false);
+    assert!(e.handle(saved(id, version)).is_empty());
+    assert!(e.buffer().is_empty_buffer());
+    assert!(e.ex_filename('%').is_none());
+    assert_eq!(e.option("awa"), Some(&rv_engine::OptionValue::Bool(false)));
+}
+
+#[test]
+fn autowrite_waits_to_run_a_shell_command_and_leaves_filters_unsaved() {
+    for option in ["aw", "awa"] {
+        let mut e = named_modified_editor();
+        let save = keys(&mut e, &format!(":set {option} | !cat source\r"));
+        let (id, version) = request(&save, "source", false);
+        let run = e.handle(saved(id, version));
+        assert!(
+            matches!(run.as_slice(), [Effect::RunShell { command, .. }] if command == "cat source")
+        );
+
+        let mut e = named_modified_editor();
+        keys(&mut e, &format!(":set {option}\r"));
+        let effects = keys(&mut e, ":1!cat\r");
+        assert!(
+            effects
+                .iter()
+                .all(|effect| !matches!(effect, Effect::SaveFile { .. }))
+        );
+        assert!(e.is_modified());
+    }
+}
+
+#[test]
+fn autowriteall_does_not_resume_an_edit_after_failure_or_interrupt() {
+    for interrupt in [false, true] {
+        let mut e = named_modified_editor();
+        let save = keys(&mut e, ":set awa | edit next | set noawa\r");
+        let (id, version) = request(&save, "source", false);
+        let completion = if interrupt {
+            e.handle(Event::Interrupt);
+            saved(id, version)
+        } else {
+            Event::FileSaved {
+                request: id,
+                result: Err(IoError("E212: Can't open file for writing".into())),
+            }
+        };
+        assert!(e.handle(completion).is_empty());
+        assert_eq!(
+            e.ex_filename('%').and_then(|path| path.to_str()),
+            Some("source")
+        );
+        assert_eq!(e.option("awa"), Some(&rv_engine::OptionValue::Bool(true)));
+        assert_eq!(e.is_modified(), !interrupt);
+    }
+}

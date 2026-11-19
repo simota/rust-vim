@@ -182,7 +182,14 @@ impl Editor {
         command: FileCommand,
         overrides: FileIoOptions,
     ) -> Result<Vec<Effect>, String> {
-        let mut effects = self.execute_file_command(command)?;
+        if let FileCommand::Edit { path, force: false } = &command
+            && self.autowrite_all()
+            && self.is_modified()
+        {
+            return self
+                .begin_autowrite(crate::saving::AfterAutoWrite::Edit(path.clone(), overrides));
+        }
+        let mut effects = self.dispatch_file_command(command)?;
         if effects
             .iter()
             .any(|effect| matches!(effect, Effect::WarnReadonly { .. }))

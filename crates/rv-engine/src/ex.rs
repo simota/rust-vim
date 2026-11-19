@@ -533,6 +533,30 @@ impl Editor {
         Ok(())
     }
 
+    pub fn defer_edit_after_autowrite(
+        &mut self,
+        request: RequestId,
+        command: rv_core::ByteText,
+        after_load: Option<rv_core::ByteText>,
+    ) -> Result<(), String> {
+        self.defer_ex_after_save(request, command)?;
+        self.pending_ex
+            .as_mut()
+            .expect("deferred save")
+            .load_command = after_load;
+        Ok(())
+    }
+
+    pub(super) fn transfer_ex_after_autowrite(&mut self, saved: RequestId, load: RequestId) {
+        if let Some(pending) = self
+            .pending_ex
+            .as_mut()
+            .filter(|pending| pending.request == saved)
+        {
+            pending.request = load;
+        }
+    }
+
     pub fn defer_ex_after_load(
         &mut self,
         request: RequestId,

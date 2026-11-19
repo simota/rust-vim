@@ -40,12 +40,23 @@ pub struct StartupWriteError {
     pub quit: bool,
 }
 
+pub(super) enum AfterAutoWrite {
+    Quit,
+    Edit(Option<PathBuf>, crate::FileIoOptions),
+    EmptyBuffer,
+    Shell(std::ffi::OsString, Option<String>),
+}
+
+pub(super) const NO_WRITE_SINCE_LAST_CHANGE: &str =
+    "E37: No write since last change (add ! to override)";
+
 pub(super) struct PendingSave {
     initialized: bool,
     range_opened: bool,
     pub(super) end_line: usize,
     written_lines: usize,
     recovery: bool,
+    after_auto_write: Option<AfterAutoWrite>,
     pub(super) request: RequestId,
     buffer: BufferId,
     version: u64,
@@ -124,6 +135,11 @@ impl Editor {
             .is_some_and(|pending| pending.request == request)
     }
     pub(super) fn cancel_ex_io(&mut self) -> Vec<Effect> {
+        if let Some(save) = self.pending_save.as_mut()
+            && save.after_auto_write.take().is_some()
+        {
+            save.quit = false;
+        }
         if self
             .range_confirmation_io
             .is_some_and(|request| self.is_plain_shell_pending(request))
@@ -217,6 +233,13 @@ impl Editor {
             })
     }
     pub fn execute_file_command(&mut self, command: FileCommand) -> Result<Vec<Effect>, String> {
+        self.execute_file_command_configured(command, crate::FileIoOptions::default())
+    }
+
+    pub(super) fn dispatch_file_command(
+        &mut self,
+        command: FileCommand,
+    ) -> Result<Vec<Effect>, String> {
         match command {
             FileCommand::WriteRange {
                 path,
@@ -229,6 +252,8 @@ impl Editor {
             FileCommand::Quit { force } => {
                 if force || !self.is_modified() {
                     Ok(vec![Effect::Quit])
+                } else if self.autowrite_all() {
+                    self.begin_autowrite(AfterAutoWrite::Quit)
                 } else {
                     Err("未保存の変更があります。保存するか :q! で破棄してください".into())
                 }
@@ -237,6 +262,117 @@ impl Editor {
             FileCommand::Write { path, force, quit } => self.write_command(path, force, quit, None),
         }
     }
+    pub(super) fn autowrite_all(&self) -> bool {
+        matches!(
+            self.option("autowriteall"),
+            Some(crate::OptionValue::Bool(true))
+        )
+    }
+
+    fn can_autowrite(&self) -> bool {
+        let buffer = self.windows[self.active_window].buffer;
+        self.buffer_names.contains_key(&buffer) && !self.readonly()
+    }
+
+    pub(super) fn maybe_autowrite_for_shell(
+        &mut self,
+        command: &std::ffi::OsStr,
+        diagnostic: &Option<String>,
+    ) -> Option<Vec<Effect>> {
+        if self.is_modified()
+            && self.can_autowrite()
+            && (self.autowrite_all()
+                || matches!(
+                    self.option("autowrite"),
+                    Some(crate::OptionValue::Bool(true))
+                ))
+        {
+            return self
+                .begin_autowrite(AfterAutoWrite::Shell(
+                    command.to_owned(),
+                    diagnostic.clone(),
+                ))
+                .ok();
+        }
+        None
+    }
+
+    pub(super) fn begin_autowrite(&mut self, after: AfterAutoWrite) -> Result<Vec<Effect>, String> {
+        if self.pending_load.is_some()
+            || self.pending_save.is_some()
+            || self.pending_shell.is_some()
+        {
+            return Err("ファイルのI/O完了をお待ちください".into());
+        }
+        if !self.can_autowrite() {
+            self.report_text_cursor_message(NO_WRITE_SINCE_LAST_CHANGE.into());
+            return Err(NO_WRITE_SINCE_LAST_CHANGE.into());
+        }
+        let quit = matches!(after, AfterAutoWrite::Quit);
+        let effects = self.write_command(None, false, quit, None)?;
+        self.pending_save
+            .as_mut()
+            .expect("automatic save")
+            .after_auto_write = Some(after);
+        Ok(effects)
+    }
+
+    fn finish_autowrite(
+        &mut self,
+        request: RequestId,
+        after: AfterAutoWrite,
+        succeeded: bool,
+        current: bool,
+    ) -> Vec<Effect> {
+        let shell = matches!(after, AfterAutoWrite::Shell(..));
+        if !current || (!shell && (!succeeded || self.is_modified())) {
+            let message = if succeeded || !current {
+                NO_WRITE_SINCE_LAST_CHANGE.into()
+            } else {
+                self.message.as_ref().map_or_else(
+                    || NO_WRITE_SINCE_LAST_CHANGE.into(),
+                    |detail| {
+                        format!(
+                            "{detail}
+{NO_WRITE_SINCE_LAST_CHANGE}"
+                        )
+                    },
+                )
+            };
+            self.report_text_cursor_message(message);
+            return self.finish_ex_io(request, false, Vec::new());
+        }
+        let result = match after {
+            AfterAutoWrite::Quit => Ok(vec![Effect::Quit]),
+            AfterAutoWrite::Edit(path, options) => self
+                .execute_file_command_configured(FileCommand::Edit { path, force: false }, options),
+            AfterAutoWrite::EmptyBuffer => {
+                let report = self.message.clone();
+                self.execute_empty_file(false)
+                    .inspect(|_| self.message = report)
+            }
+            AfterAutoWrite::Shell(command, diagnostic) => self.start_shell(&command, diagnostic),
+        };
+        match result {
+            Ok(effects) => {
+                if let Some(load) = effects.iter().find_map(|effect| match effect {
+                    Effect::LoadFile { request, .. }
+                    | Effect::LoadFileConfigured { request, .. } => Some(*request),
+                    _ => None,
+                }) {
+                    self.transfer_ex_after_autowrite(request, load);
+                    effects
+                } else {
+                    self.finish_ex_io(request, true, effects)
+                }
+            }
+            Err(message) => {
+                self.report_text_cursor_message(message);
+                self.finish_ex_io(request, false, Vec::new())
+            }
+        }
+    }
+
     fn write_command(
         &mut self,
         path: Option<PathBuf>,
@@ -354,6 +490,7 @@ impl Editor {
             initialized: false,
             range_opened: false,
             recovery: false,
+            after_auto_write: None,
             written_lines: if snapshot.is_empty_buffer() {
                 0
             } else {
@@ -418,6 +555,7 @@ impl Editor {
             quit: false,
             associate: true,
             recovery: true,
+            after_auto_write: None,
             whole: true,
             force: false,
         });
@@ -442,6 +580,8 @@ impl Editor {
             return Vec::new();
         }
         let pending = self.pending_save.take().expect("matching save request");
+        let current = self.windows[self.active_window].buffer == pending.buffer
+            && self.buffers[pending.buffer].version() == pending.version;
         let mut succeeded = false;
         match result {
             Ok(saved) if saved.version == pending.version => {
@@ -564,10 +704,7 @@ impl Editor {
                 } else {
                     self.message = Some("元ファイルを復元しました".into());
                 }
-                if pending.quit
-                    && self.windows[self.active_window].buffer == pending.buffer
-                    && self.buffers[pending.buffer].version() == pending.version
-                {
+                if pending.quit && pending.after_auto_write.is_none() && current {
                     if !pending.force && self.is_modified() {
                         let name = self
                             .buffer_names
@@ -605,6 +742,9 @@ impl Editor {
                 }
                 self.message = Some(error.0);
             }
+        }
+        if let Some(after) = pending.after_auto_write {
+            return self.finish_autowrite(request, after, succeeded, current);
         }
         self.finish_ex_io(request, succeeded, Vec::new())
     }
