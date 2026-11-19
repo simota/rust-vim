@@ -868,6 +868,14 @@ impl Executor {
             } else {
                 None
             };
+            let append = name == "write" && command.arguments.starts_with('>');
+            if append {
+                let Some(target) = command.arguments.strip_prefix(">>") else {
+                    let error = "E494: Use w or w>>".to_owned();
+                    return Err(report_command_error(editor, &mut messages, error));
+                };
+                command.arguments = target.trim_start_matches([' ', '\t']);
+            }
             let mut filename_diagnostic = None;
             let path = if matches!(name, "read" | "edit" | "write" | "wq") {
                 let candidates = match name {
@@ -929,11 +937,20 @@ impl Executor {
                 },
                 "write" | "wq" => {
                     let range = file_range.expect("write range");
-                    FileCommand::WriteRange {
-                        path,
-                        force: command.force,
-                        quit: name == "wq",
-                        lines: range.first.max(1) - 1..range.last.max(1),
+                    let lines = range.first.max(1) - 1..range.last.max(1);
+                    if append {
+                        FileCommand::AppendRange {
+                            path,
+                            force: command.force,
+                            lines,
+                        }
+                    } else {
+                        FileCommand::WriteRange {
+                            path,
+                            force: command.force,
+                            quit: name == "wq",
+                            lines,
+                        }
                     }
                 }
                 "quit" => {
@@ -1129,9 +1146,6 @@ fn filename(
     let mut diagnostic = None;
     if argument.is_empty() {
         return Ok(Filename::Ready(None, None));
-    }
-    if argument.starts_with('!') || argument.starts_with("++") || argument.starts_with(">>") {
-        return Err("シェル書き込み・追記・++指定には未対応です".into());
     }
     let mut path = ByteText::default();
     let mut expand_tilde = true;

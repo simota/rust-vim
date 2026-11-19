@@ -3,6 +3,7 @@ use rv_core::{Buffer, WriteOptions};
 fn options(path: &std::path::Path) -> WriteOptions {
     let loaded = load_file(path).unwrap();
     WriteOptions {
+        append: false,
         binary: false,
         format: loaded.options,
         expected: loaded.meta,
@@ -45,6 +46,36 @@ fn external_change_is_refused_unless_forced() {
     options.force = true;
     save_file(&path, &snapshot, &options).unwrap();
     assert_eq!(std::fs::read(&path).unwrap(), b"new");
+}
+
+#[test]
+fn forced_append_creation_preserves_a_concurrently_created_destination() {
+    use rust_vim::fileio::{SaveStage, save_file_with_hook};
+
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("out");
+    let options = WriteOptions {
+        append: true,
+        force: true,
+        binary: false,
+        expected: None,
+        roundtrip_warning: false,
+        format: Default::default(),
+    };
+    let result = save_file_with_hook(
+        &path,
+        &Buffer::new("new".into()).snapshot(),
+        &options,
+        |stage| {
+            if stage == SaveStage::PermissionsCopied {
+                std::fs::write(&path, b"external bytes")?;
+            }
+            Ok(())
+        },
+    );
+    assert!(result.is_err());
+    assert_eq!(std::fs::read(&path).unwrap(), b"external bytes");
+    assert_eq!(std::fs::read_dir(directory.path()).unwrap().count(), 1);
 }
 
 #[test]

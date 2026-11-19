@@ -210,3 +210,85 @@ fn write_quit_to_another_file_requires_force_to_discard_changes() {
         assert_eq!(e.file_state().unwrap().meta.as_ref().unwrap().len, 5);
     }
 }
+
+#[test]
+fn append_to_current_file_keeps_modified_and_updates_metadata() {
+    for (command, text) in [("w >>", "Xa\nb\nc"), ("2w >>file", "b")] {
+        let mut e = editor();
+        let effects = e.execute_ex(command);
+        let [
+            Effect::SaveFile {
+                request,
+                snapshot,
+                path,
+                ..
+            },
+        ] = effects.as_slice()
+        else {
+            panic!("{command}: {effects:?} {:?}", e.message());
+        };
+        assert_eq!(path, std::path::Path::new("file"));
+        assert_eq!(snapshot.text(), text);
+        e.handle(Event::FileSaved {
+            request: *request,
+            result: Ok(SavedMeta {
+                report: Some(rv_core::WriteReport {
+                    bytes: text.len() as u64,
+                    conversion: rv_core::WriteConversion::Unchanged,
+                }),
+                version: snapshot.version(),
+                new_file: false,
+                meta: FileMeta {
+                    len: 20,
+                    modified: None,
+                },
+            }),
+        });
+        assert!(e.is_modified());
+        assert_eq!(e.file_state().unwrap().meta.as_ref().unwrap().len, 20);
+        assert!(e.message().unwrap().ends_with("appended"));
+    }
+}
+
+#[test]
+fn append_accepts_write_overrides_and_wq_treats_arrows_as_filename() {
+    for (command, path, format, append) in [
+        ("w ++ff=dos >> out", "out", rv_core::FileFormat::Dos, true),
+        ("wq >> out", ">> out", rv_core::FileFormat::Unix, false),
+        (r"w \>\>out", ">>out", rv_core::FileFormat::Unix, false),
+    ] {
+        let mut e = editor();
+        let effects = e.execute_ex(command);
+        let [
+            Effect::SaveFile {
+                path: actual,
+                options,
+                ..
+            },
+        ] = effects.as_slice()
+        else {
+            panic!("{command}: {effects:?} {:?}", e.message());
+        };
+        assert_eq!(actual, std::path::Path::new(path));
+        assert_eq!(options.format.format, format);
+        assert_eq!(options.append, append);
+    }
+}
+
+#[test]
+fn append_to_a_raw_filename_does_not_name_an_unnamed_buffer() {
+    use std::os::unix::ffi::OsStrExt;
+
+    let mut e = Editor::with_text("text".into()).with_ex_handler(Rc::new(rv_ex::Executor));
+    let effects = e.execute_ex_text(&rv_core::ByteText::from_bytes(b"w! >> out\xff"));
+    let [Effect::SaveFile { path, options, .. }] = effects.as_slice() else {
+        panic!("{effects:?}: {:?}", e.message());
+    };
+    assert_eq!(path.as_os_str().as_bytes(), b"out\xff");
+    assert!(options.append && options.force);
+    assert!(e.ex_filename('%').is_none());
+    assert_eq!(
+        e.ex_filename('#').unwrap().as_os_str().as_bytes(),
+        b"out\xff"
+    );
+}

@@ -41,6 +41,7 @@ fn saving_still_checks_physical_access_when_logical_readonly_is_overridden() {
             mode == 0o444 || std::fs::OpenOptions::new().write(true).open(&path).is_err();
         let loaded = load_file(&path).unwrap();
         let options = WriteOptions {
+            append: false,
             binary: false,
             format: loaded.options,
             expected: loaded.meta,

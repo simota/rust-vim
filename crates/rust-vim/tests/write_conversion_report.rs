@@ -111,6 +111,7 @@ fn conversion_reports_keep_internal_counts_separate_from_physical_metadata() {
                 &path,
                 &snapshot,
                 &WriteOptions {
+                    append: false,
                     binary: false,
                     format: FileOptions {
                         encoding: encoding.clone(),

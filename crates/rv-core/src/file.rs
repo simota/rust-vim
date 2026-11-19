@@ -145,6 +145,8 @@ pub struct IoError(pub String);
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct WriteOptions {
+    /// Append the serialized snapshot to an existing file or create it with force.
+    pub append: bool,
     /// Binary serialization suppresses BOM; format is already resolved by the caller.
     pub binary: bool,
     pub format: FileOptions,

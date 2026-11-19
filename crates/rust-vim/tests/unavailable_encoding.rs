@@ -75,6 +75,7 @@ fn unavailable_write_requires_force_and_forced_bytes_suppress_bom() {
     std::fs::write(&path, b"sentinel").unwrap();
     let snapshot = rv_core::Buffer::new("A\u{80}B".into()).snapshot();
     let mut options = WriteOptions {
+        append: false,
         binary: false,
         format: FileOptions {
             encoding: Encoding::Named("not-a-codec".into()),

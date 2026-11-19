@@ -60,6 +60,7 @@ fn failed_copy_writes_keep_native_diagnostics_and_leave_targets_untouched() {
         })
     })) {
         let options = WriteOptions {
+            append: false,
             binary: false,
             format: FileOptions::default(),
             expected: None,
@@ -95,6 +96,7 @@ fn failed_copy_writes_keep_native_diagnostics_and_leave_targets_untouched() {
         );
     }
     let options = WriteOptions {
+        append: false,
         binary: false,
         format: FileOptions {
             encoding: rv_core::Encoding::Named("not-a-codec".into()),

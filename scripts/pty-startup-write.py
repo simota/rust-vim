@@ -53,11 +53,16 @@ CASES = [
     Case('unread-other', b'write! other\n', BODY, 'abc', ORIGINAL_REPORT),
     Case('unread-wq', b'wq!\n', BODY, 'abc', ORIGINAL_REPORT),
     Case('unread-readonly', b'set readonly\nwrite\n', BODY, 'abc', ORIGINAL_REPORT),
+    Case('append-unread', b'write >>\n', BODY, 'abc', ORIGINAL_REPORT),
+    Case('append-unread-other', b'write! >> other\n', BODY, 'abc', ORIGINAL_REPORT),
     Case('implicit', INSERT + b'write\n', EDITED, 'Z', WRITE_REPORT),
     Case('forced', INSERT + b'write!\n', EDITED, 'Z', WRITE_REPORT),
     Case('current-name', INSERT + b'write %\n', EDITED, 'Z', WRITE_REPORT),
     Case('new-file', INSERT + b'write\n', b'Z\n', 'Z', '"~/src" [New] 1L, 2B written', original=None),
     Case('other', INSERT + b'write other\n', BODY, 'Z', '"other" [New] 4L, 16B written', other=EDITED),
+    Case('append-current', INSERT + b'write >>\n', BODY + EDITED, 'Z', '"~/src" 4L, 16B appended'),
+    Case('append-existing', INSERT + b'write >> other\n', BODY, 'Z', '"other" 4L, 16B appended',
+         other=b'previous' + EDITED, existing_other=b'previous'),
     Case('readonly', INSERT + b'set readonly\nwrite\n', BODY, 'Z', ''),
     Case('partial', INSERT + b'1write\n', BODY, 'Z', ''),
     Case('partial-force', INSERT + b'1write!\n', b'Z\n', 'Z', '"~/src" 1L, 2B written'),
@@ -223,6 +228,6 @@ for case in CASES:
     results.append({'label': case.name, 'native': native, 'rust': rust, 'differences': differences})
     OUTPUT.write_text(json.dumps({'observations': results}))
     print(case.name, differences, flush=True)
-assert len(results) == 46
+assert len(results) == 50
 assert not any(row['differences'] for row in results)
 print(f'Startup write: {len(results)} Main/Native PTY pairs matched', flush=True)

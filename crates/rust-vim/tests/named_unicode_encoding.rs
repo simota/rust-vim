@@ -51,6 +51,7 @@ fn unrepresentable_ucs2_save_keeps_the_target_even_when_forced() {
         let path = dir.path().join(name);
         std::fs::write(&path, b"sentinel").unwrap();
         let options = WriteOptions {
+            append: false,
             binary: false,
             format: FileOptions {
                 encoding: Encoding::Named(name.into()),

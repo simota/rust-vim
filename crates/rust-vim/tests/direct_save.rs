@@ -10,6 +10,7 @@ use std::{
 fn options(path: &Path) -> WriteOptions {
     let loaded = load_file(path).unwrap();
     WriteOptions {
+        append: false,
         binary: false,
         format: loaded.options,
         expected: loaded.meta,
@@ -104,15 +105,26 @@ impl Drop for RestoreDirectoryMode {
 
 #[test]
 fn direct_save_crashes_leave_a_complete_old_copy_in_a_durable_backup() {
+    direct_save_crash_matrix(
+        false,
+        "direct_save_crashes_leave_a_complete_old_copy_in_a_durable_backup",
+    );
+}
+
+#[test]
+fn append_crashes_leave_the_original_prefix_and_allow_rollback() {
+    direct_save_crash_matrix(
+        true,
+        "append_crashes_leave_the_original_prefix_and_allow_rollback",
+    );
+}
+
+fn direct_save_crash_matrix(append: bool, test: &str) {
     use std::os::unix::{fs::MetadataExt, process::CommandExt};
     // コンテナのrootはDACを迂回するため、同じテストを非特権UIDで実行する。
     if fs::metadata("/proc/self").unwrap().uid() == 0 {
         let status = std::process::Command::new(std::env::current_exe().unwrap())
-            .args([
-                "--exact",
-                "direct_save_crashes_leave_a_complete_old_copy_in_a_durable_backup",
-                "--nocapture",
-            ])
+            .args(["--exact", test, "--nocapture"])
             .uid(65534)
             .gid(65534)
             .status()
@@ -131,7 +143,10 @@ fn direct_save_crashes_leave_a_complete_old_copy_in_a_durable_backup() {
         save_file_with_hook(
             &path,
             &Buffer::new("new".repeat(100_000)).snapshot(),
-            &options(&path),
+            &WriteOptions {
+                append,
+                ..options(&path)
+            },
             |current| {
                 if stage == "RollbackSynced" && current == SaveStage::DirectChunkWritten {
                     return Err(std::io::Error::other("injected write error"));
@@ -152,12 +167,17 @@ fn direct_save_crashes_leave_a_complete_old_copy_in_a_durable_backup() {
     }
     for read_only_directory in [false, true] {
         let stage_names = stages().map(|stage| format!("{stage:?}"));
-        for stage in stage_names.iter().map(String::as_str).chain([
-            "CommitMarked",
-            "RollbackSynced",
-            "DirectCompleted",
-            "success",
-        ]) {
+        for stage in stage_names
+            .iter()
+            .map(String::as_str)
+            .filter(|stage| !append || *stage != "TargetTruncated")
+            .chain([
+                "CommitMarked",
+                "RollbackSynced",
+                "DirectCompleted",
+                "success",
+            ])
+        {
             let directory = tempfile::tempdir().unwrap();
             let source = directory.path().join("source");
             let recovery = directory.path().join("recovery");
@@ -175,11 +195,7 @@ fn direct_save_crashes_leave_a_complete_old_copy_in_a_durable_backup() {
             }
             // 対象ファイルはLatin1へフォールバックするため、出力文字は表現可能。
             let mut child = std::process::Command::new(std::env::current_exe().unwrap())
-                .args([
-                    "--exact",
-                    "direct_save_crashes_leave_a_complete_old_copy_in_a_durable_backup",
-                    "--nocapture",
-                ])
+                .args(["--exact", test, "--nocapture"])
                 .env("RUST_VIM_DIRECT_PATH", &path)
                 .env("RUST_VIM_DIRECT_STAGE", stage)
                 .env("TMPDIR", &recovery)
@@ -217,12 +233,19 @@ fn direct_save_crashes_leave_a_complete_old_copy_in_a_durable_backup() {
             };
             let found = backups(root);
             let current = fs::read(&path).unwrap();
+            let new_bytes = if append {
+                current
+                    .strip_prefix(old.as_slice())
+                    .expect("original prefix")
+            } else {
+                current.as_slice()
+            };
             match stage {
                 "BackupCreated" | "BackupWritten" | "BackupSynced" | "ReadySynced"
                 | "RollbackSynced" => assert_eq!(current, old),
-                "TargetTruncated" => assert!(current.is_empty()),
-                "DirectChunkWritten" => assert!(!current.is_empty() && current.len() < 300_000),
-                _ => assert_eq!(current, "new".repeat(100_000).into_bytes()),
+                "TargetTruncated" => assert!(new_bytes.is_empty()),
+                "DirectChunkWritten" => assert!(!new_bytes.is_empty() && new_bytes.len() < 300_000),
+                _ => assert_eq!(new_bytes, "new".repeat(100_000).as_bytes()),
             }
             if matches!(stage, "success" | "DirectCompleted") {
                 assert!(found.is_empty());
@@ -252,10 +275,7 @@ fn direct_save_crashes_leave_a_complete_old_copy_in_a_durable_backup() {
                     | "RollbackSynced"
             ) {
                 let status = std::process::Command::new(std::env::current_exe().unwrap())
-                    .args([
-                        "--exact",
-                        "direct_save_crashes_leave_a_complete_old_copy_in_a_durable_backup",
-                    ])
+                    .args(["--exact", test])
                     .env("RUST_VIM_DIRECT_PATH", &path)
                     .env("RUST_VIM_DIRECT_STAGE", "recover")
                     .env("TMPDIR", &recovery)

@@ -54,7 +54,8 @@ fn opening_error(path: &Path, error: io::Error) -> io::Error {
 }
 
 fn check_copy_overwrite(path: &Path, options: &WriteOptions) -> io::Result<()> {
-    if !options.force
+    if !options.append
+        && !options.force
         && options.expected.is_none()
         && let Ok(meta) = fs::metadata(path)
     {
@@ -101,7 +102,10 @@ pub(super) fn file_meta(meta: &fs::Metadata) -> FileMeta {
 }
 fn check(path: &Path, options: &WriteOptions) -> io::Result<Option<fs::Metadata>> {
     let current = metadata(path)?;
-    if !options.force && current.as_ref().map(file_meta) != options.expected {
+    if !options.force
+        && (!options.append || options.expected.is_some())
+        && current.as_ref().map(file_meta) != options.expected
+    {
         return Err(io::Error::other(
             "ファイルが外部で変更されています。上書きには :w! が必要です",
         ));
@@ -111,6 +115,12 @@ fn check(path: &Path, options: &WriteOptions) -> io::Result<Option<fs::Metadata>
             return Err(io::Error::other("通常ファイルではありません"));
         }
         if !options.force && super::file_readonly(path, meta) {
+            if options.append {
+                return Err(write_diagnostic(format!(
+                    "E505: \"{}\" is read-only (add ! to override)",
+                    path.display()
+                )));
+            }
             return Err(io::Error::other("読み取り専用ファイルです"));
         }
     }
@@ -123,7 +133,8 @@ pub fn file_write_initializes(path: &Path, options: &WriteOptions) -> bool {
             options.force
                 || (meta.is_file()
                     && !super::file_readonly(path, &meta)
-                    && options.expected.as_ref() == Some(&file_meta(&meta)))
+                    && (options.append && options.expected.is_none()
+                        || options.expected.as_ref() == Some(&file_meta(&meta))))
         }
         Err(_) => true,
     }
@@ -163,6 +174,30 @@ pub fn save_file(
     options: &WriteOptions,
 ) -> Result<SavedMeta, IoError> {
     save_file_with_hook(path, snapshot, options, |_| Ok(()))
+}
+
+fn write_target(
+    path: &Path,
+    options: &WriteOptions,
+) -> io::Result<(PathBuf, Option<fs::Metadata>)> {
+    check_copy_overwrite(path, options)?;
+    let target = resolve(path, 0).map_err(|error| opening_error(path, error))?;
+    if super::recovery::find(&target)?.is_some() {
+        return Err(io::Error::other(
+            "未完了の保存バックアップがあります。先に :recover を実行してください",
+        ));
+    }
+    if fs::metadata(&target).is_ok_and(|meta| meta.is_dir()) {
+        return Err(write_diagnostic(format!(
+            "E502: \"{}\" is a directory",
+            path.display()
+        )));
+    }
+    let original = check(if options.append { path } else { &target }, options)?;
+    if options.append && !options.force && original.is_none() {
+        return Err(opening_error(path, io::ErrorKind::NotFound.into()));
+    }
+    Ok((target, original))
 }
 
 fn write_report(
@@ -207,7 +242,17 @@ pub fn save_file_with_hook(
                 "往復変換が一致しません。上書きには :w! が必要です",
             ));
         }
+        let append_target = options
+            .append
+            .then(|| write_target(path, options))
+            .transpose()?;
         let mut format = options.format.clone();
+        if append_target
+            .as_ref()
+            .is_some_and(|(_, meta)| meta.is_some())
+        {
+            format.bom = false;
+        }
         let mut conversion = if matches!(format.encoding.name(), "" | "utf-8") {
             WriteConversion::Unchanged
         } else {
@@ -229,24 +274,14 @@ pub fn save_file_with_hook(
         let text = snapshot.byte_text();
         report = Some(write_report(&text, &format, options.binary, conversion));
         let bytes = super::encode_output(text, format, options.binary).map_err(io::Error::other)?;
-        check_copy_overwrite(path, options)?;
-        let target = resolve(path, 0).map_err(|error| opening_error(path, error))?;
-        if super::recovery::find(&target)?.is_some() {
-            return Err(io::Error::other(
-                "未完了の保存バックアップがあります。先に :recover を実行してください",
-            ));
-        }
-        if fs::metadata(&target).is_ok_and(|meta| meta.is_dir()) {
-            return Err(write_diagnostic(format!(
-                "E502: \"{}\" is a directory",
-                path.display()
-            )));
-        }
-        let original = check(&target, options)?;
+        let (target, original) = match append_target {
+            Some(target) => target,
+            None => write_target(path, options)?,
+        };
         let new_file = original.is_none();
         let parent = target.parent().expect("resolved parent");
         if let Some(original) = &original
-            && original.nlink() > 1
+            && (options.append || original.nlink() > 1)
         {
             return direct::save(
                 &target,
@@ -283,7 +318,12 @@ pub fn save_file_with_hook(
         temp.as_file().sync_all()?;
         hook(SaveStage::PermissionsCopied)?;
         check(&target, options)?;
-        let file = temp.persist(&target).map_err(|error| error.error)?;
+        let file = if options.append {
+            temp.persist_noclobber(&target)
+        } else {
+            temp.persist(&target)
+        }
+        .map_err(|error| error.error)?;
         hook(SaveStage::Renamed)?;
         directory.sync_all()?;
         hook(SaveStage::DirectorySynced)?;

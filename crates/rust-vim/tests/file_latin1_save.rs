@@ -11,6 +11,7 @@ fn latin1_file_save_protects_the_original_against_unrepresentable_unicode() {
             std::fs::write(&path, b"sentinel").unwrap();
         }
         let options = WriteOptions {
+            append: false,
             binary: false,
             format: FileOptions {
                 encoding: Encoding::Latin1,
@@ -62,6 +63,7 @@ fn latin1_file_save_writes_each_standalone_raw_byte_without_corrupting_its_prefi
         std::fs::write(&path, b"sentinel").unwrap();
         let snapshot = Buffer::with_empty_buffer(ByteText::from_bytes(source), false).snapshot();
         let options = WriteOptions {
+            append: false,
             binary: false,
             format: FileOptions {
                 encoding: Encoding::Latin1,

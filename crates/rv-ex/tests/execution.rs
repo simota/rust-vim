@@ -258,7 +258,17 @@ fn invalid_arguments_and_unimplemented_file_forms_do_not_emit_a_save_or_quit() {
         assert_eq!(configured.buffer().undo_sequence(), sequence);
         assert_eq!(configured.is_modified(), !succeeds);
     }
-    for command in ["quit! extra", "%quit!", "write >>file", "write %:p"] {
+    let mut appending = editor();
+    let effects = keys(&mut appending, ":write >>file\r");
+    let (id, version) = self::request(&effects, "file", false);
+    assert!(matches!(
+        effects.as_slice(),
+        [Effect::SaveFile { options, .. }] if options.append
+    ));
+    assert!(appending.handle(saved(id, version)).is_empty());
+    assert!(appending.is_modified());
+
+    for command in ["quit! extra", "%quit!", "write >file", "write %:p"] {
         let mut editor = editor();
         assert!(
             keys(&mut editor, &format!(":{command}\r")).is_empty(),

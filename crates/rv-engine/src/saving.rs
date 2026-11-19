@@ -4,6 +4,11 @@ use std::path::PathBuf;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum FileCommand {
+    AppendRange {
+        path: Option<PathBuf>,
+        force: bool,
+        lines: std::ops::Range<usize>,
+    },
     WriteRange {
         path: Option<PathBuf>,
         force: bool,
@@ -56,6 +61,7 @@ pub(super) struct PendingSave {
     pub(super) end_line: usize,
     written_lines: usize,
     recovery: bool,
+    pub(super) append: bool,
     after_auto_write: Option<AfterAutoWrite>,
     pub(super) request: RequestId,
     buffer: BufferId,
@@ -70,6 +76,12 @@ pub(super) struct PendingSave {
     associate: bool,
     whole: bool,
     force: bool,
+}
+impl PendingSave {
+    pub(super) fn set_append_output_format(&mut self, format: &FileOptions) {
+        self.options.format = format.format;
+        self.options.endofline = format.endofline;
+    }
 }
 impl Editor {
     /// Formats a completed sourced write with the original argument's spelling.
@@ -120,7 +132,9 @@ impl Editor {
             let force = pending.force && pending.associate;
             let opening = (self.range_confirmation_io == Some(request) && !pending.range_opened)
                 .then(|| self.file_report_text(&pending.path));
-            self.no_eol_lines.remove(&buffer);
+            if !pending.append {
+                self.no_eol_lines.remove(&buffer);
+            }
             if force {
                 self.set_buffer_readonly(buffer, false);
             }
@@ -254,7 +268,10 @@ impl Editor {
                 force,
                 quit,
                 lines,
-            } => self.write_command(path, force, quit, Some(lines)),
+            } => self.write_command(path, force, quit, Some(lines), false),
+            FileCommand::AppendRange { path, force, lines } => {
+                self.write_command(path, force, false, Some(lines), true)
+            }
             FileCommand::Read { path, after } => self.read_command(path, after),
             FileCommand::Edit { path, force } => self.edit_command(path, force),
             FileCommand::Quit { force } => {
@@ -267,7 +284,9 @@ impl Editor {
                 }
             }
             FileCommand::Recover => self.recover_command(),
-            FileCommand::Write { path, force, quit } => self.write_command(path, force, quit, None),
+            FileCommand::Write { path, force, quit } => {
+                self.write_command(path, force, quit, None, false)
+            }
         }
     }
     pub(super) fn unsaved_file_change_error(&mut self) -> String {
@@ -321,7 +340,7 @@ impl Editor {
             return Err(self.unsaved_file_change_error());
         }
         let quit = matches!(after, AfterAutoWrite::Quit);
-        let effects = self.write_command(None, false, quit, None)?;
+        let effects = self.write_command(None, false, quit, None, false)?;
         self.pending_save
             .as_mut()
             .expect("automatic save")
@@ -387,6 +406,7 @@ impl Editor {
         force: bool,
         quit: bool,
         lines: Option<std::ops::Range<usize>>,
+        append: bool,
     ) -> Result<Vec<Effect>, String> {
         if self.pending_save.is_some() {
             return Err("保存が完了するまでお待ちください".into());
@@ -403,6 +423,13 @@ impl Editor {
                     .is_none_or(|path| self.find_named_buffer(path) == Some(current_id))
             {
                 return Err(self.write_refusal("E45: 'readonly' option is set (add ! to override)"));
+            }
+            if append
+                && let Some(path) = path
+                && self.find_named_buffer(&path) != Some(current_id)
+            {
+                let alternate = self.name_buffer(path);
+                self.windows[self.active_window].alternate = Some(alternate);
             }
             return Err(self.write_refusal("E749: empty buffer"));
         }
@@ -435,22 +462,25 @@ impl Editor {
         let current_name = self
             .buffer_names
             .get(&self.windows[self.active_window].buffer);
-        let associate = current_name.is_none() || same_name;
+        let associate = same_name || (!append && current_name.is_none());
         if same_name && !force && self.readonly() {
             return Err(self.write_refusal("E45: 'readonly' option is set (add ! to override)"));
         }
-        if !whole && !force && same_name {
+        if !whole && !append && !force && same_name {
             return Err(self.write_refusal("E140: Use ! to write partial buffer"));
         }
         let format = self.file_options();
         let mut options = WriteOptions {
+            append,
             binary: self.binary(),
             format: format.clone(),
             expected: file
                 .filter(|_| same_path)
                 .and_then(|file| file.meta.clone()),
             force,
-            roundtrip_warning: same_path && file.is_some_and(|file| file.roundtrip_warning),
+            roundtrip_warning: !append
+                && same_path
+                && file.is_some_and(|file| file.roundtrip_warning),
         };
         if options.roundtrip_warning && !options.force {
             return Err("文字コードの往復変換が一致しません。上書きには :w! が必要です".into());
@@ -478,7 +508,9 @@ impl Editor {
         if snapshot.is_empty_buffer() {
             options.format.endofline = false;
         }
-        if let std::collections::hash_map::Entry::Vacant(entry) = self.buffer_names.entry(id) {
+        if !append
+            && let std::collections::hash_map::Entry::Vacant(entry) = self.buffer_names.entry(id)
+        {
             entry.insert(path.clone());
         } else if !associate {
             let alternate = self.name_buffer(path.clone());
@@ -488,6 +520,7 @@ impl Editor {
             initialized: false,
             range_opened: false,
             recovery: false,
+            append,
             after_auto_write: None,
             written_lines: if snapshot.is_empty_buffer() {
                 0
@@ -506,7 +539,7 @@ impl Editor {
             options: format,
             quit,
             associate,
-            whole,
+            whole: whole && !append,
             force,
         });
         self.message = Some("保存中".into());
@@ -553,6 +586,7 @@ impl Editor {
             quit: false,
             associate: true,
             recovery: true,
+            append: false,
             after_auto_write: None,
             whole: true,
             force: false,
@@ -617,8 +651,12 @@ impl Editor {
                     if !flags.is_empty() {
                         flags.push(' ');
                     }
-                    let details =
-                        format!("{}{}L, {}B written", flags, pending.written_lines, bytes);
+                    let verb = if pending.append {
+                        "appended"
+                    } else {
+                        "written"
+                    };
+                    let details = format!("{}{}L, {}B {verb}", flags, pending.written_lines, bytes);
                     let report = self.file_message_text_for_rows(
                         &self.file_report(&pending.path, &details),
                         self.range_completion_message_rows(),
@@ -688,7 +726,7 @@ impl Editor {
                             recovery: None,
                             options: committed_options,
                             meta: Some(saved.meta),
-                            roundtrip_warning: pending.recovery
+                            roundtrip_warning: (pending.recovery || pending.append)
                                 && self
                                     .files
                                     .get(&pending.buffer)
@@ -697,8 +735,8 @@ impl Editor {
                     );
                     self.unloaded_file_options.remove(&pending.buffer);
                 }
-                if let Some(report) = report {
-                    self.report_file_message(&report);
+                if let Some(report) = &report {
+                    self.report_file_message(report);
                 } else {
                     self.message = Some("元ファイルを復元しました".into());
                 }
@@ -709,9 +747,21 @@ impl Editor {
                             .get(&pending.buffer)
                             .map(|path| self.file_report_name(path))
                             .unwrap_or_else(|| "[No Name]".into());
-                        self.message = Some(format!(
-                            "E37: No write since last change\nE162: No write since last change for buffer \"{name}\""
-                        ));
+                        let refusal = "E37: No write since last change";
+                        let buffer =
+                            format!("E162: No write since last change for buffer \"{name}\"");
+                        if !self.script_ex_active
+                            && self.range_confirmation_io != Some(request)
+                            && let Some(report) = report
+                        {
+                            self.show_message_lines_output(vec![
+                                self.file_message_line(&report),
+                                refusal.to_owned().into(),
+                                buffer.into(),
+                            ]);
+                        } else {
+                            self.message = Some(format!("{refusal}\n{buffer}"));
+                        }
                         return self.finish_ex_io(request, false, Vec::new());
                     }
                     return self.finish_ex_io(request, true, vec![Effect::Quit]);
@@ -719,11 +769,36 @@ impl Editor {
             }
             Ok(_) => self.message = Some("保存結果のバージョンが一致しません".into()),
             Err(error) => {
+                let append_message = pending
+                    .append
+                    .then(|| {
+                        let name = self.file_report(&pending.path, "");
+                        let diagnostic = if error.0.ends_with("E212: Can't open file for writing") {
+                            self.file_report(&pending.path, "E212: Can't open file for writing")
+                        } else if error.0.starts_with("E502: ") || error.0.starts_with("E505: ") {
+                            let (prefix, details) = if error.0.starts_with("E502: ") {
+                                ("E502: ", "is a directory")
+                            } else {
+                                ("E505: ", "is read-only (add ! to override)")
+                            };
+                            let mut diagnostic = rv_core::ByteText::from(prefix);
+                            diagnostic.push_text(&name);
+                            diagnostic.push_text(&details.into());
+                            diagnostic
+                        } else {
+                            return None;
+                        };
+                        Some((name, diagnostic))
+                    })
+                    .flatten();
                 if self.script_ex_active && !pending.recovery {
                     const OPENING_ERROR: &str = "E212: Can't open file for writing";
                     let mut diagnostic: rv_core::ByteText = error.0.as_str().into();
                     let mut opening = None;
-                    if pending.initialized
+                    if let Some((name, report)) = &append_message {
+                        diagnostic = report.clone();
+                        opening = Some(name.clone());
+                    } else if pending.initialized
                         && error.0.starts_with('"')
                         && error.0.ends_with(OPENING_ERROR)
                     {
@@ -738,7 +813,17 @@ impl Editor {
                         quit: pending.quit,
                     });
                 }
-                self.message = Some(error.0);
+                if !self.script_ex_active
+                    && self.range_confirmation_io != Some(request)
+                    && let Some((opening, diagnostic)) = append_message
+                {
+                    self.show_message_lines_output(vec![
+                        self.file_message_line(&opening),
+                        self.file_message_line(&diagnostic),
+                    ]);
+                } else {
+                    self.message = Some(error.0);
+                }
             }
         }
         if let Some(after) = pending.after_auto_write {

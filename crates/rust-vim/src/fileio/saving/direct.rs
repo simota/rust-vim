@@ -37,7 +37,34 @@ pub(super) fn save(
     original: &fs::Metadata,
     hook: &mut impl FnMut(SaveStage) -> io::Result<()>,
 ) -> io::Result<SavedMeta> {
-    let mut file = OpenOptions::new().read(true).write(true).open(target)?;
+    let open = || {
+        OpenOptions::new()
+            .read(true)
+            .write(true)
+            .append(options.append)
+            .open(target)
+    };
+    let mut file = match open() {
+        Err(error)
+            if error.kind() == io::ErrorKind::PermissionDenied
+                && options.append
+                && options.force =>
+        {
+            // Restore the mode before writing. Use a descriptor for chmod so a
+            // concurrent replacement of the path cannot change another file.
+            let existing = File::open(target)?;
+            let before = existing.metadata()?;
+            if before.dev() != original.dev() || before.ino() != original.ino() {
+                return Err(io::Error::other("保存前にファイルが置き換えられました"));
+            }
+            let permissions = before.permissions();
+            existing.set_permissions(fs::Permissions::from_mode(permissions.mode() | 0o200))?;
+            let writable = open();
+            existing.set_permissions(permissions)?;
+            writable?
+        }
+        result => result?,
+    };
     recovery::lock(&file)?;
     let before = file.metadata()?;
     if before.dev() != original.dev() || before.ino() != original.ino() {
@@ -73,9 +100,11 @@ pub(super) fn save(
         return Err(io::Error::other("保存前にファイルが外部で変更されました"));
     }
     let mut write = || -> io::Result<()> {
-        file.set_len(0)?;
-        file.rewind()?;
-        hook(SaveStage::TargetTruncated)?;
+        if !options.append {
+            file.set_len(0)?;
+            file.rewind()?;
+            hook(SaveStage::TargetTruncated)?;
+        }
         for chunk in bytes.chunks(64 * 1024) {
             file.write_all(chunk)?;
             hook(SaveStage::DirectChunkWritten)?;
@@ -86,10 +115,14 @@ pub(super) fn save(
     };
     if let Err(error) = write() {
         let mut restore = || -> io::Result<()> {
-            let mut old = File::open(backup.path().join("original"))?;
-            file.seek(SeekFrom::Start(0))?;
-            file.set_len(0)?;
-            io::copy(&mut old, &mut file)?;
+            if options.append {
+                file.set_len(length)?;
+            } else {
+                let mut old = File::open(backup.path().join("original"))?;
+                file.seek(SeekFrom::Start(0))?;
+                file.set_len(0)?;
+                io::copy(&mut old, &mut file)?;
+            }
             file.sync_all()?;
             hook(SaveStage::RollbackSynced)?;
             recovery::unmark(backup.path())

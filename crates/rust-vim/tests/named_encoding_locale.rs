@@ -31,6 +31,7 @@ fn codec_names_use_environment_locale_without_changing_global_locale() {
             &path,
             &snapshot,
             &rv_core::WriteOptions {
+                append: false,
                 binary: false,
                 format: rv_core::FileOptions {
                     encoding: Encoding::Named("ascii//translit".into()),

@@ -233,6 +233,9 @@ impl Editor {
                         options.format.endofline = self.write_endofline(end, options.binary)
                             && !snapshot.is_empty_buffer();
                     }
+                    if let Some(pending) = self.pending_save.as_mut().filter(|p| p.append) {
+                        pending.set_append_output_format(&options.format);
+                    }
                 }
                 _ => {}
             }
