@@ -289,6 +289,7 @@ python3 scripts/differential-mapping.py
 python3 scripts/differential-select-mapping.py
 python3 scripts/differential-mapping-list.py
 python3 scripts/pty-mapping-list.py
+python3 scripts/pty-silent-ex-map.py
 python3 scripts/pty-option-output.py
 python3 scripts/differential-option-string-display.py
 python3 scripts/differential-option-home.py

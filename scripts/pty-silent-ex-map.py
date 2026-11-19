@@ -1,0 +1,61 @@
+#!/usr/bin/env python3
+"""Exのsilent修飾とマッピング照会を固定Vimの実端末と比較する。"""
+import importlib.util
+import json
+from pathlib import Path
+
+observer_path = Path(__file__).resolve().with_name('pty-global-read-report.py')
+spec = importlib.util.spec_from_file_location('observer', observer_path)
+observer = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(observer)
+observer.OTHER = b'unused\n'
+
+body = b'first\nsecond\nthird\n'
+edited = body[1:]
+global_map = b':nnoremap Q 0x\r'
+local_map = global_map + b':nmap <buffer> Q l\r'
+cases = [
+    ('define', b'', b':silent nnoremap Q 0x', [b'Q'], edited),
+    ('define-bang', b'', b':sil! nnoremap Q 0x | set report?', [b'Q'], edited),
+    ('definition-tail', b'', b':silent nnoremap Q 0x | normal Q', [], edited),
+    ('query-one', global_map, b':silent nmap Q', [], body),
+    ('query-many', global_map + b':nmap W l\r', b':silent nmap | set report?', [], body),
+    ('query-missing', b'', b':silent nmap Z | set report?', [], body),
+    ('query-between-print', global_map, b':1p | silent nmap Q | 2p', [b'j'], body),
+    ('remove', global_map, b':silent nunmap Q|nmap Q', [], body),
+    ('missing', b'', b':silent nunmap Q | set report?', [], body),
+    ('missing-bang', b'', b':silent! nunmap Q | set report?', [], body),
+    ('clear', global_map, b':silent nmapclear | nmap Q', [], body),
+    ('invalid-clear', global_map, b':silent nmapclear nope | set report?', [], body),
+    ('invalid-clear-bang', global_map, b':silent! nmapclear nope | nmap Q', [], body),
+    ('unique', global_map, b':silent nmap <unique> Q l | set report?', [b'Q'], edited),
+    ('unique-bang', global_map, b':silent! nmap <unique> Q l | set report?', [b'Q'], edited),
+    ('invalid-bang', global_map, b':silent! nmap! Q l | set report?', [b'Q'], edited),
+    ('visible-rhs', b'', b':silent nmap Q :visible', [b'Q', b'\x1b'], body),
+    ('silent-rhs', b'', b':silent nmap <silent> Q :visible', [b'Q', b'\x1b'], body),
+    ('prior-error', global_map, b':1p | silent nunmap Z | set report?', [], body),
+    ('prior-quiet-error', global_map, b':1p | silent! nunmap Z | 2p', [], body),
+    ('query-local', local_map, b':silent nmap <buffer> Q | set report?', [b'Q'], body),
+    ('remove-local', local_map, b':silent nunmap <buffer> Q|nmap Q', [b'Q'], edited),
+    ('clear-local', local_map, b':silent nmapclear <buffer> | set report?', [b'Q'], edited),
+    ('matched-query-overwrites', global_map, b':nmap <special><unique> Q', [b'j', b'\x0c'], body),
+    ('missing-query-clears', global_map, b':nmap <unique><nowait><buffer> Z', [b'j', b'\x0c'], body),
+]
+
+output = observer.ROOT / 'target/silent-ex-map-pty.json'
+output.parent.mkdir(parents=True, exist_ok=True)
+fields = ('during', 'post', 'acknowledged', 'following', 'saved', 'source', 'exit', 'restored')
+results = []
+for name, prelude, command, following, expected in cases:
+    case = (name, body, prelude, command + b'\r', False)
+    native, rust = [observer.observe(case, b'', use_native, following=following, disable_viminfo=True)
+                    for use_native in (True, False)]
+    differences = [field for field in fields if native[field] != rust[field]]
+    results.append({'name': name, 'native': native, 'rust': rust, 'differences': differences})
+    output.write_text(json.dumps({'vim_version': observer.VERSION, 'observations': results}))
+    for result in (native, rust):
+        assert bytes(result['saved']) == expected and bytes(result['source']) == body, name
+        assert result['exit'] == 0 and result['restored'], name
+    print(name, differences, flush=True)
+assert not any(row['differences'] for row in results)
+print(f'Silent Ex mapping: {len(results)} Native/Main PTY pairs matched', flush=True)

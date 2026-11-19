@@ -294,6 +294,7 @@ impl Executor {
             let silence = command.silence.with_parent(editor.normal_ex_silence());
             let line_operator = matches!(name, "delete" | "yank");
             let line_transfer = matches!(name, "move" | "copy" | "t");
+            let is_mapping = mapping::handles(name);
             let put = name == "put";
             if command.silence != ExSilence::Inherit
                 && !matches!(
@@ -303,6 +304,7 @@ impl Executor {
                 && !command.command.is_print()
                 && !line_operator
                 && !line_transfer
+                && !is_mapping
                 && !put
             {
                 return Err("このExコマンドのsilent修飾は未対応です".into());
@@ -784,9 +786,16 @@ impl Executor {
                 resolved.clear();
                 continue;
             }
-            if mapping::handles(name) {
-                mapping::execute(editor, &command)
-                    .inspect_err(|error| mapping::report_error(editor, error))?;
+            if is_mapping {
+                if let Err(error) = mapping::execute(editor, &command, silence)
+                    && silence != ExSilence::MessagesAndErrors
+                {
+                    if !messages.is_empty() {
+                        return Err(report_command_error(editor, &mut messages, error));
+                    }
+                    mapping::report_error(editor, &error);
+                    return Err(error);
+                }
                 if editor.defer_paged_ex_text(&crate::text_part(source, remaining)) {
                     return Ok(Vec::new());
                 }

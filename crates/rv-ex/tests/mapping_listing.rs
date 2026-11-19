@@ -65,6 +65,22 @@ fn mapping_columns_align_mode_lhs_and_flags() {
     assert_eq!(listing(&[], "nmap"), "No mapping found");
 }
 #[test]
+fn a_short_mapping_row_preserves_cells_to_the_right_of_its_output() {
+    let mut editor = rv_engine::Editor::with_text("first\nsecond".into())
+        .with_ex_handler(std::rc::Rc::new(rv_ex::Executor));
+    editor.execute_ex("nnoremap Q 0x");
+    for key in ":nmap <special><unique> Q".chars() {
+        editor.handle(rv_engine::Event::Key(rv_engine::Key::Char(key)));
+    }
+    editor.handle(rv_engine::Event::Key(rv_engine::Key::Enter));
+    assert_eq!(editor.message(), Some("n  Q           * 0x"));
+    assert_eq!(
+        editor.presentation_message(),
+        Some("n  Q           * 0xque> Q")
+    );
+}
+
+#[test]
 fn mapping_listing_uses_bucket_and_definition_order_across_modes() {
     assert_eq!(
         listing(&["nmap Q x", "nmap A y"], "nmap"),

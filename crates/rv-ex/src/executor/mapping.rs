@@ -1,5 +1,5 @@
 use MappingMode::{Command, Insert, Normal, Operator, Select, Visual};
-use rv_engine::{Editor, Key, MappingMode, MappingOptions, MappingScope};
+use rv_engine::{Editor, ExSilence, Key, MappingMode, MappingOptions, MappingScope};
 
 pub(super) fn handles(name: &str) -> bool {
     name.ends_with("map") || name.ends_with("mapclear")
@@ -341,6 +341,7 @@ pub(super) fn report_error(editor: &mut Editor, error: &str) {
 pub(super) fn execute(
     editor: &mut Editor,
     command: &crate::ParsedCommand<'_>,
+    silence: ExSilence,
 ) -> Result<(), String> {
     let name = command.command.name;
     let modes = modes(name, command.force)?;
@@ -423,6 +424,9 @@ pub(super) fn execute(
         if !lhs.is_empty() {
             rv_engine::validate_mapping_lhs(&lhs)?;
         }
+        if silence != ExSilence::Inherit {
+            return Ok(());
+        }
         let mut lines = Vec::new();
         let scopes: &[MappingScope] = if options.scope == MappingScope::Buffer {
             &[MappingScope::Buffer]
@@ -461,7 +465,8 @@ pub(super) fn execute(
                 }
             }
         }
-        if lines.is_empty() {
+        let found = !lines.is_empty();
+        if !found {
             lines.push("No mapping found".into());
         }
         if lines.iter().any(rv_engine::ByteText::has_raw_bytes) {
@@ -484,7 +489,12 @@ pub(super) fn execute(
         } else if lines.len() == 1
             && display_width(editor, &lines[0]) < usize::from(editor.dimensions().0)
         {
-            editor.report_raw_text_cursor_message(lines.pop().unwrap().as_str().to_owned());
+            let line = lines.pop().unwrap();
+            if found {
+                editor.report_short_mapping_listing(line);
+            } else {
+                editor.report_raw_text_cursor_message(line.as_str().to_owned());
+            }
         } else {
             editor.show_message_output(
                 lines

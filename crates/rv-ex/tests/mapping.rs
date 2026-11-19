@@ -25,6 +25,89 @@ fn normal_multikey_mapping_expands_before_the_command_parser() {
     input(&mut e, ":nmap Qq 2x\rQq");
     assert_eq!(e.buffer().text(), "cdef");
 }
+
+#[test]
+fn ex_silent_defines_and_queries_without_changing_mapping_attributes() {
+    let mut e = editor("abcdef");
+    e.execute_ex("silent nnoremap Q x");
+    assert_eq!(e.message(), None);
+    let definitions = e.mapping_listing_in_scope(
+        rv_engine::MappingScope::Global,
+        &[rv_engine::MappingMode::Normal],
+    );
+    assert_eq!(definitions.len(), 1);
+    assert!(!definitions[0].remap);
+    e.execute_ex("silent nmap Q | set report?");
+    assert_eq!(e.message(), Some("  report=2"));
+    input(&mut e, "Q");
+    assert_eq!(e.buffer().text(), "bcdef");
+    e.execute_ex("silent nunmap Q");
+    assert!(
+        e.mapping_definitions(rv_engine::MappingMode::Normal)
+            .is_empty()
+    );
+    e.execute_ex("silent nnoremap Q :visible");
+    input(&mut e, "Q");
+    assert_eq!(e.command_line(), Some("visible"));
+}
+
+#[test]
+fn ex_silent_bang_suppresses_mapping_errors_and_preserves_the_tail() {
+    let mut e = editor("abcdef");
+    e.execute_ex("silent nunmap Z | set number");
+    assert_eq!(e.message(), Some("E31: No such mapping"));
+    assert_eq!(
+        e.option("number"),
+        Some(&rv_engine::OptionValue::Bool(false))
+    );
+    e.execute_ex("silent! nunmap Z | set number");
+    assert_eq!(e.message(), None);
+    assert_eq!(
+        e.option("number"),
+        Some(&rv_engine::OptionValue::Bool(true))
+    );
+    e.execute_ex("nmap Q x");
+    e.execute_ex("silent! nmap <unique> Q l | set nonumber");
+    assert_eq!(e.message(), None);
+    assert_eq!(
+        e.option("number"),
+        Some(&rv_engine::OptionValue::Bool(false))
+    );
+    input(&mut e, "Q");
+    assert_eq!(e.buffer().text(), "bcdef");
+    e.execute_ex("silent nmapclear");
+    assert!(
+        e.mapping_definitions(rv_engine::MappingMode::Normal)
+            .is_empty()
+    );
+}
+
+#[test]
+fn ex_silent_normal_keeps_nested_mapping_errors_silent() {
+    let mut e = editor("abcdef");
+    input(
+        &mut e,
+        ":nmap Q :nunmap Z<Bar>set number<CR>\r:silent! normal Q\r",
+    );
+    assert_eq!(e.message(), None);
+    assert_eq!(
+        e.option("number"),
+        Some(&rv_engine::OptionValue::Bool(true))
+    );
+}
+
+#[test]
+fn ex_silent_mapping_keeps_prior_output_until_enter() {
+    for (modifier, last) in [("silent", "E31: No such mapping"), ("silent!", "last")] {
+        let mut e = editor("first\nlast");
+        input(&mut e, &format!(":1p | {modifier} nunmap Z | 2p\r"));
+        let output = e.history_output().expect("combined mapping output");
+        assert_eq!(output.raw_lines(), &["first", last]);
+        input(&mut e, "\r");
+        assert!(!e.command_needs_response());
+        assert_eq!(e.buffer().text(), "first\nlast");
+    }
+}
 #[test]
 fn recursive_and_nonrecursive_definitions_choose_whether_to_remap_rhs() {
     for (command, expected) in [("nmap", "bcdef"), ("nnoremap", "abcdef")] {

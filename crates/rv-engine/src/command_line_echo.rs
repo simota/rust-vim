@@ -335,16 +335,24 @@ impl CommandLineEcho {
         echo
     }
     pub fn repaint_message(&mut self, text: &ByteText, columns: u16) {
+        self.paint_message(text, columns, true);
+    }
+    pub(super) fn overwrite_message(&mut self, text: &ByteText, columns: u16) {
+        self.paint_message(text, columns, false);
+    }
+    fn paint_message(&mut self, text: &ByteText, columns: u16, clear_tail: bool) {
         if self.native.is_none() {
             *self =
                 Self::native_snapshot("", &self.physical_text().into(), columns, self.ambiwidth);
         }
         self.native.as_mut().expect("native message").message = true;
         self.position = 0;
-        self.put_text(
-            &crate::native_message::native_screen_text(&text.to_bytes()),
-            columns,
-        );
+        let text = crate::native_message::native_screen_text(&text.to_bytes());
+        if clear_tail {
+            self.put_text(&text, columns);
+        } else {
+            self.paint_text(&text, columns);
+        }
         self.move_cursor(self.position, columns);
     }
     pub(crate) fn clear_message(&mut self, columns: u16) {

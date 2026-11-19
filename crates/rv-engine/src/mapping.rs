@@ -487,6 +487,20 @@ impl Editor {
         }
         self.set_mapping_with_options(modes, primary, rhs, options)
     }
+    pub fn report_short_mapping_listing(&mut self, line: crate::ByteText) {
+        // Vim writes the matched row over the command without clearing cells to its right.
+        if let Some(mut echo) = self
+            .completed_command_line_echo()
+            .filter(|echo| echo.rows(self.cols) == 1)
+            .cloned()
+            && !line.as_str().chars().any(char::is_control)
+        {
+            echo.overwrite_message(&line, self.cols);
+            self.report_file_message_echo(&line, echo);
+        } else {
+            self.report_raw_text_cursor_message(line.as_str().to_owned());
+        }
+    }
     pub fn mapping_definitions(&self, mode: MappingMode) -> Vec<(Vec<Key>, Vec<Key>, bool)> {
         self.mapping_definitions_in_scope(MappingScope::Global, mode)
     }
