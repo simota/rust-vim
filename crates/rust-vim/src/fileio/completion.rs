@@ -71,10 +71,11 @@ pub fn complete_filename_candidates_with_diagnostics(
         shell_xquote: context.shell_xquote.clone(),
         shell_xescape: context.shell_xescape.clone(),
     };
-    let bytes = rv_ex::expand_completion_filename_pattern(
+    let bytes = rv_ex::expand_completion_filename_pattern_with_shell(
         &ByteText::from_bytes(&bytes),
         context.expression.as_ref(),
         context.ignore_case,
+        context.shell.as_os_str(),
         |path, modifiers| {
             super::filename::path_modifiers_controlled(
                 path,

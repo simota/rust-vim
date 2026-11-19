@@ -41,3 +41,44 @@ esac
    assert result['text']=='foo/path.txt word',item
 
 print('Shell filenames: complete Native/Root argv and error presence matched',len(observations))
+
+# Use capture programs named like different shells to compare argv without
+# depending on those interpreters being installed on the CI host.
+quote_output = Path(os.environ.get('RV_SHELL_FILENAME_QUOTE_OBSERVATIONS',
+                                   '/tmp/rust-vim-shell-filename-quote-argv.json'))
+names = [b'plain.txt', b"a 'b'!.txt", b'left\\right.txt', b'a\nb!.txt',
+         b"r\xffa\\'!%#.txt", '日本 語'.encode(), b'a"\tb#%.txt']
+profiles = ['capture-sh', 'capture-fish', 'capture-tcsh', 'capture-pwsh', 'fish/capture-sh',
+            'capture-fish-pwsh', 'capture-powershell']
+observations = []
+with tempfile.TemporaryDirectory(prefix='rv-filename-shellquote-') as directory:
+    root = Path(directory)
+    (root / 'fish').mkdir()
+    capture = root / 'argv'
+    program = root / 'program.json'
+    command = '!capture %:t:S'
+    environment = {**os.environ, 'SHELL': '/bin/sh', 'LC_ALL': 'C.UTF-8'}
+    for profile in profiles:
+        shell = root / profile
+        shell.write_text('#!/bin/sh\nprintf \'%s\\0\' "$@" > argv\n')
+        shell.chmod(0o700)
+        config = 'set shell=' + str(shell)
+        program.write_text(json.dumps({'commands': [config, command], 'observe_message': True}))
+        for name in names:
+            path = root / os.fsdecode(name)
+            path.write_bytes(b'alpha\n')
+            subprocess.run([vim, '-Nu', 'NONE', '-N', '-n', '-i', 'NONE', '-es', str(path),
+                            '-c', config, '-c', 'silent ' + command, '-c', 'qa!'],
+                           cwd=root, env=environment, capture_output=True, check=True, timeout=10)
+            expected = capture.read_bytes()
+            capture.unlink()
+            actual = json.loads(subprocess.check_output([driver, str(path), str(program), '--commands'],
+                                                        cwd=root, env=environment, text=True, timeout=10))
+            result = capture.read_bytes()
+            capture.unlink()
+            assert actual['text'] == 'alpha' and path.read_bytes() == b'alpha\n'
+            row = {'shell': profile, 'name': list(name), 'native': list(expected), 'rust': list(result)}
+            observations.append(row)
+            quote_output.write_text(json.dumps(observations))
+            assert result == expected, row
+print(f'Shell filename quote: {len(observations)} Native/Root argv matched')

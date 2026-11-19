@@ -1,5 +1,6 @@
 use rv_engine::{ByteText, Editor, FilenameCompletionExpression};
 use std::{
+    ffi::OsStr,
     os::unix::ffi::OsStrExt,
     path::{Path, PathBuf},
 };
@@ -8,6 +9,22 @@ pub fn expand_completion_filename_pattern(
     pattern: &ByteText,
     expression: Option<&FilenameCompletionExpression>,
     ignore_case: bool,
+    resolve: impl FnMut(&Path, &str) -> Result<PathBuf, String>,
+) -> Vec<u8> {
+    expand_completion_filename_pattern_with_shell(
+        pattern,
+        expression,
+        ignore_case,
+        OsStr::new("sh"),
+        resolve,
+    )
+}
+
+pub fn expand_completion_filename_pattern_with_shell(
+    pattern: &ByteText,
+    expression: Option<&FilenameCompletionExpression>,
+    ignore_case: bool,
+    shell: &OsStr,
     mut resolve: impl FnMut(&Path, &str) -> Result<PathBuf, String>,
 ) -> Vec<u8> {
     let Some(expression) = expression else {
@@ -34,6 +51,7 @@ pub fn expand_completion_filename_pattern(
             &suffix,
             &mut resolved.iter(),
             expression.unnamed,
+            shell,
             |name, pattern, replacement, global| {
                 Editor::substitute_filename_text(name, pattern, replacement, global, ignore_case)
             },

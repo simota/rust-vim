@@ -15,7 +15,9 @@ mod executor;
 mod filename;
 pub use filename::{escape_completion_filename, escape_completion_shell_filename};
 mod filename_completion;
-pub use filename_completion::expand_completion_filename_pattern;
+pub use filename_completion::{
+    expand_completion_filename_pattern, expand_completion_filename_pattern_with_shell,
+};
 mod global;
 mod line_operation;
 mod line_transfer;

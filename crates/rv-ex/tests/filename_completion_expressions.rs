@@ -122,6 +122,36 @@ fn argument_list_completion_preserves_globs_and_literal_modifier_suffixes() {
     }
 }
 #[test]
+fn shell_quote_in_completion_uses_the_requested_shell() {
+    let mut e = editor();
+    load(&mut e, b"left\\right.txt");
+    e.set_option("shell", OptionValue::Str("/bin/fish".into()))
+        .unwrap();
+    let effects = ":e %:S\t"
+        .chars()
+        .flat_map(|c| e.handle(Event::Key(Key::Char(c))))
+        .collect::<Vec<_>>();
+    let [
+        Effect::CompleteFilename {
+            pattern, context, ..
+        },
+    ] = effects.as_slice()
+    else {
+        panic!("{effects:?}");
+    };
+    e.set_option("shell", OptionValue::Str("/bin/sh".into()))
+        .unwrap();
+    let expanded = rv_ex::expand_completion_filename_pattern_with_shell(
+        pattern,
+        context.expression.as_ref(),
+        context.ignore_case,
+        context.shell.as_os_str(),
+        |_, _| panic!("shell quoting does not require a path modifier"),
+    );
+    assert_eq!(expanded, b"'left\\\\right.txt'");
+}
+
+#[test]
 fn real_input_requests_own_the_expression_home_and_substitution_case_setting() {
     let mut e = editor();
     e.set_home_directory(Some("/fixture/home".into()));

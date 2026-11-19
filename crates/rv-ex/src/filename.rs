@@ -407,11 +407,15 @@ pub(crate) fn modify(
     resolved: &mut std::slice::Iter<'_, std::path::PathBuf>,
     unnamed: bool,
 ) -> Result<Modified, String> {
+    let Some(rv_engine::OptionValue::Str(shell)) = editor.option("shell") else {
+        unreachable!("shell option type");
+    };
     modify_with(
         name,
         source,
         resolved,
         unnamed,
+        shell,
         |name, pattern, replacement, global| {
             rv_engine::Editor::substitute_filename_text(
                 name,
@@ -432,6 +436,7 @@ pub(crate) fn modify_with(
     source: &ByteText,
     resolved: &mut std::slice::Iter<'_, std::path::PathBuf>,
     unnamed: bool,
+    shell: &std::ffi::OsStr,
     mut substitute: impl FnMut(
         &[u8],
         &ByteText,
@@ -479,20 +484,37 @@ pub(crate) fn modify_with(
         used += sub.used_bytes;
     }
     if suffix[used..].starts_with(b":S") {
-        let mut quoted = vec![b'\''];
-        for byte in value {
-            if byte == b'\'' {
-                quoted.extend_from_slice(b"'\\''");
-            } else {
-                quoted.push(byte);
-            }
-        }
-        quoted.push(b'\'');
-        value = quoted;
+        value = quote_for_shell(&value, shell);
         used += 2;
     }
     if value.is_empty() {
         return Err(EMPTY_FILENAME.into());
     }
     Ok(finish_modifiers(source, value, used, diagnostic))
+}
+
+fn quote_for_shell(value: &[u8], shell: &std::ffi::OsStr) -> Vec<u8> {
+    let tail = shell
+        .as_encoded_bytes()
+        .rsplit(|&byte| byte == b'/')
+        .next()
+        .expect("shell option has a tail");
+    let contains = |name: &[u8]| tail.windows(name.len()).any(|part| part == name);
+    let (csh, fish, powershell) = (contains(b"csh"), contains(b"fish"), contains(b"pwsh"));
+    let mut quoted = Vec::with_capacity(value.len() + 2);
+    quoted.push(b'\'');
+    for &byte in value {
+        match byte {
+            b'\'' if powershell => quoted.extend_from_slice(b"''"),
+            b'\'' => quoted.extend_from_slice(b"'\\''"),
+            _ => {
+                if fish && byte == b'\\' || csh && matches!(byte, b'!' | b'\n') {
+                    quoted.push(b'\\');
+                }
+                quoted.push(byte);
+            }
+        }
+    }
+    quoted.push(b'\'');
+    quoted
 }
