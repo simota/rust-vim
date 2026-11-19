@@ -4,6 +4,40 @@ fn editor(text: &str) -> Editor {
     Editor::with_text(text.into()).with_ex_handler(Rc::new(rv_ex::Executor))
 }
 #[test]
+fn normal_ampersand_repeats_the_substitution_on_the_counted_lines() {
+    let mut e = editor("a a b\na a b\na a b\na a b");
+    for key in ":1s/a/X/g\rj2&".chars() {
+        e.handle(Event::Key(Key::Char(key)));
+    }
+    assert_eq!(e.buffer().text(), "X X b\nX a b\nX a b\na a b");
+    assert_eq!(e.cursor(), (2, 0));
+    assert_eq!(
+        e.register(RegisterName::new(':').unwrap())
+            .unwrap()
+            .text
+            .as_str(),
+        ".,.+1s"
+    );
+}
+
+#[test]
+fn normal_g_ampersand_uses_the_last_search_and_preserves_the_flags() {
+    let mut e = editor("a a b b\na a b b\na a b b\nlast");
+    for key in ":1s/a/X/g\r/b\rg&".chars() {
+        e.handle(Event::Key(Key::Char(key)));
+    }
+    assert_eq!(e.buffer().text(), "X X X X\na a X X\na a X X\nlast");
+    assert_eq!(e.cursor(), (2, 0));
+    assert_eq!(
+        e.register(RegisterName::new(':').unwrap())
+            .unwrap()
+            .text
+            .as_str(),
+        "1s/a/X/g"
+    );
+}
+
+#[test]
 fn repeated_substitution_keeps_the_line_end_preference() {
     for command in ["s", "&", "&&", "~"] {
         let mut e = editor("a first\n  a second\n  a third");

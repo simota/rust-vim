@@ -9,7 +9,13 @@ pub(super) fn execute(
     command: &crate::ParsedCommand<'_>,
     source: &rv_engine::ByteText,
 ) -> Result<(), String> {
-    let range = crate::address::resolve(editor, &command.range, source)?;
+    let range = crate::address::resolve(editor, &command.range, source).map_err(|message| {
+        if message == "行番号が範囲外です" {
+            report_error(editor, "E16: Invalid range".into())
+        } else {
+            message
+        }
+    })?;
     if command.force {
         return Err("この置換コマンドに!は指定できません".into());
     }
@@ -81,10 +87,12 @@ pub(super) fn execute(
     if options.count_only {
         options.confirm = false;
     }
-    editor.prepare_substitute_text(
-        replacement.as_ref().filter(|_| !reuse_replacement),
-        options.clone(),
-    )?;
+    editor
+        .prepare_substitute_text(
+            replacement.as_ref().filter(|_| !reuse_replacement),
+            options.clone(),
+        )
+        .map_err(|message| report_error(editor, message))?;
     rest = rest.trim_start_matches([' ', '\t']);
     let count_len = rest.bytes().take_while(u8::is_ascii_digit).count();
     let mut lines = Some(range.first.max(1) - 1..range.last.max(1));

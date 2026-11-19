@@ -1238,6 +1238,19 @@ impl Editor {
         self.sync_command_line_cursor();
         Vec::new()
     }
+    fn start_ex_prompt(&mut self, range: &str) {
+        self.search_input = None;
+        self.command_line_cursor = None;
+        self.command_line = Some(range.into());
+        self.begin_command_history();
+        self.start_command_line_echo();
+        self.command_line_typed = false;
+        self.command_line_register = None;
+        self.command_line_literal = false;
+        self.command_line_literal_number = Default::default();
+        self.command_completion = None;
+    }
+
     pub(super) fn execute_normal_command(&mut self, command: Command) -> Vec<Effect> {
         let old_line_count = self.buffer().line_count();
         if matches!(
@@ -1322,6 +1335,28 @@ impl Editor {
                 self.insert_count = count.unwrap_or(1);
             }
             Command::Repeat { count } => self.repeat_change(count),
+            Command::RepeatSubstitute { count } => {
+                let range = match count {
+                    Some(1) => ".".to_owned(),
+                    Some(count) => format!(".,.+{}", count - 1),
+                    None => String::new(),
+                };
+                self.start_ex_prompt(&range);
+                self.command_line_typed = self
+                    .current_input
+                    .is_some_and(|input| input.source == KeySource::Typed);
+                self.prepend_keys(
+                    [Key::Char('s'), Key::Enter]
+                        .into_iter()
+                        .map(|key| QueuedKey {
+                            key,
+                            source: KeySource::Script,
+                            remap: false,
+                        })
+                        .collect(),
+                );
+            }
+            Command::RepeatSubstituteAll => return self.execute_ex("%s//~/&"),
             Command::LowercaseVisual { .. } => self.lowercase_visual(),
             Command::Undo { count } => self.undo_changes(false, count.unwrap_or(1), false),
             Command::HalfPageDown { count } => self.half_page_down(count),
@@ -1365,16 +1400,7 @@ impl Editor {
                 } else {
                     ""
                 };
-                self.search_input = None;
-                self.command_line_cursor = None;
-                self.command_line = Some(range.into());
-                self.begin_command_history();
-                self.start_command_line_echo();
-                self.command_line_typed = false;
-                self.command_line_register = None;
-                self.command_line_literal = false;
-                self.command_line_literal_number = Default::default();
-                self.command_completion = None;
+                self.start_ex_prompt(range);
             }
         }
         if old_line_count != self.buffer().line_count() {

@@ -172,6 +172,10 @@ pub enum Command {
     Repeat {
         count: Option<u32>,
     },
+    RepeatSubstitute {
+        count: Option<u32>,
+    },
+    RepeatSubstituteAll,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Parse {
@@ -351,6 +355,8 @@ impl Parser {
             Prefix::G => {
                 return if c == 'g' {
                     self.target(Target::Motion(Motion::FirstLine))
+                } else if c == '&' && self.operator.is_none() {
+                    Parse::Done(Command::RepeatSubstituteAll)
                 } else if !visual && matches!(c, 'u' | 'U' | '~') {
                     let op = match c {
                         'u' => Operator::Lowercase,
@@ -594,6 +600,7 @@ impl Parser {
                 count,
             },
             '.' => Command::Repeat { count },
+            '&' => Command::RepeatSubstitute { count },
             'u' => Command::Undo { count },
             '\u{12}' => Command::Redo { count },
             '\x04' => Command::HalfPageDown { count },
