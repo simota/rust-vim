@@ -17,24 +17,38 @@ cases += [('overlap-short-prefix-expired',b'\x1bxy'),('overlap-long-prefix-expir
 for mode,keys in cases:
  with tempfile.TemporaryDirectory(prefix='rust-vim-termcode-native-') as directory:
   root=Path(directory);ready=root/'ready';state=root/'state';script=root/'init.vim';q=lambda p:"'"+str(p)+"'"
+  prefix_consumed=root/'prefix-consumed'
   config=''
   if mode.startswith('overlap'):
    first,second=('\\ex','\\exy') if '-short' in mode else ('\\exy','\\ex')
    config='execute "set <M-x>='+first+'"\nexecute "set <M-y>='+second+'"\n'
-  script.write_text(config+('execute "set <M-x>=\\ex"\n' if mode.startswith('alt') else '')+'let results=[]\ncall writefile(["ready"],'+q(ready)+')\nwhile 1\nlet c=getcharstr()\nif c==nr2char(4) | break | endif\ncall add(results,{"chars":str2list(c,1)})\nendwhile\ncall writefile([json_encode(results)],'+q(state)+')\nqa!\n')
+  record_prefix=(
+   f'if len(results)==1 | call writefile([], {q(prefix_consumed)}) | endif\n'
+   if mode.endswith('-expired') else ''
+  )
+  script.write_text(
+   config+('execute "set <M-x>=\\ex"\n' if mode.startswith('alt') else '')
+   + f'let results=[]\ncall writefile(["ready"],{q(ready)})\n'
+   + 'while 1\nlet c=getcharstr()\nif c==nr2char(4) | break | endif\n'
+   + 'call add(results,{"chars":str2list(c,1)})\n'+record_prefix
+   + f'endwhile\ncall writefile([json_encode(results)],{q(state)})\nqa!\n'
+  )
   master,slave=pty.openpty();fcntl.ioctl(slave,termios.TIOCSWINSZ,struct.pack('HHHH',24,80,0,0));before=termios.tcgetattr(slave);raw=bytearray();proc=subprocess.Popen([vim,'-Nu','NONE','-N','-n','-i','NONE','-S',str(script)],stdin=slave,stdout=slave,stderr=slave,env={**os.environ,'TERM':'xterm-256color'})
   def pump():
    if select.select([master],[],[],.01)[0]:raw.extend(os.read(master,65536))
   try:
    end=time.monotonic()+10
    while not ready.exists():assert proc.poll() is None and time.monotonic()<end;pump()
+   end=time.monotonic()+10
    if mode.endswith('-expired'):
     prefix=2 if '-prefix-' in mode else 1
     os.write(master,keys[:prefix]);deadline=time.monotonic()+1.2
     while time.monotonic()<deadline:pump()
+    while not prefix_consumed.exists():
+     assert proc.poll() is None and time.monotonic()<end,(mode,bytes(raw))
+     pump()
     os.write(master,keys[prefix:]+b'\x04')
    else:os.write(master,keys+b'\x04')
-   end=time.monotonic()+10
    while proc.poll() is None:assert time.monotonic()<end;pump()
    assert b'Error detected' not in raw,bytes(raw)
    row={'mode':mode,'bytes':list(keys),'keys':json.loads(state.read_text()),'exit':proc.wait(),'termios_restored':termios.tcgetattr(slave)==before,'raw':list(raw)};out.append(row);assert row['exit']==0 and row['termios_restored'] and row['keys'],row
