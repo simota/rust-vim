@@ -222,17 +222,20 @@ impl Driver {
                     request,
                     path,
                     modifiers,
+                    options,
                 } => Event::FilenameResolved {
                     request,
                     result: env::current_dir()
                         .map_err(|error| rv_core::IoError(error.to_string()))
                         .and_then(|cwd| {
                             let home_directory = env::var_os("HOME").map(std::path::PathBuf::from);
-                            rust_vim::fileio::resolve_filename_modifiers(
+                            rust_vim::fileio::resolve_filename_modifiers_controlled(
                                 &path,
                                 &modifiers,
                                 &cwd,
                                 home_directory.as_deref(),
+                                &options,
+                                Default::default(),
                             )
                         }),
                 },

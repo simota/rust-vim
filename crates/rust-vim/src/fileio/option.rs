@@ -24,6 +24,17 @@ pub fn expand_option_environment(
 pub fn expand_option_environment_with_identifiers(
     value: &OsStr,
     identifiers: &rv_engine::IdentifierCharacters,
+    lookup: impl FnMut(&OsStr) -> Option<OsString>,
+    user_home: impl FnMut(&OsStr, ExpansionControl<'_>) -> Result<Option<OsString>, IoError>,
+    control: ExpansionControl<'_>,
+) -> Result<OsString, IoError> {
+    expand_environment(value, identifiers, None, lookup, user_home, control)
+}
+
+pub(super) fn expand_environment(
+    value: &OsStr,
+    identifiers: &rv_engine::IdentifierCharacters,
+    filenames: Option<&rv_engine::FilenameCharacters>,
     mut lookup: impl FnMut(&OsStr) -> Option<OsString>,
     mut user_home: impl FnMut(&OsStr, ExpansionControl<'_>) -> Result<Option<OsString>, IoError>,
     control: ExpansionControl<'_>,
@@ -83,23 +94,41 @@ pub fn expand_option_environment_with_identifiers(
                 replacement = lookup(OsStr::from_bytes(name)).map(|value| (value, tail));
             }
         } else if input[at] == b'~' && at_start {
-            let end = input[at + 1..]
-                .iter()
-                .position(|byte| matches!(byte, b'/' | b' ' | b',' | b'\t' | b'\n'))
-                .map_or(input.len(), |offset| at + 1 + offset);
-            let home = if end == at + 1 {
-                lookup(OsStr::new("HOME")).map(|home| {
-                    std::fs::canonicalize(std::path::Path::new(&home))
-                        .map(|path| path.into_os_string())
-                        .unwrap_or(home)
-                })
+            let name_start = at + 1;
+            replacement = if input
+                .get(name_start)
+                .is_none_or(|byte| matches!(byte, b'/' | b' ' | b',' | b'\t' | b'\n'))
+            {
+                lookup(OsStr::new("HOME"))
+                    .map(|home| {
+                        std::fs::canonicalize(std::path::Path::new(&home))
+                            .map(|path| path.into_os_string())
+                            .unwrap_or(home)
+                    })
+                    .map(|home| (home, name_start))
             } else {
-                user_home(
-                    OsStr::from_bytes(&input[at + 1..end]),
-                    deadline.remaining()?,
-                )?
+                let end = input[name_start..]
+                    .iter()
+                    .position(|&byte| {
+                        byte == b'/'
+                            || filenames.map_or_else(
+                                || matches!(byte, b' ' | b',' | b'\t' | b'\n'),
+                                |filenames| !filenames.contains(u32::from(byte)),
+                            )
+                    })
+                    .map_or(input.len(), |offset| name_start + offset);
+                if end > name_start
+                    && filenames.is_none_or(|filenames| filenames.contains(u32::from(b'~')))
+                {
+                    user_home(
+                        OsStr::from_bytes(&input[name_start..end]),
+                        deadline.remaining()?,
+                    )?
+                    .map(|home| (home, end))
+                } else {
+                    None
+                }
             };
-            replacement = home.map(|home| (home, end));
         }
         deadline.check()?;
         if let Some((value, tail)) = replacement.filter(|(value, tail)| {

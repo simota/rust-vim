@@ -10,6 +10,7 @@ use std::{
 fn context() -> FilenameCompletionContext {
     FilenameCompletionContext {
         identifiers: rv_engine::IdentifierCharacters::default(),
+        filename_characters: Default::default(),
         kind: rv_engine::FilenameCompletionKind::Files,
         search_path: None,
         current_file: None,

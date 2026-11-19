@@ -10,9 +10,19 @@ output=Path(os.environ.get('RV_SHELL_FILENAME_OBSERVATIONS','/tmp/rust-vim-shell
 observations=[]
 cases=['printf %','printf "%"','printf %:p','printf %:h','printf %:t','printf %:r','printf %:e','printf %:S','printf %:p:S',r'printf \%',r'printf \\%',r'printf \\\%','printf #','printf #0','printf #1','printf #2','printf % #','printf <cfile>','printf <cword>','printf <afile>',r'printf \<cfile>','printf %:notamod']
 with tempfile.TemporaryDirectory(prefix='rust-vim-shell-filename-native-') as directory:
- root=Path(directory);wrapper=root/'capture-sh';wrapper.write_text('#!/bin/sh\nprintf \'%s\\0\' "$@" > argv\n');wrapper.chmod(0o755)
+ root=Path(directory);wrapper=root/'capture-sh'
+ # Loading an unresolved ~user may call the shell for globbing during setup.
+ # Capture the :! command separately from those calls.
+ wrapper.write_text("""#!/bin/sh
+case "$2" in
+    'printf '*) printf '%s\\0' "$@" > argv ;;
+    *) printf '%s\\0' "$@" > setup-argv ;;
+esac
+""")
+ wrapper.chmod(0o755)
  def quote(value):return "'"+value.replace("'","''")+"'"
- for name in ['plain.txt','two words.txt','bang!name.txt','符号#%.tar.gz']:
+ for name in ['plain.txt','two words.txt','bang!name.txt','符号#%.tar.gz',
+              '~__rust_vim_nonexistent_login_for_filename_modifier_test__.txt']:
   (root/name).write_text('foo/path.txt word\n');(root/'alternate.txt').write_text('alternate\n')
   for command in cases:
    (root/'argv').unlink(missing_ok=True)

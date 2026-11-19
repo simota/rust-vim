@@ -51,7 +51,7 @@ pub use native_message::{
 mod shell;
 pub use ex::{
     ExHandler, ExWarningPolicy, FilenameDiagnostic, FilenameExpansionOptions,
-    MessageAcknowledgement, ResolvedFilename,
+    FilenameModifierOptions, MessageAcknowledgement, ResolvedFilename,
 };
 pub use options::{
     BelowMinimum, OPTION_DEFS, OptionDef, OptionScope, OptionTarget, OptionValue, option_definition,
@@ -440,6 +440,7 @@ pub enum Effect {
         request: RequestId,
         path: std::path::PathBuf,
         modifiers: String,
+        options: Box<FilenameModifierOptions>,
     },
     ExpandFilenameEnvironment {
         request: RequestId,

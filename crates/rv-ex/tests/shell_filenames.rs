@@ -81,6 +81,7 @@ fn shell_absolute_modifiers_resume_each_operand_before_running() {
             request,
             path,
             modifiers,
+            ..
         },
     ] = effects.as_slice()
     else {
@@ -100,6 +101,7 @@ fn shell_absolute_modifiers_resume_each_operand_before_running() {
             request,
             path,
             modifiers,
+            ..
         },
     ] = effects.as_slice()
     else {
@@ -241,6 +243,7 @@ fn an_unnamed_current_or_numbered_buffer_uses_path_and_head_modifiers() {
                 request,
                 path,
                 modifiers,
+                ..
             },
         ] = effects.as_slice()
         else {
@@ -368,6 +371,7 @@ fn a_filename_substitution_can_request_path_io_after_lexical_modifiers() {
             request,
             path,
             modifiers,
+            ..
         },
     ] = effects.as_slice()
     else {
@@ -393,6 +397,7 @@ fn unnamed_filename_validity_accumulates_across_substitution_rounds() {
             request,
             path,
             modifiers,
+            ..
         },
     ] = effects.as_slice()
     else {
@@ -449,6 +454,7 @@ fn filename_regex_diagnostic_survives_substitution_and_path_io() {
             request,
             path,
             modifiers,
+            ..
         },
     ] = effects.as_slice()
     else {

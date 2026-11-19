@@ -248,6 +248,7 @@ fn compare_native_candidates(cases: &[serde_json::Value]) {
         let actual = if let Some((pattern, kind)) = request {
             let context = FilenameCompletionContext {
                 identifiers: editor.identifier_characters(),
+                filename_characters: Default::default(),
                 kind,
                 search_path: Some("/usr/bin:/bin".into()),
                 current_file: None,

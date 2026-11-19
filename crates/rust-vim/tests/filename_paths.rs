@@ -1,5 +1,8 @@
 use rust_vim::fileio::absolute_filename;
-use std::{fs, path::Path};
+use std::{
+    fs,
+    path::{Path, PathBuf},
+};
 
 fn write_executable_fixture(path: &Path, bytes: &[u8]) {
     use std::{
@@ -100,6 +103,65 @@ fn relative_modifiers_follow_directory_boundaries_and_preserve_outside_names() {
     }
     let outside = home.with_file_name("home-other").join("file");
     assert_eq!(path_modifiers(&outside, ":~", &cwd, Some(home)).0, outside);
+}
+
+#[test]
+fn path_modifiers_expand_named_homes_and_preserve_unresolved_tildes() {
+    use rust_vim::fileio::{
+        option_user_home, path_modifiers, resolve_filename_modifiers_controlled,
+    };
+    let root_home = option_user_home(std::ffi::OsStr::new("root"), Default::default())
+        .unwrap()
+        .unwrap();
+    let mut colon = root_home.clone();
+    colon.push(":x");
+    let temp = tempfile::tempdir().unwrap();
+    let cwd = temp.path();
+    let missing = "~__rust_vim_nonexistent_login_for_filename_modifier_test__";
+    fs::create_dir(cwd.join(missing)).unwrap();
+    for (path, modifiers, expected) in [
+        ("~root:x", ":p", PathBuf::from(colon)),
+        ("~root/x", ":p:.", PathBuf::from(root_home).join("x")),
+        (missing, ":p", PathBuf::from(format!("{missing}/"))),
+        (missing, ":~", PathBuf::from(missing)),
+        (
+            &format!("{missing}/./file"),
+            ":p",
+            cwd.join(missing).join("file"),
+        ),
+        (
+            &format!("{missing}/./file"),
+            ":.",
+            PathBuf::from(format!("{missing}/./file")),
+        ),
+    ] {
+        let (actual, consumed) = path_modifiers(Path::new(path), modifiers, cwd, Some(cwd));
+        assert_eq!(
+            actual.as_os_str(),
+            expected.as_os_str(),
+            "{path} {modifiers}"
+        );
+        assert_eq!(consumed, modifiers.len());
+    }
+    let options = rv_engine::FilenameModifierOptions {
+        filename_characters: rv_engine::FilenameCharacters::parse(std::ffi::OsStr::new(
+            "@,48-57,/,.,-,_,+,,,#,$,%,~,=,:",
+        ))
+        .unwrap(),
+        ..Default::default()
+    };
+    let unresolved = Path::new("~root:__rust_vim_nonexistent_login_for_filename_modifier_test__");
+    let reply = resolve_filename_modifiers_controlled(
+        unresolved,
+        ":p",
+        cwd,
+        Some(cwd),
+        &options,
+        Default::default(),
+    )
+    .unwrap();
+    assert_eq!(reply.value, unresolved);
+    assert_eq!(reply.absolute, cwd.join(unresolved));
 }
 
 #[test]

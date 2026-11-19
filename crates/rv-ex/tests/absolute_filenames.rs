@@ -181,6 +181,7 @@ fn relative_modifier_chain_is_sent_to_worker_before_lexical_suffix() {
                 request,
                 path,
                 modifiers: actual,
+                ..
             },
         ] = effects.as_slice()
         else {

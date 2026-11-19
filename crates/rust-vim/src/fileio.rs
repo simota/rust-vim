@@ -44,7 +44,8 @@ pub use filename::{
     resolve_ex_filename_pattern_diagnostics,
     resolve_ex_filename_pattern_diagnostics_with_identifiers,
     resolve_ex_filename_pattern_with_options, resolve_ex_filename_pattern_with_shell,
-    resolve_filename_environment, resolve_filename_modifiers, resolve_filename_pattern,
+    resolve_filename_environment, resolve_filename_modifiers,
+    resolve_filename_modifiers_controlled, resolve_filename_pattern,
     resolve_filename_pattern_controlled, startup_filename,
 };
 pub use glob::{glob_component_matches, glob_paths, glob_paths_controlled};

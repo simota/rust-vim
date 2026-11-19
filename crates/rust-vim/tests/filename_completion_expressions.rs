@@ -74,6 +74,7 @@ fn native_leading_variables_and_modifiers_preserve_original_candidate_bytes() {
         };
         let context = FilenameCompletionContext {
             identifiers: rv_engine::IdentifierCharacters::default(),
+            filename_characters: Default::default(),
             kind: rv_engine::FilenameCompletionKind::Files,
             search_path: None,
             current_file: None,
@@ -145,6 +146,7 @@ fn native_home_forms_and_escaped_tilde_keep_their_command_line_meaning() {
     };
     let mut context = FilenameCompletionContext {
         identifiers: rv_engine::IdentifierCharacters::default(),
+        filename_characters: Default::default(),
         kind: rv_engine::FilenameCompletionKind::Files,
         search_path: None,
         current_file: None,

@@ -1,3 +1,5 @@
+use rv_core::IoError;
+use rv_engine::{FilenameCharacters, IdentifierCharacters};
 use std::{
     ffi::{OsStr, OsString},
     os::unix::ffi::OsStrExt,
@@ -7,12 +9,21 @@ use std::{
 /// :pの絶対化。ホーム展開後のパスと、要求時点の絶対cwdを受け取る。
 /// 存在しない親の構成要素は保持し、プロセスのcwdを変更しない。
 pub fn absolute_filename(path: &Path, cwd: &Path) -> PathBuf {
-    let bytes = path.as_os_str().as_bytes();
-    let force = bytes
+    directory_suffix(
+        full_filename(path, cwd, has_dot_component(path), false),
+        cwd,
+    )
+}
+
+fn has_dot_component(path: &Path) -> bool {
+    path.as_os_str()
+        .as_bytes()
         .split(|&b| b == b'/')
-        .any(|part| part == b"." || part == b"..");
-    let mut result = full_filename(path, cwd, force);
-    if result.is_dir() && !result.as_os_str().as_bytes().ends_with(b"/") {
+        .any(|part| part == b"." || part == b"..")
+}
+
+fn directory_suffix(mut result: PathBuf, cwd: &Path) -> PathBuf {
+    if !result.as_os_str().as_bytes().ends_with(b"/") && cwd.join(&result).is_dir() {
         result.as_mut_os_string().push("/");
     }
     result
@@ -39,16 +50,17 @@ pub fn match_filename_alias(
     }
 }
 
-fn full_filename(path: &Path, cwd: &Path, force: bool) -> PathBuf {
+fn full_filename(path: &Path, cwd: &Path, force: bool, retain_tilde: bool) -> PathBuf {
     let bytes = path.as_os_str().as_bytes();
-    let mut result = if path.is_absolute() {
+    let absolute = path.is_absolute() || retain_tilde && bytes.starts_with(b"~");
+    let mut result = if absolute {
         path.to_path_buf()
     } else if bytes.is_empty() || bytes == b"." {
         cwd.to_path_buf()
     } else {
         cwd.join(path)
     };
-    if (!path.is_absolute() || force)
+    if (!absolute || force)
         && let Some(at) = bytes.iter().rposition(|&b| b == b'/').filter(|&at| at > 0)
     {
         let (parent, leaf) = if bytes.ends_with(b"/..") {
@@ -107,12 +119,78 @@ pub fn path_modifiers(
     cwd: &Path,
     home: Option<&Path>,
 ) -> (PathBuf, usize) {
+    path_modifiers_with(path, modifiers, cwd, home, |path| {
+        Ok(expand_modifier_home(
+            path,
+            home,
+            &IdentifierCharacters::default(),
+            &FilenameCharacters::default(),
+            Default::default(),
+        )
+        .unwrap_or_else(|_| expand_home(path, home)))
+    })
+    .expect("the default modifier expansion is infallible")
+}
+
+pub(super) fn path_modifiers_controlled(
+    path: &Path,
+    modifiers: &str,
+    cwd: &Path,
+    home: Option<&Path>,
+    identifiers: &IdentifierCharacters,
+    filenames: &FilenameCharacters,
+    control: super::ExpansionControl<'_>,
+) -> Result<(PathBuf, usize), IoError> {
+    let deadline = control.start();
+    deadline.check()?;
+    path_modifiers_with(path, modifiers, cwd, home, |path| {
+        expand_modifier_home(path, home, identifiers, filenames, deadline.remaining()?)
+    })
+}
+
+fn expand_modifier_home(
+    path: &Path,
+    home: Option<&Path>,
+    identifiers: &IdentifierCharacters,
+    filenames: &FilenameCharacters,
+    control: super::ExpansionControl<'_>,
+) -> Result<PathBuf, IoError> {
+    super::option::expand_environment(
+        path.as_os_str(),
+        identifiers,
+        Some(filenames),
+        |name| {
+            if name == "HOME" {
+                home.map(|path| path.as_os_str().to_owned())
+            } else {
+                std::env::var_os(name)
+            }
+        },
+        super::option_user_home,
+        control,
+    )
+    .map(PathBuf::from)
+}
+
+fn path_modifiers_with(
+    path: &Path,
+    modifiers: &str,
+    cwd: &Path,
+    home: Option<&Path>,
+    mut expand_tilde: impl FnMut(&Path) -> Result<PathBuf, IoError>,
+) -> Result<(PathBuf, usize), IoError> {
     let mut value = path.to_path_buf();
     let mut used = 0;
     let mut full = false;
     let mut home_form = false;
     if modifiers.starts_with(":p") {
-        value = absolute_filename(&expand_home(&value, home), cwd);
+        if value.as_os_str().as_bytes().starts_with(b"~") {
+            value = expand_tilde(&value)?;
+        }
+        value = directory_suffix(
+            full_filename(&value, cwd, has_dot_component(&value), true),
+            cwd,
+        );
         used += 2;
         full = true;
     }
@@ -127,8 +205,10 @@ pub fn path_modifiers(
         }
         let candidate = if full || home_form {
             value.clone()
+        } else if value.as_os_str().as_bytes().starts_with(b"~") {
+            expand_tilde(&value)?
         } else {
-            full_filename(&expand_home(&value, home), cwd, false)
+            full_filename(&value, cwd, false, false)
         };
         full = false;
         if modifier[1] == b'.' {
@@ -151,7 +231,7 @@ pub fn path_modifiers(
             home_form = true;
         }
     }
-    (value, used)
+    Ok((value, used))
 }
 
 /// 修飾子を適用した値と、元の名前の絶対的な同一性を返す。
@@ -162,6 +242,37 @@ pub fn resolve_filename_modifiers(
     home: Option<&Path>,
 ) -> Result<rv_engine::ResolvedFilename, rv_core::IoError> {
     let (value, used) = path_modifiers(path, modifiers, cwd, home);
+    modifier_reply(path, modifiers, cwd, home, value, used)
+}
+
+pub fn resolve_filename_modifiers_controlled(
+    path: &Path,
+    modifiers: &str,
+    cwd: &Path,
+    home: Option<&Path>,
+    options: &rv_engine::FilenameModifierOptions,
+    control: super::ExpansionControl<'_>,
+) -> Result<rv_engine::ResolvedFilename, IoError> {
+    let (value, used) = path_modifiers_controlled(
+        path,
+        modifiers,
+        cwd,
+        home,
+        &options.identifiers,
+        &options.filename_characters,
+        control,
+    )?;
+    modifier_reply(path, modifiers, cwd, home, value, used)
+}
+
+fn modifier_reply(
+    path: &Path,
+    modifiers: &str,
+    cwd: &Path,
+    home: Option<&Path>,
+    value: PathBuf,
+    used: usize,
+) -> Result<rv_engine::ResolvedFilename, IoError> {
     if used != modifiers.len() {
         return Err(rv_core::IoError("未対応のファイル名修飾子です".into()));
     }

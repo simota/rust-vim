@@ -392,22 +392,27 @@ pub(crate) fn submit_filename(
             request,
             path,
             modifiers,
+            options,
         } => {
             let cwd = std::env::current_dir();
             let home_directory = std::env::var_os("HOME").map(std::path::PathBuf::from);
+            let lease = expansions.begin(request);
             spawn_worker(sender, move || {
                 Ok(Event::FilenameResolved {
                     request,
-                    result: cwd
-                        .map_err(|error| rv_core::IoError(error.to_string()))
-                        .and_then(|cwd| {
-                            crate::fileio::resolve_filename_modifiers(
-                                &path,
-                                &modifiers,
-                                &cwd,
-                                home_directory.as_deref(),
-                            )
-                        }),
+                    result: lease.and_then(|lease| {
+                        cwd.map_err(|error| rv_core::IoError(error.to_string()))
+                            .and_then(|cwd| {
+                                crate::fileio::resolve_filename_modifiers_controlled(
+                                    &path,
+                                    &modifiers,
+                                    &cwd,
+                                    home_directory.as_deref(),
+                                    &options,
+                                    lease.control(std::time::Duration::from_secs(10)),
+                                )
+                            })
+                    }),
                 })
             });
         }
@@ -1711,7 +1716,8 @@ mod tests {
             Effect::ModifyFilename {
                 request: rv_engine::RequestId(20),
                 path: "worker-relative".into(),
-                modifiers: ":p:.".into()
+                modifiers: ":p:.".into(),
+                options: Default::default(),
             },
             &sender
         ));

@@ -11,6 +11,12 @@ pub struct FilenameExpansionOptions {
     pub filename_characters: crate::FilenameCharacters,
 }
 
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct FilenameModifierOptions {
+    pub identifiers: crate::IdentifierCharacters,
+    pub filename_characters: crate::FilenameCharacters,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ResolvedFilename {
     pub value: std::path::PathBuf,
@@ -792,6 +798,10 @@ impl Editor {
             request,
             path,
             modifiers,
+            options: Box::new(FilenameModifierOptions {
+                identifiers: self.identifier_characters(),
+                filename_characters: self.filename_characters(),
+            }),
         }])
     }
 
@@ -841,8 +851,7 @@ impl Editor {
                 ),
                 wildignore: string_option("wildignore"),
                 suffixes: string_option("suffixes"),
-                filename_characters: crate::FilenameCharacters::parse(&string_option("isfname"))
-                    .expect("validated isfname"),
+                filename_characters: self.filename_characters(),
             }),
             shell_xquote: self.shell_xquote(),
             shell_xescape: self.shell_xescape(),

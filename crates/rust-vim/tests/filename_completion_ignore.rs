@@ -27,6 +27,7 @@ fn native_ignore_regular_expressions_errors_and_raw_names() {
     }
     let mut context = FilenameCompletionContext {
         identifiers: rv_engine::IdentifierCharacters::default(),
+        filename_characters: Default::default(),
         kind: rv_engine::FilenameCompletionKind::Files,
         search_path: None,
         current_file: None,

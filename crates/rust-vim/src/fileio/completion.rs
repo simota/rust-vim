@@ -68,14 +68,17 @@ pub fn complete_filename_candidates_with_diagnostics(
         context.expression.as_ref(),
         context.ignore_case,
         |path, modifiers| {
-            deadline.check().map_err(|e| e.0)?;
-            Ok(super::filename::path_modifiers(
+            super::filename::path_modifiers_controlled(
                 path,
                 modifiers,
                 cwd,
                 context.home_directory.as_deref(),
+                &context.identifiers,
+                &context.filename_characters,
+                deadline.remaining().map_err(|e| e.0)?,
             )
-            .0)
+            .map(|(value, _)| value)
+            .map_err(|e| e.0)
         },
     );
     deadline.check()?;

@@ -116,6 +116,13 @@ impl Default for IdentifierCharacters {
     }
 }
 impl crate::Editor {
+    pub fn filename_characters(&self) -> FilenameCharacters {
+        let Some(crate::OptionValue::Str(value)) = self.option("isfname") else {
+            unreachable!("isfname type")
+        };
+        FilenameCharacters::parse(value).expect("validated isfname")
+    }
+
     pub fn identifier_characters(&self) -> IdentifierCharacters {
         let Some(crate::OptionValue::Str(value)) = self.option("isident") else {
             unreachable!("isident type")

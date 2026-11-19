@@ -44,6 +44,7 @@ pub enum FilenameCompletionKind {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct FilenameCompletionContext {
     pub identifiers: crate::IdentifierCharacters,
+    pub filename_characters: crate::FilenameCharacters,
     pub kind: FilenameCompletionKind,
     pub search_path: Option<std::ffi::OsString>,
     pub current_file: Option<std::path::PathBuf>,
@@ -341,6 +342,7 @@ impl Editor {
                 let request = RequestId(self.next_request);
                 let context = Box::new(FilenameCompletionContext {
                     identifiers: self.identifier_characters(),
+                    filename_characters: self.filename_characters(),
                     kind,
                     search_path: None,
                     expression: handler.completion_filename_expression(self, &pattern),
