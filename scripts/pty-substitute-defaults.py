@@ -208,6 +208,22 @@ cases = [
      None, [b'j', b'\x0c'], {}, b'first\nfifth\nsixth\nseventh\n'),
     ('ex-lines-delete-two-ranges', b'cpo&vim', b':2delete | 4delete | 1,2p\r',
      None, [b'j', b'\x0c'], {}, b'first\nthird\nfourth\nsixth\nseventh\n'),
+    ('ex-lines-transfer-copy-below', b'cpo&vim', b':2copy 5 | 1,2p\r',
+     None, [b'j', b'\x0c'], {}, b'first\nsecond\nthird\nfourth\nfifth\nsecond\nsixth\nseventh\n'),
+    ('ex-lines-transfer-copy-at-start', b'cpo&vim', b':4copy 0 | 1,2p\r',
+     None, [b'j', b'\x0c'], {}, b'fourth\nfirst\nsecond\nthird\nfourth\nfifth\nsixth\nseventh\n'),
+    ('ex-lines-transfer-copy-after-first', b'cpo&vim', b':4copy 1 | 1,2p\r',
+     None, [b'j', b'\x0c'], {}, b'first\nfourth\nsecond\nthird\nfourth\nfifth\nsixth\nseventh\n'),
+    ('ex-lines-transfer-copy-count', b'cpo&vim', b':2,4copy 0 | 1,2p\r',
+     None, [b'j', b'\x0c'], {}, b'second\nthird\nfourth\nfirst\nsecond\nthird\nfourth\nfifth\nsixth\nseventh\n'),
+    ('ex-lines-transfer-silent-copy-count', b'cpo&vim', b':silent 2,4copy 0 | 1,2p\r',
+     None, [b'j', b'\x0c'], {}, b'second\nthird\nfourth\nfirst\nsecond\nthird\nfourth\nfifth\nsixth\nseventh\n'),
+    ('ex-lines-transfer-move-count', b'cpo&vim', b':2,4move $ | 1,2p\r',
+     None, [b'j', b'\x0c'], {}, b'first\nfifth\nsixth\nseventh\nsecond\nthird\nfourth\n'),
+    ('ex-lines-transfer-copy-and-delete', b'cpo&vim', b':4copy 0 | 3delete | 1,2p\r',
+     None, [b'j', b'\x0c'], {}, b'fourth\nfirst\nthird\nfourth\nfifth\nsixth\nseventh\n'),
+    ('ex-lines-transfer-move-flag', b'cpo&vim', b':5move 0p | 1,2p\r',
+     None, [b'j', b'\x0c'], {}, b'fifth\nfirst\nsecond\nthird\nfourth\nsixth\nseventh\n'),
     ('silent-ex-lines-copy-print-readonly', b'cpo&vim readonly', b':silent 1,3copy 5#\r',
      None, [], {}, b'first\nsecond\nthird\nfourth\nfifth\nfirst\nsecond\nthird\n'),
     ('silent-ex-lines-copy-following-print', b'cpo&vim', b':silent 1,3copy 5p | $p\r',
@@ -237,7 +253,7 @@ for name, settings, keys, ready, following, following_ready, expected in cases:
     original = (b'first\nsecond\nthird\nfourth\nfifth\n'
                 if name.startswith(('silent-ex-lines-', 'ex-lines-')) else initial)
     if name in {'ex-lines-delete-multi', 'ex-lines-delete-multi-silent',
-                'ex-lines-delete-two-ranges'}:
+                'ex-lines-delete-two-ranges'} or name.startswith('ex-lines-transfer-'):
         original += b'sixth\nseventh\n'
     cleanup = b':set modifiable\r' if name == 'silent-ex-lines-bang-unmodifiable' else b''
     case = (name, original, b':set ' + settings + b'\r', keys, False)

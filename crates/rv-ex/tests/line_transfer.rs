@@ -70,6 +70,20 @@ fn delete_count_report_precedes_following_print_and_respects_silence() {
         }
     }
 }
+
+#[test]
+fn transfer_count_and_print_flag_precede_the_following_print() {
+    for (command, expected) in [
+        ("1,3copy $ | $print", &["3 more lines", "C"][..]),
+        ("1,3move $ | $print", &["3 lines moved", "C"][..]),
+        ("1copy $p | 1print", &["A", "A"][..]),
+    ] {
+        let mut e = editor();
+        e.execute_ex(command);
+        let output = e.history_output().expect("combined transfer output");
+        assert_eq!(output.raw_lines(), expected, "{command}");
+    }
+}
 #[test]
 fn move_preserves_registers_and_moves_named_marks_with_the_text() {
     let mut e = editor();

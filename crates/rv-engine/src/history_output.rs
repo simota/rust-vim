@@ -86,7 +86,7 @@ pub struct HistoryOutput {
     kept_message: Option<String>,
     kept_text_message: Option<rv_core::ByteText>,
     pub(super) reuse_read_screen: bool,
-    restore_deleted_body: bool,
+    restore_edited_body: bool,
     pub(super) command_line_scroll: usize,
     pub(super) background: HistoryBackground,
     pre_read_metrics: Option<crate::TextMetrics>,
@@ -318,8 +318,8 @@ impl HistoryOutput {
     pub fn retains_visible_body(&self) -> bool {
         self.retains_visible_body
     }
-    pub fn restores_deleted_body(&self) -> bool {
-        self.restore_deleted_body
+    pub fn restores_edited_body(&self) -> bool {
+        self.restore_edited_body
     }
     /// Whether the most recently drawn cells supply the output background.
     pub fn uses_cached_body(&self) -> bool {
@@ -631,7 +631,7 @@ impl HistoryOutput {
             kept_message: None,
             kept_text_message: None,
             reuse_read_screen: false,
-            restore_deleted_body: false,
+            restore_edited_body: false,
             command_line_scroll: 0,
             background,
             pre_read_metrics: None,
@@ -1125,10 +1125,10 @@ impl Editor {
         }
     }
 
-    pub fn use_ex_delete_background(&mut self, background: HistoryBackground) {
+    pub fn use_ex_line_edit_background(&mut self, background: HistoryBackground) {
         if let Some(output) = self.history_output.as_mut() {
             output.use_background(background);
-            output.restore_deleted_body = true;
+            output.restore_edited_body = true;
         }
     }
 

@@ -2,7 +2,7 @@ use crate::{Editor, Operator, RegisterName};
 use rv_core::Pos;
 
 impl Editor {
-    pub fn capture_ex_delete_background(&self) -> Option<crate::HistoryBackground> {
+    pub fn capture_ex_line_edit_background(&self) -> Option<crate::HistoryBackground> {
         (self.ex_range_confirmation_is_interactive()
             && !self.global_is_active()
             && self.history_output.is_none())

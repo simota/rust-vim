@@ -27,6 +27,25 @@ fn line_text(buffer: &Buffer, first: usize, end: usize) -> ByteText {
     text
 }
 impl Editor {
+    pub fn ex_transfer_line_report(
+        &self,
+        operation: LineTransfer,
+        count: usize,
+        silence: crate::ExSilence,
+    ) -> Option<crate::MessageLine> {
+        if silence != crate::ExSilence::Inherit || self.global_is_active() {
+            return None;
+        }
+        match operation {
+            LineTransfer::Copy => self.line_delta_report(count as isize),
+            LineTransfer::Move => (count > self.report_threshold()).then(|| {
+                let label = if count == 1 { "line" } else { "lines" };
+                format!("{count} {label} moved")
+            }),
+        }
+        .map(Into::into)
+    }
+
     pub(super) fn interrupt_readonly_transfer(
         &mut self,
         operation: LineTransfer,
@@ -296,10 +315,22 @@ impl Editor {
     }
 
     pub fn report_current_line(&mut self, numbered: bool, list: bool) {
+        self.report_current_line_with_messages(numbered, list, &mut Vec::new());
+    }
+
+    pub fn report_current_line_with_messages(
+        &mut self,
+        numbered: bool,
+        list: bool,
+        messages: &mut Vec<crate::MessageLine>,
+    ) {
         let line = self.formatted_report_line(self.cursor().0, numbered, list);
         if !self.record_global_output_line(&line) {
-            self.report_text_cursor_message_lines(vec![line]);
-            self.text_cursor_message.as_mut().unwrap().keep_cursor = false;
+            messages.push(line);
+            self.report_text_cursor_message_lines(messages.clone());
+            if messages.len() == 1 {
+                self.text_cursor_message.as_mut().unwrap().keep_cursor = false;
+            }
         }
     }
     pub fn execute_print_range(&mut self, range: std::ops::Range<usize>) -> Result<(), String> {
