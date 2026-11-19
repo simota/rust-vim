@@ -1,4 +1,5 @@
 use super::saving::{file_meta, resolve};
+pub(super) mod save_mode;
 use rv_core::{IoError, RecoveryInfo, SavedMeta};
 use std::{
     fs::{self, File, OpenOptions},
@@ -202,7 +203,8 @@ fn visit_candidates(
                 continue;
             }
             let ready = directory.join("ready").try_exists()?;
-            if !ready && directory.join("lock").try_exists()? {
+            let save_mode = !ready && directory.join(save_mode::RECORD).try_exists()?;
+            if !ready && !save_mode && directory.join("lock").try_exists()? {
                 continue;
             }
             let recorded = match small(&directory.join("target"), 65_536) {
@@ -218,6 +220,12 @@ fn visit_candidates(
                 if !same {
                     continue;
                 }
+            }
+            if save_mode {
+                save_mode::repair(&directory, &target).map_err(|error| {
+                    io::Error::other(format!("{}: {error}", directory.display()))
+                })?;
+                continue;
             }
             if !ready {
                 return Err(io::Error::other(format!(

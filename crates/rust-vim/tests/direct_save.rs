@@ -287,6 +287,22 @@ fn direct_save_crash_matrix(append: bool, mode: Option<u32>, test: &str) {
     if let Some(path) = std::env::var_os("RUST_VIM_DIRECT_PATH") {
         let path = PathBuf::from(path);
         let stage = std::env::var("RUST_VIM_DIRECT_STAGE").unwrap();
+        if stage.starts_with("repair-") {
+            let loaded = rust_vim::fileio::load_file_configured_state(&path, Default::default());
+            match stage.as_str() {
+                "repair-save-mode" => assert!(loaded.unwrap().0.recovery.is_none()),
+                "repair-conflict-save-mode" => {
+                    let error = loaded.unwrap_err();
+                    assert!(error.0.contains("権限が変更"), "{error:?}");
+                }
+                "repair-replaced-save-mode" => {
+                    let error = loaded.unwrap_err();
+                    assert!(error.0.contains("inodeと一致しません"), "{error:?}");
+                }
+                _ => unreachable!(),
+            }
+            return;
+        }
         let wait = |current: &str| {
             if current == stage {
                 println!("SAVE-STAGE");
@@ -355,6 +371,13 @@ fn direct_save_crash_matrix(append: bool, mode: Option<u32>, test: &str) {
                 "DirectCompleted",
                 "success",
             ])
+            .chain(mode.iter().flat_map(|_| {
+                [
+                    "SaveModeRecorded",
+                    "SavePermissionsRaised",
+                    "SaveModeRestored",
+                ]
+            }))
         {
             let directory = tempfile::tempdir().unwrap();
             let source = directory.path().join("source");
@@ -405,6 +428,64 @@ fn direct_save_crash_matrix(append: bool, mode: Option<u32>, test: &str) {
                 &source
             };
             let found = backups(root);
+            if matches!(
+                stage,
+                "SaveModeRecorded" | "SavePermissionsRaised" | "SaveModeRestored"
+            ) {
+                let original = mode.unwrap();
+                let interrupted = if stage == "SavePermissionsRaised" {
+                    if write_only { 0o600 } else { 0o644 }
+                } else {
+                    original
+                };
+                let before = fs::metadata(&path).unwrap();
+                assert_eq!(before.mode() & 0o777, interrupted);
+                assert_eq!(contents(), old);
+                assert_eq!(found.len(), 1);
+                assert!(found[0].join("save-mode").is_file());
+                let reopened = if read_only_directory {
+                    path.clone()
+                } else {
+                    source.join("link")
+                };
+                let reopen = |file: &Path, stage| {
+                    let status = std::process::Command::new(std::env::current_exe().unwrap())
+                        .args(["--exact", test])
+                        .env("RUST_VIM_DIRECT_PATH", file)
+                        .env("RUST_VIM_DIRECT_STAGE", stage)
+                        .env("TMPDIR", &recovery)
+                        .status()
+                        .unwrap();
+                    assert!(status.success());
+                };
+                if stage == "SavePermissionsRaised" {
+                    fs::set_permissions(&path, fs::Permissions::from_mode(0o400)).unwrap();
+                    reopen(&reopened, "repair-conflict-save-mode");
+                    assert_eq!(fs::metadata(&path).unwrap().mode() & 0o777, 0o400);
+                    assert!(found[0].join("save-mode").is_file());
+                    assert_eq!(contents(), old);
+                    fs::set_permissions(&path, fs::Permissions::from_mode(interrupted)).unwrap();
+                    if !read_only_directory {
+                        let moved = path.with_extension("moved");
+                        fs::rename(&path, &moved).unwrap();
+                        fs::write(&path, b"replacement").unwrap();
+                        fs::set_permissions(&path, fs::Permissions::from_mode(interrupted))
+                            .unwrap();
+                        reopen(&path, "repair-replaced-save-mode");
+                        assert_eq!(fs::metadata(&path).unwrap().mode() & 0o777, interrupted);
+                        assert_eq!(fs::read(&path).unwrap(), b"replacement");
+                        assert!(found[0].join("save-mode").is_file());
+                        fs::rename(moved, &path).unwrap();
+                    }
+                }
+                reopen(&reopened, "repair-save-mode");
+                let repaired = fs::metadata(&path).unwrap();
+                assert_eq!(repaired.mode() & 0o777, original);
+                assert_eq!(repaired.ino(), before.ino());
+                assert_eq!(contents(), old);
+                assert!(backups(root).is_empty());
+                continue;
+            }
             if let Some(mode) = mode {
                 assert_eq!(fs::metadata(&path).unwrap().mode() & 0o777, mode);
             }

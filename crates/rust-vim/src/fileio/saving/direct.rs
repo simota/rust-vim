@@ -36,6 +36,7 @@ fn open_locked(
     target: &Path,
     options: &WriteOptions,
     original: &fs::Metadata,
+    hook: &mut impl FnMut(SaveStage) -> io::Result<()>,
 ) -> io::Result<(File, Option<File>)> {
     let mut access = OpenOptions::new();
     access.read(true).write(true).append(options.append);
@@ -57,15 +58,17 @@ fn open_locked(
             if before.dev() != original.dev() || before.ino() != original.ino() {
                 return Err(io::Error::other("保存前にファイルが置き換えられました"));
             }
-            // Keep the inode locked while acquiring the backup and write
-            // descriptor. Restore the mode before the backup or append starts.
-            let permissions = before.permissions();
-            existing.set_permissions(fs::Permissions::from_mode(
-                permissions.mode() | owner_access,
-            ))?;
-            let writable = access.open(format!("/proc/self/fd/{}", existing.as_raw_fd()));
-            existing.set_permissions(permissions)?;
-            Ok((writable?, Some(existing)))
+            let journal = backup_directory(target.parent().expect("resolved parent"))?;
+            let writable = recovery::save_mode::with_access(
+                journal,
+                target,
+                &existing,
+                &before,
+                owner_access,
+                hook,
+                || access.open(format!("/proc/self/fd/{}", existing.as_raw_fd())),
+            )?;
+            Ok((writable, Some(existing)))
         }
         Err(error) => Err(error),
     }
@@ -121,7 +124,7 @@ pub(super) fn save(
     original: &fs::Metadata,
     hook: &mut impl FnMut(SaveStage) -> io::Result<()>,
 ) -> io::Result<SavedMeta> {
-    let (mut file, _locked_original) = open_locked(target, options, original)?;
+    let (mut file, _locked_original) = open_locked(target, options, original, hook)?;
     let before = file.metadata()?;
     if before.dev() != original.dev() || before.ino() != original.ino() {
         return Err(io::Error::other("保存前にファイルが置き換えられました"));
