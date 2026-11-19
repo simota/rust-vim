@@ -27,6 +27,15 @@ fixtures += [
  ('up-control',fixtures[7][1],(7,20),b'G',[b'\x15',b'2\x15',b'\x04']),
  ('up-resize-reset',long,(12,80),b'G',[b'2\x15',(8,80),b'\x15',b'\x04']),
  ('up-status-line',long,(8,80),b':set ls=2\rG',[b'\x15',b'2\x15',b'\x04']),
+ ('scroll-count',long,(24,80),b':set scr=3\rG',[
+     b'\x15',b'2\x04',b':set scr?\r',b':setglobal scr?\r',b'\x15']),
+ ('scroll-zero-and-resize',long,(24,80),b':set scr=4\r',[
+     (24,100),b':set scr?\r',(12,100),b':set scr?\r',b':set scr=0\r',b':setglobal scr?\r']),
+ ('scroll-scope-and-error',long,(24,80),b':set scr=4\r',[
+     b':setglobal scr=-1\r',b':setlocal scr<\r',b':set scr?\r',b':setglobal scr?\r',
+     b':set scr=24\r',b':setglobal scr?\r']),
+ ('scroll-current-value',long,(24,80),b':setlocal scr=3\r',[
+     b':setlocal scr=\t',b'\r',b':setglobal scr=\t',b'\x1b\x0c']),
 ]
 if __name__=='__main__':
  assert subprocess.check_output([r.VIM,'--version'],text=True).startswith('VIM - Vi IMproved 8.2 ')

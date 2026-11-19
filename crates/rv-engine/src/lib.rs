@@ -146,7 +146,7 @@ pub struct Window {
     topline: usize,
     top_screen_row: usize,
     desired_column: Option<motion::Column>,
-    half_page_lines: Option<usize>,
+    scroll: OptionValue,
     context_marks: [Option<Pos>; 2],
 }
 impl Window {
@@ -481,6 +481,7 @@ struct TextCursorMessage {
     echo: Option<Vec<CommandLineEchoCell>>,
     native_echo: Option<CommandLineEcho>,
     keep_cursor: bool,
+    clear_on_resize: bool,
 }
 
 pub struct Editor {
@@ -644,6 +645,7 @@ impl Default for Editor {
         visual::initialize_marks(&mut initial);
         let buffer = buffers.insert(initial);
         let options = options::Options::default();
+        let rows = 24;
         let mut windows = SlotMap::with_key();
         let active_window = windows.insert(Window {
             options: [(buffer, options.scope_values(OptionScope::Window))]
@@ -656,7 +658,7 @@ impl Default for Editor {
             topline: 0,
             top_screen_row: 0,
             desired_column: None,
-            half_page_lines: None,
+            scroll: half_page::default_scroll(rows - 1),
             context_marks: [Some(Pos::default()), None],
         });
         Self {
@@ -808,7 +810,7 @@ impl Default for Editor {
             active_window,
             registers: register::Registers::default(),
             cols: 80,
-            rows: 24,
+            rows,
             command_line: None,
             command_line_cursor: None,
             command_history: Default::default(),
@@ -1103,6 +1105,16 @@ impl Editor {
                 self.drain_input()
             }
             Event::Resize { cols, rows } => {
+                if (self.cols, self.rows) != (cols, rows)
+                    && self.history_output.is_none()
+                    && self.text_cursor_message_visible()
+                    && self
+                        .text_cursor_message
+                        .as_ref()
+                        .is_some_and(|message| message.clear_on_resize)
+                {
+                    self.clear_message();
+                }
                 if self
                     .edit_file_report
                     .take()
@@ -1114,13 +1126,12 @@ impl Editor {
                 self.screen_redraw_generation = self.screen_redraw_generation.wrapping_add(1);
                 self.unreported_move = None;
                 self.resize_command_line_echo();
-                if self.rows != rows {
-                    for window in self.windows.values_mut() {
-                        window.half_page_lines = None;
-                    }
-                }
+                let height_changed = self.rows != rows;
                 self.cols = cols;
                 self.rows = rows;
+                if height_changed {
+                    self.reset_scroll_for_height();
+                }
                 if let Some(output) = self.history_output.as_mut() {
                     output.resize(cols, rows);
                 }

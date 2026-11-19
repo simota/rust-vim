@@ -298,6 +298,15 @@ pub static OPTION_DEFS: LazyLock<Vec<OptionDef>> = LazyLock::new(|| {
             default: OptionValue::Bool(false),
         },
         OptionDef {
+            name: "scroll",
+            short: Some("scr"),
+            scope: OptionScope::Window,
+            expands_environment: false,
+            minimum: None,
+            below_minimum: BelowMinimum::Clamp,
+            default: OptionValue::Int(0),
+        },
+        OptionDef {
             name: "shiftwidth",
             short: Some("sw"),
             scope: OptionScope::Buffer,
@@ -657,7 +666,7 @@ impl Options {
     pub(super) fn scope_values(&self, scope: OptionScope) -> OptionValues {
         let mut values: OptionValues = OPTION_DEFS
             .iter()
-            .filter(|def| def.scope == scope)
+            .filter(|def| def.scope == scope && def.name != "scroll")
             .map(|def| (def.name, self.values[def.name].clone()))
             .collect();
         if scope == OptionScope::Buffer {
@@ -771,6 +780,9 @@ impl super::Editor {
             return Some(&VALUES[usize::from(self.is_modified())]);
         }
         let window = &self.windows[self.active_window];
+        if def.name == "scroll" {
+            return Some(&window.scroll);
+        }
         match def.scope {
             OptionScope::Global => self.options.values.get(def.name),
             OptionScope::Buffer => self.buffer_options.get(&window.buffer)?.get(def.name),
@@ -808,6 +820,27 @@ impl super::Editor {
     pub fn set_option(&mut self, name: &str, value: OptionValue) -> Result<(), String> {
         self.set_option_with_target(name, value, OptionTarget::Both)
     }
+
+    fn set_scroll(&mut self, lines: i64, target: OptionTarget) -> Result<(), String> {
+        let height = self.scroll_height();
+        let invalid = target != OptionTarget::Global && (lines < 0 || lines > i64::from(height));
+        let value = if invalid || (target != OptionTarget::Global && lines == 0) {
+            crate::half_page::default_scroll(height)
+        } else {
+            OptionValue::Int(lines)
+        };
+        if target != OptionTarget::Global {
+            self.windows[self.active_window].scroll = value.clone();
+        }
+        if target != OptionTarget::Local {
+            self.options.values.insert("scroll", value);
+        }
+        if invalid {
+            return Err("E49: Invalid scroll size".into());
+        }
+        Ok(())
+    }
+
     pub fn set_option_with_target(
         &mut self,
         name: &str,
@@ -817,6 +850,12 @@ impl super::Editor {
         let def = option_definition(name).ok_or_else(|| format!("不明なオプションです: {name}"))?;
         if std::mem::discriminant(&def.default) != std::mem::discriminant(&value) {
             return Err(format!("オプションの型が違います: {name}"));
+        }
+        if def.name == "scroll" {
+            let OptionValue::Int(lines) = value else {
+                unreachable!("scroll type");
+            };
+            return self.set_scroll(lines, target);
         }
         if def.name == "binary" {
             let OptionValue::Bool(binary) = value else {
@@ -975,12 +1014,8 @@ impl super::Editor {
                 .remove(&self.windows[self.active_window].buffer);
         }
         let changed_width = def.name == "ambiwidth" && self.option(def.name) != Some(&value);
+        let old_status_rows = (def.name == "laststatus").then(|| self.status_line_rows());
         match (def.name, &value) {
-            ("laststatus", OptionValue::Int(status))
-                if (*status == 2) != (self.status_line_rows() != 0) =>
-            {
-                self.windows[self.active_window].half_page_lines = None;
-            }
             ("timeoutlen", OptionValue::Int(value)) => {
                 self.timeoutlen = std::time::Duration::from_millis(*value as u64);
             }
@@ -992,6 +1027,9 @@ impl super::Editor {
         }
         if def.scope == OptionScope::Global || target != OptionTarget::Local {
             self.options.values.insert(def.name, value.clone());
+        }
+        if old_status_rows.is_some_and(|rows| rows != self.status_line_rows()) {
+            self.reset_scroll_for_height();
         }
         if target != OptionTarget::Global {
             let window = &mut self.windows[self.active_window];
@@ -1142,6 +1180,7 @@ impl super::Editor {
             echo,
             native_echo: None,
             keep_cursor: true,
+            clear_on_resize: false,
         });
         self.message = Some(message);
     }
@@ -1195,6 +1234,16 @@ impl super::Editor {
         message.lines = Some(lines);
         message.bytes = bytes;
         message.display = display;
+    }
+    pub fn report_option_messages(&mut self, lines: Vec<crate::MessageLine>) {
+        let single = lines.len() == 1;
+        self.report_text_cursor_message_lines(lines);
+        if single
+            && let Some(message) = self.text_cursor_message.as_mut()
+            && !message.display.contains('\n')
+        {
+            message.clear_on_resize = true;
+        }
     }
     pub fn message_bytes(&self) -> Option<&[u8]> {
         if let Some(question) = self.substitute_question() {

@@ -1,5 +1,9 @@
-use crate::Editor;
+use crate::{Editor, OptionValue};
 use rv_core::Pos;
+
+pub(super) fn default_scroll(height: u16) -> OptionValue {
+    OptionValue::Int(i64::from((height / 2).max(1)))
+}
 
 impl Editor {
     pub(super) fn half_page_down(&mut self, count: Option<u32>) {
@@ -62,15 +66,26 @@ impl Editor {
     }
 
     fn half_page_amount(&mut self, count: Option<u32>) -> (usize, usize) {
-        let height = usize::from(self.rows.saturating_sub(1 + self.status_line_rows())).max(1);
+        let height = self.scroll_height();
         let window = &mut self.windows[self.active_window];
         if let Some(count) = count {
-            window.half_page_lines = Some((count as usize).min(height));
+            window.scroll = OptionValue::Int(i64::from(count.min(u32::from(height))));
         }
-        (
-            height,
-            window.half_page_lines.unwrap_or((height / 2).max(1)),
-        )
+        let OptionValue::Int(lines) = window.scroll else {
+            unreachable!("scroll type");
+        };
+        (usize::from(height), lines as usize)
+    }
+
+    pub(super) fn scroll_height(&self) -> u16 {
+        self.rows.saturating_sub(1 + self.status_line_rows()).max(1)
+    }
+
+    pub(super) fn reset_scroll_for_height(&mut self) {
+        let scroll = default_scroll(self.scroll_height());
+        for window in self.windows.values_mut() {
+            window.scroll = scroll.clone();
+        }
     }
 
     fn half_page_bottom(&self, mut bottom: usize, height: usize) -> (usize, usize) {

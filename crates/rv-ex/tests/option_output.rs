@@ -14,15 +14,60 @@ fn input(editor: &mut Editor, text: &str) {
 }
 
 #[test]
+fn scroll_reports_local_and_global_values_and_recovers_from_invalid_sizes() {
+    let mut editor = editor();
+    for (command, local, global) in [
+        ("set scroll?", 11, 0),
+        ("set scr=4", 4, 4),
+        ("setlocal scr+=2", 6, 4),
+        ("setglobal scr=-1", 6, -1),
+        ("setlocal scr<", 11, -1),
+        ("set scr=0", 11, 11),
+        ("setglobal scr&", 11, 0),
+    ] {
+        editor.execute_ex(command);
+        assert_eq!(
+            editor.option("scroll"),
+            Some(&OptionValue::Int(local)),
+            "{command}"
+        );
+        assert_eq!(
+            editor.global_option("scroll"),
+            Some(&OptionValue::Int(global)),
+            "{command}"
+        );
+        if command == "setlocal scr<" {
+            assert_eq!(editor.message(), Some("E49: Invalid scroll size: scr<"));
+        }
+    }
+
+    editor.execute_ex("setlocal scroll=4");
+    editor.handle(Event::Resize {
+        cols: 100,
+        rows: 24,
+    });
+    assert_eq!(editor.option("scroll"), Some(&OptionValue::Int(4)));
+    editor.handle(Event::Resize {
+        cols: 100,
+        rows: 12,
+    });
+    assert_eq!(editor.option("scroll"), Some(&OptionValue::Int(5)));
+    editor.execute_ex("set laststatus=2 scroll=4");
+    editor.execute_ex("set laststatus=0");
+    assert_eq!(editor.option("scroll"), Some(&OptionValue::Int(5)));
+    assert_eq!(editor.global_option("scroll"), Some(&OptionValue::Int(4)));
+}
+
+#[test]
 fn changed_option_list_packs_short_options_in_columns() {
     for (cols, expected) in [
         (
             80,
-            "--- Options ---\n  ignorecase          number              shiftwidth=6        textwidth=20\n  wildignore=abcd1234567890",
+            "--- Options ---\n  ignorecase          scroll=11           textwidth=20\n  number              shiftwidth=6\n  wildignore=abcd1234567890",
         ),
         (
             40,
-            "--- Options ---\n  ignorecase          shiftwidth=6\n  number              textwidth=20\n  wildignore=abcd1234567890",
+            "--- Options ---\n  ignorecase          shiftwidth=6\n  number              textwidth=20\n  scroll=11\n  wildignore=abcd1234567890",
         ),
     ] {
         let mut editor = editor();
@@ -36,7 +81,7 @@ fn changed_option_list_packs_short_options_in_columns() {
         assert_eq!(
             editor.presentation_message(),
             Some(
-                "--- Options ---\n  ignorecase\n  number\n  shiftwidth=6\n  textwidth=20\n  wildignore=abcd1234567890"
+                "--- Options ---\n  ignorecase\n  number\n  scroll=11\n  shiftwidth=6\n  textwidth=20\n  wildignore=abcd1234567890"
             )
         );
     }
@@ -49,7 +94,7 @@ fn scoped_lists_choose_their_values_and_exclude_global_only_options() {
     editor.execute_ex("setlocal!");
     assert_eq!(
         editor.message(),
-        Some("--- Local option values ---\n  shiftwidth=7")
+        Some("--- Local option values ---\n  scroll=11\n  shiftwidth=7")
     );
     editor.execute_ex("setglobal!");
     assert_eq!(
@@ -58,7 +103,10 @@ fn scoped_lists_choose_their_values_and_exclude_global_only_options() {
     );
     editor.execute_ex("setlocal shiftwidth=8");
     editor.execute_ex("setlocal");
-    assert_eq!(editor.message(), Some("--- Local option values ---"));
+    assert_eq!(
+        editor.message(),
+        Some("--- Local option values ---\n  scroll=11")
+    );
 }
 
 #[test]
@@ -173,14 +221,17 @@ fn changed_listing_separates_format_changes_from_the_modified_flag() {
     let mut editor = editor();
     editor.execute_ex("set ff=dos");
     editor.execute_ex("set!");
-    assert_eq!(editor.message(), Some("--- Options ---\n  fileformat=dos"));
+    assert_eq!(
+        editor.message(),
+        Some("--- Options ---\n  fileformat=dos\n  scroll=11")
+    );
     editor.execute_ex("set modified?");
     assert_eq!(editor.message(), Some("  modified"));
     editor.execute_ex("set modified");
     editor.execute_ex("set!");
     assert_eq!(
         editor.message(),
-        Some("--- Options ---\n  fileformat=dos\n  modified")
+        Some("--- Options ---\n  fileformat=dos\n  modified\n  scroll=11")
     );
 }
 

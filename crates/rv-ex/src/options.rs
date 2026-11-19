@@ -375,7 +375,7 @@ pub(super) fn execute_set(
     continuing: bool,
 ) -> Result<Option<Vec<rv_engine::Effect>>, String> {
     if continuing && arguments.as_str().trim_ascii().is_empty() {
-        editor.report_text_cursor_message_lines(messages.clone());
+        editor.report_option_messages(messages.clone());
         return Ok(None);
     }
 
@@ -484,6 +484,7 @@ fn execute_set_words(
             )? {
                 return Ok(Some(effects));
             }
+            editor.clear_completed_command_line_echo();
             continue;
         }
         if command_name != "modeline"
@@ -544,6 +545,7 @@ fn execute_set_words(
                     | "number"
                     | "readonly"
                     | "report"
+                    | "scroll"
                     | "shelltemp"
                     | "shiftwidth"
                     | "smartcase"
@@ -591,7 +593,13 @@ fn execute_set_words(
             let value = editor.global_option(name).expect("declared option").clone();
             editor
                 .set_option_with_target(name, value, target)
-                .map_err(|_| "E474: Invalid argument")?;
+                .map_err(|error| {
+                    if def.name == "scroll" {
+                        error
+                    } else {
+                        "E474: Invalid argument".into()
+                    }
+                })?;
             continue;
         }
         if matches!(suffix, "&" | "&vi" | "&vim") {
@@ -656,10 +664,11 @@ fn execute_set_words(
             } else {
                 return Err("E474: Invalid argument".into());
             };
-            if editor
-                .set_option_with_target(name, OptionValue::Int(value), target)
-                .is_err()
+            if let Err(error) = editor.set_option_with_target(name, OptionValue::Int(value), target)
             {
+                if def.name == "scroll" {
+                    return Err(error);
+                }
                 if matches!(def.name, "history" | "textwidth") {
                     let message = if value < 0 {
                         "E487: Argument must be positive".to_owned()
@@ -781,7 +790,7 @@ fn execute_set_words(
         return Err(SID_CONTEXT_ERROR.into());
     }
     if !messages.is_empty() {
-        editor.report_text_cursor_message_lines(messages.clone());
+        editor.report_option_messages(messages.clone());
     }
     Ok(None)
 }
