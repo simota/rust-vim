@@ -8,6 +8,7 @@ pub struct FilenameExpansionOptions {
     pub wildignorecase: bool,
     pub wildignore: std::ffi::OsString,
     pub suffixes: std::ffi::OsString,
+    pub filename_characters: crate::FilenameCharacters,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -834,6 +835,8 @@ impl Editor {
                 ),
                 wildignore: string_option("wildignore"),
                 suffixes: string_option("suffixes"),
+                filename_characters: crate::FilenameCharacters::parse(&string_option("isfname"))
+                    .expect("validated isfname"),
             }),
             shell_xquote: self.shell_xquote(),
             shell_xescape: self.shell_xescape(),

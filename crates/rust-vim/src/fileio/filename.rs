@@ -1,5 +1,5 @@
 use std::{
-    ffi::OsStr,
+    ffi::{OsStr, OsString},
     os::unix::ffi::OsStrExt,
     path::{Path, PathBuf},
 };
@@ -201,6 +201,7 @@ pub fn expand_environment(
         lookup,
         false,
         &rv_engine::IdentifierCharacters::default(),
+        None,
     )
 }
 
@@ -209,11 +210,15 @@ fn expand_environment_inner(
     mut lookup: impl FnMut(&OsStr) -> Option<std::ffi::OsString>,
     escape_spaces: bool,
     identifiers: &rv_engine::IdentifierCharacters,
+    home: Option<(OsString, usize)>,
 ) -> PathBuf {
     use std::os::unix::ffi::OsStringExt;
     let input = path.as_os_str().as_bytes();
     let mut output = Vec::new();
-    let mut at = 0;
+    let mut at = home.map_or(0, |(value, tail)| {
+        append_environment_value(&mut output, value.as_bytes(), escape_spaces);
+        tail + usize::from(value.as_bytes().ends_with(b"/") && input.get(tail) == Some(&b'/'))
+    });
     while at < input.len() {
         if input[at] == b'\\' && at + 1 < input.len() {
             output.extend_from_slice(&input[at..at + 2]);
@@ -226,12 +231,7 @@ fn expand_environment_inner(
             && let Some(value) = lookup(OsStr::from_bytes(name)).filter(|value| !value.is_empty())
         {
             let value = value.as_bytes();
-            for &byte in value {
-                if escape_spaces && matches!(byte, b' ' | b'\t') {
-                    output.push(b'\\');
-                }
-                output.push(byte);
-            }
+            append_environment_value(&mut output, value, escape_spaces);
             at = tail + usize::from(value.ends_with(b"/") && input.get(tail) == Some(&b'/'));
             continue;
         }
@@ -239,6 +239,49 @@ fn expand_environment_inner(
         at += 1;
     }
     std::ffi::OsString::from_vec(output).into()
+}
+
+fn append_environment_value(output: &mut Vec<u8>, value: &[u8], escape_spaces: bool) {
+    for &byte in value {
+        if escape_spaces && matches!(byte, b' ' | b'\t') {
+            output.push(b'\\');
+        }
+        output.push(byte);
+    }
+}
+
+fn leading_home(
+    path: &Path,
+    filename_characters: &rv_engine::FilenameCharacters,
+    lookup: &mut impl FnMut(&OsStr) -> Option<OsString>,
+    control: super::ExpansionControl<'_>,
+) -> Result<Option<(OsString, usize)>, rv_core::IoError> {
+    let Some(tail) = path.as_os_str().as_bytes().strip_prefix(b"~") else {
+        return Ok(None);
+    };
+    let (home, end) = match tail.first() {
+        None | Some(b'/' | b' ' | b',' | b'\t' | b'\n') => (
+            lookup(OsStr::new("HOME")).map(|home| {
+                std::fs::canonicalize(Path::new(&home)).map_or(home, PathBuf::into_os_string)
+            }),
+            1,
+        ),
+        Some(_) if filename_characters.contains(u32::from(b'~')) => {
+            let length = tail
+                .iter()
+                .take_while(|&&byte| byte != b'/' && filename_characters.contains(u32::from(byte)))
+                .count();
+            if length == 0 {
+                return Ok(None);
+            }
+            (
+                super::option_user_home(OsStr::from_bytes(&tail[..length]), control)?,
+                1 + length,
+            )
+        }
+        Some(_) => return Ok(None),
+    };
+    Ok(home.filter(|home| !home.is_empty()).map(|home| (home, end)))
 }
 
 /// 環境前処理後に使う展開経路。Internalにもglob等の後処理は必要。
@@ -290,7 +333,7 @@ pub fn prepare_filename_pattern_with_identifiers(
     if special_shell_pattern(path)? {
         return Ok(EnvironmentExpansion::Shell(path.to_path_buf()));
     }
-    let expanded = expand_environment_inner(path, lookup, false, identifiers);
+    let expanded = expand_environment_inner(path, lookup, false, identifiers, None);
     Ok(prepare_environment(&expanded, |_| None))
 }
 
@@ -502,7 +545,7 @@ fn resolve_filename_pattern_inner(
     path: &Path,
     cwd: &Path,
     shell: super::shell::ExpansionShell<'_>,
-    lookup: impl FnMut(&OsStr) -> Option<std::ffi::OsString>,
+    mut lookup: impl FnMut(&OsStr) -> Option<OsString>,
     control: super::process::ExpansionControl<'_>,
     identifiers: &rv_engine::IdentifierCharacters,
     matching: Option<&rv_engine::FilenameExpansionOptions>,
@@ -516,7 +559,17 @@ fn resolve_filename_pattern_inner(
     let matching = matching.unwrap_or(&default_matching);
     let deadline = control.start();
     deadline.check()?;
-    let expanded = expand_environment_inner(path, lookup, true, identifiers);
+    let home = if path.as_os_str().as_bytes().starts_with(b"~") && !special_shell_pattern(path)? {
+        leading_home(
+            path,
+            &matching.filename_characters,
+            &mut lookup,
+            deadline.remaining()?,
+        )?
+    } else {
+        None
+    };
+    let expanded = expand_environment_inner(path, lookup, true, identifiers, home);
     use super::shell::{ExpandedPaths, ExpansionMode};
 
     let (candidates, apply_matching) = if special_shell_pattern(&expanded)? {

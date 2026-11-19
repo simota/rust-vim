@@ -1289,6 +1289,8 @@ fn filename(
             }
 
             _ => {
+                needs_expansion |=
+                    c == '~' && at == 0 && !matches!(argument.as_bytes().get(1), None | Some(b'/'));
                 let literal = source.slice(at..at + c.len_utf8());
                 path.push_text(&literal);
                 pattern.push_text(&literal);

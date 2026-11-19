@@ -72,6 +72,13 @@ impl FilenameCharacters {
         codepoint >= 256 || self.bytes[codepoint as usize]
     }
 }
+
+impl Default for FilenameCharacters {
+    fn default() -> Self {
+        Self::parse(OsStr::new("@,48-57,/,.,-,_,+,,,#,$,%,~,=")).expect("default isfname")
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct IdentifierCharacters(FilenameCharacters);
 impl IdentifierCharacters {

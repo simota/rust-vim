@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import pty
+import pwd
 import select
 import signal
 import struct
@@ -356,4 +357,38 @@ for label, pattern, matching, literal in [
     output.write_text(json.dumps(rows))
     print(label, row['differences'], flush=True)
 
-assert len(rows)==66 and not any(row['differences'] for row in rows)
+account = pwd.getpwuid(os.getuid())
+with tempfile.TemporaryDirectory(prefix='rv-user-home-') as directory:
+    home_operand = os.fsencode('~' + account.pw_name + '/' + os.path.relpath(directory, account.pw_dir))
+    (Path(directory) / 'payload.txt').write_bytes(b'NAMED HOME\n')
+    (Path(directory) / 'case.TXT').write_bytes(b'FOLDED GLOB\n')
+    (Path(directory) / os.fsdecode(b'raw\xff.txt')).write_bytes(b'RAW PATH\n')
+    for label, operand, options, inputs, expected in [
+        ('direct-user-home', home_operand + b'/payload.txt', b'', {}, b'NAMED HOME\n'),
+        ('user-home-glob', home_operand + b'/case.*txt', b'set wic\n', {}, b'FOLDED GLOB\n'),
+        ('user-home-raw', home_operand + b'/raw*.txt', b'', {}, b'RAW PATH\n'),
+        ('escaped-user-home', br'\~' + os.fsencode(account.pw_name) + b'/file.txt', b'',
+         {'~' + account.pw_name + '/file.txt': b'QUOTED\n'}, b'QUOTED\n'),
+        ('unknown-user-home', b'~rv-no-such-user-e4fc58f/file.txt', b'',
+         {'~rv-no-such-user-e4fc58f/file.txt': b'UNRESOLVED\n'}, b'UNRESOLVED\n'),
+        ('numeric-user-home', b'~0/file.txt', b'', {'~0/file.txt': b'NUMERIC\n'}, b'NUMERIC\n'),
+        ('embedded-user-home', b'dir/~' + os.fsencode(account.pw_name) + b'/file.txt', b'',
+         {'dir/~' + account.pw_name + '/file.txt': b'EMBEDDED\n'}, b'EMBEDDED\n'),
+        ('current-home-glob', b'~/case.*txt', b'set wic\n',
+         {'case.TXT': b'CURRENT HOME\n'}, b'CURRENT HOME\n'),
+    ]:
+        row = {'name': label}
+        script = b'set shell=/bin/false\n' + options
+        steps = ((b'BODY', b':0r ' + operand + b'\r:w! captured\r:q!\r'),)
+        for side, native in [('native', True), ('rust', False)]:
+            result = startup(native, default, default, script,
+                             {'start.txt': b'BODY\n', **inputs}, None, (b'start.txt',), steps)
+            assert result['exit'] == 0 and result['restored'], (label, side, result)
+            row[side] = result
+        row['differences'] = [side for side in ('native', 'rust')
+                              if row[side]['captured'] != list(expected + b'BODY\n')]
+        rows.append(row)
+        output.write_text(json.dumps(rows))
+        print(label, row['differences'], flush=True)
+
+assert len(rows)==74 and not any(row['differences'] for row in rows)

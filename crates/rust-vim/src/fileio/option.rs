@@ -142,10 +142,13 @@ pub fn option_user_home(
     if !output.status.success() {
         return Ok(None);
     }
-    Ok(output
-        .stdout
-        .split(|byte| *byte == b':')
-        .nth(5)
+    let mut fields = output.stdout.split(|byte| *byte == b':');
+    // getent also accepts numeric UIDs. A tilde names a login.
+    if fields.next() != Some(name.as_bytes()) {
+        return Ok(None);
+    }
+    Ok(fields
+        .nth(4)
         .filter(|value| !value.is_empty())
         .map(|value| OsString::from_vec(value.to_vec())))
 }
