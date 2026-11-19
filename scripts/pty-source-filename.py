@@ -28,7 +28,9 @@ def startup(native, command_line, variable_source, script, inputs, link, argumen
         path.parent.mkdir(exist_ok=True)
         path.write_bytes(script)
         for name, content in inputs.items():
-            (root / name).write_bytes(content)
+            path = root / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(content)
         capture = root / 'capture-args'
         if capture.is_file():
             capture.chmod(0o755)
@@ -55,6 +57,7 @@ def startup(native, command_line, variable_source, script, inputs, link, argumen
                                    env=child_env, preexec_fn=own_terminal)
         data = bytearray()
         confirmations = 0
+        observed_footers = []
         try:
             stop = time.monotonic() + 10
             while process.poll() is None:
@@ -66,7 +69,18 @@ def startup(native, command_line, variable_source, script, inputs, link, argumen
                             raise
                 plain = report.plain(data)
                 shown = plain.count(b'Press ENTER or type command to continue')
-                if steps and steps[0][0] in plain and process.poll() is None:
+                ready = False
+                if steps:
+                    marker = steps[0][0]
+                    if isinstance(marker, bytes):
+                        ready = marker in plain
+                    elif marker.split(maxsplit=1)[0].encode() in plain:
+                        screen = json.loads(subprocess.check_output([report.SCREEN], input=bytes(data), timeout=10))
+                        footer = ''.join(screen['footer']).rstrip()
+                        ready = marker in footer
+                        if ready:
+                            observed_footers.append(footer)
+                if ready and process.poll() is None:
                     os.write(master, steps[0][1])
                     steps = steps[1:]
                     confirmations = shown
@@ -83,7 +97,7 @@ def startup(native, command_line, variable_source, script, inputs, link, argumen
             assert not steps, (args, steps, bytes(data[-1500:]))
             return {'exit':process.wait(),'restored':termios.tcgetattr(slave)==initial,
                     'captured':list(witness.read_bytes().replace(os.fsencode(root),b'<cwd>')) if witness.exists() else None,
-                    'raw':list(data)}
+                    'raw':list(data), 'observed_footers': observed_footers}
         finally:
             if process.poll() is None:
                 process.send_signal(signal.SIGKILL)
@@ -274,4 +288,46 @@ for label, token, argument, name, match, history in [
         output.write_text(json.dumps(rows))
         print(row['name'], row['differences'], flush=True)
 
-assert len(rows)==46 and not any(row['differences'] for row in rows)
+case_directories = {'a|b/one.txt': b'LITERAL\n', 'a-prefix/one.txt': b'OTHER\n'}
+for label, operand, argument, oldfile, script, candidates, expected, error in [
+    ('pipe-glob-prefix', b'#<1*.txt', 'start.txt', b'a|b[1]', b'',
+     {'a-unrelated.dat': b'PREFIX\n'}, b'PREFIX\nBODY\n', False),
+    ('pipe-glob-suffix', b'#<1*.txt', 'start.txt', b'a|b[1]', b'',
+     {'xb1.txt': b'SUFFIX\n', 'b1.txt.bak': b'OTHER\n'}, b'SUFFIX\nBODY\n', False),
+    ('pipe-glob-multiple', b'#<1*.txt', 'start.txt', b'a|b[1]', b'',
+     {'a-unrelated.dat': b'PREFIX\n', 'b1.txt': b'SUFFIX\n'}, b'BODY\n', True),
+    ('pipe-glob-current', b'%*.txt', 'a|b[1]', None, b'',
+     {'a|b1.txt': b'MATCH\n'}, b'BODY\n', True),
+    ('pipe-glob-arguments', b'##*.txt', 'a|b[1]', None, b'',
+     {'a|b1.txt': b'MATCH\n'}, b'MATCH\nBODY\n', False),
+    ('pipe-glob-typed', br'a\|b[1]*.txt', 'start.txt', None, b'',
+     {'a|b1.txt': b'MATCH\n', 'a-irrelevant.txt': b'OTHER\n'}, b'MATCH\nBODY\n', False),
+    ('pipe-glob-literal-directory', b'#<1/*.txt', 'start.txt', b'a|b', b'',
+     case_directories, b'LITERAL\nBODY\n', False),
+    ('pipe-glob-wildignorecase-directory', b'#<1/*.txt', 'start.txt', b'a|b',
+     b'set wic\n', case_directories, b'BODY\n', True),
+    ('pipe-glob-fileignorecase-directory', b'#<1/*.txt', 'start.txt', b'a|b',
+     b'set fic wic\n', case_directories, b'LITERAL\nBODY\n', False),
+]:
+    inputs = {argument: b'BODY\n', **candidates}
+    history = 'history' if oldfile is not None else None
+    if history is not None:
+        inputs[history] = b'# File history\n*encoding=utf-8\n> ' + oldfile + b'\n'
+    read = b':0r ' + operand + b'\r'
+    save_and_quit = b':w! captured\r:q!\r'
+    steps = ((b'BODY', read), ('E77: Too many file names', save_and_quit)) if error else ((b'BODY', read + save_and_quit),)
+    row = {'name': label}
+    for side, native in [('native', True), ('rust', False)]:
+        result = startup(native, default, default, script, inputs, None, (os.fsencode(argument),), steps,
+                         history=history)
+        assert result['exit'] == 0 and result['restored'], (label, side, result)
+        result['e77'] = (any('E77: Too many file names' in footer for footer in result['observed_footers'])
+                         or b'E77:' in report.plain(bytes(result['raw'])) and not error)
+        row[side] = result
+    row['differences'] = [side for side in ('native', 'rust')
+                          if row[side]['captured'] != list(expected) or row[side]['e77'] != error]
+    rows.append(row)
+    output.write_text(json.dumps(rows))
+    print(label, row['differences'], flush=True)
+
+assert len(rows)==55 and not any(row['differences'] for row in rows)

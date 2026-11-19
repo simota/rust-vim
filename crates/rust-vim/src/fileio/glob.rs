@@ -330,16 +330,21 @@ pub(super) fn glob_paths_with_case_checked(
         } else {
             case.wildignorecase
         };
-        glob_match_with_policy(
-            part,
-            OsStr::new(""),
-            true,
-            MatchPolicy {
-                ignore_case,
-                allow_hidden: false,
-            },
-            check,
-        )?;
+        let policy = MatchPolicy {
+            ignore_case,
+            allow_hidden: false,
+        };
+        let regexp =
+            if glob_uses_alternation(part, case.wildignorecase && !case.fileignorecase, check)? {
+                Some(super::completion_ignore::compile_pattern(
+                    part.as_bytes(),
+                    ignore_case,
+                    check,
+                )?)
+            } else {
+                glob_match_with_policy(part, OsStr::new(""), true, policy, check)?;
+                None
+            };
         let entries = match std::fs::read_dir(cwd.join(&parent)) {
             Ok(entries) => entries,
             Err(error)
@@ -367,16 +372,14 @@ pub(super) fn glob_paths_with_case_checked(
         }
         for name in names.into_iter().rev() {
             check()?;
-            if !glob_match_with_policy(
-                part,
-                &name,
-                true,
-                MatchPolicy {
-                    ignore_case,
-                    allow_hidden: false,
-                },
-                check,
-            )? {
+            let matched = if let Some(regexp) = &regexp {
+                let name = name.as_bytes();
+                (!name.starts_with(b".") || part.as_bytes().starts_with(b"."))
+                    && regexp.matches_name(name, check)?
+            } else {
+                glob_match_with_policy(part, &name, true, policy, check)?
+            };
+            if !matched {
                 continue;
             }
             let mut path = parent.as_os_str().as_bytes().to_vec();
@@ -409,6 +412,24 @@ pub(super) fn glob_paths_with_case_checked(
     });
     check()?;
     Ok(paths)
+}
+
+fn glob_uses_alternation(
+    pattern: &OsStr,
+    scan_letters: bool,
+    check: &mut impl FnMut() -> Result<(), rv_core::IoError>,
+) -> Result<bool, rv_core::IoError> {
+    let mut bytes = pattern.as_bytes().iter().copied();
+    let mut escaped_pipe = false;
+    let mut unescaped_letter = false;
+    while let Some(byte) = bytes.next() {
+        if byte == b'\\' {
+            escaped_pipe |= bytes.next() == Some(b'|');
+        } else {
+            unescaped_letter |= byte.is_ascii_alphabetic();
+        }
+    }
+    Ok(escaped_pipe && (scan_letters && unescaped_letter || has_wildcard(pattern, check)?))
 }
 
 pub(super) fn has_wildcard(
@@ -540,6 +561,32 @@ fn symbol_matches(symbol: u32, ignore_case: bool, contains: impl Fn(u32) -> bool
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn escaped_pipe_in_a_wildcard_component_uses_vim_regex_anchors() {
+        let root = tempfile::tempdir().unwrap();
+        for name in [
+            "a-unrelated.dat",
+            "b1.txt",
+            "xa1.txt",
+            "xb1.txt",
+            "b1.txt.bak",
+        ] {
+            std::fs::write(root.path().join(name), b"").unwrap();
+        }
+        let paths = |pattern| {
+            glob_paths_checked(std::path::Path::new(pattern), root.path(), &mut || Ok(())).unwrap()
+        };
+        use std::path::PathBuf;
+        assert_eq!(
+            paths(r"a\|b[1]*.txt"),
+            ["a-unrelated.dat", "b1.txt", "xb1.txt"].map(PathBuf::from)
+        );
+        let literal = root.path().join("a|b");
+        std::fs::create_dir(&literal).unwrap();
+        std::fs::write(literal.join("x.txt"), b"").unwrap();
+        assert_eq!(paths(r"a\|b/*.txt"), [PathBuf::from("a|b/x.txt")]);
+    }
 
     #[test]
     fn completion_case_policy_preserves_ranges_and_native_byte_character_equivalence() {

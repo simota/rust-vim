@@ -1156,7 +1156,11 @@ fn filename(
                 }
                 let literal = source.slice(escaped_at..escaped_at + escaped.len_utf8());
                 path.push_text(&literal);
-                pattern.push('\\');
+                // The command separator is already quoted at the Ex level.
+                // Keeping that backslash in the glob would turn the pipe into alternation.
+                if escaped != '|' {
+                    pattern.push('\\');
+                }
                 pattern.push_text(&literal);
             }
             '%' | '#' | '<' if c != '<' || variable.is_some() => {
@@ -1270,7 +1274,7 @@ fn filename(
                     for (at, c) in value.as_str().char_indices() {
                         // The input enables globbing. Once enabled, wildcards
                         // from substituted filenames contribute to the pattern.
-                        if "$`'\\".contains(c) {
+                        if "$`'\\|".contains(c) {
                             pattern.push('\\');
                         }
                         pattern.push_text(&value.slice(at..at + c.len_utf8()));

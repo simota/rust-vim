@@ -9,7 +9,7 @@ struct IgnorePattern {
     source: Vec<u8>,
     compiled: Option<CompiledPattern>,
 }
-enum CompiledPattern {
+pub(super) enum CompiledPattern {
     Matching {
         regex: Box<rv_regex::Regex>,
         allow_dirs: bool,
@@ -18,6 +18,22 @@ enum CompiledPattern {
         message: String,
         stop: bool,
     },
+}
+impl CompiledPattern {
+    pub(super) fn matches_name(
+        &self,
+        name: &[u8],
+        check: &mut impl FnMut() -> Result<(), IoError>,
+    ) -> Result<bool, IoError> {
+        let Self::Matching { regex, .. } = self else {
+            return Ok(false);
+        };
+        check()?;
+        let snapshot = Buffer::with_empty_buffer(ByteText::from_bytes(name), false).snapshot();
+        let result = regex.find(&snapshot, 0, None).map_err(regex_error)?;
+        check()?;
+        Ok(result.is_some())
+    }
 }
 enum PatternError {
     Io(IoError),
@@ -66,8 +82,9 @@ impl IgnorePatterns {
             if compiled.is_none() {
                 *compiled = Some(compile_pattern(source, self.ignore_case, check)?);
             }
-            let (regex, allow_dirs) = match compiled.as_ref().unwrap() {
-                CompiledPattern::Matching { regex, allow_dirs } => (regex, allow_dirs),
+            let compiled = compiled.as_ref().unwrap();
+            let allow_dirs = match compiled {
+                CompiledPattern::Matching { allow_dirs, .. } => allow_dirs,
                 CompiledPattern::Invalid { message, stop } => {
                     diagnostics.push(message.clone());
                     if *stop {
@@ -76,14 +93,7 @@ impl IgnorePatterns {
                     continue;
                 }
             };
-            let mut matches = |name: &[u8]| {
-                check()?;
-                let snapshot =
-                    Buffer::with_empty_buffer(ByteText::from_bytes(name), false).snapshot();
-                let result = regex.find(&snapshot, 0, None).map_err(regex_error)?;
-                check()?;
-                Ok::<_, IoError>(result.is_some())
-            };
+            let mut matches = |name: &[u8]| compiled.matches_name(name, check);
             if if *allow_dirs {
                 matches(full.as_os_str().as_bytes())? || matches(short)?
             } else {
@@ -95,7 +105,7 @@ impl IgnorePatterns {
         Ok(false)
     }
 }
-fn compile_pattern(
+pub(super) fn compile_pattern(
     source: &[u8],
     ignore_case: bool,
     check: &mut impl FnMut() -> Result<(), IoError>,
