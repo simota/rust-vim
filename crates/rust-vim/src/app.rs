@@ -959,6 +959,7 @@ pub fn run(
 pub(crate) fn terminal_output(editor: &Editor) -> rv_tui::TerminalOutput<'_> {
     rv_tui::TerminalOutput {
         clear_screen: editor.output_terminal_override(*b"cl"),
+        cursor_address: editor.output_terminal_override(*b"cm"),
         clear_to_end_of_line: editor.output_terminal_override(*b"ce"),
         hide_cursor: editor.output_terminal_override(*b"vi"),
         show_cursor: editor.output_terminal_override(*b"ve"),

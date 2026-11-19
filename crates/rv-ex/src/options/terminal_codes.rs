@@ -519,7 +519,11 @@ fn execute_output(
         }
         _ => operand,
     };
+    let missing_cursor_address = name == *b"cm" && bytes.first().is_none_or(|&byte| byte == 0);
     editor.set_output_terminal_code(name, bytes);
+    if missing_cursor_address {
+        return Err("E437: terminal capability \"cm\" required".into());
+    }
     Ok(())
 }
 

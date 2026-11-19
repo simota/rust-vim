@@ -17,6 +17,7 @@ commands = [
     'set t_cl?', 'set <t_cl>?', 'set local t_cl', 'set t_cl=LEAF', 'setglobal t_cl?',
     'setlocal t_cl+=X', 'set t_cl?', 'set t_cl-=EA', 'set t_cl?', 'set t_cl&vim',
     'set t_cl?', 'set t_be?', 'set t_AB?', 'set t_8f?', 'set t_XX?',
+    'set t_cm?', 'set t_cm=', 'set t_cm?', 'set t_cm&', 'set t_cm?',
 ]
 defs = json.dumps(names)
 cmds = json.dumps(commands)
@@ -33,7 +34,7 @@ with tempfile.TemporaryDirectory(prefix='rv-output-termcap-') as directory:
     for cmd in {cmds}
         let v:errmsg = ''
         let report = execute('silent! ' .. cmd)
-        call add(g:rows, [cmd, v:errmsg, report, Value('t_Co'), Value('t_cl')])
+        call add(g:rows, [cmd, v:errmsg, report, Value('t_Co'), Value('t_cl'), Value('t_cm')])
     endfor
     call writefile([json_encode([g:initial, g:rows])], $RV_OUTPUT_TERM)
     qa!
@@ -65,7 +66,7 @@ with tempfile.TemporaryDirectory(prefix='rv-output-termcap-') as directory:
         os.close(slave)
     defaults, records = json.loads(out.read_bytes())
 
-assert len(defaults) == len(names) == 84 and len(records) == len(commands) == 31
+assert len(defaults) == len(names) == 84 and len(records) == len(commands) == 36
 driver = Path(os.environ.get('RV_OUTPUT_TERMCAP_DRIVER',
                             'target/debug/examples/terminal-settings-driver'))
 
@@ -83,12 +84,12 @@ def query(commands, names):
 initial = query([], names)
 assert initial['values'] == [value for _, value in defaults] and initial['reports'] == []
 observations = []
-for i, (cmd, error, report, colors, clear) in enumerate(records):
+for i, (cmd, error, report, colors, clear, cursor_address) in enumerate(records):
     expected = {'failed': bool(error), 'message': None if error else (report.strip('\n') or None)}
-    result = query(commands[:i + 1], ['t_Co', 't_cl'])
+    result = query(commands[:i + 1], ['t_Co', 't_cl', 't_cm'])
     observations.append({'command': cmd, 'native': expected, 'rust': result['reports'][-1],
-                         'native_values': [colors, clear], 'rust_values': result['values']})
-    assert result['reports'][-1] == expected and result['values'] == [colors, clear], observations[-1]
+                         'native_values': [colors, clear, cursor_address], 'rust_values': result['values']})
+    assert result['reports'][-1] == expected and result['values'] == [colors, clear, cursor_address], observations[-1]
     assert result['text'] == 'abc' and result['cursor'] == [1, 1]
 output.parent.mkdir(parents=True, exist_ok=True)
 output.write_text(json.dumps({'initial': defaults, 'observations': observations, 'native_raw': list(raw)}))

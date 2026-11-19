@@ -1,5 +1,6 @@
 //! crosstermによる端末の境界とFrameの差分出力。
 mod input;
+mod terminal_parameters;
 pub use input::{DecodedInput, InputDecoder};
 use std::io::{self, Write};
 
@@ -323,6 +324,7 @@ pub fn startup_read_interrupt_bytes(
 #[derive(Clone, Copy, Default)]
 pub struct TerminalOutput<'a> {
     pub clear_screen: Option<&'a [u8]>,
+    pub cursor_address: Option<&'a [u8]>,
     pub clear_to_end_of_line: Option<&'a [u8]>,
     pub hide_cursor: Option<&'a [u8]>,
     pub show_cursor: Option<&'a [u8]>,
@@ -407,6 +409,17 @@ fn finish_style(
     Ok(())
 }
 
+fn move_cursor(out: &mut impl Write, col: u16, row: u16, address: Option<&[u8]>) -> io::Result<()> {
+    if let Some(bytes) = address
+        .filter(|value| !value.is_empty())
+        .and_then(|value| terminal_parameters::cursor_address(value, col, row))
+    {
+        out.write_all(&bytes)
+    } else {
+        queue!(out, MoveTo(col, row))
+    }
+}
+
 pub fn draw(out: &mut impl Write, previous: Option<&Frame>, frame: &Frame) -> io::Result<()> {
     draw_with_terminal_output(out, previous, frame, TerminalOutput::default())
 }
@@ -419,6 +432,7 @@ pub fn draw_with_terminal_output(
 ) -> io::Result<()> {
     let TerminalOutput {
         clear_screen,
+        cursor_address,
         clear_to_end_of_line,
         hide_cursor,
         show_cursor,
@@ -446,7 +460,7 @@ pub fn draw_with_terminal_output(
         for &amount in frame.terminal_scrolls() {
             queue!(out, SetAttribute(Attribute::NoReverse))?;
             reset_style(out, reset_attributes)?;
-            queue!(out, MoveTo(0, 0))?;
+            move_cursor(out, 0, 0, cursor_address)?;
             let count = amount.unsigned_abs().min(u32::from(rows)) as u16;
             if amount > 0 {
                 queue!(out, ScrollUp(count))?;
@@ -470,7 +484,7 @@ pub fn draw_with_terminal_output(
         queue!(out, SetAttribute(Attribute::NoReverse))?;
         reset_style(out, reset_attributes)?;
         if let Some(clear) = clear_screen {
-            queue!(out, MoveTo(0, 0))?;
+            move_cursor(out, 0, 0, cursor_address)?;
             out.write_all(clear)?;
         } else {
             queue!(out, Clear(ClearType::All))?;
@@ -531,7 +545,7 @@ pub fn draw_with_terminal_output(
                 }
             }
             if output_cursor != Some((col, row)) {
-                queue!(out, MoveTo(col, row))?;
+                move_cursor(out, col, row, cursor_address)?;
             }
             if reset_attributes.is_none() || active != attrs {
                 if reset_attributes.is_none() || active != CellAttributes::default() {
@@ -574,14 +588,14 @@ pub fn draw_with_terminal_output(
         {
             finish_style(out, &active, reset_attributes)?;
             active = CellAttributes::default();
-            queue!(out, MoveTo(end, row))?;
+            move_cursor(out, end, row, cursor_address)?;
             out.write_all(erase)?;
             output_cursor = None;
         }
     }
     finish_style(out, &active, reset_attributes)?;
     if let Some((col, row)) = frame.cursor() {
-        queue!(out, MoveTo(col, row))?;
+        move_cursor(out, col, row, cursor_address)?;
         if frame.cursor_pending_wrap() {
             out.write_all(
                 &frame

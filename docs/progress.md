@@ -174,6 +174,12 @@ t_cmの描画側に数値書式の展開を接続した。固定Vimと明示パ�
 
 t_md/t_meの再検証1479608は保存障害注入を含むRust2591件（失敗・無視0）、実端末5＋11＋13＋17対、84初期値と31操作、増分検索を含む全9検査が成功した。1335入力とGit設定・hook14件の前後一致、監督終了を確認。証跡はgates-output-styles-root-recheck/verified-final.json。
 
+t_md/t_meと比較試験を131ba74へコミットした。その上にt_cmを反映し、隔離候補と1330入力が一致した。位置指定6実端末対と拡張した設定値比較をCIへ登録し、監督1496637が統合10検査を開始した。証跡はgates-output-position-root。
+
+次の色出力機能を固定Vimで観測した。t_AFに前景色12、t_ABに背景色11が数値として渡り、明示空値では対応するサンプルセルが既定色になる。4条件の出力、セル属性、保存・端末復元をoutput-parameters/palette-probe.jsonへ保持した。
+
+t_cmの統合10検査はRust2594件（失敗・無視0）、新6対と回帰46実端末対、84初期値と36操作、増分検索を含めすべて成功。1337入力とGit設定・hook14件の前後差異0、監督終了を確認した。証跡はgates-output-position-root/verified-final.json。
+
 旧c7cf9f3の全CIは監督4166077がexit 1で終了した。入力監査差異0。`pty-filter-pending-interrupt.py`のNative側で、子processの完了前に観測してchild_startedがfalseだった。同じ既存試験の再実行でも、異なるCtrl-C形式で同じ未完了画面を採取した。両方とも後続raw出力にフィルタ完了の3行報告があり、終了/保存/端末復元は成功。元ログと失敗画面を /tmp/rust-vim-ci-c7cf9f3-audit に保持。子の完了目印と端末モードを待ち、報告行が出る条件ではその画面を待って採取するよう修正。元のCtrl-C形式、readonly/通常、行数を維持し、固定c7cf9f3とde39386の両実行物で各18実PTY対が全一致した。証跡はfilter-pending-recheckのsettled-cases.jsonとcurrent/settled-cases.json。観測修正を5f405f8へコミットした。全CIの最新commitでの成功は未達。
 
 
