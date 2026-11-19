@@ -222,4 +222,34 @@ for label, arguments, script, steps, inputs, expected in [
     output.write_text(json.dumps(rows))
     print(label, row['differences'], flush=True)
 
-assert len(rows)==36 and not any(row['differences'] for row in rows)
+def shell_steps(token):
+    return (
+        (b'BODY', b":!./capture-args '" + token + b"'\r"),
+        (b'ENTER or type command to continue', b'\r:q!\r'),
+    )
+
+
+history_entry = {'history': b'# File history\n*encoding=utf-8\n> $RV_ARGUMENT_NAME.txt\n'}
+for label, arguments, script, steps, history, inputs, expected in [
+    ('current-file-environment', (b'$RV_ARGUMENT_NAME.txt',), b'', shell_steps(b'%'), None,
+     {'$RV_ARGUMENT_NAME.txt': b'BODY\n'}, b'expanded.txt\0'),
+    ('oldfile-environment', (b'start.txt',), b'', shell_steps(b'#<1'), 'history',
+     {'start.txt': b'BODY\n', **history_entry}, b'expanded.txt\0'),
+    ('oldfile-environment-read', (b'start.txt',), b'',
+     ((b'BODY', b':0r #<1\r:w! captured\r:q!\r'),), 'history',
+     {'start.txt': b'BODY\n', 'expanded.txt': b'ENV\n', **history_entry}, b'ENV\nBODY\n'),
+    ('argument-with-explicit-wildcard', (b'a[1]',), b'0r ##*.txt\nw! captured\nq!\n', (), None,
+     {'a[1]': b'BODY\n', 'a1.txt': b'WILD\n'}, b'WILD\nBODY\n'),
+]:
+    inputs = {'capture-args': capture_script, **inputs}
+    row = {'name': label}
+    for side, native in [('native', True), ('rust', False)]:
+        row[side] = startup(native, default, default, script, inputs, None, arguments, steps,
+                            history=history, variables=variables)
+        assert row[side]['exit'] == 0 and row[side]['restored'], (label, side, row[side])
+    row['differences'] = [side for side in ('native', 'rust') if row[side]['captured'] != list(expected)]
+    rows.append(row)
+    output.write_text(json.dumps(rows))
+    print(label, row['differences'], flush=True)
+
+assert len(rows)==40 and not any(row['differences'] for row in rows)

@@ -1138,7 +1138,7 @@ fn filename(
     let mut path = ByteText::default();
     let mut expand_tilde = true;
     let mut needs_expansion = false;
-    let mut escaped_positions = std::collections::HashSet::new();
+    let mut pattern = ByteText::default();
     let mut chars = argument.char_indices().peekable();
     while let Some((at, c)) = chars.next() {
         let variable = if c == '<' {
@@ -1154,8 +1154,10 @@ fn filename(
                 if path.is_empty() && escaped == '~' {
                     expand_tilde = false;
                 }
-                escaped_positions.insert(path.len());
-                path.push_text(&source.slice(escaped_at..escaped_at + escaped.len_utf8()));
+                let literal = source.slice(escaped_at..escaped_at + escaped.len_utf8());
+                path.push_text(&literal);
+                pattern.push('\\');
+                pattern.push_text(&literal);
             }
             '%' | '#' | '<' if c != '<' || variable.is_some() => {
                 let argument_list = argument[at..].starts_with("##");
@@ -1253,28 +1255,38 @@ fn filename(
                 for _ in suffix[..used].chars() {
                     chars.next();
                 }
-                let value = if argument_list {
-                    match crate::filename::argument_list_environment(value, &mut resolved) {
-                        Ok(expanded) => crate::filename::unquote_argument_list(expanded),
+                let value =
+                    match crate::filename::expand_replacement_environment(value, &mut resolved) {
+                        Ok(expanded) => expanded,
                         Err(path) => return Ok(Filename::Environment(path)),
-                    }
+                    };
+                if argument_list {
+                    pattern.push_text(&ByteText::from_bytes(&value));
+                    path.push_text(&ByteText::from_bytes(
+                        &crate::filename::unquote_argument_list(value),
+                    ));
                 } else {
-                    value
-                };
-                let value = ByteText::from_bytes(&value);
-                for (at, c) in value.as_str().char_indices() {
-                    if "*?[$`{}'\\".contains(c) {
-                        escaped_positions.insert(path.len() + at);
+                    let value = ByteText::from_bytes(&value);
+                    for (at, c) in value.as_str().char_indices() {
+                        if "*?[$`{}'\\".contains(c) {
+                            pattern.push('\\');
+                        }
+                        pattern.push_text(&value.slice(at..at + c.len_utf8()));
                     }
+                    path.push_text(&value);
                 }
-                path.push_text(&value);
             }
             c @ ('*' | '?' | '[' | '$' | '`' | '{' | '\'') => {
                 needs_expansion = true;
                 path.push(c);
+                pattern.push(c);
             }
 
-            _ => path.push_text(&source.slice(at..at + c.len_utf8())),
+            _ => {
+                let literal = source.slice(at..at + c.len_utf8());
+                path.push_text(&literal);
+                pattern.push_text(&literal);
+            }
         }
     }
     let ready = |value, diagnostic, matched: Option<&PathBuf>| {
@@ -1290,16 +1302,7 @@ fn filename(
     if needs_expansion {
         return Ok(match resolved.next() {
             Some(value) => ready(value.clone(), diagnostic, resolved.next()),
-            None => {
-                let mut pattern = ByteText::default();
-                for (at, c) in path.as_str().char_indices() {
-                    if escaped_positions.contains(&at) {
-                        pattern.push('\\');
-                    }
-                    pattern.push_text(&path.slice(at..at + c.len_utf8()));
-                }
-                Filename::Expand(to_path(&pattern))
-            }
+            None => Filename::Expand(to_path(&pattern)),
         });
     }
     if expand_tilde && (path.as_str() == "~" || path.as_str().starts_with("~/")) {

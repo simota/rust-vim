@@ -105,12 +105,17 @@ pub(crate) fn argument_list(editor: &rv_engine::Editor) -> Result<Vec<u8>, Strin
     Ok(result)
 }
 
-pub(crate) fn argument_list_environment<'a>(
+pub(crate) fn expand_replacement_environment<'a>(
     value: Vec<u8>,
     resolved: &mut impl Iterator<Item = &'a std::path::PathBuf>,
 ) -> Result<Vec<u8>, std::path::PathBuf> {
     use std::os::unix::ffi::{OsStrExt, OsStringExt};
-    if !value.iter().any(|byte| matches!(byte, b'$' | b'~')) {
+    if !value.contains(&b'$')
+        && !value.starts_with(b"~")
+        && !value
+            .windows(2)
+            .any(|pair| matches!(pair, [b' ' | b'\t' | b',', b'~']))
+    {
         return Ok(value);
     }
     match resolved.next() {

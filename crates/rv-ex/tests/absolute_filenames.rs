@@ -216,21 +216,13 @@ fn remaining_home_form_is_expanded_before_saving() {
             absolute: "/home/test/name".into(),
         }),
     });
-    let [
-        Effect::ModifyFilename {
-            request,
-            path,
-            modifiers,
-        },
-    ] = effects.as_slice()
-    else {
+    let [Effect::ExpandFilenameEnvironment { request, path, .. }] = effects.as_slice() else {
         panic!("{effects:?}")
     };
-    assert_eq!(modifiers, ":p");
-    assert_eq!(path, &PathBuf::from("~/name.copy"));
+    assert_eq!(path, &PathBuf::from("~/name"));
     let effects = e.handle(Event::FilenameResolved {
         request: *request,
-        result: Ok("/home/test/name.copy".into()),
+        result: Ok("/home/test/name".into()),
     });
     let [Effect::SaveFile { path, .. }] = effects.as_slice() else {
         panic!("{effects:?}")

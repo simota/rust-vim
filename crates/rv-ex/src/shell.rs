@@ -48,7 +48,7 @@ pub(crate) fn expand(
         }
         let argument_list = command[at..].starts_with("##");
         let mut unnamed = false;
-        let mut value = if argument_list {
+        let value = if argument_list {
             used = 2;
             crate::filename::argument_list(editor)?
         } else if let Some((index, count)) = crate::filename::oldfile_reference(&command[at..]) {
@@ -90,41 +90,37 @@ pub(crate) fn expand(
         } else {
             &command[at + used..]
         };
-        if suffix.starts_with('<') {
-            value = crate::filename::without_extension(value);
+        let (value, modifiers_used) = if suffix.starts_with('<') {
+            let value = crate::filename::without_extension(value);
             if unnamed {
                 return Err(crate::filename::UNNAMED_FILENAME.into());
             }
             if value.is_empty() {
                 return Err(crate::filename::EMPTY_FILENAME.into());
             }
-            used += 1;
-        }
-        if argument_list || suffix.starts_with('<') {
-            if argument_list {
-                match crate::filename::argument_list_environment(value, &mut resolved) {
-                    Ok(expanded) => value = expanded,
-                    Err(path) => return Ok(Expansion::Environment(path)),
+            (value, 1)
+        } else if argument_list {
+            (value, 0)
+        } else {
+            match crate::filename::modify(
+                editor,
+                &value,
+                &crate::text_part(source, suffix),
+                &mut resolved,
+                unnamed,
+            )? {
+                crate::filename::Modified::Ready(value, used, message) => {
+                    diagnostic = message.map(|diagnostic| diagnostic.message).or(diagnostic);
+                    (value, used)
+                }
+                crate::filename::Modified::Io(path, modifiers) => {
+                    return Ok(Expansion::Modify(path, modifiers));
                 }
             }
-            append(&mut output, &value);
-            at += used;
-            continue;
-        }
-        let (value, modifiers_used) = match crate::filename::modify(
-            editor,
-            &value,
-            &crate::text_part(source, suffix),
-            &mut resolved,
-            unnamed,
-        )? {
-            crate::filename::Modified::Ready(value, used, message) => {
-                diagnostic = message.map(|diagnostic| diagnostic.message).or(diagnostic);
-                (value, used)
-            }
-            crate::filename::Modified::Io(path, modifiers) => {
-                return Ok(Expansion::Modify(path, modifiers));
-            }
+        };
+        let value = match crate::filename::expand_replacement_environment(value, &mut resolved) {
+            Ok(expanded) => expanded,
+            Err(path) => return Ok(Expansion::Environment(path)),
         };
         append(&mut output, &value);
         at += used + modifiers_used;
