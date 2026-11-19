@@ -334,16 +334,21 @@ fn poll_with_input(
         if let Some((_, previous_body)) = previous.as_ref() {
             let cursor = frame.cursor().expect("startup question cursor");
             frame.set_cursor(None);
-            rv_tui::draw(&mut io::stdout(), Some(&previous_display), &frame)?;
+            rv_tui::draw_with_terminal_output(
+                &mut io::stdout(),
+                Some(&previous_display),
+                &frame,
+                crate::app::terminal_output(editor),
+            )?;
             let clear_from = rv_view::startup_body_output_end(&body, previous_body);
             rv_tui::finish_startup_redraw(&mut io::stdout(), clear_from, cursor)?;
             frame.set_cursor(Some(cursor));
         } else {
-            rv_tui::draw_with_clear_screen(
+            rv_tui::draw_with_terminal_output(
                 &mut io::stdout(),
                 None,
                 &frame,
-                editor.output_terminal_override(*b"cl"),
+                crate::app::terminal_output(editor),
             )?;
         }
         previous_question = Some((frame, body));

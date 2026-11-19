@@ -320,16 +320,78 @@ pub fn startup_read_interrupt_bytes(
     out.flush()
 }
 
-pub fn draw(out: &mut impl Write, previous: Option<&Frame>, frame: &Frame) -> io::Result<()> {
-    draw_with_clear_screen(out, previous, frame, None)
+#[derive(Clone, Copy, Default)]
+pub struct TerminalOutput<'a> {
+    pub clear_screen: Option<&'a [u8]>,
+    pub color_count: Option<i64>,
 }
 
-pub fn draw_with_clear_screen(
+#[derive(Default)]
+struct CellAttributes {
+    foreground: Option<Color>,
+    background: Option<Color>,
+    bold: bool,
+    reversed: bool,
+}
+
+fn cell_attributes(style: Style, color_count: Option<i64>) -> CellAttributes {
+    let mut attrs = CellAttributes::default();
+    match style {
+        Style::Normal => {}
+        Style::Visual => attrs.reversed = true,
+        Style::WildMenu => {
+            attrs.bold = true;
+            attrs.reversed = true;
+        }
+        Style::EndOfBuffer => match color_count {
+            Some(..=1) => attrs.bold = true,
+            Some(2..=7 | 9..=15) => attrs.foreground = Some(Color::Red),
+            Some(8) => {
+                attrs.bold = true;
+                attrs.foreground = Some(Color::DarkBlue);
+            }
+            _ => attrs.foreground = Some(Color::Blue),
+        },
+        Style::Search => match color_count {
+            Some(..=1) => attrs.reversed = true,
+            Some(2..=7) => {
+                attrs.foreground = Some(Color::Black);
+                attrs.background = Some(Color::Cyan);
+            }
+            Some(8) => {
+                attrs.foreground = Some(Color::Black);
+                attrs.background = Some(Color::DarkYellow);
+            }
+            Some(9..=15) => attrs.background = Some(Color::Cyan),
+            Some(_) => attrs.background = Some(Color::Yellow),
+            None => {
+                attrs.foreground = Some(Color::Black);
+                attrs.background = Some(Color::Yellow);
+            }
+        },
+        Style::IncSearch if color_count.is_some() => attrs.reversed = true,
+        Style::IncSearch => {
+            attrs.foreground = Some(Color::White);
+            attrs.background = Some(Color::Red);
+        }
+    }
+    attrs
+}
+
+pub fn draw(out: &mut impl Write, previous: Option<&Frame>, frame: &Frame) -> io::Result<()> {
+    draw_with_terminal_output(out, previous, frame, TerminalOutput::default())
+}
+
+pub fn draw_with_terminal_output(
     out: &mut impl Write,
     previous: Option<&Frame>,
     frame: &Frame,
-    clear_screen: Option<&[u8]>,
+    output: TerminalOutput<'_>,
 ) -> io::Result<()> {
+    let TerminalOutput {
+        clear_screen,
+        color_count,
+    } = output;
     let (cols, rows) = frame.dimensions();
     let mut adjusted = previous
         .filter(|old| {
@@ -382,6 +444,18 @@ pub fn draw_with_clear_screen(
     let mut reversed = false;
     let mut bold = false;
     let mut output_cursor = None;
+    let extend_end_marker = color_count.is_some_and(|count| count > 1);
+    let display_style = |frame: &Frame, col, row| {
+        let style = frame.display_style(col, row).expect("frame dimensions");
+        if extend_end_marker
+            && style == Style::Normal
+            && frame.display_style(0, row) == Some(Style::EndOfBuffer)
+        {
+            Style::EndOfBuffer
+        } else {
+            style
+        }
+    };
     for row in 0..rows {
         let end = if custom_clear && row != rows.saturating_sub(1) {
             // A full redraw trusts the user-supplied clear capability to erase
@@ -392,7 +466,7 @@ pub fn draw_with_clear_screen(
                     frame
                         .cell(col, row)
                         .is_some_and(|cell| cell.width != 0 && cell.text != " ")
-                        || frame.display_style(col, row) != Some(Style::Normal)
+                        || display_style(frame, col, row) != Style::Normal
                 })
                 .map_or(0, |last| last + 1)
         } else {
@@ -400,55 +474,39 @@ pub fn draw_with_clear_screen(
         };
         for col in 0..end {
             let cell = frame.cell(col, row).expect("frame dimensions");
-            let style = frame.display_style(col, row).expect("frame dimensions");
+            let style = display_style(frame, col, row);
             if cell.width == 0
                 || previous.is_some_and(|old| {
-                    old.cell(col, row) == Some(cell) && old.display_style(col, row) == Some(style)
+                    old.cell(col, row) == Some(cell) && display_style(old, col, row) == style
                 })
             {
                 continue;
             }
-            if bold && style != Style::WildMenu {
+            let attrs = cell_attributes(style, color_count);
+            if bold && !attrs.bold {
                 queue!(out, SetAttribute(Attribute::NormalIntensity))?;
-                bold = false;
             }
-            if reversed && !matches!(style, Style::Visual | Style::WildMenu) {
+            if reversed && !attrs.reversed {
                 queue!(out, SetAttribute(Attribute::NoReverse))?;
-                reversed = false;
             }
             if output_cursor != Some((col, row)) {
                 queue!(out, MoveTo(col, row))?;
             }
-            match style {
-                Style::Normal => queue!(out, ResetColor)?,
-                Style::EndOfBuffer => queue!(out, ResetColor, SetForegroundColor(Color::Blue))?,
-                Style::Visual => {
-                    queue!(out, ResetColor, SetAttribute(Attribute::Reverse))?;
-                    reversed = true;
-                }
-                Style::WildMenu => {
-                    queue!(
-                        out,
-                        ResetColor,
-                        SetAttribute(Attribute::Bold),
-                        SetAttribute(Attribute::Reverse)
-                    )?;
-                    bold = true;
-                    reversed = true;
-                }
-                Style::Search => queue!(
-                    out,
-                    ResetColor,
-                    SetForegroundColor(Color::Black),
-                    SetBackgroundColor(Color::Yellow)
-                )?,
-                Style::IncSearch => queue!(
-                    out,
-                    ResetColor,
-                    SetForegroundColor(Color::White),
-                    SetBackgroundColor(Color::Red)
-                )?,
+            queue!(out, ResetColor)?;
+            if let Some(foreground) = attrs.foreground {
+                queue!(out, SetForegroundColor(foreground))?;
             }
+            if let Some(background) = attrs.background {
+                queue!(out, SetBackgroundColor(background))?;
+            }
+            if attrs.bold {
+                queue!(out, SetAttribute(Attribute::Bold))?;
+            }
+            if attrs.reversed {
+                queue!(out, SetAttribute(Attribute::Reverse))?;
+            }
+            bold = attrs.bold;
+            reversed = attrs.reversed;
             if cell.native_codepoint.is_some() {
                 out.write_all(&cell.terminal_bytes())?;
             } else {

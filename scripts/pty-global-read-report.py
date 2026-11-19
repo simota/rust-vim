@@ -21,7 +21,7 @@ VIM = shutil.which('vim')
 VERSION = subprocess.check_output([VIM, '--version'], text=True)
 assert VERSION.startswith('VIM - Vi IMproved 8.2 ')
 BINARY = str(Path(os.environ.get('RV_BIN', ROOT / 'target/debug/rust-vim')).resolve())
-SCREEN = str(ROOT / 'target/debug/examples/command-screen')
+SCREEN = str(Path(os.environ.get('RV_COMMAND_SCREEN', ROOT / 'target/debug/examples/command-screen')).resolve())
 WARNING = 'W10: Warning: Changing a readonly file'
 TEXT = b'abcdef\nnext\nlast\n'
 
@@ -30,7 +30,7 @@ def plain(raw):
     return re.sub(rb'\x1b\[[0-?]*[ -/]*[@-~]', b'', raw)
 
 
-def observe(case, signal_byte, native, following=(), ready=None, startup_ready=None, terminal_codes=(), following_ready=None, settle_command_escape=True, acknowledgement=b'\r', initial_size=(24, 80), cleanup=b'', cwd=None, startup_config=None):
+def observe(case, signal_byte, native, following=(), ready=None, startup_ready=None, terminal_codes=(), following_ready=None, settle_command_escape=True, acknowledgement=b'\r', initial_size=(24, 80), cleanup=b'', cwd=None, startup_config=None, attribute_cells=()):
     label, original, prelude, command = case[:4]
     warning_expected = len(case) == 4 or case[4]
     answers = after = b''
@@ -97,12 +97,16 @@ def observe(case, signal_byte, native, following=(), ready=None, startup_ready=N
 
         def screen():
             if len(geometry) == 1 and initial_size == (24, 80):
-                full = json.loads(subprocess.check_output([SCREEN, '--full'], input=bytes(raw), timeout=10))
+                cell_args = [f'--cell={row},{col}' for row, col in attribute_cells]
+                full = json.loads(subprocess.check_output([SCREEN, '--full', *cell_args],
+                                                          input=bytes(raw), timeout=10))
             else:
                 driver = str(ROOT / 'target/debug/examples/command-wrap-screen')
                 full = json.loads(subprocess.check_output([driver], input=json.dumps([list(raw),geometry]).encode(), timeout=10))
-            return {'cursor': full['cursor'],
-                    'rows': [normalize_row(row) for row in full['grid']]}
+            snapshot = {'cursor': full['cursor'], 'rows': [normalize_row(row) for row in full['grid']]}
+            if attribute_cells:
+                snapshot['cells'] = full['cells']
+            return snapshot
 
         try:
             wait(lambda: (original.split(b'\n')[0] in plain(raw) if startup_ready is None else startup_ready(screen()))

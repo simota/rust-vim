@@ -37,5 +37,27 @@ fn main() {
             .collect();
         result["grid"] = serde_json::json!(grid);
     }
+    if std::env::args().any(|argument| argument == "--cursor-visibility") {
+        result["cursor_visible"] = serde_json::json!(!screen.hide_cursor());
+    }
+    let mut cells = Vec::new();
+    for argument in
+        std::env::args().filter_map(|arg| arg.strip_prefix("--cell=").map(str::to_owned))
+    {
+        let (row, col) = argument.split_once(',').expect("row,col");
+        let cell = screen
+            .cell(row.parse().unwrap(), col.parse().unwrap())
+            .expect("valid cell");
+        cells.push(serde_json::json!({
+            "text":if cell.contents().is_empty() { " ".to_owned() } else { cell.contents() },
+            "fg":format!("{:?}",cell.fgcolor()),
+            "bg":format!("{:?}",cell.bgcolor()),
+            "bold":cell.bold(),
+            "reverse":cell.inverse(),
+        }));
+    }
+    if !cells.is_empty() {
+        result["cells"] = serde_json::json!(cells);
+    }
     println!("{result}");
 }

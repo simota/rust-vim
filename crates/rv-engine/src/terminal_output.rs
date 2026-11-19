@@ -34,7 +34,14 @@ impl Editor {
                 }
             }
         }
+        if name == *b"Co" && self.output_terminal_codes.get(&name) != Some(&bytes) {
+            self.screen_redraw_generation = self.screen_redraw_generation.wrapping_add(1);
+        }
         self.output_terminal_codes.insert(name, bytes);
+    }
+
+    pub fn configured_color_count(&self) -> Option<i64> {
+        self.output_terminal_override(*b"Co").map(decimal_prefix)
     }
 
     pub fn output_terminal_override(&self, name: [u8; 2]) -> Option<&[u8]> {
@@ -42,7 +49,10 @@ impl Editor {
     }
 
     pub fn reset_output_terminal_code(&mut self, name: [u8; 2]) {
-        self.output_terminal_codes.remove(&name);
+        let removed = self.output_terminal_codes.remove(&name);
+        if name == *b"Co" && removed.is_some() {
+            self.screen_redraw_generation = self.screen_redraw_generation.wrapping_add(1);
+        }
     }
 }
 

@@ -636,11 +636,11 @@ pub fn run(
                 let (cols, rows) = rv_tui::size()?;
                 let mut frame = Frame::new(cols, rows);
                 Renderer::default().render(editor, &mut frame);
-                rv_tui::draw_with_clear_screen(
+                rv_tui::draw_with_terminal_output(
                     &mut io::stdout(),
                     None,
                     &frame,
-                    editor.output_terminal_override(*b"cl"),
+                    terminal_output(editor),
                 )?;
                 let mut input = input.borrow_mut();
                 let raw = RawInput::from_fd(&input.raw)?;
@@ -661,11 +661,11 @@ pub fn run(
                 let (cols, rows) = rv_tui::size()?;
                 let mut frame = Frame::new(cols, rows);
                 Renderer::default().render(editor, &mut frame);
-                rv_tui::draw_with_clear_screen(
+                rv_tui::draw_with_terminal_output(
                     &mut io::stdout(),
                     None,
                     &frame,
-                    editor.output_terminal_override(*b"cl"),
+                    terminal_output(editor),
                 )?;
                 let prefetched_interrupt = input.borrow_mut().prefetch_readonly_typeahead()?;
                 let mut interrupted = prefetched_interrupt
@@ -854,11 +854,11 @@ pub fn run(
     prepared.retain_pending(&editor);
     renderer.prepare_interactive(&mut editor);
     renderer.render(&editor, &mut frame);
-    rv_tui::draw_with_clear_screen(
+    rv_tui::draw_with_terminal_output(
         &mut out,
         previous.as_ref(),
         &frame,
-        editor.output_terminal_override(*b"cl"),
+        terminal_output(&editor),
     )?;
     previous = Some(frame.clone());
     loop {
@@ -933,13 +933,20 @@ pub fn run(
         prepared.retain_pending(&editor);
         renderer.prepare_interactive(&mut editor);
         renderer.render(&editor, &mut frame);
-        rv_tui::draw_with_clear_screen(
+        rv_tui::draw_with_terminal_output(
             &mut out,
             previous.as_ref(),
             &frame,
-            editor.output_terminal_override(*b"cl"),
+            terminal_output(&editor),
         )?;
         previous = Some(frame.clone());
+    }
+}
+
+pub(crate) fn terminal_output(editor: &Editor) -> rv_tui::TerminalOutput<'_> {
+    rv_tui::TerminalOutput {
+        clear_screen: editor.output_terminal_override(*b"cl"),
+        color_count: editor.configured_color_count(),
     }
 }
 
