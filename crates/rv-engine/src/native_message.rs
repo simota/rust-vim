@@ -453,11 +453,7 @@ pub(crate) fn truncate_native_file_message(
     ByteText::from_bytes(&bytes)
 }
 
-pub(crate) fn truncate_native_message(
-    value: &[u8],
-    room: usize,
-    ambiwidth: crate::Ambiwidth,
-) -> ByteText {
+pub fn truncate_native_message(value: &[u8], room: usize, ambiwidth: crate::Ambiwidth) -> ByteText {
     let mut units = Vec::new();
     let mut at = 0;
     while at < value.len() {

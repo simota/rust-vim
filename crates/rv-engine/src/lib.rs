@@ -40,7 +40,9 @@ pub use filename_characters::{FilenameCharacters, IdentifierCharacters};
 pub use message_line::MessageLine;
 mod native_message;
 mod print_screen;
-pub use native_message::{arabic_display, format_native_error, format_native_message};
+pub use native_message::{
+    arabic_display, format_native_error, format_native_message, truncate_native_message,
+};
 mod shell;
 pub use ex::{
     ExHandler, ExWarningPolicy, FilenameDiagnostic, MessageAcknowledgement, ResolvedFilename,
@@ -488,6 +490,7 @@ pub struct Editor {
     startup_write_report: Option<saving::StartupWriteReport>,
     startup_write_error: Option<&'static str>,
     startup_read_missing: Option<std::path::PathBuf>,
+    startup_insert_readonly_warning: bool,
     home_directory: Option<std::path::PathBuf>,
     resolved_home_directory: Option<std::path::PathBuf>,
     startup_file_report_name: Option<std::path::PathBuf>,
@@ -647,6 +650,7 @@ impl Default for Editor {
             startup_write_report: None,
             startup_write_error: None,
             startup_read_missing: None,
+            startup_insert_readonly_warning: false,
             home_directory: None,
             resolved_home_directory: None,
             startup_file_report_name: None,

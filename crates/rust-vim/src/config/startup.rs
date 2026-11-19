@@ -21,7 +21,7 @@ pub struct Startup {
     kept_message: Option<rv_engine::ByteText>,
     late_file_report: Option<rv_engine::ByteText>,
     quit_write_report: Option<rv_engine::ByteText>,
-    write_diagnosed: bool,
+    source_diagnosed: bool,
     missing_read_line: Option<usize>,
     held_input: VecDeque<Event>,
 }
@@ -45,7 +45,7 @@ impl Startup {
             kept_message: None,
             late_file_report: None,
             quit_write_report: None,
-            write_diagnosed: false,
+            source_diagnosed: false,
             missing_read_line: None,
             held_input: VecDeque::new(),
         }
@@ -100,6 +100,32 @@ impl Startup {
     pub fn is_complete(&self) -> bool {
         self.complete
     }
+    fn source_error_header(&self) -> Vec<u8> {
+        let mut header = b"Error detected while processing ".to_vec();
+        header.extend_from_slice(self.path.as_os_str().as_encoded_bytes());
+        header.push(b':');
+        header
+    }
+    fn capture_startup_insert_warning(&mut self, editor: &mut Editor) {
+        if !editor.take_startup_insert_readonly_warning() {
+            return;
+        }
+        let Some(line) = self.active_line else {
+            return;
+        };
+        let mut warning = if self.source_diagnosed {
+            rv_engine::ByteText::default()
+        } else {
+            rv_engine::truncate_native_message(
+                &self.source_error_header(),
+                usize::from(editor.dimensions().0.saturating_sub(1)),
+                editor.ambiwidth(),
+            )
+        };
+        warning.push_text(&format!("line {line:4}:{}", rv_engine::READONLY_WARNING).into());
+        self.read_report.get_or_insert_default().push_text(&warning);
+        self.source_diagnosed = true;
+    }
     fn capture_write_error(&mut self, editor: &mut Editor) {
         let Some(line) = self.active_line else {
             return;
@@ -107,14 +133,13 @@ impl Startup {
         let Some(error) = editor.take_startup_write_error() else {
             return;
         };
-        if !self.write_diagnosed {
-            let mut header = b"Error detected while processing ".to_vec();
-            header.extend_from_slice(self.path.as_os_str().as_encoded_bytes());
-            header.push(b':');
-            self.reports
-                .push(rv_engine::format_native_message(&header, false));
+        if !self.source_diagnosed {
+            self.reports.push(rv_engine::format_native_message(
+                &self.source_error_header(),
+                false,
+            ));
         }
-        self.write_diagnosed = true;
+        self.source_diagnosed = true;
         self.reports.push(format!("line {line:4}:").into());
         self.reports.push(error.to_owned().into());
         editor.clear_message();
@@ -164,7 +189,6 @@ impl Startup {
             self.reports
                 .push(format!("E484: Can't open file {}", path.display()).into());
         }
-        self.capture_write_error(editor);
         if let Some(report) = editor.take_startup_confirmation_read_report()
             && self.initial_confirmation_needs_ack
         {
@@ -182,7 +206,7 @@ impl Startup {
                 self.kept_message = None;
             } else if self.read_report.is_some()
                 || self.missing_read_line.is_some()
-                || self.write_diagnosed
+                || self.source_diagnosed
                 || self.initial_confirmation_interrupted
             {
                 self.late_file_report = Some(report);
@@ -193,6 +217,8 @@ impl Startup {
                 editor.clear_file_report();
             }
         }
+        self.capture_startup_insert_warning(editor);
+        self.capture_write_error(editor);
         self.capture_message(editor);
         if editor.command_is_pending() {
             return Vec::new();
@@ -269,7 +295,7 @@ impl Startup {
                     if self.opening_file
                         && !self.reports.is_empty()
                         && self.missing_read_line.is_none()
-                        && !self.write_diagnosed
+                        && !self.source_diagnosed
                     {
                         if editor.edit_file_report_visible()
                             && let Some(bytes) = editor.message_bytes()
@@ -302,7 +328,7 @@ impl Startup {
                                 .or_else(|| self.kept_message.take()),
                         );
                     } else if self.missing_read_line.is_some()
-                        || self.write_diagnosed
+                        || self.source_diagnosed
                         || self.initial_confirmation_interrupted
                     {
                         editor.show_startup_message_lines_output(

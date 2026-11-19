@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """起動設定内の保存と診断をVimと実端末で比較する。"""
+from contextlib import ExitStack
 from dataclasses import dataclass
 import errno
 import fcntl
@@ -38,6 +39,8 @@ class Case:
     original: bytes | None = BODY
     other: bytes | None = None
     quit: bool = False
+    readonly: bool = False
+    columns: int = 80
 
 
 CASES = [
@@ -56,21 +59,29 @@ CASES = [
     Case('partial-force', INSERT + b'1write!\n', b'Z\n', 'Z', '"~/src" 1L, 2B written'),
     Case('wq', INSERT + b'wq\n', EDITED, f'"~/src" {WRITE_REPORT}', '', quit=True),
     Case('wq-force', INSERT + b'wq!\n', EDITED, f'"~/src" {WRITE_REPORT}', '', quit=True),
+    Case('permission', INSERT, BODY, 'Z', '', readonly=True, columns=160),
+    Case('permission-wrapped', INSERT, BODY, 'Z', '', readonly=True),
+    Case('permission-write', INSERT + b'write\n', BODY, 'Z', '', readonly=True, columns=160),
+    Case('permission-force', INSERT + b'write!\n', EDITED, 'Z', WRITE_REPORT, readonly=True, columns=160),
     Case('quit', b'q!\n', BODY, '', '', quit=True),
     Case('write-bar-quit', INSERT + b'write | q!\n', EDITED, '', '', quit=True),
     Case('write-then-quit', INSERT + b'write\nq!\n', EDITED, '', '', quit=True),
 ]
 
 
-def observe(case, native):
-    with tempfile.TemporaryDirectory(prefix='rv-startup-write-') as directory:
-        root = Path(directory)
+def observe(case, native, root):
+    with ExitStack() as cleanup:
+        root.mkdir()
+        cleanup.callback(shutil.rmtree, root)
+        directory = str(root)
         src, other, config = root / 'src', root / 'other', root / 'init.vim'
         if case.original is not None:
             src.write_bytes(case.original)
+            if case.readonly:
+                src.chmod(0o444)
         config.write_bytes(case.config)
         master, slave = pty.openpty()
-        fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack('HHHH', 24, 80, 0, 0))
+        fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack('HHHH', 24, case.columns, 0, 0))
         attributes = termios.tcgetattr(slave)
         raw = bytearray()
 
@@ -103,7 +114,7 @@ def observe(case, native):
 
         def screen():
             data = json.loads(subprocess.check_output(
-                [SCREEN], input=json.dumps([list(raw), [[0, 24, 80]]]).encode(), timeout=10,
+                [SCREEN], input=json.dumps([list(raw), [[0, 24, case.columns]]]).encode(), timeout=10,
             ))
             return {'cursor': data['cursor'],
                     'rows': [''.join(line).rstrip().replace(directory, '<root>') for line in data['grid']]}
@@ -158,11 +169,13 @@ assert subprocess.check_output([VIM, '--version']).startswith(b'VIM - Vi IMprove
 OUTPUT.parent.mkdir(parents=True, exist_ok=True)
 results = []
 for case in CASES:
-    native, rust = observe(case, True), observe(case, False)
+    with tempfile.TemporaryDirectory(prefix='rv-startup-write-') as directory:
+        root = Path(directory) / 'fixture'
+        native, rust = observe(case, True, root), observe(case, False, root)
     differences = [field for field in native if native[field] != rust[field]]
     results.append({'label': case.name, 'native': native, 'rust': rust, 'differences': differences})
     OUTPUT.write_text(json.dumps({'observations': results}))
     print(case.name, differences, flush=True)
-assert len(results) == 18
+assert len(results) == 22
 assert not any(row['differences'] for row in results)
 print(f'Startup write: {len(results)} Main/Native PTY pairs matched', flush=True)

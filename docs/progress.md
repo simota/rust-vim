@@ -74,6 +74,14 @@ global本体の設定照会と行数報告を52222edへコミットした。通�
 
 起動write・quitの候補を4963f67の上へ反映し、隔離版と本体の入力1308件の内容・属性一致、Git設定・hook14件の不変性を確認した。監督881633の本体6検査は全成功。fmt／ClippyとRust 2577件（失敗・無視0）、起動write18・旧設定40・初期報告17実PTY、入力1313件とGit設定・hook14件の差異0を確認した。証跡はgates-startup-root/verified-final.json。別枠で物理保存失敗を比較した。存在する別名へのE13と親のない保存先へのE212では、元・宛先のbyteとACK後の画面が一致し、初期画面の診断位置と書き出し開始報告が異なった。原観測startup-save-io-errors.jsonと新しい先行失敗save-errors-red.jsonを隔離先へ保存した。隔離候補は保存初期化を記録して設定行のエラーへつなぎ、E212で通常writeは直前の報告を置換し、wqは保存先報告を追加した。権限警告4対と今回の失敗5対を含む27実PTYが一致。元・既存の別名を変えないことも検証した。差分startup-save-io-errors.patch、証跡save-errors-after.json。関連Rust33件と変更crateの全feature Clippyも成功。本体への反映は未完了。
 
+起動設定内の保存と終了はf60f572へコミットした。同commitを別ディレクトリへローカルcloneし、1349ファイルの内容とGitが保持する実行属性を照合した。初回はcloneの通常書込属性644/664を同一と要求してテスト開始前に停止したため、内容とGit実行属性の比較に訂正し、同じ未使用cloneで監督909990／CI 909999がscripts/ci.shを実行中。証跡はnext-clean-ci。W10の候補を本体に反映し、隔離と1308ソースの内容・属性一致を確認済み。前の保存障害注入でI/O待機timeoutが発生したため、監督913275は独立cloneで当該試験が終わってから本体の全Rust・関連PTYを開始する。E13/E212の候補はその次の適用確認に成功し、まだ本体へ反映していない。
+
+W10本体の監督913275はfmt／Clippy通過後、保存障害注入のCommitMarkedで5秒以内に通知を取れず終了101。保持fixture /tmp/.tmp9gMGTN は対象とハードリンクが新300000byte、バックアップが完全な旧200000byte、ready解除済みだった。走査時I/O pressure avg60=28.33。元コードと待ち期限を保持し、同じ本体のテスト実行物をstraceで単独実行したところ2.40秒で全段階成功。ファイルとディレクトリの同期154呼出し、単体最大0.005856秒、合計0.726秒を観測した。単独検証は先の遅延原因を断定する証拠にはしない。追加ビルドを控えた再検証は監督967635で全6検査が成功。Rust 2577件（失敗・無視0）、実PTY22＋40＋17対が成功し、入力1313件とGit設定・hook14件の差異0。証跡はgates-readonly-root-recheck/verified-final.json。f60f572の独立cloneは同障害注入と全Rust検査を通過し、既存の実PTYを継続。
+
+起動設定での連続保存は、固定VimのGDB観測で、保存の間に通常コマンドを実行すると物理端末の位置を保ったままメッセージ列だけが0へ戻ることを確認した。そのため後続保存が同じ行へ続く。EngineからScript由来のnormal完了を伝え、起動controllerは前回保存の報告だけを次の報告の先頭へ連結する。連続write、移動／編集、設定変更を挟む場合、3回保存、上書きに戻る経路、wqを含む8対を追加。修正前は4対の初期画面差、修正後は累計35対の全画面・保存byte・端末属性が一致。最初の観測helperでカーソルの列と行を逆に待った試行を残し、正しい列と行で同じ全条件を採取した。差分startup-write-normal-tail.patch、固定Vim実出力native-write-tail-*.log/rawとwrite-tail-red-settled.json、write-tail-after-settled.json。
+
+起動設定の通常readは、読込済みバッファの途中へ挿入した場合に報告を起動controllerへ渡していなかった。後続read後も先の保存報告が表示される4対と、先の読込報告が残る1対を確認。端末入力の報告判定は保持し、起動設定の通常readを既存の報告受け渡しへ接続した。固定版と、bar／別行、先頭・途中・末尾、空ファイル、保存を先行しない条件の6実PTYが全一致。連続保存と保存エラーを含む累計41対が成功。差分startup-read-tail.patch、証跡startup-read-tail-oracle.json、startup-read-tail-red.json、startup-read-tail-after.json。両候補は隔離ツリーにあり、本体の反映と全検証を待つ。
+
 旧c7cf9f3の全CIは監督4166077がexit 1で終了した。入力監査差異0。`pty-filter-pending-interrupt.py`のNative側で、子processの完了前に観測してchild_startedがfalseだった。同じ既存試験の再実行でも、異なるCtrl-C形式で同じ未完了画面を採取した。両方とも後続raw出力にフィルタ完了の3行報告があり、終了/保存/端末復元は成功。元ログと失敗画面を /tmp/rust-vim-ci-c7cf9f3-audit に保持。子の完了目印と端末モードを待ち、報告行が出る条件ではその画面を待って採取するよう修正。元のCtrl-C形式、readonly/通常、行数を維持し、固定c7cf9f3とde39386の両実行物で各18実PTY対が全一致した。証跡はfilter-pending-recheckのsettled-cases.jsonとcurrent/settled-cases.json。観測修正を5f405f8へコミットした。全CIの最新commitでの成功は未達。
 
 

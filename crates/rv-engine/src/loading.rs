@@ -266,6 +266,9 @@ impl Editor {
             pending.binary_override.is_some(),
         );
         self.set_buffer_readonly(target, loaded.readonly);
+        if self.script_ex_active && loaded.readonly {
+            self.startup_insert_readonly_warning = self.readonly_warned.insert(target);
+        }
         self.record_read_eol(
             target,
             (!loaded.is_empty_file() && !loaded.options.endofline)
@@ -316,6 +319,9 @@ impl Editor {
             self.show_file_read_report(report);
         }
         self.drain_input()
+    }
+    pub fn take_startup_insert_readonly_warning(&mut self) -> bool {
+        std::mem::take(&mut self.startup_insert_readonly_warning)
     }
     pub fn take_file_read_report(&mut self) -> Option<String> {
         self.take_file_read_report_text()
