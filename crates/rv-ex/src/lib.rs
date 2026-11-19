@@ -215,6 +215,31 @@ pub fn resolve_command(name: &str) -> Option<&'static CommandDef> {
     })
 }
 
+fn command_name_len(text: &str) -> usize {
+    let bytes = text.as_bytes();
+    let byte = |index| bytes.get(index).copied().unwrap_or(0);
+    let compact_substitute = byte(0) == b's'
+        && match byte(1) {
+            // Keep the prefixes of the other Ex commands in Native's lookup.
+            b'c' => {
+                !matches!(byte(2), b's' | b'r')
+                    && (byte(2) == 0 || byte(3) == 0 || (byte(3) != b'i' && byte(4) != b'p'))
+            }
+            b'g' | b'I' => true,
+            b'i' => !matches!(byte(2), b'm' | b'l' | b'g'),
+            b'r' => byte(2) != b'e',
+            _ => false,
+        };
+    if compact_substitute || text.starts_with(['!', '&', '~', '#']) {
+        1
+    } else {
+        bytes
+            .iter()
+            .take_while(|byte| byte.is_ascii_alphabetic())
+            .count()
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum AddressBase<'a> {
     Current,
@@ -632,11 +657,7 @@ fn preliminary_command(input: &str) -> Option<&'static str> {
     }
     let at = chars.peek().map_or(text.len(), |(at, _)| *at);
     let rest = text[at..].trim_start_matches([' ', '\t', ':']);
-    let end = if rest.starts_with(['!', '&', '~', '#']) {
-        1
-    } else {
-        rest.bytes().take_while(u8::is_ascii_alphabetic).count()
-    };
+    let end = command_name_len(rest);
     if rest.is_empty() || rest.starts_with(['|', '"']) {
         Some("print")
     } else {
@@ -700,13 +721,7 @@ fn parse_next_with_mode<'a>(
     let range = cursor.range()?;
     cursor.spaces();
     let name_at = cursor.at;
-    if matches!(cursor.peek(), Some('!' | '&' | '~' | '#')) {
-        cursor.take();
-    } else {
-        while cursor.peek().is_some_and(|c| c.is_ascii_alphabetic()) {
-            cursor.take();
-        }
-    }
+    cursor.at += command_name_len(&input[name_at..]);
     let name = &input[name_at..cursor.at];
     let implicit = name.is_empty();
     let command = if implicit && (range != RangeSpec::Default || cursor.peek() == Some('|')) {

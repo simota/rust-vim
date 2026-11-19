@@ -51,6 +51,8 @@ pub(super) fn execute(
         editor.default_substitute_options()
     };
     options.use_search_pattern = use_search_pattern;
+    options.keep_end_column =
+        pattern.is_none() && replacement.is_none() && editor.cursor_prefers_line_end();
     while let Some(c) = rest.chars().next() {
         match c {
             'g' => options.global = !options.global,

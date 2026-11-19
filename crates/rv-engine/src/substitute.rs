@@ -16,6 +16,7 @@ pub struct SubstituteOptions {
     pub print: bool,
     pub numbered: bool,
     pub list: bool,
+    pub keep_end_column: bool,
 }
 
 #[derive(Clone)]
@@ -615,6 +616,13 @@ impl Editor {
             })
     }
 
+    pub fn cursor_prefers_line_end(&self) -> bool {
+        matches!(
+            self.windows[self.active_window].desired_column,
+            Some(crate::motion::Column::End)
+        )
+    }
+
     /// Nativeは末尾引数の検証より先にraw replacementとflagsを保存する。
     pub fn prepare_substitute(
         &mut self,
@@ -642,6 +650,7 @@ impl Editor {
         // Pattern selectors apply to this invocation, rather than saved flags.
         options.use_last_pattern = false;
         options.use_search_pattern = false;
+        options.keep_end_column = false;
         self.previous_substitute
             .as_mut()
             .ok_or("E33: No previous substitute regular expression")?
@@ -1006,7 +1015,7 @@ impl Editor {
             line: last,
             byte: 0,
         });
-        self.execute_motion(crate::Motion::FirstNonBlank, None);
+        self.finish_substitute_column(options.keep_end_column);
         self.record_global_substitute(matches, substituted_lines, None);
         if self.global.is_none()
             && let Some(report) = self.substitute_report_message(
@@ -1023,6 +1032,15 @@ impl Editor {
             self.report_substitute_line(options);
         }
         self.check_pcmark();
+    }
+
+    fn finish_substitute_column(&mut self, keep_end_column: bool) {
+        let motion = if keep_end_column && self.global.is_none() {
+            crate::Motion::LineEnd
+        } else {
+            crate::Motion::FirstNonBlank
+        };
+        self.execute_motion(motion, None);
     }
 }
 

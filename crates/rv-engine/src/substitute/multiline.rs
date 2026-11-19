@@ -1,5 +1,5 @@
 use super::Replacement;
-use crate::{Editor, Motion, SubstituteOptions};
+use crate::{Editor, SubstituteOptions};
 use rv_core::{ByteText, Edit, MarkPolicy, Pos, Transaction, UndoSave};
 
 impl Editor {
@@ -218,7 +218,7 @@ impl Editor {
                 line: last,
                 byte: 0,
             });
-            self.execute_motion(Motion::FirstNonBlank, None);
+            self.finish_substitute_column(options.keep_end_column);
         }
         if options.count_only {
             self.report_substitute_count(matches, matched_lines);

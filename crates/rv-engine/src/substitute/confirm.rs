@@ -812,7 +812,7 @@ impl Editor {
         }
         self.set_cursor(task.cursor);
         if !task.options.confirm && task.changes > 0 {
-            self.execute_motion(crate::Motion::FirstNonBlank, None);
+            self.finish_substitute_column(task.options.keep_end_column);
         }
         self.check_pcmark();
         let answer = self.current_input;

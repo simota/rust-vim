@@ -4,6 +4,40 @@ fn editor(text: &str) -> Editor {
     Editor::with_text(text.into()).with_ex_handler(Rc::new(rv_ex::Executor))
 }
 #[test]
+fn repeated_substitution_keeps_the_line_end_preference() {
+    for command in ["s", "&", "&&", "~"] {
+        let mut e = editor("a first\n  a second\n  a third");
+        e.execute_ex("s/a/Ω/");
+        e.handle(Event::Key(Key::Char('j')));
+        e.handle(Event::Key(Key::Char('$')));
+        e.execute_ex(command);
+        assert_eq!(
+            e.buffer().text(),
+            "Ω first\n  Ω second\n  a third",
+            "{command}"
+        );
+        assert_eq!(e.cursor(), (1, 10), "{command}");
+        e.handle(Event::Key(Key::Char('j')));
+        assert_eq!(e.cursor(), (2, 8), "{command}");
+    }
+}
+
+#[test]
+fn compact_confirmation_only_returns_to_line_end_after_answer_all() {
+    for (answer, column) in [('y', 0), ('a', 10)] {
+        let mut e = editor("a first\n  a second");
+        e.execute_ex("s/a/Ω/");
+        e.handle(Event::Key(Key::Char('j')));
+        e.handle(Event::Key(Key::Char('$')));
+        e.execute_ex("sc");
+        assert!(e.substitution_is_waiting());
+        e.handle(Event::Key(Key::Char(answer)));
+        assert_eq!(e.buffer().text(), "Ω first\n  Ω second");
+        assert_eq!(e.cursor(), (1, column), "{answer}");
+    }
+}
+
+#[test]
 fn replacement_case_controls_keep_one_character_and_persistent_modes_separate() {
     for (text, command, expected) in [
         ("ab", r"s/\(a\)\(b\)/\u\1\U\2\e&/", "ABab"),
