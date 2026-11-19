@@ -583,7 +583,7 @@ impl super::Editor {
             ambiwidth: self.ambiwidth(),
         }
     }
-    fn gutter_for_lines(&self, lines: usize, number: bool) -> u16 {
+    pub(super) fn gutter_for_lines(&self, lines: usize, number: bool) -> u16 {
         if !number {
             return 0;
         }

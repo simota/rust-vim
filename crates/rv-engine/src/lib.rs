@@ -6,7 +6,7 @@ pub use file_io_options::{
 };
 mod history_output;
 mod history_report;
-pub use history_output::{HistoryOutput, HistoryScreenChange};
+pub use history_output::{HistoryOutput, HistoryRestore, HistoryScreenChange};
 mod command_history;
 mod command_line_completion;
 mod command_line_echo;
@@ -557,8 +557,7 @@ pub struct Editor {
     history_output: Option<HistoryOutput>,
     command_completion_output: Option<HistoryOutput>,
     history_empty_continuation: bool,
-    history_restore_viewport: Option<(usize, usize)>,
-    history_restore_before_input: bool,
+    history_restore: Option<HistoryRestore>,
     pending_history_output: Option<history_output::PendingHistoryOutput>,
     pending_history_continuation: Option<history_output::HistoryContinuation>,
     previous_substitute: Option<substitute::PreviousSubstitute>,
@@ -726,8 +725,7 @@ impl Default for Editor {
             history_output: None,
             command_completion_output: None,
             history_empty_continuation: false,
-            history_restore_viewport: None,
-            history_restore_before_input: false,
+            history_restore: None,
             pending_history_output: None,
             pending_history_continuation: None,
             previous_substitute: None,

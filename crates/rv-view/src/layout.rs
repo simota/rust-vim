@@ -576,29 +576,44 @@ fn ensure_with(
         .expect("active window");
     let viewport = (window.topline(), window.top_screen_row());
     let restore = if editor.command_line().is_none() {
-        editor.take_history_restore_viewport()
+        editor.take_history_restore()
     } else {
         None
     };
-    if restore.is_some() {
+    let restoring = restore.is_some();
+    if restoring {
         editor.clear_completed_command_line_echo();
     }
-    let viewport = if screen_valid && restore.is_none() {
+    let viewport = restore
+        .as_ref()
+        .map_or(viewport, |restore| restore.viewport);
+    let read_screen = restore.and_then(|restore| restore.pre_read_screen);
+    let viewport = if (screen_valid && !restoring) || read_screen.is_some() {
+        let halfway = read_screen.is_some_and(|(snapshot, metrics)| {
+            read_restore_needs_halfway(
+                snapshot,
+                metrics,
+                editor.dimensions().1,
+                viewport,
+                editor.cursor().0,
+            )
+        });
         interactive_viewport(
             editor.dimensions(),
             editor.presentation_cursor(),
             viewport,
             editor.presentation_buffer().line_count() - 1,
+            halfway,
             |line, cursor| measure(editor, line, cursor),
         )
     } else {
-        restore.unwrap_or(viewport)
+        viewport
     };
     let (top, skip) = ensure_geometry(
         editor.dimensions(),
         editor.presentation_cursor(),
         viewport,
-        restore.is_some(),
+        restoring,
         |line, cursor| measure(editor, line, cursor),
     );
     editor.set_viewport(top, skip);
@@ -630,7 +645,7 @@ fn resize_history_viewport(
             tab_end(editor),
         )
     };
-    let viewport = interactive_viewport(old, cursor, viewport, last, old_measure);
+    let viewport = interactive_viewport(old, cursor, viewport, last, false, old_measure);
     let (top, skip) = ensure_geometry(old, cursor, viewport, false, old_measure);
     let row = (top..cursor.0)
         .fold(old_measure(cursor.0, Some(cursor.1)).1, |rows, line| {
@@ -666,11 +681,38 @@ fn resize_history_viewport(
     }
     (top, 0)
 }
+fn read_restore_needs_halfway(
+    snapshot: rv_core::Snapshot,
+    metrics: rv_engine::TextMetrics,
+    rows: u16,
+    (top, skip): (usize, usize),
+    cursor: usize,
+) -> bool {
+    let buffer = rv_core::Buffer::from_snapshot(snapshot);
+    let height = usize::from(rows.saturating_sub(1));
+    let mut used = 0;
+    let bottom = (top..buffer.line_count())
+        .find(|&line| {
+            used += measure(
+                buffer.line_content(line).expect("old screen line"),
+                metrics,
+                None,
+                true,
+            )
+            .0;
+            used.saturating_sub(skip) > height
+        })
+        .unwrap_or(buffer.line_count());
+    // Vim still has the approximate bottom line from before the insertion.
+    // It uses that distance to choose between scrolling and centering.
+    cursor.saturating_sub(bottom) > height
+}
 fn interactive_viewport(
     dimensions: (u16, u16),
     cursor: (usize, usize),
     viewport: (usize, usize),
     last_line: usize,
+    force_halfway: bool,
     mut measure: impl FnMut(usize, Option<usize>) -> (usize, usize),
 ) -> (usize, usize) {
     let (cols, rows) = dimensions;
@@ -680,7 +722,9 @@ fn interactive_viewport(
     if cols == 0 || height == 0 || line == top {
         return viewport;
     }
-    let halfway = if line < top {
+    let halfway = if force_halfway {
+        true
+    } else if line < top {
         if top - line < (height / 2).saturating_sub(1).max(2) {
             return (line, 0);
         }

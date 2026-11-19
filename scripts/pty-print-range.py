@@ -170,3 +170,46 @@ for label, original, command, steps, expected in chains:
 assert len(results) == 56
 assert not any(row['differences'] for row in results)
 print(f'Print chains: {len(results)} Main/Native PTY pairs matched', flush=True)
+
+def read_lines(prefix, count, suffix=b''):
+    return b''.join(f'{prefix}{index:02}'.encode() + suffix + b'\n' for index in range(count))
+
+
+read_start = b'First\n'
+read_tail = read_lines('T', 2)
+binary_prelude = b':edit! ++bin %\r'
+redraw = [b'\x0c']
+quit_page = [b'q', *redraw]
+read_viewports = [
+    ('read-viewport-short', 22, read_tail, b'', binary_prelude, redraw),
+    ('read-viewport-minimal-scroll', 24, read_tail, b'', binary_prelude, quit_page),
+    ('read-viewport-center', 30, read_tail, b'', binary_prelude, quit_page),
+    ('read-viewport-deep-background', 30, read_lines('T', 12), b'', binary_prelude, quit_page),
+    ('read-viewport-resume', 50, read_lines('T', 12), b'', binary_prelude,
+     [b' ', b' ', b'\r', *redraw]),
+    ('read-viewport-wrapped-background', 40, b'T' * 165 + b'\nTail\n', b'', binary_prelude, quit_page),
+    ('read-viewport-wrapped-print', 40, read_tail, b'x' * 80, binary_prelude, quit_page),
+    ('read-viewport-nomore', 40, read_tail, b'', b':edit! ++bin % | set nomore\r', redraw),
+]
+results = []
+for label, count, tail, suffix, prelude, steps in read_viewports:
+    original = read_start + tail
+    report.OTHER = read_lines('A', count, suffix)
+    expected = read_start + report.OTHER + tail
+    command = f':1r <other> | 2,{count + 1}p\r'.encode()
+    result = {'label': label}
+    for side, native in [('native', True), ('rust', False)]:
+        observation = report.observe((label, original, prelude, command, False),
+                                     b'', native, following=steps)
+        assert bytes(observation['saved']) == expected and bytes(observation['source']) == original
+        result[side] = observation
+    result['differences'] = [
+        key for key in ['post', 'acknowledged', 'following', 'saved', 'source', 'exit', 'restored']
+        if result['native'][key] != result['rust'][key]
+    ]
+    results.append(result)
+    print(label, result['differences'], flush=True)
+(ROOT / 'target/print-read-viewport-pty.json').write_text(json.dumps({'observations': results}))
+assert len(results) == 8
+assert not any(row['differences'] for row in results)
+print(f'Print after read: {len(results)} Main/Native PTY pairs matched', flush=True)

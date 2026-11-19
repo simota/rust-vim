@@ -11,6 +11,14 @@ pub(super) struct HistoryBackground {
     viewport: (usize, usize),
 }
 impl HistoryBackground {
+    pub(super) fn text_metrics(&self, editor: &Editor) -> crate::TextMetrics {
+        crate::TextMetrics {
+            columns: editor
+                .cols
+                .saturating_sub(editor.gutter_for_lines(self.buffer.line_count(), self.number)),
+            ambiwidth: editor.ambiwidth(),
+        }
+    }
     pub(super) fn apply_to_global_preview(
         self,
         preview: &mut crate::readonly_warning::ReadonlyPreview,
@@ -59,6 +67,13 @@ pub enum HistoryScreenChange {
 
 type PrintControls = BTreeMap<usize, Vec<crate::print_screen::PrintControl>>;
 
+pub struct HistoryRestore {
+    pub viewport: (usize, usize),
+    /// Buffer and drawing metrics from before a read command inserted text.
+    pub pre_read_screen: Option<(rv_core::Snapshot, crate::TextMetrics)>,
+    before_input: bool,
+}
+
 pub struct HistoryOutput {
     display_identity: Rc<()>,
     starts_on_blank_screen: bool,
@@ -67,6 +82,7 @@ pub struct HistoryOutput {
     pub(super) reuse_read_screen: bool,
     pub(super) command_line_scroll: usize,
     pub(super) background: HistoryBackground,
+    pre_read_metrics: Option<crate::TextMetrics>,
     raw_lines: Vec<String>,
     print_controls: PrintControls,
     logical_lines: Option<Vec<String>>,
@@ -201,6 +217,14 @@ impl HistoryOutput {
     pub(super) fn use_background(&mut self, background: HistoryBackground) {
         self.background = background;
     }
+    pub(super) fn use_pre_read_background(
+        &mut self,
+        background: HistoryBackground,
+        metrics: crate::TextMetrics,
+    ) {
+        self.use_background(background);
+        self.pre_read_metrics = Some(metrics);
+    }
     pub(super) fn keep_message_after_ack(&mut self, message: String) {
         self.kept_message = Some(message);
     }
@@ -331,6 +355,7 @@ impl HistoryOutput {
             reuse_read_screen: false,
             command_line_scroll: 0,
             background,
+            pre_read_metrics: None,
             raw_lines: lines,
             print_controls: PrintControls::new(),
             logical_lines: None,
@@ -836,17 +861,30 @@ impl Editor {
     }
     pub(super) fn clear_history_output(&mut self) {
         if let Some(output) = self.history_output.take() {
-            self.history_restore_viewport = Some(output.background.viewport);
-            self.history_restore_before_input = false;
+            self.prepare_history_restore(&output, false);
         }
+    }
+    fn prepare_history_restore(&mut self, output: &HistoryOutput, before_input: bool) {
+        self.history_restore = Some(HistoryRestore {
+            viewport: output.background.viewport,
+            pre_read_screen: output
+                .pre_read_metrics
+                .filter(|_| output.screen_changes.is_empty())
+                .map(|metrics| (output.background.buffer.snapshot(), metrics)),
+            before_input,
+        });
     }
     /// Prepare the body viewport before delivering the queued continuation.
     pub fn history_restore_needs_preparation(&self) -> bool {
-        self.history_restore_before_input
+        self.history_restore
+            .as_ref()
+            .is_some_and(|restore| restore.before_input)
     }
     pub fn take_history_restore_viewport(&mut self) -> Option<(usize, usize)> {
-        self.history_restore_before_input = false;
-        self.history_restore_viewport.take()
+        self.take_history_restore().map(|restore| restore.viewport)
+    }
+    pub fn take_history_restore(&mut self) -> Option<HistoryRestore> {
+        self.history_restore.take()
     }
     pub fn presentation_cursor(&self) -> (usize, usize) {
         if let Some(preview) = self.readonly_message_preview.as_ref() {
@@ -1232,10 +1270,12 @@ impl Editor {
                 };
             }
             if matches!(key, Key::Char('q' | ':' | '\x03') | Key::Escape) {
-                self.history_restore_viewport = None;
-                self.history_restore_before_input = false;
+                self.history_restore = None;
                 if output.screen_changes.is_empty() {
                     self.set_viewport(output.background.viewport.0, output.background.viewport.1);
+                    if output.pre_read_metrics.is_some() && key != Key::Char(':') {
+                        self.prepare_history_restore(&output, false);
+                    }
                 }
                 self.cancel_history_command();
                 self.cancel_normal();
@@ -1272,8 +1312,7 @@ impl Editor {
             self.history_output = Some(output);
             return Vec::new();
         }
-        self.history_restore_viewport = Some(output.background.viewport);
-        self.history_restore_before_input = !matches!(key, Key::Char(':' | '/' | '?'));
+        self.prepare_history_restore(&output, !matches!(key, Key::Char(':' | '/' | '?')));
         if output.starts_on_blank_screen
             && output.kept_message.is_none()
             && output.kept_text_message.is_none()

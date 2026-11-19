@@ -44,6 +44,16 @@ undolistの連結では実PTY8対中7対で表示差（範囲printがすでに�
 
 global本体の設定照会、通常操作、行削除の残りでは、既存候補で12対中11対に画面差を確認した。行数が変わらない操作では短い先行出力を再表示し、行数が変わって報告条件を満たす場合は件数を続け、満たさない場合は古いfooterを消す。設定照会は既存global出力の蓄積とMoreへ接続した。2つの先行Rust試験、修正後関連Rust34件、追加の無prefix・More再開と取消を含む実PTY16対すべて一致。続いてreadからglobalに入った場合の挿入前背景を、先行失敗から修正し、別の実PTY3対（print→read→globalと設定照会を含む）でも全一致した。undolistの変更と合わせた関連Rust64件が成功。実PTY19対を恒久比較へ追加。初回連結再実行の一例でglobal内のnormal! xが削る位置の期待を誤った。双方の保存バイトから先頭の空白1字を削る期待へ修正した。最終候補をRootへ反映し、隔離ツリーとの製品入力全件の差異0を確認。監督517867の統合17検査はすべて成功。Rust 2567件の失敗・無視は0。連結56対、通常範囲18対、空・連結追加3対、raw print実PTY89対、global readページ34対と読込報告15対が一致した。入力1305件とGit設定・hook14件を再照合し、差異0。証跡はglobal-body-audit内のcases.json、after.json、red.log、green-final.log、read-global-after.json、integrated-rust.log、gates-root、global-body-final.patch。
 
+global本体の設定照会と行数報告を52222edへコミットした。通常readから長いprintへ進む場合は、挿入前の画面下端から最終cursorまでの距離を使って、最小scrollか中央寄せかを決める。固定VimのGDBで境界を確認し、Rustの先行失敗（30行挿入、末尾2行、q）から修正した。隔離ツリーの関連Rust21件、実PTYの既存77対と新8対は全一致。追加比較は19対で全観測が一致し、行番号付きの1対も復帰後に一致する。恒久8対に短い確認、q、SPACE/Enter、折返す背景とprint本文、nomoreを含めた。本体へ反映し、初回Clippyが指摘した試験の冗長変換を修正し、監督557532の最終統合17検査が全成功。Rust 2568件の失敗・無視は0、実PTYの新8対と既存77対が全一致。入力1306件とGit設定・hook14件を再照合し差異0。証跡は /tmp/rust-vim-global-chain-5e8dd0d-audit/read-viewport のred.log、geometry-after.json、wide-after.json、各trace、gates-root、gates-root-2。既存ページへのreadと連続read、全resizeは引き続き検証する。
+
+単独readの成功報告では20対を比較した。固定Vimは画面上端付近の長い挿入でファイル名・行数・バイト数を保存するが、Rustは末尾以外で省いている。固定Vimの端末出力では、19行挿入＋3行の本文で領域内を端末scrollしてfooterを消し、20行挿入＋3行の本文で本体を再描画してfooterを保持する。画面外への移動で端末scrollする比較でもfooterを消す。全対で保存と元ファイルは期待どおり。GDBの追加11条件では、Nativeがwin_ins_lines／win_del_linesから端末をscrollした条件でのみfooterを消した。証跡は同read-viewportのread-report-matrix.json、report-trace、report-scroll。
+
+行番号付きのprintは固定Vimでnumber有効時の単行・範囲・global・置換出力と、3/999/1000/10001行の番号幅を観測した。関連Rust18件と実PTYの直接6対、read後の4対で全画面・保存・端末復元が一致する修正候補を隔離ツリーに保持。証跡はnumbered-print-red.log、numbered-print-pty.json、wide-numbered-fixed.json、numbered-print.patch。本体のviewport候補とは別に受入を進める。
+
+既存のMoreをSPACEで再開して続くreadでは、固定Vimは前のprintの最終行をファイル報告で置き換え、そのあとに後続出力を追加する。Rustで先行失敗を再現し、read要求が同じEx入力のページから来たことを記録して、完了時に報告を同じページへ戻す候補を作った。関連Rust21件と、More再開・取消を含む実PTY5対が全一致。短い先行printの2対は出力が一致するようになったが、ACK直後の本文に差が残る。証跡はread-existing-page-red.log、read-existing-page-pty.json、read-existing-page-baseline.json、read-existing-page.patch。
+
+連続readは折返さない相対パスと折返す絶対パスを各6対で比較した。短い連結では最後のファイル報告が合い、printまたは設定照会の背後に最初の挿入結果が漏れる。先行Rust試験で挿入前の画面が失われることを再現。最初のスナップショットを次のread要求へ引き継ぎ、設定照会を描く際にも直前の端末画面よりそのスナップショットを使うよう修正した。関連Rust20件とファイルを区別した相対パスの実PTY6対が全一致。恒久比較に3対を追加して再検証中。行番号、既存ページのread、連続readの3差分は順に適用でき、適用後の製品9ファイルが隔離ツリーと一致する。証跡はrepeated-read-red.log、repeated-read-pty.json、repeated-read-distinct-fixed.json、repeated-read-background.patch。長いコマンドの報告表示は未完了。
+
 旧c7cf9f3の全CIは監督4166077がexit 1で終了した。入力監査差異0。`pty-filter-pending-interrupt.py`のNative側で、子processの完了前に観測してchild_startedがfalseだった。同じ既存試験の再実行でも、異なるCtrl-C形式で同じ未完了画面を採取した。両方とも後続raw出力にフィルタ完了の3行報告があり、終了/保存/端末復元は成功。元ログと失敗画面を /tmp/rust-vim-ci-c7cf9f3-audit に保持。子の完了目印と端末モードを待ち、報告行が出る条件ではその画面を待って採取するよう修正。元のCtrl-C形式、readonly/通常、行数を維持し、固定c7cf9f3とde39386の両実行物で各18実PTY対が全一致した。証跡はfilter-pending-recheckのsettled-cases.jsonとcurrent/settled-cases.json。観測修正を5f405f8へコミットした。全CIの最新commitでの成功は未達。
 
 

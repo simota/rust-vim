@@ -897,9 +897,10 @@ impl Editor {
             let command = pending.command.slice(start..pending.command.len());
             let retain = !range_completion && self.file_message_echo().is_some();
             effects.extend(if let Some((report, background)) = read_report {
+                let metrics = background.text_metrics(self);
                 let effects = self.execute_ex_text_inner(&command, retain, Some(report));
                 if let Some(output) = self.history_output.as_mut() {
-                    output.use_background(background);
+                    output.use_pre_read_background(background, metrics);
                 } else {
                     self.use_global_print_background(background);
                 }

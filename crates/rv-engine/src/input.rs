@@ -400,7 +400,7 @@ impl Editor {
                 break;
             }
             // Replayed Normal commands must see the restored body viewport.
-            if self.history_restore_before_input {
+            if self.history_restore_needs_preparation() {
                 break;
             }
             if input.source == KeySource::Typed
