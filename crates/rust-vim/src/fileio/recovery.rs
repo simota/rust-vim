@@ -3,9 +3,12 @@ use rv_core::{IoError, RecoveryInfo, SavedMeta};
 use std::{
     fs::{self, File, OpenOptions},
     io::{self, Read, Write},
-    os::unix::{
-        ffi::OsStrExt,
-        fs::{MetadataExt, PermissionsExt},
+    os::{
+        fd::AsRawFd,
+        unix::{
+            ffi::OsStrExt,
+            fs::{MetadataExt, PermissionsExt},
+        },
     },
     path::{Path, PathBuf},
 };
@@ -13,6 +16,7 @@ const MAGIC: &[u8; 8] = b"RVBACK01";
 const HASH_START: u64 = 0xcbf29ce484222325;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RecoveryStage {
+    PermissionsRaised,
     TargetTruncated,
     ChunkWritten,
     DataSynced,
@@ -58,11 +62,14 @@ pub(super) fn mark_ready(
     for value in [meta.dev(), meta.ino(), length, hash] {
         bytes.extend_from_slice(&value.to_le_bytes());
     }
-    let mut ready = tempfile::NamedTempFile::new_in(directory)?;
-    ready.write_all(&bytes)?;
-    ready.as_file().sync_all()?;
-    ready
-        .persist(directory.join("ready"))
+    persist_record(directory, "ready", &bytes)
+}
+fn persist_record(directory: &Path, name: &str, bytes: &[u8]) -> io::Result<()> {
+    let mut record = tempfile::NamedTempFile::new_in(directory)?;
+    record.write_all(bytes)?;
+    record.as_file().sync_all()?;
+    record
+        .persist(directory.join(name))
         .map_err(|error| error.error)?;
     File::open(directory)?.sync_all()
 }
@@ -261,6 +268,91 @@ pub fn recover_file(
 ) -> Result<SavedMeta, IoError> {
     recover_file_with_hook(path, recovery, version, |_| Ok(()))
 }
+
+fn open_recovery_target(
+    target: &Path,
+    backup: &Backup,
+    recovery: &RecoveryInfo,
+    hook: &mut impl FnMut(RecoveryStage) -> io::Result<()>,
+) -> io::Result<(File, Option<File>)> {
+    let access = OpenOptions::new().write(true).open(target);
+    let (opened, writable) = match access {
+        Ok(file) => (file, true),
+        Err(error) if error.kind() == io::ErrorKind::PermissionDenied => {
+            (File::open(target)?, false)
+        }
+        Err(error) => return Err(error),
+    };
+    lock(&opened)?;
+    let current = opened.metadata()?;
+    let named = fs::metadata(target)?;
+    if current.dev() != backup.device
+        || current.ino() != backup.inode
+        || file_meta(&current) != recovery.expected
+        || named.dev() != current.dev()
+        || named.ino() != current.ino()
+    {
+        return Err(io::Error::other("復元前にファイルが外部で変更されました"));
+    }
+
+    let mode = current.mode() & 0o7777;
+    let record = recovery.backup.join("restore-mode");
+    let pending = match small(&record, 4) {
+        Ok(bytes) => {
+            let original = bytes
+                .try_into()
+                .map(u32::from_le_bytes)
+                .map_err(|_| io::Error::other("復元用の権限記録が不正です"))?;
+            if original & !0o7777 != 0
+                || original & 0o200 != 0
+                || (mode != original && mode != (original | 0o200))
+            {
+                return Err(io::Error::other("復元前にファイルの権限が変更されました"));
+            }
+            Some(original)
+        }
+        Err(error) if error.kind() == io::ErrorKind::NotFound => None,
+        Err(error) => return Err(error),
+    };
+    if writable && pending.is_none() {
+        return Ok((opened, None));
+    }
+    if current.uid() != fs::metadata("/proc/self")?.uid() {
+        return Err(io::ErrorKind::PermissionDenied.into());
+    }
+
+    let original = pending.unwrap_or(mode);
+    if !writable && original & 0o200 != 0 {
+        return Err(io::ErrorKind::PermissionDenied.into());
+    }
+    let reopened = if writable {
+        None
+    } else {
+        if pending.is_none() {
+            persist_record(&recovery.backup, "restore-mode", &original.to_le_bytes())?;
+        }
+        opened.set_permissions(fs::Permissions::from_mode(original | 0o200))?;
+        Some(hook(RecoveryStage::PermissionsRaised).and_then(|()| {
+            OpenOptions::new()
+                .write(true)
+                .open(format!("/proc/self/fd/{}", opened.as_raw_fd()))
+        }))
+    };
+    // Keep the original inode locked and restore its mode before writing data.
+    let mode = opened.metadata()?.mode() & 0o7777;
+    if mode != original && mode != (original | 0o200) {
+        return Err(io::Error::other("復元前にファイルの権限が変更されました"));
+    }
+    opened.set_permissions(fs::Permissions::from_mode(original))?;
+    opened.sync_all()?;
+    fs::remove_file(record)?;
+    File::open(&recovery.backup)?.sync_all()?;
+    match reopened {
+        Some(file) => Ok((file?, Some(opened))),
+        None => Ok((opened, None)),
+    }
+}
+
 pub fn recover_file_with_hook(
     path: &Path,
     recovery: &RecoveryInfo,
@@ -270,13 +362,11 @@ pub fn recover_file_with_hook(
     let restore = || -> io::Result<SavedMeta> {
         let target = resolve(path, 0)?;
         let backup = read_backup(&recovery.backup, &target)?;
-        let mut file = OpenOptions::new().write(true).open(&target)?;
-        lock(&file)?;
+        let (mut file, _locked_original) =
+            open_recovery_target(&target, &backup, recovery, &mut hook)?;
         let current = file.metadata()?;
         let named = fs::metadata(&target)?;
-        if current.dev() != backup.device
-            || current.ino() != backup.inode
-            || file_meta(&current) != recovery.expected
+        if file_meta(&current) != recovery.expected
             || named.dev() != current.dev()
             || named.ino() != current.ino()
         {

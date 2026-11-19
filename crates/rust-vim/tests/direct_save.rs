@@ -5,6 +5,7 @@ use std::{
     io::{BufRead, Write},
     os::unix::{ffi::OsStrExt, fs::PermissionsExt},
     path::{Path, PathBuf},
+    process::{Child, Stdio},
 };
 
 fn options(path: &Path) -> WriteOptions {
@@ -218,7 +219,7 @@ impl Drop for RestoreDirectoryMode {
 fn direct_save_crashes_leave_a_complete_old_copy_in_a_durable_backup() {
     direct_save_crash_matrix(
         false,
-        false,
+        None,
         "direct_save_crashes_leave_a_complete_old_copy_in_a_durable_backup",
     );
 }
@@ -227,7 +228,7 @@ fn direct_save_crashes_leave_a_complete_old_copy_in_a_durable_backup() {
 fn append_crashes_leave_the_original_prefix_and_allow_rollback() {
     direct_save_crash_matrix(
         true,
-        false,
+        None,
         "append_crashes_leave_the_original_prefix_and_allow_rollback",
     );
 }
@@ -236,12 +237,38 @@ fn append_crashes_leave_the_original_prefix_and_allow_rollback() {
 fn write_only_append_preserves_the_mode_and_recovers_after_crashes() {
     direct_save_crash_matrix(
         true,
-        true,
+        Some(0o200),
         "write_only_append_preserves_the_mode_and_recovers_after_crashes",
     );
 }
 
-fn direct_save_crash_matrix(append: bool, write_only: bool, test: &str) {
+#[test]
+fn forced_readonly_append_preserves_the_mode_and_recovers_after_crashes() {
+    direct_save_crash_matrix(
+        true,
+        Some(0o444),
+        "forced_readonly_append_preserves_the_mode_and_recovers_after_crashes",
+    );
+}
+
+fn stop_after_stage(mut child: Child) -> Result<(), std::sync::mpsc::RecvTimeoutError> {
+    let stdout = child.stdout.take().unwrap();
+    let (sender, receiver) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        for line in std::io::BufReader::new(stdout).lines() {
+            if line.unwrap().contains("SAVE-STAGE") {
+                sender.send(()).unwrap();
+                break;
+            }
+        }
+    });
+    let reached = receiver.recv_timeout(std::time::Duration::from_secs(5));
+    child.kill().unwrap();
+    assert!(!child.wait().unwrap().success());
+    reached
+}
+
+fn direct_save_crash_matrix(append: bool, mode: Option<u32>, test: &str) {
     use std::io::{Read, Seek};
     use std::os::unix::{fs::MetadataExt, process::CommandExt};
     // コンテナのrootはDACを迂回するため、同じテストを非特権UIDで実行する。
@@ -255,12 +282,31 @@ fn direct_save_crash_matrix(append: bool, write_only: bool, test: &str) {
         assert!(status.success());
         return;
     }
+    let write_only = mode == Some(0o200);
+    let readonly = mode == Some(0o444);
     if let Some(path) = std::env::var_os("RUST_VIM_DIRECT_PATH") {
         let path = PathBuf::from(path);
         let stage = std::env::var("RUST_VIM_DIRECT_STAGE").unwrap();
-        if stage == "recover" {
+        let wait = |current: &str| {
+            if current == stage {
+                println!("SAVE-STAGE");
+                std::io::stdout().flush().unwrap();
+                loop {
+                    std::thread::park();
+                }
+            }
+            Ok(())
+        };
+        if stage.starts_with("recover") {
             let loaded = load_file(&path).unwrap();
-            rust_vim::fileio::recover_file(&path, loaded.recovery.as_ref().unwrap(), 0).unwrap();
+            rust_vim::fileio::recover_file_with_hook(
+                &path,
+                loaded.recovery.as_ref().unwrap(),
+                0,
+                |current| wait(&format!("recover-{current:?}")),
+            )
+            .unwrap();
+            assert_eq!(stage, "recover");
             return;
         }
         let options = if write_only {
@@ -278,6 +324,7 @@ fn direct_save_crash_matrix(append: bool, write_only: bool, test: &str) {
         } else {
             WriteOptions {
                 append,
+                force: readonly,
                 ..options(&path)
             }
         };
@@ -289,14 +336,7 @@ fn direct_save_crash_matrix(append: bool, write_only: bool, test: &str) {
                 if stage == "RollbackSynced" && current == SaveStage::DirectChunkWritten {
                     return Err(std::io::Error::other("injected write error"));
                 }
-                if format!("{current:?}") == stage {
-                    println!("SAVE-STAGE");
-                    std::io::stdout().flush().unwrap();
-                    loop {
-                        std::thread::park();
-                    }
-                }
-                Ok(())
+                wait(&format!("{current:?}"))
             },
         )
         .unwrap();
@@ -331,8 +371,8 @@ fn direct_save_crash_matrix(append: bool, write_only: bool, test: &str) {
                 reader.read_to_end(&mut bytes).unwrap();
                 bytes
             };
-            if write_only {
-                fs::set_permissions(&path, fs::Permissions::from_mode(0o200)).unwrap();
+            if let Some(mode) = mode {
+                fs::set_permissions(&path, fs::Permissions::from_mode(mode)).unwrap();
             }
             let _restore_mode = RestoreDirectoryMode(source.clone());
             if read_only_directory {
@@ -347,32 +387,17 @@ fn direct_save_crash_matrix(append: bool, write_only: bool, test: &str) {
                 .env("RUST_VIM_DIRECT_PATH", &path)
                 .env("RUST_VIM_DIRECT_STAGE", stage)
                 .env("TMPDIR", &recovery)
-                .stdout(std::process::Stdio::piped())
+                .stdout(Stdio::piped())
                 .spawn()
                 .unwrap();
-            let stdout = child.stdout.take().unwrap();
-            let (sender, receiver) = std::sync::mpsc::channel();
-            std::thread::spawn(move || {
-                for line in std::io::BufReader::new(stdout).lines() {
-                    if line.unwrap().contains("SAVE-STAGE") {
-                        sender.send(()).unwrap();
-                        break;
-                    }
-                }
-            });
             if stage == "success" {
                 assert!(child.wait().unwrap().success());
-            } else {
-                let reached = receiver.recv_timeout(std::time::Duration::from_secs(5));
-                child.kill().unwrap();
-                assert!(!child.wait().unwrap().success());
-                if let Err(error) = reached {
-                    let retained = directory.keep();
-                    panic!(
-                        "save stage reached: {error:?}; stage={stage}; read_only_directory={read_only_directory}; fixture={}",
-                        retained.display()
-                    );
-                }
+            } else if let Err(error) = stop_after_stage(child) {
+                let retained = directory.keep();
+                panic!(
+                    "save stage reached: {error:?}; stage={stage}; read_only_directory={read_only_directory}; fixture={}",
+                    retained.display()
+                );
             }
             let root = if read_only_directory {
                 &recovery
@@ -380,8 +405,10 @@ fn direct_save_crash_matrix(append: bool, write_only: bool, test: &str) {
                 &source
             };
             let found = backups(root);
+            if let Some(mode) = mode {
+                assert_eq!(fs::metadata(&path).unwrap().mode() & 0o777, mode);
+            }
             let current = if write_only {
-                assert_eq!(fs::metadata(&path).unwrap().mode() & 0o777, 0o200);
                 contents()
             } else {
                 fs::read(&path).unwrap()
@@ -434,17 +461,53 @@ fn direct_save_crash_matrix(append: bool, write_only: bool, test: &str) {
                     | "DirectDataSynced"
                     | "RollbackSynced"
             ) {
+                if readonly && stage == "DirectChunkWritten" {
+                    for (stage, mode) in [
+                        ("recover-PermissionsRaised", 0o644),
+                        ("recover-ChunkWritten", 0o444),
+                    ] {
+                        let interrupted =
+                            std::process::Command::new(std::env::current_exe().unwrap())
+                                .args(["--exact", test, "--nocapture"])
+                                .env("RUST_VIM_DIRECT_PATH", &path)
+                                .env("RUST_VIM_DIRECT_STAGE", stage)
+                                .env("TMPDIR", &recovery)
+                                .stdout(Stdio::piped())
+                                .spawn()
+                                .unwrap();
+                        stop_after_stage(interrupted).expect(stage);
+                        assert_eq!(fs::metadata(&path).unwrap().mode() & 0o777, mode);
+                        assert_eq!(fs::read(found[0].join("original")).unwrap(), old);
+                        if stage == "recover-PermissionsRaised" {
+                            let recovery = rv_core::RecoveryInfo {
+                                backup: found[0].clone(),
+                                expected: load_file(&path).unwrap().meta.unwrap(),
+                            };
+                            let before = fs::read(&path).unwrap();
+                            fs::set_permissions(&path, fs::Permissions::from_mode(0o400)).unwrap();
+                            let error =
+                                rust_vim::fileio::recover_file(&path, &recovery, 0).unwrap_err();
+                            assert!(error.0.contains("権限が変更"), "{error:?}");
+                            assert_eq!(fs::metadata(&path).unwrap().mode() & 0o777, 0o400);
+                            assert_eq!(fs::read(&path).unwrap(), before);
+                            assert_eq!(fs::read(found[0].join("original")).unwrap(), old);
+                            fs::set_permissions(&path, fs::Permissions::from_mode(mode)).unwrap();
+                        }
+                    }
+                }
                 let status = std::process::Command::new(std::env::current_exe().unwrap())
                     .args(["--exact", test])
                     .env("RUST_VIM_DIRECT_PATH", &path)
                     .env("RUST_VIM_DIRECT_STAGE", "recover")
                     .env("TMPDIR", &recovery)
-                    .stdout(std::process::Stdio::null())
+                    .stdout(Stdio::null())
                     .status()
                     .unwrap();
                 assert!(status.success());
+                if let Some(mode) = mode {
+                    assert_eq!(fs::metadata(&path).unwrap().mode() & 0o777, mode);
+                }
                 if write_only {
-                    assert_eq!(fs::metadata(&path).unwrap().mode() & 0o777, 0o200);
                     assert_eq!(contents(), old);
                 } else {
                     assert_eq!(fs::read(&path).unwrap(), old);
