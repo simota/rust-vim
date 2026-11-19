@@ -81,6 +81,13 @@ struct PendingWarning {
     policy: ExWarningPolicy,
 }
 
+struct PendingOption {
+    name: &'static str,
+    messages: Vec<crate::MessageLine>,
+    silence: crate::ExSilence,
+    after: rv_core::ByteText,
+}
+
 pub(super) struct PendingEx {
     pub request: RequestId,
     pub command: rv_core::ByteText,
@@ -88,7 +95,7 @@ pub(super) struct PendingEx {
     pub(super) read_after_output: bool,
     input: Option<QueuedKey>,
     pub(super) filename: bool,
-    option: Option<(&'static str, Vec<crate::MessageLine>)>,
+    option: Option<PendingOption>,
     filename_source: Option<std::path::PathBuf>,
     resolved: Vec<std::path::PathBuf>,
     warning: Option<PendingWarning>,
@@ -705,6 +712,25 @@ impl Editor {
         command: rv_core::ByteText,
         messages: Vec<crate::MessageLine>,
     ) -> Result<Vec<Effect>, String> {
+        self.expand_ex_option_with_silence(
+            name,
+            value,
+            command,
+            messages,
+            crate::ExSilence::Inherit,
+            rv_core::ByteText::default(),
+        )
+    }
+
+    pub fn expand_ex_option_with_silence(
+        &mut self,
+        name: &'static str,
+        value: std::ffi::OsString,
+        command: rv_core::ByteText,
+        messages: Vec<crate::MessageLine>,
+        silence: crate::ExSilence,
+        after: rv_core::ByteText,
+    ) -> Result<Vec<Effect>, String> {
         let mut effects = self.resolve_ex_filename(std::path::PathBuf::from(value), command)?;
         let Effect::ResolveFilename { request, path } = effects.pop().expect("option request")
         else {
@@ -712,7 +738,12 @@ impl Editor {
         };
         let pending = self.pending_ex.as_mut().expect("option request");
         pending.filename = false;
-        pending.option = Some((name, messages));
+        pending.option = Some(PendingOption {
+            name,
+            messages,
+            silence,
+            after,
+        });
         Ok(vec![Effect::ExpandOption {
             identifiers: Box::new(self.identifier_characters()),
             request,
@@ -736,12 +767,26 @@ impl Editor {
         self.message = None;
         self.text_cursor_message = None;
         self.current_input = pending.input;
-        let (name, messages) = pending.option.expect("option continuation");
+        let PendingOption {
+            name,
+            messages,
+            silence,
+            after,
+        } = pending.option.expect("option continuation");
+        if silence != crate::ExSilence::Inherit && !messages.is_empty() {
+            self.report_text_cursor_message_lines(messages.clone());
+        }
         let handler = self.ex_handler.clone().expect("option handler");
-        let result = result.map_err(|error| error.0).and_then(|value| {
-            self.set_option(name, crate::OptionValue::Str(value))?;
-            handler.resume_option_text(self, &pending.command, messages)
-        });
+        let applied = result
+            .map_err(|error| error.0)
+            .and_then(|value| self.set_option(name, crate::OptionValue::Str(value)));
+        let result = match applied {
+            Ok(()) => handler.resume_option_text(self, &pending.command, messages),
+            Err(_) if silence == crate::ExSilence::MessagesAndErrors => {
+                handler.execute_text_with_messages(self, &after, messages)
+            }
+            Err(error) => Err(error),
+        };
         let mut effects = match result {
             Ok(effects) => effects,
             Err(message) => {

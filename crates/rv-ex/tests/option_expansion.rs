@@ -35,6 +35,46 @@ fn queries_in_one_set_survive_asynchronous_expansion() {
     );
     assert_eq!(e.message(), Some("  shell=/bin/sh\n  shell=/custom/sh"));
 }
+
+#[test]
+fn silent_option_expansion_hides_queries_on_both_sides_of_the_request() {
+    let mut e = editor();
+    let effects = e.execute_ex("silent set sh? sh=$SHELL sh? shcf=-ec | set report?");
+    let [Effect::ExpandOption { request, .. }] = effects.as_slice() else {
+        panic!("{effects:?}");
+    };
+    assert_eq!(e.message(), None);
+    assert!(
+        e.handle(Event::OptionExpanded {
+            request: *request,
+            result: Ok("/custom/sh".into()),
+        })
+        .is_empty()
+    );
+    assert_eq!(e.option("sh"), Some(&OptionValue::Str("/custom/sh".into())));
+    assert_eq!(e.option("shcf"), Some(&OptionValue::Str("-ec".into())));
+    assert_eq!(e.message(), Some("  report=2"));
+}
+
+#[test]
+fn silent_bang_option_expansion_resumes_the_ex_tail_after_a_failed_request() {
+    let mut e = editor();
+    let effects = e.execute_ex("silent! set sh=$SHELL shcf=-ec | set number | set number?");
+    let [Effect::ExpandOption { request, .. }] = effects.as_slice() else {
+        panic!("{effects:?}");
+    };
+    assert!(
+        e.handle(Event::OptionExpanded {
+            request: *request,
+            result: Err(rv_core::IoError("lookup failed".into())),
+        })
+        .is_empty()
+    );
+    assert_eq!(e.option("sh"), Some(&OptionValue::Str("/bin/sh".into())));
+    assert_eq!(e.option("shcf"), Some(&OptionValue::Str("-c".into())));
+    assert_eq!(e.option("number"), Some(&OptionValue::Bool(true)));
+    assert_eq!(e.message(), Some("  number"));
+}
 #[test]
 fn stale_and_cancelled_option_replies_do_not_apply_or_resume() {
     let mut e = editor();

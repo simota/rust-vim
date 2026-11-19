@@ -340,6 +340,13 @@ enum Prefix {
     Invert,
 }
 
+#[derive(Clone, Copy)]
+pub(super) struct SetMode<'a> {
+    pub name: &'a str,
+    pub one_column: bool,
+    pub silence: rv_engine::ExSilence,
+}
+
 pub(super) fn apply_modeline(
     editor: &mut Editor,
     arguments: &ByteText,
@@ -350,8 +357,11 @@ pub(super) fn apply_modeline(
         arguments,
         &ByteText::default(),
         &mut Vec::new(),
-        "modeline",
-        false,
+        SetMode {
+            name: "modeline",
+            one_column: false,
+            silence: rv_engine::ExSilence::Inherit,
+        },
         &mut argument,
     )
     .map_err(|error| {
@@ -370,12 +380,13 @@ pub(super) fn execute_set(
     arguments: &ByteText,
     remaining: &ByteText,
     messages: &mut Vec<rv_engine::MessageLine>,
-    command_name: &str,
-    one_column: bool,
+    mode: SetMode<'_>,
     continuing: bool,
 ) -> Result<Option<Vec<rv_engine::Effect>>, String> {
     if continuing && arguments.as_str().trim_ascii().is_empty() {
-        editor.report_option_messages(messages.clone());
+        if mode.silence == rv_engine::ExSilence::Inherit {
+            editor.report_option_messages(messages.clone());
+        }
         return Ok(None);
     }
 
@@ -386,11 +397,11 @@ pub(super) fn execute_set(
         arguments,
         remaining,
         messages,
-        command_name,
-        one_column,
+        mode,
         &mut error_argument,
     ) {
         Ok(effects) => Ok(effects),
+        Err(_) if mode.silence == rv_engine::ExSilence::MessagesAndErrors => Ok(None),
         Err(error) if error == SID_CONTEXT_ERROR => {
             if !messages.is_empty() {
                 editor.report_text_cursor_message_lines(messages.clone());
@@ -421,10 +432,15 @@ fn execute_set_words(
     arguments: &ByteText,
     remaining: &ByteText,
     messages: &mut Vec<rv_engine::MessageLine>,
-    command_name: &str,
-    one_column: bool,
+    mode: SetMode<'_>,
     error_argument: &mut ByteText,
 ) -> Result<Option<Vec<rv_engine::Effect>>, String> {
+    let SetMode {
+        name: command_name,
+        one_column,
+        silence,
+    } = mode;
+    let hidden = silence != rv_engine::ExSilence::Inherit;
     let target = match command_name {
         "setlocal" | "modeline" => rv_engine::OptionTarget::Local,
         "setglobal" => rv_engine::OptionTarget::Global,
@@ -434,7 +450,7 @@ fn execute_set_words(
     let (set_arguments, original_positions) = set_arguments(arguments);
     let arguments = &set_arguments;
     let words = set_words_indexed(arguments, command_name != "modeline");
-    if words.is_empty() && command_name != "modeline" {
+    if words.is_empty() && command_name != "modeline" && !hidden {
         list_options(editor, messages, target, false, one_column);
     }
     let mut failed_sid_expansion = false;
@@ -454,11 +470,15 @@ fn execute_set_words(
             &arguments.as_str()[end..end + separators],
         ));
         if raw == "termcap" && command_name != "modeline" {
-            terminal_codes::list(editor, messages, target, one_column);
+            if !hidden {
+                terminal_codes::list(editor, messages, target, one_column);
+            }
             continue;
         }
         if word == "all" && command_name != "modeline" {
-            list_options(editor, messages, target, true, one_column);
+            if !hidden {
+                list_options(editor, messages, target, true, one_column);
+            }
             continue;
         }
         if matches!(word, "all&" | "all&vi" | "all&vim") {
@@ -478,8 +498,7 @@ fn execute_set_words(
                 &ByteText::from(resets),
                 &ByteText::from(""),
                 messages,
-                command_name,
-                one_column,
+                mode,
                 error_argument,
             )? {
                 return Ok(Some(effects));
@@ -493,6 +512,7 @@ fn execute_set_words(
                 &crate::text_part(arguments, raw),
                 &word_bytes,
                 messages,
+                hidden,
             )?
         {
             continue;
@@ -583,7 +603,9 @@ fn execute_set_words(
                 && prefix == Prefix::Plain
                 && !matches!(old, OptionValue::Bool(_)))
         {
-            emit_option_report(editor, messages, option_report(editor, def, &old));
+            if !hidden {
+                emit_option_report(editor, messages, option_report(editor, def, &old));
+            }
             continue;
         }
         if suffix == "<" {
@@ -734,7 +756,9 @@ fn execute_set_words(
             if missing_script {
                 failed_sid_expansion = true;
                 let report = SID_CONTEXT_ERROR.to_owned().into();
-                if !editor.record_global_output_line(&report) {
+                if silence != rv_engine::ExSilence::MessagesAndErrors
+                    && !editor.record_global_output_line(&report)
+                {
                     messages.push(report);
                 }
             }
@@ -755,18 +779,25 @@ fn execute_set_words(
                     original_arguments.as_str()[original_end..].trim_start(),
                 );
                 let bang = if one_column { "!" } else { "" };
-                let mut continuation = ByteText::from(format!("{command_name}{bang} "));
+                let modifier = match silence {
+                    rv_engine::ExSilence::Inherit => "",
+                    rv_engine::ExSilence::Messages => "silent ",
+                    rv_engine::ExSilence::MessagesAndErrors => "silent! ",
+                };
+                let mut continuation = ByteText::from(format!("{modifier}{command_name}{bang} "));
                 continuation.push_text(&rest);
                 if !failed_sid_expansion && !remaining.is_empty() {
                     continuation.push_text(&" | ".into());
                     continuation.push_text(remaining);
                 }
                 return editor
-                    .expand_ex_option(
+                    .expand_ex_option_with_silence(
                         def.name,
                         std::ffi::OsString::from_vec(value),
                         continuation,
                         std::mem::take(messages),
+                        silence,
+                        remaining.clone(),
                     )
                     .map(Some);
             }
@@ -789,7 +820,7 @@ fn execute_set_words(
     if failed_sid_expansion {
         return Err(SID_CONTEXT_ERROR.into());
     }
-    if !messages.is_empty() {
+    if !hidden && !messages.is_empty() {
         editor.report_option_messages(messages.clone());
     }
     Ok(None)

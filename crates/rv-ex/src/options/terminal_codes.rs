@@ -395,6 +395,7 @@ pub(super) fn execute(
     raw_text: &rv_engine::ByteText,
     word: &rv_engine::ByteText,
     messages: &mut Vec<rv_engine::MessageLine>,
+    hidden: bool,
 ) -> Result<bool, String> {
     let raw = raw_text.as_str();
     let Some((name, suffix)) = split(raw, |name| {
@@ -406,7 +407,7 @@ pub(super) fn execute(
         return Ok(false);
     };
     if OUTPUT_CODES.contains(&name) {
-        execute_output(editor, name, word, messages)?;
+        execute_output(editor, name, word, messages, hidden)?;
         return Ok(true);
     }
     if matches!(suffix, "&" | "&vi" | "&vim") {
@@ -429,7 +430,9 @@ pub(super) fn execute(
             .terminal_code(name)
             .filter(|code| !code.is_empty())
             .ok_or("E846: Key code not set")?;
-        messages.push(key_code_report(name, code));
+        if !hidden {
+            messages.push(key_code_report(name, code));
+        }
         return Ok(true);
     }
     let value = assignment_value(suffix);
@@ -567,11 +570,14 @@ fn execute_output(
     name: [u8; 2],
     word: &rv_engine::ByteText,
     messages: &mut Vec<rv_engine::MessageLine>,
+    hidden: bool,
 ) -> Result<(), String> {
     let (_, suffix) = split(word.as_str(), |_| false).expect("output termcap word");
     match suffix {
         "" | "?" => {
-            super::emit_option_report(editor, messages, output_code_report(editor, name));
+            if !hidden {
+                super::emit_option_report(editor, messages, output_code_report(editor, name));
+            }
             return Ok(());
         }
         "&" | "&vi" | "&vim" => {

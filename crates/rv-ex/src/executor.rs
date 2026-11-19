@@ -285,7 +285,7 @@ impl Executor {
             let name = command.command.name;
             let silence = command.silence.with_parent(editor.normal_ex_silence());
             if command.silence != ExSilence::Inherit
-                && name != "normal"
+                && !matches!(name, "normal" | "set" | "setlocal" | "setglobal")
                 && !command.command.is_print()
             {
                 return Err("このExコマンドのsilent修飾は未対応です".into());
@@ -357,6 +357,9 @@ impl Executor {
                     command.command,
                     source,
                 );
+                if silence == ExSilence::MessagesAndErrors {
+                    return Ok(Vec::new());
+                }
                 let error = match prepared {
                     Err(error) => error,
                     _ if command.range != RangeSpec::Default
@@ -861,8 +864,11 @@ impl Executor {
                     &crate::text_part(source, command.arguments),
                     &crate::text_part(source, remaining),
                     &mut messages,
-                    name,
-                    command.force,
+                    crate::options::SetMode {
+                        name,
+                        one_column: command.force,
+                        silence,
+                    },
                     std::mem::take(&mut continuing_set),
                 )? {
                     return Ok(effects);

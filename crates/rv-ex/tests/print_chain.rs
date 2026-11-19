@@ -2,6 +2,49 @@ use rv_engine::{Editor, Effect, Event};
 use std::rc::Rc;
 
 #[test]
+fn silent_set_preserves_preceding_output_across_hidden_option_reports() {
+    for command in [
+        "1p | silent set all | 2p",
+        "1p | silent set termcap | 2p",
+        "1p | silent set report? | 2p",
+    ] {
+        let mut editor =
+            Editor::with_text("First\nSecond".into()).with_ex_handler(Rc::new(rv_ex::Executor));
+        assert!(editor.execute_ex(command).is_empty());
+        assert_eq!(
+            editor.history_output().unwrap().raw_lines(),
+            ["First", "Second"],
+            "{command}"
+        );
+    }
+}
+
+#[test]
+fn silent_bang_set_keeps_partial_changes_and_continues_after_a_bad_option() {
+    let mut editor = Editor::default().with_ex_handler(Rc::new(rv_ex::Executor));
+    assert!(
+        editor
+            .execute_ex("silent! set report=4 nosuchoption number | set report?")
+            .is_empty()
+    );
+    assert_eq!(editor.message(), Some("  report=4"));
+    assert_eq!(
+        editor.option("number"),
+        Some(&rv_engine::OptionValue::Bool(false))
+    );
+    assert!(
+        editor
+            .execute_ex("silent set nosuchoption | set number")
+            .is_empty()
+    );
+    assert!(editor.message().unwrap().starts_with("E518:"));
+    assert_eq!(
+        editor.option("number"),
+        Some(&rv_engine::OptionValue::Bool(false))
+    );
+}
+
+#[test]
 fn successive_print_and_set_outputs_remain_in_command_order() {
     let mut mismatches = Vec::new();
     for (command, expected) in [

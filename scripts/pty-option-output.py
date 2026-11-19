@@ -108,6 +108,24 @@ resized_names = {name for name, _, _, _ in resized_cases}
 terminal_navigation = {name: keys for name, _, _, keys in terminal_cases}
 terminal_navigation['termcap-wrap-narrow-step-back'] = [b'j', b'k', b' ', b'g']
 cases += [(name, commands, query) for name, commands, query, _ in terminal_cases]
+os.environ['RV_SILENT_SHELL'] = '/bin/sh'
+silent_cases = [
+    ('silent-option-query', [], 'silent set sw? nu?'),
+    ('silent-option-changes', [], 'silent set nu sw=3 | set sw? nu?'),
+    ('silent-option-listing', [], 'silent set! all'),
+    ('silent-option-local', ['setglobal sw=3'], 'silent setlocal sw=7 sw? | setlocal sw?'),
+    ('silent-option-global', ['setlocal sw=7'], 'sil setglobal sw=3 sw? | setglobal sw?'),
+    ('silent-option-error', [], 'silent set sw? sw=abc | set nu'),
+    ('silent-option-bang-error', [], 'silent! set sw=3 badoption=x nu | set sw? nu?'),
+    ('silent-option-bang-range', [], 'silent! 1set nu | set nu?'),
+    ('silent-option-range-before-modifier', [], '1silent! set nu | set nu?'),
+    ('silent-option-terminal-listing', [], 'silent set termcap'),
+    ('silent-option-terminal-query', [], 'silent set t_cl? t_k1?'),
+    ('silent-option-terminal-error', [], 'silent! set t_zz? | set sw?'),
+    ('silent-option-expansion', [], 'silent set sh? sh=$RV_SILENT_SHELL sh? shcf=-ec | set shcf?'),
+    ('silent-option-expansion-error', [], 'silent! set sh=$RV_SILENT_SHELL badoption=x | set sh?'),
+]
+cases += silent_cases
 
 def output_screen(screen, cells):
     sample = [
@@ -131,7 +149,7 @@ for name,commands,query in cases:
     cells = ((1, 0), (2, 7), (2, 8), (2, 9), (4, 17), (5, 22), (6, 0), (10, 0), (18, 17)) if name in terminal_navigation and width == 80 and name not in resized_names else ()
     if name == 'termcap-wrap-color-tail':
         cells += ((1, 21), (1, 22), (1, 26))
-    options = dict(following=following, ready=ready, attribute_cells=cells,
+    options = dict(following=following, ready=None if name.startswith('silent-option-') else ready, attribute_cells=cells,
                    initial_size=(24, width),
                    settle_command_escape=not name.startswith(('termcap-top-', 'termcap-wrap-', 'termcap-resize-')))
     native=report.observe(case,b'',True,**options)
@@ -148,4 +166,4 @@ for name,commands,query in cases:
     expected=original
     for value in [native,rust]:assert bytes(value['source'])==original and bytes(value['saved'])==expected and value['exit']==0 and value['restored']
     print(name,differences,flush=True)
-assert len(rows)==124 and not any(row['differences'] for row in rows)
+assert len(rows)==124+len(silent_cases) and not any(row['differences'] for row in rows)
