@@ -172,6 +172,15 @@ pub static OPTION_DEFS: LazyLock<Vec<OptionDef>> = LazyLock::new(|| {
             default: OptionValue::Bool(false),
         },
         OptionDef {
+            name: "expandtab",
+            short: Some("et"),
+            scope: OptionScope::Buffer,
+            expands_environment: false,
+            minimum: None,
+            below_minimum: BelowMinimum::Clamp,
+            default: OptionValue::Bool(false),
+        },
+        OptionDef {
             name: "number",
             short: Some("nu"),
             scope: OptionScope::Window,
@@ -425,6 +434,28 @@ impl Default for Options {
         }
     }
 }
+// This backing value is deliberately outside OPTION_DEFS so a newly
+// allocated buffer inherits the public option but starts with no saved value.
+pub(super) fn update_expandtab_for_binary(
+    values: &mut OptionValues,
+    was_binary: bool,
+    binary: bool,
+) {
+    const SAVED: &str = "expandtab_before_binary";
+    if binary {
+        if !was_binary {
+            values.insert(SAVED, values["expandtab"].clone());
+        }
+        values.insert("expandtab", OptionValue::Bool(false));
+    } else if was_binary {
+        let restored = values
+            .get(SAVED)
+            .cloned()
+            .unwrap_or(OptionValue::Bool(false));
+        values.insert("expandtab", restored);
+    }
+}
+
 impl Options {
     pub(super) fn scope_values(&self, scope: OptionScope) -> OptionValues {
         OPTION_DEFS
@@ -559,6 +590,25 @@ impl super::Editor {
         let def = option_definition(name).ok_or_else(|| format!("不明なオプションです: {name}"))?;
         if std::mem::discriminant(&def.default) != std::mem::discriminant(&value) {
             return Err(format!("オプションの型が違います: {name}"));
+        }
+        if def.name == "binary" {
+            let OptionValue::Bool(binary) = value else {
+                unreachable!("binary type");
+            };
+            let buffer = self.windows[self.active_window].buffer;
+            let was_binary = self.binary_for(buffer);
+            if target == OptionTarget::Both {
+                update_expandtab_for_binary(&mut self.options.values, was_binary, binary);
+            }
+            if target != OptionTarget::Local {
+                self.options
+                    .values
+                    .insert("binary", OptionValue::Bool(binary));
+            }
+            if target != OptionTarget::Global {
+                self.set_buffer_binary(buffer, binary, true);
+            }
+            return Ok(());
         }
         if target != OptionTarget::Global && matches!(def.name, "fileencoding" | "fileformat") {
             self.ensure_modifiable()?;

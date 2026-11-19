@@ -18,7 +18,7 @@ impl LiteralNumber {
         }
     }
 
-    fn push(&mut self, code: i32) -> Option<(i32, bool)> {
+    pub(super) fn push(&mut self, code: i32) -> Option<(i32, bool)> {
         if code == i32::from(b'x') || code == i32::from(b'X') {
             self.hex = true;
         } else if code == i32::from(b'o') || code == i32::from(b'O') {

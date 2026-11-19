@@ -140,7 +140,11 @@ impl Editor {
                 ],
             )
         });
-        self.set_buffer_binary(target, argument.effective_binary);
+        self.set_buffer_binary(
+            target,
+            argument.effective_binary,
+            argument.binary_override.is_some(),
+        );
         self.set_buffer_readonly(target, loaded.readonly);
         self.buffer_names.insert(target, argument.path.clone());
         let warning = if loaded.recovery.is_some() {

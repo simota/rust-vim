@@ -678,7 +678,7 @@ impl Editor {
                     && filter.mode == ShellIoMode::Read
                     && let Some(binary) = filter.binary_override
                 {
-                    self.set_buffer_binary(filter.buffer, binary);
+                    self.set_buffer_binary(filter.buffer, binary, true);
                 }
                 if filter.read_edit
                     && filter.temporary

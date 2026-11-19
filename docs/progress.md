@@ -4,6 +4,12 @@
 
 modifiable/maと同時に見つかったundo番地の境界修正を受入。gates2は標準10検査・2524テスト成功、失敗/無視0。runtime7は固定Vim 8.2.3995との全28群が成功した。恒久比較はma825状態、undo番地134状態、実PTY12対。同期・遅延時刻整形と承認後表示も検証した。監督・子プロセスの終了と、source1287/runtime40/helper3の不変性、保存1330入力と結果24件の再読込一致、Git config/hooks14件の不変性を確認した。証跡は /tmp/rust-vim-modifiable-032c5eb-audit のgates2、runtime7、runtime7-reread.json。次はM3のexpandtabとbinary連動を進める。基準Vimの置換44条件のうち10不一致は再確認済みで未解決。M3親・M4–M5・最新cloneの全CIと性能条件は未達。チェックリスト未完了62。
 
+編集可否とundo番地は41722f3へコミット済み。固定worktreeの全CIはRust検査を通過後、test-pty-wait.pyの抽出テストがside変数と引数なしpumpに未対応でexit 1。前後の入力差異0、監督と子は終了済み。元ログは /tmp/rust-vim-ci-41722f3-audit に保持。抽出テストの実行環境を修正し、元の全5テスト成功を確認してc7cf9f3にコミットした。c7cf9f3の全CIは隔離worktreeで監督4166077が実行中。証跡は /tmp/rust-vim-ci-c7cf9f3-audit。
+
+expandtabは通常Tab・繰り返しの後、binaryとの連動を作業ツリーへ実装した。setglobal binはbinaryの値だけを設定し、set binの副作用は変更前のローカル値に従う。明示++bin/++nobinは対象bufferのexpandtabを退避・復元する。通常の再読込は明示指定の副作用を起こさない。先行失敗2件を修正し専用4テストが成功。固定Vimの177条件では174一致、3件はInsert引用後のTabに残る未実装経路。その後、保存したglobal値を復元後も保持する条件を別の先行失敗にし、修正後のEngine/Ex全1618テストが成功し、元177条件の再比較は同じ174一致・引用3差。明示read・reload・all reset・scope切替の追加51設定状態は全一致。さらに引用Tabと引用数値を実装。固定Vimの元177条件がすべて一致し、追加51設定状態と実PTY5対も成功した。専用8テストと起動遅延読込19テストが成功。統合後の標準10検査がすべて成功し、Rust 2533テストの失敗・無視は0。検証中の製品入力の差異0。恒久実PTY5対と177状態の差分比較をCIに登録し、登録した比較を固定Vimで再実行して全一致を確認した。引用された特殊キーの表記は未検証。M3親と全goalは未完了。
+
+次のtextwidth/wrapmarginは、固定Vimの120条件を採取した。現行実行ファイルは全ケースで設定をE518として拒否し、79条件で本文が不一致になった。記録は /tmp/rust-vim-textwidth-research-c7cf9f3-audit。textwidthは正の値が優先され、0の場合はwrapmarginとウィンドウ幅から求める。基準の通常挿入では非空白を入れる前に既存行の空白境界を探し、長い単語だけの行は維持する。binaryを有効にした後でtextwidthを明示設定すると再び折り返す。Vim 8.2.3995のedit.cのinsertcharとtextformat.cのcomp_textwidthを確認した。
+
 
 
 

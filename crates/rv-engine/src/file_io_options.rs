@@ -161,11 +161,21 @@ impl Editor {
             Some(crate::OptionValue::Bool(true))
         )
     }
-    pub(super) fn set_buffer_binary(&mut self, buffer: crate::BufferId, value: bool) {
-        self.buffer_options
+    pub(super) fn set_buffer_binary(
+        &mut self,
+        buffer: crate::BufferId,
+        value: bool,
+        explicit: bool,
+    ) {
+        let was_binary = self.binary_for(buffer);
+        let values = self
+            .buffer_options
             .get_mut(&buffer)
-            .expect("buffer options")
-            .insert("binary", crate::OptionValue::Bool(value));
+            .expect("buffer options");
+        if explicit {
+            crate::options::update_expandtab_for_binary(values, was_binary, value);
+        }
+        values.insert("binary", crate::OptionValue::Bool(value));
     }
     pub fn execute_file_command_configured(
         &mut self,

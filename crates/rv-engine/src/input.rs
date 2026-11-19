@@ -593,7 +593,7 @@ impl Editor {
                 self.message = None;
             }
         }
-        if key == Key::Char('\x03') && !self.command_line_literal {
+        if key == Key::Char('\x03') && !self.command_line_literal && self.insert_literal.is_none() {
             if self
                 .current_input
                 .is_some_and(|input| input.source == KeySource::Typed)

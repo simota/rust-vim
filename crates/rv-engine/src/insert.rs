@@ -53,6 +53,7 @@ impl Editor {
                     inserted: 1,
                 },
                 Some(pos),
+                false,
             );
             if entry == 'O' {
                 self.set_cursor(Pos {
@@ -155,6 +156,37 @@ impl Editor {
     }
 
     pub(super) fn insert_key(&mut self, key: Key) {
+        if let Some(mut literal) = self.insert_literal.take() {
+            let (value, replay) = if let Key::Native(value) = key {
+                (value.value() as i32, false)
+            } else if let Some(decoded) = literal.push(key.native_code() as i32) {
+                decoded
+            } else {
+                self.insert_literal = Some(literal);
+                return;
+            };
+            if let Some(codepoint) = u32::try_from(value).ok().and_then(|value| {
+                rv_core::NativeCodepoint::new(if value == 10 { 0 } else { value })
+            }) {
+                self.insert_resolved_key(Key::Native(codepoint), true);
+            }
+            if replay && let Some(mut input) = self.current_input {
+                input.key = key;
+                self.prepend_keys(vec![input]);
+            }
+            return;
+        }
+        if matches!(
+            key,
+            Key::Char('\x16' | '\x11') | Key::Control('\x16' | '\x11')
+        ) {
+            self.insert_literal = Some(crate::command_line_literal::LiteralNumber::start(key));
+            return;
+        }
+        self.insert_resolved_key(key, false);
+    }
+
+    fn insert_resolved_key(&mut self, key: Key, quoted: bool) {
         if matches!(key, Key::Left | Key::Right | Key::Up | Key::Down) || key.line_edge().is_some()
         {
             self.insert_arrow(key);
@@ -236,14 +268,17 @@ impl Editor {
                 self.buffers[id].set_operation_marks(start, end);
             }
             self.buffers[id].set_mark('^', end);
-            self.insert_key_with_policy(key, rv_core::MarkPolicy::Text, None);
+            self.insert_key_with_policy(key, rv_core::MarkPolicy::Text, None, quoted);
             self.finish_change();
         } else {
             let version = self.buffer().version();
-            self.insert_key_with_policy(key, rv_core::MarkPolicy::Text, None);
+            self.insert_key_with_policy(key, rv_core::MarkPolicy::Text, None, quoted);
             if self.buffer().version() != version
                 && let Some(record) = self.insert_recording.as_mut()
             {
+                if quoted {
+                    record.push(Key::Char('\x16'));
+                }
                 record.push(key);
             }
             if self.buffer().version() != version
@@ -260,6 +295,7 @@ impl Editor {
         key: Key,
         policy: rv_core::MarkPolicy,
         before: Option<Pos>,
+        quoted: bool,
     ) {
         let generated_literal = self
             .current_input
@@ -296,6 +332,20 @@ impl Editor {
             }
             Key::Enter => (native..native, "\n".into()),
             Key::Native(value) => (native..native, rv_core::ByteText::from(value)),
+            Key::Char('\t')
+                if self.option("expandtab") == Some(&crate::OptionValue::Bool(true)) =>
+            {
+                let line = self.buffer().line_content(pos.line).expect("cursor line");
+                let metrics = crate::TextMetrics {
+                    columns: 0,
+                    ..self.text_metrics()
+                };
+                let column = crate::motion::column_of(line, pos.byte, metrics);
+                (
+                    native..native,
+                    " ".repeat(crate::cells::tab_padding(column)).into(),
+                )
+            }
             Key::Char(c) if !c.is_ascii_control() || matches!(c, '\t' | '\x0c') => {
                 (native..native, c.to_string().into())
             }
@@ -328,7 +378,7 @@ impl Editor {
             .buffer()
             .prepare_native_edit(range, text, after)
             .expect("native insert");
-        if self.defer_startup_insert(key, &prepared, policy, mark_change) {
+        if self.defer_startup_insert((key, quoted), &prepared, policy, mark_change) {
             return;
         }
         let after = prepared.cursor_after;

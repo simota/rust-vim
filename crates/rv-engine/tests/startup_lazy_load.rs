@@ -42,6 +42,20 @@ fn a_prepared_first_line_replaces_the_loaded_line_then_normal_continues() {
     assert_eq!(editor.file_state().unwrap().path.to_str(), Some("argument"));
     assert!(!editor.command_is_pending());
 }
+
+#[test]
+fn a_quoted_tab_keeps_its_replay_prefix_across_startup_read() {
+    let (mut editor, request) = begin("i\x16\t\x1b");
+    editor.handle(Event::FileLoaded {
+        request,
+        result: Ok(loaded()),
+    });
+    assert_eq!(editor.buffer().text(), "\t\nnext\nlast");
+    let register = editor
+        .register(rv_engine::RegisterName::new('.').unwrap())
+        .unwrap();
+    assert_eq!(register.text.to_bytes(), b"\x16\t");
+}
 #[test]
 fn a_prepared_open_line_preserves_the_original_first_line() {
     let (mut editor, request) = begin("oZ");

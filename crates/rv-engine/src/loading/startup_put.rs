@@ -88,7 +88,11 @@ impl Editor {
             }
         }
         let target = pending.buffer;
-        self.set_buffer_binary(target, pending.effective_binary);
+        self.set_buffer_binary(
+            target,
+            pending.effective_binary,
+            pending.binary_override.is_some(),
+        );
         self.set_buffer_readonly(target, loaded.readonly);
         self.record_read_eol(
             target,

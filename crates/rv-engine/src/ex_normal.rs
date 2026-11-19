@@ -106,6 +106,7 @@ impl Editor {
         let mut effects = Vec::new();
         if self.mode == Mode::Insert {
             self.input.prepend_action(InputAction::NormalEnd);
+            self.insert_literal = None;
             self.insert_key(Key::Escape);
             return effects;
         }

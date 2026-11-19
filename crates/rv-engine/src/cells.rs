@@ -44,6 +44,10 @@ pub struct TextMetrics {
     pub columns: u16,
     pub ambiwidth: Ambiwidth,
 }
+
+pub(super) fn tab_padding(column: usize) -> usize {
+    8 - column % 8
+}
 impl From<u16> for TextMetrics {
     fn from(columns: u16) -> Self {
         Self {
@@ -105,7 +109,7 @@ fn text_cells_with_metrics(
                 .max(1),
         }
     } else if text == "\t" {
-        8 - column % 8
+        tab_padding(column)
     } else if raw.is_some() {
         4
     } else if text.chars().next().is_some_and(|c| c.is_ascii_control()) {

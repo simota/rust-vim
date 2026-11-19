@@ -1028,7 +1028,11 @@ binaryの自動読込は変換せず、空fencを`Encoding::Internal`で表す�
 
 tempfile shellでは明示binary/codec/ffを読込・保存に適用し、readの明示binaryを保持する。pipeは明示++設定を無視し、buffer-local binaryが有効なときだけ末尾CRを本文へ残す。pipeの改行欠落は同じ行記録へ伝える。tempfile入力は行末記録を要求snapshotへ移して消費するため、shell起動失敗でも古い行記録を残さない。pipe writeは消費しない。
 
-この項目だけでファイルMVP/M3を完了とはしない。textwidth/wrapmargin/expandtab/modelineは現在OptionDefにも編集機能にも未実装であり、Nativeのbinaryに伴う退避/復元は関連設定の導入時に合わせて実装・差分検証する。既知差異や人の確認待ちへは移さない。追加charset/利用不能codec fallback、readonly遅延、残context/typeaheadとM4/M5も継続する。
+バッファローカルの `expandtab`/`et` は既定でfalse。挿入モードの通常Tabは、本文の仮想列から次の既定8列境界までの空白を挿入する。繰り返しは元のTabキーを現在の列と設定で再評価する。Ctrl-V/Ctrl-Qで引用したTabと数値のTabはそのまま挿入する。
+
+binaryを有効にするとexpandtabを退避して無効化し、解除時に復元する。Bothでは変更前のローカルbinaryを基準にlocalとglobalのexpandtabへ適用する。setglobal binはbinaryの既定値だけを更新する。明示++bin/++nobinは読込先に同じ退避・復元を適用する。退避値は新規バッファへ継承しない。
+
+textwidth、wrapmargin、modelineとbinaryの連動、特殊キーを引用した場合の表記は引き続き実装・検証する。追加charset/利用不能codec fallback、readonly遅延、残context/typeaheadとM4/M5も継続する。
 
 ### DOSのCtrl-Z EOF
 

@@ -145,7 +145,7 @@ impl Editor {
 
 fn insert_register_text(keys: &[Key]) -> rv_core::ByteText {
     let mut bytes = Vec::new();
-    for key in keys {
+    for (index, key) in keys.iter().enumerate() {
         match key {
             Key::Char(c) => {
                 let mut utf8 = [0; 4];
@@ -158,20 +158,31 @@ fn insert_register_text(keys: &[Key]) -> rv_core::ByteText {
                 }
             }
             Key::Enter => bytes.push(b'\n'),
-            Key::Native(value) => {
-                for byte in rv_core::ByteText::from(*value).to_bytes() {
-                    if byte == 0x80 {
-                        bytes.extend_from_slice(&[0x80, 0xfe, b'X']);
-                    } else {
-                        bytes.push(byte);
-                    }
+            Key::Native(value) if index > 0 && keys[index - 1] == Key::Char('\x16') => {
+                match value.value() {
+                    0 => bytes.push(b'\n'),
+                    digit @ 48..=57 => bytes.extend_from_slice(format!("{digit:03}").as_bytes()),
+                    _ => append_insert_bytes(&mut bytes, *value),
                 }
+            }
+            Key::Native(value) => {
+                append_insert_bytes(&mut bytes, *value);
             }
             Key::Backspace => bytes.extend_from_slice(&[0x80, b'k', b'b']),
             _ => {}
         }
     }
     rv_core::ByteText::from_bytes(&bytes)
+}
+
+fn append_insert_bytes(bytes: &mut Vec<u8>, value: rv_core::NativeCodepoint) {
+    for byte in rv_core::ByteText::from(value).to_bytes() {
+        if byte == 0x80 {
+            bytes.extend_from_slice(&[0x80, 0xfe, b'X']);
+        } else {
+            bytes.push(byte);
+        }
+    }
 }
 
 fn same_buffer_path(left: &std::path::Path, right: &std::path::Path) -> bool {

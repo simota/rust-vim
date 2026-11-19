@@ -61,7 +61,7 @@ struct StartupInsert {
     append_at: Option<usize>,
     cursor: Pos,
     policy: MarkPolicy,
-    record: Option<Key>,
+    record: Option<(Key, bool)>,
     open_line: bool,
     mark_change: bool,
 }
@@ -152,7 +152,7 @@ impl Editor {
     }
     pub(super) fn defer_startup_insert(
         &mut self,
-        key: Key,
+        key: (Key, bool),
         prepared: &rv_core::PreparedNativeEdit,
         policy: MarkPolicy,
         mark_change: bool,
@@ -244,7 +244,11 @@ impl Editor {
                 cursor_after: insert.cursor,
             })
         });
-        self.set_buffer_binary(target, pending.effective_binary);
+        self.set_buffer_binary(
+            target,
+            pending.effective_binary,
+            pending.binary_override.is_some(),
+        );
         self.set_buffer_readonly(target, loaded.readonly);
         self.record_read_eol(
             target,
@@ -279,9 +283,12 @@ impl Editor {
                 self.buffers[target].set_change_mark(Pos::default());
             }
         }
-        if let Some(key) = insert.record
+        if let Some((key, quoted)) = insert.record
             && let Some(record) = self.insert_recording.as_mut()
         {
+            if quoted {
+                record.push(Key::Char('\x16'));
+            }
             record.push(key);
         }
         self.message = if loaded.recovery.is_some() {
@@ -571,7 +578,7 @@ impl Editor {
                     .insert("fileformat", crate::OptionValue::Str(format.name().into()));
             }
             if let Some(binary) = binary {
-                self.set_buffer_binary(buffer, binary);
+                self.set_buffer_binary(buffer, binary, true);
             }
         }
     }
@@ -1310,7 +1317,11 @@ impl Editor {
                     self.windows[pending.window].alternate = Some(original);
                 }
                 self.ensure_window_options(pending.window, target);
-                self.set_buffer_binary(target, pending.effective_binary);
+                self.set_buffer_binary(
+                    target,
+                    pending.effective_binary,
+                    pending.binary_override.is_some(),
+                );
                 self.set_buffer_readonly(target, loaded.readonly);
                 self.windows[pending.window].buffer = target;
                 self.buffer_names

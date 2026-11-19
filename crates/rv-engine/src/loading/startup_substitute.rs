@@ -178,7 +178,11 @@ impl Editor {
                 })
             });
         }
-        self.set_buffer_binary(pending.buffer, pending.effective_binary);
+        self.set_buffer_binary(
+            pending.buffer,
+            pending.effective_binary,
+            pending.binary_override.is_some(),
+        );
         self.set_buffer_readonly(pending.buffer, loaded.readonly);
         self.buffer_names
             .insert(pending.buffer, pending.path.clone());

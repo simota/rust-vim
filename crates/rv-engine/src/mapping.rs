@@ -683,6 +683,7 @@ impl Editor {
             || self.record_register_pending
             || self.command_line_register
             || self.command_line_literal
+            || self.insert_literal.is_some()
         {
             return None;
         }
