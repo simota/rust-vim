@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""gdefaultとedcompatibleの置換をVim 8.2と比較する。"""
+"""gdefault・edcompatible・cpoptionsの置換をVim 8.2と比較する。"""
 import importlib.util
 import json
 import os
@@ -28,6 +28,15 @@ cases = [
     ('edcompatible-count-clears-confirm', b'ed', b':1s/a/X/gc\r', confirm,
      [b'a', b':2s/a/Y/n\r', b':2s/a/Y/\r'], {b':2s/a/Y/n\r': report_match_count},
      b'X X\nY Y\n'),
+    ('cpo-slash-default-literal', b'cpo&vim', b':1s/a/%/\r', None, [], {}, b'% a\na a\n'),
+    ('cpo-slash-no-history', b'cpo+=/', b':1s/a/%/\r',
+     lambda screen: screen['rows'][-1] == 'E33: No previous substitute regular expression',
+     [], {}, initial),
+    ('cpo-slash-reuse', b'cpo+=/\r:1s/a/X/g', b':2s/a/%/g\r', None, [], {}, b'X X\nX X\n'),
+    ('cpo-slash-reuse-confirm', b'cpo+=/\r:1s/a/X/g', b':2s/a/%/gc\r', confirm,
+     [b'a'], {}, b'X X\nX X\n'),
+    ('cpo-slash-reuse-empty', b'cpo+=/\r:1s/a//', b':1s/\\n/%/g\r',
+     None, [], {}, b' aa a\n'),
 ]
 output = Path(os.environ.get('RV_SUBSTITUTE_DEFAULTS_PTY',
                              report.ROOT / 'target/substitute-defaults-pty.json'))

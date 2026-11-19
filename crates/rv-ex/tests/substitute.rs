@@ -639,3 +639,60 @@ fn edcompatible_remembers_only_global_and_confirmation_without_ampersand() {
         assert_eq!(e.buffer().text(), expected, "{commands}: {:?}", e.message());
     }
 }
+
+#[test]
+fn cpoptions_slash_reuses_the_previous_replacement_only_for_a_bare_percent() {
+    for (commands, expected) in [
+        ("1s/a/%/", "% a a\na A a b b"),
+        ("1s/a/X/ | set cpo+=/ | 2s/a/%/", "X a a\nX A a b b"),
+        (
+            r"1s/\(a\)/[\1]/ | set cpo+=/ | 2s/\(b\)/%/g",
+            "[a] a a\na A a [b] [b]",
+        ),
+        (
+            "1s/a/<&>/ | set cpo+=/ | 2s/b/%/g",
+            "<a> a a\na A a <b> <b>",
+        ),
+        ("1s/a/%/ | set cpo+=/ | 2s/a/%/g", "% a a\n% A % b b"),
+        (r"1s/a/X/ | set cpo+=/ | 2s/a/\%/g", "X a a\n% A % b b"),
+        ("1s/a/X/ | set cpo+=/ | 2s/a/%%/g", "X a a\n%% A %% b b"),
+        ("1s/a// | set cpo+=/ | 2s/a/%/g", " a a\n A  b b"),
+        ("1s/a/X/g | set cpo+=/ | 2s/b/%/&", "X X X\na A a X X"),
+        ("1s/a/X/ | set cpo+=/ | 2s/a/%/ | 2s", "X a a\nX A X b b"),
+        (
+            "1s/a/X/ | set cpo+=/ | set cpo-=/ | 2s/a/%/",
+            "X a a\n% A a b b",
+        ),
+        (
+            "1s/a/X/ | 1s/a/~!/ | set cpo+=/ | 2s/a/%/",
+            "X X! a\nX!! A a b b",
+        ),
+    ] {
+        let mut e = editor("a a a\na A a b b");
+        e.execute_ex(commands);
+        assert_eq!(e.buffer().text(), expected, "{commands}: {:?}", e.message());
+    }
+}
+
+#[test]
+fn cpoptions_slash_requires_previous_replacement_even_with_count_or_suppress_flags() {
+    for suffix in ["", "n", "e"] {
+        let mut e = editor("a a");
+        e.execute_ex(&format!("set cpo+=/ | s/a/%/{suffix}"));
+        assert_eq!(
+            e.message(),
+            Some("E33: No previous substitute regular expression")
+        );
+        assert_eq!(e.buffer().text(), "a a");
+        assert_eq!(e.register(RegisterName::new('/').unwrap()), None);
+    }
+}
+
+#[test]
+fn cpoptions_slash_can_select_the_empty_newline_join_path() {
+    let mut e = editor("a a a\na A a b b");
+    e.execute_ex("1s/a// | set cpo+=/");
+    e.execute_ex(r"1s/\n/%/g");
+    assert_eq!(e.buffer().text(), " a aa A a b b");
+    assert_eq!(e.cursor(), (0, 4));
+}

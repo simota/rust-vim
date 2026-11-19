@@ -74,9 +74,21 @@ pub(super) fn execute(
             return Err("置換引数の原バイト処理は未対応です".into());
         }
     }
+    let reuse_replacement = replacement == Some("%") && editor.cpoptions_contains(b'/');
+    let empty_replacement = if reuse_replacement {
+        let Some(previous) = editor.previous_substitute_replacement() else {
+            return Err(report_error(
+                editor,
+                "E33: No previous substitute regular expression".into(),
+            ));
+        };
+        previous.is_empty()
+    } else {
+        replacement == Some("")
+    };
     if pattern == Some(r"\n")
         && command.terminator.is_none()
-        && replacement == Some("")
+        && empty_replacement
         && matches!(rest, "" | "g" | "p" | "l" | "#")
     {
         return editor.substitute_join(range.first.max(1) - 1..range.last.max(1), rest);
@@ -116,7 +128,9 @@ pub(super) fn execute(
     if options.count_only {
         options.confirm = false;
     }
-    let replacement = replacement.map(|replacement| crate::text_part(source, replacement));
+    let replacement = replacement
+        .filter(|_| !reuse_replacement)
+        .map(|replacement| crate::text_part(source, replacement));
     editor.prepare_substitute_text(replacement.as_ref(), options.clone())?;
     rest = rest.trim_start_matches([' ', '\t']);
     let count_len = rest.bytes().take_while(u8::is_ascii_digit).count();

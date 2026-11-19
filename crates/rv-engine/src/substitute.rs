@@ -601,6 +601,12 @@ impl Editor {
         }
     }
 
+    pub fn previous_substitute_replacement(&self) -> Option<&ByteText> {
+        self.previous_substitute
+            .as_ref()
+            .map(|previous| &previous.replacement)
+    }
+
     pub fn previous_substitute_options(&self) -> SubstituteOptions {
         self.previous_substitute
             .as_ref()
