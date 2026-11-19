@@ -834,12 +834,23 @@ impl Editor {
         let cycle_control = self.command_completion.is_some()
             && !self.command_line_literal
             && (menu_arrow || matches!(key, Key::Char('\x0e' | '\x10')));
-        let longest = self.command_line.is_some()
+        use crate::command_line_completion::CompletionKey;
+        let direct_completion = if self.command_line.is_some()
             && self.search_input.is_none()
             && !self.command_line_literal
             && !wild
-            && key == Key::Char('\x0c');
-        if (!wild && !backtab && !cycle_control && !longest) || self.command_line_literal {
+        {
+            match key {
+                Key::Char('\x0c') => Some(CompletionKey::Longest),
+                Key::Char('\x01') if command_ctrl_a_modifiers == 0 => Some(CompletionKey::All),
+                _ => None,
+            }
+        } else {
+            None
+        };
+        if (!wild && !backtab && !cycle_control && direct_completion.is_none())
+            || self.command_line_literal
+        {
             self.command_completion = None;
         }
         if self.command_line.is_some() && self.command_line_literal {
@@ -914,16 +925,19 @@ impl Editor {
             completion_literal = true;
         }
         let list = key == Key::Char('\x04') && self.command_line.is_some() && !wild;
-        if ((wild && !literal_tab) || backtab || cycle_control || list || longest)
+        if ((wild && !literal_tab)
+            || backtab
+            || cycle_control
+            || list
+            || direct_completion.is_some())
             && self.search_input.is_none()
         {
-            use crate::command_line_completion::CompletionKey;
             let completion_key = if wild {
                 CompletionKey::Wild
             } else if list {
                 CompletionKey::List
-            } else if longest {
-                CompletionKey::Longest
+            } else if let Some(key) = direct_completion {
+                key
             } else if backtab || matches!(key, Key::Char('\x10') | Key::Left) {
                 CompletionKey::Previous
             } else {
@@ -1120,7 +1134,9 @@ impl Editor {
                         name.push_str("A>");
                         name
                     };
-                    if command_cursor == command.len() {
+                    if command.has_raw_bytes() || completion_input_overlay {
+                        echo_rewrite = Some(command_cursor);
+                    } else if command_cursor == command.len() {
                         echo_append = Some(command_cursor);
                     } else {
                         echo_redraw = true;

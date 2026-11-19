@@ -60,6 +60,15 @@ cases = [
     ('control-l-mapping-no-match', 'full', b':nmap missing', 80, [b'\x0c']),
     ('control-l-file', 'full', b':edit pre', 80, [b'\x0c', b'\t', b'\x0c', b'\x10']),
     ('control-l-file-glob', 'full', b':edit p*o', 80, [b'\x0c', b'\t']),
+    ('control-a-commands', 'full', b':se', 80, [b'\x01', b'\x10', b'\t']),
+    ('control-a-after-cycle', 'full', b':se', 80, [b'\t', b'\t', b'\x01']),
+    ('control-a-after-longest', 'full', b':se', 80, [b'\x0c', b'\x01']),
+    ('control-a-middle', 'full', b':seTAIL' + b'\x1b[D' * 4, 80, [b'\x01']),
+    ('control-a-no-match', 'full', b':set zzmissing', 80, [b'\x01']),
+    ('control-a-literal', 'full', b':set nu=', 80, [b'\x01']),
+    ('control-a-escaped-files', 'full', b':edit sp', 80, [b'\x01']),
+    ('control-a-file-cycle', 'full', b':edit pre', 80, [b'\t', b'\x01', b'\x10']),
+    ('control-a-ignores-wildmode', 'list,longest', b':se', 80, [b'\x01']),
 ]
 records = []
 with tempfile.TemporaryDirectory(prefix='rv-wildmode-') as directory:

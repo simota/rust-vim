@@ -70,11 +70,18 @@ pub struct CommandCompletionMenu<'a> {
     pub show_tail: bool,
 }
 
+pub(super) struct RetainedCompletionMenu {
+    matches: Vec<ByteText>,
+    selected: Option<usize>,
+    show_tail: bool,
+}
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum CompletionKey {
     List,
     Wild,
     Longest,
+    All,
     Next,
     Previous,
 }
@@ -140,6 +147,15 @@ pub(super) struct Cycle {
 }
 
 impl Cycle {
+    fn menu(&self) -> CommandCompletionMenu<'_> {
+        CommandCompletionMenu {
+            matches: &self.matches,
+            selected: (self.index < self.matches.len()).then_some(self.index),
+            show_tail: self.kind.is_some_and(file_menu_kind)
+                && completion_uses_path_tail(&self.original),
+        }
+    }
+
     fn longest_match(&self, ignorecase: bool) -> ByteText {
         let first = &self.matches[0];
         let mut end = 0;
@@ -475,6 +491,25 @@ impl Editor {
     }
 
     fn apply_completion_cycle(&mut self, mut cycle: Cycle, key: CompletionKey, first: bool) {
+        if key == CompletionKey::All {
+            let mut replacement = ByteText::default();
+            for (index, candidate) in cycle.matches.iter().enumerate() {
+                if index != 0 {
+                    replacement.push(' ');
+                }
+                replacement.push_text(candidate);
+            }
+            self.replace_completion(&mut cycle, &replacement);
+            if cycle.menu {
+                let menu = cycle.menu();
+                self.retained_completion_menu = Some(RetainedCompletionMenu {
+                    selected: menu.selected,
+                    show_tail: menu.show_tail,
+                    matches: cycle.matches,
+                });
+            }
+            return;
+        }
         let menu_already_visible = cycle.menu;
         if cycle.stages[cycle.stage].full
             && key != CompletionKey::Longest
@@ -482,6 +517,7 @@ impl Editor {
             && self.option("wildmenu") == Some(&crate::OptionValue::Bool(true))
         {
             cycle.menu = true;
+            self.retained_completion_menu = None;
         }
         if key == CompletionKey::Longest {
             self.apply_longest_completion(&mut cycle);
@@ -547,17 +583,17 @@ impl Editor {
         self.sync_command_line_cursor();
     }
     pub fn command_completion_menu(&self) -> Option<CommandCompletionMenu<'_>> {
-        let cycle = self
-            .command_completion
+        self.command_line.as_ref()?;
+        if let Some(cycle) = self.command_completion.as_ref().filter(|cycle| cycle.menu) {
+            return Some(cycle.menu());
+        }
+        self.retained_completion_menu
             .as_ref()
-            .filter(|cycle| cycle.menu)?;
-        let show_tail =
-            cycle.kind.is_some_and(file_menu_kind) && completion_uses_path_tail(&cycle.original);
-        Some(CommandCompletionMenu {
-            matches: &cycle.matches,
-            selected: (cycle.index < cycle.matches.len()).then_some(cycle.index),
-            show_tail,
-        })
+            .map(|menu| CommandCompletionMenu {
+                matches: &menu.matches,
+                selected: menu.selected,
+                show_tail: menu.show_tail,
+            })
     }
     pub(super) fn completion_menu_accepts_arrows(&self) -> bool {
         self.command_completion

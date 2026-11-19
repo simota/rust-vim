@@ -219,6 +219,36 @@ fn control_l_keeps_the_suffix_and_inserts_a_literal_in_other_contexts() {
 }
 
 #[test]
+fn control_a_inserts_all_candidates_and_releases_the_cycle() {
+    let mut e = editor();
+    e.execute_ex("set wildmenu");
+    input(&mut e, ":old\x1b:se\t\t\x01");
+    assert_eq!(e.command_completion_menu().unwrap().selected, Some(1));
+    e.handle(Event::Key(Key::Right));
+    assert_eq!(e.command_line(), Some("set setfiletype setglobal setlocal"));
+    input(&mut e, "\x10");
+    assert_eq!(e.command_line(), Some("old"));
+}
+
+#[test]
+fn control_a_keeps_existing_suffixes_and_literal_contexts() {
+    let mut e = editor();
+    input(&mut e, ":seTAIL");
+    for _ in 0..4 {
+        e.handle(Event::Key(Key::Left));
+    }
+    input(&mut e, "\x01");
+    assert_eq!(
+        e.command_line(),
+        Some("set setfiletype setglobal setlocalTAIL")
+    );
+    input(&mut e, "\x1b:set nu=\x01");
+    assert_eq!(e.command_line(), Some("set nu=\x01"));
+    input(&mut e, "\x1b:set nonexistent\x01");
+    assert_eq!(e.command_line(), Some("set nonexistent"));
+}
+
+#[test]
 fn cancelling_and_starting_another_command_discards_the_previous_cycle() {
     let mut e = editor();
     input(&mut e, ":se\t\t");

@@ -68,6 +68,24 @@ fn control_l_uses_one_filename_request_and_keeps_the_first_candidates_case() {
 }
 
 #[test]
+fn control_a_joins_escaped_and_raw_candidates_before_replaying_typeahead() {
+    let mut e = editor();
+    let id = request(input(&mut e, ":e sp\x01X"), b"sp");
+    assert_eq!(e.command_line(), Some("e sp"));
+    e.handle(Event::FilenameCompletionDone {
+        request: id,
+        result: Ok(vec![
+            ByteText::from_bytes(b"space\\ one"),
+            ByteText::from_bytes(b"space\xff"),
+        ]),
+    });
+    assert_eq!(
+        e.command_line_text().unwrap().to_bytes(),
+        b"e space\\ one space\xffX"
+    );
+}
+
+#[test]
 fn response_replaces_only_the_original_cursor_prefix_and_keeps_raw_bytes() {
     let mut e = editor();
     input(&mut e, ":e alXYZ");

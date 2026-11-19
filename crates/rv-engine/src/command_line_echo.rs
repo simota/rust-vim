@@ -859,6 +859,7 @@ impl Editor {
         }
     }
     pub(super) fn start_command_line_echo(&mut self) {
+        self.retained_completion_menu = None;
         self.wrapped_listing_echo = None;
         self.command_line_draw_start = 0;
         self.command_line_echo = if self.input_silent {

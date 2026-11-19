@@ -632,6 +632,7 @@ pub struct Editor {
     command_line_literal_number: command_line_literal::LiteralNumber,
     command_line_wild_escape: bool,
     command_completion: Option<command_line_completion::Cycle>,
+    retained_completion_menu: Option<command_line_completion::RetainedCompletionMenu>,
     pending_filename_completion: Option<command_line_completion::PendingFilenameCompletion>,
 }
 
@@ -816,6 +817,7 @@ impl Default for Editor {
             command_line_literal_number: Default::default(),
             command_line_wild_escape: false,
             command_completion: None,
+            retained_completion_menu: None,
             pending_filename_completion: None,
         }
     }
@@ -935,6 +937,9 @@ impl Editor {
         }
         if self.command_line.is_none() && (self.mode != mode || self.message.is_some()) {
             self.command_line_echo = None;
+        }
+        if self.command_line.is_none() {
+            self.retained_completion_menu = None;
         }
         effects.extend(self.refresh_search_highlights());
         if !self.command_is_pending() {
