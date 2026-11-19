@@ -79,7 +79,12 @@ mod reset_profile;
 /// Install the fixed terminal profile before startup configuration is executed.
 pub fn configure_terminal_profile(editor: &mut rv_engine::Editor) {
     editor.set_terminal_code_profile(
-        profile::XTERM_CODES.iter().copied(),
+        profile::XTERM_CODES
+            .iter()
+            .copied()
+            // The mouse prefix is not a complete key. Decoding it also
+            // requires consuming the remainder of the mouse report.
+            .chain([([251, b'X'], b"\x1b[M".as_slice())]),
         reset_profile::XTERM_RESETS.iter().copied(),
     );
     editor.set_terminal_output_profile(output_profile::XTERM_OUTPUT_CODES.iter().copied());

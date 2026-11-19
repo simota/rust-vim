@@ -224,3 +224,73 @@ fn finishing_bar_queries_keeps_the_complete_output_and_tail() {
         }
     }
 }
+
+#[test]
+fn terminal_listing_uses_live_codes_and_native_key_columns() {
+    let mut editor = editor();
+    editor.handle(Event::Resize { cols: 80, rows: 24 });
+    editor.set_terminal_code_profile(
+        [(*b"k1", b"old".as_slice()), (*b"k2", b"hidden")],
+        [(*b"k1", b"reset".as_slice())],
+    );
+    editor.set_terminal_output_profile([(*b"ZR", b"old".as_slice())]);
+    editor.execute_ex("set t_k1=new t_k2= t_ZZ=unique t_zz=abcdefghijklmnopqrst t_ZR=changed");
+    editor.execute_ex("set termcap");
+    let message = editor.presentation_message().unwrap();
+    assert!(message.starts_with("--- Terminal codes ---\n"));
+    assert!(message.lines().any(|line| line.ends_with("t_ZR=changed")));
+    assert_eq!(
+        message.split_once("--- Terminal keys ---\n").unwrap().1,
+        "t_ZZ             unique    t_k1 <F1>        new\nt_zz             abcdefghijklmnopqrst"
+    );
+
+    editor.execute_ex("set t_k1& t_ZR&");
+    editor.execute_ex("set! termcap");
+    let message = editor.presentation_message().unwrap();
+    assert!(message.lines().any(|line| line == "  t_ZR=old"));
+    assert_eq!(
+        message.split_once("--- Terminal keys ---\n").unwrap().1,
+        "t_ZZ             unique\nt_k1 <F1>        reset\nt_zz             abcdefghijklmnopqrst"
+    );
+}
+
+#[test]
+fn scoped_terminal_listing_shares_key_codes_and_omits_output_values() {
+    let mut editor = editor();
+    editor.execute_ex("setglobal t_ZR=changed | setlocal t_k1=sequence");
+    for command in ["setlocal termcap", "setglobal! termcap"] {
+        editor.execute_ex(command);
+        assert_eq!(
+            editor.presentation_message(),
+            Some("--- Terminal codes ---\n--- Terminal keys ---\nt_k1 <F1>        sequence")
+        );
+    }
+    editor.execute_ex("set t_k1=");
+    editor.execute_ex("setlocal termcap");
+    assert_eq!(
+        editor.presentation_message(),
+        Some("--- Terminal codes ---")
+    );
+}
+
+#[test]
+fn terminal_listing_uses_separate_column_widths_for_medium_and_long_keys() {
+    let mut editor = editor();
+    for (name, length) in [(b"ZA", 8), (b"ZB", 9), (b"ZC", 21), (b"ZD", 22)] {
+        editor.set_terminal_code(*name, vec![b'a'; length]);
+    }
+    for cols in [40, 80] {
+        editor.handle(Event::Resize { cols, rows: 24 });
+        editor.execute_ex("setlocal termcap");
+        let message = editor.presentation_message().unwrap();
+        let (_, keys) = message.split_once("--- Terminal keys ---\n").unwrap();
+        let lines: Vec<_> = keys.lines().collect();
+        assert_eq!(lines.len(), if cols == 40 { 4 } else { 3 });
+        assert_eq!(lines[0], "t_ZA             aaaaaaaa");
+        assert_eq!(lines[1].find("t_ZC"), (cols == 80).then_some(40));
+        assert_eq!(
+            lines.last(),
+            Some(&"t_ZD             aaaaaaaaaaaaaaaaaaaaaa")
+        );
+    }
+}

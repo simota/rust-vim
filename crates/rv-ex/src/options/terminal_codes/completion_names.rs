@@ -11,7 +11,13 @@ pub(crate) fn name_context(word: &str) -> bool {
 pub(crate) fn names(editor: &Editor, bracket: bool) -> Vec<ByteText> {
     let mut input: Vec<_> = editor
         .effective_terminal_codes()
-        .filter(|(name, bytes)| !bytes.is_empty() && !super::OUTPUT_CODES.contains(name))
+        .filter(|(name, bytes)| {
+            !bytes.is_empty()
+                && name
+                    .iter()
+                    .all(|byte| byte.is_ascii_graphic() || *byte == b' ')
+                && !super::OUTPUT_CODES.contains(name)
+        })
         .map(|(name, _)| name)
         .collect();
     input.sort_unstable();

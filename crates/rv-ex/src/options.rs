@@ -28,12 +28,17 @@ fn set_arguments(arguments: &ByteText) -> (ByteText, Vec<usize>) {
     (text, positions)
 }
 
-fn set_words_indexed(arguments: &ByteText) -> Vec<(ByteText, usize)> {
+fn set_words_indexed(arguments: &ByteText, split_termcap: bool) -> Vec<(ByteText, usize)> {
     let mut words = Vec::new();
     let mut word = ByteText::from("");
     let mut chars = arguments.as_str().char_indices();
     while let Some((at, c)) = chars.next() {
-        if c == '\\' {
+        if split_termcap && word.is_empty() && arguments.as_str()[at..].starts_with("termcap") {
+            // Vim resumes option parsing immediately after this keyword.
+            let end = at + "termcap".len();
+            words.push((arguments.slice(at..end), end));
+            chars.nth("termcap".len() - 2);
+        } else if c == '\\' {
             if let Some((next_at, next)) = chars.next() {
                 word.push_text(&arguments.slice(next_at..next_at + next.len_utf8()));
             } else {
@@ -54,7 +59,7 @@ fn set_words_indexed(arguments: &ByteText) -> Vec<(ByteText, usize)> {
 }
 
 fn set_words(arguments: &str) -> Vec<String> {
-    set_words_indexed(&arguments.into())
+    set_words_indexed(&arguments.into(), false)
         .into_iter()
         .map(|(word, _)| word.as_str().to_owned())
         .collect()
@@ -232,6 +237,41 @@ fn emit_option_report(editor: &mut Editor, messages: &mut Vec<MessageLine>, repo
     }
 }
 
+fn emit_option_title(editor: &mut Editor, messages: &mut Vec<MessageLine>, title: &str) {
+    if messages.is_empty()
+        && !editor.global_is_active()
+        && editor.input_context().is_some()
+        && let Some(echo) = editor.completed_command_line_echo()
+    {
+        emit_option_report(editor, messages, echo.physical_text().into());
+    }
+    emit_option_report(editor, messages, title.to_owned().into());
+}
+
+fn emit_option_columns(
+    editor: &mut Editor,
+    messages: &mut Vec<MessageLine>,
+    reports: &[MessageLine],
+    column_width: usize,
+    gutter: usize,
+) {
+    let width = editor.ambiwidth();
+    let columns = ((usize::from(editor.dimensions().0) + gutter) / column_width).max(1);
+    let rows = reports.len().div_ceil(columns);
+    for row in 0..rows {
+        let mut bytes = Vec::new();
+        let mut display = String::new();
+        for (column, report) in reports.iter().skip(row).step_by(rows).enumerate() {
+            let padding = (column * column_width).saturating_sub(width.width(&display));
+            bytes.extend(std::iter::repeat_n(b' ', padding));
+            display.extend(std::iter::repeat_n(' ', padding));
+            bytes.extend_from_slice(report.bytes());
+            display.push_str(report.display());
+        }
+        emit_option_report(editor, messages, MessageLine::new(bytes, display));
+    }
+}
+
 fn list_options(
     editor: &mut Editor,
     messages: &mut Vec<MessageLine>,
@@ -246,14 +286,7 @@ fn list_options(
         OptionTarget::Local => "--- Local option values ---",
         OptionTarget::Global => "--- Global option values ---",
     };
-    if messages.is_empty()
-        && !editor.global_is_active()
-        && editor.input_context().is_some()
-        && let Some(echo) = editor.completed_command_line_echo()
-    {
-        emit_option_report(editor, messages, echo.physical_text().into());
-    }
-    emit_option_report(editor, messages, title.to_owned().into());
+    emit_option_title(editor, messages, title);
     let mut definitions: Vec<_> = rv_engine::OPTION_DEFS.iter().collect();
     definitions.sort_unstable_by_key(|def| def.name);
     let width = editor.ambiwidth();
@@ -282,20 +315,7 @@ fn list_options(
             long.push(report);
         }
     }
-    let columns = (usize::from(editor.dimensions().0) / COLUMN_WIDTH).max(1);
-    let rows = short.len().div_ceil(columns);
-    for row in 0..rows {
-        let mut bytes = Vec::new();
-        let mut display = String::new();
-        for (column, report) in short.iter().skip(row).step_by(rows).enumerate() {
-            let padding = (column * COLUMN_WIDTH).saturating_sub(width.width(&display));
-            bytes.extend(std::iter::repeat_n(b' ', padding));
-            display.extend(std::iter::repeat_n(' ', padding));
-            bytes.extend_from_slice(report.bytes());
-            display.push_str(report.display());
-        }
-        emit_option_report(editor, messages, MessageLine::new(bytes, display));
-    }
+    emit_option_columns(editor, messages, &short, COLUMN_WIDTH, 0);
     for report in long {
         emit_option_report(editor, messages, report);
     }
@@ -401,7 +421,7 @@ fn execute_set_words(
     let original_arguments = arguments;
     let (set_arguments, original_positions) = set_arguments(arguments);
     let arguments = &set_arguments;
-    let words = set_words_indexed(arguments);
+    let words = set_words_indexed(arguments, command_name != "modeline");
     if words.is_empty() && command_name != "modeline" {
         list_options(editor, messages, target, false, one_column);
     }
@@ -421,6 +441,10 @@ fn execute_set_words(
             arguments,
             &arguments.as_str()[end..end + separators],
         ));
+        if raw == "termcap" && command_name != "modeline" {
+            terminal_codes::list(editor, messages, target, one_column);
+            continue;
+        }
         if word == "all" && command_name != "modeline" {
             list_options(editor, messages, target, true, one_column);
             continue;

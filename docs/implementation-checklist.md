@@ -315,7 +315,7 @@
 - [ ] 編集: `:s`（レジスタから原バイトで挿入した末尾のE488と、その後の置換履歴を検証済み）
 - [x] 編集: `:g`, `:v` (2パス実行、一時行印の追従、全体で1回のundo。確認付き置換のTyped回答による行ごとの同期はNativeの例外。再帰/Normal/I/O待ち/割込を969全状態で検証し、126ptyと原byte小文字化128実保存も通過)
 - [x] 編集: `:normal` (全体で1回のundo。範囲/回数付きInsert/マクロ/I/O待ち/割込を入力キューで処理し、1,288全状態と115ptyで検証。remap属性のマッピング接続はマッピング項目で検証)
-- [ ] 設定: `:set`, `:map` 系（登録済み設定の変更値一覧、全項目一覧、`!` の1列表示と範囲別一覧を検証済み）
+- [ ] 設定: `:set`, `:map` 系（登録済み設定の変更値一覧、全項目一覧、`!` の1列表示と範囲別一覧を検証済み。固定xterm-256colorの `:set termcap` は出力コード・有効な入力キーの全ページを比較済み）
 - [x] `fileencoding`/`fenc`・`fileformat`/`ff`の宣言済みgetter/setter（global/local/default/canonical/空値、本文履歴を進めない変更済み判定、保存snapshotとread++edit/undo、原byte名を新442/実Main4・元757/284/1280/388/16/Main11で検証。nomodifiedは下項で受入済み。nomodifiableは下項で受入済み。set/map親は別の残件。fencsは次項）
 - [x] `fileencodings`/`fencs`の候補列と読込要求（global値の表記/順序/重複とlist演算、候補ごとのcanonical化、空リストのbuffer/global継承と空要素のInternal選択、BOM/未知codec/不正byte/末尾partial、file/tempfile/filterと発行済み要求の所有を検証。先頭`./`の同file reload、BOM-only/dropで0行になるreadのeol、実追記/通常保存拒否/force/端末復元も回帰化。標準10command/2446Rustと新1550/Main5・旧設定442/Main4/read-edit1280/force16/Main11の計3308条件/対がRootで成功。set/map/file MVP/M3親は未完了（ffsは別項で受入））
 - [x] `fileformats`/`ffs`の候補列と読込要求（global値の表記/順序/重複・末尾カンマとlist演算、空リストのbuffer/global ff継承、新規bufferの先頭候補、binaryの物理形式とmetadataの分離、明示++ff優先、初期変換範囲とBOM候補後の引継ぎ/変換失敗後の再試行を実装。新Engine6/Ex3/Root4を含む標準10command/2464Rustと、新Main8/5642/eol108・元fencMain5/fenc1550/fileformat84/EOF6/read-edit1280/Main9の全9群8692条件がRootで成功。追加list演算25対も隔離受入sourceで一致し、Root全source/runtime/helperの監査・保存を完了。nomodifiedは下項で受入済み。nomodifiableは下項で受入済み。set/map/file MVP/M3親は未完了）

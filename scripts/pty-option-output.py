@@ -28,13 +28,37 @@ cases += [
     ('changed-global-columns', ['setglobal nu sw=6 tw=20'], 'setglobal'),
     ('changed-global-single-column', ['setglobal nu sw=6 tw=20'], 'setglobal!'),
 ]
+
+def advance(screen):
+    return b' ' if '-- More --' in screen['rows'][-1] else b''
+
+terminal_cases = [
+    ('termcap', [], 'set termcap', [advance] * 4),
+    ('termcap-bang', [], 'set! termcap', [advance] * 7),
+    ('termcap-local', [], 'setlocal termcap', [advance] * 2),
+    ('termcap-global-bang', [], 'setglobal! termcap', [advance] * 4),
+    ('termcap-overrides', ['set t_ZR=changed t_k1=new t_k2= t_ZZ=unique t_zz=abcdefghijklmnopqrst'],
+     'set termcap', [advance] * 4),
+    ('termcap-reset', ['set t_ZR=changed t_k1=new', 'set t_ZR& t_k1&'], 'set termcap', [advance] * 4),
+    ('termcap-bar-finish', [], 'set termcap | set nu', [b'G']),
+    ('termcap-bar-cancel', [], 'set termcap | set nu', []),
+    ('termcap-suffix-error', [], 'setlocal termcapX', [advance] * 2),
+    ('termcap-suffix-option', [], 'setlocal termcapnu', [advance] * 2),
+    ('termcap-medium', ['set t_ZR=abcdefghijklmnop t_ZA=123456789 t_ZB=123456789012345678901 '
+                        't_ZC=1234567890123456789012'], 'set termcap', [advance] * 4),
+    ('termcap-unicode', ['set t_ZR=界\u0080 t_ZA=界界界界界 t_ZB=\u200b'], 'set termcap', [advance] * 4),
+    ('termcap-nomore', ['set nomore'], 'set termcap', []),
+]
+terminal_navigation = {name: keys for name, _, _, keys in terminal_cases}
+cases += [(name, commands, query) for name, commands, query, _ in terminal_cases]
 output=Path(os.environ.get('RV_OPTION_OUTPUT_OBSERVATIONS','target/option-output-pty.json'));rows=[]
 for name,commands,query in cases:
     prelude=b''.join((':'+command+'\r').encode() for command in commands)
     case=(name,original,prelude,(':'+query+'\r').encode(),False)
-    def ready(screen):return any('shiftwidth=' in row or 'number' in row or 'noignorecase' in row or 'E20:' in row or 'E481:' in row or 'E16:' in row or 'E474:' in row or 'E477:' in row or 'E486:' in row or 'E518:' in row or 'E521:' in row or 'E846:' in row or 'shell=' in row or 'shellcmdflag=' in row or ('CUSTOM' in row and '   ' in row) or '-- More --' in row for row in screen['rows'])
+    def ready(screen):return any('shiftwidth=' in row or 'number' in row or 'noignorecase' in row or 'E20:' in row or 'E481:' in row or 'E16:' in row or 'E474:' in row or 'E477:' in row or 'E486:' in row or 'E518:' in row or 'E521:' in row or 'E846:' in row or 'shell=' in row or 'shellcmdflag=' in row or ('CUSTOM' in row and '   ' in row) or '-- More --' in row or '--- Terminal ' in row or 't_k1 <F1>' in row for row in screen['rows'])
     def finish(screen):return b'q' if '-- More --' in screen['rows'][-1] else (b'\r' if 'Press ENTER' in screen['rows'][-1] else b'')
-    following=([b'G'] if name in ['many-finish','many-bar-finish','bar-many-finish','bar-many-tail-finish'] else [])+[finish,b'\x0c']
+    navigate = terminal_navigation.get(name, [b'G'] if name in ['many-finish','many-bar-finish','bar-many-finish','bar-many-tail-finish'] else [])
+    following=navigate+[finish,b'\x0c']
     native=report.observe(case,b'',True,following=following,ready=ready)
     rust=report.observe(case,b'',False,following=following,ready=ready)
     differences=[key for key in ['post','acknowledged','following','source','saved','exit','restored'] if native[key]!=rust[key]]
@@ -42,4 +66,4 @@ for name,commands,query in cases:
     expected=original
     for value in [native,rust]:assert bytes(value['source'])==original and bytes(value['saved'])==expected and value['exit']==0 and value['restored']
     print(name,differences,flush=True)
-assert len(rows)==65 and not any(row['differences'] for row in rows)
+assert len(rows)==78 and not any(row['differences'] for row in rows)

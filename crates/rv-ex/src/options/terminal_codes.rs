@@ -410,49 +410,7 @@ pub(super) fn execute(
             .terminal_code(name)
             .filter(|code| !code.is_empty())
             .ok_or("E846: Key code not set")?;
-        let mut label = if name[0] > b'~' {
-            "     ".to_owned()
-        } else {
-            format!("t_{}{} ", char::from(name[0]), char::from(name[1]))
-        };
-        let (prefix, display_name) = modifiers::alias(name).unwrap_or(("", name));
-        let key_name = if display_name[0] == 242 {
-            Some(
-                names::character(display_name[1])
-                    .map(str::to_owned)
-                    .unwrap_or_else(|| match name[1] {
-                        0..=31 => format!("C-{}", char::from(name[1] + b'@')),
-                        127 => "^?".into(),
-                        value => char::from(value).to_string(),
-                    }),
-            )
-        } else {
-            names::special(display_name).map(str::to_owned)
-        };
-        let key_name = key_name.or_else(|| {
-            (!prefix.is_empty()).then(|| {
-                format!(
-                    "t_{}{}",
-                    char::from(display_name[0]),
-                    char::from(display_name[1])
-                )
-            })
-        });
-        if let Some(key_name) = key_name {
-            label.push('<');
-            label.push_str(prefix);
-            label.push_str(&key_name);
-            label.push('>');
-        }
-        if let Some(end) = label.find('\0') {
-            label.truncate(end);
-        }
-        label.push(' ');
-        while label.len() < 17 {
-            label.push(' ');
-        }
-        label.push_str(&display_code(code));
-        messages.push(label.into());
+        messages.push(key_code_report(name, code));
         return Ok(true);
     }
     let value = assignment_value(suffix);
@@ -477,6 +435,111 @@ pub(super) fn execute(
     Ok(true)
 }
 
+fn key_code_report(name: [u8; 2], code: &[u8]) -> rv_engine::MessageLine {
+    let mut label = if name[0] > b'~' {
+        "     ".to_owned()
+    } else {
+        format!("t_{}{} ", char::from(name[0]), char::from(name[1]))
+    };
+    let (prefix, display_name) = modifiers::alias(name).unwrap_or(("", name));
+    let key_name = if display_name[0] == 242 {
+        Some(
+            names::character(display_name[1])
+                .map(str::to_owned)
+                .unwrap_or_else(|| match name[1] {
+                    0..=31 => format!("C-{}", char::from(name[1] + b'@')),
+                    127 => "^?".into(),
+                    value => char::from(value).to_string(),
+                }),
+        )
+    } else {
+        names::special(display_name).map(str::to_owned)
+    };
+    let key_name = key_name.or_else(|| {
+        (!prefix.is_empty()).then(|| {
+            format!(
+                "t_{}{}",
+                char::from(display_name[0]),
+                char::from(display_name[1])
+            )
+        })
+    });
+    if let Some(key_name) = key_name {
+        label.push('<');
+        label.push_str(prefix);
+        label.push_str(&key_name);
+        label.push('>');
+    }
+    if let Some(end) = label.find('\0') {
+        label.truncate(end);
+    }
+    label.push(' ');
+    while label.len() < 17 {
+        label.push(' ');
+    }
+    label.push_str(&display_code(code));
+    label.into()
+}
+
+fn output_code_report(editor: &Editor, name: [u8; 2]) -> rv_engine::MessageLine {
+    let bytes = editor.output_terminal_code(name).unwrap_or_default();
+    let label = format!("  t_{}{}=", char::from(name[0]), char::from(name[1]));
+    let mac = editor.file_options().format == rv_engine::FileFormat::Mac;
+    rv_engine::format_native_message(bytes, mac).with_prefix(&label)
+}
+
+pub(super) fn list(
+    editor: &mut Editor,
+    messages: &mut Vec<rv_engine::MessageLine>,
+    target: rv_engine::OptionTarget,
+    one_column: bool,
+) {
+    const KEY_GUTTER: usize = 2;
+    const SHORT_KEY_COLUMN: usize = 27;
+    const MEDIUM_KEY_COLUMN: usize = 40;
+    super::emit_option_title(editor, messages, "--- Terminal codes ---");
+    let width = editor.ambiwidth();
+    if target == rv_engine::OptionTarget::Both {
+        let (short, long): (Vec<_>, Vec<_>) = OUTPUT_CODES
+            .iter()
+            .map(|&name| output_code_report(editor, name))
+            .partition(|report| !one_column && width.width(report.display()) <= 19);
+        super::emit_option_columns(editor, messages, &short, 20, 0);
+        for report in long {
+            super::emit_option_report(editor, messages, report);
+        }
+    }
+
+    let mut keys: Vec<_> = editor
+        .effective_terminal_codes()
+        .filter(|(_, code)| !code.is_empty())
+        .collect();
+    if keys.is_empty() {
+        return;
+    }
+    keys.sort_unstable_by_key(|&(name, _)| name);
+    let mut short = Vec::new();
+    let mut medium = Vec::new();
+    let mut long = Vec::new();
+    for (name, code) in keys {
+        let report = key_code_report(name, code);
+        let length = width.width(report.display()) + KEY_GUTTER;
+        if one_column || length > MEDIUM_KEY_COLUMN {
+            long.push(report);
+        } else if length <= SHORT_KEY_COLUMN {
+            short.push(report);
+        } else {
+            medium.push(report);
+        }
+    }
+    super::emit_option_report(editor, messages, "--- Terminal keys ---".to_owned().into());
+    super::emit_option_columns(editor, messages, &short, SHORT_KEY_COLUMN, KEY_GUTTER);
+    super::emit_option_columns(editor, messages, &medium, MEDIUM_KEY_COLUMN, KEY_GUTTER);
+    for report in long {
+        super::emit_option_report(editor, messages, report);
+    }
+}
+
 fn execute_output(
     editor: &mut Editor,
     name: [u8; 2],
@@ -486,13 +549,7 @@ fn execute_output(
     let (_, suffix) = split(word.as_str(), |_| false).expect("output termcap word");
     match suffix {
         "" | "?" => {
-            let bytes = editor.output_terminal_code(name).unwrap_or_default();
-            let label = format!("  t_{}{}=", char::from(name[0]), char::from(name[1]));
-            let mac = editor.file_options().format == rv_engine::FileFormat::Mac;
-            let report = rv_engine::format_native_message(bytes, mac).with_prefix(&label);
-            if !editor.record_global_output_line(&report) {
-                messages.push(report);
-            }
+            super::emit_option_report(editor, messages, output_code_report(editor, name));
             return Ok(());
         }
         "&" | "&vi" | "&vim" => {

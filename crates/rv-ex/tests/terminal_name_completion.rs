@@ -34,6 +34,20 @@ fn bracket_names_include_known_keys_and_current_custom_codes() {
 }
 
 #[test]
+fn internal_terminal_codes_only_complete_by_symbolic_key_name() {
+    let mut editor = Editor::default();
+    editor.set_terminal_code_profile([([251, b'X'], b"\x1b[M".as_slice())], []);
+    editor.set_terminal_code([b'z', 127], b"custom".to_vec());
+    for command in ["set t_", "set <t_"] {
+        assert!(names(&editor, command).iter().all(|name| {
+            name.bytes()
+                .all(|byte| byte.is_ascii_graphic() || byte == b' ')
+        }));
+    }
+    assert!(names(&editor, "set <Mou").contains(&"<Mouse>".to_owned()));
+}
+
+#[test]
 fn terminal_name_case_and_boolean_prefixes_follow_option_completion_rules() {
     let mut editor = Editor::default();
     editor.set_terminal_code(*b"zz", b"custom".to_vec());
