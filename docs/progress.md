@@ -158,6 +158,12 @@ t_ce/t_vi/t_veを隔離候補の描画へ接続した。行末の通常スタイ
 
 カーソルは既定値から両方を同じExコマンドで空にするとオプション順に関係なく非表示になる。別のコマンドで先にt_viを空にすると可視が維持され、先にt_veを空にすると非表示が維持される。元の非表示列を設定遷移時の描画に渡し、この違いを反映した。最終隔離候補では元候補の8差を再現した11対がすべて一致し、配色13対、増分検索、rv-tuiの39試験、関連Clippyが通った。証跡はoutput-actions/red-eleven.json、candidate-eleven.json、visibility-transition-candidate.log。
 
+t_Co本体と増分検索の観測修正を367080fへコミットした。その上へt_ce/t_vi/t_veを反映し、隔離候補と1327入力が一致した。出力設定の回帰17対も隔離候補で通過。新しい実端末11対をCIへ登録し、監督1437641が統合8検査を開始した。証跡はgates-output-actions-rootとoutput-actions/candidate-termcap.json。
+
+次の出力機能の参照として、固定Vimでt_cmのパラメータ付きカーソル移動列5出力、t_meの属性リセット列5出力、0色でのt_mdの太字列21出力を取得した。t_cd、t_mr、t_so/t_seは今回の条件で代替列の出力を確認できなかった。6条件の保存・終了・端末復元と元出力をoutput-parameters/native.jsonに保持。
+
+t_ce/t_vi/t_veの統合8検査はすべて成功した。Rust2591件（失敗・無視0）、新11実端末対・配色13対・出力設定17対、出力設定84初期値＋31操作、増分検索・保存・端末復元を確認。1334入力とGit設定・hook14件の前後差異0、監督終了を確認した。証跡はgates-output-actions-root/verified-final.json。
+
 旧c7cf9f3の全CIは監督4166077がexit 1で終了した。入力監査差異0。`pty-filter-pending-interrupt.py`のNative側で、子processの完了前に観測してchild_startedがfalseだった。同じ既存試験の再実行でも、異なるCtrl-C形式で同じ未完了画面を採取した。両方とも後続raw出力にフィルタ完了の3行報告があり、終了/保存/端末復元は成功。元ログと失敗画面を /tmp/rust-vim-ci-c7cf9f3-audit に保持。子の完了目印と端末モードを待ち、報告行が出る条件ではその画面を待って採取するよう修正。元のCtrl-C形式、readonly/通常、行数を維持し、固定c7cf9f3とde39386の両実行物で各18実PTY対が全一致した。証跡はfilter-pending-recheckのsettled-cases.jsonとcurrent/settled-cases.json。観測修正を5f405f8へコミットした。全CIの最新commitでの成功は未達。
 
 

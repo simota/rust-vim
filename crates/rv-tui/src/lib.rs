@@ -323,6 +323,9 @@ pub fn startup_read_interrupt_bytes(
 #[derive(Clone, Copy, Default)]
 pub struct TerminalOutput<'a> {
     pub clear_screen: Option<&'a [u8]>,
+    pub clear_to_end_of_line: Option<&'a [u8]>,
+    pub hide_cursor: Option<&'a [u8]>,
+    pub show_cursor: Option<&'a [u8]>,
     pub color_count: Option<i64>,
 }
 
@@ -390,6 +393,9 @@ pub fn draw_with_terminal_output(
 ) -> io::Result<()> {
     let TerminalOutput {
         clear_screen,
+        clear_to_end_of_line,
+        hide_cursor,
+        show_cursor,
         color_count,
     } = output;
     let (cols, rows) = frame.dimensions();
@@ -430,7 +436,11 @@ pub fn draw_with_terminal_output(
         old.dimensions() == frame.dimensions()
             && (!old.preserve_on_resize() || frame.preserve_on_resize())
     });
-    queue!(out, Hide)?;
+    if let Some(hide) = hide_cursor {
+        out.write_all(hide)?;
+    } else {
+        queue!(out, Hide)?;
+    }
     if previous.is_none() {
         queue!(out, SetAttribute(Attribute::NoReverse), ResetColor)?;
         if let Some(clear) = clear_screen {
@@ -457,15 +467,19 @@ pub fn draw_with_terminal_output(
         }
     };
     for row in 0..rows {
-        let end = if custom_clear && row != rows.saturating_sub(1) {
-            // A full redraw trusts the user-supplied clear capability to erase
-            // the space after each line, as Vim does.
+        let footer = row == rows.saturating_sub(1);
+        let skip_cleared_body = custom_clear && !footer;
+        let erase = clear_to_end_of_line.filter(|erase| {
+            !erase.is_empty() && (previous.is_some() || footer || clear_screen == Some(&[]))
+        });
+        let end = if skip_cleared_body || erase.is_some() {
             (0..cols)
                 .rev()
                 .find(|&col| {
-                    frame
-                        .cell(col, row)
-                        .is_some_and(|cell| cell.width != 0 && cell.text != " ")
+                    let cell = frame.cell(col, row).expect("frame dimensions");
+                    cell.width != 1
+                        || cell.text != " "
+                        || cell.native_codepoint.is_some()
                         || display_style(frame, col, row) != Style::Normal
                 })
                 .map_or(0, |last| last + 1)
@@ -515,6 +529,27 @@ pub fn draw_with_terminal_output(
             output_cursor = (!cell.terminal_cursor_is_uncertain())
                 .then_some((col.saturating_add(cell.width), row));
         }
+        if let Some(erase) = erase
+            && end < cols
+            && previous.is_none_or(|old| {
+                (end..cols).any(|col| {
+                    old.cell(col, row) != frame.cell(col, row)
+                        || display_style(old, col, row) != Style::Normal
+                })
+            })
+        {
+            if bold {
+                queue!(out, SetAttribute(Attribute::NormalIntensity))?;
+                bold = false;
+            }
+            if reversed {
+                queue!(out, SetAttribute(Attribute::NoReverse))?;
+                reversed = false;
+            }
+            queue!(out, ResetColor, MoveTo(end, row))?;
+            out.write_all(erase)?;
+            output_cursor = None;
+        }
     }
     if bold {
         queue!(out, SetAttribute(Attribute::NormalIntensity))?;
@@ -530,7 +565,11 @@ pub fn draw_with_terminal_output(
                     .terminal_bytes(),
             )?;
         }
-        queue!(out, Show)?;
+        if let Some(show) = show_cursor {
+            out.write_all(show)?;
+        } else {
+            queue!(out, Show)?;
+        }
     }
     out.flush()
 }

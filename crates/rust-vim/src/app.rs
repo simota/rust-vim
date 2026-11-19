@@ -873,12 +873,26 @@ pub fn run(
         )?
         .expect("blocking input");
         let mut handled = 0;
+        let mut transition_hide = None;
         loop {
             let continuation = event == Event::ContinueInput;
             editor.set_time(crate::unix_time());
             let redraw = editor.screen_redraw_generation();
             let geometry = editor.screen_geometry_generation();
+            let previous_hide = editor.output_terminal_override(*b"vi").map(<[u8]>::to_vec);
+            let show_was_empty = editor.output_terminal_override(*b"ve") == Some(&[]);
             let effects = startup.handle(&mut editor, event);
+            if editor.output_terminal_override(*b"vi") == Some(&[])
+                && editor.output_terminal_override(*b"ve") == Some(&[])
+            {
+                // Vim already hid the cursor for the command that emptied both
+                // capabilities, using the previous hide command.
+                if !show_was_empty && previous_hide.as_deref() != Some(&[]) {
+                    transition_hide = Some(previous_hide);
+                }
+            } else {
+                transition_hide = None;
+            }
             if editor.screen_redraw_generation() != redraw
                 && editor.screen_geometry_generation() == geometry
             {
@@ -933,12 +947,11 @@ pub fn run(
         prepared.retain_pending(&editor);
         renderer.prepare_interactive(&mut editor);
         renderer.render(&editor, &mut frame);
-        rv_tui::draw_with_terminal_output(
-            &mut out,
-            previous.as_ref(),
-            &frame,
-            terminal_output(&editor),
-        )?;
+        let mut output = terminal_output(&editor);
+        if let Some(hide) = &transition_hide {
+            output.hide_cursor = hide.as_deref();
+        }
+        rv_tui::draw_with_terminal_output(&mut out, previous.as_ref(), &frame, output)?;
         previous = Some(frame.clone());
     }
 }
@@ -946,6 +959,9 @@ pub fn run(
 pub(crate) fn terminal_output(editor: &Editor) -> rv_tui::TerminalOutput<'_> {
     rv_tui::TerminalOutput {
         clear_screen: editor.output_terminal_override(*b"cl"),
+        clear_to_end_of_line: editor.output_terminal_override(*b"ce"),
+        hide_cursor: editor.output_terminal_override(*b"vi"),
+        show_cursor: editor.output_terminal_override(*b"ve"),
         color_count: editor.configured_color_count(),
     }
 }

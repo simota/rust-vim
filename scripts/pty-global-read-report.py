@@ -30,7 +30,7 @@ def plain(raw):
     return re.sub(rb'\x1b\[[0-?]*[ -/]*[@-~]', b'', raw)
 
 
-def observe(case, signal_byte, native, following=(), ready=None, startup_ready=None, terminal_codes=(), following_ready=None, settle_command_escape=True, acknowledgement=b'\r', initial_size=(24, 80), cleanup=b'', cwd=None, startup_config=None, attribute_cells=()):
+def observe(case, signal_byte, native, following=(), ready=None, startup_ready=None, terminal_codes=(), following_ready=None, settle_command_escape=True, acknowledgement=b'\r', initial_size=(24, 80), cleanup=b'', cwd=None, startup_config=None, attribute_cells=(), cursor_visibility=False):
     label, original, prelude, command = case[:4]
     warning_expected = len(case) == 4 or case[4]
     answers = after = b''
@@ -98,7 +98,10 @@ def observe(case, signal_byte, native, following=(), ready=None, startup_ready=N
         def screen():
             if len(geometry) == 1 and initial_size == (24, 80):
                 cell_args = [f'--cell={row},{col}' for row, col in attribute_cells]
-                full = json.loads(subprocess.check_output([SCREEN, '--full', *cell_args],
+                screen_args = [SCREEN, '--full', *cell_args]
+                if cursor_visibility:
+                    screen_args.append('--cursor-visibility')
+                full = json.loads(subprocess.check_output(screen_args,
                                                           input=bytes(raw), timeout=10))
             else:
                 driver = str(ROOT / 'target/debug/examples/command-wrap-screen')
@@ -106,6 +109,8 @@ def observe(case, signal_byte, native, following=(), ready=None, startup_ready=N
             snapshot = {'cursor': full['cursor'], 'rows': [normalize_row(row) for row in full['grid']]}
             if attribute_cells:
                 snapshot['cells'] = full['cells']
+            if cursor_visibility:
+                snapshot['cursor_visible'] = full['cursor_visible']
             return snapshot
 
         try:
