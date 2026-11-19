@@ -94,6 +94,7 @@ python3 scripts/pty-readonly-read-filter.py
 python3 scripts/pty-global-read-report.py
 python3 scripts/pty-silent-read.py
 python3 scripts/pty-silent-shell-read.py
+python3 scripts/pty-silent-write.py
 python3 scripts/pty-nomore-output.py
 python3 scripts/pty-more-navigation.py
 python3 scripts/pty-global-repeated-read.py

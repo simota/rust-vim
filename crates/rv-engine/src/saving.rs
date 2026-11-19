@@ -76,6 +76,9 @@ pub(super) struct PendingSave {
     associate: bool,
     whole: bool,
     force: bool,
+    silence: crate::ExSilence,
+    prior_output: Option<crate::ex::FileContinuationOutput>,
+    command_line_scroll: usize,
 }
 impl PendingSave {
     pub(super) fn set_append_output_format(&mut self, format: &FileOptions) {
@@ -113,7 +116,10 @@ impl Editor {
     pub fn take_startup_write_error(&mut self) -> Option<StartupWriteError> {
         self.startup_write_error.take()
     }
-    fn write_refusal(&mut self, message: &'static str) -> String {
+    fn write_refusal(&mut self, message: &'static str, silence: crate::ExSilence) -> String {
+        if silence == crate::ExSilence::MessagesAndErrors {
+            return message.to_owned();
+        }
         if self.script_ex_active {
             self.startup_write_error = Some(StartupWriteError {
                 diagnostic: message.into(),
@@ -130,7 +136,9 @@ impl Editor {
         if let Some(pending) = self.pending_save.as_ref().filter(|p| p.request == request) {
             let buffer = pending.buffer;
             let force = pending.force && pending.associate;
-            let opening = (self.range_confirmation_io == Some(request) && !pending.range_opened)
+            let opening = (self.range_confirmation_io == Some(request)
+                && !pending.range_opened
+                && pending.silence == crate::ExSilence::Inherit)
                 .then(|| self.file_report_text(&pending.path));
             if !pending.append {
                 self.no_eol_lines.remove(&buffer);
@@ -179,6 +187,7 @@ impl Editor {
             .filter(|save| save.request == ex.request)
         {
             save.quit = false;
+            save.prior_output = None;
         }
         if ex.is_expansion() {
             vec![Effect::CancelFilename {
@@ -269,9 +278,9 @@ impl Editor {
                 force,
                 quit,
                 lines,
-            } => self.write_command(path, force, quit, Some(lines), false),
+            } => self.write_command(path, force, quit, Some(lines), false, silence),
             FileCommand::AppendRange { path, force, lines } => {
-                self.write_command(path, force, false, Some(lines), true)
+                self.write_command(path, force, false, Some(lines), true, silence)
             }
             FileCommand::Read { path, after } => self.read_command(path, after, silence),
             FileCommand::Edit { path, force } => self.edit_command(path, force),
@@ -286,7 +295,7 @@ impl Editor {
             }
             FileCommand::Recover => self.recover_command(),
             FileCommand::Write { path, force, quit } => {
-                self.write_command(path, force, quit, None, false)
+                self.write_command(path, force, quit, None, false, silence)
             }
         }
     }
@@ -341,7 +350,8 @@ impl Editor {
             return Err(self.unsaved_file_change_error());
         }
         let quit = matches!(after, AfterAutoWrite::Quit);
-        let effects = self.write_command(None, false, quit, None, false)?;
+        let effects =
+            self.write_command(None, false, quit, None, false, crate::ExSilence::Inherit)?;
         self.pending_save
             .as_mut()
             .expect("automatic save")
@@ -408,6 +418,7 @@ impl Editor {
         quit: bool,
         lines: Option<std::ops::Range<usize>>,
         append: bool,
+        silence: crate::ExSilence,
     ) -> Result<Vec<Effect>, String> {
         if self.pending_save.is_some() {
             return Err("保存が完了するまでお待ちください".into());
@@ -423,7 +434,8 @@ impl Editor {
                     .as_ref()
                     .is_none_or(|path| self.find_named_buffer(path) == Some(current_id))
             {
-                return Err(self.write_refusal("E45: 'readonly' option is set (add ! to override)"));
+                return Err(self
+                    .write_refusal("E45: 'readonly' option is set (add ! to override)", silence));
             }
             if append
                 && let Some(path) = path
@@ -432,7 +444,7 @@ impl Editor {
                 let alternate = self.name_buffer(path);
                 self.windows[self.active_window].alternate = Some(alternate);
             }
-            return Err(self.write_refusal("E749: empty buffer"));
+            return Err(self.write_refusal("E749: empty buffer", silence));
         }
         let count = self.buffer().line_count();
         let lines = lines.unwrap_or(0..count);
@@ -449,7 +461,7 @@ impl Editor {
                 .cloned()
         });
         let Some(path) = path else {
-            return Err(self.write_refusal("E32: No file name"));
+            return Err(self.write_refusal("E32: No file name", silence));
         };
         let same_name = self.find_named_buffer(&path) == Some(current_id);
         let path = match file {
@@ -465,10 +477,12 @@ impl Editor {
             .get(&self.windows[self.active_window].buffer);
         let associate = same_name || (!append && current_name.is_none());
         if same_name && !force && self.readonly() {
-            return Err(self.write_refusal("E45: 'readonly' option is set (add ! to override)"));
+            return Err(
+                self.write_refusal("E45: 'readonly' option is set (add ! to override)", silence)
+            );
         }
         if !whole && !append && !force && same_name {
-            return Err(self.write_refusal("E140: Use ! to write partial buffer"));
+            return Err(self.write_refusal("E140: Use ! to write partial buffer", silence));
         }
         let format = self.file_options();
         let mut options = WriteOptions {
@@ -542,8 +556,11 @@ impl Editor {
             associate,
             whole: whole && !append,
             force,
+            silence,
+            prior_output: None,
+            command_line_scroll: 0,
         });
-        self.message = Some("保存中".into());
+        self.message = (silence == crate::ExSilence::Inherit).then(|| "保存中".into());
         Ok(vec![Effect::SaveFile {
             request,
             path,
@@ -591,6 +608,9 @@ impl Editor {
             after_auto_write: None,
             whole: true,
             force: false,
+            silence: crate::ExSilence::Inherit,
+            prior_output: None,
+            command_line_scroll: 0,
         });
         self.message = Some("元ファイルを復元中".into());
         Ok(vec![Effect::RecoverFile {
@@ -600,6 +620,49 @@ impl Editor {
             version: 0,
         }])
     }
+    pub fn retain_silent_write_messages(
+        &mut self,
+        request: RequestId,
+        messages: Vec<crate::MessageLine>,
+    ) {
+        if messages.is_empty()
+            || self.pending_save.as_ref().is_none_or(|save| {
+                save.request != request || save.silence == crate::ExSilence::Inherit
+            })
+        {
+            return;
+        }
+        let background = crate::history_output::HistoryBackground::capture(self);
+        self.pending_save.as_mut().unwrap().prior_output =
+            Some(crate::ex::FileContinuationOutput {
+                lines: messages,
+                background,
+                retain_previous_message: true,
+                scroll: Some(0),
+            });
+    }
+
+    pub(super) fn mark_wrapped_silent_write(&mut self, scroll: usize) {
+        if let Some(save) = self.pending_save.as_mut()
+            && save.silence != crate::ExSilence::Inherit
+        {
+            save.command_line_scroll = scroll;
+        }
+    }
+
+    pub(super) fn inherit_save_output_background(
+        &mut self,
+        background: crate::history_output::HistoryBackground,
+    ) {
+        if let Some(output) = self
+            .pending_save
+            .as_mut()
+            .and_then(|save| save.prior_output.as_mut())
+        {
+            output.background = background;
+        }
+    }
+
     pub(super) fn finish_save(
         &mut self,
         request: RequestId,
@@ -612,7 +675,7 @@ impl Editor {
         {
             return Vec::new();
         }
-        let pending = self.pending_save.take().expect("matching save request");
+        let mut pending = self.pending_save.take().expect("matching save request");
         let current = self.windows[self.active_window].buffer == pending.buffer
             && self.buffers[pending.buffer].version() == pending.version;
         let mut succeeded = false;
@@ -622,7 +685,7 @@ impl Editor {
                 if pending.force && pending.associate {
                     self.set_buffer_readonly(pending.buffer, false);
                 }
-                let report = if pending.recovery {
+                let report = if pending.recovery || pending.silence != crate::ExSilence::Inherit {
                     None
                 } else {
                     let mut flags = String::new();
@@ -738,11 +801,16 @@ impl Editor {
                 }
                 if let Some(report) = &report {
                     self.report_file_message(report);
-                } else {
+                } else if pending.recovery {
                     self.message = Some("元ファイルを復元しました".into());
+                } else {
+                    self.clear_message();
                 }
                 if pending.quit && pending.after_auto_write.is_none() && current {
-                    if !pending.force && self.is_modified() {
+                    if pending.force || !self.is_modified() {
+                        return self.finish_ex_io(request, true, vec![Effect::Quit]);
+                    }
+                    if pending.silence != crate::ExSilence::MessagesAndErrors {
                         let name = self
                             .buffer_names
                             .get(&pending.buffer)
@@ -760,15 +828,27 @@ impl Editor {
                                 refusal.to_owned().into(),
                                 buffer.into(),
                             ]);
+                        } else if pending.silence == crate::ExSilence::Messages
+                            && !self.script_ex_active
+                        {
+                            let mut lines = pending
+                                .prior_output
+                                .take()
+                                .map_or_else(Vec::new, |output| output.lines);
+                            lines.extend([refusal.to_owned().into(), buffer.into()]);
+                            self.show_message_output_lines(lines);
                         } else {
                             self.message = Some(format!("{refusal}\n{buffer}"));
                         }
                         return self.finish_ex_io(request, false, Vec::new());
                     }
-                    return self.finish_ex_io(request, true, vec![Effect::Quit]);
                 }
             }
             Ok(_) => self.message = Some("保存結果のバージョンが一致しません".into()),
+            Err(_) if pending.silence == crate::ExSilence::MessagesAndErrors => {
+                self.clear_message();
+                succeeded = true;
+            }
             Err(error) => {
                 let append_message = pending
                     .append
@@ -814,7 +894,29 @@ impl Editor {
                         quit: pending.quit,
                     });
                 }
-                if !self.script_ex_active
+                if pending.silence == crate::ExSilence::Messages {
+                    let diagnostic = append_message.map_or_else(
+                        || crate::MessageLine::from(error.0),
+                        |(_, diagnostic)| self.file_message_line(&diagnostic),
+                    );
+                    if let Some(mut prior) = pending.prior_output.take() {
+                        prior.lines.push(diagnostic);
+                        self.show_message_output_lines(prior.lines);
+                        let metrics = prior.background.text_metrics(self);
+                        if let Some(output) = self.history_output.as_mut() {
+                            output.use_pre_read_background(prior.background, metrics);
+                            output.command_line_scroll = pending.command_line_scroll;
+                        }
+                    } else if pending.command_line_scroll > 0 {
+                        self.show_message_output_lines(vec![diagnostic]);
+                        if let Some(output) = self.history_output.as_mut() {
+                            output.command_line_scroll = pending.command_line_scroll;
+                        }
+                    } else {
+                        self.report_text_cursor_message_lines(vec![diagnostic]);
+                        self.show_silent_normal_error();
+                    }
+                } else if !self.script_ex_active
                     && self.range_confirmation_io != Some(request)
                     && let Some((opening, diagnostic)) = append_message
                 {
@@ -829,6 +931,11 @@ impl Editor {
         }
         if let Some(after) = pending.after_auto_write {
             return self.finish_autowrite(request, after, succeeded, current);
+        }
+        if succeeded && let Some(mut prior) = pending.prior_output {
+            prior.scroll = Some(pending.command_line_scroll);
+            self.report_text_cursor_message_lines(prior.lines.clone());
+            return self.finish_ex_io_with_output(request, true, Vec::new(), Some(prior));
         }
         self.finish_ex_io(request, succeeded, Vec::new())
     }

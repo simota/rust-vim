@@ -6,6 +6,65 @@ const REPORT: &str = "\"other\" [New] 3L, 17B written";
 const PREFIX: &str =
     "Backwards range given, OK to swap (y/n)?y\n\r\"other\" \n\"other\" [New] 3L, 17B written";
 
+#[test]
+fn silent_write_resumes_after_save_without_a_file_report() {
+    for modifier in ["silent", "silent!"] {
+        let mut editor =
+            Editor::with_text("first".into()).with_ex_handler(Rc::new(rv_ex::Executor));
+        let effects = editor.execute_ex(&format!("{modifier} write other | quit!"));
+        let [
+            Effect::SaveFile {
+                request, snapshot, ..
+            },
+        ] = effects.as_slice()
+        else {
+            panic!("{effects:?}");
+        };
+        let effects = editor.handle(Event::FileSaved {
+            request: *request,
+            result: Ok(SavedMeta {
+                report: None,
+                new_file: true,
+                meta: FileMeta {
+                    modified: None,
+                    len: 6,
+                },
+                version: snapshot.version(),
+            }),
+        });
+        assert_eq!(effects, [Effect::Quit]);
+        assert_eq!(editor.message(), None);
+        assert!(!editor.is_modified());
+    }
+}
+
+#[test]
+fn silent_write_failure_resumes_only_when_errors_are_suppressed() {
+    for (modifier, expected, message) in [
+        (
+            "silent",
+            vec![],
+            Some("E13: File exists (add ! to override)"),
+        ),
+        ("silent!", vec![Effect::Quit], None),
+    ] {
+        let mut editor =
+            Editor::with_text("first".into()).with_ex_handler(Rc::new(rv_ex::Executor));
+        let effects = editor.execute_ex(&format!("{modifier} write other | quit!"));
+        let [Effect::SaveFile { request, .. }] = effects.as_slice() else {
+            panic!("{effects:?}");
+        };
+        let effects = editor.handle(Event::FileSaved {
+            request: *request,
+            result: Err(rv_core::IoError(
+                "E13: File exists (add ! to override)".into(),
+            )),
+        });
+        assert_eq!(effects, expected);
+        assert_eq!(editor.message(), message);
+    }
+}
+
 fn complete_write(tail: &str) -> (Editor, Vec<Effect>) {
     complete_write_to("other", tail)
 }

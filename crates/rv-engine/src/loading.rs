@@ -51,7 +51,7 @@ pub(super) struct PendingLoad {
     read_edit: bool,
     read_warning: bool,
     read_silence: ExSilence,
-    read_prior_output: Option<crate::ex::ReadContinuationOutput>,
+    read_prior_output: Option<crate::ex::FileContinuationOutput>,
     interactive_read: bool,
     read_command_background: Option<String>,
     read_output_background: Option<crate::history_output::HistoryBackground>,
@@ -840,10 +840,11 @@ impl Editor {
         }
         let background = crate::history_output::HistoryBackground::capture(self);
         self.pending_load.as_mut().unwrap().read_prior_output =
-            Some(crate::ex::ReadContinuationOutput {
+            Some(crate::ex::FileContinuationOutput {
                 lines: messages.to_vec(),
                 background,
                 retain_previous_message: true,
+                scroll: None,
             });
         true
     }
@@ -957,9 +958,6 @@ impl Editor {
                 }
             }
             Ok(loaded) => {
-                if pending.read_silence != ExSilence::Inherit && !has_tail {
-                    self.clear_completed_command_line_echo();
-                }
                 if pending.read_edit {
                     self.set_file_options_for(pending.buffer, loaded.options.clone());
                     self.sync_file_option_values(pending.buffer);
@@ -970,6 +968,13 @@ impl Editor {
                 } else {
                     loaded.text.split('\n').count()
                 };
+                if pending.read_silence != ExSilence::Inherit
+                    && !has_tail
+                    && count > 0
+                    && after < self.buffers[pending.buffer].line_count()
+                {
+                    self.clear_completed_command_line_echo();
+                }
                 let startup = pending.read_undo.is_some() || pending.startup_read_done.is_some();
                 let wrapped_readonly_background = (pending.read_warning
                     && self.wrapped_file_read_scroll > 0
@@ -1033,12 +1038,13 @@ impl Editor {
                             ex.request == pending.request && !ex.command.is_empty()
                         })
                     {
-                        continuation_report = Some(crate::ex::ReadContinuationOutput {
+                        continuation_report = Some(crate::ex::FileContinuationOutput {
                             lines: vec![self.file_message_line(&report)],
                             background: pending.read_output_background.take().unwrap_or_else(
                                 || crate::history_output::HistoryBackground::capture(self),
                             ),
                             retain_previous_message: false,
+                            scroll: None,
                         });
                     }
                     let page = self
@@ -1257,7 +1263,7 @@ impl Editor {
             {
                 report.lines = vec![crate::MessageLine::new(bytes.to_vec(), display.to_owned())];
             }
-            self.finish_ex_io_with_read_report(
+            self.finish_ex_io_with_output(
                 pending.request,
                 succeeded,
                 Vec::new(),

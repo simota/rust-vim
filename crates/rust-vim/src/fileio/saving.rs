@@ -45,7 +45,7 @@ fn write_diagnostic(message: String) -> io::Error {
 fn opening_error(path: &Path, error: io::Error) -> io::Error {
     if matches!(
         error.kind(),
-        io::ErrorKind::NotFound | io::ErrorKind::PermissionDenied
+        io::ErrorKind::NotFound | io::ErrorKind::NotADirectory | io::ErrorKind::PermissionDenied
     ) {
         write_diagnostic(format!(
             "\"{}\" E212: Can't open file for writing",

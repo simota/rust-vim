@@ -306,7 +306,10 @@ impl Executor {
             let line_transfer = matches!(name, "move" | "copy" | "t");
             let is_mapping = mapping::handles(name);
             let put = name == "put";
+            let write = matches!(name, "write" | "wq");
             let suppress_read_errors = name == "read" && silence == ExSilence::MessagesAndErrors;
+            let suppress_file_errors =
+                (name == "read" || write) && silence == ExSilence::MessagesAndErrors;
             if command.silence != ExSilence::Inherit
                 && !matches!(
                     name,
@@ -317,6 +320,7 @@ impl Executor {
                 && !line_transfer
                 && !is_mapping
                 && !put
+                && !write
             {
                 return Err("このExコマンドのsilent修飾は未対応です".into());
             }
@@ -440,7 +444,7 @@ impl Executor {
                     && command.terminator != Some('|'))
             {
                 let evaluated = match crate::address::evaluate(editor, &command.range, source) {
-                    Err(_) if suppress_read_errors => return Ok(Vec::new()),
+                    Err(_) if suppress_file_errors => return Ok(Vec::new()),
                     result => result
                         .map_err(|error| report_command_error(editor, &mut messages, error))?,
                 };
@@ -453,7 +457,9 @@ impl Executor {
                             "E16: Invalid range".into(),
                         ));
                     }
-                    if !editor.ex_range_is_silent() {
+                    if !(editor.ex_range_is_silent()
+                        || (name == "read" || write) && silence != ExSilence::Inherit)
+                    {
                         if !editor.ex_range_confirmation_is_interactive() {
                             if name == "undo" {
                                 return Err(report_source_command_error(
@@ -507,7 +513,7 @@ impl Executor {
                     &command.range
                 };
                 match crate::address::resolve_file(editor, range, source) {
-                    Err(_) if suppress_read_errors => return Ok(Vec::new()),
+                    Err(_) if suppress_file_errors => return Ok(Vec::new()),
                     result => Some(
                         result
                             .map_err(|error| report_command_error(editor, &mut messages, error))?,
@@ -543,7 +549,7 @@ impl Executor {
                         options
                     }
                     Err(file_options::ParseError::InvalidArgument) => {
-                        if suppress_read_errors {
+                        if suppress_file_errors {
                             return Ok(Vec::new());
                         }
                         let error = "E474: Invalid argument".to_owned();
@@ -653,6 +659,9 @@ impl Executor {
             if matches!(name, "read" | "write")
                 && (command.arguments.starts_with('!') || (name == "read" && command.force))
             {
+                if name == "write" && command.silence != ExSilence::Inherit {
+                    return Err("このExコマンドのsilent修飾は未対応です".into());
+                }
                 let script =
                     if command.arguments.starts_with('!') && !(name == "read" && command.force) {
                         &command.arguments[1..]
@@ -1171,7 +1180,7 @@ impl Executor {
                             }
                             Filename::Ready(..) => unreachable!(),
                         }?;
-                        if name == "read" && silence != ExSilence::Inherit {
+                        if (name == "read" || write) && silence != ExSilence::Inherit {
                             editor.retain_filename_messages(messages);
                         }
                         return Ok(effects);
@@ -1235,7 +1244,7 @@ impl Executor {
                 file_options,
                 silence,
             ) {
-                Err(_) if suppress_read_errors => {
+                Err(_) if suppress_file_errors => {
                     editor.report_text_cursor_message_lines(messages.clone());
                     input = remaining;
                     resolved.clear();
@@ -1268,6 +1277,9 @@ impl Executor {
                     )?;
                 } else {
                     editor.defer_ex_after_save(request, crate::text_part(source, remaining))?;
+                    if write && silence != ExSilence::Inherit {
+                        editor.retain_silent_write_messages(request, messages.clone());
+                    }
                 }
             }
             if let Some(request) = effects.iter().find_map(|effect| match effect {

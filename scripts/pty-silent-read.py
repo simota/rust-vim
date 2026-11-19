@@ -56,6 +56,11 @@ cases = [
     ('directory-bang', b'', b':silent! read /tmp|set number', body),
     ('two-silent-reads', b'', b':1p|silent 1read <other>|silent $read <other>|2p',
      inserted + observer.OTHER),
+    ('read-at-zero', b'', b':silent 0read <other>', observer.OTHER + body),
+    ('read-at-end', b'', b':silent $read <other>', body + observer.OTHER),
+    ('read-reversed', b'', b':silent 3,1read <other>', body + observer.OTHER),
+    ('read-reversed-bang', b'', b':silent! 3,1read <other>', body + observer.OTHER),
+    ('read-empty', b'', b':silent read <other>', body),
 ]
 
 prompts = {
@@ -78,6 +83,12 @@ def ready_for(name, expected):
         return lambda screen: screen['rows'][2] == 'second insertion'
     if expected == repeated:
         return lambda screen: screen['rows'][1] == 'first'
+    if name == 'read-at-zero':
+        return lambda screen: screen['rows'][0] == 'inserted'
+    if name in {'read-at-end', 'read-reversed', 'read-reversed-bang'}:
+        return lambda screen: screen['rows'][3] == 'inserted'
+    if name == 'read-empty':
+        return lambda screen: screen['cursor'][1] == 1
     return None
 
 
@@ -85,7 +96,9 @@ output = observer.ROOT / 'target/silent-read-pty.json'
 output.parent.mkdir(parents=True, exist_ok=True)
 fields = ('during', 'post', 'acknowledged', 'following', 'saved', 'source', 'exit', 'restored')
 results = []
+read_source = observer.OTHER
 for name, prelude, command, expected in cases:
+    observer.OTHER = b'' if name == 'read-empty' else read_source
     case = (name, body, prelude, command + b'\r', False)
     native, rust = [
         observer.observe(case, b'', side, following=[b'j', b'\x0c'], disable_viminfo=True,

@@ -103,10 +103,11 @@ pub(super) struct PendingEx {
     pub(super) previous_command: Option<rv_core::ByteText>,
 }
 
-pub(super) struct ReadContinuationOutput {
+pub(super) struct FileContinuationOutput {
     pub(super) lines: Vec<crate::MessageLine>,
     pub(super) background: crate::history_output::HistoryBackground,
     pub(super) retain_previous_message: bool,
+    pub(super) scroll: Option<usize>,
 }
 
 impl PendingEx {
@@ -1074,15 +1075,15 @@ impl Editor {
         succeeded: bool,
         effects: Vec<Effect>,
     ) -> Vec<Effect> {
-        self.finish_ex_io_with_read_report(request, succeeded, effects, None)
+        self.finish_ex_io_with_output(request, succeeded, effects, None)
     }
 
-    pub(super) fn finish_ex_io_with_read_report(
+    pub(super) fn finish_ex_io_with_output(
         &mut self,
         request: RequestId,
         succeeded: bool,
         mut effects: Vec<Effect>,
-        read_report: Option<ReadContinuationOutput>,
+        output: Option<FileContinuationOutput>,
     ) -> Vec<Effect> {
         if self
             .pending_ex
@@ -1144,7 +1145,7 @@ impl Editor {
                     .len();
             let command = pending.command.slice(start..pending.command.len());
             let retain = !range_completion && self.file_message_echo().is_some();
-            effects.extend(if let Some(report) = read_report {
+            effects.extend(if let Some(report) = output {
                 let background = report.background;
                 let metrics = background.text_metrics(self);
                 let effects = self.execute_ex_text_inner(
@@ -1154,9 +1155,12 @@ impl Editor {
                 );
                 if let Some(output) = self.history_output.as_mut() {
                     output.use_pre_read_background(background, metrics);
-                    output.command_line_scroll = self.wrapped_file_read_scroll;
+                    output.command_line_scroll =
+                        report.scroll.unwrap_or(self.wrapped_file_read_scroll);
                 } else if self.global.is_some() {
                     self.use_global_print_background(background);
+                } else if self.pending_save.is_some() {
+                    self.inherit_save_output_background(background);
                 } else {
                     self.inherit_read_output_background(background);
                 }
