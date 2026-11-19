@@ -788,6 +788,25 @@ impl Editor {
         }])
     }
 
+    pub fn expand_ex_filename_environment(
+        &mut self,
+        path: std::path::PathBuf,
+        command: rv_core::ByteText,
+        resolved: Vec<std::path::PathBuf>,
+    ) -> Result<Vec<Effect>, String> {
+        let mut effects = self.resolve_ex_filename_with_history(path, command, resolved)?;
+        let Effect::ResolveFilename { request, path } = effects.pop().expect("filename request")
+        else {
+            unreachable!("filename request")
+        };
+        self.pending_ex.as_mut().unwrap().filename_source = None;
+        Ok(vec![Effect::ExpandFilenameEnvironment {
+            request,
+            path,
+            identifiers: Box::new(self.identifier_characters()),
+        }])
+    }
+
     pub fn expand_ex_filename(
         &mut self,
         pattern: std::path::PathBuf,

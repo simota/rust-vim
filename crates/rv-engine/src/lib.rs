@@ -440,6 +440,11 @@ pub enum Effect {
         path: std::path::PathBuf,
         modifiers: String,
     },
+    ExpandFilenameEnvironment {
+        request: RequestId,
+        path: std::path::PathBuf,
+        identifiers: Box<IdentifierCharacters>,
+    },
     MatchFilename {
         request: RequestId,
         path: std::path::PathBuf,

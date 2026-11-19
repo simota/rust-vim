@@ -405,3 +405,23 @@ fn startup_arguments_are_inserted_as_one_file_operand_and_quoted_for_shell() {
     };
     assert_eq!(command.as_bytes(), b"echo dir/a\\ b.txt raw\xff[1]!.txt");
 }
+
+#[test]
+fn startup_argument_environment_is_resolved_before_single_file_unquoting() {
+    let mut editor = editor();
+    editor.set_startup_arguments(vec!["$ROOT/file name.txt".into()]);
+    let effects = editor.execute_ex("read ##<.bak");
+    let [Effect::ExpandFilenameEnvironment { request, path, .. }] = effects.as_slice() else {
+        panic!("{effects:?}");
+    };
+    assert_eq!(path.as_os_str().as_bytes(), b"$ROOT/file\\ name");
+    let expanded = OsString::from_vec(b"raw\xff/file\\ name".to_vec());
+    let effects = editor.handle(Event::FilenameResolved {
+        request: *request,
+        result: Ok(ResolvedFilename::from(std::path::PathBuf::from(expanded))),
+    });
+    let [Effect::LoadFile { path, .. }] = effects.as_slice() else {
+        panic!("{effects:?}");
+    };
+    assert_eq!(path.as_os_str().as_bytes(), b"raw\xff/file name.bak");
+}

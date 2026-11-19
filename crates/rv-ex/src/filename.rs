@@ -85,7 +85,7 @@ pub(crate) fn report_expansion_error(editor: &mut rv_engine::Editor, error: &str
     }
 }
 
-pub(crate) fn argument_list(editor: &rv_engine::Editor, escape: bool) -> Result<Vec<u8>, String> {
+pub(crate) fn argument_list(editor: &rv_engine::Editor) -> Result<Vec<u8>, String> {
     use std::os::unix::ffi::OsStrExt;
     let mut result = Vec::new();
     for argument in editor.startup_arguments() {
@@ -93,7 +93,7 @@ pub(crate) fn argument_list(editor: &rv_engine::Editor, escape: bool) -> Result<
             result.push(b' ');
         }
         for &byte in argument.as_os_str().as_bytes() {
-            if escape && matches!(byte, b' ' | b'\\' | b'`') {
+            if matches!(byte, b' ' | b'\\' | b'`') {
                 result.push(b'\\');
             }
             result.push(byte);
@@ -103,6 +103,33 @@ pub(crate) fn argument_list(editor: &rv_engine::Editor, escape: bool) -> Result<
         return Err(EMPTY_FILENAME.into());
     }
     Ok(result)
+}
+
+pub(crate) fn argument_list_environment<'a>(
+    value: Vec<u8>,
+    resolved: &mut impl Iterator<Item = &'a std::path::PathBuf>,
+) -> Result<Vec<u8>, std::path::PathBuf> {
+    use std::os::unix::ffi::{OsStrExt, OsStringExt};
+    if !value.iter().any(|byte| matches!(byte, b'$' | b'~')) {
+        return Ok(value);
+    }
+    match resolved.next() {
+        Some(path) => Ok(path.as_os_str().as_bytes().to_vec()),
+        None => Err(std::ffi::OsString::from_vec(value).into()),
+    }
+}
+
+pub(crate) fn unquote_argument_list(value: Vec<u8>) -> Vec<u8> {
+    let mut result = Vec::with_capacity(value.len());
+    let mut bytes = value.into_iter();
+    while let Some(byte) = bytes.next() {
+        result.push(if byte == b'\\' {
+            bytes.next().unwrap_or(byte)
+        } else {
+            byte
+        });
+    }
+    result
 }
 
 pub(crate) fn oldfile_reference(text: &str) -> Option<(i32, usize)> {

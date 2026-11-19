@@ -21,7 +21,7 @@ report.OTHER = b'unused\n'
 output = Path(os.environ.get('RV_SOURCE_FILENAME_PTY', 'target/source-filename-pty.json'))
 output.parent.mkdir(parents=True, exist_ok=True)
 
-def startup(native, command_line, variable_source, script, inputs, link, arguments=(), steps=(), history=None, use_default_history=False):
+def startup(native, command_line, variable_source, script, inputs, link, arguments=(), steps=(), history=None, use_default_history=False, variables=None):
     with tempfile.TemporaryDirectory(prefix='rv-source-file-') as directory:
         root = Path(directory)
         path = root / os.fsdecode(variable_source)
@@ -50,8 +50,9 @@ def startup(native, command_line, variable_source, script, inputs, link, argumen
         def own_terminal():
             os.setsid()
             fcntl.ioctl(0, termios.TIOCSCTTY, 0)
+        child_env = {**os.environ, 'TERM': 'xterm-256color', 'HOME': str(root), **(variables or {})}
         process = subprocess.Popen(args, cwd=root, stdin=slave, stdout=slave, stderr=slave,
-                                   env={**os.environ, 'TERM': 'xterm-256color', 'HOME': str(root)}, preexec_fn=own_terminal)
+                                   env=child_env, preexec_fn=own_terminal)
         data = bytearray()
         confirmations = 0
         try:
@@ -192,4 +193,33 @@ for label, history, script, steps, expected in [
     output.write_text(json.dumps(rows))
     print(label, row['differences'], flush=True)
 
-assert len(rows)==30 and not any(row['differences'] for row in rows)
+variables = {'RV_ARGUMENT_NAME': 'expanded', 'RV_ARGUMENT_UNSET': '',
+             'RV_ARGUMENT_BYTES': os.fsdecode(b'raw\xff! name')}
+for label, arguments, script, steps, inputs, expected in [
+    ('argument-environment-read', (b'$RV_ARGUMENT_NAME.txt',),
+     b'0r ##\nw! captured\nq!\n', (),
+     {'$RV_ARGUMENT_NAME.txt': b'BODY\n', 'expanded.txt': b'ENV\n'}, b'ENV\nBODY\n'),
+    ('argument-environment-repeated', (b'$RV_ARGUMENT_NAME.txt',),
+     b"!./capture-args '##' '##<.payload'\nq!\n", (), {}, b'expanded.txt\0expanded.payload\0'),
+    ('argument-environment-raw', (b'${RV_ARGUMENT_BYTES}.txt',),
+     b"!./capture-args '##'\nq!\n", (), {}, b'raw\xff! name.txt\0'),
+    ('argument-environment-unset', (b'$RV_ARGUMENT_UNSET.txt',),
+     b"!./capture-args '##'\nq!\n", (), {}, b'$RV_ARGUMENT_UNSET.txt\0'),
+    ('argument-environment-home', (b'first.txt', b'~/payload.txt'),
+     b"!./capture-args '##'\nq!\n", (), {}, b'first.txt <cwd>/payload.txt\0'),
+    ('argument-environment-completion', (b'$RV_ARGUMENT_NAME.txt',), b'',
+     ((b'BODY', b':e ##\t'), (b'expanded.txt', b'\r:w! captured\r:q!\r')),
+     {'$RV_ARGUMENT_NAME.txt': b'BODY\n', 'expanded.txt': b'ENV\n'}, b'ENV\n'),
+]:
+    inputs = {'capture-args': capture_script, **inputs}
+    row = {'name': label}
+    for side, native in [('native', True), ('rust', False)]:
+        row[side] = startup(native, default, default, script, inputs, None, arguments, steps,
+                            variables=variables)
+        assert row[side]['exit'] == 0 and row[side]['restored'], (label, side, row[side])
+    row['differences'] = [side for side in ('native', 'rust') if row[side]['captured'] != list(expected)]
+    rows.append(row)
+    output.write_text(json.dumps(rows))
+    print(label, row['differences'], flush=True)
+
+assert len(rows)==36 and not any(row['differences'] for row in rows)

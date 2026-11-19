@@ -206,6 +206,18 @@ impl Driver {
                         },
                     }
                 }
+                Effect::ExpandFilenameEnvironment {
+                    request,
+                    path,
+                    identifiers,
+                } => Event::FilenameResolved {
+                    request,
+                    result: rust_vim::fileio::resolve_filename_environment(
+                        &path,
+                        &identifiers,
+                        Default::default(),
+                    ),
+                },
                 Effect::ModifyFilename {
                     request,
                     path,

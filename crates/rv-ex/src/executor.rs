@@ -592,6 +592,9 @@ impl Executor {
                     crate::shell::Expansion::Modify(path, modifiers) => {
                         editor.modify_ex_filename(path, modifiers, pending_input, resolved)
                     }
+                    crate::shell::Expansion::Environment(path) => {
+                        editor.expand_ex_filename_environment(path, pending_input, resolved)
+                    }
                 };
             }
             if name == "!" {
@@ -616,6 +619,9 @@ impl Executor {
                     }
                     crate::shell::Expansion::Modify(path, modifiers) => {
                         editor.modify_ex_filename(path, modifiers, pending_input, resolved)
+                    }
+                    crate::shell::Expansion::Environment(path) => {
+                        editor.expand_ex_filename_environment(path, pending_input, resolved)
                     }
                 };
             }
@@ -899,6 +905,13 @@ impl Executor {
                     Filename::Modify(path, modifiers) => {
                         return editor.modify_ex_filename(path, modifiers, pending_input, resolved);
                     }
+                    Filename::Environment(path) => {
+                        return editor.expand_ex_filename_environment(
+                            path,
+                            pending_input,
+                            resolved,
+                        );
+                    }
                 }
             } else {
                 None
@@ -1098,6 +1111,7 @@ enum Filename {
     Match(PathBuf),
     Resolve(PathBuf),
     Modify(PathBuf, String),
+    Environment(PathBuf),
     Expand(PathBuf),
 }
 
@@ -1160,7 +1174,7 @@ fn filename(
                 }
                 let (value, unnamed) = if argument_list {
                     chars.next();
-                    (crate::filename::argument_list(editor, false)?, false)
+                    (crate::filename::argument_list(editor)?, false)
                 } else if let Some((index, count)) = oldfile {
                     for _ in 1..count {
                         chars.next();
@@ -1239,6 +1253,14 @@ fn filename(
                 for _ in suffix[..used].chars() {
                     chars.next();
                 }
+                let value = if argument_list {
+                    match crate::filename::argument_list_environment(value, &mut resolved) {
+                        Ok(expanded) => crate::filename::unquote_argument_list(expanded),
+                        Err(path) => return Ok(Filename::Environment(path)),
+                    }
+                } else {
+                    value
+                };
                 let value = ByteText::from_bytes(&value);
                 for (at, c) in value.as_str().char_indices() {
                     if "*?[$`{}'\\".contains(c) {

@@ -177,6 +177,21 @@ pub fn startup_filename(path: &Path, cwd: &Path) -> PathBuf {
 }
 
 /// 環境展開の前処理。未定義/空の値とescapeは後段の展開のため保持する。
+pub fn resolve_filename_environment(
+    path: &Path,
+    identifiers: &rv_engine::IdentifierCharacters,
+    control: super::ExpansionControl<'_>,
+) -> Result<rv_engine::ResolvedFilename, rv_core::IoError> {
+    let value = super::expand_option_environment_with_identifiers(
+        path.as_os_str(),
+        identifiers,
+        |name| std::env::var_os(name),
+        super::option_user_home,
+        control,
+    )?;
+    Ok(PathBuf::from(value).into())
+}
+
 pub fn expand_environment(
     path: &Path,
     lookup: impl FnMut(&OsStr) -> Option<std::ffi::OsString>,

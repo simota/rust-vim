@@ -8,6 +8,7 @@ use std::{
 pub(crate) enum Expansion {
     Ready(OsString, Option<String>),
     Modify(PathBuf, String),
+    Environment(PathBuf),
 }
 
 pub(crate) fn expand(
@@ -49,7 +50,7 @@ pub(crate) fn expand(
         let mut unnamed = false;
         let mut value = if argument_list {
             used = 2;
-            crate::filename::argument_list(editor, true)?
+            crate::filename::argument_list(editor)?
         } else if let Some((index, count)) = crate::filename::oldfile_reference(&command[at..]) {
             used = count;
             crate::filename::oldfile_name(editor, index)?.to_vec()
@@ -97,11 +98,15 @@ pub(crate) fn expand(
             if value.is_empty() {
                 return Err(crate::filename::EMPTY_FILENAME.into());
             }
-            append(&mut output, &value);
-            at += used + 1;
-            continue;
+            used += 1;
         }
-        if argument_list {
+        if argument_list || suffix.starts_with('<') {
+            if argument_list {
+                match crate::filename::argument_list_environment(value, &mut resolved) {
+                    Ok(expanded) => value = expanded,
+                    Err(path) => return Ok(Expansion::Environment(path)),
+                }
+            }
             append(&mut output, &value);
             at += used;
             continue;

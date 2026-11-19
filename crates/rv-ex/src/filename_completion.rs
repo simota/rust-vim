@@ -59,7 +59,7 @@ pub(crate) fn expression(
 ) -> Option<FilenameCompletionExpression> {
     let text = pattern.as_str();
     if let Some(suffix) = text.strip_prefix("##") {
-        let mut value = crate::filename::argument_list(editor, true).ok()?;
+        let mut value = crate::filename::argument_list(editor).ok()?;
         let mut used = 2;
         if suffix.starts_with('<') {
             value = crate::filename::without_extension(value);

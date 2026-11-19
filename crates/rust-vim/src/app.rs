@@ -194,6 +194,7 @@ fn submit(
         | Effect::CompleteFilename { .. }
         | Effect::ExpandFilename { .. }
         | Effect::ModifyFilename { .. }
+        | Effect::ExpandFilenameEnvironment { .. }
         | Effect::ResolveFilename { .. }
         | Effect::MatchFilename { .. }) => {
             assert!(submit_filename(effect, sender, expansions).is_none());
@@ -242,6 +243,7 @@ pub(crate) fn filename_effect_request(effect: &Effect) -> Option<Option<rv_engin
         | Effect::CompleteFilename { request, .. }
         | Effect::ExpandFilename { request, .. }
         | Effect::ModifyFilename { request, .. }
+        | Effect::ExpandFilenameEnvironment { request, .. }
         | Effect::ResolveFilename { request, .. }
         | Effect::MatchFilename { request, .. } => Some(Some(*request)),
         _ => None,
@@ -367,6 +369,23 @@ pub(crate) fn submit_filename(
                         result: Err(error),
                     },
                 })
+            });
+        }
+        Effect::ExpandFilenameEnvironment {
+            request,
+            path,
+            identifiers,
+        } => {
+            let lease = expansions.begin(request);
+            spawn_worker(sender, move || {
+                let result = lease.and_then(|lease| {
+                    crate::fileio::resolve_filename_environment(
+                        &path,
+                        &identifiers,
+                        lease.control(std::time::Duration::from_secs(10)),
+                    )
+                });
+                Ok(Event::FilenameResolved { request, result })
             });
         }
         Effect::ModifyFilename {
