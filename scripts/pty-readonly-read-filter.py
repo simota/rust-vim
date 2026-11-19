@@ -31,6 +31,16 @@ CASES = [(kind, TEXT, b':set ro\r', (':' + command + '\r').encode(), True) for k
 ]]
 
 
+COMPLETED_PREFIXES = {
+    'read': ['abcdef', 'added', 'line'],
+    'read-zero': ['added', 'line', 'abcdef'],
+    'read-bar': ['abcdef', 'dded', 'line'],
+    'read-shell': ['abcdef', 'added', 'next'],
+    'filter-line': ['added', 'next', 'last'],
+    'read-shell-zero': ['added', 'abcdef', 'next'],
+}
+
+
 def plain(raw):
     return re.sub(rb'\x1b\[[0-?]*[ -/]*[@-~]', b'', raw)
 
@@ -120,6 +130,12 @@ def observe(case, signal_byte, native):
             if len(case) > 5 and case[5]:
                 os.write(master, case[5])
                 pump(1.1 if b'\x1b' in case[5] else .2)
+            # W10の終了と、保留していたファイル処理の描画完了は別の時点。
+            if signal_byte != b'\x03':
+                if prefix := COMPLETED_PREFIXES.get(label):
+                    wait(lambda: screen()['rows'][:len(prefix)] == prefix)
+                elif label in ('read-global', 'filter-all'):
+                    wait(lambda: 'Press ENTER' in screen()['rows'][-1])
             post = screen()
             # hit-enterだけに応答し、通常状態へ余計な移動キーを入れない。
             if 'Press ENTER' in post['rows'][-1]:
