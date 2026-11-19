@@ -181,6 +181,24 @@ pub static OPTION_DEFS: LazyLock<Vec<OptionDef>> = LazyLock::new(|| {
             default: OptionValue::Bool(false),
         },
         OptionDef {
+            name: "textwidth",
+            short: Some("tw"),
+            scope: OptionScope::Buffer,
+            expands_environment: false,
+            minimum: None,
+            below_minimum: BelowMinimum::Clamp,
+            default: OptionValue::Int(0),
+        },
+        OptionDef {
+            name: "wrapmargin",
+            short: Some("wm"),
+            scope: OptionScope::Buffer,
+            expands_environment: false,
+            minimum: None,
+            below_minimum: BelowMinimum::Clamp,
+            default: OptionValue::Int(0),
+        },
+        OptionDef {
             name: "number",
             short: Some("nu"),
             scope: OptionScope::Window,
@@ -434,35 +452,46 @@ impl Default for Options {
         }
     }
 }
-// This backing value is deliberately outside OPTION_DEFS so a newly
-// allocated buffer inherits the public option but starts with no saved value.
-pub(super) fn update_expandtab_for_binary(
-    values: &mut OptionValues,
-    was_binary: bool,
-    binary: bool,
-) {
-    const SAVED: &str = "expandtab_before_binary";
-    if binary {
-        if !was_binary {
-            values.insert(SAVED, values["expandtab"].clone());
+// Saved values are internal. New buffers inherit saved widths but start
+// without a saved expandtab value.
+const SAVED_WIDTHS: [&str; 2] = ["textwidth_before_binary", "wrapmargin_before_binary"];
+
+pub(super) fn update_options_for_binary(values: &mut OptionValues, was_binary: bool, binary: bool) {
+    for (name, saved, default) in [
+        (
+            "expandtab",
+            "expandtab_before_binary",
+            OptionValue::Bool(false),
+        ),
+        ("textwidth", SAVED_WIDTHS[0], OptionValue::Int(0)),
+        ("wrapmargin", SAVED_WIDTHS[1], OptionValue::Int(0)),
+    ] {
+        if binary {
+            if !was_binary {
+                values.insert(saved, values[name].clone());
+            }
+            values.insert(name, default);
+        } else if was_binary {
+            values.insert(name, values.get(saved).cloned().unwrap_or(default));
         }
-        values.insert("expandtab", OptionValue::Bool(false));
-    } else if was_binary {
-        let restored = values
-            .get(SAVED)
-            .cloned()
-            .unwrap_or(OptionValue::Bool(false));
-        values.insert("expandtab", restored);
     }
 }
 
 impl Options {
     pub(super) fn scope_values(&self, scope: OptionScope) -> OptionValues {
-        OPTION_DEFS
+        let mut values: OptionValues = OPTION_DEFS
             .iter()
             .filter(|def| def.scope == scope)
             .map(|def| (def.name, self.values[def.name].clone()))
-            .collect()
+            .collect();
+        if scope == OptionScope::Buffer {
+            values.extend(
+                SAVED_WIDTHS
+                    .into_iter()
+                    .filter_map(|name| self.values.get(name).cloned().map(|value| (name, value))),
+            );
+        }
+        values
     }
 }
 impl super::Editor {
@@ -598,7 +627,7 @@ impl super::Editor {
             let buffer = self.windows[self.active_window].buffer;
             let was_binary = self.binary_for(buffer);
             if target == OptionTarget::Both {
-                update_expandtab_for_binary(&mut self.options.values, was_binary, binary);
+                update_options_for_binary(&mut self.options.values, was_binary, binary);
             }
             if target != OptionTarget::Local {
                 self.options
@@ -663,6 +692,13 @@ impl super::Editor {
         if def.name == "history" && matches!(value, OptionValue::Int(n) if n > 10000) {
             self.set_option_with_target(name, OptionValue::Int(10000), target)?;
             return Err("historyは10000以下にしてください".into());
+        }
+        if def.name == "textwidth"
+            && target != OptionTarget::Global
+            && matches!(value, OptionValue::Int(n) if n < 0)
+        {
+            self.set_option_with_target(name, OptionValue::Int(0), target)?;
+            return Err("E487: Argument must be positive".into());
         }
         if def.name == "ambiwidth"
             && !matches!(&value, OptionValue::Str(value) if value == "single" || value == "double")

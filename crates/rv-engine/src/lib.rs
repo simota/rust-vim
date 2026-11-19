@@ -101,6 +101,7 @@ pub use loading::{BufferFile, StartupConfirmationReadReport};
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct RequestId(pub u64);
 mod insert;
+mod insert_wrap;
 mod marks;
 mod motion;
 mod word;

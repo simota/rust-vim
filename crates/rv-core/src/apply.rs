@@ -194,11 +194,24 @@ impl Buffer {
                             pos.line -= 1;
                         }
                     }
+                    MarkPolicy::InsertWrap if inserted != 0 => {
+                        debug_assert_eq!(first, last);
+                        debug_assert_eq!(inserted, 1);
+                        if pos.line == first && pos.byte >= end_column {
+                            pos.line += 1;
+                            pos.byte = pos.byte - end_column
+                                + edit.text.native_offset(edit.text.len())
+                                - 1;
+                        } else if pos.line > first {
+                            pos.line += 1;
+                        }
+                    }
                     MarkPolicy::Linewise { .. }
                     | MarkPolicy::Filter { .. }
                     | MarkPolicy::SubstituteInsert { .. }
                     | MarkPolicy::Move { .. }
                     | MarkPolicy::MoveInsert { .. }
+                    | MarkPolicy::InsertWrap
                     | MarkPolicy::Reload { .. } => {}
                 }
                 true

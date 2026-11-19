@@ -173,7 +173,7 @@ impl Editor {
             .get_mut(&buffer)
             .expect("buffer options");
         if explicit {
-            crate::options::update_expandtab_for_binary(values, was_binary, value);
+            crate::options::update_options_for_binary(values, was_binary, value);
         }
         values.insert("binary", crate::OptionValue::Bool(value));
     }

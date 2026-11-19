@@ -425,7 +425,7 @@ fn execute_set_words(
                 .set_option_with_target(name, OptionValue::Int(value), target)
                 .is_err()
             {
-                if def.name == "history" {
+                if matches!(def.name, "history" | "textwidth") {
                     let message = if value < 0 {
                         "E487: Argument must be positive".to_owned()
                     } else {

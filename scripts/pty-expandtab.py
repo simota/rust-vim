@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""通常・引用Tabの挿入と保存を基準Vimの実端末経路と比較する。"""
+"""通常・引用Tabと自動折り返しの保存を基準Vimの実端末経路と比較する。"""
 from pathlib import Path
 import fcntl
 import json
@@ -22,20 +22,34 @@ commands = {
     'rust': [str(root / 'target/debug/rust-vim'), '-u', 'NONE'],
 }
 cases = [
-    ('tab', b':set et\rA\t\x1b', b'AB      \n'),
-    ('quoted-tab', b':set et\rA\x16\t\x1b', b'AB\t\n'),
-    ('quoted-decimal', b':set et\rA\x16009\x1b', b'AB\t\n'),
-    ('quote-repeat', b':set et\ri\x16\t\x1b.', b'\t\tAB\n'),
-    ('binary', b':set et\r:set bin\rA\t\x1b:set nobin\rA\t\x1b', b'AB\t        \n'),
+    ('tab', b'AB\n', b':set et\rA\t\x1b', b'AB      \n'),
+    ('quoted-tab', b'AB\n', b':set et\rA\x16\t\x1b', b'AB\t\n'),
+    ('quoted-decimal', b'AB\n', b':set et\rA\x16009\x1b', b'AB\t\n'),
+    ('quote-repeat', b'AB\n', b':set et\ri\x16\t\x1b.', b'\t\tAB\n'),
+    ('binary', b'AB\n', b':set et\r:set bin\rA\t\x1b:set nobin\rA\t\x1b', b'AB\t        \n'),
+    ('plain', b'red blue\n', b':set tw=8\rA green yellow\x1b', b'red blue\ngreen\nyellow\n'),
+    ('comment', b'// hello\n', b':set tw=8\rAred blue green\x1b', b'// hellored\n// blue\n// green\n'),
+    ('wrap-binary', b'red blue\n', b':set tw=8 bin\rA green\x1b:set nobin\rA yellow\x1b',
+     b'red blue\ngreen\nyellow\n'),
+    ('unicode', '日本e\u0301\t中\n'.encode(), b':set tw=8\rAred blue green yellow\x1b',
+     '日本e\u0301\n中red\nblue\ngreen\nyellow\n'.encode()),
+    ('number', b'red\n', b':set wm=68 number\rA blue green yellow\x1b',
+     b'red\nblue\ngreen\nyellow\n'),
+    ('undo-repeat', b'red blue\n', b':set tw=8\rA green yellow\x1bu.',
+     b'red blue\ngreen\nyellow\n'),
+    ('raw-payload', b'ab \xffcd zz\n', b':edit! ++bin body\r:set tw=8\rA xx yy\x1b',
+     b'ab\n\xffcd\nzz xx yy\n'),
+    ('raw-middle', b'abc def \xffsuffix\n', b':edit! ++bin body\r:set tw=6\r0wwiAA BB CC \x1b',
+     b'abc\ndef AA\nBB CC \xffsuffix\n'),
 ]
 rows = []
 try:
     with tempfile.TemporaryDirectory() as directory:
-        for name, keys, expected in cases:
+        for name, initial, keys, expected in cases:
             for side, command in commands.items():
                 case = Path(directory) / (name + '-' + side)
                 case.mkdir()
-                (case / 'body').write_bytes(b'AB\n')
+                (case / 'body').write_bytes(initial)
                 master, slave = pty.openpty()
                 fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack('HHHH', 24, 80, 0, 0))
                 original = termios.tcgetattr(slave)
@@ -59,7 +73,7 @@ try:
                     row.update(exit=process.returncode, restored=termios.tcgetattr(slave) == original,
                                saved=list(file.read_bytes()) if file.exists() else None)
                     assert row['exit'] == 0 and row['restored'] and row['saved'] == row['expected'], row
-                    assert (case / 'body').read_bytes() == b'AB\n'
+                    assert (case / 'body').read_bytes() == initial
                 finally:
                     row['tail'] = list(raw[-1024:])
                     if process.poll() is None:

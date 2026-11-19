@@ -40,6 +40,8 @@ pub enum MarkPolicy {
     NativeText {
         start_column: usize,
     },
+    /// 自動折り返しは空白の範囲を改行と継続行の接頭辞へ置き換える。
+    InsertWrap,
     Linewise {
         at: usize,
         deleted: usize,

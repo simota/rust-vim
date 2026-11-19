@@ -138,10 +138,7 @@ impl Editor {
         if next != pos || key.line_edge().is_some() {
             if let Some(record) = self.insert_recording.take() {
                 let id = self.windows[self.active_window].buffer;
-                let start = self
-                    .buffer()
-                    .native_storage_position(self.insert_start)
-                    .expect("insert start");
+                let start = self.buffer().native_mark_position(self.insert_start);
                 self.buffers[id].set_operation_marks(start, pos);
                 self.finish_insert_segment(&record);
                 self.last_insert = Some(record);
@@ -259,10 +256,7 @@ impl Editor {
             }
             self.insert_count = 1;
             let id = self.windows[self.active_window].buffer;
-            let start = self
-                .buffer()
-                .native_storage_position(self.insert_start)
-                .expect("insert start");
+            let start = self.buffer().native_mark_position(self.insert_start);
             let end = self.windows[self.active_window].cursor;
             if !arrow_used {
                 self.buffers[id].set_operation_marks(start, end);
@@ -300,9 +294,9 @@ impl Editor {
         let generated_literal = self
             .current_input
             .is_some_and(|input| input.source != crate::KeySource::Typed)
-            && (matches!(key, Key::Char(c) if !c.is_ascii_control())
-                || matches!(key, Key::Native(_)));
-        let mark_change = !generated_literal || !self.generated_insert_run;
+            && (matches!(key, Key::Char(c) if c.is_ascii() && !c.is_ascii_control())
+                || matches!(key, Key::Native(value) if value.value() < 128));
+        let mark_change = quoted || !generated_literal || !self.generated_insert_run;
         self.generated_insert_run = generated_literal;
         let pos = self.windows[self.active_window].cursor;
         let native = self.buffer().native_position(pos).expect("cursor position");
@@ -381,12 +375,21 @@ impl Editor {
         if self.defer_startup_insert((key, quoted), &prepared, policy, mark_change) {
             return;
         }
-        let after = prepared.cursor_after;
-        let policy = if matches!(policy, rv_core::MarkPolicy::Text) {
+        let mut after = prepared.cursor_after;
+        let mut policy = if matches!(policy, rv_core::MarkPolicy::Text) {
             prepared.mark_policy
         } else {
             policy
         };
+        let wrap = self.plan_insert_wrap(key, pos);
+        let mark_change = mark_change || wrap.is_some() || self.at_insert_wrap_margin(pos);
+        let mut edits = vec![prepared.edit];
+        if let Some(wrap) = wrap {
+            after.line += wrap.edits.len();
+            after.byte = after.byte - wrap.last_break_end + wrap.last_prefix_len;
+            policy = rv_core::MarkPolicy::InsertWrap;
+            edits.extend(wrap.edits.into_iter().rev());
+        }
         let id = self.windows[self.active_window].buffer;
         let undo_save = if self.insert_undo_saved {
             rv_core::UndoSave::Continue
@@ -397,17 +400,20 @@ impl Editor {
             buffer.apply(Transaction {
                 undo_save,
                 mark_policy: policy,
-                edits: vec![prepared.edit],
+                edits,
                 cursor_before: before.unwrap_or(pos),
                 cursor_after: after,
             })
         });
         self.insert_undo_saved = true;
         if mark_change {
-            let start = self
-                .buffer()
-                .native_storage_position(start)
-                .expect("insert start");
+            let start = if policy == rv_core::MarkPolicy::InsertWrap {
+                self.previous_pos(after).unwrap_or(after)
+            } else {
+                self.buffer()
+                    .native_storage_position(start)
+                    .expect("insert start")
+            };
             self.buffers[id].set_change_mark(start);
         }
         self.set_cursor(after);

@@ -10,6 +10,10 @@ expandtabは通常Tab・繰り返しの後、binaryとの連動を作業ツリ�
 
 次のtextwidth/wrapmarginは、固定Vimの120条件を採取した。現行実行ファイルは全ケースで設定をE518として拒否し、79条件で本文が不一致になった。記録は /tmp/rust-vim-textwidth-research-c7cf9f3-audit。textwidthは正の値が優先され、0の場合はwrapmarginとウィンドウ幅から求める。基準の通常挿入では非空白を入れる前に既存行の空白境界を探し、長い単語だけの行は維持する。binaryを有効にした後でtextwidthを明示設定すると再び折り返す。Vim 8.2.3995のedit.cのinsertcharとtextformat.cのcomp_textwidthを確認した。
 
+expandtabは bbba4bb にコミットした。textwidth/wrapmarginは作業ツリーに実装。Vimの既定コメントリーダーの継続、元byteと未編集の接尾部、マーク追従、undo/redo、幅の退避・復元、負の幅の診断を接続した。先行120条件と追加264条件の計384条件で、本文、カーソル、設定、直前挿入、undo番号、マーク、診断が一致。比較はCIへ登録した。通常、コメント、binary、Unicode、行番号、undo後の繰り返しを実PTY6対で保存し、全対で保存バイト、端末復元、終了状態、元ファイル不変が一致した。原byteを含む2対も、明示binary読込後に折り返して保存したbyteが一致した。元の不一致と証跡は /tmp/rust-vim-textwidth-research-c7cf9f3-audit に保存。初回統合は9検査すべて成功し、Rust 2540テストの失敗・無視は0、製品入力と基準Vimの前後差異0。その後の306条件では86件の差を採取し、空白なしのコメントリーダー、ネストした引用、Cコメントの開始・終了位置の継続を修正して再比較全一致。306条件を恒久比較に追加。実PTYは既存の5対を保って折り返し8対を追加した。最終ソースも9検査、Rust 2540テスト、折り返し690状態、expandtab177状態、実PTY13対が成功。実PTYの重複case名を実行前に修正したため監督83371の不変性検査はexit 1を記録した。検査後に再照合し、差異は同スクリプトのcase名だけで、製品入力・基準Vimは不変。修正済みスクリプトは最終ビルドで成功した。
+
+次のmodelineは固定Vimで239条件を採取した。現行バイナリでは239条件でmodeline/modelinesをE518として拒否し、tw/et/bin/nuの130条件で値が異なる。本文は239条件で一致。先頭と末尾の検索範囲、マーカーと版条件、set形式、nomodeline、binaryと明示++bin/++nobin、通常editとreadの違いを採取した。記録は /tmp/rust-vim-modeline-bbba4bb-audit。Vimのbuffer.cでは先頭を昇順、重複を除いた末尾を降順に調べる。設定の適用はローカルを基本とし、ファイル内の文字列には設定の解析経路だけを使う。マーカーとcolon区切りの原byte抽出を一時ディレクトリで試作し、19形式とエスケープ・原byteの単体試験2件が成功。製品の読込経路には未接続。
+
 
 
 

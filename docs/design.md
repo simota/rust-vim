@@ -1032,7 +1032,11 @@ tempfile shellでは明示binary/codec/ffを読込・保存に適用し、read�
 
 binaryを有効にするとexpandtabを退避して無効化し、解除時に復元する。Bothでは変更前のローカルbinaryを基準にlocalとglobalのexpandtabへ適用する。setglobal binはbinaryの既定値だけを更新する。明示++bin/++nobinは読込先に同じ退避・復元を適用する。退避値は新規バッファへ継承しない。
 
-textwidth、wrapmargin、modelineとbinaryの連動、特殊キーを引用した場合の表記は引き続き実装・検証する。追加charset/利用不能codec fallback、readonly遅延、残context/typeaheadとM4/M5も継続する。
+バッファローカルの `textwidth`/`tw` と `wrapmargin`/`wm` は既定で0。正のtextwidthを優先する。textwidthが0でwrapmarginが指定されていれば、ウィンドウ幅からwrapmarginを引き、numberが有効ならさらに8列を引く。結果が0以下なら自動折り返しを無効にする。binaryを有効にすると両方を退避して0にし、解除すると復元する。新規バッファはglobalの設定値と退避済みの幅を継承する。
+
+Insertでは非空白の挿入で幅を超えると、カーソル前の空白のまとまりを改行へ置き換える。分割点を持たない単語は維持する。既定のコメントリーダーでは継続行にも接頭辞を作る。折り返しと文字挿入を同じトランザクションにまとめ、移動した本文にマークを追従させる。挿入履歴は入力したキーを保持し、繰り返し時の幅で折り返しを評価する。
+
+modelineとbinaryの連動、特殊キーを引用した場合の表記、構成可能なコメント・書式オプションとの組み合わせは引き続き実装・検証する。追加charset/利用不能codec fallback、readonly遅延、残context/typeaheadとM4/M5も継続する。
 
 ### DOSのCtrl-Z EOF
 
