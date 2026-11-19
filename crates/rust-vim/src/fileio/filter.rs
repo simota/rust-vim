@@ -3,14 +3,38 @@ use rv_core::IoError;
 use std::{
     ffi::{OsStr, OsString},
     io::Write,
+    os::unix::process::ExitStatusExt,
     path::Path,
-    process::{Command, ExitStatus, Stdio},
+    process::{Command, ExitStatus},
 };
 
 #[derive(Debug)]
 pub struct FilterOutput {
     pub status: ExitStatus,
     pub output: Vec<u8>,
+}
+
+impl FilterOutput {
+    pub(super) fn shell_exec_failure(error: &std::io::Error) -> Option<Self> {
+        matches!(
+            error.raw_os_error(),
+            Some(
+                libc::ENOENT
+                    | libc::EACCES
+                    | libc::ENOEXEC
+                    | libc::ENOTDIR
+                    | libc::EISDIR
+                    | libc::ELOOP
+                    | libc::ETXTBSY
+                    | libc::E2BIG
+                    | libc::ENAMETOOLONG
+            )
+        )
+        .then(|| Self {
+            status: ExitStatus::from_raw(122 << 8),
+            output: Vec::new(),
+        })
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -165,14 +189,22 @@ pub struct PreparedShellIo {
     command: Command,
     output_path: std::path::PathBuf,
     mode: rv_engine::ShellIoMode,
-    silent_read: bool,
+    quiet: bool,
 }
 impl PreparedShellIo {
     pub fn run(mut self) -> Result<FilterOutput, IoError> {
-        let status = self
-            .command
-            .status()
-            .map_err(|error| self.read_error(error))?;
+        let status = match self.command.status() {
+            Ok(status) => status,
+            Err(error) => {
+                if self.quiet
+                    && self.mode == rv_engine::ShellIoMode::Write
+                    && let Some(output) = FilterOutput::shell_exec_failure(&error)
+                {
+                    return Ok(output);
+                }
+                return Err(self.read_error(error));
+            }
+        };
         let output = if self.mode == rv_engine::ShellIoMode::Write {
             Vec::new()
         } else {
@@ -182,7 +214,7 @@ impl PreparedShellIo {
     }
 
     fn read_error(&self, error: std::io::Error) -> IoError {
-        if self.silent_read {
+        if self.quiet && self.mode == rv_engine::ShellIoMode::Read {
             IoError(format!(
                 "E485: Can't read file {}",
                 self.output_path.display()
@@ -382,18 +414,14 @@ fn prepare_shell_io_files_with(
         cwd,
         config,
     )?;
-    let silent_read = config.mode == rv_engine::ShellIoMode::Read
-        && config.options.silence != rv_engine::ExSilence::Inherit;
-    if silent_read {
-        command.stdout(Stdio::null()).stderr(Stdio::null());
-    }
+    let quiet = config.options.silence != rv_engine::ExSilence::Inherit;
     crate::shell::reset_child_signals(&mut command);
     Ok(PreparedShellIo {
         _directory: directory,
         command,
         output_path,
         mode: config.mode,
-        silent_read,
+        quiet,
     })
 }
 

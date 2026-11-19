@@ -307,7 +307,6 @@ impl Executor {
             let is_mapping = mapping::handles(name);
             let put = name == "put";
             let write = matches!(name, "write" | "wq");
-            let suppress_read_errors = name == "read" && silence == ExSilence::MessagesAndErrors;
             let suppress_file_errors =
                 (name == "read" || write) && silence == ExSilence::MessagesAndErrors;
             if command.silence != ExSilence::Inherit
@@ -659,9 +658,6 @@ impl Executor {
             if matches!(name, "read" | "write")
                 && (command.arguments.starts_with('!') || (name == "read" && command.force))
             {
-                if name == "write" && command.silence != ExSilence::Inherit {
-                    return Err("このExコマンドのsilent修飾は未対応です".into());
-                }
                 let script =
                     if command.arguments.starts_with('!') && !(name == "read" && command.force) {
                         &command.arguments[1..]
@@ -671,7 +667,7 @@ impl Executor {
                 let expansion =
                     crate::shell::expand(editor, &crate::text_part(source, script), &resolved);
                 let expansion = match expansion {
-                    Err(_) if suppress_read_errors => return Ok(Vec::new()),
+                    Err(_) if suppress_file_errors => return Ok(Vec::new()),
                     result => result.inspect_err(|error| {
                         crate::filename::report_expansion_error(editor, error)
                     })?,
@@ -708,17 +704,17 @@ impl Executor {
                 };
                 match effects {
                     Ok(effects) => {
-                        if name == "read" && silence != ExSilence::Inherit {
+                        if silence != ExSilence::Inherit {
                             if ready {
-                                editor.retain_shell_read_messages(messages);
+                                editor.retain_silent_shell_io_messages(messages);
                             } else {
                                 editor.retain_filename_messages(messages);
                             }
                         }
                         return Ok(effects);
                     }
-                    Err(_) if suppress_read_errors => return Ok(Vec::new()),
-                    Err(error) if name == "read" && silence == ExSilence::Messages => {
+                    Err(_) if suppress_file_errors => return Ok(Vec::new()),
+                    Err(error) if silence == ExSilence::Messages => {
                         return Err(report_command_error(editor, &mut messages, error));
                     }
                     Err(error) => return Err(error),

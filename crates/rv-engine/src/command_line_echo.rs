@@ -769,7 +769,7 @@ impl Editor {
         self.wrapped_listing_echo = None;
         self.command_line_echo = None;
         self.mark_wrapped_file_read(scroll);
-        self.mark_wrapped_shell_read(scroll);
+        self.mark_wrapped_silent_shell_io(scroll);
         self.mark_wrapped_silent_write(scroll);
         if self.history_output.is_none()
             && self.pending_load.is_none()

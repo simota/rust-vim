@@ -5,10 +5,7 @@ use std::{
     collections::VecDeque,
     ffi::OsStr,
     io::{self, Read, Write},
-    os::{
-        fd::{AsRawFd, RawFd},
-        unix::process::ExitStatusExt,
-    },
+    os::fd::{AsRawFd, RawFd},
     path::Path,
     process::Stdio,
     time::{Duration, Instant},
@@ -51,35 +48,14 @@ pub(super) fn run_pipe_command(
     let mut command = prepare_shell_command(settings, shellquote, script, cwd)?;
     command.stdin(Stdio::piped()).stdout(Stdio::piped());
     let capture = config.mode != rv_engine::ShellIoMode::Write;
-    if config.options.silence != rv_engine::ExSilence::Inherit {
-        command.stderr(Stdio::null());
-    }
+    let suppress_output = config.options.silence != rv_engine::ExSilence::Inherit;
     crate::shell::reset_child_signals(&mut command);
     let mut child = match command.spawn() {
         Ok(child) => child,
-        Err(error)
-            if matches!(
-                error.raw_os_error(),
-                Some(
-                    libc::ENOENT
-                        | libc::EACCES
-                        | libc::ENOEXEC
-                        | libc::ENOTDIR
-                        | libc::EISDIR
-                        | libc::ELOOP
-                        | libc::ETXTBSY
-                        | libc::E2BIG
-                        | libc::ENAMETOOLONG
-                )
-            ) =>
-        {
-            // Vim's forked shell exits with 122 when execvp fails.
-            return Ok(FilterOutput {
-                status: std::process::ExitStatus::from_raw(122 << 8),
-                output: Vec::new(),
-            });
+        Err(error) => {
+            return FilterOutput::shell_exec_failure(&error)
+                .ok_or_else(|| IoError(error.to_string()));
         }
-        Err(error) => return Err(IoError(error.to_string())),
     };
     let work = (|| -> io::Result<FilterOutput> {
         let mut stdin = child
@@ -145,7 +121,7 @@ pub(super) fn run_pipe_command(
                             quiet = Instant::now();
                             if capture {
                                 output.extend_from_slice(&buffer[..n]);
-                            } else {
+                            } else if !suppress_output {
                                 out.write_all(&buffer[..n])?;
                                 out.flush()?;
                             }

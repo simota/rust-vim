@@ -45,6 +45,10 @@ cases += [
     ('before-error', bad_shell, b':1p|silent read !true', body, True),
     ('before-error-bang', bad_shell, b':1p|silent! read !true', body, False),
     ('redirect-stderr', b':set shellredir=>%s\r', b':silent read !printf "data\\n" >&2', body, False),
+    ('temp-child-stderr', b':set shellredir=>%s\r',
+     b":silent read !printf 'chatter-'stderr >&2", body, False),
+    ('pipe-child-stderr', b':set noshelltemp\r',
+     b":silent read !printf 'chatter-'stderr >&2", body, False),
     ('normal-read', b':nmap Q :read !printf data<CR>x\r', b':silent normal Q',
      b'first\nata\nsecond\nthird\n', False),
     ('normal-error', bad_shell + b':nmap Q :read !true<CR>x\r', b':silent normal Q', body, True),
@@ -100,6 +104,8 @@ for name, setup, command, expected, error in cases:
     for result in (native, rust):
         assert bytes(result['saved']) == expected and bytes(result['source']) == body, name
         assert result['exit'] == 0 and result['restored'], name
+        if name.endswith('-child-stderr'):
+            assert bytes(result['raw']).count(b'chatter-stderr') == 1, name
         if error:
             assert sum(bool(private_output.search(row)) for row in result['post']['rows']) == 1, name
     native_post, rust_post = (

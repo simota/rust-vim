@@ -74,6 +74,40 @@ fn write_shell_preserves_buffer_cursor_and_undo_but_sets_operation_marks() {
     assert_eq!(e.mark('['), Some(rv_core::Pos { line: 1, byte: 0 }));
     assert_eq!(e.mark(']'), Some(rv_core::Pos { line: 2, byte: 0 }));
 }
+
+#[test]
+fn silent_shell_write_preserves_the_range_and_suppresses_exit_status() {
+    for modifier in ["silent", "silent!"] {
+        for temporary in [false, true] {
+            let mut e = editor();
+            e.set_option("shelltemp", rv_engine::OptionValue::Bool(temporary))
+                .unwrap();
+            e.set_cursor(rv_core::Pos { line: 0, byte: 2 });
+            let effects = e.execute_ex(&format!("{modifier} 2,3write !cat"));
+            let effects = filter_protocol::complete(&mut e, effects);
+            let [
+                Effect::RunFilter {
+                    request,
+                    lines,
+                    shell_io,
+                    ..
+                },
+            ] = effects.as_slice()
+            else {
+                panic!("{effects:?}");
+            };
+            assert_eq!(*lines, 1..3);
+            assert_eq!(shell_io.temporary, temporary);
+            assert_ne!(shell_io.silence, rv_engine::ExSilence::Inherit);
+            done(&mut e, *request, None, 4);
+            assert_eq!(e.buffer().text(), "  aaa\nbbb\nccc\nddd");
+            assert_eq!(e.cursor(), (0, 2));
+            assert_eq!(e.buffer().undo_sequence(), 0);
+            assert_eq!(e.message(), None);
+            assert!(!e.command_needs_response());
+        }
+    }
+}
 #[test]
 fn read_shell_applies_partial_output_and_rejects_stale_completion() {
     let mut e = editor();

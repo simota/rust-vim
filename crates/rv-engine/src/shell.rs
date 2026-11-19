@@ -340,7 +340,7 @@ impl Editor {
             self.option("shelltemp"),
             Some(crate::OptionValue::Bool(true))
         );
-        let silence = if mode == ShellIoMode::Read {
+        let silence = if mode != ShellIoMode::Replace {
             silence.with_parent(self.normal_ex_silence())
         } else {
             crate::ExSilence::Inherit
@@ -500,7 +500,7 @@ impl Editor {
         vec![Effect::WarnReadonly { request }]
     }
 
-    pub fn retain_shell_read_messages(&mut self, messages: Vec<crate::MessageLine>) {
+    pub fn retain_silent_shell_io_messages(&mut self, messages: Vec<crate::MessageLine>) {
         if let Some(filter) = self
             .pending_shell
             .as_mut()
@@ -511,7 +511,7 @@ impl Editor {
         }
     }
 
-    pub(super) fn mark_wrapped_shell_read(&mut self, scroll: usize) {
+    pub(super) fn mark_wrapped_silent_shell_io(&mut self, scroll: usize) {
         if let Some(filter) = self
             .pending_shell
             .as_mut()
