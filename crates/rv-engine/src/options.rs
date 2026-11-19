@@ -768,6 +768,20 @@ impl super::Editor {
     pub fn global_option(&self, name: &str) -> Option<&OptionValue> {
         self.options.values.get(option_definition(name)?.name)
     }
+    pub fn option_is_default(&self, name: &str, target: OptionTarget) -> bool {
+        let Some(def) = option_definition(name) else {
+            return true;
+        };
+        if def.name == "modified" && target != OptionTarget::Global {
+            return !self.buffer_text_is_modified(self.windows[self.active_window].buffer);
+        }
+        let value = if target == OptionTarget::Global {
+            self.global_option(name)
+        } else {
+            self.option(name)
+        };
+        value == self.options.defaults.get(def.name)
+    }
     pub(super) fn ensure_window_options(
         &mut self,
         window: crate::WindowId,

@@ -23,6 +23,11 @@ cases += [('bang-line',[],'delete!'),('bang-range',[],'99delete!'),('bang-lookup
 cases += [('bang-forward-wrap',[],'/abcdef/delete!'),('bang-backward-wrap',[],'?next?delete!')]
 cases += [('range-set',[],'1set nu'),('range-edit-options',[],'99edit ++ff=bad missing'),('file-range-options',[],'99read ++ff=bad missing'),('file-lookup-options',[],'/missing/read ++ff=bad missing'),('file-query-options',[],'set sw? | read ++ff=bad missing | set nu'),('file-wrap-options',[],'/abcdef/read ++ff=bad missing')]
 cases += [('file-compound-lookup',[],'99;/missing/read ++ff=bad missing'),('file-compound-mark',[],"99,'aread ++ff=bad missing")]
+cases += [
+    ('set-bang-query', ['set! sw=6'], 'set! sw? nu?'),
+    ('changed-global-columns', ['setglobal nu sw=6 tw=20'], 'setglobal'),
+    ('changed-global-single-column', ['setglobal nu sw=6 tw=20'], 'setglobal!'),
+]
 output=Path(os.environ.get('RV_OPTION_OUTPUT_OBSERVATIONS','target/option-output-pty.json'));rows=[]
 for name,commands,query in cases:
     prelude=b''.join((':'+command+'\r').encode() for command in commands)
@@ -37,4 +42,4 @@ for name,commands,query in cases:
     expected=original
     for value in [native,rust]:assert bytes(value['source'])==original and bytes(value['saved'])==expected and value['exit']==0 and value['restored']
     print(name,differences,flush=True)
-assert len(rows)==62 and not any(row['differences'] for row in rows)
+assert len(rows)==65 and not any(row['differences'] for row in rows)

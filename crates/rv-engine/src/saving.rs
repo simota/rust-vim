@@ -181,18 +181,22 @@ impl Editor {
     pub(super) fn any_buffer_is_modified(&self) -> bool {
         self.buffers.keys().any(|id| self.buffer_is_modified(id))
     }
+    pub(super) fn buffer_text_is_modified(&self, id: crate::BufferId) -> bool {
+        (self
+            .files
+            .get(&id)
+            .is_some_and(|file| file.recovery.is_some())
+            && self.buffers[id].manual_modified_epoch() == 0)
+            || !self.buffers[id]
+                .matches_saved_state(self.saved_versions.get(&id).copied().unwrap_or(0))
+    }
     fn buffer_is_modified(&self, id: crate::BufferId) -> bool {
         let unwritten_empty_file = self.buffers[id].is_empty_buffer()
             && self
                 .files
                 .get(&id)
                 .is_some_and(|file| file.meta.is_none() && file.recovery.is_none());
-        self.files
-            .get(&id)
-            .is_some_and(|file| file.recovery.is_some())
-            && self.buffers[id].manual_modified_epoch() == 0
-            || !self.buffers[id]
-                .matches_saved_state(self.saved_versions.get(&id).copied().unwrap_or(0))
+        self.buffer_text_is_modified(id)
             || (!unwritten_empty_file
                 && self.saved_file_options.get(&id).is_some_and(|saved| {
                     let crate::OptionValue::Str(name) = &self.buffer_options[&id]["fileencoding"]

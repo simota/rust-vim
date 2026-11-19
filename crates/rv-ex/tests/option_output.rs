@@ -12,6 +12,139 @@ fn input(editor: &mut Editor, text: &str) {
         }));
     }
 }
+
+#[test]
+fn changed_option_list_packs_short_options_in_columns() {
+    for (cols, expected) in [
+        (
+            80,
+            "--- Options ---\n  ignorecase          number              shiftwidth=6        textwidth=20\n  wildignore=abcd1234567890",
+        ),
+        (
+            40,
+            "--- Options ---\n  ignorecase          shiftwidth=6\n  number              textwidth=20\n  wildignore=abcd1234567890",
+        ),
+    ] {
+        let mut editor = editor();
+        editor.handle(Event::Resize { cols, rows: 24 });
+        editor.execute_ex(
+            "set number shiftwidth=6 textwidth=20 ignorecase wildignore=abcd1234567890",
+        );
+        editor.execute_ex("set");
+        assert_eq!(editor.presentation_message(), Some(expected));
+        editor.execute_ex("set!");
+        assert_eq!(
+            editor.presentation_message(),
+            Some(
+                "--- Options ---\n  ignorecase\n  number\n  shiftwidth=6\n  textwidth=20\n  wildignore=abcd1234567890"
+            )
+        );
+    }
+}
+
+#[test]
+fn scoped_lists_choose_their_values_and_exclude_global_only_options() {
+    let mut editor = editor();
+    editor.execute_ex("set ignorecase | setlocal shiftwidth=7 | setglobal shiftwidth=5");
+    editor.execute_ex("setlocal!");
+    assert_eq!(
+        editor.message(),
+        Some("--- Local option values ---\n  shiftwidth=7")
+    );
+    editor.execute_ex("setglobal!");
+    assert_eq!(
+        editor.message(),
+        Some("--- Global option values ---\n  shiftwidth=5")
+    );
+    editor.execute_ex("setlocal shiftwidth=8");
+    editor.execute_ex("setlocal");
+    assert_eq!(editor.message(), Some("--- Local option values ---"));
+}
+
+#[test]
+fn single_column_all_reports_each_scoped_option_once() {
+    let mut editor = editor();
+    editor.execute_ex("set! number shiftwidth=6");
+    editor.execute_ex("set! number? shiftwidth?");
+    assert_eq!(editor.message(), Some("  number\n  shiftwidth=6"));
+    for (command, title, local) in [
+        ("set! all", "--- Options ---", false),
+        ("setlocal! all", "--- Local option values ---", true),
+        ("setglobal! all", "--- Global option values ---", true),
+    ] {
+        editor.execute_ex(command);
+        let lines: Vec<_> = editor.presentation_message().unwrap().lines().collect();
+        assert_eq!(lines[0], title);
+        let expected = rv_engine::OPTION_DEFS
+            .iter()
+            .filter(|def| !local || def.scope != rv_engine::OptionScope::Global)
+            .count();
+        assert_eq!(lines.len(), expected + 1);
+        assert!(lines.contains(&"  shiftwidth=6"));
+        assert!(lines.contains(&"  number"));
+        assert_eq!(lines.contains(&"noignorecase"), !local);
+    }
+}
+
+#[test]
+fn option_listing_uses_paging_before_resuming_a_bar_command() {
+    for (answer, number) in [("q", false), ("G", true)] {
+        let mut editor = editor();
+        input(&mut editor, ":set! all | set nu\r");
+        let output = editor.history_output().unwrap();
+        assert_eq!(
+            &output.raw_lines()[..2],
+            [":set! all | set nu", "--- Options ---"]
+        );
+        assert!(output.more());
+        assert_eq!(editor.option("number"), Some(&OptionValue::Bool(false)));
+        input(&mut editor, answer);
+        assert_eq!(editor.option("number"), Some(&OptionValue::Bool(number)));
+    }
+}
+
+#[test]
+fn changed_listing_separates_format_changes_from_the_modified_flag() {
+    let mut editor = editor();
+    editor.execute_ex("set ff=dos");
+    editor.execute_ex("set!");
+    assert_eq!(editor.message(), Some("--- Options ---\n  fileformat=dos"));
+    editor.execute_ex("set modified?");
+    assert_eq!(editor.message(), Some("  modified"));
+    editor.execute_ex("set modified");
+    editor.execute_ex("set!");
+    assert_eq!(
+        editor.message(),
+        Some("--- Options ---\n  fileformat=dos\n  modified")
+    );
+}
+
+#[test]
+fn expansion_keeps_bang_for_all_and_avoids_a_spurious_changed_list() {
+    use rv_engine::Effect;
+
+    let mut editor = editor();
+    for (command, listed) in [("set! sh? sh=$SHELL", false), ("set! sh=$SHELL all", true)] {
+        let effects = editor.execute_ex(command);
+        let [Effect::ExpandOption { request, .. }] = effects.as_slice() else {
+            panic!("{effects:?}");
+        };
+        editor.handle(Event::OptionExpanded {
+            request: *request,
+            result: Ok("/bin/sh".into()),
+        });
+        let message = editor.presentation_message().unwrap();
+        if listed {
+            assert!(
+                message.starts_with("--- Options ---\n")
+                    && message.lines().any(|line| line == "  shell=/bin/sh")
+            );
+            assert_eq!(message.lines().count(), rv_engine::OPTION_DEFS.len() + 1);
+        } else {
+            assert_eq!(message, "  shell=/bin/sh");
+        }
+    }
+}
 #[test]
 fn multiple_queries_keep_logical_capture_and_publish_interactive_rows() {
     let mut editor = editor();

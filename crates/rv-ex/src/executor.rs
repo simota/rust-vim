@@ -806,15 +806,13 @@ impl Executor {
                 continue;
             }
             if matches!(name, "set" | "setlocal" | "setglobal") {
-                if command.force {
-                    return Err("set!は未対応です".into());
-                }
                 if let Some(effects) = crate::options::execute_set(
                     editor,
                     &crate::text_part(source, command.arguments),
                     &crate::text_part(source, remaining),
                     &mut messages,
                     name,
+                    command.force,
                     std::mem::take(&mut continuing_set),
                 )? {
                     return Ok(effects);

@@ -1,7 +1,9 @@
 mod string_list;
 pub(super) mod terminal_codes;
 use rv_engine::ByteText;
-use rv_engine::{Editor, OptionValue, option_definition};
+use rv_engine::{
+    Editor, MessageLine, OptionDef, OptionScope, OptionTarget, OptionValue, option_definition,
+};
 use std::os::unix::ffi::{OsStrExt, OsStringExt};
 
 const SID_CONTEXT_ERROR: &str = "E81: Using <SID> not in a script context";
@@ -191,6 +193,114 @@ fn set_error_report(error: &str, argument: &ByteText, mac: bool) -> rv_engine::M
     rv_engine::format_native_error(error, argument, mac)
 }
 
+fn option_report(editor: &Editor, def: &OptionDef, value: &OptionValue) -> MessageLine {
+    let name = def.name;
+    match value {
+        OptionValue::Bool(true) => format!("  {name}").into(),
+        OptionValue::Bool(false) => format!("no{name}").into(),
+        OptionValue::Int(value) if matches!(name, "wildchar" | "wildcharm") => {
+            let bytes = terminal_codes::option_key_text(*value);
+            display_string_option(std::ffi::OsStr::from_bytes(&bytes), false)
+                .with_prefix(&format!("  {name}="))
+        }
+        OptionValue::Int(value) => format!("  {name}={value}").into(),
+        OptionValue::Str(value) if name == "pastetoggle" => {
+            let decoded = terminal_codes::pastetoggle_text(value.as_bytes());
+            display_string_option(std::ffi::OsStr::from_bytes(&decoded), false)
+                .with_prefix("  pastetoggle=")
+        }
+        OptionValue::Str(value) => {
+            let shortened;
+            let value = if def.expands_environment {
+                shortened = replace_option_home(value, editor);
+                &shortened
+            } else {
+                value
+            };
+            display_string_option(
+                value,
+                editor.file_options().format == rv_engine::FileFormat::Mac,
+            )
+            .with_prefix(&format!("  {name}="))
+        }
+    }
+}
+
+fn emit_option_report(editor: &mut Editor, messages: &mut Vec<MessageLine>, report: MessageLine) {
+    if !editor.record_global_output_line(&report) {
+        messages.push(report);
+    }
+}
+
+fn list_options(
+    editor: &mut Editor,
+    messages: &mut Vec<MessageLine>,
+    target: OptionTarget,
+    all: bool,
+    one_column: bool,
+) {
+    const COLUMN_WIDTH: usize = 20;
+    const SHORT_WIDTH: usize = 17;
+    let title = match target {
+        OptionTarget::Both => "--- Options ---",
+        OptionTarget::Local => "--- Local option values ---",
+        OptionTarget::Global => "--- Global option values ---",
+    };
+    if messages.is_empty()
+        && !editor.global_is_active()
+        && editor.input_context().is_some()
+        && let Some(echo) = editor.completed_command_line_echo()
+    {
+        emit_option_report(editor, messages, echo.physical_text().into());
+    }
+    emit_option_report(editor, messages, title.to_owned().into());
+    let mut definitions: Vec<_> = rv_engine::OPTION_DEFS.iter().collect();
+    definitions.sort_unstable_by_key(|def| def.name);
+    let width = editor.ambiwidth();
+    let mut short = Vec::new();
+    let mut long = Vec::new();
+    for def in definitions {
+        if target != OptionTarget::Both && def.scope == OptionScope::Global {
+            continue;
+        }
+        let current = if target == OptionTarget::Global {
+            editor.global_option(def.name)
+        } else {
+            editor.option(def.name)
+        };
+        let Some(value) = current else { continue };
+        if !all && editor.option_is_default(def.name, target) {
+            continue;
+        }
+        let report = option_report(editor, def, value);
+        if !one_column
+            && (matches!(value, OptionValue::Bool(_))
+                || width.width(report.display()).saturating_sub(2) <= SHORT_WIDTH)
+        {
+            short.push(report);
+        } else {
+            long.push(report);
+        }
+    }
+    let columns = (usize::from(editor.dimensions().0) / COLUMN_WIDTH).max(1);
+    let rows = short.len().div_ceil(columns);
+    for row in 0..rows {
+        let mut bytes = Vec::new();
+        let mut display = String::new();
+        for (column, report) in short.iter().skip(row).step_by(rows).enumerate() {
+            let padding = (column * COLUMN_WIDTH).saturating_sub(width.width(&display));
+            bytes.extend(std::iter::repeat_n(b' ', padding));
+            display.extend(std::iter::repeat_n(' ', padding));
+            bytes.extend_from_slice(report.bytes());
+            display.push_str(report.display());
+        }
+        emit_option_report(editor, messages, MessageLine::new(bytes, display));
+    }
+    for report in long {
+        emit_option_report(editor, messages, report);
+    }
+}
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Prefix {
     Plain,
@@ -209,6 +319,7 @@ pub(super) fn apply_modeline(
         &ByteText::default(),
         &mut Vec::new(),
         "modeline",
+        false,
         &mut argument,
     )
     .map_err(|error| {
@@ -228,8 +339,14 @@ pub(super) fn execute_set(
     remaining: &ByteText,
     messages: &mut Vec<rv_engine::MessageLine>,
     command_name: &str,
+    one_column: bool,
     continuing: bool,
 ) -> Result<Option<Vec<rv_engine::Effect>>, String> {
+    if continuing && arguments.as_str().trim_ascii().is_empty() {
+        editor.report_text_cursor_message_lines(messages.clone());
+        return Ok(None);
+    }
+
     let initial = messages.len();
     let mut error_argument = ByteText::from("");
     match execute_set_words(
@@ -238,6 +355,7 @@ pub(super) fn execute_set(
         remaining,
         messages,
         command_name,
+        one_column,
         &mut error_argument,
     ) {
         Ok(effects) => Ok(effects),
@@ -272,6 +390,7 @@ fn execute_set_words(
     remaining: &ByteText,
     messages: &mut Vec<rv_engine::MessageLine>,
     command_name: &str,
+    one_column: bool,
     error_argument: &mut ByteText,
 ) -> Result<Option<Vec<rv_engine::Effect>>, String> {
     let target = match command_name {
@@ -283,6 +402,9 @@ fn execute_set_words(
     let (set_arguments, original_positions) = set_arguments(arguments);
     let arguments = &set_arguments;
     let words = set_words_indexed(arguments);
+    if words.is_empty() && command_name != "modeline" {
+        list_options(editor, messages, target, false, one_column);
+    }
     let mut failed_sid_expansion = false;
     let mut start = 0;
     for (word_bytes, end) in words {
@@ -299,6 +421,10 @@ fn execute_set_words(
             arguments,
             &arguments.as_str()[end..end + separators],
         ));
+        if word == "all" && command_name != "modeline" {
+            list_options(editor, messages, target, true, one_column);
+            continue;
+        }
         if matches!(word, "all&" | "all&vi" | "all&vim") {
             if command_name == "modeline" {
                 return Err("E518: Unknown option".into());
@@ -317,6 +443,7 @@ fn execute_set_words(
                 &ByteText::from(""),
                 messages,
                 command_name,
+                one_column,
                 error_argument,
             )? {
                 return Ok(Some(effects));
@@ -418,38 +545,7 @@ fn execute_set_words(
                 && prefix == Prefix::Plain
                 && !matches!(old, OptionValue::Bool(_)))
         {
-            let report = match &old {
-                OptionValue::Bool(true) => format!("  {}", def.name).into(),
-                OptionValue::Bool(false) => format!("no{}", def.name).into(),
-                OptionValue::Int(value) if matches!(def.name, "wildchar" | "wildcharm") => {
-                    let bytes = terminal_codes::option_key_text(*value);
-                    display_string_option(std::ffi::OsStr::from_bytes(&bytes), false)
-                        .with_prefix(&format!("  {}=", def.name))
-                }
-                OptionValue::Int(value) => format!("  {}={value}", def.name).into(),
-                OptionValue::Str(value) if def.name == "pastetoggle" => {
-                    let decoded = terminal_codes::pastetoggle_text(value.as_bytes());
-                    display_string_option(std::ffi::OsStr::from_bytes(&decoded), false)
-                        .with_prefix("  pastetoggle=")
-                }
-                OptionValue::Str(value) => {
-                    let shortened;
-                    let value = if def.expands_environment {
-                        shortened = replace_option_home(value, editor);
-                        &shortened
-                    } else {
-                        value
-                    };
-                    display_string_option(
-                        value,
-                        editor.file_options().format == rv_engine::FileFormat::Mac,
-                    )
-                    .with_prefix(&format!("  {}=", def.name))
-                }
-            };
-            if !editor.record_global_output_line(&report) {
-                messages.push(report);
-            }
+            emit_option_report(editor, messages, option_report(editor, def, &old));
             continue;
         }
         if suffix == "<" {
@@ -613,7 +709,8 @@ fn execute_set_words(
                     original_arguments,
                     original_arguments.as_str()[original_end..].trim_start(),
                 );
-                let mut continuation = ByteText::from(format!("{command_name} "));
+                let bang = if one_column { "!" } else { "" };
+                let mut continuation = ByteText::from(format!("{command_name}{bang} "));
                 continuation.push_text(&rest);
                 if !failed_sid_expansion && !remaining.is_empty() {
                     continuation.push_text(&" | ".into());
