@@ -40,6 +40,8 @@ cases = [
     ('aw-shell', b'aw', b':!cat source.txt\r', 'shell', modified, None),
     ('awa-shell', b'awa', b':!cat source.txt\r', 'shell', modified, None),
     ('plain-shell', b'noaw noawa', b':!cat source.txt\r', 'shell', original, None),
+    ('nowarn-shell', b'nowarn', b':!cat source.txt\r', 'shell', original, None),
+    ('warn-unmodified-shell', b'warn', b':!cat source.txt\r', 'shell', original, None),
     ('aw-readonly-shell', b'aw ro', b':!cat source.txt\r', 'shell', original, None),
     ('awa-filter', b'awa', b':1!cat\r', 'filter', original, modified),
     ('aw-read-shell', b'aw', b':read !cat source.txt\r', 'filter', original, b'Xabc\nabc\n'),
@@ -91,14 +93,21 @@ def run(case, native):
         try:
             wait(lambda: not termios.tcgetattr(slave)[3] & termios.ICANON and
                  (b'[New]' if mode == 'new-quit' else b'abc') in plain())
-            send(b'iX\x1b')
-            settle(1.2)
+            if name != 'warn-unmodified-shell':
+                send(b'iX\x1b')
+                settle(1.2)
             send(b':set ' + options + b'\r')
             settle(.2)
             offset = len(raw)
             send(command)
             if mode in ('shell', 'write-shell'):
                 wait(lambda: b'Press ENTER or type command to continue' in plain(offset))
+                output = plain(offset)
+                warning = b'[No write since last change]'
+                expected_warning = name in ('plain-shell', 'aw-readonly-shell')
+                assert (warning in output) == expected_warning, (name, native, output)
+                if expected_warning:
+                    assert output.index(warning) < output.index(b'\n' + original), (name, native, output)
                 if mode == 'write-shell':
                     assert (root / 'shell-input').read_bytes() == modified, (name, native)
                 else:

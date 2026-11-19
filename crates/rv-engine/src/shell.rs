@@ -184,8 +184,12 @@ impl Editor {
             crate::OptionValue::Str(value) => value.clone(),
             _ => unreachable!("string option"),
         };
+        let warn_modified = !self.input_silent
+            && matches!(self.option("warn"), Some(crate::OptionValue::Bool(true)))
+            && self.any_buffer_is_modified();
         Ok(vec![Effect::RunShell {
             request,
+            warn_modified,
             command: expanded,
             shell: self.shell(),
             command_flag: self.shell_command_flag(),
@@ -306,6 +310,7 @@ impl Editor {
             shellquote,
             xquote,
             xescape,
+            ..
         }) = effects.pop()
         else {
             unreachable!("shell execution request")

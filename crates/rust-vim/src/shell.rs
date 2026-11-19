@@ -72,6 +72,17 @@ pub fn run_interactive_with_ack<K>(
     settings: crate::fileio::ExpansionShell<'_>,
     shellquote: &OsStr,
     script: &OsStr,
+    acknowledge: impl FnMut() -> io::Result<Option<K>>,
+) -> io::Result<ShellResponse<K>> {
+    run_interactive_with_warning(terminal, settings, shellquote, script, false, acknowledge)
+}
+
+pub(crate) fn run_interactive_with_warning<K>(
+    terminal: &Terminal,
+    settings: crate::fileio::ExpansionShell<'_>,
+    shellquote: &OsStr,
+    script: &OsStr,
+    warn_modified: bool,
     mut acknowledge: impl FnMut() -> io::Result<Option<K>>,
 ) -> io::Result<ShellResponse<K>> {
     let shell_program = settings.program;
@@ -88,6 +99,9 @@ pub fn run_interactive_with_ack<K>(
     let result = terminal.with_cooked_mode(|| {
         let mut out = io::stdout();
         out.write_all(b"\n")?;
+        if warn_modified {
+            out.write_all(b"[No write since last change]\n")?;
+        }
         out.flush()?;
         let result = (|| {
             let mut command = crate::fileio::prepare_shell_command(

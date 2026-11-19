@@ -85,6 +85,7 @@ impl Driver {
                     shellquote,
                     xquote,
                     xescape,
+                    ..
                 } => Event::ShellDone {
                     request,
                     result: rust_vim::shell::run_captured(

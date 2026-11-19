@@ -106,6 +106,7 @@ fn submit(
             shellquote,
             xquote,
             xescape,
+            ..
         } => {
             spawn_worker(sender, move || {
                 Ok(Event::ShellDone {
@@ -709,6 +710,7 @@ pub fn run(
             false
         } else if let Effect::RunShell {
             request,
+            warn_modified,
             command,
             shell,
             command_flag,
@@ -717,7 +719,7 @@ pub fn run(
             xescape,
         } = effect
         {
-            let response = crate::shell::run_interactive_with_ack(
+            let response = crate::shell::run_interactive_with_warning(
                 &terminal,
                 crate::fileio::ExpansionShell {
                     program: &shell,
@@ -727,6 +729,7 @@ pub fn run(
                 },
                 &shellquote,
                 std::ffi::OsStr::new(&command),
+                warn_modified,
                 || {
                     let mut input = input.borrow_mut();
                     input.refresh(editor);

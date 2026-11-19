@@ -172,6 +172,15 @@ pub static OPTION_DEFS: LazyLock<Vec<OptionDef>> = LazyLock::new(|| {
             default: OptionValue::Bool(true),
         },
         OptionDef {
+            name: "warn",
+            short: None,
+            scope: OptionScope::Global,
+            expands_environment: false,
+            minimum: None,
+            below_minimum: BelowMinimum::Clamp,
+            default: OptionValue::Bool(true),
+        },
+        OptionDef {
             name: "autowrite",
             short: Some("aw"),
             scope: OptionScope::Global,

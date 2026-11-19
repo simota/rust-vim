@@ -262,6 +262,10 @@ E37候補とwarn候補は、どちらも復旧テストが旧表示「未保存�
 
 E37の最終検証は5コマンドすべて成功した。fmt、全feature Clippy、Rust 2623件（失敗・無視0）、終了・編集拒否の実端末8対、modifiedの実端末7対を確認した。復旧の実端末試験は、終了拒否と元ファイル保護の後、元のinode復元、編集、CRLFの保存、リンク側の同一内容、復旧候補の解消まで成功した。検証入力1344件とGit設定・hook14件を再照合した。証跡はgates-e37-recovery-final/verified-final.json。
 
+E37はe8bcb9dにコミットした。warnの最終検証も4コマンドすべて成功し、Rust 2624件（失敗・無視0）、実端末18対、入力1343件とGit設定・hook14件の不変を確認した。通常のシェル実行前に、変更済みバッファがある場合だけ既定の警告を表示し、nowarnで抑制する。シェルフィルタとread/writeの実端末既存条件も成功した。証跡はgates-shell-warn-recovery-final/verified-final.json。
+
+自動保存失敗時の診断は固定Vimの実端末で3対を追加採取した。別ファイルへのeditはE212とE37を別の行で表示してEnter確認を待つ。通常のシェルはE212をコマンド表示前に出し、設定がwarnの場合だけその後で警告する。warnの最終候補は後者の警告条件に一致するが、E212は表示されず、editの別行と確認も欠ける。製品未変更の先行証跡はautowrite-error-report/red.json。隔離候補でeditの出力とシェルへの保存診断の受け渡しを修正し、監督1982011が関連Rust、実行ファイルのビルド、実端末3対を検証する。
+
 別の未完了項目magicを固定Vimで15条件観測した。新しい検索・番地・globalは現在のmagicを使い、nや空検索、空の検索番地は保存時の設定を使う。検索レジスタに直接代入したパターンはmagicで解釈し、\m/\Mは初期値を上書きする。隔離の正規表現パーサに初期モード、Engineに型付きmagicと保存済みモードを接続した。先行設定エラーを再現し、正規表現143件、Normal検索18件、番地17件とglobalの関連試験が成功した。未接続は検索区切りの走査、増分検索と強調の要求、global・置換で以前のパターンを再利用する場合、置換とmapping補完。隔離先はmagic-option/checkout、固定Vimの証跡はmagic-option/native.json。
 
 旧c7cf9f3の全CIは監督4166077がexit 1で終了した。入力監査差異0。`pty-filter-pending-interrupt.py`のNative側で、子processの完了前に観測してchild_startedがfalseだった。同じ既存試験の再実行でも、異なるCtrl-C形式で同じ未完了画面を採取した。両方とも後続raw出力にフィルタ完了の3行報告があり、終了/保存/端末復元は成功。元ログと失敗画面を /tmp/rust-vim-ci-c7cf9f3-audit に保持。子の完了目印と端末モードを待ち、報告行が出る条件ではその画面を待って採取するよう修正。元のCtrl-C形式、readonly/通常、行数を維持し、固定c7cf9f3とde39386の両実行物で各18実PTY対が全一致した。証跡はfilter-pending-recheckのsettled-cases.jsonとcurrent/settled-cases.json。観測修正を5f405f8へコミットした。全CIの最新commitでの成功は未達。

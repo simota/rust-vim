@@ -192,3 +192,26 @@ fn shell_reserved_exec_failure_uses_the_requested_shell() {
     });
     assert_eq!(e.message(), Some("Cannot execute shell /requested/shell"));
 }
+
+#[test]
+fn shell_warning_follows_the_modified_state_and_warn_option_at_issue_time() {
+    for (command, modified, expected) in [
+        ("!echo x", false, false),
+        ("!echo x", true, true),
+        ("set nowarn | !echo x", true, false),
+        ("set nowarn | set warn& | !echo x", true, true),
+    ] {
+        let mut e = editor();
+        if modified {
+            for key in [Key::Char('i'), Key::Char('x'), Key::Escape] {
+                e.handle(Event::Key(key));
+            }
+        }
+        assert_eq!(e.is_modified(), modified);
+        let effects = e.execute_ex(command);
+        assert!(
+            matches!(effects.as_slice(), [Effect::RunShell { warn_modified, .. }] if *warn_modified == expected),
+            "{command}: {effects:?}"
+        );
+    }
+}
