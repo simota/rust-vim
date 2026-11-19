@@ -105,10 +105,9 @@ pub(crate) fn argument_list(editor: &rv_engine::Editor, escape: bool) -> Result<
     Ok(result)
 }
 
-pub(crate) fn oldfiles_index(text: &str) -> Option<i32> {
-    let tail = text
-        .strip_prefix("#<")?
-        .trim_start_matches([' ', '\t', '\n', '\r', '\u{b}', '\u{c}']);
+pub(crate) fn oldfile_reference(text: &str) -> Option<(i32, usize)> {
+    let suffix = text.strip_prefix("#<")?;
+    let tail = suffix.trim_start_matches([' ', '\t', '\n', '\r', '\u{b}', '\u{c}']);
     let sign = usize::from(tail.starts_with(['+', '-']));
     let digits = tail[sign..].bytes().take_while(u8::is_ascii_digit).count();
     if digits == 0 {
@@ -123,11 +122,24 @@ pub(crate) fn oldfiles_index(text: &str) -> Option<i32> {
         });
     // Vim reads a long but narrows it to its signed buffer-number type.
     let index = number as i32;
-    (index != 0).then_some(index)
+    // The numeric conversion skips whitespace and accepts '+'. Vim's
+    // token scanner advances only over an initial '-' and adjacent digits.
+    let minus = usize::from(suffix.starts_with('-'));
+    let used = 2
+        + minus
+        + suffix[minus..]
+            .bytes()
+            .take_while(u8::is_ascii_digit)
+            .count();
+    (index != 0).then_some((index, used))
 }
 
-pub(crate) fn missing_oldfile(index: i32) -> String {
-    format!("E684: list index out of range: {index}")
+pub(crate) fn oldfile_name(editor: &rv_engine::Editor, index: i32) -> Result<&[u8], String> {
+    use std::os::unix::ffi::OsStrExt;
+    editor
+        .oldfile(index)
+        .map(|name| name.as_os_str().as_bytes())
+        .ok_or_else(|| format!("E684: list index out of range: {index}"))
 }
 
 pub(crate) fn without_extension(mut value: Vec<u8>) -> Vec<u8> {

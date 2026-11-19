@@ -21,7 +21,7 @@ report.OTHER = b'unused\n'
 output = Path(os.environ.get('RV_SOURCE_FILENAME_PTY', 'target/source-filename-pty.json'))
 output.parent.mkdir(parents=True, exist_ok=True)
 
-def startup(native, command_line, variable_source, script, inputs, link, arguments=(), steps=()):
+def startup(native, command_line, variable_source, script, inputs, link, arguments=(), steps=(), history=None, use_default_history=False):
     with tempfile.TemporaryDirectory(prefix='rv-source-file-') as directory:
         root = Path(directory)
         path = root / os.fsdecode(variable_source)
@@ -34,8 +34,15 @@ def startup(native, command_line, variable_source, script, inputs, link, argumen
             capture.chmod(0o755)
         if link:
             (root / link[0]).symlink_to(root / link[1])
-        args = [report.VIM, '-N', '-n', '-i', 'NONE', '--noplugin', '-u'] if native else [report.BINARY, '-u']
-        args.append(os.fsdecode(command_line))
+        if native:
+            args = [report.VIM, '-N', '-n', '--noplugin']
+            if not use_default_history:
+                args.extend(('-i', history or 'NONE'))
+        else:
+            args = [report.BINARY]
+            if history is not None:
+                args.extend(('-i', history))
+        args.extend(('-u', os.fsdecode(command_line)))
         args.extend(os.fsdecode(argument) for argument in arguments)
         master, slave = pty.openpty()
         fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack('HHHH', 24, 80, 0, 0))
@@ -44,7 +51,7 @@ def startup(native, command_line, variable_source, script, inputs, link, argumen
             os.setsid()
             fcntl.ioctl(0, termios.TIOCSCTTY, 0)
         process = subprocess.Popen(args, cwd=root, stdin=slave, stdout=slave, stderr=slave,
-                                   env={**os.environ, 'TERM': 'xterm-256color'}, preexec_fn=own_terminal)
+                                   env={**os.environ, 'TERM': 'xterm-256color', 'HOME': str(root)}, preexec_fn=own_terminal)
         data = bytearray()
         confirmations = 0
         try:
@@ -56,13 +63,15 @@ def startup(native, command_line, variable_source, script, inputs, link, argumen
                     except OSError:
                         if process.poll() is None:
                             raise
-                shown = data.count(b'Press ENTER or type command to continue')
-                if shown > confirmations and process.poll() is None:
-                    os.write(master, b'\r')
-                    confirmations = shown
-                if steps and steps[0][0] in report.plain(data) and process.poll() is None:
+                plain = report.plain(data)
+                shown = plain.count(b'Press ENTER or type command to continue')
+                if steps and steps[0][0] in plain and process.poll() is None:
                     os.write(master, steps[0][1])
                     steps = steps[1:]
+                    confirmations = shown
+                elif shown > confirmations and process.poll() is None:
+                    os.write(master, b'\r')
+                    confirmations = shown
                 assert time.monotonic() < stop, (args,bytes(data[-1500:]))
             while select.select([master], [], [], 0)[0]:
                 try:
@@ -149,7 +158,7 @@ for token in ('<sfile>','<slnum>','<sflnum>','<SID>','<stack>','<afile>','<abuf>
     case = (token,b'BODY\n',b'',f':read {token} | set number\r'.encode(),False)
     row = {'name':token}
     for side,native in [('native',True),('rust',False)]:
-        row[side] = report.observe(case,b'',native)
+        row[side] = report.observe(case,b'',native,disable_viminfo=token.startswith('#<'))
         assert row[side]['exit']==0 and row[side]['restored']
         assert bytes(row[side]['source']) == bytes(row[side]['saved']) == b'BODY\n'
     row['differences'] = [field for field in ('post','acknowledged','source','saved','exit','restored')
@@ -158,4 +167,29 @@ for token in ('<sfile>','<slnum>','<sflnum>','<SID>','<stack>','<afile>','<abuf>
     output.write_text(json.dumps(rows))
     print(token,row['differences'],flush=True)
 
-assert len(rows)==24 and not any(row['differences'] for row in rows)
+oldfiles = b'# File history\n*encoding=utf-8\n\n> raw\xff.txt\n\n> two space.txt\n\n> three.txt\n'
+for label, history, script, steps, expected in [
+    ('oldfile-read', 'history', b'', ((b'BODY', b':0r #<1\r:w! captured\r:q!\r'),), b'RAW\nBODY\n'),
+    ('oldfile-default', None, b'', ((b'BODY', b':0r #<1\r:w! captured\r:q!\r'),), b'RAW\nBODY\n'),
+    ('oldfile-negative', 'history', b'', ((b'BODY', b':0r #<-1\r:w! captured\r:q!\r'),), b'TWO\nBODY\n'),
+    ('oldfile-shell', 'history', b'set shell=./capture-args\n',
+     ((b'BODY', b':!echo #<1:t\r'), (b'ENTER or type command to continue', b'\r:q!\r')), b'-c\0echo raw\xff.txt\0'),
+    ('oldfile-tab', 'history', b'', ((b'BODY', b':e #<2\t'), (b'space.txt', b'\r:w! captured\r:q!\r')), b'TWO\n'),
+    ('oldfiles-deferred-until-after-config', 'history', b'!./capture-args #<1\n', ((b'BODY', b':q!\r'),), None),
+]:
+    inputs = {'history': oldfiles, '.viminfo': oldfiles, 'start.txt': b'BODY\n', os.fsdecode(b'raw\xff.txt'): b'RAW\n',
+              'two space.txt': b'TWO\n', 'three.txt': b'THREE\n', 'capture-args': capture_script}
+    row = {'name': label}
+    for side, native in [('native', True), ('rust', False)]:
+        row[side] = startup(native, default, default, script, inputs, None, (b'start.txt',), steps, history,
+                            use_default_history=history is None)
+        assert row[side]['exit'] == 0 and row[side]['restored'], (label, side, row[side])
+        if expected is None:
+            assert b'E684: list index out of range: 1' in report.plain(bytes(row[side]['raw'])), (label, side)
+    captured = None if expected is None else list(expected)
+    row['differences'] = [side for side in ('native', 'rust') if row[side]['captured'] != captured]
+    rows.append(row)
+    output.write_text(json.dumps(rows))
+    print(label, row['differences'], flush=True)
+
+assert len(rows)==30 and not any(row['differences'] for row in rows)

@@ -38,6 +38,22 @@ impl Editor {
         &self.startup_arguments
     }
 
+    pub fn set_oldfiles(&mut self, names: Vec<PathBuf>) {
+        self.oldfiles = names;
+    }
+
+    pub fn oldfile(&self, index: i32) -> Option<&std::path::Path> {
+        let offset = i64::from(index) - 1;
+        let position = if offset < 0 {
+            self.oldfiles
+                .len()
+                .checked_sub(offset.unsigned_abs() as usize)?
+        } else {
+            offset as usize
+        };
+        self.oldfiles.get(position).map(PathBuf::as_path)
+    }
+
     pub fn set_search_pattern(&mut self, pattern: String) {
         self.set_search_pattern_text(pattern.into());
     }

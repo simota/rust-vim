@@ -565,9 +565,14 @@ pub fn run(
             .and_then(|path| std::fs::canonicalize(path).ok()),
     );
     editor.set_home_directory(home);
-    let (config, arguments) = startup_paths(args, std::env::var_os("HOME"))?;
+    let StartupPaths {
+        config,
+        files: arguments,
+        viminfo,
+    } = startup_paths(args, std::env::var_os("HOME"))?;
     let file = arguments.first().cloned();
     editor.set_startup_arguments(arguments);
+    editor.set_oldfiles(Vec::new());
     editor.set_startup_file_report_name(file.clone());
     let source = config.as_deref().map(crate::config::open_config);
     let file = file
@@ -608,6 +613,9 @@ pub fn run(
     let startup_effects = startup_output.effects;
     if matches!(startup_effects.as_slice(), [Effect::Quit]) {
         return Ok(());
+    }
+    if let Some(path) = viminfo {
+        editor.set_oldfiles(crate::viminfo::oldfiles(&path).unwrap_or_default());
     }
     let (cols, rows) = rv_tui::size()?;
     if editor.dimensions() != (cols, rows) {
@@ -1464,14 +1472,21 @@ fn next_event(
     }
 }
 
-type StartupPaths = (Option<std::path::PathBuf>, Vec<std::path::PathBuf>);
+struct StartupPaths {
+    config: Option<std::path::PathBuf>,
+    files: Vec<std::path::PathBuf>,
+    viminfo: Option<std::path::PathBuf>,
+}
 
 fn startup_paths(
     args: impl IntoIterator<Item = std::ffi::OsString>,
     home: Option<std::ffi::OsString>,
 ) -> io::Result<StartupPaths> {
-    let mut config =
-        home.map(|home| std::path::PathBuf::from(home).join(".config/rust-vim/init.vim"));
+    let home = home.map(std::path::PathBuf::from);
+    let mut config = home
+        .as_ref()
+        .map(|home| home.join(".config/rust-vim/init.vim"));
+    let mut viminfo = home.map(|home| home.join(".viminfo"));
     let mut files = Vec::new();
     let mut args = args.into_iter();
     while let Some(arg) = args.next() {
@@ -1479,19 +1494,32 @@ fn startup_paths(
             files.extend(args.map(std::path::PathBuf::from));
             break;
         }
-        if arg == "-u" {
+        if arg == "-u" || arg == "-i" {
             let value = args.next().ok_or_else(|| {
                 io::Error::new(
                     io::ErrorKind::InvalidInput,
-                    "-uには設定ファイル名が必要です",
+                    if arg == "-u" {
+                        "-uには設定ファイル名が必要です"
+                    } else {
+                        "-iには履歴ファイル名が必要です"
+                    },
                 )
             })?;
-            config = (value != "NONE").then(|| value.into());
+            let path = (value != "NONE").then(|| value.into());
+            if arg == "-u" {
+                config = path;
+            } else {
+                viminfo = path;
+            }
         } else {
             files.push(arg.into());
         }
     }
-    Ok((config, files))
+    Ok(StartupPaths {
+        config,
+        files,
+        viminfo,
+    })
 }
 
 #[cfg(test)]
@@ -1503,6 +1531,7 @@ mod tests {
                 args.iter().map(std::ffi::OsString::from),
                 home.map(Into::into),
             )
+            .map(|paths| (paths.config, paths.files))
         };
         assert_eq!(
             parse(&["input"], Some("/home/example")).unwrap(),
@@ -1526,7 +1555,7 @@ mod tests {
     fn startup_retains_each_raw_filename_in_order() {
         use std::ffi::OsString;
         use std::os::unix::ffi::{OsStrExt, OsStringExt};
-        let (_, files) = super::startup_paths(
+        let paths = super::startup_paths(
             [
                 OsString::from("one"),
                 OsString::from_vec(b"raw\xff name".to_vec()),
@@ -1539,11 +1568,31 @@ mod tests {
             None,
         )
         .unwrap();
-        let names: Vec<_> = files
+        let names: Vec<_> = paths
+            .files
             .into_iter()
             .map(|file| file.as_os_str().as_bytes().to_vec())
             .collect();
         assert_eq!(names, [b"one".as_slice(), b"raw\xff name", b"-u", b"last"]);
+    }
+
+    #[test]
+    fn startup_selects_default_explicit_or_disabled_viminfo() {
+        let parse = |args: &[&str]| {
+            super::startup_paths(
+                args.iter().map(std::ffi::OsString::from),
+                Some("/home/example".into()),
+            )
+        };
+        assert_eq!(
+            parse(&[]).unwrap().viminfo,
+            Some("/home/example/.viminfo".into())
+        );
+        let explicit = parse(&["-i", "history", "--", "-i"]).unwrap();
+        assert_eq!(explicit.viminfo, Some("history".into()));
+        assert_eq!(explicit.files, [std::path::PathBuf::from("-i")]);
+        assert_eq!(parse(&["-i", "NONE"]).unwrap().viminfo, None);
+        assert!(parse(&["-i"]).is_err());
     }
 
     fn submit(effect: Effect, sender: &mpsc::Sender<Message>) -> bool {

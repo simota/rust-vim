@@ -83,10 +83,18 @@ pub(crate) fn expression(
             allow_modifiers: !matches!(token, "<cword>" | "<cWORD>"),
         });
     }
+    if let Some((index, used)) = crate::filename::oldfile_reference(text) {
+        return Some(FilenameCompletionExpression {
+            value: ByteText::from_bytes(crate::filename::oldfile_name(editor, index).ok()?),
+            used,
+            unnamed: false,
+            allow_modifiers: true,
+        });
+    }
     let first = *text.as_bytes().first()?;
     let (path, used) = match first {
         b'%' => (editor.ex_filename('%'), 1),
-        b'#' if crate::filename::oldfiles_index(text).is_none() => {
+        b'#' => {
             let used = 1 + text[1..].bytes().take_while(u8::is_ascii_digit).count();
             let number = if used == 1 {
                 0

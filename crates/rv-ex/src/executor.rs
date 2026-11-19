@@ -1145,9 +1145,7 @@ fn filename(
             }
             '%' | '#' | '<' if c != '<' || variable.is_some() => {
                 let argument_list = argument[at..].starts_with("##");
-                if let Some(index) = crate::filename::oldfiles_index(&argument[at..]) {
-                    return Err(crate::filename::missing_oldfile(index));
-                }
+                let oldfile = crate::filename::oldfile_reference(&argument[at..]);
                 let mut number = 0u32;
                 if c == '#' {
                     while let Some((_, digit)) =
@@ -1163,6 +1161,14 @@ fn filename(
                 let (value, unnamed) = if argument_list {
                     chars.next();
                     (crate::filename::argument_list(editor, false)?, false)
+                } else if let Some((index, count)) = oldfile {
+                    for _ in 1..count {
+                        chars.next();
+                    }
+                    (
+                        crate::filename::oldfile_name(editor, index)?.to_vec(),
+                        false,
+                    )
                 } else if let Some(token) = variable {
                     for _ in token[1..].bytes() {
                         chars.next();

@@ -339,6 +339,34 @@ fn empty_oldfiles_indices_abort_both_file_and_shell_commands() {
 }
 
 #[test]
+fn oldfiles_references_keep_bytes_and_consume_vims_index_syntax() {
+    for (command, expected) in [
+        ("read #<1", b"directory/raw\xff.txt".as_slice()),
+        ("read #<-1", b"two space.txt"),
+        ("read #<+1", b"directory/raw\xff.txt+1"),
+        ("read #< 1", b"directory/raw\xff.txt 1"),
+        ("read #<1:t", b"raw\xff.txt"),
+        ("read #<1<.bak", b"directory/raw\xff.bak"),
+    ] {
+        let mut editor = editor();
+        editor.set_oldfiles(
+            [
+                b"directory/raw\xff.txt".as_slice(),
+                b"two space.txt",
+                b"three.txt",
+            ]
+            .map(|name| OsString::from_vec(name.to_vec()).into())
+            .to_vec(),
+        );
+        let effects = editor.execute_ex(command);
+        let [Effect::LoadFile { path, .. }] = effects.as_slice() else {
+            panic!("{command}: {effects:?}");
+        };
+        assert_eq!(path.as_os_str().as_bytes(), expected);
+    }
+}
+
+#[test]
 fn an_empty_argument_list_is_distinct_from_an_unset_alternate_file() {
     for command in ["read ##", "write ##", "!echo ##"] {
         let mut editor = editor();

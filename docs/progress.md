@@ -334,6 +334,10 @@ silentリサイズをce9d39bへコミットした。次の範囲出力では、�
 
 合成VimInfoのファイル名履歴から、設定実行中の空のリストと、その後に読み込んだ履歴の正・負添字、修飾子、補完を固定Vimで観測した。証跡はex-argument-filename/native-oldfiles-history3.json。不正UTF-8・改行・Ctrl-Vを含む名前、重複、末尾空白と本文読込を別の合成履歴で照合した。証跡はnative-oldfiles-bytes2.json。製品での履歴取得と、`##` に含まれる環境変数・HOMEの処理は残件。後者の固定Vim観測6件は同ディレクトリのnative-environment-arguments.jsonへ保存した。
 
+履歴の取得を起動設定の完了後に接続し、`~/.viminfo`、`-i path`、`-i NONE` を扱う。ファイル名の元バイトと順序を保ち、ファイル操作、シェル、補完で同じ `#<N` の添字を解決する。旧c419966では `-i` が初期ファイルになるため、同じ実端末試験が開始画面で停止した。実装候補の固定Vim比較は30対が一致し、追加6対で明示・既定の履歴読込、負の添字、シェル、Tab補完、設定中のE684と設定後の操作を検証した。初回採取では画面差分が空白セルを再出力しないため補完の目印を待ち続け、設定診断ではSGR付きのEnterプロンプトを待ち続けた。実画面で共通の目印を確認し、診断文字列・保存結果・終了・端末属性の比較を維持した。ユーザーの履歴を使わず、合成履歴と分離したHOMEで実行した。統合8検査はすべて成功し、Rust 2659件（失敗・無視0）、固定Vimとの実端末84対、設定起動11件、シェル引数88条件を確認した。入力1348件、実行物3件、Git設定・hook14件を照合した。証跡はex-oldfiles/verified-final.json。別の先行実端末2対では、引数名中の環境変数が単引用符内のシェル引数と通常のreadで展開される固定Vimとの差を再現した。証跡はargument-environment-red.json。
+
+固定a4ddea5のファジングはExパーサが1801秒・19,860,103回で終了0、失敗artifact0、lock不変。最大RSSは576 MiB。次の正規表現パーサは同じ監督で稼働中。両対象を通した最終監査とcorpusの取り込みは後続。
+
 別の未完了項目magicを固定Vimで15条件観測した。新しい検索・番地・globalは現在のmagicを使い、nや空検索、空の検索番地は保存時の設定を使う。検索レジスタに直接代入したパターンはmagicで解釈し、\m/\Mは初期値を上書きする。隔離の正規表現パーサに初期モード、Engineに型付きmagicと保存済みモードを接続した。先行設定エラーを再現し、正規表現143件、Normal検索18件、番地17件とglobalの関連試験が成功した。未接続は検索区切りの走査、増分検索と強調の要求、global・置換で以前のパターンを再利用する場合、置換とmapping補完。隔離先はmagic-option/checkout、固定Vimの証跡はmagic-option/native.json。
 
 旧c7cf9f3の全CIは監督4166077がexit 1で終了した。入力監査差異0。`pty-filter-pending-interrupt.py`のNative側で、子processの完了前に観測してchild_startedがfalseだった。同じ既存試験の再実行でも、異なるCtrl-C形式で同じ未完了画面を採取した。両方とも後続raw出力にフィルタ完了の3行報告があり、終了/保存/端末復元は成功。元ログと失敗画面を /tmp/rust-vim-ci-c7cf9f3-audit に保持。子の完了目印と端末モードを待ち、報告行が出る条件ではその画面を待って採取するよう修正。元のCtrl-C形式、readonly/通常、行数を維持し、固定c7cf9f3とde39386の両実行物で各18実PTY対が全一致した。証跡はfilter-pending-recheckのsettled-cases.jsonとcurrent/settled-cases.json。観測修正を5f405f8へコミットした。全CIの最新commitでの成功は未達。

@@ -30,7 +30,7 @@ def plain(raw):
     return re.sub(rb'\x1b\[[0-?]*[ -/]*[@-~]', b'', raw)
 
 
-def observe(case, signal_byte, native, following=(), ready=None, startup_ready=None, terminal_codes=(), following_ready=None, settle_command_escape=True, acknowledgement=b'\r', initial_size=(24, 80), cleanup=b'', cwd=None, startup_config=None, attribute_cells=(), cursor_visibility=False):
+def observe(case, signal_byte, native, following=(), ready=None, startup_ready=None, terminal_codes=(), following_ready=None, settle_command_escape=True, acknowledgement=b'\r', initial_size=(24, 80), cleanup=b'', cwd=None, startup_config=None, attribute_cells=(), cursor_visibility=False, disable_viminfo=False):
     label, original, prelude, command = case[:4]
     warning_expected = len(case) == 4 or case[4]
     answers = after = b''
@@ -57,6 +57,8 @@ def observe(case, signal_byte, native, following=(), ready=None, startup_ready=N
         args = [VIM, '-Nu', config, '-N', '-n', '-i', 'NONE'] if native else [BINARY]
         if not native and startup_config is not None:
             args += ['-u', config]
+        if not native and disable_viminfo:
+            args += ['-i', 'NONE']
         if terminal_codes:
             if native:
                 quoted = lambda data: '"' + ''.join('\\x%02x' % byte for byte in data) + '"'
