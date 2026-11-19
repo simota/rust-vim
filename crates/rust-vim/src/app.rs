@@ -550,6 +550,11 @@ pub fn run(
         .map(|path| std::env::current_dir().map(|cwd| crate::fileio::startup_filename(&path, &cwd)))
         .transpose()?;
     editor = editor.with_ex_handler(std::rc::Rc::new(rv_ex::Executor));
+    if rustix::process::getuid().is_root() {
+        editor
+            .set_option_default("modeline", rv_engine::OptionValue::Bool(false))
+            .expect("modeline option");
+    }
     crate::input::configure_terminal_profile(&mut editor);
     editor
         .set_option_default(

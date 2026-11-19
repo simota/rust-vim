@@ -46,6 +46,7 @@ impl Editor {
             self.flush_generated_input();
             return self.drain_input();
         }
+        let modelines = self.file_modelines(&loaded.text);
         let first_end = loaded.text.split('\n').next().expect("first line").len();
         self.with_context_marks(|buffer| {
             buffer.apply(Transaction {
@@ -121,6 +122,7 @@ impl Editor {
                 .roundtrip_warning
                 .then(|| "文字コードの往復変換が一致しません。上書きには :w! が必要です".into())
         };
+        self.apply_file_modelines(modelines);
         if self.message.is_none()
             && let Some(report) = report
         {

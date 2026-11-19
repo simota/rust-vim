@@ -41,6 +41,13 @@ cases = [
      b'ab\n\xffcd\nzz xx yy\n'),
     ('raw-middle', b'abc def \xffsuffix\n', b':edit! ++bin body\r:set tw=6\r0wwiAA BB CC \x1b',
      b'abc\ndef AA\nBB CC \xffsuffix\n'),
+    ('modeline-wrap', b'vim: tw=8 et\nred blue\n', b':set modeline\r:edit! body\rGA green yellow\x1b',
+     b'vim: tw=8 et\nred blue\ngreen\nyellow\n'),
+    ('modeline-binary', b'vim: tw=8 et\nred blue\n', b':set modeline\r:edit! ++bin body\rGA green yellow\x1b',
+     b'vim: tw=8 et\nred blue green yellow\n'),
+    ('modeline-stop', b'vim: nomodeline:tw=8:et\nred blue\nvim: tw=20\n',
+     b':set modeline tw=0\r:edit! body\r2GA green yellow\x1b',
+     b'vim: nomodeline:tw=8:et\nred blue\ngreen\nyellow\nvim: tw=20\n'),
 ]
 rows = []
 try:

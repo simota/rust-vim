@@ -209,6 +209,7 @@ impl Editor {
         report: Option<ByteText>,
     ) -> Vec<Effect> {
         let target = pending.buffer;
+        let modelines = self.file_modelines(&loaded.text);
         let first_end = loaded.text.split('\n').next().expect("first line").len();
         // 読込前の空bufferを最初の変更と同じundo履歴へ残す。
         self.with_context_marks(|buffer| {
@@ -298,6 +299,7 @@ impl Editor {
                 .roundtrip_warning
                 .then(|| "文字コードの往復変換が一致しません。上書きには :w! が必要です".into())
         };
+        self.apply_file_modelines(modelines);
         if self.message.is_none()
             && let Some(report) = report
         {
@@ -1169,7 +1171,7 @@ impl Editor {
         if let Some(task) = pending.startup_substitute.take() {
             return self.finish_startup_substitute(pending, task, result);
         }
-        let succeeded = result.is_ok();
+        let mut succeeded = result.is_ok();
         match result {
             Ok(loaded) => {
                 let edit_report = (pending.edit || pending.startup).then(|| {
@@ -1217,6 +1219,7 @@ impl Editor {
                 if let Some(insert) = pending.startup_insert.take() {
                     return self.finish_startup_insert(pending, insert, loaded, edit_report);
                 }
+                let modelines = self.file_modelines(&loaded.text);
                 let original = pending.buffer;
                 let known = self.find_named_buffer(&pending.path);
                 let target = if let Some(id) = known {
@@ -1400,6 +1403,9 @@ impl Editor {
                         "文字コードの往復変換が一致しません。上書きには :w! が必要です".into()
                     })
                 };
+                if !self.apply_file_modelines(modelines) {
+                    succeeded = self.keep_load_command_after_modeline_error(request);
+                }
                 if self.message.is_none()
                     && let Some(report) = edit_report
                 {

@@ -153,6 +153,7 @@ impl Editor {
             cursor_before: cursor,
             cursor_after: cursor,
         };
+        let modelines = self.file_modelines(&loaded.text);
         let first_end = loaded.text.as_str().find('\n').unwrap_or(loaded.text.len());
         let edit = if let Some(at) = split {
             tx(0..0, ByteText::from(&text.as_str()[..=at]))
@@ -209,6 +210,7 @@ impl Editor {
         self.record_saved_file_options(pending.buffer);
         self.initialize_recovery_modified(pending.buffer);
         self.message = warning;
+        self.apply_file_modelines(modelines);
         if task.confirmation.is_some() {
             self.startup_confirmation_read_report = Some(if is_new_file {
                 StartupConfirmationReadReport::New(report.clone())

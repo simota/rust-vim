@@ -83,6 +83,14 @@ impl PendingEx {
 
 /// 実装の所有者は実行ファイル。engineからrv-exへは依存しない。
 pub trait ExHandler {
+    /// Applies file-origin option arguments without dispatching Ex commands.
+    fn apply_modeline(
+        &self,
+        _editor: &mut Editor,
+        _arguments: &rv_core::ByteText,
+    ) -> Result<(), crate::MessageLine> {
+        Ok(())
+    }
     fn command_line_special_key(&self, _code: i32, _modifiers: u8) -> Option<rv_core::ByteText> {
         None
     }
@@ -773,6 +781,18 @@ impl Editor {
             effects.extend(self.drain_input());
         }
         effects
+    }
+
+    pub(super) fn keep_load_command_after_modeline_error(&mut self, request: RequestId) -> bool {
+        if let Some(pending) = &mut self.pending_ex
+            && pending.request == request
+            && pending.load_command.is_some()
+        {
+            pending.command = rv_core::ByteText::default();
+            true
+        } else {
+            false
+        }
     }
 
     pub(super) fn finish_ex_io(

@@ -81,6 +81,7 @@ impl Editor {
                 return self.finish_read(read.pending, after, Err(error), read.empty_buffer, None);
             }
         };
+        let modelines = self.file_modelines(&loaded.text);
         let after = read.pending.after.expect("read address");
         let count = read.loaded.text.split('\n').count();
         assert!(
@@ -168,6 +169,7 @@ impl Editor {
         self.sync_file_option_values(target);
         self.record_saved_file_options(target);
         self.initialize_recovery_modified(target);
+        self.apply_file_modelines(modelines);
         read.pending.startup_read_done = Some(StartupReadDone {
             additional_lines: argument_lines - 1,
             warning,

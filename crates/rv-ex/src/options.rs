@@ -196,6 +196,30 @@ enum Prefix {
     Invert,
 }
 
+pub(super) fn apply_modeline(
+    editor: &mut Editor,
+    arguments: &ByteText,
+) -> Result<(), rv_engine::MessageLine> {
+    let mut argument = ByteText::default();
+    let effects = execute_set_words(
+        editor,
+        arguments,
+        &ByteText::default(),
+        &mut Vec::new(),
+        "modeline",
+        &mut argument,
+    )
+    .map_err(|error| {
+        set_error_report(
+            &error,
+            &argument,
+            editor.file_options().format == rv_engine::FileFormat::Mac,
+        )
+    })?;
+    debug_assert!(effects.is_none(), "modeline options cannot request effects");
+    Ok(())
+}
+
 pub(super) fn execute_set(
     editor: &mut Editor,
     arguments: &ByteText,
@@ -243,7 +267,7 @@ fn execute_set_words(
     error_argument: &mut ByteText,
 ) -> Result<Option<Vec<rv_engine::Effect>>, String> {
     let target = match command_name {
-        "setlocal" => rv_engine::OptionTarget::Local,
+        "setlocal" | "modeline" => rv_engine::OptionTarget::Local,
         "setglobal" => rv_engine::OptionTarget::Global,
         _ => rv_engine::OptionTarget::Both,
     };
@@ -267,6 +291,9 @@ fn execute_set_words(
             &arguments.as_str()[end..end + separators],
         ));
         if matches!(word, "all&" | "all&vi" | "all&vim") {
+            if command_name == "modeline" {
+                return Err("E518: Unknown option".into());
+            }
             let suffix = &word[3..];
             editor.reset_modified_option_with_target(target);
             let resets = rv_engine::OPTION_DEFS
@@ -287,7 +314,9 @@ fn execute_set_words(
             }
             continue;
         }
-        if terminal_codes::execute(editor, &crate::text_part(arguments, raw), messages)? {
+        if command_name != "modeline"
+            && terminal_codes::execute(editor, &crate::text_part(arguments, raw), messages)?
+        {
             continue;
         }
         if word_bytes.has_raw_bytes() && (word.starts_with("t_") || word.starts_with('<')) {
@@ -311,6 +340,52 @@ fn execute_set_words(
         } else {
             return Err("E518: Unknown option".into());
         };
+        if command_name == "modeline"
+            && !matches!(
+                def.name,
+                "ambiwidth"
+                    | "binary"
+                    | "endofline"
+                    | "expandtab"
+                    | "fileencoding"
+                    | "fileencodings"
+                    | "fileformat"
+                    | "fileformats"
+                    | "history"
+                    | "hlsearch"
+                    | "ignorecase"
+                    | "incsearch"
+                    | "isfname"
+                    | "isident"
+                    | "joinspaces"
+                    | "maxmapdepth"
+                    | "modeline"
+                    | "modelines"
+                    | "modifiable"
+                    | "modified"
+                    | "more"
+                    | "number"
+                    | "readonly"
+                    | "report"
+                    | "shelltemp"
+                    | "shiftwidth"
+                    | "smartcase"
+                    | "suffixes"
+                    | "textwidth"
+                    | "timeout"
+                    | "timeoutlen"
+                    | "ttimeout"
+                    | "ttimeoutlen"
+                    | "wildchar"
+                    | "wildcharm"
+                    | "wildignore"
+                    | "wildignorecase"
+                    | "wrapmargin"
+                    | "wrapscan"
+            )
+        {
+            return Err("E520: Not allowed in a modeline".into());
+        }
         let suffix = &word[split..];
         if matches!(suffix.as_bytes().first(), Some(b'?' | b'!' | b'&' | b'<'))
             && !matches!(suffix, "?" | "!" | "&" | "&vi" | "&vim" | "<")
@@ -373,7 +448,7 @@ fn execute_set_words(
                 editor.set_option_with_target(name, OptionValue::Int(5), target)?;
             } else if def.name == "history" && suffix == "&vi" {
                 editor.set_option_with_target(name, OptionValue::Int(0), target)?;
-            } else if def.name == "more" && suffix == "&vi" {
+            } else if matches!(def.name, "more" | "modeline") && suffix == "&vi" {
                 editor.set_option_with_target(name, OptionValue::Bool(false), target)?;
             } else if def.name == "fileformats" && suffix == "&vi" {
                 editor.set_option_with_target(name, OptionValue::Str("".into()), target)?;

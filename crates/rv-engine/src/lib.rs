@@ -103,6 +103,7 @@ pub struct RequestId(pub u64);
 mod insert;
 mod insert_wrap;
 mod marks;
+mod modeline;
 mod motion;
 mod word;
 pub use word::word_class;

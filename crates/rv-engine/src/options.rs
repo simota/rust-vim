@@ -199,6 +199,24 @@ pub static OPTION_DEFS: LazyLock<Vec<OptionDef>> = LazyLock::new(|| {
             default: OptionValue::Int(0),
         },
         OptionDef {
+            name: "modeline",
+            short: Some("ml"),
+            scope: OptionScope::Buffer,
+            expands_environment: false,
+            minimum: None,
+            below_minimum: BelowMinimum::Clamp,
+            default: OptionValue::Bool(true),
+        },
+        OptionDef {
+            name: "modelines",
+            short: Some("mls"),
+            scope: OptionScope::Global,
+            expands_environment: false,
+            minimum: None,
+            below_minimum: BelowMinimum::Clamp,
+            default: OptionValue::Int(5),
+        },
+        OptionDef {
             name: "number",
             short: Some("nu"),
             scope: OptionScope::Window,
@@ -452,9 +470,12 @@ impl Default for Options {
         }
     }
 }
-// Saved values are internal. New buffers inherit saved widths but start
-// without a saved expandtab value.
-const SAVED_WIDTHS: [&str; 2] = ["textwidth_before_binary", "wrapmargin_before_binary"];
+// New buffers inherit these saved values. The saved expandtab is buffer-local.
+const INHERITED_BINARY_OPTIONS: [&str; 3] = [
+    "textwidth_before_binary",
+    "wrapmargin_before_binary",
+    "modeline_before_binary",
+];
 
 pub(super) fn update_options_for_binary(values: &mut OptionValues, was_binary: bool, binary: bool) {
     for (name, saved, default) in [
@@ -463,8 +484,21 @@ pub(super) fn update_options_for_binary(values: &mut OptionValues, was_binary: b
             "expandtab_before_binary",
             OptionValue::Bool(false),
         ),
-        ("textwidth", SAVED_WIDTHS[0], OptionValue::Int(0)),
-        ("wrapmargin", SAVED_WIDTHS[1], OptionValue::Int(0)),
+        (
+            "textwidth",
+            INHERITED_BINARY_OPTIONS[0],
+            OptionValue::Int(0),
+        ),
+        (
+            "wrapmargin",
+            INHERITED_BINARY_OPTIONS[1],
+            OptionValue::Int(0),
+        ),
+        (
+            "modeline",
+            INHERITED_BINARY_OPTIONS[2],
+            OptionValue::Bool(false),
+        ),
     ] {
         if binary {
             if !was_binary {
@@ -486,7 +520,7 @@ impl Options {
             .collect();
         if scope == OptionScope::Buffer {
             values.extend(
-                SAVED_WIDTHS
+                INHERITED_BINARY_OPTIONS
                     .into_iter()
                     .filter_map(|name| self.values.get(name).cloned().map(|value| (name, value))),
             );
