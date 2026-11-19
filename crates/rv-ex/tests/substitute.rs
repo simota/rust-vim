@@ -591,3 +591,16 @@ fn substitute_count_success_before_error_retains_both_lines_until_enter() {
         assert_eq!(e.buffer().text(), "a a\na a\na a\nend");
     }
 }
+
+#[test]
+fn nomagic_substitution_keeps_pattern_and_replacement_modes_separate() {
+    let mut e = Editor::with_text("origin\na1b\na.b\na2b\na.b\nend".into())
+        .with_ex_handler(Rc::new(rv_ex::Executor));
+    e.execute_ex("set nomagic | 1s/a.b/Y/e | set magic | %&");
+    assert_eq!(e.buffer().text(), "origin\na1b\nY\na2b\nY\nend");
+
+    let mut e =
+        Editor::with_text("a1b\na.b\na.b\na.b".into()).with_ex_handler(Rc::new(rv_ex::Executor));
+    e.execute_ex(r"set nomagic | 2s/a.b/\&X/ | 3s/a.b/~/ | 4s/a.b/\~/");
+    assert_eq!(e.buffer().text(), "a1b\na.bX\n~\n~");
+}

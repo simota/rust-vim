@@ -153,9 +153,9 @@ impl Editor {
         self.search_forward = forward;
         self.search_offset = Default::default();
         if !pattern.is_empty() {
-            self.set_search_pattern_text(pattern.clone());
+            self.set_command_search_pattern(pattern.clone());
         }
-        self.search_slot_pattern = self.search_pattern.clone();
+        self.remember_search_slot();
         let pattern = self
             .search_pattern
             .as_ref()
@@ -166,6 +166,7 @@ impl Editor {
             rv_regex::CompileOptions {
                 ignore_case: enabled("ignorecase"),
                 smart_case: enabled("smartcase"),
+                magic: self.search_pattern_magic,
                 ..Default::default()
             },
         )
@@ -330,13 +331,15 @@ impl Editor {
         let mut wrapped = None;
         let result = loop {
             let delimiter = if forward { '/' } else { '?' };
-            let end = crate::search_pattern_end(query.as_str(), 0, delimiter);
+            let end =
+                crate::search_pattern_end_with_magic(query.as_str(), 0, delimiter, self.magic());
             let pattern = query.slice(0..end.map_or(query.len(), |end| end - 1));
-            let pattern = crate::normalize_search_pattern_text(&pattern, forward);
+            let pattern =
+                crate::normalize_search_pattern_text_with_magic(&pattern, forward, self.magic());
             if !pattern.is_empty() {
-                self.set_search_pattern_text(pattern);
+                self.set_command_search_pattern(pattern);
             }
-            self.search_slot_pattern = self.search_pattern.clone();
+            self.remember_search_slot();
             let rest = if !query.is_empty() {
                 let suffix = end.map_or("", |end| &query.as_str()[end..]);
                 match parse_offset(suffix) {
@@ -372,10 +375,12 @@ impl Editor {
         if result.is_ok() && input.forward && input.ex_line_context.is_some_and(|line| line < 0) {
             wrapped = Some(true);
         }
-        if result.is_ok()
-            && let Some(forward) = wrapped
-        {
-            self.report_search_wrap(forward);
+        if result.is_ok() {
+            if let Some(forward) = wrapped {
+                self.report_search_wrap(forward);
+            } else {
+                self.echo_search_pattern(forward);
+            }
         }
         self.commit_search_result(before, result, input.op, input.register);
         self.check_pcmark();
@@ -398,7 +403,7 @@ impl Editor {
         register: Option<crate::RegisterName>,
     ) {
         let before = self.windows[self.active_window].cursor;
-        self.search_slot_pattern = self.search_pattern.clone();
+        self.remember_search_slot();
         let mut result = self.find_search_position(before, forward, count.unwrap_or(1));
         if forward && self.ex_current_line() < 0 {
             result = result.map(|(pos, _)| (pos, true));
@@ -411,10 +416,43 @@ impl Editor {
             result =
                 self.find_search_position(before, forward, count.unwrap_or(1).saturating_add(1));
         }
-        if matches!(result, Ok((_, true))) {
-            self.report_search_wrap(forward);
+        if let Ok((_, wrapped)) = result {
+            if wrapped {
+                self.report_search_wrap(forward);
+            } else {
+                self.echo_search_pattern(forward);
+            }
         }
         self.commit_search_result(before, result.map(|(next, _)| next), op, register);
+    }
+    fn echo_search_pattern(&mut self, forward: bool) {
+        if self.input_silent {
+            return;
+        }
+        let Some(mut pattern) = self.search_pattern.clone() else {
+            return;
+        };
+        let delimiter = if forward { "/" } else { "?" };
+        let offset = self.search_offset;
+        let suffix = if offset.line {
+            format!("{delimiter}+{}", offset.amount)
+        } else if offset.end && offset.amount == 0 {
+            format!("{delimiter}e")
+        } else if offset.amount != 0 {
+            let unit = if offset.end { 'e' } else { 's' };
+            format!("{delimiter}{unit}{:+}", offset.amount)
+        } else {
+            String::new()
+        };
+        pattern.push_text(&suffix.into());
+        let mut echo = crate::CommandLineEcho::snapshot_text_with_ambiwidth(
+            delimiter,
+            &pattern,
+            self.cols,
+            self.ambiwidth(),
+        );
+        echo.cursor = None;
+        self.command_line_echo = Some(echo);
     }
     fn report_search_wrap(&mut self, forward: bool) {
         self.report_text_cursor_message(
@@ -559,6 +597,7 @@ impl Editor {
             rv_regex::CompileOptions {
                 ignore_case: enabled("ignorecase"),
                 smart_case: enabled("smartcase"),
+                magic: self.search_pattern_magic,
                 ..Default::default()
             },
         )

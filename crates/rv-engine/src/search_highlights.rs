@@ -13,6 +13,7 @@ pub struct IncSearchRequest {
     pub count: u32,
     pub wrapscan: bool,
     pub previous_pattern: Option<rv_core::ByteText>,
+    pub previous_magic: bool,
     pub selection: Option<(Pos, crate::VisualKind)>,
 }
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -35,6 +36,7 @@ pub struct SearchHighlightRequest {
     pub pattern: rv_core::ByteText,
     pub ignore_case: bool,
     pub smart_case: bool,
+    pub magic: bool,
     pub visual: Option<RangeInclusive<usize>>,
     pub preview: Option<IncSearchRequest>,
 }
@@ -47,11 +49,13 @@ impl SearchHighlightRequest {
         if cancelled() {
             return Ok(None);
         }
-        let (pattern, preview, visual) = if let Some(input) = &self.preview {
+        let (pattern, preview, visual, magic) = if let Some(input) = &self.preview {
             let mut editor = Editor::default();
             let buffer = editor.windows[editor.active_window].buffer;
             editor.buffers[buffer] = rv_core::Buffer::from_snapshot(self.snapshot.clone());
             editor.search_pattern = input.previous_pattern.clone();
+            editor.search_pattern_magic = input.previous_magic;
+            editor.set_option("magic", OptionValue::Bool(self.magic))?;
             editor.set_option("ignorecase", OptionValue::Bool(self.ignore_case))?;
             editor.set_option("smartcase", OptionValue::Bool(self.smart_case))?;
             editor.set_option("wrapscan", OptionValue::Bool(input.wrapscan))?;
@@ -88,15 +92,17 @@ impl SearchHighlightRequest {
                     .clone(),
                 found,
                 visual,
+                editor.search_pattern_magic,
             )
         } else {
-            (self.pattern.clone(), None, self.visual.clone())
+            (self.pattern.clone(), None, self.visual.clone(), self.magic)
         };
         Regex::compile_text(
             &pattern,
             CompileOptions {
                 ignore_case: self.ignore_case,
                 smart_case: self.smart_case,
+                magic,
                 ..Default::default()
             },
         )
@@ -111,6 +117,7 @@ impl SearchHighlightRequest {
                         !crate::search_pattern::suppress_preview_highlights(
                             self.pattern.as_str(),
                             input.forward,
+                            self.magic,
                         )
                     }),
                 })
@@ -151,13 +158,17 @@ impl HighlightState {
                     && preview.count == current.count.unwrap_or(1)
                     && preview.wrapscan == enabled(editor, "wrapscan")
                     && preview.previous_pattern.as_ref() == saved_pattern(editor)
+                    && preview.previous_magic == editor.search_pattern_magic
+                    && self.job.magic == editor.magic()
                     && preview.selection
                         == editor
                             .visual_selection()
                             .map(|(anchor, _, kind)| (anchor, kind))
             }
             (None, None) => {
-                enabled(editor, "hlsearch") && saved_pattern(editor) == Some(&self.job.pattern)
+                enabled(editor, "hlsearch")
+                    && saved_pattern(editor) == Some(&self.job.pattern)
+                    && self.job.magic == editor.search_pattern_magic
             }
             _ => false,
         };
@@ -263,6 +274,7 @@ impl Editor {
             count: input.count.unwrap_or(1),
             wrapscan: enabled(self, "wrapscan"),
             previous_pattern: saved_pattern(self).cloned(),
+            previous_magic: self.search_pattern_magic,
             selection: self
                 .visual_selection()
                 .map(|(anchor, _, kind)| (anchor, kind)),
@@ -284,6 +296,11 @@ impl Editor {
             pattern,
             ignore_case: enabled(self, "ignorecase"),
             smart_case: enabled(self, "smartcase"),
+            magic: if preview.is_some() {
+                self.magic()
+            } else {
+                self.search_pattern_magic
+            },
             visual,
             preview,
         };
@@ -332,11 +349,13 @@ impl Editor {
         let mut position = self.buffer().floor_pos(input.origin);
         loop {
             let delimiter = if forward { '/' } else { '?' };
-            let end = crate::search_pattern_end(query.as_str(), 0, delimiter);
+            let end =
+                crate::search_pattern_end_with_magic(query.as_str(), 0, delimiter, self.magic());
             let pattern = query.slice(0..end.map_or(query.len(), |end| end - 1));
-            let pattern = crate::normalize_search_pattern_text(&pattern, forward);
+            let pattern =
+                crate::normalize_search_pattern_text_with_magic(&pattern, forward, self.magic());
             if !pattern.is_empty() {
-                self.set_search_pattern_text(pattern);
+                self.set_command_search_pattern(pattern);
             }
             let suffix = end.map_or("", |end| &query.as_str()[end..]);
             let (offset, rest) = crate::search::parse_offset(suffix)?;

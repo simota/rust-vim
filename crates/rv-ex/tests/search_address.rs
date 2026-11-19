@@ -203,3 +203,25 @@ fn ex_search_offset_is_reused_by_normal_mode_search_repeats() {
     e.handle(Event::Key(Key::Char('n')));
     assert_eq!(e.cursor(), (3, 0));
 }
+
+#[test]
+fn magic_applies_to_new_ex_search_addresses() {
+    let initial = "origin\na1b\na2b\na.b\na3b\na.b\nend";
+    let mut editor = Editor::with_text(initial.into()).with_ex_handler(Rc::new(rv_ex::Executor));
+    editor.execute_ex("set nomagic");
+    assert_eq!(editor.message(), None);
+    editor.execute_ex("/a.b/");
+    assert_eq!(editor.cursor(), (3, 0));
+}
+
+#[test]
+fn nomagic_addresses_treat_bare_brackets_as_literals() {
+    let mut editor =
+        Editor::with_text("origin\na[b\na/b\nend".into()).with_ex_handler(Rc::new(rv_ex::Executor));
+    editor.execute_ex("set nomagic | /a[b/y a");
+    assert_eq!(register(&editor, 'a'), "a[b\n");
+    editor.execute_ex(r"/a\[/]b/y b");
+    assert!(editor.register(RegisterName::new('b').unwrap()).is_none());
+    editor.execute_ex(r"/a\[\/]b/y b");
+    assert_eq!(register(&editor, 'b'), "a/b\n");
+}

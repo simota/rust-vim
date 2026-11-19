@@ -200,3 +200,27 @@ fn character_offsets_cross_the_whole_composing_sequence() {
     assert_eq!(editor.cursor(), (0, 5));
     assert_eq!(editor.mark('\''), Some(rv_core::Pos { line: 0, byte: 6 }));
 }
+
+#[test]
+fn repeats_and_empty_queries_keep_the_magic_of_the_saved_pattern() {
+    let initial = "origin\na1b\na2b\na.b\na3b\na.b\nend";
+    for (initial_magic, repeat, first, second) in [
+        (true, "n", 1, 2),
+        (false, "n", 3, 5),
+        (true, "/\r", 1, 2),
+        (false, "/\r", 3, 5),
+    ] {
+        let mut editor = Editor::with_text(initial.into());
+        editor
+            .set_option("magic", rv_engine::OptionValue::Bool(initial_magic))
+            .unwrap();
+        keys(&mut editor, "/a.b\r");
+        assert_eq!(editor.cursor(), (first, 0));
+        editor
+            .set_option("magic", rv_engine::OptionValue::Bool(!initial_magic))
+            .unwrap();
+        keys(&mut editor, repeat);
+        assert_eq!(editor.cursor(), (second, 0));
+        assert_eq!(register(&editor, '/'), "a.b");
+    }
+}

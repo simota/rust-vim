@@ -352,6 +352,15 @@ pub static OPTION_DEFS: LazyLock<Vec<OptionDef>> = LazyLock::new(|| {
             default: OptionValue::Str(".bak,~,.o,.h,.info,.swp,.obj".into()),
         },
         OptionDef {
+            name: "magic",
+            short: None,
+            scope: OptionScope::Global,
+            expands_environment: false,
+            minimum: None,
+            below_minimum: BelowMinimum::Clamp,
+            default: OptionValue::Bool(true),
+        },
+        OptionDef {
             name: "ignorecase",
             short: Some("ic"),
             scope: OptionScope::Global,

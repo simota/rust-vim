@@ -63,6 +63,7 @@ pub struct CompileOptions {
     pub keyword: rv_core::KeywordSet,
     pub ignore_case: bool,
     pub smart_case: bool,
+    pub magic: bool,
     pub backtrack_limit: usize,
 }
 impl Default for CompileOptions {
@@ -71,6 +72,7 @@ impl Default for CompileOptions {
             keyword: rv_core::KeywordSet::default(),
             ignore_case: false,
             smart_case: false,
+            magic: true,
             backtrack_limit: 1_000_000,
         }
     }
@@ -641,7 +643,12 @@ impl Regex {
         if !pattern.has_raw_bytes() {
             return Self::compile(pattern.as_str(), options);
         }
-        Self::compile_ast(ast::parse_text_mode(pattern, false)?, options, false, true)
+        Self::compile_ast(
+            ast::parse_text_mode(pattern, false, options.magic)?,
+            options,
+            false,
+            true,
+        )
     }
     pub fn compile_string_text(
         pattern: &rv_core::ByteText,
@@ -650,7 +657,12 @@ impl Regex {
         if !pattern.has_raw_bytes() {
             return Self::compile_string(pattern.as_str(), options);
         }
-        Self::compile_ast(ast::parse_text_mode(pattern, true)?, options, true, true)
+        Self::compile_ast(
+            ast::parse_text_mode(pattern, true, options.magic)?,
+            options,
+            true,
+            true,
+        )
     }
     pub fn compile(pattern: &str, options: CompileOptions) -> Result<Self, Error> {
         Self::compile_mode(pattern, options, false)
@@ -663,7 +675,7 @@ impl Regex {
         options: CompileOptions,
         string_mode: bool,
     ) -> Result<Self, Error> {
-        let ast = ast::parse_mode(pattern, string_mode)?;
+        let ast = ast::parse_mode(pattern, string_mode, options.magic)?;
         Self::compile_ast(ast, options, string_mode, false)
     }
     fn compile_ast(

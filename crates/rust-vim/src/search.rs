@@ -123,6 +123,7 @@ mod tests {
             pattern: "foo".into(),
             ignore_case: false,
             smart_case: false,
+            magic: true,
             visual: None,
             preview: None,
         }

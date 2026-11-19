@@ -83,13 +83,18 @@ impl<'a> ReplacementBytes<'a> {
     }
 }
 impl Replacement {
-    fn compile(source: &ByteText, previous: Option<&ByteText>) -> Result<Self, String> {
-        Self::compile_text_mode(source, previous, false)
+    fn compile(
+        source: &ByteText,
+        previous: Option<&ByteText>,
+        magic: bool,
+    ) -> Result<Self, String> {
+        Self::compile_text_mode(source, previous, false, magic)
     }
     fn compile_text_mode(
         source: &ByteText,
         previous: Option<&ByteText>,
         string_mode: bool,
+        magic: bool,
     ) -> Result<Self, String> {
         if source.as_str().starts_with(r"\=") {
             return Err("式置換（\\=）は未対応です".into());
@@ -99,13 +104,20 @@ impl Replacement {
         while at < source.len() {
             let end = replacement_unit_end(source, at);
             let c = source.as_str()[at..].chars().next().unwrap();
-            if c == '~' && !string_mode && source.raw_byte_at(at).is_none() {
+            let quoted_tilde = !magic
+                && c == '\\'
+                && source.as_str()[end..].starts_with('~')
+                && source.raw_byte_at(end).is_none();
+            if !string_mode
+                && (quoted_tilde || (magic && c == '~' && source.raw_byte_at(at).is_none()))
+            {
                 if let Some(previous) = previous {
                     expanded.push_text(previous);
                 }
-            } else {
-                expanded.push_text(&source.slice(at..end));
+                at = end + usize::from(quoted_tilde);
+                continue;
             }
+            expanded.push_text(&source.slice(at..end));
             at = end;
             if c == '\\' && at < source.len() {
                 let end = replacement_unit_end(source, at);
@@ -137,13 +149,14 @@ impl Replacement {
             }
             let end = input.end(at, false);
             let c = char::from(input.bytes[at]);
-            let capture = if c == '&' {
+            let capture = if c == '&' && magic {
                 Some(0)
             } else if c == '\\' && end < input.bytes.len() {
                 at = end;
                 let end = input.end(at, false);
                 let c = char::from(input.bytes[at]);
                 let capture = match c {
+                    '&' if !magic => Some(0),
                     '0'..='9' => Some(c as usize - '0' as usize),
                     'r' => {
                         literal.push(if string_mode { b'\r' } else { b'\n' });
@@ -422,7 +435,7 @@ impl Editor {
             }
             Err(error) => return Err(error.to_string()),
         };
-        let replacement = Replacement::compile_text_mode(replacement, None, true)?;
+        let replacement = Replacement::compile_text_mode(replacement, None, true, true)?;
         let mut output = Vec::new();
         let mut copied = 0;
         let mut at = 0;
@@ -476,7 +489,9 @@ impl Editor {
         let options = self.previous_substitute_options();
         self.prepare_substitute(Some(""), options)?;
         self.substitute_pattern = Some(r"\n".into());
+        self.substitute_pattern_magic = self.magic();
         self.search_pattern = Some(r"\n".into());
+        self.search_pattern_magic = self.magic();
         self.run_prepared_substitute_join(lines, flags)
     }
 
@@ -661,30 +676,42 @@ impl Editor {
             self.ensure_modifiable()?;
         }
         let new_pattern = pattern.is_some_and(|pattern| !pattern.is_empty());
-        let pattern = match pattern {
-            None if options.use_last_pattern => self.search_pattern.as_ref(),
-            None if options.use_search_pattern => self.search_slot_pattern.as_ref(),
-            Some(pattern) if pattern.is_empty() => self.search_pattern.as_ref(),
-            Some(pattern) => Some(pattern),
-            None => self.substitute_pattern.as_ref(),
-        }
-        .ok_or(
-            if pattern.is_none() && !options.use_last_pattern && !options.use_search_pattern {
-                "E33: No previous substitute regular expression"
-            } else {
-                "直前の置換・検索がありません"
-            },
-        )?
-        .to_owned();
+        let (saved, magic) = match pattern {
+            None if options.use_last_pattern => {
+                (self.search_pattern.as_ref(), self.search_pattern_magic)
+            }
+            None if options.use_search_pattern => {
+                (self.search_slot_pattern.as_ref(), self.search_slot_magic)
+            }
+            Some(pattern) if pattern.is_empty() => {
+                (self.search_pattern.as_ref(), self.search_pattern_magic)
+            }
+            Some(pattern) => (Some(pattern), self.magic()),
+            None => (
+                self.substitute_pattern.as_ref(),
+                self.substitute_pattern_magic,
+            ),
+        };
+        let pattern = saved
+            .ok_or(
+                if pattern.is_none() && !options.use_last_pattern && !options.use_search_pattern {
+                    "E33: No previous substitute regular expression"
+                } else {
+                    "直前の置換・検索がありません"
+                },
+            )?
+            .to_owned();
         let previous = self
             .previous_substitute
             .as_mut()
             .expect("prepared substitution");
         let source = previous.replacement.clone();
         self.substitute_pattern = Some(pattern.clone());
+        self.substitute_pattern_magic = magic;
         // Reusing the existing substitute slot does not change Native's last_idx.
         if new_pattern || options.use_search_pattern && !options.use_last_pattern {
             self.search_pattern = Some(pattern.clone());
+            self.search_pattern_magic = magic;
         }
         let enabled = |name| matches!(self.option(name), Some(OptionValue::Bool(true)));
         let regex = rv_regex::Regex::compile_text(
@@ -692,11 +719,13 @@ impl Editor {
             rv_regex::CompileOptions {
                 ignore_case: options.ignore_case.unwrap_or_else(|| enabled("ignorecase")),
                 smart_case: options.ignore_case.is_none() && enabled("smartcase"),
+                magic,
                 ..Default::default()
             },
         )
         .map_err(|e| e.to_string())?;
-        let replacement = Replacement::compile(&source, self.previous_replacement.as_ref())?;
+        let replacement =
+            Replacement::compile(&source, self.previous_replacement.as_ref(), self.magic())?;
         self.previous_replacement = Some(replacement.source.clone());
         Ok((regex, replacement))
     }

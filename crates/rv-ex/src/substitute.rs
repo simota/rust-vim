@@ -1,4 +1,4 @@
-use rv_engine::{Editor, SubstituteOptions, search_pattern_end};
+use rv_engine::{Editor, SubstituteOptions, search_pattern_end_with_magic};
 
 pub(super) fn execute(
     editor: &mut Editor,
@@ -41,7 +41,7 @@ pub(super) fn execute(
                 ));
             }
             let start = delimiter.len_utf8();
-            let end = search_pattern_end(input, start, delimiter)
+            let end = search_pattern_end_with_magic(input, start, delimiter, editor.magic())
                 .unwrap_or(input.len() + delimiter.len_utf8());
             pattern = Some(&input[start..end - delimiter.len_utf8()]);
             rest = input.get(end..).unwrap_or("");

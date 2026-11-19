@@ -1,5 +1,5 @@
 use crate::{ParsedCommand, RangeSpec};
-use rv_engine::{Editor, Effect, search_pattern_end};
+use rv_engine::{Editor, Effect, search_pattern_end_with_magic};
 pub(super) fn execute(
     editor: &mut Editor,
     command: &ParsedCommand<'_>,
@@ -35,7 +35,8 @@ pub(super) fn execute(
         if delimiter.is_alphanumeric() {
             return Err("globalの区切り文字が不正です".into());
         }
-        let end = search_pattern_end(input, delimiter.len_utf8(), delimiter);
+        let end =
+            search_pattern_end_with_magic(input, delimiter.len_utf8(), delimiter, editor.magic());
         let finish = end.map_or(input.len(), |end| end - delimiter.len_utf8());
         (
             &input[delimiter.len_utf8()..finish],

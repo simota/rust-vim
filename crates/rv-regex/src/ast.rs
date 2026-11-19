@@ -1242,48 +1242,51 @@ fn pack(mut nodes: Vec<Expr>) -> Expr {
     }
 }
 pub fn parse(pattern: &str) -> Result<Ast, Error> {
-    parse_mode(pattern, false)
+    parse_mode(pattern, false, true)
 }
 pub fn parse_string(pattern: &str) -> Result<Ast, Error> {
-    parse_mode(pattern, true)
+    parse_mode(pattern, true, true)
 }
 pub fn parse_text(pattern: &rv_core::ByteText) -> Result<Ast, Error> {
     if pattern.has_raw_bytes() {
-        parse_text_mode(pattern, false)
+        parse_text_mode(pattern, false, true)
     } else {
         parse(pattern.as_str())
     }
 }
 pub fn parse_string_text(pattern: &rv_core::ByteText) -> Result<Ast, Error> {
     if pattern.has_raw_bytes() {
-        parse_text_mode(pattern, true)
+        parse_text_mode(pattern, true, true)
     } else {
         parse_string(pattern.as_str())
     }
 }
-pub(super) fn parse_mode(pattern: &str, string_mode: bool) -> Result<Ast, Error> {
-    parse_source(pattern, string_mode, None)
+pub(super) fn parse_mode(pattern: &str, string_mode: bool, magic: bool) -> Result<Ast, Error> {
+    parse_source(pattern, string_mode, magic, None)
 }
 pub(super) fn parse_text_mode(
     pattern: &rv_core::ByteText,
     string_mode: bool,
+    magic: bool,
 ) -> Result<Ast, Error> {
     parse_source(
         pattern.as_str(),
         string_mode,
+        magic,
         Some(crate::pattern_source::PatternSource::new(pattern)),
     )
 }
 fn parse_source<'a>(
     pattern: &'a str,
     string_mode: bool,
+    magic: bool,
     native: Option<crate::pattern_source::PatternSource<'a>>,
 ) -> Result<Ast, Error> {
     let mut lexer = Lexer {
         text: pattern,
         native,
         at: 0,
-        mode: Mode::Magic,
+        mode: if magic { Mode::Magic } else { Mode::NoMagic },
         case: Case::Options,
         upper: false,
         string_mode,

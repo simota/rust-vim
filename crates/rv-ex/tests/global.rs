@@ -308,3 +308,20 @@ fn editing_after_global_print_does_not_turn_the_next_undo_into_a_scroll_response
         assert_eq!(e.buffer().text(), original, "{command:?}");
     }
 }
+
+#[test]
+fn new_global_patterns_use_the_magic_option() {
+    let mut e = editor("origin\na1b\na2b\na.b\na3b\na.b\nend");
+    run(&mut e, "set nomagic");
+    assert_eq!(e.message(), None);
+    run(&mut e, "g/a.b/d");
+    assert_eq!(e.buffer().text(), "origin\na1b\na2b\na3b\nend");
+}
+
+#[test]
+fn empty_global_patterns_keep_the_previous_magic_mode() {
+    let mut e = editor("origin\na1b\na.b\na2b\na.b\nend");
+    run(&mut e, "set nomagic | /a.b/");
+    run(&mut e, "set magic | g//d");
+    assert_eq!(e.buffer().text(), "origin\na1b\na2b\nend");
+}

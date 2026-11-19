@@ -293,8 +293,9 @@ impl Editor {
     }
     pub fn set_register(&mut self, name: RegisterName, mut value: Register) -> bool {
         if name.as_char() == '/' {
+            self.search_pattern_magic = true;
             self.search_pattern = (!value.text.is_empty()).then_some(value.text);
-            self.search_slot_pattern = self.search_pattern.clone();
+            self.remember_search_slot();
             return true;
         }
         if name.as_char() == '#' {

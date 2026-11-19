@@ -93,25 +93,33 @@ impl Editor {
         if lines.is_empty() || lines.end > self.buffer().line_count() {
             return Err("globalの行範囲が不正です".into());
         }
-        let pattern = if !pattern.is_empty() {
-            pattern.clone()
+        let (pattern, magic) = if !pattern.is_empty() {
+            (pattern.clone(), self.magic())
         } else if previous_substitute {
-            self.substitute_pattern
-                .clone()
-                .ok_or("直前の置換がありません")?
+            (
+                self.substitute_pattern
+                    .clone()
+                    .ok_or("直前の置換がありません")?,
+                self.substitute_pattern_magic,
+            )
         } else {
-            self.search_pattern
-                .clone()
-                .ok_or("直前の検索がありません")?
+            (
+                self.search_pattern
+                    .clone()
+                    .ok_or("直前の検索がありません")?,
+                self.search_pattern_magic,
+            )
         };
-        self.set_search_pattern_text(pattern.clone());
+        self.store_search_pattern(pattern.clone(), magic);
         self.substitute_pattern = Some(pattern.clone());
+        self.substitute_pattern_magic = magic;
         let enabled = |name| matches!(self.option(name), Some(OptionValue::Bool(true)));
         let regex = rv_regex::Regex::compile_text(
             &pattern,
             rv_regex::CompileOptions {
                 ignore_case: enabled("ignorecase"),
                 smart_case: enabled("smartcase"),
+                magic,
                 ..Default::default()
             },
         )

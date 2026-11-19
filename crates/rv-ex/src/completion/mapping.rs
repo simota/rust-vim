@@ -15,6 +15,14 @@ impl Default for Settings {
         }
     }
 }
+impl Settings {
+    pub(super) fn for_editor(editor: &Editor) -> Self {
+        Self {
+            magic: editor.magic(),
+            ..Self::default()
+        }
+    }
+}
 fn translate(keys: &[Key], settings: Settings) -> Option<rv_engine::ByteText> {
     let mut result = rv_engine::ByteText::default();
     for &key in keys {
@@ -206,7 +214,9 @@ mod tests {
             editor
                 .set_option("smartcase", rv_engine::OptionValue::Bool(scs))
                 .unwrap();
-            let (parsed, _) = crate::parse_next_for_execution(input).unwrap().unwrap();
+            let (parsed, _) = crate::parse_next_for_execution(input, true)
+                .unwrap()
+                .unwrap();
             let offset = parsed.arguments.as_ptr() as usize - input.as_ptr() as usize;
             let actual = complete(
                 &editor,

@@ -269,6 +269,7 @@ struct Cursor<'a> {
     at: usize,
     saturate_line_numbers: bool,
     allow_unterminated_search: bool,
+    magic: bool,
 }
 impl<'a> Cursor<'a> {
     fn peek(&self) -> Option<char> {
@@ -337,14 +338,13 @@ impl<'a> Cursor<'a> {
             Some(delimiter @ ('/' | '?')) => {
                 self.take();
                 let start = self.at;
-                let (end, pattern_end) =
-                    match rv_engine::search_pattern_end(self.text, start, delimiter) {
-                        Some(end) => (end, end - delimiter.len_utf8()),
-                        None if self.allow_unterminated_search => {
-                            (self.text.len(), self.text.len())
-                        }
-                        None => return Err(self.error("検索アドレスが閉じられていません")),
-                    };
+                let (end, pattern_end) = match rv_engine::search_pattern_end_with_magic(
+                    self.text, start, delimiter, self.magic,
+                ) {
+                    Some(end) => (end, end - delimiter.len_utf8()),
+                    None if self.allow_unterminated_search => (self.text.len(), self.text.len()),
+                    None => return Err(self.error("検索アドレスが閉じられていません")),
+                };
                 self.at = end;
                 AddressBase::Search {
                     pattern: &self.text[start..pattern_end],
@@ -442,7 +442,7 @@ fn delimited_end(text: &str, start: usize, delimiter: char) -> Option<usize> {
     None
 }
 
-fn substitute_fields_end(text: &str) -> Option<usize> {
+fn substitute_fields_end(text: &str, magic: bool) -> Option<usize> {
     if let Some(rest) = text.strip_prefix('\\') {
         let delimiter = rest
             .chars()
@@ -454,11 +454,12 @@ fn substitute_fields_end(text: &str) -> Option<usize> {
         .chars()
         .next()
         .filter(|c| !c.is_alphanumeric() && !c.is_whitespace() && !matches!(c, '"' | '|'))?;
-    let pattern_end = rv_engine::search_pattern_end(text, delimiter.len_utf8(), delimiter)?;
+    let pattern_end =
+        rv_engine::search_pattern_end_with_magic(text, delimiter.len_utf8(), delimiter, magic)?;
     delimited_end(text, pattern_end, delimiter)
 }
 
-fn argument_end(text: &str, definition: &CommandDef) -> (usize, Option<usize>) {
+fn argument_end(text: &str, definition: &CommandDef, magic: bool) -> (usize, Option<usize>) {
     if definition.bar_policy == BarPolicy::Keep {
         return (text.len(), None);
     }
@@ -488,7 +489,7 @@ fn argument_end(text: &str, definition: &CommandDef) -> (usize, Option<usize>) {
             .next()
             .is_some_and(|c| !c.is_alphanumeric() && !c.is_whitespace() && !matches!(c, '"' | '|'))
     {
-        let Some(end) = substitute_fields_end(text) else {
+        let Some(end) = substitute_fields_end(text, magic) else {
             return (text.len(), None);
         };
         start = end;
@@ -617,12 +618,13 @@ fn preliminary_command(input: &str) -> Option<&'static str> {
         resolve_command(&rest[..end]).map(|command| command.name)
     }
 }
-fn range_prefix(input: &str) -> Result<RangeSpec<'_>, ParseError> {
+fn range_prefix(input: &str, magic: bool) -> Result<RangeSpec<'_>, ParseError> {
     let mut cursor = Cursor {
         text: input,
         at: 0,
         saturate_line_numbers: false,
         allow_unterminated_search: false,
+        magic,
     };
     cursor.spaces();
     if cursor.peek() == Some(':') {
@@ -634,22 +636,25 @@ fn range_prefix(input: &str) -> Result<RangeSpec<'_>, ParseError> {
 
 /// 一つずつ解析できるため、後続コマンドのエラー前に成功した編集を保てる。
 pub fn parse_next(input: &str) -> Result<Option<(ParsedCommand<'_>, &str)>, ParseError> {
-    parse_next_with_mode(input, false)
+    parse_next_with_mode(input, false, true)
 }
 pub(crate) fn parse_next_for_execution(
     input: &str,
+    magic: bool,
 ) -> Result<Option<(ParsedCommand<'_>, &str)>, ParseError> {
-    parse_next_with_mode(input, true)
+    parse_next_with_mode(input, true, magic)
 }
 fn parse_next_with_mode(
     input: &str,
     saturate_line_numbers: bool,
+    magic: bool,
 ) -> Result<Option<(ParsedCommand<'_>, &str)>, ParseError> {
     let mut cursor = Cursor {
         text: input,
         at: 0,
         saturate_line_numbers,
         allow_unterminated_search: saturate_line_numbers,
+        magic,
     };
     cursor.spaces();
     if cursor.peek() == Some(':') {
@@ -690,7 +695,7 @@ fn parse_next_with_mode(
     let (end, next) = if read_shell {
         (arguments.len(), None)
     } else {
-        argument_end(arguments, command)
+        argument_end(arguments, command, magic)
     };
     let terminator = arguments[end..].chars().next();
     let raw = &arguments[..end];
@@ -719,11 +724,15 @@ fn parse_next_with_mode(
 
 /// コマンド引数中の単一アドレスを解析し、未消費部分を返す。
 pub fn parse_address(input: &str) -> Result<(Address<'_>, &str), ParseError> {
+    parse_address_with_magic(input, true)
+}
+fn parse_address_with_magic(input: &str, magic: bool) -> Result<(Address<'_>, &str), ParseError> {
     let mut cursor = Cursor {
         text: input,
         at: 0,
         saturate_line_numbers: false,
         allow_unterminated_search: false,
+        magic,
     };
     cursor.spaces();
     let address = cursor

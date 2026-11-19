@@ -192,6 +192,16 @@ t_mrの統合12検査が成功した。Rust2594件（失敗・無視0）、新6�
 
 t_mrを5235341へコミットした。旧1d6164fクリーンクローンCI1070090は起動時の空EOF条件1対で終了1。Nativeの採取時は先頭行が~のままだったが、元ログの後続出力に本文Zがあり、保存バイト・終了・端末復元は両側一致。端末が本文先頭行を表示してcanonical/echoを解除するか、確認待ちを表示するまで待つよう観測を修正した。入力と比較項目を維持し、旧1d6164f、現5235341の両実行物で各16実端末対が全一致した。元ログはclean-ci-explicit-edit、再検証はstartup-eof-ready/old.jsonとcurrent.json。
 
+起動時EOFの観測修正を55ccf2cへコミットし、同一コミットのローカルクリーンクローンで全CIを監督1578847が開始した。ファイル1373件と固定Vimを記録した。証跡はclean-ci-eof-ready。
+
+magicを隔離候補の区切り走査・Ex実行とファイル処理後の継続、増分検索と強調要求、global/置換の保存済みパターン、mapping補完へ接続した。incremental workerは入力中の設定と保存していた設定を区別して要求へ写す。置換はパターン保存時のmagicと置換文字列の現在のmagicを区別し、nomagicでの\&と\~を処理する。固定Vimの追加11条件はmagic-option/reuse.json。最終候補の関連Rust 168件と4crateのClippyが成功し、初期モード追加時の正規表現全143件も成功した。実端末7対では本文・カーソル・選択したセル属性・保存・端末復元は全対一致し、4対は全画面一致。残り3対は繰り返し検索後の最下行でVimが/a.bを表示し、現候補が:setコマンドまたは//入力を保持する差。先行試験と失敗結果はmagic-option/checkout/scripts/pty-magic-option.py、magic-option/pty-candidate.json。 同じ最下行差はmagicを変更しない対照2条件でも5235341で再現し、本文カーソルは一致した。証跡はmagic-option/footer-baseline.json。magicの本体反映前に検索報告の表示を切り分ける。
+
+検索成功時は保存済みパターン、実際に検索した方向、正規化したオフセットを最下行へ表示する。入力済みコマンド行と本文カーソルの所有を分け、wrap報告を優先する。元7対の全画面差は解消し、n/N・空検索・演算子との組み合わせ・行や文字のオフセット・wrapを追加した全16実端末対が固定Vimと一致。既存の同期検索11実端末条件とNormal検索248状態も一致した。mapping補完の現在設定を通す新1試験を含む6試験も成功。証跡はmagic-option/pty-extended-2.json、pty-search-regression.log、differential-search.log。magicの29変更入力を55ccf2cへ反映し、隔離版との1333入力の一致を確認した。16対をCIへ登録し、監督1617814が統合13検査を実行中。証跡はgates-magic-option-root。
+
+magicの統合13検査が成功した。Rust2603件（失敗・無視0）、新16と回帰72実端末対、84初期値＋36設定操作、増分検索の回帰、1340入力とGit設定・hook14件の前後一致を確認。最終候補から再構築した検索driverでも248状態と保存バイトが一致した。証跡はgates-magic-option-root/verified-final.jsonとmagic-option/differential-search-final.log。
+
+cpoptionsの独立した次の作業として、Vim既定aABceFs、Vi既定、scope、文字集合、最後の重複文字の保持、cの有無による前後方向の重なり検索を固定Vimで観測した。setの文字検証はVimscriptの直接代入経路と異なるため、set経由の許容ASCIIを個別に採取した。証跡はcpoptions-option/native.json、flag-set.json、隔離先はcpoptions-option/checkout。型付き設定と前後検索の先行試験が未登録のcpoで失敗することを確認した。隔離候補でsetの値検査・Vi/Vim既定・最後の重複保持と、cによる同一行の重なり検索を接続し、同期検索19件と型付き設定7件が通過した。mappingのBと<、検索の他経路、残るcpoptionsの機能、統合検証は未完了。証跡はcpoptions-option/search-red.log、options-red.log、final-green.log。
+
 別の未完了項目magicを固定Vimで15条件観測した。新しい検索・番地・globalは現在のmagicを使い、nや空検索、空の検索番地は保存時の設定を使う。検索レジスタに直接代入したパターンはmagicで解釈し、\m/\Mは初期値を上書きする。隔離の正規表現パーサに初期モード、Engineに型付きmagicと保存済みモードを接続した。先行設定エラーを再現し、正規表現143件、Normal検索18件、番地17件とglobalの関連試験が成功した。未接続は検索区切りの走査、増分検索と強調の要求、global・置換で以前のパターンを再利用する場合、置換とmapping補完。隔離先はmagic-option/checkout、固定Vimの証跡はmagic-option/native.json。
 
 旧c7cf9f3の全CIは監督4166077がexit 1で終了した。入力監査差異0。`pty-filter-pending-interrupt.py`のNative側で、子processの完了前に観測してchild_startedがfalseだった。同じ既存試験の再実行でも、異なるCtrl-C形式で同じ未完了画面を採取した。両方とも後続raw出力にフィルタ完了の3行報告があり、終了/保存/端末復元は成功。元ログと失敗画面を /tmp/rust-vim-ci-c7cf9f3-audit に保持。子の完了目印と端末モードを待ち、報告行が出る条件ではその画面を待って採取するよう修正。元のCtrl-C形式、readonly/通常、行数を維持し、固定c7cf9f3とde39386の両実行物で各18実PTY対が全一致した。証跡はfilter-pending-recheckのsettled-cases.jsonとcurrent/settled-cases.json。観測修正を5f405f8へコミットした。全CIの最新commitでの成功は未達。

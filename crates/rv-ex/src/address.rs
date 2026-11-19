@@ -13,9 +13,10 @@ fn lookup(
             .map(|pos| pos.line + 1)
             .ok_or("マークがありません".into()),
         AddressBase::Search { pattern, forward } => {
-            let pattern = rv_engine::normalize_search_pattern_text(
+            let pattern = rv_engine::normalize_search_pattern_text_with_magic(
                 &crate::text_part(source, pattern),
                 *forward,
+                editor.magic(),
             );
             let result = if messages {
                 editor.search_address_with_messages_text(&pattern, *forward, current)

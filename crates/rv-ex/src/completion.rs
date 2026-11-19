@@ -256,6 +256,7 @@ fn complete_impl(
             at: 0,
             saturate_line_numbers: true,
             allow_unterminated_search: false,
+            magic: editor.magic(),
         };
         while cursor
             .peek()
@@ -283,7 +284,8 @@ fn complete_impl(
         {
             return CommandLineCompletion::Literal;
         }
-        let Ok(Some((parsed, remaining))) = crate::parse_next_for_execution(text) else {
+        let Ok(Some((parsed, remaining))) = crate::parse_next_for_execution(text, editor.magic())
+        else {
             return CommandLineCompletion::Unavailable;
         };
         let file_arguments = matches!(parsed.command.name, "write" | "wq" | "edit" | "read" | "!")
@@ -322,8 +324,7 @@ fn complete_impl(
                 parsed.force,
                 &text[argument_offset..],
                 offset + argument_offset,
-                // #TODO(agent): UNVERIFIED configurable cpoptions/magic; these options are not registered yet.
-                mapping::Settings::default(),
+                mapping::Settings::for_editor(editor),
             );
         }
         if let Some(at) = file_arguments {
@@ -355,9 +356,12 @@ fn complete_impl(
                 {
                     Some(2)
                 }
-                Some(c) if !c.is_alphanumeric() => {
-                    rv_engine::search_pattern_end(arguments, c.len_utf8(), c)
-                }
+                Some(c) if !c.is_alphanumeric() => rv_engine::search_pattern_end_with_magic(
+                    arguments,
+                    c.len_utf8(),
+                    c,
+                    editor.magic(),
+                ),
                 _ => None,
             };
             let Some(body_start) = body_start else {

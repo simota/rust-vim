@@ -78,7 +78,8 @@ pub use search_highlights::{
 };
 mod search_pattern;
 pub use search_pattern::{
-    normalize_search_pattern, normalize_search_pattern_text, search_pattern_end,
+    normalize_search_pattern, normalize_search_pattern_text,
+    normalize_search_pattern_text_with_magic, search_pattern_end, search_pattern_end_with_magic,
 };
 mod special_register;
 pub use register::{Register, RegisterKind};
@@ -578,6 +579,9 @@ pub struct Editor {
     previous_replacement: Option<ByteText>,
     search_pattern: Option<rv_core::ByteText>,
     search_slot_pattern: Option<rv_core::ByteText>,
+    search_pattern_magic: bool,
+    search_slot_magic: bool,
+    substitute_pattern_magic: bool,
     search_highlights: Option<search_highlights::HighlightState>,
     search_forward: bool,
     search_input: Option<search::SearchInput>,
@@ -754,6 +758,9 @@ impl Default for Editor {
             previous_replacement: None,
             search_pattern: None,
             search_slot_pattern: None,
+            search_pattern_magic: true,
+            search_slot_magic: true,
+            substitute_pattern_magic: true,
             search_highlights: None,
             search_forward: true,
             search_input: None,

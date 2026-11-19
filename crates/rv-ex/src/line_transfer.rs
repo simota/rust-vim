@@ -9,8 +9,8 @@ pub(super) fn execute(
     if command.force {
         return Err("この行操作は!を受け付けません".into());
     }
-    let (address, rest) =
-        crate::parse_address(command.arguments).map_err(|error| error.to_string())?;
+    let (address, rest) = crate::parse_address_with_magic(command.arguments, editor.magic())
+        .map_err(|error| error.to_string())?;
     let mut flags = rest;
     let mut print = false;
     let mut list = false;

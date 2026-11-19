@@ -284,3 +284,27 @@ fn a_search_starting_in_a_later_chunk_keeps_earlier_anchor_context() {
         100_000..100_000
     );
 }
+
+#[test]
+fn initial_nomagic_applies_before_an_inline_override() {
+    let options = CompileOptions {
+        magic: false,
+        ..CompileOptions::default()
+    };
+    let text = Buffer::new("a1b\na.b".into()).snapshot();
+    for (pattern, expected) in [
+        ("a.b", 4..7),
+        (r"a\.b", 0..3),
+        (r"\ma.b", 0..3),
+        (r"\va.b", 0..3),
+        (r"\Ma.b", 4..7),
+        (r"\Va.b", 4..7),
+    ] {
+        let got = Regex::compile(pattern, options.clone())
+            .unwrap()
+            .find(&text, 0, None)
+            .unwrap()
+            .unwrap();
+        assert_eq!(got.range, expected, "{pattern}");
+    }
+}

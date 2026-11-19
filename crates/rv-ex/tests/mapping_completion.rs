@@ -95,3 +95,24 @@ fn invalid_mapping_regex_reports_the_native_error_and_keeps_the_literal_trigger(
     assert_eq!(e.command_line(), Some("nmap [z-a]\t"));
     assert_eq!(e.message(), Some("E944: Reverse range in character class"));
 }
+
+#[test]
+fn mapping_lhs_completion_uses_the_magic_option() {
+    let mut e = editor();
+    e.execute_ex("nmap a.b noop | nmap a1b noop");
+    for (option, expected) in [("magic", vec!["a.b", "a1b"]), ("nomagic", vec!["a.b"])] {
+        e.execute_ex(&format!("set {option}"));
+        let CommandLineCompletion::Matches { matches, .. } =
+            rv_ex::Executor.complete_command_line(&e, "nmap a.b")
+        else {
+            panic!("missing candidates for {option}");
+        };
+        assert_eq!(
+            matches
+                .iter()
+                .map(|candidate| candidate.as_str())
+                .collect::<Vec<_>>(),
+            expected
+        );
+    }
+}

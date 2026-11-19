@@ -129,7 +129,8 @@ impl ExHandler for Executor {
         editor: &mut Editor,
         input: &ByteText,
     ) -> Result<Vec<Effect>, String> {
-        let Some((_, remaining)) = parse_next(input.as_str()).map_err(|error| error.to_string())?
+        let Some((_, remaining)) =
+            parse_next(input.as_str(), editor.magic()).map_err(|error| error.to_string())?
         else {
             return Ok(Vec::new());
         };
@@ -141,12 +142,13 @@ impl ExHandler for Executor {
         input: &ByteText,
         paths: Vec<PathBuf>,
     ) -> Result<(Vec<Effect>, rv_engine::ExWarningPolicy), String> {
-        let policy = match parse_next(input.as_str()).map_err(|error| error.to_string())? {
-            Some((command, _)) if command.command.name == "edit" => {
-                rv_engine::ExWarningPolicy::Continue
-            }
-            _ => rv_engine::ExWarningPolicy::Stop,
-        };
+        let policy =
+            match parse_next(input.as_str(), editor.magic()).map_err(|error| error.to_string())? {
+                Some((command, _)) if command.command.name == "edit" => {
+                    rv_engine::ExWarningPolicy::Continue
+                }
+                _ => rv_engine::ExWarningPolicy::Stop,
+            };
         let effects = self.execute_resolved(editor, input, paths)?;
         Ok((effects, policy))
     }
@@ -167,7 +169,9 @@ impl ExHandler for Executor {
         self.execute_resolved_with_messages(editor, &input.into(), Vec::new(), messages, false)
     }
     fn skip_filename(&self, editor: &mut Editor, input: &str) -> Result<Vec<Effect>, String> {
-        let Some((_, remaining)) = parse_next(input).map_err(|error| error.to_string())? else {
+        let Some((_, remaining)) =
+            parse_next(input, editor.magic()).map_err(|error| error.to_string())?
+        else {
             return Ok(Vec::new());
         };
         self.execute_resolved(editor, &remaining.into(), Vec::new())
@@ -187,7 +191,7 @@ impl ExHandler for Executor {
         input: &str,
         paths: Vec<PathBuf>,
     ) -> Result<(Vec<Effect>, rv_engine::ExWarningPolicy), String> {
-        let policy = match parse_next(input).map_err(|error| error.to_string())? {
+        let policy = match parse_next(input, editor.magic()).map_err(|error| error.to_string())? {
             Some((command, _)) if command.command.name == "edit" => {
                 rv_engine::ExWarningPolicy::Continue
             }
@@ -227,10 +231,10 @@ impl Executor {
         let mut input = source.as_str();
         let mut resolved = resolved;
         loop {
-            let parsed = match parse_next(input) {
+            let parsed = match parse_next(input, editor.magic()) {
                 Ok(parsed) => parsed,
                 Err(error) => {
-                    if let Ok(range) = crate::range_prefix(input) {
+                    if let Ok(range) = crate::range_prefix(input, editor.magic()) {
                         crate::address::resolve(editor, &range, source)?;
                     }
                     if error.message == "未対応のExコマンドです" {

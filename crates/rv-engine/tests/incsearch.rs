@@ -294,3 +294,23 @@ fn silent_search_input_skips_preview_and_restores_an_existing_preview() {
     assert_eq!(editor.cursor(), (0, 7));
     assert!(editor.search_preview().is_none());
 }
+
+#[test]
+fn preview_and_highlights_use_the_appropriate_magic_mode() {
+    let mut editor = Editor::with_text("origin\na1b\na.b\na2b\na.b".into());
+    for (option, value) in [("is", true), ("hls", true), ("magic", false)] {
+        editor.set_option(option, OptionValue::Bool(value)).unwrap();
+    }
+    keys(&mut editor, "/a.b");
+    let preview = editor.search_preview().expect("incremental match");
+    assert_eq!(preview.range, 11..14);
+    assert!(!editor.search_highlights().unwrap().contains(7));
+    keys(&mut editor, "\r");
+    assert_eq!(editor.cursor(), (2, 0));
+    editor.set_option("magic", OptionValue::Bool(true)).unwrap();
+    keys(&mut editor, "/");
+    keys(&mut editor, "/");
+    let preview = editor.search_preview().expect("empty incremental match");
+    assert_eq!(preview.range, 19..22);
+    assert!(!editor.search_highlights().unwrap().contains(15));
+}

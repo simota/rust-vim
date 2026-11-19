@@ -34,8 +34,22 @@ impl Editor {
         self.set_search_pattern_text(pattern.into());
     }
     pub fn set_search_pattern_text(&mut self, pattern: rv_core::ByteText) {
+        self.store_search_pattern(pattern, true);
+    }
+    pub(crate) fn set_command_search_pattern(&mut self, pattern: rv_core::ByteText) {
+        self.store_search_pattern(pattern, self.magic());
+    }
+    pub fn magic(&self) -> bool {
+        matches!(self.option("magic"), Some(crate::OptionValue::Bool(true)))
+    }
+    pub(super) fn store_search_pattern(&mut self, pattern: rv_core::ByteText, magic: bool) {
+        self.search_pattern_magic = magic;
         self.search_pattern = (!pattern.is_empty()).then_some(pattern);
+        self.remember_search_slot();
+    }
+    pub(super) fn remember_search_slot(&mut self) {
         self.search_slot_pattern = self.search_pattern.clone();
+        self.search_slot_magic = self.search_pattern_magic;
     }
     pub(super) fn new_buffer(&mut self, text: String) -> BufferId {
         let id = self.buffers.insert(rv_core::Buffer::new(text));
