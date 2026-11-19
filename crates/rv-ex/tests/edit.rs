@@ -181,7 +181,7 @@ fn shortened_reload_keeps_marks_outside_eof_and_clamps_the_cursor() {
 fn unnamed_edit_without_a_filename_is_rejected_even_when_forced() {
     let mut editor = Editor::with_text("keep".into()).with_ex_handler(Rc::new(Executor));
     assert!(editor.execute_ex("e!").is_empty());
-    assert!(editor.message().unwrap().contains("ファイル名"));
+    assert_eq!(editor.message(), Some("E32: No file name"));
     assert_eq!(editor.buffer().text(), "keep");
 }
 

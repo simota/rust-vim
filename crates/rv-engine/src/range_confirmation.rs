@@ -458,6 +458,10 @@ impl Editor {
         {
             self.report_text_cursor_message(format!("{PROMPT}y"));
         }
+        if !failed && self.history_report.is_some() {
+            self.attach_range_history_report(pending.questions, pending.background);
+            return effects;
+        }
         if !self.range_confirmation_is_pending()
             && deferred.is_none()
             && (failed || repeated || self.history_output.is_some())

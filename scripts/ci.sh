@@ -64,6 +64,8 @@ python3 scripts/differential-file-format-eof.py
 python3 scripts/differential-endofline-settings.py
 python3 scripts/differential-modified-option.py
 python3 scripts/pty-modified-option.py
+python3 scripts/differential-modifiable-option.py
+python3 scripts/pty-modifiable-option.py
 python3 scripts/differential-file-readonly.py
 python3 scripts/differential-file-readonly-write.py
 python3 scripts/pty-file-readonly.py
@@ -400,6 +402,7 @@ python3 scripts/differential-empty.py
 python3 scripts/differential.py
 python3 scripts/differential-visual-empty-change.py
 python3 scripts/differential-undo.py
+python3 scripts/differential-undo-prefix.py
 python3 scripts/differential-repeat.py
 python3 scripts/differential-macro.py
 python3 scripts/differential-raw.py

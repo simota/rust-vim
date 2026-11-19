@@ -55,8 +55,19 @@ pub(super) struct HistoryReport {
     extra: Vec<crate::MessageLine>,
     before: Vec<crate::MessageLine>,
     background: ReadonlyPreview,
+    range_background: Option<crate::history_output::HistoryBackground>,
 }
 impl Editor {
+    pub(super) fn attach_range_history_report(
+        &mut self,
+        mut questions: Vec<crate::MessageLine>,
+        background: crate::history_output::HistoryBackground,
+    ) {
+        let report = self.history_report.as_mut().expect("range history report");
+        questions.append(&mut report.before);
+        report.before = questions;
+        report.range_background = Some(background);
+    }
     pub(super) fn show_history_counts(&mut self, mut counts: HistoryCounts) {
         if self.input_silent || self.global.is_some() {
             return;
@@ -113,6 +124,7 @@ impl Editor {
     ) {
         let mut before = Vec::new();
         let mut readonly = None;
+        let mut range_background = None;
         if let Some(mut previous) = self.history_report.take() {
             before.append(&mut previous.before);
             if let Some(text) = previous.text {
@@ -123,6 +135,7 @@ impl Editor {
                 before.pop();
             }
             readonly = previous.readonly;
+            range_background = previous.range_background;
             if !before.is_empty() || readonly.is_some() {
                 background = previous.background;
             }
@@ -171,6 +184,7 @@ impl Editor {
             extra: Vec::new(),
             before,
             background,
+            range_background,
         });
     }
     /// 古い時刻だけRootへ委ね、bar末尾の所有をformatterの応答まで保持する。
@@ -277,12 +291,18 @@ impl Editor {
         });
         if stream {
             let mut report = self.history_report.take().unwrap();
+            let range_background = report.range_background.take();
             let mut lines = report.before;
             if let Some(text) = report.text {
                 lines.push(text.into());
             }
             lines.append(&mut report.extra);
             self.show_history_message_lines(report.background, lines);
+            if let Some(background) = range_background
+                && let Some(output) = self.history_output.as_mut()
+            {
+                output.use_background(background);
+            }
             return;
         }
         let Some(report) = self.history_report.as_mut() else {
@@ -357,8 +377,16 @@ impl Editor {
             return Vec::new();
         }
         if failed && report.readonly.is_none() {
-            self.message = Some(text);
             self.flush_generated_input();
+            if report.before.is_empty() {
+                self.message = Some(text);
+            } else {
+                report.after.truncate(0);
+                self.message = Some(text.clone());
+                report.text = Some(text);
+                self.history_report = Some(report);
+                self.activate_history_report();
+            }
             return self.drain_input();
         }
         self.message = Some(text.clone());

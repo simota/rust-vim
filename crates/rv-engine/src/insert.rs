@@ -11,6 +11,10 @@ impl Editor {
     }
 
     pub(super) fn enter_insert(&mut self, entry: char) {
+        if self.reject_unmodifiable() {
+            self.cancel_change();
+            return;
+        }
         self.insert_arrow_used = false;
         self.command_line_redraw_generation = self.command_line_redraw_generation.wrapping_add(1);
         self.command_line_echo = None;
@@ -165,6 +169,12 @@ impl Editor {
             }),
             key => key,
         };
+        if (matches!(key, Key::Enter | Key::Native(_))
+            || matches!(key, Key::Char(c) if !c.is_ascii_control() || matches!(c, '\t' | '\x0c')))
+            && self.reject_unmodifiable()
+        {
+            return;
+        }
         if self.insert_arrow_used && matches!(key, Key::Backspace | Key::Char('\x08')) {
             return;
         }
@@ -299,6 +309,9 @@ impl Editor {
             | Key::Down
             | Key::Special { .. } => return,
         };
+        if self.reject_unmodifiable() {
+            return;
+        }
         let start = range.start;
         let after = if text.contains('\n') {
             rv_core::NativePos {

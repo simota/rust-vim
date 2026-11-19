@@ -598,7 +598,7 @@ impl Editor {
         }
         let path = path
             .or_else(|| self.ex_filename('%').map(std::path::Path::to_path_buf))
-            .ok_or("ファイル名がありません")?;
+            .ok_or("E32: No file name")?;
         Ok(self.start_load(path, true, None))
     }
     pub fn execute_empty_file(&mut self, force: bool) -> Result<Vec<Effect>, String> {
@@ -687,6 +687,7 @@ impl Editor {
         path: Option<PathBuf>,
         after: usize,
     ) -> Result<Vec<Effect>, String> {
+        self.ensure_modifiable()?;
         if self.pending_load.is_some() || self.pending_save.is_some() {
             return Err("ファイルのI/O完了をお待ちください".into());
         }
@@ -865,11 +866,6 @@ impl Editor {
                 let file_report = (startup || ordinary).then_some(report);
                 self.prepare_global_file_read();
                 let before = self.windows[pending.window].cursor;
-                let after = if self.buffers[pending.buffer].is_empty_buffer() {
-                    0
-                } else {
-                    after
-                };
                 self.record_read_eol(
                     pending.buffer,
                     (count > 0 && !loaded.options.endofline).then_some(after + count),
@@ -891,10 +887,7 @@ impl Editor {
                 }
                 if count > 0 && pending.startup_read_done.is_none() {
                     let buffer = &self.buffers[pending.buffer];
-                    let deleted = usize::from(buffer.is_empty_buffer());
-                    let (at, text) = if buffer.is_empty_buffer() {
-                        (0, loaded.text)
-                    } else if after == buffer.line_count() {
+                    let (at, text) = if after == buffer.line_count() {
                         let mut text = ByteText::from("\n");
                         text.push_text(&loaded.text);
                         (buffer.len_bytes(), text)
@@ -921,7 +914,7 @@ impl Editor {
                             }],
                             mark_policy: MarkPolicy::Linewise {
                                 at: after,
-                                deleted,
+                                deleted: 0,
                                 inserted: count,
                             },
                             undo_save: UndoSave::Continue,

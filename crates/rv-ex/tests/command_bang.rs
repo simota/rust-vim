@@ -2,26 +2,26 @@ use rv_engine::{Editor, OptionValue};
 use std::rc::Rc;
 #[test]
 fn disallowed_bang_reports_native_error_and_stops_following_commands() {
-    for command in [
-        "delete!",
-        "yank!",
-        "move! 1",
-        "copy! 1",
-        "t! 1",
-        "print!",
-        "undo!",
-        "earlier! 1",
-        "later! 1",
-        "undolist!",
-        "&!",
-        "~!",
-        "vglobal! /a/p",
-        "nmap! a b",
+    for (command, expected) in [
+        ("delete!", "E477: No ! allowed"),
+        ("yank!", "E477: No ! allowed"),
+        ("move! 1", "E477: No ! allowed"),
+        ("copy! 1", "E477: No ! allowed"),
+        ("t! 1", "E477: No ! allowed"),
+        ("print!", "E477: No ! allowed"),
+        ("undo!", "E477: No ! allowed: undo! | set nu"),
+        ("earlier! 1", "E477: No ! allowed"),
+        ("later! 1", "E477: No ! allowed"),
+        ("undolist!", "E477: No ! allowed"),
+        ("&!", "E477: No ! allowed"),
+        ("~!", "E477: No ! allowed"),
+        ("vglobal! /a/p", "E477: No ! allowed"),
+        ("nmap! a b", "E477: No ! allowed"),
     ] {
         let mut editor = Editor::with_text("alpha\n beta\nlast".into())
             .with_ex_handler(Rc::new(rv_ex::Executor));
         editor.execute_ex(&format!("{command} | set nu"));
-        assert_eq!(editor.message(), Some("E477: No ! allowed"), "{command}");
+        assert_eq!(editor.message(), Some(expected), "{command}");
         assert_eq!(editor.buffer().text(), "alpha\n beta\nlast");
         assert_eq!(editor.option("number"), Some(&OptionValue::Bool(false)));
     }

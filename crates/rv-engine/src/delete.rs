@@ -19,6 +19,10 @@ impl Editor {
         if !self.writable_register(register) {
             return;
         }
+        if !self.buffer().is_empty_buffer() && self.reject_unmodifiable() {
+            self.cancel_change();
+            return;
+        }
         let pos = self.windows[self.active_window].cursor;
         let line = self.buffer().line_content(pos.line).expect("cursor line");
         let mut end = pos.byte;
@@ -119,6 +123,10 @@ impl Editor {
                 return;
             };
             end = next;
+        }
+        if self.reject_unmodifiable() {
+            self.cancel_change();
+            return;
         }
         if let Some(request) = self.readonly_warning_request() {
             self.suspend_readonly(

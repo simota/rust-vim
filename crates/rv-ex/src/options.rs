@@ -513,7 +513,13 @@ fn execute_set_words(
                 OptionValue::Str(std::ffi::OsString::from_vec(value)),
                 target,
             )
-            .map_err(|_| "E474: Invalid argument")?;
+            .map_err(|error| {
+                if error.starts_with("E21:") {
+                    error
+                } else {
+                    "E474: Invalid argument".into()
+                }
+            })?;
     }
     if !messages.is_empty() {
         editor.report_text_cursor_message_lines(messages.clone());

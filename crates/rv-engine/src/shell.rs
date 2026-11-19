@@ -253,6 +253,18 @@ impl Editor {
         mode: ShellIoMode,
         diagnostic: Option<String>,
     ) -> Result<Vec<Effect>, String> {
+        if mode != ShellIoMode::Write
+            && let Err(error) = self.ensure_modifiable()
+        {
+            if mode == ShellIoMode::Replace
+                && self.ex_range_confirmation_is_interactive()
+                && !self.input_silent
+            {
+                self.show_message_output(vec![error.clone()]);
+                self.message = Some(error.clone());
+            }
+            return Err(error);
+        }
         if (lines.is_empty() && mode != ShellIoMode::Read) || lines.end > self.buffer().line_count()
         {
             return Err("filterの行範囲が不正です".into());

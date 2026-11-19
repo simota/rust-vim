@@ -378,6 +378,12 @@ impl Editor {
         }
         self.last_visual = self.visual_shape();
         self.leave_visual();
+        if let Err(message) = self.ensure_modifiable() {
+            self.set_cursor(first);
+            self.report_text_cursor_message(message);
+            self.cancel_change();
+            return;
+        }
         self.with_context_marks(|buffer| {
             buffer.save_undo_lines(first.line, last.line - first.line + 1, first)
         });

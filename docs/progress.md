@@ -2,7 +2,7 @@
 
 ## 現在
 
-modified/modは04627b6で受入済み。次計画は8728e4c。maは作業treeでRegistry/共通検査、Normal/Insert/undo・put/operator/case/join、ff/fenc、read/filterの入口を部分実装。新Engine8testが成功し、追加8を含むEngine/Ex全1586test/failed0/ignored0も成功。Exの早期診断/bar停止、Visual lowercase、一般置換/特殊join、公開行API、恒久Native/実PTYと全workspace gatesは未実装/未受入でma全体はcommitしない。旧0c900bd固定全CIは723712単位比較でexit1・source/runtime監査差異0・全保存済み。49万KBの元結果を保全し全件をstream解析した結果、差592130は全てencodingのDebugラベルで他field差0。基点8728e4cの隔離worktreeでcodec-driverのラベルだけを修正し、gates1監督3755465/session57704と後続finish1監督3773497/session99813が検証中。Rust buildはこの隔離版だけにし、Rootで新しいRust buildはgates終了/Native開始まで待つ。旧032c5eb固定CIは3470835でNative継続。M3親/M4-M5/残62/最新全CI・性能は未達、goal active/PARTIAL。
+modifiable/maと同時に見つかったundo番地の境界修正を受入。gates2は標準10検査・2524テスト成功、失敗/無視0。runtime7は固定Vim 8.2.3995との全28群が成功した。恒久比較はma825状態、undo番地134状態、実PTY12対。同期・遅延時刻整形と承認後表示も検証した。監督・子プロセスの終了と、source1287/runtime40/helper3の不変性、保存1330入力と結果24件の再読込一致、Git config/hooks14件の不変性を確認した。証跡は /tmp/rust-vim-modifiable-032c5eb-audit のgates2、runtime7、runtime7-reread.json。次はM3のexpandtabとbinary連動を進める。基準Vimの置換44条件のうち10不一致は再確認済みで未解決。M3親・M4–M5・最新cloneの全CIと性能条件は未達。チェックリスト未完了62。
 
 
 
@@ -9671,3 +9671,10 @@ rustc/cargo 1.92.0。ローカル `/usr/bin/vim` は8.2（Debianパッチあり�
 - 隔離8728e4c sourceでcodec-driverのNamed表示だけを安定したNamed("name")へ戻した。標準gates1は全10command成功・2489Rust/failed0/ignored0。finish1の固定Native723712条件は元の全比較を維持したまま全成功した。helperの変更が出力pathだけであることも文字列で機械照合した。
 - source1281/runtime2/helper2の前後差異0、gates1-preserved/native1-preservedへ保存。全1285入力とログ/723712結果JSON/helperを再読込し元と一致した。旧CIの592130失敗と全723712観測・診断解析は元archiveに保持し、過去の失敗を成功へ読み替えない。
 - Rootの未完了maコードを含めず、codec-driverと進捗記録だけを別commitにする。staged treeのdocs以外が隔離検証済みtreeと完全一致することを確認する。Root全workspaceやma全体を受入済みとするものではない。Git config/hooks14不変。
+
+
+### modifiableの最終検証
+
+modified/modは04627b6、codec-driver観測ラベルはf8a8c01で受入済み。maは未commit。Root統合後の最新gates2全10commandが成功し、2524Rust/failed0/ignored0・source1287差異0。旧gates1/2514と区別する。追加undo-prefix欠陥（mark/search lookup、逆順、複数番地+count、E488/raw）は先行23/68/94/112/16raw観測を保持し、恒久134条件の全文診断byte/text/cursor/search/seq/save/ma/number一致で修正。元118の同field不変も確認。同期・遅延時刻成功/失敗を含む新undo10testとEngine/Ex1613が成功。runtime5のMain y後ACK不足は保存し、HistoryReportに質問と背景を所有させた修正後のruntime6ではma825/undo-prefix134/Main12が全一致・terminal0/OS消滅/source1287/runtime40/helper1差異0、保存全1328入力再読込一致。複数行bufferの補助Main/Native4対でもACK中の背景・後続number・copy保存・端末復元が一致し、6入力を専用保存した。最新runtime7は28群を監督3919691/親pipeline2監督3902221で実行中。Main12/prefix134/ma825/read388/read設定1280/read失敗32の6群が成功しMain read比較へ進行。stdout/stderrは通常file pipeline2.log、新session/stdinなしでtool接続非依存。全保存までRoot Source/runtime/helperを固定しRust buildを始めない。旧runtime4は10成功後に未完了terminal1/全1328不変保存、次group未開始・終了原因UNVERIFIEDとして保持し、28群成功に読み替えない。次のexpandtab/binary連動のNative-only177観測は別auditへ保存したがRoot未実装。最新28群/ma受入・commitは未達。M3親/M4–M5/残62/最新全CI・性能・goal active/PARTIAL。
+
+- 上記の実行は全28群成功、終了0、保存完了。旧runtime4の未完了結果も保管した。

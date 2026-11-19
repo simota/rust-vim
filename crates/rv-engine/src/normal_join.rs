@@ -11,6 +11,10 @@ impl Editor {
             return;
         }
         let count = requested_lines.min(remaining);
+        if self.reject_unmodifiable() {
+            self.cancel_change();
+            return;
+        }
         self.set_join_redo_count(u32::try_from(count).expect("bounded join count"));
         if let Some(request) = self.readonly_warning_request() {
             self.suspend_readonly(

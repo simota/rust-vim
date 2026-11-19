@@ -497,6 +497,7 @@ impl Editor {
             }
             return Ok(());
         }
+        self.ensure_modifiable()?;
         if self.defer_readonly_join(lines, flags) {
             return Ok(());
         }
@@ -651,6 +652,9 @@ impl Editor {
         options: &SubstituteOptions,
     ) -> Result<(rv_regex::Regex, Replacement), String> {
         self.prepare_substitute_text(replacement, options.clone())?;
+        if !options.count_only {
+            self.ensure_modifiable()?;
+        }
         let new_pattern = pattern.is_some_and(|pattern| !pattern.is_empty());
         let pattern = match pattern {
             None if options.use_last_pattern => self.search_pattern.as_ref(),
@@ -659,7 +663,13 @@ impl Editor {
             Some(pattern) => Some(pattern),
             None => self.substitute_pattern.as_ref(),
         }
-        .ok_or("直前の置換・検索がありません")?
+        .ok_or(
+            if pattern.is_none() && !options.use_last_pattern && !options.use_search_pattern {
+                "E33: No previous substitute regular expression"
+            } else {
+                "直前の置換・検索がありません"
+            },
+        )?
         .to_owned();
         let previous = self
             .previous_substitute

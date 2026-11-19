@@ -3,7 +3,7 @@ use rv_engine::{Editor, Effect, Event};
 use std::rc::Rc;
 
 #[test]
-fn file_read_into_the_initial_empty_buffer_replaces_the_placeholder_line() {
+fn file_read_into_the_initial_empty_buffer_preserves_the_existing_line() {
     for command in [
         "read source",
         "read ++edit source",
@@ -36,10 +36,16 @@ fn file_read_into_the_initial_empty_buffer_replaces_the_placeholder_line() {
             }),
             empty_buffer: false,
         });
-        assert_eq!(editor.buffer().text(), "ASCII", "{command}");
-        assert_eq!(editor.cursor().0, 0, "{command}");
+        let before = command.starts_with('0');
+        assert_eq!(
+            editor.buffer().text(),
+            if before { "ASCII\n" } else { "\nASCII" },
+            "{command}"
+        );
+        assert_eq!(editor.cursor().0, usize::from(!before), "{command}");
         assert!(editor.is_modified());
         editor.execute_ex("undo");
         assert_eq!(editor.buffer().text(), "", "{command}");
+        assert!(editor.buffer().is_empty_buffer(), "{command}");
     }
 }

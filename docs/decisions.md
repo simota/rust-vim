@@ -2450,3 +2450,7 @@ Coreは手動指定ごとに単調な世代と対象のstate versionを記録す
 回復した本文を含む既存履歴は変更済みとして初期化する。回復情報由来のORはCoreの手動世代0だけに適用し、明示指定後は各nodeのflagを使う。解除は回復descriptor・backup・変換警告・同名通常保存のguardを消さず、変更がなければquitを許す。一括all resetは通常のnomodified setterと分け、flagを解除しても形式の保存基準を更新しない。Nativeの一括既定化は個別setter/save_file_ffを経由しないためである（[Vim 8.2.3995 option.c](https://raw.githubusercontent.com/vim/vim/v8.2.3995/src/option.c)、[change.c](https://raw.githubusercontent.com/vim/vim/v8.2.3995/src/change.c)）。末尾改行を保持する設計に合わせ、比較ではall&後もNative nofixeolを維持する。元320観測が変わらないことを機械確認した。
 
 基点032c5ebの作業treeでCore10/Engine12/Ex3の新25testを含む2489Rust・標準10commandが成功した。新392状態/実PTY7対と既存の改行・codec・read/edit・undo・保存の全15群が成功し、source1281/runtime40/helper2の前後監査、保存、再読込を確認した。先行30差、追加bulk6差、回復bulk解除の先行失敗と、OS標準Vimを参照した補助観測は元証跡に区別して保持する。証跡は/tmp/rust-vim-modified-032c5eb-auditと/tmp/rust-vim-modified-70ca9e0-audit。modifiable/ma、未実装option、set/map/file MVP/M3親とM4–M5・最終CI/性能は引き続き残件とする。
+
+### 編集可否とundo番地
+
+編集可否の判定は編集操作を選ぶEngineとExの入口で行う。設定できる範囲と本文を書き換える範囲を区別し、許可される絶対履歴移動を維持する。通常のreadはViモードの実測に合わせ、空bufferの元の空行を残す。逆順undoの承認後は質問と報告を時刻整形まで保持する。基準と証跡は [modifiable-option-plan.md](modifiable-option-plan.md) を参照。

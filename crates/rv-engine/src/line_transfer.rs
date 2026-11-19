@@ -103,6 +103,7 @@ impl Editor {
         source: std::ops::Range<usize>,
         destination: usize,
     ) -> Result<(), String> {
+        self.ensure_modifiable()?;
         let total = self.buffer().line_count();
         if source.start >= source.end || source.end > total || destination > total {
             return Err("行番号が範囲外です".into());

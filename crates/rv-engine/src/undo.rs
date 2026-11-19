@@ -14,6 +14,9 @@ impl Editor {
     }
 
     pub fn execute_ex_undo(&mut self) {
+        if self.reject_unmodifiable() {
+            return;
+        }
         if !self.defer_readonly_ex_undo() {
             self.undo_changes(false, 1, true);
         }

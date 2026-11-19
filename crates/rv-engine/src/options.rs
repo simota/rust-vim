@@ -64,6 +64,15 @@ pub static OPTION_DEFS: LazyLock<Vec<OptionDef>> = LazyLock::new(|| {
             default: OptionValue::Bool(false),
         },
         OptionDef {
+            name: "modifiable",
+            short: Some("ma"),
+            scope: OptionScope::Buffer,
+            expands_environment: false,
+            minimum: None,
+            below_minimum: BelowMinimum::Clamp,
+            default: OptionValue::Bool(true),
+        },
+        OptionDef {
             name: "endofline",
             short: Some("eol"),
             scope: OptionScope::Buffer,
@@ -426,6 +435,24 @@ impl Options {
     }
 }
 impl super::Editor {
+    pub fn ensure_modifiable(&self) -> Result<(), String> {
+        if self.option("modifiable") == Some(&OptionValue::Bool(true)) {
+            Ok(())
+        } else {
+            Err("E21: Cannot make changes, 'modifiable' is off".into())
+        }
+    }
+
+    pub(super) fn reject_unmodifiable(&mut self) -> bool {
+        if let Err(message) = self.ensure_modifiable() {
+            self.report_text_cursor_message(message);
+            self.flush_generated_input();
+            true
+        } else {
+            false
+        }
+    }
+
     /// all&は変更済みflagを戻すが、個別nomodifiedと違って形式の保存基準を更新しない。
     pub fn reset_modified_option_with_target(&mut self, target: OptionTarget) {
         if target != OptionTarget::Local {
@@ -532,6 +559,9 @@ impl super::Editor {
         let def = option_definition(name).ok_or_else(|| format!("不明なオプションです: {name}"))?;
         if std::mem::discriminant(&def.default) != std::mem::discriminant(&value) {
             return Err(format!("オプションの型が違います: {name}"));
+        }
+        if target != OptionTarget::Global && matches!(def.name, "fileencoding" | "fileformat") {
+            self.ensure_modifiable()?;
         }
         let manual_modified = if def.name == "modified" && target != OptionTarget::Global {
             let OptionValue::Bool(value) = &value else {

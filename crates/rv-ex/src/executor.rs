@@ -247,6 +247,21 @@ impl Executor {
                 return Ok(Vec::new());
             };
             let name = command.command.name;
+            if matches!(name, "delete" | "copy" | "t" | "move" | "read")
+                && crate::preliminary_command(input) == Some(name)
+                && let Err(error) = editor.ensure_modifiable()
+            {
+                if command.range != RangeSpec::Default {
+                    crate::address::evaluate(editor, &command.range, source)
+                        .map_err(|error| report_command_error(editor, &mut messages, error))?;
+                }
+                return Err(report_source_command_error(
+                    editor,
+                    &mut messages,
+                    error.into(),
+                    &crate::text_part(source, input),
+                ));
+            }
             if source.has_raw_bytes() {
                 let start = command.arguments.as_ptr() as usize - input.as_ptr() as usize;
                 if crate::address::raw_outside_search_patterns(
@@ -277,6 +292,7 @@ impl Executor {
                         | "copy"
                         | "t"
                         | "move"
+                        | "undo"
                 )
                 && crate::text_part(source, command.arguments).has_raw_bytes()
             {
@@ -306,10 +322,34 @@ impl Executor {
                     }
                     _ => "E477: No ! allowed".to_owned(),
                 };
-                return Err(report_command_error(editor, &mut messages, error));
+                return Err(if name == "undo" && error.starts_with("E477:") {
+                    report_source_command_error(
+                        editor,
+                        &mut messages,
+                        error.into(),
+                        &crate::text_part(source, input),
+                    )
+                } else {
+                    report_command_error(editor, &mut messages, error)
+                });
+            }
+            if name == "undo"
+                && let RangeSpec::Addresses { addresses, .. } = &command.range
+                && addresses.iter().any(|address| {
+                    matches!(
+                        address.base,
+                        crate::AddressBase::Mark(_) | crate::AddressBase::Search { .. }
+                    )
+                })
+            {
+                return Err(report_command_error(
+                    editor,
+                    &mut messages,
+                    "E16: Invalid range".into(),
+                ));
             }
             if command.range != RangeSpec::Default
-                && command.command.uses_line_addresses()
+                && (command.command.uses_line_addresses() || name == "undo")
                 && !(command.implicit
                     && command.arguments.is_empty()
                     && command.terminator != Some('|'))
@@ -327,6 +367,14 @@ impl Executor {
                     }
                     if !editor.ex_range_is_silent() {
                         if !editor.ex_range_confirmation_is_interactive() {
+                            if name == "undo" {
+                                return Err(report_source_command_error(
+                                    editor,
+                                    &mut messages,
+                                    "E493: Backwards range given".into(),
+                                    &crate::text_part(source, input),
+                                ));
+                            }
                             return Err(report_command_error(
                                 editor,
                                 &mut messages,
@@ -349,8 +397,16 @@ impl Executor {
                         return Ok(Vec::new());
                     }
                     command.range = numeric_range(last, first);
-                } else {
+                } else if name != "undo" {
                     command.range = numeric_range(first, last);
+                }
+                if name == "undo" && (first < 0 || last < 0) {
+                    return Err(report_source_command_error(
+                        editor,
+                        &mut messages,
+                        "E16: Invalid range".into(),
+                        &crate::text_part(source, input),
+                    ));
                 }
             }
             let file_range = if matches!(name, "read" | "write" | "wq")
@@ -420,6 +476,7 @@ impl Executor {
                     | "global"
                     | "vglobal"
                     | "print"
+                    | "undo"
             ) && command.range != RangeSpec::Default
             {
                 return Err("このコマンドの範囲指定はまだ実行できません".into());
@@ -606,18 +663,55 @@ impl Executor {
                 if command.force {
                     return Err("undoに!は指定できません".into());
                 }
-                if command.arguments.is_empty() {
-                    editor.execute_ex_undo();
+                let argument = if command.arguments.is_empty() {
+                    None
                 } else {
-                    let sequence = command
-                        .arguments
-                        .parse::<usize>()
-                        .map_err(|_| "E488: Trailing characters".to_owned())?;
+                    let bytes = crate::text_part(source, command.arguments).to_bytes();
+                    let digits = bytes
+                        .iter()
+                        .take_while(|byte| byte.is_ascii_digit())
+                        .count();
+                    let whitespace = bytes[digits..]
+                        .iter()
+                        .take_while(|byte| matches!(byte, b' ' | b'\t'))
+                        .count();
+                    let tail = &bytes[digits + whitespace..];
+                    if digits == 0 || !tail.is_empty() {
+                        let mut error = ByteText::from("E488: Trailing characters: ");
+                        error.push_text(&ByteText::from_bytes(tail));
+                        let end = command.arguments.as_ptr() as usize - input.as_ptr() as usize
+                            + command.arguments.len();
+                        return Err(report_source_command_error(
+                            editor,
+                            &mut messages,
+                            error,
+                            &crate::text_part(source, &input[..end]),
+                        ));
+                    }
+                    Some(
+                        std::str::from_utf8(&bytes[..digits])
+                            .expect("ASCII undo count")
+                            .parse::<usize>()
+                            .map_err(|_| "E488: Trailing characters".to_owned())?,
+                    )
+                };
+                let single_address = matches!(&command.range, RangeSpec::Addresses { addresses, .. } if addresses.len() == 1);
+                if single_address || command.range == RangeSpec::Default && argument.is_some() {
+                    let sequence = match argument {
+                        Some(sequence) => sequence,
+                        None => usize::try_from(
+                            crate::address::evaluate(editor, &command.range, source)?.last,
+                        )
+                        .map_err(|_| "E16: Invalid range".to_owned())?,
+                    };
                     editor.execute_ex_absolute_undo(sequence).inspect_err(|_| {
                         if !remaining.is_empty() {
                             editor.preserve_ex_command_register();
                         }
                     })?;
+                } else {
+                    editor.ensure_modifiable()?;
+                    editor.execute_ex_undo();
                 }
                 if let Some(effect) =
                     editor.take_readonly_warning_effect_text(&crate::text_part(source, remaining))
@@ -875,6 +969,35 @@ fn command_error_line(editor: &Editor, error: String) -> rv_engine::MessageLine 
     } else {
         error.into()
     }
+}
+
+fn report_source_command_error(
+    editor: &mut Editor,
+    messages: &mut Vec<rv_engine::MessageLine>,
+    error: ByteText,
+    input: &ByteText,
+) -> String {
+    if let Some(wrap) = editor
+        .message()
+        .filter(|message| message.starts_with("search hit "))
+    {
+        messages.push(rv_engine::MessageLine::new(
+            editor.message_bytes().unwrap_or(wrap.as_bytes()).to_vec(),
+            editor.presentation_message().unwrap_or(wrap).to_owned(),
+        ));
+    }
+    let mut bytes = error.to_bytes();
+    if !editor.global_is_active() && !editor.ex_range_confirmation_is_interactive() {
+        bytes.extend_from_slice(b": ");
+        bytes.extend(input.to_bytes());
+    }
+    let display = rv_engine::format_native_message(&bytes, false);
+    messages.push(rv_engine::MessageLine::new(
+        bytes,
+        display.display().to_owned(),
+    ));
+    editor.report_text_cursor_message_lines(messages.clone());
+    editor.message().expect("modifiable error").to_owned()
 }
 
 fn report_command_error(

@@ -9,6 +9,17 @@ pub(super) struct PutPlan {
     pub after: Pos,
 }
 impl Editor {
+    pub(super) fn reject_unmodifiable_put(&mut self) -> bool {
+        if self.ensure_modifiable().is_ok() {
+            return false;
+        }
+        let pos = self.windows[self.active_window].cursor;
+        let id = self.windows[self.active_window].buffer;
+        self.buffers[id].set_operation_marks(pos, pos);
+        self.reject_unmodifiable();
+        self.cancel_change();
+        true
+    }
     pub(super) fn interrupt_readonly_put(
         &mut self,
         before: bool,
@@ -33,6 +44,9 @@ impl Editor {
         }
     }
     pub(super) fn put(&mut self, before: bool, count: u32, register: Option<RegisterName>) {
+        if self.reject_unmodifiable_put() {
+            return;
+        }
         let name = register.unwrap_or_else(|| RegisterName::new('"').unwrap());
         if name.as_char() == '.' {
             self.put_last_insert(before, count);

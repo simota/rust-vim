@@ -12,6 +12,9 @@ impl Editor {
         if !matches!(op, Operator::Delete | Operator::Yank) {
             return Err("この行操作には未対応です".into());
         }
+        if op == Operator::Delete {
+            self.ensure_modifiable()?;
+        }
         if lines.start >= lines.end || lines.end > self.buffer().line_count() {
             return Err("行番号が範囲外です".into());
         }

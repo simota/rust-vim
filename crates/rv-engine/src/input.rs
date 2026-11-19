@@ -1044,6 +1044,20 @@ impl Editor {
     }
     pub(super) fn execute_normal_command(&mut self, command: Command) -> Vec<Effect> {
         let old_line_count = self.buffer().line_count();
+        if matches!(
+            command,
+            Command::EnterInsert { .. }
+                | Command::Undo { .. }
+                | Command::Redo { .. }
+                | Command::Repeat { .. }
+        ) && self.reject_unmodifiable()
+        {
+            self.cancel_change();
+            return Vec::new();
+        }
+        if matches!(command, Command::Put { .. }) && self.reject_unmodifiable_put() {
+            return Vec::new();
+        }
         if let Some(effects) = self.defer_normal_readonly(command) {
             return effects;
         }

@@ -235,6 +235,16 @@ impl Editor {
         }
         let text = selected_text(self.buffer(), start, end);
         let empty = text.is_empty();
+        if op != Operator::Yank
+            && (op == Operator::Change
+                || !empty
+                || (!empty_region && !self.buffer().is_empty_buffer()))
+            && self.reject_unmodifiable()
+        {
+            self.set_cursor(start);
+            self.cancel_change();
+            return;
+        }
         if record
             && (op == Operator::Yank
                 || !empty
@@ -465,6 +475,14 @@ impl Editor {
             if op == Operator::Change {
                 self.enter_insert('i');
             }
+            return;
+        }
+        if op != Operator::Yank
+            && (op == Operator::Change || !self.buffer().is_empty_buffer())
+            && self.reject_unmodifiable()
+        {
+            self.set_cursor(undo_start);
+            self.cancel_change();
             return;
         }
         if op != Operator::Yank && self.buffer().is_empty_buffer() {

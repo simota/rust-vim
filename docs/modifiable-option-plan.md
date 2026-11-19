@@ -50,3 +50,37 @@ native3/4/5/6の38/21/21/17状態で、個別optionのff!はE488、noffはE474�
 Core/UndoTree、Bufferのlogical-emptyと本文版は変更しない。既存readやfilterがI/O開始へ進んだ後の応答は要求IDへ所有させる。承認待ちreadonlyの再開は元操作入口の検査を通す。Native read中のtimer設定を再現できたとは主張せず、既存の要求所有という規則からこの順序を選ぶ。
 
 Native補助観測のR/Visual p/Visual shift/未実装Exはそのまま保存し、現MVP実装の受入件数へ加えない。既存parserが提供する操作の拒否を実装し、新しい編集コマンドは追加しない。M3全体に残る機能は別途すべて続ける。
+
+
+## Native7によるEx順序の追加点検（実装前）
+
+新規22状態で、検索番地のlookupはE21より先だが数値の境界と逆順確認はE21より後になること、delete!もE477よりE21が先になることを確認した。filterでは境界のE16がE21より先で、逆順に対するE21は本文変更前に出る。通常undoと異なり0undo/1undoも絶対番号として許可される。Exのguardはこれらを既存address評価/元byte診断/bar停止と合わせて点検してから実装する。v2の事前点検HTMLは当時のsnapshotとして保持し、このExの追加境界を無条件に実装済み/検証済みとは扱わない。
+
+
+## 825条件比較からの追加診断
+
+- batch1は825条件中67不一致、全source/runtime不変で失敗を保存した。42はstring optionのE21をE474へ潰す診断、12は拒否putの操作mark、6は拒否初回置換後のE33、3は無名edit!のE32、2はExmode再読込cursor、2は空へのread mark。条件/比較fieldを削らず修正する。
+- 先の「register/mark/undo前」はputのmarkを例外とする。Nativeの拒否putは現在cursorへ両操作markを設定し、本文/register/undoを変えない。新Engine回帰をredからgreenにした。
+- Native8/9の通常try/execute/catchではbar/comment/末尾空白を含む元command全体のE21、逆filter E493を確認した。silent!では逆範囲の扱いが違うため通常実行の根拠に混ぜない。
+- native-pty6/7はread-emptyの期待本文に到達せず失敗し保存した。同じ失敗が2回続いたため観測を診断へ変更した。pty8（timer）とpty9（明示callback）は共にread後['', 'XYZ']、mark行2を記録した。batchの本文XYZとの差は未解決で、Rootの本文挿入仕様を推測で変えない。reloadでは両方cursor行1を確認した。
+
+- readの実行条件差を同梱のvim-8.2.3995 source（/tmp/rust-vim-reference.tar.gz）から確認した。ex_docmd.c:7270付近のex_readはempty && exmode_activeでのみ残った空行を削除する（Historically ex does this but vi doesn't）。pty10の直read/拒否後/query後/missingの4条件も通常modeでは全て['', 'XYZ']/cursor2/操作mark2となった。batchの-esを通常modeの--not-a-termへ変え、825条件と全fieldは保つ。製品も通常modeのreadとして既存空行を保持する。先行unitのmeta欠落は空filefixtureだったためlen4を明示した（red1保存）。Exmode根拠のmark-only回帰はred2へ保存し、通常modeの本文/cursor/mark/変更markを検証するredを追加してから実装した。Core変更なし。
+
+- runtime1は通常modeの元825条件が全一致、PTYはNormal/Visual/history一致後にtyped read診断へscript suffixが付く差を検出した。typed/scriptの既存入力区別を使いsuffixを分け、回帰をredからgreenへした。runtime2はread-childまで一致、Nativeのtyped filter E21はEnter確認を要するため同じ待機をhelperにも明示した。製品の確認待ちも先行unitで不足を再現し、Replace/interactive/nonsilent時だけ既存HistoryOutputで表示する。script側の825診断/非同期要求/readonlyは維持する。各失敗は全source/runtime保存後に修正した。
+
+
+## undo番地の追加監査（Root比較中の隔離修正）
+
+- Rootのruntime4中に同じ固定Native/Root ex-driverを23/68/94/112条件で調べた。mark/searchのOTHER番地はlookup前のE16、逆順はbang検査後のE493またはTypedの質問、2番地以上は引数countを付けても通常undoのままという契約を確定した。0〜4の単独prefixは本文の行数を越えても履歴番号であり、単純な行範囲validatorへ戻してはいけない。Native ex_docmd.cのget_address/invalid_range/EX_COUNT/ex_undoが根拠。
+- /tmp/rust-vim-undo-prefix-f8a8c01をlocal worktreeにし、Rootの固定1285 Source入力をbyte/属性一致で写した。Root比較のSource/runtimeは変更しない。新回帰はmark/search、複数番地+count、逆順source診断、Typed y/n、負番地、count構文の7件。各redを保存し、既存Ex ma12とともに成功した。
+- 94条件の先行厳密比較で14差（E488の不十分な診断、+1をusizeとして受け入れること）を固定保存し、先頭ASCII数字と残引数を検査して修正。E488はbar/comment分離後のcommandまで、E493/E16の数値範囲エラーは分離前の全commandを報告し、ByteTextの元byteを保つ共通報告へ接続した。112全条件が全文診断/text/cursor/search/seqで一致した。
+- 実端末の逆undoはyで通常undoと後続set nuを実行しEnter確認、nは両方を実行せず通常画面へ戻る。PTY11はy後のACKをhelperが扱えず失敗、PTY12はnにもACKを仮定して失敗し、双方のRaw/画面/Sourceを保持した。PTY13で各分岐を分けて同じ2条件が成功した。
+- 隔離版はRootに未反映。Rootの27群完了・保存後に差分だけを統合し、最新Sourceの標準gatesと関連Nativeを検証してからma子項目を受け入れる。M3親/他MVP/M4/M5を閉じない。
+
+
+## 統合後の診断と継続検証
+
+- 恒久undo-prefix134は元118の全比較fieldをbyte列へ可逆変換して保持し、raw16条件を追加した。raw16先行比較の12差は汎用raw引数拒否であり、undoにASCII countのbyte検査を明示してE488と元byteを返す。既存command_bangのundo!行は元入力/停止/本文assertを残し、固定Nativeが返す完全なSource suffixへ期待値を強化した。global/normalの追加16条件も観測fieldが一致した（補助観測として区別）。
+- Root runtime4は10成功後に未完了終了した。次group logなし、source/runtime/helper差異0・全保存完了・OS消滅を確認した。親tool接続が失われた後のstdout断を疑うが元stderrを回収できず原因確定ではない。通常fileへのstdout/stderrと新sessionのpipeline2へ移し、最新Sourceで元27群+undo-prefixの28群をすべて実行する。完了済み10群を27群成功に読み替えない。
+- Root統合後のMain12へ逆undo y/n×ma on/offの4対を追加し、最初にy後のEnter確認不足を検出した。単なるfooterではNativeの質問と完了履歴を保持できないため、HistoryReport.beforeへ質問を引き継ぎ、専用背景snapshotも同reportへ所有させた。古い時刻のformatter応答にも所有を保ち、失敗時は後続barを取り消して質問+診断をACKする。Core/UndoTreeは変更しない。新2testは即時・遅延成功/失敗をred→greenで検証した。
+- Engine/Ex1613test、ma825/undo-prefix134/Main12の全3群がRootで成功。元runtime5失敗は保存し、runtime6の全1328保存入力を再読込して一致した。最新の標準10と28群の終了・保存までma全体の受入/commitは待つ。

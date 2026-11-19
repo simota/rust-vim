@@ -21,6 +21,10 @@ impl Editor {
             first
         };
         self.set_cursor(cursor);
+        if self.reject_unmodifiable() {
+            self.cancel_change();
+            return;
+        }
         if let Some(request) = self.readonly_warning_request() {
             self.suspend_readonly(
                 request,
@@ -116,6 +120,10 @@ impl Editor {
                 break;
             };
             end = next;
+        }
+        if self.reject_unmodifiable() {
+            self.cancel_change();
+            return;
         }
         if let Some(request) = self.readonly_warning_request() {
             self.suspend_readonly(
