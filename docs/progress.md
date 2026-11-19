@@ -164,6 +164,16 @@ t_Co本体と増分検索の観測修正を367080fへコミットした。その
 
 t_ce/t_vi/t_veの統合8検査はすべて成功した。Rust2591件（失敗・無視0）、新11実端末対・配色13対・出力設定17対、出力設定84初期値＋31操作、増分検索・保存・端末復元を確認。1334入力とGit設定・hook14件の前後差異0、監督終了を確認した。証跡はgates-output-actions-root/verified-final.json。
 
+t_mdの太字表示とt_meの属性リセットを描画へ接続した。t_md空値は太字列を出力しない。t_meは明示値を属性の切り替えに使い、設定・リセットで完了済みコマンド行を消して全描画する。t_me空値で残ったセル属性もリセット後の全描画で復元する。固定Vimとの比較は空値・設定変更・リセットを含む5実端末対。先行候補では全5対に出力または画面属性の差、修正後は全一致。rv-tui39試験、関連Clippy、増分検索の回帰が成功。実端末5対をCIに登録し、監督1461333が統合9検査を開始した。証跡はoutput-parameters/styles-final-red.json、styles-candidate-3.json、gates-output-styles-root。
+
+t_cmの追加参照では、固定Vimが明示パラメータ、先頭ゼロの桁指定、定数加算、%%の展開を使うことを確認した。%pを省く書式は列→行の順になり、空の設定はE437を報告した。6設定の画面・出力・保存・端末復元をoutput-parameters/address-probe.jsonへ保持した。次の隔離比較には条件分岐と動的変数を含め、実端末7対すべてで現候補が代替位置指定列を出力しない先行差を確認した。先行試験と証跡はoutput-parameters/checkout/scripts/pty-output-position.pyとoutput-parameters/address-red-seven.json。描画への適用は次の変更。
+
+t_md/t_meの初回統合1461333は保存障害注入の読取専用ディレクトリ条件でCommitMarkedの通知を5秒以内に受信できず終了101。保持された /tmp/.tmpwtY5Fn の更新後300000バイトと旧バックアップ200000バイトは期待値どおりで、入力の前後差異0。試験と期限を維持し、監督1479608で再検証を開始した。証跡はgates-output-styles-root/check-2.log、save-fixture.jsonとgates-output-styles-root-recheck。
+
+t_cmの描画側に数値書式の展開を接続した。固定Vimと明示パラメータ、桁埋め、定数加算、条件分岐、動的変数、%%の6実端末対が一致した。空値は保持してE437を返し、旧31操作にt_cmの照会・空値・復元5操作を加えた84初期値＋36操作の比較が一致。関連Clippy、増分検索、展開のRust3試験が通過した。%pなしの旧形式では列→行の展開順を単体試験で確認したが、その書式で座標を転置した場合の画面ではVimの移動・描画の省略差が残る。元7実端末対とこの差はaddress-with-transposed.py、address-candidate.jsonへ保持した。明示書式の比較・操作の証跡はaddress-validated.jsonとaddress-states.json。
+
+t_md/t_meの再検証1479608は保存障害注入を含むRust2591件（失敗・無視0）、実端末5＋11＋13＋17対、84初期値と31操作、増分検索を含む全9検査が成功した。1335入力とGit設定・hook14件の前後一致、監督終了を確認。証跡はgates-output-styles-root-recheck/verified-final.json。
+
 旧c7cf9f3の全CIは監督4166077がexit 1で終了した。入力監査差異0。`pty-filter-pending-interrupt.py`のNative側で、子processの完了前に観測してchild_startedがfalseだった。同じ既存試験の再実行でも、異なるCtrl-C形式で同じ未完了画面を採取した。両方とも後続raw出力にフィルタ完了の3行報告があり、終了/保存/端末復元は成功。元ログと失敗画面を /tmp/rust-vim-ci-c7cf9f3-audit に保持。子の完了目印と端末モードを待ち、報告行が出る条件ではその画面を待って採取するよう修正。元のCtrl-C形式、readonly/通常、行数を維持し、固定c7cf9f3とde39386の両実行物で各18実PTY対が全一致した。証跡はfilter-pending-recheckのsettled-cases.jsonとcurrent/settled-cases.json。観測修正を5f405f8へコミットした。全CIの最新commitでの成功は未達。
 
 

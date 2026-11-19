@@ -326,10 +326,12 @@ pub struct TerminalOutput<'a> {
     pub clear_to_end_of_line: Option<&'a [u8]>,
     pub hide_cursor: Option<&'a [u8]>,
     pub show_cursor: Option<&'a [u8]>,
+    pub reset_attributes: Option<&'a [u8]>,
+    pub bold_attributes: Option<&'a [u8]>,
     pub color_count: Option<i64>,
 }
 
-#[derive(Default)]
+#[derive(Default, PartialEq, Eq)]
 struct CellAttributes {
     foreground: Option<Color>,
     background: Option<Color>,
@@ -381,6 +383,30 @@ fn cell_attributes(style: Style, color_count: Option<i64>) -> CellAttributes {
     attrs
 }
 
+fn reset_style(out: &mut impl Write, capability: Option<&[u8]>) -> io::Result<()> {
+    match capability {
+        Some(reset) => out.write_all(reset),
+        None => queue!(out, ResetColor),
+    }
+}
+
+fn finish_style(
+    out: &mut impl Write,
+    active: &CellAttributes,
+    reset_attributes: Option<&[u8]>,
+) -> io::Result<()> {
+    if reset_attributes.is_none() {
+        if active.bold {
+            queue!(out, SetAttribute(Attribute::NormalIntensity))?;
+        }
+        queue!(out, SetAttribute(Attribute::NoReverse))?;
+    }
+    if reset_attributes.is_none() || *active != CellAttributes::default() {
+        reset_style(out, reset_attributes)?;
+    }
+    Ok(())
+}
+
 pub fn draw(out: &mut impl Write, previous: Option<&Frame>, frame: &Frame) -> io::Result<()> {
     draw_with_terminal_output(out, previous, frame, TerminalOutput::default())
 }
@@ -396,6 +422,8 @@ pub fn draw_with_terminal_output(
         clear_to_end_of_line,
         hide_cursor,
         show_cursor,
+        reset_attributes,
+        bold_attributes,
         color_count,
     } = output;
     let (cols, rows) = frame.dimensions();
@@ -416,12 +444,9 @@ pub fn draw_with_terminal_output(
         });
     if let Some(old) = adjusted.as_mut() {
         for &amount in frame.terminal_scrolls() {
-            queue!(
-                out,
-                SetAttribute(Attribute::NoReverse),
-                ResetColor,
-                MoveTo(0, 0)
-            )?;
+            queue!(out, SetAttribute(Attribute::NoReverse))?;
+            reset_style(out, reset_attributes)?;
+            queue!(out, MoveTo(0, 0))?;
             let count = amount.unsigned_abs().min(u32::from(rows)) as u16;
             if amount > 0 {
                 queue!(out, ScrollUp(count))?;
@@ -442,7 +467,8 @@ pub fn draw_with_terminal_output(
         queue!(out, Hide)?;
     }
     if previous.is_none() {
-        queue!(out, SetAttribute(Attribute::NoReverse), ResetColor)?;
+        queue!(out, SetAttribute(Attribute::NoReverse))?;
+        reset_style(out, reset_attributes)?;
         if let Some(clear) = clear_screen {
             queue!(out, MoveTo(0, 0))?;
             out.write_all(clear)?;
@@ -451,8 +477,7 @@ pub fn draw_with_terminal_output(
         }
     }
     let custom_clear = previous.is_none() && clear_screen.is_some_and(|clear| !clear.is_empty());
-    let mut reversed = false;
-    let mut bold = false;
+    let mut active = CellAttributes::default();
     let mut output_cursor = None;
     let extend_end_marker = color_count.is_some_and(|count| count > 1);
     let display_style = |frame: &Frame, col, row| {
@@ -497,30 +522,39 @@ pub fn draw_with_terminal_output(
                 continue;
             }
             let attrs = cell_attributes(style, color_count);
-            if bold && !attrs.bold {
-                queue!(out, SetAttribute(Attribute::NormalIntensity))?;
-            }
-            if reversed && !attrs.reversed {
-                queue!(out, SetAttribute(Attribute::NoReverse))?;
+            if reset_attributes.is_none() {
+                if active.bold && !attrs.bold {
+                    queue!(out, SetAttribute(Attribute::NormalIntensity))?;
+                }
+                if active.reversed && !attrs.reversed {
+                    queue!(out, SetAttribute(Attribute::NoReverse))?;
+                }
             }
             if output_cursor != Some((col, row)) {
                 queue!(out, MoveTo(col, row))?;
             }
-            queue!(out, ResetColor)?;
-            if let Some(foreground) = attrs.foreground {
-                queue!(out, SetForegroundColor(foreground))?;
+            if reset_attributes.is_none() || active != attrs {
+                if reset_attributes.is_none() || active != CellAttributes::default() {
+                    reset_style(out, reset_attributes)?;
+                }
+                if let Some(foreground) = attrs.foreground {
+                    queue!(out, SetForegroundColor(foreground))?;
+                }
+                if let Some(background) = attrs.background {
+                    queue!(out, SetBackgroundColor(background))?;
+                }
+                if attrs.bold {
+                    if let Some(bold) = bold_attributes {
+                        out.write_all(bold)?;
+                    } else {
+                        queue!(out, SetAttribute(Attribute::Bold))?;
+                    }
+                }
+                if attrs.reversed {
+                    queue!(out, SetAttribute(Attribute::Reverse))?;
+                }
+                active = attrs;
             }
-            if let Some(background) = attrs.background {
-                queue!(out, SetBackgroundColor(background))?;
-            }
-            if attrs.bold {
-                queue!(out, SetAttribute(Attribute::Bold))?;
-            }
-            if attrs.reversed {
-                queue!(out, SetAttribute(Attribute::Reverse))?;
-            }
-            bold = attrs.bold;
-            reversed = attrs.reversed;
             if cell.native_codepoint.is_some() {
                 out.write_all(&cell.terminal_bytes())?;
             } else {
@@ -538,23 +572,14 @@ pub fn draw_with_terminal_output(
                 })
             })
         {
-            if bold {
-                queue!(out, SetAttribute(Attribute::NormalIntensity))?;
-                bold = false;
-            }
-            if reversed {
-                queue!(out, SetAttribute(Attribute::NoReverse))?;
-                reversed = false;
-            }
-            queue!(out, ResetColor, MoveTo(end, row))?;
+            finish_style(out, &active, reset_attributes)?;
+            active = CellAttributes::default();
+            queue!(out, MoveTo(end, row))?;
             out.write_all(erase)?;
             output_cursor = None;
         }
     }
-    if bold {
-        queue!(out, SetAttribute(Attribute::NormalIntensity))?;
-    }
-    queue!(out, SetAttribute(Attribute::NoReverse), ResetColor)?;
+    finish_style(out, &active, reset_attributes)?;
     if let Some((col, row)) = frame.cursor() {
         queue!(out, MoveTo(col, row))?;
         if frame.cursor_pending_wrap() {

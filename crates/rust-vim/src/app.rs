@@ -962,6 +962,8 @@ pub(crate) fn terminal_output(editor: &Editor) -> rv_tui::TerminalOutput<'_> {
         clear_to_end_of_line: editor.output_terminal_override(*b"ce"),
         hide_cursor: editor.output_terminal_override(*b"vi"),
         show_cursor: editor.output_terminal_override(*b"ve"),
+        reset_attributes: editor.output_terminal_override(*b"me"),
+        bold_attributes: editor.output_terminal_override(*b"md"),
         color_count: editor.configured_color_count(),
     }
 }

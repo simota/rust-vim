@@ -34,7 +34,9 @@ impl Editor {
                 }
             }
         }
-        if name == *b"Co" && self.output_terminal_codes.get(&name) != Some(&bytes) {
+        if name == *b"me" {
+            self.refresh_terminal_attributes();
+        } else if name == *b"Co" && self.output_terminal_codes.get(&name) != Some(&bytes) {
             self.screen_redraw_generation = self.screen_redraw_generation.wrapping_add(1);
         }
         self.output_terminal_codes.insert(name, bytes);
@@ -50,9 +52,16 @@ impl Editor {
 
     pub fn reset_output_terminal_code(&mut self, name: [u8; 2]) {
         let removed = self.output_terminal_codes.remove(&name);
-        if name == *b"Co" && removed.is_some() {
+        if name == *b"me" {
+            self.refresh_terminal_attributes();
+        } else if name == *b"Co" && removed.is_some() {
             self.screen_redraw_generation = self.screen_redraw_generation.wrapping_add(1);
         }
+    }
+
+    fn refresh_terminal_attributes(&mut self) {
+        self.screen_redraw_generation = self.screen_redraw_generation.wrapping_add(1);
+        self.clear_completed_command_line_echo();
     }
 }
 
