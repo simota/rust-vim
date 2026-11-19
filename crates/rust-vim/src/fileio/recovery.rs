@@ -270,7 +270,7 @@ pub fn recover_file_with_hook(
     let restore = || -> io::Result<SavedMeta> {
         let target = resolve(path, 0)?;
         let backup = read_backup(&recovery.backup, &target)?;
-        let mut file = OpenOptions::new().write(true).read(true).open(&target)?;
+        let mut file = OpenOptions::new().write(true).open(&target)?;
         lock(&file)?;
         let current = file.metadata()?;
         let named = fs::metadata(&target)?;

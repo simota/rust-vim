@@ -1,7 +1,7 @@
 mod direct;
 
 use rv_core::{FileMeta, IoError, SavedMeta, Snapshot, WriteConversion, WriteOptions, WriteReport};
-use std::os::unix::fs::MetadataExt;
+use std::os::unix::fs::{MetadataExt, PermissionsExt};
 use std::{
     fs::{self, File},
     io::{self, Write},
@@ -314,6 +314,15 @@ pub fn save_file_with_hook(
         hook(SaveStage::DataSynced)?;
         if let Some(original) = original {
             temp.as_file().set_permissions(original.permissions())?;
+        } else if options.append {
+            // Let the destination directory and process umask determine the
+            // new file mode without changing the umask or exposing data early.
+            let probe = tempfile::Builder::new()
+                .permissions(fs::Permissions::from_mode(0o666))
+                .tempfile_in(parent)?;
+            temp.as_file()
+                .set_permissions(probe.as_file().metadata()?.permissions())?;
+            probe.close()?;
         }
         temp.as_file().sync_all()?;
         hook(SaveStage::PermissionsCopied)?;

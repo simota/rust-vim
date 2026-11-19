@@ -8,6 +8,7 @@ from pathlib import Path
 import pty
 import select
 import shutil
+import stat
 import struct
 import subprocess
 import tempfile
@@ -32,6 +33,8 @@ CASES = [
     ('range', '1w >> out', 'appended', PREFIX, BODY, PREFIX + NEW),
     ('missing', 'w >> out', 'E212:', None, BODY, None),
     ('force-create', 'w! >> out', 'appended', None, BODY, EDITED),
+    ('force-create-group', 'w! >> out', 'appended', None, BODY, EDITED),
+    ('force-create-private', 'w! >> out', 'appended', None, BODY, EDITED),
     ('directory', 'w >> out', 'E502:', 'directory', BODY, 'directory'),
     ('force-directory', 'w! >> out', 'E502:', 'directory', BODY, 'directory'),
     ('dos', 'w ++ff=dos >> out', 'appended', PREFIX, BODY, PREFIX + b'Xalpha\r\nbeta\r\n'),
@@ -44,6 +47,7 @@ CASES = [
     ('forced-readonly-current', 'set readonly | w! >>', 'appended', PREFIX, BODY + EDITED, PREFIX),
     ('readonly-other', 'w >> out', 'E505:', PREFIX, BODY, PREFIX),
     ('forced-readonly-other', 'w! >> out', 'appended', PREFIX, BODY, PREFIX + EDITED),
+    ('write-only-other', 'w >> out', 'appended', PREFIX, BODY, PREFIX + EDITED),
     ('bom-existing', 'w >> out', 'appended', b'', BOM + BODY, EDITED),
     ('bom-create', 'w! >> out', 'appended', None, BOM + BODY, BOM + EDITED),
     ('symlink', 'w >> out', 'appended', PREFIX, BODY, PREFIX + EDITED),
@@ -56,11 +60,13 @@ assert subprocess.check_output([VIM, '--version'], text=True).startswith('VIM - 
 
 def observe(case, native):
     label, command, marker, initial_other, expected_source, expected_other = case
+    umask = {'force-create-group': 0o002, 'force-create-private': 0o077}.get(label, 0o022)
     with tempfile.TemporaryDirectory(prefix='rv-append-write-') as directory:
         root = Path(directory)
         source = root / 'source'
         out = root / {'literal-exclamation': '!out', 'literal-arrow': '>out',
                       'wq-literal-filename': '>> out'}.get(label, 'out')
+        out_reader = None
         source.write_bytes(BOM + BODY if label.startswith('bom-') else BODY)
         if initial_other == 'directory':
             out.mkdir()
@@ -75,6 +81,9 @@ def observe(case, native):
                 out.write_bytes(initial_other)
             if label in ('readonly-other', 'forced-readonly-other'):
                 out.chmod(0o444)
+            if label == 'write-only-other':
+                out_reader = out.open('rb')
+                out.chmod(0o200)
         before_source = source.stat()
         before_out = out.stat() if out.is_file() else None
         master, slave = pty.openpty()
@@ -88,7 +97,7 @@ def observe(case, native):
         argv = [VIM, '-Nu', 'NONE', '-N', '-n', '-i', 'NONE'] if native else [str(BIN), '-i', 'NONE']
         child = subprocess.Popen(
             [*argv, 'source'], cwd=root, stdin=slave, stdout=slave, stderr=slave,
-            preexec_fn=own_terminal,
+            preexec_fn=own_terminal, umask=umask,
             env={**os.environ, 'TERM': 'xterm-256color', 'LC_ALL': 'C.UTF-8', 'RV_APPEND_OUT': 'out'},
         )
         raw = bytearray()
@@ -113,6 +122,9 @@ def observe(case, native):
             raise AssertionError((label, native, bytes(raw[-2500:])))
 
         def other_bytes():
+            if out_reader is not None:
+                out_reader.seek(0)
+                return list(out_reader.read())
             if out.is_dir():
                 return 'directory'
             return list(out.read_bytes()) if out.exists() else None
@@ -151,6 +163,8 @@ def observe(case, native):
                 assert out.is_symlink() and (root / 'target').read_bytes() == expected_other
             if label == 'hardlink':
                 assert (root / 'target').read_bytes() == expected_other
+            if label.startswith('force-create'):
+                assert stat.S_IMODE(out.stat().st_mode) == 0o666 & ~umask
             return {'report': report, 'modified': modified, 'source': list(expected_source),
                     'destination': wanted, 'restored': True}
         finally:
@@ -159,6 +173,8 @@ def observe(case, native):
                 child.wait()
             os.close(master)
             os.close(slave)
+            if out_reader is not None:
+                out_reader.close()
 
 
 results = []
@@ -170,4 +186,4 @@ for case in CASES:
     OUTPUT.parent.mkdir(parents=True, exist_ok=True)
     OUTPUT.write_text(json.dumps(results, indent=2))
     print(case[0], different, flush=True)
-assert len(results) == 25 and not any(row['different'] for row in results)
+assert len(results) == 28 and not any(row['different'] for row in results)

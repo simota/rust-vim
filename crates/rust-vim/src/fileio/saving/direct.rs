@@ -4,9 +4,12 @@ use rv_core::{SavedMeta, WriteOptions};
 use std::{
     fs::{self, File, OpenOptions},
     io::{self, Seek, SeekFrom, Write},
-    os::unix::{
-        ffi::OsStrExt,
-        fs::{MetadataExt, PermissionsExt},
+    os::{
+        fd::AsRawFd,
+        unix::{
+            ffi::OsStrExt,
+            fs::{MetadataExt, PermissionsExt},
+        },
     },
     path::Path,
 };
@@ -29,6 +32,45 @@ pub(super) fn permission_error(error: &io::Error) -> bool {
     )
 }
 
+fn open_locked(
+    target: &Path,
+    options: &WriteOptions,
+    original: &fs::Metadata,
+) -> io::Result<(File, Option<File>)> {
+    let mut access = OpenOptions::new();
+    access.read(true).write(true).append(options.append);
+    match access.open(target) {
+        Ok(file) => {
+            recovery::lock(&file)?;
+            Ok((file, None))
+        }
+        Err(error) if error.kind() == io::ErrorKind::PermissionDenied && options.append => {
+            let (existing, owner_access) = match OpenOptions::new().append(true).open(target) {
+                Ok(writable) => (writable, 0o400),
+                Err(error) if options.force && error.kind() == io::ErrorKind::PermissionDenied => {
+                    (File::open(target)?, 0o200)
+                }
+                Err(_) => return Err(error),
+            };
+            recovery::lock(&existing)?;
+            let before = existing.metadata()?;
+            if before.dev() != original.dev() || before.ino() != original.ino() {
+                return Err(io::Error::other("保存前にファイルが置き換えられました"));
+            }
+            // Keep the inode locked while acquiring the backup and write
+            // descriptor. Restore the mode before the backup or append starts.
+            let permissions = before.permissions();
+            existing.set_permissions(fs::Permissions::from_mode(
+                permissions.mode() | owner_access,
+            ))?;
+            let writable = access.open(format!("/proc/self/fd/{}", existing.as_raw_fd()));
+            existing.set_permissions(permissions)?;
+            Ok((writable?, Some(existing)))
+        }
+        Err(error) => Err(error),
+    }
+}
+
 pub(super) fn save(
     target: &Path,
     bytes: &[u8],
@@ -37,35 +79,7 @@ pub(super) fn save(
     original: &fs::Metadata,
     hook: &mut impl FnMut(SaveStage) -> io::Result<()>,
 ) -> io::Result<SavedMeta> {
-    let open = || {
-        OpenOptions::new()
-            .read(true)
-            .write(true)
-            .append(options.append)
-            .open(target)
-    };
-    let mut file = match open() {
-        Err(error)
-            if error.kind() == io::ErrorKind::PermissionDenied
-                && options.append
-                && options.force =>
-        {
-            // Restore the mode before writing. Use a descriptor for chmod so a
-            // concurrent replacement of the path cannot change another file.
-            let existing = File::open(target)?;
-            let before = existing.metadata()?;
-            if before.dev() != original.dev() || before.ino() != original.ino() {
-                return Err(io::Error::other("保存前にファイルが置き換えられました"));
-            }
-            let permissions = before.permissions();
-            existing.set_permissions(fs::Permissions::from_mode(permissions.mode() | 0o200))?;
-            let writable = open();
-            existing.set_permissions(permissions)?;
-            writable?
-        }
-        result => result?,
-    };
-    recovery::lock(&file)?;
+    let (mut file, _locked_original) = open_locked(target, options, original)?;
     let before = file.metadata()?;
     if before.dev() != original.dev() || before.ino() != original.ino() {
         return Err(io::Error::other("保存前にファイルが置き換えられました"));
@@ -95,8 +109,11 @@ pub(super) fn save(
     // SIGKILLではDropも復元処理も走らない。破壊前に旧内容と復元先を永続化する。
     recovery::mark_ready(backup.path(), &before, length, hash)?;
     hook(SaveStage::ReadySynced)?;
-    check(target, options)?;
-    if file_meta(&before) != file_meta(&file.metadata()?) {
+    let current = check(target, options)?.ok_or_else(|| io::Error::other("保存先が消えました"))?;
+    if file_meta(&before) != file_meta(&file.metadata()?)
+        || before.dev() != current.dev()
+        || before.ino() != current.ino()
+    {
         return Err(io::Error::other("保存前にファイルが外部で変更されました"));
     }
     let mut write = || -> io::Result<()> {

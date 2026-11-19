@@ -96,6 +96,35 @@ fn external_changes_during_backup_are_not_overwritten() {
     assert!(backups(directory.path()).is_empty());
 }
 
+#[test]
+fn append_refuses_a_replacement_after_the_backup_is_ready() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("file");
+    let moved = directory.path().join("moved");
+    fs::write(&path, b"original").unwrap();
+    let options = WriteOptions {
+        append: true,
+        force: true,
+        ..options(&path)
+    };
+    let result = save_file_with_hook(
+        &path,
+        &Buffer::new("new".into()).snapshot(),
+        &options,
+        |stage| {
+            if stage == SaveStage::ReadySynced {
+                fs::rename(&path, &moved)?;
+                fs::write(&path, b"replacement")?;
+            }
+            Ok(())
+        },
+    );
+    assert!(result.is_err());
+    assert_eq!(fs::read(&path).unwrap(), b"replacement");
+    assert_eq!(fs::read(&moved).unwrap(), b"original");
+    assert!(backups(directory.path()).is_empty());
+}
+
 struct RestoreDirectoryMode(PathBuf);
 impl Drop for RestoreDirectoryMode {
     fn drop(&mut self) {
@@ -107,6 +136,7 @@ impl Drop for RestoreDirectoryMode {
 fn direct_save_crashes_leave_a_complete_old_copy_in_a_durable_backup() {
     direct_save_crash_matrix(
         false,
+        false,
         "direct_save_crashes_leave_a_complete_old_copy_in_a_durable_backup",
     );
 }
@@ -115,11 +145,22 @@ fn direct_save_crashes_leave_a_complete_old_copy_in_a_durable_backup() {
 fn append_crashes_leave_the_original_prefix_and_allow_rollback() {
     direct_save_crash_matrix(
         true,
+        false,
         "append_crashes_leave_the_original_prefix_and_allow_rollback",
     );
 }
 
-fn direct_save_crash_matrix(append: bool, test: &str) {
+#[test]
+fn write_only_append_preserves_the_mode_and_recovers_after_crashes() {
+    direct_save_crash_matrix(
+        true,
+        true,
+        "write_only_append_preserves_the_mode_and_recovers_after_crashes",
+    );
+}
+
+fn direct_save_crash_matrix(append: bool, write_only: bool, test: &str) {
+    use std::io::{Read, Seek};
     use std::os::unix::{fs::MetadataExt, process::CommandExt};
     // コンテナのrootはDACを迂回するため、同じテストを非特権UIDで実行する。
     if fs::metadata("/proc/self").unwrap().uid() == 0 {
@@ -140,13 +181,28 @@ fn direct_save_crash_matrix(append: bool, test: &str) {
             rust_vim::fileio::recover_file(&path, loaded.recovery.as_ref().unwrap(), 0).unwrap();
             return;
         }
+        let options = if write_only {
+            WriteOptions {
+                append,
+                binary: false,
+                format: rv_core::FileOptions {
+                    endofline: false,
+                    ..Default::default()
+                },
+                expected: None,
+                force: false,
+                roundtrip_warning: false,
+            }
+        } else {
+            WriteOptions {
+                append,
+                ..options(&path)
+            }
+        };
         save_file_with_hook(
             &path,
             &Buffer::new("new".repeat(100_000)).snapshot(),
-            &WriteOptions {
-                append,
-                ..options(&path)
-            },
+            &options,
             |current| {
                 if stage == "RollbackSynced" && current == SaveStage::DirectChunkWritten {
                     return Err(std::io::Error::other("injected write error"));
@@ -186,6 +242,16 @@ fn direct_save_crash_matrix(append: bool, test: &str) {
             let path = source.join("file");
             let old = b"original\x00\xff".repeat(20_000);
             fs::write(&path, &old).unwrap();
+            let mut reader = fs::File::open(&path).unwrap();
+            let mut contents = || {
+                reader.rewind().unwrap();
+                let mut bytes = Vec::new();
+                reader.read_to_end(&mut bytes).unwrap();
+                bytes
+            };
+            if write_only {
+                fs::set_permissions(&path, fs::Permissions::from_mode(0o200)).unwrap();
+            }
             let _restore_mode = RestoreDirectoryMode(source.clone());
             if read_only_directory {
                 fs::set_permissions(&source, fs::Permissions::from_mode(0o500)).unwrap();
@@ -232,7 +298,12 @@ fn direct_save_crash_matrix(append: bool, test: &str) {
                 &source
             };
             let found = backups(root);
-            let current = fs::read(&path).unwrap();
+            let current = if write_only {
+                assert_eq!(fs::metadata(&path).unwrap().mode() & 0o777, 0o200);
+                contents()
+            } else {
+                fs::read(&path).unwrap()
+            };
             let new_bytes = if append {
                 current
                     .strip_prefix(old.as_slice())
@@ -264,7 +335,14 @@ fn direct_save_crash_matrix(append: bool, test: &str) {
                 }
             }
             if !read_only_directory {
-                assert_eq!(fs::read(source.join("link")).unwrap(), current);
+                let link = source.join("link");
+                assert_eq!(
+                    fs::metadata(&link).unwrap().ino(),
+                    fs::metadata(&path).unwrap().ino()
+                );
+                if !write_only {
+                    assert_eq!(fs::read(&link).unwrap(), current);
+                }
             }
             if matches!(
                 stage,
@@ -283,9 +361,14 @@ fn direct_save_crash_matrix(append: bool, test: &str) {
                     .status()
                     .unwrap();
                 assert!(status.success());
-                assert_eq!(fs::read(&path).unwrap(), old);
+                if write_only {
+                    assert_eq!(fs::metadata(&path).unwrap().mode() & 0o777, 0o200);
+                    assert_eq!(contents(), old);
+                } else {
+                    assert_eq!(fs::read(&path).unwrap(), old);
+                }
                 assert!(backups(root).is_empty());
-                if !read_only_directory {
+                if !read_only_directory && !write_only {
                     assert_eq!(fs::read(source.join("link")).unwrap(), old);
                 }
             }
