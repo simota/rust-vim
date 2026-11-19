@@ -190,6 +190,7 @@ read_viewports = [
     ('read-viewport-wrapped-background', 40, b'T' * 165 + b'\nTail\n', b'', binary_prelude, quit_page),
     ('read-viewport-wrapped-print', 40, read_tail, b'x' * 80, binary_prelude, quit_page),
     ('read-viewport-nomore', 40, read_tail, b'', b':edit! ++bin % | set nomore\r', redraw),
+    ('read-viewport-numbered', 40, read_tail, b'', b':edit! ++bin % | set number\r', quit_page),
 ]
 results = []
 for label, count, tail, suffix, prelude, steps in read_viewports:
@@ -210,6 +211,6 @@ for label, count, tail, suffix, prelude, steps in read_viewports:
     results.append(result)
     print(label, result['differences'], flush=True)
 (ROOT / 'target/print-read-viewport-pty.json').write_text(json.dumps({'observations': results}))
-assert len(results) == 8
+assert len(results) == 9
 assert not any(row['differences'] for row in results)
 print(f'Print after read: {len(results)} Main/Native PTY pairs matched', flush=True)

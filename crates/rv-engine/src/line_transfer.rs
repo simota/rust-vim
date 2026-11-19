@@ -261,8 +261,9 @@ impl Editor {
             list,
             self.file_options().format == crate::FileFormat::Mac,
         );
-        if numbered {
-            message.with_prefix(&format!("{:>3} ", row + 1))
+        if numbered || self.option("number") == Some(&crate::OptionValue::Bool(true)) {
+            let width = (buffer.line_count().max(1).ilog10() as usize + 1).max(3);
+            message.with_prefix(&format!("{:>width$} ", row + 1))
         } else {
             message
         }

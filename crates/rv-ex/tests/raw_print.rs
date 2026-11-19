@@ -129,3 +129,40 @@ fn print_c1_at_the_right_margin_preserves_native_rows_and_confirmation() {
         assert_eq!(editor.buffer().snapshot().byte_text().to_bytes(), source);
     }
 }
+
+#[test]
+fn print_uses_number_and_the_buffer_line_count_for_its_prefix() {
+    for (count, prefix) in [(3, "  "), (1000, "   ")] {
+        let mut source = b"A\tB\n".to_vec();
+        source.extend(b"Z\n".repeat(count - 1));
+        for (number, command, expected) in [
+            (false, "1p", "A       B".to_owned()),
+            (true, "1p", format!("{prefix}1 A       B")),
+            (true, "1g/^/", format!("{prefix}1 A       B")),
+            (true, "1s/A/X/p", format!("{prefix}1 X       B")),
+            (false, "1s/A/X/#", format!("{prefix}1 X       B")),
+        ] {
+            let mut editor = open(&source);
+            if number {
+                assert!(editor.execute_ex("set number").is_empty());
+            }
+            let mut effects = editor.execute_ex(command);
+            while effects == [Effect::ContinueInput] {
+                effects = editor.handle(Event::ContinueInput);
+            }
+            assert!(effects.is_empty(), "{effects:?}");
+            assert_eq!(
+                editor.message_bytes(),
+                Some(expected.as_bytes()),
+                "{count} {command}"
+            );
+        }
+        let mut editor = open(&source);
+        assert!(editor.execute_ex("set number | 1,2p").is_empty());
+        let output = editor.history_output().expect("numbered print output");
+        assert_eq!(
+            output.lines(),
+            [format!("{prefix}1 A       B"), format!("{prefix}2 Z")]
+        );
+    }
+}
