@@ -363,11 +363,18 @@ impl Editor {
     ) -> Vec<Effect> {
         self.execute_ex_text_inner(command, true, None)
     }
+    pub(super) fn execute_ex_text_with_message(
+        &mut self,
+        command: &rv_core::ByteText,
+        message: crate::MessageLine,
+    ) -> Vec<Effect> {
+        self.execute_ex_text_inner(command, false, Some(message))
+    }
     fn execute_ex_text_inner(
         &mut self,
         command: &rv_core::ByteText,
         retain_output: bool,
-        read_report: Option<crate::MessageLine>,
+        preceding_message: Option<crate::MessageLine>,
     ) -> Vec<Effect> {
         self.sync_undo_time();
         self.preserve_ex_command_register = false;
@@ -398,7 +405,7 @@ impl Editor {
             self.text_cursor_message = None;
         }
         let mut kept_file_report = (retain_output
-            && read_report.is_none()
+            && preceding_message.is_none()
             && self.edit_file_report_visible())
         .then(|| {
             crate::MessageLine::new(
@@ -408,7 +415,7 @@ impl Editor {
         });
         let mut effects = if let Some(handler) = self.ex_handler.clone() {
             // take()では、再入したExから同じハンドラーを呼べなくなる。
-            let result = if let Some(report) = read_report {
+            let result = if let Some(report) = preceding_message {
                 handler.execute_text_with_messages(self, command, vec![report])
             } else {
                 handler.execute_text(self, command)

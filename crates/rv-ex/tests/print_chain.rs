@@ -119,3 +119,70 @@ fn middle_read_report_precedes_output_from_the_ex_continuation() {
     let output = editor.history_output().expect("file and print output");
     assert_eq!(output.raw_lines(), ["\"other\" 1L, 6B", "Added"]);
 }
+
+#[test]
+fn undolist_keeps_outputs_on_both_sides_of_the_time_request() {
+    for (command, prefix, suffix) in [
+        ("1p | undolist", &["irst"][..], &[][..]),
+        ("set report? | undolist", &["  report=2"][..], &[][..]),
+        ("undolist | 2p", &[][..], &["  Second"][..]),
+        (
+            "1p | undolist | set report?",
+            &["irst"][..],
+            &["  report=2"][..],
+        ),
+    ] {
+        let mut editor = Editor::with_text("First\n  Second\nThird".into())
+            .with_ex_handler(Rc::new(rv_ex::Executor));
+        assert!(
+            editor
+                .handle(Event::Key(rv_engine::Key::Char('x')))
+                .is_empty()
+        );
+        let effects = editor.execute_ex(command);
+        let [
+            Effect::FormatHistoryTimes {
+                request,
+                timestamps,
+                ..
+            },
+        ] = effects.as_slice()
+        else {
+            panic!("{command}: {effects:?}");
+        };
+        let effects = editor.handle(Event::HistoryTimesFormatted {
+            request: *request,
+            result: Ok(vec!["0 seconds ago".into(); timestamps.len()]),
+        });
+        assert!(effects.is_empty(), "{command}: {effects:?}");
+        let output = editor.history_output().expect(command);
+        let expected = prefix
+            .iter()
+            .copied()
+            .chain([
+                "number changes  when               saved",
+                "     1       1  0 seconds ago",
+            ])
+            .chain(suffix.iter().copied())
+            .collect::<Vec<_>>();
+        assert_eq!(output.raw_lines(), expected, "{command}");
+    }
+}
+
+#[test]
+fn empty_undolist_participates_in_multiple_ex_messages() {
+    for (command, expected) in [
+        ("1p | undolist", ["First", "Nothing to undo"]),
+        ("set report? | undolist", ["  report=2", "Nothing to undo"]),
+        ("undolist | 2p", ["Nothing to undo", "  Second"]),
+    ] {
+        let mut editor = Editor::with_text("First\n  Second\nThird".into())
+            .with_ex_handler(Rc::new(rv_ex::Executor));
+        assert!(editor.execute_ex(command).is_empty());
+        let output = editor.history_output().map_or_else(
+            || editor.message().unwrap_or_default().to_owned(),
+            |output| output.raw_lines().join("\n"),
+        );
+        assert_eq!(output, expected.join("\n"), "{command}");
+    }
+}

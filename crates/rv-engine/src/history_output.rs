@@ -69,7 +69,8 @@ pub struct HistoryOutput {
     printed: usize,
     print_newlines: bool,
     print_cursor: Option<(usize, usize)>,
-    continuing_print: bool,
+    undolist: bool,
+    continuing_ex_output: bool,
     screen_changes: Vec<HistoryScreenChange>,
     lines: Vec<String>,
     shown: usize,
@@ -154,8 +155,8 @@ impl HistoryOutput {
     pub fn retains_visible_body(&self) -> bool {
         self.retains_visible_body
     }
-    fn has_print_prefix(&self, lines: &[crate::MessageLine]) -> bool {
-        self.print_cursor.is_some()
+    fn has_ex_output_prefix(&self, lines: &[crate::MessageLine]) -> bool {
+        (self.print_cursor.is_some() || self.undolist)
             && self
                 .message_lines()
                 .is_some_and(|prefix| lines.starts_with(prefix))
@@ -332,7 +333,8 @@ impl HistoryOutput {
             printed: shown,
             print_newlines: false,
             print_cursor: None,
-            continuing_print: false,
+            undolist: false,
+            continuing_ex_output: false,
             screen_changes: Vec::new(),
             lines: wrapped,
             shown,
@@ -563,6 +565,7 @@ impl HistoryOutput {
 pub(super) struct PendingHistoryOutput {
     request: RequestId,
     branches: Vec<UndoBranch>,
+    preceding_messages: Vec<crate::MessageLine>,
     continuation: rv_core::ByteText,
     input: Option<QueuedKey>,
     silent: bool,
@@ -581,7 +584,7 @@ impl Editor {
         let Some(output) = self.history_output.as_mut() else {
             return Vec::new();
         };
-        if !std::mem::take(&mut output.continuing_print) && !output.retains_visible_body() {
+        if !std::mem::take(&mut output.continuing_ex_output) && !output.retains_visible_body() {
             return Vec::new();
         }
         output.message_lines().map_or_else(
@@ -612,7 +615,7 @@ impl Editor {
         true
     }
     pub(super) fn activate_text_cursor_lines(&mut self) {
-        let has_print_output = self
+        let has_ex_output = self
             .history_output
             .as_ref()
             .zip(
@@ -620,8 +623,8 @@ impl Editor {
                     .as_ref()
                     .and_then(|message| message.lines.as_deref()),
             )
-            .is_some_and(|(output, lines)| output.has_print_prefix(lines));
-        if (self.current_input.is_none() && !has_print_output)
+            .is_some_and(|(output, lines)| output.has_ex_output_prefix(lines));
+        if (self.current_input.is_none() && !has_ex_output)
             || self.command_line.is_some()
             || !self.text_cursor_message_visible()
         {
@@ -663,7 +666,7 @@ impl Editor {
         if let Some(output) = self
             .history_output
             .as_mut()
-            .filter(|o| o.retains_visible_body() || o.has_print_prefix(&lines))
+            .filter(|o| o.retains_visible_body() || o.has_ex_output_prefix(&lines))
         {
             output.replace_message_lines(lines, self.cols, true);
             self.message = None;
@@ -751,7 +754,7 @@ impl Editor {
         if let Some(output) = self
             .history_output
             .as_mut()
-            .filter(|o| appending && (o.retains_visible_body() || o.has_print_prefix(&lines)))
+            .filter(|o| appending && (o.retains_visible_body() || o.has_ex_output_prefix(&lines)))
         {
             output.print_cursor.get_or_insert(cursor);
             output.replace_message_lines(lines, self.cols, true);
@@ -804,11 +807,11 @@ impl Editor {
         self.current_input = pending.input;
         self.input_silent = pending.silent;
         if let Some(output) = self.history_output.as_mut() {
-            output.continuing_print = output.print_cursor.is_some();
+            output.continuing_ex_output = output.print_cursor.is_some() || output.undolist;
         }
         let effects = self.execute_ex_text(&pending.command);
         if let Some(output) = self.history_output.as_mut() {
-            output.continuing_print = false;
+            output.continuing_ex_output = false;
         }
         if self.preserve_ex_command_register {
             self.last_command = pending.previous_command;
@@ -906,6 +909,13 @@ impl Editor {
         self.execute_undolist_text(&continuation.into())
     }
     pub fn execute_undolist_text(&mut self, continuation: &rv_core::ByteText) -> Vec<Effect> {
+        self.execute_undolist_with_messages(continuation, Vec::new())
+    }
+    pub fn execute_undolist_with_messages(
+        &mut self,
+        continuation: &rv_core::ByteText,
+        mut messages: Vec<crate::MessageLine>,
+    ) -> Vec<Effect> {
         if self.pending_history_output.is_some() {
             self.message = Some("前のコマンドの完了をお待ちください".into());
             return Vec::new();
@@ -914,6 +924,9 @@ impl Editor {
         if branches.is_empty() {
             if let Some(output) = self.history_output.as_mut() {
                 output.append(vec!["Nothing to undo".into()], self.cols);
+            } else if !messages.is_empty() {
+                messages.push("Nothing to undo".to_owned().into());
+                self.show_undolist_output(messages, HistoryBackground::capture(self));
             } else if self.history_empty_continuation {
                 self.command_line_echo = None;
                 self.history_output = Some(HistoryOutput::new(
@@ -934,8 +947,20 @@ impl Editor {
             self.history_empty_continuation = true;
             let effects = if continuation.is_empty() {
                 Vec::new()
+            } else if let Some(output) = self.history_output.as_ref() {
+                self.pending_history_continuation = Some(HistoryContinuation {
+                    command: continuation.clone(),
+                    input: self.current_input,
+                    silent: self.input_silent,
+                    previous_command: self.last_command.clone(),
+                });
+                if output.more() {
+                    Vec::new()
+                } else {
+                    self.resume_history_continuation()
+                }
             } else {
-                self.execute_ex_text(continuation)
+                self.execute_ex_text_with_message(continuation, "Nothing to undo".to_owned().into())
             };
             self.history_empty_continuation = previous;
             return effects;
@@ -949,6 +974,7 @@ impl Editor {
         self.pending_history_output = Some(PendingHistoryOutput {
             request,
             branches,
+            preceding_messages: messages,
             continuation: continuation.into(),
             input: self.current_input,
             silent: self.input_silent,
@@ -960,6 +986,28 @@ impl Editor {
             now: self.clock,
             timestamps,
         }]
+    }
+    fn show_undolist_output(
+        &mut self,
+        lines: Vec<crate::MessageLine>,
+        background: HistoryBackground,
+    ) {
+        let display = lines
+            .iter()
+            .map(|line| line.display().to_owned())
+            .collect::<Vec<_>>();
+        let mut output = HistoryOutput::new(
+            HistoryOutput::prepare_lines(&display, true),
+            self.cols,
+            self.rows,
+            background,
+            self.ambiwidth(),
+            self.message_paging_enabled(),
+        );
+        output.install_message_lines(lines, self.cols, true);
+        output.undolist = true;
+        self.history_output = Some(output);
+        self.command_line_echo = None;
     }
     pub(super) fn mark_history_interrupted(&mut self) {
         if let Some(output) = self.history_output.as_mut() {
@@ -1090,14 +1138,9 @@ impl Editor {
         if let Some(output) = self.history_output.as_mut() {
             output.append(rows, self.cols);
         } else {
-            self.history_output = Some(HistoryOutput::new(
-                rows,
-                self.cols,
-                self.rows,
-                pending.background,
-                self.ambiwidth(),
-                self.message_paging_enabled(),
-            ));
+            let mut lines = pending.preceding_messages;
+            lines.extend(rows.into_iter().map(crate::MessageLine::from));
+            self.show_undolist_output(lines, pending.background);
         }
         if !pending.continuation.is_empty() {
             self.pending_history_continuation = Some(HistoryContinuation {

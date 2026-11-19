@@ -20,6 +20,18 @@ for command in ['d','normal! x']:
  for label,response in [('page',' '),('quit','q'),('escape','\x1b')]:
   extra.append(('more-bar-'+command+'-'+label,more_branches,':undolist|'+command+'\r',[response]))
 extra.append(('more-mapped-tail',more_branches+':nmap Q :undolist<CR>x\r','Q',[' ']))
+extra.extend([
+ ('print-before-list','x',':1p | undolist\r',[]),
+ ('setting-before-list','x',':set report? | undolist\r',[]),
+ ('range-before-list','x',':1,2p | undolist\r',[]),
+ ('list-before-print','x',':undolist | 2p\r',[]),
+ ('list-between-output','x',':1p | undolist | set report?\r',[]),
+ ('print-before-empty-list','',':1p | undolist\r',[]),
+ ('setting-before-empty-list','',':set report? | undolist\r',[]),
+ ('empty-list-before-print','',':undolist | 2p\r',[]),
+ ('list-then-print-page',more_branches,':1p | undolist | 2p\r',[' ']),
+ ('list-then-print-cancel',more_branches,':1p | undolist | 2p\r',['q']),
+])
 cases.extend((name,prelude,None,'') for name,prelude,_,_ in extra)
 for name,prelude,clock,setup in cases:
  with tempfile.TemporaryDirectory() as d:
@@ -59,5 +71,5 @@ for name,prelude,clock,setup in cases:
   finally:
    if p.poll() is None:p.kill();p.wait()
    os.close(master);os.close(slave)
-assert len(out)==42 and not failures,[i['input']['name'] for i in failures]
-print('Undolist screens: 42 inputs, 208 full screens and terminal restoration matched')
+assert len(out)==52 and not failures,[i['input']['name'] for i in failures]
+print(f'Undolist screens: {len(out)} inputs, {sum(len(item["native"]) for item in out)} full screens and terminal restoration matched')

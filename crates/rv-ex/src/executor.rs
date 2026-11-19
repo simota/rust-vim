@@ -669,7 +669,10 @@ impl Executor {
                 if command.force || !command.arguments.is_empty() {
                     return Err("undolistに!や引数は指定できません".into());
                 }
-                return Ok(editor.execute_undolist_text(&crate::text_part(source, remaining)));
+                return Ok(editor.execute_undolist_with_messages(
+                    &crate::text_part(source, remaining),
+                    messages,
+                ));
             }
             if name == "undo" {
                 if command.arguments.is_empty() && editor.ex_current_line() < 0 {
