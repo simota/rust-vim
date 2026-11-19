@@ -321,6 +321,15 @@ pub fn startup_read_interrupt_bytes(
 }
 
 pub fn draw(out: &mut impl Write, previous: Option<&Frame>, frame: &Frame) -> io::Result<()> {
+    draw_with_clear_screen(out, previous, frame, None)
+}
+
+pub fn draw_with_clear_screen(
+    out: &mut impl Write,
+    previous: Option<&Frame>,
+    frame: &Frame,
+    clear_screen: Option<&[u8]>,
+) -> io::Result<()> {
     let (cols, rows) = frame.dimensions();
     let mut adjusted = previous
         .filter(|old| {
@@ -361,18 +370,35 @@ pub fn draw(out: &mut impl Write, previous: Option<&Frame>, frame: &Frame) -> io
     });
     queue!(out, Hide)?;
     if previous.is_none() {
-        queue!(
-            out,
-            SetAttribute(Attribute::NoReverse),
-            ResetColor,
-            Clear(ClearType::All)
-        )?;
+        queue!(out, SetAttribute(Attribute::NoReverse), ResetColor)?;
+        if let Some(clear) = clear_screen {
+            queue!(out, MoveTo(0, 0))?;
+            out.write_all(clear)?;
+        } else {
+            queue!(out, Clear(ClearType::All))?;
+        }
     }
+    let custom_clear = previous.is_none() && clear_screen.is_some_and(|clear| !clear.is_empty());
     let mut reversed = false;
     let mut bold = false;
     let mut output_cursor = None;
     for row in 0..rows {
-        for col in 0..cols {
+        let end = if custom_clear && row != rows.saturating_sub(1) {
+            // A full redraw trusts the user-supplied clear capability to erase
+            // the space after each line, as Vim does.
+            (0..cols)
+                .rev()
+                .find(|&col| {
+                    frame
+                        .cell(col, row)
+                        .is_some_and(|cell| cell.width != 0 && cell.text != " ")
+                        || frame.display_style(col, row) != Some(Style::Normal)
+                })
+                .map_or(0, |last| last + 1)
+        } else {
+            cols
+        };
+        for col in 0..end {
             let cell = frame.cell(col, row).expect("frame dimensions");
             let style = frame.display_style(col, row).expect("frame dimensions");
             if cell.width == 0

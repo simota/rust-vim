@@ -636,7 +636,12 @@ pub fn run(
                 let (cols, rows) = rv_tui::size()?;
                 let mut frame = Frame::new(cols, rows);
                 Renderer::default().render(editor, &mut frame);
-                rv_tui::draw(&mut io::stdout(), None, &frame)?;
+                rv_tui::draw_with_clear_screen(
+                    &mut io::stdout(),
+                    None,
+                    &frame,
+                    editor.output_terminal_override(*b"cl"),
+                )?;
                 let mut input = input.borrow_mut();
                 let raw = RawInput::from_fd(&input.raw)?;
                 input.refresh(editor);
@@ -656,7 +661,12 @@ pub fn run(
                 let (cols, rows) = rv_tui::size()?;
                 let mut frame = Frame::new(cols, rows);
                 Renderer::default().render(editor, &mut frame);
-                rv_tui::draw(&mut io::stdout(), None, &frame)?;
+                rv_tui::draw_with_clear_screen(
+                    &mut io::stdout(),
+                    None,
+                    &frame,
+                    editor.output_terminal_override(*b"cl"),
+                )?;
                 let prefetched_interrupt = input.borrow_mut().prefetch_readonly_typeahead()?;
                 let mut interrupted = prefetched_interrupt
                     || crate::readonly_warning::wait(
@@ -844,7 +854,12 @@ pub fn run(
     prepared.retain_pending(&editor);
     renderer.prepare_interactive(&mut editor);
     renderer.render(&editor, &mut frame);
-    rv_tui::draw(&mut out, previous.as_ref(), &frame)?;
+    rv_tui::draw_with_clear_screen(
+        &mut out,
+        previous.as_ref(),
+        &frame,
+        editor.output_terminal_override(*b"cl"),
+    )?;
     previous = Some(frame.clone());
     loop {
         let mut event = next_event_with_preparation(
@@ -918,7 +933,12 @@ pub fn run(
         prepared.retain_pending(&editor);
         renderer.prepare_interactive(&mut editor);
         renderer.render(&editor, &mut frame);
-        rv_tui::draw(&mut out, previous.as_ref(), &frame)?;
+        rv_tui::draw_with_clear_screen(
+            &mut out,
+            previous.as_ref(),
+            &frame,
+            editor.output_terminal_override(*b"cl"),
+        )?;
         previous = Some(frame.clone());
     }
 }

@@ -1,0 +1,64 @@
+use crate::Editor;
+
+impl Editor {
+    /// Install the output capability values for the terminal chosen by the caller.
+    pub fn set_terminal_output_profile<'a>(
+        &mut self,
+        initial: impl IntoIterator<Item = ([u8; 2], &'a [u8])>,
+    ) {
+        self.initial_output_terminal_codes = initial
+            .into_iter()
+            .map(|(name, bytes)| (name, bytes.to_vec()))
+            .collect();
+    }
+
+    pub fn output_terminal_code(&self, name: [u8; 2]) -> Option<&[u8]> {
+        self.output_terminal_codes
+            .get(&name)
+            .or_else(|| self.initial_output_terminal_codes.get(&name))
+            .map(Vec::as_slice)
+    }
+
+    pub fn set_output_terminal_code(&mut self, name: [u8; 2], mut bytes: Vec<u8>) {
+        if let Some(nul) = bytes.iter().position(|&byte| byte == 0) {
+            bytes.truncate(nul);
+        }
+        if name == *b"Co" {
+            let previous = decimal_prefix(self.output_terminal_code(name).unwrap_or_default());
+            let next = decimal_prefix(&bytes);
+            if previous != next {
+                if next <= 1 {
+                    bytes.clear();
+                } else {
+                    bytes = next.to_string().into_bytes();
+                }
+            }
+        }
+        self.output_terminal_codes.insert(name, bytes);
+    }
+
+    pub fn output_terminal_override(&self, name: [u8; 2]) -> Option<&[u8]> {
+        self.output_terminal_codes.get(&name).map(Vec::as_slice)
+    }
+
+    pub fn reset_output_terminal_code(&mut self, name: [u8; 2]) {
+        self.output_terminal_codes.remove(&name);
+    }
+}
+
+fn decimal_prefix(bytes: &[u8]) -> i64 {
+    let start = bytes
+        .iter()
+        .position(|byte| !byte.is_ascii_whitespace())
+        .unwrap_or(bytes.len());
+    let bytes = &bytes[start..];
+    let sign = usize::from(matches!(bytes.first(), Some(b'+' | b'-')));
+    let digits = bytes[sign..]
+        .iter()
+        .take_while(|byte| byte.is_ascii_digit())
+        .count();
+    std::str::from_utf8(&bytes[..sign + digits])
+        .ok()
+        .and_then(|value| value.parse().ok())
+        .unwrap_or(0)
+}

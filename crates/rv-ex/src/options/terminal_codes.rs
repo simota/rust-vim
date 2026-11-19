@@ -328,9 +328,10 @@ pub(crate) fn complete_value(
         let name = if key.starts_with("t_") && key.len() == 4 {
             let bytes = key.as_bytes();
             let name = [bytes[2], bytes[3]];
-            if editor
-                .terminal_code(name)
-                .is_none_or(|value| value.is_empty())
+            if !OUTPUT_CODES.contains(&name)
+                && editor
+                    .terminal_code(name)
+                    .is_none_or(|value| value.is_empty())
             {
                 return Some(CommandLineCompletion::Unavailable);
             }
@@ -346,9 +347,6 @@ pub(crate) fn complete_value(
     } else {
         return None;
     };
-    if OUTPUT_CODES.contains(&name) {
-        return None;
-    }
     let Some(value) = assignment_value(suffix) else {
         return Some(CommandLineCompletion::Unavailable);
     };
@@ -358,21 +356,25 @@ pub(crate) fn complete_value(
     if !value.is_empty() {
         return Some(CommandLineCompletion::Literal);
     }
-    // #TODO(agent): UNVERIFIED all terminal-code input/display paths and output capability options.
-    let bytes = editor.terminal_code(name).unwrap_or_default();
+    // #TODO(agent): UNVERIFIED all terminal-code input/display paths.
+    let bytes = if OUTPUT_CODES.contains(&name) {
+        editor.output_terminal_code(name)
+    } else {
+        editor.terminal_code(name)
+    }
+    .unwrap_or_default();
     Some(CommandLineCompletion::Matches {
         start: start + word.len(),
         matches: vec![crate::completion::escape_option_value(bytes)],
     })
 }
 pub(super) fn accepts_quoted_tab(raw: &str) -> bool {
-    split(raw, |_| true).is_some_and(|(name, suffix)| {
-        !OUTPUT_CODES.contains(&name) && assignment_value(suffix).is_some()
-    })
+    split(raw, |_| true).is_some_and(|(_, suffix)| assignment_value(suffix).is_some())
 }
 pub(super) fn execute(
     editor: &mut Editor,
     raw_text: &rv_engine::ByteText,
+    word: &rv_engine::ByteText,
     messages: &mut Vec<rv_engine::MessageLine>,
 ) -> Result<bool, String> {
     let raw = raw_text.as_str();
@@ -385,7 +387,8 @@ pub(super) fn execute(
         return Ok(false);
     };
     if OUTPUT_CODES.contains(&name) {
-        return Ok(false);
+        execute_output(editor, name, word, messages)?;
+        return Ok(true);
     }
     if matches!(suffix, "&" | "&vi" | "&vim") {
         editor.reset_terminal_code(name)?;
@@ -472,6 +475,52 @@ pub(super) fn execute(
             .to_bytes(),
     );
     Ok(true)
+}
+
+fn execute_output(
+    editor: &mut Editor,
+    name: [u8; 2],
+    word: &rv_engine::ByteText,
+    messages: &mut Vec<rv_engine::MessageLine>,
+) -> Result<(), String> {
+    let (_, suffix) = split(word.as_str(), |_| false).expect("output termcap word");
+    match suffix {
+        "" | "?" => {
+            let bytes = editor.output_terminal_code(name).unwrap_or_default();
+            let label = format!("  t_{}{}=", char::from(name[0]), char::from(name[1]));
+            let mac = editor.file_options().format == rv_engine::FileFormat::Mac;
+            let report = rv_engine::format_native_message(bytes, mac).with_prefix(&label);
+            if !editor.record_global_output_line(&report) {
+                messages.push(report);
+            }
+            return Ok(());
+        }
+        "&" | "&vi" | "&vim" => {
+            editor.reset_output_terminal_code(name);
+            return Ok(());
+        }
+        "<" => return Ok(()),
+        _ => {}
+    }
+    let value = assignment_value(suffix).ok_or("E488: Trailing characters")?;
+    let operand = word.slice(word.len() - value.len()..word.len()).to_bytes();
+    let old = editor.output_terminal_code(name).unwrap_or_default();
+    let bytes = match suffix.as_bytes() {
+        [b'+', b'=', ..] => [old, &operand].concat(),
+        [b'^', b'=', ..] => [&operand, old].concat(),
+        [b'-', b'=', ..] => {
+            let mut result = old.to_vec();
+            if !operand.is_empty()
+                && let Some(at) = old.windows(operand.len()).position(|part| part == operand)
+            {
+                result.drain(at..at + operand.len());
+            }
+            result
+        }
+        _ => operand,
+    };
+    editor.set_output_terminal_code(name, bytes);
+    Ok(())
 }
 
 // These names are ordinary output capability options, not input key codes.

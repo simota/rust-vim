@@ -339,7 +339,12 @@ fn poll_with_input(
             rv_tui::finish_startup_redraw(&mut io::stdout(), clear_from, cursor)?;
             frame.set_cursor(Some(cursor));
         } else {
-            rv_tui::draw(&mut io::stdout(), None, &frame)?;
+            rv_tui::draw_with_clear_screen(
+                &mut io::stdout(),
+                None,
+                &frame,
+                editor.output_terminal_override(*b"cl"),
+            )?;
         }
         previous_question = Some((frame, body));
         if input.is_none() {

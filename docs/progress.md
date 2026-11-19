@@ -136,7 +136,13 @@ pastetoggleのSID展開を隔離候補へ加えた。固定Vimは単一の起動
 
 pastetoggleとSIDを4f8127eの上の作業ツリーに反映した。隔離候補と1320入力を照合し、実端末2群をCIに追加した。監督1315517が標準3検査と関連7群を実行中。証跡はgates-pastetoggle-script-root。出力termcapは固定xterm-256colorの84値（非空72）と照会・代入・リセットの31条件を実端末から採取した。証跡はoutput-termcap/native.json。出力設定の本体と端末への適用は残件。
 
-pastetoggleとSIDの本体監督1315517は全10検査exit 0で終了した。Rust 2590件（失敗・無視0）、新20対、既存paste 11・引用32・wildchar 28・silent mapping 18の89対、起動設定11保存が成功。固定実行物等1326入力とGit設定・hook14件の内容・属性の一致、監督の終了を確認した。silent mappingが使用した本体binaryと18対の画面観測も保持した。証跡はgates-pastetoggle-script-root/verified-final.jsonとsilent-pty.json。
+pastetoggleとSIDの本体監督1315517は全10検査exit 0で終了し、101fc02へコミットした。Rust 2590件（失敗・無視0）、新20対、既存paste 11・引用32・wildchar 28・silent mapping 18の89対、起動設定11保存が成功。固定実行物等1326入力とGit設定・hook14件の内容・属性の一致、監督の終了を確認した。silent mappingが使用した本体binaryと18対の画面観測も保持した。証跡はgates-pastetoggle-script-root/verified-final.jsonとsilent-pty.json。
+
+出力termcapは固定xterm-256colorの84初期値を入力コードとは別の表に保持し、照会、空値、リセット、scope、5演算子と補完に接続した。t_Coは色数が変わる場合のバイト正規化も確認。初回候補は14実端末対中13対が一致し、残る差はt_clの文字列がCtrl-Lの全描画で出力されないことだった。明示したt_clを実際の全描画へ渡し、空の場合は画面の描き直しで埋める。非空の任意文字列が残す本文末尾と、常に消去するコマンド行を固定Vimの端末で比較した。最終隔離候補は実端末17対、初期値84件＋設定操作31件、専用Rustと関連Clippyが成功した。証跡はoutput-termcap/red.json、candidate-v1.json、candidate-v2.json、candidate-v3.json、candidate.json、candidate-states.json。
+
+出力termcapの変更を101fc02の上へ反映し、隔離版との1325入力照合後、新2群をCIへ登録した。監督1349102が標準3検査と関連5群を実行中。同一候補の初期・リセット1302条件と入力照会1122条件も監督1351881で開始し、本体の保存強制終了試験の後に走らせる。t_Coの描画側は固定Vimで0、1、2、8、16、256の6条件を採取済みで未接続。色数と他の出力オプションによる実端末出力は残件。証跡はgates-output-termcap-rootとoutput-termcap/color-probe.json。
+
+出力termcap本体の監督1349102は全8検査exit 0で終了した。全Rust 2591件（失敗・無視0）、新実端末17対と回帰41対、固定値84件と動的31件が一致。監督1351881の入力初期値・リセット1302条件と照会1122条件も成功した。固定実行物等1332入力とGit設定・hook14件の前後一致を確認。証跡はgates-output-termcap-root/verified-final.json。
 
 旧c7cf9f3の全CIは監督4166077がexit 1で終了した。入力監査差異0。`pty-filter-pending-interrupt.py`のNative側で、子processの完了前に観測してchild_startedがfalseだった。同じ既存試験の再実行でも、異なるCtrl-C形式で同じ未完了画面を採取した。両方とも後続raw出力にフィルタ完了の3行報告があり、終了/保存/端末復元は成功。元ログと失敗画面を /tmp/rust-vim-ci-c7cf9f3-audit に保持。子の完了目印と端末モードを待ち、報告行が出る条件ではその画面を待って採取するよう修正。元のCtrl-C形式、readonly/通常、行数を維持し、固定c7cf9f3とde39386の両実行物で各18実PTY対が全一致した。証跡はfilter-pending-recheckのsettled-cases.jsonとcurrent/settled-cases.json。観測修正を5f405f8へコミットした。全CIの最新commitでの成功は未達。
 

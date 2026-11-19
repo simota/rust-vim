@@ -324,7 +324,12 @@ fn execute_set_words(
             continue;
         }
         if command_name != "modeline"
-            && terminal_codes::execute(editor, &crate::text_part(arguments, raw), messages)?
+            && terminal_codes::execute(
+                editor,
+                &crate::text_part(arguments, raw),
+                &word_bytes,
+                messages,
+            )?
         {
             continue;
         }

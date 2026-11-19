@@ -30,7 +30,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
     let values: Vec<Vec<u8>> = names
         .iter()
-        .map(|name| editor.terminal_code(*name).unwrap_or(&[]).to_vec())
+        .map(|name| {
+            let value = if input["output_terminal_codes"].as_bool() == Some(true) {
+                editor.output_terminal_code(*name)
+            } else {
+                editor.terminal_code(*name)
+            };
+            value.unwrap_or_default().to_vec()
+        })
         .collect();
     let mut result = json!({"error":editor.message(),"values":values,"text":editor.buffer().text(),"cursor":[editor.cursor().0+1,editor.cursor().1+1]});
     if input["reports"].as_bool().unwrap_or(false) {

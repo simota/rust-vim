@@ -303,6 +303,8 @@ python3 scripts/pty-completion-list.py
 python3 scripts/pty-paste-option.py
 python3 scripts/pty-pastetoggle.py
 python3 scripts/pty-pastetoggle-script.py
+python3 scripts/pty-output-termcap.py
+python3 scripts/differential-output-termcap.py
 python3 scripts/pty-mapping-completion.py
 python3 scripts/pty-filename-completion.py
 python3 scripts/pty-raw-filenames.py

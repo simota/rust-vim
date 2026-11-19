@@ -72,6 +72,7 @@ impl AsFd for RawInput {
     }
 }
 
+mod output_profile;
 mod profile;
 mod reset_profile;
 
@@ -81,6 +82,7 @@ pub fn configure_terminal_profile(editor: &mut rv_engine::Editor) {
         profile::XTERM_CODES.iter().copied(),
         reset_profile::XTERM_RESETS.iter().copied(),
     );
+    editor.set_terminal_output_profile(output_profile::XTERM_OUTPUT_CODES.iter().copied());
 }
 mod terminal_bridge;
 pub(crate) mod typeahead;

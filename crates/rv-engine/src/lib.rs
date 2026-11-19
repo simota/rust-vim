@@ -99,6 +99,7 @@ mod saving;
 pub use saving::{FileCommand, StartupWriteError};
 mod terminal_input;
 mod terminal_key;
+mod terminal_output;
 pub use terminal_key::simplify_terminal_code;
 mod undo;
 pub use loading::{BufferFile, DeferredReadReport, StartupConfirmationReadReport};
@@ -504,6 +505,8 @@ pub struct Editor {
     terminal_codes: std::collections::BTreeMap<[u8; 2], Vec<u8>>,
     initial_terminal_codes: std::collections::BTreeMap<[u8; 2], Vec<u8>>,
     reset_terminal_codes: std::collections::BTreeMap<[u8; 2], Vec<u8>>,
+    initial_output_terminal_codes: std::collections::BTreeMap<[u8; 2], Vec<u8>>,
+    output_terminal_codes: std::collections::BTreeMap<[u8; 2], Vec<u8>>,
     mappings: mapping::Mappings,
     local_mappings: std::collections::HashMap<BufferId, mapping::Mappings>,
     pending_mapping: Option<mapping::PendingMapping>,
@@ -665,6 +668,8 @@ impl Default for Editor {
             terminal_codes: std::collections::BTreeMap::new(),
             initial_terminal_codes: std::collections::BTreeMap::new(),
             reset_terminal_codes: std::collections::BTreeMap::new(),
+            initial_output_terminal_codes: std::collections::BTreeMap::new(),
+            output_terminal_codes: std::collections::BTreeMap::new(),
             mappings: mapping::Mappings::default(),
             local_mappings: std::collections::HashMap::new(),
             pending_mapping: None,
