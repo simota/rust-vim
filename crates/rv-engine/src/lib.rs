@@ -97,7 +97,7 @@ mod terminal_input;
 mod terminal_key;
 pub use terminal_key::simplify_terminal_code;
 mod undo;
-pub use loading::{BufferFile, StartupConfirmationReadReport};
+pub use loading::{BufferFile, DeferredReadReport, StartupConfirmationReadReport};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct RequestId(pub u64);
@@ -482,6 +482,7 @@ pub struct Editor {
     edit_file_report: Option<String>,
     startup_global_report: Option<String>,
     file_read_report: Option<ByteText>,
+    deferred_read_report: Option<DeferredReadReport>,
     substitute_report: Option<MessageLine>,
     startup_confirmation_read_report: Option<StartupConfirmationReadReport>,
     startup_read_missing: Option<std::path::PathBuf>,
@@ -638,6 +639,7 @@ impl Default for Editor {
             edit_file_report: None,
             startup_global_report: None,
             file_read_report: None,
+            deferred_read_report: None,
             substitute_report: None,
             startup_confirmation_read_report: None,
             startup_read_missing: None,

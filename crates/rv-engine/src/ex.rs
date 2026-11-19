@@ -920,8 +920,11 @@ impl Editor {
                 let effects = self.execute_ex_text_inner(&command, retain, Some(report));
                 if let Some(output) = self.history_output.as_mut() {
                     output.use_pre_read_background(background, metrics);
-                } else {
+                    output.command_line_scroll = self.wrapped_file_read_scroll;
+                } else if self.global.is_some() {
                     self.use_global_print_background(background);
+                } else {
+                    self.inherit_read_output_background(background);
                 }
                 effects
             } else if retain {

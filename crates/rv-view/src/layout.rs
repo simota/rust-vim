@@ -565,6 +565,9 @@ fn ensure_with(
     screen_valid: bool,
     mut measure: impl FnMut(&Editor, usize, Option<usize>) -> (usize, usize),
 ) {
+    let deferred = screen_valid
+        .then(|| editor.take_deferred_read_report())
+        .flatten();
     if editor.history_output().is_some()
         || editor.readonly_messages_active()
         || editor.filter_preparation_is_pending()
@@ -617,6 +620,26 @@ fn ensure_with(
         |line, cursor| measure(editor, line, cursor),
     );
     editor.set_viewport(top, skip);
+    if let Some(report) = deferred
+        && report.viewport == (top, skip)
+        && report.inserted.start >= top
+    {
+        let limit = usize::from(editor.dimensions().1.saturating_sub(1)).saturating_sub(2);
+        // An unchanged line below the insertion can be reused by the terminal
+        // only when enough physical rows remain for window scrolling.
+        let keep_report = report.wrapped_command
+            || report.inserted.is_empty()
+            || editor.number_gutter_width() != 0
+            || (top..report.inserted.end)
+                .scan(0usize, |row, line| {
+                    *row += measure(editor, line, None).0;
+                    Some(row.saturating_sub(skip))
+                })
+                .any(|row| row >= limit);
+        if keep_report {
+            editor.show_deferred_read_report(report);
+        }
+    }
 }
 fn resize_history_viewport(
     editor: &Editor,

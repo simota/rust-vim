@@ -179,6 +179,10 @@ impl HistoryOutput {
     pub fn retains_visible_body(&self) -> bool {
         self.retains_visible_body
     }
+    /// Whether the most recently drawn cells supply the output background.
+    pub fn uses_cached_body(&self) -> bool {
+        self.retains_visible_body && self.pre_read_metrics.is_none()
+    }
     pub(super) fn has_ex_output_prefix(&self, lines: &[crate::MessageLine]) -> bool {
         (self.print_cursor.is_some() || self.undolist)
             && self
@@ -636,6 +640,7 @@ impl Editor {
             *last = report;
         }
         output.replace_message_lines(messages, self.cols, true);
+        output.reuse_read_screen = true;
         output.continuing_ex_output = resume;
     }
     pub fn defer_paged_ex(&mut self, command: &str) -> bool {

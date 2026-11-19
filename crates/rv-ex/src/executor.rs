@@ -228,7 +228,7 @@ impl Executor {
                     }
                     if error.message == "未対応のExコマンドです" {
                         let command = crate::text_part(source, input);
-                        if command.has_raw_bytes() {
+                        let line = if command.has_raw_bytes() {
                             use std::os::unix::ffi::OsStrExt;
                             let mut bytes = b"E492: Not an editor command: ".to_vec();
                             bytes.extend(command.to_bytes());
@@ -238,14 +238,13 @@ impl Executor {
                             )
                             .display()
                             .to_owned();
-                            let line = rv_engine::MessageLine::new(bytes, display);
-                            let message = line.text().to_owned();
-                            editor.report_text_cursor_message_lines(vec![line]);
-                            return Err(message);
-                        }
-                        let message = format!("E492: Not an editor command: {input}");
-                        editor.report_text_cursor_message(message.clone());
-                        return Err(message);
+                            rv_engine::MessageLine::new(bytes, display)
+                        } else {
+                            format!("E492: Not an editor command: {input}").into()
+                        };
+                        messages.push(line);
+                        editor.report_text_cursor_message_lines(messages);
+                        return Err(editor.message().expect("unknown command report").to_owned());
                     }
                     return Err(error.to_string());
                 }

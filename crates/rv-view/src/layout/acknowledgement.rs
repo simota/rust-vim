@@ -186,7 +186,7 @@ pub(super) struct Background {
 }
 impl Background {
     pub(super) fn paint(&mut self, editor: &Editor, frame: &mut Frame) {
-        let Some(output) = editor.history_output().filter(|o| o.retains_visible_body()) else {
+        let Some(output) = editor.history_output().filter(|o| o.uses_cached_body()) else {
             self.initial = None;
             self.identity = Weak::new();
             return;

@@ -27,6 +27,17 @@ pub struct BufferFile {
     pub meta: Option<FileMeta>,
     pub roundtrip_warning: bool,
 }
+/// A read report whose visibility depends on the editor's physical rows.
+pub struct DeferredReadReport {
+    pub inserted: std::ops::Range<usize>,
+    pub viewport: (usize, usize),
+    pub wrapped_command: bool,
+    buffer: BufferId,
+    version: u64,
+    message: ByteText,
+    echo: Option<crate::CommandLineEcho>,
+}
+
 pub(super) struct PendingLoad {
     request: RequestId,
     buffer: BufferId,
@@ -39,6 +50,7 @@ pub(super) struct PendingLoad {
     read_warning: bool,
     interactive_read: bool,
     read_command_background: Option<String>,
+    read_output_background: Option<crate::history_output::HistoryBackground>,
     binary_override: Option<bool>,
     effective_binary: bool,
     startup_substitute: Option<startup_substitute::StartupSubstitute>,
@@ -312,6 +324,25 @@ impl Editor {
     pub fn take_file_read_report_text(&mut self) -> Option<ByteText> {
         self.file_read_report.take()
     }
+    pub fn take_deferred_read_report(&mut self) -> Option<DeferredReadReport> {
+        if self.command_needs_response() || self.command_line.is_some() {
+            self.deferred_read_report = None;
+            return None;
+        }
+        if self.command_is_pending() {
+            return None;
+        }
+        self.deferred_read_report.take().filter(|report| {
+            self.message.is_none()
+                && self.windows[self.active_window].buffer == report.buffer
+                && (report.wrapped_command || self.buffer().version() == report.version)
+        })
+    }
+
+    pub fn show_deferred_read_report(&mut self, report: DeferredReadReport) {
+        self.show_file_read_report_with_echo(report.message, report.echo);
+    }
+
     pub fn clear_file_report(&mut self) {
         if self.edit_file_report_visible() {
             self.message = None;
@@ -336,6 +367,25 @@ impl Editor {
         }
         self.edit_file_report = self.message.clone();
     }
+    fn read_command_echo(&self, pending: &PendingLoad) -> Option<crate::CommandLineEcho> {
+        if pending.read_warning {
+            return Some(self.readonly_read_echo(&pending.path));
+        }
+        let background = pending.read_command_background.as_deref()?;
+        if !pending.interactive_read
+            || self.wrapped_file_read_scroll != 0
+            || self.range_confirmation_io == Some(pending.request)
+        {
+            return None;
+        }
+        Some(crate::CommandLineEcho::message_echo(
+            &self.file_report(&pending.path, ""),
+            background,
+            self.cols,
+            self.ambiwidth(),
+        ))
+    }
+
     fn readonly_read_echo(&self, path: &std::path::Path) -> crate::CommandLineEcho {
         crate::CommandLineEcho::message_echo(
             &self.file_report(path, ""),
@@ -752,9 +802,23 @@ impl Editor {
             pending.read_warning = true;
         }
     }
+    pub(super) fn inherit_read_output_background(
+        &mut self,
+        background: crate::history_output::HistoryBackground,
+    ) {
+        if let Some(pending) = self.pending_load.as_mut()
+            && pending.after.is_some()
+            && self
+                .pending_ex
+                .as_ref()
+                .is_some_and(|ex| ex.request == pending.request)
+        {
+            pending.read_output_background = Some(background);
+        }
+    }
     fn finish_read(
         &mut self,
-        pending: PendingLoad,
+        mut pending: PendingLoad,
         after: usize,
         result: Result<Loaded, IoError>,
         empty_buffer: Option<bool>,
@@ -788,6 +852,7 @@ impl Editor {
                 empty_buffer,
             );
         }
+        self.deferred_read_report = None;
         let succeeded = result.is_ok();
         let mut continuation_report = None;
         match result {
@@ -867,12 +932,13 @@ impl Editor {
                     &self.file_report_text(&pending.path),
                     &report,
                 );
-                let read_report = (self.global_read_report_active()
-                    || self.readonly_read_report.is_some()
-                    || self.wrapped_file_read_scroll > 0)
-                    .then(|| report.clone());
+                let collected =
+                    self.global_read_report_active() || self.readonly_read_report.is_some();
+                let wrapped = self.wrapped_file_read_scroll > 0;
+                let read_report = (collected || wrapped).then(|| report.clone());
                 if !startup
-                    && read_report.is_none()
+                    && !collected
+                    && (!wrapped || !pending.read_warning)
                     && self.history_output.is_none()
                     && self.range_confirmation_io != Some(pending.request)
                     && self
@@ -882,7 +948,9 @@ impl Editor {
                 {
                     continuation_report = Some((
                         self.file_message_line(&report),
-                        crate::history_output::HistoryBackground::capture(self),
+                        pending.read_output_background.take().unwrap_or_else(|| {
+                            crate::history_output::HistoryBackground::capture(self)
+                        }),
                     ));
                 }
                 let page = self
@@ -897,7 +965,25 @@ impl Editor {
                     })
                     .map(|ex| !ex.command.is_empty());
                 let page_report = page.map(|resume| (self.file_message_line(&report), resume));
-                let file_report = (startup || ordinary && page_report.is_none()).then_some(report);
+                let mut deferred =
+                    (wrapped && continuation_report.is_some()).then(|| report.clone());
+                let file_report = if startup || ordinary && page_report.is_none() {
+                    Some(report)
+                } else {
+                    if pending.interactive_read
+                        && !pending.read_warning
+                        && !pending.read_edit
+                        && !self.script_ex_active
+                        && self.global.is_none()
+                        && self.history_output.is_none()
+                        && read_report.is_none()
+                        && page_report.is_none()
+                        && self.range_confirmation_io != Some(pending.request)
+                    {
+                        deferred = Some(report);
+                    }
+                    None
+                };
                 self.prepare_global_file_read();
                 let before = self.windows[pending.window].cursor;
                 self.record_read_eol(
@@ -1005,27 +1091,20 @@ impl Editor {
                 if self.message.is_none()
                     && let Some(report) = file_report
                 {
-                    let echo = if pending.read_warning {
-                        Some(self.readonly_read_echo(&pending.path))
-                    } else {
-                        pending
-                            .read_command_background
-                            .as_deref()
-                            .filter(|_| {
-                                pending.interactive_read
-                                    && self.wrapped_file_read_scroll == 0
-                                    && self.range_confirmation_io != Some(pending.request)
-                            })
-                            .map(|background| {
-                                crate::CommandLineEcho::message_echo(
-                                    &self.file_report(&pending.path, ""),
-                                    background,
-                                    self.cols,
-                                    self.ambiwidth(),
-                                )
-                            })
-                    };
+                    let echo = self.read_command_echo(&pending);
                     self.show_file_read_report_with_echo(report, echo);
+                }
+                if let Some(message) = deferred {
+                    let window = &self.windows[pending.window];
+                    self.deferred_read_report = Some(DeferredReadReport {
+                        inserted: after..after + count,
+                        viewport: (window.topline(), window.top_screen_row()),
+                        wrapped_command: wrapped,
+                        buffer: pending.buffer,
+                        version: self.buffers[pending.buffer].version(),
+                        message,
+                        echo: self.read_command_echo(&pending),
+                    });
                 }
                 if let Some((line, resume)) = page_report {
                     self.replace_last_page_message(line, resume);
@@ -1141,6 +1220,7 @@ impl Editor {
                 && !self.input_silent
                 && !self.script_ex_active,
             read_command_background: None,
+            read_output_background: None,
             binary_override: None,
             effective_binary: false,
             startup_substitute: None,

@@ -68,3 +68,51 @@ fn read_then_print_restores_the_view_using_the_pre_read_bottom_line() {
         );
     }
 }
+
+#[test]
+fn acknowledging_a_short_read_page_keeps_the_unredrawn_body_rows() {
+    let body = (1..=40)
+        .map(|line| format!("L{line:02}"))
+        .collect::<Vec<_>>()
+        .join("\n");
+    let mut editor = Editor::with_text(body).with_ex_handler(Rc::new(rv_ex::Executor));
+    editor.handle(Event::Resize { cols: 80, rows: 24 });
+    let mut view = Renderer::default();
+    let mut frame = rv_view::Frame::new(80, 24);
+    view.prepare_interactive(&mut editor);
+    view.render(&editor, &mut frame);
+
+    let effects = editor.execute_ex("1,2p | 1r other | 2p");
+    let [Effect::LoadFile { request, .. }] = effects.as_slice() else {
+        panic!("{effects:?}");
+    };
+    let effects = editor.handle(Event::FileLoaded {
+        request: *request,
+        result: Ok(Loaded {
+            readonly: false,
+            meta: Some(FileMeta {
+                modified: None,
+                len: 6,
+            }),
+            text: "Added".into(),
+            options: FileOptions::default(),
+            recovery: None,
+            roundtrip_warning: false,
+        }),
+    });
+    assert!(effects.is_empty(), "{effects:?}");
+    assert!(editor.history_output().is_some());
+    view.prepare_interactive(&mut editor);
+    view.render(&editor, &mut frame);
+    assert!(editor.handle(Event::Key(Key::Enter)).is_empty());
+    view.prepare_interactive(&mut editor);
+    view.render(&editor, &mut frame);
+    let cell = frame.cell(2, 3).expect("body cell");
+    assert_eq!(cell.text, "4");
+
+    assert!(editor.handle(Event::Key(Key::Char('\x0c'))).is_empty());
+    view.prepare_interactive(&mut editor);
+    view.render(&editor, &mut frame);
+    let cell = frame.cell(2, 3).expect("redrawn body cell");
+    assert_eq!(cell.text, "3");
+}

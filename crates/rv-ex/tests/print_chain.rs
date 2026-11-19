@@ -311,3 +311,69 @@ fn a_read_resumed_from_more_replaces_the_last_print_with_its_report() {
     expected.insert(1, "Added".to_owned());
     assert_eq!(editor.buffer().text(), expected.join("\n"));
 }
+
+#[test]
+fn consecutive_reads_keep_the_screen_from_before_the_first_insertion() {
+    let original = "First\n  Second\nThird";
+    let mut editor =
+        Editor::with_text(original.to_owned()).with_ex_handler(Rc::new(rv_ex::Executor));
+    let mut effects = editor.execute_ex("2r first | 3r second | 3,4p");
+    for body in ["Added", "Later"] {
+        let [Effect::LoadFile { request, .. }] = effects.as_slice() else {
+            panic!("{effects:?}");
+        };
+        effects = editor.handle(Event::FileLoaded {
+            request: *request,
+            result: Ok(rv_core::Loaded {
+                text: body.into(),
+                readonly: false,
+                options: rv_core::FileOptions::default(),
+                meta: Some(rv_core::FileMeta {
+                    modified: None,
+                    len: 6,
+                }),
+                recovery: None,
+                roundtrip_warning: false,
+            }),
+        });
+    }
+    assert!(effects.is_empty(), "{effects:?}");
+    assert_eq!(
+        editor.buffer().text(),
+        "First\n  Second\nAdded\nLater\nThird"
+    );
+    assert_eq!(
+        editor.history_output().unwrap().raw_lines(),
+        ["\"second\" 1L, 6B", "Added", "Later"]
+    );
+    assert_eq!(editor.presentation_buffer().text(), original);
+}
+
+#[test]
+fn an_unknown_command_keeps_the_preceding_read_report() {
+    let mut editor =
+        Editor::with_text("First\nSecond\nThird".into()).with_ex_handler(Rc::new(rv_ex::Executor));
+    let effects = editor.execute_ex("3r other | NoSuchCommand");
+    let [Effect::LoadFile { request, .. }] = effects.as_slice() else {
+        panic!("{effects:?}");
+    };
+    let effects = editor.handle(Event::FileLoaded {
+        request: *request,
+        result: Ok(rv_core::Loaded {
+            text: "Added".into(),
+            readonly: false,
+            meta: Some(rv_core::FileMeta {
+                modified: None,
+                len: 6,
+            }),
+            options: rv_core::FileOptions::default(),
+            recovery: None,
+            roundtrip_warning: false,
+        }),
+    });
+    assert!(effects.is_empty(), "{effects:?}");
+    assert_eq!(
+        editor.message(),
+        Some("\"other\" 1L, 6B\nE492: Not an editor command: NoSuchCommand")
+    );
+}
