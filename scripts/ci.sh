@@ -92,6 +92,7 @@ python3 scripts/pty-ex-put.py
 python3 scripts/differential-readonly-read-filter.py
 python3 scripts/pty-readonly-read-filter.py
 python3 scripts/pty-global-read-report.py
+python3 scripts/pty-silent-global.py
 python3 scripts/pty-silent-read.py
 python3 scripts/pty-silent-shell-read.py
 python3 scripts/pty-silent-write.py

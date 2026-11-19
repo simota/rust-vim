@@ -324,7 +324,7 @@ impl Editor {
         diagnostic: Option<String>,
         silence: crate::ExSilence,
     ) -> Result<Vec<Effect>, String> {
-        let silence = silence.with_parent(self.normal_ex_silence());
+        let silence = silence.with_parent(self.ex_silence());
         if mode != ShellIoMode::Write
             && let Err(error) = self.ensure_modifiable()
         {
@@ -789,7 +789,7 @@ impl Editor {
                 }
                 if filter.silence == crate::ExSilence::Messages {
                     self.report_text_cursor_message(error.0.clone());
-                    if filter.interactive {
+                    if filter.interactive && !self.show_silent_global_error(&error.0) {
                         if filter.previous_output.is_empty() {
                             self.show_silent_normal_error();
                         }

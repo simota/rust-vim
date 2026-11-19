@@ -283,7 +283,7 @@ impl Editor {
             return None;
         }
         self.readonly_insert_warning = false;
-        if silence.with_parent(self.normal_ex_silence()) != crate::ExSilence::Inherit {
+        if silence.with_parent(self.ex_silence()) != crate::ExSilence::Inherit {
             return None;
         }
         self.next_request = self
@@ -923,8 +923,7 @@ impl Editor {
                 self.put_ex_register(before, register, crate::ExSilence::Inherit)
                     .map(|()| {
                         let inserted = self.buffer().line_count().saturating_sub(old_count);
-                        if let Some(report) = self.ex_put_report(inserted, self.normal_ex_silence())
-                        {
+                        if let Some(report) = self.ex_put_report(inserted, self.ex_silence()) {
                             if line_background.is_some() {
                                 line_messages.push(report);
                             } else if let Some(background) = put_background {
@@ -951,7 +950,7 @@ impl Editor {
                 if line_background.is_some()
                     && let Some(report) = self.ex_delete_line_report(
                         old_count.saturating_sub(self.buffer().line_count()),
-                        self.normal_ex_silence(),
+                        self.ex_silence(),
                     )
                 {
                     line_messages.push(report);
@@ -968,11 +967,9 @@ impl Editor {
                 self.transfer_lines(operation, source, destination)
                     .map(|()| {
                         if line_background.is_some() {
-                            if let Some(report) = self.ex_transfer_line_report(
-                                operation,
-                                count,
-                                self.normal_ex_silence(),
-                            ) {
+                            if let Some(report) =
+                                self.ex_transfer_line_report(operation, count, self.ex_silence())
+                            {
                                 line_messages.push(report);
                             }
                             if let Some((numbered, list)) = print {

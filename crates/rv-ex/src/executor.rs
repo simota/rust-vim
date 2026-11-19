@@ -249,9 +249,7 @@ impl Executor {
                 Ok(parsed) => parsed,
                 Err(error) => {
                     let (silence, operand) = crate::leading_ex_silence(input);
-                    if silence.with_parent(editor.normal_ex_silence())
-                        == ExSilence::MessagesAndErrors
-                    {
+                    if silence.with_parent(editor.ex_silence()) == ExSilence::MessagesAndErrors {
                         return Ok(Vec::new());
                     }
                     if let Ok(range) = crate::range_prefix(input, editor.magic()) {
@@ -269,6 +267,13 @@ impl Executor {
                             input
                         } else {
                             operand
+                        };
+                        let input = if editor.global_is_active()
+                            && editor.ex_silence() != ExSilence::Inherit
+                        {
+                            input.trim_start_matches([' ', '\t'])
+                        } else {
+                            input
                         };
                         let command = crate::text_part(source, input);
                         let line = if command.has_raw_bytes() {
@@ -301,13 +306,14 @@ impl Executor {
                 return Ok(Vec::new());
             };
             let name = command.command.name;
-            let silence = command.silence.with_parent(editor.normal_ex_silence());
+            let silence = command.silence.with_parent(editor.ex_silence());
             let line_operator = matches!(name, "delete" | "yank");
             let line_transfer = matches!(name, "move" | "copy" | "t");
             let is_mapping = mapping::handles(name);
             let put = name == "put";
             let write = matches!(name, "write" | "wq");
             let shell = name == "!";
+            let global = matches!(name, "global" | "vglobal");
             let suppress_shell_errors = shell && silence == ExSilence::MessagesAndErrors;
             let suppress_file_errors =
                 (name == "read" || write) && silence == ExSilence::MessagesAndErrors;
@@ -323,6 +329,7 @@ impl Executor {
                 && !put
                 && !write
                 && !shell
+                && !global
             {
                 return Err("このExコマンドのsilent修飾は未対応です".into());
             }
@@ -446,7 +453,11 @@ impl Executor {
                     && command.terminator != Some('|'))
             {
                 let evaluated = match crate::address::evaluate(editor, &command.range, source) {
-                    Err(_) if suppress_file_errors || suppress_shell_errors => {
+                    Err(_)
+                        if suppress_file_errors
+                            || suppress_shell_errors
+                            || global && silence == ExSilence::MessagesAndErrors =>
+                    {
                         return Ok(Vec::new());
                     }
                     result => result
@@ -455,6 +466,9 @@ impl Executor {
                 let (first, last) = (evaluated.first, evaluated.last);
                 if first > last {
                     if editor.global_is_active() {
+                        if global && silence == ExSilence::MessagesAndErrors {
+                            return Ok(Vec::new());
+                        }
                         return Err(report_command_error(
                             editor,
                             &mut messages,
@@ -462,7 +476,8 @@ impl Executor {
                         ));
                     }
                     if !(editor.ex_range_is_silent()
-                        || (name == "read" || write || shell) && silence != ExSilence::Inherit)
+                        || (name == "read" || write || shell || global)
+                            && silence != ExSilence::Inherit)
                     {
                         if !editor.ex_range_confirmation_is_interactive() {
                             if name == "undo" {
@@ -659,8 +674,25 @@ impl Executor {
                 resolved.clear();
                 continue;
             }
-            if matches!(name, "global" | "vglobal") {
-                return crate::global::execute(editor, &command, source, messages);
+            if global {
+                let mut prior_messages = if silence == ExSilence::Messages {
+                    messages.clone()
+                } else {
+                    Vec::new()
+                };
+                let result = crate::global::execute(editor, &command, source, messages, silence);
+                return match result {
+                    Err(_) if silence == ExSilence::MessagesAndErrors => Ok(Vec::new()),
+                    Err(error) if silence == ExSilence::Messages && error.contains('\n') => {
+                        prior_messages.extend(error.lines().map(|line| line.to_owned().into()));
+                        editor.report_text_cursor_message_lines(prior_messages);
+                        Err(editor.message().expect("global error report").to_owned())
+                    }
+                    Err(error) if silence == ExSilence::Messages => {
+                        Err(report_command_error(editor, &mut prior_messages, error))
+                    }
+                    result => result,
+                };
             }
             if matches!(name, "read" | "write")
                 && (command.arguments.starts_with('!') || (name == "read" && command.force))

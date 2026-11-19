@@ -1,7 +1,15 @@
 use crate::{
-    BufferId, Editor, Effect, Key, KeySource, OptionValue, QueuedKey, input_queue::InputAction,
+    BufferId, Editor, Effect, ExSilence, Key, KeySource, OptionValue, QueuedKey,
+    input_queue::InputAction,
 };
 use rv_core::Pos;
+
+pub struct GlobalOptions {
+    pub previous_substitute: bool,
+    pub invert: bool,
+    pub silence: ExSilence,
+}
+
 #[derive(Clone, Copy)]
 enum GlobalHistoryTail {
     Other,
@@ -14,6 +22,9 @@ pub(super) struct GlobalFrame {
     command: rv_core::ByteText,
     parent: Option<QueuedKey>,
     failed: bool,
+    silence: ExSilence,
+    step_silence: ExSilence,
+    silent_command_echo: Option<crate::CommandLineEcho>,
     beginline: bool,
     original_lines: usize,
     pub(super) warning_command: Option<String>,
@@ -43,6 +54,13 @@ impl Editor {
     }
     pub fn global_is_active(&self) -> bool {
         self.global.is_some()
+    }
+    pub fn ex_silence(&self) -> ExSilence {
+        self.normal_ex_silence().with_parent(
+            self.global
+                .as_ref()
+                .map_or(ExSilence::Inherit, |frame| frame.step_silence),
+        )
     }
     pub fn execute_global(
         &mut self,
@@ -88,25 +106,54 @@ impl Editor {
         previous_substitute: bool,
         invert: bool,
         command: &rv_core::ByteText,
+        messages: Vec<crate::MessageLine>,
+    ) -> Result<Vec<Effect>, String> {
+        self.execute_global_with_options(
+            lines,
+            pattern,
+            command,
+            GlobalOptions {
+                previous_substitute,
+                invert,
+                silence: ExSilence::Inherit,
+            },
+            messages,
+        )
+    }
+    pub fn execute_global_with_options(
+        &mut self,
+        lines: std::ops::Range<usize>,
+        pattern: &rv_core::ByteText,
+        command: &rv_core::ByteText,
+        options: GlobalOptions,
         mut messages: Vec<crate::MessageLine>,
     ) -> Result<Vec<Effect>, String> {
+        let silence = options.silence.with_parent(self.ex_silence());
         if lines.is_empty() || lines.end > self.buffer().line_count() {
             return Err("globalの行範囲が不正です".into());
         }
         let (pattern, magic) = if !pattern.is_empty() {
             (pattern.clone(), self.magic())
-        } else if previous_substitute {
+        } else if options.previous_substitute {
             (
                 self.substitute_pattern
                     .clone()
-                    .ok_or("直前の置換がありません")?,
+                    .ok_or(if silence == ExSilence::Inherit {
+                        "直前の置換がありません"
+                    } else {
+                        "E33: No previous substitute regular expression\nE476: Invalid command"
+                    })?,
                 self.substitute_pattern_magic,
             )
         } else {
             (
                 self.search_pattern
                     .clone()
-                    .ok_or("直前の検索がありません")?,
+                    .ok_or(if silence == ExSilence::Inherit {
+                        "直前の検索がありません"
+                    } else {
+                        "E35: No previous regular expression\nE476: Invalid command"
+                    })?,
                 self.search_pattern_magic,
             )
         };
@@ -123,7 +170,15 @@ impl Editor {
                 ..Default::default()
             },
         )
-        .map_err(|error| error.to_string())?;
+        .map_err(|error| {
+            if silence != ExSilence::Inherit
+                && let Some(message) = error.native_message()
+            {
+                format!("{message}\nE476: Invalid command")
+            } else {
+                error.to_string()
+            }
+        })?;
         let snapshot = self.buffer().snapshot();
         let visual = self.search_visual_range();
         let match_row = |row| -> Result<Option<usize>, String> {
@@ -143,7 +198,8 @@ impl Editor {
         let start = command.len() - command.as_str().trim_start_matches([' ', '\t', ':']).len();
         let command = command.slice(start..command.len());
         if self.global.is_some() {
-            if (match_row(self.cursor().0)? == Some(self.cursor().0)) != invert {
+            if (match_row(self.cursor().0)? == Some(self.cursor().0)) != options.invert {
+                self.global.as_mut().unwrap().step_silence = silence;
                 return Ok(self.execute_global_command(&command));
             }
             return Ok(Vec::new());
@@ -163,23 +219,27 @@ impl Editor {
                 next_match = match_row(line)?;
                 searched = true;
             }
-            if (next_match == Some(line)) != invert {
+            if (next_match == Some(line)) != options.invert {
                 selected.push(line);
             }
         }
         if selected.is_empty() {
-            let mut bytes = if invert {
-                b"Pattern found in every line: ".to_vec()
-            } else {
-                b"Pattern not found: ".to_vec()
-            };
-            bytes.extend(pattern.to_bytes());
-            let report = crate::format_native_message(&bytes, false);
-            if unread {
-                self.startup_global_report = Some(report.text().to_owned());
+            if silence == ExSilence::Inherit {
+                let mut bytes = if options.invert {
+                    b"Pattern found in every line: ".to_vec()
+                } else {
+                    b"Pattern not found: ".to_vec()
+                };
+                bytes.extend(pattern.to_bytes());
+                let report = crate::format_native_message(&bytes, false);
+                if unread {
+                    self.startup_global_report = Some(report.text().to_owned());
+                }
+                messages.push(report);
             }
-            messages.push(report);
-            self.report_text_cursor_message_lines(messages);
+            if !messages.is_empty() {
+                self.report_text_cursor_message_lines(messages);
+            }
             return Ok(Vec::new());
         }
         self.set_pcmark();
@@ -200,6 +260,11 @@ impl Editor {
             command,
             parent: self.current_input,
             failed: false,
+            silence,
+            step_silence: silence,
+            silent_command_echo: (silence != ExSilence::Inherit)
+                .then(|| self.completed_command_line_echo().cloned())
+                .flatten(),
             beginline: false,
             original_lines: self.buffers[buffer].line_count(),
             warning_command: self
@@ -244,7 +309,9 @@ impl Editor {
             self.execute_ex_text(&print)
         } else if command.is_empty() || command.as_str() == "p" || command.as_str() == "print" {
             self.execute_motion(crate::Motion::FirstNonBlank, None);
-            self.report_current_line(false, false);
+            if self.ex_silence() == ExSilence::Inherit {
+                self.report_current_line(false, false);
+            }
             Vec::new()
         } else {
             self.execute_ex_text(command)
@@ -259,6 +326,10 @@ impl Editor {
         };
         if let Some(line) = row {
             let command = frame.command.clone();
+            if frame.silence != ExSilence::Inherit {
+                self.command_line_echo = frame.silent_command_echo.clone();
+            }
+            self.global.as_mut().unwrap().step_silence = frame.silence;
             self.set_cursor(Pos { line, byte: 0 });
             self.current_input = Some(QueuedKey {
                 key: Key::Enter,
@@ -288,11 +359,13 @@ impl Editor {
             let file_read_complete = frame.file_read_complete;
             let printed_output = frame.printed_output;
             let paging_started = frame.paging_started;
+            let flush_generated = frame.failed && frame.step_silence == ExSilence::Messages;
             let read_report = self
                 .readonly_read_report
                 .as_ref()
                 .is_some_and(|report| report.complete);
-            let line_report = (file_read_complete
+            let line_report = (frame.silence == ExSilence::Inherit
+                && file_read_complete
                 && !report.as_ref().is_some_and(|(_, changes, lines)| {
                     self.substitute_report_message(*changes, *lines, false, false)
                         .is_some()
@@ -306,6 +379,9 @@ impl Editor {
                 }
             }
             self.cancel_global();
+            if flush_generated {
+                self.flush_generated_input();
+            }
             if read_report {
                 if let Some(message) = line_report {
                     self.readonly_history_lines
@@ -366,6 +442,18 @@ impl Editor {
             || frame.history_warning
             || self.windows[self.active_window].buffer != frame.buffer
         {
+            return;
+        }
+        if frame.silence != ExSilence::Inherit {
+            if !frame.preceding_messages.is_empty() && self.history_output.is_none() {
+                let preceding =
+                    std::mem::take(&mut self.global.as_mut().unwrap().preceding_messages);
+                self.report_text_cursor_message_lines(preceding);
+            } else if self.completed_command_line_echo().is_none() && self.history_output.is_none()
+            {
+                self.command_line_redraw_generation =
+                    self.command_line_redraw_generation.wrapping_add(1);
+            }
             return;
         }
         let delta = self.buffer().line_count() as isize - frame.original_lines as isize;
@@ -654,6 +742,37 @@ impl Editor {
         if let Some(frame) = self.global.as_mut() {
             frame.failed = true;
         }
+    }
+    pub(super) fn show_silent_global_error(&mut self, message: &str) -> bool {
+        let Some(frame) = self.global.as_ref().filter(|frame| {
+            frame.step_silence == ExSilence::Messages
+                && frame.parent.is_some()
+                && self.history_output.is_none()
+        }) else {
+            return false;
+        };
+        let mut lines = frame.preceding_messages.clone();
+        if lines.is_empty()
+            && let Some(echo) = &frame.warning_command
+        {
+            lines.push(echo.clone().into());
+        }
+        if let Some(details) = self
+            .text_cursor_message
+            .as_ref()
+            .filter(|details| details.text == message)
+            .and_then(|details| details.lines.as_ref())
+        {
+            lines.extend(details.iter().cloned());
+        } else {
+            lines.extend(message.lines().map(|line| line.to_owned().into()));
+        }
+        let background = self.global.as_mut().unwrap().print_background.take();
+        self.show_message_output_lines(lines);
+        if let Some(background) = background {
+            self.use_global_error_background(background);
+        }
+        true
     }
     pub(super) fn cancel_global(&mut self) {
         if let Some(frame) = self.global.take() {

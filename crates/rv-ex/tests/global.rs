@@ -28,6 +28,31 @@ fn global_selects_before_editing_and_groups_the_entire_command() {
         assert_eq!(e.buffer().text(), "y");
     }
 }
+
+#[test]
+fn silent_global_edits_as_one_undo_and_hides_the_report() {
+    for command in ["silent g/x/d", "silent! v/y/d"] {
+        let mut e = editor("x1\ny\nx2\nx3");
+        run(&mut e, "set report=0");
+        run(&mut e, command);
+        assert_eq!(e.buffer().text(), "y", "{command}: {:?}", e.message());
+        assert_eq!(e.message(), None);
+        assert!(!e.command_needs_response());
+        e.handle(Event::Key(Key::Char('u')));
+        assert_eq!(e.buffer().text(), "x1\ny\nx2\nx3");
+    }
+}
+
+#[test]
+fn silent_global_hides_implicit_and_nested_print_but_updates_the_cursor() {
+    for command in ["silent g/x/", "silent g/x/g/x/p", "silent! g/x/print"] {
+        let mut e = editor("x1\ny\n  x2\nz");
+        run(&mut e, command);
+        assert_eq!(e.cursor(), (2, 2), "{command}: {:?}", e.message());
+        assert_eq!(e.message(), None);
+        assert!(e.history_output().is_none());
+    }
+}
 #[test]
 fn global_marks_survive_insertions_moves_and_disappear_with_deleted_lines() {
     for (command, expected) in [

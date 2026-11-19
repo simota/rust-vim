@@ -515,7 +515,7 @@ impl Editor {
                             .unwrap_or_else(|| vec![message.into()]);
                         lines.insert(0, report);
                         self.report_text_cursor_message_lines(lines);
-                    } else {
+                    } else if !self.show_silent_global_error(&message) {
                         self.message = Some(message);
                         self.show_silent_normal_error();
                     }

@@ -26,6 +26,7 @@ pub(super) struct NormalFrame {
     parent: Option<QueuedKey>,
     after: rv_core::ByteText,
     silence: ExSilence,
+    global_echo: Option<crate::CommandLineEcho>,
     pub(super) wrapped_echo: Option<(crate::CommandLineEcho, usize)>,
 }
 pub(super) fn native_characters(
@@ -106,13 +107,18 @@ impl Editor {
                 remap,
             });
         }
+        let silence = silence.with_parent(self.ex_silence());
+        let global_echo = (self.global.is_some() && silence != ExSilence::Inherit)
+            .then(|| self.completed_command_line_echo().cloned())
+            .flatten();
         self.normal_frames.push(NormalFrame {
             body,
             lines,
             buffer,
             parent: self.current_input,
             after: after.into(),
-            silence: silence.with_parent(self.normal_ex_silence()),
+            silence,
+            global_echo,
             wrapped_echo: None,
         });
         self.queue_normal_body();
@@ -183,6 +189,12 @@ impl Editor {
             return effects;
         }
         let frame = self.normal_frames.pop().unwrap();
+        if self.command_line_echo.is_none()
+            && self.message.is_none()
+            && self.history_output.is_none()
+        {
+            self.command_line_echo = frame.global_echo;
+        }
         self.script_normal_finished |= self.script_ex_active;
         self.current_input = frame.parent;
         if self.normal_frames.is_empty() && self.global.is_none() {

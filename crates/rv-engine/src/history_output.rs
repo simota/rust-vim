@@ -1132,6 +1132,19 @@ impl Editor {
         }
     }
 
+    pub(super) fn use_global_error_background(
+        &mut self,
+        background: crate::readonly_warning::ReadonlyPreview,
+    ) {
+        let number = self.option("number") == Some(&crate::OptionValue::Bool(true));
+        self.use_ex_line_edit_background(HistoryBackground {
+            buffer: background.buffer,
+            number,
+            cursor: background.cursor,
+            viewport: background.viewport,
+        });
+    }
+
     fn show_output_with_newlines(&mut self, lines: Vec<String>, print: bool, preserve_c1: bool) {
         let lines = HistoryOutput::prepare_lines(&lines, preserve_c1);
         if lines.is_empty() {

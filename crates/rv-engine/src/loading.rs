@@ -772,7 +772,7 @@ impl Editor {
         if after > self.buffer().line_count() {
             return Err("行番号が範囲外です".into());
         }
-        let silence = silence.with_parent(self.normal_ex_silence());
+        let silence = silence.with_parent(self.ex_silence());
         if let Some(request) = self.readonly_warning_with_silence(silence) {
             self.suspend_readonly(
                 request,
@@ -940,21 +940,23 @@ impl Editor {
                         output.use_pre_read_background(prior.background, metrics);
                         output.command_line_scroll = self.wrapped_file_read_scroll;
                     }
-                } else if pending.read_silence != ExSilence::Inherit
-                    && self.wrapped_file_read_scroll > 0
-                {
-                    self.show_message_output_lines(vec![error.0.into()]);
-                    if let Some(output) = self.history_output.as_mut() {
-                        output.command_line_scroll = self.wrapped_file_read_scroll;
+                } else if !self.show_silent_global_error(&error.0) {
+                    if pending.read_silence != ExSilence::Inherit
+                        && self.wrapped_file_read_scroll > 0
+                    {
+                        self.show_message_output_lines(vec![error.0.into()]);
+                        if let Some(output) = self.history_output.as_mut() {
+                            output.command_line_scroll = self.wrapped_file_read_scroll;
+                        }
+                    } else if pending.read_silence == ExSilence::Inherit
+                        && pending.interactive_read
+                        && let Some(prefix) = prefix
+                    {
+                        self.show_message_output(vec![prefix, error.0.clone()]);
+                        self.message = Some(error.0);
+                    } else {
+                        self.show_silent_normal_error();
                     }
-                } else if pending.read_silence == ExSilence::Inherit
-                    && pending.interactive_read
-                    && let Some(prefix) = prefix
-                {
-                    self.show_message_output(vec![prefix, error.0.clone()]);
-                    self.message = Some(error.0);
-                } else {
-                    self.show_silent_normal_error();
                 }
             }
             Ok(loaded) => {
