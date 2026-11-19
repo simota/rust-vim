@@ -31,7 +31,7 @@ def plain(raw):
     return re.sub(rb'\x1b\[[0-?]*[ -/]*[@-~]', b'', raw)
 
 
-def observe(case, signal_byte, native, following=(), ready=None, startup_ready=None, terminal_codes=(), following_ready=None, settle_command_escape=True, acknowledgement=b'\r', initial_size=(24, 80), cleanup=b'', cwd=None, startup_config=None, attribute_cells=(), cursor_visibility=False, disable_viminfo=False, target_files=()):
+def observe(case, signal_byte, native, following=(), ready=None, startup_ready=None, terminal_codes=(), following_ready=None, settle_command_escape=True, acknowledgement=b'\r', initial_size=(24, 80), cleanup=b'', cwd=None, startup_config=None, attribute_cells=(), cursor_visibility=False, disable_viminfo=False, target_files=(), expected_source=None):
     label, original, prelude, command = case[:4]
     warning_expected = len(case) == 4 or case[4]
     answers = after = b''
@@ -206,7 +206,8 @@ def observe(case, signal_byte, native, following=(), ready=None, startup_ready=N
                    'seconds': resumed, 'saved': list(saved.read_bytes()),
                    'source': list(source.read_bytes()), 'exit': process.wait(),
                    'restored': termios.tcgetattr(slave) == before, 'raw': list(raw)}
-            assert row['exit'] == 0 and row['restored'] and source.read_bytes() == original
+            assert row['exit'] == 0 and row['restored']
+            assert source.read_bytes() == (original if expected_source is None else expected_source)
             if target_files:
                 paths = {name: Path(directory) / name for name in target_files}
                 row['targets'] = {name: list(path.read_bytes()) if path.is_file() else None

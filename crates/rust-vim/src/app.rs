@@ -100,6 +100,7 @@ fn submit(
         }
         Effect::RunShell {
             request,
+            silence,
             command,
             shell,
             command_flag,
@@ -111,13 +112,14 @@ fn submit(
             spawn_worker(sender, move || {
                 Ok(Event::ShellDone {
                     request,
-                    result: crate::shell::run_captured(
+                    result: crate::shell::run_captured_with_silence(
                         &command,
                         &shell,
                         &command_flag,
                         &shellquote,
                         &xquote,
                         &xescape,
+                        silence,
                     ),
                 })
             });
@@ -749,6 +751,7 @@ pub fn run(
             false
         } else if let Effect::RunShell {
             request,
+            silence,
             warn_modified,
             save_error,
             command,
@@ -759,7 +762,7 @@ pub fn run(
             xescape,
         } = effect
         {
-            let response = crate::shell::run_interactive_with_warning(
+            let response = crate::shell::run_interactive_with_display(
                 &terminal,
                 crate::fileio::ExpansionShell {
                     program: &shell,
@@ -769,8 +772,11 @@ pub fn run(
                 },
                 &shellquote,
                 std::ffi::OsStr::new(&command),
-                warn_modified,
-                save_error.as_deref(),
+                crate::shell::ShellDisplay {
+                    silence,
+                    warn_modified,
+                    save_error: save_error.as_deref(),
+                },
                 || {
                     let mut input = input.borrow_mut();
                     input.refresh(editor);
@@ -778,13 +784,20 @@ pub fn run(
                 },
             );
             let (event, next_key) = match response {
-                Ok(response) => (
-                    Event::ShellDoneAcknowledged {
-                        request,
-                        result: response.result,
-                    },
-                    response.next_key,
-                ),
+                Ok(response) => {
+                    let event = if silence == rv_engine::ExSilence::Inherit {
+                        Event::ShellDoneAcknowledged {
+                            request,
+                            result: response.result,
+                        }
+                    } else {
+                        Event::ShellDone {
+                            request,
+                            result: response.result,
+                        }
+                    };
+                    (event, response.next_key)
+                }
                 Err(error) => (
                     Event::ShellDone {
                         request,
@@ -963,13 +976,46 @@ pub fn run(
             }
             renderer.prepare_interactive(&mut editor);
             for effect in effects {
-                if matches!(
+                if let Effect::RunFilter {
+                    mode: rv_engine::ShellIoMode::Replace,
+                    shell_io,
+                    ..
+                } = &effect
+                    && shell_io.silence != rv_engine::ExSilence::Inherit
+                {
+                    renderer.render(&editor, &mut frame);
+                    let (_, rows) = frame.dimensions();
+                    frame.set_cursor(Some((0, rows.saturating_sub(1))));
+                    rv_tui::draw_with_terminal_output(
+                        &mut out,
+                        previous.as_ref(),
+                        &frame,
+                        terminal_output(&editor),
+                    )?;
+                    previous = Some(frame.clone());
+                } else if matches!(
                     effect,
-                    Effect::RunShell { .. }
-                        | Effect::RunFilter { .. }
+                    Effect::RunShell {
+                        silence: rv_engine::ExSilence::Inherit,
+                        ..
+                    } | Effect::RunShell {
+                        silence: rv_engine::ExSilence::Messages,
+                        save_error: Some(_),
+                        ..
+                    } | Effect::RunFilter { .. }
                         | Effect::WarnReadonly { .. }
                 ) {
                     previous = None;
+                } else if let Effect::RunShell { request, .. } = &effect
+                    && let Some(previous) = previous.as_mut()
+                {
+                    let (cols, rows) = previous.dimensions();
+                    let scroll = editor.plain_shell_command_line_scroll(*request);
+                    for row in 0..usize::from(rows).min(scroll) as u16 {
+                        for col in 0..cols {
+                            previous.set_cell(col, row, Default::default());
+                        }
+                    }
                 }
                 if submit(effect, &mut editor) {
                     return Ok(());

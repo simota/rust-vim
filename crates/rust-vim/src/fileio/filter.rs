@@ -15,7 +15,7 @@ pub struct FilterOutput {
 }
 
 impl FilterOutput {
-    pub(super) fn shell_exec_failure(error: &std::io::Error) -> Option<Self> {
+    pub(crate) fn shell_exec_failure(error: &std::io::Error) -> Option<Self> {
         matches!(
             error.raw_os_error(),
             Some(
@@ -214,7 +214,7 @@ impl PreparedShellIo {
     }
 
     fn read_error(&self, error: std::io::Error) -> IoError {
-        if self.quiet && self.mode == rv_engine::ShellIoMode::Read {
+        if self.quiet && self.mode != rv_engine::ShellIoMode::Write {
             IoError(format!(
                 "E485: Can't read file {}",
                 self.output_path.display()

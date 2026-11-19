@@ -79,6 +79,7 @@ impl Driver {
                 },
                 Effect::RunShell {
                     request,
+                    silence,
                     command,
                     shell,
                     command_flag,
@@ -88,13 +89,14 @@ impl Driver {
                     ..
                 } => Event::ShellDone {
                     request,
-                    result: rust_vim::shell::run_captured(
+                    result: rust_vim::shell::run_captured_with_silence(
                         &command,
                         &shell,
                         &command_flag,
                         &shellquote,
                         &xquote,
                         &xescape,
+                        silence,
                     ),
                 },
                 Effect::FormatHistoryTimes {

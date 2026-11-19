@@ -49,12 +49,30 @@ impl Terminal {
 
     /// 呼出側は、callback中に端末入力の別readerが動かないようにする。
     pub fn with_cooked_mode<T>(&self, work: impl FnOnce() -> io::Result<T>) -> io::Result<T> {
+        self.with_cooked_terminal(true, work)
+    }
+
+    pub fn with_cooked_input<T>(&self, work: impl FnOnce() -> io::Result<T>) -> io::Result<T> {
+        self.with_cooked_terminal(false, work)
+    }
+
+    fn with_cooked_terminal<T>(
+        &self,
+        leave_screen: bool,
+        work: impl FnOnce() -> io::Result<T>,
+    ) -> io::Result<T> {
         let mut resume = CookedResume {
             cooked: None,
             tty: None,
             pending: true,
+            leave_screen,
         };
-        self.restore()?;
+        if leave_screen {
+            self.restore()?;
+        } else {
+            terminal::disable_raw_mode()?;
+            execute!(io::stdout(), Show)?;
+        }
         resume.cooked = Some(match rustix::termios::tcgetattr(io::stdin()) {
             Ok(attributes) => attributes,
             Err(stdin_error) => {
@@ -88,6 +106,7 @@ struct CookedResume {
     cooked: Option<rustix::termios::Termios>,
     tty: Option<std::fs::File>,
     pending: bool,
+    leave_screen: bool,
 }
 impl CookedResume {
     fn restore(&mut self) -> io::Result<()> {
@@ -104,7 +123,11 @@ impl CookedResume {
             }
         }
         terminal::enable_raw_mode()?;
-        execute!(io::stdout(), EnterAlternateScreen, Hide)
+        if self.leave_screen {
+            execute!(io::stdout(), EnterAlternateScreen, Hide)
+        } else {
+            Ok(())
+        }
     }
 }
 impl Drop for CookedResume {

@@ -367,6 +367,7 @@ pub enum Effect {
     },
     RunShell {
         request: RequestId,
+        silence: ExSilence,
         warn_modified: bool,
         save_error: Option<String>,
         command: std::ffi::OsString,
@@ -507,6 +508,7 @@ pub struct Editor {
     pending_ex: Option<ex::PendingEx>,
     pending_shell: Option<shell::PendingShell>,
     filter_text_cursor_message: Option<String>,
+    retain_silent_filter_echo: bool,
     filter_has_following_lines: bool,
     text_cursor_message: Option<TextCursorMessage>,
     edit_file_report: Option<String>,
@@ -683,6 +685,7 @@ impl Default for Editor {
             pending_ex: None,
             pending_shell: None,
             filter_text_cursor_message: None,
+            retain_silent_filter_echo: false,
             filter_has_following_lines: false,
             text_cursor_message: None,
             edit_file_report: None,

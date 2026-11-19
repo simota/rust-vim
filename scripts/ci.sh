@@ -96,6 +96,7 @@ python3 scripts/pty-silent-read.py
 python3 scripts/pty-silent-shell-read.py
 python3 scripts/pty-silent-write.py
 python3 scripts/pty-silent-shell-write.py
+python3 scripts/pty-silent-shell.py
 python3 scripts/pty-nomore-output.py
 python3 scripts/pty-more-navigation.py
 python3 scripts/pty-global-repeated-read.py

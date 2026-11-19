@@ -688,7 +688,12 @@ impl Editor {
         if self.message_acknowledgement.is_some() {
             return self.acknowledge_message(key);
         }
-        if !(self.retain_history_message()
+        let retain_silent_filter_echo = self.retain_silent_filter_echo
+            && self.filter_message_is_ephemeral()
+            && !matches!(key, Key::Char(':' | '\x0c'));
+        self.retain_silent_filter_echo = retain_silent_filter_echo;
+        if !(retain_silent_filter_echo
+            || self.retain_history_message()
             || self.edit_file_report_visible() && self.input.has_ex_continuation())
         {
             self.clear_history_report();

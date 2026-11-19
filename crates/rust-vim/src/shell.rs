@@ -74,29 +74,38 @@ pub fn run_interactive_with_ack<K>(
     script: &OsStr,
     acknowledge: impl FnMut() -> io::Result<Option<K>>,
 ) -> io::Result<ShellResponse<K>> {
-    run_interactive_with_warning(
+    run_interactive_with_display(
         terminal,
         settings,
         shellquote,
         script,
-        false,
-        None,
+        ShellDisplay::default(),
         acknowledge,
     )
 }
 
-pub(crate) fn run_interactive_with_warning<K>(
+#[derive(Default)]
+pub(crate) struct ShellDisplay<'a> {
+    pub silence: rv_engine::ExSilence,
+    pub warn_modified: bool,
+    pub save_error: Option<&'a str>,
+}
+
+pub(crate) fn run_interactive_with_display<K>(
     terminal: &Terminal,
     settings: crate::fileio::ExpansionShell<'_>,
     shellquote: &OsStr,
     script: &OsStr,
-    warn_modified: bool,
-    save_error: Option<&str>,
+    display: ShellDisplay<'_>,
     mut acknowledge: impl FnMut() -> io::Result<Option<K>>,
 ) -> io::Result<ShellResponse<K>> {
     let shell_program = settings.program;
     let mut signals = ShellSignals::ignore()?;
-    {
+    let quiet = display.silence != rv_engine::ExSilence::Inherit;
+    let save_error = display
+        .save_error
+        .filter(|_| display.silence != rv_engine::ExSilence::MessagesAndErrors);
+    if !quiet || save_error.is_some() {
         use std::os::unix::ffi::OsStrExt;
         let mut out = io::stdout();
         let (_, rows) = rv_tui::size()?;
@@ -105,18 +114,22 @@ pub(crate) fn run_interactive_with_warning<K>(
             let line = rv_engine::format_native_message(error.as_bytes(), false);
             write!(out, "{}\x1b[K\r\n", line.display())?;
         }
-        out.write_all(b":!")?;
-        out.write_all(script.as_bytes())?;
-        out.write_all(b"\x1b[K\r")?;
+        if !quiet {
+            out.write_all(b":!")?;
+            out.write_all(script.as_bytes())?;
+            out.write_all(b"\x1b[K\r")?;
+        }
         out.flush()?;
     }
     let result = terminal.with_cooked_mode(|| {
         let mut out = io::stdout();
-        out.write_all(b"\n")?;
-        if warn_modified {
-            out.write_all(b"[No write since last change]\n")?;
+        if !quiet || save_error.is_some() {
+            out.write_all(b"\n")?;
+            if display.warn_modified {
+                out.write_all(b"[No write since last change]\n")?;
+            }
+            out.flush()?;
         }
-        out.flush()?;
         let result = (|| {
             let mut command = crate::fileio::prepare_shell_command(
                 settings,
@@ -125,10 +138,16 @@ pub(crate) fn run_interactive_with_warning<K>(
                 &std::env::current_dir().map_err(|e| IoError(e.to_string()))?,
             )?;
             reset_child_signals(&mut command);
-            command
-                .status()
-                .map_err(|_| IoError(format!("Cannot execute shell {}", shell_program.display())))
+            shell_command_status(command.status(), shell_program, display.silence)
         })();
+        if quiet {
+            let next_key = if save_error.is_some() {
+                acknowledge()?
+            } else {
+                None
+            };
+            return Ok(ShellResponse { result, next_key });
+        }
         match &result {
             Ok(status) => {
                 if let Some(message) = rv_engine::shell_status_message(*status, shell_program) {
@@ -264,6 +283,26 @@ pub fn run_captured(
     xquote: &OsStr,
     xescape: &OsStr,
 ) -> Result<ExitStatus, IoError> {
+    run_captured_with_silence(
+        command,
+        shell,
+        flag,
+        quote,
+        xquote,
+        xescape,
+        rv_engine::ExSilence::Inherit,
+    )
+}
+
+pub fn run_captured_with_silence(
+    command: impl AsRef<OsStr>,
+    shell: &std::path::Path,
+    flag: &OsStr,
+    quote: &OsStr,
+    xquote: &OsStr,
+    xescape: &OsStr,
+    silence: rv_engine::ExSilence,
+) -> Result<ExitStatus, IoError> {
     let cwd = std::env::current_dir().map_err(|error| IoError(error.to_string()))?;
     let mut command = crate::fileio::prepare_shell_command(
         crate::fileio::ExpansionShell {
@@ -276,11 +315,29 @@ pub fn run_captured(
         command.as_ref(),
         &cwd,
     )?;
-    command
+    let status = command
         .stdin(std::process::Stdio::null())
         .output()
-        .map(|output| output.status)
-        .map_err(|_| IoError(format!("Cannot execute shell {}", shell.display())))
+        .map(|output| output.status);
+    shell_command_status(status, shell, silence)
+}
+
+fn shell_command_status(
+    status: io::Result<ExitStatus>,
+    shell: &std::path::Path,
+    silence: rv_engine::ExSilence,
+) -> Result<ExitStatus, IoError> {
+    match status {
+        Ok(status) => Ok(status),
+        Err(error) => {
+            if silence != rv_engine::ExSilence::Inherit
+                && let Some(output) = crate::fileio::FilterOutput::shell_exec_failure(&error)
+            {
+                return Ok(output.status);
+            }
+            Err(IoError(format!("Cannot execute shell {}", shell.display())))
+        }
+    }
 }
 
 pub struct FilterInput<'a> {
@@ -801,7 +858,7 @@ fn run_shell_io_interactive_work<K>(
     run: impl FnOnce(crate::fileio::PipeInput<'_>) -> Result<rv_engine::FilterResult, IoError>,
 ) -> io::Result<FilterResponse<K>> {
     let mut signals = ShellSignals::ignore()?;
-    let result = terminal.with_cooked_mode(|| {
+    let work = || {
         let mut input_needs_ack = false;
         let mut read = |wait, maximum| {
             let packet = (input.read)(wait, maximum)?;
@@ -836,7 +893,13 @@ fn run_shell_io_interactive_work<K>(
             None
         };
         Ok(FilterResponse { result, next_key })
-    });
+    };
+    let result =
+        if mode == rv_engine::ShellIoMode::Replace && silence != rv_engine::ExSilence::Inherit {
+            terminal.with_cooked_input(work)
+        } else {
+            terminal.with_cooked_mode(work)
+        };
     let restored = signals.restore();
     match (result, restored) {
         (Ok(value), Ok(())) => Ok(value),

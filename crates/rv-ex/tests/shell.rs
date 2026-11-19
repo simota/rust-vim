@@ -16,6 +16,68 @@ fn request(e: &mut Editor, text: &str) -> RequestId {
     };
     *request
 }
+
+#[test]
+fn silent_shell_suppresses_the_modified_warning_and_exit_report() {
+    for modifier in ["silent", "silent!"] {
+        let mut e = editor();
+        for key in [Key::Char('i'), Key::Char('x'), Key::Escape] {
+            e.handle(Event::Key(key));
+        }
+        assert!(e.is_modified());
+        let effects = e.execute_ex(&format!("{modifier} !exit 4"));
+        let [
+            Effect::RunShell {
+                request,
+                warn_modified,
+                ..
+            },
+        ] = effects.as_slice()
+        else {
+            panic!("{effects:?} {:?}", e.message());
+        };
+        assert!(!warn_modified);
+        e.handle(Event::ShellDone {
+            request: *request,
+            result: Ok(status(4)),
+        });
+        assert_eq!(e.message(), None);
+        assert!(!e.command_needs_response());
+        assert_eq!(e.buffer().text(), "xabcdef");
+    }
+}
+
+#[test]
+fn silent_filter_applies_output_without_a_status_report() {
+    let mut e = editor();
+    let effects = e.execute_ex("silent 1!printf replaced");
+    let effects = filter_protocol::complete(&mut e, effects);
+    let [
+        Effect::RunFilter {
+            request,
+            lines,
+            shell_io,
+            ..
+        },
+    ] = effects.as_slice()
+    else {
+        panic!("{effects:?} {:?}", e.message());
+    };
+    assert_eq!(*lines, 0..1);
+    assert_eq!(shell_io.silence, rv_engine::ExSilence::Messages);
+    e.handle(Event::FilterDone {
+        request: *request,
+        result: Ok(rv_engine::FilterResult {
+            status: status(4),
+            output: Some("replaced".into()),
+            no_eol: false,
+            file_options: None,
+        }),
+    });
+    assert_eq!(e.buffer().text(), "replaced");
+    assert_eq!(e.message(), None);
+    assert!(!e.command_needs_response());
+}
 #[test]
 fn shell_effect_owns_settings_at_request_time() {
     let mut e = editor();

@@ -49,7 +49,7 @@ pub(super) enum AfterAutoWrite {
     Quit,
     Edit(Option<PathBuf>, crate::FileIoOptions),
     EmptyBuffer,
-    Shell(std::ffi::OsString, Option<String>),
+    Shell(std::ffi::OsString, Option<String>, crate::ExSilence),
 }
 
 pub(super) const NO_WRITE_SINCE_LAST_CHANGE: &str =
@@ -320,6 +320,7 @@ impl Editor {
         &mut self,
         command: &std::ffi::OsStr,
         diagnostic: &Option<String>,
+        silence: crate::ExSilence,
     ) -> Option<Vec<Effect>> {
         if self.is_modified()
             && self.can_autowrite()
@@ -333,6 +334,7 @@ impl Editor {
                 .begin_autowrite(AfterAutoWrite::Shell(
                     command.to_owned(),
                     diagnostic.clone(),
+                    silence,
                 ))
                 .ok();
         }
@@ -387,8 +389,8 @@ impl Editor {
                 self.execute_empty_file(false)
                     .inspect(|_| self.message = report)
             }
-            AfterAutoWrite::Shell(command, diagnostic) => {
-                self.start_shell(&command, diagnostic, save_error)
+            AfterAutoWrite::Shell(command, diagnostic, silence) => {
+                self.start_shell(&command, diagnostic, save_error, silence)
             }
         };
         match result {

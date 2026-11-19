@@ -307,6 +307,8 @@ impl Executor {
             let is_mapping = mapping::handles(name);
             let put = name == "put";
             let write = matches!(name, "write" | "wq");
+            let shell = name == "!";
+            let suppress_shell_errors = shell && silence == ExSilence::MessagesAndErrors;
             let suppress_file_errors =
                 (name == "read" || write) && silence == ExSilence::MessagesAndErrors;
             if command.silence != ExSilence::Inherit
@@ -320,6 +322,7 @@ impl Executor {
                 && !is_mapping
                 && !put
                 && !write
+                && !shell
             {
                 return Err("このExコマンドのsilent修飾は未対応です".into());
             }
@@ -443,7 +446,9 @@ impl Executor {
                     && command.terminator != Some('|'))
             {
                 let evaluated = match crate::address::evaluate(editor, &command.range, source) {
-                    Err(_) if suppress_file_errors => return Ok(Vec::new()),
+                    Err(_) if suppress_file_errors || suppress_shell_errors => {
+                        return Ok(Vec::new());
+                    }
                     result => result
                         .map_err(|error| report_command_error(editor, &mut messages, error))?,
                 };
@@ -457,7 +462,7 @@ impl Executor {
                         ));
                     }
                     if !(editor.ex_range_is_silent()
-                        || (name == "read" || write) && silence != ExSilence::Inherit)
+                        || (name == "read" || write || shell) && silence != ExSilence::Inherit)
                     {
                         if !editor.ex_range_confirmation_is_interactive() {
                             if name == "undo" {
@@ -512,7 +517,9 @@ impl Executor {
                     &command.range
                 };
                 match crate::address::resolve_file(editor, range, source) {
-                    Err(_) if suppress_file_errors => return Ok(Vec::new()),
+                    Err(_) if suppress_file_errors || suppress_shell_errors => {
+                        return Ok(Vec::new());
+                    }
                     result => Some(
                         result
                             .map_err(|error| report_command_error(editor, &mut messages, error))?,
@@ -720,23 +727,30 @@ impl Executor {
                     Err(error) => return Err(error),
                 }
             }
-            if name == "!" {
-                return match crate::shell::expand(
+            if shell {
+                let expansion = crate::shell::expand(
                     editor,
                     &crate::text_part(source, command.arguments),
                     &resolved,
-                )
-                .inspect_err(|error| crate::filename::report_expansion_error(editor, error))?
-                {
+                );
+                let expansion = match expansion {
+                    Err(_) if suppress_shell_errors => return Ok(Vec::new()),
+                    result => result.inspect_err(|error| {
+                        crate::filename::report_expansion_error(editor, error)
+                    })?,
+                };
+                let ready = matches!(&expansion, crate::shell::Expansion::Ready(..));
+                let effects = match expansion {
                     crate::shell::Expansion::Ready(value, diagnostic) => {
                         if command.range == RangeSpec::Default {
-                            editor.execute_shell_os_with_diagnostic(&value, diagnostic)
+                            editor.execute_shell_os_with_silence(&value, diagnostic, silence)
                         } else {
                             let range = file_range.expect("filter range");
-                            editor.execute_filter_os_with_diagnostic(
+                            editor.execute_filter_os_with_silence(
                                 &value,
                                 range.first.max(1) - 1..range.last.max(1),
                                 diagnostic,
+                                silence,
                             )
                         }
                     }
@@ -746,6 +760,23 @@ impl Executor {
                     crate::shell::Expansion::Environment(path) => {
                         editor.expand_ex_filename_environment(path, pending_input, resolved)
                     }
+                };
+                return match effects {
+                    Ok(effects) => {
+                        if silence != ExSilence::Inherit {
+                            if !ready {
+                                editor.retain_filename_messages(messages);
+                            } else if command.range != RangeSpec::Default {
+                                editor.retain_silent_shell_io_messages(messages);
+                            }
+                        }
+                        Ok(effects)
+                    }
+                    Err(_) if suppress_shell_errors => Ok(Vec::new()),
+                    Err(error) if silence == ExSilence::Messages => {
+                        Err(report_command_error(editor, &mut messages, error))
+                    }
+                    Err(error) => Err(error),
                 };
             }
             if name == "normal" {
