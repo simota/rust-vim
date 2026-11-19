@@ -370,6 +370,43 @@ fn named_modified_editor() -> Editor {
 }
 
 #[test]
+fn refused_writes_keep_the_buffer_cursor_and_abort_the_command_tail() {
+    for (prelude, command, diagnostic) in [
+        (":enew!\r", "write", "E32: No file name"),
+        (":enew!\riX\x1b:set ro\r", "wq!", "E32: No file name"),
+        (
+            ":set ro\r",
+            "wq",
+            "E45: 'readonly' option is set (add ! to override)",
+        ),
+        (
+            "onext\x1bgg:set ro\r",
+            "1write",
+            "E45: 'readonly' option is set (add ! to override)",
+        ),
+        ("onext\x1bgg", "1wq", "E140: Use ! to write partial buffer"),
+    ] {
+        let mut editor = named_modified_editor();
+        assert!(keys(&mut editor, prelude).is_empty(), "{prelude:?}");
+        let cursor = editor.cursor();
+        let snapshot = editor.buffer().snapshot();
+        let name = editor.ex_filename('%').map(std::path::Path::to_path_buf);
+        let modified = editor.is_modified();
+        assert!(keys(&mut editor, &format!(":{command} | set number\r")).is_empty());
+        assert_eq!(editor.message(), Some(diagnostic), "{command}");
+        assert!(editor.message_keeps_text_cursor(), "{command}");
+        assert_eq!(editor.cursor(), cursor);
+        assert_eq!(editor.buffer().version(), snapshot.version());
+        assert_eq!(editor.ex_filename('%'), name.as_deref());
+        assert_eq!(editor.is_modified(), modified);
+        assert_eq!(
+            editor.option("number"),
+            Some(&rv_engine::OptionValue::Bool(false))
+        );
+    }
+}
+
+#[test]
 fn autowriteall_quits_only_after_the_current_file_has_been_saved() {
     let mut e = named_modified_editor();
     let save = keys(&mut e, ":set awa | quit\r");

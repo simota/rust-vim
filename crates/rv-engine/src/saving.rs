@@ -101,12 +101,16 @@ impl Editor {
     pub fn take_startup_write_error(&mut self) -> Option<StartupWriteError> {
         self.startup_write_error.take()
     }
-    fn startup_write_error(&mut self, message: &'static str) -> String {
-        self.startup_write_error = Some(StartupWriteError {
-            diagnostic: message.into(),
-            opening: None,
-            quit: false,
-        });
+    fn write_refusal(&mut self, message: &'static str) -> String {
+        if self.script_ex_active {
+            self.startup_write_error = Some(StartupWriteError {
+                diagnostic: message.into(),
+                opening: None,
+                quit: false,
+            });
+        } else {
+            self.report_text_cursor_message(message.into());
+        }
         message.to_owned()
     }
 
@@ -394,11 +398,9 @@ impl Editor {
                     .as_ref()
                     .is_none_or(|path| self.find_named_buffer(path) == Some(current_id))
             {
-                return Err(
-                    self.startup_write_error("E45: 'readonly' option is set (add ! to override)")
-                );
+                return Err(self.write_refusal("E45: 'readonly' option is set (add ! to override)"));
             }
-            return Err(self.startup_write_error("E749: empty buffer"));
+            return Err(self.write_refusal("E749: empty buffer"));
         }
         let count = self.buffer().line_count();
         let lines = lines.unwrap_or(0..count);
@@ -415,7 +417,7 @@ impl Editor {
                 .cloned()
         });
         let Some(path) = path else {
-            return Err("ファイル名がありません".into());
+            return Err(self.write_refusal("E32: No file name"));
         };
         let same_name = self.find_named_buffer(&path) == Some(current_id);
         let path = match file {
@@ -431,18 +433,10 @@ impl Editor {
             .get(&self.windows[self.active_window].buffer);
         let associate = current_name.is_none() || same_name;
         if same_name && !force && self.readonly() {
-            return Err(if self.script_ex_active {
-                self.startup_write_error("E45: 'readonly' option is set (add ! to override)")
-            } else {
-                "E45: 'readonly' が設定されています（!で強制保存）".into()
-            });
+            return Err(self.write_refusal("E45: 'readonly' option is set (add ! to override)"));
         }
         if !whole && !force && same_name {
-            return Err(if self.script_ex_active {
-                self.startup_write_error("E140: Use ! to write partial buffer")
-            } else {
-                "バッファの一部を上書きするには ! が必要です".into()
-            });
+            return Err(self.write_refusal("E140: Use ! to write partial buffer"));
         }
         let format = self.file_options();
         let mut options = WriteOptions {
