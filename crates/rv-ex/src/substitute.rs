@@ -175,7 +175,9 @@ fn parse_fields(
                 .chars()
                 .next()
                 .filter(|c| matches!(c, '/' | '?' | '&'))
-                .ok_or("置換のbackslashの後には/か?か&が必要です")?;
+                .ok_or_else(|| {
+                    report_error(editor, r"E10: \ should be followed by /, ? or &".into())
+                })?;
             use_search_pattern = delimiter != '&';
             rest = &input[2..];
             delimiter

@@ -167,6 +167,54 @@ fn repeated_substitute_reuses_the_unquoted_question_pattern() {
 }
 
 #[test]
+fn missing_substitute_history_uses_the_selected_patterns_diagnostic() {
+    for (setup, command, code) in [
+        ("", "s//Y/", "E35"),
+        ("", "s//Y/e", "E35"),
+        ("", r"s\/Y/", "E35"),
+        ("", r"s\?Y?", "E35"),
+        ("", r"s\&Y&e", "E33"),
+        ("/b", "s", "E33"),
+        ("/b", r"s\&Y&", "E33"),
+        ("s/a/X/", r"s\/Y/", "E35"),
+        ("s/a/X/", r"s\?Y?", "E35"),
+        ("s/a/X/x", "~", "E35"),
+        ("s/a/X/x", "s r", "E35"),
+    ] {
+        let mut e = editor("a b a b");
+        if !setup.is_empty() {
+            e.execute_ex(setup);
+        }
+        let previous = e.buffer().text();
+        e.execute_ex(command);
+        let expected = if code == "E33" {
+            "E33: No previous substitute regular expression"
+        } else {
+            "E35: No previous regular expression"
+        };
+        assert_eq!(e.message(), Some(expected), "{setup:?}, {command}");
+        assert_eq!(e.buffer().text(), previous, "{command}");
+    }
+}
+
+#[test]
+fn invalid_backslash_delimiters_preserve_the_previous_substitution() {
+    for command in ["s\\", r"s\xYx", r"s\xYx | s/b/Z/"] {
+        let mut e = editor("a b a b");
+        e.execute_ex("s/a/X/");
+        e.execute_ex(command);
+        assert_eq!(
+            e.message_bytes(),
+            Some(br"E10: \ should be followed by /, ? or &".as_slice()),
+            "{command}"
+        );
+        assert_eq!(e.buffer().text(), "X b a b");
+        e.execute_ex("s");
+        assert_eq!(e.buffer().text(), "X b X b");
+    }
+}
+
+#[test]
 fn multibyte_substitute_delimiters_consume_the_first_byte() {
     let mut e = editor("a a");
     e.execute_ex("s/a/X/ | s§a©Y\u{82} | set nu");

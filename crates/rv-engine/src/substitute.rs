@@ -718,7 +718,7 @@ impl Editor {
                 if pattern.is_none() && !options.use_last_pattern && !options.use_search_pattern {
                     "E33: No previous substitute regular expression"
                 } else {
-                    "直前の置換・検索がありません"
+                    "E35: No previous regular expression"
                 },
             )?
             .to_owned();

@@ -13,7 +13,6 @@ DRIVER = Path(os.environ.get('RV_EX_DRIVER', 'target/debug/examples/ex-driver'))
 OUTPUT = Path(os.environ.get('RV_SUBSTITUTE_BYTE_DELIMITER_OBSERVATIONS',
                              'target/substitute-byte-delimiters.json'))
 INITIAL = b'a a\na a\n'
-PREFIX = b'Vim(substitute):'
 
 cases = []
 for unit in ['§', 'é', '—', '。', '★', '🚲', '\u0301']:
@@ -38,6 +37,14 @@ cases.extend([
     [b's/a/[&]/g'],
 ])
 assert len(cases) == 73
+for setup in [[], [b'/a'], [b's/a/X/'], [b's/a/X/x'], [b's//X/'], [b's//X/e']]:
+    for command in [
+        b's', b'&', b'~', b's r', b's//Y/', b's//Y/e',
+        br's\/Y/', br's\?Y?', br's\&Y&', br's\&Y&e',
+        b's\\', br's\xYx', br's\xYx | s/a/Z/',
+    ]:
+        cases.append(setup + [command])
+assert len(cases) == 151
 
 NATIVE = r'''
 call cursor(1, 1)
@@ -71,9 +78,12 @@ def compare(commands, root):
     cursor, number = json.loads((root / 'state').read_text())
     diagnostics = (root / 'diagnostics').read_bytes().split(b'\n')
     assert len(commands) == len(diagnostics)
+    # Vimscript catch prefixes a diagnostic with the Ex command that raised it.
+    diagnostics = [row.partition(b'):')[2] if row.startswith(b'Vim(') else row
+                   for row in diagnostics]
     native = {'saved': list(source.read_bytes()), 'cursor': cursor, 'number': number,
               'pattern': list((root / 'pattern').read_bytes()),
-              'diagnostics': [list(row.removeprefix(PREFIX)) for row in diagnostics]}
+              'diagnostics': list(map(list, diagnostics))}
 
     source.write_bytes(INITIAL)
     (root / 'program').write_text(json.dumps({
