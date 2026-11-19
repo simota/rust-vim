@@ -16,6 +16,59 @@ fn run(e: &mut Editor, command: &str) {
         effects = next;
     }
 }
+
+#[test]
+fn silent_normal_pastes_without_reporting_and_restores_reporting() {
+    for command in ["silent normal! 3p", "sil norm! 3p", "silent! normal! 3p"] {
+        let mut e = editor();
+        run(&mut e, "normal! Gyy");
+        run(&mut e, command);
+        assert_eq!(
+            e.buffer().text(),
+            "abc\ndef\nghi\nghi\nghi\nghi",
+            "{command}"
+        );
+        assert_eq!(e.message(), None, "{command}");
+        run(&mut e, "normal! 3p");
+        assert_eq!(e.message(), Some("3 more lines"), "{command}");
+    }
+}
+
+#[test]
+fn silent_normal_keeps_errors_unless_the_modifier_has_a_bang() {
+    let mut e = editor();
+    run(&mut e, "silent normal! p");
+    assert_eq!(e.message(), Some("E353: Nothing in register \""));
+    run(&mut e, "silent! normal! p");
+    assert_eq!(e.message(), None);
+    assert_eq!(e.buffer().text(), "abc\ndef\nghi");
+    run(&mut e, "silent! normal! px");
+    assert_eq!(e.buffer().text(), "bc\ndef\nghi");
+    assert_eq!(e.message(), None);
+    run(&mut e, "silent! normal!");
+    assert_eq!(e.message(), None);
+}
+
+#[test]
+fn silent_print_moves_to_the_printed_line_and_is_local_to_the_command() {
+    let mut e = editor();
+    run(&mut e, "silent 2print|set report?");
+    assert_eq!(e.cursor(), (1, 0));
+    assert_eq!(e.message(), Some("  report=2"));
+}
+
+#[test]
+fn silent_bang_hides_errors_and_respects_each_commands_continuation() {
+    for (command, expected) in [
+        ("silent! something_unknown|normal! x", "abc\ndef\nghi"),
+        ("silent! print 0|normal! x", "bc\ndef\nghi"),
+    ] {
+        let mut e = editor();
+        run(&mut e, command);
+        assert_eq!(e.buffer().text(), expected, "{command}");
+        assert_eq!(e.message(), None, "{command}");
+    }
+}
 #[test]
 fn normal_uses_current_column_and_aborts_incomplete_insert_and_operator() {
     for (command, text, cursor) in [

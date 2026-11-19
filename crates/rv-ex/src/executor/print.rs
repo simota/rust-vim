@@ -6,6 +6,7 @@ pub(super) fn execute(
     input: &str,
     source: &ByteText,
     messages: &mut Vec<MessageLine>,
+    silence: rv_engine::ExSilence,
 ) -> Result<(), String> {
     let range = crate::address::resolve(editor, &command.range, source)
         .map_err(|error| super::report_command_error(editor, messages, error))?;
@@ -54,7 +55,13 @@ pub(super) fn execute(
             &command_text,
         ));
     }
-    editor.execute_formatted_print_range(lines, numbered, list, messages)
+    editor.execute_print_with_silence(
+        lines,
+        numbered,
+        list,
+        messages,
+        silence != rv_engine::ExSilence::Inherit,
+    )
 }
 
 fn trim_space(bytes: &[u8]) -> &[u8] {

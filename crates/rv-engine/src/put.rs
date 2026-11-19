@@ -79,8 +79,13 @@ impl Editor {
                 .map(std::borrow::Cow::into_owned)
         };
         let Some(mut value) = value else {
-            self.flush_generated_input();
-            self.message = Some("レジスタが空です".into());
+            if self.normal_ex_silence() != crate::ExSilence::MessagesAndErrors {
+                self.flush_generated_input();
+                self.report_text_cursor_message(format!(
+                    "E353: Nothing in register {}",
+                    name.as_char()
+                ));
+            }
             return;
         };
         if ":/%#".contains(name.as_char()) {
@@ -303,6 +308,7 @@ impl Editor {
             self.clear_completed_command_line_echo();
         }
         if self.global.is_none()
+            && self.normal_ex_silence() == crate::ExSilence::Inherit
             && self.message.is_none()
             && let Some(message) = self.line_delta_report(inserted as isize)
         {

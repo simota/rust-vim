@@ -2,12 +2,30 @@ use crate::{BufferId, Editor, Effect, Key, KeySource, Mode, QueuedKey, input_que
 use rv_core::Pos;
 use std::ops::Range;
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ExSilence {
+    #[default]
+    Inherit,
+    Messages,
+    MessagesAndErrors,
+}
+impl ExSilence {
+    pub fn with_parent(self, parent: Self) -> Self {
+        match (self, parent) {
+            (Self::MessagesAndErrors, _) | (_, Self::MessagesAndErrors) => Self::MessagesAndErrors,
+            (Self::Messages, _) | (_, Self::Messages) => Self::Messages,
+            _ => Self::Inherit,
+        }
+    }
+}
+
 pub(super) struct NormalFrame {
     body: Vec<QueuedKey>,
     lines: Option<Range<usize>>,
     buffer: BufferId,
     parent: Option<QueuedKey>,
     after: rv_core::ByteText,
+    silence: ExSilence,
 }
 pub(super) fn native_characters(
     text: &rv_core::ByteText,
@@ -52,6 +70,16 @@ impl Editor {
         remap: bool,
         after: &rv_core::ByteText,
     ) -> Result<Vec<Effect>, String> {
+        self.execute_normal_with_silence(command, lines, remap, after, ExSilence::Inherit)
+    }
+    pub fn execute_normal_with_silence(
+        &mut self,
+        command: &rv_core::ByteText,
+        lines: Option<Range<usize>>,
+        remap: bool,
+        after: &rv_core::ByteText,
+        silence: ExSilence,
+    ) -> Result<Vec<Effect>, String> {
         if command.is_empty() {
             return Err("normalにはキー列が必要です".into());
         }
@@ -83,10 +111,16 @@ impl Editor {
             buffer,
             parent: self.current_input,
             after: after.into(),
+            silence: silence.with_parent(self.normal_ex_silence()),
         });
         self.queue_normal_body();
         self.input_scheduled = true;
         Ok(vec![Effect::ContinueInput])
+    }
+    pub fn normal_ex_silence(&self) -> ExSilence {
+        self.normal_frames
+            .last()
+            .map_or(ExSilence::Inherit, |frame| frame.silence)
     }
     fn queue_normal_body(&mut self) {
         let frame = self.normal_frames.last_mut().unwrap();

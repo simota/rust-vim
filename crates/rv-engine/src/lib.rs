@@ -35,6 +35,7 @@ mod delete;
 mod ex;
 mod ex_global;
 mod ex_normal;
+pub use ex_normal::ExSilence;
 mod filename_characters;
 mod message_line;
 mod options;

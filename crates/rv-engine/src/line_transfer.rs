@@ -308,6 +308,17 @@ impl Editor {
         list: bool,
         output: &mut Vec<crate::MessageLine>,
     ) -> Result<(), String> {
+        self.execute_print_with_silence(range, numbered, list, output, false)
+    }
+
+    pub fn execute_print_with_silence(
+        &mut self,
+        range: std::ops::Range<usize>,
+        numbered: bool,
+        list: bool,
+        output: &mut Vec<crate::MessageLine>,
+        silent: bool,
+    ) -> Result<(), String> {
         if self.buffer().is_empty_buffer() {
             let message = "E749: empty buffer".to_owned();
             self.report_text_cursor_message(message.clone());
@@ -324,6 +335,10 @@ impl Editor {
             byte: 0,
         });
         self.execute_motion(crate::Motion::FirstNonBlank, None);
+        if silent {
+            self.check_pcmark();
+            return Ok(());
+        }
         let columns = usize::from(self.cols).max(1);
         let initial = output.len();
         for row in range {

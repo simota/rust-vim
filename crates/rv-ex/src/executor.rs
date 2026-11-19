@@ -4,7 +4,7 @@ mod print;
 use rv_engine::ByteText;
 use std::path::PathBuf;
 
-use rv_engine::{Editor, Effect, ExHandler, FileCommand};
+use rv_engine::{Editor, Effect, ExHandler, ExSilence, FileCommand};
 
 use crate::{RangeSpec, parse_next_for_execution as parse_next};
 
@@ -235,10 +235,28 @@ impl Executor {
             let parsed = match crate::parse_next_text(input, source, editor.magic()) {
                 Ok(parsed) => parsed,
                 Err(error) => {
+                    let (silence, operand) = crate::leading_ex_silence(input);
+                    if silence.with_parent(editor.normal_ex_silence())
+                        == ExSilence::MessagesAndErrors
+                    {
+                        return Ok(Vec::new());
+                    }
                     if let Ok(range) = crate::range_prefix(input, editor.magic()) {
                         crate::address::resolve(editor, &range, source)?;
                     }
+                    if error.message == "E481: No range allowed" {
+                        return Err(report_command_error(
+                            editor,
+                            &mut messages,
+                            error.message.into(),
+                        ));
+                    }
                     if error.message == "未対応のExコマンドです" {
+                        let input = if silence == ExSilence::Inherit {
+                            input
+                        } else {
+                            operand
+                        };
                         let command = crate::text_part(source, input);
                         let line = if command.has_raw_bytes() {
                             use std::os::unix::ffi::OsStrExt;
@@ -265,6 +283,13 @@ impl Executor {
                 return Ok(Vec::new());
             };
             let name = command.command.name;
+            let silence = command.silence.with_parent(editor.normal_ex_silence());
+            if command.silence != ExSilence::Inherit
+                && name != "normal"
+                && !command.command.is_print()
+            {
+                return Err("このExコマンドのsilent修飾は未対応です".into());
+            }
             if matches!(name, "delete" | "copy" | "t" | "move" | "read")
                 && crate::preliminary_command(input) == Some(name)
                 && let Err(error) = editor.ensure_modifiable()
@@ -542,7 +567,19 @@ impl Executor {
                 continue;
             }
             if command.command.is_print() {
-                print::execute(editor, &command, input, source, &mut messages)?;
+                let initial_messages = messages.len();
+                if let Err(error) =
+                    print::execute(editor, &command, input, source, &mut messages, silence)
+                {
+                    if silence != ExSilence::MessagesAndErrors {
+                        return Err(error);
+                    }
+                    messages.truncate(initial_messages);
+                    editor.clear_message();
+                    if !messages.is_empty() {
+                        editor.report_text_cursor_message_lines(messages.clone());
+                    }
+                }
                 if editor.defer_paged_ex_text(&crate::text_part(source, remaining)) {
                     return Ok(Vec::new());
                 }
@@ -626,15 +663,22 @@ impl Executor {
                 };
             }
             if name == "normal" {
-                let resolved = crate::address::resolve(editor, &command.range, source)?;
-                let lines = (command.range != RangeSpec::Default)
-                    .then_some(resolved.first.max(1) - 1..resolved.last.max(1));
-                return editor.execute_normal_bytes(
-                    &crate::text_part(source, command.arguments),
-                    lines,
-                    !command.force,
-                    &crate::text_part(source, remaining),
-                );
+                let result =
+                    crate::address::resolve(editor, &command.range, source).and_then(|resolved| {
+                        let lines = (command.range != RangeSpec::Default)
+                            .then_some(resolved.first.max(1) - 1..resolved.last.max(1));
+                        editor.execute_normal_with_silence(
+                            &crate::text_part(source, command.arguments),
+                            lines,
+                            !command.force,
+                            &crate::text_part(source, remaining),
+                            silence,
+                        )
+                    });
+                return match result {
+                    Err(_) if silence == ExSilence::MessagesAndErrors => Ok(Vec::new()),
+                    other => other,
+                };
             }
             if matches!(name, "substitute" | "&" | "~") {
                 editor.take_substitute_report_line();

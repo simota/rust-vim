@@ -280,6 +280,7 @@ pub struct ParsedCommand<'a> {
     /// コマンド名の省略を、既定printの定義と区別する。
     pub implicit: bool,
     pub force: bool,
+    pub silence: rv_engine::ExSilence,
     pub arguments: &'a str,
     /// 引数を切った文字。:sの特別結合はbar/commentがある場合は選ばない。
     pub terminator: Option<char>,
@@ -622,7 +623,7 @@ fn trim_argument(text: &str) -> &str {
 
 // Native skip_rangeはコマンド名の事前走査では集合を解析しない。
 fn preliminary_command(input: &str) -> Option<&'static str> {
-    let text = input.trim_start_matches([' ', '\t', ':']);
+    let (_, text) = leading_ex_silence(input);
     let mut chars = text.char_indices().peekable();
     while let Some(&(_, c)) = chars.peek() {
         if !" \t0123456789.$%'/?-+,;\\".contains(c) {
@@ -664,7 +665,29 @@ fn preliminary_command(input: &str) -> Option<&'static str> {
         resolve_command(&rest[..end]).map(|command| command.name)
     }
 }
+fn leading_ex_silence(input: &str) -> (rv_engine::ExSilence, &str) {
+    use rv_engine::ExSilence;
+    let mut rest = input.trim_start_matches([' ', '\t', ':']);
+    let mut silence = ExSilence::Inherit;
+    loop {
+        let name_len = rest.bytes().take_while(u8::is_ascii_alphabetic).count();
+        let (name, tail) = rest.split_at(name_len);
+        if name.len() < 3 || !"silent".starts_with(name) || tail.starts_with('(') {
+            return (silence, rest);
+        }
+        if let Some(tail) = tail.strip_prefix('!') {
+            silence = ExSilence::MessagesAndErrors;
+            rest = tail.trim_start_matches([' ', '\t', ':']);
+        } else {
+            if silence == ExSilence::Inherit {
+                silence = ExSilence::Messages;
+            }
+            rest = tail.trim_start_matches([' ', '\t', ':']);
+        }
+    }
+}
 fn range_prefix(input: &str, magic: bool) -> Result<RangeSpec<'_>, ParseError> {
+    let (_, input) = leading_ex_silence(input);
     let mut cursor = Cursor {
         text: input,
         at: 0,
@@ -715,6 +738,10 @@ fn parse_next_with_mode<'a>(
         cursor.take();
         cursor.spaces();
     }
+    let (silence, rest) = leading_ex_silence(&input[cursor.at..]);
+    if silence != rv_engine::ExSilence::Inherit {
+        cursor.at = input.len() - rest.len();
+    }
     if cursor.peek().is_none() || cursor.peek() == Some('"') {
         return Ok(None);
     }
@@ -723,6 +750,12 @@ fn parse_next_with_mode<'a>(
     let name_at = cursor.at;
     cursor.at += command_name_len(&input[name_at..]);
     let name = &input[name_at..cursor.at];
+    if range != RangeSpec::Default && name.len() >= 3 && "silent".starts_with(name) {
+        return Err(ParseError {
+            offset: name_at,
+            message: "E481: No range allowed",
+        });
+    }
     let implicit = name.is_empty();
     let command = if implicit && (range != RangeSpec::Default || cursor.peek() == Some('|')) {
         resolve_command("print").expect("print definition")
@@ -763,6 +796,7 @@ fn parse_next_with_mode<'a>(
             command,
             implicit,
             force,
+            silence,
             arguments,
             terminator,
         },
