@@ -84,3 +84,19 @@ fn substitution_print_retains_the_original_multibyte_spelling() {
     assert_eq!(editor.presentation_message(), Some("X*B"));
     assert_eq!(editor.message_bytes(), Some(b"X\xc0\xaaB".as_slice()));
 }
+
+#[test]
+fn print_chain_keeps_logical_bytes_in_command_order() {
+    let source = b"A\xc0\xaaB\nlast";
+    let mut editor = open(source);
+    assert!(editor.execute_ex("set report? | 1p | 2p").is_empty());
+    let output = editor.history_output().expect("combined print output");
+    let lines = output.message_lines().expect("logical print lines");
+    assert_eq!(
+        lines.iter().map(|line| line.bytes()).collect::<Vec<_>>(),
+        [b"  report=2" as &[u8], b"A\xc0\xaaB", b"last"]
+    );
+    assert_eq!(output.lines(), ["  report=2", "A*B", "last"]);
+    assert_eq!(editor.buffer().snapshot().byte_text().to_bytes(), source);
+    assert_eq!(editor.buffer().undo_sequence(), 0);
+}

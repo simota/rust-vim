@@ -284,6 +284,14 @@ impl Editor {
         }
     }
     pub fn execute_print_range(&mut self, range: std::ops::Range<usize>) -> Result<(), String> {
+        self.execute_print_range_with_messages(range, &mut Vec::new())
+    }
+
+    pub fn execute_print_range_with_messages(
+        &mut self,
+        range: std::ops::Range<usize>,
+        output: &mut Vec<crate::MessageLine>,
+    ) -> Result<(), String> {
         if self.buffer().is_empty_buffer() {
             let message = "E749: empty buffer".to_owned();
             self.report_text_cursor_message(message.clone());
@@ -301,7 +309,7 @@ impl Editor {
         });
         self.execute_motion(crate::Motion::FirstNonBlank, None);
         let columns = usize::from(self.cols).max(1);
-        let mut output = Vec::new();
+        let initial = output.len();
         for row in range {
             let line = self.formatted_report_line(row, false, false);
             let wrapped =
@@ -317,10 +325,12 @@ impl Editor {
                 output.push(line);
             }
         }
-        if output.len() == 1 && self.ambiwidth().width(output[0].display()) < columns {
-            self.report_text_cursor_message_lines(output);
-        } else if !output.is_empty() {
-            self.show_print_output(output, print_cursor);
+        if output.len() != initial {
+            if output.len() == 1 && self.ambiwidth().width(output[0].display()) < columns {
+                self.report_text_cursor_message_lines(output.clone());
+            } else {
+                self.show_print_output(output.clone(), print_cursor, initial != 0);
+            }
         }
         self.check_pcmark();
         Ok(())

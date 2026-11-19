@@ -198,15 +198,7 @@ impl Executor {
         source: &ByteText,
         resolved: Vec<PathBuf>,
     ) -> Result<Vec<Effect>, String> {
-        let messages = editor
-            .history_output()
-            .filter(|output| output.retains_visible_body())
-            .map_or_else(Vec::new, |output| {
-                output.message_lines().map_or_else(
-                    || output.raw_lines().iter().cloned().map(Into::into).collect(),
-                    |lines| lines.to_vec(),
-                )
-            });
+        let messages = editor.take_ex_output_messages();
         self.execute_resolved_with_messages(editor, source, resolved, messages, false)
     }
     fn execute_resolved_with_messages(
@@ -529,7 +521,10 @@ impl Executor {
                     return Err("printの余分な引数には未対応です".into());
                 }
                 let range = crate::address::resolve(editor, &command.range, source)?;
-                editor.execute_print_range(range.first.max(1) - 1..range.last.max(1))?;
+                editor.execute_print_range_with_messages(
+                    range.first.max(1) - 1..range.last.max(1),
+                    &mut messages,
+                )?;
                 if editor.defer_paged_ex_text(&crate::text_part(source, remaining)) {
                     return Ok(Vec::new());
                 }
@@ -626,7 +621,9 @@ impl Executor {
                         .expect("substitution error report")
                         .to_owned());
                 }
-                if let Some(report) = editor.take_substitute_report_line() {
+                let report = editor.take_substitute_report_line();
+                let printed = report.is_some();
+                if let Some(report) = report {
                     messages.push(report);
                     editor.report_text_cursor_message_lines(messages.clone());
                 }
@@ -643,6 +640,9 @@ impl Executor {
                 if editor.substitution_is_waiting() {
                     editor.defer_substitute_text(&crate::text_part(source, remaining));
                     return Ok(vec![Effect::ContinueInput]);
+                }
+                if printed && editor.defer_paged_ex_text(&crate::text_part(source, remaining)) {
+                    return Ok(Vec::new());
                 }
                 input = remaining;
                 resolved.clear();

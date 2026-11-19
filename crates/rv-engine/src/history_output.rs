@@ -65,6 +65,7 @@ pub struct HistoryOutput {
     printed: usize,
     print_newlines: bool,
     print_cursor: Option<(usize, usize)>,
+    continuing_print: bool,
     screen_changes: Vec<HistoryScreenChange>,
     lines: Vec<String>,
     shown: usize,
@@ -125,6 +126,12 @@ impl HistoryOutput {
     }
     pub fn retains_visible_body(&self) -> bool {
         self.retains_visible_body
+    }
+    fn has_print_prefix(&self, lines: &[crate::MessageLine]) -> bool {
+        self.print_cursor.is_some()
+            && self
+                .message_lines()
+                .is_some_and(|prefix| lines.starts_with(prefix))
     }
     pub fn message_echo(&self) -> Option<&[crate::CommandLineEchoCell]> {
         self.message_echo.as_deref()
@@ -267,6 +274,7 @@ impl HistoryOutput {
             printed: shown,
             print_newlines: false,
             print_cursor: None,
+            continuing_print: false,
             screen_changes: Vec::new(),
             lines: wrapped,
             shown,
@@ -497,6 +505,19 @@ pub(super) struct HistoryContinuation {
     previous_command: Option<rv_core::ByteText>,
 }
 impl Editor {
+    /// Start a resumed Ex command with the output it already produced.
+    pub fn take_ex_output_messages(&mut self) -> Vec<crate::MessageLine> {
+        let Some(output) = self.history_output.as_mut() else {
+            return Vec::new();
+        };
+        if !std::mem::take(&mut output.continuing_print) && !output.retains_visible_body() {
+            return Vec::new();
+        }
+        output.message_lines().map_or_else(
+            || output.raw_lines().iter().cloned().map(Into::into).collect(),
+            |lines| lines.to_vec(),
+        )
+    }
     pub fn defer_paged_ex(&mut self, command: &str) -> bool {
         self.defer_paged_ex_text(&command.into())
     }
@@ -520,7 +541,16 @@ impl Editor {
         true
     }
     pub(super) fn activate_text_cursor_lines(&mut self) {
-        if self.current_input.is_none()
+        let has_print_output = self
+            .history_output
+            .as_ref()
+            .zip(
+                self.text_cursor_message
+                    .as_ref()
+                    .and_then(|message| message.lines.as_deref()),
+            )
+            .is_some_and(|(output, lines)| output.has_print_prefix(lines));
+        if (self.current_input.is_none() && !has_print_output)
             || self.command_line.is_some()
             || !self.text_cursor_message_visible()
         {
@@ -549,7 +579,7 @@ impl Editor {
         if let Some(output) = self
             .history_output
             .as_mut()
-            .filter(|o| o.retains_visible_body)
+            .filter(|o| o.retains_visible_body() || o.has_print_prefix(&lines))
         {
             output.replace_raw(HistoryOutput::prepare_lines(&display, true), self.cols);
             output.keep_message_lines(lines);
@@ -629,12 +659,25 @@ impl Editor {
         &mut self,
         lines: Vec<crate::MessageLine>,
         cursor: (usize, usize),
+        appending: bool,
     ) {
-        self.show_output_with_newlines(
-            lines.iter().map(|line| line.display().to_owned()).collect(),
-            true,
-            false,
-        );
+        let display = lines
+            .iter()
+            .map(|line| line.display().to_owned())
+            .collect::<Vec<_>>();
+        if let Some(output) = self
+            .history_output
+            .as_mut()
+            .filter(|o| appending && (o.retains_visible_body() || o.has_print_prefix(&lines)))
+        {
+            output.print_cursor.get_or_insert(cursor);
+            output.replace_raw(HistoryOutput::prepare_lines(&display, true), self.cols);
+            output.keep_message_lines(lines);
+            self.command_line_echo = None;
+            self.message = None;
+            return;
+        }
+        self.show_output_with_newlines(display, true, true);
         if let Some(output) = self.history_output.as_mut() {
             output.keep_message_lines(lines);
             output.print_cursor = Some(cursor);
@@ -678,7 +721,13 @@ impl Editor {
         };
         self.current_input = pending.input;
         self.input_silent = pending.silent;
+        if let Some(output) = self.history_output.as_mut() {
+            output.continuing_print = output.print_cursor.is_some();
+        }
         let effects = self.execute_ex_text(&pending.command);
+        if let Some(output) = self.history_output.as_mut() {
+            output.continuing_print = false;
+        }
         if self.preserve_ex_command_register {
             self.last_command = pending.previous_command;
         }

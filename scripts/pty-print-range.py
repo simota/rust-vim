@@ -75,3 +75,44 @@ for label, original, command, steps, expected in [
 assert len(extra) == 3
 assert not any(row['differences'] for row in extra)
 print('Print range: 18 ordinary and 3 empty/continuation Main/Native pairs matched', flush=True)
+
+body = b'First\n  Second\nThird\n'
+raw = b'First\nA\xffB\nThird\n'
+long_body = b''.join(f'L{i:02}\n'.encode() for i in range(1, 41))
+resume = [b' ', b'\r', b'\x0c']
+cancel = [b'q', b'\r', b'\x0c']
+chains = [
+    ('two-print', body, b':1p | 2p\r', [], body),
+    ('setting-before-print', body, b':set report? | 2p\r', [], body),
+    ('setting-after-print', body, b':1p | set report?\r', [], body),
+    ('range-after-short', body, b':1p | 2,3p\r', [], body),
+    ('range-before-short', body, b':1,2p | 3p\r', [], body),
+    ('substitute-after-print', body, b':1p | 2s/Second/Change/p\r', [], body.replace(b'Second', b'Change')),
+    ('raw-two-print', raw, b':1p | 2p\r', [], raw),
+    ('raw-print-setting', raw, b':2p | set report?\r', [], raw),
+    ('page-resume-print', long_body, b':1,39p | 40p\r', resume, long_body),
+    ('page-cancel-print', long_body, b':1,39p | 40p\r', cancel, long_body),
+    ('page-resume-set', long_body, b':1,40p | set report?\r', resume, long_body),
+    ('page-resume-substitute', long_body, b':1,39p | 40s/L40/End/p\r', resume, long_body.replace(b'L40', b'End')),
+    ('split-two-pages', long_body, b':1,24p | 25,40p\r', resume, long_body),
+    ('page-after-short', long_body, b':1p | 2,40p\r', resume, long_body),
+]
+results = []
+for label, original, command, steps, expected in chains:
+    result = {'label': label}
+    ready = None if steps else lambda screen: screen['rows'][4] == '~'
+    for side, native in [('native', True), ('rust', False)]:
+        observation = report.observe((label, original, b':edit! ++bin %\r', command, False),
+                                     b'', native, following=steps, startup_ready=ready)
+        assert bytes(observation['saved']) == expected and bytes(observation['source']) == original
+        result[side] = observation
+    result['differences'] = [
+        key for key in ['post', 'acknowledged', 'following', 'saved', 'source', 'exit', 'restored']
+        if result['native'][key] != result['rust'][key]
+    ]
+    results.append(result)
+    print(label, result['differences'], flush=True)
+(ROOT / 'target/print-chain-pty.json').write_text(json.dumps({'observations': results}))
+assert len(results) == 14
+assert not any(row['differences'] for row in results)
+print(f'Print chains: {len(results)} Main/Native PTY pairs matched', flush=True)
