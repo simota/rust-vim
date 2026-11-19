@@ -15,6 +15,10 @@ pub struct FilenameExpansionOptions {
 pub struct FilenameModifierOptions {
     pub identifiers: crate::IdentifierCharacters,
     pub filename_characters: crate::FilenameCharacters,
+    pub shell: std::path::PathBuf,
+    pub command_flag: std::ffi::OsString,
+    pub shell_xquote: std::ffi::OsString,
+    pub shell_xescape: std::ffi::OsString,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -801,6 +805,10 @@ impl Editor {
             options: Box::new(FilenameModifierOptions {
                 identifiers: self.identifier_characters(),
                 filename_characters: self.filename_characters(),
+                shell: self.shell(),
+                command_flag: self.shell_command_flag(),
+                shell_xquote: self.shell_xquote(),
+                shell_xescape: self.shell_xescape(),
             }),
         }])
     }

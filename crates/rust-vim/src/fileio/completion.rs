@@ -63,6 +63,14 @@ pub fn complete_filename_candidates_with_diagnostics(
     } else if bytes.last() == Some(&b'$') {
         bytes.pop();
     }
+    let modifier_options = rv_engine::FilenameModifierOptions {
+        identifiers: context.identifiers.clone(),
+        filename_characters: context.filename_characters.clone(),
+        shell: context.shell.clone(),
+        command_flag: context.command_flag.clone(),
+        shell_xquote: context.shell_xquote.clone(),
+        shell_xescape: context.shell_xescape.clone(),
+    };
     let bytes = rv_ex::expand_completion_filename_pattern(
         &ByteText::from_bytes(&bytes),
         context.expression.as_ref(),
@@ -73,8 +81,7 @@ pub fn complete_filename_candidates_with_diagnostics(
                 modifiers,
                 cwd,
                 context.home_directory.as_deref(),
-                &context.identifiers,
-                &context.filename_characters,
+                &modifier_options,
                 deadline.remaining().map_err(|e| e.0)?,
             )
             .map(|(value, _)| value)

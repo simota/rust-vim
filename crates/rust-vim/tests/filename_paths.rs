@@ -107,9 +107,7 @@ fn relative_modifiers_follow_directory_boundaries_and_preserve_outside_names() {
 
 #[test]
 fn path_modifiers_expand_named_homes_and_preserve_unresolved_tildes() {
-    use rust_vim::fileio::{
-        option_user_home, path_modifiers, resolve_filename_modifiers_controlled,
-    };
+    use rust_vim::fileio::{option_user_home, resolve_filename_modifiers_controlled};
     let root_home = option_user_home(std::ffi::OsStr::new("root"), Default::default())
         .unwrap()
         .unwrap();
@@ -135,13 +133,21 @@ fn path_modifiers_expand_named_homes_and_preserve_unresolved_tildes() {
             PathBuf::from(format!("{missing}/./file")),
         ),
     ] {
-        let (actual, consumed) = path_modifiers(Path::new(path), modifiers, cwd, Some(cwd));
+        let actual = resolve_filename_modifiers_controlled(
+            Path::new(path),
+            modifiers,
+            cwd,
+            Some(cwd),
+            &Default::default(),
+            Default::default(),
+        )
+        .unwrap()
+        .value;
         assert_eq!(
             actual.as_os_str(),
             expected.as_os_str(),
             "{path} {modifiers}"
         );
-        assert_eq!(consumed, modifiers.len());
     }
     let options = rv_engine::FilenameModifierOptions {
         filename_characters: rv_engine::FilenameCharacters::parse(std::ffi::OsStr::new(
@@ -162,6 +168,52 @@ fn path_modifiers_expand_named_homes_and_preserve_unresolved_tildes() {
     .unwrap();
     assert_eq!(reply.value, unresolved);
     assert_eq!(reply.absolute, cwd.join(unresolved));
+}
+
+#[test]
+fn unresolved_login_uses_the_requested_shell_with_literal_filename_bytes() {
+    use rust_vim::fileio::resolve_filename_modifiers_controlled;
+    let temp = tempfile::tempdir().unwrap();
+    let cwd = temp.path();
+    fs::create_dir(cwd.join("expanded")).unwrap();
+    let shell = cwd.join("capture-zsh");
+    write_executable_fixture(
+        &shell,
+        br#"#!/bin/sh
+printf '%s\n' "$@" > invocation
+printf '%s\0' "$PWD/expanded"
+"#,
+    );
+    let options = rv_engine::FilenameModifierOptions {
+        filename_characters: rv_engine::FilenameCharacters::parse(std::ffi::OsStr::new(
+            "@,48-57,/,.,-,_,+,,,#,$,%,~,=,96",
+        ))
+        .unwrap(),
+        shell,
+        command_flag: "-c".into(),
+        ..Default::default()
+    };
+    let modify = |path: &Path| {
+        resolve_filename_modifiers_controlled(
+            path,
+            ":p",
+            cwd,
+            Some(cwd),
+            &options,
+            Default::default(),
+        )
+        .unwrap()
+        .value
+    };
+    assert_eq!(modify(Path::new("~0/leaf")), cwd.join("expanded/leaf"));
+    let invocation = cwd.join("invocation");
+    assert_eq!(fs::read(&invocation).unwrap(), b"-G\n-c\nprint -N ~0\n");
+    fs::remove_file(&invocation).unwrap();
+
+    let login = format!("~__rust_vim_nonexistent_login__{}", char::from(96));
+    let path = Path::new(&login);
+    assert_eq!(modify(path), path);
+    assert!(!invocation.exists());
 }
 
 #[test]

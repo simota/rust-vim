@@ -204,6 +204,36 @@ fn relative_modifier_chain_is_sent_to_worker_before_lexical_suffix() {
 }
 
 #[test]
+fn absolute_modifier_on_a_generated_tilde_name_uses_the_modifier_worker() {
+    let mut e = editor();
+    let effects = e.execute_ex("w %:t:s@name.tar.gz@~0/result@:p");
+    let [
+        Effect::ModifyFilename {
+            request,
+            path,
+            modifiers,
+            ..
+        },
+    ] = effects.as_slice()
+    else {
+        panic!("{effects:?}")
+    };
+    assert_eq!(path, &PathBuf::from("~0/result"));
+    assert_eq!(modifiers, ":p");
+    let effects = e.handle(Event::FilenameResolved {
+        request: *request,
+        result: Ok(rv_engine::ResolvedFilename {
+            value: "/work/result".into(),
+            absolute: "/work/~0/result".into(),
+        }),
+    });
+    let [Effect::SaveFile { path, .. }] = effects.as_slice() else {
+        panic!("{effects:?}")
+    };
+    assert_eq!(path, &PathBuf::from("/work/result"));
+}
+
+#[test]
 fn remaining_home_form_is_expanded_before_saving() {
     let mut e = editor();
     let effects = e.execute_ex("w %:~.copy");

@@ -1251,11 +1251,15 @@ fn filename(
                             (value, used)
                         }
                         crate::filename::Modified::Io(path, modifiers) => {
-                            return Ok(if modifiers == ":p" {
-                                Filename::Resolve(path)
-                            } else {
-                                Filename::Modify(path, modifiers)
-                            });
+                            return Ok(
+                                if modifiers == ":p"
+                                    && !path.as_os_str().as_bytes().starts_with(b"~")
+                                {
+                                    Filename::Resolve(path)
+                                } else {
+                                    Filename::Modify(path, modifiers)
+                                },
+                            );
                         }
                     }
                 };

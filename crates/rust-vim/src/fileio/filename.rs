@@ -1,5 +1,5 @@
 use rv_core::IoError;
-use rv_engine::{FilenameCharacters, IdentifierCharacters};
+use rv_engine::FilenameModifierOptions;
 use std::{
     ffi::{OsStr, OsString},
     os::unix::ffi::OsStrExt,
@@ -120,14 +120,15 @@ pub fn path_modifiers(
     home: Option<&Path>,
 ) -> (PathBuf, usize) {
     path_modifiers_with(path, modifiers, cwd, home, |path| {
-        Ok(expand_modifier_home(
-            path,
-            home,
-            &IdentifierCharacters::default(),
-            &FilenameCharacters::default(),
-            Default::default(),
+        let options = FilenameModifierOptions {
+            shell: std::env::var_os("SHELL").map_or_else(|| "/bin/sh".into(), PathBuf::from),
+            command_flag: "-c".into(),
+            ..Default::default()
+        };
+        Ok(
+            expand_modifier_home(path, cwd, home, &options, Default::default())
+                .unwrap_or_else(|_| expand_home(path, home)),
         )
-        .unwrap_or_else(|_| expand_home(path, home)))
     })
     .expect("the default modifier expansion is infallible")
 }
@@ -137,28 +138,27 @@ pub(super) fn path_modifiers_controlled(
     modifiers: &str,
     cwd: &Path,
     home: Option<&Path>,
-    identifiers: &IdentifierCharacters,
-    filenames: &FilenameCharacters,
+    options: &FilenameModifierOptions,
     control: super::ExpansionControl<'_>,
 ) -> Result<(PathBuf, usize), IoError> {
     let deadline = control.start();
     deadline.check()?;
     path_modifiers_with(path, modifiers, cwd, home, |path| {
-        expand_modifier_home(path, home, identifiers, filenames, deadline.remaining()?)
+        expand_modifier_home(path, cwd, home, options, deadline.remaining()?)
     })
 }
 
 fn expand_modifier_home(
     path: &Path,
+    cwd: &Path,
     home: Option<&Path>,
-    identifiers: &IdentifierCharacters,
-    filenames: &FilenameCharacters,
+    options: &FilenameModifierOptions,
     control: super::ExpansionControl<'_>,
 ) -> Result<PathBuf, IoError> {
     super::option::expand_environment(
         path.as_os_str(),
-        identifiers,
-        Some(filenames),
+        &options.identifiers,
+        Some(&options.filename_characters),
         |name| {
             if name == "HOME" {
                 home.map(|path| path.as_os_str().to_owned())
@@ -166,7 +166,23 @@ fn expand_modifier_home(
                 std::env::var_os(name)
             }
         },
-        super::option_user_home,
+        |name, control| {
+            let deadline = control.start();
+            if let Some(home) = super::option_user_home(name, deadline.remaining()?)? {
+                return Ok(Some(home));
+            }
+            super::shell::expand_tilde_login(
+                name,
+                cwd,
+                super::ExpansionShell {
+                    program: &options.shell,
+                    command_flag: &options.command_flag,
+                    xquote: &options.shell_xquote,
+                    xescape: &options.shell_xescape,
+                },
+                deadline.remaining()?,
+            )
+        },
         control,
     )
     .map(PathBuf::from)
@@ -226,7 +242,13 @@ fn path_modifiers_with(
                 let first = tail.iter().position(|&b| b != b'/').unwrap_or(tail.len());
                 value = PathBuf::from(OsStr::from_bytes(&tail[first..]));
             }
-        } else if let Some(relative) = home_relative(&candidate, home) {
+        } else if let Some(relative) = home_relative(&candidate, home).or_else(|| {
+            candidate
+                .as_os_str()
+                .as_bytes()
+                .starts_with(b"~")
+                .then_some(candidate)
+        }) {
             value = relative;
             home_form = true;
         }
@@ -250,18 +272,10 @@ pub fn resolve_filename_modifiers_controlled(
     modifiers: &str,
     cwd: &Path,
     home: Option<&Path>,
-    options: &rv_engine::FilenameModifierOptions,
+    options: &FilenameModifierOptions,
     control: super::ExpansionControl<'_>,
 ) -> Result<rv_engine::ResolvedFilename, IoError> {
-    let (value, used) = path_modifiers_controlled(
-        path,
-        modifiers,
-        cwd,
-        home,
-        &options.identifiers,
-        &options.filename_characters,
-        control,
-    )?;
+    let (value, used) = path_modifiers_controlled(path, modifiers, cwd, home, options, control)?;
     modifier_reply(path, modifiers, cwd, home, value, used)
 }
 

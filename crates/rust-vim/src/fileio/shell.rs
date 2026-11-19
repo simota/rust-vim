@@ -317,6 +317,44 @@ pub(super) fn literal_pattern(pattern: &Path) -> PathBuf {
     OsString::from_vec(literal).into()
 }
 
+pub(super) fn expand_tilde_login(
+    login: &OsStr,
+    cwd: &Path,
+    shell: ExpansionShell<'_>,
+    control: super::ExpansionControl<'_>,
+) -> Result<Option<OsString>, IoError> {
+    let deadline = control.start();
+    deadline.check()?;
+    // A login can include extra bytes when 'isfname' is customized. A
+    // filename modifier must not turn them into shell source.
+    if shell.program.as_os_str().is_empty()
+        || login
+            .as_bytes()
+            .iter()
+            .any(|&byte| byte.is_ascii_control() || matches!(byte, b'`' | b'\\'))
+    {
+        return Ok(None);
+    }
+    let mut pattern = OsString::from("~");
+    pattern.push(login);
+    let expanded = expand_filename_candidates_for_ex(
+        Path::new(&pattern),
+        cwd,
+        shell,
+        false,
+        false,
+        deadline.remaining()?,
+        ExpansionMode::Completion,
+    );
+    deadline.check()?;
+    Ok(match expanded {
+        Ok(ExpandedPaths::Paths(paths)) if paths.len() == 1 => {
+            paths.into_iter().next().map(PathBuf::into_os_string)
+        }
+        _ => None,
+    })
+}
+
 pub fn single_filename(mut candidates: Vec<PathBuf>) -> Result<PathBuf, IoError> {
     if candidates.len() != 1 {
         return Err(IoError(
