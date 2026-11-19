@@ -255,14 +255,7 @@ impl Editor {
         &mut self,
         mut task: PendingSubstitute,
     ) -> (crate::readonly_warning::ReadonlyPreview, Option<String>) {
-        let report = self.substitute_report_message(
-            task.changes,
-            task.changed_lines
-                + usize::from(task.row.as_ref().is_some_and(|row| row.start.is_some())),
-            task.parent
-                .is_some_and(|input| input.source == crate::KeySource::Typed),
-            true,
-        );
+        let report = self.confirmation_report(&task, task.parent, true);
         let preview = task
             .preview
             .take()
@@ -281,7 +274,7 @@ impl Editor {
             self.insert_substitute_prefix(&mut task);
         }
         self.pending_substitute = Some(task);
-        self.cancel_substitute_confirmation();
+        let _ = self.cancel_substitute_confirmation();
         (
             crate::readonly_warning::ReadonlyPreview {
                 buffer: preview,
@@ -822,6 +815,7 @@ impl Editor {
             self.execute_motion(crate::Motion::FirstNonBlank, None);
         }
         self.check_pcmark();
+        let answer = self.current_input;
         self.current_input = task.parent;
         if self.message_acknowledgement != Some(crate::MessageAcknowledgement::ReadonlySubstitute) {
             self.message = None;
@@ -839,6 +833,26 @@ impl Editor {
                 task.changed_lines,
                 task.options.confirm,
             );
+        } else if run_after {
+            let mut lines: Vec<_> = self
+                .confirmation_report(&task, answer, false)
+                .into_iter()
+                .map(crate::MessageLine::from)
+                .collect();
+            if task.options.print && task.changes > 0 {
+                lines.push(self.formatted_report_line(
+                    self.cursor().0,
+                    task.options.numbered,
+                    task.options.list,
+                ));
+            }
+            if !lines.is_empty() {
+                self.report_text_cursor_message_lines(lines.clone());
+                if self.defer_paged_ex_text(&task.after) || task.after.is_empty() {
+                    return Vec::new();
+                }
+                return self.execute_ex_text_retaining_messages(&task.after, lines);
+            }
         }
         if task.options.print && task.changes > 0 {
             self.report_current_line(task.options.numbered, task.options.list);
@@ -869,18 +883,35 @@ impl Editor {
         self.pending_substitute = Some(task);
         self.drain_input()
     }
-    pub(crate) fn cancel_substitute_confirmation(&mut self) {
-        if let Some(task) = self.pending_substitute.take() {
-            if task.startup_load {
-                self.cancel_startup_argument();
-            }
-            // 行本体のu_savesubは割り込み時に空headerだけを残す。
-            if task.row.as_ref().is_some_and(|row| row.start.is_some()) {
-                self.with_context_marks(|buffer| buffer.save_undo_header(task.cursor));
-            }
-            self.finish_substitute(task, false);
-            self.report_text_cursor_message("Interrupted".into());
+    pub(crate) fn cancel_substitute_confirmation(&mut self) -> Option<(String, bool)> {
+        let task = self.pending_substitute.take()?;
+        if task.startup_load {
+            self.cancel_startup_argument();
         }
+        let pending_row = task.row.as_ref().is_some_and(|row| row.start.is_some());
+        let report = self.confirmation_report(&task, self.current_input, true);
+        let print = task.options.print && task.changes > 0;
+        // 行本体のu_savesubは割り込み時に空headerだけを残す。
+        if pending_row {
+            self.with_context_marks(|buffer| buffer.save_undo_header(task.cursor));
+        }
+        self.finish_substitute(task, false);
+        Some((report.unwrap_or_else(|| "Interrupted".into()), print))
+    }
+
+    fn confirmation_report(
+        &self,
+        task: &PendingSubstitute,
+        input: Option<QueuedKey>,
+        interrupted: bool,
+    ) -> Option<String> {
+        let pending_row = interrupted && task.row.as_ref().is_some_and(|row| row.start.is_some());
+        self.substitute_report_message(
+            task.changes,
+            task.changed_lines + usize::from(pending_row),
+            input.is_some_and(|input| input.source == crate::KeySource::Typed),
+            interrupted,
+        )
     }
 }
 

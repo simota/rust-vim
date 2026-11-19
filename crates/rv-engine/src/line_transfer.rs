@@ -248,7 +248,12 @@ impl Editor {
 }
 
 impl Editor {
-    fn formatted_report_line(&self, row: usize, numbered: bool, list: bool) -> crate::MessageLine {
+    pub(super) fn formatted_report_line(
+        &self,
+        row: usize,
+        numbered: bool,
+        list: bool,
+    ) -> crate::MessageLine {
         let buffer = self.buffer();
         let line = buffer.line_content(row).expect("current line");
         let start = buffer

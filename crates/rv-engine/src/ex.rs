@@ -406,26 +406,33 @@ impl Editor {
         self.execute_ex_text(&command.into())
     }
     pub fn execute_ex_text(&mut self, command: &rv_core::ByteText) -> Vec<Effect> {
-        self.execute_ex_text_inner(command, false, None)
+        self.execute_ex_text_inner(command, false, Vec::new())
     }
     pub(super) fn execute_ex_text_retaining_output(
         &mut self,
         command: &rv_core::ByteText,
     ) -> Vec<Effect> {
-        self.execute_ex_text_inner(command, true, None)
+        self.execute_ex_text_inner(command, true, Vec::new())
     }
     pub(super) fn execute_ex_text_with_message(
         &mut self,
         command: &rv_core::ByteText,
         message: crate::MessageLine,
     ) -> Vec<Effect> {
-        self.execute_ex_text_inner(command, false, Some(message))
+        self.execute_ex_text_inner(command, false, vec![message])
+    }
+    pub(super) fn execute_ex_text_retaining_messages(
+        &mut self,
+        command: &rv_core::ByteText,
+        messages: Vec<crate::MessageLine>,
+    ) -> Vec<Effect> {
+        self.execute_ex_text_inner(command, true, messages)
     }
     fn execute_ex_text_inner(
         &mut self,
         command: &rv_core::ByteText,
         retain_output: bool,
-        preceding_message: Option<crate::MessageLine>,
+        preceding_messages: Vec<crate::MessageLine>,
     ) -> Vec<Effect> {
         self.sync_undo_time();
         self.preserve_ex_command_register = false;
@@ -455,21 +462,20 @@ impl Editor {
             self.message = None;
             self.text_cursor_message = None;
         }
-        let mut kept_file_report = (retain_output
-            && preceding_message.is_none()
-            && self.edit_file_report_visible())
-        .then(|| {
-            crate::MessageLine::new(
-                self.message_bytes().unwrap().to_vec(),
-                self.presentation_message().unwrap().to_owned(),
-            )
-        });
+        let mut kept_file_report =
+            (retain_output && preceding_messages.is_empty() && self.edit_file_report_visible())
+                .then(|| {
+                    crate::MessageLine::new(
+                        self.message_bytes().unwrap().to_vec(),
+                        self.presentation_message().unwrap().to_owned(),
+                    )
+                });
         let mut effects = if let Some(handler) = self.ex_handler.clone() {
             // take()では、再入したExから同じハンドラーを呼べなくなる。
-            let result = if let Some(report) = preceding_message {
-                handler.execute_text_with_messages(self, command, vec![report])
-            } else {
+            let result = if preceding_messages.is_empty() {
                 handler.execute_text(self, command)
+            } else {
+                handler.execute_text_with_messages(self, command, preceding_messages)
             };
             match result {
                 Ok(effects) => effects,
@@ -1046,7 +1052,7 @@ impl Editor {
             let retain = !range_completion && self.file_message_echo().is_some();
             effects.extend(if let Some((report, background)) = read_report {
                 let metrics = background.text_metrics(self);
-                let effects = self.execute_ex_text_inner(&command, retain, Some(report));
+                let effects = self.execute_ex_text_inner(&command, retain, vec![report]);
                 if let Some(output) = self.history_output.as_mut() {
                     output.use_pre_read_background(background, metrics);
                     output.command_line_scroll = self.wrapped_file_read_scroll;

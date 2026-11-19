@@ -51,6 +51,79 @@ fn confirm_handles_yes_no_all_quit_and_last_and_native_cursor() {
         assert!(!e.substitution_is_waiting());
     }
 }
+
+#[test]
+fn confirmation_keeps_the_substitution_count_through_the_ex_tail() {
+    let mut e = editor("alpha\nold\nold\nold\nold");
+    input(&mut e, ":%s/old/new/gc | set nu\ra");
+    assert_eq!(e.presentation_message(), Some("4 substitutions on 4 lines"));
+    assert_eq!(
+        e.option("number"),
+        Some(&rv_engine::OptionValue::Bool(true))
+    );
+    assert_eq!(e.cursor(), (4, 0));
+}
+
+#[test]
+fn confirmation_prints_the_count_and_numbered_line_before_acknowledgement() {
+    let mut e = editor("alpha\nold\nold\nold\nold");
+    input(&mut e, ":%s/old/new/gc#\ra");
+    let output = e.history_output().expect("confirmation output");
+    assert_eq!(
+        output.raw_lines(),
+        ["4 substitutions on 4 lines", "  5 new"]
+    );
+    assert_eq!(output.prompt(), "Press ENTER or type command to continue");
+    input(&mut e, "\r");
+    assert!(e.history_output().is_none());
+    assert_eq!(e.buffer().text(), "alpha\nnew\nnew\nnew\nnew");
+    assert_eq!(e.cursor(), (4, 0));
+}
+
+#[test]
+fn true_interrupt_reports_committed_substitutions_without_running_the_ex_tail() {
+    let mut e = editor("alpha\nold\nold\nold\nold");
+    input(&mut e, ":%s/old/new/gc | set nu\ryyy\x03");
+    assert_eq!(
+        e.presentation_message(),
+        Some("(Interrupted) 3 substitutions on 3 lines")
+    );
+    assert_eq!(
+        e.option("number"),
+        Some(&rv_engine::OptionValue::Bool(false))
+    );
+    assert_eq!(e.buffer().text(), "alpha\nnew\nnew\nnew\nold");
+}
+
+#[test]
+fn interrupted_print_waits_even_below_the_report_threshold() {
+    let mut e = editor("alpha\nold\nold");
+    input(&mut e, ":%s/old/new/gcp\ry\x03");
+    let output = e.history_output().expect("interrupted confirmation output");
+    assert_eq!(output.raw_lines(), ["Interrupted", ""]);
+    assert_eq!(
+        output.prompt(),
+        "Interrupt: Press ENTER or type command to continue"
+    );
+    input(&mut e, "\r");
+    assert!(e.history_output().is_none());
+    assert_eq!(e.buffer().text(), "alpha\nnew\nold");
+}
+
+#[test]
+fn mapped_confirmation_uses_the_answer_source_for_a_single_line_count() {
+    let mut typed = editor("old old old old");
+    input(&mut typed, ":nnoremap Q :s/old/new/gc<CR>\rQa");
+    assert_eq!(
+        typed.presentation_message(),
+        Some("4 substitutions on 1 line")
+    );
+
+    let mut generated = editor("old old old old");
+    input(&mut generated, ":nnoremap Q :s/old/new/gc<CR>a\rQ");
+    assert_eq!(generated.buffer().text(), "new new new new");
+    assert_eq!(generated.presentation_message(), None);
+}
 #[test]
 fn typed_confirmations_split_undo_at_committed_rows_but_all_keeps_one_group() {
     for (answers, after_undo) in [("yyyy", "ZZZZ\nxx"), ("a", "xx\nxx"), ("ynl", "ZZx\nxx")] {

@@ -588,7 +588,7 @@ impl Editor {
             let id = self.windows[self.active_window].buffer;
             self.buffers[id].close_undo_group();
         }
-        self.cancel_substitute_confirmation();
+        let interrupted_substitute = self.cancel_substitute_confirmation();
         self.cancel_normal();
         self.cancel_global();
         self.input.clear();
@@ -619,6 +619,15 @@ impl Editor {
             self.insert_key(Key::Escape);
         }
         self.pending_change = None;
+        if let Some((message, print)) = interrupted_substitute {
+            if print {
+                self.report_text_cursor_lines(vec![message, String::new()]);
+                self.activate_text_cursor_lines();
+                self.mark_history_interrupted();
+            } else {
+                self.report_text_cursor_message(message);
+            }
+        }
         effects
     }
     fn acknowledge_message(&mut self, key: Key) -> Vec<Effect> {
