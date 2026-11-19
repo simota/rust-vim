@@ -20,6 +20,8 @@ pub struct Startup {
     read_report: Option<rv_engine::ByteText>,
     kept_message: Option<rv_engine::ByteText>,
     late_file_report: Option<rv_engine::ByteText>,
+    quit_write_report: Option<rv_engine::ByteText>,
+    write_diagnosed: bool,
     missing_read_line: Option<usize>,
     held_input: VecDeque<Event>,
 }
@@ -42,6 +44,8 @@ impl Startup {
             read_report: None,
             kept_message: None,
             late_file_report: None,
+            quit_write_report: None,
+            write_diagnosed: false,
             missing_read_line: None,
             held_input: VecDeque::new(),
         }
@@ -90,8 +94,30 @@ impl Startup {
                 .map(rv_engine::StartupConfirmationReadReport::Read)
         })
     }
+    pub(crate) fn take_quit_write_report(&mut self) -> Option<rv_engine::ByteText> {
+        self.quit_write_report.take()
+    }
     pub fn is_complete(&self) -> bool {
         self.complete
+    }
+    fn capture_write_error(&mut self, editor: &mut Editor) {
+        let Some(line) = self.active_line else {
+            return;
+        };
+        let Some(error) = editor.take_startup_write_error() else {
+            return;
+        };
+        if !self.write_diagnosed {
+            let mut header = b"Error detected while processing ".to_vec();
+            header.extend_from_slice(self.path.as_os_str().as_encoded_bytes());
+            header.push(b':');
+            self.reports
+                .push(rv_engine::format_native_message(&header, false));
+        }
+        self.write_diagnosed = true;
+        self.reports.push(format!("line {line:4}:").into());
+        self.reports.push(error.to_owned().into());
+        editor.clear_message();
     }
     fn capture_message(&mut self, editor: &Editor) {
         self.confirmation_seen |= editor.substitution_is_waiting();
@@ -138,6 +164,7 @@ impl Startup {
             self.reports
                 .push(format!("E484: Can't open file {}", path.display()).into());
         }
+        self.capture_write_error(editor);
         if let Some(report) = editor.take_startup_confirmation_read_report()
             && self.initial_confirmation_needs_ack
         {
@@ -155,6 +182,7 @@ impl Startup {
                 self.kept_message = None;
             } else if self.read_report.is_some()
                 || self.missing_read_line.is_some()
+                || self.write_diagnosed
                 || self.initial_confirmation_interrupted
             {
                 self.late_file_report = Some(report);
@@ -193,6 +221,7 @@ impl Startup {
                     let next = editor.execute_script_ex(&text);
                     let quit = next.contains(&Effect::Quit);
                     effects.extend(next);
+                    self.capture_write_error(editor);
                     self.capture_message(editor);
                     if quit {
                         editor.disarm_startup_argument();
@@ -240,6 +269,7 @@ impl Startup {
                     if self.opening_file
                         && !self.reports.is_empty()
                         && self.missing_read_line.is_none()
+                        && !self.write_diagnosed
                     {
                         if editor.edit_file_report_visible()
                             && let Some(bytes) = editor.message_bytes()
@@ -272,6 +302,7 @@ impl Startup {
                                 .or_else(|| self.kept_message.take()),
                         );
                     } else if self.missing_read_line.is_some()
+                        || self.write_diagnosed
                         || self.initial_confirmation_interrupted
                     {
                         editor.show_startup_message_lines_output(
@@ -365,7 +396,21 @@ impl Startup {
         }
         let next = editor.handle(event);
         let mut effects = self.resolve_missing_argument(editor, next);
-        if effects.contains(&Effect::Quit) {
+        let quit = effects.contains(&Effect::Quit);
+        if !self.complete
+            && let Some((mut opening, report)) =
+                editor.take_startup_write_report(self.file.as_deref(), quit)
+        {
+            if quit {
+                opening.push_text(&report);
+                self.quit_write_report = Some(opening);
+            } else {
+                self.read_report = Some(opening);
+                self.kept_message = Some(report);
+                editor.clear_message();
+            }
+        }
+        if quit {
             editor.disarm_startup_argument();
             self.complete = true;
             return effects;

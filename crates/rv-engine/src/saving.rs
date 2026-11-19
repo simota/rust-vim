@@ -29,6 +29,11 @@ pub enum FileCommand {
     Recover,
 }
 
+pub(super) struct StartupWriteReport {
+    path: PathBuf,
+    details: String,
+    quits_after_write: bool,
+}
 pub(super) struct PendingSave {
     range_opened: bool,
     pub(super) end_line: usize,
@@ -49,6 +54,40 @@ pub(super) struct PendingSave {
     force: bool,
 }
 impl Editor {
+    /// Formats a completed sourced write with the original argument's spelling.
+    pub fn take_startup_write_report(
+        &mut self,
+        argument: Option<&std::path::Path>,
+        quitting: bool,
+    ) -> Option<(rv_core::ByteText, rv_core::ByteText)> {
+        let report = self.startup_write_report.take()?;
+        if quitting && !report.quits_after_write {
+            return None;
+        }
+        let argument_buffer = argument.and_then(|argument| self.find_named_buffer(argument));
+        let path = if argument_buffer.is_some()
+            && argument_buffer == self.find_named_buffer(&report.path)
+        {
+            self.startup_file_report_name
+                .as_ref()
+                .unwrap_or(&report.path)
+        } else {
+            &report.path
+        };
+        Some((
+            self.file_report(path, ""),
+            self.file_message_text_for_rows(&self.file_report(path, &report.details), 1),
+        ))
+    }
+
+    pub fn take_startup_write_error(&mut self) -> Option<&'static str> {
+        self.startup_write_error.take()
+    }
+    fn startup_write_error(&mut self, message: &'static str) -> String {
+        self.startup_write_error = Some(message);
+        message.to_owned()
+    }
+
     pub(super) fn initialize_file_write(&mut self, request: RequestId) {
         if let Some(pending) = self.pending_save.as_ref().filter(|p| p.request == request) {
             let buffer = pending.buffer;
@@ -197,6 +236,23 @@ impl Editor {
         if self.pending_save.is_some() {
             return Err("保存が完了するまでお待ちください".into());
         }
+        let current_id = self.windows[self.active_window].buffer;
+        if self.script_ex_active
+            && self.startup_buffer_name(current_id).is_some()
+            && self.buffer().is_empty_buffer()
+        {
+            if !force
+                && self.readonly()
+                && path
+                    .as_ref()
+                    .is_none_or(|path| self.find_named_buffer(path) == Some(current_id))
+            {
+                return Err(
+                    self.startup_write_error("E45: 'readonly' option is set (add ! to override)")
+                );
+            }
+            return Err(self.startup_write_error("E749: empty buffer"));
+        }
         let count = self.buffer().line_count();
         let lines = lines.unwrap_or(0..count);
         let whole = lines == (0..count);
@@ -214,7 +270,6 @@ impl Editor {
         let Some(path) = path else {
             return Err("ファイル名がありません".into());
         };
-        let current_id = self.windows[self.active_window].buffer;
         let same_name = self.find_named_buffer(&path) == Some(current_id);
         let same_path = file.is_some() && same_name;
         if same_path && file.is_some_and(|file| file.recovery.is_some()) {
@@ -225,10 +280,18 @@ impl Editor {
             .get(&self.windows[self.active_window].buffer);
         let associate = current_name.is_none() || same_name;
         if same_name && !force && self.readonly() {
-            return Err("E45: 'readonly' が設定されています（!で強制保存）".into());
+            return Err(if self.script_ex_active {
+                self.startup_write_error("E45: 'readonly' option is set (add ! to override)")
+            } else {
+                "E45: 'readonly' が設定されています（!で強制保存）".into()
+            });
         }
         if !whole && !force && same_name {
-            return Err("バッファの一部を上書きするには ! が必要です".into());
+            return Err(if self.script_ex_active {
+                self.startup_write_error("E140: Use ! to write partial buffer")
+            } else {
+                "バッファの一部を上書きするには ! が必要です".into()
+            });
         }
         let format = self.file_options();
         let mut options = WriteOptions {
@@ -399,13 +462,20 @@ impl Editor {
                     if !flags.is_empty() {
                         flags.push(' ');
                     }
-                    Some(self.file_message_text_for_rows(
-                        &self.file_report(
-                            &pending.path,
-                            &format!("{}{}L, {}B written", flags, pending.written_lines, bytes),
-                        ),
+                    let details =
+                        format!("{}{}L, {}B written", flags, pending.written_lines, bytes);
+                    let report = self.file_message_text_for_rows(
+                        &self.file_report(&pending.path, &details),
                         self.range_completion_message_rows(),
-                    ))
+                    );
+                    if self.script_ex_active {
+                        self.startup_write_report = Some(StartupWriteReport {
+                            path: pending.path.clone(),
+                            details,
+                            quits_after_write: pending.quit,
+                        });
+                    }
+                    Some(report)
                 };
                 if let Some(report) = report.as_ref() {
                     self.record_range_write_report(

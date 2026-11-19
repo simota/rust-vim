@@ -11,6 +11,25 @@ use std::{
 
 type Message = io::Result<Event>;
 
+pub(crate) fn submit_file_save(
+    request: rv_engine::RequestId,
+    path: std::path::PathBuf,
+    snapshot: rv_core::Snapshot,
+    options: rv_core::WriteOptions,
+    sender: &mpsc::Sender<Message>,
+) {
+    let initialization_sender = sender.clone();
+    spawn_worker(sender, move || {
+        let result = crate::fileio::preflight_file_write(&path, &options).and_then(|()| {
+            if crate::fileio::file_write_initializes(&path, &options) {
+                let _ = initialization_sender.send(Ok(Event::FileWriteInitialized { request }));
+            }
+            crate::fileio::save_file(&path, &snapshot, &options)
+        });
+        Ok(Event::FileSaved { request, result })
+    });
+}
+
 fn submit(
     effect: Effect,
     sender: &mpsc::Sender<Message>,
@@ -167,17 +186,7 @@ fn submit(
             snapshot,
             options,
         } => {
-            let initialization_sender = sender.clone();
-            spawn_worker(sender, move || {
-                let result = crate::fileio::preflight_file_write(&path, &options).and_then(|()| {
-                    if crate::fileio::file_write_initializes(&path, &options) {
-                        let _ =
-                            initialization_sender.send(Ok(Event::FileWriteInitialized { request }));
-                    }
-                    crate::fileio::save_file(&path, &snapshot, &options)
-                });
-                Ok(Event::FileSaved { request, result })
-            });
+            submit_file_save(request, path, snapshot, options, sender);
         }
         effect @ (Effect::CancelFilename { .. }
         | Effect::ExpandOption { .. }

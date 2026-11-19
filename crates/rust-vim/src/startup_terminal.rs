@@ -4,7 +4,7 @@ use crate::{
 };
 use rv_engine::{Editor, Effect, Event, Key};
 use rv_view::{Cell, Frame};
-use std::io;
+use std::io::{self, IsTerminal, Write};
 use unicode_segmentation::UnicodeSegmentation;
 use unicode_width::UnicodeWidthStr;
 
@@ -104,6 +104,32 @@ fn poll_with_input(
                 }
                 continue;
             }
+            if matches!(effects.first(), Some(Effect::SaveFile { .. })) {
+                let Effect::SaveFile {
+                    request,
+                    path,
+                    snapshot,
+                    options,
+                } = effects.remove(0)
+                else {
+                    unreachable!("startup save effect");
+                };
+                crate::app::submit_file_save(request, path, snapshot, options, sender);
+                loop {
+                    let event = receiver.recv().map_err(|_| {
+                        io::Error::new(
+                            io::ErrorKind::BrokenPipe,
+                            "起動ファイル保存ワーカーが終了しました",
+                        )
+                    })??;
+                    let completed = matches!(&event, Event::FileSaved { request: saved, .. } if *saved == request);
+                    effects.extend(startup.handle(editor, event));
+                    if completed {
+                        break;
+                    }
+                }
+                continue;
+            }
             let load = effects.first().and_then(|effect| match effect {
                 Effect::LoadFile { request, path } => {
                     Some((*request, path.clone(), Default::default()))
@@ -119,6 +145,15 @@ fn poll_with_input(
                 if matches!(effects.as_slice(), [Effect::Quit]) {
                     if previous_question.is_some() {
                         rv_tui::finish_startup_confirmation(&mut io::stdout())?;
+                    }
+                    let report = startup.take_quit_write_report();
+                    let mut out = io::stdout().lock();
+                    if let Some(report) = report.as_ref() {
+                        let report = rv_engine::format_native_message(&report.to_bytes(), false);
+                        out.write_all(report.bytes())?;
+                    }
+                    if report.is_some() || (previous_question.is_none() && out.is_terminal()) {
+                        rv_tui::finish_startup_redraw(&mut out, None, (0, rows.saturating_sub(1)))?;
                     }
                     break;
                 }

@@ -118,6 +118,7 @@ python3 scripts/pty-startup-file-report.py
 python3 scripts/pty-native-file-report.py
 python3 scripts/pty-native-file-io-report.py
 python3 scripts/pty-config-created-file.py
+python3 scripts/pty-startup-write.py
 python3 scripts/pty-startup-first-line.py
 python3 scripts/pty-startup-confirm.py
 python3 scripts/pty-startup-confirm-resize.py

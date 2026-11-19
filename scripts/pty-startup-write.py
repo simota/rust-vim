@@ -1,0 +1,168 @@
+#!/usr/bin/env python3
+"""起動設定内の保存と診断をVimと実端末で比較する。"""
+from dataclasses import dataclass
+import errno
+import fcntl
+import json
+import os
+from pathlib import Path
+import pty
+import select
+import shutil
+import struct
+import subprocess
+import tempfile
+import termios
+import time
+
+ROOT = Path(__file__).resolve().parents[1]
+VIM = os.environ.get('RV_REFERENCE_VIM') or shutil.which('vim')
+BINARY = Path(os.environ.get('RV_BIN', ROOT / 'target/debug/rust-vim')).resolve()
+SCREEN = ROOT / 'target/debug/examples/command-wrap-screen'
+OUTPUT = Path(os.environ.get('RV_STARTUP_WRITE_OBSERVATIONS', ROOT / 'target/startup-write-pty.json'))
+BODY = b'abc\nnext\nlast\nend\n'
+EDITED = b'Z\nnext\nlast\nend\n'
+INSERT = b'normal! iZ\n'
+ORIGINAL_REPORT = '"~/src" 4L, 18B'
+WRITE_REPORT = '"~/src" 4L, 16B written'
+ACK = 'Press ENTER or type command to continue'
+
+
+@dataclass(frozen=True)
+class Case:
+    name: str
+    config: bytes
+    source: bytes | None
+    first: str
+    footer: str
+    original: bytes | None = BODY
+    other: bytes | None = None
+    quit: bool = False
+
+
+CASES = [
+    Case('unread', b'write\n', BODY, 'abc', ORIGINAL_REPORT),
+    Case('unread-missing', b'write\n', None, '', '"~/src" [New]', original=None),
+    Case('unread-other', b'write! other\n', BODY, 'abc', ORIGINAL_REPORT),
+    Case('unread-wq', b'wq!\n', BODY, 'abc', ORIGINAL_REPORT),
+    Case('unread-readonly', b'set readonly\nwrite\n', BODY, 'abc', ORIGINAL_REPORT),
+    Case('implicit', INSERT + b'write\n', EDITED, 'Z', WRITE_REPORT),
+    Case('forced', INSERT + b'write!\n', EDITED, 'Z', WRITE_REPORT),
+    Case('current-name', INSERT + b'write %\n', EDITED, 'Z', WRITE_REPORT),
+    Case('new-file', INSERT + b'write\n', b'Z\n', 'Z', '"~/src" [New] 1L, 2B written', original=None),
+    Case('other', INSERT + b'write other\n', BODY, 'Z', '"other" [New] 4L, 16B written', other=EDITED),
+    Case('readonly', INSERT + b'set readonly\nwrite\n', BODY, 'Z', ''),
+    Case('partial', INSERT + b'1write\n', BODY, 'Z', ''),
+    Case('partial-force', INSERT + b'1write!\n', b'Z\n', 'Z', '"~/src" 1L, 2B written'),
+    Case('wq', INSERT + b'wq\n', EDITED, f'"~/src" {WRITE_REPORT}', '', quit=True),
+    Case('wq-force', INSERT + b'wq!\n', EDITED, f'"~/src" {WRITE_REPORT}', '', quit=True),
+    Case('quit', b'q!\n', BODY, '', '', quit=True),
+    Case('write-bar-quit', INSERT + b'write | q!\n', EDITED, '', '', quit=True),
+    Case('write-then-quit', INSERT + b'write\nq!\n', EDITED, '', '', quit=True),
+]
+
+
+def observe(case, native):
+    with tempfile.TemporaryDirectory(prefix='rv-startup-write-') as directory:
+        root = Path(directory)
+        src, other, config = root / 'src', root / 'other', root / 'init.vim'
+        if case.original is not None:
+            src.write_bytes(case.original)
+        config.write_bytes(case.config)
+        master, slave = pty.openpty()
+        fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack('HHHH', 24, 80, 0, 0))
+        attributes = termios.tcgetattr(slave)
+        raw = bytearray()
+
+        def control_terminal():
+            os.setsid()
+            fcntl.ioctl(0, termios.TIOCSCTTY, 0)
+
+        args = [VIM, '-Nu', str(config), '-N', '-n', '-i', 'NONE'] if native else [BINARY, '-u', config]
+        process = subprocess.Popen(
+            args + [src], cwd=root, stdin=slave, stdout=slave, stderr=slave,
+            preexec_fn=control_terminal, env={**os.environ, 'HOME': directory,
+                                              'TERM': 'xterm-256color', 'LC_ALL': 'C.UTF-8',
+                                              'LANGUAGE': 'C'},
+        )
+
+        def pump(timeout):
+            end = time.monotonic() + timeout
+            while time.monotonic() < end:
+                if not select.select([master], [], [], min(.01, max(0, end - time.monotonic())))[0]:
+                    continue
+                try:
+                    chunk = os.read(master, 65536)
+                except OSError as error:
+                    if error.errno != errno.EIO:
+                        raise
+                    break
+                if not chunk:
+                    break
+                raw.extend(chunk)
+
+        def screen():
+            data = json.loads(subprocess.check_output(
+                [SCREEN], input=json.dumps([list(raw), [[0, 24, 80]]]).encode(), timeout=10,
+            ))
+            return {'cursor': data['cursor'],
+                    'rows': [''.join(line).rstrip().replace(directory, '<root>') for line in data['grid']]}
+
+        def await_screen(ready):
+            deadline = time.monotonic() + 10
+            while True:
+                pump(.025)
+                frame = screen()
+                if ready(frame):
+                    pump(.05)
+                    return screen()
+                assert process.poll() is None and time.monotonic() < deadline, (case.name, native, frame)
+
+        try:
+            if case.quit:
+                deadline = time.monotonic() + 10
+                while process.poll() is None:
+                    assert time.monotonic() < deadline, (case.name, native, screen())
+                    pump(.025)
+                pump(.05)
+                initial, acknowledged = screen(), None
+                assert initial['rows'][0] == case.first, (case.name, native, initial)
+            else:
+                initial = await_screen(lambda frame: ACK in frame['rows'])
+                os.write(master, b'\r')
+                acknowledged = await_screen(lambda frame: (
+                    frame['rows'][0] == case.first and frame['rows'][-1] == case.footer
+                    and frame['cursor'][1] == 0
+                ))
+                os.write(master, b':q!\r')
+                deadline = time.monotonic() + 10
+                while process.poll() is None:
+                    assert time.monotonic() < deadline, (case.name, native, screen())
+                    pump(.025)
+            source = src.read_bytes() if src.exists() else None
+            copied = other.read_bytes() if other.exists() else None
+            assert source == case.source and copied == case.other, (case.name, native, source, copied)
+            assert process.wait() == 0 and termios.tcgetattr(slave) == attributes
+            return {'initial': initial, 'acknowledged': acknowledged,
+                    'source': list(source) if source is not None else None,
+                    'other': list(copied) if copied is not None else None}
+        finally:
+            if process.poll() is None:
+                process.kill()
+                process.wait()
+            os.close(master)
+            os.close(slave)
+
+
+assert subprocess.check_output([VIM, '--version']).startswith(b'VIM - Vi IMproved 8.2 ')
+OUTPUT.parent.mkdir(parents=True, exist_ok=True)
+results = []
+for case in CASES:
+    native, rust = observe(case, True), observe(case, False)
+    differences = [field for field in native if native[field] != rust[field]]
+    results.append({'label': case.name, 'native': native, 'rust': rust, 'differences': differences})
+    OUTPUT.write_text(json.dumps({'observations': results}))
+    print(case.name, differences, flush=True)
+assert len(results) == 18
+assert not any(row['differences'] for row in results)
+print(f'Startup write: {len(results)} Main/Native PTY pairs matched', flush=True)
