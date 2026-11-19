@@ -56,6 +56,7 @@ impl CommandDef {
                 | "edit"
                 | "enew"
                 | "read"
+                | "put"
                 | "global"
                 | "normal"
                 | "set"
@@ -85,6 +86,7 @@ impl CommandDef {
                     | "copy"
                     | "t"
                     | "yank"
+                    | "put"
                     | "substitute"
                     | "&"
                     | "~"
@@ -107,6 +109,7 @@ impl CommandDef {
                     | "copy"
                     | "t"
                     | "yank"
+                    | "put"
                     | "substitute"
                     | "&"
                     | "~"
@@ -152,6 +155,7 @@ pub const COMMANDS: &[CommandDef] = &[
     command!("copy", "co", Split),
     command!("t", "t", Split),
     command!("yank", "y", Split),
+    command!("put", "pu", Split),
     command!("substitute", "s", Substitute),
     command!("&", "&", Split),
     command!("~", "~", Split),
@@ -504,6 +508,9 @@ fn argument_end(
         return (text.len(), None);
     }
     let mut start = 0;
+    if definition.name == "put" && text.starts_with('"') {
+        start = 1;
+    }
     if matches!(definition.name, "write" | "wq" | "read" | "edit") {
         // Native consumes ++opt before looking for shell, bar or comment syntax.
         while text[start..].starts_with("++") {

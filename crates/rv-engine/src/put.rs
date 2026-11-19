@@ -1,5 +1,5 @@
-use crate::{Editor, RegisterKind, RegisterName};
-use rv_core::{Edit, MarkPolicy, Pos, Transaction};
+use crate::{Editor, ExSilence, MessageLine, RegisterKind, RegisterName};
+use rv_core::{ByteText, Edit, MarkPolicy, Pos, Transaction, UndoSave};
 #[derive(Clone)]
 pub(super) struct PutPlan {
     pub start: usize,
@@ -9,6 +9,107 @@ pub(super) struct PutPlan {
     pub after: Pos,
 }
 impl Editor {
+    pub fn execute_ex_put(
+        &mut self,
+        address: usize,
+        before: bool,
+        register: Option<RegisterName>,
+        silence: ExSilence,
+    ) -> Result<(), String> {
+        self.ensure_modifiable()?;
+        self.set_ex_current_line(address.max(1) as i64);
+        self.clear_ex_line_context();
+        self.put_ex_register(before || address == 0, register, silence)
+    }
+
+    pub(super) fn put_ex_register(
+        &mut self,
+        before: bool,
+        register: Option<RegisterName>,
+        silence: ExSilence,
+    ) -> Result<(), String> {
+        let name = register.unwrap_or_else(|| RegisterName::new('"').unwrap());
+        let pos = self.windows[self.active_window].cursor;
+        let id = self.windows[self.active_window].buffer;
+        self.buffers[id].set_operation_marks(pos, pos);
+        let special = ":/%#".contains(name.as_char());
+        if name.as_char() == '.' {
+            let replay = self
+                .last_insert_replay(1)
+                .ok_or("E29: No inserted text yet")?;
+            // Vim queues this replay, so a following Ex command can move the cursor first.
+            self.prepend_keys(replay);
+            self.prepend_keys(vec![crate::QueuedKey {
+                key: crate::Key::Char(if before { 'i' } else { 'a' }),
+                source: crate::KeySource::Script,
+                remap: false,
+            }]);
+            return Ok(());
+        }
+        let value = self
+            .register_for_buffer(name)
+            .map(std::borrow::Cow::into_owned);
+        if special && value.is_none() {
+            return Err(match name.as_char() {
+                ':' => "E30: No previous command line",
+                '/' => "E35: No previous regular expression",
+                '%' => "E32: No file name",
+                '#' => "E23: No alternate file",
+                _ => unreachable!(),
+            }
+            .into());
+        }
+        if let Some(request) = self.readonly_warning_with_silence(silence) {
+            self.suspend_readonly(
+                request,
+                crate::readonly_warning::ReadonlyIntent::ExPut { before, register },
+                false,
+            );
+            return Ok(());
+        }
+        self.with_context_marks(|buffer| buffer.save_undo_lines(pos.line + 1, 0, pos));
+        let text = if name.as_char() == '_' {
+            ByteText::from("\n")
+        } else {
+            let value =
+                value.ok_or_else(|| format!("E353: Nothing in register {}", name.as_char()))?;
+            let mut text = if special {
+                value.text.replace('\n', "\0")
+            } else {
+                value.text
+            };
+            if !matches!(value.kind, RegisterKind::Linewise) {
+                text.push('\n');
+            }
+            text
+        };
+        let at = pos.line + usize::from(!before);
+        let old_line_count = self.buffer().line_count();
+        let plan = self.linewise_put_plan(text, at, pos, true);
+        let undo_save = if self.buffer().is_empty_buffer() {
+            self.with_context_marks(|buffer| buffer.save_undo_lines(0, 1, pos));
+            UndoSave::Continue
+        } else {
+            UndoSave::Save
+        };
+        let start = plan.start;
+        self.apply_put_plan_edit(plan, start, undo_save);
+        self.clear_readonly_after_line_change(old_line_count);
+        if at < old_line_count {
+            self.clear_completed_command_line_echo();
+            self.command_line_redraw_generation =
+                self.command_line_redraw_generation.wrapping_add(1);
+        }
+        Ok(())
+    }
+
+    pub fn ex_put_report(&self, inserted: usize, silence: ExSilence) -> Option<MessageLine> {
+        (inserted > 0 && silence == ExSilence::Inherit && !self.global_is_active())
+            .then(|| self.line_delta_report(inserted as isize))
+            .flatten()
+            .map(Into::into)
+    }
+
     pub(super) fn reject_unmodifiable_put(&mut self) -> bool {
         if self.ensure_modifiable().is_ok() {
             return false;
@@ -96,44 +197,9 @@ impl Editor {
         let (start, text, policy, after) = match value.kind {
             RegisterKind::Linewise => {
                 let target = pos.line + usize::from(!before);
-                let lines =
-                    value.text.as_str().bytes().filter(|&b| b == b'\n').count() * count as usize;
-                let repeated = value.text.repeat(count as usize);
-                let (start, text) = if target < self.buffer().line_count() {
-                    (
-                        self.buffer()
-                            .pos_to_byte(Pos {
-                                line: target,
-                                byte: 0,
-                            })
-                            .unwrap(),
-                        repeated,
-                    )
-                } else {
-                    let mut text = rv_core::ByteText::from("\n");
-                    text.push_text(
-                        &repeated
-                            .strip_suffix('\n')
-                            .expect("linewise trailing newline"),
-                    );
-                    (self.buffer().len_bytes(), text)
-                };
-                let first = value.text.split('\n').next().unwrap();
-                let byte = first
-                    .as_str()
-                    .char_indices()
-                    .find(|(_, c)| !matches!(c, ' ' | '\t'))
-                    .map_or_else(|| line_end(&first), |(byte, _)| byte);
-                (
-                    start,
-                    text,
-                    MarkPolicy::Linewise {
-                        at: target,
-                        deleted: 0,
-                        inserted: lines,
-                    },
-                    Pos { line: target, byte },
-                )
+                let plan =
+                    self.linewise_put_plan(value.text.repeat(count as usize), target, pos, false);
+                (plan.start, plan.text, plan.policy, plan.after)
             }
             RegisterKind::Charwise => {
                 if value.text.is_empty() {
@@ -216,12 +282,58 @@ impl Editor {
         self.apply_put_plan(plan, start, undo_save);
     }
 
+    fn linewise_put_plan(&self, mut text: ByteText, at: usize, before: Pos, last: bool) -> PutPlan {
+        let inserted = text.as_str().bytes().filter(|&b| b == b'\n').count();
+        let offset = if last { inserted - 1 } else { 0 };
+        let line = text.split('\n').nth(offset).expect("inserted line");
+        let byte = line
+            .as_str()
+            .char_indices()
+            .find(|(_, c)| !matches!(c, ' ' | '\t'))
+            .map_or_else(|| line_end(&line), |(byte, _)| byte);
+        let start = if at < self.buffer().line_count() {
+            self.buffer()
+                .pos_to_byte(Pos { line: at, byte: 0 })
+                .unwrap()
+        } else {
+            text.pop();
+            let mut appended = ByteText::from("\n");
+            appended.push_text(&text);
+            text = appended;
+            self.buffer().len_bytes()
+        };
+        PutPlan {
+            start,
+            text,
+            policy: MarkPolicy::Linewise {
+                at,
+                deleted: 0,
+                inserted,
+            },
+            before,
+            after: Pos {
+                line: at + offset,
+                byte,
+            },
+        }
+    }
+
     pub(super) fn apply_put_plan(
         &mut self,
         plan: PutPlan,
         end: usize,
         undo_save: rv_core::UndoSave,
     ) {
+        let old_line_count = self.buffer().line_count();
+        let has_following_line = match plan.policy {
+            MarkPolicy::Linewise { at, .. } => at < old_line_count,
+            _ => plan.before.line + 1 < old_line_count,
+        };
+        self.apply_put_plan_edit(plan, end, undo_save);
+        self.finish_put(old_line_count, has_following_line);
+    }
+
+    fn apply_put_plan_edit(&mut self, plan: PutPlan, end: usize, undo_save: UndoSave) {
         let PutPlan {
             start,
             text,
@@ -230,7 +342,6 @@ impl Editor {
             mut after,
         } = plan;
         let id = self.windows[self.active_window].buffer;
-        let old_line_count = self.buffer().line_count();
         let inserted_len = text.len();
         let single_line_charwise = matches!(policy, MarkPolicy::Text) && !text.contains('\n');
         let operation_start = match policy {
@@ -294,11 +405,6 @@ impl Editor {
                 .unwrap_or(0);
         }
         self.set_cursor(after);
-        let has_following_line = match policy {
-            MarkPolicy::Linewise { at, .. } => at < old_line_count,
-            _ => pos.line + 1 < old_line_count,
-        };
-        self.finish_put(old_line_count, has_following_line);
     }
 
     fn finish_put(&mut self, old_line_count: usize, has_following_line: bool) {

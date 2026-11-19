@@ -87,6 +87,10 @@ pub(super) enum ReadonlyIntent {
         count: u32,
         register: Option<crate::RegisterName>,
     },
+    ExPut {
+        before: bool,
+        register: Option<crate::RegisterName>,
+    },
     Join {
         lines: Range<usize>,
         flags: String,
@@ -537,6 +541,7 @@ impl Editor {
                 | ReadonlyIntent::OperateRange { .. }
                 | ReadonlyIntent::OperateLines { .. }
                 | ReadonlyIntent::Put { .. }
+                | ReadonlyIntent::ExPut { .. }
                 | ReadonlyIntent::ExDelete { .. }
                 | ReadonlyIntent::Transfer { .. }
                 | ReadonlyIntent::History { normal: true, .. }
@@ -545,6 +550,12 @@ impl Editor {
             matches!(task.intent, ReadonlyIntent::Transfer { print: Some(_), .. });
         let print_background = printed_transfer.then(|| self.capture_readonly_background());
         let in_global = self.global.is_some();
+        let put_background = (matches!(task.intent, ReadonlyIntent::ExPut { .. })
+            && !in_global
+            && !task.silent
+            && !self.script_ex_active
+            && (interrupted || task.after.is_empty()))
+        .then(|| self.capture_readonly_background());
         let mut read_background = (file_read && (in_global || self.readonly_read_report.is_some()))
             .then(|| self.capture_readonly_background());
         let mut report_background =
@@ -564,6 +575,7 @@ impl Editor {
                             | ReadonlyIntent::OperateRange { .. }
                             | ReadonlyIntent::OperateLines { .. }
                             | ReadonlyIntent::Put { .. }
+                            | ReadonlyIntent::ExPut { .. }
                             | ReadonlyIntent::ExDelete { .. }
                             | ReadonlyIntent::Transfer { .. }
                             | ReadonlyIntent::History { normal: true, .. }
@@ -581,11 +593,16 @@ impl Editor {
                 task.intent,
                 ReadonlyIntent::Normal(Command::EnterInsert { .. })
             );
-            let put = matches!(task.intent, ReadonlyIntent::Put { .. });
+            let put = matches!(
+                task.intent,
+                ReadonlyIntent::Put { .. } | ReadonlyIntent::ExPut { .. }
+            );
             let old_line_count = self.buffer().line_count();
             let line_command = matches!(
                 task.intent,
-                ReadonlyIntent::ExDelete { .. } | ReadonlyIntent::Transfer { .. }
+                ReadonlyIntent::ExDelete { .. }
+                    | ReadonlyIntent::Transfer { .. }
+                    | ReadonlyIntent::ExPut { .. }
             );
             let keep_redo = matches!(
                 task.intent,
@@ -598,6 +615,7 @@ impl Editor {
             );
             let mut action_effects = Vec::new();
             let mut interrupted_substitute_report = None;
+            let mut interrupted_put_report = None;
             match task.intent {
                 ReadonlyIntent::Normal(command) => {
                     if matches!(
@@ -621,6 +639,16 @@ impl Editor {
                     self.interrupt_readonly_put(before, count, register);
                     self.check_pcmark();
                     self.finish_change();
+                }
+                ReadonlyIntent::ExPut { before, register } => {
+                    if self
+                        .put_ex_register(before, register, crate::ExSilence::Inherit)
+                        .is_ok()
+                    {
+                        let inserted = self.buffer().line_count().saturating_sub(old_line_count);
+                        interrupted_put_report =
+                            self.ex_put_report(inserted, crate::ExSilence::Inherit);
+                    }
                 }
                 ReadonlyIntent::CaseRange { .. } => {
                     let cursor = self.windows[self.active_window].cursor;
@@ -768,6 +796,13 @@ impl Editor {
                 self.message_acknowledgement =
                     Some(crate::MessageAcknowledgement::ReadonlyInterrupt);
             }
+            if let (Some(background), Some(report)) = (put_background, interrupted_put_report) {
+                let mut messages = task.line_messages;
+                messages.push(format!("{} (Interrupted)", report.text()).into());
+                self.show_readonly_history_message_lines(background, messages);
+                self.message_acknowledgement =
+                    Some(crate::MessageAcknowledgement::ReadonlyInterrupt);
+            }
             if let Some(effect) = self.take_history_report_effect("") {
                 effects.push(effect);
             }
@@ -779,7 +814,9 @@ impl Editor {
             && !task.silent
             && matches!(
                 task.intent,
-                ReadonlyIntent::ExDelete { .. } | ReadonlyIntent::Transfer { .. }
+                ReadonlyIntent::ExDelete { .. }
+                    | ReadonlyIntent::Transfer { .. }
+                    | ReadonlyIntent::ExPut { .. }
             );
         let line_background = if line_after {
             self.capture_ex_line_edit_background()
@@ -880,6 +917,28 @@ impl Editor {
                 self.check_pcmark();
                 self.finish_change();
                 Ok(Vec::new())
+            }
+            ReadonlyIntent::ExPut { before, register } => {
+                let old_count = self.buffer().line_count();
+                self.put_ex_register(before, register, crate::ExSilence::Inherit)
+                    .map(|()| {
+                        let inserted = self.buffer().line_count().saturating_sub(old_count);
+                        if let Some(report) = self.ex_put_report(inserted, self.normal_ex_silence())
+                        {
+                            if line_background.is_some() {
+                                line_messages.push(report);
+                            } else if let Some(background) = put_background {
+                                line_messages.push(report);
+                                self.show_readonly_history_message_lines(
+                                    background,
+                                    line_messages.clone(),
+                                );
+                            } else {
+                                self.report_text_cursor_message_lines(vec![report]);
+                            }
+                        }
+                        Vec::new()
+                    })
             }
             ReadonlyIntent::ExDelete {
                 first,

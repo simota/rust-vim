@@ -294,6 +294,7 @@ impl Executor {
             let silence = command.silence.with_parent(editor.normal_ex_silence());
             let line_operator = matches!(name, "delete" | "yank");
             let line_transfer = matches!(name, "move" | "copy" | "t");
+            let put = name == "put";
             if command.silence != ExSilence::Inherit
                 && !matches!(
                     name,
@@ -302,10 +303,11 @@ impl Executor {
                 && !command.command.is_print()
                 && !line_operator
                 && !line_transfer
+                && !put
             {
                 return Err("このExコマンドのsilent修飾は未対応です".into());
             }
-            if matches!(name, "delete" | "copy" | "t" | "move" | "read")
+            if matches!(name, "delete" | "copy" | "t" | "move" | "read" | "put")
                 && crate::preliminary_command(input) == Some(name)
                 && let Err(error) = editor.ensure_modifiable()
             {
@@ -359,6 +361,7 @@ impl Executor {
                         | "t"
                         | "move"
                         | "undo"
+                        | "put"
                 )
                 && crate::text_part(source, command.arguments).has_raw_bytes()
             {
@@ -536,6 +539,7 @@ impl Executor {
                         | "wq"
                         | "delete"
                         | "yank"
+                        | "put"
                         | "move"
                         | "copy"
                         | "t"
@@ -931,10 +935,31 @@ impl Executor {
                 resolved.clear();
                 continue;
             }
-            if line_operator || line_transfer {
+            if line_operator || line_transfer || put {
                 let range = match crate::address::resolve(editor, &command.range, source) {
                     Ok(range) => range,
                     Err(_) if silence == ExSilence::MessagesAndErrors => return Ok(Vec::new()),
+                    Err(error) if put => {
+                        let error = match error.as_str() {
+                            "行番号が範囲外です" => "E16: Invalid range",
+                            "範囲の開始行が終了行より後です" => {
+                                "E493: Backwards range given"
+                            }
+                            _ => return Err(report_command_error(editor, &mut messages, error)),
+                        };
+                        let input = (remaining.as_ptr() as usize)
+                            .checked_sub(input.as_ptr() as usize)
+                            .and_then(|end| end.checked_sub(1))
+                            .and_then(|end| input.get(..end))
+                            .unwrap_or(input)
+                            .trim_end_matches([' ', '\t']);
+                        return Err(report_source_command_error(
+                            editor,
+                            &mut messages,
+                            error.into(),
+                            &crate::text_part(source, input),
+                        ));
+                    }
                     Err(error) => return Err(error),
                 };
                 let version = editor.buffer().version();
@@ -955,6 +980,49 @@ impl Executor {
                             editor.report_text_cursor_message_lines(messages.clone());
                         }
                     })
+                } else if put {
+                    let argument = command.arguments;
+                    let register = argument
+                        .chars()
+                        .next()
+                        .and_then(rv_engine::RegisterName::new);
+                    let trailing = if register.is_some() {
+                        &argument[1..]
+                    } else {
+                        argument
+                    }
+                    .trim_start_matches([' ', '\t']);
+                    if !trailing.is_empty() {
+                        if silence == ExSilence::MessagesAndErrors {
+                            return Ok(Vec::new());
+                        }
+                        let mut error = ByteText::from("E488: Trailing characters: ");
+                        error.push_text(&crate::text_part(source, trailing));
+                        let end =
+                            argument.as_ptr() as usize + argument.len() - input.as_ptr() as usize;
+                        return Err(report_source_command_error(
+                            editor,
+                            &mut messages,
+                            error,
+                            &crate::text_part(source, &input[..end]),
+                        ));
+                    }
+                    let old_count = editor.buffer().line_count();
+                    let result =
+                        editor.execute_ex_put(range.last, command.force, register, silence);
+                    if let Some(report) = editor.ex_put_report(
+                        editor.buffer().line_count().saturating_sub(old_count),
+                        silence,
+                    ) {
+                        messages.push(report);
+                        editor.report_text_cursor_message_lines(messages.clone());
+                    }
+                    if let Err(error) = result
+                        && silence != ExSilence::MessagesAndErrors
+                    {
+                        return Err(report_command_error(editor, &mut messages, error));
+                    }
+                    Ok(())
                 } else {
                     crate::line_transfer::execute(
                         editor,

@@ -205,12 +205,17 @@ impl Editor {
         })
     }
     pub(super) fn put_last_insert(&mut self, before: bool, count: u32) {
-        let Some(keys) = self.last_insert.clone() else {
+        let Some(replay) = self.last_insert_replay(count) else {
             self.flush_generated_input();
             self.message = Some("直前の挿入がありません".into());
             return;
         };
         self.enter_insert(if before { 'i' } else { 'a' });
+        self.prepend_keys(replay);
+    }
+
+    pub(super) fn last_insert_replay(&self, count: u32) -> Option<Vec<QueuedKey>> {
+        let keys = self.last_insert.as_ref()?;
         let mut replay = Vec::new();
         if !keys.is_empty() {
             for _ in 0..count {
@@ -226,7 +231,7 @@ impl Editor {
             source: KeySource::Script,
             remap: false,
         });
-        self.prepend_keys(replay);
+        Some(replay)
     }
 }
 
