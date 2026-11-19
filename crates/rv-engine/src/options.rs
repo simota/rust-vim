@@ -352,6 +352,15 @@ pub static OPTION_DEFS: LazyLock<Vec<OptionDef>> = LazyLock::new(|| {
             default: OptionValue::Str(".bak,~,.o,.h,.info,.swp,.obj".into()),
         },
         OptionDef {
+            name: "cpoptions",
+            short: Some("cpo"),
+            scope: OptionScope::Global,
+            expands_environment: false,
+            minimum: None,
+            below_minimum: BelowMinimum::Clamp,
+            default: OptionValue::Str("aABceFs".into()),
+        },
+        OptionDef {
             name: "magic",
             short: None,
             scope: OptionScope::Global,
@@ -791,6 +800,27 @@ impl super::Editor {
                     .name_bytes(),
             ));
         }
+        if def.name == "cpoptions" {
+            use std::os::unix::ffi::{OsStrExt, OsStringExt};
+            const FLAGS: &[u8] = br"!#$%&*+-./;<>ABCDEFHIJKLMOPRSWXZ\abcdefgijklmnopqrstuvwxy{|";
+            let OptionValue::Str(flags) = &value else {
+                unreachable!("cpoptions type");
+            };
+            let mut kept = [false; 128];
+            let mut unique = Vec::new();
+            for &flag in flags.as_bytes() {
+                if !FLAGS.contains(&flag) {
+                    return Err(format!("E539: Illegal character <{}>", char::from(flag)));
+                }
+            }
+            for &flag in flags.as_bytes().iter().rev() {
+                if !std::mem::replace(&mut kept[usize::from(flag)], true) {
+                    unique.push(flag);
+                }
+            }
+            unique.reverse();
+            value = OptionValue::Str(OsString::from_vec(unique));
+        }
         if def.name == "fileformat" {
             use std::os::unix::ffi::OsStrExt;
             let OptionValue::Str(name) = &value else {
@@ -986,6 +1016,11 @@ impl super::Editor {
     pub fn reset_option(&mut self, name: &str) -> Result<(), String> {
         self.reset_option_with_target(name, OptionTarget::Both)
     }
+    pub fn cpoptions_contains(&self, flag: u8) -> bool {
+        use std::os::unix::ffi::OsStrExt;
+        matches!(self.option("cpo"), Some(OptionValue::Str(value)) if value.as_bytes().contains(&flag))
+    }
+
     pub fn reset_option_with_target(
         &mut self,
         name: &str,

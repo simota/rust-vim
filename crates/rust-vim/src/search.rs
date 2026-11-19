@@ -124,6 +124,7 @@ mod tests {
             ignore_case: false,
             smart_case: false,
             magic: true,
+            allow_overlap: false,
             visual: None,
             preview: None,
         }

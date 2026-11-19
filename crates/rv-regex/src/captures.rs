@@ -13,6 +13,16 @@ impl Match {
             self.capture(snapshot, group)
         }
     }
+    /// 重なりを許す走査では、一致の先頭から1文字進める。
+    pub fn next_overlapping_start(&self, snapshot: &Snapshot) -> Option<usize> {
+        let at = self.range.start;
+        let (chunk, offset) = snapshot.chunk_at_byte(at)?;
+        chunk[at - offset..]
+            .chars()
+            .next()
+            .map(|character| at + character.len_utf8())
+    }
+
     /// 次の検索を始めるUTF-8境界。行外へ延びるNative終端は次行へ進める。
     pub fn next_start(&self, snapshot: &Snapshot) -> Option<usize> {
         let mut at = self.range.end;

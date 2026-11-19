@@ -68,20 +68,28 @@ fn key(c: char) -> Key {
         _ => Key::Char(c),
     }
 }
-fn keys(editor: &mut Editor, text: &str, simplify: bool) -> Result<Vec<Key>, String> {
+#[derive(Clone, Copy)]
+struct MappingSyntax {
+    quote_backslash: bool,
+    special_keys: bool,
+}
+
+fn keys(
+    editor: &mut Editor,
+    text: &str,
+    simplify: bool,
+    syntax: MappingSyntax,
+) -> Result<Vec<Key>, String> {
     let mut out = Vec::new();
     let mut chars = text.chars();
     while let Some(c) = chars.next() {
-        if c == '\x16' {
+        if c == '\x16'
+            || (c == '\\' && (syntax.quote_backslash || chars.clone().next() == Some('|')))
+        {
             out.push(key(chars.next().unwrap_or(c)));
             continue;
         }
-        if c == '\\' && chars.clone().next() == Some('|') {
-            chars.next();
-            out.push(Key::Char('|'));
-            continue;
-        }
-        if c == '<' {
+        if c == '<' && syntax.special_keys {
             let tail = chars.as_str();
             let raw = &text[text.len() - tail.len() - 1..];
             if let Some((name, suffix)) = crate::options::mapping_key_name(raw) {
@@ -341,6 +349,10 @@ pub(super) fn execute(
         remap: !name.contains("noremap"),
         ..MappingOptions::default()
     };
+    let mut syntax = MappingSyntax {
+        quote_backslash: !editor.cpoptions_contains(b'B'),
+        special_keys: !editor.cpoptions_contains(b'<'),
+    };
     loop {
         let rest = if let Some(rest) = text.strip_prefix("<buffer>") {
             options.scope = MappingScope::Buffer;
@@ -358,6 +370,7 @@ pub(super) fn execute(
             options.unique = true;
             rest
         } else if let Some(rest) = text.strip_prefix("<special>") {
+            syntax.special_keys = true;
             rest
         } else {
             break;
@@ -371,8 +384,8 @@ pub(super) fn execute(
         if text.is_empty() {
             return Err("unmapには左辺が必要です".into());
         }
-        let simplified = keys(editor, text, true)?;
-        let primary = keys(editor, text, false)?;
+        let simplified = keys(editor, text, true, syntax)?;
+        let primary = keys(editor, text, false, syntax)?;
         let first = editor.remove_mapping_in_scope(options.scope, &modes, &simplified);
         return if primary == simplified {
             first
@@ -384,14 +397,14 @@ pub(super) fn execute(
     let mut chars = text.char_indices();
     let mut end = text.len();
     while let Some((at, c)) = chars.next() {
-        if c == '\x16' {
+        if c == '\x16' || (c == '\\' && syntax.quote_backslash) {
             chars.next();
         } else if matches!(c, ' ' | '\t') {
             end = at;
             break;
         }
     }
-    let lhs = keys(editor, &text[..end], false)?;
+    let lhs = keys(editor, &text[..end], false, syntax)?;
     let rhs = text[end..].trim_start_matches([' ', '\t']);
     if lhs.is_empty() || rhs.is_empty() {
         let mut lines = Vec::new();
@@ -469,8 +482,8 @@ pub(super) fn execute(
     let rhs = if rhs.eq_ignore_ascii_case("<nop>") {
         Vec::new()
     } else {
-        keys(editor, rhs, true)?
+        keys(editor, rhs, true, syntax)?
     };
-    let simplified = keys(editor, &text[..end], true)?;
+    let simplified = keys(editor, &text[..end], true, syntax)?;
     editor.set_mapping_pair_with_options(&modes, simplified, lhs, rhs, options)
 }

@@ -531,3 +531,58 @@ fn query_groups_shared_modes_and_keeps_a_select_only_entry_visible() {
         );
     }
 }
+
+#[test]
+fn cpoptions_b_controls_quoting_for_definition_and_unmap() {
+    use rv_engine::{MappingMode, MappingScope};
+    let mut e = editor("abc");
+    for command in ["set cpo-=B", r"nmap a\ b x", r"nmap d\<Up> i\<Up><Esc>"] {
+        e.execute_ex(command);
+    }
+    let mappings = e.mapping_listing_in_scope(MappingScope::Global, &[MappingMode::Normal]);
+    let chars = |text: &str| text.chars().map(Key::Char).collect::<Vec<_>>();
+    assert!(
+        mappings
+            .iter()
+            .any(|m| m.lhs == chars("a b") && m.rhs == chars("x"))
+    );
+    let mut rhs = chars("i<Up>");
+    rhs.push(Key::Escape);
+    assert!(
+        mappings
+            .iter()
+            .any(|m| m.lhs == chars("d<Up>") && m.rhs == rhs)
+    );
+    e.execute_ex(r"nunmap a\ b");
+    assert!(e.message().is_none());
+    assert!(
+        !e.mapping_listing_in_scope(MappingScope::Global, &[MappingMode::Normal])
+            .iter()
+            .any(|m| m.lhs == chars("a b"))
+    );
+}
+
+#[test]
+fn cpoptions_less_than_is_overridden_by_the_special_attribute() {
+    use rv_engine::{MappingMode, MappingScope};
+    let mut e = editor("abc");
+    for command in [
+        "set cpo+=<",
+        "nmap <silent><Up> <Down>",
+        "nmap <special><Up> <Down>",
+    ] {
+        e.execute_ex(command);
+    }
+    let mappings = e.mapping_listing_in_scope(MappingScope::Global, &[MappingMode::Normal]);
+    let chars = |text: &str| text.chars().map(Key::Char).collect::<Vec<_>>();
+    assert!(
+        mappings
+            .iter()
+            .any(|m| m.lhs == chars("<Up>") && m.rhs == chars("<Down>"))
+    );
+    assert!(
+        mappings
+            .iter()
+            .any(|m| m.lhs == [Key::Up] && m.rhs == [Key::Down])
+    );
+}

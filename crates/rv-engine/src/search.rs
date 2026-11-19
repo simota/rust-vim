@@ -612,6 +612,7 @@ impl Editor {
                 self.shift_search_position(position, -i128::from(self.search_offset.amount));
         }
         let mut wrapped = false;
+        let skip_overlapping_matches = self.cpoptions_contains(b'c');
         let byte = self.buffer().pos_to_byte(position).unwrap_or(0);
         let mut selected = byte..byte;
         let mut selected_end = position;
@@ -752,7 +753,11 @@ impl Editor {
                 }
                 index += 1;
                 let end_line = end_pos.line;
-                if reported.line == consumed && end_line == consumed && !found.range.is_empty() {
+                if skip_overlapping_matches
+                    && reported.line == consumed
+                    && end_line == consumed
+                    && !found.range.is_empty()
+                {
                     let Some(next) = found.next_start(&snapshot) else {
                         break;
                     };
@@ -760,11 +765,8 @@ impl Editor {
                     continue;
                 }
                 if reported.line == consumed && end_line == consumed {
-                    let (chunk, offset) = snapshot
-                        .chunk_at_byte(found.range.start)
-                        .expect("match chunk");
-                    if let Some(c) = chunk[found.range.start - offset..].chars().next() {
-                        start = found.range.start + c.len_utf8();
+                    if let Some(next) = found.next_overlapping_start(&snapshot) {
+                        start = next;
                         continue;
                     }
                     break;

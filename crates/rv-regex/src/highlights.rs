@@ -72,6 +72,16 @@ impl Regex {
         &self,
         snapshot: &Snapshot,
         visual: Option<RangeInclusive<usize>>,
+        cancelled: impl FnMut() -> bool,
+    ) -> Result<Option<HighlightMap>, Error> {
+        self.highlights_with_overlap(snapshot, visual, false, cancelled)
+    }
+
+    pub fn highlights_with_overlap(
+        &self,
+        snapshot: &Snapshot,
+        visual: Option<RangeInclusive<usize>>,
+        allow_overlap: bool,
         mut cancelled: impl FnMut() -> bool,
     ) -> Result<Option<HighlightMap>, Error> {
         if cancelled() {
@@ -96,10 +106,7 @@ impl Regex {
             }
             if found.range.is_empty() {
                 let byte = found.range.start;
-                let next = snapshot
-                    .chunk_at_byte(byte)
-                    .and_then(|(chunk, offset)| chunk[byte - offset..].chars().next())
-                    .map(|character| byte + character.len_utf8());
+                let next = found.next_overlapping_start(snapshot);
                 // 行末LFとEOFは、view側で行末の仮想スペースとして描く。
                 result.paint(byte..next.unwrap_or(byte + 1));
                 let Some(next) = next else {
@@ -109,7 +116,12 @@ impl Regex {
             } else {
                 let end = found.groups[0].as_ref().expect("whole capture").end;
                 result.paint(found.range.start..end.min(snapshot.len_bytes() + 1));
-                let Some(next) = found.next_start(snapshot) else {
+                let next = if allow_overlap {
+                    found.next_overlapping_start(snapshot)
+                } else {
+                    found.next_start(snapshot)
+                };
+                let Some(next) = next else {
                     return Ok(Some(result));
                 };
                 start = next;

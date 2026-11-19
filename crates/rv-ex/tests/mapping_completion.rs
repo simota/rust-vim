@@ -116,3 +116,39 @@ fn mapping_lhs_completion_uses_the_magic_option() {
         );
     }
 }
+
+#[test]
+fn cpoptions_controls_mapping_candidate_quoting() {
+    let mut e = editor();
+    for command in [
+        "nmap a<Space>b noop",
+        "nmap a<Bslash>b noop",
+        "nmap a<lt>b noop",
+        "nmap <Up> noop",
+    ] {
+        e.execute_ex(command);
+    }
+    for (flags, expected) in [
+        ("aABceFs", ["a\x16 b", "a\x16<b", "a\\b"]),
+        ("aAceFs", ["a\\ b", "a\\<b", "a\\\\b"]),
+        ("aABceFs<", ["a\x16 b", "a<b", "a\\b"]),
+        ("aAceFs<", ["a<b", "a\\ b", "a\\\\b"]),
+    ] {
+        e.execute_ex(&format!("set cpo={flags}"));
+        let CommandLineCompletion::Matches { matches, .. } =
+            rv_ex::Executor.complete_command_line(&e, "nmap a")
+        else {
+            panic!("missing candidates for {flags}");
+        };
+        assert_eq!(
+            matches.iter().map(|m| m.as_str()).collect::<Vec<_>>(),
+            expected
+        );
+    }
+    for input in ["nmap <U", "nmap <special><U"] {
+        assert!(matches!(
+            rv_ex::Executor.complete_command_line(&e, input),
+            CommandLineCompletion::Literal
+        ));
+    }
+}

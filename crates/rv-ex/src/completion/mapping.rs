@@ -18,8 +18,9 @@ impl Default for Settings {
 impl Settings {
     pub(super) fn for_editor(editor: &Editor) -> Self {
         Self {
+            backslash_literal: editor.cpoptions_contains(b'B'),
+            special_literal: editor.cpoptions_contains(b'<'),
             magic: editor.magic(),
-            ..Self::default()
         }
     }
 }

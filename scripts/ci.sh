@@ -256,6 +256,7 @@ python3 scripts/pty-native-search.py
 python3 scripts/pty-hlsearch.py
 python3 scripts/pty-incsearch.py
 python3 scripts/pty-magic-option.py
+python3 scripts/pty-cpoptions.py
 python3 scripts/pty-expansion-cancel.py
 python3 scripts/pty-expansion-cancel.py --option
 python3 scripts/differential-ex-edit.py

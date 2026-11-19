@@ -224,3 +224,22 @@ fn repeats_and_empty_queries_keep_the_magic_of_the_saved_pattern() {
         assert_eq!(register(&editor, '/'), "a.b");
     }
 }
+
+#[test]
+fn cpoptions_c_controls_forward_and_backward_overlap() {
+    for (cpo, keys_before, expected) in [
+        ("aABceFs", "/aa\r", [2, 0]),
+        ("aABeFs", "/aa\r", [1, 2]),
+        ("aABceFs", "G$?aa\r", [2, 0]),
+        ("aABeFs", "G$?aa\r", [3, 2]),
+    ] {
+        let mut editor = Editor::with_text("aaaaa\naaaaa".into());
+        editor
+            .set_option("cpo", rv_engine::OptionValue::Str(cpo.into()))
+            .unwrap();
+        keys(&mut editor, keys_before);
+        assert_eq!(editor.cursor().1, expected[0], "{cpo} {keys_before:?}");
+        keys(&mut editor, "n");
+        assert_eq!(editor.cursor().1, expected[1], "{cpo} {keys_before:?}");
+    }
+}

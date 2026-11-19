@@ -314,3 +314,23 @@ fn preview_and_highlights_use_the_appropriate_magic_mode() {
     assert_eq!(preview.range, 19..22);
     assert!(!editor.search_highlights().unwrap().contains(15));
 }
+
+#[test]
+fn cpoptions_c_changes_the_preview_and_all_highlighted_overlaps() {
+    let mut e = Editor::with_text("aaaaa\naaaaa".into());
+    for (option, value) in [
+        ("is", OptionValue::Bool(true)),
+        ("hls", OptionValue::Bool(true)),
+        ("cpo", OptionValue::Str("aABeFs".into())),
+    ] {
+        e.set_option(option, value).unwrap();
+    }
+    keys(&mut e, "/aa");
+    assert_eq!(e.search_preview().unwrap().range, 1..3);
+    assert!(e.search_highlights().unwrap().contains(4));
+    assert!(e.search_highlights().unwrap().contains(10));
+    keys(&mut e, "\r");
+    assert_eq!(e.cursor(), (0, 1));
+    assert!(e.search_highlights().unwrap().contains(4));
+    assert!(e.search_highlights().unwrap().contains(10));
+}

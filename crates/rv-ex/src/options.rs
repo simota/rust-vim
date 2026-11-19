@@ -474,6 +474,12 @@ fn execute_set_words(
                 editor.set_option_with_target(name, OptionValue::Bool(false), target)?;
             } else if def.name == "fileformats" && suffix == "&vi" {
                 editor.set_option_with_target(name, OptionValue::Str("".into()), target)?;
+            } else if def.name == "cpoptions" && suffix == "&vi" {
+                editor.set_option_with_target(
+                    name,
+                    OptionValue::Str("aAbBcCdDeEfFgHiIjJkKlLmMnoOpPqrRsStuvwWxXyZ$!%*-+<>;".into()),
+                    target,
+                )?;
             } else {
                 editor.reset_option_with_target(name, target)?;
             }
@@ -631,7 +637,7 @@ fn execute_set_words(
                 target,
             )
             .map_err(|error| {
-                if error.starts_with("E21:") {
+                if error.starts_with("E21:") || error.starts_with("E539:") {
                     error
                 } else {
                     "E474: Invalid argument".into()

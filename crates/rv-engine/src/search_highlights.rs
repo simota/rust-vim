@@ -37,6 +37,7 @@ pub struct SearchHighlightRequest {
     pub ignore_case: bool,
     pub smart_case: bool,
     pub magic: bool,
+    pub allow_overlap: bool,
     pub visual: Option<RangeInclusive<usize>>,
     pub preview: Option<IncSearchRequest>,
 }
@@ -56,6 +57,9 @@ impl SearchHighlightRequest {
             editor.search_pattern = input.previous_pattern.clone();
             editor.search_pattern_magic = input.previous_magic;
             editor.set_option("magic", OptionValue::Bool(self.magic))?;
+            if self.allow_overlap {
+                editor.set_option("cpo", OptionValue::Str("".into()))?;
+            }
             editor.set_option("ignorecase", OptionValue::Bool(self.ignore_case))?;
             editor.set_option("smartcase", OptionValue::Bool(self.smart_case))?;
             editor.set_option("wrapscan", OptionValue::Bool(input.wrapscan))?;
@@ -107,7 +111,7 @@ impl SearchHighlightRequest {
             },
         )
         .map_err(|error| error.to_string())?
-        .highlights(&self.snapshot, visual, cancelled)
+        .highlights_with_overlap(&self.snapshot, visual, self.allow_overlap, cancelled)
         .map(|map| {
             map.map(|map| {
                 Arc::new(SearchHighlightResult {
@@ -179,6 +183,7 @@ impl HighlightState {
             && self.job.snapshot.shares_text(&snapshot)
             && self.job.ignore_case == enabled(editor, "ignorecase")
             && self.job.smart_case == enabled(editor, "smartcase")
+            && self.job.allow_overlap != editor.cpoptions_contains(b'c')
             && (!self.job.pattern.as_str().contains(r"\%V")
                 || self.job.visual
                     == editor.search_visual_range_at(
@@ -301,6 +306,7 @@ impl Editor {
             } else {
                 self.search_pattern_magic
             },
+            allow_overlap: !self.cpoptions_contains(b'c'),
             visual,
             preview,
         };

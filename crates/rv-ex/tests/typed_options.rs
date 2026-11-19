@@ -116,3 +116,29 @@ fn report_is_global_and_negative_values_fall_back_to_one() {
     e.execute_ex("set report&vim | set report?");
     assert_eq!(e.message(), Some("  report=2"));
 }
+
+#[test]
+fn cpoptions_validates_and_keeps_last_occurrences_under_list_operators() {
+    let mut e = editor();
+    for (cmd, expected) in [
+        ("set cpo?", "aABceFs"),
+        (
+            "set cpo&vi",
+            "aAbBcCdDeEfFgHiIjJkKlLmMnoOpPqrRsStuvwWxXyZ$!%*-+<>;",
+        ),
+        ("set cpo&vim", "aABceFs"),
+        ("set cpo=BccB", "cB"),
+        ("set cpo+=c", "Bc"),
+        ("set cpo^=c", "Bc"),
+        ("setlocal cpo-=B", "c"),
+        ("setglobal cpo+=<", "c<"),
+    ] {
+        e.execute_ex(cmd);
+        let actual = e.option("cpoptions");
+        let expected = OptionValue::Str(expected.into());
+        assert_eq!(actual, Some(&expected), "{cmd}: {:?}", e.message());
+    }
+    e.execute_ex("set cpo=0");
+    assert_eq!(e.message(), Some("E539: Illegal character <0>: cpo=0"));
+    assert_eq!(e.option("cpo"), Some(&OptionValue::Str("c<".into())));
+}
