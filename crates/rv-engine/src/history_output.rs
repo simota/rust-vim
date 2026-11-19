@@ -237,7 +237,76 @@ impl HistoryOutput {
         self.shown
     }
     pub fn more(&self) -> bool {
-        self.shown < self.lines.len()
+        if self.completion_listing {
+            self.paging && self.page_end <= self.lines.len()
+        } else {
+            self.shown < self.lines.len()
+        }
+    }
+    pub fn is_completion_listing(&self) -> bool {
+        self.completion_listing
+    }
+    fn navigate_page(&mut self, key: Key, rows: u16) -> bool {
+        let page = usize::from(rows.saturating_sub(1)).max(1);
+        let half_page = usize::from(rows / 2).max(1);
+        let back = match key {
+            Key::Char('b')
+            | Key::Special {
+                name: [b'k', b'P'],
+                modifiers: 0,
+            } => Some(page),
+            Key::Char('u') => Some(half_page),
+            Key::Char('k') | Key::Up => Some(1),
+            Key::Backspace | Key::Char('\x08') if self.more() => Some(1),
+            Key::Char('g') => Some(usize::MAX),
+            _ => None,
+        };
+        if let Some(count) = back.filter(|_| self.paging) {
+            let before = self.shown;
+            let first_page = page + usize::from(self.completion_listing);
+            self.page_end = self
+                .shown
+                .saturating_sub(count)
+                .max(first_page)
+                .min(self.shown);
+            self.shown = self.lines.len().min(self.page_end);
+            if !self.completion_listing {
+                self.record_screen_change(HistoryScreenChange::Backward {
+                    lines: self.lines[self.shown.saturating_sub(page)..self.shown].to_vec(),
+                    insert: count == 1,
+                    moved: before != self.shown,
+                });
+            }
+            return true;
+        }
+        if !self.more() {
+            return false;
+        }
+        let advance = match key {
+            Key::Char(' ' | 'f')
+            | Key::Special {
+                name: [b'k', b'N'],
+                modifiers: 0,
+            } => Some(page),
+            Key::Enter | Key::Char('\r' | '\n' | 'j') | Key::Down => Some(1),
+            Key::Char('d') => Some(half_page),
+            Key::Char('G') => Some(usize::MAX),
+            _ => None,
+        };
+        let Some(count) = advance else {
+            return false;
+        };
+        let first = self.shown;
+        self.page_end = self.shown.saturating_add(count);
+        self.shown = self.lines.len().min(self.page_end);
+        self.printed = self.printed.max(self.shown);
+        if !self.completion_listing {
+            self.record_screen_change(HistoryScreenChange::Forward {
+                lines: self.lines[first..self.shown].to_vec(),
+                prompt: self.prompt(),
+            });
+        }
+        true
     }
     pub fn screen_changes(&self) -> &[HistoryScreenChange] {
         &self.screen_changes
@@ -1007,11 +1076,32 @@ impl Editor {
             self.rows,
             HistoryBackground::capture(self),
             ambiwidth,
-            false,
+            self.message_paging_enabled(),
         );
         output.streaming = true;
         output.completion_listing = true;
+        if output.paging {
+            output.page_end = usize::from(self.rows).max(1);
+            output.shown = output.lines.len().min(output.page_end);
+            output.printed = output.shown;
+        }
         self.command_completion_output = Some(output);
+    }
+    pub(super) fn consume_completion_page_key(&mut self, key: Key) -> bool {
+        let Some(output) = self
+            .command_completion_output
+            .as_mut()
+            .filter(|output| output.completion_listing && output.more())
+        else {
+            return false;
+        };
+        output.help = false;
+        if matches!(key, Key::Char('q' | '\x03') | Key::Escape) {
+            output.paging = false;
+        } else if !output.navigate_page(key, self.rows) {
+            output.help = true;
+        }
+        true
     }
     pub fn command_completion_output(&self) -> Option<&HistoryOutput> {
         self.command_completion_output.as_ref()
@@ -1278,65 +1368,18 @@ impl Editor {
     }
     pub(super) fn consume_history_output_key(&mut self, key: Key) -> Vec<Effect> {
         let mut output = self.history_output.take().expect("history output");
-        let page = usize::from(self.rows.saturating_sub(1)).max(1);
         output.help = false;
-        let back = match key {
-            Key::Char('b')
-            | Key::Special {
-                name: [b'k', b'P'],
-                modifiers: 0,
-            } => Some(page),
-            Key::Char('u') => Some(usize::from(self.rows / 2).max(1)),
-            Key::Char('k') | Key::Up => Some(1),
-            Key::Backspace | Key::Char('\x08') if output.more() => Some(1),
-            Key::Char('g') => Some(usize::MAX),
-            _ => None,
-        };
-        if let Some(count) = back.filter(|_| output.paging) {
-            let before = output.shown;
-            output.page_end = output
-                .shown
-                .saturating_sub(count)
-                .max(page)
-                .min(output.shown);
-            output.shown = output.lines.len().min(output.page_end);
-            output.record_screen_change(HistoryScreenChange::Backward {
-                lines: output.lines[output.shown.saturating_sub(page)..output.shown].to_vec(),
-                insert: count == 1,
-                moved: before != output.shown,
-            });
+        let was_more = output.more();
+        if output.navigate_page(key, self.rows) {
+            let completed = was_more && !output.more();
             self.history_output = Some(output);
-            return Vec::new();
+            return if completed {
+                self.resume_history_continuation()
+            } else {
+                Vec::new()
+            };
         }
         if output.more() {
-            let advance = match key {
-                Key::Char(' ' | 'f')
-                | Key::Special {
-                    name: [b'k', b'N'],
-                    modifiers: 0,
-                } => Some(page),
-                Key::Enter | Key::Char('\r' | '\n' | 'j') | Key::Down => Some(1),
-                Key::Char('d') => Some(usize::from(self.rows / 2).max(1)),
-                Key::Char('G') => Some(usize::MAX),
-                _ => None,
-            };
-            if let Some(count) = advance {
-                let first = output.shown;
-                output.page_end = output.shown.saturating_add(count);
-                output.shown = output.lines.len().min(output.page_end);
-                output.printed = output.printed.max(output.shown);
-                let complete = !output.more();
-                output.record_screen_change(HistoryScreenChange::Forward {
-                    lines: output.lines[first..output.shown].to_vec(),
-                    prompt: output.prompt(),
-                });
-                self.history_output = Some(output);
-                return if complete {
-                    self.resume_history_continuation()
-                } else {
-                    Vec::new()
-                };
-            }
             if matches!(key, Key::Char('q' | ':' | '\x03') | Key::Escape) {
                 self.history_restore = None;
                 if output.screen_changes.is_empty() {

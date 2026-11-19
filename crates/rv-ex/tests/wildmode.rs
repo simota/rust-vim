@@ -58,3 +58,22 @@ fn wildmode_option_operators_preserve_native_order_and_global_scope() {
         assert_eq!(editor.global_option("wim"), Some(&expected), "{command}");
     }
 }
+
+#[test]
+fn long_candidate_list_uses_more_keys_then_returns_to_the_original_command() {
+    let mut editor = Editor::default().with_ex_handler(Rc::new(rv_ex::Executor));
+    editor.handle(Event::Resize { rows: 8, cols: 30 });
+    input(&mut editor, ":set wim=list more\r:\t");
+    let output = editor.command_completion_output().expect("candidate list");
+    assert!(output.more());
+    assert_eq!(output.shown(), 8);
+    input(&mut editor, "\r");
+    let output = editor.command_completion_output().expect("candidate list");
+    assert!(output.more());
+    assert_eq!(output.shown(), 9);
+    input(&mut editor, "q");
+    assert_eq!(editor.command_line(), Some(""));
+    let output = editor.command_completion_output().expect("retained page");
+    assert!(!output.more());
+    assert_eq!(output.shown(), 9);
+}

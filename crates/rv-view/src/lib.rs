@@ -189,6 +189,9 @@ fn render_completion_output(editor: &Editor, frame: &mut Frame) {
     let (_, rows) = frame.dimensions();
     if let Some(output) = editor.command_completion_output() {
         render_history_output_value(editor, frame, output);
+        if output.more() {
+            return;
+        }
         if editor.command_line().is_some() {
             render_status(editor, frame);
         } else if rows > 0 {
@@ -399,10 +402,12 @@ fn render_history_output_value(
         let width = prompt_lines
             .last()
             .map_or(0, |line| editor.ambiwidth().width(line));
-        frame.set_cursor(Some((
-            width.min(usize::from(cols - 1)) as u16,
-            (prompt_row + prompt_height - 1) as u16,
-        )));
+        let row = (prompt_row + prompt_height - 1) as u16;
+        if output.is_completion_listing() && output.more() && width >= usize::from(cols) {
+            frame.set_pending_wrap_cursor(row);
+        } else {
+            frame.set_cursor(Some((width.min(usize::from(cols - 1)) as u16, row)));
+        }
     }
     frame.set_cursor_base_style(Style::Normal);
 }
