@@ -11,11 +11,30 @@ cases += [('long-bar-cancel',long_commands,'nmap | d'),('long-bar-finish',long_c
 cases += [(f'width-{17+size}',['nnoremap Q '+('x'*size)],'nmap Q') for size in [62,63,64]]
 cases += [('c1-single',['nmap <Char-128> x'],'nmap'),('c1-multiple',['nmap <Char-128> x','nmap Q y'],'nmap'),('c1-first',['nmap <Char-128> x','nmap 日本 y'],'nmap')]
 cases += [(f'c1-term-{value}',[f'set <Char-{value}>=CUSTOM'],f'set <Char-{value}>?') for value in [128,159]]
+missing = 'E31: No such mapping'
+invalid = 'E474: Invalid argument'
+invalid_lhs = 'Q' * 51
+validation = [
+    ('missing-global', ['nmap Q x'], 'nunmap Z|set number', missing),
+    ('missing-local-empty', ['nmap Q x'], 'nunmap <buffer> Q', missing),
+    ('missing-local-other', ['nmap <buffer> Q x'], 'nunmap <buffer> Z', missing),
+    ('unmap-no-lhs', ['nmap Q x'], 'nunmap', invalid),
+    ('unmap-no-local-lhs', ['nmap <buffer> Q x'], 'nunmap <buffer>', invalid),
+    ('clear-global-extra', ['nmap Q x'], 'nmapclear Q', invalid),
+    ('clear-local-extra', ['nmap <buffer> Q x'], 'nmapclear <buffer> Q', invalid),
+    ('define-too-long', [], f'nmap {invalid_lhs} x', invalid),
+    ('query-too-long', [], f'nmap {invalid_lhs}', invalid),
+    ('unmap-too-long', [], f'nunmap {invalid_lhs}', invalid),
+]
+diagnostics = {name: error for name, _, _, error in validation}
+cases += [(name, commands, query) for name, commands, query, _ in validation]
 output=Path(os.environ.get('RV_MAPPING_LIST_PTY_OBSERVATIONS','target/mapping-list-pty.json'));rows=[]
 for name,commands,query in cases:
     prelude=b''.join((':'+command+'\r').encode() for command in commands)
     case=(name,original,prelude,(':'+query+'\r').encode(),False)
     def ready(screen):
+        if name in diagnostics:
+            return screen['rows'][-1] == diagnostics[name]
         if name.startswith('c1-term-'):return any(row.endswith('CUSTOM') and '   ' in row for row in screen['rows'])
         header='n  ' if name.startswith('c1-') else 'n  Q'
         return any(header in row or 'No mapping found' in row or '-- More --' in row for row in screen['rows'])
@@ -28,4 +47,4 @@ for name,commands,query in cases:
     expected=b'next\nlast\n' if name=='long-bar-finish' else original
     for value in [native,rust]:assert bytes(value['source'])==original and bytes(value['saved'])==expected and value['exit']==0 and value['restored']
     print(name,differences,flush=True)
-assert len(rows)==15 and not any(row['differences'] for row in rows)
+assert len(rows)==25 and not any(row['differences'] for row in rows)

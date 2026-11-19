@@ -340,7 +340,7 @@ pub(super) fn execute(
             MappingScope::Global
         };
         if !text.is_empty() {
-            return Err("mapclearに余分な引数があります".into());
+            return Err("E474: Invalid argument".into());
         }
         editor.clear_mappings_in_scope(scope, &modes);
         return Ok(());
@@ -382,7 +382,7 @@ pub(super) fn execute(
     }
     if name.contains("unmap") {
         if text.is_empty() {
-            return Err("unmapには左辺が必要です".into());
+            return Err("E474: Invalid argument".into());
         }
         let simplified = keys(editor, text, true, syntax)?;
         let primary = keys(editor, text, false, syntax)?;
@@ -407,6 +407,9 @@ pub(super) fn execute(
     let lhs = keys(editor, &text[..end], false, syntax)?;
     let rhs = text[end..].trim_start_matches([' ', '\t']);
     if lhs.is_empty() || rhs.is_empty() {
+        if !lhs.is_empty() {
+            rv_engine::validate_mapping_lhs(&lhs)?;
+        }
         let mut lines = Vec::new();
         let scopes: &[MappingScope] = if options.scope == MappingScope::Buffer {
             &[MappingScope::Buffer]

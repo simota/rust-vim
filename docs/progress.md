@@ -310,6 +310,8 @@ warnはa0c4366にコミットした。自動保存失敗時の隔離候補は、
 
 無名readの統合はfmt・全feature Clippy・Rust 2631件（失敗・無視0）、実端末11対のすべてが成功した。入力1344件とGit設定・hook14件を照合。証跡はgates-unnamed-read-refusal/verified-final.json。マッピングの統合は同監督2169311で続けて起動した。クリーンクローン全CI d7d7edeは全Rust検証を進行中。
 
+マッピング拒否の統合はfmt・全feature Clippy・Rust 2633件（失敗・無視0）、実端末25対がすべて成功した。入力1344件とGit設定・hook14件を照合した。証跡はgates-mapping-validation/verified-final.json。d7d7edeの全CIは全Rustを通過し、修正したスモークと続く読込・保存の実端末検査を通過した。固定VimとのEx実端末比較を実行中。
+
 別の未完了項目magicを固定Vimで15条件観測した。新しい検索・番地・globalは現在のmagicを使い、nや空検索、空の検索番地は保存時の設定を使う。検索レジスタに直接代入したパターンはmagicで解釈し、\m/\Mは初期値を上書きする。隔離の正規表現パーサに初期モード、Engineに型付きmagicと保存済みモードを接続した。先行設定エラーを再現し、正規表現143件、Normal検索18件、番地17件とglobalの関連試験が成功した。未接続は検索区切りの走査、増分検索と強調の要求、global・置換で以前のパターンを再利用する場合、置換とmapping補完。隔離先はmagic-option/checkout、固定Vimの証跡はmagic-option/native.json。
 
 旧c7cf9f3の全CIは監督4166077がexit 1で終了した。入力監査差異0。`pty-filter-pending-interrupt.py`のNative側で、子processの完了前に観測してchild_startedがfalseだった。同じ既存試験の再実行でも、異なるCtrl-C形式で同じ未完了画面を採取した。両方とも後続raw出力にフィルタ完了の3行報告があり、終了/保存/端末復元は成功。元ログと失敗画面を /tmp/rust-vim-ci-c7cf9f3-audit に保持。子の完了目印と端末モードを待ち、報告行が出る条件ではその画面を待って採取するよう修正。元のCtrl-C形式、readonly/通常、行数を維持し、固定c7cf9f3とde39386の両実行物で各18実PTY対が全一致した。証跡はfilter-pending-recheckのsettled-cases.jsonとcurrent/settled-cases.json。観測修正を5f405f8へコミットした。全CIの最新commitでの成功は未達。

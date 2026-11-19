@@ -16,7 +16,9 @@ pub use command_line_completion::{
 };
 pub use command_line_echo::{CommandLineEcho, CommandLineEchoCell};
 mod mapping;
-pub use mapping::{MappingListing, MappingMode, MappingOptions, MappingScope};
+pub use mapping::{
+    MappingListing, MappingMode, MappingOptions, MappingScope, validate_mapping_lhs,
+};
 pub use rv_core::{ByteText, NativeCodepoint, is_composing};
 mod cells;
 pub use cells::{

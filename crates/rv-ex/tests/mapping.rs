@@ -330,6 +330,69 @@ fn buffer_local_exact_mapping_shadows_global_and_unmap_reveals_it() {
 }
 
 #[test]
+fn invalid_unmap_and_mapclear_report_native_errors_and_stop_the_tail() {
+    for (definition, command, expected) in [
+        ("nmap Q x", "nunmap Z", "E31: No such mapping"),
+        ("nmap Q x", "nunmap <buffer> Q", "E31: No such mapping"),
+        (
+            "nmap <buffer> Q x",
+            "nunmap <buffer> Z",
+            "E31: No such mapping",
+        ),
+        ("nmap Q x", "nunmap", "E474: Invalid argument"),
+        (
+            "nmap <buffer> Q x",
+            "nunmap <buffer>",
+            "E474: Invalid argument",
+        ),
+        ("nmap Q x", "nmapclear Q", "E474: Invalid argument"),
+        (
+            "nmap <buffer> Q x",
+            "nmapclear <buffer> Q",
+            "E474: Invalid argument",
+        ),
+    ] {
+        let mut e = editor("abcdef");
+        assert!(e.execute_ex(definition).is_empty());
+        input(&mut e, "ll");
+        assert!(e.execute_ex(&format!("{command}|set number")).is_empty());
+        assert_eq!(e.message(), Some(expected), "{command}");
+        assert!(e.message_keeps_text_cursor());
+        assert_eq!(e.cursor(), (0, 2));
+        assert_eq!(
+            e.option("number"),
+            Some(&rv_engine::OptionValue::Bool(false))
+        );
+        input(&mut e, "0Q");
+        assert_eq!(e.buffer().text(), "bcdef");
+    }
+}
+
+#[test]
+fn mapping_commands_validate_the_internal_lhs_size_before_listing_or_mutating() {
+    let mut e = editor("abcdef");
+    let valid = "Q".repeat(50);
+    let oversized = "Q".repeat(51);
+    assert!(e.execute_ex(&format!("nmap {valid} x")).is_empty());
+    assert_eq!(e.message(), None);
+    for command in [
+        format!("nmap {oversized} x"),
+        format!("nmap {oversized}"),
+        format!("nunmap {oversized}"),
+    ] {
+        assert!(e.execute_ex(&command).is_empty(), "{command}");
+        assert_eq!(e.message(), Some("E474: Invalid argument"), "{command}");
+        assert!(e.message_keeps_text_cursor());
+        assert_eq!(
+            e.mapping_definitions(rv_engine::MappingMode::Normal).len(),
+            1
+        );
+    }
+    input(&mut e, &valid);
+    assert_eq!(e.buffer().text(), "bcdef");
+}
+
+#[test]
 fn local_complete_mapping_waits_for_a_longer_global_prefix_unless_nowait() {
     for (attribute, first) in [("", "abcdef"), ("<nowait>", "bcdef")] {
         let mut e = editor("abcdef");

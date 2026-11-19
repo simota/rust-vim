@@ -260,7 +260,7 @@ pub(crate) enum MappingStep {
     Expanded,
     Waiting(Vec<Effect>),
 }
-fn validate_lhs(keys: &[Key]) -> Result<(), String> {
+pub fn validate_mapping_lhs(keys: &[Key]) -> Result<(), String> {
     let encoded_len: usize = keys
         .iter()
         .map(|key| {
@@ -293,7 +293,7 @@ fn validate_lhs(keys: &[Key]) -> Result<(), String> {
         })
         .sum();
     if keys.is_empty() || encoded_len > 50 {
-        Err("マッピング左辺は内部符号化で1〜50バイトにしてください".into())
+        Err("E474: Invalid argument".into())
     } else {
         Ok(())
     }
@@ -348,7 +348,7 @@ impl Editor {
         rhs: Vec<Key>,
         options: MappingOptions,
     ) -> Result<(), String> {
-        validate_lhs(&lhs)?;
+        validate_mapping_lhs(&lhs)?;
         let duplicate = |table: &Mappings| {
             modes
                 .iter()
@@ -587,10 +587,10 @@ impl Editor {
         modes: &[MappingMode],
         keys: &[Key],
     ) -> Result<(), String> {
-        validate_lhs(keys)?;
+        validate_mapping_lhs(keys)?;
         self.pending_mapping = None;
         let Some(table) = self.existing_mapping_table_mut(scope) else {
-            return Err("マッピングがありません".into());
+            return Err("E31: No such mapping".into());
         };
         let lhs = modes
             .iter()
@@ -616,7 +616,7 @@ impl Editor {
         if removed {
             Ok(())
         } else {
-            Err("マッピングがありません".into())
+            Err("E31: No such mapping".into())
         }
     }
     pub fn clear_mappings(&mut self, modes: &[MappingMode]) {
