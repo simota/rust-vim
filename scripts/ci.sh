@@ -298,6 +298,7 @@ python3 scripts/pty-literal-protocol.py
 python3 scripts/pty-wildchar-completion.py
 python3 scripts/pty-wildmode-completion.py
 python3 scripts/pty-wildmode-pager.py
+python3 scripts/pty-wildmenu-completion.py
 python3 scripts/pty-mapping-completion.py
 python3 scripts/pty-filename-completion.py
 python3 scripts/pty-raw-filenames.py

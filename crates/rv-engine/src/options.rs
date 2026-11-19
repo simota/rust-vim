@@ -100,6 +100,15 @@ pub static OPTION_DEFS: LazyLock<Vec<OptionDef>> = LazyLock::new(|| {
             default: OptionValue::Str("unix".into()),
         },
         OptionDef {
+            name: "wildmenu",
+            short: Some("wmnu"),
+            scope: OptionScope::Global,
+            expands_environment: false,
+            minimum: None,
+            below_minimum: BelowMinimum::Clamp,
+            default: OptionValue::Bool(false),
+        },
+        OptionDef {
             name: "wildmode",
             short: Some("wim"),
             scope: OptionScope::Global,

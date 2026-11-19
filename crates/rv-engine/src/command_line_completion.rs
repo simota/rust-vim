@@ -60,6 +60,12 @@ pub struct FilenameCompletionContext {
     pub ignore_case: bool,
 }
 
+pub struct CommandCompletionMenu<'a> {
+    pub matches: &'a [ByteText],
+    pub selected: Option<usize>,
+    pub show_tail: bool,
+}
+
 #[derive(Clone, Copy)]
 pub(super) enum CompletionKey {
     Wild,
@@ -110,6 +116,7 @@ pub(super) struct PendingFilenameCompletion {
     start: usize,
     key: CompletionKey,
     stages: [WildStage; 4],
+    kind: FilenameCompletionKind,
 }
 
 pub(super) struct Cycle {
@@ -121,6 +128,9 @@ pub(super) struct Cycle {
     stage: usize,
     stages: [WildStage; 4],
     listed: bool,
+    menu: bool,
+    started_by_wild: bool,
+    kind: Option<FilenameCompletionKind>,
 }
 
 impl Cycle {
@@ -156,6 +166,33 @@ impl Cycle {
             .unwrap_or(&self.original)
             .clone()
     }
+}
+
+fn file_menu_kind(kind: FilenameCompletionKind) -> bool {
+    matches!(
+        kind,
+        FilenameCompletionKind::Files
+            | FilenameCompletionKind::ShellCommand
+            | FilenameCompletionKind::ShellArgument
+    )
+}
+
+fn parent_menu_pattern(original: &ByteText) -> ByteText {
+    let Some((directory, _)) = original.as_str().rsplit_once('/') else {
+        return "../".into();
+    };
+    if directory.is_empty() {
+        return "/".into();
+    }
+    if directory == "." {
+        return "../".into();
+    }
+    if directory.rsplit('/').next() == Some("..") {
+        let mut parent = original.slice(0..directory.len() + 1);
+        parent.push_text(&"../".into());
+        return parent;
+    }
+    original.slice(0..directory.rfind('/').map_or(0, |index| index + 1))
 }
 
 impl Editor {
@@ -299,6 +336,7 @@ impl Editor {
                     start,
                     key,
                     stages,
+                    kind,
                 });
                 Some(vec![Effect::CompleteFilename {
                     request,
@@ -316,7 +354,7 @@ impl Editor {
                 None
             }
             CommandLineCompletion::Matches { start, matches } => {
-                self.apply_completion_candidates(start, cursor, matches, key, stages);
+                self.apply_completion_candidates(start, cursor, matches, key, stages, None);
                 Some(Vec::new())
             }
         }
@@ -328,6 +366,7 @@ impl Editor {
         matches: Vec<ByteText>,
         key: CompletionKey,
         stages: [WildStage; 4],
+        kind: Option<FilenameCompletionKind>,
     ) {
         let Some(command) = self.command_line.as_ref() else {
             return;
@@ -349,11 +388,21 @@ impl Editor {
             stage: 0,
             stages,
             listed: false,
+            menu: false,
+            started_by_wild: matches!(key, CompletionKey::Wild),
+            kind,
         };
         self.apply_completion_cycle(cycle, key, true);
     }
 
     fn apply_completion_cycle(&mut self, mut cycle: Cycle, key: CompletionKey, first: bool) {
+        let menu_already_visible = cycle.menu;
+        if cycle.stages[cycle.stage].full
+            && (first || matches!(key, CompletionKey::Wild))
+            && self.option("wildmenu") == Some(&crate::OptionValue::Bool(true))
+        {
+            cycle.menu = true;
+        }
         if cycle.matches.len() == 1 || !matches!(key, CompletionKey::Wild) {
             let replacement = cycle.select(matches!(key, CompletionKey::Previous));
             self.replace_completion(&mut cycle, &replacement);
@@ -365,7 +414,7 @@ impl Editor {
                 cycle.index = cycle.matches.len();
                 self.replace_completion(&mut cycle, &replacement);
             }
-            if stage.list && !cycle.listed {
+            if stage.list && !cycle.listed && !menu_already_visible {
                 self.show_completion_candidates(&cycle.matches);
                 cycle.listed = true;
             }
@@ -398,6 +447,56 @@ impl Editor {
         self.redraw_command_line_echo();
         self.sync_command_line_cursor();
     }
+    pub fn command_completion_menu(&self) -> Option<CommandCompletionMenu<'_>> {
+        let cycle = self
+            .command_completion
+            .as_ref()
+            .filter(|cycle| cycle.menu)?;
+        let show_tail = cycle.kind.is_some_and(file_menu_kind)
+            && cycle
+                .original
+                .as_str()
+                .rsplit_once('/')
+                .is_some_and(|(parent, _)| !parent.contains(['*', '?', '[', '{']));
+        Some(CommandCompletionMenu {
+            matches: &cycle.matches,
+            selected: (cycle.index < cycle.matches.len()).then_some(cycle.index),
+            show_tail,
+        })
+    }
+    pub(super) fn completion_menu_accepts_arrows(&self) -> bool {
+        self.command_completion
+            .as_ref()
+            .is_some_and(|cycle| cycle.menu && cycle.started_by_wild)
+    }
+
+    pub(super) fn complete_menu_directory(&mut self, key: crate::Key) -> Option<Vec<Effect>> {
+        if !self.completion_menu_accepts_arrows() {
+            return None;
+        }
+        let cycle = self.command_completion.as_ref()?;
+        if !cycle.kind.is_some_and(file_menu_kind) {
+            return None;
+        }
+        let command = self.command_line.as_ref()?;
+        let current = command.slice(cycle.start..cycle.end);
+        let replacement = match key {
+            crate::Key::Down if current.ends_with('/') => current.clone(),
+            crate::Key::Up => parent_menu_pattern(&cycle.original),
+            _ => return None,
+        };
+        let mut cycle = self.command_completion.take().expect("active wildmenu");
+        self.replace_completion(&mut cycle, &replacement);
+        let previous_output = self.command_completion_output.take();
+        let effects = self.complete_command_line(CompletionKey::Wild);
+        if effects.is_none() {
+            self.replace_completion(&mut cycle, &current);
+            self.command_completion = Some(cycle);
+            self.command_completion_output = previous_output;
+        }
+        effects
+    }
+
     pub(super) fn finish_command_line_filename_completion(
         &mut self,
         request: RequestId,
@@ -431,6 +530,7 @@ impl Editor {
                         matches,
                         pending.key,
                         pending.stages,
+                        Some(pending.kind),
                     );
                 }
                 Err(error) => self.show_completion_diagnostic(error.0),

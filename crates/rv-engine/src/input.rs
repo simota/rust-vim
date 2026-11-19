@@ -737,9 +737,18 @@ impl Editor {
                 || self
                     .current_input
                     .is_some_and(|input| input.source == KeySource::Typed));
+        if self.command_line.is_some()
+            && !self.command_line_literal
+            && matches!(key, Key::Up | Key::Down)
+            && let Some(effects) = self.complete_menu_directory(key)
+        {
+            return effects;
+        }
+        let menu_arrow =
+            self.completion_menu_accepts_arrows() && matches!(key, Key::Left | Key::Right);
         let cycle_control = self.command_completion.is_some()
             && !self.command_line_literal
-            && matches!(key, Key::Char('\x0e' | '\x10'));
+            && (menu_arrow || matches!(key, Key::Char('\x0e' | '\x10')));
         if (!wild && !backtab && !cycle_control) || self.command_line_literal {
             self.command_completion = None;
         }
@@ -795,7 +804,7 @@ impl Editor {
             use crate::command_line_completion::CompletionKey;
             let completion_key = if wild {
                 CompletionKey::Wild
-            } else if backtab || key == Key::Char('\x10') {
+            } else if backtab || matches!(key, Key::Char('\x10') | Key::Left) {
                 CompletionKey::Previous
             } else {
                 CompletionKey::Next

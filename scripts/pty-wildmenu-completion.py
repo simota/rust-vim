@@ -1,0 +1,66 @@
+#!/usr/bin/env python3
+"""固定Vimと横一列の候補表示と移動を比較する。"""
+import importlib.util
+import json
+import os
+from pathlib import Path
+import tempfile
+
+module = Path(__file__).resolve().with_name('pty-global-read-report.py')
+spec = importlib.util.spec_from_file_location('report', module)
+report = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(report)
+report.OTHER = b'unused\n'
+output = Path(os.environ.get('RV_WILDMENU_PTY_OBSERVATIONS',
+                             report.ROOT / 'target/wildmenu-completion-pty.json'))
+output.parent.mkdir(parents=True, exist_ok=True)
+original = b'alpha\nnext\nlast\n'
+tabs = [b'\t'] * 6
+left, right, up, down, backtab = (b'\x1b[D', b'\x1b[C', b'\x1b[A', b'\x1b[B', b'\x1b[Z')
+cases = [
+    ('full', 'full', b':se', 80, tabs),
+    ('narrow', 'full', b':se', 25, tabs),
+    ('longest-then-full', 'longest,full', b':se', 80, tabs),
+    ('longest-and-full', 'longest:full', b':se', 80, tabs),
+    ('list-and-full', 'list:full', b':se', 80, tabs),
+    ('list-then-full', 'list,full', b':se', 80, tabs),
+    ('full-then-list', 'full,list', b':se', 80, tabs),
+    ('full-then-list-and-full', 'full,list:full', b':se', 80, tabs),
+    ('full-then-list-and-longest', 'full,list:longest', b':se', 80, tabs),
+    ('unique', 'full', b':wr', 80, tabs[:2]),
+    ('reverse', 'full', b':se', 80, [backtab, backtab, b'\t', left, right, b'\x10']),
+    ('right-left', 'full', b':se', 80, [b'\t', right, left, left, right]),
+    ('file', 'full', b':edit pre', 80, tabs[:4]),
+    ('down', 'full', b':edit tr', 80, [b'\t', down, b'\t', down]),
+    ('up-after-down', 'full', b':edit tr', 80, [b'\t', down, up, b'\t']),
+    ('up-from-child', 'full', b':edit tree/', 80, [b'\t', up, b'\t']),
+    ('up-from-root', 'full', b':edit tr', 80, [b'\t', up, b'\t']),
+    ('down-on-file', 'full', b':edit pre', 80, [b'\t', down, b'\t']),
+]
+records = []
+with tempfile.TemporaryDirectory(prefix='rv-wildmenu-') as directory:
+    parent = Path(directory)
+    fixture = parent / 'work'
+    fixture.mkdir()
+    for name in ('../parent-a', '../parent-b', 'prefix-one', 'prefix-two',
+                 'tree/leaf', 'tree/deep/a', 'treehouse/leaf'):
+        path = fixture / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(original)
+    for name, mode, command, cols, keys in cases:
+        row = {'name': name, 'mode': mode}
+        config = f':set wildmenu wildmode={mode}\r'.encode()
+        for side, native in [('native', True), ('rust', False)]:
+            row[side] = report.observe(
+                (name, original, config, command, False), b'', native,
+                following=keys + [b'\x1b\x0c'], settle_command_escape=False,
+                initial_size=(24, cols), cwd=fixture,
+            )
+            assert row[side]['saved'] == row[side]['source'] == list(original)
+        row['differences'] = [field for field in ('post', 'acknowledged', 'following', 'source',
+                              'saved', 'exit', 'restored') if row['native'][field] != row['rust'][field]]
+        records.append(row)
+        output.write_text(json.dumps(records))
+        print(name, row['differences'], flush=True)
+assert len(records) == len(cases) and not any(row['differences'] for row in records)
+print(f'Wildmenu completion: {len(records)} Native/Main PTY pairs matched', flush=True)

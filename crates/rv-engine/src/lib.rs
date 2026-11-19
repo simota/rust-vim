@@ -11,8 +11,8 @@ mod command_history;
 mod command_line_completion;
 mod command_line_echo;
 pub use command_line_completion::{
-    CommandLineCompletion, FilenameCompletionContext, FilenameCompletionExpression,
-    FilenameCompletionKind,
+    CommandCompletionMenu, CommandLineCompletion, FilenameCompletionContext,
+    FilenameCompletionExpression, FilenameCompletionKind,
 };
 pub use command_line_echo::{CommandLineEcho, CommandLineEchoCell};
 mod mapping;

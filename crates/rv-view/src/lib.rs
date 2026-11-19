@@ -1,5 +1,6 @@
 //! 端末に依存しない画面モデル。
 mod layout;
+mod wildmenu;
 pub use layout::{
     Renderer, ensure_cursor_visible, scroll_substitute_confirmation,
     scroll_substitute_confirmation_with_ambiwidth,
@@ -16,6 +17,7 @@ pub enum Style {
     Visual,
     Search,
     IncSearch,
+    WildMenu,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -193,11 +195,21 @@ fn render_completion_output(editor: &Editor, frame: &mut Frame) {
             return;
         }
         if editor.command_line().is_some() {
+            if output.is_completion_listing() && editor.command_completion_menu().is_some() {
+                let (cols, _) = frame.dimensions();
+                for row in 0..rows.saturating_sub(2) {
+                    for col in 0..cols {
+                        let cell = frame.cell(col, row + 1).cloned().unwrap_or_default();
+                        frame.set_cell(col, row, cell);
+                    }
+                }
+            }
             render_status(editor, frame);
         } else if rows > 0 {
             frame.set_cursor(Some((0, rows - 1)));
         }
     }
+    wildmenu::render(editor, frame);
 }
 /// Paint initial buffer cells over cooked output, preserving text-line suffixes.
 pub fn render_startup_buffer(editor: &Editor, frame: &mut Frame) {

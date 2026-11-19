@@ -77,3 +77,19 @@ fn long_candidate_list_uses_more_keys_then_returns_to_the_original_command() {
     assert!(!output.more());
     assert_eq!(output.shown(), 9);
 }
+
+#[test]
+fn wildmenu_cycles_with_arrows_then_closes_on_ordinary_input() {
+    let mut editor = Editor::default().with_ex_handler(Rc::new(rv_ex::Executor));
+    input(&mut editor, ":set wmnu\r:se\t");
+    assert_eq!(editor.option("wildmenu"), Some(&OptionValue::Bool(true)));
+    assert_eq!(editor.command_line(), Some("set"));
+    editor.handle(Event::Key(Key::Right));
+    assert_eq!(editor.command_line(), Some("setfiletype"));
+    editor.handle(Event::Key(Key::Left));
+    assert_eq!(editor.command_line(), Some("set"));
+    input(&mut editor, "X");
+    editor.handle(Event::Key(Key::Left));
+    input(&mut editor, "Y");
+    assert_eq!(editor.command_line(), Some("setYX"));
+}

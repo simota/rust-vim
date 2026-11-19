@@ -369,6 +369,7 @@ pub fn draw(out: &mut impl Write, previous: Option<&Frame>, frame: &Frame) -> io
         )?;
     }
     let mut reversed = false;
+    let mut bold = false;
     let mut output_cursor = None;
     for row in 0..rows {
         for col in 0..cols {
@@ -381,7 +382,11 @@ pub fn draw(out: &mut impl Write, previous: Option<&Frame>, frame: &Frame) -> io
             {
                 continue;
             }
-            if reversed && style != Style::Visual {
+            if bold && style != Style::WildMenu {
+                queue!(out, SetAttribute(Attribute::NormalIntensity))?;
+                bold = false;
+            }
+            if reversed && !matches!(style, Style::Visual | Style::WildMenu) {
                 queue!(out, SetAttribute(Attribute::NoReverse))?;
                 reversed = false;
             }
@@ -393,6 +398,16 @@ pub fn draw(out: &mut impl Write, previous: Option<&Frame>, frame: &Frame) -> io
                 Style::EndOfBuffer => queue!(out, ResetColor, SetForegroundColor(Color::Blue))?,
                 Style::Visual => {
                     queue!(out, ResetColor, SetAttribute(Attribute::Reverse))?;
+                    reversed = true;
+                }
+                Style::WildMenu => {
+                    queue!(
+                        out,
+                        ResetColor,
+                        SetAttribute(Attribute::Bold),
+                        SetAttribute(Attribute::Reverse)
+                    )?;
+                    bold = true;
                     reversed = true;
                 }
                 Style::Search => queue!(
@@ -416,6 +431,9 @@ pub fn draw(out: &mut impl Write, previous: Option<&Frame>, frame: &Frame) -> io
             output_cursor = (!cell.terminal_cursor_is_uncertain())
                 .then_some((col.saturating_add(cell.width), row));
         }
+    }
+    if bold {
+        queue!(out, SetAttribute(Attribute::NormalIntensity))?;
     }
     queue!(out, SetAttribute(Attribute::NoReverse), ResetColor)?;
     if let Some((col, row)) = frame.cursor() {

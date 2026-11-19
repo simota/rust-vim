@@ -102,11 +102,19 @@ wildmodeの本体監督1088546は7検査をすべて通過。Rust 2580件（失�
 
 wildmenuは固定版の80列／25列、未選択・単独候補、longest:fullと一覧後のfull、左右とShift-Tabを実PTYで観測した。候補巡回から横一列の表示状態を公開し、選択候補の強調と狭幅での左右マーカー、一覧との同時表示を実装。先行失敗を含め、現在は基本10対が一致済み。ディレクトリの上下と候補名の末尾表示は別fixtureで観測し、追加検証中。証跡はwildmenu/oracle.json、both.json、directory-isolated-oracle.json。
 
-wildmodeの基本補完は6f560f9へコミットした。長い候補一覧のページ送りは監督1156421の統合7検査を通過した。fmt、Clippy、全Rust 2581件（失敗・無視0）、新10対、既存wildmode 33対、通常出力のmore/nomore回帰2群が成功。ソース・固定実行物など1316入力とGit設定・hook14件の内容・属性の一致、監督の終了を確認した。新10対をCIに追加済み。証跡はgates-wildmode-pager-root/verified-final.json。
+wildmodeの基本補完は6f560f9へコミットした。長い候補一覧のページ送りは監督1156421の統合7検査を通過し、afc17aaへコミットした。fmt、Clippy、全Rust 2581件（失敗・無視0）、新10対、既存wildmode 33対、通常出力のmore/nomore回帰2群が成功。ソース・固定実行物など1316入力とGit設定・hook14件の内容・属性の一致、監督の終了を確認した。新10対をCIに追加済み。証跡はgates-wildmode-pager-root/verified-final.json。
 
 横メニューの隔離候補では、ディレクトリの上下を含む16対のうち15対が一致した。full,listの2回目以降、固定Vimは選択を維持して横メニューだけを表示し、候補は通常一覧を重ねていた。失敗をwildmenu/directory-red.jsonへ保存し、既に横メニューを表示した段階では通常一覧を抑制した。full,list:fullとfull,list:longestの追加後、18対の画面・カーソル・保存・終了・端末復元と、専用Rust・Clippyが通過した。証跡はwildmenu/directory-candidate.json、directory-engine.log、directory-style.log、directory-clippy.log。
 
+横メニューをafc17aaの上の作業ツリーへ反映し、隔離候補と実行ソース・試験スクリプト1313入力を照合した。CIの登録差分を含めた監督1194071が標準3検査と補完実端末5群を実行中。1d6164fの独立クローンCIは起動設定の再試験を通過し、端末設定の差分検証中。証跡はgates-wildmenu-rootとclean-ci-explicit-edit。
+
+横メニューの本体監督1194071は全8検査exit 0で終了した。Rust 2583件（失敗・無視0）、新18対とページ送り10、wildmode 33、wildchar 28、ファイル33の計122対が一致した。固定実行物等を含む1318入力とGit設定・hook14件の内容・属性の一致、監督の終了を確認した。証跡はgates-wildmenu-root/verified-final.json。
+
 明示Ctrl-Dを固定Vimと15対で比較し、現状の未実装を確認した。コマンド・ファイル候補の一覧は現在の入力を基点に集め直すため、2件目に進めてからCtrl-Dを押すとその名前だけが表示され、次のTabでも同じ名前が残る。複数回押すと直前の表示を上へ送って追記し、候補ゼロでも入力行が上へ残る。補完対象外の引数と検索では^Dを文字として追加する。証跡はctrl-d/baseline.jsonとcycle.json。
+
+明示Ctrl-Dを隔離候補へ実装した。既存の同期・非同期の補完要求とページャーを使い、巡回中は現在の入力で取り直す。一覧は元の入力と位置を保持し、列挙済み行の後ろへ追記する。明示ファイル一覧は引用を外し、固定ディレクトリの候補は末尾名で表示する。global本文の補完と補完対象外の引数も固定Vimに照合した。先行24対の差をpermanent-red.jsonへ保存。候補v1で残った3差と追加調査を経て、候補v2の34対、引用・マッピング・wildchar・global等の追加7対、専用Rust 6件、関連Clippyが通過した。まとめた41対と長い一覧を連続表示する追加4対も一致した。証跡はctrl-d/candidate-v2.json、inputs.json、candidate-engine.log、candidate-clippy.log、combined.json、repeat-page.json。
+
+特殊キー値の残件pastetoggleは固定Vimの保存バイトと照会を15条件採取した。F2は3バイト、Ctrl-Fは1バイト、未知の山括弧名は元の文字列、連続キーは連結で保持する。pasteでautoindent/expandtab/textwidth/wrapmarginを抑制し、解除時に保存値を復元することも確認した。証跡はpaste-option/reference.json。製品実装はこれから行う。
 
 旧c7cf9f3の全CIは監督4166077がexit 1で終了した。入力監査差異0。`pty-filter-pending-interrupt.py`のNative側で、子processの完了前に観測してchild_startedがfalseだった。同じ既存試験の再実行でも、異なるCtrl-C形式で同じ未完了画面を採取した。両方とも後続raw出力にフィルタ完了の3行報告があり、終了/保存/端末復元は成功。元ログと失敗画面を /tmp/rust-vim-ci-c7cf9f3-audit に保持。子の完了目印と端末モードを待ち、報告行が出る条件ではその画面を待って採取するよう修正。元のCtrl-C形式、readonly/通常、行数を維持し、固定c7cf9f3とde39386の両実行物で各18実PTY対が全一致した。証跡はfilter-pending-recheckのsettled-cases.jsonとcurrent/settled-cases.json。観測修正を5f405f8へコミットした。全CIの最新commitでの成功は未達。
 
