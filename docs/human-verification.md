@@ -49,4 +49,8 @@
 
 Rootの既存corpusを保持し、新規1824/1158fileのみ追加した。最終corpusは49,761/33,184件。全source・実runtime・最終corpus・初期/最終監査・実行結果を[cbd7b06の全検証](../target/verification/parser-fuzz-cbd7b06.tar.gz)へ保存した（64,186,108byte、SHA256 `d8ffcc632cdbdba1ab273d75903ec73fcb21f90c1131382bb0a232f0738ad968`）。archive全84,182entryを再読込し、source/corpus/runtime84,157entryのhash/属性がmanifestと一致した。同一archiveを`/tmp/rust-vim-evidence-cache/`へ保存した。後続のI/O/readonly等の実行処理、最新全CI、夜間remote実行の受入とは区別する。
 
+2026-11-19のローカル再検証では、固定コミット `a4ddea5` の独立checkoutで、前回と同じ入力サイズ・期限・メモリ上限と固定seedを使った。Exパーサは1801秒で19,860,103回、最大RSS 576 MiB。正規表現パーサは1801秒で1,926,258回、最大RSS 577 MiB。両方とも終了コード0、失敗artifactなし、lock不変。実行物のASanとカバレッジのシンボルを確認した。
+
+固定ソース1382件と初期コーパス82,945件は欠落・変更なし。Exに1318件、正規表現に1091件を非破壊で取り込み、最終コーパスは34,502件と50,852件になった。全86,751項目の内容と属性を再読込検証した。アーカイブは49,216,237バイト、SHA-256は `62d7f8b0b2ef95fcf713a87ef0e9b0dd04235504adb6c8cd26740775f1f16dde`。[ローカル再検証の証跡](../target/verification/parser-fuzz-a4ddea5.tar.gz)
+
 人の手順: GitHub Actionsの`Nightly parser fuzzing`を手動またはスケジュールで実行し、両matrix jobの成功を確認する。artifactのresult.jsonでstatus=passed、returncode=0、fuzz_seconds>=1800、lock_unchanged=trueを確認し、run.logとcorpus/artifactsも保存されていることを確かめる。スケジュールは18:47 UTC（翌日03:47 JST）。この作業では外部のworkflow起動やpushを行っていない。
