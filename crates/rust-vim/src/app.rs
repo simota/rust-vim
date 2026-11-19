@@ -1712,14 +1712,21 @@ mod tests {
     fn modifier_worker_returns_relative_value_and_absolute_identity() {
         let (sender, receiver) = mpsc::channel();
         let cwd = std::env::current_dir().unwrap();
-        assert!(!submit(
+        let (clipboard, _) = mpsc::channel();
+        let expansions = crate::fileio::ExpansionRegistry::default();
+        let search = crate::search::SearchService::new(sender.clone());
+        assert!(!super::submit(
             Effect::ModifyFilename {
                 request: rv_engine::RequestId(20),
                 path: "worker-relative".into(),
                 modifiers: ":p:.".into(),
                 options: Default::default(),
             },
-            &sender
+            &sender,
+            &clipboard,
+            &expansions,
+            &search,
+            &crate::shell::PreparedFilters::default(),
         ));
         assert_eq!(
             receiver
