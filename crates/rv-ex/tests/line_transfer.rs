@@ -3,6 +3,55 @@ use std::rc::Rc;
 fn editor() -> Editor {
     Editor::with_text("A\n  B\nC\n  D\nE".into()).with_ex_handler(Rc::new(rv_ex::Executor))
 }
+
+#[test]
+fn silent_ex_line_operations_edit_readonly_without_reporting_or_waiting() {
+    for (command, expected, cursor) in [
+        ("silent 2,4delete", "A\nE", (1, 0)),
+        ("silent 2,3copy $p", "A\n  B\nC\n  D\nE\n  B\nC", (6, 0)),
+        ("silent! 2,3move 0#", "  B\nC\nA\n  D\nE", (1, 0)),
+        ("silent %delete", "", (0, 0)),
+    ] {
+        let mut e = editor();
+        e.execute_ex("set readonly");
+        assert!(e.execute_ex(command).is_empty(), "{command}");
+        assert_eq!(e.buffer().text(), expected, "{command}");
+        assert_eq!(e.cursor(), cursor, "{command}");
+        assert_eq!(e.message(), None, "{command}");
+    }
+}
+
+#[test]
+fn silent_ex_line_yank_retains_register_and_allows_visible_following_print() {
+    let mut e = editor();
+    e.execute_ex("silent 2,4yank a | 5print");
+    assert_eq!(
+        e.register(RegisterName::new('a').unwrap())
+            .unwrap()
+            .text
+            .as_str(),
+        "  B\nC\n  D\n"
+    );
+    assert_eq!(e.cursor(), (4, 0));
+    assert_eq!(e.message(), Some("E"));
+}
+
+#[test]
+fn silent_bang_distinguishes_line_operation_errors_from_preflight_rejection() {
+    for command in ["silent! 2,3move 2", "silent! 1,3delete A B"] {
+        let mut e = editor();
+        e.execute_ex(&format!("{command} | set report?"));
+        assert_eq!(e.buffer().text(), "A\n  B\nC\n  D\nE");
+        assert_eq!(e.message(), Some("  report=2"));
+    }
+    for (settings, command) in [("nomodifiable", "2,4delete"), ("modifiable", "99delete")] {
+        let mut e = editor();
+        e.execute_ex(&format!("set {settings}"));
+        e.execute_ex(&format!("silent! {command} | set report?"));
+        assert_eq!(e.buffer().text(), "A\n  B\nC\n  D\nE");
+        assert_eq!(e.message(), None);
+    }
+}
 #[test]
 fn move_preserves_registers_and_moves_named_marks_with_the_text() {
     let mut e = editor();

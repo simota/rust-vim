@@ -103,6 +103,16 @@ impl Editor {
         source: std::ops::Range<usize>,
         destination: usize,
     ) -> Result<(), String> {
+        self.transfer_lines_with_silence(operation, source, destination, crate::ExSilence::Inherit)
+    }
+
+    pub fn transfer_lines_with_silence(
+        &mut self,
+        operation: LineTransfer,
+        source: std::ops::Range<usize>,
+        destination: usize,
+        silence: crate::ExSilence,
+    ) -> Result<(), String> {
         self.ensure_modifiable()?;
         let total = self.buffer().line_count();
         if source.start >= source.end || source.end > total || destination > total {
@@ -129,7 +139,7 @@ impl Editor {
             self.execute_motion(crate::Motion::FirstNonBlank, None);
             return Ok(());
         }
-        if let Some(request) = self.readonly_warning_request() {
+        if let Some(request) = self.readonly_warning_with_silence(silence) {
             if operation == LineTransfer::Copy {
                 let id = self.windows[self.active_window].buffer;
                 self.buffers[id].set_operation_marks(

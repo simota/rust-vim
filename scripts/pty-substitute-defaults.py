@@ -186,6 +186,34 @@ cases = [
      b':silent normal! yyp\r', None, [b':set report?\r'], {}, b'a a\n' * 3),
     ('silent-normal-readonly-mapped-put', b'cpo&vim readonly\r:nmap Q yyp',
      b':silent normal Q\r', None, [], {}, b'a a\n' * 3),
+    ('silent-ex-lines-delete-count', b'cpo&vim', b':silent 2delete 3 | set report?\r',
+     None, [], {}, b'first\nfifth\n'),
+    ('silent-ex-lines-delete-prior-print', b'cpo&vim', b':1p | silent 1,3delete\r',
+     None, [], {}, b'fourth\nfifth\n'),
+    ('silent-ex-lines-delete-readonly', b'cpo&vim readonly', b':silent 1,3delete\r',
+     None, [], {}, b'fourth\nfifth\n'),
+    ('silent-ex-lines-delete-to-end', b'cpo&vim', b':silent 2,$delete\r',
+     None, [], {}, b'first\n'),
+    ('silent-ex-lines-delete-all', b'cpo&vim', b':silent %delete\r',
+     None, [], {}, b''),
+    ('silent-ex-lines-copy-print-readonly', b'cpo&vim readonly', b':silent 1,3copy 5#\r',
+     None, [], {}, b'first\nsecond\nthird\nfourth\nfifth\nfirst\nsecond\nthird\n'),
+    ('silent-ex-lines-copy-following-print', b'cpo&vim', b':silent 1,3copy 5p | $p\r',
+     None, [], {}, b'first\nsecond\nthird\nfourth\nfifth\nfirst\nsecond\nthird\n'),
+    ('silent-ex-lines-move-print-readonly', b'cpo&vim readonly', b':silent 1,3move 5p\r',
+     None, [], {}, b'fourth\nfifth\nfirst\nsecond\nthird\n'),
+    ('silent-ex-lines-yank', b'cpo&vim', b':silent 1,3yank\r',
+     None, [b'Gp'], {}, b'first\nsecond\nthird\nfourth\nfifth\nfirst\nsecond\nthird\n'),
+    ('silent-ex-lines-bang-invalid-destination', b'cpo&vim',
+     b':silent! 1,3move 2 | set report?\r', None, [], {}, b'first\nsecond\nthird\nfourth\nfifth\n'),
+    ('silent-ex-lines-bang-invalid-register', b'cpo&vim',
+     b':silent! 1,3yank / | set report?\r', None, [], {}, b'first\nsecond\nthird\nfourth\nfifth\n'),
+    ('silent-ex-lines-bang-trailing', b'cpo&vim',
+     b':silent! 1,3delete A B | set report?\r', None, [], {}, b'first\nsecond\nthird\nfourth\nfifth\n'),
+    ('silent-ex-lines-bang-invalid-source-range', b'cpo&vim',
+     b':silent! 99delete | set report?\r', None, [], {}, b'first\nsecond\nthird\nfourth\nfifth\n'),
+    ('silent-ex-lines-bang-unmodifiable', b'cpo&vim nomodifiable',
+     b':silent! 1,3delete | set report?\r', None, [], {}, b'first\nsecond\nthird\nfourth\nfifth\n'),
 ]
 output = Path(os.environ.get('RV_SUBSTITUTE_DEFAULTS_PTY',
                              report.ROOT / 'target/substitute-defaults-pty.json'))
@@ -194,13 +222,15 @@ records = []
 wrapped = {'silent-substitute-confirm-wrapped', 'silent-substitute-bang-confirm-wrapped'}
 for name, settings, keys, ready, following, following_ready, expected in cases:
     row = {'name': name, 'expected': list(expected)}
-    case = (name, initial, b':set ' + settings + b'\r', keys, False)
+    original = b'first\nsecond\nthird\nfourth\nfifth\n' if name.startswith('silent-ex-lines-') else initial
+    cleanup = b':set modifiable\r' if name == 'silent-ex-lines-bang-unmodifiable' else b''
+    case = (name, original, b':set ' + settings + b'\r', keys, False)
     for side, native in [('native', True), ('rust', False)]:
         row[side] = report.observe(case, b'', native, ready=ready,
                                    following=following, following_ready=following_ready,
-                                   initial_size=(24, 32 if name in wrapped else 80))
+                                   initial_size=(24, 32 if name in wrapped else 80), cleanup=cleanup)
         actual = row[side]
-        assert bytes(actual['source']) == initial, (name, side)
+        assert bytes(actual['source']) == original, (name, side)
         assert actual['exit'] == 0 and actual['restored'], (name, side)
         if name.startswith('silent-normal-readonly-'):
             assert report.WARNING.encode() not in report.plain(bytes(actual['raw'])), (name, side)

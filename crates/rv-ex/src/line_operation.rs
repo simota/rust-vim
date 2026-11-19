@@ -1,11 +1,11 @@
-use rv_engine::{Editor, Operator, RegisterName};
+use rv_engine::{Editor, ExSilence, Operator, RegisterName};
 
 pub(super) fn execute(
     editor: &mut Editor,
     command: &crate::ParsedCommand<'_>,
-    source: &rv_engine::ByteText,
-) -> Result<(), String> {
-    let range = crate::address::resolve(editor, &command.range, source)?;
+    range: crate::ResolvedRange,
+    silence: ExSilence,
+) -> Result<bool, String> {
     if command.force {
         return Err("この行操作は!を受け付けません".into());
     }
@@ -48,13 +48,13 @@ pub(super) fn execute(
             .ok_or("行数の計算が範囲を超えました")?;
         last = (last_count as usize).min(editor.buffer().line_count());
     }
-    editor.execute_line_operator(
-        if command.command.name == "delete" {
-            Operator::Delete
-        } else {
-            Operator::Yank
-        },
-        first - 1..last,
-        register,
-    )
+    let delete = command.command.name == "delete";
+    let old_line_count = editor.buffer().line_count();
+    let operator = if delete {
+        Operator::Delete
+    } else {
+        Operator::Yank
+    };
+    editor.execute_line_operator_with_silence(operator, first - 1..last, register, silence)?;
+    Ok(delete && last < old_line_count && editor.buffer().line_count() < old_line_count)
 }

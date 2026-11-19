@@ -1,11 +1,12 @@
 use crate::{RangeSpec, Separator};
-use rv_engine::{Editor, LineTransfer};
+use rv_engine::{Editor, ExSilence, LineTransfer};
 pub(super) fn execute(
     editor: &mut Editor,
     command: &crate::ParsedCommand<'_>,
     source: &rv_engine::ByteText,
+    range: crate::ResolvedRange,
+    silence: ExSilence,
 ) -> Result<(), String> {
-    let range = crate::address::resolve(editor, &command.range, source)?;
     if command.force {
         return Err("この行操作は!を受け付けません".into());
     }
@@ -29,7 +30,7 @@ pub(super) fn execute(
         return Err("このEx引数の原バイト処理は未対応です".into());
     }
     let destination = crate::address::resolve(editor, &destination, source)?.last;
-    editor.transfer_lines(
+    editor.transfer_lines_with_silence(
         if command.command.name == "move" {
             LineTransfer::Move
         } else {
@@ -37,8 +38,9 @@ pub(super) fn execute(
         },
         range.first.max(1) - 1..range.last.max(1),
         destination,
+        silence,
     )?;
-    if print && !editor.defer_readonly_line_print(numbered, list) {
+    if silence == ExSilence::Inherit && print && !editor.defer_readonly_line_print(numbered, list) {
         editor.report_current_line(numbered, list);
     }
     Ok(())

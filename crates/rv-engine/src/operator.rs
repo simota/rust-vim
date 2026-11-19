@@ -15,7 +15,7 @@ pub(super) struct SubstituteOperator {
 pub(super) enum OperatorContext {
     Normal,
     Visual,
-    Ex,
+    Ex(crate::ExSilence),
     Resume,
 }
 
@@ -622,8 +622,8 @@ impl Editor {
             self.buffers[id].set_linewise_operation_marks(first, end - 1);
             return;
         }
-        if context == OperatorContext::Ex
-            && let Some(request) = self.readonly_warning_request()
+        if let OperatorContext::Ex(silence) = context
+            && let Some(request) = self.readonly_warning_with_silence(silence)
         {
             if register.is_none_or(|name| name.as_char() != '_') {
                 let id = self.windows[self.active_window].buffer;
@@ -765,10 +765,14 @@ impl Editor {
             byte: 0,
         });
         self.set_cursor(after);
-        if op == Operator::Delete && self.buffer().is_empty_buffer() && !self.input_silent {
+        if op == Operator::Delete
+            && self.buffer().is_empty_buffer()
+            && !self.input_silent
+            && !matches!(context, OperatorContext::Ex(silence) if silence != crate::ExSilence::Inherit)
+        {
             self.report_text_cursor_message("--No lines in buffer--".into());
         }
-        if context != OperatorContext::Ex {
+        if !matches!(context, OperatorContext::Ex(_)) {
             self.clear_readonly_after_line_change(old_line_count);
             if op == Operator::Delete
                 && !self.input_silent

@@ -9,6 +9,16 @@ impl Editor {
         lines: std::ops::Range<usize>,
         register: Option<RegisterName>,
     ) -> Result<(), String> {
+        self.execute_line_operator_with_silence(op, lines, register, crate::ExSilence::Inherit)
+    }
+
+    pub fn execute_line_operator_with_silence(
+        &mut self,
+        op: Operator,
+        lines: std::ops::Range<usize>,
+        register: Option<RegisterName>,
+        silence: crate::ExSilence,
+    ) -> Result<(), String> {
         if !matches!(op, Operator::Delete | Operator::Yank) {
             return Err("この行操作には未対応です".into());
         }
@@ -22,6 +32,7 @@ impl Editor {
             return Err("このレジスタには書き込めません".into());
         }
         let empty = self.buffer().is_empty_buffer();
+        let has_following_line = lines.end < self.buffer().line_count();
         if op == Operator::Delete {
             self.set_pcmark();
             self.set_cursor(Pos {
@@ -37,13 +48,15 @@ impl Editor {
             lines.end,
             register,
             before,
-            crate::operator::OperatorContext::Ex,
+            crate::operator::OperatorContext::Ex(silence),
         );
         if self.pending_readonly.is_some() {
             return Ok(());
         }
         if op == Operator::Delete && !empty {
-            self.clear_completed_command_line_echo();
+            if has_following_line {
+                self.clear_completed_command_line_echo();
+            }
             let id = self.windows[self.active_window].buffer;
             let start = Pos {
                 line: lines.start,
@@ -54,6 +67,21 @@ impl Editor {
         self.check_pcmark();
         Ok(())
     }
+
+    pub fn finish_ex_delete_redraw(&mut self) {
+        if self.ex_range_confirmation_is_interactive()
+            && !self.global_is_active()
+            && self.history_output.is_none()
+            && self.message_acknowledgement.is_none()
+            && self.text_cursor_message_visible()
+            && let Some(message) = self.presentation_message()
+            && !message.contains('\n')
+            && self.ambiwidth().width(message) < usize::from(self.cols)
+        {
+            self.clear_message();
+        }
+    }
+
     pub(super) fn resume_ex_delete(
         &mut self,
         first: usize,

@@ -231,6 +231,7 @@ impl Executor {
     ) -> Result<Vec<Effect>, String> {
         let mut input = source.as_str();
         let mut resolved = resolved;
+        let mut redraw_after_delete = false;
         loop {
             let parsed = match crate::parse_next_text(input, source, editor.magic()) {
                 Ok(parsed) => parsed,
@@ -280,16 +281,23 @@ impl Executor {
                 }
             };
             let Some((mut command, remaining)) = parsed else {
+                if redraw_after_delete {
+                    editor.finish_ex_delete_redraw();
+                }
                 return Ok(Vec::new());
             };
             let name = command.command.name;
             let silence = command.silence.with_parent(editor.normal_ex_silence());
+            let line_operator = matches!(name, "delete" | "yank");
+            let line_transfer = matches!(name, "move" | "copy" | "t");
             if command.silence != ExSilence::Inherit
                 && !matches!(
                     name,
                     "normal" | "set" | "setlocal" | "setglobal" | "substitute" | "&" | "~"
                 )
                 && !command.command.is_print()
+                && !line_operator
+                && !line_transfer
             {
                 return Err("このExコマンドのsilent修飾は未対応です".into());
             }
@@ -297,9 +305,16 @@ impl Executor {
                 && crate::preliminary_command(input) == Some(name)
                 && let Err(error) = editor.ensure_modifiable()
             {
+                let suppress = name != "read" && silence == ExSilence::MessagesAndErrors;
                 if command.range != RangeSpec::Default {
-                    crate::address::evaluate(editor, &command.range, source)
-                        .map_err(|error| report_command_error(editor, &mut messages, error))?;
+                    let evaluated = crate::address::evaluate(editor, &command.range, source);
+                    if !suppress {
+                        evaluated
+                            .map_err(|error| report_command_error(editor, &mut messages, error))?;
+                    }
+                }
+                if suppress {
+                    return Ok(Vec::new());
                 }
                 return Err(report_source_command_error(
                     editor,
@@ -905,19 +920,21 @@ impl Executor {
                 resolved.clear();
                 continue;
             }
-            if matches!(name, "delete" | "yank") {
-                crate::line_operation::execute(editor, &command, source)?;
-                if let Some(effect) =
-                    editor.take_readonly_warning_effect_text(&crate::text_part(source, remaining))
-                {
-                    return Ok(vec![effect]);
+            if line_operator || line_transfer {
+                let range = match crate::address::resolve(editor, &command.range, source) {
+                    Ok(range) => range,
+                    Err(_) if silence == ExSilence::MessagesAndErrors => return Ok(Vec::new()),
+                    Err(error) => return Err(error),
+                };
+                let result = if line_operator {
+                    crate::line_operation::execute(editor, &command, range, silence)
+                        .map(|redraw| redraw_after_delete |= redraw)
+                } else {
+                    crate::line_transfer::execute(editor, &command, source, range, silence)
+                };
+                if silence != ExSilence::MessagesAndErrors {
+                    result?;
                 }
-                input = remaining;
-                resolved.clear();
-                continue;
-            }
-            if matches!(name, "move" | "copy" | "t") {
-                crate::line_transfer::execute(editor, &command, source)?;
                 if let Some(effect) =
                     editor.take_readonly_warning_effect_text(&crate::text_part(source, remaining))
                 {
