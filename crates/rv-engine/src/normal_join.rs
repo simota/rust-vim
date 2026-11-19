@@ -143,6 +143,8 @@ impl Editor {
             line: before.line,
             byte: last_column,
         });
-        self.clear_readonly_after_line_change(old_line_count);
+        if before.line + count < old_line_count {
+            self.clear_readonly_after_line_change(old_line_count);
+        }
     }
 }

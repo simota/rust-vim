@@ -278,7 +278,7 @@ impl Editor {
             return None;
         }
         self.readonly_insert_warning = false;
-        if silence != crate::ExSilence::Inherit {
+        if silence.with_parent(self.normal_ex_silence()) != crate::ExSilence::Inherit {
             return None;
         }
         self.next_request = self

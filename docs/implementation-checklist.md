@@ -314,7 +314,7 @@
 - [x] 編集: `:d`, `:m`, `:t`, `:y`
 - [ ] 編集: `:s`（レジスタから原バイトで挿入した末尾のE488と、その後の置換履歴を検証済み。確認付き置換の件数、`p`・`#`・`l` の完了表示、Ctrl-Cと後続Ex、折り返した入力からの回答待ちを実端末で検証。`silent[!]` 付き置換の報告、確認待ち、中断、後続Exも実端末比較の対象に追加）
 - [x] 編集: `:g`, `:v` (2パス実行、一時行印の追従、全体で1回のundo。確認付き置換のTyped回答による行ごとの同期はNativeの例外。再帰/Normal/I/O待ち/割込を969全状態で検証し、126ptyと原byte小文字化128実保存も通過)
-- [x] 編集: `:normal` (全体で1回のundo。範囲/回数付きInsert/マクロ/I/O待ち/割込を入力キューで処理し、1,288全状態と115ptyで検証。remap属性のマッピング接続はマッピング項目で検証)
+- [x] 編集: `:normal` (全体で1回のundo。範囲/回数付きInsert/マクロ/I/O待ち/割込を入力キューで処理し、1,288全状態と115ptyで検証。remap属性のマッピング接続はマッピング項目で検証。`silent[!]` 付きの初回変更警告と、undo後の再編集を実端末で検証)
 - [ ] 設定: `:set`, `:map` 系（登録済み設定の変更値一覧、全項目一覧、`!` の1列表示と範囲別一覧を検証済み。固定xterm-256colorの `:set termcap` は出力コード・有効な入力キーの全ページを比較済み。見出し・制御文字の色と色数設定、メッセージの折り返し、前後のページ移動、1画面行と複数画面行の入力に対する初回表示と先頭ページの再表示、端末幅を変更して戻ったときの既出行の折り返しを検証済み）
 - [x] `fileencoding`/`fenc`・`fileformat`/`ff`の宣言済みgetter/setter（global/local/default/canonical/空値、本文履歴を進めない変更済み判定、保存snapshotとread++edit/undo、原byte名を新442/実Main4・元757/284/1280/388/16/Main11で検証。nomodifiedは下項で受入済み。nomodifiableは下項で受入済み。set/map親は別の残件。fencsは次項）
 - [x] `fileencodings`/`fencs`の候補列と読込要求（global値の表記/順序/重複とlist演算、候補ごとのcanonical化、空リストのbuffer/global継承と空要素のInternal選択、BOM/未知codec/不正byte/末尾partial、file/tempfile/filterと発行済み要求の所有を検証。先頭`./`の同file reload、BOM-only/dropで0行になるreadのeol、実追記/通常保存拒否/force/端末復元も回帰化。標準10command/2446Rustと新1550/Main5・旧設定442/Main4/read-edit1280/force16/Main11の計3308条件/対がRootで成功。set/map/file MVP/M3親は未完了（ffsは別項で受入））

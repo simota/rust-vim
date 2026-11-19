@@ -35,6 +35,54 @@ fn silent_normal_pastes_without_reporting_and_restores_reporting() {
 }
 
 #[test]
+fn silent_normal_edits_readonly_without_a_warning_effect() {
+    for (command, expected) in [
+        ("silent normal! yyp", "abc\nabc\ndef\nghi"),
+        ("silent normal! dd", "def\nghi"),
+        ("silent normal! J", "abc def\nghi"),
+        ("silent normal! gUU", "ABC\ndef\nghi"),
+        ("silent normal! iX", "Xabc\ndef\nghi"),
+        ("silent! normal! x", "bc\ndef\nghi"),
+        ("silent 1,2normal! I>", ">abc\n>def\nghi"),
+    ] {
+        let mut e = editor();
+        run(&mut e, "set readonly");
+        run(&mut e, command);
+        assert_eq!(e.buffer().text(), expected, "{command}");
+        assert_eq!(e.message(), None, "{command}");
+        assert!(e.readonly());
+    }
+}
+
+#[test]
+fn silent_normal_records_the_warning_and_undo_does_not_rearm_it() {
+    let mut e = editor();
+    run(&mut e, "set readonly");
+    run(&mut e, "silent normal! yyp");
+    assert!(e.handle(Event::Key(Key::Char('u'))).is_empty());
+    assert_eq!(e.buffer().text(), "abc\ndef\nghi");
+    assert!(e.handle(Event::Key(Key::Char('p'))).is_empty());
+    assert_eq!(e.buffer().text(), "abc\nabc\ndef\nghi");
+    assert!(e.handle(Event::Key(Key::Char('u'))).is_empty());
+    run(&mut e, "set readonly");
+    assert!(matches!(
+        e.handle(Event::Key(Key::Char('p'))).as_slice(),
+        [Effect::WarnReadonly { .. }]
+    ));
+}
+
+#[test]
+fn silent_normal_without_an_edit_keeps_the_next_warning_active() {
+    let mut e = editor();
+    run(&mut e, "set readonly");
+    run(&mut e, "silent normal! j");
+    assert!(matches!(
+        e.handle(Event::Key(Key::Char('i'))).as_slice(),
+        [Effect::WarnReadonly { .. }]
+    ));
+}
+
+#[test]
 fn silent_normal_keeps_errors_unless_the_modifier_has_a_bang() {
     let mut e = editor();
     run(&mut e, "silent normal! p");

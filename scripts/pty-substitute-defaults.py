@@ -160,6 +160,32 @@ cases = [
      b':silent! %s/a/replacement-abcdefgh/gcp\r', None, [b'\x03'], {}, initial),
     ('silent-substitute-readonly', b'cpo&vim\r:set readonly', b':silent %s/a/X/gp\r',
      None, [], {}, b'X X\nX X\n'),
+    ('silent-normal-readonly-put', b'cpo&vim readonly', b':silent normal! yyp\r',
+     None, [], {}, b'a a\n' * 3),
+    ('silent-normal-readonly-bang-put', b'cpo&vim readonly', b':silent! normal! yypp\r',
+     None, [], {}, b'a a\n' * 4),
+    ('silent-normal-readonly-delete', b'cpo&vim readonly', b':silent normal! dd\r',
+     None, [], {}, b'a a\n'),
+    ('silent-normal-readonly-delete-character', b'cpo&vim readonly', b':silent normal! x\r',
+     None, [], {}, b' a\na a\n'),
+    ('silent-normal-readonly-join', b'cpo&vim readonly', b':silent normal! J\r',
+     None, [], {}, b'a a a a\n'),
+    ('silent-normal-readonly-case', b'cpo&vim readonly', b':silent normal! gUU\r',
+     None, [], {}, b'A A\na a\n'),
+    ('silent-normal-readonly-insert', b'cpo&vim readonly', b':silent normal! iX\r',
+     None, [], {}, b'Xa a\na a\n'),
+    ('silent-normal-readonly-append-line', b'cpo&vim readonly', b':silent normal! oX\r',
+     None, [], {}, b'a a\nX\na a\n'),
+    ('silent-normal-readonly-substitute-char', b'cpo&vim readonly', b':silent normal! sX\r',
+     None, [], {}, b'X a\na a\n'),
+    ('silent-normal-readonly-range-insert', b'cpo&vim readonly', b':silent 1,2normal! I>\r',
+     None, [], {}, b'>a a\n>a a\n'),
+    ('silent-normal-readonly-undo-reedit', b'cpo&vim readonly', b':silent normal! yyp\r',
+     None, [b'up'], {}, b'a a\n' * 3),
+    ('silent-normal-readonly-then-report', b'cpo&vim readonly',
+     b':silent normal! yyp\r', None, [b':set report?\r'], {}, b'a a\n' * 3),
+    ('silent-normal-readonly-mapped-put', b'cpo&vim readonly\r:nmap Q yyp',
+     b':silent normal Q\r', None, [], {}, b'a a\n' * 3),
 ]
 output = Path(os.environ.get('RV_SUBSTITUTE_DEFAULTS_PTY',
                              report.ROOT / 'target/substitute-defaults-pty.json'))
@@ -176,6 +202,8 @@ for name, settings, keys, ready, following, following_ready, expected in cases:
         actual = row[side]
         assert bytes(actual['source']) == initial, (name, side)
         assert actual['exit'] == 0 and actual['restored'], (name, side)
+        if name.startswith('silent-normal-readonly-'):
+            assert report.WARNING.encode() not in report.plain(bytes(actual['raw'])), (name, side)
     fields = ('post', 'acknowledged', 'following', 'saved', 'source', 'exit', 'restored')
     row['differences'] = [key for key in fields if row['native'][key] != row['rust'][key]]
     records.append(row)
