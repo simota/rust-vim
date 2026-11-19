@@ -208,7 +208,8 @@ pub(super) fn run_pipe_command(
                 };
                 match packet {
                     RawRead::Bytes(bytes) => {
-                        if bytes == [4] {
+                        let terminal_eof = bytes == [4];
+                        if terminal_eof {
                             stdin.take();
                             sent.clear();
                         }
@@ -219,7 +220,7 @@ pub(super) fn run_pipe_command(
                                 libc::kill(0, libc::SIGINT);
                             }
                         }
-                        out.write_all(&bytes)?;
+                        out.write_all(if terminal_eof { b"^D" } else { &bytes })?;
                         out.flush()?;
                         if input.is_none() {
                             typed.extend(bytes);

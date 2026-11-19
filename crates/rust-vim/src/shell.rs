@@ -787,11 +787,11 @@ fn run_shell_io_interactive_work<K>(
 ) -> io::Result<FilterResponse<K>> {
     let mut signals = ShellSignals::ignore()?;
     let result = terminal.with_cooked_mode(|| {
-        let mut echoed_input = false;
+        let mut input_needs_ack = false;
         let mut read = |wait, maximum| {
             let packet = (input.read)(wait, maximum)?;
-            echoed_input |=
-                matches!(&packet, crate::input::RawRead::Bytes(bytes) if !bytes.is_empty());
+            input_needs_ack |= matches!(&packet, crate::input::RawRead::Bytes(bytes)
+                if !bytes.is_empty() && bytes.as_slice() != b"\x04");
             Ok(packet)
         };
         let result = run(crate::fileio::PipeInput {
@@ -805,7 +805,7 @@ fn run_shell_io_interactive_work<K>(
             Err(error) => Some(error.0.clone()),
         };
         let needs_ack = !editor_report
-            && (message.is_some() || mode == rv_engine::ShellIoMode::Write || echoed_input);
+            && (message.is_some() || mode == rv_engine::ShellIoMode::Write || input_needs_ack);
         if let Some(message) = message {
             writeln!(io::stdout(), "{message}")?;
         }
