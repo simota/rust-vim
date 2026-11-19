@@ -232,6 +232,8 @@ impl Executor {
         let mut input = source.as_str();
         let mut resolved = resolved;
         let mut redraw_after_delete = false;
+        let mut delete_background = None;
+        let mut delete_report = None;
         loop {
             let parsed = match crate::parse_next_text(input, source, editor.magic()) {
                 Ok(parsed) => parsed,
@@ -281,7 +283,9 @@ impl Executor {
                 }
             };
             let Some((mut command, remaining)) = parsed else {
-                if redraw_after_delete {
+                if redraw_after_delete
+                    && !matches!(messages.as_slice(), [line] if Some(line) == delete_report.as_ref())
+                {
                     editor.finish_ex_delete_redraw();
                 }
                 return Ok(Vec::new());
@@ -588,6 +592,7 @@ impl Executor {
                 continue;
             }
             if command.command.is_print() {
+                let output_was_open = editor.history_output().is_some();
                 let initial_messages = messages.len();
                 if let Err(error) =
                     print::execute(editor, &command, input, source, &mut messages, silence)
@@ -600,6 +605,12 @@ impl Executor {
                     if !messages.is_empty() {
                         editor.report_text_cursor_message_lines(messages.clone());
                     }
+                }
+                if !output_was_open
+                    && editor.history_output().is_some()
+                    && let Some(background) = delete_background.take()
+                {
+                    editor.use_ex_delete_background(background);
                 }
                 if editor.defer_paged_ex_text(&crate::text_part(source, remaining)) {
                     return Ok(Vec::new());
@@ -927,8 +938,26 @@ impl Executor {
                     Err(error) => return Err(error),
                 };
                 let result = if line_operator {
-                    crate::line_operation::execute(editor, &command, range, silence)
-                        .map(|redraw| redraw_after_delete |= redraw)
+                    let old_count = editor.buffer().line_count();
+                    let background =
+                        if name == "delete" && !remaining.is_empty() && delete_background.is_none()
+                        {
+                            editor.capture_ex_delete_background()
+                        } else {
+                            None
+                        };
+                    crate::line_operation::execute(editor, &command, range, silence).map(|redraw| {
+                        redraw_after_delete |= redraw;
+                        let removed = old_count.saturating_sub(editor.buffer().line_count());
+                        if removed > 0 && delete_background.is_none() {
+                            delete_background = background;
+                        }
+                        if let Some(report) = editor.ex_delete_line_report(removed, silence) {
+                            delete_report = Some(report.clone());
+                            messages.push(report);
+                            editor.report_text_cursor_message_lines(messages.clone());
+                        }
+                    })
                 } else {
                     crate::line_transfer::execute(editor, &command, source, range, silence)
                 };

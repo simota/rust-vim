@@ -2,6 +2,28 @@ use crate::{Editor, Operator, RegisterName};
 use rv_core::Pos;
 
 impl Editor {
+    pub fn capture_ex_delete_background(&self) -> Option<crate::HistoryBackground> {
+        (self.ex_range_confirmation_is_interactive()
+            && !self.global_is_active()
+            && self.history_output.is_none())
+        .then(|| crate::HistoryBackground::capture(self))
+    }
+
+    pub fn ex_delete_line_report(
+        &self,
+        removed: usize,
+        silence: crate::ExSilence,
+    ) -> Option<crate::MessageLine> {
+        if removed == 0
+            || silence != crate::ExSilence::Inherit
+            || self.global_is_active()
+            || self.buffer().is_empty_buffer()
+        {
+            return None;
+        }
+        self.line_delta_report(-(removed as isize)).map(Into::into)
+    }
+
     /// Exの解決済み行範囲（0始まり、終端を含まない）を既存オペレータへ渡す。
     pub fn execute_line_operator(
         &mut self,

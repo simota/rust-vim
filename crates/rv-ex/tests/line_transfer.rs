@@ -52,6 +52,24 @@ fn silent_bang_distinguishes_line_operation_errors_from_preflight_rejection() {
         assert_eq!(e.message(), None);
     }
 }
+
+#[test]
+fn delete_count_report_precedes_following_print_and_respects_silence() {
+    for (command, expected) in [
+        ("2,4delete | 2print", "3 fewer lines\nE"),
+        ("silent 2,4delete | 2print", "E"),
+        ("set report=3 | 2,4delete | 2print", "E"),
+    ] {
+        let mut e = editor();
+        e.execute_ex(command);
+        assert_eq!(e.buffer().text(), "A\nE", "{command}");
+        if let Some(output) = e.history_output() {
+            assert_eq!(output.raw_lines().join("\n"), expected, "{command}");
+        } else {
+            assert_eq!(e.message(), Some(expected), "{command}");
+        }
+    }
+}
 #[test]
 fn move_preserves_registers_and_moves_named_marks_with_the_text() {
     let mut e = editor();

@@ -12,6 +12,7 @@ struct Pending {
     metrics: TextMetrics,
     buffer: BufferId,
     epoch: u64,
+    deletion: bool,
 }
 struct CommandScreen {
     body: Frame,
@@ -168,11 +169,14 @@ impl Active {
                 .lines
                 .iter()
                 .take_while(|entry| {
+                    let Some(cached_line) = entry.line else {
+                        return false;
+                    };
                     if row + shift + entry.rows > height {
                         false
                     } else {
                         row += entry.rows;
-                        line = entry.line.unwrap() + 1;
+                        line = cached_line + 1;
                         true
                     }
                 })
@@ -421,7 +425,7 @@ impl ScreenCache {
         let epoch = e.screen_redraw_generation();
         let height = usize::from(frame.dimensions().1.saturating_sub(1));
         if let Some(output) = e.history_output() {
-            if output.reuses_read_screen()
+            if (output.reuses_read_screen() || output.restores_deleted_body())
                 && !output.more()
                 && let Some(changes) = self.changes
             {
@@ -434,6 +438,7 @@ impl ScreenCache {
                     metrics,
                     buffer: id,
                     epoch,
+                    deletion: output.restores_deleted_body(),
                 });
             } else {
                 self.pending = None;
@@ -480,6 +485,7 @@ impl ScreenCache {
                 metrics: command.metrics,
                 buffer: command.buffer,
                 epoch: command.epoch,
+                deletion: false,
             });
         }
         if let Some(pending) = self.pending.take() {
@@ -519,8 +525,27 @@ impl ScreenCache {
                 .min(height);
                 if start < top && end < old_end && end < new_end {
                     let logical = frame.clone();
-                    copy_rows(&pending.body, frame, end, height);
+                    let old_change_end = pending
+                        .changes
+                        .end
+                        .saturating_add_signed(-pending.changes.line_delta);
+                    let retained_end = if pending.deletion
+                        && pending.changes.first == pending.changes.end
+                        && row(before, old_change_end, viewport, metrics, height) >= new_end
+                    {
+                        new_end
+                    } else {
+                        height
+                    };
+                    copy_rows(&pending.body, frame, end, retained_end);
                     let mut lines = cached_lines(before, viewport, metrics, height);
+                    if retained_end < height {
+                        let mut used = 0;
+                        lines.retain(|entry| {
+                            used += entry.rows;
+                            used <= retained_end
+                        });
+                    }
                     for entry in &mut lines {
                         entry.apply(pending.changes);
                     }
@@ -547,6 +572,14 @@ impl ScreenCache {
                         }
                         used += entry.rows;
                         bottom = entry.line.map_or(bottom, |line| line + 1);
+                    }
+                    if pending.deletion {
+                        // Retained rows can be invalid while their logical lines
+                        // still fit in the viewport.
+                        let visible = cached_lines(&current, viewport, metrics, height);
+                        if let Some(line) = visible.last().and_then(|entry| entry.line) {
+                            bottom = bottom.max(line + 1);
+                        }
                     }
                     self.active = Some(Active {
                         body: frame.clone(),

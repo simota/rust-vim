@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 use std::rc::{Rc, Weak};
 use unicode_segmentation::UnicodeSegmentation;
 
-pub(super) struct HistoryBackground {
+pub struct HistoryBackground {
     pub(super) buffer: Buffer,
     pub(super) number: bool,
     cursor: (usize, usize),
@@ -86,6 +86,7 @@ pub struct HistoryOutput {
     kept_message: Option<String>,
     kept_text_message: Option<rv_core::ByteText>,
     pub(super) reuse_read_screen: bool,
+    restore_deleted_body: bool,
     pub(super) command_line_scroll: usize,
     pub(super) background: HistoryBackground,
     pre_read_metrics: Option<crate::TextMetrics>,
@@ -316,6 +317,9 @@ impl HistoryOutput {
     }
     pub fn retains_visible_body(&self) -> bool {
         self.retains_visible_body
+    }
+    pub fn restores_deleted_body(&self) -> bool {
+        self.restore_deleted_body
     }
     /// Whether the most recently drawn cells supply the output background.
     pub fn uses_cached_body(&self) -> bool {
@@ -627,6 +631,7 @@ impl HistoryOutput {
             kept_message: None,
             kept_text_message: None,
             reuse_read_screen: false,
+            restore_deleted_body: false,
             command_line_scroll: 0,
             background,
             pre_read_metrics: None,
@@ -1119,6 +1124,14 @@ impl Editor {
             output.print_cursor = Some(cursor);
         }
     }
+
+    pub fn use_ex_delete_background(&mut self, background: HistoryBackground) {
+        if let Some(output) = self.history_output.as_mut() {
+            output.use_background(background);
+            output.restore_deleted_body = true;
+        }
+    }
+
     fn show_output_with_newlines(&mut self, lines: Vec<String>, print: bool, preserve_c1: bool) {
         let lines = HistoryOutput::prepare_lines(&lines, preserve_c1);
         if lines.is_empty() {

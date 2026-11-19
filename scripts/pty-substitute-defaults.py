@@ -196,6 +196,18 @@ cases = [
      None, [], {}, b'first\n'),
     ('silent-ex-lines-delete-all', b'cpo&vim', b':silent %delete\r',
      None, [], {}, b''),
+    ('silent-ex-lines-delete-then-print-range', b'cpo&vim', b':silent 2delete | 1,2p\r',
+     None, [b'j', b'\x0c'], {}, b'first\nthird\nfourth\nfifth\n'),
+    ('ex-lines-delete-then-print-range', b'cpo&vim', b':2delete | 1,2p\r',
+     None, [b'j', b'\x0c'], {}, b'first\nthird\nfourth\nfifth\n'),
+    ('ex-lines-delete-below-printed-rows', b'cpo&vim', b':3delete | 1,2p\r',
+     None, [b'j', b'\x0c'], {}, b'first\nsecond\nfourth\nfifth\n'),
+    ('ex-lines-delete-multi', b'cpo&vim', b':2,4delete | 1,2p\r',
+     None, [b'j', b'\x0c'], {}, b'first\nfifth\nsixth\nseventh\n'),
+    ('ex-lines-delete-multi-silent', b'cpo&vim', b':silent 2,4delete | 1,2p\r',
+     None, [b'j', b'\x0c'], {}, b'first\nfifth\nsixth\nseventh\n'),
+    ('ex-lines-delete-two-ranges', b'cpo&vim', b':2delete | 4delete | 1,2p\r',
+     None, [b'j', b'\x0c'], {}, b'first\nthird\nfourth\nsixth\nseventh\n'),
     ('silent-ex-lines-copy-print-readonly', b'cpo&vim readonly', b':silent 1,3copy 5#\r',
      None, [], {}, b'first\nsecond\nthird\nfourth\nfifth\nfirst\nsecond\nthird\n'),
     ('silent-ex-lines-copy-following-print', b'cpo&vim', b':silent 1,3copy 5p | $p\r',
@@ -222,7 +234,11 @@ records = []
 wrapped = {'silent-substitute-confirm-wrapped', 'silent-substitute-bang-confirm-wrapped'}
 for name, settings, keys, ready, following, following_ready, expected in cases:
     row = {'name': name, 'expected': list(expected)}
-    original = b'first\nsecond\nthird\nfourth\nfifth\n' if name.startswith('silent-ex-lines-') else initial
+    original = (b'first\nsecond\nthird\nfourth\nfifth\n'
+                if name.startswith(('silent-ex-lines-', 'ex-lines-')) else initial)
+    if name in {'ex-lines-delete-multi', 'ex-lines-delete-multi-silent',
+                'ex-lines-delete-two-ranges'}:
+        original += b'sixth\nseventh\n'
     cleanup = b':set modifiable\r' if name == 'silent-ex-lines-bang-unmodifiable' else b''
     case = (name, original, b':set ' + settings + b'\r', keys, False)
     for side, native in [('native', True), ('rust', False)]:
