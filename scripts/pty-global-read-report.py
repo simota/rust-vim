@@ -234,8 +234,14 @@ def main():
             OTHER = b'added\n' * count
             case = (f'global-read-report{report}-lines{count}', TEXT,
                     f':set ro report={report}\r'.encode(), b':g/^a/read <other>\r', True)
-            native = observe(case, b'', True)
-            actual = observe(case, b'', False)
+            read_report = f'"<root>/other" [readonly] {count}L, {len(OTHER)}B'
+
+            def ready(screen):
+                rows = screen['rows']
+                return read_report in rows and rows[-1] == 'Press ENTER or type command to continue'
+
+            native = observe(case, b'', True, ready=ready)
+            actual = observe(case, b'', False, ready=ready)
             expected = b'abcdef\n' + OTHER + b'next\nlast\n'
             assert bytes(native['saved']) == expected and bytes(actual['saved']) == expected
             differences = [key for key in ['saved', 'source', 'exit', 'restored'] if native[key] != actual[key]]

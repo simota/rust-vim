@@ -616,6 +616,8 @@ Exの `:put` は通常入口が未実装と確認した。固定Vimで16条件�
 
 恒久実端末比較は既存115対と追加6対の121対が全一致し、欠落・重複0。既存の読み取り専用Ex行操作48対も全一致。整形と全ターゲット・全機能のClippy、Rustテスト2754件が成功し、失敗・無視0。変更ソース、実行物、固定Vim、比較ツール、Git設定とフックのSHA-256に差異なし。固定 `cde9570` の全CIは、入力1393件の監査差異0でexit 1。global readの `report=3`・2行挿入の1件でRustが「読み込み中」の画面を採取した。保存内容と端末復元は一致し、同じ固定実行物の再観測2対では完了画面も一致した。元の試験結果は `/tmp/rust-vim-put-report.AQAIij/full-ci.6dT4Qq/`、再観測は `old-ci-global-read-recheck.json`。
 
+global readの実端末比較は、読込報告とEnter確認が揃ってから画面を採取するよう修正した。従来の期限、入力15件、画面と保存内容、端末復元の比較を維持し、固定 `cde9570` と `988c11f` の実行物でそれぞれ15件が固定Vimと一致した。証跡は `/tmp/rust-vim-readonly-line-pager.eGeoPN/` の `global-report-old` と `global-report-current`。最新コミットでの全CIは未検証。
+
 固定a4ddea5のファジングは両対象とも1801秒で終了0。Exは19,860,103回、最大RSS 576 MiB、正規表現は1,926,258回、最大RSS 577 MiB。失敗artifact0、lockと固定ソース1382件・初期corpus82,945件に差異なし。新規1318/1091件を既存ファイルを保ったまま取り込んだ。実行物のASanとカバレッジのシンボルおよびアーカイブ86,751項目のhashと属性を照合した。[ローカル検証の記録](human-verification.md#m3-夜間パーサファジング)
 
 別の未完了項目magicを固定Vimで15条件観測した。新しい検索・番地・globalは現在のmagicを使い、nや空検索、空の検索番地は保存時の設定を使う。検索レジスタに直接代入したパターンはmagicで解釈し、\m/\Mは初期値を上書きする。隔離の正規表現パーサに初期モード、Engineに型付きmagicと保存済みモードを接続した。先行設定エラーを再現し、正規表現143件、Normal検索18件、番地17件とglobalの関連試験が成功した。未接続は検索区切りの走査、増分検索と強調の要求、global・置換で以前のパターンを再利用する場合、置換とmapping補完。隔離先はmagic-option/checkout、固定Vimの証跡はmagic-option/native.json。
