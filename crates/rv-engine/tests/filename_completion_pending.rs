@@ -55,6 +55,19 @@ fn pending_completion_keeps_typeahead_order_then_cycles_without_new_io() {
     assert_eq!(e.command_line(), Some("e alpha"));
 }
 #[test]
+fn control_l_uses_one_filename_request_and_keeps_the_first_candidates_case() {
+    let mut e = editor();
+    e.set_option("fileignorecase", OptionValue::Bool(true))
+        .unwrap();
+    let id = request(input(&mut e, ":e ca\x0c"), b"ca");
+    assert_eq!(e.command_line(), Some("e ca"));
+    assert!(reply(&mut e, id, &["CaseOne", "caseTwo"]).is_empty());
+    assert_eq!(e.command_line(), Some("e Case"));
+    assert!(input(&mut e, "\t\x0c\x10").is_empty());
+    assert_eq!(e.command_line(), Some("e caseTwo"));
+}
+
+#[test]
 fn response_replaces_only_the_original_cursor_prefix_and_keeps_raw_bytes() {
     let mut e = editor();
     input(&mut e, ":e alXYZ");

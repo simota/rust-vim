@@ -834,7 +834,12 @@ impl Editor {
         let cycle_control = self.command_completion.is_some()
             && !self.command_line_literal
             && (menu_arrow || matches!(key, Key::Char('\x0e' | '\x10')));
-        if (!wild && !backtab && !cycle_control) || self.command_line_literal {
+        let longest = self.command_line.is_some()
+            && self.search_input.is_none()
+            && !self.command_line_literal
+            && !wild
+            && key == Key::Char('\x0c');
+        if (!wild && !backtab && !cycle_control && !longest) || self.command_line_literal {
             self.command_completion = None;
         }
         if self.command_line.is_some() && self.command_line_literal {
@@ -902,7 +907,7 @@ impl Editor {
         }
         let mut completion_literal = false;
         let list = key == Key::Char('\x04') && self.command_line.is_some() && !wild;
-        if ((wild && !literal_tab) || backtab || cycle_control || list)
+        if ((wild && !literal_tab) || backtab || cycle_control || list || longest)
             && self.search_input.is_none()
         {
             use crate::command_line_completion::CompletionKey;
@@ -910,6 +915,8 @@ impl Editor {
                 CompletionKey::Wild
             } else if list {
                 CompletionKey::List
+            } else if longest {
+                CompletionKey::Longest
             } else if backtab || matches!(key, Key::Char('\x10') | Key::Left) {
                 CompletionKey::Previous
             } else {

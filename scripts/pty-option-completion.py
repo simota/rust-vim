@@ -74,7 +74,7 @@ cases = [
     ('terminal-pattern-ignorecase', b':set ic\r', b':set <T_?O'),
     ('terminal-pattern-smartcase', b':set ic scs\r', b':set <T_?O'),
     ('terminal-pattern-key-case', b':set ic scs\r', b':set <[fU]*'),
-    ('terminal-missing-code', b'', b':set <t_zz>'),
+    ('terminal-missing-code', b'', b':set <t_zz>', [b'\t', b'\t', b'\x0c', b'\x1b\x0c']),
     ('terminal-missing-code-with-value', b'', b':setlocal <t_zZ>=[x]'),
     ('terminal-missing-code-middle', b'', b':set <t_zz>abc\x1b[D\x1b[D\x1b[D',
      [b'\t', b'\x1b\x0c']),

@@ -50,6 +50,16 @@ cases = [
     ('list-no-extension', 'list:longest,full', b':set wild', 80, tabs),
     ('file-glob-no-common-prefix', 'longest,full', b':edit *', 80, tabs),
     ('file-glob-with-prefix', 'longest,full', b':edit p*o', 80, tabs),
+    ('control-l-commands', 'full', b':se', 80, [b'\x0c', b'\t', b'\x0c', b'\x10', b'\x0e']),
+    ('control-l-unique', 'full', b':colo', 80, [b'\x0c', b'\x10']),
+    ('control-l-after-cycle', 'full', b':se', 80, [b'\t', b'\t', b'\x0c', b'\t']),
+    ('control-l-then-list', 'list,full', b':se', 80, [b'\x0c', b'\t', b'\t']),
+    ('control-l-middle', 'full', b':seTAIL' + b'\x1b[D' * 4, 80, [b'\x0c']),
+    ('control-l-no-match', 'full', b':set zzmissing', 80, [b'\x0c']),
+    ('control-l-literal', 'full', b':set nu=', 80, [b'\x0c']),
+    ('control-l-mapping-no-match', 'full', b':nmap missing', 80, [b'\x0c']),
+    ('control-l-file', 'full', b':edit pre', 80, [b'\x0c', b'\t', b'\x0c', b'\x10']),
+    ('control-l-file-glob', 'full', b':edit p*o', 80, [b'\x0c', b'\t']),
 ]
 records = []
 with tempfile.TemporaryDirectory(prefix='rv-wildmode-') as directory:

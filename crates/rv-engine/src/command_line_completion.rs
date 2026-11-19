@@ -74,6 +74,7 @@ pub struct CommandCompletionMenu<'a> {
 pub(super) enum CompletionKey {
     List,
     Wild,
+    Longest,
     Next,
     Previous,
 }
@@ -139,7 +140,7 @@ pub(super) struct Cycle {
 }
 
 impl Cycle {
-    fn longest_match(&self) -> ByteText {
+    fn longest_match(&self, ignorecase: bool) -> ByteText {
         let first = &self.matches[0];
         let mut end = 0;
         while end < first.len() {
@@ -150,10 +151,17 @@ impl Cycle {
             let next = end + len;
             let unit = &first.as_str()[end..next];
             if !self.matches.iter().skip(1).all(|candidate| {
-                candidate.as_str().get(end..next) == Some(unit)
+                let exact = candidate.as_str().get(end..next) == Some(unit)
                     && unit
                         .char_indices()
-                        .all(|(i, _)| first.raw_byte_at(end + i) == candidate.raw_byte_at(end + i))
+                        .all(|(i, _)| first.raw_byte_at(end + i) == candidate.raw_byte_at(end + i));
+                exact
+                    || (ignorecase
+                        && candidate.as_str().get(end..next).is_some()
+                        && crate::filename_bytes_eq_ignore_case(
+                            &first.slice(end..next).to_bytes(),
+                            &candidate.slice(end..next).to_bytes(),
+                        ))
             }) {
                 break;
             }
@@ -469,21 +477,22 @@ impl Editor {
     fn apply_completion_cycle(&mut self, mut cycle: Cycle, key: CompletionKey, first: bool) {
         let menu_already_visible = cycle.menu;
         if cycle.stages[cycle.stage].full
+            && key != CompletionKey::Longest
             && (first || matches!(key, CompletionKey::Wild))
             && self.option("wildmenu") == Some(&crate::OptionValue::Bool(true))
         {
             cycle.menu = true;
         }
-        if cycle.matches.len() == 1 || !matches!(key, CompletionKey::Wild) {
+        if key == CompletionKey::Longest {
+            self.apply_longest_completion(&mut cycle);
+        } else if cycle.matches.len() == 1 || key != CompletionKey::Wild {
             let replacement = cycle.select(matches!(key, CompletionKey::Previous));
             self.replace_completion(&mut cycle, &replacement);
         } else {
             let stage = cycle.stages[cycle.stage];
             cycle.stage = (cycle.stage + 1).min(cycle.stages.len() - 1);
             if stage.longest {
-                let replacement = cycle.longest_match();
-                cycle.index = cycle.matches.len();
-                self.replace_completion(&mut cycle, &replacement);
+                self.apply_longest_completion(&mut cycle);
             }
             if stage.list && !cycle.listed && !menu_already_visible {
                 self.show_completion_candidates(&cycle.matches);
@@ -496,6 +505,25 @@ impl Editor {
         }
         if cycle.matches.len() > 1 {
             self.command_completion = Some(cycle);
+        }
+    }
+
+    fn apply_longest_completion(&mut self, cycle: &mut Cycle) {
+        let ignorecase = self.fileignorecase() && cycle.kind.is_some_and(file_menu_kind);
+        let replacement = cycle.longest_match(ignorecase);
+        cycle.index = cycle.matches.len();
+        let pattern = self
+            .command_line
+            .as_ref()
+            .expect("command completion")
+            .slice(cycle.start..cycle.end)
+            .to_bytes();
+        let minimum = pattern
+            .iter()
+            .position(|byte| matches!(byte, b'*' | b'?'))
+            .unwrap_or(pattern.len());
+        if replacement.to_bytes().len() >= minimum {
+            self.replace_completion(cycle, &replacement);
         }
     }
 

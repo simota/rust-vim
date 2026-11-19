@@ -188,6 +188,37 @@ fn unavailable_bracketed_termcodes_leave_completion_keys_as_input() {
 }
 
 #[test]
+fn control_l_inserts_the_common_prefix_and_restarts_the_candidate_order() {
+    let mut e = editor();
+    input(&mut e, ":se\x0c");
+    assert_eq!(e.command_line(), Some("set"));
+    input(&mut e, "\t\t");
+    assert_eq!(e.command_line(), Some("setfiletype"));
+    input(&mut e, "\x0c");
+    assert_eq!(e.command_line(), Some("setfiletype"));
+    input(&mut e, "\t");
+    assert_eq!(e.command_line(), Some("set"));
+    input(&mut e, "\x0c\x10");
+    assert_eq!(e.command_line(), Some("setlocal"));
+}
+
+#[test]
+fn control_l_keeps_the_suffix_and_inserts_a_literal_in_other_contexts() {
+    let mut e = editor();
+    input(&mut e, ":seTAIL");
+    for _ in 0..4 {
+        e.handle(Event::Key(Key::Left));
+    }
+    input(&mut e, "\x0c");
+    assert_eq!(e.command_line(), Some("setTAIL"));
+
+    input(&mut e, "\x1b:set nu=\x0c");
+    assert_eq!(e.command_line(), Some("set nu=\x0c"));
+    input(&mut e, "\x1b:set <t_zz>\t\x0c");
+    assert_eq!(e.command_line(), Some("set <t_zz>\t\x0c"));
+}
+
+#[test]
 fn cancelling_and_starting_another_command_discards_the_previous_cycle() {
     let mut e = editor();
     input(&mut e, ":se\t\t");

@@ -36,6 +36,8 @@ cases = [
     ('up-from-child', 'full', b':edit tree/', 80, [b'\t', up, b'\t']),
     ('up-from-root', 'full', b':edit tr', 80, [b'\t', up, b'\t']),
     ('down-on-file', 'full', b':edit pre', 80, [b'\t', down, b'\t']),
+    ('control-l-then-menu', 'full', b':se', 80, [b'\x0c', b'\t', b'\x0c', b'\t', right]),
+    ('control-l-in-menu', 'full', b':se', 80, [b'\t', right, b'\x0c', right]),
 ]
 records = []
 with tempfile.TemporaryDirectory(prefix='rv-wildmenu-') as directory:
