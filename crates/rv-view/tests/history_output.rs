@@ -44,6 +44,77 @@ fn row(frame: &Frame, row: u16) -> String {
         .to_owned()
 }
 #[test]
+fn wrapped_message_keeps_highlights_on_each_part_of_an_escape() {
+    use rv_engine::{MessageHighlight, MessageLine, MessageStyle};
+    use rv_view::Style;
+
+    let mut editor = editor();
+    editor.handle(Event::Resize { cols: 12, rows: 8 });
+    let value = String::from("12345678901^[plain");
+    editor.show_message_lines_output(vec![
+        MessageLine::title("--- Terminal codes ---"),
+        MessageLine::from(value).with_highlights(vec![MessageHighlight {
+            display: 11..13,
+            style: MessageStyle::SpecialKey,
+        }]),
+    ]);
+    for cols in [12, 24] {
+        editor.handle(Event::Resize { cols, rows: 8 });
+        let mut frame = Frame::new(cols, 8);
+        rv_view::render(&editor, &mut frame);
+        let mut title = String::new();
+        let mut escape = String::new();
+        for y in 0..8 {
+            for x in 0..cols {
+                let cell = frame.cell(x, y).unwrap();
+                match cell.style {
+                    Style::MessageTitle => title.push_str(&cell.text),
+                    Style::SpecialKey => escape.push_str(&cell.text),
+                    _ => {}
+                }
+            }
+        }
+        assert_eq!(title, "--- Terminal codes ---");
+        assert_eq!(escape, "^[");
+    }
+}
+
+#[test]
+fn paging_after_resize_paints_highlights_on_newly_wrapped_rows() {
+    use rv_engine::{MessageHighlight, MessageLine, MessageStyle};
+    use rv_view::{Renderer, Style};
+
+    let mut editor = editor();
+    editor.handle(Event::Resize { cols: 24, rows: 4 });
+    editor.show_message_lines_output(
+        ["one", "two", "three"]
+            .into_iter()
+            .map(|text| MessageLine::from(text.to_owned()))
+            .chain([
+                MessageLine::from("12345678901^[plain".to_owned()).with_highlights(vec![
+                    MessageHighlight {
+                        display: 11..13,
+                        style: MessageStyle::SpecialKey,
+                    },
+                ]),
+                MessageLine::from("last".to_owned()),
+            ])
+            .collect(),
+    );
+    let mut renderer = Renderer::default();
+    let mut frame = Frame::new(24, 4);
+    renderer.render(&editor, &mut frame);
+    editor.handle(Event::Resize { cols: 12, rows: 4 });
+    renderer.render(&editor, &mut frame);
+    for (column, expected) in [(11, "^"), (0, "[")] {
+        input(&mut editor, "j");
+        renderer.render(&editor, &mut frame);
+        let cell = frame.cell(column, 2).unwrap();
+        assert_eq!(cell.text, expected);
+        assert_eq!(cell.style, Style::SpecialKey);
+    }
+}
+#[test]
 fn a_short_list_scrolls_the_existing_screen_and_acknowledgement_restores_it() {
     let mut editor = editor();
     input(&mut editor, "x");

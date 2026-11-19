@@ -477,15 +477,14 @@ fn key_code_report(name: [u8; 2], code: &[u8]) -> rv_engine::MessageLine {
     while label.len() < 17 {
         label.push(' ');
     }
-    label.push_str(&display_code(code));
-    label.into()
+    display_code(code, label)
 }
 
 fn output_code_report(editor: &Editor, name: [u8; 2]) -> rv_engine::MessageLine {
     let bytes = editor.output_terminal_code(name).unwrap_or_default();
     let label = format!("  t_{}{}=", char::from(name[0]), char::from(name[1]));
     let mac = editor.file_options().format == rv_engine::FileFormat::Mac;
-    rv_engine::format_native_message(bytes, mac).with_prefix(&label)
+    rv_engine::format_highlighted_message(bytes, mac).with_prefix(&label)
 }
 
 pub(super) fn list(
@@ -532,7 +531,11 @@ pub(super) fn list(
             medium.push(report);
         }
     }
-    super::emit_option_report(editor, messages, "--- Terminal keys ---".to_owned().into());
+    super::emit_option_report(
+        editor,
+        messages,
+        rv_engine::MessageLine::title("--- Terminal keys ---"),
+    );
     super::emit_option_columns(editor, messages, &short, SHORT_KEY_COLUMN, KEY_GUTTER);
     super::emit_option_columns(editor, messages, &medium, MEDIUM_KEY_COLUMN, KEY_GUTTER);
     for report in long {
@@ -595,8 +598,9 @@ const OUTPUT_CODES: &[[u8; 2]] = &[
     *b"vi", *b"VS", *b"vs", *b"WP", *b"WS", *b"xn", *b"xs", *b"ZH", *b"ZR", *b"8f", *b"8b", *b"8u",
 ];
 
-fn display_code(bytes: &[u8]) -> String {
-    let mut text = String::new();
+fn display_code(bytes: &[u8], mut text: String) -> rv_engine::MessageLine {
+    use rv_engine::{MessageHighlight, MessageLine, MessageStyle};
+    let mut highlights = Vec::new();
     let mut offset = 0;
     while offset < bytes.len() {
         let remaining = &bytes[offset..];
@@ -606,12 +610,18 @@ fn display_code(bytes: &[u8]) -> String {
                 std::str::from_utf8(&remaining[..error.valid_up_to()]).expect("valid prefix")
             }
             Err(_) => {
+                let start = text.len();
                 text.push_str(&format!("<{:02x}>", remaining[0]));
+                highlights.push(MessageHighlight {
+                    display: start..text.len(),
+                    style: MessageStyle::SpecialKey,
+                });
                 offset += 1;
                 continue;
             }
         };
         for c in valid.chars() {
+            let start = text.len();
             match c {
                 '\n' => text.push_str("^@"),
                 '\0'..='\u{1f}' => {
@@ -623,12 +633,19 @@ fn display_code(bytes: &[u8]) -> String {
                 _ if rv_engine::native_unprintable(c as u32) => {
                     text.push_str(&format!("<{:04x}>", c as u32));
                 }
-                _ => text.push(c),
+                _ => {
+                    text.push(c);
+                    continue;
+                }
             }
+            highlights.push(MessageHighlight {
+                display: start..text.len(),
+                style: MessageStyle::SpecialKey,
+            });
         }
         offset += valid.len();
     }
-    text
+    MessageLine::from(text).with_highlights(highlights)
 }
 
 pub(super) fn mapping_name(text: &str) -> Option<(&str, &str)> {

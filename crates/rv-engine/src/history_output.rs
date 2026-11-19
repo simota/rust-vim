@@ -1,4 +1,6 @@
-use crate::{CommandLineEcho, Editor, Effect, Key, KeySource, QueuedKey, RequestId};
+use crate::{
+    CommandLineEcho, Editor, Effect, Key, KeySource, MessageHighlight, QueuedKey, RequestId,
+};
 use rv_core::{Buffer, IoError, UndoBranch};
 use std::collections::BTreeMap;
 use std::rc::{Rc, Weak};
@@ -48,14 +50,17 @@ pub enum HistoryScreenChange {
     },
     Forward {
         lines: Vec<String>,
+        highlights: HistoryHighlights,
         prompt: &'static str,
     },
     Replace {
         rows_back: usize,
         lines: Vec<String>,
+        highlights: HistoryHighlights,
     },
     Backward {
         lines: Vec<String>,
+        highlights: HistoryHighlights,
         insert: bool,
         moved: bool,
     },
@@ -66,6 +71,7 @@ pub enum HistoryScreenChange {
 }
 
 type PrintControls = BTreeMap<usize, Vec<crate::print_screen::PrintControl>>;
+type HistoryHighlights = BTreeMap<usize, Vec<MessageHighlight>>;
 
 pub struct HistoryRestore {
     pub viewport: (usize, usize),
@@ -85,6 +91,7 @@ pub struct HistoryOutput {
     pre_read_metrics: Option<crate::TextMetrics>,
     raw_lines: Vec<String>,
     print_controls: PrintControls,
+    raw_highlights: HistoryHighlights,
     logical_lines: Option<Vec<String>>,
     message_lines: Option<Vec<crate::MessageLine>>,
     message_echo: Option<Vec<crate::CommandLineEchoCell>>,
@@ -111,17 +118,19 @@ impl HistoryOutput {
         lines
             .iter()
             .flat_map(|line| line.split('\n'))
-            .map(|line| {
-                line.chars().fold(String::new(), |mut output, ch| {
-                    if ch.is_control() && !(preserve_c1 && matches!(ch, '\u{80}'..='\u{9f}')) {
-                        output.extend(ch.escape_default());
-                    } else {
-                        output.push(ch);
-                    }
-                    output
-                })
-            })
+            .map(|line| Self::prepare_line(line, preserve_c1))
             .collect()
+    }
+    fn prepare_line(line: &str, preserve_c1: bool) -> String {
+        let mut output = String::new();
+        for ch in line.chars() {
+            if ch.is_control() && !(preserve_c1 && matches!(ch, '\u{80}'..='\u{9f}')) {
+                output.extend(ch.escape_default());
+            } else {
+                output.push(ch);
+            }
+        }
+        output
     }
     pub fn starts_on_blank_screen(&self) -> bool {
         self.starts_on_blank_screen
@@ -144,6 +153,78 @@ impl HistoryOutput {
     pub fn message_lines(&self) -> Option<&[crate::MessageLine]> {
         self.message_lines.as_deref()
     }
+    fn raw_highlights(lines: &[crate::MessageLine], split: bool) -> HistoryHighlights {
+        let mut output = HistoryHighlights::new();
+        let mut index = 0;
+        for line in lines {
+            let mut offset = 0;
+            for part in line
+                .display()
+                .splitn(if split { usize::MAX } else { 1 }, '\n')
+            {
+                let end = offset + part.len();
+                for highlight in line.highlights() {
+                    let start = highlight.display.start.max(offset);
+                    let stop = highlight.display.end.min(end);
+                    if start < stop {
+                        let raw_offset = |at| {
+                            let prefix = &part[..at - offset];
+                            if split {
+                                Self::prepare_line(prefix, true).len()
+                            } else {
+                                prefix.len()
+                            }
+                        };
+                        output.entry(index).or_default().push(MessageHighlight {
+                            display: raw_offset(start)..raw_offset(stop),
+                            style: highlight.style,
+                        });
+                    }
+                }
+                index += 1;
+                offset = end + 1;
+            }
+        }
+        output
+    }
+    pub fn highlights_on_line(&self, row: usize) -> Vec<MessageHighlight> {
+        let Some(&(next, end)) = self.positions.get(row) else {
+            return Vec::new();
+        };
+        let (index, start) = row
+            .checked_sub(1)
+            .map_or((0, 0), |previous| self.positions[previous]);
+        let Some(highlights) = self.raw_highlights.get(&index) else {
+            return Vec::new();
+        };
+        let end = if next == index {
+            end
+        } else {
+            self.raw_lines[index].len()
+        };
+        highlights
+            .iter()
+            .filter_map(|highlight| {
+                let first = highlight.display.start.max(start);
+                let last = highlight.display.end.min(end);
+                (first < last).then(|| MessageHighlight {
+                    display: first - start..last - start,
+                    style: highlight.style,
+                })
+            })
+            .collect()
+    }
+    fn screen_highlights(&self, rows: std::ops::Range<usize>) -> HistoryHighlights {
+        if self.raw_highlights.is_empty() {
+            return HistoryHighlights::new();
+        }
+        rows.enumerate()
+            .filter_map(|(index, row)| {
+                let styles = self.highlights_on_line(row);
+                (!styles.is_empty()).then_some((index, styles))
+            })
+            .collect()
+    }
     fn print_controls(lines: &[crate::MessageLine], split: bool) -> PrintControls {
         let mut index = 0;
         let mut controls = PrintControls::new();
@@ -160,6 +241,7 @@ impl HistoryOutput {
         controls
     }
     fn install_message_lines(&mut self, lines: Vec<crate::MessageLine>, columns: u16, split: bool) {
+        self.raw_highlights = Self::raw_highlights(&lines, split);
         let controls = Self::print_controls(&lines, split);
         if !controls.is_empty() {
             self.print_controls = controls;
@@ -273,6 +355,7 @@ impl HistoryOutput {
             if !self.completion_listing {
                 self.record_screen_change(HistoryScreenChange::Backward {
                     lines: self.lines[self.shown.saturating_sub(page)..self.shown].to_vec(),
+                    highlights: self.screen_highlights(self.shown.saturating_sub(page)..self.shown),
                     insert: count == 1,
                     moved: before != self.shown,
                 });
@@ -303,6 +386,7 @@ impl HistoryOutput {
         if !self.completion_listing {
             self.record_screen_change(HistoryScreenChange::Forward {
                 lines: self.lines[first..self.shown].to_vec(),
+                highlights: self.screen_highlights(first..self.shown),
                 prompt: self.prompt(),
             });
         }
@@ -432,6 +516,7 @@ impl HistoryOutput {
             pre_read_metrics: None,
             raw_lines: lines,
             print_controls: PrintControls::new(),
+            raw_highlights: HistoryHighlights::new(),
             logical_lines: None,
             message_lines: None,
             message_echo: None,
@@ -461,7 +546,7 @@ impl HistoryOutput {
         } else {
             let mut raw = self.raw_lines.clone();
             raw.extend(lines);
-            self.replace_raw(raw, PrintControls::new(), columns);
+            self.replace_raw(raw, PrintControls::new(), HistoryHighlights::new(), columns);
         }
     }
     fn replace_message_lines(&mut self, lines: Vec<crate::MessageLine>, columns: u16, split: bool) {
@@ -474,16 +559,28 @@ impl HistoryOutput {
         } else {
             display
         };
-        self.replace_raw(raw, Self::print_controls(&lines, split), columns);
+        self.replace_raw(
+            raw,
+            Self::print_controls(&lines, split),
+            Self::raw_highlights(&lines, split),
+            columns,
+        );
         self.keep_message_lines(lines);
     }
-    fn replace_raw(&mut self, raw: Vec<String>, controls: PrintControls, columns: u16) {
+    fn replace_raw(
+        &mut self,
+        raw: Vec<String>,
+        controls: PrintControls,
+        highlights: HistoryHighlights,
+        columns: u16,
+    ) {
         self.logical_lines = None;
         self.message_lines = None;
         if self.screen_changes.is_empty() {
             self.display_identity = Rc::new(());
             self.raw_lines = raw;
             self.print_controls = controls;
+            self.raw_highlights = highlights;
             self.rewrap(columns);
             return;
         }
@@ -493,7 +590,9 @@ impl HistoryOutput {
             .zip(&raw)
             .enumerate()
             .take_while(|(index, (a, b))| {
-                a == b && self.print_controls.get(index) == controls.get(index)
+                a == b
+                    && self.print_controls.get(index) == controls.get(index)
+                    && self.raw_highlights.get(index) == highlights.get(index)
             })
             .count();
         let first = (0..self.printed)
@@ -514,6 +613,7 @@ impl HistoryOutput {
         let before = self.shown;
         self.raw_lines = raw;
         self.print_controls = controls;
+        self.raw_highlights = highlights;
         self.lines.truncate(first);
         self.positions.truncate(first);
         let (lines, positions) = Self::wrap_lines(
@@ -532,11 +632,13 @@ impl HistoryOutput {
             self.screen_changes.push(HistoryScreenChange::Replace {
                 rows_back: before - first,
                 lines: self.lines[first..before.min(self.shown)].to_vec(),
+                highlights: self.screen_highlights(first..before.min(self.shown)),
             });
         }
         if self.shown > before {
             self.screen_changes.push(HistoryScreenChange::Forward {
                 lines: self.lines[before..self.shown].to_vec(),
+                highlights: self.screen_highlights(before..self.shown),
                 prompt: self.prompt(),
             });
         } else {
@@ -618,7 +720,12 @@ impl HistoryOutput {
             usize::MAX
         };
         let messages = self.message_lines.clone();
-        self.replace_raw(self.raw_lines.clone(), self.print_controls.clone(), columns);
+        self.replace_raw(
+            self.raw_lines.clone(),
+            self.print_controls.clone(),
+            self.raw_highlights.clone(),
+            columns,
+        );
         if let Some(messages) = messages {
             self.keep_message_lines(messages);
         }

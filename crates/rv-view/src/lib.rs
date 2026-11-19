@@ -18,6 +18,8 @@ pub enum Style {
     Search,
     IncSearch,
     WildMenu,
+    MessageTitle,
+    SpecialKey,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -350,7 +352,13 @@ fn render_history_output_value(
             .skip(start)
             .enumerate()
         {
-            render_history_line(frame, row as u16, line, editor.ambiwidth());
+            render_highlighted_history_line(
+                frame,
+                row as u16,
+                line,
+                editor.ambiwidth(),
+                &output.highlights_on_line(start + row),
+            );
         }
         if prompt.len() > 1 && prompt.last().is_some_and(String::is_empty) {
             frame.set_pending_wrap_cursor((count - start).saturating_sub(2) as u16);
@@ -396,7 +404,13 @@ fn render_history_output_value(
     let start = output.shown().saturating_sub(capacity);
     let first_row = capacity - (output.shown() - start);
     for (index, line) in output.lines()[start..output.shown()].iter().enumerate() {
-        render_history_line(frame, (first_row + index) as u16, line, editor.ambiwidth());
+        render_highlighted_history_line(
+            frame,
+            (first_row + index) as u16,
+            line,
+            editor.ambiwidth(),
+            &output.highlights_on_line(start + index),
+        );
     }
     if start == 0
         && let Some(echo) = output.message_echo()
@@ -424,19 +438,42 @@ fn render_history_output_value(
     frame.set_cursor_base_style(Style::Normal);
 }
 fn render_history_line(frame: &mut Frame, row: u16, line: &str, ambiwidth: rv_engine::Ambiwidth) {
+    render_highlighted_history_line(frame, row, line, ambiwidth, &[]);
+}
+
+fn render_highlighted_history_line(
+    frame: &mut Frame,
+    row: u16,
+    line: &str,
+    ambiwidth: rv_engine::Ambiwidth,
+    highlights: &[rv_engine::MessageHighlight],
+) {
     let (cols, _) = frame.dimensions();
     for col in 0..cols {
         frame.set_cell(col, row, Cell::default());
     }
     let mut col = 0;
-    for glyph in line.graphemes(true) {
+    for (byte, glyph) in line.grapheme_indices(true) {
         let width = ambiwidth.width(glyph) as u16;
         if col + width > cols {
             break;
         }
-        frame.set_cell(col, row, Cell::new(glyph, width));
+        let mut cell = Cell::new(glyph, width);
+        if let Some(highlight) = highlights
+            .iter()
+            .find(|highlight| highlight.display.contains(&byte))
+        {
+            cell.style = match highlight.style {
+                rv_engine::MessageStyle::Title => Style::MessageTitle,
+                rv_engine::MessageStyle::SpecialKey => Style::SpecialKey,
+            };
+        }
+        let style = cell.style;
+        frame.set_cell(col, row, cell);
         for offset in 1..width {
-            frame.set_cell(col + offset, row, Cell::new("", 0));
+            let mut continuation = Cell::new("", 0);
+            continuation.style = style;
+            frame.set_cell(col + offset, row, continuation);
         }
         col += width;
     }

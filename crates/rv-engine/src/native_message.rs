@@ -139,9 +139,18 @@ pub(super) fn format_print_line(
 }
 
 pub fn format_native_message(value: &[u8], mac: bool) -> MessageLine {
+    format_message(value, mac, false)
+}
+
+pub fn format_highlighted_message(value: &[u8], mac: bool) -> MessageLine {
+    format_message(value, mac, true)
+}
+
+fn format_message(value: &[u8], mac: bool, highlight_escapes: bool) -> MessageLine {
     let mut bytes = value;
     let mut output = String::new();
     let mut logical = Vec::new();
+    let mut highlights = Vec::new();
     let mut first = true;
     let mut previous_invalid = false;
     let leading = !bytes.is_empty()
@@ -204,6 +213,12 @@ pub fn format_native_message(value: &[u8], mac: bool) -> MessageLine {
             logical.extend_from_slice(&bytes[..end]);
         } else {
             logical.extend_from_slice(&output.as_bytes()[start..]);
+            if highlight_escapes {
+                highlights.push(crate::MessageHighlight {
+                    display: start..output.len(),
+                    style: crate::MessageStyle::SpecialKey,
+                });
+            }
         }
         if printable
             && ((leading && first)
@@ -215,7 +230,7 @@ pub fn format_native_message(value: &[u8], mac: bool) -> MessageLine {
         first = false;
         bytes = &bytes[end..];
     }
-    MessageLine::new(logical, output)
+    MessageLine::new(logical, output).with_highlights(highlights)
 }
 
 pub fn format_native_error(error: &str, argument: &ByteText, mac: bool) -> MessageLine {

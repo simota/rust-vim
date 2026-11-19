@@ -3,6 +3,7 @@
 import importlib.util,json,os,sys
 from pathlib import Path
 sys.dont_write_bytecode=True
+os.environ.pop('NO_COLOR', None)
 spec=importlib.util.spec_from_file_location('report',Path('scripts/pty-global-read-report.py').resolve());report=importlib.util.module_from_spec(spec);spec.loader.exec_module(report);report.OTHER=b'unused\n'
 original=b'abcdef\nnext\nlast\n'
 cases=[('single',[],'set sw?'),('two',[],'set sw? nu?'),('many',[],'set '+'sw? '*30),('many-cancel',[],'set '+'sw? '*30+'nu'),('many-finish',[],'set '+'sw? '*30+'nu')]
@@ -48,9 +49,20 @@ terminal_cases = [
                         't_ZC=1234567890123456789012'], 'set termcap', [advance] * 4),
     ('termcap-unicode', ['set t_ZR=界\u0080 t_ZA=界界界界界 t_ZB=\u200b'], 'set termcap', [advance] * 4),
     ('termcap-nomore', ['set nomore'], 'set termcap', []),
+    ('termcap-backward', [], 'set! termcap', [b' ', b'k', b'j', b' ', b'G']),
 ]
+terminal_cases += [(f'termcap-colors-{colors}', [f'set t_Co={colors}'], 'set! termcap', [])
+                   for colors in [0, 2, 8, 16]]
 terminal_navigation = {name: keys for name, _, _, keys in terminal_cases}
 cases += [(name, commands, query) for name, commands, query, _ in terminal_cases]
+
+def output_screen(screen, cells):
+    sample = [
+        cell for (row, _), cell in zip(cells, screen.get('cells', []))
+        if screen['rows'][row].startswith(('--- Terminal ', '  t_', 't_', '     <'))
+    ]
+    return screen['rows'], screen['cursor'], sample
+
 output=Path(os.environ.get('RV_OPTION_OUTPUT_OBSERVATIONS','target/option-output-pty.json'));rows=[]
 for name,commands,query in cases:
     prelude=b''.join((':'+command+'\r').encode() for command in commands)
@@ -59,11 +71,19 @@ for name,commands,query in cases:
     def finish(screen):return b'q' if '-- More --' in screen['rows'][-1] else (b'\r' if 'Press ENTER' in screen['rows'][-1] else b'')
     navigate = terminal_navigation.get(name, [b'G'] if name in ['many-finish','many-bar-finish','bar-many-finish','bar-many-tail-finish'] else [])
     following=navigate+[finish,b'\x0c']
-    native=report.observe(case,b'',True,following=following,ready=ready)
-    rust=report.observe(case,b'',False,following=following,ready=ready)
-    differences=[key for key in ['post','acknowledged','following','source','saved','exit','restored'] if native[key]!=rust[key]]
+    cells = ((1, 0), (2, 7), (2, 8), (2, 9), (4, 17), (5, 22), (6, 0), (10, 0), (18, 17)) if name in terminal_navigation else ()
+    native=report.observe(case,b'',True,following=following,ready=ready,attribute_cells=cells)
+    rust=report.observe(case,b'',False,following=following,ready=ready,attribute_cells=cells)
+    def comparable(value, key):
+        if key in ('post', 'acknowledged'):
+            return output_screen(value[key], cells)
+        if key == 'following':
+            return [(step['keys'], output_screen(step['screen'], cells)) for step in value[key]]
+        return value[key]
+    differences=[key for key in ['post','acknowledged','following','source','saved','exit','restored']
+                 if comparable(native, key)!=comparable(rust, key)]
     rows.append({'name':name,'commands':commands,'query':query,'native':native,'rust':rust,'differences':differences});output.parent.mkdir(parents=True,exist_ok=True);output.write_text(json.dumps(rows))
     expected=original
     for value in [native,rust]:assert bytes(value['source'])==original and bytes(value['saved'])==expected and value['exit']==0 and value['restored']
     print(name,differences,flush=True)
-assert len(rows)==78 and not any(row['differences'] for row in rows)
+assert len(rows)==83 and not any(row['differences'] for row in rows)

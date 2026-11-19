@@ -90,17 +90,19 @@ impl Screen {
                         }
                         HistoryScreenChange::Forward {
                             lines,
+                            highlights,
                             prompt: text,
                         } => {
                             clear_last(frame);
-                            for line in lines {
+                            for (index, line) in lines.iter().enumerate() {
                                 frame.scroll_rows(1);
                                 if frame.dimensions().1 >= 2 {
-                                    super::super::render_history_line(
+                                    super::super::render_highlighted_history_line(
                                         frame,
                                         frame.dimensions().1 - 2,
                                         line,
                                         editor.ambiwidth(),
+                                        highlights.get(&index).map_or(&[], Vec::as_slice),
                                     );
                                 }
                             }
@@ -109,27 +111,30 @@ impl Screen {
                         }
                         HistoryScreenChange::Backward {
                             lines,
+                            highlights,
                             insert,
                             moved,
                         } => {
                             if *moved {
                                 if *insert {
                                     frame.scroll_rows(-1);
-                                    super::super::render_history_line(
+                                    super::super::render_highlighted_history_line(
                                         frame,
                                         0,
                                         &lines[0],
                                         editor.ambiwidth(),
+                                        highlights.get(&0).map_or(&[], Vec::as_slice),
                                     );
                                 } else {
                                     *frame = Frame::new(frame.dimensions().0, frame.dimensions().1);
                                     frame.set_preserve_on_resize(true);
                                     for (y, line) in lines.iter().enumerate() {
-                                        super::super::render_history_line(
+                                        super::super::render_highlighted_history_line(
                                             frame,
                                             y as u16,
                                             line,
                                             editor.ambiwidth(),
+                                            highlights.get(&y).map_or(&[], Vec::as_slice),
                                         );
                                     }
                                 }
@@ -138,17 +143,22 @@ impl Screen {
                             prompt(frame, "-- More --", "");
                             self.prompt = "-- More --".into();
                         }
-                        HistoryScreenChange::Replace { rows_back, lines } => {
+                        HistoryScreenChange::Replace {
+                            rows_back,
+                            lines,
+                            highlights,
+                        } => {
                             let first =
                                 usize::from(frame.dimensions().1).saturating_sub(1 + rows_back);
                             for (offset, line) in lines.iter().enumerate() {
                                 let row = first + offset;
                                 if row < usize::from(frame.dimensions().1.saturating_sub(1)) {
-                                    super::super::render_history_line(
+                                    super::super::render_highlighted_history_line(
                                         frame,
                                         row as u16,
                                         line,
                                         editor.ambiwidth(),
+                                        highlights.get(&offset).map_or(&[], Vec::as_slice),
                                     );
                                 }
                             }

@@ -349,6 +349,17 @@ fn cell_attributes(style: Style, color_count: Option<i64>) -> CellAttributes {
     let mut attrs = CellAttributes::default();
     match style {
         Style::Normal => {}
+        Style::MessageTitle | Style::SpecialKey if matches!(color_count, Some(..=1)) => {
+            attrs.bold = true;
+        }
+        Style::MessageTitle => attrs.foreground = Some(Color::DarkMagenta),
+        Style::SpecialKey => {
+            attrs.foreground = Some(match color_count {
+                // Vim uses its fallback color table for these color counts.
+                Some(2..=7 | 9..=15 | 17..=87 | 89..=255) => Color::DarkRed,
+                _ => Color::DarkBlue,
+            });
+        }
         Style::Visual => attrs.reversed = true,
         Style::WildMenu => {
             attrs.bold = true;

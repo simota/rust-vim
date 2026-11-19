@@ -1,3 +1,15 @@
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MessageStyle {
+    Title,
+    SpecialKey,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MessageHighlight {
+    pub display: std::ops::Range<usize>,
+    pub style: MessageStyle,
+}
+
 /// Message bytes, their UTF-8 projection, and the cells written by the producer.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct MessageLine {
@@ -5,6 +17,7 @@ pub struct MessageLine {
     text: String,
     display: String,
     print_controls: Vec<crate::print_screen::PrintControl>,
+    highlights: Vec<MessageHighlight>,
 }
 impl MessageLine {
     pub fn new(bytes: Vec<u8>, display: String) -> Self {
@@ -13,6 +26,7 @@ impl MessageLine {
             bytes,
             display,
             print_controls: Vec::new(),
+            highlights: Vec::new(),
         }
     }
     pub fn text(&self) -> &str {
@@ -32,7 +46,24 @@ impl MessageLine {
             control.display.start += prefix.len();
             control.display.end += prefix.len();
         }
+        for highlight in &mut self.highlights {
+            highlight.display.start += prefix.len();
+            highlight.display.end += prefix.len();
+        }
         self
+    }
+    pub fn with_highlights(mut self, highlights: Vec<MessageHighlight>) -> Self {
+        self.highlights = highlights;
+        self
+    }
+    pub fn highlights(&self) -> &[MessageHighlight] {
+        &self.highlights
+    }
+    pub fn title(title: &str) -> Self {
+        Self::from(title.to_owned()).with_highlights(vec![MessageHighlight {
+            display: 0..title.len(),
+            style: MessageStyle::Title,
+        }])
     }
     pub(super) fn with_print_controls(
         mut self,

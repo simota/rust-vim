@@ -245,7 +245,7 @@ fn emit_option_title(editor: &mut Editor, messages: &mut Vec<MessageLine>, title
     {
         emit_option_report(editor, messages, echo.physical_text().into());
     }
-    emit_option_report(editor, messages, title.to_owned().into());
+    emit_option_report(editor, messages, MessageLine::title(title));
 }
 
 fn emit_option_columns(
@@ -261,14 +261,26 @@ fn emit_option_columns(
     for row in 0..rows {
         let mut bytes = Vec::new();
         let mut display = String::new();
+        let mut highlights = Vec::new();
         for (column, report) in reports.iter().skip(row).step_by(rows).enumerate() {
             let padding = (column * column_width).saturating_sub(width.width(&display));
             bytes.extend(std::iter::repeat_n(b' ', padding));
             display.extend(std::iter::repeat_n(' ', padding));
+            let offset = display.len();
+            highlights.extend(report.highlights().iter().map(|highlight| {
+                rv_engine::MessageHighlight {
+                    display: highlight.display.start + offset..highlight.display.end + offset,
+                    style: highlight.style,
+                }
+            }));
             bytes.extend_from_slice(report.bytes());
             display.push_str(report.display());
         }
-        emit_option_report(editor, messages, MessageLine::new(bytes, display));
+        emit_option_report(
+            editor,
+            messages,
+            MessageLine::new(bytes, display).with_highlights(highlights),
+        );
     }
 }
 

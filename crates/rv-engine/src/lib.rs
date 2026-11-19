@@ -40,12 +40,13 @@ mod message_line;
 mod options;
 mod pastetoggle;
 pub use filename_characters::{FilenameCharacters, IdentifierCharacters};
-pub use message_line::MessageLine;
+pub use message_line::{MessageHighlight, MessageLine, MessageStyle};
 pub use pastetoggle::decode_pastetoggle;
 mod native_message;
 mod print_screen;
 pub use native_message::{
-    arabic_display, format_native_error, format_native_message, truncate_native_message,
+    arabic_display, format_highlighted_message, format_native_error, format_native_message,
+    truncate_native_message,
 };
 mod shell;
 pub use ex::{
