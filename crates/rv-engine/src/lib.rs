@@ -94,7 +94,7 @@ pub use parser::{
 pub use readonly_warning::READONLY_WARNING;
 mod loading;
 mod saving;
-pub use saving::FileCommand;
+pub use saving::{FileCommand, StartupWriteError};
 mod terminal_input;
 mod terminal_key;
 pub use terminal_key::simplify_terminal_code;
@@ -488,7 +488,7 @@ pub struct Editor {
     substitute_report: Option<MessageLine>,
     startup_confirmation_read_report: Option<StartupConfirmationReadReport>,
     startup_write_report: Option<saving::StartupWriteReport>,
-    startup_write_error: Option<&'static str>,
+    startup_write_error: Option<StartupWriteError>,
     startup_read_missing: Option<std::path::PathBuf>,
     startup_insert_readonly_warning: bool,
     home_directory: Option<std::path::PathBuf>,

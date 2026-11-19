@@ -133,6 +133,15 @@ impl Startup {
         let Some(error) = editor.take_startup_write_error() else {
             return;
         };
+        if let Some(opening) = error.opening {
+            if error.quit {
+                self.reports
+                    .push(rv_engine::format_native_message(&opening.to_bytes(), false));
+            } else {
+                self.read_report = Some(opening);
+                self.kept_message = None;
+            }
+        }
         if !self.source_diagnosed {
             self.reports.push(rv_engine::format_native_message(
                 &self.source_error_header(),
@@ -141,7 +150,10 @@ impl Startup {
         }
         self.source_diagnosed = true;
         self.reports.push(format!("line {line:4}:").into());
-        self.reports.push(error.to_owned().into());
+        self.reports.push(rv_engine::format_native_message(
+            &error.diagnostic.to_bytes(),
+            false,
+        ));
         editor.clear_message();
     }
     fn capture_message(&mut self, editor: &Editor) {

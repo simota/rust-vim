@@ -41,6 +41,7 @@ class Case:
     quit: bool = False
     readonly: bool = False
     columns: int = 80
+    existing_other: bytes | None = None
 
 
 CASES = [
@@ -59,6 +60,13 @@ CASES = [
     Case('partial-force', INSERT + b'1write!\n', b'Z\n', 'Z', '"~/src" 1L, 2B written'),
     Case('wq', INSERT + b'wq\n', EDITED, f'"~/src" {WRITE_REPORT}', '', quit=True),
     Case('wq-force', INSERT + b'wq!\n', EDITED, f'"~/src" {WRITE_REPORT}', '', quit=True),
+    Case('missing-parent', INSERT + b'write missing/file\n', BODY, 'Z', ''),
+    Case('force-missing-parent', INSERT + b'write! missing/file\n', BODY, 'Z', ''),
+    Case('wq-missing-parent', INSERT + b'wq missing/file\n', BODY, 'Z', ''),
+    Case('copy-exists', INSERT + b'write other\n', BODY, 'Z', '',
+         other=b'old bytes\n', existing_other=b'old bytes\n'),
+    Case('wq-copy-exists', INSERT + b'wq other\n', BODY, 'Z', '',
+         other=b'old bytes\n', existing_other=b'old bytes\n'),
     Case('permission', INSERT, BODY, 'Z', '', readonly=True, columns=160),
     Case('permission-wrapped', INSERT, BODY, 'Z', '', readonly=True),
     Case('permission-write', INSERT + b'write\n', BODY, 'Z', '', readonly=True, columns=160),
@@ -79,6 +87,8 @@ def observe(case, native, root):
             src.write_bytes(case.original)
             if case.readonly:
                 src.chmod(0o444)
+        if case.existing_other is not None:
+            other.write_bytes(case.existing_other)
         config.write_bytes(case.config)
         master, slave = pty.openpty()
         fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack('HHHH', 24, case.columns, 0, 0))
@@ -176,6 +186,6 @@ for case in CASES:
     results.append({'label': case.name, 'native': native, 'rust': rust, 'differences': differences})
     OUTPUT.write_text(json.dumps({'observations': results}))
     print(case.name, differences, flush=True)
-assert len(results) == 22
+assert len(results) == 27
 assert not any(row['differences'] for row in results)
 print(f'Startup write: {len(results)} Main/Native PTY pairs matched', flush=True)

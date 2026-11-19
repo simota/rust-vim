@@ -34,7 +34,14 @@ pub(super) struct StartupWriteReport {
     details: String,
     quits_after_write: bool,
 }
+pub struct StartupWriteError {
+    pub diagnostic: rv_core::ByteText,
+    pub opening: Option<rv_core::ByteText>,
+    pub quit: bool,
+}
+
 pub(super) struct PendingSave {
+    initialized: bool,
     range_opened: bool,
     pub(super) end_line: usize,
     written_lines: usize,
@@ -80,11 +87,15 @@ impl Editor {
         ))
     }
 
-    pub fn take_startup_write_error(&mut self) -> Option<&'static str> {
+    pub fn take_startup_write_error(&mut self) -> Option<StartupWriteError> {
         self.startup_write_error.take()
     }
     fn startup_write_error(&mut self, message: &'static str) -> String {
-        self.startup_write_error = Some(message);
+        self.startup_write_error = Some(StartupWriteError {
+            diagnostic: message.into(),
+            opening: None,
+            quit: false,
+        });
         message.to_owned()
     }
 
@@ -98,13 +109,13 @@ impl Editor {
             if force {
                 self.set_buffer_readonly(buffer, false);
             }
+            let range_opened = opening.is_some();
             if let Some(name) = opening {
                 self.record_range_write_opening(request, &name);
-                self.pending_save
-                    .as_mut()
-                    .expect("matching save")
-                    .range_opened = true;
             }
+            let pending = self.pending_save.as_mut().expect("matching save");
+            pending.initialized = true;
+            pending.range_opened |= range_opened;
         }
     }
     pub(super) fn is_pending_save(&self, request: RequestId) -> bool {
@@ -336,6 +347,7 @@ impl Editor {
             self.windows[self.active_window].alternate = Some(alternate);
         }
         self.pending_save = Some(PendingSave {
+            initialized: false,
             range_opened: false,
             recovery: false,
             written_lines: if snapshot.is_empty_buffer() {
@@ -384,6 +396,7 @@ impl Editor {
             .expect("request ID overflow");
         let request = RequestId(self.next_request);
         self.pending_save = Some(PendingSave {
+            initialized: false,
             range_opened: false,
             end_line: self.buffer().line_count(),
             written_lines: self.buffer().line_count(),
@@ -566,7 +579,28 @@ impl Editor {
                 }
             }
             Ok(_) => self.message = Some("保存結果のバージョンが一致しません".into()),
-            Err(error) => self.message = Some(error.0),
+            Err(error) => {
+                if self.script_ex_active && !pending.recovery {
+                    const OPENING_ERROR: &str = "E212: Can't open file for writing";
+                    let mut diagnostic: rv_core::ByteText = error.0.as_str().into();
+                    let mut opening = None;
+                    if pending.initialized
+                        && error.0.starts_with('"')
+                        && error.0.ends_with(OPENING_ERROR)
+                    {
+                        let name = self.file_report(&pending.path, "");
+                        diagnostic = name.clone();
+                        diagnostic.push_text(&OPENING_ERROR.into());
+                        opening = Some(name);
+                    }
+                    self.startup_write_error = Some(StartupWriteError {
+                        diagnostic,
+                        opening,
+                        quit: pending.quit,
+                    });
+                }
+                self.message = Some(error.0);
+            }
         }
         self.finish_ex_io(request, succeeded, Vec::new())
     }

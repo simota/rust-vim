@@ -82,6 +82,10 @@ W10本体の監督913275はfmt／Clippy通過後、保存障害注入のCommitMa
 
 起動設定の通常readは、読込済みバッファの途中へ挿入した場合に報告を起動controllerへ渡していなかった。後続read後も先の保存報告が表示される4対と、先の読込報告が残る1対を確認。端末入力の報告判定は保持し、起動設定の通常readを既存の報告受け渡しへ接続した。固定版と、bar／別行、先頭・途中・末尾、空ファイル、保存を先行しない条件の6実PTYが全一致。連続保存と保存エラーを含む累計41対が成功。差分startup-read-tail.patch、証跡startup-read-tail-oracle.json、startup-read-tail-red.json、startup-read-tail-after.json。両候補は隔離ツリーにあり、本体の反映と全検証を待つ。
 
+読み取り専用警告が折り返した後の強制保存では、固定Vimは通常のwriteで最後の物理行を成功報告に置き換え、wqでは先頭行を送った後の警告と成功報告を残して終了する。既存ページャーと同じ折返し計算を使い、直前の報告がW10を含むことを起動controllerで所有する。40・80列のwrite／wqと160列のwqを追加した全46実PTYが一致。40/60/80/120/160列×通常強制・範囲強制・wqの追加15対も、全画面・元byte・保存byte・端末復元が一致した。関連Rust33件、変更crateの全feature Clippyも成功。差分startup-warning-wrap.patch、証跡wrapped-write-tail-oracle.json、warning-read-only-oracle.json、warning-wrap-red.log、warning-wrap-after.json、warning-wrap-widths.json。通常readの候補では既存設定40＋初期報告17対も再検証した。狭幅の続く診断以外の複雑な混在は引き続き検証する。
+
+E13/E212の起動保存診断を7120f16の上へ反映した。監督977094の本体fmt／Clippy／全Rustと起動PTY3群は全成功。Rust 2577件（失敗・無視0）、起動27＋設定40＋初期報告17対、入力1313件とGit設定・hook14件の差異0。証跡はgates-errors-root/verified-final.json。f60f572の独立全CIでは通常Exの118件と後続のcodec・normal・global等の実PTYが成功し、後続の各差分検証を実行中。
+
 旧c7cf9f3の全CIは監督4166077がexit 1で終了した。入力監査差異0。`pty-filter-pending-interrupt.py`のNative側で、子processの完了前に観測してchild_startedがfalseだった。同じ既存試験の再実行でも、異なるCtrl-C形式で同じ未完了画面を採取した。両方とも後続raw出力にフィルタ完了の3行報告があり、終了/保存/端末復元は成功。元ログと失敗画面を /tmp/rust-vim-ci-c7cf9f3-audit に保持。子の完了目印と端末モードを待ち、報告行が出る条件ではその画面を待って採取するよう修正。元のCtrl-C形式、readonly/通常、行数を維持し、固定c7cf9f3とde39386の両実行物で各18実PTY対が全一致した。証跡はfilter-pending-recheckのsettled-cases.jsonとcurrent/settled-cases.json。観測修正を5f405f8へコミットした。全CIの最新commitでの成功は未達。
 
 
