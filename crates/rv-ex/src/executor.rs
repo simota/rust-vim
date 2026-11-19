@@ -1,5 +1,6 @@
 mod file_options;
 mod mapping;
+mod print;
 use rv_engine::ByteText;
 use std::path::PathBuf;
 
@@ -290,6 +291,7 @@ impl Executor {
                 }
             }
             if source.has_raw_bytes()
+                && !command.command.is_print()
                 && !matches!(
                     name,
                     "set"
@@ -474,27 +476,28 @@ impl Executor {
             } else {
                 rv_engine::FileIoOptions::default()
             };
-            if !matches!(
-                name,
-                "read"
-                    | "quit"
-                    | "!"
-                    | "write"
-                    | "wq"
-                    | "delete"
-                    | "yank"
-                    | "move"
-                    | "copy"
-                    | "t"
-                    | "substitute"
-                    | "&"
-                    | "~"
-                    | "normal"
-                    | "global"
-                    | "vglobal"
-                    | "print"
-                    | "undo"
-            ) && command.range != RangeSpec::Default
+            if !command.command.is_print()
+                && !matches!(
+                    name,
+                    "read"
+                        | "quit"
+                        | "!"
+                        | "write"
+                        | "wq"
+                        | "delete"
+                        | "yank"
+                        | "move"
+                        | "copy"
+                        | "t"
+                        | "substitute"
+                        | "&"
+                        | "~"
+                        | "normal"
+                        | "global"
+                        | "vglobal"
+                        | "undo"
+                )
+                && command.range != RangeSpec::Default
             {
                 return Err("このコマンドの範囲指定はまだ実行できません".into());
             }
@@ -538,15 +541,8 @@ impl Executor {
                 resolved.clear();
                 continue;
             }
-            if name == "print" {
-                if command.force || !command.arguments.is_empty() {
-                    return Err("printの余分な引数には未対応です".into());
-                }
-                let range = crate::address::resolve(editor, &command.range, source)?;
-                editor.execute_print_range_with_messages(
-                    range.first.max(1) - 1..range.last.max(1),
-                    &mut messages,
-                )?;
+            if command.command.is_print() {
+                print::execute(editor, &command, input, source, &mut messages)?;
                 if editor.defer_paged_ex_text(&crate::text_part(source, remaining)) {
                     return Ok(Vec::new());
                 }

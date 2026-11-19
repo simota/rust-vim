@@ -375,23 +375,23 @@ fn complete_impl(
         }
         if parsed.command.bar_policy == BarPolicy::Substitute
             || (list
-                && matches!(
-                    parsed.command.name,
-                    "print"
-                        | "delete"
-                        | "yank"
-                        | "move"
-                        | "copy"
-                        | "t"
-                        | "normal"
-                        | "quit"
-                        | "undo"
-                        | "undolist"
-                        | "earlier"
-                        | "later"
-                        | "&"
-                        | "~"
-                ))
+                && (parsed.command.is_print()
+                    || matches!(
+                        parsed.command.name,
+                        "delete"
+                            | "yank"
+                            | "move"
+                            | "copy"
+                            | "t"
+                            | "normal"
+                            | "quit"
+                            | "undo"
+                            | "undolist"
+                            | "earlier"
+                            | "later"
+                            | "&"
+                            | "~"
+                    )))
         {
             return CommandLineCompletion::Literal;
         }

@@ -40,6 +40,10 @@ pub struct CommandDef {
 }
 
 impl CommandDef {
+    fn is_print(&self) -> bool {
+        matches!(self.name, "print" | "list" | "number" | "#")
+    }
+
     /// NativeのEX_BANG。substituteの!区切りはforceとして解析しない。
     pub fn accepts_bang(&self) -> bool {
         matches!(
@@ -68,52 +72,52 @@ impl CommandDef {
         )
     }
     fn uses_line_addresses(&self) -> bool {
-        matches!(
-            self.name,
-            "write"
-                | "wq"
-                | "read"
-                | "delete"
-                | "move"
-                | "copy"
-                | "t"
-                | "yank"
-                | "substitute"
-                | "&"
-                | "~"
-                | "global"
-                | "vglobal"
-                | "normal"
-                | "print"
-                | "!"
-        )
+        self.is_print()
+            || matches!(
+                self.name,
+                "write"
+                    | "wq"
+                    | "read"
+                    | "delete"
+                    | "move"
+                    | "copy"
+                    | "t"
+                    | "yank"
+                    | "substitute"
+                    | "&"
+                    | "~"
+                    | "global"
+                    | "vglobal"
+                    | "normal"
+                    | "!"
+            )
     }
     fn accepts_range(&self) -> bool {
-        matches!(
-            self.name,
-            "write"
-                | "quit"
-                | "wq"
-                | "read"
-                | "delete"
-                | "move"
-                | "copy"
-                | "t"
-                | "yank"
-                | "substitute"
-                | "&"
-                | "~"
-                | "global"
-                | "vglobal"
-                | "normal"
-                | "undo"
-                | "buffer"
-                | "split"
-                | "vsplit"
-                | "tabnew"
-                | "print"
-                | "!"
-        )
+        self.is_print()
+            || matches!(
+                self.name,
+                "write"
+                    | "quit"
+                    | "wq"
+                    | "read"
+                    | "delete"
+                    | "move"
+                    | "copy"
+                    | "t"
+                    | "yank"
+                    | "substitute"
+                    | "&"
+                    | "~"
+                    | "global"
+                    | "vglobal"
+                    | "normal"
+                    | "undo"
+                    | "buffer"
+                    | "split"
+                    | "vsplit"
+                    | "tabnew"
+                    | "!"
+            )
     }
 }
 
@@ -165,6 +169,9 @@ pub const COMMANDS: &[CommandDef] = &[
     command!("tabnew", "tabnew", Split),
     command!("recover", "rec", Split),
     command!("print", "p", Split),
+    command!("list", "l", Split),
+    command!("number", "nu", Split),
+    command!("#", "#", Split),
     command!("!", "!", Keep, literal),
     command!("map", "map", Split, literal),
     command!("noremap", "no", Split, literal),
@@ -507,7 +514,7 @@ fn argument_end(text: &str, definition: &CommandDef, magic: bool) -> (usize, Opt
                 == Some(&b'\\')
         {
             continue;
-        } else if c == '|' || (set && c == '\n') {
+        } else if c == '|' || ((set || definition.is_print()) && c == '\n') {
             return (start + at, Some(start + at + 1));
         } else if c == '"' && definition.trailing_comment {
             return (start + at, None);
@@ -607,7 +614,7 @@ fn preliminary_command(input: &str) -> Option<&'static str> {
     }
     let at = chars.peek().map_or(text.len(), |(at, _)| *at);
     let rest = text[at..].trim_start_matches([' ', '\t', ':']);
-    let end = if rest.starts_with(['!', '&', '~']) {
+    let end = if rest.starts_with(['!', '&', '~', '#']) {
         1
     } else {
         rest.bytes().take_while(u8::is_ascii_alphabetic).count()
@@ -667,7 +674,7 @@ fn parse_next_with_mode(
     let range = cursor.range()?;
     cursor.spaces();
     let name_at = cursor.at;
-    if matches!(cursor.peek(), Some('!' | '&' | '~')) {
+    if matches!(cursor.peek(), Some('!' | '&' | '~' | '#')) {
         cursor.take();
     } else {
         while cursor.peek().is_some_and(|c| c.is_ascii_alphabetic()) {

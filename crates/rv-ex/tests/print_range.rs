@@ -90,3 +90,81 @@ fn a_wide_margin_marker_counts_toward_the_final_full_print_row() {
         ]
     );
 }
+
+#[test]
+fn print_counts_start_at_the_last_address_and_stop_at_eof() {
+    for (command, lines, cursor) in [
+        ("1,2p 2", vec!["        beta", " gamma"], (2, 1)),
+        ("0p3", vec!["alpha", "        beta", " gamma"], (2, 1)),
+        ("3p 99999999999999999999999", vec![" gamma"], (2, 1)),
+    ] {
+        let mut editor = Editor::with_text("alpha\n\tbeta\n gamma".into());
+        rv_ex::Executor.execute(&mut editor, command).unwrap();
+        let output = editor
+            .history_output()
+            .map(|output| output.lines().iter().map(String::as_str).collect())
+            .unwrap_or_else(|| vec![editor.message().unwrap()]);
+        assert_eq!(output, lines, "{command}");
+        assert_eq!(editor.cursor(), cursor, "{command}");
+        assert_eq!(editor.buffer().text(), "alpha\n\tbeta\n gamma");
+    }
+}
+
+#[test]
+fn standalone_print_combines_command_and_suffix_flags() {
+    for command in ["1,2print 2 l #", "1,2l 2 #", "1,2nu 2 l", "1,2#2l"] {
+        let mut editor = Editor::with_text("alpha\n\tbeta\n gamma\ndelta".into());
+        rv_ex::Executor.execute(&mut editor, command).unwrap();
+        assert_eq!(
+            editor.history_output().unwrap().lines(),
+            &["  2 ^Ibeta$", "  3  gamma$"],
+            "{command}"
+        );
+        assert_eq!(editor.cursor(), (2, 1), "{command}");
+    }
+}
+
+#[test]
+fn invalid_print_arguments_keep_the_cursor_and_abort_the_command_chain() {
+    for (command, want) in [
+        ("p 0 x|set number", "E939: Positive count required"),
+        ("p2 #3|set number", "E488: Trailing characters: 3"),
+        ("p l 2", "E488: Trailing characters: 2"),
+        ("99p bad", "E16: Invalid range"),
+        ("99p!", "E477: No ! allowed"),
+    ] {
+        let mut editor = Editor::with_text("alpha\n\tbeta\n gamma\ndelta".into());
+        editor.handle(Event::Key(Key::Char('h')));
+        editor.set_cursor(rv_core::Pos { line: 0, byte: 3 });
+        let error = rv_ex::Executor.execute(&mut editor, command).unwrap_err();
+        assert_eq!(error, want, "{command}");
+        assert_eq!(editor.message(), Some(want), "{command}");
+        assert_eq!(editor.cursor(), (0, 3), "{command}");
+        assert_eq!(
+            editor.option("number"),
+            Some(&rv_engine::OptionValue::Bool(false))
+        );
+    }
+}
+
+#[test]
+fn quoted_print_arguments_are_unquoted_before_count_and_flag_validation() {
+    for command in [
+        "p 2",
+        "p \u{16}2",
+        "p 2\\|set number",
+        "p 2\u{16}\" comment",
+    ] {
+        let mut editor = Editor::with_text("alpha\n\tbeta\n gamma".into());
+        rv_ex::Executor.execute(&mut editor, command).unwrap();
+        assert_eq!(
+            editor.history_output().unwrap().lines(),
+            &["alpha", "        beta"],
+            "{command}"
+        );
+        assert_eq!(
+            editor.option("number"),
+            Some(&rv_engine::OptionValue::Bool(false))
+        );
+    }
+}

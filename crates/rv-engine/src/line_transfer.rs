@@ -293,6 +293,16 @@ impl Editor {
         range: std::ops::Range<usize>,
         output: &mut Vec<crate::MessageLine>,
     ) -> Result<(), String> {
+        self.execute_formatted_print_range(range, false, false, output)
+    }
+
+    pub fn execute_formatted_print_range(
+        &mut self,
+        range: std::ops::Range<usize>,
+        numbered: bool,
+        list: bool,
+        output: &mut Vec<crate::MessageLine>,
+    ) -> Result<(), String> {
         if self.buffer().is_empty_buffer() {
             let message = "E749: empty buffer".to_owned();
             self.report_text_cursor_message(message.clone());
@@ -312,7 +322,7 @@ impl Editor {
         let columns = usize::from(self.cols).max(1);
         let initial = output.len();
         for row in range {
-            let line = self.formatted_report_line(row, false, false);
+            let line = self.formatted_report_line(row, numbered, list);
             if self.record_global_output_line(&line) {
                 if self.global_print_follows_read()
                     && line.wrap_print(self.cols, self.ambiwidth()).map_or_else(
