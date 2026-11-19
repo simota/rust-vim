@@ -97,9 +97,16 @@ pub(super) struct PendingEx {
     pub(super) filename: bool,
     option: Option<PendingOption>,
     filename_source: Option<std::path::PathBuf>,
+    filename_messages: Vec<crate::MessageLine>,
     resolved: Vec<std::path::PathBuf>,
     warning: Option<PendingWarning>,
     pub(super) previous_command: Option<rv_core::ByteText>,
+}
+
+pub(super) struct ReadContinuationOutput {
+    pub(super) lines: Vec<crate::MessageLine>,
+    pub(super) background: crate::history_output::HistoryBackground,
+    pub(super) retain_previous_message: bool,
 }
 
 impl PendingEx {
@@ -580,6 +587,7 @@ impl Editor {
             filename: false,
             option: None,
             filename_source: None,
+            filename_messages: Vec::new(),
             resolved: Vec::new(),
             warning: None,
             previous_command: self.last_command.clone(),
@@ -628,6 +636,7 @@ impl Editor {
             filename: false,
             option: None,
             filename_source: None,
+            filename_messages: Vec::new(),
             resolved: Vec::new(),
             warning: None,
             previous_command: self.last_command.clone(),
@@ -642,6 +651,9 @@ impl Editor {
         messages: &[crate::MessageLine],
     ) -> Result<(), String> {
         self.defer_ex_after_load(request, command)?;
+        if self.retain_silent_read_messages(messages) {
+            return Ok(());
+        }
         let pending = self.pending_ex.as_mut().expect("deferred read");
         pending.read_after_output = self
             .history_output
@@ -699,6 +711,7 @@ impl Editor {
             filename: true,
             option: None,
             filename_source: Some(path.clone()),
+            filename_messages: Vec::new(),
             resolved,
             warning: None,
             previous_command: self.last_command.clone(),
@@ -941,6 +954,23 @@ impl Editor {
         self.finish_filename_completion(request, Ok(Some(path)), Some(warning.0))
     }
 
+    pub fn retain_filename_messages(&mut self, messages: Vec<crate::MessageLine>) {
+        if let Some(pending) = self.pending_ex.as_mut().filter(|ex| ex.filename) {
+            pending.filename_messages = messages;
+        }
+    }
+
+    pub fn take_resumed_filename_messages(&mut self) -> Vec<crate::MessageLine> {
+        let output = self.take_ex_output_messages();
+        if !output.is_empty() || !self.text_cursor_message_visible() {
+            return output;
+        }
+        self.text_cursor_message
+            .as_mut()
+            .and_then(|message| message.lines.take())
+            .unwrap_or_default()
+    }
+
     fn finish_filename_completion(
         &mut self,
         request: RequestId,
@@ -958,6 +988,7 @@ impl Editor {
         let mut pending = self.pending_ex.take().expect("matching filename request");
         self.current_input = pending.input;
         self.message = None;
+        self.report_text_cursor_message_lines(std::mem::take(&mut pending.filename_messages));
         let handler = self.ex_handler.clone().expect("filename handler");
         let previous_command = pending.previous_command.clone();
         let result = result.map_err(|error| error.0).and_then(|path| {
@@ -1051,7 +1082,7 @@ impl Editor {
         request: RequestId,
         succeeded: bool,
         mut effects: Vec<Effect>,
-        read_report: Option<(crate::MessageLine, crate::history_output::HistoryBackground)>,
+        read_report: Option<ReadContinuationOutput>,
     ) -> Vec<Effect> {
         if self
             .pending_ex
@@ -1113,9 +1144,14 @@ impl Editor {
                     .len();
             let command = pending.command.slice(start..pending.command.len());
             let retain = !range_completion && self.file_message_echo().is_some();
-            effects.extend(if let Some((report, background)) = read_report {
+            effects.extend(if let Some(report) = read_report {
+                let background = report.background;
                 let metrics = background.text_metrics(self);
-                let effects = self.execute_ex_text_inner(&command, retain, vec![report]);
+                let effects = self.execute_ex_text_inner(
+                    &command,
+                    retain || report.retain_previous_message,
+                    report.lines,
+                );
                 if let Some(output) = self.history_output.as_mut() {
                     output.use_pre_read_background(background, metrics);
                     output.command_line_scroll = self.wrapped_file_read_scroll;

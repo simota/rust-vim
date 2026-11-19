@@ -123,7 +123,7 @@ impl ExHandler for Executor {
         input: &ByteText,
         paths: Vec<PathBuf>,
     ) -> Result<Vec<Effect>, String> {
-        self.execute_resolved(editor, input, paths)
+        self.execute_resolved_filename(editor, input, paths)
     }
     fn skip_filename_text(
         &self,
@@ -135,7 +135,7 @@ impl ExHandler for Executor {
         else {
             return Ok(Vec::new());
         };
-        self.execute_resolved(editor, &crate::text_part(input, remaining), Vec::new())
+        self.execute_resolved_filename(editor, &crate::text_part(input, remaining), Vec::new())
     }
     fn resume_filenames_warned_text(
         &self,
@@ -150,7 +150,7 @@ impl ExHandler for Executor {
                 }
                 _ => rv_engine::ExWarningPolicy::Stop,
             };
-        let effects = self.execute_resolved(editor, input, paths)?;
+        let effects = self.execute_resolved_filename(editor, input, paths)?;
         Ok((effects, policy))
     }
     fn resume_range_text(
@@ -221,6 +221,16 @@ impl Executor {
         let messages = editor.take_ex_output_messages();
         self.execute_resolved_with_messages(editor, source, resolved, messages, false)
     }
+    fn execute_resolved_filename(
+        &self,
+        editor: &mut Editor,
+        source: &ByteText,
+        paths: Vec<PathBuf>,
+    ) -> Result<Vec<Effect>, String> {
+        let messages = editor.take_resumed_filename_messages();
+        self.execute_resolved_with_messages(editor, source, paths, messages, false)
+    }
+
     fn execute_resolved_with_messages(
         &self,
         editor: &mut Editor,
@@ -296,10 +306,11 @@ impl Executor {
             let line_transfer = matches!(name, "move" | "copy" | "t");
             let is_mapping = mapping::handles(name);
             let put = name == "put";
+            let suppress_read_errors = name == "read" && silence == ExSilence::MessagesAndErrors;
             if command.silence != ExSilence::Inherit
                 && !matches!(
                     name,
-                    "normal" | "set" | "setlocal" | "setglobal" | "substitute" | "&" | "~"
+                    "normal" | "set" | "setlocal" | "setglobal" | "substitute" | "&" | "~" | "read"
                 )
                 && !command.command.is_print()
                 && !line_operator
@@ -313,7 +324,7 @@ impl Executor {
                 && crate::preliminary_command(input) == Some(name)
                 && let Err(error) = editor.ensure_modifiable()
             {
-                let suppress = name != "read" && silence == ExSilence::MessagesAndErrors;
+                let suppress = silence == ExSilence::MessagesAndErrors;
                 if command.range != RangeSpec::Default {
                     let evaluated = crate::address::evaluate(editor, &command.range, source);
                     if !suppress {
@@ -428,8 +439,11 @@ impl Executor {
                     && command.arguments.is_empty()
                     && command.terminator != Some('|'))
             {
-                let evaluated = crate::address::evaluate(editor, &command.range, source)
-                    .map_err(|error| report_command_error(editor, &mut messages, error))?;
+                let evaluated = match crate::address::evaluate(editor, &command.range, source) {
+                    Err(_) if suppress_read_errors => return Ok(Vec::new()),
+                    result => result
+                        .map_err(|error| report_command_error(editor, &mut messages, error))?,
+                };
                 let (first, last) = (evaluated.first, evaluated.last);
                 if first > last {
                     if editor.global_is_active() {
@@ -456,7 +470,8 @@ impl Executor {
                             ));
                         }
                         let mut pending = ByteText::from(format!(
-                            "{},{}{}{} ",
+                            "{}{},{}{}{} ",
+                            silence_prefix(command.silence),
                             absolute_address(last),
                             absolute_address(first),
                             name,
@@ -491,17 +506,21 @@ impl Executor {
                 } else {
                     &command.range
                 };
-                Some(
-                    crate::address::resolve_file(editor, range, source)
-                        .map_err(|error| report_command_error(editor, &mut messages, error))?,
-                )
+                match crate::address::resolve_file(editor, range, source) {
+                    Err(_) if suppress_read_errors => return Ok(Vec::new()),
+                    result => Some(
+                        result
+                            .map_err(|error| report_command_error(editor, &mut messages, error))?,
+                    ),
+                }
             } else {
                 None
             };
             // 非同期のファイル名継続は、解決済みの行番号を再利用する。
             let pending_input = if let Some(range) = file_range {
                 let mut pending = ByteText::from(format!(
-                    "{},{}{}{} ",
+                    "{}{},{}{}{} ",
+                    silence_prefix(command.silence),
                     range.first,
                     range.last,
                     name,
@@ -524,6 +543,9 @@ impl Executor {
                         options
                     }
                     Err(file_options::ParseError::InvalidArgument) => {
+                        if suppress_read_errors {
+                            return Ok(Vec::new());
+                        }
                         let error = "E474: Invalid argument".to_owned();
                         return Err(report_command_error(editor, &mut messages, error));
                     }
@@ -631,6 +653,9 @@ impl Executor {
             if matches!(name, "read" | "write")
                 && (command.arguments.starts_with('!') || (name == "read" && command.force))
             {
+                if command.silence != ExSilence::Inherit {
+                    return Err("このExコマンドのsilent修飾は未対応です".into());
+                }
                 let script =
                     if command.arguments.starts_with('!') && !(name == "read" && command.force) {
                         &command.arguments[1..]
@@ -1095,54 +1120,53 @@ impl Executor {
                     "write" | "wq" => editor.file_alias_candidates(true),
                     _ => Vec::new(),
                 };
-                match filename(
+                let path = filename(
                     editor,
                     &crate::text_part(source, command.arguments),
                     &resolved,
                     !candidates.is_empty(),
                 )
-                .inspect_err(|error| crate::filename::report_expansion_error(editor, error))?
-                {
+                .inspect_err(|error| crate::filename::report_expansion_error(editor, error))?;
+                match path {
                     Filename::Ready(path, diagnostic) => {
                         filename_diagnostic = diagnostic;
                         path
                     }
-                    Filename::Resolve(path) => {
-                        return editor.resolve_ex_filename_with_history(
-                            path,
-                            pending_input,
-                            resolved,
-                        );
-                    }
-                    Filename::Match(path) => {
-                        return editor.match_ex_filename(path, pending_input, resolved, candidates);
-                    }
-                    Filename::Expand(pattern) => {
-                        return editor.expand_ex_filename(pattern, pending_input, resolved);
-                    }
-                    Filename::Modify(path, modifiers) => {
-                        return editor.modify_ex_filename(path, modifiers, pending_input, resolved);
-                    }
-                    Filename::Environment(path) => {
-                        return editor.expand_ex_filename_environment(
-                            path,
-                            pending_input,
-                            resolved,
-                        );
+                    path => {
+                        let effects = match path {
+                            Filename::Resolve(path) => editor.resolve_ex_filename_with_history(
+                                path,
+                                pending_input,
+                                resolved,
+                            ),
+                            Filename::Match(path) => {
+                                editor.match_ex_filename(path, pending_input, resolved, candidates)
+                            }
+                            Filename::Expand(pattern) => {
+                                editor.expand_ex_filename(pattern, pending_input, resolved)
+                            }
+                            Filename::Modify(path, modifiers) => {
+                                editor.modify_ex_filename(path, modifiers, pending_input, resolved)
+                            }
+                            Filename::Environment(path) => {
+                                editor.expand_ex_filename_environment(path, pending_input, resolved)
+                            }
+                            Filename::Ready(..) => unreachable!(),
+                        }?;
+                        if name == "read" && silence != ExSilence::Inherit {
+                            editor.retain_filename_messages(messages);
+                        }
+                        return Ok(effects);
                     }
                 }
             } else {
                 None
             };
             let operation = match name {
-                "read" => {
-                    let range = file_range.expect("read range");
-                    FileCommand::Read {
-                        path,
-                        after: range.last,
-                    }
-                }
-
+                "read" => FileCommand::Read {
+                    path,
+                    after: file_range.expect("read range").last,
+                },
                 "edit" => FileCommand::Edit {
                     path,
                     force: command.force,
@@ -1188,7 +1212,19 @@ impl Executor {
                 }
                 _ => return Err(format!("未実装のExコマンドです: {name}")),
             };
-            let effects = editor.execute_file_command_configured(operation, file_options)?;
+            let effects = match editor.execute_file_command_configured_with_silence(
+                operation,
+                file_options,
+                silence,
+            ) {
+                Err(_) if suppress_read_errors => {
+                    editor.report_text_cursor_message_lines(messages.clone());
+                    input = remaining;
+                    resolved.clear();
+                    continue;
+                }
+                result => result?,
+            };
             if let Some(request) = effects.iter().find_map(|effect| match effect {
                 Effect::WarnReadonly { request } => Some(*request),
                 _ => None,
@@ -1243,6 +1279,14 @@ impl Executor {
             }
             return Ok(effects);
         }
+    }
+}
+
+fn silence_prefix(silence: ExSilence) -> &'static str {
+    match silence {
+        ExSilence::Inherit => "",
+        ExSilence::Messages => "silent ",
+        ExSilence::MessagesAndErrors => "silent! ",
     }
 }
 

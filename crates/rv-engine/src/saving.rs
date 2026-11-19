@@ -261,6 +261,7 @@ impl Editor {
     pub(super) fn dispatch_file_command(
         &mut self,
         command: FileCommand,
+        silence: crate::ExSilence,
     ) -> Result<Vec<Effect>, String> {
         match command {
             FileCommand::WriteRange {
@@ -272,7 +273,7 @@ impl Editor {
             FileCommand::AppendRange { path, force, lines } => {
                 self.write_command(path, force, false, Some(lines), true)
             }
-            FileCommand::Read { path, after } => self.read_command(path, after),
+            FileCommand::Read { path, after } => self.read_command(path, after, silence),
             FileCommand::Edit { path, force } => self.edit_command(path, force),
             FileCommand::Quit { force } => {
                 if force || !self.is_modified() {

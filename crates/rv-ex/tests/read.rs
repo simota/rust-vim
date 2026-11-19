@@ -100,6 +100,77 @@ fn read_sets_alternate_name_even_if_loading_fails() {
 }
 
 #[test]
+fn silent_read_edits_and_continues_without_a_file_report_or_readonly_wait() {
+    for modifier in ["silent", "silent!"] {
+        let mut e = Editor::with_text("a\nb".into()).with_ex_handler(Rc::new(rv_ex::Executor));
+        e.execute_ex("set readonly");
+        let effects = e.execute_ex(&format!("{modifier} 1read file | quit!"));
+        let [Effect::LoadFile { request, .. }] = effects.as_slice() else {
+            panic!("{effects:?}");
+        };
+        assert_eq!(
+            e.handle(Event::FileLoaded {
+                request: *request,
+                result: Ok(Loaded {
+                    readonly: false,
+                    text: "X".into(),
+                    options: FileOptions::default(),
+                    meta: Some(FileMeta {
+                        modified: None,
+                        len: 2,
+                    }),
+                    recovery: None,
+                    roundtrip_warning: false,
+                }),
+            }),
+            [Effect::Quit],
+        );
+        assert_eq!(e.buffer().text(), "a\nX\nb");
+        assert!(e.take_file_read_report().is_none());
+        assert!(e.history_output().is_none());
+        assert_eq!(e.message(), None);
+    }
+}
+
+#[test]
+fn silent_read_errors_apply_to_the_matching_request() {
+    for (modifier, expected, message) in [
+        ("silent", vec![], Some("E484: Can't open file missing")),
+        ("silent!", vec![Effect::Quit], None),
+    ] {
+        let mut e = Editor::with_text("a\nb".into()).with_ex_handler(Rc::new(rv_ex::Executor));
+        let effects = e.execute_ex(&format!("{modifier} read missing | quit!"));
+        let [Effect::LoadFile { request, .. }] = effects.as_slice() else {
+            panic!("{effects:?}");
+        };
+        let result = Ok(Loaded {
+            readonly: false,
+            text: "".into(),
+            options: FileOptions::default(),
+            meta: None,
+            recovery: None,
+            roundtrip_warning: false,
+        });
+        assert!(
+            e.handle(Event::FileLoaded {
+                request: rv_engine::RequestId(request.0 + 1),
+                result: result.clone(),
+            })
+            .is_empty()
+        );
+        assert_eq!(
+            e.handle(Event::FileLoaded {
+                request: *request,
+                result,
+            }),
+            expected,
+        );
+        assert_eq!(e.buffer().text(), "a\nb");
+        assert_eq!(e.message(), message);
+    }
+}
+
+#[test]
 fn empty_read_before_first_line_leaves_end_mark_unset() {
     let mut e = Editor::with_text("a".into()).with_ex_handler(Rc::new(rv_ex::Executor));
     let effects = e.execute_ex("0r file");

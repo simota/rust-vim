@@ -1,4 +1,4 @@
-use crate::{BufferId, Editor, Effect, Key, Mode, RequestId, WindowId};
+use crate::{BufferId, Editor, Effect, ExSilence, Key, Mode, RequestId, WindowId};
 use rv_core::{
     Buffer, ByteText, Edit, FileMeta, FileOptions, IoError, Loaded, MarkPolicy, Pos, Transaction,
     UndoSave,
@@ -50,6 +50,8 @@ pub(super) struct PendingLoad {
     after: Option<usize>,
     read_edit: bool,
     read_warning: bool,
+    read_silence: ExSilence,
+    read_prior_output: Option<crate::ex::ReadContinuationOutput>,
     interactive_read: bool,
     read_command_background: Option<String>,
     read_output_background: Option<crate::history_output::HistoryBackground>,
@@ -761,6 +763,7 @@ impl Editor {
         &mut self,
         path: Option<PathBuf>,
         after: usize,
+        silence: ExSilence,
     ) -> Result<Vec<Effect>, String> {
         self.ensure_modifiable()?;
         if self.pending_load.is_some() || self.pending_save.is_some() {
@@ -769,7 +772,8 @@ impl Editor {
         if after > self.buffer().line_count() {
             return Err("行番号が範囲外です".into());
         }
-        if let Some(request) = self.readonly_warning_request() {
+        let silence = silence.with_parent(self.normal_ex_silence());
+        if let Some(request) = self.readonly_warning_with_silence(silence) {
             self.suspend_readonly(
                 request,
                 crate::readonly_warning::ReadonlyIntent::ReadFile {
@@ -810,7 +814,11 @@ impl Editor {
         let effects = self.start_load(path, true, Some(after));
         let pending = self.pending_load.as_mut().expect("read load");
         pending.read_undo = read_undo;
+        pending.read_silence = silence;
         pending.read_command_background = background;
+        if silence != ExSilence::Inherit {
+            self.message = None;
+        }
         Ok(effects)
     }
     pub(super) fn mark_read_warning(&mut self, request: RequestId) {
@@ -821,6 +829,23 @@ impl Editor {
         {
             pending.read_warning = true;
         }
+    }
+
+    pub(super) fn retain_silent_read_messages(&mut self, messages: &[crate::MessageLine]) -> bool {
+        let Some(load) = self.pending_load.as_ref() else {
+            return false;
+        };
+        if load.read_silence == ExSilence::Inherit {
+            return false;
+        }
+        let background = crate::history_output::HistoryBackground::capture(self);
+        self.pending_load.as_mut().unwrap().read_prior_output =
+            Some(crate::ex::ReadContinuationOutput {
+                lines: messages.to_vec(),
+                background,
+                retain_previous_message: true,
+            });
+        true
     }
     pub(super) fn inherit_read_output_background(
         &mut self,
@@ -833,7 +858,11 @@ impl Editor {
                 .as_ref()
                 .is_some_and(|ex| ex.request == pending.request)
         {
-            pending.read_output_background = Some(background);
+            if let Some(output) = pending.read_prior_output.as_mut() {
+                output.background = background;
+            } else {
+                pending.read_output_background = Some(background);
+            }
         }
     }
     fn finish_read(
@@ -873,10 +902,25 @@ impl Editor {
             );
         }
         self.deferred_read_report = None;
-        let succeeded = result.is_ok();
+        let suppress_error = pending.read_silence == ExSilence::MessagesAndErrors;
+        let succeeded = result.is_ok() || suppress_error;
+        let mut prior_output = pending.read_prior_output.take();
+        let has_tail = self
+            .pending_ex
+            .as_ref()
+            .is_some_and(|ex| ex.request == pending.request && !ex.command.is_empty());
+        let retain_prior = has_tail || result.is_err();
         let mut continuation_report = None;
         match result {
+            Err(_) if suppress_error => {
+                self.message = None;
+            }
             Err(error) => {
+                let error = if pending.read_silence != ExSilence::Inherit {
+                    IoError(format!("E484: Can't open file {}", pending.path.display()))
+                } else {
+                    error
+                };
                 let prefix = diagnostic
                     .map(|message| {
                         format!("\"{}\" {message}", self.file_report_name(&pending.path))
@@ -887,14 +931,35 @@ impl Editor {
                             .then(|| crate::READONLY_WARNING.to_owned())
                     });
                 self.report_text_cursor_message(error.0.clone());
-                if pending.interactive_read
+                if let Some(mut prior) = prior_output.take() {
+                    prior.lines.push(error.0.clone().into());
+                    self.show_message_output_lines(prior.lines);
+                    let metrics = prior.background.text_metrics(self);
+                    if let Some(output) = self.history_output.as_mut() {
+                        output.use_pre_read_background(prior.background, metrics);
+                        output.command_line_scroll = self.wrapped_file_read_scroll;
+                    }
+                } else if pending.read_silence != ExSilence::Inherit
+                    && self.wrapped_file_read_scroll > 0
+                {
+                    self.show_message_output_lines(vec![error.0.into()]);
+                    if let Some(output) = self.history_output.as_mut() {
+                        output.command_line_scroll = self.wrapped_file_read_scroll;
+                    }
+                } else if pending.read_silence == ExSilence::Inherit
+                    && pending.interactive_read
                     && let Some(prefix) = prefix
                 {
                     self.show_message_output(vec![prefix, error.0.clone()]);
                     self.message = Some(error.0);
+                } else {
+                    self.show_silent_normal_error();
                 }
             }
             Ok(loaded) => {
+                if pending.read_silence != ExSilence::Inherit && !has_tail {
+                    self.clear_completed_command_line_echo();
+                }
                 if pending.read_edit {
                     self.set_file_options_for(pending.buffer, loaded.options.clone());
                     self.sync_file_option_values(pending.buffer);
@@ -915,100 +980,107 @@ impl Editor {
                     && !self.global_read_report_active()
                     && self.readonly_read_report.is_none()
                     && self.wrapped_file_read_scroll == 0;
-                let report = {
-                    let mut flags = String::new();
-                    if self.readonly() {
-                        flags.push_str("[readonly]");
-                    }
-                    if !loaded.is_empty_file() && !loaded.options.endofline {
-                        flags.push_str("[noeol]");
-                    }
-                    match loaded.options.format {
-                        rv_core::FileFormat::Dos | rv_core::FileFormat::Empty => {
-                            flags.push_str("[dos]")
-                        }
-                        rv_core::FileFormat::Mac => flags.push_str("[mac]"),
-                        rv_core::FileFormat::Unix => {}
-                    }
-                    if !flags.is_empty() {
-                        flags.push(' ');
-                    }
-                    self.file_report(
-                        &pending.path,
-                        &format!(
-                            "{}{}L, {}B",
-                            flags,
-                            count
-                                + pending
-                                    .startup_read_done
-                                    .as_ref()
-                                    .map_or(0, |done| done.additional_lines),
-                            loaded.meta.as_ref().map_or(0, |meta| meta.len)
-                        ),
-                    )
-                };
-                self.record_range_read_report(
-                    pending.request,
-                    &self.file_report_text(&pending.path),
-                    &report,
-                );
-                let collected =
-                    self.global_read_report_active() || self.readonly_read_report.is_some();
                 let wrapped = self.wrapped_file_read_scroll > 0;
-                let read_report = (collected || wrapped).then(|| report.clone());
-                if !startup
-                    && !collected
-                    && (!wrapped || !pending.read_warning)
-                    && self.history_output.is_none()
-                    && self.range_confirmation_io != Some(pending.request)
-                    && self
+                let (file_report, deferred, page_report, read_report) = if pending.read_silence
+                    == ExSilence::Inherit
+                {
+                    let report = {
+                        let mut flags = String::new();
+                        if self.readonly() {
+                            flags.push_str("[readonly]");
+                        }
+                        if !loaded.is_empty_file() && !loaded.options.endofline {
+                            flags.push_str("[noeol]");
+                        }
+                        match loaded.options.format {
+                            rv_core::FileFormat::Dos | rv_core::FileFormat::Empty => {
+                                flags.push_str("[dos]")
+                            }
+                            rv_core::FileFormat::Mac => flags.push_str("[mac]"),
+                            rv_core::FileFormat::Unix => {}
+                        }
+                        if !flags.is_empty() {
+                            flags.push(' ');
+                        }
+                        self.file_report(
+                            &pending.path,
+                            &format!(
+                                "{}{}L, {}B",
+                                flags,
+                                count
+                                    + pending
+                                        .startup_read_done
+                                        .as_ref()
+                                        .map_or(0, |done| done.additional_lines),
+                                loaded.meta.as_ref().map_or(0, |meta| meta.len)
+                            ),
+                        )
+                    };
+                    self.record_range_read_report(
+                        pending.request,
+                        &self.file_report_text(&pending.path),
+                        &report,
+                    );
+                    let collected =
+                        self.global_read_report_active() || self.readonly_read_report.is_some();
+                    let read_report = (collected || wrapped).then(|| report.clone());
+                    if !startup
+                        && !collected
+                        && (!wrapped || !pending.read_warning)
+                        && self.history_output.is_none()
+                        && self.range_confirmation_io != Some(pending.request)
+                        && self.pending_ex.as_ref().is_some_and(|ex| {
+                            ex.request == pending.request && !ex.command.is_empty()
+                        })
+                    {
+                        continuation_report = Some(crate::ex::ReadContinuationOutput {
+                            lines: vec![self.file_message_line(&report)],
+                            background: pending.read_output_background.take().unwrap_or_else(
+                                || crate::history_output::HistoryBackground::capture(self),
+                            ),
+                            retain_previous_message: false,
+                        });
+                    }
+                    let page = self
                         .pending_ex
                         .as_ref()
-                        .is_some_and(|ex| ex.request == pending.request && !ex.command.is_empty())
-                {
-                    continuation_report = Some((
-                        self.file_message_line(&report),
-                        pending.read_output_background.take().unwrap_or_else(|| {
-                            crate::history_output::HistoryBackground::capture(self)
-                        }),
-                    ));
-                }
-                let page = self
-                    .pending_ex
-                    .as_ref()
-                    .filter(|ex| {
-                        ex.request == pending.request
-                            && ex.read_after_output
-                            && !startup
-                            && read_report.is_none()
-                            && self.range_confirmation_io != Some(pending.request)
-                    })
-                    .map(|ex| !ex.command.is_empty());
-                let page_report = page.map(|resume| (self.file_message_line(&report), resume));
-                let mut deferred =
-                    (wrapped && continuation_report.is_some()).then(|| report.clone());
-                let sourced_read = self.script_ex_active
-                    && !self.input_silent
-                    && !collected
-                    && self.global.is_none()
-                    && self.range_confirmation_io != Some(pending.request);
-                let file_report = if startup || (ordinary || sourced_read) && page_report.is_none()
-                {
-                    Some(report)
-                } else {
-                    if pending.interactive_read
-                        && !pending.read_warning
-                        && !pending.read_edit
-                        && !self.script_ex_active
+                        .filter(|ex| {
+                            ex.request == pending.request
+                                && ex.read_after_output
+                                && !startup
+                                && read_report.is_none()
+                                && self.range_confirmation_io != Some(pending.request)
+                        })
+                        .map(|ex| !ex.command.is_empty());
+                    let page_report = page.map(|resume| (self.file_message_line(&report), resume));
+                    let mut deferred =
+                        (wrapped && continuation_report.is_some()).then(|| report.clone());
+                    let sourced_read = self.script_ex_active
+                        && !self.input_silent
+                        && !collected
                         && self.global.is_none()
-                        && self.history_output.is_none()
-                        && read_report.is_none()
-                        && page_report.is_none()
-                        && self.range_confirmation_io != Some(pending.request)
-                    {
-                        deferred = Some(report);
-                    }
-                    None
+                        && self.range_confirmation_io != Some(pending.request);
+                    let file_report =
+                        if startup || (ordinary || sourced_read) && page_report.is_none() {
+                            Some(report)
+                        } else {
+                            if pending.interactive_read
+                                && !pending.read_warning
+                                && !pending.read_edit
+                                && !self.script_ex_active
+                                && self.global.is_none()
+                                && self.history_output.is_none()
+                                && read_report.is_none()
+                                && page_report.is_none()
+                                && self.range_confirmation_io != Some(pending.request)
+                            {
+                                deferred = Some(report);
+                            }
+                            None
+                        };
+                    (file_report, deferred, page_report, read_report)
+                } else {
+                    (None, None, None, None)
                 };
                 self.prepare_global_file_read();
                 let before = self.windows[pending.window].cursor;
@@ -1166,17 +1238,24 @@ impl Editor {
                 }
             }
         }
+        if succeeded
+            && retain_prior
+            && let Some(prior) = prior_output
+        {
+            self.report_text_cursor_message_lines(prior.lines.clone());
+            continuation_report = Some(prior);
+        }
         if self
             .pending_ex
             .as_ref()
             .is_some_and(|ex| ex.request == pending.request)
         {
-            if let Some((report, _)) = continuation_report.as_mut()
+            if let Some(report) = continuation_report.as_mut()
                 && self.edit_file_report_visible()
                 && let (Some(bytes), Some(display)) =
                     (self.message_bytes(), self.presentation_message())
             {
-                *report = crate::MessageLine::new(bytes.to_vec(), display.to_owned());
+                report.lines = vec![crate::MessageLine::new(bytes.to_vec(), display.to_owned())];
             }
             self.finish_ex_io_with_read_report(
                 pending.request,
@@ -1242,6 +1321,8 @@ impl Editor {
             after,
             read_edit: false,
             read_warning: false,
+            read_silence: ExSilence::Inherit,
+            read_prior_output: None,
             interactive_read: self.current_input.is_some()
                 && !self.input_silent
                 && !self.script_ex_active,

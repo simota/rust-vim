@@ -182,6 +182,19 @@ impl Editor {
         command: FileCommand,
         overrides: FileIoOptions,
     ) -> Result<Vec<Effect>, String> {
+        self.execute_file_command_configured_with_silence(
+            command,
+            overrides,
+            crate::ExSilence::Inherit,
+        )
+    }
+
+    pub fn execute_file_command_configured_with_silence(
+        &mut self,
+        command: FileCommand,
+        overrides: FileIoOptions,
+        silence: crate::ExSilence,
+    ) -> Result<Vec<Effect>, String> {
         if let FileCommand::Edit { path, force: false } = &command
             && self.autowrite_all()
             && self.is_modified()
@@ -189,7 +202,7 @@ impl Editor {
             return self
                 .begin_autowrite(crate::saving::AfterAutoWrite::Edit(path.clone(), overrides));
         }
-        let mut effects = self.dispatch_file_command(command)?;
+        let mut effects = self.dispatch_file_command(command, silence)?;
         if effects
             .iter()
             .any(|effect| matches!(effect, Effect::WarnReadonly { .. }))
