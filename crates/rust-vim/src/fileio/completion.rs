@@ -210,6 +210,7 @@ fn expand_prepared(
                 super::shell::ExpansionMode::Completion,
             )? {
                 super::shell::ExpandedPaths::Paths(paths) => paths,
+                super::shell::ExpandedPaths::Literal(path) => vec![path],
                 super::shell::ExpandedPaths::Skipped => Vec::new(),
                 super::shell::ExpandedPaths::Warned { warning, .. } => return Err(warning),
             }

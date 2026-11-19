@@ -436,7 +436,7 @@ pub fn resolve_ex_filename_pattern_with_options(
     )
 }
 
-fn select_internal_expansion(
+fn select_filename_expansion(
     paths: Vec<PathBuf>,
     cwd: &Path,
     matching: &rv_engine::FilenameExpansionOptions,
@@ -502,22 +502,27 @@ fn resolve_filename_pattern_inner(
     let deadline = control.start();
     deadline.check()?;
     let expanded = expand_environment_inner(path, lookup, true, identifiers);
-    let candidates = if special_shell_pattern(&expanded)? {
-        super::shell::expand_filename_candidates_for_ex(
-            &expanded,
-            cwd,
-            shell,
-            false,
+    use super::shell::{ExpandedPaths, ExpansionMode};
+
+    let (candidates, apply_matching) = if special_shell_pattern(&expanded)? {
+        (
+            super::shell::expand_filename_candidates_for_ex(
+                &expanded,
+                cwd,
+                shell,
+                false,
+                true,
+                deadline.remaining()?,
+                mode,
+            )?,
             true,
-            deadline.remaining()?,
-            mode,
-        )?
+        )
     } else {
         match prepare_environment(&expanded, |_| None) {
             EnvironmentExpansion::Internal(pattern) => {
                 let mut check = || deadline.check();
                 let wildcard = super::glob::has_wildcard(pattern.as_os_str(), &mut check)?;
-                let mut paths = super::glob::glob_paths_with_case_checked(
+                let paths = super::glob::glob_paths_with_case_checked(
                     &pattern,
                     cwd,
                     super::glob::FilenameCase {
@@ -526,16 +531,14 @@ fn resolve_filename_pattern_inner(
                     },
                     &mut check,
                 )?;
-                if paths.is_empty() {
-                    paths.push(super::shell::literal_pattern(&pattern));
-                    super::shell::ExpandedPaths::Paths(paths)
-                } else if wildcard && mode == super::shell::ExpansionMode::Ex {
-                    select_internal_expansion(paths, cwd, matching, &mut check)?
+                let candidates = if paths.is_empty() {
+                    ExpandedPaths::Literal(super::shell::literal_pattern(&pattern))
                 } else {
-                    super::shell::ExpandedPaths::Paths(paths)
-                }
+                    ExpandedPaths::Paths(paths)
+                };
+                (candidates, wildcard)
             }
-            EnvironmentExpansion::Shell(pattern) => {
+            EnvironmentExpansion::Shell(pattern) => (
                 super::shell::expand_filename_candidates_for_ex(
                     &pattern,
                     cwd,
@@ -544,15 +547,23 @@ fn resolve_filename_pattern_inner(
                     true,
                     deadline.remaining()?,
                     mode,
-                )?
-            }
+                )?,
+                true,
+            ),
         }
+    };
+    let candidates = match candidates {
+        ExpandedPaths::Paths(paths) if mode == ExpansionMode::Ex && apply_matching => {
+            select_filename_expansion(paths, cwd, matching, &mut || deadline.check())?
+        }
+        candidates => candidates,
     };
     deadline.check()?;
     let (candidates, warning) = match candidates {
-        super::shell::ExpandedPaths::Paths(paths) => (paths, None),
-        super::shell::ExpandedPaths::Skipped => return Ok(FilenameExpansion::Skipped),
-        super::shell::ExpandedPaths::Warned { paths, warning } => (paths, Some(warning)),
+        ExpandedPaths::Paths(paths) => (paths, None),
+        ExpandedPaths::Literal(path) => (vec![path], None),
+        ExpandedPaths::Skipped => return Ok(FilenameExpansion::Skipped),
+        ExpandedPaths::Warned { paths, warning } => (paths, Some(warning)),
     };
     if mode == super::shell::ExpansionMode::Ex && candidates.len() > 1 {
         return Err(rv_core::IoError("E77: Too many file names".into()));

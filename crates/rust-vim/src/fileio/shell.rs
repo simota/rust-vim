@@ -27,6 +27,7 @@ impl<'a> From<&'a Path> for ExpansionShell<'a> {
 
 pub(super) enum ExpandedPaths {
     Paths(Vec<PathBuf>),
+    Literal(PathBuf),
     Skipped,
     Warned {
         paths: Vec<PathBuf>,
@@ -37,6 +38,7 @@ impl ExpandedPaths {
     fn into_legacy(self) -> Result<Option<Vec<PathBuf>>, IoError> {
         match self {
             Self::Paths(paths) => Ok(Some(paths)),
+            Self::Literal(path) => Ok(Some(vec![path])),
             Self::Skipped => Ok(None),
             Self::Warned { warning, .. } => Err(warning),
         }
@@ -125,11 +127,11 @@ pub(super) fn expand_filename_candidates_for_ex(
     ) {
         let paths = super::glob::glob_paths_controlled(pattern, cwd, deadline.remaining()?)?;
         deadline.check()?;
-        return Ok(ExpandedPaths::Paths(if paths.is_empty() && allow_missing {
-            vec![literal_pattern(pattern)]
+        return Ok(if paths.is_empty() && allow_missing {
+            ExpandedPaths::Literal(literal_pattern(pattern))
         } else {
-            paths
-        }));
+            ExpandedPaths::Paths(paths)
+        });
     }
     let bytes = pattern.as_os_str().as_bytes();
     let backtick = bytes.len() > 2 && bytes.starts_with(b"`") && bytes.ends_with(b"`");
@@ -231,7 +233,7 @@ pub(super) fn expand_filename_candidates_for_ex(
         Ok(output) => output,
         Err(super::process::ExpansionProcessError::Spawn(_)) if allow_missing && !backtick => {
             deadline.check()?;
-            return Ok(ExpandedPaths::Paths(vec![literal_pattern(pattern)]));
+            return Ok(ExpandedPaths::Literal(literal_pattern(pattern)));
         }
         Err(super::process::ExpansionProcessError::Spawn(_)) if backtick && silent_backtick => {
             deadline.check()?;
@@ -248,7 +250,7 @@ pub(super) fn expand_filename_candidates_for_ex(
             return Ok(ExpandedPaths::Skipped);
         }
         if allow_missing && !backtick {
-            return Ok(ExpandedPaths::Paths(vec![literal_pattern(pattern)]));
+            return Ok(ExpandedPaths::Literal(literal_pattern(pattern)));
         }
         return Err(IoError(format!(
             "ファイル名展開のシェルが失敗しました: {}",
@@ -260,7 +262,7 @@ pub(super) fn expand_filename_candidates_for_ex(
         output.stdout = match std::fs::read(path) {
             Ok(bytes) => bytes,
             Err(error) if error.kind() == std::io::ErrorKind::NotFound && allow_missing => {
-                return Ok(ExpandedPaths::Paths(vec![literal_pattern(pattern)]));
+                return Ok(ExpandedPaths::Literal(literal_pattern(pattern)));
             }
             Err(error) => return Err(IoError(error.to_string())),
         };
@@ -288,8 +290,15 @@ pub(super) fn expand_filename_candidates_for_ex(
         paths.push(path);
     }
     deadline.check()?;
-    if allow_missing && output.stdout.is_empty() {
-        return Ok(ExpandedPaths::Paths(vec![literal_pattern(pattern)]));
+    if allow_missing {
+        let literal = literal_pattern(pattern);
+        if output.stdout.is_empty()
+            || (!backtick
+                && paths.as_slice() == [literal.as_path()]
+                && !cwd.join(&literal).exists())
+        {
+            return Ok(ExpandedPaths::Literal(literal));
+        }
     }
     Ok(ExpandedPaths::Paths(paths))
 }

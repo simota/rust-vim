@@ -41,6 +41,13 @@ actions = [
     ('missing-parent-read', b'nofic nowic', b':read missing/new.txt\r', initial),
     ('file-case-suffix', b'fic nowic su=.o', b':edit choice*\r', b'choice.C\n'),
     ('file-case-filter', b'fic nowic wig=*.c su=.o', b':edit choice*\r', b'choice.O\n'),
+    ('shell-single', b'nofic nowic wig=*.C', b':edit `echo Dup.c`\r', b'Dup.c\n'),
+    ('shell-filtered', b'fic nowic wig=*.C', b':edit `echo Dup.c`\r', initial),
+    ('shell-casefold-off', b'fic nowic', b':edit `echo dUp.c`\r', b''),
+    ('shell-brace-ignore', b'fic nowic sh=/bin/bash wig=*.C', b':edit {Dup.c,Nested/Name.txt}\r',
+     b'Nested/Name.txt\n'),
+    ('shell-brace-suffix', b'fic nowic sh=/bin/bash su=.C', b':edit {Dup.c,Nested/Name.txt}\r',
+     b'Nested/Name.txt\n'),
 ]
 aliases = [
     ('file-case-buffer-alias', b'fic nowic', b':edit Alpha.txt\r',
@@ -69,6 +76,12 @@ def footer_ends_with(suffix):
     return lambda screen: screen['rows'][-1].endswith(suffix)
 
 
+shell_reports = {
+    'shell-single': '1L, 6B',
+    'shell-casefold-off': '[New]',
+    'shell-brace-ignore': '1L, 16B',
+    'shell-brace-suffix': '1L, 16B',
+}
 records = []
 fixtures = ('Alpha.txt', 'alpha.c', 'Albanana.txt', 'ALP.o', 'alpha.O', 'alpine.c',
             'Ärger.txt', 'Nested/Name.txt', 'choice.C', 'choice.O', 'Dup.c', 'dup.C',
@@ -107,6 +120,8 @@ for name, settings, keys, following, expected, cleanup in [
             })
         if name in ('file-case-read-explicit', 'missing-parent-read'):
             ready = footer_ends_with(keys.removeprefix(b':read ').rstrip().decode())
+        if report_suffix := shell_reports.get(name):
+            ready = footer_ends_with(report_suffix)
         for native, side in [(True, 'native'), (False, 'rust')]:
             (root / 'Alpha.txt').write_bytes(b'Alpha.txt\n')
             (root / 'alpha.txt').unlink(missing_ok=True)
