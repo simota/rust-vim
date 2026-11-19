@@ -1,6 +1,7 @@
-use crate::{Cell, Frame};
-use rv_engine::{Editor, HistoryScreenChange};
+use crate::{Cell, Frame, Style, history_cell, put_history_cell};
+use rv_engine::{Ambiwidth, Editor, HistoryScreenChange, MessageHighlight};
 use std::rc::Weak;
+use unicode_segmentation::UnicodeSegmentation;
 
 #[derive(Default)]
 pub(super) struct Screen {
@@ -62,6 +63,65 @@ fn prompt(frame: &mut Frame, text: &str, previous: &str) {
         }
     }
 }
+
+fn replay_line(
+    frame: &mut Frame,
+    mut row: u16,
+    line: &str,
+    ambiwidth: Ambiwidth,
+    highlights: &[MessageHighlight],
+) {
+    let (cols, rows) = frame.dimensions();
+    let bottom = rows.saturating_sub(1);
+    let mut col = 0;
+    // The next saved line overwrites only the cells it paints, including
+    // when this line wraps into its row at the current width.
+    for (byte, glyph) in line.grapheme_indices(true) {
+        let cells = ambiwidth.width(glyph) as u16;
+        if row >= bottom || cols == 0 {
+            break;
+        }
+        if cells == 0 {
+            continue;
+        }
+        if cells > cols - col {
+            if col < cols {
+                let mut edge = Cell::new(">", 1);
+                edge.style = Style::EndOfBuffer;
+                overlay_history_cell(frame, col, row, edge);
+            }
+            row += 1;
+            col = 0;
+        }
+        if row >= bottom || cells > cols {
+            continue;
+        }
+        overlay_history_cell(
+            frame,
+            col,
+            row,
+            history_cell(glyph, cells, byte, highlights),
+        );
+        col += cells;
+    }
+}
+
+fn overlay_history_cell(frame: &mut Frame, col: u16, row: u16, cell: Cell) {
+    let is_continuation = |cell: &Cell| cell.width == 0 && cell.text.is_empty();
+    let mut first = col;
+    while first > 0 && frame.cell(first, row).is_some_and(is_continuation) {
+        first -= 1;
+    }
+    for x in first..col {
+        frame.set_cell(x, row, Cell::default());
+    }
+    let mut end = col + cell.width;
+    while frame.cell(end, row).is_some_and(is_continuation) {
+        frame.set_cell(end, row, Cell::default());
+        end += 1;
+    }
+    put_history_cell(frame, col, row, cell);
+}
 impl Screen {
     pub(super) fn paint(&mut self, editor: &Editor, frame: &mut Frame) {
         let Some(output) = editor
@@ -118,7 +178,7 @@ impl Screen {
                             if *moved {
                                 if *insert {
                                     frame.scroll_rows(-1);
-                                    super::super::render_highlighted_history_line(
+                                    replay_line(
                                         frame,
                                         0,
                                         &lines[0],
@@ -129,7 +189,7 @@ impl Screen {
                                     *frame = Frame::new(frame.dimensions().0, frame.dimensions().1);
                                     frame.set_preserve_on_resize(true);
                                     for (y, line) in lines.iter().enumerate() {
-                                        super::super::render_highlighted_history_line(
+                                        replay_line(
                                             frame,
                                             y as u16,
                                             line,

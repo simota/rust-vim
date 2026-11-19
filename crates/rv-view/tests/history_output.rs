@@ -114,6 +114,45 @@ fn paging_after_resize_paints_highlights_on_newly_wrapped_rows() {
         assert_eq!(cell.style, Style::SpecialKey);
     }
 }
+
+#[test]
+fn rewinding_after_resize_paints_wrapped_scrollback_under_the_next_line() {
+    use rv_engine::{MessageHighlight, MessageLine, MessageStyle};
+    use rv_view::{Renderer, Style};
+
+    let mut editor = editor();
+    editor.handle(Event::Resize { cols: 24, rows: 4 });
+    editor.show_message_lines_output(
+        std::iter::once(
+            MessageLine::from("12345678901界^ta\u{301}il".to_owned()).with_highlights(vec![
+                MessageHighlight {
+                    display: 14..15,
+                    style: MessageStyle::SpecialKey,
+                },
+            ]),
+        )
+        .chain(["X", "Y", "four", "five", "six"].map(|text| MessageLine::from(text.to_owned())))
+        .collect(),
+    );
+    let mut renderer = Renderer::default();
+    let mut frame = Frame::new(24, 4);
+    renderer.render(&editor, &mut frame);
+    input(&mut editor, "j");
+    renderer.render(&editor, &mut frame);
+    editor.handle(Event::Resize { cols: 12, rows: 4 });
+    renderer.render(&editor, &mut frame);
+    input(&mut editor, "g");
+    renderer.render(&editor, &mut frame);
+
+    assert_eq!(frame.cell(11, 0).unwrap().text, ">");
+    assert_eq!(frame.cell(11, 0).unwrap().style, Style::EndOfBuffer);
+    assert_eq!(frame.cell(0, 1).unwrap().text, "X");
+    assert_eq!(frame.cell(1, 1).unwrap(), &rv_view::Cell::default());
+    assert_eq!(frame.cell(2, 1).unwrap().text, "^");
+    assert_eq!(frame.cell(2, 1).unwrap().style, Style::SpecialKey);
+    assert_eq!(frame.cell(3, 1).unwrap().text, "t");
+    assert_eq!(frame.cell(4, 1).unwrap().text, "a\u{301}");
+}
 #[test]
 fn a_short_list_scrolls_the_existing_screen_and_acknowledgement_restores_it() {
     let mut editor = editor();

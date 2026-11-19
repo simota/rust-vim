@@ -458,24 +458,42 @@ fn render_highlighted_history_line(
         if col + width > cols {
             break;
         }
-        let mut cell = Cell::new(glyph, width);
-        if let Some(highlight) = highlights
-            .iter()
-            .find(|highlight| highlight.display.contains(&byte))
-        {
-            cell.style = match highlight.style {
-                rv_engine::MessageStyle::Title => Style::MessageTitle,
-                rv_engine::MessageStyle::SpecialKey => Style::SpecialKey,
-            };
-        }
-        let style = cell.style;
-        frame.set_cell(col, row, cell);
-        for offset in 1..width {
-            let mut continuation = Cell::new("", 0);
-            continuation.style = style;
-            frame.set_cell(col + offset, row, continuation);
-        }
+        put_history_cell(
+            frame,
+            col,
+            row,
+            history_cell(glyph, width, byte, highlights),
+        );
         col += width;
+    }
+}
+
+fn history_cell(
+    glyph: &str,
+    width: u16,
+    byte: usize,
+    highlights: &[rv_engine::MessageHighlight],
+) -> Cell {
+    let mut cell = Cell::new(glyph, width);
+    if let Some(highlight) = highlights
+        .iter()
+        .find(|highlight| highlight.display.contains(&byte))
+    {
+        cell.style = match highlight.style {
+            rv_engine::MessageStyle::Title => Style::MessageTitle,
+            rv_engine::MessageStyle::SpecialKey => Style::SpecialKey,
+        };
+    }
+    cell
+}
+
+fn put_history_cell(frame: &mut Frame, col: u16, row: u16, cell: Cell) {
+    let (width, style) = (cell.width, cell.style);
+    frame.set_cell(col, row, cell);
+    for offset in 1..width {
+        let mut continuation = Cell::new("", 0);
+        continuation.style = style;
+        frame.set_cell(col + offset, row, continuation);
     }
 }
 

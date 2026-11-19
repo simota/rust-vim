@@ -91,6 +91,20 @@ wrapped_cases = [
 ]
 terminal_cases += [(name, [], command, [b' ', b'g']) for name, _, command in wrapped_cases]
 wrapped_widths = {name: width for name, width, _ in wrapped_cases}
+resized_cases = [
+    ('termcap-resize-narrow', [], 'set! termcap', [b' ', (24, 34), b'g']),
+    ('termcap-resize-narrow-wrapped', [], 'set! termcap t_zz=' + 'x' * 88, [b' ', (24, 34), b'g']),
+    ('termcap-resize-widen', [], 'set! termcap', [b' ', (24, 100), b'g']),
+    ('termcap-resize-widen-wrapped', [], 'set! termcap t_zz=' + 'x' * 88, [b' ', (24, 100), b'g']),
+    ('termcap-resize-width-12', [], 'set! termcap', [b' ', (24, 12), b'g']),
+    ('termcap-resize-width-20', [], 'set! termcap', [b' ', (24, 20), b'g']),
+    ('termcap-resize-height', [], 'set! termcap', [b' ', (16, 34), b'g']),
+    ('termcap-resize-back-one', [], 'set! termcap', [b'j', (24, 34), b'k']),
+    ('termcap-resize-back-half-page', [], 'set! termcap', [b' ', (24, 34), b'u']),
+    ('termcap-resize-forward-again', [], 'set! termcap', [b' ', (24, 34), b'g', b' ', b'g']),
+]
+terminal_cases += resized_cases
+resized_names = {name for name, _, _, _ in resized_cases}
 terminal_navigation = {name: keys for name, _, _, keys in terminal_cases}
 terminal_navigation['termcap-wrap-narrow-step-back'] = [b'j', b'k', b' ', b'g']
 cases += [(name, commands, query) for name, commands, query, _ in terminal_cases]
@@ -114,19 +128,19 @@ for name,commands,query in cases:
     navigate = terminal_navigation.get(name, [b'G'] if name in ['many-finish','many-bar-finish','bar-many-finish','bar-many-tail-finish'] else [])
     following=navigate+[finish,b'\x0c']
     width = wrapped_widths.get(name, 80)
-    cells = ((1, 0), (2, 7), (2, 8), (2, 9), (4, 17), (5, 22), (6, 0), (10, 0), (18, 17)) if name in terminal_navigation and width == 80 else ()
+    cells = ((1, 0), (2, 7), (2, 8), (2, 9), (4, 17), (5, 22), (6, 0), (10, 0), (18, 17)) if name in terminal_navigation and width == 80 and name not in resized_names else ()
     if name == 'termcap-wrap-color-tail':
         cells += ((1, 21), (1, 22), (1, 26))
     options = dict(following=following, ready=ready, attribute_cells=cells,
                    initial_size=(24, width),
-                   settle_command_escape=not name.startswith(('termcap-top-', 'termcap-wrap-')))
+                   settle_command_escape=not name.startswith(('termcap-top-', 'termcap-wrap-', 'termcap-resize-')))
     native=report.observe(case,b'',True,**options)
     rust=report.observe(case,b'',False,**options)
     def comparable(value, key):
         if key in ('post', 'acknowledged'):
             return output_screen(value[key], cells)
         if key == 'following':
-            return [(step['keys'], output_screen(step['screen'], cells)) for step in value[key]]
+            return [(step.get('keys'), step.get('resize'), output_screen(step['screen'], cells)) for step in value[key]]
         return value[key]
     differences=[key for key in ['post','acknowledged','following','source','saved','exit','restored']
                  if comparable(native, key)!=comparable(rust, key)]
@@ -134,4 +148,4 @@ for name,commands,query in cases:
     expected=original
     for value in [native,rust]:assert bytes(value['source'])==original and bytes(value['saved'])==expected and value['exit']==0 and value['restored']
     print(name,differences,flush=True)
-assert len(rows)==114 and not any(row['differences'] for row in rows)
+assert len(rows)==124 and not any(row['differences'] for row in rows)
