@@ -38,6 +38,7 @@ fn native_ignore_regular_expressions_errors_and_raw_names() {
         suffixes: ".bak,~,.o,.h,.info,.swp,.obj".into(),
         wildignore: "".into(),
         wildignorecase: false,
+        fileignorecase: false,
         home_directory: None,
         ignore_case: false,
         expression: None,

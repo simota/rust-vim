@@ -2,6 +2,14 @@ use std::rc::Rc;
 
 use crate::{Editor, Effect, QueuedKey, RequestId};
 
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct FilenameExpansionOptions {
+    pub fileignorecase: bool,
+    pub wildignorecase: bool,
+    pub wildignore: std::ffi::OsString,
+    pub suffixes: std::ffi::OsString,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ResolvedFilename {
     pub value: std::path::PathBuf,
@@ -689,6 +697,25 @@ impl Editor {
         effects
     }
 
+    pub fn match_ex_filename(
+        &mut self,
+        path: std::path::PathBuf,
+        command: rv_core::ByteText,
+        resolved: Vec<std::path::PathBuf>,
+        candidates: Vec<std::path::PathBuf>,
+    ) -> Result<Vec<Effect>, String> {
+        let mut effects = self.resolve_ex_filename_with_history(path, command, resolved)?;
+        let Effect::ResolveFilename { request, path } = effects.pop().expect("filename request")
+        else {
+            unreachable!("filename request")
+        };
+        Ok(vec![Effect::MatchFilename {
+            request,
+            path,
+            candidates,
+        }])
+    }
+
     pub fn modify_ex_filename(
         &mut self,
         path: std::path::PathBuf,
@@ -719,8 +746,23 @@ impl Editor {
         else {
             unreachable!("filename request")
         };
+        let string_option = |name| {
+            let Some(crate::OptionValue::Str(value)) = self.option(name) else {
+                unreachable!("filename expansion string option");
+            };
+            value.clone()
+        };
         Ok(vec![Effect::ExpandFilename {
             identifiers: Box::new(self.identifier_characters()),
+            matching: Box::new(FilenameExpansionOptions {
+                fileignorecase: self.fileignorecase(),
+                wildignorecase: matches!(
+                    self.option("wildignorecase"),
+                    Some(crate::OptionValue::Bool(true))
+                ),
+                wildignore: string_option("wildignore"),
+                suffixes: string_option("suffixes"),
+            }),
             shell_xquote: self.shell_xquote(),
             shell_xescape: self.shell_xescape(),
             command_flag: self.shell_command_flag(),

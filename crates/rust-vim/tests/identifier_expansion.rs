@@ -189,21 +189,22 @@ fn file_environment_expansion_matches_native_paths_bodies_and_errors() {
                     shell_xquote,
                     shell_xescape,
                     identifiers,
+                    matching,
                 } => {
-                    let result =
-                        rust_vim::fileio::resolve_ex_filename_pattern_diagnostics_with_identifiers(
-                            &pattern,
-                            fixture.path(),
-                            rust_vim::fileio::ExpansionShell {
-                                program: &shell,
-                                command_flag: &command_flag,
-                                xquote: &shell_xquote,
-                                xescape: &shell_xescape,
-                            },
-                            |n| variables.get(n).cloned(),
-                            ExpansionControl::default(),
-                            &identifiers,
-                        );
+                    let result = rust_vim::fileio::resolve_ex_filename_pattern_with_options(
+                        &pattern,
+                        fixture.path(),
+                        rust_vim::fileio::ExpansionShell {
+                            program: &shell,
+                            command_flag: &command_flag,
+                            xquote: &shell_xquote,
+                            xescape: &shell_xescape,
+                        },
+                        |n| variables.get(n).cloned(),
+                        ExpansionControl::default(),
+                        &identifiers,
+                        &matching,
+                    );
                     match result {
                         Ok(rust_vim::fileio::FilenameExpansion::Resolved(path)) => {
                             Event::FilenameResolved {

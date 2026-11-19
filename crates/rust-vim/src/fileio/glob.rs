@@ -163,6 +163,17 @@ pub(super) fn glob_match_with_policy(
     if !policy.allow_hidden && hidden && !matches!(tokens.first(), Some(Token::Literal(46))) {
         return Ok(false);
     }
+    // Vim's regex start scan looks for ASCII literals by byte.
+    if policy.ignore_case
+        && let Some(Token::Literal(first)) =
+            tokens.iter().find(|token| !matches!(token, Token::Star))
+        && *first < 128
+        && !name
+            .iter()
+            .any(|&c| u8::try_from(c).is_ok_and(|c| c.eq_ignore_ascii_case(&(*first as u8))))
+    {
+        return Ok(false);
+    }
     let mut matches = vec![false; name.len() + 1];
     matches[0] = true;
     for token in tokens {
@@ -220,13 +231,19 @@ fn glob_paths_checked(
     cwd: &std::path::Path,
     check: &mut impl FnMut() -> Result<(), rv_core::IoError>,
 ) -> Result<Vec<std::path::PathBuf>, rv_core::IoError> {
-    glob_paths_with_case_checked(pattern, cwd, false, check)
+    glob_paths_with_case_checked(pattern, cwd, FilenameCase::default(), check)
+}
+
+#[derive(Clone, Copy, Default)]
+pub(super) struct FilenameCase {
+    pub wildignorecase: bool,
+    pub fileignorecase: bool,
 }
 
 pub(super) fn glob_paths_with_case_checked(
     pattern: &std::path::Path,
     cwd: &std::path::Path,
-    ignore_case: bool,
+    case: FilenameCase,
     check: &mut impl FnMut() -> Result<(), rv_core::IoError>,
 ) -> Result<Vec<std::path::PathBuf>, rv_core::IoError> {
     check()?;
@@ -308,6 +325,11 @@ pub(super) fn glob_paths_with_case_checked(
             });
         }
         let part = OsStr::from_bytes(part);
+        let ignore_case = if case.fileignorecase {
+            has_wildcard(part, check)?
+        } else {
+            case.wildignorecase
+        };
         glob_match_with_policy(
             part,
             OsStr::new(""),
@@ -382,9 +404,18 @@ pub(super) fn glob_paths_with_case_checked(
         }
     }
     check()?;
-    paths.sort_by_cached_key(|path| native_path_sort_key(path.as_os_str().as_bytes()));
+    paths.sort_by_cached_key(|path| {
+        native_path_sort_key(path.as_os_str().as_bytes(), case.fileignorecase)
+    });
     check()?;
     Ok(paths)
+}
+
+pub(super) fn has_wildcard(
+    pattern: &OsStr,
+    check: &mut impl FnMut() -> Result<(), rv_core::IoError>,
+) -> Result<bool, rv_core::IoError> {
+    Ok(literal_component(pattern, check)?.is_none())
 }
 
 fn literal_component(
@@ -411,14 +442,40 @@ fn literal_component(
     ))
 }
 
-pub(super) fn native_path_sort_key(bytes: &[u8]) -> Vec<u32> {
+fn filename_upper(symbol: u32) -> u32 {
+    let Some(character) = char::from_u32(symbol) else {
+        return symbol;
+    };
+    let mut uppercase = character.to_uppercase();
+    match (uppercase.next(), uppercase.next()) {
+        (Some(upper), None) => upper as u32,
+        _ => symbol,
+    }
+}
+
+pub(super) fn native_path_sort_key(bytes: &[u8], ignore_case: bool) -> Vec<u32> {
     let mut key = symbols(OsStr::from_bytes(bytes));
     if key.len() > 1 && key.last() == Some(&47) && key[key.len() - 2] != 47 {
         key.pop();
     }
-    key.into_iter()
-        .map(|c| if c == 47 { 0 } else { c + 1 })
-        .collect()
+    for symbol in &mut key {
+        *symbol = match *symbol {
+            47 => 0,
+            c if ignore_case => filename_upper(c) + 1,
+            c => c + 1,
+        };
+    }
+    key
+}
+
+pub(super) fn filename_ends_with(name: &[u8], suffix: &[u8], ignore_case: bool) -> bool {
+    if !ignore_case {
+        return name.ends_with(suffix);
+    }
+    let Some(start) = name.len().checked_sub(suffix.len()) else {
+        return false;
+    };
+    rv_engine::filename_bytes_eq_ignore_case(&name[start..], suffix)
 }
 
 fn named_class_matches(class: &str, symbol: u32) -> bool {

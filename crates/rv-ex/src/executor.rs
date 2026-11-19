@@ -861,10 +861,16 @@ impl Executor {
             };
             let mut filename_diagnostic = None;
             let path = if matches!(name, "read" | "edit" | "write" | "wq") {
+                let candidates = match name {
+                    "edit" => editor.file_alias_candidates(false),
+                    "write" | "wq" => editor.file_alias_candidates(true),
+                    _ => Vec::new(),
+                };
                 match filename(
                     editor,
                     &crate::text_part(source, command.arguments),
                     &resolved,
+                    !candidates.is_empty(),
                 )? {
                     Filename::Ready(path, diagnostic) => {
                         filename_diagnostic = diagnostic;
@@ -876,6 +882,9 @@ impl Executor {
                             pending_input,
                             resolved,
                         );
+                    }
+                    Filename::Match(path) => {
+                        return editor.match_ex_filename(path, pending_input, resolved, candidates);
                     }
                     Filename::Expand(pattern) => {
                         return editor.expand_ex_filename(pattern, pending_input, resolved);
@@ -1071,12 +1080,18 @@ fn report_command_error(
 
 enum Filename {
     Ready(Option<PathBuf>, Option<rv_engine::FilenameDiagnostic>),
+    Match(PathBuf),
     Resolve(PathBuf),
     Modify(PathBuf, String),
     Expand(PathBuf),
 }
 
-fn filename(editor: &Editor, source: &ByteText, resolved: &[PathBuf]) -> Result<Filename, String> {
+fn filename(
+    editor: &Editor,
+    source: &ByteText,
+    resolved: &[PathBuf],
+    match_alias: bool,
+) -> Result<Filename, String> {
     use std::{
         ffi::OsString,
         os::unix::ffi::{OsStrExt, OsStringExt},
@@ -1188,9 +1203,19 @@ fn filename(editor: &Editor, source: &ByteText, resolved: &[PathBuf]) -> Result<
             _ => path.push_text(&source.slice(at..at + c.len_utf8())),
         }
     }
+    let ready = |value, diagnostic, matched: Option<&PathBuf>| {
+        if match_alias {
+            match matched {
+                Some(path) => Filename::Ready(Some(path.clone()), diagnostic),
+                None => Filename::Match(value),
+            }
+        } else {
+            Filename::Ready(Some(value), diagnostic)
+        }
+    };
     if needs_expansion {
         return Ok(match resolved.next() {
-            Some(value) => Filename::Ready(Some(value.clone()), diagnostic),
+            Some(value) => ready(value.clone(), diagnostic, resolved.next()),
             None => {
                 let mut pattern = ByteText::default();
                 for (at, c) in path.as_str().char_indices() {
@@ -1205,11 +1230,11 @@ fn filename(editor: &Editor, source: &ByteText, resolved: &[PathBuf]) -> Result<
     }
     if expand_tilde && (path.as_str() == "~" || path.as_str().starts_with("~/")) {
         return Ok(match resolved.next() {
-            Some(value) => Filename::Ready(Some(value.clone()), diagnostic),
+            Some(value) => ready(value.clone(), diagnostic, resolved.next()),
             None => Filename::Modify(to_path(&path), ":p".into()),
         });
     }
-    Ok(Filename::Ready(Some(to_path(&path)), diagnostic))
+    Ok(ready(to_path(&path), diagnostic, resolved.next()))
 }
 
 fn absolute_address(line: i64) -> String {

@@ -2,7 +2,7 @@
 mod ast;
 mod captures;
 mod casefold;
-pub use casefold::case_fold_equivalents;
+pub use casefold::{case_fold_equivalents, fold as case_fold_char};
 mod composition;
 mod cursor;
 mod highlights;

@@ -55,6 +55,7 @@ pub struct FilenameCompletionContext {
     pub suffixes: std::ffi::OsString,
     pub wildignore: std::ffi::OsString,
     pub wildignorecase: bool,
+    pub fileignorecase: bool,
     pub expression: Option<FilenameCompletionExpression>,
     pub home_directory: Option<std::path::PathBuf>,
     pub ignore_case: bool,
@@ -354,6 +355,7 @@ impl Editor {
                     command_flag: self.shell_command_flag(),
                     shell_xquote: self.shell_xquote(),
                     shell_xescape: self.shell_xescape(),
+                    fileignorecase: self.fileignorecase(),
                     wildignorecase: matches!(
                         self.option("wildignorecase"),
                         Some(crate::OptionValue::Bool(true))

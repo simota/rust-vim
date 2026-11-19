@@ -662,6 +662,13 @@ impl Editor {
         let path = path
             .or_else(|| self.ex_filename('%').map(std::path::Path::to_path_buf))
             .ok_or("E32: No file name")?;
+        let path = if self.fileignorecase() {
+            self.find_named_buffer(&path)
+                .and_then(|id| self.files.get(&id))
+                .map_or(path, |file| file.path.clone())
+        } else {
+            path
+        };
         Ok(self.start_load(path, true, None))
     }
     pub fn execute_empty_file(&mut self, force: bool) -> Result<Vec<Effect>, String> {

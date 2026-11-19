@@ -47,7 +47,8 @@ pub use native_message::{
 };
 mod shell;
 pub use ex::{
-    ExHandler, ExWarningPolicy, FilenameDiagnostic, MessageAcknowledgement, ResolvedFilename,
+    ExHandler, ExWarningPolicy, FilenameDiagnostic, FilenameExpansionOptions,
+    MessageAcknowledgement, ResolvedFilename,
 };
 pub use options::{
     BelowMinimum, OPTION_DEFS, OptionDef, OptionScope, OptionTarget, OptionValue, option_definition,
@@ -83,6 +84,7 @@ pub use search_pattern::{
 };
 mod special_register;
 pub use register::{Register, RegisterKind};
+pub use special_register::{filename_bytes_eq_ignore_case, filename_matches_ignore_case};
 mod command_line_literal;
 pub use command_line_literal::literal_terminal_sequence;
 mod input;
@@ -421,6 +423,7 @@ pub enum Effect {
     },
     ExpandFilename {
         identifiers: Box<IdentifierCharacters>,
+        matching: Box<FilenameExpansionOptions>,
         shell_xquote: std::ffi::OsString,
         shell_xescape: std::ffi::OsString,
         command_flag: std::ffi::OsString,
@@ -432,6 +435,11 @@ pub enum Effect {
         request: RequestId,
         path: std::path::PathBuf,
         modifiers: String,
+    },
+    MatchFilename {
+        request: RequestId,
+        path: std::path::PathBuf,
+        candidates: Vec<std::path::PathBuf>,
     },
     ResolveFilename {
         request: RequestId,

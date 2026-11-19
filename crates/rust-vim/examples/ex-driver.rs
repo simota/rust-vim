@@ -154,6 +154,7 @@ impl Driver {
                 }
                 Effect::ExpandFilename {
                     identifiers,
+                    matching,
                     request,
                     pattern,
                     shell,
@@ -166,7 +167,7 @@ impl Driver {
                     let result = cwd
                         .map_err(|error| rv_core::IoError(error.to_string()))
                         .and_then(|cwd| {
-                            rust_vim::fileio::resolve_ex_filename_pattern_diagnostics_with_identifiers(
+                            rust_vim::fileio::resolve_ex_filename_pattern_with_options(
                                 &pattern,
                                 &cwd,
                                 rust_vim::fileio::ExpansionShell {
@@ -178,6 +179,7 @@ impl Driver {
                                 |name| std::env::var_os(name),
                                 rust_vim::fileio::ExpansionControl::default(),
                                 &identifiers,
+                                &matching,
                             )
                         });
                     match result {
@@ -220,6 +222,16 @@ impl Driver {
                                 home_directory.as_deref(),
                             )
                         }),
+                },
+                Effect::MatchFilename {
+                    request,
+                    path,
+                    candidates,
+                } => Event::FilenameResolved {
+                    request,
+                    result: env::current_dir()
+                        .map(|cwd| rust_vim::fileio::match_filename_alias(path, &candidates, &cwd))
+                        .map_err(|error| rv_core::IoError(error.to_string())),
                 },
                 Effect::ResolveFilename { request, path } => Event::FilenameResolved {
                     request,

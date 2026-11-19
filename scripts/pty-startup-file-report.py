@@ -27,7 +27,7 @@ CASES = [('ascii', TEXT), ('empty', b''), ('dos', b'abcdef\r\nlast\r\n'),
 CASES += [(f'width-{cols}', TEXT) for cols in [20, 40, 80]]
 OUTPUT = Path(os.environ.get('RV_STARTUP_FILE_REPORT_OUTPUT', ROOT / 'target/startup-file-report-pty.json'))
 assert len(CASES) == 15
-CASES += [('record', TEXT), ('command-record', TEXT)]
+CASES += [('record', TEXT), ('command-record', TEXT), ('missing-directory', None)]
 results = []
 for index, (label, original) in enumerate(CASES):
     row = {'label': label}
@@ -37,7 +37,10 @@ for index, (label, original) in enumerate(CASES):
             home = root if label not in ['outside-home', 'home-boundary'] else root / 'home'
             home.mkdir(exist_ok=True)
             source = root / 'source' if label != 'home-boundary' else root / 'home-too/source'
-            source.parent.mkdir(exist_ok=True)
+            if label == 'missing-directory':
+                source = root / 'missing' / 'source'
+            else:
+                source.parent.mkdir(exist_ok=True)
             saved = root / 'saved'
             if original is not None:
                 source.write_bytes(original)
@@ -75,6 +78,8 @@ for index, (label, original) in enumerate(CASES):
                     assert time.monotonic() < deadline, initial
                 pump(.1)
                 initial = screen()
+                if label == 'missing-directory':
+                    assert initial['rows'][-1].endswith('[New DIRECTORY]'), initial
                 moved = send(b'qalq0' if label == 'record' else b':set noro\rqalq0' if label == 'command-record' else b'l')
                 if label.startswith('width-'):
                     fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack('HHHH', 24, cols, 0, 0))
@@ -115,6 +120,6 @@ for index, (label, original) in enumerate(CASES):
     if index == 14:
         assert len(results) == 15
         assert not any(row['differences'] for row in results)
-assert len(CASES) == 17 and len(results) == 17
+assert len(CASES) == 18 and len(results) == 18
 assert not any(row['differences'] for row in results)
-print('Startup file report: original15 and recording2 Main/Native full-screen, cursor and independent saved-byte pairs matched', flush=True)
+print('Startup file report: original15, recording2 and missing directory Main/Native full-screen, cursor and independent saved-byte pairs matched', flush=True)

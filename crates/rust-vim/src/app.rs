@@ -193,7 +193,8 @@ fn submit(
         | Effect::CompleteFilename { .. }
         | Effect::ExpandFilename { .. }
         | Effect::ModifyFilename { .. }
-        | Effect::ResolveFilename { .. }) => {
+        | Effect::ResolveFilename { .. }
+        | Effect::MatchFilename { .. }) => {
             assert!(submit_filename(effect, sender, expansions).is_none());
         }
         Effect::LoadFileConfigured {
@@ -240,7 +241,8 @@ pub(crate) fn filename_effect_request(effect: &Effect) -> Option<Option<rv_engin
         | Effect::CompleteFilename { request, .. }
         | Effect::ExpandFilename { request, .. }
         | Effect::ModifyFilename { request, .. }
-        | Effect::ResolveFilename { request, .. } => Some(Some(*request)),
+        | Effect::ResolveFilename { request, .. }
+        | Effect::MatchFilename { request, .. } => Some(Some(*request)),
         _ => None,
     }
 }
@@ -311,6 +313,7 @@ pub(crate) fn submit_filename(
         }
         Effect::ExpandFilename {
             identifiers,
+            matching,
             request,
             pattern,
             shell,
@@ -325,7 +328,7 @@ pub(crate) fn submit_filename(
                 let result = lease.and_then(|lease| {
                     cwd.map_err(|error| rv_core::IoError(error.to_string()))
                         .and_then(|cwd| {
-                            crate::fileio::resolve_ex_filename_pattern_diagnostics_with_identifiers(
+                            crate::fileio::resolve_ex_filename_pattern_with_options(
                                 &pattern,
                                 &cwd,
                                 crate::fileio::ExpansionShell {
@@ -337,6 +340,7 @@ pub(crate) fn submit_filename(
                                 |name| std::env::var_os(name),
                                 lease.control(std::time::Duration::from_secs(10)),
                                 &identifiers,
+                                &matching,
                             )
                         })
                 });
@@ -384,6 +388,21 @@ pub(crate) fn submit_filename(
                                 home_directory.as_deref(),
                             )
                         }),
+                })
+            });
+        }
+        Effect::MatchFilename {
+            request,
+            path,
+            candidates,
+        } => {
+            let cwd = std::env::current_dir();
+            spawn_worker(sender, move || {
+                Ok(Event::FilenameResolved {
+                    request,
+                    result: cwd
+                        .map(|cwd| crate::fileio::match_filename_alias(path, &candidates, &cwd))
+                        .map_err(|error| rv_core::IoError(error.to_string())),
                 })
             });
         }
@@ -1728,6 +1747,7 @@ mod tests {
         assert!(!super::submit(
             Effect::ExpandFilename {
                 identifiers: Box::default(),
+                matching: Box::default(),
                 shell: "/bin/sh".into(),
                 command_flag: "-c".into(),
                 shell_xquote: "".into(),

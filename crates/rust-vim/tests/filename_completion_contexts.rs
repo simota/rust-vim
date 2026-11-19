@@ -55,6 +55,7 @@ fn filename_completion_contexts_match_all_native_isfname_and_quote_cases() {
                     suffixes: ".bak,~,.o,.h,.info,.swp,.obj".into(),
                     wildignore: "".into(),
                     wildignorecase: false,
+                    fileignorecase: false,
                     expression: None,
                     home_directory: None,
                     ignore_case: false,

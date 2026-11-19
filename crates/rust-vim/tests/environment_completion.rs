@@ -259,6 +259,7 @@ fn compare_native_candidates(cases: &[serde_json::Value]) {
                 suffixes: ".bak,~,.o,.h,.info,.swp,.obj".into(),
                 wildignore: "".into(),
                 wildignorecase: false,
+                fileignorecase: false,
                 expression: None,
                 home_directory: None,
                 ignore_case: case["ignorecase"].as_bool().unwrap(),

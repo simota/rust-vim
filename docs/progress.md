@@ -212,6 +212,24 @@ fileignorecaseの固定Vim参照12設定を取得した。wicとの独立・合�
 
 fileignorecaseの接続先を確認した。補完要求のwildignorecaseは列挙時に使われ、現行のignore条件とsuffix比較は大小区別、内部globは比較用フラグと現行のpath順を別々に持つ。fileignorecase設定を要求時に保持して、列挙・絞り込み・順序・同じ表記違いの保持をそれぞれ照合する必要がある。通常Exのパターン展開と、明示された実ファイル経路への作用は別の参照条件で確認する。
 
+fileignorecase/ficを型付きglobal設定として補完とExの内部globに接続し、wic併用時のリテラル経路、絞り込み、suffix、大小文字違いの既読込バッファに反映した。固定Vim 8.2.3995で既存名・新規名、Unicodeの先頭リテラルと中間、候補の整列を含む実端末28対が一致した。親ディレクトリが存在しない場合の報告を修正し、起動18対も一致した。関連Rustは補完6件、環境と名前展開4件、ファイル読込失敗とlibの関連試験が成功した。最初の実端末比較はPATH上のVimを使い、最終比較は固定ビルドをPATHの先頭に入れて再実行した。rootへ同期し、統合16検査を準備した。証跡はfileignorecase-optionのpty-pinned-unicode-green.json、startup-directory-pty.json、expansion-tests-3.log。外部shell展開、相対・絶対名を横断する既存バッファの同定、Unicodeの単純大文字化と不正UTF-8の追加条件は未検証。
+
+統合の初回はClippyの冗長closure一件で停止した。修正後の監督1723442はfmtと全feature Clippyを通過し、全Rustテストを実行中。証跡はgates-fileignorecase-rootとgates-fileignorecase-recheck。別途、固定Vimで相対名と絶対名の両方向、実在ディレクトリを経由する..、:writeの大小文字違いの明示名を観測した。有効時のVimは既存バッファの元の名前とパスを使用し、:readのリテラルは入力どおりに開く。大小違いへのwriteは隔離側の修正で実端末の画面と元ファイルbyteが一致した。相対/絶対と..を経由するeditは隔離側で別バッファになり差が残る。証跡はfileignorecase-optionのedit-paths.jsonとpty-alias-stable-after-write.json。統合検証中のRootにはwriteの追加修正を同期していない。
+
+初回修正後の統合16検査は全成功。Rust 2610件、失敗・無視0、固定Vim実端末28対、起動18対と設定/回帰を照合した。入力1342件、Git設定・hook14件の差異0。証跡はgates-fileignorecase-recheck/verified-final.json。
+
+次の候補では、既存名の照合をRoot workerへ接続した。相対・絶対の両方向、通常ディレクトリとsymlinkを経由する..、writeの相対・絶対別名を追加し、固定Vimとの実端末34対が全一致。2つの実装へ書込み試験を送る前に元ファイルを個別に復元し、保存先ファイルの原byteも照合した。不正UTF-8より後のASCII大文字小文字を区別する先行失敗と、前方のUnicode・overlongなUTF-8を含む差分6条件を確認し、追加Rust試験が成功した。証跡はfileignorecase-optionのpty-pinned-identity.json、raw-alias.json、identity-raw-red.log、identity-raw-green.log。Rootに同期し、監督1756340の統合16検査ではfmtと全feature Clippy通過後にRust全試験を実行中。証跡はgates-fileignorecase-identity。
+
+shell展開にもwildignoreとsuffixesが作用することを固定Vimで確認した。backtickの単一候補と除外、shell上で存在しない明示名、Bashのbrace展開での除外とsuffix優先の5対を比較した。隔離側でshell展開の候補と未展開のリテラルへの復帰を区別して選択規則を接続し、全5対と関連Rust41件が成功した。実端末で完了報告前の画面を採取した差は報告行を待って再比較した。証跡はfileignorecase-optionのpty-shell-expansion-red.json、pty-shell-expansion-settled.json、shell-filter-tests.log。隔離側で既存34対と新5対の全39対が一致し、全終了・端末復元を確認した。rust-vimの全target/feature Clippyも成功。証跡はpty-pinned-shell-all.jsonとshell-filter-clippy.log。Rootの監督1756340はRust 2611件（失敗・無視0）を通過し、実端末回帰を実行中。shell候補はRootへ未反映。
+
+shellを含むfileignorecase候補の入力を再照合し、差分4ファイルを保持した隔離checkoutで監督1781280の統合16検査を開始した。Root前段の監督1756340とそれぞれ入力を固定している。
+
+次のM3項目としてgdefault/gdとedcompatible/edを進めた。固定Vimの明示置換・裸の:s・&&、カウント、設定切替とエラー後を含む23条件を取り、隔離の先行失敗を確認して両方を型付きglobal設定に追加した。gdefaultは置換のg初期値、edcompatibleは直前のg/cだけを引き継ぐ。明示&は既存の保存済みflagsを使う。隔離のRust 63件と、同じ操作の全途中64状態の本文・診断が一致した。実端末の確認継続・取消は検証中。証跡はsubstitute-defaultsのnative.json、compared.json、gdefault-red.log、edcompatible-red.log、substitute-defaults-green.log。
+
+既存名の照合を含むRootの統合16検査がすべて成功。Rust2611件、失敗・無視0。固定Vimのfileignorecase実端末34対、起動18対、回帰97対、端末設定84初期値＋36設定と増分検索を照合。入力1342件、Git設定・hook14件は前後同一。証跡はgates-fileignorecase-identity/verified-final.json。shellの追加実装は隔離検証中のため別コミットにする。
+
+gdefault/edcompatibleの実端末9対は全画面、確認の継続・取消、保存バイト、元ファイル、端末復元が一致した。全target/all-feature Clippyとfmtも通過した。証跡はsubstitute-defaults/pty-candidate.jsonとclippy.log。全Rustテストは隔離checkoutで実行中。
+
 別の未完了項目magicを固定Vimで15条件観測した。新しい検索・番地・globalは現在のmagicを使い、nや空検索、空の検索番地は保存時の設定を使う。検索レジスタに直接代入したパターンはmagicで解釈し、\m/\Mは初期値を上書きする。隔離の正規表現パーサに初期モード、Engineに型付きmagicと保存済みモードを接続した。先行設定エラーを再現し、正規表現143件、Normal検索18件、番地17件とglobalの関連試験が成功した。未接続は検索区切りの走査、増分検索と強調の要求、global・置換で以前のパターンを再利用する場合、置換とmapping補完。隔離先はmagic-option/checkout、固定Vimの証跡はmagic-option/native.json。
 
 旧c7cf9f3の全CIは監督4166077がexit 1で終了した。入力監査差異0。`pty-filter-pending-interrupt.py`のNative側で、子processの完了前に観測してchild_startedがfalseだった。同じ既存試験の再実行でも、異なるCtrl-C形式で同じ未完了画面を採取した。両方とも後続raw出力にフィルタ完了の3行報告があり、終了/保存/端末復元は成功。元ログと失敗画面を /tmp/rust-vim-ci-c7cf9f3-audit に保持。子の完了目印と端末モードを待ち、報告行が出る条件ではその画面を待って採取するよう修正。元のCtrl-C形式、readonly/通常、行数を維持し、固定c7cf9f3とde39386の両実行物で各18実PTY対が全一致した。証跡はfilter-pending-recheckのsettled-cases.jsonとcurrent/settled-cases.json。観測修正を5f405f8へコミットした。全CIの最新commitでの成功は未達。

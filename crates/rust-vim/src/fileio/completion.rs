@@ -135,7 +135,7 @@ pub fn complete_filename_candidates_with_diagnostics(
     })
 }
 
-fn matches_suffix(name: &[u8], mut setting: &[u8]) -> bool {
+pub(super) fn matches_suffix(name: &[u8], mut setting: &[u8], ignore_case: bool) -> bool {
     // Vim 8.2 filepath.c match_suffix / misc2.c copy_option_part (MAXSUFLEN=30).
     while !setting.is_empty() {
         let suffix = option_part(&mut setting, b".,", 29);
@@ -144,14 +144,14 @@ fn matches_suffix(name: &[u8], mut setting: &[u8]) -> bool {
             if !tail.contains(&b'.') {
                 return true;
             }
-        } else if name.ends_with(&suffix) {
+        } else if super::glob::filename_ends_with(name, &suffix, ignore_case) {
             return true;
         }
     }
     false
 }
 
-fn option_part(setting: &mut &[u8], separators: &[u8], limit: usize) -> Vec<u8> {
+pub(super) fn option_part(setting: &mut &[u8], separators: &[u8], limit: usize) -> Vec<u8> {
     let mut part = Vec::with_capacity(limit);
     if setting.first() == Some(&b'.') {
         part.push(b'.');
@@ -188,7 +188,10 @@ fn expand_prepared(
         EnvironmentExpansion::Internal(pattern) => super::glob::glob_paths_with_case_checked(
             &pattern,
             cwd,
-            context.wildignorecase,
+            super::glob::FilenameCase {
+                wildignorecase: context.wildignorecase,
+                fileignorecase: context.fileignorecase,
+            },
             &mut || deadline.check(),
         )?,
         EnvironmentExpansion::Shell(pattern) => {
@@ -220,14 +223,11 @@ fn collect_names(
     deadline: &super::process::ExpansionDeadline<'_>,
     executables: Option<bool>,
 ) -> Result<(Vec<Vec<u8>>, Vec<String>), IoError> {
-    let mut ignore_patterns = Vec::new();
-    let mut setting = context.wildignore.as_bytes();
-    while !setting.is_empty() {
-        deadline.check()?;
-        let part = option_part(&mut setting, b",", 99);
-        ignore_patterns.push(part);
-    }
-    let mut ignore_patterns = super::completion_ignore::IgnorePatterns::new(ignore_patterns);
+    let mut ignore_patterns = super::completion_ignore::IgnorePatterns::from_setting(
+        context.wildignore.as_bytes(),
+        context.fileignorecase,
+        &mut || deadline.check(),
+    )?;
     let mut names = Vec::with_capacity(paths.len());
     let mut diagnostics = Vec::new();
     for path in paths {
@@ -261,10 +261,18 @@ fn collect_names(
             names.push(bytes);
         }
     }
-    names.sort_by_cached_key(|name| super::glob::native_path_sort_key(name));
-    names.dedup();
+    names
+        .sort_by_cached_key(|name| super::glob::native_path_sort_key(name, context.fileignorecase));
+    if context.fileignorecase {
+        let mut seen = std::collections::HashSet::new();
+        names.retain(|name| seen.insert(name.clone()));
+    } else {
+        names.dedup();
+    }
     // #TODO(agent): UNVERIFIED active source/argument/oldfile variables, non-scalar/control-byte regexp patterns and remaining context-specific quote policies.
-    names.sort_by_key(|name| matches_suffix(name, context.suffixes.as_bytes()));
+    names.sort_by_key(|name| {
+        matches_suffix(name, context.suffixes.as_bytes(), context.fileignorecase)
+    });
     Ok((names, diagnostics))
 }
 fn shell_names(

@@ -13,21 +13,22 @@ fn deliver(editor: &mut Editor, initial: Vec<Effect>, cwd: &Path) {
                 shell_xquote,
                 shell_xescape,
                 identifiers,
+                matching,
             } => {
-                let result =
-                    rust_vim::fileio::resolve_ex_filename_pattern_diagnostics_with_identifiers(
-                        &pattern,
-                        cwd,
-                        rust_vim::fileio::ExpansionShell {
-                            program: &shell,
-                            command_flag: &command_flag,
-                            xquote: &shell_xquote,
-                            xescape: &shell_xescape,
-                        },
-                        |_| None,
-                        Default::default(),
-                        &identifiers,
-                    );
+                let result = rust_vim::fileio::resolve_ex_filename_pattern_with_options(
+                    &pattern,
+                    cwd,
+                    rust_vim::fileio::ExpansionShell {
+                        program: &shell,
+                        command_flag: &command_flag,
+                        xquote: &shell_xquote,
+                        xescape: &shell_xescape,
+                    },
+                    |_| None,
+                    Default::default(),
+                    &identifiers,
+                    &matching,
+                );
                 match result {
                     Ok(rust_vim::fileio::FilenameExpansion::Resolved(path)) => {
                         Event::FilenameResolved {

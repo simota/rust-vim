@@ -334,6 +334,15 @@ pub static OPTION_DEFS: LazyLock<Vec<OptionDef>> = LazyLock::new(|| {
             default: OptionValue::Str(OsString::new()),
         },
         OptionDef {
+            name: "fileignorecase",
+            short: Some("fic"),
+            scope: OptionScope::Global,
+            expands_environment: false,
+            minimum: None,
+            below_minimum: BelowMinimum::Clamp,
+            default: OptionValue::Bool(false),
+        },
+        OptionDef {
             name: "wildignorecase",
             short: Some("wic"),
             scope: OptionScope::Global,
@@ -1016,6 +1025,10 @@ impl super::Editor {
     pub fn reset_option(&mut self, name: &str) -> Result<(), String> {
         self.reset_option_with_target(name, OptionTarget::Both)
     }
+    pub fn fileignorecase(&self) -> bool {
+        matches!(self.option("fileignorecase"), Some(OptionValue::Bool(true)))
+    }
+
     pub fn cpoptions_contains(&self, flag: u8) -> bool {
         use std::os::unix::ffi::OsStrExt;
         matches!(self.option("cpo"), Some(OptionValue::Str(value)) if value.as_bytes().contains(&flag))

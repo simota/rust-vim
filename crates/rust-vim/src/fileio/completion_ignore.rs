@@ -3,6 +3,7 @@ use std::{os::unix::ffi::OsStrExt, path::Path};
 
 pub(super) struct IgnorePatterns {
     patterns: Vec<IgnorePattern>,
+    ignore_case: bool,
 }
 struct IgnorePattern {
     source: Vec<u8>,
@@ -28,8 +29,22 @@ impl From<IoError> for PatternError {
     }
 }
 impl IgnorePatterns {
-    pub fn new(patterns: Vec<Vec<u8>>) -> Self {
+    pub(super) fn from_setting(
+        mut setting: &[u8],
+        ignore_case: bool,
+        check: &mut impl FnMut() -> Result<(), IoError>,
+    ) -> Result<Self, IoError> {
+        let mut patterns = Vec::new();
+        while !setting.is_empty() {
+            check()?;
+            patterns.push(super::completion::option_part(&mut setting, b",", 99));
+        }
+        Ok(Self::new(patterns, ignore_case))
+    }
+
+    fn new(patterns: Vec<Vec<u8>>, ignore_case: bool) -> Self {
         Self {
+            ignore_case,
             patterns: patterns
                 .into_iter()
                 .map(|source| IgnorePattern {
@@ -49,7 +64,7 @@ impl IgnorePatterns {
         for IgnorePattern { source, compiled } in &mut self.patterns {
             check()?;
             if compiled.is_none() {
-                *compiled = Some(compile_pattern(source, check)?);
+                *compiled = Some(compile_pattern(source, self.ignore_case, check)?);
             }
             let (regex, allow_dirs) = match compiled.as_ref().unwrap() {
                 CompiledPattern::Matching { regex, allow_dirs } => (regex, allow_dirs),
@@ -82,6 +97,7 @@ impl IgnorePatterns {
 }
 fn compile_pattern(
     source: &[u8],
+    ignore_case: bool,
     check: &mut impl FnMut() -> Result<(), IoError>,
 ) -> Result<CompiledPattern, IoError> {
     let (pattern, allow_dirs) = match file_pattern(source, check) {
@@ -94,7 +110,13 @@ fn compile_pattern(
             });
         }
     };
-    match rv_regex::Regex::compile_string(&pattern, Default::default()) {
+    match rv_regex::Regex::compile_string(
+        &pattern,
+        rv_regex::CompileOptions {
+            ignore_case,
+            ..Default::default()
+        },
+    ) {
         Ok(regex) => Ok(CompiledPattern::Matching {
             regex: Box::new(regex),
             allow_dirs,

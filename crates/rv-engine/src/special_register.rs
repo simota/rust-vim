@@ -64,27 +64,62 @@ impl Editor {
         id
     }
     pub(super) fn find_named_buffer(&self, path: &std::path::Path) -> Option<BufferId> {
+        self.find_named_buffer_by(path, false).or_else(|| {
+            self.fileignorecase()
+                .then(|| self.find_named_buffer_by(path, true))
+                .flatten()
+        })
+    }
+    fn find_named_buffer_by(&self, path: &std::path::Path, ignore_case: bool) -> Option<BufferId> {
+        let same_path = |name| same_buffer_path(name, path, ignore_case);
         self.buffer_names
             .iter()
             .chain(self.buffer_full_names.iter())
-            .find(|(_, name)| same_buffer_path(name, path))
+            .find(|(_, name)| same_path(name))
             .map(|(&id, _)| id)
             .or_else(|| {
                 self.buffer_aliases
                     .iter()
-                    .find(|(name, _)| same_buffer_path(name, path))
+                    .find(|(name, _)| same_path(name))
                     .map(|(_, &id)| id)
             })
             .or_else(|| {
                 self.buffer_numbers
                     .keys()
-                    .find(|&&id| {
-                        self.startup_buffer_name(id)
-                            .is_some_and(|name| same_buffer_path(name, path))
-                    })
+                    .find(|&&id| self.startup_buffer_name(id).is_some_and(&same_path))
                     .copied()
             })
     }
+    pub fn file_alias_candidates(&self, current_only: bool) -> Vec<PathBuf> {
+        if !self.fileignorecase() {
+            return Vec::new();
+        }
+        if current_only {
+            return self
+                .file_state()
+                .map(|file| file.path.clone())
+                .or_else(|| self.ex_filename('%').map(std::path::Path::to_path_buf))
+                .into_iter()
+                .collect();
+        }
+        let mut candidates: Vec<_> = self
+            .buffer_numbers
+            .iter()
+            .filter_map(|(&id, &number)| {
+                self.buffer_names
+                    .get(&id)
+                    .map(PathBuf::as_path)
+                    .or_else(|| self.startup_buffer_name(id))
+                    .map(|name| (number, name))
+            })
+            .collect();
+        candidates.sort_unstable_by_key(|&(number, _)| std::cmp::Reverse(number));
+        candidates
+            .into_iter()
+            .map(|(_, name)| name.to_path_buf())
+            .collect()
+    }
+
     pub(super) fn name_buffer(&mut self, path: PathBuf) -> BufferId {
         if let Some(id) = self.find_named_buffer(&path) {
             return id;
@@ -199,10 +234,100 @@ fn append_insert_bytes(bytes: &mut Vec<u8>, value: rv_core::NativeCodepoint) {
     }
 }
 
-fn same_buffer_path(left: &std::path::Path, right: &std::path::Path) -> bool {
+/// Compares path spellings using Vim's case-insensitive buffer-name rules.
+pub fn filename_matches_ignore_case(left: &std::path::Path, right: &std::path::Path) -> bool {
+    same_buffer_path(left, right, true)
+}
+
+fn same_buffer_path(left: &std::path::Path, right: &std::path::Path, ignore_case: bool) -> bool {
+    use std::os::unix::ffi::OsStrExt;
     let significant =
         |component: &std::path::Component<'_>| *component != std::path::Component::CurDir;
-    left.components()
-        .filter(significant)
-        .eq(right.components().filter(significant))
+    let left = left.components().filter(significant);
+    let right = right.components().filter(significant);
+    if !ignore_case {
+        return left.eq(right);
+    }
+    let left: PathBuf = left.collect();
+    let right: PathBuf = right.collect();
+    filename_bytes_eq_ignore_case(left.as_os_str().as_bytes(), right.as_os_str().as_bytes())
+}
+
+pub fn filename_bytes_eq_ignore_case(left: &[u8], right: &[u8]) -> bool {
+    if left == right {
+        return true;
+    }
+    if let (Ok(left), Ok(right)) = (std::str::from_utf8(left), std::str::from_utf8(right)) {
+        return left
+            .chars()
+            .map(rv_regex::case_fold_char)
+            .eq(right.chars().map(rv_regex::case_fold_char));
+    }
+    let left = rv_core::ByteText::from_bytes(left);
+    let right = rv_core::ByteText::from_bytes(right);
+    let mut at_left = 0;
+    let mut at_right = 0;
+    loop {
+        let a = read_filename_character(&left, at_left);
+        let b = read_filename_character(&right, at_right);
+        match (a, b) {
+            (Some((0, _)), b) => return b.is_some_and(|(value, _)| value == 0),
+            (_, Some((0, _))) => return false,
+            (Some((a, len_a)), Some((b, len_b))) if a == b => {
+                at_left += len_a;
+                at_right += len_b;
+            }
+            (Some(_), Some(_)) => return false,
+            // Vim continues bytewise from the first malformed sequence.
+            _ => {
+                return left.slice(at_left..left.len()).to_bytes()
+                    == right.slice(at_right..right.len()).to_bytes();
+            }
+        }
+    }
+}
+
+fn read_filename_character(text: &rv_core::ByteText, at: usize) -> Option<(u32, usize)> {
+    let Some(character) = text.as_str()[at..].chars().next() else {
+        return Some((0, 0));
+    };
+    let (value, len) = if text.raw_byte_at(at).is_some() {
+        text.raw_utf8_at(at)?
+    } else {
+        (character as u32, character.len_utf8())
+    };
+    let folded = char::from_u32(value).map_or(value, |c| rv_regex::case_fold_char(c) as u32);
+    Some((folded, len))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::{ffi::OsStr, os::unix::ffi::OsStrExt, path::Path};
+
+    #[test]
+    fn filename_case_folding_stops_at_invalid_utf8() {
+        for (left, right, expected) in [
+            (
+                b"Alpha\xff.txt".as_slice(),
+                b"alpha\xff.txt".as_slice(),
+                true,
+            ),
+            (b"Alpha\xff.TXT", b"alpha\xff.txt", false),
+            ("Ä".as_bytes(), "ä".as_bytes(), true),
+            (b"\xc3\x84\xff.txt", b"\xc3\xa4\xff.txt", true),
+            (b"Alpha\xff.txt", "alphaÿ.txt".as_bytes(), false),
+            (b"A\xc1\x81.txt", b"aa.txt", true),
+            (b"X\xff/FILE", b"x\xff/file", false),
+        ] {
+            assert_eq!(
+                filename_matches_ignore_case(
+                    Path::new(OsStr::from_bytes(left)),
+                    Path::new(OsStr::from_bytes(right)),
+                ),
+                expected,
+                "{left:?} vs {right:?}"
+            );
+        }
+    }
 }

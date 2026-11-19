@@ -282,6 +282,10 @@ impl Editor {
             return Err("ファイル名がありません".into());
         };
         let same_name = self.find_named_buffer(&path) == Some(current_id);
+        let path = match file {
+            Some(file) if same_name && self.fileignorecase() => file.path.clone(),
+            _ => path,
+        };
         let same_path = file.is_some() && same_name;
         if same_path && file.is_some_and(|file| file.recovery.is_some()) {
             return Err("未完了の保存を先に :recover で復元してください".into());

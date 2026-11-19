@@ -18,6 +18,27 @@ pub fn absolute_filename(path: &Path, cwd: &Path) -> PathBuf {
     result
 }
 
+pub fn match_filename_alias(
+    path: PathBuf,
+    candidates: &[PathBuf],
+    cwd: &Path,
+) -> rv_engine::ResolvedFilename {
+    let absolute = absolute_filename(&path, cwd);
+    for candidate in candidates {
+        let full = absolute_filename(candidate, cwd);
+        if rv_engine::filename_matches_ignore_case(&full, &absolute) {
+            return rv_engine::ResolvedFilename {
+                value: candidate.clone(),
+                absolute: full,
+            };
+        }
+    }
+    rv_engine::ResolvedFilename {
+        value: path,
+        absolute,
+    }
+}
+
 fn full_filename(path: &Path, cwd: &Path, force: bool) -> PathBuf {
     let bytes = path.as_os_str().as_bytes();
     let mut result = if path.is_absolute() {
@@ -331,8 +352,8 @@ pub fn resolve_filename_pattern_controlled(
         shell.into(),
         lookup,
         control,
-        super::shell::ExpansionMode::Strict,
         &rv_engine::IdentifierCharacters::default(),
+        None,
     )
     .and_then(FilenameExpansion::into_path)
     .map(|reply| reply.expect("non-silent resolution"))
@@ -384,15 +405,82 @@ pub fn resolve_ex_filename_pattern_diagnostics_with_identifiers(
     control: super::process::ExpansionControl<'_>,
     identifiers: &rv_engine::IdentifierCharacters,
 ) -> Result<FilenameExpansion, rv_core::IoError> {
+    resolve_ex_filename_pattern_with_options(
+        path,
+        cwd,
+        shell,
+        lookup,
+        control,
+        identifiers,
+        &rv_engine::FilenameExpansionOptions::default(),
+    )
+}
+
+pub fn resolve_ex_filename_pattern_with_options(
+    path: &Path,
+    cwd: &Path,
+    shell: super::shell::ExpansionShell<'_>,
+    lookup: impl FnMut(&OsStr) -> Option<std::ffi::OsString>,
+    control: super::process::ExpansionControl<'_>,
+    identifiers: &rv_engine::IdentifierCharacters,
+    matching: &rv_engine::FilenameExpansionOptions,
+) -> Result<FilenameExpansion, rv_core::IoError> {
     resolve_filename_pattern_inner(
         path,
         cwd,
         shell,
         lookup,
         control,
-        super::shell::ExpansionMode::Ex,
         identifiers,
+        Some(matching),
     )
+}
+
+fn select_internal_expansion(
+    paths: Vec<PathBuf>,
+    cwd: &Path,
+    matching: &rv_engine::FilenameExpansionOptions,
+    check: &mut impl FnMut() -> Result<(), rv_core::IoError>,
+) -> Result<super::shell::ExpandedPaths, rv_core::IoError> {
+    let mut ignored = super::completion_ignore::IgnorePatterns::from_setting(
+        matching.wildignore.as_bytes(),
+        matching.fileignorecase,
+        check,
+    )?;
+    let mut diagnostics = Vec::new();
+    let mut candidates = Vec::new();
+    for path in paths {
+        let full = absolute_filename(&path, cwd);
+        if !ignored.matches(&full, path.as_os_str().as_bytes(), &mut diagnostics, check)? {
+            candidates.push(path);
+        }
+    }
+    let preferred = {
+        let mut paths = candidates.iter().filter(|path| {
+            !super::completion::matches_suffix(
+                path.as_os_str().as_bytes(),
+                matching.suffixes.as_bytes(),
+                matching.fileignorecase,
+            )
+        });
+        match (paths.next(), paths.next()) {
+            (Some(path), None) => Some(path.clone()),
+            _ => None,
+        }
+    };
+    if let Some(path) = preferred {
+        candidates = vec![path];
+    }
+    let warning = diagnostics.first().cloned().map(rv_core::IoError);
+    Ok(match (candidates.is_empty(), warning) {
+        (true, Some(error)) => return Err(error),
+        (true, None) => super::shell::ExpandedPaths::Skipped,
+        (false, Some(warning)) => super::shell::ExpandedPaths::Warned {
+            paths: candidates,
+            warning,
+        },
+        (false, None) => super::shell::ExpandedPaths::Paths(candidates),
+    })
 }
 
 fn resolve_filename_pattern_inner(
@@ -401,9 +489,16 @@ fn resolve_filename_pattern_inner(
     shell: super::shell::ExpansionShell<'_>,
     lookup: impl FnMut(&OsStr) -> Option<std::ffi::OsString>,
     control: super::process::ExpansionControl<'_>,
-    mode: super::shell::ExpansionMode,
     identifiers: &rv_engine::IdentifierCharacters,
+    matching: Option<&rv_engine::FilenameExpansionOptions>,
 ) -> Result<FilenameExpansion, rv_core::IoError> {
+    let mode = if matching.is_some() {
+        super::shell::ExpansionMode::Ex
+    } else {
+        super::shell::ExpansionMode::Strict
+    };
+    let default_matching = rv_engine::FilenameExpansionOptions::default();
+    let matching = matching.unwrap_or(&default_matching);
     let deadline = control.start();
     deadline.check()?;
     let expanded = expand_environment_inner(path, lookup, true, identifiers);
@@ -420,13 +515,25 @@ fn resolve_filename_pattern_inner(
     } else {
         match prepare_environment(&expanded, |_| None) {
             EnvironmentExpansion::Internal(pattern) => {
-                let paths =
-                    super::glob::glob_paths_controlled(&pattern, cwd, deadline.remaining()?)?;
-                super::shell::ExpandedPaths::Paths(if paths.is_empty() {
-                    vec![super::shell::literal_pattern(&pattern)]
+                let mut check = || deadline.check();
+                let wildcard = super::glob::has_wildcard(pattern.as_os_str(), &mut check)?;
+                let mut paths = super::glob::glob_paths_with_case_checked(
+                    &pattern,
+                    cwd,
+                    super::glob::FilenameCase {
+                        wildignorecase: wildcard && matching.wildignorecase,
+                        fileignorecase: wildcard && matching.fileignorecase,
+                    },
+                    &mut check,
+                )?;
+                if paths.is_empty() {
+                    paths.push(super::shell::literal_pattern(&pattern));
+                    super::shell::ExpandedPaths::Paths(paths)
+                } else if wildcard && mode == super::shell::ExpansionMode::Ex {
+                    select_internal_expansion(paths, cwd, matching, &mut check)?
                 } else {
-                    paths
-                })
+                    super::shell::ExpandedPaths::Paths(paths)
+                }
             }
             EnvironmentExpansion::Shell(pattern) => {
                 super::shell::expand_filename_candidates_for_ex(

@@ -38,12 +38,14 @@ mod registry;
 pub use registry::{ExpansionLease, ExpansionRegistry};
 mod shell;
 pub use filename::{
-    EnvironmentExpansion, FilenameExpansion, absolute_filename, expand_environment, path_modifiers,
-    prepare_environment, prepare_filename_pattern, prepare_filename_pattern_with_identifiers,
-    resolve_ex_filename_pattern_controlled, resolve_ex_filename_pattern_diagnostics,
+    EnvironmentExpansion, FilenameExpansion, absolute_filename, expand_environment,
+    match_filename_alias, path_modifiers, prepare_environment, prepare_filename_pattern,
+    prepare_filename_pattern_with_identifiers, resolve_ex_filename_pattern_controlled,
+    resolve_ex_filename_pattern_diagnostics,
     resolve_ex_filename_pattern_diagnostics_with_identifiers,
-    resolve_ex_filename_pattern_with_shell, resolve_filename_modifiers, resolve_filename_pattern,
-    resolve_filename_pattern_controlled, startup_filename,
+    resolve_ex_filename_pattern_with_options, resolve_ex_filename_pattern_with_shell,
+    resolve_filename_modifiers, resolve_filename_pattern, resolve_filename_pattern_controlled,
+    startup_filename,
 };
 pub use glob::{glob_component_matches, glob_paths, glob_paths_controlled};
 pub use process::{ExpansionControl, run_expansion_process};
@@ -635,12 +637,24 @@ fn empty_loaded_file(overrides: rv_engine::FileIoOptions) -> (rv_core::Loaded, b
         true,
     )
 }
+fn missing_parent_directory(path: &std::path::Path) -> bool {
+    path.parent()
+        .filter(|parent| !parent.as_os_str().is_empty())
+        .is_some_and(|parent| {
+            std::fs::metadata(parent)
+                .is_err_and(|error| error.kind() == std::io::ErrorKind::NotFound)
+        })
+}
+
 pub(crate) fn missing_startup_file(
     path: &std::path::Path,
     options: rv_engine::FileIoOptions,
 ) -> Option<rv_core::Loaded> {
     let error = std::fs::metadata(path).err()?;
-    if error.kind() != std::io::ErrorKind::NotFound || recovery::has_candidate(path).ok()? {
+    if error.kind() != std::io::ErrorKind::NotFound
+        || recovery::has_candidate(path).ok()?
+        || missing_parent_directory(path)
+    {
         return None;
     }
     Some(empty_loaded_file(options).0)
@@ -745,6 +759,11 @@ fn load_file_configured_report(
                     empty.0.readonly = true;
                     diagnostic = Some(FileReadDiagnostic {
                         message: "[Permission Denied]",
+                        error,
+                    });
+                } else if missing_parent_directory(path) {
+                    diagnostic = Some(FileReadDiagnostic {
+                        message: "[New DIRECTORY]",
                         error,
                     });
                 }

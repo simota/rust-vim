@@ -21,6 +21,7 @@ fn context() -> FilenameCompletionContext {
         suffixes: ".bak,~,.o,.h,.info,.swp,.obj".into(),
         wildignore: "".into(),
         wildignorecase: false,
+        fileignorecase: false,
         expression: None,
         home_directory: None,
         ignore_case: false,
@@ -190,4 +191,40 @@ fn native_ignore_diagnostics_retain_candidates_and_do_not_stop_later_regex_filte
             "{pattern}"
         );
     }
+}
+
+#[test]
+fn fileignorecase_controls_matching_filtering_and_suffix_order_independently() {
+    let dir = tempfile::tempdir().unwrap();
+    for name in ["Albanana.txt", "ALP.o", "alpha.O", "alpine.c", "Ärger.txt"] {
+        fs::write(dir.path().join(name), b"x").unwrap();
+    }
+    let mut context = context();
+    context.suffixes = ".o".into();
+    context.fileignorecase = true;
+    let complete = |prefix: &str, context: &FilenameCompletionContext| {
+        complete_filename_candidates(
+            &prefix.into(),
+            dir.path(),
+            context,
+            ExpansionControl::default(),
+        )
+        .unwrap()
+        .into_iter()
+        .map(|candidate| candidate.as_str().to_owned())
+        .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        complete("a", &context),
+        ["Albanana.txt", "alpine.c", "ALP.o", "alpha.O"]
+    );
+    assert_eq!(complete("ä", &context), ["Ärger.txt"]);
+    context.wildignore = "*.o".into();
+    assert_eq!(complete("a", &context), ["Albanana.txt", "alpine.c"]);
+    context.fileignorecase = false;
+    context.wildignorecase = true;
+    assert_eq!(
+        complete("a", &context),
+        ["Albanana.txt", "alpha.O", "alpine.c"]
+    );
 }

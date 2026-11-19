@@ -2,7 +2,8 @@ use crate::ClassItem;
 #[path = "casefold_data.rs"]
 mod data;
 
-pub(super) fn fold(character: char) -> char {
+/// 固定VimのUnicode case tableで文字の対応先を取得する。
+pub fn fold(character: char) -> char {
     data::FOLDS
         .binary_search_by_key(&(character as u32), |&(code, _)| code)
         .map_or(character, |index| {

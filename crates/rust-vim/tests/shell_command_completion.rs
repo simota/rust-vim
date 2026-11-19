@@ -138,6 +138,7 @@ fn shell_path_candidates_match_all_native_bytes_and_diagnostics() {
                 }
                 .into(),
                 wildignorecase: false,
+                fileignorecase: false,
                 expression: None,
                 home_directory: None,
                 ignore_case: false,
