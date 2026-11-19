@@ -94,25 +94,6 @@ fn translate(keys: &[Key], settings: Settings) -> Option<rv_engine::ByteText> {
     }
     Some(result)
 }
-fn pattern(text: &str, magic: bool) -> String {
-    let mut result = String::from(if magic { "\\m^" } else { "\\M^" });
-    let mut chars = text.chars();
-    while let Some(mut c) = chars.next() {
-        if c == '\\' {
-            let Some(next) = chars.next() else {
-                break;
-            };
-            c = next;
-        }
-        match c {
-            '*' => result.push_str(".*"),
-            '?' => result.push('.'),
-            '~' => result.push_str("\\~"),
-            c => result.push(c),
-        }
-    }
-    result
-}
 pub(super) fn complete(
     editor: &Editor,
     command: &str,
@@ -170,9 +151,10 @@ pub(super) fn complete(
             .iter()
             .filter_map(|keys| translate(keys, settings)),
     );
-    let mut matches = match editor
-        .filter_completion_text_candidates(&pattern(text, settings.magic), candidates)
-    {
+    let mut matches = match editor.filter_completion_text_candidates(
+        &super::completion_pattern(text, settings.magic),
+        candidates,
+    ) {
         Ok(matches) => matches,
         Err(message) => return CommandLineCompletion::LiteralWithDiagnostic(message),
     };
@@ -240,6 +222,7 @@ mod tests {
                 | CommandLineCompletion::ShellFiles { .. }
                 | CommandLineCompletion::EnvironmentNames { .. }
                 | CommandLineCompletion::Unavailable
+                | CommandLineCompletion::Diagnostic(_)
                 | CommandLineCompletion::LiteralWithDiagnostic(_) => {
                     failures.push(format!("unavailable {input:?}"));
                     continue;

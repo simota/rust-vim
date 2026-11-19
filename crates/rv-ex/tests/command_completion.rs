@@ -143,6 +143,37 @@ fn set_option_name_wildcards_obey_magic_ignorecase_and_smartcase() {
 }
 
 #[test]
+fn unfinished_terminal_names_use_the_vim_completion_pattern() {
+    for (settings, prefix, want) in [
+        ("", "set <F?*", "set <F1>"),
+        ("", "setlocal <[fu]*", "setlocal <Up>"),
+        ("", "setglobal <F.2", "setglobal <F12>"),
+        ("", "set nu | set <F[12]", "set nu | set <F1>"),
+        ("", "set <F\\?2", "set <F12>"),
+        ("", "set <[t]_[c]?", "set <t_cd>"),
+        ("", "set <F1$", "set <F1$"),
+        ("", "set <[z-a]", "set <[z-a]"),
+        (
+            "",
+            "set <ThisKeyDoesNotExist>",
+            "set <ThisKeyDoesNotExist>\t",
+        ),
+        ("", "set no<F?*", "set no<F?*"),
+        ("nomagic", "set <F?*", "set <F?*"),
+        ("ignorecase", "set <T_?O", "set <t_Co>"),
+        ("ignorecase smartcase", "set <T_?O", "set <T_?O"),
+        ("ignorecase smartcase", "set <[fU]*", "set <Up>"),
+    ] {
+        let mut e = editor();
+        if !settings.is_empty() {
+            e.execute_ex(&format!("set {settings}"));
+        }
+        input(&mut e, &format!(":{prefix}\t"));
+        assert_eq!(e.command_line(), Some(want), "{settings} {prefix}");
+    }
+}
+
+#[test]
 fn cancelling_and_starting_another_command_discards_the_previous_cycle() {
     let mut e = editor();
     input(&mut e, ":se\t\t");

@@ -17,6 +17,36 @@ fn option_name_character(c: char) -> bool {
     c.is_ascii_alphanumeric() || matches!(c, '_' | '*')
 }
 
+fn completion_pattern(text: &str, magic: bool) -> String {
+    let mut result = String::from(if magic { "\\m^" } else { "\\M^" });
+    let mut chars = text.chars();
+    while let Some(mut c) = chars.next() {
+        if c == '\\' {
+            let Some(next) = chars.next() else {
+                break;
+            };
+            c = next;
+        }
+        match c {
+            '*' => result.push_str(".*"),
+            '?' => result.push('.'),
+            '~' => result.push_str("\\~"),
+            c => result.push(c),
+        }
+    }
+    result
+}
+
+fn open_terminal_names(editor: &Editor, prefix: &str) -> Result<Vec<rv_engine::ByteText>, String> {
+    let pattern = completion_pattern(prefix, editor.magic());
+    let (codes, keys) = crate::options::terminal_codes::completion_names::names(editor, true)
+        .into_iter()
+        .partition(|name| name.as_str().starts_with("<t_"));
+    let mut matches = editor.filter_completion_text_candidates(&pattern, codes)?;
+    matches.extend(editor.filter_completion_text_candidates(&format!("\\c{pattern}"), keys)?);
+    Ok(matches)
+}
+
 fn matches_option_pattern(name: &str, pattern: &str, ignorecase: bool) -> bool {
     let lowercase_name = ignorecase.then(|| name.to_ascii_lowercase());
     let lowercase_pattern = ignorecase.then(|| pattern.to_ascii_lowercase());
@@ -213,22 +243,33 @@ fn settings(
         prefix = rest;
         boolean = true;
     }
-    let ignorecase = matching_case(prefix, ignorecase, smartcase);
-    let wildcard = prefix.contains('*');
-    let terminal_name = crate::options::terminal_codes::completion_names::name_context(prefix);
-    if terminal_name && (!wildcard || prefix.contains('>')) {
+    if prefix.starts_with('<') {
+        if prefix.contains('>') {
+            return setting_value(editor, prefix, offset + start, boolean, global);
+        }
+        let matches = if boolean {
+            Vec::new()
+        } else {
+            match open_terminal_names(editor, prefix) {
+                Ok(matches) => matches,
+                Err(message) => return CommandLineCompletion::Diagnostic(message),
+            }
+        };
         return CommandLineCompletion::Matches {
             start: offset + start,
-            matches: crate::options::terminal_codes::completion_names::names(
-                editor,
-                prefix.starts_with('<'),
-            )
-            .into_iter()
-            .filter(|name| {
-                let key_name = prefix.starts_with('<') && !name.as_str().starts_with("<t_");
-                !boolean && starts_with(name.as_str(), prefix, ignorecase || key_name)
-            })
-            .collect(),
+            matches,
+        };
+    }
+    let ignorecase = matching_case(prefix, ignorecase, smartcase);
+    let wildcard = prefix.contains('*');
+    let terminal_name = prefix.starts_with("t_") && prefix.len() <= 4;
+    if terminal_name && !wildcard {
+        return CommandLineCompletion::Matches {
+            start: offset + start,
+            matches: crate::options::terminal_codes::completion_names::names(editor, false)
+                .into_iter()
+                .filter(|name| !boolean && starts_with(name.as_str(), prefix, ignorecase))
+                .collect(),
         };
     }
     if !prefix.chars().all(option_name_character) && !terminal_name {

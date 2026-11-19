@@ -338,10 +338,7 @@ pub(crate) fn complete_value(
             name
         } else {
             let Some(key) = lookup::named(key) else {
-                if key.contains('*') {
-                    return Some(CommandLineCompletion::Literal);
-                }
-                return Some(CommandLineCompletion::Unavailable);
+                return Some(CommandLineCompletion::Literal);
             };
             let code = key.wrapping_neg() as u32;
             [code as u8, (code >> 8) as u8]

@@ -60,6 +60,20 @@ cases = [
     ('wildcard-bracket-key', b'', b':set <f*'),
     ('wildcard-closed-bracket-key', b'', b':set <F*>'),
     ('wildcard-all', b'', b':set *'),
+    ('terminal-pattern-question', b'', b':set <F?*'),
+    ('terminal-pattern-class', b'', b':setlocal <[fu]*'),
+    ('terminal-pattern-dot', b'', b':setglobal <F.2'),
+    ('terminal-pattern-after-bar', b'', b':set nu | set <F[12]'),
+    ('terminal-pattern-backslash', b'', b':set <F\\?2'),
+    ('terminal-pattern-termcap', b'', b':set <[t]_[c]?'),
+    ('terminal-pattern-end-anchor', b'', b':set <F1$'),
+    ('terminal-pattern-invalid-range', b'', b':set <[z-a]'),
+    ('terminal-unknown-key-name', b'', b':set <ThisKeyDoesNotExist>'),
+    ('terminal-pattern-boolean', b'', b':set no<F?*'),
+    ('terminal-pattern-nomagic', b':set nomagic\r', b':set <F?*'),
+    ('terminal-pattern-ignorecase', b':set ic\r', b':set <T_?O'),
+    ('terminal-pattern-smartcase', b':set ic scs\r', b':set <T_?O'),
+    ('terminal-pattern-key-case', b':set ic scs\r', b':set <[fU]*'),
 ]
 rows = []
 for name, prelude, command in cases:
@@ -75,4 +89,4 @@ for name, prelude, command in cases:
     for side in ['native', 'rust']:
         assert row[side]['source'] == row[side]['saved'] == list(b'alpha\nnext\nlast\n')
         assert row[side]['exit'] == 0 and row[side]['restored']
-assert len(rows) == 37 and not any(row['differences'] for row in rows)
+assert len(rows) == 51 and not any(row['differences'] for row in rows)

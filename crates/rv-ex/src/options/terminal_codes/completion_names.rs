@@ -1,13 +1,5 @@
 use rv_engine::{ByteText, Editor};
 
-pub(crate) fn name_context(word: &str) -> bool {
-    if word.starts_with('<') {
-        return super::bracket(word, true)
-            .map_or(!word.contains('>'), |(_, suffix, _)| suffix.is_empty());
-    }
-    word.starts_with("t_") && word.len() <= 4
-}
-
 pub(crate) fn names(editor: &Editor, bracket: bool) -> Vec<ByteText> {
     let mut input: Vec<_> = editor
         .effective_terminal_codes()
