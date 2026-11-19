@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """M0: 実端末経路での描画、キー入力、終了と端末設定の復元。"""
 import fcntl
+import json
 import os
 import pty
 import select
@@ -15,14 +16,28 @@ original = termios.tcgetattr(slave)
 process = subprocess.Popen(['target/debug/rust-vim'], stdin=slave, stdout=slave,
                            stderr=slave, env={**os.environ, 'TERM': 'xterm-256color'})
 data = bytearray()
+transcript = bytearray()
+
+
+def wait_for(predicate, expected):
+    deadline = time.monotonic() + 5
+    while not predicate():
+        assert time.monotonic() < deadline, (expected, data)
+        if select.select([master], [], [], 0.1)[0]:
+            chunk = os.read(master, 65536)
+            data.extend(chunk)
+            transcript.extend(chunk)
 
 
 def receive_until(token):
-    deadline = time.monotonic() + 5
-    while token not in data:
-        assert time.monotonic() < deadline, (token, data)
-        if select.select([master], [], [], 0.1)[0]:
-            data.extend(os.read(master, 65536))
+    wait_for(lambda: token in data, token)
+
+
+def footer():
+    screen = json.loads(subprocess.check_output(
+        ['target/debug/examples/command-screen', '--full'],
+        input=bytes(transcript), timeout=5))
+    return ''.join(screen['grid'][-1]).rstrip()
 
 
 try:
@@ -40,7 +55,8 @@ try:
     os.write(master, b':x')
     receive_until(b'x')
     os.write(master, b'\x7fq\r')
-    receive_until('未'.encode())
+    refusal = 'E37: No write since last change (add ! to override)'
+    wait_for(lambda: footer() == refusal, refusal)
     assert process.poll() is None, '未保存変更で終了した'
     os.write(master, b':q!\r')
     assert process.wait(timeout=5) == 0
