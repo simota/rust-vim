@@ -178,3 +178,18 @@ fn a_print_page_defers_the_remaining_ex_command_until_space() {
         }
     }
 }
+
+#[test]
+fn first_global_file_report_overwrites_the_short_preceding_print() {
+    let mut editor = Editor::with_text("First\n  Second\nThird".into())
+        .with_ex_handler(Rc::new(rv_ex::Executor));
+    let effects = editor.execute_ex("1p | 2g/^/read other | p");
+    let mut reads = 0;
+    settle(&mut editor, effects, &mut reads);
+    assert_eq!(reads, 1);
+    assert_eq!(
+        editor.history_output().unwrap().raw_lines(),
+        ["\"other\" 1L, 6B", "added"]
+    );
+    assert_eq!(editor.buffer().text(), "First\n  Second\nadded\nThird");
+}

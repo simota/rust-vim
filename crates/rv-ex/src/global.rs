@@ -4,6 +4,7 @@ pub(super) fn execute(
     editor: &mut Editor,
     command: &ParsedCommand<'_>,
     source: &rv_engine::ByteText,
+    messages: Vec<rv_engine::MessageLine>,
 ) -> Result<Vec<Effect>, String> {
     if command.command.name == "vglobal" && command.force {
         return Err("vglobalは!を受け付けません".into());
@@ -42,11 +43,12 @@ pub(super) fn execute(
             false,
         )
     };
-    editor.execute_global_bytes(
+    editor.execute_global_bytes_with_messages(
         range.first.max(1) - 1..range.last.max(1),
         &crate::text_part(source, pattern),
         previous_substitute,
         command.command.name == "vglobal" || command.force,
         &crate::text_part(source, body),
+        messages,
     )
 }

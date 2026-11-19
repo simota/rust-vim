@@ -533,7 +533,7 @@ impl Executor {
                 continue;
             }
             if matches!(name, "global" | "vglobal") {
-                return crate::global::execute(editor, &command, source);
+                return crate::global::execute(editor, &command, source, messages);
             }
             if matches!(name, "read" | "write")
                 && (command.arguments.starts_with('!') || (name == "read" && command.force))

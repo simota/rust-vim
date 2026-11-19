@@ -20,6 +20,7 @@ pub(super) struct GlobalFrame {
     warning_background: Option<crate::readonly_warning::ReadonlyPreview>,
     substitutions: usize,
     substituted_lines: usize,
+    preceding_messages: Vec<crate::MessageLine>,
     history_messages: Vec<crate::MessageLine>,
     history_background: Option<crate::readonly_warning::ReadonlyPreview>,
     print_background: Option<crate::readonly_warning::ReadonlyPreview>,
@@ -70,6 +71,24 @@ impl Editor {
         previous_substitute: bool,
         invert: bool,
         command: &rv_core::ByteText,
+    ) -> Result<Vec<Effect>, String> {
+        self.execute_global_bytes_with_messages(
+            lines,
+            pattern,
+            previous_substitute,
+            invert,
+            command,
+            Vec::new(),
+        )
+    }
+    pub fn execute_global_bytes_with_messages(
+        &mut self,
+        lines: std::ops::Range<usize>,
+        pattern: &rv_core::ByteText,
+        previous_substitute: bool,
+        invert: bool,
+        command: &rv_core::ByteText,
+        mut messages: Vec<crate::MessageLine>,
     ) -> Result<Vec<Effect>, String> {
         if lines.is_empty() || lines.end > self.buffer().line_count() {
             return Err("globalの行範囲が不正です".into());
@@ -151,7 +170,8 @@ impl Editor {
             if unread {
                 self.startup_global_report = Some(report.text().to_owned());
             }
-            self.report_text_cursor_message_lines(vec![report]);
+            messages.push(report);
+            self.report_text_cursor_message_lines(messages);
             return Ok(Vec::new());
         }
         self.set_pcmark();
@@ -161,9 +181,12 @@ impl Editor {
         }
         self.buffers[buffer].mark_global_lines(selected);
         let mut print_background = self.capture_readonly_background();
-        print_background.command = self
-            .completed_command_line_echo()
-            .map(|echo| echo.cells.iter().map(|cell| cell.text.as_str()).collect());
+        print_background.command = if messages.is_empty() {
+            self.completed_command_line_echo()
+                .map(|echo| echo.cells.iter().map(|cell| cell.text.as_str()).collect())
+        } else {
+            None
+        };
         self.global = Some(GlobalFrame {
             buffer,
             command,
@@ -177,6 +200,7 @@ impl Editor {
             warning_background: None,
             substitutions: 0,
             substituted_lines: 0,
+            preceding_messages: messages,
             history_messages: Vec::new(),
             history_background: None,
             print_background: Some(print_background),
@@ -420,6 +444,17 @@ impl Editor {
         }
         if !frame.file_read_complete {
             frame.printed_output = true;
+            // A file report can replace the footer before the first print.
+            if !frame.preceding_messages.is_empty() {
+                let mut preceding = std::mem::take(&mut frame.preceding_messages);
+                frame.paging_started |= self
+                    .history_output
+                    .as_ref()
+                    .and_then(|output| output.message_lines())
+                    == Some(preceding.as_slice());
+                preceding.append(&mut frame.history_messages);
+                frame.history_messages = preceding;
+            }
         }
         frame.file_read_echo = Some(crate::CommandLineEcho::message_echo(
             &rv_core::ByteText::from(message.display()),

@@ -97,6 +97,24 @@ chains = [
     ('split-two-pages', long_body, b':1,24p | 25,40p\r', resume, long_body),
     ('page-after-short', long_body, b':1p | 2,40p\r', resume, long_body),
 ]
+report.OTHER = b'Added\n'
+read_body = body.replace(b'Second\n', b'Second\nAdded\n')
+raw_global = b'F\xc0\xaairst\n  Second\nThird\n'
+chains.extend([
+    ('print-global-multi', body, b':1p | 2,3g/^/p\r', [], body),
+    ('setting-global-multi', body, b':set report? | 2,3g/^/p\r', [], body),
+    ('print-global-single', body, b':1p | g/Second/p\r', [], body),
+    ('print-vglobal-single', body, br':1p | v/First\|Third/p' + b'\r', [], body),
+    ('print-global-default', body, b':1p | 2,3g/^/\r', [], body),
+    ('range-global-multi', body, b':1,2p | 2,3g/^/p\r', [], body),
+    ('global-no-match', body, b':1p | g/NoMatch/p\r', [], body),
+    ('global-read-after-print', body, b':1p | 2g/^/r <other>\r', [], read_body),
+    ('global-read-print-after-print', body, b':1p | 2g/^/r <other> | p\r', [], read_body),
+    ('short-before-global-page', long_body, b':1p | 2,40g/^/p\r', resume, long_body),
+    ('page-before-global', long_body, b':1,39p | 40g/^/p\r', resume, long_body),
+    ('cancel-page-before-global', long_body, b':1,39p | 40g/^/p\r', [b'q', b'\x0c'], long_body),
+    ('raw-print-global', raw_global, b':1p | g/Second/p\r', [], raw_global),
+])
 results = []
 for label, original, command, steps, expected in chains:
     result = {'label': label}
@@ -113,6 +131,6 @@ for label, original, command, steps, expected in chains:
     results.append(result)
     print(label, result['differences'], flush=True)
 (ROOT / 'target/print-chain-pty.json').write_text(json.dumps({'observations': results}))
-assert len(results) == 14
+assert len(results) == 27
 assert not any(row['differences'] for row in results)
 print(f'Print chains: {len(results)} Main/Native PTY pairs matched', flush=True)

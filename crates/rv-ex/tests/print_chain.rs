@@ -47,3 +47,47 @@ fn independent_print_ranges_replace_the_previous_output() {
         ["  Second", "Third"]
     );
 }
+
+#[test]
+fn global_print_keeps_the_preceding_output_in_the_ex_command() {
+    for (command, expected) in [
+        ("1p | 2,3g/^/p", "First\n  Second\nThird"),
+        ("set report? | g/Second/p", "  report=2\n  Second"),
+        (r"1p | v/First\|Third/p", "First\n  Second"),
+        ("1,2p | 2,3g/^/", "First\n  Second\n  Second\nThird"),
+        ("1p | g/NoMatch/p", "First\nPattern not found: NoMatch"),
+    ] {
+        let mut editor = Editor::with_text("First\n  Second\nThird".into())
+            .with_ex_handler(Rc::new(rv_ex::Executor));
+        let mut effects = editor.execute_ex(command);
+        while effects == [Effect::ContinueInput] {
+            effects = editor.handle(Event::ContinueInput);
+        }
+        assert!(effects.is_empty(), "{effects:?}");
+        let printed = editor.history_output().map_or_else(
+            || editor.message().unwrap_or("").to_owned(),
+            |output| output.raw_lines().join("\n"),
+        );
+        assert_eq!(printed, expected, "{command}");
+    }
+}
+
+#[test]
+fn global_print_appends_at_the_current_page_after_more() {
+    let lines = (1..=40).map(|i| format!("L{i:02}")).collect::<Vec<_>>();
+    let mut editor = Editor::with_text(lines.join("\n")).with_ex_handler(Rc::new(rv_ex::Executor));
+    editor.handle(Event::Resize { cols: 80, rows: 24 });
+    assert!(editor.execute_ex("1,39p | 40g/^/p").is_empty());
+    assert!(editor.history_output().unwrap().more());
+    assert!(!editor.global_is_active());
+    let mut effects = editor.handle(Event::Key(rv_engine::Key::Char(' ')));
+    while effects == [Effect::ContinueInput] {
+        effects = editor.handle(Event::ContinueInput);
+    }
+    assert!(effects.is_empty(), "{effects:?}");
+    let output = editor.history_output().expect("print output");
+    assert!(!output.more());
+    assert_eq!(output.raw_lines(), lines);
+    assert_eq!(output.shown(), 40);
+    assert!(!editor.global_is_active());
+}
