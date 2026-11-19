@@ -9,7 +9,7 @@ impl Editor {
             self.flush_generated_input();
             return;
         }
-        let height = usize::from(self.rows.saturating_sub(1)).max(1);
+        let height = usize::from(self.rows.saturating_sub(1 + self.status_line_rows())).max(1);
         let window = &mut self.windows[self.active_window];
         if let Some(count) = count {
             window.half_page_lines = Some((count as usize).min(height));

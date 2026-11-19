@@ -129,8 +129,15 @@ fn render_buffer_at(
     viewport: (usize, usize),
 ) {
     let (cols, rows) = frame.dimensions();
-    let height = usize::from(rows.saturating_sub(1));
-    if cols == 0 || height == 0 {
+    if cols == 0 {
+        return;
+    }
+    let status_rows = editor.status_line_rows();
+    let height = usize::from(rows.saturating_sub(1 + status_rows));
+    if status_rows != 0 {
+        render_status_line(editor, frame, height as u16);
+    }
+    if height == 0 {
         return;
     }
     let left = editor.presentation_number_gutter_width();
@@ -274,6 +281,60 @@ fn render_buffer_at(
         }
         painter.row += 1;
         line += 1;
+    }
+}
+
+fn render_status_line(editor: &Editor, frame: &mut Frame, row: u16) {
+    let mut name = editor.status_line_file_name().into_encoded_bytes();
+    let modified = editor.is_modified();
+    let readonly = editor.readonly();
+    if modified || readonly {
+        name.push(b' ');
+    }
+    if modified {
+        name.extend(b"[+]");
+    }
+    if readonly {
+        name.extend(b"[RO]");
+    }
+    let message = rv_engine::format_native_message(&name, false);
+    let mut text = message.display();
+    let columns = frame.dimensions().0;
+    let ambiwidth = editor.ambiwidth();
+    let mut width = ambiwidth.width(text);
+    let mut column = 0;
+    for glyph in text.graphemes(true) {
+        if width < usize::from(columns.saturating_sub(1)) {
+            break;
+        }
+        width = width.saturating_sub(ambiwidth.width(glyph));
+        text = &text[glyph.len()..];
+        column = 1;
+    }
+    for col in 0..columns {
+        frame.set_cell(
+            col,
+            row,
+            Cell {
+                style: Style::StatusLine,
+                ..Cell::default()
+            },
+        );
+    }
+    if column != 0 {
+        let mut cell = Cell::new("<", 1);
+        cell.style = Style::StatusLine;
+        frame.set_cell(0, row, cell);
+    }
+    for glyph in text.graphemes(true) {
+        let width = ambiwidth.width(glyph) as u16;
+        if column + width > columns || column >= columns {
+            break;
+        }
+        let mut cell = Cell::new(glyph, width);
+        cell.style = Style::StatusLine;
+        super::put_history_cell(frame, column, row, cell);
+        column += width;
     }
 }
 
@@ -591,18 +652,14 @@ fn ensure_with(
         .as_ref()
         .map_or(viewport, |restore| restore.viewport);
     let read_screen = restore.and_then(|restore| restore.pre_read_screen);
+    let (columns, rows) = editor.dimensions();
+    let dimensions = (columns, rows.saturating_sub(editor.status_line_rows()));
     let viewport = if (screen_valid && !restoring) || read_screen.is_some() {
         let halfway = read_screen.is_some_and(|(snapshot, metrics)| {
-            read_restore_needs_halfway(
-                snapshot,
-                metrics,
-                editor.dimensions().1,
-                viewport,
-                editor.cursor().0,
-            )
+            read_restore_needs_halfway(snapshot, metrics, dimensions.1, viewport, editor.cursor().0)
         });
         interactive_viewport(
-            editor.dimensions(),
+            dimensions,
             editor.presentation_cursor(),
             viewport,
             editor.presentation_buffer().line_count() - 1,
@@ -613,7 +670,7 @@ fn ensure_with(
         viewport
     };
     let (top, skip) = ensure_geometry(
-        editor.dimensions(),
+        dimensions,
         editor.presentation_cursor(),
         viewport,
         restoring,
@@ -624,7 +681,7 @@ fn ensure_with(
         && report.viewport == (top, skip)
         && report.inserted.start >= top
     {
-        let limit = usize::from(editor.dimensions().1.saturating_sub(1)).saturating_sub(2);
+        let limit = usize::from(dimensions.1.saturating_sub(1)).saturating_sub(2);
         // An unchanged line below the insertion can be reused by the terminal
         // only when enough physical rows remain for window scrolling.
         let keep_report = report.wrapped_command
@@ -641,12 +698,12 @@ fn ensure_with(
         }
     }
 }
-fn resize_history_viewport(
+fn resize_viewport(
     editor: &Editor,
     old: (u16, u16),
+    dimensions: (u16, u16),
     viewport: (usize, usize),
 ) -> (usize, usize) {
-    let dimensions = editor.dimensions();
     let cursor = editor
         .history_output()
         .and_then(|output| output.cursor_before_print())
@@ -982,6 +1039,8 @@ pub struct Renderer {
     rendered_viewport: Option<(rv_engine::BufferId, (usize, usize))>,
     cleared_filter_message: Option<(rv_engine::BufferId, u64)>,
     prepared_dimensions: Option<(u16, u16)>,
+    prepared_status_rows: u16,
+    rendered_status_rows: u16,
     startup_command_line: bool,
     history_viewport_identity: std::rc::Weak<()>,
 }
@@ -998,23 +1057,39 @@ impl Renderer {
         self.prepare_for_screen(editor, false);
     }
     fn prepare_for_screen(&mut self, editor: &mut Editor, screen_valid: bool) {
-        if let Some(old) = self.prepared_dimensions.replace(editor.dimensions())
-            && old != editor.dimensions()
+        let dimensions = editor.dimensions();
+        let status_rows = editor.status_line_rows();
+        let old_status_rows = std::mem::replace(&mut self.prepared_status_rows, status_rows);
+        let status_changed = old_status_rows != status_rows;
+        if let Some(old) = self.prepared_dimensions.replace(dimensions)
             && screen_valid
-            && editor.history_output().is_some_and(|o| o.more())
+            && (old != dimensions || status_changed)
         {
-            let identity = editor.history_output().unwrap().display_identity();
-            let viewport = if self.history_viewport_identity.ptr_eq(&identity) {
-                let window = editor
-                    .window(editor.active_window_id())
-                    .expect("active window");
-                (window.topline(), window.top_screen_row())
-            } else {
-                editor.presentation_viewport()
-            };
-            self.history_viewport_identity = identity;
-            let (top, skip) = resize_history_viewport(editor, old, viewport);
-            editor.set_viewport(top, skip);
+            let window = editor
+                .window(editor.active_window_id())
+                .expect("active window");
+            let current_viewport = (window.topline(), window.top_screen_row());
+            let old_body = (old.0, old.1.saturating_sub(old_status_rows));
+            let body = (dimensions.0, dimensions.1.saturating_sub(status_rows));
+            if old != dimensions
+                && let Some(output) = editor.history_output().filter(|output| output.more())
+            {
+                let identity = output.display_identity();
+                let viewport = if self.history_viewport_identity.ptr_eq(&identity) {
+                    current_viewport
+                } else {
+                    editor.presentation_viewport()
+                };
+                self.history_viewport_identity = identity;
+                let (top, skip) = resize_viewport(editor, old_body, body, viewport);
+                editor.set_viewport(top, skip);
+            } else if status_changed
+                && (current_viewport != (0, 0)
+                    || editor.buffer().line_count() > usize::from(body.1.saturating_sub(1)))
+            {
+                let (top, skip) = resize_viewport(editor, old_body, body, current_viewport);
+                editor.set_viewport(top, skip);
+            }
         }
         let retain_viewport = self.screen_cache.prepare(editor);
         self.index.sync(
@@ -1044,6 +1119,7 @@ impl Renderer {
             .expect("active window")
             .buffer_id();
         if screen_valid
+            && self.rendered_status_rows == status_rows
             && editor.history_output().is_none()
             && !editor.readonly_messages_active()
             && self.rendered_viewport.is_some_and(|(previous, viewport)| {
@@ -1060,6 +1136,7 @@ impl Renderer {
         );
         let (cols, rows) = editor.dimensions();
         *frame = Frame::new(cols, rows);
+        self.rendered_status_rows = editor.status_line_rows();
         if self.startup_command_line
             && editor.command_line().is_some()
             && editor.search_preview().is_none()

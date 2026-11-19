@@ -608,7 +608,7 @@ impl Editor {
         self.command_line_literal = false;
         self.command_line_literal_number = Default::default();
         self.command_line_wild_escape = false;
-        self.command_completion = None;
+        self.discard_command_completion();
         self.search_input = None;
         self.parser.reset();
         if matches!(self.mode, Mode::Visual { .. }) {
@@ -851,7 +851,7 @@ impl Editor {
         if (!wild && !backtab && !cycle_control && direct_completion.is_none())
             || self.command_line_literal
         {
-            self.command_completion = None;
+            self.discard_command_completion();
         }
         if self.command_line.is_some() && self.command_line_literal {
             return self.consume_command_line_literal(received_key);
@@ -914,7 +914,7 @@ impl Editor {
                             .is_none_or(|handler| handler.accepts_quoted_tab(command)))
             });
         if literal_tab {
-            self.command_completion = None;
+            self.discard_command_completion();
         }
         let mut completion_literal = false;
         if self.search_input.is_some() && key == Key::Char('\x0c') {

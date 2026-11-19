@@ -38,6 +38,13 @@ cases = [
     ('down-on-file', 'full', b':edit pre', 80, [b'\t', down, b'\t']),
     ('control-l-then-menu', 'full', b':se', 80, [b'\x0c', b'\t', b'\x0c', b'\t', right]),
     ('control-l-in-menu', 'full', b':se', 80, [b'\t', right, b'\x0c', right]),
+    ('control-a-in-menu', 'full', b':se', 80, [b'\t', b'\t', b'\x01', right]),
+    ('control-a-restores-status-on-next-cycle', 'full', b':se', 80,
+     [b'\t', b'\x01', b'\x1b\x0c', b':set ls?\r', b':se\t', b'\x1b\x0c', b':set ls?\r']),
+    ('explicit-status-and-flags', 'full', b':set ls=2', 80,
+     [b'\r', b':set modified\r', b':set readonly\r', b':set nomodified\r', b':set ls&\r']),
+    ('status-resizes-viewport', 'full', b':set ls=2', 80,
+     [b'\r', b'G', b':set ls=0\r', b'\x0c'], b'alpha\n' + b'line\n' * 30 + b'last\n'),
 ]
 records = []
 with tempfile.TemporaryDirectory(prefix='rv-wildmenu-') as directory:
@@ -49,16 +56,17 @@ with tempfile.TemporaryDirectory(prefix='rv-wildmenu-') as directory:
         path = fixture / name
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(original)
-    for name, mode, command, cols, keys in cases:
+    for name, mode, command, cols, keys, *contents in cases:
         row = {'name': name, 'mode': mode}
         config = f':set wildmenu wildmode={mode}\r'.encode()
+        text = contents[0] if contents else original
         for side, native in [('native', True), ('rust', False)]:
             row[side] = report.observe(
-                (name, original, config, command, False), b'', native,
+                (name, text, config, command, False), b'', native,
                 following=keys + [b'\x1b\x0c'], settle_command_escape=False,
                 initial_size=(24, cols), cwd=fixture,
             )
-            assert row[side]['saved'] == row[side]['source'] == list(original)
+            assert row[side]['saved'] == row[side]['source'] == list(text)
         row['differences'] = [field for field in ('post', 'acknowledged', 'following', 'source',
                               'saved', 'exit', 'restored') if row['native'][field] != row['rust'][field]]
         records.append(row)

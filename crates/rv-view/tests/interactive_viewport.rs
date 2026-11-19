@@ -1,5 +1,5 @@
-use rv_engine::{Editor, Event, Key};
-use rv_view::{Frame, Renderer};
+use rv_engine::{Editor, Event, Key, OptionValue};
+use rv_view::{Frame, Renderer, Style};
 
 #[test]
 fn interactive_jumps_match_native_valid_screen_viewports() {
@@ -64,6 +64,29 @@ fn interactive_jumps_match_native_valid_screen_viewports() {
             "{cols}/{rows}/{keys:?}"
         );
     }
+}
+
+#[test]
+fn removing_a_status_line_keeps_the_cursor_at_the_bottom_of_the_larger_viewport() {
+    let mut editor = Editor::with_text("line\n".repeat(99) + "last");
+    editor.handle(Event::Resize { cols: 80, rows: 6 });
+    let mut renderer = Renderer::default();
+    let mut frame = Frame::new(80, 6);
+    renderer.prepare_interactive(&mut editor);
+    editor.set_option("ls", OptionValue::Int(2)).unwrap();
+    renderer.prepare_interactive(&mut editor);
+    editor.handle(Event::Key(Key::Char('G')));
+    renderer.prepare_interactive(&mut editor);
+    renderer.render(&editor, &mut frame);
+    assert_eq!(frame.cursor(), Some((0, 3)));
+    assert_eq!(frame.cell(0, 4).unwrap().style, Style::StatusLine);
+
+    editor.set_option("ls", OptionValue::Int(0)).unwrap();
+    renderer.prepare_interactive(&mut editor);
+    renderer.render(&editor, &mut frame);
+    assert_eq!(frame.cursor(), Some((0, 4)));
+    assert_eq!(editor.presentation_viewport(), (95, 0));
+    assert_eq!(frame.cell(0, 4).unwrap().text, "l");
 }
 
 #[test]

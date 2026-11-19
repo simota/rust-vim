@@ -100,6 +100,15 @@ pub static OPTION_DEFS: LazyLock<Vec<OptionDef>> = LazyLock::new(|| {
             default: OptionValue::Str("unix".into()),
         },
         OptionDef {
+            name: "laststatus",
+            short: Some("ls"),
+            scope: OptionScope::Global,
+            expands_environment: false,
+            minimum: None,
+            below_minimum: BelowMinimum::Clamp,
+            default: OptionValue::Int(1),
+        },
+        OptionDef {
             name: "wildmenu",
             short: Some("wmnu"),
             scope: OptionScope::Global,
@@ -752,6 +761,9 @@ impl super::Editor {
     pub fn message_paging_enabled(&self) -> bool {
         matches!(self.option("more"), Some(OptionValue::Bool(true)))
     }
+    pub fn status_line_rows(&self) -> u16 {
+        u16::from(self.rows > 1 && self.option("laststatus") == Some(&OptionValue::Int(2)))
+    }
     pub fn option(&self, name: &str) -> Option<&OptionValue> {
         let def = option_definition(name)?;
         if def.name == "modified" {
@@ -964,6 +976,11 @@ impl super::Editor {
         }
         let changed_width = def.name == "ambiwidth" && self.option(def.name) != Some(&value);
         match (def.name, &value) {
+            ("laststatus", OptionValue::Int(status))
+                if (*status == 2) != (self.status_line_rows() != 0) =>
+            {
+                self.windows[self.active_window].half_page_lines = None;
+            }
             ("timeoutlen", OptionValue::Int(value)) => {
                 self.timeoutlen = std::time::Duration::from_millis(*value as u64);
             }

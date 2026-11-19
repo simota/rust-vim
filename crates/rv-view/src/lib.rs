@@ -18,6 +18,7 @@ pub enum Style {
     Search,
     IncSearch,
     WildMenu,
+    StatusLine,
     MessageTitle,
     SpecialKey,
 }

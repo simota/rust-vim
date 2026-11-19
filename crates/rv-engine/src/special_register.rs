@@ -1,6 +1,20 @@
 use crate::{BufferId, Editor, Key, KeySource, QueuedKey, Register, RegisterKind};
 use std::path::PathBuf;
 impl Editor {
+    pub fn status_line_file_name(&self) -> std::ffi::OsString {
+        let Some(path) = self.ex_filename('%') else {
+            return "[No Name]".into();
+        };
+        if let Some(rest) = self
+            .home_directory
+            .as_ref()
+            .and_then(|home| path.strip_prefix(home).ok())
+        {
+            return std::path::Path::new("~").join(rest).into_os_string();
+        }
+        path.as_os_str().to_owned()
+    }
+
     pub fn buffer_number(&self, id: BufferId) -> Option<u32> {
         self.buffer_numbers.get(&id).copied()
     }

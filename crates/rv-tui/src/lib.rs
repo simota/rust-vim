@@ -361,7 +361,7 @@ fn cell_attributes(style: Style, color_count: Option<i64>) -> CellAttributes {
             });
         }
         Style::Visual => attrs.reversed = true,
-        Style::WildMenu => {
+        Style::WildMenu | Style::StatusLine => {
             attrs.bold = true;
             attrs.reversed = true;
         }

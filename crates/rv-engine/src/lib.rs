@@ -633,6 +633,7 @@ pub struct Editor {
     command_line_wild_escape: bool,
     command_completion: Option<command_line_completion::Cycle>,
     retained_completion_menu: Option<command_line_completion::RetainedCompletionMenu>,
+    wildmenu_saved_laststatus: Option<i64>,
     pending_filename_completion: Option<command_line_completion::PendingFilenameCompletion>,
 }
 
@@ -818,6 +819,7 @@ impl Default for Editor {
             command_line_wild_escape: false,
             command_completion: None,
             retained_completion_menu: None,
+            wildmenu_saved_laststatus: None,
             pending_filename_completion: None,
         }
     }

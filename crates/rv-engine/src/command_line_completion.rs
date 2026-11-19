@@ -540,7 +540,39 @@ impl Editor {
             }
         }
         if cycle.matches.len() > 1 {
+            if cycle.menu && !menu_already_visible {
+                self.reserve_wildmenu_status_line();
+            }
             self.command_completion = Some(cycle);
+        }
+    }
+
+    fn reserve_wildmenu_status_line(&mut self) {
+        use crate::OptionValue::Int;
+        if self.input_silent
+            || self.wildmenu_saved_laststatus.is_some()
+            || usize::from(self.rows) <= self.command_line_display_rows()
+            || self.command_completion_output().is_some()
+        {
+            return;
+        }
+        if let Some(&Int(value)) = self.option("laststatus")
+            && value != 2
+        {
+            self.wildmenu_saved_laststatus = Some(value);
+            self.set_option("laststatus", Int(2))
+                .expect("laststatus type");
+        }
+    }
+
+    pub(super) fn discard_command_completion(&mut self) {
+        if self.command_completion.take().is_some()
+            && self.option("wildmenu") == Some(&crate::OptionValue::Bool(true))
+            && let Some(value) = self.wildmenu_saved_laststatus.take()
+        {
+            self.set_option("laststatus", crate::OptionValue::Int(value))
+                .expect("laststatus type");
+            self.retained_completion_menu = None;
         }
     }
 

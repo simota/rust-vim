@@ -1,4 +1,4 @@
-use rv_engine::{Editor, Event, Key};
+use rv_engine::{Editor, Event, Key, OptionValue};
 use std::rc::Rc;
 fn editor() -> Editor {
     Editor::with_text("alpha\nnext\nlast".into()).with_ex_handler(Rc::new(rv_ex::Executor))
@@ -246,6 +246,23 @@ fn control_a_keeps_existing_suffixes_and_literal_contexts() {
     assert_eq!(e.command_line(), Some("set nu=\x01"));
     input(&mut e, "\x1b:set nonexistent\x01");
     assert_eq!(e.command_line(), Some("set nonexistent"));
+}
+
+#[test]
+fn wildmenu_restores_laststatus_when_a_completion_cycle_is_discarded() {
+    let mut e = editor();
+    e.execute_ex("set wildmenu ls=0");
+    assert_eq!(e.option("ls"), Some(&OptionValue::Int(0)));
+
+    input(&mut e, ":se\t");
+    assert_eq!(e.option("ls"), Some(&OptionValue::Int(2)));
+    input(&mut e, "\x1b");
+    assert_eq!(e.option("ls"), Some(&OptionValue::Int(0)));
+
+    input(&mut e, ":se\t\x01\x1b");
+    assert_eq!(e.option("ls"), Some(&OptionValue::Int(2)));
+    input(&mut e, ":se\t\x1b");
+    assert_eq!(e.option("ls"), Some(&OptionValue::Int(0)));
 }
 
 #[test]
