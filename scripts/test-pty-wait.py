@@ -38,14 +38,17 @@ def make_wait(node, process, pump, ticks=(0,)):
         last = next(times, last)
         return last
 
+    def pump_once(timeout=0.02):
+        pump(timeout)
+
     def select(readers, writers, errors, timeout):
         pump(timeout)
         return [], [], []
 
-    namespace = dict(proc=process, process=process, pump=pump,
+    namespace = dict(proc=process, process=process, pump=pump_once,
                      receive=lambda: pump(0.02), index=0, label='test', name='test',
                      time=SimpleNamespace(monotonic=monotonic), result={},
-                     raw=bytearray(), trace=bytearray(), case={}, kind='',
+                     raw=bytearray(), trace=bytearray(), case={}, side='test', kind='',
                      native=False, unit='', command='', token='', mode='',
                      select=SimpleNamespace(select=select), master=0,
                      screen=lambda: {'rows': ['test'], 'cursor': [0, 0]})
