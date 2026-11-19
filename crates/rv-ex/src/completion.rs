@@ -12,6 +12,51 @@ fn starts_with(name: &str, prefix: &str, ignorecase: bool) -> bool {
 fn matching_case(prefix: &str, ignorecase: bool, smartcase: bool) -> bool {
     ignorecase && !(smartcase && prefix.bytes().any(|byte| byte.is_ascii_uppercase()))
 }
+
+fn option_name_character(c: char) -> bool {
+    c.is_ascii_alphanumeric() || matches!(c, '_' | '*')
+}
+
+fn matches_option_pattern(name: &str, pattern: &str, ignorecase: bool) -> bool {
+    let lowercase_name = ignorecase.then(|| name.to_ascii_lowercase());
+    let lowercase_pattern = ignorecase.then(|| pattern.to_ascii_lowercase());
+    let name = lowercase_name.as_deref().unwrap_or(name);
+    let pattern = lowercase_pattern.as_deref().unwrap_or(pattern);
+    let mut segments = pattern.split('*');
+    let Some(mut remainder) = name.strip_prefix(segments.next().unwrap_or_default()) else {
+        return false;
+    };
+    for segment in segments {
+        let Some((_, tail)) = remainder.split_once(segment) else {
+            return false;
+        };
+        remainder = tail;
+    }
+    true
+}
+
+fn wildcard_terminal_names(
+    editor: &Editor,
+    pattern: &str,
+    ignorecase: bool,
+) -> impl Iterator<Item = rv_engine::ByteText> {
+    crate::options::terminal_codes::completion_names::names(editor, true)
+        .into_iter()
+        .filter_map(move |name| {
+            let text = name.as_str();
+            let bare = text
+                .strip_prefix('<')
+                .and_then(|text| text.strip_suffix('>'));
+            let is_termcode = text.starts_with("<t_");
+            if let Some(bare) =
+                bare.filter(|bare| is_termcode && matches_option_pattern(bare, pattern, ignorecase))
+            {
+                return Some(bare.into());
+            }
+            matches_option_pattern(text, pattern, ignorecase || !is_termcode).then_some(name)
+        })
+}
+
 fn commands(
     start: usize,
     prefix: &str,
@@ -41,8 +86,8 @@ fn setting_value(
         return completion;
     }
     let split = word
-        .find(|c: char| !c.is_ascii_alphanumeric() && c != '_')
-        .unwrap();
+        .find(|c| !option_name_character(c))
+        .unwrap_or(word.len());
     let name = &word[..split];
     let catalog = include_str!("completion/options.tsv")
         .lines()
@@ -154,19 +199,24 @@ fn settings(
         }
     }
     let mut prefix = &arguments[start..];
-    let boolean = if let Some(rest) = prefix.strip_prefix("no") {
+    let mut boolean = false;
+    if let Some(rest) = prefix
+        .strip_prefix("no")
+        .filter(|_| !prefix.starts_with("novice"))
+    {
         start += 2;
         prefix = rest;
-        true
-    } else if let Some(rest) = prefix.strip_prefix("inv") {
+        boolean = true;
+    }
+    if let Some(rest) = prefix.strip_prefix("inv") {
         start += 3;
         prefix = rest;
-        true
-    } else {
-        false
-    };
+        boolean = true;
+    }
     let ignorecase = matching_case(prefix, ignorecase, smartcase);
-    if crate::options::terminal_codes::completion_names::name_context(prefix) {
+    let wildcard = prefix.contains('*');
+    let terminal_name = crate::options::terminal_codes::completion_names::name_context(prefix);
+    if terminal_name && (!wildcard || prefix.contains('>')) {
         return CommandLineCompletion::Matches {
             start: offset + start,
             matches: crate::options::terminal_codes::completion_names::names(
@@ -181,32 +231,53 @@ fn settings(
             .collect(),
         };
     }
-    if !prefix
-        .chars()
-        .all(|c| c.is_ascii_alphanumeric() || c == '_')
-    {
+    if !prefix.chars().all(option_name_character) && !terminal_name {
         return setting_value(editor, prefix, offset + start, boolean, global);
+    }
+    if wildcard && prefix.starts_with("t_") && prefix.len() > 3 {
+        return CommandLineCompletion::Unavailable;
+    }
+    if wildcard && !editor.magic() {
+        return CommandLineCompletion::Matches {
+            start: offset + start,
+            matches: Vec::new(),
+        };
+    }
+    let matches_name = |name: &str| {
+        if wildcard {
+            matches_option_pattern(name, prefix, ignorecase)
+        } else {
+            starts_with(name, prefix, ignorecase)
+        }
+    };
+    let mut matches: Vec<rv_engine::ByteText> = include_str!("completion/options.tsv")
+        .lines()
+        .filter_map(|line| {
+            let mut fields = line.split('\t');
+            let name = fields.next()?;
+            let short = fields.next()?;
+            let is_bool = fields.next()? == "1";
+            ((!boolean || is_bool)
+                && (matches_name(name) || (!short.is_empty() && matches_name(short))))
+            .then(|| name.into())
+        })
+        .collect();
+    if !boolean {
+        if wildcard {
+            if matches.is_empty() {
+                matches.extend(wildcard_terminal_names(editor, prefix, ignorecase));
+            }
+        } else {
+            matches.extend(
+                crate::options::terminal_codes::completion_names::names(editor, false)
+                    .into_iter()
+                    .filter(|name| matches_name(name.as_str())),
+            );
+        }
     }
     CommandLineCompletion::Matches {
         start: offset + start,
-        matches: include_str!("completion/options.tsv")
-            .lines()
-            .filter_map(|line| {
-                let mut fields = line.split('\t');
-                let name = fields.next()?;
-                let short = fields.next()?;
-                let is_bool = fields.next()? == "1";
-                ((!boolean || is_bool)
-                    && (starts_with(name, prefix, ignorecase)
-                        || (!short.is_empty() && starts_with(short, prefix, ignorecase))))
-                .then(|| name.into())
-            })
-            .chain(
-                crate::options::terminal_codes::completion_names::names(editor, false)
-                    .into_iter()
-                    .filter(|name| !boolean && starts_with(name.as_str(), prefix, ignorecase)),
-            )
-            .collect(),
+        matches,
     }
 }
 

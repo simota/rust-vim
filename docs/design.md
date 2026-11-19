@@ -1388,6 +1388,8 @@ map/noremap系の候補は指定modeによらず6modeの定義を対象とし、
 
 Nativeのset_context_in_set_cmdと同じく、補完対象を未引用の半角spaceで区切り、literal Tabを次のoption名の区切りにしない。boolean/未知optionへの代入と非展開optionの非空値はliteral Tabを受け入れる。no/invを付けた非booleanへの代入は補完しない。
 
+set/setlocal/setglobalのオプション名では、magicが有効なときに`*`を任意長の文字列に対応させる。先頭から正式名と省略名を照合し、カタログ順に正式名を返す。no/invの直後ではbooleanだけを照合する。通常名が見つからない場合は出力・入力端末コードと特殊キー名を調べる。ignorecase/smartcaseを使い、特殊キー名では大小文字を区別しない。オプション値の補完には従来どおり正確な名前が必要となる。
+
 既存型付き定義のraw現在値も、原byteへASCII escapeを適用したByteText候補として入力/編集/履歴/実行へ接続する。NUL打切りと4095byte上限を維持する。option値補完全体、wildchar/pastetoggle等の特殊キー値とoutput termcap、既存型付き定義にないoptionとfile option、ファイル名候補・一般wildmode・全入力由来は未完了として残す。
 
 ### input termcodeの現在値補完とsetの構文引用

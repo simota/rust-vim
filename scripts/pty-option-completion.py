@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""現在のoption値補完をBig Vim 8.2の実端末画面と比較する。"""
+"""option名と現在値の補完をBig Vim 8.2の実端末画面と比較する。"""
 from pathlib import Path
 import hashlib
 import importlib.util
@@ -39,6 +39,27 @@ cases = [
     ('bar', b'', b':set nu | set report='),
     ('string-middle', b':set srr=a\\ b\\\\c\\"d\\|e\\\x16\t' + '日本語'.encode() + b'\r',
      b':set srr=tail\x1b[D\x1b[D\x1b[D\x1b[D'),
+    ('wildcard-name', b'', b':set sh*flag'),
+    ('wildcard-alias', b'', b':set *fm*'),
+    ('wildcard-global', b'', b':setglobal *quote'),
+    ('wildcard-boolean', b'', b':set no*case'),
+    ('wildcard-invert', b'', b':setlocal inv*wrap*'),
+    ('wildcard-two-boolean-prefixes', b'', b':set noinv*wrap'),
+    ('wildcard-bar', b'', b':set nu | set sh**flag'),
+    ('wildcard-unique-prefix', b'', b':set soft*t*'),
+    ('wildcard-no-match', b'', b':set no*report'),
+    ('wildcard-value', b'', b':set sh*flag='),
+    ('wildcard-ignorecase', b':set ic\r', b':set SH*FLAG'),
+    ('wildcard-smartcase', b':set ic scs\r', b':set SH*FLAG'),
+    ('wildcard-nomagic', b':set nomagic\r', b':set sh*flag'),
+    ('wildcard-termcap', b'', b':set *_Co'),
+    ('wildcard-terminal-prefix', b'', b':set t_*'),
+    ('wildcard-complete-terminal-code', b'', b':set t_*c'),
+    ('wildcard-bracket-termcap', b'', b':set <t_*c'),
+    ('wildcard-special-key', b'', b':set *F12'),
+    ('wildcard-bracket-key', b'', b':set <f*'),
+    ('wildcard-closed-bracket-key', b'', b':set <F*>'),
+    ('wildcard-all', b'', b':set *'),
 ]
 rows = []
 for name, prelude, command in cases:
@@ -54,4 +75,4 @@ for name, prelude, command in cases:
     for side in ['native', 'rust']:
         assert row[side]['source'] == row[side]['saved'] == list(b'alpha\nnext\nlast\n')
         assert row[side]['exit'] == 0 and row[side]['restored']
-assert len(rows) == 16 and not any(row['differences'] for row in rows)
+assert len(rows) == 37 and not any(row['differences'] for row in rows)

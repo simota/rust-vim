@@ -86,6 +86,63 @@ fn set_option_names_preserve_catalog_order_boolean_prefixes_and_aliases() {
     }
 }
 #[test]
+fn set_option_name_wildcards_cycle_through_alias_matches_and_the_original_pattern() {
+    let mut e = editor();
+    input(&mut e, ":set *fm*");
+    for want in [
+        "set errorformat",
+        "set foldmarker",
+        "set foldminlines",
+        "set grepformat",
+        "set *fm*",
+    ] {
+        input(&mut e, "\t");
+        assert_eq!(e.command_line(), Some(want));
+    }
+}
+
+#[test]
+fn set_option_name_wildcards_preserve_the_prefix_and_match_terminal_names() {
+    for (prefix, want) in [
+        ("set nu | set sh**fla", "set nu | set shellcmdflag"),
+        ("setlocal inv*wrap*", "setlocal invwrap"),
+        ("set noinv*wrap", "set noinvwrap"),
+        ("setglobal *quote", "setglobal quoteescape"),
+        ("set no*report", "set no*report"),
+        ("set sh*flag=", "set sh*flag=\t"),
+        ("set *_Co", "set t_Co"),
+        ("set t_*", "set t_AB"),
+        ("set <t_*c", "set <t_bc>"),
+        ("set *F12", "set <F12>"),
+        ("set <f*", "set <F1>"),
+        ("set <F*>", "set <F*>\t"),
+    ] {
+        let mut e = editor();
+        input(&mut e, &format!(":{prefix}\t"));
+        assert_eq!(e.command_line(), Some(want), "{prefix}");
+    }
+}
+
+#[test]
+fn set_option_name_wildcards_obey_magic_ignorecase_and_smartcase() {
+    for (settings, prefix, want) in [
+        ("nomagic", "sh*flag", "sh*flag"),
+        ("ignorecase", "SH*FLAG", "shellcmdflag"),
+        ("ignorecase smartcase", "SH*FLAG", "SH*FLAG"),
+        ("noignorecase", "SH*FLAG", "SH*FLAG"),
+    ] {
+        let mut e = editor();
+        e.execute_ex(&format!("set {settings}"));
+        input(&mut e, &format!(":set {prefix}\t"));
+        assert_eq!(
+            e.command_line(),
+            Some(format!("set {want}").as_str()),
+            "{settings} {prefix}"
+        );
+    }
+}
+
+#[test]
 fn cancelling_and_starting_another_command_discards_the_previous_cycle() {
     let mut e = editor();
     input(&mut e, ":se\t\t");
