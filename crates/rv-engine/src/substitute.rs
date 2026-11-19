@@ -644,7 +644,7 @@ impl Editor {
         options.use_search_pattern = false;
         self.previous_substitute
             .as_mut()
-            .ok_or("直前の置換がありません")?
+            .ok_or("E33: No previous substitute regular expression")?
             .options = options;
         Ok(())
     }

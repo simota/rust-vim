@@ -192,16 +192,23 @@ fn native_patterns_do_not_enable_raw_flags() {
         .iter()
         .filter(|(pattern, _, _)| !pattern.is_ascii() && *pattern != b"\xc3\xbf")
     {
-        for command in [
-            [b"%s/start/X/", pattern].concat(),
-            [b"& ", pattern].concat(),
-            [b"~ ", pattern].concat(),
-        ] {
-            let mut e = editor();
-            run(&mut e, &command);
-            assert_eq!(e.message(), Some("置換引数の原バイト処理は未対応です"));
-            assert_eq!(e.buffer().snapshot().byte_text().to_bytes(), SOURCE);
-            assert!(search(&e).is_empty());
+        for prefix in [b"%s/start/X/".as_slice(), b"& ", b"~ "] {
+            for initialized in [false, true] {
+                let mut e = editor();
+                if initialized {
+                    run(&mut e, b"s/start/start/");
+                }
+                let previous_search = search(&e);
+                run(&mut e, &[prefix, pattern].concat());
+                let diagnostic = if initialized || prefix.starts_with(b"%s") {
+                    [b"E488: Trailing characters: ".as_slice(), pattern].concat()
+                } else {
+                    b"E33: No previous substitute regular expression".to_vec()
+                };
+                assert_eq!(e.message_bytes(), Some(diagnostic.as_slice()));
+                assert_eq!(e.buffer().snapshot().byte_text().to_bytes(), SOURCE);
+                assert_eq!(search(&e), previous_search);
+            }
         }
     }
 }

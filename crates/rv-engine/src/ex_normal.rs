@@ -114,7 +114,7 @@ impl Editor {
             self.restore_search_origin();
             self.command_line = None;
             self.command_line_echo = None;
-            self.command_line_register = false;
+            self.command_line_register = None;
             self.command_line_literal = false;
             self.command_line_literal_number = Default::default();
             if self.search_input.take().is_some() {

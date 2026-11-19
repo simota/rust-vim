@@ -708,7 +708,7 @@ impl Editor {
         if self.message_acknowledgement.is_some()
             || self.pending_substitute.is_some()
             || self.record_register_pending
-            || self.command_line_register
+            || self.command_line_register.is_some()
             || self.command_line_literal
             || self.insert_literal.is_some()
         {

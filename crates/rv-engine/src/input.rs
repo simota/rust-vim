@@ -1,5 +1,12 @@
 use crate::{Command, Editor, Effect, Key, Mode, Parse};
 use unicode_segmentation::UnicodeSegmentation;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum CommandLineRegisterPaste {
+    Typed,
+    Literal,
+}
+
 fn command_register_text(text: &rv_core::ByteText) -> rv_core::ByteText {
     if !text.has_raw_bytes() {
         return text.clone();
@@ -21,6 +28,20 @@ fn command_register_text(text: &rv_core::ByteText) -> rv_core::ByteText {
         }
     }
     normalized
+}
+
+fn command_register_lines(text: rv_core::ByteText) -> rv_core::ByteText {
+    if !text.contains('\n') {
+        return text;
+    }
+    let mut result = rv_core::ByteText::default();
+    for (index, line) in text.split('\n').enumerate() {
+        if index != 0 {
+            result.push('\r');
+        }
+        result.push_text(&line);
+    }
+    result
 }
 fn command_boundaries(text: &rv_core::ByteText) -> Vec<usize> {
     if !text.has_raw_bytes() {
@@ -528,7 +549,7 @@ impl Editor {
         self.restore_search_origin();
         self.command_line = None;
         self.command_line_echo = None;
-        self.command_line_register = false;
+        self.command_line_register = None;
         self.command_line_literal = false;
         self.command_line_literal_number = Default::default();
         self.command_line_wild_escape = false;
@@ -755,15 +776,27 @@ impl Editor {
         if self.command_line.is_some() && self.command_line_literal {
             return self.consume_command_line_literal(received_key);
         }
-        if self.command_line.is_some() && self.command_line_register {
-            self.command_line_register = false;
+        if self.command_line.is_some()
+            && let Some(paste) = self.command_line_register.take()
+        {
+            if paste == CommandLineRegisterPaste::Typed && matches!(key, Key::Char('\x12' | '\x0f'))
+            {
+                self.command_line_register = Some(CommandLineRegisterPaste::Literal);
+                return Vec::new();
+            }
             self.remove_command_line_register_echo();
             if key != Key::Escape
                 && let Key::Char(c) = key
             {
                 let text = crate::RegisterName::new(c)
                     .and_then(|name| self.register(name))
-                    .map(|r| command_register_text(&r.text));
+                    .map(|r| {
+                        let text = match paste {
+                            CommandLineRegisterPaste::Literal => r.into_owned().text,
+                            CommandLineRegisterPaste::Typed => command_register_text(&r.text),
+                        };
+                        command_register_lines(text)
+                    });
                 if let Some(text) = text {
                     let command = self.command_line.as_mut().expect("register input");
                     let start = self
@@ -771,8 +804,6 @@ impl Editor {
                         .unwrap_or(command.len())
                         .min(command.len());
                     let tail = start == command.len();
-                    let end = text.as_str().trim_end_matches('\n').len();
-                    let text = text.slice(0..end);
                     command.insert_text(start, &text);
                     if self.command_line_cursor.is_some() {
                         self.command_line_cursor = Some(start + text.len());
@@ -935,7 +966,9 @@ impl Editor {
                     }
                     return effects;
                 }
-                Key::Char('\x12') => self.command_line_register = true,
+                Key::Char('\x12') => {
+                    self.command_line_register = Some(CommandLineRegisterPaste::Typed);
+                }
                 Key::Backspace | Key::Char('\x08' | '\x7f') => {
                     if command.is_empty() && self.search_input.is_some() {
                         self.restore_search_origin();
@@ -1190,7 +1223,7 @@ impl Editor {
                 self.begin_command_history();
                 self.start_command_line_echo();
                 self.command_line_typed = false;
-                self.command_line_register = false;
+                self.command_line_register = None;
                 self.command_line_literal = false;
                 self.command_line_literal_number = Default::default();
                 self.command_completion = None;
@@ -1208,7 +1241,7 @@ impl Editor {
                 self.begin_command_history();
                 self.start_command_line_echo();
                 self.command_line_typed = false;
-                self.command_line_register = false;
+                self.command_line_register = None;
                 self.command_line_literal = false;
                 self.command_line_literal_number = Default::default();
                 self.command_completion = None;

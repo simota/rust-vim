@@ -61,7 +61,7 @@ pub(super) fn execute(
         rest = close.map_or("", |end| &rest[end + delimiter.len_utf8()..]);
     }
     if source.has_raw_bytes() {
-        let mut other_arguments = crate::text_part(source, input);
+        let mut other_arguments = crate::text_part(source, &input[..input.len() - rest.len()]);
         for field in [replacement, pattern]
             .into_iter()
             .flatten()

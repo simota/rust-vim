@@ -253,6 +253,24 @@ fn invalid_tail_retains_replacement_and_flags_without_changing_pattern() {
     e.execute_ex("s//Z/&");
     assert_eq!(e.buffer().text(), "X Y Z b b");
 }
+
+#[test]
+fn raw_trailing_characters_report_original_bytes_and_keep_replacement_history() {
+    let mut e = editor("a a a b b");
+    e.execute_ex("s/a/X/");
+    e.execute_ex_text(&rv_core::ByteText::from_bytes(b"s/b/Y/g \xff"));
+    assert_eq!(e.buffer().text(), "X a a b b");
+    assert_eq!(
+        e.message_bytes(),
+        Some(b"E488: Trailing characters: \xff".as_slice())
+    );
+    assert_eq!(
+        e.presentation_message(),
+        Some("E488: Trailing characters: <ff>")
+    );
+    e.execute_ex("s");
+    assert_eq!(e.buffer().text(), "X Y a b b");
+}
 #[test]
 fn count_and_confirmation_flags_are_inherited_without_asking_for_count_only() {
     let mut e = editor("a a");

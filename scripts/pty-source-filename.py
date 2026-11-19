@@ -391,4 +391,42 @@ with tempfile.TemporaryDirectory(prefix='rv-user-home-') as directory:
         output.write_text(json.dumps(rows))
         print(label, row['differences'], flush=True)
 
-assert len(rows)==74 and not any(row['differences'] for row in rows)
+for label, prefix, expected in [
+    ('register-normalized-path', b'\x12', b'NORMALIZED\n'),
+    ('register-literal-path', b'\x12\x12', b'ORIGINAL\n'),
+    ('register-literal-control-o-path', b'\x12\x0f', b'ORIGINAL\n'),
+]:
+    initial = b'BODY\nraw\xff\n'
+    inputs = {'start.txt': initial, os.fsdecode(b'raw\xff.txt'): b'ORIGINAL\n',
+              'rawÿ.txt': b'NORMALIZED\n'}
+    script = b'e ++enc=utf-8 ++bad=keep start.txt\n'
+    keys = b'j0y$k0:0r .txt' + b'\x1b[D' * 4 + prefix + b'"\r:w! captured\r:q!\r'
+    row = {'name': label}
+    for side, native in [('native', True), ('rust', False)]:
+        result = startup(native, default, default, script, inputs, None, steps=((b'BODY', keys),))
+        assert result['exit'] == 0 and result['restored'], (label, side, result)
+        row[side] = result
+    row['differences'] = [side for side in ('native', 'rust')
+                          if row[side]['captured'] != list(expected + initial)]
+    rows.append(row)
+    output.write_text(json.dumps(rows))
+    print(label, row['differences'], flush=True)
+
+row = {'name': 'register-literal-substitute-trailing-byte'}
+for side, native in [('native', True), ('rust', False)]:
+    trailing = b's/b/Y/g \xff\n'
+    steps = (
+        (b'BODY', b':s/a/X/\rj0y$k0:\x12\x12"\r'),
+        ('E488: Trailing characters: <ff>', b':s\r:w! captured\r:q!\r'),
+    )
+    result = startup(native, default, default, b'e ++enc=utf-8 ++bad=keep start.txt\n',
+                     {'start.txt': b'a a b BODY\n' + trailing}, None, steps=steps)
+    assert result['exit'] == 0 and result['restored'], (side, result)
+    row[side] = result
+row['differences'] = [side for side in ('native', 'rust')
+                      if row[side]['captured'] != list(b'X Y b BODY\n' + trailing)]
+rows.append(row)
+output.write_text(json.dumps(rows))
+print(row['name'], row['differences'], flush=True)
+
+assert len(rows)==78 and not any(row['differences'] for row in rows)

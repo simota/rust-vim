@@ -97,6 +97,42 @@ fn register_paste_normalizes_invalid_bytes_as_native_characters() {
     assert_eq!(e.command_line_text().unwrap().to_bytes(), "ÿ/".as_bytes());
     assert!(!e.command_line_text().unwrap().has_raw_bytes());
 }
+
+#[test]
+fn literal_register_paste_keeps_original_bytes_and_line_separators() {
+    for prefix in ["\x12\x12", "\x12\x0f"] {
+        for (kind, bytes, expected) in [
+            (
+                RegisterKind::Charwise,
+                b"raw\xff".as_slice(),
+                b"raw\xff".as_slice(),
+            ),
+            (RegisterKind::Linewise, b"one\xff\n\n", b"one\xff\r\r"),
+            (
+                RegisterKind::Blockwise { width: 3 },
+                b"one\n\xff",
+                b"one\r\xff",
+            ),
+        ] {
+            let (mut e, seen) = editor();
+            e.set_register(
+                RegisterName::new('a').unwrap(),
+                Register {
+                    text: ByteText::from_bytes(bytes),
+                    kind,
+                },
+            );
+            input(&mut e, ":xZ");
+            e.handle(Event::Key(Key::Left));
+            input(&mut e, prefix);
+            input(&mut e, "a");
+            let expected = [b"x".as_slice(), expected, b"Z"].concat();
+            assert_eq!(e.command_line_text().unwrap().to_bytes(), expected);
+            input(&mut e, "\r");
+            assert_eq!(seen.borrow().last().unwrap().to_bytes(), expected);
+        }
+    }
+}
 #[test]
 fn backspace_removes_a_complete_raw_utf8_alias_but_keeps_an_invalid_byte_before_a_composing_mark() {
     struct Candidate(ByteText);
@@ -145,6 +181,7 @@ fn register_paste_keeps_nonscalar_native_units_in_append_and_middle_positions() 
                 b"echo A".as_slice(),
                 unit,
                 "ÿ".as_bytes(),
+                b"\r\r",
                 if middle { b"Z" } else { b"" },
             ]
             .concat();
