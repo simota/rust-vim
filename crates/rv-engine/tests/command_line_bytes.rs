@@ -143,6 +143,32 @@ fn ordinary_register_paste_replays_command_line_keys_and_respects_quotes() {
 }
 
 #[test]
+fn backspace_closes_empty_ex_without_executing_or_recording_it() {
+    for keys in [":\x08", ":\x7f", ":x\x08\x08", ":\x12a"] {
+        let (mut e, seen) = editor();
+        let name = RegisterName::new('a').unwrap();
+        e.set_register(
+            name,
+            Register {
+                text: ByteText::from_bytes(b"\x08"),
+                kind: RegisterKind::Charwise,
+            },
+        );
+        input(&mut e, ":previous\r");
+        input(&mut e, keys);
+        assert!(e.command_line_text().is_none(), "{keys:?}");
+        assert_eq!(seen.borrow().as_slice(), [ByteText::from("previous")]);
+        assert_eq!(
+            e.register(RegisterName::new(':').unwrap())
+                .unwrap()
+                .text
+                .to_bytes(),
+            b"previous"
+        );
+    }
+}
+
+#[test]
 fn literal_register_paste_keeps_original_bytes_and_line_separators() {
     for prefix in ["\x12\x12", "\x12\x0f"] {
         for (kind, bytes, expected) in [

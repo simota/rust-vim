@@ -451,4 +451,27 @@ for label, payload, prefix, command, filename in [
     output.write_text(json.dumps(rows))
     print(label, row['differences'], flush=True)
 
-assert len(rows)==83 and not any(row['differences'] for row in rows)
+initial = b'BODY\n\x08x\n'
+deleted = b'ODY\n\x08x\n'
+for label, keys, expected in [
+    ('empty-ex-typed-backspace', b':\x08x', deleted),
+    ('empty-ex-typed-del-byte', b':\x7fx', deleted),
+    ('empty-ex-after-delete', b':a\x08\x08x', deleted),
+    ('nonempty-ex-cursor-zero', b':a\x1b[D\x08x', initial),
+    ('empty-ex-control-w', b':\x17x', initial),
+    ('empty-ex-register-backspace', b'j0y$k0:\x12"', deleted),
+    ('empty-ex-literal-register', b'j0y$k0:\x12\x12"', initial),
+    ('empty-search-backspace', b'/\x08x', deleted),
+]:
+    row = {'name': label}
+    for side, native in [('native', True), ('rust', False)]:
+        steps = ((b'BODY', keys + b'\x1b:w! captured\r:q!\r'),)
+        result = startup(native, default, default, b'', {'start.txt': initial}, None, (b'start.txt',), steps)
+        assert result['exit'] == 0 and result['restored'], (label, side, result)
+        row[side] = result
+    row['differences'] = [side for side in ('native', 'rust') if row[side]['captured'] != list(expected)]
+    rows.append(row)
+    output.write_text(json.dumps(rows))
+    print(label, row['differences'], flush=True)
+
+assert len(rows)==91 and not any(row['differences'] for row in rows)

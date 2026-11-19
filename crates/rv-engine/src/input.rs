@@ -1034,7 +1034,7 @@ impl Editor {
                 Key::Backspace | Key::Char('\x08' | '\x7f')
                     if !register_key || key != Key::Char('\x7f') =>
                 {
-                    if command.is_empty() && self.search_input.is_some() {
+                    if command.is_empty() {
                         self.restore_search_origin();
                         self.command_line = None;
                         self.command_line_echo = None;
