@@ -1036,11 +1036,10 @@ pub struct Renderer {
     acknowledgement: acknowledgement::Screen,
     message_background: acknowledgement::Background,
     rendered_lines: Option<(rv_engine::BufferId, usize)>,
-    rendered_viewport: Option<(rv_engine::BufferId, (usize, usize))>,
+    command_echo_viewport: Option<(rv_engine::BufferId, (usize, usize))>,
     cleared_filter_message: Option<(rv_engine::BufferId, u64)>,
     prepared_dimensions: Option<(u16, u16)>,
     prepared_status_rows: u16,
-    rendered_status_rows: u16,
     startup_command_line: bool,
     history_viewport_identity: std::rc::Weak<()>,
 }
@@ -1118,13 +1117,15 @@ impl Renderer {
             .window(editor.active_window_id())
             .expect("active window")
             .buffer_id();
-        if screen_valid
-            && self.rendered_status_rows == status_rows
+        let viewport = editor.presentation_viewport();
+        if screen_valid && status_changed {
+            self.command_echo_viewport = Some((buffer, viewport));
+        } else if screen_valid
             && editor.history_output().is_none()
             && !editor.readonly_messages_active()
-            && self.rendered_viewport.is_some_and(|(previous, viewport)| {
-                previous == buffer && viewport != editor.presentation_viewport()
-            })
+            && self
+                .command_echo_viewport
+                .is_some_and(|(previous, old)| previous == buffer && old != viewport)
         {
             editor.clear_completed_command_line_echo();
         }
@@ -1136,7 +1137,6 @@ impl Renderer {
         );
         let (cols, rows) = editor.dimensions();
         *frame = Frame::new(cols, rows);
-        self.rendered_status_rows = editor.status_line_rows();
         if self.startup_command_line
             && editor.command_line().is_some()
             && editor.search_preview().is_none()
@@ -1173,7 +1173,7 @@ impl Renderer {
         self.message_cache
             .paint(editor, frame, self.screen_cache.redraws_command_line());
         self.rendered_lines = Some((buffer, lines));
-        self.rendered_viewport = Some((buffer, editor.presentation_viewport()));
+        self.command_echo_viewport = Some((buffer, editor.presentation_viewport()));
         self.message_background.paint(editor, frame);
         super::render_history_output(editor, frame);
         super::render_completion_output(editor, frame);

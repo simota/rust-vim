@@ -67,6 +67,32 @@ fn interactive_jumps_match_native_valid_screen_viewports() {
 }
 
 #[test]
+fn half_page_up_and_down_share_a_count_and_clamp_at_the_first_line() {
+    let mut editor = Editor::with_text("  line\n".repeat(49) + "  last");
+    editor.handle(Event::Resize { cols: 80, rows: 7 });
+    let mut renderer = Renderer::default();
+    renderer.prepare_interactive(&mut editor);
+    editor.handle(Event::Key(Key::Char('G')));
+    renderer.prepare_interactive(&mut editor);
+
+    for (keys, cursor, top) in [
+        ("\x15", (46, 2), 41),
+        ("2\x15", (44, 2), 39),
+        ("\x04", (46, 2), 41),
+        ("999\x15", (40, 2), 35),
+        ("gg\x15", (0, 2), 0),
+        ("\x04", (6, 2), 6),
+    ] {
+        for key in keys.chars() {
+            editor.handle(Event::Key(Key::Char(key)));
+            renderer.prepare_interactive(&mut editor);
+        }
+        assert_eq!(editor.cursor(), cursor, "{keys:?}");
+        assert_eq!(editor.presentation_viewport(), (top, 0), "{keys:?}");
+    }
+}
+
+#[test]
 fn removing_a_status_line_keeps_the_cursor_at_the_bottom_of_the_larger_viewport() {
     let mut editor = Editor::with_text("line\n".repeat(99) + "last");
     editor.handle(Event::Resize { cols: 80, rows: 6 });
