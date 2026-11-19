@@ -90,6 +90,10 @@ def observe(readonly, interrupt, native, count=3):
             if interrupt:
                 os.write(master, interrupt)
             pump(2.5)
+            wait(lambda: child.exists()
+                 and not termios.tcgetattr(slave)[3] & termios.ISIG
+                 and (count <= 2 or f'{count} lines filtered' in screen()['rows']))
+            pump(.15)
             post = screen()
             child_started = child.exists()
             if 'Press ENTER' in post['rows'][-1]:
