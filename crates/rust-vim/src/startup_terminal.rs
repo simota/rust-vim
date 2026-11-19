@@ -146,13 +146,16 @@ fn poll_with_input(
                     if previous_question.is_some() {
                         rv_tui::finish_startup_confirmation(&mut io::stdout())?;
                     }
-                    let report = startup.take_quit_write_report();
+                    let reports = startup.take_quit_write_reports();
                     let mut out = io::stdout().lock();
-                    if let Some(report) = report.as_ref() {
+                    for (index, report) in reports.iter().enumerate() {
+                        if index > 0 {
+                            out.write_all(b"\r\n")?;
+                        }
                         let report = rv_engine::format_native_message(&report.to_bytes(), false);
                         out.write_all(report.bytes())?;
                     }
-                    if report.is_some() || (previous_question.is_none() && out.is_terminal()) {
+                    if !reports.is_empty() || (previous_question.is_none() && out.is_terminal()) {
                         rv_tui::finish_startup_redraw(&mut out, None, (0, rows.saturating_sub(1)))?;
                     }
                     break;

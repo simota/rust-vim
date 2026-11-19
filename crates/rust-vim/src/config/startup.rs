@@ -2,6 +2,13 @@ use super::ConfigEntry;
 use rv_engine::{Editor, Effect, Event, Key};
 use std::{collections::VecDeque, path::PathBuf};
 
+#[derive(PartialEq, Eq)]
+enum FileReportKind {
+    Read,
+    ReadonlyWarning,
+    Write,
+}
+
 /// Serializes sourced Ex commands and the subsequent argument-file load.
 pub struct Startup {
     path: PathBuf,
@@ -19,8 +26,9 @@ pub struct Startup {
     initial_command_line_generation: Option<u64>,
     read_report: Option<rv_engine::ByteText>,
     kept_message: Option<rv_engine::ByteText>,
+    file_report_kind: FileReportKind,
     late_file_report: Option<rv_engine::ByteText>,
-    quit_write_report: Option<rv_engine::ByteText>,
+    quit_write_reports: Vec<rv_engine::ByteText>,
     source_diagnosed: bool,
     missing_read_line: Option<usize>,
     held_input: VecDeque<Event>,
@@ -43,8 +51,9 @@ impl Startup {
             initial_command_line_generation: None,
             read_report: None,
             kept_message: None,
+            file_report_kind: FileReportKind::Read,
             late_file_report: None,
-            quit_write_report: None,
+            quit_write_reports: Vec::new(),
             source_diagnosed: false,
             missing_read_line: None,
             held_input: VecDeque::new(),
@@ -94,8 +103,8 @@ impl Startup {
                 .map(rv_engine::StartupConfirmationReadReport::Read)
         })
     }
-    pub(crate) fn take_quit_write_report(&mut self) -> Option<rv_engine::ByteText> {
-        self.quit_write_report.take()
+    pub(crate) fn take_quit_write_reports(&mut self) -> Vec<rv_engine::ByteText> {
+        std::mem::take(&mut self.quit_write_reports)
     }
     pub fn is_complete(&self) -> bool {
         self.complete
@@ -124,6 +133,7 @@ impl Startup {
         };
         warning.push_text(&format!("line {line:4}:{}", rv_engine::READONLY_WARNING).into());
         self.read_report.get_or_insert_default().push_text(&warning);
+        self.file_report_kind = FileReportKind::ReadonlyWarning;
         self.source_diagnosed = true;
     }
     fn capture_write_error(&mut self, editor: &mut Editor) {
@@ -140,6 +150,7 @@ impl Startup {
             } else {
                 self.read_report = Some(opening);
                 self.kept_message = None;
+                self.file_report_kind = FileReportKind::Read;
             }
         }
         if !self.source_diagnosed {
@@ -166,6 +177,7 @@ impl Startup {
             && editor.history_message_keeps_text_cursor()
         {
             self.kept_message = editor.message_bytes().map(rv_engine::ByteText::from_bytes);
+            self.file_report_kind = FileReportKind::Read;
             return;
         }
         if self.active_line.is_some()
@@ -216,6 +228,7 @@ impl Startup {
                     self.read_report = Some(report);
                 }
                 self.kept_message = None;
+                self.file_report_kind = FileReportKind::Read;
             } else if self.read_report.is_some()
                 || self.missing_read_line.is_some()
                 || self.source_diagnosed
@@ -439,12 +452,38 @@ impl Startup {
             && let Some((mut opening, report)) =
                 editor.take_startup_write_report(self.file.as_deref(), quit)
         {
+            let after_normal = editor.take_script_normal_finished();
+            let mut warning_rows = self
+                .read_report
+                .as_ref()
+                .filter(|_| self.file_report_kind == FileReportKind::ReadonlyWarning)
+                .map(|warning| editor.startup_message_rows(warning))
+                .unwrap_or_default();
             if quit {
+                self.quit_write_reports.extend(
+                    warning_rows
+                        .into_iter()
+                        .skip(1)
+                        .map(rv_engine::ByteText::from),
+                );
                 opening.push_text(&report);
-                self.quit_write_report = Some(opening);
+                self.quit_write_reports.push(opening);
             } else {
-                self.read_report = Some(opening);
+                if after_normal
+                    && self.file_report_kind == FileReportKind::Write
+                    && let Some(previous) = self.read_report.as_mut()
+                    && let Some(kept) = self.kept_message.as_ref()
+                {
+                    previous.push_text(kept);
+                    previous.push_text(&opening);
+                } else {
+                    warning_rows.pop();
+                    let mut prefix: rv_engine::ByteText = warning_rows.concat().into();
+                    prefix.push_text(&opening);
+                    self.read_report = Some(prefix);
+                }
                 self.kept_message = Some(report);
+                self.file_report_kind = FileReportKind::Write;
                 editor.clear_message();
             }
         }

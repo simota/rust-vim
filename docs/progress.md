@@ -84,7 +84,11 @@ W10本体の監督913275はfmt／Clippy通過後、保存障害注入のCommitMa
 
 読み取り専用警告が折り返した後の強制保存では、固定Vimは通常のwriteで最後の物理行を成功報告に置き換え、wqでは先頭行を送った後の警告と成功報告を残して終了する。既存ページャーと同じ折返し計算を使い、直前の報告がW10を含むことを起動controllerで所有する。40・80列のwrite／wqと160列のwqを追加した全46実PTYが一致。40/60/80/120/160列×通常強制・範囲強制・wqの追加15対も、全画面・元byte・保存byte・端末復元が一致した。関連Rust33件、変更crateの全feature Clippyも成功。差分startup-warning-wrap.patch、証跡wrapped-write-tail-oracle.json、warning-read-only-oracle.json、warning-wrap-red.log、warning-wrap-after.json、warning-wrap-widths.json。通常readの候補では既存設定40＋初期報告17対も再検証した。狭幅の続く診断以外の複雑な混在は引き続き検証する。
 
-E13/E212の起動保存診断を7120f16の上へ反映した。監督977094の本体fmt／Clippy／全Rustと起動PTY3群は全成功。Rust 2577件（失敗・無視0）、起動27＋設定40＋初期報告17対、入力1313件とGit設定・hook14件の差異0。証跡はgates-errors-root/verified-final.json。f60f572の独立全CIでは通常Exの118件と後続のcodec・normal・global等の実PTYが成功し、後続の各差分検証を実行中。
+W10の遅延Insert修正を7120f16へコミットし、E13/E212の起動保存診断をf4443aeへコミットした。監督977094の本体fmt／Clippy／全Rustと起動PTY3群は全成功。Rust 2577件（失敗・無視0）、起動27＋設定40＋初期報告17対、入力1313件とGit設定・hook14件の差異0。証跡はgates-errors-root/verified-final.json。f60f572の独立全CIでは通常Exの118件と後続のcodec・normal・global等の実PTYが成功し、後続の各差分検証を実行中。
+
+連続保存・途中read・折返し警告を同じ起動画面の修正としてf4443aeの上へ順に反映した。隔離候補と製品・試験1308入力の内容・属性、Git設定・hook14件を照合し差異0。固定した実行物と本体から監督1011710で標準3検査、起動PTY3群、既存read画面cacheの計7検査を実行中。証跡はgates-tails-root。独立clone f60f572 の監督909990／CI 909999は引き続き生存し、異なるコミットの候補と検証を共有しない。
+
+候補の初回本体検証1011710は障害注入RollbackSyncedの待機で終了101。元条件を保持した1031538の本体7検査は成功。Rust 2577件（失敗・無視0）、起動46＋既存57＋read画面25対、入力1313件とGit設定・hook14件に差異なし。証跡はgates-tails-root-recheck/verified-final.json。独立clone f60f572 はRustの全検査と通常Ex等を通過後、pty-config-startup.pyのasync-orderで終了1。1349 sourceの差異0。旧テストは保存成功時に以前の汎用設定報告の :3: を期待していた。固定Vimによる同じ順序の比較では、read報告とwrite報告が一行に続いてからACKとなった。Mainはwrite報告だけだったため、旧assertを変更するだけでは解決しない。Nativeの全行・ACK・両ファイルの保存前後のbyteを先行fixtureで固定し、明示editから保存までの表示を切り分け中。証跡はnext-clean-ci と config-async-order。
 
 旧c7cf9f3の全CIは監督4166077がexit 1で終了した。入力監査差異0。`pty-filter-pending-interrupt.py`のNative側で、子processの完了前に観測してchild_startedがfalseだった。同じ既存試験の再実行でも、異なるCtrl-C形式で同じ未完了画面を採取した。両方とも後続raw出力にフィルタ完了の3行報告があり、終了/保存/端末復元は成功。元ログと失敗画面を /tmp/rust-vim-ci-c7cf9f3-audit に保持。子の完了目印と端末モードを待ち、報告行が出る条件ではその画面を待って採取するよう修正。元のCtrl-C形式、readonly/通常、行数を維持し、固定c7cf9f3とde39386の両実行物で各18実PTY対が全一致した。証跡はfilter-pending-recheckのsettled-cases.jsonとcurrent/settled-cases.json。観測修正を5f405f8へコミットした。全CIの最新commitでの成功は未達。
 

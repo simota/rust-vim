@@ -42,6 +42,9 @@ class Case:
     readonly: bool = False
     columns: int = 80
     existing_other: bytes | None = None
+    cursor_column: int | None = None
+    cursor_row: int = 0
+    quit_report_row: int = 0
 
 
 CASES = [
@@ -71,6 +74,39 @@ CASES = [
     Case('permission-wrapped', INSERT, BODY, 'Z', '', readonly=True),
     Case('permission-write', INSERT + b'write\n', BODY, 'Z', '', readonly=True, columns=160),
     Case('permission-force', INSERT + b'write!\n', EDITED, 'Z', WRITE_REPORT, readonly=True, columns=160),
+    Case('write-twice', INSERT + b'write\nwrite\n', EDITED, 'Z', WRITE_REPORT),
+    Case('write-twice-on-line', INSERT + b'write | write\n', EDITED, 'Z', WRITE_REPORT),
+    Case('write-normal-move-write', INSERT + b'write\nnormal! h\nwrite\n', EDITED, 'Z', WRITE_REPORT),
+    Case('write-normal-edit-write', INSERT + b'write\nnormal! aX\nwrite\n', b'ZX\nnext\nlast\nend\n',
+         'ZX', '"~/src" 4L, 17B written', cursor_column=1),
+    Case('write-normal-set-write', INSERT + b'write\nnormal! h\nset report=2\nwrite\n', EDITED, 'Z', WRITE_REPORT),
+    Case('write-normal-three-times', INSERT + b'write\nnormal! h\nwrite\nnormal! h\nwrite\n',
+         EDITED, 'Z', WRITE_REPORT, columns=160),
+    Case('write-normal-then-two', INSERT + b'write\nnormal! h\nwrite\nwrite\n',
+         EDITED, 'Z', WRITE_REPORT, columns=160),
+    Case('write-normal-wq', INSERT + b'write\nnormal! h\nwq\n', EDITED, f'"~/src" {WRITE_REPORT}', '', quit=True),
+    Case('write-read-current', INSERT + b'write | read other\n', EDITED, 'Z', '',
+         other=b'P\nQ\nR\nS\n', existing_other=b'P\nQ\nR\nS\n', cursor_row=1),
+    Case('write-read-empty', INSERT + b'write | read other\n', EDITED, 'Z', '',
+         other=b'', existing_other=b'', cursor_row=1),
+    Case('write-read-before', INSERT + b'write | 0read other\n', EDITED, 'P', '',
+         other=b'P\nQ\nR\nS\n', existing_other=b'P\nQ\nR\nS\n'),
+    Case('write-read-eof', INSERT + b'write | $read other\n', EDITED, 'Z', '',
+         other=b'P\nQ\nR\nS\n', existing_other=b'P\nQ\nR\nS\n', cursor_row=4),
+    Case('write-read-next-line', INSERT + b'write\nread other\n', EDITED, 'Z', '',
+         other=b'P\nQ\nR\nS\n', existing_other=b'P\nQ\nR\nS\n', cursor_row=1),
+    Case('read-after-insert', INSERT + b'read other\n', BODY, 'Z', '',
+         other=b'P\nQ\nR\nS\n', existing_other=b'P\nQ\nR\nS\n', cursor_row=1),
+    Case('permission-force-40', INSERT + b'write!\n', EDITED, 'Z', WRITE_REPORT,
+         readonly=True, columns=40),
+    Case('permission-force-80', INSERT + b'write!\n', EDITED, 'Z', WRITE_REPORT,
+         readonly=True, columns=80),
+    Case('permission-wq-40', INSERT + b'wq!\n', EDITED, f'"~/src" {WRITE_REPORT}', '',
+         quit=True, readonly=True, columns=40, quit_report_row=2),
+    Case('permission-wq-80', INSERT + b'wq!\n', EDITED, f'"~/src" {WRITE_REPORT}', '',
+         quit=True, readonly=True, columns=80, quit_report_row=1),
+    Case('permission-wq-160', INSERT + b'wq!\n', EDITED, f'"~/src" {WRITE_REPORT}', '',
+         quit=True, readonly=True, columns=160),
     Case('quit', b'q!\n', BODY, '', '', quit=True),
     Case('write-bar-quit', INSERT + b'write | q!\n', EDITED, '', '', quit=True),
     Case('write-then-quit', INSERT + b'write\nq!\n', EDITED, '', '', quit=True),
@@ -147,13 +183,14 @@ def observe(case, native, root):
                     pump(.025)
                 pump(.05)
                 initial, acknowledged = screen(), None
-                assert initial['rows'][0] == case.first, (case.name, native, initial)
+                assert initial['rows'][case.quit_report_row] == case.first, (case.name, native, initial)
             else:
                 initial = await_screen(lambda frame: ACK in frame['rows'])
                 os.write(master, b'\r')
                 acknowledged = await_screen(lambda frame: (
                     frame['rows'][0] == case.first and frame['rows'][-1] == case.footer
-                    and frame['cursor'][1] == 0
+                    and frame['cursor'][1] == case.cursor_row
+                    and (case.cursor_column is None or frame['cursor'][0] == case.cursor_column)
                 ))
                 os.write(master, b':q!\r')
                 deadline = time.monotonic() + 10
@@ -186,6 +223,6 @@ for case in CASES:
     results.append({'label': case.name, 'native': native, 'rust': rust, 'differences': differences})
     OUTPUT.write_text(json.dumps({'observations': results}))
     print(case.name, differences, flush=True)
-assert len(results) == 27
+assert len(results) == 46
 assert not any(row['differences'] for row in results)
 print(f'Startup write: {len(results)} Main/Native PTY pairs matched', flush=True)

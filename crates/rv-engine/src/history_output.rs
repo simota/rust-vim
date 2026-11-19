@@ -767,6 +767,10 @@ impl Editor {
             output.message_echo = echo;
         }
     }
+    pub fn startup_message_rows(&self, message: &rv_core::ByteText) -> Vec<String> {
+        let line = crate::format_native_message(&message.to_bytes(), false);
+        HistoryOutput::wrap(&[line.display().to_owned()], self.cols, self.ambiwidth())
+    }
     pub fn show_startup_message_lines_output(
         &mut self,
         lines: Vec<crate::MessageLine>,

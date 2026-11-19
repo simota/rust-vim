@@ -135,6 +135,7 @@ impl Editor {
             return effects;
         }
         let frame = self.normal_frames.pop().unwrap();
+        self.script_normal_finished |= self.script_ex_active;
         self.current_input = frame.parent;
         if self.normal_frames.is_empty() && self.global.is_none() {
             self.buffers[frame.buffer].close_undo_group();
@@ -145,6 +146,9 @@ impl Editor {
             effects.extend(self.execute_ex_text(&frame.after));
         }
         effects
+    }
+    pub fn take_script_normal_finished(&mut self) -> bool {
+        std::mem::take(&mut self.script_normal_finished)
     }
     pub(super) fn cancel_normal(&mut self) {
         for frame in self.normal_frames.drain(..) {

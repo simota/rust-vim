@@ -520,6 +520,7 @@ pub struct Editor {
     saved_versions: std::collections::HashMap<BufferId, u64>,
     saved_file_options: std::collections::HashMap<BufferId, loading::SavedFileOptions>,
     normal_frames: Vec<ex_normal::NormalFrame>,
+    script_normal_finished: bool,
     global: Option<ex_global::GlobalFrame>,
     pending_substitute: Option<substitute::confirm::PendingSubstitute>,
     pending_range_confirmation: Option<range_confirmation::PendingRangeConfirmation>,
@@ -692,6 +693,7 @@ impl Default for Editor {
             .into_iter()
             .collect(),
             normal_frames: Vec::new(),
+            script_normal_finished: false,
             global: None,
             pending_substitute: None,
             pending_range_confirmation: None,

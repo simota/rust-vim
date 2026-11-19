@@ -973,7 +973,13 @@ impl Editor {
                 let page_report = page.map(|resume| (self.file_message_line(&report), resume));
                 let mut deferred =
                     (wrapped && continuation_report.is_some()).then(|| report.clone());
-                let file_report = if startup || ordinary && page_report.is_none() {
+                let sourced_read = self.script_ex_active
+                    && !self.input_silent
+                    && !collected
+                    && self.global.is_none()
+                    && self.range_confirmation_io != Some(pending.request);
+                let file_report = if startup || (ordinary || sourced_read) && page_report.is_none()
+                {
                     Some(report)
                 } else {
                     if pending.interactive_read
