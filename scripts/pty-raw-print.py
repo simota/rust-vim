@@ -37,6 +37,26 @@ fixtures = [
     ('raw-printable-comb-tab', b'A\xff\xcc\x81\tB\nlast\n', b':p\r'),
     ('leading-comb-tab', '\u0301\tB\nlast\n'.encode(), b':p\r'),
 ]
+margin_profiles = [
+    ('raw-c1', b'\x80', b'B'),
+    ('valid-c1', b'\xc2\x85', b'B'),
+    ('raw-c1-end', b'\x80', b''),
+    ('raw-c1-pair', b'\x80\x81', b'B'),
+    ('raw-c1-mark', b'\x80\xcc\x81', b'B'),
+    ('valid-c1-mark', b'\xc2\x80\xcc\x81', b'B'),
+]
+fixtures.extend(
+    (f'{profile}-{column}', b'x' * column + payload + suffix + b'\nlast\n', b':p\r')
+    for profile, payload, suffix in margin_profiles
+    for column in range(74, 81)
+)
+commands = [('range', b':%p\r'), ('first', b':1p | 2p\r'), ('second', b':2p | 1p\r')]
+fixtures.extend(
+    (f'{label}-{profile}-{column}', b'x' * column + payload + b'B\nlast\n', command)
+    for label, command in commands
+    for profile, payload in [('raw', b'\x80'), ('valid-mark', b'\xc2\x80\xcc\x81')]
+    for column in range(75, 80)
+)
 rows = []
 for name, body, command in fixtures:
     case = (name, body, b':edit! ++bin %\r', command, False)
@@ -51,6 +71,6 @@ for name, body, command in fixtures:
 assert before == {str(path): hashlib.sha256(path.read_bytes()).hexdigest() for path in sources}
 output.parent.mkdir(parents=True, exist_ok=True)
 output.write_text(json.dumps({'inputs': before, 'observations': rows}))
-assert len(rows) == 17
+assert len(rows) == 89
 assert not any(row['differences'] for row in rows)
 print(f'Raw print: {len(rows)} paired PTY cases matched Vim')

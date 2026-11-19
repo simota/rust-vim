@@ -39,6 +39,7 @@ mod options;
 pub use filename_characters::{FilenameCharacters, IdentifierCharacters};
 pub use message_line::MessageLine;
 mod native_message;
+mod print_screen;
 pub use native_message::{arabic_display, format_native_error, format_native_message};
 mod shell;
 pub use ex::{

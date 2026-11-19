@@ -100,3 +100,32 @@ fn print_chain_keeps_logical_bytes_in_command_order() {
     assert_eq!(editor.buffer().snapshot().byte_text().to_bytes(), source);
     assert_eq!(editor.buffer().undo_sequence(), 0);
 }
+
+#[test]
+fn print_c1_at_the_right_margin_preserves_native_rows_and_confirmation() {
+    for (prefix, expected_rows) in [
+        (75, vec![format!("{}    B", "x".repeat(75)), String::new()]),
+        (76, vec!["B".into()]),
+        (77, vec!["B".into()]),
+        (78, vec![format!("{}>", "x".repeat(78)), "B".into()]),
+        (79, vec![format!("{}>", "x".repeat(79)), "  B".into()]),
+    ] {
+        let mut source = vec![b'x'; prefix];
+        source.extend_from_slice(b"\x80B\nlast");
+        let mut editor = open(&source);
+        assert!(editor.execute_ex("1p").is_empty());
+        if expected_rows.len() == 1 {
+            assert!(editor.history_output().is_none(), "column {prefix}");
+            assert_eq!(editor.presentation_message(), Some("B"), "column {prefix}");
+        } else {
+            let output = editor.history_output().expect("confirmation output");
+            let lines = output
+                .lines()
+                .iter()
+                .map(|line| line.trim_end())
+                .collect::<Vec<_>>();
+            assert_eq!(lines, expected_rows, "column {prefix}");
+        }
+        assert_eq!(editor.buffer().snapshot().byte_text().to_bytes(), source);
+    }
+}

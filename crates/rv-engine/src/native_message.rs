@@ -33,6 +33,7 @@ pub(super) fn format_print_line(
     let mut display = String::new();
     let mut column = 0;
     let mut previous_raw_c1 = false;
+    let mut print_controls = Vec::new();
     while !source.is_empty() {
         let (value, length) = option_character(source);
         let mut end = length;
@@ -85,17 +86,29 @@ pub(super) fn format_print_line(
             }
             match character {
                 Some('\u{80}'..='\u{9f}') => {
+                    let start = display.len();
                     if !display.is_empty() {
                         display.push_str(&marks);
                     }
                     display.push_str("  ");
+                    print_controls.push(crate::print_screen::PrintControl {
+                        display: start..display.len(),
+                        marks,
+                        combining_only: false,
+                    });
                 }
                 Some(c) if crate::is_composing(c) => {
                     if !display.is_empty() {
+                        let start = display.len();
                         display.push(c);
                         display.push_str(&marks);
                         if previous_raw_c1 {
                             display.push_str("  ");
+                            print_controls.push(crate::print_screen::PrintControl {
+                                display: start..display.len(),
+                                marks: format!("{c}{marks}"),
+                                combining_only: true,
+                            });
                         }
                     }
                 }
@@ -122,7 +135,7 @@ pub(super) fn format_print_line(
         bytes.push(b'$');
         display.push('$');
     }
-    MessageLine::new(bytes, display)
+    MessageLine::new(bytes, display).with_print_controls(print_controls)
 }
 
 pub fn format_native_message(value: &[u8], mac: bool) -> MessageLine {

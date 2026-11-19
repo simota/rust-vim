@@ -4,6 +4,7 @@ pub struct MessageLine {
     bytes: Vec<u8>,
     text: String,
     display: String,
+    print_controls: Vec<crate::print_screen::PrintControl>,
 }
 impl MessageLine {
     pub fn new(bytes: Vec<u8>, display: String) -> Self {
@@ -11,6 +12,7 @@ impl MessageLine {
             text: String::from_utf8_lossy(&bytes).into_owned(),
             bytes,
             display,
+            print_controls: Vec::new(),
         }
     }
     pub fn text(&self) -> &str {
@@ -22,10 +24,44 @@ impl MessageLine {
     pub fn display(&self) -> &str {
         &self.display
     }
-    pub fn with_prefix(self, prefix: &str) -> Self {
-        let mut bytes = prefix.as_bytes().to_vec();
-        bytes.extend(self.bytes);
-        Self::new(bytes, format!("{prefix}{}", self.display))
+    pub fn with_prefix(mut self, prefix: &str) -> Self {
+        self.bytes.splice(..0, prefix.bytes());
+        self.text.insert_str(0, prefix);
+        self.display.insert_str(0, prefix);
+        for control in &mut self.print_controls {
+            control.display.start += prefix.len();
+            control.display.end += prefix.len();
+        }
+        self
+    }
+    pub(super) fn with_print_controls(
+        mut self,
+        controls: Vec<crate::print_screen::PrintControl>,
+    ) -> Self {
+        self.print_controls = controls;
+        self
+    }
+    pub(super) fn print_controls(&self) -> &[crate::print_screen::PrintControl] {
+        &self.print_controls
+    }
+    pub(super) fn wrap_print(
+        &self,
+        columns: u16,
+        ambiwidth: crate::Ambiwidth,
+    ) -> Option<(Vec<String>, Vec<usize>)> {
+        crate::print_screen::wrap_print_controls(
+            &self.display,
+            &self.print_controls,
+            0,
+            columns,
+            ambiwidth,
+        )
+    }
+    pub(super) fn fits_footer(&self, columns: u16, ambiwidth: crate::Ambiwidth) -> bool {
+        self.wrap_print(columns, ambiwidth).map_or_else(
+            || ambiwidth.width(&self.display) < usize::from(columns).max(1),
+            |(rows, _)| rows.len() == 1,
+        )
     }
 }
 impl From<String> for MessageLine {

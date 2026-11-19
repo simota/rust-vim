@@ -935,6 +935,12 @@ impl super::Editor {
             .map(|line| line.display())
             .collect::<Vec<_>>()
             .join("\n");
+        let display = match lines.as_slice() {
+            [line] => line
+                .wrap_print(self.cols, self.ambiwidth())
+                .map_or(display, |(rows, _)| rows.join("\n")),
+            _ => display,
+        };
         let mut bytes = Vec::new();
         for (index, line) in lines.iter().enumerate() {
             if index > 0 {

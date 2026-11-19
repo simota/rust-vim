@@ -312,13 +312,21 @@ impl Editor {
         let initial = output.len();
         for row in range {
             let line = self.formatted_report_line(row, false, false);
-            let wrapped =
-                HistoryOutput::wrap(&[line.display().to_owned()], self.cols, self.ambiwidth());
-            let full_row = wrapped
-                .last()
-                .is_some_and(|row| self.ambiwidth().width(row) == columns);
             if self.record_global_read_print(&line) {
-                if full_row && self.global_print_follows_read() {
+                if self.global_print_follows_read()
+                    && line.wrap_print(self.cols, self.ambiwidth()).map_or_else(
+                        || {
+                            HistoryOutput::wrap(
+                                &[line.display().to_owned()],
+                                self.cols,
+                                self.ambiwidth(),
+                            )
+                            .last()
+                            .is_some_and(|row| self.ambiwidth().width(row) == columns)
+                        },
+                        |(_, offsets)| offsets.last() == Some(&line.display().len()),
+                    )
+                {
                     self.record_global_read_print(&String::new().into());
                 }
             } else {
@@ -326,7 +334,7 @@ impl Editor {
             }
         }
         if output.len() != initial {
-            if output.len() == 1 && self.ambiwidth().width(output[0].display()) < columns {
+            if output.len() == 1 && output[0].fits_footer(self.cols, self.ambiwidth()) {
                 self.report_text_cursor_message_lines(output.clone());
             } else {
                 self.show_print_output(output.clone(), print_cursor, initial != 0);

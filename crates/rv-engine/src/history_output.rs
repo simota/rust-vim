@@ -1,5 +1,6 @@
 use crate::{CommandLineEcho, Editor, Effect, Key, KeySource, QueuedKey, RequestId};
 use rv_core::{Buffer, IoError, UndoBranch};
+use std::collections::BTreeMap;
 use std::rc::{Rc, Weak};
 use unicode_segmentation::UnicodeSegmentation;
 
@@ -48,6 +49,8 @@ pub enum HistoryScreenChange {
     },
 }
 
+type PrintControls = BTreeMap<usize, Vec<crate::print_screen::PrintControl>>;
+
 pub struct HistoryOutput {
     display_identity: Rc<()>,
     starts_on_blank_screen: bool,
@@ -57,6 +60,7 @@ pub struct HistoryOutput {
     pub(super) command_line_scroll: usize,
     pub(super) background: HistoryBackground,
     raw_lines: Vec<String>,
+    print_controls: PrintControls,
     logical_lines: Option<Vec<String>>,
     message_lines: Option<Vec<crate::MessageLine>>,
     message_echo: Option<Vec<crate::CommandLineEchoCell>>,
@@ -113,6 +117,29 @@ impl HistoryOutput {
     }
     pub fn message_lines(&self) -> Option<&[crate::MessageLine]> {
         self.message_lines.as_deref()
+    }
+    fn print_controls(lines: &[crate::MessageLine], split: bool) -> PrintControls {
+        let mut index = 0;
+        let mut controls = PrintControls::new();
+        for line in lines {
+            if !line.print_controls().is_empty() {
+                controls.insert(index, line.print_controls().to_vec());
+            }
+            index += if split {
+                line.display().split('\n').count()
+            } else {
+                1
+            };
+        }
+        controls
+    }
+    fn install_message_lines(&mut self, lines: Vec<crate::MessageLine>, columns: u16, split: bool) {
+        let controls = Self::print_controls(&lines, split);
+        if !controls.is_empty() {
+            self.print_controls = controls;
+            self.rewrap(columns);
+        }
+        self.keep_message_lines(lines);
     }
     fn keep_message_lines(&mut self, lines: Vec<crate::MessageLine>) {
         self.logical_lines = Some(Self::prepare_lines(
@@ -187,26 +214,55 @@ impl HistoryOutput {
         ambiwidth: crate::Ambiwidth,
         print_newlines: bool,
     ) -> (Vec<String>, Vec<(usize, usize)>) {
-        let columns = usize::from(columns).max(1);
+        Self::wrap_lines(
+            lines,
+            &PrintControls::new(),
+            start,
+            columns,
+            ambiwidth,
+            print_newlines,
+        )
+    }
+    fn wrap_lines(
+        lines: &[String],
+        controls: &PrintControls,
+        start: (usize, usize),
+        columns: u16,
+        ambiwidth: crate::Ambiwidth,
+        print_newlines: bool,
+    ) -> (Vec<String>, Vec<(usize, usize)>) {
+        let limit = usize::from(columns).max(1);
         let mut output = Vec::new();
         let mut positions = Vec::new();
         for (index, line) in lines.iter().enumerate().skip(start.0) {
             let offset = if index == start.0 { start.1 } else { 0 };
+            if let Some((mut rows, mut offsets)) = controls.get(&index).and_then(|controls| {
+                crate::print_screen::wrap_print_controls(line, controls, offset, columns, ambiwidth)
+            }) {
+                if !print_newlines && offsets.last() == Some(&line.len()) {
+                    rows.pop();
+                    offsets.pop();
+                }
+                output.extend(rows);
+                positions.extend(offsets.into_iter().map(|offset| (index, offset)));
+                positions.push((index + 1, 0));
+                continue;
+            }
             let mut row = String::new();
             let mut width = 0;
             for (byte, glyph) in line[offset..].grapheme_indices(true) {
                 let c1 = matches!(glyph.chars().next(), Some('\u{80}'..='\u{9f}'));
                 let glyph = if c1 { "  " } else { glyph };
                 let glyph_width = ambiwidth.width(glyph);
-                if width + glyph_width > columns && !row.is_empty() {
-                    if glyph_width > 1 && width < columns {
+                if width + glyph_width > limit && !row.is_empty() {
+                    if glyph_width > 1 && width < limit {
                         row.push('>');
                     }
                     output.push(std::mem::take(&mut row));
                     positions.push((index, offset + byte));
                     width = 0;
                 }
-                if glyph_width > columns {
+                if glyph_width > limit {
                     row.push('>');
                     width += 1;
                 } else {
@@ -215,7 +271,7 @@ impl HistoryOutput {
                 }
             }
             output.push(row);
-            if print_newlines && width == columns {
+            if print_newlines && width == limit {
                 positions.push((index, line.len()));
                 output.push(String::new());
             }
@@ -224,8 +280,9 @@ impl HistoryOutput {
         (output, positions)
     }
     fn rewrap(&mut self, columns: u16) {
-        let (lines, positions) = Self::wrap_from(
+        let (lines, positions) = Self::wrap_lines(
             &self.raw_lines,
+            &self.print_controls,
             (0, 0),
             columns,
             self.ambiwidth,
@@ -266,6 +323,7 @@ impl HistoryOutput {
             command_line_scroll: 0,
             background,
             raw_lines: lines,
+            print_controls: PrintControls::new(),
             logical_lines: None,
             message_lines: None,
             message_echo: None,
@@ -289,24 +347,33 @@ impl HistoryOutput {
     fn append(&mut self, lines: Vec<String>, columns: u16) {
         if let Some(mut messages) = self.message_lines.take() {
             messages.extend(lines.into_iter().map(Into::into));
-            let display = messages
-                .iter()
-                .map(|line| line.display().to_owned())
-                .collect::<Vec<_>>();
-            self.replace_raw(Self::prepare_lines(&display, true), columns);
-            self.keep_message_lines(messages);
+            self.replace_message_lines(messages, columns, true);
         } else {
             let mut raw = self.raw_lines.clone();
             raw.extend(lines);
-            self.replace_raw(raw, columns);
+            self.replace_raw(raw, PrintControls::new(), columns);
         }
     }
-    fn replace_raw(&mut self, raw: Vec<String>, columns: u16) {
+    fn replace_message_lines(&mut self, lines: Vec<crate::MessageLine>, columns: u16, split: bool) {
+        let display = lines
+            .iter()
+            .map(|line| line.display().to_owned())
+            .collect::<Vec<_>>();
+        let raw = if split {
+            Self::prepare_lines(&display, true)
+        } else {
+            display
+        };
+        self.replace_raw(raw, Self::print_controls(&lines, split), columns);
+        self.keep_message_lines(lines);
+    }
+    fn replace_raw(&mut self, raw: Vec<String>, controls: PrintControls, columns: u16) {
         self.logical_lines = None;
         self.message_lines = None;
         if self.screen_changes.is_empty() {
             self.display_identity = Rc::new(());
             self.raw_lines = raw;
+            self.print_controls = controls;
             self.rewrap(columns);
             return;
         }
@@ -314,7 +381,10 @@ impl HistoryOutput {
             .raw_lines
             .iter()
             .zip(&raw)
-            .take_while(|(a, b)| a == b)
+            .enumerate()
+            .take_while(|(index, (a, b))| {
+                a == b && self.print_controls.get(index) == controls.get(index)
+            })
             .count();
         let first = (0..self.printed)
             .find(|&n| {
@@ -333,10 +403,12 @@ impl HistoryOutput {
         };
         let before = self.shown;
         self.raw_lines = raw;
+        self.print_controls = controls;
         self.lines.truncate(first);
         self.positions.truncate(first);
-        let (lines, positions) = Self::wrap_from(
+        let (lines, positions) = Self::wrap_lines(
             &self.raw_lines,
+            &self.print_controls,
             start,
             columns,
             self.ambiwidth,
@@ -388,7 +460,7 @@ impl HistoryOutput {
             .collect();
         let display = lines.iter().map(|line| line.display().to_owned()).collect();
         let mut output = Self::new(display, columns, rows, background, ambiwidth, paging);
-        output.keep_message_lines(lines);
+        output.install_message_lines(lines, columns, false);
         output.reuse_read_screen = true;
         output.streaming = true;
         output
@@ -422,10 +494,8 @@ impl HistoryOutput {
             .map(|text| text.to_owned().into())
             .chain(messages.iter().cloned())
             .collect();
-        let raw = lines.iter().map(|line| line.display().to_owned()).collect();
         self.streaming = !complete;
-        self.replace_raw(raw, columns);
-        self.keep_message_lines(lines);
+        self.replace_message_lines(lines, columns, false);
     }
     pub(super) fn set_paging_enabled(&mut self, paging: bool, columns: u16, rows: u16) {
         if self.paging == paging {
@@ -438,7 +508,7 @@ impl HistoryOutput {
             usize::MAX
         };
         let messages = self.message_lines.clone();
-        self.replace_raw(self.raw_lines.clone(), columns);
+        self.replace_raw(self.raw_lines.clone(), self.print_controls.clone(), columns);
         if let Some(messages) = messages {
             self.keep_message_lines(messages);
         }
@@ -456,8 +526,9 @@ impl HistoryOutput {
                 .map_or((0, 0), |n| self.positions[n]);
             self.lines.truncate(self.printed);
             self.positions.truncate(self.printed);
-            let (lines, positions) = Self::wrap_from(
+            let (lines, positions) = Self::wrap_lines(
                 &self.raw_lines,
+                &self.print_controls,
                 position,
                 columns,
                 self.ambiwidth,
@@ -569,10 +640,23 @@ impl Editor {
             .map(|line| line.display().to_owned())
             .collect::<Vec<_>>();
         if lines.len() == 1
-            && HistoryOutput::wrap_from(&display, (0, 0), self.cols, self.ambiwidth(), true)
-                .0
-                .len()
-                == 1
+            && lines[0]
+                .wrap_print(self.cols, self.ambiwidth())
+                .map_or_else(
+                    || {
+                        HistoryOutput::wrap_from(
+                            &display,
+                            (0, 0),
+                            self.cols,
+                            self.ambiwidth(),
+                            true,
+                        )
+                        .0
+                        .len()
+                            == 1
+                    },
+                    |(rows, _)| rows.len() == 1,
+                )
         {
             return;
         }
@@ -581,15 +665,14 @@ impl Editor {
             .as_mut()
             .filter(|o| o.retains_visible_body() || o.has_print_prefix(&lines))
         {
-            output.replace_raw(HistoryOutput::prepare_lines(&display, true), self.cols);
-            output.keep_message_lines(lines);
+            output.replace_message_lines(lines, self.cols, true);
             self.message = None;
             self.command_line_echo = None;
             return;
         }
         self.show_output_with_newlines(display, true, true);
         if let Some(output) = self.history_output.as_mut() {
-            output.keep_message_lines(lines);
+            output.install_message_lines(lines, self.cols, true);
             output.retains_visible_body = true;
         }
     }
@@ -604,7 +687,7 @@ impl Editor {
     pub fn show_message_lines_output(&mut self, lines: Vec<crate::MessageLine>) {
         self.show_output(lines.iter().map(|line| line.display().to_owned()).collect());
         if let Some(output) = self.history_output.as_mut() {
-            output.keep_message_lines(lines);
+            output.install_message_lines(lines, self.cols, true);
         }
     }
     pub(super) fn show_message_output_lines(&mut self, lines: Vec<crate::MessageLine>) {
@@ -626,7 +709,7 @@ impl Editor {
             true,
         );
         if let Some(output) = self.history_output.as_mut() {
-            output.keep_message_lines(lines);
+            output.install_message_lines(lines, self.cols, true);
             output.message_echo = echo;
         }
     }
@@ -671,15 +754,14 @@ impl Editor {
             .filter(|o| appending && (o.retains_visible_body() || o.has_print_prefix(&lines)))
         {
             output.print_cursor.get_or_insert(cursor);
-            output.replace_raw(HistoryOutput::prepare_lines(&display, true), self.cols);
-            output.keep_message_lines(lines);
+            output.replace_message_lines(lines, self.cols, true);
             self.command_line_echo = None;
             self.message = None;
             return;
         }
         self.show_output_with_newlines(display, true, true);
         if let Some(output) = self.history_output.as_mut() {
-            output.keep_message_lines(lines);
+            output.install_message_lines(lines, self.cols, true);
             output.print_cursor = Some(cursor);
         }
     }
@@ -894,7 +976,7 @@ impl Editor {
     ) {
         if preview.command.is_none()
             && messages.len() == 1
-            && self.ambiwidth().width(messages[0].display()) < usize::from(self.cols)
+            && messages[0].fits_footer(self.cols, self.ambiwidth())
         {
             self.report_text_cursor_message_lines(vec![messages.pop().unwrap()]);
             return;
@@ -946,7 +1028,7 @@ impl Editor {
             self.ambiwidth(),
             self.message_paging_enabled(),
         );
-        output.keep_message_lines(lines);
+        output.install_message_lines(lines, self.cols, false);
         self.history_output = Some(output);
     }
     pub(super) fn finish_history_times(
