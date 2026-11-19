@@ -241,9 +241,9 @@ fn emit_option_title(editor: &mut Editor, messages: &mut Vec<MessageLine>, title
     if messages.is_empty()
         && !editor.global_is_active()
         && editor.input_context().is_some()
-        && let Some(echo) = editor.completed_command_line_echo()
+        && let Some(echo) = editor.take_option_listing_echo()
     {
-        emit_option_report(editor, messages, echo.listing_echo());
+        emit_option_report(editor, messages, echo);
     }
     emit_option_report(editor, messages, MessageLine::title(title));
 }

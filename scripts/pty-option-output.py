@@ -68,7 +68,31 @@ scrollback_cases = [
     ('termcap-top-literal-register', 'set! termcap t_zz=\x12\x12"', b'g'),
 ]
 terminal_cases += [(name, [], command, [b' ', back]) for name, command, back in scrollback_cases]
+wrapped_cases = [
+    ('termcap-wrap-before-edge', 34, 'set! termcap t_zz=' + 'x' * 14),
+    ('termcap-wrap-exact-edge', 34, 'set! termcap t_zz=' + 'x' * 15),
+    ('termcap-wrap-one-past-edge', 34, 'set! termcap t_zz=' + 'x' * 16),
+    ('termcap-wrap-title-exact', 34, 'set! termcap t_zz=' + 'x' * 37),
+    ('termcap-wrap-title-tail', 34, 'set! termcap t_zz=' + 'x' * 38),
+    ('termcap-wrap-two-full', 34, 'set! termcap t_zz=' + 'x' * 49),
+    ('termcap-wrap-two-past', 34, 'set! termcap t_zz=' + 'x' * 50),
+    ('termcap-wrap-four-rows', 34, 'set! termcap t_zz=' + 'x' * 50 + 'y' * 34 + 'z' * 12),
+    ('termcap-wrap-four-redraw', 34, 'set! termcap t_zz=' + 'x' * 50 + 'y' * 34 + 'z' * 12 + 'x\x08'),
+    ('termcap-wrap-wide-edge', 34, 'set! termcap t_zz=' + 'x' * 14 + '界'),
+    ('termcap-wrap-blank-rows', 14, 'set! termcap ' + ' ' * 77),
+    ('termcap-wrap-narrow-step-back', 14, 'set! termcap ' + ' ' * 77),
+    ('termcap-wrap-quoted-tab', 34, 'set! termcap t_zz=' + 'x' * 49 + '\x16\t'),
+    ('termcap-wrap-narrow-title', 14, 'set! termcap t_zz=' + 'x' * 9 + 'y' * 14 + 'z' * 16),
+    ('termcap-wrap-color-tail', 80, 'set! termcap t_zz=' + 'x' * 88),
+    ('termcap-wrap-title-width-edge', 22, 'set! termcap t_zz=' + 'x' * 36),
+    ('termcap-wrap-fill-screen', 14, 'set! termcap ' + ' ' * 308),
+    ('termcap-wrap-screen-edge', 14, 'set! termcap t_zz=' + 'w' * 316 + 'Z'),
+    ('termcap-wrap-scroll-screen', 14, 'set! termcap t_zz=' + 'x' * 100 + 'y' * 120 + 'z' * 120),
+]
+terminal_cases += [(name, [], command, [b' ', b'g']) for name, _, command in wrapped_cases]
+wrapped_widths = {name: width for name, width, _ in wrapped_cases}
 terminal_navigation = {name: keys for name, _, _, keys in terminal_cases}
+terminal_navigation['termcap-wrap-narrow-step-back'] = [b'j', b'k', b' ', b'g']
 cases += [(name, commands, query) for name, commands, query, _ in terminal_cases]
 
 def output_screen(screen, cells):
@@ -89,9 +113,13 @@ for name,commands,query in cases:
     def finish(screen):return b'q' if '-- More --' in screen['rows'][-1] else (b'\r' if 'Press ENTER' in screen['rows'][-1] else b'')
     navigate = terminal_navigation.get(name, [b'G'] if name in ['many-finish','many-bar-finish','bar-many-finish','bar-many-tail-finish'] else [])
     following=navigate+[finish,b'\x0c']
-    cells = ((1, 0), (2, 7), (2, 8), (2, 9), (4, 17), (5, 22), (6, 0), (10, 0), (18, 17)) if name in terminal_navigation else ()
+    width = wrapped_widths.get(name, 80)
+    cells = ((1, 0), (2, 7), (2, 8), (2, 9), (4, 17), (5, 22), (6, 0), (10, 0), (18, 17)) if name in terminal_navigation and width == 80 else ()
+    if name == 'termcap-wrap-color-tail':
+        cells += ((1, 21), (1, 22), (1, 26))
     options = dict(following=following, ready=ready, attribute_cells=cells,
-                   settle_command_escape=not name.startswith('termcap-top-'))
+                   initial_size=(24, width),
+                   settle_command_escape=not name.startswith(('termcap-top-', 'termcap-wrap-')))
     native=report.observe(case,b'',True,**options)
     rust=report.observe(case,b'',False,**options)
     def comparable(value, key):
@@ -106,4 +134,4 @@ for name,commands,query in cases:
     expected=original
     for value in [native,rust]:assert bytes(value['source'])==original and bytes(value['saved'])==expected and value['exit']==0 and value['restored']
     print(name,differences,flush=True)
-assert len(rows)==95 and not any(row['differences'] for row in rows)
+assert len(rows)==114 and not any(row['differences'] for row in rows)

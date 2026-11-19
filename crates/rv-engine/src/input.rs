@@ -1012,6 +1012,9 @@ impl Editor {
                 Key::Enter | Key::Char('\n') => {
                     let scroll = self.command_line_display_rows().saturating_sub(1);
                     self.restore_search_origin();
+                    if scroll != 0 && self.search_input.is_none() {
+                        self.capture_wrapped_listing_echo();
+                    }
                     self.complete_command_line_echo();
                     let command = self.command_line.take().expect("command line");
                     if let Some(input) = self.search_input.take() {

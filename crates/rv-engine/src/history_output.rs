@@ -94,6 +94,7 @@ pub struct HistoryOutput {
     raw_highlights: HistoryHighlights,
     logical_lines: Option<Vec<String>>,
     message_lines: Option<Vec<crate::MessageLine>>,
+    listing_rows_before_overlay: BTreeMap<(usize, usize), String>,
     message_echo: Option<Vec<crate::CommandLineEchoCell>>,
     retains_visible_body: bool,
     positions: Vec<(usize, usize)>,
@@ -247,7 +248,50 @@ impl HistoryOutput {
             self.print_controls = controls;
             self.rewrap(columns);
         }
+        self.paint_wrapped_listing_echo(&lines);
         self.keep_message_lines(lines);
+    }
+    fn paint_wrapped_listing_echo(&mut self, lines: &[crate::MessageLine]) {
+        use unicode_segmentation::UnicodeSegmentation;
+
+        let Some(echo) = lines.first() else {
+            return;
+        };
+        let [first, ..] = echo.wrapped_listing_rows() else {
+            return;
+        };
+        self.lines[0].clone_from(first);
+        if echo.listing_echo_scrolled() && self.more() {
+            // The first input row has scrolled off the screen. Its last
+            // chunk is still available when the pager redraws the first page.
+            self.page_end += 1;
+            self.shown += 1;
+            self.printed = self.shown;
+        }
+        for (row, (line, background)) in self
+            .lines
+            .iter_mut()
+            .zip(echo.wrapped_listing_rows())
+            .enumerate()
+            .take(self.shown)
+            .skip(1)
+        {
+            let width = self.ambiwidth.width(line);
+            let mut column = 0;
+            let suffix = background
+                .grapheme_indices(true)
+                .find_map(|(offset, glyph)| {
+                    let start = column;
+                    column += self.ambiwidth.width(glyph);
+                    (start >= width).then_some((start, &background[offset..]))
+                });
+            if let Some((start, suffix)) = suffix {
+                self.listing_rows_before_overlay
+                    .insert(self.positions[row], line.clone());
+                line.extend(std::iter::repeat_n(' ', start - width));
+                line.push_str(suffix);
+            }
+        }
     }
     fn keep_message_lines(&mut self, lines: Vec<crate::MessageLine>) {
         self.logical_lines = Some(Self::prepare_lines(
@@ -328,6 +372,39 @@ impl HistoryOutput {
     pub fn is_completion_listing(&self) -> bool {
         self.completion_listing
     }
+    fn prepare_listing_scrollback(&mut self, page: usize) -> bool {
+        if !self
+            .message_lines
+            .as_deref()
+            .and_then(|lines| lines.first())
+            .is_some_and(crate::MessageLine::is_listing_echo)
+        {
+            return true;
+        }
+        // The physical newline after a completely full row draws an empty
+        // row, but has no text chunk to replay from the message history.
+        let gaps: Vec<_> = (1..self.printed)
+            .filter(|&row| {
+                let (raw, offset) = self.positions[row - 1];
+                offset != 0
+                    && offset == self.raw_lines[raw].len()
+                    && self.positions[row] == (raw + 1, 0)
+            })
+            .collect();
+        if self.shown - gaps.partition_point(|&row| row < self.shown) <= page {
+            return false;
+        }
+        for row in gaps.into_iter().rev() {
+            self.listing_rows_before_overlay
+                .remove(&self.positions[row]);
+            self.positions.remove(row - 1);
+            self.lines.remove(row);
+            self.printed -= 1;
+            self.shown -= usize::from(row < self.shown);
+            self.page_end -= usize::from(row < self.page_end);
+        }
+        true
+    }
     fn navigate_page(&mut self, key: Key, rows: u16) -> bool {
         let page = usize::from(rows.saturating_sub(1)).max(1);
         let half_page = usize::from(rows / 2).max(1);
@@ -346,15 +423,19 @@ impl HistoryOutput {
         if let Some(count) = back.filter(|_| self.paging) {
             let before = self.shown;
             let first_page = page + usize::from(self.completion_listing);
-            self.page_end = self
-                .shown
-                .saturating_sub(count)
-                .max(first_page)
-                .min(self.shown);
-            self.shown = self.lines.len().min(self.page_end);
+            if before <= page || self.prepare_listing_scrollback(page) {
+                self.page_end = self
+                    .shown
+                    .saturating_sub(count)
+                    .max(first_page)
+                    .min(self.shown);
+                self.shown = self.lines.len().min(self.page_end);
+            }
             if !self.completion_listing {
-                if before != self.shown
-                    && self.shown <= page
+                let first = self.shown.saturating_sub(page);
+                let moved = before != self.shown;
+                if moved
+                    && first == 0
                     && let Some(fragment) = self
                         .message_lines
                         .as_deref()
@@ -365,11 +446,22 @@ impl HistoryOutput {
                     line.clear();
                     line.push_str(fragment);
                 }
+                if moved && !self.listing_rows_before_overlay.is_empty() {
+                    let end = if count == 1 { first + 1 } else { self.shown };
+                    for row in first..end {
+                        if let Some(line) = self
+                            .listing_rows_before_overlay
+                            .remove(&self.positions[row])
+                        {
+                            self.lines[row] = line;
+                        }
+                    }
+                }
                 self.record_screen_change(HistoryScreenChange::Backward {
-                    lines: self.lines[self.shown.saturating_sub(page)..self.shown].to_vec(),
-                    highlights: self.screen_highlights(self.shown.saturating_sub(page)..self.shown),
+                    lines: self.lines[first..self.shown].to_vec(),
+                    highlights: self.screen_highlights(first..self.shown),
                     insert: count == 1,
-                    moved: before != self.shown,
+                    moved,
                 });
             }
             return true;
@@ -493,6 +585,7 @@ impl HistoryOutput {
         );
         self.lines = lines;
         self.positions = positions;
+        self.listing_rows_before_overlay.clear();
         self.shown = self.lines.len().min(self.page_end);
         self.printed = self.shown;
         self.screen_changes.clear();
@@ -531,6 +624,7 @@ impl HistoryOutput {
             raw_highlights: HistoryHighlights::new(),
             logical_lines: None,
             message_lines: None,
+            listing_rows_before_overlay: BTreeMap::new(),
             message_echo: None,
             retains_visible_body: false,
             positions,

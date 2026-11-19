@@ -349,22 +349,24 @@ impl CommandLineEcho {
         self.position = 0;
     }
     pub fn physical_text(&self) -> String {
-        self.physical_text_from(0)
+        self.physical_text_on(0, 0, usize::MAX)
     }
-    fn physical_text_from(&self, start: usize) -> String {
+    fn physical_text_on(&self, row_start: usize, start: usize, row_end: usize) -> String {
         let mut output = String::new();
-        let mut column = 0;
-        for cell in &self.cells {
-            if cell.column < start || cell.width == 0 {
-                continue;
-            }
+        let mut column = row_start;
+        let first = self.cells.partition_point(|cell| cell.column < start);
+        for cell in self.cells[first..]
+            .iter()
+            .take_while(|cell| cell.column < row_end)
+            .filter(|cell| cell.width != 0)
+        {
             output.extend(std::iter::repeat_n(' ', cell.column.saturating_sub(column)));
             output.push_str(&cell.text);
             column = cell.column + cell.width;
         }
         output
     }
-    pub fn listing_echo(&self) -> crate::MessageLine {
+    fn listing_echo(&self) -> crate::MessageLine {
         crate::MessageLine::from(self.physical_text()).with_scrollback(self.scrollback.clone())
     }
     pub fn message_display(
@@ -699,6 +701,18 @@ impl Editor {
         self.command_line.is_none().then_some(())?;
         self.command_line_echo.as_ref()
     }
+    pub fn take_option_listing_echo(&mut self) -> Option<crate::MessageLine> {
+        if self.command_line.is_some() {
+            return None;
+        }
+        self.wrapped_listing_echo
+            .take()
+            .map(|echo| *echo)
+            .or_else(|| {
+                self.completed_command_line_echo()
+                    .map(CommandLineEcho::listing_echo)
+            })
+    }
     /// 本文スクロールによるcmdline再描画では、完了済みの入力表示を消す。
     pub fn clear_completed_command_line_echo(&mut self) {
         if self.command_line.is_none() {
@@ -709,6 +723,7 @@ impl Editor {
         if scroll == 0 {
             return;
         }
+        self.wrapped_listing_echo = None;
         self.command_line_echo = None;
         self.mark_wrapped_file_read(scroll);
         if self.history_output.is_none()
@@ -726,6 +741,52 @@ impl Editor {
             output.command_line_scroll = scroll;
         }
     }
+    pub(super) fn capture_wrapped_listing_echo(&mut self) {
+        if self.input_silent {
+            return;
+        }
+        let command = self.command_line.as_ref().expect("command line");
+        let snapshot;
+        let echo = if let Some(echo) = self.command_line_echo.as_ref() {
+            echo
+        } else {
+            snapshot = CommandLineEcho::snapshot_text_with_ambiwidth(
+                self.command_line_prompt(),
+                command,
+                self.cols,
+                self.ambiwidth(),
+            );
+            &snapshot
+        };
+        let width = usize::from(self.cols).max(1);
+        // Command-line drawing stops before painting the bottom-right cell.
+        let display_end = (width * usize::from(self.rows)).saturating_sub(1);
+        let last_drawn = echo
+            .cells
+            .iter()
+            .rev()
+            .find(|cell| cell.column + cell.width <= display_end)
+            .map_or(0, |cell| cell.column);
+        let last = last_drawn / width;
+        let first = last * width;
+        let fragment = self.command_line_fragment_start().map(|start| {
+            echo.physical_text_on(
+                first,
+                start.clamp(first, last_drawn),
+                display_end.min(first + width),
+            )
+        });
+        let scrolled = self.command_line_display_rows() == usize::from(self.rows);
+        let rows = (0..=(last.min(usize::from(self.rows))))
+            .map(|row| {
+                let first = row * width;
+                echo.physical_text_on(first, first, first + width)
+            })
+            .collect();
+        self.wrapped_listing_echo = Some(Box::new(crate::MessageLine::from_wrapped_listing(
+            rows, fragment, scrolled,
+        )));
+    }
     pub(super) fn complete_command_line_echo(&mut self) {
         if self.command_line_display_rows() > 1 {
             self.command_line_echo = None;
@@ -739,10 +800,16 @@ impl Editor {
                 self.ambiwidth(),
             ));
         }
-        // Vim keeps the last printed chunk of the command line in scrollback.
-        // Cursor movement alone produces no new chunk.
+        let fragment = self.command_line_fragment_start();
+        let echo = self.command_line_echo.as_mut().expect("command echo");
+        echo.cursor = None;
+        echo.scrollback = fragment.map(|column| echo.physical_text_on(0, column, usize::MAX));
+    }
+    // Vim keeps the last printed chunk of the command line in scrollback.
+    // Cursor movement alone produces no new chunk.
+    fn command_line_fragment_start(&self) -> Option<usize> {
         let command = self.command_line.as_ref().expect("command line");
-        let fragment = if !self.input_silent && !command.is_empty() {
+        if !self.input_silent && !command.is_empty() {
             let start = command
                 .as_str()
                 .grapheme_indices(true)
@@ -758,12 +825,10 @@ impl Editor {
             ))
         } else {
             None
-        };
-        let echo = self.command_line_echo.as_mut().expect("command echo");
-        echo.cursor = None;
-        echo.scrollback = fragment.map(|column| echo.physical_text_from(column));
+        }
     }
     pub(super) fn start_command_line_echo(&mut self) {
+        self.wrapped_listing_echo = None;
         self.command_line_draw_start = 0;
         self.command_line_echo = if self.input_silent {
             let mut echo = self.command_line_echo.take().unwrap_or_default();

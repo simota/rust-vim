@@ -22,6 +22,7 @@ VERSION = subprocess.check_output([VIM, '--version'], text=True)
 assert VERSION.startswith('VIM - Vi IMproved 8.2 ')
 BINARY = str(Path(os.environ.get('RV_BIN', ROOT / 'target/debug/rust-vim')).resolve())
 SCREEN = str(Path(os.environ.get('RV_COMMAND_SCREEN', ROOT / 'target/debug/examples/command-screen')).resolve())
+WRAP_SCREEN = str(Path(os.environ.get('RV_COMMAND_WRAP_SCREEN', ROOT / 'target/debug/examples/command-wrap-screen')).resolve())
 WARNING = 'W10: Warning: Changing a readonly file'
 TEXT = b'abcdef\nnext\nlast\n'
 
@@ -106,8 +107,7 @@ def observe(case, signal_byte, native, following=(), ready=None, startup_ready=N
                 full = json.loads(subprocess.check_output(screen_args,
                                                           input=bytes(raw), timeout=10))
             else:
-                driver = str(ROOT / 'target/debug/examples/command-wrap-screen')
-                full = json.loads(subprocess.check_output([driver], input=json.dumps([list(raw),geometry]).encode(), timeout=10))
+                full = json.loads(subprocess.check_output([WRAP_SCREEN], input=json.dumps([list(raw),geometry]).encode(), timeout=10))
             snapshot = {'cursor': full['cursor'], 'rows': [normalize_row(row) for row in full['grid']]}
             if attribute_cells:
                 snapshot['cells'] = full['cells']

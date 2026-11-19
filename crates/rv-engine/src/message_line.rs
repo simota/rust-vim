@@ -18,7 +18,14 @@ pub struct MessageLine {
     display: String,
     print_controls: Box<[crate::print_screen::PrintControl]>,
     highlights: Box<[MessageHighlight]>,
-    scrollback: Option<Box<str>>,
+    listing_echo: Option<Box<ListingEcho>>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct ListingEcho {
+    scrollback: Option<String>,
+    wrapped_rows: Vec<String>,
+    scrolled: bool,
 }
 impl MessageLine {
     pub fn new(bytes: Vec<u8>, display: String) -> Self {
@@ -28,7 +35,7 @@ impl MessageLine {
             display,
             print_controls: Box::default(),
             highlights: Box::default(),
-            scrollback: None,
+            listing_echo: None,
         }
     }
     pub fn text(&self) -> &str {
@@ -62,11 +69,41 @@ impl MessageLine {
         &self.highlights
     }
     pub(super) fn with_scrollback(mut self, scrollback: Option<String>) -> Self {
-        self.scrollback = scrollback.map(String::into_boxed_str);
+        self.listing_echo = scrollback.map(|text| {
+            Box::new(ListingEcho {
+                scrollback: Some(text),
+                wrapped_rows: Vec::new(),
+                scrolled: false,
+            })
+        });
         self
     }
     pub(super) fn scrollback(&self) -> Option<&str> {
-        self.scrollback.as_deref()
+        self.listing_echo.as_ref()?.scrollback.as_deref()
+    }
+    pub(super) fn is_listing_echo(&self) -> bool {
+        self.listing_echo.is_some()
+    }
+    pub(super) fn from_wrapped_listing(
+        wrapped_rows: Vec<String>,
+        scrollback: Option<String>,
+        scrolled: bool,
+    ) -> Self {
+        let mut line = Self::new(wrapped_rows[0].as_bytes().to_vec(), String::new());
+        line.listing_echo = Some(Box::new(ListingEcho {
+            scrollback,
+            wrapped_rows,
+            scrolled,
+        }));
+        line
+    }
+    pub(super) fn wrapped_listing_rows(&self) -> &[String] {
+        self.listing_echo
+            .as_ref()
+            .map_or(&[], |echo| &echo.wrapped_rows)
+    }
+    pub(super) fn listing_echo_scrolled(&self) -> bool {
+        self.listing_echo.as_ref().is_some_and(|echo| echo.scrolled)
     }
     pub fn title(title: &str) -> Self {
         Self::from(title.to_owned()).with_highlights(vec![MessageHighlight {

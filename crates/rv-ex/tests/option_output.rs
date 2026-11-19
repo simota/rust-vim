@@ -105,6 +105,53 @@ fn a_listing_redraws_the_last_command_chunk_when_returning_to_the_top() {
 }
 
 #[test]
+fn wrapped_listing_keeps_the_painted_rows_until_they_are_redrawn() {
+    for (cols, repetitions, initial, title, replay) in [
+        (
+            34,
+            15,
+            ":set! termcap t_zz=xxxxxxxxxxxxxxx",
+            "--- Terminal codes ---",
+            "                                 x",
+        ),
+        (
+            34,
+            38,
+            ":set! termcap t_zz=xxxxxxxxxxxxxxx",
+            "--- Terminal codes ---x",
+            "                      x",
+        ),
+        (14, 50, ":set! termcap ", "odes ---xxxxxx", "            x"),
+    ] {
+        let mut editor = editor();
+        editor.handle(Event::Resize { cols, rows: 24 });
+        input(
+            &mut editor,
+            &format!(":set! termcap t_zz={}\r", "x".repeat(repetitions)),
+        );
+        let output = editor.history_output().unwrap();
+        let title_row = if cols == 14 { 2 } else { 1 };
+        assert_eq!(output.lines()[0], initial);
+        assert_eq!(output.lines()[title_row], title);
+        assert_eq!(
+            output.highlights_on_line(title_row)[0].display.end,
+            if cols == 14 { 8 } else { 22 }
+        );
+        input(&mut editor, " g");
+        let output = editor.history_output().unwrap();
+        assert_eq!(output.lines()[0], replay);
+        assert_eq!(
+            output.lines()[title_row],
+            if cols == 14 {
+                "odes ---"
+            } else {
+                "--- Terminal codes ---"
+            }
+        );
+    }
+}
+
+#[test]
 fn option_listing_uses_paging_before_resuming_a_bar_command() {
     for (answer, number) in [("q", false), ("G", true)] {
         let mut editor = editor();
