@@ -66,6 +66,7 @@ pub(super) struct PendingEx {
     pub request: RequestId,
     pub command: rv_core::ByteText,
     load_command: Option<rv_core::ByteText>,
+    pub(super) read_after_output: bool,
     input: Option<QueuedKey>,
     pub(super) filename: bool,
     option: Option<(&'static str, Vec<crate::MessageLine>)>,
@@ -500,6 +501,7 @@ impl Editor {
             request,
             command,
             load_command: None,
+            read_after_output: false,
             input: self.current_input,
             filename: false,
             option: None,
@@ -523,6 +525,7 @@ impl Editor {
             request,
             command,
             load_command: None,
+            read_after_output: false,
             input: self.current_input,
             filename: false,
             option: None,
@@ -531,6 +534,21 @@ impl Editor {
             warning: None,
             previous_command: self.last_command.clone(),
         });
+        Ok(())
+    }
+
+    pub fn defer_read_after_ex_output(
+        &mut self,
+        request: RequestId,
+        command: rv_core::ByteText,
+        messages: &[crate::MessageLine],
+    ) -> Result<(), String> {
+        self.defer_ex_after_load(request, command)?;
+        let pending = self.pending_ex.as_mut().expect("deferred read");
+        pending.read_after_output = self
+            .history_output
+            .as_ref()
+            .is_some_and(|output| !output.more() && output.has_ex_output_prefix(messages));
         Ok(())
     }
 
@@ -578,6 +596,7 @@ impl Editor {
             request,
             command,
             load_command: None,
+            read_after_output: false,
             input: self.current_input,
             filename: true,
             option: None,

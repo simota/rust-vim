@@ -217,6 +217,7 @@
 - [x] global本体の設定照会と行数報告を同じEx入力の出力に接続（新実PTY19対、連結全56対、Rust 2567件、統合17検査。無出力の通常操作と行削除、Moreからの継続・取消、通常read後のglobalに渡す挿入前画面を検証）
 - [x] 通常read後の範囲printページから挿入前の画面下端を使って復帰（resizeなし、最小scrollと中央寄せ、q/SPACE/Enter、折返し、nomore。新実PTY8対、既存の範囲・連結77対、Rust 2568件、統合17検査）
 - [x] number有効時と行番号指定時のprint報告に行番号を付与（単行・範囲・global・置換、999行と1000行の幅境界、Tab、read後のページ表示を検証。既存を含む実PTY86対、Rust 2569件、統合17検査）
+- [x] 先行printページ内でread報告を最後の出力行へ上書き（SPACE後の通常read、末尾read、後続printと設定照会、qによる取消。追加実PTY5対、既存を含む91対、Rust 2570件、統合17検査）
 - [x] More中のresizeと出力継続（元23+同寸法WINCH1+高さclip2の静的26対、global read/printの元8+幅/readonly/連続resize7の15対。Engine raw位置/所有行のjournal、View物理画面/window fraction/print開始cursor、TUI clip/実scroll/pending-wrap、file報告の省略とRoot SIGWINCHを検証。kernel通知と明示通知の二重送信を除き同寸法条件は保持。1736Rust/全8gate、788file/実binary41本固定で新41・旧19群の全21群成功。ほかの待機・任意read/filter混在は別の未完了項目に保持）
 - [x] 範囲だけを入力したExの移動（通常17+境界12と、元9+追加21のsigned文脈/検索30、計59Main/Native対。負semicolon例外後の現在行を安全なCore Posと別に保持し、j/k・横/取消/空Insert、絶対移動・Normal uとEx undo・load/enew・検索の復帰を検証。正semicolonの最終文字clampと従来quiet/公開strict APIを保持し、bare検索の正/負起点のwrap報告を追加。新Rust13を含む1763Rust/全8gate、802file/実entry41本固定で旧23群+新30の全24群成功。正常editのfile報告2は下記の独立した15条件へ拡張して検証し、file MVP/M3全体は閉じない）
 - [x] 大きい折返し行へ通常jで移動した後のfooter消去（完了済みEx入力を、同bufferの本文viewportが変わる再描画で消し、後続描画でも復活させない。1600/1760字の非scroll保持、1840/1841/4000字のscroll、遠方G、長い先頭行からの移動を新View2・Main/Native7対で検証。b019f24へ表示修正だけを入れた独立sourceで1738Rust/全8gateと新7対成功。Ex移動と統合後の全回帰は別の検証として保持）

@@ -179,7 +179,7 @@ impl HistoryOutput {
     pub fn retains_visible_body(&self) -> bool {
         self.retains_visible_body
     }
-    fn has_ex_output_prefix(&self, lines: &[crate::MessageLine]) -> bool {
+    pub(super) fn has_ex_output_prefix(&self, lines: &[crate::MessageLine]) -> bool {
         (self.print_cursor.is_some() || self.undolist)
             && self
                 .message_lines()
@@ -624,6 +624,19 @@ impl Editor {
             || output.raw_lines().iter().cloned().map(Into::into).collect(),
             |lines| lines.to_vec(),
         )
+    }
+    pub(super) fn replace_last_page_message(&mut self, report: crate::MessageLine, resume: bool) {
+        let Some(output) = self.history_output.as_mut() else {
+            return;
+        };
+        let Some(mut messages) = output.message_lines.take() else {
+            return;
+        };
+        if let Some(last) = messages.last_mut() {
+            *last = report;
+        }
+        output.replace_message_lines(messages, self.cols, true);
+        output.continuing_ex_output = resume;
     }
     pub fn defer_paged_ex(&mut self, command: &str) -> bool {
         self.defer_paged_ex_text(&command.into())

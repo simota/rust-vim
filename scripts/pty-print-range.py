@@ -151,13 +151,22 @@ chains.extend([
     ('print-read-before-global', body, b':1p | 2r <other> | 3,4g/^/p\r', [], read_body),
     ('read-before-global-setting', body, b':2r <other> | 3g/^/set report?\r', [], read_body),
 ])
+read_in_long_body = long_body[:4] + report.OTHER + long_body[4:]
+chains.extend([
+    ('page-read-print', long_body, b':1,39p | 1r <other> | 2p\r', resume, read_in_long_body),
+    ('page-read-only', long_body, b':1,39p | 1r <other>\r', resume, read_in_long_body),
+    ('page-read-eof-print', long_body, b':1,39p | 40r <other> | 41p\r', resume, long_body + report.OTHER),
+    ('page-read-setting', long_body, b':1,39p | 1r <other> | set report?\r', resume, read_in_long_body),
+    ('page-read-cancel', long_body, b':1,39p | 1r <other> | 2p\r', [b'q', b'\x0c'], long_body),
+])
 results = []
 for label, original, command, steps, expected in chains:
     result = {'label': label}
     ready = None if steps else lambda screen: screen['rows'][4] == '~'
+    page_ready = (lambda screen: '-- More --' in screen['rows'][-1]) if label.startswith('page-read-') else None
     for side, native in [('native', True), ('rust', False)]:
         observation = report.observe((label, original, b':edit! ++bin %\r', command, False),
-                                     b'', native, following=steps, startup_ready=ready)
+                                     b'', native, following=steps, startup_ready=ready, ready=page_ready)
         assert bytes(observation['saved']) == expected and bytes(observation['source']) == original
         result[side] = observation
     result['differences'] = [
@@ -167,7 +176,7 @@ for label, original, command, steps, expected in chains:
     results.append(result)
     print(label, result['differences'], flush=True)
 (ROOT / 'target/print-chain-pty.json').write_text(json.dumps({'observations': results}))
-assert len(results) == 56
+assert len(results) == 61
 assert not any(row['differences'] for row in results)
 print(f'Print chains: {len(results)} Main/Native PTY pairs matched', flush=True)
 

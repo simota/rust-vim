@@ -951,6 +951,8 @@ impl Executor {
                 let after = crate::text_part(source, remaining);
                 if let Some(command) = plus_command {
                     editor.defer_edit_command_after_load(request, command, after)?;
+                } else if name == "read" && !messages.is_empty() {
+                    editor.defer_read_after_ex_output(request, after, &messages)?;
                 } else {
                     editor.defer_ex_after_load(request, after)?;
                 }

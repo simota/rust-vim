@@ -275,3 +275,39 @@ fn a_global_started_by_read_continuation_uses_the_pre_read_display_background() 
     assert_eq!(editor.presentation_buffer().text(), source);
     assert_eq!(editor.buffer().text(), "First\n  Second\nAdded\nThird");
 }
+
+#[test]
+fn a_read_resumed_from_more_replaces_the_last_print_with_its_report() {
+    let lines = (1..=40).map(|i| format!("L{i:02}")).collect::<Vec<_>>();
+    let mut editor = Editor::with_text(lines.join("\n")).with_ex_handler(Rc::new(rv_ex::Executor));
+    editor.handle(Event::Resize { cols: 80, rows: 24 });
+    assert!(editor.execute_ex("1,39p | 1r other | 2p").is_empty());
+    assert!(editor.history_output().unwrap().more());
+    let effects = editor.handle(Event::Key(rv_engine::Key::Char(' ')));
+    let [Effect::LoadFile { request, .. }] = effects.as_slice() else {
+        panic!("{effects:?}");
+    };
+    let effects = editor.handle(Event::FileLoaded {
+        request: *request,
+        result: Ok(rv_core::Loaded {
+            text: "Added".into(),
+            readonly: false,
+            options: rv_core::FileOptions::default(),
+            meta: Some(rv_core::FileMeta {
+                modified: None,
+                len: 6,
+            }),
+            recovery: None,
+            roundtrip_warning: false,
+        }),
+    });
+    assert!(effects.is_empty(), "{effects:?}");
+    let output = editor.history_output().expect("file and print output");
+    let mut expected = lines[..38].to_vec();
+    expected.extend(["\"other\" 1L, 6B".to_owned(), "Added".to_owned()]);
+    assert_eq!(output.raw_lines(), expected);
+    assert_eq!(output.shown(), 40);
+    let mut expected = lines;
+    expected.insert(1, "Added".to_owned());
+    assert_eq!(editor.buffer().text(), expected.join("\n"));
+}

@@ -885,7 +885,19 @@ impl Editor {
                         crate::history_output::HistoryBackground::capture(self),
                     ));
                 }
-                let file_report = (startup || ordinary).then_some(report);
+                let page = self
+                    .pending_ex
+                    .as_ref()
+                    .filter(|ex| {
+                        ex.request == pending.request
+                            && ex.read_after_output
+                            && !startup
+                            && read_report.is_none()
+                            && self.range_confirmation_io != Some(pending.request)
+                    })
+                    .map(|ex| !ex.command.is_empty());
+                let page_report = page.map(|resume| (self.file_message_line(&report), resume));
+                let file_report = (startup || ordinary && page_report.is_none()).then_some(report);
                 self.prepare_global_file_read();
                 let before = self.windows[pending.window].cursor;
                 self.record_read_eol(
@@ -1014,6 +1026,9 @@ impl Editor {
                             })
                     };
                     self.show_file_read_report_with_echo(report, echo);
+                }
+                if let Some((line, resume)) = page_report {
+                    self.replace_last_page_message(line, resume);
                 }
                 if let Some(report) = read_report {
                     self.record_global_file_read_complete(pending.buffer);
