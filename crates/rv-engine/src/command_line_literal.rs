@@ -181,7 +181,7 @@ impl Editor {
         if tail {
             self.append_command_line_echo(start);
         } else {
-            self.redraw_command_line_echo();
+            self.redraw_command_line_echo_from(start);
         }
         self.sync_command_line_cursor();
     }

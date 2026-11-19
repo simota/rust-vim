@@ -87,6 +87,24 @@ fn single_column_all_reports_each_scoped_option_once() {
 }
 
 #[test]
+fn a_listing_redraws_the_last_command_chunk_when_returning_to_the_top() {
+    let mut editor = editor();
+    input(&mut editor, ":set! termcap\r");
+    let output = editor.history_output().unwrap();
+    assert_eq!(output.lines()[0], ":set! termcap");
+    input(&mut editor, " ");
+    editor.handle(Event::Resize { cols: 40, rows: 24 });
+    input(&mut editor, "g");
+    let output = editor.history_output().unwrap();
+    assert_eq!(output.lines()[0], "            p");
+    assert_eq!(output.raw_lines()[0], ":set! termcap");
+    assert!(output.screen_changes().iter().any(|change| matches!(
+        change, rv_engine::HistoryScreenChange::Backward { lines, moved: true, .. }
+        if lines.first().is_some_and(|line| line == "            p")
+    )));
+}
+
+#[test]
 fn option_listing_uses_paging_before_resuming_a_bar_command() {
     for (answer, number) in [("q", false), ("G", true)] {
         let mut editor = editor();

@@ -16,8 +16,9 @@ pub struct MessageLine {
     bytes: Vec<u8>,
     text: String,
     display: String,
-    print_controls: Vec<crate::print_screen::PrintControl>,
-    highlights: Vec<MessageHighlight>,
+    print_controls: Box<[crate::print_screen::PrintControl]>,
+    highlights: Box<[MessageHighlight]>,
+    scrollback: Option<Box<str>>,
 }
 impl MessageLine {
     pub fn new(bytes: Vec<u8>, display: String) -> Self {
@@ -25,8 +26,9 @@ impl MessageLine {
             text: String::from_utf8_lossy(&bytes).into_owned(),
             bytes,
             display,
-            print_controls: Vec::new(),
-            highlights: Vec::new(),
+            print_controls: Box::default(),
+            highlights: Box::default(),
+            scrollback: None,
         }
     }
     pub fn text(&self) -> &str {
@@ -53,11 +55,18 @@ impl MessageLine {
         self
     }
     pub fn with_highlights(mut self, highlights: Vec<MessageHighlight>) -> Self {
-        self.highlights = highlights;
+        self.highlights = highlights.into_boxed_slice();
         self
     }
     pub fn highlights(&self) -> &[MessageHighlight] {
         &self.highlights
+    }
+    pub(super) fn with_scrollback(mut self, scrollback: Option<String>) -> Self {
+        self.scrollback = scrollback.map(String::into_boxed_str);
+        self
+    }
+    pub(super) fn scrollback(&self) -> Option<&str> {
+        self.scrollback.as_deref()
     }
     pub fn title(title: &str) -> Self {
         Self::from(title.to_owned()).with_highlights(vec![MessageHighlight {
@@ -69,7 +78,7 @@ impl MessageLine {
         mut self,
         controls: Vec<crate::print_screen::PrintControl>,
     ) -> Self {
-        self.print_controls = controls;
+        self.print_controls = controls.into_boxed_slice();
         self
     }
     pub(super) fn print_controls(&self) -> &[crate::print_screen::PrintControl] {

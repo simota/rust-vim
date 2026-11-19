@@ -353,6 +353,18 @@ impl HistoryOutput {
                 .min(self.shown);
             self.shown = self.lines.len().min(self.page_end);
             if !self.completion_listing {
+                if before != self.shown
+                    && self.shown <= page
+                    && let Some(fragment) = self
+                        .message_lines
+                        .as_deref()
+                        .and_then(|lines| lines.first())
+                        .and_then(crate::MessageLine::scrollback)
+                    && let Some(line) = self.lines.first_mut()
+                {
+                    line.clear();
+                    line.push_str(fragment);
+                }
                 self.record_screen_change(HistoryScreenChange::Backward {
                     lines: self.lines[self.shown.saturating_sub(page)..self.shown].to_vec(),
                     highlights: self.screen_highlights(self.shown.saturating_sub(page)..self.shown),

@@ -188,6 +188,7 @@ pub struct CommandLineEcho {
     native: Option<NativeScreen>,
     special_output: bool,
     ambiwidth: crate::Ambiwidth,
+    scrollback: Option<String>,
 }
 fn command_display_text(text: &ByteText) -> Cow<'_, str> {
     if !text.has_raw_bytes() {
@@ -348,10 +349,13 @@ impl CommandLineEcho {
         self.position = 0;
     }
     pub fn physical_text(&self) -> String {
+        self.physical_text_from(0)
+    }
+    fn physical_text_from(&self, start: usize) -> String {
         let mut output = String::new();
         let mut column = 0;
         for cell in &self.cells {
-            if cell.width == 0 {
+            if cell.column < start || cell.width == 0 {
                 continue;
             }
             output.extend(std::iter::repeat_n(' ', cell.column.saturating_sub(column)));
@@ -359,6 +363,9 @@ impl CommandLineEcho {
             column = cell.column + cell.width;
         }
         output
+    }
+    pub fn listing_echo(&self) -> crate::MessageLine {
+        crate::MessageLine::from(self.physical_text()).with_scrollback(self.scrollback.clone())
     }
     pub fn message_display(
         text: &ByteText,
@@ -732,12 +739,32 @@ impl Editor {
                 self.ambiwidth(),
             ));
         }
-        self.command_line_echo
-            .as_mut()
-            .expect("command echo")
-            .cursor = None;
+        // Vim keeps the last printed chunk of the command line in scrollback.
+        // Cursor movement alone produces no new chunk.
+        let command = self.command_line.as_ref().expect("command line");
+        let fragment = if !self.input_silent && !command.is_empty() {
+            let start = command
+                .as_str()
+                .grapheme_indices(true)
+                .map(|(byte, _)| byte)
+                .take_while(|&byte| byte <= self.command_line_draw_start)
+                .last()
+                .unwrap_or(0);
+            Some(text_display_position(
+                &command.slice(0..start),
+                display_width(self.command_line_prompt(), self.ambiwidth()),
+                self.cols,
+                self.ambiwidth(),
+            ))
+        } else {
+            None
+        };
+        let echo = self.command_line_echo.as_mut().expect("command echo");
+        echo.cursor = None;
+        echo.scrollback = fragment.map(|column| echo.physical_text_from(column));
     }
     pub(super) fn start_command_line_echo(&mut self) {
+        self.command_line_draw_start = 0;
         self.command_line_echo = if self.input_silent {
             let mut echo = self.command_line_echo.take().unwrap_or_default();
             echo.ambiwidth = self.ambiwidth();
@@ -825,6 +852,7 @@ impl Editor {
         let Some(command) = self.command_line.as_ref() else {
             return;
         };
+        self.command_line_draw_start = start;
         let column = text_display_position(
             &command.slice(0..start),
             display_width(self.command_line_prompt(), self.ambiwidth()),
@@ -838,6 +866,14 @@ impl Editor {
         }
     }
     pub(super) fn append_command_line_echo(&mut self, start: usize) {
+        if !self.input_silent
+            && self
+                .command_line
+                .as_ref()
+                .is_some_and(|command| start < command.len())
+        {
+            self.command_line_draw_start = start;
+        }
         if let (Some(echo), Some(command)) = (&mut self.command_line_echo, &self.command_line) {
             echo.append_text(command, start, self.input_silent, self.cols);
         }
@@ -852,10 +888,15 @@ impl Editor {
             }
         } else {
             self.command_line_echo = None;
+            self.command_line_draw_start = 0;
         }
     }
     pub(super) fn redraw_command_line_echo(&mut self) {
+        self.redraw_command_line_echo_from(0);
+    }
+    pub(super) fn redraw_command_line_echo_from(&mut self, start: usize) {
         if !self.input_silent {
+            self.command_line_draw_start = start;
             let prompt = self.command_line_prompt().to_owned();
             if let Some(echo) = self
                 .command_line_echo

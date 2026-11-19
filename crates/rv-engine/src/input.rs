@@ -855,26 +855,28 @@ impl Editor {
                 if let Some(text) = text {
                     if paste == CommandLineRegisterPaste::Typed {
                         self.prepend_keys(command_register_keys(&text));
-                        return Vec::new();
-                    }
-                    let command = self.command_line.as_mut().expect("register input");
-                    let start = self
-                        .command_line_cursor
-                        .unwrap_or(command.len())
-                        .min(command.len());
-                    let tail = start == command.len();
-                    command.insert_text(start, &text);
-                    if self.command_line_cursor.is_some() {
-                        self.command_line_cursor = Some(start + text.len());
-                    }
-                    if tail {
-                        self.append_command_line_echo(start);
                     } else {
-                        self.redraw_command_line_echo();
+                        let command = self.command_line.as_mut().expect("register input");
+                        let start = self
+                            .command_line_cursor
+                            .unwrap_or(command.len())
+                            .min(command.len());
+                        let tail = start == command.len();
+                        command.insert_text(start, &text);
+                        if self.command_line_cursor.is_some() {
+                            self.command_line_cursor = Some(start + text.len());
+                        }
+                        if tail {
+                            self.append_command_line_echo(start);
+                        } else {
+                            self.redraw_command_line_echo();
+                        }
+                        self.sync_command_line_cursor();
                     }
-                    self.sync_command_line_cursor();
                 }
             }
+            // Vim redraws the whole command to clear the register prompt.
+            self.command_line_draw_start = 0;
             return Vec::new();
         }
         let mut literal_tab = key == Key::Char('\t')
@@ -962,6 +964,7 @@ impl Editor {
         let mut echo_append = None;
         let mut echo_rewrite = None;
         let mut echo_redraw = false;
+        let mut echo_redraw_start = 0;
         let register_key = self
             .current_input
             .is_some_and(|input| input.source == KeySource::RegisterPaste);
@@ -1093,6 +1096,7 @@ impl Editor {
                         echo_append = Some(command_cursor);
                     } else {
                         echo_redraw = true;
+                        echo_redraw_start = command_cursor;
                     }
                     command.insert_str(command_cursor, &text);
                     command_cursor += text.len();
@@ -1107,6 +1111,7 @@ impl Editor {
                         )
                     }) {
                         command.replace_range(command_cursor..command_cursor, &text);
+                        echo_redraw_start = command_cursor;
                         command_cursor += text.len();
                         echo_redraw = true;
                     }
@@ -1131,6 +1136,7 @@ impl Editor {
                         echo_append = Some(command_cursor);
                     } else {
                         echo_redraw = true;
+                        echo_redraw_start = command_cursor;
                     }
                     command.insert(command_cursor, c);
                     command_cursor += c.len_utf8();
@@ -1183,7 +1189,7 @@ impl Editor {
             self.rewrite_raw_command_line_echo(start);
         }
         if echo_redraw {
-            self.redraw_command_line_echo();
+            self.redraw_command_line_echo_from(echo_redraw_start);
         }
         self.sync_command_line_cursor();
         Vec::new()

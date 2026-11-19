@@ -53,6 +53,21 @@ terminal_cases = [
 ]
 terminal_cases += [(f'termcap-colors-{colors}', [f'set t_Co={colors}'], 'set! termcap', [])
                    for colors in [0, 2, 8, 16]]
+scrollback_cases = [
+    ('termcap-top-g', 'set termcap', b'g'),
+    ('termcap-top-b', 'set! termcap', b'b'),
+    ('termcap-top-space', 'set! termcap ', b'g'),
+    ('termcap-top-left', 'set! termcap\x1b[D', b'g'),
+    ('termcap-top-delete', 'set! termcapx\x08', b'g'),
+    ('termcap-top-insert', 'set! termap\x1b[D\x1b[Dc', b'g'),
+    ('termcap-top-complete', 'set! termca\t', b'g'),
+    ('termcap-top-wide', 'set! termcap t_zz=界', b'g'),
+    ('termcap-top-tab', 'set! termcap \x16\t', b'g'),
+    ('termcap-top-combining', 'set! termcap t_zz=a\u0301', b'g'),
+    ('termcap-top-register', 'set! termcap t_zz=\x12"', b'g'),
+    ('termcap-top-literal-register', 'set! termcap t_zz=\x12\x12"', b'g'),
+]
+terminal_cases += [(name, [], command, [b' ', back]) for name, command, back in scrollback_cases]
 terminal_navigation = {name: keys for name, _, _, keys in terminal_cases}
 cases += [(name, commands, query) for name, commands, query, _ in terminal_cases]
 
@@ -64,16 +79,21 @@ def output_screen(screen, cells):
     return screen['rows'], screen['cursor'], sample
 
 output=Path(os.environ.get('RV_OPTION_OUTPUT_OBSERVATIONS','target/option-output-pty.json'));rows=[]
+register_cases = {'termcap-top-register', 'termcap-top-literal-register'}
 for name,commands,query in cases:
     prelude=b''.join((':'+command+'\r').encode() for command in commands)
+    if name in register_cases:
+        prelude += b'0y3l'
     case=(name,original,prelude,(':'+query+'\r').encode(),False)
     def ready(screen):return any('shiftwidth=' in row or 'number' in row or 'noignorecase' in row or 'E20:' in row or 'E481:' in row or 'E16:' in row or 'E474:' in row or 'E477:' in row or 'E486:' in row or 'E518:' in row or 'E521:' in row or 'E846:' in row or 'shell=' in row or 'shellcmdflag=' in row or ('CUSTOM' in row and '   ' in row) or '-- More --' in row or '--- Terminal ' in row or 't_k1 <F1>' in row for row in screen['rows'])
     def finish(screen):return b'q' if '-- More --' in screen['rows'][-1] else (b'\r' if 'Press ENTER' in screen['rows'][-1] else b'')
     navigate = terminal_navigation.get(name, [b'G'] if name in ['many-finish','many-bar-finish','bar-many-finish','bar-many-tail-finish'] else [])
     following=navigate+[finish,b'\x0c']
     cells = ((1, 0), (2, 7), (2, 8), (2, 9), (4, 17), (5, 22), (6, 0), (10, 0), (18, 17)) if name in terminal_navigation else ()
-    native=report.observe(case,b'',True,following=following,ready=ready,attribute_cells=cells)
-    rust=report.observe(case,b'',False,following=following,ready=ready,attribute_cells=cells)
+    options = dict(following=following, ready=ready, attribute_cells=cells,
+                   settle_command_escape=not name.startswith('termcap-top-'))
+    native=report.observe(case,b'',True,**options)
+    rust=report.observe(case,b'',False,**options)
     def comparable(value, key):
         if key in ('post', 'acknowledged'):
             return output_screen(value[key], cells)
@@ -86,4 +106,4 @@ for name,commands,query in cases:
     expected=original
     for value in [native,rust]:assert bytes(value['source'])==original and bytes(value['saved'])==expected and value['exit']==0 and value['restored']
     print(name,differences,flush=True)
-assert len(rows)==83 and not any(row['differences'] for row in rows)
+assert len(rows)==95 and not any(row['differences'] for row in rows)

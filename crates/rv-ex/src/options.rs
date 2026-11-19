@@ -243,7 +243,7 @@ fn emit_option_title(editor: &mut Editor, messages: &mut Vec<MessageLine>, title
         && editor.input_context().is_some()
         && let Some(echo) = editor.completed_command_line_echo()
     {
-        emit_option_report(editor, messages, echo.physical_text().into());
+        emit_option_report(editor, messages, echo.listing_echo());
     }
     emit_option_report(editor, messages, MessageLine::title(title));
 }
