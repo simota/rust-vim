@@ -479,6 +479,13 @@ impl Editor {
         op: Option<crate::Operator>,
         register: Option<crate::RegisterName>,
     ) {
+        self.last_motion_kind = if self.search_offset.line {
+            crate::MotionKind::Linewise
+        } else if self.search_offset.end {
+            crate::MotionKind::Inclusive
+        } else {
+            crate::MotionKind::Exclusive
+        };
         match result {
             Err(error) => {
                 self.message = Some(error);
@@ -492,15 +499,10 @@ impl Editor {
                         self.buffer(),
                         before,
                         next,
-                        if self.search_offset.line {
-                            crate::MotionKind::Linewise
-                        } else if self.search_offset.end {
-                            crate::MotionKind::Inclusive
-                        } else {
-                            crate::MotionKind::Exclusive
-                        },
+                        self.last_motion_kind,
                         op,
                     ) {
+                        self.last_motion_kind = result.kind;
                         self.operate_range(op, result, register, true);
                     } else {
                         self.cancel_change();

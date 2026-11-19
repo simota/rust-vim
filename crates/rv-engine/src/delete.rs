@@ -16,6 +16,7 @@ impl Editor {
         register: Option<RegisterName>,
         record: bool,
     ) {
+        self.last_motion_kind = crate::MotionKind::Exclusive;
         if !self.writable_register(register) {
             return;
         }
@@ -52,11 +53,15 @@ impl Editor {
             .native_position(Pos { byte: end, ..pos })
             .unwrap();
         let deleted = self.buffer().native_byte_text(first..last).unwrap();
-        let byte = if end < line.len_bytes() {
+        let at_end = end == line.len_bytes();
+        let byte = if !at_end {
             pos.byte
         } else {
             line.editing_previous_boundary(pos.byte).unwrap_or(0)
         };
+        if at_end {
+            self.last_motion_kind = crate::MotionKind::Inclusive;
+        }
         if record && let Some(request) = self.readonly_warning_request() {
             self.registers.record(
                 Operator::Delete,

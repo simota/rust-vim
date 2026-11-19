@@ -1,5 +1,15 @@
-use crate::{Editor, Operator, Register, RegisterKind, RegisterName};
+use crate::{
+    BufferId, Command, Editor, Effect, MotionForce, MotionKind, Operator, Register, RegisterKind,
+    RegisterName,
+};
 use rv_core::{Edit, MarkPolicy, Pos, Transaction};
+
+pub(super) struct SubstituteOperator {
+    command: Command,
+    buffer: BufferId,
+    start: Pos,
+    kind: MotionKind,
+}
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum OperatorContext {
@@ -16,6 +26,58 @@ impl OperatorContext {
 }
 
 impl Editor {
+    pub(super) fn start_substitute_operator(
+        &mut self,
+        command: Command,
+        force: Option<MotionForce>,
+    ) -> Vec<Effect> {
+        let kind = match (force, self.last_motion_kind) {
+            (Some(MotionForce::Line), _) => MotionKind::Linewise,
+            (Some(MotionForce::Character), MotionKind::Exclusive) => MotionKind::Inclusive,
+            (Some(MotionForce::Character), _) => MotionKind::Exclusive,
+            (None, kind) => kind,
+        };
+        let window = &self.windows[self.active_window];
+        self.pending_substitute_operator = Some(SubstituteOperator {
+            command,
+            buffer: window.buffer,
+            start: window.cursor,
+            kind,
+        });
+        self.execute_ex("%s//~/&")
+    }
+
+    pub(super) fn finish_substitute_operator(&mut self) -> Vec<Effect> {
+        if self.pending_substitute.is_some() || self.pending_readonly.is_some() {
+            return Vec::new();
+        }
+        let Some(task) = self.pending_substitute_operator.take() else {
+            return Vec::new();
+        };
+        if self.windows[self.active_window].buffer != task.buffer {
+            return Vec::new();
+        }
+        let Command::Operate { op, register, .. } = task.command else {
+            unreachable!("operator pending during substitution");
+        };
+        let start = self.buffer().editing_floor_pos(task.start);
+        let end = self.windows[self.active_window].cursor;
+        let result = crate::operator_motion::normalize(self.buffer(), start, end, task.kind, op)
+            .expect("substitution left valid operator positions");
+        self.last_motion_kind = result.kind;
+        self.begin_change(task.command);
+        if op.is_case() {
+            let cursor = result.range.start;
+            self.case_range_with_cursor(op, result, cursor);
+        } else {
+            self.set_cursor(result.range.start);
+            self.operate_range(op, result, register, false);
+        }
+        self.check_pcmark();
+        self.finish_change();
+        self.clipboard_write_effects()
+    }
+
     pub(super) fn operate_motion(
         &mut self,
         op: Operator,
@@ -27,6 +89,7 @@ impl Editor {
             self.repeat_search(reverse, count, Some(op), register);
             return;
         }
+        self.last_motion_kind = motion.kind();
         if let crate::Motion::Mark { name, .. } = motion
             && self
                 .file_marks
@@ -68,6 +131,16 @@ impl Editor {
                 self.execute_motion(motion, count);
             }
             return;
+        };
+        self.last_motion_kind = if motion == crate::Motion::Right
+            && self
+                .buffer()
+                .line_content(result.range.end.line)
+                .is_some_and(|line| !line.is_empty() && result.range.end.byte == line.len_bytes())
+        {
+            MotionKind::Inclusive
+        } else {
+            result.kind
         };
         if matches!(
             motion,
@@ -154,6 +227,7 @@ impl Editor {
         let pos = self.windows[self.active_window].cursor;
         match crate::text_object::select(self.buffer(), pos, object, count, op) {
             Ok(result) => {
+                self.last_motion_kind = result.kind;
                 let start = result.range.start;
                 let linewise = result.kind == crate::MotionKind::Linewise;
                 self.operate_range(op, result, register, false);
@@ -189,6 +263,9 @@ impl Editor {
         numbered: bool,
         context: OperatorContext,
     ) {
+        if context == OperatorContext::Visual {
+            self.last_motion_kind = result.kind;
+        }
         if op.is_case() {
             self.case_range(op, result);
             return;
@@ -392,6 +469,7 @@ impl Editor {
         count: u32,
         register: Option<RegisterName>,
     ) {
+        self.last_motion_kind = MotionKind::Linewise;
         if count > 1
             && self.windows[self.active_window].cursor.line == self.buffer().line_count() - 1
         {

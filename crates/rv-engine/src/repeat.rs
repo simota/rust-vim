@@ -342,6 +342,15 @@ fn command_keys(command: Command, search: Option<&rv_core::ByteText>) -> Vec<Key
             text.push_str(prefix);
             match target {
                 Target::Line => text.push(line_key),
+                Target::RepeatSubstitute { force } => {
+                    if let Some(force) = force {
+                        text.push(match force {
+                            crate::MotionForce::Character => 'v',
+                            crate::MotionForce::Line => 'V',
+                        });
+                    }
+                    text.push_str("g&");
+                }
                 Target::Motion(Motion::Mark { name, linewise }) => {
                     text.push(if linewise { '\'' } else { '`' });
                     text.push(name);

@@ -98,7 +98,8 @@ mod parser;
 mod readonly_warning;
 pub use input::{ExternalAcknowledgement, InputBufferEvent, KeySource, QueuedKey};
 pub use parser::{
-    Command, InsertEntry, Motion, Operator, Parse, Parser, RegisterName, Target, TextObject,
+    Command, InsertEntry, Motion, MotionForce, Operator, Parse, Parser, RegisterName, Target,
+    TextObject,
 };
 pub use readonly_warning::READONLY_WARNING;
 mod loading;
@@ -553,6 +554,8 @@ pub struct Editor {
     script_normal_finished: bool,
     global: Option<ex_global::GlobalFrame>,
     pending_substitute: Option<substitute::confirm::PendingSubstitute>,
+    pending_substitute_operator: Option<operator::SubstituteOperator>,
+    last_motion_kind: MotionKind,
     pending_range_confirmation: Option<range_confirmation::PendingRangeConfirmation>,
     script_ex_active: bool,
     startup_source: Option<(std::path::PathBuf, usize)>,
@@ -740,6 +743,8 @@ impl Default for Editor {
             script_normal_finished: false,
             global: None,
             pending_substitute: None,
+            pending_substitute_operator: None,
+            last_motion_kind: MotionKind::Exclusive,
             pending_range_confirmation: None,
             script_ex_active: false,
             startup_source: None,
@@ -929,6 +934,7 @@ impl Editor {
         }
         let mode = self.mode;
         let mut effects = self.handle_event(event);
+        effects.extend(self.finish_substitute_operator());
         if self.unreported_move.is_some() && !self.unreported_move_is_visible() {
             self.unreported_move = None;
         }

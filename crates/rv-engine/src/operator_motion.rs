@@ -8,6 +8,19 @@ pub enum MotionKind {
     Inclusive,
     Linewise,
 }
+impl Motion {
+    pub(super) fn kind(self) -> MotionKind {
+        match self {
+            Self::Up
+            | Self::Down
+            | Self::FirstLine
+            | Self::LastLine
+            | Self::Mark { linewise: true, .. } => MotionKind::Linewise,
+            Self::LineEnd | Self::LastLineEnd | Self::WordEnd => MotionKind::Inclusive,
+            _ => MotionKind::Exclusive,
+        }
+    }
+}
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct MotionResult {
     pub range: Range<Pos>,

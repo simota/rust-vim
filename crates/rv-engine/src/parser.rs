@@ -59,6 +59,12 @@ pub enum Target {
     Motion(Motion),
     TextObject(TextObject),
     Line,
+    RepeatSubstitute { force: Option<MotionForce> },
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MotionForce {
+    Character,
+    Line,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum InsertEntry {
@@ -202,6 +208,7 @@ pub struct Parser {
     before: Option<u32>,
     after: Option<u32>,
     operator: Option<Operator>,
+    motion_force: Option<MotionForce>,
     prefix: Prefix,
 }
 impl Parser {
@@ -244,6 +251,9 @@ impl Parser {
         }
     }
     fn target(&self, target: Target) -> Parse {
+        if self.motion_force.is_some() && !matches!(target, Target::RepeatSubstitute { .. }) {
+            return Parse::Invalid;
+        }
         if let Some(op) = self.operator {
             Parse::Done(Command::Operate {
                 op,
@@ -355,8 +365,14 @@ impl Parser {
             Prefix::G => {
                 return if c == 'g' {
                     self.target(Target::Motion(Motion::FirstLine))
-                } else if c == '&' && self.operator.is_none() {
-                    Parse::Done(Command::RepeatSubstituteAll)
+                } else if c == '&' {
+                    if self.operator.is_some() {
+                        self.target(Target::RepeatSubstitute {
+                            force: self.motion_force,
+                        })
+                    } else {
+                        Parse::Done(Command::RepeatSubstituteAll)
+                    }
                 } else if !visual && matches!(c, 'u' | 'U' | '~') {
                     let op = match c {
                         'u' => Operator::Lowercase,
@@ -463,6 +479,14 @@ impl Parser {
             self.prefix = Prefix::G;
             return Parse::NeedMore;
         }
+        if self.operator.is_some() && matches!(c, 'v' | 'V') {
+            self.motion_force = Some(if c == 'V' {
+                MotionForce::Line
+            } else {
+                MotionForce::Character
+            });
+            return Parse::NeedMore;
+        }
         if (self.operator.is_some() || visual) && matches!(c, 'i' | 'a') {
             self.prefix = Prefix::Object(c == 'a');
             return Parse::NeedMore;
@@ -515,6 +539,9 @@ impl Parser {
             };
         }
         if matches!(c, '/' | '?') {
+            if self.motion_force.is_some() {
+                return Parse::Invalid;
+            }
             return Parse::Done(Command::StartSearch {
                 forward: c == '/',
                 op: self.operator,

@@ -38,6 +38,55 @@ fn normal_g_ampersand_uses_the_last_search_and_preserves_the_flags() {
 }
 
 #[test]
+fn operator_pending_g_ampersand_uses_the_previous_motion_kind() {
+    for (keys, expected) in [
+        ("jdg&", "X X b"),
+        ("jldg&", "X X b\nX\nlXst"),
+        ("j$dg&", "X X b\nX X Xst"),
+        ("jldVg&", "X X b"),
+    ] {
+        let mut e = editor("a a b\na a b\na a b\na a b\nlast");
+        for key in ":1s/a/X/g\r".chars().chain(keys.chars()) {
+            e.handle(Event::Key(Key::Char(key)));
+        }
+        assert_eq!(e.buffer().text(), expected, "{keys}");
+    }
+}
+
+#[test]
+fn operator_pending_g_ampersand_finishes_after_confirmation_or_error() {
+    for (keys, expected) in [
+        (":1s/a/X/gc\rajyg&yq", "X a b\n"),
+        (":1s/a/X/gc\rajyg&q", "a a b\n"),
+        (":1s/a/X/gc\rajyg&\x03", "a a b\n"),
+        ("jyg&", "a a b\n"),
+    ] {
+        let mut e = editor("a a b\na a b\na a b\na a b\nlast");
+        for key in keys.chars() {
+            e.handle(Event::Key(Key::Char(key)));
+        }
+        assert_eq!(
+            e.register(RegisterName::new('"').unwrap())
+                .as_ref()
+                .map(|register| register.text.as_str()),
+            Some(expected),
+            "{keys:?}"
+        );
+    }
+}
+
+#[test]
+fn operator_pending_g_ampersand_remembers_the_visual_operator_motion() {
+    let mut e = editor("a a b\na a b\na a b\na a b\nlast");
+    for key in ":1s/a/X/g\rjvlyyg&".chars() {
+        e.handle(Event::Key(Key::Char(key)));
+    }
+    let yank = e.register(RegisterName::new('"').unwrap()).unwrap();
+    assert_eq!(yank.kind, rv_engine::RegisterKind::Charwise);
+    assert_eq!(yank.text.as_str(), "X X b\nX X b\nX X b\nl");
+}
+
+#[test]
 fn repeated_substitution_keeps_the_line_end_preference() {
     for command in ["s", "&", "&&", "~"] {
         let mut e = editor("a first\n  a second\n  a third");

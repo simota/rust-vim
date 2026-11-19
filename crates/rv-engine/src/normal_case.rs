@@ -3,23 +3,32 @@ use rv_core::{Edit, MarkPolicy, Pos, Transaction, UndoSave};
 
 impl Editor {
     pub(super) fn case_range(&mut self, op: Operator, result: MotionResult) {
+        let mut cursor = result.range.start;
+        if result.kind == MotionKind::Linewise {
+            cursor.byte = 0;
+        }
+        self.case_range_with_cursor(op, result, cursor);
+    }
+
+    pub(super) fn case_range_with_cursor(
+        &mut self,
+        op: Operator,
+        result: MotionResult,
+        cursor: Pos,
+    ) {
         let mut first = result.range.start;
         let mut last = result.range.end;
-        let cursor = if result.kind == MotionKind::Linewise {
+        if result.kind == MotionKind::Linewise {
             first.byte = 0;
             last.byte = self.buffer().line_content(last.line).unwrap().len_bytes();
-            first
-        } else {
-            if result.kind == MotionKind::Inclusive {
-                last.byte = self
-                    .buffer()
-                    .line_content(last.line)
-                    .unwrap()
-                    .editing_next_boundary(last.byte)
-                    .unwrap_or(last.byte);
-            }
-            first
-        };
+        } else if result.kind == MotionKind::Inclusive {
+            last.byte = self
+                .buffer()
+                .line_content(last.line)
+                .unwrap()
+                .editing_next_boundary(last.byte)
+                .unwrap_or(last.byte);
+        }
         self.set_cursor(cursor);
         if self.reject_unmodifiable() {
             self.cancel_change();

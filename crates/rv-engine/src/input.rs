@@ -329,8 +329,8 @@ impl Editor {
         self.current_input
     }
     pub(super) fn drain_input(&mut self) -> Vec<Effect> {
+        let mut effects = self.finish_substitute_operator();
         self.activate_history_report();
-        let mut effects = Vec::new();
         let mut consumed = 0;
         while consumed < INPUT_QUANTUM
             && !self.history_report_blocks_input()
@@ -463,6 +463,7 @@ impl Editor {
             } else {
                 self.consume_key(input.key)
             };
+            next.extend(self.finish_substitute_operator());
             next.extend(self.take_startup_load_effects());
             let mut clipboard = self.clipboard_write_effects();
             clipboard.append(&mut next);
@@ -1295,8 +1296,12 @@ impl Editor {
                 if self.cursor().0 != before {
                     self.execute_motion(crate::Motion::FirstNonBlank, None);
                 }
+                self.last_motion_kind = crate::MotionKind::Linewise;
             }
-            Command::Move { motion, count } => self.execute_motion(motion, count),
+            Command::Move { motion, count } => {
+                self.last_motion_kind = motion.kind();
+                self.execute_motion(motion, count);
+            }
             Command::DeleteChar { register, count } => {
                 self.delete_char(count.unwrap_or(1), register)
             }
@@ -1318,6 +1323,10 @@ impl Editor {
                 register,
                 count,
             } => self.operate_object(op, object, count.unwrap_or(1), register),
+            Command::Operate {
+                target: crate::Target::RepeatSubstitute { force },
+                ..
+            } => return self.start_substitute_operator(command, force),
             Command::Put {
                 before,
                 register,

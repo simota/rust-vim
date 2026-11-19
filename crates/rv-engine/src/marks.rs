@@ -62,7 +62,7 @@ impl Editor {
         window.context_marks = [Some(window.cursor), window.context_marks[0]];
     }
     pub(super) fn check_pcmark(&mut self) {
-        if self.global.is_some() {
+        if self.global.is_some() || self.pending_substitute_operator.is_some() {
             return;
         }
         let window = &mut self.windows[self.active_window];

@@ -69,6 +69,18 @@ cases = [
      None, [], {}, b'X X\n~ ~\n'),
     ('normal-g-ampersand-no-pattern', b'cpo&vim', b'jg&',
      None, [], {}, initial),
+    ('operator-g-ampersand-line-delete', b'cpo&vim\r:1s/a/X/g', b'jdg&',
+     None, [], {}, b'X X\n'),
+    ('operator-g-ampersand-character-delete', b'cpo&vim\r:1s/a/X/g', b'jldg&',
+     None, [], {}, b'X X\n X\n'),
+    ('operator-g-ampersand-forced-line', b'cpo&vim\r:1s/a/X/g', b'jldVg&',
+     None, [], {}, b'X X\n'),
+    ('operator-g-ampersand-yank', b'cpo&vim\r:1s/a/X/g', b'jyg&',
+     None, [], {}, b'X X\nX X\n'),
+    ('operator-g-ampersand-confirm', b'cpo&vim\r:1s/a/X/gc\ra', b'jdg&',
+     confirm, [b'a'], {}, b'X X\n'),
+    ('operator-g-ampersand-confirm-quit', b'cpo&vim\r:1s/a/X/gc\ra', b'jdg&',
+     confirm, [b'q'], {}, b'X X\n'),
 ]
 output = Path(os.environ.get('RV_SUBSTITUTE_DEFAULTS_PTY',
                              report.ROOT / 'target/substitute-defaults-pty.json'))
