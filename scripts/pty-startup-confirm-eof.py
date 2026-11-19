@@ -92,7 +92,18 @@ for label, config, answer, continuation, expected in CASES:
                 events.append({'continuation': list(continuation), 'raw_size': len(raw)})
                 os.write(master, continuation)
                 pump(.3)
-                before_acknowledgement = screen()
+                first_line = expected.splitlines()[0].decode()
+                deadline = time.monotonic() + 10
+                while True:
+                    before_acknowledgement = screen()
+                    if any('Press ENTER' in line for line in before_acknowledgement['rows']):
+                        break
+                    if (before_acknowledgement['rows'][0] == first_line
+                            and not termios.tcgetattr(slave)[3] & (termios.ICANON | termios.ECHO)):
+                        break
+                    assert process.poll() is None and time.monotonic() < deadline, (
+                        label, who, before_acknowledgement)
+                    pump(.02)
                 acknowledgements = []
                 deadline = time.monotonic() + 10
                 while process.poll() is None and any('Press ENTER' in line for line in screen()['rows']):
