@@ -140,14 +140,6 @@ impl Editor {
         }
         let mut expanded = Vec::new();
         let mut bytes = command.as_bytes().iter().copied().peekable();
-        if command.is_empty() {
-            expanded.extend_from_slice(
-                self.last_shell_command
-                    .as_ref()
-                    .ok_or("前のシェルコマンドがありません")?
-                    .as_bytes(),
-            );
-        }
         while let Some(byte) = bytes.next() {
             if byte == b'\\' && bytes.peek() == Some(&b'!') {
                 bytes.next();
@@ -156,7 +148,7 @@ impl Editor {
                 expanded.extend_from_slice(
                     self.last_shell_command
                         .as_ref()
-                        .ok_or("前のシェルコマンドがありません")?
+                        .ok_or("E34: No previous command")?
                         .as_bytes(),
                 );
             } else {

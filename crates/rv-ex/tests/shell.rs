@@ -104,8 +104,10 @@ fn shell_failure_is_reported_without_changing_the_buffer() {
 #[test]
 fn shell_history_repeats_and_escaped_bang_is_literal() {
     let mut e = editor();
-    e.execute_ex("!");
-    assert!(e.message().is_some());
+    for command in ["!!", "!echo !"] {
+        assert!(e.execute_ex(command).is_empty());
+        assert_eq!(e.message(), Some("E34: No previous command"));
+    }
     let id = request(&mut e, "!printf x");
     e.handle(Event::ShellDone {
         request: id,
@@ -122,6 +124,36 @@ fn shell_history_repeats_and_escaped_bang_is_literal() {
     });
     let effects = e.execute_ex(r"!printf \!");
     assert!(matches!(&effects[0],Effect::RunShell {command,..} if command=="printf !"));
+}
+
+#[test]
+fn empty_shell_command_replaces_history_and_can_be_repeated() {
+    for previous in [None, Some("!printf old")] {
+        let mut editor = editor();
+        if let Some(previous) = previous {
+            let request = request(&mut editor, previous);
+            editor.handle(Event::ShellDone {
+                request,
+                result: Ok(status(0)),
+            });
+        }
+        for command in ["!", "!!"] {
+            let effects = editor.execute_ex(command);
+            let [
+                Effect::RunShell {
+                    request, command, ..
+                },
+            ] = effects.as_slice()
+            else {
+                panic!("{effects:?} {:?}", editor.message());
+            };
+            assert!(command.is_empty());
+            editor.handle(Event::ShellDone {
+                request: *request,
+                result: Ok(status(0)),
+            });
+        }
+    }
 }
 #[test]
 fn shell_settings_can_change_without_mutating_the_pending_effect() {

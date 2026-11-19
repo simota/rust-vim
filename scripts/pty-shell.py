@@ -5,6 +5,8 @@ from pathlib import Path
 
 ROOT=Path(__file__).resolve().parents[1]
 NATIVE=os.environ.get('RV_REFERENCE_VIM',shutil.which('vim'))
+BINARY=Path(os.environ.get('RV_SHELL_PTY_BINARY',ROOT/'target/debug/rust-vim'))
+SCREEN=Path(os.environ.get('RV_SHELL_PTY_SCREEN',ROOT/'target/debug/examples/command-screen'))
 OUTPUT=Path(os.environ.get('RV_SHELL_PTY_OBSERVATIONS','/tmp/rust-vim-shell-pty.json'))
 observations=[]
 assert subprocess.check_output([NATIVE,'--version'],text=True).startswith('VIM - Vi IMproved 8.2 ')
@@ -26,7 +28,7 @@ def run(case,native):
         master,slave=pty.openpty();fcntl.ioctl(slave,termios.TIOCSWINSZ,struct.pack('HHHH',24,80,0,0));before=termios.tcgetattr(slave)
         def session():
             os.setsid();fcntl.ioctl(0,termios.TIOCSCTTY,0)
-        args=([NATIVE,'-Nu','NONE','-N','-n','-i','NONE'] if native else [str(ROOT/'target/debug/rust-vim'),'-u','NONE'])+[str(target)]
+        args=([NATIVE,'-Nu','NONE','-N','-n','-i','NONE'] if native else [str(BINARY),'-u','NONE'])+[str(target)]
         proc=subprocess.Popen(args,stdin=slave,stdout=slave,stderr=slave,preexec_fn=session,env={**os.environ,'TERM':'xterm-256color','SHELL':'/bin/sh'},cwd=base if argument is not None else None)
         raw=bytearray()
         def wait(predicate):
@@ -36,9 +38,43 @@ def run(case,native):
                 if select.select([master],[],[],.02)[0]:raw.extend(os.read(master,65536))
                 if proc.poll() is not None and not predicate():raise AssertionError((case,native,proc.returncode,bytes(raw[-3000:])))
         def send(data):os.write(master,data)
+        def shell_history():
+            shell = base / 'shell'
+            called = base / 'argv'
+            shell.write_text('#!/bin/sh\nprintf "%s|%s|%s\\n" "$#" "$1" "$2" >> ' + str(called) + '\n')
+            shell.chmod(0o755)
+            send(f':set shell={shell}\r'.encode())
+            expected = []
+            if case == 'missing-shell-history':
+                def footer():
+                    screen = json.loads(subprocess.check_output(
+                        [SCREEN, '--full'],
+                        input=bytes(raw), timeout=10))
+                    return ''.join(screen['grid'][-1]).rstrip()
+                for command in (b':!!', b':!echo !'):
+                    send(command)
+                    wait(lambda: footer() == command.decode())
+                    send(b'\r')
+                    wait(lambda: footer() == 'E34: No previous command')
+                assert not called.exists()
+                return
+            commands = [(b':!\r', ''), (b':!!\r', '')]
+            if case == 'empty-after-command':
+                commands.insert(0, (b':!echo before\r', 'echo before'))
+            for command, argument in commands:
+                offset = len(raw)
+                send(command)
+                wait(lambda: b'Press ENTER or type command to continue' in raw[offset:])
+                expected.append('2|-c|' + argument)
+                assert called.read_text().splitlines() == expected
+                if command != commands[-1][0]:
+                    send(b'\r')
         try:
             wait(lambda:b'abcdef' in re.sub(rb'\x1b\[[0-?]*[ -/]*[@-~]',b'',raw))
-            if case=='missing':
+            history = case in ('empty-shell-history', 'empty-after-command', 'missing-shell-history')
+            if history:
+                shell_history()
+            elif case=='missing':
                 send(b':set shell=/nonexistent/rust-vim-shell\r');time.sleep(.15);send(b':!true\r')
             else:
                 command=(':!/usr/bin/python3 '+str(child)+(' %:t:S' if case.startswith('filename') else '')).encode()
@@ -46,8 +82,9 @@ def run(case,native):
                 send(command+b'\r'+(b'payload\r' if case=='typeahead' else b''))
             if case in ('input','interrupt'):
                 wait(ready.exists);send(b'payload\r' if case in ('input','typeahead') else b'\x03')
-            wait(lambda:b'Press ENTER or type command to continue' in raw)
-            if case not in ('interrupt','missing'):
+            if case != 'missing-shell-history':
+                wait(lambda:b'Press ENTER or type command to continue' in raw)
+            if not history and case not in ('interrupt','missing'):
                 actual=json.loads(state.read_text());expected={'tty':[True]*3,'input':'payload' if case in ('input','typeahead') else ''};expected.update({'args':[list(filename)]} if case.startswith('filename') else {'args':[list(argument)]} if argument is not None else {});assert actual==expected,actual
             if case=='exit7':
                 assert b'7' in raw
@@ -58,7 +95,8 @@ def run(case,native):
             if case=='exit122':assert b'Cannot execute shell /bin/sh' in raw
             if case=='interrupt':assert b'Command terminated' in raw
             if case=='missing':assert b'Cannot execute shell /nonexistent/rust-vim-shell' in raw
-            if case=='ack-tail':send(b'\rx:wq\r')
+            if case=='missing-shell-history':send(b'x:wq\r')
+            elif case=='ack-tail':send(b'\rx:wq\r')
             else:
                 send(b'x' if case=='ack-x' else b'\r');time.sleep(.15);send(b':wq\r' if case=='ack-x' else b'x:wq\r')
             wait(lambda:proc.poll() is not None)
@@ -69,7 +107,7 @@ def run(case,native):
             if proc.poll() is None:proc.kill();proc.wait()
             os.close(master);os.close(slave)
 
-for case in os.environ.get('RV_SHELL_PTY_CASES','success,input,exit7,missing,interrupt,ack-x,exit122,exit0,exit1,exit126,exit127,exit255,filename,filename-space,filename-raw,filename-markers,ack-tail,argument-raw,argument-unicode,argument-overlong,argument-markers').split(','):
+for case in os.environ.get('RV_SHELL_PTY_CASES','success,input,exit7,missing,interrupt,ack-x,exit122,exit0,exit1,exit126,exit127,exit255,filename,filename-space,filename-raw,filename-markers,ack-tail,argument-raw,argument-unicode,argument-overlong,argument-markers,empty-shell-history,empty-after-command,missing-shell-history').split(','):
     item={'case':case};observations.append(item)
     errors=[]
     for label,native in [('native',True),('rust',False)]:
