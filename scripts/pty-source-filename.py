@@ -330,4 +330,30 @@ for label, operand, argument, oldfile, script, candidates, expected, error in [
     output.write_text(json.dumps(rows))
     print(label, row['differences'], flush=True)
 
-assert len(rows)==55 and not any(row['differences'] for row in rows)
+for label, pattern, matching, literal in [
+    ('glob-one-or-more', br'foo\+?.txt', 'fooooX.txt', 'foo+X.txt'),
+    ('glob-capture', br'\(foo\)?.txt', 'fooX.txt', '(foo)X.txt'),
+    ('glob-optional', br'foo\=?.txt', 'foX.txt', 'foo=X.txt'),
+    ('glob-digit', br'item\d?.txt', 'item4X.txt', 'itemdX.txt'),
+    ('glob-ignore-case-override', br'\cfoo?.txt', 'FooX.txt', 'cfooX.txt'),
+    ('glob-backreference', br'fo\(o\)\1?.txt', 'foooX.txt', 'fo(o)1X.txt'),
+    ('glob-space-class', br'foo\s?.txt', 'foo X.txt', 'foosX.txt'),
+    ('glob-no-wildcard', br'foo\+.txt', 'foo+.txt', 'fooo.txt'),
+    ('glob-literal-backslash', br'foo\\+?.txt', r'foo\+X.txt', 'foooX.txt'),
+    ('glob-counted-repeat', br'ab\\\{2\}?.txt', 'abbX.txt', r'ab\{2}X.txt'),
+    ('glob-literal-braces', br'ab\{2\}?.txt', 'ab{2}X.txt', 'abbX.txt'),
+]:
+    inputs = {'start.txt': b'BODY\n', matching: b'MATCH\n', literal: b'OTHER\n'}
+    steps = ((b'BODY', b':0r ' + pattern + b'\r:w! captured\r:q!\r'),)
+    row = {'name': label}
+    for side, native in [('native', True), ('rust', False)]:
+        result = startup(native, default, default, b'', inputs, None, (b'start.txt',), steps)
+        assert result['exit'] == 0 and result['restored'], (label, side, result)
+        row[side] = result
+    row['differences'] = [side for side in ('native', 'rust')
+                          if row[side]['captured'] != list(b'MATCH\nBODY\n')]
+    rows.append(row)
+    output.write_text(json.dumps(rows))
+    print(label, row['differences'], flush=True)
+
+assert len(rows)==66 and not any(row['differences'] for row in rows)

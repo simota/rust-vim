@@ -16,7 +16,7 @@ pub(super) enum CompiledPattern {
     },
     Invalid {
         message: String,
-        stop: bool,
+        conversion_failed: bool,
     },
 }
 impl CompiledPattern {
@@ -85,9 +85,12 @@ impl IgnorePatterns {
             let compiled = compiled.as_ref().unwrap();
             let allow_dirs = match compiled {
                 CompiledPattern::Matching { allow_dirs, .. } => allow_dirs,
-                CompiledPattern::Invalid { message, stop } => {
+                CompiledPattern::Invalid {
+                    message,
+                    conversion_failed,
+                } => {
                     diagnostics.push(message.clone());
-                    if *stop {
+                    if *conversion_failed {
                         return Ok(false);
                     }
                     continue;
@@ -116,7 +119,7 @@ pub(super) fn compile_pattern(
         Err(PatternError::Invalid(message)) => {
             return Ok(CompiledPattern::Invalid {
                 message,
-                stop: true,
+                conversion_failed: true,
             });
         }
     };
@@ -138,7 +141,7 @@ pub(super) fn compile_pattern(
             },
         ) => Ok(CompiledPattern::Invalid {
             message: regex_error(error).0,
-            stop: false,
+            conversion_failed: false,
         }),
         Err(error) => Err(regex_error(error)),
     }

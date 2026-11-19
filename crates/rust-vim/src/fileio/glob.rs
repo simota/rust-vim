@@ -334,17 +334,22 @@ pub(super) fn glob_paths_with_case_checked(
             ignore_case,
             allow_hidden: false,
         };
-        let regexp =
-            if glob_uses_alternation(part, case.wildignorecase && !case.fileignorecase, check)? {
-                Some(super::completion_ignore::compile_pattern(
-                    part.as_bytes(),
-                    ignore_case,
-                    check,
-                )?)
-            } else {
-                glob_match_with_policy(part, OsStr::new(""), true, policy, check)?;
-                None
-            };
+        let regexp = if glob_uses_regexp(part, case.wildignorecase && !case.fileignorecase, check)?
+        {
+            use super::completion_ignore::{CompiledPattern, compile_pattern};
+            match compile_pattern(part.as_bytes(), ignore_case, check)? {
+                CompiledPattern::Invalid {
+                    message,
+                    conversion_failed: true,
+                } => {
+                    return Err(rv_core::IoError(message));
+                }
+                compiled => Some(compiled),
+            }
+        } else {
+            glob_match_with_policy(part, OsStr::new(""), true, policy, check)?;
+            None
+        };
         let entries = match std::fs::read_dir(cwd.join(&parent)) {
             Ok(entries) => entries,
             Err(error)
@@ -414,22 +419,30 @@ pub(super) fn glob_paths_with_case_checked(
     Ok(paths)
 }
 
-fn glob_uses_alternation(
+fn glob_uses_regexp(
     pattern: &OsStr,
     scan_letters: bool,
     check: &mut impl FnMut() -> Result<(), rv_core::IoError>,
 ) -> Result<bool, rv_core::IoError> {
-    let mut bytes = pattern.as_bytes().iter().copied();
-    let mut escaped_pipe = false;
+    let mut bytes = pattern.as_bytes();
+    let mut escaped_regexp = false;
     let mut unescaped_letter = false;
-    while let Some(byte) = bytes.next() {
-        if byte == b'\\' {
-            escaped_pipe |= bytes.next() == Some(b'|');
+    while let Some((&byte, rest)) = bytes.split_first() {
+        bytes = rest;
+        if byte == b'\\'
+            && let Some((&escaped, rest)) = bytes.split_first()
+        {
+            // The filename-to-regexp conversion preserves these escapes.
+            // It also recognizes three backslashes before a counted repeat.
+            escaped_regexp |= escaped.is_ascii_alphanumeric()
+                || b"()|+=<>@&_".contains(&escaped)
+                || (escaped == b'\\' && rest.starts_with(b"\\{"));
+            bytes = rest;
         } else {
             unescaped_letter |= byte.is_ascii_alphabetic();
         }
     }
-    Ok(escaped_pipe && (scan_letters && unescaped_letter || has_wildcard(pattern, check)?))
+    Ok(escaped_regexp && (scan_letters && unescaped_letter || has_wildcard(pattern, check)?))
 }
 
 pub(super) fn has_wildcard(
@@ -561,6 +574,34 @@ fn symbol_matches(symbol: u32, ignore_case: bool, contains: impl Fn(u32) -> bool
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn active_globs_accept_vim_regexp_operators() {
+        use std::path::{Path, PathBuf};
+        for (pattern, matching, literal) in [
+            (r"foo\+?.txt", "fooooX.txt", "foo+X.txt"),
+            (r"\(foo\)?.txt", "fooX.txt", "(foo)X.txt"),
+            (r"foo\=?.txt", "foX.txt", "foo=X.txt"),
+            (r"item\d?.txt", "item4X.txt", "itemdX.txt"),
+            (r"\cfoo?.txt", "FooX.txt", "cfooX.txt"),
+            (r"fo\(o\)\1?.txt", "foooX.txt", "fo(o)1X.txt"),
+            (r"ab\\\{2\}?.txt", "abbX.txt", r"ab\{2}X.txt"),
+        ] {
+            let root = tempfile::tempdir().unwrap();
+            for name in [matching, literal] {
+                std::fs::write(root.path().join(name), b"").unwrap();
+            }
+            assert_eq!(
+                glob_paths_checked(Path::new(pattern), root.path(), &mut || Ok(())).unwrap(),
+                [PathBuf::from(matching)],
+                "{pattern}"
+            );
+        }
+        let root = tempfile::tempdir().unwrap();
+        let error = glob_paths_checked(Path::new(r"ab\\\{2}?.txt"), root.path(), &mut || Ok(()))
+            .unwrap_err();
+        assert_eq!(error.0, "E219: Missing {.");
+    }
 
     #[test]
     fn escaped_pipe_in_a_wildcard_component_uses_vim_regex_anchors() {
