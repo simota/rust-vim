@@ -128,6 +128,29 @@ chains.extend([
     ('print-read-only', body, b':1p | 2r <other>\r', [], read_body),
     ('print-read-range', body, b':1p | 2r <other> | 3,4p\r', [], read_body),
 ])
+deleted_second = body.replace(b'  Second\n', b'')
+edited_second = body.replace(b'  Second\n', b' Second\n')
+chains.extend([
+    ('global-option-one', body, b':1p | 2g/^/set report?\r', [], body),
+    ('global-option-multiple', body, b':1p | 2,3g/^/set report?\r', [], body),
+    ('global-option-alone', body, b':2g/^/set report?\r', [], body),
+    ('global-delete-report-alone', body, b':set report=0 | g/Second/d\r', [], deleted_second),
+    ('global-option-multiple-alone', body, b':2,3g/^/set report?\r', [], body),
+    ('global-option-before-print', body, b':1p | 2,3g/^/set report? | p\r', [], body),
+    ('global-option-after-print', body, b':1p | 2,3g/^/p | set report?\r', [], body),
+    ('global-setting-silent', body, b':1p | g/^/set nonumber\r', [], body),
+    ('global-normal-motion', body, b':1p | g/^/normal! 0\r', [], body),
+    ('global-normal-edit', body, b':1p | g/Second/normal! x\r', [], edited_second),
+    ('global-delete', body, b':1p | g/Second/d\r', [], deleted_second),
+    ('global-yank', body, b':1p | g/Second/y\r', [], body),
+    ('global-delete-after-range', body, b':1,2p | g/Second/d\r', [], deleted_second),
+    ('global-delete-report', body, b':set report=0 | 1p | g/Second/d\r', [], deleted_second),
+    ('global-option-page', long_body, b':1p | 2,40g/^/set report?\r', resume, long_body),
+    ('global-option-page-cancel', long_body, b':1p | 2,40g/^/set report?\r', [b'q', b'\x0c'], long_body),
+    ('read-before-global', body, b':2r <other> | 3,4g/^/p\r', [], read_body),
+    ('print-read-before-global', body, b':1p | 2r <other> | 3,4g/^/p\r', [], read_body),
+    ('read-before-global-setting', body, b':2r <other> | 3g/^/set report?\r', [], read_body),
+])
 results = []
 for label, original, command, steps, expected in chains:
     result = {'label': label}
@@ -144,6 +167,6 @@ for label, original, command, steps, expected in chains:
     results.append(result)
     print(label, result['differences'], flush=True)
 (ROOT / 'target/print-chain-pty.json').write_text(json.dumps({'observations': results}))
-assert len(results) == 37
+assert len(results) == 56
 assert not any(row['differences'] for row in results)
 print(f'Print chains: {len(results)} Main/Native PTY pairs matched', flush=True)

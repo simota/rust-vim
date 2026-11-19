@@ -270,7 +270,7 @@ impl Editor {
 
     pub(super) fn report_substitute_line(&mut self, options: &crate::SubstituteOptions) {
         let line = self.formatted_report_line(self.cursor().0, options.numbered, options.list);
-        if !self.record_global_read_print(&line) {
+        if !self.record_global_output_line(&line) {
             self.substitute_report = Some(line.clone());
             self.report_text_cursor_message_lines(vec![line]);
         }
@@ -278,7 +278,7 @@ impl Editor {
 
     pub fn report_current_line(&mut self, numbered: bool, list: bool) {
         let line = self.formatted_report_line(self.cursor().0, numbered, list);
-        if !self.record_global_read_print(&line) {
+        if !self.record_global_output_line(&line) {
             self.report_text_cursor_message_lines(vec![line]);
             self.text_cursor_message.as_mut().unwrap().keep_cursor = false;
         }
@@ -312,7 +312,7 @@ impl Editor {
         let initial = output.len();
         for row in range {
             let line = self.formatted_report_line(row, false, false);
-            if self.record_global_read_print(&line) {
+            if self.record_global_output_line(&line) {
                 if self.global_print_follows_read()
                     && line.wrap_print(self.cols, self.ambiwidth()).map_or_else(
                         || {
@@ -327,7 +327,7 @@ impl Editor {
                         |(_, offsets)| offsets.last() == Some(&line.display().len()),
                     )
                 {
-                    self.record_global_read_print(&String::new().into());
+                    self.record_global_output_line(&String::new().into());
                 }
             } else {
                 output.push(line);

@@ -404,7 +404,7 @@ fn execute_set_words(
                 && prefix == Prefix::Plain
                 && !matches!(old, OptionValue::Bool(_)))
         {
-            messages.push(match &old {
+            let report = match &old {
                 OptionValue::Bool(true) => format!("  {}", def.name).into(),
                 OptionValue::Bool(false) => format!("no{}", def.name).into(),
                 OptionValue::Int(value) if matches!(def.name, "wildchar" | "wildcharm") => {
@@ -427,7 +427,10 @@ fn execute_set_words(
                     )
                     .with_prefix(&format!("  {}=", def.name))
                 }
-            });
+            };
+            if !editor.record_global_output_line(&report) {
+                messages.push(report);
+            }
             continue;
         }
         if suffix == "<" {

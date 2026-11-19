@@ -900,6 +900,8 @@ impl Editor {
                 let effects = self.execute_ex_text_inner(&command, retain, Some(report));
                 if let Some(output) = self.history_output.as_mut() {
                     output.use_background(background);
+                } else {
+                    self.use_global_print_background(background);
                 }
                 effects
             } else if retain {

@@ -218,6 +218,17 @@ impl Editor {
         self.input_scheduled = true;
         Ok(vec![Effect::ContinueInput])
     }
+    pub(super) fn use_global_print_background(
+        &mut self,
+        background: crate::history_output::HistoryBackground,
+    ) {
+        if let Some(frame) = self.global.as_mut()
+            && !frame.preceding_messages.is_empty()
+            && let Some(preview) = frame.print_background.as_mut()
+        {
+            background.apply_to_global_preview(preview);
+        }
+    }
     fn execute_global_command(&mut self, command: &rv_core::ByteText) -> Vec<Effect> {
         if command.starts_with('|') {
             let mut print = rv_core::ByteText::from("print ");
@@ -249,6 +260,7 @@ impl Editor {
             self.input.prepend_action(InputAction::GlobalStep);
             self.execute_global_command(&command)
         } else {
+            self.finish_global_non_read_messages();
             let frame = self.global.as_mut().unwrap();
             let report = (!frame.failed).then(|| {
                 (
@@ -336,6 +348,46 @@ impl Editor {
                 }
             }
             Vec::new()
+        }
+    }
+    fn finish_global_non_read_messages(&mut self) {
+        let frame = self.global.as_ref().expect("global completion");
+        if frame.file_read_complete
+            || frame.failed
+            || frame.warning_background.is_some()
+            || frame.history_warning
+            || self.windows[self.active_window].buffer != frame.buffer
+        {
+            return;
+        }
+        let delta = self.buffer().line_count() as isize - frame.original_lines as isize;
+        if self
+            .substitute_report_message(frame.substitutions, frame.substituted_lines, false, false)
+            .is_some()
+        {
+            return;
+        }
+        if let Some(report) = self.line_delta_report(delta) {
+            let line = crate::MessageLine::from(report);
+            if frame.history_background.is_some() || !frame.preceding_messages.is_empty() {
+                self.record_global_output_line(&line);
+            } else {
+                self.report_text_cursor_message_lines(vec![line]);
+            }
+        } else if frame.history_background.is_none()
+            && !frame.preceding_messages.is_empty()
+            && self.history_output.is_none()
+        {
+            if delta == 0 {
+                let preceding =
+                    std::mem::take(&mut self.global.as_mut().unwrap().preceding_messages);
+                self.report_text_cursor_message_lines(preceding);
+            } else {
+                self.clear_message();
+                self.clear_completed_command_line_echo();
+                self.command_line_redraw_generation =
+                    self.command_line_redraw_generation.wrapping_add(1);
+            }
         }
     }
     pub(super) fn mark_global_history_interrupted(&mut self) {
@@ -432,7 +484,7 @@ impl Editor {
             .as_ref()
             .is_some_and(|frame| frame.file_read_complete)
     }
-    pub(super) fn record_global_read_print(&mut self, message: &crate::MessageLine) -> bool {
+    pub fn record_global_output_line(&mut self, message: &crate::MessageLine) -> bool {
         let normal = !self.normal_frames.is_empty();
         let columns = self.cols;
         let ambiwidth = self.ambiwidth();

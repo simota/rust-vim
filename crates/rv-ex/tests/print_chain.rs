@@ -186,3 +186,92 @@ fn empty_undolist_participates_in_multiple_ex_messages() {
         assert_eq!(output, expected.join("\n"), "{command}");
     }
 }
+
+#[test]
+fn global_collects_option_reports_with_the_preceding_print() {
+    for (command, expected) in [
+        ("1p | 2,3g/^/set report?", "First\n  report=2\n  report=2"),
+        (
+            "1p | 2,3g/^/set report? | p",
+            "First\n  report=2\n  Second\n  report=2\nThird",
+        ),
+        (
+            "1p | 2,3g/^/p | set report?",
+            "First\n  Second\n  report=2\nThird\n  report=2",
+        ),
+        ("set report=0 | 1p | g/Second/d", "First\n1 line less"),
+    ] {
+        let mut editor = Editor::with_text("First\n  Second\nThird".into())
+            .with_ex_handler(Rc::new(rv_ex::Executor));
+        let mut effects = editor.execute_ex(command);
+        while effects == [Effect::ContinueInput] {
+            effects = editor.handle(Event::ContinueInput);
+        }
+        assert!(effects.is_empty(), "{command}: {effects:?}");
+        let actual = editor.history_output().map_or_else(
+            || editor.message().unwrap_or_default().to_owned(),
+            |output| output.raw_lines().join("\n"),
+        );
+        assert_eq!(actual, expected, "{command}");
+    }
+}
+
+#[test]
+fn global_retains_a_short_preceding_message_until_the_line_count_changes() {
+    for (command, expected) in [
+        ("1p | g/^/set nonumber", Some("First")),
+        ("1p | g/^/normal! 0", Some("First")),
+        ("1p | g/Second/normal! x", Some("First")),
+        ("1p | g/Second/y", Some("First")),
+        ("1p | g/Second/d", None),
+    ] {
+        let mut editor = Editor::with_text("First\n  Second\nThird".into())
+            .with_ex_handler(Rc::new(rv_ex::Executor));
+        let mut effects = editor.execute_ex(command);
+        while !effects.is_empty() {
+            assert!(
+                effects
+                    .iter()
+                    .all(|effect| *effect == Effect::ContinueInput),
+                "{command}: {effects:?}"
+            );
+            effects = editor.handle(Event::ContinueInput);
+        }
+        assert!(editor.history_output().is_none(), "{command}");
+        assert_eq!(editor.message(), expected, "{command}");
+    }
+}
+
+#[test]
+fn a_global_started_by_read_continuation_uses_the_pre_read_display_background() {
+    let source = "First\n  Second\nThird";
+    let mut editor = Editor::with_text(source.into()).with_ex_handler(Rc::new(rv_ex::Executor));
+    let effects = editor.execute_ex("2r other | 3,4g/^/p");
+    let [Effect::LoadFile { request, .. }] = effects.as_slice() else {
+        panic!("{effects:?}");
+    };
+    let mut effects = editor.handle(Event::FileLoaded {
+        request: *request,
+        result: Ok(rv_core::Loaded {
+            text: "Added".into(),
+            readonly: false,
+            options: rv_core::FileOptions::default(),
+            meta: Some(rv_core::FileMeta {
+                modified: None,
+                len: 6,
+            }),
+            recovery: None,
+            roundtrip_warning: false,
+        }),
+    });
+    while effects == [Effect::ContinueInput] {
+        effects = editor.handle(Event::ContinueInput);
+    }
+    assert!(effects.is_empty(), "{effects:?}");
+    assert_eq!(
+        editor.history_output().unwrap().raw_lines(),
+        ["\"other\" 1L, 6B", "Added", "Third"]
+    );
+    assert_eq!(editor.presentation_buffer().text(), source);
+    assert_eq!(editor.buffer().text(), "First\n  Second\nAdded\nThird");
+}

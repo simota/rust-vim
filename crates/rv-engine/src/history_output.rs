@@ -11,6 +11,14 @@ pub(super) struct HistoryBackground {
     viewport: (usize, usize),
 }
 impl HistoryBackground {
+    pub(super) fn apply_to_global_preview(
+        self,
+        preview: &mut crate::readonly_warning::ReadonlyPreview,
+    ) {
+        preview.buffer = self.buffer;
+        preview.cursor = self.cursor;
+        preview.viewport = self.viewport;
+    }
     pub(super) fn capture(editor: &Editor) -> Self {
         let window = editor
             .window(editor.active_window_id())
