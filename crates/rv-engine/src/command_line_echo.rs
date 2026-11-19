@@ -860,7 +860,7 @@ impl Editor {
         let fragment = self.command_line_fragment_start();
         let silent_normal_error_column = (self.normal_ex_silence() == crate::ExSilence::Messages
             && self.search_input.is_none())
-        .then(|| self.command_line_cursor_column());
+        .then(|| self.command_line_cursor_column() % usize::from(self.cols.max(1)));
         let echo = self.command_line_echo.as_mut().expect("command echo");
         echo.cursor = None;
         echo.scrollback = fragment.map(|column| echo.physical_text_on(0, column, usize::MAX));
@@ -879,18 +879,37 @@ impl Editor {
         if self.normal_ex_silence() != crate::ExSilence::Messages || self.history_output.is_some() {
             return;
         }
-        let Some((mut echo, column)) = self.completed_command_line_echo().and_then(|echo| {
-            let column = echo.silent_normal_error_column?;
-            (!echo.cells.is_empty()).then(|| (echo.clone(), column))
-        }) else {
+        let Some(echo) = self.completed_command_line_echo() else {
             return;
         };
+        let Some(column) = echo.silent_normal_error_column else {
+            return;
+        };
+        let wrapped = self
+            .normal_frames
+            .iter()
+            .rev()
+            .find_map(|frame| frame.wrapped_echo.as_ref());
+        let mut echo = wrapped.map_or(echo, |(echo, _)| echo).clone();
+        if echo.cells.is_empty() {
+            return;
+        }
         let Some(message) = self.message_bytes().filter(|bytes| !bytes.contains(&b'\n')) else {
             return;
         };
         let message = ByteText::from_bytes(message);
         echo.paint_message(&message, self.cols, column, true);
-        if echo.rows(self.cols) == 1 {
+        if let Some((_, scroll)) = wrapped {
+            let scroll = *scroll;
+            self.show_message_output_lines(vec![crate::MessageLine::new(
+                message.to_bytes(),
+                echo.physical_text(),
+            )]);
+            if let Some(output) = self.history_output.as_mut() {
+                let prompt_wraps = output.wrapped_prompt(self.cols).len().saturating_sub(1);
+                output.command_line_scroll = scroll.saturating_sub(prompt_wraps);
+            }
+        } else if echo.rows(self.cols) == 1 {
             self.report_file_message_echo(&message, echo);
         }
     }

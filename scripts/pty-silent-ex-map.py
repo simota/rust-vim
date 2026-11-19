@@ -62,6 +62,20 @@ cases += [
     ('normal-padded', b':nmap Q :nunmap Z<CR>\r', b':silent normal ' + b' ' * 60 + b'Q', [b'j', b'\x0c'], body),
     ('normal-motion', b':nmap Q :nunmap Z<CR>\r', b':silent normal lQ', [b'j', b'\x0c'], body),
 ]
+widths = {}
+setup = b':nmap Q :nunmap Z<CR>\r'
+for width, padding in [(80, 65), (80, 70), (80, 100), (80, 145), (80, 210), (80, 330),
+                       (42, 31), (42, 70), (32, 18), (32, 55)]:
+    modifiers = (b'silent', b'silent!') if width == 80 and padding <= 100 else (b'silent',)
+    for modifier in modifiers:
+        name = f'normal-wrap-outer-{modifier.decode()}-{width}-{padding}'
+        widths[name] = width
+        command = b':' + modifier + b' normal ' + b' ' * padding + b'Q'
+        cases.append((name, setup, command, [b'j', b'\x0c'], body))
+setup = b':nmap Q :nunmap Z<Bar>set ' + b' ' * 79 + b'number<CR>\r'
+for modifier in (b'silent', b'silent!'):
+    name = f'normal-wrap-inner-{modifier.decode()}'
+    cases.append((name, setup, b':' + modifier + b' normal Q', [b'j', b'\x0c'], body))
 
 output = observer.ROOT / 'target/silent-ex-map-pty.json'
 output.parent.mkdir(parents=True, exist_ok=True)
@@ -69,7 +83,8 @@ fields = ('during', 'post', 'acknowledged', 'following', 'saved', 'source', 'exi
 results = []
 for name, prelude, command, following, expected in cases:
     case = (name, body, prelude, command + b'\r', False)
-    native, rust = [observer.observe(case, b'', use_native, following=following, disable_viminfo=True)
+    native, rust = [observer.observe(case, b'', use_native, following=following, disable_viminfo=True,
+                                     initial_size=(24, widths.get(name, 80)))
                     for use_native in (True, False)]
     differences = [field for field in fields if native[field] != rust[field]]
     results.append({'name': name, 'native': native, 'rust': rust, 'differences': differences})

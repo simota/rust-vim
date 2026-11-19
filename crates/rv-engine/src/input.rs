@@ -1071,10 +1071,13 @@ impl Editor {
                     }
                     let start =
                         command.len() - command.as_str().trim_start_matches([' ', '\t']).len();
+                    let normal_depth = self.normal_frames.len();
                     let effects = self.execute_ex_text(&command.slice(start..command.len()));
                     self.finish_wrapped_command_line(scroll);
                     if self.substitution_prompt_is_silent() && wrapped_echo.is_some() {
                         self.command_line_echo = wrapped_echo;
+                    } else if let Some(echo) = wrapped_echo {
+                        self.keep_wrapped_normal_echo(normal_depth, echo, scroll);
                     }
                     if !command.is_empty()
                         && self.command_line_typed

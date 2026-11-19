@@ -160,7 +160,12 @@ def observe(case, signal_byte, native, following=(), ready=None, startup_ready=N
                 pump(.1)
             post = screen()
             # hit-enterだけに応答し、通常状態へ余計な移動キーを入れない。
-            if 'Press ENTER' in post['rows'][-1]:
+            prompt = 'Press ENTER or type command to continue'
+            width = geometry[-1][2]
+            prompt_rows = [prompt[i:i + width].rstrip() for i in range(0, len(prompt), width)]
+            prompt_end = post['cursor'][1] + 1
+            if ('Press ENTER' in post['rows'][-1]
+                    or post['rows'][max(0, prompt_end - len(prompt_rows)):prompt_end] == prompt_rows):
                 os.write(master, acknowledgement)
                 pump(.2)
             acknowledged = screen()

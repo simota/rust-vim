@@ -26,6 +26,7 @@ pub(super) struct NormalFrame {
     parent: Option<QueuedKey>,
     after: rv_core::ByteText,
     silence: ExSilence,
+    pub(super) wrapped_echo: Option<(crate::CommandLineEcho, usize)>,
 }
 pub(super) fn native_characters(
     text: &rv_core::ByteText,
@@ -112,6 +113,7 @@ impl Editor {
             parent: self.current_input,
             after: after.into(),
             silence: silence.with_parent(self.normal_ex_silence()),
+            wrapped_echo: None,
         });
         self.queue_normal_body();
         self.input_scheduled = true;
@@ -121,6 +123,17 @@ impl Editor {
         self.normal_frames
             .last()
             .map_or(ExSilence::Inherit, |frame| frame.silence)
+    }
+
+    pub(super) fn keep_wrapped_normal_echo(
+        &mut self,
+        depth: usize,
+        echo: crate::CommandLineEcho,
+        scroll: usize,
+    ) {
+        if self.normal_frames.len() > depth && self.normal_ex_silence() == ExSilence::Messages {
+            self.normal_frames.last_mut().unwrap().wrapped_echo = Some((echo, scroll));
+        }
     }
     fn queue_normal_body(&mut self) {
         let frame = self.normal_frames.last_mut().unwrap();

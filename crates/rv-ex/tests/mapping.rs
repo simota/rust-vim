@@ -124,6 +124,40 @@ fn silent_normal_keeps_the_visible_outer_command_and_places_inner_errors() {
 }
 
 #[test]
+fn silent_normal_places_errors_at_wrapped_columns() {
+    let mut e = editor("first\nlast");
+    input(
+        &mut e,
+        &format!(
+            ":nmap Q :nunmap Z<Bar>set {}number<CR>\r:silent normal Q\r",
+            " ".repeat(79)
+        ),
+    );
+    assert_eq!(
+        e.presentation_message(),
+        Some(":silent normal Q   E31: No such mapping")
+    );
+
+    for (padding, scroll) in [(65, 1), (70, 1), (100, 1), (145, 2), (210, 2), (330, 4)] {
+        let mut e = editor("first\nlast");
+        input(
+            &mut e,
+            &format!(
+                ":nmap Q :nunmap Z<CR>\r:silent normal {}Q\r",
+                " ".repeat(padding)
+            ),
+        );
+        let report = e.history_output().expect("wrapped error waits for Enter");
+        assert_eq!(report.minimum_scroll(), scroll, "{padding}");
+        let lines = report.message_lines().unwrap();
+        assert_eq!(lines[0].text(), "E31: No such mapping");
+        assert_eq!(lines[0].display(), ":silent nE31: No such mapping");
+        input(&mut e, "\r");
+        assert!(!e.command_needs_response());
+    }
+}
+
+#[test]
 fn ex_silent_mapping_keeps_prior_output_until_enter() {
     for (modifier, last) in [("silent", "E31: No such mapping"), ("silent!", "last")] {
         let mut e = editor("first\nlast");
