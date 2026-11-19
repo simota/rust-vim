@@ -24,6 +24,7 @@ python3 scripts/pty-smoke.py
 python3 scripts/pty-load.py
 python3 scripts/pty-save.py
 python3 scripts/pty-ex.py
+python3 scripts/pty-edit-workflows.py
 python3 scripts/pty-substitute-confirm.py
 python3 scripts/pty-substitute-confirm-cursor.py
 python3 scripts/pty-substitute-confirm-report.py
