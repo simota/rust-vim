@@ -325,6 +325,19 @@ fn display_width(editor: &Editor, text: &rv_engine::ByteText) -> usize {
     }
     width
 }
+
+pub(super) fn report_error(editor: &mut Editor, error: &str) {
+    if error.starts_with("E225: ") || error.starts_with("E227: ") {
+        if display_width(editor, &error.into()) >= usize::from(editor.dimensions().0) {
+            editor.show_message_output(vec![error.to_owned()]);
+            return;
+        }
+    } else if !matches!(error, "E31: No such mapping" | "E474: Invalid argument") {
+        return;
+    }
+    crate::address::report_error(editor, error);
+}
+
 pub(super) fn execute(
     editor: &mut Editor,
     command: &crate::ParsedCommand<'_>,

@@ -671,14 +671,8 @@ impl Executor {
                 continue;
             }
             if mapping::handles(name) {
-                mapping::execute(editor, &command).inspect_err(|error| {
-                    if matches!(
-                        error.as_str(),
-                        "E31: No such mapping" | "E474: Invalid argument"
-                    ) {
-                        crate::address::report_error(editor, error);
-                    }
-                })?;
+                mapping::execute(editor, &command)
+                    .inspect_err(|error| mapping::report_error(editor, error))?;
                 if editor.defer_paged_ex_text(&crate::text_part(source, remaining)) {
                     return Ok(Vec::new());
                 }

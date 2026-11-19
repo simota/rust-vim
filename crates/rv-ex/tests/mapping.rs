@@ -393,6 +393,89 @@ fn mapping_commands_validate_the_internal_lhs_size_before_listing_or_mutating() 
 }
 
 #[test]
+fn unique_mapping_conflicts_report_the_scope_and_internal_lhs() {
+    for (definitions, attempt, expected) in [
+        (
+            "nmap Q x",
+            "nmap <unique> Q y",
+            "E227: mapping already exists for Q",
+        ),
+        (
+            "nmap <buffer> Q x",
+            "nmap <buffer> <unique> Q y",
+            "E227: mapping already exists for Q",
+        ),
+        (
+            "nmap Q x|nmap <buffer> Q x",
+            "nmap <buffer> <unique> Q y",
+            "E225: global mapping already exists for Q",
+        ),
+        (
+            "nmap 日Ā x",
+            "nmap <unique> 日Ā y",
+            "E227: mapping already exists for 日Ā<fe>X",
+        ),
+        (
+            "nmap <C-A> x",
+            "nmap <unique> <C-A> y",
+            "E227: mapping already exists for ^A",
+        ),
+        (
+            "nmap <C-F2> x",
+            "nmap <unique> <C-F2> y",
+            "E227: mapping already exists for <80><fc>^D<80>k2",
+        ),
+    ] {
+        let mut e = editor("abcdef");
+        assert!(e.execute_ex(definitions).is_empty(), "{definitions}");
+        assert!(e.execute_ex(&format!("{attempt}|set number")).is_empty());
+        assert_eq!(e.message(), Some(expected), "{attempt}");
+        assert!(e.message_keeps_text_cursor());
+        assert_eq!(
+            e.option("number"),
+            Some(&rv_engine::OptionValue::Bool(false))
+        );
+    }
+}
+
+#[test]
+fn unique_mapping_can_install_the_simplified_alias_before_the_primary_conflict() {
+    let mut e = editor("abcdef");
+    e.execute_ex("nmap <C-A> x");
+    e.execute_ex("nunmap \x01");
+    assert_eq!(e.message(), None);
+    e.execute_ex("nmap <unique> <C-A> l");
+    assert_eq!(
+        e.message(),
+        Some("E227: mapping already exists for <80><fc>^DA")
+    );
+    input(&mut e, "\x01");
+    assert_eq!(e.cursor(), (0, 1));
+    assert_eq!(e.buffer().text(), "abcdef");
+}
+
+#[test]
+fn a_wrapped_unique_mapping_error_waits_without_running_later_commands() {
+    let mut e = editor("abcdef");
+    e.handle(Event::Resize { cols: 80, rows: 24 });
+    let lhs = "Q".repeat(50);
+    e.execute_ex(&format!("nmap {lhs} x"));
+    assert!(
+        e.execute_ex(&format!("nmap <unique> {lhs} y|set number"))
+            .is_empty()
+    );
+    let output = e.history_output().expect("wrapped error");
+    assert_eq!(
+        output.raw_lines(),
+        &[format!("E227: mapping already exists for {lhs}")]
+    );
+    assert_eq!(
+        e.option("number"),
+        Some(&rv_engine::OptionValue::Bool(false))
+    );
+}
+
+#[test]
 fn local_complete_mapping_waits_for_a_longer_global_prefix_unless_nowait() {
     for (attribute, first) in [("", "abcdef"), ("<nowait>", "bcdef")] {
         let mut e = editor("abcdef");

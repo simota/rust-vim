@@ -261,41 +261,57 @@ pub(crate) enum MappingStep {
     Waiting(Vec<Effect>),
 }
 pub fn validate_mapping_lhs(keys: &[Key]) -> Result<(), String> {
-    let encoded_len: usize = keys
-        .iter()
-        .map(|key| {
-            let (prefix, c) = match key {
-                Key::Native(value) => {
-                    return rv_core::ByteText::from(*value)
-                        .to_bytes()
-                        .into_iter()
-                        .map(|byte| if byte == 0x80 { 3 } else { 1 })
-                        .sum();
-                }
-                Key::Char('\0') | Key::Backspace | Key::Left | Key::Right | Key::Up | Key::Down => {
-                    return 3;
-                }
-                Key::Special { modifiers, .. } => return if *modifiers == 0 { 3 } else { 6 },
-                Key::Char(c) => (0, *c),
-                Key::Alt(c) | Key::Control(c) | Key::Modified { character: c, .. } => (3, *c),
-                Key::Enter | Key::Escape => return 1,
+    mapping_lhs_bytes(keys).map(drop)
+}
+
+fn mapping_lhs_bytes(keys: &[Key]) -> Result<Vec<u8>, String> {
+    let mut bytes = Vec::new();
+    for &key in keys {
+        // Keep the modifier prefix even when the key has a simplified alias.
+        let (key, modifiers) = match key {
+            Key::Control(c) => (Key::Char(c), 4),
+            Key::Alt(c) => (Key::Char(c), 8),
+            Key::Modified {
+                character,
+                modifiers,
+            } => (Key::Char(character), modifiers),
+            Key::Special { name, modifiers } => (Key::Special { name, modifiers: 0 }, modifiers),
+            key => (key, 0),
+        };
+        if modifiers != 0 {
+            bytes.extend_from_slice(&[0x80, 0xfc, modifiers]);
+        }
+        let code = key.native_code();
+        if code < 0 {
+            let [first, second] = (code.unsigned_abs() as u16).to_le_bytes();
+            bytes.extend_from_slice(&[0x80, first, second]);
+        } else {
+            let mut utf8 = [0; 4];
+            let legacy;
+            let encoded = if let Some(character) = char::from_u32(code as u32) {
+                character.encode_utf8(&mut utf8).as_bytes()
+            } else {
+                legacy = rv_core::ByteText::from_native_codepoint(code as u32)
+                    .expect("native mapping character")
+                    .to_bytes();
+                legacy.as_slice()
             };
-            let mut bytes = [0; 4];
-            prefix
-                + if c == '\0' {
-                    3
+            for &byte in encoded {
+                if byte == 0x80 {
+                    bytes.extend_from_slice(&[0x80, 0xfe, b'X']);
                 } else {
-                    c.encode_utf8(&mut bytes)
-                        .bytes()
-                        .map(|byte| if byte == 0x80 { 3 } else { 1 })
-                        .sum::<usize>()
+                    bytes.push(byte);
                 }
-        })
-        .sum();
-    if keys.is_empty() || encoded_len > 50 {
+            }
+        }
+        if bytes.len() > 50 {
+            return Err("E474: Invalid argument".into());
+        }
+    }
+    if bytes.is_empty() {
         Err("E474: Invalid argument".into())
     } else {
-        Ok(())
+        Ok(bytes)
     }
 }
 impl Editor {
@@ -348,17 +364,28 @@ impl Editor {
         rhs: Vec<Key>,
         options: MappingOptions,
     ) -> Result<(), String> {
-        validate_mapping_lhs(&lhs)?;
+        let encoded_lhs = mapping_lhs_bytes(&lhs)?;
         let duplicate = |table: &Mappings| {
             modes
                 .iter()
                 .any(|mode| table.roots[*mode as usize].get(&lhs).is_some())
         };
-        if options.unique
-            && (self.mapping_table(options.scope).is_some_and(&duplicate)
-                || (options.scope == MappingScope::Buffer && duplicate(&self.mappings)))
-        {
-            return Err("既にマッピングがあります".into());
+        if options.unique {
+            let diagnostic = if options.scope == MappingScope::Buffer && duplicate(&self.mappings) {
+                Some("E225: global mapping already exists for ")
+            } else if self.mapping_table(options.scope).is_some_and(&duplicate) {
+                Some("E227: mapping already exists for ")
+            } else {
+                None
+            };
+            if let Some(prefix) = diagnostic {
+                let mut bytes = prefix.as_bytes().to_vec();
+                bytes.extend_from_slice(&encoded_lhs);
+                let mac = self.file_options().format == rv_core::FileFormat::Mac;
+                return Err(crate::format_native_message(&bytes, mac)
+                    .display()
+                    .to_owned());
+            }
         }
         let table = self.mapping_table_mut(options.scope);
         let requested = modes

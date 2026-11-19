@@ -26,6 +26,37 @@ validation = [
     ('query-too-long', [], f'nmap {invalid_lhs}', invalid),
     ('unmap-too-long', [], f'nunmap {invalid_lhs}', invalid),
 ]
+duplicate = 'E227: mapping already exists for '
+global_duplicate = 'E225: global mapping already exists for '
+acknowledgement = 'Press ENTER or type command to continue'
+long_lhs = 'Q' * 50
+validation += [
+    ('unique-global', ['nmap Q x'], 'nmap <unique> Q y|set number', duplicate + 'Q'),
+    ('unique-local', ['nmap <buffer> Q x'], 'nmap <buffer> <unique> Q y', duplicate + 'Q'),
+    ('unique-global-local', ['nmap Q x'], 'nmap <buffer> <unique> Q y', global_duplicate + 'Q'),
+    ('unique-both', ['nmap Q x', 'nmap <buffer> Q l'], 'nmap <buffer> <unique> Q y',
+     global_duplicate + 'Q'),
+    ('unique-space', ['nmap a<Space>b x'], 'nmap <unique> a<Space>b y', duplicate + 'a b'),
+    ('unique-unicode', ['nmap 日Ā x'], 'nmap <unique> 日Ā y', duplicate + '日Ā<fe>X'),
+    ('unique-control', ['nmap <C-A> x'], 'nmap <unique> <C-A> y', duplicate + '^A'),
+    ('unique-primary-only', ['nmap <C-A> x', 'nunmap \x16\x01'], 'nmap <unique> <C-A> y',
+     duplicate + '<80><fc>^DA'),
+    ('unique-alt', ['nmap <A-q> x'], 'nmap <unique> <A-q> y', duplicate + 'ñ'),
+    ('unique-null', ['nmap <Nul> x'], 'nmap <unique> <Nul> y', duplicate + '<80><ff>X'),
+    ('unique-f2', ['nmap <F2> x'], 'nmap <unique> <F2> y', duplicate + '<80>k2'),
+    ('unique-mod-f2', ['nmap <C-F2> x'], 'nmap <unique> <C-F2> y',
+     duplicate + '<80><fc>^D<80>k2'),
+    ('unique-long-global', [f'nmap {long_lhs} x'], f'nmap <unique> {long_lhs} y',
+     duplicate + long_lhs),
+    ('unique-long-buffer', [f'nmap {long_lhs} x'], f'nmap <buffer> <unique> {long_lhs} y',
+     global_duplicate + long_lhs),
+    ('unique-mac-return', ['set ff=mac', 'nmap <CR> x'], 'nmap <unique> <CR> y',
+     duplicate + '^J'),
+]
+for width in (79, 80, 81):
+    lhs = 'Q' * (width - len(duplicate))
+    validation.append((f'unique-width-{width}', [f'nmap {lhs} x'], f'nmap <unique> {lhs} y',
+                       duplicate + lhs))
 diagnostics = {name: error for name, _, _, error in validation}
 cases += [(name, commands, query) for name, commands, query, _ in validation]
 output=Path(os.environ.get('RV_MAPPING_LIST_PTY_OBSERVATIONS','target/mapping-list-pty.json'));rows=[]
@@ -34,7 +65,11 @@ for name,commands,query in cases:
     case=(name,original,prelude,(':'+query+'\r').encode(),False)
     def ready(screen):
         if name in diagnostics:
-            return screen['rows'][-1] == diagnostics[name]
+            error = diagnostics[name]
+            if name in ('unique-long-global', 'unique-long-buffer', 'unique-width-80', 'unique-width-81'):
+                return (screen['rows'][-1] == acknowledgement and
+                        ''.join(screen['rows'][-3:-1]) == error)
+            return screen['rows'][-1] == error
         if name.startswith('c1-term-'):return any(row.endswith('CUSTOM') and '   ' in row for row in screen['rows'])
         header='n  ' if name.startswith('c1-') else 'n  Q'
         return any(header in row or 'No mapping found' in row or '-- More --' in row for row in screen['rows'])
@@ -45,6 +80,8 @@ for name,commands,query in cases:
     differences=[key for key in ['post','acknowledged','following','source','saved','exit','restored'] if native[key]!=rust[key]]
     rows.append({'name':name,'commands':commands,'query':query,'native':native,'rust':rust,'differences':differences});output.parent.mkdir(parents=True,exist_ok=True);output.write_text(json.dumps(rows))
     expected=b'next\nlast\n' if name=='long-bar-finish' else original
+    if name == 'unique-mac-return':
+        expected = expected.replace(b'\n', b'\r')
     for value in [native,rust]:assert bytes(value['source'])==original and bytes(value['saved'])==expected and value['exit']==0 and value['restored']
     print(name,differences,flush=True)
-assert len(rows)==25 and not any(row['differences'] for row in rows)
+assert len(rows)==43 and not any(row['differences'] for row in rows)
