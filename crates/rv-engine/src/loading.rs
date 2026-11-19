@@ -9,6 +9,8 @@ mod startup_put;
 mod startup_read;
 mod startup_substitute;
 
+pub(super) const READ_WITHOUT_FILENAME: &str = "E32: No file name";
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum StartupConfirmationReadReport {
     Read(ByteText),
@@ -797,9 +799,11 @@ impl Editor {
             let alternate = self.name_buffer(path.clone());
             self.windows[self.active_window].alternate = Some(alternate);
         }
-        let path = path
-            .or_else(|| self.ex_filename('%').map(std::path::Path::to_path_buf))
-            .ok_or("ファイル名がありません")?;
+        let Some(path) = path.or_else(|| self.ex_filename('%').map(std::path::Path::to_path_buf))
+        else {
+            self.report_text_cursor_message(READ_WITHOUT_FILENAME.into());
+            return Err(READ_WITHOUT_FILENAME.into());
+        };
         let background = self
             .completed_command_line_echo()
             .map(|echo| echo.physical_text());

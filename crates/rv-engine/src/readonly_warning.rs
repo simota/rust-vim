@@ -863,6 +863,13 @@ impl Editor {
             Err(error) => {
                 self.fail_global();
                 self.flush_generated_input();
+                if file_read
+                    && error == crate::loading::READ_WITHOUT_FILENAME
+                    && !task.silent
+                    && !self.script_ex_active
+                {
+                    self.show_message_output(vec![READONLY_WARNING.into(), error.clone()]);
+                }
                 self.message = Some(error);
                 return self.drain_input();
             }

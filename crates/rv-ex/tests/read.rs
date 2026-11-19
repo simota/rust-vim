@@ -1,6 +1,51 @@
 use rv_core::{FileMeta, FileOptions, Loaded};
 use rv_engine::{Editor, Effect, Event, Key};
 use std::rc::Rc;
+
+#[test]
+fn unnamed_read_reports_e32_and_reserves_the_empty_undo_header() {
+    for command in ["read", "0read", "read ++edit"] {
+        let mut editor = Editor::default().with_ex_handler(Rc::new(rv_ex::Executor));
+        assert!(editor.execute_ex(&format!("{command} | quit!")).is_empty());
+        assert_eq!(editor.message(), Some("E32: No file name"));
+        assert!(editor.message_keeps_text_cursor());
+        assert_eq!(editor.cursor(), (0, 0));
+        assert_eq!(editor.buffer().latest_undo_sequence(), 1);
+        assert!(editor.buffer().is_empty_buffer());
+        assert!(!editor.is_modified());
+        assert!(editor.ex_filename('#').is_none());
+    }
+}
+
+#[test]
+fn readonly_unnamed_read_keeps_the_warning_and_error_on_separate_rows() {
+    let mut editor = Editor::default().with_ex_handler(Rc::new(rv_ex::Executor));
+    assert!(editor.execute_ex("set ro").is_empty());
+    let effects = editor.execute_ex("read | quit!");
+    let [Effect::WarnReadonly { request }] = effects.as_slice() else {
+        panic!("{effects:?}");
+    };
+    assert_eq!(editor.buffer().latest_undo_sequence(), 0);
+    assert!(
+        editor
+            .handle(Event::ReadonlyWarningDone {
+                request: *request,
+                interrupted: false
+            })
+            .is_empty()
+    );
+    assert_eq!(
+        editor.history_output().unwrap().raw_lines(),
+        &[
+            "W10: Warning: Changing a readonly file",
+            "E32: No file name"
+        ]
+    );
+    assert_eq!(editor.buffer().latest_undo_sequence(), 1);
+    assert!(editor.buffer().is_empty_buffer());
+    assert!(!editor.is_modified());
+}
+
 #[test]
 fn read_inserts_at_resolved_address_and_keeps_original_buffer() {
     for (command, expected) in [

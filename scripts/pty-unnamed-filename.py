@@ -24,6 +24,8 @@ written = '"{cwd}/out" [New] 1L, 2B written'
 loaded = '"{cwd}/part" 1L, 6B'
 empty_name = 'E499: Empty file name for \'%\' or \'#\', only works with ":p:h"'
 missing_alternate = "E194: No alternate file name to substitute for '#'"
+no_filename = 'E32: No file name'
+acknowledgement = 'Press ENTER or type command to continue'
 cases = [
     ('write-current', changed, b':write %:p:h/out\r', written, edited, edited),
     ('write-number', changed, b':write #2:p:h/out\r', written, edited, edited),
@@ -34,11 +36,14 @@ cases = [
     ('missing-number', changed, b':write #99\r', missing_alternate, edited, None),
     ('missing-alternate', b'gg', b':write #\r', missing_alternate, initial, None),
     ('missing-alternate-zero', b'gg', b':write #0\r', missing_alternate, initial, None),
+    ('read-unnamed', unnamed, b':read\r', no_filename, b'', None),
+    ('read-unnamed-readonly', unnamed + b':set ro\r', b':read\r', acknowledgement, b'', None),
 ]
 
 rows = []
 for name, prelude, command, footer, expected, expected_output in cases:
     row = {'name': name}
+    warning = name == 'read-unnamed-readonly'
     for side, native in [('native', True), ('rust', False)]:
         with tempfile.TemporaryDirectory(prefix='rv-unnamed-name-') as directory:
             cwd = Path(directory)
@@ -48,9 +53,11 @@ for name, prelude, command, footer, expected, expected_output in cases:
             (cwd / 'part').write_bytes(part)
             expected_footer = footer.format(cwd=cwd)
             value = report.observe(
-                (name, initial, prelude, command, False), b'', native, cwd=cwd,
+                (name, initial, prelude, command, warning), b'', native, cwd=cwd,
                 ready=lambda screen: screen['rows'][-1] == expected_footer,
             )
+            if warning:
+                assert value['post']['rows'][-3:] == [report.WARNING, no_filename, acknowledgement]
             target = cwd / 'out'
             contents = target.read_bytes() if target.is_file() else None
             assert (cwd / 'part').read_bytes() == part, (name, side)
