@@ -8,7 +8,7 @@ use std::{
         fd::AsRawFd,
         unix::{
             ffi::OsStrExt,
-            fs::{MetadataExt, PermissionsExt},
+            fs::{FileExt, MetadataExt, PermissionsExt},
         },
     },
     path::Path,
@@ -71,6 +71,48 @@ fn open_locked(
     }
 }
 
+fn write_counted(file: &mut File, mut chunk: &[u8], written: &mut usize) -> io::Result<()> {
+    while !chunk.is_empty() {
+        match file.write(chunk) {
+            Ok(0) => return Err(io::ErrorKind::WriteZero.into()),
+            Ok(count) => {
+                *written += count;
+                chunk = &chunk[count..];
+            }
+            Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
+            Err(error) => return Err(error),
+        }
+    }
+    Ok(())
+}
+
+fn rollback_append(file: &File, length: u64, suffix: &[u8]) -> io::Result<()> {
+    if suffix.is_empty() {
+        return Ok(());
+    }
+    let before = file_meta(&file.metadata()?);
+    let changed = || io::Error::other("追記後にファイルが外部で変更されました");
+    if length.checked_add(suffix.len() as u64) != Some(before.len) {
+        return Err(changed());
+    }
+    // The inode lock serializes our own writers. Check the appended range
+    // before truncating in case another application did not take the lock.
+    let mut read = [0; 64 * 1024];
+    let mut offset = length;
+    for chunk in suffix.chunks(read.len()) {
+        let staged = &mut read[..chunk.len()];
+        file.read_exact_at(staged, offset)?;
+        if staged != chunk {
+            return Err(changed());
+        }
+        offset += chunk.len() as u64;
+    }
+    if file_meta(&file.metadata()?) != before {
+        return Err(changed());
+    }
+    file.set_len(length)
+}
+
 pub(super) fn save(
     target: &Path,
     bytes: &[u8],
@@ -116,6 +158,7 @@ pub(super) fn save(
     {
         return Err(io::Error::other("保存前にファイルが外部で変更されました"));
     }
+    let mut written = 0;
     let mut write = || -> io::Result<()> {
         if !options.append {
             file.set_len(0)?;
@@ -123,7 +166,7 @@ pub(super) fn save(
             hook(SaveStage::TargetTruncated)?;
         }
         for chunk in bytes.chunks(64 * 1024) {
-            file.write_all(chunk)?;
+            write_counted(&mut file, chunk, &mut written)?;
             hook(SaveStage::DirectChunkWritten)?;
         }
         file.sync_all()?;
@@ -133,7 +176,7 @@ pub(super) fn save(
     if let Err(error) = write() {
         let mut restore = || -> io::Result<()> {
             if options.append {
-                file.set_len(length)?;
+                rollback_append(&file, length, &bytes[..written])?;
             } else {
                 let mut old = File::open(backup.path().join("original"))?;
                 file.seek(SeekFrom::Start(0))?;

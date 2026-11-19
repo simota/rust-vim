@@ -125,6 +125,88 @@ fn append_refuses_a_replacement_after_the_backup_is_ready() {
     assert!(backups(directory.path()).is_empty());
 }
 
+#[test]
+fn append_rollback_preserves_external_changes_to_the_suffix() {
+    use std::os::unix::fs::FileExt;
+
+    for (operation, expected) in [
+        ("append", b"originalnewexternal".as_slice()),
+        ("overwrite", b"originalneX"),
+        ("truncate", b"ori"),
+    ] {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("file");
+        let link = directory.path().join("link");
+        fs::write(&path, b"original").unwrap();
+        fs::hard_link(&path, &link).unwrap();
+        let options = WriteOptions {
+            append: true,
+            ..options(&path)
+        };
+        let error = save_file_with_hook(
+            &path,
+            &Buffer::new("new".into()).snapshot(),
+            &options,
+            |stage| {
+                if stage != SaveStage::DirectChunkWritten {
+                    return Ok(());
+                }
+                match operation {
+                    "append" => fs::OpenOptions::new()
+                        .append(true)
+                        .open(&link)?
+                        .write_all(b"external")?,
+                    "overwrite" => fs::OpenOptions::new()
+                        .write(true)
+                        .open(&link)?
+                        .write_all_at(b"X", 10)?,
+                    "truncate" => fs::OpenOptions::new().write(true).open(&link)?.set_len(3)?,
+                    _ => unreachable!(),
+                }
+                Err(std::io::Error::other("injected"))
+            },
+        )
+        .unwrap_err();
+        assert_eq!(fs::read(&path).unwrap(), expected, "{operation}");
+        assert_eq!(fs::read(&link).unwrap(), expected, "{operation}");
+        assert!(
+            error.0.contains("injected") && error.0.contains("外部で変更"),
+            "{error:?}"
+        );
+        let [backup] = backups(directory.path()).try_into().unwrap();
+        assert_eq!(fs::read(backup.join("original")).unwrap(), b"original");
+        assert_eq!(load_file(&path).unwrap().recovery.unwrap().backup, backup);
+    }
+}
+
+#[test]
+fn append_rollback_removes_its_own_suffix_after_a_write_error() {
+    for failure in [SaveStage::DirectChunkWritten, SaveStage::DirectDataSynced] {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("file");
+        fs::write(&path, b"original").unwrap();
+        let options = WriteOptions {
+            append: true,
+            ..options(&path)
+        };
+        let error = save_file_with_hook(
+            &path,
+            &Buffer::new("new".into()).snapshot(),
+            &options,
+            |stage| {
+                if stage == failure {
+                    return Err(std::io::Error::other("injected"));
+                }
+                Ok(())
+            },
+        )
+        .unwrap_err();
+        assert!(error.0.contains("injected"), "{error:?}");
+        assert_eq!(fs::read(&path).unwrap(), b"original");
+        assert!(backups(directory.path()).is_empty());
+    }
+}
+
 struct RestoreDirectoryMode(PathBuf);
 impl Drop for RestoreDirectoryMode {
     fn drop(&mut self) {
