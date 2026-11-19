@@ -688,10 +688,10 @@ impl Editor {
             return None;
         }
         if self.command_line.is_some() {
-            return Some(MappingMode::Command);
+            return (!self.paste_enabled()).then_some(MappingMode::Command);
         }
         match self.mode {
-            Mode::Insert => Some(MappingMode::Insert),
+            Mode::Insert => (!self.paste_enabled()).then_some(MappingMode::Insert),
             _ if !self.parser.mapping_allowed() => None,
             Mode::Visual { .. } => Some(MappingMode::Visual),
             Mode::Normal if self.parser.operator_pending() => Some(MappingMode::Operator),

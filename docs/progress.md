@@ -118,13 +118,19 @@ wildmodeの基本補完は6f560f9へコミットした。長い候補一覧の�
 
 Ctrl-D本体の初回はRustの直接保存障害注入で終了101。読取専用ディレクトリのDirectCompletedまで5秒以内に到達しなかった。保持された /tmp/.tmpEUM2nl で書込済み300000バイトと旧バックアップ200000バイトが期待値と一致し、実行入力の差異はなかった。期限と試験を維持した監督1253294の再検証では同じ強制終了試験と全Rust、Ctrl-Dの45実端末対を通過し、既存補完5群を実行中。失敗ログはgates-ctrl-d-root、保持ファイルのSHAと再検証結果はgates-ctrl-d-root-recheck。
 
-Ctrl-D本体の再検証は全9検査exit 0で終了した。Rust 2584件（失敗・無視0）、新45対と既存122対の計167対が一致した。監督の終了と、固定実行物等1319入力とGit設定・hook14件の内容・属性の一致を確認した。証跡はgates-ctrl-d-root-recheck/verified-final.json。
+Ctrl-D本体の再検証は全9検査exit 0で終了し、d88cc6dへコミットした。Rust 2584件（失敗・無視0）、新45対と既存122対の計167対が一致した。監督の終了と、固定実行物等1319入力とGit設定・hook14件の内容・属性の一致を確認した。証跡はgates-ctrl-d-root-recheck/verified-final.json。
 
 特殊キー値の残件pastetoggleは固定Vimの保存バイトと照会を15条件採取した。F2は3バイト、Ctrl-Fは1バイト、未知の山括弧名は元の文字列、連続キーは連結で保持する。pasteでautoindent/expandtab/textwidth/wrapmarginを抑制し、解除時に保存値を復元することも確認した。証跡はpaste-option/reference.json。製品実装はこれから行う。
 
 pasteの隔離候補は既存のexpandtab/textwidth/wrapmarginを退避し、nopasteで復元する。expandtabのグローバル値は有効化の際に変更せず、復元のために保存する。再適用時は最初の退避値を保持し、新規バッファは解除時に戻す設定も継承する。Insertとコマンド行のマッピングを抑制し、通常のInsert表示とW10の表示にpaste状態を反映した。固定Vimを使う先行8対では5対が不一致で、修正後の恒久11対、専用Rust 2件、関連Clippyは成功した。証跡はpaste-option/red.json、verified-pty.json、candidate-engine.log、candidate-clippy.log。作業ツリーへの反映はCtrl-D本体の検証後。未実装の編集オプションとの連動は残件。
 
+pasteの変更をd88cc6dの上へ反映し、候補との1316入力の照合後、11対をCIに登録した。監督1276039のfmt、Clippy、保存の強制終了試験を含む全Rust 2586件（失敗・無視0）、新規11対は成功し、既存補完6群を実行中。証跡はgates-paste-root。
+
+paste本体の監督1276039は全10検査exit 0で終了した。Rust 2586件（失敗・無視0）、新11対と既存167対の計178対が一致。固定実行物を含む1321入力とGit設定・hook14件の内容・属性の一致、監督の終了を確認した。証跡はgates-paste-root/verified-final.json。
+
 pastetoggleの追加比較では、文字列とF2はNormal/Insertで動作し、コマンド行は通常の入力だった。候補途中の不一致は元の文字を入力し、通常のInsertマッピングが先に成立すればマッピングが優先される。マッピングの生成キーもpasteを切り替えられる。21種類の保存形式・照会と9端末条件を採取済み。証跡はpaste-option/key-encoding.json、toggle-probe.json、global-edit.json。次は既存の特殊キー変換と入力待ちを共有してpastetoggle本体に接続する。
+
+pastetoggleを隔離候補へ実装した。既存の特殊キー変換、マッピングの入力待ち、pasteの設定復元を共有する。Nativeの+=/^=/-=は文字列操作後に既存バイトも再変換するため、既に入っていたF2は再変換後の照会でXk2になる。先行の画面差を保持し、Normalでの切替後の行表示、Ctrl-V直後の挿入待ち表示、各演算子を修正した。候補は実端末15対と、バイト・照会34条件、Rust専用3件、候補本体の関連Clippyを通過。同一実行物で既存の引用入力32対、paste 11対も成功し、wildchar回帰を実行中。スクリプト内のSID展開は残件。証跡はpastetoggle/red.json、candidate-v2.json、candidate.json、operators.json、byte-oracle.log、regression.py。作業ツリーへ反映する際の入力照合をgates-pastetoggle-rootに準備した。
 
 旧c7cf9f3の全CIは監督4166077がexit 1で終了した。入力監査差異0。`pty-filter-pending-interrupt.py`のNative側で、子processの完了前に観測してchild_startedがfalseだった。同じ既存試験の再実行でも、異なるCtrl-C形式で同じ未完了画面を採取した。両方とも後続raw出力にフィルタ完了の3行報告があり、終了/保存/端末復元は成功。元ログと失敗画面を /tmp/rust-vim-ci-c7cf9f3-audit に保持。子の完了目印と端末モードを待ち、報告行が出る条件ではその画面を待って採取するよう修正。元のCtrl-C形式、readonly/通常、行数を維持し、固定c7cf9f3とde39386の両実行物で各18実PTY対が全一致した。証跡はfilter-pending-recheckのsettled-cases.jsonとcurrent/settled-cases.json。観測修正を5f405f8へコミットした。全CIの最新commitでの成功は未達。
 

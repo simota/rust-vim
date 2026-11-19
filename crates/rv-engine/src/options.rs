@@ -190,6 +190,15 @@ pub static OPTION_DEFS: LazyLock<Vec<OptionDef>> = LazyLock::new(|| {
             default: OptionValue::Bool(false),
         },
         OptionDef {
+            name: "paste",
+            short: None,
+            scope: OptionScope::Global,
+            expands_environment: false,
+            minimum: None,
+            below_minimum: BelowMinimum::Clamp,
+            default: OptionValue::Bool(false),
+        },
+        OptionDef {
             name: "expandtab",
             short: Some("et"),
             scope: OptionScope::Buffer,
@@ -529,6 +538,31 @@ pub(super) fn update_options_for_binary(values: &mut OptionValues, was_binary: b
     }
 }
 
+const PASTE_BUFFER_OPTIONS: [(&str, &str, OptionValue); 3] = [
+    (
+        "expandtab",
+        "expandtab_before_paste",
+        OptionValue::Bool(false),
+    ),
+    ("textwidth", "textwidth_before_paste", OptionValue::Int(0)),
+    ("wrapmargin", "wrapmargin_before_paste", OptionValue::Int(0)),
+];
+
+fn update_paste_options(values: &mut OptionValues, was_paste: bool, paste: bool, global: bool) {
+    for (name, saved, fallback) in PASTE_BUFFER_OPTIONS {
+        if paste {
+            if !was_paste {
+                values.insert(saved, values[name].clone());
+            }
+            if !global || name != "expandtab" {
+                values.insert(name, fallback);
+            }
+        } else if was_paste && let Some(previous) = values.remove(saved) {
+            values.insert(name, previous);
+        }
+    }
+}
+
 impl Options {
     pub(super) fn scope_values(&self, scope: OptionScope) -> OptionValues {
         let mut values: OptionValues = OPTION_DEFS
@@ -540,6 +574,7 @@ impl Options {
             values.extend(
                 INHERITED_BINARY_OPTIONS
                     .into_iter()
+                    .chain(PASTE_BUFFER_OPTIONS.map(|(_, saved, _)| saved))
                     .filter_map(|name| self.values.get(name).cloned().map(|value| (name, value))),
             );
         }
@@ -547,6 +582,10 @@ impl Options {
     }
 }
 impl super::Editor {
+    pub fn paste_enabled(&self) -> bool {
+        self.options.values["paste"] == OptionValue::Bool(true)
+    }
+
     pub fn ensure_modifiable(&self) -> Result<(), String> {
         if self.option("modifiable") == Some(&OptionValue::Bool(true)) {
             Ok(())
@@ -689,6 +728,18 @@ impl super::Editor {
             if target != OptionTarget::Global {
                 self.set_buffer_binary(buffer, binary, true);
             }
+            return Ok(());
+        }
+        if def.name == "paste" {
+            let OptionValue::Bool(paste) = value else {
+                unreachable!("paste type");
+            };
+            let was_paste = self.paste_enabled();
+            update_paste_options(&mut self.options.values, was_paste, paste, true);
+            for values in self.buffer_options.values_mut() {
+                update_paste_options(values, was_paste, paste, false);
+            }
+            self.options.values.insert("paste", value);
             return Ok(());
         }
         if target != OptionTarget::Global && matches!(def.name, "fileencoding" | "fileformat") {

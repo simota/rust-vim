@@ -578,6 +578,11 @@ fn render_status(editor: &Editor, frame: &mut Frame) {
         render_command_line_echo(echo, frame, echo.rows(cols));
         return;
     }
+    let insert_label = if editor.paste_enabled() {
+        "-- INSERT (paste) --"
+    } else {
+        "-- INSERT --"
+    };
     let status = editor.presentation_message().map(|message| {
         let mut text = String::new();
         for c in message.chars() {
@@ -589,7 +594,8 @@ fn render_status(editor: &Editor, frame: &mut Frame) {
             }
         }
         if editor.readonly_insert_warning_visible() {
-            text.insert_str(0, "-- INSERT -- ");
+            text.insert(0, ' ');
+            text.insert_str(0, insert_label);
         }
         match editor.message_acknowledgement() {
             Some(rv_engine::MessageAcknowledgement::Continue) => text.push_str("（Enterで続行）"),
@@ -607,7 +613,7 @@ fn render_status(editor: &Editor, frame: &mut Frame) {
         .recording_register()
         .map(|name| format!("recording @{name}"));
     let insert = (editor.mode() == rv_engine::Mode::Insert && !editor.insert_escape_preview())
-        .then(|| format!("-- INSERT --{}", recording.as_deref().unwrap_or("")));
+        .then(|| format!("{insert_label}{}", recording.as_deref().unwrap_or("")));
     let visual = editor.visual_selection().map(|(_, _, kind)| {
         let mode = if kind == rv_engine::VisualKind::Line {
             "-- VISUAL LINE --"
@@ -653,7 +659,7 @@ fn render_status(editor: &Editor, frame: &mut Frame) {
             && let Some(echo) = editor.text_cursor_message_echo()
         {
             let prefix = if editor.readonly_insert_warning_visible() {
-                "-- INSERT -- ".len()
+                insert_label.len() + 1
             } else {
                 0
             };
