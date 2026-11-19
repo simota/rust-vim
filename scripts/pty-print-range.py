@@ -115,6 +115,19 @@ chains.extend([
     ('cancel-page-before-global', long_body, b':1,39p | 40g/^/p\r', [b'q', b'\x0c'], long_body),
     ('raw-print-global', raw_global, b':1p | g/Second/p\r', [], raw_global),
 ])
+eof_read_body = body + report.OTHER
+chains.extend([
+    ('read-single-print', body, b':2r <other> | 3p\r', [], read_body),
+    ('read-range-print', body, b':2r <other> | 3,4p\r', [], read_body),
+    ('read-setting', body, b':2r <other> | set report?\r', [], read_body),
+    ('read-print-setting', body, b':2r <other> | 3p | set report?\r', [], read_body),
+    ('read-silent-setting', body, b':2r <other> | set nonumber\r', [], read_body),
+    ('read-eof-print', body, b':3r <other> | 4p\r', [], eof_read_body),
+    ('read-eof-silent-setting', body, b':3r <other> | set nonumber\r', [], eof_read_body),
+    ('read-no-output', body, b':2r <other> | normal! 0\r', [], read_body),
+    ('print-read-only', body, b':1p | 2r <other>\r', [], read_body),
+    ('print-read-range', body, b':1p | 2r <other> | 3,4p\r', [], read_body),
+])
 results = []
 for label, original, command, steps, expected in chains:
     result = {'label': label}
@@ -131,6 +144,6 @@ for label, original, command, steps, expected in chains:
     results.append(result)
     print(label, result['differences'], flush=True)
 (ROOT / 'target/print-chain-pty.json').write_text(json.dumps({'observations': results}))
-assert len(results) == 27
+assert len(results) == 37
 assert not any(row['differences'] for row in results)
 print(f'Print chains: {len(results)} Main/Native PTY pairs matched', flush=True)

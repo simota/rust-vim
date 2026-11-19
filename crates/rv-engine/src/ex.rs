@@ -134,6 +134,15 @@ pub trait ExHandler {
         self.execute(editor, command.as_str())
     }
 
+    fn execute_text_with_messages(
+        &self,
+        editor: &mut Editor,
+        command: &rv_core::ByteText,
+        _messages: Vec<crate::MessageLine>,
+    ) -> Result<Vec<Effect>, String> {
+        self.execute_text(editor, command)
+    }
+
     fn resume_range_text(
         &self,
         editor: &mut Editor,
@@ -346,18 +355,19 @@ impl Editor {
         self.execute_ex_text(&command.into())
     }
     pub fn execute_ex_text(&mut self, command: &rv_core::ByteText) -> Vec<Effect> {
-        self.execute_ex_text_inner(command, false)
+        self.execute_ex_text_inner(command, false, None)
     }
     pub(super) fn execute_ex_text_retaining_output(
         &mut self,
         command: &rv_core::ByteText,
     ) -> Vec<Effect> {
-        self.execute_ex_text_inner(command, true)
+        self.execute_ex_text_inner(command, true, None)
     }
     fn execute_ex_text_inner(
         &mut self,
         command: &rv_core::ByteText,
         retain_output: bool,
+        read_report: Option<crate::MessageLine>,
     ) -> Vec<Effect> {
         self.sync_undo_time();
         self.preserve_ex_command_register = false;
@@ -387,7 +397,10 @@ impl Editor {
             self.message = None;
             self.text_cursor_message = None;
         }
-        let mut kept_file_report = (retain_output && self.edit_file_report_visible()).then(|| {
+        let mut kept_file_report = (retain_output
+            && read_report.is_none()
+            && self.edit_file_report_visible())
+        .then(|| {
             crate::MessageLine::new(
                 self.message_bytes().unwrap().to_vec(),
                 self.presentation_message().unwrap().to_owned(),
@@ -395,7 +408,12 @@ impl Editor {
         });
         let mut effects = if let Some(handler) = self.ex_handler.clone() {
             // take()では、再入したExから同じハンドラーを呼べなくなる。
-            match handler.execute_text(self, command) {
+            let result = if let Some(report) = read_report {
+                handler.execute_text_with_messages(self, command, vec![report])
+            } else {
+                handler.execute_text(self, command)
+            };
+            match result {
                 Ok(effects) => effects,
                 Err(message) => {
                     self.fail_global();
@@ -799,7 +817,17 @@ impl Editor {
         &mut self,
         request: RequestId,
         succeeded: bool,
+        effects: Vec<Effect>,
+    ) -> Vec<Effect> {
+        self.finish_ex_io_with_read_report(request, succeeded, effects, None)
+    }
+
+    pub(super) fn finish_ex_io_with_read_report(
+        &mut self,
+        request: RequestId,
+        succeeded: bool,
         mut effects: Vec<Effect>,
+        read_report: Option<(crate::MessageLine, crate::history_output::HistoryBackground)>,
     ) -> Vec<Effect> {
         if self
             .pending_ex
@@ -860,7 +888,14 @@ impl Editor {
                     .trim_start_matches([' ', '\t', ':'])
                     .len();
             let command = pending.command.slice(start..pending.command.len());
-            effects.extend(if !range_completion && self.file_message_echo().is_some() {
+            let retain = !range_completion && self.file_message_echo().is_some();
+            effects.extend(if let Some((report, background)) = read_report {
+                let effects = self.execute_ex_text_inner(&command, retain, Some(report));
+                if let Some(output) = self.history_output.as_mut() {
+                    output.use_background(background);
+                }
+                effects
+            } else if retain {
                 self.execute_ex_text_retaining_output(&command)
             } else {
                 self.execute_ex_text(&command)

@@ -925,6 +925,14 @@ impl super::Editor {
         if lines.is_empty() {
             return;
         }
+        if let [line] = lines.as_slice()
+            && self.edit_file_report_visible()
+            && self.file_message_echo().is_some()
+            && self.message_bytes() == Some(line.bytes())
+            && self.presentation_message() == Some(line.display())
+        {
+            return;
+        }
         let text = lines
             .iter()
             .map(|line| line.text())

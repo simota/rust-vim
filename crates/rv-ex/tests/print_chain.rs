@@ -91,3 +91,31 @@ fn global_print_appends_at_the_current_page_after_more() {
     assert_eq!(output.shown(), 40);
     assert!(!editor.global_is_active());
 }
+
+#[test]
+fn middle_read_report_precedes_output_from_the_ex_continuation() {
+    let mut editor = Editor::with_text("First\n  Second\nThird".into())
+        .with_ex_handler(Rc::new(rv_ex::Executor));
+    let effects = editor.execute_ex("2r other | 3p");
+    let [Effect::LoadFile { request, .. }] = effects.as_slice() else {
+        panic!("{effects:?}");
+    };
+    let effects = editor.handle(Event::FileLoaded {
+        request: *request,
+        result: Ok(rv_core::Loaded {
+            text: "Added".into(),
+            readonly: false,
+            options: rv_core::FileOptions::default(),
+            meta: Some(rv_core::FileMeta {
+                modified: None,
+                len: 6,
+            }),
+            recovery: None,
+            roundtrip_warning: false,
+        }),
+    });
+    assert!(effects.is_empty(), "{effects:?}");
+    assert_eq!(editor.buffer().text(), "First\n  Second\nAdded\nThird");
+    let output = editor.history_output().expect("file and print output");
+    assert_eq!(output.raw_lines(), ["\"other\" 1L, 6B", "Added"]);
+}

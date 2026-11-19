@@ -789,6 +789,7 @@ impl Editor {
             );
         }
         let succeeded = result.is_ok();
+        let mut continuation_report = None;
         match result {
             Err(error) => {
                 let prefix = diagnostic
@@ -870,6 +871,20 @@ impl Editor {
                     || self.readonly_read_report.is_some()
                     || self.wrapped_file_read_scroll > 0)
                     .then(|| report.clone());
+                if !startup
+                    && read_report.is_none()
+                    && self.history_output.is_none()
+                    && self.range_confirmation_io != Some(pending.request)
+                    && self
+                        .pending_ex
+                        .as_ref()
+                        .is_some_and(|ex| ex.request == pending.request && !ex.command.is_empty())
+                {
+                    continuation_report = Some((
+                        self.file_message_line(&report),
+                        crate::history_output::HistoryBackground::capture(self),
+                    ));
+                }
                 let file_report = (startup || ordinary).then_some(report);
                 self.prepare_global_file_read();
                 let before = self.windows[pending.window].cursor;
@@ -1036,7 +1051,19 @@ impl Editor {
             .as_ref()
             .is_some_and(|ex| ex.request == pending.request)
         {
-            self.finish_ex_io(pending.request, succeeded, Vec::new())
+            if let Some((report, _)) = continuation_report.as_mut()
+                && self.edit_file_report_visible()
+                && let (Some(bytes), Some(display)) =
+                    (self.message_bytes(), self.presentation_message())
+            {
+                *report = crate::MessageLine::new(bytes.to_vec(), display.to_owned());
+            }
+            self.finish_ex_io_with_read_report(
+                pending.request,
+                succeeded,
+                Vec::new(),
+                continuation_report,
+            )
         } else {
             if !succeeded {
                 self.flush_generated_input();

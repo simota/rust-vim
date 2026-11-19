@@ -93,6 +93,14 @@ impl ExHandler for Executor {
     fn execute_text(&self, editor: &mut Editor, input: &ByteText) -> Result<Vec<Effect>, String> {
         self.execute_resolved(editor, input, Vec::new())
     }
+    fn execute_text_with_messages(
+        &self,
+        editor: &mut Editor,
+        input: &ByteText,
+        messages: Vec<rv_engine::MessageLine>,
+    ) -> Result<Vec<Effect>, String> {
+        self.execute_resolved_with_messages(editor, input, Vec::new(), messages, false)
+    }
     fn resume_option_text(
         &self,
         editor: &mut Editor,
