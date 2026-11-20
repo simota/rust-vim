@@ -94,7 +94,7 @@ pub(super) struct PendingEx {
     load_command: Option<rv_core::ByteText>,
     load_command_silence: crate::ExSilence,
     suffix_silence: crate::ExSilence,
-    edit_output: Option<FileContinuationOutput>,
+    file_transition_output: Option<FileContinuationOutput>,
     pub(super) read_after_output: bool,
     input: Option<QueuedKey>,
     pub(super) filename: bool,
@@ -589,7 +589,7 @@ impl Editor {
             load_command: None,
             load_command_silence: crate::ExSilence::Inherit,
             suffix_silence: self.ex_suffix_silence,
-            edit_output: None,
+            file_transition_output: None,
             read_after_output: false,
             input: self.current_input,
             filename: false,
@@ -642,7 +642,7 @@ impl Editor {
             load_command: None,
             load_command_silence: crate::ExSilence::Inherit,
             suffix_silence: self.ex_suffix_silence,
-            edit_output: None,
+            file_transition_output: None,
             read_after_output: false,
             input: self.current_input,
             filename: false,
@@ -721,7 +721,7 @@ impl Editor {
             load_command: None,
             load_command_silence: crate::ExSilence::Inherit,
             suffix_silence: self.ex_suffix_silence,
-            edit_output: None,
+            file_transition_output: None,
             read_after_output: false,
             input: self.current_input,
             filename: true,
@@ -990,7 +990,7 @@ impl Editor {
             .is_some_and(|pending| pending.load_command_silence != crate::ExSilence::Inherit)
     }
 
-    pub fn retain_silent_edit_messages(
+    pub fn retain_file_transition_messages(
         &mut self,
         request: RequestId,
         silence: crate::ExSilence,
@@ -1007,12 +1007,12 @@ impl Editor {
             scroll: None,
         });
         if let Some(pending) = self.pending_ex.as_mut().filter(|ex| ex.request == request) {
-            pending.edit_output = output;
+            pending.file_transition_output = output;
             pending.load_command_silence = silence;
         }
     }
 
-    pub(super) fn take_edit_output(
+    pub(super) fn take_file_transition_output(
         &mut self,
         request: RequestId,
         loaded: bool,
@@ -1024,7 +1024,7 @@ impl Editor {
                 if !loaded {
                     pending.load_command = None;
                 }
-                pending.edit_output.take()
+                pending.file_transition_output.take()
             })
     }
 

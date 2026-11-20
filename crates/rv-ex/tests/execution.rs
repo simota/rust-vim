@@ -380,6 +380,63 @@ fn named_modified_editor() -> Editor {
 }
 
 #[test]
+fn silent_buffer_switch_and_quit_preserve_refusals_and_allow_force() {
+    for command in ["enew", "quit"] {
+        let mut editor = named_modified_editor();
+        assert!(
+            editor
+                .execute_ex(&format!("silent {command} | set number"))
+                .is_empty()
+        );
+        assert_eq!(
+            editor.message(),
+            Some("E37: No write since last change (add ! to override)")
+        );
+        assert_eq!(
+            editor.option("number"),
+            Some(&rv_engine::OptionValue::Bool(false))
+        );
+        assert!(
+            editor
+                .execute_ex(&format!("silent! {command} | set number"))
+                .is_empty()
+        );
+        assert_eq!(editor.message(), None);
+        assert_eq!(
+            editor.option("number"),
+            Some(&rv_engine::OptionValue::Bool(true))
+        );
+        let effects = editor.execute_ex(&format!("silent {command}!"));
+        if command == "quit" {
+            assert_eq!(effects, vec![Effect::Quit]);
+        } else {
+            assert!(effects.is_empty());
+            assert!(editor.buffer().is_empty_buffer());
+        }
+    }
+}
+
+#[test]
+fn silent_quit_waits_for_a_successful_autowrite() {
+    let mut editor = named_modified_editor();
+    let effects = editor.execute_ex("set awa | silent! quit | set number");
+    let (id, _) = request(&effects, "source", false);
+    assert!(
+        editor
+            .handle(Event::FileSaved {
+                request: id,
+                result: Err(rv_core::IoError("write failed".into())),
+            })
+            .is_empty()
+    );
+    assert!(editor.is_modified());
+    assert_eq!(editor.message(), None);
+    assert_eq!(
+        editor.option("number"),
+        Some(&rv_engine::OptionValue::Bool(true))
+    );
+}
+#[test]
 fn silent_edit_loads_the_file_and_runs_its_line_address_without_a_report() {
     for modifier in ["silent", "silent!"] {
         let mut e = named_modified_editor();

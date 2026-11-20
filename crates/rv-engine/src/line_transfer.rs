@@ -365,8 +365,13 @@ impl Editor {
     ) -> Result<(), String> {
         if self.buffer().is_empty_buffer() {
             let message = "E749: empty buffer".to_owned();
-            self.report_text_cursor_message(message.clone());
-            return Err(message);
+            if output.is_empty() {
+                self.report_text_cursor_message(message.clone());
+                return Err(message);
+            }
+            output.push(message.into());
+            self.report_text_cursor_message_lines(output.clone());
+            return Err(self.message().expect("print error").to_owned());
         }
         if range.is_empty() {
             return Ok(());

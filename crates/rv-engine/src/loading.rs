@@ -682,6 +682,14 @@ impl Editor {
         Ok(effects)
     }
     pub fn execute_empty_file(&mut self, force: bool) -> Result<Vec<Effect>, String> {
+        self.execute_empty_file_with_silence(force, ExSilence::Inherit)
+    }
+
+    pub fn execute_empty_file_with_silence(
+        &mut self,
+        force: bool,
+        silence: ExSilence,
+    ) -> Result<Vec<Effect>, String> {
         if self.pending_load.is_some()
             || self.pending_save.is_some()
             || self.pending_shell.is_some()
@@ -691,7 +699,7 @@ impl Editor {
         }
         if !force && self.is_modified() {
             if self.autowrite_all() {
-                return self.begin_autowrite(crate::saving::AfterAutoWrite::EmptyBuffer);
+                return self.begin_autowrite(crate::saving::AfterAutoWrite::EmptyBuffer(silence));
             }
             return Err(self.unsaved_file_change_error());
         }
@@ -1418,7 +1426,7 @@ impl Editor {
         let mut succeeded = result.is_ok();
         let quiet_edit = pending.edit && pending.silence != ExSilence::Inherit;
         let mut prior = if quiet_edit {
-            self.take_edit_output(request, succeeded)
+            self.take_file_transition_output(request, succeeded)
         } else {
             None
         };

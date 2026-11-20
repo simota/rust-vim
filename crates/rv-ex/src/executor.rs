@@ -313,11 +313,12 @@ impl Executor {
             let put = name == "put";
             let write = matches!(name, "write" | "wq");
             let edit = name == "edit";
+            let file_transition = matches!(name, "enew" | "quit");
             let shell = name == "!";
             let global = matches!(name, "global" | "vglobal");
             let suppress_shell_errors = shell && silence == ExSilence::MessagesAndErrors;
-            let suppress_file_errors =
-                (name == "read" || write || edit) && silence == ExSilence::MessagesAndErrors;
+            let suppress_file_errors = (name == "read" || write || edit || file_transition)
+                && silence == ExSilence::MessagesAndErrors;
             if command.silence != ExSilence::Inherit
                 && !matches!(
                     name,
@@ -330,6 +331,7 @@ impl Executor {
                 && !put
                 && !write
                 && !edit
+                && !file_transition
                 && !shell
                 && !global
             {
@@ -611,29 +613,81 @@ impl Executor {
             if name == "quit" {
                 // Quit addresses select windows, independently of the buffer cursor.
                 // M3 has a single window; M4 will supply the window domain here.
-                if command.range == RangeSpec::Whole {
-                    return Err("E16: Invalid range".into());
+                let range = if command.range == RangeSpec::Whole {
+                    Err("E16: Invalid range".into())
+                } else {
+                    crate::resolve_range(&command.range, 1, 1, |_, _| {
+                        Err("E16: Invalid range".into())
+                    })
+                };
+                if let Err(error) = range {
+                    if suppress_file_errors {
+                        return Ok(Vec::new());
+                    }
+                    return Err(if silence == ExSilence::Messages {
+                        report_command_error(editor, &mut messages, error)
+                    } else {
+                        error
+                    });
                 }
-                crate::resolve_range(
-                    &command.range,
-                    1,
-                    1,
-                    |_, _| Err("E16: Invalid range".into()),
-                )?;
             }
             if name == "enew" {
                 if !command.arguments.is_empty() {
+                    if suppress_file_errors {
+                        input = remaining;
+                        resolved.clear();
+                        continue;
+                    }
+                    if silence == ExSilence::Messages {
+                        let error = format!("E488: Trailing characters: {}", command.arguments);
+                        return Err(report_command_error(editor, &mut messages, error));
+                    }
                     return Err("enewにファイル名は指定できません".into());
                 }
-                let effects = editor.execute_empty_file(command.force).inspect_err(|_| {
-                    if !remaining.is_empty() {
-                        editor.preserve_ex_command_register();
+                let background = if silence != ExSilence::Inherit
+                    && !messages.is_empty()
+                    && !remaining.is_empty()
+                    && line_edit_background.is_none()
+                {
+                    editor.capture_ex_line_edit_background()
+                } else {
+                    None
+                };
+                let effects = match editor.execute_empty_file_with_silence(command.force, silence) {
+                    Err(_) if suppress_file_errors => {
+                        editor.clear_message();
+                        editor.report_text_cursor_message_lines(messages.clone());
+                        input = remaining;
+                        resolved.clear();
+                        continue;
                     }
-                })?;
+                    Err(error) => {
+                        if !remaining.is_empty() {
+                            editor.preserve_ex_command_register();
+                        }
+                        return Err(if silence == ExSilence::Messages {
+                            report_command_error(editor, &mut messages, error)
+                        } else {
+                            error
+                        });
+                    }
+                    Ok(effects) => effects,
+                };
                 if let [Effect::SaveFile { request, .. }] = effects.as_slice() {
                     editor.defer_ex_after_save(*request, crate::text_part(source, remaining))?;
+                    if silence != ExSilence::Inherit {
+                        editor.retain_file_transition_messages(
+                            *request,
+                            ExSilence::Inherit,
+                            messages.clone(),
+                        );
+                    }
                     return Ok(effects);
                 }
+                if silence != ExSilence::Inherit {
+                    editor.report_text_cursor_message_lines(messages.clone());
+                }
+                line_edit_background = line_edit_background.or(background);
                 input = remaining;
                 resolved.clear();
                 continue;
@@ -655,6 +709,10 @@ impl Executor {
                     print::execute(editor, &command, input, source, &mut messages, silence)
                 {
                     if silence != ExSilence::MessagesAndErrors {
+                        if let Some(background) = line_edit_background.take() {
+                            editor.defer_paged_ex_text(&ByteText::default());
+                            editor.use_ex_line_edit_background(background);
+                        }
                         return Err(error);
                     }
                     messages.truncate(initial_messages);
@@ -1295,9 +1353,29 @@ impl Executor {
                     let arguments = command.arguments;
                     let digits = arguments.bytes().take_while(u8::is_ascii_digit).count();
                     if digits > 0 && arguments[..digits].bytes().all(|byte| byte == b'0') {
-                        return Err("E939: Positive count required".into());
+                        if suppress_file_errors {
+                            input = remaining;
+                            resolved.clear();
+                            continue;
+                        }
+                        let error = "E939: Positive count required".into();
+                        return Err(if silence == ExSilence::Messages {
+                            report_command_error(editor, &mut messages, error)
+                        } else {
+                            error
+                        });
                     }
-                    if !arguments[digits..].trim_matches([' ', '\t']).is_empty() {
+                    let trailing = arguments[digits..].trim_matches([' ', '\t']);
+                    if !trailing.is_empty() {
+                        if suppress_file_errors {
+                            input = remaining;
+                            resolved.clear();
+                            continue;
+                        }
+                        if silence == ExSilence::Messages {
+                            let error = format!("E488: Trailing characters: {trailing}");
+                            return Err(report_command_error(editor, &mut messages, error));
+                        }
                         return Err("quitに余分な引数があります".into());
                     }
                     // A positive count selects the last window when it exceeds
@@ -1320,7 +1398,7 @@ impl Executor {
                 silence,
             ) {
                 Err(_) if suppress_file_errors => {
-                    if edit {
+                    if edit || file_transition {
                         editor.clear_message();
                     }
                     editor.report_text_cursor_message_lines(messages.clone());
@@ -1328,7 +1406,7 @@ impl Executor {
                     resolved.clear();
                     continue;
                 }
-                Err(error) if edit && silence == ExSilence::Messages => {
+                Err(error) if (edit || file_transition) && silence == ExSilence::Messages => {
                     return Err(report_command_error(editor, &mut messages, error));
                 }
                 result => result?,
@@ -1357,12 +1435,18 @@ impl Executor {
                         plus_command.clone(),
                     )?;
                     if silence != ExSilence::Inherit {
-                        editor.retain_silent_edit_messages(request, silence, messages.clone());
+                        editor.retain_file_transition_messages(request, silence, messages.clone());
                     }
                 } else {
                     editor.defer_ex_after_save(request, crate::text_part(source, remaining))?;
                     if write && silence != ExSilence::Inherit {
                         editor.retain_silent_write_messages(request, messages.clone());
+                    } else if file_transition && silence != ExSilence::Inherit {
+                        editor.retain_file_transition_messages(
+                            request,
+                            ExSilence::Inherit,
+                            messages.clone(),
+                        );
                     }
                 }
             }
@@ -1381,7 +1465,7 @@ impl Executor {
                     editor.defer_ex_after_load(request, after)?;
                 }
                 if edit && silence != ExSilence::Inherit {
-                    editor.retain_silent_edit_messages(request, silence, messages.clone());
+                    editor.retain_file_transition_messages(request, silence, messages.clone());
                 }
             }
             if let Some(message) = filename_diagnostic {
