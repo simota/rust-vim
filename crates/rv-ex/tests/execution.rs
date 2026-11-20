@@ -380,6 +380,86 @@ fn named_modified_editor() -> Editor {
 }
 
 #[test]
+fn silent_edit_loads_the_file_and_runs_its_line_address_without_a_report() {
+    for modifier in ["silent", "silent!"] {
+        let mut e = named_modified_editor();
+        let effects = e.execute_ex(&format!("{modifier} edit! +2 next | set number"));
+        let [Effect::LoadFile { request, .. } | Effect::LoadFileConfigured { request, .. }] =
+            effects.as_slice()
+        else {
+            panic!("{effects:?} {:?}", e.message());
+        };
+        e.handle(Event::FileLoaded {
+            request: *request,
+            result: Ok(Loaded {
+                readonly: false,
+                recovery: None,
+                text: "first\nsecond".into(),
+                options: FileOptions::default(),
+                roundtrip_warning: false,
+                meta: None,
+            }),
+        });
+        assert_eq!(e.buffer().text(), "first\nsecond");
+        assert_eq!(e.cursor().0, 1);
+        assert_eq!(
+            e.option("number"),
+            Some(&rv_engine::OptionValue::Bool(true))
+        );
+        assert_eq!(e.message(), None);
+    }
+}
+
+#[test]
+fn silent_edit_refusal_only_continues_after_the_bang_modifier() {
+    for (modifier, continues) in [("silent", false), ("silent!", true)] {
+        let mut e = named_modified_editor();
+        assert!(
+            e.execute_ex(&format!("{modifier} edit next | set number"))
+                .is_empty()
+        );
+        assert_eq!(e.buffer().text(), "Xabc");
+        assert_eq!(
+            e.option("number"),
+            Some(&rv_engine::OptionValue::Bool(continues))
+        );
+        assert_eq!(
+            e.message(),
+            (!continues).then_some("E37: No write since last change (add ! to override)")
+        );
+    }
+}
+
+#[test]
+fn silent_edit_load_failure_skips_the_file_suffix_and_only_bang_runs_the_tail() {
+    for (modifier, continues) in [("silent", false), ("silent!", true)] {
+        let mut e = named_modified_editor();
+        let effects = e.execute_ex(&format!(
+            r"{modifier} edit! +set\ number next | set ignorecase"
+        ));
+        let [Effect::LoadFile { request, .. } | Effect::LoadFileConfigured { request, .. }] =
+            effects.as_slice()
+        else {
+            panic!("{effects:?}");
+        };
+        e.handle(Event::FileLoaded {
+            request: *request,
+            result: Err(rv_core::IoError("load failed".into())),
+        });
+        assert_eq!(e.buffer().text(), "Xabc");
+        assert_eq!(
+            e.option("number"),
+            Some(&rv_engine::OptionValue::Bool(false))
+        );
+        assert_eq!(
+            e.option("ignorecase"),
+            Some(&rv_engine::OptionValue::Bool(continues))
+        );
+        assert_eq!(e.message(), (!continues).then_some("load failed"));
+    }
+}
+
+#[test]
 fn refused_writes_keep_the_buffer_cursor_and_abort_the_command_tail() {
     for (prelude, command, diagnostic) in [
         (":enew!\r", "write", "E32: No file name"),

@@ -47,7 +47,7 @@ pub struct StartupWriteError {
 
 pub(super) enum AfterAutoWrite {
     Quit,
-    Edit(Option<PathBuf>, crate::FileIoOptions),
+    Edit(Option<PathBuf>, crate::FileIoOptions, crate::ExSilence),
     EmptyBuffer,
     Shell(std::ffi::OsString, Option<String>, crate::ExSilence),
 }
@@ -283,7 +283,9 @@ impl Editor {
                 self.write_command(path, force, false, Some(lines), true, silence)
             }
             FileCommand::Read { path, after } => self.read_command(path, after, silence),
-            FileCommand::Edit { path, force } => self.edit_command(path, force),
+            FileCommand::Edit { path, force } => {
+                self.edit_command(path, force, silence.with_parent(self.ex_silence()))
+            }
             FileCommand::Quit { force } => {
                 if force || !self.is_modified() {
                     Ok(vec![Effect::Quit])
@@ -352,8 +354,11 @@ impl Editor {
             return Err(self.unsaved_file_change_error());
         }
         let quit = matches!(after, AfterAutoWrite::Quit);
-        let effects =
-            self.write_command(None, false, quit, None, false, crate::ExSilence::Inherit)?;
+        let silence = match &after {
+            AfterAutoWrite::Edit(_, _, silence) => *silence,
+            _ => crate::ExSilence::Inherit,
+        };
+        let effects = self.write_command(None, false, quit, None, false, silence)?;
         self.pending_save
             .as_mut()
             .expect("automatic save")
@@ -371,6 +376,19 @@ impl Editor {
         let shell = matches!(after, AfterAutoWrite::Shell(..));
         let save_error = (!succeeded).then(|| self.message.clone()).flatten();
         if !current || (!shell && (!succeeded || self.is_modified())) {
+            if current
+                && matches!(
+                    after,
+                    AfterAutoWrite::Edit(_, _, crate::ExSilence::MessagesAndErrors)
+                )
+            {
+                self.clear_message();
+                let output = self.take_edit_output(request, false);
+                if let Some(report) = &output {
+                    self.report_text_cursor_message_lines(report.lines.clone());
+                }
+                return self.finish_ex_io_with_output(request, true, Vec::new(), output);
+            }
             if let Some(detail) = save_error.filter(|_| current) {
                 let refusal = NO_WRITE_SINCE_LAST_CHANGE;
                 self.show_message_output(vec![detail.clone(), refusal.into()]);
@@ -382,8 +400,12 @@ impl Editor {
         }
         let result = match after {
             AfterAutoWrite::Quit => Ok(vec![Effect::Quit]),
-            AfterAutoWrite::Edit(path, options) => self
-                .execute_file_command_configured(FileCommand::Edit { path, force: false }, options),
+            AfterAutoWrite::Edit(path, options, silence) => self
+                .execute_file_command_configured_with_silence(
+                    FileCommand::Edit { path, force: false },
+                    options,
+                    silence,
+                ),
             AfterAutoWrite::EmptyBuffer => {
                 let report = self.message.clone();
                 self.execute_empty_file(false)

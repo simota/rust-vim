@@ -199,8 +199,11 @@ impl Editor {
             && self.autowrite_all()
             && self.is_modified()
         {
-            return self
-                .begin_autowrite(crate::saving::AfterAutoWrite::Edit(path.clone(), overrides));
+            return self.begin_autowrite(crate::saving::AfterAutoWrite::Edit(
+                path.clone(),
+                overrides,
+                silence,
+            ));
         }
         let mut effects = self.dispatch_file_command(command, silence)?;
         if effects

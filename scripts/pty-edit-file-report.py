@@ -59,7 +59,9 @@ for label, original, prelude, command in variants:
             # noeolの報告を採取した後、保存時の既定fixendoflineをbinaryで抑える。
             steps = [settle, b':print\r', settle] + ([b':set bin\r'] if label == 'noeol' else []) + [b'\x0c', b':1\r']
             row[key] = r.observe((label, original, prelude, command, False), b'', native,
-                                 following=steps, startup_ready=ready)
+                                 following=steps, startup_ready=ready,
+                                 ready=lambda screen: screen['rows'][-1].startswith('"')
+                                 and screen['cursor'][1] < len(screen['rows']) - 1)
         finally:
             Path.chmod = chmod
         (ROOT / 'target/edit-file-report-partial-pty.json').write_text(json.dumps({'previous':results, 'current':row}))

@@ -50,7 +50,7 @@ pub(super) struct PendingLoad {
     after: Option<usize>,
     read_edit: bool,
     read_warning: bool,
-    read_silence: ExSilence,
+    silence: ExSilence,
     read_prior_output: Option<crate::ex::FileContinuationOutput>,
     interactive_read: bool,
     read_command_background: Option<String>,
@@ -656,6 +656,7 @@ impl Editor {
         &mut self,
         path: Option<PathBuf>,
         force: bool,
+        silence: ExSilence,
     ) -> Result<Vec<Effect>, String> {
         if self.pending_load.is_some() || self.pending_save.is_some() {
             return Err("ファイルのI/O完了をお待ちください".into());
@@ -673,7 +674,12 @@ impl Editor {
         } else {
             path
         };
-        Ok(self.start_load(path, true, None))
+        let effects = self.start_load(path, true, None);
+        self.pending_load.as_mut().expect("edit load").silence = silence;
+        if silence != ExSilence::Inherit {
+            self.clear_message();
+        }
+        Ok(effects)
     }
     pub fn execute_empty_file(&mut self, force: bool) -> Result<Vec<Effect>, String> {
         if self.pending_load.is_some()
@@ -755,6 +761,7 @@ impl Editor {
             .as_ref()
             .is_some_and(|pending| pending.after.is_some())
             || self.readonly_file_read_pending()
+            || self.silent_edit_is_pending()
         {
             self.wrapped_file_read_scroll = scroll;
         }
@@ -814,7 +821,7 @@ impl Editor {
         let effects = self.start_load(path, true, Some(after));
         let pending = self.pending_load.as_mut().expect("read load");
         pending.read_undo = read_undo;
-        pending.read_silence = silence;
+        pending.silence = silence;
         pending.read_command_background = background;
         if silence != ExSilence::Inherit {
             self.message = None;
@@ -835,7 +842,7 @@ impl Editor {
         let Some(load) = self.pending_load.as_ref() else {
             return false;
         };
-        if load.read_silence == ExSilence::Inherit {
+        if load.silence == ExSilence::Inherit {
             return false;
         }
         let background = crate::history_output::HistoryBackground::capture(self);
@@ -903,13 +910,14 @@ impl Editor {
             );
         }
         self.deferred_read_report = None;
-        let suppress_error = pending.read_silence == ExSilence::MessagesAndErrors;
+        let suppress_error = pending.silence == ExSilence::MessagesAndErrors;
         let succeeded = result.is_ok() || suppress_error;
         let mut prior_output = pending.read_prior_output.take();
         let has_tail = self
             .pending_ex
             .as_ref()
-            .is_some_and(|ex| ex.request == pending.request && !ex.command.is_empty());
+            .is_some_and(|ex| ex.request == pending.request && !ex.command.is_empty())
+            || self.input.has_ex_continuation();
         let retain_prior = has_tail || result.is_err();
         let mut continuation_report = None;
         match result {
@@ -917,7 +925,7 @@ impl Editor {
                 self.message = None;
             }
             Err(error) => {
-                let error = if pending.read_silence != ExSilence::Inherit {
+                let error = if pending.silence != ExSilence::Inherit {
                     IoError(format!("E484: Can't open file {}", pending.path.display()))
                 } else {
                     error
@@ -941,14 +949,15 @@ impl Editor {
                         output.command_line_scroll = self.wrapped_file_read_scroll;
                     }
                 } else if !self.show_silent_global_error(&error.0) {
-                    if pending.read_silence != ExSilence::Inherit
-                        && self.wrapped_file_read_scroll > 0
-                    {
+                    if pending.silence != ExSilence::Inherit && self.wrapped_file_read_scroll > 0 {
                         self.show_message_output_lines(vec![error.0.into()]);
+                        if let Some(background) = self.input.edit_continuation_background() {
+                            self.use_ex_line_edit_background(background);
+                        }
                         if let Some(output) = self.history_output.as_mut() {
                             output.command_line_scroll = self.wrapped_file_read_scroll;
                         }
-                    } else if pending.read_silence == ExSilence::Inherit
+                    } else if pending.silence == ExSilence::Inherit
                         && pending.interactive_read
                         && let Some(prefix) = prefix
                     {
@@ -970,7 +979,7 @@ impl Editor {
                 } else {
                     loaded.text.split('\n').count()
                 };
-                if pending.read_silence != ExSilence::Inherit
+                if pending.silence != ExSilence::Inherit
                     && !has_tail
                     && count > 0
                     && after < self.buffers[pending.buffer].line_count()
@@ -988,7 +997,7 @@ impl Editor {
                     && self.readonly_read_report.is_none()
                     && self.wrapped_file_read_scroll == 0;
                 let wrapped = self.wrapped_file_read_scroll > 0;
-                let (file_report, deferred, page_report, read_report) = if pending.read_silence
+                let (file_report, deferred, page_report, read_report) = if pending.silence
                     == ExSilence::Inherit
                 {
                     let report = {
@@ -1329,7 +1338,7 @@ impl Editor {
             after,
             read_edit: false,
             read_warning: false,
-            read_silence: ExSilence::Inherit,
+            silence: ExSilence::Inherit,
             read_prior_output: None,
             interactive_read: self.current_input.is_some()
                 && !self.input_silent
@@ -1407,9 +1416,15 @@ impl Editor {
             return self.finish_startup_substitute(pending, task, result);
         }
         let mut succeeded = result.is_ok();
+        let quiet_edit = pending.edit && pending.silence != ExSilence::Inherit;
+        let mut prior = if quiet_edit {
+            self.take_edit_output(request, succeeded)
+        } else {
+            None
+        };
         match result {
             Ok(loaded) => {
-                let edit_report = (pending.edit || pending.startup).then(|| {
+                let edit_report = ((pending.edit || pending.startup) && !quiet_edit).then(|| {
                     let report_path = if pending.startup {
                         self.startup_file_report_name
                             .as_ref()
@@ -1654,7 +1669,19 @@ impl Editor {
                         .or_insert_with(|| pending.path.clone());
                     self.flush_generated_input();
                 }
-                self.message = Some(error.0);
+                if quiet_edit {
+                    if pending.silence == ExSilence::MessagesAndErrors {
+                        self.clear_message();
+                        succeeded = true;
+                    } else {
+                        let mut lines = prior.take().map_or_else(Vec::new, |report| report.lines);
+                        lines.push(error.0.into());
+                        self.report_text_cursor_message_lines(lines);
+                        self.activate_text_cursor_lines();
+                    }
+                } else {
+                    self.message = Some(error.0);
+                }
             }
         }
         if pending.edit
@@ -1663,7 +1690,10 @@ impl Editor {
                 .as_ref()
                 .is_some_and(|ex| ex.request == request)
         {
-            self.finish_ex_io(request, succeeded, Vec::new())
+            if let Some(report) = &prior {
+                self.report_text_cursor_message_lines(report.lines.clone());
+            }
+            self.finish_ex_io_with_output(request, succeeded, Vec::new(), prior)
         } else {
             if pending.edit && !succeeded {
                 self.flush_generated_input();
@@ -1699,7 +1729,9 @@ mod first_load_tests {
     fn a_named_but_unloaded_buffer_gets_initial_marks_on_its_first_load() {
         let mut editor = Editor::with_text("abc".into());
         let target = editor.name_buffer("B".into());
-        let effects = editor.edit_command(Some("B".into()), true).unwrap();
+        let effects = editor
+            .edit_command(Some("B".into()), true, ExSilence::Inherit)
+            .unwrap();
         let Effect::LoadFile { request, .. } = effects[0] else {
             panic!("load")
         };

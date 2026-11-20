@@ -312,11 +312,12 @@ impl Executor {
             let is_mapping = mapping::handles(name);
             let put = name == "put";
             let write = matches!(name, "write" | "wq");
+            let edit = name == "edit";
             let shell = name == "!";
             let global = matches!(name, "global" | "vglobal");
             let suppress_shell_errors = shell && silence == ExSilence::MessagesAndErrors;
             let suppress_file_errors =
-                (name == "read" || write) && silence == ExSilence::MessagesAndErrors;
+                (name == "read" || write || edit) && silence == ExSilence::MessagesAndErrors;
             if command.silence != ExSilence::Inherit
                 && !matches!(
                     name,
@@ -328,6 +329,7 @@ impl Executor {
                 && !is_mapping
                 && !put
                 && !write
+                && !edit
                 && !shell
                 && !global
             {
@@ -1211,8 +1213,19 @@ impl Executor {
                     &crate::text_part(source, command.arguments),
                     &resolved,
                     !candidates.is_empty(),
-                )
-                .inspect_err(|error| crate::filename::report_expansion_error(editor, error))?;
+                );
+                let path = match path {
+                    Err(_) if edit && suppress_file_errors => {
+                        editor.clear_message();
+                        editor.report_text_cursor_message_lines(messages.clone());
+                        input = remaining;
+                        resolved.clear();
+                        continue;
+                    }
+                    result => result.inspect_err(|error| {
+                        crate::filename::report_expansion_error(editor, error)
+                    })?,
+                };
                 match path {
                     Filename::Ready(path, diagnostic) => {
                         filename_diagnostic = diagnostic;
@@ -1239,8 +1252,11 @@ impl Executor {
                             }
                             Filename::Ready(..) => unreachable!(),
                         }?;
-                        if (name == "read" || write) && silence != ExSilence::Inherit {
+                        if (name == "read" || write || edit) && silence != ExSilence::Inherit {
                             editor.retain_filename_messages(messages);
+                        }
+                        if edit && silence != ExSilence::Inherit {
+                            editor.retain_pending_edit_filename_silence(silence);
                         }
                         return Ok(effects);
                     }
@@ -1304,10 +1320,16 @@ impl Executor {
                 silence,
             ) {
                 Err(_) if suppress_file_errors => {
+                    if edit {
+                        editor.clear_message();
+                    }
                     editor.report_text_cursor_message_lines(messages.clone());
                     input = remaining;
                     resolved.clear();
                     continue;
+                }
+                Err(error) if edit && silence == ExSilence::Messages => {
+                    return Err(report_command_error(editor, &mut messages, error));
                 }
                 result => result?,
             };
@@ -1334,6 +1356,9 @@ impl Executor {
                         crate::text_part(source, remaining),
                         plus_command.clone(),
                     )?;
+                    if silence != ExSilence::Inherit {
+                        editor.retain_silent_edit_messages(request, silence, messages.clone());
+                    }
                 } else {
                     editor.defer_ex_after_save(request, crate::text_part(source, remaining))?;
                     if write && silence != ExSilence::Inherit {
@@ -1354,6 +1379,9 @@ impl Executor {
                     editor.defer_read_after_ex_output(request, after, &messages)?;
                 } else {
                     editor.defer_ex_after_load(request, after)?;
+                }
+                if edit && silence != ExSilence::Inherit {
+                    editor.retain_silent_edit_messages(request, silence, messages.clone());
                 }
             }
             if let Some(message) = filename_diagnostic {

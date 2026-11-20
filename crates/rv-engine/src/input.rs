@@ -374,10 +374,18 @@ impl Editor {
                 let next = match action {
                     crate::input_queue::InputAction::NormalEnd => self.finish_normal(),
                     crate::input_queue::InputAction::GlobalStep => self.advance_global(),
-                    crate::input_queue::InputAction::ExContinuation { command, input } => {
+                    crate::input_queue::InputAction::ExContinuation {
+                        command,
+                        input,
+                        output,
+                    } => {
                         self.current_input = input;
                         if command.is_empty() {
                             Vec::new()
+                        } else if let Some(output) =
+                            output.filter(|report| !report.lines.is_empty())
+                        {
+                            self.execute_ex_after_file_output(&command, *output, true)
                         } else {
                             self.execute_ex_text_retaining_output(&command)
                         }

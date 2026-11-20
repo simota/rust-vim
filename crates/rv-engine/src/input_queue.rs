@@ -7,6 +7,7 @@ pub(super) enum InputAction {
     ExContinuation {
         command: rv_core::ByteText,
         input: Option<QueuedKey>,
+        output: Option<Box<crate::ex::FileContinuationOutput>>,
     },
 }
 
@@ -29,6 +30,17 @@ impl InputQueue {
         self.0
             .iter()
             .any(|segment| matches!(segment.action, Some(InputAction::ExContinuation { .. })))
+    }
+    pub(super) fn edit_continuation_background(
+        &self,
+    ) -> Option<crate::history_output::HistoryBackground> {
+        self.0.iter().find_map(|segment| match &segment.action {
+            Some(InputAction::ExContinuation {
+                output: Some(output),
+                ..
+            }) => Some(output.background.copy_snapshot()),
+            _ => None,
+        })
     }
     pub(super) fn prepend_action(&mut self, action: InputAction) {
         self.0.push_front(Segment {

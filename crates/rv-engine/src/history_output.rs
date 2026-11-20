@@ -13,6 +13,15 @@ pub struct HistoryBackground {
     viewport: (usize, usize),
 }
 impl HistoryBackground {
+    pub(super) fn copy_snapshot(&self) -> Self {
+        Self {
+            buffer: Buffer::from_snapshot(self.buffer.snapshot()),
+            number: self.number,
+            cursor: self.cursor,
+            viewport: self.viewport,
+        }
+    }
+
     pub(super) fn text_metrics(&self, editor: &Editor) -> crate::TextMetrics {
         crate::TextMetrics {
             columns: editor

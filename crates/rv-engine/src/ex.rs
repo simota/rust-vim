@@ -92,12 +92,16 @@ pub(super) struct PendingEx {
     pub request: RequestId,
     pub command: rv_core::ByteText,
     load_command: Option<rv_core::ByteText>,
+    load_command_silence: crate::ExSilence,
+    suffix_silence: crate::ExSilence,
+    edit_output: Option<FileContinuationOutput>,
     pub(super) read_after_output: bool,
     input: Option<QueuedKey>,
     pub(super) filename: bool,
     option: Option<PendingOption>,
     filename_source: Option<std::path::PathBuf>,
     filename_messages: Vec<crate::MessageLine>,
+    suppress_filename_error: bool,
     resolved: Vec<std::path::PathBuf>,
     warning: Option<PendingWarning>,
     pub(super) previous_command: Option<rv_core::ByteText>,
@@ -583,12 +587,16 @@ impl Editor {
             request,
             command,
             load_command: None,
+            load_command_silence: crate::ExSilence::Inherit,
+            suffix_silence: self.ex_suffix_silence,
+            edit_output: None,
             read_after_output: false,
             input: self.current_input,
             filename: false,
             option: None,
             filename_source: None,
             filename_messages: Vec::new(),
+            suppress_filename_error: false,
             resolved: Vec::new(),
             warning: None,
             previous_command: self.last_command.clone(),
@@ -632,12 +640,16 @@ impl Editor {
             request,
             command,
             load_command: None,
+            load_command_silence: crate::ExSilence::Inherit,
+            suffix_silence: self.ex_suffix_silence,
+            edit_output: None,
             read_after_output: false,
             input: self.current_input,
             filename: false,
             option: None,
             filename_source: None,
             filename_messages: Vec::new(),
+            suppress_filename_error: false,
             resolved: Vec::new(),
             warning: None,
             previous_command: self.last_command.clone(),
@@ -707,12 +719,16 @@ impl Editor {
             request,
             command,
             load_command: None,
+            load_command_silence: crate::ExSilence::Inherit,
+            suffix_silence: self.ex_suffix_silence,
+            edit_output: None,
             read_after_output: false,
             input: self.current_input,
             filename: true,
             option: None,
             filename_source: Some(path.clone()),
             filename_messages: Vec::new(),
+            suppress_filename_error: false,
             resolved,
             warning: None,
             previous_command: self.last_command.clone(),
@@ -961,6 +977,57 @@ impl Editor {
         }
     }
 
+    pub fn retain_pending_edit_filename_silence(&mut self, silence: crate::ExSilence) {
+        if let Some(pending) = self.pending_ex.as_mut().filter(|ex| ex.filename) {
+            pending.suppress_filename_error = silence == crate::ExSilence::MessagesAndErrors;
+            pending.load_command_silence = silence;
+        }
+    }
+
+    pub(super) fn silent_edit_is_pending(&self) -> bool {
+        self.pending_ex
+            .as_ref()
+            .is_some_and(|pending| pending.load_command_silence != crate::ExSilence::Inherit)
+    }
+
+    pub fn retain_silent_edit_messages(
+        &mut self,
+        request: RequestId,
+        silence: crate::ExSilence,
+        messages: Vec<crate::MessageLine>,
+    ) {
+        let has_suffix = self
+            .pending_ex
+            .as_ref()
+            .is_some_and(|pending| pending.request == request && pending.load_command.is_some());
+        let output = (has_suffix || !messages.is_empty()).then(|| FileContinuationOutput {
+            lines: messages,
+            background: crate::history_output::HistoryBackground::capture(self),
+            retain_previous_message: true,
+            scroll: None,
+        });
+        if let Some(pending) = self.pending_ex.as_mut().filter(|ex| ex.request == request) {
+            pending.edit_output = output;
+            pending.load_command_silence = silence;
+        }
+    }
+
+    pub(super) fn take_edit_output(
+        &mut self,
+        request: RequestId,
+        loaded: bool,
+    ) -> Option<FileContinuationOutput> {
+        self.pending_ex
+            .as_mut()
+            .filter(|pending| pending.request == request && !pending.filename)
+            .and_then(|pending| {
+                if !loaded {
+                    pending.load_command = None;
+                }
+                pending.edit_output.take()
+            })
+    }
+
     pub fn take_resumed_filename_messages(&mut self) -> Vec<crate::MessageLine> {
         let output = self.take_ex_output_messages();
         if !output.is_empty() || !self.text_cursor_message_visible() {
@@ -992,35 +1059,46 @@ impl Editor {
         self.report_text_cursor_message_lines(std::mem::take(&mut pending.filename_messages));
         let handler = self.ex_handler.clone().expect("filename handler");
         let previous_command = pending.previous_command.clone();
-        let result = result.map_err(|error| error.0).and_then(|path| {
-            let Some(path) = path else {
-                return handler.skip_filename_text(self, &pending.command);
-            };
-            if let Some(id) = pending
-                .filename_source
-                .as_ref()
-                .and_then(|source| self.find_named_buffer(source))
-            {
-                self.buffer_full_names.insert(id, path.absolute);
-                if !path.value.as_os_str().is_empty() {
-                    self.buffer_aliases.insert(path.value.clone(), id);
+        let prior_silence = std::mem::replace(&mut self.ex_suffix_silence, pending.suffix_silence);
+        let result = result
+            .or_else(|error| {
+                if pending.suppress_filename_error {
+                    Ok(None)
+                } else {
+                    Err(error)
                 }
-            }
-            pending.resolved.push(path.value);
-            if let Some(warning) = warning {
-                let (effects, policy) = handler.resume_filenames_warned_text(
-                    self,
-                    &pending.command,
-                    pending.resolved,
-                )?;
-                if self.report_ex_warning(warning, policy) {
-                    self.last_command = previous_command.clone();
+            })
+            .map_err(|error| error.0)
+            .and_then(|path| {
+                let Some(path) = path else {
+                    return handler.skip_filename_text(self, &pending.command);
+                };
+                if let Some(id) = pending
+                    .filename_source
+                    .as_ref()
+                    .and_then(|source| self.find_named_buffer(source))
+                {
+                    self.buffer_full_names.insert(id, path.absolute);
+                    if !path.value.as_os_str().is_empty() {
+                        self.buffer_aliases.insert(path.value.clone(), id);
+                    }
                 }
-                Ok(effects)
-            } else {
-                handler.resume_filenames_text(self, &pending.command, pending.resolved)
-            }
-        });
+                pending.resolved.push(path.value);
+                if let Some(warning) = warning {
+                    let (effects, policy) = handler.resume_filenames_warned_text(
+                        self,
+                        &pending.command,
+                        pending.resolved,
+                    )?;
+                    if self.report_ex_warning(warning, policy) {
+                        self.last_command = previous_command.clone();
+                    }
+                    Ok(effects)
+                } else {
+                    handler.resume_filenames_text(self, &pending.command, pending.resolved)
+                }
+            });
+        self.ex_suffix_silence = prior_silence;
         if let Some(task) = self.pending_readonly.as_mut() {
             task.previous_command = previous_command.clone();
         }
@@ -1078,6 +1156,32 @@ impl Editor {
         self.finish_ex_io_with_output(request, succeeded, effects, None)
     }
 
+    pub(super) fn execute_ex_after_file_output(
+        &mut self,
+        command: &rv_core::ByteText,
+        report: FileContinuationOutput,
+        retain: bool,
+    ) -> Vec<Effect> {
+        let background = report.background;
+        let metrics = background.text_metrics(self);
+        let effects = self.execute_ex_text_inner(
+            command,
+            retain || report.retain_previous_message,
+            report.lines,
+        );
+        if let Some(output) = self.history_output.as_mut() {
+            output.use_pre_read_background(background, metrics);
+            output.command_line_scroll = report.scroll.unwrap_or(self.wrapped_file_read_scroll);
+        } else if self.global.is_some() {
+            self.use_global_print_background(background);
+        } else if self.pending_save.is_some() {
+            self.inherit_save_output_background(background);
+        } else {
+            self.inherit_read_output_background(background);
+        }
+        effects
+    }
+
     pub(super) fn finish_ex_io_with_output(
         &mut self,
         request: RequestId,
@@ -1127,8 +1231,14 @@ impl Editor {
                 .prepend_action(crate::input_queue::InputAction::ExContinuation {
                     command: pending.command.clone(),
                     input: pending.input,
+                    output: output.map(Box::new),
                 });
+            let silence = pending
+                .load_command_silence
+                .with_parent(self.ex_suffix_silence);
+            let previous = std::mem::replace(&mut self.ex_suffix_silence, silence);
             effects.extend(self.execute_ex_text_retaining_output(command));
+            self.ex_suffix_silence = previous;
         } else if succeeded && !effects.contains(&Effect::Quit) && !pending.command.is_empty() {
             self.current_input = pending.input;
             let range_output = range_completion
@@ -1145,31 +1255,15 @@ impl Editor {
                     .len();
             let command = pending.command.slice(start..pending.command.len());
             let retain = !range_completion && self.file_message_echo().is_some();
+            let previous = std::mem::replace(&mut self.ex_suffix_silence, pending.suffix_silence);
             effects.extend(if let Some(report) = output {
-                let background = report.background;
-                let metrics = background.text_metrics(self);
-                let effects = self.execute_ex_text_inner(
-                    &command,
-                    retain || report.retain_previous_message,
-                    report.lines,
-                );
-                if let Some(output) = self.history_output.as_mut() {
-                    output.use_pre_read_background(background, metrics);
-                    output.command_line_scroll =
-                        report.scroll.unwrap_or(self.wrapped_file_read_scroll);
-                } else if self.global.is_some() {
-                    self.use_global_print_background(background);
-                } else if self.pending_save.is_some() {
-                    self.inherit_save_output_background(background);
-                } else {
-                    self.inherit_read_output_background(background);
-                }
-                effects
+                self.execute_ex_after_file_output(&command, report, retain)
             } else if retain {
                 self.execute_ex_text_retaining_output(&command)
             } else {
                 self.execute_ex_text(&command)
             });
+            self.ex_suffix_silence = previous;
             let range_shell = range_completion
                 .then(|| {
                     effects.iter().find_map(|effect| match effect {

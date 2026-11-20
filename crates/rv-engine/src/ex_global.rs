@@ -56,11 +56,13 @@ impl Editor {
         self.global.is_some()
     }
     pub fn ex_silence(&self) -> ExSilence {
-        self.normal_ex_silence().with_parent(
-            self.global
-                .as_ref()
-                .map_or(ExSilence::Inherit, |frame| frame.step_silence),
-        )
+        self.normal_ex_silence()
+            .with_parent(self.ex_suffix_silence)
+            .with_parent(
+                self.global
+                    .as_ref()
+                    .map_or(ExSilence::Inherit, |frame| frame.step_silence),
+            )
     }
     pub fn execute_global(
         &mut self,
