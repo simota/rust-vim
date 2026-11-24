@@ -112,7 +112,9 @@ mod terminal_key;
 mod terminal_output;
 pub use terminal_key::simplify_terminal_code;
 mod undo;
-pub use loading::{BufferFile, DeferredReadReport, StartupConfirmationReadReport};
+pub use loading::{
+    BufferFile, DeferredReadReport, StartupConfirmationReadReport, StartupReadonlyWarning,
+};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct RequestId(pub u64);
@@ -521,7 +523,7 @@ pub struct Editor {
     startup_write_report: Option<saving::StartupWriteReport>,
     startup_write_error: Option<StartupWriteError>,
     startup_read_missing: Option<std::path::PathBuf>,
-    startup_insert_readonly_warning: bool,
+    startup_readonly_warning: Option<StartupReadonlyWarning>,
     home_directory: Option<std::path::PathBuf>,
     resolved_home_directory: Option<std::path::PathBuf>,
     startup_file_report_name: Option<std::path::PathBuf>,
@@ -699,7 +701,7 @@ impl Default for Editor {
             startup_write_report: None,
             startup_write_error: None,
             startup_read_missing: None,
-            startup_insert_readonly_warning: false,
+            startup_readonly_warning: None,
             home_directory: None,
             resolved_home_directory: None,
             startup_file_report_name: None,

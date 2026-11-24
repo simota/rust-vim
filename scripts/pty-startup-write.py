@@ -45,6 +45,7 @@ class Case:
     cursor_column: int | None = None
     cursor_row: int = 0
     quit_report_row: int = 0
+    acknowledge: bool = True
 
 
 CASES = [
@@ -79,6 +80,13 @@ CASES = [
     Case('permission-wrapped', INSERT, BODY, 'Z', '', readonly=True),
     Case('permission-write', INSERT + b'write\n', BODY, 'Z', '', readonly=True, columns=160),
     Case('permission-force', INSERT + b'write!\n', EDITED, 'Z', WRITE_REPORT, readonly=True, columns=160),
+    Case('permission-substitute', b's/^/Z/\n', BODY, 'Z', '', readonly=True, columns=160),
+    Case('permission-substitute-wrapped', b's/^/Z/\n', BODY, 'Z', '', readonly=True),
+    Case('permission-substitute-write', b's/^/Z/\nwrite\n', BODY, 'Z', '', readonly=True, columns=160),
+    Case('permission-substitute-split', br's/^/Z\rY/' + b'\n', BODY, 'Z', '', readonly=True, cursor_row=1),
+    Case('permission-substitute-twice', b's/^/Z/\ns/^/Y/\n', BODY, 'YZ', '', readonly=True),
+    Case('permission-substitute-silent', b'silent s/^/Z/\n', BODY, 'Z', '', readonly=True, acknowledge=False),
+    Case('permission-substitute-silent-bang', b'silent! s/^/Z/\n', BODY, 'Z', '', readonly=True, acknowledge=False),
     Case('write-twice', INSERT + b'write\nwrite\n', EDITED, 'Z', WRITE_REPORT),
     Case('write-twice-on-line', INSERT + b'write | write\n', EDITED, 'Z', WRITE_REPORT),
     Case('write-normal-move-write', INSERT + b'write\nnormal! h\nwrite\n', EDITED, 'Z', WRITE_REPORT),
@@ -190,13 +198,20 @@ def observe(case, native, root):
                 initial, acknowledged = screen(), None
                 assert initial['rows'][case.quit_report_row] == case.first, (case.name, native, initial)
             else:
-                initial = await_screen(lambda frame: ACK in frame['rows'])
-                os.write(master, b'\r')
-                acknowledged = await_screen(lambda frame: (
-                    frame['rows'][0] == case.first and frame['rows'][-1] == case.footer
-                    and frame['cursor'][1] == case.cursor_row
-                    and (case.cursor_column is None or frame['cursor'][0] == case.cursor_column)
-                ))
+                def ready_body(frame):
+                    return (
+                        frame['rows'][0] == case.first and frame['rows'][-1] == case.footer
+                        and frame['cursor'][1] == case.cursor_row
+                        and (case.cursor_column is None or frame['cursor'][0] == case.cursor_column)
+                    )
+                if case.acknowledge:
+                    initial = await_screen(lambda frame: ACK in frame['rows'])
+                    os.write(master, b'\r')
+                    acknowledged = await_screen(ready_body)
+                else:
+                    initial = await_screen(lambda frame: ACK in frame['rows'] or ready_body(frame))
+                    assert ACK not in initial['rows'], (case.name, native, initial)
+                    acknowledged = None
                 os.write(master, b':q!\r')
                 deadline = time.monotonic() + 10
                 while process.poll() is None:
@@ -228,6 +243,6 @@ for case in CASES:
     results.append({'label': case.name, 'native': native, 'rust': rust, 'differences': differences})
     OUTPUT.write_text(json.dumps({'observations': results}))
     print(case.name, differences, flush=True)
-assert len(results) == 50
+assert len(results) == 57
 assert not any(row['differences'] for row in results)
 print(f'Startup write: {len(results)} Main/Native PTY pairs matched', flush=True)

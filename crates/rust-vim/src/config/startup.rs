@@ -136,13 +136,25 @@ impl Startup {
         header.push(b':');
         header
     }
-    fn capture_startup_insert_warning(&mut self, editor: &mut Editor) {
-        if !editor.take_startup_insert_readonly_warning() {
+    fn capture_startup_readonly_warning(&mut self, editor: &mut Editor) {
+        let Some(kind) = editor.take_startup_readonly_warning() else {
             return;
-        }
+        };
         let Some(line) = self.active_line else {
             return;
         };
+        let line = format!("line {line:4}:{}", rv_engine::READONLY_WARNING);
+        if kind == rv_engine::StartupReadonlyWarning::Substitute {
+            if !self.source_diagnosed {
+                self.reports.push(rv_engine::format_native_message(
+                    &self.source_error_header(),
+                    false,
+                ));
+            }
+            self.reports.push(line.into());
+            self.source_diagnosed = true;
+            return;
+        }
         let mut warning = if self.source_diagnosed {
             rv_engine::ByteText::default()
         } else {
@@ -152,7 +164,7 @@ impl Startup {
                 editor.ambiwidth(),
             )
         };
-        warning.push_text(&format!("line {line:4}:{}", rv_engine::READONLY_WARNING).into());
+        warning.push_text(&line.into());
         self.read_report.get_or_insert_default().push_text(&warning);
         self.file_report_kind = FileReportKind::ReadonlyWarning;
         self.source_diagnosed = true;
@@ -264,7 +276,7 @@ impl Startup {
                 editor.clear_file_report();
             }
         }
-        self.capture_startup_insert_warning(editor);
+        self.capture_startup_readonly_warning(editor);
         self.capture_write_error(editor);
         self.capture_message(editor);
         if editor.command_is_pending() {

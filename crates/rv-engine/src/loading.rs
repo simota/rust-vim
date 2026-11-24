@@ -18,6 +18,12 @@ pub enum StartupConfirmationReadReport {
     New(ByteText),
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum StartupReadonlyWarning {
+    Insert,
+    Substitute,
+}
+
 pub(super) struct SavedFileOptions {
     pub(super) value: (std::ffi::OsString, rv_core::FileFormat, bool),
     pub(super) manual_epoch: u64,
@@ -270,9 +276,7 @@ impl Editor {
             pending.binary_override.is_some(),
         );
         self.set_buffer_readonly(target, loaded.readonly);
-        if self.script_ex_active && loaded.readonly {
-            self.startup_insert_readonly_warning = self.readonly_warned.insert(target);
-        }
+        self.record_startup_readonly_warning(target, StartupReadonlyWarning::Insert);
         self.record_read_eol(
             target,
             (!loaded.is_empty_file() && !loaded.options.endofline)
@@ -324,8 +328,17 @@ impl Editor {
         }
         self.drain_input()
     }
-    pub fn take_startup_insert_readonly_warning(&mut self) -> bool {
-        std::mem::take(&mut self.startup_insert_readonly_warning)
+    fn record_startup_readonly_warning(
+        &mut self,
+        target: BufferId,
+        warning: StartupReadonlyWarning,
+    ) {
+        if self.script_ex_active && self.readonly() && self.readonly_warned.insert(target) {
+            self.startup_readonly_warning = Some(warning);
+        }
+    }
+    pub fn take_startup_readonly_warning(&mut self) -> Option<StartupReadonlyWarning> {
+        self.startup_readonly_warning.take()
     }
     pub fn take_file_read_report(&mut self) -> Option<String> {
         self.take_file_read_report_text()

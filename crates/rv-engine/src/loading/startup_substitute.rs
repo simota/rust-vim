@@ -117,6 +117,13 @@ impl Editor {
         {
             return self.finish_ex_io(pending.request, false, Vec::new());
         }
+        let report_path = if task.confirmation.is_none() {
+            self.startup_file_report_name
+                .as_deref()
+                .unwrap_or(&pending.path)
+        } else {
+            &pending.path
+        };
         let is_new_file = loaded.meta.is_none();
         let report = if let Some(meta) = loaded.meta.as_ref() {
             let mut flags = String::new();
@@ -139,9 +146,9 @@ impl Editor {
             } else {
                 loaded.text.split('\n').count()
             };
-            self.file_report(&pending.path, &format!("{flags}{count}L, {}B", meta.len))
+            self.file_report(report_path, &format!("{flags}{count}L, {}B", meta.len))
         } else {
-            self.file_report(&pending.path, "[New]")
+            self.file_report(report_path, "[New]")
         };
         let cursor = self.windows[pending.window].cursor;
         let text = task.planned[0].1.clone();
@@ -185,6 +192,12 @@ impl Editor {
             pending.binary_override.is_some(),
         );
         self.set_buffer_readonly(pending.buffer, loaded.readonly);
+        if task.confirmation.is_none() && task.options.shows_reports() {
+            self.record_startup_readonly_warning(
+                pending.buffer,
+                StartupReadonlyWarning::Substitute,
+            );
+        }
         self.buffer_names
             .insert(pending.buffer, pending.path.clone());
         let warning = if loaded.recovery.is_some() {
@@ -218,7 +231,7 @@ impl Editor {
                 StartupConfirmationReadReport::Existing(report.clone())
             });
         }
-        if self.message.is_none() && task.confirmation.is_none() {
+        if self.message.is_none() && task.confirmation.is_none() && task.options.shows_reports() {
             self.show_file_read_report(report);
         }
         if let Some(confirmation) = task.confirmation.take() {
