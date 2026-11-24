@@ -134,6 +134,28 @@ cases = [
     ('completion-error-edit-then-execute', b'', b':set <t_zz>=', [b'\t', b'x', b'\r', b'\r']),
     ('completion-error-after-option', b'', b':set nu <t_zz>', [b'\t', b'\r', b'\r']),
     ('completion-error-narrow-screen', b'', b':set <t_zz>', [b'\t', b'\r', b'\r'], (24, 40)),
+    ('completion-error-next-command', b'', b':set <t_zz>',
+     [b'\t', b'\r', b':', b'set <t_zz>?\r', b'\r']),
+    ('completion-error-next-raw-command', b'', b':set <t_\xffx>=',
+     [b'\t', b'\r', b':set <t_\xffx>?\r', b'\x0c']),
+    ('completion-error-next-raw-angle', b'', b':set <t_\xff>>=',
+     [b'\t', b'\r', b':set <t_\xff>>?\r', b'\x0c']),
+    ('completion-error-next-raw-second', b'', b':set <t_x\xff>=',
+     [b'\t', b'\r', b':set <t_x\xff>?\r', b'\x0c']),
+    ('completion-error-next-query', b'', b':set <t_zz>',
+     [b'\t', b'\r', b':', b'set report?\r', b'\r']),
+    ('completion-error-next-no-output', b'', b':set <t_zz>',
+     [b'\t', b'\r', b':', b'set nu\r']),
+    ('completion-error-next-cancel', b'', b':set <t_zz>',
+     [b'\t', b'\r', b':', b'abc\x1b', b'\x0c']),
+    ('completion-error-next-wrapped', b'', b':set <t_zz>',
+     [b'\t', b'\r', b':' + b'x' * 50, b'\r', b'\r'], (24, 40)),
+    ('completion-error-next-print', b'', b':set <t_zz>',
+     [b'\t', b'\r', b':1,3p\r', b'\r']),
+    ('completion-error-next-repeated', b'', b':set <t_zz>',
+     [b'\t', b'\r', b':set report?\r', b':set sw?\r', b'\r']),
+    ('completion-error-next-completion', b'', b':set <t_zz>',
+     [b'\t', b'\r', b':set <t_zA>\t', b'\r', b'\r']),
 ]
 transient_reports = {
     'input-code-assign-and-query': b't_zzABC',
@@ -179,4 +201,4 @@ for name, prelude, command, *options in cases:
         if name in transient_reports:
             raw = report.plain(bytes(row[side]['raw'])).replace(b' ', b'')
             assert transient_reports[name] in raw, (name, side)
-assert len(rows) == 103 and not any(row['differences'] for row in rows)
+assert len(rows) == 114 and not any(row['differences'] for row in rows)

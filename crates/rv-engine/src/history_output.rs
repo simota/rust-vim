@@ -130,12 +130,18 @@ pub struct HistoryOutput {
 enum CompletionInputOutput {
     Overlay,
     History,
+    Acknowledgement,
+    Continuation,
 }
 
 impl HistoryOutput {
     pub fn has_completion_input(&self) -> bool {
         self.completion_input.is_some()
     }
+    pub(super) fn continues_completion_acknowledgement(&self) -> bool {
+        self.completion_input == Some(CompletionInputOutput::Continuation)
+    }
+
     fn prepare_lines(lines: &[String], preserve_c1: bool) -> Vec<String> {
         lines
             .iter()
@@ -1362,7 +1368,49 @@ impl Editor {
             .as_mut()
             .expect("completion error output");
         output.use_background(previous.background);
+        output.completion_input = Some(CompletionInputOutput::Acknowledgement);
         true
+    }
+    pub(super) fn finish_completion_acknowledgement(&mut self) {
+        let Some(previous) = self
+            .command_completion_output
+            .take_if(|output| output.continues_completion_acknowledgement())
+        else {
+            return;
+        };
+        let background = previous.background;
+        let mut lines = previous
+            .message_lines
+            .unwrap_or_else(|| previous.raw_lines.into_iter().map(Into::into).collect());
+        if let Some(output) = self.history_output.as_mut() {
+            lines.extend(
+                output
+                    .message_lines
+                    .take()
+                    .unwrap_or_else(|| output.raw_lines.iter().cloned().map(Into::into).collect()),
+            );
+            output.replace_message_lines(lines, self.cols, true);
+        } else if let Some(message) = self.message.as_ref() {
+            if let Some(report) = self
+                .text_cursor_message
+                .as_mut()
+                .filter(|report| &report.text == message)
+            {
+                lines.extend(report.lines.take().unwrap_or_else(|| {
+                    vec![crate::MessageLine::new(
+                        report.bytes.clone(),
+                        report.display.clone(),
+                    )]
+                }));
+            } else {
+                lines.push(message.clone().into());
+            }
+            self.show_message_output_lines(lines);
+        }
+        if let Some(output) = self.history_output.as_mut() {
+            output.use_background(background);
+            output.completion_input = Some(CompletionInputOutput::Acknowledgement);
+        }
     }
     pub(super) fn show_completion_diagnostics(&mut self, messages: Vec<String>) {
         let Some(message) = messages.last().cloned() else {
@@ -1820,6 +1868,13 @@ impl Editor {
             self.report_file_message(&message);
         }
         self.command_line_echo = None;
+        if key == Key::Char(':')
+            && output.completion_input == Some(CompletionInputOutput::Acknowledgement)
+        {
+            output.streaming = true;
+            output.completion_input = Some(CompletionInputOutput::Continuation);
+            self.command_completion_output = Some(output);
+        }
         if matches!(
             key,
             Key::Enter | Key::Escape | Key::Char('\r' | '\n' | ' ' | '\x03')

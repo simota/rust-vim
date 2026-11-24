@@ -677,8 +677,14 @@ impl Editor {
         if self.consume_completion_page_key(key) {
             return Vec::new();
         }
+        let continuing_completion_acknowledgement = self
+            .command_completion_output
+            .as_ref()
+            .is_some_and(crate::HistoryOutput::continues_completion_acknowledgement);
         if self.command_line.is_none()
+            && !(key == Key::Char(':') && continuing_completion_acknowledgement)
             && (key != Key::Char('\x0c')
+                || continuing_completion_acknowledgement
                 || self
                     .command_completion_output
                     .as_ref()
@@ -1086,6 +1092,7 @@ impl Editor {
                         command.len() - command.as_str().trim_start_matches([' ', '\t']).len();
                     let normal_depth = self.normal_frames.len();
                     let effects = self.execute_ex_text(&command.slice(start..command.len()));
+                    self.finish_completion_acknowledgement();
                     self.finish_wrapped_command_line(scroll);
                     if self.substitution_prompt_is_silent() && wrapped_echo.is_some() {
                         self.command_line_echo = wrapped_echo;
