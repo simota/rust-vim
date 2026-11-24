@@ -3,7 +3,9 @@ import fcntl,json,os,pty,select,struct,subprocess,time,termios,shutil,tempfile
 from pathlib import Path
 
 def quote(value):return "'"+str(value).replace("'","''")+"'"
-def native_state(initial,setup,keys,directory,expected_exit=0,time_steps=None,observed_options=None,filter_barriers=None,native_codepoints=False,register_bytes=False,finish_normal_observation=False,key_steps=None,terminal_commands=None,capture_messages=False):
+def native_state(initial,setup,keys,directory,expected_exit=0,time_steps=None,observed_options=None,filter_barriers=None,native_codepoints=False,register_bytes=False,finish_normal_observation=False,key_steps=None,terminal_commands=None,capture_messages=False,observe_after_filter=False):
+    if observe_after_filter and (not filter_barriers or (time_steps is not None and set(time_steps) != {0})):
+        raise ValueError('filter observation needs a completion barrier and supports only an initial clock step')
     root=Path(directory);root.mkdir(parents=True,exist_ok=True)
     source=root/'vim-input';source.write_text(initial+('\n' if initial else ''))
     ready,output,request,script=[root/name for name in ['timer-ready','timer-state','timer-request','observer.vim']]
@@ -20,7 +22,7 @@ def native_state(initial,setup,keys,directory,expected_exit=0,time_steps=None,ob
         body[2]=body[2].replace("getline(1,'$')", "map(getline(1,'$'),'str2list(v:val,1)')")
     if finish_normal_observation:
         body.insert(2,"if mode(1) !=# 'n' || getchar(1) != 0 | return | endif")
-    if time_steps is not None:
+    if time_steps is not None and not observe_after_filter:
         body.insert(1,f"if filereadable({quote(clock_request)}) | call test_settime(str2nr(readfile({quote(clock_request)})[0])) | call delete({quote(clock_request)}) | call writefile(['ok'],{quote(clock_ack)}) | endif")
     for name in registers:body.append(f'let result.registers[{quote(name)}]=[getreg({quote(name)}),getregtype({quote(name)}),getreg({quote(name)},1,1)]')
     if register_bytes:
@@ -33,7 +35,10 @@ def native_state(initial,setup,keys,directory,expected_exit=0,time_steps=None,ob
             assert name.isalpha() and name.isascii()
             body.append('let result.options['+quote(name)+']={"local":&l:'+name+',"global":&g:'+name+'}')
     if time_steps is not None:body.append("let result.history=undotree()")
-    body.extend([f'call writefile([json_encode({{"mode":mode(1),"error":v:errmsg}})],{quote(root / "timer-meta")})',f'call writefile([json_encode(result)],{quote(output)})','call timer_stop(a:timer)','qa!','endfunction','call timer_start(20,function("Observe"),{"repeat":-1})'])
+    start_observer = 'call timer_start(20,function("Observe"),{"repeat":-1})'
+    body.extend([f'call writefile([json_encode({{"mode":mode(1),"error":v:errmsg}})],{quote(root / "timer-meta")})',f'call writefile([json_encode(result)],{quote(output)})','call timer_stop(a:timer)','qa!','endfunction'])
+    if not observe_after_filter:
+        body.append(start_observer)
     if capture_messages:
         result_at=next(index for index,line in enumerate(body) if line.startswith('let result='))
         body.insert(result_at, 'redir END')
@@ -44,7 +49,11 @@ def native_state(initial,setup,keys,directory,expected_exit=0,time_steps=None,ob
     if filter_barriers is not None:
         if filter_count.exists():filter_count.unlink()
         body=[line.replace('"error":v:errmsg}', '"error":v:errmsg,"filter_count":g:observer_filter_count}') for line in body]
-        body.extend(['let g:observer_filter_count=0', 'augroup RustVimFilterObserver', 'autocmd!', 'autocmd ShellFilterPost * let g:observer_filter_count+=1 | call writefile([string(g:observer_filter_count)],'+quote(filter_count)+')', 'augroup END'])
+        on_filter = 'autocmd ShellFilterPost * let g:observer_filter_count+=1 | call writefile([string(g:observer_filter_count)],'+quote(filter_count)+')'
+        if observe_after_filter:
+            # A timer callback during the shell wait can change Vim's line-zero cursor.
+            on_filter += f' | if g:observer_filter_count == {max(filter_barriers.values())} | {start_observer} | endif'
+        body.extend(['let g:observer_filter_count=0', 'augroup RustVimFilterObserver', 'autocmd!', on_filter, 'augroup END'])
     if register_bytes:
         body=['function! ObserverBytes(text)','let output=[]','if !empty(a:text)','for at in range(strlen(a:text))','call add(output,char2nr(strpart(a:text,at,1),1))','endfor','endif','return output','endfunction']+body
     if terminal_commands:
@@ -52,7 +61,8 @@ def native_state(initial,setup,keys,directory,expected_exit=0,time_steps=None,ob
     script.write_text('\n'.join(body)+'\n')
     expression=' . '.join('nr2char('+str(ord(c))+')' if ord(c)<32 else quote(c) for c in 'normal! :'+setup+'\r')
     master,slave=pty.openpty();fcntl.ioctl(slave,termios.TIOCSWINSZ,struct.pack('HHHH',24,80,0,0))
-    args=[shutil.which('vim'),'-Nu','NONE','-N','-n','-i','NONE','-c','set encoding=utf-8','-S',str(script),'-c','execute '+expression,*(['-c','redir => g:observer_captured'] if capture_messages else []),'-c',f'call writefile(["ready"],{quote(ready)})',str(source)]
+    initial_clock = ['-c', f'call test_settime({time_steps[0]})'] if observe_after_filter and time_steps is not None else []
+    args=[shutil.which('vim'),'-Nu','NONE','-N','-n','-i','NONE','-c','set encoding=utf-8','-S',str(script),'-c','execute '+expression,*initial_clock,*(['-c','redir => g:observer_captured'] if capture_messages else []),'-c',f'call writefile(["ready"],{quote(ready)})',str(source)]
     original_termios = termios.tcgetattr(slave)
     process=subprocess.Popen(args,stdin=slave,stdout=slave,stderr=slave,env={**os.environ,'TERM':'xterm-256color'})
     artifact_root=os.environ.get('RV_MAPPING_FAILURE_ARTIFACTS')
@@ -78,7 +88,7 @@ def native_state(initial,setup,keys,directory,expected_exit=0,time_steps=None,ob
                     assert process.poll() is None and time.monotonic()<deadline,('filter completion',setup,keys,index)
                     pump()
 
-            if time_steps is not None and index in time_steps:
+            if not observe_after_filter and time_steps is not None and index in time_steps:
                 if clock_ack.exists():clock_ack.unlink()
                 clock_pending=clock_request.with_suffix('.pending')
                 clock_pending.write_text(str(time_steps[index])+'\n');clock_pending.replace(clock_request);wait(clock_ack)
