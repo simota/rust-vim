@@ -25,7 +25,23 @@ pub use crossterm::event::{
     Event as TerminalEvent, KeyCode, KeyEvent, KeyEventKind, KeyEventState, KeyModifiers, poll,
     read,
 };
-pub use crossterm::terminal::size;
+const MIN_COLUMNS: u16 = 12;
+
+/// The editor's logical screen size, with Vim's minimum column count.
+pub fn size() -> io::Result<(u16, u16)> {
+    terminal::size().map(|(cols, rows)| (cols.max(MIN_COLUMNS), rows))
+}
+
+/// The physical width when it is narrower than a minimum-width logical frame.
+pub fn narrow_physical_columns(logical: u16) -> Option<u16> {
+    if logical != MIN_COLUMNS {
+        return None;
+    }
+    terminal::size()
+        .ok()
+        .map(|(cols, _)| cols)
+        .filter(|&cols| cols < MIN_COLUMNS)
+}
 
 pub struct Terminal;
 
@@ -649,6 +665,7 @@ fn draw_terminal_output(
         background_color,
     } = output;
     let (cols, rows) = frame.dimensions();
+    let narrow = narrow_physical_columns(cols);
     let mut adjusted = previous
         .filter(|old| {
             (frame.preserve_on_resize() && old.dimensions() != frame.dimensions())
@@ -701,7 +718,7 @@ fn draw_terminal_output(
     let custom_clear = previous.is_none() && clear_screen.is_some_and(|clear| !clear.is_empty());
     let mut active = CellAttributes::default();
     let mut output_cursor = None;
-    let extend_end_marker = color_count.is_some_and(|count| count > 1);
+    let extend_end_marker = color_count.is_some_and(|count| count > 1) || narrow.is_some();
     let display_style = |frame: &Frame, col, row| {
         let style = frame.display_style(col, row).expect("frame dimensions");
         if extend_end_marker
@@ -713,12 +730,35 @@ fn draw_terminal_output(
             style
         }
     };
-    for row in 0..rows {
-        let footer = row == rows.saturating_sub(1);
-        let skip_cleared_body = custom_clear && !footer;
-        let erase = clear_to_end_of_line.filter(|erase| {
-            !erase.is_empty() && (previous.is_some() || footer || clear_screen == Some(&[]))
+    let footer_row = rows.saturating_sub(1);
+    // On a narrow terminal the startup report can scroll before Vim paints
+    // the body. Preserve that order when painting the first frame.
+    let opening_report = narrow.is_some()
+        && previous.is_none()
+        && frame.cursor().is_some_and(|(_, row)| row < footer_row)
+        && (0..cols).any(|col| {
+            frame
+                .cell(col, footer_row)
+                .is_some_and(|cell| cell.text != " ")
         });
+    let order = if opening_report {
+        footer_row..rows
+    } else {
+        rows..rows
+    };
+    let mut previous_wrapped = false;
+    for row in order.chain(0..if opening_report { footer_row } else { rows }) {
+        let footer = row == rows.saturating_sub(1);
+        let skip_cleared_body = (custom_clear || narrow.is_some() && previous.is_none()) && !footer;
+        let erase = clear_to_end_of_line
+            .or_else(|| narrow.map(|_| &b"\x1b[K"[..]))
+            .filter(|erase| {
+                !erase.is_empty()
+                    && (previous.is_some()
+                        || footer
+                        || clear_screen == Some(&[])
+                        || opening_report && previous_wrapped)
+            });
         let end = if skip_cleared_body || erase.is_some() {
             (0..cols)
                 .rev()
@@ -733,11 +773,21 @@ fn draw_terminal_output(
         } else {
             cols
         };
+        let entering_command_line = narrow.is_some()
+            && footer
+            && frame.cursor().is_some_and(|(_, row)| row == footer_row)
+            && matches!(
+                frame.cell(0, row).map(|cell| cell.text.as_str()),
+                Some(":" | "/" | "?")
+            )
+            && previous.is_some_and(|old| old.cell(0, row) != frame.cell(0, row));
+        let mut row_written = false;
         for col in 0..end {
             let cell = frame.cell(col, row).expect("frame dimensions");
             let style = display_style(frame, col, row);
             if cell.width == 0
                 || !force(col, row)
+                    && !entering_command_line
                     && previous.is_some_and(|old| {
                         old.cell(col, row) == Some(cell) && display_style(old, col, row) == style
                     })
@@ -782,6 +832,7 @@ fn draw_terminal_output(
                 }
                 active = attrs;
             }
+            row_written = true;
             if cell.native_codepoint.is_some() {
                 out.write_all(&cell.terminal_bytes())?;
             } else {
@@ -790,15 +841,36 @@ fn draw_terminal_output(
             output_cursor = (!cell.terminal_cursor_is_uncertain())
                 .then_some((col.saturating_add(cell.width), row));
         }
+        let was_wrapped = previous_wrapped;
+        previous_wrapped = narrow.is_some() && row_written && frame.wraps_after(row);
+        if previous_wrapped
+            && row < rows.saturating_sub(2)
+            && frame.cell(0, row + 1).unwrap().width != 2
+        {
+            // Vim advances into the wrapped row by writing once past the
+            // logical edge. Physical autowrap can expose that extra cell.
+            let last = frame.cell(cols - 1, row).unwrap();
+            if last.width == 1 {
+                let bytes = last.terminal_bytes();
+                if output_cursor != Some((cols, row)) {
+                    move_cursor(out, cols - 1, row, cursor_address)?;
+                    out.write_all(&bytes)?;
+                }
+                out.write_all(if bytes.len() == 1 { &bytes } else { b" " })?;
+                output_cursor = None;
+            }
+        }
         if let Some(erase) = erase
             && end < cols
-            && previous.is_none_or(|old| {
-                (end..cols).any(|col| {
-                    force(col, row)
-                        || old.cell(col, row) != frame.cell(col, row)
-                        || display_style(old, col, row) != Style::Normal
-                })
-            })
+            && (!entering_command_line || narrow.is_none_or(|cols| end < cols))
+            && (opening_report && was_wrapped
+                || previous.is_none_or(|old| {
+                    (end..cols).any(|col| {
+                        force(col, row)
+                            || old.cell(col, row) != frame.cell(col, row)
+                            || display_style(old, col, row) != Style::Normal
+                    })
+                }))
         {
             finish_style(out, &active, reset_attributes)?;
             active = CellAttributes::default();
@@ -821,7 +893,7 @@ fn draw_terminal_output(
                 move_cursor(out, glyph.0, row, cursor_address)?;
                 out.write_all(&glyph.1.terminal_bytes())?;
             }
-        } else {
+        } else if !(narrow.is_some() && output_cursor == Some((col, row))) {
             move_cursor(out, col, row, cursor_address)?;
         }
         if let Some(show) = show_cursor {

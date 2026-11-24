@@ -957,6 +957,7 @@ pub fn run(
     let mut previous = None;
     let mut frame = Frame::new(cols, rows);
     let mut out = io::stdout();
+    let mut narrow_columns = rv_tui::narrow_physical_columns(cols);
     prepared.retain_pending(&editor);
     renderer.prepare_interactive(&mut editor);
     renderer.render(&editor, &mut frame);
@@ -982,6 +983,13 @@ pub fn run(
         let mut transition_hide = None;
         let mut shell_restore_rows = None;
         loop {
+            if let Event::Resize { cols, rows } = event {
+                let physical = rv_tui::narrow_physical_columns(cols);
+                if (cols, rows) == editor.dimensions() && physical != narrow_columns {
+                    previous = None;
+                }
+                narrow_columns = physical;
+            }
             let continuation = event == Event::ContinueInput;
             editor.set_time(crate::unix_time());
             let redraw = editor.screen_redraw_generation();

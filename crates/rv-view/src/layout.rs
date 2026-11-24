@@ -68,6 +68,11 @@ impl Painter<'_> {
         }
     }
     fn wrap(&mut self) {
+        if let Some(row) = self.row.checked_sub(self.skip)
+            && let Some(wrapped) = self.frame.wrapped_rows.get_mut(row)
+        {
+            *wrapped = true;
+        }
         if self.row >= self.skip
             && let Some(wrapped) = self
                 .wraps

@@ -94,6 +94,7 @@ pub struct Frame {
     terminal_scrolls: Vec<i32>,
     startup_viewport: Option<(usize, usize)>,
     overflow_rows: std::ops::Range<u16>,
+    wrapped_rows: Vec<bool>,
     ruler_viewport: Option<std::ops::Range<usize>>,
     ruler_virtual_column: Option<usize>,
 }
@@ -111,6 +112,7 @@ impl Frame {
             terminal_scrolls: Vec::new(),
             startup_viewport: None,
             overflow_rows: 0..0,
+            wrapped_rows: vec![false; usize::from(rows)],
             ruler_viewport: None,
             ruler_virtual_column: None,
         }
@@ -129,14 +131,21 @@ impl Frame {
     pub fn scroll_top_rows(&mut self, amount: i32, height: u16) {
         let height = height.min(self.rows);
         let body = &mut self.cells[..usize::from(self.cols) * usize::from(height)];
-        let cells = amount.unsigned_abs().min(u32::from(height)) as usize * usize::from(self.cols);
+        let wraps = &mut self.wrapped_rows[..usize::from(height)];
+        let rows = amount.unsigned_abs().min(u32::from(height)) as usize;
+        let cells = rows * usize::from(self.cols);
         if amount > 0 {
             body.rotate_left(cells);
             let end = body.len();
             body[end - cells..].fill(Cell::default());
+            wraps.rotate_left(rows);
+            let end = wraps.len();
+            wraps[end - rows..].fill(false);
         } else if amount < 0 {
             body.rotate_right(cells);
             body[..cells].fill(Cell::default());
+            wraps.rotate_right(rows);
+            wraps[..rows].fill(false);
         }
     }
     pub fn preserve_on_resize(&self) -> bool {
@@ -144,6 +153,13 @@ impl Frame {
     }
     pub fn set_preserve_on_resize(&mut self, preserve: bool) {
         self.preserve_on_resize = preserve;
+    }
+    /// Whether the buffer line on this screen row continues on the next row.
+    pub fn wraps_after(&self, row: u16) -> bool {
+        self.wrapped_rows
+            .get(usize::from(row))
+            .copied()
+            .unwrap_or(false)
     }
     pub fn dimensions(&self) -> (u16, u16) {
         (self.cols, self.rows)
