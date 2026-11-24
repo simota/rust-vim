@@ -54,6 +54,7 @@ pub(super) struct PendingLoad {
     path: PathBuf,
     edit: bool,
     edit_scroll: usize,
+    edit_echo: Option<crate::CommandLineEcho>,
     startup: bool,
     after: Option<usize>,
     read_edit: bool,
@@ -1174,7 +1175,7 @@ impl Editor {
                             !loaded.is_empty_file() && !loaded.options.endofline,
                             self.readonly(),
                         );
-                        self.file_report(
+                        let report = self.file_report(
                             report_path,
                             &self.file_report_details(
                                 flags,
@@ -1185,7 +1186,18 @@ impl Editor {
                                         .map_or(0, |done| done.additional_lines),
                                 loaded.meta.as_ref().map_or(0, |meta| meta.len),
                             ),
-                        )
+                        );
+                        if pending
+                            .startup_read_done
+                            .as_ref()
+                            .is_some_and(|done| done.retain_read_name)
+                        {
+                            let mut prefix = self.file_report(report_path, "");
+                            prefix.push_text(&report);
+                            prefix
+                        } else {
+                            report
+                        }
                     };
                     self.record_range_read_report(
                         pending.request,
@@ -1492,6 +1504,11 @@ impl Editor {
             path: path.clone(),
             edit,
             edit_scroll: 0,
+            edit_echo: if edit && after.is_none() && self.short_message(b'F') {
+                self.completed_command_line_echo().cloned()
+            } else {
+                None
+            },
             startup: false,
             after,
             read_edit: false,
@@ -1583,7 +1600,7 @@ impl Editor {
         };
         match result {
             Ok(loaded) => {
-                let edit_report = ((pending.edit || pending.startup) && !quiet_edit).then(|| {
+                let edit_report = if (pending.edit || pending.startup) && !quiet_edit {
                     let report_path = if pending.startup {
                         self.startup_file_report_name
                             .as_ref()
@@ -1591,11 +1608,12 @@ impl Editor {
                     } else {
                         &pending.path
                     };
-                    if let Some(diagnostic) = diagnostic {
-                        return self.file_report(report_path, &diagnostic);
-                    }
-                    self.loaded_file_report(report_path, &loaded)
-                });
+                    diagnostic
+                        .map(|message| self.file_report(report_path, &message))
+                        .or_else(|| self.loaded_file_report(report_path, &loaded))
+                } else {
+                    None
+                };
                 if let Some(put) = pending.startup_put.take() {
                     return self.finish_startup_put(pending, put, loaded, edit_report);
                 }
@@ -1794,10 +1812,12 @@ impl Editor {
                         .edit
                         .then(|| (target, request, self.buffers[target].snapshot()));
                 }
-                if self.message.is_none()
-                    && let Some(report) = edit_report
-                {
-                    self.show_file_read_report_with_echo(report, None, pending.edit_scroll);
+                if self.message.is_none() {
+                    if let Some(report) = edit_report {
+                        self.show_file_read_report_with_echo(report, None, pending.edit_scroll);
+                    } else if !quiet_edit && let Some(echo) = pending.edit_echo {
+                        self.command_line_echo = Some(echo);
+                    }
                 }
             }
             Err(error) => {

@@ -33,7 +33,36 @@ cases = [
     ('write-short', b':set shm=aw\r', b':w created', '"created" [New] 1L, 6B [w]', original),
     ('write-omit', b':set shm=aW\r', b':w created', '"created" [New] 1L, 6B', original),
     ('append-short', b':set shm=aw\r', b':w >> sink', '"sink" 1L, 6B [a]', original),
+    ('startup-fileinfo-hidden', b'', b'', '', original),
+    ('startup-fileinfo-insert', b'', b'', '', b'Z\n'),
+    ('startup-fileinfo-open', b'', b'', '', b'alpha\nZ\n'),
+    ('startup-fileinfo-substitute', b'', b'', '', b'Y\n'),
+    ('fileinfo-edit', b':set shm+=F\r', b':e one', ':e one', b'z\n'),
+    ('fileinfo-new', b':set shm+=F\r', b':e missing', ':e missing', b''),
+    ('fileinfo-reload', b':set shm+=F\rx', b':e!', ':e!', original),
+    ('fileinfo-restore', b':set shm+=F\r:set shm-=F\r', b':e one', '"one" 1L, 2B', b'z\n'),
+    ('fileinfo-read', b':set shm+=F\r', b':r one', '"one" 1L, 2B', b'alpha\nz\n'),
+    ('fileinfo-write', b':set shm+=F\r', b':w created', '"created" [New] 1L, 6B written', original),
+    ('fileinfo-unsaved', b':set shm+=F\rx', b':e one',
+     'E37: No write since last change (add ! to override)', b'lpha\n'),
+    ('fileinfo-glob', b':set shm+=F\r', b':e prefix-*.txt', ':e prefix-*.txt', b'z\n'),
+    ('fileinfo-wrapped', b':set shm+=F\r', b':e ' + long_name, '', b'z\n'),
 ]
+fileinfo_startup_commands = {
+    'startup-fileinfo-hidden': (b'', 0, 'alpha'),
+    'startup-fileinfo-insert': (b'normal! iZ\n', 0, 'Z'),
+    'startup-fileinfo-open': (b'normal! oZ\n', 1, 'Z'),
+    'startup-fileinfo-substitute': (b'normal! iZ\ns/Z/Y/\n', 0, 'Y'),
+}
+fileinfo_post_body = {
+    'fileinfo-edit': (0, 'z'),
+    'fileinfo-restore': (0, 'z'),
+    'fileinfo-new': (0, ''),
+    'fileinfo-reload': (0, 'alpha'),
+    'fileinfo-read': (1, 'z'),
+    'fileinfo-glob': (0, 'z'),
+    'fileinfo-wrapped': (0, 'z'),
+}
 width_cases = {
     'width-edit-middle-40': (40, b'T', b'e', '"prefix-12345678901234.txt" 1L, 6B'),
     'width-read-middle-40': (40, b'T', b'r', '"prefix-12345678901234.txt" 1L, 6B'),
@@ -68,12 +97,16 @@ def saved_report_ready(screen):
 results = []
 for label, prelude, command, footer, expected in cases:
     width_case = width_cases.get(label)
+    columns = width_case[0] if width_case else 24 if label == 'fileinfo-wrapped' else 160
     following = [b'\x03', b'\r', b'\x0c'] if '-interrupt-' in label else [b'\x0c']
     ready = None
     if width_case:
         ready = file_report_ready
-    elif label.startswith(('write-', 'append-')):
+    elif label.startswith(('write-', 'append-')) or label == 'fileinfo-write':
         ready = saved_report_ready
+    elif label in fileinfo_post_body:
+        row, text = fileinfo_post_body[label]
+        ready = lambda screen: screen['rows'][row] == text
     sides = []
     for native in (True, False):
         with tempfile.TemporaryDirectory(prefix='rv-shortmess-') as directory:
@@ -86,15 +119,24 @@ for label, prelude, command, footer, expected in cases:
             (root / 'sink').write_bytes(b'prefix')
             if width_case:
                 (root / os.fsdecode(long_name)).write_bytes(original)
+            elif label in ('fileinfo-glob', 'fileinfo-wrapped'):
+                (root / os.fsdecode(long_name)).write_bytes(b'z\n')
             config = None
+            startup_ready = None
             if label.startswith('startup-'):
                 config = root / 'vimrc'
-                config.write_bytes(b'set shm=\n')
+                if label in fileinfo_startup_commands:
+                    command_tail, startup_row, startup_text = fileinfo_startup_commands[label]
+                    config.write_bytes(b'set shm+=F\n' + command_tail)
+                    startup_ready = lambda screen: screen['rows'][startup_row] == startup_text
+                else:
+                    config.write_bytes(b'set shm=\n')
             observation = report.observe((label, original, prelude, command + b'\r' if command else b'', False),
                                          b'', native, following=following, cwd=root,
-                                         initial_size=(24, width_case[0] if width_case else 160), disable_viminfo=True,
+                                         initial_size=(24, columns), disable_viminfo=True,
                                          ready=ready,
                                          startup_config=config,
+                                         startup_ready=startup_ready,
                                          cleanup=b':set binary\r' if command.endswith(b'incomplete') else b'')
             observation['created'] = list((root / 'created').read_bytes()) if (root / 'created').exists() else None
             observation['sink'] = list((root / 'sink').read_bytes())
@@ -112,7 +154,7 @@ for label, prelude, command, footer, expected in cases:
         assert rows[-prompt_rows - message_rows:-prompt_rows] == expected_rows, (label, rows)
     assert bytes(native['saved']) == expected, (label, native['saved'])
     assert bytes(native['source']) == original and native['exit'] == 0 and native['restored']
-    if label.startswith('write-'):
+    if label.startswith('write-') or label == 'fileinfo-write':
         assert bytes(native['created']) == original
     if label.startswith('append-'):
         assert bytes(native['sink']) == b'prefix' + original

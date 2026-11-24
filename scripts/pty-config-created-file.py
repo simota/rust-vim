@@ -103,6 +103,11 @@ CASES += [
     ('startup-other-dos', TEXT, b'read @OTHER@\n', b'abc\nother\nsecond\nnext\nlast\nend\n'),
     ('startup-other-noeol', TEXT, b'read @OTHER@\n', b'abc\nother\nsecond\nnext\nlast\nend\n'),
 ]
+CASES += [('fileinfo-' + label, original, b'set shm+=F\n' + config, expected)
+          for label, original, config, expected in CASES if label in {
+              'startup-read-other', 'startup-read-zero', 'startup-read-self',
+              'startup-read-missing', 'startup-arg-dos',
+          }]
 
 observations = []
 for label, original, config, expected in CASES:
@@ -136,6 +141,13 @@ for label, original, config, expected in CASES:
             def screen():
                 full = json.loads(subprocess.check_output([SCREEN], input=json.dumps([list(raw), [[0,24,cols]]]).encode(), timeout=10))
                 return {'cursor': full['cursor'], 'rows': [''.join(x).rstrip().replace(directory, '<root>') for x in full['grid']]}
+            def wait_for_frame_change(previous, deadline):
+                while time.monotonic() < deadline:
+                    pump(.15)
+                    current = screen()
+                    if current != previous:
+                        return current
+                raise AssertionError(previous)
             try:
                 pump(.3)
                 initial = screen()
@@ -149,11 +161,11 @@ for label, original, config, expected in CASES:
                     pump(.15)
                     acknowledgements.append(screen())
                 else:
-                    while any('Press ENTER' in line for line in screen()['rows']):
-                        assert time.monotonic() < deadline, screen()
+                    current = initial
+                    while any('Press ENTER' in line for line in current['rows']):
                         os.write(master, b'\x03' if label.endswith('-ctrl-c') else b'\r')
-                        pump(.15)
-                        acknowledgements.append(screen())
+                        current = wait_for_frame_change(current, deadline)
+                        acknowledgements.append(current)
                 before_save = screen()
                 os.write(master, (':wq! ++enc=utf-8 '+str(saved)+'\r').encode())
                 deadline = time.monotonic() + 10
@@ -181,6 +193,6 @@ for label, original, config, expected in CASES:
     observations.append(row)
     OUTPUT.write_text(json.dumps({'vim_version': VERSION, 'native_only': NATIVE_ONLY, 'wall_clock': 1000, 'clock_sha256': CLOCK_SHA, 'observations': observations}))
     print(label, row['differences'], flush=True)
-assert len(CASES) == len(observations) == 40
+assert len(CASES) == len(observations) == 45
 assert not any(row['differences'] for row in observations)
-print('Config-created file: 40 Native goldens' + ('' if NATIVE_ONLY else ' and Root frame/ACK/saved-byte comparisons') + ' passed', flush=True)
+print(f'Config-created file: {len(observations)} Native goldens' + ('' if NATIVE_ONLY else ' and Root frame/ACK/saved-byte comparisons') + ' passed', flush=True)

@@ -9,6 +9,7 @@ pub(super) struct StartupRead {
 pub(super) struct StartupReadDone {
     pub(super) additional_lines: usize,
     pub(super) warning: Option<String>,
+    pub(super) retain_read_name: bool,
 }
 
 impl Editor {
@@ -90,9 +91,16 @@ impl Editor {
             format!("{flags}{lines} {line_unit}, {bytes} {byte_unit}")
         }
     }
-    pub(super) fn loaded_file_report(&self, path: &std::path::Path, loaded: &Loaded) -> ByteText {
+    pub(super) fn loaded_file_report(
+        &self,
+        path: &std::path::Path,
+        loaded: &Loaded,
+    ) -> Option<ByteText> {
+        if self.short_message(b'F') {
+            return None;
+        }
         let Some(meta) = loaded.meta.as_ref() else {
-            return self.file_report(path, self.new_file_report_flag());
+            return Some(self.file_report(path, self.new_file_report_flag()));
         };
         let empty = loaded.is_empty_file();
         let count = if empty {
@@ -105,7 +113,7 @@ impl Editor {
             !empty && !loaded.options.endofline,
             loaded.readonly,
         );
-        self.file_report(path, &self.file_report_details(flags, count, meta.len))
+        Some(self.file_report(path, &self.file_report_details(flags, count, meta.len)))
     }
     pub fn take_startup_read_missing(&mut self) -> Option<PathBuf> {
         self.startup_read_missing.take()
@@ -162,7 +170,7 @@ impl Editor {
                     .startup_file_report_name
                     .as_deref()
                     .unwrap_or(&argument.path);
-                self.loaded_file_report(path, &loaded)
+                self.loaded_file_report(path, &loaded).unwrap_or_default()
             });
         let after = read.pending.after.expect("read address");
         let count = read.loaded.text.split('\n').count();
@@ -256,10 +264,12 @@ impl Editor {
         self.sync_file_option_values(target);
         self.record_saved_file_options(target);
         self.initialize_recovery_modified(target);
+        let retain_read_name = self.short_message(b'F');
         self.apply_file_modelines(modelines);
         read.pending.startup_read_done = Some(StartupReadDone {
             additional_lines: argument_lines - 1,
             warning,
+            retain_read_name,
         });
         self.finish_read(
             read.pending,

@@ -201,13 +201,17 @@ impl Editor {
         self.message = warning;
         self.apply_file_modelines(modelines);
         if task.confirmation.is_some() {
-            self.startup_confirmation_read_report = Some(if is_new_file {
-                StartupConfirmationReadReport::New(report.clone())
-            } else {
-                StartupConfirmationReadReport::Existing(report.clone())
+            self.startup_confirmation_read_report = report.map(|report| {
+                if is_new_file {
+                    StartupConfirmationReadReport::New(report)
+                } else {
+                    StartupConfirmationReadReport::Existing(report)
+                }
             });
-        }
-        if self.message.is_none() && task.confirmation.is_none() && task.options.shows_reports() {
+        } else if self.message.is_none()
+            && task.options.shows_reports()
+            && let Some(report) = report
+        {
             self.show_file_read_report(report);
         }
         if let Some(confirmation) = task.confirmation.take() {
