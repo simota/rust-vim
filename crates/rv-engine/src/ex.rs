@@ -591,7 +591,11 @@ impl Editor {
             self.report_text_cursor_message_lines(lines);
         }
         self.activate_text_cursor_lines();
-        if self.screen_redraw_generation != redraw {
+        if self.screen_redraw_generation != redraw
+            || effects
+                .iter()
+                .any(|effect| matches!(effect, Effect::RunShell { .. }))
+        {
             self.finish_redrawn_completion_diagnostic();
         }
         if self.command_line.is_none() && self.message.is_some() {

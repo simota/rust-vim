@@ -967,6 +967,7 @@ pub fn run(
         .expect("blocking input");
         let mut handled = 0;
         let mut transition_hide = None;
+        let mut shell_restore_rows = None;
         loop {
             let continuation = event == Event::ContinueInput;
             editor.set_time(crate::unix_time());
@@ -978,8 +979,14 @@ pub fn run(
                 let (cols, rows) = editor.dimensions();
                 let mut diagnostic = Frame::new(cols, rows);
                 renderer.render(&editor, &mut diagnostic);
-                diagnostic
+                let output = editor
+                    .command_completion_output()
+                    .expect("completion diagnostic");
+                let scrolled = output.shown().max(output.minimum_scroll())
+                    + editor.command_line_display_rows().saturating_sub(1);
+                (diagnostic, scrolled)
             });
+            let diagnostic_scroll = diagnostic.as_ref().map(|(_, scrolled)| *scrolled);
             let previous_hide = editor.output_terminal_override(*b"vi").map(<[u8]>::to_vec);
             let show_was_empty = editor.output_terminal_override(*b"ve") == Some(&[]);
             let effects = startup.handle(&mut editor, event);
@@ -995,16 +1002,18 @@ pub fn run(
                 transition_hide = None;
             }
             let mut waited_for_diagnostic = false;
-            if editor.screen_redraw_generation() != redraw
-                && editor.screen_geometry_generation() == geometry
-            {
-                if let Some(mut diagnostic) = diagnostic
-                    && editor.command_line().is_none()
-                    && editor.history_output().is_none()
-                    && editor.message().is_none()
+            let redraw_requested = editor.screen_redraw_generation() != redraw
+                && editor.screen_geometry_generation() == geometry;
+            let diagnostic_to_redraw = diagnostic.is_some()
+                && editor.command_line().is_none()
+                && editor.history_output().is_none()
+                && editor.message().is_none();
+            if redraw_requested {
+                if diagnostic_to_redraw
                     && effects
                         .iter()
                         .all(|effect| matches!(effect, Effect::ContinueInput))
+                    && let Some((mut diagnostic, _)) = diagnostic
                 {
                     let (_, rows) = diagnostic.dimensions();
                     diagnostic.set_cursor(Some((0, rows.saturating_sub(1))));
@@ -1014,12 +1023,7 @@ pub fn run(
                         &diagnostic,
                         terminal_output(&editor),
                     )?;
-                    let mut input = input.borrow_mut();
-                    if input.prefetch_readonly_typeahead()?
-                        || crate::readonly_warning::wait(&input.raw, Duration::from_millis(1006))?
-                    {
-                        input.interrupt_packet(true)?;
-                    }
+                    input.borrow_mut().wait_for_diagnostic_redraw()?;
                     waited_for_diagnostic = true;
                 }
                 if editor.option_report_clears_on_redraw() {
@@ -1036,6 +1040,9 @@ pub fn run(
             }
             renderer.prepare_interactive(&mut editor);
             for effect in effects {
+                let wait_after_shell = diagnostic_to_redraw
+                    && matches!(effect, Effect::RunShell { silence, save_error: None, .. }
+                        if silence != rv_engine::ExSilence::Inherit);
                 if let Effect::RunFilter {
                     mode: rv_engine::ShellIoMode::Replace,
                     shell_io,
@@ -1080,6 +1087,27 @@ pub fn run(
                 if submit(effect, &mut editor) {
                     return finish(Some(terminal));
                 }
+                if wait_after_shell {
+                    let (cols, rows) = rv_tui::size()?;
+                    let mut blank = Frame::new(cols, rows);
+                    blank.set_cursor(Some((0, 0)));
+                    rv_tui::draw_with_terminal_output(
+                        &mut out,
+                        None,
+                        &blank,
+                        terminal_output(&editor),
+                    )?;
+                    input.borrow_mut().wait_for_diagnostic_redraw()?;
+                    previous = None;
+                    if !redraw_requested
+                        && editor.dimensions() == (cols, rows)
+                        && let Some(scrolled) = diagnostic_scroll
+                        && scrolled <= usize::from(rows.saturating_sub(5))
+                    {
+                        shell_restore_rows = Some(scrolled as u16);
+                    }
+                    waited_for_diagnostic = true;
+                }
             }
             handled += 1;
             if continuation
@@ -1117,6 +1145,17 @@ pub fn run(
         prepared.retain_pending(&editor);
         renderer.prepare_interactive(&mut editor);
         renderer.render(&editor, &mut frame);
+        if let Some(rows) = shell_restore_rows {
+            // Native still owns a full logical screen after reentering the
+            // terminal. Only the rows exposed by message scroll are redrawn.
+            let mut logical_screen = frame.clone();
+            for row in 0..rows {
+                for col in 0..frame.dimensions().0 {
+                    logical_screen.set_cell(col, row, Default::default());
+                }
+            }
+            previous = Some(logical_screen);
+        }
         let mut output = terminal_output(&editor);
         if let Some(hide) = &transition_hide {
             output.hide_cursor = hide.as_deref();
@@ -1262,6 +1301,14 @@ impl InputReader {
             self.readonly_typeahead.clear();
             self.typeahead.interrupt();
         }
+    }
+    fn wait_for_diagnostic_redraw(&mut self) -> io::Result<()> {
+        if self.prefetch_readonly_typeahead()?
+            || crate::readonly_warning::wait(&self.raw, Duration::from_millis(1006))?
+        {
+            self.interrupt_packet(true)?;
+        }
+        Ok(())
     }
     fn resume_after_shell(&mut self, key: Option<DecodedInput>) {
         if let Some(key) = key {

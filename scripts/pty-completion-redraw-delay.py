@@ -19,6 +19,9 @@ def after_delay(_screen):
     time.sleep(1.15)
     return b''
 
+def shell_chain(command):
+    return b'\x15set <t_zz>=Z|' + command + b'\r'
+
 original = b'alpha\nnext\nlast\n'
 rows = []
 for name, following, expected_isig in [
@@ -36,6 +39,19 @@ for name, following, expected_isig in [
     ('edited-normal', [b'\t', b'\x15set <t_zz>=Z|normal! j\r', after_delay], [False, True, False]),
     ('edited-query', [b'\t', b'\x15set <t_zz>=Z|set report?\r', b'\r'], [False] * 3),
     ('edited-two-queries', [b'\t', b'\x15set <t_zz>=Z|set report? sw?\r', b'\r'], [False] * 3),
+    ('silent-shell', [b'\t', shell_chain(b'silent !true'), after_delay], [False, True, False]),
+    ('silent-bang-shell', [b'\t', shell_chain(b'silent! !false'), after_delay], [False, True, False]),
+    ('silent-shell-movement', [b'\t', shell_chain(b'silent !true'), b'j', after_delay], [False, True, True, False]),
+    ('silent-shell-interrupt', [b'\t', shell_chain(b'silent !true'), b'\x03', after_delay], [False, True, False, False]),
+    ('silent-shell-output', [b'\t', shell_chain(b'silent !printf child-output'), after_delay], [False, True, False]),
+    ('silent-shell-next-command', [b'\t', shell_chain(b'silent !true'), b':set report?\r', after_delay], [False, True, True, False]),
+    ('ordinary-shell-ack', [b'\t', shell_chain(b'!true'), b'\r', after_delay], [False] * 4),
+    ('silent-shell-without-diagnostic', [shell_chain(b'silent !true'), b'j'], [False, False]),
+    ('silent-shell-after-erasing-assignment', [b'\t', b'\x15silent !true\r', after_delay, b'\x0c'], [False, True, False, False]),
+    ('silent-shell-edited-movement', [b'\t', b'\x15silent !true\r', b'j', after_delay], [False, True, True, False]),
+    ('silent-shell-coalesced', [b'\t' + shell_chain(b'silent !true') + b'j', after_delay], [True, False]),
+    ('ordinary-shell-after-erasing-assignment', [b'\t', b'\x15!true\r', b'\r', after_delay], [False] * 4),
+    ('silent-shell-after-two-diagnostics', [b'\t', b'\x04', b'\x15silent !true\r', after_delay, b'\x0c'], [False, False, True, False, False]),
 ]:
     row = {'name': name}
     for side, native in [('native', True), ('rust', False)]:
@@ -54,4 +70,4 @@ for name, following, expected_isig in [
     output.write_text(json.dumps(rows))
     print(name, row['differences'], flush=True)
 
-assert len(rows) == 14 and not any(row['differences'] for row in rows)
+assert len(rows) == 27 and not any(row['differences'] for row in rows)
