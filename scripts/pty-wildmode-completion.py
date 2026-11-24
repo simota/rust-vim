@@ -163,6 +163,24 @@ cases.extend([
     for label, before_list in [('delayed', [b'\x08', b'd']), ('repeat', [b'\x04'])]
     for width in (17, 19)
 ])
+cases.extend([
+    (f'wildmenu-wrapped-heading-{status}-{label}-{width}', 'full', command, width,
+     [*before_list, b'\x04', b'\t', b'\x08'])
+    for status in ('default', 'status-two') for width in (16, 17, 18)
+    for label, command, before_list in (
+        ('typed', b':set wildignorecase', []),
+        ('selected', b':set wild', [b'\x1b[Z', *tabs]),
+    )
+])
+cases.extend([
+    (f'wildmenu-wrapped-heading-{label}-{width}', 'full', command, width, keys)
+    for width in (16, 19)
+    for label, command, keys in (
+        ('three-rows', b':set report=1 report=2 report=3 wildignorecase', [b'\x04', b'\t', b'\x08']),
+        ('repeat', b':set report=1 report=2 report=3 report=4 report=5 wildignorecase',
+         [b'\x04', b'\x04', b'\x08']),
+    )
+])
 
 
 records = []

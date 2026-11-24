@@ -1501,8 +1501,19 @@ impl Editor {
             + 2;
         let columns = ((usize::from(self.cols) + 2) / width).max(1);
         let rows = candidates.len().div_ceil(columns);
-        let mut heading = rv_core::ByteText::from(self.command_line_prompt().to_string());
-        heading.push_text(self.command_line.as_ref().expect("completion command"));
+        let snapshot;
+        let echo = if let Some(echo) = self.command_line_echo() {
+            echo
+        } else {
+            snapshot = CommandLineEcho::snapshot_text_with_ambiwidth(
+                self.command_line_prompt(),
+                self.command_line.as_ref().expect("completion command"),
+                self.cols,
+                ambiwidth,
+            );
+            &snapshot
+        };
+        let heading = echo.physical_rows(self.cols).next().unwrap_or_default();
         let previous = self
             .command_completion_output
             .as_ref()
@@ -1511,11 +1522,7 @@ impl Editor {
             .map(|output| output.lines[..output.shown].to_vec())
             .unwrap_or_default();
         let begin = lines.len();
-        lines.push(
-            crate::format_native_message(&heading.to_bytes(), false)
-                .display()
-                .to_owned(),
-        );
+        lines.push(heading);
         for row in 0..rows {
             let mut line = String::new();
             for candidate in candidates.iter().skip(row).step_by(rows) {
