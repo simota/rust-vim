@@ -139,6 +139,7 @@ pub(super) fn render_startup_body_at(
     wraps: &mut [bool],
     viewport: (usize, usize),
 ) {
+    frame.startup_viewport = Some(viewport);
     render_buffer_at(editor, frame, None, viewport, Some(wraps));
 }
 
@@ -332,7 +333,11 @@ fn render_buffer_at(
             }),
         );
         if line != topline && painter.row >= painter.skip + height {
-            for row in first_row.saturating_sub(painter.skip)..height {
+            let first_row = first_row.saturating_sub(painter.skip);
+            if painter.wraps.is_some() {
+                painter.frame.overflow_rows = first_row as u16..height as u16;
+            }
+            for row in first_row..height {
                 for col in 0..cols + left {
                     painter.frame.set_cell(col, row as u16, Cell::new(" ", 1));
                 }
@@ -700,6 +705,36 @@ pub fn ensure_cursor_visible(editor: &mut Editor) {
 
 pub(super) fn ensure_loaded_startup_cursor(editor: &mut Editor) {
     ensure_with(editor, false, true, measure_editor_line);
+}
+
+/// Move to the pending match and return the signed row scroll for overlapping viewports.
+pub fn prepare_continued_startup_confirmation(editor: &mut Editor) -> i32 {
+    let old = editor.presentation_viewport();
+    ensure_loaded_startup_cursor(editor);
+    let new = editor.presentation_viewport();
+    let height = usize::from(
+        editor
+            .dimensions()
+            .1
+            .saturating_sub(1 + editor.status_line_rows()),
+    );
+    let (upper, lower, direction) = if old <= new {
+        (old, new, 1)
+    } else {
+        (new, old, -1)
+    };
+    if lower.0 - upper.0 >= height {
+        return 0;
+    }
+    let rows = (upper.0..lower.0)
+        .map(|line| measure_editor_line(editor, line, None).0)
+        .sum::<usize>();
+    let distance = rows.saturating_add(lower.1).saturating_sub(upper.1);
+    if distance < height {
+        direction * distance as i32
+    } else {
+        0
+    }
 }
 
 fn measure_editor_line(editor: &Editor, line: usize, cursor: Option<usize>) -> (usize, usize) {

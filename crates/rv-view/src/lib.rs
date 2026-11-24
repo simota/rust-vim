@@ -2,8 +2,8 @@
 mod layout;
 mod wildmenu;
 pub use layout::{
-    Renderer, ensure_cursor_visible, scroll_substitute_confirmation,
-    scroll_substitute_confirmation_with_ambiwidth,
+    Renderer, ensure_cursor_visible, prepare_continued_startup_confirmation,
+    scroll_substitute_confirmation, scroll_substitute_confirmation_with_ambiwidth,
 };
 
 use rv_engine::{CommandLineEcho, Editor};
@@ -92,6 +92,8 @@ pub struct Frame {
     cursor_pending_wrap: bool,
     preserve_on_resize: bool,
     terminal_scrolls: Vec<i32>,
+    startup_viewport: Option<(usize, usize)>,
+    overflow_rows: std::ops::Range<u16>,
 }
 
 impl Frame {
@@ -105,6 +107,8 @@ impl Frame {
             cursor_pending_wrap: false,
             preserve_on_resize: false,
             terminal_scrolls: Vec::new(),
+            startup_viewport: None,
+            overflow_rows: 0..0,
         }
     }
 
@@ -115,17 +119,21 @@ impl Frame {
         self.terminal_scrolls.clear();
     }
     pub fn scroll_rows(&mut self, amount: i32) {
-        let count = amount.unsigned_abs().min(u32::from(self.rows)) as usize;
-        let cells = count * usize::from(self.cols);
-        if amount > 0 {
-            self.cells.rotate_left(cells);
-            let end = self.cells.len();
-            self.cells[end - cells..].fill(Cell::default());
-        } else if amount < 0 {
-            self.cells.rotate_right(cells);
-            self.cells[..cells].fill(Cell::default());
-        }
+        self.scroll_top_rows(amount, self.rows);
         self.terminal_scrolls.push(amount);
+    }
+    pub fn scroll_top_rows(&mut self, amount: i32, height: u16) {
+        let height = height.min(self.rows);
+        let body = &mut self.cells[..usize::from(self.cols) * usize::from(height)];
+        let cells = amount.unsigned_abs().min(u32::from(height)) as usize * usize::from(self.cols);
+        if amount > 0 {
+            body.rotate_left(cells);
+            let end = body.len();
+            body[end - cells..].fill(Cell::default());
+        } else if amount < 0 {
+            body.rotate_right(cells);
+            body[..cells].fill(Cell::default());
+        }
     }
     pub fn preserve_on_resize(&self) -> bool {
         self.preserve_on_resize
@@ -362,7 +370,19 @@ fn startup_body_changes(
     let old_rows = previous.dimensions().1;
     let mut wrapped_from_previous = false;
     let blank = Cell::default();
+    let viewport_moved = body.startup_viewport != previous.startup_viewport;
     for row in 0..rows.saturating_sub(1) {
+        if viewport_moved && body.overflow_rows.contains(&row) {
+            // A moved viewport redraws the incomplete-line markers even if
+            // they occupy the same cells in the old logical screen.
+            for col in 0..cols {
+                let mut cell = startup_cached_cell(body, col, row);
+                cell.style = Style::EndOfBuffer;
+                changed(col, row, cell);
+            }
+            end = Some((cols, row));
+            continue;
+        }
         let old_row = i32::from(row) + i32::from(old_rows) - i32::from(rows);
         let last_text = (0..cols)
             .rfind(|&col| startup_cached_cell(body, col, row) != blank)
@@ -388,12 +408,12 @@ fn startup_body_changes(
                             erased_tail = true;
                         }
                     } else {
-                        if let Some(start) = written_until
+                        if let Some((start, style)) = written_until
                             && col.saturating_sub(start) < 7
                             && (start..col).all(|x| {
                                 let gap = startup_cached_cell(body, x, row);
                                 gap.width == 1
-                                    && gap.style == cell.style
+                                    && gap.style == style
                                     && gap.native_codepoint.is_none()
                                     && gap.text.is_ascii()
                             })
@@ -404,7 +424,7 @@ fn startup_body_changes(
                             }
                         }
                         let stop = col + cell.width;
-                        written_until = Some(stop);
+                        written_until = Some((stop, cell.style));
                         end = Some((stop, row));
                     }
                 }

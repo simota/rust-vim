@@ -255,6 +255,21 @@ pub fn position_startup_prompt(out: &mut impl Write, rows: u16) -> io::Result<()
     out.flush()
 }
 
+pub fn scroll_startup_body(
+    out: &mut impl Write,
+    amount: i32,
+    height: u16,
+    rows: u16,
+) -> io::Result<()> {
+    write!(out, "\x1b[1;{height}r\x1b[1;1H")?;
+    let operation = if amount > 0 { 'M' } else { 'L' };
+    write!(
+        out,
+        "\x1b[{}{operation}\x1b[1;{rows}r",
+        amount.unsigned_abs()
+    )
+}
+
 /// Finish an initial confirmation when the sourced command exits before termcap.
 pub fn finish_startup_confirmation(out: &mut impl Write) -> io::Result<()> {
     queue!(

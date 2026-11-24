@@ -23,7 +23,18 @@ intervening_lengths={'print-short':3,'print-boundary':1022,'print-overflow':1025
 cases += [(prefix,label,[],[],interrupt,ack) for prefix in intervening_lengths
           for label,interrupt,ack in [('accept',False,b'\r'),('interrupt-x',True,b'x')]]
 cases.append(('print-overflow','interrupt-command',[],[],True,b':normal! iQ\r'))
+viewport_cases={str(target): (1, target, False, False) for target in (23,24,35,36,75)}
+viewport_cases.update({'35-silent':(1,35,True,False), 'reverse-near':(70,52,False,False),
+                       'wrapped-far':(1,45,False,True), 'wrapped-reverse':(48,27,False,True),
+                       'same-command':(1,49,False,False), 'small-print':(1,35,False,False),
+                       'large-print':(1,48,False,False), 'shrink-20':(1,20,False,False),
+                       'shrink-35':(1,35,False,True), 'grow-35':(1,35,False,False),
+                       'grow-48':(1,48,True,False)})
+viewport_resizes={'shrink-20':[(12,40)], 'shrink-35':[(12,40)],
+                  'grow-35':[(30,100)], 'grow-48':[(30,100)]}
+cases += [('viewport',label,viewport_resizes.get(label,[]),[],False,b'\r') for label in viewport_cases]
 for prefix,label,first_plan,second_plan,interrupt,ack in cases:
+  viewport=viewport_cases.get(label) if prefix=='viewport' else None
   label=prefix+'-'+label
   intervening=prefix in intervening_lengths
   generated=prefix in ('generated','generated-spaces') or intervening
@@ -41,10 +52,29 @@ for prefix,label,first_plan,second_plan,interrupt,ack in cases:
   expected=(first if interrupt else b'TQ'+first)+tail
   if label.endswith('-x'):expected=first[1:]+tail
   if label.endswith('-command'):expected=b'Q'+first+tail
+  original=TEXT
+  if viewport:
+   first_line,target,silent,wrapped=viewport
+   same_command=label=='viewport-same-command'
+   original_lines=[]
+   for line in range(1,76):
+    content=b'w'*1420 if label=='viewport-large-print' and line==70 else b'x'*80 if wrapped and line%3==0 else b''
+    match=b'AA' if same_command and line not in (first_line,target) else b'ZZ'
+    original_lines.append(f'line {line:02} '.encode()+content+match+b'\n')
+   original=b''.join(original_lines)
+   config=(b'silent ' if silent else b'')+b'edit! @SOURCE@\n'
+   if same_command:
+    config+=b'%s/ZZ/YY/gc\n'
+   else:
+    printed={'viewport-small-print':b'1p\n', 'viewport-large-print':b'70p\n'}.get(label,b'')
+    config+=f'{first_line}s/ZZ/XX/c\n'.encode()+printed+f'{target}s/ZZ/YY/c\n'.encode()
+   original_lines[first_line-1]=original_lines[first_line-1].replace(b'ZZ',b'YY' if same_command else b'XX')
+   original_lines[target-1]=original_lines[target-1].replace(b'ZZ',b'YY')
+   expected=b''.join(original_lines)
   row={'ack':list(ack),'label':label,'config':list(config),'first_plan':first_plan,'second_plan':second_plan,'interrupt':interrupt,'expected':list(expected)}
   for who,binary,native in [('native',VIM,True),('rust',BINARY,False)]:
    with tempfile.TemporaryDirectory(prefix='rv-multi-') as directory:
-    root=Path(directory);source=root/'source';source.write_bytes(TEXT);rc=root/'init.vim';rc.write_bytes(config.replace(b'@SOURCE@',str(source).encode()));saved=root/'saved'
+    root=Path(directory);source=root/'source';source.write_bytes(original);rc=root/'init.vim';rc.write_bytes(config.replace(b'@SOURCE@',str(source).encode()));saved=root/'saved'
     master,slave=pty.openpty();sizes=[[0,24,80]];fcntl.ioctl(slave,termios.TIOCSWINSZ,struct.pack('HHHH',24,80,0,0));before=termios.tcgetattr(slave)
     args=[binary,'-Nu',str(rc),'-N','-n','-i','NONE'] if native else [binary,'-u',str(rc)]
     process=subprocess.Popen(args+([str(source)] if not generated else []),stdin=slave,stdout=slave,stderr=slave,env={**os.environ,'HOME':directory,'TERM':'xterm-256color','LD_PRELOAD':str(CLOCK)})
@@ -66,7 +96,15 @@ for prefix,label,first_plan,second_plan,interrupt,ack in cases:
      deadline=time.monotonic()+10
      while not any('^E/^Y)?' in x for x in screen()['rows']):
       assert time.monotonic()<deadline,(label,who,screen());pump(.02)
-     pump(.15);capture('first-question');resize(first_plan,'first-resize');send(b'y\x04');pump(.3);capture('second-question');resize(second_plan,'second-resize')
+     pump(.15);capture('first-question');resize(first_plan,'first-resize');offset=len(raw);send(b'y\x04')
+     if viewport:
+      deadline=time.monotonic()+10
+      question_row=first_plan[-1][0] if first_plan else 24
+      ready_sequence=f'\x1b[{question_row};35H\x1b[?25h'.encode()
+      while ready_sequence not in raw[offset:]:
+       assert process.poll() is None and time.monotonic()<deadline,(label,who,screen())
+       pump(.02)
+     pump(.3);capture('second-question');resize(second_plan,'second-resize')
      if interrupt:
       process.send_signal(signal.SIGINT);events.append({'signal':'SIGINT','raw_size':len(raw)});pump(.2);capture('second-signal');send(b'\r')
      else:send(b'y\x04')
@@ -89,7 +127,7 @@ for prefix,label,first_plan,second_plan,interrupt,ack in cases:
       stdout=re.sub(rb'\x1b\[[0-?]*[ -/]*[@-~]',b'',stdout).lstrip(b'\r\n')
       assert restored_screen and stdout==b'Z'*(pending-between_output),(label,who,stdout)
      row[who]={'frames':frames,'acknowledgements':acknowledgements,'saved':list(saved.read_bytes()) if saved.is_file() else None,'source':list(source.read_bytes()),'exit':process.wait(),'restored':termios.tcgetattr(slave)==before,'raw':list(raw),'sizes':sizes,'events':events,'binary_sha256':hashlib.sha256(Path(binary).read_bytes()).hexdigest()}
-     OUT.with_name(OUT.stem+'-partial.json').write_text(json.dumps({'previous':results,'current':row}));assert row[who]['source']==list(TEXT)
+     OUT.with_name(OUT.stem+'-partial.json').write_text(json.dumps({'previous':results,'current':row}));assert row[who]['source']==list(original)
      if native:assert row[who]['exit']==0 and row[who]['restored'] and bytes(row[who]['saved'])==expected,(label,row[who]['saved'],list(expected))
     except BaseException:
      OUT.with_name(OUT.stem+'-unexpected.json').write_text(json.dumps({'previous':results,'current':row,'who':who,'raw':list(raw),'frames':frames,'events':events,'screen':screen()}));raise
@@ -97,6 +135,6 @@ for prefix,label,first_plan,second_plan,interrupt,ack in cases:
      if process.poll() is None:process.kill();process.wait()
      os.close(master);os.close(slave)
   row['differences']=[k for k in ['frames','acknowledgements','saved','source','exit','restored'] if row['native'][k]!=row['rust'][k]];results.append(row);OUT.write_text(json.dumps({'version':VERSION,'clock_sha256':hashlib.sha256(CLOCK.read_bytes()).hexdigest(),'observations':results}));print(label,row['differences'],flush=True)
-assert len(results)==35
+assert len(results)==51
 assert not any(r['differences'] for r in results)
 print(f'Startup confirmations: {len(results)} multiple-question Native/Main comparisons passed',flush=True)

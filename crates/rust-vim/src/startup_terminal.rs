@@ -2,7 +2,7 @@ use crate::{
     config::Startup,
     input::{RawInput, RawRead},
 };
-use rv_engine::{Editor, Effect, Event, Key};
+use rv_engine::{BufferId, Editor, Effect, Event, Key};
 use rv_view::{Cell, Frame};
 use std::io::{self, IsTerminal, Write};
 use unicode_segmentation::UnicodeSegmentation;
@@ -10,6 +10,13 @@ use unicode_width::UnicodeWidthStr;
 
 // Native fill_input_buf gives up after 100 consecutive empty reads.
 const MAX_EMPTY_READS: usize = 100;
+
+struct StartupQuestionScreen {
+    display: Frame,
+    body: Frame,
+    viewport: (usize, usize),
+    buffer: BufferId,
+}
 
 pub(crate) struct StartupOutput {
     pub effects: Vec<Effect>,
@@ -53,7 +60,7 @@ fn poll_with_input(
     let mut response = std::collections::VecDeque::new();
     let mut response_newline = false;
     let mut printed_before_question = false;
-    let mut previous_question: Option<(Frame, Frame)> = None;
+    let mut previous_question: Option<StartupQuestionScreen> = None;
     loop {
         if !editor.substitution_is_waiting() && signals.take() {
             effects.extend(startup.handle(editor, Event::Interrupt));
@@ -339,9 +346,13 @@ fn poll_with_input(
             rv_tui::position_startup_prompt(&mut io::stdout(), rows)?;
         }
         let prompt = truncate_question(&prompt, cols, editor.ambiwidth());
-        let previous = previous_question.take();
+        let mut previous = previous_question.take();
+        let buffer = editor
+            .window(editor.active_window_id())
+            .expect("active window")
+            .buffer_id();
         let mut frame = Frame::new(cols, rows);
-        if let Some((old, _)) = previous.as_ref() {
+        if let Some(old) = previous.as_ref().map(|screen| &screen.display) {
             for row in 0..rows.min(old.dimensions().1) {
                 for col in 0..cols.min(old.dimensions().0) {
                     frame.set_cell(col, row, old.cell(col, row).unwrap().clone());
@@ -400,8 +411,14 @@ fn poll_with_input(
         let erase = erase.filter(|_| can_buffer);
         let has_cooked_prefix =
             !prior_prints.is_empty() || erase.is_some() && report_bytes.is_some();
-        let first_body = (has_cooked_prefix
-            || previous.is_none() && editor.startup_edit_snapshot().is_some())
+        let continuing = previous.as_ref().is_some_and(|screen| {
+            screen.buffer == buffer
+                && screen.viewport == editor.presentation_viewport()
+                && report_bytes.is_none()
+        });
+        let first_body = (!continuing
+            && (has_cooked_prefix
+                || previous.is_none() && editor.startup_edit_snapshot().is_some()))
         .then(|| rv_view::prepare_startup_confirmation(editor))
         .flatten();
         if has_cooked_prefix || erase.is_some() {
@@ -506,13 +523,30 @@ fn poll_with_input(
                 col += width;
             }
         }
+        if let Some(screen) = previous.as_mut().filter(|_| continuing) {
+            let scroll = rv_view::prepare_continued_startup_confirmation(editor);
+            if scroll != 0
+                && screen.display.dimensions() == (cols, rows)
+                && io::stdout().is_terminal()
+                && term.as_deref().is_ok_and(|term| term.starts_with("xterm"))
+                && [*b"cs", *b"dl", *b"DL", *b"al", *b"AL"]
+                    .into_iter()
+                    .all(|name| editor.output_terminal_override(name).is_none())
+            {
+                let height = rows.saturating_sub(1 + editor.status_line_rows());
+                rv_tui::scroll_startup_body(&mut io::stdout(), scroll, height, rows)?;
+                previous_display.scroll_top_rows(scroll, height);
+                frame.scroll_top_rows(scroll, height);
+                screen.body.scroll_top_rows(scroll, height);
+            }
+        }
         let body = if let Some(body) = buffered_body {
             body
         } else {
             let update = rv_view::render_startup_buffer_update(
                 editor,
                 &mut frame,
-                previous.as_ref().map(|(_, body)| body),
+                previous.as_ref().map(|screen| &screen.body),
             );
             if previous.is_none() {
                 for col in 0..cols {
@@ -562,7 +596,12 @@ fn poll_with_input(
             }
             update.body
         };
-        previous_question = Some((frame, body));
+        previous_question = Some(StartupQuestionScreen {
+            display: frame,
+            body,
+            viewport: editor.presentation_viewport(),
+            buffer,
+        });
         if input.is_none() {
             input = Some(RawInput::open()?);
         }
