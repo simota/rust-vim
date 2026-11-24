@@ -677,12 +677,9 @@ impl Editor {
         if self.consume_completion_page_key(key) {
             return Vec::new();
         }
-        let continuing_completion_acknowledgement = self
-            .command_completion_output
-            .as_ref()
-            .is_some_and(crate::HistoryOutput::continues_completion_acknowledgement);
+        let continuing_completion_acknowledgement = self.continues_completion_acknowledgement();
         if self.command_line.is_none()
-            && !(key == Key::Char(':') && continuing_completion_acknowledgement)
+            && !(matches!(key, Key::Char(':' | '/' | '?')) && continuing_completion_acknowledgement)
             && (key != Key::Char('\x0c')
                 || continuing_completion_acknowledgement
                 || self
@@ -1085,6 +1082,7 @@ impl Editor {
                     let command = self.command_line.take().expect("command line");
                     if let Some(input) = self.search_input.take() {
                         self.complete_search_input(&command, input);
+                        self.finish_completion_acknowledgement(true);
                         self.finish_wrapped_command_line(scroll);
                         return Vec::new();
                     }
@@ -1092,7 +1090,7 @@ impl Editor {
                         command.len() - command.as_str().trim_start_matches([' ', '\t']).len();
                     let normal_depth = self.normal_frames.len();
                     let effects = self.execute_ex_text(&command.slice(start..command.len()));
-                    self.finish_completion_acknowledgement();
+                    self.finish_completion_acknowledgement(false);
                     self.finish_wrapped_command_line(scroll);
                     if self.substitution_prompt_is_silent() && wrapped_echo.is_some() {
                         self.command_line_echo = wrapped_echo;
@@ -1422,6 +1420,7 @@ impl Editor {
                     topline: self.windows[self.active_window].topline,
                     top_screen_row: self.windows[self.active_window].top_screen_row,
                     desired_column: self.windows[self.active_window].desired_column,
+                    after_completion_acknowledgement: self.continues_completion_acknowledgement(),
                     preview_started: false,
                     last_preview_end: None,
                 });

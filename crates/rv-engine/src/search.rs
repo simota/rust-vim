@@ -3,12 +3,14 @@ use rv_core::Pos;
 
 pub(super) enum SearchFailure {
     NotFound,
+    Regex(rv_regex::Error),
     Error(String),
 }
 impl std::fmt::Display for SearchFailure {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::NotFound => f.write_str("検索パターンが見つかりません"),
+            Self::Regex(error) => error.fmt(f),
             Self::Error(error) => f.write_str(error),
         }
     }
@@ -307,6 +309,7 @@ pub(super) struct SearchInput {
     pub topline: usize,
     pub top_screen_row: usize,
     pub desired_column: Option<crate::motion::Column>,
+    pub after_completion_acknowledgement: bool,
     pub preview_started: bool,
     pub last_preview_end: Option<Pos>,
 }
@@ -330,6 +333,8 @@ impl Editor {
         let mut query = raw.clone();
         let mut forward = input.forward;
         let mut wrapped = None;
+        let continuing_output = self.continues_completion_acknowledgement();
+        let mut diagnostic = None;
         let result = loop {
             let delimiter = if forward { '/' } else { '?' };
             let end =
@@ -360,11 +365,21 @@ impl Editor {
                         wrapped = Some(forward);
                     }
                 }
-                Err(error) => break Err(error),
+                Err(error) => {
+                    if input.after_completion_acknowledgement {
+                        diagnostic = self.search_acknowledgement_diagnostics(&error, forward);
+                    }
+                    break Err(error.to_string());
+                }
             }
             if let Some(next) = rest.strip_prefix(';') {
                 let Some(delimiter) = next.chars().next().filter(|c| matches!(c, '/' | '?')) else {
-                    break Err("検索の;の後には/か?が必要です".into());
+                    break Err(if input.after_completion_acknowledgement {
+                        "E386: Expected '?' or '/'  after ';'"
+                    } else {
+                        "検索の;の後には/か?が必要です"
+                    }
+                    .into());
                 };
                 forward = delimiter == '/';
                 let at = next.as_ptr() as usize - query.as_str().as_ptr() as usize + 1;
@@ -376,7 +391,7 @@ impl Editor {
         if result.is_ok() && input.forward && input.ex_line_context.is_some_and(|line| line < 0) {
             wrapped = Some(true);
         }
-        if result.is_ok() {
+        if result.is_ok() && !continuing_output {
             if let Some(forward) = wrapped {
                 self.report_search_wrap(forward);
             } else {
@@ -384,8 +399,55 @@ impl Editor {
             }
         }
         self.commit_search_result(before, result, input.op, input.register);
+        if let Some(lines) = diagnostic {
+            if !continuing_output && let [line] = lines.as_slice() {
+                let mut echo = crate::CommandLineEcho::message_echo(
+                    &line.display().into(),
+                    "",
+                    self.cols,
+                    self.ambiwidth(),
+                );
+                echo.cursor = None;
+                self.command_line_echo = Some(echo);
+            }
+            self.report_text_cursor_message_lines(lines);
+        }
         self.check_pcmark();
         self.finish_change();
+    }
+    fn search_acknowledgement_diagnostics(
+        &self,
+        error: &SearchFailure,
+        forward: bool,
+    ) -> Option<Vec<crate::MessageLine>> {
+        match error {
+            SearchFailure::NotFound => {
+                let prefix = if self.option("wrapscan") == Some(&OptionValue::Bool(true)) {
+                    "E486: Pattern not found: "
+                } else if forward {
+                    "E385: search hit BOTTOM without match for: "
+                } else {
+                    "E384: search hit TOP without match for: "
+                };
+                let mut bytes = prefix.as_bytes().to_vec();
+                bytes.extend(self.search_pattern.as_ref()?.to_bytes());
+                Some(vec![crate::format_native_message(&bytes, false)])
+            }
+            SearchFailure::Error(_) if self.search_pattern.is_none() => {
+                let mut lines: Vec<_> = self
+                    .completed_command_line_echo()
+                    .into_iter()
+                    .flat_map(|echo| echo.physical_rows(self.cols))
+                    .map(Into::into)
+                    .collect();
+                lines.push("E35: No previous regular expression".to_owned().into());
+                Some(lines)
+            }
+            SearchFailure::Regex(error) => error
+                .native_message()
+                .map(|message| vec![message.to_owned().into()]),
+            SearchFailure::Error(_) => None,
+        }
     }
     pub(super) fn repeat_search(
         &mut self,
@@ -424,7 +486,14 @@ impl Editor {
                 self.echo_search_pattern(forward);
             }
         }
-        self.commit_search_result(before, result.map(|(next, _)| next), op, register);
+        self.commit_search_result(
+            before,
+            result
+                .map(|(next, _)| next)
+                .map_err(|error| error.to_string()),
+            op,
+            register,
+        );
     }
     fn echo_search_pattern(&mut self, forward: bool) {
         if self.input_silent {
@@ -577,10 +646,9 @@ impl Editor {
         position: Pos,
         forward: bool,
         count: u32,
-    ) -> Result<(Pos, bool), String> {
+    ) -> Result<(Pos, bool), SearchFailure> {
         self.find_search_match(position, forward, count, false, &mut || false)
             .map(|found| (found.target, found.wrapped))
-            .map_err(|error| error.to_string())
     }
     pub(super) fn find_search_match(
         &self,
@@ -604,7 +672,7 @@ impl Editor {
                 ..Default::default()
             },
         )
-        .map_err(|e| e.to_string())?;
+        .map_err(SearchFailure::Regex)?;
         let snapshot = self.buffer().snapshot();
         let visual = self.search_visual_range();
         let wrap = enabled("wrapscan");

@@ -138,7 +138,7 @@ impl HistoryOutput {
     pub fn has_completion_input(&self) -> bool {
         self.completion_input.is_some()
     }
-    pub(super) fn continues_completion_acknowledgement(&self) -> bool {
+    fn continues_completion_acknowledgement(&self) -> bool {
         self.completion_input == Some(CompletionInputOutput::Continuation)
     }
 
@@ -1371,13 +1371,27 @@ impl Editor {
         output.completion_input = Some(CompletionInputOutput::Acknowledgement);
         true
     }
-    pub(super) fn finish_completion_acknowledgement(&mut self) {
-        let Some(previous) = self
+    pub(super) fn continues_completion_acknowledgement(&self) -> bool {
+        self.command_completion_output
+            .as_ref()
+            .is_some_and(HistoryOutput::continues_completion_acknowledgement)
+    }
+    pub(super) fn finish_completion_acknowledgement(&mut self, keep_without_output: bool) {
+        let Some(mut previous) = self
             .command_completion_output
             .take_if(|output| output.continues_completion_acknowledgement())
         else {
             return;
         };
+        if self.history_output.is_none() && self.message.is_none() {
+            if keep_without_output {
+                previous.streaming = false;
+                previous.completion_input = Some(CompletionInputOutput::Acknowledgement);
+                self.history_output = Some(previous);
+                self.command_line_echo = None;
+            }
+            return;
+        }
         let background = previous.background;
         let mut lines = previous
             .message_lines
@@ -1868,7 +1882,7 @@ impl Editor {
             self.report_file_message(&message);
         }
         self.command_line_echo = None;
-        if key == Key::Char(':')
+        if matches!(key, Key::Char(':' | '/' | '?'))
             && output.completion_input == Some(CompletionInputOutput::Acknowledgement)
         {
             output.streaming = true;

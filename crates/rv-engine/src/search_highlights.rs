@@ -387,6 +387,11 @@ impl Editor {
                         .last_preview_end
                         .get_or_insert(Pos { line: 0, byte: 0 });
                 }
+                // Applying an incsearch preview redraws the body over the message area.
+                if self.continues_completion_acknowledgement() {
+                    self.command_completion_output = None;
+                    self.history_restore = None;
+                }
             }
         }
     }

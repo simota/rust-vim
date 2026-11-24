@@ -156,6 +156,40 @@ cases = [
      [b'\t', b'\r', b':set report?\r', b':set sw?\r', b'\r']),
     ('completion-error-next-completion', b'', b':set <t_zz>',
      [b'\t', b'\r', b':set <t_zA>\t', b'\r', b'\r']),
+    ('completion-error-search-forward', b'', b':set <t_zz>',
+     [b'\t', b'\r', b'/', b'next\r', b'\r']),
+    ('completion-error-search-backward', b'', b':set <t_zz>',
+     [b'\t', b'\r', b'?', b'last\r', b'\r']),
+    ('completion-error-search-missing', b'', b':set <t_zz>',
+     [b'\t', b'\r', b'/', b'missing\r', b'\r']),
+    ('completion-error-search-cancel', b'', b':set <t_zz>',
+     [b'\t', b'\r', b'/', b'next\x1b', b'\x0c']),
+    ('completion-error-search-nowrap-forward', b':set nowrapscan\r', b':set <t_zz>',
+     [b'\t', b'\r', b'/missing\r', b'\r']),
+    ('completion-error-search-nowrap-backward', b':set nowrapscan\r', b':set <t_zz>',
+     [b'\t', b'\r', b'?missing\r', b'\r']),
+    ('completion-error-search-empty', b'', b':set <t_zz>',
+     [b'\t', b'\r', b'/\r', b'\r']),
+    ('completion-error-search-then-query', b'', b':set <t_zz>',
+     [b'\t', b'\r', b'/next\r', b':set report?\r', b'\r']),
+    ('completion-error-search-after-query', b'', b':set <t_zz>',
+     [b'\t', b'\r', b':set report?\r', b'/next\r', b'\r']),
+    ('completion-error-search-raw', b'', b':set <t_zz>',
+     [b'\t', b'\r', b'/\xff\r', b'\r']),
+    ('completion-error-search-wrapped', b'', b':set <t_zz>',
+     [b'\t', b'\r', b'/' + b'x' * 60, b'\r', b'\r'], (24, 40)),
+    ('completion-error-search-preview', b':set incsearch\r', b':set <t_zz>',
+     [b'\t', b'\r', b'/nex', b't\r', b'\r']),
+    ('completion-error-search-preview-miss', b':set incsearch\r', b':set <t_zz>',
+     [b'\t', b'\r', b'/none', b'\r', b'\r']),
+    ('completion-error-search-batched', b':set incsearch\r', b':set <t_zz>',
+     [b'\t', b'\r', b'/next\r', b'\r']),
+    ('completion-error-search-batched-miss', b':set incsearch\r', b':set <t_zz>',
+     [b'\t', b'\r', b'/none\r', b'\r']),
+    ('completion-error-search-invalid-group', b'', b':set <t_zz>',
+     [b'\t', b'\r', b'/\\(\r', b'\r']),
+    ('completion-error-search-invalid-chain', b'', b':set <t_zz>',
+     [b'\t', b'\r', b'/next/;abc\r', b'\r']),
 ]
 transient_reports = {
     'input-code-assign-and-query': b't_zzABC',
@@ -201,4 +235,4 @@ for name, prelude, command, *options in cases:
         if name in transient_reports:
             raw = report.plain(bytes(row[side]['raw'])).replace(b' ', b'')
             assert transient_reports[name] in raw, (name, side)
-assert len(rows) == 114 and not any(row['differences'] for row in rows)
+assert len(rows) == 131 and not any(row['differences'] for row in rows)
