@@ -1196,6 +1196,7 @@ impl super::Editor {
         self.assign_option(def, value, target)
     }
     pub fn report_text_cursor_message(&mut self, message: String) {
+        self.remember_ex_scrollback_output(&message);
         self.set_text_cursor_message(message, false);
     }
     /// Raw C1 bytes advance without replacing the existing message cells.
@@ -1268,7 +1269,8 @@ impl super::Editor {
             }
             bytes.extend_from_slice(line.bytes());
         }
-        self.report_text_cursor_message(text);
+        self.remember_ex_scrollback_output(&display);
+        self.set_text_cursor_message(text, false);
         let message = self.text_cursor_message.as_mut().unwrap();
         message.lines = Some(lines);
         message.bytes = bytes;

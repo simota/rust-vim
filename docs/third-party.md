@@ -134,3 +134,5 @@ Exの既定Tab補完は固定上流Vim8.2.3995のsrc/cmdexpand.c（context/Expan
 候補一覧のリサイズとページャーの案内表示は、固定Vim 8.2.3995の `src/term.c`（set_shellsize）と `src/message.c`（repeat_message、msg_moremsg）を参照した。
 
 リサイズ後の候補一覧のスクロール履歴は、固定Vim 8.2.3995の `src/message.c`（store_sb_text、disp_sb_line、msg_puts_display）を参照し、候補名と区切りを初回出力時の列から再描画する形へ適応した。
+
+候補一覧より前のEx出力の保持は、同じ `src/message.c` の sb_text_start_cmdline、sb_text_end_cmdline、clear_sb_text を参照した。

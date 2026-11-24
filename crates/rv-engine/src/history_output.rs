@@ -124,6 +124,7 @@ pub struct HistoryOutput {
     interrupted: bool,
     streaming: bool,
     completion_candidates: Option<BTreeMap<usize, Vec<Range<usize>>>>,
+    completion_preceding_output: Option<Rc<Vec<String>>>,
     completion_input: Option<CompletionInputOutput>,
     ambiwidth: crate::Ambiwidth,
 }
@@ -483,6 +484,32 @@ impl HistoryOutput {
         }
         Some(chunks)
     }
+    fn reveal_completion_preceding_output(&mut self) -> bool {
+        let Some(prefix) = self.completion_preceding_output.take() else {
+            return false;
+        };
+        let rows = prefix.len();
+        if rows != 0 {
+            let candidates = self
+                .completion_candidates
+                .as_mut()
+                .expect("completion listing");
+            *candidates = std::mem::take(candidates)
+                .into_iter()
+                .map(|(row, spans)| (row + rows, spans))
+                .collect();
+            self.lines.splice(..0, prefix.iter().cloned());
+            self.raw_lines.splice(..0, prefix.iter().cloned());
+            for (row, _) in &mut self.positions {
+                *row += rows;
+            }
+            self.positions.splice(..0, (1..=rows).map(|row| (row, 0)));
+            self.shown += rows;
+            self.printed += rows;
+            self.page_end = self.page_end.saturating_add(rows);
+        }
+        true
+    }
     fn prepare_listing_scrollback(&mut self, page: usize) -> bool {
         if !self
             .message_lines
@@ -532,8 +559,10 @@ impl HistoryOutput {
             _ => None,
         };
         if let Some(count) = back.filter(|_| self.paging) {
+            let revealed = self.shown.saturating_sub(count) <= page
+                && self.reveal_completion_preceding_output();
             let before = self.shown;
-            let first_page = page + usize::from(self.is_completion_listing());
+            let first_page = page + usize::from(self.completion_preceding_output.is_some());
             if before <= page || self.prepare_listing_scrollback(page) {
                 self.page_end = self
                     .shown
@@ -542,7 +571,7 @@ impl HistoryOutput {
                     .min(self.shown);
                 self.shown = self.lines.len().min(self.page_end);
             }
-            if !self.is_completion_listing() || !self.screen_changes.is_empty() {
+            if revealed || !self.is_completion_listing() || !self.screen_changes.is_empty() {
                 let first = self.shown.saturating_sub(page);
                 let moved = before != self.shown;
                 if moved
@@ -568,7 +597,7 @@ impl HistoryOutput {
                         }
                     }
                 }
-                self.record_screen_change(HistoryScreenChange::Backward {
+                let change = HistoryScreenChange::Backward {
                     lines: self.lines[first..self.shown].to_vec(),
                     highlights: self.screen_highlights(first..self.shown),
                     chunks: (first..if count == 1 { first + 1 } else { self.shown })
@@ -579,7 +608,12 @@ impl HistoryOutput {
                         .collect(),
                     insert: count == 1,
                     moved,
-                });
+                };
+                if revealed {
+                    self.screen_changes.push(change);
+                } else {
+                    self.record_screen_change(change);
+                }
             }
             return true;
         }
@@ -760,6 +794,7 @@ impl HistoryOutput {
             interrupted: false,
             streaming: false,
             completion_candidates: None,
+            completion_preceding_output: None,
             completion_input: None,
             ambiwidth,
         }
@@ -1573,6 +1608,31 @@ impl Editor {
         self.message = Some(message);
         self.command_line_echo = None;
     }
+    pub(super) fn remember_ex_scrollback_output(&mut self, message: &str) {
+        if self.ex_scrollback_fragment.is_none()
+            && self.text_cursor_message_visible()
+            && self.presentation_message() == Some(message)
+        {
+            return;
+        }
+        let lines = message.split('\n').map(str::to_owned).collect::<Vec<_>>();
+        self.remember_ex_scrollback_rows(HistoryOutput::wrap(&lines, self.cols, self.ambiwidth()));
+    }
+    fn remember_ex_scrollback_rows(&mut self, mut lines: Vec<String>) {
+        if let Some(first) = lines.first_mut()
+            && let Some(fragment) = self.ex_scrollback_fragment.as_deref()
+        {
+            let mut echo = CommandLineEcho::snapshot_text_with_ambiwidth(
+                "",
+                &fragment.into(),
+                self.cols,
+                self.ambiwidth(),
+            );
+            echo.overwrite_message(&first.as_str().into(), self.cols);
+            *first = echo.physical_rows(self.cols).next().unwrap_or_default();
+        }
+        self.ex_scrollback = Rc::new(lines);
+    }
     pub(super) fn show_completion_candidates(&mut self, matches: &[rv_core::ByteText]) {
         self.reset_command_line_layout();
         let ambiwidth = self.ambiwidth();
@@ -1637,6 +1697,10 @@ impl Editor {
         );
         output.streaming = true;
         output.completion_candidates = Some(candidate_rows);
+        output.completion_preceding_output = previous.as_ref().map_or_else(
+            || Some(self.ex_scrollback.clone()),
+            |output| output.completion_preceding_output.clone(),
+        );
         let replay = previous.filter(|output| !output.screen_changes.is_empty());
         let replaying = replay.is_some();
         if let Some(previous) = replay {
@@ -1983,6 +2047,7 @@ impl Editor {
         }
         if output.more() {
             if matches!(key, Key::Char('q' | ':' | '\x03') | Key::Escape) {
+                self.remember_ex_scrollback_rows(output.lines[..output.printed].to_vec());
                 self.history_restore = None;
                 if output.screen_changes.is_empty() {
                     self.set_viewport(output.background.viewport.0, output.background.viewport.1);
@@ -2025,6 +2090,7 @@ impl Editor {
             self.history_output = Some(output);
             return Vec::new();
         }
+        self.remember_ex_scrollback_rows(output.lines[..output.printed].to_vec());
         self.prepare_history_restore(&output, !matches!(key, Key::Char(':' | '/' | '?')));
         if output.starts_on_blank_screen
             && output.kept_message.is_none()

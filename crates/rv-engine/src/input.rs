@@ -704,6 +704,13 @@ impl Editor {
         if self.message_acknowledgement.is_some() {
             return self.acknowledge_message(key);
         }
+        if self.command_line.is_none()
+            && self
+                .current_input
+                .is_some_and(|input| input.source == KeySource::Typed)
+        {
+            self.ex_scrollback_fragment = None;
+        }
         let retain_silent_filter_echo = self.retain_silent_filter_echo
             && self.filter_message_is_ephemeral()
             && !matches!(key, Key::Char(':' | '\x0c'));

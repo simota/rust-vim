@@ -891,10 +891,7 @@ impl Editor {
     }
 
     pub(super) fn complete_command_line_echo(&mut self) {
-        if self.command_line_display_rows() > 1 {
-            self.command_line_echo = None;
-            return;
-        }
+        let wrapped = self.command_line_display_rows() > 1;
         if self.command_line_echo.is_none() {
             self.command_line_echo = Some(CommandLineEcho::snapshot_text_with_ambiwidth(
                 self.command_line_prompt(),
@@ -908,6 +905,18 @@ impl Editor {
             && self.search_input.is_none())
         .then(|| self.command_line_cursor_column() % usize::from(self.cols.max(1)));
         let echo = self.command_line_echo.as_mut().expect("command echo");
+        if !self.input_silent && self.search_input.is_none() {
+            std::rc::Rc::make_mut(&mut self.ex_scrollback).extend(echo.physical_rows(self.cols));
+            let width = usize::from(self.cols).max(1);
+            self.ex_scrollback_fragment = fragment.map(|col| {
+                let start = col / width * width;
+                echo.physical_text_on(start, col, start + width)
+            });
+        }
+        if wrapped {
+            self.command_line_echo = None;
+            return;
+        }
         echo.cursor = None;
         echo.scrollback = fragment.map(|column| echo.physical_text_on(0, column, usize::MAX));
         echo.silent_normal_error_column = silent_normal_error_column;

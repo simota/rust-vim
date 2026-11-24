@@ -3,6 +3,7 @@
 import importlib.util
 import json
 import os
+import re
 from pathlib import Path
 import tempfile
 
@@ -101,6 +102,25 @@ cases.extend([
     for width in (16, 20, 21)
     for label, forward in (('back', []), ('back-forward', [b'j']))
 ])
+cases.extend([
+    (f'preceding-output-{prelude}-{geometry}-page', 'full', b':edit entry-', 30,
+     [b'\x04', b' ', *resize, b'g', b'j', b' ', b'k', b'q'])
+    for prelude in ('typed-config', 'two-commands', 'startup-config', 'print',
+                    'long-print', 'option-query', 'multiple-options')
+    for geometry, resize in (('static', []), ('resize', [(10, 45)]))
+])
+
+
+def normalize_source(value):
+    if isinstance(value, str):
+        return re.sub(r'(?<=<)[-\w]+(?=/source")', 'TMP', value)
+    if isinstance(value, list):
+        return [normalize_source(item) for item in value]
+    if isinstance(value, dict):
+        return {key: normalize_source(item) for key, item in value.items()}
+    return value
+
+
 records = []
 with tempfile.TemporaryDirectory(prefix='rv-completion-list-') as directory:
     fixture = Path(directory)
@@ -120,15 +140,33 @@ with tempfile.TemporaryDirectory(prefix='rv-completion-list-') as directory:
             config += b':cnoremap Z <C-D>\r'
         if name == 'repeat-nomore-page':
             config += b':set nomore\r'
+        startup_config = None
+        if name.startswith('preceding-output-startup-config-'):
+            startup_config = fixture / 'settings.vim'
+            startup_config.write_bytes(config.replace(b'\r', b'\n'))
+            config = b''
+        elif name.startswith('preceding-output-two-commands-'):
+            config += b':set report=3\r'
+        elif name.startswith('preceding-output-print-'):
+            config += b':1print\r'
+        elif name.startswith('preceding-output-long-print-'):
+            config += b':1,3print\r\r'
+        elif name.startswith('preceding-output-option-query-'):
+            config += b':set report?\r'
+        elif name.startswith('preceding-output-multiple-options-'):
+            config += b':set report? number?\r\r'
         for side, native in [('native', True), ('rust', False)]:
             row[side] = report.observe(
                 (name, original, config, command, False), b'', native,
                 following=keys + [b'\x1b\x0c'], settle_command_escape=False,
                 initial_size=(8 if name.endswith('-page') else 24, cols), cwd=fixture,
+                startup_config=startup_config,
             )
             assert row[side]['saved'] == row[side]['source'] == list(original)
+        normalize = normalize_source if name.startswith('preceding-output-') else lambda value: value
         row['differences'] = [field for field in ('post', 'acknowledged', 'following', 'source',
-                              'saved', 'exit', 'restored') if row['native'][field] != row['rust'][field]]
+                              'saved', 'exit', 'restored')
+                              if normalize(row['native'][field]) != normalize(row['rust'][field])]
         records.append(row)
         output.write_text(json.dumps(records))
         print(name, row['differences'], flush=True)
