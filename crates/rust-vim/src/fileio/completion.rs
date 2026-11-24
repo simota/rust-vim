@@ -91,10 +91,11 @@ pub fn complete_filename_candidates_with_diagnostics(
     );
     deadline.check()?;
     let pattern = PathBuf::from(OsString::from_vec(bytes));
-    let pattern = if super::filename::special_shell_pattern(&pattern)? {
-        pattern
-    } else {
+    let keep_dollar = !super::filename::special_shell_pattern(&pattern)?;
+    let pattern = if keep_dollar {
         super::filename::expand_home(&pattern, context.home_directory.as_deref())
+    } else {
+        pattern
     };
     let prepared =
         prepare_filename_pattern_with_identifiers(&pattern, &context.identifiers, |name| {
@@ -108,9 +109,9 @@ pub fn complete_filename_candidates_with_diagnostics(
             }
         })?;
     let (names, diagnostics) = if context.kind == FilenameCompletionKind::ShellCommand {
-        shell_names(prepared, cwd, context, &deadline)?
+        shell_names(prepared, cwd, context, keep_dollar, &deadline)?
     } else {
-        let paths = expand_prepared(prepared, cwd, context, &deadline)?;
+        let paths = expand_prepared(prepared, cwd, context, keep_dollar, &deadline)?;
         collect_names(paths, cwd, context, &deadline, None)?
     };
     deadline.check()?;
@@ -193,6 +194,7 @@ fn expand_prepared(
     prepared: EnvironmentExpansion,
     cwd: &Path,
     context: &FilenameCompletionContext,
+    keep_dollar: bool,
     deadline: &super::process::ExpansionDeadline<'_>,
 ) -> Result<Vec<PathBuf>, IoError> {
     Ok(match prepared {
@@ -215,7 +217,7 @@ fn expand_prepared(
                     xquote: &context.shell_xquote,
                     xescape: &context.shell_xescape,
                 },
-                true,
+                keep_dollar,
                 false,
                 deadline.remaining()?,
                 super::shell::ExpansionMode::Completion,
@@ -291,6 +293,7 @@ fn shell_names(
     prepared: EnvironmentExpansion,
     cwd: &Path,
     context: &FilenameCompletionContext,
+    keep_dollar: bool,
     deadline: &super::process::ExpansionDeadline<'_>,
 ) -> Result<(Vec<Vec<u8>>, Vec<String>), IoError> {
     let (pattern, shell) = match prepared {
@@ -345,7 +348,7 @@ fn shell_names(
         } else {
             EnvironmentExpansion::Internal(full_pattern)
         };
-        let paths = expand_prepared(prepared, cwd, context, deadline)?;
+        let paths = expand_prepared(prepared, cwd, context, keep_dollar, deadline)?;
         let (part, messages) = collect_names(paths, cwd, context, deadline, Some(directories))?;
         diagnostics.extend(messages);
         for name in part {

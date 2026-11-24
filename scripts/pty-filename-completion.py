@@ -40,6 +40,9 @@ with tempfile.TemporaryDirectory(prefix='rv-filename-completion-fixture-') as di
     (fixture / 'numbered').mkdir()
     for name in ['alpha', 'alpha+2', 'alpha:unknown']:
         (fixture / 'numbered' / name).write_bytes(b'alternate\n')
+    (fixture / '${PWD}').mkdir()
+    (fixture / '${PWD}' / 'alpha literal').write_bytes(b'fixture\n')
+    os.environ['RV_OPTION_FILENAME_FIXTURE'] = str(fixture)
     archive = []
     for path in fixture.rglob('*'):
         data = path.read_bytes() if path.is_file() else None
@@ -96,6 +99,16 @@ with tempfile.TemporaryDirectory(prefix='rv-filename-completion-fixture-') as di
     cases.extend((name, numbered_prelude, b':e ' + expression, [b'\t'])
                  for name, (expression, _) in numbered_cases.items())
     assert len(cases) == 38
+    shell_prelude = b':set shell=/bin/sh\r'
+    cases.extend((name, shell_prelude, command, [b'\t']) for name, command in [
+        ('option-braced-literal', b':set shell=${PWD}/al'),
+        ('option-local-braced-literal', b':setlocal sh+=${PWD}/al'),
+        ('option-global-braced-literal', b':setglobal sh:${PWD}/al'),
+        ('option-unexpanded-braces', b':set shell=${RV_OPTION_FILENAME_FIXTURE}/al'),
+        ('option-plain-environment', b':set shell=$RV_OPTION_FILENAME_FIXTURE/al'),
+        ('edit-braced-literal', b':e ${PWD}/al'),
+        ('shell-arg-braced-literal', b':!cat ${PWD}/al'),
+    ])
     rows = []
     for name, prelude, command, following in cases:
         cwd = fixture / 'numbered' if name in numbered_cases else fixture
@@ -118,4 +131,4 @@ with tempfile.TemporaryDirectory(prefix='rv-filename-completion-fixture-') as di
             if name in numbered_cases:
                 footer = row[side]['following'][0]['screen']['rows'][-1]
                 assert footer == numbered_cases[name][1], (name, side, footer)
-    assert len(rows) == 38 and not any(row['differences'] for row in rows)
+    assert len(rows) == 45 and not any(row['differences'] for row in rows)

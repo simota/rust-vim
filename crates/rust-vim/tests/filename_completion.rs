@@ -73,6 +73,25 @@ fn filesystem_completion_returns_quoted_original_filename_bytes() {
     assert_eq!(actual.file_name().unwrap().as_bytes(), b"bad\xff");
     assert_eq!(fs::read(actual).unwrap(), b"x");
 }
+
+#[test]
+fn special_shell_patterns_keep_dollars_literal_during_completion() {
+    let dir = tempfile::tempdir().unwrap();
+    fs::write(dir.path().join("alpha-expanded"), b"x").unwrap();
+    let literal = dir.path().join("${PWD}");
+    fs::create_dir(&literal).unwrap();
+    fs::write(literal.join("alpha-literal"), b"x").unwrap();
+
+    let candidate = rv_ex::escape_completion_filename(&"${PWD}/alpha-literal".into());
+    let values = complete_filename_candidates(
+        &"${PWD}/al".into(),
+        dir.path(),
+        &context(),
+        ExpansionControl::default(),
+    )
+    .unwrap();
+    assert_eq!(values, [candidate]);
+}
 #[test]
 fn cancelled_expansion_lease_cannot_return_partial_candidates() {
     let dir = tempfile::tempdir().unwrap();
