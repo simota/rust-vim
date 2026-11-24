@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """複数起動確認のEOF/resize/SIGINTを同じ入力で比較する。"""
 from pathlib import Path
-import fcntl,hashlib,json,os,pty,select,signal,shutil,struct,subprocess,tempfile,time,termios
+import fcntl,hashlib,json,os,pty,re,select,signal,shutil,struct,subprocess,tempfile,time,termios
 ROOT=Path(__file__).resolve().parents[1]
 OUT=Path(os.environ.get('RV_STARTUP_MULTI_OBSERVATIONS',ROOT/'target/startup-multiple-confirm-pty.json'));OUT.parent.mkdir(parents=True,exist_ok=True)
 VIM=shutil.which('vim');BINARY=str(Path(os.environ.get('RV_BIN',ROOT/'target/debug/rust-vim')).resolve());SCREEN=str(ROOT/'target/debug/examples/command-wrap-screen')
@@ -17,12 +17,24 @@ cases += [(prefix,'second-interrupt-'+label,[],[],True,ack) for prefix in ['empt
 cases += [('generated',label,first,second,interrupt,b'\r') for label,first,second,interrupt in plans]
 cases += [('generated','second-interrupt-'+label,[],[],True,ack)
           for label,ack in [('x',b'x'),('command',b':normal! iQ\r')]]
+intervening_lengths={'print-short':3,'print-boundary':1022,'print-overflow':1025,'print-multiple-blocks':2049}
+cases += [(prefix,label,[],[],interrupt,ack) for prefix in intervening_lengths
+          for label,interrupt,ack in [('accept',False,b'\r'),('interrupt-x',True,b'x')]]
+cases.append(('print-overflow','interrupt-command',[],[],True,b':normal! iQ\r'))
 for prefix,label,first_plan,second_plan,interrupt,ack in cases:
   label=prefix+'-'+label
-  prelude={'empty':b'','io':b'edit! @SOURCE@\n','generated':b'normal! i'+b'Z'*1025+b'\np\n'}[prefix]
-  config=prelude+b's/^/Z/c\ns/^/Q/c\nnormal! iT\n'
-  first={'empty':b'Z','io':b'Zabc','generated':b'Z'*1026}[prefix]
-  tail=b'\n' if prefix=='generated' else b'\nnext\nlast\nend\n'
+  intervening=prefix in intervening_lengths
+  generated=prefix=='generated' or intervening
+  length=intervening_lengths.get(prefix,1025)
+  if generated:
+   prelude=b'normal! i'+b'Z'*length+b'\np\n'
+   first=b'Z'*(length+1)
+   tail=b'\n'
+  else:
+   prelude=b'edit! @SOURCE@\n' if prefix=='io' else b''
+   first=b'Zabc' if prefix=='io' else b'Z'
+   tail=b'\nnext\nlast\nend\n'
+  config=prelude+b's/^/Z/c\n'+(b'p\n' if intervening else b'')+b's/^/Q/c\nnormal! iT\n'
   expected=(first if interrupt else b'TQ'+first)+tail
   if label.endswith('-x'):expected=first[1:]+tail
   if label.endswith('-command'):expected=b'Q'+first+tail
@@ -32,7 +44,7 @@ for prefix,label,first_plan,second_plan,interrupt,ack in cases:
     root=Path(directory);source=root/'source';source.write_bytes(TEXT);rc=root/'init.vim';rc.write_bytes(config.replace(b'@SOURCE@',str(source).encode()));saved=root/'saved'
     master,slave=pty.openpty();sizes=[[0,24,80]];fcntl.ioctl(slave,termios.TIOCSWINSZ,struct.pack('HHHH',24,80,0,0));before=termios.tcgetattr(slave)
     args=[binary,'-Nu',str(rc),'-N','-n','-i','NONE'] if native else [binary,'-u',str(rc)]
-    process=subprocess.Popen(args+([str(source)] if prefix!='generated' else []),stdin=slave,stdout=slave,stderr=slave,env={**os.environ,'HOME':directory,'TERM':'xterm-256color','LD_PRELOAD':str(CLOCK)})
+    process=subprocess.Popen(args+([str(source)] if not generated else []),stdin=slave,stdout=slave,stderr=slave,env={**os.environ,'HOME':directory,'TERM':'xterm-256color','LD_PRELOAD':str(CLOCK)})
     raw=bytearray();events=[];frames=[]
     def pump(seconds):
      end=time.monotonic()+seconds
@@ -62,6 +74,17 @@ for prefix,label,first_plan,second_plan,interrupt,ack in cases:
      capture('ready');send((':wq! ++enc=utf-8 '+str(saved)+'\r').encode());deadline=time.monotonic()+10
      while process.poll() is None:
       assert time.monotonic()<deadline,(label,who,screen());pump(.02)
+     if intervening:
+      pump(.05)
+      first_output=(length-1)//1024*1024
+      pending=2*length+1-first_output
+      between_output=(pending-1)//1024*1024
+      between=bytes(raw[events[0]['raw_size']:events[1]['raw_size']])
+      printed,question,_=between.partition(b'replace with Q (y/n/a/q/l/^E/^Y)?')
+      assert question and len(printed)-len(printed.rstrip(b'Z'))==between_output,(label,who,printed)
+      _,restored_screen,stdout=bytes(raw).rpartition(b'\x1b[?1049l')
+      stdout=re.sub(rb'\x1b\[[0-?]*[ -/]*[@-~]',b'',stdout).lstrip(b'\r\n')
+      assert restored_screen and stdout==b'Z'*(pending-between_output),(label,who,stdout)
      row[who]={'frames':frames,'acknowledgements':acknowledgements,'saved':list(saved.read_bytes()) if saved.is_file() else None,'source':list(source.read_bytes()),'exit':process.wait(),'restored':termios.tcgetattr(slave)==before,'raw':list(raw),'sizes':sizes,'events':events,'binary_sha256':hashlib.sha256(Path(binary).read_bytes()).hexdigest()}
      OUT.with_name(OUT.stem+'-partial.json').write_text(json.dumps({'previous':results,'current':row}));assert row[who]['source']==list(TEXT)
      if native:assert row[who]['exit']==0 and row[who]['restored'] and bytes(row[who]['saved'])==expected,(label,row[who]['saved'],list(expected))
@@ -71,6 +94,6 @@ for prefix,label,first_plan,second_plan,interrupt,ack in cases:
      if process.poll() is None:process.kill();process.wait()
      os.close(master);os.close(slave)
   row['differences']=[k for k in ['frames','acknowledgements','saved','source','exit','restored'] if row['native'][k]!=row['rust'][k]];results.append(row);OUT.write_text(json.dumps({'version':VERSION,'clock_sha256':hashlib.sha256(CLOCK.read_bytes()).hexdigest(),'observations':results}));print(label,row['differences'],flush=True)
-assert len(results)==24
+assert len(results)==33
 assert not any(r['differences'] for r in results)
 print(f'Startup confirmations: {len(results)} multiple-question Native/Main comparisons passed',flush=True)

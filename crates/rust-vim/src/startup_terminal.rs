@@ -355,7 +355,7 @@ fn poll_with_input(
         let prior_prints = if previous.is_none() {
             startup.take_reports_before_confirmation()
         } else {
-            Vec::new()
+            startup.take_reports_between_confirmations()
         };
         printed_before_question |= !prior_prints.is_empty();
         let mut report_bytes = None;
@@ -395,16 +395,18 @@ fn poll_with_input(
                 paint_cooked_output(&mut frame, text, &mut col, &mut row);
                 Ok(())
             };
-            if let Some(report) = &report_bytes {
+            let report_here = report_bytes.as_ref().filter(|_| previous.is_none());
+            if let Some(report) = report_here {
                 background(report.bytes(), report.display())?;
             }
             for (index, line) in prior_prints.iter().enumerate() {
-                if index != 0 || report_bytes.is_some() {
+                if index != 0 || report_here.is_some() {
                     background(b"\r\n", "\r\n")?;
                 }
                 background(line.bytes(), line.display())?;
             }
-            if report_bytes.is_none()
+            if previous.is_none()
+                && report_bytes.is_none()
                 && out.is_terminal()
                 && std::env::var("TERM").is_ok_and(|term| term.starts_with("xterm"))
                 && editor.configured_color_count().is_none()
@@ -432,6 +434,19 @@ fn poll_with_input(
             if buffered_body.is_none() {
                 out.write_all(prompt.as_bytes())?;
                 paint_cooked_output(&mut frame, &prompt, &mut col, &mut row);
+                if previous.is_some() {
+                    out.write_all(b"\x1b[J")?;
+                    for y in row..rows {
+                        let start = if y == row {
+                            col.min(cols.saturating_sub(1))
+                        } else {
+                            0
+                        };
+                        for x in start..cols {
+                            frame.set_cell(x, y, Cell::default());
+                        }
+                    }
+                }
                 out.flush()?;
                 frame.clear_terminal_scrolls();
                 previous_display = frame.clone();
@@ -471,7 +486,7 @@ fn poll_with_input(
                     frame.set_cell(col, rows.saturating_sub(1), Cell::default());
                 }
             }
-            let cursor = (
+            let mut cursor = (
                 // Before termcap, Native counts each UTF-8 byte in msg_puts_printf.
                 prompt.len().min(usize::from(cols.saturating_sub(1))) as u16,
                 rows.saturating_sub(1),
@@ -491,6 +506,16 @@ fn poll_with_input(
                             (col, row)
                         }
                     });
+                if clear_from.is_none()
+                    && !prior_prints.is_empty()
+                    && editor
+                        .output_terminal_code(*b"RI")
+                        .is_some_and(|code| !code.is_empty())
+                {
+                    // Vim's relative column move starts at the cooked output cursor
+                    // when the logical body did not emit a cursor movement.
+                    cursor.0 = col.saturating_add(cursor.0).min(cols.saturating_sub(1));
+                }
                 rv_tui::finish_startup_redraw(&mut io::stdout(), clear_from, cursor)?;
                 frame.set_cursor(Some(cursor));
             } else {

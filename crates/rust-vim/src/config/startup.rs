@@ -291,6 +291,13 @@ impl Startup {
             std::mem::take(&mut self.reports)
         }
     }
+    pub(crate) fn take_reports_between_confirmations(&mut self) -> Vec<rv_engine::MessageLine> {
+        if std::mem::take(&mut self.printed_after_confirmation) {
+            std::mem::take(&mut self.reports)
+        } else {
+            Vec::new()
+        }
+    }
     pub(crate) fn take_completed_confirmation_report(
         &mut self,
     ) -> Option<rv_engine::StartupConfirmationReadReport> {
