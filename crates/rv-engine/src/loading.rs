@@ -804,6 +804,7 @@ impl Editor {
             return Err("ファイルのI/O完了をお待ちください".into());
         }
         if !force && self.is_modified() {
+            self.remember_refused_edit_target(path.as_deref());
             return Err(self.unsaved_file_change_error());
         }
         let edit_from_first_line = path.is_none() && self.cpoptions_contains(b'g');
@@ -826,6 +827,17 @@ impl Editor {
         }
         Ok(effects)
     }
+
+    pub(super) fn remember_refused_edit_target(&mut self, path: Option<&std::path::Path>) {
+        if let Some(path) = path {
+            let target = self.name_buffer(path.to_path_buf());
+            let window = &mut self.windows[self.active_window];
+            if target != window.buffer {
+                window.alternate = Some(target);
+            }
+        }
+    }
+
     pub fn execute_empty_file(&mut self, force: bool) -> Result<Vec<Effect>, String> {
         self.execute_empty_file_with_silence(force, ExSilence::Inherit)
     }

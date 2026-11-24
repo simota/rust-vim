@@ -363,11 +363,17 @@ impl Editor {
         {
             return Err("ファイルのI/O完了をお待ちください".into());
         }
-        if !self.can_autowrite() {
-            return Err(self.unsaved_file_change_error());
-        }
-        let quit = matches!(after, AfterAutoWrite::Quit(_));
-        let effects = self.write_command(None, false, quit, None, false, after.save_silence())?;
+        let save = if self.can_autowrite() {
+            let quit = matches!(after, AfterAutoWrite::Quit(_));
+            self.write_command(None, false, quit, None, false, after.save_silence())
+        } else {
+            Err(self.unsaved_file_change_error())
+        };
+        let effects = save.inspect_err(|_| {
+            if let AfterAutoWrite::Edit(path, ..) = &after {
+                self.remember_refused_edit_target(path.as_deref());
+            }
+        })?;
         self.pending_save
             .as_mut()
             .expect("automatic save")
@@ -385,6 +391,9 @@ impl Editor {
         let shell = matches!(after, AfterAutoWrite::Shell(..));
         let save_error = (!succeeded).then(|| self.message.clone()).flatten();
         if !current || (!shell && (!succeeded || self.is_modified())) {
+            if current && let AfterAutoWrite::Edit(path, ..) = &after {
+                self.remember_refused_edit_target(path.as_deref());
+            }
             if current && after.save_silence() == crate::ExSilence::MessagesAndErrors {
                 self.clear_message();
                 let output = self.take_file_transition_output(request, false);

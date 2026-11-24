@@ -1154,6 +1154,9 @@ impl Editor {
                 }
             });
         self.ex_suffix_silence = prior_silence;
+        if result.is_err() && self.preserve_ex_command_register {
+            self.last_command = previous_command.clone();
+        }
         if let Some(task) = self.pending_readonly.as_mut() {
             task.previous_command = previous_command.clone();
         }

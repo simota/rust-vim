@@ -712,6 +712,10 @@ fn autowriteall_does_not_resume_an_edit_after_failure_or_interrupt() {
         );
         assert_eq!(e.option("awa"), Some(&rv_engine::OptionValue::Bool(true)));
         assert_eq!(e.is_modified(), !interrupt);
+        assert_eq!(
+            e.ex_filename('#').and_then(|path| path.to_str()),
+            if interrupt { None } else { Some("next") },
+        );
         if !interrupt {
             assert_eq!(
                 e.history_output().unwrap().raw_lines(),

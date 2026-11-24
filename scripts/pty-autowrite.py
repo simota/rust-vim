@@ -160,6 +160,11 @@ def run(case, native):
                     settle(1.2)
                 if mode == 'failed-edit' or b'Press ENTER or type command to continue' in plain(offset):
                     send(b'\r')
+                if mode in ('failed-edit', 'refused-edit'):
+                    send(b':read #\r')
+                    wait(lambda: 'target' in screen_rows())
+                    send(b'u')
+                    wait(lambda: 'target' not in screen_rows())
                 send(b':wq! saved\r')
             wait(lambda: process.poll() is not None)
             result = {'exit': process.wait(), 'restored': termios.tcgetattr(slave) == before,

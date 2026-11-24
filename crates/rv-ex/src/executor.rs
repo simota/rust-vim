@@ -1551,8 +1551,15 @@ impl Executor {
                     resolved.clear();
                     continue;
                 }
-                Err(error) if (edit || file_transition) && silence == ExSilence::Messages => {
-                    return Err(report_command_error(editor, &mut messages, error));
+                Err(error) if edit || file_transition => {
+                    if edit && !remaining.is_empty() && error.starts_with("E37:") {
+                        editor.preserve_ex_command_register();
+                    }
+                    return Err(if silence == ExSilence::Messages {
+                        report_command_error(editor, &mut messages, error)
+                    } else {
+                        error
+                    });
                 }
                 result => result?,
             };

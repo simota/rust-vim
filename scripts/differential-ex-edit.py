@@ -46,6 +46,15 @@ CASES = [
           ('Goextra\x1b', 'edit!', 'u'), ('Goextra\x1b', 'edit!', 'u\x12'),
           ('Goextra\x1b', 'edit', ''),
       ]],
+    *[('abc\n  second\nlast', prior + 'iX\x1b:' + command + '\r', 'other')
+      for prior in ['', ':edit {other}\r:edit #\r']
+      for command in [
+          'edit {other}', 'edit {bad}', 'edit +2 {other}', 'edit %',
+          'silent! edit {other} | set report=0', 'edit {other} | normal! x',
+          'edit {other}\r:edit! #', 'set awa readonly\r:edit {other}',
+          'set awa readonly\r:edit %', 'edit % | normal! x',
+          'silent edit {other} | normal! x',
+      ]],
 ]
 for index, (initial, template, other) in enumerate(CASES):
     with tempfile.TemporaryDirectory(prefix='rust-vim-ex-edit-') as temp:
