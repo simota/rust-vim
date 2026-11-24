@@ -69,7 +69,10 @@ impl Editor {
         report.range_background = Some(background);
     }
     pub(super) fn show_history_counts(&mut self, mut counts: HistoryCounts) {
-        if self.input_silent || self.global.is_some() {
+        if self.input_silent
+            || self.global.is_some()
+            || (counts.ex && self.ex_silence() != crate::ExSilence::Inherit)
+        {
             return;
         }
         if self.buffer().is_empty_buffer() {
@@ -101,7 +104,7 @@ impl Editor {
         );
     }
     pub(super) fn report_history_boundary(&mut self, backwards: bool, ex: bool) {
-        if self.input_silent {
+        if self.input_silent || (ex && self.ex_silence() != crate::ExSilence::Inherit) {
             return;
         }
         let text = if backwards {

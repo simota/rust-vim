@@ -289,6 +289,19 @@ pub trait ExHandler {
 }
 
 impl Editor {
+    /// Apply a modifier while running a synchronous Ex operation.
+    pub fn with_ex_silence<T>(
+        &mut self,
+        silence: crate::ExSilence,
+        execute: impl FnOnce(&mut Self) -> T,
+    ) -> T {
+        let silence = silence.with_parent(self.ex_suffix_silence);
+        let previous = std::mem::replace(&mut self.ex_suffix_silence, silence);
+        let result = execute(self);
+        self.ex_suffix_silence = previous;
+        result
+    }
+
     /// A sourced command must finish before its caller submits the next line.
     pub fn command_is_pending(&self) -> bool {
         self.pending_filename_completion.is_some()

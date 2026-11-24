@@ -95,6 +95,7 @@ python3 scripts/pty-global-read-report.py
 python3 scripts/pty-silent-global.py
 python3 scripts/pty-silent-edit.py
 python3 scripts/pty-silent-enew-quit.py
+python3 scripts/pty-silent-history.py
 python3 scripts/pty-silent-read.py
 python3 scripts/pty-silent-shell-read.py
 python3 scripts/pty-silent-write.py

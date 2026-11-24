@@ -112,6 +112,59 @@ fn absolute_undo_at_the_current_header_uses_native_direction() {
 }
 
 #[test]
+fn silent_history_operations_keep_the_changes_without_requesting_display_times() {
+    let mut editor = editor();
+    editor.set_time(2000);
+    assert!(editor.execute_ex("silent earlier 1").is_empty());
+    assert_eq!(editor.buffer().text(), "cdef\nnext");
+    assert_eq!(editor.message(), None);
+    assert!(editor.execute_ex("silent! later 1").is_empty());
+    assert_eq!(editor.buffer().text(), "def\nnext");
+    assert_eq!(editor.message(), None);
+    assert!(editor.execute_ex("silent undo 0").is_empty());
+    assert_eq!(editor.buffer().text(), "abcdef\nnext");
+    assert_eq!(editor.message(), None);
+    assert!(
+        editor
+            .execute_ex("silent undo|silent undolist|set number")
+            .is_empty()
+    );
+    assert_eq!(
+        editor.option("number"),
+        Some(&rv_engine::OptionValue::Bool(true))
+    );
+    assert_eq!(editor.message(), None);
+    assert!(editor.history_output().is_none());
+}
+
+#[test]
+fn silent_bang_history_errors_allow_the_next_command() {
+    for (command, message) in [
+        ("undo 99", "E830: Undo number 99 not found"),
+        ("undo 0x", "E488: Trailing characters: x"),
+    ] {
+        let mut editor = editor();
+        editor.execute_ex(&format!("silent {command}|set number"));
+        assert!(
+            editor
+                .message()
+                .is_some_and(|actual| actual.starts_with(message))
+        );
+        assert_eq!(
+            editor.option("number"),
+            Some(&rv_engine::OptionValue::Bool(false))
+        );
+        editor.execute_ex(&format!("silent! {command}|set number"));
+        assert_eq!(
+            editor.option("number"),
+            Some(&rv_engine::OptionValue::Bool(true))
+        );
+        assert_eq!(editor.buffer().text(), "def\nnext");
+        assert_eq!(editor.message(), None);
+    }
+}
+
+#[test]
 fn missing_absolute_number_cancels_the_bar_without_replacing_colon() {
     let mut editor = Editor::with_text("abcdef".into()).with_ex_handler(Rc::new(rv_ex::Executor));
     for key in ":set noro\r:undo 1|normal! x\r".chars() {

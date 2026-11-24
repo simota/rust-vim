@@ -14,6 +14,15 @@ enum HistoryCount {
     Seconds(isize),
 }
 
+fn history_number(digits: &[u8]) -> usize {
+    digits.iter().fold(0_usize, |count, digit| {
+        count
+            .saturating_mul(10)
+            .saturating_add(usize::from(digit - b'0'))
+            .min(isize::MAX as usize)
+    })
+}
+
 fn history_count(argument: &str) -> Result<HistoryCount, String> {
     if argument.is_empty() {
         return Ok(HistoryCount::Changes(1));
@@ -27,12 +36,7 @@ fn history_count(argument: &str) -> Result<HistoryCount, String> {
     if digits.is_empty() || !digits.bytes().all(|byte| byte.is_ascii_digit()) {
         return Err("この履歴移動の引数はまだ扱えません".into());
     }
-    let count = digits.bytes().fold(0usize, |count, byte| {
-        count
-            .saturating_mul(10)
-            .saturating_add(usize::from(byte - b'0'))
-            .min(isize::MAX as usize)
-    });
+    let count = history_number(digits.as_bytes());
     Ok(match suffix {
         Some(b'f') => HistoryCount::Files(count),
         Some(b's' | b'm' | b'h' | b'd') => {
@@ -314,6 +318,7 @@ impl Executor {
             let write = matches!(name, "write" | "wq");
             let edit = name == "edit";
             let file_transition = matches!(name, "enew" | "quit");
+            let history = matches!(name, "undo" | "earlier" | "later" | "undolist");
             let shell = name == "!";
             let global = matches!(name, "global" | "vglobal");
             let suppress_shell_errors = shell && silence == ExSilence::MessagesAndErrors;
@@ -332,6 +337,7 @@ impl Executor {
                 && !write
                 && !edit
                 && !file_transition
+                && !history
                 && !shell
                 && !global
             {
@@ -370,29 +376,30 @@ impl Executor {
                 }
             }
             if source.has_raw_bytes()
-                && !command.command.is_print()
-                && !matches!(
-                    name,
-                    "set"
-                        | "normal"
-                        | "setlocal"
-                        | "setglobal"
-                        | "global"
-                        | "vglobal"
-                        | "substitute"
-                        | "&"
-                        | "~"
-                        | "!"
-                        | "edit"
-                        | "read"
-                        | "write"
-                        | "wq"
-                        | "copy"
-                        | "t"
-                        | "move"
-                        | "undo"
-                        | "put"
-                )
+                && !(command.command.is_print()
+                    || (history && silence != ExSilence::Inherit)
+                    || matches!(
+                        name,
+                        "set"
+                            | "normal"
+                            | "setlocal"
+                            | "setglobal"
+                            | "global"
+                            | "vglobal"
+                            | "substitute"
+                            | "&"
+                            | "~"
+                            | "!"
+                            | "edit"
+                            | "read"
+                            | "write"
+                            | "wq"
+                            | "copy"
+                            | "t"
+                            | "move"
+                            | "undo"
+                            | "put"
+                    ))
                 && crate::text_part(source, command.arguments).has_raw_bytes()
             {
                 return Err("このEx引数の原バイト処理は未対応です".into());
@@ -444,6 +451,9 @@ impl Executor {
                     )
                 })
             {
+                if silence == ExSilence::MessagesAndErrors {
+                    return Ok(Vec::new());
+                }
                 return Err(report_command_error(
                     editor,
                     &mut messages,
@@ -460,7 +470,7 @@ impl Executor {
                     Err(_)
                         if suppress_file_errors
                             || suppress_shell_errors
-                            || global && silence == ExSilence::MessagesAndErrors =>
+                            || (global || history) && silence == ExSilence::MessagesAndErrors =>
                     {
                         return Ok(Vec::new());
                     }
@@ -470,7 +480,7 @@ impl Executor {
                 let (first, last) = (evaluated.first, evaluated.last);
                 if first > last {
                     if editor.global_is_active() {
-                        if global && silence == ExSilence::MessagesAndErrors {
+                        if (global || history) && silence == ExSilence::MessagesAndErrors {
                             return Ok(Vec::new());
                         }
                         return Err(report_command_error(
@@ -480,7 +490,7 @@ impl Executor {
                         ));
                     }
                     if !(editor.ex_range_is_silent()
-                        || (name == "read" || write || shell || global)
+                        || (name == "read" || write || shell || global || history)
                             && silence != ExSilence::Inherit)
                     {
                         if !editor.ex_range_confirmation_is_interactive() {
@@ -519,6 +529,9 @@ impl Executor {
                     command.range = numeric_range(first, last);
                 }
                 if name == "undo" && (first < 0 || last < 0) {
+                    if silence == ExSilence::MessagesAndErrors {
+                        return Ok(Vec::new());
+                    }
                     return Err(report_source_command_error(
                         editor,
                         &mut messages,
@@ -976,7 +989,27 @@ impl Executor {
             }
             if name == "undolist" {
                 if command.force || !command.arguments.is_empty() {
+                    if silence == ExSilence::MessagesAndErrors {
+                        input = remaining;
+                        resolved.clear();
+                        continue;
+                    }
+                    if silence == ExSilence::Messages {
+                        let mut error = ByteText::from("E488: Trailing characters: ");
+                        error.push_text(&crate::text_part(source, command.arguments));
+                        return Err(report_source_command_error(
+                            editor,
+                            &mut messages,
+                            error,
+                            &crate::text_part(source, input),
+                        ));
+                    }
                     return Err("undolistに!や引数は指定できません".into());
+                }
+                if silence != ExSilence::Inherit {
+                    input = remaining;
+                    resolved.clear();
+                    continue;
                 }
                 return Ok(editor.execute_undolist_with_messages(
                     &crate::text_part(source, remaining),
@@ -1004,6 +1037,11 @@ impl Executor {
                         .count();
                     let tail = &bytes[digits + whitespace..];
                     if digits == 0 || !tail.is_empty() {
+                        if silence == ExSilence::MessagesAndErrors {
+                            input = remaining;
+                            resolved.clear();
+                            continue;
+                        }
                         let mut error = ByteText::from("E488: Trailing characters: ");
                         error.push_text(&ByteText::from_bytes(tail));
                         let end = command.arguments.as_ptr() as usize - input.as_ptr() as usize
@@ -1015,15 +1053,12 @@ impl Executor {
                             &crate::text_part(source, &input[..end]),
                         ));
                     }
-                    Some(
-                        std::str::from_utf8(&bytes[..digits])
-                            .expect("ASCII undo count")
-                            .parse::<usize>()
-                            .map_err(|_| "E488: Trailing characters".to_owned())?,
-                    )
+                    Some(history_number(&bytes[..digits]))
                 };
                 let single_address = matches!(&command.range, RangeSpec::Addresses { addresses, .. } if addresses.len() == 1);
-                if single_address || command.range == RangeSpec::Default && argument.is_some() {
+                let result = if single_address
+                    || command.range == RangeSpec::Default && argument.is_some()
+                {
                     let sequence = match argument {
                         Some(sequence) => sequence,
                         None => usize::try_from(
@@ -1031,14 +1066,28 @@ impl Executor {
                         )
                         .map_err(|_| "E16: Invalid range".to_owned())?,
                     };
-                    editor.execute_ex_absolute_undo(sequence).inspect_err(|_| {
-                        if !remaining.is_empty() {
-                            editor.preserve_ex_command_register();
-                        }
-                    })?;
+                    editor
+                        .with_ex_silence(silence, |editor| {
+                            editor.execute_ex_absolute_undo(sequence)
+                        })
+                        .inspect_err(|_| {
+                            if silence != ExSilence::MessagesAndErrors && !remaining.is_empty() {
+                                editor.preserve_ex_command_register();
+                            }
+                        })
                 } else {
-                    editor.ensure_modifiable()?;
-                    editor.execute_ex_undo();
+                    editor.ensure_modifiable().map(|()| {
+                        editor.with_ex_silence(silence, Editor::execute_ex_undo);
+                    })
+                };
+                if let Err(error) = result {
+                    match silence {
+                        ExSilence::MessagesAndErrors => {}
+                        ExSilence::Messages => {
+                            return Err(report_command_error(editor, &mut messages, error));
+                        }
+                        ExSilence::Inherit => return Err(error),
+                    }
                 }
                 if let Some(effect) =
                     editor.take_readonly_warning_effect_text(&crate::text_part(source, remaining))
@@ -1058,12 +1107,31 @@ impl Executor {
                 if command.force {
                     return Err("履歴移動の!は指定できません".into());
                 }
-                let count = history_count(command.arguments).inspect_err(|_| {
-                    if !remaining.is_empty() {
-                        editor.preserve_ex_command_register();
+                let count = match history_count(command.arguments) {
+                    Ok(count) => count,
+                    Err(_) if silence == ExSilence::MessagesAndErrors => {
+                        input = remaining;
+                        resolved.clear();
+                        continue;
                     }
-                })?;
-                match count {
+                    Err(error) => {
+                        if !remaining.is_empty() {
+                            editor.preserve_ex_command_register();
+                        }
+                        if silence == ExSilence::Messages {
+                            let mut diagnostic = ByteText::from("E475: Invalid argument: ");
+                            diagnostic.push_text(&crate::text_part(source, command.arguments));
+                            return Err(report_source_command_error(
+                                editor,
+                                &mut messages,
+                                diagnostic,
+                                &crate::text_part(source, input),
+                            ));
+                        }
+                        return Err(error);
+                    }
+                };
+                editor.with_ex_silence(silence, |editor| match count {
                     HistoryCount::Changes(count) => {
                         editor.execute_ex_history(name == "later", count)
                     }
@@ -1078,7 +1146,7 @@ impl Executor {
                         };
                         editor.execute_ex_time_history(step);
                     }
-                }
+                });
                 if let Some(effect) =
                     editor.take_readonly_warning_effect_text(&crate::text_part(source, remaining))
                 {
