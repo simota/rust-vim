@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Exのカーソル下の単語・式を固定Vimの引数と診断へ照合する。"""
+"""Exのカーソル下の名前・単語・式を固定Vimの引数と診断へ照合する。"""
 import json
 import os
 from pathlib import Path
@@ -24,6 +24,10 @@ RAW_LINES = [
     b'obj.\xffleaf', b'a[\xa0].x', b'var.\xed\xa0\x80', b'a.\xc1\xad',
     b'a.\xc0\xa0', b'a.\x00.foo', b'a\x00b', b'a[\x00].b',
 ]
+FILENAME_LINES = [
+    'https://example.test:81/a?item=x&next=y', r'http:\\example.test',
+    'a.\u0301b', 'a\tb',
+]
 
 
 def argv_at(path):
@@ -46,16 +50,32 @@ with tempfile.TemporaryDirectory(prefix='rv-cursor-expression-') as directory:
               for argument in (token + ':r', token + '<.bak', rf'\{token}')]
     cases += [(line, index, token) for line in RAW_LINES for index in range(6)
               for token in tokens]
-    for text, index, argument in cases:
+    cases += [(text, index, '<cfile>') for text in LINES + FILENAME_LINES
+              for index in range(max(1, len(text)))]
+    cases += [('obj.member', 5, argument)
+              for argument in ('<cfile>:r', '<cfile><.bak', r'\<cfile>')]
+    cases += [(line, index, '<cfile>') for line in RAW_LINES for index in range(6)]
+    cases = [(text, index, argument, []) for text, index, argument in cases]
+    cases += [(text, index, '<cfile>', [setting])
+              for text, setting in (
+                  ('éfile.txt', 'set isfname+=^192-255'),
+                  ('xéfile.txt', 'set isfname+=^192-255'),
+                  (r'file\part.txt', 'set isfname+=92'),
+                  ('file' + chr(92), 'set isfname+=92'),
+              ) for index in range(len(text))]
+    for text, index, argument, settings in cases:
         raw = isinstance(text, bytes)
         body = text if raw else text.encode()
         (root / 'input').write_bytes(body + b'\n')
         file_argument = '++enc=utf-8 input' if raw else 'input'
         move = '0' + (f'{index}l' if index else '')
-        commands = [f'set shell={shell}', 'normal! ' + move, '!echo ' + argument]
+        shell_setting = f'set shell={shell}'
+        command = '!echo ' + argument
+        setup = [*settings, 'normal! ' + move]
+        commands = [shell_setting, *setup, command]
         (root / 'probe.vim').write_text(
-            f'{commands[0]}\nedit {file_argument}\n{commands[1]}\nlet v:errmsg=""\n'
-            f'silent! {commands[2]}\ncall writefile([json_encode([v:errmsg, &modified])],'
+            '\n'.join([shell_setting, f'edit {file_argument}', *setup, 'let v:errmsg=""'])
+            + f'\nsilent! {command}\ncall writefile([json_encode([v:errmsg, &modified])],'
             '"error.json")\nqa!\n'
         )
         (root / 'argv').unlink(missing_ok=True)
@@ -79,7 +99,7 @@ with tempfile.TemporaryDirectory(prefix='rv-cursor-expression-') as directory:
         rust = {'argv': argv_at(root / 'argv'), 'error': (actual['message'] or '').strip(),
                 'modified': actual['modified']}
         records.append({'text': list(text) if raw else text, 'index': index,
-                        'argument': argument, 'native': native,
+                        'argument': argument, 'settings': settings, 'native': native,
                         'rust': rust, 'match': native == rust})
     OUTPUT.write_text(json.dumps(records, ensure_ascii=False))
 assert all(row['match'] for row in records), [row for row in records if not row['match']][:8]

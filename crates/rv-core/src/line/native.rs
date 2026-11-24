@@ -36,6 +36,18 @@ impl Line<'_> {
         Some((value, end))
     }
 
+    pub fn native_byte_at(self, at: usize) -> Option<u8> {
+        (at < self.len_bytes() && self.source_position(at)).then(|| self.source_byte(at))
+    }
+
+    pub fn native_byte_before(self, at: usize) -> Option<(usize, u8)> {
+        if !self.source_position(at) {
+            return None;
+        }
+        let previous = self.source_previous(at)?;
+        Some((previous, self.source_byte(previous)))
+    }
+
     fn source_byte(self, at: usize) -> u8 {
         if at >= self.len_bytes() {
             return 0;

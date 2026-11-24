@@ -1,4 +1,5 @@
-use rv_engine::{Editor, Line, word_class};
+use rv_engine::{Editor, FilenameCharacters, Line, OptionValue, word_class};
+use std::ops::Range;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum CursorText {
@@ -8,20 +9,90 @@ pub(crate) enum CursorText {
 }
 
 pub(crate) fn under_cursor(editor: &Editor, kind: CursorText) -> Result<Vec<u8>, String> {
+    let (row, column) = editor.cursor();
+    let line = editor.buffer().line_content(row).expect("cursor line");
+    let (start, end) = find_text(line, column, kind).ok_or("E348: No string under cursor")?;
+    Ok(read_range(editor, start..end))
+}
+
+pub(crate) fn filename_under_cursor(editor: &Editor) -> Result<Vec<u8>, String> {
+    let (row, column) = editor.cursor();
+    let line = editor.buffer().line_content(row).expect("cursor line");
+    let Some(OptionValue::Str(value)) = editor.option("isfname") else {
+        unreachable!("isfname option");
+    };
+    let filenames = FilenameCharacters::parse(value)?;
+
+    let mut start = column;
+    loop {
+        let byte = line
+            .native_byte_at(start)
+            .ok_or("E446: No file name under cursor")?;
+        if filenames.contains(u32::from(byte)) {
+            break;
+        }
+        start = line
+            .native_next_byte(start)
+            .expect("next filename scan position");
+    }
+    while let Some((at, byte)) = line.native_byte_before(start) {
+        let head = line.native_head(at).expect("filename scan position");
+        if head == at && !filenames.contains(u32::from(byte)) && !is_url_separator(line, at) {
+            break;
+        }
+        start = head;
+    }
+
+    let mut end = start;
+    let mut in_scheme = true;
+    let mut is_url = false;
+    while let Some(byte) = line.native_byte_at(end) {
+        let escaped_space = byte == b'\\' && line.native_byte_at(end + 1) == Some(b' ');
+        if !(filenames.contains(u32::from(byte))
+            || escaped_space
+            || is_url_separator(line, end)
+            || is_url && b":?&=".contains(&byte))
+        {
+            break;
+        }
+        if byte.is_ascii_alphabetic() {
+            is_url |= in_scheme && is_url_separator(line, end + 1);
+        } else {
+            in_scheme = false;
+        }
+        let next = end + usize::from(byte == b'\\');
+        end = line.native_next_byte(next).unwrap_or(next);
+    }
+    if end == start {
+        return Err(String::new());
+    }
+    let mut value = read_range(editor, start..end);
+    if value.len() > 2
+        && value.last().is_some_and(|byte| b".,:;!".contains(byte))
+        && value[value.len() - 2] != b'.'
+    {
+        value.pop();
+    }
+    Ok(value)
+}
+
+fn is_url_separator(line: Line<'_>, at: usize) -> bool {
+    line.native_byte_at(at) == Some(b':')
+        && matches!(line.native_byte_at(at + 1), Some(b'/' | b'\\'))
+        && line.native_byte_at(at + 1) == line.native_byte_at(at + 2)
+}
+
+fn read_range(editor: &Editor, range: Range<usize>) -> Vec<u8> {
     let mut position = editor
         .window(editor.active_window_id())
         .expect("active window")
         .cursor();
     let buffer = editor.buffer();
-    let line = buffer.line_content(position.line).expect("cursor line");
-    let (start, end) =
-        find_text(line, position.byte, kind).ok_or("E348: No string under cursor")?;
-
-    position.byte = start;
+    position.byte = range.start;
     let start = buffer
         .native_position(position)
         .expect("start of cursor text");
-    position.byte = end;
+    position.byte = range.end;
     let end = buffer
         .native_position(position)
         .expect("end of cursor text");
@@ -35,7 +106,7 @@ pub(crate) fn under_cursor(editor: &Editor, kind: CursorText) -> Result<Vec<u8>,
             *byte = b'\n';
         }
     }
-    Ok(value)
+    value
 }
 
 struct Character {

@@ -27,6 +27,8 @@ files = {
     '<cfile>': b'LITERAL\n',
     '<cexpr>': b'LITERAL EXPR\n',
     '<anything>': b'UNKNOWN\n',
+    os.fsdecode(b'raw.\xed\xa0\x80.txt'): b'SURROGATE NAME\n',
+    os.fsdecode(b'raw.\xc1\xad.dat'): b'OVERLONG NAME\n',
 }
 cases = [
     ('cfile', b'target.txt\n', b'', b'e <cfile>', target),
@@ -60,6 +62,9 @@ cases = [
     ('cexpr-read', b'target.txt\n', b'8l', b'r <cexpr>', b'target.txt\nTARGET\n'),
     ('cexpr-nothing', b'a\n   \n', b'j', b'r <cexpr>|set number', b'a\n   \n'),
     ('quoted-cexpr', b'target.txt\n', b'8l', b'e \\<cexpr>', b'LITERAL EXPR\n'),
+    ('cfile-raw-edit', b'raw.\xed\xa0\x80.txt\n', b'', b'e <cfile>', b'SURROGATE NAME\n'),
+    ('cfile-raw-read', b'raw.\xc1\xad.txt\n', b'', b'r <cfile>:r.dat',
+     b'raw.\xc1\xad.txt\nOVERLONG NAME\n'),
 ]
 output = Path(os.environ.get('RV_CURSOR_FILENAME_PTY', 'target/cursor-filename-pty.json'))
 output.parent.mkdir(parents=True, exist_ok=True)
@@ -76,8 +81,18 @@ for label, body, prelude, command, saved in cases:
             case = (label, body, prelude, b':' + command + b'\r', False)
             # The helper normally waits for the raw first line. Unicode characters
             # can be sent in a separate cursor-addressed span.
-            startup = lambda screen: screen['rows'][0] == body.split(b'\n', 1)[0].decode()
-            observed = report.observe(case, b'', native, cwd=root, startup_ready=startup)
+            if label.startswith('cfile-raw-'):
+                startup = lambda screen: screen['rows'][0].startswith('raw.')
+                configuration = root / 'settings.vim'
+                configuration.write_text('set fileencodings=utf-8\n')
+            else:
+                startup = lambda screen: screen['rows'][0] == body.split(b'\n', 1)[0].decode()
+                configuration = None
+            ready = None
+            if label == 'cfile-raw-edit':
+                ready = lambda screen: screen['rows'][0] == 'SURROGATE NAME'
+            observed = report.observe(case, b'', native, cwd=root, startup_ready=startup,
+                                      startup_config=configuration, ready=ready)
             for stage in ('post', 'acknowledged'):
                 observed[stage]['rows'] = [line.replace(directory, '<cwd>') for line in observed[stage]['rows']]
             observed['files'] = {str(path.relative_to(root)): list(path.read_bytes())
@@ -91,5 +106,5 @@ for label, body, prelude, command, saved in cases:
     output.write_text(json.dumps(rows))
     print(label, item['differences'], item['saved_as_expected'], flush=True)
 
-assert len(rows) == 31
+assert len(rows) == 33
 assert not any(row['differences'] or not row['saved_as_expected'] for row in rows)

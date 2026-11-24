@@ -127,4 +127,4 @@ Exの既定Tab補完は固定上流Vim8.2.3995のsrc/cmdexpand.c（context/Expan
 
 `crates/rv-ex/src/options/terminal_codes/completion_names.txt`の144キー名とその順序は、固定Big Vim 8.2.3995の`getcompletion('<', 'option')`からtermcap名を除いて記録した。既存OUTPUT_CODESの84名と順序も同じ実行物の`getcompletion('t_', 'option')`に照合した。端末コード名補完はこの固定名とEditorが所有する現在の入力名からRustで生成する。元のライセンス文は`licenses/Vim.txt`に保持する。
 
-`crates/rv-ex/src/cursor_text.rs` の単語・式の切り出しは、固定Vim 8.2.3995の `src/normal.c`（find_ident_at_pos、find_is_eval_item）と `src/ex_docmd.c`（eval_vars）を参照し、既存の文字分類、原バイト位置、ファイル名展開へ適応した。元のライセンス文は `licenses/Vim.txt` に保持する。
+`crates/rv-ex/src/cursor_text.rs` の単語・式の切り出しは、固定Vim 8.2.3995の `src/normal.c`（find_ident_at_pos、find_is_eval_item）と `src/ex_docmd.c`（eval_vars）を参照し、既存の文字分類、原バイト位置、ファイル名展開へ適応した。`<cfile>` の原バイト走査は同版の `src/findfile.c`（file_name_in_line）と `src/misc1.c`（path_is_url）を参照した。元のライセンス文は `licenses/Vim.txt` に保持する。

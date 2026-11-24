@@ -109,12 +109,14 @@ with tempfile.TemporaryDirectory(prefix='rv-filename-completion-fixture-') as di
         ('edit-braced-literal', b':e ${PWD}/al'),
         ('shell-arg-braced-literal', b':!cat ${PWD}/al'),
     ])
-    cursor_expression_cases = {
+    cursor_cases = {
         'cursor-expression': (b':e <cexpr>', ':e alpha'),
         'cursor-expression-suffix': (b':e <cexpr>.b', ':e alpha.bak'),
+        'cursor-filename': (b':e <cfile>', ':e alpha'),
+        'cursor-filename-suffix': (b':e <cfile>.b', ':e alpha.bak'),
     }
     cases.extend((name, b'', command, [b'\t'])
-                 for name, (command, _) in cursor_expression_cases.items())
+                 for name, (command, _) in cursor_cases.items())
     rows = []
     for name, prelude, command, following in cases:
         cwd = fixture / 'numbered' if name in numbered_cases else fixture
@@ -134,8 +136,35 @@ with tempfile.TemporaryDirectory(prefix='rv-filename-completion-fixture-') as di
         for side in ['native', 'rust']:
             assert row[side]['source'] == row[side]['saved'] == list(b'alpha\nnext\nlast\n')
             assert row[side]['exit'] == 0 and row[side]['restored']
-            expected = numbered_cases.get(name) or cursor_expression_cases.get(name)
+            expected = numbered_cases.get(name) or cursor_cases.get(name)
             if expected is not None:
                 footer = row[side]['following'][0]['screen']['rows'][-1]
                 assert footer == expected[1], (name, side, footer)
-    assert len(rows) == 47 and not any(row['differences'] for row in rows)
+    assert len(rows) == 49 and not any(row['differences'] for row in rows)
+
+    # Tab must preserve the filename bytes when the completed command is executed.
+    raw_config = fixture / 'raw-cursor.vim'
+    raw_config.write_text('set fileencodings=utf-8\n')
+    (fixture / 'raw.m.dat').write_bytes(b'INCORRECT ASCII PATH\n')
+    for name, suffix in [('cursor-filename-overlong', b'\xc1\xad'),
+                         ('cursor-filename-nonscalar', b'\xed\xa0\x80')]:
+        body = b'raw.' + suffix + b'\n'
+        saved = b'EXACT PATH\n'
+        (fixture / os.fsdecode(b'raw.' + suffix + b'.dat')).write_bytes(saved)
+        row = {'name': name}
+        case = (name, body, b'', b':e <cfile>.da', False)
+        for side, native in [('native', True), ('rust', False)]:
+            observed = report.observe(
+                case, b'', native, cwd=fixture, startup_config=raw_config,
+                startup_ready=lambda screen: screen['rows'][0].startswith('raw.'),
+                following=(b'\t', b'\r'),
+                following_ready={b'\r': lambda screen: screen['rows'][0] == 'EXACT PATH'},
+            )
+            assert bytes(observed['saved']) == saved, (name, side)
+            row[side] = observed
+        fields = ('post', 'acknowledged', 'following', 'source', 'saved', 'exit', 'restored')
+        row['differences'] = [key for key in fields if row['native'][key] != row['rust'][key]]
+        rows.append(row)
+        output.write_text(json.dumps(rows))
+        print(name, row['differences'], flush=True)
+    assert len(rows) == 51 and not any(row['differences'] for row in rows)
