@@ -36,9 +36,63 @@ impl Editor {
         report.push_text(&ByteText::from(suffix));
         report
     }
+    pub(crate) fn new_file_report_flag(&self) -> &'static str {
+        if self.short_message(b'n') {
+            "[New]"
+        } else {
+            "[New File]"
+        }
+    }
+    pub(crate) fn file_report_flags(
+        &self,
+        format: rv_core::FileFormat,
+        missing_eol: bool,
+        readonly: bool,
+    ) -> String {
+        let mut flags = String::new();
+        if readonly {
+            flags.push_str(if self.short_message(b'r') {
+                "[RO]"
+            } else {
+                "[readonly]"
+            });
+        }
+        if missing_eol {
+            flags.push_str(if self.short_message(b'i') {
+                "[noeol]"
+            } else {
+                "[Incomplete last line]"
+            });
+        }
+        flags.push_str(match (format, self.short_message(b'x')) {
+            (rv_core::FileFormat::Dos | rv_core::FileFormat::Empty, true) => "[dos]",
+            (rv_core::FileFormat::Dos | rv_core::FileFormat::Empty, false) => "[dos format]",
+            (rv_core::FileFormat::Mac, true) => "[mac]",
+            (rv_core::FileFormat::Mac, false) => "[mac format]",
+            (rv_core::FileFormat::Unix, _) => "",
+        });
+        flags
+    }
+    pub(crate) fn file_report_details(
+        &self,
+        mut flags: String,
+        lines: usize,
+        bytes: u64,
+    ) -> String {
+        if !flags.is_empty() {
+            flags.push(' ');
+        }
+        if self.short_message(b'l') {
+            format!("{flags}{lines}L, {bytes}B")
+        } else {
+            let line_unit = if lines == 1 { "line" } else { "lines" };
+            let byte_unit = if bytes == 1 { "byte" } else { "bytes" };
+            format!("{flags}{lines} {line_unit}, {bytes} {byte_unit}")
+        }
+    }
     pub(super) fn loaded_file_report(&self, path: &std::path::Path, loaded: &Loaded) -> ByteText {
         let Some(meta) = loaded.meta.as_ref() else {
-            return self.file_report(path, "[New]");
+            return self.file_report(path, self.new_file_report_flag());
         };
         let empty = loaded.is_empty_file();
         let count = if empty {
@@ -46,22 +100,12 @@ impl Editor {
         } else {
             loaded.text.split('\n').count()
         };
-        let mut flags = String::new();
-        if loaded.readonly {
-            flags.push_str("[readonly]");
-        }
-        if !empty && !loaded.options.endofline {
-            flags.push_str("[noeol]");
-        }
-        match loaded.options.format {
-            rv_core::FileFormat::Dos | rv_core::FileFormat::Empty => flags.push_str("[dos]"),
-            rv_core::FileFormat::Mac => flags.push_str("[mac]"),
-            rv_core::FileFormat::Unix => {}
-        }
-        if !flags.is_empty() {
-            flags.push(' ');
-        }
-        self.file_report(path, &format!("{flags}{count}L, {}B", meta.len))
+        let flags = self.file_report_flags(
+            loaded.options.format,
+            !empty && !loaded.options.endofline,
+            loaded.readonly,
+        );
+        self.file_report(path, &self.file_report_details(flags, count, meta.len))
     }
     pub fn take_startup_read_missing(&mut self) -> Option<PathBuf> {
         self.startup_read_missing.take()

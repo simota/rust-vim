@@ -672,6 +672,7 @@ fn execute_set_words(
                 ("history", "&vi") => Some(OptionValue::Int(0)),
                 ("more" | "modeline", "&vi") => Some(OptionValue::Bool(false)),
                 ("fileformats", "&vi") => Some(OptionValue::Str("".into())),
+                ("shortmess", "&vi") => Some(OptionValue::Str("S".into())),
                 ("cpoptions", "&vi") => Some(OptionValue::Str(
                     "aAbBcCdDeEfFgHiIjJkKlLmMnoOpPqrRsStuvwWxXyZ$!%*-+<>;".into(),
                 )),

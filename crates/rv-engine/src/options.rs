@@ -334,6 +334,15 @@ pub static OPTION_DEFS: LazyLock<Vec<OptionDef>> = LazyLock::new(|| {
             default: OptionValue::Int(8),
         },
         OptionDef {
+            name: "shortmess",
+            short: Some("shm"),
+            scope: OptionScope::Global,
+            expands_environment: false,
+            minimum: None,
+            below_minimum: BelowMinimum::Clamp,
+            default: OptionValue::Str("filnxtToOS".into()),
+        },
+        OptionDef {
             name: "showmode",
             short: Some("smd"),
             scope: OptionScope::Global,
@@ -714,6 +723,13 @@ impl super::Editor {
     pub fn show_mode(&self) -> bool {
         self.options.values["showmode"] == OptionValue::Bool(true)
     }
+    pub(crate) fn short_message(&self, flag: u8) -> bool {
+        let Some(OptionValue::Str(value)) = self.option("shortmess") else {
+            unreachable!("shortmess type");
+        };
+        let flags = value.as_encoded_bytes();
+        flags.contains(&flag) || b"rmfixlnw".contains(&flag) && flags.contains(&b'a')
+    }
     pub fn ruler_enabled(&self) -> bool {
         self.options.values["ruler"] == OptionValue::Bool(true)
     }
@@ -999,16 +1015,20 @@ impl super::Editor {
                     .name_bytes(),
             ));
         }
-        if def.name == "cpoptions" {
+        if matches!(def.name, "cpoptions" | "shortmess") {
             use std::os::unix::ffi::{OsStrExt, OsStringExt};
-            const FLAGS: &[u8] = br"!#$%&*+-./;<>ABCDEFHIJKLMOPRSWXZ\abcdefgijklmnopqrstuvwxy{|";
+            let allowed: &[u8] = if def.name == "shortmess" {
+                b"rmfixlnwaWtToOsAIcqFS"
+            } else {
+                br"!#$%&*+-./;<>ABCDEFHIJKLMOPRSWXZ\abcdefgijklmnopqrstuvwxy{|"
+            };
             let OptionValue::Str(flags) = &value else {
-                unreachable!("cpoptions type");
+                unreachable!("flag list type");
             };
             let mut kept = [false; 128];
             let mut unique = Vec::new();
             for &flag in flags.as_bytes() {
-                if !FLAGS.contains(&flag) {
+                if !allowed.contains(&flag) {
                     return Err(format!("E539: Illegal character <{}>", char::from(flag)));
                 }
             }

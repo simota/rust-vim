@@ -750,27 +750,22 @@ impl Editor {
                     }
                     let bytes = saved.report.map_or(saved.meta.len, |report| report.bytes);
                     if saved.new_file {
-                        flags.push_str("[New]");
+                        flags.push_str(self.new_file_report_flag());
                     }
-                    if !pending.options.endofline && pending.written_lines > 0 {
-                        flags.push_str("[noeol]");
+                    flags.push_str(&self.file_report_flags(
+                        pending.options.format,
+                        !pending.options.endofline && pending.written_lines > 0,
+                        false,
+                    ));
+                    let mut details = self.file_report_details(flags, pending.written_lines, bytes);
+                    if !self.short_message(b'W') {
+                        details.push_str(match (pending.append, self.short_message(b'w')) {
+                            (true, true) => " [a]",
+                            (true, false) => " appended",
+                            (false, true) => " [w]",
+                            (false, false) => " written",
+                        });
                     }
-                    match pending.options.format {
-                        rv_core::FileFormat::Dos | rv_core::FileFormat::Empty => {
-                            flags.push_str("[dos]")
-                        }
-                        rv_core::FileFormat::Mac => flags.push_str("[mac]"),
-                        rv_core::FileFormat::Unix => {}
-                    }
-                    if !flags.is_empty() {
-                        flags.push(' ');
-                    }
-                    let verb = if pending.append {
-                        "appended"
-                    } else {
-                        "written"
-                    };
-                    let details = format!("{}{}L, {}B {verb}", flags, pending.written_lines, bytes);
                     let rows = if wrapped_report {
                         pending.command_line_scroll + 1
                     } else {

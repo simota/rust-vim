@@ -1149,34 +1149,21 @@ impl Editor {
                         &pending.path
                     };
                     let report = {
-                        let mut flags = String::new();
-                        if self.readonly() {
-                            flags.push_str("[readonly]");
-                        }
-                        if !loaded.is_empty_file() && !loaded.options.endofline {
-                            flags.push_str("[noeol]");
-                        }
-                        match loaded.options.format {
-                            rv_core::FileFormat::Dos | rv_core::FileFormat::Empty => {
-                                flags.push_str("[dos]")
-                            }
-                            rv_core::FileFormat::Mac => flags.push_str("[mac]"),
-                            rv_core::FileFormat::Unix => {}
-                        }
-                        if !flags.is_empty() {
-                            flags.push(' ');
-                        }
+                        let flags = self.file_report_flags(
+                            loaded.options.format,
+                            !loaded.is_empty_file() && !loaded.options.endofline,
+                            self.readonly(),
+                        );
                         self.file_report(
                             report_path,
-                            &format!(
-                                "{}{}L, {}B",
+                            &self.file_report_details(
                                 flags,
                                 count
                                     + pending
                                         .startup_read_done
                                         .as_ref()
                                         .map_or(0, |done| done.additional_lines),
-                                loaded.meta.as_ref().map_or(0, |meta| meta.len)
+                                loaded.meta.as_ref().map_or(0, |meta| meta.len),
                             ),
                         )
                     };
