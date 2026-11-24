@@ -407,6 +407,39 @@ fn environment_backtick_spaces_follow_native_escaping() {
 }
 
 #[test]
+fn filename_expansion_keeps_tilde_eligible_after_a_leading_variable() {
+    let temp = tempfile::tempdir().unwrap();
+    let home = temp.path().join("home");
+    fs::create_dir(&home).unwrap();
+    let home = home.canonicalize().unwrap();
+    let beneath_home = |prefix| {
+        let mut path = std::ffi::OsString::from(prefix);
+        path.push(home.as_os_str());
+        PathBuf::from(path).join("leaf")
+    };
+    for (pattern, expected) in [
+        ("$PREFIX~/leaf", beneath_home("prefix")),
+        ("$PREFIX$SECOND~/leaf", beneath_home("prefixother")),
+        ("literal$PREFIX~/leaf", PathBuf::from("literalprefix~/leaf")),
+        ("$PREFIX/~/leaf", PathBuf::from("prefix/~/leaf")),
+    ] {
+        let expanded = rust_vim::fileio::resolve_filename_pattern(
+            Path::new(pattern),
+            temp.path(),
+            Path::new("/bin/sh"),
+            |name| match name.to_str()? {
+                "PREFIX" => Some("prefix".into()),
+                "SECOND" => Some("other".into()),
+                "HOME" => Some(home.clone().into_os_string()),
+                _ => None,
+            },
+        )
+        .unwrap();
+        assert_eq!(expanded.value, expected, "{pattern}");
+    }
+}
+
+#[test]
 fn cancelled_filename_pipeline_does_not_start_expansion() {
     use rust_vim::fileio::{ExpansionControl, resolve_filename_pattern_controlled};
     use std::{sync::atomic::AtomicBool, time::Duration};

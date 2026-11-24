@@ -28,13 +28,28 @@ pub fn expand_option_environment_with_identifiers(
     user_home: impl FnMut(&OsStr, ExpansionControl<'_>) -> Result<Option<OsString>, IoError>,
     control: ExpansionControl<'_>,
 ) -> Result<OsString, IoError> {
-    expand_environment(value, identifiers, None, lookup, user_home, control)
+    expand_environment(
+        value,
+        identifiers,
+        None,
+        EnvironmentUse::Option,
+        lookup,
+        user_home,
+        control,
+    )
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum EnvironmentUse {
+    Option,
+    Filename,
 }
 
 pub(super) fn expand_environment(
     value: &OsStr,
     identifiers: &rv_engine::IdentifierCharacters,
     filenames: Option<&rv_engine::FilenameCharacters>,
+    usage: EnvironmentUse,
     mut lookup: impl FnMut(&OsStr) -> Option<OsString>,
     mut user_home: impl FnMut(&OsStr, ExpansionControl<'_>) -> Result<Option<OsString>, IoError>,
     control: ExpansionControl<'_>,
@@ -51,6 +66,7 @@ pub(super) fn expand_environment(
         .count();
     let mut output = Vec::new();
     let mut at_start = true;
+    let single_filename = usage == EnvironmentUse::Filename;
     while at < input.len() && output.len() < 4095 {
         deadline.check()?;
         let remaining = 4095 - output.len();
@@ -131,15 +147,32 @@ pub(super) fn expand_environment(
             };
         }
         deadline.check()?;
-        if let Some((value, tail)) = replacement.filter(|(value, tail)| {
-            !value.is_empty() && value.len() + input.len() - tail + 1 < remaining
-        }) {
-            output.extend_from_slice(value.as_bytes());
-            at = tail
-                + usize::from(value.as_bytes().ends_with(b"/") && input.get(tail) == Some(&b'/'));
-            continue;
+        if let Some((value, tail)) = replacement {
+            let bytes = value.as_bytes();
+            let escaped = if single_filename {
+                bytes
+                    .iter()
+                    .filter(|&&byte| matches!(byte, b' ' | b'\t'))
+                    .count()
+            } else {
+                0
+            };
+            if !bytes.is_empty() && bytes.len() + escaped + input.len() - tail + 1 < remaining {
+                if single_filename {
+                    for &byte in bytes {
+                        if matches!(byte, b' ' | b'\t') {
+                            output.push(b'\\');
+                        }
+                        output.push(byte);
+                    }
+                } else {
+                    output.extend_from_slice(bytes);
+                }
+                at = tail + usize::from(bytes.ends_with(b"/") && input.get(tail) == Some(&b'/'));
+                continue;
+            }
         }
-        at_start = matches!(input[at], b' ' | b',');
+        at_start = !single_filename && matches!(input[at], b' ' | b',');
         if input[at] == b'\\' && at + 1 < input.len() {
             at_start = false;
             output.push(input[at]);

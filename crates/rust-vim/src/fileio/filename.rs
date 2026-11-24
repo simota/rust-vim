@@ -159,6 +159,7 @@ fn expand_modifier_home(
         path.as_os_str(),
         &options.identifiers,
         Some(&options.filename_characters),
+        super::option::EnvironmentUse::Option,
         |name| {
             if name == "HOME" {
                 home.map(|path| path.as_os_str().to_owned())
@@ -321,29 +322,18 @@ pub fn expand_environment(
     path: &Path,
     lookup: impl FnMut(&OsStr) -> Option<std::ffi::OsString>,
 ) -> PathBuf {
-    expand_environment_inner(
-        path,
-        lookup,
-        false,
-        &rv_engine::IdentifierCharacters::default(),
-        None,
-    )
+    expand_environment_inner(path, lookup, &rv_engine::IdentifierCharacters::default())
 }
 
 fn expand_environment_inner(
     path: &Path,
     mut lookup: impl FnMut(&OsStr) -> Option<std::ffi::OsString>,
-    escape_spaces: bool,
     identifiers: &rv_engine::IdentifierCharacters,
-    home: Option<(OsString, usize)>,
 ) -> PathBuf {
     use std::os::unix::ffi::OsStringExt;
     let input = path.as_os_str().as_bytes();
     let mut output = Vec::new();
-    let mut at = home.map_or(0, |(value, tail)| {
-        append_environment_value(&mut output, value.as_bytes(), escape_spaces);
-        tail + usize::from(value.as_bytes().ends_with(b"/") && input.get(tail) == Some(&b'/'))
-    });
+    let mut at = 0;
     while at < input.len() {
         if input[at] == b'\\' && at + 1 < input.len() {
             output.extend_from_slice(&input[at..at + 2]);
@@ -356,7 +346,7 @@ fn expand_environment_inner(
             && let Some(value) = lookup(OsStr::from_bytes(name)).filter(|value| !value.is_empty())
         {
             let value = value.as_bytes();
-            append_environment_value(&mut output, value, escape_spaces);
+            output.extend_from_slice(value);
             at = tail + usize::from(value.ends_with(b"/") && input.get(tail) == Some(&b'/'));
             continue;
         }
@@ -364,49 +354,6 @@ fn expand_environment_inner(
         at += 1;
     }
     std::ffi::OsString::from_vec(output).into()
-}
-
-fn append_environment_value(output: &mut Vec<u8>, value: &[u8], escape_spaces: bool) {
-    for &byte in value {
-        if escape_spaces && matches!(byte, b' ' | b'\t') {
-            output.push(b'\\');
-        }
-        output.push(byte);
-    }
-}
-
-fn leading_home(
-    path: &Path,
-    filename_characters: &rv_engine::FilenameCharacters,
-    lookup: &mut impl FnMut(&OsStr) -> Option<OsString>,
-    control: super::ExpansionControl<'_>,
-) -> Result<Option<(OsString, usize)>, rv_core::IoError> {
-    let Some(tail) = path.as_os_str().as_bytes().strip_prefix(b"~") else {
-        return Ok(None);
-    };
-    let (home, end) = match tail.first() {
-        None | Some(b'/' | b' ' | b',' | b'\t' | b'\n') => (
-            lookup(OsStr::new("HOME")).map(|home| {
-                std::fs::canonicalize(Path::new(&home)).map_or(home, PathBuf::into_os_string)
-            }),
-            1,
-        ),
-        Some(_) if filename_characters.contains(u32::from(b'~')) => {
-            let length = tail
-                .iter()
-                .take_while(|&&byte| byte != b'/' && filename_characters.contains(u32::from(byte)))
-                .count();
-            if length == 0 {
-                return Ok(None);
-            }
-            (
-                super::option_user_home(OsStr::from_bytes(&tail[..length]), control)?,
-                1 + length,
-            )
-        }
-        Some(_) => return Ok(None),
-    };
-    Ok(home.filter(|home| !home.is_empty()).map(|home| (home, end)))
 }
 
 /// 環境前処理後に使う展開経路。Internalにもglob等の後処理は必要。
@@ -458,7 +405,7 @@ pub fn prepare_filename_pattern_with_identifiers(
     if special_shell_pattern(path)? {
         return Ok(EnvironmentExpansion::Shell(path.to_path_buf()));
     }
-    let expanded = expand_environment_inner(path, lookup, false, identifiers, None);
+    let expanded = expand_environment_inner(path, lookup, identifiers);
     Ok(prepare_environment(&expanded, |_| None))
 }
 
@@ -670,7 +617,7 @@ fn resolve_filename_pattern_inner(
     path: &Path,
     cwd: &Path,
     shell: super::shell::ExpansionShell<'_>,
-    mut lookup: impl FnMut(&OsStr) -> Option<OsString>,
+    lookup: impl FnMut(&OsStr) -> Option<OsString>,
     control: super::process::ExpansionControl<'_>,
     identifiers: &rv_engine::IdentifierCharacters,
     matching: Option<&rv_engine::FilenameExpansionOptions>,
@@ -684,17 +631,24 @@ fn resolve_filename_pattern_inner(
     let matching = matching.unwrap_or(&default_matching);
     let deadline = control.start();
     deadline.check()?;
-    let home = if path.as_os_str().as_bytes().starts_with(b"~") && !special_shell_pattern(path)? {
-        leading_home(
-            path,
-            &matching.filename_characters,
-            &mut lookup,
+    let expanded = if path
+        .as_os_str()
+        .as_bytes()
+        .iter()
+        .any(|byte| matches!(byte, b'$' | b'~'))
+    {
+        PathBuf::from(super::option::expand_environment(
+            path.as_os_str(),
+            identifiers,
+            Some(&matching.filename_characters),
+            super::option::EnvironmentUse::Filename,
+            lookup,
+            super::option_user_home,
             deadline.remaining()?,
-        )?
+        )?)
     } else {
-        None
+        path.to_path_buf()
     };
-    let expanded = expand_environment_inner(path, lookup, true, identifiers, home);
     use super::shell::{ExpandedPaths, ExpansionMode};
 
     let (candidates, apply_matching) = if special_shell_pattern(&expanded)? {
