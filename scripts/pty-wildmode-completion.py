@@ -3,6 +3,7 @@
 import importlib.util
 import json
 import os
+import re
 from pathlib import Path
 import tempfile
 
@@ -129,6 +130,28 @@ narrow_cases = [
     ('wildmenu-wrapped-reverse-then-edit-wide', 'full', b':set wild', 20, [b'\x1b[Z', b'\t', b'\x08', b'\t']),
 ]
 cases.extend(narrow_cases)
+cases.extend([
+    (f'wildmenu-wrapped-status-two-{label}-{width}', 'full', b':set wild', width,
+     [b'\x1b[Z', b'\t', *tail])
+    for label, tail in [
+        ('type', [b'\x08', b'c', b'\t', b'\x1b[D']),
+        ('reopen', [b'\x08', b'\t']),
+        ('resize', [b'\x08', (24, 23), b'\t']),
+        ('execute', [b'\x08', b'\r']),
+    ] for width in (17, 18)
+])
+
+
+def normalize_status_path(value):
+    if isinstance(value, dict):
+        return {key: normalize_status_path(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [normalize_status_path(item) for item in value]
+    if isinstance(value, str):
+        return re.sub(r'^<([\w-]+)/source$', lambda m: '<' + '_' * len(m[1]) + '/source', value)
+    return value
+
+
 records = []
 with tempfile.TemporaryDirectory(prefix='rv-wildmode-') as directory, \
         tempfile.TemporaryDirectory(prefix='rv-wildmode-backslash-') as backslashes:
@@ -140,7 +163,8 @@ with tempfile.TemporaryDirectory(prefix='rv-wildmode-') as directory, \
     for name, mode, command, cols, keys in cases:
         row = {'name': name, 'mode': mode}
         menu = ' wildmenu' if name.startswith('wildmenu-') else ''
-        config = f':set wildmode={mode}{menu}\r'.encode()
+        status = ' laststatus=2' if '-status-two-' in name else ''
+        config = f':set wildmode={mode}{menu}{status}\r'.encode()
         startup_config = None
         if '-wrapped-' in name:
             startup_config = fixture / 'settings.vim'
@@ -154,8 +178,10 @@ with tempfile.TemporaryDirectory(prefix='rv-wildmode-') as directory, \
                 initial_size=(24, cols), cwd=cwd, startup_config=startup_config,
             )
             assert row[side]['saved'] == row[side]['source'] == list(original)
+        normalize = normalize_status_path if status else lambda value: value
         row['differences'] = [field for field in ('post', 'acknowledged', 'following', 'source',
-                              'saved', 'exit', 'restored') if row['native'][field] != row['rust'][field]]
+                              'saved', 'exit', 'restored')
+                              if normalize(row['native'][field]) != normalize(row['rust'][field])]
         records.append(row)
         output.write_text(json.dumps(records))
         print(name, row['differences'], flush=True)

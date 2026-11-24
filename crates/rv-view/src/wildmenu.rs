@@ -2,15 +2,27 @@ use crate::{Cell, Frame, Style};
 use rv_engine::{Ambiwidth, Editor};
 use unicode_segmentation::UnicodeSegmentation;
 
+pub(super) fn row(editor: &Editor, rows: u16) -> Option<u16> {
+    if editor
+        .command_completion_output()
+        .is_some_and(|output| output.more())
+    {
+        return None;
+    }
+    editor.command_completion_menu()?;
+    usize::from(rows)
+        .checked_sub(editor.command_line_display_rows() + 1)
+        .map(|row| row as u16)
+}
+
 pub(super) fn render(editor: &Editor, frame: &mut Frame) {
     let Some(menu) = editor.command_completion_menu() else {
         return;
     };
     let (columns, rows) = frame.dimensions();
-    let Some(row) = usize::from(rows).checked_sub(editor.command_line_display_rows() + 1) else {
+    let Some(row) = row(editor, rows) else {
         return;
     };
-    let row = row as u16;
     let columns = usize::from(columns);
     let ambiwidth = editor.ambiwidth();
     let first = menu.first_visible;

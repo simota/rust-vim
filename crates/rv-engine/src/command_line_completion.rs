@@ -811,6 +811,14 @@ impl Editor {
                 file_labels: menu.file_labels,
             })
     }
+    /// A menu painted on a real status line can survive a command-line scroll.
+    pub fn completion_menu_uses_existing_status_line(&self) -> bool {
+        self.status_line_rows() != 0
+            && self.wildmenu_saved_laststatus.is_none()
+            && self.completion_body_scroll == 0
+            && self.command_completion_output().is_none()
+    }
+
     pub(super) fn hide_completion_menu_for_resize(&mut self) {
         if let Some(cycle) = self.command_completion.as_mut() {
             cycle.menu_visible = false;

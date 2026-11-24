@@ -3,6 +3,7 @@ mod index;
 mod message;
 mod range_question;
 mod screen_cache;
+mod status_menu;
 use crate::{Cell, Frame, Style};
 use index::{Index, Point};
 use rv_core::Line;
@@ -1161,6 +1162,7 @@ pub fn scroll_substitute_confirmation_with_ambiwidth(
 pub struct Renderer {
     index: Index,
     screen_cache: screen_cache::ScreenCache,
+    status_menu: status_menu::StatusMenu,
     message_cache: message::MessageCache,
     acknowledgement: acknowledgement::Screen,
     message_background: acknowledgement::Background,
@@ -1304,8 +1306,10 @@ impl Renderer {
         self.rendered_lines = Some((buffer, lines));
         self.command_echo_viewport = Some((buffer, editor.presentation_viewport()));
         self.message_background.paint(editor, frame);
+        self.status_menu.before_command(editor, frame);
         super::render_history_output(editor, frame);
         super::render_completion_output(editor, frame);
+        self.status_menu.after_command(editor, frame);
         if let Some(c) = editor
             .insert_literal_preview()
             .or_else(|| editor.mapping_wait_preview())
