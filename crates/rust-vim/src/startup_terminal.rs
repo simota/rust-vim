@@ -238,7 +238,12 @@ fn poll_with_input(
                     pending_input = Some(rv_tui::with_raw_input(|| {
                         {
                             let mut out = io::stdout().lock();
-                            rv_tui::finish_startup_redraw(&mut out, Some((0, 0)), (0, 0))?;
+                            let row = if previous_question.is_some() {
+                                rows.saturating_sub(1)
+                            } else {
+                                0
+                            };
+                            rv_tui::finish_startup_redraw(&mut out, Some((0, row)), (0, row))?;
                             if let Some(report) = &report {
                                 let line = confirmation_report_line(report);
                                 rv_tui::write_startup_output_line(&mut out, line.bytes())?;

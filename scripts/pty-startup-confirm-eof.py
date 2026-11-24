@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import pty
+import re
 import select
 import signal
 import shutil
@@ -41,6 +42,19 @@ CASES += [
     ('missing-empty-eof', b's/^/Z/c\n', b'', b'y\r', b'Z\n'),
     ('missing-answer-eof', b's/^/Z/c\n', b'y', b'\r', b'Z\n'),
 ]
+PRINT_CASES = {}
+for count in (1, 1025):
+    printed = b'Z' * count
+    for order in ('before', 'after'):
+        label = f'print-{order}-{count}-answer-eof'
+        if order == 'before':
+            config = b's/^/' + printed + b'/p\n2s/^/Y/c\n'
+            expected = printed + b'\nYnext\nlast\nend\n'
+        else:
+            config = b's/^/' + printed + b'/cp\n'
+            expected = printed + b'\nnext\nlast\nend\n'
+        CASES.append((label, config, b'y', b'\r', expected))
+        PRINT_CASES[label] = (order, count)
 observations = []
 for label, config, answer, continuation, expected in CASES:
     row = {'label': label, 'config': list(config), 'answer': list(answer), 'expected': list(expected)}
@@ -66,6 +80,8 @@ for label, config, answer, continuation, expected in CASES:
                 data = json.loads(subprocess.check_output([SCREEN], input=json.dumps([list(raw), [[0, 24, 80]]]).encode(), timeout=10))
                 return {'cursor': data['cursor'], 'rows': [''.join(line).rstrip().replace(directory, '<root>') for line in data['grid']]}
             def question(frame):
+                if label in PRINT_CASES:
+                    return any('with ' in line for line in frame['rows'])
                 return any('^E/^Y)?' in line for line in frame['rows'])
             try:
                 deadline = time.monotonic() + 10
@@ -87,6 +103,12 @@ for label, config, answer, continuation, expected in CASES:
                     os.write(master, eof)
                     pump(.15)
                 pump(.15)
+                if label in PRINT_CASES:
+                    deadline = time.monotonic() + 10
+                    while (termios.tcgetattr(slave)[3] & (termios.ICANON | termios.ECHO)
+                           or not any('Press ENTER' in line for line in screen()['rows'])):
+                        assert time.monotonic() < deadline, (label, who, screen())
+                        pump(.02)
                 after_eof_flags = termios.tcgetattr(slave)[3]
                 after_eof = {'screen': screen(), 'exit': process.poll(), 'canonical': bool(after_eof_flags & termios.ICANON), 'echo': bool(after_eof_flags & termios.ECHO)}
                 events.append({'continuation': list(continuation), 'raw_size': len(raw)})
@@ -97,6 +119,9 @@ for label, config, answer, continuation, expected in CASES:
                 while True:
                     before_acknowledgement = screen()
                     if any('Press ENTER' in line for line in before_acknowledgement['rows']):
+                        break
+                    if (label in PRINT_CASES
+                            and b'\x1b[?25h' in raw.partition(b'\x1b[?1049h')[2]):
                         break
                     if (before_acknowledgement['rows'][0] == first_line
                             and not termios.tcgetattr(slave)[3] & (termios.ICANON | termios.ECHO)):
@@ -117,6 +142,24 @@ for label, config, answer, continuation, expected in CASES:
                 while process.poll() is None:
                     assert time.monotonic() < deadline, (label, who, screen())
                     pump(.02)
+                if label in PRINT_CASES:
+                    pump(.05)
+                    order, count = PRINT_CASES[label]
+                    before_eof = events[0]['raw_size']
+                    after_eof_bytes = bytes(raw[before_eof:events[1]['raw_size']])
+                    assert b'Press ENTER or type command to continue' in after_eof_bytes, (label, who)
+                    assert b'\x1b[?1049h' not in raw[:events[1]['raw_size']], (label, who)
+                    assert not after_eof['canonical'] and not after_eof['echo'] and not acknowledgements, (label, who)
+                    flushed = count - 1
+                    if order == 'before':
+                        prefix, question_bytes, _ = bytes(raw[:before_eof]).partition(b'replace with Y (y/n/a/q/l/^E/^Y)?')
+                        assert question_bytes and prefix.count(b'Z') == flushed, (label, who)
+                        assert b'Z' not in after_eof_bytes, (label, who)
+                    else:
+                        assert after_eof_bytes.count(b'Z') == flushed, (label, who)
+                    output = bytes(raw).rpartition(b'\x1b[?1049l')[2]
+                    output = re.sub(rb'\x1b\[[0-?]*[ -/]*[@-~]', b'', output)
+                    assert output.lstrip(b'\r\n') == b'Z', (label, who, output)
                 row[who] = {'initial': initial, 'after_eof': after_eof, 'before_enter': before_enter, 'canonical': canonical, 'echo': echo, 'question_before_enter': question(before_enter), 'ready': ready, 'before_acknowledgement': before_acknowledgement, 'acknowledgements': acknowledgements, 'saved': list(saved.read_bytes()) if saved.is_file() else None, 'source': list(source.read_bytes()) if source.is_file() else None, 'exit': process.wait(), 'restored': termios.tcgetattr(slave) == before, 'events': events, 'raw': list(raw), 'binary_sha256': hashlib.sha256(Path(binary).read_bytes()).hexdigest()}
                 OUTPUT.with_name(OUTPUT.stem + '-partial.json').write_text(json.dumps({'previous': observations, 'current': row}))
                 assert row[who]['source'] == (None if label.startswith('missing-') else list(TEXT))
@@ -137,6 +180,6 @@ for label, config, answer, continuation, expected in CASES:
     observations.append(row)
     OUTPUT.write_text(json.dumps({'vim_version': VERSION, 'clock_sha256': hashlib.sha256(CLOCK.read_bytes()).hexdigest(), 'observations': observations}))
     print(label, row['differences'], flush=True)
-assert len(observations) == 16
+assert len(observations) == 16 + len(PRINT_CASES)
 assert not any(row['differences'] for row in observations)
-print('Startup confirmations: 16 EOF Native/Main comparisons passed', flush=True)
+print(f'Startup confirmations: {len(observations)} EOF Native/Main comparisons passed', flush=True)
