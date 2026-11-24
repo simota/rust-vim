@@ -1,4 +1,4 @@
-use rv_engine::{Editor, FilenameCharacters, OptionValue};
+use rv_engine::{Editor, FilenameCharacters, IdentifierCharacters, OptionValue};
 use std::{ffi::OsStr, os::unix::ffi::OsStrExt};
 fn cases() -> Vec<serde_json::Value> {
     serde_json::from_str(include_str!("fixtures/isfname_native.json")).unwrap()
@@ -59,5 +59,33 @@ fn isfname_alias_is_global_and_invalid_updates_preserve_the_previous_value() {
         };
         assert_eq!(actual.as_bytes(), bytes, "case {index}");
         assert_eq!(e.global_option("isfname"), e.option("isf"));
+    }
+}
+
+#[test]
+fn native_option_endpoints_select_the_expected_ascii_members() {
+    for (setting, expected) in [
+        (&b"\xc0\xb7"[..], &b"7"[..]),
+        (b"\xc0\xac", b","),
+        (b"a\xcc\x81", b"a"),
+        (b"4294967393-4294967395", b"abc"),
+        (b"50-4294967295", b"2"),
+    ] {
+        let setting = OsStr::from_bytes(setting);
+        let filenames = FilenameCharacters::parse(setting).unwrap();
+        let identifiers = IdentifierCharacters::parse(setting).unwrap();
+        for byte in 1..=127 {
+            let wanted = expected.contains(&byte);
+            assert_eq!(
+                filenames.contains(u32::from(byte)),
+                wanted,
+                "{setting:?}, {byte}"
+            );
+            assert_eq!(
+                identifiers.contains(u32::from(byte)),
+                wanted,
+                "{setting:?}, {byte}"
+            );
+        }
     }
 }

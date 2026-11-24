@@ -10,44 +10,29 @@ impl FilenameCharacters {
         Self::parse_with_filename_defaults(value, true)
     }
     fn parse_with_filename_defaults(value: &OsStr, filename: bool) -> Result<Self, String> {
-        // #TODO(agent): UNVERIFIED raw/non-scalar option byte grammar beyond the fixed Native UTF-8 corpus.
         let text = ByteText::from_bytes(value.as_bytes());
-        let mut units = Vec::new();
-        let mut at = 0;
-        while at < text.len() {
-            if let Some((value, length)) = text.raw_utf8_at(at) {
-                units.push(value);
-                at += length;
-            } else {
-                let c = text.as_str()[at..].chars().next().unwrap();
-                units.push(text.raw_byte_at(at).map_or(c as u32, u32::from));
-                at += c.len_utf8();
-            }
-        }
+        let source = text.as_str().as_bytes();
         let mut bytes = [false; 256];
         if filename {
             bytes[160..].fill(true);
         }
         let mut at = 0;
-        while at < units.len() {
-            let exclude = units[at] == u32::from(b'^') && at + 1 < units.len();
+        while at < source.len() {
+            let exclude = source[at] == b'^' && at + 1 < source.len();
             at += usize::from(exclude);
-            let start = number_or_character(&units, &mut at)?;
-            let range = units.get(at) == Some(&u32::from(b'-')) && at + 1 < units.len();
-            let end = if range {
+            let start = number_or_character(&text, &mut at);
+            let mut end = -1;
+            if source.get(at) == Some(&b'-') && at + 1 < source.len() {
                 at += 1;
-                number_or_character(&units, &mut at)?
-            } else {
-                start
-            };
-            if start == 0
-                || start > end
-                || end > 255
-                || units.get(at).is_some_and(|c| *c != u32::from(b','))
+                end = number_or_character(&text, &mut at);
+            }
+            if !(1..=255).contains(&start)
+                || (end != -1 && !(start..=255).contains(&end))
+                || source.get(at).is_some_and(|&byte| byte != b',')
             {
                 return Err("E474: Invalid argument".into());
             }
-            if start == u32::from(b'@') && !range {
+            if start == i32::from(b'@') && end == -1 {
                 for (n, member) in bytes.iter_mut().enumerate().skip(1) {
                     let c = char::from_u32(n as u32).unwrap();
                     if n == 0xdf || rv_regex::case_fold_equivalents(c).any(|other| other != c) {
@@ -55,14 +40,14 @@ impl FilenameCharacters {
                     }
                 }
             } else {
-                bytes[start as usize..=end as usize].fill(!exclude);
+                bytes[start as usize..=end.max(start) as usize].fill(!exclude);
             }
-            let separator = units.get(at) == Some(&u32::from(b','));
+            let separator = source.get(at) == Some(&b',');
             at += usize::from(separator);
-            while units.get(at) == Some(&u32::from(b' ')) {
+            while source.get(at) == Some(&b' ') {
                 at += 1;
             }
-            if separator && at == units.len() {
+            if separator && at == source.len() {
                 return Err("E474: Invalid argument".into());
             }
         }
@@ -90,24 +75,45 @@ impl IdentifierCharacters {
     }
 }
 
-fn number_or_character(units: &[u32], at: &mut usize) -> Result<u32, String> {
-    let first = units[*at];
-    *at += 1;
-    if !(u32::from(b'0')..=u32::from(b'9')).contains(&first) {
-        return Ok(first);
+fn number_or_character(text: &ByteText, at: &mut usize) -> i32 {
+    let source = text.as_str().as_bytes();
+    if source[*at].is_ascii_digit() {
+        let mut value = 0i64;
+        while let Some(&digit) = source.get(*at).filter(|byte| byte.is_ascii_digit()) {
+            value = value
+                .saturating_mul(10)
+                .saturating_add(i64::from(digit - b'0'));
+            *at += 1;
+        }
+        // Vim reads a long, then uses a signed int for each range endpoint.
+        return value as i32;
     }
-    let mut value = first - u32::from(b'0');
-    while let Some(digit) = units
-        .get(*at)
-        .filter(|c| (u32::from(b'0')..=u32::from(b'9')).contains(c))
-    {
-        value = value
-            .checked_mul(10)
-            .and_then(|n| n.checked_add(*digit - u32::from(b'0')))
-            .ok_or("E474: Invalid argument")?;
-        *at += 1;
+    let (value, width, valid) = option_character(text, *at);
+    *at += width;
+    if valid {
+        while source.get(*at).is_some_and(|byte| !byte.is_ascii()) {
+            let (next, width, _) = option_character(text, *at);
+            if !char::from_u32(next).is_some_and(rv_core::is_composing) {
+                break;
+            }
+            *at += width;
+        }
     }
-    Ok(value)
+    value as i32
+}
+
+fn option_character(text: &ByteText, at: usize) -> (u32, usize, bool) {
+    if let Some((value, width)) = text.raw_utf8_at(at) {
+        return (value, width, true);
+    }
+    let c = text.as_str()[at..]
+        .chars()
+        .next()
+        .expect("option character");
+    match text.raw_byte_at(at) {
+        Some(byte) => (u32::from(byte), c.len_utf8(), false),
+        None => (u32::from(c), c.len_utf8(), true),
+    }
 }
 
 impl Default for IdentifierCharacters {

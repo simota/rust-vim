@@ -321,6 +321,7 @@ python3 scripts/differential-command-completion.py
 python3 scripts/pty-command-completion.py
 python3 scripts/differential-option-completion.py
 python3 scripts/differential-ex-option-bytes.py
+python3 scripts/differential-character-option-bytes.py
 python3 scripts/pty-option-completion.py
 python3 scripts/pty-completion-redraw-delay.py
 python3 scripts/pty-raw-option-completion.py

@@ -1642,7 +1642,7 @@ Rootは環境の名前だけを候補へ使い、各名を99byteへ切り詰め�
 
 ### isident設定と環境名補完の文字表
 
-Global文字列isident/isiのLinux既定値は`@,48-57,_,192-255`とする。isfnameと同じ番号/文字/range/@/除外/commaの文法を既存パーサーで共有し、IdentifierCharactersは初期の256byteをすべてfalse、FilenameCharactersは160..255をtrueとして構築する。識別文字は256以上をfalse、filename文字はtrueとするため、同一のcontains規則へ統合しない。不正更新はE474で以前の値を保持し、set/setlocal/setglobalのいずれもglobal値を更新する。+=/^=/-=は既存comma-list演算を共有する。
+Global文字列isident/isiのLinux既定値は`@,48-57,_,192-255`とする。isfnameと同じ番号/文字/range/@/除外/commaの文法を既存パーサーで共有し、IdentifierCharactersは初期の256byteをすべてfalse、FilenameCharactersは160..255をtrueとして構築する。識別文字は256以上をfalse、filename文字はtrueとするため、同一のcontains規則へ統合しない。不正更新はE474で以前の値を保持し、set/setlocal/setglobalのいずれもglobal値を更新する。+=/^=/-=は既存comma-list演算を共有する。設定値の除外記号・範囲記号・カンマ・空白・数字は元のASCIIバイトで認識する。文字の端点は非正規UTF-8も復号して後続の合成文字を読み飛ばし、復号した値だけを文字表へ入れる。10進数の端点はLinuxのVim 8.2と同じく符号付き64ビットで飽和させてから符号付き32ビットに変換する。範囲の終端が変換後に-1となった場合は、終端の省略として扱う。
 
 補完は要求発行時のisident表で$の後ろをbyte単位に判定し、要求へ元pattern/置換範囲を所有させる。待機中に設定が変わっても、既発行要求の範囲を再計算しない。62直接値とset系306条件、480候補条件・14実入力の参照を用いるが、正規表現の識別文字クラス、evalの名前走査など他の消費経路への設定伝播は未完了として追跡する。環境値展開への伝播は次節の固定範囲を実装・検証する。raw/control文法と追加UTF8切詰め/全入力交差も引き続き検証を要する。
 
