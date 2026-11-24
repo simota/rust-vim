@@ -97,4 +97,32 @@ for label, content, prelude, keys, following, footers, cols in search_count_case
     ], (label, frames)
     assert bytes(native['saved']) == content and bytes(native['source']) == content
     record(label, native, rust)
-assert len(results) == len(cases) + len(search_count_cases) and not any(row['differences'] for row in results)
+
+wrapped_cases = [
+    ('wrap-before-edge', b'/', b'', 22, 24, b'', False),
+    ('wrap-at-edge', b'/', b'', 23, 24, b'', True),
+    ('wrap-overflow', b'/', b'', 26, 24, b'', True),
+    ('wrap-two-lines', b'/', b'', 48, 24, b'', True),
+    ('wrap-default', b'/', b'', 26, 24, b':set shm+=S\r', True),
+    ('wrap-backward', b'?', b'', 26, 24, b'', True),
+    ('wrap-offset', b'/', b'/+1', 26, 24, b'', True),
+    ('wrap-nomatch', b'/', b'Q', 26, 24, b'', True),
+    ('wrap-ruler', b'/', b'', 26, 24, b':set ru\r', True),
+    ('wrap-width-40', b'/', b'', 41, 40, b'', True),
+    ('wrap-incsearch', b'/', b'', 26, 24, b':set is\r', True),
+]
+for label, prefix, suffix, length, cols, setup, prompt in wrapped_cases:
+    pattern = b'x' * length
+    content = b'start\n' + pattern + b'\nnext\n' + pattern + b'\nlast\n'
+    case = (label, content, b':set shm-=S\r' + setup, prefix + pattern + suffix + b'\r', False)
+    following = [] if label == 'wrap-nomatch' else [b'n']
+    native, rust = [report.observe(case, b'', side, disable_viminfo=True, following=following,
+                                   initial_size=(24, cols)) for side in (True, False)]
+    assert any('Press ENTER' in row for row in native['post']['rows']) == prompt
+    if label == 'wrap-nomatch':
+        assert 'E486: Pattern not found:' in native['post']['rows']
+        assert native['acknowledged']['cursor'] == [0, 0]
+    assert bytes(native['saved']) == content and bytes(native['source']) == content
+    record(label, native, rust)
+assert len(results) == len(cases) + len(search_count_cases) + len(wrapped_cases)
+assert not any(row['differences'] for row in results)

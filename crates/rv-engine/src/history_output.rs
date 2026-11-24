@@ -1091,6 +1091,22 @@ pub(super) struct HistoryContinuation {
     previous_command: Option<rv_core::ByteText>,
 }
 impl Editor {
+    pub(super) fn show_wrapped_search_output(
+        &mut self,
+        lines: Vec<String>,
+        background: HistoryBackground,
+    ) {
+        self.command_line_echo = None;
+        self.message = None;
+        self.history_output = Some(HistoryOutput::new(
+            lines,
+            self.cols,
+            self.rows,
+            background,
+            self.ambiwidth(),
+            self.message_paging_enabled(),
+        ));
+    }
     /// Start a resumed Ex command with the output it already produced.
     pub fn take_ex_output_messages(&mut self) -> Vec<crate::MessageLine> {
         let Some(output) = self.history_output.as_mut() else {

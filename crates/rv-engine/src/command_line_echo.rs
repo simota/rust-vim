@@ -921,6 +921,22 @@ impl Editor {
         echo.silent_normal_error_column = silent_normal_error_column;
     }
 
+    pub(super) fn wrapped_search_echo(&self, scroll: usize) -> Vec<String> {
+        let snapshot;
+        let echo = if let Some(echo) = self.command_line_echo.as_ref() {
+            echo
+        } else {
+            snapshot = CommandLineEcho::snapshot_text_with_ambiwidth(
+                self.command_line_prompt(),
+                self.command_line.as_ref().expect("search input"),
+                self.cols,
+                self.ambiwidth(),
+            );
+            &snapshot
+        };
+        echo.physical_rows(self.cols).take(scroll).collect()
+    }
+
     pub(super) fn silent_print_moves_message_cursor(&mut self) {
         if let Some(echo) = self.command_line_echo.as_mut()
             && let Some(column) = echo.silent_normal_error_column.as_mut()

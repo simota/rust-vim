@@ -1189,6 +1189,17 @@ impl Editor {
                     } else {
                         None
                     };
+                    let search_echo = (scroll > 0
+                        && self.search_input.is_some()
+                        && file_report.is_none()
+                        && !self.input_silent)
+                        .then(|| {
+                            if self.short_message(b'S') {
+                                Vec::new()
+                            } else {
+                                self.wrapped_search_echo(scroll)
+                            }
+                        });
                     self.complete_command_line_echo();
                     let command = self.command_line.take().expect("command line");
                     let direct_echo = file_report.as_ref().and_then(|(_, display)| {
@@ -1208,9 +1219,12 @@ impl Editor {
                         );
                     }
                     if let Some(input) = self.search_input.take() {
-                        self.complete_search_input(&command, input);
+                        let wrapped_search =
+                            self.complete_search_input(&command, input, search_echo);
                         self.finish_completion_acknowledgement(true);
-                        if !matches!(file_report, Some((_, FileReportDisplay::ConfirmedSearch))) {
+                        if !wrapped_search
+                            && !matches!(file_report, Some((_, FileReportDisplay::ConfirmedSearch)))
+                        {
                             self.finish_wrapped_command_line(scroll);
                         }
                         return Vec::new();

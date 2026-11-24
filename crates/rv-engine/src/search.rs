@@ -330,7 +330,12 @@ impl Editor {
             window.desired_column = input.desired_column;
         }
     }
-    pub(super) fn complete_search_input(&mut self, raw: &rv_core::ByteText, input: SearchInput) {
+    pub(super) fn complete_search_input(
+        &mut self,
+        raw: &ByteText,
+        input: SearchInput,
+        wrapped_echo: Option<Vec<String>>,
+    ) -> bool {
         self.save_search_change(raw);
         self.search_forward = input.forward;
         let before = self.windows[self.active_window].cursor;
@@ -341,6 +346,7 @@ impl Editor {
         let mut count_wrap = false;
         let continuing_output = self.continues_completion_acknowledgement();
         let mut diagnostic = None;
+        let mut wrapped_diagnostic = None;
         let result = loop {
             let delimiter = if forward { '/' } else { '?' };
             let end =
@@ -375,6 +381,15 @@ impl Editor {
                 Err(error) => {
                     if input.after_completion_acknowledgement {
                         diagnostic = self.search_acknowledgement_diagnostics(&error, forward);
+                    } else if wrapped_echo.is_some() && !continuing_output {
+                        wrapped_diagnostic =
+                            self.search_acknowledgement_diagnostics(&error, forward);
+                        if matches!(error, SearchFailure::NotFound)
+                            && !self.short_message(b's')
+                            && self.option("wrapscan") == Some(&OptionValue::Bool(true))
+                        {
+                            wrapped = Some(forward);
+                        }
                     }
                     break Err(error.to_string());
                 }
@@ -398,7 +413,31 @@ impl Editor {
         if result.is_ok() && input.forward && input.ex_line_context.is_some_and(|line| line < 0) {
             wrapped = Some(true);
         }
-        if let Ok(next) = result
+        let wrapped_output = wrapped_echo
+            .filter(|_| !continuing_output && (result.is_ok() || wrapped_diagnostic.is_some()))
+            .map(|mut lines| {
+                if let Some(diagnostic) = wrapped_diagnostic {
+                    lines = diagnostic
+                        .into_iter()
+                        .map(|line| line.display().to_owned())
+                        .collect();
+                }
+                if let Some(direction) = wrapped.filter(|_| !self.short_message(b's')) {
+                    lines.insert(
+                        0,
+                        self.search_wrap_message(direction)
+                            .chars()
+                            .take(usize::from(self.cols))
+                            .collect(),
+                    );
+                }
+                (
+                    lines,
+                    crate::history_output::HistoryBackground::capture(self),
+                )
+            });
+        if wrapped_output.is_none()
+            && let Ok(next) = result
             && (!continuing_output || self.continues_file_report())
         {
             let counted = !continuing_output && self.echo_search_count(next, forward, count_wrap);
@@ -425,6 +464,11 @@ impl Editor {
         }
         self.check_pcmark();
         self.finish_change();
+        if let Some((lines, background)) = wrapped_output {
+            self.show_wrapped_search_output(lines, background);
+            return true;
+        }
+        false
     }
     fn search_acknowledgement_diagnostics(
         &self,
@@ -539,11 +583,24 @@ impl Editor {
         let Some((delimiter, pattern)) = self.search_display_pattern(forward) else {
             return;
         };
+        let mut message = ByteText::from(delimiter);
+        message.push_text(&pattern);
+        let room = usize::from(self.cols.saturating_sub(1));
+        let mut bytes = message.to_bytes();
+        let truncated = !pattern.has_raw_bytes()
+            && crate::native_message::native_file_message_width(&bytes, self.ambiwidth()) > room;
+        if truncated {
+            bytes.push(b' ');
+            let shown = crate::truncate_native_message(&bytes, room, self.ambiwidth());
+            let mut echo =
+                crate::CommandLineEcho::message_echo(&shown, "", self.cols, self.ambiwidth());
+            echo.cursor = None;
+            self.command_line_echo = Some(echo);
+            return;
+        }
         if pattern.has_raw_bytes()
             && let Some(echo) = self.command_line_echo.as_mut()
         {
-            let mut message = rv_core::ByteText::from(delimiter);
-            message.push_text(&pattern);
             echo.repaint_message(&message, self.cols);
             echo.cursor = None;
             return;
@@ -647,7 +704,20 @@ impl Editor {
         if self.short_message(b's') {
             return false;
         }
-        self.report_text_cursor_message(self.search_wrap_message(forward).into());
+        let message = self.search_wrap_message(forward);
+        if self.short_message(b'T') && !self.continues_completion_acknowledgement() {
+            let trimmed = crate::truncate_native_message(
+                message.as_bytes(),
+                usize::from(self.message_footer_columns().saturating_sub(1)),
+                self.ambiwidth(),
+            );
+            self.report_text_cursor_message_lines(vec![crate::MessageLine::new(
+                message.as_bytes().to_vec(),
+                trimmed.as_str().to_owned(),
+            )]);
+        } else {
+            self.report_text_cursor_message(message.into());
+        }
         true
     }
     fn search_wrap_message(&self, forward: bool) -> &'static str {
