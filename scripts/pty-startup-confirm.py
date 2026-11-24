@@ -134,6 +134,19 @@ for length, cols, edited in file_draw_cases:
     command = b'edit! @SOURCE@\ns/.*/' if edited else b's/^/'
     config = command + body + b'/p\n2s/^/Y/c\n'
     CASES.append((label, config, b'y', body + b'\nYnext\nlast\nend\n'))
+FILE_CONFIRM_WIDTHS = {}
+for length, cols in [(3, 160), (1025, 40), (2049, 80)]:
+    label = f'file-confirm-{length}-{cols}'
+    body = b'Z' * length
+    FILE_CONFIRM_WIDTHS[label] = cols
+    config = b'edit! @SOURCE@\ns/.*/' + body + b'/\n2s/^/Y/c\n'
+    CASES.append((label, config, b'y', body + b'\nYnext\nlast\nend\n'))
+GENERATED_CONFIRM_WIDTHS = {}
+for length, cols in [(3, 160), (1025, 80), (1025, 160), (2049, 80)]:
+    label = f'generated-confirm-{length}-{cols}'
+    body = b'Z' * length
+    GENERATED_CONFIRM_WIDTHS[label] = cols
+    CASES.append((label, b'normal! i' + body + b'\ns/^/Y/c\n', b'y', b'Y' + body + b'\n'))
 observations = []
 for label, config, answer, expected in CASES:
     row = {'label': label, 'config': list(config), 'answer': list(answer), 'expected': list(expected)}
@@ -144,11 +157,11 @@ for label, config, answer, expected in CASES:
             source.write_bytes(TEXT)
             rc.write_bytes(config.replace(b'@SOURCE@', os.fsencode(source)))
             master, slave = pty.openpty()
-            cols = PRINT_BEFORE_CONFIRMATION[label][2] if label in PRINT_BEFORE_CONFIRMATION else 80
+            cols = PRINT_BEFORE_CONFIRMATION[label][2] if label in PRINT_BEFORE_CONFIRMATION else FILE_CONFIRM_WIDTHS.get(label, GENERATED_CONFIRM_WIDTHS.get(label, 80))
             fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack('HHHH', 24, cols, 0, 0))
             before = termios.tcgetattr(slave)
             args = [binary, '-Nu', str(rc), '-N', '-n', '-i', 'NONE'] if native else [binary, '-u', str(rc)]
-            if label not in GENERATED_PRINTS:
+            if label not in GENERATED_PRINTS and label not in GENERATED_CONFIRM_WIDTHS:
                 args.append(str(source))
             process = subprocess.Popen(args, stdin=slave, stdout=slave, stderr=slave, env={**os.environ, 'HOME': directory, 'TERM': 'xterm-256color', 'LD_PRELOAD': str(CLOCK), 'RAW_REPORT_SOURCE': str(source)}, preexec_fn=claim_terminal if label == 'signal-question-byte' else None)
             raw, events = bytearray(), []
@@ -165,6 +178,8 @@ for label, config, answer, expected in CASES:
                     return any('replace with ' in line for line in frame['rows'])
                 if label in PRINT_BEFORE_CONFIRMATION:
                     return b'replace with Y (y/n/a/q/l/^E/^Y)?' in raw
+                if label in FILE_CONFIRM_WIDTHS or label in GENERATED_CONFIRM_WIDTHS:
+                    return b'\x1b[?25h' in raw
                 return any('^E/^Y)?' in line for line in frame['rows'])
             try:
                 deadline = time.monotonic() + 10
@@ -260,6 +275,6 @@ for label, config, answer, expected in CASES:
     observations.append(row)
     OUTPUT.write_text(json.dumps({'vim_version': VERSION, 'clock_sha256': hashlib.sha256(CLOCK.read_bytes()).hexdigest(), 'observations': observations}))
     print(label, row['differences'], flush=True)
-assert len(observations) == 53 + len(PRINT_CONFIRMATIONS) + len(PRINT_BEFORE_CONFIRMATION)
+assert len(observations) == 53 + len(PRINT_CONFIRMATIONS) + len(PRINT_BEFORE_CONFIRMATION) + len(FILE_CONFIRM_WIDTHS) + len(GENERATED_CONFIRM_WIDTHS)
 assert not any(row['differences'] for row in observations)
 print(f'Startup confirmations: {len(observations)} complete Native/Main comparisons passed', flush=True)

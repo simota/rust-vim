@@ -387,8 +387,18 @@ fn poll_with_input(
             },
         );
         let mut buffered_body = None;
-        if !prior_prints.is_empty() {
-            let first_body = rv_view::prepare_startup_confirmation(editor);
+        let can_buffer = previous.is_none()
+            && io::stdout().is_terminal()
+            && std::env::var("TERM").is_ok_and(|term| term.starts_with("xterm"))
+            && editor.configured_color_count().is_none()
+            && [*b"cm", *b"cd", *b"vi", *b"ve", *b"me", *b"md", *b"mr"]
+                .iter()
+                .all(|&code| editor.output_terminal_override(code).is_none());
+        let has_cooked_prefix = !prior_prints.is_empty() || can_buffer && report_bytes.is_some();
+        if has_cooked_prefix || can_buffer {
+            let first_body = has_cooked_prefix
+                .then(|| rv_view::prepare_startup_confirmation(editor))
+                .flatten();
             let mut out = io::stdout().lock();
             let mut background = |bytes: &[u8], text: &str| -> io::Result<()> {
                 out.write_all(bytes)?;
@@ -405,14 +415,13 @@ fn poll_with_input(
                 }
                 background(line.bytes(), line.display())?;
             }
-            if previous.is_none()
-                && out.is_terminal()
-                && std::env::var("TERM").is_ok_and(|term| term.starts_with("xterm"))
-                && editor.configured_color_count().is_none()
-                && [*b"cm", *b"cd", *b"vi", *b"ve", *b"me", *b"md", *b"mr"]
-                    .iter()
-                    .all(|&code| editor.output_terminal_override(code).is_none())
-            {
+            if can_buffer {
+                let prefix = match (report_here.is_some(), !prior_prints.is_empty()) {
+                    (false, false) => rv_tui::CookedQuestionPrefix::None,
+                    (false, true) => rv_tui::CookedQuestionPrefix::Print,
+                    (true, false) => rv_tui::CookedQuestionPrefix::ReadReport,
+                    (true, true) => rv_tui::CookedQuestionPrefix::ReadReportAndPrint,
+                };
                 let (body, wraps, restored_rows) = rv_view::startup_body(editor);
                 let question: Vec<_> = prompt
                     .graphemes(true)
@@ -427,16 +436,17 @@ fn poll_with_input(
                     rv_tui::CookedQuestion {
                         origin: (col, row),
                         cells: &question,
-                        after_read_report: report_here.is_some(),
+                        prefix,
                         first_body: first_body
                             .as_ref()
                             .map(|(frame, wraps)| (frame, wraps.as_slice())),
+                        number_width: editor.presentation_number_gutter_width(),
                     },
                 )? {
                     buffered_body = Some(body);
                 }
             }
-            if buffered_body.is_none() {
+            if buffered_body.is_none() && has_cooked_prefix {
                 out.write_all(prompt.as_bytes())?;
                 paint_cooked_output(&mut frame, &prompt, &mut col, &mut row);
                 if previous.is_some() {
@@ -456,7 +466,8 @@ fn poll_with_input(
                 frame.clear_terminal_scrolls();
                 previous_display = frame.clone();
             }
-        } else {
+        }
+        if buffered_body.is_none() && !has_cooked_prefix {
             let report = report_bytes
                 .as_ref()
                 .filter(|_| previous.is_none())

@@ -153,16 +153,19 @@ fn draw_body<'a>(
     wraps: &[bool],
     prior: Option<&Frame>,
     blank: &'a Cell,
+    number_width: u16,
 ) -> io::Result<()> {
     let (cols, rows) = body.dimensions();
     let mut cursor = None;
     let mut style = Style::Normal;
+    let mut numbering = false;
     for row in 0..rows - 1 {
         let first = body.cell(0, row).unwrap();
         let end_of_buffer = first.style == Style::EndOfBuffer;
         for col in 0..cols {
             let cell = body.cell(col, row).unwrap();
-            if cell.width == 0 || (!end_of_buffer && cell == blank) {
+            let number = col < number_width && !end_of_buffer;
+            if cell.width == 0 || (!end_of_buffer && !number && cell == blank) {
                 continue;
             }
             let next_style = if end_of_buffer {
@@ -170,11 +173,12 @@ fn draw_body<'a>(
             } else {
                 cell.style
             };
-            if style != next_style && style != Style::Normal {
+            let style_changed = style != next_style || number != numbering;
+            if style_changed && (style != Style::Normal || numbering) {
                 drawing.push(b"\x1b[m", true, Paint::None);
             }
             drawing.reach(cursor, col, row, cols, blank)?;
-            if style != next_style {
+            if style_changed {
                 let attrs = cell_attributes(next_style, None);
                 if let Some(index) = attrs.foreground.and_then(color_index) {
                     let sgr = if index < 8 {
@@ -198,7 +202,11 @@ fn draw_body<'a>(
                 if attrs.reversed {
                     drawing.push(b"\x1b[7m", true, Paint::None);
                 }
+                if number {
+                    drawing.push(b"\x1b[38;5;130m", true, Paint::None);
+                }
                 style = next_style;
+                numbering = number;
             }
             let bytes = cell.terminal_bytes();
             drawing.push(&bytes, bytes.len() > 1, Paint::Cell(cell));
@@ -248,8 +256,17 @@ fn draw_body<'a>(
 pub struct CookedQuestion<'a> {
     pub origin: (u16, u16),
     pub cells: &'a [Cell],
-    pub after_read_report: bool,
+    pub prefix: CookedQuestionPrefix,
     pub first_body: Option<(&'a Frame, &'a [bool])>,
+    pub number_width: u16,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum CookedQuestionPrefix {
+    None,
+    Print,
+    ReadReport,
+    ReadReportAndPrint,
 }
 
 /// Draw the first cooked xterm question if the body fills the terminal output buffer.
@@ -269,10 +286,19 @@ pub fn draw_buffered_startup_question(
     let mut drawing = Drawing::default();
     let mut hide = Vec::new();
     queue!(hide, Hide)?;
-    if !question.after_read_report {
+    let has_report = matches!(
+        question.prefix,
+        CookedQuestionPrefix::ReadReport | CookedQuestionPrefix::ReadReportAndPrint
+    );
+    if !has_report {
         drawing.push(&hide, true, Paint::None);
     }
-    drawing.push(b"\x1b[J", true, Paint::Erase);
+    if matches!(
+        question.prefix,
+        CookedQuestionPrefix::Print | CookedQuestionPrefix::ReadReportAndPrint
+    ) {
+        drawing.push(b"\x1b[J", true, Paint::Erase);
+    }
     if restored_rows != 0 {
         drawing.push(
             format!("\x1b[1;{}r", rows - 1).as_bytes(),
@@ -290,21 +316,41 @@ pub fn draw_buffered_startup_question(
 
     let blank = Cell::default();
     let prior = if let Some((first, wraps)) = question.first_body {
-        draw_body(&mut drawing, first, wraps, None, &blank)?;
+        draw_body(
+            &mut drawing,
+            first,
+            wraps,
+            None,
+            &blank,
+            question.number_width,
+        )?;
         Some(first)
     } else {
         None
     };
-    draw_body(&mut drawing, body, wraps, prior, &blank)?;
+    draw_body(
+        &mut drawing,
+        body,
+        wraps,
+        prior,
+        &blank,
+        question.number_width,
+    )?;
     drawing.push(b"\x1b[J", true, Paint::Erase);
-    if drawing.flushed == 0 && question.first_body.is_none() {
+    if drawing.flushed == 0
+        && question.first_body.is_none()
+        && question.prefix != CookedQuestionPrefix::ReadReport
+    {
         return Ok(false);
     }
 
     let (before, after) = drawing.bytes.split_at(drawing.flushed);
-    if question.after_read_report {
+    if has_report {
         // The read report consumes the initial hide sequence before the body is buffered.
         out.write_all(&hide)?;
+    }
+    if question.prefix == CookedQuestionPrefix::ReadReport {
+        out.write_all(b"\x1b[J")?;
     }
     out.write_all(before)?;
     out.flush()?;
@@ -312,7 +358,7 @@ pub fn draw_buffered_startup_question(
         out.write_all(cell.text.as_bytes())?;
     }
     out.write_all(after)?;
-    if !question.after_read_report {
+    if !has_report {
         out.write_all(b"\x1b[J")?;
     }
     let question_len: usize = question.cells.iter().map(|cell| cell.text.len()).sum();
@@ -326,6 +372,9 @@ pub fn draw_buffered_startup_question(
         column: question.origin.0,
         row: question.origin.1,
     };
+    if question.prefix == CookedQuestionPrefix::ReadReport {
+        screen.apply(Paint::Erase);
+    }
     let mut events = drawing.events.into_iter().peekable();
     while events
         .peek()
@@ -339,7 +388,7 @@ pub fn draw_buffered_startup_question(
     for (_, event) in events {
         screen.apply(event);
     }
-    if !question.after_read_report {
+    if !has_report {
         screen.apply(Paint::Erase);
     }
     display.clear_terminal_scrolls();

@@ -3,7 +3,7 @@ mod input;
 mod startup_question;
 mod terminal_parameters;
 pub use input::{DecodedInput, InputDecoder};
-pub use startup_question::{CookedQuestion, draw_buffered_startup_question};
+pub use startup_question::{CookedQuestion, CookedQuestionPrefix, draw_buffered_startup_question};
 use std::io::{self, Write};
 
 use crossterm::{
