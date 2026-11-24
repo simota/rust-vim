@@ -869,9 +869,7 @@ fn render_status(editor: &Editor, frame: &mut Frame) {
         }
         text
     });
-    let recording = editor
-        .recording_register()
-        .map(|name| format!("recording @{name}"));
+    let recording = editor.recording_message();
     let insert =
         (show_mode && editor.mode() == rv_engine::Mode::Insert && !editor.insert_escape_preview())
             .then(|| format!("{insert_label}{}", recording.as_deref().unwrap_or("")));

@@ -54,6 +54,8 @@ cases = [
     ('no-footer-space-search-match', 18, b'ru', b'e ', short_name),
     ('no-footer-space-search-backward', 18, b'ru', b'e ', short_name),
     ('no-footer-space-search-miss', 18, b'ru', b'r ', short_name),
+    ('no-footer-space-search-suppressed-miss', 18, b'ru shm+=s', b'r ', short_name),
+    ('no-footer-space-search-suppressed-backward', 18, b'ru shm+=s', b'e ', short_name),
     ('no-footer-space-search-wrap', 18, b'ru', b'e ', short_name),
     ('no-footer-space-search-preview', 18, b'ru is', b'e ', short_name),
     ('no-footer-space-short-search-match', 21, b'ru', b'e ', short_name),
@@ -141,12 +143,14 @@ with tempfile.TemporaryDirectory(prefix='rv-file-report-width-') as directory:
                 'match': [b'/', b'next', b'\r', b'\r'],
                 'backward': [b'?', b'last', b'\r', b'\r'],
                 'miss': [b'/', b'miss', b'\r', b'\r'],
+                'suppressed-miss': [b'/', b'miss', b'\r', b'\r'],
+                'suppressed-backward': [b'?', b'last', b'\r', b'\r'],
                 'wrap': [b'/', b'x' * 18, b'x' * 20, b'x' * 22, b'x' * 20, b'\x1b'],
                 'preview': [b'/', b'next', b'\x1b'],
                 'longmatch': [b'/', b'\\m' * 40 + b'next', b'\r', b'\r'],
                 'interrupt': [b'/', b'next', b'\x03', b'j'],
                 'resize': [b'/', b'next', (24, 30), b'\x1b', b'j'],
-            }[label.rsplit('-', 1)[1]]
+            }[label.split('-search-', 1)[1]]
         results = []
         for side in (True, False):
             target = cwd / os.fsdecode(filename)

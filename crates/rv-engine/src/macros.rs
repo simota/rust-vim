@@ -14,6 +14,14 @@ impl Editor {
     pub fn recording_register(&self) -> Option<char> {
         self.recording.as_ref().map(|recording| recording.register)
     }
+    pub fn recording_message(&self) -> Option<String> {
+        let register = self.recording_register()?;
+        Some(if self.short_message(b'q') {
+            "recording".into()
+        } else {
+            format!("recording @{register}")
+        })
+    }
     pub(super) fn record_typed_key(&mut self, key: Key) {
         let key = match key {
             Key::Alt(c) if c.is_ascii() => Key::Char(char::from(c as u8 | 0x80)),

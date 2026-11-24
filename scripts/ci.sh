@@ -50,6 +50,7 @@ python3 scripts/pty-number.py
 python3 scripts/pty-ruler.py
 python3 scripts/pty-file-report-width.py
 python3 scripts/pty-shortmess.py
+python3 scripts/pty-shortmess-input.py
 python3 scripts/differential-shell-command-argv.py
 python3 scripts/differential-filter-command.py
 python3 scripts/differential-input.py

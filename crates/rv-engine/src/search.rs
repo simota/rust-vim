@@ -392,11 +392,10 @@ impl Editor {
             wrapped = Some(true);
         }
         if result.is_ok() {
-            if let Some(forward) =
-                wrapped.filter(|_| !continuing_output || self.continues_file_report())
-            {
-                self.report_search_wrap(forward);
-            } else if !continuing_output {
+            let reported_wrap = wrapped
+                .filter(|_| !continuing_output || self.continues_file_report())
+                .is_some_and(|forward| self.report_search_wrap(forward));
+            if !continuing_output && !reported_wrap {
                 self.echo_search_pattern(forward);
             }
         }
@@ -435,7 +434,7 @@ impl Editor {
                 let mut bytes = prefix.as_bytes().to_vec();
                 bytes.extend(self.search_pattern.as_ref()?.to_bytes());
                 let mut lines = Vec::new();
-                if wrapscan && self.continues_file_report() {
+                if wrapscan && self.continues_file_report() && !self.short_message(b's') {
                     lines.push(self.search_wrap_message(forward).to_owned().into());
                 }
                 lines.push(crate::format_native_message(&bytes, false));
@@ -487,12 +486,10 @@ impl Editor {
             result =
                 self.find_search_position(before, forward, count.unwrap_or(1).saturating_add(1));
         }
-        if let Ok((_, wrapped)) = result {
-            if wrapped {
-                self.report_search_wrap(forward);
-            } else {
-                self.echo_search_pattern(forward);
-            }
+        if let Ok((_, wrapped)) = result
+            && (!wrapped || !self.report_search_wrap(forward))
+        {
+            self.echo_search_pattern(forward);
         }
         self.commit_search_result(
             before,
@@ -541,8 +538,12 @@ impl Editor {
         echo.cursor = None;
         self.command_line_echo = Some(echo);
     }
-    fn report_search_wrap(&mut self, forward: bool) {
+    fn report_search_wrap(&mut self, forward: bool) -> bool {
+        if self.short_message(b's') {
+            return false;
+        }
         self.report_text_cursor_message(self.search_wrap_message(forward).into());
+        true
     }
     fn search_wrap_message(&self, forward: bool) -> &'static str {
         let message = if forward {
