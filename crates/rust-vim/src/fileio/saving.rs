@@ -1,6 +1,9 @@
 mod direct;
 
-use rv_core::{FileMeta, IoError, SavedMeta, Snapshot, WriteConversion, WriteOptions, WriteReport};
+use rv_core::{
+    ByteText, FileMeta, IoError, SavedMeta, Snapshot, WriteConversion, WriteOptions, WriteReport,
+};
+use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::{MetadataExt, PermissionsExt};
 use std::{
     fs::{self, File},
@@ -56,25 +59,25 @@ fn opening_error(path: &Path, error: io::Error) -> io::Error {
     }
 }
 
-fn check_copy_overwrite(path: &Path, options: &WriteOptions) -> io::Result<()> {
+/// Ex checks for an existing copy before entering conversion and buffer writing.
+pub fn preflight_file_write_diagnostic(path: &Path, options: &WriteOptions) -> Option<ByteText> {
     if !options.append
         && !options.force
         && options.expected.is_none()
         && let Ok(meta) = fs::metadata(path)
     {
         if meta.is_dir() {
-            return Err(write_diagnostic(format!(
-                "E17: \"{}\" is a directory",
-                path.display()
-            )));
+            let absolute = super::filename::absolute_write_filename(path);
+            let mut diagnostic = ByteText::from("E17: \"");
+            diagnostic.push_text(&ByteText::from_bytes(absolute.as_os_str().as_bytes()));
+            diagnostic.push_text(&"\" is a directory".into());
+            return Some(diagnostic);
         }
         if meta.is_file() {
-            return Err(write_diagnostic(
-                "E13: File exists (add ! to override)".into(),
-            ));
+            return Some("E13: File exists (add ! to override)".into());
         }
     }
-    Ok(())
+    None
 }
 fn write_error(path: &Path, error: io::Error) -> IoError {
     let diagnostic = error
@@ -87,7 +90,12 @@ fn write_error(path: &Path, error: io::Error) -> IoError {
 }
 /// Ex checks for an existing copy before entering conversion and buffer writing.
 pub fn preflight_file_write(path: &Path, options: &WriteOptions) -> Result<(), IoError> {
-    check_copy_overwrite(path, options).map_err(|error| write_error(path, error))
+    match preflight_file_write_diagnostic(path, options) {
+        Some(diagnostic) => Err(IoError(
+            String::from_utf8_lossy(&diagnostic.to_bytes()).into(),
+        )),
+        None => Ok(()),
+    }
 }
 
 fn metadata(path: &Path) -> io::Result<Option<fs::Metadata>> {
@@ -183,7 +191,9 @@ fn write_target(
     path: &Path,
     options: &WriteOptions,
 ) -> io::Result<(PathBuf, Option<fs::Metadata>)> {
-    check_copy_overwrite(path, options)?;
+    if let Err(error) = preflight_file_write(path, options) {
+        return Err(write_diagnostic(error.0));
+    }
     let target = resolve(path, 0).map_err(|error| opening_error(path, error))?;
     if super::recovery::find(&target)?.is_some() {
         return Err(io::Error::other(

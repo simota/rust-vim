@@ -1,6 +1,11 @@
 use crate::{BufferFile, BufferId, Editor, Effect, RequestId};
-use rv_core::{FileOptions, IoError, SavedMeta, WriteOptions};
+use rv_core::{ByteText, FileOptions, IoError, SavedMeta, WriteOptions};
 use std::path::PathBuf;
+
+pub(super) enum SaveFailure {
+    Io(IoError),
+    Refused(ByteText),
+}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum FileCommand {
@@ -704,15 +709,12 @@ impl Editor {
             version: 0,
         }])
     }
-    pub fn retain_silent_write_messages(
-        &mut self,
-        request: RequestId,
-        messages: Vec<crate::MessageLine>,
-    ) {
+    pub fn retain_write_messages(&mut self, request: RequestId, messages: Vec<crate::MessageLine>) {
         if messages.is_empty()
-            || self.pending_save.as_ref().is_none_or(|save| {
-                save.request != request || save.silence == crate::ExSilence::Inherit
-            })
+            || self
+                .pending_save
+                .as_ref()
+                .is_none_or(|save| save.request != request)
         {
             return;
         }
@@ -748,7 +750,7 @@ impl Editor {
     pub(super) fn finish_save(
         &mut self,
         request: RequestId,
-        result: Result<SavedMeta, IoError>,
+        result: Result<SavedMeta, SaveFailure>,
     ) -> Vec<Effect> {
         if self
             .pending_save
@@ -772,6 +774,9 @@ impl Editor {
         let mut succeeded = false;
         match result {
             Ok(saved) if saved.version == pending.version => {
+                if pending.silence == crate::ExSilence::Inherit {
+                    pending.prior_output = None;
+                }
                 succeeded = true;
                 let wrapped_report = pending.command_line_scroll > 0
                     && !pending.quit
@@ -949,7 +954,43 @@ impl Editor {
                 self.clear_message();
                 succeeded = true;
             }
-            Err(error) => {
+            Err(SaveFailure::Refused(diagnostic)) if diagnostic.as_str().starts_with("E17: ") => {
+                let line = self.file_message_line(&diagnostic);
+                if self.script_ex_active && !pending.recovery {
+                    self.startup_write_error = Some(StartupWriteError {
+                        diagnostic,
+                        opening: None,
+                        quit: pending.quit,
+                    });
+                    self.report_text_cursor_message_lines(vec![line]);
+                } else if let Some(mut prior) = pending.prior_output.take() {
+                    prior.lines.push(line);
+                    self.show_message_output_lines(prior.lines);
+                    let metrics = prior.background.text_metrics(self);
+                    if let Some(output) = self.history_output.as_mut() {
+                        output.use_pre_read_background(prior.background, metrics);
+                        output.command_line_scroll = pending.command_line_scroll;
+                    }
+                } else if pending.command_line_scroll > 0
+                    || crate::native_message::native_file_message_width(
+                        &diagnostic.to_bytes(),
+                        self.ambiwidth(),
+                    ) >= usize::from(self.message_footer_columns())
+                {
+                    self.show_message_output_lines(vec![line]);
+                    if let Some(output) = self.history_output.as_mut() {
+                        output.command_line_scroll = pending.command_line_scroll;
+                    }
+                } else {
+                    self.report_text_cursor_message_lines(vec![line]);
+                    self.show_silent_normal_error();
+                }
+            }
+            Err(failure) => {
+                let error = match failure {
+                    SaveFailure::Io(error) => error,
+                    SaveFailure::Refused(diagnostic) => IoError(diagnostic.as_str().into()),
+                };
                 let append_message = pending
                     .append
                     .then(|| {

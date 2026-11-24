@@ -15,6 +15,13 @@ pub fn absolute_filename(path: &Path, cwd: &Path) -> PathBuf {
     )
 }
 
+pub(super) fn absolute_write_filename(path: &Path) -> PathBuf {
+    std::env::current_dir().map_or_else(
+        |_| path.to_path_buf(),
+        |cwd| full_filename(path, &cwd, true, false),
+    )
+}
+
 fn has_dot_component(path: &Path) -> bool {
     path.as_os_str()
         .as_bytes()

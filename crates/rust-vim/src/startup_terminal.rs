@@ -179,7 +179,12 @@ fn poll_with_input(
                             "起動ファイル保存ワーカーが終了しました",
                         )
                     })??;
-                    let completed = matches!(&event, Event::FileSaved { request: saved, .. } if *saved == request);
+                    let completed = matches!(
+                        &event,
+                        Event::FileSaved { request: saved, .. }
+                        | Event::FileWriteRefused { request: saved, .. }
+                        if *saved == request
+                    );
                     effects.extend(startup.handle(editor, event));
                     if completed {
                         break;

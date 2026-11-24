@@ -23,12 +23,16 @@ pub(crate) fn submit_file_save(
 ) {
     let initialization_sender = sender.clone();
     spawn_worker(sender, move || {
-        let result = crate::fileio::preflight_file_write(&path, &options).and_then(|()| {
-            if crate::fileio::file_write_initializes(&path, &options) {
-                let _ = initialization_sender.send(Ok(Event::FileWriteInitialized { request }));
-            }
-            crate::fileio::save_file(&path, &snapshot, &options)
-        });
+        if let Some(diagnostic) = crate::fileio::preflight_file_write_diagnostic(&path, &options) {
+            return Ok(Event::FileWriteRefused {
+                request,
+                diagnostic,
+            });
+        }
+        if crate::fileio::file_write_initializes(&path, &options) {
+            let _ = initialization_sender.send(Ok(Event::FileWriteInitialized { request }));
+        }
+        let result = crate::fileio::save_file(&path, &snapshot, &options);
         Ok(Event::FileSaved { request, result })
     });
 }

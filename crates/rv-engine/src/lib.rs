@@ -305,6 +305,10 @@ pub enum Event {
         request: RequestId,
         result: Result<rv_core::SavedMeta, rv_core::IoError>,
     },
+    FileWriteRefused {
+        request: RequestId,
+        diagnostic: rv_core::ByteText,
+    },
     OptionExpanded {
         request: RequestId,
         result: Result<std::ffi::OsString, rv_core::IoError>,
@@ -1273,7 +1277,13 @@ impl Editor {
                 self.finish_filename_result(request, Ok(None))
             }
             Event::FilenameResolved { request, result } => self.finish_filename(request, result),
-            Event::FileSaved { request, result } => self.finish_save(request, result),
+            Event::FileSaved { request, result } => {
+                self.finish_save(request, result.map_err(saving::SaveFailure::Io))
+            }
+            Event::FileWriteRefused {
+                request,
+                diagnostic,
+            } => self.finish_save(request, Err(saving::SaveFailure::Refused(diagnostic))),
         }
     }
 }

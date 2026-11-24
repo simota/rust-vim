@@ -281,15 +281,20 @@ impl Driver {
                     snapshot,
                     options,
                 } => {
-                    let result =
-                        rust_vim::fileio::preflight_file_write(&path, &options).and_then(|()| {
-                            if rust_vim::fileio::file_write_initializes(&path, &options) {
-                                pending
-                                    .extend(editor.handle(Event::FileWriteInitialized { request }));
-                            }
-                            rust_vim::fileio::save_file(&path, &snapshot, &options)
-                        });
-                    Event::FileSaved { request, result }
+                    if let Some(diagnostic) =
+                        rust_vim::fileio::preflight_file_write_diagnostic(&path, &options)
+                    {
+                        Event::FileWriteRefused {
+                            request,
+                            diagnostic,
+                        }
+                    } else {
+                        if rust_vim::fileio::file_write_initializes(&path, &options) {
+                            pending.extend(editor.handle(Event::FileWriteInitialized { request }));
+                        }
+                        let result = rust_vim::fileio::save_file(&path, &snapshot, &options);
+                        Event::FileSaved { request, result }
+                    }
                 }
                 Effect::ScrollSubstituteConfirmation {
                     request,

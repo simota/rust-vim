@@ -1596,8 +1596,8 @@ impl Executor {
                     }
                 } else {
                     editor.defer_ex_after_save(request, crate::text_part(source, remaining))?;
-                    if write && silence != ExSilence::Inherit {
-                        editor.retain_silent_write_messages(request, messages.clone());
+                    if write {
+                        editor.retain_write_messages(request, std::mem::take(&mut messages));
                     } else if file_transition && silence != ExSilence::Inherit {
                         editor.retain_file_transition_messages(
                             request,
