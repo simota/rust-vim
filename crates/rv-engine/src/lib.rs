@@ -1161,6 +1161,9 @@ impl Editor {
             }
             Event::Resize { cols, rows } => {
                 self.retained_file_report_output = None;
+                if self.normal_interrupt_hint_visible() {
+                    self.clear_message();
+                }
                 if (self.cols, self.rows) != (cols, rows) {
                     if self.option_report_clears_on_redraw() {
                         self.clear_message();

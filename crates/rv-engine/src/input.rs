@@ -274,6 +274,33 @@ impl Editor {
             }
         })
     }
+    fn show_normal_interrupt_hint(&mut self, hint: &str) {
+        let width = self.message_footer_columns();
+        let room = width.saturating_sub(1);
+        if hint.len() <= usize::from(room) {
+            self.report_message(hint.into());
+            return;
+        }
+        let display = match room {
+            0 => hint.to_owned(),
+            1 | 2 => "...".into(),
+            _ => crate::native_message::truncate_native_message(
+                hint.as_bytes(),
+                usize::from(room),
+                self.ambiwidth(),
+            )
+            .as_str()
+            .to_owned(),
+        };
+        let wait = display.len() >= usize::from(width);
+        let line = crate::MessageLine::new(hint.as_bytes().to_vec(), display);
+        if wait {
+            self.show_message_output_lines(vec![line]);
+            self.mark_history_interrupted();
+        } else {
+            self.report_text_cursor_message_lines(vec![line]);
+        }
+    }
     fn interrupt_keeps_command_echo(&self) -> bool {
         self.mode == Mode::Normal
             && self.command_line.is_none()
@@ -576,7 +603,7 @@ impl Editor {
             if let Some((output, FileReportDisplay::Confirmed)) = file_report {
                 self.interrupt_retained_file_report(output, hint);
             } else {
-                self.message = Some(hint.into());
+                self.show_normal_interrupt_hint(hint);
             }
         } else if let Some((output, FileReportDisplay::DirectInput)) = file_report {
             self.retained_file_report_output = Some((
@@ -768,6 +795,7 @@ impl Editor {
             && self.recording.is_none()
             && !starts_prompt
             && !matches!(key, Key::Char('\x03' | '\x0c'))
+            && !self.normal_interrupt_hint_visible()
             && self.text_cursor_message_visible();
         if retain_text_footer && let Some(message) = self.text_cursor_message.as_mut() {
             message.keep_cursor = true;
@@ -812,7 +840,7 @@ impl Editor {
                     self.parser.reset();
                 }
                 if let Some(hint) = hint {
-                    self.message = Some(hint.into());
+                    self.show_normal_interrupt_hint(hint);
                 }
             }
             return Vec::new();

@@ -40,7 +40,7 @@ pub struct BufferFile {
 pub struct DeferredReadReport {
     pub inserted: std::ops::Range<usize>,
     pub viewport: (usize, usize),
-    pub wrapped_command: bool,
+    pub command_scroll: usize,
     buffer: BufferId,
     version: u64,
     message: ByteText,
@@ -53,7 +53,7 @@ pub(super) struct PendingLoad {
     window: WindowId,
     path: PathBuf,
     edit: bool,
-    wrapped_edit: bool,
+    edit_scroll: usize,
     startup: bool,
     after: Option<usize>,
     read_edit: bool,
@@ -378,12 +378,12 @@ impl Editor {
         self.deferred_read_report.take().filter(|report| {
             self.message.is_none()
                 && self.windows[self.active_window].buffer == report.buffer
-                && (report.wrapped_command || self.buffer().version() == report.version)
+                && (report.command_scroll > 0 || self.buffer().version() == report.version)
         })
     }
 
     pub fn show_deferred_read_report(&mut self, report: DeferredReadReport) {
-        self.show_file_read_report_with_echo(report.message, report.echo, report.wrapped_command);
+        self.show_file_read_report_with_echo(report.message, report.echo, report.command_scroll);
     }
 
     pub fn clear_file_report(&mut self) {
@@ -393,16 +393,16 @@ impl Editor {
         self.edit_file_report = None;
     }
     fn show_file_read_report(&mut self, report: impl Into<ByteText>) {
-        self.show_file_read_report_with_echo(report.into(), None, false);
+        self.show_file_read_report_with_echo(report.into(), None, 0);
     }
     fn show_file_read_report_with_echo(
         &mut self,
         report: ByteText,
         echo: Option<crate::CommandLineEcho>,
-        wrapped: bool,
+        command_scroll: usize,
     ) {
-        if wrapped && echo.is_none() {
-            self.file_read_report = Some(self.show_wrapped_file_report(&report));
+        if command_scroll != 0 && echo.is_none() {
+            self.file_read_report = Some(self.show_wrapped_file_report(&report, command_scroll));
             self.edit_file_report = self.message.clone();
             return;
         }
@@ -416,21 +416,22 @@ impl Editor {
         }
         self.edit_file_report = self.message.clone();
     }
-    fn show_wrapped_file_report(&mut self, report: &ByteText) -> ByteText {
+    fn show_wrapped_file_report(&mut self, report: &ByteText, command_scroll: usize) -> ByteText {
         let width = self.message_footer_columns();
-        let report = match width {
+        let shortened = self.file_message_text_for_rows(report, command_scroll + 1);
+        let display = match width {
             2 | 3 => ByteText::from("..."),
             _ => crate::native_message::truncate_native_message(
-                &report.to_bytes(),
+                &shortened.to_bytes(),
                 usize::from(width.saturating_sub(1)),
                 self.ambiwidth(),
             ),
         };
-        if crate::native_message::native_file_message_width(&report.to_bytes(), self.ambiwidth())
+        if crate::native_message::native_file_message_width(&display.to_bytes(), self.ambiwidth())
             >= usize::from(width)
         {
             let displayed = crate::native_message::truncate_native_file_message(
-                &report.to_bytes(),
+                &display.to_bytes(),
                 usize::from(self.cols),
                 self.ambiwidth(),
             );
@@ -440,9 +441,9 @@ impl Editor {
                 output.retain_file_report_on_ack = true;
             }
         } else {
-            self.report_file_message(&report);
+            self.report_file_message(&display);
         }
-        report
+        display
     }
     pub fn retained_file_report_output(&self) -> Option<&crate::HistoryOutput> {
         self.retained_file_report_output
@@ -888,7 +889,7 @@ impl Editor {
             && pending.after.is_none()
             && pending.silence == ExSilence::Inherit
         {
-            pending.wrapped_edit = true;
+            pending.edit_scroll = scroll;
         }
         if self
             .pending_load
@@ -1135,7 +1136,8 @@ impl Editor {
                     && !self.global_read_report_active()
                     && self.readonly_read_report.is_none()
                     && self.wrapped_file_read_scroll == 0;
-                let wrapped = self.wrapped_file_read_scroll > 0;
+                let command_scroll = self.wrapped_file_read_scroll;
+                let wrapped = command_scroll > 0;
                 let (file_report, deferred, page_report, read_report) = if pending.silence
                     == ExSilence::Inherit
                 {
@@ -1338,14 +1340,14 @@ impl Editor {
                     && let Some(report) = file_report
                 {
                     let echo = self.read_command_echo(&pending);
-                    self.show_file_read_report_with_echo(report, echo, wrapped);
+                    self.show_file_read_report_with_echo(report, echo, command_scroll);
                 }
                 if let Some(message) = deferred {
                     let window = &self.windows[pending.window];
                     self.deferred_read_report = Some(DeferredReadReport {
                         inserted: after..after + count,
                         viewport: (window.topline(), window.top_screen_row()),
-                        wrapped_command: wrapped,
+                        command_scroll,
                         buffer: pending.buffer,
                         version: self.buffers[pending.buffer].version(),
                         message,
@@ -1374,7 +1376,7 @@ impl Editor {
                             output.reuse_read_screen = true;
                             output.command_line_scroll = self.wrapped_file_read_scroll;
                         } else {
-                            self.show_wrapped_file_report(&report);
+                            self.show_wrapped_file_report(&report, command_scroll);
                         }
                     } else {
                         self.record_global_file_read_message(
@@ -1465,7 +1467,7 @@ impl Editor {
             window: self.active_window,
             path: path.clone(),
             edit,
-            wrapped_edit: false,
+            edit_scroll: 0,
             startup: false,
             after,
             read_edit: false,
@@ -1771,7 +1773,7 @@ impl Editor {
                 if self.message.is_none()
                     && let Some(report) = edit_report
                 {
-                    self.show_file_read_report_with_echo(report, None, pending.wrapped_edit);
+                    self.show_file_read_report_with_echo(report, None, pending.edit_scroll);
                 }
             }
             Err(error) => {

@@ -865,7 +865,7 @@ fn ensure_with(
         let limit = usize::from(dimensions.1.saturating_sub(1)).saturating_sub(2);
         // An unchanged line below the insertion can be reused by the terminal
         // only when enough physical rows remain for window scrolling.
-        let keep_report = report.wrapped_command
+        let keep_report = report.command_scroll > 0
             || report.inserted.is_empty()
             || editor.number_gutter_width() != 0
             || (top..report.inserted.end)

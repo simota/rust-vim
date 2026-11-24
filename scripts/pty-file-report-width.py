@@ -65,6 +65,13 @@ cases = [
     ('one-footer-cell', 20, b'ru', b'e ', short_name),
     ('two-footer-cells', 21, b'ru', b'e ', short_name),
     ('three-footer-cells', 22, b'ru', b'e ', short_name),
+    ('footer-interrupt-edit-22', 22, b'ru', b'e ', short_name),
+    ('footer-interrupt-read-22', 22, b'ru', b'r ', short_name),
+    ('footer-interrupt-edit-23', 23, b'ru', b'e ', short_name),
+    ('footer-interrupt-edit-24', 24, b'ru', b'e ', short_name),
+    ('footer-interrupt-edit-26', 26, b'ru', b'e ', short_name),
+    ('footer-interrupt-read-30', 30, b'ru', b'r ', short_name),
+    ('footer-interrupt-edit-40', 40, b'ru', b'e ', short_name),
     ('plain-edit-no-footer-space', 18, b'ru', b'e ', tiny_name),
     ('plain-write-no-footer-space', 18, b'ru', b'w! ', tiny_name),
     ('wrapped-write', 50, b'ru', b'w! ', long_name),
@@ -96,6 +103,11 @@ with tempfile.TemporaryDirectory(prefix='rv-file-report-width-') as directory:
             ready = lambda screen: 'PressENTERortypecommandtocontinue' in ''.join(screen['rows']).replace(' ', '')
         elif command.startswith(b'w'):
             ready = lambda screen: 'written' in screen['rows'][-1]
+        elif label.startswith('footer-interrupt-'):
+            if label == 'footer-interrupt-read-30':
+                ready = lambda screen: screen['rows'][5] == 'last'
+            else:
+                ready = lambda screen: screen['rows'][-1].startswith(('<', '"', '...'))
         following = [b'\x0c']
         acknowledgement = b'\r'
         if label.endswith('-command-line'):
@@ -106,6 +118,8 @@ with tempfile.TemporaryDirectory(prefix='rv-file-report-width-') as directory:
                 following = [b':', text, b'\x1b', b'\x0c']
         elif label.endswith('-interrupt') and '-search-' not in label:
             following = [b'\x03', b'\r']
+        elif label.startswith('footer-interrupt-'):
+            following = [b'\x03', b'j', b'\x0c']
         elif '-direct-' in label:
             acknowledgement, following = {
                 'ex': (b':', [b'se', b'\x1b', b':', b'\x1b', b'j']),

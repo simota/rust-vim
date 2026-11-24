@@ -35,8 +35,16 @@ impl MessageCache {
             || editor.history_message_keeps_text_cursor()
             || editor.normal_interrupt_hint_visible()
         {
+            let message_columns = if editor.normal_interrupt_hint_visible()
+                && editor.ruler_enabled()
+                && editor.status_line_rows() == 0
+            {
+                editor.ruler_column().min(cols)
+            } else {
+                cols
+            };
             self.0 = Some(Message {
-                cells: (0..cols)
+                cells: (0..message_columns)
                     .map(|col| frame.cell(col, rows - 1).unwrap().clone())
                     .collect(),
                 dimensions,
@@ -55,7 +63,7 @@ impl MessageCache {
             && message.generation == generation
             && editor.mode() == Mode::Normal
             && editor.command_line().is_none()
-            && (0..cols).all(|col| {
+            && (0..message.cells.len() as u16).all(|col| {
                 frame
                     .cell(col, rows - 1)
                     .is_some_and(|cell| cell.text == " ")
