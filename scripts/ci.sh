@@ -268,6 +268,7 @@ python3 scripts/differential-shell-name-validity.py
 python3 scripts/differential-shell-cursor.py
 python3 scripts/pty-shell.py
 python3 scripts/pty-shell-screen.py
+python3 scripts/pty-shell-resize.py
 python3 scripts/pty-filename-substitution.py
 python3 scripts/pty-shell-unnamed.py
 python3 scripts/pty-undolist-screen.py

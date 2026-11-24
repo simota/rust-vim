@@ -781,6 +781,8 @@ pub fn run(
         {
             let leave_screen = editor.output_terminal_override(*b"te").map(<[u8]>::to_vec);
             let enter_screen = editor.output_terminal_override(*b"ti").map(<[u8]>::to_vec);
+            let cursor_address = editor.output_terminal_override(*b"cm").map(<[u8]>::to_vec);
+            let original_size = rv_tui::size().unwrap_or_else(|_| editor.dimensions());
             let response = crate::shell::run_interactive_with_display(
                 &terminal,
                 crate::fileio::ExpansionShell {
@@ -799,11 +801,15 @@ pub fn run(
                         leave: leave_screen.as_deref(),
                         enter: enter_screen.as_deref(),
                     },
+                    cursor_address: cursor_address.as_deref(),
                 },
                 || {
                     let mut input = input.borrow_mut();
                     input.refresh(editor);
-                    input.acknowledge(editor)
+                    let size = rv_tui::size().unwrap_or(original_size);
+                    let bottom_row =
+                        (enter_screen.as_deref() == Some(&[])).then_some(size.1.saturating_sub(1));
+                    input.acknowledge(editor, size != original_size, bottom_row)
                 },
             );
             let (event, next_key) = match response {
@@ -857,7 +863,7 @@ pub fn run(
                 }
                 let mut input = input.borrow_mut();
                 input.refresh(editor);
-                input.acknowledge(editor)
+                input.acknowledge(editor, false, None)
             };
             let mut read = |wait, maximum| input.borrow_mut().raw.read_packet(wait, maximum);
             // Vim 8.2 restores ui_inchar_undo only in GUI builds. The fixed
@@ -1142,7 +1148,7 @@ pub fn run(
             let next_key = crate::shell::wait_for_ack_with(&terminal, || {
                 let mut input = input.borrow_mut();
                 input.refresh(&mut editor);
-                input.acknowledge(&mut editor)
+                input.acknowledge(&mut editor, false, None)
             })?;
             previous = None;
             input.borrow_mut().resume_after_shell(next_key);
@@ -1523,7 +1529,12 @@ impl InputReader {
         self.state.direct_read = Some(read);
         Ok(true)
     }
-    fn acknowledge(&mut self, editor: &mut Editor) -> io::Result<Option<DecodedInput>> {
+    fn acknowledge(
+        &mut self,
+        editor: &mut Editor,
+        clear_before_prompt: bool,
+        bottom_row: Option<u16>,
+    ) -> io::Result<Option<DecodedInput>> {
         let count = editor.reclaim_terminal_input();
         self.typeahead.reclaim_terminal(count);
         self.state.reclaim_terminal_bytes();
@@ -1538,7 +1549,25 @@ impl InputReader {
             &attributes,
         )?;
         let mut out = io::stdout();
-        out.write_all(b"\r\nPress ENTER or type command to continue")?;
+        if clear_before_prompt {
+            let reset = editor.output_terminal_code(*b"me").unwrap_or_default();
+            for code in [*b"se", *b"ue", *b"ZR", *b"Te"]
+                .into_iter()
+                .filter_map(|name| editor.output_terminal_code(name))
+                .filter(|&code| code != reset)
+            {
+                out.write_all(code)?;
+            }
+            out.write_all(reset)?;
+            out.write_all(editor.output_terminal_code(*b"cl").unwrap_or_default())?;
+        }
+        if let Some(row) = bottom_row {
+            rv_tui::move_cursor(&mut out, 0, row, editor.output_terminal_override(*b"cm"))?;
+        }
+        if !clear_before_prompt || bottom_row.is_some() {
+            out.write_all(b"\r\n")?;
+        }
+        out.write_all(b"Press ENTER or type command to continue")?;
         out.flush()?;
         let acknowledged = editor.acknowledge_generated_input();
         self.refresh(editor);

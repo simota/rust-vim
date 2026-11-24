@@ -90,6 +90,7 @@ pub(crate) struct ShellDisplay<'a> {
     pub warn_modified: bool,
     pub save_error: Option<&'a str>,
     pub screen: rv_tui::CookedScreen<'a>,
+    pub cursor_address: Option<&'a [u8]>,
 }
 
 pub(crate) fn run_interactive_with_display<K>(
@@ -125,6 +126,10 @@ pub(crate) fn run_interactive_with_display<K>(
     let result = terminal.with_cooked_screen(display.screen, || {
         let mut out = io::stdout();
         if !quiet || save_error.is_some() {
+            if display.screen.enter == Some(&[]) {
+                let (_, rows) = rv_tui::size()?;
+                rv_tui::move_cursor(&mut out, 0, rows.saturating_sub(1), display.cursor_address)?;
+            }
             out.write_all(b"\n")?;
             if display.warn_modified {
                 out.write_all(b"[No write since last change]\n")?;

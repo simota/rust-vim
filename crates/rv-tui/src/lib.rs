@@ -541,7 +541,12 @@ fn finish_style(
     Ok(())
 }
 
-fn move_cursor(out: &mut impl Write, col: u16, row: u16, address: Option<&[u8]>) -> io::Result<()> {
+pub fn move_cursor(
+    out: &mut impl Write,
+    col: u16,
+    row: u16,
+    address: Option<&[u8]>,
+) -> io::Result<()> {
     if let Some(bytes) = address
         .filter(|value| !value.is_empty())
         .and_then(|value| terminal_parameters::cursor_address(value, col, row))
