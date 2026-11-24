@@ -406,7 +406,6 @@ fn poll_with_input(
                 background(line.bytes(), line.display())?;
             }
             if previous.is_none()
-                && report_bytes.is_none()
                 && out.is_terminal()
                 && std::env::var("TERM").is_ok_and(|term| term.starts_with("xterm"))
                 && editor.configured_color_count().is_none()
@@ -425,8 +424,11 @@ fn poll_with_input(
                     &wraps,
                     restored_rows,
                     &mut frame,
-                    (col, row),
-                    &question,
+                    rv_tui::CookedQuestion {
+                        origin: (col, row),
+                        cells: &question,
+                        after_read_report: report_here.is_some(),
+                    },
                 )? {
                     buffered_body = Some(body);
                 }

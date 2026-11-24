@@ -141,6 +141,12 @@ impl Screen<'_> {
     }
 }
 
+pub struct CookedQuestion<'a> {
+    pub origin: (u16, u16),
+    pub cells: &'a [Cell],
+    pub after_read_report: bool,
+}
+
 /// Draw the first cooked xterm question if the body fills the terminal output buffer.
 /// The question is written between the already-flushed drawing and the pending drawing.
 pub fn draw_buffered_startup_question(
@@ -149,8 +155,7 @@ pub fn draw_buffered_startup_question(
     wraps: &[bool],
     restored_rows: u16,
     display: &mut Frame,
-    origin: (u16, u16),
-    question: &[Cell],
+    question: CookedQuestion<'_>,
 ) -> io::Result<bool> {
     let (cols, rows) = body.dimensions();
     if cols == 0 || rows < 2 {
@@ -159,7 +164,9 @@ pub fn draw_buffered_startup_question(
     let mut drawing = Drawing::default();
     let mut hide = Vec::new();
     queue!(hide, Hide)?;
-    drawing.push(&hide, true, Paint::None);
+    if !question.after_read_report {
+        drawing.push(&hide, true, Paint::None);
+    }
     drawing.push(b"\x1b[J", true, Paint::Erase);
     if restored_rows != 0 {
         drawing.push(
@@ -259,14 +266,20 @@ pub fn draw_buffered_startup_question(
     }
 
     let (before, after) = drawing.bytes.split_at(drawing.flushed);
+    if question.after_read_report {
+        // The read report consumes the initial hide sequence before the body is buffered.
+        out.write_all(&hide)?;
+    }
     out.write_all(before)?;
     out.flush()?;
-    for cell in question {
+    for cell in question.cells {
         out.write_all(cell.text.as_bytes())?;
     }
     out.write_all(after)?;
-    out.write_all(b"\x1b[J")?;
-    let question_len: usize = question.iter().map(|cell| cell.text.len()).sum();
+    if !question.after_read_report {
+        out.write_all(b"\x1b[J")?;
+    }
+    let question_len: usize = question.cells.iter().map(|cell| cell.text.len()).sum();
     let column = question_len.min(usize::from(cols - 1)) as u16;
     move_cursor(out, column, rows - 1, None)?;
     queue!(out, crossterm::cursor::Show)?;
@@ -274,8 +287,8 @@ pub fn draw_buffered_startup_question(
 
     let mut screen = Screen {
         frame: display,
-        column: origin.0,
-        row: origin.1,
+        column: question.origin.0,
+        row: question.origin.1,
     };
     let mut events = drawing.events.into_iter().peekable();
     while events
@@ -284,13 +297,15 @@ pub fn draw_buffered_startup_question(
     {
         screen.apply(events.next().unwrap().1);
     }
-    for cell in question {
+    for cell in question.cells {
         screen.apply(Paint::Cell(cell));
     }
     for (_, event) in events {
         screen.apply(event);
     }
-    screen.apply(Paint::Erase);
+    if !question.after_read_report {
+        screen.apply(Paint::Erase);
+    }
     display.clear_terminal_scrolls();
     display.set_cursor(Some((column, rows - 1)));
     Ok(true)

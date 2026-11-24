@@ -122,6 +122,16 @@ for name, text in [('spaces', 'ab cd  ef ' * 120), ('wide', '界' * 365), ('comb
         GENERATED_PRINTS.add(label)
         PRINT_BEFORE_CONFIRMATION[label] = (body, b'\n', cols, flushed, body[flushed:])
         CASES.append((label, b'normal! i' + body + b'\np\ns/^/Y/c\n', b'y', b'Y' + body + b'\n'))
+FILE_DRAW_PRINTS = set()
+for length, edited in [(3, False), (1024, False), (1025, False), (2049, False), (1025, True)]:
+    label = f'file-print-{length}-160' + ('-edited' if edited else '')
+    body = b'Z' * length
+    flushed = (length - 1) // 1024 * 1024
+    FILE_DRAW_PRINTS.add(label)
+    PRINT_BEFORE_CONFIRMATION[label] = (body, b'\n', 160, flushed, body[flushed:])
+    command = b'edit! @SOURCE@\ns/.*/' if edited else b's/^/'
+    config = command + body + b'/p\n2s/^/Y/c\n'
+    CASES.append((label, config, b'y', body + b'\nYnext\nlast\nend\n'))
 observations = []
 for label, config, answer, expected in CASES:
     row = {'label': label, 'config': list(config), 'answer': list(answer), 'expected': list(expected)}
@@ -215,6 +225,10 @@ for label, config, answer, expected in CASES:
                         assert question_bytes, (label, who, printed)
                         if label in GENERATED_PRINTS:
                             assert printed.partition(b'\x1b')[0] == body[:flushed], (label, who, printed)
+                        elif label in FILE_DRAW_PRINTS:
+                            _, report, after_report = printed.partition(b'4L, 18B')
+                            _, newline, output = after_report.partition(b'\n')
+                            assert report and newline and output.partition(b'\x1b')[0] == body[:flushed], (label, who, printed)
                         else:
                             assert printed.count(b'Z') == flushed, (label, who, printed)
                         assert b'Z' not in cooked, (label, who)
