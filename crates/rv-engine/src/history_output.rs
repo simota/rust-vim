@@ -102,6 +102,7 @@ pub enum HistoryScreenChange {
         lines: Vec<String>,
         highlights: HistoryHighlights,
         replayed: usize,
+        positioned: Vec<Vec<HistoryReplayChunk>>,
         prompt: &'static str,
     },
     Replace {
@@ -113,6 +114,7 @@ pub enum HistoryScreenChange {
         lines: Vec<String>,
         highlights: HistoryHighlights,
         chunks: BTreeMap<usize, Vec<(usize, String)>>,
+        positioned: Vec<Vec<HistoryReplayChunk>>,
         insert: bool,
         moved: bool,
     },
@@ -120,6 +122,33 @@ pub enum HistoryScreenChange {
         text: &'static str,
         clear: bool,
     },
+}
+
+#[derive(Clone, Debug)]
+pub struct HistoryReplayChunk {
+    pub column: u16,
+    pub text: String,
+    pub highlights: Vec<MessageHighlight>,
+}
+
+struct PositionedReplay {
+    command: Option<HistoryReplayChunk>,
+    ends: Vec<usize>,
+    initial: usize,
+}
+
+impl PositionedReplay {
+    fn row_count(&self, logical: usize) -> usize {
+        self.ends.partition_point(|&end| end <= logical) + logical.saturating_sub(self.initial)
+    }
+
+    fn after_rows(&self, rows: usize) -> usize {
+        if rows <= self.ends.len() {
+            rows.checked_sub(1).map_or(0, |index| self.ends[index])
+        } else {
+            self.initial + rows - self.ends.len()
+        }
+    }
 }
 
 type PrintControls = BTreeMap<usize, Vec<crate::print_screen::PrintControl>>;
@@ -165,6 +194,7 @@ pub struct HistoryOutput {
     continuing_ex_output: bool,
     screen_changes: Vec<HistoryScreenChange>,
     track_screen_changes: bool,
+    positioned_replay: Option<PositionedReplay>,
     lines: Vec<String>,
     shown: usize,
     page_end: usize,
@@ -531,6 +561,7 @@ impl HistoryOutput {
             lines: tail,
             highlights: HistoryHighlights::default(),
             replayed: 0,
+            positioned: Vec::new(),
             prompt: "",
         });
     }
@@ -627,6 +658,9 @@ impl HistoryOutput {
     }
     fn navigate_page(&mut self, key: Key, rows: u16) -> bool {
         let page = usize::from(rows.saturating_sub(1)).max(1);
+        if self.positioned_replay.is_some() && self.navigate_positioned(key, rows, page) {
+            return true;
+        }
         if let Some(count) = more_back(key, rows, self.more()).filter(|_| self.paging) {
             let revealed = self.shown.saturating_sub(count) <= page
                 && self.reveal_completion_preceding_output();
@@ -675,6 +709,7 @@ impl HistoryOutput {
                                 .map(|chunks| (physical - first, chunks))
                         })
                         .collect(),
+                    positioned: Vec::new(),
                     insert: count == 1,
                     moved,
                 };
@@ -702,11 +737,149 @@ impl HistoryOutput {
                 lines: self.lines[first..self.shown].to_vec(),
                 highlights: self.screen_highlights(first..self.shown),
                 replayed,
+                positioned: Vec::new(),
                 prompt: self.prompt(),
             });
         }
         true
     }
+
+    fn prepare_positioned_replay(&mut self, command: Option<&str>, cols: u16, rows: u16) {
+        let upper_rows = self
+            .command_line_scroll
+            .min(usize::from(rows.saturating_sub(1)));
+        if upper_rows == 0 || !self.more() {
+            return;
+        }
+        let Some(messages) = &self.message_lines else {
+            return;
+        };
+        if !messages
+            .iter()
+            .any(|line| !line.terminal_breaks().is_empty())
+        {
+            return;
+        }
+        let breaks = messages
+            .iter()
+            .flat_map(|line| {
+                let parts = line.display().split('\n').count();
+                let offsets = if parts == 1 {
+                    line.terminal_breaks()
+                } else {
+                    &[]
+                };
+                std::iter::repeat_n(offsets, parts)
+            })
+            .collect::<Vec<_>>();
+        let mut ends = Vec::new();
+        let command = command.map(|fragment| {
+            if self.ambiwidth.width(fragment) == usize::from(cols) {
+                ends.push(0);
+            }
+            let text = fragment.trim_start_matches(' ');
+            HistoryReplayChunk {
+                column: (fragment.len() - text.len()) as u16,
+                text: text.to_owned(),
+                highlights: Vec::new(),
+            }
+        });
+        for row in 0..self.shown {
+            let (index, end) = self.positions[row];
+            let previous_index = row.checked_sub(1).map_or(0, |prev| self.positions[prev].0);
+            let joins_next = row < upper_rows
+                && row + 1 < self.shown
+                && index == previous_index
+                && self
+                    .raw_lines
+                    .get(index)
+                    .is_some_and(|line| end < line.len())
+                && breaks
+                    .get(index)
+                    .is_some_and(|breaks| breaks.contains(&end))
+                && self.ambiwidth.width(&self.lines[row]) == usize::from(cols);
+            if !joins_next {
+                ends.push(row + 1);
+            }
+        }
+        self.positioned_replay = Some(PositionedReplay {
+            command,
+            ends,
+            initial: self.shown,
+        });
+    }
+
+    fn replay_rows(
+        &self,
+        replay: &PositionedReplay,
+        rows: std::ops::Range<usize>,
+    ) -> Vec<Vec<HistoryReplayChunk>> {
+        rows.map(|index| {
+            let first = replay.after_rows(index);
+            let last = replay.after_rows(index + 1);
+            let command = replay.command.as_ref().filter(|_| index == 0);
+            command
+                .into_iter()
+                .cloned()
+                .chain((first..last).map(|row| HistoryReplayChunk {
+                    column: 0,
+                    text: self.lines[row].clone(),
+                    highlights: self.highlights_on_line(row),
+                }))
+                .collect()
+        })
+        .collect()
+    }
+
+    fn navigate_positioned(&mut self, key: Key, rows: u16, page: usize) -> bool {
+        let replay = self.positioned_replay.as_ref().expect("positioned history");
+        let before = replay.row_count(self.shown);
+        if let Some(count) = more_back(key, rows, self.more()).filter(|_| self.paging) {
+            let end = before.saturating_sub(count).max(page).min(before);
+            let moved = end != before;
+            let insert = count == 1;
+            let positioned = if moved {
+                let first = end.saturating_sub(page);
+                self.replay_rows(replay, first..if insert { first + 1 } else { end })
+            } else {
+                Vec::new()
+            };
+            self.shown = replay.after_rows(end);
+            self.page_end = self.shown;
+            self.screen_changes.push(HistoryScreenChange::Backward {
+                lines: Vec::new(),
+                highlights: HistoryHighlights::new(),
+                chunks: BTreeMap::new(),
+                positioned,
+                insert,
+                moved,
+            });
+            return true;
+        }
+        if !self.more() {
+            return false;
+        }
+        let Some(count) = more_advance(key, rows) else {
+            return false;
+        };
+        let replay_end = before
+            .saturating_add(count)
+            .min(replay.row_count(self.printed));
+        let positioned = self.replay_rows(replay, before..replay_end);
+        let first = replay.after_rows(replay_end);
+        self.page_end = first.saturating_add(count - positioned.len());
+        self.shown = self.page_end.min(self.lines.len());
+        self.printed = self.printed.max(self.shown);
+        self.screen_changes.push(HistoryScreenChange::Forward {
+            lines: self.lines[first..self.shown].to_vec(),
+            highlights: self.screen_highlights(first..self.shown),
+            replayed: 0,
+            positioned,
+            prompt: self.prompt(),
+        });
+        true
+    }
+
     pub fn screen_changes(&self) -> &[HistoryScreenChange] {
         &self.screen_changes
     }
@@ -800,6 +973,7 @@ impl HistoryOutput {
         self.shown = self.lines.len().min(self.page_end);
         self.printed = self.shown;
         self.screen_changes.clear();
+        self.positioned_replay = None;
     }
     fn record_screen_change(&mut self, change: HistoryScreenChange) {
         if self.tracks_screen_changes() {
@@ -852,6 +1026,7 @@ impl HistoryOutput {
             continuing_ex_output: false,
             screen_changes: Vec::new(),
             track_screen_changes: false,
+            positioned_replay: None,
             lines: wrapped,
             shown,
             page_end,
@@ -902,6 +1077,7 @@ impl HistoryOutput {
     ) {
         self.logical_lines = None;
         self.message_lines = None;
+        self.positioned_replay = None;
         if !self.tracks_screen_changes() {
             self.display_identity = Rc::new(());
             self.raw_lines = raw;
@@ -966,6 +1142,7 @@ impl HistoryOutput {
                 lines: self.lines[before..self.shown].to_vec(),
                 highlights: self.screen_highlights(before..self.shown),
                 replayed: 0,
+                positioned: Vec::new(),
                 prompt: self.prompt(),
             });
         } else {
@@ -1132,6 +1309,13 @@ impl Editor {
     pub fn track_history_screen_changes(&mut self) {
         if let Some(output) = self.history_output.as_mut() {
             output.track_screen_changes = true;
+            if output.positioned_replay.is_none() && output.screen_changes().is_empty() {
+                output.prepare_positioned_replay(
+                    self.ex_scrollback_fragment.as_deref(),
+                    self.cols,
+                    self.rows,
+                );
+            }
         }
     }
 
@@ -1917,6 +2101,7 @@ impl Editor {
                 lines: output.lines[begin..output.shown].to_vec(),
                 highlights: HistoryHighlights::default(),
                 replayed: 0,
+                positioned: Vec::new(),
                 prompt: output.prompt(),
             });
         }

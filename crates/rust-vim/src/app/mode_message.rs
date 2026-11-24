@@ -586,13 +586,15 @@ impl StreamedOutput {
                     lines,
                     highlights,
                     replayed,
+                    positioned,
                     prompt,
                 } => {
                     let mut cells = message_cells(lines, highlights, cols, ambiwidth);
                     rv_tui::replay_scrolled_messages(
                         out,
                         rows,
-                        cells.by_ref().take(*replayed),
+                        positioned_cells(positioned, cols, ambiwidth)
+                            .chain(cells.by_ref().take(*replayed).map(|cells| vec![(0, cells)])),
                         output,
                     )?;
                     rv_tui::append_scrolled_messages(
@@ -609,22 +611,32 @@ impl StreamedOutput {
                     highlights,
                     insert,
                     moved,
+                    positioned,
                     ..
                 } => {
                     if *moved {
-                        let count = (if *insert { 1 } else { lines.len() })
-                            .min(lines.len())
-                            .min(usize::from(rows - 1));
                         if *insert {
                             rv_tui::restore_mode_scroll_rows(out, rows, 1, false, output)?;
                         }
-                        rv_tui::replay_message_rows(
-                            out,
-                            0,
-                            message_cells(&lines[..count], highlights, cols, ambiwidth),
-                            !insert,
-                            output,
-                        )?;
+                        if positioned.is_empty() {
+                            let count =
+                                if *insert { 1 } else { lines.len() }.min(usize::from(rows - 1));
+                            rv_tui::replay_message_rows(
+                                out,
+                                0,
+                                message_cells(&lines[..count], highlights, cols, ambiwidth),
+                                !insert,
+                                output,
+                            )?;
+                        } else {
+                            rv_tui::replay_positioned_messages(
+                                out,
+                                positioned_cells(positioned, cols, ambiwidth)
+                                    .take(usize::from(rows - 1)),
+                                !insert,
+                                output,
+                            )?;
+                        }
                     }
                     self.replace_prompt(out, dimensions, rv_engine::more_prompt(false), output)?;
                 }
@@ -688,6 +700,28 @@ impl StreamedOutput {
         self.prompt = prompt;
         Ok(())
     }
+}
+
+fn positioned_cells(
+    rows: &[Vec<rv_engine::HistoryReplayChunk>],
+    cols: u16,
+    ambiwidth: rv_engine::Ambiwidth,
+) -> impl Iterator<Item = Vec<(u16, Vec<Cell>)>> {
+    rows.iter().map(move |row| {
+        row.iter()
+            .filter(|chunk| chunk.column < cols && !chunk.text.is_empty())
+            .map(|chunk| {
+                let cells = rv_view::history_line_cells(
+                    &chunk.text,
+                    cols.saturating_sub(chunk.column),
+                    ambiwidth,
+                    &chunk.highlights,
+                )
+                .collect();
+                (chunk.column, cells)
+            })
+            .collect()
+    })
 }
 
 fn message_cells<'a>(

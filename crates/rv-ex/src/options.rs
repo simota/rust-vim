@@ -233,9 +233,9 @@ fn set_error_report(error: &str, argument: &ByteText, mac: bool) -> rv_engine::M
 
 fn option_report(editor: &Editor, def: &OptionDef, value: &OptionValue) -> MessageLine {
     let name = def.name;
-    match value {
-        OptionValue::Bool(true) => format!("  {name}").into(),
-        OptionValue::Bool(false) => format!("no{name}").into(),
+    let report = match value {
+        OptionValue::Bool(true) => MessageLine::from(format!("  {name}")),
+        OptionValue::Bool(false) => MessageLine::from(format!("no{name}")),
         OptionValue::Int(value) if matches!(name, "wildchar" | "wildcharm") => {
             let bytes = terminal_codes::option_key_text(*value);
             display_string_option(std::ffi::OsStr::from_bytes(&bytes), false)
@@ -261,7 +261,12 @@ fn option_report(editor: &Editor, def: &OptionDef, value: &OptionValue) -> Messa
             )
             .with_prefix(&format!("  {name}="))
         }
-    }
+    };
+    let terminal_breaks = [2, 2 + name.len(), 3 + name.len()]
+        .into_iter()
+        .take_while(|&offset| offset < report.display().len())
+        .collect();
+    report.with_terminal_breaks(terminal_breaks)
 }
 
 fn emit_option_report(editor: &mut Editor, messages: &mut Vec<MessageLine>, report: MessageLine) {

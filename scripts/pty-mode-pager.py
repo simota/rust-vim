@@ -180,6 +180,22 @@ CASES = [
          [b"i", b"1", b":", b"set " + b"sw=8 " * count + b"nu?\r", b"\r"], b"1")
         for cols, count in ((11, 3), (11, 7), (10, 7))
     ],
+    *[
+        (f"replay the first mixed option page with {key.decode()} at {cols} columns",
+         (6, cols),
+         [b"i", b"1", b":", b"set " + b"nu? sw? " * 3 + b"nu? sw?\r",
+          b" ", key, b" ", b"G", b"\r"], b"1")
+        for cols in (10, 11)
+        for key in (b"b", b"g")
+    ],
+    *[
+        (f"replay overlaid option text at {cols} columns after {len(back)} steps back",
+         (6, cols),
+         [b"i", b"1", b":", b"set " + b"nu? " * initial + b"sw? nu? " * 3 + b"sw? nu?\r",
+          b" ", *back, forward, b"G", b"\r"], b"1")
+        for cols in (10, 11)
+        for initial, back, forward in ((3, [b"k"], b"j"), (2, [b"k", b"k"], b" "))
+    ],
 ]
 
 

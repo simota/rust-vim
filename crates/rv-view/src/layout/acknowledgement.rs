@@ -1,5 +1,7 @@
 use crate::{Cell, Frame, Style, history_cell, put_history_cell};
-use rv_engine::{Ambiwidth, Editor, HistoryOutput, HistoryScreenChange, MessageHighlight};
+use rv_engine::{
+    Ambiwidth, Editor, HistoryOutput, HistoryReplayChunk, HistoryScreenChange, MessageHighlight,
+};
 use std::rc::Weak;
 use unicode_segmentation::UnicodeSegmentation;
 
@@ -130,6 +132,24 @@ fn replay_row(
     }
 }
 
+fn replay_positioned_row(
+    frame: &mut Frame,
+    row: u16,
+    chunks: &[HistoryReplayChunk],
+    ambiwidth: Ambiwidth,
+) {
+    for chunk in chunks {
+        replay_line(
+            frame,
+            row,
+            usize::from(chunk.column),
+            &chunk.text,
+            ambiwidth,
+            &chunk.highlights,
+        );
+    }
+}
+
 fn overlay_history_cell(frame: &mut Frame, col: u16, row: u16, cell: Cell) {
     let is_continuation = |cell: &Cell| cell.width == 0 && cell.text.is_empty();
     let mut first = col;
@@ -177,10 +197,18 @@ impl Screen {
                         HistoryScreenChange::Forward {
                             lines,
                             highlights,
+                            positioned,
                             prompt: text,
                             ..
                         } => {
                             clear_last(frame);
+                            for chunks in positioned {
+                                frame.scroll_rows(1);
+                                if frame.dimensions().1 >= 2 {
+                                    let row = frame.dimensions().1 - 2;
+                                    replay_positioned_row(frame, row, chunks, ambiwidth);
+                                }
+                            }
                             for (index, line) in lines.iter().enumerate() {
                                 frame.scroll_rows(1);
                                 if frame.dimensions().1 >= 2 {
@@ -200,23 +228,31 @@ impl Screen {
                             lines,
                             highlights,
                             chunks,
+                            positioned,
                             insert,
                             moved,
                         } => {
                             if *moved {
                                 if *insert {
                                     frame.scroll_rows(-1);
-                                    replay_row(
-                                        frame,
-                                        0,
-                                        &lines[0],
-                                        chunks.get(&0).map(Vec::as_slice),
-                                        ambiwidth,
-                                        highlights.get(&0).map_or(&[], Vec::as_slice),
-                                    );
+                                    if let Some(first) = positioned.first() {
+                                        replay_positioned_row(frame, 0, first, ambiwidth);
+                                    } else {
+                                        replay_row(
+                                            frame,
+                                            0,
+                                            &lines[0],
+                                            chunks.get(&0).map(Vec::as_slice),
+                                            ambiwidth,
+                                            highlights.get(&0).map_or(&[], Vec::as_slice),
+                                        );
+                                    }
                                 } else {
                                     *frame = Frame::new(frame.dimensions().0, frame.dimensions().1);
                                     frame.set_preserve_on_resize(true);
+                                    for (y, chunks) in positioned.iter().enumerate() {
+                                        replay_positioned_row(frame, y as u16, chunks, ambiwidth);
+                                    }
                                     for (y, line) in lines.iter().enumerate() {
                                         replay_row(
                                             frame,
