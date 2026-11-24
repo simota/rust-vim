@@ -6,6 +6,7 @@ fn observed(input: DecodedInput) -> Value {
         DecodedInput::RawTermcode { decoded, .. } => return observed(*decoded),
         DecodedInput::Key(key) => key,
         DecodedInput::InvalidByte(byte) => return json!({"raw": byte}),
+        DecodedInput::NativeCodepoint(value) => return json!({"chars": [value]}),
         DecodedInput::Termcode { name, modifiers } => {
             return json!({"name":name,"modifiers":modifiers.bits()});
         }

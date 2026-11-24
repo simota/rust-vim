@@ -30,6 +30,17 @@ for name, setup, inputs in [
     ('direct-split-utf8', b'', [b'\xc0\x80A', b'\xc3', b'\xa9X', b'Z']),
     ('direct-timeout', b':set ttimeout ttimeoutlen=100\r', [b'\xc0\x80', b'\x1b', b'j']),
     ('direct-interrupt', b'', [b'\xc0\x80A', b'\x03Z', b'j']),
+    ('direct-zero-completes', b'', [b'\xc0\x80R', b'\xc0\x80Z', b'Q']),
+    ('direct-zero-custom-wildcharm', b':set wildcharm=29\r', [b'\xc0\x80R', b'\xc0\x80Z', b'Q']),
+    ('direct-literal-nul', b'', [b'\xc0\x80R', b'\x00Z', b'Q']),
+    ('direct-three-byte-zero', b'', [b'\xc0\x80R', b'\xe0\x80\x80Z', b'Q']),
+    ('direct-interior-80', b'', [b'\xc0\x80R', b'\xe4\x80\x81Z', b'Q']),
+    ('direct-final-80', b'', [b'\xc0\x80R', b'\xe4\xb8\x80Z', b'Q']),
+    ('direct-interior-80-partial', b'', [b'\xc0\x80R', b'\xe4\x80', b'Q']),
+    ('direct-interior-nul', b'', [b'\xc0\x80R', b'\xe4\x00Z', b'Q']),
+    ('direct-final-nul', b'', [b'\xc0\x80R', b'\xe4\xb8\x00Z', b'Q']),
+    ('direct-outside-unicode', b'', [b'\xc0\x80R', b'\xf4\x91\x81\x81Z', b'Q']),
+    ('direct-legacy-six-byte', b'', [b'\xc0\x80R', b'\xfd\xbf\xbf\xbf\xbf\xbfZ', b'Q']),
 ]:
     row = {'name': name}
     for side, native in [('native', True), ('rust', False)]:
@@ -44,4 +55,4 @@ for name, setup, inputs in [
     output.write_text(json.dumps(rows))
     print(name, row['differences'], flush=True)
 
-assert len(rows) == 14 and not any(row['differences'] for row in rows)
+assert len(rows) == 25 and not any(row['differences'] for row in rows)

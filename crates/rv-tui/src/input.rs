@@ -15,6 +15,8 @@ pub enum DecodedInput {
         modifiers: KeyModifiers,
     },
     InvalidByte(u8),
+    /// A direct read can produce NUL or a legacy UTF-8 codepoint.
+    NativeCodepoint(u32),
 }
 
 /// Incremental terminal codes and UTF-8. The caller owns the deadline and I/O.
@@ -27,6 +29,7 @@ pub struct InputDecoder {
     pending: Vec<u8>,
     needs_timeout: bool,
     native_utf8: bool,
+    direct_read: bool,
     native_widths: Vec<usize>,
     raw_lengths: Vec<usize>,
 }
@@ -87,6 +90,7 @@ impl Default for InputDecoder {
             pending: Vec::new(),
             needs_timeout: false,
             native_utf8: false,
+            direct_read: false,
             native_widths: Vec::new(),
             raw_lengths: Vec::new(),
         }
@@ -108,6 +112,7 @@ impl InputDecoder {
             codes: self.codes.clone(),
             fallback_codes: self.fallback_codes.clone(),
             native_utf8: self.native_utf8,
+            direct_read: true,
             ..Self::default()
         }
     }
@@ -280,7 +285,9 @@ impl InputDecoder {
                             DecodedInput::Termcode {
                                 modifiers: target, ..
                             } => *target |= modifiers,
-                            DecodedInput::InvalidByte(_) | DecodedInput::RawTermcode { .. } => {
+                            DecodedInput::InvalidByte(_)
+                            | DecodedInput::NativeCodepoint(_)
+                            | DecodedInput::RawTermcode { .. } => {
                                 unreachable!("key binding")
                             }
                         }
@@ -309,7 +316,9 @@ impl InputDecoder {
                             _ => 3,
                         }) + usize::from(!key.modifiers.is_empty()) * 3
                     }
-                    DecodedInput::InvalidByte(_) | DecodedInput::RawTermcode { .. } => {
+                    DecodedInput::InvalidByte(_)
+                    | DecodedInput::NativeCodepoint(_)
+                    | DecodedInput::RawTermcode { .. } => {
                         unreachable!("binding")
                     }
                 });
@@ -331,15 +340,30 @@ impl InputDecoder {
                         0xf8..=0xfb => 5,
                         _ => 6,
                     };
-                    if bytes.len() < width {
-                        break;
-                    }
+                    let escaped;
+                    let (sequence, raw_length) = if self.direct_read {
+                        let Some((sequence, length)) = direct_utf8_prefix(bytes, width) else {
+                            break;
+                        };
+                        escaped = sequence;
+                        (&escaped[..width], length)
+                    } else {
+                        let Some(sequence) = bytes.get(..width) else {
+                            break;
+                        };
+                        (sequence, width)
+                    };
                     let mut value = u32::from(bytes[0] & (0x7f >> width));
-                    let valid = bytes[1..width].iter().all(|byte| byte & 0xc0 == 0x80);
-                    for byte in &bytes[1..width] {
+                    let valid = sequence[1..].iter().all(|byte| byte & 0xc0 == 0x80);
+                    for byte in &sequence[1..] {
                         value = (value << 6) | u32::from(byte & 63);
                     }
-                    let key = if valid {
+                    let key = if valid
+                        && self.direct_read
+                        && (value == 0 || char::from_u32(value).is_none())
+                    {
+                        Some(DecodedInput::NativeCodepoint(value))
+                    } else if valid {
                         char::from_u32(value).map(|c| {
                             let code = match c {
                                 '\r' => KeyCode::Enter,
@@ -354,9 +378,9 @@ impl InputDecoder {
                         None
                     };
                     output.push(key.unwrap_or(DecodedInput::InvalidByte(bytes[0])));
-                    widths.push(Self::native_bytes_len(&bytes[..width]));
-                    consumed += width;
-                    raw_lengths.push(width);
+                    widths.push(Self::native_bytes_len(&bytes[..raw_length]));
+                    consumed += raw_length;
+                    raw_lengths.push(raw_length);
                     expired = false;
                     continue;
                 }
@@ -405,4 +429,24 @@ impl InputDecoder {
         self.raw_lengths = raw_lengths;
         output
     }
+}
+
+// Vim's direct read runs fix_input_buffer before testing and decoding the width.
+fn direct_utf8_prefix(bytes: &[u8], width: usize) -> Option<([u8; 6], usize)> {
+    let mut sequence = [0; 6];
+    let mut filled = 0;
+    for (at, byte) in bytes.iter().enumerate() {
+        let escaped = match byte {
+            0 => b"\x80\xffX".as_slice(),
+            0x80 => b"\x80\xfeX".as_slice(),
+            _ => std::slice::from_ref(byte),
+        };
+        let count = escaped.len().min(width - filled);
+        sequence[filled..filled + count].copy_from_slice(&escaped[..count]);
+        filled += count;
+        if filled == width {
+            return Some((sequence, at + 1));
+        }
+    }
+    None
 }

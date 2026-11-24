@@ -673,6 +673,11 @@ impl Editor {
     }
     pub(super) fn consume_key(&mut self, key: Key) -> Vec<Effect> {
         self.insert_escape_preview = false;
+        let direct_zero = matches!(key, Key::Native(value) if value.value() == 0)
+            && self
+                .current_input
+                .is_some_and(|input| input.source == KeySource::Typed && !input.remap);
+        let key = if direct_zero { Key::Char('\0') } else { key };
         let received_key = key;
         if self.consume_completion_page_key(key) {
             return Vec::new();
@@ -779,7 +784,7 @@ impl Editor {
         } else {
             0
         };
-        let completion_code = key.native_code();
+        let completion_code = if direct_zero { 0 } else { key.native_code() };
         let wildchar = match self.option("wildchar") {
             Some(crate::OptionValue::Int(value)) => *value,
             _ => 9,
@@ -805,7 +810,7 @@ impl Editor {
             && self.search_input.is_none()
             && !self.command_line_literal
             && ((completion_code == wildchar && typed && !self.command_line_wild_escape)
-                || (completion_code == wildcharm && wildcharm != 0));
+                || (completion_code == wildcharm && (wildcharm != 0 || direct_zero)));
         self.command_line_wild_escape = false;
         let backtab_key = key == Key::from_terminal_code(*b"kB", 0)
             || matches!(key, Key::Modified { character: '\t', modifiers } if modifiers & 2 != 0);

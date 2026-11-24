@@ -38,6 +38,7 @@ fn observe(input: DecodedInput) -> Value {
             code => panic!("unexpected literal key {code:?}"),
         },
         DecodedInput::InvalidByte(byte) => return json!({"raw":byte}),
+        DecodedInput::NativeCodepoint(value) => vec![value],
     };
     json!({"chars":chars})
 }

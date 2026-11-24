@@ -1151,6 +1151,7 @@ pub(crate) fn decoded_event(decoded: DecodedInput) -> Option<Event> {
         DecodedInput::RawTermcode { .. } => unreachable!("unwrapped terminal candidate"),
         DecodedInput::Key(key) => normalize_key(key.code, key.modifiers)?,
         DecodedInput::InvalidByte(byte) => Key::Char(char::from(byte)),
+        DecodedInput::NativeCodepoint(value) => Key::Native(rv_core::NativeCodepoint::new(value)?),
         DecodedInput::Termcode {
             name: [242, byte],
             modifiers,
