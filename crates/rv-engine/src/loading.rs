@@ -962,7 +962,9 @@ impl Editor {
                 None
             };
         let read_current_file = path.is_none();
-        if let Some(path) = path.as_ref() {
+        if self.cpoptions_contains(b'a')
+            && let Some(path) = path.as_ref()
+        {
             let alternate = if self.startup_read_argument_name() == Some(path.as_path()) {
                 self.windows[self.active_window].buffer
             } else {

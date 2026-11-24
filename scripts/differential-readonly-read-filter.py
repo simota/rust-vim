@@ -23,6 +23,9 @@ for kind in ['read-current', 'read-current-bar', 'read-self', 'read-self-bar', '
     for interrupted in [False, True]:
         CASES.append({'kind': kind, 'interrupted': interrupted})
 assert len(CASES) == 102
+CASES.extend({'kind': kind, 'interrupted': interrupted, 'no_alternate_read': True}
+             for kind in ['read', 'read-self'] for interrupted in [False, True])
+assert len(CASES) == 106
 rows, failures = [], []
 output = ROOT / 'target/readonly-read-filter-differential.json'
 for index, case in enumerate(CASES):
@@ -48,6 +51,8 @@ for index, case in enumerate(CASES):
             'pipe-read': r"read !printf 'added\n'", 'pipe-filter': r"%!printf 'added\n'", 'anonymous': 'read',
         }[kind]
         prelude = ':set nostmp\r' if kind.startswith('pipe-') else (':enew\r:set ro\r' if kind == 'anonymous' else '')
+        if case.get('no_alternate_read'):
+            prelude += ':set cpo-=a\r'
         native, error, screen, raw = native_warning_state(
             initial, prelude, command, '', '', case['interrupted'], root, normal=False, warning_expected=(kind != 'read-global' or any(line.startswith('a') for line in initial.split('\n'))),
             after_interrupt=case.get('after_interrupt', ''))
@@ -83,6 +88,6 @@ for index, case in enumerate(CASES):
                                       'failures': failures}, ensure_ascii=False))
         if index % 5 == 0 or differences:
             print('readonly read/filter', index + 1, '/', len(CASES), differences, flush=True)
-assert len(rows) == 102
+assert len(rows) == len(CASES)
 assert not failures, [(row['input'], row['differences']) for row in failures]
-print('Readonly read/filter: 102 full states/undo counters/saved bytes matched', flush=True)
+print(f'Readonly read/filter: {len(CASES)} full states/undo counters/saved bytes matched', flush=True)

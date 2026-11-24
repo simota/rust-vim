@@ -485,6 +485,7 @@ impl Editor {
                     .write_refusal("E45: 'readonly' option is set (add ! to override)", silence));
             }
             if append
+                && self.cpoptions_contains(b'A')
                 && let Some(path) = path
                 && self.find_named_buffer(&path) != Some(current_id)
             {
@@ -574,7 +575,7 @@ impl Editor {
             && let std::collections::hash_map::Entry::Vacant(entry) = self.buffer_names.entry(id)
         {
             entry.insert(path.clone());
-        } else if !associate {
+        } else if !associate && self.cpoptions_contains(b'A') {
             let alternate = self.name_buffer(path.clone());
             self.windows[self.active_window].alternate = Some(alternate);
         }

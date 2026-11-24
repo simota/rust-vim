@@ -706,9 +706,10 @@ impl Editor {
                 ReadonlyIntent::ReadFile { path, after, .. } => {
                     let cursor = self.windows[self.active_window].cursor;
                     self.with_context_marks(|buffer| buffer.save_undo_lines(after, 0, cursor));
-                    if let Some(id) = path
-                        .as_deref()
-                        .and_then(|path| self.find_named_buffer(path))
+                    if self.cpoptions_contains(b'a')
+                        && let Some(id) = path
+                            .as_deref()
+                            .and_then(|path| self.find_named_buffer(path))
                     {
                         self.windows[self.active_window].alternate = Some(id);
                     }
