@@ -590,8 +590,9 @@ impl StreamedOutput {
                     prompt,
                 } => {
                     let mut cells = message_cells(lines, highlights, cols, ambiwidth);
-                    rv_tui::replay_scrolled_messages(
+                    let cursor = rv_tui::replay_scrolled_messages(
                         out,
+                        cols,
                         rows,
                         positioned_cells(positioned, cols, ambiwidth)
                             .chain(cells.by_ref().take(*replayed).map(|cells| vec![(0, cells)])),
@@ -601,7 +602,7 @@ impl StreamedOutput {
                         out,
                         dimensions,
                         rows - 1,
-                        *replayed == 0 && positioned.is_empty(),
+                        cursor,
                         cells.chain(prompt_cells(prompt, cols, ambiwidth)),
                         output,
                     )?;
@@ -615,6 +616,7 @@ impl StreamedOutput {
                     positioned,
                     ..
                 } => {
+                    let mut cursor = None;
                     if *moved {
                         if *insert {
                             rv_tui::restore_mode_scroll_rows(out, rows, 1, false, output)?;
@@ -630,8 +632,9 @@ impl StreamedOutput {
                                 output,
                             )?;
                         } else {
-                            rv_tui::replay_positioned_messages(
+                            cursor = rv_tui::replay_positioned_messages(
                                 out,
+                                cols,
                                 positioned_cells(positioned, cols, ambiwidth)
                                     .take(usize::from(rows - 1)),
                                 !insert,
@@ -639,7 +642,20 @@ impl StreamedOutput {
                             )?;
                         }
                     }
-                    self.replace_prompt(out, dimensions, rv_engine::more_prompt(false), output)?;
+                    let prompt = rv_engine::more_prompt(false);
+                    if !insert && cursor.is_some() {
+                        rv_tui::append_scrolled_messages(
+                            out,
+                            dimensions,
+                            rows - 1,
+                            cursor,
+                            prompt_cells(prompt, cols, ambiwidth),
+                            output,
+                        )?;
+                        self.prompt = prompt;
+                    } else {
+                        self.replace_prompt(out, dimensions, prompt, output)?;
+                    }
                 }
                 HistoryScreenChange::Replace {
                     rows_back,
@@ -781,7 +797,7 @@ fn append_history(
         out,
         dimensions,
         usize::from(dimensions.1 - 1).saturating_sub(history.minimum_scroll()) as u16,
-        true,
+        None,
         lines.chain(prompt_cells(history.prompt(), cols, ambiwidth)),
         output,
     )

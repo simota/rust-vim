@@ -202,6 +202,13 @@ CASES = [
           b" ", b"b", b" ", b"G", b"\r"], b"12")
         for cols in (9, 10, 11)
     ],
+    *[
+        (f"paging through {count} {option.decode()} queries at {cols} columns", (8, cols),
+         [b"i", b"1", b"2", b":", b"set " + b" ".join([b"nu? " + option + b"?"] * count) + b"\r",
+          b" ", b"b", b" ", b"G", b"\r"], b"12")
+        for cols in (9, 10, 11)
+        for option, count in ((b"shm", 3), (b"smd", 4), (b"smd", 5), (b"smd", 6))
+    ],
 ]
 
 

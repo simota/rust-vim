@@ -801,49 +801,89 @@ pub fn scroll_mode_pager(
 
 pub fn replay_scrolled_messages(
     out: &mut impl Write,
+    cols: u16,
     rows: u16,
     lines: impl IntoIterator<Item = impl IntoIterator<Item = (u16, Vec<Cell>)>>,
     output: TerminalOutput<'_>,
-) -> io::Result<()> {
+) -> io::Result<Option<(u16, u16)>> {
     let footer = rows - 1;
+    let mut cursor = None;
     for (index, chunks) in lines.into_iter().enumerate() {
-        move_cursor(out, 0, footer, output.cursor_address)?;
+        move_replay_cursor(out, cursor, (0, footer), cols, output)?;
         out.write_all(b"\r\n")?;
-        if index == 0 {
+        cursor = Some(if index == 0 {
             move_cursor(out, 0, footer - 1, output.cursor_address)?;
             out.write_all(output.clear_to_end_of_line.unwrap_or(b"\x1b[K"))?;
-        }
-        write_positioned_message_row(out, footer - 1, chunks, output)?;
+            (0, footer - 1)
+        } else {
+            (0, footer)
+        });
+        write_positioned_message_row(out, footer - 1, chunks, cols, &mut cursor, output)?;
     }
-    Ok(())
+    Ok(cursor)
 }
 
 pub fn replay_positioned_messages(
     out: &mut impl Write,
+    cols: u16,
     lines: impl IntoIterator<Item = impl IntoIterator<Item = (u16, Vec<Cell>)>>,
     clear_screen: bool,
     output: TerminalOutput<'_>,
-) -> io::Result<()> {
+) -> io::Result<Option<(u16, u16)>> {
     if clear_screen {
         clear_replay_screen(out, output)?;
     }
+    let mut cursor = None;
     for (row, chunks) in lines.into_iter().enumerate() {
-        write_positioned_message_row(out, row as u16, chunks, output)?;
+        write_positioned_message_row(out, row as u16, chunks, cols, &mut cursor, output)?;
     }
-    Ok(())
+    Ok(cursor)
 }
 
 fn write_positioned_message_row(
     out: &mut impl Write,
     row: u16,
     chunks: impl IntoIterator<Item = (u16, Vec<Cell>)>,
+    cols: u16,
+    cursor: &mut Option<(u16, u16)>,
     output: TerminalOutput<'_>,
 ) -> io::Result<()> {
     for (column, cells) in chunks {
-        move_cursor(out, column, row, output.cursor_address)?;
+        move_replay_cursor(out, *cursor, (column, row), cols, output)?;
         write_message_cells(out, &cells, output)?;
+        *cursor = Some((
+            column + cells.iter().map(|cell| cell.width).sum::<u16>(),
+            row,
+        ));
     }
     Ok(())
+}
+
+fn move_replay_cursor(
+    out: &mut impl Write,
+    previous: Option<(u16, u16)>,
+    (column, row): (u16, u16),
+    cols: u16,
+    output: TerminalOutput<'_>,
+) -> io::Result<()> {
+    if let Some((old_column, old_row)) = previous {
+        if (old_column, old_row) == (column, row) {
+            return Ok(());
+        }
+        if column == 0 && old_column < cols {
+            match row.checked_sub(old_row) {
+                Some(0) => return out.write_all(b"\r"),
+                Some(lines @ 1..=3) => {
+                    for _ in 0..lines {
+                        out.write_all(b"\r\n")?;
+                    }
+                    return Ok(());
+                }
+                _ => {}
+            }
+        }
+    }
+    move_cursor(out, column, row, output.cursor_address)
 }
 
 /// Write logical message rows, scrolling the physical terminal at its footer.
@@ -851,7 +891,7 @@ pub fn append_scrolled_messages(
     out: &mut impl Write,
     (cols, rows): (u16, u16),
     start: u16,
-    clear: bool,
+    mut previous: Option<(u16, u16)>,
     lines: impl IntoIterator<Item = Vec<Cell>>,
     output: TerminalOutput<'_>,
 ) -> io::Result<()> {
@@ -861,7 +901,7 @@ pub fn append_scrolled_messages(
         queue!(out, Hide)?;
     }
     let footer = rows - 1;
-    if clear {
+    if previous.is_none() {
         for row in start..rows {
             move_cursor(out, 0, row, output.cursor_address)?;
             out.write_all(output.clear_to_end_of_line.unwrap_or(b"\x1b[K"))?;
@@ -880,12 +920,13 @@ pub fn append_scrolled_messages(
             before_scroll = prefix;
             after_scroll = Some(last);
         }
-        move_cursor(out, 0, row, output.cursor_address)?;
+        move_replay_cursor(out, previous.take(), (0, row), cols, output)?;
         write_message_cells(out, before_scroll, output)?;
         if lines.peek().is_some() {
             if row == footer {
                 out.write_all(b"\r\n")?;
             } else {
+                previous = Some((cells.iter().map(|cell| cell.width).sum::<u16>(), row));
                 row += 1;
             }
         }
