@@ -397,7 +397,7 @@ fn cell_attributes(style: Style, color_count: Option<i64>) -> CellAttributes {
         }
         Style::EndOfBuffer => match color_count {
             Some(..=1) => attrs.bold = true,
-            Some(2..=7 | 9..=15) => attrs.foreground = Some(Color::Red),
+            Some(2..=7 | 9..=15 | 17..=87 | 89..=255) => attrs.foreground = Some(Color::Red),
             Some(8) => {
                 attrs.bold = true;
                 attrs.foreground = Some(Color::DarkBlue);

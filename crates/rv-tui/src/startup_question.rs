@@ -159,19 +159,36 @@ fn draw_body<'a>(
     let mut cursor = None;
     let mut style = Style::Normal;
     let mut numbering = false;
-    let colors = question.eight_color_xterm.then_some(8);
-    let number_color: &[u8] = if question.eight_color_xterm {
-        b"\x1b[33m"
-    } else {
-        b"\x1b[38;5;130m"
+    let colors = question.color_count;
+    let color_end_of_buffer = !matches!(colors, Some(..=1));
+    let number_highlight: &[u8] = match colors {
+        Some(..=1) => b"\x1b[4m",
+        Some(8 | 16) => b"\x1b[33m",
+        Some(88) => b"\x1b[38;5;32m",
+        Some(..=255) => b"\x1b[36m",
+        _ => b"\x1b[38;5;130m",
     };
     for row in 0..rows - 1 {
         let first = body.cell(0, row).unwrap();
         let end_of_buffer = first.style == Style::EndOfBuffer;
+        let fill_end_of_buffer = end_of_buffer && color_end_of_buffer;
+        if end_of_buffer
+            && !fill_end_of_buffer
+            && prior.is_some_and(|old| (1..cols).any(|col| old.cell(col, row) != Some(blank)))
+        {
+            if style != Style::Normal || numbering {
+                drawing.push(b"\x1b[m", true, Paint::None);
+                style = Style::Normal;
+                numbering = false;
+            }
+            drawing.position(1, row)?;
+            drawing.push(b"\x1b[K", true, Paint::EraseLineEnd);
+            cursor = Some((1, row));
+        }
         for col in 0..cols {
             let cell = body.cell(col, row).unwrap();
             let number = col < question.number_width && !end_of_buffer;
-            if cell.width == 0 || (!end_of_buffer && !number && cell == blank) {
+            if cell.width == 0 || (!(number || fill_end_of_buffer) && cell == blank) {
                 continue;
             }
             let next_style = if end_of_buffer {
@@ -209,7 +226,7 @@ fn draw_body<'a>(
                     drawing.push(b"\x1b[7m", true, Paint::None);
                 }
                 if number {
-                    drawing.push(number_color, true, Paint::None);
+                    drawing.push(number_highlight, true, Paint::None);
                 }
                 style = next_style;
                 numbering = number;
@@ -265,7 +282,7 @@ pub struct CookedQuestion<'a> {
     pub prefix: CookedQuestionPrefix,
     pub first_body: Option<(&'a Frame, &'a [bool])>,
     pub number_width: u16,
-    pub eight_color_xterm: bool,
+    pub color_count: Option<i64>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -276,8 +293,7 @@ pub enum CookedQuestionPrefix {
     ReadReportAndPrint,
 }
 
-/// Draw the first cooked xterm question if the body fills the terminal output buffer.
-/// The question is written between the already-flushed drawing and the pending drawing.
+/// Draw the first cooked xterm question between flushed and pending body output.
 pub fn draw_buffered_startup_question(
     out: &mut impl Write,
     body: &Frame,
@@ -333,6 +349,7 @@ pub fn draw_buffered_startup_question(
     if drawing.flushed == 0
         && question.first_body.is_none()
         && question.prefix != CookedQuestionPrefix::ReadReport
+        && question.color_count.is_none()
     {
         return Ok(false);
     }

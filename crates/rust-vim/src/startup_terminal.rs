@@ -391,10 +391,11 @@ fn poll_with_input(
         let can_buffer = previous.is_none()
             && io::stdout().is_terminal()
             && term.as_deref().is_ok_and(|term| term.starts_with("xterm"))
-            && editor.configured_color_count().is_none()
-            && [*b"cm", *b"cd", *b"vi", *b"ve", *b"me", *b"md", *b"mr"]
-                .iter()
-                .all(|&code| editor.output_terminal_override(code).is_none());
+            && [
+                *b"cm", *b"cd", *b"vi", *b"ve", *b"me", *b"md", *b"mr", *b"AF", *b"AB",
+            ]
+            .iter()
+            .all(|&code| editor.output_terminal_override(code).is_none());
         let has_cooked_prefix = !prior_prints.is_empty() || can_buffer && report_bytes.is_some();
         if has_cooked_prefix || can_buffer {
             let first_body = has_cooked_prefix
@@ -442,7 +443,9 @@ fn poll_with_input(
                             .as_ref()
                             .map(|(frame, wraps)| (frame, wraps.as_slice())),
                         number_width: editor.presentation_number_gutter_width(),
-                        eight_color_xterm: term.as_deref() == Ok("xterm"),
+                        color_count: editor
+                            .configured_color_count()
+                            .or_else(|| (term.as_deref() == Ok("xterm")).then_some(8)),
                     },
                 )? {
                     buffered_body = Some(body);

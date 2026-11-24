@@ -148,17 +148,33 @@ for length, cols in [(3, 160), (1025, 80), (1025, 160), (2049, 80)]:
     GENERATED_CONFIRM_WIDTHS[label] = cols
     CASES.append((label, b'normal! i' + body + b'\ns/^/Y/c\n', b'y', b'Y' + body + b'\n'))
 XTERM_CONFIRMATIONS = set()
-XTERM_BUFFERED_CONFIRMATIONS = set()
+COOKED_BYTE_CONFIRMATIONS = set()
 for length, cols, number in [(3, 80, False), (760, 80, False), (1023, 160, False),
                              (1025, 160, False), (1025, 160, True)]:
     label = f'xterm-confirm-{length}-{cols}' + ('-number' if number else '')
     body = b'Z' * length
     config = b'set number\n' if number else b''
     XTERM_CONFIRMATIONS.add(label)
-    if length > 3:
-        XTERM_BUFFERED_CONFIRMATIONS.add(label)
+    COOKED_BYTE_CONFIRMATIONS.add(label)
     GENERATED_CONFIRM_WIDTHS[label] = cols
     CASES.append((label, config + b'normal! i' + body + b'\ns/^/Y/c\n', b'y', b'Y' + body + b'\n'))
+for colors, length, cols, edited in [(1, 1025, 40, True), (1, 1025, 160, False),
+                                    (8, 1025, 160, False), (16, 1025, 80, False),
+                                    (17, 1025, 160, False), (88, 1025, 160, False),
+                                    (256, 3, 160, True)]:
+    label = f'color-confirm-{colors}-{length}-{cols}'
+    config = f'set t_Co={colors}\n'.encode()
+    body = b'Z' * length
+    if edited:
+        FILE_CONFIRM_WIDTHS[label] = cols
+        config += b'edit! @SOURCE@\ns/.*/' + body + b'/\n2s/^/Y/c\n'
+        expected = body + b'\nYnext\nlast\nend\n'
+    else:
+        GENERATED_CONFIRM_WIDTHS[label] = cols
+        COOKED_BYTE_CONFIRMATIONS.add(label)
+        config += b'normal! i' + body + b'\ns/^/Y/c\n'
+        expected = b'Y' + body + b'\n'
+    CASES.append((label, config, b'y', expected))
 observations = []
 for label, config, answer, expected in CASES:
     row = {'label': label, 'config': list(config), 'answer': list(answer), 'expected': list(expected)}
@@ -285,7 +301,7 @@ for label, config, answer, expected in CASES:
                 os.close(master)
                 os.close(slave)
     row['differences'] = [key for key in ['initial', 'before_enter', 'canonical', 'echo', 'question_before_enter', 'ready', 'before_acknowledgement', 'acknowledgements', 'saved', 'source', 'exit', 'restored'] if row['native'][key] != row['rust'][key]]
-    if label in XTERM_BUFFERED_CONFIRMATIONS:
+    if label in COOKED_BYTE_CONFIRMATIONS:
         native, rust = row['native'], row['rust']
         if native['raw'][:native['events'][0]['raw_size']] != rust['raw'][:rust['events'][0]['raw_size']]:
             row['differences'].append('buffered_startup_bytes')
