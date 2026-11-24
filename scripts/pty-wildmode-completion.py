@@ -69,20 +69,43 @@ cases = [
     ('control-a-escaped-files', 'full', b':edit sp', 80, [b'\x01']),
     ('control-a-file-cycle', 'full', b':edit pre', 80, [b'\t', b'\x01', b'\x10']),
     ('control-a-ignores-wildmode', 'list,longest', b':se', 80, [b'\x01']),
+    ('unchanged-longest-list', 'longest,list,full', b':set wild', 80, tabs),
+    ('unchanged-longest-full-list', 'longest,full,list', b':set wild', 80, tabs),
+    ('unchanged-file-longest-list', 'longest,list,full', b':edit prefix-', 80, tabs),
+    ('later-list-longest', 'full,list:longest,full', b':set wild', 80, tabs),
+    ('wildmenu-unchanged-longest-full', 'longest,full', b':set wild', 80, tabs),
+    ('wildmenu-extended-longest-full', 'longest,full', b':se', 80, tabs),
+    ('wildmenu-list-and-full', 'list:full', b':se', 80, tabs),
+    ('wildmenu-list-then-full', 'list,full', b':se', 80, tabs),
+    ('unchanged-longest-lastused', 'longest:lastused,list,full', b':set wild', 80, tabs),
+    ('wildmenu-scroll-arrows', 'longest,full', b':set wild', 40,
+     [b'\t'] * 7 + [b'\x1b[D'] * 3 + [b'\x1b[C'] * 2),
+    ('wildmenu-file-spaces', 'full', b':edit sp', 80, tabs),
+    ('wildmenu-file-spaces-narrow', 'longest,full', b':edit sp', 25, tabs),
+    ('wildmenu-file-backslash', 'full', b':edit bs', 80, tabs),
+    ('wildmenu-shrink', 'longest,full', b':set wild', 80,
+     [b'\t'] * 6 + [(24, 40), b'\x1b[D', b'\x1b[C']),
+    ('wildmenu-grow', 'longest,full', b':set wild', 40,
+     [b'\t'] * 6 + [(24, 80), b'\x1b[D', b'\x1b[C']),
 ]
 records = []
-with tempfile.TemporaryDirectory(prefix='rv-wildmode-') as directory:
+with tempfile.TemporaryDirectory(prefix='rv-wildmode-') as directory, \
+        tempfile.TemporaryDirectory(prefix='rv-wildmode-backslash-') as backslashes:
     fixture = Path(directory)
     for name in ('prefix-one', 'prefix-two', 'space one', 'space two'):
         (fixture / name).write_bytes(original)
+    for name in (r'bs\one', r'bs\two'):
+        (Path(backslashes) / name).write_bytes(original)
     for name, mode, command, cols, keys in cases:
         row = {'name': name, 'mode': mode}
-        config = f':set wildmode={mode}\r'.encode()
+        menu = ' wildmenu' if name.startswith('wildmenu-') else ''
+        config = f':set wildmode={mode}{menu}\r'.encode()
+        cwd = Path(backslashes) if name == 'wildmenu-file-backslash' else fixture
         for side, native in [('native', True), ('rust', False)]:
             row[side] = report.observe(
                 (name, original, config, command, False), b'', native,
                 following=keys + [b'\x1b\x0c'], settle_command_escape=False,
-                initial_size=(24, cols), cwd=fixture,
+                initial_size=(24, cols), cwd=cwd,
             )
             assert row[side]['saved'] == row[side]['source'] == list(original)
         row['differences'] = [field for field in ('post', 'acknowledged', 'following', 'source',

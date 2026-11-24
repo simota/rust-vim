@@ -68,12 +68,28 @@ pub struct CommandCompletionMenu<'a> {
     pub matches: &'a [ByteText],
     pub selected: Option<usize>,
     pub show_tail: bool,
+    pub first_visible: usize,
+    file_labels: bool,
+}
+
+impl CommandCompletionMenu<'_> {
+    pub fn label(&self, index: usize) -> crate::MessageLine {
+        let candidate = &self.matches[index];
+        let bytes = if self.file_labels {
+            filename_list_label(candidate, self.show_tail).to_bytes()
+        } else {
+            candidate.to_bytes()
+        };
+        crate::format_native_message(&bytes, false)
+    }
 }
 
 pub(super) struct RetainedCompletionMenu {
     matches: Vec<ByteText>,
     selected: Option<usize>,
     show_tail: bool,
+    first_visible: usize,
+    file_labels: bool,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -86,11 +102,12 @@ pub(super) enum CompletionKey {
     Previous,
 }
 
-#[derive(Clone, Copy, Default)]
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
 pub(super) struct WildStage {
     full: bool,
     longest: bool,
     list: bool,
+    lastused: bool,
 }
 
 pub(super) fn parse_wildmode(value: &std::ffi::OsStr) -> Option<[WildStage; 4]> {
@@ -109,7 +126,7 @@ pub(super) fn parse_wildmode(value: &std::ffi::OsStr) -> Option<[WildStage; 4]> 
                     "full" => flags.full = true,
                     "longest" => flags.longest = true,
                     "list" => flags.list = true,
-                    "lastused" => {}
+                    "lastused" => flags.lastused = true,
                     _ => return None,
                 }
             }
@@ -142,18 +159,62 @@ pub(super) struct Cycle {
     stages: [WildStage; 4],
     listed: bool,
     menu: bool,
+    menu_visible: bool,
+    first_visible: usize,
     started_by_wild: bool,
     kind: Option<FilenameCompletionKind>,
 }
 
 impl Cycle {
     fn menu(&self) -> CommandCompletionMenu<'_> {
+        let file_labels = self.kind.is_some_and(file_menu_kind);
         CommandCompletionMenu {
             matches: &self.matches,
             selected: (self.index < self.matches.len()).then_some(self.index),
-            show_tail: self.kind.is_some_and(file_menu_kind)
-                && completion_uses_path_tail(&self.original),
+            show_tail: file_labels && completion_uses_path_tail(&self.original),
+            first_visible: self.first_visible,
+            file_labels,
         }
+    }
+
+    fn scroll_menu_to_selection(&mut self, columns: u16, ambiwidth: crate::Ambiwidth) {
+        let menu = self.menu();
+        let index = menu.selected.unwrap_or(0);
+        if index == 0 {
+            self.first_visible = 0;
+            return;
+        }
+        let width = |i| ambiwidth.width(menu.label(i).display());
+        let columns = usize::from(columns);
+        let mut first = self.first_visible;
+        let mut used = width(index) + 3;
+        let mut add_left = index < first;
+        if add_left {
+            first = index;
+        } else {
+            used += (first..index).map(|i| width(i) + 2).sum::<usize>();
+            if first > 0 {
+                used += 2;
+            }
+            if used > columns {
+                first = index;
+                used = 2;
+                add_left = (index..menu.matches.len()).all(|i| {
+                    used += width(i) + 2;
+                    used < columns
+                });
+            }
+        }
+        if add_left {
+            while first > 0 {
+                used += width(first - 1) + 2;
+                if used >= columns {
+                    break;
+                }
+                first -= 1;
+            }
+        }
+        self.first_visible = first;
     }
 
     fn longest_match(&self, ignorecase: bool) -> ByteText {
@@ -484,6 +545,8 @@ impl Editor {
             stages,
             listed: false,
             menu: false,
+            menu_visible: false,
+            first_visible: 0,
             started_by_wild: key == CompletionKey::Wild,
             kind,
         };
@@ -505,41 +568,69 @@ impl Editor {
                 self.retained_completion_menu = Some(RetainedCompletionMenu {
                     selected: menu.selected,
                     show_tail: menu.show_tail,
+                    first_visible: menu.first_visible,
+                    file_labels: menu.file_labels,
                     matches: cycle.matches,
                 });
             }
             return;
         }
         let menu_already_visible = cycle.menu;
+        let wildmenu = self.option("wildmenu") == Some(&crate::OptionValue::Bool(true));
+        let first_longest_only = first
+            && key == CompletionKey::Wild
+            && cycle.matches.len() > 1
+            && cycle.stages[0]
+                == (WildStage {
+                    longest: true,
+                    ..WildStage::default()
+                });
+        let skipped_longest = first_longest_only && !self.apply_longest_completion(&mut cycle);
+        if skipped_longest {
+            // Vim consumes an unchanged plain longest stage during the first Tab.
+            cycle.stage = 1;
+        }
         if cycle.stages[cycle.stage].full
             && key != CompletionKey::Longest
             && (first || matches!(key, CompletionKey::Wild))
-            && self.option("wildmenu") == Some(&crate::OptionValue::Bool(true))
+            && wildmenu
         {
             cycle.menu = true;
             self.retained_completion_menu = None;
         }
+        let mut selected = false;
         if key == CompletionKey::Longest {
             self.apply_longest_completion(&mut cycle);
         } else if cycle.matches.len() == 1 || key != CompletionKey::Wild {
             let replacement = cycle.select(matches!(key, CompletionKey::Previous));
             self.replace_completion(&mut cycle, &replacement);
+            selected = true;
         } else {
             let stage = cycle.stages[cycle.stage];
             cycle.stage = (cycle.stage + 1).min(cycle.stages.len() - 1);
-            if stage.longest {
+            if stage.longest && (!first_longest_only || skipped_longest) {
                 self.apply_longest_completion(&mut cycle);
             }
             if stage.list && !cycle.listed && !menu_already_visible {
                 self.show_completion_candidates(&cycle.matches);
                 cycle.listed = true;
             }
-            if !stage.longest && (stage.full || (first && !stage.list)) {
+            let select_match = if skipped_longest {
+                stage.full && (stage.list || wildmenu)
+            } else {
+                stage.full || first && !stage.list
+            };
+            if !stage.longest && select_match {
                 let replacement = cycle.select(false);
                 self.replace_completion(&mut cycle, &replacement);
+                selected = true;
             }
         }
         if cycle.matches.len() > 1 {
+            if cycle.menu && (selected || !menu_already_visible) {
+                cycle.menu_visible = true;
+                cycle.scroll_menu_to_selection(self.cols, self.ambiwidth());
+            }
             if cycle.menu && !menu_already_visible {
                 self.reserve_wildmenu_status_line();
             }
@@ -576,7 +667,7 @@ impl Editor {
         }
     }
 
-    fn apply_longest_completion(&mut self, cycle: &mut Cycle) {
+    fn apply_longest_completion(&mut self, cycle: &mut Cycle) -> bool {
         let ignorecase = self.fileignorecase() && cycle.kind.is_some_and(file_menu_kind);
         let replacement = cycle.longest_match(ignorecase);
         cycle.index = cycle.matches.len();
@@ -590,9 +681,12 @@ impl Editor {
             .iter()
             .position(|byte| matches!(byte, b'*' | b'?'))
             .unwrap_or(pattern.len());
-        if replacement.to_bytes().len() >= minimum {
+        let replacement_len = replacement.to_bytes().len();
+        if replacement_len >= minimum {
             self.replace_completion(cycle, &replacement);
+            return replacement_len != pattern.len();
         }
+        false
     }
 
     fn replace_completion(&mut self, cycle: &mut Cycle, replacement: &ByteText) {
@@ -616,7 +710,11 @@ impl Editor {
     }
     pub fn command_completion_menu(&self) -> Option<CommandCompletionMenu<'_>> {
         self.command_line.as_ref()?;
-        if let Some(cycle) = self.command_completion.as_ref().filter(|cycle| cycle.menu) {
+        if let Some(cycle) = self
+            .command_completion
+            .as_ref()
+            .filter(|cycle| cycle.menu_visible)
+        {
             return Some(cycle.menu());
         }
         self.retained_completion_menu
@@ -625,7 +723,14 @@ impl Editor {
                 matches: &menu.matches,
                 selected: menu.selected,
                 show_tail: menu.show_tail,
+                first_visible: menu.first_visible,
+                file_labels: menu.file_labels,
             })
+    }
+    pub(super) fn hide_completion_menu_for_resize(&mut self) {
+        if let Some(cycle) = self.command_completion.as_mut() {
+            cycle.menu_visible = false;
+        }
     }
     pub(super) fn completion_menu_accepts_arrows(&self) -> bool {
         self.command_completion

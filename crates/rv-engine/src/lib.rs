@@ -1134,8 +1134,11 @@ impl Editor {
                 self.drain_input()
             }
             Event::Resize { cols, rows } => {
-                if (self.cols, self.rows) != (cols, rows) && self.option_report_clears_on_redraw() {
-                    self.clear_message();
+                if (self.cols, self.rows) != (cols, rows) {
+                    if self.option_report_clears_on_redraw() {
+                        self.clear_message();
+                    }
+                    self.hide_completion_menu_for_resize();
                 }
                 if self
                     .edit_file_report

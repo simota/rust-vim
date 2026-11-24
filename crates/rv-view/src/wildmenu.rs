@@ -1,5 +1,5 @@
 use crate::{Cell, Frame, Style};
-use rv_engine::{Ambiwidth, Editor, format_native_message};
+use rv_engine::{Ambiwidth, Editor};
 use unicode_segmentation::UnicodeSegmentation;
 
 pub(super) fn render(editor: &Editor, frame: &mut Frame) {
@@ -13,41 +13,7 @@ pub(super) fn render(editor: &Editor, frame: &mut Frame) {
     let row = row as u16;
     let columns = usize::from(columns);
     let ambiwidth = editor.ambiwidth();
-    let labels: Vec<_> = menu
-        .matches
-        .iter()
-        .map(|candidate| {
-            let bytes = candidate.to_bytes();
-            let bytes = if menu.show_tail {
-                let stem = bytes.strip_suffix(b"/").unwrap_or(&bytes);
-                let start = stem
-                    .iter()
-                    .rposition(|&byte| byte == b'/')
-                    .map_or(0, |i| i + 1);
-                &bytes[start..]
-            } else {
-                &bytes
-            };
-            format_native_message(bytes, false)
-        })
-        .collect();
-    let widths: Vec<_> = labels
-        .iter()
-        .map(|label| ambiwidth.width(label.display()))
-        .collect();
-    let last = widths.len() - 1;
-    let index = menu.selected.unwrap_or(0);
-    let mut first = index;
-    let mut used = widths[index] + if index == last { 0 } else { 3 };
-    while first > 0 {
-        let start = first - 1;
-        let left_marker = if start == 0 { 0 } else { 2 };
-        if used + widths[start] + 2 + left_marker > columns {
-            break;
-        }
-        used += widths[start] + 2;
-        first = start;
-    }
+    let first = menu.first_visible;
     for column in 0..columns as u16 {
         frame.set_cell(
             column,
@@ -62,11 +28,13 @@ pub(super) fn render(editor: &Editor, frame: &mut Frame) {
     if first > 0 {
         draw(frame, row, &mut column, "< ", Style::WildMenu, ambiwidth);
     }
-    for i in first..=last {
+    for i in first..menu.matches.len() {
+        let label = menu.label(i);
+        let width = ambiwidth.width(label.display());
         let separator = if i > first { 2 } else { 0 };
-        let right_marker = if i == last { 0 } else { 3 };
-        if column + separator + widths[i] + right_marker > columns && i > first {
-            draw(frame, row, &mut column, "  >", Style::WildMenu, ambiwidth);
+        if column + separator + width + 3 > columns {
+            let marker = if i == first { ">" } else { "  >" };
+            draw(frame, row, &mut column, marker, Style::WildMenu, ambiwidth);
             break;
         }
         if separator != 0 {
@@ -77,14 +45,7 @@ pub(super) fn render(editor: &Editor, frame: &mut Frame) {
         } else {
             Style::WildMenu
         };
-        draw(
-            frame,
-            row,
-            &mut column,
-            labels[i].display(),
-            style,
-            ambiwidth,
-        );
+        draw(frame, row, &mut column, label.display(), style, ambiwidth);
     }
 }
 
