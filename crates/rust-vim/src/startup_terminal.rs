@@ -195,6 +195,7 @@ fn poll_with_input(
                     }
                     let reports = startup.take_quit_write_reports();
                     let mut out = io::stdout().lock();
+                    write_startup_lines(&mut out, startup.overflow_reports_before_quit())?;
                     for (index, report) in reports.iter().enumerate() {
                         if index > 0 {
                             out.write_all(b"\r\n")?;
@@ -237,6 +238,23 @@ fn poll_with_input(
                         )?;
                         read_acknowledgement_key(&mut input, editor, response.make_contiguous())
                     })?);
+                } else if startup.is_complete()
+                    && startup.stdout_overflowed()
+                    && io::stdout().is_terminal()
+                    && let Some(output) = editor.history_output()
+                    && let Some(lines) = output.message_lines()
+                {
+                    pending_input = Some(rv_tui::with_raw_input(|| {
+                        {
+                            let mut out = io::stdout().lock();
+                            rv_tui::finish_startup_redraw(&mut out, Some((0, 0)), (0, 0))?;
+                            write_startup_lines(&mut out, lines)?;
+                            out.write_all(output.prompt().as_bytes())?;
+                            out.flush()?;
+                        }
+                        read_acknowledgement_key(&mut input, editor, &[])
+                    })?);
+                    effects.extend(startup.handle(editor, Event::Key(Key::Enter)));
                 }
                 break;
             };
@@ -459,6 +477,13 @@ fn poll_with_input(
         effects,
         input: pending_input,
     })
+}
+
+fn write_startup_lines(out: &mut impl Write, lines: &[rv_engine::MessageLine]) -> io::Result<()> {
+    for line in lines {
+        rv_tui::write_startup_output_line(out, line.bytes())?;
+    }
+    Ok(())
 }
 
 fn sync_dimensions(editor: &mut Editor, cols: &mut u16, rows: &mut u16) -> bool {

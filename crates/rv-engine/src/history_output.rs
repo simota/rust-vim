@@ -1092,6 +1092,14 @@ impl Editor {
             output.kept_text_message = kept_message;
         }
     }
+    pub fn scroll_startup_output_to_end(&mut self) {
+        if let Some(output) = &mut self.history_output {
+            output.paging = false;
+            output.page_end = usize::MAX;
+            output.shown = output.lines.len();
+            output.printed = output.shown;
+        }
+    }
     pub fn show_output(&mut self, lines: Vec<String>) {
         self.show_output_with_newlines(lines, false, false);
     }

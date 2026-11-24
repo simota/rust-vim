@@ -19,6 +19,8 @@ pub struct Startup {
     messages: Vec<String>,
     reports: Vec<rv_engine::MessageLine>,
     printed_stdout: Vec<u8>,
+    stdout_buffer_capacity: Option<usize>,
+    stdout_overflowed: bool,
     file: Option<PathBuf>,
     opening_file: bool,
     complete: bool,
@@ -56,6 +58,8 @@ impl Startup {
             messages: Vec::new(),
             reports: Vec::new(),
             printed_stdout: Vec::new(),
+            stdout_buffer_capacity: None,
+            stdout_overflowed: false,
             file,
             opening_file: false,
             complete: false,
@@ -270,10 +274,33 @@ impl Startup {
     pub(crate) fn take_printed_stdout(&mut self) -> Vec<u8> {
         std::mem::take(&mut self.printed_stdout)
     }
+    pub(crate) fn stdout_overflowed(&self) -> bool {
+        self.stdout_overflowed
+    }
+    pub(crate) fn overflow_reports_before_quit(&self) -> &[rv_engine::MessageLine] {
+        if self.stdout_overflowed {
+            &self.reports
+        } else {
+            &[]
+        }
+    }
     fn capture_prints(&mut self, editor: &mut Editor) {
         for mut line in editor.take_startup_prints() {
+            let capacity = *self
+                .stdout_buffer_capacity
+                .get_or_insert_with(stdout_buffer_capacity);
             self.printed_stdout.append(&mut line);
-            self.reports.push(String::new().into());
+            let flushed = (self.printed_stdout.len() - 1) / capacity * capacity;
+            if flushed == 0 {
+                self.reports.push(String::new().into());
+            } else {
+                let pending = self.printed_stdout.split_off(flushed);
+                let bytes = std::mem::replace(&mut self.printed_stdout, pending);
+                let display = String::from_utf8_lossy(&bytes).into_owned();
+                self.reports
+                    .push(rv_engine::MessageLine::new(bytes, display));
+                self.stdout_overflowed = true;
+            }
         }
     }
     pub fn poll(&mut self, editor: &mut Editor) -> Vec<Effect> {
@@ -467,6 +494,9 @@ impl Startup {
                     } else {
                         editor.show_message_lines_output(std::mem::take(&mut self.reports));
                     }
+                    if self.stdout_overflowed {
+                        editor.scroll_startup_output_to_end();
+                    }
                     effects.extend(self.release_input(editor));
                     return effects;
                 }
@@ -606,6 +636,20 @@ impl Startup {
         }
         effects
     }
+}
+
+fn stdout_buffer_capacity() -> usize {
+    use std::{os::fd::AsFd, os::unix::fs::MetadataExt};
+
+    let max = libc::BUFSIZ as usize;
+    std::io::stdout()
+        .as_fd()
+        .try_clone_to_owned()
+        .ok()
+        .and_then(|fd| std::fs::File::from(fd).metadata().ok())
+        .and_then(|metadata| usize::try_from(metadata.blksize()).ok())
+        .filter(|&size| size > 0)
+        .map_or(max, |size| max.min(size))
 }
 
 #[cfg(test)]

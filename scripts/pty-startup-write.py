@@ -51,6 +51,7 @@ class Case:
     preread_warning: bool = False
     interrupt_preread: bool = False
     printed: bytes | None = None
+    printed_during_startup: bytes | None = None
 
 
 CASES = [
@@ -106,6 +107,22 @@ CASES = [
          printed=b'', acknowledge=False),
     Case('substitute-printed-quit', b's/^/Z/p | q!\n', BODY, 'Z', '', quit=True, quit_report_row=23,
          columns=160, printed=b'Z'),
+    *[
+        Case(f'startup-print-buffer-{size}', b's/^/' + b'Z' * size + b'/p\n', BODY,
+             'Z' * min(size, 160), '', columns=160,
+             printed=b'Z' * (1 + (size - 1) % 1024),
+             printed_during_startup=b'Z' * (((size - 1) // 1024) * 1024))
+        for size in (1024, 1025, 4096, 4097, 8500)
+    ],
+    Case('startup-print-buffer-across-lines', b's/^/' + b'Z' * 1024 + b'/p | 2print\n', BODY,
+         'Z' * 160, '', columns=160, cursor_row=7, printed=b'next', printed_during_startup=b'Z' * 1024),
+    Case('startup-print-buffer-exact-screen-row', b's/^/' + b'Z' * 1025 + b'/p\n', BODY,
+         'Z' * 128, '', columns=128, printed=b'Z', printed_during_startup=b'Z' * 1024),
+    Case('startup-print-buffer-split-utf8', ('s/^/' + '界' * 342 + '/p\n').encode(), BODY,
+         '界' * 80, '', columns=160, printed='界'.encode()[1:],
+         printed_during_startup='界'.encode() * 341 + '界'.encode()[:1]),
+    Case('startup-print-buffer-quit', b's/^/' + b'Z' * 1025 + b'/p | q!\n', BODY,
+         'Z', '', columns=160, quit=True, quit_report_row=23, printed=b'Z'),
     Case('write-twice', INSERT + b'write\nwrite\n', EDITED, 'Z', WRITE_REPORT),
     Case('write-twice-on-line', INSERT + b'write | write\n', EDITED, 'Z', WRITE_REPORT),
     Case('write-normal-move-write', INSERT + b'write\nnormal! h\nwrite\n', EDITED, 'Z', WRITE_REPORT),
@@ -279,6 +296,16 @@ def observe(case, native, root):
                         os.kill(process.pid, signal.SIGINT)
                     acknowledgement = f'Interrupt: {ACK}' if case.interrupt_preread else ACK
                     initial = await_screen(lambda frame: acknowledgement in frame['rows'])
+                    if case.printed_during_startup is not None:
+                        before_screen = bytes(raw).partition(b'\x1b[?1049h')[0]
+                        if case.printed_during_startup:
+                            before_prompt, prompt, _ = before_screen.partition(ACK.encode())
+                            assert prompt, (case.name, native)
+                            before_prompt = re.sub(rb'\x1b\[[0-?]*[ -/]*[@-~]', b'', before_prompt)
+                            payload = before_prompt.rstrip(b'\r\n').rsplit(b'\r\n', 1)[-1]
+                            assert payload == case.printed_during_startup, (case.name, native)
+                        else:
+                            assert b'Z' not in before_screen, (case.name, native)
                     if case.preread_warning:
                         header = b'Error detected while processing ' + os.fsencode(config) + b':'
                         warning = b'line    2:W10: Warning: Changing a readonly file'
@@ -330,6 +357,6 @@ for case in CASES:
     results.append({'label': case.name, 'native': native, 'rust': rust, 'differences': differences})
     OUTPUT.write_text(json.dumps({'observations': results}))
     print(case.name, differences, flush=True)
-assert len(results) == 92
+assert len(results) == 101
 assert not any(row['differences'] for row in results)
 print(f'Startup write: {len(results)} Main/Native PTY pairs matched', flush=True)

@@ -216,6 +216,11 @@ pub fn startup_read_report_bytes(
     out.flush()
 }
 
+pub fn write_startup_output_line(out: &mut impl Write, bytes: &[u8]) -> io::Result<()> {
+    out.write_all(bytes)?;
+    queue!(out, Clear(ClearType::FromCursorDown), Print("\r\n"))
+}
+
 pub fn finish_startup_redraw(
     out: &mut impl Write,
     clear_from: Option<(u16, u16)>,
