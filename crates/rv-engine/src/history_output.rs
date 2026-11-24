@@ -461,7 +461,7 @@ impl HistoryOutput {
                     .min(self.shown);
                 self.shown = self.lines.len().min(self.page_end);
             }
-            if !self.completion_listing {
+            if !self.completion_listing || !self.screen_changes.is_empty() {
                 let first = self.shown.saturating_sub(page);
                 let moved = before != self.shown;
                 if moved
@@ -517,7 +517,7 @@ impl HistoryOutput {
         self.page_end = self.shown.saturating_add(count);
         self.shown = self.lines.len().min(self.page_end);
         self.printed = self.printed.max(self.shown);
-        if !self.completion_listing {
+        if !self.completion_listing || !self.screen_changes.is_empty() {
             self.record_screen_change(HistoryScreenChange::Forward {
                 lines: self.lines[first..self.shown].to_vec(),
                 highlights: self.screen_highlights(first..self.shown),
@@ -1516,9 +1516,10 @@ impl Editor {
         let heading = echo.physical_rows(self.cols).next().unwrap_or_default();
         let previous = self
             .command_completion_output
-            .as_ref()
+            .take()
             .filter(|output| output.completion_listing);
         let mut lines = previous
+            .as_ref()
             .map(|output| output.lines[..output.shown].to_vec())
             .unwrap_or_default();
         let begin = lines.len();
@@ -1544,12 +1545,49 @@ impl Editor {
         );
         output.streaming = true;
         output.completion_listing = true;
+        let replay = previous.filter(|output| !output.screen_changes.is_empty());
+        let replaying = replay.is_some();
+        if let Some(previous) = replay {
+            let prefix_end = output
+                .positions
+                .iter()
+                .position(|&position| position == (begin, 0))
+                .map_or(0, |index| index + 1);
+            output
+                .lines
+                .splice(..prefix_end, previous.lines[..begin].iter().cloned());
+            output
+                .positions
+                .splice(..prefix_end, (1..=begin).map(|index| (index, 0)));
+            output.display_identity = previous.display_identity;
+            output.screen_changes = previous.screen_changes;
+        }
         if output.paging {
             output.page_end = begin.saturating_add(usize::from(self.rows).max(1));
-            output.shown = output.lines.len().min(output.page_end);
-            output.printed = output.shown;
+        }
+        output.shown = output.lines.len().min(output.page_end);
+        output.printed = output.shown;
+        if replaying {
+            output.record_screen_change(HistoryScreenChange::Forward {
+                lines: output.lines[begin..output.shown].to_vec(),
+                highlights: HistoryHighlights::default(),
+                prompt: output.prompt(),
+            });
         }
         self.command_completion_output = Some(output);
+    }
+    pub(super) fn resize_completion_listing(&mut self, cols: u16, rows: u16) {
+        if let Some(output) = self
+            .command_completion_output
+            .as_mut()
+            .filter(|output| output.completion_listing)
+        {
+            if output.more() {
+                output.resize(cols, rows);
+            } else {
+                self.command_completion_output = None;
+            }
+        }
     }
     pub(super) fn consume_completion_page_key(&mut self, key: Key) -> bool {
         let Some(output) = self
@@ -1562,8 +1600,25 @@ impl Editor {
         output.help = false;
         if matches!(key, Key::Char('q' | '\x03') | Key::Escape) {
             output.paging = false;
+            if !output.screen_changes.is_empty() {
+                let first = output.shown;
+                while output.shown < output.lines.len() && output.positions[output.shown - 1].1 != 0
+                {
+                    output.shown += 1;
+                }
+                output.printed = output.printed.max(output.shown);
+                output.record_screen_change(HistoryScreenChange::Forward {
+                    lines: output.lines[first..output.shown].to_vec(),
+                    highlights: output.screen_highlights(first..output.shown),
+                    prompt: "",
+                });
+            }
         } else if !output.navigate_page(key, self.rows) {
             output.help = true;
+            output.record_screen_change(HistoryScreenChange::Prompt {
+                text: output.prompt(),
+                clear: false,
+            });
         }
         true
     }

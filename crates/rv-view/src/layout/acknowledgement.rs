@@ -1,5 +1,5 @@
 use crate::{Cell, Frame, Style, history_cell, put_history_cell};
-use rv_engine::{Ambiwidth, Editor, HistoryScreenChange, MessageHighlight};
+use rv_engine::{Ambiwidth, Editor, HistoryOutput, HistoryScreenChange, MessageHighlight};
 use std::rc::Weak;
 use unicode_segmentation::UnicodeSegmentation;
 
@@ -123,11 +123,13 @@ fn overlay_history_cell(frame: &mut Frame, col: u16, row: u16, cell: Cell) {
     put_history_cell(frame, col, row, cell);
 }
 impl Screen {
-    pub(super) fn paint(&mut self, editor: &Editor, frame: &mut Frame) {
-        let Some(output) = editor
-            .history_output()
-            .filter(|o| o.more() || !o.prompt().is_empty() || !o.screen_changes().is_empty())
-        else {
+    pub(super) fn paint(
+        &mut self,
+        output: Option<&HistoryOutput>,
+        frame: &mut Frame,
+        ambiwidth: Ambiwidth,
+    ) {
+        let Some(output) = output else {
             *self = Self::default();
             return;
         };
@@ -161,7 +163,7 @@ impl Screen {
                                         frame,
                                         frame.dimensions().1 - 2,
                                         line,
-                                        editor.ambiwidth(),
+                                        ambiwidth,
                                         highlights.get(&index).map_or(&[], Vec::as_slice),
                                     );
                                 }
@@ -182,7 +184,7 @@ impl Screen {
                                         frame,
                                         0,
                                         &lines[0],
-                                        editor.ambiwidth(),
+                                        ambiwidth,
                                         highlights.get(&0).map_or(&[], Vec::as_slice),
                                     );
                                 } else {
@@ -193,7 +195,7 @@ impl Screen {
                                             frame,
                                             y as u16,
                                             line,
-                                            editor.ambiwidth(),
+                                            ambiwidth,
                                             highlights.get(&y).map_or(&[], Vec::as_slice),
                                         );
                                     }
@@ -217,7 +219,7 @@ impl Screen {
                                         frame,
                                         row as u16,
                                         line,
-                                        editor.ambiwidth(),
+                                        ambiwidth,
                                         highlights.get(&offset).map_or(&[], Vec::as_slice),
                                     );
                                 }

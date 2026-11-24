@@ -196,7 +196,10 @@ pub fn render(editor: &Editor, frame: &mut Frame) {
     layout::render_buffer(editor, frame);
     render_status_before_output(editor, frame);
     render_history_output(editor, frame);
-    render_completion_output(editor, frame, None);
+    if let Some(output) = editor.command_completion_output() {
+        render_history_output_value(editor, frame, output, None);
+    }
+    render_completion_input(editor, frame);
 }
 fn render_status_before_output(editor: &Editor, frame: &mut Frame) {
     if !editor
@@ -207,10 +210,9 @@ fn render_status_before_output(editor: &Editor, frame: &mut Frame) {
     }
 }
 
-fn render_completion_output(editor: &Editor, frame: &mut Frame, heading: Option<&[Cell]>) {
+fn render_completion_input(editor: &Editor, frame: &mut Frame) {
     let (_, rows) = frame.dimensions();
     if let Some(output) = editor.command_completion_output() {
-        render_history_output_value(editor, frame, output, heading);
         if output.more() {
             return;
         }

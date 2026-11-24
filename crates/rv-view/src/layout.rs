@@ -1165,6 +1165,7 @@ pub struct Renderer {
     status_menu: status_menu::StatusMenu,
     message_cache: message::MessageCache,
     acknowledgement: acknowledgement::Screen,
+    completion_page: acknowledgement::Screen,
     message_background: acknowledgement::Background,
     rendered_lines: Option<(rv_engine::BufferId, usize)>,
     command_echo_viewport: Option<(rv_engine::BufferId, (usize, usize))>,
@@ -1274,7 +1275,7 @@ impl Renderer {
         {
             super::render_status_before_output(editor, frame);
             super::render_history_output(editor, frame);
-            super::render_completion_output(editor, frame, None);
+            self.render_completion_output(editor, frame, None);
             return;
         }
         self.startup_command_line = false;
@@ -1308,7 +1309,7 @@ impl Renderer {
         self.message_background.paint(editor, frame);
         let listing_heading = self.status_menu.before_command(editor, frame);
         super::render_history_output(editor, frame);
-        super::render_completion_output(editor, frame, listing_heading.as_deref());
+        self.render_completion_output(editor, frame, listing_heading.as_deref());
         self.status_menu.after_command(editor, frame);
         if let Some(c) = editor
             .insert_literal_preview()
@@ -1319,9 +1320,36 @@ impl Renderer {
             frame.set_cell(col, row, Cell::new(c.to_string(), 1));
         }
         range_question::paint(editor, frame);
-        self.acknowledgement.paint(editor, frame);
+        self.acknowledgement.paint(
+            editor.history_output().filter(|output| {
+                output.more() || !output.prompt().is_empty() || !output.screen_changes().is_empty()
+            }),
+            frame,
+            editor.ambiwidth(),
+        );
         if editor.command_line().is_none() {
             self.message_background.remember(frame);
         }
+    }
+
+    fn render_completion_output(
+        &mut self,
+        editor: &Editor,
+        frame: &mut Frame,
+        heading: Option<&[Cell]>,
+    ) {
+        let output = editor.command_completion_output();
+        if let Some(output) = output {
+            super::render_history_output_value(editor, frame, output, heading);
+        }
+        self.completion_page.paint(
+            output.filter(|output| {
+                output.is_completion_listing()
+                    && (output.more() || !output.screen_changes().is_empty())
+            }),
+            frame,
+            editor.ambiwidth(),
+        );
+        super::render_completion_input(editor, frame);
     }
 }

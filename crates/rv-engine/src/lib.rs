@@ -1143,6 +1143,7 @@ impl Editor {
                         self.clear_message();
                     }
                     self.hide_completion_menu_for_resize();
+                    self.resize_completion_listing(cols, rows);
                 }
                 if self
                     .edit_file_report

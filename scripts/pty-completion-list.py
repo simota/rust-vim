@@ -61,7 +61,30 @@ cases = [
     ('repeat-after-end-page', 'full', b':edit entry-', 30, [b'\x04', b'G', b'\x04', b'G']),
     ('move-back-after-repeat-page', 'full', b':edit entry-', 30, [b'\x04', b'q', b'\x04', b'b', b'q']),
     ('repeat-nomore-page', 'full', b':edit entry-', 30, [b'\x04', b'\x04']),
+    ('resize-wider', 'full', b':se', 40, [b'\x04', (24, 80), b'\x04']),
+    ('resize-narrower', 'full', b':se', 80, [b'\x04', (24, 40), b'\x04']),
+    ('resize-height', 'full', b':se', 80, [b'\x04', (16, 80), b'\x04']),
+    ('resize-with-menu', 'full', b':se', 80, [b'\x04', b'\t', (24, 40), b'\t']),
+    ('resize-dismissed-page', 'full', b':edit entry-', 30, [b'\x04', b'q', (10, 45), b'\x04', b'q']),
+    ('resize-ended-page', 'full', b':edit entry-', 30, [b'\x04', b'G', (10, 45), b'\x04', b'q']),
+    ('resize-live-width-page', 'full', b':edit entry-', 30, [b'\x04', (8, 45), b' ', b'q']),
+    ('resize-live-height-page', 'full', b':edit entry-', 30, [b'\x04', (10, 30), b' ', b'q']),
 ]
+cases.extend([
+    (f'resize-{name}-page', 'full', b':edit entry-', width, keys)
+    for name, width, keys in (
+        ('narrow-advance', 30, [b'\x04', (8, 20), b'j', b'q']),
+        ('wide-narrow-advance', 45, [b'\x04', (8, 28), b' ', b'q']),
+        ('shrink-height-advance', 30, [b'\x04', (6, 30), b'j', b'q']),
+        ('grow-height-advance', 30, [b'\x04', (12, 30), b'j', b'q']),
+        ('grow-height-quit', 30, [b'\x04', (12, 30), b'q']),
+        ('twice', 30, [b'\x04', (10, 45), (8, 30), b'j', b'q']),
+        ('with-back', 30, [b'\x04', b' ', (10, 45), b'k', b'q']),
+        ('to-end', 30, [b'\x04', (10, 45), b'G', b'\x04', b'q']),
+        ('with-menu-reopen', 30, [b'\x04', (10, 45), b'q', b'\t', b'\x08', b'\x04', b'q']),
+        ('quit-edit', 30, [b'\x04', (10, 45), b'q', b'7', b'\x04', b'\t']),
+    )
+])
 records = []
 with tempfile.TemporaryDirectory(prefix='rv-completion-list-') as directory:
     fixture = Path(directory)
