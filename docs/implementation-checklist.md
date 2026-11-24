@@ -309,7 +309,7 @@
 - [x] 非binary DOS EOFの独立Ctrl-Z行（元144を先頭に保持した3168比較・144全状態・32実PTY、raw/BOM/logical-empty/Unix/Mac/binary/overlong controlsと元codec/改行/保存を検証）
 - [x] shellの表現不可codec入力（Latin1の0xBF/原byte/UTF8未完・8192byte境界を実Ex960/境界864/元4marker/64全状態/64実PTYで検証。通常fileのstrict保護・CP932/EUC-JP失敗・pipeを維持）
 - [x] binaryのfile/shell要求と空fenc（読込1152/保存576/shell192/空enc288/EOF144/失敗192+7/missing20/reload24/scoped84/構文50/shell起動失敗8/288全状態/48実PTY。++bin/++nobin、設定所有、一時write、BOM/明示ff、no-EOL記録を検証。関連tw/wm/et/mlとファイルMVP全体は別の残件）
-- [x] `:read ++edit` の設定所有（全1280 decode/保存、undo後1280、388全状態、32失敗条件、24実PTY。無名buffer、元fileの名前/stat保持、tempfile/pipe、EOF/BOM、要求ID付き初期化/遅い応答を検証。追加codec/contextはファイル全体の残件）
+- [x] `:read ++edit` の設定所有（全1280 decode/保存、undo後1280、388全状態、32失敗条件、24実PTY。無名buffer、元fileの名前/stat保持、tempfile/pipe、EOF/BOM、要求ID付き初期化/遅い応答を検証。通常モードの比較442対で空ファイル・BOMだけの読込後の変更状態とundoを再検証。追加codec/contextはファイル全体の残件）
 - [x] 一時 `++bad=keep/drop/ASCII1byte`（Native16,750復号/保存・構文104・225全状態・36保存保護・36実PTY。CP932私用1880の復号/再符号化と既定codecコーパスも検証。追加codec/contextはファイル全体の残件）
 - [x] 編集: `:d`, `:m`, `:t`, `:y`（`silent[!]` 付きの実行、警告抑制、後続コマンド、通常の削除・複製・移動後の範囲表示と確認後の再描画を実端末で検証）
 - [x] 編集: `:s`（レジスタから原バイトで挿入した末尾のE488と、その後の置換履歴を検証済み。 変換済みCtrl-Vと区切りの扱いを元151件を含む199条件、実端末10件で検証。 閉区切り後のLF、置換欄内のNUL化、制御文字の区切りを累計237条件と実端末13件で検証。確認付き置換の件数、`p`・`#`・`l` の完了表示、Ctrl-Cと後続Ex、折り返した入力からの回答待ちを実端末で検証。`silent[!]` 付き置換の報告、確認待ち、中断、後続Exも実端末比較の対象に追加。`n` の行末を越える一致、元のカーソル行の表示、`:global` の件数報告は120状態と追加実端末13対で検証。固定Vim 8.2.3995で通常987、確認付き480、引用区切り465、原バイト区切り237、履歴126、件数112の状態と、確認答え・件数・画面・保存の実端末比較を再検証。[検証記録](ex-coverage.md#置換コマンドの再検証)）

@@ -1180,21 +1180,6 @@ impl Editor {
                     pending.buffer,
                     (count > 0 && !loaded.options.endofline).then_some(after + count),
                 );
-                if count == 0 && !startup && self.buffers[pending.buffer].is_empty_buffer() {
-                    self.with_context_marks(|buffer| {
-                        buffer.apply(Transaction {
-                            edits: Vec::new(),
-                            mark_policy: MarkPolicy::Linewise {
-                                at: after,
-                                deleted: 0,
-                                inserted: 0,
-                            },
-                            undo_save: UndoSave::Continue,
-                            cursor_before: before,
-                            cursor_after: before,
-                        })
-                    });
-                }
                 if count > 0 && pending.startup_read_done.is_none() {
                     let buffer = &self.buffers[pending.buffer];
                     let (at, text) = if after == buffer.line_count() {

@@ -317,3 +317,41 @@ fn reading_a_bom_only_file_does_not_insert_an_empty_line() {
     assert_eq!(e.buffer().text(), "x");
     assert!(!e.is_modified());
 }
+
+#[test]
+fn a_read_without_lines_preserves_the_empty_buffer_and_its_undo_header() {
+    for (command, length, bom) in [("read empty", 0, false), ("0read ++edit bom", 3, true)] {
+        let mut editor = Editor::default().with_ex_handler(Rc::new(rv_ex::Executor));
+        let effects = editor.execute_ex(command);
+        let request = match effects.as_slice() {
+            [Effect::LoadFile { request, .. } | Effect::LoadFileConfigured { request, .. }] => {
+                *request
+            }
+            _ => panic!("{effects:?}"),
+        };
+        editor.handle(Event::FileLoadedConfigured {
+            request,
+            result: Ok(Loaded {
+                readonly: false,
+                text: "".into(),
+                options: FileOptions {
+                    bom,
+                    ..FileOptions::default()
+                },
+                meta: Some(FileMeta {
+                    modified: None,
+                    len: length,
+                }),
+                recovery: None,
+                roundtrip_warning: false,
+            }),
+            empty_buffer: true,
+        });
+        assert!(editor.buffer().is_empty_buffer(), "{command}");
+        assert!(!editor.is_modified(), "{command}");
+        assert_eq!(editor.buffer().latest_undo_sequence(), 1);
+        editor.execute_ex("undo");
+        assert!(editor.buffer().is_empty_buffer(), "{command}");
+        assert!(!editor.is_modified(), "{command}");
+    }
+}

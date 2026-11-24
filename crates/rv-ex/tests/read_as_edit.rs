@@ -251,7 +251,7 @@ fn undo_of_read_keeps_adopted_metadata_and_restores_the_saved_modified_state() {
             });
             assert_eq!(
                 e.is_modified(),
-                !named || !text.is_empty(),
+                !text.is_empty(),
                 "named={named}, text={text:?}"
             );
             e.execute_ex("undo");

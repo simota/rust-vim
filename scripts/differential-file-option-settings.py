@@ -491,7 +491,10 @@ endfor
 call writefile([json_encode({'ff':&ff,'fenc':&fenc,'global_ff':&g:ff,'global_fenc':&g:fenc,'modified':&modified,'text':join(getline(1,'$'),"\\n"),'error':v:errmsg})],'state')
 qa!
 """)
-                    result = subprocess.run([str(VIM), '-Nu', 'NONE', '-N', '-n', '-i', 'NONE', '-es', '-S', 'probe'], cwd=case, capture_output=True, timeout=15)
+                    result = subprocess.run(
+                        [str(VIM), '-Nu', 'NONE', '-N', '-n', '-i', 'NONE', '--not-a-term', '-S', 'probe'],
+                        cwd=case, stdin=subprocess.DEVNULL, capture_output=True, timeout=15,
+                    )
                     assert result.returncode == 0, (index, result.stderr)
                     sides[side] = json.loads((case / 'state').read_bytes())
                     sides[side]['modified'] = bool(sides[side]['modified'])
