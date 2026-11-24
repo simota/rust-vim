@@ -472,7 +472,9 @@ impl Editor {
         self.check_pcmark();
         self.finish_change();
         if let Some((lines, background)) = wrapped_output {
-            self.show_wrapped_search_output(lines, background);
+            if self.mode() != crate::Mode::Insert {
+                self.show_wrapped_search_output(lines, background);
+            }
             return true;
         }
         if let Some(lines) = ordinary_diagnostic {

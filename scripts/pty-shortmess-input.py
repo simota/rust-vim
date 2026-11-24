@@ -150,5 +150,28 @@ for label, setup, keys, following, cols, error in repeat_error_cases:
     assert any('Press ENTER' in row for row in rows) == (b'\r' in following), (label, rows)
     assert bytes(native['saved']) == content and bytes(native['source']) == content
     record(label, native, rust)
-assert len(results) == len(cases) + len(search_count_cases) + len(wrapped_cases) + len(repeat_error_cases)
+
+change_cases = [
+    ('change-before-edge', b'/', 22, 24, b''),
+    ('change-at-edge', b'/', 23, 24, b':set shm-=S\r'),
+    ('change-overflow', b'/', 26, 24, b':set shm-=S\r'),
+    ('change-default', b'/', 26, 24, b''),
+    ('change-width-40', b'/', 41, 40, b':set shm-=S\r'),
+    ('change-backward', b'?', 26, 24, b':set shm-=S\rG'),
+    ('change-incsearch', b'/', 26, 24, b':set shm-=S is\r'),
+    ('change-hidden-mode', b'/', 26, 24, b':set nosmd\r'),
+]
+for label, motion, length, cols, setup in change_cases:
+    pattern = b'x' * length
+    content = b'\n'.join([b'start', pattern, b'next', pattern, b'last', b''])
+    saved_lines = content.split(b'\n')
+    saved_lines[0 if motion == b'/' else 3] = b' Z'
+    case = (label, content, timeout + setup, b'c' + motion + pattern + b'\r', False)
+    native, rust = [report.observe(case, b'', side, disable_viminfo=True, following=[b' ', b'Z', b'\x1b'],
+                                   acknowledgement=b'', initial_size=(24, cols)) for side in (True, False)]
+    assert not any('Press ENTER' in row for row in native['post']['rows'])
+    assert native['post']['rows'][-1] == ('' if label == 'change-hidden-mode' else '-- INSERT --')
+    assert bytes(native['saved']) == b'\n'.join(saved_lines) and bytes(native['source']) == content
+    record(label, native, rust)
+assert len(results) == sum(map(len, (cases, search_count_cases, wrapped_cases, repeat_error_cases, change_cases)))
 assert not any(row['differences'] for row in results)
