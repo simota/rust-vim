@@ -201,6 +201,44 @@ for label, cols, length, count, setup, suffix, message in delete_cases:
         assert not any('fewer lines' in row for row in rows), (label, rows)
     assert bytes(native['saved']) == expected and bytes(native['source']) == content
     record(label, native, rust)
+
+yank_pattern = b'x' * 26
+yank_body = b'\n'.join([b'start', yank_pattern, b'next', yank_pattern, b'last', b''])
+yank_cases = [
+    ('yank-one', 80, b':set report=0\r', b'yy', '1 line yanked'),
+    ('yank-three', 80, b'gg', b'3yy', '3 lines yanked'),
+    ('yank-threshold', 80, b':set report=2\r', b'2yy', ':set report=2'),
+    ('yank-single-line-characterwise', 80, b':set report=0\r', b'yw', ':set report=0'),
+    ('yank-multi-line-characterwise', 80, b':set report=0\r', b'lyj', '2 lines yanked'),
+    ('yank-visual-line', 80, b':set report=0\r', b'Vjy', '2 lines yanked'),
+    ('yank-visual-characterwise', 80, b':set report=0\r', b'vjy', '2 lines yanked'),
+    ('yank-named', 80, b':set report=0\r', b'"a2yy', '2 lines yanked into "a'),
+    ('yank-append', 80, b':set report=0\r', b'"A2yy', '2 lines yanked into "A'),
+    ('yank-explicit-unnamed', 80, b':set report=0\r', b'""yy', '1 line yanked into ""'),
+    ('yank-black-hole', 80, b':set report=0\r', b'"_3yy', ':set report=0'),
+    ('yank-silent-normal', 80, b':set report=0\r', b':silent normal! 3yy\r', ':silent normal! 3yy'),
+    ('yank-generated-normal', 80, b':set report=0\r', b':normal! 3yy\r', '3 lines yanked'),
+    ('yank-silent-mapping', 80, b':nnoremap <silent> q 3yy\r', b'q', '3 lines yanked'),
+    ('yank-search-count', 24, b':set shm-=S report=0\r', b'y/' + yank_pattern + b'\r', '1 line yanked'),
+    ('yank-search-default', 24, b':set report=0\r', b'y/' + yank_pattern + b'\r', '1 line yanked'),
+    ('yank-search-paste', 24, b':set shm-=S report=0\r', b'"ay/' + yank_pattern + b'\r', '1 line yanked into "a'),
+    ('yank-search-threshold', 24, b'gg', b'y/' + yank_pattern + b'\r', 'and to continue'),
+    ('yank-search-narrow', 12, b':set shm-=S report=0\r', b'y/' + b'x' * 12 + b'\r', '1 li...nked'),
+    ('yank-ruler', 24, b':set report=0 ru\r', b'"a3yy', '3...a       1,1     All'),
+    ('yank-no-truncate', 20, b':set report=0 shm-=T\r', b'"a3yy', 'command to continue'),
+    ('yank-no-truncate-exact', 13, b':set report=0 shm-=T\r', b'yy', ''),
+]
+for label, cols, setup, keys, footer in yank_cases:
+    case = (label, yank_body, setup, keys, False)
+    pastes = label == 'yank-search-paste'
+    native, rust = [report.observe(case, b'', side, disable_viminfo=True, following=[b'"ap'] if pastes else [],
+                                   initial_size=(24, cols)) for side in (True, False)]
+    assert native['post']['rows'][-1] == footer, (label, native['post'])
+    if label.startswith('yank-no-truncate') or label == 'yank-search-threshold':
+        assert any('Press ENTER' in row for row in native['post']['rows'])
+    assert bytes(native['saved']) == (b'start\n' + yank_body if pastes else yank_body)
+    assert bytes(native['source']) == yank_body
+    record(label, native, rust)
 assert len(results) == sum(map(len, (cases, search_count_cases, wrapped_cases,
-                                    repeat_error_cases, change_cases, delete_cases)))
+                                    repeat_error_cases, change_cases, delete_cases, yank_cases)))
 assert not any(row['differences'] for row in results)

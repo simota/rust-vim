@@ -467,6 +467,7 @@ impl Editor {
             }
         }
         let previous_line_count = self.buffer().line_count();
+        let successful_yank = result.is_ok() && input.op == Some(crate::Operator::Yank);
         self.commit_search_result(before, result, input.op, input.register);
         if let Some(lines) = diagnostic {
             if !continuing_output && let [line] = lines.as_slice() {
@@ -484,7 +485,9 @@ impl Editor {
         self.check_pcmark();
         self.finish_change();
         if let Some((mut lines, background)) = wrapped_output {
-            if self.mode() != crate::Mode::Insert {
+            if self.mode() != crate::Mode::Insert
+                && !(successful_yank && (self.message.is_some() || self.history_output.is_some()))
+            {
                 let line_count = self.buffer().line_count();
                 let deleted_lines =
                     input.op == Some(crate::Operator::Delete) && line_count < previous_line_count;

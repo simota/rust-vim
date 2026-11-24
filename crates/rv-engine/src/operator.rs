@@ -360,6 +360,9 @@ impl Editor {
                 self.buffers[id].set_operation_marks(start, last);
             }
             self.set_cursor(start);
+            if end.line > start.line {
+                self.report_yank(end.line - start.line + 1, register, context);
+            }
             return;
         }
         if empty && op == Operator::Delete && result.kind == crate::MotionKind::Inclusive {
@@ -620,6 +623,7 @@ impl Editor {
             }
             let id = self.windows[self.active_window].buffer;
             self.buffers[id].set_linewise_operation_marks(first, end - 1);
+            self.report_yank(end - first, register, context);
             return;
         }
         if let OperatorContext::Ex(silence) = context
@@ -787,6 +791,45 @@ impl Editor {
         }
         if op == Operator::Change {
             self.enter_insert('i');
+        }
+    }
+
+    fn report_yank(
+        &mut self,
+        count: usize,
+        register: Option<RegisterName>,
+        context: OperatorContext,
+    ) {
+        if count <= self.report_threshold()
+            || !matches!(context, OperatorContext::Normal | OperatorContext::Visual)
+            || self.normal_ex_silence() != crate::ExSilence::Inherit
+            || register.is_some_and(|name| name.as_char() == '_')
+        {
+            return;
+        }
+        let unit = if count == 1 { "line" } else { "lines" };
+        let mut message = format!("{count} {unit} yanked");
+        if let Some(name) = register {
+            message.push_str(&format!(" into \"{}", name.as_char()));
+        }
+        let width = usize::from(self.message_footer_columns());
+        let display = if self.short_message(b'T') {
+            crate::truncate_native_message(
+                message.as_bytes(),
+                width.saturating_sub(1),
+                self.ambiwidth(),
+            )
+            .as_str()
+            .to_owned()
+        } else {
+            message.clone()
+        };
+        let waits = self.ambiwidth().width(&display) >= width;
+        let line = crate::MessageLine::new(message.into_bytes(), display);
+        if waits {
+            self.show_message_output_lines(vec![line]);
+        } else {
+            self.report_text_cursor_message_lines(vec![line]);
         }
     }
 }
