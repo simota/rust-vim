@@ -41,3 +41,5 @@ if __name__ == "__main__":
         os.environ["HOME"] = home
         compare("surrogate", b"uD800", b"\xed\xa0\x80")
         compare("above Unicode", b"U00110000", b"\xf4\x90\x80\x80")
+        compare("five-byte value", b"U00200000", b"\xf8\x88\x80\x80\x80")
+        compare("six-byte value", b"U04000000", b"\xfc\x84\x80\x80\x80\x80")

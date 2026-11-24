@@ -39,11 +39,41 @@ fn paint_cell(cells: &mut Vec<CommandLineEchoCell>, cell: CommandLineEchoCell) {
     cells.splice(start..end, std::iter::once(cell));
 }
 impl NativeScreen {
-    fn move_cursor(&mut self, column: usize, columns: u16) -> usize {
+    fn move_cursor(
+        &mut self,
+        physical: &mut Vec<CommandLineEchoCell>,
+        column: usize,
+        columns: u16,
+    ) -> usize {
         let columns = usize::from(columns).max(1);
         let target = (column / columns, column % columns);
         if self.cached_cursor != Some(target) {
-            self.physical_cursor = column;
+            if let Some((row, col)) = self.cached_cursor
+                && row == target.0
+                && let Some(distance @ 1..=6) = target.1.checked_sub(col)
+                && self.physical_cursor != column - distance
+                && self
+                    .logical
+                    .range(column - distance..column)
+                    .next()
+                    .is_none()
+            {
+                let end = self.physical_cursor + distance;
+                for column in self.physical_cursor..end {
+                    paint_cell(
+                        physical,
+                        CommandLineEchoCell {
+                            column,
+                            text: " ".into(),
+                            native_codepoint: None,
+                            width: 1,
+                        },
+                    );
+                }
+                self.physical_cursor = end;
+            } else {
+                self.physical_cursor = column;
+            }
             self.cached_cursor = Some(target);
         }
         self.physical_cursor
@@ -57,7 +87,19 @@ impl NativeScreen {
         {
             return;
         }
-        self.move_cursor(at, columns);
+        let cols = usize::from(columns).max(1);
+        if at % cols + cell.display.width >= cols
+            && self
+                .cached_cursor
+                .is_some_and(|(row, column)| self.physical_cursor != row * cols + column)
+            && self
+                .logical
+                .last_key_value()
+                .is_none_or(|(&last, _)| last / cols <= at / cols)
+        {
+            self.cached_cursor = None;
+        }
+        self.move_cursor(physical, at, columns);
         let text = &cell.display.text;
         let first = cell
             .display
@@ -474,11 +516,9 @@ impl CommandLineEcho {
         }
     }
     fn move_cursor(&mut self, column: usize, columns: u16) {
-        self.cursor = Some(
-            self.native
-                .as_mut()
-                .map_or(column, |native| native.move_cursor(column, columns)),
-        );
+        self.cursor = Some(self.native.as_mut().map_or(column, |native| {
+            native.move_cursor(&mut self.cells, column, columns)
+        }));
     }
     pub fn cursor_after_body_redraw(&self) -> bool {
         self.cursor_after_body_redraw && self.cursor.is_none()

@@ -28,6 +28,15 @@ assert len(cases) == 42
 cases = [(*case, b'/tmp/rv-raw-shell/') for case in cases]
 cases += [('transport-five', b'\xf8\x88\x80\x80\x80', b':set sh=', [b'\t', b'\t', b'\x1b\x0c'], b'/tmp/rv-raw-shell/'), ('transport-suffix', b'\xf8\x88\x80\x80\x80Y', b':set sh=', [b'\t', b'\t', b'\x1b\x0c'], b'/tmp/rv-raw-shell/'), ('transport-pair', b'\xf8\x88\x80\x80\x80\xf8\x88\x80\x80\x80', b':set sh=', [b'\t', b'\t', b'\x1b\x0c'], b'/tmp/rv-raw-shell/'), ('transport-invalid', b'\xf8\x88\x80\x80\x80\xffY', b':set sh=', [b'\t', b'\t', b'\x1b\x0c'], b'/tmp/rv-raw-shell/'), ('transport-composing-prefix', b'\xff\xcc\x81\xf8\x88\x80\x80\x80', b':set sh=', [b'\t', b'\t', b'\x1b\x0c'], b'/tmp/rv-raw-shell/'), ('transport-composing-suffix', b'\xf8\x88\x80\x80\x80\xff\xcc\x81Y', b':set sh=', [b'\t', b'\t', b'\x1b\x0c'], b'/tmp/rv-raw-shell/'), ('transport-ambiguous', b'\xf8\x88\x80\x80\x80\xc3\xa9Y', b':set sh=', [b'\t', b'\t', b'\x1b\x0c'], b'/tmp/rv-raw-shell/'), ('transport-wide', b'\xf8\x88\x80\x80\x80\xe6\xbc\xa2Y', b':set sh=', [b'\t', b'\t', b'\x1b\x0c'], b'/tmp/rv-raw-shell/'), ('transport-pair-suffix', b'\xf8\x88\x80\x80\x80\xf8\x88\x80\x80\x80Y', b':set sh=', [b'\t', b'\t', b'\x1b\x0c'], b'/tmp/rv-raw-shell/'), ('transport-six-suffix', b'\xfd\xbf\xbf\xbf\xbf\xbfY', b':set sh=', [b'\t', b'\t', b'\x1b\x0c'], b'/tmp/rv-raw-shell/'), ('bare-five', b'\xf8\x88\x80\x80\x80', b':set sh=', [b'\t', b'\t', b'\x1b\x0c'], b''), ('bare-six', b'\xfd\xbf\xbf\xbf\xbf\xbf', b':set sh=', [b'\t', b'\t', b'\x1b\x0c'], b''), ('transport-emoji', b'\xf8\x88\x80\x80\x80\xf0\x9f\x99\x82Y', b':set sh=', [b'\t', b'\t', b'\x1b\x0c'], b'/tmp/rv-raw-shell/'), ('transport-blank', b'\xf8\x88\x80\x80\x80\xc0\xa0', b':set sh=', [b'\t', b'\t', b'\x1b\x0c'], b'')]
 assert len(cases) == 56
+for name, value in [('five', b'U00200000'), ('six', b'U04000000')]:
+    cases.extend([
+        (f'quoted-{name}-space-split', b'', b':set srr=',
+         [b'\x16', value, b' ', b'x', b'\x1b\x0c'], b'/bin/sh'),
+        (f'quoted-{name}-space-batch', b'', b':set srr=',
+         [b'\x16' + value + b' x', b'\x1b\x0c'], b'/bin/sh'),
+        (f'quoted-{name}-space-wrap', b'', b':set srr=' + b'a' * 68,
+         [b'\x16' + value, b' ', b'xy', b'\x1b\x0c'], b'/bin/sh'),
+    ])
 rows = []
 for name, payload, command, following, prefix in cases:
     os.environ['SHELL'] = os.fsdecode(prefix + payload)
@@ -45,4 +54,4 @@ for name, payload, command, following, prefix in cases:
     for side in ['native', 'rust']:
         assert row[side]['source'] == row[side]['saved'] == list(b'alpha\nnext\nlast\n')
         assert row[side]['exit'] == 0 and row[side]['restored']
-assert len(rows) == 56 and not any(row['differences'] for row in rows)
+assert len(rows) == 62 and not any(row['differences'] for row in rows)

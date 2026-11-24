@@ -1646,6 +1646,8 @@ ExHandlerの既定execute_textはrawを通常strへ黙って落とさず未対�
 
 不正byteの表示変換は元ByteTextの区間を保ち、Nativeの論理cell cache・cached cursorと物理cursorを分ける。同じ論理cellは再出力せず、曖昧幅/emojiではcursor cacheを失効する。5/6byteの非描画文字では論理位置だけが進む。先頭結合文字の物理付加と論理cell格納、成功/失敗補完の一時...、部分/全再描画を同じcacheで扱う。末尾clearは論理空白を飛ばし、最初の非空白へ明示移動してcursor cacheを失効する。C080の表示^@とcursor幅4、改行の^@、非スカラーの元端末byteも分けて扱う。元42へ独立Native参照10とbare/emoji/blank条件を加えた56端末条件（unique55）の全phaseを検証した。silent/任意折返し/他TERM/属性と全入力由来の交差は残件である。
 
+表示されない5・6バイト値で論理カーソルが物理カーソルより進んだ場合、同じ行の短い空白区間は物理位置から空白を書き出して進む。コマンド行の右端へ描画する前に画面をスクロールした場合は、論理位置に合わせ直してから文字を書く。
+
 Unixの初期SHELL値は未設定/空なら/bin/sh、ASCII空白だけをescapeし、他byteを保持する。初期値のescapeを候補生成の追加escapeへ混同しない。option照会では不正byte直後の先頭結合文字に続く表示用空白を保持し、報告の原byteへは加えない。
 
 ### Ex option引数と保留継続のbyte由来
